@@ -46,4 +46,25 @@ describe('golden replay of level 1-1', () => {
     expect(second.player.x).toBe(first.player.x)
     expect(second.player.y).toBe(first.player.y)
   })
+
+  it('fails when a single input frame is altered', () => {
+    const inputs = decodeInputs(LEVEL_1_1_REPLAY.inputs)
+    // One frame only, mid-run: drop sprint while the run is at full speed. If the simulation could
+    // absorb that, the golden replay would not be frame-exact and this fixture would guard nothing.
+    const altered = inputs.map((input, index) =>
+      index === 100 ? { ...input, sprint: false } : input,
+    )
+    expect(altered).toHaveLength(inputs.length)
+
+    const sim = createSim(MAP)
+    for (const input of altered) stepSim(sim, input)
+
+    const moved =
+      sim.frames !== LEVEL_1_1_REPLAY.frames ||
+      sim.player.x !== LEVEL_1_1_REPLAY.finish.x ||
+      sim.player.y !== LEVEL_1_1_REPLAY.finish.y ||
+      sim.player.vx !== LEVEL_1_1_REPLAY.finish.vx ||
+      sim.player.vy !== LEVEL_1_1_REPLAY.finish.vy
+    expect(moved, 'one altered input frame must move the run').toBe(true)
+  })
 })
