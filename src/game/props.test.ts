@@ -7,6 +7,7 @@ import {
   PISTON_CYCLE_F,
   PISTON_EXTEND_PX,
   PISTON_H,
+  PISTON_HALF_F,
   PISTON_W,
   pistonBox,
   pistonCrushing,
@@ -95,7 +96,7 @@ describe('pistons and windmills on a loaded level', () => {
     expect(new Set(a.ang).size).toBeGreaterThan(1)
   })
 
-  it('extends the loaded piston to 48 px, and is solid only at full extension', () => {
+  it('extends the loaded piston to 48 px, and is solid from full extension through the retraction half', () => {
     const sim = createSim(PROPS_LEVEL)
     const piston = sim.props.props.find((p) => p.kind === 'piston')!
     const half = PISTON_CYCLE_F / 2
@@ -113,8 +114,19 @@ describe('pistons and windmills on a loaded level', () => {
     const full = seen.filter((s) => s.extension >= PISTON_EXTEND_PX - 1e-9)
     expect(full).toHaveLength(1)
     expect(full[0].frame).toBe(half)
-    // Solid on exactly that frame: every other frame of the cycle is a partial reach.
-    expect(seen.filter((s) => s.solid)).toEqual(full)
+
+    // Solid from full extension through the retraction half — the window the decision fixed
+    // (t ∈ [60, 120)). It is not solid while extending, before full reach.
+    const solidFrames = seen.filter((s) => s.solid).map((s) => s.frame)
+    expect(solidFrames).toHaveLength(PISTON_HALF_F)
+    expect(solidFrames[0]).toBe(half) // first solid frame = full extension
+    expect(solidFrames[solidFrames.length - 1]).toBe(PISTON_CYCLE_F - 1) // last = one before the wrap
+    expect(pistonSolid(piston, half - 1)).toBe(false) // not solid just before full reach
+    expect(pistonSolid(piston, PISTON_CYCLE_F)).toBe(false) // not solid at the wrap (fully retracted)
+
+    // Solid and crushing never overlap: a piston is one or the other, never both.
+    for (const frame of solidFrames) expect(pistonCrushing(piston, frame)).toBe(false)
+
     // It retracts again rather than staying out.
     expect(seen[seen.length - 1].extension).toBeLessThan(PISTON_EXTEND_PX)
   })

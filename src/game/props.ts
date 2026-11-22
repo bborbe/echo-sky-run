@@ -80,9 +80,14 @@ export function pistonExtension(p: Prop, frame: number): number {
     : ((PISTON_CYCLE_F - t) / PISTON_HALF_F) * PISTON_EXTEND_PX
 }
 
-/** Solid only when fully extended. */
+/**
+ * Solid from full extension through the retraction half (t ∈ [60, 120)); it crushes only while
+ * extending, so solid and crushing are disjoint. The decision (2026-11-22) widened this from the
+ * old "fully extended only" point so a piston is a standable platform, as the spec reads.
+ */
 export function pistonSolid(p: Prop, frame: number): boolean {
-  return pistonExtension(p, frame) >= PISTON_EXTEND_PX - 1e-9
+  const t = cycle(frame, p.phase, PISTON_CYCLE_F)
+  return t >= PISTON_HALF_F
 }
 
 /** Crushes while extending, before it reaches full reach. */

@@ -103,7 +103,7 @@ export interface SimState {
   secretSwitchTouched: boolean
   /**
    * The solid boxes handed to the player's collision: the closed doors plus the props that are solid
-   * this frame — a piston at full extension and every windmill hub. Refilled once per step and
+   * this frame — a piston while extended and every windmill hub. Refilled once per step and
    * reused every frame, so the fixed step allocates nothing.
    */
   solidBoxes: Box[]
@@ -295,7 +295,7 @@ function boxesOverlap(a: Box, b: Box): boolean {
 }
 
 /**
- * Append the props that are solid this frame: a piston only at full extension, and every windmill
+ * Append the props that are solid this frame: a piston while extended, and every windmill
  * hub. The per-prop scratch boxes are filled in place, so the step allocates nothing.
  */
 function fillSolidProps(sim: SimState, out: Box[]): void {
@@ -343,7 +343,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
   if (input.echoPressed) placeEcho(sim.field, playerBox(sim.player), map)
 
-  // A closed door is solid, and so is a prop that is solid this frame — a piston at full extension
+  // A closed door is solid, and so is a prop that is solid this frame — a piston while extended
   // or a windmill hub. The door state is the switch result from the previous step — the state the
   // player is walking into — and `stepSwitches` below refreshes it for the next frame.
   closedDoors(sim.switches, sim.solidBoxes)
