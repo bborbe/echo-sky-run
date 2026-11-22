@@ -91,9 +91,9 @@ export function pistonCrushing(p: Prop, frame: number): boolean {
   return t > 0 && t < PISTON_HALF_F
 }
 
-/** The piston's collision box: its base grown by however far it has extended. */
+/** The piston's collision box: the retracted rectangle moved up by however far it has extended. */
 export function pistonBox(p: Prop, frame: number): Box {
-  return { x: p.x, y: p.y, w: p.w, h: p.h + pistonExtension(p, frame) }
+  return { x: p.x, y: p.y - pistonExtension(p, frame), w: p.w, h: p.h }
 }
 
 /** Blade angle in radians, one full turn per 3 s. */

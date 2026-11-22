@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest'
 import { ECHO_H, ECHO_LIFE_F, ECHO_W } from '../echo/echo.ts'
 import { createSim } from '../game/sim.ts'
-import { PISTON_CYCLE_F, PISTON_EXTEND_PX } from '../game/props.ts'
+import { PISTON_CYCLE_F, PISTON_EXTEND_PX, pistonBox } from '../game/props.ts'
 import { stepSwitches } from '../game/switches.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { PLAYER_W } from '../physics/constants.ts'
@@ -188,6 +188,36 @@ describe('the piston and windmill painters', () => {
     expect(rod.y + rod.h).toBe(body.y)
     expect(rod.h).toBe(PISTON_EXTEND_PX)
     expect(rod.y).toBe(body.y - PISTON_EXTEND_PX)
+  })
+
+  it('draws the rod on the box the simulation gives it, four pixels above it', () => {
+    const sim = createSim(PROPS)
+    const piston = sim.props.props.find((p) => p.kind === 'piston')!
+
+    for (const frame of [30, 60, 90]) {
+      const { ctx, draws } = boxRecorder()
+      PROP_TILES.get(PISTON)!(ctx, cellOf(2, 2), frameLookup, stateOf(sim, frame))
+
+      const [, rod] = draws
+      const box = pistonBox(piston, frame)
+      // The art is 36 px against a 32 px box, bottom-aligned, so the rod's top sits exactly 4 px
+      // above the box's top; both share their centre x.
+      expect(rod.y).toBe(box.y - 4)
+      expect(rod.x + rod.w / 2).toBe(box.x + box.w / 2)
+    }
+  })
+
+  it('draws no rod at either end of the cycle, where the box is the retracted rectangle', () => {
+    const sim = createSim(PROPS)
+    const piston = sim.props.props.find((p) => p.kind === 'piston')!
+
+    for (const frame of [0, PISTON_CYCLE_F]) {
+      const { ctx, draws } = boxRecorder()
+      PROP_TILES.get(PISTON)!(ctx, cellOf(2, 2), frameLookup, stateOf(sim, frame))
+
+      expect(draws).toHaveLength(1)
+      expect(pistonBox(piston, frame)).toEqual({ x: piston.x, y: piston.y, w: piston.w, h: piston.h })
+    }
   })
 
   it('centres the windmill on its box, where its blades sweep from', () => {
