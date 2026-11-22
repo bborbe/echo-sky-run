@@ -8,7 +8,7 @@
 // the level catalogue.
 //
 // The room: two pistons and two windmills on a flat floor, spaced so their cycles are visible side by
-// side. The sim reads both: a piston is solid at full extension, crushes on contact while it extends,
+// side. The sim reads both: a piston is solid while extended, crushes on contact while it extends,
 // and a windmill hub is solid — `?level=test-props` is how that wiring is checked by eye in a browser,
 // not only by a test.
 //

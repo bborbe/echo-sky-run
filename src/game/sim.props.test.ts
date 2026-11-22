@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { PLAYER_W } from '../physics/constants.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { pistonBox, pistonSolid, windmillHubBox } from './props.ts'
+import { pistonBox, pistonSolid, PISTON_CYCLE_F, windmillHubBox } from './props.ts'
 import { createSim, stepSim, type SimInput } from './sim.ts'
 
 const STILL: SimInput = {
@@ -83,14 +83,16 @@ function runIntoPiston(frame: number): number {
 describe('a piston placed in a level is consumed by the simulation step', () => {
   it('blocks on the frame it is solid and not on a frame it is not', () => {
     const piston = createSim(PISTON_LEVEL).props.props[0]
-    // The predicate is the contract this test pins: solid at full extension only. Frame 61 is the
-    // retracting half — not solid, and past the crush window — so it is the honest negative control.
+    // The predicate is the contract this test pins: solid from full extension through the retraction
+    // half (t ∈ [60, 120)). Frame 61 is the retracting half — solid. Frame 0 is fully retracted and
+    // past the crush window — the honest negative control (neither solid nor crushing).
     expect(pistonSolid(piston, 60)).toBe(true)
-    expect(pistonSolid(piston, 61)).toBe(false)
+    expect(pistonSolid(piston, 61)).toBe(true)
+    expect(pistonSolid(piston, 0)).toBe(false)
 
     const box = pistonBox(piston, 60)
     expect(runIntoPiston(60)).toBe(box.x - PLAYER_W)
-    expect(runIntoPiston(61)).toBeGreaterThan(box.x - PLAYER_W)
+    expect(runIntoPiston(0)).toBeGreaterThan(box.x - PLAYER_W)
   })
 
   it('lands a falling player on the box top on a solid frame', () => {
@@ -111,9 +113,9 @@ describe('a piston placed in a level is consumed by the simulation step', () => 
 
   it('does not land him on a frame the box is not solid', () => {
     const sim = createSim(PISTON_LEVEL)
-    sim.frames = 60 // the step advances to frame 61: retracting, so not solid
+    sim.frames = -1 // the step advances to frame 0: fully retracted, so neither solid nor crushing
     const piston = sim.props.props[0]
-    const box = pistonBox(piston, 61)
+    const box = pistonBox(piston, 0)
 
     sim.player.x = box.x
     sim.player.y = box.y - sim.player.h - 1
@@ -121,6 +123,29 @@ describe('a piston placed in a level is consumed by the simulation step', () => 
 
     stepSim(sim, STILL)
     expect(sim.player.y).toBeGreaterThan(box.y - sim.player.h)
+  })
+
+  it('lets a player ride the retracting piston down without being pushed through the floor', () => {
+    const sim = createSim(PISTON_LEVEL)
+    sim.frames = 59 // the step advances to frame 60: fully extended, solid
+    const piston = sim.props.props[0]
+
+    // Stand him on the box top at full extension.
+    const top = pistonBox(piston, 60)
+    sim.player.x = top.x
+    sim.player.y = top.y - sim.player.h
+    sim.player.vy = 0
+
+    // Ride the whole retraction half; the solid surface descends under him. The resolver moves him
+    // by his own velocity and snaps flush, so a descending box never pushes him below its top nor
+    // through the floor — he falls onto the dropping surface each frame.
+    const floorTop = 9 * TILE // the room's floor row
+    for (let f = 60; f <= PISTON_CYCLE_F - 1; f++) {
+      stepSim(sim, STILL)
+      const box = pistonBox(piston, sim.frames)
+      expect(sim.player.y + sim.player.h).toBeLessThanOrEqual(box.y + 1e-6)
+      expect(sim.player.y + sim.player.h).toBeLessThanOrEqual(floorTop + 1e-6)
+    }
   })
 
   it('kills a player caught inside a crushing piston, through the real step', () => {
