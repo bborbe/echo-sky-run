@@ -12,6 +12,7 @@
 import { describe, expect, it } from 'vitest'
 import { ECHO_H, ECHO_LIFE_F, ECHO_W } from '../echo/echo.ts'
 import { createSim } from '../game/sim.ts'
+import { PISTON_CYCLE_F, PISTON_EXTEND_PX } from '../game/props.ts'
 import { stepSwitches } from '../game/switches.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { PLAYER_W } from '../physics/constants.ts'
@@ -21,13 +22,15 @@ import {
   EMPTY,
   NIMBUS,
   ONEWAY,
+  PISTON,
   QUESTION,
   SECRET_SWITCH,
   SOLID,
   SPAWN,
+  WINDMILL,
   parseLevel,
 } from '../physics/tilemap.ts'
-import { ENTITY_TILES, PROP_TILES, type PropCell, type WorldState } from './world.ts'
+import { ENTITY_TILES, PROP_TILES, type FrameLookup, type PropCell, type WorldState } from './world.ts'
 
 /**
  * A character the level format draws no sprite for because it is not an object: open sky, a solid
@@ -98,12 +101,20 @@ describe('the level tile alphabet', () => {
     expect(uncoveredTiles([{ id: '9-9', rows: ['..S..Z..F', '#########'] }])).toEqual(["9-9 uses 'Z'"])
   })
 
-  it('covers the Echo switch, the Echo door and Nimbus by name, not by accident', () => {
+  it('covers the Echo switch, the Echo door, Nimbus and the level props by name, not by accident', () => {
     // Each character the level format adds for World 1 is registered where it is drawn.
     expect(PROP_TILES.has(ECHO_SWITCH)).toBe(true)
     expect(PROP_TILES.has(SECRET_SWITCH)).toBe(true)
     expect(PROP_TILES.has(DOOR)).toBe(true)
     expect(ENTITY_TILES.has(NIMBUS)).toBe(true)
+    expect(PROP_TILES.has(PISTON)).toBe(true)
+    expect(PROP_TILES.has(WINDMILL)).toBe(true)
+  })
+
+  it('names a level that places a piston or windmill when their painter is absent', () => {
+    // The same known-positive control, for the two characters this change adds: a level using them
+    // is only covered because PROP_TILES registers them, never because they are structural.
+    expect(uncoveredTiles([{ id: '9-9', rows: ['..S.p..mF', '#########'] }])).toEqual([])
   })
 
   it('spawns every character it registers as an entity', () => {
@@ -114,6 +125,81 @@ describe('the level tile alphabet', () => {
     expect(sim.player.x).toBe(0)
     expect(sim.enemies.enemies.map((e) => e.kind)).toEqual(['gear-goomba', 'steam-turtle'])
     expect(sim.nimbus.nimbus).not.toBeNull()
+  })
+})
+
+describe('the piston and windmill painters', () => {
+  /** One piston at (col 2, row 2) and one windmill at (col 8, row 2). */
+  const PROPS = parseLevel(['..........', '..........', '..p.....m.', '..........', 'S........F', '##########'])
+
+  function stateOf(sim: ReturnType<typeof createSim>, frames: number): WorldState {
+    return {
+      props: sim.props,
+      frames,
+      switches: sim.switches,
+      nimbus: sim.nimbus,
+      player: sim.player,
+      echoes: sim.field.echoes,
+    } as unknown as WorldState
+  }
+
+  /** A frame lookup with the real sprite sizes, so the painters' box maths is the thing measured. */
+  const frameLookup: FrameLookup = ((name: string) => {
+    if (name === 'piston-extended') return { width: 36, height: 48 }
+    if (name === 'windmill-spin') return { width: 54, height: 54 }
+    return { width: 36, height: 36 }
+  }) as unknown as FrameLookup
+
+  /** Records each drawImage's destination rect, for both the 3-arg and the 9-arg form. */
+  function boxRecorder(): { ctx: CanvasRenderingContext2D; draws: { x: number; y: number; w: number; h: number }[] } {
+    const draws: { x: number; y: number; w: number; h: number }[] = []
+    const ctx = {
+      globalAlpha: 1,
+      drawImage(img: { width: number; height: number }, ...rest: number[]) {
+        if (rest.length === 8) draws.push({ x: rest[4], y: rest[5], w: rest[6], h: rest[7] })
+        else draws.push({ x: rest[0], y: rest[1], w: img.width, h: img.height })
+      },
+    }
+    return { ctx: ctx as unknown as CanvasRenderingContext2D, draws }
+  }
+
+  it('stands the piston body on the box the sim placed', () => {
+    const sim = createSim(PROPS)
+    const piston = sim.props.props.find((p) => p.kind === 'piston')!
+    const { ctx, draws } = boxRecorder()
+
+    PROP_TILES.get(PISTON)!(ctx, cellOf(2, 2), frameLookup, stateOf(sim, 0))
+
+    // Retracted at frame 0: the body only, bottom-aligned on the prop's floor and centred on it.
+    expect(draws).toHaveLength(1)
+    expect(draws[0].y + draws[0].h).toBe(piston.y + piston.h)
+    expect(draws[0].x + draws[0].w / 2).toBe(piston.x + piston.w / 2)
+  })
+
+  it('reaches the rod above the body at full extension', () => {
+    const sim = createSim(PROPS)
+    const { ctx, draws } = boxRecorder()
+
+    PROP_TILES.get(PISTON)!(ctx, cellOf(2, 2), frameLookup, stateOf(sim, PISTON_CYCLE_F / 2))
+
+    expect(draws).toHaveLength(2)
+    const [body, rod] = draws
+    // The rod is drawn from the body's top edge upward, its length the frame's extension.
+    expect(rod.y + rod.h).toBe(body.y)
+    expect(rod.h).toBe(PISTON_EXTEND_PX)
+    expect(rod.y).toBe(body.y - PISTON_EXTEND_PX)
+  })
+
+  it('centres the windmill on its box, where its blades sweep from', () => {
+    const sim = createSim(PROPS)
+    const mill = sim.props.props.find((p) => p.kind === 'windmill')!
+    const { ctx, draws } = boxRecorder()
+
+    PROP_TILES.get(WINDMILL)!(ctx, cellOf(8, 2), frameLookup, stateOf(sim, 0))
+
+    expect(draws).toHaveLength(1)
+    expect(draws[0].x + draws[0].w / 2).toBe(mill.x + mill.w / 2)
+    expect(draws[0].y + draws[0].h / 2).toBe(mill.y + mill.h / 2)
   })
 })
 

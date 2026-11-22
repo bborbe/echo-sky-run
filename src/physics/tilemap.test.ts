@@ -13,10 +13,13 @@ import {
   findEnemySpawns,
   findGustWingSpawns,
   findNimbusSpawns,
+  findPistonSpawns,
   findSpikeBeetleSpawns,
   findSwitchSpawns,
+  findWindmillSpawns,
   parseLevel,
 } from './tilemap.ts'
+import { PISTON_H, WINDMILL_H } from '../game/props.ts'
 
 describe('level entities', () => {
   // One of each on row 2, at known columns: n(1), s(5), D(8).
@@ -82,8 +85,43 @@ describe('enemy tiles', () => {
   })
 })
 
-describe('findEnemySpawns', () => {
-  // One of each of the five kinds on one row: g(0) t(2) b(4) w(6) r(8).
+describe('prop tiles', () => {
+  // Each of the two kinds twice — a different column AND a different row — so a finder pinned to one
+  // fixture's literals fails the second position.
+  //   piston   p: (col 2, row 3), (col 8, row 5)
+  //   windmill m: (col 8, row 3), (col 5, row 5)
+  const LEVEL = parseLevel([
+    '............',
+    '............',
+    '............',
+    '..p.....m...',
+    '............',
+    '.....m..p...',
+  ])
+
+  it('finds both piston spawns, feet-anchored', () => {
+    expect(findPistonSpawns(LEVEL)).toEqual([
+      { x: 2 * TILE, y: 3 * TILE + TILE - PISTON_H },
+      { x: 8 * TILE, y: 5 * TILE + TILE - PISTON_H },
+    ])
+  })
+
+  it('finds both windmill spawns, feet-anchored', () => {
+    expect(findWindmillSpawns(LEVEL)).toEqual([
+      { x: 8 * TILE, y: 3 * TILE + TILE - WINDMILL_H },
+      { x: 5 * TILE, y: 5 * TILE + TILE - WINDMILL_H },
+    ])
+  })
+
+  it('returns an empty list for a level without them', () => {
+    const bare = parseLevel(['............'])
+
+    expect(findPistonSpawns(bare)).toEqual([])
+    expect(findWindmillSpawns(bare)).toEqual([])
+  })
+})
+
+describe('findEnemySpawns', () => {  // One of each of the five kinds on one row: g(0) t(2) b(4) w(6) r(8).
   const LEVEL = parseLevel(['..........', 'g.t.b.w.r.', '..........'])
 
   it('returns the matching kind for every enemy character', () => {

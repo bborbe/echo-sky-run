@@ -10,6 +10,12 @@ import { ECHO_BLINK_F, ECHO_LIFE_F, type Echo } from '../echo/echo.ts'
 import type { Enemy } from '../game/enemies.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
+import {
+  pistonExtension,
+  windmillAngle,
+  type Prop,
+  type PropField,
+} from '../game/props.ts'
 import { DOOR_H, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import { PLAYER_W, SMALL_W, TILE } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -22,12 +28,14 @@ import {
   GOAL,
   GUST_WING,
   NIMBUS,
+  PISTON,
   QUESTION,
   SECRET_SWITCH,
   SIGN,
   SPAWN,
   SPIKE_BEETLE,
   STEAM_TURTLE,
+  WINDMILL,
   isOneWay,
   isSolid,
   tileAt,
@@ -74,6 +82,14 @@ export interface WorldState {
   readonly switches: SwitchField
   /** Nimbus, the companion mount: where it waits, whether Pip rides it, and whether it has fled. */
   readonly nimbus: NimbusField
+  /** Pistons and windmills, placed by the sim at load. Their state is a pure function of `frames`. */
+  readonly props: PropField
+  /**
+   * The simulation's own frame count. A prop's extension and angle are derived from it, so the
+   * drawn prop and the box `pistonSolid` tests read the same clock — `tick` advances per rendered
+   * frame and would drift from the fixed step.
+   */
+  readonly frames: number
   /** The juice the loop is running. */
   readonly juice: Juice
   /**
@@ -125,6 +141,18 @@ function doorAt(state: WorldState, x: number, y: number): Door | undefined {
 /** The switch the sim placed at this box. */
 function switchAt(state: WorldState, x: number, y: number): EchoSwitch | undefined {
   for (const sw of state.switches.switches) if (sw.x === x && sw.y === y) return sw
+  return undefined
+}
+
+/**
+ * The piston or windmill the sim placed on this cell. The sim feet-anchors a prop, so its top-left
+ * is the cell's bottom edge minus its own height; matching on that keeps the drawn prop and the sim
+ * box the same rectangle, whichever prop size the level uses.
+ */
+function propAt(state: WorldState, cell: PropCell): Prop | undefined {
+  for (const prop of state.props.props) {
+    if (prop.x === cell.x && prop.y === cell.floor - prop.h) return prop
+  }
   return undefined
 }
 
@@ -200,6 +228,46 @@ const DRAW_SECRET_SWITCH: PropPainter = (ctx, cell, frame) => {
 }
 
 /**
+ * A piston: its body stands on the cell's floor, and the rod reaches up by the frame's extension.
+ * Both come from the sim's own prop and the sim's own frame count, so the rod a player sees is the
+ * extension `pistonSolid` tests rather than a second animation clock.
+ */
+const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
+  const prop = propAt(state, cell)
+  if (prop === undefined) return
+
+  const body = frame('piston-retracted', 0, 1)
+  const origin = spriteOrigin(prop, body.width, body.height)
+  ctx.drawImage(body, origin.x, origin.y)
+
+  const extension = pistonExtension(prop, state.frames)
+  if (extension <= 0.5) return
+  // The rod is the extended sprite's top rows, stretched to the frame's extension: the art ships one
+  // rod height, and the sim's travel is 48 px.
+  const extended = frame('piston-extended', 0, 1)
+  const rodH = extended.height - body.height
+  ctx.drawImage(extended, 0, 0, extended.width, rodH, origin.x, origin.y - extension, extended.width, extension)
+}
+
+/**
+ * A windmill: a spinning wheel whose blades sweep from its hub. It is drawn centred on its box, not
+ * bottom-aligned, because the hub — the part that is solid ground — is the box centre; a wheel whose
+ * drawn centre sat above the hub would sweep blades where nothing hurts.
+ */
+const DRAW_WINDMILL: PropPainter = (ctx, cell, frame, state) => {
+  const prop = propAt(state, cell)
+  if (prop === undefined) return
+  // The art ships two frames per half turn, so the angle picks the nearer one.
+  const index = Math.floor(windmillAngle(prop, state.frames) / (Math.PI / 4))
+  const img = frame('windmill-spin', index, 1)
+  ctx.drawImage(
+    img,
+    Math.round(prop.x + prop.w / 2 - img.width / 2),
+    Math.round(prop.y + prop.h / 2 - img.height / 2),
+  )
+}
+
+/**
  * Every tile character `drawProps` paints, and the painter that draws it. This map is the only place
  * a prop tile is registered, so a shipped level using a character with no entry here fails
  * `tile-coverage.test.ts` by name instead of shipping an invisible prop.
@@ -211,6 +279,8 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [ECHO_SWITCH, DRAW_ECHO_SWITCH],
   [SECRET_SWITCH, DRAW_SECRET_SWITCH],
   [DOOR, DRAW_ECHO_DOOR],
+  [PISTON, DRAW_PISTON],
+  [WINDMILL, DRAW_WINDMILL],
 ])
 
 /**

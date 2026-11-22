@@ -850,6 +850,8 @@ function frame(now: number): void {
     mushrooms: sim.powers.mushrooms,
     switches: sim.switches,
     nimbus: sim.nimbus,
+    props: sim.props,
+    frames: sim.frames,
     usedBlocks: sim.usedBlocks,
     paused: isPaused(),
     runSeconds: sim.frames / 60,

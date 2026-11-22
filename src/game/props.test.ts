@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
+import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import {
   createPiston,
   createWindmill,
+  PISTON_CYCLE_F,
   PISTON_EXTEND_PX,
+  PISTON_H,
   pistonCrushing,
   pistonExtension,
   pistonSolid,
+  WINDMILL_CYCLE_F,
+  WINDMILL_H,
   windmillAngle,
   windmillBladeHits,
   windmillHubBox,
@@ -22,19 +27,52 @@ const STILL: SimInput = {
   echoPressed: false,
 }
 
-/** A wide floorless room with the goal far to the right, so an idle run never finishes. */
-const ROOM = parseLevel(['S' + '.'.repeat(30) + 'F', '.'.repeat(32), '#'.repeat(32)])
+/**
+ * A level whose tiles place two pistons and two windmills, each at its own column and row:
+ *   piston   p: (col 2, row 2), (col 3, row 4)
+ *   windmill m: (col 8, row 2), (col 8, row 4)
+ * A floor and a spawn/goal keep `createSim` happy; the goal is far enough right that an idle run
+ * never finishes.
+ */
+const PROPS_LEVEL = parseLevel([
+  '............',
+  '............',
+  '..p.....m...',
+  '............',
+  'S..p....m..F',
+  '############',
+])
 
-/** One 200-frame idle run recording the props' derived state every frame. */
-function record(): { ext: number[]; ang: number[] } {
-  const sim = createSim(ROOM)
-  const piston = createPiston(64, 0)
-  const mill = createWindmill(160, 0)
-  sim.props.props.push(piston, mill)
+/** A level with no prop tiles at all — the control. */
+const BARE_LEVEL = parseLevel(['S..........F', '############'])
+
+describe('props are built from the level once, at load', () => {
+  it('yields exactly the props its tiles place, by kind and coordinates', () => {
+    const sim = createSim(PROPS_LEVEL)
+
+    expect(sim.props.props).toHaveLength(4)
+    expect(sim.props.props.map((p) => ({ kind: p.kind, x: p.x, y: p.y }))).toEqual([
+      { kind: 'piston', x: 2 * TILE, y: 3 * TILE - PISTON_H },
+      { kind: 'piston', x: 3 * TILE, y: 5 * TILE - PISTON_H },
+      { kind: 'windmill', x: 8 * TILE, y: 3 * TILE - WINDMILL_H },
+      { kind: 'windmill', x: 8 * TILE, y: 5 * TILE - WINDMILL_H },
+    ])
+  })
+
+  it('holds no props on a level without a prop tile', () => {
+    expect(createSim(BARE_LEVEL).props.props).toEqual([])
+  })
+})
+
+/** One run of `frames` idle steps over the props level, recording every prop's derived state. */
+function record(frames: number): { ext: number[]; ang: number[] } {
+  const sim = createSim(PROPS_LEVEL)
+  const piston = sim.props.props.find((p) => p.kind === 'piston')!
+  const mill = sim.props.props.find((p) => p.kind === 'windmill')!
 
   const ext: number[] = []
   const ang: number[] = []
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < frames; i++) {
     stepSim(sim, STILL)
     ext.push(pistonExtension(piston, sim.frames))
     ang.push(windmillAngle(mill, sim.frames))
@@ -42,10 +80,10 @@ function record(): { ext: number[]; ang: number[] } {
   return { ext, ang }
 }
 
-describe('pistons and windmills are frame-stable', () => {
+describe('pistons and windmills on a loaded level', () => {
   it('gives identical per-frame state across two runs of the same input', () => {
-    const a = record()
-    const b = record()
+    const a = record(200)
+    const b = record(200)
 
     expect(a.ext).toEqual(b.ext)
     expect(a.ang).toEqual(b.ang)
@@ -53,6 +91,45 @@ describe('pistons and windmills are frame-stable', () => {
     // this a determinism test rather than a test that two arrays of zeroes match.
     expect(new Set(a.ext).size).toBeGreaterThan(1)
     expect(new Set(a.ang).size).toBeGreaterThan(1)
+  })
+
+  it('extends the loaded piston to 48 px, and is solid only at full extension', () => {
+    const sim = createSim(PROPS_LEVEL)
+    const piston = sim.props.props.find((p) => p.kind === 'piston')!
+    const half = PISTON_CYCLE_F / 2
+
+    const seen: { frame: number; extension: number; solid: boolean }[] = []
+    for (let i = 0; i < PISTON_CYCLE_F; i++) {
+      stepSim(sim, STILL)
+      seen.push({
+        frame: sim.frames,
+        extension: pistonExtension(piston, sim.frames),
+        solid: pistonSolid(piston, sim.frames),
+      })
+    }
+
+    const full = seen.filter((s) => s.extension >= PISTON_EXTEND_PX - 1e-9)
+    expect(full).toHaveLength(1)
+    expect(full[0].frame).toBe(half)
+    // Solid on exactly that frame: every other frame of the cycle is a partial reach.
+    expect(seen.filter((s) => s.solid)).toEqual(full)
+    // It retracts again rather than staying out.
+    expect(seen[seen.length - 1].extension).toBeLessThan(PISTON_EXTEND_PX)
+  })
+
+  it('turns the loaded windmill through a full period and back to its starting angle', () => {
+    const sim = createSim(PROPS_LEVEL)
+    const mill = sim.props.props.find((p) => p.kind === 'windmill')!
+
+    expect(windmillAngle(mill, sim.frames)).toBe(0)
+
+    for (let i = 0; i < WINDMILL_CYCLE_F; i++) stepSim(sim, STILL)
+
+    // Back where it started after one full period, not merely moved.
+    expect(sim.frames).toBe(WINDMILL_CYCLE_F)
+    expect(windmillAngle(mill, sim.frames)).toBeCloseTo(0, 6)
+    // And it genuinely advanced on the way: a quarter of the period is a quarter turn.
+    expect(windmillAngle(mill, WINDMILL_CYCLE_F / 4)).toBeCloseTo(Math.PI / 2, 6)
   })
 })
 

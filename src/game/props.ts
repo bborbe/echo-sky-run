@@ -39,8 +39,24 @@ export interface PropField {
   props: Prop[]
 }
 
-export function createPropField(): PropField {
-  return { props: [] }
+/** A cell a prop stands in, as `findPistonSpawns` / `findWindmillSpawns` report it. */
+export interface PropSpawn {
+  readonly x: number
+  readonly y: number
+}
+
+/**
+ * Build the level's props once, at level load, from the cells its tiles place. Never called from the
+ * step loop: the prop state is a pure function of the frame, so nothing here changes after load.
+ */
+export function createPropField(
+  pistons: readonly PropSpawn[] = [],
+  windmills: readonly PropSpawn[] = [],
+): PropField {
+  const props: Prop[] = []
+  for (const spawn of pistons) props.push(createPiston(spawn.x, spawn.y))
+  for (const spawn of windmills) props.push(createWindmill(spawn.x, spawn.y))
+  return { props }
 }
 
 export function createPiston(x: number, y: number, phase = 0): Prop {
