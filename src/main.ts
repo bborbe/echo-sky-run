@@ -5,13 +5,16 @@ import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { loadVolumes, nudgeVolume, saveVolumes, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAutopilot, readEchoSpot, readFreeze, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
+import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { ECHO_LIFE_F, placeEcho } from './echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './game/sim.ts'
 import { medalFor } from './game/medals.ts'
 import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_SECTION_BOUNDS } from './levels/level1-1.level.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
-import { LEVEL_CATALOGUE, findLevel, groupBySet, tileIndexFor, tileItems } from './levels/catalogue.ts'
+import { groupBySet, tileIndexFor, tileItems } from './levels/catalogue.ts'
+import { resolveLevel, rowsFor } from './levels/resolve.ts'
+import { isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, unlockSecretLevel } from './levels/map.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
@@ -60,6 +63,18 @@ function storage(): Storage | null {
 }
 
 const params = new URLSearchParams(location.search)
+
+/**
+ * The level the URL asked for, resolved before anything is built. A `?level=` id is either a
+ * shipped level, a `test-` room, or a typo: the last case mounts a visible error and stops the shell
+ * rather than silently opening 1-1, which is what a mistyped debug URL used to do.
+ */
+const levelId = readLevel(location.search)
+const resolution = resolveLevel(levelId)
+if (resolution.kind === 'unknown') {
+  mountUnknownLevel(document.body, resolution.id)
+  throw new Error(`unknown level id "${resolution.id}" — no shipped level and no test room has that id`)
+}
 
 /**
  * Sound. The bank renders in a worker from page load; the context starts on the first key or click.
@@ -115,9 +130,6 @@ const overlay = mountDebugOverlay({
   devBuild: import.meta.env.DEV,
 })
 
-/** The level id the URL asked for, so the overlay's level row reflects what is actually running. */
-const levelId = readLevel(location.search)
-
 /** The save, read once at load. The tile view's lock state comes from it, never from a catalogue literal. */
 let save: Save = loadSave(storage())
 
@@ -164,9 +176,12 @@ function tileScreenIndexFor(level: string | null): number {
 }
 /** The level the tile view starts, kept so leaving a run returns to the same tile. */
 let focusedLevel: string | null = null
-/** The level the level screen is running, and its parsed map. */
-let currentLevel = findLevel(levelId)?.id ?? LEVEL_CATALOGUE[0]?.id ?? '1-1'
-let map = parseLevel(findLevel(currentLevel)?.rows ?? [])
+/**
+ * The level the level screen is running, and its parsed map. A test room (`?level=test-<name>`)
+ * resolves to its own rows here, so it plays exactly like a shipped level without ever being one.
+ */
+let currentLevel = resolution.id
+let map = parseLevel(resolution.rows)
 
 /**
  * `?autopilot=1`: the level plays itself. The driver replaces the keyboard's input for every fixed
@@ -413,7 +428,7 @@ const GAME_KEYS = new Set([
 const JUMP_KEYS = new Set(['Space', 'ArrowUp', 'KeyW'])
 
 function resetGame(): void {
-  map = parseLevel(findLevel(currentLevel)?.rows ?? [])
+  map = parseLevel(rowsFor(currentLevel) ?? [])
   sim = newSim()
   prevX = sim.player.x
   prevY = sim.player.y
@@ -795,11 +810,15 @@ function frame(now: number): void {
         delta: deltas[index] ?? null,
       })),
     }
-    // One write carries both: the improved section bests and the level best/unlock.
-    const next = completeLevel(recordSectionBests(save, currentLevel, durations), currentLevel, finish)
-    if (next !== save) {
-      save = next
-      storeSave(storage(), save)
+    // A test room is not a shipped level: it has no place in the save. Its results screen still
+    // shows the run's time, but no best time or unlock is recorded for an id the map cannot hold.
+    if (!isTestRoomId(currentLevel)) {
+      // One write carries both: the improved section bests and the level best/unlock.
+      const next = completeLevel(recordSectionBests(save, currentLevel, durations), currentLevel, finish)
+      if (next !== save) {
+        save = next
+        storeSave(storage(), save)
+      }
     }
   }
 

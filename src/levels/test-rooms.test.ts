@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest'
+import { LEVEL_CATALOGUE } from './catalogue.ts'
+import { MAP_NODE_IDS, mapNodes } from './map.ts'
+import { TEST_ROOMS, findTestRoom, isTestRoomId } from './test-rooms.ts'
+
+describe('the test rooms', () => {
+  it('loads at least the sample room', () => {
+    expect(TEST_ROOMS.length).toBeGreaterThan(0)
+    expect(findTestRoom('test-echo-door')).toBeDefined()
+  })
+
+  it('gives every room an id in the test namespace, exactly once', () => {
+    const ids = TEST_ROOMS.map((room) => room.id)
+    expect(ids).toEqual([...new Set(ids)])
+    for (const id of ids) expect(isTestRoomId(id)).toBe(true)
+  })
+
+  it('gives every room rows, and a name', () => {
+    for (const room of TEST_ROOMS) {
+      expect(room.name).not.toBe('')
+      expect(room.rows.length).toBeGreaterThan(0)
+      // Every row the same width: a ragged room is a typo in the tile grid, not a level.
+      const width = room.rows[0].length
+      for (const row of room.rows) expect(row.length).toBe(width)
+    }
+  })
+
+  it('keeps every test room off the overworld map', () => {
+    expect(MAP_NODE_IDS.every((id) => !isTestRoomId(id))).toBe(true)
+    expect(mapNodes(() => true).every((node) => !isTestRoomId(node.id))).toBe(true)
+  })
+
+  it('keeps every test room out of the level catalogue', () => {
+    expect(LEVEL_CATALOGUE.every((level) => !isTestRoomId(level.id))).toBe(true)
+  })
+
+  it('ships the sample room as a playable grey-box: spawn, goal, one switch, one door, closed edges', () => {
+    const room = findTestRoom('test-echo-door')
+    expect(room).toBeDefined()
+    const rows = room?.rows ?? []
+    const cells = rows.join('')
+
+    expect(rows.length).toBe(14)
+    expect(cells.split('S').length - 1).toBe(1)
+    expect(cells.split('F').length - 1).toBe(1)
+    expect(cells.split('s').length - 1).toBe(1)
+    // One door cell: the door is three tiles tall, anchored by its bottom cell alone.
+    expect(cells.split('D').length - 1).toBe(1)
+
+    for (const row of rows) {
+      expect(row.startsWith('#')).toBe(true)
+      expect(row.endsWith('#')).toBe(true)
+    }
+  })
+})
