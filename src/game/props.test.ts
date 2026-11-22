@@ -7,6 +7,8 @@ import {
   PISTON_CYCLE_F,
   PISTON_EXTEND_PX,
   PISTON_H,
+  PISTON_W,
+  pistonBox,
   pistonCrushing,
   pistonExtension,
   pistonSolid,
@@ -147,6 +149,36 @@ describe('piston contract', () => {
     expect(pistonSolid(p, 0)).toBe(false)
     expect(pistonCrushing(p, 30)).toBe(true)
     expect(pistonCrushing(p, 60)).toBe(false)
+  })
+})
+
+describe('piston box', () => {
+  // A piston bolted to a floor: `y + h` is the line it stands on, and the rod is drawn upward from it.
+  const PISTON_X = 80
+  const FLOOR_Y = 192
+  const p = createPiston(PISTON_X, FLOOR_Y - PISTON_H)
+
+  it('translates the retracted rectangle along the rod instead of growing it', () => {
+    const rest = pistonBox(p, 0)
+    const full = pistonBox(p, PISTON_CYCLE_F / 2)
+
+    // The same rectangle, moved: width and height never change across the cycle.
+    expect(full.w).toBe(rest.w)
+    expect(full.h).toBe(rest.h)
+    expect(full.w).toBe(PISTON_W)
+    expect(full.h).toBe(PISTON_H)
+
+    // At full extension it has moved up by exactly the travel, and sideways by nothing.
+    expect(full.x).toBe(rest.x)
+    expect(full.y).toBe(rest.y - PISTON_EXTEND_PX)
+  })
+
+  it('never reaches below the prop floor, at any frame of the cycle', () => {
+    const floor = p.y + p.h
+    for (let frame = 0; frame <= PISTON_CYCLE_F; frame += 1) {
+      const box = pistonBox(p, frame)
+      expect(box.y + box.h).toBeLessThanOrEqual(floor)
+    }
   })
 })
 
