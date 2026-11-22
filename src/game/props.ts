@@ -91,9 +91,24 @@ export function pistonCrushing(p: Prop, frame: number): boolean {
   return t > 0 && t < PISTON_HALF_F
 }
 
+/**
+ * A box a caller fills in place. The fixed step runs at 60 Hz under a zero-allocation budget, so a
+ * caller that reads a box every frame passes a scratch one here instead of receiving a fresh object.
+ */
+export interface BoxOut {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
 /** The piston's collision box: the retracted rectangle moved up by however far it has extended. */
-export function pistonBox(p: Prop, frame: number): Box {
-  return { x: p.x, y: p.y - pistonExtension(p, frame), w: p.w, h: p.h }
+export function pistonBox(p: Prop, frame: number, out: BoxOut = { x: 0, y: 0, w: 0, h: 0 }): Box {
+  out.x = p.x
+  out.y = p.y - pistonExtension(p, frame)
+  out.w = p.w
+  out.h = p.h
+  return out
 }
 
 /** Blade angle in radians, one full turn per 3 s. */
@@ -102,13 +117,12 @@ export function windmillAngle(p: Prop, frame: number): number {
 }
 
 /** The hub, which is solid ground. */
-export function windmillHubBox(p: Prop): Box {
-  return {
-    x: p.x + p.w / 2 - WINDMILL_HUB_R,
-    y: p.y + p.h / 2 - WINDMILL_HUB_R,
-    w: WINDMILL_HUB_R * 2,
-    h: WINDMILL_HUB_R * 2,
-  }
+export function windmillHubBox(p: Prop, out: BoxOut = { x: 0, y: 0, w: 0, h: 0 }): Box {
+  out.x = p.x + p.w / 2 - WINDMILL_HUB_R
+  out.y = p.y + p.h / 2 - WINDMILL_HUB_R
+  out.w = WINDMILL_HUB_R * 2
+  out.h = WINDMILL_HUB_R * 2
+  return out
 }
 
 /**

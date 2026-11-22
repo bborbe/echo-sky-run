@@ -8,8 +8,9 @@
 // the level catalogue.
 //
 // The room: two pistons and two windmills on a flat floor, spaced so their cycles are visible side by
-// side. Nothing here is solid to walk into yet — pistons and windmills are placed and drawn, but the
-// sim does not collide with them; that is 1-4's job.
+// side. The sim reads both: a piston is solid at full extension, crushes on contact while it extends,
+// and a windmill hub is solid — `?level=test-props` is how that wiring is checked by eye in a browser,
+// not only by a test.
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'p' piston, 'm' windmill. Both
 // edges are closed full height, like every level.

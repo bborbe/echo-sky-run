@@ -59,7 +59,15 @@ import {
   throwOff,
   type NimbusField,
 } from './nimbus.ts'
-import { createPropField, type PropField } from './props.ts'
+import {
+  createPropField,
+  pistonBox,
+  pistonCrushing,
+  pistonSolid,
+  windmillHubBox,
+  type BoxOut,
+  type PropField,
+} from './props.ts'
 import { closedDoors, createDoor, createSwitch, createSwitchField, stepSwitches, type SwitchField } from './switches.ts'
 
 export interface SimInput extends PlayerInput {
@@ -94,10 +102,13 @@ export interface SimState {
   /** Set the first time Pip touches a secret switch; the shell turns it into the 1-S unlock. */
   secretSwitchTouched: boolean
   /**
-   * The closed doors as solid boxes, refilled once per step from `switches` and handed to the
-   * player's collision. Reused every frame so the fixed step allocates nothing.
+   * The solid boxes handed to the player's collision: the closed doors plus the props that are solid
+   * this frame — a piston at full extension and every windmill hub. Refilled once per step and
+   * reused every frame, so the fixed step allocates nothing.
    */
-  doorBoxes: Box[]
+  solidBoxes: Box[]
+  /** One scratch box per prop, built once at load, so filling `solidBoxes` allocates nothing. */
+  readonly propScratch: BoxOut[]
   /** Pistons and windmills, whose state is a pure function of the frame. */
   props: PropField
   /** Pip's tier: Small dies to a hit, Super drops to Small. */
@@ -201,6 +212,8 @@ export function createSim(map: TileMap): SimState {
   const nimbusSpawns = findNimbusSpawns(map)
   if (nimbusSpawns.length > 0) nimbus.nimbus = createNimbus(nimbusSpawns[0].x, nimbusSpawns[0].y)
 
+  const props = createPropField(findPistonSpawns(map), findWindmillSpawns(map))
+
   return {
     map,
     goal,
@@ -216,8 +229,9 @@ export function createSim(map: TileMap): SimState {
     switches,
     secretSwitches,
     secretSwitchTouched: false,
-    doorBoxes: [],
-    props: createPropField(findPistonSpawns(map), findWindmillSpawns(map)),
+    solidBoxes: [],
+    propScratch: props.props.map(() => ({ x: 0, y: 0, w: 0, h: 0 })),
+    props,
     power: 'small',
     invuln: 0,
     usedBlocks: new Set<string>(),
@@ -275,6 +289,42 @@ function hitBlocks(sim: SimState): void {
   }
 }
 
+/** True when two boxes overlap, by the same edge rule the collision code uses. */
+function boxesOverlap(a: Box, b: Box): boolean {
+  return a.x + a.w > b.x + EPS && a.x < b.x + b.w - EPS && a.y + a.h > b.y + EPS && a.y < b.y + b.h - EPS
+}
+
+/**
+ * Append the props that are solid this frame: a piston only at full extension, and every windmill
+ * hub. The per-prop scratch boxes are filled in place, so the step allocates nothing.
+ */
+function fillSolidProps(sim: SimState, out: Box[]): void {
+  const props = sim.props.props
+  for (let i = 0; i < props.length; i++) {
+    const p = props[i]
+    const scratch = sim.propScratch[i]
+    if (p.kind === 'piston') {
+      if (!pistonSolid(p, sim.frames)) continue
+      out.push(pistonBox(p, sim.frames, scratch))
+    } else {
+      out.push(windmillHubBox(p, scratch))
+    }
+  }
+}
+
+/** True when the player is inside a piston that is extending — the spec's crush on contact. */
+function crushedByPiston(sim: SimState): boolean {
+  const props = sim.props.props
+  const player = playerBox(sim.player)
+  for (let i = 0; i < props.length; i++) {
+    const p = props[i]
+    if (p.kind !== 'piston') continue
+    if (!pistonCrushing(p, sim.frames)) continue
+    if (boxesOverlap(player, pistonBox(p, sim.frames, sim.propScratch[i]))) return true
+  }
+  return false
+}
+
 /**
  * One fixed step of the whole game. Deterministic, not pure: it mutates `sim` in place. Same state
  * plus the same input sequence gives the same result, which is what lets the level's own test and
@@ -293,14 +343,16 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
   if (input.echoPressed) placeEcho(sim.field, playerBox(sim.player), map)
 
-  // A closed door is solid. The door state is the switch result from the previous step — the state
-  // the player is walking into — and `stepSwitches` below refreshes it for the next frame.
-  closedDoors(sim.switches, sim.doorBoxes)
+  // A closed door is solid, and so is a prop that is solid this frame — a piston at full extension
+  // or a windmill hub. The door state is the switch result from the previous step — the state the
+  // player is walking into — and `stepSwitches` below refreshes it for the next frame.
+  closedDoors(sim.switches, sim.solidBoxes)
+  fillSolidProps(sim, sim.solidBoxes)
 
   // Nimbus's glide caps the fall at 1 px/f before the move, so the cap holds on the frame it is set.
   const preStepVy = sim.player.vy
   const fallCap = glideFall(sim.nimbus, input.jump, MAX_FALL)
-  stepPlayer(sim.player, input, map, echoPlatforms(sim.field), fallCap, sim.doorBoxes)
+  stepPlayer(sim.player, input, map, echoPlatforms(sim.field), fallCap, sim.solidBoxes)
   hitBlocks(sim)
 
   // A landing on Nimbus mounts it. `preStepVy` is the fall speed he arrived with, since stepPlayer
@@ -339,7 +391,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
 
   // --- damage: a hit while mounted throws Pip off Nimbus (no damage to Pip); otherwise Super drops
   // to Small and Small is death. Invincibility swallows both.
-  if (events.hit && sim.invuln === 0) {
+  if (sim.invuln === 0 && (events.hit || crushedByPiston(sim))) {
     if (sim.nimbus.mounted) {
       throwOff(sim.nimbus)
       sim.player.vy = -STOMP_BOUNCE
