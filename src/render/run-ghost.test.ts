@@ -139,6 +139,25 @@ describe('the run ghost in the live frame', () => {
     }
   })
 
+  it('holds the last frame once the recording has finished', () => {
+    const trace = buildGhostTrace(MAP, decodeInputs(LEVEL_1_1_REPLAY.inputs))
+    const sim = createSim(MAP)
+    const painter = new WorldPainter()
+    const { ctx, draws } = makeContext()
+
+    // Well past the 431st frame: a ghost that vanished at the goal would leave the screen empty
+    // while the player is still running, which reads as a bug rather than as a finished run.
+    painter.draw(ctx, 320, 0, 0, stateFor(sim, trace, trace.frames.length + 60))
+
+    const ghosts = ghostDraws(draws)
+    expect(ghosts).toHaveLength(1)
+    const img = ghosts[0].img as { width: number; height: number }
+    const last = trace.frames[trace.frames.length - 1]
+    const expected = spriteOrigin({ x: last.x, y: last.y, w: SMALL_W, h: 14 }, img.width, img.height)
+    expect(ghosts[0].x).toBe(expected.x)
+    expect(ghosts[0].y).toBe(expected.y)
+  })
+
   it('draws nothing when no ghost is switched on', () => {
     const sim = createSim(MAP)
     const painter = new WorldPainter()
