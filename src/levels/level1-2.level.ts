@@ -15,8 +15,10 @@
 // standing 48 px door and walk around it on an open ledge, but the roof caps the rise at the door's
 // own top. The door is solid while no switch is pressed and opens on the frame one is, and it is
 // seven tiles from the switch, so standing on the switch is not enough. The Echo is what holds it:
-// placed at Pip's feet on the switch it keeps pressing for its 240-frame life, long enough to walk
-// through. A ? block and the level's Nimbus sit behind the door as the reward.
+// jump and place it mid-air so its thin 4 px box overlaps the plate, and it keeps the switch pressed
+// for its 240-frame life, long enough to walk through. Placing it from the floor does not work: the
+// Echo box sits at Pip's feet and lands inside the floor tile, which the placement check refuses.
+// A ? block and the level's Nimbus sit behind the door as the reward.
 
 import { TILE } from '../physics/constants.ts'
 
