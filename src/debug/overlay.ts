@@ -157,6 +157,25 @@ export function readLoop(search: string): boolean {
   return params.get('autopilot') === '1' && params.get('loop') === '1'
 }
 
+/** `?ghost=1` races the checked-in 1-1 recording beside the live attempt. */
+export function readGhost(search: string): boolean {
+  return new URLSearchParams(search).get('ghost') === '1'
+}
+
+/**
+ * `?ghosts=author,gold` — which recorded ghosts to draw. Absent, empty or unrecognised draws none,
+ * so "all off" is the default and a typo shows nothing rather than guessing a tier.
+ */
+export function readGhosts(search: string): readonly string[] {
+  const raw = new URLSearchParams(search).get('ghosts')
+  if (raw === null) return []
+  const tiers = raw.split(',').map((tier) => tier.trim().toLowerCase())
+  return tiers.filter((tier) => GHOST_TIERS.includes(tier))
+}
+
+/** The tiers a `?ghosts=` value may name, fastest first. */
+export const GHOST_TIERS: readonly string[] = ['author', 'gold', 'silver', 'bronze']
+
 /** The query parameter that dials the camera's look-ahead, in pixels. */
 export const LEAD_PARAM = 'lead'
 

@@ -8,6 +8,7 @@
 
 import { ECHO_BLINK_F, ECHO_LIFE_F, type Echo } from '../echo/echo.ts'
 import type { Enemy } from '../game/enemies.ts'
+import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
@@ -43,7 +44,7 @@ import {
 } from '../physics/tilemap.ts'
 import { CATALOGUE, animation } from './art/catalogue.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
-import type { Mask } from './art/mask.ts'
+import type { Keys, Mask } from './art/mask.ts'
 import { INK } from './art/palette.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import { tileMask, tileShape } from './art/tiles.ts'
@@ -56,6 +57,28 @@ import { Juice } from './juice.ts'
  * Everything the world painter reads from a frame. `RenderState` adds the shell's own fields (the
  * menu, the run timer), so the painter can also be driven by a preview's opening state.
  */
+/**
+ * The run ghost's own tint. Deliberately not the Echo's cyan: the Echo already owns that colour, and
+ * a copy that reads as the Echo — or as Pip — breaks the self-copy rule in the design guide. Warm
+ * brass keeps it legible against the sky and unmistakably a recording.
+ */
+const RUN_GHOST_KEYS: Keys = {
+  e: 'steelDeep',
+  r: 'cream',
+  c: 'brassLight',
+  k: 'brassDark',
+  w: 'white',
+}
+
+/** The alpha a recorded ghost is drawn at, so it never reads as the live player. */
+const RUN_GHOST_ALPHA = 0.55
+
+/** One recorded run drawn beside the live attempt, and the name tag it carries. */
+export interface GhostView {
+  readonly trace: GhostTrace
+  readonly label: string
+}
+
 export interface WorldState {
   readonly map: TileMap
   readonly player: PlayerState
@@ -90,6 +113,13 @@ export interface WorldState {
    * frame and would drift from the fixed step.
    */
   readonly frames: number
+  /**
+   * The recorded runs drawn beside the live attempt, each with its name tag. Empty or absent when
+   * none is switched on — that is what "all off" means, so nothing needs a separate flag. Indexed
+   * by `frames`, never `tick`, for the same reason as the props above — a ghost that read the
+   * rendered clock would drift from the run it is replaying.
+   */
+  readonly ghosts?: readonly GhostView[]
   /** The juice the loop is running. */
   readonly juice: Juice
   /**
@@ -302,6 +332,7 @@ export class WorldPainter {
   private readonly atlas: Atlas
   private readonly ghosts = new Map<string, Baked>()
   private readonly flashGhosts = new Map<string, Baked>()
+  private readonly runGhosts = new Map<string, Baked>()
   private readonly rings: readonly HTMLCanvasElement[]
   private readonly spawnRings: readonly HTMLCanvasElement[]
   /**
@@ -347,6 +378,7 @@ export class WorldPainter {
     this.drawNimbus(ctx, state)
     if (!juice.dying()) for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
     this.drawEffects(ctx, camY, juice)
+    if (!juice.dying()) this.drawRunGhosts(ctx, state)
     if (!juice.dying()) this.drawPlayer(ctx, px, py, state)
     this.drawParticles(ctx, juice)
     ctx.restore()
@@ -499,6 +531,55 @@ export class WorldPainter {
       cache.set(key, baked)
     }
     return facing === 1 ? baked.right[0] : baked.left[0]
+  }
+
+  /** A run ghost's sprite, baked in its own tint and cached per pose and animation frame. */
+  private runGhost(pose: PipPose, frame: number, facing: -1 | 1): HTMLCanvasElement {
+    const frames = PIP_SMALL[pose]
+    const i = ((frame % frames.length) + frames.length) % frames.length
+    const key = `${pose}-${i}`
+    let baked = this.runGhosts.get(key)
+    if (!baked) {
+      baked = bake([ghostMask(frames[i])], RUN_GHOST_KEYS)
+      this.runGhosts.set(key, baked)
+    }
+    return facing === 1 ? baked.right[0] : baked.left[0]
+  }
+
+  /**
+   * The recorded run's pose on a frame, derived from the trace's own motion — the trace carries
+   * position and facing only, so the animation is a read of how it moved, never stored alongside it.
+   */
+  private poseAt(trace: GhostTrace, index: number): { pose: PipPose; frame: number } {
+    const current = trace.frames[index]
+    const next = trace.frames[Math.min(index + 1, trace.frames.length - 1)]
+    const dy = next.y - current.y
+    const dx = next.x - current.x
+    if (Math.abs(dy) > 0.5) return { pose: dy < 0 ? 'jump' : 'fall', frame: 0 }
+    if (Math.abs(dx) > 0.5) return { pose: 'run', frame: Math.floor(index / 6) }
+    return { pose: 'idle', frame: Math.floor(index / 24) }
+  }
+
+  /**
+   * The recorded run, drawn beside the live attempt at the frame the simulation is on. Past the
+   * recording's last frame it holds that frame rather than vanishing, so a ghost that finished
+   * before the player stays on screen at the goal.
+   */
+  private drawRunGhosts(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const ghosts = state.ghosts
+    if (ghosts === undefined) return
+    for (const ghost of ghosts) {
+      const trace = ghost.trace
+      if (trace.frames.length === 0) continue
+      const index = Math.min(Math.max(state.frames, 0), trace.frames.length - 1)
+      const at = trace.frames[index]
+      const { pose, frame } = this.poseAt(trace, index)
+      const img = this.runGhost(pose, frame, at.facing)
+      const origin = spriteOrigin({ x: at.x, y: at.y, w: SMALL_W, h: 14 }, img.width, img.height)
+      ctx.globalAlpha = RUN_GHOST_ALPHA
+      ctx.drawImage(img, origin.x, origin.y)
+    }
+    ctx.globalAlpha = 1
   }
 
   /**

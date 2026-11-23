@@ -3,7 +3,7 @@ import { INK, SKY, type InkName } from './art/palette.ts'
 import { paint } from './atlas.ts'
 import { Background } from './background.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
-import { TILE } from '../physics/constants.ts'
+import { SMALL_W, TILE } from '../physics/constants.ts'
 import { focusedLevelId, PreviewCache } from './preview.ts'
 import { WorldPainter, type WorldState } from './world.ts'
 import { isVolumeRow, rowOfIndex, scrollToRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
@@ -244,7 +244,25 @@ export class Renderer {
 
     this.overlayBox = null
     this.overlayLines.length = 0
+    this.drawGhostLabels(state, camX, camY)
     if (state.menu) this.drawMenu(state.menu)
+  }
+
+  /**
+   * A name tag above each recorded ghost. The label is the only thing that tells four ghosts apart —
+   * they share one tint and alpha by the self-copy rule — so it is drawn through `centred()`, which
+   * also records the exact string in `overlayLines` for the test to assert.
+   */
+  private drawGhostLabels(state: WorldState, camX: number, camY: number): void {
+    const ghosts = state.ghosts
+    if (ghosts === undefined) return
+    for (const ghost of ghosts) {
+      if (ghost.label === '') continue
+      const frames = ghost.trace.frames
+      if (frames.length === 0) continue
+      const at = frames[Math.min(Math.max(state.frames, 0), frames.length - 1)]
+      this.centred(ghost.label, at.x - camX + SMALL_W / 2, at.y - camY - 10, 'brassLight')
+    }
   }
 
   /**
