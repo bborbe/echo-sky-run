@@ -1,0 +1,46 @@
+/**
+ * The test rooms: grey-box rooms that prove a level idea before it is built, loaded from the debug
+ * URL `?level=test-<name>` (Platformer World Design Guide § Idea Pool and Test Rooms).
+ *
+ * A test room is a `.level.ts` module under `./test/`, exporting the same `LEVEL_META` /
+ * `LEVEL_ROWS` pair a shipped level exports, so growing a room into a level is a copy and not a
+ * rewrite. It is deliberately **not** a shipped level: the catalogue's glob is `./*.level.ts` and
+ * does not descend into this folder, and the overworld map is the fixed `MAP_NODE_IDS` list, so a
+ * room can never appear in the tile menu or on the map.
+ *
+ * The id comes from `LEVEL_META.id` and must carry the `test-` prefix; `test-rooms.test.ts` asserts
+ * that for every room, so a room cannot ship under an id the debug URL would never reach.
+ */
+export const TEST_ROOM_PREFIX = 'test-'
+
+interface TestRoomModule {
+  readonly LEVEL_META: { readonly id: string; readonly name: string }
+  readonly LEVEL_ROWS: readonly string[]
+}
+
+const modules = import.meta.glob<TestRoomModule>('./test/*.level.ts', { eager: true })
+
+export interface TestRoomEntry {
+  readonly id: string
+  readonly name: string
+  readonly rows: readonly string[]
+}
+
+/** Every test room, in id order. Derived from the modules themselves, so a new room needs no list. */
+export const TEST_ROOMS: readonly TestRoomEntry[] = Object.values(modules)
+  .map((module) => ({
+    id: module.LEVEL_META.id,
+    name: module.LEVEL_META.name,
+    rows: module.LEVEL_ROWS,
+  }))
+  .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
+
+/** True when `id` belongs to the test-room namespace. */
+export function isTestRoomId(id: string): boolean {
+  return id.startsWith(TEST_ROOM_PREFIX)
+}
+
+/** The test room with that id, or undefined when none exists. */
+export function findTestRoom(id: string): TestRoomEntry | undefined {
+  return TEST_ROOMS.find((room) => room.id === id)
+}

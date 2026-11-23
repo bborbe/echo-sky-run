@@ -39,8 +39,24 @@ export interface PropField {
   props: Prop[]
 }
 
-export function createPropField(): PropField {
-  return { props: [] }
+/** A cell a prop stands in, as `findPistonSpawns` / `findWindmillSpawns` report it. */
+export interface PropSpawn {
+  readonly x: number
+  readonly y: number
+}
+
+/**
+ * Build the level's props once, at level load, from the cells its tiles place. Never called from the
+ * step loop: the prop state is a pure function of the frame, so nothing here changes after load.
+ */
+export function createPropField(
+  pistons: readonly PropSpawn[] = [],
+  windmills: readonly PropSpawn[] = [],
+): PropField {
+  const props: Prop[] = []
+  for (const spawn of pistons) props.push(createPiston(spawn.x, spawn.y))
+  for (const spawn of windmills) props.push(createWindmill(spawn.x, spawn.y))
+  return { props }
 }
 
 export function createPiston(x: number, y: number, phase = 0): Prop {
@@ -64,9 +80,14 @@ export function pistonExtension(p: Prop, frame: number): number {
     : ((PISTON_CYCLE_F - t) / PISTON_HALF_F) * PISTON_EXTEND_PX
 }
 
-/** Solid only when fully extended. */
+/**
+ * Solid from full extension through the retraction half (t ∈ [60, 120)); it crushes only while
+ * extending, so solid and crushing are disjoint. The decision (2026-11-22) widened this from the
+ * old "fully extended only" point so a piston is a standable platform, as the spec reads.
+ */
 export function pistonSolid(p: Prop, frame: number): boolean {
-  return pistonExtension(p, frame) >= PISTON_EXTEND_PX - 1e-9
+  const t = cycle(frame, p.phase, PISTON_CYCLE_F)
+  return t >= PISTON_HALF_F
 }
 
 /** Crushes while extending, before it reaches full reach. */
@@ -75,9 +96,24 @@ export function pistonCrushing(p: Prop, frame: number): boolean {
   return t > 0 && t < PISTON_HALF_F
 }
 
-/** The piston's collision box: its base grown by however far it has extended. */
-export function pistonBox(p: Prop, frame: number): Box {
-  return { x: p.x, y: p.y, w: p.w, h: p.h + pistonExtension(p, frame) }
+/**
+ * A box a caller fills in place. The fixed step runs at 60 Hz under a zero-allocation budget, so a
+ * caller that reads a box every frame passes a scratch one here instead of receiving a fresh object.
+ */
+export interface BoxOut {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** The piston's collision box: the retracted rectangle moved up by however far it has extended. */
+export function pistonBox(p: Prop, frame: number, out: BoxOut = { x: 0, y: 0, w: 0, h: 0 }): Box {
+  out.x = p.x
+  out.y = p.y - pistonExtension(p, frame)
+  out.w = p.w
+  out.h = p.h
+  return out
 }
 
 /** Blade angle in radians, one full turn per 3 s. */
@@ -86,13 +122,12 @@ export function windmillAngle(p: Prop, frame: number): number {
 }
 
 /** The hub, which is solid ground. */
-export function windmillHubBox(p: Prop): Box {
-  return {
-    x: p.x + p.w / 2 - WINDMILL_HUB_R,
-    y: p.y + p.h / 2 - WINDMILL_HUB_R,
-    w: WINDMILL_HUB_R * 2,
-    h: WINDMILL_HUB_R * 2,
-  }
+export function windmillHubBox(p: Prop, out: BoxOut = { x: 0, y: 0, w: 0, h: 0 }): Box {
+  out.x = p.x + p.w / 2 - WINDMILL_HUB_R
+  out.y = p.y + p.h / 2 - WINDMILL_HUB_R
+  out.w = WINDMILL_HUB_R * 2
+  out.h = WINDMILL_HUB_R * 2
+  return out
 }
 
 /**

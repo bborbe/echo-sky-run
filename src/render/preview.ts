@@ -55,6 +55,8 @@ export function previewSource(level: LevelEntry): PreviewSource {
     mushrooms: sim.powers.mushrooms,
     switches: sim.switches,
     nimbus: sim.nimbus,
+    props: sim.props,
+    frames: 0,
     usedBlocks: sim.usedBlocks,
     tick: 0,
     alpha: 1,

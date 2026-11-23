@@ -1,4 +1,5 @@
 import { sizeOf, type EnemyKind } from '../game/enemies.ts'
+import { PISTON_H, WINDMILL_H } from '../game/props.ts'
 import { TILE } from './constants.ts'
 
 /** Level tiles are one character each, so a level is a list of equal-length strings. */
@@ -40,6 +41,13 @@ export const SECRET_SWITCH = 'X'
 export const DOOR = 'D'
 /** The door spans three tiles; `DOOR_H` in `src/game/switches.ts` is the same 48 px. */
 export const DOOR_TILES_H = 3
+/**
+ * A piston stands in this cell, feet-anchored like the enemies: the cell's bottom is the floor it is
+ * bolted to, so a 32 px piston straddles the cell above the one it is written in.
+ */
+export const PISTON = 'p'
+/** A windmill stands in this cell, feet-anchored: a 48 px wheel reaches two tiles above its cell. */
+export const WINDMILL = 'm'
 
 export interface TileMap {
   readonly cols: number
@@ -133,8 +141,24 @@ export function findChaserBotSpawns(map: TileMap): { x: number; y: number }[] {
   return findEnemyKindSpawns(map, CHASER_BOT, 'chaser-bot')
 }
 
-/**
- * Where the level's Nimbus waits. It is one tile square, so the cell's top-left is its top-left —
+/** The feet-anchored spawn cells of one prop character, its height taken from the prop module. */
+function findPropKindSpawns(map: TileMap, ch: string, h: number): { x: number; y: number }[] {
+  const spawns: { x: number; y: number }[] = []
+  for (const cell of findTiles(map, ch)) spawns.push({ x: cell.x, y: cell.y + TILE - h })
+  return spawns
+}
+
+/** Where the level's pistons stand, feet-anchored to their cell's floor. */
+export function findPistonSpawns(map: TileMap): { x: number; y: number }[] {
+  return findPropKindSpawns(map, PISTON, PISTON_H)
+}
+
+/** Where the level's windmills stand, feet-anchored to their cell's floor. */
+export function findWindmillSpawns(map: TileMap): { x: number; y: number }[] {
+  return findPropKindSpawns(map, WINDMILL, WINDMILL_H)
+}
+
+/** Where the level's Nimbus waits. It is one tile square, so the cell's top-left is its top-left —
  * which is also its feet anchored to the cell's floor.
  */
 export function findNimbusSpawns(map: TileMap): { x: number; y: number }[] {
