@@ -157,6 +157,11 @@ export function readLoop(search: string): boolean {
   return params.get('autopilot') === '1' && params.get('loop') === '1'
 }
 
+/** `?ghost=1` races the checked-in 1-1 recording beside the live attempt. */
+export function readGhost(search: string): boolean {
+  return new URLSearchParams(search).get('ghost') === '1'
+}
+
 /** The query parameter that dials the camera's look-ahead, in pixels. */
 export const LEAD_PARAM = 'lead'
 

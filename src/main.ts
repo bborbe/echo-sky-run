@@ -4,13 +4,16 @@ import { SoundWatcher } from './audio/events.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { loadVolumes, nudgeVolume, saveVolumes, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
-import { mountDebugOverlay, readAutopilot, readEchoSpot, readFreeze, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
+import { mountDebugOverlay, readAutopilot, readEchoSpot, readFreeze, readGhost, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { ECHO_LIFE_F, placeEcho } from './echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './game/sim.ts'
 import { medalFor } from './game/medals.ts'
 import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_SECTION_BOUNDS } from './levels/level1-1.level.ts'
+import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
+import { decodeInputs } from './levels/replay-format.ts'
+import { buildGhostTrace } from './game/ghost.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
 import { groupBySet, tileIndexFor, tileItems } from './levels/catalogue.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
@@ -182,6 +185,15 @@ let focusedLevel: string | null = null
  */
 let currentLevel = resolution.id
 let map = parseLevel(resolution.rows)
+
+/**
+ * `?ghost=1` races the checked-in 1-1 recording beside the live attempt. Built once, here, off the
+ * frame loop — rebuilding it per frame would allocate every step and fail the structural budget.
+ */
+const ghostTrace =
+  levelId === '1-1' && readGhost(location.search)
+    ? buildGhostTrace(map, decodeInputs(LEVEL_1_1_REPLAY.inputs))
+    : null
 
 /**
  * `?autopilot=1`: the level plays itself. The driver replaces the keyboard's input for every fixed
@@ -852,6 +864,7 @@ function frame(now: number): void {
     nimbus: sim.nimbus,
     props: sim.props,
     frames: sim.frames,
+    ghost: ghostTrace,
     usedBlocks: sim.usedBlocks,
     paused: isPaused(),
     runSeconds: sim.frames / 60,
