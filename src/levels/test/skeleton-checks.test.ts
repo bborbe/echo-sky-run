@@ -3,7 +3,10 @@ import { LEVEL_ROWS, LEVEL_DECOY_GUARD_PATH_PX } from './test-decoy-guard.level.
 import { runAutopilot } from '../../toolkit/autopilot.ts'
 import { blindJumps, unseenFalls } from '../../toolkit/blind-jump.ts'
 import { fuzzLevel } from '../../toolkit/fuzz.ts'
-import type { LevelToolkitProfile } from '../../toolkit/level.ts'
+import { checkpointReport } from '../../toolkit/checkpoints.ts'
+import { jitterClear } from '../../toolkit/jitter.ts'
+import { encounterList, firstLethalBeforeSafe } from '../../toolkit/encounters.ts'
+import { profileMap, type LevelToolkitProfile } from '../../toolkit/level.ts'
 import { logicalViewWidth } from '../../render/camera.ts'
 import { TILE, WALK_MAX } from '../../physics/constants.ts'
 
@@ -44,5 +47,27 @@ describe('1-4 skeleton: agent-side checks', () => {
     console.log('est seconds', est.toFixed(1))
     expect(est).toBeGreaterThanOrEqual(60)
     expect(est).toBeLessThanOrEqual(120)
+  })
+
+  it('has checkpoint gaps under 45 s and a fast respawn', () => {
+    const report = checkpointReport(PROFILE)
+    console.log('checkpoints', JSON.stringify(report))
+    expect(report.applicable).toBe(true)
+    expect(report.gaps.every((g) => g.seconds <= 45)).toBe(true)
+    expect(report.respawnToControlFrames).toBeLessThanOrEqual(18)
+  })
+
+  it('clears with every jump up to 3 frames late, and the perturbation is real', () => {
+    const report = jitterClear(PROFILE)
+    console.log('jitter', JSON.stringify(report))
+    expect(report.passes).toBe(true)
+    expect(report.perturbationReal).toBe(true)
+  })
+
+  it('has no lethal encounter before a safe one', () => {
+    const encounters = encounterList(profileMap(PROFILE))
+    const lethalFirst = firstLethalBeforeSafe(encounters)
+    console.log('encounters', JSON.stringify({ count: encounters.length, lethalFirst }))
+    expect(lethalFirst).toEqual([])
   })
 })
