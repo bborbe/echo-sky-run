@@ -88,6 +88,11 @@ export const OVERLAY_TEXT = {
   settings: 'SETTINGS',
   music: 'MUSIC',
   effects: 'EFFECTS',
+  /** Recorded-ghost name tags. Uppercase because the font has no lowercase. */
+  ghostAuthor: 'AUTHOR',
+  ghostGold: 'GOLD',
+  ghostSilver: 'SILVER',
+  ghostBronze: 'BRONZE',
   settingsHint: '< >: VOLUME · ESC / B: BACK',
   /** Results: the run's time, the best time, the medal and the per-section splits, then the two ways on. */
   clear: 'LEVEL CLEAR',
