@@ -92,13 +92,15 @@ describe('ghost name tags', () => {
         [
           { trace, label: OVERLAY_TEXT.ghostAuthor },
           { trace, label: OVERLAY_TEXT.ghostGold },
+          { trace, label: OVERLAY_TEXT.ghostSilver },
+          { trace, label: OVERLAY_TEXT.ghostBronze },
         ],
         100,
       ),
     )
 
     // Glyph image identity cannot tell AUTHOR from GOLD; the exact strings can.
-    expect(renderer.overlayLines).toEqual(['AUTHOR', 'GOLD'])
+    expect(renderer.overlayLines).toEqual(['AUTHOR', 'GOLD', 'SILVER', 'BRONZE'])
   })
 
   it('draws no label when every tier is off', () => {
