@@ -85,7 +85,7 @@ function stateFor(sim: SimState, ghost: GhostTrace | null, frames: number): Worl
     nimbus: sim.nimbus,
     props: sim.props,
     frames,
-    ghost,
+    ghosts: ghost === null ? undefined : [{ trace: ghost, label: '' }],
     usedBlocks: sim.usedBlocks,
     tick: 0,
     alpha: 1,

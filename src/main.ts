@@ -864,7 +864,7 @@ function frame(now: number): void {
     nimbus: sim.nimbus,
     props: sim.props,
     frames: sim.frames,
-    ghost: ghostTrace,
+    ghosts: ghostTrace ? [{ trace: ghostTrace, label: '' }] : undefined,
     usedBlocks: sim.usedBlocks,
     paused: isPaused(),
     runSeconds: sim.frames / 60,

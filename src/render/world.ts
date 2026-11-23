@@ -73,6 +73,12 @@ const RUN_GHOST_KEYS: Keys = {
 /** The alpha a recorded ghost is drawn at, so it never reads as the live player. */
 const RUN_GHOST_ALPHA = 0.55
 
+/** One recorded run drawn beside the live attempt, and the name tag it carries. */
+export interface GhostView {
+  readonly trace: GhostTrace
+  readonly label: string
+}
+
 export interface WorldState {
   readonly map: TileMap
   readonly player: PlayerState
@@ -108,11 +114,12 @@ export interface WorldState {
    */
   readonly frames: number
   /**
-   * The recorded run drawn beside the live attempt, or null/absent when none is switched on. Indexed
+   * The recorded runs drawn beside the live attempt, each with its name tag. Empty or absent when
+   * none is switched on — that is what "all off" means, so nothing needs a separate flag. Indexed
    * by `frames`, never `tick`, for the same reason as the props above — a ghost that read the
    * rendered clock would drift from the run it is replaying.
    */
-  readonly ghost?: GhostTrace | null
+  readonly ghosts?: readonly GhostView[]
   /** The juice the loop is running. */
   readonly juice: Juice
   /**
@@ -371,7 +378,7 @@ export class WorldPainter {
     this.drawNimbus(ctx, state)
     if (!juice.dying()) for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
     this.drawEffects(ctx, camY, juice)
-    if (!juice.dying()) this.drawRunGhost(ctx, state)
+    if (!juice.dying()) this.drawRunGhosts(ctx, state)
     if (!juice.dying()) this.drawPlayer(ctx, px, py, state)
     this.drawParticles(ctx, juice)
     ctx.restore()
@@ -558,16 +565,20 @@ export class WorldPainter {
    * recording's last frame it holds that frame rather than vanishing, so a ghost that finished
    * before the player stays on screen at the goal.
    */
-  private drawRunGhost(ctx: CanvasRenderingContext2D, state: WorldState): void {
-    const trace = state.ghost
-    if (trace === undefined || trace === null || trace.frames.length === 0) return
-    const index = Math.min(Math.max(state.frames, 0), trace.frames.length - 1)
-    const at = trace.frames[index]
-    const { pose, frame } = this.poseAt(trace, index)
-    const img = this.runGhost(pose, frame, at.facing)
-    const origin = spriteOrigin({ x: at.x, y: at.y, w: SMALL_W, h: 14 }, img.width, img.height)
-    ctx.globalAlpha = RUN_GHOST_ALPHA
-    ctx.drawImage(img, origin.x, origin.y)
+  private drawRunGhosts(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const ghosts = state.ghosts
+    if (ghosts === undefined) return
+    for (const ghost of ghosts) {
+      const trace = ghost.trace
+      if (trace.frames.length === 0) continue
+      const index = Math.min(Math.max(state.frames, 0), trace.frames.length - 1)
+      const at = trace.frames[index]
+      const { pose, frame } = this.poseAt(trace, index)
+      const img = this.runGhost(pose, frame, at.facing)
+      const origin = spriteOrigin({ x: at.x, y: at.y, w: SMALL_W, h: 14 }, img.width, img.height)
+      ctx.globalAlpha = RUN_GHOST_ALPHA
+      ctx.drawImage(img, origin.x, origin.y)
+    }
     ctx.globalAlpha = 1
   }
 
