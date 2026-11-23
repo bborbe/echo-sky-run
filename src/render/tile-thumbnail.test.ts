@@ -36,6 +36,9 @@ describe('the tile thumbnail', () => {
     expect(source('preview.ts')).toMatch(/heroFrameFor\(/)
 
     const painters = typescriptFiles(SRC_DIR)
+      // Production only. The claim is that the shipped tree holds one painter; a test that builds
+      // its own to drive `draw` is a double, not a second painter in the game.
+      .filter((path) => !path.endsWith('.test.ts'))
       .filter((path) => /\bnew WorldPainter\(/.test(readFileSync(path, 'utf8')))
       .map((path) => path.slice(SRC_DIR.length))
     expect(painters).toEqual(['render/renderer.ts'])
