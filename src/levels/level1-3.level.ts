@@ -202,4 +202,12 @@ export const LEVEL_1_3_HERO = {
 } as const
 
 /** Catalogue metadata: the level's id, the name the tile view draws and the set it is grouped under. */
-export const LEVEL_META = { id: '1-3', name: 'WINDMILL RISE', set: 'WORLD 1', hero: LEVEL_1_3_HERO } as const
+export const LEVEL_META = {
+  id: '1-3',
+  name: 'WINDMILL RISE',
+  set: 'WORLD 1',
+  // Develop: the third Echo use (a switch out of normal reach) — a new element on top of 1-2's
+  // door-holding Echo, per [[Platformer World Design Guide]] § World Structure.
+  role: 'develop',
+  hero: LEVEL_1_3_HERO,
+} as const

@@ -6,6 +6,7 @@ import {
   readAutopilot,
   readEchoSpot,
   readFreeze,
+  readGhosts,
   readLevel,
   readLoop,
   readSpawn,
@@ -105,5 +106,19 @@ describe('debug spawn', () => {
     expect(readLoop('?loop=1')).toBe(false)
     expect(readLoop('?level=1-1')).toBe(false)
     expect(readLoop('')).toBe(false)
+  })
+})
+
+describe('readGhosts', () => {
+  it('parses the tiers it knows, tolerating spaces and case', () => {
+    expect(readGhosts('?ghosts=author,gold')).toEqual(['author', 'gold'])
+    expect(readGhosts('?ghosts=gold, Silver')).toEqual(['gold', 'silver'])
+  })
+
+  it('draws none when the parameter is absent or names no known tier', () => {
+    // "All off" is the default, and a typo shows nothing rather than guessing a tier.
+    expect(readGhosts('')).toEqual([])
+    expect(readGhosts('?ghosts=')).toEqual([])
+    expect(readGhosts('?ghosts=platinum')).toEqual([])
   })
 })

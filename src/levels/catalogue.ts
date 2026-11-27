@@ -18,10 +18,30 @@ export interface HeroSpot {
   readonly y: number
 }
 
+/**
+ * The design role a level plays in its world — the one field the [[Platformer Level Rating Guide]]
+ * criterion 1 keys on ([[Platformer World Design Guide]] § World Structure). A `develop`, `twist`
+ * or `exam` level must be Echo-required; an `intro` is scored on cue-and-practice; a `breather` or
+ * `secret` may take `n/a`.
+ */
+export type LevelRole = 'intro' | 'develop' | 'breather' | 'twist' | 'exam' | 'secret'
+
+/** Every allowed role, in the order the design guide lists them. Read by the catalogue test. */
+export const LEVEL_ROLES: readonly LevelRole[] = [
+  'intro',
+  'develop',
+  'breather',
+  'twist',
+  'exam',
+  'secret',
+]
+
 export interface LevelMeta {
   readonly id: string
   readonly name: string
   readonly set: string
+  /** The level's design role — the rating guide's criterion 1 keys on it. */
+  readonly role: LevelRole
   /** The set piece the tile view's thumbnail is framed on. */
   readonly hero: HeroSpot
 }

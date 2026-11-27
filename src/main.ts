@@ -4,13 +4,19 @@ import { SoundWatcher } from './audio/events.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { loadVolumes, nudgeVolume, saveVolumes, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
-import { mountDebugOverlay, readAutopilot, readEchoSpot, readFreeze, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
+import { mountDebugOverlay, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
+import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { ECHO_LIFE_F, placeEcho } from './echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './game/sim.ts'
 import { medalFor } from './game/medals.ts'
 import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_SECTION_BOUNDS } from './levels/level1-1.level.ts'
+import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
+import { decodeInputs } from './levels/replay-format.ts'
+import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
+import type { Medal } from './game/medals.ts'
+import type { GhostView } from './render/world.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
 import { groupBySet, tileIndexFor, tileItems } from './levels/catalogue.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
@@ -182,6 +188,39 @@ let focusedLevel: string | null = null
  */
 let currentLevel = resolution.id
 let map = parseLevel(resolution.rows)
+
+/** The name tag each tier's ghost carries. Uppercase because the font has no lowercase. */
+const GHOST_LABELS: Readonly<Record<Medal, string>> = {
+  author: OVERLAY_TEXT.ghostAuthor,
+  gold: OVERLAY_TEXT.ghostGold,
+  silver: OVERLAY_TEXT.ghostSilver,
+  bronze: OVERLAY_TEXT.ghostBronze,
+}
+
+/**
+ * `?ghosts=gold,silver` (or the older `?ghost=1` for the author tier) races the recorded 1-1 run
+ * beside the live attempt. Every tier's trace is built once, here, off the frame loop — rebuilding
+ * per frame would allocate every step and fail the structural budget. Only 1-1 has recordings, so
+ * another level draws none.
+ */
+const requestedGhostTiers: readonly string[] = (() => {
+  const named = readGhosts(location.search)
+  if (named.length > 0) return named
+  return readGhost(location.search) ? ['author'] : []
+})()
+
+const ghostViews: readonly GhostView[] | undefined =
+  levelId === '1-1' && requestedGhostTiers.length > 0
+    ? (() => {
+        const traces = buildMedalGhostTraces(map, decodeInputs(LEVEL_1_1_REPLAY.inputs))
+        const views: GhostView[] = []
+        for (const tier of requestedGhostTiers) {
+          const trace = traces.get(tier as Medal)
+          if (trace !== undefined) views.push({ trace, label: GHOST_LABELS[tier as Medal] })
+        }
+        return views
+      })()
+    : undefined
 
 /**
  * `?autopilot=1`: the level plays itself. The driver replaces the keyboard's input for every fixed
@@ -852,6 +891,7 @@ function frame(now: number): void {
     nimbus: sim.nimbus,
     props: sim.props,
     frames: sim.frames,
+    ghosts: ghostViews,
     usedBlocks: sim.usedBlocks,
     paused: isPaused(),
     runSeconds: sim.frames / 60,

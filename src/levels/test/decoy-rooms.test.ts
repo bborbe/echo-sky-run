@@ -6,13 +6,14 @@ import type { LevelToolkitProfile } from '../../toolkit/level.ts'
 import { WALK_MAX } from '../../physics/constants.ts'
 
 /**
- * The automatic stage-2 gate for the 1-4 test rooms: the autopilot must clear the populated room.
- * A room it cannot clear is a finding, not a threshold to move — the decoy and the crush gate are
- * beats the scripted bot does not know how to play, and this test exists to measure that.
+ * The automatic stage-2 gate for the 1-4 test rooms, and the positive/negative control pair for the
+ * decoy and the piston wait. A room the autopilot cannot clear is a finding, not a threshold to move.
  */
 function profile(id: string, rows: readonly string[]): LevelToolkitProfile {
   return { id, rows, echoAtX: null }
 }
+
+const PISTON_TRAP = profile('test-piston-trap', LEVEL_PISTON_TRAP_ROWS)
 
 describe('1-4 test rooms: autopilot clear', () => {
   it('decoy guard skeleton', () => {
@@ -28,10 +29,36 @@ describe('1-4 test rooms: autopilot clear', () => {
     expect(estSeconds).toBeGreaterThanOrEqual(60)
     expect(estSeconds).toBeLessThanOrEqual(120)
   })
+})
 
-  it('piston trap', () => {
-    const run = runAutopilot(profile('test-piston-trap', LEVEL_PISTON_TRAP_ROWS))
-    console.log('piston-trap', JSON.stringify({ won: run.won, died: run.died, deaths: run.deaths, frames: run.frames }))
-    expect(run.frames).toBeGreaterThan(0)
+describe('piston trap: the decoy and the wait are both necessary', () => {
+  it('clears with the decoy and the piston wait', () => {
+    const run = runAutopilot(PISTON_TRAP)
+    console.log('piston-trap', JSON.stringify({ won: run.won, died: run.died, deaths: run.deaths, frames: run.frames, echoes: run.echoesPlaced }))
+    expect(run.won).toBe(true)
+    expect(run.deaths).toBe(0)
+    expect(run.echoesPlaced).toBeGreaterThanOrEqual(1)
+  })
+
+  it('does not clear without the Echo — the bot catches Pip', () => {
+    const run = runAutopilot(PISTON_TRAP, { decoy: false })
+    console.log('piston-trap no-echo', JSON.stringify({ won: run.won, died: run.died, deaths: run.deaths, frames: run.frames }))
+    expect(run.won).toBe(false)
+    expect(run.died).toBe(true)
+    expect(run.echoesPlaced).toBe(0)
+  })
+
+  it('does not clear without the piston wait — the rod crushes Pip', () => {
+    const run = runAutopilot(PISTON_TRAP, { waitForPiston: false })
+    console.log('piston-trap no-wait', JSON.stringify({ won: run.won, died: run.died, deaths: run.deaths, frames: run.frames }))
+    expect(run.won).toBe(false)
+    expect(run.died).toBe(true)
+  })
+
+  it('is deterministic — two runs give identical frames', () => {
+    const a = runAutopilot(PISTON_TRAP)
+    const b = runAutopilot(PISTON_TRAP)
+    expect(b.frames).toBe(a.frames)
+    expect(b.echoesPlaced).toBe(a.echoesPlaced)
   })
 })

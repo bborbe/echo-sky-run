@@ -1,9 +1,10 @@
-// Test room "PISTON TRAP" — grey-box proof of the 1-4 idea's second half: two crush-gates in series,
-// so the wait-and-bait beat repeats and the timing tightens. Loads from `?level=test-piston-trap`.
+// Test room "PISTON TRAP" — the grey-box that forces both autopilot behaviours at once. Loads from
+// `?level=test-piston-trap`.
 //
-// Same mechanic as test-decoy-guard, doubled: a bot follows from behind, two pistons force two waits,
-// and the Echo must hold the bot at each. The second gate's ceiling is lower and its piston is placed
-// so a player who mistimes the first gate arrives at the second with no margin.
+// Two crush columns sit on the critical path, and a Chaser-Bot starts close enough to stay in range
+// once the waits begin. The waits are what let the bot catch up: without them Pip outruns it (3.0 px/f
+// against 1.25), which is why the decoy-guard room alone proved nothing. Here the run needs the wait
+// to clear the rods and the decoy to hold the bot while it waits.
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'r' Chaser-Bot, 'p' piston.
 // Both edges are closed full height.
@@ -17,10 +18,10 @@ export const LEVEL_PISTON_TRAP_ROWS: readonly string[] = [
   '#..........................................#',
   '#..........................................#',
   '#..........................................#',
-  '#..................#####...................#',
-  '#..........................######..........#',
   '#..........................................#',
-  '#S....r............p............p........F.#',
+  '#..........................................#',
+  '#..........................................#',
+  '#S..........r...p...........p............F.#',
   '############################################',
   '############################################',
 ]

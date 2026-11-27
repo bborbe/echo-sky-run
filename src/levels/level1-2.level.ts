@@ -15,8 +15,10 @@
 // standing 48 px door and walk around it on an open ledge, but the roof caps the rise at the door's
 // own top. The door is solid while no switch is pressed and opens on the frame one is, and it is
 // seven tiles from the switch, so standing on the switch is not enough. The Echo is what holds it:
-// placed at Pip's feet on the switch it keeps pressing for its 240-frame life, long enough to walk
-// through. A ? block and the level's Nimbus sit behind the door as the reward.
+// jump and place it mid-air so its thin 4 px box overlaps the plate, and it keeps the switch pressed
+// for its 240-frame life, long enough to walk through. Placing it from the floor does not work: the
+// Echo box sits at Pip's feet and lands inside the floor tile, which the placement check refuses.
+// A ? block and the level's Nimbus sit behind the door as the reward.
 
 import { TILE } from '../physics/constants.ts'
 
@@ -66,7 +68,15 @@ export const LEVEL_1_2_HERO = {
 } as const
 
 /** Catalogue metadata: the level's id, the name the tile view draws and the set it is grouped under. */
-export const LEVEL_META = { id: '1-2', name: 'GEAR GARDEN', set: 'WORLD 1', hero: LEVEL_1_2_HERO } as const
+export const LEVEL_META = {
+  id: '1-2',
+  name: 'GEAR GARDEN',
+  set: 'WORLD 1',
+  // Develop: the world's second Echo use (an Echo on a switch holds a door open) — a new element on
+  // top of 1-1's mid-air Echo, per [[Platformer World Design Guide]] § World Structure.
+  role: 'develop',
+  hero: LEVEL_1_2_HERO,
+} as const
 
 /** The rows the catalogue loads. Every level module exports this name, so the loader is uniform. */
 export const LEVEL_ROWS = LEVEL_1_2_ROWS
