@@ -1,15 +1,14 @@
-// Test room "DECOY GUARD" — the full-length grey-box candidate for the 1-4 idea. Loads from
+// Test room "DECOY GUARD" — the full-length candidate for 1-4 Piston Works. Loads from
 // `?level=test-decoy-guard`; never appears on the map or in the catalogue.
 //
-// This is the *skeleton* of the candidate, built while the toolkit autopilot cannot yet decoy or time
-// a piston. Everything that does not depend on those two strategies is real: the walked length, the
-// safe enemy-free intro, the one Gear-Goomba and the small gap, the midpoint checkpoint, and the three
-// low-ceiling corridors that will carry the Chaser-Bots. The corridors are empty for now so the
-// autopilot still clears the room; the bots go in when the strategy lands, and each corridor becomes
-// the decoy beat.
+// Built on the geometry the autopilot's decoy strategy proved (`test-piston-trap`): pistons sit on
+// the critical path and force Pip to wait, the waits let a Chaser-Bot that started ahead close in
+// from behind, and the Echo placed at Pip's feet becomes the nearer target that parks the bot while
+// Pip clears the rods. The toolkit autopilot places ONE Echo per run, so the decoy beat appears once
+// — the rest of the level is piston waits (a timing texture, not a second Echo requirement).
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'g' Gear-Goomba, 't' Steam-Turtle,
-// '?' ? block, 'C' checkpoint, 'i' sign, 'p' piston.
+// '?' ? block, 'C' checkpoint, 'i' sign, 'r' Chaser-Bot, 'p' piston.
 // Both edges are closed full height.
 
 import { TILE } from '../../physics/constants.ts'
@@ -33,15 +32,11 @@ function put(grid: string[][], col: number, row: number, ch: string): void {
   grid[row][col] = ch
 }
 
-/** The three low-ceiling corridors the Chaser-Bots will patrol. Ceiling at row 10, floor row 12. */
-export const LEVEL_DECOY_GUARD_CORRIDORS = [
-  { firstCol: 64, lastCol: 74 },
-  { firstCol: 172, lastCol: 182 },
-  { firstCol: 240, lastCol: 250 },
-] as const
-
 /** The small gap after the Gear-Goomba, well inside a sprint jump. */
-export const LEVEL_DECOY_GUARD_GAP = { firstCol: 46, lastCol: 48 } as const
+export const LEVEL_DECOY_GUARD_GAP = { firstCol: 32, lastCol: 34 } as const
+/** The decoy gauntlet at the start — the exact spacing `test-piston-trap` proves requires the decoy. */
+export const LEVEL_DECOY_GUARD_BOT_COL = 12
+export const LEVEL_DECOY_GUARD_DECOY_PISTONS = [16, 28] as const
 export const LEVEL_DECOY_GUARD_CHECKPOINT_COL = 146
 export const LEVEL_DECOY_GUARD_GOAL_COL = 288
 
@@ -58,10 +53,18 @@ function buildRows(): readonly string[] {
   fillSolid(grid, 0, 0, 0, ROWS - 1)
   fillSolid(grid, COLS - 1, COLS - 1, 0, ROWS - 1)
 
-  // The pacing beats: a Gear-Goomba, a ? block, a Steam-Turtle.
-  put(grid, 34, FLOOR_ROW - 1, 'g')
-  put(grid, 55, 9, '?')
-  put(grid, 85, FLOOR_ROW - 1, 't')
+  // A spawn pocket: a one-tile wall the bot cannot cross, so retreating left is safe rather than a
+  // corner. Pip jumps it on the way out; the bot walks into it and stops.
+  put(grid, 2, FLOOR_ROW - 1, '#')
+
+  // The decoy gauntlet: a Chaser-Bot ahead of the first piston, then the two crush columns.
+  put(grid, LEVEL_DECOY_GUARD_BOT_COL, FLOOR_ROW - 1, 'r')
+  for (const col of LEVEL_DECOY_GUARD_DECOY_PISTONS) put(grid, col, FLOOR_ROW - 1, 'p')
+
+  // The pacing beats, clear of the gauntlet so the piston jump is not also an enemy jump.
+  put(grid, 90, FLOOR_ROW - 1, 'g')
+  put(grid, 70, 9, '?')
+  put(grid, 120, FLOOR_ROW - 1, 't')
 
   // The spawn, the sign, the checkpoint and the goal.
   put(grid, 1, FLOOR_ROW - 1, 'S')
