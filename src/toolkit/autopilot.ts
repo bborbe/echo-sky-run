@@ -9,7 +9,7 @@
  */
 
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
-import { CHASER_RANGE, overlaps } from '../game/enemies.ts'
+import { CHASER_RANGE } from '../game/enemies.ts'
 import { pistonExtension } from '../game/props.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { isSolid, tileAt } from '../physics/tilemap.ts'

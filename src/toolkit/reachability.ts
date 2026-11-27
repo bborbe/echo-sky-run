@@ -218,8 +218,8 @@ export function stateKey(sim: SimState): string {
 
 /**
  * A deep-enough copy to step one branch without touching its siblings. The immutable level data is
- * shared; every mutable field is copied. `doorBoxes` is refilled by `stepSim` each frame, so the copy
- * starts empty. A carried shell is re-pointed at the cloned instance so the reference stays whole.
+ * shared; every mutable field is copied. A carried shell is re-pointed at the cloned instance so the
+ * reference stays whole.
  */
 export function cloneSim(sim: SimState): SimState {
   const enemies = sim.enemies.enemies.map((e) => ({ ...e }))
@@ -248,7 +248,6 @@ export function cloneSim(sim: SimState): SimState {
       switches: sim.switches.switches.map((s) => ({ ...s })),
       doors: sim.switches.doors.map((d) => ({ ...d })),
     },
-    doorBoxes: [],
     props: { props: sim.props.props.map((p) => ({ ...p })) },
     usedBlocks: new Set(sim.usedBlocks),
   }
