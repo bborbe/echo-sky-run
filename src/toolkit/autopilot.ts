@@ -9,6 +9,8 @@
  */
 
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { CHASER_RANGE } from '../game/enemies.ts'
+import { pistonExtension } from '../game/props.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { isSolid, tileAt } from '../physics/tilemap.ts'
 import { Camera, logicalViewWidth } from '../render/camera.ts'
@@ -21,9 +23,15 @@ export interface Takeoff {
   readonly y: number
   /** Left edge of the view when the jump started. */
   readonly viewLeft: number
+  /** Top edge of the view when the jump started. */
+  readonly viewTop: number
+  /** The highest point the jump reached — the start of the fall that follows. */
+  readonly apexY: number
   /** The frame the jump landed, or null when it never did. */
   readonly landingFrame: number | null
   readonly landingX: number | null
+  /** The y the jump came down at, or null when it never did. */
+  readonly landingY: number | null
 }
 
 export interface AutopilotRun {
@@ -54,6 +62,13 @@ export interface AutopilotOptions {
    * a route rather than "hold the sprint key". Absent means `sprint` decides every frame.
    */
   readonly sprintPlan?: (x: number) => boolean
+  /**
+   * Whether a Chaser-Bot on Pip's tail makes the autopilot place a decoy Echo. Defaults to `true`.
+   * The no-Echo control sets it `false` so the same room can be run both ways.
+   */
+  readonly decoy?: boolean
+  /** Whether a piston on the path makes the autopilot wait for the rod to rise. Defaults to `true`. */
+  readonly waitForPiston?: boolean
 }
 
 /** The viewport the toolkit rates at, and the worst case: a smaller window shows less of the level. */
@@ -102,8 +117,49 @@ function enemyAhead(sim: SimState): boolean {
   return false
 }
 
+/**
+ * How far ahead of Pip's leading edge a piston counts as being on the path. Wide enough to stop
+ * before the sprint carries him into the rod: releasing right at 3 px/f coasts ~52 px before friction
+ * bleeds the speed off, so the probe reaches five tiles past his leading edge.
+ */
+const PISTON_LOOKAHEAD = 5 * TILE
+
+/**
+ * A piston on the path ahead whose rod is too low to walk under. The rod travels up from the floor,
+ * so a piston is passable only while it stands clear of Pip's body; waiting at its edge is what lets
+ * the crush column sit on the critical path. The column is probed over its whole width rather than
+ * its instantaneous box, because the decision has to be made before the rod comes down on him.
+ */
+function pistonAhead(sim: SimState): boolean {
+  const p = sim.player
+  const near = p.x + PLAYER_W
+  const far = near + PISTON_LOOKAHEAD
+  for (const prop of sim.props.props) {
+    if (prop.kind !== 'piston') continue
+    if (prop.x + prop.w <= near || prop.x >= far) continue
+    if (pistonExtension(prop, sim.frames) < TILE + 4) return true
+  }
+  return false
+}
+
+/**
+ * A Chaser-Bot close behind Pip. The Echo is placed at Pip's feet, so an Echo left behind him is the
+ * nearer target and the bot parks on it — which is the decoy: it stops chasing and Pip runs on.
+ */
+function chaserBehind(sim: SimState): boolean {
+  const p = sim.player
+  for (const enemy of sim.enemies.enemies) {
+    if (enemy.kind !== 'chaser-bot' || enemy.dead || enemy.mode === 'carried') continue
+    const gap = p.x - enemy.x
+    if (gap > 0 && gap <= CHASER_RANGE) return true
+  }
+  return false
+}
+
 /** One step's decision, and the Echo bookkeeping that moves with it. */
 export interface AutopilotDecision {
+  /** Hold right. False only while waiting out a piston on the path. */
+  readonly right: boolean
   readonly jumpPressed: boolean
   readonly echoPressed: boolean
   /** True once the Echo has been placed; the caller threads it back in on the next step. */
@@ -118,11 +174,31 @@ export interface AutopilotDecision {
  * resets it on a restart, while the toolkit run owns one per call. Holding it in this function would
  * make the second call place the Echo again.
  */
-export function autopilotDecision(sim: SimState, echoAtX: number | null, echoUsed: boolean): AutopilotDecision {
+export interface AutopilotBehaviour {
+  /** Whether a Chaser-Bot on Pip's tail makes him place a decoy Echo. */
+  readonly decoy?: boolean
+  /** Whether a piston on the path makes him wait. Both default to true. */
+  readonly waitForPiston?: boolean
+}
+
+export function autopilotDecision(
+  sim: SimState,
+  echoAtX: number | null,
+  echoUsed: boolean,
+  behaviour: AutopilotBehaviour = {},
+): AutopilotDecision {
   const p = sim.player
-  const jumpPressed = p.grounded && (lipMissingAhead(sim) || wallAhead(sim) || enemyAhead(sim))
-  const wantEcho = !echoUsed && echoAtX !== null && !p.grounded && p.x >= echoAtX && sim.field.airCharges > 0
-  return { jumpPressed, echoPressed: wantEcho, echoUsed: echoUsed || wantEcho }
+  const decoyAllowed = behaviour.decoy ?? true
+  const waitAllowed = behaviour.waitForPiston ?? true
+  // A piston on the path is a wait, not a jump: it is solid or crushing until the rod is clear.
+  const waiting = waitAllowed && p.grounded && pistonAhead(sim)
+  const jumpPressed = !waiting && p.grounded && (lipMissingAhead(sim) || wallAhead(sim) || enemyAhead(sim))
+  // The Echo is placed mid-air. Either the profile says where, or a Chaser-Bot is on Pip's tail and
+  // the Echo left at his feet becomes the nearer target that holds it.
+  const atSpot = echoAtX !== null && p.x >= echoAtX
+  const decoy = decoyAllowed && chaserBehind(sim)
+  const wantEcho = !echoUsed && !p.grounded && sim.field.airCharges > 0 && (atSpot || decoy)
+  return { right: !waiting, jumpPressed, echoPressed: wantEcho, echoUsed: echoUsed || wantEcho }
 }
 
 /**
@@ -139,6 +215,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
   const maxFrames = options.maxFrames ?? MAX_FRAMES
   const sprint = options.sprint ?? true
   const sprintPlan = options.sprintPlan ?? null
+  const behaviour: AutopilotBehaviour = { decoy: options.decoy, waitForPiston: options.waitForPiston }
 
   const camera = new Camera()
   camera.setViewWidth(logicalViewWidth(viewport.width, viewport.height))
@@ -147,6 +224,8 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
 
   const takeoffs: Takeoff[] = []
   let open: Takeoff | null = null
+  /** The highest point the open jump has reached; folded into the Takeoff when it lands. */
+  let openApexY = 0
   let echoesPlaced = 0
   let previousEchoes = 0
   let echoUsed = false
@@ -161,7 +240,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
     // The view the player is looking at as he decides, which is the view a jump is made from.
     camera.update(p.x, p.y, p.h, worldW, worldH)
 
-    const decision = autopilotDecision(sim, echoAtX, echoUsed)
+    const decision = autopilotDecision(sim, echoAtX, echoUsed, behaviour)
     const jumpPressed = decision.jumpPressed
     const wantEcho = decision.echoPressed
     echoUsed = decision.echoUsed
@@ -170,10 +249,11 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
     const takeoffX = p.x
     const takeoffY = p.y
     const viewLeft = camera.x
+    const viewTop = camera.y
 
     const input: SimInput = {
       left: false,
-      right: true,
+      right: decision.right,
       jump: true,
       jumpPressed,
       sprint: sprintPlan === null ? sprint : sprintPlan(p.x),
@@ -184,13 +264,34 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
     if (sim.field.echoes.length > previousEchoes) echoesPlaced += 1
     previousEchoes = sim.field.echoes.length
 
+    // Track the apex: a jump that rises before it falls has a longer drop than its net displacement,
+    // and the long-fall check must measure the drop, not the take-off point.
+    if (open !== null && sim.player.y < openApexY) openApexY = sim.player.y
+
     // Close a landing before opening the next jump: a landing frame can also be a take-off frame.
     if (open !== null && sim.player.grounded) {
-      takeoffs.push({ ...open, landingFrame: frame, landingX: sim.player.x })
+      takeoffs.push({
+        ...open,
+        apexY: openApexY,
+        landingFrame: frame,
+        landingX: sim.player.x,
+        landingY: sim.player.y,
+      })
       open = null
     }
     if (jumpPressed && wasGrounded) {
-      open = { frame, x: takeoffX, y: takeoffY, viewLeft, landingFrame: null, landingX: null }
+      openApexY = takeoffY
+      open = {
+        frame,
+        x: takeoffX,
+        y: takeoffY,
+        viewLeft,
+        viewTop,
+        apexY: takeoffY,
+        landingFrame: null,
+        landingX: null,
+        landingY: null,
+      }
     }
 
     if (sim.goalReached) return finish(true, false, frame + 1)
