@@ -74,7 +74,13 @@ export const LEVEL_1_1_HERO = {
 } as const
 
 /** Catalogue metadata: the level's id, the name the tile view draws and the set it is grouped under. */
-export const LEVEL_META = { id: '1-1', name: 'MEADOW LEDGE', set: 'WORLD 1', hero: LEVEL_1_1_HERO } as const
+export const LEVEL_META = {
+  id: '1-1',
+  name: 'MEADOW LEDGE',
+  set: 'WORLD 1',
+  role: 'intro',
+  hero: LEVEL_1_1_HERO,
+} as const
 
 /** The rows the catalogue loads. Every level module exports this name, so the loader is uniform. */
 export const LEVEL_ROWS = LEVEL_1_1_ROWS

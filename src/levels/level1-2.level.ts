@@ -68,7 +68,15 @@ export const LEVEL_1_2_HERO = {
 } as const
 
 /** Catalogue metadata: the level's id, the name the tile view draws and the set it is grouped under. */
-export const LEVEL_META = { id: '1-2', name: 'GEAR GARDEN', set: 'WORLD 1', hero: LEVEL_1_2_HERO } as const
+export const LEVEL_META = {
+  id: '1-2',
+  name: 'GEAR GARDEN',
+  set: 'WORLD 1',
+  // Develop: the world's second Echo use (an Echo on a switch holds a door open) — a new element on
+  // top of 1-1's mid-air Echo, per [[Platformer World Design Guide]] § World Structure.
+  role: 'develop',
+  hero: LEVEL_1_2_HERO,
+} as const
 
 /** The rows the catalogue loads. Every level module exports this name, so the loader is uniform. */
 export const LEVEL_ROWS = LEVEL_1_2_ROWS

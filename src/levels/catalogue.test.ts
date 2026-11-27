@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LEVEL_1_1_GAP, LEVEL_1_1_HERO } from './level1-1.level.ts'
 import {
   LEVEL_CATALOGUE,
+  LEVEL_ROLES,
   findLevel,
   groupBySet,
   tileIndexFor,
@@ -13,9 +14,9 @@ import { parseLevel } from '../physics/tilemap.ts'
 
 /** Three levels over two sets — the two-entry shape the task's criterion asks for, plus a second set. */
 const FIXTURE: readonly LevelEntry[] = [
-  { id: '1-1', name: 'MEADOW LEDGE', set: 'WORLD 1', hero: { x: 8, y: 16 }, rows: ['#S#'] },
-  { id: '1-2', name: 'SECOND LEDGE', set: 'WORLD 1', hero: { x: 8, y: 16 }, rows: ['#S#'] },
-  { id: '2-1', name: 'THIRD LEDGE', set: 'WORLD 2', hero: { x: 8, y: 16 }, rows: ['#S#'] },
+  { id: '1-1', name: 'MEADOW LEDGE', set: 'WORLD 1', role: 'intro', hero: { x: 8, y: 16 }, rows: ['#S#'] },
+  { id: '1-2', name: 'SECOND LEDGE', set: 'WORLD 1', role: 'develop', hero: { x: 8, y: 16 }, rows: ['#S#'] },
+  { id: '2-1', name: 'THIRD LEDGE', set: 'WORLD 2', role: 'develop', hero: { x: 8, y: 16 }, rows: ['#S#'] },
 ]
 
 describe('the level catalogue', () => {
@@ -31,6 +32,17 @@ describe('the level catalogue', () => {
       expect(level.name).not.toBe('')
       expect(level.set).not.toBe('')
       expect(level.rows.length).toBeGreaterThan(0)
+    }
+  })
+
+  // The rating guide's criterion 1 keys on the declared role and fails on a missing or unknown one,
+  // so every shipped level must declare a role from the allowed set. This is the runtime half of the
+  // `LevelMeta.role` type: TypeScript checks the literal, this catches an omitted or stray string.
+  it('declares a role from the allowed set on every shipped level', () => {
+    for (const level of LEVEL_CATALOGUE) {
+      expect(LEVEL_ROLES, `level ${level.id} role must be one of ${LEVEL_ROLES.join('|')}`).toContain(
+        level.role,
+      )
     }
   })
 
