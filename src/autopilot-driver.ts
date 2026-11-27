@@ -28,7 +28,7 @@ export function createAutopilotDriver(echoAtX: number | null): AutopilotDriver {
       echoUsed = decision.echoUsed
       return {
         left: false,
-        right: true,
+        right: decision.right,
         jump: true,
         jumpPressed: decision.jumpPressed,
         sprint: true,
