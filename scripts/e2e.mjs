@@ -789,6 +789,17 @@ try {
     JSON.stringify(firstLoad),
   )
 
+  // The same tile, in pixels. A locked thumbnail is drawn at `LOCKED_THUMB_ALPHA`, so the crop's own
+  // mean luma is the rendered half of the lock state — and sampling 1-2 here and again after the
+  // clear compares one level's own art against itself, so the delta is the dim and nothing else.
+  await unlockPage.waitForFunction(() => window.__echoSkyRun.overlayLines().includes('1-1'))
+  const lockedTile12 = (await sampleTileThumbs(unlockPage)).find((t) => t.level === '1-2')
+  check(
+    lockedTile12 !== undefined && lockedTile12.locked === true && lockedTile12.colours > 3,
+    '1-2 is drawn as a dimmed tile before the clear',
+    JSON.stringify(lockedTile12),
+  )
+
   // A locked tile still refuses to start: focus 1-2 and confirm it, and the tile view stays up.
   await unlockPage.evaluate(() => window.__echoSkyRun.hideControls())
   await unlockPage.keyboard.press('ArrowRight')
@@ -860,6 +871,18 @@ try {
       JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true]),
     'the tile view shows 1-2 unlocked immediately, with no reload',
     JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
+  )
+
+  // And the drawn tile: the same 1-2 crop, same page, no reload — no longer faded into the panel.
+  await unlockPage.waitForFunction(() => window.__echoSkyRun.overlayLines().includes('1-1'))
+  const unlockedTile12 = (await sampleTileThumbs(unlockPage)).find((t) => t.level === '1-2')
+  check(
+    lockedTile12 !== undefined &&
+      unlockedTile12 !== undefined &&
+      unlockedTile12.locked === false &&
+      unlockedTile12.meanLuma > lockedTile12.meanLuma * 1.15,
+    'the drawn 1-2 tile is no longer dimmed, with no reload',
+    JSON.stringify({ locked: lockedTile12?.meanLuma, unlocked: unlockedTile12?.meanLuma }),
   )
   await unlockPage.close()
 
