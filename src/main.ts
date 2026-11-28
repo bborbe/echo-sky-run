@@ -20,7 +20,7 @@ import { challengeFromSearch, challengeQuery, verifyChallenge, type Challenge } 
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
-import { groupBySet, tileIndexFor, tileItems } from './levels/catalogue.ts'
+import { tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, unlockSecretLevel } from './levels/map.ts'
@@ -168,14 +168,21 @@ let save: Save = loadSave(storage())
 /**
  * The tile view's rows, grouped under their set headings, and the same rows flattened for selection.
  * A level the save has not unlocked is marked locked: drawn dimmed, and confirming it starts nothing.
+ *
+ * Resolved against the current save on every read rather than once at load — the same hazard the
+ * map's `mapNodesNow()` documents: clearing a level writes an unlock, and the tile view must show it
+ * on the next frame without a reload.
  */
-const levelGroups = groupBySet().map((group) => ({
-  set: group.set,
-  items: tileItems(group.levels, (id) => isUnlocked(save, id)),
-}))
-const tiles = levelGroups.flatMap((group) => group.items)
+function levelGroupsNow() {
+  return tileGroups((id) => isUnlocked(save, id))
+}
+function tilesNow() {
+  return levelGroupsNow().flatMap((group) => group.items)
+}
 /** Tiles per set, in drawing order — the grid the tile view's focus moves across. */
-const tileRowSizes = levelGroups.map((group) => group.items.length)
+function tileRowSizesNow() {
+  return levelGroupsNow().map((group) => group.items.length)
+}
 
 /**
  * The map's nodes, resolved against the current save on every read rather than once at load: clearing
@@ -192,17 +199,17 @@ function mapItemsNow() {
 
 /** The rows the tile screen is showing: the map's path when `?map=1`, the catalogue grid otherwise. */
 function tileScreenItems() {
-  return mapMode ? mapItemsNow() : tiles
+  return mapMode ? mapItemsNow() : tilesNow()
 }
 
 /** The focus grid for the tile screen: one row of map nodes (path plus secret branch), or the catalogue's set rows. */
 function tileScreenRows() {
-  return mapMode ? [MAP_NODE_IDS.length] : tileRowSizes
+  return mapMode ? [MAP_NODE_IDS.length] : tileRowSizesNow()
 }
 
 /** The tile screen's selected row for a level: its map node, or its catalogue tile. */
 function tileScreenIndexFor(level: string | null): number {
-  if (!mapMode) return tileIndexFor(tiles, level)
+  if (!mapMode) return tileIndexFor(tilesNow(), level)
   const i = level === null ? -1 : MAP_NODE_IDS.indexOf(level)
   return i >= 0 ? i : 0
 }
@@ -620,11 +627,12 @@ function show(next: GameScreen): void {
 
 /**
  * The level the results screen's `CONTINUE` starts, or undefined when it offers none: the finished
- * level's built successor, gated on the save's own unlock list.
+ * level's built successor, gated on the save's own unlock list — the tile view's lock rule, applied to
+ * the results screen.
  *
- * Read from the live `save` on every call, never from `tiles`: those rows are built once at load, so a
- * grid captured before this run's clear still calls the successor locked. `save` is written by the
- * completion path before the results screen is shown, so a normal clear offers the level it unlocked.
+ * Read from the live `save` on every call rather than from a tile row: the completion path writes the
+ * unlock before the results screen is shown, so a normal clear offers exactly the level it unlocked,
+ * and a save that has not reached the successor offers nothing.
  */
 function continueTarget(): string | undefined {
   return continueLevel(currentLevel, (id) => isUnlocked(save, id))
@@ -633,8 +641,8 @@ function continueTarget(): string | undefined {
 /** The rows of the screen that is up. The tile view's rows are the catalogue's, or the map's. */
 function menuItems(): readonly MenuItem[] {
   if (screen === 'tiles') return tileScreenItems()
-  if (screen === 'results') return menuFor('results', tiles, { next: continueTarget() })
-  return menuFor(screen, tiles)
+  if (screen === 'results') return menuFor('results', tilesNow(), { next: continueTarget() })
+  return menuFor(screen, tilesNow())
 }
 
 /**
@@ -778,7 +786,7 @@ function menuView(): MenuView | null {
     bestSeconds: save.bestSeconds,
     medal: screen === 'results' && runSummary !== null ? runSummary.medal : undefined,
     sections: screen === 'results' && runSummary !== null ? runSummary.sections : [],
-    groups: screen === 'tiles' && !mapMode ? levelGroups : undefined,
+    groups: screen === 'tiles' && !mapMode ? levelGroupsNow() : undefined,
     map: screen === 'tiles' && mapMode ? { nodes: mapNodesNow(), counts: { relics: save.relics, bestTimes: save.bestTimes } } : undefined,
   }
 }

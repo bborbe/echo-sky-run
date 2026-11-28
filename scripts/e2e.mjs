@@ -763,6 +763,106 @@ try {
     JSON.stringify(continued),
   )
 
+  // ---- clearing a level unlocks its successor in the tile view, with no reload ----------------
+  // The operator's reproduction, end to end: a save holding only 1-1, a real clear through the same
+  // seam the runs above used, then the tile view read in the same page session. The save on disk
+  // gains 1-2 at the flag; before the fix the grid was built once at load and kept drawing 1-2
+  // greyed out until a reload.
+  const unlockPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await unlockPage.addInitScript(() =>
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1'] })),
+  )
+  await unlockPage.goto(`${URL}?level=1-1`, { waitUntil: 'load' })
+  await unlockPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+
+  const firstLoad = await unlockPage.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.openScreen('tiles')
+    const menu = api.menu()
+    return { screen: api.screen(), items: menu.items, locked: menu.locked }
+  })
+  check(
+    firstLoad.screen === 'tiles' &&
+      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3']) &&
+      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true]),
+    'a save holding only 1-1 renders 1-1 open and its successors locked on first load',
+    JSON.stringify(firstLoad),
+  )
+
+  // A locked tile still refuses to start: focus 1-2 and confirm it, and the tile view stays up.
+  await unlockPage.evaluate(() => window.__echoSkyRun.hideControls())
+  await unlockPage.keyboard.press('ArrowRight')
+  const focusedLocked = await unlockPage.evaluate(() => window.__echoSkyRun.menu().index)
+  await unlockPage.keyboard.press('Space')
+  const lockedPress = await unlockPage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    index: window.__echoSkyRun.menu()?.index,
+  }))
+  check(
+    focusedLocked === 1 && lockedPress.screen === 'tiles' && lockedPress.index === 1,
+    'confirming a locked tile starts nothing and stays on the tile view',
+    JSON.stringify({ focusedLocked, ...lockedPress }),
+  )
+
+  // Clear 1-1 through the seam, exactly as the level-run check above does. The seam step never runs
+  // the frame loop's recording tail, so give the loop a frame to write the save — the same hand-off
+  // the level-run check makes before it reads `bestSeconds`.
+  const unlockRun = await unlockPage.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.openScreen('level')
+    let wantEchoOnce = false
+    let previousEchoes = game.state().echoes
+    let echoesPlaced = 0
+    for (let i = 0; i < 3000; i++) {
+      const s = game.state()
+      const enemyNear = game.enemyXs().some((ex) => ex > s.x && ex - s.x < 40)
+      const jumpPressed = s.grounded && (game.lipMissingAt(s.x) || enemyNear)
+      const wantEcho = !wantEchoOnce && !s.grounded && s.x >= game.echoAtX && s.airCharges > 0
+      if (wantEcho) wantEchoOnce = true
+      const next = game.step({ right: true, jump: true, jumpPressed, sprint: true, echoPressed: wantEcho })
+      if (next.echoes > previousEchoes) echoesPlaced += 1
+      previousEchoes = next.echoes
+      if (next.goalReached) return { won: true, frames: next.frames, echoesPlaced }
+      if (next.deaths > 0) return { won: false, died: true, frames: next.frames }
+    }
+    return { won: false, timedOut: true }
+  })
+  check(unlockRun.won, 'the unlock check clears 1-1', JSON.stringify(unlockRun))
+  await unlockPage
+    .waitForFunction(
+      () => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.unlockedLevels?.includes('1-2') === true,
+      null,
+      { timeout: 4000 },
+    )
+    .catch(() => {})
+
+  // Read the tile view in the same page session — no reload between the clear and the assertion.
+  const unlockView = await unlockPage.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.openScreen('tiles')
+    const menu = game.menu()
+    const stored = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
+    return {
+      stored: stored?.unlockedLevels ?? null,
+      screen: game.screen(),
+      items: menu.items,
+      locked: menu.locked,
+    }
+  })
+  check(
+    JSON.stringify(unlockView.stored) === JSON.stringify(['1-1', '1-2']),
+    'the clear writes 1-2 to the save on disk',
+    JSON.stringify(unlockView.stored),
+  )
+  check(
+    unlockView.screen === 'tiles' &&
+      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3']) &&
+      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true]),
+    'the tile view shows 1-2 unlocked immediately, with no reload',
+    JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
+  )
+  await unlockPage.close()
+
   // Back to a running level for the checks below.
   await page.evaluate(() => {
     window.__echoSkyRun.reset()
