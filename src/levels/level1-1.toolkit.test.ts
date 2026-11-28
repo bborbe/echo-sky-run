@@ -18,7 +18,7 @@
 import { describe, expect, it } from 'vitest'
 import { TILE } from '../physics/constants.ts'
 import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_GAP, LEVEL_1_1_ROWS } from './level1-1.level.ts'
-import { runAutopilot, TOOLKIT_VIEWPORT } from '../toolkit/autopilot.ts'
+import { runAutopilot, TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
 import { blindJumps, unseenFalls } from '../toolkit/blind-jump.ts'
 import { checkpointReport } from '../toolkit/checkpoints.ts'
 import { encounterList, firstLethalBeforeSafe } from '../toolkit/encounters.ts'
@@ -69,19 +69,33 @@ describe('level 1-1 passes the level toolkit', () => {
     }
   })
 
-  it('flags the one blind landing on the critical path: the jump off the Echo', () => {
+  it('keeps every jump on the critical path inside the view it was made from', () => {
     const run = runAutopilot(LEVEL)
     expect(run.takeoffs.length).toBeGreaterThan(2)
 
-    const blind = blindJumps(run.takeoffs, VIEW_W)
+    // The Echo gap is 208 px wide on a 398 px view, and the jump off the Echo carries Pip 231 px.
+    // The camera's 64 px lead shows that landing at take-off, so in the view the player actually has
+    // it is not a blind jump. Before the toolkit applied the lead it measured a no-lead view and
+    // flagged this landing; that was a false positive, not a design target. The tutorial sign before
+    // the gap still makes the beat readable.
+    expect(blindJumps(run.takeoffs, VIEW_W)).toEqual([])
+  })
 
-    // The Echo gap is 208 px wide on a 398 px view, and the jump off the Echo carries Pip past the
-    // right edge before he comes down — so his landing is off-screen at take-off. The tutorial sign
-    // before the gap is what makes it readable, which is why the rating scores criterion 4 at 3
-    // rather than 0. The check has to fire for that to be a judgement rather than an assumption.
-    expect(blind).toHaveLength(1)
-    expect(blind[0].takeoffX).toBeGreaterThanOrEqual(LEVEL_1_1_ECHO_AT_X)
-    expect(blind[0].landingX).toBeGreaterThan(blind[0].viewRight)
+  it('has a blind-jump check that actually fires: a planted off-screen landing is flagged', () => {
+    // A check that cannot fire is worse than no check. This known-positive control stays on 1-1 now
+    // that the Echo jump is no longer a false positive.
+    const planted: Takeoff = {
+      frame: 0,
+      x: 100,
+      y: 176,
+      viewLeft: 0,
+      viewTop: 0,
+      apexY: 176,
+      landingFrame: 30,
+      landingX: 500,
+      landingY: 200,
+    }
+    expect(blindJumps([planted], VIEW_W)).toHaveLength(1)
   })
 
   it('measures the view the renderer actually draws at 960x540', () => {

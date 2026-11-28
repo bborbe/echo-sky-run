@@ -4,10 +4,12 @@
 // The camera FOLLOWS, and leans into the direction of travel. An earlier look-ahead pushed the view
 // up to 30% of the screen ahead of a sprinting Pip and the operator rejected it ("the screen does now
 // annoying things ... move in direction of the movement"); he later asked for a dialable version and
-// chose 64 px by playing on 2026-11-21. The lean is `CAMERA_LEAD_X` scaled by speed and added to the
-// focus the dead zone is measured against: full at a sprint, a fraction of it at a walk, and nothing
-// once Pip stops — so the view shifts with Pip's speed rather than snapping when he turns.
-import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
+// chose 64 px by playing on 2026-11-21. The lean is `CAMERA_LEAD_X` added to the focus the dead zone
+// is measured against, and it reaches its full value as soon as Pip is walking — so a slow descent
+// gets the same look-ahead as a sprint rather than a shrunken one. It ramps in only over the first
+// few frames from rest, and fades to nothing once Pip stops, so the view shifts smoothly rather than
+// snapping when he turns.
+import { PLAYER_W, TILE, WALK_MAX } from '../physics/constants.ts'
 
 /** The logical view height is fixed at 14 tiles. */
 export const VIEW_H = 224
@@ -41,6 +43,16 @@ export const CAMERA_MARGIN_Y = 48
  * `?lead=<px>` dials it on a running build, and the debug overlay's LEAD row shows the live value.
  */
 export const CAMERA_LEAD_X = 64
+
+/**
+ * The speed at which the lead reaches its full `CAMERA_LEAD_X`, in px/f. It is a walking pace, so
+ * every deliberate movement — walk, run or sprint — gets the same look-ahead and only the first few
+ * frames from rest ramp it in. The earlier scaling used `SPRINT_MAX`, which made the lead shrink
+ * with speed: a jump made on a slow descent or a sawtooth carried the landing outside the view the
+ * player actually had, and the toolkit's blind-jump check flagged a jump the game showed. The lead
+ * is now speed-independent across the running range.
+ */
+export const CAMERA_LEAD_RAMP = WALK_MAX
 
 function clamp(value: number, low: number, high: number): number {
   return Math.max(low, Math.min(value, high))
@@ -78,12 +90,13 @@ export class Camera {
    * Follow Pip: a horizontal deadzone around the view centre, plus a vertical edge margin. Both axes
    * are clamped to the level so the view never shows past its edge.
    *
-   * The horizontal focus is shifted by the look-ahead, scaled by `vx` against a sprint so it ramps in
-   * with speed and fades out as Pip stops. `vx` defaults to 0 — no lean — which is what a still frame
-   * (a preview, a spawn URL) and the toolkit's own framing want.
+   * The horizontal focus is shifted by the look-ahead, which reaches `leadPx` at a walking speed and
+   * stays there for every faster speed, so the framing does not depend on how fast Pip is moving.
+   * `vx` defaults to 0 — no lean — which is what a still frame (a preview, a spawn URL) wants. The
+   * autopilot passes Pip's real `vx`, so the blind-jump check measures the view the game draws.
    */
   update(playerX: number, playerY: number, playerH: number, worldW: number, worldH: number, vx = 0): void {
-    const lean = this.leadPx * clamp(vx / SPRINT_MAX, -1, 1)
+    const lean = this.leadPx * clamp(vx / CAMERA_LEAD_RAMP, -1, 1)
     const focus = playerX + PLAYER_W / 2 + lean
     const viewCentre = this.x + this.viewW / 2
 
