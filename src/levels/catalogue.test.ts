@@ -93,4 +93,15 @@ describe('the level catalogue', () => {
     expect(LEVEL_1_1_HERO.x).toBe(centre)
     expect(LEVEL_1_1_HERO).toEqual(findLevel('1-1')?.hero)
   })
+
+  it("teaches 1-2's own Echo use at its sign, not 1-1's platform", () => {
+    // The operator played 1-2 and asked how the door worked — the sign still read "C leaves a ghost
+    // platform ... jump on it", which is 1-1's lesson and the wrong one where the Echo holds a plate.
+    const hint = findLevel('1-2')?.hint
+    expect(hint).toBeTruthy()
+    expect(hint).toContain('Echo')
+    expect(hint).toContain('plate')
+    // 1-1 declares none, so its sign keeps the shared platform hint.
+    expect(findLevel('1-1')?.hint).toBeUndefined()
+  })
 })
