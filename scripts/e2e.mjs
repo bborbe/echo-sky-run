@@ -2208,7 +2208,10 @@ try {
     for (let i = 0; i < 3000; i++) {
       const s = game.state()
       const enemyNear = game.enemyXs().some((ex) => ex > s.x && ex - s.x < 40)
-      const jumpPressed = s.grounded && (game.lipMissingAt(s.x) || enemyNear)
+      // 1-2's ground now rises in one-tile steps, so the driver jumps at a wall ahead as well as at a
+      // missing lip — the same pair `src/toolkit/autopilot.ts` uses. Without the wall trigger it
+      // holds right into the first rise and never leaves the ground.
+      const jumpPressed = s.grounded && (game.lipMissingAt(s.x) || game.wallAheadAt() || enemyNear)
       // 1-2 has no Echo beat yet, so `echoAtX` is null and the driver never places one.
       const echoAtX = game.echoAtX
       const wantEcho =

@@ -152,7 +152,9 @@ describe('level 1-2 passes the level toolkit', () => {
   it('keeps the switch lesson off the running line', () => {
     // The ledge is above the floor the autopilot runs on, so a player who never climbs still
     // finishes, and a player who climbs meets the mechanic with nothing to fall from.
-    expect(LEVEL_1_2_LEDGE.row).toBeLessThan(11)
+    const spawnRow = LEVEL_1_2_ROWS.findIndex((row) => row.includes('S'))
+    expect(spawnRow).toBeGreaterThan(0)
+    expect(LEVEL_1_2_LEDGE.row).toBeLessThan(spawnRow)
     expect(LEVEL_1_2_LEDGE.firstCol).toBeLessThan(LEVEL_1_2_SWITCH_COL)
     expect(LEVEL_1_2_SWITCH_COL).toBeLessThan(LEVEL_1_2_DOOR_COL)
   })
