@@ -22,6 +22,7 @@ export type MenuId =
   | 'effects'
   | 'back'
   | 'retry'
+  | 'share'
   | 'menu'
 
 export interface MenuItem {
@@ -58,6 +59,7 @@ export const MENUS: Readonly<Record<Exclude<GameScreen, 'level'>, readonly MenuI
   ],
   results: [
     { id: 'retry', label: 'RETRY' },
+    { id: 'share', label: 'SHARE' },
     { id: 'menu', label: 'MENU' },
   ],
 }
@@ -194,6 +196,9 @@ export function activate(screen: GameScreen, id: MenuId): Activation {
       return { screen: 'tiles', restart: true, controls: false }
     case 'controls':
       return { screen, restart: false, controls: true }
+    case 'share':
+      // The share row acts without leaving the results screen; the shell builds the link.
+      return { screen, restart: false, controls: false }
     case 'music':
     case 'effects':
       return { screen, restart: false, controls: false }

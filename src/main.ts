@@ -13,8 +13,10 @@ import { medalFor } from './game/medals.ts'
 import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_SECTION_BOUNDS } from './levels/level1-1.level.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
-import { decodeInputs } from './levels/replay-format.ts'
+import { decodeInputs, encodeInputs } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
+import { buildGhostTrace, type GhostTrace } from './game/ghost.ts'
+import { challengeFromSearch, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
@@ -75,7 +77,31 @@ const params = new URLSearchParams(location.search)
  * shipped level, a `test-` room, or a typo: the last case mounts a visible error and stops the shell
  * rather than silently opening 1-1, which is what a mistyped debug URL used to do.
  */
-const levelId = readLevel(location.search)
+/**
+ * `?challenge=<level>~<frames>~<inputs>` is a shared run: the level it names, the time it claims and
+ * its recorded inputs. It is parsed before anything is built so the level the link names — not
+ * `?level=` — is the one resolved and raced. A malformed payload is a rejection, not a crash: it
+ * falls back to the level the URL would have opened and refuses the ghost below.
+ */
+let challengeParseError: string | null = null
+const challenge: Challenge | null = (() => {
+  try {
+    return challengeFromSearch(location.search)
+  } catch (error) {
+    challengeParseError = (error as Error).message
+    return null
+  }
+})()
+/**
+ * The level the page will run. A challenge overrides `?level=` only when it names a level that
+ * resolves — an unknown id is left to the normal resolution, and `verifyChallenge` then rejects it.
+ */
+const challengeResolution = challenge === null ? null : resolveLevel(challenge.level)
+const challengeLevel =
+  challenge !== null && challengeResolution !== null && challengeResolution.kind !== 'unknown'
+    ? challenge.level
+    : null
+const levelId = challengeLevel ?? readLevel(location.search)
 const resolution = resolveLevel(levelId)
 if (resolution.kind === 'unknown') {
   mountUnknownLevel(document.body, resolution.id)
@@ -106,7 +132,7 @@ let volumes: Volumes = audio.volumes()
  * `?echo=`, `?freeze=1`, `?autopilot=1`, `?lead=`) is asking for the level itself, so it starts there
  * and skips the tile view — a camera-lead dial that opened on the menu would never step the camera.
  */
-const debugEntry = ['level', 'x', 'y', 'echo', 'freeze', 'autopilot', 'lead', 'fixture'].some((key) => params.has(key))
+const debugEntry = ['level', 'x', 'y', 'echo', 'freeze', 'autopilot', 'lead', 'fixture', 'challenge'].some((key) => params.has(key))
 let screen: GameScreen = debugEntry ? 'level' : 'tiles'
 /** `?map=1` shows the overworld map instead of the catalogue grid on the tile screen. */
 const mapMode = params.get('map') === '1'
@@ -209,18 +235,38 @@ const requestedGhostTiers: readonly string[] = (() => {
   return readGhost(location.search) ? ['author'] : []
 })()
 
+/** The name tag a shared run's ghost carries. Uppercase: the font has no lowercase. */
+const CHALLENGE_GHOST_LABEL = 'RIVAL'
+
+/**
+ * A challenge is honoured only when its inputs replay to the time it claims on the level the page
+ * loaded. The verdict drives both the ghost and the rejection notice below.
+ */
+const challengeVerdict = challenge === null ? null : verifyChallenge(challenge, map, currentLevel)
+const challengeGhost: GhostTrace | null =
+  challenge !== null && challengeVerdict?.ok === true ? buildGhostTrace(map, decodeInputs(challenge.inputs)) : null
+if (challenge !== null && challengeVerdict?.ok !== true) {
+  challengeParseError = challengeVerdict?.reason ?? 'invalid challenge'
+}
+
+/** The medal ghosts `?ghosts=` asks for. */
+function buildMedalGhostViews(): readonly GhostView[] | undefined {
+  if (levelId !== '1-1' || requestedGhostTiers.length === 0) return undefined
+  const traces = buildMedalGhostTraces(map, decodeInputs(LEVEL_1_1_REPLAY.inputs))
+  const views: GhostView[] = []
+  for (const tier of requestedGhostTiers) {
+    const trace = traces.get(tier as Medal)
+    if (trace !== undefined) views.push({ trace, label: GHOST_LABELS[tier as Medal] })
+  }
+  return views
+}
+
+/**
+ * The ghosts the level races. A valid challenge takes precedence: its ghost is the shared run, so
+ * the player races exactly the run the link carries.
+ */
 const ghostViews: readonly GhostView[] | undefined =
-  levelId === '1-1' && requestedGhostTiers.length > 0
-    ? (() => {
-        const traces = buildMedalGhostTraces(map, decodeInputs(LEVEL_1_1_REPLAY.inputs))
-        const views: GhostView[] = []
-        for (const tier of requestedGhostTiers) {
-          const trace = traces.get(tier as Medal)
-          if (trace !== undefined) views.push({ trace, label: GHOST_LABELS[tier as Medal] })
-        }
-        return views
-      })()
-    : undefined
+  challengeGhost !== null ? [{ trace: challengeGhost, label: CHALLENGE_GHOST_LABEL }] : buildMedalGhostViews()
 
 /**
  * `?autopilot=1`: the level plays itself. The driver replaces the keyboard's input for every fixed
@@ -259,6 +305,31 @@ function showSignHint(): void {
   document.body.append(el)
   setTimeout(() => el.remove(), 6000)
 }
+
+/** A transient line at the bottom of the screen: the share link's fate, or a rejected challenge. */
+let toastEl: HTMLDivElement | null = null
+let toastTimer = 0
+function showToast(message: string, ms = 4000): void {
+  if (toastEl === null) {
+    toastEl = document.createElement('div')
+    toastEl.id = 'echo-toast'
+    toastEl.style.cssText =
+      'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
+      'background:rgba(20,30,40,.92);color:#f2f2f2;font:13px ui-monospace,monospace;z-index:12;' +
+      'max-width:80vw;overflow-wrap:anywhere'
+    document.body.append(toastEl)
+  }
+  toastEl.textContent = message
+  toastEl.style.display = 'block'
+  clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => {
+    if (toastEl !== null) toastEl.style.display = 'none'
+  }, ms)
+}
+
+// A link whose payload did not parse, or whose inputs do not replay to its claimed time, is refused
+// visibly — the level still opens, but without the ghost the link promised.
+if (challengeParseError !== null) showToast(`CHALLENGE REJECTED: ${challengeParseError}`, 7000)
 
 /**
  * A `?level=1-1&x=&y=` URL starts Pip where it says, which is what the debug overlay's P copies.
@@ -336,6 +407,9 @@ const stompFacts: StompFact[] = []
  * and the browser check's seam both come through here, so a seam-driven run shows the same effects.
  */
 function advance(input: SimInput): void {
+  // Record the input this step consumes, so a finished run can be replayed and shared. A step after
+  // the flag does nothing, so it is not recorded.
+  if (!sim.goalReached) runInputs.push(input)
   const before = sim.player
   const wasGrounded = before.grounded
   const prevVy = before.vy
@@ -423,6 +497,12 @@ let sectionBounds: readonly number[] = sectionBoundsFor(currentLevel)
 let sectionSplits: (number | null)[] = sectionBounds.map(() => null)
 /** The finished run's results, or null until a run reaches the flag. Reset with the run. */
 let runSummary: RunSummary | null = null
+/** Every fixed step's input this run has taken, so a finished run can be shared as a challenge link. */
+let runInputs: SimInput[] = []
+/** The inputs of the finished run, frozen at the flag. Null until a run reaches it. */
+let finishedInputs: readonly SimInput[] | null = null
+/** The last challenge URL the share button produced, for the browser check. */
+let lastChallengeUrl: string | null = null
 /**
  * `?freeze=1`: hold the simulation on the frame the page loaded. It is not a player pause — a
  * screenshot needs a still frame with no menu drawn over the game.
@@ -483,6 +563,9 @@ function resetGame(): void {
   sectionBounds = sectionBoundsFor(currentLevel)
   sectionSplits = sectionBounds.map(() => null)
   runSummary = null
+  runInputs = []
+  finishedInputs = null
+  lastChallengeUrl = null
   // A restarted run starts with the Echo unplaced, or the autopilot would never place it again.
   autopilot?.reset()
   // A new run starts the music from the top; a death inside a run never does.
@@ -612,8 +695,47 @@ function adjustVolume(dir: -1 | 1): void {
  * A locked tile is refused here and nowhere else: the press does not start the level and does not
  * leave the tile view, so the still preview behind the focused locked tile keeps showing.
  */
+/**
+ * Build the challenge link for the finished run and put it on the clipboard. The link is only built
+ * when its inputs replay to the run's own time — so the share button can never emit a link the loader
+ * would reject — and the URL is kept for the browser check to read.
+ */
+function shareRun(): void {
+  if (runSummary === null || finishedInputs === null) {
+    showToast('NO RUN TO SHARE')
+    return
+  }
+  const shared: Challenge = {
+    level: currentLevel,
+    frames: runSummary.frames,
+    inputs: encodeInputs(finishedInputs),
+  }
+  const verdict = verifyChallenge(shared, map, currentLevel)
+  if (!verdict.ok) {
+    showToast(`RUN NOT REPRODUCIBLE: ${verdict.reason}`, 7000)
+    return
+  }
+  lastChallengeUrl = `${location.origin}${location.pathname}${challengeQuery(shared)}`
+  const url = lastChallengeUrl
+  const clipboard = navigator.clipboard
+  if (clipboard === undefined) {
+    showToast(url, 8000)
+    return
+  }
+  clipboard.writeText(url).then(
+    () => showToast('CHALLENGE LINK COPIED'),
+    () => showToast(url, 8000),
+  )
+}
+
 function confirm(item: MenuItem | undefined): void {
   if (item === undefined || !canActivate(item)) return
+  // SHARE acts on the finished run without leaving the results screen; `activate` below is for rows
+  // that change the screen.
+  if (item.id === 'share') {
+    shareRun()
+    return
+  }
   const outcome = activate(screen, item.id)
   if (outcome.controls) {
     controls.show()
@@ -832,6 +954,8 @@ function frame(now: number): void {
   // the map's own completion path — so the map reads them on the next frame and a reload keeps them.
   if (sim.goalReached && !recorded) {
     recorded = true
+    // Freeze the run's inputs at the flag so the share button replays exactly what was played.
+    finishedInputs = runInputs.slice(0, sim.frames)
     const finish = sim.frames / 60
     const durations = sectionDurations(sectionSplits, finish)
     // The deltas describe this run against the best it was trying to beat, so the bests are read
@@ -1027,6 +1151,12 @@ interface EchoSkyRunTestApi {
     medal: string | null
     sections: { label: string; seconds: number; delta: number | null }[]
   } | null
+  /** The ghosts racing the level: each one's name tag and the frame count of its trace. */
+  ghosts(): { label: string; frames: number }[]
+  /** The challenge the page loaded and whether it verified, or null when the URL carried none. */
+  challenge(): { level: string; frames: number; inputs: string; valid: boolean } | null
+  /** The last challenge URL the results SHARE button produced. */
+  shareUrl(): string | null
   /** The camera's integer scroll, for the flicker probe. */
   cameraX(): number
   /** The camera's integer vertical scroll, for the flicker probe. */
@@ -1201,6 +1331,12 @@ const api: EchoSkyRunTestApi = {
           medal: runSummary.medal ?? null,
           sections: runSummary.sections.map((section) => ({ ...section })),
         },
+  ghosts: () => (ghostViews ?? []).map((view) => ({ label: view.label, frames: view.trace.frames.length })),
+  challenge: () =>
+    challenge === null
+      ? null
+      : { level: challenge.level, frames: challenge.frames, inputs: challenge.inputs, valid: challengeGhost !== null },
+  shareUrl: () => lastChallengeUrl,
   cameraX: () => renderer.cameraX,
   cameraY: () => renderer.cameraY,
   drawnCameraX: () => renderer.drawnCameraX,
