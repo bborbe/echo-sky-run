@@ -108,6 +108,22 @@ export function tileItems(
   }))
 }
 
+/** One set's rows on the tile view: its heading and the tiles drawn under it. */
+export interface TileGroup {
+  readonly set: string
+  readonly items: readonly MenuItem[]
+}
+
+/**
+ * The tile view's rows, grouped under their set headings, with `unlocked` deciding each tile's lock
+ * flag. A function, not a constant, on purpose: clearing a level writes an unlock mid-session, so the
+ * grid has to be resolved against the current save on every read — the same hazard `mapNodes` solves
+ * for the overworld by being called per frame rather than once at load.
+ */
+export function tileGroups(unlocked: (levelId: string) => boolean = () => true): readonly TileGroup[] {
+  return groupBySet().map((group) => ({ set: group.set, items: tileItems(group.levels, unlocked) }))
+}
+
 /** The index of `levelId` in `items`, or 0 when it is absent — the focus to restore on return. */
 export function tileIndexFor(items: readonly MenuItem[], levelId: string | null): number {
   const index = levelId === null ? -1 : items.findIndex((item) => item.level === levelId)
