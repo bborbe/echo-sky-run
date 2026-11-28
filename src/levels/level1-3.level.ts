@@ -33,7 +33,7 @@ export interface Terrace {
  * The climb: twenty terraces whose width and rise vary, so the tower is not one 12×3 riser played
  * twenty times. The widths sum to 240 and the first ten to 120, which keeps the checkpoint on the
  * tenth terrace; the rises sum to 56, which keeps the run-out seven tiles below the niche. No three
- * consecutive rises are identical — the four 4-tile risers are what break the old run of `3`s — so
+ * consecutive rises are identical — the three 4-tile risers are what break the old run of `3`s — so
  * the height-delta test reads a climb rather than a staircase. Three of the terraces (indices 4, 11
  * and 17) carry the Gust-Wing chambers and are wide enough for one.
  */
