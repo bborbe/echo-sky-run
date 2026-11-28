@@ -525,8 +525,10 @@ try {
   const timeLine = results.lines.find((l) => l.startsWith('TIME '))
   const bestLine = results.lines.find((l) => l.startsWith('BEST '))
   check(
-    results.screen === 'results' && JSON.stringify(results.menu?.items) === JSON.stringify(['RETRY', 'SHARE', 'MENU']),
-    'the flag hands the run to the results screen, offering RETRY, SHARE and MENU',
+    results.screen === 'results' &&
+      JSON.stringify(results.menu?.items) === JSON.stringify(['CONTINUE', 'RETRY', 'SHARE', 'MENU']) &&
+      results.menu?.index === 0,
+    'the flag hands the run to the results screen, leading with CONTINUE, selected',
     JSON.stringify({ screen: results.screen, menu: results.menu }),
   )
   check(
@@ -543,8 +545,10 @@ try {
   )
 
   // ---- the share button: a challenge link that races the run's ghost ------------------------
-  // The run just finished, so its recorded inputs are shareable. Confirm SHARE (RETRY → SHARE) and
-  // read the URL it produced; then open that URL fresh and require the ghost and the race.
+  // The run just finished, so its recorded inputs are shareable. Confirm SHARE (CONTINUE → RETRY →
+  // SHARE, two rows down) and read the URL it produced; then open that URL fresh and require the ghost
+  // and the race.
+  await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Space')
   const shareUrl = await page.evaluate(() => window.__echoSkyRun.shareUrl())
@@ -607,8 +611,9 @@ try {
     JSON.stringify({ retried, finishedFrames: results.frames }),
   )
 
-  // MENU returns to the tile view, from the results. RETRY → SHARE → MENU is two rows down.
+  // MENU returns to the tile view, from the results. CONTINUE → RETRY → SHARE → MENU is three rows down.
   await page.evaluate(() => window.__echoSkyRun.openScreen('results'))
+  await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Space')
@@ -716,6 +721,46 @@ try {
     medalFor(slowRun.frames) !== medalFor(fastRun.frames),
     'the two clears landed on different medals, so a threshold was actually crossed',
     JSON.stringify({ slow: medalFor(slowRun.frames), fast: medalFor(fastRun.frames) }),
+  )
+
+  // ---- CONTINUE: a cleared level starts its successor, clean ---------------------------------
+  // The page is still on 1-1's results screen with the fast clear's tally up and 1-2 unlocked by that
+  // same clear, so this is the row a player meets after finishing 1-1. Pressing it must start 1-2 from
+  // the top — not retry 1-1, and not carry the finished run's timer or state across.
+  const continueMenu = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    menu: window.__echoSkyRun.menu(),
+    level: window.__echoSkyRun.debug().fields.level,
+  }))
+  check(
+    continueMenu.screen === 'results' &&
+      JSON.stringify(continueMenu.menu?.items) === JSON.stringify(['CONTINUE', 'RETRY', 'SHARE', 'MENU']) &&
+      continueMenu.menu?.index === 0 &&
+      continueMenu.level === '1-1',
+    "a cleared 1-1 offers CONTINUE first, on 1-1's results screen",
+    JSON.stringify(continueMenu),
+  )
+  await page.keyboard.press('Space')
+  // The overlay's level field is pushed on the frame loop, so let two frames land before reading it.
+  // The loop is halted here (the seam still holds it), so waiting costs no simulated steps.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const continued = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    const screen = api.screen()
+    const level = api.debug().fields.level
+    const s = api.state()
+    api.pause()
+    return { screen, level, frames: s.frames, x: s.x, spawnX: api.spawnX() }
+  })
+  check(
+    continued.screen === 'level' && continued.level === '1-2',
+    'CONTINUE starts the successor level, not a retry of the one that finished',
+    JSON.stringify(continued),
+  )
+  check(
+    continued.frames === 0 && continued.x === continued.spawnX,
+    'CONTINUE starts a clean run: the timer and Pip are back at the level start',
+    JSON.stringify(continued),
   )
 
   // ---- clearing a level unlocks its successor in the tile view, with no reload ----------------

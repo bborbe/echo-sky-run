@@ -27,9 +27,16 @@ build: node_modules
 
 # Plays level 1-1 in a headless browser against the production build. Needs the browser binary once:
 # `npx playwright install chromium`.
+#
+# The preview port is picked free at run time, not fixed: several worktrees of this repo run this
+# target at once, and with a fixed port the second run's preview fails to bind while the readiness
+# curl then succeeds against the first worktree's server — so the browser check silently measures
+# someone else's `dist`. `--strictPort` still makes a lost race fail loudly rather than quietly.
 e2e: node_modules
 	npm run build
-	@npx vite preview --port 4187 --strictPort > /tmp/echo-e2e-preview.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:4187/echo-sky-run/ && break; sleep 1; done; E2E_URL=http://localhost:4187/echo-sky-run/ npm run e2e
+	@port=$$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'); \
+	echo "e2e preview on port $$port"; \
+	npx vite preview --port $$port --strictPort > /tmp/echo-e2e-preview-$$port.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:$$port/echo-sky-run/ && break; sleep 1; done; E2E_URL=http://localhost:$$port/echo-sky-run/ npm run e2e
 
 # Screenshots from the debug spawn URL at 960x540 and 1920x1080, written to shots/ (gitignored).
 shots: node_modules
