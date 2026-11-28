@@ -48,6 +48,51 @@ describe('the screens', () => {
   })
 })
 
+/**
+ * The results screen after a clear. The four shapes the task asks for: a successor to continue into,
+ * none at the end of the catalogue, a successor the save has not unlocked (the caller passes nothing,
+ * see `continueLevel`), and all four ids present exactly once.
+ */
+describe('the results screen', () => {
+  const CONTINUABLE = menuFor('results', [], { next: '1-2' })
+
+  it('leads with CONTINUE, carrying the level it starts, when a successor exists', () => {
+    expect(CONTINUABLE.map((item) => item.id)).toEqual(['continue', 'retry', 'share', 'menu'])
+    expect(CONTINUABLE[0]).toEqual({ id: 'continue', label: 'CONTINUE', level: '1-2' })
+  })
+
+  it('offers no CONTINUE at the end of the catalogue, and RETRY leads instead', () => {
+    const rows = menuFor('results')
+    expect(rows.map((item) => item.id)).toEqual(['retry', 'share', 'menu'])
+    expect(rows[0].label).toBe('RETRY')
+  })
+
+  it('offers no CONTINUE into a successor the save has not unlocked', () => {
+    // The shell resolves a locked successor to nothing at all (see `continueLevel`), which is exactly
+    // the same row set as the end of the catalogue.
+    expect(menuFor('results', [], { next: undefined }).map((item) => item.id)).toEqual(['retry', 'share', 'menu'])
+  })
+
+  it('keeps RETRY, SHARE and MENU reachable exactly once beside CONTINUE', () => {
+    const ids = CONTINUABLE.map((item) => item.id)
+    for (const id of ['continue', 'retry', 'share', 'menu'] as const) {
+      expect(ids.filter((other) => other === id), id).toHaveLength(1)
+    }
+  })
+
+  it('draws CONTINUE with the pixel font', () => {
+    expect(missingGlyphs('CONTINUE')).toEqual([])
+  })
+
+  it('starts the successor from CONTINUE, never a retry of the finished level', () => {
+    // The row carries the successor, so the shell sets `currentLevel` from it before restarting — the
+    // same path a tile takes. `activate` alone cannot tell CONTINUE from RETRY: both start a clean
+    // run, and which level that is comes from the row.
+    expect(activate('results', 'continue')).toEqual({ screen: 'level', restart: true, controls: false })
+    expect(CONTINUABLE[0].level).toBe('1-2')
+  })
+})
+
 describe('selection', () => {
   it('wraps at both ends, so a short list never dead-ends', () => {
     expect(moveSelection(3, 0, -1)).toBe(2)

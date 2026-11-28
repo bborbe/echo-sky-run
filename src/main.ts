@@ -23,7 +23,7 @@ import { medalTimesFor } from './levels/medal-times.ts'
 import { groupBySet, tileIndexFor, tileItems } from './levels/catalogue.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { isTestRoomId } from './levels/test-rooms.ts'
-import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, unlockSecretLevel } from './levels/map.ts'
+import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, unlockSecretLevel } from './levels/map.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
@@ -618,9 +618,22 @@ function show(next: GameScreen): void {
   audio.play(next === 'level' ? 'ui-close' : 'ui-open')
 }
 
+/**
+ * The level the results screen's `CONTINUE` starts, or undefined when it offers none: the finished
+ * level's built successor, gated on the save's own unlock list.
+ *
+ * Read from the live `save` on every call, never from `tiles`: those rows are built once at load, so a
+ * grid captured before this run's clear still calls the successor locked. `save` is written by the
+ * completion path before the results screen is shown, so a normal clear offers the level it unlocked.
+ */
+function continueTarget(): string | undefined {
+  return continueLevel(currentLevel, (id) => isUnlocked(save, id))
+}
+
 /** The rows of the screen that is up. The tile view's rows are the catalogue's, or the map's. */
 function menuItems(): readonly MenuItem[] {
   if (screen === 'tiles') return tileScreenItems()
+  if (screen === 'results') return menuFor('results', tiles, { next: continueTarget() })
   return menuFor(screen, tiles)
 }
 
@@ -742,7 +755,8 @@ function confirm(item: MenuItem | undefined): void {
     audio.play('ui-open')
     return
   }
-  // A tile carries the level it starts; every other row leaves the current level alone.
+  // A tile and the results screen's CONTINUE both carry the level they start; every other row leaves
+  // the current level alone.
   if (item.level !== undefined) {
     currentLevel = item.level
     focusedLevel = item.level

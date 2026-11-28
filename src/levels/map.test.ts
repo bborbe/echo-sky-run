@@ -6,6 +6,7 @@ import { bestTimeFor, freshSave, isUnlocked, loadSave, recordLevelBest, relicsFo
 import {
   builtPathLevels,
   completeLevel,
+  continueLevel,
   formatMapTime,
   layoutMap,
   MAP_LEVEL_COUNT,
@@ -14,6 +15,7 @@ import {
   mapLabel,
   mapNodeMeta,
   mapNodes,
+  nextLevel,
   nextLevelId,
   relicGlyphs,
   SECRET_LEVEL_ID,
@@ -135,6 +137,54 @@ describe('the map node labels', () => {
     expect(formatMapTime(42.3)).toBe('42.3 s')
     expect(formatMapTime(31)).toBe('31.0 s')
     expect(formatMapTime(62.3)).toBe('1:02.3 s')
+  })
+})
+
+/**
+ * The results screen's CONTINUE row: which level it starts, and the save's own unlock rule applied to
+ * it. The successor comes from the built catalogue, not from the map's node list — 1-4 is on the path
+ * with no module yet, and offering it would start a level that cannot load.
+ */
+describe('the level CONTINUE offers after a clear', () => {
+  const unlockedIn = (ids: readonly string[]) => {
+    const save = saveWith(ids)
+    return (id: string) => isUnlocked(save, id)
+  }
+
+  it('walks to the next built level and stops where the catalogue does', () => {
+    expect(nextLevel('1-1')).toBe('1-2')
+    expect(nextLevel('1-2')).toBe('1-3')
+    // 1-4 is a map node with no level module yet, so it is never a continue target.
+    expect(nextLevel('1-3')).toBeUndefined()
+    // The secret level is a branch off 1-3, not the step after it.
+    expect(nextLevel('1-S')).toBeUndefined()
+    expect(nextLevel('9-9')).toBeUndefined()
+  })
+
+  it('continues into the immediate successor only, never a level further along', () => {
+    expect(continueLevel('1-1', unlockedIn(['1-1', '1-2', '1-3']))).toBe('1-2')
+    // 1-3 open while 1-2 is locked: the row offers nothing rather than skipping ahead to 1-3.
+    expect(continueLevel('1-1', unlockedIn(['1-1', '1-3']))).toBeUndefined()
+  })
+
+  it('refuses a successor the save has not unlocked', () => {
+    expect(continueLevel('1-1', unlockedIn(['1-1']))).toBeUndefined()
+    expect(continueLevel('1-2', unlockedIn(['1-1', '1-2']))).toBeUndefined()
+  })
+
+  it('offers nothing after the last catalogue level, whatever the save holds', () => {
+    expect(continueLevel('1-3', () => true)).toBeUndefined()
+  })
+
+  it('is never blocked on an untracked save: every level is open there', () => {
+    const untracked = { ...freshSave(), unlockedLevels: undefined }
+    expect(continueLevel('1-1', (id) => isUnlocked(untracked, id))).toBe('1-2')
+  })
+
+  it('agrees with the completion path: clearing a level unlocks exactly the node it continues into', () => {
+    const cleared = completeLevel(saveWith(['1-1']), '1-1', 12.5)
+    expect(isUnlocked(cleared, '1-2')).toBe(true)
+    expect(continueLevel('1-1', (id) => isUnlocked(cleared, id))).toBe('1-2')
   })
 })
 
