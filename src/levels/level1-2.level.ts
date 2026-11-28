@@ -178,9 +178,10 @@ function buildRows(): readonly string[] {
   fillSolid(grid, 208, 210, 0, 3)
   put(grid, 218, 3, '?')
 
-  // The spawn, the sign that teaches the Echo, the midpoint checkpoint, the last ? block and the goal.
+  // The spawn, the hint stone that introduces the plate (jumped at, not walked past), the midpoint
+  // checkpoint, the last ? block and the goal.
   put(grid, 1, standRow(1), 'S')
-  put(grid, 4, standRow(4), 'i')
+  put(grid, 4, standRow(4), 'H')
   put(grid, LEVEL_1_2_CHECKPOINT_COL, standRow(LEVEL_1_2_CHECKPOINT_COL), 'C')
   put(grid, 252, 11, '?')
   put(grid, 283, standRow(283), 'F')

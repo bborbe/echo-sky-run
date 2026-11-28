@@ -28,6 +28,7 @@ import {
   GEAR_GOOMBA,
   GOAL,
   GUST_WING,
+  HINT_STONE,
   NIMBUS,
   PISTON,
   QUESTION,
@@ -204,6 +205,18 @@ const DRAW_SIGN: PropPainter = (ctx, cell, frame) => {
   ctx.drawImage(img, cell.x, cell.floor - img.height)
 }
 
+/**
+ * The hint stone: a stone with a `?` floating one tile above it — the feature that introduces the
+ * plate by being jumped at rather than by being walked past. The `?` is the `?` block's own sprite,
+ * so the thing above the stone is the same object the level's blocks use.
+ */
+const DRAW_HINT_STONE: PropPainter = (ctx, cell, frame) => {
+  const stone = frame('sign', 0, 1)
+  ctx.drawImage(stone, cell.x, cell.floor - stone.height)
+  const mark = frame('qblock-full', 0, 1)
+  ctx.drawImage(mark, cell.x, cell.floor - stone.height - mark.height)
+}
+
 const DRAW_CHECKPOINT: PropPainter = (ctx, cell, frame, state) => {
   const img = frame(state.checkpointClaimed ? 'checkpoint-claimed' : 'checkpoint-open', cell.wave, 1)
   ctx.drawImage(img, cell.x, cell.floor - img.height)
@@ -215,36 +228,57 @@ const DRAW_GOAL: PropPainter = (ctx, cell, frame) => {
 }
 
 /** How bright an idle switch plate reads — the art ships one frame, so lit-versus-idle is the alpha. */
-const SWITCH_IDLE_ALPHA = 0.6
+const SWITCH_IDLE_ALPHA = 0.8
+/** How far a pressed plate sinks into the floor: the plate keeps its footprint and loses this height. */
+export const SWITCH_SINK_PX = 4
 
 /**
- * The Echo switch: a blue-geared plate, lit while Pip or an Echo stands on it. Lit is the same
- * `switchPressed` read the sim steps the doors from, so the plate cannot show pressed while the door
- * it holds stays shut.
+ * The Echo switch: a plate you stand on, and it visibly goes down while Pip or an Echo stands on it.
+ * Two cues fire on the same frame — the plate sinks `SWITCH_SINK_PX` and it stops being dimmed — so
+ * the cause and the door's response are readable in one frame rather than inferred from a colour.
+ * Pressed is the same `switchPressed` read the sim steps the door from, so the plate cannot show
+ * pressed while the door it holds stays shut.
  */
 const DRAW_ECHO_SWITCH: PropPainter = (ctx, cell, frame, state) => {
   const sw = switchAt(state, cell.x, cell.floor - TILE)
   const pressed = sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes)
   const img = frame('echo-switch', 0, 1)
+  const x = sw?.x ?? cell.x
+  const y = sw?.y ?? cell.floor - TILE
   ctx.globalAlpha = pressed ? 1 : SWITCH_IDLE_ALPHA
-  ctx.drawImage(img, sw?.x ?? cell.x, sw?.y ?? cell.floor - TILE)
+  if (pressed) {
+    const sunk = img.height - SWITCH_SINK_PX
+    ctx.drawImage(img, 0, 0, img.width, sunk, x, y + SWITCH_SINK_PX, img.width, sunk)
+  } else {
+    ctx.drawImage(img, x, y)
+  }
   ctx.globalAlpha = 1
 }
 
-/** How solid an open door still reads — the art ships one frame, so open is a faded portal. */
-const DOOR_OPEN_ALPHA = 0.25
+/** The width of each jamb a held door leaves standing. The gap between them is the opening. */
+export const DOOR_JAMB_PX = 3
 
 /**
  * The Echo door: drawn on exactly the box `closedDoors` hands the player's collision, so the wall a
- * player walks into and the wall they see are the same rectangle. An open door keeps the sprite at a
- * ghost's alpha — a portal that is visibly no longer a barrier.
+ * player walks into and the wall they see are the same rectangle.
+ *
+ * Held, the door PARTS: two full-alpha jambs at the edges with a clear gap between them, so the
+ * doorway is something you can see through rather than a faded copy of a shut door. The earlier read
+ * was the same sprite at 25 % alpha, which the operator could not tell from a door that had not
+ * moved — "only the doors or not working, or i dont understand them".
  */
 const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
   const door = doorAt(state, cell.x, cell.floor - DOOR_H)
   const img = frame('echo-door', 0, 1)
-  ctx.globalAlpha = door?.open === true ? DOOR_OPEN_ALPHA : 1
-  ctx.drawImage(img, door?.x ?? cell.x, door?.y ?? cell.floor - DOOR_H)
-  ctx.globalAlpha = 1
+  const x = door?.x ?? cell.x
+  const y = door?.y ?? cell.floor - DOOR_H
+  if (door?.open !== true) {
+    ctx.drawImage(img, x, y)
+    return
+  }
+  const jamb = Math.min(DOOR_JAMB_PX, Math.floor(img.width / 2))
+  ctx.drawImage(img, 0, 0, jamb, img.height, x, y, jamb, img.height)
+  ctx.drawImage(img, img.width - jamb, 0, jamb, img.height, x + img.width - jamb, y, jamb, img.height)
 }
 
 /**
@@ -304,6 +338,7 @@ const DRAW_WINDMILL: PropPainter = (ctx, cell, frame, state) => {
  */
 export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [SIGN, DRAW_SIGN],
+  [HINT_STONE, DRAW_HINT_STONE],
   [CHECKPOINT, DRAW_CHECKPOINT],
   [GOAL, DRAW_GOAL],
   [ECHO_SWITCH, DRAW_ECHO_SWITCH],

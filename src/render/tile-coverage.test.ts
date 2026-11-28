@@ -30,7 +30,7 @@ import {
   WINDMILL,
   parseLevel,
 } from '../physics/tilemap.ts'
-import { ENTITY_TILES, PROP_TILES, type FrameLookup, type PropCell, type WorldState } from './world.ts'
+import { ENTITY_TILES, PROP_TILES, SWITCH_SINK_PX, type FrameLookup, type PropCell, type WorldState } from './world.ts'
 
 /**
  * A character the level format draws no sprite for because it is not an object: open sky, a solid
@@ -62,11 +62,13 @@ const PROBE = parseLevel([
   '####################',
 ])
 
-/** What a prop painter drew: the box it blitted, and the alpha it drew at. */
+/** What a prop painter drew: the destination box it blitted, and the alpha it drew at. */
 interface Recorded {
   readonly img: unknown
   readonly x: number
   readonly y: number
+  readonly w: number
+  readonly h: number
   readonly alpha: number
 }
 
@@ -75,8 +77,12 @@ function recorder(): { ctx: CanvasRenderingContext2D; draws: Recorded[] } {
   const draws: Recorded[] = []
   const ctx = {
     globalAlpha: 1,
-    drawImage(img: unknown, x: number, y: number) {
-      draws.push({ img, x, y, alpha: ctx.globalAlpha })
+    // Two call shapes: `drawImage(img, x, y)` and the source-rect form `(img, sx, sy, sw, sh, dx, dy,
+    // dw, dh)`. Both are recorded by their destination box, so a painter that clips a sprite is
+    // measured where it lands rather than where it was cut from.
+    drawImage(img: unknown, ...args: number[]) {
+      if (args.length === 2) draws.push({ img, x: args[0], y: args[1], w: 0, h: 0, alpha: ctx.globalAlpha })
+      else draws.push({ img, x: args[4], y: args[5], w: args[2], h: args[3], alpha: ctx.globalAlpha })
     },
   }
   return { ctx: ctx as unknown as CanvasRenderingContext2D, draws }
@@ -259,7 +265,7 @@ describe('the Echo door and switch painters', () => {
     expect({ x: draws[0].x, y: draws[0].y, w: 16, h: 48 }).toEqual({ x: door.x, y: door.y, w: door.w, h: door.h })
   })
 
-  it('draws the closed door solid and the open door as a faded portal', () => {
+  it('draws the closed door as one solid slab and the held door parted into two jambs', () => {
     const paint = PROP_TILES.get(DOOR)!
     const shut = recorder()
     paint(shut.ctx, cellOf(10, 3), frames(16, 48), stateOf(createSim(PROBE)))
@@ -267,10 +273,19 @@ describe('the Echo door and switch painters', () => {
     const open = recorder()
     paint(open.ctx, cellOf(10, 3), frames(16, 48), stateOf(pressedSim()))
 
+    // Closed: one full-alpha slab on the door's own rectangle.
+    expect(shut.draws).toHaveLength(1)
     expect(shut.draws[0].alpha).toBe(1)
-    expect(open.draws[0].alpha).toBeLessThan(1)
-    // Same rectangle either way: an open door is the same box, just not a barrier.
-    expect({ x: open.draws[0].x, y: open.draws[0].y }).toEqual({ x: shut.draws[0].x, y: shut.draws[0].y })
+
+    // Held: two full-alpha jambs at the door's edges with a clear gap between them — a doorway the
+    // player can see through, which is the read the operator could not get from a faded slab.
+    expect(open.draws).toHaveLength(2)
+    for (const jamb of open.draws) expect(jamb.alpha).toBe(1)
+    const [left, right] = open.draws
+    expect(left.x).toBe(shut.draws[0].x)
+    expect(left.y).toBe(shut.draws[0].y)
+    expect(right.x + right.w).toBe(left.x + 16)
+    expect(right.x).toBeGreaterThan(left.x + left.w)
   })
 
   it('lights the switch while pressed and dims it while idle', () => {
@@ -284,5 +299,10 @@ describe('the Echo door and switch painters', () => {
 
     expect(idle.draws[0].alpha).toBeLessThan(1)
     expect(lit.draws[0].alpha).toBe(1)
+
+    // Pressed also sinks: the plate keeps its footprint and loses SWITCH_SINK_PX of height, so the
+    // state reads as a plate going down rather than only as a colour change.
+    expect(lit.draws[0].y).toBe(idle.draws[0].y + SWITCH_SINK_PX)
+    expect(lit.draws[0].h).toBe(16 - SWITCH_SINK_PX)
   })
 })

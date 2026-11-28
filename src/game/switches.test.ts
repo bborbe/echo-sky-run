@@ -47,6 +47,24 @@ describe('Echo switch and door', () => {
     expect(field.doors[0].open).toBe(false)
   })
 
+  it('opens only the door nearest the plate that is pressed', () => {
+    // One global press made the response arbitrary: the plate in front of a door could not be told
+    // from a plate ninety tiles away. Each door now answers the switch it stands beside.
+    const field = createSwitchField()
+    field.switches.push(createSwitch(32, FLOOR_Y - 16))
+    field.switches.push(createSwitch(400, FLOOR_Y - 16))
+    field.doors.push(createDoor(64, 0))
+    field.doors.push(createDoor(432, 0))
+
+    stepSwitches(field, playerAt(32), [])
+    expect(field.doors[0].open).toBe(true)
+    expect(field.doors[1].open).toBe(false)
+
+    stepSwitches(field, playerAt(400), [])
+    expect(field.doors[0].open).toBe(false)
+    expect(field.doors[1].open).toBe(true)
+  })
+
   it('closes the door on the frame the Echo expires', () => {
     const echoes = createEchoField()
     const echo = echoOnSwitch()

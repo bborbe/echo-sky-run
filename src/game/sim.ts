@@ -13,6 +13,7 @@ import {
   CHECKPOINT,
   findDoorSpawns,
   findEnemySpawns,
+  findHintStoneSpawns,
   findNimbusSpawns,
   findPistonSpawns,
   findSecretSwitchSpawns,
@@ -84,6 +85,10 @@ export interface SimState {
   readonly sign: { x: number; y: number } | null
   /** Set the first time Pip walks past the sign; the shell shows its hint once. */
   signSeen: boolean
+  /** The hint stone, or null. Its `?` floats one tile above the cell it is written in. */
+  readonly hintStone: { x: number; y: number } | null
+  /** Set the first time Pip jumps into the hint stone's `?`; the shell shows its hint while he is near. */
+  hintSeen: boolean
   /** Where a death puts Pip back: the level start until the checkpoint is touched. */
   respawn: { x: number; y: number }
   player: PlayerState
@@ -158,7 +163,12 @@ function playerBox(p: PlayerState): Box {
 }
 
 function overlapsTile(p: PlayerState, tile: { x: number; y: number }): boolean {
-  return p.x + PLAYER_W > tile.x && p.x < tile.x + TILE && p.y + p.h > tile.y && p.y < tile.y + TILE
+  return overlapsCell(p, tile.x, tile.y)
+}
+
+/** True when the player's box overlaps the tile at (x, y). Allocation-free, for the fixed step. */
+function overlapsCell(p: PlayerState, x: number, y: number): boolean {
+  return p.x + PLAYER_W > x && p.x < x + TILE && p.y + p.h > y && p.y < y + TILE
 }
 
 /**
@@ -220,6 +230,8 @@ export function createSim(map: TileMap): SimState {
     checkpoint: findTile(map, CHECKPOINT),
     sign: findTile(map, SIGN),
     signSeen: false,
+    hintStone: findHintStoneSpawns(map)[0] ?? null,
+    hintSeen: false,
     respawn: { x: spawn.x, y: spawn.y },
     player: createPlayer(spawn.x, spawn.y, heightOf('small')),
     field: createEchoField(),
@@ -435,6 +447,15 @@ export function stepSim(sim: SimState, input: SimInput): void {
 
   // The sign teaches the Echo just before the gap that needs it, once per run.
   if (sim.sign !== null && overlapsTile(sim.player, sim.sign)) sim.signSeen = true
+
+  // The hint stone teaches by being played: jumping into the `?` above it sets the latch, and the
+  // shell keeps its one line up while Pip stays near. The stone is off the running line, so the
+  // autopilot never touches it and nothing here can gate a clear.
+  if (sim.hintStone !== null && !sim.hintSeen) {
+    // Only the `?` cell counts, never the stone's own cell: a player standing beside the stone
+    // already overlaps its cell, so including it would make the hint fire for walking past.
+    if (overlapsCell(sim.player, sim.hintStone.x, sim.hintStone.y - TILE)) sim.hintSeen = true
+  }
 
   // A secret switch latches on the first touch and never clears. It is not the Echo switch: it does
   // not hold a door, and the shell reads the latch once to unlock the secret level on the map. The
