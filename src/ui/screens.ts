@@ -21,6 +21,7 @@ export type MenuId =
   | 'music'
   | 'effects'
   | 'back'
+  | 'continue'
   | 'retry'
   | 'share'
   | 'menu'
@@ -42,6 +43,9 @@ export interface MenuItem {
  * The rows each menu screen shows, in drawing order. The tile view's rows are the catalogue itself
  * (see `menuFor`'s `tiles` argument), so its static entry is empty — it exists so the screen is part
  * of this model rather than a special case beside it.
+ *
+ * The results screen's `CONTINUE` row is not here: it depends on which level finished and whether the
+ * save holds its successor, so `menuFor` prepends it. These are the three rows that are always there.
  */
 export const MENUS: Readonly<Record<Exclude<GameScreen, 'level'>, readonly MenuItem[]>> = {
   tiles: [],
@@ -66,13 +70,39 @@ export const MENUS: Readonly<Record<Exclude<GameScreen, 'level'>, readonly MenuI
 
 const NO_ITEMS: readonly MenuItem[] = []
 
+/** What a screen needs to build rows that depend on the run rather than on the screen alone. */
+export interface MenuContext {
+  /**
+   * The level `CONTINUE` starts: the finished level's successor, already gated on the save's unlock
+   * by the caller (see `continueLevel`). Absent when there is nothing to continue into, which is what
+   * keeps the row off the last level and off a successor the save has not reached.
+   */
+  readonly next?: string
+}
+
+/**
+ * The results screen's rows: `CONTINUE` first when there is a level to continue into, then the three
+ * fixed rows. `CONTINUE` carries the level it starts in `level`, exactly as a tile does, so the shell
+ * needs no path of its own for it — confirming a row already starts whatever level that row names.
+ */
+function resultsRows(next: string | undefined): readonly MenuItem[] {
+  if (next === undefined) return MENUS.results
+  return [{ id: 'continue', label: 'CONTINUE', level: next }, ...MENUS.results]
+}
+
 /**
  * The rows a screen shows. `tiles` returns the catalogue's rows, supplied by the shell; every other
- * screen reads its static `MENUS` entry.
+ * screen reads its static `MENUS` entry, and the results screen additionally takes the level it may
+ * continue into.
  */
-export function menuFor(screen: GameScreen, tiles: readonly MenuItem[] = []): readonly MenuItem[] {
+export function menuFor(
+  screen: GameScreen,
+  tiles: readonly MenuItem[] = [],
+  context: MenuContext = {},
+): readonly MenuItem[] {
   if (screen === 'level') return NO_ITEMS
   if (screen === 'tiles') return tiles
+  if (screen === 'results') return resultsRows(context.next)
   return MENUS[screen]
 }
 
@@ -178,13 +208,16 @@ export interface Activation {
  * the settings screen offer the card as a row.
  *
  * A tile row's level is carried by its `MenuItem.level`, not by this switch: `activate` says "start a
- * level", and the shell resolves which one from the selected row.
+ * level", and the shell resolves which one from the selected row. `CONTINUE` is the same shape — its
+ * row carries the successor, so continuing is a plain start of that level, never a retry of the one
+ * that just finished.
  */
 export function activate(screen: GameScreen, id: MenuId): Activation {
   switch (id) {
     case 'level':
     case 'restart':
     case 'retry':
+    case 'continue':
       return { screen: 'level', restart: true, controls: false }
     case 'resume':
       return { screen: 'level', restart: false, controls: false }
