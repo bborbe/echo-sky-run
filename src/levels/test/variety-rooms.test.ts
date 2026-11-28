@@ -48,12 +48,14 @@ describe('the descent room clears the rating gates', () => {
 })
 
 describe('the two-tier room clears the rating gates', () => {
-  it('is cleared by the autopilot with no deaths', () => {
+  it('is cleared by the autopilot with no deaths, past its checkpoint', () => {
     const run = runAutopilot(TWO_TIER)
     // Pre-fix this died at frame 126 on the catwalk enemy the floor run jumped into.
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
+    // The floor run passes the checkpoint under the catwalk and still finishes (SC2's checkpoint route).
+    expect(LEVEL_TWO_TIER_ROWS.join('')).toContain('C')
   })
 
   it('has no blind jump: the floor run never jumps at the catwalk', () => {

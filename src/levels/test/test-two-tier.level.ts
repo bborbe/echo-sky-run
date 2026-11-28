@@ -27,9 +27,11 @@ function buildTwoTier(): readonly string[] {
     grid[row][0] = '#'
     grid[row][W - 1] = '#'
   }
-  // The floor, with the spawn and goal on it.
+  // The floor, with the spawn, a checkpoint under the catwalk and the goal on it. The checkpoint is
+  // the SC2 observable's "checkpoint route": the floor run passes it and still finishes.
   fill(10, 1, W - 2)
   grid[9][2] = 'S'
+  grid[9][20] = 'C'
   grid[9][W - 2] = 'F'
   // A one-way catwalk four tiles above the floor, with a walker standing on it (feet on row 6's top
   // edge, so the enemy cell is row 5).
