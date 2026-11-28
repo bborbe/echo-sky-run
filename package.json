@@ -10,6 +10,9 @@
     "test": "vitest run --project fast --passWithNoTests",
     "test:all": "vitest run --passWithNoTests",
     "test:slow": "vitest run --project slow --passWithNoTests",
+    "train": "node --experimental-strip-types src/agent/train.ts",
+    "agent-verify": "node --experimental-strip-types src/agent/verify.ts",
+    "agent-video": "node scripts/agent-video.mjs",
     "e2e": "node scripts/e2e.mjs",
     "shots": "node scripts/shots.mjs"
   },
