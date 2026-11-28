@@ -297,6 +297,8 @@ const gamepad = mountGamepad(navigator, { onConnect: (connected) => controls.set
 
 /** Set once the sign's hint has been shown for this run, so walking past twice does not repeat it. */
 let signShown = false
+/** The hint stone's popup, kept between frames so it can follow Pip instead of timing out. */
+let hintEl: HTMLDivElement | null = null
 
 /**
  * The sign's hint. It sits over the level rather than pausing it: the player is about to attempt the
@@ -312,6 +314,35 @@ function showSignHint(): void {
     'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
   document.body.append(el)
   setTimeout(() => el.remove(), 6000)
+}
+
+/**
+ * The hint stone's one line, up while Pip is near the `?` he jumped into and gone once he walks away.
+ * It is a visual layer only — the simulation never reads it, so it cannot pause, block or delay a
+ * clear, which is what keeps the autopilot and the browser check untouched by it.
+ */
+function updateHintStone(sim: SimState): void {
+  const stone = sim.hintStone
+  const near =
+    stone !== null &&
+    Math.abs(sim.player.x - stone.x) <= 4 * TILE &&
+    Math.abs(sim.player.y - stone.y) <= 5 * TILE
+  if (!sim.hintSeen || !near) {
+    if (hintEl !== null) {
+      hintEl.remove()
+      hintEl = null
+    }
+    return
+  }
+  if (hintEl === null) {
+    hintEl = document.createElement('div')
+    hintEl.id = 'echo-hint'
+    hintEl.style.cssText =
+      'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
+      'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10;max-width:80vw'
+    document.body.append(hintEl)
+  }
+  hintEl.textContent = findLevel(currentLevel)?.hint ?? ECHO_HINT
 }
 
 /** A transient line at the bottom of the screen: the share link's fate, or a rejected challenge. */
@@ -972,6 +1003,8 @@ function frame(now: number): void {
     signShown = true
     showSignHint()
   }
+  // The hint stone's line, up while Pip is near it.
+  updateHintStone(sim)
 
   // Record the run once it is finished: the level's best time, and the next node unlocked, through
   // the map's own completion path — so the map reads them on the next frame and a reload keeps them.

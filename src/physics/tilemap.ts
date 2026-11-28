@@ -24,6 +24,12 @@ export const QUESTION = '?'
 export const CHECKPOINT = 'C'
 /** A tutorial sign. Walking past it shows its hint, once. */
 export const SIGN = 'i'
+/**
+ * A hint stone: a stone with a `?` floating one tile above it. Jumping into the `?` shows the level's
+ * one-line hint while Pip stays near it — a feature introduced by playing with it rather than by
+ * walking past a sign. `H` is unused by every other tile, so a level can place one without colliding.
+ */
+export const HINT_STONE = 'H'
 /** Nimbus, the companion mount, waits in this cell. */
 export const NIMBUS = 'n'
 /** An Echo switch (the blue gear) sits in this cell. */
@@ -163,6 +169,11 @@ export function findWindmillSpawns(map: TileMap): { x: number; y: number }[] {
  */
 export function findNimbusSpawns(map: TileMap): { x: number; y: number }[] {
   return findTiles(map, NIMBUS)
+}
+
+/** Where the level's hint stones stand. One tile square, so the cell's top-left is the stone. */
+export function findHintStoneSpawns(map: TileMap): { x: number; y: number }[] {
+  return findTiles(map, HINT_STONE)
 }
 
 /** Where the level's Echo switches sit. One tile square, so the cell's top-left is the switch. */
