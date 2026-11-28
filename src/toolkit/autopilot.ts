@@ -83,6 +83,8 @@ const WALL_LOOKAHEAD = TILE
 /** The floor under Pip's leading edge is gone — the bot's jump trigger. */
 function lipMissingAhead(sim: SimState): boolean {
   const p = sim.player
+  // The lane's floor row only, so a one-way platform four tiles above the floor does not read as a
+  // missing lip — the floor run keeps running under it.
   const feetRow = Math.floor((p.y + p.h) / TILE)
   const col = Math.floor((p.x + PLAYER_W) / TILE)
   return tileAt(sim.map, col, feetRow) !== '#'
@@ -99,6 +101,8 @@ function lipMissingAhead(sim: SimState): boolean {
  */
 function wallAhead(sim: SimState): boolean {
   const p = sim.player
+  // The lane's bottom body row, so geometry above Pip's head (a catwalk, an overhang) is not a wall
+  // to jump at. `lipMissingAhead` covers the floor falling away; this covers the floor rising.
   const row = Math.floor((p.y + p.h - 1) / TILE)
   const first = Math.floor((p.x + PLAYER_W) / TILE)
   const last = Math.floor((p.x + PLAYER_W + WALL_LOOKAHEAD) / TILE)
@@ -110,9 +114,16 @@ function wallAhead(sim: SimState): boolean {
 
 /** A live enemy close enough ahead that holding right would walk into it. */
 function enemyAhead(sim: SimState): boolean {
+  const p = sim.player
   for (const enemy of sim.enemies.enemies) {
     if (enemy.mode === 'carried' || enemy.dead) continue
-    if (enemy.x > sim.player.x && enemy.x - sim.player.x < ENEMY_LOOKAHEAD) return true
+    if (!(enemy.x > p.x && enemy.x - p.x < ENEMY_LOOKAHEAD)) continue
+    // Only a ground walker in Pip's own lane is a reason to jump. A walker on a catwalk four tiles
+    // up is overhead, not ahead: jumping at it carries Pip onto the catwalk into the very enemy he
+    // was trying to avoid. A Gust-Wing is exempt — it flies its own vertical path, so its current
+    // height is no promise it will not descend into the lane.
+    if (enemy.kind !== 'gust-wing' && (enemy.y + enemy.h <= p.y || enemy.y >= p.y + p.h)) continue
+    return true
   }
   return false
 }
@@ -237,8 +248,10 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
 
   for (let frame = 0; frame < maxFrames; frame++) {
     const p = sim.player
-    // The view the player is looking at as he decides, which is the view a jump is made from.
-    camera.update(p.x, p.y, p.h, worldW, worldH)
+    // The view the player is looking at as he decides, which is the view a jump is made from. `p.vx`
+    // is passed so the camera applies its look-ahead exactly as the game's renderer does — the
+    // blind-jump check has to measure the view the player actually has, not a narrower one.
+    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx)
 
     const decision = autopilotDecision(sim, echoAtX, echoUsed, behaviour)
     const jumpPressed = decision.jumpPressed
