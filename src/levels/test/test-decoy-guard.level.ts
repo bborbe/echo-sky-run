@@ -44,7 +44,7 @@ export function terraceRow(_col: number): number {
 }
 
 /** The decoy gauntlet on the lead-in: a bot ahead, two pistons, then the gap. */
-export const LEVEL_DECOY_GUARD_BOT_COL = 12
+export const LEVEL_DECOY_GUARD_BOT_COL = 10
 export const LEVEL_DECOY_GUARD_DECOY_PISTONS = [16, 28] as const
 export const LEVEL_DECOY_GUARD_GAP = { firstCol: 32, lastCol: 34 } as const
 /** The one-way catwalk segments above the sawtooth. */
