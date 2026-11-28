@@ -232,6 +232,9 @@ export const LEVEL_META = {
   // top of 1-1's mid-air Echo, per [[Platformer World Design Guide]] § World Structure.
   role: 'develop',
   hero: LEVEL_1_2_HERO,
+  // The sign teaches this level's Echo use, not 1-1's platform: the plate holds the door, and only an
+  // Echo left standing on it keeps it open while Pip walks through.
+  hint: 'the plate opens the door — jump, press C to leave the Echo on it, then walk through',
 } as const
 
 /** The rows the catalogue loads. Every level module exports this name, so the loader is uniform. */

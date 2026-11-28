@@ -44,6 +44,12 @@ export interface LevelMeta {
   readonly role: LevelRole
   /** The set piece the tile view's thumbnail is framed on. */
   readonly hero: HeroSpot
+  /**
+   * What the level's sign teaches, when that is not the Echo's platform use. 1-1's sign teaches the
+   * mid-air platform (`ECHO_HINT`), which is the wrong lesson in a level whose Echo holds a switch:
+   * a player who reads it tries to jump on the Echo and never learns to leave it on the plate.
+   */
+  readonly hint?: string
 }
 
 export interface LevelEntry extends LevelMeta {

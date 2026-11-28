@@ -20,7 +20,7 @@ import { challengeFromSearch, challengeQuery, verifyChallenge, type Challenge } 
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
-import { tileGroups, tileIndexFor } from './levels/catalogue.ts'
+import { findLevel, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, unlockSecretLevel } from './levels/map.ts'
@@ -305,7 +305,8 @@ let signShown = false
 function showSignHint(): void {
   const el = document.createElement('div')
   el.id = 'echo-hint'
-  el.textContent = ECHO_HINT
+  // The level's own lesson when it declares one; 1-1's platform hint otherwise.
+  el.textContent = findLevel(currentLevel)?.hint ?? ECHO_HINT
   el.style.cssText =
     'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
     'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
