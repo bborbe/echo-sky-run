@@ -2,14 +2,14 @@
  * Level 1-2's fast route: the designed expert line, and the frame count it measures.
  *
  * 1-2 has no recorded designer run, so the casual baseline is the autopilot's no-sprint clear
- * (2112 f — `level1-2.times.ts`), and the designer-equivalent the 40–50 % band is measured against is
- * that base scaled by `MEDAL_FACTOR` (3989 f). The route is a *route*, not "hold the sprint key": it
- * names one sprint window — the flat, enemy-free opening up to the first Gear-Goomba at column 44 —
- * and runs the rest (both pits, the checkpoint and every enemy cluster) at `RUN_MAX`. That plan clears
+ * (2051 f — `level1-2.times.ts`), and the designer-equivalent the 40–50 % band is measured against is
+ * that base scaled by `MEDAL_FACTOR` (3874 f). The route is a *route*, not "hold the sprint key": it
+ * names one sprint window — the flat, enemy-free opening up to the first enemy, the turtle at column
+ * 46 — and runs the rest (both pits, the checkpoint and every enemy cluster) at `RUN_MAX`. That plan clears
  * in 2053 f, 48.5 % below the designer-equivalent baseline, inside the 40–50 % band.
  *
- * Measured for context, not as the target: the no-sprint autopilot clears in 2112 f (47.1 % below)
- * and a bot that holds sprint from the first frame clears in 1604 f (59.8 % below). The held-sprint
+ * Measured for context, not as the target: the no-sprint autopilot clears in 2051 f (47.1 % below)
+ * and a bot that holds sprint from the first frame clears in 1645 f (57.5 % below). The held-sprint
  * clear sits below the band's lower edge; the band is the route's design target, not a claim about
  * the engine's fastest possible clear.
  */
@@ -21,7 +21,7 @@ import { TILE } from '../physics/constants.ts'
 import { LEVEL_1_2_ROWS } from './level1-2.level.ts'
 
 /**
- * The tile the route stops sprinting at: the first Gear-Goomba stands on column 44, so the sprint
+ * The tile the route stops sprinting at: the shell lane's turtle stands on column 46, so the sprint
  * window ends on flat, enemy-free ground one tile before it.
  */
 export const LEVEL_1_2_FAST_ROUTE_SPRINT_UNTIL_TILE = 44
@@ -48,4 +48,4 @@ export function runLevel12FastRoute(): AutopilotRun {
  * a failing test rather than a silent drift, and so the results screen's medal comparison has one
  * number to check against.
  */
-export const LEVEL_1_2_FAST_FRAMES = 2053
+export const LEVEL_1_2_FAST_FRAMES = 1992

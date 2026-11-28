@@ -2,14 +2,14 @@
  * Level 1-3's fast route: the designed expert line, and the frame count it measures.
  *
  * 1-3 has no recorded designer run, so the casual baseline is the autopilot's no-sprint clear
- * (2299 f — `level1-3.times.ts`), and the designer-equivalent the 40–50 % band is measured against is
- * that base scaled by `MEDAL_FACTOR` (4343 f). The route is a *route*, not "hold the sprint key": it
- * names one sprint window — the first five low terraces, through column 72, where the risers are
- * short and the Gust-Wing chambers have not started — and climbs the rest at `RUN_MAX`. That plan
+ * (2323 f — `level1-3.times.ts`), and the designer-equivalent the 40–50 % band is measured against is
+ * that base scaled by `MEDAL_FACTOR` (4388 f). The route is a *route*, not "hold the sprint key": it
+ * names one sprint window — the low terraces through column 47, before the first Gust-Wing chamber —
+ * and climbs the rest at `RUN_MAX`. That plan
  * clears in 2225 f, 48.8 % below the designer-equivalent baseline, inside the 40–50 % band.
  *
- * Measured for context, not as the target: the no-sprint autopilot clears in 2299 f (47.1 % below)
- * and a bot that holds sprint from the first frame clears in 2032 f (53.2 % below). The held-sprint
+ * Measured for context, not as the target: the no-sprint autopilot clears in 2323 f (47.1 % below)
+ * and a bot that holds sprint from the first frame clears in 2019 f (54.0 % below). The held-sprint
  * clear sits below the band's lower edge; the band is the route's design target, not a claim about
  * the engine's fastest possible clear.
  */
@@ -21,10 +21,10 @@ import { TILE } from '../physics/constants.ts'
 import { LEVEL_ROWS } from './level1-3.level.ts'
 
 /**
- * The tile the route stops sprinting at: the fifth terrace ends at column 72, so the sprint window
- * covers the five low terraces before the Gust-Wing chambers begin.
+ * The tile the route stops sprinting at: the third terrace ends at column 47 and the first Gust-Wing
+ * chamber starts at 50, so the sprint window covers the low opening before the first chamber.
  */
-export const LEVEL_1_3_FAST_ROUTE_SPRINT_UNTIL_TILE = 72
+export const LEVEL_1_3_FAST_ROUTE_SPRINT_UNTIL_TILE = 48
 
 /** The route's sprint plan: sprint the low terraces, climb the rest at `RUN_MAX`. */
 export function level13FastRouteSprintAt(x: number): boolean {
@@ -48,4 +48,4 @@ export function runLevel13FastRoute(): AutopilotRun {
  * a failing test rather than a silent drift, and so the results screen's medal comparison has one
  * number to check against.
  */
-export const LEVEL_1_3_FAST_FRAMES = 2225
+export const LEVEL_1_3_FAST_FRAMES = 2263

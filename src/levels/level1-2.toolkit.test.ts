@@ -113,15 +113,19 @@ describe('level 1-2 passes the level toolkit', () => {
     expect(LEVEL_1_2_PITS).toHaveLength(2)
   })
 
-  it('places one Echo switch and one door on the ledge, and the door starts closed', () => {
+  it('places the corridor Echo switch and door, and the door starts closed', () => {
     const sim = createSim(MAP)
-    expect(sim.switches.switches).toHaveLength(1)
-    expect(sim.switches.doors).toHaveLength(1)
+    // The level carries three door beats (the corridor lesson and the two forks) and the switch that
+    // holds each. The corridor pair is the lesson, so it is looked up by column rather than by list
+    // order — a fork door sits on an earlier row and would otherwise be found first.
+    expect(sim.switches.switches).toHaveLength(3)
+    expect(sim.switches.doors).toHaveLength(3)
 
-    const sw = sim.switches.switches[0]
-    const door = sim.switches.doors[0]
-    expect(sw.x).toBe(LEVEL_1_2_SWITCH_COL * TILE)
-    expect(door.x).toBe(LEVEL_1_2_DOOR_COL * TILE)
+    const sw = sim.switches.switches.find((candidate) => candidate.x === LEVEL_1_2_SWITCH_COL * TILE)
+    const door = sim.switches.doors.find((candidate) => candidate.x === LEVEL_1_2_DOOR_COL * TILE)
+    expect(sw, 'the corridor switch').toBeDefined()
+    expect(door, 'the corridor door').toBeDefined()
+    if (sw === undefined || door === undefined) return
     expect(door.open).toBe(false)
     // Three tiles tall and feet-anchored: its bottom edge is the ledge's floor.
     expect(door.h).toBe(48)
@@ -130,8 +134,11 @@ describe('level 1-2 passes the level toolkit', () => {
 
   it('opens the door only while the switch is pressed, so an Echo is what holds it', () => {
     const sim = createSim(MAP)
-    const sw = sim.switches.switches[0]
-    const door = sim.switches.doors[0]
+    const sw = sim.switches.switches.find((candidate) => candidate.x === LEVEL_1_2_SWITCH_COL * TILE)
+    const door = sim.switches.doors.find((candidate) => candidate.x === LEVEL_1_2_DOOR_COL * TILE)
+    expect(sw).toBeDefined()
+    expect(door).toBeDefined()
+    if (sw === undefined || door === undefined) return
     const onSwitch = { x: sw.x, y: sw.y, w: 12, h: 14 }
     const away = { x: sw.x + 200, y: sw.y, w: 12, h: 14 }
 
@@ -161,7 +168,9 @@ describe('level 1-2 passes the level toolkit', () => {
 
   it('seals the door across the corridor, so it cannot be jumped over or walked around', () => {
     const sim = createSim(MAP)
-    const door = sim.switches.doors[0]
+    const door = sim.switches.doors.find((candidate) => candidate.x === LEVEL_1_2_DOOR_COL * TILE)
+    expect(door).toBeDefined()
+    if (door === undefined) return
 
     // The roof sits directly on the door's top edge. A jump peaks at about 67 px, which would clear
     // a free-standing 48 px door — the roof caps the rise at the door's own top, so it cannot.

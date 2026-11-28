@@ -5,8 +5,8 @@ import { runLevel12FastRoute } from './level1-2.route.ts'
 
 describe('1-2 medal thresholds', () => {
   it('stores the four thresholds derived from the autopilot base and the measured factor', () => {
-    // 2112 f × 1.889 × {0.6, 0.8, 1.0, 1.2} = {2393.6, 3191.5, 3989.3, 4787.2} → rounded.
-    expect(LEVEL_1_2_MEDAL_TIMES).toEqual({ author: 2394, gold: 3191, silver: 3989, bronze: 4787 })
+    // 2051 f × 1.889 × {0.6, 0.8, 1.0, 1.2} = {2324.5, 3099.3, 3874.1, 4648.9} → rounded.
+    expect(LEVEL_1_2_MEDAL_TIMES).toEqual({ author: 2324, gold: 3099, silver: 3874, bronze: 4649 })
   })
 
   it('is strictly ordered author < gold < silver < bronze', () => {
