@@ -1,0 +1,127 @@
+import type { SimInput } from '../game/sim.ts'
+import { createSim, stepSim } from '../game/sim.ts'
+import type { TileMap } from '../physics/tilemap.ts'
+import { decodeInputs } from './replay-format.ts'
+
+/**
+ * A shared run: the level it was played on, the time it claims (in frames), and its recorded input
+ * stream. The link is the run — the ghost is rebuilt by replaying `inputs`, never stored as a
+ * position table, so a link that lies about its time is caught by replaying it and comparing.
+ */
+export interface Challenge {
+  readonly level: string
+  /** Frames the run claims it took to touch the flag. */
+  readonly frames: number
+  /** Per-frame input, RLE-encoded by `replay-format.ts` — the same shape a recorded run carries. */
+  readonly inputs: string
+}
+
+/** Whether a challenge replays to the time it claims. */
+export type ChallengeVerdict = { readonly ok: true } | { readonly ok: false; readonly reason: string }
+
+/** The query parameter a challenge link carries. */
+export const CHALLENGE_PARAM = 'challenge'
+
+/**
+ * The field separator. `~` is URL-unreserved and never appears in an RLE input (which is digits,
+ * `x`, commas and the `0-9a-v` alphabet), so splitting on it is unambiguous.
+ */
+const SEP = '~'
+
+/**
+ * A run longer than this is refused before it is expanded. No shipped level needs more, and it caps
+ * the work a hostile link can ask for: a payload of `999999999xa` would otherwise allocate a billion
+ * inputs before any time comparison could run.
+ */
+export const MAX_CHALLENGE_FRAMES = 20000
+
+/** Encode a challenge as the single string the URL carries. */
+export function encodeChallenge(challenge: Challenge): string {
+  return `${challenge.level}${SEP}${challenge.frames}${SEP}${challenge.inputs}`
+}
+
+/** Decode the URL's payload back into a challenge, throwing on anything malformed. */
+export function decodeChallenge(raw: string): Challenge {
+  const parts = raw.split(SEP)
+  if (parts.length !== 3) throw new Error(`bad challenge: expected 3 fields, got ${parts.length}`)
+  const [level, framesText, inputs] = parts
+  if (level.trim() === '') throw new Error('bad challenge: empty level')
+  const frames = Number(framesText)
+  if (!Number.isInteger(frames) || frames <= 0) throw new Error(`bad challenge: frames "${framesText}"`)
+  if (inputs.trim() === '') throw new Error('bad challenge: empty inputs')
+  return { level, frames, inputs }
+}
+
+/** The challenge a page URL carries, or null when it carries none. Throws on a malformed payload. */
+export function challengeFromSearch(search: string): Challenge | null {
+  const raw = new URLSearchParams(search).get(CHALLENGE_PARAM)
+  return raw === null ? null : decodeChallenge(raw)
+}
+
+/** The query string for a challenge, `?challenge=…`. Built through `URLSearchParams` so it is encoded. */
+export function challengeQuery(challenge: Challenge): string {
+  const params = new URLSearchParams()
+  params.set(CHALLENGE_PARAM, encodeChallenge(challenge))
+  return `?${params.toString()}`
+}
+
+/** A full challenge URL from the page's origin and path. */
+export function challengeUrl(base: string, challenge: Challenge): string {
+  return `${base}${challengeQuery(challenge)}`
+}
+
+/**
+ * The frame count an encoded input stream declares, summed without expanding it. Returns -1 on a
+ * malformed segment and stops counting once the total passes the cap, so a hostile count never
+ * reaches `decodeInputs`'s allocation loop.
+ */
+function declaredFrames(encoded: string): number {
+  let total = 0
+  for (const run of encoded.split(',')) {
+    if (run === '') continue
+    const [countText, codeText] = run.split('x')
+    const count = Number(countText)
+    if (!Number.isInteger(count) || count <= 0 || codeText === undefined || codeText.length !== 1) return -1
+    total += count
+    if (total > MAX_CHALLENGE_FRAMES) return total
+  }
+  return total
+}
+
+/**
+ * Replay a challenge's inputs through the simulation and compare the time it reaches the goal to the
+ * time the link claims. This is the tamper check: a claimed time or an input edit that changes the
+ * run's outcome is refused here, because the replay — not the link — decides the time.
+ *
+ * `map` is the map the link will actually be raced on, so the replay and the ghost see the same
+ * level. `level` is the id the page resolved, so a link naming another level is refused rather than
+ * silently raced on the wrong one.
+ *
+ * A time-neutral input edit is deliberately not rejected: it replays to a run that genuinely achieves
+ * the claimed time, so the link is not lying. What the check rejects is a claim the inputs do not
+ * reproduce.
+ */
+export function verifyChallenge(challenge: Challenge, map: TileMap, level: string): ChallengeVerdict {
+  if (challenge.level !== level) {
+    return { ok: false, reason: `level "${challenge.level}" does not match "${level}"` }
+  }
+  const frames = declaredFrames(challenge.inputs)
+  if (frames < 0) return { ok: false, reason: 'inputs are malformed' }
+  if (frames === 0) return { ok: false, reason: 'no inputs' }
+  if (frames > MAX_CHALLENGE_FRAMES) return { ok: false, reason: `run longer than ${MAX_CHALLENGE_FRAMES} frames` }
+
+  let inputs: SimInput[]
+  try {
+    inputs = decodeInputs(challenge.inputs)
+  } catch (error) {
+    return { ok: false, reason: `inputs do not decode: ${(error as Error).message}` }
+  }
+
+  const sim = createSim(map)
+  for (const input of inputs) stepSim(sim, input)
+  if (!sim.goalReached) return { ok: false, reason: 'the run never reaches the goal' }
+  if (sim.frames !== challenge.frames) {
+    return { ok: false, reason: `the replay reached the goal on frame ${sim.frames}, the link claims ${challenge.frames}` }
+  }
+  return { ok: true }
+}

@@ -31,7 +31,7 @@ describe('the screens', () => {
   it('lists each static menu screen its rows in drawing order', () => {
     expect(menuFor('pause').map((i) => i.label)).toEqual(['RESUME', 'RESTART', 'SETTINGS', 'QUIT'])
     expect(menuFor('settings').map((i) => i.label)).toEqual(['MUSIC', 'EFFECTS', 'CONTROLS', 'BACK'])
-    expect(menuFor('results').map((i) => i.label)).toEqual(['RETRY', 'MENU'])
+    expect(menuFor('results').map((i) => i.label)).toEqual(['RETRY', 'SHARE', 'MENU'])
   })
 
   it('draws the tile view from the catalogue it is handed, and is empty without one', () => {
@@ -98,6 +98,10 @@ describe('confirming a row', () => {
   it('does nothing on a volume row: ←/→ is what adjusts it', () => {
     expect(activate('settings', 'music')).toEqual({ screen: 'settings', restart: false, controls: false })
     expect(activate('settings', 'effects')).toEqual({ screen: 'settings', restart: false, controls: false })
+  })
+
+  it('shares from the results without leaving it or restarting the run', () => {
+    expect(activate('results', 'share')).toEqual({ screen: 'results', restart: false, controls: false })
   })
 })
 
