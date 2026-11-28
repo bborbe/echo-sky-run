@@ -10,23 +10,30 @@
  */
 
 import { TILE } from '../physics/constants.ts'
-import { LEVEL_1_2_COLS, LEVEL_1_2_DOOR_COL, LEVEL_1_2_ROWS, LEVEL_1_2_SWITCH_COL } from './level1-2.level.ts'
+import {
+  LEVEL_1_2_CEILING,
+  LEVEL_1_2_COLS,
+  LEVEL_1_2_DOOR_COL,
+  LEVEL_1_2_LEDGE,
+  LEVEL_1_2_ROWS,
+  LEVEL_1_2_SWITCH_COL,
+} from './level1-2.level.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
 
 /** Standing on the switch, on the corridor ledge — the first leg of the beat's route. */
 const ON_THE_SWITCH = {
   kind: 'rect',
   x: LEVEL_1_2_SWITCH_COL * TILE,
-  y: 8 * TILE,
+  y: (LEVEL_1_2_LEDGE.row - 1) * TILE,
   w: TILE,
   h: TILE,
 } as const
 
-/** The sealed corridor behind the door: cols 18-25, rows 6-8 — the reward area only the Echo reaches. */
+/** The sealed corridor behind the door: the interior rows under the roof — the reward only the Echo reaches. */
 const ALCOVE = {
   kind: 'rect',
   x: (LEVEL_1_2_DOOR_COL + 1) * TILE,
-  y: 6 * TILE,
+  y: (LEVEL_1_2_CEILING.row + 1) * TILE,
   w: 8 * TILE,
   h: 3 * TILE,
 } as const

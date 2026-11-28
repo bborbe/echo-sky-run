@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ACCEL, PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
-import { Camera, CAMERA_DEADZONE_X, CAMERA_LEAD_X, VIEW_H } from './camera.ts'
+import { ACCEL, PLAYER_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
+import { Camera, CAMERA_DEADZONE_X, CAMERA_LEAD_RAMP, CAMERA_LEAD_X, VIEW_H } from './camera.ts'
 
 const WORLD_W = 400 * TILE
 const WORLD_H = 14 * TILE
@@ -63,6 +63,21 @@ describe('camera framing', () => {
           CAMERA_DEADZONE_X + CAMERA_LEAD_X + SPRINT_MAX + 1e-6,
         )
       }
+    }
+  })
+
+  it('keeps the same lead at a walk and a sprint, so a slow descent is framed like a sprint', () => {
+    // The lead used to scale with `vx / SPRINT_MAX`, so it shrank on a slow body and a jump made on a
+    // descent landed outside the view the player had. It now reaches its full value by a walking
+    // pace, so the framing is speed-independent across the running range.
+    expect(CAMERA_LEAD_RAMP).toBeLessThanOrEqual(WALK_MAX)
+    for (const viewW of [224, 398, 800]) {
+      const walk = sweep(viewW, 40 * TILE, 200 * TILE, WALK_MAX)
+      const sprint = sweep(viewW, 40 * TILE, 200 * TILE, SPRINT_MAX)
+      expect(playerScreenX(walk.playerX, walk.cameraX)).toBeCloseTo(
+        playerScreenX(sprint.playerX, sprint.cameraX),
+        6,
+      )
     }
   })
 

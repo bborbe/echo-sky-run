@@ -8,9 +8,12 @@
 //
 // The climb is built from a terrace list rather than typed as 76 hand-written strings: the tower is
 // 264 columns by 76 rows, and a literal grid that size hides the one thing a reader needs — the
-// terrace rhythm. Each terrace is a flat run, then a three-tile riser to the next. The autopilot
-// climbs it by jumping at each riser (`wallAhead`), which is the shape `Teach the Echo Sky Run
-// Autopilot to Climb` proved.
+// terrace rhythm. Each terrace is a flat run, then a riser of two or three tiles to the next. The
+// autopilot climbs it by jumping at each riser (`wallAhead`), which is the shape `Teach the Echo Sky
+// Run Autopilot to Climb` proved. The terraces are not one shape repeated: their widths and rises
+// vary (10-16 columns, 2-3 tiles), so the tower has a shape vocabulary instead of one 12×3 riser
+// played twenty times. A test reads the list and asserts at least three distinct shapes with no
+// shape repeated more than eight times in a row.
 //
 // The secret switch sits in a one-tile-tall niche at the top of the climb, seven tiles above the
 // run-out terrace's floor. A plain jump peaks at 5.5 tiles and a stomp bounce at 6.4, so neither can
@@ -21,17 +24,52 @@
 import { TILE } from '../physics/constants.ts'
 
 /** One flat run of the tower, then a riser of `rise` tiles to the next terrace. */
-interface Terrace {
+export interface Terrace {
   readonly cols: number
   readonly rise: number
 }
 
-/** The climb: twenty terraces of twelve columns, each three tiles higher than the last. */
-const CLIMB: readonly Terrace[] = Array.from({ length: 20 }, () => ({ cols: 12, rise: 3 }))
+/**
+ * The climb: twenty terraces whose width and rise vary, so the tower is not one 12×3 riser played
+ * twenty times. The widths sum to 240 and the first ten to 120, which keeps the checkpoint on column
+ * 126; the rises sum to 56, which keeps the run-out seven tiles below the niche. Three of the
+ * terraces (indices 4, 11 and 17) carry the Gust-Wing chambers and are wide enough for one.
+ */
+const CLIMB: readonly Terrace[] = [
+  { cols: 10, rise: 3 },
+  { cols: 12, rise: 3 },
+  { cols: 14, rise: 3 },
+  { cols: 12, rise: 2 },
+  { cols: 12, rise: 3 },
+  { cols: 10, rise: 3 },
+  { cols: 14, rise: 3 },
+  { cols: 12, rise: 3 },
+  { cols: 10, rise: 2 },
+  { cols: 14, rise: 3 },
+  { cols: 12, rise: 3 },
+  { cols: 16, rise: 3 },
+  { cols: 10, rise: 3 },
+  { cols: 12, rise: 2 },
+  { cols: 14, rise: 3 },
+  { cols: 10, rise: 3 },
+  { cols: 12, rise: 3 },
+  { cols: 12, rise: 3 },
+  { cols: 12, rise: 2 },
+  { cols: 10, rise: 3 },
+]
+
+/** The terraces, in climb order — read by the variety test so its assertion is over the real list. */
+export const LEVEL_1_3_TERRACES: readonly Terrace[] = CLIMB
+
+/** A terrace's shape: its width and rise together. Two terraces with the same key are one shape. */
+export function terraceShape(terrace: Terrace): string {
+  return `${terrace.cols}x${terrace.rise}`
+}
+
 /** The run-out at the top: flat ground for the goal, the niche and the last Gust-Wing chamber. */
 const RUN_OUT_COLS = 24
 
-/** Rows in the level. Row 75 is the bottom floor; the top terrace's floor is row 15. */
+/** Rows in the level. Row 75 is the bottom floor; the top terrace's floor is row 19 (75 − 56). */
 export const LEVEL_1_3_ROWS_TOTAL = 76
 /** The bottom floor's row — the terrace every other one is measured up from. */
 export const LEVEL_1_3_BOTTOM_ROW = 75

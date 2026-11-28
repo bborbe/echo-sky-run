@@ -110,16 +110,16 @@ describe('level 1-1 fast route', () => {
     expect(frames).toBe(LEVEL_1_1_FAST_FRAMES)
   })
 
-  it('adds no blind landing beyond the one the Echo jump already has', () => {
+  it('adds no blind landing beyond the sprint clear', () => {
     const route = runLevel11FastRoute()
     const sprint = runAutopilot({ id: '1-1', rows: LEVEL_1_1_ROWS, echoAtX: LEVEL_1_1_ECHO_AT_X })
 
     const routeBlind = blindJumps(route.takeoffs, VIEW_W)
     const sprintBlind = blindJumps(sprint.takeoffs, VIEW_W)
 
-    // The sprint clear's one blind landing is the level's known Echo jump; the route is slower at
-    // that beat, so it may have fewer, never more.
-    expect(sprintBlind).toHaveLength(1)
+    // The camera's 64 px lead shows the Echo landing in both runs, so neither has a blind jump; the
+    // route must never add one the sprint clear does not have.
+    expect(sprintBlind).toHaveLength(0)
     expect(routeBlind.length).toBeLessThanOrEqual(sprintBlind.length)
   })
 

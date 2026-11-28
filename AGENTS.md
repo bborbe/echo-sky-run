@@ -60,7 +60,7 @@ P copies the current spot as that URL.
   A frame-rate change must not change what the simulation does.
 - **Tuning values live in one place.** `RUN_MAX` 2.25 px/f, `SPRINT_MAX` 3.0 px/f at meter 112,
   `METER_MAX` 112, coyote time `COYOTE_F` 6 f, jump buffer `JUMP_BUFFER_F` 6 f, Echo life `ECHO_LIFE_F`
-  240 f, one air charge `ECHO_AIR_CHARGES` 1, camera lead `CAMERA_LEAD_X` 64 px at a sprint. Never
+  240 f, one air charge `ECHO_AIR_CHARGES` 1, camera lead `CAMERA_LEAD_X` 64 px once moving. Never
   loosen a test to make a constant pass.
 - **Tests drive the real path:** go through the simulation's own step function, never a hand-set flag
   the game does not produce.
@@ -84,7 +84,7 @@ a test, not a note — a regression fails `make test` or `make e2e` instead of s
 |---|---|---|
 | Input-to-frame | ≤ 3 frames | `src/physics/input-latency.test.ts` (fixed-step sampling, 30–165 Hz), and a real key press measured in `make e2e` |
 | Corner correction | ≤ 4 px | `src/physics/corner.test.ts` — a rising jump that clips a ceiling corner slips past; a 6 px overlap still stops |
-| Camera framing | A 64 px look-ahead (`CAMERA_LEAD_X`) in the direction of travel, scaled by speed — 48 px ahead of centre at a sprint, well short of the 30%-of-view version the operator rejected | `src/render/camera.test.ts`, over view widths 224–800 px at 1 px and 3 px steps, at the default and a configured lead |
+| Camera framing | A 64 px look-ahead (`CAMERA_LEAD_X`) in the direction of travel, speed-independent across the running range (full by a walk, ramping in only from rest) — 48 px ahead of centre at a sprint, well short of the 30%-of-view version the operator rejected | `src/render/camera.test.ts`, over view widths 224–800 px at 1 px and 3 px steps, at the default and a configured lead, and asserting a walk and a sprint frame identically |
 | Frame time | p99 < 18 ms | `make e2e` — the live `requestAnimationFrame` loop's own p99 over a 120-frame window |
 | Heap allocations | zero per frame in the fixed step | `src/game/alloc.test.ts` — asserts the per-frame scratch objects and arrays keep their identity |
 | Golden replay | frame-exact | `src/levels/level1-1.replay.test.ts` — a recorded 1-1 run must land on the same frame, position and velocity |

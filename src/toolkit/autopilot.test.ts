@@ -63,6 +63,21 @@ const ENEMY_ROWS: readonly string[] = [
 ]
 
 /**
+ * Flat floor with a one-way catwalk three rows above it and a Gear-Goomba walking the catwalk. The
+ * enemy is in the floor run's forward view at the same x but in a different lane, so the run must
+ * not jump at it — jumping carries Pip up onto the catwalk into the enemy it was avoiding.
+ */
+const CATWALK_ROWS: readonly string[] = [
+  '........',
+  '..g.....',
+  '..===...',
+  '........',
+  '........',
+  'S......F',
+  '########',
+]
+
+/**
  * The positive control: a level whose only route is a climb. A two-tile wall stands between the
  * spawn and the goal, with the goal on the ledge above it, so a driver that only jumps at a missing
  * lip holds right into the wall and never finishes. It is a fixture, not a shipped level — no
@@ -109,6 +124,17 @@ describe('the autopilot decision', () => {
     sim.player.x = enemy.x - 32
 
     expect(autopilotDecision(sim, null, false).jumpPressed).toBe(true)
+  })
+
+  it('does not jump at a walker on a catwalk above the lane', () => {
+    const sim = settledAt(CATWALK_ROWS, 1)
+    const enemy = sim.enemies.enemies[0]
+    expect(enemy).toBeDefined()
+    // The enemy is ahead in x but on a catwalk, so it is overhead, not a reason to jump.
+    expect(enemy.x).toBeGreaterThan(sim.player.x)
+    expect(enemy.x - sim.player.x).toBeLessThan(40)
+
+    expect(autopilotDecision(sim, null, false).jumpPressed).toBe(false)
   })
 })
 

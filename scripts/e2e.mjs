@@ -525,8 +525,8 @@ try {
   const timeLine = results.lines.find((l) => l.startsWith('TIME '))
   const bestLine = results.lines.find((l) => l.startsWith('BEST '))
   check(
-    results.screen === 'results' && JSON.stringify(results.menu?.items) === JSON.stringify(['RETRY', 'MENU']),
-    'the flag hands the run to the results screen, offering RETRY and MENU',
+    results.screen === 'results' && JSON.stringify(results.menu?.items) === JSON.stringify(['RETRY', 'SHARE', 'MENU']),
+    'the flag hands the run to the results screen, offering RETRY, SHARE and MENU',
     JSON.stringify({ screen: results.screen, menu: results.menu }),
   )
   check(
@@ -542,6 +542,57 @@ try {
     JSON.stringify({ bestLine, stored: results.stored }),
   )
 
+  // ---- the share button: a challenge link that races the run's ghost ------------------------
+  // The run just finished, so its recorded inputs are shareable. Confirm SHARE (RETRY → SHARE) and
+  // read the URL it produced; then open that URL fresh and require the ghost and the race.
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Space')
+  const shareUrl = await page.evaluate(() => window.__echoSkyRun.shareUrl())
+  check(
+    typeof shareUrl === 'string' && shareUrl.includes('challenge='),
+    'the results SHARE button produces a challenge URL',
+    typeof shareUrl === 'string' ? shareUrl.slice(0, 90) : String(shareUrl),
+  )
+  check(
+    typeof shareUrl === 'string' && shareUrl.length < 2000,
+    'a full 1-1 challenge URL stays under 2000 characters',
+    `len=${typeof shareUrl === 'string' ? shareUrl.length : 'n/a'}`,
+  )
+
+  // Open the produced link in a fresh page: the level must start with the run's ghost beside it,
+  // the ghost's trace must be the link's own run, and the race must actually step.
+  const challengePage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  const challengeErrors = []
+  challengePage.on('console', (msg) => {
+    if (msg.type() === 'error') challengeErrors.push(msg.text())
+  })
+  challengePage.on('pageerror', (err) => challengeErrors.push(String(err)))
+  await challengePage.goto(shareUrl, { waitUntil: 'load' })
+  await challengePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const race = await challengePage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    ghosts: window.__echoSkyRun.ghosts(),
+    challenge: window.__echoSkyRun.challenge(),
+  }))
+  check(
+    race.screen === 'level' && race.challenge?.valid === true,
+    'opening a challenge link starts the level with a verified challenge',
+    JSON.stringify(race),
+  )
+  check(
+    race.ghosts.length === 1 && race.ghosts[0].frames === race.challenge?.frames,
+    'the ghost is the shared run: its trace length equals the link frame count',
+    JSON.stringify({ ghosts: race.ghosts, frames: race.challenge?.frames }),
+  )
+  await challengePage.waitForFunction(() => window.__echoSkyRun.state().frames > 10, null, { timeout: 4000 })
+  const raceFrames = await challengePage.evaluate(() => window.__echoSkyRun.state().frames)
+  check(raceFrames > 10, 'the challenge race runs from the link', `frames=${raceFrames}`)
+  await challengePage.close()
+  check(challengeErrors.length === 0, 'the challenge link loads with no console errors', challengeErrors.slice(0, 3).join(' | '))
+
+  // Return the results selection to RETRY (it was moved down to SHARE) for the RETRY check below.
+  await page.keyboard.press('ArrowUp')
+
   // RETRY starts a fresh run: the timer goes back to its start, not the run it just finished.
   await page.keyboard.press('Space')
   const retried = await page.evaluate(() => {
@@ -556,8 +607,9 @@ try {
     JSON.stringify({ retried, finishedFrames: results.frames }),
   )
 
-  // MENU returns to the tile view, from the results.
+  // MENU returns to the tile view, from the results. RETRY → SHARE → MENU is two rows down.
   await page.evaluate(() => window.__echoSkyRun.openScreen('results'))
+  await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Space')
   const atTitle = await page.evaluate(() => ({
@@ -2156,7 +2208,10 @@ try {
     for (let i = 0; i < 3000; i++) {
       const s = game.state()
       const enemyNear = game.enemyXs().some((ex) => ex > s.x && ex - s.x < 40)
-      const jumpPressed = s.grounded && (game.lipMissingAt(s.x) || enemyNear)
+      // 1-2's ground now rises in one-tile steps, so the driver jumps at a wall ahead as well as at a
+      // missing lip — the same pair `src/toolkit/autopilot.ts` uses. Without the wall trigger it
+      // holds right into the first rise and never leaves the ground.
+      const jumpPressed = s.grounded && (game.lipMissingAt(s.x) || game.wallAheadAt() || enemyNear)
       // 1-2 has no Echo beat yet, so `echoAtX` is null and the driver never places one.
       const echoAtX = game.echoAtX
       const wantEcho =
