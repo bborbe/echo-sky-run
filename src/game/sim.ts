@@ -65,6 +65,7 @@ import {
   pistonBox,
   pistonCrushing,
   pistonSolid,
+  windmillBladeHits,
   windmillHubBox,
   type BoxOut,
   type PropField,
@@ -338,6 +339,21 @@ function crushedByPiston(sim: SimState): boolean {
 }
 
 /**
+ * True when the player is inside a windmill's spinning blade — the spec's hazard on contact. The hub
+ * is solid ground and `windmillBladeHits` excludes it, so only the sweeping blades hurt.
+ */
+function hitByWindmillBlade(sim: SimState): boolean {
+  const props = sim.props.props
+  const player = playerBox(sim.player)
+  for (let i = 0; i < props.length; i++) {
+    const p = props[i]
+    if (p.kind !== 'windmill') continue
+    if (windmillBladeHits(p, sim.frames, player)) return true
+  }
+  return false
+}
+
+/**
  * One fixed step of the whole game. Deterministic, not pure: it mutates `sim` in place. Same state
  * plus the same input sequence gives the same result, which is what lets the level's own test and
  * the browser drive the identical simulation.
@@ -402,8 +418,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
   }
 
   // --- damage: a hit while mounted throws Pip off Nimbus (no damage to Pip); otherwise Super drops
-  // to Small and Small is death. Invincibility swallows both.
-  if (sim.invuln === 0 && (events.hit || crushedByPiston(sim))) {
+  // to Small and Small is death. Invincibility swallows both. A windmill blade is a hazard on
+  // contact, so it joins the enemy hit and the crushing piston on this same path.
+  if (sim.invuln === 0 && (events.hit || crushedByPiston(sim) || hitByWindmillBlade(sim))) {
     if (sim.nimbus.mounted) {
       throwOff(sim.nimbus)
       sim.player.vy = -STOMP_BOUNCE
