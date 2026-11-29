@@ -30,6 +30,7 @@ import { encounterList, firstLethalBeforeSafe } from '../toolkit/encounters.ts'
 import { fuzzLevel } from '../toolkit/fuzz.ts'
 import { jitterClear, safeSpotReport } from '../toolkit/jitter.ts'
 import { echoBeats, profileMap, type LevelToolkitProfile } from '../toolkit/level.ts'
+import { powerUpReport } from '../toolkit/powerup.ts'
 import { logicalViewWidth, VIEW_H } from '../render/camera.ts'
 import { WALK_MAX } from '../physics/constants.ts'
 import { findTile, GOAL, SPAWN } from '../physics/tilemap.ts'
@@ -283,5 +284,15 @@ describe('level 1-2 passes the level toolkit', () => {
     const encounters = encounterList(MAP)
     expect(encounters.length).toBeGreaterThan(0)
     expect(firstLethalBeforeSafe(encounters)).toEqual([])
+  })
+
+  it('has no dead power-ups after the tail rebalance (O): the ? at 218 was removed', () => {
+    // Before the rebalance the `?` at 218 sat after the checkpoint with no enemy between, so it
+    // granted nothing (rating guide criterion 14). 252 remains: the goomba at 234 makes it earned on
+    // a hit, one power-up against one enemy rather than two against one.
+    const report = powerUpReport(MAP)
+    expect(report.dead).toEqual([])
+    expect(report.earned).toEqual([23, 114, 133])
+    expect(report.marginal).toEqual([252])
   })
 })

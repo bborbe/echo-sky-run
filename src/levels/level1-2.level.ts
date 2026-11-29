@@ -213,7 +213,9 @@ function buildRows(): readonly string[] {
   fillSolid(grid, 207, 224, 7, 7)
   put(grid, 209, 6, 'D')
   fillSolid(grid, 208, 210, 0, 3)
-  put(grid, 218, 3, '?')
+  // The `?` that sat on this shelf at column 218 is removed: it is past the checkpoint, where Pip is
+  // Super, and no enemy stands between, so it granted nothing (rating guide criterion 14, check O).
+  // The tail keeps its one power-up at 252 — one against the goomba at 234, not two against one.
 
   // The spawn, the hint stone that introduces the plate (jumped at, not walked past), the midpoint
   // checkpoint, the last ? block and the goal.
