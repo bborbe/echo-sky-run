@@ -11,8 +11,7 @@ import { ECHO_LIFE_F, placeEcho } from './echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './game/sim.ts'
 import { medalFor } from './game/medals.ts'
 import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
-import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_SECTION_BOUNDS } from './levels/level1-1.level.ts'
-import { LEVEL_1_2_SECTION_BOUNDS } from './levels/level1-2.level.ts'
+import { LEVEL_1_1_ECHO_AT_X } from './levels/level1-1.level.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
 import { decodeInputs, encodeInputs } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
@@ -22,6 +21,7 @@ import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
 import { findLevel, tileGroups, tileIndexFor } from './levels/catalogue.ts'
+import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, unlockSecretLevel } from './levels/map.ts'
@@ -34,7 +34,7 @@ import { PipAnimator } from './render/pose.ts'
 import { INK } from './render/art/palette.ts'
 import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } from './render/renderer.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { isUnlocked, loadSave, recordSectionBests, sectionBests, storeSave, type Save } from './save/save.ts'
+import { isUnlocked, loadSave, recordSectionBests, sectionBests, storeSave, bestTimeFor, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { mountGamepad } from './ui/gamepad-shell.ts'
@@ -515,13 +515,6 @@ function advance(input: SimInput): void {
   juice.observe(facts)
 }
 
-/** The section boundaries a level splits its run at, in x pixels. Empty for a level with none. */
-function sectionBoundsFor(levelId: string): readonly number[] {
-  if (levelId === '1-1') return LEVEL_1_1_SECTION_BOUNDS
-  if (levelId === '1-2') return LEVEL_1_2_SECTION_BOUNDS
-  return []
-}
-
 /** A finished run's results, captured at the flag so the results screen can draw it. */
 interface RunSummary {
   readonly frames: number
@@ -818,7 +811,7 @@ function menuView(): MenuView | null {
     music: volumes.music,
     effects: volumes.effects,
     runSeconds: sim.frames / 60,
-    bestSeconds: save.bestSeconds,
+    bestSeconds: bestTimeFor(save, currentLevel),
     medal: screen === 'results' && runSummary !== null ? runSummary.medal : undefined,
     sections: screen === 'results' && runSummary !== null ? runSummary.sections : [],
     groups: screen === 'tiles' && !mapMode ? levelGroupsNow() : undefined,
@@ -1078,7 +1071,7 @@ function frame(now: number): void {
     usedBlocks: sim.usedBlocks,
     paused: isPaused(),
     runSeconds: sim.frames / 60,
-    bestSeconds: save.bestSeconds,
+    bestSeconds: bestTimeFor(save, currentLevel),
     tick,
     // A seam-driven step has no stepper phase, so it draws the current state rather than blending
     // back towards the previous one.

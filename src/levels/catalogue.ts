@@ -50,6 +50,12 @@ export interface LevelMeta {
    * a player who reads it tries to jump on the Echo and never learns to leave it on the plate.
    */
   readonly hint?: string
+  /**
+   * The x boundaries the results screen splits the level's run at, in pixels. Declared by the level
+   * module itself — 1-2 and 1-3 derive it from their beat tables — so the results screen reads it
+   * from the catalogue and a new level needs no edit to `main.ts`.
+   */
+  readonly sectionBounds?: readonly number[]
 }
 
 export interface LevelEntry extends LevelMeta {

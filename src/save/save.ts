@@ -291,9 +291,13 @@ export function relicsFor(save: Save, id: string): number {
   return save.relics?.[id] ?? 0
 }
 
-/** The best time on a level in seconds, or null before it has been cleared. */
+/**
+ * The best time on a level in seconds, or null before it has been cleared. Reads the per-level map
+ * through `bestTimesWithAlias`, so level 1-1's legacy `bestSeconds` is honoured even on a save that
+ * predates the map — 1-1 is the one entry that can exist without a map key.
+ */
 export function bestTimeFor(save: Save, id: string): number | null {
-  const v = save.bestTimes?.[id]
+  const v = bestTimesWithAlias(save.bestSeconds, save.bestTimes)[id]
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
 }
 
