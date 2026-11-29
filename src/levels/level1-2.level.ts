@@ -222,6 +222,16 @@ function buildRows(): readonly string[] {
 /** The rows the catalogue loads. Every level module exports this name, so the loader is uniform. */
 export const LEVEL_1_2_ROWS: readonly string[] = buildRows()
 
+/**
+ * The x boundaries the results screen splits 1-2's run at, in pixels: the start of each beat after
+ * the opening. Derived from the beat table rather than typed again, so a re-cut beat moves its split
+ * with it — and the results screen reports per-beat durations, which is what the section sheet in
+ * [[Echo Sky Run - Improve a Level]] is filled from.
+ */
+export const LEVEL_1_2_SECTION_BOUNDS: readonly number[] = LEVEL_1_2_SEGMENTS.slice(1).map(
+  (segment) => segment.firstCol * TILE,
+)
+
 /** Width of the level in tiles, asserted by the level's own test. */
 export const LEVEL_1_2_COLS = COLS
 
