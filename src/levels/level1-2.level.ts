@@ -17,7 +17,10 @@
 // ledge floor: the box rides at Pip's feet, so a floor cell gives it only ~5 frames at take-off,
 // while at row 11 the box dwells under the roof cap for a first-time-readable ~15 frames. The door
 // is solid while no switch is pressed and opens on the frame one is, and it is seven tiles from the
-// switch, so a momentary press is not enough. The Echo is what holds it: jump and place it mid-air
+// switch, so a momentary press is not enough. It also latches: once the player is past it and the
+// switch releases, it stays open until the player is fully clear of it again — so a player who steps
+// through, collects the reward and outlasts the Echo can walk back out instead of being sealed in.
+// The Echo is what holds it: jump and place it mid-air
 // so its thin 4 px box overlaps the plate, and it keeps the switch pressed for its 240-frame life,
 // long enough to walk through. Placing it from the floor does not work: the Echo box sits at Pip's
 // feet and lands inside the floor tile, which the placement check refuses. A ? block and the
@@ -162,7 +165,10 @@ function buildRows(): readonly string[] {
   fillSolid(grid, LEVEL_1_2_CEILING.firstCol, LEVEL_1_2_CEILING.lastCol, LEVEL_1_2_CEILING.row, LEVEL_1_2_CEILING.row)
   fillSolid(grid, LEVEL_1_2_LEDGE.lastCol, LEVEL_1_2_LEDGE.lastCol, LEVEL_1_2_CEILING.row + 1, LEVEL_1_2_LEDGE.row - 1)
   put(grid, LEVEL_1_2_SWITCH_COL, LEVEL_1_2_SWITCH_ROW, 's')
-  put(grid, LEVEL_1_2_DOOR_COL, LEVEL_1_2_LEDGE.row - 1, 'D')
+  // The corridor door latches open once the player is past it, so the reward pocket behind it is
+  // escapable without a reset (see `Door.latches` in `src/game/switches.ts`). The two fork doors
+  // stay plain `D`: they exit onto shelves and need no latch.
+  put(grid, LEVEL_1_2_DOOR_COL, LEVEL_1_2_LEDGE.row - 1, 'd')
   put(grid, 23, LEVEL_1_2_LEDGE.row - 1, '?')
   put(grid, 24, LEVEL_1_2_LEDGE.row - 1, 'n')
 

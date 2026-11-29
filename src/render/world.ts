@@ -29,6 +29,7 @@ import {
   GOAL,
   GUST_WING,
   HINT_STONE,
+  LATCHED_DOOR,
   NIMBUS,
   PISTON,
   QUESTION,
@@ -349,6 +350,8 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [ECHO_SWITCH, DRAW_ECHO_SWITCH],
   [SECRET_SWITCH, DRAW_SECRET_SWITCH],
   [DOOR, DRAW_ECHO_DOOR],
+  // A latching door is drawn identically to a plain one; only its open/closed state differs.
+  [LATCHED_DOOR, DRAW_ECHO_DOOR],
   [PISTON, DRAW_PISTON],
   [WINDMILL, DRAW_WINDMILL],
 ])
