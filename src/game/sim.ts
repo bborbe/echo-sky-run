@@ -6,7 +6,7 @@ import {
   tickEchoes,
   type EchoField,
 } from '../echo/echo.ts'
-import type { Box } from '../physics/collision.ts'
+import { overlapsSolid, type Box } from '../physics/collision.ts'
 import { EPS, MAX_FALL, PLAYER_H, PLAYER_W, TILE } from '../physics/constants.ts'
 import { createPlayer, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
 import {
@@ -279,10 +279,25 @@ export function respawnPlayer(sim: SimState): void {
 /** Grow or shrink Pip, keeping his feet where they are. */
 function setTier(sim: SimState, tier: PowerTier): void {
   const oldH = sim.player.h
+  const oldY = sim.player.y
   const newH = heightOf(tier)
   if (newH === oldH) return
-  sim.player.y = yAfterResize(sim.player.y, oldH, newH)
+
+  // Growing moves the head up, and under a low ceiling that would wedge it inside a solid — a soft-lock
+  // the fuzz check exists to catch. Slide down until the box is clear; if the floor leaves no room to
+  // grow, stay in the old tier rather than trap Pip inside the level.
+  sim.player.y = yAfterResize(oldY, oldH, newH)
   sim.player.h = newH
+  let slid = 0
+  while (slid <= newH && overlapsSolid(playerBox(sim.player), sim.map)) {
+    sim.player.y += 1
+    slid += 1
+  }
+  if (overlapsSolid(playerBox(sim.player), sim.map)) {
+    sim.player.y = oldY
+    sim.player.h = oldH
+    return
+  }
   sim.power = tier
 }
 
