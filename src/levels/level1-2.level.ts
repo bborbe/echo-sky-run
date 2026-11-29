@@ -213,16 +213,16 @@ function buildRows(): readonly string[] {
   fillSolid(grid, 207, 224, 7, 7)
   put(grid, 209, 6, 'D')
   fillSolid(grid, 208, 210, 0, 3)
-  // The `?` that sat on this shelf at column 218 is removed: it is past the checkpoint, where Pip is
-  // Super, and no enemy stands between, so it granted nothing (rating guide criterion 14, check O).
-  // The tail keeps its one power-up at 252 — one against the goomba at 234, not two against one.
+  // The two late `?` blocks that sat at 218 (this shelf) and 252 (the flag-run terrace) are removed:
+  // both are past the checkpoint, where Pip is Super, so on the casual route they granted nothing —
+  // 218 always, 252 except on a hit (rating guide criterion 14, check O). The level's three power-ups
+  // all sit before the checkpoint, where Pip can still be Small, so each is earned.
 
   // The spawn, the hint stone that introduces the plate (jumped at, not walked past), the midpoint
-  // checkpoint, the last ? block and the goal.
+  // checkpoint and the goal.
   put(grid, 1, standRow(1), 'S')
   put(grid, 4, standRow(4), 'H')
   put(grid, LEVEL_1_2_CHECKPOINT_COL, standRow(LEVEL_1_2_CHECKPOINT_COL), 'C')
-  put(grid, 252, 11, '?')
   put(grid, 283, standRow(283), 'F')
 
   // Beat 2's shell lane: one turtle in front of three walkers, in the walled dip.

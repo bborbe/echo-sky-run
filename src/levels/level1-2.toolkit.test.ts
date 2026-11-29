@@ -286,13 +286,14 @@ describe('level 1-2 passes the level toolkit', () => {
     expect(firstLethalBeforeSafe(encounters)).toEqual([])
   })
 
-  it('has no dead power-ups after the tail rebalance (O): the ? at 218 was removed', () => {
-    // Before the rebalance the `?` at 218 sat after the checkpoint with no enemy between, so it
-    // granted nothing (rating guide criterion 14). 252 remains: the goomba at 234 makes it earned on
-    // a hit, one power-up against one enemy rather than two against one.
+  it('has no dead or marginal power-ups after the tail rebalance (O)', () => {
+    // Before the rebalance the `?` at 218 sat after the checkpoint with no enemy between (dead), and
+    // 252 sat after the checkpoint with only the goomba at 234 between (marginal — earned only on a
+    // hit). Both are removed: the three remaining power-ups all sit before the checkpoint, where Pip
+    // can still be Small, so each is earned (rating guide criterion 14, check O).
     const report = powerUpReport(MAP)
     expect(report.dead).toEqual([])
+    expect(report.marginal).toEqual([])
     expect(report.earned).toEqual([23, 114, 133])
-    expect(report.marginal).toEqual([252])
   })
 })

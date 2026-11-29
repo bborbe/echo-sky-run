@@ -58,6 +58,6 @@ describe('power-up utility (check O)', () => {
   })
 
   it("reads every `?` block column from a level's grid", () => {
-    expect(powerUpColumns(parseLevel(LEVEL_1_2_ROWS))).toEqual([23, 114, 133, 252])
+    expect(powerUpColumns(parseLevel(LEVEL_1_2_ROWS))).toEqual([23, 114, 133])
   })
 })
