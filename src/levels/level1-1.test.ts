@@ -15,6 +15,10 @@ import { LEVEL_1_1_COLS, LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_GAP, LEVEL_1_1_ROWS } fr
  */
 const MAP = parseLevel(LEVEL_1_1_ROWS.map((row) => row.replace(/[gt?]/g, '.')))
 
+/** The same level with its checkpoint removed, for the pit-respawn test: a claimed flag would move
+ *  the respawn point off the start. `C` is non-solid, so the run's physics are unchanged. */
+const MAP_NO_CHECKPOINT = parseLevel(LEVEL_1_1_ROWS.map((row) => row.replace(/[gt?C]/g, '.')))
+
 /** Past this y the player has left the world: there is no floor below the gap. */
 const FELL_Y = MAP.rows * TILE + 80
 
@@ -190,7 +194,8 @@ describe('level 1-1', () => {
   })
 
   it('respawns at the level start after a pit death, on the same frame and with no key press', () => {
-    const sim = createSim(MAP)
+    // No checkpoint: the pit death must put Pip back at the start, not at a claimed flag.
+    const sim = createSim(MAP_NO_CHECKPOINT)
     const startX = sim.player.x
     const startY = sim.player.y
 

@@ -168,6 +168,15 @@ function overlapsTile(p: PlayerState, tile: { x: number; y: number }): boolean {
   return overlapsCell(p, tile.x, tile.y)
 }
 
+/**
+ * True when the player's box overlaps the tile's column in x, at any height. The checkpoint claims on
+ * this rather than on `overlapsCell`: a player who jumps over the flag or passes on a lower route
+ * still passes the respawn they can see, so it must claim (operator decision 2026-11-29).
+ */
+function overlapsColumn(p: PlayerState, tile: { x: number }): boolean {
+  return p.x + PLAYER_W > tile.x && p.x < tile.x + TILE
+}
+
 /** True when the player's box overlaps the tile at (x, y). Allocation-free, for the fixed step. */
 function overlapsCell(p: PlayerState, x: number, y: number): boolean {
   return p.x + PLAYER_W > x && p.x < x + TILE && p.y + p.h > y && p.y < y + TILE
@@ -466,13 +475,17 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // The checkpoint claims the respawn point the first time Pip reaches it, keeps it thereafter, and
   // grants Super if he is still Small — the spec's rule, so the second half of the level is played
   // with the tier the first half earned.
-  if (sim.checkpoint !== null && overlapsTile(sim.player, sim.checkpoint)) {
+  // Operator decision 2026-11-29: a checkpoint claims when the player passes its column, at any
+  // height — jumping over it or taking a lower route must not lose the respawn they visibly passed.
+  if (sim.checkpoint !== null && overlapsColumn(sim.player, sim.checkpoint)) {
     // Assign only when the point actually moves: standing on the checkpoint runs this every frame,
     // and a fresh object each frame would break the zero-allocation budget.
     if (sim.respawn.x !== sim.checkpoint.x || sim.respawn.y !== sim.checkpoint.y) {
       sim.respawn = { x: sim.checkpoint.x, y: sim.checkpoint.y }
     }
-    if (sim.power === 'small') setTier(sim, 'super')
+    // The tier is still earned by reaching the flag itself: growing mid-air on a jump-over would
+    // change the jump geometry the golden replay pins, so the Super grant keeps its tile test.
+    if (sim.power === 'small' && overlapsTile(sim.player, sim.checkpoint)) setTier(sim, 'super')
   }
 
   // A pit kills regardless of tier, and puts Pip back with no key press — on the same frame, which
