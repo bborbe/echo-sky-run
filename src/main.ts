@@ -12,6 +12,7 @@ import { createSim, stepSim, type SimInput, type SimState } from './game/sim.ts'
 import { medalFor } from './game/medals.ts'
 import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_SECTION_BOUNDS } from './levels/level1-1.level.ts'
+import { LEVEL_1_2_SECTION_BOUNDS } from './levels/level1-2.level.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
 import { decodeInputs, encodeInputs } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
@@ -516,7 +517,9 @@ function advance(input: SimInput): void {
 
 /** The section boundaries a level splits its run at, in x pixels. Empty for a level with none. */
 function sectionBoundsFor(levelId: string): readonly number[] {
-  return levelId === '1-1' ? LEVEL_1_1_SECTION_BOUNDS : []
+  if (levelId === '1-1') return LEVEL_1_1_SECTION_BOUNDS
+  if (levelId === '1-2') return LEVEL_1_2_SECTION_BOUNDS
+  return []
 }
 
 /** A finished run's results, captured at the flag so the results screen can draw it. */
