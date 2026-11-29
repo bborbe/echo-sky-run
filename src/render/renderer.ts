@@ -68,6 +68,12 @@ export interface MenuView {
   readonly medal?: string | null
   /** The results screen's per-section splits, in play order. Empty when the level has no sections. */
   readonly sections?: readonly SectionLine[]
+  /**
+   * The world this clear finished, when the finished level was the last of its own set (see
+   * `isLastLevelOfWorld`). The results screen reads it for a heading and a line that make a world
+   * clear read as an ending; undefined on every other clear and on every other screen.
+   */
+  readonly world?: string
   /** The tile view's sets, in drawing order. Absent on every other screen. */
   readonly groups?: readonly MenuGroupView[]
   /**
@@ -103,6 +109,22 @@ const MENU_HINT: Readonly<Record<Exclude<GameScreen, 'level'>, string>> = {
   pause: OVERLAY_TEXT.pausedControls,
   settings: OVERLAY_TEXT.settingsHint,
   results: OVERLAY_TEXT.selectHint,
+}
+
+/**
+ * The results screen's heading: a world clear names the world, so finishing a world reads as more
+ * than finishing another level. Every other clear keeps the level-clear heading.
+ */
+export function resultsHeading(world: string | undefined): string {
+  return world === undefined ? OVERLAY_TEXT.clear : OVERLAY_TEXT.worldClear
+}
+
+/**
+ * The line under a world clear's stats, naming the world that was finished; null on any other clear,
+ * which draws nothing extra. A text/layout moment: no art or cutscene rides on it.
+ */
+export function worldClearLine(world: string | undefined): string | null {
+  return world === undefined ? null : `${world} COMPLETE`
 }
 
 /** Rows are this far apart, so a menu never crowds and the panel height is arithmetic. */
@@ -362,7 +384,7 @@ export class Renderer {
       else this.drawTiles(view)
       return
     }
-    const heading = MENU_HEADING[view.screen]
+    const heading = view.screen === 'results' ? resultsHeading(view.world) : MENU_HEADING[view.screen]
     const hint = MENU_HINT[view.screen]
     const subtitle: string | null = null
     const stats = view.screen === 'results'
@@ -376,13 +398,16 @@ export class Renderer {
         sliders && isVolumeRow(item) ? this.volumeRowWidth() : this.menuRowWidth(item.label),
       )
     }
-    // The results screen's stat block: the time, the best, the medal and one line per section.
+    // The results screen's stat block: the time, the best, the medal and one line per section. A
+    // world clear adds its own line under them, so the last level of a world reads as an ending.
+    const worldLine = stats ? worldClearLine(view.world) : null
     const statLines = stats
       ? [
           `${OVERLAY_TEXT.time} ${formatTime(view.runSeconds)}`,
           this.bestLine(view.bestSeconds),
           ...(view.medal === undefined ? [] : [medalLine(view.medal)]),
           ...(view.sections ?? []).map(sectionLine),
+          ...(worldLine === null ? [] : [worldLine]),
         ]
       : []
     for (const line of statLines) contentW = Math.max(contentW, textWidth(line))

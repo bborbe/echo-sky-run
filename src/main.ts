@@ -21,7 +21,7 @@ import { challengeFromSearch, challengeQuery, verifyChallenge, type Challenge } 
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
-import { findLevel, tileGroups, tileIndexFor } from './levels/catalogue.ts'
+import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, unlockSecretLevel } from './levels/map.ts'
@@ -821,6 +821,9 @@ function menuView(): MenuView | null {
     bestSeconds: save.bestSeconds,
     medal: screen === 'results' && runSummary !== null ? runSummary.medal : undefined,
     sections: screen === 'results' && runSummary !== null ? runSummary.sections : [],
+    // A world's last level hands the screen its world, so the clear reads as an ending. Derived
+    // from the catalogue, never a level id: the moment 1-4 ships, 1-3 stops reading as the end.
+    world: screen === 'results' && isLastLevelOfWorld(currentLevel) ? levelSet(currentLevel) : undefined,
     groups: screen === 'tiles' && !mapMode ? levelGroupsNow() : undefined,
     map: screen === 'tiles' && mapMode ? { nodes: mapNodesNow(), counts: { relics: save.relics, bestTimes: save.bestTimes } } : undefined,
   }

@@ -73,6 +73,14 @@ describe('the results screen', () => {
     expect(menuFor('results', [], { next: undefined }).map((item) => item.id)).toEqual(['retry', 'share', 'menu'])
   })
 
+  // A world clear is the no-successor case, so it must stay a dead end only in the sense that the
+  // three existing exits are all there is: no CONTINUE, and no new row the ending added.
+  it('offers only the three existing exits on a world clear', () => {
+    const rows = menuFor('results', [], { next: undefined })
+    expect(rows).toEqual(MENUS.results)
+    expect(rows.every((row) => row.level === undefined)).toBe(true)
+  })
+
   it('keeps RETRY, SHARE and MENU reachable exactly once beside CONTINUE', () => {
     const ids = CONTINUABLE.map((item) => item.id)
     for (const id of ['continue', 'retry', 'share', 'menu'] as const) {
