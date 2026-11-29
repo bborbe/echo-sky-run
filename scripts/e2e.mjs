@@ -543,6 +543,13 @@ try {
     'the results BEST is the best time the save holds',
     JSON.stringify({ bestLine, stored: results.stored }),
   )
+  // The negative side of the world-completion moment: 1-1 is not the last level of world 1, so its
+  // clear keeps the level-clear heading and draws no world-complete line.
+  check(
+    results.lines.includes('LEVEL CLEAR') && !results.lines.some((line) => line.endsWith(' COMPLETE')),
+    'a mid-world clear keeps the level-clear screen, with no world-complete heading or line',
+    JSON.stringify(results.lines.filter((line) => line.includes('CLEAR') || line.includes('COMPLETE'))),
+  )
 
   // ---- the share button: a challenge link that races the run's ghost ------------------------
   // The run just finished, so its recorded inputs are shareable. Confirm SHARE (CONTINUE → RETRY →
@@ -2502,6 +2509,29 @@ try {
   })
   check(run13.won, 'level 1-3 is cleared', JSON.stringify(run13))
   check(run13.echoesPlaced === 0, 'level 1-3 clears without an Echo', JSON.stringify(run13))
+
+  // ---- 1-3 is the last built level of world 1: its clear ends on a world-complete screen -------
+  // The positive side of the world-completion moment, read off the real panel in a real browser. The
+  // screen is opened through the same seam the results checks above use; the heading and the world
+  // line come from the level's own catalogue data, not from a flag this probe set.
+  await page.evaluate(() => window.__echoSkyRun.openScreen('results'))
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().includes('WORLD CLEAR'), null, {
+    timeout: 4000,
+  })
+  const worldClear = await page.evaluate(() => ({
+    lines: window.__echoSkyRun.overlayLines(),
+    menu: window.__echoSkyRun.menu(),
+  }))
+  check(
+    worldClear.lines.includes('WORLD CLEAR') && worldClear.lines.includes('WORLD 1 COMPLETE'),
+    'clearing 1-3, the last built level of world 1, ends on a world-complete screen',
+    JSON.stringify(worldClear.lines.filter((line) => line.includes('CLEAR') || line.includes('COMPLETE'))),
+  )
+  check(
+    JSON.stringify(worldClear.menu?.items) === JSON.stringify(['RETRY', 'SHARE', 'MENU']),
+    'the world-complete screen keeps the three existing exits',
+    JSON.stringify(worldClear.menu),
+  )
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {
