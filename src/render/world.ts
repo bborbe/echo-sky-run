@@ -206,28 +206,20 @@ const DRAW_SIGN: PropPainter = (ctx, cell, frame) => {
   ctx.drawImage(img, cell.x, cell.floor - img.height)
 }
 
-/** How solid the floating `?` above the hint stone reads: a marker, not a block. */
-export const HINT_MARK_ALPHA = 0.55
-/** How far the `?` floats above the stone — off the tile grid, so it cannot read as a placed block. */
-export const HINT_MARK_LIFT_PX = 3
-
 /**
- * The hint stone: a stone with a `?` floating above it — the feature that introduces the plate by
- * being jumped at rather than by being walked past.
+ * The hint stone: a stone with an amber diamond floating above it — the feature that introduces the
+ * plate by being jumped at rather than by being walked past.
  *
- * The `?` is drawn translucent and lifted off the tile grid. Both cues exist for one defect: drawn
- * at full alpha, aligned to the tile above the stone, it was pixel-identical to a real `?` block, and
- * the operator jumped at the wrong one and reported "second ? does not show help". A marker that
- * cannot be mistaken for the object it introduces is the whole point of the feature.
+ * The mark is its own sprite, never the `?` block's. Drawn as `qblock-full`, even translucent and
+ * lifted, it read as the object it introduces: the operator learned "? shows help" from the stone,
+ * then jumped at a real `?` block expecting help and reported "the second ? does not show
+ * anything". A diamond cannot be mistaken for a block.
  */
 const DRAW_HINT_STONE: PropPainter = (ctx, cell, frame) => {
   const stone = frame('sign', 0, 1)
   ctx.drawImage(stone, cell.x, cell.floor - stone.height)
-  const mark = frame('qblock-full', 0, 1)
-  const previousAlpha = ctx.globalAlpha
-  ctx.globalAlpha = HINT_MARK_ALPHA
-  ctx.drawImage(mark, cell.x, cell.floor - stone.height - mark.height - HINT_MARK_LIFT_PX)
-  ctx.globalAlpha = previousAlpha
+  const mark = frame('hint-mark', 0, 1)
+  ctx.drawImage(mark, cell.x, cell.floor - stone.height - mark.height)
 }
 
 const DRAW_CHECKPOINT: PropPainter = (ctx, cell, frame, state) => {

@@ -262,6 +262,38 @@ export const SIGN: Mask = [
   '....ooooooooo...'.slice(0, 16),
 ]
 
+/**
+ * The hint stone's mark: an amber diamond, deliberately not a `?`. The stone teaches help; the `?`
+ * block dispenses an item. Drawn as the `?` block's own sprite — even translucent and lifted — the
+ * mark still read as the object it introduces, so the operator learned the wrong lesson from it
+ * (2026-11-29: "the second ? does not show anything"). A diamond cannot be mistaken for a block.
+ */
+export const HINT_MARK_KEYS: Keys = {
+  o: 'outline',
+  a: 'brass',
+  h: 'brassLight',
+  s: 'brassDark',
+}
+
+export const HINT_MARK: Mask = [
+  '................',
+  '................',
+  '.......aa.......',
+  '......hhaa......',
+  '.....hhhaaa.....',
+  '....hhhhaaaa....',
+  '...hhhhaaaaaa...',
+  '..hhhhssaaaaaa..',
+  '..hhhhssaaaaaa..',
+  '...hhhhaaaaaa...',
+  '....hhhhaaaa....',
+  '.....hhhaaa.....',
+  '......hhaa......',
+  '.......aa.......',
+  '................',
+  '................',
+]
+
 // ---- World 1's Echo switch, Echo door, pistons and windmills (spec § 4) --------------------------
 
 export const ECHO_SWITCH_KEYS: Keys = {

@@ -31,7 +31,7 @@ import {
   WINDMILL,
   parseLevel,
 } from '../physics/tilemap.ts'
-import { ENTITY_TILES, HINT_MARK_ALPHA, HINT_MARK_LIFT_PX, PROP_TILES, SWITCH_SINK_PX, type FrameLookup, type PropCell, type WorldState } from './world.ts'
+import { ENTITY_TILES, PROP_TILES, SWITCH_SINK_PX, type FrameLookup, type PropCell, type WorldState } from './world.ts'
 
 /**
  * A character the level format draws no sprite for because it is not an object: open sky, a solid
@@ -307,21 +307,29 @@ describe('the Echo door and switch painters', () => {
     expect(lit.draws[0].h).toBe(16 - SWITCH_SINK_PX)
   })
 
-  it('draws the hint stone\'s ? as a translucent, lifted marker rather than a placed block', () => {
-    // The operator jumped at a real `?` block expecting help and reported "second ? does not show
-    // help": the mark was drawn at full alpha on the tile above the stone, pixel-identical to the
-    // block it introduces. Two cues separate them, and both are asserted here so neither can regress.
+  it('draws the hint stone\'s mark as a diamond sprite, never the question block', () => {
+    // The operator met the hint stone, learned "? shows help", then jumped at a real `?` block and
+    // reported "the second ? does not show anything". The mark was the `qblock-full` sprite itself —
+    // even translucent and lifted, it still read as a block. It is now a different sprite entirely,
+    // drawn opaque, so the teaching affordance cannot be mistaken for the interactive one.
     const paint = PROP_TILES.get(HINT_STONE)!
+    const asked: string[] = []
+    const frame: FrameLookup = ((name: string) => {
+      asked.push(name)
+      return { width: 16, height: 16 }
+    }) as unknown as FrameLookup
     const { ctx, draws } = recorder()
-    paint(ctx, cellOf(4, 15), frames(16, 16), stateOf(createSim(PROBE)))
+    paint(ctx, cellOf(4, 15), frame, stateOf(createSim(PROBE)))
 
     const [stone, mark] = draws
     expect(draws.length).toBe(2)
-    expect(mark.alpha).toBe(HINT_MARK_ALPHA)
-    expect(mark.alpha).toBeLessThan(1)
-    // Lifted off the tile grid: the mark sits above the stone's top edge, not aligned to a tile.
-    expect(mark.y).toBe(stone.y - 16 - HINT_MARK_LIFT_PX)
-    // And the alpha is restored, so a later prop is not drawn faded by this one.
+    // The stone is the sign; the mark is its own diamond sprite, never the question block's.
+    expect(asked).toEqual(['sign', 'hint-mark'])
+    expect(asked).not.toContain('qblock-full')
+    // Drawn opaque: a real glyph, not a faded copy of the block.
+    expect(mark.alpha).toBe(1)
+    // It sits above the stone's top edge, not aligned to a tile.
+    expect(mark.y).toBe(stone.y - 16)
     expect(ctx.globalAlpha).toBe(1)
   })
 })
