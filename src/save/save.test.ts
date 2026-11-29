@@ -173,6 +173,30 @@ describe('the v1 → v2 migration', () => {
   })
 })
 
+describe("reading a level's best time", () => {
+  it("reads each level's own entry, so 1-1 and 1-3 differ", () => {
+    // The defect: both views read `bestSeconds`, which only ever holds 1-1's time, so every level's
+    // results screen showed 1-1's best.
+    const save = { version: SAVE_VERSION, bestSeconds: 42.3, bestTimes: { '1-1': 42.3, '1-3': 176.9 } }
+    expect(bestTimeFor(save, '1-1')).toBe(42.3)
+    expect(bestTimeFor(save, '1-3')).toBe(176.9)
+    expect(bestTimeFor(save, '1-1')).not.toBe(bestTimeFor(save, '1-3'))
+  })
+
+  it("honours 1-1's legacy bestSeconds through the alias when the map lacks the entry", () => {
+    // A save written before the per-level map existed carries only `bestSeconds`; the alias
+    // materialises it as 1-1's entry on read.
+    const save = { version: SAVE_VERSION, bestSeconds: 42.3, bestTimes: { '1-3': 176.9 } }
+    expect(bestTimeFor(save, '1-1')).toBe(42.3)
+  })
+
+  it("returns null for a level with no recorded best, never another level's time", () => {
+    // The results screen renders `BEST --` for null; another level's time here would be the bug.
+    const save = { version: SAVE_VERSION, bestSeconds: 42.3, bestTimes: { '1-1': 42.3 } }
+    expect(bestTimeFor(save, '1-3')).toBeNull()
+  })
+})
+
 describe('recording a best time', () => {
   it('takes the first finish and every faster one after it', () => {
     const first = recordBest(EMPTY_SAVE, 42)

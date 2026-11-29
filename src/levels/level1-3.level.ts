@@ -139,6 +139,15 @@ export const LEVEL_1_3_SEGMENTS: readonly Segment[] = [
   { firstCol: 260, lastCol: 263, label: 'summit-step' },
 ]
 
+/**
+ * The x boundaries the results screen splits 1-3's run at, in pixels: the start of each beat after
+ * the opening. Derived from the beat table rather than typed again, so a re-cut beat moves its split
+ * with it — the same treatment 1-2's bounds get.
+ */
+export const LEVEL_1_3_SECTION_BOUNDS: readonly number[] = LEVEL_1_3_SEGMENTS.slice(1).map(
+  (segment) => segment.firstCol * TILE,
+)
+
 /** A mutable grid the builder writes into, then freezes into rows. */
 function blankGrid(): string[][] {
   return Array.from({ length: LEVEL_1_3_ROWS_TOTAL }, () => Array.from({ length: LEVEL_1_3_COLS }, () => '.'))
@@ -327,4 +336,5 @@ export const LEVEL_META = {
   // door-holding Echo, per [[Platformer World Design Guide]] § World Structure.
   role: 'develop',
   hero: LEVEL_1_3_HERO,
+  sectionBounds: LEVEL_1_3_SECTION_BOUNDS,
 } as const
