@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { COYOTE_F, JUMP_BUFFER_F, METER_MAX, RUN_MAX, SPRINT_MAX } from './constants.ts'
+import { COYOTE_F, JUMP_BUFFER_F, METER_MAX, PLAYER_H, PLAYER_W, RUN_MAX, SPRINT_MAX } from './constants.ts'
 import { createPlayer, NO_INPUT, stepPlayer, type PlayerInput, type PlayerState } from './player.ts'
 import { parseLevel } from './tilemap.ts'
+import { groundUnder } from './collision.ts'
+import { ECHO_H, ECHO_W } from '../echo/echo.ts'
 
 const WIDE = parseLevel([
   '.'.repeat(40),
@@ -153,6 +155,70 @@ describe('jump buffer', () => {
     stepPlayer(s, { ...NO_INPUT, jump: true, jumpPressed: true }, WIDE)
     for (let i = 0; i < JUMP_BUFFER_F; i++) stepPlayer(s, NO_INPUT, WIDE)
     expect(s.jumpBuffer).toBe(0)
+  })
+})
+
+/** Open sky: no tiles, so only the passed platform can hold the player up. */
+const SKY = parseLevel(['.'.repeat(16), '.'.repeat(16), '.'.repeat(16), '.'.repeat(16), '.'.repeat(16)])
+
+/** An Echo-sized one-way top, resting at y = 64. */
+const PLATFORM = { x: 100, y: 64, w: ECHO_W, h: ECHO_H }
+
+describe('the Echo lets the player walk off', () => {
+  it('carries him past the far edge instead of pinning him to it', () => {
+    // A runner standing on the Echo, as the operator experiences it.
+    const s = createPlayer(PLATFORM.x + (ECHO_W - PLAYER_W) / 2, PLATFORM.y - PLAYER_H)
+    stepPlayer(s, NO_INPUT, SKY, [PLATFORM])
+    expect(s.onPlatform, 'standing on the Echo before walking').toBe(true)
+
+    let left = false
+    for (let i = 0; i < 120; i++) {
+      stepPlayer(s, RIGHT, SKY, [PLATFORM])
+      if (s.x > PLATFORM.x + PLATFORM.w) {
+        left = true
+        break
+      }
+    }
+    expect(left, 'holding right must carry him past the far edge, not pin him').toBe(true)
+    expect(groundUnder({ x: s.x, y: s.y, w: PLAYER_W, h: s.h }, SKY, [PLATFORM])).toBe('none')
+  })
+})
+
+describe('the Echo grips a released run', () => {
+  it('stops within 3 frames from full run speed', () => {
+    const s = createPlayer(PLATFORM.x + (ECHO_W - PLAYER_W) / 2, PLATFORM.y - PLAYER_H)
+    stepPlayer(s, NO_INPUT, SKY, [PLATFORM]) // settle: onPlatform is true
+    expect(s.onPlatform).toBe(true)
+
+    s.vx = RUN_MAX // the speed a runner carries onto the Echo
+    let frames = 0
+    while (s.vx !== 0 && frames < 10) {
+      stepPlayer(s, NO_INPUT, SKY, [PLATFORM])
+      frames += 1
+    }
+    expect(s.vx).toBe(0)
+    expect(frames).toBeLessThanOrEqual(3)
+  })
+
+  it('keeps a landing with no input on the platform', () => {
+    // Falling onto the Echo with forward speed and nothing held — the slide-off report's own case.
+    const s = createPlayer(104, 40)
+    s.vx = RUN_MAX
+
+    let landed = false
+    for (let i = 0; i < 60; i++) {
+      stepPlayer(s, NO_INPUT, SKY, [PLATFORM])
+      if (s.onPlatform) {
+        landed = true
+        break
+      }
+    }
+    expect(landed, 'the Echo must catch him — otherwise this test cannot fire').toBe(true)
+
+    for (let i = 0; i < 10; i++) stepPlayer(s, NO_INPUT, SKY, [PLATFORM])
+    expect(s.onPlatform, 'still on the Echo, not fallen past it').toBe(true)
+    expect(s.x + PLAYER_W).toBeGreaterThan(PLATFORM.x)
+    expect(s.x).toBeLessThan(PLATFORM.x + PLATFORM.w)
   })
 })
 
