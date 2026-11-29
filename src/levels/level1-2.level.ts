@@ -8,17 +8,20 @@
 // Both edges are closed full height at column 0 and the last column: an open edge lets the player
 // walk out of the world, and a wall shorter than the jump arc is not a wall.
 //
-// The Echo-switch lesson sits in a walled corridor at columns 6-26, in the enemy-free opening: the
-// switch at 10 and the door at 17 are three rows above the floor, under a roof at row 9 that sits
-// directly on the door's top edge, so the corridor is 48 px tall — exactly the door's height. That
-// is what makes the door mean something: a plain jump peaks at ~67 px, which would clear a free-
-// standing 48 px door and walk around it on an open ledge, but the roof caps the rise at the door's
-// own top. The door is solid while no switch is pressed and opens on the frame one is, and it is
-// seven tiles from the switch, so standing on the switch is not enough. The Echo is what holds it:
-// jump and place it mid-air so its thin 4 px box overlaps the plate, and it keeps the switch pressed
-// for its 240-frame life, long enough to walk through. Placing it from the floor does not work: the
-// Echo box sits at Pip's feet and lands inside the floor tile, which the placement check refuses.
-// A ? block and the level's Nimbus sit behind the door as the reward.
+// The Echo-switch lesson sits in a walled corridor at columns 6-26, in the enemy-free opening. The
+// door at 17 stands on the corridor floor under a roof at row 9 that sits directly on the door's
+// top edge, so the corridor is 48 px tall — exactly the door's height. That is what makes the door
+// mean something: a plain jump peaks at ~67 px, which would clear a free-standing 48 px door and
+// walk around it on an open ledge, but the roof caps the rise at the door's own top. The switch at
+// 10 sits at row 11 — the highest cell the roof allows the Echo's 4 px box to overlap — not on the
+// ledge floor: the box rides at Pip's feet, so a floor cell gives it only ~5 frames at take-off,
+// while at row 11 the box dwells under the roof cap for a first-time-readable ~15 frames. The door
+// is solid while no switch is pressed and opens on the frame one is, and it is seven tiles from the
+// switch, so a momentary press is not enough. The Echo is what holds it: jump and place it mid-air
+// so its thin 4 px box overlaps the plate, and it keeps the switch pressed for its 240-frame life,
+// long enough to walk through. Placing it from the floor does not work: the Echo box sits at Pip's
+// feet and lands inside the floor tile, which the placement check refuses. A ? block and the
+// level's Nimbus sit behind the door as the reward.
 //
 // The ground is built from a short list of plateaus rather than typed as 18 hand-written strings.
 // The first third carries three ideas — the door, the shell lane and the speed trough — so the
@@ -43,6 +46,13 @@ export const LEVEL_1_2_LEDGE = { firstCol: 6, lastCol: 26, row: 13 } as const
 /** The corridor's roof, which sits on the door's top edge so the door cannot be jumped over. */
 export const LEVEL_1_2_CEILING = { firstCol: 6, lastCol: 26, row: 9 } as const
 export const LEVEL_1_2_SWITCH_COL = 10
+/**
+ * The lesson switch's row. The roof caps Pip's head in row 10; the Echo's 4 px box rides at his feet,
+ * one row lower, so row 11 is the highest cell the box overlaps — and it overlaps it across the whole
+ * roof-capped dwell, not for the ~5 frames a cell on the ledge floor would give. Derived from the
+ * roof so the two cannot drift apart.
+ */
+export const LEVEL_1_2_SWITCH_ROW = LEVEL_1_2_CEILING.row + 2
 export const LEVEL_1_2_DOOR_COL = 17
 
 /** One stretch of ground: its columns and the row its top surface sits on. */
@@ -151,7 +161,7 @@ function buildRows(): readonly string[] {
   fillSolid(grid, LEVEL_1_2_LEDGE.firstCol, LEVEL_1_2_LEDGE.lastCol, LEVEL_1_2_LEDGE.row, LEVEL_1_2_LEDGE.row)
   fillSolid(grid, LEVEL_1_2_CEILING.firstCol, LEVEL_1_2_CEILING.lastCol, LEVEL_1_2_CEILING.row, LEVEL_1_2_CEILING.row)
   fillSolid(grid, LEVEL_1_2_LEDGE.lastCol, LEVEL_1_2_LEDGE.lastCol, LEVEL_1_2_CEILING.row + 1, LEVEL_1_2_LEDGE.row - 1)
-  put(grid, LEVEL_1_2_SWITCH_COL, LEVEL_1_2_LEDGE.row - 1, 's')
+  put(grid, LEVEL_1_2_SWITCH_COL, LEVEL_1_2_SWITCH_ROW, 's')
   put(grid, LEVEL_1_2_DOOR_COL, LEVEL_1_2_LEDGE.row - 1, 'D')
   put(grid, 23, LEVEL_1_2_LEDGE.row - 1, '?')
   put(grid, 24, LEVEL_1_2_LEDGE.row - 1, 'n')
