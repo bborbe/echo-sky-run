@@ -66,6 +66,8 @@ import {
   CHECKPOINT_OPEN,
   FLAG_KEYS,
   GOAL_FLAG,
+  HINT_MARK,
+  HINT_MARK_KEYS,
   MUSHROOM,
   MUSHROOM_KEYS,
   QBLOCK_FULL,
@@ -143,6 +145,7 @@ const DRAWN: readonly Animation[] = [
   { name: 'checkpoint-claimed', kind: 'prop', keys: FLAG_KEYS, frames: CHECKPOINT_CLAIMED, moves: true },
   { name: 'goal-flag', kind: 'prop', keys: FLAG_KEYS, frames: GOAL_FLAG, moves: true },
   { name: 'sign', kind: 'prop', keys: SIGN_KEYS, frames: [SIGN], moves: false },
+  { name: 'hint-mark', kind: 'prop', keys: HINT_MARK_KEYS, frames: [HINT_MARK], moves: false },
 
   { name: 'tile-top', kind: 'tile', keys: TILE_KEYS, frames: [GROUND_TOP], moves: false },
   { name: 'tile-fill', kind: 'tile', keys: TILE_KEYS, frames: GROUND_FILL, moves: false },

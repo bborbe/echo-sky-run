@@ -55,6 +55,10 @@ const POSES = [
   // The world-1 fixture scene: one of every new sprite, measured for the readability band. Append-only
   // — a per-level preview session adds its own pose to this same list.
   { name: 'world1-new', query: '?fixture=world1-new&x=300&y=178' },
+  // 1-2's hint stone and the nearest `?` block in one frame, so the two marks are compared side by
+  // side: the stone teaches help, the block dispenses an item, and they must not look like the same
+  // object. The operator's SC1 evidence at both resolutions.
+  { name: '1-2-hint', query: '?level=1-2&x=200&y=242' },
 ].filter((p) => ONLY.length === 0 || ONLY.includes(p.name))
 
 mkdirSync(OUT_DIR, { recursive: true })
