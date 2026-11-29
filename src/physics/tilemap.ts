@@ -45,6 +45,13 @@ export const SECRET_SWITCH = 'X'
  * tiles above the cell it is written in — the same feet-anchored convention `findEnemySpawns` uses.
  */
 export const DOOR = 'D'
+/**
+ * An Echo door that also latches open once the player is past it: the same 3-tile door as `D`, but
+ * after the switch that holds it releases, it stays open while the player stands on its far side and
+ * closes only once the player is fully clear of it again. This makes a reward pocket behind a door
+ * escapable without a reset — see `Door.latches` in `src/game/switches.ts`.
+ */
+export const LATCHED_DOOR = 'd'
 /** The door spans three tiles; `DOOR_H` in `src/game/switches.ts` is the same 48 px. */
 export const DOOR_TILES_H = 3
 /**
@@ -197,6 +204,18 @@ export function findSecretSwitchSpawns(map: TileMap): { x: number; y: number }[]
 export function findDoorSpawns(map: TileMap): { x: number; y: number }[] {
   const spawns: { x: number; y: number }[] = []
   for (const cell of findTiles(map, DOOR)) {
+    spawns.push({ x: cell.x, y: cell.y + TILE - DOOR_TILES_H * TILE })
+  }
+  return spawns
+}
+
+/**
+ * Where the level's latching Echo doors stand. Same feet-anchored 3-tile box as `findDoorSpawns`;
+ * the only difference is the `latches` flag `createSim` reads to enable the occupancy latch.
+ */
+export function findLatchedDoorSpawns(map: TileMap): { x: number; y: number }[] {
+  const spawns: { x: number; y: number }[] = []
+  for (const cell of findTiles(map, LATCHED_DOOR)) {
     spawns.push({ x: cell.x, y: cell.y + TILE - DOOR_TILES_H * TILE })
   }
   return spawns

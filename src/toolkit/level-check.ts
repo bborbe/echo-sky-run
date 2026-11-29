@@ -38,7 +38,7 @@ export interface LevelCheckReport {
 }
 
 /** Every tile character a shipped level may use. */
-const KNOWN_TILES = new Set(['.', '#', '=', 'F', 'S', 'g', 't', 'b', 'w', 'r', '?', 'C', 'i', 'H', 'n', 's', 'X', 'D'])
+const KNOWN_TILES = new Set(['.', '#', '=', 'F', 'S', 'g', 't', 'b', 'w', 'r', '?', 'C', 'i', 'H', 'n', 's', 'X', 'D', 'd'])
 
 /** The rating guide's check M floor: at least this share of the Echo's life must be left. */
 export const ECHO_MARGIN_FLOOR = 0.2

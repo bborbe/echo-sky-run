@@ -21,7 +21,7 @@ import { LEVEL_1_2_CEILING, LEVEL_1_2_COLS, LEVEL_1_2_DOOR_COL, LEVEL_1_2_LEDGE,
 import { createSim, stepSim } from '../game/sim.ts'
 import { stepSwitches } from '../game/switches.ts'
 import { WINDUP_F, WINDUP_RANGE_PX } from '../game/enemies.ts'
-import { TILE } from '../physics/constants.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { CHECKPOINT } from '../physics/tilemap.ts'
 import { runAutopilot, TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
 import { blindJumps, unseenFalls } from '../toolkit/blind-jump.ts'
@@ -140,7 +140,10 @@ describe('level 1-2 passes the level toolkit', () => {
     expect(door).toBeDefined()
     if (sw === undefined || door === undefined) return
     const onSwitch = { x: sw.x, y: sw.y, w: 12, h: 14 }
-    const away = { x: sw.x + 200, y: sw.y, w: 12, h: 14 }
+    // Away is the near side of the door (left of col 17), a spot reachable without an Echo. The old
+    // `sw.x + 200` sat on the reward side (col 22.5), which only the Echo gets a player to — and the
+    // corridor door now latches open there, so that spot is the wrong place to assert "shut".
+    const away = { x: LEVEL_1_2_DOOR_COL * TILE - 30, y: sw.y, w: 12, h: 14 }
 
     stepSwitches(sim.switches, away, [])
     expect(door.open).toBe(false)
@@ -154,6 +157,33 @@ describe('level 1-2 passes the level toolkit', () => {
 
     stepSwitches(sim.switches, away, [])
     expect(door.open).toBe(false)
+  })
+
+  it('lets a player walk out of the reward pocket after the Echo expires (SC1/SC4)', () => {
+    const sim = createSim(MAP)
+    const sw = sim.switches.switches.find((c) => c.x === LEVEL_1_2_SWITCH_COL * TILE)
+    const door = sim.switches.doors.find((c) => c.x === LEVEL_1_2_DOOR_COL * TILE)
+    expect(sw, 'the corridor switch').toBeDefined()
+    expect(door, 'the corridor door').toBeDefined()
+    if (sw === undefined || door === undefined) return
+
+    // Setup: the player is inside the pocket on the reward side — col 20, clear of the ? at col 23
+    // and the Nimbus at col 24 — standing on the ledge floor at row 13. An Echo sits on the switch,
+    // which is how a player who collected the reward got in.
+    sim.player.x = 20 * TILE
+    sim.player.y = LEVEL_1_2_LEDGE.row * TILE - sim.player.h
+    sim.field.echoes.push({ x: sw.x, y: sw.y, w: 16, h: 16, life: 240 })
+
+    const idle = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+    // Hold still past the Echo's 240-frame life. The door must stay open via the occupancy latch.
+    for (let f = 0; f < 260; f++) stepSim(sim, idle)
+    expect(sim.field.echoes.length, 'the Echo has expired').toBe(0)
+    expect(door.open, 'the door stays open while the player is on the reward side').toBe(true)
+
+    // Walk left: the player must pass through the open door and off the ledge, out of the pocket.
+    const walkLeft = { left: true, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+    for (let f = 0; f < 180; f++) stepSim(sim, walkLeft)
+    expect(sim.player.x + PLAYER_W, 'the player is past the door').toBeLessThanOrEqual(door.x)
   })
 
   it('keeps the switch lesson off the running line', () => {

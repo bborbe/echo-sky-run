@@ -25,6 +25,13 @@ export interface Door {
   h: number
   /** Open while the switch nearest this door is pressed. */
   open: boolean
+  /**
+   * Whether this door latches open once the player is past it. Off by default; a level opts a door in
+   * by writing the `d` tile instead of `D`. See `stepSwitches`.
+   */
+  latches: boolean
+  /** The latch state. Only meaningful when `latches` is true. */
+  latched: boolean
 }
 
 export interface SwitchField {
@@ -40,8 +47,8 @@ export function createSwitch(x: number, y: number): EchoSwitch {
   return { x, y, w: ECHO_SWITCH_W, h: ECHO_SWITCH_H }
 }
 
-export function createDoor(x: number, y: number, w = DOOR_W, h = DOOR_H): Door {
-  return { x, y, w, h, open: false }
+export function createDoor(x: number, y: number, w = DOOR_W, h = DOOR_H, latches = false): Door {
+  return { x, y, w, h, open: false, latches, latched: false }
 }
 
 /**
@@ -81,7 +88,17 @@ export function stepSwitches(field: SwitchField, player: Box, echoes: readonly B
         nearest = sw
       }
     }
-    door.open = nearest !== null && switchPressed(nearest, player, echoes)
+    const pressed = nearest !== null && switchPressed(nearest, player, echoes)
+    if (door.latches) {
+      // Occupancy latch with hysteresis: set once the player is fully past the door's right edge
+      // while nothing presses the switch, cleared only once the player is fully clear of its left
+      // edge. The two edges are what keep a leftward walk out of the pocket from re-shutting the
+      // door under him — `moveBox` snaps a blocked step flush and never depenetrates, so a single
+      // threshold would oscillate at the door's right edge.
+      if (!pressed && player.x >= door.x + door.w) door.latched = true
+      if (player.x + player.w <= door.x) door.latched = false
+    }
+    door.open = pressed || (door.latches && door.latched)
   }
 }
 

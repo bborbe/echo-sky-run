@@ -13,6 +13,7 @@ import {
   CHECKPOINT,
   findDoorSpawns,
   findEnemySpawns,
+  findLatchedDoorSpawns,
   findHintStoneSpawns,
   findNimbusSpawns,
   findPistonSpawns,
@@ -70,7 +71,7 @@ import {
   type BoxOut,
   type PropField,
 } from './props.ts'
-import { closedDoors, createDoor, createSwitch, createSwitchField, stepSwitches, type SwitchField } from './switches.ts'
+import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type SwitchField } from './switches.ts'
 
 export interface SimInput extends PlayerInput {
   /** The Echo key went down this frame. */
@@ -211,6 +212,10 @@ export function createSim(map: TileMap): SimState {
   }
   for (const spawnPoint of findDoorSpawns(map)) {
     switches.doors.push(createDoor(spawnPoint.x, spawnPoint.y))
+  }
+  // Latching doors are the same 3-tile box; the only difference is the flag `stepSwitches` reads.
+  for (const spawnPoint of findLatchedDoorSpawns(map)) {
+    switches.doors.push(createDoor(spawnPoint.x, spawnPoint.y, DOOR_W, DOOR_H, true))
   }
 
   // The secret switches are their own list: they do not hold a door, they latch once and open a
