@@ -20,6 +20,7 @@ import {
   DOOR,
   ECHO_SWITCH,
   EMPTY,
+  HINT_STONE,
   NIMBUS,
   ONEWAY,
   PISTON,
@@ -30,7 +31,7 @@ import {
   WINDMILL,
   parseLevel,
 } from '../physics/tilemap.ts'
-import { ENTITY_TILES, PROP_TILES, SWITCH_SINK_PX, type FrameLookup, type PropCell, type WorldState } from './world.ts'
+import { ENTITY_TILES, HINT_MARK_ALPHA, HINT_MARK_LIFT_PX, PROP_TILES, SWITCH_SINK_PX, type FrameLookup, type PropCell, type WorldState } from './world.ts'
 
 /**
  * A character the level format draws no sprite for because it is not an object: open sky, a solid
@@ -304,5 +305,23 @@ describe('the Echo door and switch painters', () => {
     // state reads as a plate going down rather than only as a colour change.
     expect(lit.draws[0].y).toBe(idle.draws[0].y + SWITCH_SINK_PX)
     expect(lit.draws[0].h).toBe(16 - SWITCH_SINK_PX)
+  })
+
+  it('draws the hint stone\'s ? as a translucent, lifted marker rather than a placed block', () => {
+    // The operator jumped at a real `?` block expecting help and reported "second ? does not show
+    // help": the mark was drawn at full alpha on the tile above the stone, pixel-identical to the
+    // block it introduces. Two cues separate them, and both are asserted here so neither can regress.
+    const paint = PROP_TILES.get(HINT_STONE)!
+    const { ctx, draws } = recorder()
+    paint(ctx, cellOf(4, 15), frames(16, 16))
+
+    const [stone, mark] = draws
+    expect(draws.length).toBe(2)
+    expect(mark.alpha).toBe(HINT_MARK_ALPHA)
+    expect(mark.alpha).toBeLessThan(1)
+    // Lifted off the tile grid: the mark sits above the stone's top edge, not aligned to a tile.
+    expect(mark.y).toBe(stone.y - 16 - HINT_MARK_LIFT_PX)
+    // And the alpha is restored, so a later prop is not drawn faded by this one.
+    expect(ctx.globalAlpha).toBe(1)
   })
 })

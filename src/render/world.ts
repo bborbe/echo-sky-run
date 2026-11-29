@@ -206,16 +206,28 @@ const DRAW_SIGN: PropPainter = (ctx, cell, frame) => {
   ctx.drawImage(img, cell.x, cell.floor - img.height)
 }
 
+/** How solid the floating `?` above the hint stone reads: a marker, not a block. */
+export const HINT_MARK_ALPHA = 0.55
+/** How far the `?` floats above the stone — off the tile grid, so it cannot read as a placed block. */
+export const HINT_MARK_LIFT_PX = 3
+
 /**
- * The hint stone: a stone with a `?` floating one tile above it — the feature that introduces the
- * plate by being jumped at rather than by being walked past. The `?` is the `?` block's own sprite,
- * so the thing above the stone is the same object the level's blocks use.
+ * The hint stone: a stone with a `?` floating above it — the feature that introduces the plate by
+ * being jumped at rather than by being walked past.
+ *
+ * The `?` is drawn translucent and lifted off the tile grid. Both cues exist for one defect: drawn
+ * at full alpha, aligned to the tile above the stone, it was pixel-identical to a real `?` block, and
+ * the operator jumped at the wrong one and reported "second ? does not show help". A marker that
+ * cannot be mistaken for the object it introduces is the whole point of the feature.
  */
 const DRAW_HINT_STONE: PropPainter = (ctx, cell, frame) => {
   const stone = frame('sign', 0, 1)
   ctx.drawImage(stone, cell.x, cell.floor - stone.height)
   const mark = frame('qblock-full', 0, 1)
-  ctx.drawImage(mark, cell.x, cell.floor - stone.height - mark.height)
+  const previousAlpha = ctx.globalAlpha
+  ctx.globalAlpha = HINT_MARK_ALPHA
+  ctx.drawImage(mark, cell.x, cell.floor - stone.height - mark.height - HINT_MARK_LIFT_PX)
+  ctx.globalAlpha = previousAlpha
 }
 
 const DRAW_CHECKPOINT: PropPainter = (ctx, cell, frame, state) => {
