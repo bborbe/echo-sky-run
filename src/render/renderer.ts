@@ -341,6 +341,11 @@ export class Renderer {
     return this.tileRects
   }
 
+  /** The refusal cue as drawn last frame, in world coordinates — null when none is up. */
+  refusalCue(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.world.refusalCue()
+  }
+
   /**
    * One panel per screen: the title, the pause menu, the settings sliders and the level-clear tally.
    * Every screen draws the same brass-rimmed panel in the same pixel font, so the loop reads as one

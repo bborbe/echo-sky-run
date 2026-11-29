@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { DEATH_HOLD_F, HIT_STOP_STOMP_F, Juice, SHAKE_F, SHAKE_PX, type StepFacts } from './juice.ts'
+import { missingGlyphs } from './art/font.ts'
+import {
+  DEATH_HOLD_F,
+  ECHO_REFUSED_F,
+  ECHO_REFUSED_TEXT,
+  HIT_STOP_STOMP_F,
+  Juice,
+  SHAKE_F,
+  SHAKE_PX,
+  type StepFacts,
+} from './juice.ts'
 
 const BOX = { x: 100, y: 178, w: 12, h: 14 }
 
@@ -171,6 +181,37 @@ describe('juice', () => {
   it('fizzles a refused Echo', () => {
     const j = new Juice()
     step(j, facts({ echoRefused: true }))
+    expect(j.effects.some((e) => e.active && e.kind === 'fizzle')).toBe(true)
+  })
+
+  // The operator played 1-2 on 2026-11-29 and reported "press c does not work on the current
+  // position". The refusal was already wired — fizzle, sprite and sound — so the defect was that a
+  // player could not read it. The cue has to say what happened and what to do instead.
+  it('carries the fix — jump — and the font can draw every glyph of it', () => {
+    expect(ECHO_REFUSED_TEXT).toContain('JUMP')
+    expect(missingGlyphs(ECHO_REFUSED_TEXT)).toEqual([])
+  })
+
+  it('stays up for ECHO_REFUSED_F frames after a grounded refusal, then clears', () => {
+    const j = new Juice()
+    step(j, facts({ echoRefused: true, grounded: true }))
+    expect(j.refusedCue).toBe(ECHO_REFUSED_F)
+    for (let i = 0; i < ECHO_REFUSED_F; i++) step(j, facts({ grounded: true }))
+    expect(j.refusedCue).toBe(0)
+  })
+
+  it('is not raised by a successful placement, so the two read differently', () => {
+    const j = new Juice()
+    step(j, facts({ echoPlaced: { x: 90, y: 150, w: 32, h: 4 } }))
+    expect(j.refusedCue).toBe(0)
+    expect(j.effects.some((e) => e.active && e.kind === 'spawn-ring')).toBe(true)
+  })
+
+  it('is not raised by an airborne refusal, whose fix is not a jump', () => {
+    const j = new Juice()
+    step(j, facts({ echoRefused: true, grounded: false }))
+    expect(j.refusedCue).toBe(0)
+    // The brief fizzle still marks the press.
     expect(j.effects.some((e) => e.active && e.kind === 'fizzle')).toBe(true)
   })
 

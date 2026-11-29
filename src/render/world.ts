@@ -44,15 +44,16 @@ import {
   type TileMap,
 } from '../physics/tilemap.ts'
 import { CATALOGUE, animation } from './art/catalogue.ts'
+import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import type { Keys, Mask } from './art/mask.ts'
-import { INK } from './art/palette.ts'
+import { INK, type InkName } from './art/palette.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import { tileMask, tileShape } from './art/tiles.ts'
 import { bake, paint, type Baked } from './atlas.ts'
 import { spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
-import { Juice } from './juice.ts'
+import { ECHO_REFUSED_F, ECHO_REFUSED_TEXT, Juice } from './juice.ts'
 
 /**
  * Everything the world painter reads from a frame. `RenderState` adds the shell's own fields (the
@@ -381,6 +382,13 @@ export class WorldPainter {
    * nothing here.
    */
   private readonly frameLookup: FrameLookup = (name, index, facing) => this.frame(name, index, facing)
+  /** Painted glyph canvases per ink, so a text line costs one drawImage per glyph, not a repaint. */
+  private readonly glyphs = new Map<string, Map<string, HTMLCanvasElement>>()
+  /**
+   * The refusal cue's box and text as last drawn, in world coordinates. Null when no cue is up. The
+   * browser check reads it to prove the cue reached the canvas at a known place.
+   */
+  private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
 
   constructor() {
     const atlas = new Map<string, Baked>()
@@ -416,7 +424,78 @@ export class WorldPainter {
     if (!juice.dying()) this.drawRunGhosts(ctx, state)
     if (!juice.dying()) this.drawPlayer(ctx, px, py, state)
     this.drawParticles(ctx, juice)
+    // Last, so the cue reads over Pip, the effects and the particles rather than behind them.
+    this.drawRefusalCue(ctx, px, py, state, viewW, camX, camY)
     ctx.restore()
+  }
+
+  /** The refusal cue's box and text as last drawn, in world coordinates. Null when none is up. */
+  refusalCue(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.refusalBox
+  }
+
+  /**
+   * The refusal cue: a brass-red bubble above Pip reading `ECHO_REFUSED_TEXT`. A grounded press is
+   * refused by design and the old feedback — a 12 px glint at his feet and a fizzle — was too quiet
+   * to read as a refusal, so the cue says what happened and what to do instead: jump, then press C.
+   * It is drawn on an opaque panel like the menus, so the text never competes with the sky.
+   */
+  private drawRefusalCue(
+    ctx: CanvasRenderingContext2D,
+    px: number,
+    py: number,
+    state: WorldState,
+    viewW: number,
+    camX: number,
+    camY: number,
+  ): void {
+    const cue = state.juice.refusedCue
+    if (cue <= 0) {
+      this.refusalBox = null
+      return
+    }
+    const text = ECHO_REFUSED_TEXT
+    const padX = 4
+    const padY = 3
+    const w = textWidth(text) + padX * 2
+    const h = GLYPH_H + padY * 2
+    // Centre over Pip, sitting just above his head, then keep the bubble inside the view so it never
+    // clips off a screen edge when he stands near one.
+    const minX = Math.round(camX + 2)
+    const maxX = Math.round(camX + viewW - w - 2)
+    const centred = Math.round(px + PLAYER_W / 2 - w / 2)
+    const x = Math.max(minX, Math.min(centred, maxX))
+    const y = Math.max(Math.round(camY + 2), Math.round(py - h - 4))
+    // Fade in over the first frames and out over the last, so it does not pop on and off.
+    const age = ECHO_REFUSED_F - cue
+    ctx.globalAlpha = Math.min(1, age / 3, cue / 10)
+    ctx.fillStyle = INK.refuse
+    ctx.fillRect(x, y, w, h)
+    ctx.fillStyle = INK.panel
+    ctx.fillRect(x + 1, y + 1, w - 2, h - 2)
+    this.text(ctx, text, x + padX, y + padY, 'cream')
+    ctx.globalAlpha = 1
+    this.refusalBox = { text, x, y, w, h }
+  }
+
+  /** One line of pixel text at whole-pixel coordinates, each glyph pixel a palette ink. */
+  private text(ctx: CanvasRenderingContext2D, line: string, x: number, y: number, ink: InkName): void {
+    let cache = this.glyphs.get(ink)
+    if (!cache) {
+      cache = new Map()
+      this.glyphs.set(ink, cache)
+    }
+    let gx = Math.round(x)
+    const gy = Math.round(y)
+    for (const ch of line) {
+      let img = cache.get(ch)
+      if (!img) {
+        img = paint(FONT[ch] ?? FONT[' '], { '#': ink })
+        cache.set(ch, img)
+      }
+      ctx.drawImage(img, gx, gy)
+      gx += GLYPH_W + GLYPH_GAP
+    }
   }
 
   /** A frame of a catalogue animation, for a facing. */
