@@ -313,7 +313,7 @@ describe('the Echo door and switch painters', () => {
     // block it introduces. Two cues separate them, and both are asserted here so neither can regress.
     const paint = PROP_TILES.get(HINT_STONE)!
     const { ctx, draws } = recorder()
-    paint(ctx, cellOf(4, 15), frames(16, 16))
+    paint(ctx, cellOf(4, 15), frames(16, 16), stateOf(createSim(PROBE)))
 
     const [stone, mark] = draws
     expect(draws.length).toBe(2)
