@@ -58,6 +58,24 @@ export const LEVEL_1_2_SWITCH_COL = 10
 export const LEVEL_1_2_SWITCH_ROW = LEVEL_1_2_CEILING.row + 2
 export const LEVEL_1_2_DOOR_COL = 17
 
+/**
+ * Beat 4's plate and the row it sits on. The floor beneath is row 16, and a standing jump's 4 px
+ * foot box dwells longest at row 12 (22 frames, measured through `stepSim`) — not at the feet-point
+ * apex, row 11, where it lingers only 3 frames. A plate on the floor gives the box the same ~2-frame
+ * take-off the lesson plate had before it was raised, so the Echo could be placed there only by a
+ * player who already knew the window.
+ */
+export const LEVEL_1_2_SWITCH_97_COL = 97
+export const LEVEL_1_2_SWITCH_97_ROW = 12
+
+/**
+ * Beat 6's plate and its row. The floor beneath is row 14, and the longest-dwell cell is row 10
+ * (22 frames, measured); the feet-point apex at row 9 holds only 3. The two columns have different
+ * floors, so the rows differ by two — one constant cannot serve both.
+ */
+export const LEVEL_1_2_SWITCH_190_COL = 190
+export const LEVEL_1_2_SWITCH_190_ROW = 10
+
 /** One stretch of ground: its columns and the row its top surface sits on. */
 export interface Ground {
   readonly firstCol: number
@@ -172,10 +190,12 @@ function buildRows(): readonly string[] {
   put(grid, 23, LEVEL_1_2_LEDGE.row - 1, '?')
   put(grid, 24, LEVEL_1_2_LEDGE.row - 1, 'n')
 
-  // Beat 4's second door: the plate on the lower floor, three floating steps up to a shelf seven
-  // above, and a door on the shelf. The pillar caps the door so the shelf cannot be entered around
-  // it. The floor runs on underneath with a ? block, so staying low is a real option.
-  put(grid, 97, standRow(97), 's')
+  // Beat 4's second door: the plate above the lower floor — raised to row 12, where a standing
+  // jump's 4 px foot box dwells longest, so an Echo can be left on it without a mid-jump press —
+  // three floating steps up to a shelf seven above, and a door on the shelf. The pillar caps the
+  // door so the shelf cannot be entered around it. The floor runs on underneath with a ? block, so
+  // staying low is a real option.
+  put(grid, LEVEL_1_2_SWITCH_97_COL, LEVEL_1_2_SWITCH_97_ROW, 's')
   fillSolid(grid, 99, 101, 12, 12)
   fillSolid(grid, 104, 105, 9, 9)
   fillSolid(grid, 106, 128, 9, 9)
@@ -184,10 +204,11 @@ function buildRows(): readonly string[] {
   put(grid, 114, 5, '?')
   put(grid, 133, 11, '?')
 
-  // Beat 6's second plate: the plate under the low ledge, U1 as the first foothold and U2 as the
-  // doored lane across the gap. Two Echoes are needed and two fit: the air charge refills only on
-  // tile ground, and U1 is solid.
-  put(grid, 190, standRow(190), 's')
+  // Beat 6's second plate: the plate above the lower floor, raised to row 10 — the longest-dwell
+  // cell of a standing jump from the row-14 floor — under the low ledge, with U1 as the first
+  // foothold and U2 as the doored lane across the gap. Two Echoes are needed and two fit: the air
+  // charge refills only on tile ground, and U1 is solid.
+  put(grid, LEVEL_1_2_SWITCH_190_COL, LEVEL_1_2_SWITCH_190_ROW, 's')
   fillSolid(grid, 193, 196, 11, 11)
   fillSolid(grid, 207, 224, 7, 7)
   put(grid, 209, 6, 'D')

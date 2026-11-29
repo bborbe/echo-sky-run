@@ -1,13 +1,13 @@
 /**
- * The 1-2 lesson switch sits at row 11 — the highest cell the corridor's roof allows the Echo's 4 px
- * box to overlap — not on the ledge floor. This is the geometry + dwell evidence for
- * [[Raise the Echo Sky Run 1-2 Switch to the Roof-Capped Row 11]]. It is a vitest file in the fast
- * tier, so `make test` runs it; `level1-2.spec.ts` is a data module read only by `make level-check`
- * and cannot carry a runtime assertion.
+ * The 1-2 Echo plates sit above the floor, not on it. The Echo's 4 px box rides at Pip's feet
+ * (`echoBoxAt`), so a plate is holdable only while that box overlaps the plate's cell. A floor-level
+ * plate gives the box the first few frames of take-off; a raised plate gives it the longest dwell of
+ * the jump. This is the geometry + dwell evidence for
+ * [[Raise the Echo Sky Run 1-2 Switch to the Roof-Capped Row 11]] (the lesson plate) and
+ * [[Raise the Echo Sky Run 1-2 Ground-Level Switches to a Holdable Height]] (beat 4 and beat 6).
  *
- * The Echo's box rides at Pip's feet (`echoBoxAt`), so the switch is holdable only while that 4 px
- * box overlaps the switch cell. On the ledge floor that window is the first few frames of take-off;
- * at row 11 the box dwells under the roof cap for a first-time-readable stretch.
+ * It is a vitest file in the fast tier, so `make test` runs it; `level1-2.spec.ts` is a data module
+ * read only by `make level-check` and cannot carry a runtime assertion.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -19,8 +19,13 @@ import { NO_INPUT } from '../physics/player.ts'
 import { isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 import {
   LEVEL_1_2_CEILING,
+  LEVEL_1_2_GROUND,
   LEVEL_1_2_LEDGE,
   LEVEL_1_2_ROWS,
+  LEVEL_1_2_SWITCH_190_COL,
+  LEVEL_1_2_SWITCH_190_ROW,
+  LEVEL_1_2_SWITCH_97_COL,
+  LEVEL_1_2_SWITCH_97_ROW,
   LEVEL_1_2_SWITCH_COL,
   LEVEL_1_2_SWITCH_ROW,
 } from './level1-2.level.ts'
@@ -36,8 +41,15 @@ const IDLE: SimInput = { ...NO_INPUT, echoPressed: false }
 
 const MAP = parseLevel(LEVEL_1_2_ROWS)
 
-function switchCell(row: number): Box {
-  return { x: LEVEL_1_2_SWITCH_COL * TILE, y: row * TILE, w: TILE, h: TILE }
+/** The floor row under `col`, read from the level's own ground table so the test cannot drift. */
+function groundRowAt(col: number): number {
+  const ground = LEVEL_1_2_GROUND.find((stretch) => col >= stretch.firstCol && col <= stretch.lastCol)
+  if (ground === undefined) throw new Error(`col ${col} has no floor`)
+  return ground.row
+}
+
+function switchCell(col: number, row: number): Box {
+  return { x: col * TILE, y: row * TILE, w: TILE, h: TILE }
 }
 
 function overlaps(a: Box, b: Box): boolean {
@@ -49,22 +61,22 @@ function playerBox(player: { x: number; y: number; h: number }): Box {
   return { x: player.x, y: player.y, w: PLAYER_W, h: player.h }
 }
 
-/** Put Pip standing on the corridor ledge directly beneath the switch, then settle one frame. */
-function standingBeneath(sim: ReturnType<typeof createSim>): void {
-  sim.player.x = LEVEL_1_2_SWITCH_COL * TILE + (TILE - PLAYER_W) / 2
-  sim.player.y = LEVEL_1_2_LEDGE.row * TILE - sim.player.h
+/** Put Pip standing on the floor beneath `col`, then settle one frame. */
+function standingBeneath(sim: ReturnType<typeof createSim>, col: number, floorRow: number): void {
+  sim.player.x = col * TILE + (TILE - PLAYER_W) / 2
+  sim.player.y = floorRow * TILE - sim.player.h
   stepSim(sim, IDLE)
 }
 
 /**
- * Drive a real held jump from the ledge beneath the switch, with no Echo, and return the longest
- * consecutive run of frames in which the 4 px foot box overlaps the switch cell. Measuring the box
- * (not the feet point) is the operative reading: the box is what `switchPressed` sees and what an
- * Echo placement copies into the cell.
+ * Drive a real held jump from the floor beneath `col`, with no Echo, and return the longest
+ * consecutive run of frames in which the 4 px foot box overlaps `cell`. Measuring the box (not the
+ * feet point) is the operative reading: the box is what `switchPressed` sees and what an Echo
+ * placement copies into the cell.
  */
-function dwellFrames(map: TileMap, cell: Box): number {
+function dwellFrames(map: TileMap, col: number, floorRow: number, cell: Box): number {
   const sim = createSim(map)
-  standingBeneath(sim)
+  standingBeneath(sim, col, floorRow)
 
   let longest = 0
   let run = 0
@@ -76,21 +88,26 @@ function dwellFrames(map: TileMap, cell: Box): number {
     } else {
       run = 0
     }
-    // The jump is over once he has landed back on the ledge; the run has already ended by then.
+    // The jump is over once he has landed back on the floor; the run has already ended by then.
     if (i > 5 && sim.player.grounded) break
   }
   return longest
 }
 
 /**
- * Drive the same jump, place an Echo on the first frame its box is in the switch cell, and report
- * whether the Echo then holds the switch. This is the placement a player makes, through the real
- * `stepSim` path — no hand-constructed overlap.
+ * Drive the same jump, place an Echo on the first frame its box is in `cell`, and report whether the
+ * Echo then holds the plate. This is the placement a player makes, through the real `stepSim` path —
+ * no hand-constructed overlap.
  */
-function placeEchoInWindow(map: TileMap, cell: Box): { placed: boolean; holds: boolean } {
+function placeEchoInWindow(
+  map: TileMap,
+  col: number,
+  floorRow: number,
+  cell: Box,
+): { placed: boolean; holds: boolean } {
   const sim = createSim(map)
-  standingBeneath(sim)
-  const sw = sim.switches.switches.find((candidate) => candidate.x === LEVEL_1_2_SWITCH_COL * TILE)
+  standingBeneath(sim, col, floorRow)
+  const sw = sim.switches.switches.find((candidate) => candidate.x === col * TILE)
   if (sw === undefined) return { placed: false, holds: false }
 
   for (let i = 0; i < 200; i++) {
@@ -99,7 +116,9 @@ function placeEchoInWindow(map: TileMap, cell: Box): { placed: boolean; holds: b
     stepSim(sim, { ...IDLE, jump: true, jumpPressed: i === 0, echoPressed: place })
     if (place) {
       const placed = sim.field.echoes.length > 0
-      const holds = placed && switchPressed(sw, { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }, sim.field.echoes)
+      const holds =
+        placed &&
+        switchPressed(sw, { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }, sim.field.echoes)
       return { placed, holds }
     }
     if (i > 5 && sim.player.grounded) break
@@ -107,12 +126,12 @@ function placeEchoInWindow(map: TileMap, cell: Box): { placed: boolean; holds: b
   return { placed: false, holds: false }
 }
 
-/** The shipped rows, with the lesson switch moved to `row` — the old floor cell is the red control. */
-function rowsWithSwitchAt(row: number): readonly string[] {
+/** The shipped rows, with the switch in `col` moved to `row` — the old cell is the red control. */
+function rowsWithSwitchAt(col: number, row: number): readonly string[] {
   return LEVEL_1_2_ROWS.map((line, i) => {
     const chars = [...line]
-    if (chars[LEVEL_1_2_SWITCH_COL] === 's') chars[LEVEL_1_2_SWITCH_COL] = '.'
-    if (i === row) chars[LEVEL_1_2_SWITCH_COL] = 's'
+    if (chars[col] === 's') chars[col] = '.'
+    if (i === row) chars[col] = 's'
     return chars.join('')
   })
 }
@@ -139,22 +158,79 @@ describe('level 1-2 lesson switch geometry', () => {
   })
 })
 
-describe('the standing-jump window at the switch', () => {
+describe('the standing-jump window at the lesson switch', () => {
   it('holds the feet box in the row-11 cell for at least 12 consecutive frames', () => {
-    const dwell = dwellFrames(MAP, switchCell(LEVEL_1_2_SWITCH_ROW))
+    const cell = switchCell(LEVEL_1_2_SWITCH_COL, LEVEL_1_2_SWITCH_ROW)
+    const dwell = dwellFrames(MAP, LEVEL_1_2_SWITCH_COL, LEVEL_1_2_LEDGE.row, cell)
     expect(dwell, `dwell ${dwell} frames at row ${LEVEL_1_2_SWITCH_ROW}`).toBeGreaterThanOrEqual(12)
   })
 
   it('holds it for only a few frames on the old ledge-floor cell (red control)', () => {
     const oldRow = LEVEL_1_2_LEDGE.row - 1
-    const oldMap = parseLevel(rowsWithSwitchAt(oldRow))
-    const dwell = dwellFrames(oldMap, switchCell(oldRow))
+    const oldMap = parseLevel(rowsWithSwitchAt(LEVEL_1_2_SWITCH_COL, oldRow))
+    const dwell = dwellFrames(
+      oldMap,
+      LEVEL_1_2_SWITCH_COL,
+      LEVEL_1_2_LEDGE.row,
+      switchCell(LEVEL_1_2_SWITCH_COL, oldRow),
+    )
     expect(dwell, `dwell ${dwell} frames at old row ${oldRow}`).toBeLessThan(12)
   })
 
   it('lets an Echo placed on the real jump overlap the switch and hold it', () => {
-    const result = placeEchoInWindow(MAP, switchCell(LEVEL_1_2_SWITCH_ROW))
+    const cell = switchCell(LEVEL_1_2_SWITCH_COL, LEVEL_1_2_SWITCH_ROW)
+    const result = placeEchoInWindow(MAP, LEVEL_1_2_SWITCH_COL, LEVEL_1_2_LEDGE.row, cell)
     expect(result.placed, 'the Echo must be accepted mid-jump').toBe(true)
     expect(result.holds, 'the placed Echo must press the switch').toBe(true)
+  })
+})
+
+/**
+ * The two plates the operator found at ground level. Their floors differ by two rows, so their
+ * longest-dwell rows differ by two as well: col 97 sits above row 16 and dwells longest at row 12;
+ * col 190 sits above row 14 and dwells longest at row 10. Both measured 22 frames; the feet-point
+ * apex rows (11 and 9) dwell only 3. A row copied from one column to the other would fail here.
+ */
+const GROUND_LEVEL_PLATES = [
+  { name: 'beat 4', col: LEVEL_1_2_SWITCH_97_COL, row: LEVEL_1_2_SWITCH_97_ROW },
+  { name: 'beat 6', col: LEVEL_1_2_SWITCH_190_COL, row: LEVEL_1_2_SWITCH_190_ROW },
+] as const
+
+describe('the ground-level plates', () => {
+  it('pins both literal rows, so a helper drift cannot lower them silently', () => {
+    expect(LEVEL_1_2_SWITCH_97_ROW).toBe(12)
+    expect(LEVEL_1_2_SWITCH_190_ROW).toBe(10)
+  })
+
+  describe.each(GROUND_LEVEL_PLATES)('$name plate', ({ col, row }) => {
+    const floorRow = groundRowAt(col)
+
+    it('sits in the declared row and nowhere else in its column, clear of solids', () => {
+      expect(tileAt(MAP, col, row)).toBe('s')
+      for (let r = 0; r < MAP.rows; r++) {
+        if (r === row) continue
+        expect(tileAt(MAP, col, r), `row ${r}`).not.toBe('s')
+      }
+      // The chosen cell is free of solids, so the Echo box can occupy it.
+      expect(isSolid(tileAt(MAP, col, row))).toBe(false)
+    })
+
+    it('holds the feet box there for at least 12 consecutive frames', () => {
+      const dwell = dwellFrames(MAP, col, floorRow, switchCell(col, row))
+      expect(dwell, `dwell ${dwell} frames at col ${col} row ${row}`).toBeGreaterThanOrEqual(12)
+    })
+
+    it('holds it for only a few frames on the old floor cell (red control)', () => {
+      const oldRow = floorRow - 1
+      const oldMap = parseLevel(rowsWithSwitchAt(col, oldRow))
+      const dwell = dwellFrames(oldMap, col, floorRow, switchCell(col, oldRow))
+      expect(dwell, `dwell ${dwell} frames at old row ${oldRow}`).toBeLessThan(12)
+    })
+
+    it('lets an Echo placed on the real jump hold the plate', () => {
+      const result = placeEchoInWindow(MAP, col, floorRow, switchCell(col, row))
+      expect(result.placed, 'the Echo must be accepted mid-jump').toBe(true)
+      expect(result.holds, 'the placed Echo must press the switch').toBe(true)
+    })
   })
 })
