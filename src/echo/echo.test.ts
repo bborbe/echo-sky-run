@@ -75,6 +75,19 @@ describe('placement', () => {
     expect(field.echoes).toHaveLength(0)
     expect(field.airCharges).toBe(ECHO_AIR_CHARGES)
   })
+
+  // The rule the operator kept: standing on solid ground, the Echo box lands at the feet and inside
+  // the floor tile, so the placement is refused. The legibility cue is the only thing that changes —
+  // the rule must still leave the field empty and the charge unspent.
+  it('refuses a grounded placement, leaving the field and the charge untouched', () => {
+    const field = createEchoField()
+    // Feet on the floor top (row 4 starts at y = 64), so the Echo box would sit inside the tile.
+    const onGround: Box = { x: 32, y: 64 - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+    expect(canPlaceEcho(field, onGround, OPEN)).toBe(false)
+    expect(placeEcho(field, onGround, OPEN)).toBe(false)
+    expect(field.echoes).toHaveLength(0)
+    expect(field.airCharges).toBe(ECHO_AIR_CHARGES)
+  })
 })
 
 describe('air charge', () => {

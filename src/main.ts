@@ -1188,6 +1188,8 @@ interface EchoSkyRunTestApi {
     sx: number
     sy: number
     dust: number
+    /** Frames left on the refusal cue — nonzero means the "JUMP THEN C" bubble is up. */
+    refusedCue: number
   }
   /** Opaque pixels per parallax layer above and below the haze line. */
   layers(): { name: string; above: number; below: number }[]
@@ -1225,6 +1227,11 @@ interface EchoSkyRunTestApi {
   skyAt(y: number): [number, number, number]
   /** World boxes of what the readability check measures: Pip, the ground under him, enemies, ? blocks, Echoes and their rings. */
   elements(): { name: string; x: number; y: number; w: number; h: number }[]
+  /**
+   * The refusal cue as drawn: its text, whether it is active, and its world box. Null when none is
+   * up. The browser check proves a grounded press raises it and a mid-air press does not.
+   */
+  refusalCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
   /**
    * The sound engine as the browser check sees it: lock state, the `?audiolog=1` trace, the volumes
    * the settings hold and the gains the audio graph holds, the bus levels read before the volume,
@@ -1371,6 +1378,7 @@ const api: EchoSkyRunTestApi = {
       sx: scale.sx,
       sy: scale.sy,
       dust: juice.particles.filter((p) => p.active && p.kind === 'dust').length,
+      refusedCue: juice.refusedCue,
     }
   },
   layers: () => renderer.layerCoverage(),
@@ -1421,7 +1429,13 @@ const api: EchoSkyRunTestApi = {
       out.push({ name: 'echo-ring', x: e.x + (e.w - 13) / 2, y: e.y - ghostH + 1 - 14, w: 13, h: 13 })
     }
     for (const s of fixtureSprites) out.push({ name: s.name, x: s.x, y: s.y, w: s.w, h: s.h })
+    const cue = renderer.refusalCue()
+    if (cue !== null) out.push({ name: 'echo-refused-cue', x: cue.x, y: cue.y, w: cue.w, h: cue.h })
     return out
+  },
+  refusalCue: () => {
+    const cue = renderer.refusalCue()
+    return cue === null ? null : { ...cue, active: juice.refusedCue > 0 }
   },
   skyAt: (y: number) => skyColourAt(y),
   audio: () => ({

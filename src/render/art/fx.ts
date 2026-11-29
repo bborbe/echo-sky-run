@@ -162,7 +162,12 @@ export const SPARK: readonly Mask[] = [
   ['...', '.c.', '...'],
 ]
 
-export const FIZZLE_KEYS: Keys = { e: 'echoEdge', q: 'steel', Q: 'steelLight', c: 'echo' }
+/**
+ * The refused Echo: a crossed-out glint in the cue's red, breaking into grey smoke. Red, not the
+ * Echo's cyan, so the mark reads as "no" beside the place effect's cyan ring rather than as a
+ * darker placement.
+ */
+export const FIZZLE_KEYS: Keys = { e: 'refuse', q: 'steel', Q: 'steelLight', c: 'refuse' }
 
 /** A refused Echo: a crossed-out glint that breaks into grey smoke. 12×12, 3 frames. */
 export const FIZZLE: readonly Mask[] = [
