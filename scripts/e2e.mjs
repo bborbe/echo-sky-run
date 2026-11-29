@@ -2401,6 +2401,82 @@ try {
   })
   check(run12.won, 'level 1-2 is cleared', JSON.stringify(run12))
 
+  // ---- the Echo refusal cue: a grounded press says why, a mid-air press still places -------
+  // The operator reported "press c does not work on the current position" on 1-2. The rule is right
+  // (the Echo box sits inside the floor tile), so the cue must read as a refusal and name the fix.
+  await page.goto(`${URL}?level=1-2`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const refused = await page.evaluate(async () => {
+    const api = window.__echoSkyRun
+    api.hideControls()
+    api.reset()
+    for (let i = 0; i < 180 && !api.state().grounded; i++) api.step({})
+    const grounded = api.state().grounded
+    const after = api.step({ echoPressed: true })
+    // Let the cue's 3-frame fade-in finish before freezing: a still frame taken on the press itself
+    // is drawn at alpha 0, so the panel is invisible by design until the next few steps.
+    for (let i = 0; i < 5; i++) api.step({})
+    // Freeze so the cue is drawn at a still frame, then read the panel's own pixels back.
+    api.hold()
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const cue = api.refusalCue()
+    let panelPixels = 0
+    if (cue !== null) {
+      const game = document.querySelector('#game')
+      const { data } = game
+        .getContext('2d')
+        .getImageData(
+          Math.round(cue.x - api.drawnCameraX()),
+          Math.round(cue.y - api.drawnCameraY()),
+          cue.w,
+          cue.h,
+        )
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i]
+        const g = data[i + 1]
+        const b = data[i + 2]
+        // The panel fill (#1C1826) and the refusal rim (#FF5A4D).
+        if ((r === 0x1c && g === 0x18 && b === 0x26) || (r === 0xff && g === 0x5a && b === 0x4d)) panelPixels++
+      }
+    }
+    return { grounded, echoes: after.echoes, airCharges: after.airCharges, cue, panelPixels }
+  })
+  check(
+    refused.grounded &&
+      refused.echoes === 0 &&
+      refused.airCharges === 1 &&
+      refused.cue?.active === true &&
+      refused.cue?.text === 'JUMP THEN C' &&
+      refused.panelPixels > 0,
+    'a grounded Echo press is refused, and the cue says "JUMP THEN C" on the canvas',
+    JSON.stringify(refused),
+  )
+
+  const placedMidAir = await page.evaluate(async () => {
+    const api = window.__echoSkyRun
+    api.hideControls()
+    api.reset()
+    for (let i = 0; i < 180 && !api.state().grounded; i++) api.step({})
+    // The Echo box is wider than Pip, so at spawn (next to 1-2's left wall, col 0 solid on every row)
+    // it would clip that wall at any height. Walk clear of it first, then jump and press C in the air.
+    for (let i = 0; i < 120 && api.state().x < 40; i++) api.step({ right: true })
+    api.step({ jump: true, jumpPressed: true })
+    // Rise clear of the floor: the Echo box sits at his feet, so a press taken while his feet are
+    // still within the floor tile would be refused for the same grounded reason this test separates.
+    for (let i = 0; i < 12; i++) api.step({ jump: true })
+    const airborne = !api.state().grounded
+    const after = api.step({ echoPressed: true, jump: true })
+    return { airborne, echoes: after.echoes, airCharges: after.airCharges, refusedCue: api.juice().refusedCue }
+  })
+  check(
+    placedMidAir.airborne &&
+      placedMidAir.echoes === 1 &&
+      placedMidAir.airCharges === 0 &&
+      placedMidAir.refusedCue === 0,
+    'a mid-air Echo press is accepted and raises no refusal cue',
+    JSON.stringify(placedMidAir),
+  )
+
   // ---- level 1-3, the climb, driven deterministically --------------------------------------
   // 1-3's route rises, so the driver jumps at a wall ahead as well as at a missing lip — the same
   // pair `src/toolkit/autopilot.ts` uses. Without the wall trigger it holds right into the first

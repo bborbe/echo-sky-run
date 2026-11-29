@@ -21,6 +21,18 @@ export const SQUASH_F = 7
 export const GOOMBA_FLAT_F = 20
 export const SPAWN_RING_F = 12
 export const FIZZLE_F = 12
+/**
+ * How long the refusal cue stays up: 1.2 s at 60 Hz. The fizzle alone was 0.2 s of a 12 px mark at
+ * Pip's feet — present, but a player who pressed C on the floor read it as nothing happening. The
+ * cue has to outlive the press by enough to be read.
+ */
+export const ECHO_REFUSED_F = 72
+/**
+ * The refusal cue's text. A grounded press is refused by design, so the cue names the fix rather
+ * than only saying no: jump first, then press C in the air. Uppercase because the overlay font has
+ * no lowercase glyphs (bar the time suffix `s`).
+ */
+export const ECHO_REFUSED_TEXT = 'JUMP THEN C'
 export const BLOCK_BUMP_F = 8
 export const DUST_F = 16
 export const SPARK_F = 12
@@ -134,6 +146,12 @@ export class Juice {
   deathHold = 0
   /** Shake frames left. */
   shake = 0
+  /**
+   * Frames left on the refusal cue — the "JUMP THEN C" bubble drawn at Pip. It is separate from the
+   * fizzle effect: the fizzle is the brief mark at his feet, this is the instruction that stays up
+   * long enough to be read. Zero when no refusal is on screen.
+   */
+  refusedCue = 0
   readonly effects: Effect[] = Array.from({ length: MAX_EFFECTS }, () => ({
     active: false,
     kind: 'spawn-ring' as EffectKind,
@@ -170,6 +188,7 @@ export class Juice {
     this.hitStop = 0
     this.deathHold = 0
     this.shake = 0
+    this.refusedCue = 0
     this.squashTimer = 0
     this.skidTimer = 0
     this.random = lcg(0x5eed)
@@ -204,6 +223,7 @@ export class Juice {
   /** One normal fixed step: everything ages. Call before `observe`, so new effects start at age 0. */
   tick(): void {
     if (this.shake > 0) this.shake -= 1
+    if (this.refusedCue > 0) this.refusedCue -= 1
     if (this.squashTimer > 0) this.squashTimer -= 1
     for (const e of this.effects) if (e.active) this.age(e)
     for (const p of this.particles) {
@@ -292,7 +312,12 @@ export class Juice {
       })
     }
 
-    if (f.echoRefused) this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
+    if (f.echoRefused) {
+      this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
+      // Only a grounded refusal has "jump" as its fix. Pressing C mid-air with the charge spent is a
+      // different refusal, and the jump cue would be wrong there, so the instruction is gated on it.
+      if (f.grounded) this.refusedCue = ECHO_REFUSED_F
+    }
 
     if (f.blockHit !== null) {
       const e = this.spawn('block-bump', 0, 0, BLOCK_BUMP_F)
