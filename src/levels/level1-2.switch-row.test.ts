@@ -99,31 +99,66 @@ function dwellFrames(map: TileMap, col: number, floorRow: number, cell: Box): nu
  * Echo then holds the plate. This is the placement a player makes, through the real `stepSim` path —
  * no hand-constructed overlap.
  */
+/** The door `stepSwitches` binds to this switch: the nearest by horizontal centre. */
+function nearestDoor(
+  sim: ReturnType<typeof createSim>,
+  sw: { x: number; w: number },
+): { open: boolean } | undefined {
+  let nearest: { open: boolean } | undefined
+  let best = Number.POSITIVE_INFINITY
+  for (const door of sim.switches.doors) {
+    const distance = Math.abs(sw.x + sw.w / 2 - (door.x + door.w / 2))
+    if (distance < best) {
+      best = distance
+      nearest = door
+    }
+  }
+  return nearest
+}
+
 function placeEchoInWindow(
   map: TileMap,
   col: number,
   floorRow: number,
   cell: Box,
-): { placed: boolean; holds: boolean } {
+): { placed: boolean; holds: boolean; doorOpen: boolean } {
   const sim = createSim(map)
   standingBeneath(sim, col, floorRow)
   const sw = sim.switches.switches.find((candidate) => candidate.x === col * TILE)
-  if (sw === undefined) return { placed: false, holds: false }
+  if (sw === undefined) return { placed: false, holds: false, doorOpen: false }
+  const door = nearestDoor(sim, sw)
 
   for (let i = 0; i < 200; i++) {
     const inWindow = overlaps(echoBoxAt(playerBox(sim.player)), cell)
     const place = inWindow && sim.field.echoes.length === 0 && i > 0
     stepSim(sim, { ...IDLE, jump: true, jumpPressed: i === 0, echoPressed: place })
     if (place) {
+      // One more step so `stepSwitches` sees the Echo in the field.
+      stepSim(sim, IDLE)
       const placed = sim.field.echoes.length > 0
       const holds =
         placed &&
         switchPressed(sw, { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }, sim.field.echoes)
-      return { placed, holds }
+      return { placed, holds, doorOpen: door?.open === true }
     }
     if (i > 5 && sim.player.grounded) break
   }
-  return { placed: false, holds: false }
+  return { placed: false, holds: false, doorOpen: false }
+}
+
+/** Drive the jump with no Echo and report whether the plate's door is open once Pip has landed. */
+function doorAfterJumpWithoutEcho(map: TileMap, col: number, floorRow: number): boolean {
+  const sim = createSim(map)
+  standingBeneath(sim, col, floorRow)
+  const sw = sim.switches.switches.find((candidate) => candidate.x === col * TILE)
+  if (sw === undefined) return true
+  const door = nearestDoor(sim, sw)
+  for (let i = 0; i < 200; i++) {
+    stepSim(sim, { ...IDLE, jump: true, jumpPressed: i === 0 })
+    if (i > 5 && sim.player.grounded) break
+  }
+  stepSim(sim, IDLE)
+  return door?.open === true
 }
 
 /** The shipped rows, with the switch in `col` moved to `row` — the old cell is the red control. */
@@ -182,6 +217,7 @@ describe('the standing-jump window at the lesson switch', () => {
     const result = placeEchoInWindow(MAP, LEVEL_1_2_SWITCH_COL, LEVEL_1_2_LEDGE.row, cell)
     expect(result.placed, 'the Echo must be accepted mid-jump').toBe(true)
     expect(result.holds, 'the placed Echo must press the switch').toBe(true)
+    expect(result.doorOpen, 'the Echo must hold the corridor door open').toBe(true)
   })
 })
 
@@ -227,10 +263,15 @@ describe('the ground-level plates', () => {
       expect(dwell, `dwell ${dwell} frames at old row ${oldRow}`).toBeLessThan(12)
     })
 
-    it('lets an Echo placed on the real jump hold the plate', () => {
+    it('lets an Echo placed on the real jump hold the plate and open its door', () => {
       const result = placeEchoInWindow(MAP, col, floorRow, switchCell(col, row))
       expect(result.placed, 'the Echo must be accepted mid-jump').toBe(true)
       expect(result.holds, 'the placed Echo must press the switch').toBe(true)
+      expect(result.doorOpen, 'the Echo on the plate must open its door').toBe(true)
+    })
+
+    it('does not keep the door open after a jump with no Echo (red control)', () => {
+      expect(doorAfterJumpWithoutEcho(MAP, col, floorRow)).toBe(false)
     })
   })
 })
