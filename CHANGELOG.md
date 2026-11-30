@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: accessibility — rebindable keys and pad, assist mode (game speed 70–100 %, invincibility, Echo lifetime and recharge assists, skip-a-level), reduced motion, hazards marked by shape as well as colour, and every setting persisted across a reload
+
 - feat: the rating guide gains criterion 14 (power-up utility) and its toolkit check O — a `?` block reached while Pip is already Super grants nothing, so a power-up after the checkpoint with no enemy between it and the block is a scored defect. `src/toolkit/powerup.ts` classifies each `?` by the checkpoint and hazard columns (`dead` / `marginal` / `earned`) with a known-positive control in `powerup.test.ts`; 1-2's two late `?` blocks at columns 218 and 252 are removed — 218 always dead, 252 earned only on a hit — leaving the level's three power-ups all before the checkpoint, where each is earned. `level1-2.toolkit.test.ts` gains the check. Guide: § The Rubric row 14 (weight 6, total 114), § Toolkit Checks row O, and every count statement updated to 14.
 
 - fix: a checkpoint now activates when Pip passes its column, at any height, instead of only when his box overlaps the flag's own tile. The claim gate drops its two vertical terms (`overlapsColumn`), so a jump over the flag or a lower route still claims the respawn the player visibly passed; the stored respawn stays the checkpoint's own tile, and the Super grant keeps its tile test so the tier timing the golden replay pins is unchanged. `checkpoint.test.ts` gains the jump-over, below-route, respawn-is-the-flag and before-column/stays-claimed cases.

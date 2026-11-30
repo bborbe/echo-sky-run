@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest'
+import {
+  actionForCode,
+  ACTIONS,
+  allCodes,
+  backCodes,
+  bindingsEqual,
+  DEFAULT_BINDINGS,
+  isHeld,
+  rebind,
+  sanitizeBindings,
+} from './bindings.ts'
+
+describe('the default bindings', () => {
+  it("equals today's codes exactly, so a player who never opens settings plays the same game", () => {
+    expect(DEFAULT_BINDINGS).toEqual({
+      left: ['ArrowLeft', 'KeyA'],
+      right: ['ArrowRight', 'KeyD'],
+      jump: ['Space', 'ArrowUp', 'KeyW'],
+      spin: ['KeyX'],
+      run: ['ShiftLeft', 'ShiftRight'],
+      echo: ['KeyC'],
+      pause: ['Escape', 'KeyP'],
+      controls: ['KeyH'],
+    })
+  })
+
+  it('covers every action', () => {
+    for (const action of ACTIONS) expect(DEFAULT_BINDINGS[action].length).toBeGreaterThan(0)
+  })
+})
+
+describe('resolving a press to an action', () => {
+  it('fires an action from any of its codes', () => {
+    expect(isHeld(new Set(['ArrowLeft']), DEFAULT_BINDINGS, 'left')).toBe(true)
+    expect(isHeld(new Set(['KeyA']), DEFAULT_BINDINGS, 'left')).toBe(true)
+    expect(isHeld(new Set(['KeyD']), DEFAULT_BINDINGS, 'left')).toBe(false)
+  })
+
+  it('maps a code back to its action', () => {
+    expect(actionForCode(DEFAULT_BINDINGS, 'KeyC')).toBe('echo')
+    expect(actionForCode(DEFAULT_BINDINGS, 'Escape')).toBe('pause')
+    expect(actionForCode(DEFAULT_BINDINGS, 'KeyQ')).toBeNull()
+  })
+
+  it('treats pause and the pad B as back', () => {
+    const back = backCodes(DEFAULT_BINDINGS)
+    expect(back.has('Escape')).toBe(true)
+    expect(back.has('KeyP')).toBe(true)
+    expect(back.has('KeyX')).toBe(true)
+    expect(back.has('Space')).toBe(false)
+  })
+})
+
+describe('rebinding', () => {
+  it('moves an action to a new key and frees the old one', () => {
+    const bound = rebind(DEFAULT_BINDINGS, 'echo', ['KeyQ'])
+    expect(isHeld(new Set(['KeyQ']), bound, 'echo')).toBe(true)
+    expect(isHeld(new Set(['KeyC']), bound, 'echo')).toBe(false)
+    // Every other action is untouched.
+    expect(bound.jump).toEqual(DEFAULT_BINDINGS.jump)
+  })
+
+  it('refuses an empty list, so an action can never become unusable', () => {
+    expect(rebind(DEFAULT_BINDINGS, 'echo', [])).toBe(DEFAULT_BINDINGS)
+  })
+
+  it('returns a fresh table that compares by value', () => {
+    const bound = rebind(DEFAULT_BINDINGS, 'echo', ['KeyQ'])
+    expect(bound).not.toBe(DEFAULT_BINDINGS)
+    expect(bindingsEqual(bound, DEFAULT_BINDINGS)).toBe(false)
+    expect(bindingsEqual(DEFAULT_BINDINGS, DEFAULT_BINDINGS)).toBe(true)
+  })
+})
+
+describe('sanitizing stored bindings', () => {
+  it('falls back to the defaults for a malformed field, keeping the good ones', () => {
+    const bound = sanitizeBindings({ echo: ['KeyQ'], jump: 'nope', left: [] })
+    expect(bound.echo).toEqual(['KeyQ'])
+    expect(bound.jump).toEqual(DEFAULT_BINDINGS.jump)
+    expect(bound.left).toEqual(DEFAULT_BINDINGS.left)
+  })
+
+  it('falls back entirely for a non-object', () => {
+    expect(sanitizeBindings(null)).toEqual(DEFAULT_BINDINGS)
+    expect(sanitizeBindings('loud')).toEqual(DEFAULT_BINDINGS)
+    expect(sanitizeBindings({})).toEqual(DEFAULT_BINDINGS)
+  })
+
+  it('collects every bound code for the game-key gate', () => {
+    const codes = allCodes(DEFAULT_BINDINGS)
+    expect(codes.has('Space')).toBe(true)
+    expect(codes.has('KeyC')).toBe(true)
+    expect(codes.has('KeyQ')).toBe(false)
+  })
+})

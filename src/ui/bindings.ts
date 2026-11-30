@@ -1,0 +1,94 @@
+/**
+ * The one place a game action is resolved to keyboard codes. The keyboard handler, the pad and the
+ * menus all read this table instead of hard-coding a code, so a rebind changes every path at once and
+ * a pad button follows the key it stands for.
+ *
+ * Pure and DOM-free: the resolution rules are unit tests, and the shell only supplies the held set.
+ */
+
+/** Every action a player can bind. `spin` is the pad's B button; it has no keyboard default beyond that. */
+export type Action = 'left' | 'right' | 'jump' | 'spin' | 'run' | 'echo' | 'pause' | 'controls'
+
+/** The actions in the order the settings screen lists them. */
+export const ACTIONS: readonly Action[] = ['left', 'right', 'jump', 'spin', 'run', 'echo', 'pause', 'controls']
+
+/** One action's codes. More than one code is a synonym: left is both the arrow and A. */
+export type Bindings = Readonly<Record<Action, readonly string[]>>
+
+/**
+ * Today's codes, exactly — the build's behaviour before this table existed. A player who never opens
+ * the settings screen plays the same game, which is what the defaults test pins.
+ */
+export const DEFAULT_BINDINGS: Bindings = {
+  left: ['ArrowLeft', 'KeyA'],
+  right: ['ArrowRight', 'KeyD'],
+  jump: ['Space', 'ArrowUp', 'KeyW'],
+  spin: ['KeyX'],
+  run: ['ShiftLeft', 'ShiftRight'],
+  echo: ['KeyC'],
+  pause: ['Escape', 'KeyP'],
+  controls: ['KeyH'],
+}
+
+/** True when any of the action's codes is held. */
+export function isHeld(held: ReadonlySet<string>, bindings: Bindings, action: Action): boolean {
+  for (const code of bindings[action]) if (held.has(code)) return true
+  return false
+}
+
+/**
+ * The action a code stands for, or null. A code bound to two actions resolves to the first in
+ * `ACTIONS` order, so the table is never ambiguous about which one a press means.
+ */
+export function actionForCode(bindings: Bindings, code: string): Action | null {
+  for (const action of ACTIONS) if (bindings[action].includes(code)) return action
+  return null
+}
+
+/** Every bound code, for the handler's "is this a game key" gate. */
+export function allCodes(bindings: Bindings): ReadonlySet<string> {
+  const codes = new Set<string>()
+  for (const action of ACTIONS) for (const code of bindings[action]) codes.add(code)
+  return codes
+}
+
+/** The codes that mean "back": pause and the pad's B, which the menus already read as back. */
+export function backCodes(bindings: Bindings): ReadonlySet<string> {
+  return new Set([...bindings.pause, ...bindings.spin])
+}
+
+/**
+ * One action rebound to `codes`. An empty list is refused (the action would become unusable), and the
+ * result is a fresh object so the caller can compare identity to detect a no-op.
+ */
+export function rebind(bindings: Bindings, action: Action, codes: readonly string[]): Bindings {
+  if (codes.length === 0) return bindings
+  return { ...bindings, [action]: [...codes] }
+}
+
+/**
+ * The stored bindings, field by field. A malformed action falls back to its default rather than
+ * bricking the whole table — the same tolerant shape the volume settings use.
+ */
+export function sanitizeBindings(raw: unknown): Bindings {
+  if (typeof raw !== 'object' || raw === null) return DEFAULT_BINDINGS
+  const source = raw as Record<string, unknown>
+  const out: Record<Action, readonly string[]> = { ...DEFAULT_BINDINGS }
+  for (const action of ACTIONS) {
+    const value = source[action]
+    if (!Array.isArray(value)) continue
+    if (!value.every((code): code is string => typeof code === 'string' && code !== '')) continue
+    if (value.length === 0) continue
+    out[action] = value
+  }
+  return out
+}
+
+/** True when two tables are the same action by action, code by code. */
+export function bindingsEqual(a: Bindings, b: Bindings): boolean {
+  return ACTIONS.every((action) => {
+    const left = a[action]
+    const right = b[action]
+    return left.length === right.length && left.every((code, i) => code === right[i])
+  })
+}
