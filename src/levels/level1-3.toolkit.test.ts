@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest'
 import {
   LEVEL_1_3_CHECKPOINT_COL,
   LEVEL_1_3_COLS,
+  LEVEL_1_3_ECHO_X,
   LEVEL_1_3_NICHE,
   LEVEL_1_3_PATH_PX,
   LEVEL_1_3_SECRET_COL,
@@ -53,9 +54,9 @@ import { mapNodes, SECRET_LEVEL_ID, unlockSecretLevel } from './map.ts'
 const LEVEL: LevelToolkitProfile = {
   id: '1-3',
   rows: LEVEL_ROWS,
-  // 1-3's Echo use is the secret switch, not a mid-air Echo over a pit: the level has no Echo beat,
-  // so it declares no answer. `requireEchoAnswer` refuses a level that has a beat and no answer.
-  echoAtX: null,
+  // The first lift is the main path's one mandatory Echo: an 8-tile rise from the step at col 55,
+  // placed over the pit at the height the second hop needs.
+  echoAtX: LEVEL_1_3_ECHO_X,
 }
 
 const MAP = profileMap(LEVEL)

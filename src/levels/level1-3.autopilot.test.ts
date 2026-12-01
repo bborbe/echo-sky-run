@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_ROWS } from './level1-3.level.ts'
+import { LEVEL_1_3_ECHO_X, LEVEL_ROWS } from './level1-3.level.ts'
 import { LEVEL_1_3_AUTOPILOT_FRAMES } from './level1-3.times.ts'
 import { runAutopilot } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
@@ -7,7 +7,7 @@ import type { LevelToolkitProfile } from '../toolkit/level.ts'
 const LEVEL: LevelToolkitProfile = {
   id: '1-3',
   rows: LEVEL_ROWS,
-  echoAtX: null,
+  echoAtX: LEVEL_1_3_ECHO_X,
 }
 
 /**

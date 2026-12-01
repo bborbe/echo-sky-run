@@ -18,7 +18,7 @@ import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import { runAutopilot } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import { TILE } from '../physics/constants.ts'
-import { LEVEL_ROWS } from './level1-3.level.ts'
+import { LEVEL_1_3_ECHO_X, LEVEL_ROWS } from './level1-3.level.ts'
 
 /**
  * The tile the route stops sprinting at: the third terrace ends at column 47 and the first Gust-Wing
@@ -35,7 +35,9 @@ export function level13FastRouteSprintAt(x: number): boolean {
 export const LEVEL_1_3_PROFILE: LevelToolkitProfile = {
   id: '1-3',
   rows: LEVEL_ROWS,
-  echoAtX: null,
+  // The first lift is the main path's one mandatory Echo: an 8-tile rise from the step at col 55,
+  // placed mid-shaft at col 60 where the landing terrace's face is carved open.
+  echoAtX: LEVEL_1_3_ECHO_X,
 }
 
 /** Play 1-3 along the fast route through the real `stepSim`, exactly as the autopilot plays it. */
