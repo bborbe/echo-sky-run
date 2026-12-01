@@ -7,7 +7,7 @@ import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { ECHO_LIFE_F, placeEcho } from './echo/echo.ts'
+import { echoLifeFor, placeEcho } from './echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './game/sim.ts'
 import { medalFor } from './game/medals.ts'
 import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
@@ -482,7 +482,7 @@ function advance(input: SimInput): void {
 
   stompFacts.length = 0
   for (const e of sim.stomped) stompFacts.push({ kind: e.kind, x: e.x, y: e.y, w: e.w, h: e.h })
-  const placed = sim.field.echoes.find((e) => e.life === ECHO_LIFE_F - 1) ?? null
+  const placed = sim.field.echoes.find((e) => e.life === echoLifeFor(sim.assists.longEcho) - 1) ?? null
   let blockHit: { col: number; row: number } | null = null
   if (sim.usedBlocks.size > blocksBefore) {
     let last = ''
