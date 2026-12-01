@@ -716,7 +716,7 @@ export class WorldPainter {
 
     let g = state.juice.ghosts.find((gh) => gh.x === echo.x && gh.y === echo.y)
     if (g === undefined) g = { x: echo.x, y: echo.y, pose: 'idle', frame: 0, facing: 1, superForm: false }
-    const flash = echo.life > (echo.maxLife ?? ECHO_LIFE_F) - 6
+    const flash = !state.juice.reducedMotion && echo.life > (echo.maxLife ?? ECHO_LIFE_F) - 6
     const ghost = this.ghost(g.pose, g.frame, g.facing, g.superForm, flash)
     const gx = x + Math.round((echo.w - ghost.width) / 2)
     const gy = y - ghost.height + 1
