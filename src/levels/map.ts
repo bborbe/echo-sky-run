@@ -90,6 +90,30 @@ export function nextLevelId(id: string): string | null {
 }
 
 /**
+ * The **built** level after `id` on the path, or undefined when there is none: the path's end, a node
+ * with no level module yet (1-4 today), an id off the path, or the secret branch.
+ *
+ * This is the results screen's successor, and it is read from the catalogue rather than from
+ * `nextLevelId` alone so a level that exists only on paper is never offered as a continue target —
+ * the moment 1-4's module lands, 1-3 starts offering it with no second edit here.
+ */
+export function nextLevel(id: string): string | undefined {
+  const next = nextLevelId(id)
+  return next !== null && findLevel(next) !== undefined ? next : undefined
+}
+
+/**
+ * The level `CONTINUE` starts after clearing `id`, or undefined when there is none: `nextLevel`,
+ * gated on the save's own unlock list — the same rule the tile view applies, so a successor the save
+ * does not hold is never offered. A normal clear unlocks exactly `nextLevelId` (`completeLevel`), so
+ * the gate only bites on a save that cleared a level out of order.
+ */
+export function continueLevel(id: string, unlocked: (levelId: string) => boolean): string | undefined {
+  const next = nextLevel(id)
+  return next !== undefined && unlocked(next) ? next : undefined
+}
+
+/**
  * The save after clearing `levelId` in `seconds`: the level's best time recorded, and the next node
  * on the path unlocked. This is the completion path — the game calls it when the flag is reached, so
  * what it writes is what a reload reads back.

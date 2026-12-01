@@ -80,6 +80,7 @@ export const LEVEL_META = {
   set: 'WORLD 1',
   role: 'intro',
   hero: LEVEL_1_1_HERO,
+  sectionBounds: LEVEL_1_1_SECTION_BOUNDS,
 } as const
 
 /** The rows the catalogue loads. Every level module exports this name, so the loader is uniform. */

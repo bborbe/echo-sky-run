@@ -5,6 +5,8 @@ import {
   LEVEL_ROLES,
   findLevel,
   groupBySet,
+  isLastLevelOfWorld,
+  levelSet,
   tileIndexFor,
   tileItems,
   type LevelEntry,
@@ -17,6 +19,14 @@ const FIXTURE: readonly LevelEntry[] = [
   { id: '1-1', name: 'MEADOW LEDGE', set: 'WORLD 1', role: 'intro', hero: { x: 8, y: 16 }, rows: ['#S#'] },
   { id: '1-2', name: 'SECOND LEDGE', set: 'WORLD 1', role: 'develop', hero: { x: 8, y: 16 }, rows: ['#S#'] },
   { id: '2-1', name: 'THIRD LEDGE', set: 'WORLD 2', role: 'develop', hero: { x: 8, y: 16 }, rows: ['#S#'] },
+]
+
+/** World 1 with 1-4 built — the catalogue the world clear must move onto the moment it exists. */
+const FIXTURE_WITH_1_4: readonly LevelEntry[] = [
+  FIXTURE[0],
+  FIXTURE[1],
+  { id: '1-3', name: 'THIRD LEDGE', set: 'WORLD 1', role: 'twist', hero: { x: 8, y: 16 }, rows: ['#S#'] },
+  { id: '1-4', name: 'FOURTH LEDGE', set: 'WORLD 1', role: 'exam', hero: { x: 8, y: 16 }, rows: ['#S#'] },
 ]
 
 describe('the level catalogue', () => {
@@ -65,6 +75,34 @@ describe('the level catalogue', () => {
     expect(groupBySet(FIXTURE)[0].levels.map((level) => level.id)).toEqual(['1-1', '1-2'])
   })
 
+  // The world-completion moment's decision. Today 1-3 is the last built level of WORLD 1, so its
+  // clear must read as a world clear; 1-1 and 1-2 must not.
+  it('reads a world clear off the catalogue, not a hardcoded level id', () => {
+    expect(levelSet('1-3')).toBe('WORLD 1')
+    expect(isLastLevelOfWorld('1-3')).toBe(true)
+    expect(isLastLevelOfWorld('1-1')).toBe(false)
+    expect(isLastLevelOfWorld('1-2')).toBe(false)
+    expect(isLastLevelOfWorld('nope')).toBe(false)
+  })
+
+  // The second half of the constraint: the moment 1-4's module exists, 1-3 stops being the end and
+  // 1-4 becomes it, with no edit to the predicate.
+  it('moves the world clear to 1-4 the moment its module exists', () => {
+    expect(isLastLevelOfWorld('1-3', FIXTURE_WITH_1_4)).toBe(false)
+    expect(isLastLevelOfWorld('1-4', FIXTURE_WITH_1_4)).toBe(true)
+  })
+
+  // A secret branch is a side door, not the end of the world: clearing 1-S must never read as
+  // finishing WORLD 1, even when it is the last entry in the set.
+  it('never lets a secret level end a world', () => {
+    const withSecret: readonly LevelEntry[] = [
+      ...FIXTURE,
+      { id: '1-S', name: 'SECRET LEDGE', set: 'WORLD 1', role: 'secret', hero: { x: 8, y: 16 }, rows: ['#S#'] },
+    ]
+    expect(isLastLevelOfWorld('1-S', withSecret)).toBe(false)
+    expect(isLastLevelOfWorld('1-2', withSecret)).toBe(true)
+  })
+
   it('restores the focus to the tile that was started', () => {
     expect(tileIndexFor(tileItems(FIXTURE), '1-2')).toBe(1)
     expect(tileIndexFor(tileItems(FIXTURE), '2-1')).toBe(2)
@@ -92,5 +130,16 @@ describe('the level catalogue', () => {
     const centre = ((LEVEL_1_1_GAP.firstCol + LEVEL_1_1_GAP.lastCol + 1) / 2) * TILE
     expect(LEVEL_1_1_HERO.x).toBe(centre)
     expect(LEVEL_1_1_HERO).toEqual(findLevel('1-1')?.hero)
+  })
+
+  it("teaches 1-2's own Echo use at its sign, not 1-1's platform", () => {
+    // The operator played 1-2 and asked how the door worked — the sign still read "C leaves a ghost
+    // platform ... jump on it", which is 1-1's lesson and the wrong one where the Echo holds a plate.
+    const hint = findLevel('1-2')?.hint
+    expect(hint).toBeTruthy()
+    expect(hint).toContain('Echo')
+    expect(hint).toContain('plate')
+    // 1-1 declares none, so its sign keeps the shared platform hint.
+    expect(findLevel('1-1')?.hint).toBeUndefined()
   })
 })

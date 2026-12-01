@@ -143,7 +143,8 @@ export function proveDoorSealed(map: TileMap, target: ReachTarget): DoorSealProo
     door: { x: door.x, y: door.y, w: door.w, h: door.h },
     reason:
       `static proof: the target is sealed behind a door (${door.w}×${door.h} at ${door.x},${door.y}) whose nearest ` +
-      `switch is ${Math.round(closest)} px away; a door opens only while pressed and a single player box ` +
-      `(${PLAYER_W}×${PLAYER_H}) plus one frame of travel cannot span both, so no Echo-free input reaches it`,
+      `switch is ${Math.round(closest)} px away; a door opens only while pressed (a latched door opens ` +
+      `only to a player already past it) and a single player box (${PLAYER_W}×${PLAYER_H}) plus one frame ` +
+      `of travel cannot span both, so no Echo-free input reaches it`,
   }
 }

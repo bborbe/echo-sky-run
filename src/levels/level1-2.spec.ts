@@ -14,17 +14,19 @@ import {
   LEVEL_1_2_CEILING,
   LEVEL_1_2_COLS,
   LEVEL_1_2_DOOR_COL,
-  LEVEL_1_2_LEDGE,
   LEVEL_1_2_ROWS,
   LEVEL_1_2_SWITCH_COL,
+  LEVEL_1_2_SWITCH_ROW,
 } from './level1-2.level.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
 
-/** Standing on the switch, on the corridor ledge — the first leg of the beat's route. */
+/** The switch cell at the roof-capped top of the corridor — the first leg of the beat's route is a
+ * jump that puts the Echo's 4 px box here. A player standing at this rect would be on the ledge
+ * below (row 12), not in the cell. */
 const ON_THE_SWITCH = {
   kind: 'rect',
   x: LEVEL_1_2_SWITCH_COL * TILE,
-  y: (LEVEL_1_2_LEDGE.row - 1) * TILE,
+  y: LEVEL_1_2_SWITCH_ROW * TILE,
   w: TILE,
   h: TILE,
 } as const

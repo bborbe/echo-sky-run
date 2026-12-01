@@ -7,9 +7,23 @@ import { DT } from './constants.ts'
 export class FixedStepper {
   private accumulator = 0
   private readonly maxSteps: number
+  /**
+   * The wall-clock multiplier. 1 is full speed; 0.7 advances the accumulator at 70 %, so the world
+   * runs slower without the fixed `DT` or the simulation changing at all — speed changes pacing,
+   * never physics.
+   */
+  private speed = 1
 
   constructor(maxSteps = 5) {
     this.maxSteps = maxSteps
+  }
+
+  /**
+   * Set the game speed as a percentage (70–100). A non-finite or non-positive value falls back to
+   * full speed, so a bad setting can never freeze the world.
+   */
+  setSpeed(percent: number): void {
+    this.speed = Number.isFinite(percent) && percent > 0 ? percent / 100 : 1
   }
 
   /**
@@ -18,7 +32,7 @@ export class FixedStepper {
    */
   advance(elapsedSeconds: number, step: () => void): number {
     if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) return 0
-    this.accumulator += elapsedSeconds
+    this.accumulator += elapsedSeconds * this.speed
 
     let steps = 0
     while (this.accumulator >= DT && steps < this.maxSteps) {

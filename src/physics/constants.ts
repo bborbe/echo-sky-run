@@ -33,8 +33,12 @@ export const FRICTION = 0.0625
  * Friction while standing on a ghost Echo. A landing carries its speed onto the platform, and at the
  * ground value a sprint needs ~72 px to stop — far more than a foothold has. The Echo grips instead,
  * which is both the fix and the fiction: it is a solid copy of Pip, not ice.
+ *
+ * At 1.5 a release from RUN_MAX (2.25) stops in 2 frames, travelling 0.75 px, and from a sprint (3.0)
+ * in 2 frames, 1.5 px, so a runner who lets go on the 32 px top stays on it — and nothing has to pin
+ * him there.
  */
-export const PLATFORM_FRICTION = 0.5
+export const PLATFORM_FRICTION = 1.5
 
 /** Gravity while rising with jump held, and in every other case. The pair is the variable jump. */
 export const GRAVITY_HELD = 0.1875

@@ -1,6 +1,7 @@
 // Polls navigator.getGamepads() once per animation frame and holds the key codes the pad stands for
 // (src/ui/gamepad.ts). Holding, not tapping: this is a platformer, so the run key and the stick are
 // held for as long as the button is. A connection change shows a toast.
+import { DEFAULT_BINDINGS, type Bindings } from './bindings.ts'
 import { keyForCode, padCodes, pickPad } from './gamepad.ts'
 
 export interface GamepadShell {
@@ -22,6 +23,11 @@ export interface GamepadOptions {
   onConnect?: (connected: boolean) => void
   /** Overridable for a test that does not want an animation frame loop. */
   requestFrame?: (cb: () => void) => void
+  /**
+   * The live bindings, read on every poll. A getter rather than a value so a rebind made in the
+   * settings screen takes effect on the next frame without remounting the pad.
+   */
+  bindings?: () => Bindings
 }
 
 const TOAST_MS = 2500
@@ -74,7 +80,7 @@ export function mountGamepad(nav: Navigator = navigator, options: GamepadOptions
     // The first frame after a pad appears sees every button already down as a new press. That is
     // deliberate: browsers reveal a pad only once one of its buttons is pressed, so that press is
     // the player's first input and must not be thrown away waiting for a second one.
-    const current = new Set(pad === null ? [] : padCodes(pad))
+    const current = new Set(pad === null ? [] : padCodes(pad, options.bindings?.() ?? DEFAULT_BINDINGS))
     for (const code of current) if (!held.has(code)) dispatch(code, true)
     for (const code of held) if (!current.has(code)) dispatch(code, false)
     held = current

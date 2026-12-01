@@ -24,6 +24,12 @@ export const QUESTION = '?'
 export const CHECKPOINT = 'C'
 /** A tutorial sign. Walking past it shows its hint, once. */
 export const SIGN = 'i'
+/**
+ * A hint stone: a stone with a `?` floating one tile above it. Jumping into the `?` shows the level's
+ * one-line hint while Pip stays near it — a feature introduced by playing with it rather than by
+ * walking past a sign. `H` is unused by every other tile, so a level can place one without colliding.
+ */
+export const HINT_STONE = 'H'
 /** Nimbus, the companion mount, waits in this cell. */
 export const NIMBUS = 'n'
 /** An Echo switch (the blue gear) sits in this cell. */
@@ -39,6 +45,13 @@ export const SECRET_SWITCH = 'X'
  * tiles above the cell it is written in — the same feet-anchored convention `findEnemySpawns` uses.
  */
 export const DOOR = 'D'
+/**
+ * An Echo door that also latches open once the player is past it: the same 3-tile door as `D`, but
+ * after the switch that holds it releases, it stays open while the player stands on its far side and
+ * closes only once the player is fully clear of it again. This makes a reward pocket behind a door
+ * escapable without a reset — see `Door.latches` in `src/game/switches.ts`.
+ */
+export const LATCHED_DOOR = 'd'
 /** The door spans three tiles; `DOOR_H` in `src/game/switches.ts` is the same 48 px. */
 export const DOOR_TILES_H = 3
 /**
@@ -165,6 +178,11 @@ export function findNimbusSpawns(map: TileMap): { x: number; y: number }[] {
   return findTiles(map, NIMBUS)
 }
 
+/** Where the level's hint stones stand. One tile square, so the cell's top-left is the stone. */
+export function findHintStoneSpawns(map: TileMap): { x: number; y: number }[] {
+  return findTiles(map, HINT_STONE)
+}
+
 /** Where the level's Echo switches sit. One tile square, so the cell's top-left is the switch. */
 export function findSwitchSpawns(map: TileMap): { x: number; y: number }[] {
   return findTiles(map, ECHO_SWITCH)
@@ -186,6 +204,18 @@ export function findSecretSwitchSpawns(map: TileMap): { x: number; y: number }[]
 export function findDoorSpawns(map: TileMap): { x: number; y: number }[] {
   const spawns: { x: number; y: number }[] = []
   for (const cell of findTiles(map, DOOR)) {
+    spawns.push({ x: cell.x, y: cell.y + TILE - DOOR_TILES_H * TILE })
+  }
+  return spawns
+}
+
+/**
+ * Where the level's latching Echo doors stand. Same feet-anchored 3-tile box as `findDoorSpawns`;
+ * the only difference is the `latches` flag `createSim` reads to enable the occupancy latch.
+ */
+export function findLatchedDoorSpawns(map: TileMap): { x: number; y: number }[] {
+  const spawns: { x: number; y: number }[] = []
+  for (const cell of findTiles(map, LATCHED_DOOR)) {
     spawns.push({ x: cell.x, y: cell.y + TILE - DOOR_TILES_H * TILE })
   }
   return spawns

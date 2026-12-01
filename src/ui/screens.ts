@@ -21,9 +21,18 @@ export type MenuId =
   | 'music'
   | 'effects'
   | 'back'
+  | 'continue'
   | 'retry'
   | 'share'
   | 'menu'
+  | 'skip'
+  | 'speed'
+  | 'invincible'
+  | 'longEcho'
+  | 'recharge'
+  | 'reducedMotion'
+  | 'rebind'
+  | 'reset'
 
 export interface MenuItem {
   readonly id: MenuId
@@ -42,6 +51,9 @@ export interface MenuItem {
  * The rows each menu screen shows, in drawing order. The tile view's rows are the catalogue itself
  * (see `menuFor`'s `tiles` argument), so its static entry is empty — it exists so the screen is part
  * of this model rather than a special case beside it.
+ *
+ * The results screen's `CONTINUE` row is not here: it depends on which level finished and whether the
+ * save holds its successor, so `menuFor` prepends it. These are the three rows that are always there.
  */
 export const MENUS: Readonly<Record<Exclude<GameScreen, 'level'>, readonly MenuItem[]>> = {
   tiles: [],
@@ -66,13 +78,89 @@ export const MENUS: Readonly<Record<Exclude<GameScreen, 'level'>, readonly MenuI
 
 const NO_ITEMS: readonly MenuItem[] = []
 
+/** What a screen needs to build rows that depend on the run rather than on the screen alone. */
+export interface MenuContext {
+  /**
+   * The level `CONTINUE` starts: the finished level's successor, already gated on the save's unlock
+   * by the caller (see `continueLevel`). Absent when there is nothing to continue into, which is what
+   * keeps the row off the last level and off a successor the save has not reached.
+   */
+  readonly next?: string
+  /**
+   * True when the skip-a-level assist is on. The pause menu then leads with a SKIP LEVEL row, which
+   * marks the level skipped and returns to the tile view with its successor unlocked.
+   */
+  readonly assistSkip?: boolean
+  /** The live settings values, so the settings screen's labels are built from them. */
+  readonly settings?: SettingsView
+}
+
+/**
+ * The results screen's rows: `CONTINUE` first when there is a level to continue into, then the three
+ * fixed rows. `CONTINUE` carries the level it starts in `level`, exactly as a tile does, so the shell
+ * needs no path of its own for it — confirming a row already starts whatever level that row names.
+ */
+function resultsRows(next: string | undefined): readonly MenuItem[] {
+  if (next === undefined) return MENUS.results
+  return [{ id: 'continue', label: 'CONTINUE', level: next }, ...MENUS.results]
+}
+
+/** The skip-a-level row, offered only when the assist is on. */
+const SKIP_ROW: MenuItem = { id: 'skip', label: 'SKIP LEVEL' }
+
+/**
+ * What the settings screen shows for the values it edits. Kept as plain data so the row labels — the
+ * only place a setting is visible — are a pure function the screen test can read.
+ */
+export interface SettingsView {
+  readonly speed: number
+  readonly invincible: boolean
+  readonly longEcho: boolean
+  readonly recharge: boolean
+  readonly reducedMotion: boolean
+  /** The action the REBIND row will capture, as its label name. */
+  readonly rebindAction: string
+  /** True while the REBIND row is waiting for the next press. */
+  readonly capturing: boolean
+}
+
+/**
+ * The settings screen's rows, in drawing order: the two volume sliders, then speed, each assist,
+ * reduced motion, rebind, reset, the controls card and back. Values ride in the label so a player
+ * reads the setting without opening anything.
+ */
+export function settingsRows(view: SettingsView): readonly MenuItem[] {
+  return [
+    { id: 'music', label: 'MUSIC' },
+    { id: 'effects', label: 'EFFECTS' },
+    { id: 'speed', label: `SPEED ${view.speed}%` },
+    { id: 'invincible', label: `INVINCIBLE ${view.invincible ? 'ON' : 'OFF'}` },
+    { id: 'longEcho', label: `ECHO LIFE ${view.longEcho ? 'LONG' : 'NORMAL'}` },
+    { id: 'recharge', label: `RECHARGE ${view.recharge ? 'ON' : 'OFF'}` },
+    { id: 'reducedMotion', label: `REDUCED MOTION ${view.reducedMotion ? 'ON' : 'OFF'}` },
+    { id: 'rebind', label: view.capturing ? 'PRESS A KEY' : `REBIND ${view.rebindAction.toUpperCase()}` },
+    { id: 'reset', label: 'RESET DEFAULTS' },
+    { id: 'controls', label: 'CONTROLS' },
+    { id: 'back', label: 'BACK' },
+  ]
+}
+
 /**
  * The rows a screen shows. `tiles` returns the catalogue's rows, supplied by the shell; every other
- * screen reads its static `MENUS` entry.
+ * screen reads its static `MENUS` entry, and the results screen additionally takes the level it may
+ * continue into. The pause menu leads with SKIP LEVEL only when the assist is on, and the settings
+ * screen builds its rows from the live values.
  */
-export function menuFor(screen: GameScreen, tiles: readonly MenuItem[] = []): readonly MenuItem[] {
+export function menuFor(
+  screen: GameScreen,
+  tiles: readonly MenuItem[] = [],
+  context: MenuContext = {},
+): readonly MenuItem[] {
   if (screen === 'level') return NO_ITEMS
   if (screen === 'tiles') return tiles
+  if (screen === 'results') return resultsRows(context.next)
+  if (screen === 'pause' && context.assistSkip === true) return [SKIP_ROW, ...MENUS.pause]
+  if (screen === 'settings' && context.settings !== undefined) return settingsRows(context.settings)
   return MENUS[screen]
 }
 
@@ -178,13 +266,16 @@ export interface Activation {
  * the settings screen offer the card as a row.
  *
  * A tile row's level is carried by its `MenuItem.level`, not by this switch: `activate` says "start a
- * level", and the shell resolves which one from the selected row.
+ * level", and the shell resolves which one from the selected row. `CONTINUE` is the same shape — its
+ * row carries the successor, so continuing is a plain start of that level, never a retry of the one
+ * that just finished.
  */
 export function activate(screen: GameScreen, id: MenuId): Activation {
   switch (id) {
     case 'level':
     case 'restart':
     case 'retry':
+    case 'continue':
       return { screen: 'level', restart: true, controls: false }
     case 'resume':
       return { screen: 'level', restart: false, controls: false }
@@ -194,6 +285,9 @@ export function activate(screen: GameScreen, id: MenuId): Activation {
       return { screen: 'pause', restart: false, controls: false }
     case 'menu':
       return { screen: 'tiles', restart: true, controls: false }
+    case 'skip':
+      // Skipping leaves the level for the tile view; the shell marks the save skipped on the way.
+      return { screen: 'tiles', restart: false, controls: false }
     case 'controls':
       return { screen, restart: false, controls: true }
     case 'share':
@@ -201,6 +295,15 @@ export function activate(screen: GameScreen, id: MenuId): Activation {
       return { screen, restart: false, controls: false }
     case 'music':
     case 'effects':
+      return { screen, restart: false, controls: false }
+    case 'speed':
+    case 'invincible':
+    case 'longEcho':
+    case 'recharge':
+    case 'reducedMotion':
+    case 'rebind':
+    case 'reset':
+      // The settings rows edit a value in place; the screen never changes.
       return { screen, restart: false, controls: false }
   }
 }

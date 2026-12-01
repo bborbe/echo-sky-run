@@ -11,6 +11,7 @@ import {
   moveSelection,
   rowOfIndex,
   scrollToRow,
+  settingsRows,
   type GameScreen,
   type MenuItem,
 } from './screens.ts'
@@ -45,6 +46,59 @@ describe('the screens', () => {
         expect(missingGlyphs(item.label), `${screen} / ${item.label}`).toEqual([])
       }
     }
+  })
+})
+
+/**
+ * The results screen after a clear. The four shapes the task asks for: a successor to continue into,
+ * none at the end of the catalogue, a successor the save has not unlocked (the caller passes nothing,
+ * see `continueLevel`), and all four ids present exactly once.
+ */
+describe('the results screen', () => {
+  const CONTINUABLE = menuFor('results', [], { next: '1-2' })
+
+  it('leads with CONTINUE, carrying the level it starts, when a successor exists', () => {
+    expect(CONTINUABLE.map((item) => item.id)).toEqual(['continue', 'retry', 'share', 'menu'])
+    expect(CONTINUABLE[0]).toEqual({ id: 'continue', label: 'CONTINUE', level: '1-2' })
+  })
+
+  it('offers no CONTINUE at the end of the catalogue, and RETRY leads instead', () => {
+    const rows = menuFor('results')
+    expect(rows.map((item) => item.id)).toEqual(['retry', 'share', 'menu'])
+    expect(rows[0].label).toBe('RETRY')
+  })
+
+  it('offers no CONTINUE into a successor the save has not unlocked', () => {
+    // The shell resolves a locked successor to nothing at all (see `continueLevel`), which is exactly
+    // the same row set as the end of the catalogue.
+    expect(menuFor('results', [], { next: undefined }).map((item) => item.id)).toEqual(['retry', 'share', 'menu'])
+  })
+
+  // A world clear is the no-successor case, so it must stay a dead end only in the sense that the
+  // three existing exits are all there is: no CONTINUE, and no new row the ending added.
+  it('offers only the three existing exits on a world clear', () => {
+    const rows = menuFor('results', [], { next: undefined })
+    expect(rows).toEqual(MENUS.results)
+    expect(rows.every((row) => row.level === undefined)).toBe(true)
+  })
+
+  it('keeps RETRY, SHARE and MENU reachable exactly once beside CONTINUE', () => {
+    const ids = CONTINUABLE.map((item) => item.id)
+    for (const id of ['continue', 'retry', 'share', 'menu'] as const) {
+      expect(ids.filter((other) => other === id), id).toHaveLength(1)
+    }
+  })
+
+  it('draws CONTINUE with the pixel font', () => {
+    expect(missingGlyphs('CONTINUE')).toEqual([])
+  })
+
+  it('starts the successor from CONTINUE, never a retry of the finished level', () => {
+    // The row carries the successor, so the shell sets `currentLevel` from it before restarting — the
+    // same path a tile takes. `activate` alone cannot tell CONTINUE from RETRY: both start a clean
+    // run, and which level that is comes from the row.
+    expect(activate('results', 'continue')).toEqual({ screen: 'level', restart: true, controls: false })
+    expect(CONTINUABLE[0].level).toBe('1-2')
   })
 })
 
@@ -200,5 +254,66 @@ describe('tile scroll', () => {
   it('does nothing on an empty grid or a zero viewport', () => {
     expect(scrollToRow([], 0, 100)).toBe(0)
     expect(scrollToRow(ROWS, 0, 0)).toBe(0)
+  })
+})
+
+describe('the skip-a-level row', () => {
+  it('is absent from the pause menu unless the assist is on', () => {
+    const rows = menuFor('pause', [], {})
+    expect(rows.some((row) => row.id === 'skip')).toBe(false)
+  })
+
+  it('leads the pause menu when the assist is on', () => {
+    const rows = menuFor('pause', [], { assistSkip: true })
+    expect(rows[0].id).toBe('skip')
+    expect(rows.map((row) => row.id)).toEqual(['skip', 'resume', 'restart', 'settings', 'menu'])
+  })
+
+  it('returns to the tile view without restarting the level', () => {
+    expect(activate('pause', 'skip')).toEqual({ screen: 'tiles', restart: false, controls: false })
+  })
+})
+
+describe('the settings screen rows', () => {
+  const VIEW = {
+    speed: 100,
+    invincible: false,
+    longEcho: false,
+    recharge: false,
+    reducedMotion: false,
+    rebindAction: 'echo',
+    capturing: false,
+  }
+
+  it('reads the live values off the labels', () => {
+    const rows = settingsRows(VIEW)
+    expect(rows.find((row) => row.id === 'speed')?.label).toBe('SPEED 100%')
+    expect(rows.find((row) => row.id === 'invincible')?.label).toBe('INVINCIBLE OFF')
+    expect(rows.find((row) => row.id === 'longEcho')?.label).toBe('ECHO LIFE NORMAL')
+    expect(rows.find((row) => row.id === 'reducedMotion')?.label).toBe('REDUCED MOTION OFF')
+  })
+
+  it('shows the capture state on the rebind row', () => {
+    const idle = settingsRows(VIEW).find((row) => row.id === 'rebind')
+    expect(idle?.label).toBe('REBIND ECHO')
+    const capturing = settingsRows({ ...VIEW, capturing: true }).find((row) => row.id === 'rebind')
+    expect(capturing?.label).toBe('PRESS A KEY')
+  })
+
+  it('is reachable through menuFor with the settings context', () => {
+    const rows = menuFor('settings', [], { settings: VIEW })
+    expect(rows.map((row) => row.id)).toEqual([
+      'music',
+      'effects',
+      'speed',
+      'invincible',
+      'longEcho',
+      'recharge',
+      'reducedMotion',
+      'rebind',
+      'reset',
+      'controls',
+      'back',
+    ])
   })
 })

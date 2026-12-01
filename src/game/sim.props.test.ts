@@ -185,6 +185,10 @@ describe('a windmill placed in a level is consumed by the simulation step', () =
     const sim = createSim(WINDMILL_LEVEL)
     const hub = windmillHubBox(sim.props.props[0])
 
+    // Step on a frame whose blades are clear of the hub's left face, so this pins the hub's solidity
+    // alone — the blade hazard itself is asserted in sim.windmill.test.ts.
+    sim.frames = 9 // the step advances to frame 10, blades at 20°/110°/200°/290°
+
     sim.player.x = hub.x - PLAYER_W - 1
     sim.player.y = hub.y + hub.h - sim.player.h
     sim.player.vx = 2

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDelta, medalLine, sectionLine } from './renderer.ts'
+import { formatDelta, medalLine, resultsHeading, sectionLine, worldClearLine } from './renderer.ts'
 import { missingGlyphs } from './art/font.ts'
 
 describe('the results screen lines', () => {
@@ -35,6 +35,21 @@ describe('the results screen lines', () => {
       sectionLine({ label: 'S1', seconds: 0.5, delta: 0 }),
     ]) {
       expect(missingGlyphs(line)).toEqual([])
+    }
+  })
+
+  // The world-completion moment, two-sided: a world's last level heads the screen differently and
+  // names the world under the stats; every other clear keeps today's heading and draws no extra line.
+  it('gives a world clear its own heading and one line naming the world', () => {
+    expect(resultsHeading(undefined)).toBe('LEVEL CLEAR')
+    expect(resultsHeading('WORLD 1')).toBe('WORLD CLEAR')
+    expect(worldClearLine(undefined)).toBeNull()
+    expect(worldClearLine('WORLD 1')).toBe('WORLD 1 COMPLETE')
+  })
+
+  it('draws the world-clear heading and line with the pixel font', () => {
+    for (const line of [resultsHeading(undefined), resultsHeading('WORLD 1'), worldClearLine('WORLD 1') ?? '']) {
+      expect(missingGlyphs(line), line).toEqual([])
     }
   })
 })

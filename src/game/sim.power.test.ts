@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { SMALL_H, SUPER_H } from '../physics/constants.ts'
+import { PLAYER_W, SMALL_H, SUPER_H } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
+import { overlapsSolid } from '../physics/collision.ts'
 import { INVULN_F } from './power.ts'
 import { WINDUP_F } from './enemies.ts'
 import { createSim, stepSim, type SimInput } from './sim.ts'
@@ -75,6 +76,33 @@ describe('tier transitions', () => {
     expect(sim.player.h).toBe(SUPER_H)
     // Growing must not drop him through the floor: his feet stay on the same surface.
     expect(sim.player.y + sim.player.h).toBeGreaterThanOrEqual(feetBefore - 1)
+  })
+
+  it('growing under a solid slides Pip clear instead of wedging him inside it', () => {
+    // A ? block two tiles above the floor: a small Pip fits below it, a super Pip's head would not.
+    const map = parseLevel([
+      '..........',
+      '..?.......',
+      '..........',
+      '..........',
+      '..S......F',
+      '##########',
+    ])
+    const sim = createSim(map)
+
+    // Mid-air under the block, feet well above the floor, with a Mushroom in his box — the fuzz's
+    // seed-19 shape. Growing raises the head from 40 to 28, inside the ? block (y 16..32).
+    sim.player.x = 32
+    sim.player.y = 40
+    sim.powers.mushrooms.push({ x: sim.player.x, y: sim.player.y, vx: 0, vy: 0 })
+
+    stepSim(sim, IDLE)
+
+    expect(sim.power).toBe('super')
+    expect(
+      overlapsSolid({ x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }, map),
+      'growing must not leave Pip inside the block',
+    ).toBe(false)
   })
 
   it('a hit while Super drops Pip to Small and starts the invincibility window', () => {

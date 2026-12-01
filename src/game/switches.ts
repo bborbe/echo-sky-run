@@ -23,8 +23,15 @@ export interface Door {
   y: number
   w: number
   h: number
-  /** Open while any switch is pressed. */
+  /** Open while the switch nearest this door is pressed. */
   open: boolean
+  /**
+   * Whether this door latches open once the player is past it. Off by default; a level opts a door in
+   * by writing the `d` tile instead of `D`. See `stepSwitches`.
+   */
+  latches: boolean
+  /** The latch state. Only meaningful when `latches` is true. */
+  latched: boolean
 }
 
 export interface SwitchField {
@@ -40,8 +47,8 @@ export function createSwitch(x: number, y: number): EchoSwitch {
   return { x, y, w: ECHO_SWITCH_W, h: ECHO_SWITCH_H }
 }
 
-export function createDoor(x: number, y: number, w = DOOR_W, h = DOOR_H): Door {
-  return { x, y, w, h, open: false }
+export function createDoor(x: number, y: number, w = DOOR_W, h = DOOR_H, latches = false): Door {
+  return { x, y, w, h, open: false, latches, latched: false }
 }
 
 /**
@@ -57,13 +64,42 @@ export function switchPressed(sw: EchoSwitch, player: Box, echoes: readonly Box[
   return false
 }
 
-/** Set every door's `open` from whether any switch is pressed this frame. */
+/**
+ * Set each door's `open` from the switch nearest it.
+ *
+ * The rule used to be one global press — any plate opened every door — which made the response
+ * arbitrary: the operator pressed the plate in front of a door and could not tell what had moved,
+ * because a plate ninety tiles away moved it too. A door now answers the plate it stands beside, so
+ * the cause and the effect are one object apart and the pairing is the one the level draws.
+ *
+ * Distance is horizontal centre-to-centre. Ties go to the first switch in the level's order, which
+ * is deterministic; a level with one switch and many doors (or the reverse) is unchanged.
+ */
 export function stepSwitches(field: SwitchField, player: Box, echoes: readonly Box[]): void {
-  let pressed = false
-  for (let i = 0; i < field.switches.length && !pressed; i++) {
-    pressed = switchPressed(field.switches[i], player, echoes)
+  for (let d = 0; d < field.doors.length; d++) {
+    const door = field.doors[d]
+    let nearest: EchoSwitch | null = null
+    let best = Number.POSITIVE_INFINITY
+    for (let s = 0; s < field.switches.length; s++) {
+      const sw = field.switches[s]
+      const distance = Math.abs(sw.x + sw.w / 2 - (door.x + door.w / 2))
+      if (distance < best) {
+        best = distance
+        nearest = sw
+      }
+    }
+    const pressed = nearest !== null && switchPressed(nearest, player, echoes)
+    if (door.latches) {
+      // Occupancy latch with hysteresis: set once the player is fully past the door's right edge
+      // while nothing presses the switch, cleared only once the player is fully clear of its left
+      // edge. The two edges are what keep a leftward walk out of the pocket from re-shutting the
+      // door under him — `moveBox` snaps a blocked step flush and never depenetrates, so a single
+      // threshold would oscillate at the door's right edge.
+      if (!pressed && player.x >= door.x + door.w) door.latched = true
+      if (player.x + player.w <= door.x) door.latched = false
+    }
+    door.open = pressed || (door.latches && door.latched)
   }
-  for (let i = 0; i < field.doors.length; i++) field.doors[i].open = pressed
 }
 
 /**

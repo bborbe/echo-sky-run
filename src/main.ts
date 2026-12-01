@@ -2,16 +2,18 @@ import { AudioEngine } from './audio/engine.ts'
 import { createAutopilotDriver } from './autopilot-driver.ts'
 import { SoundWatcher } from './audio/events.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
-import { loadVolumes, nudgeVolume, saveVolumes, type Volumes } from './audio/settings.ts'
+import { nudgeVolume, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { ECHO_LIFE_F, placeEcho } from './echo/echo.ts'
+import { echoLifeFor, placeEcho } from './echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './game/sim.ts'
+import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
+import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
 import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
-import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_SECTION_BOUNDS } from './levels/level1-1.level.ts'
+import { LEVEL_1_1_ECHO_AT_X } from './levels/level1-1.level.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
 import { decodeInputs, encodeInputs } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
@@ -20,10 +22,11 @@ import { challengeFromSearch, challengeQuery, verifyChallenge, type Challenge } 
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
-import { groupBySet, tileIndexFor, tileItems } from './levels/catalogue.ts'
+import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
+import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { isTestRoomId } from './levels/test-rooms.ts'
-import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, unlockSecretLevel } from './levels/map.ts'
+import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, nextLevelId, unlockSecretLevel } from './levels/map.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
@@ -33,10 +36,26 @@ import { PipAnimator } from './render/pose.ts'
 import { INK } from './render/art/palette.ts'
 import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } from './render/renderer.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { isUnlocked, loadSave, recordSectionBests, sectionBests, storeSave, type Save } from './save/save.ts'
+import { isUnlocked, loadSave, markSkipped, recordSectionBests, sectionBests, storeSave, bestTimeFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { mountGamepad } from './ui/gamepad-shell.ts'
+import {
+  defaultSettings,
+  loadSettings,
+  saveSettings,
+  SPEEDS,
+  type Settings,
+} from './settings/settings.ts'
+import {
+  actionForCode,
+  allCodes,
+  backCodes,
+  isHeld,
+  nextAction,
+  rebind,
+  type Action,
+} from './ui/bindings.ts'
 import {
   activate,
   backTarget,
@@ -48,6 +67,7 @@ import {
   type FocusDirection,
   type GameScreen,
   type MenuItem,
+  type SettingsView,
 } from './ui/screens.ts'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')
@@ -109,12 +129,18 @@ if (resolution.kind === 'unknown') {
 }
 
 /**
+ * The stored settings: volumes, speed, assists, reduced motion and the key bindings. Read once at
+ * load; every change goes back through `saveSettings`.
+ */
+let settings: Settings = loadSettings(storage())
+
+/**
  * Sound. The bank renders in a worker from page load; the context starts on the first key or click.
  * `?vol=0` mutes the master for agent-driven browsers, `?audiolog=1` keeps the trace the browser
  * check reads.
  */
 const audio = new AudioEngine({
-  volumes: loadVolumes(storage()),
+  volumes: settings.volumes,
   muted: params.get('vol') === '0',
   log: params.get('audiolog') === '1',
   worker:
@@ -133,6 +159,15 @@ let volumes: Volumes = audio.volumes()
  * and skips the tile view — a camera-lead dial that opened on the menu would never step the camera.
  */
 const debugEntry = ['level', 'x', 'y', 'echo', 'freeze', 'autopilot', 'lead', 'fixture', 'challenge'].some((key) => params.has(key))
+/**
+ * `?record=1` turns on the local death recorder — an in-memory buffer of deaths, exported by a key
+ * press and never sent anywhere. Off by default: the factory returns `null` when the flag is absent,
+ * so no buffer exists and the per-step path is one null-check.
+ *
+ * `record` is deliberately NOT in `debugEntry`: adding it there would force the level screen for a
+ * URL that only wants to carry a flag, and `?record=1` on its own has nothing to record.
+ */
+const deathRecorder = createDeathRecorder(params.get('record') === '1')
 let screen: GameScreen = debugEntry ? 'level' : 'tiles'
 /** `?map=1` shows the overworld map instead of the catalogue grid on the tile screen. */
 const mapMode = params.get('map') === '1'
@@ -168,14 +203,21 @@ let save: Save = loadSave(storage())
 /**
  * The tile view's rows, grouped under their set headings, and the same rows flattened for selection.
  * A level the save has not unlocked is marked locked: drawn dimmed, and confirming it starts nothing.
+ *
+ * Resolved against the current save on every read rather than once at load — the same hazard the
+ * map's `mapNodesNow()` documents: clearing a level writes an unlock, and the tile view must show it
+ * on the next frame without a reload.
  */
-const levelGroups = groupBySet().map((group) => ({
-  set: group.set,
-  items: tileItems(group.levels, (id) => isUnlocked(save, id)),
-}))
-const tiles = levelGroups.flatMap((group) => group.items)
+function levelGroupsNow() {
+  return tileGroups((id) => isUnlocked(save, id))
+}
+function tilesNow() {
+  return levelGroupsNow().flatMap((group) => group.items)
+}
 /** Tiles per set, in drawing order — the grid the tile view's focus moves across. */
-const tileRowSizes = levelGroups.map((group) => group.items.length)
+function tileRowSizesNow() {
+  return levelGroupsNow().map((group) => group.items.length)
+}
 
 /**
  * The map's nodes, resolved against the current save on every read rather than once at load: clearing
@@ -192,17 +234,17 @@ function mapItemsNow() {
 
 /** The rows the tile screen is showing: the map's path when `?map=1`, the catalogue grid otherwise. */
 function tileScreenItems() {
-  return mapMode ? mapItemsNow() : tiles
+  return mapMode ? mapItemsNow() : tilesNow()
 }
 
 /** The focus grid for the tile screen: one row of map nodes (path plus secret branch), or the catalogue's set rows. */
 function tileScreenRows() {
-  return mapMode ? [MAP_NODE_IDS.length] : tileRowSizes
+  return mapMode ? [MAP_NODE_IDS.length] : tileRowSizesNow()
 }
 
 /** The tile screen's selected row for a level: its map node, or its catalogue tile. */
 function tileScreenIndexFor(level: string | null): number {
-  if (!mapMode) return tileIndexFor(tiles, level)
+  if (!mapMode) return tileIndexFor(tilesNow(), level)
   const i = level === null ? -1 : MAP_NODE_IDS.indexOf(level)
   return i >= 0 ? i : 0
 }
@@ -286,10 +328,16 @@ let loopRestartTimer = 0
 
 // The pad presses the game's own keys, so nothing downstream knows a controller exists — and the
 // card switches to pad labels the moment one connects.
-const gamepad = mountGamepad(navigator, { onConnect: (connected) => controls.setPad(connected) })
+const gamepad = mountGamepad(navigator, {
+  onConnect: (connected) => controls.setPad(connected),
+  // Read live, so a rebind in the settings screen moves the pad on the next frame.
+  bindings: () => settings.bindings,
+})
 
 /** Set once the sign's hint has been shown for this run, so walking past twice does not repeat it. */
 let signShown = false
+/** The hint stone's popup, kept between frames so it can follow Pip instead of timing out. */
+let hintEl: HTMLDivElement | null = null
 
 /**
  * The sign's hint. It sits over the level rather than pausing it: the player is about to attempt the
@@ -298,12 +346,42 @@ let signShown = false
 function showSignHint(): void {
   const el = document.createElement('div')
   el.id = 'echo-hint'
-  el.textContent = ECHO_HINT
+  // The level's own lesson when it declares one; 1-1's platform hint otherwise.
+  el.textContent = findLevel(currentLevel)?.hint ?? ECHO_HINT
   el.style.cssText =
     'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
     'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
   document.body.append(el)
   setTimeout(() => el.remove(), 6000)
+}
+
+/**
+ * The hint stone's one line, up while Pip is near the `?` he jumped into and gone once he walks away.
+ * It is a visual layer only — the simulation never reads it, so it cannot pause, block or delay a
+ * clear, which is what keeps the autopilot and the browser check untouched by it.
+ */
+function updateHintStone(sim: SimState): void {
+  const stone = sim.hintStone
+  const near =
+    stone !== null &&
+    Math.abs(sim.player.x - stone.x) <= 4 * TILE &&
+    Math.abs(sim.player.y - stone.y) <= 5 * TILE
+  if (!sim.hintSeen || !near) {
+    if (hintEl !== null) {
+      hintEl.remove()
+      hintEl = null
+    }
+    return
+  }
+  if (hintEl === null) {
+    hintEl = document.createElement('div')
+    hintEl.id = 'echo-hint'
+    hintEl.style.cssText =
+      'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
+      'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10;max-width:80vw'
+    document.body.append(hintEl)
+  }
+  hintEl.textContent = findLevel(currentLevel)?.hint ?? ECHO_HINT
 }
 
 /** A transient line at the bottom of the screen: the share link's fate, or a rejected challenge. */
@@ -330,6 +408,25 @@ function showToast(message: string, ms = 4000): void {
 // A link whose payload did not parse, or whose inputs do not replay to its claimed time, is refused
 // visibly — the level still opens, but without the ghost the link promised.
 if (challengeParseError !== null) showToast(`CHALLENGE REJECTED: ${challengeParseError}`, 7000)
+
+/**
+ * Download the recorded deaths as a file. The module serialises; this is the only place that touches
+ * a Blob and an object URL, which keeps `src/game/death-record.ts` DOM-free and unit-testable.
+ *
+ * Nothing is sent anywhere: the URL is a `blob:` handle to an in-memory string, revoked as soon as
+ * the click is dispatched.
+ */
+function exportDeaths(): void {
+  if (deathRecorder === null) return
+  const blob = new Blob([deathRecorder.serialise()], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `echo-sky-run-deaths-${currentLevel}.json`
+  link.click()
+  URL.revokeObjectURL(url)
+  showToast(`DEATHS EXPORTED: ${deathRecorder.events.length}`, 4000)
+}
 
 /**
  * A `?level=1-1&x=&y=` URL starts Pip where it says, which is what the debug overlay's P copies.
@@ -372,7 +469,7 @@ function world1FixtureSprites(): readonly FixtureSprite[] {
 const fixtureSprites: readonly FixtureSprite[] = fixtureMode ? world1FixtureSprites() : []
 
 function newSim(): SimState {
-  const next = createSim(map)
+  const next = createSim(map, settings.assists)
   if (spawnPoint !== null) {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
@@ -396,6 +493,7 @@ function newSim(): SimState {
 const animator = new PipAnimator()
 /** Squash, dust, hit-stop, shake and the rest — advanced once per fixed step. */
 const juice = new Juice()
+juice.reducedMotion = settings.reducedMotion
 /** Fixed steps the loop held for juice (hit-stop, death pop). The browser check reads it. */
 let heldSteps = 0
 
@@ -442,7 +540,7 @@ function advance(input: SimInput): void {
 
   stompFacts.length = 0
   for (const e of sim.stomped) stompFacts.push({ kind: e.kind, x: e.x, y: e.y, w: e.w, h: e.h })
-  const placed = sim.field.echoes.find((e) => e.life === ECHO_LIFE_F - 1) ?? null
+  const placed = sim.field.echoes.find((e) => e.life === echoLifeFor(sim.assists.longEcho) - 1) ?? null
   let blockHit: { col: number; row: number } | null = null
   if (sim.usedBlocks.size > blocksBefore) {
     let last = ''
@@ -451,6 +549,17 @@ function advance(input: SimInput): void {
     blockHit = { col, row }
   }
   const died = sim.deaths > deathsBefore
+  // The recorder reads the box captured *before* the step: `respawnPlayer` moves Pip to the
+  // checkpoint in place, so `sim.player` after the step is the respawn point, not the death site.
+  if (died && deathRecorder !== null) {
+    deathRecorder.record({
+      level: currentLevel,
+      x: deathBox.x,
+      y: deathBox.y,
+      cause: sim.lastDeath ?? 'hazard',
+      frame: sim.frames,
+    })
+  }
   const facts: StepFacts = {
     inputDir,
     grounded: p.grounded,
@@ -475,11 +584,6 @@ function advance(input: SimInput): void {
   juice.observe(facts)
 }
 
-/** The section boundaries a level splits its run at, in x pixels. Empty for a level with none. */
-function sectionBoundsFor(levelId: string): readonly number[] {
-  return levelId === '1-1' ? LEVEL_1_1_SECTION_BOUNDS : []
-}
-
 /** A finished run's results, captured at the flag so the results screen can draw it. */
 interface RunSummary {
   readonly frames: number
@@ -489,6 +593,7 @@ interface RunSummary {
 }
 
 const stepper = new FixedStepper()
+stepper.setSpeed(settings.speed)
 let sim: SimState = newSim()
 let prevX = sim.player.x
 let prevY = sim.player.y
@@ -528,23 +633,11 @@ const edge = { jump: false, echo: false }
 let renderAlpha: number | null = null
 
 // Only the game's own keys are captured. A modified key is never a game key: Ctrl+R must reload the
-// page rather than reset the run, and preventDefault on every keydown would swallow it.
-const GAME_KEYS = new Set([
-  'ArrowLeft',
-  'ArrowRight',
-  'ArrowUp',
-  'ArrowDown',
-  'Space',
-  'KeyA',
-  'KeyD',
-  'KeyW',
-  'KeyC',
-  'KeyR',
-  'ShiftLeft',
-  'ShiftRight',
-])
-
-const JUMP_KEYS = new Set(['Space', 'ArrowUp', 'KeyW'])
+// page rather than reset the run, and preventDefault on every keydown would swallow it. The set is
+// the bindings table's, so a rebind changes which keys the handler claims without another edit here.
+function isGameKey(code: string): boolean {
+  return allCodes(settings.bindings).has(code)
+}
 
 function resetGame(): void {
   map = parseLevel(rowsFor(currentLevel) ?? [])
@@ -596,15 +689,12 @@ function readInput(): SimInput {
 }
 
 function readKeys(): SimInput {
-  let jump = false
-  for (const key of held) if (JUMP_KEYS.has(key)) jump = true
-
   return {
-    left: held.has('ArrowLeft') || held.has('KeyA'),
-    right: held.has('ArrowRight') || held.has('KeyD'),
-    jump,
+    left: isHeld(held, settings.bindings, 'left'),
+    right: isHeld(held, settings.bindings, 'right'),
+    jump: isHeld(held, settings.bindings, 'jump'),
     jumpPressed: edge.jump,
-    sprint: held.has('ShiftLeft') || held.has('ShiftRight'),
+    sprint: isHeld(held, settings.bindings, 'run'),
     echoPressed: edge.echo,
   }
 }
@@ -618,10 +708,24 @@ function show(next: GameScreen): void {
   audio.play(next === 'level' ? 'ui-close' : 'ui-open')
 }
 
+/**
+ * The level the results screen's `CONTINUE` starts, or undefined when it offers none: the finished
+ * level's built successor, gated on the save's own unlock list — the tile view's lock rule, applied to
+ * the results screen.
+ *
+ * Read from the live `save` on every call rather than from a tile row: the completion path writes the
+ * unlock before the results screen is shown, so a normal clear offers exactly the level it unlocked,
+ * and a save that has not reached the successor offers nothing.
+ */
+function continueTarget(): string | undefined {
+  return continueLevel(currentLevel, (id) => isUnlocked(save, id))
+}
+
 /** The rows of the screen that is up. The tile view's rows are the catalogue's, or the map's. */
 function menuItems(): readonly MenuItem[] {
   if (screen === 'tiles') return tileScreenItems()
-  return menuFor(screen, tiles)
+  if (screen === 'results') return menuFor('results', tilesNow(), { next: continueTarget() })
+  return menuFor(screen, tilesNow(), { assistSkip: anyAssist(settings.assists), settings: settingsView() })
 }
 
 /**
@@ -630,8 +734,8 @@ function menuItems(): readonly MenuItem[] {
  */
 function menuKey(code: string): void {
   // Esc, P and the pad's B (KeyX) are all "back": P is the spec's pause key, so it has to close the
-  // pause it opened rather than doing nothing.
-  if (code === 'Escape' || code === 'KeyP' || code === 'KeyX') {
+  // pause it opened rather than doing nothing. The set follows a rebind of pause or spin.
+  if (backCodes(settings.bindings).has(code)) {
     const back = backTarget(screen)
     if (back !== null) show(back)
     return
@@ -643,8 +747,8 @@ function menuKey(code: string): void {
   }
   if (code === 'ArrowUp' || code === 'KeyW' || code === 'PadUp') return moveSelectionBy(-1)
   if (code === 'ArrowDown' || code === 'KeyS' || code === 'PadDown') return moveSelectionBy(1)
-  if (code === 'ArrowLeft' || code === 'KeyA') return adjustVolume(-1)
-  if (code === 'ArrowRight' || code === 'KeyD') return adjustVolume(1)
+  if (code === 'ArrowLeft' || code === 'KeyA') return adjustValue(-1)
+  if (code === 'ArrowRight' || code === 'KeyD') return adjustValue(1)
   if (code === 'Space' || code === 'Enter' || code === 'KeyK') return confirm(menuItems()[selected])
 }
 
@@ -673,20 +777,122 @@ function moveFocusBy(dir: FocusDirection): void {
   audio.play('ui-tick')
 }
 
+/** The action the REBIND row will capture next, and whether it is waiting for a press. */
+let rebindAction: Action = 'echo'
+let capturing = false
+
+/** The settings screen's live values, for its row labels. */
+function settingsView(): SettingsView {
+  return {
+    speed: settings.speed,
+    invincible: settings.assists.invincible,
+    longEcho: settings.assists.longEcho,
+    recharge: settings.assists.recharge,
+    reducedMotion: settings.reducedMotion,
+    rebindAction,
+    capturing,
+  }
+}
+
+/** Write the settings and push the ones the running game reads right now. */
+function applySettings(next: Settings): void {
+  settings = next
+  volumes = next.volumes
+  stepper.setSpeed(next.speed)
+  juice.reducedMotion = next.reducedMotion
+  // The assists are read by the simulation every step; the live sim takes them immediately so a
+  // change made in the pause menu applies to the run in progress.
+  sim.assists = next.assists
+  audio.setVolume('music', next.volumes.music)
+  audio.setVolume('effects', next.volumes.effects)
+  saveSettings(storage(), next)
+}
+
 /**
- * ←/→ move the selected slider one step. On any other row the press does nothing: the settings
- * screen mixes sliders with plain rows, and a left/right there must not move the selection.
+ * ←/→ change the selected row: a slider moves one step, the speed row steps through its four values,
+ * and the rebind row cycles the action it will capture. Any other row ignores the press, so a
+ * left/right on the settings screen never moves the selection.
  */
-function adjustVolume(dir: -1 | 1): void {
+function adjustValue(dir: -1 | 1): void {
   const item = menuItems()[selected]
-  if (!isVolumeRow(item)) return
-  const row = item.id === 'music' ? 'music' : 'effects'
-  const next = nudgeVolume(volumes, row, dir)
-  if (next === volumes) return
-  volumes = next
-  audio.setVolume(row, volumes[row])
-  saveVolumes(storage(), volumes)
-  audio.play('ui-tick')
+  if (item === undefined) return
+  if (isVolumeRow(item)) {
+    const row = item.id === 'music' ? 'music' : 'effects'
+    const next = nudgeVolume(volumes, row, dir)
+    if (next === volumes) return
+    applySettings({ ...settings, volumes: next })
+    audio.play('ui-tick')
+    return
+  }
+  if (item.id === 'speed') {
+    const index = SPEEDS.indexOf(settings.speed)
+    const next = SPEEDS[(index + dir + SPEEDS.length) % SPEEDS.length]
+    if (next === settings.speed) return
+    applySettings({ ...settings, speed: next })
+    audio.play('ui-tick')
+    return
+  }
+  if (item.id === 'rebind') {
+    rebindAction = nextAction(rebindAction)
+    audio.play('ui-tick')
+  }
+}
+
+/**
+ * Confirm a settings row. Returns true when the row was a setting, so the caller stops there — the
+ * screen never changes and no level starts. Speed steps forward on confirm as well as on →, so a
+ * player who only presses space still reaches every value.
+ */
+function applySettingRow(id: MenuItem['id']): boolean {
+  switch (id) {
+    case 'speed': {
+      const index = SPEEDS.indexOf(settings.speed)
+      const next = SPEEDS[(index + 1) % SPEEDS.length]
+      applySettings({ ...settings, speed: next })
+      audio.play('ui-tick')
+      return true
+    }
+    case 'invincible':
+    case 'longEcho':
+    case 'recharge': {
+      const assists = { ...settings.assists, [id]: !settings.assists[id] }
+      applySettings({ ...settings, assists })
+      audio.play('ui-tick')
+      return true
+    }
+    case 'reducedMotion':
+      applySettings({ ...settings, reducedMotion: !settings.reducedMotion })
+      audio.play('ui-tick')
+      return true
+    case 'rebind':
+      capturing = true
+      audio.play('ui-open')
+      return true
+    case 'reset':
+      applySettings(defaultSettings())
+      audio.play('ui-tick')
+      return true
+    default:
+      return false
+  }
+}
+
+/**
+ * Skip the current level: mark it skipped in the save, unlock its successor, and return to the tile
+ * view. No best time is recorded — a skipped level is not cleared — and the level stays skipped
+ * across a reload.
+ */
+function skipLevel(): void {
+  const successor = nextLevelId(currentLevel)
+  let next = markSkipped(save, currentLevel)
+  if (successor !== null) next = unlockLevel(next, successor)
+  if (next !== save) {
+    save = next
+    storeSave(storage(), save)
+  }
+  focusedLevel = successor ?? currentLevel
+  audio.play('ui-close')
+  show('tiles')
 }
 
 /**
@@ -736,13 +942,21 @@ function confirm(item: MenuItem | undefined): void {
     shareRun()
     return
   }
+  // The settings rows edit a value in place and never leave the screen.
+  if (screen === 'settings' && applySettingRow(item.id)) return
+  // Skipping leaves the level and marks the save; it is not a screen transition the model owns.
+  if (item.id === 'skip') {
+    skipLevel()
+    return
+  }
   const outcome = activate(screen, item.id)
   if (outcome.controls) {
     controls.show()
     audio.play('ui-open')
     return
   }
-  // A tile carries the level it starts; every other row leaves the current level alone.
+  // A tile and the results screen's CONTINUE both carry the level they start; every other row leaves
+  // the current level alone.
   if (item.level !== undefined) {
     currentLevel = item.level
     focusedLevel = item.level
@@ -761,10 +975,13 @@ function menuView(): MenuView | null {
     music: volumes.music,
     effects: volumes.effects,
     runSeconds: sim.frames / 60,
-    bestSeconds: save.bestSeconds,
+    bestSeconds: bestTimeFor(save, currentLevel),
     medal: screen === 'results' && runSummary !== null ? runSummary.medal : undefined,
     sections: screen === 'results' && runSummary !== null ? runSummary.sections : [],
-    groups: screen === 'tiles' && !mapMode ? levelGroups : undefined,
+    // A world's last level hands the screen its world, so the clear reads as an ending. Derived
+    // from the catalogue, never a level id: the moment 1-4 ships, 1-3 stops reading as the end.
+    world: screen === 'results' && isLastLevelOfWorld(currentLevel) ? levelSet(currentLevel) : undefined,
+    groups: screen === 'tiles' && !mapMode ? levelGroupsNow() : undefined,
     map: screen === 'tiles' && mapMode ? { nodes: mapNodesNow(), counts: { relics: save.relics, bestTimes: save.bestTimes } } : undefined,
   }
 }
@@ -785,6 +1002,15 @@ window.addEventListener('keydown', (event) => {
     return
   }
 
+  // A rebind row is waiting: the next press becomes that action's key and is not also a game input.
+  if (capturing) {
+    event.preventDefault()
+    capturing = false
+    applySettings({ ...settings, bindings: rebind(settings.bindings, rebindAction, [event.code]) })
+    audio.play('ui-tick')
+    return
+  }
+
   if (event.code === 'KeyH') {
     event.preventDefault()
     controls.show()
@@ -795,6 +1021,14 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'KeyF') {
     event.preventDefault()
     toggleFullscreen()
+    return
+  }
+
+  // E exports the recorded deaths. Only bound when `?record=1` asked for a recorder, so a normal
+  // playthrough never has a key that writes a file.
+  if (event.code === 'KeyE' && deathRecorder !== null) {
+    event.preventDefault()
+    exportDeaths()
     return
   }
 
@@ -818,20 +1052,27 @@ window.addEventListener('keydown', (event) => {
     return
   }
 
-  if (event.code === 'Escape' || event.code === 'KeyP') {
+  if (settings.bindings.pause.includes(event.code)) {
     event.preventDefault()
     releaseAll()
     show('pause')
     return
   }
 
-  if (!GAME_KEYS.has(event.code)) return
+  // R restarts the run; it is a fixed key, not a bindable action.
+  if (event.code === 'KeyR') {
+    event.preventDefault()
+    resetGame()
+    return
+  }
+
+  if (!isGameKey(event.code)) return
   event.preventDefault()
   if (event.repeat) return
-  if (JUMP_KEYS.has(event.code)) edge.jump = true
-  if (event.code === 'KeyC') edge.echo = true
+  const action = actionForCode(settings.bindings, event.code)
+  if (action === 'jump') edge.jump = true
+  if (action === 'echo') edge.echo = true
   held.add(event.code)
-  if (event.code === 'KeyR') resetGame()
 })
 
 window.addEventListener('keyup', (event) => {
@@ -949,6 +1190,8 @@ function frame(now: number): void {
     signShown = true
     showSignHint()
   }
+  // The hint stone's line, up while Pip is near it.
+  updateHintStone(sim)
 
   // Record the run once it is finished: the level's best time, and the next node unlocked, through
   // the map's own completion path — so the map reads them on the next frame and a reload keeps them.
@@ -1019,7 +1262,7 @@ function frame(now: number): void {
     usedBlocks: sim.usedBlocks,
     paused: isPaused(),
     runSeconds: sim.frames / 60,
-    bestSeconds: save.bestSeconds,
+    bestSeconds: bestTimeFor(save, currentLevel),
     tick,
     // A seam-driven step has no stepper phase, so it draws the current state rather than blending
     // back towards the previous one.
@@ -1110,6 +1353,8 @@ interface EchoSkyRunTestApi {
   spawnX(): number
   /** The pad the shell sees, and how many keys it is holding. */
   pad(): { id: string | null; held: number }
+  /** The recorded deaths, or `null` when `?record=1` is absent — the browser check's read of the recorder. */
+  deaths(): readonly DeathEvent[] | null
   /** The debug overlay's state: visibility, each field's rendered value, and the last spawn URL. */
   debug(): { visible: boolean; fields: Record<string, string>; spawnUrl: string | null }
   paused(): boolean
@@ -1132,6 +1377,8 @@ interface EchoSkyRunTestApi {
     sx: number
     sy: number
     dust: number
+    /** Frames left on the refusal cue — nonzero means the "JUMP THEN C" bubble is up. */
+    refusedCue: number
   }
   /** Opaque pixels per parallax layer above and below the haze line. */
   layers(): { name: string; above: number; below: number }[]
@@ -1169,6 +1416,11 @@ interface EchoSkyRunTestApi {
   skyAt(y: number): [number, number, number]
   /** World boxes of what the readability check measures: Pip, the ground under him, enemies, ? blocks, Echoes and their rings. */
   elements(): { name: string; x: number; y: number; w: number; h: number }[]
+  /**
+   * The refusal cue as drawn: its text, whether it is active, and its world box. Null when none is
+   * up. The browser check proves a grounded press raises it and a mid-air press does not.
+   */
+  refusalCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
   /**
    * The sound engine as the browser check sees it: lock state, the `?audiolog=1` trace, the volumes
    * the settings hold and the gains the audio graph holds, the bus levels read before the volume,
@@ -1315,6 +1567,7 @@ const api: EchoSkyRunTestApi = {
       sx: scale.sx,
       sy: scale.sy,
       dust: juice.particles.filter((p) => p.active && p.kind === 'dust').length,
+      refusedCue: juice.refusedCue,
     }
   },
   layers: () => renderer.layerCoverage(),
@@ -1337,6 +1590,7 @@ const api: EchoSkyRunTestApi = {
       ? null
       : { level: challenge.level, frames: challenge.frames, inputs: challenge.inputs, valid: challengeGhost !== null },
   shareUrl: () => lastChallengeUrl,
+  deaths: () => (deathRecorder === null ? null : deathRecorder.events.map((e) => ({ ...e }))),
   cameraX: () => renderer.cameraX,
   cameraY: () => renderer.cameraY,
   drawnCameraX: () => renderer.drawnCameraX,
@@ -1365,7 +1619,13 @@ const api: EchoSkyRunTestApi = {
       out.push({ name: 'echo-ring', x: e.x + (e.w - 13) / 2, y: e.y - ghostH + 1 - 14, w: 13, h: 13 })
     }
     for (const s of fixtureSprites) out.push({ name: s.name, x: s.x, y: s.y, w: s.w, h: s.h })
+    const cue = renderer.refusalCue()
+    if (cue !== null) out.push({ name: 'echo-refused-cue', x: cue.x, y: cue.y, w: cue.w, h: cue.h })
     return out
+  },
+  refusalCue: () => {
+    const cue = renderer.refusalCue()
+    return cue === null ? null : { ...cue, active: juice.refusedCue > 0 }
   },
   skyAt: (y: number) => skyColourAt(y),
   audio: () => ({

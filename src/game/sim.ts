@@ -1,18 +1,22 @@
 import {
   createEchoField,
+  echoLifeFor,
   echoPlatforms,
   placeEcho,
   refreshAirCharges,
   tickEchoes,
   type EchoField,
 } from '../echo/echo.ts'
-import type { Box } from '../physics/collision.ts'
+import { NO_ASSISTS, type Assists } from './assists.ts'
+import { overlapsSolid, type Box } from '../physics/collision.ts'
 import { EPS, MAX_FALL, PLAYER_H, PLAYER_W, TILE } from '../physics/constants.ts'
 import { createPlayer, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
 import {
   CHECKPOINT,
   findDoorSpawns,
   findEnemySpawns,
+  findLatchedDoorSpawns,
+  findHintStoneSpawns,
   findNimbusSpawns,
   findPistonSpawns,
   findSecretSwitchSpawns,
@@ -64,11 +68,13 @@ import {
   pistonBox,
   pistonCrushing,
   pistonSolid,
+  windmillBladeHits,
   windmillHubBox,
   type BoxOut,
   type PropField,
 } from './props.ts'
-import { closedDoors, createDoor, createSwitch, createSwitchField, stepSwitches, type SwitchField } from './switches.ts'
+import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type SwitchField } from './switches.ts'
+import type { DeathCause } from './death-record.ts'
 
 export interface SimInput extends PlayerInput {
   /** The Echo key went down this frame. */
@@ -84,6 +90,10 @@ export interface SimState {
   readonly sign: { x: number; y: number } | null
   /** Set the first time Pip walks past the sign; the shell shows its hint once. */
   signSeen: boolean
+  /** The hint stone, or null. Its `?` floats one tile above the cell it is written in. */
+  readonly hintStone: { x: number; y: number } | null
+  /** Set the first time Pip jumps into the hint stone's `?`; the shell shows its hint while he is near. */
+  hintSeen: boolean
   /** Where a death puts Pip back: the level start until the checkpoint is touched. */
   respawn: { x: number; y: number }
   player: PlayerState
@@ -122,8 +132,18 @@ export interface SimState {
   frames: number
   /** Deaths this run — the tally shows it, and a test asserts the respawn happened. */
   deaths: number
+  /**
+   * How the most recent death happened, for the opt-in recorder. Observation only: nothing reads it
+   * back into the step, so it changes no physics and the golden replay is unaffected.
+   */
+  lastDeath: DeathCause | null
   /** Consecutive stomps without landing. Resets on any landing, including on an Echo. */
   combo: number
+  /**
+   * The assists this run plays with. Passed in at creation and read by the damage path and the echo
+   * rules; nothing here reads storage, so the simulation stays pure.
+   */
+  assists: Assists
   score: number
   /**
    * The enemies stomped in the last step — the renderer's squash and hit-stop read it. The same
@@ -158,7 +178,21 @@ function playerBox(p: PlayerState): Box {
 }
 
 function overlapsTile(p: PlayerState, tile: { x: number; y: number }): boolean {
-  return p.x + PLAYER_W > tile.x && p.x < tile.x + TILE && p.y + p.h > tile.y && p.y < tile.y + TILE
+  return overlapsCell(p, tile.x, tile.y)
+}
+
+/**
+ * True when the player's box overlaps the tile's column in x, at any height. The checkpoint claims on
+ * this rather than on `overlapsCell`: a player who jumps over the flag or passes on a lower route
+ * still passes the respawn they can see, so it must claim (operator decision 2026-11-29).
+ */
+function overlapsColumn(p: PlayerState, tile: { x: number }): boolean {
+  return p.x + PLAYER_W > tile.x && p.x < tile.x + TILE
+}
+
+/** True when the player's box overlaps the tile at (x, y). Allocation-free, for the fixed step. */
+function overlapsCell(p: PlayerState, x: number, y: number): boolean {
+  return p.x + PLAYER_W > x && p.x < x + TILE && p.y + p.h > y && p.y < y + TILE
 }
 
 /**
@@ -183,7 +217,7 @@ function blockKey(col: number, row: number): string {
  * Build the state for a level. Throws when the level has no spawn or no goal tile — a silent
  * fallback spawn would present an authoring mistake as a physics bug.
  */
-export function createSim(map: TileMap): SimState {
+export function createSim(map: TileMap, assists: Assists = NO_ASSISTS): SimState {
   const spawn = findTile(map, SPAWN)
   if (spawn === null) throw new Error('level has no spawn tile')
   const goal = findTile(map, GOAL)
@@ -200,6 +234,10 @@ export function createSim(map: TileMap): SimState {
   }
   for (const spawnPoint of findDoorSpawns(map)) {
     switches.doors.push(createDoor(spawnPoint.x, spawnPoint.y))
+  }
+  // Latching doors are the same 3-tile box; the only difference is the flag `stepSwitches` reads.
+  for (const spawnPoint of findLatchedDoorSpawns(map)) {
+    switches.doors.push(createDoor(spawnPoint.x, spawnPoint.y, DOOR_W, DOOR_H, true))
   }
 
   // The secret switches are their own list: they do not hold a door, they latch once and open a
@@ -220,6 +258,8 @@ export function createSim(map: TileMap): SimState {
     checkpoint: findTile(map, CHECKPOINT),
     sign: findTile(map, SIGN),
     signSeen: false,
+    hintStone: findHintStoneSpawns(map)[0] ?? null,
+    hintSeen: false,
     respawn: { x: spawn.x, y: spawn.y },
     player: createPlayer(spawn.x, spawn.y, heightOf('small')),
     field: createEchoField(),
@@ -238,7 +278,9 @@ export function createSim(map: TileMap): SimState {
     goalReached: false,
     frames: 0,
     deaths: 0,
+    lastDeath: null,
     combo: 0,
+    assists,
     score: 0,
     stomped: NO_STOMPS,
   }
@@ -261,10 +303,25 @@ export function respawnPlayer(sim: SimState): void {
 /** Grow or shrink Pip, keeping his feet where they are. */
 function setTier(sim: SimState, tier: PowerTier): void {
   const oldH = sim.player.h
+  const oldY = sim.player.y
   const newH = heightOf(tier)
   if (newH === oldH) return
-  sim.player.y = yAfterResize(sim.player.y, oldH, newH)
+
+  // Growing moves the head up, and under a low ceiling that would wedge it inside a solid — a soft-lock
+  // the fuzz check exists to catch. Slide down until the box is clear; if the floor leaves no room to
+  // grow, stay in the old tier rather than trap Pip inside the level.
+  sim.player.y = yAfterResize(oldY, oldH, newH)
   sim.player.h = newH
+  let slid = 0
+  while (slid <= newH && overlapsSolid(playerBox(sim.player), sim.map)) {
+    sim.player.y += 1
+    slid += 1
+  }
+  if (overlapsSolid(playerBox(sim.player), sim.map)) {
+    sim.player.y = oldY
+    sim.player.h = oldH
+    return
+  }
   sim.power = tier
 }
 
@@ -326,6 +383,21 @@ function crushedByPiston(sim: SimState): boolean {
 }
 
 /**
+ * True when the player is inside a windmill's spinning blade — the spec's hazard on contact. The hub
+ * is solid ground and `windmillBladeHits` excludes it, so only the sweeping blades hurt.
+ */
+function hitByWindmillBlade(sim: SimState): boolean {
+  const props = sim.props.props
+  const player = playerBox(sim.player)
+  for (let i = 0; i < props.length; i++) {
+    const p = props[i]
+    if (p.kind !== 'windmill') continue
+    if (windmillBladeHits(p, sim.frames, player)) return true
+  }
+  return false
+}
+
+/**
  * One fixed step of the whole game. Deterministic, not pure: it mutates `sim` in place. Same state
  * plus the same input sequence gives the same result, which is what lets the level's own test and
  * the browser drive the identical simulation.
@@ -341,7 +413,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.frames += 1
 
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
-  if (input.echoPressed) placeEcho(sim.field, playerBox(sim.player), map)
+  if (input.echoPressed) placeEcho(sim.field, playerBox(sim.player), map, echoLifeFor(sim.assists.longEcho))
 
   // A closed door is solid, and so is a prop that is solid this frame — a piston while extended
   // or a windmill hub. The door state is the switch result from the previous step — the state the
@@ -390,8 +462,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
   }
 
   // --- damage: a hit while mounted throws Pip off Nimbus (no damage to Pip); otherwise Super drops
-  // to Small and Small is death. Invincibility swallows both.
-  if (sim.invuln === 0 && (events.hit || crushedByPiston(sim))) {
+  // to Small and Small is death. Invincibility swallows both. A windmill blade is a hazard on
+  // contact, so it joins the enemy hit and the crushing piston on this same path.
+  // The invincibility assist short-circuits the whole damage path: no death, no respawn, no tier
+  // drop. The hit-invincibility window below is a different thing — it is what the build shipped.
+  if (!sim.assists.invincible && sim.invuln === 0 && (events.hit || crushedByPiston(sim) || hitByWindmillBlade(sim))) {
     if (sim.nimbus.mounted) {
       throwOff(sim.nimbus)
       sim.player.vy = -STOMP_BOUNCE
@@ -399,6 +474,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     } else {
       const hit = applyHit(sim.power)
       if (hit.died) {
+        sim.lastDeath = 'hazard'
         sim.deaths += 1
         respawnPlayer(sim)
       } else {
@@ -412,29 +488,43 @@ export function stepSim(sim: SimState, input: SimInput): void {
   stepNimbus(sim.nimbus)
   tickEchoes(sim.field)
   stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field))
-  refreshAirCharges(sim.field, playerBox(sim.player), map, echoPlatforms(sim.field))
+  refreshAirCharges(sim.field, playerBox(sim.player), map, echoPlatforms(sim.field), sim.assists.recharge)
 
   // The checkpoint claims the respawn point the first time Pip reaches it, keeps it thereafter, and
   // grants Super if he is still Small — the spec's rule, so the second half of the level is played
   // with the tier the first half earned.
-  if (sim.checkpoint !== null && overlapsTile(sim.player, sim.checkpoint)) {
+  // Operator decision 2026-11-29: a checkpoint claims when the player passes its column, at any
+  // height — jumping over it or taking a lower route must not lose the respawn they visibly passed.
+  if (sim.checkpoint !== null && overlapsColumn(sim.player, sim.checkpoint)) {
     // Assign only when the point actually moves: standing on the checkpoint runs this every frame,
     // and a fresh object each frame would break the zero-allocation budget.
     if (sim.respawn.x !== sim.checkpoint.x || sim.respawn.y !== sim.checkpoint.y) {
       sim.respawn = { x: sim.checkpoint.x, y: sim.checkpoint.y }
     }
-    if (sim.power === 'small') setTier(sim, 'super')
+    // The tier is still earned by reaching the flag itself: growing mid-air on a jump-over would
+    // change the jump geometry the golden replay pins, so the Super grant keeps its tile test.
+    if (sim.power === 'small' && overlapsTile(sim.player, sim.checkpoint)) setTier(sim, 'super')
   }
 
   // A pit kills regardless of tier, and puts Pip back with no key press — on the same frame, which
   // is what makes the 300 ms bound trivially true.
   if (sim.player.y > map.rows * TILE) {
+    sim.lastDeath = 'pit'
     sim.deaths += 1
     respawnPlayer(sim)
   }
 
   // The sign teaches the Echo just before the gap that needs it, once per run.
   if (sim.sign !== null && overlapsTile(sim.player, sim.sign)) sim.signSeen = true
+
+  // The hint stone teaches by being played: jumping into the `?` above it sets the latch, and the
+  // shell keeps its one line up while Pip stays near. The stone is off the running line, so the
+  // autopilot never touches it and nothing here can gate a clear.
+  if (sim.hintStone !== null && !sim.hintSeen) {
+    // Only the `?` cell counts, never the stone's own cell: a player standing beside the stone
+    // already overlaps its cell, so including it would make the hint fire for walking past.
+    if (overlapsCell(sim.player, sim.hintStone.x, sim.hintStone.y - TILE)) sim.hintSeen = true
+  }
 
   // A secret switch latches on the first touch and never clears. It is not the Echo switch: it does
   // not hold a door, and the shell reads the latch once to unlock the secret level on the map. The

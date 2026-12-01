@@ -96,6 +96,8 @@ export const OVERLAY_TEXT = {
   settingsHint: '< >: VOLUME · ESC / B: BACK',
   /** Results: the run's time, the best time, the medal and the per-section splits, then the two ways on. */
   clear: 'LEVEL CLEAR',
+  /** Results on a world's last level: the clear finished a world, not just another level. */
+  worldClear: 'WORLD CLEAR',
   time: 'TIME',
   best: 'BEST',
   noBest: 'BEST --',

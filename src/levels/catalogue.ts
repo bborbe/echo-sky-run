@@ -44,6 +44,18 @@ export interface LevelMeta {
   readonly role: LevelRole
   /** The set piece the tile view's thumbnail is framed on. */
   readonly hero: HeroSpot
+  /**
+   * What the level's sign teaches, when that is not the Echo's platform use. 1-1's sign teaches the
+   * mid-air platform (`ECHO_HINT`), which is the wrong lesson in a level whose Echo holds a switch:
+   * a player who reads it tries to jump on the Echo and never learns to leave it on the plate.
+   */
+  readonly hint?: string
+  /**
+   * The x boundaries the results screen splits the level's run at, in pixels. Declared by the level
+   * module itself — 1-2 and 1-3 derive it from their beat tables — so the results screen reads it
+   * from the catalogue and a new level needs no edit to `main.ts`.
+   */
+  readonly sectionBounds?: readonly number[]
 }
 
 export interface LevelEntry extends LevelMeta {
@@ -65,8 +77,33 @@ export const LEVEL_CATALOGUE: readonly LevelEntry[] = Object.values(modules)
   .map((module) => ({ ...module.LEVEL_META, rows: module.LEVEL_ROWS }))
   .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
 
-export function findLevel(id: string): LevelEntry | undefined {
-  return LEVEL_CATALOGUE.find((level) => level.id === id)
+export function findLevel(id: string, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): LevelEntry | undefined {
+  return levels.find((level) => level.id === id)
+}
+
+/** The set `id` belongs to, or undefined when the catalogue does not hold it. */
+export function levelSet(id: string, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): string | undefined {
+  return findLevel(id, levels)?.set
+}
+
+/**
+ * True when `id` is the last level of its own set in the catalogue — the level whose clear finishes
+ * that world. The results screen reads it to give a world's last level a different outcome.
+ *
+ * Derived from `groupBySet`, never a hardcoded id: 1-3 is the last built level of `WORLD 1` today,
+ * and 1-4 takes over the moment its module exists, with no edit here. The catalogue is the right
+ * source where the world path is not: `WORLD1_PATH` lists unbuilt 1-4, so keying on it would keep
+ * 1-3 reading as unfinished until 1-4 ships — exactly the complaint this predicate answers.
+ *
+ * A `secret` level never counts, because a world ends on its last linear level: the secret branch
+ * (`1-S`) is a side door, and clearing it must not read as finishing the world.
+ */
+export function isLastLevelOfWorld(id: string, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): boolean {
+  const set = levelSet(id, levels)
+  if (set === undefined) return false
+  const group = groupBySet(levels).find((entry) => entry.set === set)
+  const linear = group?.levels.filter((level) => level.role !== 'secret') ?? []
+  return linear.length > 0 && linear[linear.length - 1].id === id
 }
 
 /** One set's levels, in catalogue order. */
@@ -106,6 +143,22 @@ export function tileItems(
     level: level.id,
     ...(unlocked(level.id) ? {} : { locked: true }),
   }))
+}
+
+/** One set's rows on the tile view: its heading and the tiles drawn under it. */
+export interface TileGroup {
+  readonly set: string
+  readonly items: readonly MenuItem[]
+}
+
+/**
+ * The tile view's rows, grouped under their set headings, with `unlocked` deciding each tile's lock
+ * flag. A function, not a constant, on purpose: clearing a level writes an unlock mid-session, so the
+ * grid has to be resolved against the current save on every read — the same hazard `mapNodes` solves
+ * for the overworld by being called per frame rather than once at load.
+ */
+export function tileGroups(unlocked: (levelId: string) => boolean = () => true): readonly TileGroup[] {
+  return groupBySet().map((group) => ({ set: group.set, items: tileItems(group.levels, unlocked) }))
 }
 
 /** The index of `levelId` in `items`, or 0 when it is absent — the focus to restore on return. */
