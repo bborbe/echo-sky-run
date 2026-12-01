@@ -93,7 +93,7 @@ try {
   }))
   check(title.menu?.screen === 'tiles', 'the game lands on the tile view', JSON.stringify(title.menu))
   check(
-    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3']),
+    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4']),
     'the tile view lists the shipped levels',
     JSON.stringify(title.menu?.items),
   )
@@ -2168,23 +2168,24 @@ try {
   )
 
   // An unlocked level with no module reads NOT BUILT YET, and confirming it is a no-op.
-  // 1-4, not 1-3: 1-3 ships a level module, so it is built now.
+  // 1-S, not 1-4: 1-4 ships a level module now, so the only unbuilt node is the secret level.
   await page.evaluate(() =>
     localStorage.setItem(
       'echo-sky-run.v1',
-      JSON.stringify({ version: 2, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '1-3', '1-4'], relics: {}, bestTimes: {} }),
+      JSON.stringify({ version: 2, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-S'], relics: {}, bestTimes: {} }),
     ),
   )
   await page.goto(MAP_URL, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-4 ')))
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-S ')))
   const unbuiltLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(
-    unbuiltLines.includes('1-4 NOT BUILT YET'),
+    unbuiltLines.includes('1-S NOT BUILT YET'),
     'an unlocked level with no module reads NOT BUILT YET',
     JSON.stringify(unbuiltLines),
   )
-  // Focus starts on 1-1, so 1-4 is three nodes along the path.
+  // Focus starts on 1-1; 1-S is the fifth node, four steps along the order.
+  await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
