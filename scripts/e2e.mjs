@@ -1064,10 +1064,23 @@ try {
     menu: window.__echoSkyRun.menu(),
     lines: window.__echoSkyRun.overlayLines(),
   }))
+  const settingsItems = [
+    'MUSIC',
+    'EFFECTS',
+    'SPEED 100%',
+    'INVINCIBLE OFF',
+    'ECHO LIFE NORMAL',
+    'RECHARGE OFF',
+    'REDUCED MOTION OFF',
+    'REBIND ECHO',
+    'RESET DEFAULTS',
+    'CONTROLS',
+    'BACK',
+  ]
   check(
     settingsScreen.screen === 'settings' &&
-      JSON.stringify(settingsScreen.menu?.items) === JSON.stringify(['MUSIC', 'EFFECTS', 'CONTROLS', 'BACK']),
-    'SETTINGS opens the settings screen with both sliders, the card and back',
+      JSON.stringify(settingsScreen.menu?.items) === JSON.stringify(settingsItems),
+    'SETTINGS opens the settings screen with both sliders, every accessibility row and back',
     JSON.stringify(settingsScreen),
   )
   // The sliders draw as `MUSIC 50` / `EFFECTS 80`, the same lines the reload check reads.
@@ -1075,6 +1088,55 @@ try {
     settingsScreen.lines.some((l) => l.startsWith('MUSIC ')) && settingsScreen.lines.some((l) => l.startsWith('EFFECTS ')),
     'the settings screen draws both volume bars',
     JSON.stringify(settingsScreen.lines),
+  )
+
+  // The accessibility rows act: SPEED steps to 70 % and back, INVINCIBLE toggles on, and the pause
+  // menu then offers SKIP LEVEL. RESET DEFAULTS puts every one of them back.
+  const settingsItemsNow = () => page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
+  const settingsFrame = () =>
+    page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+
+  await page.keyboard.press('ArrowDown') // EFFECTS
+  await page.keyboard.press('ArrowDown') // SPEED
+  await page.keyboard.press('ArrowRight')
+  await settingsFrame()
+  const speedDown = await settingsItemsNow()
+  check(
+    speedDown.includes('SPEED 70%'),
+    'the SPEED row steps to 70 % on the right arrow',
+    JSON.stringify(speedDown),
+  )
+  await page.keyboard.press('ArrowLeft')
+  await settingsFrame()
+  check((await settingsItemsNow()).includes('SPEED 100%'), 'the SPEED row steps back to 100 %')
+
+  await page.keyboard.press('ArrowDown') // INVINCIBLE
+  await page.keyboard.press('Space')
+  await settingsFrame()
+  check((await settingsItemsNow()).includes('INVINCIBLE ON'), 'the INVINCIBLE row toggles on')
+
+  await page.keyboard.press('Escape') // back to the pause
+  const pauseWithAssist = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
+  check(
+    pauseWithAssist[0] === 'SKIP LEVEL',
+    'the pause menu leads with SKIP LEVEL while the assist is on',
+    JSON.stringify(pauseWithAssist),
+  )
+
+  // Back into the settings and reset everything, so the rest of the run plays the default game.
+  await page.keyboard.press('ArrowDown') // RESUME
+  await page.keyboard.press('ArrowDown') // RESTART
+  await page.keyboard.press('ArrowDown') // SETTINGS
+  await page.keyboard.press('Space')
+  await settingsFrame()
+  for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowDown') // RESET DEFAULTS
+  await page.keyboard.press('Space')
+  await settingsFrame()
+  const resetItems = await settingsItemsNow()
+  check(
+    resetItems.includes('SPEED 100%') && resetItems.includes('INVINCIBLE OFF'),
+    'RESET DEFAULTS puts the accessibility rows back to their safe values',
+    JSON.stringify(resetItems),
   )
 
   // The card must not sit on top of the settings panel: opening it clears the canvas panel (no

@@ -9,6 +9,7 @@ import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { echoLifeFor, placeEcho } from './echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './game/sim.ts'
+import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
 import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_ECHO_AT_X } from './levels/level1-1.level.ts'
@@ -680,7 +681,7 @@ function continueTarget(): string | undefined {
 function menuItems(): readonly MenuItem[] {
   if (screen === 'tiles') return tileScreenItems()
   if (screen === 'results') return menuFor('results', tilesNow(), { next: continueTarget() })
-  return menuFor(screen, tilesNow(), { assistSkip: settings.assists.skip, settings: settingsView() })
+  return menuFor(screen, tilesNow(), { assistSkip: anyAssist(settings.assists), settings: settingsView() })
 }
 
 /**
