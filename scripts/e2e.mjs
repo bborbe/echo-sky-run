@@ -1115,6 +1115,40 @@ try {
   await settingsFrame()
   check((await settingsItemsNow()).includes('INVINCIBLE ON'), 'the INVINCIBLE row toggles on')
 
+  await page.keyboard.press('ArrowDown') // ECHO LIFE
+  await page.keyboard.press('Space')
+  await settingsFrame()
+  check((await settingsItemsNow()).includes('ECHO LIFE LONG'), 'the ECHO LIFE row toggles to LONG')
+  await page.keyboard.press('Space')
+  await settingsFrame()
+  check((await settingsItemsNow()).includes('ECHO LIFE NORMAL'), 'the ECHO LIFE row toggles back')
+
+  await page.keyboard.press('ArrowDown') // RECHARGE
+  await page.keyboard.press('Space')
+  await settingsFrame()
+  check((await settingsItemsNow()).includes('RECHARGE ON'), 'the RECHARGE row toggles on')
+
+  await page.keyboard.press('ArrowDown') // REDUCED MOTION
+  await page.keyboard.press('Space')
+  await settingsFrame()
+  check((await settingsItemsNow()).includes('REDUCED MOTION ON'), 'the REDUCED MOTION row toggles on')
+
+  await page.keyboard.press('ArrowDown') // REBIND
+  await page.keyboard.press('Space')
+  await settingsFrame()
+  check(
+    (await settingsItemsNow()).includes('PRESS A KEY'),
+    'the REBIND row waits for the next press',
+  )
+  await page.keyboard.press('q')
+  await settingsFrame()
+  const afterRebind = await settingsItemsNow()
+  check(
+    afterRebind.includes('REBIND ECHO') && !afterRebind.includes('PRESS A KEY'),
+    'a press commits the rebind and leaves the capture',
+    JSON.stringify(afterRebind),
+  )
+
   await page.keyboard.press('Escape') // back to the pause
   const pauseWithAssist = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
   check(

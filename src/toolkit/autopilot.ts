@@ -9,6 +9,7 @@
  */
 
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import type { Assists } from '../game/assists.ts'
 import { CHASER_RANGE } from '../game/enemies.ts'
 import { pistonExtension } from '../game/props.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
@@ -62,6 +63,11 @@ export interface AutopilotOptions {
    * a route rather than "hold the sprint key". Absent means `sprint` decides every frame.
    */
   readonly sprintPlan?: (x: number) => boolean
+  /**
+   * The assists the run plays with. Defaults to none. A run with every assist on must still clear,
+   * which is what proves an assist never blocks completion.
+   */
+  readonly assists?: Assists
   /**
    * Whether a Chaser-Bot on Pip's tail makes the autopilot place a decoy Echo. Defaults to `true`.
    * The no-Echo control sets it `false` so the same room can be run both ways.
@@ -220,7 +226,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
   requireEchoAnswer(profile)
 
   const map = profileMap(profile)
-  const sim = createSim(map)
+  const sim = createSim(map, options.assists)
   const viewport = options.viewport ?? TOOLKIT_VIEWPORT
   const echoAtX = options.echoAtX !== undefined ? options.echoAtX : profile.echoAtX
   const maxFrames = options.maxFrames ?? MAX_FRAMES
