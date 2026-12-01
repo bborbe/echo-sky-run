@@ -25,6 +25,7 @@ export type MenuId =
   | 'retry'
   | 'share'
   | 'menu'
+  | 'skip'
 
 export interface MenuItem {
   readonly id: MenuId
@@ -78,6 +79,11 @@ export interface MenuContext {
    * keeps the row off the last level and off a successor the save has not reached.
    */
   readonly next?: string
+  /**
+   * True when the skip-a-level assist is on. The pause menu then leads with a SKIP LEVEL row, which
+   * marks the level skipped and returns to the tile view with its successor unlocked.
+   */
+  readonly assistSkip?: boolean
 }
 
 /**
@@ -90,10 +96,13 @@ function resultsRows(next: string | undefined): readonly MenuItem[] {
   return [{ id: 'continue', label: 'CONTINUE', level: next }, ...MENUS.results]
 }
 
+/** The skip-a-level row, offered only when the assist is on. */
+const SKIP_ROW: MenuItem = { id: 'skip', label: 'SKIP LEVEL' }
+
 /**
  * The rows a screen shows. `tiles` returns the catalogue's rows, supplied by the shell; every other
  * screen reads its static `MENUS` entry, and the results screen additionally takes the level it may
- * continue into.
+ * continue into. The pause menu leads with SKIP LEVEL only when the assist is on.
  */
 export function menuFor(
   screen: GameScreen,
@@ -103,6 +112,7 @@ export function menuFor(
   if (screen === 'level') return NO_ITEMS
   if (screen === 'tiles') return tiles
   if (screen === 'results') return resultsRows(context.next)
+  if (screen === 'pause' && context.assistSkip === true) return [SKIP_ROW, ...MENUS.pause]
   return MENUS[screen]
 }
 
@@ -227,6 +237,9 @@ export function activate(screen: GameScreen, id: MenuId): Activation {
       return { screen: 'pause', restart: false, controls: false }
     case 'menu':
       return { screen: 'tiles', restart: true, controls: false }
+    case 'skip':
+      // Skipping leaves the level for the tile view; the shell marks the save skipped on the way.
+      return { screen: 'tiles', restart: false, controls: false }
     case 'controls':
       return { screen, restart: false, controls: true }
     case 'share':

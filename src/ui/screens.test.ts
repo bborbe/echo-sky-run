@@ -255,3 +255,20 @@ describe('tile scroll', () => {
     expect(scrollToRow(ROWS, 0, 0)).toBe(0)
   })
 })
+
+describe('the skip-a-level row', () => {
+  it('is absent from the pause menu unless the assist is on', () => {
+    const rows = menuFor('pause', [], {})
+    expect(rows.some((row) => row.id === 'skip')).toBe(false)
+  })
+
+  it('leads the pause menu when the assist is on', () => {
+    const rows = menuFor('pause', [], { assistSkip: true })
+    expect(rows[0].id).toBe('skip')
+    expect(rows.map((row) => row.id)).toEqual(['skip', 'resume', 'restart', 'settings', 'menu'])
+  })
+
+  it('returns to the tile view without restarting the level', () => {
+    expect(activate('pause', 'skip')).toEqual({ screen: 'tiles', restart: false, controls: false })
+  })
+})
