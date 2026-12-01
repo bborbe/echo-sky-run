@@ -74,6 +74,7 @@ import {
   type PropField,
 } from './props.ts'
 import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type SwitchField } from './switches.ts'
+import type { DeathCause } from './death-record.ts'
 
 export interface SimInput extends PlayerInput {
   /** The Echo key went down this frame. */
@@ -131,6 +132,11 @@ export interface SimState {
   frames: number
   /** Deaths this run — the tally shows it, and a test asserts the respawn happened. */
   deaths: number
+  /**
+   * How the most recent death happened, for the opt-in recorder. Observation only: nothing reads it
+   * back into the step, so it changes no physics and the golden replay is unaffected.
+   */
+  lastDeath: DeathCause | null
   /** Consecutive stomps without landing. Resets on any landing, including on an Echo. */
   combo: number
   /**
@@ -272,6 +278,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS): SimState
     goalReached: false,
     frames: 0,
     deaths: 0,
+    lastDeath: null,
     combo: 0,
     assists,
     score: 0,
@@ -467,6 +474,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     } else {
       const hit = applyHit(sim.power)
       if (hit.died) {
+        sim.lastDeath = 'hazard'
         sim.deaths += 1
         respawnPlayer(sim)
       } else {
@@ -501,6 +509,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // A pit kills regardless of tier, and puts Pip back with no key press — on the same frame, which
   // is what makes the 300 ms bound trivially true.
   if (sim.player.y > map.rows * TILE) {
+    sim.lastDeath = 'pit'
     sim.deaths += 1
     respawnPlayer(sim)
   }
