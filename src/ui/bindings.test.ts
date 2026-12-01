@@ -7,6 +7,7 @@ import {
   bindingsEqual,
   DEFAULT_BINDINGS,
   isHeld,
+  nextAction,
   rebind,
   sanitizeBindings,
 } from './bindings.ts'
@@ -70,6 +71,17 @@ describe('rebinding', () => {
     expect(bound).not.toBe(DEFAULT_BINDINGS)
     expect(bindingsEqual(bound, DEFAULT_BINDINGS)).toBe(false)
     expect(bindingsEqual(DEFAULT_BINDINGS, DEFAULT_BINDINGS)).toBe(true)
+  })
+
+  it('cycles through every action and wraps, so the rebind row reaches them all', () => {
+    let action = ACTIONS[0]
+    const seen = new Set<string>()
+    for (let i = 0; i < ACTIONS.length; i++) {
+      seen.add(action)
+      action = nextAction(action)
+    }
+    expect(seen.size).toBe(ACTIONS.length)
+    expect(action).toBe(ACTIONS[0])
   })
 })
 

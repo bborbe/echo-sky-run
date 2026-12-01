@@ -66,6 +66,12 @@ export function rebind(bindings: Bindings, action: Action, codes: readonly strin
   return { ...bindings, [action]: [...codes] }
 }
 
+/** The next action in `ACTIONS` order, wrapping — what the rebind row cycles through. */
+export function nextAction(action: Action): Action {
+  const index = ACTIONS.indexOf(action)
+  return ACTIONS[(index + 1) % ACTIONS.length]
+}
+
 /**
  * The stored bindings, field by field. A malformed action falls back to its default rather than
  * bricking the whole table — the same tolerant shape the volume settings use.
