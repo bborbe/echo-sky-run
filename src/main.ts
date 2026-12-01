@@ -9,6 +9,7 @@ import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { ECHO_LIFE_F, placeEcho } from './echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './game/sim.ts'
+import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { medalFor } from './game/medals.ts'
 import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_ECHO_AT_X } from './levels/level1-1.level.ts'
@@ -134,6 +135,15 @@ let volumes: Volumes = audio.volumes()
  * and skips the tile view — a camera-lead dial that opened on the menu would never step the camera.
  */
 const debugEntry = ['level', 'x', 'y', 'echo', 'freeze', 'autopilot', 'lead', 'fixture', 'challenge'].some((key) => params.has(key))
+/**
+ * `?record=1` turns on the local death recorder — an in-memory buffer of deaths, exported by a key
+ * press and never sent anywhere. Off by default: the factory returns `null` when the flag is absent,
+ * so no buffer exists and the per-step path is one null-check.
+ *
+ * `record` is deliberately NOT in `debugEntry`: adding it there would force the level screen for a
+ * URL that only wants to carry a flag, and `?record=1` on its own has nothing to record.
+ */
+const deathRecorder = createDeathRecorder(params.get('record') === '1')
 let screen: GameScreen = debugEntry ? 'level' : 'tiles'
 /** `?map=1` shows the overworld map instead of the catalogue grid on the tile screen. */
 const mapMode = params.get('map') === '1'
@@ -372,6 +382,25 @@ function showToast(message: string, ms = 4000): void {
 if (challengeParseError !== null) showToast(`CHALLENGE REJECTED: ${challengeParseError}`, 7000)
 
 /**
+ * Download the recorded deaths as a file. The module serialises; this is the only place that touches
+ * a Blob and an object URL, which keeps `src/game/death-record.ts` DOM-free and unit-testable.
+ *
+ * Nothing is sent anywhere: the URL is a `blob:` handle to an in-memory string, revoked as soon as
+ * the click is dispatched.
+ */
+function exportDeaths(): void {
+  if (deathRecorder === null) return
+  const blob = new Blob([deathRecorder.serialise()], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `echo-sky-run-deaths-${currentLevel}.json`
+  link.click()
+  URL.revokeObjectURL(url)
+  showToast(`DEATHS EXPORTED: ${deathRecorder.events.length}`, 4000)
+}
+
+/**
  * A `?level=1-1&x=&y=` URL starts Pip where it says, which is what the debug overlay's P copies.
  * Read once: a spawn is a property of the page load, not something a run changes.
  */
@@ -491,6 +520,17 @@ function advance(input: SimInput): void {
     blockHit = { col, row }
   }
   const died = sim.deaths > deathsBefore
+  // The recorder reads the box captured *before* the step: `respawnPlayer` moves Pip to the
+  // checkpoint in place, so `sim.player` after the step is the respawn point, not the death site.
+  if (died && deathRecorder !== null) {
+    deathRecorder.record({
+      level: currentLevel,
+      x: deathBox.x,
+      y: deathBox.y,
+      cause: sim.lastDeath ?? 'hazard',
+      frame: sim.frames,
+    })
+  }
   const facts: StepFacts = {
     inputDir,
     grounded: p.grounded,
@@ -851,6 +891,14 @@ window.addEventListener('keydown', (event) => {
     return
   }
 
+  // E exports the recorded deaths. Only bound when `?record=1` asked for a recorder, so a normal
+  // playthrough never has a key that writes a file.
+  if (event.code === 'KeyE' && deathRecorder !== null) {
+    event.preventDefault()
+    exportDeaths()
+    return
+  }
+
   // Esc leaves fullscreen natively. Swallowing that same keydown as a pause would make one press
   // do two things, so a press inside the exit grace window is left to the browser.
   if (event.code === 'Escape' && escapeLeavesFullscreen(document.fullscreenElement !== null, performance.now())) {
@@ -1165,6 +1213,8 @@ interface EchoSkyRunTestApi {
   spawnX(): number
   /** The pad the shell sees, and how many keys it is holding. */
   pad(): { id: string | null; held: number }
+  /** The recorded deaths, or `null` when `?record=1` is absent — the browser check's read of the recorder. */
+  deaths(): readonly DeathEvent[] | null
   /** The debug overlay's state: visibility, each field's rendered value, and the last spawn URL. */
   debug(): { visible: boolean; fields: Record<string, string>; spawnUrl: string | null }
   paused(): boolean
@@ -1400,6 +1450,7 @@ const api: EchoSkyRunTestApi = {
       ? null
       : { level: challenge.level, frames: challenge.frames, inputs: challenge.inputs, valid: challengeGhost !== null },
   shareUrl: () => lastChallengeUrl,
+  deaths: () => (deathRecorder === null ? null : deathRecorder.events.map((e) => ({ ...e }))),
   cameraX: () => renderer.cameraX,
   cameraY: () => renderer.cameraY,
   drawnCameraX: () => renderer.drawnCameraX,

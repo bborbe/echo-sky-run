@@ -8,6 +8,7 @@
 //
 // The browser is launched muted: audio on the operator's speakers is a defect, not noise.
 
+import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
@@ -2532,6 +2533,52 @@ try {
     'the world-complete screen keeps the three existing exits',
     JSON.stringify(worldClear.menu),
   )
+
+  // ---- the opt-in death recorder: ?record=1 buffers a real death and exports it as a file -------
+  // Both halves of the contract, in a real browser. On: a death through the real fixed step lands in
+  // the buffer and E writes a file whose contents match it. Off: the same level with no flag has no
+  // recorder at all.
+  //
+  // The death is a real one — Pip is spawned over 1-2's first pit (columns 34–36) at the level's own
+  // ground height, so he falls in and the pit kill the simulation already performs does the rest. No
+  // probe sets `deaths`, and nothing here writes the exported file by hand.
+  await page.goto(`${URL}?level=1-2`)
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
+  const groundY = await page.evaluate(() => window.__echoSkyRun.state().y)
+
+  await page.goto(`${URL}?level=1-2&record=1&x=560&y=${groundY}`)
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
+  const recorderStart = await page.evaluate(() => window.__echoSkyRun.deaths())
+  check(Array.isArray(recorderStart) && recorderStart.length === 0, 'with ?record=1 the recorder starts empty', JSON.stringify(recorderStart))
+
+  await page.waitForFunction(() => (window.__echoSkyRun.deaths() ?? []).length > 0, null, { timeout: 8000 })
+  const buffered = await page.evaluate(() => window.__echoSkyRun.deaths())
+  const firstDeath = buffered[0]
+  check(
+    firstDeath.level === '1-2' && firstDeath.cause === 'pit' && firstDeath.y > groundY,
+    'a real pit death is recorded with its level, position and cause',
+    JSON.stringify(firstDeath),
+  )
+
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('KeyE')])
+  const savedPath = await download.path()
+  const saved = JSON.parse(readFileSync(savedPath, 'utf8'))
+  check(
+    saved.format === 'echo-sky-run-deaths' &&
+      saved.events.length === buffered.length &&
+      saved.events[0].x === firstDeath.x &&
+      saved.events[0].y === firstDeath.y &&
+      saved.events[0].cause === firstDeath.cause &&
+      saved.events[0].level === firstDeath.level,
+    'E exports a file whose events match the buffer',
+    JSON.stringify(saved.events?.[0]),
+  )
+
+  await page.goto(`${URL}?level=1-2`)
+  await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
+  const recorderOff = await page.evaluate(() => window.__echoSkyRun.deaths())
+  check(recorderOff === null, 'without ?record=1 there is no recorder', String(recorderOff))
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {
