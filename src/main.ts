@@ -2,14 +2,15 @@ import { AudioEngine } from './audio/engine.ts'
 import { createAutopilotDriver } from './autopilot-driver.ts'
 import { SoundWatcher } from './audio/events.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
-import { loadVolumes, nudgeVolume, saveVolumes, type Volumes } from './audio/settings.ts'
+import { nudgeVolume, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { ECHO_LIFE_F, placeEcho } from './echo/echo.ts'
+import { echoLifeFor, placeEcho } from './echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './game/sim.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
+import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
 import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_ECHO_AT_X } from './levels/level1-1.level.ts'
@@ -25,7 +26,7 @@ import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } fro
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { isTestRoomId } from './levels/test-rooms.ts'
-import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, unlockSecretLevel } from './levels/map.ts'
+import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, nextLevelId, unlockSecretLevel } from './levels/map.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
@@ -35,10 +36,26 @@ import { PipAnimator } from './render/pose.ts'
 import { INK } from './render/art/palette.ts'
 import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } from './render/renderer.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { isUnlocked, loadSave, recordSectionBests, sectionBests, storeSave, bestTimeFor, type Save } from './save/save.ts'
+import { isUnlocked, loadSave, markSkipped, recordSectionBests, sectionBests, storeSave, bestTimeFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { mountGamepad } from './ui/gamepad-shell.ts'
+import {
+  defaultSettings,
+  loadSettings,
+  saveSettings,
+  SPEEDS,
+  type Settings,
+} from './settings/settings.ts'
+import {
+  actionForCode,
+  allCodes,
+  backCodes,
+  isHeld,
+  nextAction,
+  rebind,
+  type Action,
+} from './ui/bindings.ts'
 import {
   activate,
   backTarget,
@@ -50,6 +67,7 @@ import {
   type FocusDirection,
   type GameScreen,
   type MenuItem,
+  type SettingsView,
 } from './ui/screens.ts'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')
@@ -111,12 +129,18 @@ if (resolution.kind === 'unknown') {
 }
 
 /**
+ * The stored settings: volumes, speed, assists, reduced motion and the key bindings. Read once at
+ * load; every change goes back through `saveSettings`.
+ */
+let settings: Settings = loadSettings(storage())
+
+/**
  * Sound. The bank renders in a worker from page load; the context starts on the first key or click.
  * `?vol=0` mutes the master for agent-driven browsers, `?audiolog=1` keeps the trace the browser
  * check reads.
  */
 const audio = new AudioEngine({
-  volumes: loadVolumes(storage()),
+  volumes: settings.volumes,
   muted: params.get('vol') === '0',
   log: params.get('audiolog') === '1',
   worker:
@@ -304,7 +328,11 @@ let loopRestartTimer = 0
 
 // The pad presses the game's own keys, so nothing downstream knows a controller exists — and the
 // card switches to pad labels the moment one connects.
-const gamepad = mountGamepad(navigator, { onConnect: (connected) => controls.setPad(connected) })
+const gamepad = mountGamepad(navigator, {
+  onConnect: (connected) => controls.setPad(connected),
+  // Read live, so a rebind in the settings screen moves the pad on the next frame.
+  bindings: () => settings.bindings,
+})
 
 /** Set once the sign's hint has been shown for this run, so walking past twice does not repeat it. */
 let signShown = false
@@ -441,7 +469,7 @@ function world1FixtureSprites(): readonly FixtureSprite[] {
 const fixtureSprites: readonly FixtureSprite[] = fixtureMode ? world1FixtureSprites() : []
 
 function newSim(): SimState {
-  const next = createSim(map)
+  const next = createSim(map, settings.assists)
   if (spawnPoint !== null) {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
@@ -465,6 +493,7 @@ function newSim(): SimState {
 const animator = new PipAnimator()
 /** Squash, dust, hit-stop, shake and the rest — advanced once per fixed step. */
 const juice = new Juice()
+juice.reducedMotion = settings.reducedMotion
 /** Fixed steps the loop held for juice (hit-stop, death pop). The browser check reads it. */
 let heldSteps = 0
 
@@ -511,7 +540,7 @@ function advance(input: SimInput): void {
 
   stompFacts.length = 0
   for (const e of sim.stomped) stompFacts.push({ kind: e.kind, x: e.x, y: e.y, w: e.w, h: e.h })
-  const placed = sim.field.echoes.find((e) => e.life === ECHO_LIFE_F - 1) ?? null
+  const placed = sim.field.echoes.find((e) => e.life === echoLifeFor(sim.assists.longEcho) - 1) ?? null
   let blockHit: { col: number; row: number } | null = null
   if (sim.usedBlocks.size > blocksBefore) {
     let last = ''
@@ -564,6 +593,7 @@ interface RunSummary {
 }
 
 const stepper = new FixedStepper()
+stepper.setSpeed(settings.speed)
 let sim: SimState = newSim()
 let prevX = sim.player.x
 let prevY = sim.player.y
@@ -603,23 +633,11 @@ const edge = { jump: false, echo: false }
 let renderAlpha: number | null = null
 
 // Only the game's own keys are captured. A modified key is never a game key: Ctrl+R must reload the
-// page rather than reset the run, and preventDefault on every keydown would swallow it.
-const GAME_KEYS = new Set([
-  'ArrowLeft',
-  'ArrowRight',
-  'ArrowUp',
-  'ArrowDown',
-  'Space',
-  'KeyA',
-  'KeyD',
-  'KeyW',
-  'KeyC',
-  'KeyR',
-  'ShiftLeft',
-  'ShiftRight',
-])
-
-const JUMP_KEYS = new Set(['Space', 'ArrowUp', 'KeyW'])
+// page rather than reset the run, and preventDefault on every keydown would swallow it. The set is
+// the bindings table's, so a rebind changes which keys the handler claims without another edit here.
+function isGameKey(code: string): boolean {
+  return allCodes(settings.bindings).has(code)
+}
 
 function resetGame(): void {
   map = parseLevel(rowsFor(currentLevel) ?? [])
@@ -671,15 +689,12 @@ function readInput(): SimInput {
 }
 
 function readKeys(): SimInput {
-  let jump = false
-  for (const key of held) if (JUMP_KEYS.has(key)) jump = true
-
   return {
-    left: held.has('ArrowLeft') || held.has('KeyA'),
-    right: held.has('ArrowRight') || held.has('KeyD'),
-    jump,
+    left: isHeld(held, settings.bindings, 'left'),
+    right: isHeld(held, settings.bindings, 'right'),
+    jump: isHeld(held, settings.bindings, 'jump'),
     jumpPressed: edge.jump,
-    sprint: held.has('ShiftLeft') || held.has('ShiftRight'),
+    sprint: isHeld(held, settings.bindings, 'run'),
     echoPressed: edge.echo,
   }
 }
@@ -710,7 +725,7 @@ function continueTarget(): string | undefined {
 function menuItems(): readonly MenuItem[] {
   if (screen === 'tiles') return tileScreenItems()
   if (screen === 'results') return menuFor('results', tilesNow(), { next: continueTarget() })
-  return menuFor(screen, tilesNow())
+  return menuFor(screen, tilesNow(), { assistSkip: anyAssist(settings.assists), settings: settingsView() })
 }
 
 /**
@@ -719,8 +734,8 @@ function menuItems(): readonly MenuItem[] {
  */
 function menuKey(code: string): void {
   // Esc, P and the pad's B (KeyX) are all "back": P is the spec's pause key, so it has to close the
-  // pause it opened rather than doing nothing.
-  if (code === 'Escape' || code === 'KeyP' || code === 'KeyX') {
+  // pause it opened rather than doing nothing. The set follows a rebind of pause or spin.
+  if (backCodes(settings.bindings).has(code)) {
     const back = backTarget(screen)
     if (back !== null) show(back)
     return
@@ -732,8 +747,8 @@ function menuKey(code: string): void {
   }
   if (code === 'ArrowUp' || code === 'KeyW' || code === 'PadUp') return moveSelectionBy(-1)
   if (code === 'ArrowDown' || code === 'KeyS' || code === 'PadDown') return moveSelectionBy(1)
-  if (code === 'ArrowLeft' || code === 'KeyA') return adjustVolume(-1)
-  if (code === 'ArrowRight' || code === 'KeyD') return adjustVolume(1)
+  if (code === 'ArrowLeft' || code === 'KeyA') return adjustValue(-1)
+  if (code === 'ArrowRight' || code === 'KeyD') return adjustValue(1)
   if (code === 'Space' || code === 'Enter' || code === 'KeyK') return confirm(menuItems()[selected])
 }
 
@@ -762,20 +777,122 @@ function moveFocusBy(dir: FocusDirection): void {
   audio.play('ui-tick')
 }
 
+/** The action the REBIND row will capture next, and whether it is waiting for a press. */
+let rebindAction: Action = 'echo'
+let capturing = false
+
+/** The settings screen's live values, for its row labels. */
+function settingsView(): SettingsView {
+  return {
+    speed: settings.speed,
+    invincible: settings.assists.invincible,
+    longEcho: settings.assists.longEcho,
+    recharge: settings.assists.recharge,
+    reducedMotion: settings.reducedMotion,
+    rebindAction,
+    capturing,
+  }
+}
+
+/** Write the settings and push the ones the running game reads right now. */
+function applySettings(next: Settings): void {
+  settings = next
+  volumes = next.volumes
+  stepper.setSpeed(next.speed)
+  juice.reducedMotion = next.reducedMotion
+  // The assists are read by the simulation every step; the live sim takes them immediately so a
+  // change made in the pause menu applies to the run in progress.
+  sim.assists = next.assists
+  audio.setVolume('music', next.volumes.music)
+  audio.setVolume('effects', next.volumes.effects)
+  saveSettings(storage(), next)
+}
+
 /**
- * ←/→ move the selected slider one step. On any other row the press does nothing: the settings
- * screen mixes sliders with plain rows, and a left/right there must not move the selection.
+ * ←/→ change the selected row: a slider moves one step, the speed row steps through its four values,
+ * and the rebind row cycles the action it will capture. Any other row ignores the press, so a
+ * left/right on the settings screen never moves the selection.
  */
-function adjustVolume(dir: -1 | 1): void {
+function adjustValue(dir: -1 | 1): void {
   const item = menuItems()[selected]
-  if (!isVolumeRow(item)) return
-  const row = item.id === 'music' ? 'music' : 'effects'
-  const next = nudgeVolume(volumes, row, dir)
-  if (next === volumes) return
-  volumes = next
-  audio.setVolume(row, volumes[row])
-  saveVolumes(storage(), volumes)
-  audio.play('ui-tick')
+  if (item === undefined) return
+  if (isVolumeRow(item)) {
+    const row = item.id === 'music' ? 'music' : 'effects'
+    const next = nudgeVolume(volumes, row, dir)
+    if (next === volumes) return
+    applySettings({ ...settings, volumes: next })
+    audio.play('ui-tick')
+    return
+  }
+  if (item.id === 'speed') {
+    const index = SPEEDS.indexOf(settings.speed)
+    const next = SPEEDS[(index + dir + SPEEDS.length) % SPEEDS.length]
+    if (next === settings.speed) return
+    applySettings({ ...settings, speed: next })
+    audio.play('ui-tick')
+    return
+  }
+  if (item.id === 'rebind') {
+    rebindAction = nextAction(rebindAction)
+    audio.play('ui-tick')
+  }
+}
+
+/**
+ * Confirm a settings row. Returns true when the row was a setting, so the caller stops there — the
+ * screen never changes and no level starts. Speed steps forward on confirm as well as on →, so a
+ * player who only presses space still reaches every value.
+ */
+function applySettingRow(id: MenuItem['id']): boolean {
+  switch (id) {
+    case 'speed': {
+      const index = SPEEDS.indexOf(settings.speed)
+      const next = SPEEDS[(index + 1) % SPEEDS.length]
+      applySettings({ ...settings, speed: next })
+      audio.play('ui-tick')
+      return true
+    }
+    case 'invincible':
+    case 'longEcho':
+    case 'recharge': {
+      const assists = { ...settings.assists, [id]: !settings.assists[id] }
+      applySettings({ ...settings, assists })
+      audio.play('ui-tick')
+      return true
+    }
+    case 'reducedMotion':
+      applySettings({ ...settings, reducedMotion: !settings.reducedMotion })
+      audio.play('ui-tick')
+      return true
+    case 'rebind':
+      capturing = true
+      audio.play('ui-open')
+      return true
+    case 'reset':
+      applySettings(defaultSettings())
+      audio.play('ui-tick')
+      return true
+    default:
+      return false
+  }
+}
+
+/**
+ * Skip the current level: mark it skipped in the save, unlock its successor, and return to the tile
+ * view. No best time is recorded — a skipped level is not cleared — and the level stays skipped
+ * across a reload.
+ */
+function skipLevel(): void {
+  const successor = nextLevelId(currentLevel)
+  let next = markSkipped(save, currentLevel)
+  if (successor !== null) next = unlockLevel(next, successor)
+  if (next !== save) {
+    save = next
+    storeSave(storage(), save)
+  }
+  focusedLevel = successor ?? currentLevel
+  audio.play('ui-close')
+  show('tiles')
 }
 
 /**
@@ -823,6 +940,13 @@ function confirm(item: MenuItem | undefined): void {
   // that change the screen.
   if (item.id === 'share') {
     shareRun()
+    return
+  }
+  // The settings rows edit a value in place and never leave the screen.
+  if (screen === 'settings' && applySettingRow(item.id)) return
+  // Skipping leaves the level and marks the save; it is not a screen transition the model owns.
+  if (item.id === 'skip') {
+    skipLevel()
     return
   }
   const outcome = activate(screen, item.id)
@@ -878,6 +1002,15 @@ window.addEventListener('keydown', (event) => {
     return
   }
 
+  // A rebind row is waiting: the next press becomes that action's key and is not also a game input.
+  if (capturing) {
+    event.preventDefault()
+    capturing = false
+    applySettings({ ...settings, bindings: rebind(settings.bindings, rebindAction, [event.code]) })
+    audio.play('ui-tick')
+    return
+  }
+
   if (event.code === 'KeyH') {
     event.preventDefault()
     controls.show()
@@ -919,20 +1052,27 @@ window.addEventListener('keydown', (event) => {
     return
   }
 
-  if (event.code === 'Escape' || event.code === 'KeyP') {
+  if (settings.bindings.pause.includes(event.code)) {
     event.preventDefault()
     releaseAll()
     show('pause')
     return
   }
 
-  if (!GAME_KEYS.has(event.code)) return
+  // R restarts the run; it is a fixed key, not a bindable action.
+  if (event.code === 'KeyR') {
+    event.preventDefault()
+    resetGame()
+    return
+  }
+
+  if (!isGameKey(event.code)) return
   event.preventDefault()
   if (event.repeat) return
-  if (JUMP_KEYS.has(event.code)) edge.jump = true
-  if (event.code === 'KeyC') edge.echo = true
+  const action = actionForCode(settings.bindings, event.code)
+  if (action === 'jump') edge.jump = true
+  if (action === 'echo') edge.echo = true
   held.add(event.code)
-  if (event.code === 'KeyR') resetGame()
 })
 
 window.addEventListener('keyup', (event) => {

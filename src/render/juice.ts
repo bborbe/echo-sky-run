@@ -147,6 +147,12 @@ export class Juice {
   /** Shake frames left. */
   shake = 0
   /**
+   * The reduced-motion gate. The shake counter still counts down — the death hold's timing is a
+   * simulation-visible effect, not a render one — but `shakeOffset()` returns zero while this is on,
+   * and the renderer skips the Echo's spawn flash. Set by the shell from the settings.
+   */
+  reducedMotion = false
+  /**
    * Frames left on the refusal cue — the "JUMP THEN C" bubble drawn at Pip. It is separate from the
    * fizzle effect: the fizzle is the brief mark at his feet, this is the instruction that stays up
    * long enough to be read. Zero when no refusal is on screen.
@@ -344,9 +350,9 @@ export class Juice {
     return this.scale
   }
 
-  /** The render offset for the shake, in whole logical pixels; 0, 0 when still. */
+  /** The render offset for the shake, in whole logical pixels; 0, 0 when still or reduced. */
   shakeOffset(): { readonly x: number; readonly y: number } {
-    if (this.shake <= 0) {
+    if (this.reducedMotion || this.shake <= 0) {
       this.offset.x = 0
       this.offset.y = 0
     } else {

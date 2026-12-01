@@ -17,9 +17,10 @@ export const SAVE_KEY = 'echo-sky-run.v1'
 
 /**
  * The schema this build writes. Version 0 is G1's unversioned `{ "bestSeconds": 42 }` store;
- * version 1 added the unlock list; version 2 adds per-level Relic Coins and best times.
+ * version 1 added the unlock list; version 2 adds per-level Relic Coins and best times; version 3
+ * adds the skip-a-level list.
  */
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
 
 /** A per-level number keyed by level id — Relic Coins collected, or a best time in seconds. */
 export type LevelCounts = Readonly<Record<string, number>>
@@ -41,6 +42,11 @@ export interface Save {
    * this map and is what the results screen and the browser check read.
    */
   readonly bestTimes?: LevelCounts
+  /**
+   * The level ids the player skipped with the assist. A skipped level counts as visited for the
+   * world path but records no best time and is not cleared.
+   */
+  readonly skipped?: readonly string[]
 }
 
 /** A save with nothing in it: what a first run starts from. */
@@ -52,7 +58,14 @@ export const EMPTY_SAVE: Save = { version: SAVE_VERSION, bestSeconds: null }
  * inert for every new player.
  */
 export function freshSave(): Save {
-  return { version: SAVE_VERSION, bestSeconds: null, unlockedLevels: ['1-1'], relics: {}, bestTimes: {} }
+  return {
+    version: SAVE_VERSION,
+    bestSeconds: null,
+    unlockedLevels: ['1-1'],
+    relics: {},
+    bestTimes: {},
+    skipped: [],
+  }
 }
 
 /** What a store may hold before migration. Every field is unknown until it has been checked. */
@@ -62,6 +75,7 @@ interface StoredSave {
   readonly unlockedLevels?: unknown
   readonly relics?: unknown
   readonly bestTimes?: unknown
+  readonly skipped?: unknown
 }
 
 function isRecord(value: unknown): value is StoredSave {
@@ -119,6 +133,17 @@ function storedCounts(value: unknown): LevelCounts | undefined {
 }
 
 /**
+ * A stored skip list, or undefined when the payload carries none or holds anything this build could
+ * not have written. A malformed list degrades to undefined rather than bricking the save.
+ */
+function storedSkipped(stored: StoredSave): readonly string[] | undefined {
+  const v = stored.skipped
+  if (!Array.isArray(v)) return undefined
+  if (!v.every((id): id is string => typeof id === 'string' && id !== '')) return undefined
+  return v
+}
+
+/**
  * The per-level best-time map with level 1-1's entry materialised from `bestSeconds`. 1-1's best
  * time predates the map, so it is the one entry that can exist without a map key; keeping the two in
  * step on every read and write means a round-trip is stable.
@@ -135,8 +160,9 @@ function bestTimesWithAlias(bestSeconds: number | null, bestTimes: LevelCounts |
  * Version 0 → 1: the unversioned `{ bestSeconds }` store gains its version field and keeps its best
  * time. Version 1 → 2: the single best time becomes 1-1's entry in `bestTimes`, and a save that never
  * tracked unlocks starts with 1-1 open — so the lock gate is real for a returning player instead of
- * inert. A payload from a *newer* build is not guessed at — it becomes `EMPTY_SAVE`, and `loadSave`
- * leaves the store alone so a later build still finds what it wrote.
+ * inert. Version 2 → 3: adds the `skipped` list (empty on an older save). A payload from a *newer*
+ * build is not guessed at — it becomes `EMPTY_SAVE`, and `loadSave` leaves the store alone so a later
+ * build still finds what it wrote.
  */
 export function migrate(raw: unknown): Save {
   if (!isRecord(raw)) return EMPTY_SAVE
@@ -147,11 +173,17 @@ export function migrate(raw: unknown): Save {
   const storedList = storedUnlocked(raw)
   const relics = storedCounts(raw.relics)
   const bestTimes = storedCounts(raw.bestTimes)
+  const skipped = storedSkipped(raw)
 
   // A payload carrying nothing this build understands is not a save at all: it degrades to the empty
   // save rather than inventing a 1-1-only lock state from garbage.
   const hasContent =
-    version > 0 || bestSeconds !== null || storedList !== undefined || relics !== undefined || bestTimes !== undefined
+    version > 0 ||
+    bestSeconds !== null ||
+    storedList !== undefined ||
+    relics !== undefined ||
+    bestTimes !== undefined ||
+    skipped !== undefined
   if (!hasContent) return EMPTY_SAVE
 
   // A v0/v1 save that never carried an unlock list starts with 1-1 open. A list that is present but
@@ -166,6 +198,7 @@ export function migrate(raw: unknown): Save {
     ...(unlockedLevels === undefined ? {} : { unlockedLevels }),
     relics: relics ?? {},
     bestTimes: bestTimesWithAlias(bestSeconds, bestTimes),
+    skipped: skipped ?? [],
   }
 }
 
@@ -183,6 +216,7 @@ function write(storage: Pick<Storage, 'setItem'>, save: Save): void {
       ...(save.unlockedLevels === undefined ? {} : { unlockedLevels: save.unlockedLevels }),
       relics: save.relics ?? {},
       bestTimes: bestTimesWithAlias(save.bestSeconds, save.bestTimes),
+      skipped: save.skipped ?? [],
     }),
   )
 }
@@ -322,4 +356,19 @@ export function isUnlocked(save: Save, id: string): boolean {
 export function unlockLevel(save: Save, id: string): Save {
   if (id === '' || isUnlocked(save, id)) return save
   return { ...save, unlockedLevels: [...(save.unlockedLevels ?? []), id] }
+}
+
+/** True when the player skipped `id` with the assist. */
+export function isSkipped(save: Save, id: string): boolean {
+  return save.skipped?.includes(id) === true
+}
+
+/**
+ * The save with `id` marked skipped. A skip records no best time and does not clear the level, so
+ * nothing else on the save changes. Returns the same object when `id` is already skipped or empty, so
+ * a caller can skip the write.
+ */
+export function markSkipped(save: Save, id: string): Save {
+  if (id === '' || isSkipped(save, id)) return save
+  return { ...save, skipped: [...(save.skipped ?? []), id] }
 }

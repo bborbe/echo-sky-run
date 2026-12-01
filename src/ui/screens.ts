@@ -25,6 +25,14 @@ export type MenuId =
   | 'retry'
   | 'share'
   | 'menu'
+  | 'skip'
+  | 'speed'
+  | 'invincible'
+  | 'longEcho'
+  | 'recharge'
+  | 'reducedMotion'
+  | 'rebind'
+  | 'reset'
 
 export interface MenuItem {
   readonly id: MenuId
@@ -78,6 +86,13 @@ export interface MenuContext {
    * keeps the row off the last level and off a successor the save has not reached.
    */
   readonly next?: string
+  /**
+   * True when the skip-a-level assist is on. The pause menu then leads with a SKIP LEVEL row, which
+   * marks the level skipped and returns to the tile view with its successor unlocked.
+   */
+  readonly assistSkip?: boolean
+  /** The live settings values, so the settings screen's labels are built from them. */
+  readonly settings?: SettingsView
 }
 
 /**
@@ -90,10 +105,51 @@ function resultsRows(next: string | undefined): readonly MenuItem[] {
   return [{ id: 'continue', label: 'CONTINUE', level: next }, ...MENUS.results]
 }
 
+/** The skip-a-level row, offered only when the assist is on. */
+const SKIP_ROW: MenuItem = { id: 'skip', label: 'SKIP LEVEL' }
+
+/**
+ * What the settings screen shows for the values it edits. Kept as plain data so the row labels — the
+ * only place a setting is visible — are a pure function the screen test can read.
+ */
+export interface SettingsView {
+  readonly speed: number
+  readonly invincible: boolean
+  readonly longEcho: boolean
+  readonly recharge: boolean
+  readonly reducedMotion: boolean
+  /** The action the REBIND row will capture, as its label name. */
+  readonly rebindAction: string
+  /** True while the REBIND row is waiting for the next press. */
+  readonly capturing: boolean
+}
+
+/**
+ * The settings screen's rows, in drawing order: the two volume sliders, then speed, each assist,
+ * reduced motion, rebind, reset, the controls card and back. Values ride in the label so a player
+ * reads the setting without opening anything.
+ */
+export function settingsRows(view: SettingsView): readonly MenuItem[] {
+  return [
+    { id: 'music', label: 'MUSIC' },
+    { id: 'effects', label: 'EFFECTS' },
+    { id: 'speed', label: `SPEED ${view.speed}%` },
+    { id: 'invincible', label: `INVINCIBLE ${view.invincible ? 'ON' : 'OFF'}` },
+    { id: 'longEcho', label: `ECHO LIFE ${view.longEcho ? 'LONG' : 'NORMAL'}` },
+    { id: 'recharge', label: `RECHARGE ${view.recharge ? 'ON' : 'OFF'}` },
+    { id: 'reducedMotion', label: `REDUCED MOTION ${view.reducedMotion ? 'ON' : 'OFF'}` },
+    { id: 'rebind', label: view.capturing ? 'PRESS A KEY' : `REBIND ${view.rebindAction.toUpperCase()}` },
+    { id: 'reset', label: 'RESET DEFAULTS' },
+    { id: 'controls', label: 'CONTROLS' },
+    { id: 'back', label: 'BACK' },
+  ]
+}
+
 /**
  * The rows a screen shows. `tiles` returns the catalogue's rows, supplied by the shell; every other
  * screen reads its static `MENUS` entry, and the results screen additionally takes the level it may
- * continue into.
+ * continue into. The pause menu leads with SKIP LEVEL only when the assist is on, and the settings
+ * screen builds its rows from the live values.
  */
 export function menuFor(
   screen: GameScreen,
@@ -103,6 +159,8 @@ export function menuFor(
   if (screen === 'level') return NO_ITEMS
   if (screen === 'tiles') return tiles
   if (screen === 'results') return resultsRows(context.next)
+  if (screen === 'pause' && context.assistSkip === true) return [SKIP_ROW, ...MENUS.pause]
+  if (screen === 'settings' && context.settings !== undefined) return settingsRows(context.settings)
   return MENUS[screen]
 }
 
@@ -227,6 +285,9 @@ export function activate(screen: GameScreen, id: MenuId): Activation {
       return { screen: 'pause', restart: false, controls: false }
     case 'menu':
       return { screen: 'tiles', restart: true, controls: false }
+    case 'skip':
+      // Skipping leaves the level for the tile view; the shell marks the save skipped on the way.
+      return { screen: 'tiles', restart: false, controls: false }
     case 'controls':
       return { screen, restart: false, controls: true }
     case 'share':
@@ -234,6 +295,15 @@ export function activate(screen: GameScreen, id: MenuId): Activation {
       return { screen, restart: false, controls: false }
     case 'music':
     case 'effects':
+      return { screen, restart: false, controls: false }
+    case 'speed':
+    case 'invincible':
+    case 'longEcho':
+    case 'recharge':
+    case 'reducedMotion':
+    case 'rebind':
+    case 'reset':
+      // The settings rows edit a value in place; the screen never changes.
       return { screen, restart: false, controls: false }
   }
 }

@@ -4,7 +4,9 @@ import {
   EMPTY_SAVE,
   freshSave,
   isUnlocked,
+  isSkipped,
   loadSave,
+  markSkipped,
   migrate,
   recordBest,
   recordLevelBest,
@@ -30,7 +32,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 describe('the save schema', () => {
   it('is versioned, and a first run starts from the empty save', () => {
     expect(SAVE_KEY).toBe('echo-sky-run.v1')
-    expect(SAVE_VERSION).toBe(2)
+    expect(SAVE_VERSION).toBe(3)
     expect(EMPTY_SAVE).toEqual({ version: SAVE_VERSION, bestSeconds: null })
 
     const storage = memoryStorage()
@@ -54,11 +56,12 @@ describe('the save schema', () => {
     const storage = memoryStorage({ [SAVE_KEY]: '{"bestSeconds":42}' })
 
     const expected = {
-      version: 2,
+      version: 3,
       bestSeconds: 42,
       unlockedLevels: ['1-1'],
       relics: {},
       bestTimes: { '1-1': 42 },
+      skipped: [],
     }
     expect(loadSave(storage)).toEqual(expected)
     // The migration is recorded, so it runs once rather than on every load.
@@ -67,18 +70,19 @@ describe('the save schema', () => {
 
   it('treats an explicit version 0 as the unversioned store', () => {
     expect(migrate({ version: 0, bestSeconds: 12.5 })).toEqual({
-      version: 2,
+      version: 3,
       bestSeconds: 12.5,
       unlockedLevels: ['1-1'],
       relics: {},
       bestTimes: { '1-1': 12.5 },
+      skipped: [],
     })
   })
 
   it('round-trips a save it wrote itself', () => {
     const storage = memoryStorage()
     storeSave(storage, { version: SAVE_VERSION, bestSeconds: 31.25 })
-    const written = { version: 2, bestSeconds: 31.25, relics: {}, bestTimes: { '1-1': 31.25 } }
+    const written = { version: 3, bestSeconds: 31.25, relics: {}, bestTimes: { '1-1': 31.25 }, skipped: [] }
     expect(JSON.parse(storage.data.get(SAVE_KEY)!)).toEqual(written)
     expect(loadSave(storage)).toEqual(written)
   })
@@ -200,10 +204,10 @@ describe("reading a level's best time", () => {
 describe('recording a best time', () => {
   it('takes the first finish and every faster one after it', () => {
     const first = recordBest(EMPTY_SAVE, 42)
-    expect(first).toEqual({ version: 2, bestSeconds: 42, bestTimes: { '1-1': 42 } })
+    expect(first).toEqual({ version: 3, bestSeconds: 42, bestTimes: { '1-1': 42 } })
 
     const faster = recordBest(first, 40)
-    expect(faster).toEqual({ version: 2, bestSeconds: 40, bestTimes: { '1-1': 40 } })
+    expect(faster).toEqual({ version: 3, bestSeconds: 40, bestTimes: { '1-1': 40 } })
   })
 
   it('returns the same object when the run is not faster, so no write is needed', () => {
@@ -215,7 +219,7 @@ describe('recording a best time', () => {
   it('keeps the unlock list when it records a faster time', () => {
     const save = { version: SAVE_VERSION, bestSeconds: 42, unlockedLevels: ['1-1'] }
     expect(recordBest(save, 30)).toEqual({
-      version: 2,
+      version: 3,
       bestSeconds: 30,
       unlockedLevels: ['1-1'],
       bestTimes: { '1-1': 30 },
@@ -308,7 +312,7 @@ describe('unlocking a level', () => {
   it('records an unlock on a tracked save and it survives a reload', () => {
     const storage = memoryStorage()
     const saved = unlockLevel({ version: SAVE_VERSION, bestSeconds: 12.5, unlockedLevels: ['1-1'] }, '1-2')
-    expect(saved).toEqual({ version: 2, bestSeconds: 12.5, unlockedLevels: ['1-1', '1-2'] })
+    expect(saved).toEqual({ version: 3, bestSeconds: 12.5, unlockedLevels: ['1-1', '1-2'] })
 
     storeSave(storage, saved)
     const loaded = loadSave(storage)
@@ -334,5 +338,62 @@ describe('unlocking a level', () => {
     const loaded = loadSave(memoryStorage({ [SAVE_KEY]: '{"version":2,"bestSeconds":30}' }))
     expect(loaded.unlockedLevels).toBeUndefined()
     expect(isUnlocked(loaded, '9-9')).toBe(true)
+  })
+})
+
+describe('the v2 → v3 migration', () => {
+  it('preserves unlocks, relics and best times and adds an empty skip list', () => {
+    const v2 = {
+      version: 2,
+      bestSeconds: 42.3,
+      unlockedLevels: ['1-1', '1-2'],
+      relics: { '1-1': 2, '1-2': 1 },
+      bestTimes: { '1-1': 42.3, '1-2': 31 },
+    }
+    const migrated = migrate(v2)
+    expect(migrated.version).toBe(3)
+    expect(migrated.bestSeconds).toBe(42.3)
+    expect(migrated.unlockedLevels).toEqual(['1-1', '1-2'])
+    expect(migrated.relics).toEqual({ '1-1': 2, '1-2': 1 })
+    expect(migrated.bestTimes).toEqual({ '1-1': 42.3, '1-2': 31 })
+    expect(migrated.skipped).toEqual([])
+  })
+
+  it('lands a v0 and a v1 payload correctly through the whole chain', () => {
+    const v0 = migrate({ bestSeconds: 10 })
+    expect(v0.version).toBe(3)
+    expect(v0.unlockedLevels).toEqual(['1-1'])
+    expect(v0.skipped).toEqual([])
+
+    const v1 = migrate({ version: 1, bestSeconds: 10 })
+    expect(v1.version).toBe(3)
+    expect(v1.bestTimes).toEqual({ '1-1': 10 })
+    expect(v1.skipped).toEqual([])
+  })
+})
+
+describe('skip-a-level', () => {
+  it('marks a level skipped without recording a best time or clearing it', () => {
+    const before = freshSave()
+    const after = markSkipped(before, '1-2')
+    expect(isSkipped(after, '1-2')).toBe(true)
+    expect(bestTimeFor(after, '1-2')).toBeNull()
+    expect(after.bestSeconds).toBe(before.bestSeconds)
+    // Skipping is idempotent: a second skip changes nothing, so no write is needed.
+    expect(markSkipped(after, '1-2')).toBe(after)
+  })
+
+  it('round-trips the skip list through storage', () => {
+    const storage = memoryStorage()
+    storeSave(storage, markSkipped(freshSave(), '1-3'))
+    const loaded = loadSave(storage)
+    expect(loaded.skipped).toEqual(['1-3'])
+    expect(isSkipped(loaded, '1-3')).toBe(true)
+    expect(isSkipped(loaded, '1-2')).toBe(false)
+  })
+
+  it('refuses an empty id, which would degrade the stored list', () => {
+    const save = freshSave()
+    expect(markSkipped(save, '')).toBe(save)
   })
 })

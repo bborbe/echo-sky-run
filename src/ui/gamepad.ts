@@ -1,8 +1,11 @@
 // Gamepad → the keys the game already reads (game description § 6). The pad never talks to the
 // simulation: it presses the same key codes a keyboard does, so there is one input path, one set of
-// rules, and a pad press shows up in exactly the place a key press does.
+// rules, and a pad press shows up in exactly the place a key press does. The codes come from the
+// bindings table, so a rebound action moves the pad with the keyboard.
 //
 // Standard mapping (https://w3c.github.io/gamepad/#remapping), Xbox button names.
+
+import { DEFAULT_BINDINGS, type Action, type Bindings } from './bindings.ts'
 
 /** Standard-mapping button indices. */
 export const PAD = {
@@ -32,11 +35,10 @@ export interface PadSnapshot {
 
 export interface PadBinding {
   readonly button: number
-  /** The keyboard code the button stands for. */
-  readonly code: string
   /** The button's name as a player knows it. */
   readonly name: string
-  readonly action: string
+  /** The action the button stands for, resolved through the bindings table when the pad is read. */
+  readonly action: Action
 }
 
 /**
@@ -47,22 +49,32 @@ export interface PadBinding {
  *
  * The triggers are analog: RT is Echo and LT is Run / carry, read by `value` (see `TRIGGER_THRESHOLD`).
  * X, Y and LB stay bound as aliases, so an older habit still works — the card names the trigger.
+ *
+ * Every entry names an **action**, never a key: `padCodes` resolves it through the live bindings
+ * table, so a rebound action moves the pad button with the keyboard key.
  */
 export const PAD_BINDINGS: readonly PadBinding[] = [
-  { button: PAD.A, code: 'Space', name: 'A', action: 'Jump' },
-  { button: PAD.B, code: 'KeyX', name: 'B', action: 'Spin jump' },
-  { button: PAD.RT, code: 'KeyC', name: 'RT', action: 'Echo' },
-  { button: PAD.LT, code: 'ShiftLeft', name: 'LT', action: 'Run / carry' },
-  { button: PAD.SELECT, code: 'KeyH', name: 'SELECT', action: 'Controls' },
-  { button: PAD.START, code: 'Escape', name: 'Start', action: 'Pause' },
+  { button: PAD.A, name: 'A', action: 'jump' },
+  { button: PAD.B, name: 'B', action: 'spin' },
+  { button: PAD.RT, name: 'RT', action: 'echo' },
+  { button: PAD.LT, name: 'LT', action: 'run' },
+  { button: PAD.SELECT, name: 'SELECT', action: 'controls' },
+  { button: PAD.START, name: 'Start', action: 'pause' },
   // Aliases: the buttons the triggers replaced, kept because they are otherwise free.
-  { button: PAD.X, code: 'ShiftLeft', name: 'X', action: 'Run / carry' },
-  { button: PAD.Y, code: 'KeyC', name: 'Y', action: 'Echo' },
-  { button: PAD.LB, code: 'KeyH', name: 'LB', action: 'Controls' },
-  { button: PAD.LEFT, code: 'ArrowLeft', name: 'D-pad ←', action: 'Move' },
-  { button: PAD.RIGHT, code: 'ArrowRight', name: 'D-pad →', action: 'Move' },
-  { button: PAD.UP, code: 'PadUp', name: 'D-pad ↑', action: 'Menu up' },
-  { button: PAD.DOWN, code: 'PadDown', name: 'D-pad ↓', action: 'Menu down' },
+  { button: PAD.X, name: 'X', action: 'run' },
+  { button: PAD.Y, name: 'Y', action: 'echo' },
+  { button: PAD.LB, name: 'LB', action: 'controls' },
+  { button: PAD.LEFT, name: 'D-pad ←', action: 'left' },
+  { button: PAD.RIGHT, name: 'D-pad →', action: 'right' },
+]
+
+/**
+ * The D-pad up/down buttons. They send the menu-only codes rather than an action: vertical menu
+ * movement is not a bindable game action, and ArrowUp is a jump key.
+ */
+export const PAD_MENU_BINDINGS: readonly { readonly button: number; readonly code: string }[] = [
+  { button: PAD.UP, code: 'PadUp' },
+  { button: PAD.DOWN, code: 'PadDown' },
 ]
 
 /** The codes only the menus read: the level's own key set never contains them. */
@@ -88,13 +100,25 @@ const held = (pad: PadSnapshot, i: number): boolean => {
  * this against the previous frame, which is what makes a button already down when the pad appears a
  * press rather than a swallowed first input.
  *
- * Deduplicated: an alias and its primary can be down together, and one action is one code.
+ * Each button resolves through `bindings` to the first code of its action, so a rebound action moves
+ * the pad button with the keyboard key — one table, one input path. Deduplicated: an alias and its
+ * primary can be down together, and one action is one code.
  */
-export function padCodes(pad: PadSnapshot): string[] {
-  const codes = new Set(PAD_BINDINGS.filter((b) => held(pad, b.button)).map((b) => b.code))
+export function padCodes(pad: PadSnapshot, bindings: Bindings = DEFAULT_BINDINGS): string[] {
+  const codes = new Set<string>()
+  for (const binding of PAD_BINDINGS) {
+    if (!held(pad, binding.button)) continue
+    const code = bindings[binding.action][0]
+    if (code !== undefined) codes.add(code)
+  }
+  for (const binding of PAD_MENU_BINDINGS) {
+    if (held(pad, binding.button)) codes.add(binding.code)
+  }
   const x = pad.axes[0] ?? 0
-  if (x <= -STICK_DEAD_ZONE) codes.add('ArrowLeft')
-  if (x >= STICK_DEAD_ZONE) codes.add('ArrowRight')
+  const left = bindings.left[0]
+  const right = bindings.right[0]
+  if (left !== undefined && x <= -STICK_DEAD_ZONE) codes.add(left)
+  if (right !== undefined && x >= STICK_DEAD_ZONE) codes.add(right)
   const y = pad.axes[1] ?? 0
   if (y <= -STICK_DEAD_ZONE) codes.add('PadUp')
   if (y >= STICK_DEAD_ZONE) codes.add('PadDown')

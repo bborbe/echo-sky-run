@@ -11,6 +11,7 @@ import {
   moveSelection,
   rowOfIndex,
   scrollToRow,
+  settingsRows,
   type GameScreen,
   type MenuItem,
 } from './screens.ts'
@@ -253,5 +254,66 @@ describe('tile scroll', () => {
   it('does nothing on an empty grid or a zero viewport', () => {
     expect(scrollToRow([], 0, 100)).toBe(0)
     expect(scrollToRow(ROWS, 0, 0)).toBe(0)
+  })
+})
+
+describe('the skip-a-level row', () => {
+  it('is absent from the pause menu unless the assist is on', () => {
+    const rows = menuFor('pause', [], {})
+    expect(rows.some((row) => row.id === 'skip')).toBe(false)
+  })
+
+  it('leads the pause menu when the assist is on', () => {
+    const rows = menuFor('pause', [], { assistSkip: true })
+    expect(rows[0].id).toBe('skip')
+    expect(rows.map((row) => row.id)).toEqual(['skip', 'resume', 'restart', 'settings', 'menu'])
+  })
+
+  it('returns to the tile view without restarting the level', () => {
+    expect(activate('pause', 'skip')).toEqual({ screen: 'tiles', restart: false, controls: false })
+  })
+})
+
+describe('the settings screen rows', () => {
+  const VIEW = {
+    speed: 100,
+    invincible: false,
+    longEcho: false,
+    recharge: false,
+    reducedMotion: false,
+    rebindAction: 'echo',
+    capturing: false,
+  }
+
+  it('reads the live values off the labels', () => {
+    const rows = settingsRows(VIEW)
+    expect(rows.find((row) => row.id === 'speed')?.label).toBe('SPEED 100%')
+    expect(rows.find((row) => row.id === 'invincible')?.label).toBe('INVINCIBLE OFF')
+    expect(rows.find((row) => row.id === 'longEcho')?.label).toBe('ECHO LIFE NORMAL')
+    expect(rows.find((row) => row.id === 'reducedMotion')?.label).toBe('REDUCED MOTION OFF')
+  })
+
+  it('shows the capture state on the rebind row', () => {
+    const idle = settingsRows(VIEW).find((row) => row.id === 'rebind')
+    expect(idle?.label).toBe('REBIND ECHO')
+    const capturing = settingsRows({ ...VIEW, capturing: true }).find((row) => row.id === 'rebind')
+    expect(capturing?.label).toBe('PRESS A KEY')
+  })
+
+  it('is reachable through menuFor with the settings context', () => {
+    const rows = menuFor('settings', [], { settings: VIEW })
+    expect(rows.map((row) => row.id)).toEqual([
+      'music',
+      'effects',
+      'speed',
+      'invincible',
+      'longEcho',
+      'recharge',
+      'reducedMotion',
+      'rebind',
+      'reset',
+      'controls',
+      'back',
+    ])
   })
 })

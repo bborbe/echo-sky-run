@@ -7,8 +7,10 @@ import {
   canPlaceEcho,
   createEchoField,
   ECHO_AIR_CHARGES,
+  ECHO_LIFE_ASSIST_F,
   ECHO_LIFE_F,
   echoBoxAt,
+  echoLifeFor,
   echoPlatforms,
   isBlinking,
   placeEcho,
@@ -134,6 +136,56 @@ describe('lifetime', () => {
 
     for (let i = 0; i < ECHO_LIFE_F - 60; i++) tickEchoes(field)
     expect(isBlinking(field.echoes[0])).toBe(true)
+  })
+})
+
+describe('the lifetime assist', () => {
+  it('places a 360 f Echo when on: alive after 359 steps, gone after 360', () => {
+    const field = createEchoField()
+    placeEcho(field, airborne(), OPEN, echoLifeFor(true))
+    expect(field.echoes[0].life).toBe(ECHO_LIFE_ASSIST_F)
+    expect(field.echoes[0].maxLife).toBe(ECHO_LIFE_ASSIST_F)
+
+    for (let i = 0; i < ECHO_LIFE_ASSIST_F - 1; i++) tickEchoes(field)
+    expect(field.echoes).toHaveLength(1)
+    expect(field.echoes[0].life).toBe(1)
+
+    tickEchoes(field)
+    expect(field.echoes).toHaveLength(0)
+  })
+
+  it('is the shipped 240 f with the assist off', () => {
+    expect(echoLifeFor(false)).toBe(ECHO_LIFE_F)
+    const field = createEchoField()
+    placeEcho(field, airborne(), OPEN, echoLifeFor(false))
+    expect(field.echoes[0].life).toBe(ECHO_LIFE_F)
+
+    for (let i = 0; i < ECHO_LIFE_F - 1; i++) tickEchoes(field)
+    expect(field.echoes[0].life).toBe(1)
+    tickEchoes(field)
+    expect(field.echoes).toHaveLength(0)
+  })
+})
+
+describe('the recharge assist', () => {
+  it('refills the mid-air charge on Echo-platform ground when on', () => {
+    const field = createEchoField()
+    placeEcho(field, airborne(), OPEN)
+    expect(field.airCharges).toBe(0)
+
+    const platforms = echoPlatforms(field)
+    const onEcho: Box = { x: 32, y: platforms[0].y - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+    refreshAirCharges(field, onEcho, OPEN, platforms, true)
+    expect(field.airCharges).toBe(ECHO_AIR_CHARGES)
+  })
+
+  it("leaves today's rule alone when off: an Echo platform does not refill", () => {
+    const field = createEchoField()
+    placeEcho(field, airborne(), OPEN)
+    const platforms = echoPlatforms(field)
+    const onEcho: Box = { x: 32, y: platforms[0].y - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+    refreshAirCharges(field, onEcho, OPEN, platforms, false)
+    expect(field.airCharges).toBe(0)
   })
 })
 

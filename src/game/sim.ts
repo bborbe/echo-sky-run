@@ -1,11 +1,13 @@
 import {
   createEchoField,
+  echoLifeFor,
   echoPlatforms,
   placeEcho,
   refreshAirCharges,
   tickEchoes,
   type EchoField,
 } from '../echo/echo.ts'
+import { NO_ASSISTS, type Assists } from './assists.ts'
 import { overlapsSolid, type Box } from '../physics/collision.ts'
 import { EPS, MAX_FALL, PLAYER_H, PLAYER_W, TILE } from '../physics/constants.ts'
 import { createPlayer, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
@@ -137,6 +139,11 @@ export interface SimState {
   lastDeath: DeathCause | null
   /** Consecutive stomps without landing. Resets on any landing, including on an Echo. */
   combo: number
+  /**
+   * The assists this run plays with. Passed in at creation and read by the damage path and the echo
+   * rules; nothing here reads storage, so the simulation stays pure.
+   */
+  assists: Assists
   score: number
   /**
    * The enemies stomped in the last step — the renderer's squash and hit-stop read it. The same
@@ -210,7 +217,7 @@ function blockKey(col: number, row: number): string {
  * Build the state for a level. Throws when the level has no spawn or no goal tile — a silent
  * fallback spawn would present an authoring mistake as a physics bug.
  */
-export function createSim(map: TileMap): SimState {
+export function createSim(map: TileMap, assists: Assists = NO_ASSISTS): SimState {
   const spawn = findTile(map, SPAWN)
   if (spawn === null) throw new Error('level has no spawn tile')
   const goal = findTile(map, GOAL)
@@ -273,6 +280,7 @@ export function createSim(map: TileMap): SimState {
     deaths: 0,
     lastDeath: null,
     combo: 0,
+    assists,
     score: 0,
     stomped: NO_STOMPS,
   }
@@ -405,7 +413,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.frames += 1
 
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
-  if (input.echoPressed) placeEcho(sim.field, playerBox(sim.player), map)
+  if (input.echoPressed) placeEcho(sim.field, playerBox(sim.player), map, echoLifeFor(sim.assists.longEcho))
 
   // A closed door is solid, and so is a prop that is solid this frame — a piston while extended
   // or a windmill hub. The door state is the switch result from the previous step — the state the
@@ -456,7 +464,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // --- damage: a hit while mounted throws Pip off Nimbus (no damage to Pip); otherwise Super drops
   // to Small and Small is death. Invincibility swallows both. A windmill blade is a hazard on
   // contact, so it joins the enemy hit and the crushing piston on this same path.
-  if (sim.invuln === 0 && (events.hit || crushedByPiston(sim) || hitByWindmillBlade(sim))) {
+  // The invincibility assist short-circuits the whole damage path: no death, no respawn, no tier
+  // drop. The hit-invincibility window below is a different thing — it is what the build shipped.
+  if (!sim.assists.invincible && sim.invuln === 0 && (events.hit || crushedByPiston(sim) || hitByWindmillBlade(sim))) {
     if (sim.nimbus.mounted) {
       throwOff(sim.nimbus)
       sim.player.vy = -STOMP_BOUNCE
@@ -478,7 +488,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   stepNimbus(sim.nimbus)
   tickEchoes(sim.field)
   stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field))
-  refreshAirCharges(sim.field, playerBox(sim.player), map, echoPlatforms(sim.field))
+  refreshAirCharges(sim.field, playerBox(sim.player), map, echoPlatforms(sim.field), sim.assists.recharge)
 
   // The checkpoint claims the respawn point the first time Pip reaches it, keeps it thereafter, and
   // grants Super if he is still Small — the spec's rule, so the second half of the level is played
