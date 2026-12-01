@@ -4,6 +4,13 @@ import type { TileMap } from '../physics/tilemap.ts'
 
 /** The Echo stays solid for 240 frames, then is removed. */
 export const ECHO_LIFE_F = 240
+/** The lifetime assist stretches the Echo to 360 frames. */
+export const ECHO_LIFE_ASSIST_F = 360
+
+/** The Echo's life for a run: 360 with the lifetime assist on, 240 otherwise. */
+export function echoLifeFor(longEcho: boolean): number {
+  return longEcho ? ECHO_LIFE_ASSIST_F : ECHO_LIFE_F
+}
 /** Frames at the end of its life during which it blinks. */
 export const ECHO_BLINK_F = 60
 /** One mid-air Echo per airtime; the charge refreshes only on solid ground. */
@@ -30,6 +37,12 @@ export function echoBoxAt(player: Box): Box {
 export interface Echo extends Box {
   /** Frames of life left. Reaching 0 removes the Echo. */
   life: number
+  /**
+   * The life it was placed with. The renderer reads it for the spawn flash window, so a 360 f Echo
+   * flashes for its first frames rather than for the first 120 of them. Absent on a fixture that
+   * predates the assist, and then `ECHO_LIFE_F` is assumed.
+   */
+  readonly maxLife?: number
 }
 
 export interface EchoField {
@@ -48,11 +61,20 @@ export function canPlaceEcho(field: EchoField, player: Box, map: TileMap): boole
   return !overlapsSolid(echoBoxAt(player), map)
 }
 
-/** Place an Echo at the player's feet. False when refused: no charge, or the spot is inside a wall. */
-export function placeEcho(field: EchoField, player: Box, map: TileMap): boolean {
+/**
+ * Place an Echo at the player's feet. False when refused: no charge, or the spot is inside a wall.
+ * `lifeFrames` is the lifetime assist's value — the caller passes `echoLifeFor(...)`; the default is
+ * the shipped 240 f.
+ */
+export function placeEcho(
+  field: EchoField,
+  player: Box,
+  map: TileMap,
+  lifeFrames: number = ECHO_LIFE_F,
+): boolean {
   if (!canPlaceEcho(field, player, map)) return false
   const box = echoBoxAt(player)
-  field.echoes.push({ x: box.x, y: box.y, w: ECHO_W, h: ECHO_H, life: ECHO_LIFE_F })
+  field.echoes.push({ x: box.x, y: box.y, w: ECHO_W, h: ECHO_H, life: lifeFrames, maxLife: lifeFrames })
   field.airCharges -= 1
   return true
 }
@@ -88,9 +110,19 @@ export function isBlinking(e: Echo): boolean {
 /**
  * Refill the mid-air charge — on solid ground only. Standing on an Echo is `platform` ground and does
  * not refresh it, which is what stops an Echo staircase from being self-sustaining.
+ *
+ * The recharge assist lifts that: with it on, Echo-platform ground refills the charge too. The rule
+ * stays here, not in storage — the caller passes the assist in.
  */
-export function refreshAirCharges(field: EchoField, player: Box, map: TileMap, platforms: readonly Box[]): void {
-  if (groundUnder(player, map, platforms) === 'tile') {
+export function refreshAirCharges(
+  field: EchoField,
+  player: Box,
+  map: TileMap,
+  platforms: readonly Box[],
+  rechargeOnPlatform = false,
+): void {
+  const ground = groundUnder(player, map, platforms)
+  if (ground === 'tile' || (rechargeOnPlatform && ground === 'platform')) {
     field.airCharges = ECHO_AIR_CHARGES
   }
 }

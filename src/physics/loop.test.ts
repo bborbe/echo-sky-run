@@ -53,3 +53,43 @@ describe('FixedStepper', () => {
     expect(steps).toBe(0)
   })
 })
+
+describe('the game-speed multiplier', () => {
+  /** Steps produced by `frames` wall-clock frames of one DT each, at `percent` speed. */
+  const stepsAt = (percent: number, frames: number): number => {
+    const stepper = new FixedStepper(1000)
+    stepper.setSpeed(percent)
+    let steps = 0
+    for (let i = 0; i < frames; i++) stepper.advance(DT, () => (steps += 1))
+    return steps
+  }
+
+  it('runs 70 % of the steps over the same wall clock, and all of them at 100 %', () => {
+    expect(Math.abs(stepsAt(70, 1000) - 700)).toBeLessThanOrEqual(1)
+    expect(Math.abs(stepsAt(80, 1000) - 800)).toBeLessThanOrEqual(1)
+    expect(Math.abs(stepsAt(90, 1000) - 900)).toBeLessThanOrEqual(1)
+    expect(stepsAt(100, 1000)).toBe(1000)
+  })
+
+  it('is byte-identical to the pre-change accumulator at 100 %', () => {
+    // The speed multiplier is exactly 1, so the accumulator is the plain sum of the elapsed time.
+    const scaled = new FixedStepper(1000)
+    scaled.setSpeed(100)
+    const plain = new FixedStepper(1000)
+    for (let i = 0; i < 500; i++) {
+      expect(scaled.advance(DT, () => {})).toBe(plain.advance(DT, () => {}))
+    }
+    expect(scaled.alpha).toBe(plain.alpha)
+  })
+
+  it('falls back to full speed for a bad value, so the world never freezes', () => {
+    const stepper = new FixedStepper(1000)
+    stepper.setSpeed(0)
+    let steps = 0
+    for (let i = 0; i < 10; i++) stepper.advance(DT, () => (steps += 1))
+    expect(steps).toBe(10)
+    stepper.setSpeed(Number.NaN)
+    for (let i = 0; i < 10; i++) stepper.advance(DT, () => (steps += 1))
+    expect(steps).toBe(20)
+  })
+})
