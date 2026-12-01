@@ -72,9 +72,8 @@ describe('the overworld map', () => {
     expect(nodes.find((n) => n.id === '1-1')?.state).toBe('open')
     expect(nodes.find((n) => n.id === '1-2')?.state).toBe('open')
     expect(nodes.find((n) => n.id === '1-3')?.state).toBe('open')
-    expect(
-      nodes.filter((n) => n.id !== '1-1' && n.id !== '1-2' && n.id !== '1-3').every((n) => n.state === 'unbuilt'),
-    ).toBe(true)
+    expect(nodes.find((n) => n.id === '1-4')?.state).toBe('open')
+    expect(nodes.find((n) => n.id === '1-S')?.state).toBe('unbuilt')
   })
 
   it('refuses activation of a locked and of an unbuilt node, and allows an open one', () => {
@@ -99,8 +98,8 @@ describe('the overworld map', () => {
   })
 
   it('knows which path levels are actually built', () => {
-    // 1-1, 1-2 and 1-3 ship a level module; 1-4 does not yet.
-    expect(builtPathLevels()).toEqual(['1-1', '1-2', '1-3'])
+    // 1-1 to 1-4 all ship a level module now.
+    expect(builtPathLevels()).toEqual(['1-1', '1-2', '1-3', '1-4'])
     expect(MAP_LEVEL_COUNT).toBeGreaterThanOrEqual(1)
   })
 
@@ -154,8 +153,8 @@ describe('the level CONTINUE offers after a clear', () => {
   it('walks to the next built level and stops where the catalogue does', () => {
     expect(nextLevel('1-1')).toBe('1-2')
     expect(nextLevel('1-2')).toBe('1-3')
-    // 1-4 is a map node with no level module yet, so it is never a continue target.
-    expect(nextLevel('1-3')).toBeUndefined()
+    expect(nextLevel('1-3')).toBe('1-4')
+    expect(nextLevel('1-4')).toBeUndefined()
     // The secret level is a branch off 1-3, not the step after it.
     expect(nextLevel('1-S')).toBeUndefined()
     expect(nextLevel('9-9')).toBeUndefined()
@@ -173,7 +172,7 @@ describe('the level CONTINUE offers after a clear', () => {
   })
 
   it('offers nothing after the last catalogue level, whatever the save holds', () => {
-    expect(continueLevel('1-3', () => true)).toBeUndefined()
+    expect(continueLevel('1-4', () => true)).toBeUndefined()
   })
 
   it('is never blocked on an untracked save: every level is open there', () => {

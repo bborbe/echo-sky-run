@@ -99,7 +99,15 @@ function buildRows(): readonly string[] {
 }
 
 /** Catalogue metadata: id, name, set and the hero spot the tile view frames. */
-export const LEVEL_META = { id: '1-4', name: 'PISTON WORKS', set: 'WORLD 1', hero: { x: 16 * TILE, y: SHELF_ROW * TILE } } as const
+export const LEVEL_META = {
+  id: '1-4',
+  name: 'PISTON WORKS',
+  set: 'WORLD 1',
+  // Twist: the Echo as a decoy for Chaser-Bots — a known element used against expectation, per
+  // [[Platformer World Design Guide]] § World Structure.
+  role: 'twist',
+  hero: { x: 16 * TILE, y: SHELF_ROW * TILE },
+} as const
 
 /** The rows the catalogue loads. */
 export const LEVEL_ROWS: readonly string[] = buildRows()

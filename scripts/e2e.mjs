@@ -791,8 +791,8 @@ try {
   })
   check(
     firstLoad.screen === 'tiles' &&
-      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3']) &&
-      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true]),
+      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4']) &&
+      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true]),
     'a save holding only 1-1 renders 1-1 open and its successors locked on first load',
     JSON.stringify(firstLoad),
   )
@@ -875,8 +875,8 @@ try {
   )
   check(
     unlockView.screen === 'tiles' &&
-      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3']) &&
-      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true]),
+      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4']) &&
+      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true]),
     'the tile view shows 1-2 unlocked immediately, with no reload',
     JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
   )
@@ -2608,10 +2608,12 @@ try {
   check(run13.won, 'level 1-3 is cleared', JSON.stringify(run13))
   check(run13.echoesPlaced === 0, 'level 1-3 clears without an Echo', JSON.stringify(run13))
 
-  // ---- 1-3 is the last built level of world 1: its clear ends on a world-complete screen -------
-  // The positive side of the world-completion moment, read off the real panel in a real browser. The
-  // screen is opened through the same seam the results checks above use; the heading and the world
-  // line come from the level's own catalogue data, not from a flag this probe set.
+  // ---- 1-4 is the last built level of world 1: its results screen carries the world-complete block ----
+  // The positive side of the world-completion moment, read off the real panel in a real browser. Load
+  // 1-4 first so the results screen's current level is the last of the world, then open it through the
+  // same seam the results checks above use.
+  await page.goto(`${URL}?level=1-4`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   await page.evaluate(() => window.__echoSkyRun.openScreen('results'))
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().includes('WORLD CLEAR'), null, {
     timeout: 4000,
@@ -2622,7 +2624,7 @@ try {
   }))
   check(
     worldClear.lines.includes('WORLD CLEAR') && worldClear.lines.includes('WORLD 1 COMPLETE'),
-    'clearing 1-3, the last built level of world 1, ends on a world-complete screen',
+    '1-4, the last built level of world 1, shows the world-complete screen',
     JSON.stringify(worldClear.lines.filter((line) => line.includes('CLEAR') || line.includes('COMPLETE'))),
   )
   check(
