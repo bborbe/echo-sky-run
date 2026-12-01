@@ -30,19 +30,20 @@ export interface Terrace {
  * first lift (from the step at col 55-57 up to the landing at col 58).
  */
 const CLIMB: readonly Terrace[] = [
-  { cols: 26, rise: 4 }, // T0  base          0-25  @75
-  { cols: 3, rise: 4 }, //  T1  step         26-28  @71
-  { cols: 26, rise: 3 }, // T2  wind lesson  29-54  @67
-  { cols: 3, rise: 8 }, //  T3  step         55-57  @64  <- the first lift's takeoff
-  { cols: 26, rise: 5 }, // T4  first lift   58-83  @56
-  { cols: 3, rise: 4 }, //  T5  step         84-86  @51
-  { cols: 26, rise: 4 }, // T6  fork         87-112 @47
-  { cols: 3, rise: 5 }, //  T7  step        113-115 @43
-  { cols: 26, rise: 4 }, // T8  mill balcony 116-141 @38
-  { cols: 3, rise: 4 }, //  T9  step        142-144 @34
-  { cols: 26, rise: 5 }, // T10 mill wall   145-170 @30
-  { cols: 3, rise: 4 }, //  T11 step        171-173 @25
-  { cols: 26, rise: 0 }, // T12 summit      174-199 @21
+  { cols: 26, rise: 4 }, // T0  base          0-25   @75
+  { cols: 3, rise: 3 }, //  T1  step         26-28   @71
+  { cols: 26, rise: 4 }, // T2  wind lesson  29-54   @68
+  { cols: 3, rise: 3 }, //  T3  step         55-57   @64
+  { cols: 26, rise: 4 }, // T4  first lift   58-83   @61
+  { cols: 3, rise: 8 }, //  T5  step         84-86   @57  <- the lift's takeoff
+  { cols: 26, rise: 4 }, // T6  fork         87-112  @49
+  { cols: 3, rise: 3 }, //  T7  step        113-115  @45
+  { cols: 26, rise: 4 }, // T8  mill balcony 116-141 @42
+  { cols: 3, rise: 3 }, //  T9  step        142-144  @38
+  { cols: 26, rise: 4 }, // T10 mill wall   145-170  @35
+  { cols: 3, rise: 4 }, //  T11 step        171-173  @31
+  { cols: 26, rise: 3 }, // T12 summit      174-199  @27
+  { cols: 3, rise: 0 }, //  T13 summit lip  200-202  @24
 ]
 
 /** The terraces, in climb order — read by the variety test so its assertion is over the real list. */
@@ -54,7 +55,7 @@ export function terraceShape(terrace: Terrace): string {
 }
 
 /** The run-out at the top: flat ground for the goal, the niche and the summit. */
-const RUN_OUT_COLS = 40
+const RUN_OUT_COLS = 37
 
 /** Rows in the level. Row 75 is the bottom floor; the top terrace's floor is row 21 (75 − 54). */
 export const LEVEL_1_3_ROWS_TOTAL = 76
@@ -110,13 +111,13 @@ export interface Segment {
  * idea-count test reads seven distinct ideas rather than one shape repeated.
  */
 export const LEVEL_1_3_SEGMENTS: readonly Segment[] = [
-  { firstCol: 0, lastCol: 25, label: 'base' },
-  { firstCol: 26, lastCol: 54, label: 'wind-lesson' },
-  { firstCol: 55, lastCol: 83, label: 'first-lift' },
-  { firstCol: 84, lastCol: 112, label: 'fork' },
-  { firstCol: 113, lastCol: 141, label: 'mill-balcony' },
-  { firstCol: 142, lastCol: 170, label: 'mill-wall' },
-  { firstCol: 171, lastCol: LEVEL_1_3_COLS - 1, label: 'summit-secret' },
+  { firstCol: 0, lastCol: 28, label: 'base' },
+  { firstCol: 29, lastCol: 57, label: 'wind-lesson' },
+  { firstCol: 58, lastCol: 86, label: 'first-lift' },
+  { firstCol: 87, lastCol: 115, label: 'fork' },
+  { firstCol: 116, lastCol: 144, label: 'mill-balcony' },
+  { firstCol: 145, lastCol: 173, label: 'mill-wall' },
+  { firstCol: 174, lastCol: LEVEL_1_3_COLS - 1, label: 'summit-secret' },
 ]
 
 /**
@@ -160,14 +161,14 @@ export const LEVEL_1_3_TOP_ROW = terraceFloorRow(CLIMB.length)
 
 /** The first lift's takeoff step (T3) and the landing above it (T4). */
 export const LEVEL_1_3_FIRST_LIFT = {
-  takeoffCol: terraceFirstCol(3),
-  landingCol: terraceFirstCol(4),
-  landingRow: terraceFloorRow(4),
+  takeoffCol: terraceFirstCol(5),
+  landingCol: terraceFirstCol(6),
+  landingRow: terraceFloorRow(6),
   /**
    * Where the Echo goes: over the pit, late in the arc so the platform sits at the height the
    * second hop needs. Measured, not chosen — the autopilot's sweep found only this window clears.
    */
-  echoCol: terraceFirstCol(4) + 7,
+  echoCol: terraceFirstCol(6) + 7,
   echoOffsetPx: 8,
 } as const
 
@@ -238,16 +239,16 @@ const WING_HEIGHT_TILES = 10
  */
 const ENEMY_PENS: readonly (readonly [number, number, string, readonly number[]])[] = [
   // base: two walkers in the opening basin
-  [8, 71, 'g', [12, 18]],
+  [8, 74, 'g', [12, 18]],
   // wind lesson: one walker past the chamber
-  [40, 63, 'g', [45]],
+  [36, 67, 'g', [45]],
   // fork: a turtle and two walkers on the lower road
-  [95, 43, 't', [100]],
-  [95, 43, 'g', [105, 109]],
+  [95, 48, 't', [100]],
+  [95, 48, 'g', [105, 109]],
   // mill balcony: one walker on the balcony
-  [126, 34, 'g', [131]],
+  [126, 41, 'g', [131]],
   // mill wall: one walker on the upper ledge
-  [158, 26, 'g', [163]],
+  [158, 34, 'g', [163]],
 ]
 
 function buildRows(): readonly string[] {
