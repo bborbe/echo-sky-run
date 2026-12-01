@@ -122,7 +122,7 @@ function drive(profile: LevelToolkitProfile, delayF: number, collectSafe: boolea
 
     stepSim(sim, {
       left: false,
-      right: true,
+      right: decision.right,
       jump: true,
       jumpPressed,
       sprint: true,

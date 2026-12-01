@@ -13,19 +13,19 @@ function lockFlags(save: Save): boolean[] {
 }
 
 describe('the tile view grid', () => {
-  // The operator's reproduction: a save holding only 1-1 renders [false,true,true], and after the
-  // clear writes 1-2 the same grid read must render [false,false,true] with no reload in between.
+  // The operator's reproduction: a save holding only 1-1 renders [false,true,true,true], and after
+  // the clear writes 1-2 the same grid read must render [false,false,true,true] with no reload.
   it('resolves its lock flags against the current save on every read', () => {
     const before = freshSave()
     expect(before.unlockedLevels).toEqual(['1-1'])
-    expect(lockFlags(before)).toEqual([false, true, true])
+    expect(lockFlags(before)).toEqual([false, true, true, true])
 
     // The same write `advance()` makes at the flag: record the time, unlock the successor.
     const after = completeLevel(before, '1-1', 12.3)
     expect(after.unlockedLevels).toEqual(['1-1', '1-2'])
 
     // No reload, no rebuild call: the next read of the same function sees the new save.
-    expect(lockFlags(after)).toEqual([false, false, true])
+    expect(lockFlags(after)).toEqual([false, false, true, true])
   })
 
   // A load-time constant would return the identical array on every call; the fix is that the grid is

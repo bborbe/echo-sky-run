@@ -78,10 +78,10 @@ describe('the level catalogue', () => {
   // The world-completion moment's decision. Today 1-3 is the last built level of WORLD 1, so its
   // clear must read as a world clear; 1-1 and 1-2 must not.
   it('reads a world clear off the catalogue, not a hardcoded level id', () => {
-    expect(levelSet('1-3')).toBe('WORLD 1')
-    expect(isLastLevelOfWorld('1-3')).toBe(true)
+    expect(levelSet('1-4')).toBe('WORLD 1')
+    expect(isLastLevelOfWorld('1-4')).toBe(true)
+    expect(isLastLevelOfWorld('1-3')).toBe(false)
     expect(isLastLevelOfWorld('1-1')).toBe(false)
-    expect(isLastLevelOfWorld('1-2')).toBe(false)
     expect(isLastLevelOfWorld('nope')).toBe(false)
   })
 

@@ -109,7 +109,7 @@ function route(profile: LevelToolkitProfile, cols: readonly number[]): Route {
     echoUsed = decision.echoUsed
     stepSim(sim, {
       left: false,
-      right: true,
+      right: decision.right,
       jump: true,
       jumpPressed: decision.jumpPressed,
       sprint: true,

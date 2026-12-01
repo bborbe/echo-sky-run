@@ -62,3 +62,22 @@ describe('piston trap: the decoy and the wait are both necessary', () => {
     expect(b.echoesPlaced).toBe(a.echoesPlaced)
   })
 })
+
+describe('decoy guard: the full candidate needs the decoy', () => {
+  const CANDIDATE = profile('test-decoy-guard', DECOY_GUARD_ROWS)
+
+  it('clears with the decoy and the piston waits, placing an Echo', () => {
+    const run = runAutopilot(CANDIDATE)
+    console.log('candidate', JSON.stringify({ won: run.won, deaths: run.deaths, frames: run.frames, echoes: run.echoesPlaced }))
+    expect(run.won).toBe(true)
+    expect(run.deaths).toBe(0)
+    expect(run.echoesPlaced).toBeGreaterThanOrEqual(1)
+  })
+
+  it('does not clear without the decoy — the bot catches Pip at the gauntlet', () => {
+    const run = runAutopilot(CANDIDATE, { decoy: false })
+    console.log('candidate no-echo', JSON.stringify({ won: run.won, died: run.died, deaths: run.deaths, frames: run.frames }))
+    expect(run.won).toBe(false)
+    expect(run.echoesPlaced).toBe(0)
+  })
+})
