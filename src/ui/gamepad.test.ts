@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_BINDINGS, rebind } from './bindings.ts'
 import { keyForCode, PAD, padCodes, pickPad, STICK_DEAD_ZONE, TRIGGER_THRESHOLD, type PadSnapshot } from './gamepad.ts'
 
 /**
@@ -74,6 +75,28 @@ describe('the spec § 6 mapping', () => {
 
   it('holds every button at once', () => {
     expect(padCodes(pad({ buttons: [PAD.A], values: { [PAD.RT]: 0.9 } })).sort()).toEqual(['KeyC', 'Space'])
+  })
+})
+
+describe('a rebind moves the pad with the keyboard', () => {
+  it('pad A presses the rebound jump key, and no longer the old one', () => {
+    const rebound = rebind(DEFAULT_BINDINGS, 'jump', ['KeyQ'])
+    expect(padCodes(pad({ buttons: [PAD.A] }), rebound)).toEqual(['KeyQ'])
+    expect(padCodes(pad({ buttons: [PAD.A] }), rebound)).not.toContain('Space')
+    // The control: the default table still sends Space, so the assertion above can distinguish.
+    expect(padCodes(pad({ buttons: [PAD.A] }), DEFAULT_BINDINGS)).toEqual(['Space'])
+  })
+
+  it('the stick presses the rebound left and right keys', () => {
+    const rebound = rebind(rebind(DEFAULT_BINDINGS, 'left', ['KeyZ']), 'right', ['KeyV'])
+    expect(padCodes(pad({ axes: [-STICK_DEAD_ZONE, 0] }), rebound)).toEqual(['KeyZ'])
+    expect(padCodes(pad({ axes: [STICK_DEAD_ZONE, 0] }), rebound)).toEqual(['KeyV'])
+  })
+
+  it('a rebound Echo key moves the trigger and its aliases together', () => {
+    const rebound = rebind(DEFAULT_BINDINGS, 'echo', ['KeyQ'])
+    expect(padCodes(pad({ values: { [PAD.RT]: 0.9 } }), rebound)).toEqual(['KeyQ'])
+    expect(padCodes(pad({ buttons: [PAD.Y] }), rebound)).toEqual(['KeyQ'])
   })
 })
 

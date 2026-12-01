@@ -318,7 +318,11 @@ let loopRestartTimer = 0
 
 // The pad presses the game's own keys, so nothing downstream knows a controller exists — and the
 // card switches to pad labels the moment one connects.
-const gamepad = mountGamepad(navigator, { onConnect: (connected) => controls.setPad(connected) })
+const gamepad = mountGamepad(navigator, {
+  onConnect: (connected) => controls.setPad(connected),
+  // Read live, so a rebind in the settings screen moves the pad on the next frame.
+  bindings: () => settings.bindings,
+})
 
 /** Set once the sign's hint has been shown for this run, so walking past twice does not repeat it. */
 let signShown = false
