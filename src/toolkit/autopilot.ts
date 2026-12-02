@@ -10,7 +10,7 @@
 
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import type { Assists } from '../game/assists.ts'
-import { CHASER_RANGE } from '../game/enemies.ts'
+import { CHASER_RANGE, GUST_WING_AMPLITUDE, GUST_WING_H } from '../game/enemies.ts'
 import { pistonExtension } from '../game/props.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { isSolid, tileAt } from '../physics/tilemap.ts'
@@ -126,11 +126,18 @@ function enemyAhead(sim: SimState): boolean {
   for (const enemy of sim.enemies.enemies) {
     if (enemy.mode === 'carried' || enemy.dead) continue
     if (!(enemy.x > p.x && enemy.x - p.x < ENEMY_LOOKAHEAD)) continue
-    // Only a ground walker in Pip's own lane is a reason to jump. A walker on a catwalk four tiles
+    // Only an enemy that can reach Pip's lane is a reason to jump. A walker on a catwalk four tiles
     // up is overhead, not ahead: jumping at it carries Pip onto the catwalk into the very enemy he
-    // was trying to avoid. A Gust-Wing is exempt — it flies its own vertical path, so its current
-    // height is no promise it will not descend into the lane.
-    if (enemy.kind !== 'gust-wing' && (enemy.y + enemy.h <= p.y || enemy.y >= p.y + p.h)) continue
+    // was trying to avoid.
+    //
+    // A Gust-Wing gets the same test over its whole sweep, not its current position: it flies a sine
+    // of ±GUST_WING_AMPLITUDE, so a wing whose band never enters Pip's body is overhead too. Testing
+    // its instantaneous y would make the autopilot jump at a wing it can never touch, and would make
+    // an off-lane crossing impossible to build — the autopilot engaged every wing in the level.
+    const bandTop = enemy.kind === 'gust-wing' ? enemy.baseY - GUST_WING_AMPLITUDE : enemy.y
+    const bandBottom =
+      enemy.kind === 'gust-wing' ? enemy.baseY + GUST_WING_AMPLITUDE + GUST_WING_H : enemy.y + enemy.h
+    if (bandBottom <= p.y || bandTop >= p.y + p.h) continue
     return true
   }
   return false

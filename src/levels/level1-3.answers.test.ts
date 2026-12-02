@@ -18,7 +18,7 @@ const ANSWERS: readonly (readonly [number, number, string, number])[] = [
   [94, 51, '.', 1], // the Echo foothold's open shaft, where the platform sits
   [86, 57, '#', 2], // the takeoff lip at the 8-tile riser
   [87, 49, '#', 2], // the landing ledge above it
-  [38, 58, 'w', 4], // the Gust-Wing in the wind-lesson chamber
+  [31, 72, 'w', 4], // the Gust-Wing, in the side room off the wind-lesson chamber (moved 2026-12-02)
   [94, 75, '#', 5], // the catch floor under the lift's shaft — no pit, no death
   [105, 49, '#', 6], // the fork's one landing: no second route below it
   [105, 44, '.', 7], // nothing above the fork to read as an upper entrance

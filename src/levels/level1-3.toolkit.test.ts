@@ -18,6 +18,7 @@ import {
   LEVEL_1_3_CHECKPOINT_COL,
   LEVEL_1_3_COLS,
   LEVEL_1_3_ECHO_X,
+  LEVEL_1_3_GROUND,
   LEVEL_1_3_NICHE,
   LEVEL_1_3_PATH_PX,
   LEVEL_1_3_SECRET_COL,
@@ -405,16 +406,21 @@ describe('level 1-3 passes the level toolkit', () => {
     expect(new Set(frames).size).toBeGreaterThan(1)
   })
 
-  it('keeps every Gust-Wing above the autopilot jump arc, so the clear is not luck', () => {
+  it('keeps every Gust-Wing out of the autopilot jump arc, so the clear is not luck', () => {
     // `enemyAhead` triggers on x alone, never on height: the autopilot jumps at every wing it passes.
-    // A wing inside a sprint jump's head apex would kill a run that is meant to be clearable, so each
-    // wing's lowest sine point must sit above `JUMP_V_SPRINT² / (2·GRAVITY_HELD) + SMALL_H` px.
+    // A wing in the walkway's airspace would kill a run that is meant to be clearable, so each wing
+    // must either sit above `JUMP_V_SPRINT² / (2·GRAVITY_HELD) + SMALL_H` px over its floor, or sit
+    // below the walkway — in the side room the autopilot jumps over — where the floor separates them.
     const headApexPx = (JUMP_V_SPRINT * JUMP_V_SPRINT) / (2 * GRAVITY_HELD) + SMALL_H
     let wings = 0
     for (let row = 0; row < MAP.rows; row++) {
       for (let col = 0; col < MAP.cols; col++) {
         if (tileAt(MAP, col, row) !== GUST_WING) continue
         wings += 1
+        const run = LEVEL_1_3_GROUND.find((ground) => col >= ground.firstCol && col <= ground.lastCol)
+        const walkRow = run === undefined ? floorTop(MAP, col) / TILE : run.row
+        // A wing below the walkway sits in a side room; the floor, not a height margin, is the barrier.
+        if (row > walkRow) continue
         // The wing is feet-anchored to its cell, and its sine dips GUST_WING_AMPLITUDE below that.
         const baseY = row * TILE
         const lowestBottom = baseY + GUST_WING_AMPLITUDE + GUST_WING_H

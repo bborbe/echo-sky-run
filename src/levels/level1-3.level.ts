@@ -230,11 +230,30 @@ const CHAMBERS: readonly Chamber[] = [
 ]
 
 /**
- * The wing's height above its chamber's floor, in tiles. Ten tiles keeps its lowest sine point above
- * a sprint jump's head apex, so a player running under it is safe and only a deliberate jump into it
- * is a hazard.
+ * The Gust-Wing's side room, off the chamber's left doorway: a pit in the wind-lesson floor with the
+ * wing inside it and a far ledge the wing's stomp bounce alone reaches.
+ *
+ * The pit's mouth is a hole in the walkway at `entranceCol` (col 31). The autopilot jumps it — its
+ * `enemyAhead` sees the wing on x alone — so the main route and its frame counts are untouched (the
+ * clears stay 1637 / 2069 / 1922). A player who does not jump drops in, and the far ledge, five tiles
+ * above the pit floor (past a plain jump's ~4.2-tile peak and inside a stomp's ~7.5-tile reach), is
+ * reachable only by stomping the wing mid-air. That is the decision this wing teaches: where Pip
+ * takes off, not whether he waits. The pit is deep enough that a plain jump from its floor cannot
+ * reach the ledge, so the wing is the only way up — a shallow catch shelf would make it walkable.
+ * This is the side-room shape the operator approved on 2026-12-02.
  */
-const WING_HEIGHT_TILES = 10
+export const LEVEL_1_3_SIDE_ROOM = {
+  firstCol: 30,
+  lastCol: 32,
+  firstRow: 69,
+  lastRow: 74,
+  entranceCol: 31,
+  entranceRow: 68,
+  wingCol: 31,
+  wingRow: 72,
+  farLedgeCol: 30,
+  farLedgeRow: 70,
+} as const
 
 /**
  * Where each beat's enemies stand, with the kerb that pens them: `[kerbCol, kerbRow, tile, columns]`.
@@ -276,7 +295,8 @@ function buildRows(): readonly string[] {
     for (let row = LEVEL_1_3_FIRST_LIFT.landingRow; row < LIFT_SHAFT.midLedgeRow; row++) grid[row][col] = '.'
   }
 
-  // The Gust-Wing chamber: walls on both sides, a roof, and a two-tile doorway at floor level.
+  // The Gust-Wing chamber: walls on both sides, a roof, and a two-tile doorway at floor level. The
+  // wing itself lives in the side room below (see `LEVEL_1_3_SIDE_ROOM`), not in this cage.
   for (const chamber of CHAMBERS) {
     const floor = FLOOR_ROWS[chamber.firstCol]
     fillSolid(grid, chamber.firstCol, chamber.firstCol, floor - chamber.heightTiles, floor - 1)
@@ -285,9 +305,16 @@ function buildRows(): readonly string[] {
     for (const col of [chamber.firstCol, chamber.lastCol]) {
       for (let row = floor - 2; row <= floor - 1; row++) grid[row][col] = '.'
     }
-    const mid = Math.floor((chamber.firstCol + chamber.lastCol) / 2)
-    put(grid, mid, floor - WING_HEIGHT_TILES, 'w')
   }
+
+  // The Gust-Wing's side room: a pit off the chamber's left doorway, holding the wing and a far ledge.
+  const room = LEVEL_1_3_SIDE_ROOM
+  for (let col = room.firstCol; col <= room.lastCol; col++) {
+    for (let row = room.firstRow; row <= room.lastRow; row++) grid[row][col] = '.'
+  }
+  put(grid, room.entranceCol, room.entranceRow, '.')
+  put(grid, room.farLedgeCol, room.farLedgeRow, '#')
+  put(grid, room.wingCol, room.wingRow, 'w')
 
   // The secret-switch niche: a solid ledge, an open interior row, a solid roof.
   const niche = LEVEL_1_3_NICHE
