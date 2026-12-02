@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { createEnemy } from '../game/enemies.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { autopilotDecision, runAutopilot } from './autopilot.ts'
@@ -145,5 +146,67 @@ describe('the autopilot climbs a wall', () => {
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
+  })
+})
+
+/**
+ * A sim with Pip actually airborne — through the real step, not a hand-set `grounded`. The decision
+ * only places an Echo mid-air, so a settled sim cannot exercise the decoy path.
+ */
+function airborneAt(rows: readonly string[], col: number): SimState {
+  const sim = settledAt(rows, col)
+  stepSim(sim, { ...IDLE, right: true, jump: true, jumpPressed: true })
+  expect(sim.player.grounded).toBe(false)
+  return sim
+}
+
+describe('the Chaser-Bot tail test', () => {
+  it('treats a bot in Pip\'s lane behind him as a tail', () => {
+    const sim = airborneAt(LIP_ROWS, 2)
+    const p = sim.player
+    sim.enemies.enemies.push(createEnemy('chaser-bot', p.x - 40, p.y))
+
+    expect(autopilotDecision(sim, null, false).echoPressed).toBe(true)
+  })
+
+  it('does not treat a bot two body-heights above Pip as behind', () => {
+    const sim = airborneAt(LIP_ROWS, 2)
+    const p = sim.player
+    sim.enemies.enemies.push(createEnemy('chaser-bot', p.x - 40, p.y - 32))
+
+    expect(autopilotDecision(sim, null, false).echoPressed).toBe(false)
+  })
+})
+
+/**
+ * A flat run with two gaps wider than a sprint jump, so each needs its own Echo. The placements are
+ * declared per speed: the two lists differ, and the run must take its placements from the profile
+ * with no `options.echoAtX` override.
+ */
+const TWO_LIFT_ROWS: readonly string[] = [
+  '..................................',
+  '..................................',
+  '..................................',
+  '..................................',
+  'S................................F',
+  '##########.....########.....######',
+]
+
+const TWO_LIFT: LevelToolkitProfile = {
+  id: 'fixture-two-lift',
+  rows: TWO_LIFT_ROWS,
+  echoAtX: null,
+  echoPlacements: { sprint: [200, 424], noSprint: [192, 416] },
+}
+
+describe('per-speed Echo placements', () => {
+  it('places more than one Echo in a run, from the profile, with no override', () => {
+    const noSprint = runAutopilot(TWO_LIFT, { sprint: false })
+    const sprint = runAutopilot(TWO_LIFT, { sprint: true })
+
+    expect(noSprint.echoesPlaced).toBeGreaterThanOrEqual(2)
+    expect(noSprint.echoPlacementsX).toEqual([192, 416])
+    expect(sprint.echoPlacementsX[0]).toBe(200)
+    expect(noSprint.echoPlacementsX[0]).not.toBe(sprint.echoPlacementsX[0])
   })
 })
