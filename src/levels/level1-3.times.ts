@@ -10,7 +10,7 @@ import { medalTimes, type MedalTimes } from '../game/medals.ts'
 export const LEVEL_1_3_AUTOPILOT_FRAMES = 2069
 
 /**
- * The four stored 1-3 medal thresholds, in frames — author 2633, gold 3510, silver 4388, bronze 5265
- * (43.9 s, 58.5 s, 73.1 s, 87.8 s at 60 Hz).
+ * The four stored 1-3 medal thresholds, in frames — author 2345, gold 3126, silver 3908, bronze 4690
+ * (39.1 s, 52.1 s, 65.1 s, 78.2 s at 60 Hz).
  */
 export const LEVEL_1_3_MEDAL_TIMES: MedalTimes = medalTimes(LEVEL_1_3_AUTOPILOT_FRAMES)
