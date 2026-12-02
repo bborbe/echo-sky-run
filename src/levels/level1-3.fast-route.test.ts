@@ -56,7 +56,7 @@ describe('level 1-3 fast route', () => {
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    // The first lift is mandatory on the main path, so the fast route places exactly one Echo there.
+    // The autopilot takes the lift's Echo line (the foothold), so exactly one is placed.
     expect(run.echoesPlaced).toBe(1)
     expect(run.frames).toBe(LEVEL_1_3_FAST_FRAMES)
   })
@@ -74,7 +74,7 @@ describe('level 1-3 fast route', () => {
     // and no route can close the gap. Measured: the slowest clearing route is 1922 f, the
     // designer-equivalent is 2065 x 1.889 = 3901 f, so the route saves 50.73 %. A sweep of sprint
     // plans found nothing clearing in the 1950-2064 f window that would land inside the band —
-    // sprinting fewer than the first 93 tiles stalls at the mandatory first lift, and 1922 is the
+    // sprinting fewer than the first 93 tiles stalls at the first lift, and 1922 is the
     // slowest route that clears. The gap is structural: the seven-beat level is shorter than the
     // tower it replaced, so the route's share of the baseline moved with the geometry, not with
     // the line.

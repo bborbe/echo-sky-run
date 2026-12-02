@@ -16,7 +16,32 @@
 
 import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
-import { findTile, GOAL, parseLevel, SPAWN, tileAt } from '../physics/tilemap.ts'
+import {
+  CHASER_BOT,
+  CHECKPOINT,
+  DOOR,
+  ECHO_SWITCH,
+  EMPTY,
+  findTile,
+  GEAR_GOOMBA,
+  GOAL,
+  GUST_WING,
+  HINT_STONE,
+  LATCHED_DOOR,
+  NIMBUS,
+  ONEWAY,
+  parseLevel,
+  PISTON,
+  QUESTION,
+  SECRET_SWITCH,
+  SIGN,
+  SOLID,
+  SPAWN,
+  SPIKE_BEETLE,
+  STEAM_TURTLE,
+  tileAt,
+  WINDMILL,
+} from '../physics/tilemap.ts'
 import type { LevelSpec } from './level-spec.ts'
 import { difficultyViolations } from './level-spec.ts'
 import { solve, type ReachResult, type ReachTarget } from './reachability.ts'
@@ -37,8 +62,34 @@ export interface LevelCheckReport {
   readonly ok: boolean
 }
 
-/** Every tile character a shipped level may use. */
-const KNOWN_TILES = new Set(['.', '#', '=', 'F', 'S', 'g', 't', 'b', 'w', 'r', '?', 'C', 'i', 'H', 'n', 's', 'X', 'D', 'd'])
+/**
+ * Every tile character a shipped level may use, read from the tilemap's own constants rather than
+ * re-listed here: a level that places a prop tile ('m' windmill, 'p' piston) used to read as
+ * `unknown tiles m`, which failed the structure check on a level the engine loads fine.
+ */
+export const KNOWN_TILES: ReadonlySet<string> = new Set<string>([
+  EMPTY,
+  SOLID,
+  ONEWAY,
+  GOAL,
+  SPAWN,
+  GEAR_GOOMBA,
+  STEAM_TURTLE,
+  SPIKE_BEETLE,
+  GUST_WING,
+  CHASER_BOT,
+  QUESTION,
+  CHECKPOINT,
+  SIGN,
+  HINT_STONE,
+  NIMBUS,
+  ECHO_SWITCH,
+  SECRET_SWITCH,
+  DOOR,
+  LATCHED_DOOR,
+  PISTON,
+  WINDMILL,
+])
 
 /** The rating guide's check M floor: at least this share of the Echo's life must be left. */
 export const ECHO_MARGIN_FLOOR = 0.2
