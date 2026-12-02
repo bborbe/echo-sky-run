@@ -9,11 +9,12 @@
 
 import { LEVEL_1_1_SPEC } from '../levels/level1-1.spec.ts'
 import { LEVEL_1_2_SPEC } from '../levels/level1-2.spec.ts'
+import { LEVEL_1_3_SPEC } from '../levels/level1-3.spec.ts'
 import { levelCheck, renderReport, renderWorldRule } from './level-check.ts'
 import type { LevelSpec } from './level-spec.ts'
 
 /** Every level that carries a spec, in catalogue order. */
-export const LEVEL_SPECS: readonly LevelSpec[] = [LEVEL_1_1_SPEC, LEVEL_1_2_SPEC]
+export const LEVEL_SPECS: readonly LevelSpec[] = [LEVEL_1_1_SPEC, LEVEL_1_2_SPEC, LEVEL_1_3_SPEC]
 
 const id = process.argv[2]
 if (id === undefined || id === '') {

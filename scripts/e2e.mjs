@@ -2593,11 +2593,18 @@ try {
     game.reset()
     let previousEchoes = game.state().echoes
     let echoesPlaced = 0
+    let echoUsed = false
+    // The first lift is mandatory on the main path, so the driver places one Echo mid-air at the
+    // lift's window — the same x `LEVEL_1_3_ECHO_X` carries (col 94 + 8 px). Without it the climb
+    // cannot leave the step at col 84.
+    const ECHO_X = 94 * 16 + 8
     for (let i = 0; i < 4000; i++) {
       const s = game.state()
       const enemyNear = game.enemyXs().some((ex) => ex > s.x && ex - s.x < 40)
       const jumpPressed = s.grounded && (game.lipMissingAt(s.x) || game.wallAheadAt() || enemyNear)
-      const next = game.step({ right: true, jump: true, jumpPressed, sprint: true, echoPressed: false })
+      const echoPressed = !echoUsed && !s.grounded && s.x >= ECHO_X
+      if (echoPressed) echoUsed = true
+      const next = game.step({ right: true, jump: true, jumpPressed, sprint: true, echoPressed })
       if (next.echoes > previousEchoes) echoesPlaced += 1
       previousEchoes = next.echoes
       if (next.goalReached) return { won: true, frames: i + 1, echoesPlaced, x: next.x }
@@ -2606,7 +2613,7 @@ try {
     return { won: false, timedOut: true }
   })
   check(run13.won, 'level 1-3 is cleared', JSON.stringify(run13))
-  check(run13.echoesPlaced === 0, 'level 1-3 clears without an Echo', JSON.stringify(run13))
+  check(run13.echoesPlaced === 1, 'level 1-3 clears with exactly one Echo, at the first lift', JSON.stringify(run13))
 
   // ---- 1-4 is the last built level of world 1: its results screen carries the world-complete block ----
   // The positive side of the world-completion moment, read off the real panel in a real browser. Load

@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest'
 import {
   LEVEL_1_3_CHECKPOINT_COL,
   LEVEL_1_3_COLS,
+  LEVEL_1_3_ECHO_X,
   LEVEL_1_3_NICHE,
   LEVEL_1_3_PATH_PX,
   LEVEL_1_3_SECRET_COL,
@@ -53,9 +54,9 @@ import { mapNodes, SECRET_LEVEL_ID, unlockSecretLevel } from './map.ts'
 const LEVEL: LevelToolkitProfile = {
   id: '1-3',
   rows: LEVEL_ROWS,
-  // 1-3's Echo use is the secret switch, not a mid-air Echo over a pit: the level has no Echo beat,
-  // so it declares no answer. `requireEchoAnswer` refuses a level that has a beat and no answer.
-  echoAtX: null,
+  // The first lift is the main path's one mandatory Echo: an 8-tile rise from the step at col 55,
+  // placed over the pit at the height the second hop needs.
+  echoAtX: LEVEL_1_3_ECHO_X,
 }
 
 const MAP = profileMap(LEVEL)
@@ -196,11 +197,14 @@ function runWithJumpDelay(delayF: number): { won: boolean; deaths: number; frame
   const worldH = MAP.rows * TILE
   let wasTrigger = false
   let pending = 0
+  // The first lift is mandatory on the main path, so the jitter proxy has to place its Echo too.
+  let echoUsed = false
 
   for (let frame = 0; frame < 4000; frame++) {
     const p = sim.player
     camera.update(p.x, p.y, p.h, worldW, worldH)
-    const decision = autopilotDecision(sim, null, false)
+    const decision = autopilotDecision(sim, LEVEL_1_3_ECHO_X, echoUsed)
+    echoUsed = decision.echoUsed
 
     let jumpPressed = false
     if (decision.jumpPressed && !wasTrigger) {
@@ -213,7 +217,7 @@ function runWithJumpDelay(delayF: number): { won: boolean; deaths: number; frame
       if (pending === 0) jumpPressed = true
     }
 
-    stepSim(sim, { left: false, right: true, jump: true, jumpPressed, sprint: true, echoPressed: false })
+    stepSim(sim, { left: false, right: true, jump: true, jumpPressed, sprint: true, echoPressed: decision.echoPressed })
     if (sim.goalReached) return { won: true, deaths: sim.deaths, frames: frame + 1 }
     if (sim.deaths > 0) return { won: false, deaths: sim.deaths, frames: frame + 1 }
   }
@@ -231,9 +235,9 @@ describe('level 1-3 passes the level toolkit', () => {
   })
 
   it('climbs: the run takes more take-offs than a flat level, one per riser', () => {
-    // Twenty terraces, each a wall the autopilot has to jump. A horizontal level takes a handful.
+    // Fourteen terraces, each a wall the autopilot has to jump. A horizontal level takes a handful.
     const run = runAutopilot(LEVEL)
-    expect(run.takeoffs.length).toBeGreaterThanOrEqual(20)
+    expect(run.takeoffs.length).toBeGreaterThanOrEqual(13)
   })
 
   it('has no pit-based Echo beat: the Echo requirement is the secret switch, not a gap', () => {
