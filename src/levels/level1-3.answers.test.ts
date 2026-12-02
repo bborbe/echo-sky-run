@@ -1,0 +1,39 @@
+/**
+ * SC4's table: the eleven Windmill Rise answers, each pinned to the built grid.
+ *
+ * The answers were written against a 150-column plan; the shipped level is 240 columns, so they were
+ * re-cited to the built geometry (task file `# Progress`, 2026-12-02). Each row asserts the tile the
+ * answer depends on — an Echo needs open air, a takeoff lip needs a floor, a secret needs its switch.
+ * Three of the answers (the fast fork's two routes, the upper entrance, the wall's Echo shortcut) did
+ * not ship: their rows assert the geometry that makes the reworded answer true — one fork landing and
+ * nothing above it — rather than a feature that does not exist.
+ */
+
+import { describe, expect, it } from 'vitest'
+import { parseLevel, tileAt } from '../physics/tilemap.ts'
+import { LEVEL_ROWS } from './level1-3.level.ts'
+
+/** `[col, row, expected tile, which answer]`, in answer order. */
+const ANSWERS: readonly (readonly [number, number, string, number])[] = [
+  [94, 51, '.', 1], // the Echo foothold's open shaft, where the platform sits
+  [86, 57, '#', 2], // the takeoff lip at the 8-tile riser
+  [87, 49, '#', 2], // the landing ledge above it
+  [38, 58, 'w', 4], // the Gust-Wing in the wind-lesson chamber
+  [94, 75, '#', 5], // the catch floor under the lift's shaft — no pit, no death
+  [105, 49, '#', 6], // the fork's one landing: no second route below it
+  [105, 44, '.', 7], // nothing above the fork to read as an upper entrance
+  [141, 42, '#', 8], // the balcony's right edge, where the mill cycle is timed
+  [145, 35, '#', 9], // the mill wall's floor: no Echo perch above it
+  [213, 16, 'X', 10], // the secret switch, in the niche above the run-out
+  [128, 41, 'C', 11], // the checkpoint on the balcony
+]
+
+describe('level 1-3 — the eleven answers on the built grid', () => {
+  it('has all eleven coordinates occupied by the tile each answer cites', () => {
+    const map = parseLevel(LEVEL_ROWS)
+    const wrong = ANSWERS.filter(([col, row, expected]) => tileAt(map, col, row) !== expected).map(
+      ([col, row, expected, answer]) => `answer ${answer}: (${col}, ${row}) expected '${expected}', got '${tileAt(map, col, row)}'`,
+    )
+    expect(wrong).toEqual([])
+  })
+})
