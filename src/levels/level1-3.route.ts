@@ -2,14 +2,15 @@
  * Level 1-3's fast route: the designed expert line, and the frame count it measures.
  *
  * 1-3 has no recorded designer run, so the casual baseline is the autopilot's no-sprint clear
- * (2323 f — `level1-3.times.ts`), and the designer-equivalent the 40–50 % band is measured against is
- * that base scaled by `MEDAL_FACTOR` (4388 f). The route is a *route*, not "hold the sprint key": it
- * names one sprint window — the low terraces through column 47, before the first Gust-Wing chamber —
- * and climbs the rest at `RUN_MAX`. That plan
- * clears in 2225 f, 48.8 % below the designer-equivalent baseline, inside the 40–50 % band.
+ * (2065 f — `level1-3.times.ts`), and the designer-equivalent the 40–50 % band is measured against is
+ * that base scaled by `MEDAL_FACTOR` (2065 × 1.889 = 3901 f). The route is a *route*, not "hold the
+ * sprint key": it names one sprint window — the low terraces through tile 92, before the first
+ * Gust-Wing chamber — and climbs the rest at `RUN_MAX`. That plan clears in 1922 f, 50.7 % below the
+ * designer-equivalent baseline, 0.7 points under the 40–50 % band's lower edge (the deviation the
+ * fast-route test documents).
  *
- * Measured for context, not as the target: the no-sprint autopilot clears in 2323 f (47.1 % below)
- * and a bot that holds sprint from the first frame clears in 2019 f (54.0 % below). The held-sprint
+ * Measured for context, not as the target: the no-sprint autopilot clears in 2065 f (47.1 % below)
+ * and a bot that holds sprint from the first frame clears in 1637 f (58.0 % below). The held-sprint
  * clear sits below the band's lower edge; the band is the route's design target, not a claim about
  * the engine's fastest possible clear.
  */
@@ -44,8 +45,8 @@ export const LEVEL_1_3_NO_SPRINT_ECHO_X = 1472
 export const LEVEL_1_3_PROFILE: LevelToolkitProfile = {
   id: '1-3',
   rows: LEVEL_ROWS,
-  // The first lift is the main path's one mandatory Echo: an 8-tile rise from the step at col 55,
-  // placed mid-shaft at col 60 where the landing terrace's face is carved open.
+  // The first lift's Echo foothold: an 8-tile rise from the step at cols 84-86, placed in the carved
+  // shaft at col 94. A foothold, not a gate — the lift also clears on the mid-height ledge without it.
   echoAtX: LEVEL_1_3_ECHO_X,
   // Two arcs, two placements: the vertical lift needs the sprint window on the sprint run and its
   // own window on the no-sprint baseline.
