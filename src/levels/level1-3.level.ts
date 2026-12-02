@@ -238,8 +238,8 @@ const WING_HEIGHT_TILES = 10
  * Where each beat's enemies stand, with the kerb that pens them: `[kerbCol, kerbRow, tile, columns]`.
  */
 const ENEMY_PENS: readonly (readonly [number, number, string, readonly number[]])[] = [
-  // base: two walkers in the opening basin
-  [8, 74, 'g', [12, 18]],
+  // base: one walker in the opening basin, far enough in that a late jump still clears it
+  [10, 74, 'g', [16]],
   // wind lesson: one walker past the chamber
   [36, 67, 'g', [45]],
   // fork: a turtle and two walkers on the lower road

@@ -4,7 +4,7 @@ import { runAutopilot } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_ROWS } from './level1-1.level.ts'
 import { LEVEL_1_2_ROWS } from './level1-2.level.ts'
-import { LEVEL_ROWS } from './level1-3.level.ts'
+import { LEVEL_1_3_PROFILE } from './level1-3.route.ts'
 
 /** Every assist on at once — the state a player who needs help actually plays in. */
 const ALL_ASSISTS: Assists = { invincible: true, longEcho: true, recharge: true, skip: true }
@@ -12,7 +12,7 @@ const ALL_ASSISTS: Assists = { invincible: true, longEcho: true, recharge: true,
 const LEVELS: readonly LevelToolkitProfile[] = [
   { id: '1-1', rows: LEVEL_1_1_ROWS, echoAtX: LEVEL_1_1_ECHO_AT_X },
   { id: '1-2', rows: LEVEL_1_2_ROWS, echoAtX: null },
-  { id: '1-3', rows: LEVEL_ROWS, echoAtX: null },
+  LEVEL_1_3_PROFILE,
 ]
 
 describe('assists never block completion', () => {

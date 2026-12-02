@@ -21,10 +21,11 @@ import { TILE } from '../physics/constants.ts'
 import { LEVEL_1_3_ECHO_X, LEVEL_ROWS } from './level1-3.level.ts'
 
 /**
- * The tile the route stops sprinting at: the third terrace ends at column 47 and the first Gust-Wing
- * chamber starts at 50, so the sprint window covers the low opening before the first chamber.
+ * The tile the route stops sprinting at. Measured: the seven-beat level clears only when the sprint
+ * carries the opening climb — the first 93 tiles — and everything below that stalls at the first
+ * lift. It is the slowest clearing window, which is what keeps the route inside the medal band.
  */
-export const LEVEL_1_3_FAST_ROUTE_SPRINT_UNTIL_TILE = 48
+export const LEVEL_1_3_FAST_ROUTE_SPRINT_UNTIL_TILE = 93
 
 /** The route's sprint plan: sprint the low terraces, climb the rest at `RUN_MAX`. */
 export function level13FastRouteSprintAt(x: number): boolean {
@@ -56,10 +57,11 @@ export const LEVEL_1_3_PROFILE: LevelToolkitProfile = {
 
 /**
  * Play 1-3 along the fast route through the real `stepSim`, exactly as the autopilot plays it. The
- * route does not sprint at the lift, so it takes the no-sprint placement.
+ * route sprints the opening climb and runs the rest at `RUN_MAX`; because the sprint is still on at
+ * the lift, it takes the sprint placement.
  */
 export function runLevel13FastRoute(): AutopilotRun {
-  return runAutopilot(LEVEL_1_3_PROFILE, { sprintPlan: level13FastRouteSprintAt, sprint: false })
+  return runAutopilot(LEVEL_1_3_PROFILE, { sprintPlan: level13FastRouteSprintAt })
 }
 
 /**
@@ -67,4 +69,4 @@ export function runLevel13FastRoute(): AutopilotRun {
  * a failing test rather than a silent drift, and so the results screen's medal comparison has one
  * number to check against.
  */
-export const LEVEL_1_3_FAST_FRAMES = 2263
+export const LEVEL_1_3_FAST_FRAMES = 1922

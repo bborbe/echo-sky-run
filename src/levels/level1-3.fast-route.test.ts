@@ -15,12 +15,11 @@ import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { logicalViewWidth } from '../render/camera.ts'
 import { blindJumps } from '../toolkit/blind-jump.ts'
-import { LEVEL_ROWS } from './level1-3.level.ts'
+import { LEVEL_1_3_ECHO_X, LEVEL_ROWS } from './level1-3.level.ts'
 import { LEVEL_1_3_AUTOPILOT_FRAMES, LEVEL_1_3_MEDAL_TIMES } from './level1-3.times.ts'
 import {
   LEVEL_1_3_FAST_FRAMES,
   LEVEL_1_3_FAST_ROUTE_SPRINT_UNTIL_TILE,
-  LEVEL_1_3_NO_SPRINT_ECHO_X,
   LEVEL_1_3_PROFILE,
   level13FastRouteSprintAt,
   runLevel13FastRoute,
@@ -51,13 +50,14 @@ function inWorld(map: TileMap, box: { x: number; y: number; w: number; h: number
 }
 
 describe('level 1-3 fast route', () => {
-  it('clears on the populated level with no deaths and no Echo', () => {
+  it('clears on the populated level with no deaths and the lift’s Echo', () => {
     const run = runLevel13FastRoute()
 
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    expect(run.echoesPlaced).toBe(0)
+    // The first lift is mandatory on the main path, so the fast route places exactly one Echo there.
+    expect(run.echoesPlaced).toBe(1)
     expect(run.frames).toBe(LEVEL_1_3_FAST_FRAMES)
   })
 
@@ -83,8 +83,8 @@ describe('level 1-3 fast route', () => {
     let frames = 0
 
     for (let frame = 0; frame < 4000; frame++) {
-      // The route does not sprint at the lift, so it takes the no-sprint placement.
-      const decision = autopilotDecision(sim, LEVEL_1_3_NO_SPRINT_ECHO_X, echoUsed)
+      // The route is still sprinting at the lift, so it takes the sprint placement.
+      const decision = autopilotDecision(sim, LEVEL_1_3_ECHO_X, echoUsed)
       echoUsed = decision.echoUsed
       stepSim(sim, {
         left: false,
