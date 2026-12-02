@@ -177,10 +177,15 @@ export function stateKey(sim: SimState): string {
     .join(';')
   const doors = sim.switches.doors.map((d) => (d.open ? '1' : '0')).join('')
   const enemies = sim.enemies.enemies
-    .map(
-      (e) =>
-        `${e.kind}:${lattice(e.x, 'enemy.x')}:${lattice(e.y, 'enemy.y')}:` +
-        `${lattice(e.vx, 'enemy.vx')}:${lattice(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}`,
+    .map((e) =>
+      e.kind === 'gust-wing'
+        ? // A Gust-Wing's y is exactly `baseY + sin(age · 2π / PERIOD) · AMPLITUDE`, and both
+          // `age` and `baseY` are in the key, so y is derived and dropping it loses no information.
+          // Keying it directly would throw: the sine lands off the 1/32 lattice, which is what made
+          // every level carrying a wing unsolvable.
+          `${e.kind}:${lattice(e.x, 'enemy.x')}:${lattice(e.vx, 'enemy.vx')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}`
+        : `${e.kind}:${lattice(e.x, 'enemy.x')}:${lattice(e.y, 'enemy.y')}:` +
+          `${lattice(e.vx, 'enemy.vx')}:${lattice(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}`,
     )
     .join(';')
   const mushrooms = sim.powers.mushrooms
