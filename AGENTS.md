@@ -136,3 +136,22 @@ Tests are split into two vitest projects in `vite.config.ts`: `slow` is an expli
 Releases are automatic (`.maintainer.yaml` `release.autoRelease`). Every PR adds a bullet under
 `## Unreleased` in `CHANGELOG.md` — the releaser cuts a release only when that section is non-empty.
 Never cut a release by hand.
+
+## Lessons from the 1-1 play gate
+
+Each rule below came out of a row the operator judged not ok during the play gate; the commit in
+parentheses is where it was learned.
+
+- **Standing on a spawned Echo must behave like standing on solid ground.** The Echo's edges act as
+  walls, so Pip does not slide off at sprint speed, and a landing with jump still held re-arms the jump
+  buffer so the same hold lifts him off without a release-and-press (`d729080`).
+- **Camera lead is small, tunable and speed-independent.** A lead of `CAMERA_LEAD_X = 64` reads as "a
+  little bit ahead" rather than "too extreme"; expose it as a URL parameter so the operator can dial it
+  in on the running build, and keep the lead constant in pixels regardless of travel speed (`2f0edf1`,
+  `536a44c`).
+- **Level tiles need a rendered still in the level's own colours.** Use a hero crop of the level's
+  distinctive moment, chosen at level design, so a player recognises a level by look rather than by
+  label — one renderer serves both the tile thumbnail and the background preview (`cfd4645`).
+- **Gamepad: read analog triggers by `value >= 0.5`, never `pressed` alone.** Sprint sits on the left
+  trigger and Echo on the right, so the pair is symmetric; the controls card renders pad button names
+  whenever a pad is connected, and no panel may draw over another (`0a078d1`).
