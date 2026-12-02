@@ -13,7 +13,9 @@
 
 import { describe, expect, it } from 'vitest'
 import { TILE } from '../physics/constants.ts'
-import { LEVEL_1_3_FIRST_LIFT, LEVEL_ROWS } from './level1-3.level.ts'
+import { runAutopilot } from '../toolkit/autopilot.ts'
+import { LEVEL_1_3_ECHO_X, LEVEL_1_3_FIRST_LIFT, LEVEL_ROWS } from './level1-3.level.ts'
+import { LEVEL_1_3_PROFILE, level13FastRouteSprintAt, runLevel13FastRoute } from './level1-3.route.ts'
 import { solve, type ReachTarget } from '../toolkit/reachability.ts'
 
 /** The fork landing the lift climbs to: the 26-column terrace at the first lift's landing row. */
@@ -36,5 +38,20 @@ describe('level 1-3 — the Echo is a foothold, not a gate', () => {
   it('also clears the first lift on the Echo line', () => {
     const result = solve({ rows: ROWS_WITHOUT_WINDMILL, target: LIFT_LANDING, echo: true, strip: true })
     expect(result.verdict).toBe('reachable')
+  })
+
+  it('depends on WHERE the Echo is placed: the same route dies with the placement moved out of its window', () => {
+    // The pinned placement is the measured one; the control moves it 32 px right, where the Echo
+    // lands past the ledge and the second hop cannot use it. Measured sweep: +16 px and beyond dies
+    // at frame 938 with no Echo placed, -16 px clears, so the window is narrow and real.
+    const shifted = LEVEL_1_3_ECHO_X + 32
+    const misplaced = {
+      ...LEVEL_1_3_PROFILE,
+      echoAtX: shifted,
+      echoPlacements: { sprint: [shifted], noSprint: [shifted] },
+    }
+    expect(runLevel13FastRoute().won).toBe(true)
+    const control = runAutopilot(misplaced, { sprintPlan: level13FastRouteSprintAt })
+    expect(control.won).toBe(false)
   })
 })
