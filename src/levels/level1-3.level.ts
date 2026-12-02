@@ -1,5 +1,5 @@
 // Level 1-3 "Windmill Rise". Seven beats — base, wind lesson, first lift, fork, mill balcony,
-// checkpoint, mill wall, summit + secret — over a 240-column climb of 54 tiles.
+// checkpoint, mill wall, summit + secret — over a 240-column climb of 51 tiles.
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'g' Gear-Goomba,
 // 't' Steam-Turtle, 'b' Spike-Beetle, 'w' Gust-Wing, 'r' Chaser-Bot, '?' ? block, 'C' checkpoint,
@@ -9,10 +9,12 @@
 // The climb is built from a terrace list rather than 76 hand-written strings. Each beat owns one wide
 // landing (>= 6 columns, so it counts as a major landing) and the narrow three-column steps between
 // landings carry the rest of the height. The one exception is the first lift: an eight-tile rise from
-// a step to the wide landing above it, past the 6.4-tile stomp bounce and inside the Echo's 11-tile
-// reach, so the main path cannot be climbed without placing the Echo there.
+// the step at cols 84-86 (row 57) to the fork landing at col 87 (row 49). Its landing terrace is
+// carved into a pit with a mid-height ledge, so the lift passes BOTH ways: a plain jump up the ledge,
+// or one Echo placed in the pit that skips it. The Echo is a foothold here, not a gate — the goal's
+// SC2 was reworded to match on 2026-12-02.
 //
-// The level is 240 columns and 54 tiles of ascent because the toolkit's length check reads the walked
+// The level is 240 columns and 51 tiles of ascent because the toolkit's length check reads the walked
 // path, not the width: 140-160 columns measured 39-43 s, under the 60-90 s bar. The length is bought
 // with content-bearing terraces, not one flat corridor.
 
@@ -27,7 +29,7 @@ export interface Terrace {
 /**
  * The climb: seven wide landings of 26 columns, each separated by one three-column step. The rises
  * alternate so no three consecutive height-deltas are identical, and the single 8-tile riser is the
- * first lift (from the step at col 55-57 up to the landing at col 58).
+ * first lift (from the step at cols 84-86 up to the fork landing at col 87).
  */
 const CLIMB: readonly Terrace[] = [
   { cols: 26, rise: 4 }, // T0  base          0-25   @75
@@ -172,7 +174,7 @@ export const LEVEL_1_3_FIRST_LIFT = {
   echoOffsetPx: 8,
 } as const
 
-/** The x the main path's mandatory Echo is placed at. */
+/** The x the autopilot's Echo is placed at on the first lift — the one-hop line, not a gate. */
 export const LEVEL_1_3_ECHO_X = LEVEL_1_3_FIRST_LIFT.echoCol * TILE + LEVEL_1_3_FIRST_LIFT.echoOffsetPx
 
 /** The shaft carved through the first lift's landing terrace, so the Echo platform rests in air. */
