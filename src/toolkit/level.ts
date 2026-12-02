@@ -27,6 +27,21 @@ export interface Pit {
   readonly widthPx: number
 }
 
+/**
+ * The Echo placements a level's autopilot makes, per speed profile, in the order it makes them.
+ *
+ * A vertical lift needs one placement on the sprint arc and a different one on the no-sprint arc:
+ * the clearing window is tuned to the sprint jump, and the slower arc carries Pip past it, so a
+ * single `echoAtX` cannot express both. Two entries are the whole model — one list per speed the
+ * toolkit rates, not a general solver.
+ */
+export interface EchoPlacements {
+  /** Placement X positions while the sprint key is held, consumed in order. */
+  readonly sprint: readonly number[]
+  /** Placement X positions on the no-sprint baseline, consumed in order. */
+  readonly noSprint: readonly number[]
+}
+
 /** What the toolkit needs from a level before it can check it. */
 export interface LevelToolkitProfile {
   readonly id: string
@@ -37,6 +52,11 @@ export interface LevelToolkitProfile {
    * its own gap.
    */
   readonly echoAtX: number | null
+  /**
+   * A per-speed ordered placement list. When present it supersedes `echoAtX` for a run: the list for
+   * the run's speed is consumed in order, so a vertical lift can place one Echo on each arc.
+   */
+  readonly echoPlacements?: EchoPlacements
 }
 
 /** Pip's hitbox height for a power tier. */
@@ -131,7 +151,11 @@ export function profileMap(profile: LevelToolkitProfile): TileMap {
  * a reason that is the profile's fault, not the level's.
  */
 export function requireEchoAnswer(profile: LevelToolkitProfile): void {
-  if (echoBeats(profileMap(profile)).length > 0 && profile.echoAtX === null) {
+  if (echoBeats(profileMap(profile)).length === 0) return
+  const placements = profile.echoPlacements
+  const hasPlacements =
+    placements !== undefined && (placements.sprint.length > 0 || placements.noSprint.length > 0)
+  if (profile.echoAtX === null && !hasPlacements) {
     throw new Error(`level ${profile.id} has an Echo beat but declares no echoAtX`)
   }
 }

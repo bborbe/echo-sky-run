@@ -41,6 +41,8 @@ export interface AutopilotRun {
   readonly frames: number
   readonly deaths: number
   readonly echoesPlaced: number
+  /** The declared placement X of each Echo this run placed, in the order it placed them. */
+  readonly echoPlacementsX: readonly number[]
   readonly takeoffs: readonly Takeoff[]
 }
 
@@ -160,15 +162,28 @@ function pistonAhead(sim: SimState): boolean {
 }
 
 /**
- * A Chaser-Bot close behind Pip. The Echo is placed at Pip's feet, so an Echo left behind him is the
- * nearer target and the bot parks on it — which is the decoy: it stops chasing and Pip runs on.
+ * How far off Pip's own body band a Chaser-Bot may sit and still count as on his tail. A bot one
+ * body-height above can still drop onto him; two body-heights above cannot reach the Echo at his
+ * feet, so x alone would place the Echo early and waste it.
+ */
+const CHASER_LANE_TOLERANCE = TILE / 2
+
+/**
+ * A Chaser-Bot close behind Pip and in his lane. The Echo is placed at Pip's feet, so an Echo left
+ * behind him is the nearer target and the bot parks on it — which is the decoy: it stops chasing and
+ * Pip runs on. The vertical check is load-bearing: `chaserTarget` steers by Euclidean distance, so a
+ * bot on a ledge above reads as behind on x alone and the Echo is spent where the bot never goes.
  */
 function chaserBehind(sim: SimState): boolean {
   const p = sim.player
   for (const enemy of sim.enemies.enemies) {
     if (enemy.kind !== 'chaser-bot' || enemy.dead || enemy.mode === 'carried') continue
     const gap = p.x - enemy.x
-    if (gap > 0 && gap <= CHASER_RANGE) return true
+    if (!(gap > 0 && gap <= CHASER_RANGE)) continue
+    // A bot at or below Pip's own top edge is a tail: while Pip is airborne the bot on the floor is
+    // still closing on him. A bot on a ledge above is not — `chaserTarget` steers by Euclidean
+    // distance, so x alone reads it as behind and spends the Echo where the bot never goes.
+    if (enemy.y >= p.y - CHASER_LANE_TOLERANCE) return true
   }
   return false
 }
@@ -179,6 +194,8 @@ export interface AutopilotDecision {
   readonly right: boolean
   readonly jumpPressed: boolean
   readonly echoPressed: boolean
+  /** Why the Echo was placed this step: a declared placement spot, a decoy, or not at all. */
+  readonly echoReason: 'spot' | 'decoy' | null
   /** True once the Echo has been placed; the caller threads it back in on the next step. */
   readonly echoUsed: boolean
 }
@@ -215,22 +232,40 @@ export function autopilotDecision(
   const atSpot = echoAtX !== null && p.x >= echoAtX
   const decoy = decoyAllowed && chaserBehind(sim)
   const wantEcho = !echoUsed && !p.grounded && sim.field.airCharges > 0 && (atSpot || decoy)
-  return { right: !waiting, jumpPressed, echoPressed: wantEcho, echoUsed: echoUsed || wantEcho }
+  // A declared spot outranks the decoy: the placement list is the level's answer, and the decoy is a
+  // fallback that must not consume a slot.
+  const echoReason: 'spot' | 'decoy' | null = wantEcho ? (atSpot ? 'spot' : 'decoy') : null
+  return { right: !waiting, jumpPressed, echoPressed: wantEcho, echoReason, echoUsed: echoUsed || wantEcho }
 }
 
 /**
  * Play a level to the goal. Deterministic: the same level and options give the same run, so a
  * failure is reproducible from the profile alone.
  */
+/**
+ * The placements a run will make, in order: an explicit `options.echoAtX` wins, then the profile's
+ * per-speed list for this run's speed, then its single `echoAtX`. An empty list places no Echo.
+ */
+function resolveEchoPlacements(
+  profile: LevelToolkitProfile,
+  options: AutopilotOptions,
+  sprint: boolean,
+): readonly number[] {
+  if (options.echoAtX !== undefined) return options.echoAtX === null ? [] : [options.echoAtX]
+  const placements = profile.echoPlacements
+  if (placements !== undefined) return sprint ? placements.sprint : placements.noSprint
+  return profile.echoAtX === null ? [] : [profile.echoAtX]
+}
+
 export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOptions = {}): AutopilotRun {
   requireEchoAnswer(profile)
 
   const map = profileMap(profile)
   const sim = createSim(map, options.assists)
   const viewport = options.viewport ?? TOOLKIT_VIEWPORT
-  const echoAtX = options.echoAtX !== undefined ? options.echoAtX : profile.echoAtX
   const maxFrames = options.maxFrames ?? MAX_FRAMES
   const sprint = options.sprint ?? true
+  const echoPlacements = resolveEchoPlacements(profile, options, sprint)
   const sprintPlan = options.sprintPlan ?? null
   const behaviour: AutopilotBehaviour = { decoy: options.decoy, waitForPiston: options.waitForPiston }
 
@@ -245,11 +280,14 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
   let openApexY = 0
   let echoesPlaced = 0
   let previousEchoes = 0
+  /** The next declared placement to consume, the X of each already placed, and the Echo latch. */
+  let placementIndex = 0
+  const placedX: number[] = []
   let echoUsed = false
 
   const finish = (won: boolean, died: boolean, frames: number): AutopilotRun => {
     if (open !== null) takeoffs.push(open)
-    return { won, died, frames, deaths: sim.deaths, echoesPlaced, takeoffs }
+    return { won, died, frames, deaths: sim.deaths, echoesPlaced, echoPlacementsX: placedX, takeoffs }
   }
 
   for (let frame = 0; frame < maxFrames; frame++) {
@@ -259,10 +297,19 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
     // blind-jump check has to measure the view the player actually has, not a narrower one.
     camera.update(p.x, p.y, p.h, worldW, worldH, p.vx)
 
-    const decision = autopilotDecision(sim, echoAtX, echoUsed, behaviour)
+    const nextEchoAtX = placementIndex < echoPlacements.length ? echoPlacements[placementIndex] : null
+    const decision = autopilotDecision(sim, nextEchoAtX, echoUsed, behaviour)
     const jumpPressed = decision.jumpPressed
     const wantEcho = decision.echoPressed
-    echoUsed = decision.echoUsed
+    if (decision.echoReason === 'spot' && nextEchoAtX !== null) {
+      placedX.push(nextEchoAtX)
+      placementIndex += 1
+      // A profile with a next slot keeps the Echo available for it; the last slot latches the run,
+      // exactly as a single-placement profile always did.
+      echoUsed = placementIndex >= echoPlacements.length
+    } else {
+      echoUsed = decision.echoUsed
+    }
 
     const wasGrounded = p.grounded
     const takeoffX = p.x
