@@ -7,7 +7,7 @@ import { medalTimes, type MedalTimes } from '../game/medals.ts'
  * sanctioned route when no designer run exists, and passing a designer-equivalent here as well would
  * apply the factor twice.
  */
-export const LEVEL_1_3_AUTOPILOT_FRAMES = 2323
+export const LEVEL_1_3_AUTOPILOT_FRAMES = 2065
 
 /**
  * The four stored 1-3 medal thresholds, in frames — author 2633, gold 3510, silver 4388, bronze 5265

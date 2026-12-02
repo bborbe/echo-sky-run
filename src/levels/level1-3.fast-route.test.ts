@@ -20,6 +20,7 @@ import { LEVEL_1_3_AUTOPILOT_FRAMES, LEVEL_1_3_MEDAL_TIMES } from './level1-3.ti
 import {
   LEVEL_1_3_FAST_FRAMES,
   LEVEL_1_3_FAST_ROUTE_SPRINT_UNTIL_TILE,
+  LEVEL_1_3_NO_SPRINT_ECHO_X,
   LEVEL_1_3_PROFILE,
   level13FastRouteSprintAt,
   runLevel13FastRoute,
@@ -82,7 +83,8 @@ describe('level 1-3 fast route', () => {
     let frames = 0
 
     for (let frame = 0; frame < 4000; frame++) {
-      const decision = autopilotDecision(sim, LEVEL_1_3_PROFILE.echoAtX, echoUsed)
+      // The route does not sprint at the lift, so it takes the no-sprint placement.
+      const decision = autopilotDecision(sim, LEVEL_1_3_NO_SPRINT_ECHO_X, echoUsed)
       echoUsed = decision.echoUsed
       stepSim(sim, {
         left: false,
