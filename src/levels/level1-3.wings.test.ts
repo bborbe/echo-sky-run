@@ -15,7 +15,7 @@
  * stepped through the real `stepSim` is the honest instrument here, and it is deterministic.
  *
  * The side room is deliberately off the main route: the autopilot jumps the pit's mouth (its
- * `enemyAhead` sees the wing on x alone), so the clears stay the pinned 1637 / 2069 / 1922 — the
+ * `enemyAhead` sees the wing on x alone), so the clears stay the pinned 1637 / 2099 / 1922 — the
  * main route and its constants are untouched.
  */
 
@@ -102,7 +102,7 @@ describe('level 1-3 — the Gust-Wing changes a decision', () => {
     expect(sprint.won).toBe(true)
     expect(sprint.frames).toBe(1637)
     expect(noSprint.won).toBe(true)
-    expect(noSprint.frames).toBe(2069)
+    expect(noSprint.frames).toBe(2099)
     expect(fast.won).toBe(true)
     expect(fast.frames).toBe(1922)
   })

@@ -235,7 +235,7 @@ const CHAMBERS: readonly Chamber[] = [
  *
  * The pit's mouth is a hole in the walkway at `entranceCol` (col 31). The autopilot jumps it — its
  * `enemyAhead` sees the wing on x alone — so the main route and its frame counts are untouched (the
- * clears stay 1637 / 2069 / 1922). A player who does not jump drops in, and the far ledge, five tiles
+ * clears stay 1637 / 2099 / 1922). A player who does not jump drops in, and the far ledge, five tiles
  * above the pit floor (past a plain jump's ~4.2-tile peak and inside a stomp's ~7.5-tile reach), is
  * reachable only by stomping the wing mid-air. That is the decision this wing teaches: where Pip
  * takes off, not whether he waits. The pit is deep enough that a plain jump from its floor cannot
@@ -335,8 +335,13 @@ function buildRows(): readonly string[] {
   // the autopilot's clears are untouched.
   put(grid, 20, 66, 'w')
 
-  // The windmill on the mill balcony: the level's name, standing on the landing the checkpoint holds.
-  put(grid, terraceFirstCol(8) + 20, terraceFloorRow(8) - 1, 'm')
+  // The windmill on the mill wall, not the balcony: its hub is solid ground and its four blades kill
+  // on contact, so it is a jump-over gate and belongs on the beat that exists to be a test. The
+  // balcony keeps the checkpoint as pure rest and landmark. Column 159 is the wall's entry, one tile
+  // past the kerb at 158 — the step up launches the player over the wheel — and it is the only
+  // column on the wall where all three autopilot routes clear (sprint 1637, fast 1922, no-sprint
+  // 2099 f).
+  put(grid, terraceFirstCol(10) + 14, terraceFloorRow(10) - 1, 'm')
 
   // The spawn, the checkpoint and the goal.
   put(grid, LEVEL_1_3_SPAWN_COL, FLOOR_ROWS[LEVEL_1_3_SPAWN_COL] - 1, 'S')
