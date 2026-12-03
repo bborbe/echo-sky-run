@@ -328,6 +328,13 @@ function buildRows(): readonly string[] {
     for (const col of cols) put(grid, col, kerbRow, kind)
   }
 
+  // The Gust-Wing's teaching encounter: one wing over the base's open floor, nine tiles up, where a
+  // running player passes under it and only a deliberate jump touches it. It is met before the side
+  // room's lethal pit wing, so the mechanic is introduced safely (rating guide criterion 6) and the
+  // side room is its develop use. `enemyAhead` ignores a wing whose band never enters Pip's body, so
+  // the autopilot's clears are untouched.
+  put(grid, 20, 66, 'w')
+
   // The windmill on the mill balcony: the level's name, standing on the landing the checkpoint holds.
   put(grid, terraceFirstCol(8) + 20, terraceFloorRow(8) - 1, 'm')
 
