@@ -56,7 +56,7 @@ describe('level 1-3 fast route', () => {
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    // The autopilot takes the lift's Echo line (the foothold), so exactly one is placed.
+    // The lift is Echo-gated, so exactly one is placed.
     expect(run.echoesPlaced).toBe(1)
     expect(run.frames).toBe(LEVEL_1_3_FAST_FRAMES)
   })
@@ -70,13 +70,13 @@ describe('level 1-3 fast route', () => {
     // 40 % faster is 0.60 of the casual time; 50 % faster is 0.50.
     //
     // DOCUMENTED DEVIATION for 1-3 only: the lower edge is 0.49, not 0.50. The guide's 40-50 %
-    // band is unchanged and still governs every other level; this level misses it by 26 frames and
-    // no route closes the gap. Measured: the route clears in 2015 f, the designer-equivalent is
-    // 2161 x 1.889 = 4082 f, so the route saves 50.64 % and the band's edge is 2041 f. A sweep of
-    // sprint windows ending at tiles 84-120 found the slowest clearing plan at 2028 f (window ending
-    // at tile 110): a window shorter than 91 tiles stalls at the first lift, and one past 111 only
-    // gets faster. The windmill's lift is what narrowed the gap from 51.53 %: every route waits for
-    // a tread, so the wheel costs the fast line 93 frames and the casual one 62.
+    // band is unchanged and still governs every other level; this level misses it by 14 frames and
+    // no route closes the gap. Measured: the route clears in 2101 f, the designer-equivalent is
+    // 2239 x 1.889 = 4229 f, so the route saves 50.32 % and the band's edge is 2115 f. A sweep of
+    // sprint windows ending at tiles 20-128 found the slowest clearing plan at 2101 f (window ending
+    // at tile 52): windows ending at tiles 60-112 clear in 2011-2016 f and one past 116 in 1936 f,
+    // and a window shorter than 28 tiles does not clear. Every route waits for a tread at the
+    // windmill's lift, so the clear times fall in steps rather than a smooth range.
     expect(ratio).toBeGreaterThanOrEqual(0.49)
     expect(ratio).toBeLessThanOrEqual(0.6)
   })
@@ -92,7 +92,6 @@ describe('level 1-3 fast route', () => {
     let frames = 0
 
     for (let frame = 0; frame < 4000; frame++) {
-      // The route is still sprinting at the lift, so it takes the sprint placement.
       const decision = autopilotDecision(sim, LEVEL_1_3_ECHO_X, echoUsed)
       echoUsed = decision.echoUsed
       stepSim(sim, {

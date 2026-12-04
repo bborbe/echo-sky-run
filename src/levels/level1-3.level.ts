@@ -8,11 +8,12 @@
 //
 // The climb is built from a terrace list rather than 76 hand-written strings. Each beat owns one wide
 // landing (>= 6 columns, so it counts as a major landing) and the narrow three-column steps between
-// landings carry the rest of the height. The one exception is the first lift: an eight-tile rise from
-// the step at cols 84-86 (row 57) to the fork landing at col 87 (row 49). Its landing terrace is
-// carved into a pit with a mid-height ledge, so the lift passes BOTH ways: a plain jump up the ledge,
-// or one Echo placed in the pit that skips it. The Echo is a foothold here, not a gate — the goal's
-// SC2 was reworded to match on 2026-12-02.
+// landings carry the rest of the height. The one exception is the first lift: from the step at cols
+// 84-86 (row 57) the next landing is seven tiles up (cols 92-95, row 50) across a five-column gap —
+// past a jump and past a sprint jump, inside an Echo double-jump. The Echo is the lift: jump, place it
+// in the air over the gap, land on it, jump again. A miss drops four tiles onto a catch floor with a
+// return step, so the price of a wrong placement is one more try, never a death. The Echo is a gate
+// here — the operator's decision of 2026-12-04, reversing the foothold wording of 2026-12-02.
 //
 // The level is 240 columns and 51 tiles of ascent because the toolkit's length check reads the walked
 // path, not the width: 140-160 columns measured 39-43 s, under the 60-90 s bar. The length is bought
@@ -165,32 +166,33 @@ export const LEVEL_1_3_SPAWN_COL = 2
 /** The run-out terrace's floor row — the top of the climb. */
 export const LEVEL_1_3_TOP_ROW = terraceFloorRow(CLIMB.length)
 
-/** The first lift's takeoff step (T3) and the landing above it (T4). */
+/**
+ * The first lift: the takeoff step (T5), the open gap the Echo is placed over, the catch floor a miss
+ * lands on, and the landing the second jump reaches. The landing is seven tiles above the step — past
+ * a jump's 4.2 tiles and a sprint jump's reach, inside an Echo double-jump's 8.4.
+ */
 export const LEVEL_1_3_FIRST_LIFT = {
   takeoffCol: terraceFirstCol(5),
-  landingCol: terraceFirstCol(6),
-  landingRow: terraceFloorRow(6),
-  /**
-   * Where the Echo goes: over the pit, late in the arc so the platform sits at the height the
-   * second hop needs. Measured, not chosen — the autopilot's sweep found only this window clears.
-   */
-  echoCol: terraceFirstCol(6) + 7,
-  echoOffsetPx: 8,
+  takeoffRow: terraceFloorRow(5),
+  /** The gap: open air from the fork's height down to the catch floor. */
+  gapFirstCol: terraceFirstCol(6),
+  gapLastCol: terraceFirstCol(6) + 2,
+  /** The catch floor, four tiles below the step: a miss lands here, alive. */
+  catchRow: terraceFloorRow(5) + 4,
+  /** The return step against the takeoff step's face: two tiles up from the catch floor, two below the step. */
+  returnCol: terraceFirstCol(6),
+  returnRow: terraceFloorRow(5) + 2,
+  /** The landing: four columns, two tiles below the fork's floor, so it steps up into the fork. */
+  landingCol: terraceFirstCol(6) + 3,
+  landingLastCol: terraceFirstCol(6) + 6,
+  landingRow: terraceFloorRow(6) + 2,
+  /** Where the autopilot places its Echo: over the gap. Measured — x 1406 to 1416 clears at every speed. */
+  echoCol: terraceFirstCol(6) + 1,
+  echoOffsetPx: 4,
 } as const
 
-/** The x the autopilot's Echo is placed at on the first lift — the one-hop line, not a gate. */
+/** The x the autopilot's Echo is placed at on the first lift. */
 export const LEVEL_1_3_ECHO_X = LEVEL_1_3_FIRST_LIFT.echoCol * TILE + LEVEL_1_3_FIRST_LIFT.echoOffsetPx
-
-/** The shaft carved through the first lift's landing terrace, so the Echo platform rests in air. */
-const LIFT_SHAFT = {
-  pitFirstCol: LEVEL_1_3_FIRST_LIFT.landingCol,
-  pitLastCol: LEVEL_1_3_FIRST_LIFT.landingCol + 8,
-  pitFirstRow: LEVEL_1_3_FIRST_LIFT.landingRow + 2,
-  pitLastRow: LEVEL_1_3_ROWS_TOTAL - 2,
-  midLedgeFirstCol: LEVEL_1_3_FIRST_LIFT.landingCol + 9,
-  midLedgeLastCol: LEVEL_1_3_FIRST_LIFT.landingCol + 13,
-  midLedgeRow: LEVEL_1_3_FIRST_LIFT.landingRow + 4,
-} as const
 
 /**
  * The secret-switch niche. Its ledge is solid at `row`, its interior is the row above, and its roof
@@ -239,7 +241,7 @@ const CHAMBERS: readonly Chamber[] = [
  *
  * The pit's mouth is a hole in the walkway at `entranceCol` (col 31). The autopilot jumps it — its
  * `enemyAhead` sees the wing on x alone — so the main route and its frame counts are untouched (the
- * clears stay 1831 / 2161 / 2015). A player who does not jump drops in, and the far ledge, five tiles
+ * clears stay 1830 / 2239 / 2101). A player who does not jump drops in, and the far ledge, five tiles
  * above the pit floor (past a plain jump's ~4.2-tile peak and inside a stomp's ~7.5-tile reach), is
  * reachable only by stomping the wing mid-air. That is the decision this wing teaches: where Pip
  * takes off, not whether he waits. The pit is deep enough that a plain jump from its floor cannot
@@ -286,15 +288,16 @@ function buildRows(): readonly string[] {
   fillSolid(grid, 0, 0, 0, LEVEL_1_3_ROWS_TOTAL - 1)
   fillSolid(grid, LEVEL_1_3_COLS - 1, LEVEL_1_3_COLS - 1, 0, LEVEL_1_3_ROWS_TOTAL - 1)
 
-  // The first lift's shaft: carve the landing terrace's face so the Echo's platform has open air to
-  // sit in. A lift against a solid wall refuses the placement, which is why the level cannot simply
-  // be a staircase. The base floor stays under the shaft as the catch shelf.
-  for (let col = LIFT_SHAFT.pitFirstCol; col <= LIFT_SHAFT.pitLastCol; col++) {
-    for (let row = LIFT_SHAFT.pitFirstRow; row <= LIFT_SHAFT.pitLastRow; row++) grid[row][col] = '.'
+  // The first lift: open the gap from the fork's height down to the catch floor, so the Echo has air
+  // to sit in and a miss has somewhere safe to land; stand the return step against the takeoff step;
+  // lower the landing one tile so it reads as a ledge and steps up into the fork.
+  const lift = LEVEL_1_3_FIRST_LIFT
+  for (let col = lift.gapFirstCol; col <= lift.gapLastCol; col++) {
+    for (let row = terraceFloorRow(6); row < lift.catchRow; row++) grid[row][col] = '.'
   }
-  // The mid-height ledge between the pit and the landing: a rest the Echo's second hop lands on.
-  for (let col = LIFT_SHAFT.midLedgeFirstCol; col <= LIFT_SHAFT.midLedgeLastCol; col++) {
-    for (let row = LEVEL_1_3_FIRST_LIFT.landingRow; row < LIFT_SHAFT.midLedgeRow; row++) grid[row][col] = '.'
+  fillSolid(grid, lift.returnCol, lift.returnCol, lift.returnRow, lift.catchRow - 1)
+  for (let col = lift.landingCol; col <= lift.landingLastCol; col++) {
+    for (let row = terraceFloorRow(6); row < lift.landingRow; row++) put(grid, col, row, '.')
   }
 
   // The Gust-Wing chamber: walls on both sides, a roof, and a two-tile doorway at floor level. The

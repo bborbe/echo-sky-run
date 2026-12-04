@@ -59,10 +59,10 @@ const POSES = [
   // side: the stone teaches help, the block dispenses an item, and they must not look like the same
   // object. The operator's SC1 evidence at both resolutions.
   { name: '1-2-hint', query: '?level=1-2&x=200&y=242' },
-  // 1-3's four readability judgements: the Echo shaft at the first lift, the mill balcony that must
+  // 1-3's four readability judgements: the Echo gap at the first lift, the mill balcony that must
   // read as the landmark, the mill wall where the windmill's treads are the lift up it, and the
   // Gust-Wing's side room whose far ledge is the wing's decision.
-  { name: '1-3-lift', query: '?level=1-3&x=1520&y=770' },
+  { name: '1-3-lift', query: '?level=1-3&x=1360&y=898' },
   { name: '1-3-balcony', query: '?level=1-3&x=2048&y=658' },
   { name: '1-3-mill-wall', query: '?level=1-3&x=2608&y=546' },
   { name: '1-3-side-room', query: '?level=1-3&x=496&y=1186' },

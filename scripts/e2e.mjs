@@ -2596,10 +2596,10 @@ try {
     let echoesPlaced = 0
     let echoUsed = false
     let rodeFrames = 0
-    // The first lift is mandatory on the main path, so the driver places one Echo mid-air at the
-    // lift's window — the same x `LEVEL_1_3_ECHO_X` carries (col 94 + 8 px). Without it the climb
-    // cannot leave the step at col 84.
-    const ECHO_X = 94 * 16 + 8
+    // The first lift is Echo-gated: its landing is six tiles above the step at col 84, past any
+    // jump. The driver places one Echo mid-air over the gap — the same x `LEVEL_1_3_ECHO_X` carries
+    // (col 88 + 4 px).
+    const ECHO_X = 88 * 16 + 4
     for (let i = 0; i < 4000; i++) {
       const d = game.autopilot(ECHO_X, echoUsed)
       echoUsed = d.echoUsed
