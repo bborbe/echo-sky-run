@@ -12,14 +12,19 @@ export const PISTON_EXTEND_PX = 48
 export const PISTON_CYCLE_F = 120
 export const PISTON_HALF_F = 60
 
-export const WINDMILL_W = 48
-export const WINDMILL_H = 48
-/** Blades turn once per 3 s. */
+/**
+ * The wheel is 64 px — four tiles. Sized on the mill wall of 1-3 (2026-12-04): at 48 px a full jump
+ * cleared it at every phase, so the blades never mattered; at 80 px it cleared at 60 % and moved the
+ * level's pinned route times. 64 px clears at 88 %.
+ */
+export const WINDMILL_W = 64
+export const WINDMILL_H = 64
+/** Blades turn once per 3 s, clockwise on screen — the top of the wheel moves the way Pip runs. */
 export const WINDMILL_CYCLE_F = 180
 /** The solid hub radius, in px. */
 export const WINDMILL_HUB_R = 8
 /** A blade reaches this far from the centre. */
-export const WINDMILL_BLADE_R = 24
+export const WINDMILL_BLADE_R = 32
 /** Half-width of a blade's hazard wedge. */
 export const WINDMILL_BLADE_HALF_ANGLE = Math.PI / 12
 

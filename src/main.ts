@@ -462,7 +462,7 @@ function world1FixtureSprites(): readonly FixtureSprite[] {
     { name: 'nimbus-fly', x: 150, y: 106, w: 18, h: 18 },
     { name: 'echo-door', x: 190, y: 104, w: 16, h: 48 },
     { name: 'piston-retracted', x: 225, y: 116, w: 36, h: 36 },
-    { name: 'windmill-spin', x: 300, y: 88, w: 54, h: 54 },
+    { name: 'windmill-spin', x: 300, y: 70, w: 72, h: 72 },
   ]
 }
 

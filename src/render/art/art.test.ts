@@ -197,7 +197,7 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     expect(drawn('gust-wing-fly')).toEqual({ w: 18, h: 18 })
     expect(drawn('chaser-bot-walk')).toEqual({ w: 18, h: 18 })
     expect(drawn('piston-retracted')).toEqual({ w: 36, h: 36 })
-    expect(drawn('windmill-spin')).toEqual({ w: 54, h: 54 })
+    expect(drawn('windmill-spin')).toEqual({ w: 72, h: 72 })
   })
 
   it('never draws a hazard frame smaller than its hitbox', () => {

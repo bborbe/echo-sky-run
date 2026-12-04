@@ -205,15 +205,15 @@ describe('windmill contract', () => {
   })
 
   it('hurts on a blade, is solid at the hub, and is clear between blades', () => {
-    const w = createWindmill(0, 0) // 48x48, centre (24, 24)
+    const w = createWindmill(0, 0) // 64x64, centre (32, 32)
 
-    const onBlade = { x: 38, y: 22, w: 4, h: 4 } // centre (40, 24) — 16 px along the frame-0 blade
+    const onBlade = { x: 46, y: 30, w: 4, h: 4 } // centre (48, 32) — 16 px along the frame-0 blade
     expect(windmillBladeHits(w, 0, onBlade)).toBe(true)
 
-    const betweenBlades = { x: 33, y: 33, w: 4, h: 4 } // centre (35, 35) — 45° off every blade
+    const betweenBlades = { x: 41, y: 41, w: 4, h: 4 } // centre (43, 43) — 45° off every blade
     expect(windmillBladeHits(w, 0, betweenBlades)).toBe(false)
 
-    const hub = { x: 22, y: 22, w: 4, h: 4 } // centre at the hub
+    const hub = { x: 30, y: 30, w: 4, h: 4 } // centre at the hub
     expect(windmillBladeHits(w, 0, hub)).toBe(false)
     expect(windmillHubBox(w).w).toBe(16)
   })
