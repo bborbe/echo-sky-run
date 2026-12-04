@@ -15,7 +15,7 @@
  * stepped through the real `stepSim` is the honest instrument here, and it is deterministic.
  *
  * The side room is deliberately off the main route: the autopilot jumps the pit's mouth (its
- * `enemyAhead` sees the wing on x alone), so the clears stay the pinned 1830 / 2239 / 2101 — the
+ * `enemyAhead` sees the wing on x alone), so the clears stay the pinned 1816 / 2224 / 2067 — the
  * main route and its constants are untouched.
  */
 
@@ -98,13 +98,13 @@ describe('level 1-3 — the Gust-Wing changes a decision', () => {
     const profile = { ...LEVEL_1_3_PROFILE, rows: LEVEL_ROWS }
     const sprint = runAutopilot(profile, { sprint: true })
     const noSprint = runAutopilot(profile, { sprint: false })
-    const fast = runAutopilot(profile, { sprintPlan: level13FastRouteSprintAt })
+    const fast = runAutopilot(profile, { sprint: false, sprintPlan: level13FastRouteSprintAt })
     expect(sprint.won).toBe(true)
-    expect(sprint.frames).toBe(1830)
+    expect(sprint.frames).toBe(1816)
     expect(noSprint.won).toBe(true)
-    expect(noSprint.frames).toBe(2239)
+    expect(noSprint.frames).toBe(2224)
     expect(fast.won).toBe(true)
-    expect(fast.frames).toBe(2101)
+    expect(fast.frames).toBe(2067)
   })
 
   it('R₁ contains the far-ledge column with the wing; R₂ lacks it without', { timeout: 60000 }, () => {

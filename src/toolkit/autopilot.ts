@@ -321,7 +321,7 @@ export function autopilotDecision(
  * The placements a run will make, in order: an explicit `options.echoAtX` wins, then the profile's
  * per-speed list for this run's speed, then its single `echoAtX`. An empty list places no Echo.
  */
-function resolveEchoPlacements(
+export function resolveEchoPlacements(
   profile: LevelToolkitProfile,
   options: AutopilotOptions,
   sprint: boolean,

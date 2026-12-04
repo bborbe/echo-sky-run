@@ -2596,13 +2596,20 @@ try {
     let echoesPlaced = 0
     let echoUsed = false
     let rodeFrames = 0
-    // The first lift is Echo-gated: its landing is six tiles above the step at col 84, past any
-    // jump. The driver places one Echo mid-air over the gap — the same x `LEVEL_1_3_ECHO_X` carries
-    // (col 88 + 4 px).
-    const ECHO_X = 88 * 16 + 4
+    // The main path is Echo-gated three times — the first lift, the bridge, the summit rise. The
+    // driver sprints, so it offers the sprint placements in order, exactly as `runAutopilot` does,
+    // at the x values `LEVEL_1_3_ECHO_PLACEMENTS.sprint` carries.
+    const ECHO_XS = [88 * 16 + 4, 1684, 3096]
+    let placement = 0
     for (let i = 0; i < 4000; i++) {
-      const d = game.autopilot(ECHO_X, echoUsed)
-      echoUsed = d.echoUsed
+      const echoAt = placement < ECHO_XS.length ? ECHO_XS[placement] : null
+      const d = game.autopilot(echoAt, echoUsed)
+      if (d.echoReason === 'spot' && echoAt !== null) {
+        placement += 1
+        echoUsed = placement >= ECHO_XS.length
+      } else {
+        echoUsed = d.echoUsed
+      }
       if (!d.right && !d.left && game.state().grounded) rodeFrames += 1
       const next = game.step({
         left: d.left,
@@ -2621,7 +2628,7 @@ try {
   })
   check(run13.won, 'level 1-3 is cleared', JSON.stringify(run13))
   check(run13.rodeFrames > 60, 'level 1-3 is cleared by riding the windmill, hands off', JSON.stringify(run13))
-  check(run13.echoesPlaced === 1, 'level 1-3 clears with exactly one Echo, at the first lift', JSON.stringify(run13))
+  check(run13.echoesPlaced === 3, 'level 1-3 clears with three Echoes: the first lift, the bridge, the summit rise', JSON.stringify(run13))
 
   // ---- 1-4 is the last built level of world 1: its results screen carries the world-complete block ----
   // The positive side of the world-completion moment, read off the real panel in a real browser. Load

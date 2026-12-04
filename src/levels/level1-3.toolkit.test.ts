@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest'
 import {
   LEVEL_1_3_CHECKPOINT_COL,
   LEVEL_1_3_COLS,
+  LEVEL_1_3_ECHO_PLACEMENTS,
   LEVEL_1_3_ECHO_X,
   LEVEL_1_3_GROUND,
   LEVEL_1_3_NICHE,
@@ -44,7 +45,8 @@ import {
 } from '../physics/constants.ts'
 import { createPlayer, stepPlayer } from '../physics/player.ts'
 import { CHECKPOINT, findTile, GOAL, GUST_WING, SPAWN, SECRET_SWITCH, tileAt } from '../physics/tilemap.ts'
-import { runAutopilot, autopilotDecision, TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
+import { runAutopilot, TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
+import { level13EchoCursor } from './level1-3.route.ts'
 import { blindJumps, unseenFalls } from '../toolkit/blind-jump.ts'
 import { checkpointReport } from '../toolkit/checkpoints.ts'
 import { Camera, logicalViewWidth, VIEW_H } from '../render/camera.ts'
@@ -55,9 +57,9 @@ import { mapNodes, SECRET_LEVEL_ID, unlockSecretLevel } from './map.ts'
 const LEVEL: LevelToolkitProfile = {
   id: '1-3',
   rows: LEVEL_ROWS,
-  // The first lift is the main path's one mandatory Echo: an 8-tile rise from the step at col 55,
-  // placed over the pit at the height the second hop needs.
+  // The main path's three mandatory Echoes: the first lift, the bridge, the summit rise.
   echoAtX: LEVEL_1_3_ECHO_X,
+  echoPlacements: LEVEL_1_3_ECHO_PLACEMENTS,
 }
 
 const MAP = profileMap(LEVEL)
@@ -198,14 +200,13 @@ function runWithJumpDelay(delayF: number): { won: boolean; deaths: number; frame
   const worldH = MAP.rows * TILE
   let wasTrigger = false
   let pending = 0
-  // The first lift is mandatory on the main path, so the jitter proxy has to place its Echo too.
-  let echoUsed = false
+  // The main path needs three Echoes, so the jitter proxy places them in order too.
+  const cursor = level13EchoCursor(LEVEL_1_3_ECHO_PLACEMENTS.sprint)
 
   for (let frame = 0; frame < 4000; frame++) {
     const p = sim.player
     camera.update(p.x, p.y, p.h, worldW, worldH)
-    const decision = autopilotDecision(sim, LEVEL_1_3_ECHO_X, echoUsed)
-    echoUsed = decision.echoUsed
+    const decision = cursor.decide(sim)
 
     let jumpPressed = false
     if (decision.jumpPressed && !wasTrigger) {
