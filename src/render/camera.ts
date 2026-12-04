@@ -36,6 +36,23 @@ export const CAMERA_DEADZONE_X = 16
 export const CAMERA_MARGIN_Y = 48
 
 /**
+ * Where Pip's feet rest on screen while he stands, measured down from the view's top: nine of the
+ * view's fourteen tiles. The margin alone only scrolls when he is three tiles from an edge, so on a
+ * climb he rode the top of the screen with three tiles of sky above him and the next ledge out of
+ * view (operator, 2026-12-04: "the character is very close to the top ... and the frame move late
+ * more up"). Standing on ground, the view now settles until nine tiles show above his feet — an
+ * eight-tile wall's top included — and five below.
+ */
+export const CAMERA_REST_LINE_Y = 144
+
+/**
+ * The share of the remaining distance to the rest line the view covers per 60 Hz frame. A tenth
+ * closes a four-tile step in about half a second: quick enough to show the next ledge before the
+ * next jump, slow enough to read as the view settling rather than snapping.
+ */
+export const CAMERA_EASE_Y = 0.1
+
+/**
  * How far the camera leans into the direction of travel at a full sprint, in pixels. The operator
  * chose 64 by playing on 2026-11-21: the dead zone takes 16 of it, so the view reaches 48 px ahead of
  * its centre at a sprint — 12% of the 398 px view, well short of the 30%-of-screen version he
@@ -66,6 +83,8 @@ export class Camera {
   x = 0
   /** Top edge of the view, in world pixels. */
   y = 0
+  /** True until the first grounded update after a reset, which frames Pip on the rest line at once. */
+  private unsettled = true
 
   constructor(leadPx: number = CAMERA_LEAD_X) {
     this.leadPx = leadPx
@@ -84,6 +103,7 @@ export class Camera {
   reset(): void {
     this.x = 0
     this.y = 0
+    this.unsettled = true
   }
 
   /**
@@ -94,8 +114,24 @@ export class Camera {
    * stays there for every faster speed, so the framing does not depend on how fast Pip is moving.
    * `vx` defaults to 0 — no lean — which is what a still frame (a preview, a spawn URL) wants. The
    * autopilot passes Pip's real `vx`, so the blind-jump check measures the view the game draws.
+   *
+   * Vertically the view settles on a rest line while Pip stands (`grounded`), and holds still while
+   * he is in the air unless he nears an edge — so a jump does not bob the screen, and a landing on a
+   * higher ledge brings the next one into view. `grounded` defaults to false, which leaves a still
+   * frame on the edge margin alone. `dt` is the time since the last update in 60 Hz frames: the
+   * renderer draws faster than the simulation steps, and the ease must cover the same ground per
+   * second on a 120 Hz display as on a 60 Hz one.
    */
-  update(playerX: number, playerY: number, playerH: number, worldW: number, worldH: number, vx = 0): void {
+  update(
+    playerX: number,
+    playerY: number,
+    playerH: number,
+    worldW: number,
+    worldH: number,
+    vx = 0,
+    grounded = false,
+    dt = 1,
+  ): void {
     const lean = this.leadPx * clamp(vx / CAMERA_LEAD_RAMP, -1, 1)
     const focus = playerX + PLAYER_W / 2 + lean
     const viewCentre = this.x + this.viewW / 2
@@ -108,8 +144,17 @@ export class Camera {
     const top = playerY
     const bottom = playerY + playerH
     let wantY = this.y
-    if (bottom > this.y + VIEW_H - CAMERA_MARGIN_Y) wantY = bottom - (VIEW_H - CAMERA_MARGIN_Y)
-    else if (top < this.y + CAMERA_MARGIN_Y) wantY = top - CAMERA_MARGIN_Y
+    if (grounded) {
+      const rest = bottom - CAMERA_REST_LINE_Y
+      const gap = rest - wantY
+      if (this.unsettled || Math.abs(gap) < 0.5) wantY = rest
+      else wantY += gap * (1 - Math.pow(1 - CAMERA_EASE_Y, Math.max(dt, 0)))
+      this.unsettled = false
+    }
+    // The edge margin holds on every frame, standing or not: the ease can never leave Pip nearer an
+    // edge than the margin, and in the air it is the only thing that moves the view.
+    if (bottom > wantY + VIEW_H - CAMERA_MARGIN_Y) wantY = bottom - (VIEW_H - CAMERA_MARGIN_Y)
+    else if (top < wantY + CAMERA_MARGIN_Y) wantY = top - CAMERA_MARGIN_Y
     this.y = clamp(wantY, 0, Math.max(0, worldH - VIEW_H))
   }
 }

@@ -212,6 +212,8 @@ export class Renderer {
 
   /** The camera the last frame was actually drawn at — the flicker probe's race-free reference. */
   private lastCam = { x: 0, y: 0 }
+  /** When the camera was last updated, in ms — null before the first draw. */
+  private lastCameraMs: number | null = null
 
   /** X the current canvas was drawn at, so the probe never pairs pixels with a newer camera. */
   get drawnCameraX(): number {
@@ -254,7 +256,20 @@ export class Renderer {
 
     // The death pop plays where Pip fell: the camera waits for it rather than jumping to the respawn.
     if (!juice.dying()) {
-      this.camera.update(px, py, state.player.h, state.map.cols * TILE, state.map.rows * TILE, state.player.vx)
+      // The view eases by real time, not by draw count, so a 120 Hz display settles as fast as a 60 Hz one.
+      const now = performance.now()
+      const dt = this.lastCameraMs === null ? 1 : Math.min((now - this.lastCameraMs) / (1000 / 60), 3)
+      this.lastCameraMs = now
+      this.camera.update(
+        px,
+        py,
+        state.player.h,
+        state.map.cols * TILE,
+        state.map.rows * TILE,
+        state.player.vx,
+        state.player.grounded,
+        dt,
+      )
     }
     const shake = juice.shakeOffset()
     const camX = Math.round(this.camera.x) - shake.x
