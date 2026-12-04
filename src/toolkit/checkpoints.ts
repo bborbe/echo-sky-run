@@ -22,7 +22,7 @@
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { PLAYER_W, TILE, WALK_MAX } from '../physics/constants.ts'
 import { CHECKPOINT, findTile, GOAL, SPAWN, type TileMap } from '../physics/tilemap.ts'
-import { autopilotDecision } from './autopilot.ts'
+import { autopilotDecision, resolveEchoPlacements } from './autopilot.ts'
 import { profileMap, requireEchoAnswer, type LevelToolkitProfile } from './level.ts'
 
 /** The guide's gate: no stretch of play longer than this between respawn points. */
@@ -94,6 +94,10 @@ function route(profile: LevelToolkitProfile, cols: readonly number[]): Route {
   const distanceAtCol: number[] = []
   let next = 0
   let cumulative = 0
+  // The route sprints, so it offers the profile's sprint placements in order, exactly as
+  // `runAutopilot` does — a level that needs more than one Echo would otherwise stall at the second.
+  const placements = resolveEchoPlacements(profile, {}, true)
+  let placementIndex = 0
   let echoUsed = false
   let prevX = sim.player.x
   let prevY = sim.player.y
@@ -105,8 +109,14 @@ function route(profile: LevelToolkitProfile, cols: readonly number[]): Route {
   }
 
   for (let frame = 0; frame < MAX_ROUTE_FRAMES; frame++) {
-    const decision = autopilotDecision(sim, profile.echoAtX, echoUsed)
-    echoUsed = decision.echoUsed
+    const nextEchoAtX = placementIndex < placements.length ? placements[placementIndex] : null
+    const decision = autopilotDecision(sim, nextEchoAtX, echoUsed)
+    if (decision.echoReason === 'spot' && nextEchoAtX !== null) {
+      placementIndex += 1
+      echoUsed = placementIndex >= placements.length
+    } else {
+      echoUsed = decision.echoUsed
+    }
     stepSim(sim, {
       left: decision.left,
       right: decision.right,

@@ -193,6 +193,28 @@ function windmillToBoard(sim: SimState): { readonly standX: number } | null {
 }
 
 /**
+ * The windmill Pip is riding or flying above: its hub, when he is inside the wheel's span and his
+ * feet are above the hub. A rider dismounts near the crest, and the Echo above a wheel waits for the
+ * jump's apex — a placement by x alone would spend it on the take-off, because a dismount climbs
+ * straight up the wall and barely moves along x.
+ */
+function windmillAbove(sim: SimState): { readonly hubX: number; readonly hubY: number } | null {
+  const p = sim.player
+  for (const prop of sim.props.props) {
+    if (prop.kind !== 'windmill') continue
+    const hubX = prop.x + prop.w / 2
+    const hubY = prop.y + prop.h / 2
+    if (p.y + p.h > hubY) continue
+    if (p.x + PLAYER_W < hubX - WINDMILL_RADIUS - TILE || p.x > hubX + WINDMILL_RADIUS + TILE) continue
+    return { hubX, hubY }
+  }
+  return null
+}
+
+/** How close to the crest a rider's feet come before he jumps off the tread. */
+const DISMOUNT_SLACK = 12
+
+/**
  * How far above Pip's own top edge a Chaser-Bot may sit and still count as on his tail. A bot half
  * a body-height above can still drop onto him as he lands; a bot on a shelf above the lane cannot.
  * The downward direction is deliberately unbounded: while Pip is airborne the bot on the floor below
@@ -297,13 +319,21 @@ export function autopilotDecision(
   const offSpot = mill === null ? 0 : p.x + coast - mill.standX
   const onSpot = mill !== null && Math.abs(offSpot) <= BOARDING_SLACK
   const hop = onSpot && p.grounded && p.vx === 0
+  // Near the crest a rider jumps off the tread: where the rim stands above the wheel, the crest is the
+  // highest take-off the lift offers, and the Echo carries him the rest of the way.
+  const above = windmillAbove(sim)
+  const dismount = riding && above !== null && p.y + p.h <= above.hubY - WINDMILL_RADIUS + DISMOUNT_SLACK
   const routeJump = mill === null && !riding && (lipMissingAhead(sim) || wallAhead(sim) || enemyAhead(sim))
-  const jumpPressed = !waiting && p.grounded && (routeJump || hop)
+  const jumpPressed = !waiting && p.grounded && (routeJump || hop || dismount)
   const right = !waiting && !riding && (mill === null || (p.grounded && offSpot < -BOARDING_SLACK))
   const left = mill !== null && p.grounded && offSpot > BOARDING_SLACK
   // The Echo is placed mid-air. Either the profile says where, or a Chaser-Bot is on Pip's tail and
   // the Echo left at his feet becomes the nearer target that holds it.
-  const atSpot = echoAtX !== null && p.x >= echoAtX
+  // No Echo while still boarding a wheel; above one, only at the top of a jump that peaks higher than
+  // the wheel's crest — a dismount does, a boarding hop (even a sprint hop) does not.
+  const atApexOverCrest =
+    above !== null && !p.grounded && p.vy >= 0 && p.y + p.h <= above.hubY - WINDMILL_RADIUS
+  const atSpot = echoAtX !== null && p.x >= echoAtX && mill === null && (above === null || atApexOverCrest)
   const decoy = decoyAllowed && chaserBehind(sim)
   const wantEcho = !echoUsed && !p.grounded && sim.field.airCharges > 0 && (atSpot || decoy)
   // A declared spot outranks the decoy: the placement list is the level's answer, and the decoy is a
@@ -321,7 +351,7 @@ export function autopilotDecision(
  * The placements a run will make, in order: an explicit `options.echoAtX` wins, then the profile's
  * per-speed list for this run's speed, then its single `echoAtX`. An empty list places no Echo.
  */
-function resolveEchoPlacements(
+export function resolveEchoPlacements(
   profile: LevelToolkitProfile,
   options: AutopilotOptions,
   sprint: boolean,

@@ -20,11 +20,11 @@ const ANSWERS: readonly (readonly [number, number, string, number])[] = [
   [90, 51, '#', 2], // the landing ledge six tiles above it
   [31, 72, 'w', 4], // the Gust-Wing, in the side room off the wind-lesson chamber (moved 2026-12-02)
   [88, 61, '#', 5], // the catch floor four tiles under the gap — no pit, no death
-  [105, 49, '#', 6], // the fork's one landing: no second route below it
-  [105, 44, '.', 7], // nothing above the fork to read as an upper entrance
+  [115, 49, '#', 6], // the fork's far landing past the bridge: no second route below it
+  [115, 44, '.', 7], // nothing above the fork to read as an upper entrance
   [141, 42, '#', 8], // the balcony's right edge, where the mill cycle is timed
-  [145, 35, '#', 9], // the mill wall's floor: no Echo perch above it
-  [213, 16, 'X', 10], // the secret switch, in the niche above the run-out
+  [153, 35, '#', 9], // the mill wall's floor: no Echo perch above it
+  [213, 12, 'X', 10], // the secret switch, in the niche above the run-out
   [128, 41, 'C', 11], // the checkpoint on the balcony
 ]
 

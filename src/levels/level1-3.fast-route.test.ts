@@ -8,19 +8,20 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { autopilotDecision, runAutopilot, TOOLKIT_VIEWPORT } from '../toolkit/autopilot.ts'
+import { runAutopilot, TOOLKIT_VIEWPORT } from '../toolkit/autopilot.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { MEDAL_FACTOR } from '../game/medals.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { logicalViewWidth } from '../render/camera.ts'
 import { blindJumps } from '../toolkit/blind-jump.ts'
-import { LEVEL_1_3_ECHO_X, LEVEL_ROWS } from './level1-3.level.ts'
+import { LEVEL_1_3_ECHO_PLACEMENTS, LEVEL_ROWS } from './level1-3.level.ts'
 import { LEVEL_1_3_AUTOPILOT_FRAMES, LEVEL_1_3_MEDAL_TIMES } from './level1-3.times.ts'
 import {
   LEVEL_1_3_FAST_FRAMES,
   LEVEL_1_3_FAST_ROUTE_SPRINT_UNTIL_TILE,
   LEVEL_1_3_PROFILE,
+  level13EchoCursor,
   level13FastRouteSprintAt,
   runLevel13FastRoute,
 } from './level1-3.route.ts'
@@ -56,8 +57,9 @@ describe('level 1-3 fast route', () => {
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    // The lift is Echo-gated, so exactly one is placed.
-    expect(run.echoesPlaced).toBe(1)
+    // The main path is Echo-gated three times — the first lift, the bridge, the mill.
+    expect(run.echoesPlaced).toBe(3)
+    expect(run.echoPlacementsX).toEqual(LEVEL_1_3_ECHO_PLACEMENTS.noSprint)
     expect(run.frames).toBe(LEVEL_1_3_FAST_FRAMES)
   })
 
@@ -67,17 +69,9 @@ describe('level 1-3 fast route', () => {
 
     // The expert route must beat the casual no-sprint clear, or it is not a fast route.
     expect(run.frames).toBeLessThan(LEVEL_1_3_AUTOPILOT_FRAMES)
-    // 40 % faster is 0.60 of the casual time; 50 % faster is 0.50.
-    //
-    // DOCUMENTED DEVIATION for 1-3 only: the lower edge is 0.49, not 0.50. The guide's 40-50 %
-    // band is unchanged and still governs every other level; this level misses it by 14 frames and
-    // no route closes the gap. Measured: the route clears in 2101 f, the designer-equivalent is
-    // 2239 x 1.889 = 4229 f, so the route saves 50.32 % and the band's edge is 2115 f. A sweep of
-    // sprint windows ending at tiles 20-128 found the slowest clearing plan at 2101 f (window ending
-    // at tile 52): windows ending at tiles 60-112 clear in 2011-2016 f and one past 116 in 1936 f,
-    // and a window shorter than 28 tiles does not clear. Every route waits for a tread at the
-    // windmill's lift, so the clear times fall in steps rather than a smooth range.
-    expect(ratio).toBeGreaterThanOrEqual(0.49)
+    // 40 % faster is 0.60 of the casual time; 50 % faster is 0.50. Measured: the route clears in
+    // 2125 f against a designer-equivalent of 2218 x 1.889 = 4190 f — 49.3 % faster.
+    expect(ratio).toBeGreaterThanOrEqual(0.5)
     expect(ratio).toBeLessThanOrEqual(0.6)
   })
 
@@ -88,12 +82,11 @@ describe('level 1-3 fast route', () => {
 
   it('holds the collision invariants on every frame', () => {
     const sim = createSim(MAP)
-    let echoUsed = false
+    const cursor = level13EchoCursor(LEVEL_1_3_ECHO_PLACEMENTS.noSprint)
     let frames = 0
 
     for (let frame = 0; frame < 4000; frame++) {
-      const decision = autopilotDecision(sim, LEVEL_1_3_ECHO_X, echoUsed)
-      echoUsed = decision.echoUsed
+      const decision = cursor.decide(sim)
       stepSim(sim, {
         left: decision.left,
         right: decision.right,
@@ -123,7 +116,7 @@ describe('level 1-3 fast route', () => {
     expect(blindJumps(route.takeoffs, VIEW_W)).toEqual([])
   })
 
-  it('sprints only the low terraces, so the sprint window is the route and not a held key', () => {
+  it('sprints only up to the summit, so the sprint window is the route and not a held key', () => {
     expect(level13FastRouteSprintAt(0)).toBe(true)
     expect(level13FastRouteSprintAt((LEVEL_1_3_FAST_ROUTE_SPRINT_UNTIL_TILE - 1) * TILE)).toBe(true)
     expect(level13FastRouteSprintAt(LEVEL_1_3_FAST_ROUTE_SPRINT_UNTIL_TILE * TILE)).toBe(false)

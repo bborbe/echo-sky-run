@@ -17,7 +17,7 @@
 import { groundUnder } from '../physics/collision.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { createSim, stepSim } from '../game/sim.ts'
-import { autopilotDecision } from './autopilot.ts'
+import { autopilotDecision, resolveEchoPlacements } from './autopilot.ts'
 import { floorTop, profileMap, requireEchoAnswer, type LevelToolkitProfile } from './level.ts'
 
 /** Half the 6 f coyote and jump-buffer windows: the guide's jitter tolerance. */
@@ -99,12 +99,23 @@ function drive(profile: LevelToolkitProfile, delayF: number, collectSafe: boolea
   const safeFrames: number[] = []
   let wasTrigger = false
   let pending = 0
+  // The route sprints, so it offers the profile's sprint placements in order, exactly as
+  // `runAutopilot` does — a level that needs more than one Echo would otherwise stall at the second
+  // and read as a jitter failure.
+  const placements = resolveEchoPlacements(profile, {}, true)
+  let placementIndex = 0
   let echoUsed = false
   let firstJumpFrame: number | null = null
 
   for (let frame = 0; frame < maxFrames; frame++) {
-    const decision = autopilotDecision(sim, profile.echoAtX, echoUsed)
-    echoUsed = decision.echoUsed
+    const nextEchoAtX = placementIndex < placements.length ? placements[placementIndex] : null
+    const decision = autopilotDecision(sim, nextEchoAtX, echoUsed)
+    if (decision.echoReason === 'spot' && nextEchoAtX !== null) {
+      placementIndex += 1
+      echoUsed = placementIndex >= placements.length
+    } else {
+      echoUsed = decision.echoUsed
+    }
 
     let jumpPressed = false
     if (decision.jumpPressed && !wasTrigger) {
