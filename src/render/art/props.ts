@@ -396,36 +396,35 @@ export const PISTON_EXTENDED: Mask = pistonMask(36, 12)
 
 export const WINDMILL_KEYS: Keys = {
   o: 'outline',
-  s: 'steel',
-  d: 'steelDeep',
-  l: 'steelLight',
-  c: 'copper',
+  s: 'steelPale',
+  l: 'steelMid',
+  d: 'copperDark',
   r: 'brassDark',
   b: 'copperDark',
   h: 'brass',
   H: 'brassLight',
 }
 
-/** The drawn wheel: 72×72, so the 64 px blade sweep is 89 % of it (the spec § 4 forgiveness band). */
-const WINDMILL_ART_PX = 72
+/** The drawn wheel: 144×144 around a hub at its centre, so the 64 px tread circle sits inside it. */
+const WINDMILL_ART_PX = 144
+/** The radius the treads travel at — `WINDMILL_RADIUS` in the sim. The rim is drawn on it. */
+const WINDMILL_ART_RADIUS = 64
 /**
  * Frames per quarter turn. The wheel has four-fold symmetry, so a quarter turn is the whole
- * animation; nine frames are 10° apart, and at one turn per 3 s each is held exactly five steps.
+ * animation; fifteen frames are 6° apart, and at one turn per 5 s each is held exactly five steps.
  */
-export const WINDMILL_SPIN_FRAMES = 9
+export const WINDMILL_SPIN_FRAMES = 15
 
 /**
- * A 72×72 wind wheel, `step` tenths of a quarter turn round: a brass hub, four steel sails that widen
- * toward a copper tip, and a thin brass rim.
+ * The wind wheel, `step` fifteenths of a quarter turn round: a brass hub, four pale cloth sails on
+ * wooden spars, and a brass rim.
  *
- * Every part answers something the sim does. A sail is the shape of the hazard wedge — 16 px across
- * at the tip, where `WINDMILL_BLADE_HALF_ANGLE` puts the wedge 16.5 px wide — so the steel a player
- * sees is the steel that kills. The hub is the 16 px block that is solid ground. The rim marks the
- * disc the blades sweep and keeps every frame the same 72 px across: a bare four-sail wheel is only
- * 51 px wide on its diagonal, narrower than its own hitbox.
+ * The wheel is scenery. Nothing on it is stood on and nothing on it hurts, so it is drawn pale and
+ * open — cloth, not steel — and the one thing a player uses, the tread hanging from each spar's tip,
+ * is its own sprite (`WINDMILL_TREAD`), drawn level on top of this one. The rim is the circle the
+ * treads travel, so the path of the next tread is on screen before the tread is.
  *
- * The angle runs the way `windmillAngle` does — atan2 with y down, so clockwise on screen — which is
- * what lets nine frames show the direction the old axis/diagonal pair could not.
+ * The angle runs the way `windmillAngle` does — atan2 with y down, so clockwise on screen.
  */
 function windmillMask(step: number): Mask {
   const N = WINDMILL_ART_PX
@@ -439,23 +438,23 @@ function windmillMask(step: number): Mask {
       const dx = px + 0.5 - centre
       const dy = py + 0.5 - centre
       const r = Math.hypot(dx, dy)
-      // The pixel's angle from the nearest sail's axis, in [-45°, 45°).
+      // The pixel's angle from the nearest spar, in [-45°, 45°).
       const rel = Math.atan2(dy, dx) - theta
       const phi = ((((rel + quarter / 2) % quarter) + quarter) % quarter) - quarter / 2
       const along = r * Math.cos(phi)
       const across = Math.abs(r * Math.sin(phi))
 
       let ch = '.'
-      if (r >= 32.5 && r <= 36) ch = 'r'
-      if (along >= 6 && along <= 35 && across <= 1.2) ch = 'd'
-      if (along >= 12 && along <= 34.5) {
-        const halfWidth = 2.5 + ((along - 12) * 5.5) / 22
+      if (r >= WINDMILL_ART_RADIUS - 1.5 && r <= WINDMILL_ART_RADIUS + 2) ch = 'r'
+      if (along >= 20 && along <= 56) {
+        const halfWidth = 3 + ((along - 20) * 9) / 36
         if (across <= halfWidth) {
-          const rib = [16, 21, 26].some((at) => Math.abs(along - at) < 0.75)
-          ch = along >= 30.5 ? 'c' : across <= 1.2 ? 'd' : rib ? 'l' : 's'
+          const rib = [26, 32, 38, 44, 50].some((at) => Math.abs(along - at) < 0.75)
+          ch = rib ? 'l' : 's'
         }
       }
-      if (r <= 8) ch = r <= 2 ? 'H' : r <= 5.5 ? 'h' : 'b'
+      if (along >= 8 && along <= WINDMILL_ART_RADIUS && across <= 1.5) ch = 'd'
+      if (r <= 9) ch = r <= 2.5 ? 'H' : r <= 6.5 ? 'h' : 'b'
       row += ch
     }
     rows.push(row)
@@ -466,3 +465,24 @@ function windmillMask(step: number): Mask {
 export const WINDMILL_SPIN: readonly Mask[] = Array.from({ length: WINDMILL_SPIN_FRAMES }, (_, step) =>
   windmillMask(step),
 )
+
+export const WINDMILL_TREAD_KEYS: Keys = {
+  o: 'outline',
+  H: 'brassLight',
+  h: 'brass',
+  r: 'brassDark',
+}
+
+/**
+ * A tread: the level step that hangs from a spar's tip, and the only part of a windmill a player
+ * stands on. 32×6 — as wide as the sim's tread box, with its top row on the box's top, so the bright
+ * edge a player aims for is the surface that takes him.
+ */
+export const WINDMILL_TREAD: Mask = [
+  'o'.repeat(32),
+  'o' + 'H'.repeat(30) + 'o',
+  'o' + 'h'.repeat(30) + 'o',
+  'o' + 'h'.repeat(30) + 'o',
+  'o' + 'r'.repeat(30) + 'o',
+  'o'.repeat(32),
+]

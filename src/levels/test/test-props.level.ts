@@ -7,10 +7,11 @@
 // § Idea Pool and Test Rooms). It loads from a debug URL and never appears on the overworld map or in
 // the level catalogue.
 //
-// The room: two pistons and two windmills on a flat floor, spaced so their cycles are visible side by
-// side. The sim reads both: a piston is solid while extended, crushes on contact while it extends,
-// and a windmill hub is solid — `?level=test-props` is how that wiring is checked by eye in a browser,
-// not only by a test.
+// The room: two pistons on a flat floor and a windmill between them, its hub four and a half tiles
+// up so the low tread sweeps half a tile over the floor. The sim reads both: a piston is solid while
+// extended and crushes on contact while it extends; a windmill's four level treads are one-way tops
+// that carry whoever stands on them. `?level=test-props` is how that wiring is checked by eye in a
+// browser, not only by a test.
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'p' piston, 'm' windmill. Both
 // edges are closed full height, like every level.
@@ -25,11 +26,11 @@ export const LEVEL_PROPS_ROWS: readonly string[] = [
   '#......................................#',
   '#......................................#',
   '#......................................#',
+  '#..................m...................#',
   '#......................................#',
   '#......................................#',
   '#......................................#',
-  '#......................................#',
-  '#S......p.......m.......p.....m.......F#',
+  '#S......p...............p.............F#',
   '########################################',
   '########################################',
 ]

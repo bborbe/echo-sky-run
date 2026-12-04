@@ -59,7 +59,7 @@ export const DOOR_TILES_H = 3
  * bolted to, so a 32 px piston straddles the cell above the one it is written in.
  */
 export const PISTON = 'p'
-/** A windmill stands in this cell, feet-anchored: a 64 px wheel reaches three tiles above its cell. */
+/** A windmill's hub is this cell: the wheel turns about its centre and its treads travel four tiles out. */
 export const WINDMILL = 'm'
 
 export interface TileMap {

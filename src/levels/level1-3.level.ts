@@ -42,8 +42,8 @@ const CLIMB: readonly Terrace[] = [
   { cols: 3, rise: 3 }, //  T7  step        113-115  @45
   { cols: 26, rise: 4 }, // T8  mill balcony 116-141 @42
   { cols: 3, rise: 3 }, //  T9  step        142-144  @38
-  { cols: 26, rise: 4 }, // T10 mill wall   145-170  @35
-  { cols: 3, rise: 4 }, //  T11 step        171-173  @31
+  { cols: 26, rise: 8 }, // T10 mill wall   145-170  @35  <- the windmill's lift
+  { cols: 3, rise: 0 }, //  T11 mill top    171-173  @27
   { cols: 26, rise: 3 }, // T12 summit      174-199  @27
   { cols: 3, rise: 0 }, //  T13 summit lip  200-202  @24
 ]
@@ -155,6 +155,10 @@ export function terraceFloorRow(index: number): number {
   return LEVEL_1_3_BOTTOM_ROW - CLIMB.slice(0, index).reduce((n, t) => n + t.rise, 0)
 }
 
+/** The windmill's hub cell: the last column of the mill wall's terrace, four and a half tiles up. */
+export const LEVEL_1_3_MILL_COL = terraceFirstCol(10) + 25
+export const LEVEL_1_3_MILL_ROW = terraceFloorRow(10) - 5
+
 /** Where the spawn sits: the first terrace, two columns in. */
 export const LEVEL_1_3_SPAWN_COL = 2
 
@@ -235,7 +239,7 @@ const CHAMBERS: readonly Chamber[] = [
  *
  * The pit's mouth is a hole in the walkway at `entranceCol` (col 31). The autopilot jumps it — its
  * `enemyAhead` sees the wing on x alone — so the main route and its frame counts are untouched (the
- * clears stay 1637 / 2099 / 1922). A player who does not jump drops in, and the far ledge, five tiles
+ * clears stay 1831 / 2161 / 2015). A player who does not jump drops in, and the far ledge, five tiles
  * above the pit floor (past a plain jump's ~4.2-tile peak and inside a stomp's ~7.5-tile reach), is
  * reachable only by stomping the wing mid-air. That is the decision this wing teaches: where Pip
  * takes off, not whether he waits. The pit is deep enough that a plain jump from its floor cannot
@@ -268,8 +272,6 @@ const ENEMY_PENS: readonly (readonly [number, number, string, readonly number[]]
   [95, 48, 'g', [105, 109]],
   // mill balcony: one walker on the balcony
   [126, 41, 'g', [131]],
-  // mill wall: one walker on the upper ledge
-  [158, 34, 'g', [163]],
 ]
 
 function buildRows(): readonly string[] {
@@ -335,15 +337,12 @@ function buildRows(): readonly string[] {
   // the autopilot's clears are untouched.
   put(grid, 20, 66, 'w')
 
-  // The windmill on the mill wall, not the balcony: its hub is solid ground and its four blades kill
-  // on contact, so it is a jump-over gate and belongs on the beat that exists to be a test. The
-  // balcony keeps the checkpoint as pure rest and landmark. Column 159 is the wall's entry, one tile
-  // past the kerb at 158 — the step up launches the player over the wheel, and the kerb stops a
-  // player who walks in without jumping short of the blades. The wheel is 64 px (four tiles): a full
-  // held jump from before the kerb clears it at 88 % of its phases, so the turn matters a little and
-  // never demands a frame. Column 159 is the kerb-side column where all three autopilot routes clear
-  // at their pinned frames (sprint 1637, fast 1922, no-sprint 2099 f).
-  put(grid, terraceFirstCol(10) + 14, terraceFloorRow(10) - 1, 'm')
+  // The windmill is the mill wall's lift. The wall is eight tiles — twice a jump — and the wheel's
+  // four level treads carry the player up it: the low tread sweeps a half tile above the terrace, so
+  // boarding is a hop, the left side rises, and the crest crosses the top of the wall, where the
+  // tread sinks behind the ledge and sets the rider down. Nothing on the wheel hurts; a miss drops
+  // back to the terrace. The hub sits one column short of the wall, four and a half tiles up.
+  put(grid, LEVEL_1_3_MILL_COL, LEVEL_1_3_MILL_ROW, 'm')
 
   // The spawn, the checkpoint and the goal.
   put(grid, LEVEL_1_3_SPAWN_COL, FLOOR_ROWS[LEVEL_1_3_SPAWN_COL] - 1, 'S')

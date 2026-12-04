@@ -27,9 +27,9 @@ export function createAutopilotDriver(echoAtX: number | null): AutopilotDriver {
       const decision = autopilotDecision(sim, echoAtX, echoUsed)
       echoUsed = decision.echoUsed
       return {
-        left: false,
+        left: decision.left,
         right: decision.right,
-        jump: true,
+        jump: decision.jump,
         jumpPressed: decision.jumpPressed,
         sprint: true,
         echoPressed: decision.echoPressed,

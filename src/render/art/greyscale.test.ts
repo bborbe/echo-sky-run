@@ -5,7 +5,7 @@ import { INK } from './palette.ts'
 
 /**
  * The hazards a player must be able to tell apart without relying on hue: the five world-1 enemies,
- * the windmill blade and the piston in both of its states.
+ * and the piston in both of its states. The windmill is a lift, not a hazard, so it is not here.
  */
 const HAZARDS = [
   'goomba-walk',
@@ -13,7 +13,6 @@ const HAZARDS = [
   'spike-beetle-walk',
   'gust-wing-fly',
   'chaser-bot-walk',
-  'windmill-spin',
   'piston-extended',
   'piston-retracted',
 ] as const

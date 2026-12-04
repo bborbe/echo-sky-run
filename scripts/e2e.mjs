@@ -2583,9 +2583,10 @@ try {
   )
 
   // ---- level 1-3, the climb, driven deterministically --------------------------------------
-  // 1-3's route rises, so the driver jumps at a wall ahead as well as at a missing lip — the same
-  // pair `src/toolkit/autopilot.ts` uses. Without the wall trigger it holds right into the first
-  // riser and never leaves the ground.
+  // 1-3's route rises and then rides: the mill wall is twice a jump, and the windmill's treads are
+  // the way up it. "Run right and jump at walls" cannot board a wheel, so this level is driven by the
+  // toolkit's own decision (`game.autopilot`), the one function `src/toolkit/autopilot.ts` and the
+  // vitest clears share — walk to the boarding spot, hop until a tread takes Pip, then hands off.
   await page.goto(`${URL}?level=1-3`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const run13 = await page.evaluate(() => {
@@ -2594,25 +2595,32 @@ try {
     let previousEchoes = game.state().echoes
     let echoesPlaced = 0
     let echoUsed = false
+    let rodeFrames = 0
     // The first lift is mandatory on the main path, so the driver places one Echo mid-air at the
     // lift's window — the same x `LEVEL_1_3_ECHO_X` carries (col 94 + 8 px). Without it the climb
     // cannot leave the step at col 84.
     const ECHO_X = 94 * 16 + 8
     for (let i = 0; i < 4000; i++) {
-      const s = game.state()
-      const enemyNear = game.enemyXs().some((ex) => ex > s.x && ex - s.x < 40)
-      const jumpPressed = s.grounded && (game.lipMissingAt(s.x) || game.wallAheadAt() || enemyNear)
-      const echoPressed = !echoUsed && !s.grounded && s.x >= ECHO_X
-      if (echoPressed) echoUsed = true
-      const next = game.step({ right: true, jump: true, jumpPressed, sprint: true, echoPressed })
+      const d = game.autopilot(ECHO_X, echoUsed)
+      echoUsed = d.echoUsed
+      if (!d.right && !d.left && game.state().grounded) rodeFrames += 1
+      const next = game.step({
+        left: d.left,
+        right: d.right,
+        jump: d.jump,
+        jumpPressed: d.jumpPressed,
+        sprint: true,
+        echoPressed: d.echoPressed,
+      })
       if (next.echoes > previousEchoes) echoesPlaced += 1
       previousEchoes = next.echoes
-      if (next.goalReached) return { won: true, frames: i + 1, echoesPlaced, x: next.x }
+      if (next.goalReached) return { won: true, frames: i + 1, echoesPlaced, rodeFrames, x: next.x }
       if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
     }
     return { won: false, timedOut: true }
   })
   check(run13.won, 'level 1-3 is cleared', JSON.stringify(run13))
+  check(run13.rodeFrames > 60, 'level 1-3 is cleared by riding the windmill, hands off', JSON.stringify(run13))
   check(run13.echoesPlaced === 1, 'level 1-3 clears with exactly one Echo, at the first lift', JSON.stringify(run13))
 
   // ---- 1-4 is the last built level of world 1: its results screen carries the world-complete block ----

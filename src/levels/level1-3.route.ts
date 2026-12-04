@@ -2,16 +2,16 @@
  * Level 1-3's fast route: the designed expert line, and the frame count it measures.
  *
  * 1-3 has no recorded designer run, so the casual baseline is the autopilot's no-sprint clear
- * (2099 f — `level1-3.times.ts`), and the designer-equivalent the 40–50 % band is measured against is
- * that base scaled by `MEDAL_FACTOR` (2099 × 1.889 = 3965 f). The route is a *route*, not "hold the
+ * (2161 f — `level1-3.times.ts`), and the designer-equivalent the 40–50 % band is measured against is
+ * that base scaled by `MEDAL_FACTOR` (2161 × 1.889 = 4082 f). The route is a *route*, not "hold the
  * sprint key": it names one sprint window — the low terraces through tile 92, before the first
- * Gust-Wing chamber — and climbs the rest at `RUN_MAX`. That plan clears in 1922 f, 51.5 % below the
- * designer-equivalent baseline, 1.5 points over the 40–50 % band's upper edge (the deviation the
- * fast-route test documents; the mill on the wall costs the casual run 30 frames and the expert line
- * none).
+ * Gust-Wing chamber — and climbs the rest at `RUN_MAX`. That plan clears in 2015 f, 50.6 % below the
+ * designer-equivalent baseline, 0.6 points over the 40–50 % band's upper edge (the deviation the
+ * fast-route test documents; every route waits for a tread at the windmill's lift, which is what
+ * holds the gap that close).
  *
- * Measured for context, not as the target: the no-sprint autopilot clears in 2099 f (47.1 % below)
- * and a bot that holds sprint from the first frame clears in 1637 f (58.7 % below). The held-sprint
+ * Measured for context, not as the target: the no-sprint autopilot clears in 2161 f (47.1 % below)
+ * and a bot that holds sprint from the first frame clears in 1831 f (55.1 % below). The held-sprint
  * clear sits below the band's lower edge; the band is the route's design target, not a claim about
  * the engine's fastest possible clear.
  */
@@ -38,7 +38,7 @@ export function level13FastRouteSprintAt(x: number): boolean {
  * The no-sprint arc's Echo placement for the first lift. The sprint window (`LEVEL_1_3_ECHO_X`) is
  * tuned to the sprint jump: the slower arc carries Pip past it, so the platform lands where the
  * second hop cannot use it. Measured by sweeping the lift at `sprint: false` — only this window
- * clears (2099 f, 0 deaths); the sprint window stalls.
+ * clears (2161 f, 0 deaths); the sprint window stalls.
  */
 export const LEVEL_1_3_NO_SPRINT_ECHO_X = 1472
 
@@ -71,4 +71,4 @@ export function runLevel13FastRoute(): AutopilotRun {
  * a failing test rather than a silent drift, and so the results screen's medal comparison has one
  * number to check against.
  */
-export const LEVEL_1_3_FAST_FRAMES = 1922
+export const LEVEL_1_3_FAST_FRAMES = 2015

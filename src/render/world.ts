@@ -14,6 +14,8 @@ import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
   pistonExtension,
   windmillAngle,
+  windmillTreadBox,
+  WINDMILL_TREADS,
   type Prop,
   type PropField,
 } from '../game/props.ts'
@@ -320,23 +322,31 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
   ctx.drawImage(extended, 0, 0, extended.width, rodH, origin.x, origin.y - extension, extended.width, extension)
 }
 
+/** One shared box for the painter's tread read: filled per tread, drawn, never retained. */
+const TREAD_BOX = { x: 0, y: 0, w: 0, h: 0 }
+
 /**
- * A windmill: a spinning wheel whose blades sweep from its hub. It is drawn centred on its box, not
- * bottom-aligned, because the hub — the part that is solid ground — is the box centre; a wheel whose
- * drawn centre sat above the hub would sweep blades where nothing hurts.
+ * A windmill: the turning wheel, centred on its hub cell, and its four treads drawn level on top of
+ * it. Each tread is drawn on the box `windmillTreadBox` hands the player's collision for the same
+ * frame, so the step a player sees is the step that takes him.
  */
 const DRAW_WINDMILL: PropPainter = (ctx, cell, frame, state) => {
   const prop = propAt(state, cell)
   if (prop === undefined) return
   // The art ships a quarter turn in `WINDMILL_SPIN_FRAMES` steps, so the angle picks the nearest
-  // one: rounding rather than flooring keeps the drawn sail within half a step of the hazard wedge.
+  // one: rounding rather than flooring keeps a drawn spar within half a step of its tread.
   const index = Math.round(windmillAngle(prop, state.frames) / (Math.PI / 2 / WINDMILL_SPIN_FRAMES))
-  const img = frame('windmill-spin', index, 1)
+  const wheel = frame('windmill-spin', index, 1)
   ctx.drawImage(
-    img,
-    Math.round(prop.x + prop.w / 2 - img.width / 2),
-    Math.round(prop.y + prop.h / 2 - img.height / 2),
+    wheel,
+    Math.round(prop.x + prop.w / 2 - wheel.width / 2),
+    Math.round(prop.y + prop.h / 2 - wheel.height / 2),
   )
+  const tread = frame('windmill-tread', 0, 1)
+  for (let k = 0; k < WINDMILL_TREADS; k++) {
+    const box = windmillTreadBox(prop, state.frames, k, TREAD_BOX)
+    ctx.drawImage(tread, Math.round(box.x), Math.round(box.y))
+  }
 }
 
 /**
@@ -554,8 +564,9 @@ export class WorldPainter {
   /** The sign, the checkpoint, the goal, the Echo switch and its door: sprites standing on their cell. */
   private drawProps(ctx: CanvasRenderingContext2D, viewW: number, camX: number, state: WorldState): void {
     const map = state.map
-    const first = Math.max(0, Math.floor(camX / TILE) - 2)
-    const last = Math.min(map.cols - 1, Math.ceil((camX + viewW) / TILE) + 2)
+    // Six tiles of margin: a windmill is drawn from its hub cell and reaches five tiles either side.
+    const first = Math.max(0, Math.floor(camX / TILE) - 6)
+    const last = Math.min(map.cols - 1, Math.ceil((camX + viewW) / TILE) + 6)
     const wave = Math.floor(state.tick / 10)
     for (let row = 0; row < map.rows; row++) {
       for (let col = first; col <= last; col++) {

@@ -218,7 +218,14 @@ function runWithJumpDelay(delayF: number): { won: boolean; deaths: number; frame
       if (pending === 0) jumpPressed = true
     }
 
-    stepSim(sim, { left: false, right: true, jump: true, jumpPressed, sprint: true, echoPressed: decision.echoPressed })
+    stepSim(sim, {
+      left: decision.left,
+      right: decision.right,
+      jump: decision.jump,
+      jumpPressed,
+      sprint: true,
+      echoPressed: decision.echoPressed,
+    })
     if (sim.goalReached) return { won: true, deaths: sim.deaths, frames: frame + 1 }
     if (sim.deaths > 0) return { won: false, deaths: sim.deaths, frames: frame + 1 }
   }

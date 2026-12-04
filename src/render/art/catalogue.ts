@@ -42,6 +42,8 @@ import {
   SECRET_SWITCH_KEYS,
   WINDMILL_KEYS,
   WINDMILL_SPIN,
+  WINDMILL_TREAD,
+  WINDMILL_TREAD_KEYS,
 } from './props.ts'
 import {
   DUST,
@@ -178,6 +180,7 @@ const DRAWN: readonly Animation[] = [
   { name: 'piston-retracted', kind: 'prop', keys: PISTON_KEYS, frames: [PISTON_RETRACTED], moves: false },
   { name: 'piston-extended', kind: 'prop', keys: PISTON_KEYS, frames: [PISTON_EXTENDED], moves: false },
   { name: 'windmill-spin', kind: 'prop', keys: WINDMILL_KEYS, frames: WINDMILL_SPIN, moves: true },
+  { name: 'windmill-tread', kind: 'prop', keys: WINDMILL_TREAD_KEYS, frames: [WINDMILL_TREAD], moves: false },
 
   // The overworld map's art (spec § 9): the tileable path, the Relic Coin indicator and the nodes.
   { name: 'map-path', kind: 'tile', keys: MAP_PATH_KEYS, frames: [MAP_PATH], moves: false },

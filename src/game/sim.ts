@@ -8,7 +8,7 @@ import {
   type EchoField,
 } from '../echo/echo.ts'
 import { NO_ASSISTS, type Assists } from './assists.ts'
-import { overlapsSolid, type Box } from '../physics/collision.ts'
+import { moveBox, overlapsSolid, type Box } from '../physics/collision.ts'
 import { EPS, MAX_FALL, PLAYER_H, PLAYER_W, TILE } from '../physics/constants.ts'
 import { createPlayer, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
 import {
@@ -68,8 +68,8 @@ import {
   pistonBox,
   pistonCrushing,
   pistonSolid,
-  windmillBladeHits,
-  windmillHubBox,
+  windmillTreadBox,
+  WINDMILL_TREADS,
   type BoxOut,
   type PropField,
 } from './props.ts'
@@ -113,10 +113,19 @@ export interface SimState {
   secretSwitchTouched: boolean
   /**
    * The solid boxes handed to the player's collision: the closed doors plus the props that are solid
-   * this frame — a piston while extended and every windmill hub. Refilled once per step and
-   * reused every frame, so the fixed step allocates nothing.
+   * this frame — a piston while extended. Refilled once per step and reused every frame, so the
+   * fixed step allocates nothing.
    */
   solidBoxes: Box[]
+  /**
+   * The one-way tops handed to the player's collision: the Echoes plus every windmill tread where
+   * it is this frame. Refilled once per step, like `solidBoxes`.
+   */
+  platforms: Box[]
+  /** One scratch box per windmill tread, built once at load: `WINDMILL_TREADS` per windmill. */
+  readonly treadScratch: BoxOut[]
+  /** The index into `treadScratch` of the tread Pip stands on, or -1. Read by the carry each step. */
+  riding: number
   /** One scratch box per prop, built once at load, so filling `solidBoxes` allocates nothing. */
   readonly propScratch: BoxOut[]
   /** Pistons and windmills, whose state is a pure function of the frame. */
@@ -270,6 +279,11 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS): SimState
     secretSwitches,
     secretSwitchTouched: false,
     solidBoxes: [],
+    platforms: [],
+    treadScratch: props.props
+      .filter((p) => p.kind === 'windmill')
+      .flatMap(() => Array.from({ length: WINDMILL_TREADS }, () => ({ x: 0, y: 0, w: 0, h: 0 }))),
+    riding: -1,
     propScratch: props.props.map(() => ({ x: 0, y: 0, w: 0, h: 0 })),
     props,
     power: 'small',
@@ -291,6 +305,7 @@ export function respawnPlayer(sim: SimState): void {
   sim.power = 'small'
   sim.invuln = 0
   sim.player = createPlayer(sim.respawn.x, sim.respawn.y, heightOf('small'))
+  sim.riding = -1
   sim.field = createEchoField()
   sim.powers = createPowerField()
   sim.combo = 0
@@ -352,21 +367,86 @@ function boxesOverlap(a: Box, b: Box): boolean {
 }
 
 /**
- * Append the props that are solid this frame: a piston while extended, and every windmill
- * hub. The per-prop scratch boxes are filled in place, so the step allocates nothing.
+ * Append the props that are solid this frame: a piston while extended. A windmill is never solid —
+ * its treads are one-way tops, filled by `rideTreads`. The per-prop scratch boxes are filled in
+ * place, so the step allocates nothing.
  */
 function fillSolidProps(sim: SimState, out: Box[]): void {
   const props = sim.props.props
   for (let i = 0; i < props.length; i++) {
     const p = props[i]
-    const scratch = sim.propScratch[i]
-    if (p.kind === 'piston') {
-      if (!pistonSolid(p, sim.frames)) continue
-      out.push(pistonBox(p, sim.frames, scratch))
-    } else {
-      out.push(windmillHubBox(p, scratch))
+    if (p.kind !== 'piston') continue
+    if (!pistonSolid(p, sim.frames)) continue
+    out.push(pistonBox(p, sim.frames, sim.propScratch[i]))
+  }
+}
+
+/** No one-way tops: a carried player is moved through tiles and solids only. */
+const NO_BOXES: readonly Box[] = []
+
+/** Where a tread was on the previous frame — one shared scratch, read before the next call. */
+const TREAD_BEFORE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
+/** How close Pip's feet must be to a tread's top to count as standing on it. */
+const RIDE_EPS = 0.01
+
+/**
+ * Move every windmill tread to this frame, and move Pip with the one he stands on.
+ *
+ * A tread is a one-way top that itself moves, which the collision step alone gets wrong twice. A
+ * tread that sinks leaves a standing player hanging for a frame, and one that rises passes a falling
+ * player's feet between two steps and is never landed on. So the sim does both by hand, before the
+ * player's own step:
+ *
+ * - **carry** — the tread Pip stood on last frame takes him along by its own movement, through the
+ *   same `moveBox` the player uses. Tiles still stop him, which is how the wheel sets him down: the
+ *   tread sinks behind a ledge, and the ledge keeps him.
+ * - **catch** — a tread that rose past the feet of a player who is not rising lifts him onto it.
+ *
+ * The treads then join the Echoes in `sim.platforms`, where the player's step treats them as any
+ * other one-way top.
+ */
+function rideTreads(sim: SimState): void {
+  const out = sim.platforms
+  out.length = 0
+  const echoes = echoPlatforms(sim.field)
+  for (let i = 0; i < echoes.length; i++) out.push(echoes[i])
+
+  const props = sim.props.props
+  const p = sim.player
+  let index = 0
+  for (let i = 0; i < props.length; i++) {
+    const prop = props[i]
+    if (prop.kind !== 'windmill') continue
+    for (let k = 0; k < WINDMILL_TREADS; k++, index++) {
+      windmillTreadBox(prop, sim.frames - 1, k, TREAD_BEFORE)
+      const now = windmillTreadBox(prop, sim.frames, k, sim.treadScratch[index])
+      out.push(now)
+
+      if (sim.riding === index) {
+        const moved = moveBox(playerBox(p), now.x - TREAD_BEFORE.x, now.y - TREAD_BEFORE.y, sim.map, NO_BOXES, sim.solidBoxes)
+        p.x = moved.x
+        // An unblocked carry lands exactly on the tread's top, so no rounding leaves him a hair off it.
+        p.y = moved.hitTop || moved.hitBottom ? moved.y : now.y - p.h
+        continue
+      }
+      const feet = p.y + p.h
+      const over = p.x + PLAYER_W > now.x + EPS && p.x < now.x + now.w - EPS
+      if (over && p.vy >= 0 && feet <= TREAD_BEFORE.y + EPS && feet > now.y) p.y = now.y - p.h
     }
   }
+}
+
+/** The tread Pip stands on after his step, as an index into `sim.treadScratch`, or -1. */
+function treadUnderfoot(sim: SimState): number {
+  const p = sim.player
+  if (!p.grounded || !p.onPlatform) return -1
+  const feet = p.y + p.h
+  for (let index = 0; index < sim.treadScratch.length; index++) {
+    const tread = sim.treadScratch[index]
+    if (Math.abs(feet - tread.y) > RIDE_EPS) continue
+    if (p.x + PLAYER_W > tread.x + EPS && p.x < tread.x + tread.w - EPS) return index
+  }
+  return -1
 }
 
 /** True when the player is inside a piston that is extending — the spec's crush on contact. */
@@ -378,21 +458,6 @@ function crushedByPiston(sim: SimState): boolean {
     if (p.kind !== 'piston') continue
     if (!pistonCrushing(p, sim.frames)) continue
     if (boxesOverlap(player, pistonBox(p, sim.frames, sim.propScratch[i]))) return true
-  }
-  return false
-}
-
-/**
- * True when the player is inside a windmill's spinning blade — the spec's hazard on contact. The hub
- * is solid ground and `windmillBladeHits` excludes it, so only the sweeping blades hurt.
- */
-function hitByWindmillBlade(sim: SimState): boolean {
-  const props = sim.props.props
-  const player = playerBox(sim.player)
-  for (let i = 0; i < props.length; i++) {
-    const p = props[i]
-    if (p.kind !== 'windmill') continue
-    if (windmillBladeHits(p, sim.frames, player)) return true
   }
   return false
 }
@@ -415,16 +480,19 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
   if (input.echoPressed) placeEcho(sim.field, playerBox(sim.player), map, echoLifeFor(sim.assists.longEcho))
 
-  // A closed door is solid, and so is a prop that is solid this frame — a piston while extended
-  // or a windmill hub. The door state is the switch result from the previous step — the state the
+  // A closed door is solid, and so is a prop that is solid this frame — a piston while extended.
+  // The door state is the switch result from the previous step — the state the
   // player is walking into — and `stepSwitches` below refreshes it for the next frame.
   closedDoors(sim.switches, sim.solidBoxes)
   fillSolidProps(sim, sim.solidBoxes)
+  // The windmill treads move to this frame and take Pip with them, before his own step.
+  rideTreads(sim)
 
   // Nimbus's glide caps the fall at 1 px/f before the move, so the cap holds on the frame it is set.
   const preStepVy = sim.player.vy
   const fallCap = glideFall(sim.nimbus, input.jump, MAX_FALL)
-  stepPlayer(sim.player, input, map, echoPlatforms(sim.field), fallCap, sim.solidBoxes)
+  stepPlayer(sim.player, input, map, sim.platforms, fallCap, sim.solidBoxes)
+  sim.riding = treadUnderfoot(sim)
   hitBlocks(sim)
 
   // A landing on Nimbus mounts it. `preStepVy` is the fall speed he arrived with, since stepPlayer
@@ -462,11 +530,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
   }
 
   // --- damage: a hit while mounted throws Pip off Nimbus (no damage to Pip); otherwise Super drops
-  // to Small and Small is death. Invincibility swallows both. A windmill blade is a hazard on
-  // contact, so it joins the enemy hit and the crushing piston on this same path.
+  // to Small and Small is death. Invincibility swallows both. A crushing piston joins the enemy hit on
+  // this same path.
   // The invincibility assist short-circuits the whole damage path: no death, no respawn, no tier
   // drop. The hit-invincibility window below is a different thing — it is what the build shipped.
-  if (!sim.assists.invincible && sim.invuln === 0 && (events.hit || crushedByPiston(sim) || hitByWindmillBlade(sim))) {
+  if (!sim.assists.invincible && sim.invuln === 0 && (events.hit || crushedByPiston(sim))) {
     if (sim.nimbus.mounted) {
       throwOff(sim.nimbus)
       sim.player.vy = -STOMP_BOUNCE
@@ -488,7 +556,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   stepNimbus(sim.nimbus)
   tickEchoes(sim.field)
   stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field))
-  refreshAirCharges(sim.field, playerBox(sim.player), map, echoPlatforms(sim.field), sim.assists.recharge)
+  refreshAirCharges(sim.field, playerBox(sim.player), map, sim.platforms, sim.assists.recharge)
 
   // The checkpoint claims the respawn point the first time Pip reaches it, keeps it thereafter, and
   // grants Super if he is still Small — the spec's rule, so the second half of the level is played
