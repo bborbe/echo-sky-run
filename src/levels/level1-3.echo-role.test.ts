@@ -1,57 +1,137 @@
 /**
- * The Echo's role on 1-3, as the operator reworded it on 2026-12-02: a main-path FOOTHOLD, not a
- * gate — "1-3 the Echo as a main-path foothold with the switch demoted to a secret".
+ * The Echo's role on 1-3: it GATES the first lift. Operator decision 2026-12-04, reversing the
+ * 2026-12-02 "foothold, not a gate" wording.
  *
- * The producer is the first lift: the level must clear with the Echo key never pressed (the
- * mid-height ledge is the plain-jump route), and it must also clear with the Echo placed in the pit
- * (the one-hop line). A level that quietly re-gates the lift on the Echo fails the first case.
+ * The landing is six tiles above the takeoff step — past a jump's four — so the only way up is a
+ * mid-air Echo: jump, place it over the gap, land on it, jump again. A miss costs a retry, never a
+ * life: the gap has a catch floor four tiles down and a return step back to the takeoff.
  *
- * The windmill prop is stripped for the search only. The solver cannot model frame-dependent prop
- * geometry, and the windmill stands on the balcony at col 136 — far from the lift at cols 84-112 —
- * so removing it cannot manufacture the lift route.
+ * The producer is the real `stepSim`, driven by scripted key presses the way a player presses them —
+ * not the reachability solver, which cannot model the windmill on this level.
  */
 
 import { describe, expect, it } from 'vitest'
+import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
+import { parseLevel } from '../physics/tilemap.ts'
 import { runAutopilot } from '../toolkit/autopilot.ts'
-import { LEVEL_1_3_ECHO_X, LEVEL_1_3_FIRST_LIFT, LEVEL_ROWS } from './level1-3.level.ts'
-import { LEVEL_1_3_PROFILE, level13FastRouteSprintAt, runLevel13FastRoute } from './level1-3.route.ts'
-import { solve, type ReachTarget } from '../toolkit/reachability.ts'
+import { LEVEL_1_3_ECHO_X, LEVEL_1_3_FIRST_LIFT as LIFT, LEVEL_ROWS } from './level1-3.level.ts'
+import { LEVEL_1_3_PROFILE } from './level1-3.route.ts'
 
-/** The fork landing the lift climbs to: the 26-column terrace at the first lift's landing row. */
-const LIFT_LANDING: ReachTarget = {
-  kind: 'rect',
-  x: LEVEL_1_3_FIRST_LIFT.landingCol * TILE,
-  y: LEVEL_1_3_FIRST_LIFT.landingRow * TILE,
-  w: 26 * TILE,
-  h: 3 * TILE,
+/** The lift on its own: enemies and props stripped, so only the geometry is under test. */
+const MAP = parseLevel(LEVEL_ROWS.map((row) => row.replace(/[gtbwrm]/g, '.')))
+
+const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+
+const STEP_TOP = LIFT.takeoffRow * TILE
+const LANDING_TOP = LIFT.landingRow * TILE
+const CATCH_TOP = LIFT.catchRow * TILE
+/** Pip's x with his right side flush to the takeoff step's edge. */
+const STEP_EDGE_X = LIFT.gapFirstCol * TILE - 12
+
+/** Pip standing on the takeoff step at `x`. */
+function onStep(x: number): SimState {
+  const sim = createSim(MAP)
+  sim.player.x = x
+  sim.player.y = STEP_TOP - sim.player.h
+  sim.player.vx = 0
+  sim.player.vy = 0
+  for (let i = 0; i < 5; i++) stepSim(sim, IDLE)
+  return sim
 }
 
-const ROWS_WITHOUT_WINDMILL = LEVEL_ROWS.map((row) => row.replaceAll('m', '.'))
+function feet(sim: SimState): number {
+  return sim.player.y + sim.player.h
+}
 
-describe('level 1-3 — the Echo is a foothold, not a gate', () => {
-  it('clears the first lift with the Echo key never pressed', () => {
-    const result = solve({ rows: ROWS_WITHOUT_WINDMILL, target: LIFT_LANDING, echo: false, strip: true })
-    expect(result.verdict).toBe('reachable')
-  })
+function onLanding(sim: SimState): boolean {
+  return sim.player.grounded && feet(sim) === LANDING_TOP && sim.player.x >= LIFT.landingCol * TILE - 12
+}
 
-  it('also clears the first lift on the Echo line', () => {
-    const result = solve({ rows: ROWS_WITHOUT_WINDMILL, target: LIFT_LANDING, echo: true, strip: true })
-    expect(result.verdict).toBe('reachable')
-  })
+/**
+ * One attempt: jump from the step, press the Echo `echoFrame` frames later (null: never), jump again
+ * off the Echo, steer right. `runUp` holds right from the first frame; otherwise Pip jumps straight
+ * up and steers right only once he stands on the Echo.
+ */
+function attempt(x: number, echoFrame: number | null, runUp: boolean, sprint = false): SimState {
+  const sim = onStep(x)
+  let stoodOnEcho = false
+  for (let frame = 0; frame < 240 && !onLanding(sim); frame++) {
+    const echo = sim.field.echoes[0]
+    const onEcho = sim.player.grounded && echo !== undefined && feet(sim) === echo.y
+    if (onEcho) stoodOnEcho = true
+    stepSim(sim, {
+      ...IDLE,
+      right: runUp || stoodOnEcho,
+      sprint,
+      jump: true,
+      jumpPressed: frame === 0 || onEcho,
+      echoPressed: frame === echoFrame,
+    })
+  }
+  return sim
+}
 
-  it('depends on WHERE the Echo is placed: the same route dies with the placement moved out of its window', () => {
-    // The pinned placement is the measured one; the control moves it 32 px right, where the Echo
-    // lands past the ledge and the second hop cannot use it. Measured sweep: +16 px and beyond dies
-    // at frame 938 with no Echo placed, -16 px clears, so the window is narrow and real.
-    const shifted = LEVEL_1_3_ECHO_X + 32
-    const misplaced = {
-      ...LEVEL_1_3_PROFILE,
-      echoAtX: shifted,
-      echoPlacements: { sprint: [shifted], noSprint: [shifted] },
+describe('level 1-3 — the Echo gates the first lift', () => {
+  it('cannot reach the landing with the Echo key never pressed, walking or sprinting, and nobody dies trying', () => {
+    for (let x = LIFT.takeoffCol * TILE; x <= STEP_EDGE_X; x += 4) {
+      for (const sprint of [false, true]) {
+        const sim = attempt(x, null, true, sprint)
+        expect(onLanding(sim)).toBe(false)
+        expect(sim.deaths).toBe(0)
+        expect(feet(sim)).toBe(CATCH_TOP)
+      }
     }
-    expect(runLevel13FastRoute().won).toBe(true)
-    const control = runAutopilot(misplaced, { sprintPlan: level13FastRouteSprintAt })
-    expect(control.won).toBe(false)
+    const bot = runAutopilot(LEVEL_1_3_PROFILE, { sprint: false, echoAtX: null })
+    expect(bot.won).toBe(false)
+    expect(bot.deaths).toBe(0)
+  })
+
+  it('reaches the landing with one Echo, jumping straight up at the step edge: a window of 28 frames', () => {
+    const clears: number[] = []
+    for (let frame = 2; frame <= 60; frame += 2) {
+      if (onLanding(attempt(STEP_EDGE_X, frame, false))) clears.push(frame)
+    }
+    // Measured: presses 10 to 38 frames after takeoff clear — 0.47 s. Earlier the Echo sits too low
+    // for the second jump; later Pip has fallen below it.
+    expect(clears[0]).toBe(10)
+    expect(clears[clears.length - 1]).toBe(38)
+    expect(clears).toHaveLength(15)
+  })
+
+  it('reaches the landing with one Echo on a running jump from anywhere on the step', () => {
+    for (let x = LIFT.takeoffCol * TILE; x <= STEP_EDGE_X; x += 4) {
+      const clears: number[] = []
+      for (let frame = 2; frame <= 60; frame += 2) {
+        if (onLanding(attempt(x, frame, true))) clears.push(frame)
+      }
+      // Measured: at least four consecutive presses clear from every x, starting 22 frames in.
+      expect(clears.length).toBeGreaterThanOrEqual(4)
+      expect(clears[0]).toBe(22)
+    }
+  })
+
+  it('costs a miss one more try: Pip lands on the catch floor and climbs back to the step', () => {
+    const sim = onStep(STEP_EDGE_X)
+    for (let frame = 0; frame < 200; frame++) stepSim(sim, { ...IDLE, right: true })
+    expect(feet(sim)).toBe(CATCH_TOP)
+    expect(sim.deaths).toBe(0)
+
+    let back = false
+    for (let frame = 0; frame < 400 && !back; frame++) {
+      stepSim(sim, { ...IDLE, left: true, jump: true, jumpPressed: sim.player.grounded })
+      back = sim.player.grounded && feet(sim) === STEP_TOP
+    }
+    expect(back).toBe(true)
+    expect(sim.deaths).toBe(0)
+  })
+
+  it('is cleared by the autopilot at the pinned placement, sprinting and not', () => {
+    for (const sprint of [false, true]) {
+      const run = runAutopilot(LEVEL_1_3_PROFILE, { sprint })
+      expect(run.won).toBe(true)
+      expect(run.deaths).toBe(0)
+      expect(run.echoPlacementsX).toEqual([LEVEL_1_3_ECHO_X])
+    }
   })
 })
