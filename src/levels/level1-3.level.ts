@@ -22,7 +22,7 @@
 // Jump, place the Echo in the air, land on it, jump again. Every main-path miss lands on a catch floor
 // a hop or two from the takeoff, so the price of a wrong placement is one more try, never a death.
 //
-// The level is 240 columns and 51 tiles of ascent because the toolkit's length check reads the walked
+// The level is 240 columns and 55 tiles of ascent because the toolkit's length check reads the walked
 // path, not the width: 140-160 columns measured 39-43 s, under the 60-90 s bar. The length is bought
 // with content-bearing terraces, not one flat corridor.
 
