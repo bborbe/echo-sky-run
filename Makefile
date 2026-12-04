@@ -1,4 +1,4 @@
-.PHONY: install run test test-unit test-all build e2e shots solve level-check
+.PHONY: install run test test-unit test-all build e2e shots solve level-check rate
 
 node_modules: package.json package-lock.json
 	npm install
@@ -54,3 +54,16 @@ solve: node_modules
 level-check: node_modules
 	@test -n "$(LEVEL)" || { echo "usage: make level-check LEVEL=<id>  (e.g. LEVEL=1-2)"; exit 2; }
 	node --experimental-strip-types src/toolkit/level-check-cli.ts $(LEVEL)
+
+# The level rater: the Platformer Level Rating Guide's fourteen-criterion scorecard, computed with no
+# operator input (src/toolkit/rate.ts scores, src/levels/rate-measure.ts measures). The human criteria
+# 9 and 12 stay n/r unless HUMAN passes the operator's readings. OUT writes the JSON scorecard; BASELINE
+# compares against an earlier one and prints DECISION: KEEP / REVERT (exit 1 on REVERT). E2E=1 attests a
+# green `make test` at this SHA (the guide verdict cannot read `ship` without it). SOLVER=0 skips
+# the ~20 s reachability solver (gate 1 and criterion 5 then read n/r or the scripted probes).
+# Usage: make rate LEVEL=1-2 [OUT=/tmp/1-2.json] [BASELINE=/tmp/1-2.json TARGET=13] [E2E=1] [HUMAN=9=4,12=3]
+rate: node_modules
+	@test -n "$(LEVEL)" || { echo "usage: make rate LEVEL=<id> [OUT=file] [BASELINE=file TARGET=n] [SOLVER=0] [HUMAN=9=4,12=3]"; exit 2; }
+	node --experimental-strip-types src/levels/rate-cli.ts $(LEVEL) \
+		$(if $(OUT),--out $(OUT)) $(if $(BASELINE),--baseline $(BASELINE)) $(if $(TARGET),--target $(TARGET)) \
+		$(if $(filter 0,$(SOLVER)),--no-solver) $(if $(filter 1,$(E2E)),--e2e-green) $(if $(HUMAN),--human $(HUMAN))

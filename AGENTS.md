@@ -21,6 +21,7 @@ Use the Makefile targets; each installs dependencies first when `node_modules` i
 | `make test-all` | `npm run test:all` | Both tiers, fast + slow — run it before merging any physics change |
 | `make build` | `npm run build` | Typecheck (`tsc`) and production build |
 | `make e2e` | `npm run build` + `npm run e2e` | Build, serve it, and play level 1-1 in a muted headless browser. Also measures the p99 frame time and the input-to-frame latency, and checks the debug spawn URL. Needs the browser binary once: `npx playwright install chromium` |
+| `make rate LEVEL=<id>` | `node src/levels/rate-cli.ts` | Score a level against the Platformer Level Rating Guide with no operator input (~30 s). `OUT=` writes the JSON scorecard, `BASELINE= TARGET=` prints `DECISION: KEEP`/`REVERT`. The headless improvement loop that drives it is `docs/improve-loop.md` |
 | `make shots` | `npm run build` + `npm run shots` | Build, serve it, and write `shots/1-1-960x540.png` and `shots/1-1-1920x1080.png` from the debug spawn URL (`shots/` is gitignored) |
 
 **Debug spawn URL:** `?level=1-1&x=<px>&y=<px>` starts Pip at that spot (pixel coordinates, not
