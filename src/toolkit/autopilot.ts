@@ -10,7 +10,7 @@
 
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import type { Assists } from '../game/assists.ts'
-import { CHASER_RANGE, GUST_WING_AMPLITUDE, GUST_WING_H } from '../game/enemies.ts'
+import { CHASER_RANGE, GUST_WING_AMPLITUDE, GUST_WING_H, type Enemy } from '../game/enemies.ts'
 import { pistonExtension } from '../game/props.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { isSolid, tileAt } from '../physics/tilemap.ts'
@@ -169,28 +169,52 @@ function pistonAhead(sim: SimState): boolean {
 }
 
 /**
- * How far off Pip's own body band a Chaser-Bot may sit and still count as on his tail. A bot one
- * body-height above can still drop onto him; two body-heights above cannot reach the Echo at his
- * feet, so x alone would place the Echo early and waste it.
+ * How far above Pip's own top edge a Chaser-Bot may sit and still count as on his tail. A bot half
+ * a body-height above can still drop onto him as he lands; a bot on a shelf above the lane cannot.
+ * The downward direction is deliberately unbounded: while Pip is airborne the bot on the floor below
+ * is still closing on him, which is the decoy the Echo is placed for.
  */
 const CHASER_LANE_TOLERANCE = TILE / 2
 
 /**
- * A Chaser-Bot close behind Pip and in his lane. The Echo is placed at Pip's feet, so an Echo left
- * behind him is the nearer target and the bot parks on it — which is the decoy: it stops chasing and
- * Pip runs on. The vertical check is load-bearing: `chaserTarget` steers by Euclidean distance, so a
- * bot on a ledge above reads as behind on x alone and the Echo is spent where the bot never goes.
+ * A solid tile between Pip and the bot, at the bot's own walking band. A Chaser-Bot moves
+ * horizontally only (`enemies.ts` steers `vx` alone), so a wall between them is a pocket Pip can
+ * never be caught in — the caged decoy-intro bot is the case this exists for.
  */
-function chaserBehind(sim: SimState): boolean {
+function walledOff(sim: SimState, enemy: Enemy): boolean {
+  const firstRow = Math.floor(enemy.y / TILE)
+  const lastRow = Math.floor((enemy.y + enemy.h - 1) / TILE)
+  const firstCol = Math.floor((enemy.x + enemy.w) / TILE)
+  const lastCol = Math.floor((sim.player.x - 1) / TILE)
+  for (let row = firstRow; row <= lastRow; row++) {
+    for (let col = firstCol; col <= lastCol; col++) {
+      if (isSolid(tileAt(sim.map, col, row))) return true
+    }
+  }
+  return false
+}
+
+/**
+ * A Chaser-Bot close behind Pip and in a lane it can actually reach. The Echo is placed at Pip's
+ * feet, so an Echo left behind him is the nearer target and the bot parks on it — which is the
+ * decoy: it stops chasing and Pip runs on. Two checks are load-bearing beyond the x gap, because
+ * `chaserTarget` steers by Euclidean distance and would otherwise read any bot behind on x as a
+ * tail: the bot must not sit above Pip's body band vertically, and no wall may separate them
+ * horizontally. A caged bot on a shelf fails one or both.
+ */
+export function chaserBehind(sim: SimState): boolean {
   const p = sim.player
   for (const enemy of sim.enemies.enemies) {
     if (enemy.kind !== 'chaser-bot' || enemy.dead || enemy.mode === 'carried') continue
     const gap = p.x - enemy.x
     if (!(gap > 0 && gap <= CHASER_RANGE)) continue
-    // A bot at or below Pip's own top edge is a tail: while Pip is airborne the bot on the floor is
-    // still closing on him. A bot on a ledge above is not — `chaserTarget` steers by Euclidean
-    // distance, so x alone reads it as behind and spends the Echo where the bot never goes.
-    if (enemy.y >= p.y - CHASER_LANE_TOLERANCE) return true
+    // Vertical: a bot on a ledge above reads as behind on x alone and would spend the Echo where the
+    // bot never goes. Below Pip is left unbounded — the floor bot under an airborne Pip is the
+    // decoy the Echo exists for.
+    if (enemy.y < p.y - CHASER_LANE_TOLERANCE) continue
+    // Lane: a solid wall between them is a pocket Pip can never be caught in.
+    if (walledOff(sim, enemy)) continue
+    return true
   }
   return false
 }
