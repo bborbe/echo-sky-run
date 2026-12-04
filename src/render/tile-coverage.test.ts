@@ -184,21 +184,22 @@ describe('the piston and windmill painters', () => {
     expect(draws[0].x + draws[0].w / 2).toBe(piston.x + piston.w / 2)
   })
 
-  it('reaches the rod above the body at full extension', () => {
+  it('reaches the rod from the body down to the floor at full extension', () => {
     const sim = createSim(PROPS)
+    const piston = sim.props.props.find((p) => p.kind === 'piston')!
     const { ctx, draws } = boxRecorder()
 
     PROP_TILES.get(PISTON)!(ctx, cellOf(2, 2), frameLookup, stateOf(sim, PISTON_CYCLE_F / 2))
 
     expect(draws).toHaveLength(2)
     const [body, rod] = draws
-    // The rod is drawn from the body's top edge upward, its length the frame's extension.
-    expect(rod.y + rod.h).toBe(body.y)
+    // The rod is the shaft between the raised body and the floor, its length the frame's extension.
+    expect(rod.y).toBe(body.y + body.h)
     expect(rod.h).toBe(PISTON_EXTEND_PX)
-    expect(rod.y).toBe(body.y - PISTON_EXTEND_PX)
+    expect(rod.y + rod.h).toBe(piston.y + piston.h)
   })
 
-  it('draws the rod on the box the simulation gives it, four pixels above it', () => {
+  it('draws the body on the box the simulation gives it, four pixels above it', () => {
     const sim = createSim(PROPS)
     const piston = sim.props.props.find((p) => p.kind === 'piston')!
 
@@ -206,12 +207,15 @@ describe('the piston and windmill painters', () => {
       const { ctx, draws } = boxRecorder()
       PROP_TILES.get(PISTON)!(ctx, cellOf(2, 2), frameLookup, stateOf(sim, frame))
 
-      const [, rod] = draws
+      const [body, rod] = draws
       const box = pistonBox(piston, frame)
-      // The art is 36 px against a 32 px box, bottom-aligned, so the rod's top sits exactly 4 px
-      // above the box's top; both share their centre x.
-      expect(rod.y).toBe(box.y - 4)
-      expect(rod.x + rod.w / 2).toBe(box.x + box.w / 2)
+      // The art is 36 px against a 32 px box, bottom-aligned on it, so the body's top sits exactly
+      // 4 px above the box's top and its bottom edge is the box's; both share their centre x. The
+      // rod then hangs from the body's bottom to the floor.
+      expect(body.y).toBe(box.y - 4)
+      expect(body.y + body.h).toBe(box.y + box.h)
+      expect(body.x + body.w / 2).toBe(box.x + box.w / 2)
+      expect(rod.y).toBe(body.y + body.h)
     }
   })
 

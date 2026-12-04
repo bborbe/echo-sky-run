@@ -168,7 +168,7 @@ describe('piston contract', () => {
 })
 
 describe('piston box', () => {
-  // A piston bolted to a floor: `y + h` is the line it stands on, and the rod is drawn upward from it.
+  // A piston bolted to a floor: `y + h` is the line it stands on, and the body is drawn up from it.
   const PISTON_X = 80
   const FLOOR_Y = 192
   const p = createPiston(PISTON_X, FLOOR_Y - PISTON_H)
