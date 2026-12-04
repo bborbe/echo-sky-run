@@ -10,13 +10,13 @@ const PERFECT: Measurements = {
   casual: { won: true, frames: 3600 },
   replay: { matches: true, detail: '' },
   fuzz: { runs: 16, findings: 0, detail: '' },
-  checkpoints: { applicable: true, gapSeconds: [25, 25], respawnFrames: 1, respawnsSafe: true, unsafeDetail: '' },
+  checkpoints: { applicable: true, gapSeconds: [25, 25], respawnFrames: 1, respawnsSafe: true, unsafeDetail: '', respawnIntoDanger: false },
   blindJumps: { blind: 0, lethal: 0, unseenFalls: 0 },
   jitter: { passes: true, perturbationReal: true },
   safeSpots: { applicable: true, longestSeconds: 5 },
   encounters: { lethalBeforeSafe: 0, unmodelled: [], echo: [true, false] },
   hazards: { present: ['gear-goomba'], unchecked: [], windupF: 18 },
-  powerUps: { dead: 0, marginal: 0, earned: 1 },
+  powerUps: { dead: 0, marginal: 0, earned: 1, unreachable: 0 },
   ideas: { distinct: 5, maxUses: 1, longestRepeat: 1, earlyIdeas: 2 },
   solver: { beatsWithoutEcho: [{ id: 'beat', status: 'pass' }], forbidden: [{ id: 'skip', expect: 'blocked', status: 'pass' }] },
   fastFrames: 3000,
@@ -37,8 +37,8 @@ describe('the level rater scores against the rating guide', () => {
     expect(score(card, 12)).toBe('n/r')
     // 114 − 10 (criterion 9) − 8 (criterion 12) = 96 rated weight.
     expect(card.ratedWeight).toBe(96)
-    // Criteria 1, 6 and 8 cap at 3; everything else 5: Σ(w·s/5) = 96 − (10 + 10 + 8)·2/5 = 84.8.
-    expect(card.total).toBe(Math.round((84.8 / 96) * 100))
+    // Criteria 1, 5, 6, 7 and 8 cap at 3; everything else 5: Σ(w·s/5) = 96 − (10 + 6 + 10 + 10 + 8)·2/5 = 78.4.
+    expect(card.total).toBe(Math.round((78.4 / 96) * 100))
   })
 
   it('never says ship while gate 9 is the operator\'s and unread — the agent verdict carries the loop', () => {
@@ -46,7 +46,9 @@ describe('the level rater scores against the rating guide', () => {
     expect(card.guideVerdict).toBe('unverified')
     expect(card.agentVerdict).toBe('meets-bar')
     const played = scoreLevel({ ...PERFECT, human: { readability: 4, oneQuestion: 4 } })
-    expect(played.guideVerdict).toBe('ship')
+    // Without an attested browser e2e (check N) the guide verdict stays unverified.
+    expect(played.guideVerdict).toBe('unverified')
+    expect(scoreLevel({ ...PERFECT, e2e: true, human: { readability: 4, oneQuestion: 4 } }).guideVerdict).toBe('ship')
     expect(played.ratedWeight).toBe(114)
   })
 
@@ -81,10 +83,29 @@ describe('the level rater scores against the rating guide', () => {
     expect(score(bypassed, 1)).toBe(0)
   })
 
+  it('never lets one proven beat vouch for an undecided one, and lets a bypassing probe win over the solver', () => {
+    const mixed = scoreLevel({
+      ...PERFECT,
+      solver: { beatsWithoutEcho: [{ id: 'a', status: 'pass' }, { id: 'b', status: 'unverified' }], forbidden: [] },
+    })
+    expect(score(mixed, 1)).toBe('n/r')
+    const bypass = scoreLevel({ ...PERFECT, probes: [{ source: 'probe', withEcho: true, withoutEcho: true }] })
+    expect(score(bypass, 1)).toBe(0)
+  })
+
+  it('scores a respawn into danger 0 (gate 3)', () => {
+    const card = scoreLevel({ ...PERFECT, checkpoints: { ...PERFECT.checkpoints, respawnIntoDanger: true } })
+    expect(score(card, 3)).toBe(0)
+  })
+
   it('scores a dead power-up 0, a marginal one 3 and an earned one 5 (check O)', () => {
-    expect(score(scoreLevel({ ...PERFECT, powerUps: { dead: 1, marginal: 0, earned: 0 } }), 14)).toBe(0)
-    expect(score(scoreLevel({ ...PERFECT, powerUps: { dead: 0, marginal: 1, earned: 0 } }), 14)).toBe(3)
+    expect(score(scoreLevel({ ...PERFECT, powerUps: { dead: 1, marginal: 0, earned: 0, unreachable: 0 } }), 14)).toBe(0)
+    expect(score(scoreLevel({ ...PERFECT, powerUps: { dead: 0, marginal: 1, earned: 0, unreachable: 0 } }), 14)).toBe(3)
     expect(score(scoreLevel(PERFECT), 14)).toBe(5)
+  })
+
+  it('scores an unreachable power-up 0 — a buried ? block is not earned', () => {
+    expect(score(scoreLevel({ ...PERFECT, powerUps: { dead: 0, marginal: 0, earned: 1, unreachable: 1 } }), 14)).toBe(0)
   })
 
   it('times the fast route only against a designer run — a bot-vs-bot margin is n/r', () => {
@@ -101,13 +122,13 @@ describe('the level rater scores against the rating guide', () => {
 
   it('targets the largest weight × (ceiling − score), and nothing when every criterion is at its ceiling', () => {
     expect(scoreLevel(PERFECT).nextChange).toBeNull()
-    const marginal = scoreLevel({ ...PERFECT, powerUps: { dead: 0, marginal: 1, earned: 0 } })
+    const marginal = scoreLevel({ ...PERFECT, powerUps: { dead: 0, marginal: 1, earned: 0, unreachable: 0 } })
     expect(marginal.nextChange).toEqual({ id: 14, name: 'Power-up utility', loss: 12 })
   })
 })
 
 describe('the keep-or-revert rule', () => {
-  const before = scoreLevel({ ...PERFECT, powerUps: { dead: 0, marginal: 1, earned: 0 } })
+  const before = scoreLevel({ ...PERFECT, powerUps: { dead: 0, marginal: 1, earned: 0, unreachable: 0 } })
   const after = scoreLevel(PERFECT)
 
   it('keeps a change that raises the targeted criterion without lowering the total', () => {
@@ -126,7 +147,16 @@ describe('the keep-or-revert rule', () => {
   })
 
   it('reverts a change that drops the total', () => {
-    const worse = scoreLevel({ ...PERFECT, powerUps: { dead: 1, marginal: 0, earned: 0 } })
+    const worse = scoreLevel({ ...PERFECT, powerUps: { dead: 1, marginal: 0, earned: 0, unreachable: 0 } })
     expect(decideTurn(before, worse).keep).toBe(false)
+  })
+
+  it('reverts a change that turns a scored criterion n/r, even when the rescaled total rises', () => {
+    // Criterion 8 at 3 leaves the denominator: the total rises, and the change must still revert.
+    const lost = scoreLevel({ ...PERFECT, powerUps: { dead: 0, marginal: 0, earned: 1, unreachable: 0 }, safeSpots: { applicable: false, longestSeconds: 0 } })
+    expect(lost.total).toBeGreaterThanOrEqual(before.total)
+    const decision = decideTurn(before, lost, 14)
+    expect(decision.keep).toBe(false)
+    expect(decision.reasons.join(' ')).toContain('criterion 8')
   })
 })

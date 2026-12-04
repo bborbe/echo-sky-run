@@ -49,6 +49,8 @@ export interface GoldenReplay {
   readonly frames: number
   readonly finishX: number
   readonly finishY: number
+  readonly finishVx: number
+  readonly finishVy: number
 }
 
 export interface RatingInputs {
@@ -91,6 +93,8 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       frames: LEVEL_1_1_REPLAY.frames,
       finishX: LEVEL_1_1_REPLAY.finish.x,
       finishY: LEVEL_1_1_REPLAY.finish.y,
+      finishVx: LEVEL_1_1_REPLAY.finish.vx,
+      finishVy: LEVEL_1_1_REPLAY.finish.vy,
     },
     fastRoute: runLevel11FastRoute,
     designerFrames: LEVEL_1_1_CASUAL_FRAMES,

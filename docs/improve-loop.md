@@ -18,6 +18,9 @@ Inputs: a level id `L` (`1-1` … `1-4`) and the vault task whose `# Progress` t
 - **No new mechanic, keep the hazard grammar and the level's one question** (Platformer World Design Guide).
 - **Rapid-prototype mode:** work on a branch off local `master`, merge `--no-ff` to local `master`,
   push nothing.
+- **Known limit — stale designer runs:** criteria 10 and 11 read the operator's recorded designer run
+  (1-1 only today). A layout change does not re-record it, so after editing 1-1's geometry those two rows
+  describe the old layout; never target them, and say so in the record.
 - **Stop, don't stall:** every stop below ends the turn with a record, never a question to the operator.
 
 ## 0. Set up
@@ -61,10 +64,11 @@ checkpoint makes it earned, so criterion 14 rises 3 → 5."* Do not commit yet.
 
 ```bash
 make test                                                         # unit + browser e2e; must exit 0
-make rate LEVEL=<L> BASELINE=/tmp/esr-<L>-before.json TARGET=<n>  # prints DECISION: KEEP or REVERT
+make rate LEVEL=<L> BASELINE=/tmp/esr-<L>-before.json TARGET=<n> E2E=1  # E2E=1 only after make test exit 0
 ```
 
-The rater keeps the change only when the total did not drop, no gate fell to 0, and criterion `<n>` rose.
+The rater keeps the change only when the total did not drop, no gate fell to 0, no scored criterion went
+`n/r` (that shrinks the denominator and can hide a regression), and criterion `<n>` rose.
 
 - **`make test` red** → fix it only if the failure is a pinned constant the change legitimately moved
   (re-measure, never loosen). Otherwise treat it as REVERT.

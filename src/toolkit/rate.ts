@@ -73,6 +73,11 @@ export interface Measurements {
   readonly id: string
   readonly name: string
   readonly role: string
+  /**
+   * Check N, the browser e2e. The rater does not run a browser: `true` only when the caller attests a
+   * green `make test` at this SHA (`E2E=1`). Without it the guide verdict cannot be `ship`.
+   */
+  readonly e2e?: boolean
   /** Check A: the autopilot's sprint clear of the populated level. */
   readonly autopilot: { readonly won: boolean; readonly deaths: number; readonly frames: number }
   /** The casual route: the autopilot's no-sprint clear (the critical path as the bot plays it). */
@@ -88,6 +93,8 @@ export interface Measurements {
     readonly respawnFrames: number
     readonly respawnsSafe: boolean
     readonly unsafeDetail: string
+    /** A respawn point standing on or beside a hazard or pit — a respawn into danger (the 0-anchor). */
+    readonly respawnIntoDanger: boolean
   }
   /** Check E. A blind jump is lethal when a pit lies under its arc. */
   readonly blindJumps: { readonly blind: number; readonly lethal: number; readonly unseenFalls: number }
@@ -104,7 +111,13 @@ export interface Measurements {
   /** Criterion 7's proxy: hazard kinds present, which lack the art test's 85–90 % hitbox check. */
   readonly hazards: { readonly present: readonly string[]; readonly unchecked: readonly string[]; readonly windupF: number }
   /** Check O. */
-  readonly powerUps: { readonly dead: number; readonly marginal: number; readonly earned: number }
+  readonly powerUps: {
+    readonly dead: number
+    readonly marginal: number
+    readonly earned: number
+    /** `?` blocks with no standable floor within a jump below them — they grant nothing. */
+    readonly unreachable: number
+  }
   /** Criterion 13, when the level has a segment table. */
   readonly ideas?: {
     readonly distinct: number
@@ -152,8 +165,11 @@ function c1(m: Measurements): Scored {
   const beats = m.solver?.beatsWithoutEcho ?? []
   const failed = beats.filter((b) => b.status === 'fail')
   if (failed.length > 0) return { score: 0, evidence: `solver: a no-Echo run clears beat ${failed.map((b) => b.id).join(', ')}` }
+  const bypass = (m.probes ?? []).find((p) => p.withoutEcho)
+  if (bypass !== undefined) return { score: 0, evidence: `probe clears without the Echo: ${bypass.source}` }
+  // Every beat must be decided: one proven beat never vouches for an undecided one.
   const proven = beats.filter((b) => b.status === 'pass')
-  if (proven.length > 0) {
+  if (proven.length > 0 && proven.length === beats.length) {
     return {
       score: 3,
       ceiling: 3,
@@ -161,7 +177,6 @@ function c1(m: Measurements): Scored {
     }
   }
   for (const probe of m.probes ?? []) {
-    if (probe.withoutEcho) return { score: 0, evidence: `probe clears without the Echo: ${probe.source}` }
     if (probe.withEcho) return { score: 3, ceiling: 3, evidence: `scripted probe — clears with the Echo, not without: ${probe.source} (one instrument; 3 until a full search covers it)` }
   }
   if (m.solver !== undefined && m.solver.beatsWithoutEcho.length === 0 && (m.probes ?? []).length === 0) {
@@ -183,6 +198,7 @@ function c3(m: Measurements): Scored {
   if (!cp.applicable) return { score: 'n/r', evidence: 'the walked route never finished — gaps cannot be judged' }
   const longest = Math.max(...cp.gapSeconds)
   const gaps = cp.gapSeconds.map((s) => s.toFixed(1)).join(' / ')
+  if (cp.respawnIntoDanger) return { score: 0, evidence: `respawn into danger: ${cp.unsafeDetail}` }
   if (longest > GAP_MAX_S || cp.respawnFrames > RESPAWN_MAX_F) {
     return { score: 0, evidence: `gaps ${gaps} s est. (max ${GAP_MAX_S}), respawn ${cp.respawnFrames} f (max ${RESPAWN_MAX_F})` }
   }
@@ -202,7 +218,12 @@ function c3(m: Measurements): Scored {
 
 function c4(m: Measurements): Scored {
   const b = m.blindJumps
-  if (b.lethal > 0) return { score: 0, evidence: `${b.lethal} critical-path landing(s) off-screen at take-off over a pit` }
+  if (b.lethal > 0) {
+    return {
+      score: 0,
+      evidence: `${b.lethal} landing(s) off-screen at take-off over a pit or a lane hazard (hazards read at their spawn tiles; sprint and casual routes)`,
+    }
+  }
   if (b.blind > 0 || b.unseenFalls > 0) return { score: 3, evidence: `${b.blind} blind landing(s) over safe ground, ${b.unseenFalls} long fall(s) showing < 5 tiles below` }
   return { score: 5, evidence: 'no blind landing on the critical path; every long fall shows ≥ 5 tiles' }
 }
@@ -216,33 +237,41 @@ function c5(m: Measurements): Scored {
   if (forbidden.some((f) => f.status === 'unverified')) return { score: 'n/r', evidence: 'solver inconclusive on a forbidden solution' }
   const listed = forbidden.filter((f) => f.expect === 'reachable')
   if (listed.length > 0) return { score: 3, evidence: `skips exist, each listed as intended: ${listed.map((f) => f.id).join(', ')}` }
-  return { score: 5, evidence: `every forbidden solution blocked (${forbidden.map((f) => f.id).join(', ')})` }
+  // The 5-anchor is a skip *search*; named forbidden routes are not one, so they cap at 3.
+  return {
+    score: 3,
+    ceiling: 3,
+    evidence: `every named forbidden solution blocked (${forbidden.map((f) => f.id).join(', ')}); capped at 3 — named routes, not an Echo skip search`,
+  }
 }
 
 function c6(m: Measurements): Scored {
   const e = m.encounters
+  if (e.lethalBeforeSafe > 0) return { score: 0, evidence: `${e.lethalBeforeSafe} mechanic(s) met lethally before safely (check L)` }
   if (e.unmodelled.length > 0) {
     return { score: 'n/r', evidence: `check L does not model ${e.unmodelled.join(', ')} — their first encounters are unchecked` }
   }
-  if (e.lethalBeforeSafe > 0) return { score: 0, evidence: `${e.lethalBeforeSafe} mechanic(s) met lethally before safely (check L)` }
   return { score: 3, ceiling: 3, evidence: 'every modelled mechanic is met safely first (check L); capped at 3 — the 20/40/20/20 phase shares are not measured' }
 }
 
 function c7(m: Measurements): Scored {
   const h = m.hazards
   if (h.windupF < TELEGRAPH_MIN_F) return { score: 0, evidence: `telegraph ${h.windupF} f < ${TELEGRAPH_MIN_F} f` }
-  const base = 'proxy: the sim names every death\'s cause (pit or hazard, `SimState.lastDeath`)'
-  if (h.unchecked.length > 0) return { score: 3, evidence: `${base}; ${h.unchecked.join(', ')} carry no 85–90 % hitbox check` }
+  // A pit/hazard label is not a replay frame showing the cause on screen, so the proxy supports the
+  // 3-anchor at most; the operator's ±1 (or a per-death replay check) is what reaches 5.
+  const base = 'proxy: the sim names every death\'s cause (pit or hazard, `SimState.lastDeath`) — not a replay frame showing it'
+  if (h.unchecked.length > 0) return { score: 3, ceiling: 3, evidence: `${base}; ${h.unchecked.join(', ')} carry no 85–90 % hitbox check` }
   return {
-    score: 5,
-    evidence: `${base}; hazards ${h.present.join(', ') || 'none'} held to 85–90 % hitboxes by art.test; telegraph ${h.windupF} f`,
+    score: 3,
+    ceiling: 3,
+    evidence: `${base}; hazards ${h.present.join(', ') || 'none'} held to 85–90 % hitboxes by art.test; telegraph ${h.windupF} f; capped at 3 until death-site visibility is checked`,
   }
 }
 
 function c8(m: Measurements): Scored {
+  if (!m.jitter.passes && m.jitter.perturbationReal) return { score: 0, evidence: 'a critical-path section fails under ±3 f jump jitter' }
   if (!m.jitter.perturbationReal || !m.safeSpots.applicable) return { score: 'n/r', evidence: 'jitter delays did not change the run, or the route never finished' }
   const s = m.safeSpots.longestSeconds
-  if (!m.jitter.passes) return { score: 0, evidence: 'a critical-path section fails under ±3 f jump jitter' }
   if (s > SAFE_SPOT_MAX_S) return { score: 0, evidence: `no safe spot for ${s.toFixed(1)} s (> ${SAFE_SPOT_MAX_S})` }
   if (s > SAFE_SPOT_GOOD_S) return { score: 2, ceiling: 3, evidence: `jitter clean; longest stretch without a safe spot ${s.toFixed(1)} s (between ${SAFE_SPOT_GOOD_S} and ${SAFE_SPOT_MAX_S})` }
   return { score: 3, ceiling: 3, evidence: `jitter clean; safe spot every ≤ ${s.toFixed(1)} s; capped at 3 — no death heatmap yet` }
@@ -286,7 +315,7 @@ function c13(m: Measurements): Scored {
   if (i === undefined) return { score: 'n/r', evidence: 'no authored segment table to read ideas from' }
   const read = `${i.distinct} distinct ideas, most-used ${i.maxUses}×, longest identical height-delta run ${i.longestRepeat}, ${i.earlyIdeas} early ideas`
   if (i.distinct <= 1) return { score: 0, evidence: read }
-  if (i.distinct >= 4 && i.maxUses <= 2 && i.longestRepeat <= 2) return { score: 5, evidence: read }
+  if (i.distinct >= 4 && i.maxUses <= 2 && i.longestRepeat <= 2 && i.earlyIdeas >= 2) return { score: 5, evidence: read }
   return { score: 3, evidence: read }
 }
 
@@ -294,8 +323,8 @@ function c14(m: Measurements): Scored {
   const p = m.powerUps
   const n = p.dead + p.marginal + p.earned
   if (n === 0) return { score: 'n/r', evidence: 'no power-up in the level' }
-  const read = `${p.earned} earned, ${p.marginal} marginal, ${p.dead} dead (check O)`
-  if (p.dead > 0) return { score: 0, evidence: read }
+  const read = `${p.earned} earned, ${p.marginal} marginal, ${p.dead} dead, ${p.unreachable} unreachable (check O)`
+  if (p.dead > 0 || p.unreachable > 0) return { score: 0, evidence: read }
   if (p.marginal > 0) return { score: 3, evidence: read }
   return { score: 5, evidence: read }
 }
@@ -331,7 +360,7 @@ export interface Scorecard {
   readonly id: string
   readonly name: string
   readonly role: string
-  readonly required: { readonly autopilot: boolean }
+  readonly required: { readonly autopilot: boolean; readonly e2e: boolean }
   readonly criteria: readonly CriterionResult[]
   /** Σ weight of the scored criteria. */
   readonly ratedWeight: number
@@ -365,7 +394,8 @@ export function scoreLevel(m: Measurements): Scorecard {
     !autopilot || set.some((c) => c.score === 0) ? 'zero' : set.some((c) => c.score === 'n/r') ? 'nr' : 'ok'
   const guide = verdictOver(gates)
   const agent = verdictOver(gates.filter((c) => c.owner !== 'human'))
-  const guideVerdict: GuideVerdict = guide === 'zero' ? 'no-ship' : guide === 'nr' ? 'unverified' : 'ship'
+  // `ship` also needs required check N, which only a green `make test` attests.
+  const guideVerdict: GuideVerdict = guide === 'zero' ? 'no-ship' : guide === 'nr' || m.e2e !== true ? 'unverified' : 'ship'
   const agentVerdict: AgentVerdict =
     agent === 'zero' ? 'no-ship' : agent === 'nr' ? 'unverified' : total >= SHIP_BAR ? 'meets-bar' : 'below-bar'
 
@@ -379,7 +409,7 @@ export function scoreLevel(m: Measurements): Scorecard {
     id: m.id,
     name: m.name,
     role: m.role,
-    required: { autopilot },
+    required: { autopilot, e2e: m.e2e === true },
     criteria,
     ratedWeight,
     total,
@@ -409,6 +439,15 @@ export function decideTurn(before: Scorecard, after: Scorecard, target?: number)
   if (after.total < before.total) {
     keep = false
     reasons.push(`total dropped ${before.total} → ${after.total}`)
+  }
+  // A criterion that was scored and is now n/r leaves the denominator — that can raise the total while
+  // hiding a regression, so it is a revert whatever else rose.
+  for (const b of before.criteria) {
+    const a = after.criteria.find((c) => c.id === b.id)
+    if (a !== undefined && typeof b.score === 'number' && typeof a.score !== 'number') {
+      keep = false
+      reasons.push(`criterion ${b.id} (${b.name}) went from ${b.score} to ${a.score}`)
+    }
   }
   for (const b of before.criteria.filter((c) => c.gate)) {
     const a = after.criteria.find((c) => c.id === b.id)
@@ -440,7 +479,7 @@ export function decideTurn(before: Scorecard, after: Scorecard, target?: number)
 export function renderScorecard(card: Scorecard, sha: string, date: string): string {
   const out: string[] = []
   out.push(`Level: ${card.id} ${card.name} · role: ${card.role} · SHA: ${sha} · date: ${date} · viewport 960×540`)
-  out.push(`Required: autopilot clear ${card.required.autopilot ? 'pass' : 'FAIL'} · browser e2e: run by \`make test\` (not by the rater)`)
+  out.push(`Required: autopilot clear ${card.required.autopilot ? 'pass' : 'FAIL'} · browser e2e: ${card.required.e2e ? 'attested green (make test)' : 'not attested — run make test, then pass E2E=1'}`)
   out.push('')
   out.push('| # | Criterion (w) | Owner | Score | Ceiling | Evidence |')
   out.push('|---|---|---|---|---|---|')

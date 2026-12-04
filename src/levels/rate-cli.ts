@@ -18,7 +18,7 @@ import { measureLevel } from './rate-measure.ts'
 import { findRatingInputs, RATING_INPUTS } from './rating-inputs.ts'
 
 function usage(message: string): never {
-  process.stderr.write(`${message}\nusage: rate <level-id> [--out file] [--baseline file [--target n]] [--no-solver] [--human 9=4,12=3]\n`)
+  process.stderr.write(`${message}\nusage: rate <level-id> [--out file] [--baseline file [--target n]] [--no-solver] [--e2e-green] [--human 9=4,12=3]\n`)
   process.exit(2)
 }
 
@@ -57,7 +57,7 @@ const dirty = git('status', '--porcelain', '--', 'src') !== ''
 const sha = git('rev-parse', 'HEAD') + (dirty ? ' (+ uncommitted src changes)' : '')
 const date = new Date().toISOString().slice(0, 10)
 
-const card = scoreLevel(measureLevel(inputs, { solver: !args.includes('--no-solver'), human }))
+const card = scoreLevel(measureLevel(inputs, { solver: !args.includes('--no-solver'), human, e2e: args.includes('--e2e-green') }))
 process.stdout.write(`${renderScorecard(card, sha, date)}\n`)
 
 const out = flag('--out')
