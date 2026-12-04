@@ -24,7 +24,7 @@ const ANSWERS: readonly (readonly [number, number, string, number])[] = [
   [115, 44, '.', 7], // nothing above the fork to read as an upper entrance
   [141, 42, '#', 8], // the balcony's right edge, where the mill cycle is timed
   [153, 35, '#', 9], // the mill wall's floor: no Echo perch above it
-  [213, 15, 'X', 10], // the secret switch, in the niche above the run-out
+  [213, 12, 'X', 10], // the secret switch, in the niche above the run-out
   [128, 41, 'C', 11], // the checkpoint on the balcony
 ]
 

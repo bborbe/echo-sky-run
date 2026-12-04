@@ -2,10 +2,11 @@
  * Level 1-3 "Windmill Rise" — its declarative spec, read by `make level-check`.
  *
  * 1-3 develops Echo PLACEMENT: 1-1 teaches activation (extend a jump) and 1-2 interaction (hold a
- * door), so 1-3's question is *where* the mid-air platform goes, asked four times in four
- * directions: up at the first lift, across at the bridge, up and across at the summit rise, and into
- * a one-tile slot at the secret niche. The first three are on the main path, each past any jump, and
- * each has a catch floor so a miss costs a retry.
+ * door), so 1-3's question is *where* the mid-air platform goes, asked four times: up at the first
+ * lift, across at the bridge, off a moving platform at the mill — the windmill carries Pip to its
+ * crest and the rim above is out of a jump's reach — and into a one-tile slot at the secret niche.
+ * The first three are on the main path, each past any jump, and each miss costs a retry, never a
+ * death.
  *
  * Coordinates are the built level's (240 columns), not the 150-column plan the eleven Windmill Rise
  * answers were written against; the answers' geometry moved when the length gate forced the wider
@@ -68,7 +69,7 @@ export const LEVEL_1_3_SPEC: LevelSpec = {
     },
   ],
   notes: [
-    'The main path needs the Echo three times — the first lift (six tiles up), the bridge (twelve columns across) and the summit rise (nine across, four up) — each past every jump and sprint jump, coyote time included (`level1-3.echo-role.test.ts`), and each over a catch floor, so a missed placement is a retry, never a death.',
+    'The main path needs the Echo three times — the first lift (six tiles up), the bridge (ten columns across, three up) and the mill (from the windmill’s crest to a rim 104 px above it) — each past every jump and sprint jump, coyote time included (`level1-3.echo-role.test.ts`), and each miss lands on a floor or the wheel’s terrace, so a missed placement is a retry, never a death.',
     'The Echo’s fourth target is the secret-switch niche; the switch is a secret, not the route.',
     'The windmill prop makes the reachability search unsupported (frame-dependent geometry is not in the state key), so every reachability line below reads UNVERIFIED while the prop is on the level — the structure check is the only line that can pass on the shipped level.',
     'Difficulty is 1-2 plus one step: echoPlanning 2→3 is the only dimension that rises, per the World Design Guide’s consecutive-level rule.',

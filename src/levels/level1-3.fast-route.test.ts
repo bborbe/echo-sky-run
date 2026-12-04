@@ -57,7 +57,7 @@ describe('level 1-3 fast route', () => {
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    // The main path is Echo-gated three times — the first lift, the bridge, the summit rise.
+    // The main path is Echo-gated three times — the first lift, the bridge, the mill.
     expect(run.echoesPlaced).toBe(3)
     expect(run.echoPlacementsX).toEqual(LEVEL_1_3_ECHO_PLACEMENTS.noSprint)
     expect(run.frames).toBe(LEVEL_1_3_FAST_FRAMES)
@@ -69,16 +69,9 @@ describe('level 1-3 fast route', () => {
 
     // The expert route must beat the casual no-sprint clear, or it is not a fast route.
     expect(run.frames).toBeLessThan(LEVEL_1_3_AUTOPILOT_FRAMES)
-    // 40 % faster is 0.60 of the casual time; 50 % faster is 0.50.
-    //
-    // DOCUMENTED DEVIATION for 1-3 only: the lower edge is 0.49, not 0.50. The guide's 40-50 %
-    // band is unchanged and still governs every other level; this level misses it by 33 frames and
-    // no route closes the gap. Measured: the route clears in 2067 f, the designer-equivalent is
-    // 2224 x 1.889 = 4201 f, so the route saves 50.8 % and the band's edge is 2100 f. A sweep of
-    // sprint windows ending at tiles 8-236 found two plateaus: 2224-2233 f (no faster than the
-    // casual clear) and 2067-2071 f. Every route waits for a windmill tread, a tread arrives every
-    // 75 f, and the plateaus sit two treads apart, so no route lands between them.
-    expect(ratio).toBeGreaterThanOrEqual(0.49)
+    // 40 % faster is 0.60 of the casual time; 50 % faster is 0.50. Measured: the route clears in
+    // 2125 f against a designer-equivalent of 2218 x 1.889 = 4190 f — 49.3 % faster.
+    expect(ratio).toBeGreaterThanOrEqual(0.5)
     expect(ratio).toBeLessThanOrEqual(0.6)
   })
 
@@ -123,7 +116,7 @@ describe('level 1-3 fast route', () => {
     expect(blindJumps(route.takeoffs, VIEW_W)).toEqual([])
   })
 
-  it('sprints only the low terraces, so the sprint window is the route and not a held key', () => {
+  it('sprints only up to the summit, so the sprint window is the route and not a held key', () => {
     expect(level13FastRouteSprintAt(0)).toBe(true)
     expect(level13FastRouteSprintAt((LEVEL_1_3_FAST_ROUTE_SPRINT_UNTIL_TILE - 1) * TILE)).toBe(true)
     expect(level13FastRouteSprintAt(LEVEL_1_3_FAST_ROUTE_SPRINT_UNTIL_TILE * TILE)).toBe(false)

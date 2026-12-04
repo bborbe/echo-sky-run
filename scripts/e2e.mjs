@@ -2596,10 +2596,11 @@ try {
     let echoesPlaced = 0
     let echoUsed = false
     let rodeFrames = 0
-    // The main path is Echo-gated three times — the first lift, the bridge, the summit rise. The
-    // driver sprints, so it offers the sprint placements in order, exactly as `runAutopilot` does,
-    // at the x values `LEVEL_1_3_ECHO_PLACEMENTS.sprint` carries.
-    const ECHO_XS = [88 * 16 + 4, 1684, 3096]
+    // The main path is Echo-gated three times — the first lift, the bridge, the mill. The driver
+    // sprints, so it offers the sprint placements in order, exactly as `runAutopilot` does, at the x
+    // values `LEVEL_1_3_ECHO_PLACEMENTS.sprint` carries; the mill's is a threshold, and the shared
+    // decision places that Echo at the top of the dismount.
+    const ECHO_XS = [88 * 16 + 4, 1684, 162 * 16]
     let placement = 0
     for (let i = 0; i < 4000; i++) {
       const echoAt = placement < ECHO_XS.length ? ECHO_XS[placement] : null
@@ -2628,7 +2629,7 @@ try {
   })
   check(run13.won, 'level 1-3 is cleared', JSON.stringify(run13))
   check(run13.rodeFrames > 60, 'level 1-3 is cleared by riding the windmill, hands off', JSON.stringify(run13))
-  check(run13.echoesPlaced === 3, 'level 1-3 clears with three Echoes: the first lift, the bridge, the summit rise', JSON.stringify(run13))
+  check(run13.echoesPlaced === 3, 'level 1-3 clears with three Echoes: the first lift, the bridge, the mill', JSON.stringify(run13))
 
   // ---- 1-4 is the last built level of world 1: its results screen carries the world-complete block ----
   // The positive side of the world-completion moment, read off the real panel in a real browser. Load
