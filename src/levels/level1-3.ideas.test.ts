@@ -7,10 +7,75 @@
 
 import { describe, expect, it } from 'vitest'
 import { LEVEL_1_3_COLS, LEVEL_1_3_GROUND, LEVEL_1_3_SEGMENTS, LEVEL_1_3_SECTION_BOUNDS } from './level1-3.level.ts'
+import { LEVEL_ROWS } from './level1-3.level.ts'
+import { findTile, isSolid, parseLevel, SPAWN, tileAt } from '../physics/tilemap.ts'
+import { TILE } from '../physics/constants.ts'
 import { heightDeltas, ideaReport, longestRepeat } from '../toolkit/variety.ts'
 
 const IDEAS = ideaReport(LEVEL_1_3_SEGMENTS, 100, 'drop-in')
 const DELTAS = heightDeltas(LEVEL_1_3_GROUND)
+
+describe("level 1-3's shape, asserted rather than quoted", () => {
+  // The floor of each column: scanning down from the terrace's own row, the first solid tile. A carved
+  // gap lowers its columns' floor to the catch floor; a kerb stands on the floor and does not move it.
+  const map = parseLevel(LEVEL_ROWS)
+  const nominal = new Map<number, number>()
+  for (const run of LEVEL_1_3_GROUND) {
+    for (let col = run.firstCol; col <= run.lastCol; col++) nominal.set(col, run.row)
+  }
+  const floorOf = (col: number): number | null => {
+    for (let row = nominal.get(col) ?? 0; row < map.rows; row++) if (isSolid(tileAt(map, col, row))) return row
+    return null
+  }
+  const runs: { first: number; last: number; row: number }[] = []
+  let first = 0
+  let row = floorOf(0)
+  for (let col = 1; col <= map.cols; col++) {
+    const next = col < map.cols ? floorOf(col) : Number.NaN
+    if (next !== row) {
+      if (row !== null) runs.push({ first, last: col - 1, row })
+      first = col
+      row = next
+    }
+  }
+
+  it('is 240 columns of walk and 55 tiles of ascent', () => {
+    expect(LEVEL_1_3_COLS).toBe(240)
+    const rows = runs.map((run) => run.row)
+    expect(Math.max(...rows) - Math.min(...rows)).toBe(55)
+  })
+
+  it('has eight major landings: contiguous floors of six columns or more', () => {
+    // Eight, at the top of SC1's 6-8. The fork's row-49 floor is not one: the lift's landing carve
+    // (cols 90-93) and the bridge's gap (99-108) leave only 87-89 and 94-98. The bridge's catch floor
+    // (101-108 at row 55) is one — it is 8 columns wide, which is what makes the miss forgiving. The
+    // side room's entrance (col 31) breaks the wind-lesson landing in two. The one-way lip over the
+    // crest is not a solid floor, so the rim, the summit and the run-out are one floor at row 20.
+    const major = runs.filter((run) => run.last - run.first + 1 >= 6).map((run) => `${run.first}-${run.last}@${run.row}`)
+    expect(major).toEqual([
+      '0-25@75',
+      '32-54@68',
+      '58-83@61',
+      '101-108@55',
+      '109-123@46',
+      '124-149@42',
+      '153-170@35',
+      '171-239@20',
+    ])
+  })
+
+  it('splits into the seven beats the task quotes, at their first columns', () => {
+    expect(LEVEL_1_3_SEGMENTS.map((segment) => `${segment.firstCol}-${segment.lastCol}`)).toEqual([
+      '0-28',
+      '29-57',
+      '58-93',
+      '94-123',
+      '124-152',
+      '153-173',
+      '174-239',
+    ])
+  })
+})
 
 describe('level 1-3 carries several distinct ideas', () => {
   it('declares at least four distinct segment labels', () => {
