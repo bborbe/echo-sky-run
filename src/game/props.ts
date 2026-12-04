@@ -13,20 +13,24 @@ export const PISTON_CYCLE_F = 120
 export const PISTON_HALF_F = 60
 
 /**
- * The wheel is 64 px — four tiles. Sized on the mill wall of 1-3 (2026-12-04): at 48 px a full jump
- * cleared it at every phase, so the blades never mattered; at 80 px it cleared at 60 % and moved the
- * level's pinned route times. 64 px clears at 88 %.
+ * A windmill's own box is its hub cell — one tile, feet-anchored like every prop — and everything
+ * else is measured from that box's centre. The hub and the sails are scenery: nothing on the wheel
+ * hurts and nothing but a tread is stood on.
  */
-export const WINDMILL_W = 64
-export const WINDMILL_H = 64
-/** Blades turn once per 3 s, clockwise on screen — the top of the wheel moves the way Pip runs. */
-export const WINDMILL_CYCLE_F = 180
-/** The solid hub radius, in px. */
-export const WINDMILL_HUB_R = 8
-/** A blade reaches this far from the centre. */
-export const WINDMILL_BLADE_R = 32
-/** Half-width of a blade's hazard wedge. */
-export const WINDMILL_BLADE_HALF_ANGLE = Math.PI / 12
+export const WINDMILL_W = 16
+export const WINDMILL_H = 16
+/**
+ * One turn per 5 s, clockwise on screen: the left side rises and the crest moves right, the way Pip
+ * travels. Four treads make a boarding chance every 75 frames.
+ */
+export const WINDMILL_CYCLE_F = 300
+/** How far a tread's top centre is from the hub's centre: four tiles, so the wheel is eight across. */
+export const WINDMILL_RADIUS = 64
+/** The treads a wheel carries, a quarter turn apart. */
+export const WINDMILL_TREADS = 4
+/** A tread is as wide as an Echo and as thin: a one-way top, stood on and never bumped into. */
+export const WINDMILL_TREAD_W = 32
+export const WINDMILL_TREAD_H = 4
 
 export type PropKind = 'piston' | 'windmill'
 
@@ -121,38 +125,25 @@ export function pistonBox(p: Prop, frame: number, out: BoxOut = { x: 0, y: 0, w:
   return out
 }
 
-/** Blade angle in radians, one full turn per 3 s. */
+/** The wheel's angle in radians: atan2 with y down, so it grows clockwise on screen. */
 export function windmillAngle(p: Prop, frame: number): number {
   return (2 * Math.PI * cycle(frame, p.phase, WINDMILL_CYCLE_F)) / WINDMILL_CYCLE_F
 }
 
-/** The hub, which is solid ground. */
-export function windmillHubBox(p: Prop, out: BoxOut = { x: 0, y: 0, w: 0, h: 0 }): Box {
-  out.x = p.x + p.w / 2 - WINDMILL_HUB_R
-  out.y = p.y + p.h / 2 - WINDMILL_HUB_R
-  out.w = WINDMILL_HUB_R * 2
-  out.h = WINDMILL_HUB_R * 2
-  return out
-}
-
 /**
- * True when `box` touches a spinning blade: outside the hub, inside the blade radius, and within a
- * blade's wedge. The hub is solid ground, not a hazard, so a box inside it is not hit.
+ * Tread `k`'s box on `frame`. A tread hangs level from its sail's tip — it travels the circle and
+ * never tilts — so its top is always a flat 32 px a player can read and land on. `out.y` is the top.
  */
-export function windmillBladeHits(p: Prop, frame: number, box: Box): boolean {
-  const cx = p.x + p.w / 2
-  const cy = p.y + p.h / 2
-  const dx = box.x + box.w / 2 - cx
-  const dy = box.y + box.h / 2 - cy
-  const dist = Math.hypot(dx, dy)
-  if (dist <= WINDMILL_HUB_R || dist > WINDMILL_BLADE_R) return false
-
-  const angle = Math.atan2(dy, dx)
-  const blade = windmillAngle(p, frame)
-  for (let k = 0; k < 4; k++) {
-    const a = blade + (k * Math.PI) / 2
-    const diff = Math.abs(((angle - a + Math.PI) % (2 * Math.PI)) - Math.PI)
-    if (diff <= WINDMILL_BLADE_HALF_ANGLE) return true
-  }
-  return false
+export function windmillTreadBox(
+  p: Prop,
+  frame: number,
+  k: number,
+  out: BoxOut = { x: 0, y: 0, w: 0, h: 0 },
+): Box {
+  const angle = windmillAngle(p, frame) + (k * 2 * Math.PI) / WINDMILL_TREADS
+  out.x = p.x + p.w / 2 + WINDMILL_RADIUS * Math.cos(angle) - WINDMILL_TREAD_W / 2
+  out.y = p.y + p.h / 2 + WINDMILL_RADIUS * Math.sin(angle)
+  out.w = WINDMILL_TREAD_W
+  out.h = WINDMILL_TREAD_H
+  return out
 }

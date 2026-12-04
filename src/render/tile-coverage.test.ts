@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest'
 import { ECHO_H, ECHO_LIFE_F, ECHO_W } from '../echo/echo.ts'
 import { createSim } from '../game/sim.ts'
-import { PISTON_CYCLE_F, PISTON_EXTEND_PX, pistonBox } from '../game/props.ts'
+import { PISTON_CYCLE_F, PISTON_EXTEND_PX, pistonBox, WINDMILL_TREADS, windmillTreadBox } from '../game/props.ts'
 import { stepSwitches } from '../game/switches.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { PLAYER_W } from '../physics/constants.ts'
@@ -153,7 +153,8 @@ describe('the piston and windmill painters', () => {
   /** A frame lookup with the real sprite sizes, so the painters' box maths is the thing measured. */
   const frameLookup: FrameLookup = ((name: string) => {
     if (name === 'piston-extended') return { width: 36, height: 48 }
-    if (name === 'windmill-spin') return { width: 72, height: 72 }
+    if (name === 'windmill-spin') return { width: 144, height: 144 }
+    if (name === 'windmill-tread') return { width: 32, height: 6 }
     return { width: 36, height: 36 }
   }) as unknown as FrameLookup
 
@@ -227,16 +228,24 @@ describe('the piston and windmill painters', () => {
     }
   })
 
-  it('centres the windmill on its box, where its blades sweep from', () => {
+  it('centres the wheel on its hub and draws each tread on the box the sim stands the player on', () => {
     const sim = createSim(PROPS)
     const mill = sim.props.props.find((p) => p.kind === 'windmill')!
     const { ctx, draws } = boxRecorder()
+    const frames = 40
 
-    PROP_TILES.get(WINDMILL)!(ctx, cellOf(8, 2), frameLookup, stateOf(sim, 0))
+    PROP_TILES.get(WINDMILL)!(ctx, cellOf(8, 2), frameLookup, stateOf(sim, frames))
 
-    expect(draws).toHaveLength(1)
+    // The wheel, then one tread per sail.
+    expect(draws).toHaveLength(1 + WINDMILL_TREADS)
     expect(draws[0].x + draws[0].w / 2).toBe(mill.x + mill.w / 2)
     expect(draws[0].y + draws[0].h / 2).toBe(mill.y + mill.h / 2)
+    for (let k = 0; k < WINDMILL_TREADS; k++) {
+      const box = windmillTreadBox(mill, frames, k)
+      expect(draws[1 + k].x).toBe(Math.round(box.x))
+      expect(draws[1 + k].y).toBe(Math.round(box.y))
+      expect(draws[1 + k].w).toBe(box.w)
+    }
   })
 })
 

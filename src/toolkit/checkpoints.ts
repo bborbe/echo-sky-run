@@ -108,9 +108,9 @@ function route(profile: LevelToolkitProfile, cols: readonly number[]): Route {
     const decision = autopilotDecision(sim, profile.echoAtX, echoUsed)
     echoUsed = decision.echoUsed
     stepSim(sim, {
-      left: false,
+      left: decision.left,
       right: decision.right,
-      jump: true,
+      jump: decision.jump,
       jumpPressed: decision.jumpPressed,
       sprint: true,
       echoPressed: decision.echoPressed,

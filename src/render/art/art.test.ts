@@ -14,7 +14,7 @@ import {
   STEAM_TURTLE_H,
   STEAM_TURTLE_W,
 } from '../../game/enemies.ts'
-import { PISTON_H, PISTON_W, WINDMILL_H, WINDMILL_W } from '../../game/props.ts'
+import { PISTON_H, PISTON_W, WINDMILL_RADIUS, WINDMILL_TREAD_W } from '../../game/props.ts'
 import { SMALL_H, SMALL_W, SUPER_H, SUPER_W } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { CATALOGUE, animation } from './catalogue.ts'
@@ -142,6 +142,7 @@ describe('the sprite catalogue', () => {
       'piston-retracted',
       'piston-extended',
       'windmill-spin',
+      'windmill-tread',
       'map-path',
       'relic-coin-1',
       'relic-coin-2',
@@ -170,7 +171,6 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     ['gust-wing-fly', GUST_WING_W, GUST_WING_H],
     ['chaser-bot-walk', CHASER_BOT_W, CHASER_BOT_H],
     ['piston-retracted', PISTON_W, PISTON_H],
-    ['windmill-spin', WINDMILL_W, WINDMILL_H],
   ] as const
 
   it('keeps every hazard hitbox at 85–90 % of what is drawn, on each axis', () => {
@@ -197,7 +197,18 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     expect(drawn('gust-wing-fly')).toEqual({ w: 18, h: 18 })
     expect(drawn('chaser-bot-walk')).toEqual({ w: 18, h: 18 })
     expect(drawn('piston-retracted')).toEqual({ w: 36, h: 36 })
-    expect(drawn('windmill-spin')).toEqual({ w: 72, h: 72 })
+  })
+
+  it('draws the windmill around the circle its treads travel, and a tread as wide as its box', () => {
+    // The wheel is scenery, not a hazard, so it has no hitbox ratio to hold. What it owes the sim is
+    // the rim: the tread circle (radius `WINDMILL_RADIUS`) must lie inside every frame.
+    for (const frame of animation('windmill-spin').frames) {
+      const box = opaqueBounds(frame)
+      expect(box.w).toBeGreaterThanOrEqual(2 * WINDMILL_RADIUS)
+      expect(box.h).toBeGreaterThanOrEqual(2 * WINDMILL_RADIUS)
+      expect(maskSize(frame)).toEqual({ w: 144, h: 144 })
+    }
+    expect(maskSize(animation('windmill-tread').frames[0]).w).toBe(WINDMILL_TREAD_W)
   })
 
   it('never draws a hazard frame smaller than its hitbox', () => {

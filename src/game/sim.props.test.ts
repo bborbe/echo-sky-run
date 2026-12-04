@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { pistonBox, pistonSolid, PISTON_CYCLE_F, windmillHubBox } from './props.ts'
+import { pistonBox, pistonSolid, PISTON_CYCLE_F } from './props.ts'
 import { createSim, stepSim, type SimInput } from './sim.ts'
 
 const STILL: SimInput = {
@@ -28,34 +28,6 @@ const PISTON_LEVEL = parseLevel([
   '............',
   '............',
   '....p.......',
-  '............',
-  'S..........F',
-  '############',
-])
-
-/** The same room with a windmill at row 6, col 8 → centre (152, 88), hub 16×16 at 144..160 × 80..96. */
-const WINDMILL_LEVEL = parseLevel([
-  '............',
-  '............',
-  '............',
-  '............',
-  '............',
-  '............',
-  '........m...',
-  '............',
-  'S..........F',
-  '############',
-])
-
-/** The control: the same room with no prop tile at all. */
-const BARE_LEVEL = parseLevel([
-  '............',
-  '............',
-  '............',
-  '............',
-  '............',
-  '............',
-  '............',
   '............',
   'S..........F',
   '############',
@@ -177,35 +149,5 @@ describe('a piston placed in a level is consumed by the simulation step', () => 
 
     stepSim(sim, STILL)
     expect(sim.deaths).toBe(deaths)
-  })
-})
-
-describe('a windmill placed in a level is consumed by the simulation step', () => {
-  it('blocks a player against the hub', () => {
-    const sim = createSim(WINDMILL_LEVEL)
-    const hub = windmillHubBox(sim.props.props[0])
-
-    // Step on a frame whose blades are clear of the hub's left face, so this pins the hub's solidity
-    // alone — the blade hazard itself is asserted in sim.windmill.test.ts.
-    sim.frames = 9 // the step advances to frame 10, blades at 20°/110°/200°/290°
-
-    sim.player.x = hub.x - PLAYER_W - 1
-    sim.player.y = hub.y + hub.h - sim.player.h
-    sim.player.vx = 2
-
-    stepSim(sim, RIGHT)
-    expect(sim.player.x).toBe(hub.x - PLAYER_W)
-  })
-
-  it('lets the same player through when no windmill is placed', () => {
-    const bare = createSim(BARE_LEVEL)
-    const hub = windmillHubBox(createSim(WINDMILL_LEVEL).props.props[0])
-
-    bare.player.x = hub.x - PLAYER_W - 1
-    bare.player.y = hub.y + hub.h - bare.player.h
-    bare.player.vx = 2
-
-    stepSim(bare, RIGHT)
-    expect(bare.player.x).toBeGreaterThan(hub.x - PLAYER_W)
   })
 })

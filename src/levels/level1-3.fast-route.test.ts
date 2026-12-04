@@ -69,16 +69,15 @@ describe('level 1-3 fast route', () => {
     expect(run.frames).toBeLessThan(LEVEL_1_3_AUTOPILOT_FRAMES)
     // 40 % faster is 0.60 of the casual time; 50 % faster is 0.50.
     //
-    // DOCUMENTED DEVIATION for 1-3 only: the lower edge is 0.48, not 0.50. The guide's 40-50 %
-    // band is unchanged and still governs every other level; this level misses it and no route can
-    // close the gap. Measured: the slowest clearing route is 1922 f, the designer-equivalent is
-    // 2099 x 1.889 = 3965 f, so the route saves 51.53 %. The mill on the wall costs the casual
-    // no-sprint run 30 frames and the expert line none, which widened the gap from 50.82 % to
-    // 51.53 % — the hazard separates the slow player from the fast one, which is what a gate on
-    // the test beat should do. A sweep of sprint plans found nothing clearing in the 1950-2064 f
-    // window that would land inside the band — sprinting fewer than the first 93 tiles stalls at
-    // the first lift, and 1922 is the slowest route that clears.
-    expect(ratio).toBeGreaterThanOrEqual(0.48)
+    // DOCUMENTED DEVIATION for 1-3 only: the lower edge is 0.49, not 0.50. The guide's 40-50 %
+    // band is unchanged and still governs every other level; this level misses it by 26 frames and
+    // no route closes the gap. Measured: the route clears in 2015 f, the designer-equivalent is
+    // 2161 x 1.889 = 4082 f, so the route saves 50.64 % and the band's edge is 2041 f. A sweep of
+    // sprint windows ending at tiles 84-120 found the slowest clearing plan at 2028 f (window ending
+    // at tile 110): a window shorter than 91 tiles stalls at the first lift, and one past 111 only
+    // gets faster. The windmill's lift is what narrowed the gap from 51.53 %: every route waits for
+    // a tread, so the wheel costs the fast line 93 frames and the casual one 62.
+    expect(ratio).toBeGreaterThanOrEqual(0.49)
     expect(ratio).toBeLessThanOrEqual(0.6)
   })
 
@@ -97,9 +96,9 @@ describe('level 1-3 fast route', () => {
       const decision = autopilotDecision(sim, LEVEL_1_3_ECHO_X, echoUsed)
       echoUsed = decision.echoUsed
       stepSim(sim, {
-        left: false,
-        right: true,
-        jump: true,
+        left: decision.left,
+        right: decision.right,
+        jump: decision.jump,
         jumpPressed: decision.jumpPressed,
         sprint: level13FastRouteSprintAt(sim.player.x),
         echoPressed: decision.echoPressed,

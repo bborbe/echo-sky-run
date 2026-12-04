@@ -1,5 +1,6 @@
 import { AudioEngine } from './audio/engine.ts'
 import { createAutopilotDriver } from './autopilot-driver.ts'
+import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.ts'
 import { SoundWatcher } from './audio/events.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { nudgeVolume, type Volumes } from './audio/settings.ts'
@@ -462,7 +463,7 @@ function world1FixtureSprites(): readonly FixtureSprite[] {
     { name: 'nimbus-fly', x: 150, y: 106, w: 18, h: 18 },
     { name: 'echo-door', x: 190, y: 104, w: 16, h: 48 },
     { name: 'piston-retracted', x: 225, y: 116, w: 36, h: 36 },
-    { name: 'windmill-spin', x: 300, y: 70, w: 72, h: 72 },
+    { name: 'windmill-spin', x: 262, y: 4, w: 144, h: 144 },
   ]
 }
 
@@ -1346,6 +1347,7 @@ interface EchoSkyRunTestApi {
   hideControls(): void
   /** True while the sign's hint overlay is on screen. */
   hintShown(): boolean
+  autopilot(echoAtX: number | null, echoUsed: boolean): AutopilotDecision
   lipMissingAt(x: number): boolean
   /** True when a solid tile sits at Pip's body height just ahead — the climb's jump trigger. */
   wallAheadAt(): boolean
@@ -1516,6 +1518,12 @@ const api: EchoSkyRunTestApi = {
   hideControls: () => controls.hide(),
   /** The sign's hint is a transient overlay, so the check asserts its presence, not its text. */
   hintShown: () => document.getElementById('echo-hint') !== null,
+  /**
+   * The toolkit autopilot's decision for the next step — the same function the vitest runs call. A
+   * level whose route needs more than "run right and jump" (1-3's windmill is boarded and ridden) is
+   * driven in the browser with this, so the browser check and the toolkit cannot drift apart.
+   */
+  autopilot: (echoAtX: number | null, echoUsed: boolean) => ({ ...autopilotDecision(sim, echoAtX, echoUsed) }),
   /** True when the floor under Pip's leading edge at `x` is missing — the bot's jump trigger. */
   lipMissingAt: (x: number) => {
     const feetRow = Math.floor((sim.player.y + sim.player.h) / TILE)
