@@ -4,12 +4,15 @@
 // A flat floor carries the toolkit autopilot's route and the decoy gauntlet at the spacing
 // `test-piston-trap` proves: a Chaser-Bot ahead, two crush columns whose waits let it close in, and a
 // gap where the Echo is placed to park it. Above the lead-in a one-way shelf carries a CAGED Chaser-Bot
-// — the no-fail decoy intro: the player jumps up through the shelf, places an Echo left of the cage
-// wall, and the bot turns onto it instead of the player. Above the body, two one-way catwalk tiers
-// carry their own walkers, so the level has vertical depth without a non-flat floor.
+// — the no-fail decoy intro: a bot walled into its own cell on the shelf, which the player can study
+// without being caught. Above the body, two one-way catwalk tiers carry their own walkers, so the level
+// has vertical depth without a non-flat floor.
 //
-// The shelf sits above the floor lane and the autopilot never jumps onto it, so the validated run and
-// the fixed piston phase are untouched.
+// The shelf IS in the autopilot's first jump arc, so the run is not the shelf-free one — measured:
+// 1668 f with the shelf and the cage, against 1668 f shelf-free, because the cage's right wall at col 3
+// caps the spawn jump and the route converges by the first piston. The intro room is
+// `test/test-decoy-intro.level.ts`, which rebuilds this geometry without a hazard and proves
+// `chaserBehind` stays false on every frame of its run.
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'g' Gear-Goomba,
 // 't' Steam-Turtle, 'b' Spike-Beetle, '?' ? block, 'C' checkpoint, 'r' Chaser-Bot, 'p' piston.
@@ -49,10 +52,26 @@ export const LEVEL_1_4_CATWALK = [
   { firstCol: 56, lastCol: 96 },
   { firstCol: 152, lastCol: 196 },
 ] as const
-/** The no-fail decoy-intro shelf over the lead-in, with its cage. */
-export const LEVEL_1_4_SHELF = { firstCol: 1, lastCol: 8 } as const
-export const LEVEL_1_4_CAGE_WALLS = [4, 7] as const
-export const LEVEL_1_4_CAGED_BOT_COL = 5
+/**
+ * The no-fail decoy-intro shelf over the lead-in, with its cage.
+ *
+ * The cage sits at the far left of the shelf, not in its middle, and that placement is the whole
+ * design: the autopilot's first jump (forced by the spawn-pocket wall) rises through the shelf and
+ * comes down on it, so any cage the player lands in — or passes above — would either catch Pip or
+ * trip `chaserBehind`'s downward-unbounded height test and spend the Echo early. At cols 1-3 the
+ * player's route never enters the cell: the right wall at col 3 caps his first jump, and every later
+ * frame the bot is behind him has that wall between them, so `walledOff` excludes it.
+ *
+ * Measured (see `level1-4.toolkit.test.ts` and `test/decoy-intro.test.ts`): the level clears
+ * 1668 f / 0 deaths with the decoy required (no-decoy dies at 143), the jitter passes, and the
+ * intro room's own run has `chaserBehind` false on every frame.
+ */
+export const LEVEL_1_4_SHELF = { firstCol: 1, lastCol: 8, row: SHELF_ROW } as const
+/** The cage's two walls, on the row above the shelf. The right wall is load-bearing twice: it holds
+ * the bot off the player, and it caps the spawn jump so the player cannot rise into the cage cell. */
+export const LEVEL_1_4_CAGE_WALLS = [1, 3] as const
+/** The caged bot, between the two walls. */
+export const LEVEL_1_4_CAGED_BOT_COL = 2
 /** The single checkpoint. The engine reads only the first `C` (`sim.ts:220`), so the layout's second
  * checkpoint at col 196 is not written — it would be inert until the engine supports more than one. */
 export const LEVEL_1_4_CHECKPOINT_COL = 146
@@ -77,6 +96,14 @@ function buildRows(): readonly string[] {
   // The decoy gauntlet on the floor.
   put(grid, LEVEL_1_4_BOT_COL, FLOOR_ROW - 1, 'r')
   for (const col of LEVEL_1_4_PISTONS) put(grid, col, FLOOR_ROW - 1, 'p')
+
+  // The no-fail decoy intro: the one-way shelf, its cage walls, and the caged Chaser-Bot between
+  // them. The shelf is written first so the walls and the bot sit on the row above it.
+  for (let col = LEVEL_1_4_SHELF.firstCol; col <= LEVEL_1_4_SHELF.lastCol; col++) {
+    put(grid, col, LEVEL_1_4_SHELF.row, '=')
+  }
+  for (const col of LEVEL_1_4_CAGE_WALLS) put(grid, col, LEVEL_1_4_SHELF.row - 1, '#')
+  put(grid, LEVEL_1_4_CAGED_BOT_COL, LEVEL_1_4_SHELF.row - 1, 'r')
 
   // The one-way catwalk tiers, with a walker on each (overhead, not ahead).
   for (const seg of LEVEL_1_4_CATWALK) {
