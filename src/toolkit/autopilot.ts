@@ -370,7 +370,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
     // The view the player is looking at as he decides, which is the view a jump is made from. `p.vx`
     // is passed so the camera applies its look-ahead exactly as the game's renderer does — the
     // blind-jump check has to measure the view the player actually has, not a narrower one.
-    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx)
+    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, p.grounded)
 
     const nextEchoAtX = placementIndex < echoPlacements.length ? echoPlacements[placementIndex] : null
     const decision = autopilotDecision(sim, nextEchoAtX, echoUsed, behaviour)
