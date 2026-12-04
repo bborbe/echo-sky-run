@@ -75,6 +75,8 @@ export const LEVEL_1_4_CAGED_BOT_COL = 2
 /** The single checkpoint. The engine reads only the first `C` (`sim.ts:220`), so the layout's second
  * checkpoint at col 196 is not written — it would be inert until the engine supports more than one. */
 export const LEVEL_1_4_CHECKPOINT_COL = 146
+/** The one ? block: on the floor run before the checkpoint, three rows above the floor, ahead of the turtle. */
+export const LEVEL_1_4_POWER_UP_COL = 124
 export const LEVEL_1_4_GOAL_COL = 288
 
 function buildRows(): readonly string[] {
@@ -115,7 +117,10 @@ function buildRows(): readonly string[] {
   // The pacing beats on the floor, clear of the catwalk edges so their jumps are not blind.
   put(grid, 110, FLOOR_ROW - 1, 'g')
   put(grid, 140, FLOOR_ROW - 1, 't')
-  put(grid, 210, 8, '?')
+  // The ? sits before the checkpoint, where Pip may still be Small, with the Steam-Turtle after it, so
+  // the Mushroom it drops protects against that turtle. At col 210 it came after the checkpoint (which
+  // already grants Super) and paid out only after a hit (check O: marginal).
+  put(grid, LEVEL_1_4_POWER_UP_COL, 8, '?')
 
   // The spawn, the checkpoint and the goal. No sign: ECHO_HINT re-teaches 1-1's placement, not the decoy.
   put(grid, 1, FLOOR_ROW - 1, 'S')

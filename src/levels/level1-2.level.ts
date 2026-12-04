@@ -187,7 +187,15 @@ function buildRows(): readonly string[] {
   // escapable without a reset (see `Door.latches` in `src/game/switches.ts`). The two fork doors
   // stay plain `D`: they exit onto shelves and need no latch.
   put(grid, LEVEL_1_2_DOOR_COL, LEVEL_1_2_LEDGE.row - 1, 'd')
-  put(grid, 23, LEVEL_1_2_LEDGE.row - 1, '?')
+  // Behind the door the pocket's roof steps up one row, so the pocket is four rows tall where the
+  // corridor is three: the door keeps its roof cap at its own column, while the ? can hang two rows
+  // above the ledge floor — bumped by any jump, its Mushroom spawning into the open row above it
+  // rather than into the roof, and a Super Pip walking underneath. A ? on the floor itself could
+  // never be bumped (check O). The corner the two roofs meet at is diagonal, so it is not a gap.
+  for (let col = LEVEL_1_2_DOOR_COL + 1; col < LEVEL_1_2_LEDGE.lastCol; col++) put(grid, col, LEVEL_1_2_CEILING.row, '.')
+  fillSolid(grid, LEVEL_1_2_DOOR_COL + 1, LEVEL_1_2_LEDGE.lastCol, LEVEL_1_2_CEILING.row - 1, LEVEL_1_2_CEILING.row - 1)
+  put(grid, LEVEL_1_2_LEDGE.lastCol, LEVEL_1_2_CEILING.row, '#')
+  put(grid, 23, LEVEL_1_2_LEDGE.row - 3, '?')
   put(grid, 24, LEVEL_1_2_LEDGE.row - 1, 'n')
 
   // Beat 4's second door: the plate above the lower floor — raised to row 12, where a standing
