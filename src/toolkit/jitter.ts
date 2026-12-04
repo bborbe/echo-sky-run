@@ -121,9 +121,9 @@ function drive(profile: LevelToolkitProfile, delayF: number, collectSafe: boolea
     if (jumpPressed && firstJumpFrame === null) firstJumpFrame = frame
 
     stepSim(sim, {
-      left: false,
+      left: decision.left,
       right: decision.right,
-      jump: true,
+      jump: decision.jump,
       jumpPressed,
       sprint: true,
       echoPressed: decision.echoPressed,

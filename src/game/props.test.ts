@@ -16,8 +16,11 @@ import {
   WINDMILL_CYCLE_F,
   WINDMILL_H,
   windmillAngle,
-  windmillBladeHits,
-  windmillHubBox,
+  WINDMILL_RADIUS,
+  WINDMILL_TREAD_H,
+  WINDMILL_TREAD_W,
+  WINDMILL_TREADS,
+  windmillTreadBox,
 } from './props.ts'
 import { createSim, stepSim, type SimInput } from './sim.ts'
 
@@ -195,26 +198,38 @@ describe('piston box', () => {
 })
 
 describe('windmill contract', () => {
-  it('turns once per 3 s', () => {
+  it('turns once per 5 s, clockwise on screen', () => {
     const w = createWindmill(0, 0)
     expect(windmillAngle(w, 0)).toBe(0)
-    expect(windmillAngle(w, 45)).toBeCloseTo(Math.PI / 2, 6)
-    expect(windmillAngle(w, 90)).toBeCloseTo(Math.PI, 6)
-    // A full turn wraps back to 0 at the end of the 180-frame cycle.
-    expect(windmillAngle(w, 180)).toBeCloseTo(0, 6)
+    expect(windmillAngle(w, 75)).toBeCloseTo(Math.PI / 2, 6)
+    expect(windmillAngle(w, 150)).toBeCloseTo(Math.PI, 6)
+    // A full turn wraps back to 0 at the end of the 300-frame cycle.
+    expect(windmillAngle(w, 300)).toBeCloseTo(0, 6)
+
+    // Clockwise with y down: the tread that starts at 3 o'clock is at 6 o'clock a quarter turn later.
+    const hub = { x: w.x + w.w / 2, y: w.y + w.h / 2 }
+    const start = windmillTreadBox(w, 0, 0)
+    expect(start.x + start.w / 2).toBeCloseTo(hub.x + WINDMILL_RADIUS, 6)
+    expect(start.y).toBeCloseTo(hub.y, 6)
+    const quarter = windmillTreadBox(w, 75, 0)
+    expect(quarter.x + quarter.w / 2).toBeCloseTo(hub.x, 6)
+    expect(quarter.y).toBeCloseTo(hub.y + WINDMILL_RADIUS, 6)
   })
 
-  it('hurts on a blade, is solid at the hub, and is clear between blades', () => {
-    const w = createWindmill(0, 0) // 64x64, centre (32, 32)
-
-    const onBlade = { x: 46, y: 30, w: 4, h: 4 } // centre (48, 32) — 16 px along the frame-0 blade
-    expect(windmillBladeHits(w, 0, onBlade)).toBe(true)
-
-    const betweenBlades = { x: 41, y: 41, w: 4, h: 4 } // centre (43, 43) — 45° off every blade
-    expect(windmillBladeHits(w, 0, betweenBlades)).toBe(false)
-
-    const hub = { x: 30, y: 30, w: 4, h: 4 } // centre at the hub
-    expect(windmillBladeHits(w, 0, hub)).toBe(false)
-    expect(windmillHubBox(w).w).toBe(16)
+  it('carries four level treads a quarter turn apart, each a fixed size at every angle', () => {
+    const w = createWindmill(0, 0)
+    expect(WINDMILL_TREADS).toBe(4)
+    for (const frame of [0, 17, 100, 299]) {
+      for (let k = 0; k < WINDMILL_TREADS; k++) {
+        const tread = windmillTreadBox(w, frame, k)
+        // Level: a tread is always the same flat box, wherever it is on the circle.
+        expect(tread.w).toBe(WINDMILL_TREAD_W)
+        expect(tread.h).toBe(WINDMILL_TREAD_H)
+        // Tread k is where tread 0 will be k quarter turns later.
+        const later = windmillTreadBox(w, frame + k * 75, 0)
+        expect(tread.x).toBeCloseTo(later.x, 6)
+        expect(tread.y).toBeCloseTo(later.y, 6)
+      }
+    }
   })
 })
