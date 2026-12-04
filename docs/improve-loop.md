@@ -75,9 +75,16 @@ The rater keeps the change only when the total did not drop, no gate fell to 0, 
 - **KEEP** →
   ```bash
   git add -A src/levels && git commit -m "<hypothesis> — criterion <n> <before> → <after>, total <before> → <after>"
+  git merge --no-edit master          # pick up other levels' merged turns; resolve here, never on master
+  make test                           # in this worktree — must exit 0 again on the merged state
   git -C ~/Documents/workspaces/echo-sky-run merge --no-ff feat/improve-<L> -m "Merge branch 'feat/improve-<L>': <one line>"
   ```
-  Then run `make test` once in `~/Documents/workspaces/echo-sky-run` (the merged master) and record the turn.
+  **Parallel workers (one per level) share the main checkout**, so never run `make test` there — the
+  re-test above, in your own worktree on the merged state, is the master gate. If the final merge fails
+  with `index.lock` or `Your local changes … would be overwritten`, another worker is mid-merge: wait
+  30 s and retry the same merge, at most 5 times, then stop (§ 5) and report it. If `master` moved between
+  the re-test and the merge (`git -C ~/Documents/workspaces/echo-sky-run rev-parse master` differs from
+  the one you merged), repeat the `git merge master` + `make test` pair first. Then record the turn.
 - **REVERT** → `git -C ../echo-sky-run-improve-<L> checkout -- src` and record the turn as a finding.
   Return to § 2 with a *different* change for the same constraint. After **three** reverts on one
   constraint, stop (§ 5): the constraint needs a design call, not another attempt.
