@@ -40,8 +40,20 @@ const ROWS = 18
 const COLS = 285
 const BOTTOM_ROW = ROWS - 1
 
-/** The midpoint checkpoint's column: the engine honours only the first 'C' tile it finds. */
+/**
+ * The midpoint flag's column. It is the checkpoint that grants Super: the first `C` at or past the
+ * level's midpoint (285 / 2 = 142), so the second half is played with the tier the first half earned.
+ */
 export const LEVEL_1_2_CHECKPOINT_COL = 172
+
+/**
+ * The early respawn point. The stretch from the spawn to the midpoint flag is 44.9 s on the rating
+ * guide's walk time base — inside the 45 s gate, past the 30 s the 5-anchor allows — and the route
+ * passes this column at 29.6 s, so one more `C` here splits it into 29.6 + 15.3 s. It stands before
+ * the midpoint, so it is a pure respawn: it grants no Super, and the `?` at 133 still earns its
+ * Mushroom (criterion 14).
+ */
+export const LEVEL_1_2_EARLY_CHECKPOINT_COL = 115
 
 /** The raised ledge carrying the Echo-switch lesson, its switch and its door: three rows above the
  * ground at the opening, so a plain jump onto it teaches the Echo with nothing to fall from. */
@@ -230,6 +242,7 @@ function buildRows(): readonly string[] {
   // checkpoint and the goal.
   put(grid, 1, standRow(1), 'S')
   put(grid, 4, standRow(4), 'H')
+  put(grid, LEVEL_1_2_EARLY_CHECKPOINT_COL, standRow(LEVEL_1_2_EARLY_CHECKPOINT_COL), 'C')
   put(grid, LEVEL_1_2_CHECKPOINT_COL, standRow(LEVEL_1_2_CHECKPOINT_COL), 'C')
   put(grid, 283, standRow(283), 'F')
 

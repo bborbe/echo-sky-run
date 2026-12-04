@@ -5,6 +5,7 @@ import type { LevelToolkitProfile } from './level.ts'
 import {
   CHECKPOINT_GAP_MAX_S,
   checkpointReport,
+  respawnCols,
   respawnToControlFrames,
 } from './checkpoints.ts'
 
@@ -70,5 +71,27 @@ describe('the checkpoint-gap check', () => {
 
     expect(report.applicable).toBe(false)
     expect(report.passes).toBe(false)
+  })
+
+  it('does not count a flag at or behind the spawn column as a respawn point', () => {
+    // The engine arms only the next flag, and the run starts to the right of column 0, so a `C` at 0
+    // can never be claimed — counting it would split a gap with a point the player never respawns at.
+    const cols = 30
+    const top = Array.from({ length: cols }, (_, col) => (col === 2 ? 'S' : col === 28 ? 'F' : col === 0 ? 'C' : '.')).join('')
+    const map = parseLevel([top, '#'.repeat(cols)])
+
+    expect(respawnCols(map)).toEqual([2, 28])
+  })
+
+  it('measures respawn-to-control at each checkpoint, not only at the level start', () => {
+    const cols = 40
+    const floorRow = Array.from({ length: cols }, () => '.')
+    const marks = { 1: 'S', 10: 'C', 30: 'C', 38: 'F' } as Readonly<Record<number, string>>
+    for (const [col, ch] of Object.entries(marks)) floorRow[Number(col)] = ch
+    const map = parseLevel(['#'.repeat(cols), '.'.repeat(cols), floorRow.join(''), '#'.repeat(cols)])
+
+    for (const col of [10, 30]) {
+      expect(respawnToControlFrames(map, { x: col * 16, y: 2 * 16 })).toBeLessThanOrEqual(18)
+    }
   })
 })

@@ -17,12 +17,21 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { LEVEL_1_2_CEILING, LEVEL_1_2_COLS, LEVEL_1_2_DOOR_COL, LEVEL_1_2_LEDGE, LEVEL_1_2_PITS, LEVEL_1_2_ROWS, LEVEL_1_2_SWITCH_COL } from './level1-2.level.ts'
+import {
+  LEVEL_1_2_CEILING,
+  LEVEL_1_2_CHECKPOINT_COL,
+  LEVEL_1_2_COLS,
+  LEVEL_1_2_DOOR_COL,
+  LEVEL_1_2_EARLY_CHECKPOINT_COL,
+  LEVEL_1_2_LEDGE,
+  LEVEL_1_2_PITS,
+  LEVEL_1_2_ROWS,
+  LEVEL_1_2_SWITCH_COL,
+} from './level1-2.level.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { stepSwitches } from '../game/switches.ts'
 import { WINDUP_F, WINDUP_RANGE_PX } from '../game/enemies.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
-import { CHECKPOINT } from '../physics/tilemap.ts'
 import { runAutopilot, TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
 import { blindJumps, unseenFalls } from '../toolkit/blind-jump.ts'
 import { checkpointReport } from '../toolkit/checkpoints.ts'
@@ -222,27 +231,29 @@ describe('level 1-2 passes the level toolkit', () => {
     }
   })
 
-  it('claims the midpoint checkpoint, so a death past it does not send Pip back to the spawn', () => {
+  it('claims both respawn points in order, so a death past either does not send Pip back to the spawn', () => {
     const sim = createSim(MAP)
     const spawn = findTile(MAP, SPAWN)
-    const cp = findTile(MAP, CHECKPOINT)
     expect(spawn).not.toBeNull()
-    expect(cp).not.toBeNull()
+    expect(sim.checkpoints).toHaveLength(2)
+    expect(sim.checkpoints[0].x).toBe(LEVEL_1_2_EARLY_CHECKPOINT_COL * TILE)
+    expect(sim.checkpoints[1].x).toBe(LEVEL_1_2_CHECKPOINT_COL * TILE)
 
-    // The claim is an overlap with the checkpoint tile, so standing Pip on it claims it.
-    sim.player.x = cp?.x ?? 0
-    sim.player.y = cp?.y ?? 0
-    stepSim(sim, {
-      left: false,
-      right: false,
-      jump: false,
-      jumpPressed: false,
-      sprint: false,
-      echoPressed: false,
-    })
-
-    expect(sim.respawn.x).toBe(cp?.x)
-    expect(sim.respawn.x).not.toBe(spawn?.x)
+    // The claim is an overlap with the checkpoint column, so standing Pip on it claims it.
+    for (const cp of sim.checkpoints) {
+      sim.player.x = cp.x
+      sim.player.y = cp.y
+      stepSim(sim, {
+        left: false,
+        right: false,
+        jump: false,
+        jumpPressed: false,
+        sprint: false,
+        echoPressed: false,
+      })
+      expect(sim.respawn.x).toBe(cp.x)
+      expect(sim.respawn.x).not.toBe(spawn?.x)
+    }
   })
 
   it('gives every attack at least 18 frames of wind-up', () => {

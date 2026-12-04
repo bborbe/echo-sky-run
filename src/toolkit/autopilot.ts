@@ -77,6 +77,12 @@ export interface AutopilotOptions {
   readonly decoy?: boolean
   /** Whether a piston on the path makes the autopilot wait for the rod to rise. Defaults to `true`. */
   readonly waitForPiston?: boolean
+  /**
+   * A sink the run appends every per-frame input to. This is what turns the autopilot into a
+   * recorder: the golden replay is exactly the input stream the bot played, replayed through the
+   * same `stepSim`. Absent means nothing is recorded and the run allocates no array.
+   */
+  readonly record?: SimInput[]
 }
 
 /** The viewport the toolkit rates at, and the worst case: a smaller window shows less of the level. */
@@ -430,6 +436,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
       sprint: sprintPlan === null ? sprint : sprintPlan(p.x),
       echoPressed: wantEcho,
     }
+    options.record?.push(input)
     stepSim(sim, input)
 
     if (sim.field.echoes.length > previousEchoes) echoesPlaced += 1

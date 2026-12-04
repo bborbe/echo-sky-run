@@ -22,6 +22,7 @@ import {
   findSecretSwitchSpawns,
   findSwitchSpawns,
   findTile,
+  findTiles,
   findWindmillSpawns,
   GOAL,
   QUESTION,
@@ -84,8 +85,28 @@ export interface SimInput extends PlayerInput {
 export interface SimState {
   readonly map: TileMap
   readonly goal: { x: number; y: number }
-  /** The midpoint flag, or null when the level has none. */
-  readonly checkpoint: { x: number; y: number } | null
+  /**
+   * Every respawn point the level declares, in level order — the `C` tiles, left to right. A level may
+   * carry more than one (rating guide criterion 3: "at least every 30–45 s of play"); each claims the
+   * respawn point as Pip passes its column, and the last one claimed is where a death puts him back.
+   */
+  readonly checkpoints: readonly { readonly x: number; readonly y: number }[]
+  /**
+   * The checkpoint that arms the second half: the level's midpoint flag, the first checkpoint at or
+   * past the level's midpoint. Only this one grants Super (see `superCheckpoint`), so an earlier
+   * respawn point is a pure respawn — a `?` block after it still grants a Mushroom.
+   */
+  readonly superCheckpoint: { readonly x: number; readonly y: number } | null
+  /**
+   * The checkpoint the run is heading for — the next unclaimed one, or the last once all are claimed —
+   * or null when the level has none. This is the one `stepSim` claims.
+   */
+  nextCheckpoint: { readonly x: number; readonly y: number } | null
+  /** How many flags the run has claimed; the solver keys on it, so two otherwise-equal states that
+   * differ in checkpoint progress are never merged. */
+  nextCheckpointIndex: number
+  /** The last claimed checkpoint (the level's first until one is claimed). Read by the HUD and audio. */
+  checkpoint: { readonly x: number; readonly y: number } | null
   /** The tutorial sign before the Echo gap, or null. */
   readonly sign: { x: number; y: number } | null
   /** Set the first time Pip walks past the sign; the shell shows its hint once. */
@@ -94,7 +115,7 @@ export interface SimState {
   readonly hintStone: { x: number; y: number } | null
   /** Set the first time Pip jumps into the hint stone's `?`; the shell shows its hint while he is near. */
   hintSeen: boolean
-  /** Where a death puts Pip back: the level start until the checkpoint is touched. */
+  /** Where a death puts Pip back: the level start until a checkpoint is touched. */
   respawn: { x: number; y: number }
   player: PlayerState
   field: EchoField
@@ -261,10 +282,25 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS): SimState
 
   const props = createPropField(findPistonSpawns(map), findWindmillSpawns(map))
 
+  // The respawn points, in level order. `findTiles` is row-major, so a level that writes a checkpoint
+  // on an upper row before the running floor's would come back out of order; sorting by x keeps the
+  // claim order the player experiences.
+  const checkpoints = findTiles(map, CHECKPOINT)
+    .map((cell) => ({ x: cell.x, y: cell.y }))
+    .sort((a, b) => a.x - b.x)
+  // The midpoint flag is the one that grants Super: the first checkpoint at or past the middle of the
+  // level. Earlier respawn points are pure respawns, so a `?` block after one still grants a Mushroom
+  // (rating guide criterion 14) — and the power-up report reads this same column.
+  const superCheckpoint = checkpoints.find((cell) => cell.x >= (map.cols * TILE) / 2) ?? null
+
   return {
     map,
     goal,
-    checkpoint: findTile(map, CHECKPOINT),
+    checkpoints,
+    superCheckpoint,
+    nextCheckpoint: checkpoints[0] ?? null,
+    nextCheckpointIndex: 0,
+    checkpoint: checkpoints[0] ?? null,
     sign: findTile(map, SIGN),
     signSeen: false,
     hintStone: findHintStoneSpawns(map)[0] ?? null,
@@ -558,21 +594,32 @@ export function stepSim(sim: SimState, input: SimInput): void {
   stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field))
   refreshAirCharges(sim.field, playerBox(sim.player), map, sim.platforms, sim.assists.recharge)
 
-  // The checkpoint claims the respawn point the first time Pip reaches it, keeps it thereafter, and
-  // grants Super if he is still Small — the spec's rule, so the second half of the level is played
-  // with the tier the first half earned.
+  // A checkpoint claims the respawn point the first time Pip reaches it and keeps it thereafter, one
+  // at a time in level order: passing a later flag without the earlier one does not skip ahead.
   // Operator decision 2026-11-29: a checkpoint claims when the player passes its column, at any
   // height — jumping over it or taking a lower route must not lose the respawn they visibly passed.
-  if (sim.checkpoint !== null && overlapsColumn(sim.player, sim.checkpoint)) {
+  // Only the midpoint flag grants Super — the spec's rule, so the second half of the level is played
+  // with the tier the first half earned, while an earlier respawn point stays a pure respawn.
+  const next = sim.nextCheckpoint
+  if (next !== null && overlapsColumn(sim.player, next)) {
     // Assign only when the point actually moves: standing on the checkpoint runs this every frame,
     // and a fresh object each frame would break the zero-allocation budget.
-    if (sim.respawn.x !== sim.checkpoint.x || sim.respawn.y !== sim.checkpoint.y) {
-      sim.respawn = { x: sim.checkpoint.x, y: sim.checkpoint.y }
+    if (sim.respawn.x !== next.x || sim.respawn.y !== next.y) {
+      sim.respawn = { x: next.x, y: next.y }
     }
-    // The tier is still earned by reaching the flag itself: growing mid-air on a jump-over would
-    // change the jump geometry the golden replay pins, so the Super grant keeps its tile test.
-    if (sim.power === 'small' && overlapsTile(sim.player, sim.checkpoint)) setTier(sim, 'super')
+    sim.checkpoint = next
+    // Advance to the next unclaimed flag; the last one stays current so standing on it keeps its
+    // respawn armed.
+    sim.nextCheckpointIndex = Math.min(sim.nextCheckpointIndex + 1, sim.checkpoints.length - 1)
+    sim.nextCheckpoint = sim.checkpoints[sim.nextCheckpointIndex] ?? null
   }
+
+  // The midpoint flag grants Super whenever Pip stands on its tile — not once, and not only while it
+  // is the flag being claimed. A jump that claims its column mid-air must not lose the reward, and a
+  // death that puts Pip back on the tile must re-arm him; the tile test is what keeps a jump-over
+  // from growing him in mid-air and moving the jump geometry the golden replay pins.
+  const midpoint = sim.superCheckpoint
+  if (midpoint !== null && sim.power === 'small' && overlapsTile(sim.player, midpoint)) setTier(sim, 'super')
 
   // A pit kills regardless of tier, and puts Pip back with no key press — on the same frame, which
   // is what makes the 300 ms bound trivially true.

@@ -72,6 +72,7 @@ function stateWith(ghosts: readonly GhostView[] | undefined, frames: number): Re
     power: sim.power,
     invuln: 0,
     checkpointClaimed: false,
+    respawnX: 0,
     pose: 'idle',
     poseFrame: 0,
     facing: 1,

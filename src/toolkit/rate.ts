@@ -203,16 +203,19 @@ function c3(m: Measurements): Scored {
     return { score: 0, evidence: `gaps ${gaps} s est. (max ${GAP_MAX_S}), respawn ${cp.respawnFrames} f (max ${RESPAWN_MAX_F})` }
   }
   const sum = cp.gapSeconds.reduce((a, b) => a + b, 0)
-  // The engine honours one checkpoint, so a route longer than its gaps' 30 s budget cannot reach 5.
-  const ceiling: Score = sum > cp.gapSeconds.length * GAP_GOOD_S ? 3 : 5
-  if (longest <= GAP_GOOD_S && cp.respawnsSafe) return { score: 5, evidence: `gaps ${gaps} s est. ≤ ${GAP_GOOD_S}, respawn ${cp.respawnFrames} f, every respawn has a run-up` }
+  if (longest <= GAP_GOOD_S && cp.respawnsSafe) {
+    return { score: 5, evidence: `gaps ${gaps} s est. ≤ ${GAP_GOOD_S}, respawn ${cp.respawnFrames} f, every respawn has a run-up` }
+  }
+  // The engine honours every `C` tile, so a long route is scored on its real gaps; a gap still over
+  // 30 s is a level edit (one more respawn point inside it), not an instrument limit.
   return {
     score: 3,
-    ceiling,
     evidence:
       `gaps ${gaps} s est. ≤ ${GAP_MAX_S}, respawn ${cp.respawnFrames} f` +
       (cp.respawnsSafe ? '' : `; ${cp.unsafeDetail}`) +
-      (ceiling === 3 ? `; capped at 3 — ${sum.toFixed(1)} s of route cannot split into ≤ ${GAP_GOOD_S} s gaps with one checkpoint` : ''),
+      (longest > GAP_GOOD_S
+        ? `; longest gap ${longest.toFixed(1)} s of ${sum.toFixed(1)} s > ${GAP_GOOD_S} — a respawn point inside it would reach 5`
+        : ''),
   }
 }
 

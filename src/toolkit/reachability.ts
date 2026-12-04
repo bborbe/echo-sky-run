@@ -218,6 +218,11 @@ export function stateKey(sim: SimState): string {
     nimbus,
     sim.nimbus.mounted ? 1 : 0,
     sim.nimbus.peck,
+    // Checkpoint progress decides where a death puts Pip back and whether the midpoint flag still
+    // owes him Super, so two states that differ only there are not the same state.
+    sim.respawn.x,
+    sim.respawn.y,
+    sim.nextCheckpointIndex,
   ].join('|')
 }
 

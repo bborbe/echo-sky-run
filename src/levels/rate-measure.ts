@@ -13,6 +13,7 @@ import {
   CHASER_BOT,
   CHECKPOINT,
   findTile,
+  findTiles,
   GEAR_GOOMBA,
   GUST_WING,
   isSolid,
@@ -143,10 +144,11 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
   })
   const unseen = unseenFalls(takeoffs, 224, map.rows * TILE)
 
-  // Check D, plus the run-up half of the 5-anchor: spawn and checkpoint (not the goal) need clear tiles.
+  // Check D, plus the run-up half of the 5-anchor: spawn and every checkpoint (not the goal) need
+  // clear tiles.
   const cp = checkpointReport(profile)
-  // Respawn points (spawn and checkpoint, not the goal) with the row the player stands in.
-  const respawns = [findTile(map, SPAWN), findTile(map, CHECKPOINT)]
+  // Respawn points (spawn and every checkpoint, not the goal) with the row the player stands in.
+  const respawns = [findTile(map, SPAWN), ...findTiles(map, CHECKPOINT)]
     .filter((cell): cell is { x: number; y: number } => cell !== null)
     .map((cell) => ({ col: Math.floor(cell.x / TILE), row: Math.floor(cell.y / TILE) }))
   /** Danger beside the standing cell, on the lane: a hazard no more than two rows above the feet row. */
@@ -172,11 +174,21 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
     for (const input of inputs.replay.inputs) stepSim(sim, input)
     const r = inputs.replay
     const p = sim.player
+    // The score and death tally are compared too: a replay that clears on the same frame but collects
+    // or dies differently is not the recorded run, and reading only the finish state would miss it.
     const matches =
-      sim.goalReached && sim.frames === r.frames && p.x === r.finishX && p.y === r.finishY && p.vx === r.finishVx && p.vy === r.finishVy
+      sim.goalReached &&
+      inputs.replay.inputs.length === r.frames &&
+      sim.frames === r.frames &&
+      p.x === r.finishX &&
+      p.y === r.finishY &&
+      p.vx === r.finishVx &&
+      p.vy === r.finishVy &&
+      sim.score === r.score &&
+      sim.deaths === r.deaths
     replay = {
       matches,
-      detail: `finish frame ${sim.frames} vs ${r.frames}, x ${p.x} vs ${r.finishX}, y ${p.y} vs ${r.finishY}, v (${p.vx}, ${p.vy}) vs (${r.finishVx}, ${r.finishVy}), goal ${sim.goalReached}`,
+      detail: `finish frame ${sim.frames} vs ${r.frames}, x ${p.x} vs ${r.finishX}, y ${p.y} vs ${r.finishY}, v (${p.vx}, ${p.vy}) vs (${r.finishVx}, ${r.finishVy}), score ${sim.score} vs ${r.score}, deaths ${sim.deaths} vs ${r.deaths}, goal ${sim.goalReached}`,
     }
   }
 
@@ -227,7 +239,7 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
       unsafeDetail:
         danger.length > 0
           ? `respawn col ${danger.join(', ')} stands on or beside a hazard or pit`
-          : `respawn col ${unsafe.join(', ')} has a hazard or pit within ${RESPAWN_RUN_UP_TILES} tiles`,
+          : `respawn col ${unsafe.join(', ')} has a hazard, a pit or a wall within ${RESPAWN_RUN_UP_TILES} tiles`,
       respawnIntoDanger: danger.length > 0,
     },
     blindJumps: { blind: blind.length, lethal: lethal.length, unseenFalls: unseen.length },

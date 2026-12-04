@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PLAYER_W } from '../physics/constants.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, respawnPlayer, stepSim, type SimState } from './sim.ts'
 
@@ -7,6 +7,9 @@ import { createSim, respawnPlayer, stepSim, type SimState } from './sim.ts'
  * A flat room with the checkpoint on a raised tile and open air above and below it, so the player can
  * be placed over it (a jump over) or under it (a lower route) without touching a solid. The claim is
  * still decided by `stepSim`; the placement only sets a position the level geometry permits.
+ *
+ * The checkpoint sits at column 14 of 24 — at or past the midpoint, so it is the flag that grants
+ * Super. An earlier one is a pure respawn; the two-checkpoint room below proves both halves.
  */
 const ROWS = [
   '########################',
@@ -15,7 +18,7 @@ const ROWS = [
   '........................',
   '........................',
   '........................',
-  '.........C..............',
+  '..............C.........',
   '........................',
   '........................',
   '........................',
@@ -126,5 +129,73 @@ describe('the checkpoint claim', () => {
 
     expect(claimed(sim)).toBe(true)
     expect(sim.power).toBe('super')
+  })
+})
+
+/** A flat 40-column room: an early respawn point at 10 and the midpoint flag at 30 (midpoint 20). */
+const WIDE_COLS = 40
+
+function wideRow(cells: Readonly<Record<number, string>>): string {
+  const row = Array.from({ length: WIDE_COLS }, () => '.')
+  for (const [col, ch] of Object.entries(cells)) row[Number(col)] = ch
+  return row.join('')
+}
+
+const WIDE = [
+  '#'.repeat(WIDE_COLS),
+  wideRow({}),
+  wideRow({}),
+  wideRow({}),
+  wideRow({}),
+  wideRow({}),
+  wideRow({}),
+  wideRow({}),
+  wideRow({}),
+  wideRow({}),
+  wideRow({ 1: 'S', 10: 'C', 30: 'C', 38: 'F' }),
+  '#'.repeat(WIDE_COLS),
+]
+const WIDE_MAP = parseLevel(WIDE)
+
+describe('multiple checkpoints', () => {
+  it('carries both flags, in level order', () => {
+    const sim = createSim(WIDE_MAP)
+    expect(sim.checkpoints).toHaveLength(2)
+    expect(sim.checkpoints[0].x).toBeLessThan(sim.checkpoints[1].x)
+    // The midpoint flag is the one that grants Super: the first `C` at or past column 20.
+    expect(sim.superCheckpoint?.x).toBe(30 * TILE)
+  })
+
+  it('respawns Pip at each flag once he has passed it, and never at the one ahead', () => {
+    const sim = createSim(WIDE_MAP)
+    const spawnX = sim.respawn.x
+
+    // Pass the early flag: it claims the respawn point, and a death puts Pip back there.
+    placePlayer(sim, 10 * TILE - PLAYER_W / 2, 10 * TILE)
+    stepSim(sim, IDLE)
+    expect(sim.respawn.x).toBe(10 * TILE)
+    respawnPlayer(sim)
+    expect(sim.player.x).toBe(10 * TILE)
+    expect(sim.player.x).not.toBe(spawnX)
+
+    // Pass the midpoint flag: the respawn point moves on, and a death puts him back there.
+    placePlayer(sim, 30 * TILE - PLAYER_W / 2, 10 * TILE)
+    stepSim(sim, IDLE)
+    expect(sim.respawn.x).toBe(30 * TILE)
+    respawnPlayer(sim)
+    expect(sim.player.x).toBe(30 * TILE)
+  })
+
+  it('grants Super only at the midpoint flag — the early respawn point leaves Pip Small', () => {
+    const sim = createSim(WIDE_MAP)
+    expect(sim.power).toBe('small')
+
+    placePlayer(sim, 10 * TILE - PLAYER_W / 2, 10 * TILE)
+    stepSim(sim, IDLE)
+    expect(sim.power, 'an early respawn point is a pure respawn').toBe('small')
+
+    placePlayer(sim, 30 * TILE - PLAYER_W / 2, 10 * TILE)
+    stepSim(sim, IDLE)
+    expect(sim.power, 'the midpoint flag grants Super').toBe('super')
   })
 })
