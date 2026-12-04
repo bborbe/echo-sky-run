@@ -18,6 +18,7 @@ const ANSWERS: readonly (readonly [number, number, string, number])[] = [
   [88, 53, '.', 1], // the open gap over the catch floor, where the Echo's platform sits
   [86, 57, '#', 2], // the takeoff lip below the lift
   [90, 51, '#', 2], // the landing ledge six tiles above it
+  [168, 30, 'm', 3], // the windmill's hub on the mill wall — the landmark answer's own coordinate
   [31, 72, 'w', 4], // the Gust-Wing, in the side room off the wind-lesson chamber (moved 2026-12-02)
   [88, 61, '#', 5], // the catch floor four tiles under the gap — no pit, no death
   [115, 49, '#', 6], // the fork's far landing past the bridge: no second route below it
