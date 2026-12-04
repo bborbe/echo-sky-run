@@ -1,11 +1,13 @@
 import { AudioEngine } from './audio/engine.ts'
+import { createAgentDriver } from './agent/driver.ts'
+import { LEVEL_1_1_MODEL } from './agent/model-level1-1.ts'
 import { createAutopilotDriver } from './autopilot-driver.ts'
 import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.ts'
 import { SoundWatcher } from './audio/events.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { nudgeVolume, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
-import { mountDebugOverlay, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
+import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { echoLifeFor, placeEcho } from './echo/echo.ts'
@@ -159,7 +161,7 @@ let volumes: Volumes = audio.volumes()
  * `?echo=`, `?freeze=1`, `?autopilot=1`, `?lead=`) is asking for the level itself, so it starts there
  * and skips the tile view — a camera-lead dial that opened on the menu would never step the camera.
  */
-const debugEntry = ['level', 'x', 'y', 'echo', 'freeze', 'autopilot', 'lead', 'fixture', 'challenge'].some((key) => params.has(key))
+const debugEntry = ['level', 'x', 'y', 'echo', 'freeze', 'autopilot', 'agent', 'lead', 'fixture', 'challenge'].some((key) => params.has(key))
 /**
  * `?record=1` turns on the local death recorder — an in-memory buffer of deaths, exported by a key
  * press and never sent anywhere. Off by default: the factory returns `null` when the flag is absent,
@@ -316,6 +318,14 @@ const ghostViews: readonly GhostView[] | undefined =
  * step, so the run goes through the same `advance()` a player's does — no simulation shortcut.
  */
 const autopilot = readAutopilot(location.search) ? createAutopilotDriver(LEVEL_1_1_ECHO_AT_X) : null
+
+/**
+ * `?agent=1`: the level plays itself from the *learned* policy. The driver turns the trained weights
+ * into the same `SimInput` the keyboard produces, so the run goes through the same `advance()` a
+ * player's does — no simulation shortcut, and no scripted decision anywhere in the loop. The model is
+ * the one `make train` produces for level 1-1, so this is the playback half of the learned agent.
+ */
+const agent = readAgent(location.search) ? createAgentDriver(LEVEL_1_1_MODEL) : null
 
 /**
  * A looping run restarts itself after the results screen, so the operator opens one URL and watches
@@ -662,6 +672,8 @@ function resetGame(): void {
   lastChallengeUrl = null
   // A restarted run starts with the Echo unplaced, or the autopilot would never place it again.
   autopilot?.reset()
+  // A restarted learned run starts with the button edges clear, for the same reason.
+  agent?.reset()
   // A new run starts the music from the top; a death inside a run never does.
   audio.restartMusic()
   stepper.reset()
@@ -684,8 +696,9 @@ function scheduleLoopRestart(): void {
   }, RESULTS_HOLD_MS)
 }
 
-/** The input for this step: the autopilot's when `?autopilot=1` asked for it, otherwise the keyboard's. */
+/** The input for this step: the learned agent's, the autopilot's, or the keyboard's. */
 function readInput(): SimInput {
+  if (agent !== null) return agent.input(sim)
   return autopilot === null ? readKeys() : autopilot.input(sim)
 }
 

@@ -148,6 +148,15 @@ export function readAutopilot(search: string): boolean {
 }
 
 /**
+ * `?agent=1` hands the level to the trained learned policy, so it plays itself from the weights the
+ * trainer produced — the playback half of "the game plays itself", and the sibling of `?autopilot=1`.
+ * Off unless exactly `1`.
+ */
+export function readAgent(search: string): boolean {
+  return new URLSearchParams(search).get('agent') === '1'
+}
+
+/**
  * Whether an `?autopilot=1` run loops. Looping is opt-in via `?loop=1`, so a plain `?autopilot=1`
  * stays a single recorded clear on its results screen; add `loop=1` to watch the level clear over and
  * over. A run without the autopilot never loops, so `loop` on its own turns nothing on.
