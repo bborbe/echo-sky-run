@@ -8,8 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_1_3_COLS, LEVEL_1_3_GROUND, LEVEL_1_3_SEGMENTS, LEVEL_1_3_SECTION_BOUNDS } from './level1-3.level.ts'
 import { LEVEL_ROWS } from './level1-3.level.ts'
-import { findTile, isSolid, parseLevel, SPAWN, tileAt } from '../physics/tilemap.ts'
-import { TILE } from '../physics/constants.ts'
+import { isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
 import { heightDeltas, ideaReport, longestRepeat } from '../toolkit/variety.ts'
 
 const IDEAS = ideaReport(LEVEL_1_3_SEGMENTS, 100, 'drop-in')
