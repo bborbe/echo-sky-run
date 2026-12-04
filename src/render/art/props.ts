@@ -411,12 +411,15 @@ const WINDMILL_ART_PX = 144
 const WINDMILL_ART_RADIUS = 64
 /**
  * Frames per quarter turn. The wheel has four-fold symmetry, so a quarter turn is the whole
- * animation; fifteen frames are 6° apart, and at one turn per 5 s each is held exactly five steps.
+ * animation, and it is drawn once per simulation step: 75 frames, 1.2° apart, at one turn per 5 s.
+ * Fewer frames stutter against the treads, which move every step — at 15 frames the sails ticked at
+ * 12 fps under treads moving at 60 (operator, 2026-12-04: "looks a bit stuttering"). The test pins
+ * this to `WINDMILL_CYCLE_F / 4`, so a change of turn speed cannot bring the stutter back.
  */
-export const WINDMILL_SPIN_FRAMES = 15
+export const WINDMILL_SPIN_FRAMES = 75
 
 /**
- * The wind wheel, `step` fifteenths of a quarter turn round: a brass hub, four pale cloth sails on
+ * The wind wheel, `step` simulation steps into a quarter turn: a brass hub, four pale cloth sails on
  * wooden spars, and a brass rim.
  *
  * The wheel is scenery. Nothing on it is stood on and nothing on it hurts, so it is drawn pale and
