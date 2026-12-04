@@ -14,7 +14,7 @@ import {
   STEAM_TURTLE_H,
   STEAM_TURTLE_W,
 } from '../../game/enemies.ts'
-import { PISTON_H, PISTON_W, WINDMILL_RADIUS, WINDMILL_TREAD_W } from '../../game/props.ts'
+import { PISTON_H, PISTON_W, WINDMILL_CYCLE_F, WINDMILL_RADIUS, WINDMILL_TREAD_W } from '../../game/props.ts'
 import { SMALL_H, SMALL_W, SUPER_H, SUPER_W } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { CATALOGUE, animation } from './catalogue.ts'
@@ -209,6 +209,9 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
       expect(maskSize(frame)).toEqual({ w: 144, h: 144 })
     }
     expect(maskSize(animation('windmill-tread').frames[0]).w).toBe(WINDMILL_TREAD_W)
+    // One drawn frame per simulation step of the quarter turn, so the sails turn as smoothly as the
+    // treads they carry.
+    expect(animation('windmill-spin').frames).toHaveLength(WINDMILL_CYCLE_F / 4)
   })
 
   it('never draws a hazard frame smaller than its hitbox', () => {
