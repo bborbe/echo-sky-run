@@ -47,14 +47,19 @@ describe('power-up utility (check O)', () => {
     expect(classifyPowerUps([10], null, []).earned).toEqual([10])
   })
 
-  it('fails a level whose power-up sits after the checkpoint with no enemy between', () => {
-    // The checkpoint makes Pip Super, so the `?` at column 12 grants nothing.
-    expect(powerUpReport(parseLevel(tinyLevel(8, 12))).dead).toEqual([12])
+  it('fails a level whose power-up sits after the midpoint flag with no enemy between', () => {
+    // The midpoint flag (column 12 of 24) makes Pip Super, so the `?` at column 16 grants nothing.
+    expect(powerUpReport(parseLevel(tinyLevel(12, 16))).dead).toEqual([16])
   })
 
-  it('passes a corrected layout that moves the power-up before the checkpoint', () => {
+  it('passes a corrected layout that moves the power-up before the midpoint flag', () => {
     // Reaching column 4 while still Small, the `?` grants Super — the layout criterion 14 rewards.
-    expect(powerUpReport(parseLevel(tinyLevel(8, 4))).earned).toEqual([4])
+    expect(powerUpReport(parseLevel(tinyLevel(12, 4))).earned).toEqual([4])
+  })
+
+  it('earns a power-up after an early respawn point, which grants no Super', () => {
+    // A `C` before the midpoint is a pure respawn: Pip passes it Small, so the `?` still matters.
+    expect(powerUpReport(parseLevel(tinyLevel(4, 16))).earned).toEqual([16])
   })
 
   it("reads every `?` block column from a level's grid", () => {

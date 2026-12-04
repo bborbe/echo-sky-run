@@ -1,4 +1,4 @@
-.PHONY: install run test test-unit test-all build e2e shots solve level-check rate
+.PHONY: install run test test-unit test-all build e2e shots solve level-check rate record
 
 node_modules: package.json package-lock.json
 	npm install
@@ -47,6 +47,13 @@ shots: node_modules
 # solver in the default suite gets deleted the first time it is slow. Runs the slow tier only.
 solve: node_modules
 	npm run test:slow
+
+# Re-record a level's golden replay (`src/levels/level<id>.replay.ts`) from the autopilot's own input
+# stream on the enemy-free map. Run it after an intended physics or geometry change and review the
+# fixture diff. Usage: make record LEVEL=1-2
+record: node_modules
+	@test -n "$(LEVEL)" || { echo "usage: make record LEVEL=<id>  (e.g. LEVEL=1-2)"; exit 2; }
+	node --experimental-strip-types src/levels/record-cli.ts $(LEVEL)
 
 # One report per level, read against the level's spec (src/levels/<id>.spec.ts): structure, reachability,
 # the no-Echo result, each Echo beat, each forbidden solution and the Echo timing margin (check M).

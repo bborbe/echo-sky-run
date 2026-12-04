@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest'
+import { createSim, stepSim } from '../game/sim.ts'
+import { parseLevel } from '../physics/tilemap.ts'
+import { LEVEL_1_2_PROFILE } from './level1-2.route.ts'
+import { LEVEL_1_2_REPLAY } from './level1-2.replay.ts'
+import { enemyFreeRows, recordLevelRun } from './record.ts'
+import { decodeInputs } from './replay-format.ts'
+
+/** The same enemy-free map the recorder and the level's own tests use. */
+const MAP = parseLevel(enemyFreeRows(LEVEL_1_2_PROFILE.rows))
+
+/**
+ * The golden replay. A recorded 1-2 run, frozen as data, must replay to the same frame-exact finish.
+ * Any change to gravity, jump height, friction, collision, the Echo, a prop or the level geometry
+ * moves a frame count or a coordinate here — which is exactly the regression this catches. When a
+ * physics or level change is intended, re-record (`make record LEVEL=1-2`) and review the fixture diff.
+ */
+describe('golden replay of level 1-2', () => {
+  it('replays the recorded run to the same frame-exact finish', () => {
+    const inputs = decodeInputs(LEVEL_1_2_REPLAY.inputs)
+    expect(inputs, 'the encoded run must expand to the recorded frame count').toHaveLength(
+      LEVEL_1_2_REPLAY.frames,
+    )
+
+    const sim = createSim(MAP)
+    for (const input of inputs) stepSim(sim, input)
+
+    expect(sim.goalReached).toBe(true)
+    expect(sim.frames).toBe(LEVEL_1_2_REPLAY.frames)
+    expect(sim.deaths).toBe(LEVEL_1_2_REPLAY.finish.deaths)
+    expect(sim.score).toBe(LEVEL_1_2_REPLAY.finish.score)
+    // Frame-exact, not approximately: a tolerance here would hide the drift the fixture exists for.
+    expect(sim.player.x).toBe(LEVEL_1_2_REPLAY.finish.x)
+    expect(sim.player.y).toBe(LEVEL_1_2_REPLAY.finish.y)
+    expect(sim.player.vx).toBe(LEVEL_1_2_REPLAY.finish.vx)
+    expect(sim.player.vy).toBe(LEVEL_1_2_REPLAY.finish.vy)
+  })
+
+  it('is reproducible: a second replay lands on the same frame', () => {
+    const inputs = decodeInputs(LEVEL_1_2_REPLAY.inputs)
+    const first = createSim(MAP)
+    for (const input of inputs) stepSim(first, input)
+    const second = createSim(MAP)
+    for (const input of inputs) stepSim(second, input)
+
+    expect(second.frames).toBe(first.frames)
+    expect(second.player.x).toBe(first.player.x)
+    expect(second.player.y).toBe(first.player.y)
+  })
+
+  it('fails when a single input frame is altered', () => {
+    const inputs = decodeInputs(LEVEL_1_2_REPLAY.inputs)
+    // One frame only, the run's first jump press: the bot holds the jump key for most of the run, so
+    // an airborne frame absorbs a change — the press that starts a jump does not.
+    const press = inputs.findIndex((input) => input.jumpPressed)
+    expect(press).toBeGreaterThanOrEqual(0)
+    const altered = inputs.map((input, index) => (index === press ? { ...input, jumpPressed: false } : input))
+    expect(altered).toHaveLength(inputs.length)
+
+    const sim = createSim(MAP)
+    for (const input of altered) stepSim(sim, input)
+
+    const moved =
+      sim.goalReached !== true ||
+      sim.player.x !== LEVEL_1_2_REPLAY.finish.x ||
+      sim.player.y !== LEVEL_1_2_REPLAY.finish.y ||
+      sim.player.vx !== LEVEL_1_2_REPLAY.finish.vx ||
+      sim.player.vy !== LEVEL_1_2_REPLAY.finish.vy
+    expect(moved, 'one altered input frame must move the run').toBe(true)
+  })
+
+  it('is what the recorder emits — the fixture is regenerable, not hand-written', () => {
+    // The recorder plays the autopilot's own stream on the enemy-free map and re-derives the finish
+    // through `recordRun`, so this compares the fixture with a fresh recording of the same level.
+    expect(recordLevelRun(LEVEL_1_2_PROFILE)).toEqual(LEVEL_1_2_REPLAY)
+  })
+})

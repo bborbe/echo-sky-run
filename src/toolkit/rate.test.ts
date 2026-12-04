@@ -113,11 +113,11 @@ describe('the level rater scores against the rating guide', () => {
     expect(score(scoreLevel(PERFECT), 10)).toBe(5)
   })
 
-  it('caps checkpoints at 3 when one checkpoint cannot split the route into ≤ 30 s gaps', () => {
+  it('scores 3 with a ceiling of 5 when a real gap still exceeds 30 s — a respawn point inside it is a level edit', () => {
     const card = scoreLevel({ ...PERFECT, checkpoints: { ...PERFECT.checkpoints, gapSeconds: [40, 35] } })
     const c3 = card.criteria.find((c) => c.id === 3)
     expect(c3?.score).toBe(3)
-    expect(c3?.ceiling).toBe(3)
+    expect(c3?.ceiling).toBe(5)
   })
 
   it('targets the largest weight × (ceiling − score), and nothing when every criterion is at its ceiling', () => {

@@ -1272,6 +1272,7 @@ function frame(now: number): void {
     invuln: sim.invuln,
     checkpointClaimed:
       sim.checkpoint !== null && sim.respawn.x === sim.checkpoint.x && sim.respawn.y === sim.checkpoint.y,
+    respawnX: sim.respawn.x,
     pose: animator.pose,
     poseFrame: animator.frame,
     facing: animator.facing,

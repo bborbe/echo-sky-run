@@ -14,6 +14,7 @@ import type { LevelSpec } from '../toolkit/level-spec.ts'
 import type { GroundRun, LabelledSegment } from '../toolkit/variety.ts'
 import type { SimInput } from '../game/sim.ts'
 import { decodeInputs } from './replay-format.ts'
+import { enemyFreeRows } from './record.ts'
 import type { LevelRole } from './catalogue.ts'
 
 import { LEVEL_META as META_1_1 } from './level1-1.level.ts'
@@ -24,6 +25,7 @@ import { LEVEL_1_1_SPEC } from './level1-1.spec.ts'
 
 import { LEVEL_META as META_1_2, LEVEL_1_2_GROUND, LEVEL_1_2_SEGMENTS } from './level1-2.level.ts'
 import { LEVEL_1_2_PROFILE, runLevel12FastRoute } from './level1-2.route.ts'
+import { LEVEL_1_2_REPLAY } from './level1-2.replay.ts'
 import { LEVEL_1_2_SPEC } from './level1-2.spec.ts'
 
 import { LEVEL_META as META_1_3, LEVEL_1_3_GROUND, LEVEL_1_3_SEGMENTS } from './level1-3.level.ts'
@@ -32,6 +34,7 @@ import { LEVEL_1_3_SPEC } from './level1-3.spec.ts'
 import { inNiche, reachableNicheColumns } from './level1-3.niche.ts'
 
 import { LEVEL_META as META_1_4, LEVEL_ROWS as ROWS_1_4 } from './level1-4.level.ts'
+import { LEVEL_1_4_REPLAY } from './level1-4.replay.ts'
 
 /** A scripted no-Echo probe: one instrument's answer to "does this Echo beat need the Echo". */
 export interface EchoProbe {
@@ -51,6 +54,9 @@ export interface GoldenReplay {
   readonly finishY: number
   readonly finishVx: number
   readonly finishVy: number
+  /** The run's score and death tally at the finish — a replay that clears differently is not the run. */
+  readonly score: number
+  readonly deaths: number
 }
 
 export interface RatingInputs {
@@ -88,13 +94,15 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
     profile: LEVEL_1_1_PROFILE,
     spec: LEVEL_1_1_SPEC,
     replay: {
-      rows: LEVEL_1_1_PROFILE.rows.map((row) => row.replace(/[gt?]/g, '.')),
+      rows: enemyFreeRows(LEVEL_1_1_PROFILE.rows),
       inputs: decodeInputs(LEVEL_1_1_REPLAY.inputs),
       frames: LEVEL_1_1_REPLAY.frames,
       finishX: LEVEL_1_1_REPLAY.finish.x,
       finishY: LEVEL_1_1_REPLAY.finish.y,
       finishVx: LEVEL_1_1_REPLAY.finish.vx,
       finishVy: LEVEL_1_1_REPLAY.finish.vy,
+      score: LEVEL_1_1_REPLAY.finish.score,
+      deaths: LEVEL_1_1_REPLAY.finish.deaths,
     },
     fastRoute: runLevel11FastRoute,
     designerFrames: LEVEL_1_1_CASUAL_FRAMES,
@@ -106,6 +114,17 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
     role: META_1_2.role,
     profile: LEVEL_1_2_PROFILE,
     spec: LEVEL_1_2_SPEC,
+    replay: {
+      rows: enemyFreeRows(LEVEL_1_2_PROFILE.rows),
+      inputs: decodeInputs(LEVEL_1_2_REPLAY.inputs),
+      frames: LEVEL_1_2_REPLAY.frames,
+      finishX: LEVEL_1_2_REPLAY.finish.x,
+      finishY: LEVEL_1_2_REPLAY.finish.y,
+      finishVx: LEVEL_1_2_REPLAY.finish.vx,
+      finishVy: LEVEL_1_2_REPLAY.finish.vy,
+      score: LEVEL_1_2_REPLAY.finish.score,
+      deaths: LEVEL_1_2_REPLAY.finish.deaths,
+    },
     fastRoute: runLevel12FastRoute,
     ideas: { segments: LEVEL_1_2_SEGMENTS, ground: LEVEL_1_2_GROUND, firstThirdEndCol: 100, openerLabel: 'echo-door' },
   },
@@ -132,6 +151,17 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
     name: META_1_4.name,
     role: META_1_4.role,
     profile: PROFILE_1_4,
+    replay: {
+      rows: enemyFreeRows(PROFILE_1_4.rows),
+      inputs: decodeInputs(LEVEL_1_4_REPLAY.inputs),
+      frames: LEVEL_1_4_REPLAY.frames,
+      finishX: LEVEL_1_4_REPLAY.finish.x,
+      finishY: LEVEL_1_4_REPLAY.finish.y,
+      finishVx: LEVEL_1_4_REPLAY.finish.vx,
+      finishVy: LEVEL_1_4_REPLAY.finish.vy,
+      score: LEVEL_1_4_REPLAY.finish.score,
+      deaths: LEVEL_1_4_REPLAY.finish.deaths,
+    },
     echoProbes: [
       {
         source: 'chaser decoy — the autopilot with and without its decoy Echo on the populated level (one bot)',

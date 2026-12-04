@@ -103,6 +103,9 @@ export interface WorldState {
   /** Invincibility frames left: Pip blinks while it runs. */
   readonly invuln: number
   readonly checkpointClaimed: boolean
+  /** The last claimed respawn point's x — every flag at or left of it draws claimed, and a flag
+   * further right stays open until it is reached. */
+  readonly respawnX: number
   /** Pip's pose, from the shell's animator. */
   readonly pose: PipPose
   readonly poseFrame: number
@@ -227,7 +230,10 @@ const DRAW_HINT_STONE: PropPainter = (ctx, cell, frame) => {
 }
 
 const DRAW_CHECKPOINT: PropPainter = (ctx, cell, frame, state) => {
-  const img = frame(state.checkpointClaimed ? 'checkpoint-claimed' : 'checkpoint-open', cell.wave, 1)
+  // Per flag, not one shared bit: with several respawn points, claiming the early one must not make
+  // the midpoint flag look armed before it can respawn Pip.
+  const claimed = state.checkpointClaimed && cell.x <= state.respawnX
+  const img = frame(claimed ? 'checkpoint-claimed' : 'checkpoint-open', cell.wave, 1)
   ctx.drawImage(img, cell.x, cell.floor - img.height)
 }
 

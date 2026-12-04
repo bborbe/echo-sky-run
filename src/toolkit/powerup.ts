@@ -2,32 +2,34 @@
  * The measure behind [[Platformer Level Rating Guide]] criterion 14 (power-up utility): does each
  * power-up grant anything on the casual route?
  *
- * A Mushroom only buys anything while Pip is Small (`src/game/sim.ts:436`), and the checkpoint grants
- * Super to a Small Pip that touches its flag (`sim.ts:475`). So after the checkpoint Pip is Super, and
- * a `?` block there grants nothing — unless a hazard between the checkpoint and the block could have
- * taken the tier away first. Before the checkpoint the player may still be Small, so a block there is
- * earned.
+ * A Mushroom only buys anything while Pip is Small (`src/game/sim.ts`), and the level's **midpoint
+ * flag** — the first checkpoint at or past the level's midpoint — grants Super to a Small Pip that
+ * touches it. So after that flag Pip is Super, and a `?` block there grants nothing unless a hazard
+ * between could have taken the tier away first. Before it the player may still be Small, so a block
+ * there is earned. An earlier respawn point is a pure respawn: it never grants Super, so a block
+ * after one is still earned.
  *
- * Read off the level's own tile grid — the checkpoint column, the `?` columns and the hazard columns —
- * so the measure is deterministic and cheap, like the rest of the toolkit. Pure and DOM-free.
+ * Read off the level's own tile grid — the Super-granting checkpoint column, the `?` columns and the
+ * hazard columns — so the measure is deterministic and cheap, like the rest of the toolkit. Pure and
+ * DOM-free.
  */
 
 import { tileAt, type TileMap } from '../physics/tilemap.ts'
 
 /** The `?` tile that spawns a Mushroom. */
 const POWER_UP_TILE = '?'
-/** The checkpoint tile. The engine honours only the first one it finds. */
+/** The checkpoint tile. Only the midpoint flag grants Super; see `superCheckpointColumn`. */
 const CHECKPOINT_TILE = 'C'
 /** Every tile that can take a Super Pip down to Small — the hazards a hit can come from. */
 const HAZARD_TILES = new Set(['g', 't', 'b', 'w', 'r'])
 
 /** What a level's power-ups do on the casual route. */
 export interface PowerUpReport {
-  /** After the checkpoint with no hazard between — always grants nothing. */
+  /** After the midpoint flag with no hazard between — always grants nothing. */
   readonly dead: readonly number[]
-  /** After the checkpoint with a hazard between — earned only on a hit. */
+  /** After the midpoint flag with a hazard between — earned only on a hit. */
   readonly marginal: readonly number[]
-  /** Before the checkpoint — the player may still be Small, so it grants Super. */
+  /** Before the midpoint flag — the player may still be Small, so it grants Super. */
   readonly earned: readonly number[]
 }
 
@@ -55,9 +57,16 @@ export function hazardColumns(map: TileMap): number[] {
   return columnsOf(map, (ch) => HAZARD_TILES.has(ch))
 }
 
-/** The column of the first checkpoint, or null. The engine honours only the first `C`. */
-export function checkpointColumn(map: TileMap): number | null {
+/**
+ * The column of the checkpoint that grants Super: the first `C` at or past the level's midpoint, or
+ * null when the level has none there. Earlier respawn points are pure respawns — the engine grants
+ * Super only at the midpoint flag (`src/game/sim.ts`, `superCheckpoint`) — so a `?` after one is
+ * still earned.
+ */
+export function superCheckpointColumn(map: TileMap): number | null {
+  const midpoint = map.cols / 2
   for (let col = 0; col < map.cols; col++) {
+    if (col < midpoint) continue
     for (let row = 0; row < map.rows; row++) {
       if (tileAt(map, col, row) === CHECKPOINT_TILE) return col
     }
@@ -66,8 +75,8 @@ export function checkpointColumn(map: TileMap): number | null {
 }
 
 /**
- * Classify each power-up by where it sits relative to the checkpoint. Pure, so the known-positive
- * control can drive it without a level.
+ * Classify each power-up by where it sits relative to the Super-granting checkpoint. Pure, so the
+ * known-positive control can drive it without a level.
  */
 export function classifyPowerUps(
   powerUps: readonly number[],
@@ -91,5 +100,5 @@ export function classifyPowerUps(
 
 /** Read a level's power-up utility: which `?` blocks grant nothing, only on a hit, or Super. */
 export function powerUpReport(map: TileMap): PowerUpReport {
-  return classifyPowerUps(powerUpColumns(map), checkpointColumn(map), hazardColumns(map))
+  return classifyPowerUps(powerUpColumns(map), superCheckpointColumn(map), hazardColumns(map))
 }

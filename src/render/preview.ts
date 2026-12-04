@@ -63,6 +63,7 @@ export function previewSource(level: LevelEntry): PreviewSource {
     power: sim.power,
     invuln: 0,
     checkpointClaimed: false,
+    respawnX: 0,
     pose: 'idle',
     poseFrame: 0,
     facing: 1,
