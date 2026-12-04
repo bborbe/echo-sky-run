@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_ROWS, LEVEL_1_4_PATH_PX } from './level1-4.level.ts'
-import { runAutopilot } from '../toolkit/autopilot.ts'
+import { LEVEL_ROWS, LEVEL_1_4_PATH_PX, LEVEL_1_4_SHELF } from './level1-4.level.ts'
+import { autopilotDecision, chaserBehind, runAutopilot } from '../toolkit/autopilot.ts'
 import { blindJumps, unseenFalls } from '../toolkit/blind-jump.ts'
 import { fuzzLevel } from '../toolkit/fuzz.ts'
 import { checkpointReport } from '../toolkit/checkpoints.ts'
 import { jitterClear } from '../toolkit/jitter.ts'
 import { type LevelToolkitProfile } from '../toolkit/level.ts'
+import { createSim, stepSim } from '../game/sim.ts'
+import { parseLevel } from '../physics/tilemap.ts'
 import { logicalViewWidth } from '../render/camera.ts'
 import { TILE, WALK_MAX } from '../physics/constants.ts'
 
@@ -54,6 +56,42 @@ describe('level 1-4 passes the level toolkit', () => {
     console.log('1-4 jitter', JSON.stringify(report))
     expect(report.passes).toBe(true)
     expect(report.perturbationReal).toBe(true)
+  })
+
+  it('never reads the caged intro bot as a tail', () => {
+    // On every frame the tail test fires, remove the shelf-lane bot and re-read: if it still fires,
+    // the floor gauntlet bot is the trigger and the caged bot is not. A cage that leaked into the
+    // read would spend the Echo early and show up here.
+    const sim = createSim(parseLevel(LEVEL_ROWS))
+    let echoUsed = false
+    let fired = 0
+    let cagedTriggered = 0
+    for (let frame = 0; frame < 3000; frame++) {
+      const decision = autopilotDecision(sim, null, echoUsed)
+      echoUsed = decision.echoUsed
+      stepSim(sim, {
+        left: false,
+        right: decision.right,
+        jump: true,
+        jumpPressed: decision.jumpPressed,
+        sprint: true,
+        echoPressed: decision.echoPressed,
+      })
+      if (chaserBehind(sim)) {
+        fired += 1
+        const all = sim.enemies.enemies
+        sim.enemies.enemies = all.filter(
+          (enemy) => !(enemy.kind === 'chaser-bot' && enemy.y < LEVEL_1_4_SHELF.row * TILE),
+        )
+        const stillBehind = chaserBehind(sim)
+        sim.enemies.enemies = all
+        if (!stillBehind) cagedTriggered += 1
+      }
+      if (sim.goalReached || sim.deaths > 0) break
+    }
+    console.log('1-4 caged-bot reads', JSON.stringify({ fired, cagedTriggered }))
+    expect(fired).toBeGreaterThan(0)
+    expect(cagedTriggered).toBe(0)
   })
 
   it('walks a path that estimates inside the 60-120 s band', () => {
