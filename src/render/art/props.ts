@@ -1,6 +1,6 @@
 // Tile-sized props: the ? block, the Mushroom, the flags and the Echo sign. All 16 px wide.
 
-import type { Keys, Mask } from './mask.ts'
+import { outlined, type Keys, type Mask } from './mask.ts'
 
 export const BLOCK_KEYS: Keys = {
   o: 'outline',
@@ -396,58 +396,73 @@ export const PISTON_EXTENDED: Mask = pistonMask(36, 12)
 
 export const WINDMILL_KEYS: Keys = {
   o: 'outline',
-  s: 'steelDeep',
-  S: 'steel',
+  s: 'steel',
+  d: 'steelDeep',
+  l: 'steelLight',
+  c: 'copper',
+  r: 'brassDark',
   b: 'copperDark',
-  c: 'copperDark',
+  h: 'brass',
+  H: 'brassLight',
 }
+
+/** The drawn wheel: 72×72, so the 64 px blade sweep is 89 % of it (the spec § 4 forgiveness band). */
+const WINDMILL_ART_PX = 72
+/**
+ * Frames per quarter turn. The wheel has four-fold symmetry, so a quarter turn is the whole
+ * animation; nine frames are 10° apart, and at one turn per 3 s each is held exactly five steps.
+ */
+export const WINDMILL_SPIN_FRAMES = 9
 
 /**
- * A 54×54 windmill: a brass hub with four steel blades. The blades sit on the axes for one frame and
- * on the diagonals for the next, so the two frames read as a 45° turn of the same wheel.
+ * A 72×72 wind wheel, `step` tenths of a quarter turn round: a brass hub, four steel sails that widen
+ * toward a copper tip, and a thin brass rim.
+ *
+ * Every part answers something the sim does. A sail is the shape of the hazard wedge — 16 px across
+ * at the tip, where `WINDMILL_BLADE_HALF_ANGLE` puts the wedge 16.5 px wide — so the steel a player
+ * sees is the steel that kills. The hub is the 16 px block that is solid ground. The rim marks the
+ * disc the blades sweep and keeps every frame the same 72 px across: a bare four-sail wheel is only
+ * 51 px wide on its diagonal, narrower than its own hitbox.
+ *
+ * The angle runs the way `windmillAngle` does — atan2 with y down, so clockwise on screen — which is
+ * what lets nine frames show the direction the old axis/diagonal pair could not.
  */
-function windmillMask(diagonal: boolean): Mask {
-  const N = 54
-  const c = 26
-  const grid: string[][] = Array.from({ length: N }, () => Array<string>(N).fill('.'))
-  const put = (x: number, y: number, ch: string): void => {
-    if (x >= 0 && x < N && y >= 0 && y < N) grid[y][x] = ch
-  }
-  const dirs = diagonal
-    ? [
-        [1, 1],
-        [1, -1],
-        [-1, 1],
-        [-1, -1],
-      ]
-    : [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ]
-  // Seven pixels across each blade: the SC4 readability probe averages the sprite's whole 54×54 box,
-  // so a hairline wheel sits close to the background however dark its few pixels are. Each step
-  // stamps a square rather than a perpendicular stroke, so the blade has interior pixels — a
-  // one-pixel-thin diagonal is all boundary, and the outline pass would recolour every blade pixel.
-  const halfWidth = 3
-  for (const [dx, dy] of dirs) {
-    for (let r = 5; r <= c + 1; r++) {
-      const x = c + dx * r
-      const y = c + dy * r
-      for (let oy = -halfWidth; oy <= halfWidth; oy++) {
-        for (let ox = -halfWidth; ox <= halfWidth; ox++) put(x + ox, y + oy, 's')
+function windmillMask(step: number): Mask {
+  const N = WINDMILL_ART_PX
+  const centre = N / 2
+  const theta = (step * Math.PI) / 2 / WINDMILL_SPIN_FRAMES
+  const quarter = Math.PI / 2
+  const rows: string[] = []
+  for (let py = 0; py < N; py++) {
+    let row = ''
+    for (let px = 0; px < N; px++) {
+      const dx = px + 0.5 - centre
+      const dy = py + 0.5 - centre
+      const r = Math.hypot(dx, dy)
+      // The pixel's angle from the nearest sail's axis, in [-45°, 45°).
+      const rel = Math.atan2(dy, dx) - theta
+      const phi = ((((rel + quarter / 2) % quarter) + quarter) % quarter) - quarter / 2
+      const along = r * Math.cos(phi)
+      const across = Math.abs(r * Math.sin(phi))
+
+      let ch = '.'
+      if (r >= 32.5 && r <= 36) ch = 'r'
+      if (along >= 6 && along <= 35 && across <= 1.2) ch = 'd'
+      if (along >= 12 && along <= 34.5) {
+        const halfWidth = 2.5 + ((along - 12) * 5.5) / 22
+        if (across <= halfWidth) {
+          const rib = [16, 21, 26].some((at) => Math.abs(along - at) < 0.75)
+          ch = along >= 30.5 ? 'c' : across <= 1.2 ? 'd' : rib ? 'l' : 's'
+        }
       }
+      if (r <= 8) ch = r <= 2 ? 'H' : r <= 5.5 ? 'h' : 'b'
+      row += ch
     }
+    rows.push(row)
   }
-  for (let y = c - 5; y <= c + 5; y++) {
-    for (let x = c - 5; x <= c + 5; x++) {
-      const edge = x === c - 5 || x === c + 5 || y === c - 5 || y === c + 5
-      put(x, y, edge ? 'c' : 'b')
-    }
-  }
-  put(c, c, 'S')
-  return grid.map((row) => row.join(''))
+  return outlined(rows)
 }
 
-export const WINDMILL_SPIN: readonly Mask[] = [windmillMask(false), windmillMask(true)]
+export const WINDMILL_SPIN: readonly Mask[] = Array.from({ length: WINDMILL_SPIN_FRAMES }, (_, step) =>
+  windmillMask(step),
+)

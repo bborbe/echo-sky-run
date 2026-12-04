@@ -15,8 +15,8 @@ const STILL: SimInput = {
 }
 
 /**
- * A windmill at row 6, col 8 → centre (152, 88), hub 16×16 at 144..160 × 80..96. A blade reaches
- * 24 px from the centre and the wheel turns 2° per frame, so frame 0 lays a blade straight along
+ * A windmill at row 6, col 8 → centre (160, 80), hub 16×16 at 152..168 × 72..88. A blade reaches
+ * 32 px from the centre and the wheel turns 2° per frame, so frame 0 lays a blade straight along
  * +x and frame 15 (30°) leaves that spot between blades.
  */
 const WINDMILL_LEVEL = parseLevel([
@@ -33,8 +33,8 @@ const WINDMILL_LEVEL = parseLevel([
 ])
 
 /** Pip's box centre, 16 px right of the wheel's centre: on the +x blade at frame 0, clear at frame 15. */
-const ON_BLADE_X = 168
-const ON_BLADE_Y = 88
+const ON_BLADE_X = 176
+const ON_BLADE_Y = 80
 
 /** A sim with Pip's box centred on the blade spot, stepping next on `frame`. */
 function playerOnBlade(frame: number, tier: 'small' | 'super' = 'small') {

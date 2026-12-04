@@ -16,7 +16,7 @@ const STILL: SimInput = {
 
 const INVINCIBLE: Assists = { ...NO_ASSISTS, invincible: true }
 
-/** A windmill at row 6, col 8 — its +x blade lies at (168, 88) on frame 0. */
+/** A windmill at row 6, col 8 — its centre is (160, 80), so its +x blade lies at (176, 80) on frame 0. */
 const WINDMILL_LEVEL = parseLevel([
   '............',
   '............',
@@ -58,8 +58,8 @@ const ENEMY_LEVEL = parseLevel([
 function onBlade(frame: number, assists: Assists) {
   const sim = createSim(WINDMILL_LEVEL, assists)
   sim.frames = frame - 1
-  sim.player.x = 168 - PLAYER_W / 2
-  sim.player.y = 88 - sim.player.h / 2
+  sim.player.x = 176 - PLAYER_W / 2
+  sim.player.y = 80 - sim.player.h / 2
   sim.player.vx = 0
   sim.player.vy = 0
   return sim
@@ -93,7 +93,7 @@ describe('the invincibility assist spares every hazard on the damage path', () =
     const spared = onBlade(0, INVINCIBLE)
     stepSim(spared, STILL)
     expect(spared.deaths).toBe(0)
-    expect(spared.player.x).toBe(168 - PLAYER_W / 2)
+    expect(spared.player.x).toBe(176 - PLAYER_W / 2)
 
     const control = onBlade(0, NO_ASSISTS)
     stepSim(control, STILL)

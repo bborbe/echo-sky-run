@@ -338,9 +338,11 @@ function buildRows(): readonly string[] {
   // The windmill on the mill wall, not the balcony: its hub is solid ground and its four blades kill
   // on contact, so it is a jump-over gate and belongs on the beat that exists to be a test. The
   // balcony keeps the checkpoint as pure rest and landmark. Column 159 is the wall's entry, one tile
-  // past the kerb at 158 — the step up launches the player over the wheel — and it is the only
-  // column on the wall where all three autopilot routes clear (sprint 1637, fast 1922, no-sprint
-  // 2099 f).
+  // past the kerb at 158 — the step up launches the player over the wheel, and the kerb stops a
+  // player who walks in without jumping short of the blades. The wheel is 64 px (four tiles): a full
+  // held jump from before the kerb clears it at 88 % of its phases, so the turn matters a little and
+  // never demands a frame. Column 159 is the kerb-side column where all three autopilot routes clear
+  // at their pinned frames (sprint 1637, fast 1922, no-sprint 2099 f).
   put(grid, terraceFirstCol(10) + 14, terraceFloorRow(10) - 1, 'm')
 
   // The spawn, the checkpoint and the goal.

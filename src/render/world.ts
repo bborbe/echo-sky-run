@@ -50,6 +50,7 @@ import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRi
 import type { Keys, Mask } from './art/mask.ts'
 import { INK, type InkName } from './art/palette.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
+import { WINDMILL_SPIN_FRAMES } from './art/props.ts'
 import { tileMask, tileShape } from './art/tiles.ts'
 import { bake, paint, type Baked } from './atlas.ts'
 import { spriteOrigin } from './anchor.ts'
@@ -327,8 +328,9 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
 const DRAW_WINDMILL: PropPainter = (ctx, cell, frame, state) => {
   const prop = propAt(state, cell)
   if (prop === undefined) return
-  // The art ships two frames per half turn, so the angle picks the nearer one.
-  const index = Math.floor(windmillAngle(prop, state.frames) / (Math.PI / 4))
+  // The art ships a quarter turn in `WINDMILL_SPIN_FRAMES` steps, so the angle picks the nearest
+  // one: rounding rather than flooring keeps the drawn sail within half a step of the hazard wedge.
+  const index = Math.round(windmillAngle(prop, state.frames) / (Math.PI / 2 / WINDMILL_SPIN_FRAMES))
   const img = frame('windmill-spin', index, 1)
   ctx.drawImage(
     img,
