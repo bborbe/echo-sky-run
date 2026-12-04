@@ -301,9 +301,9 @@ const DRAW_SECRET_SWITCH: PropPainter = (ctx, cell, frame) => {
 }
 
 /**
- * A piston: its body stands on the cell's floor, and the rod reaches up by the frame's extension.
- * Both come from the sim's own prop and the sim's own frame count, so the rod a player sees is the
- * extension `pistonSolid` tests rather than a second animation clock.
+ * A piston: its body rides up with the frame's extension, and the rod is the shaft from the body's
+ * bottom down to the cell's floor. Both come from the sim's own prop and the sim's own frame count,
+ * so the body a player sees is the box `pistonBox` collides with rather than a second animation clock.
  */
 const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
   const prop = propAt(state, cell)
@@ -311,15 +311,16 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
 
   const body = frame('piston-retracted', 0, 1)
   const origin = spriteOrigin(prop, body.width, body.height)
-  ctx.drawImage(body, origin.x, origin.y)
-
   const extension = pistonExtension(prop, state.frames)
+  const bodyY = origin.y - extension
+  ctx.drawImage(body, origin.x, bodyY)
+
   if (extension <= 0.5) return
-  // The rod is the extended sprite's top rows, stretched to the frame's extension: the art ships one
-  // rod height, and the sim's travel is 48 px.
+  // The rod is the extended sprite's top rows, stretched from the body's bottom to the floor: the art
+  // ships one rod height, and the sim's travel is 48 px.
   const extended = frame('piston-extended', 0, 1)
   const rodH = extended.height - body.height
-  ctx.drawImage(extended, 0, 0, extended.width, rodH, origin.x, origin.y - extension, extended.width, extension)
+  ctx.drawImage(extended, 0, 0, extended.width, rodH, origin.x, bodyY + body.height, extended.width, extension)
 }
 
 /** One shared box for the painter's tread read: filled per tread, drawn, never retained. */
