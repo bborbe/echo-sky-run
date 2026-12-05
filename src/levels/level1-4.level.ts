@@ -47,6 +47,16 @@ function put(grid: string[][], col: number, row: number, ch: string): void {
 export const LEVEL_1_4_BOT_COL = 10
 export const LEVEL_1_4_PISTONS = [16, 28] as const
 export const LEVEL_1_4_GAP = { firstCol: 32, lastCol: 34 } as const
+/**
+ * The back-half Chaser-Bot, on the floor under the second catwalk (cols 152–196) so the high line is a
+ * route that bypasses it. It is a bot the autopilot outruns — no piston wait is placed near it, so the
+ * sprint carries Pip clear and the run never needs a second decoy.
+ */
+export const LEVEL_1_4_BACK_BOT_COL = 178
+/** The back half's second encounter, past the bot: a floor Gear-Goomba at 240. */
+export const LEVEL_1_4_BACK_WALKER_COL = 240
+/** The reward on the first catwalk's upper tier, so taking the high line pays. */
+export const LEVEL_1_4_CATWALK_REWARD_COL = 66
 /** The one-way catwalk tiers above the body. */
 export const LEVEL_1_4_CATWALK = [
   { firstCol: 56, lastCol: 96 },
@@ -113,10 +123,16 @@ function buildRows(): readonly string[] {
   }
   put(grid, 76, CATWALK_ROW - 1, 'g')
   put(grid, 174, CATWALK_ROW - 1, 'b')
+  // The first catwalk's reward: a ? block above its tier, so taking the high line pays. The floor has
+  // no reachable block between col 124 and the goal, which is what makes this a route choice.
+  put(grid, LEVEL_1_4_CATWALK_REWARD_COL, CATWALK_ROW - 3, '?')
 
   // The pacing beats on the floor, clear of the catwalk edges so their jumps are not blind.
   put(grid, 110, FLOOR_ROW - 1, 'g')
   put(grid, 140, FLOOR_ROW - 1, 't')
+  // The back half's two encounters: the Chaser-Bot under the second catwalk, then a walker past it.
+  put(grid, LEVEL_1_4_BACK_BOT_COL, FLOOR_ROW - 1, 'r')
+  put(grid, LEVEL_1_4_BACK_WALKER_COL, FLOOR_ROW - 1, 'g')
   // The ? sits before the checkpoint, where Pip may still be Small, with the Steam-Turtle after it, so
   // the Mushroom it drops protects against that turtle. At col 210 it came after the checkpoint (which
   // already grants Super) and paid out only after a hit (check O: marginal).
