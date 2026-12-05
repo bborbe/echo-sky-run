@@ -70,6 +70,7 @@ import {
   pistonCrushing,
   pistonSolid,
   windmillTreadBox,
+  PISTON_EXTEND_PX,
   WINDMILL_TREADS,
   type BoxOut,
   type PropField,
@@ -485,7 +486,15 @@ function treadUnderfoot(sim: SimState): number {
   return -1
 }
 
-/** True when the player is inside a piston that is extending — the spec's crush on contact. */
+/** Scratch probe for the ceiling test, filled in place so the step still allocates nothing. */
+const CRUSH_PROBE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
+
+/**
+ * True when the player is squeezed between an extending piston and solid geometry. Overlapping an
+ * extending piston is not enough on its own: the piston only travels upward, so a side or top touch
+ * in open air merely brushes him and he walks or rides free. The crush needs a pin — the player
+ * inside the piston's column, with solid geometry above his head within the piston's reach.
+ */
 function crushedByPiston(sim: SimState): boolean {
   const props = sim.props.props
   const player = playerBox(sim.player)
@@ -493,7 +502,32 @@ function crushedByPiston(sim: SimState): boolean {
     const p = props[i]
     if (p.kind !== 'piston') continue
     if (!pistonCrushing(p, sim.frames)) continue
-    if (boxesOverlap(player, pistonBox(p, sim.frames, sim.propScratch[i]))) return true
+    const box = pistonBox(p, sim.frames, sim.propScratch[i])
+    if (!boxesOverlap(player, box)) continue
+    if (!insidePistonColumn(player, box)) continue
+    if (!solidAbove(sim, player)) continue
+    return true
+  }
+  return false
+}
+
+/** True when the player's horizontal centre lies inside the piston box's span. */
+function insidePistonColumn(player: Box, box: Box): boolean {
+  const centre = player.x + player.w / 2
+  return centre > box.x && centre < box.x + box.w
+}
+
+/** True when solid geometry sits above the player's head within the piston's extension travel. */
+function solidAbove(sim: SimState, player: Box): boolean {
+  const y = player.y - PISTON_EXTEND_PX
+  if (y < 0) return false
+  CRUSH_PROBE.x = player.x
+  CRUSH_PROBE.y = y
+  CRUSH_PROBE.w = player.w
+  CRUSH_PROBE.h = PISTON_EXTEND_PX
+  if (overlapsSolid(CRUSH_PROBE, sim.map)) return true
+  for (let i = 0; i < sim.solidBoxes.length; i++) {
+    if (boxesOverlap(CRUSH_PROBE, sim.solidBoxes[i])) return true
   }
   return false
 }
