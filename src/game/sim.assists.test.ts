@@ -15,10 +15,14 @@ const STILL: SimInput = {
 
 const INVINCIBLE: Assists = { ...NO_ASSISTS, invincible: true }
 
-/** A piston at row 6, col 4 — crushing from frame 1 to 59 of its cycle. */
+/**
+ * A piston at row 6, col 4 — crushing from frame 1 to 59 of its cycle — under a solid ceiling at row
+ * 1, col 4. The ceiling is what makes the overlap a real crush: a piston in open air only brushes
+ * Pip, so a pin against solid geometry is required for the hazard.
+ */
 const PISTON_LEVEL = parseLevel([
   '............',
-  '............',
+  '....#.......',
   '............',
   '............',
   '............',
@@ -64,11 +68,11 @@ function enemyContact(assists: Assists): ReturnType<typeof createSim> {
 
 describe('the invincibility assist spares every hazard on the damage path', () => {
   it('a crushing piston: no death with the assist on, a death with it off', () => {
-    const spared = inPiston(1, INVINCIBLE)
+    const spared = inPiston(30,INVINCIBLE)
     stepSim(spared, STILL)
     expect(spared.deaths).toBe(0)
 
-    const control = inPiston(1, NO_ASSISTS)
+    const control = inPiston(30,NO_ASSISTS)
     stepSim(control, STILL)
     expect(control.deaths).toBe(1)
   })
@@ -85,7 +89,7 @@ describe('the invincibility assist spares every hazard on the damage path', () =
   })
 
   it('never drops a Super Pip to Small when on', () => {
-    const spared = inPiston(1, INVINCIBLE)
+    const spared = inPiston(30,INVINCIBLE)
     spared.power = 'super'
     stepSim(spared, STILL)
     expect(spared.power).toBe('super')

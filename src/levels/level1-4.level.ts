@@ -9,8 +9,8 @@
 // has vertical depth without a non-flat floor.
 //
 // The shelf IS in the autopilot's first jump arc, so the run is not the shelf-free one — measured:
-// 1668 f with the shelf and the cage, against 1668 f shelf-free, because the cage's right wall at col 3
-// caps the spawn jump and the route converges by the first piston. The intro room is
+// 1689 f with the shelf and the cage, because the cage's right wall at col 3 caps the spawn jump and
+// the route converges by the first piston. The intro room is
 // `test/test-decoy-intro.level.ts`, which rebuilds this geometry without a hazard and proves
 // `chaserBehind` stays false on every frame of its run.
 //
@@ -63,7 +63,7 @@ export const LEVEL_1_4_CATWALK = [
  * frame the bot is behind him has that wall between them, so `walledOff` excludes it.
  *
  * Measured (see `level1-4.toolkit.test.ts` and `test/decoy-intro.test.ts`): the level clears
- * 1668 f / 0 deaths with the decoy required (no-decoy dies at 143), the jitter passes, and the
+ * 1689 f / 0 deaths with the decoy required (no-decoy dies at 143), the jitter passes, and the
  * intro room's own run has `chaserBehind` false on every frame.
  */
 export const LEVEL_1_4_SHELF = { firstCol: 1, lastCol: 8, row: SHELF_ROW } as const

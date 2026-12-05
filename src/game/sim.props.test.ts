@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { PLAYER_W, TILE } from '../physics/constants.ts'
-import { parseLevel } from '../physics/tilemap.ts'
-import { pistonBox, pistonSolid, PISTON_CYCLE_F } from './props.ts'
+import { PLAYER_H, PLAYER_W, TILE } from '../physics/constants.ts'
+import { parseLevel, type TileMap } from '../physics/tilemap.ts'
+import type { Box } from '../physics/collision.ts'
+import { LEVEL_ROWS } from '../levels/level1-4.level.ts'
+import { pistonBox, pistonSolid, PISTON_CYCLE_F, PISTON_HALF_F } from './props.ts'
 import { createSim, stepSim, type SimInput } from './sim.ts'
 
 const STILL: SimInput = {
@@ -32,6 +34,42 @@ const PISTON_LEVEL = parseLevel([
   'S..........F',
   '############',
 ])
+
+/**
+ * The same room with a solid ceiling one tile above the piston's full extension: row 1, col 4. The
+ * extended box top is y = 32, flush with that tile's bottom, so a player inside the box has nowhere
+ * to go — the pin a crush needs.
+ */
+const PISTON_CEILING_LEVEL = parseLevel([
+  '............',
+  '....#.......',
+  '............',
+  '............',
+  '............',
+  '............',
+  '....p.......',
+  '............',
+  'S..........F',
+  '############',
+])
+
+/** Place Pip where `at` says, run one step, and return the deaths it added. */
+function deathsOnContact(
+  level: TileMap,
+  pistonIndex: number,
+  frame: number,
+  at: (box: Box) => { x: number; y: number },
+): number {
+  const sim = createSim(level)
+  sim.frames = frame - 1
+  const box = pistonBox(sim.props.props[pistonIndex], frame)
+  const place = at(box)
+  sim.player.x = place.x
+  sim.player.y = place.y
+  const deaths = sim.deaths
+  stepSim(sim, STILL)
+  return sim.deaths - deaths
+}
 
 /**
  * Run one step at `frame` with the player pressed against the piston box's left face and standing in
@@ -120,8 +158,8 @@ describe('a piston placed in a level is consumed by the simulation step', () => 
     }
   })
 
-  it('kills a player caught inside a crushing piston, through the real step', () => {
-    const sim = createSim(PISTON_LEVEL)
+  it('kills a player crushed between an extending piston and a ceiling, through the real step', () => {
+    const sim = createSim(PISTON_CEILING_LEVEL)
     sim.frames = 29 // the step advances to frame 30: extending, so crushing
     const piston = sim.props.props[0]
     const box = pistonBox(piston, 30)
@@ -134,6 +172,39 @@ describe('a piston placed in a level is consumed by the simulation step', () => 
     expect(sim.deaths).toBe(deaths + 1)
     expect(sim.player.x).toBe(sim.respawn.x)
     expect(sim.player.y).toBe(sim.respawn.y)
+  })
+
+  it('survives touching an extending piston in open air, at every frame of the extension', () => {
+    for (let frame = 1; frame < PISTON_HALF_F; frame++) {
+      const side = deathsOnContact(PISTON_LEVEL, 0, frame, (box) => ({
+        x: box.x - PLAYER_W + 2, // 2 px of side overlap, centre outside the piston's column
+        y: box.y + 8,
+      }))
+      expect(side, `side contact at frame ${frame}`).toBe(0)
+
+      const top = deathsOnContact(PISTON_LEVEL, 0, frame, (box) => ({
+        x: box.x + 4, // centre inside the piston's column
+        y: box.y - PLAYER_H + 4, // 4 px of top overlap
+      }))
+      expect(top, `top contact at frame ${frame}`).toBe(0)
+    }
+  })
+
+  it('survives side contact with both pistons on the real 1-4 level', () => {
+    const level = parseLevel(LEVEL_ROWS)
+    const pistons = createSim(level).props.props
+      .map((p, index) => (p.kind === 'piston' ? index : -1))
+      .filter((index) => index >= 0)
+    expect(pistons).toHaveLength(2)
+    for (const index of pistons) {
+      for (const frame of [15, 30, 45, 59]) {
+        const deaths = deathsOnContact(level, index, frame, (box) => ({
+          x: box.x - PLAYER_W + 2,
+          y: box.y + 8,
+        }))
+        expect(deaths, `piston ${index} side contact at frame ${frame}`).toBe(0)
+      }
+    }
   })
 
   it('does not kill a player beside a piston that is not crushing', () => {
