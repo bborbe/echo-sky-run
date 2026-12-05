@@ -5,10 +5,15 @@ import type { SimInput } from '../game/sim.ts'
  * stable and are part of the fixture format — changing them invalidates every recorded replay.
  * `left` was added last (bit 32): every earlier fixture encodes codes below it, so they decode
  * unchanged, and a run that walks left — a windmill boarding step — is no longer silently dropped.
+ *
+ * The alphabet carries all 64 codes the six bits can express. The first 32 symbols are unchanged
+ * from the original table, so every fixture recorded before `left` existed still decodes; the
+ * upper 32 exist because a code with bit 32 set has no symbol in a 32-symbol table and the encoder
+ * would otherwise write `undefined` into the fixture.
  */
 const BITS = { right: 1, jump: 2, jumpPressed: 4, sprint: 8, echoPressed: 16, left: 32 } as const
 
-const ALPHABET = '0123456789abcdefghijklmnopqrstuv'
+const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ+-'
 
 function code(input: SimInput): number {
   return (
