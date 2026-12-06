@@ -427,6 +427,27 @@ export const PISTON_LAMP: Mask = [
   '..oooo..',
 ]
 
+export const PISTON_HOUSING_KEYS: Keys = {
+  o: 'outline',
+  h: 'steelLight',
+  S: 'steel',
+  d: 'steelDeep',
+}
+
+/**
+ * The floor housing: a machined steel plate the piston rod descends into. 36×5 — as wide as the
+ * body — with its top edge on the box's floor line, drawn in the same rectangle on every frame. It
+ * does not move with the stroke, so the visible rod length (body bottom down to this plate) is what
+ * reads the extension: rest, rising, full reach and sinking are all told by the gap above it.
+ */
+export const PISTON_HOUSING: Mask = [
+  'o'.repeat(36),
+  'o' + 'h'.repeat(34) + 'o',
+  'o' + 'S'.repeat(34) + 'o',
+  'o' + 'd'.repeat(34) + 'o',
+  'o'.repeat(36),
+]
+
 export const WINDMILL_KEYS: Keys = {
   o: 'outline',
   s: 'steelPale',
