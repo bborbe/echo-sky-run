@@ -15,6 +15,7 @@ import { createSim } from '../game/sim.ts'
 import { PISTON_CYCLE_F, PISTON_EXTEND_PX, pistonBox, WINDMILL_TREADS, windmillTreadBox } from '../game/props.ts'
 import { stepSwitches } from '../game/switches.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
+import { LEVEL_ROWS } from '../levels/test/test-piston-gym.level.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import {
   DOOR,
@@ -24,6 +25,9 @@ import {
   NIMBUS,
   ONEWAY,
   PISTON,
+  PISTON_PHASE_1,
+  PISTON_PHASE_2,
+  PISTON_PHASE_3,
   QUESTION,
   SECRET_SWITCH,
   SOLID,
@@ -103,6 +107,12 @@ describe('the level tile alphabet', () => {
     expect(uncoveredTiles(LEVEL_CATALOGUE)).toEqual([])
   })
 
+  it('draws every character the piston gym uses, phase tiles included', () => {
+    // Test rooms are not in the catalogue, so their own alphabet is checked here: the gym is the
+    // room the phase tiles (D3) were added to, and an undrawn phase tile would be an invisible rod.
+    expect(uncoveredTiles([{ id: 'test-piston-gym', rows: LEVEL_ROWS }])).toEqual([])
+  })
+
   it('names the level and the character when a level carries an unhandled tile', () => {
     // Known-positive control: the same check, on a level that does carry one, must fire and name it.
     expect(uncoveredTiles([{ id: '9-9', rows: ['..S..Z..F', '#########'] }])).toEqual(["9-9 uses 'Z'"])
@@ -115,6 +125,9 @@ describe('the level tile alphabet', () => {
     expect(PROP_TILES.has(DOOR)).toBe(true)
     expect(ENTITY_TILES.has(NIMBUS)).toBe(true)
     expect(PROP_TILES.has(PISTON)).toBe(true)
+    expect(PROP_TILES.has(PISTON_PHASE_1)).toBe(true)
+    expect(PROP_TILES.has(PISTON_PHASE_2)).toBe(true)
+    expect(PROP_TILES.has(PISTON_PHASE_3)).toBe(true)
     expect(PROP_TILES.has(WINDMILL)).toBe(true)
   })
 

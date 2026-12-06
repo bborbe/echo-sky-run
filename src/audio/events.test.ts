@@ -37,6 +37,17 @@ const CHECKPOINT_MAP = parseLevel([
   '##########',
 ])
 
+/** A piston four tiles right of the spawn — well inside its earshot. */
+const PISTON_NEAR = parseLevel(['....................', 'S...p..............F', '####################'])
+
+/** The same rod thirty tiles out: further than a screen, so its cues do not carry. */
+const FAR_COLS = 41
+const PISTON_FAR = parseLevel([
+  '.'.repeat(FAR_COLS),
+  'S' + '.'.repeat(29) + 'p' + '.'.repeat(9) + 'F',
+  '#'.repeat(FAR_COLS),
+])
+
 /** A pit right of the spawn: walking right falls in. */
 const PIT_MAP = parseLevel([
   '..........',
@@ -209,6 +220,24 @@ describe('sound events from the fixed step', () => {
     const heard = play(sim, 400, (i) => ({ ...IDLE, right: true, jump: true, jumpPressed: i % 40 === 0 }))
     expect(count(heard, 'jump')).toBeGreaterThan(0)
     expect(count(heard, 'land')).toBeGreaterThan(0)
+  })
+
+  it('hears a piston: the warning hiss before the rise, the clank on its first frame', () => {
+    const heard = play(settled(PISTON_NEAR), 130, () => IDLE)
+    expect(count(heard, 'piston-warn')).toBe(1)
+    expect(count(heard, 'piston')).toBe(1)
+
+    const warnAt = heard.findIndex((e) => e.includes('piston-warn'))
+    const clankAt = heard.findIndex((e) => e.includes('piston'))
+    // The hiss is the cue, so it must land before the machine moves.
+    expect(warnAt).toBeGreaterThanOrEqual(0)
+    expect(clankAt).toBeGreaterThan(warnAt)
+  })
+
+  it('keeps a piston further than a screen away silent', () => {
+    const heard = play(settled(PISTON_FAR), 130, () => IDLE)
+    expect(count(heard, 'piston')).toBe(0)
+    expect(count(heard, 'piston-warn')).toBe(0)
   })
 
   it('reuses one event list across steps (the step path allocates nothing)', () => {

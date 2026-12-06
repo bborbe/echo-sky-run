@@ -8,7 +8,15 @@
 
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
-import { PISTON_CYCLE_F, PISTON_EXTEND_PX, PISTON_HALF_F, PISTON_W, pistonBox, type Prop } from '../game/props.ts'
+import {
+  PISTON_CYCLE_F,
+  PISTON_EXTEND_PX,
+  PISTON_HALF_F,
+  PISTON_W,
+  PISTON_WARN_F,
+  pistonBox,
+  type Prop,
+} from '../game/props.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import { PISTON, parseLevel } from '../physics/tilemap.ts'
 import { LEVEL_ROWS } from '../levels/test/test-piston-gym.level.ts'
@@ -51,6 +59,7 @@ function recorder(): { ctx: CanvasRenderingContext2D; draws: Recorded[] } {
 /** The real sprite sizes, so the painter's box maths is the thing measured. */
 const frameLookup = ((name: string) => {
   if (name === 'piston-extended') return { width: 36, height: 44 }
+  if (name === 'piston-lamp') return { width: 8, height: 8 }
   return { width: 36, height: 32 }
 }) as unknown as FrameLookup
 
@@ -120,6 +129,38 @@ describe('the piston body is drawn on the box the sim collides with', () => {
     expect(body.y).toBe(box.y)
     expect(body.y + body.h).toBe(box.y + box.h)
     expect(box.y).toBe(piston.y - PISTON_EXTEND_PX)
+  })
+})
+
+describe('the warning lamp (D2)', () => {
+  const sim = createSim(LEVEL)
+  const cell = cellOf(2, 2)
+
+  function drawsAt(frame: number): Recorded[] {
+    const { ctx, draws } = recorder()
+    PROP_TILES.get(PISTON)!(ctx, cell, frameLookup, stateOf(sim, frame))
+    return draws
+  }
+
+  /** The warning frames still carry a rod (the head is 14.4 px out at t 102), so body + rod + lamp. */
+  const WARN = PISTON_CYCLE_F - PISTON_WARN_F
+
+  it('lights on the first frame of the warning window and stays dark outside it', () => {
+    expect(drawsAt(WARN)).toHaveLength(3) // body + lamp + rod
+    expect(drawsAt(WARN - 1)).toHaveLength(2) // body + rod, no lamp
+  })
+
+  it('blinks in 3-frame beats through the window', () => {
+    expect(drawsAt(WARN)).toHaveLength(3)
+    expect(drawsAt(WARN + 3)).toHaveLength(2)
+    expect(drawsAt(WARN + 6)).toHaveLength(3)
+  })
+
+  it('sits on the body base, centred, never moving the drawn body', () => {
+    const [body, lamp] = drawsAt(WARN)
+    expect(lamp.x + lamp.w / 2).toBe(body.x + body.w / 2)
+    // The body's y is the fractional box edge; the lamp is blitted on whole pixels.
+    expect(Math.abs(lamp.y + lamp.h - (body.y + body.h))).toBeLessThanOrEqual(1)
   })
 })
 

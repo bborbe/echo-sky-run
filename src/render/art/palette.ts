@@ -26,6 +26,8 @@ export const INK = {
   steelLight: '#6B7A90',
   /** Intermediate tones: keep a sprite inside the SC4 24–61 grey band without leaving its family. */
   copperLight: '#CC8A55',
+  /** The piston's warning lamp: amber, apart from the brass body so the cue reads as a signal. */
+  amber: '#FFB021',
   steelMid: '#7A8AA0',
   steelPale: '#AEB8C4',
   steelDeep: '#33404F',

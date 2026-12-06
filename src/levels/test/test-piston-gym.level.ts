@@ -16,11 +16,16 @@
 //   col 37  the ceiling piston, measured across all 120 phases (Small and Super)
 //   col 41  the open-floor piston, the same timing
 //   col 43  a descending rod over a standing Pip — no teleport onto its head
+//   col 47  two adjacent rods, flush at 47 and 49, both in phase
+//   col 52  a staggered pair: 'p' (phase 0) at 52, 'q' (phase 60) at 54
+//   col 57  a one-way ledge inside the stroke, and Pip standing on it — the rod scoops him (D6)
+//   col 60  a checkpoint beside a rod, for the respawn-state station
 //
-// One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'p' piston, 'g' Gear-Goomba.
-// The floor is rows 10-13, so the walkway is row 9 and every prop's feet sit on it.
+// One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'C' checkpoint,
+// 'p' piston, 'P'/'q'/'Q' the same piston starting a quarter/half/three-quarter cycle later,
+// 'g' Gear-Goomba. The floor is rows 10-13, so the walkway is row 9 and every prop's feet sit on it.
 
-const COLS = 48
+const COLS = 64
 const ROWS = 14
 /** The walkway's row: the floor's top row is one below it. */
 const WALK_ROW = 9
@@ -81,6 +86,28 @@ function buildRows(): readonly string[] {
 
   // 9 — the descending rod: open sky, so the retract half brings the solid body down over Pip.
   put(grid, 43, WALK_ROW, 'p')
+
+  // 10 — adjacent rods: two machines flush at 47 and 49, both in phase. Their boxes touch at 784 and
+  // never overlap, so a rider on one is carried by that one only.
+  put(grid, 47, WALK_ROW, 'p')
+  put(grid, 49, WALK_ROW, 'p')
+
+  // 11 — phase offsets: the same rod a half cycle apart. At frame 0 the first is at rest and the second
+  // at full reach, and every later frame keeps the 60-frame offset.
+  put(grid, 52, WALK_ROW, 'p')
+  put(grid, 54, WALK_ROW, 'q')
+
+  // 12 — a one-way ledge inside the stroke: the rod passes the ledge (a one-way tile does not clip the
+  // stroke), and a Pip standing on the ledge is scooped onto the head as it rises through his feet.
+  put(grid, 57, WALK_ROW, 'p')
+  put(grid, 56, 7, '=')
+  put(grid, 57, 7, '=')
+  put(grid, 58, 7, '=')
+
+  // 13 — the respawn station: a checkpoint beside a rod, so a death can prove the piston clock does
+  // not reset (the rod's own state is a function of the frame, and `respawnPlayer` leaves `frames`).
+  put(grid, 60, WALK_ROW, 'C')
+  put(grid, 61, WALK_ROW, 'p')
 
   put(grid, 1, WALK_ROW, 'S')
   put(grid, COLS - 2, WALK_ROW, 'F')

@@ -12,9 +12,13 @@ import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
+  pistonCycleT,
   pistonExtension,
+  pistonWarning,
   windmillAngle,
   windmillTreadBox,
+  PISTON_CYCLE_F,
+  PISTON_WARN_F,
   WINDMILL_TREADS,
   type Prop,
   type PropField,
@@ -34,6 +38,9 @@ import {
   LATCHED_DOOR,
   NIMBUS,
   PISTON,
+  PISTON_PHASE_1,
+  PISTON_PHASE_2,
+  PISTON_PHASE_3,
   QUESTION,
   SECRET_SWITCH,
   SIGN,
@@ -306,6 +313,9 @@ const DRAW_SECRET_SWITCH: PropPainter = (ctx, cell, frame) => {
   ctx.drawImage(img, cell.x, cell.floor - TILE)
 }
 
+/** Frames per warning-lamp beat: 3 lit, 3 dark, six beats across the 18-frame warning window. */
+const LAMP_BEAT_F = 3
+
 /**
  * A piston: its body rides up with the frame's extension, and the rod is the shaft from the body's
  * bottom down to the cell's floor. Both come from the sim's own prop and the sim's own frame count,
@@ -320,6 +330,20 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
   const extension = pistonExtension(prop, state.frames)
   const bodyY = origin.y - extension
   ctx.drawImage(body, origin.x, bodyY)
+
+  // The warning lamp: lit in the last 18 frames of the descent, blinking in 3-frame beats so the cue
+  // is a motion as well as a colour. Drawn on the body's base, which is where the machine stands.
+  if (pistonWarning(prop, state.frames)) {
+    const beat = Math.floor((pistonCycleT(prop, state.frames) - (PISTON_CYCLE_F - PISTON_WARN_F)) / LAMP_BEAT_F)
+    if (beat % 2 === 0) {
+      const lamp = frame('piston-lamp', 0, 1)
+      ctx.drawImage(
+        lamp,
+        Math.round(origin.x + (body.width - lamp.width) / 2),
+        Math.round(bodyY + body.height - lamp.height),
+      )
+    }
+  }
 
   if (extension <= 0.5) return
   // The rod is the extended sprite's top rows, stretched from the body's bottom to the floor: the art
@@ -372,6 +396,10 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   // A latching door is drawn identically to a plain one; only its open/closed state differs.
   [LATCHED_DOOR, DRAW_ECHO_DOOR],
   [PISTON, DRAW_PISTON],
+  // The phase tiles are the same machine on a different clock (D3); the sim places a prop for each.
+  [PISTON_PHASE_1, DRAW_PISTON],
+  [PISTON_PHASE_2, DRAW_PISTON],
+  [PISTON_PHASE_3, DRAW_PISTON],
   [WINDMILL, DRAW_WINDMILL],
 ])
 

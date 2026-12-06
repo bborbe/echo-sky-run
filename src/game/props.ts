@@ -11,6 +11,11 @@ export const PISTON_EXTEND_PX = 48
 /** One 2 s cycle: 1 s out, 1 s in. */
 export const PISTON_CYCLE_F = 120
 export const PISTON_HALF_F = 60
+/**
+ * The warning window: the last 18 frames of the descent (`t` 102–119), 0.30 s before the rise. A
+ * presentation cue only — the stroke is unchanged, so no autopilot baseline or medal time moves.
+ */
+export const PISTON_WARN_F = 18
 
 /**
  * A windmill's own box is its hub cell — one tile, feet-anchored like every prop — and everything
@@ -50,6 +55,14 @@ export interface Prop {
    * pierces a ceiling it should be pinned against (1-4 cols 178/226, measured 118 of 120 frames).
    */
   clearance?: number
+  /**
+   * Where the rod stops this frame, in px of travel: `clearance` narrowed by any Echo platform above
+   * the head. The sim rewrites it once per fixed step (`updatePistonStops`), so a rod rising under an
+   * Echo stops at the Echo's underside instead of passing through it, and the next step releases it
+   * when the Echo expires. `undefined` — a hand-built prop, or before the first step — falls back to
+   * `clearance`, so a caller that never steps the sim reads the terrain-only stroke.
+   */
+  stop?: number
 }
 
 export interface PropField {
@@ -60,6 +73,8 @@ export interface PropField {
 export interface PropSpawn {
   readonly x: number
   readonly y: number
+  /** The piston's phase offset in frames, from its level tile. Absent means 0 — the whole row in step. */
+  readonly phase?: number
 }
 
 /**
@@ -71,7 +86,7 @@ export function createPropField(
   windmills: readonly PropSpawn[] = [],
 ): PropField {
   const props: Prop[] = []
-  for (const spawn of pistons) props.push(createPiston(spawn.x, spawn.y))
+  for (const spawn of pistons) props.push(createPiston(spawn.x, spawn.y, spawn.phase))
   for (const spawn of windmills) props.push(createWindmill(spawn.x, spawn.y))
   return { props }
 }
@@ -89,17 +104,32 @@ function cycle(frame: number, phase: number, period: number): number {
   return (((frame + phase) % period) + period) % period
 }
 
+/** The piston's own cycle position `t`, always in [0, 120), for a caller that needs the clock. */
+export function pistonCycleT(p: Prop, frame: number): number {
+  return cycle(frame, p.phase, PISTON_CYCLE_F)
+}
+
+/**
+ * True in the last `PISTON_WARN_F` frames of the descent — the 0.30 s before the rise. A presentation
+ * cue (lamp and hiss), never a timing change: the stroke reads the same clock it always did.
+ */
+export function pistonWarning(p: Prop, frame: number): boolean {
+  return pistonCycleT(p, frame) >= PISTON_CYCLE_F - PISTON_WARN_F
+}
+
 /**
  * Piston extension in px: 0→48 over the first second, 48→0 over the second, clipped to the prop's
- * `clearance` so a rod stops at the terrain above it instead of passing through it.
+ * stop — the terrain clearance, narrowed this frame by any Echo above the head — so a rod stops at
+ * what is above it instead of passing through it.
  */
 export function pistonExtension(p: Prop, frame: number): number {
-  const t = cycle(frame, p.phase, PISTON_CYCLE_F)
+  const t = pistonCycleT(p, frame)
   const raw =
     t <= PISTON_HALF_F
       ? (t / PISTON_HALF_F) * PISTON_EXTEND_PX
       : ((PISTON_CYCLE_F - t) / PISTON_HALF_F) * PISTON_EXTEND_PX
-  return p.clearance === undefined ? raw : Math.min(raw, p.clearance)
+  const stop = p.stop ?? p.clearance
+  return stop === undefined ? raw : Math.min(raw, stop)
 }
 
 /**
