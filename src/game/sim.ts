@@ -70,6 +70,7 @@ import {
   createPropField,
   pistonBox,
   pistonCrushing,
+  pistonDescending,
   pistonSolid,
   windmillTreadBox,
   PISTON_EXTEND_PX,
@@ -156,8 +157,9 @@ export interface SimState {
   /** One scratch box per piston head, built once at load: the rideable one-way top it hands the step. */
   readonly pistonHeadScratch: BoxOut[]
   /**
-   * Set when an extending piston carried Pip into solid geometry: the head's carry was blocked by a
-   * ceiling. The damage path reads it as the crush. Reset at the top of every step.
+   * Set when a piston pressed Pip into solid geometry: an extending head carried him into a ceiling,
+   * or a descending head pushed him into the floor. Either direction is the crush. The damage path
+   * reads it. Reset at the top of every step.
    */
   pistonPinned: boolean
   /** Pistons and windmills, whose state is a pure function of the frame. */
@@ -598,6 +600,11 @@ function overlapsColumnX(player: { readonly x: number }, box: Box): boolean {
  * - **carry** — a player whose feet rested on the head last frame is moved by the head's own travel,
  *   through `moveBox`. On the extend half that is the ride; on the retract half it is the descent. If
  *   the carry is blocked above (a ceiling), he is pinned and `pistonPinned` marks the crush.
+ * - **push-down** — a **descending** head presses a player beneath it down by its own travel, so its
+ *   underside is solid only while it descends (D5, reopened 2026-12-07). A rising head leaves its
+ *   underside passable, so a jump goes inside the head instead of being stopped. If the push cannot
+ *   move him — he is standing on the floor — he is squashed against it and `pistonPinned` marks the
+ *   crush; that is the floor-level kill.
  * - **scoop** — a head rising through the feet of a standing player takes him up on it (D6). No code
  *   here does that: `rideTreads` fills every head into `platforms`, so `moveBox`'s platform stop seats
  *   him the frame the head reaches his feet — the same catch a windmill tread makes. The gym pins it.
@@ -621,10 +628,22 @@ function stepPistons(sim: SimState): void {
 
     const feet = p.y + p.h
     if (Math.abs(feet - before.y) <= RIDE_EPS) {
+      // Carry: he stands on the head, so the head moves him by its own travel.
       const moved = moveBox(playerBox(p), 0, now.y - before.y, sim.map, NO_BOXES, NO_BOXES)
       p.x = moved.x
       p.y = moved.y
       if (moved.hitTop) sim.pistonPinned = true
+    } else if (pistonDescending(prop, sim.frames) && now.y > before.y) {
+      // Push-down: the head is descending into a player beneath it. He is beneath, not on top, when
+      // his head is at or below the head's underside — a rider on the top has it far above and was
+      // carried above. Only the descent pushes; the rise is passable (D5).
+      if (p.y >= before.y + before.h - RIDE_EPS && now.y + now.h > p.y + EPS) {
+        const moved = moveBox(playerBox(p), 0, now.y - before.y, sim.map, NO_BOXES, NO_BOXES)
+        p.x = moved.x
+        p.y = moved.y
+        // Blocked below — the floor — so the head has nowhere to push him: he is squashed, and dies.
+        if (moved.hitBottom) sim.pistonPinned = true
+      }
     }
   }
 }
@@ -688,9 +707,10 @@ function solidAbove(sim: SimState, player: Box): boolean {
 }
 
 /**
- * True when an extending piston kills Pip this frame: it pinned him against a ceiling while carrying
- * him (`stepPistons`), or its body is sweeping through him under solid geometry
- * (`pistonOverlapCrush`). Both need a pin; a side or top brush in open air is never a crush.
+ * True when a piston kills Pip this frame: it pinned him against a ceiling while carrying him up, a
+ * descending head pressed him into the floor (`stepPistons`, both via `pistonPinned`), or its rising
+ * body is sweeping through him under solid geometry (`pistonOverlapCrush`). Every case is a pin; a
+ * side or top brush in open air is never a crush.
  */
 function crushedByPiston(sim: SimState): boolean {
   return sim.pistonPinned || pistonOverlapCrush(sim)
