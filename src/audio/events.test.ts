@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { createEnemy, GEAR_GOOMBA_H, SHELL_H, SHELL_W, type Enemy } from '../game/enemies.ts'
+import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT, pistonExtension } from '../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
@@ -222,16 +223,37 @@ describe('sound events from the fixed step', () => {
     expect(count(heard, 'land')).toBeGreaterThan(0)
   })
 
-  it('hears a piston: the warning hiss before the rise, the clank on its first frame', () => {
-    const heard = play(settled(PISTON_NEAR), 130, () => IDLE)
+  it('hears a piston: the warning hiss before the rise, the clank as the head reaches full reach', () => {
+    const sim = settled(PISTON_NEAR)
+    const piston = sim.props.props.find((p) => p.kind === 'piston')!
+    const watcher = new SoundWatcher()
+    const heard: SoundEvent[][] = []
+    const ts: number[] = []
+    const exts: number[] = []
+    for (let i = 0; i < 130; i++) {
+      watcher.before(sim, IDLE)
+      stepSim(sim, IDLE)
+      ts.push(pistonCycleT(piston, sim.frames))
+      exts.push(pistonExtension(piston, sim.frames))
+      heard.push([...watcher.after(sim, IDLE)])
+    }
     expect(count(heard, 'piston-warn')).toBe(1)
     expect(count(heard, 'piston')).toBe(1)
 
-    const warnAt = heard.findIndex((e) => e.includes('piston-warn'))
+    const fullReach = Math.max(...exts)
     const clankAt = heard.findIndex((e) => e.includes('piston'))
-    // The hiss is the cue, so it must land before the machine moves.
+    expect(clankAt).toBeGreaterThanOrEqual(0)
+    // The clank marks the strike, not the rest: it lands on the frame the head reaches full reach.
+    expect(ts[clankAt]).toBe(PISTON_HALF_F)
+    expect(exts[clankAt]).toBe(fullReach)
+
+    // And never on the retracted bottom, the first frame of the rise.
+    expect(heard.some((e, i) => e.includes('piston') && ts[i] === 1)).toBe(false)
+
+    // The hiss is the cue for the rise, so it still lands in the warning window before it.
+    const warnAt = heard.findIndex((e) => e.includes('piston-warn'))
     expect(warnAt).toBeGreaterThanOrEqual(0)
-    expect(clankAt).toBeGreaterThan(warnAt)
+    expect(ts[warnAt]).toBe(PISTON_CYCLE_F - PISTON_WARN_F)
   })
 
   it('keeps a piston further than a screen away silent', () => {
