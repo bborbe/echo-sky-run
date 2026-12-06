@@ -171,8 +171,12 @@ export function moveBox(
         let stop = Number.POSITIVE_INFINITY
         if (tileBlocked) stop = Math.floor((ny + box.h) / TILE) * TILE
         if (pStop !== null) stop = Math.min(stop, pStop)
-        if (boxBlock !== null) stop = Math.min(stop, boxBlock.y)
-        y = stop - box.h
+        // A solid box seats the box on its top only when it arrives from above. A box it is already
+        // inside — a prop that descended over it — must never be lifted onto that top: that is the
+        // teleport a descending piston produced (feet inside the body, popped up onto its head).
+        if (boxBlock !== null && boxBlock.y + EPS >= prevBottom) stop = Math.min(stop, boxBlock.y)
+        // Already inside the box and nothing else blocks: refuse the move rather than invent a surface.
+        if (stop !== Number.POSITIVE_INFINITY) y = stop - box.h
         hitBottom = true
       } else {
         y = boxBlock !== null ? boxBlock.y + boxBlock.h : (Math.floor(ny / TILE) + 1) * TILE

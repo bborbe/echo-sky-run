@@ -36,19 +36,20 @@ const PISTON_LEVEL = parseLevel([
 ])
 
 /**
- * The same room with a solid ceiling one tile above the piston's full extension: row 1, col 4. The
- * extended box top is y = 32, flush with that tile's bottom, so a player inside the box has nowhere
- * to go — the pin a crush needs.
+ * The same room with a solid ceiling above the piston and the piston one row above the floor, so its
+ * clipped stroke ends at that ceiling and a player standing in its cell is pinned between the head and
+ * the ceiling. The rod's rest top is 112 and the ceiling's bottom is 96, so the stroke clips at 16 px.
  */
 const PISTON_CEILING_LEVEL = parseLevel([
+  '............',
+  '............',
+  '............',
+  '............',
   '............',
   '....#.......',
   '............',
   '............',
-  '............',
-  '............',
   '....p.......',
-  '............',
   'S..........F',
   '############',
 ])
@@ -121,9 +122,9 @@ describe('a piston placed in a level is consumed by the simulation step', () => 
     expect(sim.player.grounded).toBe(true)
   })
 
-  it('does not land him on a frame the box is not solid', () => {
+  it('lands him on the head even on a frame the body is not solid — the head is a platform', () => {
     const sim = createSim(PISTON_LEVEL)
-    sim.frames = -1 // the step advances to frame 0: fully retracted, so neither solid nor crushing
+    sim.frames = -1 // the step advances to frame 0: fully retracted, so the body is neither solid nor crushing
     const piston = sim.props.props[0]
     const box = pistonBox(piston, 0)
 
@@ -131,8 +132,11 @@ describe('a piston placed in a level is consumed by the simulation step', () => 
     sim.player.y = box.y - sim.player.h - 1
     sim.player.vy = 6
 
+    // The head is a one-way top on every frame, which is the whole of the ride: a player who lands on
+    // it stands on it whether or not the body below is solid yet.
     stepSim(sim, STILL)
-    expect(sim.player.y).toBeGreaterThan(box.y - sim.player.h)
+    expect(sim.player.y).toBe(box.y - sim.player.h)
+    expect(sim.player.grounded).toBe(true)
   })
 
   it('lets a player ride the retracting piston down without being pushed through the floor', () => {
@@ -160,16 +164,22 @@ describe('a piston placed in a level is consumed by the simulation step', () => 
 
   it('kills a player crushed between an extending piston and a ceiling, through the real step', () => {
     const sim = createSim(PISTON_CEILING_LEVEL)
-    sim.frames = 29 // the step advances to frame 30: extending, so crushing
     const piston = sim.props.props[0]
-    const box = pistonBox(piston, 30)
+    // The rod's stroke is clipped to the 16 px below the ceiling, so it pins whoever stands in its
+    // cell against that ceiling instead of passing through it.
+    expect(piston.clearance).toBe(16)
 
-    sim.player.x = box.x + 4
-    sim.player.y = box.y + 4
+    // He stands on the floor in the rod's column, exactly where a player would be when the rod rises.
+    sim.player.x = piston.x + 4
+    sim.player.y = 9 * TILE - sim.player.h
     const deaths = sim.deaths
 
-    stepSim(sim, STILL)
-    expect(sim.deaths).toBe(deaths + 1)
+    let died = false
+    for (let f = 0; f < PISTON_HALF_F && !died; f++) {
+      stepSim(sim, STILL)
+      died = sim.deaths > deaths
+    }
+    expect(died).toBe(true)
     expect(sim.player.x).toBe(sim.respawn.x)
     expect(sim.player.y).toBe(sim.respawn.y)
   })
