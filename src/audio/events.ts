@@ -6,7 +6,7 @@
  * `after` and writes into one reused event list.
  */
 import { ECHO_LIFE_F } from '../echo/echo.ts'
-import { PISTON_CYCLE_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
+import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
 import type { SimInput, SimState } from '../game/sim.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import type { SoundEvent } from './recipes.ts'
@@ -114,15 +114,16 @@ export class SoundWatcher {
     }
 
     // A piston speaks on two exact frames of its own cycle: the hiss on the first frame of its warning
-    // (the last 18 of the descent) and the clank on the first frame of the rise. Both read the prop's
-    // own phase, so a staggered row stays distinguishable (D3).
+    // (the last 18 of the descent) and the clank on the frame the head reaches full reach — the strike,
+    // not the rest, so a rod at the bottom of its stroke stays silent. Both read the prop's own phase,
+    // so a staggered row stays distinguishable (D3).
     const px = p.x + PLAYER_W / 2
     for (const prop of sim.props.props) {
       if (prop.kind !== 'piston') continue
       if (Math.abs(prop.x + prop.w / 2 - px) > PISTON_EARSHOT_PX) continue
       const t = pistonCycleT(prop, sim.frames)
       if (t === PISTON_CYCLE_F - PISTON_WARN_F) out.push('piston-warn')
-      else if (t === 1) out.push('piston')
+      else if (t === PISTON_HALF_F) out.push('piston')
     }
 
     if (!this.goal && sim.goalReached) out.push('goal')
