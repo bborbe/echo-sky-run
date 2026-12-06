@@ -378,7 +378,17 @@ function pistonBodyRow(y: number, h: number): string {
   return 'o' + inner + 'o'
 }
 
-/** The piston: a 36×36 brass block, plus an 8-wide steel rod out the top when extended. */
+/**
+ * The body's height is the hitbox's height — 32 px, `PISTON_H` in the sim — not the hazard table's
+ * 36. The head is a surface a rider stands on, so its drawn top row must be the solid top: a taller
+ * sprite is bottom-anchored (`spriteOrigin`), which leaves its extra rows *above* the solid top and a
+ * rider standing on the box reads as sunk 4 px into the head (operator, 2026-12-06: "character is not
+ * on top of piston"). Only the width keeps the hazard convention — 36 px over a 32 px box, 2 px a
+ * side, where nothing is stood on.
+ */
+const PISTON_BODY_H = 32
+
+/** The piston: a 36×32 brass block, plus an 8-wide steel rod out the top when extended. */
 function pistonMask(bodyH: number, rodH: number): Mask {
   const W = 36
   const rows: string[] = []
@@ -391,8 +401,8 @@ function pistonMask(bodyH: number, rodH: number): Mask {
   return rows
 }
 
-export const PISTON_RETRACTED: Mask = pistonMask(36, 0)
-export const PISTON_EXTENDED: Mask = pistonMask(36, 12)
+export const PISTON_RETRACTED: Mask = pistonMask(PISTON_BODY_H, 0)
+export const PISTON_EXTENDED: Mask = pistonMask(PISTON_BODY_H, 12)
 
 export const WINDMILL_KEYS: Keys = {
   o: 'outline',

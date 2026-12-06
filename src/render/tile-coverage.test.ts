@@ -152,10 +152,10 @@ describe('the piston and windmill painters', () => {
 
   /** A frame lookup with the real sprite sizes, so the painters' box maths is the thing measured. */
   const frameLookup: FrameLookup = ((name: string) => {
-    if (name === 'piston-extended') return { width: 36, height: 48 }
+    if (name === 'piston-extended') return { width: 36, height: 44 }
     if (name === 'windmill-spin') return { width: 144, height: 144 }
     if (name === 'windmill-tread') return { width: 32, height: 6 }
-    return { width: 36, height: 36 }
+    return { width: 36, height: 32 }
   }) as unknown as FrameLookup
 
   /** Records each drawImage's destination rect, for both the 3-arg and the 9-arg form. */
@@ -199,7 +199,7 @@ describe('the piston and windmill painters', () => {
     expect(rod.y + rod.h).toBe(piston.y + piston.h)
   })
 
-  it('draws the body on the box the simulation gives it, four pixels above it', () => {
+  it('draws the body on the box the simulation gives it, its top edge the box\'s top edge', () => {
     const sim = createSim(PROPS)
     const piston = sim.props.props.find((p) => p.kind === 'piston')!
 
@@ -209,10 +209,9 @@ describe('the piston and windmill painters', () => {
 
       const [body, rod] = draws
       const box = pistonBox(piston, frame)
-      // The art is 36 px against a 32 px box, bottom-aligned on it, so the body's top sits exactly
-      // 4 px above the box's top and its bottom edge is the box's; both share their centre x. The
-      // rod then hangs from the body's bottom to the floor.
-      expect(body.y).toBe(box.y - 4)
+      // The art is exactly the box's height, so both horizontal edges coincide — the top is the surface
+      // a rider stands on. It is 4 px wider, centred, which is the hazard convention and is not stood on.
+      expect(body.y).toBe(box.y)
       expect(body.y + body.h).toBe(box.y + box.h)
       expect(body.x + body.w / 2).toBe(box.x + box.w / 2)
       expect(rod.y).toBe(body.y + body.h)
