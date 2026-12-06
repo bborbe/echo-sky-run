@@ -7,20 +7,23 @@
 // lookup and a draw context, and the boxes it would blit are measured here.
 
 import { describe, expect, it } from 'vitest'
-import { createSim } from '../game/sim.ts'
-import { PISTON_CYCLE_F, PISTON_EXTEND_PX, pistonBox } from '../game/props.ts'
+import { createSim, stepSim, type SimInput } from '../game/sim.ts'
+import { PISTON_CYCLE_F, PISTON_EXTEND_PX, PISTON_HALF_F, PISTON_W, pistonBox, type Prop } from '../game/props.ts'
+import { PLAYER_W } from '../physics/constants.ts'
 import { PISTON, parseLevel } from '../physics/tilemap.ts'
+import { LEVEL_ROWS } from '../levels/test/test-piston-gym.level.ts'
 import { PROP_TILES, type FrameLookup, type PropCell, type WorldState } from './world.ts'
 
 /** One piston at (col 2, row 2), standing on the floor row. */
 const LEVEL = parseLevel(['..........', '..........', '..p.......', '..........', 'S........F', '##########'])
 
 /**
- * The art's own overhang: the sprite is 36 px against a 32 px box — 2 px each side and 4 px on top —
- * so equal pixels is impossible by construction, and this is the widest tolerance that still fails a
- * body left behind at the floor (48 px away at full extension).
+ * The art is 4 px wider than its hitbox (2 px a side) — the hazard convention the spec's hitbox table
+ * names. It is **not** taller: a piston's head is a surface a rider stands on, so the drawn top must be
+ * the solid top, exactly. The operator's 2026-12-06 report — *"character is not on top of piston"* — is
+ * what a 4 px top overhang looks like once Pip's feet rest on the solid top: he reads as sunk in.
  */
-const ART_OVERHANG_PX = 4
+const ART_WIDER_PX = 4
 
 /** A draw destination, as the recording context captures it. */
 interface Recorded {
@@ -47,8 +50,8 @@ function recorder(): { ctx: CanvasRenderingContext2D; draws: Recorded[] } {
 
 /** The real sprite sizes, so the painter's box maths is the thing measured. */
 const frameLookup = ((name: string) => {
-  if (name === 'piston-extended') return { width: 36, height: 48 }
-  return { width: 36, height: 36 }
+  if (name === 'piston-extended') return { width: 36, height: 44 }
+  return { width: 36, height: 32 }
 }) as unknown as FrameLookup
 
 function cellOf(col: number, row: number): PropCell {
@@ -66,6 +69,13 @@ function stateOf(sim: ReturnType<typeof createSim>, frames: number): WorldState 
   } as unknown as WorldState
 }
 
+/** The body rectangle the painter blits for the piston standing in `(col, row)` at `frame`. */
+function drawnBody(sim: ReturnType<typeof createSim>, col: number, row: number, frame: number): Recorded {
+  const { ctx, draws } = recorder()
+  PROP_TILES.get(PISTON)!(ctx, cellOf(col, row), frameLookup, stateOf(sim, frame))
+  return draws[0]
+}
+
 describe('the piston body is drawn on the box the sim collides with', () => {
   const sim = createSim(LEVEL)
   const piston = sim.props.props.find((p) => p.kind === 'piston')!
@@ -78,36 +88,75 @@ describe('the piston body is drawn on the box the sim collides with', () => {
     return draws[0]
   }
 
-  it('holds at every frame of a full cycle, 0 through 119', () => {
+  it('puts the body on the box exactly on the vertical axis, at every frame of a full cycle', () => {
     for (let frame = 0; frame < PISTON_CYCLE_F; frame += 1) {
       const body = bodyAt(frame)
       const box = pistonBox(piston, frame)
 
-      // Same rectangle within the art's own overhang — x, y and both dimensions.
-      expect(Math.abs(body.x - box.x)).toBeLessThanOrEqual(ART_OVERHANG_PX)
-      expect(Math.abs(body.y - box.y)).toBeLessThanOrEqual(ART_OVERHANG_PX)
-      expect(Math.abs(body.w - box.w)).toBeLessThanOrEqual(ART_OVERHANG_PX)
-      expect(Math.abs(body.h - box.h)).toBeLessThanOrEqual(ART_OVERHANG_PX)
+      // The top edge is the surface a rider stands on: drawn top == solid top, or Pip reads as sunk in.
+      expect(body.y, `frame ${frame} top`).toBe(box.y)
+      // The bottom edge is the line the prop stands on, and the rod's start: exact too.
+      expect(body.y + body.h, `frame ${frame} bottom`).toBe(box.y + box.h)
 
-      // The bottom edge is the one the player stands on: it must not drift from the box's.
-      expect(Math.abs(body.y + body.h - (box.y + box.h))).toBeLessThanOrEqual(ART_OVERHANG_PX)
+      // Centred on the box, and only the horizontal axis carries the art's overhang (2 px a side).
+      expect(body.x + body.w / 2, `frame ${frame} centre`).toBe(box.x + box.w / 2)
+      expect(body.w - box.w, `frame ${frame} width`).toBe(ART_WIDER_PX)
     }
   })
 
   it('is exact at rest, where the body and the box are the same place', () => {
-    // The known-positive control: at frame 0 the extension is zero, so the body sits on the box with
-    // only the art's 4 px top overhang between them — the check can pass, and it is not always red.
+    // The known-positive control: at frame 0 the extension is zero, so the body sits on the box with no
+    // vertical overhang at all — the check can pass, and it is not always red.
     const body = bodyAt(0)
     const box = pistonBox(piston, 0)
+    expect(body.y).toBe(box.y)
     expect(body.y + body.h).toBe(box.y + box.h)
-    expect(body.y).toBe(box.y - ART_OVERHANG_PX)
     expect(body.x + body.w / 2).toBe(box.x + box.w / 2)
   })
 
   it('carries the body up by the full travel at full extension', () => {
     const body = bodyAt(PISTON_CYCLE_F / 2)
     const box = pistonBox(piston, PISTON_CYCLE_F / 2)
+    expect(body.y).toBe(box.y)
     expect(body.y + body.h).toBe(box.y + box.h)
     expect(box.y).toBe(piston.y - PISTON_EXTEND_PX)
+  })
+})
+
+/** The gym's ride column: the one piston a rider stands on under open sky. */
+const GYM = parseLevel(LEVEL_ROWS)
+const RIDE_COL = 14
+const STILL: SimInput = {
+  left: false,
+  right: false,
+  jump: false,
+  jumpPressed: false,
+  sprint: false,
+  echoPressed: false,
+}
+
+/**
+ * Interaction 3, measured against the drawn head rather than the collision box: ride the extend half
+ * to full reach and compare Pip's feet with the top edge of the body the painter blits. The box can be
+ * right and the picture still wrong — that is the defect this file exists to rule out.
+ */
+describe('the gym ride: Pip\'s feet rest on the drawn head, not inside it', () => {
+  it('sits his feet on the head top at full extension', () => {
+    const sim = createSim(GYM)
+    const rod: Prop = sim.props.props.find((p) => p.kind === 'piston' && p.x === RIDE_COL * 16)!
+    const rest = pistonBox(rod, 0)
+    sim.player.x = rest.x + (PISTON_W - PLAYER_W) / 2
+    sim.player.y = rest.y - sim.player.h
+    sim.player.vx = 0
+    sim.player.vy = 0
+    sim.player.grounded = true
+
+    for (let i = 0; i < PISTON_HALF_F; i++) stepSim(sim, STILL)
+    expect(sim.frames).toBe(PISTON_HALF_F)
+
+    const feet = sim.player.y + sim.player.h
+    const head = drawnBody(sim, RIDE_COL, 7, sim.frames)
+    // A pixel of tolerance for the ride's own rounding; the defect was four.
+    expect(Math.abs(feet - head.y), `feet ${feet} vs drawn top ${head.y}`).toBeLessThanOrEqual(1)
   })
 })

@@ -161,7 +161,10 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     return maskSize(animation(name).frames[0])
   }
 
-  // The live hazards. The flattened Gear-Goomba is a corpse, not a hazard.
+  // The live hazards. The flattened Gear-Goomba is a corpse, not a hazard. The piston is deliberately
+  // absent: its head is a surface a rider stands on, so its sprite is exactly its hitbox's height (the
+  // test below) rather than the hazard's forgiving 85–90 % — a shorter drawn top than the solid one
+  // reads as Pip sunk into the head.
   const hazards = [
     ['goomba-walk', GEAR_GOOMBA_W, GEAR_GOOMBA_H],
     ['turtle-walk', STEAM_TURTLE_W, STEAM_TURTLE_H],
@@ -170,7 +173,6 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     ['spike-beetle-walk', SPIKE_BEETLE_W, SPIKE_BEETLE_H],
     ['gust-wing-fly', GUST_WING_W, GUST_WING_H],
     ['chaser-bot-walk', CHASER_BOT_W, CHASER_BOT_H],
-    ['piston-retracted', PISTON_W, PISTON_H],
   ] as const
 
   it('keeps every hazard hitbox at 85–90 % of what is drawn, on each axis', () => {
@@ -196,7 +198,19 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     expect(drawn('spike-beetle-walk')).toEqual({ w: 18, h: 18 })
     expect(drawn('gust-wing-fly')).toEqual({ w: 18, h: 18 })
     expect(drawn('chaser-bot-walk')).toEqual({ w: 18, h: 18 })
-    expect(drawn('piston-retracted')).toEqual({ w: 36, h: 36 })
+    expect(drawn('piston-retracted')).toEqual({ w: 36, h: PISTON_H })
+  })
+
+  it('draws the piston body exactly as tall as its hitbox, so a rider\'s feet land on its top row', () => {
+    // The one hazard whose sprite is *not* 85–90 % on the vertical axis. Its head is a one-way top, so
+    // a bottom-anchored taller sprite would put its drawn top above the solid top and read as Pip sunk
+    // in by the difference. Width keeps the hazard convention (2 px a side over a 32 px box).
+    const { w, h } = unionBounds(animation('piston-retracted').frames)
+    expect(h).toBe(PISTON_H)
+    expect(w / PISTON_W).toBeGreaterThanOrEqual(1.1)
+    expect(w / PISTON_W).toBeLessThanOrEqual(1.15)
+    // The extended sprite is the same body under a 12-row rod, so its height is the body plus the rod.
+    expect(unionBounds(animation('piston-extended').frames).h).toBe(PISTON_H + 12)
   })
 
   it('draws the windmill around the circle its treads travel, and a tread as wide as its box', () => {
