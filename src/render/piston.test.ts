@@ -22,8 +22,14 @@ import { PISTON, parseLevel } from '../physics/tilemap.ts'
 import { LEVEL_ROWS } from '../levels/test/test-piston-gym.level.ts'
 import { PROP_TILES, type FrameLookup, type PropCell, type WorldState } from './world.ts'
 
-/** One piston at (col 2, row 2), standing on the floor row. */
+/**
+ * One piston at (col 2, row 2) whose rest box hangs two rows above the floor — a **floating** piston,
+ * which draws no floor housing. The gym's ride column is the same shape.
+ */
 const LEVEL = parseLevel(['..........', '..........', '..p.......', '..........', 'S........F', '##########'])
+
+/** One piston at (col 2, row 4) whose base sits on the floor at row 5 — it draws the housing. */
+const GROUND = parseLevel(['..........', '..........', '..........', 'S........F', '..p.......', '##########'])
 
 /**
  * The art is 4 px wider than its hitbox (2 px a side) — the hazard convention the spec's hitbox table
@@ -76,6 +82,7 @@ function stateOf(sim: ReturnType<typeof createSim>, frames: number): WorldState 
     nimbus: sim.nimbus,
     player: sim.player,
     echoes: sim.field.echoes,
+    map: sim.map,
   } as unknown as WorldState
 }
 
@@ -83,8 +90,8 @@ function stateOf(sim: ReturnType<typeof createSim>, frames: number): WorldState 
 function drawnBody(sim: ReturnType<typeof createSim>, col: number, row: number, frame: number): Recorded {
   const { ctx, draws } = recorder()
   PROP_TILES.get(PISTON)!(ctx, cellOf(col, row), frameLookup, stateOf(sim, frame))
-  // The housing is drawn first; the body follows it.
-  return draws[1]
+  // A floating piston draws no housing, so the body is the first thing blitted.
+  return draws[0]
 }
 
 describe('the piston body is drawn on the box the sim collides with', () => {
@@ -92,11 +99,11 @@ describe('the piston body is drawn on the box the sim collides with', () => {
   const piston = sim.props.props.find((p) => p.kind === 'piston')!
   const cell = cellOf(2, 2)
 
-  /** The body is drawn after the housing; the rod, when there is one, follows the body. */
+  /** This piston floats, so no housing is drawn: the body is first and the rod follows it. */
   function bodyAt(frame: number): Recorded {
     const { ctx, draws } = recorder()
     PROP_TILES.get(PISTON)!(ctx, cell, frameLookup, stateOf(sim, frame))
-    return draws[1]
+    return draws[0]
   }
 
   it('puts the body on the box exactly on the vertical axis, at every frame of a full cycle', () => {
@@ -148,18 +155,18 @@ describe('the warning lamp (D2)', () => {
   const WARN = PISTON_CYCLE_F - PISTON_WARN_F
 
   it('lights on the first frame of the warning window and stays dark outside it', () => {
-    expect(drawsAt(WARN)).toHaveLength(4) // housing + body + lamp + rod
-    expect(drawsAt(WARN - 1)).toHaveLength(3) // housing + body + rod, no lamp
+    expect(drawsAt(WARN)).toHaveLength(3) // body + lamp + rod
+    expect(drawsAt(WARN - 1)).toHaveLength(2) // body + rod, no lamp
   })
 
   it('blinks in 3-frame beats through the window', () => {
-    expect(drawsAt(WARN)).toHaveLength(4)
-    expect(drawsAt(WARN + 3)).toHaveLength(3)
-    expect(drawsAt(WARN + 6)).toHaveLength(4)
+    expect(drawsAt(WARN)).toHaveLength(3)
+    expect(drawsAt(WARN + 3)).toHaveLength(2)
+    expect(drawsAt(WARN + 6)).toHaveLength(3)
   })
 
   it('sits on the body base, centred, never moving the drawn body', () => {
-    const [, body, lamp] = drawsAt(WARN)
+    const [body, lamp] = drawsAt(WARN)
     expect(lamp.x + lamp.w / 2).toBe(body.x + body.w / 2)
     // The body's y is the fractional box edge; the lamp is blitted on whole pixels.
     expect(Math.abs(lamp.y + lamp.h - (body.y + body.h))).toBeLessThanOrEqual(1)
@@ -184,9 +191,9 @@ const STILL: SimInput = {
  * rectangle on every frame of the cycle — so visible rod length becomes the stroke position.
  */
 describe('the piston floor housing is a static plate on the floor line', () => {
-  const sim = createSim(LEVEL)
+  const sim = createSim(GROUND)
   const piston = sim.props.props.find((p) => p.kind === 'piston')!
-  const cell = cellOf(2, 2)
+  const cell = cellOf(2, 4)
 
   /** The painter draws the housing first; the body and rod follow it. */
   function housingAt(frame: number): Recorded {
@@ -209,6 +216,15 @@ describe('the piston floor housing is a static plate on the floor line', () => {
   it('is the same rectangle at frame 0, 30, 60 and 90 (it does not move with the stroke)', () => {
     const base = housingAt(0)
     for (const frame of [30, 60, 90]) expect(housingAt(frame), `frame ${frame}`).toEqual(base)
+  })
+
+  it('is not drawn at all for a piston whose base hangs in the air', () => {
+    // A plate under a floating piston reads as a base with nothing holding it up (operator, 2026-12-07).
+    const floating = createSim(LEVEL)
+    const { ctx, draws } = recorder()
+    PROP_TILES.get(PISTON)!(ctx, cellOf(2, 2), frameLookup, stateOf(floating, 0))
+    expect(draws.some((d) => d.w === 36 && d.h === 5)).toBe(false)
+    expect(draws).toHaveLength(1) // the body alone at rest
   })
 })
 

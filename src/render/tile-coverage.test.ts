@@ -149,8 +149,11 @@ describe('the level tile alphabet', () => {
 })
 
 describe('the piston and windmill painters', () => {
-  /** One piston at (col 2, row 2) and one windmill at (col 8, row 2). */
-  const PROPS = parseLevel(['..........', '..........', '..p.....m.', '..........', 'S........F', '##########'])
+  /**
+   * One piston at (col 2, row 4) standing on the floor — so it draws its housing — and one windmill at
+   * (col 8, row 2), which floats as it always has.
+   */
+  const PROPS = parseLevel(['..........', '..........', '........m.', '..........', 'S.p......F', '##########'])
 
   function stateOf(sim: ReturnType<typeof createSim>, frames: number): WorldState {
     return {
@@ -160,6 +163,7 @@ describe('the piston and windmill painters', () => {
       nimbus: sim.nimbus,
       player: sim.player,
       echoes: sim.field.echoes,
+      map: sim.map,
     } as unknown as WorldState
   }
 
@@ -190,7 +194,7 @@ describe('the piston and windmill painters', () => {
     const piston = sim.props.props.find((p) => p.kind === 'piston')!
     const { ctx, draws } = boxRecorder()
 
-    PROP_TILES.get(PISTON)!(ctx, cellOf(2, 2), frameLookup, stateOf(sim, 0))
+    PROP_TILES.get(PISTON)!(ctx, cellOf(2, 4), frameLookup, stateOf(sim, 0))
 
     // Retracted at frame 0: the housing, then the body, bottom-aligned on the prop's floor and
     // centred on it.
@@ -205,7 +209,7 @@ describe('the piston and windmill painters', () => {
     const piston = sim.props.props.find((p) => p.kind === 'piston')!
     const { ctx, draws } = boxRecorder()
 
-    PROP_TILES.get(PISTON)!(ctx, cellOf(2, 2), frameLookup, stateOf(sim, PISTON_CYCLE_F / 2))
+    PROP_TILES.get(PISTON)!(ctx, cellOf(2, 4), frameLookup, stateOf(sim, PISTON_CYCLE_F / 2))
 
     expect(draws).toHaveLength(3)
     const [, body, rod] = draws
@@ -221,7 +225,7 @@ describe('the piston and windmill painters', () => {
 
     for (const frame of [30, 60, 90]) {
       const { ctx, draws } = boxRecorder()
-      PROP_TILES.get(PISTON)!(ctx, cellOf(2, 2), frameLookup, stateOf(sim, frame))
+      PROP_TILES.get(PISTON)!(ctx, cellOf(2, 4), frameLookup, stateOf(sim, frame))
 
       const [, body, rod] = draws
       const box = pistonBox(piston, frame)
@@ -240,7 +244,7 @@ describe('the piston and windmill painters', () => {
 
     for (const frame of [0, PISTON_CYCLE_F]) {
       const { ctx, draws } = boxRecorder()
-      PROP_TILES.get(PISTON)!(ctx, cellOf(2, 2), frameLookup, stateOf(sim, frame))
+      PROP_TILES.get(PISTON)!(ctx, cellOf(2, 4), frameLookup, stateOf(sim, frame))
 
       // The housing is drawn first, so at rest the plate and the body are the only draws.
       expect(draws).toHaveLength(2)
