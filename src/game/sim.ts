@@ -605,10 +605,10 @@ function crushEnemiesUnder(sim: SimState, box: Box): void {
 const CRUSH_PROBE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
 
 /**
- * True when an extending rod is sweeping through a player it cannot lift: his box overlaps the rod's,
- * his centre is inside its column, and solid geometry sits above his head within the rod's travel.
- * That is the crush a player standing in a crush column takes — the rod rising around him, with a
- * ceiling to pin him. A rod in open air only brushes him, which is why the ceiling is required.
+ * True when an extending rod's body overlaps a player who is pinned under a ceiling: his centre is
+ * inside the rod's column and solid geometry sits above his head within the rod's travel. That is the
+ * crush a player standing in a crush column takes — the rod rising around him, with a ceiling to pin
+ * him. A rod in open air only brushes him, which is why the ceiling is required.
  */
 function pistonOverlapCrush(sim: SimState): boolean {
   const props = sim.props.props
