@@ -36,6 +36,8 @@ import {
   ECHO_SWITCH,
   ECHO_SWITCH_KEYS,
   PISTON_EXTENDED,
+  PISTON_HOUSING,
+  PISTON_HOUSING_KEYS,
   PISTON_KEYS,
   PISTON_LAMP,
   PISTON_LAMP_KEYS,
@@ -182,6 +184,7 @@ const DRAWN: readonly Animation[] = [
   { name: 'piston-retracted', kind: 'prop', keys: PISTON_KEYS, frames: [PISTON_RETRACTED], moves: false },
   { name: 'piston-extended', kind: 'prop', keys: PISTON_KEYS, frames: [PISTON_EXTENDED], moves: false },
   { name: 'piston-lamp', kind: 'prop', keys: PISTON_LAMP_KEYS, frames: [PISTON_LAMP], moves: false },
+  { name: 'piston-housing', kind: 'prop', keys: PISTON_HOUSING_KEYS, frames: [PISTON_HOUSING], moves: false },
   { name: 'windmill-spin', kind: 'prop', keys: WINDMILL_KEYS, frames: WINDMILL_SPIN, moves: true },
   { name: 'windmill-tread', kind: 'prop', keys: WINDMILL_TREAD_KEYS, frames: [WINDMILL_TREAD], moves: false },
 

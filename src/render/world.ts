@@ -329,6 +329,14 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
   const origin = spriteOrigin(prop, body.width, body.height)
   const extension = pistonExtension(prop, state.frames)
   const bodyY = origin.y - extension
+
+  // The floor housing: a static steel plate whose top edge sits on the box's floor line
+  // (`prop.y + prop.h`), drawn first so the body and rod read on top of it. It is the same rectangle
+  // on every frame — it does not move with the stroke — so the visible rod length above it is what
+  // tells rest, rising, full reach and sinking apart.
+  const housing = frame('piston-housing', 0, 1)
+  ctx.drawImage(housing, origin.x, prop.y + prop.h)
+
   ctx.drawImage(body, origin.x, bodyY)
 
   // The warning lamp: lit in the last 18 frames of the descent, blinking in 3-frame beats so the cue
