@@ -10,6 +10,9 @@
  *
  * The id comes from `LEVEL_META.id` and must carry the `test-` prefix; `test-rooms.test.ts` asserts
  * that for every room, so a room cannot ship under an id the debug URL would never reach.
+ *
+ * `test-piston-gym` is the piston mechanic's regression room: one column per interaction, driven by
+ * `src/game/piston-gym.test.ts` through the real step. A change to a piston must keep that room green.
  */
 export const TEST_ROOM_PREFIX = 'test-'
 

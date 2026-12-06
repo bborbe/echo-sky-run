@@ -42,6 +42,14 @@ export interface Prop {
   h: number
   /** Fixed per-level phase offset, in frames. */
   readonly phase: number
+  /**
+   * How far the rod can travel before its head meets solid terrain, in px. Set once at level load
+   * (`sim.createSim` reads the map); `undefined` means the full 48 px stroke — a hand-built prop, or a
+   * piston under open sky. `pistonExtension` never returns more than this, so the drawn body, the
+   * collision box and the autopilot's timing all read the same clipped stroke. Without it a rod
+   * pierces a ceiling it should be pinned against (1-4 cols 178/226, measured 118 of 120 frames).
+   */
+  clearance?: number
 }
 
 export interface PropField {
@@ -81,18 +89,29 @@ function cycle(frame: number, phase: number, period: number): number {
   return (((frame + phase) % period) + period) % period
 }
 
-/** Piston extension in px: 0→48 over the first second, 48→0 over the second. */
+/**
+ * Piston extension in px: 0→48 over the first second, 48→0 over the second, clipped to the prop's
+ * `clearance` so a rod stops at the terrain above it instead of passing through it.
+ */
 export function pistonExtension(p: Prop, frame: number): number {
   const t = cycle(frame, p.phase, PISTON_CYCLE_F)
-  return t <= PISTON_HALF_F
-    ? (t / PISTON_HALF_F) * PISTON_EXTEND_PX
-    : ((PISTON_CYCLE_F - t) / PISTON_HALF_F) * PISTON_EXTEND_PX
+  const raw =
+    t <= PISTON_HALF_F
+      ? (t / PISTON_HALF_F) * PISTON_EXTEND_PX
+      : ((PISTON_CYCLE_F - t) / PISTON_HALF_F) * PISTON_EXTEND_PX
+  return p.clearance === undefined ? raw : Math.min(raw, p.clearance)
 }
 
 /**
- * Solid from full extension through the retraction half (t ∈ [60, 120)); it crushes only while
- * extending, so solid and crushing are disjoint. The decision (2026-11-22) widened this from the
- * old "fully extended only" point so a piston is a standable platform, as the spec reads.
+ * The rod's body is solid from full extension through the retraction half (t ∈ [60, 120)), so it
+ * blocks from the side only while it is out; it crushes only while extending, so solid and crushing
+ * are disjoint. The decision (2026-11-22) widened this from the old "fully extended only" point so a
+ * piston is a standable platform, as the spec reads.
+ *
+ * The body is not the whole story: the head is a one-way top on **every** frame — the sim fills it into
+ * `platforms` and carries whoever stands on it — so a player rides it through the extend half even
+ * while the body below is still intangible. A body that blocks on the extend half would trap a
+ * walking player in the rod's cell; the one-way head does not.
  */
 export function pistonSolid(p: Prop, frame: number): boolean {
   const t = cycle(frame, p.phase, PISTON_CYCLE_F)

@@ -25,6 +25,7 @@ import {
   findTiles,
   findWindmillSpawns,
   GOAL,
+  isSolid,
   QUESTION,
   SIGN,
   SPAWN,
@@ -35,6 +36,7 @@ import {
   createEnemy,
   createEnemyField,
   dropShell,
+  enemyBox,
   type Enemy,
   STOMP_BOUNCE,
   stepEnemies,
@@ -73,6 +75,7 @@ import {
   PISTON_EXTEND_PX,
   WINDMILL_TREADS,
   type BoxOut,
+  type Prop,
   type PropField,
 } from './props.ts'
 import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type SwitchField } from './switches.ts'
@@ -150,6 +153,13 @@ export interface SimState {
   riding: number
   /** One scratch box per prop, built once at load, so filling `solidBoxes` allocates nothing. */
   readonly propScratch: BoxOut[]
+  /** One scratch box per piston head, built once at load: the rideable one-way top it hands the step. */
+  readonly pistonHeadScratch: BoxOut[]
+  /**
+   * Set when an extending piston carried Pip into solid geometry: the head's carry was blocked by a
+   * ceiling. The damage path reads it as the crush. Reset at the top of every step.
+   */
+  pistonPinned: boolean
   /** Pistons and windmills, whose state is a pure function of the frame. */
   props: PropField
   /** Pip's tier: Small dies to a hit, Super drops to Small. */
@@ -245,6 +255,28 @@ function blockKey(col: number, row: number): string {
 }
 
 /**
+ * How far a piston's head can rise before it meets solid terrain: the distance from its rest top to
+ * the bottom of the nearest solid tile in its own column, capped at the full stroke. Read once at
+ * level load — the terrain does not move — and stored on the prop, so the drawn body, the collision
+ * box and the autopilot all see the same clipped stroke.
+ *
+ * Only tiles clip a rod. An Echo's one-way top and a closed door are not terrain: a rod passes
+ * through both, which is what lets the Echo's platform cross a stroke without shortening it.
+ */
+function pistonClearance(map: TileMap, p: Prop): number {
+  const c0 = Math.floor(p.x / TILE)
+  const c1 = Math.floor((p.x + p.w - EPS) / TILE)
+  for (let row = Math.floor((p.y - 1) / TILE); row >= 0; row--) {
+    const clearance = p.y - (row + 1) * TILE
+    if (clearance >= PISTON_EXTEND_PX) return PISTON_EXTEND_PX
+    for (let col = c0; col <= c1; col++) {
+      if (isSolid(tileAt(map, col, row))) return Math.max(0, clearance)
+    }
+  }
+  return PISTON_EXTEND_PX
+}
+
+/**
  * Build the state for a level. Throws when the level has no spawn or no goal tile — a silent
  * fallback spawn would present an authoring mistake as a physics bug.
  */
@@ -282,6 +314,11 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS): SimState
   if (nimbusSpawns.length > 0) nimbus.nimbus = createNimbus(nimbusSpawns[0].x, nimbusSpawns[0].y)
 
   const props = createPropField(findPistonSpawns(map), findWindmillSpawns(map))
+  // Clip each rod's stroke to the terrain above it, once: a head that would enter a ceiling stops at
+  // it, so the crush corridor is a real pinch instead of a rod passing through solid tiles.
+  for (const prop of props.props) {
+    if (prop.kind === 'piston') prop.clearance = pistonClearance(map, prop)
+  }
 
   // The respawn points, in level order. `findTiles` is row-major, so a level that writes a checkpoint
   // on an upper row before the running floor's would come back out of order; sorting by x keeps the
@@ -322,6 +359,10 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS): SimState
       .flatMap(() => Array.from({ length: WINDMILL_TREADS }, () => ({ x: 0, y: 0, w: 0, h: 0 }))),
     riding: -1,
     propScratch: props.props.map(() => ({ x: 0, y: 0, w: 0, h: 0 })),
+    pistonHeadScratch: props.props
+      .filter((p) => p.kind === 'piston')
+      .map(() => ({ x: 0, y: 0, w: 0, h: 0 })),
+    pistonPinned: false,
     props,
     power: 'small',
     invuln: 0,
@@ -410,11 +451,18 @@ function boxesOverlap(a: Box, b: Box): boolean {
  */
 function fillSolidProps(sim: SimState, out: Box[]): void {
   const props = sim.props.props
+  const player = playerBox(sim.player)
   for (let i = 0; i < props.length; i++) {
     const p = props[i]
     if (p.kind !== 'piston') continue
     if (!pistonSolid(p, sim.frames)) continue
-    out.push(pistonBox(p, sim.frames, sim.propScratch[i]))
+    const box = pistonBox(p, sim.frames, sim.propScratch[i])
+    // A rod that has already engulfed the player is not solid to him. A descending body must never
+    // seat him on its top — that is the teleport — and a body around his head must not trap him; he
+    // walks out, or the rod finishes its descent and passes him. Everyone the rod has not engulfed is
+    // blocked, which is what makes the extended rod a wall.
+    if (boxesOverlap(player, box)) continue
+    out.push(box)
   }
 }
 
@@ -448,7 +496,17 @@ function rideTreads(sim: SimState): void {
   const echoes = echoPlatforms(sim.field)
   for (let i = 0; i < echoes.length; i++) out.push(echoes[i])
 
+  // Piston heads are one-way tops on every frame, so a player stands on one and jumps off it while the
+  // rod is extending — the ride `stepPistons` then carries. A one-way top, not a wall: the retracted
+  // rod's side must not trap a walking player.
   const props = sim.props.props
+  let headIndex = 0
+  for (let i = 0; i < props.length; i++) {
+    const prop = props[i]
+    if (prop.kind !== 'piston') continue
+    out.push(pistonBox(prop, sim.frames, sim.pistonHeadScratch[headIndex++]))
+  }
+
   const p = sim.player
   let index = 0
   for (let i = 0; i < props.length; i++) {
@@ -486,16 +544,73 @@ function treadUnderfoot(sim: SimState): number {
   return -1
 }
 
+/** Scratch boxes for a piston's position last frame and this frame — filled per prop, never retained. */
+const PISTON_BEFORE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
+const PISTON_NOW: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
+
+/** True when the player's box overlaps the piston box's horizontal span at all. */
+function overlapsColumnX(player: { readonly x: number }, box: Box): boolean {
+  return player.x + PLAYER_W > box.x + EPS && player.x < box.x + box.w - EPS
+}
+
+/**
+ * Move the rods to this frame and move Pip with the one that is touching him. This is the piston's
+ * whole interaction, done by hand before the player's own step for the same reason `rideTreads` is:
+ * the collision step alone gets a moving solid wrong in both directions.
+ *
+ * - **carry** — a player whose feet rested on the head last frame is moved by the head's own travel,
+ *   through `moveBox`. On the extend half that is the ride; on the retract half it is the descent. If
+ *   the carry is blocked above (a ceiling), he is pinned and `pistonPinned` marks the crush.
+ *
+ * A player beside the rod is untouched: the body only blocks from the side once it is out (t ∈ [60,
+ * 120)), and the head is a one-way top, so a walker is never trapped by a retracted rod.
+ */
+function stepPistons(sim: SimState): void {
+  sim.pistonPinned = false
+  const props = sim.props.props
+  const p = sim.player
+  for (let i = 0; i < props.length; i++) {
+    const prop = props[i]
+    if (prop.kind !== 'piston') continue
+    const before = pistonBox(prop, sim.frames - 1, PISTON_BEFORE)
+    const now = pistonBox(prop, sim.frames, PISTON_NOW)
+    // Whatever the rod is about to crush, an enemy under it is crushed with it: the corridor is not
+    // something the rod ignores because a walker stands in it.
+    if (pistonCrushing(prop, sim.frames)) crushEnemiesUnder(sim, now)
+    if (!overlapsColumnX(p, now)) continue
+
+    const feet = p.y + p.h
+    if (Math.abs(feet - before.y) <= RIDE_EPS) {
+      const moved = moveBox(playerBox(p), 0, now.y - before.y, sim.map, NO_BOXES, NO_BOXES)
+      p.x = moved.x
+      p.y = moved.y
+      if (moved.hitTop) sim.pistonPinned = true
+    }
+  }
+}
+
+/** Kill every live walker whose centre the rod's box overlaps — the crush takes the enemy too. */
+function crushEnemiesUnder(sim: SimState, box: Box): void {
+  const enemies = sim.enemies.enemies
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]
+    if (e.dead || e.mode !== 'walk') continue
+    if (e.x + e.w / 2 <= box.x || e.x + e.w / 2 >= box.x + box.w) continue
+    if (!boxesOverlap(enemyBox(e), box)) continue
+    e.dead = true
+  }
+}
+
 /** Scratch probe for the ceiling test, filled in place so the step still allocates nothing. */
 const CRUSH_PROBE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
 
 /**
- * True when the player is squeezed between an extending piston and solid geometry. Overlapping an
- * extending piston is not enough on its own: the piston only travels upward, so a side or top touch
- * in open air merely brushes him and he walks or rides free. The crush needs a pin — the player
- * inside the piston's column, with solid geometry above his head within the piston's reach.
+ * True when an extending rod is sweeping through a player it cannot lift: his box overlaps the rod's,
+ * his centre is inside its column, and solid geometry sits above his head within the rod's travel.
+ * That is the crush a player standing in a crush column takes — the rod rising around him, with a
+ * ceiling to pin him. A rod in open air only brushes him, which is why the ceiling is required.
  */
-function crushedByPiston(sim: SimState): boolean {
+function pistonOverlapCrush(sim: SimState): boolean {
   const props = sim.props.props
   const player = playerBox(sim.player)
   for (let i = 0; i < props.length; i++) {
@@ -533,6 +648,15 @@ function solidAbove(sim: SimState, player: Box): boolean {
 }
 
 /**
+ * True when an extending piston kills Pip this frame: it pinned him against a ceiling while carrying
+ * him (`stepPistons`), or its body is sweeping through him under solid geometry
+ * (`pistonOverlapCrush`). Both need a pin; a side or top brush in open air is never a crush.
+ */
+function crushedByPiston(sim: SimState): boolean {
+  return sim.pistonPinned || pistonOverlapCrush(sim)
+}
+
+/**
  * One fixed step of the whole game. Deterministic, not pure: it mutates `sim` in place. Same state
  * plus the same input sequence gives the same result, which is what lets the level's own test and
  * the browser drive the identical simulation.
@@ -557,6 +681,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
   fillSolidProps(sim, sim.solidBoxes)
   // The windmill treads move to this frame and take Pip with them, before his own step.
   rideTreads(sim)
+  // The rods move to this frame too, carrying or lifting Pip — and pinning him if they cannot.
+  stepPistons(sim)
 
   // Nimbus's glide caps the fall at 1 px/f before the move, so the cap holds on the frame it is set.
   const preStepVy = sim.player.vy
