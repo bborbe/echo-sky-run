@@ -203,6 +203,21 @@ function propAt(state: WorldState, cell: PropCell): Prop | undefined {
 }
 
 /**
+ * True when the tile directly under a prop's base is solid — the prop stands in the ground rather than
+ * hanging in the air. The floor housing is drawn only then: a plate under a floating piston reads as a
+ * base with nothing holding it up.
+ */
+function standsOnGround(state: WorldState, prop: Prop): boolean {
+  const baseRow = Math.round((prop.y + prop.h) / TILE)
+  const firstCol = Math.floor(prop.x / TILE)
+  const lastCol = Math.floor((prop.x + prop.w - 1) / TILE)
+  for (let col = firstCol; col <= lastCol; col++) {
+    if (isSolid(tileAt(state.map, col, baseRow))) return true
+  }
+  return false
+}
+
+/**
  * One shared box for the renderer's "is a switch pressed" read. `PlayerState` carries no width, so
  * the box is built the way the sim builds it; it is filled per call and never retained.
  */
@@ -334,8 +349,15 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
   // (`prop.y + prop.h`), drawn first so the body and rod read on top of it. It is the same rectangle
   // on every frame — it does not move with the stroke — so the visible rod length above it is what
   // tells rest, rising, full reach and sinking apart.
-  const housing = frame('piston-housing', 0, 1)
-  ctx.drawImage(housing, origin.x, prop.y + prop.h)
+  //
+  // Only where the base is actually in the ground: the plate means "set into the floor", so a piston
+  // whose rest box hangs in the air would get a plate floating under it, which reads as a base with
+  // nothing holding it up (operator, 2026-12-07: "the pistons in the air are kind of strange"). A
+  // floating piston is drawn bare — body and rod only.
+  if (standsOnGround(state, prop)) {
+    const housing = frame('piston-housing', 0, 1)
+    ctx.drawImage(housing, origin.x, prop.y + prop.h)
+  }
 
   ctx.drawImage(body, origin.x, bodyY)
 
