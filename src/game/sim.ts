@@ -446,8 +446,9 @@ function boxesOverlap(a: Box, b: Box): boolean {
 
 /**
  * Append the props that are solid this frame: a piston while extended. A windmill is never solid —
- * its treads are one-way tops, filled by `rideTreads`. The per-prop scratch boxes are filled in
- * place, so the step allocates nothing.
+ * its treads are one-way tops, filled by `rideTreads` — so the hub is scenery a player falls through
+ * (the gym pins that; see `windmill-gym.test.ts`). The per-prop scratch boxes are filled in place, so
+ * the step allocates nothing.
  */
 function fillSolidProps(sim: SimState, out: Box[]): void {
   const props = sim.props.props
@@ -466,7 +467,7 @@ function fillSolidProps(sim: SimState, out: Box[]): void {
   }
 }
 
-/** No one-way tops: a carried player is moved through tiles and solids only. */
+/** No one-way tops: the piston's ride is moved through tiles and solids only. */
 const NO_BOXES: readonly Box[] = []
 
 /** Where a tread was on the previous frame — one shared scratch, read before the next call. */
@@ -483,8 +484,9 @@ const RIDE_EPS = 0.01
  * player's own step:
  *
  * - **carry** — the tread Pip stood on last frame takes him along by its own movement, through the
- *   same `moveBox` the player uses. Tiles still stop him, which is how the wheel sets him down: the
- *   tread sinks behind a ledge, and the ledge keeps him.
+ *   same `moveBox` the player uses. Tiles still stop him, and so does an Echo's one-way top he is set
+ *   down on; the treads are left out of the platform list, since the ridden one is at his feet. That
+ *   is how the wheel sets him down: the tread sinks behind a ledge, and the ledge keeps him.
  * - **catch** — a tread that rose past the feet of a player who is not rising lifts him onto it.
  *
  * The treads then join the Echoes in `sim.platforms`, where the player's step treats them as any
@@ -518,7 +520,17 @@ function rideTreads(sim: SimState): void {
       out.push(now)
 
       if (sim.riding === index) {
-        const moved = moveBox(playerBox(p), now.x - TREAD_BEFORE.x, now.y - TREAD_BEFORE.y, sim.map, NO_BOXES, sim.solidBoxes)
+        // The carry honours the Echoes: a one-way top still stops a rider the descending tread is
+        // setting down on it, while the treads themselves are left out of the platform list — the
+        // ridden one sits at his feet and would stop the carry on its own top.
+        const moved = moveBox(
+          playerBox(p),
+          now.x - TREAD_BEFORE.x,
+          now.y - TREAD_BEFORE.y,
+          sim.map,
+          echoPlatforms(sim.field),
+          sim.solidBoxes,
+        )
         p.x = moved.x
         // An unblocked carry lands exactly on the tread's top, so no rounding leaves him a hair off it.
         p.y = moved.hitTop || moved.hitBottom ? moved.y : now.y - p.h
