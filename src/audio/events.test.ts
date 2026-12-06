@@ -41,6 +41,12 @@ const CHECKPOINT_MAP = parseLevel([
 /** A piston four tiles right of the spawn — well inside its earshot. */
 const PISTON_NEAR = parseLevel(['....................', 'S...p..............F', '####################'])
 
+/**
+ * Four rods in one row, all on phase 0, all inside earshot — the gym's shape. They reach full reach on
+ * the same frame, so they must speak as one voice, not four retriggers of the same recipe.
+ */
+const PISTON_ROW = parseLevel(['..........', 'S........F', '..p.p.p.p.', '##########'])
+
 /** The same rod thirty tiles out: further than a screen, so its cues do not carry. */
 const FAR_COLS = 41
 const PISTON_FAR = parseLevel([
@@ -254,6 +260,14 @@ describe('sound events from the fixed step', () => {
     const warnAt = heard.findIndex((e) => e.includes('piston-warn'))
     expect(warnAt).toBeGreaterThanOrEqual(0)
     expect(ts[warnAt]).toBe(PISTON_CYCLE_F - PISTON_WARN_F)
+  })
+
+  it('speaks once for a row of in-step rods, not once per rod', () => {
+    // Measured on the gym: six phase-0 rods fired six `piston` events on the same frame, and the engine
+    // cuts a retriggered recipe — so the burst arrived as a stutter, not a clank.
+    const heard = play(settled(PISTON_ROW), 130, () => IDLE)
+    expect(count(heard, 'piston')).toBe(1)
+    expect(count(heard, 'piston-warn')).toBe(1)
   })
 
   it('keeps a piston further than a screen away silent', () => {
