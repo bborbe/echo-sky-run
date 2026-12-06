@@ -63,9 +63,11 @@ describe('the test rooms', () => {
     if (resolution.kind === 'unknown') throw new Error('test-piston-gym did not resolve')
     expect(resolution.id).toBe('test-piston-gym')
     expect(resolution.rows).toEqual(room?.rows)
-    // Every interaction the gym shows is physically in the room: ten pistons and one walker.
-    expect((room?.rows ?? []).join('').split('p').length - 1).toBe(10)
-    expect((room?.rows ?? []).join('').split('g').length - 1).toBe(1)
+    // Every interaction the gym shows is physically in the room: sixteen pistons (four of them phase
+    // tiles) and one walker.
+    const joined = (room?.rows ?? []).join('')
+    expect([...joined].filter((ch) => ch === 'p' || ch === 'P' || ch === 'q' || ch === 'Q')).toHaveLength(16)
+    expect(joined.split('g').length - 1).toBe(1)
   })
 
   it('resolves the windmill gym from its debug id, so `?level=test-windmill-gym` loads that room', () => {

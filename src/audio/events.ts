@@ -6,11 +6,20 @@
  * `after` and writes into one reused event list.
  */
 import { ECHO_LIFE_F } from '../echo/echo.ts'
+import { PISTON_CYCLE_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
 import type { SimInput, SimState } from '../game/sim.ts'
+import { PLAYER_W } from '../physics/constants.ts'
 import type { SoundEvent } from './recipes.ts'
 
 /** Falling faster than this when Pip lands is a landing worth hearing; a step down is not. */
 export const LAND_MIN_VY = 1.5
+
+/**
+ * How far a piston's cue carries, in px. The engine has no panning, so distance is a gate rather than
+ * a mix: a rod more than a screen away is silent, and a row in step collapses to one voice because the
+ * engine cuts a retriggered recipe instead of stacking it.
+ */
+export const PISTON_EARSHOT_PX = 240
 
 export class SoundWatcher {
   /** The events of the last step, in a fixed order. Reused: valid until the next `after`. */
@@ -102,6 +111,18 @@ export class SoundWatcher {
       (this.respawnX !== cp.x || this.respawnY !== cp.y)
     ) {
       out.push('checkpoint')
+    }
+
+    // A piston speaks on two exact frames of its own cycle: the hiss on the first frame of its warning
+    // (the last 18 of the descent) and the clank on the first frame of the rise. Both read the prop's
+    // own phase, so a staggered row stays distinguishable (D3).
+    const px = p.x + PLAYER_W / 2
+    for (const prop of sim.props.props) {
+      if (prop.kind !== 'piston') continue
+      if (Math.abs(prop.x + prop.w / 2 - px) > PISTON_EARSHOT_PX) continue
+      const t = pistonCycleT(prop, sim.frames)
+      if (t === PISTON_CYCLE_F - PISTON_WARN_F) out.push('piston-warn')
+      else if (t === 1) out.push('piston')
     }
 
     if (!this.goal && sim.goalReached) out.push('goal')

@@ -43,6 +43,7 @@ export const WORLD1_EVENTS = [
   'chaser-bot',
   'nimbus',
   'piston',
+  'piston-warn',
   'windmill',
   'echo-door',
   'echo-switch',
@@ -82,6 +83,7 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'chaser-bot': 'chaser-bot',
   nimbus: 'nimbus',
   piston: 'piston',
+  'piston-warn': 'piston-warn',
   windmill: 'windmill',
   'echo-door': 'echo-door',
   'echo-switch': 'switch',
@@ -316,6 +318,25 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'noise', at: 0, dur: 0.03, freq: 2000, gain: 0.22, decay: 0.03, sustain: 0, lowpass: 2600, seed: 53 },
     { wave: 'square', at: 0.01, dur: 0.04, freq: 200, gain: 0.12, decay: 0.04, sustain: 0 },
   ],
+  // The warning hiss: steam forced through a narrowing vent, rising under a bright band. Short on
+  // purpose — it fires 18 frames (0.30 s) before the rise, and must be over before the clank.
+  'piston-warn': [
+    {
+      wave: 'noise',
+      at: 0,
+      dur: 0.2,
+      freq: 900,
+      freqEnd: 3200,
+      gain: 0.32,
+      attack: 0.03,
+      decay: 0.04,
+      sustain: 0.7,
+      release: 0.06,
+      highpass: 700,
+      lowpass: 5200,
+      seed: 67,
+    },
+  ],
   // A wooden creak: a low triangle rising a little under a slow wobble.
   windmill: [
     {
@@ -380,7 +401,7 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
   ],
 }
 
-/** Every recipe id: the 17 events of 1-1, the seven new world-1 entity recipes, then the later ones. */
+/** Every recipe id: the 17 events of 1-1, the eight new world-1 entity recipes, then the later ones. */
 export const RECIPE_IDS: readonly RecipeId[] = [
   ...GAME_EVENTS,
   'spike-beetle',
@@ -388,6 +409,7 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   'chaser-bot',
   'nimbus',
   'piston',
+  'piston-warn',
   'windmill',
   'echo-door',
   ...LATER_RECIPES,

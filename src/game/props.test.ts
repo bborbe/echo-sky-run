@@ -9,10 +9,12 @@ import {
   PISTON_H,
   PISTON_HALF_F,
   PISTON_W,
+  PISTON_WARN_F,
   pistonBox,
   pistonCrushing,
   pistonExtension,
   pistonSolid,
+  pistonWarning,
   WINDMILL_CYCLE_F,
   WINDMILL_H,
   windmillAngle,
@@ -164,6 +166,32 @@ describe('piston contract', () => {
     expect(pistonSolid(p, 0)).toBe(false)
     expect(pistonCrushing(p, 30)).toBe(true)
     expect(pistonCrushing(p, 60)).toBe(false)
+  })
+
+  it('warns for exactly the last 18 frames of the descent, and moves nothing by warning (D2)', () => {
+    const p = createPiston(0, 0)
+    const warning = []
+    for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
+      if (pistonWarning(p, frame)) warning.push(frame)
+    }
+    expect(warning).toHaveLength(PISTON_WARN_F)
+    expect(warning[0]).toBe(PISTON_CYCLE_F - PISTON_WARN_F)
+    expect(warning[warning.length - 1]).toBe(PISTON_CYCLE_F - 1)
+
+    // The cue is presentation only: the stroke at a warning frame is the same stroke it always was.
+    expect(pistonExtension(p, PISTON_CYCLE_F - PISTON_WARN_F)).toBeCloseTo(
+      ((PISTON_WARN_F / PISTON_HALF_F) * PISTON_EXTEND_PX),
+      6,
+    )
+  })
+
+  it('starts each piston at the phase its own tile names (D3)', () => {
+    const phased = parseLevel(['............', 'S.p.q.....F.', '############'])
+    const pistons = createSim(phased).props.props.filter((p) => p.kind === 'piston')
+    expect(pistons.map((p) => p.phase)).toEqual([0, PISTON_CYCLE_F / 2])
+    // Half a cycle apart: one rests while the other is at full reach.
+    expect(pistonExtension(pistons[0], 0)).toBe(0)
+    expect(pistonExtension(pistons[1], 0)).toBe(PISTON_EXTEND_PX)
   })
 })
 

@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import type { Box } from '../physics/collision.ts'
-import { placeEcho } from '../echo/echo.ts'
+import { ECHO_H, placeEcho } from '../echo/echo.ts'
 import { LEVEL_ROWS } from '../levels/test/test-piston-gym.level.ts'
 import { heightOf } from './power.ts'
 import {
   pistonBox,
+  pistonCycleT,
+  pistonExtension,
   PISTON_CYCLE_F,
   PISTON_EXTEND_PX,
   PISTON_HALF_F,
@@ -230,25 +232,48 @@ describe('6 — an enemy under it', () => {
 })
 
 describe('7 — the Echo ghost platform', () => {
-  it('lets the rod pass through the Echo top and carries a rider up through it', () => {
+  /** Place an Echo whose platform top is `echoTop`, over the rod's own columns. */
+  function placeEchoAbove(sim: SimState, rod: Prop, echoTop: number): void {
+    const placed = placeEcho(
+      sim.field,
+      { x: rod.x, y: echoTop - sim.player.h, w: PLAYER_W, h: sim.player.h },
+      sim.map,
+    )
+    expect(placed).toBe(true)
+  }
+
+  it('stops the rod at an Echo above its head instead of passing through it', () => {
     const sim = createSim(GYM)
     const rod = pistonAt(sim, 32)
-    expect(rod.clearance).toBe(PISTON_EXTEND_PX) // an Echo top clips no stroke
+    expect(rod.clearance).toBe(PISTON_EXTEND_PX) // the Echo is not terrain: it stops the rod per frame
 
-    standOnHead(sim, rod, 0)
-    // An Echo top at y 64, halfway through the 48 px stroke: the rider crosses it on the way up.
+    // An Echo top at y 64, 28 px above the rod's rest top: the stroke is 48 px, so only the Echo can
+    // stop it short. Its underside is where the head's top must come to rest.
     const echoTop = 64
-    const placed = placeEcho(sim.field, { x: rod.x, y: echoTop - sim.player.h, w: PLAYER_W, h: sim.player.h }, sim.map)
-    expect(placed).toBe(true)
+    placeEchoAbove(sim, rod, echoTop)
+    const underside = echoTop + ECHO_H
 
-    let crossed = false
     for (let i = 0; i < PISTON_HALF_F; i++) {
       stepSim(sim, STILL)
-      if (sim.player.y + sim.player.h < echoTop) crossed = true
+      expect(pistonBox(rod, sim.frames).y, `frame ${sim.frames}`).toBeGreaterThanOrEqual(underside)
     }
-
-    expect(crossed).toBe(true)
+    // It reached the Echo: the head is stopped at the underside at full reach, not at its own 48 px.
+    expect(pistonBox(rod, PISTON_HALF_F).y).toBe(underside)
     expect(sim.field.echoes).toHaveLength(1)
+    expect(sim.deaths).toBe(0)
+  })
+
+  it('carries a rider up to the Echo and holds him under it, never through it', () => {
+    const sim = createSim(GYM)
+    const rod = pistonAt(sim, 32)
+    const echoTop = 64
+    placeEchoAbove(sim, rod, echoTop)
+    standOnHead(sim, rod, 0)
+
+    for (let i = 0; i < PISTON_HALF_F; i++) {
+      stepSim(sim, STILL)
+      expect(sim.player.y + sim.player.h, `frame ${sim.frames}`).toBeGreaterThanOrEqual(echoTop + ECHO_H - 0.5)
+    }
     expect(sim.deaths).toBe(0)
   })
 })
@@ -277,6 +302,120 @@ describe('8 — every orientation and timing the levels use', () => {
     const open = pistonAt(sim, 41)
     expect(open.clearance).toBe(PISTON_EXTEND_PX)
     expect(pistonBox(open, PISTON_HALF_F).y).toBe(open.y - PISTON_EXTEND_PX)
+  })
+})
+
+describe('10 — adjacent pistons', () => {
+  it('runs two flush rods independently, carrying a rider on one by its own head', () => {
+    const sim = createSim(GYM)
+    const left = pistonAt(sim, 47)
+    const right = pistonAt(sim, 49)
+    // Flush, not overlapping: the boxes share an edge at x 784 and never interpenetrate.
+    expect(left.x + left.w).toBe(right.x)
+    expect(left.phase).toBe(right.phase)
+
+    standOnHead(sim, left, 0)
+    for (let i = 0; i < PISTON_CYCLE_F; i++) {
+      stepSim(sim, STILL)
+      const feet = sim.player.y + sim.player.h
+      expect(feet, `frame ${sim.frames}`).toBeLessThanOrEqual(pistonBox(left, sim.frames).y + 0.5)
+      expect(feet, `frame ${sim.frames}`).toBeGreaterThanOrEqual(pistonBox(left, sim.frames).y - 0.5)
+    }
+    expect(sim.deaths).toBe(0)
+  })
+})
+
+describe('11 — per-piston phase offsets (D3)', () => {
+  it('starts the half-cycle tile half a cycle later, so the two rods never move together', () => {
+    const sim = createSim(GYM)
+    const first = pistonAt(sim, 52)
+    const second = pistonAt(sim, 54)
+    expect(first.phase).toBe(0)
+    expect(second.phase).toBe(PISTON_CYCLE_F / 2)
+
+    // At frame 0 one rests and the other is at full reach.
+    expect(pistonBox(first, 0).y).toBe(first.y)
+    expect(pistonBox(second, 0).y).toBe(second.y - PISTON_EXTEND_PX)
+
+    // Every later frame keeps the 60-frame offset: the second is where the first was half a cycle ago.
+    for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
+      const later = (frame + PISTON_HALF_F) % PISTON_CYCLE_F
+      expect(pistonExtension(second, frame), `frame ${frame}`).toBeCloseTo(pistonExtension(first, later), 6)
+    }
+  })
+})
+
+describe('12 — a one-way ledge inside the stroke (D6 scoop)', () => {
+  /** The ledge's top edge: row 7's top, the surface Pip stands on. */
+  const LEDGE_TOP = 7 * TILE
+
+  it('does not clip the stroke — a one-way tile is not solid terrain', () => {
+    const sim = createSim(GYM)
+    const rod = pistonAt(sim, 57)
+    expect(rod.clearance).toBe(PISTON_EXTEND_PX)
+    expect(pistonBox(rod, PISTON_HALF_F).y).toBe(rod.y - PISTON_EXTEND_PX)
+  })
+
+  it('scoops a standing player onto the head as it rises through his feet', () => {
+    const sim = createSim(GYM)
+    const rod = pistonAt(sim, 57)
+
+    // He stands on the ledge, the rod's rest head 16 px below his feet and rising.
+    sim.player.x = rod.x + (PISTON_W - PLAYER_W) / 2
+    sim.player.y = LEDGE_TOP - sim.player.h
+    sim.player.vx = 0
+    sim.player.vy = 0
+    sim.player.grounded = true
+
+    let lifted = 0
+    for (let i = 0; i < PISTON_HALF_F; i++) {
+      stepSim(sim, STILL)
+      const feet = sim.player.y + sim.player.h
+      expect(feet, `frame ${sim.frames}`).toBeLessThanOrEqual(pistonBox(rod, sim.frames).y + 0.5)
+      lifted = Math.max(lifted, LEDGE_TOP - feet)
+    }
+
+    // He rode the head: at full reach he stands 32 px above the ledge he started on.
+    expect(lifted).toBeGreaterThanOrEqual(8)
+    expect(sim.deaths).toBe(0)
+  })
+})
+
+describe('13 — respawn state', () => {
+  it('respawns at the checkpoint without resetting the piston clock', () => {
+    const sim = createSim(GYM)
+    // Claim the checkpoint beside the rod at col 61.
+    sim.player.x = 60 * TILE
+    sim.player.y = FLOOR_TOP - sim.player.h
+    stepSim(sim, STILL)
+    expect(sim.respawn.x).toBe(60 * TILE)
+
+    const rod = pistonAt(sim, 61)
+    const startExtension = pistonExtension(rod, 0)
+
+    // Die in the crush column: the respawn runs on the death frame, and `frames` keeps counting. He is
+    // put back to Small first — a Super Pip absorbs the crush as a tier drop and never dies.
+    sim.power = 'small'
+    sim.player.h = heightOf('small')
+    standOnFloor(sim, 9)
+    const diedAt = stepUntilDeath(sim, PISTON_HALF_F)
+    expect(diedAt).toBeGreaterThan(0)
+    expect(sim.player.x).toBe(sim.respawn.x)
+
+    // The rod is where this frame's clock says, not back at the level's opening state.
+    expect(pistonCycleT(rod, sim.frames)).toBe((sim.frames + rod.phase) % PISTON_CYCLE_F)
+    expect(pistonExtension(rod, sim.frames)).not.toBe(startExtension)
+  })
+})
+
+describe('D5 — only pinning kills', () => {
+  it('never kills a standing player a rod sweeps in open sky', () => {
+    const sim = createSim(GYM)
+    standOnFloor(sim, 41)
+
+    // The rod's whole extend half sweeps through his cell; with no ceiling above, nothing pins him.
+    for (let i = 0; i < PISTON_HALF_F; i++) stepSim(sim, STILL)
+    expect(sim.deaths).toBe(0)
   })
 })
 

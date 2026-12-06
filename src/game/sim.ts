@@ -260,8 +260,9 @@ function blockKey(col: number, row: number): string {
  * level load — the terrain does not move — and stored on the prop, so the drawn body, the collision
  * box and the autopilot all see the same clipped stroke.
  *
- * Only tiles clip a rod. An Echo's one-way top and a closed door are not terrain: a rod passes
- * through both, which is what lets the Echo's platform cross a stroke without shortening it.
+ * Only tiles clip a rod at load. A closed door is not terrain, so a rod passes through it; an Echo's
+ * one-way top is not terrain either, but it *does* stop the stroke — per frame, not at load — because
+ * the player places it (D4, `updatePistonStops`).
  */
 function pistonClearance(map: TileMap, p: Prop): number {
   const c0 = Math.floor(p.x / TILE)
@@ -274,6 +275,30 @@ function pistonClearance(map: TileMap, p: Prop): number {
     }
   }
   return PISTON_EXTEND_PX
+}
+
+/**
+ * Give every rod this frame's stop: the terrain clearance from load, narrowed by any Echo platform
+ * above its head. A rod rising under an Echo stops at the Echo's underside instead of passing through
+ * it (D4) — the Echo is the one one-way top that holds a rod, because it is the one the player
+ * deliberately places in the stroke. Recomputed from scratch every step, so an Echo that expires
+ * releases the rod on the next frame.
+ */
+function updatePistonStops(sim: SimState): void {
+  const echoes = sim.field.echoes
+  for (const prop of sim.props.props) {
+    if (prop.kind !== 'piston') continue
+    let stop = prop.clearance ?? PISTON_EXTEND_PX
+    for (let i = 0; i < echoes.length; i++) {
+      const echo = echoes[i]
+      // Only an Echo over the rod's own columns can hold it.
+      if (echo.x + echo.w <= prop.x + EPS || echo.x >= prop.x + prop.w - EPS) continue
+      // The head's top meets the platform's underside; an Echo at or below the rest top is not above.
+      const travel = prop.y - (echo.y + echo.h)
+      if (travel >= 0 && travel < stop) stop = travel
+    }
+    prop.stop = stop
+  }
 }
 
 /**
@@ -573,6 +598,9 @@ function overlapsColumnX(player: { readonly x: number }, box: Box): boolean {
  * - **carry** — a player whose feet rested on the head last frame is moved by the head's own travel,
  *   through `moveBox`. On the extend half that is the ride; on the retract half it is the descent. If
  *   the carry is blocked above (a ceiling), he is pinned and `pistonPinned` marks the crush.
+ * - **scoop** — a head rising through the feet of a standing player takes him up on it (D6). No code
+ *   here does that: `rideTreads` fills every head into `platforms`, so `moveBox`'s platform stop seats
+ *   him the frame the head reaches his feet — the same catch a windmill tread makes. The gym pins it.
  *
  * A player beside the rod is untouched: the body only blocks from the side once it is out (t ∈ [60,
  * 120)), and the head is a one-way top, so a walker is never trapped by a retracted rod.
@@ -685,6 +713,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
 
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
   if (input.echoPressed) placeEcho(sim.field, playerBox(sim.player), map, echoLifeFor(sim.assists.longEcho))
+
+  // Where each rod stops this frame: the terrain above it, narrowed by any Echo in its stroke.
+  updatePistonStops(sim)
 
   // A closed door is solid, and so is a prop that is solid this frame — a piston while extended.
   // The door state is the switch result from the previous step — the state the

@@ -404,6 +404,29 @@ function pistonMask(bodyH: number, rodH: number): Mask {
 export const PISTON_RETRACTED: Mask = pistonMask(PISTON_BODY_H, 0)
 export const PISTON_EXTENDED: Mask = pistonMask(PISTON_BODY_H, 12)
 
+export const PISTON_LAMP_KEYS: Keys = {
+  o: 'outline',
+  a: 'amber',
+  h: 'brassLight',
+  s: 'brassDark',
+}
+
+/**
+ * The warning lamp: an amber lens on the body's base, lit for the last 18 frames of the descent. It is
+ * its own sprite rather than a tint of the body so the state is a shape and a light, not only a hue —
+ * the cue must survive a colour-blind or muted player (spec § Presentation contract).
+ */
+export const PISTON_LAMP: Mask = [
+  '..oooo..',
+  '.ohhaao.',
+  'ohhaaaao',
+  'ohaaaaho',
+  'oaaaaaao',
+  'oaaaaaao',
+  '.osssso.',
+  '..oooo..',
+]
+
 export const WINDMILL_KEYS: Keys = {
   o: 'outline',
   s: 'steelPale',

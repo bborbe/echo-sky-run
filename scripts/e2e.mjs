@@ -2020,7 +2020,8 @@ try {
     'mushroom-collect', 'shell-kick', 'power-down', 'death', 'checkpoint', 'goal', 'ui-open', 'ui-close',
     'ui-tick',
     // World 1's new entities, driven by the `world1-new` fixture scene below.
-    'spike-beetle', 'gust-wing', 'chaser-bot', 'nimbus', 'piston', 'windmill', 'echo-door', 'echo-switch',
+    'spike-beetle', 'gust-wing', 'chaser-bot', 'nimbus', 'piston', 'piston-warn', 'windmill', 'echo-door',
+    'echo-switch',
   ]
   const trace = []
   const audioState = () => page.evaluate(() => window.__echoSkyRun.audio())
@@ -2342,7 +2343,7 @@ try {
   const missingSounds = SOUND_EVENTS.filter((e) => !heard.has(e))
   check(
     missingSounds.length === 0,
-    'every sound event — 1-1\'s 17 and world 1\'s eight — is in the audiolog, played',
+    'every sound event — 1-1\'s 17 and world 1\'s nine — is in the audiolog, played',
     `missing=${JSON.stringify(missingSounds)}`,
   )
   // The Echo switch plays the shared `switch` recipe; every other event's recipe id is its own name.
