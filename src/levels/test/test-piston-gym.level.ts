@@ -20,12 +20,18 @@
 //   col 52  a staggered pair: 'p' (phase 0) at 52, 'q' (phase 60) at 54
 //   col 57  a one-way ledge inside the stroke, and Pip standing on it — the rod scoops him (D6)
 //   col 60  a checkpoint beside a rod, for the respawn-state station
+//   col 66  a descending head, elevated so its rest sits clear of a standing Pip: a jump into the
+//           underside is stopped and dropped, never crushed (D5 underside stop)
+//   col 69  a rising head at the same height: the underside is passable, so a jump goes inside it
+//           (D5 negative control — the stop must not be direction-blind)
+//   col 72  a head resting on the floor: a descent with Pip standing under it squashes him against
+//           the floor and kills (D5 floor crush)
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'C' checkpoint,
 // 'p' piston, 'P'/'q'/'Q' the same piston starting a quarter/half/three-quarter cycle later,
 // 'g' Gear-Goomba. The floor is rows 10-13, so the walkway is row 9 and every prop's feet sit on it.
 
-const COLS = 64
+const COLS = 80
 const ROWS = 14
 /** The walkway's row: the floor's top row is one below it. */
 const WALK_ROW = 9
@@ -108,6 +114,19 @@ function buildRows(): readonly string[] {
   // not reset (the rod's own state is a function of the frame, and `respawnPlayer` leaves `frames`).
   put(grid, 60, WALK_ROW, 'C')
   put(grid, 61, WALK_ROW, 'p')
+
+  // 14 — the descending underside stop (D5): an elevated rod (row 7) whose rest box clears the floor,
+  // so a Pip who jumps into its underside is stopped and dropped, not squashed. Open sky above.
+  put(grid, 66, 7, 'p')
+
+  // 15 — the rising pass-through (D5 negative control): the same elevated rod, jumped into while it
+  // rises. The underside is passable then, so Pip gets inside the head; the stop above must not leak
+  // into this direction.
+  put(grid, 69, 7, 'p')
+
+  // 16 — the floor crush (D5): a rod whose rest box sits on the floor, so a descent with Pip standing
+  // under it presses him into the floor. This is the "piston goes to the floor and squishes me" case.
+  put(grid, 72, WALK_ROW, 'p')
 
   put(grid, 1, WALK_ROW, 'S')
   put(grid, COLS - 2, WALK_ROW, 'F')

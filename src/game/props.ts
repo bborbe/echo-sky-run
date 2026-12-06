@@ -148,10 +148,25 @@ export function pistonSolid(p: Prop, frame: number): boolean {
   return t >= PISTON_HALF_F
 }
 
-/** Crushes while extending, before it reaches full reach. */
+/** Crushes while extending, before it reaches full reach. This is the rising half (`t` in (0, 60)). */
 export function pistonCrushing(p: Prop, frame: number): boolean {
   const t = cycle(frame, p.phase, PISTON_CYCLE_F)
   return t > 0 && t < PISTON_HALF_F
+}
+
+/**
+ * True while the head is descending: `t` in (60, 120), the stroke's second half, as the extension
+ * shrinks from full reach back to rest. This is the predicate the reopened D5 rule keys on: the
+ * underside of a **descending** head is solid and pushes a player beneath it down, while a rising
+ * head (`pistonCrushing`, above) leaves its underside passable so the player can jump inside.
+ *
+ * It is not the same predicate as `pistonSolid` (`t >= 60`): `pistonSolid` names the body's side wall
+ * and includes the apex at `t = 60`, where the head has stopped moving. The underside push is a
+ * moving-solid carry, so it reads the descent, not the wall.
+ */
+export function pistonDescending(p: Prop, frame: number): boolean {
+  const t = cycle(frame, p.phase, PISTON_CYCLE_F)
+  return t > PISTON_HALF_F && t < PISTON_CYCLE_F
 }
 
 /**

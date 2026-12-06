@@ -11,6 +11,7 @@ import {
   pistonExtension,
   PISTON_CYCLE_F,
   PISTON_EXTEND_PX,
+  PISTON_H,
   PISTON_HALF_F,
   PISTON_W,
   type Prop,
@@ -30,6 +31,10 @@ const STILL: SimInput = {
   echoPressed: false,
 }
 const RIGHT: SimInput = { ...STILL, right: true }
+/** Jump pressed this frame. */
+const JUMP: SimInput = { ...STILL, jump: true, jumpPressed: true }
+/** Jump held (no fresh press), so a held jump rises and then falls under its own gravity. */
+const HOLD: SimInput = { ...STILL, jump: true }
 
 const GYM = parseLevel(LEVEL_ROWS)
 /** The walkway's floor top: row 10, the row every prop in the gym stands on. */
@@ -121,13 +126,18 @@ describe('2 — be crushed by an extending piston', () => {
     expect(sim.invuln).toBeGreaterThan(0)
   })
 
-  it('leaves the same body contact harmless while the rod is not crushing', () => {
+  it('crushes a player standing under it on the descent too — a pin in both directions', () => {
     const sim = createSim(GYM)
     sim.frames = PISTON_HALF_F // the step advances into the retraction half
     standOnFloor(sim, 9)
 
-    for (let i = 0; i < PISTON_HALF_F - 1; i++) stepSim(sim, STILL)
-    expect(sim.deaths).toBe(0)
+    // Reopened D5 (2026-12-07): a descending head presses a player under it into the floor, exactly as
+    // the rising head crushes one under a ceiling. The old reading — "the same body contact is harmless
+    // while the rod is not crushing [extending]" — is superseded; the descent is a crush against the
+    // floor. This rod is clipped to a short stroke by the row-6 ceiling and still reaches the floor.
+    const diedAt = stepUntilDeath(sim, PISTON_HALF_F)
+    expect(diedAt).toBeGreaterThan(0)
+    expect(sim.lastDeath).toBe('hazard')
   })
 })
 
@@ -420,21 +430,100 @@ describe('D5 — only pinning kills', () => {
 })
 
 describe('9 — a descending rod over a standing player', () => {
-  it('never pops a player beneath it onto its top', () => {
+  it('crushes him against the floor instead of popping him onto its top', () => {
     const sim = createSim(GYM)
     sim.frames = PISTON_HALF_F // the step advances into the retract half, fully extended
     const rod = pistonAt(sim, 43)
     standOnFloor(sim, 43)
-    const startY = sim.player.y
 
+    let diedAt = -1
     for (let i = 0; i < PISTON_HALF_F - 1; i++) {
       stepSim(sim, STILL)
+      if (sim.deaths > 0) {
+        diedAt = sim.frames
+        break
+      }
       const box = pistonBox(rod, sim.frames)
-      // He is never lifted onto the head: his feet stay below its top on every frame of the descent.
+      // He is never lifted onto the head: his feet stay below its top on every frame before the crush.
       expect(sim.player.y + sim.player.h, `frame ${sim.frames}`).toBeGreaterThan(box.y + 0.5)
     }
 
-    expect(sim.player.y).toBeCloseTo(startY, 6)
+    // The head rests on the floor, so its descent presses him into it and kills — the reopened D5
+    // floor crush, not the old pop-onto-the-top teleport.
+    expect(diedAt).toBeGreaterThan(0)
+    expect(sim.lastDeath).toBe('hazard')
+  })
+})
+
+// --- D5 reopened: collision from every direction. The three stations below pin the direction rule:
+// the underside blocks only while the head descends, the rise stays passable, and a descent that
+// reaches the floor kills.
+
+/** True when Pip's box overlaps the rod's column in x. */
+function underRod(sim: SimState, box: Box): boolean {
+  return sim.player.x + PLAYER_W > box.x + 0.01 && sim.player.x < box.x + box.w - 0.01
+}
+
+describe('14 — a descending head stops a player jumping into its underside (D5)', () => {
+  it('blocks him at the underside, drops him back down and does not kill him', () => {
+    const sim = createSim(GYM)
+    sim.frames = PISTON_HALF_F // next step 61: the head is descending from full reach
+    const rod = pistonAt(sim, 66)
+    // The elevated head's rest box sits clear of a standing Pip, so being stopped and dropped is not a
+    // floor crush — this station is the stop, not the kill.
+    expect(rod.y + PISTON_H).toBeLessThan(FLOOR_TOP)
+    standOnFloor(sim, 66)
+
+    let stoppedUnderHead = false
+    for (let i = 0; i < 30; i++) {
+      stepSim(sim, i === 0 ? JUMP : HOLD)
+      const box = pistonBox(rod, sim.frames)
+      if (!underRod(sim, box)) continue
+      // He never gets above the underside: a descending head is solid to the player beneath it.
+      expect(sim.player.y, `frame ${sim.frames}`).toBeGreaterThanOrEqual(box.y + box.h - 0.6)
+      // He was rising, met the head, and was stopped (his fall velocity is no longer upward).
+      if (sim.player.vy >= 0) stoppedUnderHead = true
+    }
+
+    expect(stoppedUnderHead).toBe(true)
     expect(sim.deaths).toBe(0)
+  })
+})
+
+describe('15 — a rising head is passable from below (D5 negative control)', () => {
+  it('lets a jumping player get inside the head — not blocked, not killed', () => {
+    const sim = createSim(GYM)
+    sim.frames = 0 // next step 1: the head is rising
+    const rod = pistonAt(sim, 69)
+    standOnFloor(sim, 69)
+
+    let gotInside = false
+    for (let i = 0; i < 30; i++) {
+      stepSim(sim, i === 0 ? JUMP : HOLD)
+      const box = pistonBox(rod, sim.frames)
+      if (!underRod(sim, box)) continue
+      // He rose past the underside — the rising head did not block him. If the underside were made
+      // solid in every direction this never happens, which is exactly what the control guards.
+      if (sim.player.y < box.y + box.h) gotInside = true
+    }
+
+    expect(gotInside).toBe(true)
+    expect(sim.deaths).toBe(0)
+  })
+})
+
+describe('16 — a descending head that reaches the floor crushes (D5)', () => {
+  it('kills a player standing on the floor beneath it', () => {
+    const sim = createSim(GYM)
+    sim.frames = PISTON_HALF_F // next step 61: the head is descending
+    const rod = pistonAt(sim, 72)
+    // Its rest box sits on the floor, so the descent presses Pip into it — the "piston goes to the
+    // floor and squishes me" case.
+    expect(rod.y + PISTON_H).toBe(FLOOR_TOP)
+    standOnFloor(sim, 72)
+
+    const diedAt = stepUntilDeath(sim, PISTON_CYCLE_F)
+    expect(diedAt).toBeGreaterThan(0)
+    expect(sim.lastDeath).toBe('hazard')
   })
 })
