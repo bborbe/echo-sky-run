@@ -67,4 +67,17 @@ describe('the test rooms', () => {
     expect((room?.rows ?? []).join('').split('p').length - 1).toBe(10)
     expect((room?.rows ?? []).join('').split('g').length - 1).toBe(1)
   })
+
+  it('resolves the windmill gym from its debug id, so `?level=test-windmill-gym` loads that room', () => {
+    const room = findTestRoom('test-windmill-gym')
+    expect(room).toBeDefined()
+
+    const resolution = resolveLevel('test-windmill-gym')
+    expect(resolution.kind).toBe('test')
+    if (resolution.kind === 'unknown') throw new Error('test-windmill-gym did not resolve')
+    expect(resolution.id).toBe('test-windmill-gym')
+    expect(resolution.rows).toEqual(room?.rows)
+    // Every interaction the gym shows is physically in the room: four wheels.
+    expect((room?.rows ?? []).join('').split('m').length - 1).toBe(4)
+  })
 })

@@ -13,6 +13,8 @@
  *
  * `test-piston-gym` is the piston mechanic's regression room: one column per interaction, driven by
  * `src/game/piston-gym.test.ts` through the real step. A change to a piston must keep that room green.
+ * `test-windmill-gym` is the windmill's, one station per interaction, driven by
+ * `src/game/windmill-gym.test.ts` the same way. A change to the mill must keep that room green.
  */
 export const TEST_ROOM_PREFIX = 'test-'
 
