@@ -59,14 +59,14 @@ describe('level 1-4 passes the level toolkit', () => {
     expect(report.perturbationReal).toBe(true)
   })
 
-  it('never reads the caged intro bot as a tail', () => {
-    // On every frame the tail test fires, remove the shelf-lane bot and re-read: if it still fires,
-    // the floor gauntlet bot is the trigger and the caged bot is not. A cage that leaked into the
-    // read would spend the Echo early and show up here.
+  it('reads the rehearsal deck as a refuge: the tail is the floor bot below it, never a bot above', () => {
+    // The decoy is spent on the lead-in Chaser-Bot on the open floor beneath the deck. A bot above
+    // the deck would read as overhead, not a tail — the removed cage's shape. Count which lane every
+    // firing tail bot is in: below the deck is the rehearsal, above it would be a regression.
     const sim = createSim(parseLevel(LEVEL_ROWS))
     let echoUsed = false
-    let fired = 0
-    let cagedTriggered = 0
+    let firedBelow = 0
+    let firedAbove = 0
     for (let frame = 0; frame < 3000; frame++) {
       const decision = autopilotDecision(sim, null, echoUsed)
       echoUsed = decision.echoUsed
@@ -79,20 +79,17 @@ describe('level 1-4 passes the level toolkit', () => {
         echoPressed: decision.echoPressed,
       })
       if (chaserBehind(sim)) {
-        fired += 1
-        const all = sim.enemies.enemies
-        sim.enemies.enemies = all.filter(
-          (enemy) => !(enemy.kind === 'chaser-bot' && enemy.y < LEVEL_1_4_SHELF.row * TILE),
-        )
-        const stillBehind = chaserBehind(sim)
-        sim.enemies.enemies = all
-        if (!stillBehind) cagedTriggered += 1
+        for (const enemy of sim.enemies.enemies) {
+          if (enemy.kind !== 'chaser-bot' || enemy.dead || enemy.mode === 'carried') continue
+          if (enemy.y >= LEVEL_1_4_SHELF.row * TILE) firedBelow += 1
+          else firedAbove += 1
+        }
       }
       if (sim.goalReached || sim.deaths > 0) break
     }
-    console.log('1-4 caged-bot reads', JSON.stringify({ fired, cagedTriggered }))
-    expect(fired).toBeGreaterThan(0)
-    expect(cagedTriggered).toBe(0)
+    console.log('1-4 tail lanes', JSON.stringify({ firedBelow, firedAbove }))
+    expect(firedBelow).toBeGreaterThan(0)
+    expect(firedAbove).toBe(0)
   })
 
   it('walks a path that estimates inside the 60-120 s band', () => {

@@ -5,7 +5,8 @@
 // `test-piston-trap` proves: a Chaser-Bot ahead, two piston columns whose waits let it close in, and a
 // gap where the Echo is placed to park it. The two intro pistons have no ceiling, so they cannot crush
 // (`crushedByPiston` needs solid within reach above Pip's head) — they are timing walls, solid only on
-// the retract half. Above the lead-in sits an open one-way shelf.
+// the retract half. Above the lead-in runs an open one-way deck: the no-fail decoy rehearsal, with the
+// lead-in Chaser-Bot on the floor beneath it (see `LEVEL_1_4_SHELF`).
 //
 // The back half reprises the level's one question — "can you leave your Echo where the Chaser-Bot will
 // chase it instead of you?" — as a floor gauntlet rather than a second decoy: a drop shelf puts a bot
@@ -53,12 +54,26 @@ export const LEVEL_1_4_GAP = { firstCol: 32, lastCol: 34 } as const
  * The open shelf over the lead-in. The autopilot's first jump (forced by the spawn-pocket wall)
  * rises through it and comes down on it.
  *
- * It once carried a caged Chaser-Bot — a no-fail decoy intro walled into its own lidded cell. Played,
- * that read as an unreachable enemy trapped in an alcove above the spawn (the operator's 2026-12-06
- * report), so the cage is gone and the shelf is empty. A Gear-Goomba on it was tried and dropped:
- * it walks into the spawn jump, and the jitter check dies at frame 41 with the jump 2 frames late.
+ * The shelf is the level's no-fail decoy rehearsal: it runs out over the lead-in Chaser-Bot
+ * (`LEVEL_1_4_BOT_COL`), which patrols the open floor beneath it. A player standing on the shelf is
+ * above the bot's reach — a Chaser-Bot moves horizontally only and never climbs — so the deck is the
+ * fail-free space. This replaces the lidded cage that used to sit up here: that read as an
+ * unreachable enemy trapped in an alcove above the spawn (the operator's 2026-12-06 report). The bot
+ * below is on the same open floor the rest of the level uses; it can walk the whole lead-in, it
+ * simply cannot climb onto the deck.
+ *
+ * From the deck, a jump and an Echo mid-air drops the Echo below the player and nearer the bot than
+ * the player is, so the bot turns and parks under it (the decoy). When the Echo expires the bot
+ * targets Pip again. A missed placement costs nothing: the player lands back on the deck, the air
+ * charge refills on solid ground, and the bot never reaches him.
+ *
+ * The deck's end sits two tiles past the bot so a player who walks off it lands beyond the bot's
+ * resting spot rather than on top of it.
+ *
+ * A Gear-Goomba on the shelf was tried and dropped: it walks into the spawn jump, and the jitter
+ * check dies at frame 41 with the jump 2 frames late.
  */
-export const LEVEL_1_4_SHELF = { firstCol: 1, lastCol: 8, row: SHELF_ROW } as const
+export const LEVEL_1_4_SHELF = { firstCol: 1, lastCol: 12, row: SHELF_ROW } as const
 /** The first catwalk tier. The back half is a floor gauntlet, so the second tier is gone. */
 export const LEVEL_1_4_CATWALK = [{ firstCol: 56, lastCol: 96 }] as const
 /** The reward on the first catwalk's upper tier, so taking the high line pays. */
@@ -114,7 +129,7 @@ function buildRows(): readonly string[] {
   put(grid, LEVEL_1_4_BOT_COL, FLOOR_ROW - 1, 'r')
   for (const col of LEVEL_1_4_PISTONS) put(grid, col, FLOOR_ROW - 1, 'p')
 
-  // The open one-way shelf over the lead-in.
+  // The open one-way shelf over the lead-in — the no-fail rehearsal deck over the floor bot.
   for (let col = LEVEL_1_4_SHELF.firstCol; col <= LEVEL_1_4_SHELF.lastCol; col++) {
     put(grid, col, LEVEL_1_4_SHELF.row, '=')
   }

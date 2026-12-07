@@ -2780,6 +2780,194 @@ try {
     JSON.stringify(worldClear.menu),
   )
 
+  // ---- 1-4's no-fail decoy rehearsal: the deck over the lead-in Chaser-Bot ---------------------
+  // The rehearsal the removed cage used to carry, restored in a new form: the bot is on the OPEN
+  // floor under a one-way deck, not walled into an alcove. The deck is the fail-free space — a
+  // Chaser-Bot moves horizontally only and never climbs, so Pip on the deck can be chased by a bot
+  // that can never touch him. Three behaviours, driven through the same seam the vitest runs use:
+  //   1. the pull   — an Echo placed mid-air becomes the bot's target and it parks under the Echo;
+  //   2. the return — when the Echo expires the bot turns back and follows Pip again;
+  //   3. the retry  — a missed placement costs nothing: Pip lands on the deck and can place again.
+  // The spawn URL puts Pip on the deck (row 8 top 128, Small Pip is 16 tall).
+  const rehearsalUrl = `${URL}?level=1-4&x=96&y=112&audiolog=1`
+  await page.goto(rehearsalUrl, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+
+  const rehearsal = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    // The lead-in bot is the only enemy left of col 25 — the Gear-Goombas sit at cols 76 and 110.
+    const leadBotX = () => {
+      const xs = game.enemyXs().filter((x) => x < 400)
+      return xs.length === 1 ? xs[0] : null
+    }
+    let jumpFrame = -1
+    let placedAt = -1
+    let echoX = null
+    let maxPipY = 0
+    let atPlacement = null
+    let duringEcho = null
+    let afterExpiry = null
+    for (let f = 0; f < 460; f++) {
+      const s = game.state()
+      maxPipY = Math.max(maxPipY, s.y)
+      const walkRight = jumpFrame < 0 && s.x < 9.5 * 16
+      const holdJump = jumpFrame >= 0 && f - jumpFrame < 10
+      const jumpPressed = jumpFrame < 0 && s.grounded && s.x >= 9.5 * 16 - 1
+      if (jumpPressed) jumpFrame = f
+      // Place on the way down, low enough that the floor bot is within its 96 px lock range.
+      const falling = jumpFrame >= 0 && !s.grounded && s.vy > 1 && s.y >= 6.6 * 16
+      const press = placedAt < 0 && falling
+      // Walk back left while the Echo lives, so "the bot stopped following Pip" is measurable.
+      const walkLeft = placedAt >= 0 && s.grounded && s.x > 10 * 16
+      game.step({ left: walkLeft, right: walkRight, jump: holdJump, jumpPressed, echoPressed: press })
+      if (press) {
+        placedAt = f
+        const echo = game.elements().find((e) => e.name === 'echo-platform')
+        echoX = echo ? echo.x : null
+        atPlacement = { pipX: game.state().x, botX: leadBotX() }
+      }
+      if (placedAt >= 0 && f === placedAt + 120) {
+        duringEcho = { pipX: game.state().x, botX: leadBotX(), echoes: game.state().echoes }
+      }
+      if (placedAt >= 0 && f === placedAt + 300) {
+        afterExpiry = { pipX: game.state().x, botX: leadBotX(), echoes: game.state().echoes }
+      }
+    }
+    return { placedAt, echoX, maxPipY, atPlacement, duringEcho, afterExpiry, deaths: game.state().deaths }
+  })
+
+  check(
+    rehearsal.placedAt >= 0 && rehearsal.echoX !== null && rehearsal.atPlacement !== null,
+    '1-4: an Echo placed from the rehearsal deck appears in mid-air',
+    JSON.stringify({ placedAt: rehearsal.placedAt, echoX: rehearsal.echoX }),
+  )
+  check(
+    rehearsal.duringEcho !== null &&
+      rehearsal.atPlacement !== null &&
+      rehearsal.duringEcho.echoes === 1 &&
+      rehearsal.duringEcho.botX > rehearsal.atPlacement.botX + 8 &&
+      rehearsal.duringEcho.botX > rehearsal.duringEcho.pipX + 32,
+    '1-4: the Echo pulls the Chaser-Bot — it leaves Pip and parks under the Echo',
+    JSON.stringify({ atPlacement: rehearsal.atPlacement, duringEcho: rehearsal.duringEcho }),
+  )
+  check(
+    rehearsal.afterExpiry !== null &&
+      rehearsal.duringEcho !== null &&
+      rehearsal.afterExpiry.echoes === 0 &&
+      rehearsal.afterExpiry.botX < rehearsal.duringEcho.botX - 24,
+    '1-4: when the Echo expires the bot turns back after Pip',
+    JSON.stringify(rehearsal.afterExpiry),
+  )
+  check(
+    rehearsal.deaths === 0 && rehearsal.maxPipY < 8 * 16,
+    '1-4: the rehearsal deck is fail-free — Pip never leaves it and never dies',
+    JSON.stringify({ deaths: rehearsal.deaths, maxPipY: rehearsal.maxPipY }),
+  )
+
+  // The missed placement, then the retry on the same deck.
+  const retry = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    let jumpFrame = -1
+    let jumps = 0
+    let placedAt = -1
+    let afterFirstJump = null
+    for (let f = 0; f < 460; f++) {
+      const s = game.state()
+      // Once the first jump has landed, record the miss and arm the retry: jump again from the deck.
+      if (jumps === 1 && jumpFrame >= 0 && s.grounded && f > jumpFrame + 20) {
+        if (afterFirstJump === null) {
+          afterFirstJump = { echoes: s.echoes, deaths: s.deaths, pipY: s.y }
+        }
+        jumpFrame = -1
+      }
+      const walkRight = jumps === 0 && jumpFrame < 0 && s.x < 9.5 * 16
+      const holdJump = jumpFrame >= 0 && f - jumpFrame < 10
+      const jumpPressed = jumpFrame < 0 && s.grounded && (s.x >= 9.5 * 16 - 1 || jumps === 1)
+      if (jumpPressed) {
+        jumpFrame = f
+        jumps += 1
+      }
+      // First jump places nothing (the miss); the second jump places on the way down.
+      const falling = jumpFrame >= 0 && !s.grounded && s.vy > 1 && s.y >= 6.6 * 16
+      const press = jumps === 2 && placedAt < 0 && falling
+      const walkLeft = placedAt >= 0 && s.grounded && s.x > 10 * 16
+      game.step({ left: walkLeft, right: walkRight, jump: holdJump, jumpPressed, echoPressed: press })
+      if (press) placedAt = f
+    }
+    return { jumps, placedAt, afterFirstJump, deaths: game.state().deaths, echoes: game.state().echoes }
+  })
+  check(
+    retry.jumps === 2 &&
+      retry.afterFirstJump !== null &&
+      retry.afterFirstJump.echoes === 0 &&
+      retry.afterFirstJump.deaths === 0 &&
+      retry.placedAt >= 0 &&
+      retry.echoes === 1 &&
+      retry.deaths === 0,
+    '1-4: a missed placement is safe and the retry places the Echo',
+    JSON.stringify(retry),
+  )
+
+  // And the same placement through the shipped input path: real keys, live frame loop.
+  await page.goto(rehearsalUrl, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => {
+    window.__echoSkyRun.hideControls()
+    window.__echoSkyRun.reset()
+  })
+  await page.keyboard.down('ArrowRight')
+  await page.waitForFunction(() => window.__echoSkyRun.state().x >= 9.4 * 16, null, { polling: 'raf', timeout: 5000 })
+  await page.keyboard.up('ArrowRight')
+  await page.keyboard.down('Space')
+  await page.waitForTimeout(180)
+  await page.keyboard.up('Space')
+  await page.waitForFunction(
+    () => {
+      const s = window.__echoSkyRun.state()
+      return !s.grounded && s.vy > 1 && s.y >= 5 * 16
+    },
+    null,
+    { polling: 'raf', timeout: 3000 },
+  )
+  const rehearsalBefore = await page.evaluate(() => ({
+    logLen: (window.__echoSkyRun.audio().log ?? []).length,
+    botX: window.__echoSkyRun.enemyXs().filter((x) => x < 400)[0] ?? null,
+  }))
+  await page.keyboard.press('KeyC')
+  await page.waitForFunction(() => window.__echoSkyRun.state().echoes > 0, null, { polling: 'raf', timeout: 2000 })
+  // Freeze the live loop on the seam and let the bot react for a second of simulation.
+  const rehearsalReal = await page.evaluate((logLen) => {
+    const game = window.__echoSkyRun
+    const echo = game.elements().find((e) => e.name === 'echo-platform') ?? null
+    for (let i = 0; i < 60; i++) game.step({})
+    const fresh = (game.audio().log ?? []).slice(logLen)
+    return {
+      echoes: game.state().echoes,
+      airCharges: game.state().airCharges,
+      deaths: game.state().deaths,
+      echo,
+      botX: game.enemyXs().filter((x) => x < 400)[0] ?? null,
+      placeSound: fresh.filter((e) => e.event === 'echo-place' && e.played === true).length,
+    }
+  }, rehearsalBefore.logLen)
+  await page.screenshot({ path: '/tmp/echo-sky-run-1-4-rehearsal.png' })
+  console.log('rehearsal screenshot: /tmp/echo-sky-run-1-4-rehearsal.png')
+  check(
+    rehearsalReal.echoes === 1 &&
+      rehearsalReal.airCharges === 0 &&
+      rehearsalReal.echo !== null &&
+      rehearsalReal.botX !== null &&
+      rehearsalBefore.botX !== null &&
+      rehearsalReal.botX > rehearsalBefore.botX &&
+      rehearsalReal.deaths === 0 &&
+      rehearsalReal.placeSound === 1,
+    '1-4: a real C key mid-air places the rehearsal Echo, sounds it, and the bot moves to it',
+    JSON.stringify({ rehearsalBefore, rehearsalReal }),
+  )
+
   // ---- the opt-in death recorder: ?record=1 buffers a real death and exports it as a file -------
   // Both halves of the contract, in a real browser. On: a death through the real fixed step lands in
   // the buffer and E writes a file whose contents match it. Off: the same level with no flag has no
