@@ -2610,22 +2610,26 @@ try {
       if (cue !== null && cue.active === true && cue.text === 'JUMP THEN C') break
       await new Promise((r) => requestAnimationFrame(r))
     }
-    // Let the cue's 3-frame fade-in finish, then freeze so it is drawn at a still frame.
-    for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r))
+    // Step deterministically to the frame where the cue is fully opaque (its 3-frame fade-in), then
+    // freeze so the still shows the bubble at full alpha rather than a wall-clock-dependent frame.
+    let guard = 0
+    while (api.juice().refusedCue > 69 && guard < 10) {
+      api.step({})
+      guard += 1
+    }
     api.hold()
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
     const cue = api.refusalCue()
+    const game = document.querySelector('#game')
+    const ctx2d = game.getContext('2d')
     let panelPixels = 0
     if (cue !== null) {
-      const game = document.querySelector('#game')
-      const { data } = game
-        .getContext('2d')
-        .getImageData(
-          Math.round(cue.x - api.drawnCameraX()),
-          Math.round(cue.y - api.drawnCameraY()),
-          cue.w,
-          cue.h,
-        )
+      const { data } = ctx2d.getImageData(
+        Math.round(cue.x - api.drawnCameraX()),
+        Math.round(cue.y - api.drawnCameraY()),
+        cue.w,
+        cue.h,
+      )
       for (let i = 0; i < data.length; i += 4) {
         const r = data[i]
         const g = data[i + 1]
