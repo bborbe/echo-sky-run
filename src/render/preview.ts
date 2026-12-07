@@ -141,7 +141,7 @@ export function focusedLevelId(view: { readonly items: readonly MenuItem[]; read
  * thumbnail framed on a set piece can never be served the spawn-framed canvas.
  */
 export class PreviewCache {
-  private readonly painter: WorldPainter
+  private readonly painterFor: (levelId: string) => WorldPainter
   private readonly sources = new Map<string, PreviewSource>()
   private readonly frames = new Map<string, { viewW: number; canvas: HTMLCanvasElement; cameraX: number; cameraY: number }>()
   private readonly thumbnails = new Map<
@@ -149,8 +149,8 @@ export class PreviewCache {
     { viewW: number; width: number; height: number; canvas: HTMLCanvasElement }
   >()
 
-  constructor(painter: WorldPainter) {
-    this.painter = painter
+  constructor(painterFor: (levelId: string) => WorldPainter) {
+    this.painterFor = painterFor
   }
 
   /** The focused level's spawn-framed still, rendered on first use and cached for every later focus move. */
@@ -206,7 +206,7 @@ export class PreviewCache {
     const ctx = canvas.getContext('2d')
     if (!ctx) return null
     ctx.imageSmoothingEnabled = false
-    this.painter.draw(ctx, viewW, camera.x, camera.y, source.state)
+    this.painterFor(levelId).draw(ctx, viewW, camera.x, camera.y, source.state)
     const frame = { viewW, canvas, cameraX: camera.x, cameraY: camera.y }
     this.frames.set(key, frame)
     return frame

@@ -1261,6 +1261,7 @@ function frame(now: number): void {
   }
 
   renderer.draw({
+    level: currentLevel,
     map,
     player: sim.player,
     prevX,

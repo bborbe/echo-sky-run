@@ -3,20 +3,25 @@
 // to nothing before HAZE_TOP, and below it only the sky gradient shows — which is what a gap must
 // look like (spec § 9: "never place background art inside a gap, where it reads as walkable").
 
-import { SKY } from './art/palette.ts'
+import { SKY, type SkyPalette } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
 
 /** No layer draws below this screen row. The ground's top is y = 192, so a gap shows only haze. */
 export const HAZE_TOP = 176
 
 /** Sky gradient stops, top to bottom, as fractions of the view height. */
-export const SKY_STOPS: readonly (readonly [number, string])[] = [
-  [0, SKY.top],
-  [0.05, SKY.top],
-  [0.55, SKY.mid],
-  [0.86, SKY.horizon],
-  [1, SKY.haze],
-]
+export function skyStops(sky: SkyPalette): readonly (readonly [number, string])[] {
+  return [
+    [0, sky.top],
+    [0.05, sky.top],
+    [0.55, sky.mid],
+    [0.86, sky.horizon],
+    [1, sky.haze],
+  ]
+}
+
+/** The base sky's gradient — what 1-1 uses, and what `skyColourAt` defaults to. */
+export const SKY_STOPS = skyStops(SKY)
 
 export type Shape =
   | { readonly kind: 'ellipse'; readonly x: number; readonly y: number; readonly rx: number; readonly ry: number; readonly colour: string; readonly alpha?: number }
@@ -38,7 +43,8 @@ export interface Layer {
 }
 
 /** Far: clouds and lavender sky islands. Mid: hills and a brass gear ruin. Near: bushes. */
-export const LAYERS: readonly Layer[] = [
+export function layers(sky: SkyPalette): readonly Layer[] {
+  return [
   {
     name: 'far',
     factor: 0.12,
@@ -47,16 +53,16 @@ export const LAYERS: readonly Layer[] = [
     fadeFrom: 130,
     fadeTo: HAZE_TOP,
     shapes: [
-      { kind: 'ellipse', x: 90, y: 34, rx: 34, ry: 9, colour: SKY.cloud, alpha: 0.7 },
-      { kind: 'ellipse', x: 108, y: 29, rx: 18, ry: 7, colour: SKY.cloud, alpha: 0.6 },
-      { kind: 'ellipse', x: 330, y: 22, rx: 40, ry: 8, colour: SKY.cloud, alpha: 0.65 },
-      { kind: 'ellipse', x: 560, y: 46, rx: 28, ry: 7, colour: SKY.cloud, alpha: 0.6 },
-      { kind: 'ellipse', x: 200, y: 82, rx: 26, ry: 10, colour: SKY.farIslandShade },
-      { kind: 'ellipse', x: 200, y: 76, rx: 34, ry: 7, colour: SKY.farIsland },
-      { kind: 'ellipse', x: 470, y: 98, rx: 36, ry: 12, colour: SKY.farIslandShade },
-      { kind: 'ellipse', x: 470, y: 91, rx: 46, ry: 8, colour: SKY.farIsland },
-      { kind: 'ellipse', x: 650, y: 66, rx: 20, ry: 8, colour: SKY.farIslandShade },
-      { kind: 'ellipse', x: 650, y: 61, rx: 26, ry: 5, colour: SKY.farIsland },
+      { kind: 'ellipse', x: 90, y: 34, rx: 34, ry: 9, colour: sky.cloud, alpha: 0.7 },
+      { kind: 'ellipse', x: 108, y: 29, rx: 18, ry: 7, colour: sky.cloud, alpha: 0.6 },
+      { kind: 'ellipse', x: 330, y: 22, rx: 40, ry: 8, colour: sky.cloud, alpha: 0.65 },
+      { kind: 'ellipse', x: 560, y: 46, rx: 28, ry: 7, colour: sky.cloud, alpha: 0.6 },
+      { kind: 'ellipse', x: 200, y: 82, rx: 26, ry: 10, colour: sky.farIslandShade },
+      { kind: 'ellipse', x: 200, y: 76, rx: 34, ry: 7, colour: sky.farIsland },
+      { kind: 'ellipse', x: 470, y: 98, rx: 36, ry: 12, colour: sky.farIslandShade },
+      { kind: 'ellipse', x: 470, y: 91, rx: 46, ry: 8, colour: sky.farIsland },
+      { kind: 'ellipse', x: 650, y: 66, rx: 20, ry: 8, colour: sky.farIslandShade },
+      { kind: 'ellipse', x: 650, y: 61, rx: 26, ry: 5, colour: sky.farIsland },
     ],
   },
   {
@@ -67,13 +73,13 @@ export const LAYERS: readonly Layer[] = [
     fadeFrom: 146,
     fadeTo: HAZE_TOP,
     shapes: [
-      { kind: 'ellipse', x: 80, y: 178, rx: 90, ry: 46, colour: SKY.hillShade },
-      { kind: 'ellipse', x: 70, y: 182, rx: 80, ry: 44, colour: SKY.hill },
-      { kind: 'ellipse', x: 330, y: 184, rx: 110, ry: 40, colour: SKY.hillShade },
-      { kind: 'ellipse', x: 320, y: 188, rx: 100, ry: 38, colour: SKY.hill },
-      { kind: 'rect', x: 466, y: 128, w: 12, h: 60, colour: SKY.ruin },
-      { kind: 'gear', x: 472, y: 120, r: 13, colour: SKY.ruin },
-      { kind: 'ellipse', x: 540, y: 190, rx: 70, ry: 34, colour: SKY.hill },
+      { kind: 'ellipse', x: 80, y: 178, rx: 90, ry: 46, colour: sky.hillShade },
+      { kind: 'ellipse', x: 70, y: 182, rx: 80, ry: 44, colour: sky.hill },
+      { kind: 'ellipse', x: 330, y: 184, rx: 110, ry: 40, colour: sky.hillShade },
+      { kind: 'ellipse', x: 320, y: 188, rx: 100, ry: 38, colour: sky.hill },
+      { kind: 'rect', x: 466, y: 128, w: 12, h: 60, colour: sky.ruin },
+      { kind: 'gear', x: 472, y: 120, r: 13, colour: sky.ruin },
+      { kind: 'ellipse', x: 540, y: 190, rx: 70, ry: 34, colour: sky.hill },
     ],
   },
   {
@@ -84,15 +90,19 @@ export const LAYERS: readonly Layer[] = [
     fadeFrom: 160,
     fadeTo: HAZE_TOP,
     shapes: [
-      { kind: 'ellipse', x: 40, y: 176, rx: 30, ry: 18, colour: SKY.bushShade },
-      { kind: 'ellipse', x: 34, y: 178, rx: 24, ry: 15, colour: SKY.bush },
-      { kind: 'ellipse', x: 200, y: 178, rx: 40, ry: 20, colour: SKY.bushShade },
-      { kind: 'ellipse', x: 192, y: 180, rx: 32, ry: 16, colour: SKY.bush },
-      { kind: 'ellipse', x: 380, y: 177, rx: 26, ry: 15, colour: SKY.bushShade },
-      { kind: 'ellipse', x: 374, y: 179, rx: 20, ry: 12, colour: SKY.bush },
+      { kind: 'ellipse', x: 40, y: 176, rx: 30, ry: 18, colour: sky.bushShade },
+      { kind: 'ellipse', x: 34, y: 178, rx: 24, ry: 15, colour: sky.bush },
+      { kind: 'ellipse', x: 200, y: 178, rx: 40, ry: 20, colour: sky.bushShade },
+      { kind: 'ellipse', x: 192, y: 180, rx: 32, ry: 16, colour: sky.bush },
+      { kind: 'ellipse', x: 380, y: 177, rx: 26, ry: 15, colour: sky.bushShade },
+      { kind: 'ellipse', x: 374, y: 179, rx: 20, ry: 12, colour: sky.bush },
     ],
   },
-]
+  ]
+}
+
+/** The base sky's layers — what 1-1 uses. */
+export const LAYERS = layers(SKY)
 
 /** The layer's scroll offset into its repeating strip, in [0, width). */
 export function parallaxOffset(cameraX: number, factor: number, width: number): number {
@@ -112,16 +122,19 @@ function hexRgb(hex: string): [number, number, number] {
 }
 
 /** The sky gradient's colour at a screen row — what a gap shows. The e2e compares pixels to it. */
-export function skyColourAt(y: number): [number, number, number] {
+export function skyColourAt(
+  y: number,
+  stops: readonly (readonly [number, string])[] = SKY_STOPS,
+): [number, number, number] {
   const t = Math.max(0, Math.min(1, y / VIEW_H))
-  for (let i = 1; i < SKY_STOPS.length; i++) {
-    const [t1, c1] = SKY_STOPS[i]
+  for (let i = 1; i < stops.length; i++) {
+    const [t1, c1] = stops[i]
     if (t > t1) continue
-    const [t0, c0] = SKY_STOPS[i - 1]
+    const [t0, c0] = stops[i - 1]
     const f = t1 === t0 ? 0 : (t - t0) / (t1 - t0)
     const a = hexRgb(c0)
     const b = hexRgb(c1)
     return [0, 1, 2].map((k) => Math.round(a[k] + (b[k] - a[k]) * f)) as [number, number, number]
   }
-  return hexRgb(SKY_STOPS[SKY_STOPS.length - 1][1])
+  return hexRgb(stops[stops.length - 1][1])
 }

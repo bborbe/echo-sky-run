@@ -58,7 +58,7 @@ import { CATALOGUE, animation } from './art/catalogue.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import type { Keys, Mask } from './art/mask.ts'
-import { INK, type InkName } from './art/palette.ts'
+import { INK, type InkName, type Palette } from './art/palette.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
   PISTON_DIAL_X,
@@ -181,12 +181,13 @@ export interface PropCell {
   readonly wave: number
 }
 
-/** Paint one prop tile. */
+/** Paint one prop tile. The palette is the level's own, so a prop's inks follow its theme. */
 export type PropPainter = (
   ctx: CanvasRenderingContext2D,
   cell: PropCell,
   frame: FrameLookup,
   state: WorldState,
+  palette?: Palette,
 ) => void
 
 /** The door the sim placed at this box, or undefined when the cell carries no door. */
@@ -342,9 +343,6 @@ const DRAW_SECRET_SWITCH: PropPainter = (ctx, cell, frame) => {
 /** Frames per warning-lamp beat: 3 lit, 3 dark, six beats across the 18-frame warning window. */
 const LAMP_BEAT_F = 3
 
-/** The needle's inks, indexed by the art table's `NEEDLE_OUTLINE` / `NEEDLE_COPPER`. */
-const NEEDLE_INK: readonly string[] = [INK.outline, INK.copperDark]
-
 /** How long the strike's sparks fly, and how long the dust rolls after the head seats, in frames. */
 const PISTON_SPARK_F = 7
 const PISTON_DUST_F = 12
@@ -387,7 +385,7 @@ function framesSinceStop(prop: Prop, frames: number, t: number): number {
  * clock, and every effect is a pure function of the prop's cycle `t` — the same frame always paints the
  * same pixels. Art only: nothing here is read back by the sim.
  */
-const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
+const DRAW_PISTON: PropPainter = (ctx, cell, frame, state, palette = INK) => {
   const prop = propAt(state, cell)
   if (prop === undefined) return
 
@@ -407,7 +405,7 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
   if (!grounded) {
     const rotor = frame('piston-rotor', Math.floor(t / 2) % 2, 1)
     ctx.globalAlpha = ROTOR_SWEEP_ALPHA
-    ctx.fillStyle = INK.white
+    ctx.fillStyle = palette.white
     // The sweep is as wide as the wide blade and no wider, so it stays inside the shoe's own width.
     ctx.fillRect(left + PISTON_ROTOR_SWEEP_X[0], floor + 13, 2 * PISTON_ROTOR_BLADE, 3)
     ctx.fillRect(left + PISTON_ROTOR_SWEEP_X[1], floor + 13, 2 * PISTON_ROTOR_BLADE, 3)
@@ -433,8 +431,9 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
   // The gauge's needle: one sweep, left to right, per cycle — so a still frame says how long until the
   // head comes down again. Single pixels from a table built at load, in head-local coordinates.
   const needle = PISTON_NEEDLE[t]
+  const needleInk = [palette.outline, palette.copperDark]
   for (let i = 0; i < needle.length; i += 3) {
-    ctx.fillStyle = NEEDLE_INK[needle[i + 2]]
+    ctx.fillStyle = needleInk[needle[i + 2]]
     ctx.fillRect(left + needle[i], headY + needle[i + 1], 1, 1)
   }
 
@@ -454,10 +453,10 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
     for (let side = -1; side <= 1; side += 2) {
       const bx = side < 0 ? left - 3 : left + 39
       ctx.globalAlpha = 0.85
-      ctx.fillStyle = INK.cream
+      ctx.fillStyle = palette.cream
       puff(ctx, bx + side * Math.round(k * 5), floor - 3 - Math.round(k * 12), 2 + Math.round(k * 2))
       ctx.globalAlpha = 0.9
-      ctx.fillStyle = INK.white
+      ctx.fillStyle = palette.white
       puff(ctx, bx + side * Math.round(k * 2), floor - 2 - Math.round(k * 5), 2)
     }
     ctx.globalAlpha = 1
@@ -470,11 +469,11 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
     const top = Math.round(headY)
     for (let side = -1; side <= 1; side += 2) {
       const sx = side < 0 ? left : left + 35
-      ctx.fillStyle = INK.brassLight
+      ctx.fillStyle = palette.brassLight
       ctx.fillRect(sx + side * (1 + k), top - 1 - k, 2, 1)
-      ctx.fillStyle = INK.white
+      ctx.fillStyle = palette.white
       ctx.fillRect(sx + side * (2 + k), top + 2, 2, 1)
-      ctx.fillStyle = INK.amber
+      ctx.fillStyle = palette.amber
       ctx.fillRect(sx + side * k, top - 3 - k, 1, 1)
     }
   }
@@ -488,7 +487,7 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
     const r = 4 - Math.round(k * 2)
     const y = floor - 2 - Math.round(k * 2)
     ctx.globalAlpha = 0.8 - k * 0.6
-    ctx.fillStyle = INK.cream
+    ctx.fillStyle = palette.cream
     puff(ctx, left - 2 - out, y, r)
     puff(ctx, left + 38 + out, y, r)
     ctx.globalAlpha = 1
@@ -561,6 +560,8 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
 ])
 
 export class WorldPainter {
+  /** The level's own colours: the base `INK` for 1-1, a themed table for the others. */
+  private readonly palette: Palette
   private readonly atlas: Atlas
   private readonly ghosts = new Map<string, Baked>()
   private readonly flashGhosts = new Map<string, Baked>()
@@ -586,12 +587,13 @@ export class WorldPainter {
    */
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
 
-  constructor() {
+  constructor(palette: Palette = INK) {
+    this.palette = palette
     const atlas = new Map<string, Baked>()
-    for (const anim of CATALOGUE) atlas.set(anim.name, bake(anim.frames, anim.keys))
+    for (const anim of CATALOGUE) atlas.set(anim.name, bake(anim.frames, anim.keys, palette))
     this.atlas = atlas
-    this.rings = animation('echo-timer-ring').frames.map((m) => paint(m, ECHO_KEYS))
-    this.spawnRings = SPAWN_RING_RADII.map((r) => paint(spawnRingMask(r), ECHO_KEYS))
+    this.rings = animation('echo-timer-ring').frames.map((m) => paint(m, ECHO_KEYS, palette))
+    this.spawnRings = SPAWN_RING_RADII.map((r) => paint(spawnRingMask(r), ECHO_KEYS, palette))
   }
 
   /**
@@ -665,9 +667,9 @@ export class WorldPainter {
     // Fade in over the first frames and out over the last, so it does not pop on and off.
     const age = ECHO_REFUSED_F - cue
     ctx.globalAlpha = Math.min(1, age / 3, cue / 10)
-    ctx.fillStyle = INK.refuse
+    ctx.fillStyle = this.palette.refuse
     ctx.fillRect(x, y, w, h)
-    ctx.fillStyle = INK.panel
+    ctx.fillStyle = this.palette.panel
     ctx.fillRect(x + 1, y + 1, w - 2, h - 2)
     this.text(ctx, text, x + padX, y + padY, 'cream')
     ctx.globalAlpha = 1
@@ -686,7 +688,7 @@ export class WorldPainter {
     for (const ch of line) {
       let img = cache.get(ch)
       if (!img) {
-        img = paint(FONT[ch] ?? FONT[' '], { '#': ink })
+        img = paint(FONT[ch] ?? FONT[' '], { '#': ink }, this.palette)
         cache.set(ch, img)
       }
       ctx.drawImage(img, gx, gy)
@@ -721,14 +723,14 @@ export class WorldPainter {
             const key = JSON.stringify(shape)
             let img = cache.get(key)
             if (!img) {
-              img = paint(tileMask(shape), animation('tile-top').keys)
+              img = paint(tileMask(shape), animation('tile-top').keys, this.palette)
               cache.set(key, img)
             }
             lctx.drawImage(img, col * TILE, row * TILE)
           } else if (isOneWay(ch)) {
-            lctx.fillStyle = INK.outline
+            lctx.fillStyle = this.palette.outline
             lctx.fillRect(col * TILE, row * TILE, TILE, 5)
-            lctx.fillStyle = INK.brass
+            lctx.fillStyle = this.palette.brass
             lctx.fillRect(col * TILE, row * TILE + 1, TILE, 3)
           }
         }
@@ -749,7 +751,7 @@ export class WorldPainter {
       for (let col = first; col <= last; col++) {
         const paint = PROP_TILES.get(tileAt(map, col, row))
         if (paint === undefined) continue
-        paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state)
+        paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state, this.palette)
       }
     }
   }
@@ -838,7 +840,7 @@ export class WorldPainter {
     let baked = cache.get(key)
     if (!baked) {
       const mask: Mask = ghostMask(frames[i])
-      baked = bake([flash ? mask.map((row) => row.replace(/[ckr]/g, 'w')) : mask], ECHO_KEYS)
+      baked = bake([flash ? mask.map((row) => row.replace(/[ckr]/g, 'w')) : mask], ECHO_KEYS, this.palette)
       cache.set(key, baked)
     }
     return facing === 1 ? baked.right[0] : baked.left[0]
@@ -851,7 +853,7 @@ export class WorldPainter {
     const key = `${pose}-${i}`
     let baked = this.runGhosts.get(key)
     if (!baked) {
-      baked = bake([ghostMask(frames[i])], RUN_GHOST_KEYS)
+      baked = bake([ghostMask(frames[i])], RUN_GHOST_KEYS, this.palette)
       this.runGhosts.set(key, baked)
     }
     return facing === 1 ? baked.right[0] : baked.left[0]
