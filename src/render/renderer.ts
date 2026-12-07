@@ -1,5 +1,5 @@
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, OVERLAY_TEXT, textWidth } from './art/font.ts'
-import { INK, SKY, type InkName } from './art/palette.ts'
+import { INK, SKY, THEMES, paletteFor, skyFor, type InkName } from './art/palette.ts'
 import { paint } from './atlas.ts'
 import { Background } from './background.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
@@ -35,6 +35,8 @@ export const BACKGROUND_COLOURS: readonly string[] = Object.values(SKY)
 
 /** What the renderer draws: the world, plus the shell's menu and run numbers. */
 export interface RenderState extends WorldState {
+  /** The level being played, so the frame draws with that level's own palette. */
+  readonly level: string
   /** The player paused, or the tab is hidden. */
   readonly paused: boolean
   readonly runSeconds: number
@@ -177,9 +179,14 @@ export class Renderer {
   private viewW = VIEW_H
   /** Scroll offset, in its own pure module so the framing is a unit test. */
   private readonly camera: Camera
-  /** The world painter, and the still previews that share its baked art. */
-  private readonly world = new WorldPainter()
-  private readonly previews = new PreviewCache(this.world)
+  /** One painter per level palette, baked on first use: 1-1's is the base, each theme its own. */
+  private readonly painters = new Map<string, WorldPainter>()
+  /** The still previews, each drawn by the painter that owns that level's palette. */
+  private readonly previews = new PreviewCache((levelId) => this.painterFor(levelId))
+  /** The level the last live frame drew, so the refusal cue reads the same painter. */
+  private lastLevel = '1-1'
+  /** The level whose sky the painted layer last showed, so a repaint happens only on a change. */
+  private lastSkyLevel = ''
   /** What the tile view is previewing: its level and whether a still is cached. */
   private lastPreview: { level: string | null; ready: boolean } = { level: null, ready: false }
   /** Font glyphs baked per ink, on first use. */
@@ -193,6 +200,9 @@ export class Renderer {
     this.camera = new Camera(leadPx)
     this.background = new Background(sky)
     this.fit()
+    // Bake every level's art at load, never inside a frame: a level's atlas is a full sprite bake,
+    // and doing it the first time the tile view shows that level costs a frame's budget.
+    for (const levelId of ['1-1', ...Object.keys(THEMES)]) this.painterFor(levelId)
   }
 
   /** Current logical view width in pixels. */
@@ -282,8 +292,12 @@ export class Renderer {
     const camY = Math.round(this.camera.y) - shake.y
     this.lastCam = { x: camX, y: camY }
 
+    // Repaint the painted layer only when the level changes: the sky is a per-level table, and a
+    // per-frame repaint would rebuild the gradient and three parallax strips every frame.
+    this.lastLevel = state.level
+    this.useSky(state.level)
     this.background.draw(camX, camY, juice.dying() ? [] : state.echoes)
-    this.world.draw(this.ctx, this.viewW, camX, camY, state)
+    this.painterFor(state.level).draw(this.ctx, this.viewW, camX, camY, state)
 
     this.overlayBox = null
     this.overlayLines.length = 0
@@ -321,8 +335,10 @@ export class Renderer {
       // actually being played rather than a frame chosen when focus arrived.
       const cam = previewCamera(live.map, live.player, this.viewW)
       this.lastPreview = { level: levelId, ready: true }
+      const painterLevel = levelId ?? this.lastLevel
+      this.useSky(painterLevel)
       this.background.draw(cam.x, cam.y, live.echoes)
-      this.world.draw(this.ctx, this.viewW, cam.x, cam.y, live)
+      this.painterFor(painterLevel).draw(this.ctx, this.viewW, cam.x, cam.y, live)
       this.overlayBox = null
       this.overlayLines.length = 0
       this.drawMenu(view)
@@ -332,6 +348,7 @@ export class Renderer {
     this.lastPreview = { level: levelId, ready: frame !== null }
     if (frame === null) return false
     // The parallax follows the preview's own camera, so the sky behind the still lines up with it.
+    if (levelId !== null) this.useSky(levelId)
     this.background.draw(frame.cameraX, frame.cameraY, [])
     this.ctx.clearRect(0, 0, this.viewW, VIEW_H)
     this.ctx.drawImage(frame.canvas, 0, 0)
@@ -396,9 +413,26 @@ export class Renderer {
     return this.tileRects
   }
 
+  /** Switch the painted layer to a level's sky, once per level change (a repaint is not free). */
+  private useSky(levelId: string): void {
+    if (levelId === this.lastSkyLevel) return
+    this.lastSkyLevel = levelId
+    this.background.setSky(skyFor(levelId))
+  }
+
+  /** The level's own painter, baked from its palette on first use and kept for every later frame. */
+  private painterFor(levelId: string): WorldPainter {
+    let painter = this.painters.get(levelId)
+    if (painter === undefined) {
+      painter = new WorldPainter(paletteFor(levelId))
+      this.painters.set(levelId, painter)
+    }
+    return painter
+  }
+
   /** The refusal cue as drawn last frame, in world coordinates — null when none is up. */
   refusalCue(): { text: string; x: number; y: number; w: number; h: number } | null {
-    return this.world.refusalCue()
+    return this.painterFor(this.lastLevel).refusalCue()
   }
 
   /**

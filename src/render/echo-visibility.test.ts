@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { allPalettes } from './art/palette.ts'
 import { BACKGROUND_COLOURS, PALETTE } from './renderer.ts'
 
 /** Relative luminance per WCAG, from a `#rrggbb` string. */
@@ -34,6 +35,16 @@ describe('Echo visibility', () => {
   it('draws an edge that stands out against every background colour', () => {
     for (const colour of BACKGROUND_COLOURS) {
       expect(contrast(PALETTE.echoOutline, colour), colour).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('draws an edge that stands out against every level sky', () => {
+    // A theme changes the painted background, so the Echo's dark edge must hold against each
+    // level's own sky, not only the base one. The Echo keeps one cyan across every level.
+    for (const { id, sky } of allPalettes()) {
+      for (const colour of Object.values(sky)) {
+        expect(contrast(PALETTE.echoOutline, colour), `${id} ${colour}`).toBeGreaterThanOrEqual(3)
+      }
     }
   })
 
