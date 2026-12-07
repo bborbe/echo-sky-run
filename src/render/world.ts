@@ -18,6 +18,7 @@ import {
   windmillAngle,
   windmillTreadBox,
   PISTON_CYCLE_F,
+  PISTON_HALF_F,
   PISTON_WARN_F,
   WINDMILL_TREADS,
   type Prop,
@@ -59,7 +60,16 @@ import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRi
 import type { Keys, Mask } from './art/mask.ts'
 import { INK, type InkName } from './art/palette.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
-import { WINDMILL_SPIN_FRAMES } from './art/props.ts'
+import {
+  PISTON_DIAL_X,
+  PISTON_DIAL_Y,
+  PISTON_LEGS_MAX,
+  PISTON_LEGS_MIN,
+  PISTON_NEEDLE,
+  PISTON_ROTOR_DROP,
+  PISTON_ROTOR_OVERHANG,
+  WINDMILL_SPIN_FRAMES,
+} from './art/props.ts'
 import { tileMask, tileShape } from './art/tiles.ts'
 import { bake, paint, type Baked } from './atlas.ts'
 import { spriteOrigin } from './anchor.ts'
@@ -204,8 +214,8 @@ function propAt(state: WorldState, cell: PropCell): Prop | undefined {
 
 /**
  * True when the tile directly under a prop's base is solid — the prop stands in the ground rather than
- * hanging in the air. The floor housing is drawn only then: a plate under a floating piston reads as a
- * base with nothing holding it up.
+ * hanging in the air. A piston that does not is drawn hovering on its rotor base: a bare shoe in the air
+ * reads as a base with nothing holding it up.
  */
 function standsOnGround(state: WorldState, prop: Prop): boolean {
   const baseRow = Math.round((prop.y + prop.h) / TILE)
@@ -331,56 +341,136 @@ const DRAW_SECRET_SWITCH: PropPainter = (ctx, cell, frame) => {
 /** Frames per warning-lamp beat: 3 lit, 3 dark, six beats across the 18-frame warning window. */
 const LAMP_BEAT_F = 3
 
+/** The needle's inks, indexed by the art table's `NEEDLE_OUTLINE` / `NEEDLE_COPPER`. */
+const NEEDLE_INK: readonly string[] = [INK.outline, INK.copperDark]
+
+/** How long the strike's sparks fly, and how long the dust rolls after the head seats, in frames. */
+const PISTON_SPARK_F = 7
+const PISTON_DUST_F = 12
+/** The disc a spinning blade sweeps, as a translucent bar under each rotor. */
+const ROTOR_SWEEP_ALPHA = 0.4
+
 /**
- * A piston: its body rides up with the frame's extension, and the rod is the shaft from the body's
- * bottom down to the cell's floor. Both come from the sim's own prop and the sim's own frame count,
- * so the body a player sees is the box `pistonBox` collides with rather than a second animation clock.
+ * A loose-pixel puff of radius `r` about (`x`, `y`): two overlapping rectangles, so it reads as a round
+ * blob without an outline (spec § 9: effects are loose pixels). The caller sets the ink and the alpha.
+ */
+function puff(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.fillRect(x - r, y - r + 1, r * 2, r * 2 - 2)
+  ctx.fillRect(x - r + 1, y - r, r * 2 - 2, r * 2)
+}
+
+/**
+ * A piston, drawn as a scissor lift with a timing gauge (the operator's 2026-12-07 pick: head H2, mount
+ * M2, effects FX1–FX4). The head rides up with the frame's extension and the legs stand between its
+ * underside and the floor line. Everything comes from the sim's own prop and the sim's own frame
+ * count, so the head a player sees is the box `pistonBox` collides with rather than a second animation
+ * clock, and every effect is a pure function of the prop's cycle `t` — the same frame always paints the
+ * same pixels. Art only: nothing here is read back by the sim.
  */
 const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
   const prop = propAt(state, cell)
   if (prop === undefined) return
 
-  const body = frame('piston-retracted', 0, 1)
-  const origin = spriteOrigin(prop, body.width, body.height)
+  const head = frame('piston-head', 0, 1)
+  const origin = spriteOrigin(prop, head.width, head.height)
   const extension = pistonExtension(prop, state.frames)
-  const bodyY = origin.y - extension
+  const headY = origin.y - extension
+  const left = origin.x
+  const floor = prop.y + prop.h
+  const t = pistonCycleT(prop, state.frames)
+  const grounded = standsOnGround(state, prop)
 
-  // The floor housing: a static steel plate whose top edge sits on the box's floor line
-  // (`prop.y + prop.h`), drawn first so the body and rod read on top of it. It is the same rectangle
-  // on every frame — it does not move with the stroke — so the visible rod length above it is what
-  // tells rest, rising, full reach and sinking apart.
-  //
-  // Only where the base is actually in the ground: the plate means "set into the floor", so a piston
-  // whose rest box hangs in the air would get a plate floating under it, which reads as a base with
-  // nothing holding it up (operator, 2026-12-07: "the pistons in the air are kind of strange"). A
-  // floating piston is drawn bare — body and rod only.
-  if (standsOnGround(state, prop)) {
-    const housing = frame('piston-housing', 0, 1)
-    ctx.drawImage(housing, origin.x, prop.y + prop.h)
+  // The rotor base, only where the base hangs in the air: a shoe with nothing under it reads as a base
+  // nothing holds up (operator, 2026-12-07: "the pistons in the air are kind of strange"), so there it
+  // hovers on two rotors. Drawn first, under everything: the sweep, then the blades over it. The blade
+  // alternates wide and narrow every two frames, which is all a spinning blade seen edge-on is.
+  if (!grounded) {
+    const rotor = frame('piston-rotor', Math.floor(t / 2) % 2, 1)
+    ctx.globalAlpha = ROTOR_SWEEP_ALPHA
+    ctx.fillStyle = INK.white
+    ctx.fillRect(left - 6, floor + 13, 20, 3)
+    ctx.fillRect(left + 22, floor + 13, 20, 3)
+    ctx.globalAlpha = 1
+    ctx.drawImage(rotor, left - PISTON_ROTOR_OVERHANG, floor + PISTON_ROTOR_DROP)
   }
 
-  ctx.drawImage(body, origin.x, bodyY)
+  // The shoe: a static slotted plate whose top edge sits on the box's floor line (`prop.y + prop.h`),
+  // drawn before the head and legs so they read on top of it. It is the same rectangle on every frame —
+  // it does not move with the stroke — so the height of the legs above it is what tells rest, rising,
+  // full reach and sinking apart.
+  ctx.drawImage(frame('piston-shoe', 0, 1), left, floor)
 
-  // The warning lamp: lit in the last 18 frames of the descent, blinking in 3-frame beats so the cue
-  // is a motion as well as a colour. Drawn on the body's base, which is where the machine stands.
+  ctx.drawImage(head, left, headY)
+
+  // The warning lamp: the dial's hatched danger zone filled amber in the last 18 frames of the descent,
+  // blinking in 3-frame beats so the cue is a motion as well as a colour. It rides with the head.
   if (pistonWarning(prop, state.frames)) {
-    const beat = Math.floor((pistonCycleT(prop, state.frames) - (PISTON_CYCLE_F - PISTON_WARN_F)) / LAMP_BEAT_F)
-    if (beat % 2 === 0) {
-      const lamp = frame('piston-lamp', 0, 1)
-      ctx.drawImage(
-        lamp,
-        Math.round(origin.x + (body.width - lamp.width) / 2),
-        Math.round(bodyY + body.height - lamp.height),
-      )
+    const beat = Math.floor((t - (PISTON_CYCLE_F - PISTON_WARN_F)) / LAMP_BEAT_F)
+    if (beat % 2 === 0) ctx.drawImage(frame('piston-lamp', 0, 1), left + PISTON_DIAL_X, headY + PISTON_DIAL_Y)
+  }
+
+  // The gauge's needle: one sweep, left to right, per cycle — so a still frame says how long until the
+  // head comes down again. Single pixels from a table built at load, in head-local coordinates.
+  const needle = PISTON_NEEDLE[t]
+  for (let i = 0; i < needle.length; i += 3) {
+    ctx.fillStyle = NEEDLE_INK[needle[i + 2]]
+    ctx.fillRect(left + needle[i], headY + needle[i + 1], 1, 1)
+  }
+
+  // The scissor legs: the frame drawn for this reach, its rows stretched by under a pixel so they run
+  // from the head's underside to the floor line exactly, whatever fraction the extension is on. Below
+  // 3 px of reach the head sits on its shoe and no legs show.
+  if (extension >= PISTON_LEGS_MIN) {
+    const rows = Math.min(PISTON_LEGS_MAX, Math.round(extension))
+    const legs = frame('piston-legs', rows - PISTON_LEGS_MIN, 1)
+    ctx.drawImage(legs, 0, legs.height - rows, legs.width, rows, left, headY + head.height, legs.width, extension)
+  }
+
+  // FX1 — steam vents at both feet through the warning: a cream puff that rises and widens, and a
+  // white one that hugs the foot.
+  if (t >= PISTON_CYCLE_F - PISTON_WARN_F) {
+    const k = (t - (PISTON_CYCLE_F - PISTON_WARN_F)) / PISTON_WARN_F
+    for (let side = -1; side <= 1; side += 2) {
+      const bx = side < 0 ? left - 3 : left + 39
+      ctx.globalAlpha = 0.85
+      ctx.fillStyle = INK.cream
+      puff(ctx, bx + side * Math.round(k * 5), floor - 3 - Math.round(k * 12), 2 + Math.round(k * 2))
+      ctx.globalAlpha = 0.9
+      ctx.fillStyle = INK.white
+      puff(ctx, bx + side * Math.round(k * 2), floor - 2 - Math.round(k * 5), 2)
+    }
+    ctx.globalAlpha = 1
+  }
+
+  // FX2 — sparks off the head's top corners from the frame it reaches full reach.
+  if (t >= PISTON_HALF_F && t < PISTON_HALF_F + PISTON_SPARK_F) {
+    const k = t - PISTON_HALF_F
+    const top = Math.round(headY)
+    for (let side = -1; side <= 1; side += 2) {
+      const sx = side < 0 ? left : left + 35
+      ctx.fillStyle = INK.brassLight
+      ctx.fillRect(sx + side * (1 + k), top - 1 - k, 2, 1)
+      ctx.fillStyle = INK.white
+      ctx.fillRect(sx + side * (2 + k), top + 2, 2, 1)
+      ctx.fillStyle = INK.amber
+      ctx.fillRect(sx + side * k, top - 3 - k, 1, 1)
     }
   }
 
-  if (extension <= 0.5) return
-  // The rod is the extended sprite's top rows, stretched from the body's bottom to the floor: the art
-  // ships one rod height, and the sim's travel is 48 px.
-  const extended = frame('piston-extended', 0, 1)
-  const rodH = extended.height - body.height
-  ctx.drawImage(extended, 0, 0, extended.width, rodH, origin.x, bodyY + body.height, extended.width, extension)
+  // FX3 — dust rolls out along the floor after the head seats. Only on a floor (a hovering piston has
+  // none to roll along), and not on the first cycle: at level load the head has not landed, it has only
+  // ever been there.
+  if (grounded && t < PISTON_DUST_F && state.frames + prop.phase >= PISTON_CYCLE_F) {
+    const k = t / PISTON_DUST_F
+    const out = Math.round(k * 9)
+    const r = 4 - Math.round(k * 2)
+    const y = floor - 2 - Math.round(k * 2)
+    ctx.globalAlpha = 0.8 - k * 0.6
+    ctx.fillStyle = INK.cream
+    puff(ctx, left - 2 - out, y, r)
+    puff(ctx, left + 38 + out, y, r)
+    ctx.globalAlpha = 1
+  }
 }
 
 /** One shared box for the painter's tread read: filled per tread, drawn, never retained. */
