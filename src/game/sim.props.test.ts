@@ -190,12 +190,12 @@ describe('a piston placed in a level is consumed by the simulation step', () => 
     }
   })
 
-  it('survives side contact with both pistons on the real 1-4 level', () => {
+  it('survives side contact with every piston on the real 1-4 level', () => {
     const level = parseLevel(LEVEL_ROWS)
     const pistons = createSim(level).props.props
       .map((p, index) => (p.kind === 'piston' ? index : -1))
       .filter((index) => index >= 0)
-    expect(pistons).toHaveLength(2)
+    expect(pistons).toHaveLength(5)
     for (const index of pistons) {
       for (const frame of [15, 30, 45, 59]) {
         const deaths = deathsOnContact(level, index, frame, (box) => ({

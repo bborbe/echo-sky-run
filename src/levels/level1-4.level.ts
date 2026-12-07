@@ -2,17 +2,19 @@
 // ([[Design the Echo Sky Run 1-4 Piston Works Funnel and Grey-Box Pick]] § Grey-Box Layout, candidate A).
 //
 // A flat floor carries the toolkit autopilot's route and the decoy gauntlet at the spacing
-// `test-piston-trap` proves: a Chaser-Bot ahead, two crush columns whose waits let it close in, and a
-// gap where the Echo is placed to park it. Above the lead-in a one-way shelf carries a CAGED Chaser-Bot
-// — the no-fail decoy intro: a bot walled into its own cell on the shelf, which the player can study
-// without being caught. Above the body, two one-way catwalk tiers carry their own walkers, so the level
-// has vertical depth without a non-flat floor.
+// `test-piston-trap` proves: a Chaser-Bot ahead, two piston columns whose waits let it close in, and a
+// gap where the Echo is placed to park it. The two intro pistons have no ceiling, so they cannot crush
+// (`crushedByPiston` needs solid within reach above Pip's head) — they are timing walls, solid only on
+// the retract half. Above the lead-in sits an open one-way shelf.
+//
+// The back half reprises the level's one question — "can you leave your Echo where the Chaser-Bot will
+// chase it instead of you?" — as a floor gauntlet rather than a second decoy: a drop shelf puts a bot
+// on the runner's head, two crush corridors pin him under a ceiling, and two pits break the flat tail.
+// The Echo is spent once, in the intro; a second placement is toolkit work, so nothing past col 147
+// may depend on one.
 //
 // The shelf IS in the autopilot's first jump arc, so the run is not the shelf-free one — measured:
-// 1689 f with the shelf and the cage, because the cage's right wall at col 3 caps the spawn jump and
-// the route converges by the first piston. The intro room is
-// `test/test-decoy-intro.level.ts`, which rebuilds this geometry without a hazard and proves
-// `chaserBehind` stays false on every frame of its run.
+// 1588 f with the open shelf and the back-half gauntlet.
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'g' Gear-Goomba,
 // 't' Steam-Turtle, 'b' Spike-Beetle, '?' ? block, 'C' checkpoint, 'r' Chaser-Bot, 'p' piston.
@@ -26,8 +28,13 @@ const ROWS = 14
 const FLOOR_ROW = 11
 /** The one-way catwalk's row — four tiles above the floor. */
 const CATWALK_ROW = 7
-/** The no-fail decoy-intro shelf's row — above the floor lane, below the catwalk. */
+/** The lead-in shelf's row — above the floor lane, below the catwalk. */
 const SHELF_ROW = 8
+/**
+ * The crush ceilings' row. `solidAbove` probes the 48 px band above a standing Pip's head, so a solid
+ * row here is what turns a piston column into a crush rather than a hazard he brushes past.
+ */
+const CEILING_ROW = SHELF_ROW
 
 function blank(): string[][] {
   return Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
@@ -48,54 +55,63 @@ export const LEVEL_1_4_BOT_COL = 10
 export const LEVEL_1_4_PISTONS = [16, 28] as const
 export const LEVEL_1_4_GAP = { firstCol: 32, lastCol: 34 } as const
 /**
- * The back-half Chaser-Bot, on the floor under the second catwalk (cols 152–196) so the high line is a
- * route that bypasses it. It is a bot the autopilot outruns — no piston wait is placed near it, so the
- * sprint carries Pip clear and the run never needs a second decoy.
- */
-export const LEVEL_1_4_BACK_BOT_COL = 178
-/** The back half's second encounter, past the bot: a floor Gear-Goomba at 240. */
-export const LEVEL_1_4_BACK_WALKER_COL = 240
-/** The reward on the first catwalk's upper tier, so taking the high line pays. */
-export const LEVEL_1_4_CATWALK_REWARD_COL = 66
-/** The one-way catwalk tiers above the body. */
-export const LEVEL_1_4_CATWALK = [
-  { firstCol: 56, lastCol: 96 },
-  { firstCol: 152, lastCol: 196 },
-] as const
-/**
- * The no-fail decoy-intro shelf over the lead-in, with its cage.
+ * The open shelf over the lead-in. The autopilot's first jump (forced by the spawn-pocket wall)
+ * rises through it and comes down on it.
  *
- * The cage sits at the far left of the shelf, not in its middle, and that placement is the whole
- * design: the autopilot's first jump (forced by the spawn-pocket wall) rises through the shelf and
- * comes down on it, so any cage the player lands in — or passes above — would either catch Pip or
- * trip `chaserBehind`'s downward-unbounded height test and spend the Echo early. At cols 1-3 the
- * player's route never enters the cell: the right wall at col 3 caps his first jump, and every later
- * frame the bot is behind him has that wall between them, so `walledOff` excludes it.
- *
- * Measured (see `level1-4.toolkit.test.ts` and `test/decoy-intro.test.ts`): the level clears
- * 1689 f / 0 deaths with the decoy required (no-decoy dies at 143), the jitter passes, and the
- * intro room's own run has `chaserBehind` false on every frame.
+ * It once carried a caged Chaser-Bot — a no-fail decoy intro walled into its own lidded cell. Played,
+ * that read as an unreachable enemy trapped in an alcove above the spawn (the operator's 2026-12-06
+ * report), so the cage is gone and the shelf is empty. A Gear-Goomba on it was tried and dropped:
+ * it walks into the spawn jump, and the jitter check dies at frame 41 with the jump 2 frames late.
  */
 export const LEVEL_1_4_SHELF = { firstCol: 1, lastCol: 8, row: SHELF_ROW } as const
-/** The cage's two walls, on the row above the shelf. The right wall is load-bearing twice: it holds
- * the bot off the player, and it caps the spawn jump so the player cannot rise into the cage cell. */
-export const LEVEL_1_4_CAGE_WALLS = [1, 3] as const
-/** The caged bot, between the two walls. */
-export const LEVEL_1_4_CAGED_BOT_COL = 2
+/** The first catwalk tier. The back half is a floor gauntlet, so the second tier is gone. */
+export const LEVEL_1_4_CATWALK = [{ firstCol: 56, lastCol: 96 }] as const
+/** The reward on the first catwalk's upper tier, so taking the high line pays. */
+export const LEVEL_1_4_CATWALK_REWARD_COL = 66
+/**
+ * The back half's drop shelf: a one-way ledge with a Chaser-Bot on it. The bot reads as *above* Pip,
+ * which `chaserBehind` excludes, so it never spends the Echo — it drops onto the runner's head instead.
+ */
+export const LEVEL_1_4_DROP_SHELF = { firstCol: 139, lastCol: 144, row: SHELF_ROW } as const
+export const LEVEL_1_4_DROP_BOT_COL = 142
+/**
+ * The crush corridors: a piston under a solid ceiling, so a pinned Pip is crushed rather than brushed.
+ * The ceiling spans the piston's whole reach so there is no gap to squeeze through.
+ *
+ * Measured (2026-12-06): the crush fires only while Pip stands inside the column in the first part of
+ * the extend stroke — t 0–16 Small, t 0–31 Super. The ceiling sits flush on the piston's rest top, so
+ * the moving box overlaps the ceiling tile on 118 of 120 frames and its full-reach box (y 96..128)
+ * sits above the ceiling: the engine does not stop the stroke at terrain. No ceiling can both crush
+ * and clear the stroke — the crush probe reaches 48 px above Pip's head, which is inside the stroke —
+ * so the visible pass-through is engine work, not a misplaced tile here.
+ */
+export const LEVEL_1_4_CEILINGS = [
+  { firstCol: 174, lastCol: 193 },
+  { firstCol: 222, lastCol: 233 },
+] as const
+/** The back half's pistons. The first two sit under a ceiling; the exit one is open, a timing gate. */
+export const LEVEL_1_4_BACK_PISTONS = [178, 226, 269] as const
+/** The two back-half pits that break the flat tail. Both are three tiles, the intro gap's width. */
+export const LEVEL_1_4_BACK_PITS = [
+  { firstCol: 208, lastCol: 210 },
+  { firstCol: 247, lastCol: 249 },
+] as const
 /** The single checkpoint. The engine reads only the first `C` (`sim.ts:220`), so the layout's second
  * checkpoint at col 196 is not written — it would be inert until the engine supports more than one. */
 export const LEVEL_1_4_CHECKPOINT_COL = 146
-/** The one ? block: on the floor run before the checkpoint, three rows above the floor, ahead of the turtle. */
+/** The one ? block: on the floor run before the checkpoint, three rows above the floor. */
 export const LEVEL_1_4_POWER_UP_COL = 124
 export const LEVEL_1_4_GOAL_COL = 288
 
 function buildRows(): readonly string[] {
   const grid = blank()
 
-  // The flat floor, with the one gap the decoy Echo crosses.
+  // The flat floor, cut by the decoy gap and the two back-half pits.
   fillSolid(grid, 0, COLS - 1, FLOOR_ROW, ROWS - 1)
-  for (let col = LEVEL_1_4_GAP.firstCol; col <= LEVEL_1_4_GAP.lastCol; col++) {
-    for (let row = FLOOR_ROW; row < ROWS; row++) grid[row][col] = '.'
+  for (const hole of [LEVEL_1_4_GAP, ...LEVEL_1_4_BACK_PITS]) {
+    for (let col = hole.firstCol; col <= hole.lastCol; col++) {
+      for (let row = FLOOR_ROW; row < ROWS; row++) grid[row][col] = '.'
+    }
   }
 
   // Both edges closed full height.
@@ -109,34 +125,35 @@ function buildRows(): readonly string[] {
   put(grid, LEVEL_1_4_BOT_COL, FLOOR_ROW - 1, 'r')
   for (const col of LEVEL_1_4_PISTONS) put(grid, col, FLOOR_ROW - 1, 'p')
 
-  // The no-fail decoy intro: the one-way shelf, its cage walls, and the caged Chaser-Bot between
-  // them. The shelf is written first so the walls and the bot sit on the row above it.
+  // The open one-way shelf over the lead-in.
   for (let col = LEVEL_1_4_SHELF.firstCol; col <= LEVEL_1_4_SHELF.lastCol; col++) {
     put(grid, col, LEVEL_1_4_SHELF.row, '=')
   }
-  for (const col of LEVEL_1_4_CAGE_WALLS) put(grid, col, LEVEL_1_4_SHELF.row - 1, '#')
-  put(grid, LEVEL_1_4_CAGED_BOT_COL, LEVEL_1_4_SHELF.row - 1, 'r')
 
-  // The one-way catwalk tiers, with a walker on each (overhead, not ahead).
+  // The one-way catwalk tier, with a walker on it (overhead, not ahead).
   for (const seg of LEVEL_1_4_CATWALK) {
     for (let col = seg.firstCol; col <= seg.lastCol; col++) put(grid, col, CATWALK_ROW, '=')
   }
   put(grid, 76, CATWALK_ROW - 1, 'g')
-  put(grid, 174, CATWALK_ROW - 1, 'b')
   // The first catwalk's reward: a ? block above its tier, so taking the high line pays. The floor has
   // no reachable block between col 124 and the goal, which is what makes this a route choice.
   put(grid, LEVEL_1_4_CATWALK_REWARD_COL, CATWALK_ROW - 3, '?')
 
-  // The pacing beats on the floor, clear of the catwalk edges so their jumps are not blind.
+  // The pacing beat on the floor, clear of the catwalk edges so its jump is not blind.
   put(grid, 110, FLOOR_ROW - 1, 'g')
-  put(grid, 140, FLOOR_ROW - 1, 't')
-  // The back half's two encounters: the Chaser-Bot under the second catwalk, then a walker past it.
-  put(grid, LEVEL_1_4_BACK_BOT_COL, FLOOR_ROW - 1, 'r')
-  put(grid, LEVEL_1_4_BACK_WALKER_COL, FLOOR_ROW - 1, 'g')
-  // The ? sits before the checkpoint, where Pip may still be Small, with the Steam-Turtle after it, so
-  // the Mushroom it drops protects against that turtle. At col 210 it came after the checkpoint (which
-  // already grants Super) and paid out only after a hit (check O: marginal).
+  // The ? sits before the checkpoint, where Pip may still be Small, so the Mushroom it drops is
+  // earned by the time the drop-shelf bot lands on him.
   put(grid, LEVEL_1_4_POWER_UP_COL, 8, '?')
+
+  // The back half: the drop shelf and its bot, then the two crush corridors and the exit piston.
+  for (let col = LEVEL_1_4_DROP_SHELF.firstCol; col <= LEVEL_1_4_DROP_SHELF.lastCol; col++) {
+    put(grid, col, LEVEL_1_4_DROP_SHELF.row, '=')
+  }
+  put(grid, LEVEL_1_4_DROP_BOT_COL, LEVEL_1_4_DROP_SHELF.row - 1, 'r')
+  for (const ceiling of LEVEL_1_4_CEILINGS) {
+    fillSolid(grid, ceiling.firstCol, ceiling.lastCol, CEILING_ROW, CEILING_ROW)
+  }
+  for (const col of LEVEL_1_4_BACK_PISTONS) put(grid, col, FLOOR_ROW - 1, 'p')
 
   // The spawn, the checkpoint and the goal. No sign: ECHO_HINT re-teaches 1-1's placement, not the decoy.
   put(grid, 1, FLOOR_ROW - 1, 'S')
