@@ -9,12 +9,12 @@
 //
 // The back half reprises the level's one question — "can you leave your Echo where the Chaser-Bot will
 // chase it instead of you?" — as a floor gauntlet rather than a second decoy: a drop shelf puts a bot
-// on the runner's head, two crush corridors pin him under a ceiling, and two pits break the flat tail.
+// on the runner's head, three open piston walls time the run, and two pits break the flat tail.
 // The Echo is spent once, in the intro; a second placement is toolkit work, so nothing past col 147
 // may depend on one.
 //
 // The shelf IS in the autopilot's first jump arc, so the run is not the shelf-free one — measured:
-// 1588 f with the open shelf and the back-half gauntlet.
+// 1615 f with the open shelf and the back-half gauntlet.
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'g' Gear-Goomba,
 // 't' Steam-Turtle, 'b' Spike-Beetle, '?' ? block, 'C' checkpoint, 'r' Chaser-Bot, 'p' piston.
@@ -30,11 +30,6 @@ const FLOOR_ROW = 11
 const CATWALK_ROW = 7
 /** The lead-in shelf's row — above the floor lane, below the catwalk. */
 const SHELF_ROW = 8
-/**
- * The crush ceilings' row. `solidAbove` probes the 48 px band above a standing Pip's head, so a solid
- * row here is what turns a piston column into a crush rather than a hazard he brushes past.
- */
-const CEILING_ROW = SHELF_ROW
 
 function blank(): string[][] {
   return Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
@@ -75,21 +70,15 @@ export const LEVEL_1_4_CATWALK_REWARD_COL = 66
 export const LEVEL_1_4_DROP_SHELF = { firstCol: 139, lastCol: 144, row: SHELF_ROW } as const
 export const LEVEL_1_4_DROP_BOT_COL = 142
 /**
- * The crush corridors: a piston under a solid ceiling, so a pinned Pip is crushed rather than brushed.
- * The ceiling spans the piston's whole reach so there is no gap to squeeze through.
+ * The back half's pistons. All three are open timing walls, like the intro pair: no ceiling, so they
+ * cannot crush (`crushedByPiston` needs solid within reach above Pip's head) and they are solid only on
+ * the retract half.
  *
- * Measured (2026-12-06): the crush fires only while Pip stands inside the column in the first part of
- * the extend stroke — t 0–16 Small, t 0–31 Super. The ceiling sits flush on the piston's rest top, so
- * the moving box overlaps the ceiling tile on 118 of 120 frames and its full-reach box (y 96..128)
- * sits above the ceiling: the engine does not stop the stroke at terrain. No ceiling can both crush
- * and clear the stroke — the crush probe reaches 48 px above Pip's head, which is inside the stroke —
- * so the visible pass-through is engine work, not a misplaced tile here.
+ * A ceilinged crush corridor was tried and removed: the engine does not stop the stroke at terrain, so
+ * the crush probe (48 px above Pip's head) sits inside the stroke and no ceiling row can both crush and
+ * clear it. Measured on the merged piston engine: with a ceiling the autopilot waits forever (3000 f,
+ * 0 deaths); with the wait disabled it dies in the corridor at frame 1228. Without ceilings it clears.
  */
-export const LEVEL_1_4_CEILINGS = [
-  { firstCol: 174, lastCol: 193 },
-  { firstCol: 222, lastCol: 233 },
-] as const
-/** The back half's pistons. The first two sit under a ceiling; the exit one is open, a timing gate. */
 export const LEVEL_1_4_BACK_PISTONS = [178, 226, 269] as const
 /** The two back-half pits that break the flat tail. Both are three tiles, the intro gap's width. */
 export const LEVEL_1_4_BACK_PITS = [
@@ -145,14 +134,11 @@ function buildRows(): readonly string[] {
   // earned by the time the drop-shelf bot lands on him.
   put(grid, LEVEL_1_4_POWER_UP_COL, 8, '?')
 
-  // The back half: the drop shelf and its bot, then the two crush corridors and the exit piston.
+  // The back half: the drop shelf and its bot, then the three open piston timing walls.
   for (let col = LEVEL_1_4_DROP_SHELF.firstCol; col <= LEVEL_1_4_DROP_SHELF.lastCol; col++) {
     put(grid, col, LEVEL_1_4_DROP_SHELF.row, '=')
   }
   put(grid, LEVEL_1_4_DROP_BOT_COL, LEVEL_1_4_DROP_SHELF.row - 1, 'r')
-  for (const ceiling of LEVEL_1_4_CEILINGS) {
-    fillSolid(grid, ceiling.firstCol, ceiling.lastCol, CEILING_ROW, CEILING_ROW)
-  }
   for (const col of LEVEL_1_4_BACK_PISTONS) put(grid, col, FLOOR_ROW - 1, 'p')
 
   // The spawn, the checkpoint and the goal. No sign: ECHO_HINT re-teaches 1-1's placement, not the decoy.

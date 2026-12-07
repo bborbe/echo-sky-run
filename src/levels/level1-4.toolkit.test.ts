@@ -24,7 +24,7 @@ describe('level 1-4 passes the level toolkit', () => {
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    expect(run.frames).toBe(1686)
+    expect(run.frames).toBe(1615)
     expect(run.echoesPlaced).toBeGreaterThanOrEqual(1)
   })
 
