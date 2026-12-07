@@ -608,25 +608,30 @@ function pistonShoeMask(): Mask {
 
 export const PISTON_SHOE: Mask = pistonShoeMask()
 
-/** How far the rotor sprite reaches past the shoe on each side, and how far below the floor line it starts. */
-export const PISTON_ROTOR_OVERHANG = 9
+/** How far below the floor line the rotor sprite starts: on the shoe's bottom outline row. */
 export const PISTON_ROTOR_DROP = 4
+/** Each rotor's mast, by the left column of its 2 px width, and the widest blade's half-width. */
+const ROTOR_MASTS: readonly number[] = [8, 26]
+export const PISTON_ROTOR_BLADE = 8
+/** The left column of each wide blade in the sprite — where the painter lays the translucent sweep. */
+export const PISTON_ROTOR_SWEEP_X: readonly number[] = ROTOR_MASTS.map((hx) => hx + 1 - PISTON_ROTOR_BLADE)
 
 /**
  * The rotor base (M2), for a piston whose shoe hangs in the air: a brass hub under the shoe's middle
- * and a mast at each end carrying a rotor. 54×12. Its first row repeats the shoe's bottom outline row,
- * so it is blitted `PISTON_ROTOR_DROP` px below the floor line and the hub's light top row stays an
- * inside pixel rather than an edge. The blade is `halfBlade` px either side of its mast: wide on one
- * frame and narrow on the next, which is all a spinning blade seen edge-on is.
+ * and two masts each carrying a rotor. 36×12 — exactly the shoe's width, with a clear column at each
+ * end and a gap between the blades, so two floating pistons side by side never join blades into one
+ * long bar. Its first row repeats the shoe's bottom outline row, so it is blitted `PISTON_ROTOR_DROP`
+ * px below the floor line and the hub's light top row stays an inside pixel rather than an edge. The
+ * blade is `halfBlade` px either side of its mast: wide on one frame and narrow on the next, which is
+ * all a spinning blade seen edge-on is.
  */
 function pistonRotorMask(halfBlade: number): Mask {
-  const g = grid(PISTON_HEAD_W + 2 * PISTON_ROTOR_OVERHANG, 12)
-  const x = PISTON_ROTOR_OVERHANG
-  rect(g, x, 0, 36, 1, 'o')
-  rect(g, x + 12, 1, 12, 5, 'o')
-  rect(g, x + 13, 1, 10, 4, 'b')
-  rect(g, x + 13, 1, 10, 1, 'h')
-  for (const hx of [x + 3, x + 31]) {
+  const g = grid(PISTON_HEAD_W, 12)
+  rect(g, 0, 0, 36, 1, 'o')
+  rect(g, 12, 1, 12, 5, 'o')
+  rect(g, 13, 1, 10, 4, 'b')
+  rect(g, 13, 1, 10, 1, 'h')
+  for (const hx of ROTOR_MASTS) {
     rect(g, hx, 1, 2, 5, 'o')
     rect(g, hx - 1, 5, 4, 4, 'o')
     rect(g, hx, 6, 2, 2, 'h')
@@ -637,7 +642,7 @@ function pistonRotorMask(halfBlade: number): Mask {
 }
 
 /** The wide blade, then the narrow one. */
-export const PISTON_ROTOR: readonly Mask[] = [pistonRotorMask(13), pistonRotorMask(5)]
+export const PISTON_ROTOR: readonly Mask[] = [pistonRotorMask(PISTON_ROTOR_BLADE), pistonRotorMask(PISTON_ROTOR_BLADE / 2)]
 
 export const WINDMILL_KEYS: Keys = {
   o: 'outline',

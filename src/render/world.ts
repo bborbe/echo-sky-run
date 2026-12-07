@@ -66,8 +66,9 @@ import {
   PISTON_LEGS_MAX,
   PISTON_LEGS_MIN,
   PISTON_NEEDLE,
+  PISTON_ROTOR_BLADE,
   PISTON_ROTOR_DROP,
-  PISTON_ROTOR_OVERHANG,
+  PISTON_ROTOR_SWEEP_X,
   WINDMILL_SPIN_FRAMES,
 } from './art/props.ts'
 import { tileMask, tileShape } from './art/tiles.ts'
@@ -360,6 +361,25 @@ function puff(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): v
 }
 
 /**
+ * How many frames ago the head stopped rising, or -1 when that was not within the spark's
+ * `PISTON_SPARK_F` frames. The stop is the one frame of the rising half on which the head still moved
+ * up and after which it does not: `t` 60 under open sky, earlier when the stroke is clipped. Read from
+ * `pistonExtension` alone — the same clipped stroke the head is drawn on — so the sim is not consulted
+ * and a head with no room to rise never sparks.
+ */
+function framesSinceStop(prop: Prop, frames: number, t: number): number {
+  for (let k = 0; k < PISTON_SPARK_F; k++) {
+    const at = t - k
+    if (at < 1) return -1
+    if (at > PISTON_HALF_F) continue
+    const here = pistonExtension(prop, frames - k)
+    if (here <= pistonExtension(prop, frames - k - 1)) continue
+    if (at === PISTON_HALF_F || pistonExtension(prop, frames - k + 1) <= here) return k
+  }
+  return -1
+}
+
+/**
  * A piston, drawn as a scissor lift with a timing gauge (the operator's 2026-12-07 pick: head H2, mount
  * M2, effects FX1–FX4). The head rides up with the frame's extension and the legs stand between its
  * underside and the floor line. Everything comes from the sim's own prop and the sim's own frame
@@ -388,10 +408,11 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
     const rotor = frame('piston-rotor', Math.floor(t / 2) % 2, 1)
     ctx.globalAlpha = ROTOR_SWEEP_ALPHA
     ctx.fillStyle = INK.white
-    ctx.fillRect(left - 6, floor + 13, 20, 3)
-    ctx.fillRect(left + 22, floor + 13, 20, 3)
+    // The sweep is as wide as the wide blade and no wider, so it stays inside the shoe's own width.
+    ctx.fillRect(left + PISTON_ROTOR_SWEEP_X[0], floor + 13, 2 * PISTON_ROTOR_BLADE, 3)
+    ctx.fillRect(left + PISTON_ROTOR_SWEEP_X[1], floor + 13, 2 * PISTON_ROTOR_BLADE, 3)
     ctx.globalAlpha = 1
-    ctx.drawImage(rotor, left - PISTON_ROTOR_OVERHANG, floor + PISTON_ROTOR_DROP)
+    ctx.drawImage(rotor, left, floor + PISTON_ROTOR_DROP)
   }
 
   // The shoe: a static slotted plate whose top edge sits on the box's floor line (`prop.y + prop.h`),
@@ -442,9 +463,10 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
     ctx.globalAlpha = 1
   }
 
-  // FX2 — sparks off the head's top corners from the frame it reaches full reach.
-  if (t >= PISTON_HALF_F && t < PISTON_HALF_F + PISTON_SPARK_F) {
-    const k = t - PISTON_HALF_F
+  // FX2 — sparks off the head's top corners from the frame it stops rising: full reach under open sky,
+  // or the frame it meets a ceiling or an Echo when the stroke is clipped.
+  const k = framesSinceStop(prop, state.frames, t)
+  if (k >= 0) {
     const top = Math.round(headY)
     for (let side = -1; side <= 1; side += 2) {
       const sx = side < 0 ? left : left + 35
