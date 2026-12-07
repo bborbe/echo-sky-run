@@ -39,7 +39,7 @@ import { PipAnimator } from './render/pose.ts'
 import { INK } from './render/art/palette.ts'
 import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } from './render/renderer.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { isUnlocked, loadSave, markSkipped, recordSectionBests, sectionBests, storeSave, bestTimeFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isUnlocked, loadSave, markSkipped, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { mountGamepad } from './ui/gamepad-shell.ts'
@@ -200,8 +200,21 @@ const overlay = mountDebugOverlay({
   devBuild: import.meta.env.DEV,
 })
 
-/** The save, read once at load. The tile view's lock state comes from it, never from a catalogue literal. */
-let save: Save = loadSave(storage())
+/**
+ * The save, read once at load. The tile view's lock state comes from it, never from a catalogue literal.
+ *
+ * A first run has no stored key, and `isUnlocked` is default-open, so an untracked save would leave
+ * the lock gate inert — every level would open on a brand-new browser. Seed `freshSave()` at boot,
+ * but only when the key is absent: `loadSave` also returns `EMPTY_SAVE` for a corrupt, contentless or
+ * future-version payload, which it deliberately leaves in the store for a later build. Seeding on the
+ * returned value would clobber those; seeding on key-absence preserves them.
+ */
+const bootStorage = storage()
+let save: Save = loadSave(bootStorage)
+if (bootStorage !== null && bootStorage.getItem(SAVE_KEY) == null) {
+  save = freshSave()
+  storeSave(bootStorage, save)
+}
 
 /**
  * The tile view's rows, grouped under their set headings, and the same rows flattened for selection.
