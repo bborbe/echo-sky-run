@@ -211,6 +211,21 @@ try {
   }
   check(maxActive === 1, 'rapid focus movement never holds two runs', `maxActive=${maxActive}`)
 
+  // The canvas itself is changing while the run advances: the tile view is drawing the level, not
+  // blitting the cached still. Paired with the frame counter above, a frozen preview fails here.
+  const samplePixels = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector('#game')
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+      let hash = 0
+      for (let i = 0; i < data.length; i += 97) hash = (hash * 31 + data[i]) | 0
+      return hash
+    })
+  const frameA = await samplePixels()
+  await page.waitForTimeout(400)
+  const frameB = await samplePixels()
+  check(frameA !== frameB, 'the live preview animates the tile view', `${frameA} vs ${frameB}`)
+
   // Leaving the tile view cancels the live run and stops it advancing.
   await page.keyboard.press('ArrowLeft')
   await page.waitForFunction(() => window.__echoSkyRun.previewRun().level === '1-1', null, { timeout: 10000 })
