@@ -15,6 +15,7 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_1_1_SPEC } from '../levels/level1-1.spec.ts'
 import { LEVEL_1_2_SPEC } from '../levels/level1-2.spec.ts'
+import { LEVEL_1_2_CEILING, LEVEL_1_2_LEDGE } from '../levels/level1-2.level.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { replay, solve, stateKey, stripEnemiesAndItems, type ReachTarget } from './reachability.ts'
@@ -162,10 +163,17 @@ describe('held-out: the verdict follows the geometry', () => {
   })
 
   it('stops reaching 1-2’s Echo beat when the corridor mouth is sealed', () => {
-    // The corridor is open only at its near end (cols 5-6, rows 6-8). Wall that mouth and the alcove
-    // has no entrance at all — the beat must stop being reachable, though the level id is unchanged.
+    // The corridor's only entrance is its near end: the gap between the roof (row `CEILING.row`) and
+    // the ledge (row `LEDGE.row`) at the ledge's first column. Wall that column and the alcove has no
+    // entrance at all — the beat must stop being reachable, though the level id is unchanged.
+    //
+    // The cells are derived from the level's own constants, not hardcoded: 1-2 was rebuilt around
+    // distinct ideas and the corridor moved, which silently turned the old fixed cells into a no-op
+    // (walling open air, so the verdict stayed `reachable` and this case failed).
     let sealed = LEVEL_1_2_SPEC.rows
-    for (const row of [6, 7, 8]) sealed = withCell(sealed, 5, row, '#')
+    for (let row = LEVEL_1_2_CEILING.row + 1; row < LEVEL_1_2_LEDGE.row; row++) {
+      sealed = withCell(sealed, LEVEL_1_2_LEDGE.firstCol, row, '#')
+    }
 
     const before = solve({ rows: LEVEL_1_2_SPEC.rows, target: BEAT.target, echo: true, strip: true, via: BEAT.via })
     expect(before.verdict).toBe('reachable')

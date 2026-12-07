@@ -24,7 +24,8 @@
  *
  * 2. **The exact search** (`exhaust`) produces `unreachable`, and only when it exhausted the whole
  *    space within the caps. It is the per-frame search over the exact state key. When it hits a cap it
- *    returns `inconclusive` naming the cap — never `unreachable`.
+ *    returns `inconclusive` naming the cap — never `unreachable`. It can also *find* a completion the
+ *    foothold finder missed; it records the path it walked, so that verdict carries a replay too.
  *
  * The split is what keeps the tool honest: the fast engine can only ever *find* completions, and the
  * slow engine is the only one allowed to say "none exists".
@@ -627,6 +628,22 @@ interface ExactSearch {
   readonly cap: ReachCap | null
   readonly visited: number
   readonly expanded: number
+  /** The completion's inputs, reconstructed from the search tree — null when nothing was found. */
+  readonly inputs: readonly SimInput[] | null
+}
+
+/**
+ * Walk the search tree back from `index` to the root, collecting the input that produced each node.
+ * Every edge is one real `stepSim` call, so the result is the completion itself — replayable from a
+ * fresh sim, which is what makes a `reachable` verdict a proof rather than a claim.
+ */
+function pathTo(nodes: readonly { readonly parent: number; readonly input: SimInput | null }[], index: number): SimInput[] {
+  const inputs: SimInput[] = []
+  for (let at = index; at >= 0; at = nodes[at].parent) {
+    const input = nodes[at].input
+    if (input !== null) inputs.push(input)
+  }
+  return inputs.reverse()
 }
 
 /**
@@ -647,9 +664,13 @@ function exhaust(
   interface Node {
     sim: SimState | null
     readonly frames: number
+    /** Index of the node this one was stepped from; -1 for the root. */
+    readonly parent: number
+    /** The input that produced this node; null for the root. */
+    readonly input: SimInput | null
   }
 
-  const nodes: Node[] = [{ sim: root, frames: 0 }]
+  const nodes: Node[] = [{ sim: root, frames: 0, parent: -1, input: null }]
   const visited = new Set<string>([stateKey(root)])
   const heap = new Heap()
   heap.push(0, priorityOf(root))
@@ -664,7 +685,16 @@ function exhaust(
     if (sim === null) continue
     node.sim = null
     expanded += 1
-    if (reachedTarget(sim, target)) return { found: true, capped: false, cap: null, visited: visited.size, expanded }
+    if (reachedTarget(sim, target)) {
+      return {
+        found: true,
+        capped: false,
+        cap: null,
+        visited: visited.size,
+        expanded,
+        inputs: pathTo(nodes, index),
+      }
+    }
     // The step cap prunes this branch; it never makes the run inconclusive (see ReachCap).
     if (node.frames >= maxFrames) continue
     if (visited.size >= maxStates) {
@@ -679,11 +709,11 @@ function exhaust(
       const key = stateKey(child)
       if (visited.has(key)) continue
       visited.add(key)
-      nodes.push({ sim: child, frames: node.frames + 1 })
+      nodes.push({ sim: child, frames: node.frames + 1, parent: index, input })
       heap.push(nodes.length - 1, priorityOf(child))
     }
   }
-  return { found: false, capped, cap, visited: visited.size, expanded }
+  return { found: false, capped, cap, visited: visited.size, expanded, inputs: null }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -693,7 +723,8 @@ function exhaust(
 /**
  * Search the level for a completion.
  *
- * `reachable` comes from the foothold finder and is replayed through `stepSim` before it is returned.
+ * `reachable` comes from either engine, and both replay their completion through `stepSim` before the
+ * verdict is returned — the foothold finder directly, the exact search by recording the path it walked.
  * `unreachable` comes from the exact search, and only when the space was exhausted within the caps.
  * Everything else is `inconclusive`, naming the cap.
  */
@@ -752,16 +783,29 @@ export function solve(options: ReachOptions): ReachResult {
 
   // Engine 2: the exact search, which is the only one allowed to say "none exists".
   const exact = exhaust(probe, options.target, options.echo, maxStates, maxFrames)
-  if (exact.found) {
-    // The exact search can find what the finder missed; it has no replay to return, so report the fact.
+  if (exact.found && exact.inputs !== null) {
+    // The exact search can find what the foothold finder missed. It records its own path, so the
+    // verdict carries a completion the replay can reproduce — `reachable` is a proof from either engine.
+    const check = replay(map, exact.inputs, options.target)
+    if (!check.won) {
+      throw new Error(
+        `reachability: the exact search produced a completion the replay does not reproduce (${exact.inputs.length} frames); ` +
+          'the search and the simulation disagree',
+      )
+    }
     return {
       verdict: 'reachable',
-      frames: null,
-      inputs: null,
+      frames: check.frames,
+      inputs: exact.inputs,
       cap: null,
-      reason: 'found by the exact search; no replay was recorded',
+      reason: null,
       stats: { expanded: exact.expanded, visited: exact.visited, ms: Date.now() - startedAt, engine: 'exact' },
     }
+  }
+  if (exact.found) {
+    // Unreachable in practice: a found search always has a path back to its root. Kept as a loud
+    // failure rather than a silent `reachable` with no evidence.
+    throw new Error('reachability: the exact search reported a completion but recorded no path')
   }
   if (exact.capped) {
     // A no-Echo door question has a geometric answer even when the search space is far past any cap.
