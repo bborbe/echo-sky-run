@@ -55,24 +55,39 @@ export function createEchoField(): EchoField {
   return { echoes: [], airCharges: ECHO_AIR_CHARGES }
 }
 
-/** True when a placement from this player box would be accepted. */
-export function canPlaceEcho(field: EchoField, player: Box, map: TileMap): boolean {
+/**
+ * True when a placement from this player box would be accepted.
+ *
+ * `oneAtATime` is the one-Echo cap, and it is **off by default**. Enforcing it globally rewrites every
+ * shipped route that places a second Echo while the first is still alive — 1-3's three-Echo climb, the
+ * two-lift autopilot profile and 1-1's learned policy all stop clearing (21 tests, measured) — so it
+ * ships as a rule a level opts into. The Echo gym's station 4 is the one that turns it on; adopting it
+ * in world 1 needs those routes re-authored.
+ */
+export function canPlaceEcho(
+  field: EchoField,
+  player: Box,
+  map: TileMap,
+  oneAtATime = false,
+): boolean {
   if (field.airCharges <= 0) return false
+  if (oneAtATime && field.echoes.length > 0) return false
   return !overlapsSolid(echoBoxAt(player), map)
 }
 
 /**
- * Place an Echo at the player's feet. False when refused: no charge, or the spot is inside a wall.
- * `lifeFrames` is the lifetime assist's value — the caller passes `echoLifeFor(...)`; the default is
- * the shipped 240 f.
+ * Place an Echo at the player's feet. False when refused: no charge, a live Echo when `oneAtATime` is
+ * on, or the spot is inside a wall. `lifeFrames` is the lifetime assist's value — the caller passes
+ * `echoLifeFor(...)`; the default is the shipped 240 f.
  */
 export function placeEcho(
   field: EchoField,
   player: Box,
   map: TileMap,
   lifeFrames: number = ECHO_LIFE_F,
+  oneAtATime = false,
 ): boolean {
-  if (!canPlaceEcho(field, player, map)) return false
+  if (!canPlaceEcho(field, player, map, oneAtATime)) return false
   const box = echoBoxAt(player)
   field.echoes.push({ x: box.x, y: box.y, w: ECHO_W, h: ECHO_H, life: lifeFrames, maxLife: lifeFrames })
   field.airCharges -= 1

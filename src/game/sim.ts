@@ -87,6 +87,18 @@ export interface SimInput extends PlayerInput {
   readonly echoPressed: boolean
 }
 
+/**
+ * Rules a run opts into, beyond the player's assists. Every field is off by default, so a level that
+ * wants one is explicit and no shipped level changes behaviour by accident.
+ */
+export interface SimRules {
+  /** Refuse a second Echo while one is alive (the Echo gym's cap station). See `canPlaceEcho`. */
+  readonly oneEcho?: boolean
+}
+
+/** No rules: the shipped behaviour every level and the autopilot expect. */
+const NO_RULES: SimRules = {}
+
 export interface SimState {
   readonly map: TileMap
   readonly goal: { x: number; y: number }
@@ -187,6 +199,8 @@ export interface SimState {
    * rules; nothing here reads storage, so the simulation stays pure.
    */
   assists: Assists
+  /** The run's opt-in rules (see `SimRules`). Off by default. */
+  readonly rules: SimRules
   score: number
   /**
    * The enemies stomped in the last step — the renderer's squash and hit-stop read it. The same
@@ -307,7 +321,7 @@ function updatePistonStops(sim: SimState): void {
  * Build the state for a level. Throws when the level has no spawn or no goal tile — a silent
  * fallback spawn would present an authoring mistake as a physics bug.
  */
-export function createSim(map: TileMap, assists: Assists = NO_ASSISTS): SimState {
+export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: SimRules = NO_RULES): SimState {
   const spawn = findTile(map, SPAWN)
   if (spawn === null) throw new Error('level has no spawn tile')
   const goal = findTile(map, GOAL)
@@ -400,6 +414,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS): SimState
     lastDeath: null,
     combo: 0,
     assists,
+    rules,
     score: 0,
     stomped: NO_STOMPS,
   }
@@ -732,7 +747,15 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.frames += 1
 
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
-  if (input.echoPressed) placeEcho(sim.field, playerBox(sim.player), map, echoLifeFor(sim.assists.longEcho))
+  if (input.echoPressed) {
+    placeEcho(
+      sim.field,
+      playerBox(sim.player),
+      map,
+      echoLifeFor(sim.assists.longEcho),
+      sim.rules.oneEcho === true,
+    )
+  }
 
   // Where each rod stops this frame: the terrain above it, narrowed by any Echo in its stroke.
   updatePistonStops(sim)

@@ -3030,6 +3030,22 @@ try {
     JSON.stringify(gymBoot),
   )
 
+  // The Echo gym — `src/game/test-echo-gym.test.ts` pins the physics, and this proves the same room
+  // at the URL the operator plays, so a build-only fault cannot hide behind a green vitest run. This
+  // is SC1's observable: the room loads and the overlay names it.
+  await page.goto(new globalThis.URL('?level=test-echo-gym&freeze=1&debug=1', URL).toString(), { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const echoGymBoot = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    level: window.__echoSkyRun.debug().fields.level,
+    visible: window.__echoSkyRun.debug().visible,
+  }))
+  check(
+    echoGymBoot.screen === 'level' && echoGymBoot.level === 'test-echo-gym' && echoGymBoot.visible,
+    'the Echo gym loads from ?level=test-echo-gym and the overlay names it',
+    JSON.stringify(echoGymBoot),
+  )
+
   // Real keys: the shipped input path reaches the room. Loaded unfrozen, since a frozen page never
   // runs the frame loop the keys feed.
   await page.goto(new globalThis.URL('?level=test-windmill-gym', URL).toString(), { waitUntil: 'load' })
