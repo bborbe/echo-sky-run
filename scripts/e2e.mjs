@@ -146,6 +146,90 @@ try {
   )
   check(preview.frames === 0, 'building the preview starts no simulation', `frames=${preview.frames}`)
 
+  // ---- the live preview behind the tile view -------------------------------------------------
+  // Seeded to exactly one unlocked level, so the tile after 1-1 is locked and the locked-tile check
+  // below has a tile to read. The save is the only thing this resets; the page reloads onto the
+  // tile view as it did on load.
+  await page.evaluate(() =>
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1'] })),
+  )
+  await page.reload()
+  await page.waitForFunction(() => window.__echoSkyRun?.menu?.()?.screen === 'tiles', null, { timeout: 10000 })
+
+  // The focused tile's level runs behind the menu through the autopilot driver. One run at a time:
+  // a focus move cancels the run before it and starts the next, and leaving the view cancels the
+  // last. The counters are the observable, so a run that leaked shows up as activeRuns > 1.
+  await page.waitForFunction(() => window.__echoSkyRun.previewRun().frames > 30, null, { timeout: 10000 })
+  const live = await page.evaluate(() => window.__echoSkyRun.previewRun())
+  check(
+    live.level === '1-1' && live.activeRuns === 1 && live.frames > 30,
+    'the tile view runs its focused level live',
+    JSON.stringify(live),
+  )
+
+  // A focus move: the previous run is cancelled, the new one starts, and only one is ever active.
+  await page.keyboard.press('ArrowRight')
+  await page.waitForFunction(() => window.__echoSkyRun.previewRun().level === '1-2', null, { timeout: 10000 })
+  const moved = await page.evaluate(() => window.__echoSkyRun.previewRun())
+  check(
+    moved.activeRuns === 1 &&
+      moved.started === live.started + 1 &&
+      moved.cancelled === live.cancelled + 1,
+    'a focus move cancels the run before it and starts the next',
+    JSON.stringify({ before: live, after: moved }),
+  )
+
+  // 1-2 is locked on a fresh save, and a locked tile previews live all the same — but confirming it
+  // starts nothing, so the tile view stays up and its run keeps going.
+  await page.waitForFunction(() => window.__echoSkyRun.previewRun().frames > 30, null, { timeout: 10000 })
+  const lockedTile = await page.evaluate(() => ({
+    locked: window.__echoSkyRun.menu()?.locked?.[window.__echoSkyRun.menu().index] === true,
+    run: window.__echoSkyRun.previewRun(),
+  }))
+  check(
+    lockedTile.locked && lockedTile.run.frames > 30,
+    'a locked tile runs its live preview',
+    JSON.stringify(lockedTile),
+  )
+  await page.keyboard.press('Space')
+  const afterStart = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    run: window.__echoSkyRun.previewRun(),
+  }))
+  check(
+    afterStart.screen === 'tiles' && afterStart.run.activeRuns === 1,
+    'a locked tile cannot be started, and its preview keeps running',
+    JSON.stringify(afterStart),
+  )
+
+  // Rapid focus movement never holds two runs.
+  let maxActive = 0
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press(i % 2 === 0 ? 'ArrowLeft' : 'ArrowRight')
+    const active = await page.evaluate(() => window.__echoSkyRun.previewRun().activeRuns)
+    maxActive = Math.max(maxActive, active)
+  }
+  check(maxActive === 1, 'rapid focus movement never holds two runs', `maxActive=${maxActive}`)
+
+  // Leaving the tile view cancels the live run and stops it advancing.
+  await page.keyboard.press('ArrowLeft')
+  await page.waitForFunction(() => window.__echoSkyRun.previewRun().level === '1-1', null, { timeout: 10000 })
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 10000 })
+  // The frame loop reconciles the runner on its next frame, so wait for the cancel rather than
+  // reading the instant the screen changed.
+  await page.waitForFunction(() => window.__echoSkyRun.previewRun().activeRuns === 0, null, { timeout: 10000 })
+  const left = await page.evaluate(() => window.__echoSkyRun.previewRun())
+  check(
+    left.activeRuns === 0 && left.level === null,
+    'leaving the tile view cancels the live run',
+    JSON.stringify(left),
+  )
+
+  // Back to the tile view for the checks below, which read the tiles as drawn.
+  await page.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  await page.waitForFunction(() => window.__echoSkyRun.previewRun().level === '1-1', null, { timeout: 10000 })
+
   // ---- each tile's hero-crop thumbnail ------------------------------------------------------
   // Every tile draws a crop of its level's declared hero spot. The probe reads the crop's own
   // pixels: a tile with no crop is one flat panel colour, and a spawn-framed crop would show the
