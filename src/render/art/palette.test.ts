@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { animation, type Animation } from './catalogue.ts'
 import { CLEAR, type Mask } from './mask.ts'
@@ -112,6 +113,14 @@ describe('level themes', () => {
       }
       seen.set(id, rendered)
     }
+  })
+
+  it('has no level-local palette or tileset module', () => {
+    // One tileset rule: a theme is a table in `palette.ts`, never a per-level copy of the art. A
+    // level-local art module appearing here would mean the mechanism had been bypassed.
+    const here = new URL('.', import.meta.url)
+    const modules = readdirSync(here).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+    expect(modules.filter((f) => /level|tileset/i.test(f))).toEqual([])
   })
 
   it('every palette keeps the hazards distinguishable in greyscale', () => {
