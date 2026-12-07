@@ -38,6 +38,10 @@ import { skyColourAt } from './render/parallax.ts'
 import { PipAnimator } from './render/pose.ts'
 import { INK } from './render/art/palette.ts'
 import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } from './render/renderer.ts'
+import type { WorldState } from './render/world.ts'
+import { focusedLevelId, worldStateOf } from './render/preview.ts'
+import { createPreviewRunner } from './game/preview-run.ts'
+import { autopilotPlanFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
 import { freshSave, isUnlocked, loadSave, markSkipped, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
@@ -618,6 +622,15 @@ interface RunSummary {
 
 const stepper = new FixedStepper()
 stepper.setSpeed(settings.speed)
+
+/**
+ * The tile view's live preview: one autopilot run of the focused level, behind the menu. It has its
+ * own stepper because it must keep running while the game's own loop is halted on the menu screen.
+ * Reconciled every frame, so a focus move cancels the run before it and a menu exit cancels the last
+ * — the runner holds at most one run, which is what makes that guarantee structural.
+ */
+const previewRunner = createPreviewRunner(autopilotPlanFor)
+const previewStepper = new FixedStepper()
 let sim: SimState = newSim()
 let prevX = sim.player.x
 let prevY = sim.player.y
@@ -992,6 +1005,16 @@ function confirm(item: MenuItem | undefined): void {
   show(outcome.screen)
 }
 
+/**
+ * The live preview's frame as the renderer reads it, or null when the tile view holds no run — then
+ * the renderer falls back to the cached still.
+ */
+function previewWorld(): WorldState | null {
+  const run = previewRunner.current()
+  if (run === null) return null
+  return worldStateOf(run.sim, run.prevX, run.prevY)
+}
+
 /** The menu the renderer draws: the screen's rows, the selection, and the numbers it shows. */
 function menuView(): MenuView | null {
   if (screen === 'level') return null
@@ -1273,6 +1296,21 @@ function frame(now: number): void {
     if (loopAutopilot) scheduleLoopRestart()
   }
 
+  // The tile view runs its focused level live behind the menu. Reconciled every frame, so a focus
+  // move cancels the run before it and leaving the view cancels the last. A finished run restarts,
+  // so the preview keeps playing instead of freezing on the flag.
+  const previewLevel =
+    screen === 'tiles' && !mapMode
+      ? (findLevel(focusedLevelId({ items: menuItems(), index: selected }) ?? '') ?? null)
+      : null
+  previewRunner.focus(previewLevel)
+  if (previewLevel !== null && previewRunner.finished()) {
+    previewRunner.focus(null)
+    previewRunner.focus(previewLevel)
+  }
+  if (previewLevel === null) previewStepper.reset()
+  else previewStepper.advance(elapsed, () => previewRunner.step())
+
   renderer.draw({
     map,
     player: sim.player,
@@ -1308,6 +1346,7 @@ function frame(now: number): void {
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it
     // brings the screen back unchanged.
     menu: controls.visible() ? null : menuView(),
+    preview: previewWorld(),
   })
 
   pushOverlay(frameStats(frameMs, steps))
@@ -1362,6 +1401,18 @@ interface EchoSkyRunTestApi {
   menu(): { screen: GameScreen; index: number; items: string[]; locked: boolean[] } | null
   /** The still preview the tile view is showing: its focused level and whether a frame is cached. */
   preview(): { level: string | null; ready: boolean }
+  /**
+   * The tile view's live run behind the menu: the level it is playing, how many fixed steps it has
+   * taken, and the single-run counters — started, cancelled, and how many runs are active right now.
+   */
+  previewRun(): {
+    level: string | null
+    frames: number
+    activeRuns: number
+    started: number
+    cancelled: number
+    finished: boolean
+  }
   /** The tile view's tiles as drawn: each tile's box, its thumbnail box, and whether it is locked. */
   tileBoxes(): readonly TileRect[]
   /** Go to a screen the way a player would, without the sound — the screenshot tool's shortcut. */
@@ -1501,6 +1552,17 @@ const api: EchoSkyRunTestApi = {
     }
   },
   preview: () => renderer.previewInfo(),
+  previewRun: () => {
+    const run = previewRunner.current()
+    return {
+      level: run?.levelId ?? null,
+      frames: run?.sim.frames ?? 0,
+      activeRuns: previewRunner.activeRuns(),
+      started: previewRunner.started,
+      cancelled: previewRunner.cancelled,
+      finished: previewRunner.finished(),
+    }
+  },
   tileBoxes: () => renderer.tileBoxes(),
   openScreen(name) {
     resetGame()
