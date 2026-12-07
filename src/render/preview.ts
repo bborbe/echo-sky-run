@@ -72,6 +72,43 @@ export function previewSource(level: LevelEntry): PreviewSource {
   return { level, map, state, sim }
 }
 
+/**
+ * A running sim as the world painter reads it — the live preview's frame, one fixed step at a time.
+ * The still above freezes an unstepped sim; this is the same conversion for a sim that is moving, so
+ * the tiles behind the menu show the level playing rather than a photograph of it.
+ *
+ * `prevX` / `prevY` come from the caller, which keeps the step before the current one so the painter
+ * blends between them exactly as it does for the player's own run.
+ */
+export function worldStateOf(sim: SimState, prevX: number, prevY: number): WorldState {
+  return {
+    map: sim.map,
+    player: sim.player,
+    prevX,
+    prevY,
+    echoes: sim.field.echoes,
+    enemies: sim.enemies.enemies,
+    mushrooms: sim.powers.mushrooms,
+    switches: sim.switches,
+    nimbus: sim.nimbus,
+    props: sim.props,
+    frames: sim.frames,
+    usedBlocks: sim.usedBlocks,
+    tick: sim.frames,
+    alpha: 1,
+    power: sim.power,
+    invuln: sim.invuln,
+    checkpointClaimed: false,
+    respawnX: sim.respawn.x,
+    // A background run has no animator of its own: a moving Pip runs, a still one idles, and the
+    // frame counter drives the cycle so the walk does not freeze mid-stride.
+    pose: sim.player.vx === 0 ? 'idle' : 'run',
+    poseFrame: Math.floor(sim.frames / 6),
+    facing: sim.player.vx < 0 ? -1 : 1,
+    juice: new Juice(),
+  }
+}
+
 /** The camera that frames a level's opening state — its spawn, clamped to the level's bounds. */
 export function previewCamera(map: TileMap, player: PlayerState, viewW: number): { x: number; y: number } {
   const camera = new Camera()

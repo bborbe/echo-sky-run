@@ -4,7 +4,7 @@ import { paint } from './atlas.ts'
 import { Background } from './background.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { SMALL_W, TILE } from '../physics/constants.ts'
-import { focusedLevelId, PreviewCache } from './preview.ts'
+import { focusedLevelId, previewCamera, PreviewCache } from './preview.ts'
 import { WorldPainter, type WorldState } from './world.ts'
 import { isVolumeRow, rowOfIndex, scrollToRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
 import { layoutMap, MAP_DISC_H, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
@@ -44,6 +44,11 @@ export interface RenderState extends WorldState {
   readonly bestSeconds: number | null
   /** The menu screen that is up, or null while the game plays. */
   readonly menu?: MenuView | null
+  /**
+   * The tile view's live run of its focused level, or null while there is none. The tile view paints
+   * this instead of the cached still, so the menu shows the game rather than a photograph of it.
+   */
+  readonly preview?: WorldState | null
 }
 
 /** One set's tiles, for the tile view's headings. */
@@ -180,6 +185,8 @@ export class Renderer {
   private readonly previews = new PreviewCache((levelId) => this.painterFor(levelId))
   /** The level the last live frame drew, so the refusal cue reads the same painter. */
   private lastLevel = '1-1'
+  /** The level whose sky the painted layer last showed, so a repaint happens only on a change. */
+  private lastSkyLevel = ''
   /** What the tile view is previewing: its level and whether a still is cached. */
   private lastPreview: { level: string | null; ready: boolean } = { level: null, ready: false }
   /** Font glyphs baked per ink, on first use. */
@@ -251,8 +258,9 @@ export class Renderer {
   }
 
   draw(state: RenderState): void {
-    // The tile view shows a rendered still of its focused level, not the last run's frozen world.
-    if (state.menu?.screen === 'tiles' && this.drawTilePreview(state.menu)) return
+    // The tile view shows its focused level — live when a preview run is up, a rendered still before
+    // the run's first step and for any level it cannot drive.
+    if (state.menu?.screen === 'tiles' && this.drawTilePreview(state.menu, state.preview ?? null)) return
 
     const juice = state.juice
     // Draw between the last two fixed steps, so a display faster than 60 Hz does not judder.
@@ -283,10 +291,8 @@ export class Renderer {
 
     // Repaint the painted layer only when the level changes: the sky is a per-level table, and a
     // per-frame repaint would rebuild the gradient and three parallax strips every frame.
-    if (state.level !== this.lastLevel) {
-      this.lastLevel = state.level
-      this.background.setSky(skyFor(state.level))
-    }
+    this.lastLevel = state.level
+    this.useSky(state.level)
     this.background.draw(camX, camY, juice.dying() ? [] : state.echoes)
     this.painterFor(state.level).draw(this.ctx, this.viewW, camX, camY, state)
 
@@ -319,12 +325,27 @@ export class Renderer {
    * instead. The still is cached per level, so a focus move is a blit; a level never seen before is
    * rendered here, in the same frame, so there is no gap or flash of the previous level.
    */
-  private drawTilePreview(view: MenuView): boolean {
+  private drawTilePreview(view: MenuView, live: WorldState | null): boolean {
     const levelId = focusedLevelId(view)
+    if (live !== null) {
+      // The preview's own camera follows the running Pip, so the tiles sit over a level that is
+      // actually being played rather than a frame chosen when focus arrived.
+      const cam = previewCamera(live.map, live.player, this.viewW)
+      this.lastPreview = { level: levelId, ready: true }
+      const painterLevel = levelId ?? this.lastLevel
+      this.useSky(painterLevel)
+      this.background.draw(cam.x, cam.y, live.echoes)
+      this.painterFor(painterLevel).draw(this.ctx, this.viewW, cam.x, cam.y, live)
+      this.overlayBox = null
+      this.overlayLines.length = 0
+      this.drawMenu(view)
+      return true
+    }
     const frame = levelId === null ? null : this.previews.frameFor(levelId, this.viewW)
     this.lastPreview = { level: levelId, ready: frame !== null }
     if (frame === null) return false
     // The parallax follows the preview's own camera, so the sky behind the still lines up with it.
+    if (levelId !== null) this.useSky(levelId)
     this.background.draw(frame.cameraX, frame.cameraY, [])
     this.ctx.clearRect(0, 0, this.viewW, VIEW_H)
     this.ctx.drawImage(frame.canvas, 0, 0)
@@ -387,6 +408,13 @@ export class Renderer {
   /** The tile view's tiles as drawn last frame — the browser check reads each thumbnail's pixels. */
   tileBoxes(): readonly TileRect[] {
     return this.tileRects
+  }
+
+  /** Switch the painted layer to a level's sky, once per level change (a repaint is not free). */
+  private useSky(levelId: string): void {
+    if (levelId === this.lastSkyLevel) return
+    this.lastSkyLevel = levelId
+    this.background.setSky(skyFor(levelId))
   }
 
   /** The level's own painter, baked from its palette on first use and kept for every later frame. */

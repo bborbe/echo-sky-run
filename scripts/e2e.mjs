@@ -146,6 +146,90 @@ try {
   )
   check(preview.frames === 0, 'building the preview starts no simulation', `frames=${preview.frames}`)
 
+  // ---- the live preview behind the tile view -------------------------------------------------
+  // Seeded to exactly one unlocked level, so the tile after 1-1 is locked and the locked-tile check
+  // below has a tile to read. The save is the only thing this resets; the page reloads onto the
+  // tile view as it did on load.
+  await page.evaluate(() =>
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1'] })),
+  )
+  await page.reload()
+  await page.waitForFunction(() => window.__echoSkyRun?.menu?.()?.screen === 'tiles', null, { timeout: 10000 })
+
+  // The focused tile's level runs behind the menu through the autopilot driver. One run at a time:
+  // a focus move cancels the run before it and starts the next, and leaving the view cancels the
+  // last. The counters are the observable, so a run that leaked shows up as activeRuns > 1.
+  await page.waitForFunction(() => window.__echoSkyRun.previewRun().frames > 30, null, { timeout: 10000 })
+  const live = await page.evaluate(() => window.__echoSkyRun.previewRun())
+  check(
+    live.level === '1-1' && live.activeRuns === 1 && live.frames > 30,
+    'the tile view runs its focused level live',
+    JSON.stringify(live),
+  )
+
+  // A focus move: the previous run is cancelled, the new one starts, and only one is ever active.
+  await page.keyboard.press('ArrowRight')
+  await page.waitForFunction(() => window.__echoSkyRun.previewRun().level === '1-2', null, { timeout: 10000 })
+  const moved = await page.evaluate(() => window.__echoSkyRun.previewRun())
+  check(
+    moved.activeRuns === 1 &&
+      moved.started === live.started + 1 &&
+      moved.cancelled === live.cancelled + 1,
+    'a focus move cancels the run before it and starts the next',
+    JSON.stringify({ before: live, after: moved }),
+  )
+
+  // 1-2 is locked on a fresh save, and a locked tile previews live all the same — but confirming it
+  // starts nothing, so the tile view stays up and its run keeps going.
+  await page.waitForFunction(() => window.__echoSkyRun.previewRun().frames > 30, null, { timeout: 10000 })
+  const lockedTile = await page.evaluate(() => ({
+    locked: window.__echoSkyRun.menu()?.locked?.[window.__echoSkyRun.menu().index] === true,
+    run: window.__echoSkyRun.previewRun(),
+  }))
+  check(
+    lockedTile.locked && lockedTile.run.frames > 30,
+    'a locked tile runs its live preview',
+    JSON.stringify(lockedTile),
+  )
+  await page.keyboard.press('Space')
+  const afterStart = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    run: window.__echoSkyRun.previewRun(),
+  }))
+  check(
+    afterStart.screen === 'tiles' && afterStart.run.activeRuns === 1,
+    'a locked tile cannot be started, and its preview keeps running',
+    JSON.stringify(afterStart),
+  )
+
+  // Rapid focus movement never holds two runs.
+  let maxActive = 0
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press(i % 2 === 0 ? 'ArrowLeft' : 'ArrowRight')
+    const active = await page.evaluate(() => window.__echoSkyRun.previewRun().activeRuns)
+    maxActive = Math.max(maxActive, active)
+  }
+  check(maxActive === 1, 'rapid focus movement never holds two runs', `maxActive=${maxActive}`)
+
+  // Leaving the tile view cancels the live run and stops it advancing.
+  await page.keyboard.press('ArrowLeft')
+  await page.waitForFunction(() => window.__echoSkyRun.previewRun().level === '1-1', null, { timeout: 10000 })
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 10000 })
+  // The frame loop reconciles the runner on its next frame, so wait for the cancel rather than
+  // reading the instant the screen changed.
+  await page.waitForFunction(() => window.__echoSkyRun.previewRun().activeRuns === 0, null, { timeout: 10000 })
+  const left = await page.evaluate(() => window.__echoSkyRun.previewRun())
+  check(
+    left.activeRuns === 0 && left.level === null,
+    'leaving the tile view cancels the live run',
+    JSON.stringify(left),
+  )
+
+  // Back to the tile view for the checks below, which read the tiles as drawn.
+  await page.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  await page.waitForFunction(() => window.__echoSkyRun.previewRun().level === '1-1', null, { timeout: 10000 })
+
   // ---- each tile's hero-crop thumbnail ------------------------------------------------------
   // Every tile draws a crop of its level's declared hero spot. The probe reads the crop's own
   // pixels: a tile with no crop is one flat panel colour, and a spawn-framed crop would show the
@@ -2379,6 +2463,50 @@ try {
     }
   })
 
+  // A brand-new browser: no `echo-sky-run.v1` key at all. `isUnlocked` is default-open, so without a
+  // seeded save every level draws open and a first-time player can start 1-4 straight from the map.
+  // The boot seed writes `freshSave()` for exactly this case; this is the only check that exercises
+  // the untracked path — every other map check seeds a save first.
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.evaluate(() => localStorage.removeItem('echo-sky-run.v1'))
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
+  const emptyLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(emptyLines.includes('1-1 ◇◇◇ · --'), 'an empty store opens 1-1', JSON.stringify(emptyLines))
+  check(emptyLines.includes('1-2 LOCKED'), 'an empty store locks 1-2', JSON.stringify(emptyLines))
+  check(emptyLines.includes('1-3 LOCKED'), 'an empty store locks 1-3', JSON.stringify(emptyLines))
+  check(emptyLines.includes('1-4 LOCKED'), 'an empty store locks 1-4', JSON.stringify(emptyLines))
+  const seeded = await page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  check(
+    Array.isArray(seeded?.unlockedLevels) && seeded.unlockedLevels.length === 1 && seeded.unlockedLevels[0] === '1-1',
+    'the empty store is seeded with a tracked save holding only 1-1',
+    JSON.stringify(seeded),
+  )
+  // A reload keeps the gate — the seed is on disk, not just in memory.
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-2 ')))
+  const gateReloadLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(gateReloadLines.includes('1-2 LOCKED'), 'a reload keeps 1-2 locked', JSON.stringify(gateReloadLines))
+
+  // The seed runs only when the key is absent: a corrupt or future-version payload is preserved, never
+  // overwritten. `loadSave` also returns `EMPTY_SAVE` for these, so seeding on that value would clobber
+  // a save a later build still needs.
+  const corruptRaw = '{not json'
+  await page.evaluate((raw) => localStorage.setItem('echo-sky-run.v1', raw), corruptRaw)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const afterCorrupt = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
+  check(afterCorrupt === corruptRaw, 'a corrupt save is left untouched on boot', JSON.stringify({ before: corruptRaw, after: afterCorrupt }))
+
+  const futureRaw = JSON.stringify({ version: 999, unlockedLevels: ['1-1', '1-2', '1-3', '1-4'] })
+  await page.evaluate((raw) => localStorage.setItem('echo-sky-run.v1', raw), futureRaw)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const afterFuture = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
+  check(afterFuture === futureRaw, 'a future-version save is left untouched on boot', JSON.stringify({ before: futureRaw, after: afterFuture }))
+
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), MAP_SAVE)
   await page.goto(MAP_URL, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
@@ -2610,22 +2738,26 @@ try {
       if (cue !== null && cue.active === true && cue.text === 'JUMP THEN C') break
       await new Promise((r) => requestAnimationFrame(r))
     }
-    // Let the cue's 3-frame fade-in finish, then freeze so it is drawn at a still frame.
-    for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r))
+    // Step deterministically to the frame where the cue is fully opaque (its 3-frame fade-in), then
+    // freeze so the still shows the bubble at full alpha rather than a wall-clock-dependent frame.
+    let guard = 0
+    while (api.juice().refusedCue > 69 && guard < 10) {
+      api.step({})
+      guard += 1
+    }
     api.hold()
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
     const cue = api.refusalCue()
+    const game = document.querySelector('#game')
+    const ctx2d = game.getContext('2d')
     let panelPixels = 0
     if (cue !== null) {
-      const game = document.querySelector('#game')
-      const { data } = game
-        .getContext('2d')
-        .getImageData(
-          Math.round(cue.x - api.drawnCameraX()),
-          Math.round(cue.y - api.drawnCameraY()),
-          cue.w,
-          cue.h,
-        )
+      const { data } = ctx2d.getImageData(
+        Math.round(cue.x - api.drawnCameraX()),
+        Math.round(cue.y - api.drawnCameraY()),
+        cue.w,
+        cue.h,
+      )
       for (let i = 0; i < data.length; i += 4) {
         const r = data[i]
         const g = data[i + 1]
@@ -2821,6 +2953,164 @@ try {
   await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
   const recorderOff = await page.evaluate(() => window.__echoSkyRun.deaths())
   check(recorderOff === null, 'without ?record=1 there is no recorder', String(recorderOff))
+
+  // ---- the windmill gym: the lift's regression room, proved in the shipped bundle --------------
+  // `src/game/windmill-gym.test.ts` pins the physics; this proves the same room at the URL the
+  // operator plays, so a build-only fault cannot hide behind a green vitest run. Every seam case
+  // loads `?freeze=1`, so the frame loop cannot advance the simulation before the check's first
+  // step, and drives `step()` — the same fixed step the loop uses.
+  const GYM = new globalThis.URL('?level=test-windmill-gym&freeze=1', URL).toString()
+  const GYM_SHOT = '/tmp/echo-sky-run-windmill-gym.png'
+
+  const gymLoad = async (query) => {
+    await page.goto(`${GYM}${query}`, { waitUntil: 'load' })
+    await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  }
+  const gymRun = (steps, input = {}) =>
+    page.evaluate(
+      ({ steps, input }) => {
+        const api = window.__echoSkyRun
+        const pip = () => api.elements().find((e) => e.name === 'pip')
+        let minFeet = Infinity
+        let maxFeet = -Infinity
+        let maxRight = -Infinity
+        let seated = false
+        let through = false
+        const trace = []
+        for (let i = 0; i < steps; i++) {
+          const s = api.step(input)
+          const p = pip()
+          const feet = p.y + p.h
+          minFeet = Math.min(minFeet, feet)
+          maxFeet = Math.max(maxFeet, feet)
+          maxRight = Math.max(maxRight, p.x + p.w)
+          const echo = api.elements().find((e) => e.name === 'echo-platform')
+          if (echo) {
+            const over = p.x + p.w > echo.x + 0.5 && p.x < echo.x + echo.w - 0.5
+            if (over) {
+              if (feet > echo.y + 0.5) through = true
+              if (Math.abs(feet - echo.y) <= 0.5) seated = true
+            }
+          }
+          trace.push([s.x, s.y])
+        }
+        const s = api.state()
+        return {
+          minFeet, maxFeet, maxRight, seated, through, trace,
+          deaths: s.deaths, power: s.power, invuln: s.invuln, x: s.x, y: s.y, frames: s.frames,
+        }
+      },
+      { steps, input },
+    )
+
+  await gymLoad('&debug=1')
+  const gymBoot = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    level: window.__echoSkyRun.debug().fields.level,
+    visible: window.__echoSkyRun.debug().visible,
+  }))
+  check(
+    gymBoot.screen === 'level' && gymBoot.level === 'test-windmill-gym' && gymBoot.visible,
+    'the windmill gym loads from ?level=test-windmill-gym and the overlay names it',
+    JSON.stringify(gymBoot),
+  )
+
+  // Real keys: the shipped input path reaches the room. Loaded unfrozen, since a frozen page never
+  // runs the frame loop the keys feed.
+  await page.goto(new globalThis.URL('?level=test-windmill-gym', URL).toString(), { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const gymKeyX = await page.evaluate(() => window.__echoSkyRun.state().x)
+  await page.keyboard.down('ArrowRight')
+  await page.waitForTimeout(400)
+  await page.keyboard.up('ArrowRight')
+  const gymKeyX2 = await page.evaluate(() => window.__echoSkyRun.state().x)
+  check(gymKeyX2 > gymKeyX + 2, 'real ArrowRight keys move Pip in the gym', `x ${gymKeyX.toFixed(1)} -> ${gymKeyX2.toFixed(1)}`)
+
+  // 1 — ride a tread up and over the crest (station 1, tread 2 at frame 0).
+  await gymLoad('&x=34&y=74')
+  const gymUp = await gymRun(300)
+  check(
+    gymUp.minFeet <= 24.5 && gymUp.maxFeet >= 151.5 && gymUp.deaths === 0,
+    'a tread carries Pip up to the crest, around the arc and back down, with no death',
+    JSON.stringify({ minFeet: gymUp.minFeet, maxFeet: gymUp.maxFeet, deaths: gymUp.deaths }),
+  )
+  await page.screenshot({ path: GYM_SHOT })
+
+  // 3 — ride down onto the wall top (station 2, the 1-3 mill wall).
+  await gymLoad('&x=258&y=74')
+  const gymDown = await gymRun(300)
+  check(
+    Math.abs(gymDown.y + 14 - 32) <= 0.5 && gymDown.deaths === 0,
+    'the descending tread sets him on the wall top, not through it',
+    JSON.stringify({ feet: gymDown.y + 14, deaths: gymDown.deaths }),
+  )
+
+  // 4 — step off at the bottom onto the walkway (station 1).
+  await gymLoad('&x=34&y=74')
+  const gymBottom = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    const pip = () => api.elements().find((e) => e.name === 'pip')
+    for (let i = 0; i < 225; i++) api.step({})
+    const atBottom = pip().y + pip().h
+    for (let i = 0; i < 40; i++) api.step({ right: true })
+    const p = pip()
+    return { atBottom, feet: p.y + p.h, grounded: api.state().grounded, deaths: api.state().deaths }
+  })
+  check(
+    Math.abs(gymBottom.atBottom - 152) <= 0.5 &&
+      Math.abs(gymBottom.feet - 160) <= 0.5 &&
+      gymBottom.grounded &&
+      gymBottom.deaths === 0,
+    'walking off the low tread lands him on the walkway floor',
+    JSON.stringify(gymBottom),
+  )
+
+  // 5 — stand on the hub: it is scenery, so he falls through to the walkway.
+  await gymLoad('&x=98&y=66')
+  const gymHub = await gymRun(60)
+  check(
+    Math.abs(gymHub.y + 14 - 160) <= 0.5,
+    'the hub is scenery: a player standing on it falls through to the floor',
+    JSON.stringify({ feet: gymHub.y + 14 }),
+  )
+
+  // 6 — a tread carries Pip into the crest wall (station 3).
+  await gymLoad('&x=514&y=74')
+  const gymWall = await gymRun(300)
+  check(
+    gymWall.maxRight <= 592.5 && gymWall.deaths === 0,
+    'the crest wall stops him and he never enters it',
+    JSON.stringify({ maxRight: gymWall.maxRight, deaths: gymWall.deaths }),
+  )
+
+  // 7 — an Echo on a tread: the descending tread seats him on it, never through it.
+  await gymLoad('&x=770&y=74&echo=888,88')
+  const gymEcho = await gymRun(300)
+  check(
+    gymEcho.seated && !gymEcho.through && gymEcho.deaths === 0,
+    'the descending tread sets the rider on the Echo top, never through its one-way top',
+    JSON.stringify({ seated: gymEcho.seated, through: gymEcho.through, deaths: gymEcho.deaths }),
+  )
+
+  // 8 — the blade path: a full revolution takes no hit (the wheel is a lift since 2ae085d).
+  await gymLoad('&x=98&y=146')
+  const gymBlade = await gymRun(300)
+  check(
+    gymBlade.deaths === 0 && gymBlade.power === 'small' && gymBlade.invuln === 0,
+    'standing in the blade path for a full cycle takes no hit',
+    JSON.stringify({ deaths: gymBlade.deaths, power: gymBlade.power, invuln: gymBlade.invuln }),
+  )
+
+  // 9 — the 300-frame cycle is deterministic across a repeat run.
+  await gymLoad('&x=34&y=74')
+  const gymCycleA = await gymRun(300)
+  await gymLoad('&x=34&y=74')
+  const gymCycleB = await gymRun(300)
+  check(
+    JSON.stringify(gymCycleA.trace) === JSON.stringify(gymCycleB.trace),
+    'the 300-frame cycle repeats exactly',
+    `frames=${gymCycleA.frames}/${gymCycleB.frames}`,
+  )
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {
