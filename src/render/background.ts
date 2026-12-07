@@ -95,7 +95,12 @@ export class Background {
   private sky: HTMLCanvasElement | null = null
   /** The level's painted-sky palette; the base `SKY` for 1-1. */
   private skyPalette: SkyPalette = SKY
-  private strips = layers(this.skyPalette).map((layer) => ({ layer, canvas: paintLayer(layer) }))
+  /** Painted strips per sky, built once: switching back to a visited level costs no repaint. */
+  private readonly stripCache = new WeakMap<
+    SkyPalette,
+    readonly { layer: Layer; canvas: HTMLCanvasElement }[]
+  >()
+  private strips = this.stripsFor(this.skyPalette)
   private readonly glow = paintGlow()
   private viewW = VIEW_H
   private readonly canvas: HTMLCanvasElement
@@ -121,12 +126,22 @@ export class Background {
     this.paintSky()
   }
 
-  /** Switch to a level's painted sky: repaint the gradient and the parallax strips in its colours. */
+  /** Switch to a level's painted sky: reuse its cached strips and repaint the gradient. */
   setSky(sky: SkyPalette): void {
     if (sky === this.skyPalette) return
     this.skyPalette = sky
-    this.strips = layers(sky).map((layer) => ({ layer, canvas: paintLayer(layer) }))
+    this.strips = this.stripsFor(sky)
     this.paintSky()
+  }
+
+  /** A sky's three parallax strips, painted on first visit and kept for every later switch. */
+  private stripsFor(sky: SkyPalette): readonly { layer: Layer; canvas: HTMLCanvasElement }[] {
+    let strips = this.stripCache.get(sky)
+    if (strips === undefined) {
+      strips = layers(sky).map((layer) => ({ layer, canvas: paintLayer(layer) }))
+      this.stripCache.set(sky, strips)
+    }
+    return strips
   }
 
   /** Paint the sky gradient and the sun glow into the offscreen canvas for the current width. */

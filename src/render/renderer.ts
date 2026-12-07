@@ -1,5 +1,5 @@
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, OVERLAY_TEXT, textWidth } from './art/font.ts'
-import { INK, SKY, paletteFor, skyFor, type InkName } from './art/palette.ts'
+import { INK, SKY, THEMES, paletteFor, skyFor, type InkName } from './art/palette.ts'
 import { paint } from './atlas.ts'
 import { Background } from './background.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
@@ -200,6 +200,9 @@ export class Renderer {
     this.camera = new Camera(leadPx)
     this.background = new Background(sky)
     this.fit()
+    // Bake every level's art at load, never inside a frame: a level's atlas is a full sprite bake,
+    // and doing it the first time the tile view shows that level costs a frame's budget.
+    for (const levelId of ['1-1', ...Object.keys(THEMES)]) this.painterFor(levelId)
   }
 
   /** Current logical view width in pixels. */

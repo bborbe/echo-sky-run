@@ -36,7 +36,7 @@ import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { Juice, type StepFacts, type StompFact } from './render/juice.ts'
 import { skyColourAt } from './render/parallax.ts'
 import { PipAnimator } from './render/pose.ts'
-import { INK } from './render/art/palette.ts'
+import { INK, paletteFor, skyFor } from './render/art/palette.ts'
 import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } from './render/renderer.ts'
 import type { WorldState } from './render/world.ts'
 import { focusedLevelId, worldStateOf } from './render/preview.ts'
@@ -1392,7 +1392,7 @@ function snapshot() {
  */
 interface EchoSkyRunTestApi {
   readonly echoAtX: number
-  readonly palette: typeof PALETTE
+  readonly palette: Record<keyof typeof PALETTE, string>
   pause(): void
   resume(): void
   reset(): void
@@ -1522,7 +1522,18 @@ interface EchoSkyRunTestApi {
 
 const api: EchoSkyRunTestApi = {
   echoAtX: LEVEL_1_1_ECHO_AT_X,
-  palette: PALETTE,
+  /** The colours of the level being played — the browser check reads these, not the base table. */
+  get palette(): Record<keyof typeof PALETTE, string> {
+    const ink = paletteFor(currentLevel)
+    return {
+      sky: skyFor(currentLevel).top,
+      ground: ink.earth,
+      groundTop: ink.grass,
+      pip: ink.fur,
+      echoFill: ink.echo,
+      echoOutline: ink.echoEdge,
+    }
+  },
   pause() {
     screen = 'pause'
     selected = 0
