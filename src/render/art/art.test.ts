@@ -293,7 +293,7 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     expect(plain).toBeGreaterThanOrEqual(50)
   })
 
-  it('draws the shoe as a 36×5 plate with a slot, and the rotor base 54 wide with two blade frames (M2)', () => {
+  it('draws the shoe as a 36×5 plate with a slot, and the rotor base no wider than it, with two blade frames (M2)', () => {
     const shoe = animation('piston-shoe')
     expect(maskSize(shoe.frames[0])).toEqual({ w: 36, h: 5 })
     // The slot the sliding foot runs in: 22 px of outline in the plate's middle row.
@@ -302,11 +302,13 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
 
     const rotor = animation('piston-rotor')
     expect(rotor.frames).toHaveLength(2)
-    for (const frame of rotor.frames) expect(maskSize(frame)).toEqual({ w: 54, h: 12 })
+    for (const frame of rotor.frames) expect(maskSize(frame)).toEqual({ w: 36, h: 12 })
     // The blade is the bottom three rows: wide on frame 0, narrow on frame 1.
     const bladeW = (i: number): number => rotor.frames[i][10].replaceAll('.', '').length
-    expect(bladeW(0)).toBe(2 * 26)
-    expect(bladeW(1)).toBe(2 * 10)
+    expect(bladeW(0)).toBe(2 * 16)
+    expect(bladeW(1)).toBe(2 * 8)
+    // The two wide blades never touch: a gap between them, and a clear column at each end of the row.
+    expect(rotor.frames[0][10]).toMatch(/^\.o[^.]+o\.\.o[^.]+o\.$/)
   })
 
   it('draws the windmill around the circle its treads travel, and a tread as wide as its box', () => {

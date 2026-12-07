@@ -99,7 +99,7 @@ const SPRITE_SIZES: Readonly<Record<string, { width: number; height: number }>> 
   'piston-legs': { width: 36, height: 48 },
   'piston-lamp': { width: 20, height: 11 },
   'piston-shoe': { width: 36, height: 5 },
-  'piston-rotor': { width: 54, height: 12 },
+  'piston-rotor': { width: 36, height: 12 },
 }
 const frameLookup = ((name: string, index: number): Sprite => {
   const size = SPRITE_SIZES[name]
@@ -324,10 +324,10 @@ describe('a piston whose base hangs in the air hovers on the rotor base (M2)', (
       expect(shoe.x + shoe.w / 2, `frame ${frame} shoe centre`).toBe(box.x + box.w / 2)
 
       // The rotor sprite's first row repeats the shoe's bottom outline row, so it starts 4 px below the
-      // floor line; it is 54 wide, centred, so the blades reach 9 px past the shoe on each side.
+      // floor line; it is exactly as wide as the shoe, so the blades never reach past it.
       const rotor = only(draws, 'piston-rotor')
       expect(rotor.y, `frame ${frame} rotor top`).toBe(floor + 4)
-      expect({ w: rotor.w, h: rotor.h }, `frame ${frame} rotor size`).toEqual({ w: 54, h: 12 })
+      expect({ w: rotor.w, h: rotor.h }, `frame ${frame} rotor size`).toEqual({ w: 36, h: 12 })
       expect(rotor.x + rotor.w / 2, `frame ${frame} rotor centre`).toBe(box.x + box.w / 2)
       // Under everything else: the shoe and the head are painted over it.
       expect(draws.indexOf(rotor), `frame ${frame} rotor order`).toBe(0)
@@ -350,10 +350,26 @@ describe('a piston whose base hangs in the air hovers on the rotor base (M2)', (
       const sweep = fills.filter((f) => f.alpha === ROTOR_SWEEP_ALPHA)
       const floor = piston.y + piston.h
       expect(sweep, `frame ${frame}`).toEqual([
-        { x: piston.x - 2 - 6, y: floor + 13, w: 20, h: 3, style: INK.white, alpha: ROTOR_SWEEP_ALPHA },
-        { x: piston.x - 2 + 22, y: floor + 13, w: 20, h: 3, style: INK.white, alpha: ROTOR_SWEEP_ALPHA },
+        { x: piston.x - 2 + 1, y: floor + 13, w: 16, h: 3, style: INK.white, alpha: ROTOR_SWEEP_ALPHA },
+        { x: piston.x - 2 + 19, y: floor + 13, w: 16, h: 3, style: INK.white, alpha: ROTOR_SWEEP_ALPHA },
       ])
       expect(alphaAfter, `frame ${frame} alpha restored`).toBe(1)
+    }
+  })
+
+  it('keeps every rotor and sweep pixel inside the shoe\'s own 36 px, at every frame', () => {
+    // Two floating pistons three tiles apart stand 12 px apart as drawn; a blade that reaches past its
+    // shoe meets its neighbour's and the pair reads as one long bar.
+    for (let frame = 0; frame < PISTON_CYCLE_F; frame += 1) {
+      const { draws, fills } = paintAt(sim, 2, 2, frame)
+      const shoe = only(draws, 'piston-shoe')
+      const rotor = only(draws, 'piston-rotor')
+      const sweep = fills.filter((f) => f.alpha === ROTOR_SWEEP_ALPHA)
+      expect(sweep, `frame ${frame} sweep bars`).toHaveLength(2)
+      for (const part of [rotor, ...sweep]) {
+        expect(part.x, `frame ${frame} left edge`).toBeGreaterThanOrEqual(shoe.x)
+        expect(part.x + part.w, `frame ${frame} right edge`).toBeLessThanOrEqual(shoe.x + 36)
+      }
     }
   })
 })
@@ -574,6 +590,38 @@ describe('the piston\'s effects are a pure function of its cycle', () => {
       expect(a.alphaAfter, `frame ${frame} alpha`).toBe(1)
       expect(b.fills, `frame ${frame} fills`).toEqual(a.fills)
       expect(b.draws, `frame ${frame} draws`).toEqual(a.draws)
+    }
+  })
+
+  it('FX2: under a ceiling the sparks fly from the frame the head stops against it, not from t 60', () => {
+    // A ceiling 16 px above the head: the stroke reaches it on t 20 (0.8 px a frame) and is pinned there.
+    const pinned = createSim(parseLevel(['..........', '..###.....', '..........', 'S........F', '..p.......', '##########']))
+    const rod = pinned.props.props.find((p) => p.kind === 'piston')!
+    const reachAt = (frame: number): number => rod.y - pistonBox(rod, frame).y
+    let contact = -1
+    for (let frame = 1; frame <= PISTON_HALF_F && contact < 0; frame += 1) {
+      if (reachAt(frame) > reachAt(frame - 1) && reachAt(frame + 1) <= reachAt(frame)) contact = frame
+    }
+    expect(contact).toBe(20)
+    expect(reachAt(contact)).toBe(16)
+
+    for (let frame = 0; frame < PISTON_CYCLE_F; frame += 1) {
+      const lit = sparks(paintAt(pinned, 2, 4, frame).fills)
+      const on = frame >= contact && frame < contact + 7
+      expect(lit, `frame ${frame}`).toHaveLength(on ? 6 : 0)
+    }
+    // At the head's corners where it actually is: against the ceiling.
+    const { draws, fills } = paintAt(pinned, 2, 4, contact)
+    const head = only(draws, 'piston-head')
+    for (const f of sparks(fills)) expect(Math.abs(f.y - head.y)).toBeLessThanOrEqual(3)
+  })
+
+  it('FX2: a head with no room to rise at all throws no sparks', () => {
+    const stuck = createSim(parseLevel(['..........', '..........', '..###.....', 'S........F', '..p.......', '##########']))
+    const rod = stuck.props.props.find((p) => p.kind === 'piston')!
+    expect(rod.y - pistonBox(rod, PISTON_HALF_F).y).toBe(0)
+    for (let frame = 0; frame < PISTON_CYCLE_F; frame += 1) {
+      expect(sparks(paintAt(stuck, 2, 4, frame).fills), `frame ${frame}`).toHaveLength(0)
     }
   })
 

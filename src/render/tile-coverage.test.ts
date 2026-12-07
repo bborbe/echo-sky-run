@@ -172,7 +172,7 @@ describe('the piston and windmill painters', () => {
     if (name === 'piston-legs') return { width: 36, height: 48 }
     if (name === 'piston-lamp') return { width: 20, height: 11 }
     if (name === 'piston-shoe') return { width: 36, height: 5 }
-    if (name === 'piston-rotor') return { width: 54, height: 12 }
+    if (name === 'piston-rotor') return { width: 36, height: 12 }
     if (name === 'windmill-spin') return { width: 144, height: 144 }
     if (name === 'windmill-tread') return { width: 32, height: 6 }
     return { width: 36, height: 32 }
