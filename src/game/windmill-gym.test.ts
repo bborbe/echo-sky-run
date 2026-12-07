@@ -156,11 +156,11 @@ describe('3 — step off at the top and at the bottom onto solid ground', () => 
 })
 
 describe('4 — stand on the hub', () => {
-  // The hub is scenery, not ground: `props.ts` says "nothing but a tread is stood on", and the lift
-  // rewrite (2ae085d) dropped the pre-lift solid hub on purpose. This pins today's behaviour rather
-  // than changing it — making the hub solid is a 1-3 layout decision, because the hub sits in open
-  // air three columns off the mill wall and a solid one is a foothold the autopilot uses (measured
-  // with a solid hub: 1-3's sprint clear 2023 → 1872 f, its replay 1828 → 1794 f).
+  // Decided 2026-12-07 (the hub decision task): the hub stays scenery. The rule is deliberate —
+  // `props.ts` says "nothing but a tread is stood on", and the lift rewrite (2ae085d) dropped the
+  // pre-lift solid hub on purpose — and a solid hub was measured to shortcut 1-3: it sits in open air
+  // three columns off the mill wall, and a solid one is a foothold the autopilot uses (sprint clear
+  // 2023 → 1872 f, replay 1828 → 1794 f). The game description says the same. This test pins it.
   it('drops a player standing on the hub through it to the floor, per the scenery rule', () => {
     const sim = createSim(GYM)
     const wheel = wheelAt(sim, WINDMILL_GYM_COLS[0])
