@@ -2379,6 +2379,50 @@ try {
     }
   })
 
+  // A brand-new browser: no `echo-sky-run.v1` key at all. `isUnlocked` is default-open, so without a
+  // seeded save every level draws open and a first-time player can start 1-4 straight from the map.
+  // The boot seed writes `freshSave()` for exactly this case; this is the only check that exercises
+  // the untracked path — every other map check seeds a save first.
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.evaluate(() => localStorage.removeItem('echo-sky-run.v1'))
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
+  const emptyLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(emptyLines.includes('1-1 ◇◇◇ · --'), 'an empty store opens 1-1', JSON.stringify(emptyLines))
+  check(emptyLines.includes('1-2 LOCKED'), 'an empty store locks 1-2', JSON.stringify(emptyLines))
+  check(emptyLines.includes('1-3 LOCKED'), 'an empty store locks 1-3', JSON.stringify(emptyLines))
+  check(emptyLines.includes('1-4 LOCKED'), 'an empty store locks 1-4', JSON.stringify(emptyLines))
+  const seeded = await page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  check(
+    Array.isArray(seeded?.unlockedLevels) && seeded.unlockedLevels.length === 1 && seeded.unlockedLevels[0] === '1-1',
+    'the empty store is seeded with a tracked save holding only 1-1',
+    JSON.stringify(seeded),
+  )
+  // A reload keeps the gate — the seed is on disk, not just in memory.
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-2 ')))
+  const gateReloadLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(gateReloadLines.includes('1-2 LOCKED'), 'a reload keeps 1-2 locked', JSON.stringify(gateReloadLines))
+
+  // The seed runs only when the key is absent: a corrupt or future-version payload is preserved, never
+  // overwritten. `loadSave` also returns `EMPTY_SAVE` for these, so seeding on that value would clobber
+  // a save a later build still needs.
+  const corruptRaw = '{not json'
+  await page.evaluate((raw) => localStorage.setItem('echo-sky-run.v1', raw), corruptRaw)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const afterCorrupt = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
+  check(afterCorrupt === corruptRaw, 'a corrupt save is left untouched on boot', JSON.stringify({ before: corruptRaw, after: afterCorrupt }))
+
+  const futureRaw = JSON.stringify({ version: 999, unlockedLevels: ['1-1', '1-2', '1-3', '1-4'] })
+  await page.evaluate((raw) => localStorage.setItem('echo-sky-run.v1', raw), futureRaw)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const afterFuture = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
+  check(afterFuture === futureRaw, 'a future-version save is left untouched on boot', JSON.stringify({ before: futureRaw, after: afterFuture }))
+
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), MAP_SAVE)
   await page.goto(MAP_URL, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
