@@ -2826,6 +2826,164 @@ try {
   const recorderOff = await page.evaluate(() => window.__echoSkyRun.deaths())
   check(recorderOff === null, 'without ?record=1 there is no recorder', String(recorderOff))
 
+  // ---- the windmill gym: the lift's regression room, proved in the shipped bundle --------------
+  // `src/game/windmill-gym.test.ts` pins the physics; this proves the same room at the URL the
+  // operator plays, so a build-only fault cannot hide behind a green vitest run. Every seam case
+  // loads `?freeze=1`, so the frame loop cannot advance the simulation before the check's first
+  // step, and drives `step()` — the same fixed step the loop uses.
+  const GYM = new globalThis.URL('?level=test-windmill-gym&freeze=1', URL).toString()
+  const GYM_SHOT = '/tmp/echo-sky-run-windmill-gym.png'
+
+  const gymLoad = async (query) => {
+    await page.goto(`${GYM}${query}`, { waitUntil: 'load' })
+    await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  }
+  const gymRun = (steps, input = {}) =>
+    page.evaluate(
+      ({ steps, input }) => {
+        const api = window.__echoSkyRun
+        const pip = () => api.elements().find((e) => e.name === 'pip')
+        let minFeet = Infinity
+        let maxFeet = -Infinity
+        let maxRight = -Infinity
+        let seated = false
+        let through = false
+        const trace = []
+        for (let i = 0; i < steps; i++) {
+          const s = api.step(input)
+          const p = pip()
+          const feet = p.y + p.h
+          minFeet = Math.min(minFeet, feet)
+          maxFeet = Math.max(maxFeet, feet)
+          maxRight = Math.max(maxRight, p.x + p.w)
+          const echo = api.elements().find((e) => e.name === 'echo-platform')
+          if (echo) {
+            const over = p.x + p.w > echo.x + 0.5 && p.x < echo.x + echo.w - 0.5
+            if (over) {
+              if (feet > echo.y + 0.5) through = true
+              if (Math.abs(feet - echo.y) <= 0.5) seated = true
+            }
+          }
+          trace.push([s.x, s.y])
+        }
+        const s = api.state()
+        return {
+          minFeet, maxFeet, maxRight, seated, through, trace,
+          deaths: s.deaths, power: s.power, invuln: s.invuln, x: s.x, y: s.y, frames: s.frames,
+        }
+      },
+      { steps, input },
+    )
+
+  await gymLoad('&debug=1')
+  const gymBoot = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    level: window.__echoSkyRun.debug().fields.level,
+    visible: window.__echoSkyRun.debug().visible,
+  }))
+  check(
+    gymBoot.screen === 'level' && gymBoot.level === 'test-windmill-gym' && gymBoot.visible,
+    'the windmill gym loads from ?level=test-windmill-gym and the overlay names it',
+    JSON.stringify(gymBoot),
+  )
+
+  // Real keys: the shipped input path reaches the room. Loaded unfrozen, since a frozen page never
+  // runs the frame loop the keys feed.
+  await page.goto(new globalThis.URL('?level=test-windmill-gym', URL).toString(), { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const gymKeyX = await page.evaluate(() => window.__echoSkyRun.state().x)
+  await page.keyboard.down('ArrowRight')
+  await page.waitForTimeout(400)
+  await page.keyboard.up('ArrowRight')
+  const gymKeyX2 = await page.evaluate(() => window.__echoSkyRun.state().x)
+  check(gymKeyX2 > gymKeyX + 2, 'real ArrowRight keys move Pip in the gym', `x ${gymKeyX.toFixed(1)} -> ${gymKeyX2.toFixed(1)}`)
+
+  // 1 — ride a tread up and over the crest (station 1, tread 2 at frame 0).
+  await gymLoad('&x=34&y=74')
+  const gymUp = await gymRun(300)
+  check(
+    gymUp.minFeet <= 24.5 && gymUp.maxFeet >= 151.5 && gymUp.deaths === 0,
+    'a tread carries Pip up to the crest, around the arc and back down, with no death',
+    JSON.stringify({ minFeet: gymUp.minFeet, maxFeet: gymUp.maxFeet, deaths: gymUp.deaths }),
+  )
+  await page.screenshot({ path: GYM_SHOT })
+
+  // 3 — ride down onto the wall top (station 2, the 1-3 mill wall).
+  await gymLoad('&x=258&y=74')
+  const gymDown = await gymRun(300)
+  check(
+    Math.abs(gymDown.y + 14 - 32) <= 0.5 && gymDown.deaths === 0,
+    'the descending tread sets him on the wall top, not through it',
+    JSON.stringify({ feet: gymDown.y + 14, deaths: gymDown.deaths }),
+  )
+
+  // 4 — step off at the bottom onto the walkway (station 1).
+  await gymLoad('&x=34&y=74')
+  const gymBottom = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    const pip = () => api.elements().find((e) => e.name === 'pip')
+    for (let i = 0; i < 225; i++) api.step({})
+    const atBottom = pip().y + pip().h
+    for (let i = 0; i < 40; i++) api.step({ right: true })
+    const p = pip()
+    return { atBottom, feet: p.y + p.h, grounded: api.state().grounded, deaths: api.state().deaths }
+  })
+  check(
+    Math.abs(gymBottom.atBottom - 152) <= 0.5 &&
+      Math.abs(gymBottom.feet - 160) <= 0.5 &&
+      gymBottom.grounded &&
+      gymBottom.deaths === 0,
+    'walking off the low tread lands him on the walkway floor',
+    JSON.stringify(gymBottom),
+  )
+
+  // 5 — stand on the hub: it is scenery, so he falls through to the walkway.
+  await gymLoad('&x=98&y=66')
+  const gymHub = await gymRun(60)
+  check(
+    Math.abs(gymHub.y + 14 - 160) <= 0.5,
+    'the hub is scenery: a player standing on it falls through to the floor',
+    JSON.stringify({ feet: gymHub.y + 14 }),
+  )
+
+  // 6 — a tread carries Pip into the crest wall (station 3).
+  await gymLoad('&x=514&y=74')
+  const gymWall = await gymRun(300)
+  check(
+    gymWall.maxRight <= 592.5 && gymWall.deaths === 0,
+    'the crest wall stops him and he never enters it',
+    JSON.stringify({ maxRight: gymWall.maxRight, deaths: gymWall.deaths }),
+  )
+
+  // 7 — an Echo on a tread: the descending tread seats him on it, never through it.
+  await gymLoad('&x=770&y=74&echo=888,88')
+  const gymEcho = await gymRun(300)
+  check(
+    gymEcho.seated && !gymEcho.through && gymEcho.deaths === 0,
+    'the descending tread sets the rider on the Echo top, never through its one-way top',
+    JSON.stringify({ seated: gymEcho.seated, through: gymEcho.through, deaths: gymEcho.deaths }),
+  )
+
+  // 8 — the blade path: a full revolution takes no hit (the wheel is a lift since 2ae085d).
+  await gymLoad('&x=98&y=146')
+  const gymBlade = await gymRun(300)
+  check(
+    gymBlade.deaths === 0 && gymBlade.power === 'small' && gymBlade.invuln === 0,
+    'standing in the blade path for a full cycle takes no hit',
+    JSON.stringify({ deaths: gymBlade.deaths, power: gymBlade.power, invuln: gymBlade.invuln }),
+  )
+
+  // 9 — the 300-frame cycle is deterministic across a repeat run.
+  await gymLoad('&x=34&y=74')
+  const gymCycleA = await gymRun(300)
+  await gymLoad('&x=34&y=74')
+  const gymCycleB = await gymRun(300)
+  check(
+    JSON.stringify(gymCycleA.trace) === JSON.stringify(gymCycleB.trace),
+    'the 300-frame cycle repeats exactly',
+    `frames=${gymCycleA.frames}/${gymCycleB.frames}`,
+  )
+
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {
   failed = true
