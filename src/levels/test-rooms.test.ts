@@ -82,4 +82,20 @@ describe('the test rooms', () => {
     // Every interaction the gym shows is physically in the room: four wheels.
     expect((room?.rows ?? []).join('').split('m').length - 1).toBe(4)
   })
+
+  it('resolves the Echo gym from its debug id, so `?level=test-echo-gym` loads that room', () => {
+    const room = findTestRoom('test-echo-gym')
+    expect(room).toBeDefined()
+
+    const resolution = resolveLevel('test-echo-gym')
+    expect(resolution.kind).toBe('test')
+    if (resolution.kind === 'unknown') throw new Error('test-echo-gym did not resolve')
+    expect(resolution.id).toBe('test-echo-gym')
+    expect(resolution.rows).toEqual(room?.rows)
+    // Every interaction the gym shows is physically in the room: one rod, two switches, two doors.
+    const joined = (room?.rows ?? []).join('')
+    expect(joined.split('p').length - 1).toBe(1)
+    expect(joined.split('s').length - 1).toBe(2)
+    expect(joined.split('D').length - 1).toBe(2)
+  })
 })
