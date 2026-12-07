@@ -24,7 +24,7 @@ describe('level 1-4 passes the level toolkit', () => {
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    expect(run.frames).toBe(1588)
+    expect(run.frames).toBe(1686)
     expect(run.echoesPlaced).toBeGreaterThanOrEqual(1)
   })
 
@@ -59,14 +59,14 @@ describe('level 1-4 passes the level toolkit', () => {
     expect(report.perturbationReal).toBe(true)
   })
 
-  it('never reads a shelf-lane bot as a tail', () => {
-    // On every frame the tail test fires, remove the shelf-lane bots (the back half's drop-shelf bot)
-    // and re-read: if it still fires, a floor bot is the trigger. A shelf bot that leaked into the
-    // read would spend the Echo where it never goes and show up here.
+  it('never reads the caged intro bot as a tail', () => {
+    // On every frame the tail test fires, remove the shelf-lane bot and re-read: if it still fires,
+    // the floor gauntlet bot is the trigger and the caged bot is not. A cage that leaked into the
+    // read would spend the Echo early and show up here.
     const sim = createSim(parseLevel(LEVEL_ROWS))
     let echoUsed = false
     let fired = 0
-    let shelfTriggered = 0
+    let cagedTriggered = 0
     for (let frame = 0; frame < 3000; frame++) {
       const decision = autopilotDecision(sim, null, echoUsed)
       echoUsed = decision.echoUsed
@@ -86,13 +86,13 @@ describe('level 1-4 passes the level toolkit', () => {
         )
         const stillBehind = chaserBehind(sim)
         sim.enemies.enemies = all
-        if (!stillBehind) shelfTriggered += 1
+        if (!stillBehind) cagedTriggered += 1
       }
       if (sim.goalReached || sim.deaths > 0) break
     }
-    console.log('1-4 shelf-bot reads', JSON.stringify({ fired, shelfTriggered }))
+    console.log('1-4 caged-bot reads', JSON.stringify({ fired, cagedTriggered }))
     expect(fired).toBeGreaterThan(0)
-    expect(shelfTriggered).toBe(0)
+    expect(cagedTriggered).toBe(0)
   })
 
   it('walks a path that estimates inside the 60-120 s band', () => {

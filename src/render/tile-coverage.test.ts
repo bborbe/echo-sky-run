@@ -15,6 +15,7 @@ import { createSim } from '../game/sim.ts'
 import { PISTON_CYCLE_F, PISTON_EXTEND_PX, pistonBox, WINDMILL_TREADS, windmillTreadBox } from '../game/props.ts'
 import { stepSwitches } from '../game/switches.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
+import { LEVEL_ROWS } from '../levels/test/test-piston-gym.level.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import {
   DOOR,
@@ -24,6 +25,9 @@ import {
   NIMBUS,
   ONEWAY,
   PISTON,
+  PISTON_PHASE_1,
+  PISTON_PHASE_2,
+  PISTON_PHASE_3,
   QUESTION,
   SECRET_SWITCH,
   SOLID,
@@ -103,6 +107,12 @@ describe('the level tile alphabet', () => {
     expect(uncoveredTiles(LEVEL_CATALOGUE)).toEqual([])
   })
 
+  it('draws every character the piston gym uses, phase tiles included', () => {
+    // Test rooms are not in the catalogue, so their own alphabet is checked here: the gym is the
+    // room the phase tiles (D3) were added to, and an undrawn phase tile would be an invisible rod.
+    expect(uncoveredTiles([{ id: 'test-piston-gym', rows: LEVEL_ROWS }])).toEqual([])
+  })
+
   it('names the level and the character when a level carries an unhandled tile', () => {
     // Known-positive control: the same check, on a level that does carry one, must fire and name it.
     expect(uncoveredTiles([{ id: '9-9', rows: ['..S..Z..F', '#########'] }])).toEqual(["9-9 uses 'Z'"])
@@ -115,6 +125,9 @@ describe('the level tile alphabet', () => {
     expect(PROP_TILES.has(DOOR)).toBe(true)
     expect(ENTITY_TILES.has(NIMBUS)).toBe(true)
     expect(PROP_TILES.has(PISTON)).toBe(true)
+    expect(PROP_TILES.has(PISTON_PHASE_1)).toBe(true)
+    expect(PROP_TILES.has(PISTON_PHASE_2)).toBe(true)
+    expect(PROP_TILES.has(PISTON_PHASE_3)).toBe(true)
     expect(PROP_TILES.has(WINDMILL)).toBe(true)
   })
 
@@ -136,8 +149,11 @@ describe('the level tile alphabet', () => {
 })
 
 describe('the piston and windmill painters', () => {
-  /** One piston at (col 2, row 2) and one windmill at (col 8, row 2). */
-  const PROPS = parseLevel(['..........', '..........', '..p.....m.', '..........', 'S........F', '##########'])
+  /**
+   * One piston at (col 2, row 4) standing on the floor — so it draws its shoe and no rotor — and one windmill at
+   * (col 8, row 2), which floats as it always has.
+   */
+  const PROPS = parseLevel(['..........', '..........', '........m.', '..........', 'S.p......F', '##########'])
 
   function stateOf(sim: ReturnType<typeof createSim>, frames: number): WorldState {
     return {
@@ -147,15 +163,19 @@ describe('the piston and windmill painters', () => {
       nimbus: sim.nimbus,
       player: sim.player,
       echoes: sim.field.echoes,
+      map: sim.map,
     } as unknown as WorldState
   }
 
   /** A frame lookup with the real sprite sizes, so the painters' box maths is the thing measured. */
   const frameLookup: FrameLookup = ((name: string) => {
-    if (name === 'piston-extended') return { width: 36, height: 48 }
+    if (name === 'piston-legs') return { width: 36, height: 48 }
+    if (name === 'piston-lamp') return { width: 20, height: 11 }
+    if (name === 'piston-shoe') return { width: 36, height: 5 }
+    if (name === 'piston-rotor') return { width: 36, height: 12 }
     if (name === 'windmill-spin') return { width: 144, height: 144 }
     if (name === 'windmill-tread') return { width: 32, height: 6 }
-    return { width: 36, height: 36 }
+    return { width: 36, height: 32 }
   }) as unknown as FrameLookup
 
   /** Records each drawImage's destination rect, for both the 3-arg and the 9-arg form. */
@@ -163,10 +183,13 @@ describe('the piston and windmill painters', () => {
     const draws: { x: number; y: number; w: number; h: number }[] = []
     const ctx = {
       globalAlpha: 1,
+      fillStyle: '',
       drawImage(img: { width: number; height: number }, ...rest: number[]) {
         if (rest.length === 8) draws.push({ x: rest[4], y: rest[5], w: rest[6], h: rest[7] })
         else draws.push({ x: rest[0], y: rest[1], w: img.width, h: img.height })
       },
+      // The gauge needle and the loose-pixel effects are plain rectangles; only the blits are measured here.
+      fillRect() {},
     }
     return { ctx: ctx as unknown as CanvasRenderingContext2D, draws }
   }
@@ -176,58 +199,60 @@ describe('the piston and windmill painters', () => {
     const piston = sim.props.props.find((p) => p.kind === 'piston')!
     const { ctx, draws } = boxRecorder()
 
-    PROP_TILES.get(PISTON)!(ctx, cellOf(2, 2), frameLookup, stateOf(sim, 0))
+    PROP_TILES.get(PISTON)!(ctx, cellOf(2, 4), frameLookup, stateOf(sim, 0))
 
-    // Retracted at frame 0: the body only, bottom-aligned on the prop's floor and centred on it.
-    expect(draws).toHaveLength(1)
-    expect(draws[0].y + draws[0].h).toBe(piston.y + piston.h)
-    expect(draws[0].x + draws[0].w / 2).toBe(piston.x + piston.w / 2)
+    // Retracted at frame 0: the shoe, then the head, bottom-aligned on the prop's floor and
+    // centred on it.
+    expect(draws).toHaveLength(2)
+    const body = draws[1]
+    expect(body.y + body.h).toBe(piston.y + piston.h)
+    expect(body.x + body.w / 2).toBe(piston.x + piston.w / 2)
   })
 
-  it('reaches the rod from the body down to the floor at full extension', () => {
+  it('reaches the legs from the head down to the floor at full extension', () => {
     const sim = createSim(PROPS)
     const piston = sim.props.props.find((p) => p.kind === 'piston')!
     const { ctx, draws } = boxRecorder()
 
-    PROP_TILES.get(PISTON)!(ctx, cellOf(2, 2), frameLookup, stateOf(sim, PISTON_CYCLE_F / 2))
+    PROP_TILES.get(PISTON)!(ctx, cellOf(2, 4), frameLookup, stateOf(sim, PISTON_CYCLE_F / 2))
 
-    expect(draws).toHaveLength(2)
-    const [body, rod] = draws
-    // The rod is the shaft between the raised body and the floor, its length the frame's extension.
+    expect(draws).toHaveLength(3)
+    const [, body, rod] = draws
+    // The scissor legs stand between the raised head and the floor, their height the frame's extension.
     expect(rod.y).toBe(body.y + body.h)
     expect(rod.h).toBe(PISTON_EXTEND_PX)
     expect(rod.y + rod.h).toBe(piston.y + piston.h)
   })
 
-  it('draws the body on the box the simulation gives it, four pixels above it', () => {
+  it('draws the body on the box the simulation gives it, its top edge the box\'s top edge', () => {
     const sim = createSim(PROPS)
     const piston = sim.props.props.find((p) => p.kind === 'piston')!
 
     for (const frame of [30, 60, 90]) {
       const { ctx, draws } = boxRecorder()
-      PROP_TILES.get(PISTON)!(ctx, cellOf(2, 2), frameLookup, stateOf(sim, frame))
+      PROP_TILES.get(PISTON)!(ctx, cellOf(2, 4), frameLookup, stateOf(sim, frame))
 
-      const [body, rod] = draws
+      const [, body, rod] = draws
       const box = pistonBox(piston, frame)
-      // The art is 36 px against a 32 px box, bottom-aligned on it, so the body's top sits exactly
-      // 4 px above the box's top and its bottom edge is the box's; both share their centre x. The
-      // rod then hangs from the body's bottom to the floor.
-      expect(body.y).toBe(box.y - 4)
+      // The art is exactly the box's height, so both horizontal edges coincide — the top is the surface
+      // a rider stands on. It is 4 px wider, centred, which is the hazard convention and is not stood on.
+      expect(body.y).toBe(box.y)
       expect(body.y + body.h).toBe(box.y + box.h)
       expect(body.x + body.w / 2).toBe(box.x + box.w / 2)
       expect(rod.y).toBe(body.y + body.h)
     }
   })
 
-  it('draws no rod at either end of the cycle, where the box is the retracted rectangle', () => {
+  it('draws no legs at either end of the cycle, where the box is the retracted rectangle', () => {
     const sim = createSim(PROPS)
     const piston = sim.props.props.find((p) => p.kind === 'piston')!
 
     for (const frame of [0, PISTON_CYCLE_F]) {
       const { ctx, draws } = boxRecorder()
-      PROP_TILES.get(PISTON)!(ctx, cellOf(2, 2), frameLookup, stateOf(sim, frame))
+      PROP_TILES.get(PISTON)!(ctx, cellOf(2, 4), frameLookup, stateOf(sim, frame))
 
-      expect(draws).toHaveLength(1)
+      // The shoe is drawn first, so at rest the plate and the head are the only draws.
+      expect(draws).toHaveLength(2)
       expect(pistonBox(piston, frame)).toEqual({ x: piston.x, y: piston.y, w: piston.w, h: piston.h })
     }
   })

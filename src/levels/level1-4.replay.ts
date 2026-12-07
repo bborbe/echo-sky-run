@@ -6,12 +6,12 @@
 
 export const LEVEL_1_4_REPLAY = {
   /** Per-frame input, RLE-encoded as `<count>x<code>` runs. */
-  inputs: '3xb,1xf,35xb,1xf,59xb,46xa,71xb,49xa,37xb,1xf,753xb,49xa,177xb,1xf,207xb,1xf,90xb,4xa,124xb',
+  inputs: '3xb,1xf,18xb,1xf,55xb,60xa,66xb,54xa,40xb,1xf,1365xb',
   /** Frames the recorded run took to touch the flag. */
-  frames: 1709,
+  frames: 1664,
   /** The exact state on the frame the flag was touched — a physics change must move all of it. */
   finish: {
-    x: 4597.65625,
+    x: 4598.5,
     y: 150,
     vx: 3,
     vy: 0,

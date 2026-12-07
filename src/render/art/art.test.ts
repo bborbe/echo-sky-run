@@ -14,7 +14,14 @@ import {
   STEAM_TURTLE_H,
   STEAM_TURTLE_W,
 } from '../../game/enemies.ts'
-import { PISTON_H, PISTON_W, WINDMILL_CYCLE_F, WINDMILL_RADIUS, WINDMILL_TREAD_W } from '../../game/props.ts'
+import {
+  PISTON_EXTEND_PX,
+  PISTON_H,
+  PISTON_W,
+  WINDMILL_CYCLE_F,
+  WINDMILL_RADIUS,
+  WINDMILL_TREAD_W,
+} from '../../game/props.ts'
 import { SMALL_H, SMALL_W, SUPER_H, SUPER_W } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { CATALOGUE, animation } from './catalogue.ts'
@@ -44,6 +51,8 @@ const MOVING = new Set([
   'chaser-bot-walk',
   'nimbus-fly',
   'windmill-spin',
+  'piston-legs',
+  'piston-rotor',
 ])
 
 /** Two frames of a moving animation must differ by more than a stray pixel. */
@@ -139,8 +148,11 @@ describe('the sprite catalogue', () => {
       'nimbus-fly',
       'echo-switch',
       'echo-door',
-      'piston-retracted',
-      'piston-extended',
+      'piston-head',
+      'piston-legs',
+      'piston-lamp',
+      'piston-shoe',
+      'piston-rotor',
       'windmill-spin',
       'windmill-tread',
       'map-path',
@@ -161,7 +173,10 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     return maskSize(animation(name).frames[0])
   }
 
-  // The live hazards. The flattened Gear-Goomba is a corpse, not a hazard.
+  // The live hazards. The flattened Gear-Goomba is a corpse, not a hazard. The piston is deliberately
+  // absent: its head is a surface a rider stands on, so its sprite is exactly its hitbox's height (the
+  // test below) rather than the hazard's forgiving 85–90 % — a shorter drawn top than the solid one
+  // reads as Pip sunk into the head.
   const hazards = [
     ['goomba-walk', GEAR_GOOMBA_W, GEAR_GOOMBA_H],
     ['turtle-walk', STEAM_TURTLE_W, STEAM_TURTLE_H],
@@ -170,7 +185,6 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     ['spike-beetle-walk', SPIKE_BEETLE_W, SPIKE_BEETLE_H],
     ['gust-wing-fly', GUST_WING_W, GUST_WING_H],
     ['chaser-bot-walk', CHASER_BOT_W, CHASER_BOT_H],
-    ['piston-retracted', PISTON_W, PISTON_H],
   ] as const
 
   it('keeps every hazard hitbox at 85–90 % of what is drawn, on each axis', () => {
@@ -196,7 +210,105 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     expect(drawn('spike-beetle-walk')).toEqual({ w: 18, h: 18 })
     expect(drawn('gust-wing-fly')).toEqual({ w: 18, h: 18 })
     expect(drawn('chaser-bot-walk')).toEqual({ w: 18, h: 18 })
-    expect(drawn('piston-retracted')).toEqual({ w: 36, h: 36 })
+    expect(drawn('piston-head')).toEqual({ w: 36, h: PISTON_H })
+  })
+
+  it('draws the piston body exactly as tall as its hitbox, so a rider\'s feet land on its top row', () => {
+    // The one hazard whose sprite is *not* 85–90 % on the vertical axis. Its head is a one-way top, so
+    // a bottom-anchored taller sprite would put its drawn top above the solid top and read as Pip sunk
+    // in by the difference. Width keeps the hazard convention (2 px a side over a 32 px box).
+    const { w, h } = unionBounds(animation('piston-head').frames)
+    expect(h).toBe(PISTON_H)
+    expect(w / PISTON_W).toBeGreaterThanOrEqual(1.1)
+    expect(w / PISTON_W).toBeLessThanOrEqual(1.15)
+    // The head's top row is the solid top: an unbroken outline row, the full width of the sprite.
+    expect(animation('piston-head').frames[0][0]).toBe('o'.repeat(36))
+  })
+
+  it('draws one pair of scissor legs per pixel of reach, each exactly as tall as that reach', () => {
+    // The legs replace the rod. Frame `i` is the legs for a head `i + 3` px out (below 3 px nothing is
+    // drawn), standing on the mask's last row, so the painter blits the frame's bottom rows between the
+    // head's underside and the floor line. The tallest frame is the sim's full travel.
+    const legs = animation('piston-legs').frames
+    expect(legs).toHaveLength(PISTON_EXTEND_PX - 2)
+    legs.forEach((frame, i) => {
+      const reach = i + 3
+      expect(maskSize(frame), `legs[${i}]`).toEqual({ w: 36, h: PISTON_EXTEND_PX })
+      // Feet on the floor line, and something to see on the row right under the head.
+      expect(bottomRow(frame), `legs[${i}] feet`).toBe(PISTON_EXTEND_PX - 1)
+      expect(frame[PISTON_EXTEND_PX - reach].replaceAll('.', '').length, `legs[${i}] top row`).toBeGreaterThan(0)
+      // Centred under the head and never wider than it.
+      const box = opaqueBounds(frame)
+      expect(Math.abs(box.x + box.w / 2 - 18), `legs[${i}] centre`).toBeLessThanOrEqual(0.5)
+    })
+    expect(unionBounds(legs).h).toBe(PISTON_EXTEND_PX)
+    // The feet slide in as the head rises: the stance at full reach is narrower than near rest.
+    expect(opaqueBounds(legs[legs.length - 1]).w).toBeLessThan(opaqueBounds(legs[0]).w)
+  })
+
+  it('gives the head a toothed crush face: rows 28–30 alternate 3 px of steel and dark brass (FX4)', () => {
+    const head = animation('piston-head')
+    const ink = (x: number, y: number): string => INK[head.keys[head.frames[0][y][x]]]
+    // An outline row above the teeth, the sprite's own outline row below them.
+    for (let x = 0; x < 36; x++) {
+      expect(ink(x, 27), `row 27 col ${x}`).toBe(INK.outline)
+      expect(ink(x, 31), `row 31 col ${x}`).toBe(INK.outline)
+    }
+    for (const y of [28, 29, 30]) {
+      for (let i = 0; i < 34; i++) {
+        const want = Math.floor(i / 3) % 2 === 0 ? INK.steelLight : INK.brassDark
+        expect(ink(1 + i, y), `row ${y} col ${1 + i}`).toBe(want)
+      }
+    }
+  })
+
+  it('gives the head a cream half-dial with a hatched danger zone, and a lamp that fills that zone (H2)', () => {
+    const head = animation('piston-head')
+    const lamp = animation('piston-lamp')
+    expect(maskSize(lamp.frames[0])).toEqual({ w: 20, h: 11 })
+    const headInk = (x: number, y: number): string => INK[head.keys[head.frames[0][y][x]]]
+    // The lamp is the dial's box, placed at (8, 12) in the head. Every lit pixel is amber and sits on a
+    // hatched pixel of the dial — cream or outline, in a checker — and they are the right-hand 15 %.
+    let lit = 0
+    let cream = 0
+    let dark = 0
+    lamp.frames[0].forEach((row, y) => {
+      ;[...row].forEach((ch, x) => {
+        if (ch === '.') return
+        lit += 1
+        expect(INK[lamp.keys[ch]]).toBe(INK.amber)
+        expect(x, 'the danger zone is the right end of the arc').toBeGreaterThanOrEqual(13)
+        const under = headInk(8 + x, 12 + y)
+        if (under === INK.cream) cream += 1
+        else if (under === INK.outline) dark += 1
+        else throw new Error(`lamp pixel ${x},${y} sits on ${under}`)
+      })
+    })
+    expect(lit).toBeGreaterThanOrEqual(12)
+    expect(cream).toBeGreaterThan(0)
+    expect(dark).toBeGreaterThan(0)
+    // The rest of the dial is plain cream: the left half carries no hatch at all.
+    let plain = 0
+    for (let y = 12; y <= 22; y++) for (let x = 8; x < 18; x++) if (headInk(x, y) === INK.cream) plain += 1
+    expect(plain).toBeGreaterThanOrEqual(50)
+  })
+
+  it('draws the shoe as a 36×5 plate with a slot, and the rotor base no wider than it, with two blade frames (M2)', () => {
+    const shoe = animation('piston-shoe')
+    expect(maskSize(shoe.frames[0])).toEqual({ w: 36, h: 5 })
+    // The slot the sliding foot runs in: 22 px of outline in the plate's middle row.
+    expect(shoe.frames[0][2].slice(9, 31)).toBe('o'.repeat(22))
+    expect(INK[shoe.keys[shoe.frames[0][2][8]]]).toBe(INK.steel)
+
+    const rotor = animation('piston-rotor')
+    expect(rotor.frames).toHaveLength(2)
+    for (const frame of rotor.frames) expect(maskSize(frame)).toEqual({ w: 36, h: 12 })
+    // The blade is the bottom three rows: wide on frame 0, narrow on frame 1.
+    const bladeW = (i: number): number => rotor.frames[i][10].replaceAll('.', '').length
+    expect(bladeW(0)).toBe(2 * 16)
+    expect(bladeW(1)).toBe(2 * 8)
+    // The two wide blades never touch: a gap between them, and a clear column at each end of the row.
+    expect(rotor.frames[0][10]).toMatch(/^\.o[^.]+o\.\.o[^.]+o\.$/)
   })
 
   it('draws the windmill around the circle its treads travel, and a tread as wide as its box', () => {

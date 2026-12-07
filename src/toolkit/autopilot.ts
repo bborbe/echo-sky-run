@@ -11,8 +11,8 @@
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import type { Assists } from '../game/assists.ts'
 import { CHASER_RANGE, GUST_WING_AMPLITUDE, GUST_WING_H, type Enemy } from '../game/enemies.ts'
-import { pistonExtension, WINDMILL_RADIUS } from '../game/props.ts'
-import { FRICTION, PLAYER_W, TILE } from '../physics/constants.ts'
+import { pistonBox, pistonDescending, WINDMILL_RADIUS } from '../game/props.ts'
+import { EPS, FRICTION, PLAYER_W, TILE } from '../physics/constants.ts'
 import { isSolid, tileAt } from '../physics/tilemap.ts'
 import { Camera, logicalViewWidth } from '../render/camera.ts'
 import { profileMap, requireEchoAnswer, type LevelToolkitProfile } from './level.ts'
@@ -157,10 +157,14 @@ function enemyAhead(sim: SimState): boolean {
 const PISTON_LOOKAHEAD = 5 * TILE
 
 /**
- * A piston on the path ahead whose rod is too low to walk under. The rod travels up from the floor,
- * so a piston is passable only while it stands clear of Pip's body; waiting at its edge is what lets
- * the crush column sit on the critical path. The column is probed over its whole width rather than
- * its instantaneous box, because the decision has to be made before the rod comes down on him.
+ * A piston on the path ahead whose rod reaches down into Pip's own band. The rod travels up from the
+ * floor, so a piston is passable only while its body stands clear of him; waiting at its edge is what
+ * lets the crush column sit on the critical path. The column is probed over its whole width rather
+ * than its instantaneous box, because the decision has to be made before the rod comes down on him.
+ *
+ * The test is geometric, not a fixed extension threshold: a rod clipped by terrain (a ceiling a row
+ * above its cell) never reaches the old threshold and would stall the run at its edge forever, while
+ * a rod fully extended above Pip's head is walk-under even at a short stroke.
  */
 function pistonAhead(sim: SimState): boolean {
   const p = sim.player
@@ -169,7 +173,12 @@ function pistonAhead(sim: SimState): boolean {
   for (const prop of sim.props.props) {
     if (prop.kind !== 'piston') continue
     if (prop.x + prop.w <= near || prop.x >= far) continue
-    if (pistonExtension(prop, sim.frames) < TILE + 4) return true
+    // A rod whose head is in Pip's own band is a wait (it is solid or crushing until it clears).
+    if (pistonBox(prop, sim.frames).y + prop.h > p.y + EPS) return true
+    // A descending head also blocks him from below now (D5, reopened 2026-12-07): the rod's underside
+    // is solid only while it sinks, so walking in under a head on its way down is the floor crush. Wait
+    // out the descent; the rise stays passable, so the crossing goes in on the next rise.
+    if (pistonDescending(prop, sim.frames)) return true
   }
   return false
 }

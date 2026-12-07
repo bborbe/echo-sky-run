@@ -35,9 +35,12 @@ import {
   ECHO_DOOR_KEYS,
   ECHO_SWITCH,
   ECHO_SWITCH_KEYS,
-  PISTON_EXTENDED,
+  PISTON_HEAD,
   PISTON_KEYS,
-  PISTON_RETRACTED,
+  PISTON_LAMP,
+  PISTON_LEGS,
+  PISTON_ROTOR,
+  PISTON_SHOE,
   SECRET_SWITCH,
   SECRET_SWITCH_KEYS,
   WINDMILL_KEYS,
@@ -177,8 +180,14 @@ const DRAWN: readonly Animation[] = [
   { name: 'echo-switch', kind: 'prop', keys: ECHO_SWITCH_KEYS, frames: [ECHO_SWITCH], moves: false },
   { name: 'secret-switch', kind: 'prop', keys: SECRET_SWITCH_KEYS, frames: [SECRET_SWITCH], moves: false },
   { name: 'echo-door', kind: 'prop', keys: ECHO_DOOR_KEYS, frames: [ECHO_DOOR], moves: false },
-  { name: 'piston-retracted', kind: 'prop', keys: PISTON_KEYS, frames: [PISTON_RETRACTED], moves: false },
-  { name: 'piston-extended', kind: 'prop', keys: PISTON_KEYS, frames: [PISTON_EXTENDED], moves: false },
+  // The piston is a scissor lift: a gauge head on legs, standing on a shoe — or, in the air, on rotors.
+  { name: 'piston-head', kind: 'prop', keys: PISTON_KEYS, frames: [PISTON_HEAD], moves: false },
+  // One frame per pixel of reach, so the legs are picked by the head's extension rather than by a clock.
+  { name: 'piston-legs', kind: 'prop', keys: PISTON_KEYS, frames: PISTON_LEGS, moves: true },
+  // A light on the dial, not a body: loose amber pixels with no outline (spec § 9 effects).
+  { name: 'piston-lamp', kind: 'fx', keys: PISTON_KEYS, frames: [PISTON_LAMP], moves: false },
+  { name: 'piston-shoe', kind: 'prop', keys: PISTON_KEYS, frames: [PISTON_SHOE], moves: false },
+  { name: 'piston-rotor', kind: 'prop', keys: PISTON_KEYS, frames: PISTON_ROTOR, moves: true },
   { name: 'windmill-spin', kind: 'prop', keys: WINDMILL_KEYS, frames: WINDMILL_SPIN, moves: true },
   { name: 'windmill-tread', kind: 'prop', keys: WINDMILL_TREAD_KEYS, frames: [WINDMILL_TREAD], moves: false },
 

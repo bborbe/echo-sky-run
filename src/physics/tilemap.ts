@@ -1,5 +1,5 @@
 import { sizeOf, type EnemyKind } from '../game/enemies.ts'
-import { PISTON_H, WINDMILL_H } from '../game/props.ts'
+import { PISTON_CYCLE_F, PISTON_H, WINDMILL_H } from '../game/props.ts'
 import { TILE } from './constants.ts'
 
 /** Level tiles are one character each, so a level is a list of equal-length strings. */
@@ -59,6 +59,21 @@ export const DOOR_TILES_H = 3
  * bolted to, so a 32 px piston straddles the cell above the one it is written in.
  */
 export const PISTON = 'p'
+/**
+ * Piston phase tiles (D3, decided 2026-12-06). A level writes one character per piston; the plain
+ * `p` starts at phase 0 and each further tile starts a quarter cycle (30 f) later, so a row can be
+ * staggered without a second level format. `P` and `q`/`Q` are otherwise unused characters.
+ */
+export const PISTON_PHASE_1 = 'P'
+export const PISTON_PHASE_2 = 'q'
+export const PISTON_PHASE_3 = 'Q'
+/** Every piston tile and the phase it starts, in the order `findPistonSpawns` reads them. */
+export const PISTON_PHASE_TILES: readonly (readonly [string, number])[] = [
+  [PISTON, 0],
+  [PISTON_PHASE_1, PISTON_CYCLE_F / 4],
+  [PISTON_PHASE_2, PISTON_CYCLE_F / 2],
+  [PISTON_PHASE_3, (PISTON_CYCLE_F * 3) / 4],
+]
 /** A windmill's hub is this cell: the wheel turns about its centre and its treads travel four tiles out. */
 export const WINDMILL = 'm'
 
@@ -161,9 +176,16 @@ function findPropKindSpawns(map: TileMap, ch: string, h: number): { x: number; y
   return spawns
 }
 
-/** Where the level's pistons stand, feet-anchored to their cell's floor. */
-export function findPistonSpawns(map: TileMap): { x: number; y: number }[] {
-  return findPropKindSpawns(map, PISTON, PISTON_H)
+/**
+ * Where the level's pistons stand, feet-anchored to their cell's floor, each with the phase its own
+ * tile starts. One piston per character, so a staggered row is written `p` / `q` side by side.
+ */
+export function findPistonSpawns(map: TileMap): { x: number; y: number; phase: number }[] {
+  const spawns: { x: number; y: number; phase: number }[] = []
+  for (const [ch, phase] of PISTON_PHASE_TILES) {
+    for (const cell of findPropKindSpawns(map, ch, PISTON_H)) spawns.push({ ...cell, phase })
+  }
+  return spawns
 }
 
 /** Where the level's windmills stand, feet-anchored to their cell's floor. */

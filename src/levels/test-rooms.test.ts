@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_CATALOGUE } from './catalogue.ts'
 import { MAP_NODE_IDS, mapNodes } from './map.ts'
+import { resolveLevel } from './resolve.ts'
 import { TEST_ROOMS, findTestRoom, isTestRoomId } from './test-rooms.ts'
 
 describe('the test rooms', () => {
@@ -51,5 +52,34 @@ describe('the test rooms', () => {
       expect(row.startsWith('#')).toBe(true)
       expect(row.endsWith('#')).toBe(true)
     }
+  })
+
+  it('resolves the piston gym from its debug id, so `?level=test-piston-gym` loads that room', () => {
+    const room = findTestRoom('test-piston-gym')
+    expect(room).toBeDefined()
+
+    const resolution = resolveLevel('test-piston-gym')
+    expect(resolution.kind).toBe('test')
+    if (resolution.kind === 'unknown') throw new Error('test-piston-gym did not resolve')
+    expect(resolution.id).toBe('test-piston-gym')
+    expect(resolution.rows).toEqual(room?.rows)
+    // Every interaction the gym shows is physically in the room: nineteen pistons (four of them phase
+    // tiles, plus the three D5 underside stations at cols 66/69/72) and one walker.
+    const joined = (room?.rows ?? []).join('')
+    expect([...joined].filter((ch) => ch === 'p' || ch === 'P' || ch === 'q' || ch === 'Q')).toHaveLength(19)
+    expect(joined.split('g').length - 1).toBe(1)
+  })
+
+  it('resolves the windmill gym from its debug id, so `?level=test-windmill-gym` loads that room', () => {
+    const room = findTestRoom('test-windmill-gym')
+    expect(room).toBeDefined()
+
+    const resolution = resolveLevel('test-windmill-gym')
+    expect(resolution.kind).toBe('test')
+    if (resolution.kind === 'unknown') throw new Error('test-windmill-gym did not resolve')
+    expect(resolution.id).toBe('test-windmill-gym')
+    expect(resolution.rows).toEqual(room?.rows)
+    // Every interaction the gym shows is physically in the room: four wheels.
+    expect((room?.rows ?? []).join('').split('m').length - 1).toBe(4)
   })
 })
