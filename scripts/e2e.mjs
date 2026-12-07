@@ -2583,6 +2583,125 @@ try {
     JSON.stringify(placedMidAir),
   )
 
+  // ---- the refusal cue from a REAL C key on solid ground ------------------------------------
+  // The checks above drive the step seam (`api.step({ echoPressed: true })`): they prove the cue is
+  // drawn, but never that the C key reaches it — the exact gap the operator's report ("press c does
+  // not work on the current position") sits in. This block drives the real input path — a trusted
+  // keydown through the live frame loop — and fails on a build where the key never reaches
+  // `edge.echo`, which the seam cannot catch.
+  await openAudioPage('&level=1-2&vol=0')
+  await page.waitForFunction(() => window.__echoSkyRun.state().grounded, null, { timeout: 10000 })
+  // Wait for both audio banks: the press plays the refuse sound synchronously, and a bank that is
+  // not ready yet would leave the sound pending past its 500 ms flush window.
+  await page.waitForFunction(() => window.__echoSkyRun.audio().ready, null, { timeout: 15000 })
+  const realBefore = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    const s = api.state()
+    return { echoes: s.echoes, airCharges: s.airCharges, logLen: (api.audio().log ?? []).length }
+  })
+  await page.keyboard.press('KeyC')
+  const realRefused = await page.evaluate(async (before) => {
+    const api = window.__echoSkyRun
+    // Poll the live loop until the cue is up and active: the keydown sets `edge.echo`, the next
+    // fixed step consumes it, and the grounded refusal raises the cue.
+    const deadline = performance.now() + 5000
+    while (performance.now() < deadline) {
+      const cue = api.refusalCue()
+      if (cue !== null && cue.active === true && cue.text === 'JUMP THEN C') break
+      await new Promise((r) => requestAnimationFrame(r))
+    }
+    // Let the cue's 3-frame fade-in finish, then freeze so it is drawn at a still frame.
+    for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r))
+    api.hold()
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const cue = api.refusalCue()
+    let panelPixels = 0
+    if (cue !== null) {
+      const game = document.querySelector('#game')
+      const { data } = game
+        .getContext('2d')
+        .getImageData(
+          Math.round(cue.x - api.drawnCameraX()),
+          Math.round(cue.y - api.drawnCameraY()),
+          cue.w,
+          cue.h,
+        )
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i]
+        const g = data[i + 1]
+        const b = data[i + 2]
+        // The panel fill (#1C1826) and the refusal rim (#FF5A4D).
+        if ((r === 0x1c && g === 0x18 && b === 0x26) || (r === 0xff && g === 0x5a && b === 0x4d)) panelPixels++
+      }
+    }
+    const s = api.state()
+    const fresh = (api.audio().log ?? []).slice(before.logLen)
+    return {
+      grounded: s.grounded,
+      echoes: s.echoes,
+      airCharges: s.airCharges,
+      cue,
+      panelPixels,
+      fresh,
+      refuseSound: fresh.filter(
+        (e) => e.event === 'echo-refuse' && e.recipe === 'echo-refuse' && e.played === true,
+      ).length,
+      placeSound: fresh.filter((e) => e.event === 'echo-place').length,
+    }
+  }, realBefore)
+  await page.screenshot({ path: '/tmp/echo-sky-run-refuse.png' })
+  console.log('refusal screenshot: /tmp/echo-sky-run-refuse.png')
+  check(
+    realRefused.grounded === true &&
+      realRefused.echoes === 0 &&
+      realRefused.airCharges === 1 &&
+      realRefused.cue?.active === true &&
+      realRefused.cue?.text === 'JUMP THEN C' &&
+      realRefused.panelPixels > 0 &&
+      realRefused.refuseSound === 1 &&
+      realRefused.placeSound === 0,
+    'a real C key on solid ground is refused: the cue, the refuse sound, no Echo, the charge kept',
+    JSON.stringify(realRefused),
+  )
+
+  // ---- the real C key in the air still places, and raises no cue ----------------------------
+  await page.goto(`${URL}?level=1-2`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.state().grounded, null, { timeout: 10000 })
+  // Walk clear of the left wall (the Echo box is wider than Pip and would clip it at any height),
+  // then jump and press C in the air.
+  await page.keyboard.down('ArrowRight')
+  await page.waitForFunction(() => window.__echoSkyRun.state().x >= 40, null, { timeout: 5000 })
+  await page.keyboard.up('ArrowRight')
+  await page.keyboard.down('Space')
+  await page.waitForFunction(() => !window.__echoSkyRun.state().grounded, null, { timeout: 5000 })
+  // Rise clear of the floor: a press taken while the feet are still in the floor tile is refused
+  // for the same grounded reason this check separates from.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 12; i++) await new Promise((r) => requestAnimationFrame(r))
+  })
+  const midAirBefore = await page.evaluate(() => ({ airborne: !window.__echoSkyRun.state().grounded }))
+  await page.keyboard.up('Space')
+  await page.keyboard.press('KeyC')
+  const realPlaced = await page.evaluate(async () => {
+    const api = window.__echoSkyRun
+    const deadline = performance.now() + 5000
+    while (performance.now() < deadline && api.state().echoes < 1) {
+      await new Promise((r) => requestAnimationFrame(r))
+    }
+    const s = api.state()
+    const cue = api.refusalCue()
+    return { echoes: s.echoes, airCharges: s.airCharges, cueActive: cue !== null && cue.active === true }
+  })
+  check(
+    midAirBefore.airborne === true &&
+      realPlaced.echoes === 1 &&
+      realPlaced.airCharges === 0 &&
+      realPlaced.cueActive === false,
+    'a real C key in the air places an Echo and raises no refusal cue',
+    JSON.stringify({ ...midAirBefore, ...realPlaced }),
+  )
+
   // ---- level 1-3, the climb, driven deterministically --------------------------------------
   // 1-3's route rises and then rides: the mill wall is twice a jump, and the windmill's treads are
   // the way up it. "Run right and jump at walls" cannot board a wheel, so this level is driven by the
