@@ -111,3 +111,16 @@ export function closedDoors(field: SwitchField, out: Box[]): Box[] {
   for (const d of field.doors) if (!d.open) out.push(d)
   return out
 }
+
+/**
+ * True when an Echo — not Pip — is pressing one of the level's switches, i.e. that Echo is still doing
+ * work: the door it holds shuts the frame it expires. `level-check` reads this to know an Echo's
+ * sequence has not ended just because Pip is back on solid ground.
+ */
+export function echoHoldsSwitch(field: SwitchField, echoes: readonly Box[]): boolean {
+  for (let s = 0; s < field.switches.length; s++) {
+    const sw = field.switches[s]
+    for (let i = 0; i < echoes.length; i++) if (overlaps(echoes[i], sw)) return true
+  }
+  return false
+}

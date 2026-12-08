@@ -43,6 +43,7 @@ const version: string = JSON.parse(readFileSync(new URL('./package.json', import
 const SLOW_TESTS: string[] = [
   'src/toolkit/reachability.slow.test.ts',
   'src/toolkit/level-check.slow.test.ts',
+  'src/toolkit/climb-seal.slow.test.ts',
   'src/levels/fuzz-all.slow.test.ts',
 ]
 

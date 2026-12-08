@@ -497,7 +497,7 @@ function world1FixtureSprites(): readonly FixtureSprite[] {
 const fixtureSprites: readonly FixtureSprite[] = fixtureMode ? world1FixtureSprites() : []
 
 function newSim(): SimState {
-  const next = createSim(map, settings.assists)
+  const next = createSim(map, settings.assists, { momentumEcho: findLevel(currentLevel)?.echoMomentum === true })
   if (spawnPoint !== null) {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
