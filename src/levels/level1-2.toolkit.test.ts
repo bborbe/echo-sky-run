@@ -30,6 +30,7 @@ import {
 } from './level1-2.level.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { stepSwitches } from '../game/switches.ts'
+import { ECHO_LIFE_F, echoBoxAt } from '../echo/echo.ts'
 import { WINDUP_F, WINDUP_RANGE_PX } from '../game/enemies.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { runAutopilot, TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
@@ -57,6 +58,9 @@ const MAP = profileMap(LEVEL)
 
 /** 960×540 is the smallest viewport an agent drives, so it is the worst case for a blind landing. */
 const VIEW_W = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
+
+/** No input: the door tests hold Pip still and let the Echo age out. */
+const IDLE = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
 
 describe('level 1-2 passes the level toolkit', () => {
   it('is cleared by the autopilot on the populated level, with no deaths', () => {
@@ -194,6 +198,58 @@ describe('level 1-2 passes the level toolkit', () => {
     const walkLeft = { left: true, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
     for (let f = 0; f < 180; f++) stepSim(sim, walkLeft)
     expect(sim.player.x + PLAYER_W, 'the player is past the door').toBeLessThanOrEqual(door.x)
+  })
+
+  it('shuts the corridor door on the frame the Echo on the switch expires (SC2/SC5)', () => {
+    const sim = createSim(MAP)
+    const sw = sim.switches.switches.find((candidate) => candidate.x === LEVEL_1_2_SWITCH_COL * TILE)
+    const door = sim.switches.doors.find((candidate) => candidate.x === LEVEL_1_2_DOOR_COL * TILE)
+    expect(sw, 'the corridor switch').toBeDefined()
+    expect(door, 'the corridor door').toBeDefined()
+    if (sw === undefined || door === undefined) return
+
+    // The expiry twin of the `:145` case: that one stops the Echo by dropping it from the list a
+    // frame at a time, so it never reaches the transition a player meets. Here Pip stands beneath the
+    // lesson plate and jumps, leaving an Echo on it on the frame the Echo's 4 px foot box is in the
+    // plate's cell — the placement a player makes, driven through `stepSim`, not a hand-built overlap.
+    sim.player.x = LEVEL_1_2_SWITCH_COL * TILE + (TILE - PLAYER_W) / 2
+    sim.player.y = LEVEL_1_2_LEDGE.row * TILE - sim.player.h
+    stepSim(sim, IDLE)
+
+    const cell = { x: sw.x, y: sw.y, w: TILE, h: TILE }
+    let placed = false
+    for (let i = 0; i < 200 && !placed; i++) {
+      const box = echoBoxAt({ x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h })
+      const inWindow =
+        box.x + box.w > cell.x && box.x < cell.x + cell.w && box.y + box.h > cell.y && box.y < cell.y + cell.h
+      stepSim(sim, { ...IDLE, jump: true, jumpPressed: i === 0, echoPressed: inWindow && i > 0 })
+      placed = sim.field.echoes.length > 0
+      if (i > 5 && sim.player.grounded && !placed) break
+    }
+    expect(placed, 'the Echo is placed on the lesson plate').toBe(true)
+
+    // Walk Pip clear of the plate to the near side of the door — the spot a player stands in while the
+    // Echo holds the plate. Walking, not teleporting, keeps the approach on the real path; it also
+    // takes him out of the plate's cell, so only the Echo presses it from here on.
+    const nearSide = LEVEL_1_2_DOOR_COL * TILE - 3 * TILE
+    for (let f = 0; f < 120 && sim.player.x < nearSide; f++) stepSim(sim, { ...IDLE, right: true })
+    expect(sim.player.x + PLAYER_W, 'Pip is on the near side of the door').toBeLessThanOrEqual(door.x)
+    expect(sim.player.grounded, 'Pip has landed on the ledge').toBe(true)
+    expect(sim.field.echoes.length, 'the Echo is still alive').toBe(1)
+    expect(door.open, 'the door is open while the Echo holds the plate').toBe(true)
+
+    // Hold still and let the Echo age out. `stepSim` runs `tickEchoes` then `stepSwitches` in the same
+    // step, so the frame the Echo is dropped is the frame the door reads shut.
+    let expiredOn = -1
+    for (let f = 0; f < ECHO_LIFE_F + 10; f++) {
+      stepSim(sim, IDLE)
+      if (sim.field.echoes.length === 0) {
+        expiredOn = f
+        break
+      }
+    }
+    expect(expiredOn, 'the Echo expires within its life').toBeGreaterThanOrEqual(0)
+    expect(door.open, 'the door shuts on the frame the Echo expires').toBe(false)
   })
 
   it('keeps the switch lesson off the running line', () => {

@@ -1421,6 +1421,11 @@ interface EchoSkyRunTestApi {
   openScreen(name: GameScreen): void
   step(input: Partial<SimInput>): ReturnType<typeof snapshot>
   state(): ReturnType<typeof snapshot>
+  /**
+   * The level's doors in level order, so a check can assert a door's own state rather than infer it
+   * from the aggregate `echo-door` cue, which is one count across every door in the level.
+   */
+  doors(): { x: number; w: number; open: boolean; latched: boolean; latches: boolean }[]
   /** The controls card, so the browser check asserts its labels and its dismissal. */
   controls(): { visible: boolean; pad: boolean; labels: string[] }
   showControls(): void
@@ -1606,6 +1611,14 @@ const api: EchoSkyRunTestApi = {
     return snapshot()
   },
   state: snapshot,
+  doors: () =>
+    sim.switches.doors.map((door) => ({
+      x: door.x,
+      w: door.w,
+      open: door.open,
+      latched: door.latched,
+      latches: door.latches,
+    })),
   controls: () => ({
     visible: controls.visible(),
     pad: controls.isPad(),

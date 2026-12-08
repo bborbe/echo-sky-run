@@ -3143,6 +3143,128 @@ try {
     `frames=${gymCycleA.frames}/${gymCycleB.frames}`,
   )
 
+  // ---- 1-2's Echo-on-a-switch door (spec § 5; task SC2) -------------------------------------
+  // The corridor door follows the Echo's life: shut with nothing on the plate, open on the frame a
+  // mid-air Echo lands on it, and shut again on the frame that Echo expires. Read from the door's own
+  // state (`doors()`), never from the `echo-door` cue alone — that cue is one aggregate count across
+  // 1-2's three doors, so it corroborates the two transitions but cannot stand in for the state.
+  const DOOR_X = 17 * 16
+  const DOOR_SHOT = process.env.DOOR_SHOT_PATH || '/tmp/echo-sky-run-1-2-door.png'
+  const doorPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  try {
+    const doorOpen = async (name) => {
+      await doorPage.goto(`${URL}?level=1-2&freeze=1&audiolog=1${name}`, { waitUntil: 'load' })
+      await doorPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+      await doorPage.evaluate(() => window.__echoSkyRun.hideControls())
+      // The sound engine is locked until a real gesture, and a locked engine records nothing. Shift is
+      // not a game key, and `freeze=1` means the press cannot advance the simulation.
+      await doorPage.keyboard.press('Shift')
+      await doorPage.waitForFunction(() => window.__echoSkyRun.audio().ready, null, { timeout: 10000 })
+      await doorPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    }
+    const corridor = () => doorPage.evaluate((x) => window.__echoSkyRun.doors().find((d) => d.x === x), DOOR_X)
+
+    // 1 — shut with nothing on the plate, Pip on the near side.
+    await doorOpen('&x=160&y=192')
+    const doorShut = await corridor()
+    check(
+      doorShut !== null && doorShut.open === false && doorShut.latches === true,
+      'the corridor door is shut before any Echo',
+      JSON.stringify(doorShut),
+    )
+
+    // 2 — jump and drop the Echo while the feet are level with the plate, and read the door on that
+    // very frame: the placement presses the plate itself, so nothing else can have opened it.
+    const placed = await doorPage.evaluate((x) => {
+      const game = window.__echoSkyRun
+      const idle = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+      for (let i = 0; i < 30; i++) game.step(idle)
+      for (let i = 0; i < 90; i++) {
+        const s = game.state()
+        const feet = s.y + 16
+        const wantEcho = !s.grounded && feet >= 176 && feet <= 190 && s.airCharges > 0
+        const next = game.step({ ...idle, jump: i < 10, jumpPressed: i === 0, echoPressed: wantEcho })
+        if (wantEcho) {
+          const door = game.doors().find((d) => d.x === x)
+          return { placed: true, frame: next.frames, echoes: next.echoes, feet, open: door?.open }
+        }
+      }
+      return { placed: false, echoes: game.state().echoes }
+    }, DOOR_X)
+    check(
+      placed.placed === true && placed.echoes === 1 && placed.open === true,
+      'the door opens on the frame the Echo lands on the switch',
+      JSON.stringify(placed),
+    )
+
+    // 3 — walk off the Echo's platform first (a rider would keep pressing the plate from on top of
+    // it), then hold still: the Echo's 240-frame life runs out and the door shuts on that frame, with
+    // Pip on the near side and never past it, so the occupancy latch has nothing to hold open.
+    const expired = await doorPage.evaluate((x) => {
+      const game = window.__echoSkyRun
+      const idle = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+      const walkRight = { ...idle, right: true }
+      for (let i = 0; i < 80; i++) {
+        const next = game.step(walkRight)
+        if (next.x >= 200) break
+      }
+      const cleared = { x: game.state().x, openWhileAlive: game.doors().find((d) => d.x === x)?.open }
+      for (let i = 0; i < 400; i++) {
+        const next = game.step(idle)
+        if (next.echoes === 0) {
+          const door = game.doors().find((d) => d.x === x)
+          return { cleared, expiredAt: next.frames, open: door?.open, latched: door?.latched, playerX: next.x }
+        }
+      }
+      return { cleared, expiredAt: null }
+    }, DOOR_X)
+    check(
+      expired.cleared?.openWhileAlive === true &&
+        expired.expiredAt !== null &&
+        expired.open === false &&
+        expired.latched === false,
+      "the door shuts on the Echo's expiry frame",
+      JSON.stringify(expired),
+    )
+
+    // 4 — the cue fires on both transitions, read from the real audio trace.
+    const doorCues = await doorPage.evaluate(
+      () => (window.__echoSkyRun.audio().log ?? []).filter((e) => e.event === 'echo-door').length,
+    )
+    check(doorCues === 2, 'the echo-door cue fires on both transitions', `count=${doorCues}`)
+
+    await doorPage.screenshot({ path: DOOR_SHOT })
+
+    // 5 — the occupancy latch still lets a player out of the reward pocket. Pip starts on the reward
+    // side with an Echo on the plate; when the Echo expires the door must stay open (latched) until
+    // he is fully clear, and he must be able to walk out through it.
+    await doorOpen('&x=320&y=192&echo=160,176')
+    const pocket = await doorPage.evaluate((x) => {
+      const game = window.__echoSkyRun
+      const idle = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+      for (let i = 0; i < 300; i++) game.step(idle)
+      const afterExpiry = game.doors().find((d) => d.x === x)
+      const heldOpen = afterExpiry?.open === true && afterExpiry?.latched === true
+      const walkLeft = { ...idle, left: true }
+      let out = false
+      for (let i = 0; i < 240; i++) {
+        const next = game.step(walkLeft)
+        if (next.x + 12 <= x) {
+          out = true
+          break
+        }
+      }
+      return { heldOpen, out, echoes: game.state().echoes }
+    }, DOOR_X)
+    check(
+      pocket.heldOpen === true && pocket.out === true,
+      'the occupancy latch keeps the reward pocket escapable',
+      JSON.stringify(pocket),
+    )
+  } finally {
+    await doorPage.close()
+  }
+
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {
   failed = true
