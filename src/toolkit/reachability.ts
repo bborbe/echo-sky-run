@@ -69,6 +69,7 @@ import { PISTON_CYCLE_F, WINDMILL_CYCLE_F } from '../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { PLAYER_W, SPRINT_MAX } from '../physics/constants.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
+import { proveClimbSealed } from './climb-seal.ts'
 import { proveDoorSealed } from './door-seal.ts'
 
 /** The exact lattice every physics value lives on: denominator 32. */
@@ -813,9 +814,10 @@ export function solve(options: ReachOptions): ReachResult {
     }
   }
   if (exact.capped) {
-    // A no-Echo door question has a geometric answer even when the search space is far past any cap.
+    // A no-Echo question has a geometric answer even when the search space is far past any cap: the
+    // target is either behind an Echo door, or above a climb the engine cannot make without one.
     if (!options.echo) {
-      const proof = proveDoorSealed(map, options.target)
+      const proof = proveDoorSealed(map, options.target) ?? proveClimbSealed(map, options.target)
       if (proof !== null) {
         return {
           verdict: 'unreachable',

@@ -71,7 +71,7 @@ export const LEVEL_1_3_SPEC: LevelSpec = {
   notes: [
     'The main path needs the Echo three times — the first lift (six tiles up), the bridge (ten columns across, three up) and the mill (from the windmill’s crest to a rim 104 px above it) — each past every jump and sprint jump, coyote time included (`level1-3.echo-role.test.ts`), and each miss lands on a floor or the wheel’s terrace, so a missed placement is a retry, never a death.',
     'The Echo’s fourth target is the secret-switch niche; the switch is a secret, not the route.',
-    'The windmill prop makes the reachability search unsupported (frame-dependent geometry is not in the state key), so every reachability line below reads UNVERIFIED while the prop is on the level — the structure check is the only line that can pass on the shipped level.',
+    'The windmill makes the level prop-bearing, so the reachability search carries the prop phase in its state key and runs: the two with-Echo lines come from the foothold search, and the three no-Echo lines from the climb seal — a static proof that the Echo-free climb cannot leave the lower level, because the first lift is 96 px up against an 85.3 px strongest Echo-free hop.',
     'Difficulty is 1-2 plus one step: echoPlanning 2→3 is the only dimension that rises, per the World Design Guide’s consecutive-level rule.',
   ],
   rows: LEVEL_ROWS,
