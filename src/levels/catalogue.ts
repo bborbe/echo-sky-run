@@ -56,6 +56,12 @@ export interface LevelMeta {
    * from the catalogue and a new level needs no edit to `main.ts`.
    */
   readonly sectionBounds?: readonly number[]
+  /**
+   * Opt the level into the world 2 momentum Echo: a placed Echo keeps Pip's horizontal speed, stops at
+   * walls and carries a standing Pip. Absent (the default) keeps the static Echo every world 1 level
+   * plays, so the golden replays stay frame-exact.
+   */
+  readonly echoMomentum?: boolean
 }
 
 export interface LevelEntry extends LevelMeta {

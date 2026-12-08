@@ -34,7 +34,12 @@ export function echoBoxAt(player: Box): Box {
  * copying it into fresh platform objects every frame — the performance budget allows no per-frame
  * allocation.
  */
-export interface Echo extends Box {
+export interface Echo {
+  /** Mutable, unlike `Box`: a momentum Echo moves, and the step writes its new position back. */
+  x: number
+  y: number
+  readonly w: number
+  readonly h: number
   /** Frames of life left. Reaching 0 removes the Echo. */
   life: number
   /**
@@ -43,6 +48,12 @@ export interface Echo extends Box {
    * predates the assist, and then `ECHO_LIFE_F` is assumed.
    */
   readonly maxLife?: number
+  /**
+   * Horizontal speed in px/frame, set at placement from Pip's own speed when the level opts into the
+   * momentum Echo (`SimRules.momentumEcho`). Absent on a static Echo — world 1's — and zeroed when it
+   * hits a wall.
+   */
+  vx?: number
 }
 
 export interface EchoField {
@@ -79,6 +90,10 @@ export function canPlaceEcho(
  * Place an Echo at the player's feet. False when refused: no charge, a live Echo when `oneAtATime` is
  * on, or the spot is inside a wall. `lifeFrames` is the lifetime assist's value — the caller passes
  * `echoLifeFor(...)`; the default is the shipped 240 f.
+ *
+ * `momentumVx` is the world 2 momentum rule: the level passes Pip's horizontal speed on this frame and
+ * the Echo keeps it for its lifetime until a wall zeroes it. `null` (the default) places the static
+ * Echo every world 1 level and golden replay expects.
  */
 export function placeEcho(
   field: EchoField,
@@ -86,10 +101,13 @@ export function placeEcho(
   map: TileMap,
   lifeFrames: number = ECHO_LIFE_F,
   oneAtATime = false,
+  momentumVx: number | null = null,
 ): boolean {
   if (!canPlaceEcho(field, player, map, oneAtATime)) return false
   const box = echoBoxAt(player)
-  field.echoes.push({ x: box.x, y: box.y, w: ECHO_W, h: ECHO_H, life: lifeFrames, maxLife: lifeFrames })
+  const echo: Echo = { x: box.x, y: box.y, w: ECHO_W, h: ECHO_H, life: lifeFrames, maxLife: lifeFrames }
+  if (momentumVx !== null && momentumVx !== 0) echo.vx = momentumVx
+  field.echoes.push(echo)
   field.airCharges -= 1
   return true
 }

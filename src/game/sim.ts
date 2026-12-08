@@ -94,6 +94,12 @@ export interface SimInput extends PlayerInput {
 export interface SimRules {
   /** Refuse a second Echo while one is alive (the Echo gym's cap station). See `canPlaceEcho`. */
   readonly oneEcho?: boolean
+  /**
+   * The world 2 momentum Echo: a placed Echo keeps Pip's horizontal speed at placement, moves by it
+   * every step until a wall zeroes it, and carries a Pip standing on it. Off by default, so every
+   * world 1 level and every golden replay keeps the static Echo.
+   */
+  readonly momentumEcho?: boolean
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */
@@ -518,6 +524,47 @@ const TREAD_BEFORE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
 const RIDE_EPS = 0.01
 
 /**
+ * Move every momentum Echo by its own horizontal speed and carry the player standing on it.
+ *
+ * Runs after placement and before `rideTreads`, so the one-way tops the player's own step reads are
+ * this frame's positions. A wall contact zeroes the Echo's speed for the rest of its life; `moveBox`
+ * resolves horizontally in 1 px sub-steps, so a sprint-speed Echo cannot tunnel a one-tile wall.
+ *
+ * The carry is the same rule `rideTreads` applies to a windmill's rider: his feet rest exactly on the
+ * Echo's top, so its travel is his travel. Tiles and solid boxes still stop him; the Echoes are left
+ * out of the platform list, since the ridden one sits at his feet.
+ */
+function stepMomentumEchoes(sim: SimState, jumping: boolean): void {
+  if (sim.rules.momentumEcho !== true) return
+  const p = sim.player
+  const echoes = sim.field.echoes
+  for (let i = 0; i < echoes.length; i++) {
+    const e = echoes[i]
+    const vx = e.vx ?? 0
+    if (vx === 0) continue
+    const beforeX = e.x
+    const moved = moveBox(e, vx, 0, sim.map, NO_BOXES, NO_BOXES)
+    e.x = moved.x
+    if (moved.hitLeft || moved.hitRight) e.vx = 0
+    const dx = e.x - beforeX
+    const standing =
+      p.grounded &&
+      Math.abs(p.y + p.h - e.y) <= RIDE_EPS &&
+      p.x + PLAYER_W > beforeX + EPS &&
+      p.x < beforeX + e.w - EPS
+    if (jumping) {
+      // A jump takes the Echo's motion with him: without it a straight-up jump from a moving Echo
+      // falls behind it at once, and the carry would move him twice on the frame he leaves.
+      if (standing) p.vx = vx
+      continue
+    }
+    if (dx === 0 || !standing) continue
+    const carried = moveBox(playerBox(p), dx, 0, sim.map, NO_BOXES, sim.solidBoxes)
+    p.x = carried.x
+  }
+}
+
+/**
  * Move every windmill tread to this frame, and move Pip with the one he stands on.
  *
  * A tread is a one-way top that itself moves, which the collision step alone gets wrong twice. A
@@ -754,6 +801,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
       map,
       echoLifeFor(sim.assists.longEcho),
       sim.rules.oneEcho === true,
+      sim.rules.momentumEcho === true ? sim.player.vx : null,
     )
   }
 
@@ -765,6 +813,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // player is walking into — and `stepSwitches` below refreshes it for the next frame.
   closedDoors(sim.switches, sim.solidBoxes)
   fillSolidProps(sim, sim.solidBoxes)
+  // The momentum Echoes move before the player's step and take a standing Pip with them, the same
+  // way `rideTreads` moves a windmill's rider.
+  stepMomentumEchoes(sim, input.jumpPressed)
   // The windmill treads move to this frame and take Pip with them, before his own step.
   rideTreads(sim)
   // The rods move to this frame too, carrying or lifting Pip — and pinning him if they cannot.
