@@ -28,6 +28,7 @@ import { medalTimesFor } from './levels/medal-times.ts'
 import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
+import { simRulesFor } from './levels/sim-rules.ts'
 import { isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, nextLevelId, unlockSecretLevel } from './levels/map.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
@@ -497,7 +498,7 @@ function world1FixtureSprites(): readonly FixtureSprite[] {
 const fixtureSprites: readonly FixtureSprite[] = fixtureMode ? world1FixtureSprites() : []
 
 function newSim(): SimState {
-  const next = createSim(map, settings.assists, { momentumEcho: findLevel(currentLevel)?.echoMomentum === true })
+  const next = createSim(map, settings.assists, simRulesFor(currentLevel))
   if (spawnPoint !== null) {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
