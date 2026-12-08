@@ -16,6 +16,7 @@
 
 import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
+import { echoHoldsSwitch } from '../game/switches.ts'
 import {
   CHASER_BOT,
   CHECKPOINT,
@@ -103,12 +104,14 @@ function verdictOf(result: ReachResult): string {
   return `inconclusive (${result.cap} cap) — ${result.reason ?? ''} — ${counts}`
 }
 
-/** One Echo placement found in a replayed completion, and how much life it had left at the finish. */
+/** One Echo placement found in a replayed completion, and how much life it had left when its sequence ended. */
 export interface EchoPlacement {
   readonly placeFrame: number
+  /** The frame the sequence this placement serves ended on — see `echoTimingMargin`. */
+  readonly endFrame: number
   readonly x: number
   readonly y: number
-  /** Frames of life left when the run finished — check M's raw reading. */
+  /** Frames of life left when that sequence ended — check M's raw reading. */
   readonly remainingLife: number
   /** `remainingLife` as a share of the Echo's full life. */
   readonly margin: number
@@ -116,30 +119,63 @@ export interface EchoPlacement {
 
 /**
  * Replay a completion and measure, for each Echo it places, how much of the Echo's life is left when the
- * run ends. That is check M's reading: "frames from placement to the sequence's end on the intended
- * route, against the Echo lifetime". An Echo that expires before the finish reports a zero margin, which
- * is exactly the failure the check exists to catch.
+ * sequence that placement serves ends. Check M reads that as "frames from placement to the
+ * Echo-dependent sequence's end on the intended route, against the Echo lifetime".
+ *
+ * `segmentAtLanding` says whether this completion runs past several sequences (a goal completion) or
+ * is one sequence itself (a completion that stops at a beat target).
+ *
+ * **The sequence a placement serves** is the stretch of the completion Pip depends on that Echo for:
+ *
+ * - A completion that stops at a **beat target** is itself the sequence: its placements are measured to
+ *   the finish, because the target is the sequence's end on the intended route (1-2's door-alcove:
+ *   65 → 135, 71 %).
+ * - A **goal** completion runs past many sequences. There each placement's sequence ends at the first
+ *   frame after it on which Pip stands on the level's own ground (a tile or a solid, not an Echo or a
+ *   prop's one-way top): from that frame the level carries him and the Echo's remaining life is slack.
+ *   Measuring every placement to the goal flag instead is what made 1-3 read 0 %, because its first
+ *   placement is long expired by the end of a 1703-frame run.
+ * - A goal completion that places **one** Echo has one sequence — the run itself — so its reading stays
+ *   placement → finish (1-1: 316 → 427, 54 %). There is no chain to split.
+ * - An Echo that holds a switch is still doing work while it overlaps the plate — the door shuts the
+ *   frame it expires — so a landing does not end its sequence, and it runs to the completion instead.
+ * - A sequence with no such landing after it runs to the completion (a final Echo that carries Pip to
+ *   the goal flag).
+ *
+ * So a level that places N Echoes reports N readings, and an Echo that expires before its own sequence
+ * ends reports a zero margin — the failure the check exists to catch.
  */
-export function echoTimingMargin(map: ReturnType<typeof parseLevel>, inputs: readonly SimInput[]): EchoPlacement[] {
+export function echoTimingMargin(
+  map: ReturnType<typeof parseLevel>,
+  inputs: readonly SimInput[],
+  segmentAtLanding = true,
+): EchoPlacement[] {
   const sim = createSim(map)
-  const placements: { placeFrame: number; x: number; y: number }[] = []
-  const seen = new Set<string>()
+  const placements: { placeFrame: number; x: number; y: number; firstLanding: number }[] = []
+  const seen = new Set<object>()
   let frame = 0
   for (const input of inputs) {
     stepSim(sim, input)
     frame += 1
     for (const echo of sim.field.echoes) {
-      const key = `${echo.x}:${echo.y}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      placements.push({ placeFrame: frame, x: echo.x, y: echo.y })
+      if (seen.has(echo)) continue
+      seen.add(echo)
+      placements.push({ placeFrame: frame, x: echo.x, y: echo.y, firstLanding: -1 })
+    }
+    const player = sim.player
+    const onOwnGround = player.grounded && !player.onPlatform
+    if (onOwnGround && !echoHoldsSwitch(sim.switches, sim.field.echoes)) {
+      for (const placement of placements) {
+        if (placement.firstLanding < 0 && frame > placement.placeFrame) placement.firstLanding = frame
+      }
     }
   }
   const finish = frame
+  const chained = segmentAtLanding && placements.length > 1
   return placements.map((p) => {
-    const elapsed = finish - p.placeFrame
-    const remaining = Math.max(0, ECHO_LIFE_F - elapsed)
-    return { placeFrame: p.placeFrame, x: p.x, y: p.y, remainingLife: remaining, margin: remaining / ECHO_LIFE_F }
+    const endFrame = chained && p.firstLanding >= 0 ? p.firstLanding : finish
+    const remaining = Math.max(0, ECHO_LIFE_F - (endFrame - p.placeFrame))
+    return { placeFrame: p.placeFrame, endFrame, x: p.x, y: p.y, remainingLife: remaining, margin: remaining / ECHO_LIFE_F }
   })
 }
 
@@ -170,10 +206,14 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
   const lines: CheckLine[] = [structureLine(spec)]
 
   const goal: ReachTarget = { kind: 'goal' }
-  /** Every completion found with the Echo, in check order — check M reads the first that places one. */
-  const completions: { readonly label: string; readonly inputs: readonly SimInput[] }[] = []
+  /**
+   * Every completion found with the Echo, in check order — check M reads the first that places one.
+   * `kind` records whether the inputs stop at the goal flag or at a beat target: a beat target is the
+   * end of the sequence it declares, while the goal completion runs past several sequences.
+   */
+  const completions: { readonly label: string; readonly kind: 'goal' | 'beat'; readonly inputs: readonly SimInput[] }[] = []
   const withEcho = solve({ rows: spec.rows, target: goal, echo: true, strip: true, caps })
-  if (withEcho.inputs !== null) completions.push({ label: 'goal', inputs: withEcho.inputs })
+  if (withEcho.inputs !== null) completions.push({ label: 'goal', kind: 'goal', inputs: withEcho.inputs })
   lines.push({
     check: 'reachable (goal, Echo)',
     status: withEcho.verdict === 'reachable' ? 'pass' : withEcho.verdict === 'unreachable' ? 'fail' : 'unverified',
@@ -191,7 +231,7 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
 
   for (const beat of spec.beats) {
     const beatWith = solve({ rows: spec.rows, target: beat.target, echo: true, strip: true, caps, via: beat.via })
-    if (beatWith.inputs !== null) completions.push({ label: `beat ${beat.id}`, inputs: beatWith.inputs })
+    if (beatWith.inputs !== null) completions.push({ label: `beat ${beat.id}`, kind: 'beat', inputs: beatWith.inputs })
     lines.push({
       check: `beat "${beat.id}" with Echo`,
       status: beatWith.verdict === 'reachable' ? 'pass' : beatWith.verdict === 'unreachable' ? 'fail' : 'unverified',
@@ -229,23 +269,28 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
     })
   }
 
-  // Check M: read the Echo timing margin off the first completion that actually places an Echo. The
-  // goal route on 1-2 needs no Echo, so reading only the goal completion would report `n/a` and hide the
-  // one Echo-dependent sequence the level is built around.
-  const withEchoCompletion = completions.find((completion) => echoTimingMargin(map, completion.inputs).length > 0)
+  // Check M: read one margin per Echo placement, each to the end of the sequence that placement
+  // serves (see `echoTimingMargin`). A single-Echo completion keeps its old placement → finish shape;
+  // a multi-Echo one lists every reading, so a stale first placement can no longer zero the level.
+  const withEchoCompletion = completions.find(
+    (completion) => echoTimingMargin(map, completion.inputs, completion.kind === 'goal').length > 0,
+  )
   if (withEchoCompletion !== undefined) {
-    const placements = echoTimingMargin(map, withEchoCompletion.inputs)
-    {
-      const worst = placements.reduce((a, b) => (a.margin <= b.margin ? a : b))
-      lines.push({
-        check: 'Echo timing margin (check M)',
-        status: worst.margin >= ECHO_MARGIN_FLOOR ? 'pass' : 'fail',
-        detail:
-          `${(worst.margin * 100).toFixed(0)}% of ${ECHO_LIFE_F} f left at the end of the Echo-dependent sequence ` +
-          `(floor ${ECHO_MARGIN_FLOOR * 100}%; ${withEchoCompletion.label}, placed at frame ${worst.placeFrame}, ` +
-          `finish at frame ${withEchoCompletion.inputs.length})`,
-      })
-    }
+    const placements = echoTimingMargin(map, withEchoCompletion.inputs, withEchoCompletion.kind === 'goal')
+    const worst = placements.reduce((a, b) => (a.margin <= b.margin ? a : b))
+    const readings = placements
+      .map((p) => `f${p.placeFrame}→f${p.endFrame} ${(p.margin * 100).toFixed(0)}%`)
+      .join(', ')
+    lines.push({
+      check: 'Echo timing margin (check M)',
+      status: worst.margin >= ECHO_MARGIN_FLOOR ? 'pass' : 'fail',
+      detail:
+        `${(worst.margin * 100).toFixed(0)}% of ${ECHO_LIFE_F} f left at the end of the Echo-dependent sequence ` +
+        `(floor ${ECHO_MARGIN_FLOOR * 100}%; ${withEchoCompletion.label}, ` +
+        (placements.length === 1
+          ? `placed at frame ${worst.placeFrame}, finish at frame ${worst.endFrame})`
+          : `${placements.length} Echoes: ${readings})`),
+    })
   } else {
     lines.push({
       check: 'Echo timing margin (check M)',
