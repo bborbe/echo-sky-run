@@ -282,9 +282,21 @@ export const LEVEL_1_3_GOAL_COL = LEVEL_1_3_COLS - 2
 export const LEVEL_1_3_CHECKPOINT_TERRACE = 8
 /**
  * Four columns into the balcony, on the safe side of its walker: the first flat ground after the
- * bridge, and the walked path's midpoint, so neither respawn gap exceeds 45 s.
+ * bridge, and the walked path's midpoint, so it is the flag that grants Super (the engine's rule is
+ * the first checkpoint at or past the level's middle).
  */
 export const LEVEL_1_3_CHECKPOINT_COL = terraceFirstCol(LEVEL_1_3_CHECKPOINT_TERRACE) + 4
+
+/**
+ * The two further respawn points the rating guide's checkpoint gap asks for. Its 5-anchor is no
+ * stretch longer than 30 s between respawn points, and the balcony flag alone left the climb as two
+ * ~40 s halves; one extra anchor inside either half cannot reach it, because the other half is still
+ * 40 s. One on the lift approach and one on the summit rim give four respawn points and three gaps,
+ * the longest 25.6 s est. on the walked route. Neither is at or past the midpoint, so neither takes
+ * the Super grant away from the balcony flag.
+ */
+export const LEVEL_1_3_LIFT_CHECKPOINT_COL = 69
+export const LEVEL_1_3_RIM_CHECKPOINT_COL = 175
 
 /** A Gust-Wing chamber: a walled room the climb passes through, with doorways at floor level. */
 interface Chamber {
@@ -434,9 +446,12 @@ function buildRows(): readonly string[] {
   put(grid, LEVEL_1_3_MILL_COL, LEVEL_1_3_MILL_ROW, 'm')
   for (let col = LEVEL_1_3_RIM_LIP.firstCol; col <= LEVEL_1_3_RIM_LIP.lastCol; col++) put(grid, col, LEVEL_1_3_RIM_LIP.row, '=')
 
-  // The spawn, the checkpoint and the goal.
+  // The spawn, the checkpoints and the goal. The balcony flag is the midpoint one (it grants Super);
+  // the lift approach and the summit rim are pure respawns that keep every walked gap under 30 s.
   put(grid, LEVEL_1_3_SPAWN_COL, FLOOR_ROWS[LEVEL_1_3_SPAWN_COL] - 1, 'S')
+  put(grid, LEVEL_1_3_LIFT_CHECKPOINT_COL, FLOOR_ROWS[LEVEL_1_3_LIFT_CHECKPOINT_COL] - 1, 'C')
   put(grid, LEVEL_1_3_CHECKPOINT_COL, FLOOR_ROWS[LEVEL_1_3_CHECKPOINT_COL] - 1, 'C')
+  put(grid, LEVEL_1_3_RIM_CHECKPOINT_COL, FLOOR_ROWS[LEVEL_1_3_RIM_CHECKPOINT_COL] - 1, 'C')
   put(grid, LEVEL_1_3_GOAL_COL, FLOOR_ROWS[LEVEL_1_3_GOAL_COL] - 1, 'F')
 
   return grid.map((row) => row.join(''))
