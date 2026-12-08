@@ -2400,20 +2400,27 @@ try {
     for (let i = 0; i < 400 && g.state().power !== 'super' && g.state().deaths === 0; i++) g.step({ right: true })
     return { power: g.state().power, deaths: g.state().deaths }
   })
-  // A hit on Super Pip: the checkpoint grants Super, then he walks back into the Steam-Turtle.
-  const hitRun = await segment('&level=1-1&x=692&y=178', () => {
+  // A hit on Super Pip: 1-2's midpoint checkpoint (col 172) is the only one that grants Super, so Pip
+  // stands on it, then walks left into the walker/turtle dip. The driver used to run on 1-1's turtle;
+  // with that debut moved to 1-2, walking left from 1-1's checkpoint now falls into the small gap at
+  // cols 28–30, so the power-down sound was never raised.
+  const hitRun = await segment('&level=1-2&x=2752&y=220', () => {
     const g = window.__echoSkyRun
-    for (let i = 0; i < 30 && g.state().power !== 'super'; i++) g.step({})
+    for (let i = 0; i < 60 && g.state().power !== 'super'; i++) g.step({})
     const superAtStart = g.state().power === 'super'
-    for (let i = 0; i < 600 && g.state().power === 'super'; i++) g.step({ left: true })
+    for (let i = 0; i < 800 && g.state().power === 'super'; i++) g.step({ left: true })
     return { superAtStart, power: g.state().power }
   })
-  // A shell: drop onto the Steam-Turtle where it will be when he lands, then walk into the shell.
-  const shellRun = await segment('&level=1-1&x=552&y=100', () => {
+  // A shell: drop onto 1-2's col-46 Steam-Turtle where it will be when he lands, then walk into the
+  // shell — the same beat the 1-1 driver used, moved with the turtle's debut.
+  const shellRun = await segment('&level=1-2&x=728&y=164', () => {
     const g = window.__echoSkyRun
     for (let i = 0; i < 60; i++) g.step({})
-    const shellX = g.enemyXs()[1] ?? null
-    for (let i = 0; i < 120; i++) g.step({ left: shellX !== null && g.state().x > shellX })
+    const xs = g.enemyXs()
+    const shellX = xs.length
+      ? xs.reduce((best, x) => (Math.abs(x - 736) < Math.abs(best - 736) ? x : best), xs[0])
+      : null
+    for (let i = 0; i < 240; i++) g.step({ left: shellX !== null && g.state().x > shellX })
     return { shellX, x: g.state().x, deaths: g.state().deaths }
   })
   check(

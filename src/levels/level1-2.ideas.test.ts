@@ -9,8 +9,12 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { LEVEL_1_2_COLS, LEVEL_1_2_GROUND, LEVEL_1_2_SECTION_BOUNDS, LEVEL_1_2_SEGMENTS } from './level1-2.level.ts'
+import { LEVEL_1_2_COLS, LEVEL_1_2_GROUND, LEVEL_1_2_ROWS, LEVEL_1_2_SECTION_BOUNDS, LEVEL_1_2_SEGMENTS } from './level1-2.level.ts'
 import { heightDeltas, ideaReport, longestRepeat } from '../toolkit/variety.ts'
+import { createSim } from '../game/sim.ts'
+import { stepEnemies, touchShell } from '../game/enemies.ts'
+import { PLAYER_H, PLAYER_W, TILE } from '../physics/constants.ts'
+import { findTiles, GEAR_GOOMBA, parseLevel, STEAM_TURTLE } from '../physics/tilemap.ts'
 
 const IDEAS = ideaReport(LEVEL_1_2_SEGMENTS, 100, 'echo-door')
 const DELTAS = heightDeltas(LEVEL_1_2_GROUND)
@@ -60,5 +64,72 @@ describe('level 1-2 carries several distinct ideas', () => {
       expect(LEVEL_1_2_SECTION_BOUNDS[i]).toBeGreaterThan(LEVEL_1_2_SECTION_BOUNDS[i - 1])
     }
     expect(LEVEL_1_2_SECTION_BOUNDS[LEVEL_1_2_SECTION_BOUNDS.length - 1]).toBeLessThan(LEVEL_1_2_COLS * 16)
+  })
+})
+
+/**
+ * The Steam-Turtle's teaching beat lives in 1-2's shell lane — the turtle at col 46 inside the
+ * `shell-lane` segment (cols 37–68), ahead of three walkers. 1-1 no longer debuts the turtle
+ * ([[Move the Echo Sky Run Steam-Turtle Debut From 1-1 to 1-2]]), so this file is the level-side
+ * confirmation that the debut sits where the Mechanic Progression Plan puts it, with no 1-2 edit.
+ *
+ * The beat itself is the engine's own: a stomp turns the turtle into a resting shell and a kicked
+ * shell is a projectile that kills the walkers it runs into. `src/game/enemies.test.ts` proves each
+ * mechanic on a synthetic floor ("turns a Steam-Turtle into a resting shell without moving it",
+ * "a kicked shell slides at 3 px/f", "a sliding shell kills a walker it runs into"); the test below
+ * proves the same beat on 1-2's real enemy layout, at col 46, so the geometry and the mechanic cannot
+ * drift apart.
+ */
+describe("level 1-2's shell lane debuts the Steam-Turtle", () => {
+  const MAP = parseLevel(LEVEL_1_2_ROWS)
+  const lane = LEVEL_1_2_SEGMENTS.find((segment) => segment.label === 'shell-lane')
+
+  it('places one Steam-Turtle at col 46 inside the shell-lane segment, ahead of walkers', () => {
+    if (!lane) throw new Error('level 1-2 has no shell-lane segment')
+    expect(lane).toEqual({ firstCol: 37, lastCol: 68, label: 'shell-lane' })
+
+    const turtles = findTiles(MAP, STEAM_TURTLE).filter((cell) => Math.floor(cell.x / TILE) === 46)
+    expect(turtles).toHaveLength(1)
+    expect(46).toBeGreaterThanOrEqual(lane.firstCol)
+    expect(46).toBeLessThanOrEqual(lane.lastCol)
+
+    // A kicked shell needs walkers to reach: the lane's three, all to the turtle's right.
+    const walkers = findTiles(MAP, GEAR_GOOMBA).filter((cell) => {
+      const col = Math.floor(cell.x / TILE)
+      return col > 46 && col >= lane.firstCol && col <= lane.lastCol
+    })
+    expect(walkers).toHaveLength(3)
+  })
+
+  it('stomps the col-46 turtle into a shell, and a kicked shell reaches the lane walkers', () => {
+    const sim = createSim(MAP)
+    const enemies = sim.enemies
+    const turtle = enemies.enemies.find((e) => e.kind === 'steam-turtle' && Math.floor(e.x / TILE) === 46)
+    if (!turtle) throw new Error('no Steam-Turtle spawned at col 46')
+    const walkers = enemies.enemies.filter((e) => {
+      const col = Math.floor(e.x / TILE)
+      return e.kind === 'gear-goomba' && col > 46 && col <= 68
+    })
+    expect(walkers.length).toBe(3)
+
+    // A stomp: a player box descending onto the turtle's top turns it into a resting shell.
+    const above = { x: turtle.x, y: turtle.y - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+    stepEnemies(enemies, above, 1, MAP)
+    expect(turtle.mode).toBe('shell')
+
+    // Kick it right (run key not held): the shell becomes a projectile.
+    const atShell = { x: turtle.x, y: turtle.y, w: PLAYER_W, h: PLAYER_H }
+    expect(touchShell(enemies, atShell, 1, false)).toBe(true)
+    expect(turtle.mode).toBe('sliding')
+    expect(turtle.vx).toBeGreaterThan(0)
+
+    // Step the real enemy field until the shell reaches a walker; at least one must die.
+    const far = { x: -1000, y: -1000, w: PLAYER_W, h: PLAYER_H }
+    let killed = 0
+    for (let frame = 0; frame < 400 && killed === 0; frame++) {
+      stepEnemies(enemies, far, 0, MAP)
+      killed = walkers.filter((walker) => walker.dead).length
+    }
+    expect(killed).toBeGreaterThan(0)
   })
 })

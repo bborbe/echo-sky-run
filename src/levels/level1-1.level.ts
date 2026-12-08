@@ -1,11 +1,11 @@
 // Level 1-1 "Meadow Ledge". The spec's § 7 shape: a flat start with no enemies for the first stretch,
-// then a Gear-Goomba, a ? block, a Steam-Turtle, a small gap, the midpoint checkpoint and finally the
+// then a Gear-Goomba, a ? block, a small gap, the midpoint checkpoint and finally the
 // 13-tile Echo gap, which is the level's one lesson. A held sprint jump covers about 171 px (~10.7
 // tiles), so the Echo gap is deliberately wider than that and is crossed only by placing an Echo in
 // mid-air and jumping off it.
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'g' Gear-Goomba,
-// 't' Steam-Turtle, '?' ? block, 'C' checkpoint.
+// '?' ? block, 'C' checkpoint.
 // Both edges are closed full height at column 0 and the last column: an open edge lets the player walk
 // out of the world, and a wall shorter than the jump arc is not a wall.
 
@@ -23,7 +23,7 @@ export const LEVEL_1_1_ROWS: readonly string[] = [
   '#..............................................................................#',
   '#.......................?......................................................#',
   '#..............................................................................#',
-  '#S................g................t.......C..i.............................F..#',
+  '#S................g........................C..i.............................F..#',
   '############################...###################.............#################',
   '############################...###################.............#################',
 ]
