@@ -144,6 +144,10 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       },
     ],
     fastRoute: runLevel13FastRoute,
+    // The operator's 2026-12-04 sprint clear of 1-3: 49.2 s at 60 Hz = 2952 f (medal GOLD,
+    // [[Echo Sky Run World 1 Plays From the Map Through Level 1-4]] § Progress). The time base for
+    // criteria 10 and 11 — a layout change needs a re-record.
+    designerFrames: 2952,
     ideas: { segments: LEVEL_1_3_SEGMENTS, ground: LEVEL_1_3_GROUND, firstThirdEndCol: 100, openerLabel: 'drop-in' },
   },
   {

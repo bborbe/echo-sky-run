@@ -89,3 +89,194 @@ export type InkName = keyof typeof INK
 
 /** Every hex the play layer may use. */
 export const INK_HEX: ReadonlySet<string> = new Set(Object.values(INK))
+
+/** A complete play-layer colour table: one hex per ink name. */
+export type Palette = Record<InkName, string>
+
+/** A complete painted-background colour table. */
+export type SkyPalette = Record<keyof typeof SKY, string>
+
+/**
+ * A level's own colours: a partial override of the base play layer and the painted sky. The base is
+ * style C, "painted sky, crisp clockwork"; a theme changes hue and value, never the art — the mask
+ * catalogue, the tile shapes and every sprite stay byte-identical, so one tileset serves all levels.
+ *
+ * The Echo's cyan and the UI's `panel`/`refuse` are deliberately not overridden: they are the game's
+ * own signals, not a level's identity, and the Echo must read the same in every place.
+ */
+export interface LevelTheme {
+  readonly ink: Partial<Palette>
+  readonly sky: Partial<SkyPalette>
+}
+
+/**
+ * Per-level themes. 1-1 is absent on purpose: it resolves to the base palette, so its rendered look
+ * is unchanged. Each themed level keeps the Echo's cyan and the UI colours.
+ */
+export const THEMES: Readonly<Record<string, LevelTheme>> = {
+  '1-2': {
+    ink: {
+      // jade ground over plum earth, oxidized bronze machinery
+      grassLip: '#1F4634',
+      grass: '#3F8A5E',
+      grassLit: '#7FC090',
+      earth: '#4A2F44',
+      earthDark: '#35203A',
+      earthLight: '#5E3F52',
+      earthPale: '#8A6B80',
+      pebble: '#6E4E63',
+      brass: '#9A7B45',
+      brassDark: '#5E4622',
+      brassLight: '#D8B878',
+      copper: '#8A5A3A',
+      copperDark: '#5A3522',
+      copperLight: '#B08060',
+      steel: '#3A4A48',
+      steelLight: '#60706C',
+      steelMid: '#6E7E78',
+      steelPale: '#A8B4AC',
+      steelDeep: '#2A3834',
+      leaf: '#5E9A6A',
+      leafDark: '#2F5A3F',
+      cloudShade: '#A8B8A8',
+    },
+    sky: {
+      top: '#8FB8A8',
+      mid: '#CFE0D4',
+      horizon: '#F2E4C8',
+      sunGlow: '#FFF0CC',
+      farIsland: '#C8DCC8',
+      farIslandShade: '#B0CCB4',
+      hill: '#C0DCC0',
+      hillShade: '#A8C8AC',
+      ruin: '#DCCBA0',
+      bush: '#B4D0A8',
+      bushShade: '#9CB88F',
+      haze: '#EDEFE4',
+    },
+  },
+  '1-3': {
+    ink: {
+      // cobalt ground over slate earth, ivory highlights
+      grassLip: '#1F4A5C',
+      grass: '#3F8A9A',
+      grassLit: '#8FCFD8',
+      earth: '#2A3A5C',
+      earthDark: '#1F2A44',
+      earthLight: '#3F527A',
+      earthPale: '#7A88A8',
+      pebble: '#5E6E8A',
+      brass: '#C8B878',
+      brassDark: '#8A7A4A',
+      brassLight: '#F0E4B0',
+      copper: '#B08060',
+      copperDark: '#7A5238',
+      copperLight: '#D0A888',
+      steel: '#3A4A6A',
+      steelLight: '#6078A0',
+      steelMid: '#7A8AA8',
+      steelPale: '#B8C4D8',
+      steelDeep: '#2A3650',
+      leaf: '#5E9AA8',
+      leafDark: '#2F6A7A',
+      cloudShade: '#B0C0D0',
+    },
+    sky: {
+      top: '#8FB0E0',
+      mid: '#B8D8EC',
+      horizon: '#F4EFD8',
+      sunGlow: '#FFF8E0',
+      farIsland: '#C0D0F0',
+      farIslandShade: '#A8BCE0',
+      hill: '#B0D8E0',
+      hillShade: '#98C4D0',
+      ruin: '#DCD8C0',
+      bush: '#A8D0D0',
+      bushShade: '#90B8BC',
+      haze: '#F0F4F0',
+    },
+  },
+  '1-4': {
+    ink: {
+      // charcoal ground over copper earth, furnace-amber machinery
+      grassLip: '#3A3A3E',
+      grass: '#4A4A50',
+      grassLit: '#7A7A82',
+      earth: '#5A2A18',
+      earthDark: '#3A1A0E',
+      earthLight: '#7A3A22',
+      earthPale: '#A8603A',
+      pebble: '#7A4A30',
+      brass: '#C87A2A',
+      brassDark: '#8A4A18',
+      brassLight: '#F0A84A',
+      copper: '#C86A2A',
+      copperDark: '#8A3A14',
+      copperLight: '#E89050',
+      steel: '#3A3A42',
+      steelLight: '#6A6A78',
+      steelMid: '#5A5A64',
+      steelPale: '#9A9AA8',
+      steelDeep: '#2A2A30',
+      leaf: '#6A7A4A',
+      leafDark: '#4A5A2A',
+      cloudShade: '#A89A8A',
+    },
+    sky: {
+      top: '#D0A080',
+      mid: '#E8B878',
+      horizon: '#F8D090',
+      sunGlow: '#FFE0A0',
+      farIsland: '#D8B090',
+      farIslandShade: '#C89A78',
+      hill: '#D8B888',
+      hillShade: '#C8A070',
+      ruin: '#E0C090',
+      bush: '#C8B070',
+      bushShade: '#B8A060',
+      haze: '#F8E0B0',
+    },
+  },
+}
+
+/**
+ * Resolved tables, one per level. A caller may hold the result (the renderer compares it by
+ * identity to decide whether a level changed), so the same id must return the same object.
+ */
+const PALETTES = new Map<string, Palette>()
+const SKIES = new Map<string, SkyPalette>()
+
+/**
+ * The play-layer palette a level draws with. 1-1 and any unknown id get the base, so 1-1's rendered
+ * look is exactly what it was before themes existed.
+ */
+export function paletteFor(levelId: string): Palette {
+  const theme = THEMES[levelId]
+  if (theme === undefined) return INK
+  let palette = PALETTES.get(levelId)
+  if (palette === undefined) {
+    palette = { ...INK, ...theme.ink }
+    PALETTES.set(levelId, palette)
+  }
+  return palette
+}
+
+/** The painted-sky palette a level draws with. Unknown ids (and 1-1) get the base. */
+export function skyFor(levelId: string): SkyPalette {
+  const theme = THEMES[levelId]
+  if (theme === undefined) return SKY
+  let sky = SKIES.get(levelId)
+  if (sky === undefined) {
+    sky = { ...SKY, ...theme.sky }
+    SKIES.set(levelId, sky)
+  }
+  return sky
+}
+
+/** Every palette the game can draw, base included — the greyscale and contrast tests sweep it. */
+export function allPalettes(): readonly { id: string; ink: Palette; sky: SkyPalette }[] {
+  return [
+    { id: '1-1', ink: INK, sky: SKY },
+    ...Object.keys(THEMES).map((id) => ({ id, ink: paletteFor(id), sky: skyFor(id) })),
+  ]
+}

@@ -54,6 +54,7 @@ beforeEach(() => {
 function stateWith(ghosts: readonly GhostView[] | undefined, frames: number): RenderState {
   const sim: SimState = createSim(MAP)
   return {
+    level: '1-1',
     map: sim.map,
     player: sim.player,
     prevX: sim.player.x,

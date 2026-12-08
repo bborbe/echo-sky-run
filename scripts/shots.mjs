@@ -67,6 +67,9 @@ const POSES = [
   { name: '1-3-balcony', query: '?level=1-3&x=2048&y=658' },
   { name: '1-3-mill-wall', query: '?level=1-3&x=2608&y=546' },
   { name: '1-3-side-room', query: '?level=1-3&x=496&y=1186' },
+  // 1-4's own palette: the spawn view, so the furnace-amber sky and the charcoal ground read at a
+  // glance next to the other three levels' shots.
+  { name: '1-4', query: '?level=1-4' },
 ].filter((p) => ONLY.length === 0 || ONLY.includes(p.name))
 
 mkdirSync(OUT_DIR, { recursive: true })

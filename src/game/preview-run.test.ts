@@ -1,0 +1,125 @@
+/**
+ * The tile view's live preview, tested where a browser cannot be reached: one run at a time, a focus
+ * move and a menu exit cancelling the run before it, and the stepped input coming from the shared
+ * autopilot decision rather than from a baked array or a frozen still.
+ *
+ * The single-simulation guarantee is structural — the runner has one slot — so these tests assert
+ * the observable it produces (active runs, a run counter that stops advancing) rather than the slot.
+ */
+
+import { describe, expect, it, vi } from 'vitest'
+import { createPreviewRunner } from './preview-run.ts'
+import { findLevel } from '../levels/catalogue.ts'
+import { autopilotPlanFor } from '../levels/autopilot-routes.ts'
+import { autopilotDecision } from '../toolkit/autopilot.ts'
+
+// The runner is expected to drive its sim through the shared decision, so a test can replace what
+// that returns and see the preview follow. The real implementation stays the default everywhere else.
+vi.mock('../toolkit/autopilot.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../toolkit/autopilot.ts')>()
+  return { ...actual, autopilotDecision: vi.fn(actual.autopilotDecision) }
+})
+
+function level(id: string) {
+  const found = findLevel(id)
+  if (found === undefined) throw new Error(`no level ${id}`)
+  return found
+}
+
+describe('the live preview runner', () => {
+  it('runs the focused level, and a focus move cancels the run before it', () => {
+    const runner = createPreviewRunner(autopilotPlanFor)
+
+    runner.focus(level('1-1'))
+    expect(runner.activeRuns()).toBe(1)
+    expect(runner.current()?.levelId).toBe('1-1')
+
+    runner.focus(level('1-2'))
+
+    expect(runner.activeRuns()).toBe(1)
+    expect(runner.current()?.levelId).toBe('1-2')
+    expect(runner.cancelled).toBe(1)
+    expect(runner.started).toBe(2)
+  })
+
+  it('never holds two runs across rapid focus movement', () => {
+    const runner = createPreviewRunner(autopilotPlanFor)
+    const ids = ['1-1', '1-2', '1-3', '1-4']
+
+    for (let i = 0; i < 20; i++) {
+      runner.focus(level(ids[i % ids.length]!))
+      expect(runner.activeRuns()).toBeLessThanOrEqual(1)
+    }
+
+    expect(runner.started).toBe(20)
+  })
+
+  it('is a no-op when the focused level has not changed', () => {
+    const runner = createPreviewRunner(autopilotPlanFor)
+    runner.focus(level('1-1'))
+    const first = runner.current()
+
+    for (let i = 0; i < 5; i++) runner.focus(level('1-1'))
+
+    expect(runner.current()).toBe(first)
+    expect(runner.started).toBe(1)
+    expect(runner.cancelled).toBe(0)
+  })
+
+  it('cancels on leaving the tile view and stops advancing', () => {
+    const runner = createPreviewRunner(autopilotPlanFor)
+    runner.focus(level('1-1'))
+    for (let i = 0; i < 10; i++) runner.step()
+    const frames = runner.current()!.sim.frames
+    expect(frames).toBeGreaterThan(0)
+
+    runner.focus(null)
+
+    expect(runner.activeRuns()).toBe(0)
+    expect(runner.current()).toBeNull()
+    expect(runner.cancelled).toBe(1)
+
+    // Nothing is left advancing: stepping a cancelled preview cannot resurrect the run.
+    runner.step()
+    expect(runner.current()).toBeNull()
+  })
+
+  it('steps the level through the shared autopilot decision', () => {
+    const runner = createPreviewRunner(autopilotPlanFor)
+    runner.focus(level('1-1'))
+    // A fresh preview has not advanced at all — it is a run, not the cached still.
+    expect(runner.current()!.sim.frames).toBe(0)
+
+    // Jump for a few steps. The real decision never presses jump on a fresh 1-1 spawn standing on
+    // flat ground, so a preview that followed a baked input — or that never stepped — stays grounded.
+    const spawnY = runner.current()!.sim.player.y
+    for (let i = 0; i < 5; i++) {
+      vi.mocked(autopilotDecision).mockReturnValueOnce({
+        right: true,
+        left: false,
+        jump: true,
+        jumpPressed: true,
+        echoPressed: false,
+        echoReason: null,
+        echoUsed: false,
+      })
+      runner.step()
+    }
+
+    expect(runner.current()!.sim.frames).toBe(5)
+    expect(runner.current()!.sim.player.y).toBeLessThan(spawnY)
+  })
+
+  it('restarts nothing on its own once the run reaches the goal', () => {
+    const runner = createPreviewRunner(autopilotPlanFor)
+    runner.focus(level('1-1'))
+
+    // Drive to the flag through the real decision, as the frame loop would.
+    for (let i = 0; i < 5000 && !runner.finished(); i++) runner.step()
+
+    expect(runner.finished()).toBe(true)
+    // A finished run is still the one run the view holds; the caller restarts it deliberately.
+    expect(runner.activeRuns()).toBe(1)
+    expect(runner.started).toBe(1)
+  })
+})

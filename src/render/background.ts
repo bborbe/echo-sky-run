@@ -2,8 +2,9 @@
 // (spec § 9 "two render layers"). Everything is painted once into strips at load or resize; a frame
 // is a handful of drawImage calls at sub-pixel offsets, which is what makes the parallax glide.
 
+import { SKY, type SkyPalette } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
-import { HAZE_TOP, LAYERS, SKY_STOPS, parallaxOffset, type Layer, type Shape } from './parallax.ts'
+import { HAZE_TOP, layers, parallaxOffset, skyStops, type Layer, type Shape } from './parallax.ts'
 
 /** The painted canvas's resolution per logical pixel: soft art needs no more. */
 export const BG_SCALE = 3
@@ -15,6 +16,12 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   const ctx = c.getContext('2d')
   if (!ctx) throw new Error('no 2d context')
   return [c, ctx]
+}
+
+/** `#rrggbb` to its three channels, for the sun glow's rgba stops. */
+function hexRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
 
 function paintShape(ctx: CanvasRenderingContext2D, s: Shape, dx: number): void {
@@ -86,7 +93,14 @@ function paintGlow(): HTMLCanvasElement {
 export class Background {
   private readonly ctx: CanvasRenderingContext2D
   private sky: HTMLCanvasElement | null = null
-  private readonly strips = LAYERS.map((layer) => ({ layer, canvas: paintLayer(layer) }))
+  /** The level's painted-sky palette; the base `SKY` for 1-1. */
+  private skyPalette: SkyPalette = SKY
+  /** Painted strips per sky, built once: switching back to a visited level costs no repaint. */
+  private readonly stripCache = new WeakMap<
+    SkyPalette,
+    readonly { layer: Layer; canvas: HTMLCanvasElement }[]
+  >()
+  private strips = this.stripsFor(this.skyPalette)
   private readonly glow = paintGlow()
   private viewW = VIEW_H
   private readonly canvas: HTMLCanvasElement
@@ -109,18 +123,42 @@ export class Background {
     // Smooth, deliberately: this is the painted layer, not pixel art.
     this.canvas.style.imageRendering = 'auto'
     this.ctx.imageSmoothingEnabled = true
+    this.paintSky()
+  }
 
-    const [sky, ctx] = makeCanvas(viewW * k, VIEW_H * k)
+  /** Switch to a level's painted sky: reuse its cached strips and repaint the gradient. */
+  setSky(sky: SkyPalette): void {
+    if (sky === this.skyPalette) return
+    this.skyPalette = sky
+    this.strips = this.stripsFor(sky)
+    this.paintSky()
+  }
+
+  /** A sky's three parallax strips, painted on first visit and kept for every later switch. */
+  private stripsFor(sky: SkyPalette): readonly { layer: Layer; canvas: HTMLCanvasElement }[] {
+    let strips = this.stripCache.get(sky)
+    if (strips === undefined) {
+      strips = layers(sky).map((layer) => ({ layer, canvas: paintLayer(layer) }))
+      this.stripCache.set(sky, strips)
+    }
+    return strips
+  }
+
+  /** Paint the sky gradient and the sun glow into the offscreen canvas for the current width. */
+  private paintSky(): void {
+    const k = BG_SCALE
+    const [sky, ctx] = makeCanvas(this.viewW * k, VIEW_H * k)
     const grad = ctx.createLinearGradient(0, 0, 0, VIEW_H * k)
-    for (const [t, colour] of SKY_STOPS) grad.addColorStop(t, colour)
+    for (const [t, colour] of skyStops(this.skyPalette)) grad.addColorStop(t, colour)
     ctx.fillStyle = grad
     ctx.fillRect(0, 0, sky.width, sky.height)
     // The sun's warm glow, high on the right, kept above the haze line.
-    const sx = viewW * 0.78 * k
+    const [r, g, b] = hexRgb(this.skyPalette.sunGlow)
+    const sx = this.viewW * 0.78 * k
     const sy = 52 * k
     const sun = ctx.createRadialGradient(sx, sy, 4 * k, sx, sy, 110 * k)
-    sun.addColorStop(0, 'rgba(255,232,194,0.85)')
-    sun.addColorStop(1, 'rgba(255,232,194,0)')
+    sun.addColorStop(0, `rgba(${r},${g},${b},0.85)`)
+    sun.addColorStop(1, `rgba(${r},${g},${b},0)`)
     ctx.fillStyle = sun
     ctx.fillRect(0, 0, sky.width, 160 * k)
     this.sky = sky
