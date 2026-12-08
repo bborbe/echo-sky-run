@@ -42,6 +42,7 @@ const version: string = JSON.parse(readFileSync(new URL('./package.json', import
 // `make solve`, `make test-all`, the nightly job and the release job run.
 const SLOW_TESTS: string[] = [
   'src/toolkit/reachability.slow.test.ts',
+  'src/toolkit/level-check.slow.test.ts',
   'src/levels/fuzz-all.slow.test.ts',
 ]
 

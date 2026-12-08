@@ -115,10 +115,14 @@ export interface EchoPlacement {
 }
 
 /**
- * Replay a completion and measure, for each Echo it places, how much of the Echo's life is left when the
- * run ends. That is check M's reading: "frames from placement to the sequence's end on the intended
- * route, against the Echo lifetime". An Echo that expires before the finish reports a zero margin, which
- * is exactly the failure the check exists to catch.
+ * Replay a completion and measure, for each Echo it places, how much of the Echo's life is left at the
+ * completion's end. Check M reads that as "frames from placement to the Echo-dependent sequence's end on
+ * the intended route, against the Echo lifetime" — so the completion measured must end with that
+ * sequence. A beat completion does (the solver stops on the frame its target is reached); the goal
+ * completion runs on to the flag and, when the goal route is Echo-free by design, measures the whole run
+ * instead. `levelCheck` picks the completion that matches the level's Echo-dependent sequence — see the
+ * selection below. An Echo that expires before the finish reports a zero margin, which is exactly the
+ * failure the check exists to catch.
  */
 export function echoTimingMargin(map: ReturnType<typeof parseLevel>, inputs: readonly SimInput[]): EchoPlacement[] {
   const sim = createSim(map)
@@ -170,10 +174,14 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
   const lines: CheckLine[] = [structureLine(spec)]
 
   const goal: ReachTarget = { kind: 'goal' }
-  /** Every completion found with the Echo, in check order — check M reads the first that places one. */
-  const completions: { readonly label: string; readonly inputs: readonly SimInput[] }[] = []
+  /**
+   * Every completion found with the Echo, in check order. `kind` records whether the completion ends at
+   * the goal flag or at a beat target: check M measures the Echo-dependent sequence, which ends at the
+   * beat, not at the flag (see the selection below).
+   */
+  const completions: { readonly label: string; readonly kind: 'goal' | 'beat'; readonly inputs: readonly SimInput[] }[] = []
   const withEcho = solve({ rows: spec.rows, target: goal, echo: true, strip: true, caps })
-  if (withEcho.inputs !== null) completions.push({ label: 'goal', inputs: withEcho.inputs })
+  if (withEcho.inputs !== null) completions.push({ label: 'goal', kind: 'goal', inputs: withEcho.inputs })
   lines.push({
     check: 'reachable (goal, Echo)',
     status: withEcho.verdict === 'reachable' ? 'pass' : withEcho.verdict === 'unreachable' ? 'fail' : 'unverified',
@@ -191,7 +199,7 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
 
   for (const beat of spec.beats) {
     const beatWith = solve({ rows: spec.rows, target: beat.target, echo: true, strip: true, caps, via: beat.via })
-    if (beatWith.inputs !== null) completions.push({ label: `beat ${beat.id}`, inputs: beatWith.inputs })
+    if (beatWith.inputs !== null) completions.push({ label: `beat ${beat.id}`, kind: 'beat', inputs: beatWith.inputs })
     lines.push({
       check: `beat "${beat.id}" with Echo`,
       status: beatWith.verdict === 'reachable' ? 'pass' : beatWith.verdict === 'unreachable' ? 'fail' : 'unverified',
@@ -229,23 +237,30 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
     })
   }
 
-  // Check M: read the Echo timing margin off the first completion that actually places an Echo. The
-  // goal route on 1-2 needs no Echo, so reading only the goal completion would report `n/a` and hide the
-  // one Echo-dependent sequence the level is built around.
-  const withEchoCompletion = completions.find((completion) => echoTimingMargin(map, completion.inputs).length > 0)
-  if (withEchoCompletion !== undefined) {
-    const placements = echoTimingMargin(map, withEchoCompletion.inputs)
-    {
-      const worst = placements.reduce((a, b) => (a.margin <= b.margin ? a : b))
-      lines.push({
-        check: 'Echo timing margin (check M)',
-        status: worst.margin >= ECHO_MARGIN_FLOOR ? 'pass' : 'fail',
-        detail:
-          `${(worst.margin * 100).toFixed(0)}% of ${ECHO_LIFE_F} f left at the end of the Echo-dependent sequence ` +
-          `(floor ${ECHO_MARGIN_FLOOR * 100}%; ${withEchoCompletion.label}, placed at frame ${worst.placeFrame}, ` +
-          `finish at frame ${withEchoCompletion.inputs.length})`,
-      })
-    }
+  // Check M: measure the margin to the Echo-dependent sequence's end. Which completion that is follows
+  // from the spec's `goalNeedsEcho`. When the goal route needs the Echo (1-1), that route *is* the
+  // Echo-dependent sequence and the goal completion — which runs to the flag — ends with it. When the
+  // goal route is Echo-free by design (1-2), the Echo-dependent sequence is a beat, and the beat
+  // completion ends when its target is reached; measuring the goal completion there reads the whole run
+  // and reports 0% once the goal is reached long after the Echo expired. Fall back to whichever
+  // completion places an Echo when the preferred one does not.
+  const echoCompletions = completions
+    .map((completion) => ({ completion, placements: echoTimingMargin(map, completion.inputs) }))
+    .filter(({ placements }) => placements.length > 0)
+  const preferredKind = spec.goalNeedsEcho ? 'goal' : 'beat'
+  const measured =
+    echoCompletions.find(({ completion }) => completion.kind === preferredKind) ?? echoCompletions[0]
+  if (measured !== undefined) {
+    const { completion, placements } = measured
+    const worst = placements.reduce((a, b) => (a.margin <= b.margin ? a : b))
+    lines.push({
+      check: 'Echo timing margin (check M)',
+      status: worst.margin >= ECHO_MARGIN_FLOOR ? 'pass' : 'fail',
+      detail:
+        `${(worst.margin * 100).toFixed(0)}% of ${ECHO_LIFE_F} f left at the end of the Echo-dependent sequence ` +
+        `(floor ${ECHO_MARGIN_FLOOR * 100}%; ${completion.label}, placed at frame ${worst.placeFrame}, ` +
+        `finish at frame ${completion.inputs.length})`,
+    })
   } else {
     lines.push({
       check: 'Echo timing margin (check M)',

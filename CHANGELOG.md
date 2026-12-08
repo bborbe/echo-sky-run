@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: check M measures the Echo-dependent sequence's end, not the goal flag. After the goal route on 1-2 became replayable, the goal completion (pushed first) placed an Echo at frame 221 and finished at 1809, so `make level-check LEVEL=1-2` read 0% on a level whose Echo-dependent beat keeps it alive to the sequence's end. `levelCheck` now prefers a beat completion (its inputs stop when the beat target is reached) and falls back to the goal completion only when no beat places an Echo, restoring 1-2's 71% (`beat door-alcove, placed at frame 65, finish at frame 135`). The new `src/toolkit/level-check.slow.test.ts` drives `levelCheck(LEVEL_1_2_SPEC)`, goes red on the goal-first selection and green after, and is in `SLOW_TESTS`.
+
 ## v0.11.1
 
 - fix: the reachability solver's exact search now records the path it walks and replays it, so a `reachable` verdict is a proof from **either** engine. Previously the exact search could return `reachable` with `inputs: null` and the reason "no replay was recorded" — the one verdict the module's own trust contract forbids, and what broke the slow tier on master: 1-2's rebuilt goal is found by the exact search, so `reachability.slow.test.ts` received an empty input list and its independent replay never reached the goal. `exhaust` now carries `parent`/`input` per node, `pathTo` reconstructs the completion, and `solve` replays it and throws rather than return a `reachable` it cannot reproduce. The held-out 1-2 case also stopped sealing anything: it walled cols 5, rows 6-8, which the 1-2 rebuild left as open air, so sealing was a no-op and the beat stayed `reachable`. It now derives the corridor's mouth from `LEVEL_1_2_CEILING`/`LEVEL_1_2_LEDGE` (the ledge's first column, between the roof and the ledge), so a future rebuild moves the seal with the level instead of silently disarming the check.
