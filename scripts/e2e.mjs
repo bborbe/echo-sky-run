@@ -3017,6 +3017,7 @@ try {
     let jumps = 0
     let placedAt = -1
     let afterFirstJump = null
+    let maxEchoes = 0
     for (let f = 0; f < 460; f++) {
       const s = game.state()
       // Once the first jump has landed, record the miss and arm the retry: jump again from the deck.
@@ -3039,8 +3040,9 @@ try {
       const walkLeft = placedAt >= 0 && s.grounded && s.x > 10 * 16
       game.step({ left: walkLeft, right: walkRight, jump: holdJump, jumpPressed, echoPressed: press })
       if (press) placedAt = f
+      maxEchoes = Math.max(maxEchoes, game.state().echoes)
     }
-    return { jumps, placedAt, afterFirstJump, deaths: game.state().deaths, echoes: game.state().echoes }
+    return { jumps, placedAt, afterFirstJump, maxEchoes, deaths: game.state().deaths, echoes: game.state().echoes }
   })
   check(
     retry.jumps === 2 &&
@@ -3048,7 +3050,7 @@ try {
       retry.afterFirstJump.echoes === 0 &&
       retry.afterFirstJump.deaths === 0 &&
       retry.placedAt >= 0 &&
-      retry.echoes === 1 &&
+      retry.maxEchoes === 1 &&
       retry.deaths === 0,
     '1-4: a missed placement is safe and the retry places the Echo',
     JSON.stringify(retry),
