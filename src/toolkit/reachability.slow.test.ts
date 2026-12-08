@@ -129,10 +129,10 @@ describe('the state key', () => {
     expect(stripEnemiesAndItems(['S.g?tF#=Cn'])).toEqual(['S....F#=C.'])
   })
 
-  it('throws rather than rounding a value that is off the 1/32 lattice', () => {
+  it('throws rather than rounding a value that is off the 1/160 lattice', () => {
     const sim = createSim(parseLevel(WALLED_OFF_ROWS))
-    sim.player.x = 1 / 3 // not a multiple of 1/32
-    expect(() => stateKey(sim)).toThrow(/off the 1\/32 lattice/)
+    sim.player.x = 1 / 3 // not a multiple of 1/160
+    expect(() => stateKey(sim)).toThrow(/off the 1\/160 lattice/)
   })
 })
 
