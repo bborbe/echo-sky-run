@@ -8,7 +8,7 @@
 //
 // The browser is launched muted: audio on the operator's speakers is a defect, not noise.
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
@@ -3460,6 +3460,112 @@ try {
     )
   } finally {
     await doorPage.close()
+  }
+
+  // The per-section review artifacts. `npm run build` writes one strip and one timeline per section
+  // (scripts/section-artifacts.mjs), so by the time this check runs they are on disk. This is the
+  // check a no-op cannot pass: blank files fail the spread, one still copied into every slot fails
+  // distinctness, and a `noDecision` restated as a constant fails the per-section equality.
+  try {
+    const dir = process.env.SECTION_DIR || 'artifacts/sections'
+    const plan = JSON.parse(readFileSync(`${dir}/plan.json`, 'utf8'))
+    const artifactPage = await browser.newPage({ viewport: { width: 320, height: 180 } })
+    try {
+      for (const level of plan.levels) {
+        const timeline = JSON.parse(readFileSync(`${dir}/${level.id}-timeline.json`, 'utf8'))
+        const sections = timeline.sections
+        const reached = sections.filter((s) => s.reached)
+        const unreached = sections.filter((s) => !s.reached)
+
+        check(
+          sections.length === level.sections.length,
+          `${level.id} timeline covers every section`,
+          `${sections.length}/${level.sections.length}`,
+        )
+
+        // An unreached section declares itself: no strip, no rows. A silent empty is a failure, so
+        // both halves are asserted — a build that quietly wrote nothing would otherwise pass.
+        const declared = unreached.every((s) => s.strip === null && s.rows.length === 0)
+        check(
+          declared,
+          `${level.id} unreached sections are declared, with no strip and no rows`,
+          unreached.length === 0 ? 'none unreached' : `${unreached.length} unreached: S${unreached.map((s) => s.index).join(',S')}`,
+        )
+
+        const rowsOk = reached.every((s) => {
+          if (s.rows.length < 1) return false
+          const longest = Math.max(...s.rows.map((r) => r.seconds))
+          return Math.abs(longest - s.noDecision) < 0.005
+        })
+        check(rowsOk, `${level.id} every reached section's longest row is its noDecision`)
+
+        const totalRows = sections.reduce((n, s) => n + s.rows.length, 0)
+        check(totalRows > 1, `${level.id} timeline has more than one row`, `rows=${totalRows}`)
+
+        // Strips: present, native height, non-blank, and no two the same frame.
+        const signatures = []
+        for (const section of reached) {
+          const path = `${dir}/${section.strip}`
+          if (!existsSync(path)) {
+            check(false, `${level.id} S${section.index} strip exists`, path)
+            continue
+          }
+          const b64 = readFileSync(path).toString('base64')
+          const shot = await artifactPage.evaluate(async (data) => {
+            const img = new Image()
+            img.src = `data:image/png;base64,${data}`
+            await img.decode()
+            const small = document.createElement('canvas')
+            small.width = 16
+            small.height = 9
+            const context = small.getContext('2d')
+            context.drawImage(img, 0, 0, 16, 9)
+            const pixels = context.getImageData(0, 0, 16, 9).data
+            const signature = []
+            const colours = new Set()
+            let low = 255
+            let high = 0
+            for (let i = 0; i < pixels.length; i += 4) {
+              const luma = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2]
+              signature.push(Math.round(luma))
+              low = Math.min(low, luma)
+              high = Math.max(high, luma)
+              colours.add(((pixels[i] >> 4) << 8) | ((pixels[i + 1] >> 4) << 4) | (pixels[i + 2] >> 4))
+            }
+            return {
+              width: img.naturalWidth,
+              height: img.naturalHeight,
+              signature,
+              spread: Math.round(high - low),
+              colours: colours.size,
+            }
+          }, b64)
+          signatures.push({ index: section.index, ...shot })
+          check(
+            shot.height === 540 && shot.width >= 960 && shot.width % 960 === 0,
+            `${level.id} S${section.index} strip is at native render size`,
+            `${shot.width}x${shot.height}`,
+          )
+          check(
+            shot.spread > 10 && shot.colours > 8,
+            `${level.id} S${section.index} strip is not blank`,
+            `spread=${shot.spread} colours=${shot.colours}`,
+          )
+        }
+        const distinct = signatures.every((a, i) =>
+          signatures.every((b, j) => i === j || JSON.stringify(a.signature) !== JSON.stringify(b.signature)),
+        )
+        check(
+          distinct,
+          `${level.id} no two strips are the same frame`,
+          `${signatures.length} strips compared`,
+        )
+      }
+    } finally {
+      await artifactPage.close()
+    }
+  } catch (err) {
+    check(false, 'the per-section artifacts are readable', String(err))
   }
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
