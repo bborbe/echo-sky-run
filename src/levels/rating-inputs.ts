@@ -35,6 +35,7 @@ import { LEVEL_1_3_SPEC } from './level1-3.spec.ts'
 import { inNiche, reachableNicheColumns } from './level1-3.niche.ts'
 
 import { LEVEL_META as META_1_4, LEVEL_ROWS as ROWS_1_4 } from './level1-4.level.ts'
+import { runLevel14Casual, runLevel14FastRoute } from './level1-4.route.ts'
 import { LEVEL_1_4_REPLAY } from './level1-4.replay.ts'
 
 /** A scripted no-Echo probe: one instrument's answer to "does this Echo beat need the Echo". */
@@ -72,6 +73,11 @@ export interface RatingInputs {
   readonly replay?: GoldenReplay
   /** The designed fast route, played through the real `stepSim` (criterion 10). */
   readonly fastRoute?: () => AutopilotRun
+  /**
+   * The casual route the band and check E are measured against, when the level's casual clear is not
+   * the autopilot's no-sprint run (1-4 has none — a walker dies at an intro piston).
+   */
+  readonly casualRoute?: () => AutopilotRun
   /** The operator's recorded casual designer run, in frames (criteria 10 and 11). */
   readonly designerFrames?: number
   /** The stored gold medal threshold, in frames (criterion 11's medal clause). */
@@ -187,6 +193,8 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
         }),
       },
     ],
+    fastRoute: runLevel14FastRoute,
+    casualRoute: runLevel14Casual,
   },
 ]
 

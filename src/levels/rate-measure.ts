@@ -116,9 +116,13 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
   const pits = pitColumns(map)
 
   const autopilot = runAutopilot(profile)
-  const casual = runAutopilot(profile, { sprint: false })
+  // The casual route is the level's own walking-pace plan when it declares one; otherwise the
+  // no-sprint clear. 1-4 has no no-sprint clear (a walker is squashed by an intro piston), so it
+  // declares the plan that survives — reading a dead run's frames as its casual pace would be a
+  // measurement of nothing.
+  const casual = inputs.casualRoute === undefined ? runAutopilot(profile, { sprint: false }) : inputs.casualRoute()
 
-  // Check E on both routes (the sprint clear and the casual no-sprint clear) — a blind landing is lethal
+  // Check E on both routes (the sprint clear and the casual clear) — a blind landing is lethal
   // when a pit or a hazard lies under its arc, between take-off and landing.
   // Hazards are located by cell, not column: a walker on a catwalk or a bot caged on a shelf above the
   // lane is not under a jump on the floor, and must not read as one.
