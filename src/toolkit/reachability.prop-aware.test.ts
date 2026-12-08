@@ -93,6 +93,25 @@ describe('the exact state key on a prop-bearing level', () => {
     sim.frames = 1
     expect(stateKey(sim)).toBe(stateKey(atFrame(PROP_FREE, 0)))
   })
+
+  it('encodes a piston-carried y, which is off the 1/32 lattice', () => {
+    // A piston carries its rider PISTON_EXTEND_PX / PISTON_HALF_F = 48/60 = 4/5 px per frame, so after
+    // three carried frames Pip's y is x.4 — off the 1/32 lattice. Before the key moved to lcm(32,5) = 160
+    // the exact search threw on the first ride it generated, so it could not search a piston room at all.
+    const carried = atFrame(PISTON_GYM, 0)
+    carried.player.y = 143.2
+    expect(() => stateKey(carried)).not.toThrow()
+    expect(() => stateKey(carried, false)).not.toThrow()
+  })
+
+  it('still separates two carried states by phase under the sound key, and merges them blind', () => {
+    const a = atFrame(PISTON_GYM, 0)
+    a.player.y = 143.2
+    const b = atFrame(PISTON_GYM, 1)
+    b.player.y = 143.2
+    expect(stateKey(a)).not.toBe(stateKey(b))
+    expect(stateKey(a, false)).toBe(stateKey(b, false))
+  })
 })
 
 describe('PROP_PHASE_F', () => {

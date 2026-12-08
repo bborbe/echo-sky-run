@@ -13,7 +13,7 @@
  *
  * A frame-by-frame search over the exact state is intractable for a whole level. Measured on 1-1: the
  * exact state space inside a **500-frame** horizon already exceeds 3,000,000 states, because every
- * position on the 1/32 lattice crossed with every velocity, meter value and timer is a distinct state.
+ * position on the 1/160 lattice crossed with every velocity, meter value and timer is a distinct state.
  * So the two verdicts are produced by two different engines, each used only where it is sound:
  *
  * 1. **The foothold finder** (`findPath`) produces `reachable`. It searches over *footholds* — states
@@ -37,13 +37,19 @@
  * the live Echoes as `(x, y, life)` in insertion order (list order is load-bearing — `platformUnder`
  * clamps against the first platform under the box).
  *
- * Nothing is quantised. Every constant that feeds position integration is a dyadic rational with a
- * denominator of at most 32 (`DT = 1/60` and `EPS = 1e-9` are not, but neither enters a position:
- * `DT` is used only by the fixed-step loop and `EPS` only as a collision tolerance), so every
- * reachable position and velocity is exactly a multiple of 1/32;
- * the key encodes them as `Math.round(v * 32)` integers, which is lossless. A value off that lattice
+ * Nothing is quantised. Every constant that feeds the player's own position integration is a dyadic
+ * rational with a denominator of at most 32 (`DT = 1/60` and `EPS = 1e-9` are not, but neither enters
+ * a position: `DT` is used only by the fixed-step loop and `EPS` only as a collision tolerance), so a
+ * prop-free position and velocity is exactly a multiple of 1/32. A piston breaks the dyadic story: its
+ * head travels `PISTON_EXTEND_PX / PISTON_HALF_F = 48/60 = 4/5` px per frame, so a carried Pip's `y`
+ * is a multiple of 1/5 after any number of frames on the head — off the 1/32 lattice the key used to
+ * insist on, which made the exact search throw the moment it generated a ride (it could not search a
+ * piston room at all).
+ * The key therefore encodes on the joint **1/160** lattice (`lcm(32, 5)`): every 1/32 value is still
+ * exact (a multiple of 5/160), and every piston-carried `y` is exact. A value off *that* lattice
  * throws rather than being rounded — a silent round would merge two states whose collision outcomes
- * differ, which is the class of bug that produces a false verdict.
+ * differ, which is the class of bug that produces a false verdict. (A windmill tread's centre is
+ * `R·cos θ`, irrational, so a windmill ride still throws; no finite lattice encodes it.)
  *
  * `frames` is deliberately NOT in the key for a prop-free level: nothing else in the simulation reads
  * it, and including it would defeat deduplication entirely. A level that places a prop is the exception.
@@ -73,8 +79,14 @@ import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import { proveClimbSealed } from './climb-seal.ts'
 import { proveDoorSealed } from './door-seal.ts'
 
-/** The exact lattice every physics value lives on: denominator 32. */
-const LATTICE = 32
+/**
+ * The exact lattice every physics value lives on: denominator 160.
+ *
+ * `lcm(32, 5)` — the player's own integration is dyadic (1/32), and a piston's carry adds `4/5` px per
+ * frame, so a rider's `y` is a multiple of 1/5. 160 is the smallest denominator holding both. See the
+ * module comment: at 32 the exact search threw on every piston ride.
+ */
+const LATTICE = 160
 
 /**
  * The joint period of every prop cycle, in frames: `LCM(PISTON_CYCLE_F, WINDMILL_CYCLE_F)`.
@@ -178,7 +190,7 @@ export function stripEnemiesAndItems(rows: readonly string[]): readonly string[]
 }
 
 /**
- * Encode a value as an exact integer on the 1/32 lattice. Throws rather than rounding: a rounded
+ * Encode a value as an exact integer on the 1/160 lattice. Throws rather than rounding: a rounded
  * value would merge two states whose collision outcomes can differ.
  */
 function lattice(value: number, label: string): number {
@@ -186,7 +198,7 @@ function lattice(value: number, label: string): number {
   const rounded = Math.round(scaled)
   if (!Number.isFinite(scaled) || Math.abs(scaled - rounded) > 1e-6) {
     throw new Error(
-      `reachability: ${label}=${value} is off the 1/32 lattice (${scaled}); ` +
+      `reachability: ${label}=${value} is off the 1/160 lattice (${scaled}); ` +
         'the state key cannot encode it exactly, and rounding would merge distinct states',
     )
   }
@@ -214,7 +226,7 @@ export function stateKey(sim: SimState, includePropPhase = true): string {
       e.kind === 'gust-wing'
         ? // A Gust-Wing's y is exactly `baseY + sin(age · 2π / PERIOD) · AMPLITUDE`, and both
           // `age` and `baseY` are in the key, so y is derived and dropping it loses no information.
-          // Keying it directly would throw: the sine lands off the 1/32 lattice, which is what made
+          // Keying it directly would throw: the sine lands off the 1/160 lattice, which is what made
           // every level carrying a wing unsolvable.
           `${e.kind}:${lattice(e.x, 'enemy.x')}:${lattice(e.vx, 'enemy.vx')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}`
         : `${e.kind}:${lattice(e.x, 'enemy.x')}:${lattice(e.y, 'enemy.y')}:` +
