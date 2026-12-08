@@ -144,6 +144,13 @@ export interface EchoPlacement {
  *
  * So a level that places N Echoes reports N readings, and an Echo that expires before its own sequence
  * ends reports a zero margin — the failure the check exists to catch.
+ *
+ * **Which completion check M reads** is the level's own Echo-dependent sequence: the goal route when
+ * the spec declares the goal needs the Echo (`goalNeedsEcho`), otherwise a beat completion, whose
+ * inputs stop on the frame its target is reached (1-2's door-alcove: 65 → 135, 71 %). Preferring the
+ * goal unconditionally made 1-2 read its replayable goal completion (one Echo at 221, flag at 1809 —
+ * 0 %); preferring a beat unconditionally made 1-3, whose twelve Echoes climb to the goal, read 0 % on
+ * a beat that ends long before the climb. The two rules are complementary, so both are applied.
  */
 export function echoTimingMargin(
   map: ReturnType<typeof parseLevel>,
@@ -270,13 +277,21 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
   }
 
   // Check M: read one margin per Echo placement, each to the end of the sequence that placement
-  // serves (see `echoTimingMargin`). A single-Echo completion keeps its old placement → finish shape;
-  // a multi-Echo one lists every reading, so a stale first placement can no longer zero the level.
-  const withEchoCompletion = completions.find(
-    (completion) => echoTimingMargin(map, completion.inputs, completion.kind === 'goal').length > 0,
-  )
-  if (withEchoCompletion !== undefined) {
-    const placements = echoTimingMargin(map, withEchoCompletion.inputs, withEchoCompletion.kind === 'goal')
+  // serves (see `echoTimingMargin`), on the completion that carries the level's Echo-dependent
+  // sequence. That is the goal route when the spec declares the goal needs the Echo, otherwise a
+  // beat completion — whose inputs stop on its target's frame. A level with no matching completion
+  // falls back to any completion that places an Echo, so it stays readable rather than unverified.
+  const preferredKind: 'goal' | 'beat' = spec.goalNeedsEcho ? 'goal' : 'beat'
+  const measured = completions
+    .map((completion) => ({
+      completion,
+      placements: echoTimingMargin(map, completion.inputs, completion.kind === 'goal'),
+    }))
+    .filter((entry) => entry.placements.length > 0)
+  const chosen = measured.find((entry) => entry.completion.kind === preferredKind) ?? measured[0]
+  if (chosen !== undefined) {
+    const withEchoCompletion = chosen.completion
+    const placements = chosen.placements
     const worst = placements.reduce((a, b) => (a.margin <= b.margin ? a : b))
     const readings = placements
       .map((p) => `f${p.placeFrame}→f${p.endFrame} ${(p.margin * 100).toFixed(0)}%`)
