@@ -1,4 +1,4 @@
-.PHONY: install run test test-unit test-all build e2e shots solve level-check rate record train agent-verify agent-video
+.PHONY: install run test test-unit test-all build e2e shots solve level-check fun rate record train agent-verify agent-video
 
 node_modules: package.json package-lock.json
 	npm install
@@ -92,3 +92,10 @@ rate: node_modules
 	node --experimental-strip-types src/levels/rate-cli.ts $(LEVEL) \
 		$(if $(OUT),--out $(OUT)) $(if $(BASELINE),--baseline $(BASELINE)) $(if $(TARGET),--target $(TARGET)) \
 		$(if $(filter 0,$(SOLVER)),--no-solver) $(if $(filter 1,$(E2E)),--e2e-green) $(if $(HUMAN),--human $(HUMAN))
+
+# The per-section fun rubric: the Platformer Level Fun Rubric's five engagement signals for every
+# World 1 level, whole level and every section (src/toolkit/fun.ts measures). Prints only — three of
+# the four levels fail it today, and a FAIL is a finding for the improvement loop, not a broken build.
+# The same table is printed by `npm run build`, so every build's output carries the signals.
+fun: node_modules
+	node --experimental-strip-types src/toolkit/fun-cli.ts
