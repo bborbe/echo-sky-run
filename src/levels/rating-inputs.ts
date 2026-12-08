@@ -30,6 +30,7 @@ import { LEVEL_1_2_SPEC } from './level1-2.spec.ts'
 
 import { LEVEL_META as META_1_3, LEVEL_1_3_GROUND, LEVEL_1_3_SEGMENTS } from './level1-3.level.ts'
 import { LEVEL_1_3_PROFILE, runLevel13FastRoute } from './level1-3.route.ts'
+import { LEVEL_1_3_REPLAY } from './level1-3.replay.ts'
 import { LEVEL_1_3_SPEC } from './level1-3.spec.ts'
 import { inNiche, reachableNicheColumns } from './level1-3.niche.ts'
 
@@ -134,6 +135,17 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
     role: META_1_3.role,
     profile: LEVEL_1_3_PROFILE,
     spec: LEVEL_1_3_SPEC,
+    replay: {
+      rows: enemyFreeRows(LEVEL_1_3_PROFILE.rows),
+      inputs: decodeInputs(LEVEL_1_3_REPLAY.inputs),
+      frames: LEVEL_1_3_REPLAY.frames,
+      finishX: LEVEL_1_3_REPLAY.finish.x,
+      finishY: LEVEL_1_3_REPLAY.finish.y,
+      finishVx: LEVEL_1_3_REPLAY.finish.vx,
+      finishVy: LEVEL_1_3_REPLAY.finish.vy,
+      score: LEVEL_1_3_REPLAY.finish.score,
+      deaths: LEVEL_1_3_REPLAY.finish.deaths,
+    },
     echoProbes: [
       {
         source: 'secret-niche R1/R2 sweep (src/levels/level1-3.niche.ts — Small Pip, scripted launch × Echo offset)',
