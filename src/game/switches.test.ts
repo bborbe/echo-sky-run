@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createEchoField, ECHO_LIFE_F, tickEchoes } from '../echo/echo.ts'
 import { PLAYER_H, PLAYER_W } from '../physics/constants.ts'
-import { createDoor, createSwitch, createSwitchField, stepSwitches } from './switches.ts'
+import { createDoor, createSwitch, createSwitchField, echoHoldsSwitch, stepSwitches, switchPressed } from './switches.ts'
 
 const FLOOR_Y = 32
 
@@ -82,5 +82,20 @@ describe('Echo switch and door', () => {
 
     stepSwitches(field, playerAt(400), echoes.echoes)
     expect(field.doors[0].open).toBe(false)
+  })
+
+  it('reports only an Echo as holding the switch, not Pip standing on it', () => {
+    const echoField = createSwitchField()
+    echoField.switches.push(createSwitch(24, 32))
+
+    expect(echoHoldsSwitch(echoField, [])).toBe(false)
+    expect(echoHoldsSwitch(echoField, [echoOnSwitch()])).toBe(true)
+
+    // Pip alone presses the plate, so the door opens — but he holds nothing for check M, which is
+    // why `level-check` asks the Echo-only question.
+    const pipField = createSwitchField()
+    pipField.switches.push(createSwitch(24, FLOOR_Y - 16))
+    expect(switchPressed(pipField.switches[0], playerAt(24), [])).toBe(true)
+    expect(echoHoldsSwitch(pipField, [])).toBe(false)
   })
 })

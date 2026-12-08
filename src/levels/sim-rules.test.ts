@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+import { LEVEL_CATALOGUE } from './catalogue.ts'
+import { simRulesFor } from './sim-rules.ts'
+import { findTestRoom } from './test-rooms.ts'
+
+// The flag has to travel from a level module's metadata to the sim the browser builds. `main.ts` is a
+// DOM entry and cannot be imported by the node test suite, so the read lives in `simRulesFor` and this
+// file is the seam: it goes red the moment the helper stops consulting test rooms, which is exactly
+// the defect that would ship a static Echo in a room whose own flag says otherwise.
+
+describe('simRulesFor', () => {
+  it('turns the momentum Echo on for a test room that declares it', () => {
+    // The room really declares it — a helper returning `{ momentumEcho: true }` for every id would
+    // pass the line below without the flag existing at all.
+    expect(findTestRoom('test-momentum-echo')?.echoMomentum).toBe(true)
+    expect(simRulesFor('test-momentum-echo')).toEqual({ momentumEcho: true })
+  })
+
+  it('gives a test room that declares nothing no rules', () => {
+    expect(findTestRoom('test-echo-gym')?.echoMomentum).toBeUndefined()
+    expect(simRulesFor('test-echo-gym')).toEqual({})
+  })
+
+  it('gives every shipped level the static Echo world 1 plays', () => {
+    // DoD3 of the momentum task keeps the flag off on every world 1 level, and this is the code-level
+    // half of that check: the greps prove no level *declares* it, this proves none is *wired* with it.
+    for (const level of LEVEL_CATALOGUE) expect(simRulesFor(level.id)).toEqual({})
+  })
+
+  it('gives an unknown id no rules', () => {
+    expect(simRulesFor('no-such-level')).toEqual({})
+    expect(simRulesFor('test-momentum-echo-does-not-exist')).toEqual({})
+  })
+})

@@ -28,6 +28,7 @@ import { medalTimesFor } from './levels/medal-times.ts'
 import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
+import { simRulesFor } from './levels/sim-rules.ts'
 import { isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, nextLevelId, unlockSecretLevel } from './levels/map.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
@@ -497,7 +498,7 @@ function world1FixtureSprites(): readonly FixtureSprite[] {
 const fixtureSprites: readonly FixtureSprite[] = fixtureMode ? world1FixtureSprites() : []
 
 function newSim(): SimState {
-  const next = createSim(map, settings.assists)
+  const next = createSim(map, settings.assists, simRulesFor(currentLevel))
   if (spawnPoint !== null) {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
@@ -1420,6 +1421,11 @@ interface EchoSkyRunTestApi {
   openScreen(name: GameScreen): void
   step(input: Partial<SimInput>): ReturnType<typeof snapshot>
   state(): ReturnType<typeof snapshot>
+  /**
+   * The level's doors in level order, so a check can assert a door's own state rather than infer it
+   * from the aggregate `echo-door` cue, which is one count across every door in the level.
+   */
+  doors(): { x: number; w: number; open: boolean; latched: boolean; latches: boolean }[]
   /** The controls card, so the browser check asserts its labels and its dismissal. */
   controls(): { visible: boolean; pad: boolean; labels: string[] }
   showControls(): void
@@ -1605,6 +1611,14 @@ const api: EchoSkyRunTestApi = {
     return snapshot()
   },
   state: snapshot,
+  doors: () =>
+    sim.switches.doors.map((door) => ({
+      x: door.x,
+      w: door.w,
+      open: door.open,
+      latched: door.latched,
+      latches: door.latches,
+    })),
   controls: () => ({
     visible: controls.visible(),
     pad: controls.isPad(),
