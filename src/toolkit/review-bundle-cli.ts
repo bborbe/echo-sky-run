@@ -73,7 +73,7 @@ if (checkPath !== undefined) {
 
 const sha = arg('sha') ?? shortSha()
 const levelFile = resolve(arg('level-file', `src/levels/level${level}.level.ts`)!)
-const prompt = resolve(arg('prompt', 'prompts/perception-review.md')!)
+const prompt = resolve(arg('prompt', 'review/perception-review.md')!)
 const out = resolve(arg('out', 'artifacts/review')!, sha, level)
 
 const bundle = bundleFor(level, sha, timeline, levelFile, prompt)

@@ -1,4 +1,4 @@
-.PHONY: install run test test-unit test-all build e2e shots solve level-check fun rate record train agent-verify agent-video
+.PHONY: install run test test-unit test-all build e2e shots solve level-check fun rate record train agent-verify agent-video review review-check
 
 node_modules: package.json package-lock.json
 	npm install
@@ -106,7 +106,7 @@ fun: node_modules
 	node scripts/section-artifacts.mjs
 
 # Assemble a build's perception-review bundle: the strips and dead-time timelines `npm run build`
-# wrote, beside the level file and the checked-in prompt (prompts/perception-review.md), in one
+# wrote, beside the level file and the checked-in prompt (review/perception-review.md), in one
 # directory — artifacts/review/<sha>/<level>/. No model call: the bundle is the input, and a Claude
 # Code session feeds it to an image-capable reviewer, which is what keeps this step credential-free.
 # The SHA defaults to HEAD; pass SHA=<sha> to name the build explicitly.

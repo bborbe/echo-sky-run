@@ -70,7 +70,7 @@ describe('review bundle', () => {
       '4e1d719',
       TIMELINE,
       'src/levels/level1-1.level.ts',
-      'prompts/perception-review.md',
+      'review/perception-review.md',
     )
     expect(bundle.sections.map((s) => [s.index, s.fromCol, s.toCol])).toEqual([
       [0, 0, 10],
