@@ -17,12 +17,22 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { LEVEL_1_2_CEILING, LEVEL_1_2_COLS, LEVEL_1_2_DOOR_COL, LEVEL_1_2_LEDGE, LEVEL_1_2_PITS, LEVEL_1_2_ROWS, LEVEL_1_2_SWITCH_COL } from './level1-2.level.ts'
+import {
+  LEVEL_1_2_CEILING,
+  LEVEL_1_2_CHECKPOINT_COL,
+  LEVEL_1_2_COLS,
+  LEVEL_1_2_DOOR_COL,
+  LEVEL_1_2_EARLY_CHECKPOINT_COL,
+  LEVEL_1_2_LEDGE,
+  LEVEL_1_2_PITS,
+  LEVEL_1_2_ROWS,
+  LEVEL_1_2_SWITCH_COL,
+} from './level1-2.level.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { stepSwitches } from '../game/switches.ts'
+import { ECHO_LIFE_F, echoBoxAt } from '../echo/echo.ts'
 import { WINDUP_F, WINDUP_RANGE_PX } from '../game/enemies.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
-import { CHECKPOINT } from '../physics/tilemap.ts'
 import { runAutopilot, TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
 import { blindJumps, unseenFalls } from '../toolkit/blind-jump.ts'
 import { checkpointReport } from '../toolkit/checkpoints.ts'
@@ -48,6 +58,9 @@ const MAP = profileMap(LEVEL)
 
 /** 960×540 is the smallest viewport an agent drives, so it is the worst case for a blind landing. */
 const VIEW_W = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
+
+/** No input: the door tests hold Pip still and let the Echo age out. */
+const IDLE = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
 
 describe('level 1-2 passes the level toolkit', () => {
   it('is cleared by the autopilot on the populated level, with no deaths', () => {
@@ -187,6 +200,58 @@ describe('level 1-2 passes the level toolkit', () => {
     expect(sim.player.x + PLAYER_W, 'the player is past the door').toBeLessThanOrEqual(door.x)
   })
 
+  it('shuts the corridor door on the frame the Echo on the switch expires (SC2/SC5)', () => {
+    const sim = createSim(MAP)
+    const sw = sim.switches.switches.find((candidate) => candidate.x === LEVEL_1_2_SWITCH_COL * TILE)
+    const door = sim.switches.doors.find((candidate) => candidate.x === LEVEL_1_2_DOOR_COL * TILE)
+    expect(sw, 'the corridor switch').toBeDefined()
+    expect(door, 'the corridor door').toBeDefined()
+    if (sw === undefined || door === undefined) return
+
+    // The expiry twin of the `:145` case: that one stops the Echo by dropping it from the list a
+    // frame at a time, so it never reaches the transition a player meets. Here Pip stands beneath the
+    // lesson plate and jumps, leaving an Echo on it on the frame the Echo's 4 px foot box is in the
+    // plate's cell — the placement a player makes, driven through `stepSim`, not a hand-built overlap.
+    sim.player.x = LEVEL_1_2_SWITCH_COL * TILE + (TILE - PLAYER_W) / 2
+    sim.player.y = LEVEL_1_2_LEDGE.row * TILE - sim.player.h
+    stepSim(sim, IDLE)
+
+    const cell = { x: sw.x, y: sw.y, w: TILE, h: TILE }
+    let placed = false
+    for (let i = 0; i < 200 && !placed; i++) {
+      const box = echoBoxAt({ x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h })
+      const inWindow =
+        box.x + box.w > cell.x && box.x < cell.x + cell.w && box.y + box.h > cell.y && box.y < cell.y + cell.h
+      stepSim(sim, { ...IDLE, jump: true, jumpPressed: i === 0, echoPressed: inWindow && i > 0 })
+      placed = sim.field.echoes.length > 0
+      if (i > 5 && sim.player.grounded && !placed) break
+    }
+    expect(placed, 'the Echo is placed on the lesson plate').toBe(true)
+
+    // Walk Pip clear of the plate to the near side of the door — the spot a player stands in while the
+    // Echo holds the plate. Walking, not teleporting, keeps the approach on the real path; it also
+    // takes him out of the plate's cell, so only the Echo presses it from here on.
+    const nearSide = LEVEL_1_2_DOOR_COL * TILE - 3 * TILE
+    for (let f = 0; f < 120 && sim.player.x < nearSide; f++) stepSim(sim, { ...IDLE, right: true })
+    expect(sim.player.x + PLAYER_W, 'Pip is on the near side of the door').toBeLessThanOrEqual(door.x)
+    expect(sim.player.grounded, 'Pip has landed on the ledge').toBe(true)
+    expect(sim.field.echoes.length, 'the Echo is still alive').toBe(1)
+    expect(door.open, 'the door is open while the Echo holds the plate').toBe(true)
+
+    // Hold still and let the Echo age out. `stepSim` runs `tickEchoes` then `stepSwitches` in the same
+    // step, so the frame the Echo is dropped is the frame the door reads shut.
+    let expiredOn = -1
+    for (let f = 0; f < ECHO_LIFE_F + 10; f++) {
+      stepSim(sim, IDLE)
+      if (sim.field.echoes.length === 0) {
+        expiredOn = f
+        break
+      }
+    }
+    expect(expiredOn, 'the Echo expires within its life').toBeGreaterThanOrEqual(0)
+    expect(door.open, 'the door shuts on the frame the Echo expires').toBe(false)
+  })
+
   it('keeps the switch lesson off the running line', () => {
     // The ledge is above the floor the autopilot runs on, so a player who never climbs still
     // finishes, and a player who climbs meets the mechanic with nothing to fall from.
@@ -222,27 +287,29 @@ describe('level 1-2 passes the level toolkit', () => {
     }
   })
 
-  it('claims the midpoint checkpoint, so a death past it does not send Pip back to the spawn', () => {
+  it('claims both respawn points in order, so a death past either does not send Pip back to the spawn', () => {
     const sim = createSim(MAP)
     const spawn = findTile(MAP, SPAWN)
-    const cp = findTile(MAP, CHECKPOINT)
     expect(spawn).not.toBeNull()
-    expect(cp).not.toBeNull()
+    expect(sim.checkpoints).toHaveLength(2)
+    expect(sim.checkpoints[0].x).toBe(LEVEL_1_2_EARLY_CHECKPOINT_COL * TILE)
+    expect(sim.checkpoints[1].x).toBe(LEVEL_1_2_CHECKPOINT_COL * TILE)
 
-    // The claim is an overlap with the checkpoint tile, so standing Pip on it claims it.
-    sim.player.x = cp?.x ?? 0
-    sim.player.y = cp?.y ?? 0
-    stepSim(sim, {
-      left: false,
-      right: false,
-      jump: false,
-      jumpPressed: false,
-      sprint: false,
-      echoPressed: false,
-    })
-
-    expect(sim.respawn.x).toBe(cp?.x)
-    expect(sim.respawn.x).not.toBe(spawn?.x)
+    // The claim is an overlap with the checkpoint column, so standing Pip on it claims it.
+    for (const cp of sim.checkpoints) {
+      sim.player.x = cp.x
+      sim.player.y = cp.y
+      stepSim(sim, {
+        left: false,
+        right: false,
+        jump: false,
+        jumpPressed: false,
+        sprint: false,
+        echoPressed: false,
+      })
+      expect(sim.respawn.x).toBe(cp.x)
+      expect(sim.respawn.x).not.toBe(spawn?.x)
+    }
   })
 
   it('gives every attack at least 18 frames of wind-up', () => {

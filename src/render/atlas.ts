@@ -2,10 +2,10 @@
 
 import type { Animation } from './art/catalogue.ts'
 import { CLEAR, flipMask, maskSize, type Keys, type Mask } from './art/mask.ts'
-import { INK } from './art/palette.ts'
+import { INK, type Palette } from './art/palette.ts'
 
-/** Paint a mask into a fresh canvas of its own size. */
-export function paint(mask: Mask, keys: Keys): HTMLCanvasElement {
+/** Paint a mask into a fresh canvas of its own size, in the given level's palette. */
+export function paint(mask: Mask, keys: Keys, palette: Palette = INK): HTMLCanvasElement {
   const { w, h } = maskSize(mask)
   const canvas = document.createElement('canvas')
   canvas.width = w
@@ -17,7 +17,7 @@ export function paint(mask: Mask, keys: Keys): HTMLCanvasElement {
     for (let x = 0; x < w; x++) {
       const ch = row[x]
       if (ch === CLEAR) continue
-      ctx.fillStyle = INK[keys[ch]]
+      ctx.fillStyle = palette[keys[ch]]
       ctx.fillRect(x, y, 1, 1)
     }
   }
@@ -30,13 +30,13 @@ export interface Baked {
   readonly left: readonly HTMLCanvasElement[]
 }
 
-export function bake(frames: readonly Mask[], keys: Keys): Baked {
+export function bake(frames: readonly Mask[], keys: Keys, palette: Palette = INK): Baked {
   return {
-    right: frames.map((m) => paint(m, keys)),
-    left: frames.map((m) => paint(flipMask(m), keys)),
+    right: frames.map((m) => paint(m, keys, palette)),
+    left: frames.map((m) => paint(flipMask(m), keys, palette)),
   }
 }
 
-export function bakeAnimation(anim: Animation): Baked {
-  return bake(anim.frames, anim.keys)
+export function bakeAnimation(anim: Animation, palette: Palette = INK): Baked {
+  return bake(anim.frames, anim.keys, palette)
 }

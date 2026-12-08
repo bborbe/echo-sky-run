@@ -10,9 +10,9 @@
 
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import type { Assists } from '../game/assists.ts'
-import { CHASER_RANGE, GUST_WING_AMPLITUDE, GUST_WING_H } from '../game/enemies.ts'
-import { pistonExtension } from '../game/props.ts'
-import { PLAYER_W, TILE } from '../physics/constants.ts'
+import { CHASER_RANGE, GUST_WING_AMPLITUDE, GUST_WING_H, type Enemy } from '../game/enemies.ts'
+import { pistonBox, pistonDescending, WINDMILL_RADIUS } from '../game/props.ts'
+import { EPS, FRICTION, PLAYER_W, TILE } from '../physics/constants.ts'
 import { isSolid, tileAt } from '../physics/tilemap.ts'
 import { Camera, logicalViewWidth } from '../render/camera.ts'
 import { profileMap, requireEchoAnswer, type LevelToolkitProfile } from './level.ts'
@@ -77,6 +77,12 @@ export interface AutopilotOptions {
   readonly decoy?: boolean
   /** Whether a piston on the path makes the autopilot wait for the rod to rise. Defaults to `true`. */
   readonly waitForPiston?: boolean
+  /**
+   * A sink the run appends every per-frame input to. This is what turns the autopilot into a
+   * recorder: the golden replay is exactly the input stream the bot played, replayed through the
+   * same `stepSim`. Absent means nothing is recorded and the run allocates no array.
+   */
+  readonly record?: SimInput[]
 }
 
 /** The viewport the toolkit rates at, and the worst case: a smaller window shows less of the level. */
@@ -151,10 +157,14 @@ function enemyAhead(sim: SimState): boolean {
 const PISTON_LOOKAHEAD = 5 * TILE
 
 /**
- * A piston on the path ahead whose rod is too low to walk under. The rod travels up from the floor,
- * so a piston is passable only while it stands clear of Pip's body; waiting at its edge is what lets
- * the crush column sit on the critical path. The column is probed over its whole width rather than
- * its instantaneous box, because the decision has to be made before the rod comes down on him.
+ * A piston on the path ahead whose rod reaches down into Pip's own band. The rod travels up from the
+ * floor, so a piston is passable only while its body stands clear of him; waiting at its edge is what
+ * lets the crush column sit on the critical path. The column is probed over its whole width rather
+ * than its instantaneous box, because the decision has to be made before the rod comes down on him.
+ *
+ * The test is geometric, not a fixed extension threshold: a rod clipped by terrain (a ceiling a row
+ * above its cell) never reaches the old threshold and would stall the run at its edge forever, while
+ * a rod fully extended above Pip's head is walk-under even at a short stroke.
  */
 function pistonAhead(sim: SimState): boolean {
   const p = sim.player
@@ -163,42 +173,124 @@ function pistonAhead(sim: SimState): boolean {
   for (const prop of sim.props.props) {
     if (prop.kind !== 'piston') continue
     if (prop.x + prop.w <= near || prop.x >= far) continue
-    if (pistonExtension(prop, sim.frames) < TILE + 4) return true
+    // A rod whose head is in Pip's own band is a wait (it is solid or crushing until it clears).
+    if (pistonBox(prop, sim.frames).y + prop.h > p.y + EPS) return true
+    // A descending head also blocks him from below now (D5, reopened 2026-12-07): the rod's underside
+    // is solid only while it sinks, so walking in under a head on its way down is the floor crush. Wait
+    // out the descent; the rise stays passable, so the crossing goes in on the next rise.
+    if (pistonDescending(prop, sim.frames)) return true
+  }
+  return false
+}
+
+/** Where Pip stands to board a windmill: three tiles left of its hub, under the rising treads. */
+const BOARDING_OFFSET = 3 * TILE
+/** How close to the boarding spot counts as on it. */
+const BOARDING_SLACK = 4
+
+/**
+ * The windmill Pip is under and has yet to ride: he is on the ground below its hub, inside the
+ * wheel's reach. A wheel is a lift, so the answer to one is not "jump the wall behind it" but "stand
+ * under the rising side and hop until a tread takes you".
+ */
+function windmillToBoard(sim: SimState): { readonly standX: number } | null {
+  const p = sim.player
+  if (sim.riding >= 0) return null
+  for (const prop of sim.props.props) {
+    if (prop.kind !== 'windmill') continue
+    const hubX = prop.x + prop.w / 2
+    const hubY = prop.y + prop.h / 2
+    if (p.y + p.h <= hubY) continue
+    if (p.x + PLAYER_W < hubX - WINDMILL_RADIUS - 2 * TILE || p.x > hubX + TILE) continue
+    return { standX: hubX - BOARDING_OFFSET }
+  }
+  return null
+}
+
+/**
+ * The windmill Pip is riding or flying above: its hub, when he is inside the wheel's span and his
+ * feet are above the hub. A rider dismounts near the crest, and the Echo above a wheel waits for the
+ * jump's apex — a placement by x alone would spend it on the take-off, because a dismount climbs
+ * straight up the wall and barely moves along x.
+ */
+function windmillAbove(sim: SimState): { readonly hubX: number; readonly hubY: number } | null {
+  const p = sim.player
+  for (const prop of sim.props.props) {
+    if (prop.kind !== 'windmill') continue
+    const hubX = prop.x + prop.w / 2
+    const hubY = prop.y + prop.h / 2
+    if (p.y + p.h > hubY) continue
+    if (p.x + PLAYER_W < hubX - WINDMILL_RADIUS - TILE || p.x > hubX + WINDMILL_RADIUS + TILE) continue
+    return { hubX, hubY }
+  }
+  return null
+}
+
+/** How close to the crest a rider's feet come before he jumps off the tread. */
+const DISMOUNT_SLACK = 12
+
+/**
+ * How far above Pip's own top edge a Chaser-Bot may sit and still count as on his tail. A bot half
+ * a body-height above can still drop onto him as he lands; a bot on a shelf above the lane cannot.
+ * The downward direction is deliberately unbounded: while Pip is airborne the bot on the floor below
+ * is still closing on him, which is the decoy the Echo is placed for.
+ */
+const CHASER_LANE_TOLERANCE = TILE / 2
+
+/**
+ * A solid tile between Pip and the bot, at the bot's own walking band. A Chaser-Bot moves
+ * horizontally only (`enemies.ts` steers `vx` alone), so a wall between them is a pocket Pip can
+ * never be caught in — the caged decoy-intro bot is the case this exists for.
+ */
+function walledOff(sim: SimState, enemy: Enemy): boolean {
+  const firstRow = Math.floor(enemy.y / TILE)
+  const lastRow = Math.floor((enemy.y + enemy.h - 1) / TILE)
+  const firstCol = Math.floor((enemy.x + enemy.w) / TILE)
+  const lastCol = Math.floor((sim.player.x - 1) / TILE)
+  for (let row = firstRow; row <= lastRow; row++) {
+    for (let col = firstCol; col <= lastCol; col++) {
+      if (isSolid(tileAt(sim.map, col, row))) return true
+    }
   }
   return false
 }
 
 /**
- * How far off Pip's own body band a Chaser-Bot may sit and still count as on his tail. A bot one
- * body-height above can still drop onto him; two body-heights above cannot reach the Echo at his
- * feet, so x alone would place the Echo early and waste it.
+ * A Chaser-Bot close behind Pip and in a lane it can actually reach. The Echo is placed at Pip's
+ * feet, so an Echo left behind him is the nearer target and the bot parks on it — which is the
+ * decoy: it stops chasing and Pip runs on. Two checks are load-bearing beyond the x gap, because
+ * `chaserTarget` steers by Euclidean distance and would otherwise read any bot behind on x as a
+ * tail: the bot must not sit above Pip's body band vertically, and no wall may separate them
+ * horizontally. A caged bot on a shelf fails one or both.
  */
-const CHASER_LANE_TOLERANCE = TILE / 2
-
-/**
- * A Chaser-Bot close behind Pip and in his lane. The Echo is placed at Pip's feet, so an Echo left
- * behind him is the nearer target and the bot parks on it — which is the decoy: it stops chasing and
- * Pip runs on. The vertical check is load-bearing: `chaserTarget` steers by Euclidean distance, so a
- * bot on a ledge above reads as behind on x alone and the Echo is spent where the bot never goes.
- */
-function chaserBehind(sim: SimState): boolean {
+export function chaserBehind(sim: SimState): boolean {
   const p = sim.player
   for (const enemy of sim.enemies.enemies) {
     if (enemy.kind !== 'chaser-bot' || enemy.dead || enemy.mode === 'carried') continue
     const gap = p.x - enemy.x
     if (!(gap > 0 && gap <= CHASER_RANGE)) continue
-    // A bot at or below Pip's own top edge is a tail: while Pip is airborne the bot on the floor is
-    // still closing on him. A bot on a ledge above is not — `chaserTarget` steers by Euclidean
-    // distance, so x alone reads it as behind and spends the Echo where the bot never goes.
-    if (enemy.y >= p.y - CHASER_LANE_TOLERANCE) return true
+    // Vertical: a bot on a ledge above reads as behind on x alone and would spend the Echo where the
+    // bot never goes. Below Pip is left unbounded — the floor bot under an airborne Pip is the
+    // decoy the Echo exists for.
+    if (enemy.y < p.y - CHASER_LANE_TOLERANCE) continue
+    // Lane: a solid wall between them is a pocket Pip can never be caught in.
+    if (walledOff(sim, enemy)) continue
+    return true
   }
   return false
 }
 
 /** One step's decision, and the Echo bookkeeping that moves with it. */
 export interface AutopilotDecision {
-  /** Hold right. False only while waiting out a piston on the path. */
+  /** Hold right. False while waiting out a piston on the path, or riding or boarding a windmill. */
   readonly right: boolean
+  /** Hold left. True only while walking back to a windmill's boarding spot. */
+  readonly left: boolean
+  /**
+   * Hold the jump key. True everywhere but at a windmill, where it is held only while rising: a
+   * landing on a one-way top with jump still held jumps again, which would bounce him off the tread.
+   */
+  readonly jump: boolean
   readonly jumpPressed: boolean
   readonly echoPressed: boolean
   /** Why the Echo was placed this step: a declared placement spot, a decoy, or not at all. */
@@ -233,16 +325,37 @@ export function autopilotDecision(
   const waitAllowed = behaviour.waitForPiston ?? true
   // A piston on the path is a wait, not a jump: it is solid or crushing until the rod is clear.
   const waiting = waitAllowed && p.grounded && pistonAhead(sim)
-  const jumpPressed = !waiting && p.grounded && (lipMissingAhead(sim) || wallAhead(sim) || enemyAhead(sim))
+  // A windmill is ridden, not jumped: stand still on a tread, and under the wheel walk to the
+  // boarding spot and hop until a tread takes him. A hop that misses lands where it started.
+  const mill = windmillToBoard(sim)
+  const riding = sim.riding >= 0
+  // Where he will stop if he lets go now, so he walks to the spot and coasts onto it without hunting.
+  const coast = (Math.sign(p.vx) * p.vx * p.vx) / (2 * FRICTION)
+  const offSpot = mill === null ? 0 : p.x + coast - mill.standX
+  const onSpot = mill !== null && Math.abs(offSpot) <= BOARDING_SLACK
+  const hop = onSpot && p.grounded && p.vx === 0
+  // Near the crest a rider jumps off the tread: where the rim stands above the wheel, the crest is the
+  // highest take-off the lift offers, and the Echo carries him the rest of the way.
+  const above = windmillAbove(sim)
+  const dismount = riding && above !== null && p.y + p.h <= above.hubY - WINDMILL_RADIUS + DISMOUNT_SLACK
+  const routeJump = mill === null && !riding && (lipMissingAhead(sim) || wallAhead(sim) || enemyAhead(sim))
+  const jumpPressed = !waiting && p.grounded && (routeJump || hop || dismount)
+  const right = !waiting && !riding && (mill === null || (p.grounded && offSpot < -BOARDING_SLACK))
+  const left = mill !== null && p.grounded && offSpot > BOARDING_SLACK
   // The Echo is placed mid-air. Either the profile says where, or a Chaser-Bot is on Pip's tail and
   // the Echo left at his feet becomes the nearer target that holds it.
-  const atSpot = echoAtX !== null && p.x >= echoAtX
+  // No Echo while still boarding a wheel; above one, only at the top of a jump that peaks higher than
+  // the wheel's crest — a dismount does, a boarding hop (even a sprint hop) does not.
+  const atApexOverCrest =
+    above !== null && !p.grounded && p.vy >= 0 && p.y + p.h <= above.hubY - WINDMILL_RADIUS
+  const atSpot = echoAtX !== null && p.x >= echoAtX && mill === null && (above === null || atApexOverCrest)
   const decoy = decoyAllowed && chaserBehind(sim)
   const wantEcho = !echoUsed && !p.grounded && sim.field.airCharges > 0 && (atSpot || decoy)
   // A declared spot outranks the decoy: the placement list is the level's answer, and the decoy is a
   // fallback that must not consume a slot.
   const echoReason: 'spot' | 'decoy' | null = wantEcho ? (atSpot ? 'spot' : 'decoy') : null
-  return { right: !waiting, jumpPressed, echoPressed: wantEcho, echoReason, echoUsed: echoUsed || wantEcho }
+  const jump = (mill === null && !riding) || p.vy < 0 || jumpPressed
+  return { right, left, jump, jumpPressed, echoPressed: wantEcho, echoReason, echoUsed: echoUsed || wantEcho }
 }
 
 /**
@@ -253,7 +366,7 @@ export function autopilotDecision(
  * The placements a run will make, in order: an explicit `options.echoAtX` wins, then the profile's
  * per-speed list for this run's speed, then its single `echoAtX`. An empty list places no Echo.
  */
-function resolveEchoPlacements(
+export function resolveEchoPlacements(
   profile: LevelToolkitProfile,
   options: AutopilotOptions,
   sprint: boolean,
@@ -302,7 +415,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
     // The view the player is looking at as he decides, which is the view a jump is made from. `p.vx`
     // is passed so the camera applies its look-ahead exactly as the game's renderer does — the
     // blind-jump check has to measure the view the player actually has, not a narrower one.
-    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx)
+    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, p.grounded)
 
     const nextEchoAtX = placementIndex < echoPlacements.length ? echoPlacements[placementIndex] : null
     const decision = autopilotDecision(sim, nextEchoAtX, echoUsed, behaviour)
@@ -325,13 +438,14 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
     const viewTop = camera.y
 
     const input: SimInput = {
-      left: false,
+      left: decision.left,
       right: decision.right,
-      jump: true,
+      jump: decision.jump,
       jumpPressed,
       sprint: sprintPlan === null ? sprint : sprintPlan(p.x),
       echoPressed: wantEcho,
     }
+    options.record?.push(input)
     stepSim(sim, input)
 
     if (sim.field.echoes.length > previousEchoes) echoesPlaced += 1

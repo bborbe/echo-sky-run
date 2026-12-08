@@ -17,10 +17,13 @@ import { describe, expect, it } from 'vitest'
 import {
   LEVEL_1_3_CHECKPOINT_COL,
   LEVEL_1_3_COLS,
+  LEVEL_1_3_ECHO_PLACEMENTS,
   LEVEL_1_3_ECHO_X,
   LEVEL_1_3_GROUND,
+  LEVEL_1_3_LIFT_CHECKPOINT_COL,
   LEVEL_1_3_NICHE,
   LEVEL_1_3_PATH_PX,
+  LEVEL_1_3_RIM_CHECKPOINT_COL,
   LEVEL_1_3_SECRET_COL,
   LEVEL_1_3_SECRET_ROW,
   LEVEL_1_3_TOP_ROW,
@@ -34,7 +37,7 @@ import {
   JUMP_V,
   JUMP_V_SPRINT,
   METER_MAX,
-  PLAYER_H,
+  SUPER_H,
   PLAYER_W,
   RUN_MAX,
   SMALL_H,
@@ -43,8 +46,9 @@ import {
   WALK_MAX,
 } from '../physics/constants.ts'
 import { createPlayer, stepPlayer } from '../physics/player.ts'
-import { CHECKPOINT, findTile, GOAL, GUST_WING, SPAWN, SECRET_SWITCH, tileAt } from '../physics/tilemap.ts'
-import { runAutopilot, autopilotDecision, TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
+import { CHECKPOINT, findTile, GUST_WING, SPAWN, SECRET_SWITCH, tileAt } from '../physics/tilemap.ts'
+import { runAutopilot, TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
+import { level13EchoCursor } from './level1-3.route.ts'
 import { blindJumps, unseenFalls } from '../toolkit/blind-jump.ts'
 import { checkpointReport } from '../toolkit/checkpoints.ts'
 import { Camera, logicalViewWidth, VIEW_H } from '../render/camera.ts'
@@ -55,9 +59,9 @@ import { mapNodes, SECRET_LEVEL_ID, unlockSecretLevel } from './map.ts'
 const LEVEL: LevelToolkitProfile = {
   id: '1-3',
   rows: LEVEL_ROWS,
-  // The first lift is the main path's one mandatory Echo: an 8-tile rise from the step at col 55,
-  // placed over the pit at the height the second hop needs.
+  // The main path's three mandatory Echoes: the first lift, the bridge, the mill.
   echoAtX: LEVEL_1_3_ECHO_X,
+  echoPlacements: LEVEL_1_3_ECHO_PLACEMENTS,
 }
 
 const MAP = profileMap(LEVEL)
@@ -198,14 +202,13 @@ function runWithJumpDelay(delayF: number): { won: boolean; deaths: number; frame
   const worldH = MAP.rows * TILE
   let wasTrigger = false
   let pending = 0
-  // The first lift is mandatory on the main path, so the jitter proxy has to place its Echo too.
-  let echoUsed = false
+  // The main path needs three Echoes, so the jitter proxy places them in order too.
+  const cursor = level13EchoCursor(LEVEL_1_3_ECHO_PLACEMENTS.sprint)
 
   for (let frame = 0; frame < 4000; frame++) {
     const p = sim.player
     camera.update(p.x, p.y, p.h, worldW, worldH)
-    const decision = autopilotDecision(sim, LEVEL_1_3_ECHO_X, echoUsed)
-    echoUsed = decision.echoUsed
+    const decision = cursor.decide(sim)
 
     let jumpPressed = false
     if (decision.jumpPressed && !wasTrigger) {
@@ -218,7 +221,14 @@ function runWithJumpDelay(delayF: number): { won: boolean; deaths: number; frame
       if (pending === 0) jumpPressed = true
     }
 
-    stepSim(sim, { left: false, right: true, jump: true, jumpPressed, sprint: true, echoPressed: decision.echoPressed })
+    stepSim(sim, {
+      left: decision.left,
+      right: decision.right,
+      jump: decision.jump,
+      jumpPressed,
+      sprint: true,
+      echoPressed: decision.echoPressed,
+    })
     if (sim.goalReached) return { won: true, deaths: sim.deaths, frames: frame + 1 }
     if (sim.deaths > 0) return { won: false, deaths: sim.deaths, frames: frame + 1 }
   }
@@ -326,51 +336,56 @@ describe('level 1-3 passes the level toolkit', () => {
     }
   })
 
-  it('carries exactly one checkpoint, at the midpoint of the climb', () => {
+  it('carries three checkpoints, and the balcony flag is the midpoint one that grants Super', () => {
     let count = 0
     for (let row = 0; row < MAP.rows; row++) {
       for (let col = 0; col < MAP.cols; col++) if (tileAt(MAP, col, row) === CHECKPOINT) count += 1
     }
-    // The engine reads only the first 'C' (`sim.ts` `findTile`), so a second is silently ignored —
-    // which is exactly why a second must never be written.
-    expect(count).toBe(1)
-    const cp = findTile(MAP, CHECKPOINT)
-    expect(cp?.x).toBe(LEVEL_1_3_CHECKPOINT_COL * TILE)
-    // The midpoint of the walked path, within a terrace of it.
-    const spawn = findTile(MAP, SPAWN)
-    const goal = findTile(MAP, GOAL)
-    expect(cp?.x).toBeGreaterThan((spawn?.x ?? 0) + 0.4 * ((goal?.x ?? 0) - (spawn?.x ?? 0)))
-    expect(cp?.x).toBeLessThan((spawn?.x ?? 0) + 0.6 * ((goal?.x ?? 0) - (spawn?.x ?? 0)))
+    // The engine honours every 'C' (`sim.ts` `findTiles`, claim order by x), so the count is the
+    // level's real respawn count: the lift approach, the balcony, and the summit rim — the three
+    // gaps the guide's 30 s checkpoint rule needs on this 82 s climb.
+    expect(count).toBe(3)
+    const sim = createSim(MAP)
+    expect(sim.checkpoints.map((cp) => cp.x)).toEqual([
+      LEVEL_1_3_LIFT_CHECKPOINT_COL * TILE,
+      LEVEL_1_3_CHECKPOINT_COL * TILE,
+      LEVEL_1_3_RIM_CHECKPOINT_COL * TILE,
+    ])
+    // Only the midpoint flag grants Super: the first checkpoint at or past the level's middle. The
+    // two extra respawns sit either side of it and must not take the grant away.
+    expect(sim.superCheckpoint?.x).toBe(LEVEL_1_3_CHECKPOINT_COL * TILE)
   })
 
-  it('claims the midpoint checkpoint, so a death past it does not send Pip back to the spawn', () => {
+  it('claims every respawn point in order, so a death past one does not send Pip back to the spawn', () => {
     const sim = createSim(MAP)
     const spawn = findTile(MAP, SPAWN)
-    const cp = findTile(MAP, CHECKPOINT)
     expect(spawn).not.toBeNull()
-    expect(cp).not.toBeNull()
 
-    sim.player.x = cp?.x ?? 0
-    sim.player.y = cp?.y ?? 0
-    stepSim(sim, IDLE)
+    for (const cp of sim.checkpoints) {
+      sim.player.x = cp.x
+      sim.player.y = cp.y
+      stepSim(sim, IDLE)
 
-    expect(sim.respawn.x).toBe(cp?.x)
-    expect(sim.respawn.x).not.toBe(spawn?.x)
+      expect(sim.respawn.x).toBe(cp.x)
+      expect(sim.respawn.x).not.toBe(spawn?.x)
+    }
   })
 
-  it('puts the secret switch in a slot wider than the Echo and no taller than Pip', () => {
-    // The slot is the one-tile-tall niche: the ledge below and the roof above leave one row of
-    // clearance. Four times the Echo's 4 px platform, and no taller than Pip's 16 px body.
-    const slotH = (LEVEL_1_3_NICHE.ledgeRow - (LEVEL_1_3_NICHE.ledgeRow - 2) - 1) * TILE
-    expect(slotH).toBe(TILE)
+  it('puts the secret switch in a slot wider than the Echo and tall enough for Super Pip', () => {
+    // The slot is the two-tile-tall niche: the ledge below and the roof above leave two rows of
+    // clearance. Taller than the Echo's 4 px platform, and tall enough for the 26 px Super Pip the
+    // checkpoint makes — a one-tile slot shut him out of the secret.
+    const slotH = (LEVEL_1_3_NICHE.ledgeRow - (LEVEL_1_3_NICHE.ledgeRow - 3) - 1) * TILE
+    expect(slotH).toBe(2 * TILE)
     expect(slotH).toBeGreaterThan(ECHO_H)
-    expect(slotH).toBeLessThanOrEqual(PLAYER_H)
+    expect(slotH).toBeGreaterThanOrEqual(SUPER_H)
 
     // The niche is a sealed slot except its mouth: the ledge and the roof span the same columns, and
     // the row between them is open only where the level wrote it.
     for (let col = LEVEL_1_3_NICHE.firstCol; col <= LEVEL_1_3_NICHE.lastCol; col++) {
       expect(tileAt(MAP, col, LEVEL_1_3_NICHE.ledgeRow)).toBe('#')
-      expect(tileAt(MAP, col, LEVEL_1_3_NICHE.ledgeRow - 2)).toBe('#')
+      expect(tileAt(MAP, col, LEVEL_1_3_NICHE.ledgeRow - 3)).toBe('#')
+      expect(tileAt(MAP, col, LEVEL_1_3_NICHE.ledgeRow - 2)).not.toBe('#')
       expect(tileAt(MAP, col, LEVEL_1_3_NICHE.ledgeRow - 1)).not.toBe('#')
     }
     expect(tileAt(MAP, LEVEL_1_3_SECRET_COL, LEVEL_1_3_SECRET_ROW)).toBe(SECRET_SWITCH)

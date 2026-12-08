@@ -1,12 +1,19 @@
 import type { SimInput } from '../game/sim.ts'
 
 /**
- * A recorded run is stored as run-length-encoded input, one 5-bit code per frame. The bits are
+ * A recorded run is stored as run-length-encoded input, one 6-bit code per frame. The bits are
  * stable and are part of the fixture format — changing them invalidates every recorded replay.
+ * `left` was added last (bit 32): every earlier fixture encodes codes below it, so they decode
+ * unchanged, and a run that walks left — a windmill boarding step — is no longer silently dropped.
+ *
+ * The alphabet carries all 64 codes the six bits can express. The first 32 symbols are unchanged
+ * from the original table, so every fixture recorded before `left` existed still decodes; the
+ * upper 32 exist because a code with bit 32 set has no symbol in a 32-symbol table and the encoder
+ * would otherwise write `undefined` into the fixture.
  */
-const BITS = { right: 1, jump: 2, jumpPressed: 4, sprint: 8, echoPressed: 16 } as const
+const BITS = { right: 1, jump: 2, jumpPressed: 4, sprint: 8, echoPressed: 16, left: 32 } as const
 
-const ALPHABET = '0123456789abcdefghijklmnopqrstuv'
+const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ+-'
 
 function code(input: SimInput): number {
   return (
@@ -14,13 +21,14 @@ function code(input: SimInput): number {
     (input.jump ? BITS.jump : 0) |
     (input.jumpPressed ? BITS.jumpPressed : 0) |
     (input.sprint ? BITS.sprint : 0) |
-    (input.echoPressed ? BITS.echoPressed : 0)
+    (input.echoPressed ? BITS.echoPressed : 0) |
+    (input.left ? BITS.left : 0)
   )
 }
 
 function fromCode(value: number): SimInput {
   return {
-    left: false,
+    left: (value & BITS.left) !== 0,
     right: (value & BITS.right) !== 0,
     jump: (value & BITS.jump) !== 0,
     jumpPressed: (value & BITS.jumpPressed) !== 0,

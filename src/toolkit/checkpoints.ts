@@ -5,8 +5,8 @@
  * them, and a respawn that puts the player back in control within 300 ms (18 frames at 60 Hz). Both
  * are measured, not asserted:
  *
- *   - the gap is the walked distance between consecutive respawn points (spawn, the midpoint
- *     checkpoint, the goal) on the guide's own time base — path pixels ÷ (`WALK_MAX` × 60), marked
+ *   - the gap is the walked distance between consecutive respawn points (spawn, every checkpoint,
+ *     the goal) on the guide's own time base — path pixels ÷ (`WALK_MAX` × 60), marked
  *     `est.`. The path is the autopilot's route, summed frame by frame, so a climb adds its rises
  *     instead of reading as a flat run — a map-only floor walk silently flattens every terrace above
  *     the spawn row;
@@ -21,8 +21,8 @@
 
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { PLAYER_W, TILE, WALK_MAX } from '../physics/constants.ts'
-import { CHECKPOINT, findTile, GOAL, SPAWN, type TileMap } from '../physics/tilemap.ts'
-import { autopilotDecision } from './autopilot.ts'
+import { CHECKPOINT, findTile, findTiles, GOAL, SPAWN, type TileMap } from '../physics/tilemap.ts'
+import { autopilotDecision, resolveEchoPlacements } from './autopilot.ts'
 import { profileMap, requireEchoAnswer, type LevelToolkitProfile } from './level.ts'
 
 /** The guide's gate: no stretch of play longer than this between respawn points. */
@@ -64,16 +64,30 @@ const IDLE: SimInput = {
   echoPressed: false,
 }
 
-/** The respawn points a level has, in level order: spawn, the checkpoint (if any), the goal. */
+/**
+ * The respawn points a level has, in level order: spawn, every checkpoint ahead of it, the goal. The
+ * engine claims checkpoints in that order (`src/game/sim.ts`), so a level with several gets one gap
+ * per pair.
+ *
+ * A flag at or behind the spawn column is not a respawn point: the claim only arms the *next* flag,
+ * and the run starts to the right of it, so it can never be claimed and counting it would split a gap
+ * with a point the player never respawns at.
+ */
 export function respawnCols(map: TileMap): number[] {
   const cols: number[] = []
-  for (const tile of [SPAWN, CHECKPOINT, GOAL]) {
+  const spawn = findTile(map, SPAWN)
+  const spawnCol = spawn === null ? Number.NEGATIVE_INFINITY : Math.floor(spawn.x / TILE)
+  for (const tile of [SPAWN, GOAL]) {
     const found = findTile(map, tile)
     if (found !== null) cols.push(Math.floor(found.x / TILE))
   }
-  // `findTile` returns the first tile of each kind, which for these three is the only one the engine
-  // honours. Sorting keeps level order when a level writes its checkpoint before the spawn column.
-  return cols.sort((a, b) => a - b)
+  for (const checkpoint of findTiles(map, CHECKPOINT)) {
+    const col = Math.floor(checkpoint.x / TILE)
+    if (col > spawnCol) cols.push(col)
+  }
+  // `findTile` returns the first tile of each kind. Sorting keeps level order when a level writes a
+  // checkpoint before the spawn column, and the set drops a duplicate column.
+  return [...new Set(cols)].sort((a, b) => a - b)
 }
 
 /** The autopilot's route, with the cumulative walked distance at each respawn column. */
@@ -94,6 +108,10 @@ function route(profile: LevelToolkitProfile, cols: readonly number[]): Route {
   const distanceAtCol: number[] = []
   let next = 0
   let cumulative = 0
+  // The route sprints, so it offers the profile's sprint placements in order, exactly as
+  // `runAutopilot` does — a level that needs more than one Echo would otherwise stall at the second.
+  const placements = resolveEchoPlacements(profile, {}, true)
+  let placementIndex = 0
   let echoUsed = false
   let prevX = sim.player.x
   let prevY = sim.player.y
@@ -105,12 +123,18 @@ function route(profile: LevelToolkitProfile, cols: readonly number[]): Route {
   }
 
   for (let frame = 0; frame < MAX_ROUTE_FRAMES; frame++) {
-    const decision = autopilotDecision(sim, profile.echoAtX, echoUsed)
-    echoUsed = decision.echoUsed
+    const nextEchoAtX = placementIndex < placements.length ? placements[placementIndex] : null
+    const decision = autopilotDecision(sim, nextEchoAtX, echoUsed)
+    if (decision.echoReason === 'spot' && nextEchoAtX !== null) {
+      placementIndex += 1
+      echoUsed = placementIndex >= placements.length
+    } else {
+      echoUsed = decision.echoUsed
+    }
     stepSim(sim, {
-      left: false,
+      left: decision.left,
       right: decision.right,
-      jump: true,
+      jump: decision.jump,
       jumpPressed: decision.jumpPressed,
       sprint: true,
       echoPressed: decision.echoPressed,
@@ -175,9 +199,24 @@ export function checkpointGaps(profile: LevelToolkitProfile): {
  * Frames from a death to the first frame the player can move. The respawn is verified before the
  * count: a pit death that failed to respawn leaves Pip falling, and counting his next frame of
  * drift as "control" is exactly the vacuous pass this check exists to prevent.
+ *
+ * `at` names the respawn point to test. Without it the measurement is the level start; with a
+ * checkpoint the run claims it first (standing on its column, exactly as the engine does), so a flag
+ * boxed into a solid pocket reads `Infinity` instead of borrowing the spawn's clean respawn.
  */
-export function respawnToControlFrames(map: TileMap): number {
+export function respawnToControlFrames(map: TileMap, at?: { readonly x: number; readonly y: number }): number {
   const sim = createSim(map)
+  if (at !== undefined) {
+    // Claim the flags in level order, up to and including the one under test: the engine only arms
+    // the next flag, so standing on a later one alone would claim nothing.
+    for (const checkpoint of sim.checkpoints) {
+      if (checkpoint.x > at.x) break
+      sim.player.x = checkpoint.x
+      sim.player.y = checkpoint.y
+      stepSim(sim, IDLE)
+    }
+    if (sim.respawn.x !== at.x || sim.respawn.y !== at.y) return Number.POSITIVE_INFINITY
+  }
   const deathsBefore = sim.deaths
   // A pit death: below the world's bottom edge, the same rule `stepSim` uses.
   sim.player.y = map.rows * TILE + 80
@@ -196,10 +235,19 @@ export function respawnToControlFrames(map: TileMap): number {
   return Number.POSITIVE_INFINITY
 }
 
-/** The whole check: gaps plus respawn-to-control, and the verdict both produce together. */
+/**
+ * The whole check: gaps plus respawn-to-control at every respawn point, and the verdict both produce
+ * together. The control figure is the worst point — a single trapped respawn fails the check even
+ * when the level start is clean.
+ */
 export function checkpointReport(profile: LevelToolkitProfile): CheckpointReport {
   const { gaps, applicable } = checkpointGaps(profile)
-  const respawnToControl = respawnToControlFrames(profileMap(profile))
+  const map = profileMap(profile)
+  const spawn = findTile(map, SPAWN)
+  const points = [spawn, ...findTiles(map, CHECKPOINT)].filter(
+    (cell): cell is { x: number; y: number } => cell !== null,
+  )
+  const respawnToControl = Math.max(...points.map((point) => respawnToControlFrames(map, point)))
   return {
     gaps,
     respawnToControlFrames: respawnToControl,

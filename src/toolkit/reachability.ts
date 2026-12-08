@@ -13,7 +13,7 @@
  *
  * A frame-by-frame search over the exact state is intractable for a whole level. Measured on 1-1: the
  * exact state space inside a **500-frame** horizon already exceeds 3,000,000 states, because every
- * position on the 1/32 lattice crossed with every velocity, meter value and timer is a distinct state.
+ * position on the 1/160 lattice crossed with every velocity, meter value and timer is a distinct state.
  * So the two verdicts are produced by two different engines, each used only where it is sound:
  *
  * 1. **The foothold finder** (`findPath`) produces `reachable`. It searches over *footholds* — states
@@ -37,17 +37,29 @@
  * the live Echoes as `(x, y, life)` in insertion order (list order is load-bearing — `platformUnder`
  * clamps against the first platform under the box).
  *
- * Nothing is quantised. Every constant that feeds position integration is a dyadic rational with a
- * denominator of at most 32 (`DT = 1/60` and `EPS = 1e-9` are not, but neither enters a position:
- * `DT` is used only by the fixed-step loop and `EPS` only as a collision tolerance), so every
- * reachable position and velocity is exactly a multiple of 1/32;
- * the key encodes them as `Math.round(v * 32)` integers, which is lossless. A value off that lattice
+ * Nothing is quantised. Every constant that feeds the player's own position integration is a dyadic
+ * rational with a denominator of at most 32 (`DT = 1/60` and `EPS = 1e-9` are not, but neither enters
+ * a position: `DT` is used only by the fixed-step loop and `EPS` only as a collision tolerance), so a
+ * prop-free position and velocity is exactly a multiple of 1/32. A piston breaks the dyadic story: its
+ * head travels `PISTON_EXTEND_PX / PISTON_HALF_F = 48/60 = 4/5` px per frame, so a carried Pip's `y`
+ * is a multiple of 1/5 after any number of frames on the head — off the 1/32 lattice the key used to
+ * insist on, which made the exact search throw the moment it generated a ride (it could not search a
+ * piston room at all).
+ * The key therefore encodes on the joint **1/160** lattice (`lcm(32, 5)`): every 1/32 value is still
+ * exact (a multiple of 5/160), and every piston-carried `y` is exact. A value off *that* lattice
  * throws rather than being rounded — a silent round would merge two states whose collision outcomes
- * differ, which is the class of bug that produces a false verdict.
+ * differ, which is the class of bug that produces a false verdict. (A windmill tread's centre is
+ * `R·cos θ`, irrational, so a windmill ride still throws; no finite lattice encodes it.)
  *
- * `frames` is deliberately NOT in the key: including it would defeat deduplication entirely. That is
- * sound only while no prop reads the frame, and props are not wired into `createSim` today; the solver
- * returns `inconclusive` rather than drop a frame-dependent level.
+ * `frames` is deliberately NOT in the key for a prop-free level: nothing else in the simulation reads
+ * it, and including it would defeat deduplication entirely. A level that places a prop is the exception.
+ * A prop's solidity, hazard and tread position are pure functions of the frame — `pistonSolid`,
+ * `pistonCrushing`, `windmillAngle` and `windmillTreadBox` (`props.ts`) are all driven by
+ * `sim.frames`, and `createSim` builds the `PropField` they read. For such a level the key carries
+ * `frames % PROP_PHASE_F`, the joint period of every prop cycle: two states agreeing on every other
+ * field and on that phase are indistinguishable to every prop query, and two differing in phase are
+ * not. The key therefore stays complete without dedup collapsing — it loses only the frames that a
+ * prop genuinely tells apart.
  *
  * A death is pruned: a pit respawns Pip at a checkpoint he already stood on, so any path that dies can
  * be shortened to a death-free one.
@@ -60,13 +72,37 @@
  */
 
 import { canPlaceEcho, ECHO_LIFE_F } from '../echo/echo.ts'
+import { PISTON_CYCLE_F, WINDMILL_CYCLE_F } from '../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { PLAYER_W, SPRINT_MAX } from '../physics/constants.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
+import { proveClimbSealed } from './climb-seal.ts'
 import { proveDoorSealed } from './door-seal.ts'
 
-/** The exact lattice every physics value lives on: denominator 32. */
-const LATTICE = 32
+/**
+ * The exact lattice every physics value lives on: denominator 160.
+ *
+ * `lcm(32, 5)` — the player's own integration is dyadic (1/32), and a piston's carry adds `4/5` px per
+ * frame, so a rider's `y` is a multiple of 1/5. 160 is the smallest denominator holding both. See the
+ * module comment: at 32 the exact search threw on every piston ride.
+ */
+const LATTICE = 160
+
+/**
+ * The joint period of every prop cycle, in frames: `LCM(PISTON_CYCLE_F, WINDMILL_CYCLE_F)`.
+ *
+ * A prop's geometry is a pure function of `(frame + phase) mod its own cycle`, and `phase` is fixed at
+ * level load, so the whole prop field repeats exactly every `PROP_PHASE_F` frames. Two frames that
+ * agree modulo this period are therefore indistinguishable to every prop query, which is what lets the
+ * exact state key carry the phase rather than the frame number. Derived from the prop constants rather
+ * than written as `600`, so retuning a cycle cannot leave the key silently unsound.
+ */
+export const PROP_PHASE_F = lcm(PISTON_CYCLE_F, WINDMILL_CYCLE_F)
+
+function lcm(a: number, b: number): number {
+  const gcd = (x: number, y: number): number => (y === 0 ? x : gcd(y, x % y))
+  return (a / gcd(a, b)) * b
+}
 
 /** Default state cap for the exact search. */
 export const DEFAULT_MAX_STATES = 300_000
@@ -135,6 +171,14 @@ export interface ReachOptions {
    * previous leg reached, and the concatenation is replay-verified like any other completion.
    */
   readonly via?: readonly ReachTarget[]
+  /**
+   * TEST SEAM — drop the prop phase from the exact state key. This key is UNSOUND on a prop-bearing
+   * level: two states a prop tells apart merge, so the search can miss a completion that exists. It
+   * exists for one purpose — `reachability.prop-gate.test.ts` runs the same room both ways to prove the
+   * sound key is doing the work (frame-blind → `unreachable`, sound → `reachable`). Never set it
+   * outside a test: it would turn a real level's `unreachable` into a false one.
+   */
+  readonly frameBlind?: boolean
 }
 
 /** Every character a level uses for an enemy or a collectible: stripped for the geometry search. */
@@ -146,7 +190,7 @@ export function stripEnemiesAndItems(rows: readonly string[]): readonly string[]
 }
 
 /**
- * Encode a value as an exact integer on the 1/32 lattice. Throws rather than rounding: a rounded
+ * Encode a value as an exact integer on the 1/160 lattice. Throws rather than rounding: a rounded
  * value would merge two states whose collision outcomes can differ.
  */
 function lattice(value: number, label: string): number {
@@ -154,7 +198,7 @@ function lattice(value: number, label: string): number {
   const rounded = Math.round(scaled)
   if (!Number.isFinite(scaled) || Math.abs(scaled - rounded) > 1e-6) {
     throw new Error(
-      `reachability: ${label}=${value} is off the 1/32 lattice (${scaled}); ` +
+      `reachability: ${label}=${value} is off the 1/160 lattice (${scaled}); ` +
         'the state key cannot encode it exactly, and rounding would merge distinct states',
     )
   }
@@ -171,7 +215,7 @@ function playerBox(sim: SimState): { x: number; y: number; w: number; h: number 
  * module comment). Derived fields (`doors[].open`, `power`, `invuln`, `usedBlocks`) are keyed anyway:
  * a derived field can only make deduplication finer, never coarser, so it costs speed and buys safety.
  */
-export function stateKey(sim: SimState): string {
+export function stateKey(sim: SimState, includePropPhase = true): string {
   const p = sim.player
   const echoes = sim.field.echoes
     .map((e) => `${lattice(e.x, 'echo.x')}:${lattice(e.y, 'echo.y')}:${e.life}`)
@@ -182,7 +226,7 @@ export function stateKey(sim: SimState): string {
       e.kind === 'gust-wing'
         ? // A Gust-Wing's y is exactly `baseY + sin(age · 2π / PERIOD) · AMPLITUDE`, and both
           // `age` and `baseY` are in the key, so y is derived and dropping it loses no information.
-          // Keying it directly would throw: the sine lands off the 1/32 lattice, which is what made
+          // Keying it directly would throw: the sine lands off the 1/160 lattice, which is what made
           // every level carrying a wing unsolvable.
           `${e.kind}:${lattice(e.x, 'enemy.x')}:${lattice(e.vx, 'enemy.vx')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}`
         : `${e.kind}:${lattice(e.x, 'enemy.x')}:${lattice(e.y, 'enemy.y')}:` +
@@ -219,6 +263,16 @@ export function stateKey(sim: SimState): string {
     nimbus,
     sim.nimbus.mounted ? 1 : 0,
     sim.nimbus.peck,
+    // Checkpoint progress decides where a death puts Pip back and whether the midpoint flag still
+    // owes him Super, so two states that differ only there are not the same state.
+    sim.respawn.x,
+    sim.respawn.y,
+    sim.nextCheckpointIndex,
+    // The prop cycle's phase, on a level that has a prop: `pistonSolid`/`pistonCrushing`/
+    // `windmillAngle`/`windmillTreadBox` read the frame, so two states that agree on everything else
+    // but sit at different points in the cycle are NOT the same state. Prop-free levels keep the key
+    // they had — no frame, no dedup loss. See `PROP_PHASE_F`.
+    sim.props.props.length > 0 && includePropPhase ? sim.frames % PROP_PHASE_F : '',
   ].join('|')
 }
 
@@ -271,7 +325,9 @@ const DIRECTIONS = [-1, 0, 1] as const
 export function legalInputs(sim: SimState, echoAllowed: boolean): SimInput[] {
   const inputs: SimInput[] = []
   const echoPossible =
-    echoAllowed && sim.field.airCharges > 0 && canPlaceEcho(sim.field, playerBox(sim), sim.map)
+    echoAllowed &&
+    sim.field.airCharges > 0 &&
+    canPlaceEcho(sim.field, playerBox(sim), sim.map, sim.rules.oneEcho === true)
   for (const dir of DIRECTIONS) {
     for (const jump of [false, true]) {
       for (const jumpPressed of [false, true]) {
@@ -519,6 +575,15 @@ type Ordering = 'depth' | 'breadth'
 const ATTEMPT_CAP = 8_000
 
 /**
+ * The same budget on a level that carries a prop. A moving platform multiplies the footholds the finder
+ * must distinguish — a windmill's tread is a different perch every frame — so the same 8,000 that
+ * clears a static level runs out on 1-3 (measured: the goal is found at 11,089 footholds). Prop-free
+ * levels keep `ATTEMPT_CAP`, because raising their budget changes which completion the finder returns
+ * first and 1-2's Echo-timing reading is pinned to the one it returns today.
+ */
+const PROP_ATTEMPT_CAP = 64_000
+
+/**
  * One search pass with a given ordering.
  *
  * `depth` (distance first) dives at the target and is what finds a long straight route in a handful of
@@ -605,12 +670,13 @@ function findPath(
   echoAllowed: boolean,
   maxStates: number,
   maxFrames: number,
+  attemptCap: number,
 ): PathSearch {
-  const attemptCap = Math.min(maxStates, ATTEMPT_CAP)
+  const cap = Math.min(maxStates, attemptCap)
   let visited = 0
   let expanded = 0
   for (const ordering of ['depth', 'breadth'] as const) {
-    const attempt = findPathOrdered(root, target, echoAllowed, attemptCap, maxFrames, ordering)
+    const attempt = findPathOrdered(root, target, echoAllowed, cap, maxFrames, ordering)
     visited = Math.max(visited, attempt.visited)
     expanded += attempt.expanded
     if (attempt.inputs !== null) return { inputs: attempt.inputs, visited, expanded, capped: false }
@@ -657,6 +723,7 @@ function exhaust(
   echoAllowed: boolean,
   maxStates: number,
   maxFrames: number,
+  keyOf: (sim: SimState) => string,
 ): ExactSearch {
   const targetX = target.kind === 'goal' ? root.goal.x : target.x
   const priorityOf = (sim: SimState): number => Math.abs(targetX - sim.player.x)
@@ -671,7 +738,7 @@ function exhaust(
   }
 
   const nodes: Node[] = [{ sim: root, frames: 0, parent: -1, input: null }]
-  const visited = new Set<string>([stateKey(root)])
+  const visited = new Set<string>([keyOf(root)])
   const heap = new Heap()
   heap.push(0, priorityOf(root))
   let expanded = 0
@@ -706,7 +773,7 @@ function exhaust(
       const child = cloneSim(sim)
       stepSim(child, input)
       if (child.deaths > sim.deaths) continue
-      const key = stateKey(child)
+      const key = keyOf(child)
       if (visited.has(key)) continue
       visited.add(key)
       nodes.push({ sim: child, frames: node.frames + 1, parent: index, input })
@@ -736,24 +803,16 @@ export function solve(options: ReachOptions): ReachResult {
   const maxFrames = options.caps?.maxFrames ?? defaultMaxFrames(map)
 
   const probe = createSim(map)
-  // Props would make the frame number part of the state, and `frames` is not in the key.
-  if (probe.props.props.length > 0) {
-    return {
-      verdict: 'inconclusive',
-      frames: null,
-      inputs: null,
-      cap: null,
-      reason: 'unsupported: level has props (frame-dependent geometry), and `frames` is not in the state key',
-      stats: { expanded: 0, visited: 0, ms: Date.now() - startedAt, engine: 'exact' },
-    }
-  }
+  // A prop-bearing level needs the finder's larger budget; a static one keeps the budget its current
+  // completions are pinned to. See `PROP_ATTEMPT_CAP`.
+  const attemptCap = probe.props.props.length > 0 ? PROP_ATTEMPT_CAP : ATTEMPT_CAP
 
   // Engine 1: find a completion, optionally leg by leg through declared waypoints.
   let root = probe
   const collected: SimInput[] = []
   let viaFailed = false
   for (const waypoint of options.via ?? []) {
-    const leg = findPath(root, waypoint, options.echo, maxStates, maxFrames)
+    const leg = findPath(root, waypoint, options.echo, maxStates, maxFrames, attemptCap)
     if (leg.inputs === null) {
       viaFailed = true
       break
@@ -761,7 +820,9 @@ export function solve(options: ReachOptions): ReachResult {
     collected.push(...leg.inputs)
     root = stepAll(root, leg.inputs)
   }
-  const path = viaFailed ? { inputs: null, visited: 0, expanded: 0, capped: false } : findPath(root, options.target, options.echo, maxStates, maxFrames)
+  const path = viaFailed
+    ? { inputs: null, visited: 0, expanded: 0, capped: false }
+    : findPath(root, options.target, options.echo, maxStates, maxFrames, attemptCap)
   const inputs = path.inputs === null ? null : [...collected, ...path.inputs]
   if (inputs !== null) {
     const check = replay(map, inputs, options.target)
@@ -782,7 +843,8 @@ export function solve(options: ReachOptions): ReachResult {
   }
 
   // Engine 2: the exact search, which is the only one allowed to say "none exists".
-  const exact = exhaust(probe, options.target, options.echo, maxStates, maxFrames)
+  const keyOf = (sim: SimState): string => stateKey(sim, options.frameBlind !== true)
+  const exact = exhaust(probe, options.target, options.echo, maxStates, maxFrames, keyOf)
   if (exact.found && exact.inputs !== null) {
     // The exact search can find what the foothold finder missed. It records its own path, so the
     // verdict carries a completion the replay can reproduce — `reachable` is a proof from either engine.
@@ -808,9 +870,10 @@ export function solve(options: ReachOptions): ReachResult {
     throw new Error('reachability: the exact search reported a completion but recorded no path')
   }
   if (exact.capped) {
-    // A no-Echo door question has a geometric answer even when the search space is far past any cap.
+    // A no-Echo question has a geometric answer even when the search space is far past any cap: the
+    // target is either behind an Echo door, or above a climb the engine cannot make without one.
     if (!options.echo) {
-      const proof = proveDoorSealed(map, options.target)
+      const proof = proveDoorSealed(map, options.target) ?? proveClimbSealed(map, options.target)
       if (proof !== null) {
         return {
           verdict: 'unreachable',

@@ -5,12 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && npm run fun",
     "preview": "vite preview",
     "test": "vitest run --project fast --passWithNoTests",
     "test:all": "vitest run --passWithNoTests",
     "test:slow": "vitest run --project slow --passWithNoTests",
+    "train": "node --experimental-strip-types src/agent/train.ts",
+    "agent-verify": "node --experimental-strip-types src/agent/verify.ts",
+    "agent-video": "node scripts/agent-video.mjs",
     "e2e": "node scripts/e2e.mjs",
+    "fun": "node --experimental-strip-types src/toolkit/fun-cli.ts",
     "shots": "node scripts/shots.mjs"
   },
   "devDependencies": {

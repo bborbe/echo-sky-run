@@ -101,9 +101,14 @@ describe('prop tiles', () => {
 
   it('finds both piston spawns, feet-anchored', () => {
     expect(findPistonSpawns(LEVEL)).toEqual([
-      { x: 2 * TILE, y: 3 * TILE + TILE - PISTON_H },
-      { x: 8 * TILE, y: 5 * TILE + TILE - PISTON_H },
+      { x: 2 * TILE, y: 3 * TILE + TILE - PISTON_H, phase: 0 },
+      { x: 8 * TILE, y: 5 * TILE + TILE - PISTON_H, phase: 0 },
     ])
+  })
+
+  it('gives each piston phase tile its own offset (D3)', () => {
+    const phased = parseLevel(['pPqQ', '####'])
+    expect(findPistonSpawns(phased).map((s) => s.phase)).toEqual([0, 30, 60, 90])
   })
 
   it('finds both windmill spawns, feet-anchored', () => {

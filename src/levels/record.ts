@@ -1,7 +1,18 @@
 import type { SimInput } from '../game/sim.ts'
 import { createSim, stepSim } from '../game/sim.ts'
-import type { TileMap } from '../physics/tilemap.ts'
-import { encodeInputs } from './replay-format.ts'
+import {
+  CHASER_BOT,
+  GEAR_GOOMBA,
+  GUST_WING,
+  parseLevel,
+  QUESTION,
+  SPIKE_BEETLE,
+  STEAM_TURTLE,
+  type TileMap,
+} from '../physics/tilemap.ts'
+import { runAutopilot } from '../toolkit/autopilot.ts'
+import type { LevelToolkitProfile } from '../toolkit/level.ts'
+import { decodeInputs, encodeInputs } from './replay-format.ts'
 
 /** The state a recorded run finished in — every field a physics change would move. */
 export interface RecordedFinish {
@@ -49,4 +60,54 @@ export function recordRun(map: TileMap, inputs: readonly SimInput[]): RecordedRu
       deaths: sim.deaths,
     },
   }
+}
+
+/** The enemy and `?` tiles a recorded run strips, the same ones `level1-1.test.ts` strips. */
+const STRIPPED = new Set([GEAR_GOOMBA, STEAM_TURTLE, SPIKE_BEETLE, GUST_WING, CHASER_BOT, QUESTION])
+
+/**
+ * A level's rows with its enemies and `?` blocks removed — the map a golden replay is recorded on.
+ *
+ * Enemies and items change a scripted run's shape, and both have their own tests; the shipped level's
+ * playthrough is the browser check's job (`AGENTS.md` § Re-recording uses the enemy-free map). The
+ * props stay: a piston or a windmill is deterministic, so it belongs in a frame-exact fixture.
+ */
+export function enemyFreeRows(rows: readonly string[]): string[] {
+  return rows.map((row) => [...row].map((ch) => (STRIPPED.has(ch) ? '.' : ch)).join(''))
+}
+
+/**
+ * Record a level's golden replay: the autopilot's own input stream, played on the enemy-free map and
+ * then re-derived through `recordRun`, so `frames` and `finish` come out of the physics rather than
+ * out of the run that produced them.
+ *
+ * The encoded stream is replayed back before the fixture is returned: the format is lossy by
+ * construction (it is a bit field), so a run that uses an input the encoder does not carry would
+ * otherwise freeze a fixture that does not clear. That check is what makes the recorder safe for a
+ * level it has never been run on.
+ *
+ * Throws when the autopilot cannot clear the enemy-free map: a level with no recorded clear has no
+ * golden replay to freeze, and a fixture written from a losing run would pin a broken state.
+ */
+export function recordLevelRun(profile: LevelToolkitProfile): RecordedRun {
+  const rows = enemyFreeRows(profile.rows)
+  const inputs: SimInput[] = []
+  const run = runAutopilot({ ...profile, rows }, { record: inputs })
+  if (!run.won || run.deaths > 0) {
+    throw new Error(`level ${profile.id}: the autopilot does not clear the enemy-free map (won=${run.won}, deaths=${run.deaths})`)
+  }
+  const recorded = recordRun(parseLevel(rows), inputs)
+  const replay = createSim(parseLevel(rows))
+  for (const input of decodeInputs(recorded.inputs)) stepSim(replay, input)
+  const reproduced =
+    replay.goalReached &&
+    replay.frames === recorded.frames &&
+    replay.player.x === recorded.finish.x &&
+    replay.player.y === recorded.finish.y &&
+    replay.player.vx === recorded.finish.vx &&
+    replay.player.vy === recorded.finish.vy
+  if (!reproduced) {
+    throw new Error(`level ${profile.id}: the encoded replay does not reproduce the recorded run (the format lost an input)`)
+  }
+  return recorded
 }

@@ -10,11 +10,21 @@
  *
  * The id comes from `LEVEL_META.id` and must carry the `test-` prefix; `test-rooms.test.ts` asserts
  * that for every room, so a room cannot ship under an id the debug URL would never reach.
+ *
+ * `test-piston-gym` is the piston mechanic's regression room: one column per interaction, driven by
+ * `src/game/piston-gym.test.ts` through the real step. A change to a piston must keep that room green.
+ * `test-windmill-gym` is the windmill's, one station per interaction, driven by
+ * `src/game/windmill-gym.test.ts` the same way. A change to the mill must keep that room green.
+ * `test-echo-gym` is the Echo's, one station per interaction, driven by
+ * `src/game/test-echo-gym.test.ts`. A change to the Echo must keep that room green.
+ * `test-momentum-echo` is the world 2 momentum Echo's: the four rules (placement speed kept, the wall
+ * stop, the carry, a short run to the goal) on one wide corridor, loaded for the goal's play gate 1.
+ * It is the one room that declares `echoMomentum`, which `simRulesFor` reads into the sim.
  */
 export const TEST_ROOM_PREFIX = 'test-'
 
 interface TestRoomModule {
-  readonly LEVEL_META: { readonly id: string; readonly name: string }
+  readonly LEVEL_META: { readonly id: string; readonly name: string; readonly echoMomentum?: boolean }
   readonly LEVEL_ROWS: readonly string[]
 }
 
@@ -24,6 +34,11 @@ export interface TestRoomEntry {
   readonly id: string
   readonly name: string
   readonly rows: readonly string[]
+  /**
+   * The same opt-in a shipped level declares in `LevelMeta`, carried here because a room's id never
+   * reaches `LEVEL_CATALOGUE` — `simRulesFor` reads it from this entry to build the room's sim.
+   */
+  readonly echoMomentum?: boolean
 }
 
 /** Every test room, in id order. Derived from the modules themselves, so a new room needs no list. */
@@ -32,6 +47,7 @@ export const TEST_ROOMS: readonly TestRoomEntry[] = Object.values(modules)
     id: module.LEVEL_META.id,
     name: module.LEVEL_META.name,
     rows: module.LEVEL_ROWS,
+    ...(module.LEVEL_META.echoMomentum === true ? { echoMomentum: true } : {}),
   }))
   .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
 

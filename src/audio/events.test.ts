@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { createEnemy, GEAR_GOOMBA_H, SHELL_H, SHELL_W, type Enemy } from '../game/enemies.ts'
+import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT, pistonExtension } from '../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
@@ -35,6 +36,23 @@ const CHECKPOINT_MAP = parseLevel([
   '..........',
   '.S..C....F',
   '##########',
+])
+
+/** A piston four tiles right of the spawn — well inside its earshot. */
+const PISTON_NEAR = parseLevel(['....................', 'S...p..............F', '####################'])
+
+/**
+ * Four rods in one row, all on phase 0, all inside earshot — the gym's shape. They reach full reach on
+ * the same frame, so they must speak as one voice, not four retriggers of the same recipe.
+ */
+const PISTON_ROW = parseLevel(['..........', 'S........F', '..p.p.p.p.', '##########'])
+
+/** The same rod thirty tiles out: further than a screen, so its cues do not carry. */
+const FAR_COLS = 41
+const PISTON_FAR = parseLevel([
+  '.'.repeat(FAR_COLS),
+  'S' + '.'.repeat(29) + 'p' + '.'.repeat(9) + 'F',
+  '#'.repeat(FAR_COLS),
 ])
 
 /** A pit right of the spawn: walking right falls in. */
@@ -209,6 +227,53 @@ describe('sound events from the fixed step', () => {
     const heard = play(sim, 400, (i) => ({ ...IDLE, right: true, jump: true, jumpPressed: i % 40 === 0 }))
     expect(count(heard, 'jump')).toBeGreaterThan(0)
     expect(count(heard, 'land')).toBeGreaterThan(0)
+  })
+
+  it('hears a piston: the warning hiss before the rise, the clank as the head reaches full reach', () => {
+    const sim = settled(PISTON_NEAR)
+    const piston = sim.props.props.find((p) => p.kind === 'piston')!
+    const watcher = new SoundWatcher()
+    const heard: SoundEvent[][] = []
+    const ts: number[] = []
+    const exts: number[] = []
+    for (let i = 0; i < 130; i++) {
+      watcher.before(sim, IDLE)
+      stepSim(sim, IDLE)
+      ts.push(pistonCycleT(piston, sim.frames))
+      exts.push(pistonExtension(piston, sim.frames))
+      heard.push([...watcher.after(sim, IDLE)])
+    }
+    expect(count(heard, 'piston-warn')).toBe(1)
+    expect(count(heard, 'piston')).toBe(1)
+
+    const fullReach = Math.max(...exts)
+    const clankAt = heard.findIndex((e) => e.includes('piston'))
+    expect(clankAt).toBeGreaterThanOrEqual(0)
+    // The clank marks the strike, not the rest: it lands on the frame the head reaches full reach.
+    expect(ts[clankAt]).toBe(PISTON_HALF_F)
+    expect(exts[clankAt]).toBe(fullReach)
+
+    // And never on the retracted bottom, the first frame of the rise.
+    expect(heard.some((e, i) => e.includes('piston') && ts[i] === 1)).toBe(false)
+
+    // The hiss is the cue for the rise, so it still lands in the warning window before it.
+    const warnAt = heard.findIndex((e) => e.includes('piston-warn'))
+    expect(warnAt).toBeGreaterThanOrEqual(0)
+    expect(ts[warnAt]).toBe(PISTON_CYCLE_F - PISTON_WARN_F)
+  })
+
+  it('speaks once for a row of in-step rods, not once per rod', () => {
+    // Measured on the gym: six phase-0 rods fired six `piston` events on the same frame, and the engine
+    // cuts a retriggered recipe — so the burst arrived as a stutter, not a clank.
+    const heard = play(settled(PISTON_ROW), 130, () => IDLE)
+    expect(count(heard, 'piston')).toBe(1)
+    expect(count(heard, 'piston-warn')).toBe(1)
+  })
+
+  it('keeps a piston further than a screen away silent', () => {
+    const heard = play(settled(PISTON_FAR), 130, () => IDLE)
+    expect(count(heard, 'piston')).toBe(0)
+    expect(count(heard, 'piston-warn')).toBe(0)
   })
 
   it('reuses one event list across steps (the step path allocates nothing)', () => {

@@ -1,0 +1,110 @@
+/**
+ * The live preview behind the tile view: one autopilot-driven run of the focused level, stepped by
+ * the menu's own frame loop instead of by the game's.
+ *
+ * It owns at most one run. Focusing a different level cancels the run before it and starts the new
+ * one; focusing nothing — leaving the tile view — cancels it. That is the whole single-simulation
+ * guarantee: there is no second slot for a run to leak into, so rapid focus movement can never
+ * leave two levels advancing off-screen.
+ *
+ * Pure: no DOM, no canvas, no clock. The caller decides when to step and paints the state it gets.
+ */
+
+import { createAutopilotDriver, type AutopilotDriver, type EchoPlan } from '../autopilot-driver.ts'
+import type { LevelEntry } from '../levels/catalogue.ts'
+import { parseLevel, type TileMap } from '../physics/tilemap.ts'
+import { createSim, stepSim, type SimState } from './sim.ts'
+
+/** One live run: the level it plays, its own sim, and the driver deciding its input. */
+export interface PreviewRun {
+  readonly levelId: string
+  readonly map: TileMap
+  readonly sim: SimState
+  readonly driver: AutopilotDriver
+  /** The player position one step back, so the renderer can interpolate as it does for the game. */
+  prevX: number
+  prevY: number
+}
+
+export interface PreviewRunner {
+  /**
+   * Reconcile to the level the menu is focused on. A different level cancels the run before it and
+   * starts this one; `null` (focus left the tile view) cancels. Same level is a no-op, so calling it
+   * every frame costs nothing.
+   */
+  focus(level: LevelEntry | null): void
+  /** Advance the live run one fixed step. A no-op with no run, and frozen once the run finishes. */
+  step(): void
+  /** The run that is live right now, or null when the tile view holds none. */
+  current(): PreviewRun | null
+  /** How many runs are advancing — 0 or 1, never more. The single-simulation invariant. */
+  activeRuns(): number
+  /** True once the live run reached the goal; the caller may restart it for a looping preview. */
+  finished(): boolean
+  /** Runs started, and runs cancelled by a focus move or a menu exit. */
+  readonly started: number
+  readonly cancelled: number
+}
+
+/**
+ * `planFor` names where each level's run places its Echo — the same list the level's toolkit profile
+ * declares. A level with no plan runs with the Echo unplaced.
+ */
+export function createPreviewRunner(planFor: (levelId: string) => EchoPlan): PreviewRunner {
+  let run: PreviewRun | null = null
+  let done = false
+  let started = 0
+  let cancelled = 0
+
+  function cancel(): void {
+    if (run === null) return
+    run = null
+    done = false
+    cancelled += 1
+  }
+
+  return {
+    focus(level: LevelEntry | null): void {
+      if (level === null) {
+        cancel()
+        return
+      }
+      if (run !== null && run.levelId === level.id) return
+      cancel()
+      const map = parseLevel(level.rows)
+      const sim = createSim(map)
+      run = {
+        levelId: level.id,
+        map,
+        sim,
+        driver: createAutopilotDriver(planFor(level.id)),
+        prevX: sim.player.x,
+        prevY: sim.player.y,
+      }
+      done = false
+      started += 1
+    },
+    step(): void {
+      if (run === null || done) return
+      run.prevX = run.sim.player.x
+      run.prevY = run.sim.player.y
+      stepSim(run.sim, run.driver.input(run.sim))
+      if (run.sim.goalReached) done = true
+    },
+    current(): PreviewRun | null {
+      return run
+    },
+    activeRuns(): number {
+      return run === null ? 0 : 1
+    },
+    finished(): boolean {
+      return done
+    },
+    get started(): number {
+      return started
+    },
+    get cancelled(): number {
+      return cancelled
+    },
+  }
+}

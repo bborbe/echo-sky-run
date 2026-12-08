@@ -15,16 +15,17 @@ import { LEVEL_ROWS } from './level1-3.level.ts'
 
 /** `[col, row, expected tile, which answer]`, in answer order. */
 const ANSWERS: readonly (readonly [number, number, string, number])[] = [
-  [94, 51, '.', 1], // the Echo foothold's open shaft, where the platform sits
-  [86, 57, '#', 2], // the takeoff lip at the 8-tile riser
-  [87, 49, '#', 2], // the landing ledge above it
+  [88, 53, '.', 1], // the open gap over the catch floor, where the Echo's platform sits
+  [86, 57, '#', 2], // the takeoff lip below the lift
+  [90, 51, '#', 2], // the landing ledge six tiles above it
+  [168, 30, 'm', 3], // the windmill's hub on the mill wall — the landmark answer's own coordinate
   [31, 72, 'w', 4], // the Gust-Wing, in the side room off the wind-lesson chamber (moved 2026-12-02)
-  [94, 75, '#', 5], // the catch floor under the lift's shaft — no pit, no death
-  [105, 49, '#', 6], // the fork's one landing: no second route below it
-  [105, 44, '.', 7], // nothing above the fork to read as an upper entrance
+  [88, 61, '#', 5], // the catch floor four tiles under the gap — no pit, no death
+  [115, 49, '#', 6], // the fork's far landing past the bridge: no second route below it
+  [115, 44, '.', 7], // nothing above the fork to read as an upper entrance
   [141, 42, '#', 8], // the balcony's right edge, where the mill cycle is timed
-  [145, 35, '#', 9], // the mill wall's floor: no Echo perch above it
-  [213, 16, 'X', 10], // the secret switch, in the niche above the run-out
+  [153, 35, '#', 9], // the mill wall's floor: no Echo perch above it
+  [213, 12, 'X', 10], // the secret switch, in the niche above the run-out
   [128, 41, 'C', 11], // the checkpoint on the balcony
 ]
 

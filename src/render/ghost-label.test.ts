@@ -54,6 +54,7 @@ beforeEach(() => {
 function stateWith(ghosts: readonly GhostView[] | undefined, frames: number): RenderState {
   const sim: SimState = createSim(MAP)
   return {
+    level: '1-1',
     map: sim.map,
     player: sim.player,
     prevX: sim.player.x,
@@ -72,6 +73,7 @@ function stateWith(ghosts: readonly GhostView[] | undefined, frames: number): Re
     power: sim.power,
     invuln: 0,
     checkpointClaimed: false,
+    respawnX: 0,
     pose: 'idle',
     poseFrame: 0,
     facing: 1,

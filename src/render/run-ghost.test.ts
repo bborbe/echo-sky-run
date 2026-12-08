@@ -92,6 +92,7 @@ function stateFor(sim: SimState, ghost: GhostTrace | null, frames: number): Worl
     power: sim.power,
     invuln: 0,
     checkpointClaimed: false,
+    respawnX: 0,
     pose: 'idle',
     poseFrame: 0,
     facing: 1,

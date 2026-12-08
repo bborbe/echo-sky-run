@@ -193,6 +193,36 @@ describe('level 1-1', () => {
     expect(sim.power).toBe('super')
   })
 
+  it('respawns at the checkpoint after a pit death once it is claimed', () => {
+    // The claim test above never dies, and the pit-death test below strips the checkpoint — so
+    // neither proves the joined behaviour. This one claims the flag, then falls in the gap with no
+    // Echo placed: the death must restore the player to the flag, not to the level start.
+    const sim = createSim(MAP)
+    const checkpoint = sim.checkpoint
+    expect(checkpoint).not.toBeNull()
+
+    const lipMissing = (): boolean => {
+      const p = sim.player
+      const feetRow = Math.floor((p.y + p.h) / TILE)
+      const col = Math.floor((p.x + PLAYER_W) / TILE)
+      return tileAt(sim.map, col, feetRow) !== '#'
+    }
+
+    for (let i = 0; i < 900 && sim.respawn.x < checkpoint!.x && sim.deaths === 0; i++) {
+      const jumpPressed = sim.player.grounded && lipMissing()
+      stepSim(sim, { ...IDLE, right: true, jump: true, jumpPressed, sprint: true })
+    }
+    expect(sim.deaths).toBe(0)
+    expect(sim.respawn.x).toBe(checkpoint!.x)
+
+    for (let i = 0; i < 600 && sim.deaths === 0; i++) {
+      stepSim(sim, { ...IDLE, right: true, jump: true, jumpPressed: true, sprint: true })
+    }
+    expect(sim.deaths).toBe(1)
+    expect(sim.player.x).toBe(checkpoint!.x)
+    expect(sim.field.echoes).toHaveLength(0)
+  })
+
   it('respawns at the level start after a pit death, on the same frame and with no key press', () => {
     // No checkpoint: the pit death must put Pip back at the start, not at a claimed flag.
     const sim = createSim(MAP_NO_CHECKPOINT)

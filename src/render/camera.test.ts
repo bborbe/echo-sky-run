@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { ACCEL, PLAYER_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
-import { Camera, CAMERA_DEADZONE_X, CAMERA_LEAD_RAMP, CAMERA_LEAD_X, VIEW_H } from './camera.ts'
+import {
+  Camera,
+  CAMERA_DEADZONE_X,
+  CAMERA_LEAD_RAMP,
+  CAMERA_LEAD_X,
+  CAMERA_MARGIN_Y,
+  CAMERA_REST_LINE_Y,
+  VIEW_H,
+} from './camera.ts'
 
 const WORLD_W = 400 * TILE
 const WORLD_H = 14 * TILE
@@ -132,5 +140,80 @@ describe('camera framing', () => {
 
     for (let i = 0; i < 4000; i++) camera.update(WORLD_W - 1, 100, 14, WORLD_W, WORLD_H, SPRINT_MAX)
     expect(camera.x).toBe(WORLD_W - 398)
+  })
+})
+
+describe('camera framing on a climb', () => {
+  /** A world tall enough that no vertical clamp is in play around y = 2000. */
+  const TALL_W = 400 * TILE
+  const TALL_H = 200 * TILE
+  const H = 14
+
+  /** Where Pip's feet sit on screen, measured down from the view's top. */
+  function feetOnScreen(camera: Camera, playerY: number): number {
+    return playerY + H - camera.y
+  }
+
+  /** A camera settled on a standing Pip at `y`. */
+  function settledAt(y: number): Camera {
+    const camera = new Camera()
+    camera.setViewWidth(398)
+    camera.update(1000, y, H, TALL_W, TALL_H, 0, true)
+    return camera
+  }
+
+  it('frames a standing Pip on the rest line at once after a reset', () => {
+    const camera = settledAt(2000)
+    expect(feetOnScreen(camera, 2000)).toBe(CAMERA_REST_LINE_Y)
+    // Nine tiles above his feet: an eight-tile wall's top is in view.
+    expect(CAMERA_REST_LINE_Y).toBeGreaterThanOrEqual(8.5 * TILE)
+  })
+
+  it('settles back to the rest line after a step up, within a second', () => {
+    const camera = settledAt(2000)
+    // He lands four tiles higher: at first he is above the rest line …
+    const y = 2000 - 4 * TILE
+    camera.update(1000, y, H, TALL_W, TALL_H, 0, true)
+    expect(feetOnScreen(camera, y)).toBeLessThan(CAMERA_REST_LINE_Y)
+    // … and the view follows him up until nine tiles show above his feet again.
+    for (let i = 0; i < 60; i++) camera.update(1000, y, H, TALL_W, TALL_H, 0, true)
+    expect(feetOnScreen(camera, y)).toBe(CAMERA_REST_LINE_Y)
+  })
+
+  it('covers the same ground per second at 120 Hz as at 60 Hz', () => {
+    const y = 2000 - 4 * TILE
+    const at60 = settledAt(2000)
+    const at120 = settledAt(2000)
+    // A quarter of a second: 15 updates of one frame, or 30 of half a frame.
+    for (let i = 0; i < 15; i++) at60.update(1000, y, H, TALL_W, TALL_H, 0, true, 1)
+    for (let i = 0; i < 30; i++) at120.update(1000, y, H, TALL_W, TALL_H, 0, true, 0.5)
+    expect(at120.y).toBeCloseTo(at60.y, 6)
+    // And it has genuinely moved by then, so the pair is not comparing two cameras at rest.
+    expect(at60.y).toBeLessThan(2000 + H - CAMERA_REST_LINE_Y - TILE)
+  })
+
+  it('holds still through a jump: the view does not bob while Pip is in the air', () => {
+    const camera = settledAt(2000)
+    const before = camera.y
+    // A full jump's rise, 67 px, airborne the whole way: he never nears the top margin.
+    for (let rise = 0; rise <= 67; rise += 3) camera.update(1000, 2000 - rise, H, TALL_W, TALL_H, 0, false)
+    expect(camera.y).toBe(before)
+  })
+
+  it('still follows an airborne Pip who nears an edge, on the frame he does', () => {
+    const camera = settledAt(2000)
+    // Carried far above the view in the air: the top margin holds.
+    camera.update(1000, 2000 - 200, H, TALL_W, TALL_H, 0, false)
+    expect(2000 - 200 - camera.y).toBe(CAMERA_MARGIN_Y)
+    // A long fall: the bottom margin holds.
+    camera.update(1000, 2400, H, TALL_W, TALL_H, 0, false)
+    expect(feetOnScreen(camera, 2400)).toBe(VIEW_H - CAMERA_MARGIN_Y)
+  })
+
+  it('leaves a still frame with no ground state on the edge margin alone', () => {
+    const camera = new Camera()
+    camera.setViewWidth(398)
+    camera.update(1000, 2000, H, TALL_W, TALL_H)
+    expect(feetOnScreen(camera, 2000)).toBe(VIEW_H - CAMERA_MARGIN_Y)
   })
 })

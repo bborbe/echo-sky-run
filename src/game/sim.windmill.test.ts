@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { PLAYER_W } from '../physics/constants.ts'
+import { overlapsSolid } from '../physics/collision.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { heightOf } from './power.ts'
-import { windmillBladeHits } from './props.ts'
-import { createSim, stepSim, type SimInput } from './sim.ts'
+import { WINDMILL_CYCLE_F, WINDMILL_RADIUS, windmillTreadBox } from './props.ts'
+import { createSim, respawnPlayer, stepSim, type SimInput, type SimState } from './sim.ts'
 
 const STILL: SimInput = {
   left: false,
@@ -15,84 +15,127 @@ const STILL: SimInput = {
 }
 
 /**
- * A windmill at row 6, col 8 → centre (152, 88), hub 16×16 at 144..160 × 80..96. A blade reaches
- * 24 px from the centre and the wheel turns 2° per frame, so frame 0 lays a blade straight along
- * +x and frame 15 (30°) leaves that spot between blades.
+ * The mill wall in miniature: a floor at row 10 (y 160), a wall from col 9 whose top is row 2 (y 32,
+ * eight tiles up), and a windmill whose hub cell is (col 8, row 5) → hub centre (136, 88). The low
+ * tread sweeps at y 152, half a tile over the floor; the crest tread tops out at y 24, half a tile
+ * over the wall.
  */
-const WINDMILL_LEVEL = parseLevel([
-  '............',
-  '............',
-  '............',
-  '............',
-  '............',
-  '............',
-  '........m...',
-  '............',
-  'S..........F',
-  '############',
+const MILL_WALL = parseLevel([
+  '................',
+  '...............F',
+  '.........#######',
+  '.........#######',
+  '.........#######',
+  '........m#######',
+  '.........#######',
+  '.........#######',
+  '.........#######',
+  'S........#######',
+  '################',
+  '################',
 ])
+const HUB = { x: 136, y: 88 }
+const FLOOR_Y = 10 * TILE
+const LEDGE_Y = 2 * TILE
+const WALL_X = 9 * TILE
+/** The tread that starts frame 0 at 9 o'clock, where the wheel's rising side is. */
+const RISING_TREAD = 2
 
-/** Pip's box centre, 16 px right of the wheel's centre: on the +x blade at frame 0, clear at frame 15. */
-const ON_BLADE_X = 168
-const ON_BLADE_Y = 88
-
-/** A sim with Pip's box centred on the blade spot, stepping next on `frame`. */
-function playerOnBlade(frame: number, tier: 'small' | 'super' = 'small') {
-  const sim = createSim(WINDMILL_LEVEL)
-  sim.frames = frame - 1 // the step advances to `frame`
-  sim.power = tier
-  sim.player.h = heightOf(tier)
-  sim.player.x = ON_BLADE_X - PLAYER_W / 2
-  sim.player.y = ON_BLADE_Y - sim.player.h / 2
+/** A sim with Pip standing on the 9 o'clock tread at frame 0, centred on it and at rest. */
+function onRisingTread(): SimState {
+  const sim = createSim(MILL_WALL)
+  const tread = windmillTreadBox(sim.props.props[0], 0, RISING_TREAD)
+  sim.player.x = tread.x + tread.w / 2 - PLAYER_W / 2
+  sim.player.y = tread.y - sim.player.h
   sim.player.vx = 0
   sim.player.vy = 0
   return sim
 }
 
-describe('a windmill blade is a hazard through the real step', () => {
-  it('kills a small Pip on a blade frame and spares him on a clear frame', () => {
-    const windmill = createSim(WINDMILL_LEVEL).props.props[0]
-    const onBlade = playerOnBlade(0)
-    const between = playerOnBlade(15)
-
-    // Precondition: the predicate the step must consult really differs across these two frames, so
-    // the pair below proves the step reads it rather than a constant.
-    expect(
-      windmillBladeHits(windmill, 0, {
-        x: onBlade.player.x,
-        y: onBlade.player.y,
-        w: PLAYER_W,
-        h: onBlade.player.h,
-      }),
-    ).toBe(true)
-    expect(
-      windmillBladeHits(windmill, 15, {
-        x: between.player.x,
-        y: between.player.y,
-        w: PLAYER_W,
-        h: between.player.h,
-      }),
-    ).toBe(false)
-
-    const deathsBefore = onBlade.deaths
-    stepSim(onBlade, STILL)
-    expect(onBlade.deaths).toBe(deathsBefore + 1)
-    expect(onBlade.player.x).toBe(onBlade.respawn.x)
-    expect(onBlade.player.y).toBe(onBlade.respawn.y)
-
-    const clearDeaths = between.deaths
-    stepSim(between, STILL)
-    expect(between.deaths).toBe(clearDeaths)
+describe('a windmill is ridden through the real step', () => {
+  it('places the rising tread where the test says it is', () => {
+    const sim = createSim(MILL_WALL)
+    const tread = windmillTreadBox(sim.props.props[0], 0, RISING_TREAD)
+    expect(tread.x + tread.w / 2).toBeCloseTo(HUB.x - WINDMILL_RADIUS, 6)
+    expect(tread.y).toBeCloseTo(HUB.y, 6)
   })
 
-  it('drops a Super Pip to Small instead of killing him, as the enemy-hit path does', () => {
-    const sim = playerOnBlade(0, 'super')
-    const deathsBefore = sim.deaths
+  it('catches a player the rising tread passes, and carries him every frame after', () => {
+    const sim = onRisingTread()
+    expect(sim.riding).toBe(-1)
 
+    // The first step: the tread rises past feet that are not rising, and takes him.
     stepSim(sim, STILL)
+    expect(sim.riding).toBe(RISING_TREAD)
 
-    expect(sim.deaths).toBe(deathsBefore)
-    expect(sim.power).toBe('small')
-    expect(sim.invuln).toBeGreaterThan(0)
+    // A quarter turn with no input: he stays on the same tread, feet on its top, and where on the
+    // tread he stands never changes — the tread's whole movement is his.
+    const before = windmillTreadBox(sim.props.props[0], sim.frames, RISING_TREAD)
+    const offset = sim.player.x - before.x
+    for (let i = 0; i < WINDMILL_CYCLE_F / 4 - 10; i++) {
+      stepSim(sim, STILL)
+      const tread = windmillTreadBox(sim.props.props[0], sim.frames, RISING_TREAD)
+      expect(sim.riding).toBe(RISING_TREAD)
+      expect(sim.player.grounded).toBe(true)
+      expect(sim.player.y + sim.player.h).toBeCloseTo(tread.y, 6)
+      expect(sim.player.x - tread.x).toBeCloseTo(offset, 6)
+    }
+    // And the ride went up: he is well above where he boarded.
+    expect(sim.player.y + sim.player.h).toBeLessThan(HUB.y - WINDMILL_RADIUS / 2)
+  })
+
+  it('sets the rider down on the ledge the tread sinks behind', () => {
+    const sim = onRisingTread()
+    let crest = Number.POSITIVE_INFINITY
+    for (let i = 0; i < WINDMILL_CYCLE_F && (i < 2 || sim.riding >= 0); i++) {
+      stepSim(sim, STILL)
+      crest = Math.min(crest, sim.player.y + sim.player.h)
+      expect(overlapsSolid({ x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }, MILL_WALL)).toBe(false)
+    }
+
+    // Over the crest, half a tile above the wall …
+    expect(crest).toBeCloseTo(HUB.y - WINDMILL_RADIUS, 1)
+    // … and left standing on the wall's top, on tiles, with the tread gone from under him.
+    expect(sim.riding).toBe(-1)
+    expect(sim.player.grounded).toBe(true)
+    expect(sim.player.onPlatform).toBe(false)
+    expect(sim.player.y + sim.player.h).toBe(LEDGE_Y)
+    expect(sim.player.x + PLAYER_W).toBeGreaterThan(WALL_X)
+    expect(sim.deaths).toBe(0)
+  })
+
+  it('lets a rider jump off', () => {
+    const sim = onRisingTread()
+    stepSim(sim, STILL)
+    expect(sim.riding).toBe(RISING_TREAD)
+
+    stepSim(sim, { ...STILL, jump: true, jumpPressed: true })
+    expect(sim.riding).toBe(-1)
+    expect(sim.player.vy).toBeLessThan(0)
+  })
+
+  it('hurts nobody and blocks nobody: a player under the wheel is left alone for a full turn', () => {
+    const sim = createSim(MILL_WALL)
+    // On the floor under the hub's left, where the low treads sweep through his body.
+    sim.player.x = HUB.x - 2 * TILE
+    sim.player.y = FLOOR_Y - sim.player.h
+    const x = sim.player.x
+
+    for (let i = 0; i < WINDMILL_CYCLE_F; i++) {
+      stepSim(sim, STILL)
+      expect(sim.solidBoxes).toHaveLength(0)
+      expect(sim.riding).toBe(-1)
+    }
+    expect(sim.deaths).toBe(0)
+    expect(sim.player.x).toBe(x)
+    expect(sim.player.y + sim.player.h).toBe(FLOOR_Y)
+  })
+
+  it('forgets the tread on a respawn', () => {
+    const sim = onRisingTread()
+    stepSim(sim, STILL)
+    expect(sim.riding).toBe(RISING_TREAD)
+    respawnPlayer(sim)
+    expect(sim.riding).toBe(-1)
   })
 })

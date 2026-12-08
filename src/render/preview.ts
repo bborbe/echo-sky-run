@@ -63,12 +63,50 @@ export function previewSource(level: LevelEntry): PreviewSource {
     power: sim.power,
     invuln: 0,
     checkpointClaimed: false,
+    respawnX: 0,
     pose: 'idle',
     poseFrame: 0,
     facing: 1,
     juice: new Juice(),
   }
   return { level, map, state, sim }
+}
+
+/**
+ * A running sim as the world painter reads it — the live preview's frame, one fixed step at a time.
+ * The still above freezes an unstepped sim; this is the same conversion for a sim that is moving, so
+ * the tiles behind the menu show the level playing rather than a photograph of it.
+ *
+ * `prevX` / `prevY` come from the caller, which keeps the step before the current one so the painter
+ * blends between them exactly as it does for the player's own run.
+ */
+export function worldStateOf(sim: SimState, prevX: number, prevY: number): WorldState {
+  return {
+    map: sim.map,
+    player: sim.player,
+    prevX,
+    prevY,
+    echoes: sim.field.echoes,
+    enemies: sim.enemies.enemies,
+    mushrooms: sim.powers.mushrooms,
+    switches: sim.switches,
+    nimbus: sim.nimbus,
+    props: sim.props,
+    frames: sim.frames,
+    usedBlocks: sim.usedBlocks,
+    tick: sim.frames,
+    alpha: 1,
+    power: sim.power,
+    invuln: sim.invuln,
+    checkpointClaimed: false,
+    respawnX: sim.respawn.x,
+    // A background run has no animator of its own: a moving Pip runs, a still one idles, and the
+    // frame counter drives the cycle so the walk does not freeze mid-stride.
+    pose: sim.player.vx === 0 ? 'idle' : 'run',
+    poseFrame: Math.floor(sim.frames / 6),
+    facing: sim.player.vx < 0 ? -1 : 1,
+    juice: new Juice(),
+  }
 }
 
 /** The camera that frames a level's opening state — its spawn, clamped to the level's bounds. */
@@ -140,7 +178,7 @@ export function focusedLevelId(view: { readonly items: readonly MenuItem[]; read
  * thumbnail framed on a set piece can never be served the spawn-framed canvas.
  */
 export class PreviewCache {
-  private readonly painter: WorldPainter
+  private readonly painterFor: (levelId: string) => WorldPainter
   private readonly sources = new Map<string, PreviewSource>()
   private readonly frames = new Map<string, { viewW: number; canvas: HTMLCanvasElement; cameraX: number; cameraY: number }>()
   private readonly thumbnails = new Map<
@@ -148,8 +186,8 @@ export class PreviewCache {
     { viewW: number; width: number; height: number; canvas: HTMLCanvasElement }
   >()
 
-  constructor(painter: WorldPainter) {
-    this.painter = painter
+  constructor(painterFor: (levelId: string) => WorldPainter) {
+    this.painterFor = painterFor
   }
 
   /** The focused level's spawn-framed still, rendered on first use and cached for every later focus move. */
@@ -205,7 +243,7 @@ export class PreviewCache {
     const ctx = canvas.getContext('2d')
     if (!ctx) return null
     ctx.imageSmoothingEnabled = false
-    this.painter.draw(ctx, viewW, camera.x, camera.y, source.state)
+    this.painterFor(levelId).draw(ctx, viewW, camera.x, camera.y, source.state)
     const frame = { viewW, canvas, cameraX: camera.x, cameraY: camera.y }
     this.frames.set(key, frame)
     return frame

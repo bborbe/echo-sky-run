@@ -11,17 +11,31 @@ export const PISTON_EXTEND_PX = 48
 /** One 2 s cycle: 1 s out, 1 s in. */
 export const PISTON_CYCLE_F = 120
 export const PISTON_HALF_F = 60
+/**
+ * The warning window: the last 18 frames of the descent (`t` 102–119), 0.30 s before the rise. A
+ * presentation cue only — the stroke is unchanged, so no autopilot baseline or medal time moves.
+ */
+export const PISTON_WARN_F = 18
 
-export const WINDMILL_W = 48
-export const WINDMILL_H = 48
-/** Blades turn once per 3 s. */
-export const WINDMILL_CYCLE_F = 180
-/** The solid hub radius, in px. */
-export const WINDMILL_HUB_R = 8
-/** A blade reaches this far from the centre. */
-export const WINDMILL_BLADE_R = 24
-/** Half-width of a blade's hazard wedge. */
-export const WINDMILL_BLADE_HALF_ANGLE = Math.PI / 12
+/**
+ * A windmill's own box is its hub cell — one tile, feet-anchored like every prop — and everything
+ * else is measured from that box's centre. The hub and the sails are scenery: nothing on the wheel
+ * hurts and nothing but a tread is stood on.
+ */
+export const WINDMILL_W = 16
+export const WINDMILL_H = 16
+/**
+ * One turn per 5 s, clockwise on screen: the left side rises and the crest moves right, the way Pip
+ * travels. Four treads make a boarding chance every 75 frames.
+ */
+export const WINDMILL_CYCLE_F = 300
+/** How far a tread's top centre is from the hub's centre: four tiles, so the wheel is eight across. */
+export const WINDMILL_RADIUS = 64
+/** The treads a wheel carries, a quarter turn apart. */
+export const WINDMILL_TREADS = 4
+/** A tread is as wide as an Echo and as thin: a one-way top, stood on and never bumped into. */
+export const WINDMILL_TREAD_W = 32
+export const WINDMILL_TREAD_H = 4
 
 export type PropKind = 'piston' | 'windmill'
 
@@ -33,6 +47,22 @@ export interface Prop {
   h: number
   /** Fixed per-level phase offset, in frames. */
   readonly phase: number
+  /**
+   * How far the rod can travel before its head meets solid terrain, in px. Set once at level load
+   * (`sim.createSim` reads the map); `undefined` means the full 48 px stroke — a hand-built prop, or a
+   * piston under open sky. `pistonExtension` never returns more than this, so the drawn body, the
+   * collision box and the autopilot's timing all read the same clipped stroke. Without it a rod
+   * pierces a ceiling it should be pinned against (1-4 cols 178/226, measured 118 of 120 frames).
+   */
+  clearance?: number
+  /**
+   * Where the rod stops this frame, in px of travel: `clearance` narrowed by any Echo platform above
+   * the head. The sim rewrites it once per fixed step (`updatePistonStops`), so a rod rising under an
+   * Echo stops at the Echo's underside instead of passing through it, and the next step releases it
+   * when the Echo expires. `undefined` — a hand-built prop, or before the first step — falls back to
+   * `clearance`, so a caller that never steps the sim reads the terrain-only stroke.
+   */
+  stop?: number
 }
 
 export interface PropField {
@@ -43,6 +73,8 @@ export interface PropField {
 export interface PropSpawn {
   readonly x: number
   readonly y: number
+  /** The piston's phase offset in frames, from its level tile. Absent means 0 — the whole row in step. */
+  readonly phase?: number
 }
 
 /**
@@ -54,7 +86,7 @@ export function createPropField(
   windmills: readonly PropSpawn[] = [],
 ): PropField {
   const props: Prop[] = []
-  for (const spawn of pistons) props.push(createPiston(spawn.x, spawn.y))
+  for (const spawn of pistons) props.push(createPiston(spawn.x, spawn.y, spawn.phase))
   for (const spawn of windmills) props.push(createWindmill(spawn.x, spawn.y))
   return { props }
 }
@@ -72,28 +104,69 @@ function cycle(frame: number, phase: number, period: number): number {
   return (((frame + phase) % period) + period) % period
 }
 
-/** Piston extension in px: 0→48 over the first second, 48→0 over the second. */
-export function pistonExtension(p: Prop, frame: number): number {
-  const t = cycle(frame, p.phase, PISTON_CYCLE_F)
-  return t <= PISTON_HALF_F
-    ? (t / PISTON_HALF_F) * PISTON_EXTEND_PX
-    : ((PISTON_CYCLE_F - t) / PISTON_HALF_F) * PISTON_EXTEND_PX
+/** The piston's own cycle position `t`, always in [0, 120), for a caller that needs the clock. */
+export function pistonCycleT(p: Prop, frame: number): number {
+  return cycle(frame, p.phase, PISTON_CYCLE_F)
 }
 
 /**
- * Solid from full extension through the retraction half (t ∈ [60, 120)); it crushes only while
- * extending, so solid and crushing are disjoint. The decision (2026-11-22) widened this from the
- * old "fully extended only" point so a piston is a standable platform, as the spec reads.
+ * True in the last `PISTON_WARN_F` frames of the descent — the 0.30 s before the rise. A presentation
+ * cue (lamp and hiss), never a timing change: the stroke reads the same clock it always did.
+ */
+export function pistonWarning(p: Prop, frame: number): boolean {
+  return pistonCycleT(p, frame) >= PISTON_CYCLE_F - PISTON_WARN_F
+}
+
+/**
+ * Piston extension in px: 0→48 over the first second, 48→0 over the second, clipped to the prop's
+ * stop — the terrain clearance, narrowed this frame by any Echo above the head — so a rod stops at
+ * what is above it instead of passing through it.
+ */
+export function pistonExtension(p: Prop, frame: number): number {
+  const t = pistonCycleT(p, frame)
+  const raw =
+    t <= PISTON_HALF_F
+      ? (t / PISTON_HALF_F) * PISTON_EXTEND_PX
+      : ((PISTON_CYCLE_F - t) / PISTON_HALF_F) * PISTON_EXTEND_PX
+  const stop = p.stop ?? p.clearance
+  return stop === undefined ? raw : Math.min(raw, stop)
+}
+
+/**
+ * The rod's body is solid from full extension through the retraction half (t ∈ [60, 120)), so it
+ * blocks from the side only while it is out; it crushes only while extending, so solid and crushing
+ * are disjoint. The decision (2026-11-22) widened this from the old "fully extended only" point so a
+ * piston is a standable platform, as the spec reads.
+ *
+ * The body is not the whole story: the head is a one-way top on **every** frame — the sim fills it into
+ * `platforms` and carries whoever stands on it — so a player rides it through the extend half even
+ * while the body below is still intangible. A body that blocks on the extend half would trap a
+ * walking player in the rod's cell; the one-way head does not.
  */
 export function pistonSolid(p: Prop, frame: number): boolean {
   const t = cycle(frame, p.phase, PISTON_CYCLE_F)
   return t >= PISTON_HALF_F
 }
 
-/** Crushes while extending, before it reaches full reach. */
+/** Crushes while extending, before it reaches full reach. This is the rising half (`t` in (0, 60)). */
 export function pistonCrushing(p: Prop, frame: number): boolean {
   const t = cycle(frame, p.phase, PISTON_CYCLE_F)
   return t > 0 && t < PISTON_HALF_F
+}
+
+/**
+ * True while the head is descending: `t` in (60, 120), the stroke's second half, as the extension
+ * shrinks from full reach back to rest. This is the predicate the reopened D5 rule keys on: the
+ * underside of a **descending** head is solid and pushes a player beneath it down, while a rising
+ * head (`pistonCrushing`, above) leaves its underside passable so the player can jump inside.
+ *
+ * It is not the same predicate as `pistonSolid` (`t >= 60`): `pistonSolid` names the body's side wall
+ * and includes the apex at `t = 60`, where the head has stopped moving. The underside push is a
+ * moving-solid carry, so it reads the descent, not the wall.
+ */
+export function pistonDescending(p: Prop, frame: number): boolean {
+  const t = cycle(frame, p.phase, PISTON_CYCLE_F)
+  return t > PISTON_HALF_F && t < PISTON_CYCLE_F
 }
 
 /**
@@ -116,38 +189,25 @@ export function pistonBox(p: Prop, frame: number, out: BoxOut = { x: 0, y: 0, w:
   return out
 }
 
-/** Blade angle in radians, one full turn per 3 s. */
+/** The wheel's angle in radians: atan2 with y down, so it grows clockwise on screen. */
 export function windmillAngle(p: Prop, frame: number): number {
   return (2 * Math.PI * cycle(frame, p.phase, WINDMILL_CYCLE_F)) / WINDMILL_CYCLE_F
 }
 
-/** The hub, which is solid ground. */
-export function windmillHubBox(p: Prop, out: BoxOut = { x: 0, y: 0, w: 0, h: 0 }): Box {
-  out.x = p.x + p.w / 2 - WINDMILL_HUB_R
-  out.y = p.y + p.h / 2 - WINDMILL_HUB_R
-  out.w = WINDMILL_HUB_R * 2
-  out.h = WINDMILL_HUB_R * 2
-  return out
-}
-
 /**
- * True when `box` touches a spinning blade: outside the hub, inside the blade radius, and within a
- * blade's wedge. The hub is solid ground, not a hazard, so a box inside it is not hit.
+ * Tread `k`'s box on `frame`. A tread hangs level from its sail's tip — it travels the circle and
+ * never tilts — so its top is always a flat 32 px a player can read and land on. `out.y` is the top.
  */
-export function windmillBladeHits(p: Prop, frame: number, box: Box): boolean {
-  const cx = p.x + p.w / 2
-  const cy = p.y + p.h / 2
-  const dx = box.x + box.w / 2 - cx
-  const dy = box.y + box.h / 2 - cy
-  const dist = Math.hypot(dx, dy)
-  if (dist <= WINDMILL_HUB_R || dist > WINDMILL_BLADE_R) return false
-
-  const angle = Math.atan2(dy, dx)
-  const blade = windmillAngle(p, frame)
-  for (let k = 0; k < 4; k++) {
-    const a = blade + (k * Math.PI) / 2
-    const diff = Math.abs(((angle - a + Math.PI) % (2 * Math.PI)) - Math.PI)
-    if (diff <= WINDMILL_BLADE_HALF_ANGLE) return true
-  }
-  return false
+export function windmillTreadBox(
+  p: Prop,
+  frame: number,
+  k: number,
+  out: BoxOut = { x: 0, y: 0, w: 0, h: 0 },
+): Box {
+  const angle = windmillAngle(p, frame) + (k * 2 * Math.PI) / WINDMILL_TREADS
+  out.x = p.x + p.w / 2 + WINDMILL_RADIUS * Math.cos(angle) - WINDMILL_TREAD_W / 2
+  out.y = p.y + p.h / 2 + WINDMILL_RADIUS * Math.sin(angle)
+  out.w = WINDMILL_TREAD_W
+  out.h = WINDMILL_TREAD_H
+  return out
 }

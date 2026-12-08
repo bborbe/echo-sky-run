@@ -1,4 +1,4 @@
-.PHONY: install run test test-unit test-all build e2e shots solve level-check
+.PHONY: install run test test-unit test-all build e2e shots solve level-check fun rate record train agent-verify agent-video
 
 node_modules: package.json package-lock.json
 	npm install
@@ -25,6 +25,17 @@ test-all: node_modules
 build: node_modules
 	npm run build
 
+# Trains the level-1-1 agent with evolution strategies in the deterministic simulator and writes
+# src/agent/model-level1-1.ts. Seeded end to end, so the same run reproduces the same weights,
+# episode count and best reward. Exits non-zero if the best policy does not clear the level.
+train: node_modules
+	npm run train
+
+# Plays the committed model through the same episode path the trainer scored it with, plus a random
+# baseline it has to beat. The SC1/SC2 evidence, runnable without a browser.
+agent-verify: node_modules
+	npm run agent-verify
+
 # Plays level 1-1 in a headless browser against the production build. Needs the browser binary once:
 # `npx playwright install chromium`.
 #
@@ -43,10 +54,24 @@ shots: node_modules
 	npm run build
 	@npx vite preview --port 4189 --strictPort > /tmp/echo-shots-preview.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:4189/echo-sky-run/ && break; sleep 1; done; SHOTS_URL=http://localhost:4189/echo-sky-run/ npm run shots
 
+# Records the learned agent clearing level 1-1 in a real browser through the ?agent=1 playback path,
+# writing artifacts/agent-level1-1.webm (gitignored). Builds and serves the production bundle first,
+# so the recording is of the shipped build. Needs the browser binary once: `npx playwright install chromium`.
+agent-video: node_modules
+	npm run build
+	@npx vite preview --port 4190 --strictPort > /tmp/echo-agent-preview.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:4190/echo-sky-run/ && break; sleep 1; done; AGENT_URL="http://localhost:4190/echo-sky-run/?agent=1&level=1-1&vol=0&debug=0" npm run agent-video
+
 # The reachability solver's own checks. Deliberately separate from `make test`: the solver is slow, and a
 # solver in the default suite gets deleted the first time it is slow. Runs the slow tier only.
 solve: node_modules
 	npm run test:slow
+
+# Re-record a level's golden replay (`src/levels/level<id>.replay.ts`) from the autopilot's own input
+# stream on the enemy-free map. Run it after an intended physics or geometry change and review the
+# fixture diff. Usage: make record LEVEL=1-2
+record: node_modules
+	@test -n "$(LEVEL)" || { echo "usage: make record LEVEL=<id>  (e.g. LEVEL=1-2)"; exit 2; }
+	node --experimental-strip-types src/levels/record-cli.ts $(LEVEL)
 
 # One report per level, read against the level's spec (src/levels/<id>.spec.ts): structure, reachability,
 # the no-Echo result, each Echo beat, each forbidden solution and the Echo timing margin (check M).
@@ -54,3 +79,23 @@ solve: node_modules
 level-check: node_modules
 	@test -n "$(LEVEL)" || { echo "usage: make level-check LEVEL=<id>  (e.g. LEVEL=1-2)"; exit 2; }
 	node --experimental-strip-types src/toolkit/level-check-cli.ts $(LEVEL)
+
+# The level rater: the Platformer Level Rating Guide's fourteen-criterion scorecard, computed with no
+# operator input (src/toolkit/rate.ts scores, src/levels/rate-measure.ts measures). The human criteria
+# 9 and 12 stay n/r unless HUMAN passes the operator's readings. OUT writes the JSON scorecard; BASELINE
+# compares against an earlier one and prints DECISION: KEEP / REVERT (exit 1 on REVERT). E2E=1 attests a
+# green `make test` at this SHA (the guide verdict cannot read `ship` without it). SOLVER=0 skips
+# the ~20 s reachability solver (gate 1 and criterion 5 then read n/r or the scripted probes).
+# Usage: make rate LEVEL=1-2 [OUT=/tmp/1-2.json] [BASELINE=/tmp/1-2.json TARGET=13] [E2E=1] [HUMAN=9=4,12=3]
+rate: node_modules
+	@test -n "$(LEVEL)" || { echo "usage: make rate LEVEL=<id> [OUT=file] [BASELINE=file TARGET=n] [SOLVER=0] [HUMAN=9=4,12=3]"; exit 2; }
+	node --experimental-strip-types src/levels/rate-cli.ts $(LEVEL) \
+		$(if $(OUT),--out $(OUT)) $(if $(BASELINE),--baseline $(BASELINE)) $(if $(TARGET),--target $(TARGET)) \
+		$(if $(filter 0,$(SOLVER)),--no-solver) $(if $(filter 1,$(E2E)),--e2e-green) $(if $(HUMAN),--human $(HUMAN))
+
+# The per-section fun rubric: the Platformer Level Fun Rubric's five engagement signals for every
+# World 1 level, whole level and every section (src/toolkit/fun.ts measures). Prints only — three of
+# the four levels fail it today, and a FAIL is a finding for the improvement loop, not a broken build.
+# The same table is printed by `npm run build`, so every build's output carries the signals.
+fun: node_modules
+	node --experimental-strip-types src/toolkit/fun-cli.ts

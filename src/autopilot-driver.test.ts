@@ -96,7 +96,7 @@ describe('the autopilot driver', () => {
 
     // On a fresh sim the real decision says "walk right, do not jump". A driver replaying a baked
     // array would keep saying that; one that asks the decision follows the stub.
-    vi.mocked(autopilotDecision).mockReturnValueOnce({ right: true, jumpPressed: true, echoPressed: true, echoReason: 'spot', echoUsed: true })
+    vi.mocked(autopilotDecision).mockReturnValueOnce({ right: true, left: false, jump: true, jumpPressed: true, echoPressed: true, echoReason: 'spot', echoUsed: true })
     const input = driver.input(sim)
 
     expect(input.jumpPressed).toBe(true)
@@ -107,7 +107,7 @@ describe('the autopilot driver', () => {
   it('starts a new run with the Echo unplaced', () => {
     const sim = createSim(profileMap(LEVEL_1_1))
     const driver = createAutopilotDriver(LEVEL_1_1.echoAtX)
-    vi.mocked(autopilotDecision).mockReturnValueOnce({ right: true, jumpPressed: false, echoPressed: true, echoReason: 'spot', echoUsed: true })
+    vi.mocked(autopilotDecision).mockReturnValueOnce({ right: true, left: false, jump: true, jumpPressed: false, echoPressed: true, echoReason: 'spot', echoUsed: true })
     driver.input(sim)
     expect(driver.echoPlaced).toBe(true)
 

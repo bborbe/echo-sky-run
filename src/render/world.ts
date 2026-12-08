@@ -12,8 +12,15 @@ import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
+  pistonCycleT,
   pistonExtension,
+  pistonWarning,
   windmillAngle,
+  windmillTreadBox,
+  PISTON_CYCLE_F,
+  PISTON_HALF_F,
+  PISTON_WARN_F,
+  WINDMILL_TREADS,
   type Prop,
   type PropField,
 } from '../game/props.ts'
@@ -32,6 +39,9 @@ import {
   LATCHED_DOOR,
   NIMBUS,
   PISTON,
+  PISTON_PHASE_1,
+  PISTON_PHASE_2,
+  PISTON_PHASE_3,
   QUESTION,
   SECRET_SWITCH,
   SIGN,
@@ -48,8 +58,19 @@ import { CATALOGUE, animation } from './art/catalogue.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import type { Keys, Mask } from './art/mask.ts'
-import { INK, type InkName } from './art/palette.ts'
+import { INK, type InkName, type Palette } from './art/palette.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
+import {
+  PISTON_DIAL_X,
+  PISTON_DIAL_Y,
+  PISTON_LEGS_MAX,
+  PISTON_LEGS_MIN,
+  PISTON_NEEDLE,
+  PISTON_ROTOR_BLADE,
+  PISTON_ROTOR_DROP,
+  PISTON_ROTOR_SWEEP_X,
+  WINDMILL_SPIN_FRAMES,
+} from './art/props.ts'
 import { tileMask, tileShape } from './art/tiles.ts'
 import { bake, paint, type Baked } from './atlas.ts'
 import { spriteOrigin } from './anchor.ts'
@@ -100,6 +121,9 @@ export interface WorldState {
   /** Invincibility frames left: Pip blinks while it runs. */
   readonly invuln: number
   readonly checkpointClaimed: boolean
+  /** The last claimed respawn point's x — every flag at or left of it draws claimed, and a flag
+   * further right stays open until it is reached. */
+  readonly respawnX: number
   /** Pip's pose, from the shell's animator. */
   readonly pose: PipPose
   readonly poseFrame: number
@@ -157,12 +181,13 @@ export interface PropCell {
   readonly wave: number
 }
 
-/** Paint one prop tile. */
+/** Paint one prop tile. The palette is the level's own, so a prop's inks follow its theme. */
 export type PropPainter = (
   ctx: CanvasRenderingContext2D,
   cell: PropCell,
   frame: FrameLookup,
   state: WorldState,
+  palette?: Palette,
 ) => void
 
 /** The door the sim placed at this box, or undefined when the cell carries no door. */
@@ -187,6 +212,21 @@ function propAt(state: WorldState, cell: PropCell): Prop | undefined {
     if (prop.x === cell.x && prop.y === cell.floor - prop.h) return prop
   }
   return undefined
+}
+
+/**
+ * True when the tile directly under a prop's base is solid — the prop stands in the ground rather than
+ * hanging in the air. A piston that does not is drawn hovering on its rotor base: a bare shoe in the air
+ * reads as a base with nothing holding it up.
+ */
+function standsOnGround(state: WorldState, prop: Prop): boolean {
+  const baseRow = Math.round((prop.y + prop.h) / TILE)
+  const firstCol = Math.floor(prop.x / TILE)
+  const lastCol = Math.floor((prop.x + prop.w - 1) / TILE)
+  for (let col = firstCol; col <= lastCol; col++) {
+    if (isSolid(tileAt(state.map, col, baseRow))) return true
+  }
+  return false
 }
 
 /**
@@ -224,7 +264,10 @@ const DRAW_HINT_STONE: PropPainter = (ctx, cell, frame) => {
 }
 
 const DRAW_CHECKPOINT: PropPainter = (ctx, cell, frame, state) => {
-  const img = frame(state.checkpointClaimed ? 'checkpoint-claimed' : 'checkpoint-open', cell.wave, 1)
+  // Per flag, not one shared bit: with several respawn points, claiming the early one must not make
+  // the midpoint flag look armed before it can respawn Pip.
+  const claimed = state.checkpointClaimed && cell.x <= state.respawnX
+  const img = frame(claimed ? 'checkpoint-claimed' : 'checkpoint-open', cell.wave, 1)
   ctx.drawImage(img, cell.x, cell.floor - img.height)
 }
 
@@ -297,44 +340,185 @@ const DRAW_SECRET_SWITCH: PropPainter = (ctx, cell, frame) => {
   ctx.drawImage(img, cell.x, cell.floor - TILE)
 }
 
+/** Frames per warning-lamp beat: 3 lit, 3 dark, six beats across the 18-frame warning window. */
+const LAMP_BEAT_F = 3
+
+/** How long the strike's sparks fly, and how long the dust rolls after the head seats, in frames. */
+const PISTON_SPARK_F = 7
+const PISTON_DUST_F = 12
+/** The disc a spinning blade sweeps, as a translucent bar under each rotor. */
+const ROTOR_SWEEP_ALPHA = 0.4
+
 /**
- * A piston: its body stands on the cell's floor, and the rod reaches up by the frame's extension.
- * Both come from the sim's own prop and the sim's own frame count, so the rod a player sees is the
- * extension `pistonSolid` tests rather than a second animation clock.
+ * A loose-pixel puff of radius `r` about (`x`, `y`): two overlapping rectangles, so it reads as a round
+ * blob without an outline (spec § 9: effects are loose pixels). The caller sets the ink and the alpha.
  */
-const DRAW_PISTON: PropPainter = (ctx, cell, frame, state) => {
-  const prop = propAt(state, cell)
-  if (prop === undefined) return
-
-  const body = frame('piston-retracted', 0, 1)
-  const origin = spriteOrigin(prop, body.width, body.height)
-  ctx.drawImage(body, origin.x, origin.y)
-
-  const extension = pistonExtension(prop, state.frames)
-  if (extension <= 0.5) return
-  // The rod is the extended sprite's top rows, stretched to the frame's extension: the art ships one
-  // rod height, and the sim's travel is 48 px.
-  const extended = frame('piston-extended', 0, 1)
-  const rodH = extended.height - body.height
-  ctx.drawImage(extended, 0, 0, extended.width, rodH, origin.x, origin.y - extension, extended.width, extension)
+function puff(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.fillRect(x - r, y - r + 1, r * 2, r * 2 - 2)
+  ctx.fillRect(x - r + 1, y - r, r * 2 - 2, r * 2)
 }
 
 /**
- * A windmill: a spinning wheel whose blades sweep from its hub. It is drawn centred on its box, not
- * bottom-aligned, because the hub — the part that is solid ground — is the box centre; a wheel whose
- * drawn centre sat above the hub would sweep blades where nothing hurts.
+ * How many frames ago the head stopped rising, or -1 when that was not within the spark's
+ * `PISTON_SPARK_F` frames. The stop is the one frame of the rising half on which the head still moved
+ * up and after which it does not: `t` 60 under open sky, earlier when the stroke is clipped. Read from
+ * `pistonExtension` alone — the same clipped stroke the head is drawn on — so the sim is not consulted
+ * and a head with no room to rise never sparks.
+ */
+function framesSinceStop(prop: Prop, frames: number, t: number): number {
+  for (let k = 0; k < PISTON_SPARK_F; k++) {
+    const at = t - k
+    if (at < 1) return -1
+    if (at > PISTON_HALF_F) continue
+    const here = pistonExtension(prop, frames - k)
+    if (here <= pistonExtension(prop, frames - k - 1)) continue
+    if (at === PISTON_HALF_F || pistonExtension(prop, frames - k + 1) <= here) return k
+  }
+  return -1
+}
+
+/**
+ * A piston, drawn as a scissor lift with a timing gauge (the operator's 2026-12-07 pick: head H2, mount
+ * M2, effects FX1–FX4). The head rides up with the frame's extension and the legs stand between its
+ * underside and the floor line. Everything comes from the sim's own prop and the sim's own frame
+ * count, so the head a player sees is the box `pistonBox` collides with rather than a second animation
+ * clock, and every effect is a pure function of the prop's cycle `t` — the same frame always paints the
+ * same pixels. Art only: nothing here is read back by the sim.
+ */
+const DRAW_PISTON: PropPainter = (ctx, cell, frame, state, palette = INK) => {
+  const prop = propAt(state, cell)
+  if (prop === undefined) return
+
+  const head = frame('piston-head', 0, 1)
+  const origin = spriteOrigin(prop, head.width, head.height)
+  const extension = pistonExtension(prop, state.frames)
+  const headY = origin.y - extension
+  const left = origin.x
+  const floor = prop.y + prop.h
+  const t = pistonCycleT(prop, state.frames)
+  const grounded = standsOnGround(state, prop)
+
+  // The rotor base, only where the base hangs in the air: a shoe with nothing under it reads as a base
+  // nothing holds up (operator, 2026-12-07: "the pistons in the air are kind of strange"), so there it
+  // hovers on two rotors. Drawn first, under everything: the sweep, then the blades over it. The blade
+  // alternates wide and narrow every two frames, which is all a spinning blade seen edge-on is.
+  if (!grounded) {
+    const rotor = frame('piston-rotor', Math.floor(t / 2) % 2, 1)
+    ctx.globalAlpha = ROTOR_SWEEP_ALPHA
+    ctx.fillStyle = palette.white
+    // The sweep is as wide as the wide blade and no wider, so it stays inside the shoe's own width.
+    ctx.fillRect(left + PISTON_ROTOR_SWEEP_X[0], floor + 13, 2 * PISTON_ROTOR_BLADE, 3)
+    ctx.fillRect(left + PISTON_ROTOR_SWEEP_X[1], floor + 13, 2 * PISTON_ROTOR_BLADE, 3)
+    ctx.globalAlpha = 1
+    ctx.drawImage(rotor, left, floor + PISTON_ROTOR_DROP)
+  }
+
+  // The shoe: a static slotted plate whose top edge sits on the box's floor line (`prop.y + prop.h`),
+  // drawn before the head and legs so they read on top of it. It is the same rectangle on every frame —
+  // it does not move with the stroke — so the height of the legs above it is what tells rest, rising,
+  // full reach and sinking apart.
+  ctx.drawImage(frame('piston-shoe', 0, 1), left, floor)
+
+  ctx.drawImage(head, left, headY)
+
+  // The warning lamp: the dial's hatched danger zone filled amber in the last 18 frames of the descent,
+  // blinking in 3-frame beats so the cue is a motion as well as a colour. It rides with the head.
+  if (pistonWarning(prop, state.frames)) {
+    const beat = Math.floor((t - (PISTON_CYCLE_F - PISTON_WARN_F)) / LAMP_BEAT_F)
+    if (beat % 2 === 0) ctx.drawImage(frame('piston-lamp', 0, 1), left + PISTON_DIAL_X, headY + PISTON_DIAL_Y)
+  }
+
+  // The gauge's needle: one sweep, left to right, per cycle — so a still frame says how long until the
+  // head comes down again. Single pixels from a table built at load, in head-local coordinates.
+  const needle = PISTON_NEEDLE[t]
+  const needleInk = [palette.outline, palette.copperDark]
+  for (let i = 0; i < needle.length; i += 3) {
+    ctx.fillStyle = needleInk[needle[i + 2]]
+    ctx.fillRect(left + needle[i], headY + needle[i + 1], 1, 1)
+  }
+
+  // The scissor legs: the frame drawn for this reach, its rows stretched by under a pixel so they run
+  // from the head's underside to the floor line exactly, whatever fraction the extension is on. Below
+  // 3 px of reach the head sits on its shoe and no legs show.
+  if (extension >= PISTON_LEGS_MIN) {
+    const rows = Math.min(PISTON_LEGS_MAX, Math.round(extension))
+    const legs = frame('piston-legs', rows - PISTON_LEGS_MIN, 1)
+    ctx.drawImage(legs, 0, legs.height - rows, legs.width, rows, left, headY + head.height, legs.width, extension)
+  }
+
+  // FX1 — steam vents at both feet through the warning: a cream puff that rises and widens, and a
+  // white one that hugs the foot.
+  if (t >= PISTON_CYCLE_F - PISTON_WARN_F) {
+    const k = (t - (PISTON_CYCLE_F - PISTON_WARN_F)) / PISTON_WARN_F
+    for (let side = -1; side <= 1; side += 2) {
+      const bx = side < 0 ? left - 3 : left + 39
+      ctx.globalAlpha = 0.85
+      ctx.fillStyle = palette.cream
+      puff(ctx, bx + side * Math.round(k * 5), floor - 3 - Math.round(k * 12), 2 + Math.round(k * 2))
+      ctx.globalAlpha = 0.9
+      ctx.fillStyle = palette.white
+      puff(ctx, bx + side * Math.round(k * 2), floor - 2 - Math.round(k * 5), 2)
+    }
+    ctx.globalAlpha = 1
+  }
+
+  // FX2 — sparks off the head's top corners from the frame it stops rising: full reach under open sky,
+  // or the frame it meets a ceiling or an Echo when the stroke is clipped.
+  const k = framesSinceStop(prop, state.frames, t)
+  if (k >= 0) {
+    const top = Math.round(headY)
+    for (let side = -1; side <= 1; side += 2) {
+      const sx = side < 0 ? left : left + 35
+      ctx.fillStyle = palette.brassLight
+      ctx.fillRect(sx + side * (1 + k), top - 1 - k, 2, 1)
+      ctx.fillStyle = palette.white
+      ctx.fillRect(sx + side * (2 + k), top + 2, 2, 1)
+      ctx.fillStyle = palette.amber
+      ctx.fillRect(sx + side * k, top - 3 - k, 1, 1)
+    }
+  }
+
+  // FX3 — dust rolls out along the floor after the head seats. Only on a floor (a hovering piston has
+  // none to roll along), and not on the first cycle: at level load the head has not landed, it has only
+  // ever been there.
+  if (grounded && t < PISTON_DUST_F && state.frames + prop.phase >= PISTON_CYCLE_F) {
+    const k = t / PISTON_DUST_F
+    const out = Math.round(k * 9)
+    const r = 4 - Math.round(k * 2)
+    const y = floor - 2 - Math.round(k * 2)
+    ctx.globalAlpha = 0.8 - k * 0.6
+    ctx.fillStyle = palette.cream
+    puff(ctx, left - 2 - out, y, r)
+    puff(ctx, left + 38 + out, y, r)
+    ctx.globalAlpha = 1
+  }
+}
+
+/** One shared box for the painter's tread read: filled per tread, drawn, never retained. */
+const TREAD_BOX = { x: 0, y: 0, w: 0, h: 0 }
+
+/**
+ * A windmill: the turning wheel, centred on its hub cell, and its four treads drawn level on top of
+ * it. Each tread is drawn on the box `windmillTreadBox` hands the player's collision for the same
+ * frame, so the step a player sees is the step that takes him.
  */
 const DRAW_WINDMILL: PropPainter = (ctx, cell, frame, state) => {
   const prop = propAt(state, cell)
   if (prop === undefined) return
-  // The art ships two frames per half turn, so the angle picks the nearer one.
-  const index = Math.floor(windmillAngle(prop, state.frames) / (Math.PI / 4))
-  const img = frame('windmill-spin', index, 1)
+  // The art ships a quarter turn in `WINDMILL_SPIN_FRAMES` steps, so the angle picks the nearest
+  // one: rounding rather than flooring keeps a drawn spar within half a step of its tread.
+  const index = Math.round(windmillAngle(prop, state.frames) / (Math.PI / 2 / WINDMILL_SPIN_FRAMES))
+  const wheel = frame('windmill-spin', index, 1)
   ctx.drawImage(
-    img,
-    Math.round(prop.x + prop.w / 2 - img.width / 2),
-    Math.round(prop.y + prop.h / 2 - img.height / 2),
+    wheel,
+    Math.round(prop.x + prop.w / 2 - wheel.width / 2),
+    Math.round(prop.y + prop.h / 2 - wheel.height / 2),
   )
+  const tread = frame('windmill-tread', 0, 1)
+  for (let k = 0; k < WINDMILL_TREADS; k++) {
+    const box = windmillTreadBox(prop, state.frames, k, TREAD_BOX)
+    ctx.drawImage(tread, Math.round(box.x), Math.round(box.y))
+  }
 }
 
 /**
@@ -353,6 +537,10 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   // A latching door is drawn identically to a plain one; only its open/closed state differs.
   [LATCHED_DOOR, DRAW_ECHO_DOOR],
   [PISTON, DRAW_PISTON],
+  // The phase tiles are the same machine on a different clock (D3); the sim places a prop for each.
+  [PISTON_PHASE_1, DRAW_PISTON],
+  [PISTON_PHASE_2, DRAW_PISTON],
+  [PISTON_PHASE_3, DRAW_PISTON],
   [WINDMILL, DRAW_WINDMILL],
 ])
 
@@ -372,6 +560,8 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
 ])
 
 export class WorldPainter {
+  /** The level's own colours: the base `INK` for 1-1, a themed table for the others. */
+  private readonly palette: Palette
   private readonly atlas: Atlas
   private readonly ghosts = new Map<string, Baked>()
   private readonly flashGhosts = new Map<string, Baked>()
@@ -397,12 +587,13 @@ export class WorldPainter {
    */
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
 
-  constructor() {
+  constructor(palette: Palette = INK) {
+    this.palette = palette
     const atlas = new Map<string, Baked>()
-    for (const anim of CATALOGUE) atlas.set(anim.name, bake(anim.frames, anim.keys))
+    for (const anim of CATALOGUE) atlas.set(anim.name, bake(anim.frames, anim.keys, palette))
     this.atlas = atlas
-    this.rings = animation('echo-timer-ring').frames.map((m) => paint(m, ECHO_KEYS))
-    this.spawnRings = SPAWN_RING_RADII.map((r) => paint(spawnRingMask(r), ECHO_KEYS))
+    this.rings = animation('echo-timer-ring').frames.map((m) => paint(m, ECHO_KEYS, palette))
+    this.spawnRings = SPAWN_RING_RADII.map((r) => paint(spawnRingMask(r), ECHO_KEYS, palette))
   }
 
   /**
@@ -476,9 +667,9 @@ export class WorldPainter {
     // Fade in over the first frames and out over the last, so it does not pop on and off.
     const age = ECHO_REFUSED_F - cue
     ctx.globalAlpha = Math.min(1, age / 3, cue / 10)
-    ctx.fillStyle = INK.refuse
+    ctx.fillStyle = this.palette.refuse
     ctx.fillRect(x, y, w, h)
-    ctx.fillStyle = INK.panel
+    ctx.fillStyle = this.palette.panel
     ctx.fillRect(x + 1, y + 1, w - 2, h - 2)
     this.text(ctx, text, x + padX, y + padY, 'cream')
     ctx.globalAlpha = 1
@@ -497,7 +688,7 @@ export class WorldPainter {
     for (const ch of line) {
       let img = cache.get(ch)
       if (!img) {
-        img = paint(FONT[ch] ?? FONT[' '], { '#': ink })
+        img = paint(FONT[ch] ?? FONT[' '], { '#': ink }, this.palette)
         cache.set(ch, img)
       }
       ctx.drawImage(img, gx, gy)
@@ -532,14 +723,14 @@ export class WorldPainter {
             const key = JSON.stringify(shape)
             let img = cache.get(key)
             if (!img) {
-              img = paint(tileMask(shape), animation('tile-top').keys)
+              img = paint(tileMask(shape), animation('tile-top').keys, this.palette)
               cache.set(key, img)
             }
             lctx.drawImage(img, col * TILE, row * TILE)
           } else if (isOneWay(ch)) {
-            lctx.fillStyle = INK.outline
+            lctx.fillStyle = this.palette.outline
             lctx.fillRect(col * TILE, row * TILE, TILE, 5)
-            lctx.fillStyle = INK.brass
+            lctx.fillStyle = this.palette.brass
             lctx.fillRect(col * TILE, row * TILE + 1, TILE, 3)
           }
         }
@@ -552,14 +743,15 @@ export class WorldPainter {
   /** The sign, the checkpoint, the goal, the Echo switch and its door: sprites standing on their cell. */
   private drawProps(ctx: CanvasRenderingContext2D, viewW: number, camX: number, state: WorldState): void {
     const map = state.map
-    const first = Math.max(0, Math.floor(camX / TILE) - 2)
-    const last = Math.min(map.cols - 1, Math.ceil((camX + viewW) / TILE) + 2)
+    // Six tiles of margin: a windmill is drawn from its hub cell and reaches five tiles either side.
+    const first = Math.max(0, Math.floor(camX / TILE) - 6)
+    const last = Math.min(map.cols - 1, Math.ceil((camX + viewW) / TILE) + 6)
     const wave = Math.floor(state.tick / 10)
     for (let row = 0; row < map.rows; row++) {
       for (let col = first; col <= last; col++) {
         const paint = PROP_TILES.get(tileAt(map, col, row))
         if (paint === undefined) continue
-        paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state)
+        paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state, this.palette)
       }
     }
   }
@@ -648,7 +840,7 @@ export class WorldPainter {
     let baked = cache.get(key)
     if (!baked) {
       const mask: Mask = ghostMask(frames[i])
-      baked = bake([flash ? mask.map((row) => row.replace(/[ckr]/g, 'w')) : mask], ECHO_KEYS)
+      baked = bake([flash ? mask.map((row) => row.replace(/[ckr]/g, 'w')) : mask], ECHO_KEYS, this.palette)
       cache.set(key, baked)
     }
     return facing === 1 ? baked.right[0] : baked.left[0]
@@ -661,7 +853,7 @@ export class WorldPainter {
     const key = `${pose}-${i}`
     let baked = this.runGhosts.get(key)
     if (!baked) {
-      baked = bake([ghostMask(frames[i])], RUN_GHOST_KEYS)
+      baked = bake([ghostMask(frames[i])], RUN_GHOST_KEYS, this.palette)
       this.runGhosts.set(key, baked)
     }
     return facing === 1 ? baked.right[0] : baked.left[0]

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { PLAYER_W } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { NO_ASSISTS, type Assists } from './assists.ts'
 import { pistonBox } from './props.ts'
@@ -16,24 +15,14 @@ const STILL: SimInput = {
 
 const INVINCIBLE: Assists = { ...NO_ASSISTS, invincible: true }
 
-/** A windmill at row 6, col 8 — its +x blade lies at (168, 88) on frame 0. */
-const WINDMILL_LEVEL = parseLevel([
-  '............',
-  '............',
-  '............',
-  '............',
-  '............',
-  '............',
-  '........m...',
-  '............',
-  'S..........F',
-  '############',
-])
-
-/** A piston at row 6, col 4 — crushing from frame 1 to 59 of its cycle. */
+/**
+ * A piston at row 6, col 4 — crushing from frame 1 to 59 of its cycle — under a solid ceiling at row
+ * 1, col 4. The ceiling is what makes the overlap a real crush: a piston in open air only brushes
+ * Pip, so a pin against solid geometry is required for the hazard.
+ */
 const PISTON_LEVEL = parseLevel([
   '............',
-  '............',
+  '....#.......',
   '............',
   '............',
   '............',
@@ -53,17 +42,6 @@ const ENEMY_LEVEL = parseLevel([
   'S........F',
   '##########',
 ])
-
-/** A sim with Pip's box centred on the windmill blade spot, stepping next on `frame`. */
-function onBlade(frame: number, assists: Assists) {
-  const sim = createSim(WINDMILL_LEVEL, assists)
-  sim.frames = frame - 1
-  sim.player.x = 168 - PLAYER_W / 2
-  sim.player.y = 88 - sim.player.h / 2
-  sim.player.vx = 0
-  sim.player.vy = 0
-  return sim
-}
 
 /** A sim with Pip's box inside the piston's crushing box, stepping next on `frame`. */
 function inPiston(frame: number, assists: Assists) {
@@ -89,24 +67,12 @@ function enemyContact(assists: Assists): ReturnType<typeof createSim> {
 }
 
 describe('the invincibility assist spares every hazard on the damage path', () => {
-  it('a windmill blade: no death with the assist on, a death with it off', () => {
-    const spared = onBlade(0, INVINCIBLE)
-    stepSim(spared, STILL)
-    expect(spared.deaths).toBe(0)
-    expect(spared.player.x).toBe(168 - PLAYER_W / 2)
-
-    const control = onBlade(0, NO_ASSISTS)
-    stepSim(control, STILL)
-    expect(control.deaths).toBe(1)
-    expect(control.player.x).toBe(control.respawn.x)
-  })
-
   it('a crushing piston: no death with the assist on, a death with it off', () => {
-    const spared = inPiston(1, INVINCIBLE)
+    const spared = inPiston(30,INVINCIBLE)
     stepSim(spared, STILL)
     expect(spared.deaths).toBe(0)
 
-    const control = inPiston(1, NO_ASSISTS)
+    const control = inPiston(30,NO_ASSISTS)
     stepSim(control, STILL)
     expect(control.deaths).toBe(1)
   })
@@ -123,7 +89,7 @@ describe('the invincibility assist spares every hazard on the damage path', () =
   })
 
   it('never drops a Super Pip to Small when on', () => {
-    const spared = onBlade(0, INVINCIBLE)
+    const spared = inPiston(30,INVINCIBLE)
     spared.power = 'super'
     stepSim(spared, STILL)
     expect(spared.power).toBe('super')

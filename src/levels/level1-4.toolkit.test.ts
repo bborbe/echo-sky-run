@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_ROWS, LEVEL_1_4_PATH_PX } from './level1-4.level.ts'
-import { runAutopilot } from '../toolkit/autopilot.ts'
+import { LEVEL_ROWS, LEVEL_1_4_PATH_PX, LEVEL_1_4_SHELF } from './level1-4.level.ts'
+import { autopilotDecision, runAutopilot } from '../toolkit/autopilot.ts'
 import { blindJumps, unseenFalls } from '../toolkit/blind-jump.ts'
 import { fuzzLevel } from '../toolkit/fuzz.ts'
 import { checkpointReport } from '../toolkit/checkpoints.ts'
 import { jitterClear } from '../toolkit/jitter.ts'
 import { type LevelToolkitProfile } from '../toolkit/level.ts'
+import { createSim, stepSim } from '../game/sim.ts'
+import { parseLevel } from '../physics/tilemap.ts'
 import { logicalViewWidth } from '../render/camera.ts'
 import { TILE, WALK_MAX } from '../physics/constants.ts'
 
@@ -22,6 +24,7 @@ describe('level 1-4 passes the level toolkit', () => {
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
+    expect(run.frames).toBe(1615)
     expect(run.echoesPlaced).toBeGreaterThanOrEqual(1)
   })
 
@@ -54,6 +57,39 @@ describe('level 1-4 passes the level toolkit', () => {
     console.log('1-4 jitter', JSON.stringify(report))
     expect(report.passes).toBe(true)
     expect(report.perturbationReal).toBe(true)
+  })
+
+  it('spends the Echo on the lead-in bot under the rehearsal deck, never on a bot above it', () => {
+    // The decoy is spent on the lead-in Chaser-Bot on the open floor beneath the deck. A bot above
+    // the deck would read as overhead, not a tail — the removed cage's shape. Capture the enemies at
+    // the decision frame that places the Echo and assert which lane the tail bot is in.
+    const sim = createSim(parseLevel(LEVEL_ROWS))
+    let echoUsed = false
+    let placedAt: readonly { x: number; y: number }[] | null = null
+    for (let frame = 0; frame < 3000; frame++) {
+      const decision = autopilotDecision(sim, null, echoUsed)
+      echoUsed = decision.echoUsed
+      if (decision.echoPressed && placedAt === null) {
+        placedAt = sim.enemies.enemies
+          .filter((enemy) => enemy.kind === 'chaser-bot' && !enemy.dead)
+          .map((enemy) => ({ x: enemy.x, y: enemy.y }))
+      }
+      stepSim(sim, {
+        left: false,
+        right: decision.right,
+        jump: true,
+        jumpPressed: decision.jumpPressed,
+        sprint: true,
+        echoPressed: decision.echoPressed,
+      })
+      if (sim.goalReached || sim.deaths > 0) break
+    }
+    expect(placedAt).not.toBeNull()
+    // The lead-in bot is the only chaser-bot left of col 25 — the others sit in the back half.
+    const tail = (placedAt ?? []).filter((bot) => bot.x < 400)
+    console.log('1-4 echo-spend bots', JSON.stringify(placedAt))
+    expect(tail.length).toBe(1)
+    expect(tail[0].y).toBeGreaterThanOrEqual(LEVEL_1_4_SHELF.row * TILE)
   })
 
   it('walks a path that estimates inside the 60-120 s band', () => {

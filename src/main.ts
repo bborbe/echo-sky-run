@@ -1,10 +1,13 @@
 import { AudioEngine } from './audio/engine.ts'
+import { createAgentDriver } from './agent/driver.ts'
+import { LEVEL_1_1_MODEL } from './agent/model-level1-1.ts'
 import { createAutopilotDriver } from './autopilot-driver.ts'
+import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.ts'
 import { SoundWatcher } from './audio/events.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { nudgeVolume, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
-import { mountDebugOverlay, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
+import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { echoLifeFor, placeEcho } from './echo/echo.ts'
@@ -25,6 +28,7 @@ import { medalTimesFor } from './levels/medal-times.ts'
 import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
+import { simRulesFor } from './levels/sim-rules.ts'
 import { isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, nextLevelId, unlockSecretLevel } from './levels/map.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
@@ -33,10 +37,14 @@ import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { Juice, type StepFacts, type StompFact } from './render/juice.ts'
 import { skyColourAt } from './render/parallax.ts'
 import { PipAnimator } from './render/pose.ts'
-import { INK } from './render/art/palette.ts'
+import { INK, paletteFor, skyFor } from './render/art/palette.ts'
 import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } from './render/renderer.ts'
+import type { WorldState } from './render/world.ts'
+import { focusedLevelId, worldStateOf } from './render/preview.ts'
+import { createPreviewRunner } from './game/preview-run.ts'
+import { autopilotPlanFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { isUnlocked, loadSave, markSkipped, recordSectionBests, sectionBests, storeSave, bestTimeFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isUnlocked, loadSave, markSkipped, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { mountGamepad } from './ui/gamepad-shell.ts'
@@ -158,7 +166,7 @@ let volumes: Volumes = audio.volumes()
  * `?echo=`, `?freeze=1`, `?autopilot=1`, `?lead=`) is asking for the level itself, so it starts there
  * and skips the tile view — a camera-lead dial that opened on the menu would never step the camera.
  */
-const debugEntry = ['level', 'x', 'y', 'echo', 'freeze', 'autopilot', 'lead', 'fixture', 'challenge'].some((key) => params.has(key))
+const debugEntry = ['level', 'x', 'y', 'echo', 'freeze', 'autopilot', 'agent', 'lead', 'fixture', 'challenge'].some((key) => params.has(key))
 /**
  * `?record=1` turns on the local death recorder — an in-memory buffer of deaths, exported by a key
  * press and never sent anywhere. Off by default: the factory returns `null` when the flag is absent,
@@ -197,8 +205,21 @@ const overlay = mountDebugOverlay({
   devBuild: import.meta.env.DEV,
 })
 
-/** The save, read once at load. The tile view's lock state comes from it, never from a catalogue literal. */
-let save: Save = loadSave(storage())
+/**
+ * The save, read once at load. The tile view's lock state comes from it, never from a catalogue literal.
+ *
+ * A first run has no stored key, and `isUnlocked` is default-open, so an untracked save would leave
+ * the lock gate inert — every level would open on a brand-new browser. Seed `freshSave()` at boot,
+ * but only when the key is absent: `loadSave` also returns `EMPTY_SAVE` for a corrupt, contentless or
+ * future-version payload, which it deliberately leaves in the store for a later build. Seeding on the
+ * returned value would clobber those; seeding on key-absence preserves them.
+ */
+const bootStorage = storage()
+let save: Save = loadSave(bootStorage)
+if (bootStorage !== null && bootStorage.getItem(SAVE_KEY) == null) {
+  save = freshSave()
+  storeSave(bootStorage, save)
+}
 
 /**
  * The tile view's rows, grouped under their set headings, and the same rows flattened for selection.
@@ -315,6 +336,14 @@ const ghostViews: readonly GhostView[] | undefined =
  * step, so the run goes through the same `advance()` a player's does — no simulation shortcut.
  */
 const autopilot = readAutopilot(location.search) ? createAutopilotDriver(LEVEL_1_1_ECHO_AT_X) : null
+
+/**
+ * `?agent=1`: the level plays itself from the *learned* policy. The driver turns the trained weights
+ * into the same `SimInput` the keyboard produces, so the run goes through the same `advance()` a
+ * player's does — no simulation shortcut, and no scripted decision anywhere in the loop. The model is
+ * the one `make train` produces for level 1-1, so this is the playback half of the learned agent.
+ */
+const agent = readAgent(location.search) ? createAgentDriver(LEVEL_1_1_MODEL) : null
 
 /**
  * A looping run restarts itself after the results screen, so the operator opens one URL and watches
@@ -461,15 +490,15 @@ function world1FixtureSprites(): readonly FixtureSprite[] {
     { name: 'gust-wing-fly', x: 120, y: 106, w: 18, h: 18 },
     { name: 'nimbus-fly', x: 150, y: 106, w: 18, h: 18 },
     { name: 'echo-door', x: 190, y: 104, w: 16, h: 48 },
-    { name: 'piston-retracted', x: 225, y: 116, w: 36, h: 36 },
-    { name: 'windmill-spin', x: 300, y: 88, w: 54, h: 54 },
+    { name: 'piston-head', x: 225, y: 120, w: 36, h: 32 },
+    { name: 'windmill-spin', x: 262, y: 4, w: 144, h: 144 },
   ]
 }
 
 const fixtureSprites: readonly FixtureSprite[] = fixtureMode ? world1FixtureSprites() : []
 
 function newSim(): SimState {
-  const next = createSim(map, settings.assists)
+  const next = createSim(map, settings.assists, simRulesFor(currentLevel))
   if (spawnPoint !== null) {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
@@ -594,6 +623,15 @@ interface RunSummary {
 
 const stepper = new FixedStepper()
 stepper.setSpeed(settings.speed)
+
+/**
+ * The tile view's live preview: one autopilot run of the focused level, behind the menu. It has its
+ * own stepper because it must keep running while the game's own loop is halted on the menu screen.
+ * Reconciled every frame, so a focus move cancels the run before it and a menu exit cancels the last
+ * — the runner holds at most one run, which is what makes that guarantee structural.
+ */
+const previewRunner = createPreviewRunner(autopilotPlanFor)
+const previewStepper = new FixedStepper()
 let sim: SimState = newSim()
 let prevX = sim.player.x
 let prevY = sim.player.y
@@ -661,6 +699,8 @@ function resetGame(): void {
   lastChallengeUrl = null
   // A restarted run starts with the Echo unplaced, or the autopilot would never place it again.
   autopilot?.reset()
+  // A restarted learned run starts with the button edges clear, for the same reason.
+  agent?.reset()
   // A new run starts the music from the top; a death inside a run never does.
   audio.restartMusic()
   stepper.reset()
@@ -683,8 +723,9 @@ function scheduleLoopRestart(): void {
   }, RESULTS_HOLD_MS)
 }
 
-/** The input for this step: the autopilot's when `?autopilot=1` asked for it, otherwise the keyboard's. */
+/** The input for this step: the learned agent's, the autopilot's, or the keyboard's. */
 function readInput(): SimInput {
+  if (agent !== null) return agent.input(sim)
   return autopilot === null ? readKeys() : autopilot.input(sim)
 }
 
@@ -963,6 +1004,16 @@ function confirm(item: MenuItem | undefined): void {
   }
   if (outcome.restart) resetGame()
   show(outcome.screen)
+}
+
+/**
+ * The live preview's frame as the renderer reads it, or null when the tile view holds no run — then
+ * the renderer falls back to the cached still.
+ */
+function previewWorld(): WorldState | null {
+  const run = previewRunner.current()
+  if (run === null) return null
+  return worldStateOf(run.sim, run.prevX, run.prevY)
 }
 
 /** The menu the renderer draws: the screen's rows, the selection, and the numbers it shows. */
@@ -1246,7 +1297,23 @@ function frame(now: number): void {
     if (loopAutopilot) scheduleLoopRestart()
   }
 
+  // The tile view runs its focused level live behind the menu. Reconciled every frame, so a focus
+  // move cancels the run before it and leaving the view cancels the last. A finished run restarts,
+  // so the preview keeps playing instead of freezing on the flag.
+  const previewLevel =
+    screen === 'tiles' && !mapMode
+      ? (findLevel(focusedLevelId({ items: menuItems(), index: selected }) ?? '') ?? null)
+      : null
+  previewRunner.focus(previewLevel)
+  if (previewLevel !== null && previewRunner.finished()) {
+    previewRunner.focus(null)
+    previewRunner.focus(previewLevel)
+  }
+  if (previewLevel === null) previewStepper.reset()
+  else previewStepper.advance(elapsed, () => previewRunner.step())
+
   renderer.draw({
+    level: currentLevel,
     map,
     player: sim.player,
     prevX,
@@ -1271,6 +1338,7 @@ function frame(now: number): void {
     invuln: sim.invuln,
     checkpointClaimed:
       sim.checkpoint !== null && sim.respawn.x === sim.checkpoint.x && sim.respawn.y === sim.checkpoint.y,
+    respawnX: sim.respawn.x,
     pose: animator.pose,
     poseFrame: animator.frame,
     facing: animator.facing,
@@ -1280,6 +1348,7 @@ function frame(now: number): void {
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it
     // brings the screen back unchanged.
     menu: controls.visible() ? null : menuView(),
+    preview: previewWorld(),
   })
 
   pushOverlay(frameStats(frameMs, steps))
@@ -1324,7 +1393,7 @@ function snapshot() {
  */
 interface EchoSkyRunTestApi {
   readonly echoAtX: number
-  readonly palette: typeof PALETTE
+  readonly palette: Record<keyof typeof PALETTE, string>
   pause(): void
   resume(): void
   reset(): void
@@ -1334,18 +1403,36 @@ interface EchoSkyRunTestApi {
   menu(): { screen: GameScreen; index: number; items: string[]; locked: boolean[] } | null
   /** The still preview the tile view is showing: its focused level and whether a frame is cached. */
   preview(): { level: string | null; ready: boolean }
+  /**
+   * The tile view's live run behind the menu: the level it is playing, how many fixed steps it has
+   * taken, and the single-run counters — started, cancelled, and how many runs are active right now.
+   */
+  previewRun(): {
+    level: string | null
+    frames: number
+    activeRuns: number
+    started: number
+    cancelled: number
+    finished: boolean
+  }
   /** The tile view's tiles as drawn: each tile's box, its thumbnail box, and whether it is locked. */
   tileBoxes(): readonly TileRect[]
   /** Go to a screen the way a player would, without the sound — the screenshot tool's shortcut. */
   openScreen(name: GameScreen): void
   step(input: Partial<SimInput>): ReturnType<typeof snapshot>
   state(): ReturnType<typeof snapshot>
+  /**
+   * The level's doors in level order, so a check can assert a door's own state rather than infer it
+   * from the aggregate `echo-door` cue, which is one count across every door in the level.
+   */
+  doors(): { x: number; w: number; open: boolean; latched: boolean; latches: boolean }[]
   /** The controls card, so the browser check asserts its labels and its dismissal. */
   controls(): { visible: boolean; pad: boolean; labels: string[] }
   showControls(): void
   hideControls(): void
   /** True while the sign's hint overlay is on screen. */
   hintShown(): boolean
+  autopilot(echoAtX: number | null, echoUsed: boolean): AutopilotDecision
   lipMissingAt(x: number): boolean
   /** True when a solid tile sits at Pip's body height just ahead — the climb's jump trigger. */
   wallAheadAt(): boolean
@@ -1441,7 +1528,18 @@ interface EchoSkyRunTestApi {
 
 const api: EchoSkyRunTestApi = {
   echoAtX: LEVEL_1_1_ECHO_AT_X,
-  palette: PALETTE,
+  /** The colours of the level being played — the browser check reads these, not the base table. */
+  get palette(): Record<keyof typeof PALETTE, string> {
+    const ink = paletteFor(currentLevel)
+    return {
+      sky: skyFor(currentLevel).top,
+      ground: ink.earth,
+      groundTop: ink.grass,
+      pip: ink.fur,
+      echoFill: ink.echo,
+      echoOutline: ink.echoEdge,
+    }
+  },
   pause() {
     screen = 'pause'
     selected = 0
@@ -1472,6 +1570,17 @@ const api: EchoSkyRunTestApi = {
     }
   },
   preview: () => renderer.previewInfo(),
+  previewRun: () => {
+    const run = previewRunner.current()
+    return {
+      level: run?.levelId ?? null,
+      frames: run?.sim.frames ?? 0,
+      activeRuns: previewRunner.activeRuns(),
+      started: previewRunner.started,
+      cancelled: previewRunner.cancelled,
+      finished: previewRunner.finished(),
+    }
+  },
   tileBoxes: () => renderer.tileBoxes(),
   openScreen(name) {
     resetGame()
@@ -1502,6 +1611,14 @@ const api: EchoSkyRunTestApi = {
     return snapshot()
   },
   state: snapshot,
+  doors: () =>
+    sim.switches.doors.map((door) => ({
+      x: door.x,
+      w: door.w,
+      open: door.open,
+      latched: door.latched,
+      latches: door.latches,
+    })),
   controls: () => ({
     visible: controls.visible(),
     pad: controls.isPad(),
@@ -1516,6 +1633,12 @@ const api: EchoSkyRunTestApi = {
   hideControls: () => controls.hide(),
   /** The sign's hint is a transient overlay, so the check asserts its presence, not its text. */
   hintShown: () => document.getElementById('echo-hint') !== null,
+  /**
+   * The toolkit autopilot's decision for the next step — the same function the vitest runs call. A
+   * level whose route needs more than "run right and jump" (1-3's windmill is boarded and ridden) is
+   * driven in the browser with this, so the browser check and the toolkit cannot drift apart.
+   */
+  autopilot: (echoAtX: number | null, echoUsed: boolean) => ({ ...autopilotDecision(sim, echoAtX, echoUsed) }),
   /** True when the floor under Pip's leading edge at `x` is missing — the bot's jump trigger. */
   lipMissingAt: (x: number) => {
     const feetRow = Math.floor((sim.player.y + sim.player.h) / TILE)
