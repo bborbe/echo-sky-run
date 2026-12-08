@@ -96,6 +96,11 @@ rate: node_modules
 # The per-section fun rubric: the Platformer Level Fun Rubric's five engagement signals for every
 # World 1 level, whole level and every section (src/toolkit/fun.ts measures). Prints only — three of
 # the four levels fail it today, and a FAIL is a finding for the improvement loop, not a broken build.
-# The same table is printed by `npm run build`, so every build's output carries the signals.
+# The same table is printed by `npm run build`, so every build's output carries the signals — and that
+# same step writes the per-section review artifacts (artifacts/sections/): one autopilot screenshot
+# strip per section and its dead-time timeline. The artifacts need a browser; the browserless build
+# jobs skip them loudly, so only a build with Playwright installed produces them.
 fun: node_modules
 	node --experimental-strip-types src/toolkit/fun-cli.ts
+	node --experimental-strip-types src/toolkit/section-artifacts-cli.ts
+	node scripts/section-artifacts.mjs

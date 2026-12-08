@@ -120,6 +120,13 @@ export interface FunScope {
   readonly pass: boolean
   readonly beats: readonly string[]
   readonly sig: FunSignals
+  /**
+   * The frames `noDecision` is measured between: the scope's entry, every decision inside it, and its
+   * exit. `noDecision` is the longest consecutive gap in this list, so a consumer that needs the
+   * individual dead-time stretches (the per-build timeline) reads them here rather than re-deriving
+   * them and drifting from the signal.
+   */
+  readonly decisionFrames: readonly number[]
 }
 
 /** The rubric's output, in the shape its Handoff section names. */
@@ -207,7 +214,7 @@ interface OpenBeat {
 function measure(input: FunInput): FunResult {
   const map = profileMap(input.profile)
   const widthPx = map.cols * TILE
-  const inputs = input.inputs ?? recordCasualRun(input.profile)
+  const inputs = input.inputs ?? casualRunInputs(input.profile)
 
   const sim = createSim(map)
   const elements: Element[] = []
@@ -454,14 +461,19 @@ function measure(input: FunInput): FunResult {
       sig.cadence.margin >= 0 &&
       sig.repeats.margin >= 0 &&
       sig.trapped.margin >= 0
-    return {
+    const result = {
       f0,
       f1,
       s: (f1 - f0) / FPS,
       pass,
       beats: scopeBeats.map((b) => b.sig + (b.repeat ? '(rep)' : '') + (b.isNew ? '*' : '')),
       sig,
+      decisionFrames: [...decisionFrames],
     }
+    // decisionFrames is internal to the artifact step; keep it OFF the emitted
+    // Handoff shape so Object.keys(scope) equals the rubric's Scope fields verbatim.
+    Object.defineProperty(result, 'decisionFrames', { enumerable: false })
+    return result
   }
 
   const sections: FunScope[] = []
@@ -486,8 +498,12 @@ function measure(input: FunInput): FunResult {
   }
 }
 
-/** Runs the casual autopilot and returns the input stream it played. */
-function recordCasualRun(profile: LevelToolkitProfile): readonly SimInput[] {
+/**
+ * The casual run's input stream — the one run the rubric is measured on. Exported so the per-build
+ * artifact step replays exactly this run in the browser instead of recording a second one: two runs
+ * would drift, and the strip's frames would no longer be the frames `noDecision` was measured on.
+ */
+export function casualRunInputs(profile: LevelToolkitProfile): readonly SimInput[] {
   const recorded: SimInput[] = []
   runAutopilot(profile, { sprint: false, record: recorded })
   return recorded
