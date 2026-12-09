@@ -1,4 +1,4 @@
-.PHONY: install run test test-unit test-all build e2e shots solve level-check fun rate record train agent-verify agent-video review review-check
+.PHONY: install run test test-unit test-all lock build e2e shots solve level-check fun rate record train agent-verify agent-video review review-check
 
 node_modules: package.json package-lock.json
 	npm install
@@ -21,6 +21,19 @@ test-unit: node_modules
 
 test-all: node_modules
 	npm run test:all
+
+# The regression lock. Replays every golden replay and fails on the first divergence, naming the level
+# and — for a level that declares section bounds — the section whose checkpoint moved. `make test`
+# already runs these inside the fast tier; this target is what the improvement loop's verify step
+# (§ 4) calls explicitly, so a locked section cannot be dropped from the round's gate by an edit to
+# the test command. The files are named, never globbed: a filter that matches nothing would report a
+# green lock over zero recordings.
+lock: node_modules
+	npx vitest run \
+		src/levels/level1-1.replay.test.ts \
+		src/levels/level1-2.replay.test.ts \
+		src/levels/level1-3.replay.test.ts \
+		src/levels/level1-4.replay.test.ts
 
 build: node_modules
 	npm run build
