@@ -85,3 +85,6 @@ Then check it:
 ```bash
 make review-check LEVEL=<id> REVIEW=artifacts/review/<sha>/<id>/review.json
 ```
+
+Once it passes, copy it to `review/lists/<sha>/<id>.json`. `artifacts/` is gitignored, so the
+bundle is scratch; the copy is the record, and it is what puts two builds' lists side by side.
