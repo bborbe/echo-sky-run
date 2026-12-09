@@ -157,6 +157,19 @@ export function readAgent(search: string): boolean {
 }
 
 /**
+ * `?imperfect=<seed>` hands the level to the imperfect runner for that seed, so the operator can
+ * watch the human-shaped run a test measured and record it with `make agent-video`. Returns the seed,
+ * or null when absent or not a finite number. The runner is seeded end to end, so one seed replays the
+ * identical input stream a test produced.
+ */
+export function readImperfect(search: string): number | null {
+  const raw = new URLSearchParams(search).get('imperfect')
+  if (raw === null || raw === '') return null
+  const seed = Number(raw)
+  return Number.isFinite(seed) ? seed : null
+}
+
+/**
  * Whether an `?autopilot=1` run loops. Looping is opt-in via `?loop=1`, so a plain `?autopilot=1`
  * stays a single recorded clear on its results screen; add `loop=1` to watch the level clear over and
  * over. A run without the autopilot never loops, so `loop` on its own turns nothing on.
