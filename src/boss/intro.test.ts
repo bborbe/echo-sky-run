@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { pistonExtension, pistonStopUnder, PISTON_EXTEND_PX, type BoxOut } from '../game/props.ts'
+import { TILE } from '../physics/constants.ts'
+import { LEVEL_BARON_CHECKPOINT_COL, LEVEL_ROWS } from '../levels/levelBaron.level.ts'
 import {
   BARON_CHECKPOINT,
   BARON_FLOOR_Y,
@@ -109,9 +111,19 @@ describe('the piston-jam intro', () => {
 })
 
 describe('the arena checkpoint', () => {
-  it('sits immediately before the arena, never inside it', () => {
+  it('sits immediately before the arena, within 64 px of its left edge', () => {
+    // "Less than the arena's left edge" is satisfied by a checkpoint at the level's start, which is
+    // the defect this criterion exists to prevent — so the adjacency is pinned, not just the sign.
     expect(BARON_CHECKPOINT.x).toBeLessThan(0)
+    expect(Math.abs(BARON_CHECKPOINT.x)).toBeLessThanOrEqual(64)
     expect(BARON_CHECKPOINT.y).toBe(BARON_FLOOR_Y)
+  })
+
+  it('is the last checkpoint before the arena, with none past it', () => {
+    // The level declares one checkpoint, at its own column, and nothing after it.
+    expect(LEVEL_BARON_CHECKPOINT_COL * TILE).toBeLessThan(256)
+    const rows = LEVEL_ROWS.join('')
+    expect(rows.split('C')).toHaveLength(2)
   })
 
   it('returns the phase in progress, with that phase’s hits, not a fresh fight', () => {

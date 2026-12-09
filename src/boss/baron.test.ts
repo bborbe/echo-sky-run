@@ -488,3 +488,34 @@ describe('the no-Echo run', () => {
     expect(baronDefeated(state)).toBe(true)
   })
 })
+
+describe('the phase-3 dive', () => {
+  /** Advance to phase 3 and return the first live dive's centre x under the given Echoes. */
+  function firstDiveCentre(echoes: readonly { x: number; y: number; w: number; h: number }[]): number | null {
+    const state = createBaronState()
+    for (let h = 0; h < 6; h += 1) {
+      landHit(state)
+      for (let f = 0; f < 60; f += 1) stepBaron(state)
+    }
+    const field = createBaronHazardField()
+    const player = { x: 40, y: BARON_FLOOR_Y - 16, w: 12, h: 16 }
+    for (let f = 0; f < 900; f += 1) {
+      stepBaron(state)
+      const n = baronHazards(state, field, player.x, player.y, player.w, player.h, echoes)
+      for (let i = 0; i < n; i += 1) {
+        if (field.hazards[i].kind === 'dive') return field.hazards[i].x + field.hazards[i].w / 2
+      }
+    }
+    return null
+  }
+
+  it('targets the player when no decoy is live', () => {
+    // The player box is at x 40..52, so its centre is 46.
+    expect(firstDiveCentre([])).toBe(46)
+  })
+
+  it('targets the decoy when one is live, not the player', () => {
+    const decoy = { x: 200, y: BARON_FLOOR_Y - 4, w: 24, h: 4 }
+    expect(firstDiveCentre([decoy])).toBe(212)
+  })
+})

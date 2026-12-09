@@ -385,7 +385,15 @@ export function baronBodyY(state: BaronState): number {
  * winding up or recovering, so the telegraph window is genuinely safe — an attack that has not
  * fired cannot hurt. Returns the count, which is also `out.count`.
  */
-export function baronHazards(state: BaronState, out: BaronHazardField): number {
+export function baronHazards(
+  state: BaronState,
+  out: BaronHazardField,
+  px = 0,
+  py = 0,
+  pw = 0,
+  ph = 0,
+  echoes: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number }[] = [],
+): number {
   out.count = 0
   const phase = baronPhase(state)
   if (phase === null) return 0
@@ -417,7 +425,10 @@ export function baronHazards(state: BaronState, out: BaronHazardField): number {
       break
     }
     case 'dive': {
-      const x = arena.width / 2 - BARON_DIVE_W / 2
+      // The dive targets the Echo decoy when one is live, and the player when none is. A dive at a
+      // fixed point would let a player stand anywhere and take no more risk than anywhere else.
+      const target = echoes.length > 0 ? echoes[0] : { x: px, y: py, w: pw, h: ph }
+      const x = target.x + target.w / 2 - BARON_DIVE_W / 2
       const y = -BARON_DIVE_H + progress * (arena.floorY + BARON_DIVE_H)
       pushHazard(out, 'dive', x, y, BARON_DIVE_W, BARON_DIVE_H)
       break
@@ -476,8 +487,9 @@ export function baronHitsPlayer(
   py: number,
   pw: number,
   ph: number,
+  echoes: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number }[] = [],
 ): boolean {
-  const count = baronHazards(state, field)
+  const count = baronHazards(state, field, px, py, pw, ph, echoes)
   for (let i = 0; i < count; i += 1) {
     const h = field.hazards[i]
     if (overlaps(px, py, pw, ph, h.x, h.y, h.w, h.h)) {

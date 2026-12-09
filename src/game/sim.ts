@@ -132,7 +132,13 @@ export interface BossHook {
    */
   step(echoes: readonly Box[], props: readonly Prop[]): void
   /** True when a live hazard is touching the player box. Also records the contact on the boss. */
-  hits(px: number, py: number, pw: number, ph: number): boolean
+  hits(
+    px: number,
+    py: number,
+    pw: number,
+    ph: number,
+    echoes?: readonly Box[],
+  ): boolean
   /** Restore the current phase after a death, without replaying the intro. */
   respawn(): void
   /**
@@ -932,7 +938,13 @@ export function stepSim(sim: SimState, input: SimInput): void {
   let bossHit = false
   if (sim.boss !== null) {
     sim.boss.step(sim.field.echoes, sim.props.props)
-    bossHit = sim.boss.hits(sim.player.x, sim.player.y, PLAYER_W, sim.player.h)
+    bossHit = sim.boss.hits(
+      sim.player.x,
+      sim.player.y,
+      PLAYER_W,
+      sim.player.h,
+      sim.field.echoes,
+    )
     // A falling player on the weak point hurts the Baron, not himself — the bounce is the stomp's.
     if (sim.boss.strike(
       sim.player.x,

@@ -89,6 +89,14 @@ export function bossInput(sim: SimState, state: BaronState, scratch: BoxOut): Si
     }
   }
 
+  // Between hits the rods and the bots are still live. Run to the room's far right, past the second
+  // rod: the bots drop from the Baron at the arena's centre and walk, so distance is the only thing
+  // that buys the 60-frame window.
+  if (state.invulnFrames > 0 && state.phaseIndex >= 1) {
+    const safe = 296 - (p.x + PLAYER_W / 2)
+    return { ...NO_INPUT, left: safe < -2, right: safe > 2, jump: p.vy < 0, jumpPressed: p.grounded }
+  }
+
   baronWeakPoint(state, scratch, sim.props.props)
   const dx = scratch.x + scratch.w / 2 - (p.x + PLAYER_W / 2)
   return {
