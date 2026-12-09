@@ -1,0 +1,36 @@
+{
+  "level": "1-4",
+  "sha": "a71d403",
+  "sections": [
+    {
+      "index": 0,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "Pip jumps above the shelf and the blue Echo appears directly over the bot. The preceding panel already shows the bot on the same stretch of floor, so the player gets little visible feedback that the Echo drew its attention. The shelf can read as a safe route past the bot, and the chance to rehearse the decoy is easy to miss. Frame bounds use 0 + floor((222 - 0) * k / (5760 / 960)) at k = 1 and 3. Shelf bounds use round(38 / (540 / 14)) and round(502 / (540 / 14)) - 1.",
+          "signal": "firstChoice",
+          "fromFrame": 37,
+          "toFrame": 111,
+          "fromCol": 1,
+          "toCol": 12
+        },
+        {
+          "rank": 2,
+          "finding": "The next piston repeats the first one's gauge and scissor motion. The approach looks like the same timing decision until the camera reveals the pit just beyond it. A player watching the gauge also has to locate the takeoff edge. Frame bounds use floor(222 * k / (5760 / 960)) at k = 3 and 5. Column bounds use round(656 / (540 / 14)) - 1 and 16 + round((801 - 222) / (540 / 14)) + 1. The image labeled S7 also shows a piston followed by this same gap spacing (606 - 490 = 601 - 485 = 116 px from the piston center to the near lip). S7's mapped pit precedes its piston, so the attached image locates the opening approach.",
+          "signal": "repeats",
+          "fromFrame": 111,
+          "toFrame": 185,
+          "fromCol": 16,
+          "toCol": 32
+        }
+      ]
+    },
+    { "index": 1, "entries": [] },
+    { "index": 2, "entries": [] },
+    { "index": 3, "entries": [] },
+    { "index": 4, "entries": [] },
+    { "index": 5, "entries": [] },
+    { "index": 6, "entries": [] },
+    { "index": 7, "entries": [] }
+  ]
+}
