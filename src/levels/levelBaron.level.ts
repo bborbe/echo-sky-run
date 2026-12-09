@@ -79,4 +79,6 @@ export const LEVEL_META = {
   set: 'WORLD 1',
   role: 'exam',
   hero: LEVEL_BARON_HERO,
+  // The fight itself. `simRulesFor` attaches a fresh boss to every sim built from this level.
+  boss: true,
 } as const

@@ -77,6 +77,11 @@ export interface LevelMeta {
    * the level that declares it rather than leaking into 1-1 to 1-4.
    */
   readonly goggles?: EchoGoggles
+  /**
+   * The level carries a boss. `simRulesFor` attaches a fresh `BossHook` when this is set, so the
+   * Clockwork Baron lives on the level that declares it rather than on an id branch in the loader.
+   */
+  readonly boss?: boolean
 }
 
 export interface LevelEntry extends LevelMeta {
