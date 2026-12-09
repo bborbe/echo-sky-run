@@ -1,4 +1,4 @@
-.PHONY: install run test test-unit test-all build e2e shots solve level-check fun rate record train agent-verify agent-video
+.PHONY: install run test test-unit test-all build e2e shots solve level-check fun rate record train agent-verify agent-video review review-check
 
 node_modules: package.json package-lock.json
 	npm install
@@ -104,3 +104,21 @@ fun: node_modules
 	node --experimental-strip-types src/toolkit/fun-cli.ts
 	node --experimental-strip-types src/toolkit/section-artifacts-cli.ts
 	node scripts/section-artifacts.mjs
+
+# Assemble a build's perception-review bundle: the strips and dead-time timelines `npm run build`
+# wrote, beside the level file and the checked-in prompt (review/perception-review.md), in one
+# directory — artifacts/review/<sha>/<level>/. No model call: the bundle is the input, and a Claude
+# Code session feeds it to an image-capable reviewer, which is what keeps this step credential-free.
+# The SHA defaults to HEAD; pass SHA=<sha> to name the build explicitly.
+# Usage: make review LEVEL=1-4 [SHA=4e1d719]
+review: node_modules
+	@test -n "$(LEVEL)" || { echo "usage: make review LEVEL=<id> [SHA=<sha>]"; exit 2; }
+	node --experimental-strip-types src/toolkit/review-bundle-cli.ts --level $(LEVEL) $(if $(SHA),--sha $(SHA))
+
+# The gate on a reviewer's answer: exits non-zero on a bare score, an entry with no rubric signal, or
+# an entry whose frame/column range is not inside its own section — the last one is what a fabricated
+# or boilerplate list cannot pass.
+# Usage: make review-check LEVEL=1-4 REVIEW=artifacts/review/<sha>/1-4/review.json
+review-check: node_modules
+	@test -n "$(LEVEL)" -a -n "$(REVIEW)" || { echo "usage: make review-check LEVEL=<id> REVIEW=<path>"; exit 2; }
+	node --experimental-strip-types src/toolkit/review-bundle-cli.ts --level $(LEVEL) --check $(REVIEW)
