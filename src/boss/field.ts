@@ -8,9 +8,11 @@
 import type { Box } from '../physics/collision.ts'
 import type { BossHook, BossStatus } from '../game/sim.ts'
 import {
+  applyBaronHit,
   baronHitsPlayer,
   baronInIntro,
   baronIntroShown,
+  baronWeakPointStruck,
   createBaronHazardField,
   createBaronState,
   respawnBaron,
@@ -34,6 +36,8 @@ export function createBossField(): BossField {
   const state = createBaronState()
   const hazards = createBaronHazardField()
   const intro = createBaronIntro()
+  // One scratch box for the weak-point read, so a strike allocates nothing in the fixed step.
+  const strikeScratch = { x: 0, y: 0, w: 0, h: 0 }
   return {
     state,
     hazards,
@@ -54,6 +58,13 @@ export function createBossField(): BossField {
     },
     respawn(): void {
       respawnBaron(state)
+    },
+    strike(px: number, py: number, pw: number, ph: number, falling: boolean): boolean {
+      // The intro is a lesson, not a fight: nothing hurts the Baron there either.
+      if (baronInIntro(state)) return false
+      const source = baronWeakPointStruck(state, px, py, pw, ph, falling, strikeScratch)
+      if (source === 'ground') return false
+      return applyBaronHit(state, source)
     },
     status(): BossStatus {
       return {

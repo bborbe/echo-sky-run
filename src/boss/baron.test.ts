@@ -13,18 +13,30 @@ import {
   BARON_TELEGRAPH_MIN_F,
   baronBodyY,
   baronChaserDrop,
+  BARON_GEAR_UP_PX,
   baronDefeated,
   baronFiredAttacks,
   baronFloorGone,
   baronHazards,
   baronHitsPlayer,
+  baronWeakPoint,
+  baronWeakPointStruck,
   createBaronHazardField,
   createBaronState,
   findBaronAttack,
   findBaronArena,
   findBaronPhase,
+  requiredBaronEchoUse,
   stepBaron,
 } from './baron.ts'
+
+/** A hit that satisfies the current phase's Echo use — the only kind the Baron accepts. */
+function landHit(state: ReturnType<typeof createBaronState>): boolean {
+  // Once the fight is won the index runs past the table; the last phase's use is the honest source,
+  // so a tenth hit is refused by `baronDefeated` rather than by a missing phase.
+  const phase = BARON_PHASES[Math.min(state.phaseIndex, BARON_PHASES.length - 1)]
+  return applyBaronHit(state, phase.echoUse)
+}
 
 describe('the Clockwork Baron phase table', () => {
   it('has exactly three phases, in order, each matching spec § 4', () => {
@@ -125,14 +137,14 @@ describe('the Clockwork Baron damage path', () => {
   it('falls 3 → 2 → 1 → 0 in each phase, then advances', () => {
     const state = createBaronState()
     expect(state.hp).toBe(3)
-    expect(applyBaronHit(state)).toBe(true)
+    expect(landHit(state)).toBe(true)
     expect(state.hp).toBe(2)
     // Clear the 60 f window before every later hit, so this test is about hp only.
     for (let i = 0; i < 60; i += 1) stepBaron(state)
-    expect(applyBaronHit(state)).toBe(true)
+    expect(landHit(state)).toBe(true)
     expect(state.hp).toBe(1)
     for (let i = 0; i < 60; i += 1) stepBaron(state)
-    expect(applyBaronHit(state)).toBe(true)
+    expect(landHit(state)).toBe(true)
     expect(state.hp).toBe(3)
     expect(state.phaseIndex).toBe(1)
   })
@@ -141,42 +153,42 @@ describe('the Clockwork Baron damage path', () => {
     const state = createBaronState()
     let landed = 0
     for (let i = 0; i < 10; i += 1) {
-      if (applyBaronHit(state)) landed += 1
+      if (landHit(state)) landed += 1
       for (let f = 0; f < 60; f += 1) stepBaron(state)
     }
     expect(landed).toBe(9)
     expect(state.hitsLanded).toBe(9)
     expect(baronDefeated(state)).toBe(true)
     expect(state.hp).toBe(0)
-    expect(applyBaronHit(state)).toBe(false)
+    expect(landHit(state)).toBe(false)
   })
 
   it('never advances a phase before its third hit', () => {
     const state = createBaronState()
-    applyBaronHit(state)
+    landHit(state)
     expect(state.phaseIndex).toBe(0)
     for (let i = 0; i < 60; i += 1) stepBaron(state)
-    applyBaronHit(state)
+    landHit(state)
     expect(state.phaseIndex).toBe(0)
     expect(state.hp).toBe(1)
   })
 
   it('holds off damage at frame 59 and allows it at frame 60', () => {
     const state = createBaronState()
-    expect(applyBaronHit(state)).toBe(true)
+    expect(landHit(state)).toBe(true)
     expect(state.hp).toBe(2)
     for (let i = 0; i < 59; i += 1) stepBaron(state)
-    expect(applyBaronHit(state)).toBe(false)
+    expect(landHit(state)).toBe(false)
     expect(state.hp).toBe(2)
     stepBaron(state)
-    expect(applyBaronHit(state)).toBe(true)
+    expect(landHit(state)).toBe(true)
     expect(state.hp).toBe(1)
   })
 
   it('restarts each phase at three hits, not at zero', () => {
     const state = createBaronState()
     for (let i = 0; i < 3; i += 1) {
-      applyBaronHit(state)
+      landHit(state)
       for (let f = 0; f < 60; f += 1) stepBaron(state)
     }
     expect(state.phaseIndex).toBe(1)
@@ -222,7 +234,7 @@ describe('the Clockwork Baron attack machine', () => {
 function reachPhase(state: ReturnType<typeof createBaronState>, index: number): void {
   for (let p = 0; p < index; p += 1) {
     for (let h = 0; h < 3; h += 1) {
-      applyBaronHit(state)
+      landHit(state)
       for (let f = 0; f < 60; f += 1) stepBaron(state)
     }
   }
@@ -336,5 +348,107 @@ describe('the Clockwork Baron attack effects', () => {
     }
     expect(hits).toBeGreaterThan(0)
     expect(state.damageTaken).toBe(hits)
+  })
+})
+
+describe('the Baron only accepts its phase’s Echo use', () => {
+  it('refuses a ground hit in every phase, so no phase is beatable from the floor', () => {
+    const state = createBaronState()
+    for (let p = 0; p < BARON_PHASES.length; p += 1) {
+      expect(applyBaronHit(state, 'ground'), `phase ${p}`).toBe(false)
+      expect(state.hp).toBe(BARON_PHASES[p].hp)
+      expect(state.hitsLanded).toBe(p * 3)
+      // The phase's own use lands the three hits that advance it.
+      for (let h = 0; h < 3; h += 1) {
+        expect(landHit(state)).toBe(true)
+        for (let f = 0; f < 60; f += 1) stepBaron(state)
+      }
+    }
+    expect(baronDefeated(state)).toBe(true)
+  })
+
+  it('refuses a hit from another phase’s Echo use', () => {
+    const state = createBaronState()
+    // Phase 1 demands the echo-jump onto the gear.
+    expect(requiredBaronEchoUse(state)).toBe('echo-jump')
+    expect(applyBaronHit(state, 'piston-jam-jump')).toBe(false)
+    expect(applyBaronHit(state, 'echo-decoy')).toBe(false)
+    expect(state.hp).toBe(BARON_HP_PER_PHASE)
+    expect(applyBaronHit(state, 'echo-jump')).toBe(true)
+  })
+
+  it('demands a different use in each phase', () => {
+    const state = createBaronState()
+    const uses: string[] = []
+    for (let p = 0; p < BARON_PHASES.length; p += 1) {
+      uses.push(requiredBaronEchoUse(state) ?? 'none')
+      for (let h = 0; h < 3; h += 1) {
+        landHit(state)
+        for (let f = 0; f < 60; f += 1) stepBaron(state)
+      }
+    }
+    expect(uses).toEqual(['echo-jump', 'piston-jam-jump', 'echo-decoy'])
+    expect(new Set(uses).size).toBe(3)
+    expect(requiredBaronEchoUse(state)).toBeNull()
+  })
+})
+
+describe('the Baron’s weak point', () => {
+  const scratch = { x: 0, y: 0, w: 0, h: 0 }
+
+  it('phase 1 opens the gear on its head, and only to a fall', () => {
+    const state = createBaronState()
+    expect(baronWeakPoint(state, scratch)).toBe('echo-jump')
+    // 48 px up: the box's bottom sits 48 px above the floor.
+    expect(scratch.y + scratch.h).toBe(BARON_FLOOR_Y - BARON_GEAR_UP_PX)
+    // Falling onto it counts.
+    expect(
+      baronWeakPointStruck(state, scratch.x, scratch.y, scratch.w, scratch.h, true, scratch),
+    ).toBe('echo-jump')
+    // Walking through it does not.
+    const fresh = createBaronState()
+    const box = { x: 0, y: 0, w: 0, h: 0 }
+    baronWeakPoint(fresh, box)
+    expect(baronWeakPointStruck(fresh, box.x, box.y, box.w, box.h, false, box)).toBe('ground')
+    // Falling somewhere else does not either.
+    expect(baronWeakPointStruck(fresh, 0, BARON_FLOOR_Y - 16, 8, 16, true, box)).toBe('ground')
+  })
+
+  it('phase 2 opens the jammed piston’s head, not the Baron’s body', () => {
+    const state = createBaronState()
+    for (let h = 0; h < 3; h += 1) {
+      landHit(state)
+      for (let f = 0; f < 60; f += 1) stepBaron(state)
+    }
+    expect(state.phaseIndex).toBe(1)
+    expect(baronWeakPoint(state, scratch)).toBe('piston-jam-jump')
+    // A stomp on that box is the phase's use.
+    expect(baronWeakPointStruck(state, scratch.x, scratch.y, scratch.w, scratch.h, true, scratch)).toBe(
+      'piston-jam-jump',
+    )
+  })
+
+  it('phase 3 opens the Baron’s body to a stomp', () => {
+    const state = createBaronState()
+    for (let h = 0; h < 6; h += 1) {
+      landHit(state)
+      for (let f = 0; f < 60; f += 1) stepBaron(state)
+    }
+    expect(state.phaseIndex).toBe(2)
+    expect(baronWeakPoint(state, scratch)).toBe('echo-decoy')
+    expect(baronWeakPointStruck(state, scratch.x, scratch.y, scratch.w, scratch.h, true, scratch)).toBe(
+      'echo-decoy',
+    )
+  })
+
+  it('reports no weak point once the fight is won', () => {
+    const state = createBaronState()
+    for (let h = 0; h < 9; h += 1) {
+      landHit(state)
+      for (let f = 0; f < 60; f += 1) stepBaron(state)
+    }
+    expect(baronDefeated(state)).toBe(true)
+    expect(baronWeakPoint(state, scratch)).toBeNull()
+    expect(baronWeakPointStruck(state, 0, 0, 8, 16, true, scratch)).toBe('ground')
   })
 })

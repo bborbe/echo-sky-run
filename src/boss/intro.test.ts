@@ -19,6 +19,14 @@ import {
   stepBaronIntro,
 } from './intro.ts'
 
+/** A hit that satisfies the current phase's Echo use — the only kind the Baron accepts. */
+function landHit(state: ReturnType<typeof createBaronState>): boolean {
+  // Once the fight is won the index runs past the table; the last phase's use is the honest source,
+  // so a tenth hit is refused by `baronDefeated` rather than by a missing phase.
+  const phase = BARON_PHASES[Math.min(state.phaseIndex, BARON_PHASES.length - 1)]
+  return applyBaronHit(state, phase.echoUse)
+}
+
 /** An Echo box above a rod's head, one tile down from its rest top. */
 function echoOver(rodX: number, rodY: number): BoxOut {
   return { x: rodX + 4, y: rodY - 16, w: 24, h: 4 }
@@ -65,7 +73,7 @@ describe('the piston-jam intro', () => {
     const state = createBaronState()
     // Three hits to leave phase 1.
     for (let h = 0; h < 3; h += 1) {
-      applyBaronHit(state)
+      landHit(state)
       for (let f = 0; f < 60; f += 1) stepBaron(state)
     }
     expect(state.phaseIndex).toBe(1)
@@ -88,7 +96,7 @@ describe('the piston-jam intro', () => {
   it('does not replay after a phase-2 death', () => {
     const state = createBaronState()
     for (let h = 0; h < 3; h += 1) {
-      applyBaronHit(state)
+      landHit(state)
       for (let f = 0; f < 60; f += 1) stepBaron(state)
     }
     baronIntroShown(state)
@@ -109,11 +117,11 @@ describe('the arena checkpoint', () => {
   it('returns the phase in progress, with that phase’s hits, not a fresh fight', () => {
     const state = createBaronState()
     for (let h = 0; h < 3; h += 1) {
-      applyBaronHit(state)
+      landHit(state)
       for (let f = 0; f < 60; f += 1) stepBaron(state)
     }
     // One hit already landed in phase 2.
-    applyBaronHit(state)
+    landHit(state)
     expect(state.hp).toBe(2)
     respawnBaron(state)
     expect(state.phaseIndex).toBe(1)

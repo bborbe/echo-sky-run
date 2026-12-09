@@ -6,7 +6,14 @@
 // no DOM, no clock, no randomness — so the same frame number always yields the same arena and the
 // same attack, which is what the headless tests rest on.
 
-import { createPiston, PISTON_H, pistonBox, type BoxOut, type Prop } from '../game/props.ts'
+import {
+  createPiston,
+  PISTON_EXTEND_PX,
+  PISTON_H,
+  pistonBox,
+  type BoxOut,
+  type Prop,
+} from '../game/props.ts'
 
 /** Hits to clear one phase. Three phases, so nine in total. */
 export const BARON_HP_PER_PHASE = 3
@@ -272,14 +279,23 @@ export function stepBaron(state: BaronState): void {
 }
 
 /**
- * Land a hit. Returns false while invulnerable or once the fight is won, so a caller cannot damage
- * the Baron through its 1 s window or after the ninth hit. On the third hit of a phase the fight
- * advances to the next phase with a fresh three hits — never to zero, so a phase-2 death still has
- * three hits to land in phase 2.
+ * What landed the hit. The three Echo uses are the only ones the Baron can be hurt by; `ground` is
+ * every other attack — a stomp from the floor, a shell, a bot's contact — and the fight refuses it.
+ * That refusal is what makes each phase an exam rather than a damage race.
  */
-export function applyBaronHit(state: BaronState): boolean {
+export type BaronHitSource = BaronEchoUseId | 'ground'
+
+/**
+ * Land a hit, but only one the phase's own Echo use produced. Returns false while invulnerable, once
+ * the fight is won, and for any attack that is not the phase's required Echo use — so a phase cannot
+ * be beaten from the ground. On the third hit of a phase the fight advances to the next phase with a
+ * fresh three hits, never to zero, so a phase-2 death still has three hits to land in phase 2.
+ */
+export function applyBaronHit(state: BaronState, source: BaronHitSource): boolean {
   if (state.invulnFrames > 0) return false
   if (baronDefeated(state)) return false
+  const phase = baronPhase(state)
+  if (phase === null || source !== phase.echoUse) return false
   state.hp -= 1
   state.hitsLanded += 1
   state.invulnFrames = BARON_INVULN_F
@@ -292,6 +308,11 @@ export function applyBaronHit(state: BaronState): boolean {
     state.hp = next === null ? 0 : next.hp
   }
   return true
+}
+
+/** The Echo use the current phase demands, or null once the fight is won. */
+export function requiredBaronEchoUse(state: BaronState): BaronEchoUseId | null {
+  return baronPhase(state)?.echoUse ?? null
 }
 
 /** The attacks fired this fight, in order — a copy, so a caller cannot mutate the log. */
@@ -502,4 +523,73 @@ export function respawnBaron(state: BaronState): void {
   state.attackFrame = 0
   state.telegraph = null
   state.invulnFrames = 0
+}
+
+/** The gear on the Baron's head: the phase-1 weak point, 48 px above the floor. */
+export const BARON_GEAR_W = 24
+export const BARON_GEAR_H = 16
+export const BARON_GEAR_UP_PX = 48
+
+/**
+ * The phase's weak point, written into `out` in place. Phase 1 is the gear on the head; phase 2 is
+ * the head of the jammed piston (the one an Echo has narrowed); phase 3 is the Baron's own body,
+ * which is only open while it recovers from the dive. Returns the Echo use the box belongs to, or
+ * null once the fight is won.
+ */
+export function baronWeakPoint(state: BaronState, out: BoxOut): BaronEchoUseId | null {
+  const phase = baronPhase(state)
+  if (phase === null) return null
+  const arena = findBaronArena(phase.id)
+  if (arena === undefined) return null
+  if (phase.echoUse === 'echo-jump') {
+    out.x = arena.width / 2 - BARON_GEAR_W / 2
+    out.y = arena.floorY - BARON_GEAR_UP_PX - BARON_GEAR_H
+    out.w = BARON_GEAR_W
+    out.h = BARON_GEAR_H
+    return 'echo-jump'
+  }
+  if (phase.echoUse === 'piston-jam-jump') {
+    // The jammed rod is the one an Echo has narrowed; with none jammed the head still reads, so a
+    // player who has not learned the jam gets a target that simply cannot be reached from the floor.
+    let jammed = arena.pistons[0]
+    for (const piston of arena.pistons) {
+      if ((piston.stop ?? PISTON_EXTEND_PX) < PISTON_EXTEND_PX) {
+        jammed = piston
+        break
+      }
+    }
+    const box = pistonBox(jammed, state.frames, out)
+    out.x = box.x
+    out.y = box.y
+    out.w = box.w
+    out.h = box.h
+    return 'piston-jam-jump'
+  }
+  out.x = arena.width / 2 - BARON_DIVE_W / 2
+  out.y = baronBodyY(state)
+  out.w = BARON_DIVE_W
+  out.h = BARON_DIVE_H
+  return 'echo-decoy'
+}
+
+/**
+ * Whether the player's fall this frame landed on the phase's weak point, and therefore whether the
+ * Baron can be hurt. `falling` is the caller's own read of the player's vertical speed: the Baron is
+ * hurt by a stomp, never by a walk-through, so a ground-bound player is refused by construction.
+ * Zero allocation — `scratch` is the caller's box, filled in place.
+ */
+export function baronWeakPointStruck(
+  state: BaronState,
+  px: number,
+  py: number,
+  pw: number,
+  ph: number,
+  falling: boolean,
+  scratch: BoxOut,
+): BaronHitSource {
+  if (!falling) return 'ground'
+  const use = baronWeakPoint(state, scratch)
+  if (use === null) return 'ground'
+  if (!overlaps(px, py, pw, ph, scratch.x, scratch.y, scratch.w, scratch.h)) return 'ground'
+  return use
 }

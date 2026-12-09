@@ -135,6 +135,12 @@ export interface BossHook {
   hits(px: number, py: number, pw: number, ph: number): boolean
   /** Restore the current phase after a death, without replaying the intro. */
   respawn(): void
+  /**
+   * The player landed on the phase's weak point this frame, so the Baron takes a hit. Returns true
+   * only when damage actually landed (not while invulnerable, not from a ground-bound player), so the
+   * caller can bounce him off the boss exactly when it counted.
+   */
+  strike(px: number, py: number, pw: number, ph: number, falling: boolean): boolean
   /** A read-only view of the fight, for the debug overlay and the browser check. */
   status(): BossStatus
 }
@@ -919,6 +925,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
   if (sim.boss !== null) {
     sim.boss.step(sim.field.echoes)
     bossHit = sim.boss.hits(sim.player.x, sim.player.y, PLAYER_W, sim.player.h)
+    // A falling player on the weak point hurts the Baron, not himself — the bounce is the stomp's.
+    if (sim.boss.strike(sim.player.x, sim.player.y, PLAYER_W, sim.player.h, sim.player.vy > 0)) {
+      sim.player.vy = -STOMP_BOUNCE
+      sim.player.grounded = false
+    }
   }
 
   // --- damage: a hit while mounted throws Pip off Nimbus (no damage to Pip); otherwise Super drops

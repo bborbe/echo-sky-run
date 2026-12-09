@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, respawnPlayer, stepSim, type SimInput } from '../game/sim.ts'
-import { BARON_FLOOR_Y, BARON_PHASES, applyBaronHit, stepBaron } from './baron.ts'
+import {
+  BARON_FLOOR_Y,
+  BARON_PHASES,
+  applyBaronHit,
+  baronWeakPoint,
+  createBaronState,
+  stepBaron,
+} from './baron.ts'
 import { createBossField } from './field.ts'
+
+/** A hit that satisfies the current phase's Echo use — the only kind the Baron accepts. */
+function landHit(state: ReturnType<typeof createBaronState>): boolean {
+  // Once the fight is won the index runs past the table; the last phase's use is the honest source,
+  // so a tenth hit is refused by `baronDefeated` rather than by a missing phase.
+  const phase = BARON_PHASES[Math.min(state.phaseIndex, BARON_PHASES.length - 1)]
+  return applyBaronHit(state, phase.echoUse)
+}
 
 const STILL: SimInput = {
   left: false,
@@ -73,15 +88,31 @@ describe('a level carrying the Clockwork Baron', () => {
     const sim = createSim(bossRoom(), undefined, { boss: field })
     // Leave phase 1, then take a hit in phase 2 so the phase has something to restore.
     for (let h = 0; h < 3; h += 1) {
-      applyBaronHit(field.state)
+      landHit(field.state)
       for (let f = 0; f < 60; f += 1) stepBaron(field.state)
     }
-    applyBaronHit(field.state)
+    landHit(field.state)
     expect(field.state.phaseIndex).toBe(1)
     expect(field.state.hp).toBe(BARON_PHASES[1].hp - 1)
     respawnPlayer(sim)
     expect(field.state.phaseIndex).toBe(1)
     expect(field.state.hp).toBe(BARON_PHASES[1].hp)
     expect(BARON_FLOOR_Y).toBe(192)
+  })
+})
+
+describe('striking the Baron through the level hook', () => {
+  it('accepts a fall onto the weak point and refuses a walk-through', () => {
+    const field = createBossField()
+    const box = { x: 0, y: 0, w: 0, h: 0 }
+    expect(baronWeakPoint(field.state, box)).toBe('echo-jump')
+    // Standing in the gear's box is not a hit: the Baron is hurt by a stomp.
+    expect(field.strike(box.x, box.y, box.w, box.h, false)).toBe(false)
+    expect(field.state.hp).toBe(3)
+    // Falling onto it is.
+    expect(field.strike(box.x, box.y, box.w, box.h, true)).toBe(true)
+    expect(field.state.hp).toBe(2)
+    // And the 1 s window refuses the next one, however it arrives.
+    expect(field.strike(box.x, box.y, box.w, box.h, true)).toBe(false)
   })
 })
