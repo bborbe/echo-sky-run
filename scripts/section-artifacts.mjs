@@ -82,8 +82,11 @@ async function capture(page, level) {
             cursor += 1
           }
           await nextFrame()
-          context.drawImage(sky, 0, 0, W, H)
-          context.drawImage(game, 0, 0, W, H)
+          // Each frame lands in its own slot of the `W*count` strip. A hardcoded `(0, 0)` paints
+          // every frame over slot 0 and leaves the rest transparent — which the whole-PNG non-blank
+          // check cannot see, because frame 0 alone satisfies it.
+          context.drawImage(sky, k * W, 0, W, H)
+          context.drawImage(game, k * W, 0, W, H)
           frames.push(target)
         }
         out.push({ index: section.index, frames, png: strip.toDataURL('image/png') })
