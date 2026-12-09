@@ -566,7 +566,8 @@ export function baronWeakPoint(state: BaronState, out: BoxOut): BaronEchoUseId |
     return 'piston-jam-jump'
   }
   out.x = arena.width / 2 - BARON_DIVE_W / 2
-  out.y = baronBodyY(state)
+  // The body stands on the floor, so the stomp target is the box above it, not the floor line.
+  out.y = baronBodyY(state) - BARON_DIVE_H
   out.w = BARON_DIVE_W
   out.h = BARON_DIVE_H
   return 'echo-decoy'
