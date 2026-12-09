@@ -417,6 +417,12 @@ function buildRows(): readonly string[] {
   put(grid, room.entranceCol, room.entranceRow, '.')
   put(grid, room.farLedgeCol, room.farLedgeRow, '#')
   put(grid, room.wingCol, room.wingRow, 'w')
+  // The pit's right column has no bottom floor: a player who drops in and walks right runs out of the
+  // room and falls, which respawns him at the checkpoint instead of parking him in the bottom-right
+  // corner against the terrace wall — the spot the 10,000-session fuzz reported as a soft-lock. The
+  // wing and the far ledge are untouched, so the stomp route up to the ledge is unchanged, and the
+  // entrance column keeps its floor so the room is still entered and escaped the way it is drawn.
+  grid[LEVEL_1_3_ROWS_TOTAL - 1][room.lastCol] = '.'
 
   // The secret-switch niche: a solid ledge, an open interior row, a solid roof.
   const niche = LEVEL_1_3_NICHE
