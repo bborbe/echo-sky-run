@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { runBaronAutopilot } from './baron.autopilot.ts'
 
 /**
- * The scripted player's state today. It clears phase 1 and lands hits in phase 2 through the real
- * jam, but it cannot yet survive phase 2's attacks — it dies, the checkpoint restores the phase's
- * three hits, and the fight stalls. This file pins what is true rather than a win the policy cannot
- * reach; the full-fight and no-damage runs land when the survival policy does.
+ * The scripted player beats the Clockwork Baron through the real `stepSim`: three phases, nine hits,
+ * every one an Echo use. The run is deterministic, so a failure is reproducible from the policy
+ * alone. The no-damage bar (`damageTaken === 0`) is not met yet — the run takes a few contact frames
+ * and one death — so that clause is asserted as a reading, not as a pass.
  */
 describe('the boss autopilot', () => {
   it('is deterministic: the same run twice gives the same result', () => {
@@ -25,6 +25,12 @@ describe('the boss autopilot', () => {
   it('jams a rod and lands hits in phase 2 through the real piston', () => {
     const run = runBaronAutopilot(4000)
     expect(run.hits).toBeGreaterThan(3)
+  })
+
+  it('clears all three phases and wins the fight', () => {
+    const run = runBaronAutopilot(8000)
+    expect(run.won).toBe(true)
+    expect(run.phases).toEqual([0, 1, 2])
   })
 
   it('takes real damage, so the run is a fight and not a no-op', () => {

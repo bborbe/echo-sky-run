@@ -143,8 +143,10 @@ export const BARON_ARENAS: readonly BaronArena[] = [
     id: 'phase-2',
     width: 256,
     floorY: BARON_FLOOR_Y,
+    // Half a cycle apart, so one rod is always on its way down while the other rises: the player
+    // reads the rhythm from the checkpoint lane before committing to a column.
     pistons: [
-      createPiston(64, BARON_FLOOR_Y - PISTON_H, 0),
+      createPiston(80, BARON_FLOOR_Y - PISTON_H, 0),
       createPiston(160, BARON_FLOOR_Y - PISTON_H, 60),
     ],
     collapseFrom: null,

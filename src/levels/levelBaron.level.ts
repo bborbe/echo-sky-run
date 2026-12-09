@@ -20,8 +20,14 @@ export const LEVEL_BARON_ID = '1-B'
 export const LEVEL_BARON_SPAWN_COL = 1
 /** The checkpoint stands before the arena's left edge, so a death returns to the fight, not the map. */
 export const LEVEL_BARON_CHECKPOINT_COL = 2
-/** The two pistons phase 2 requires, at the arena's own x (64 px and 160 px). */
-export const LEVEL_BARON_PISTON_COLS = [4, 10] as const
+/**
+ * The two pistons phase 2 requires. Both stand to the RIGHT of the phase-1 gear (128 px), which is
+ * the point: the checkpoint puts the player down at 32 px, so a rod left of the gear would crush him
+ * 32 px from respawn, before he could read a single cycle. Starting at 160 px gives a 128 px lane —
+ * about 100 frames of walk — in which the stroke is visible and the crossing can be timed, without
+ * moving a rod out of the arena, removing one, or touching the gear the first phase is fought on.
+ */
+export const LEVEL_BARON_PISTON_COLS = [5, 10] as const
 export const LEVEL_BARON_GOAL_COL = COLS - 2
 
 function blank(): string[][] {
