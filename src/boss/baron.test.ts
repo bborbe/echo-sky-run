@@ -3,6 +3,7 @@ import {
   applyBaronHit,
   BARON_ATTACKS,
   BARON_ARENAS,
+  BARON_DIVE_H,
   BARON_FLOOR_Y,
   BARON_HITS_TOTAL,
   BARON_HP_PER_PHASE,
@@ -10,8 +11,14 @@ import {
   BARON_INVULN_F,
   BARON_PHASES,
   BARON_TELEGRAPH_MIN_F,
+  baronBodyY,
+  baronChaserDrop,
   baronDefeated,
   baronFiredAttacks,
+  baronFloorGone,
+  baronHazards,
+  baronHitsPlayer,
+  createBaronHazardField,
   createBaronState,
   findBaronAttack,
   findBaronArena,
@@ -208,5 +215,126 @@ describe('the Clockwork Baron attack machine', () => {
       }
     }
     expect(sawTelegraph).toBe(true)
+  })
+})
+
+/** Advance the fight to the named phase by landing three hits per phase before it. */
+function reachPhase(state: ReturnType<typeof createBaronState>, index: number): void {
+  for (let p = 0; p < index; p += 1) {
+    for (let h = 0; h < 3; h += 1) {
+      applyBaronHit(state)
+      for (let f = 0; f < 60; f += 1) stepBaron(state)
+    }
+  }
+}
+
+describe('the Clockwork Baron attack effects', () => {
+  it('phase 1 sends a ground shockwave every 3 s, and nothing while it winds up', () => {
+    const state = createBaronState()
+    const field = createBaronHazardField()
+    const starts: number[] = []
+    let wasLive = false
+    for (let f = 0; f < 720; f += 1) {
+      stepBaron(state)
+      const count = baronHazards(state, field)
+      const live = count > 0
+      if (live && !wasLive) starts.push(state.frames)
+      if (live) {
+        expect(field.hazards[0].kind).toBe('shockwave')
+        expect(field.hazards[0].w).toBe(256)
+        expect(field.hazards[0].y + field.hazards[0].h).toBe(BARON_FLOOR_Y)
+      }
+      wasLive = live
+    }
+    // Four shockwaves in 720 frames: one per 180 f (3 s), the spec's cadence.
+    expect(starts.length).toBe(4)
+    for (let i = 1; i < starts.length; i += 1) expect(starts[i] - starts[i - 1]).toBe(180)
+  })
+
+  it('phase 2 hovers 80 px up and drops a Chaser-Bot from its own body', () => {
+    const state = createBaronState()
+    reachPhase(state, 1)
+    expect(baronBodyY(state)).toBe(BARON_FLOOR_Y - BARON_HOVER_PX)
+    const field = createBaronHazardField()
+    const spawn = { x: 0, y: 0, w: 0, h: 0 }
+    let drops = 0
+    for (let f = 0; f < 600; f += 1) {
+      stepBaron(state)
+      baronHazards(state, field)
+      if (baronChaserDrop(state, spawn)) {
+        drops += 1
+        expect(spawn.y).toBe(BARON_FLOOR_Y - BARON_HOVER_PX)
+        expect(spawn.w).toBe(16)
+      }
+    }
+    expect(drops).toBeGreaterThan(0)
+  })
+
+  it('phase 2 also exposes the two pistons as hazards', () => {
+    const state = createBaronState()
+    reachPhase(state, 1)
+    const field = createBaronHazardField()
+    let sawPistons = false
+    for (let f = 0; f < 600; f += 1) {
+      stepBaron(state)
+      const count = baronHazards(state, field)
+      const pistons = field.hazards.slice(0, count).filter((h) => h.kind === 'piston')
+      if (pistons.length === 2) sawPistons = true
+    }
+    expect(sawPistons).toBe(true)
+  })
+
+  it('phase 3 dives from above the arena down to the floor', () => {
+    const state = createBaronState()
+    reachPhase(state, 2)
+    const field = createBaronHazardField()
+    const dives: number[][] = []
+    let run: number[] | null = null
+    for (let f = 0; f < 600; f += 1) {
+      stepBaron(state)
+      const count = baronHazards(state, field)
+      let live = false
+      for (let i = 0; i < count; i += 1) {
+        if (field.hazards[i].kind === 'dive') {
+          live = true
+          if (run === null) {
+            run = []
+            dives.push(run)
+          }
+          run.push(field.hazards[i].y)
+        }
+      }
+      if (!live) run = null
+    }
+    expect(dives.length).toBeGreaterThan(0)
+    for (const ys of dives) {
+      // Each dive starts above the arena and descends to the floor, never rising.
+      expect(ys[0]).toBeLessThan(0)
+      expect(ys[ys.length - 1]).toBeGreaterThan(BARON_FLOOR_Y - BARON_DIVE_H)
+      for (let i = 1; i < ys.length; i += 1) expect(ys[i]).toBeGreaterThan(ys[i - 1])
+    }
+  })
+
+  it('phase 3 collapses the right-hand part of the floor and keeps the rest', () => {
+    const state = createBaronState()
+    reachPhase(state, 2)
+    expect(baronFloorGone(state, 200)).toBe(true)
+    expect(baronFloorGone(state, 40)).toBe(false)
+    // Phase 1's floor holds everywhere.
+    const first = createBaronState()
+    expect(baronFloorGone(first, 200)).toBe(false)
+  })
+
+  it('counts a hazard hit on the boss state, so the no-damage bar is a reading', () => {
+    const state = createBaronState()
+    const field = createBaronHazardField()
+    let hits = 0
+    for (let f = 0; f < 400; f += 1) {
+      stepBaron(state)
+      // A player standing on the floor, where the shockwave lands.
+      if (baronHitsPlayer(state, field, 100, BARON_FLOOR_Y - 16, 8, 16)) hits += 1
+    }
+    expect(hits).toBeGreaterThan(0)
+    expect(state.damageTaken).toBe(hits)
   })
 })

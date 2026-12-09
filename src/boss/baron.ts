@@ -6,6 +6,8 @@
 // no DOM, no clock, no randomness — so the same frame number always yields the same arena and the
 // same attack, which is what the headless tests rest on.
 
+import { createPiston, PISTON_H, pistonBox, type BoxOut, type Prop } from '../game/props.ts'
+
 /** Hits to clear one phase. Three phases, so nine in total. */
 export const BARON_HP_PER_PHASE = 3
 /** Nine hits: three per phase. */
@@ -88,20 +90,17 @@ export const BARON_PHASES: readonly BaronPhase[] = [
   },
 ]
 
-export interface BaronPiston {
-  /** The piston's left edge, in arena-local px. */
-  readonly x: number
-  /** The fixed phase offset of its 2 s cycle, in frames. */
-  readonly phase: number
-}
-
 export interface BaronArena {
   readonly id: BaronPhaseId
   readonly width: number
   /** The floor's top edge, in arena-local px. Every phase stands on the same floor height. */
   readonly floorY: number
-  /** The pistons phase 2 requires, jammed by an Echo and jumped from. Empty in phases 1 and 3. */
-  readonly pistons: readonly BaronPiston[]
+  /**
+   * The pistons phase 2 requires, jammed by an Echo and jumped from. Real `Prop`s built by
+   * `createPiston`, so the boss reads the same stroke the rest of the engine does — a boss-local
+   * copy of the 2 s cycle would be a second implementation of the piston.
+   */
+  readonly pistons: readonly Prop[]
   /** The x the floor starts collapsing from in phase 3, or null when the floor holds. */
   readonly collapseFrom: number | null
   /** How far above the floor the Baron hovers, or null when it walks. Phase 2 fixes 80 px. */
@@ -131,8 +130,8 @@ export const BARON_ARENAS: readonly BaronArena[] = [
     width: 256,
     floorY: BARON_FLOOR_Y,
     pistons: [
-      { x: 64, phase: 0 },
-      { x: 160, phase: 60 },
+      createPiston(64, BARON_FLOOR_Y - PISTON_H, 0),
+      createPiston(160, BARON_FLOOR_Y - PISTON_H, 60),
     ],
     collapseFrom: null,
     hoverY: BARON_FLOOR_Y - BARON_HOVER_PX,
@@ -186,6 +185,10 @@ export interface BaronState {
   firedCount: number
   /** Hits landed on the Baron this fight, 0..9. */
   hitsLanded: number
+  /** Fixed steps the fight has run. The pistons' stroke is a pure function of it. */
+  frames: number
+  /** Hits the player has taken this fight. Zero is the autopilot's no-damage bar. */
+  damageTaken: number
 }
 
 /** The log's fixed capacity: comfortably more than a nine-hit fight can fire. */
@@ -203,6 +206,8 @@ export function createBaronState(): BaronState {
     firedLog: new Array<BaronAttackId>(BARON_FIRED_LOG_MAX).fill('shockwave'),
     firedCount: 0,
     hitsLanded: 0,
+    frames: 0,
+    damageTaken: 0,
   }
 }
 
@@ -222,6 +227,7 @@ export function baronPhase(state: BaronState): BaronPhase | null {
  * against the table. Nothing allocates: the log is written in place.
  */
 export function stepBaron(state: BaronState): void {
+  state.frames += 1
   if (state.invulnFrames > 0) state.invulnFrames -= 1
   const phase = baronPhase(state)
   if (phase === null) {
@@ -276,4 +282,181 @@ export function applyBaronHit(state: BaronState): boolean {
 /** The attacks fired this fight, in order — a copy, so a caller cannot mutate the log. */
 export function baronFiredAttacks(state: BaronState): readonly BaronAttackId[] {
   return state.firedLog.slice(0, state.firedCount)
+}
+
+export type BaronHazardKind = 'shockwave' | 'dive' | 'piston'
+
+/** A live hazard box, in arena-local px. Filled in place by `baronHazards`. */
+export interface BaronHazard {
+  kind: BaronHazardKind
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** A shockwave is a floor-hugging band, tall enough that a walking player cannot step over it. */
+export const BARON_SHOCKWAVE_H = 16
+/** The dive's body box. It falls from above the arena to the floor across its active frames. */
+export const BARON_DIVE_W = 32
+export const BARON_DIVE_H = 32
+/** Two pistons plus a shockwave plus the dive: eight is more than any one frame can hold. */
+export const BARON_HAZARD_MAX = 8
+
+/** A fixed-capacity hazard buffer, built once at level load. The step never allocates. */
+export interface BaronHazardField {
+  readonly hazards: BaronHazard[]
+  count: number
+  readonly scratch: BoxOut
+}
+
+export function createBaronHazardField(): BaronHazardField {
+  const hazards: BaronHazard[] = []
+  for (let i = 0; i < BARON_HAZARD_MAX; i += 1) {
+    hazards.push({ kind: 'shockwave', x: 0, y: 0, w: 0, h: 0 })
+  }
+  return { hazards, count: 0, scratch: { x: 0, y: 0, w: 0, h: 0 } }
+}
+
+function pushHazard(
+  out: BaronHazardField,
+  kind: BaronHazardKind,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  if (out.count >= BARON_HAZARD_MAX) return
+  const slot = out.hazards[out.count]
+  slot.kind = kind
+  slot.x = x
+  slot.y = y
+  slot.w = w
+  slot.h = h
+  out.count += 1
+}
+
+/** Where the Baron's body is this frame: the phase-2 hover line, or the floor for a walker. */
+export function baronBodyY(state: BaronState): number {
+  const phase = baronPhase(state)
+  if (phase === null) return BARON_FLOOR_Y
+  const arena = findBaronArena(phase.id)
+  return arena?.hoverY ?? arena?.floorY ?? BARON_FLOOR_Y
+}
+
+/**
+ * The hazards live on this frame, written into `out` in place. The list is empty while an attack is
+ * winding up or recovering, so the telegraph window is genuinely safe — an attack that has not
+ * fired cannot hurt. Returns the count, which is also `out.count`.
+ */
+export function baronHazards(state: BaronState, out: BaronHazardField): number {
+  out.count = 0
+  const phase = baronPhase(state)
+  if (phase === null) return 0
+  const arena = findBaronArena(phase.id)
+  if (arena === undefined) return 0
+  const attack = findBaronAttack(phase.attacks[state.attackIndex])
+  if (attack === undefined) return 0
+  const activeFrom = attack.windupFrames
+  const activeTo = attack.windupFrames + attack.activeFrames
+  if (state.attackFrame < activeFrom || state.attackFrame >= activeTo) return 0
+  const progress = (state.attackFrame - activeFrom) / attack.activeFrames
+  switch (attack.id) {
+    case 'shockwave':
+    case 'shockwave-fast':
+      pushHazard(
+        out,
+        'shockwave',
+        0,
+        arena.floorY - BARON_SHOCKWAVE_H,
+        arena.width,
+        BARON_SHOCKWAVE_H,
+      )
+      break
+    case 'piston-drop': {
+      for (const piston of arena.pistons) {
+        const box = pistonBox(piston, state.frames, out.scratch)
+        pushHazard(out, 'piston', box.x, box.y, box.w, box.h)
+      }
+      break
+    }
+    case 'dive': {
+      const x = arena.width / 2 - BARON_DIVE_W / 2
+      const y = -BARON_DIVE_H + progress * (arena.floorY + BARON_DIVE_H)
+      pushHazard(out, 'dive', x, y, BARON_DIVE_W, BARON_DIVE_H)
+      break
+    }
+    case 'chaser-drop':
+      // The Chaser-Bot is an enemy, not a hazard box: `baronChaserDrop` reports the spawn point.
+      break
+  }
+  return out.count
+}
+
+/**
+ * True on the one frame the chaser-drop attack fires, with `out` set to the spawn point — the
+ * Baron's own body position, so the bot drops out of it. False on every other frame, so a caller
+ * spawns exactly one bot per attack.
+ */
+export function baronChaserDrop(state: BaronState, out: BoxOut): boolean {
+  const phase = baronPhase(state)
+  if (phase === null) return false
+  const attack = findBaronAttack(phase.attacks[state.attackIndex])
+  if (attack === undefined || attack.id !== 'chaser-drop') return false
+  if (state.attackFrame !== attack.windupFrames) return false
+  const arena = findBaronArena(phase.id)
+  const x = (arena?.width ?? 256) / 2 - 8
+  const y = baronBodyY(state)
+  out.x = x
+  out.y = y
+  out.w = 16
+  out.h = 16
+  return true
+}
+
+/** Axis-aligned overlap, the same test the engine's collision uses. */
+function overlaps(
+  ax: number,
+  ay: number,
+  aw: number,
+  ah: number,
+  bx: number,
+  by: number,
+  bw: number,
+  bh: number,
+): boolean {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by
+}
+
+/**
+ * True when a hazard is touching the player this frame. Counts the hit on `damageTaken`, so the
+ * no-damage bar the autopilot is held to is a reading of the boss state rather than a test-local
+ * variable.
+ */
+export function baronHitsPlayer(
+  state: BaronState,
+  field: BaronHazardField,
+  px: number,
+  py: number,
+  pw: number,
+  ph: number,
+): boolean {
+  const count = baronHazards(state, field)
+  for (let i = 0; i < count; i += 1) {
+    const h = field.hazards[i]
+    if (overlaps(px, py, pw, ph, h.x, h.y, h.w, h.h)) {
+      state.damageTaken += 1
+      return true
+    }
+  }
+  return false
+}
+
+/** True once phase 3's floor has given way at `x`: the right-hand third of the arena. */
+export function baronFloorGone(state: BaronState, x: number): boolean {
+  const phase = baronPhase(state)
+  if (phase === null) return false
+  const arena = findBaronArena(phase.id)
+  if (arena === undefined || arena.collapseFrom === null) return false
+  return x >= arena.collapseFrom
 }
