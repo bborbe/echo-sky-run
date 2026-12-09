@@ -59,10 +59,17 @@ export function createBossField(): BossField {
     respawn(): void {
       respawnBaron(state)
     },
-    strike(px: number, py: number, pw: number, ph: number, falling: boolean): boolean {
+    strike(
+      px: number,
+      py: number,
+      pw: number,
+      ph: number,
+      falling: boolean,
+      echoes: readonly Box[],
+    ): boolean {
       // The intro is a lesson, not a fight: nothing hurts the Baron there either.
       if (baronInIntro(state)) return false
-      const source = baronWeakPointStruck(state, px, py, pw, ph, falling, strikeScratch)
+      const source = baronWeakPointStruck(state, px, py, pw, ph, falling, echoes, strikeScratch)
       if (source === 'ground') return false
       return applyBaronHit(state, source)
     },

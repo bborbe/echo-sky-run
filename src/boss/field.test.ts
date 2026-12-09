@@ -102,17 +102,20 @@ describe('a level carrying the Clockwork Baron', () => {
 })
 
 describe('striking the Baron through the level hook', () => {
+  // The Baron only answers an Echo use, so the probe carries a live one.
+  const ECHO = [{ x: 0, y: 0, w: 24, h: 4 }]
+
   it('accepts a fall onto the weak point and refuses a walk-through', () => {
     const field = createBossField()
     const box = { x: 0, y: 0, w: 0, h: 0 }
     expect(baronWeakPoint(field.state, box)).toBe('echo-jump')
     // Standing in the gear's box is not a hit: the Baron is hurt by a stomp.
-    expect(field.strike(box.x, box.y, box.w, box.h, false)).toBe(false)
+    expect(field.strike(box.x, box.y, box.w, box.h, false, ECHO)).toBe(false)
     expect(field.state.hp).toBe(3)
     // Falling onto it is.
-    expect(field.strike(box.x, box.y, box.w, box.h, true)).toBe(true)
+    expect(field.strike(box.x, box.y, box.w, box.h, true, ECHO)).toBe(true)
     expect(field.state.hp).toBe(2)
     // And the 1 s window refuses the next one, however it arrives.
-    expect(field.strike(box.x, box.y, box.w, box.h, true)).toBe(false)
+    expect(field.strike(box.x, box.y, box.w, box.h, true, ECHO)).toBe(false)
   })
 })

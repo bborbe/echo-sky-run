@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { pistonStopUnder, PISTON_EXTEND_PX } from '../game/props.ts'
 import {
   applyBaronHit,
   BARON_ATTACKS,
@@ -395,6 +396,8 @@ describe('the Baron only accepts its phase’s Echo use', () => {
 
 describe('the Baron’s weak point', () => {
   const scratch = { x: 0, y: 0, w: 0, h: 0 }
+  // Every phase's use is an Echo use, so the probe always runs with one live.
+  const ECHO = [{ x: 0, y: 0, w: 24, h: 4 }]
 
   it('phase 1 opens the gear on its head, and only to a fall', () => {
     const state = createBaronState()
@@ -403,15 +406,15 @@ describe('the Baron’s weak point', () => {
     expect(scratch.y + scratch.h).toBe(BARON_FLOOR_Y - BARON_GEAR_UP_PX)
     // Falling onto it counts.
     expect(
-      baronWeakPointStruck(state, scratch.x, scratch.y, scratch.w, scratch.h, true, scratch),
+      baronWeakPointStruck(state, scratch.x, scratch.y, scratch.w, scratch.h, true, ECHO, scratch),
     ).toBe('echo-jump')
     // Walking through it does not.
     const fresh = createBaronState()
     const box = { x: 0, y: 0, w: 0, h: 0 }
     baronWeakPoint(fresh, box)
-    expect(baronWeakPointStruck(fresh, box.x, box.y, box.w, box.h, false, box)).toBe('ground')
+    expect(baronWeakPointStruck(fresh, box.x, box.y, box.w, box.h, false, ECHO, box)).toBe('ground')
     // Falling somewhere else does not either.
-    expect(baronWeakPointStruck(fresh, 0, BARON_FLOOR_Y - 16, 8, 16, true, box)).toBe('ground')
+    expect(baronWeakPointStruck(fresh, 0, BARON_FLOOR_Y - 16, 8, 16, true, ECHO, box)).toBe('ground')
   })
 
   it('phase 2 opens the jammed piston’s head, not the Baron’s body', () => {
@@ -421,11 +424,21 @@ describe('the Baron’s weak point', () => {
       for (let f = 0; f < 60; f += 1) stepBaron(state)
     }
     expect(state.phaseIndex).toBe(1)
+    // Without a jammed rod there is no head to jump from, so even a falling player is refused.
+    expect(
+      baronWeakPointStruck(state, scratch.x, scratch.y, scratch.w, scratch.h, true, ECHO, scratch),
+    ).toBe('ground')
+    // Jam the first rod the way the engine does, then the head is the phase's use.
+    const arena = findBaronArena('phase-2')
+    const rod = arena!.pistons[0]
+    rod.stop = pistonStopUnder(rod, [{ x: rod.x + 4, y: rod.y - 16, w: 24, h: 4 }])
+    expect(rod.stop).toBeLessThan(PISTON_EXTEND_PX)
     expect(baronWeakPoint(state, scratch)).toBe('piston-jam-jump')
-    // A stomp on that box is the phase's use.
-    expect(baronWeakPointStruck(state, scratch.x, scratch.y, scratch.w, scratch.h, true, scratch)).toBe(
-      'piston-jam-jump',
-    )
+    expect(
+      baronWeakPointStruck(state, scratch.x, scratch.y, scratch.w, scratch.h, true, ECHO, scratch),
+    ).toBe('piston-jam-jump')
+    // Leave the shared arena as it was found: the tables are module constants.
+    rod.stop = undefined
   })
 
   it('phase 3 opens the Baron’s body to a stomp', () => {
@@ -436,7 +449,7 @@ describe('the Baron’s weak point', () => {
     }
     expect(state.phaseIndex).toBe(2)
     expect(baronWeakPoint(state, scratch)).toBe('echo-decoy')
-    expect(baronWeakPointStruck(state, scratch.x, scratch.y, scratch.w, scratch.h, true, scratch)).toBe(
+    expect(baronWeakPointStruck(state, scratch.x, scratch.y, scratch.w, scratch.h, true, ECHO, scratch)).toBe(
       'echo-decoy',
     )
   })
@@ -449,6 +462,29 @@ describe('the Baron’s weak point', () => {
     }
     expect(baronDefeated(state)).toBe(true)
     expect(baronWeakPoint(state, scratch)).toBeNull()
-    expect(baronWeakPointStruck(state, 0, 0, 8, 16, true, scratch)).toBe('ground')
+    expect(baronWeakPointStruck(state, 0, 0, 8, 16, true, ECHO, scratch)).toBe('ground')
+  })
+})
+
+describe('the no-Echo run', () => {
+  it('does zero damage in every phase, whatever the player does', () => {
+    const state = createBaronState()
+    const scratch = { x: 0, y: 0, w: 0, h: 0 }
+    for (let p = 0; p < BARON_PHASES.length; p += 1) {
+      baronWeakPoint(state, scratch)
+      // Standing on the weak point, falling onto it, with no Echo anywhere: refused.
+      expect(
+        baronWeakPointStruck(state, scratch.x, scratch.y, scratch.w, scratch.h, true, [], scratch),
+      ).toBe('ground')
+      expect(
+        baronWeakPointStruck(state, scratch.x, scratch.y, scratch.w, scratch.h, false, [], scratch),
+      ).toBe('ground')
+      // The phase still advances only through its own use, so the loop can move on.
+      for (let h = 0; h < 3; h += 1) {
+        landHit(state)
+        for (let f = 0; f < 60; f += 1) stepBaron(state)
+      }
+    }
+    expect(baronDefeated(state)).toBe(true)
   })
 })

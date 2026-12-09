@@ -140,7 +140,14 @@ export interface BossHook {
    * only when damage actually landed (not while invulnerable, not from a ground-bound player), so the
    * caller can bounce him off the boss exactly when it counted.
    */
-  strike(px: number, py: number, pw: number, ph: number, falling: boolean): boolean
+  strike(
+    px: number,
+    py: number,
+    pw: number,
+    ph: number,
+    falling: boolean,
+    echoes: readonly Box[],
+  ): boolean
   /** A read-only view of the fight, for the debug overlay and the browser check. */
   status(): BossStatus
 }
@@ -926,7 +933,14 @@ export function stepSim(sim: SimState, input: SimInput): void {
     sim.boss.step(sim.field.echoes)
     bossHit = sim.boss.hits(sim.player.x, sim.player.y, PLAYER_W, sim.player.h)
     // A falling player on the weak point hurts the Baron, not himself — the bounce is the stomp's.
-    if (sim.boss.strike(sim.player.x, sim.player.y, PLAYER_W, sim.player.h, sim.player.vy > 0)) {
+    if (sim.boss.strike(
+      sim.player.x,
+      sim.player.y,
+      PLAYER_W,
+      sim.player.h,
+      sim.player.vy > 0,
+      sim.field.echoes,
+    )) {
       sim.player.vy = -STOMP_BOUNCE
       sim.player.grounded = false
     }

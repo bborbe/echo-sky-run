@@ -585,9 +585,22 @@ export function baronWeakPointStruck(
   pw: number,
   ph: number,
   falling: boolean,
+  echoes: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number }[],
   scratch: BoxOut,
 ): BaronHitSource {
   if (!falling) return 'ground'
+  const phase = baronPhase(state)
+  if (phase === null) return 'ground'
+  // Every phase's use is an Echo use, so no Echo means no way to hurt the Baron at all. That is what
+  // makes the no-Echo run a structural zero rather than a tuned one.
+  if (echoes.length === 0) return 'ground'
+  // Phase 2 additionally needs the rod actually held: without a jammed piston there is no head to
+  // jump from, so the phase refuses even a falling player.
+  if (phase.echoUse === 'piston-jam-jump') {
+    const arena = findBaronArena(phase.id)
+    const jammed = arena?.pistons.some((p) => (p.stop ?? PISTON_EXTEND_PX) < PISTON_EXTEND_PX) ?? false
+    if (!jammed) return 'ground'
+  }
   const use = baronWeakPoint(state, scratch)
   if (use === null) return 'ground'
   if (!overlaps(px, py, pw, ph, scratch.x, scratch.y, scratch.w, scratch.h)) return 'ground'
