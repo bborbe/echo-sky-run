@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the golden replay now carries a per-section lock. A level that declares `sectionBounds` records the frame each bound was crossed at — `RecordedSection` in `src/levels/record.ts`, written into the fixture by `make record LEVEL=<id>` — and `src/levels/level{1-2,1-3}.replay.test.ts` asserts each checkpoint on its own, so a physics or geometry change that breaks a section fails naming that section rather than only the level. `replayLocked` (`src/levels/replay-lock.ts`) is the one crossing measurement the recorder and the tests share. New `make lock` target replays every golden replay with the files named explicitly (a filter that matched nothing would report a green lock over zero recordings); `docs/improve-loop.md` § 4 runs it first, ahead of `make test` and the rater, so a locked section cannot be dropped from the round's gate by an edit to the test command. Verified by breaking `GRAVITY_HELD` (5 tests red, `section 5 (x ≥ 3696) crossed at frame 1315, recorded 1316`) and reverting (17/17 green).
+
 ## v0.12.0
 
 - docs: the `/codex` half of the 1-4 perception review is stored beside the image reviewer's at `review/lists/a71d403/1-4.codex.json`. Codex (`gpt-6.2-sol`, reasoning effort `high`) read the same `a71d403` bundle — both strips attached as images, the dead-time timeline and `level1-4.level.ts`, using the checked-in `review/perception-review.md` prompt — and returned 2 ranked entries across the 8 sections (2/8 reached): a `firstChoice` finding on the Chaser-Bot's Echo decoy, and a `repeats` finding on the second piston's timing beat. It passes `make review-check` (`2 ranked entries across 8 sections`). The Codex session rollout is not checked in.
