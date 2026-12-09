@@ -99,6 +99,12 @@ export function stepSwitches(field: SwitchField, player: Box, echoes: readonly B
       if (player.x + player.w <= door.x) door.latched = false
     }
     door.open = pressed || (door.latches && door.latched)
+    // A door never closes on the player. `moveBox` resolves a solid box by snapping the player flush
+    // to its edge, and a box already overlapping him is snapped to the FAR edge — so a door that shut
+    // while he stood in the doorway would eject him through it, the teleport the fuzz reported as an
+    // `inside-solid`. Holding it open while he overlaps keeps him where he is; it shuts the frame he
+    // steps clear.
+    if (overlaps(player, door)) door.open = true
   }
 }
 

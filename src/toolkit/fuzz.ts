@@ -16,10 +16,10 @@
  * assertion, in the level's toolkit test.
  */
 
-import { overlapsSolid } from '../physics/collision.ts'
+import { moveBox, overlapsSolid } from '../physics/collision.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
-import { parseLevel } from '../physics/tilemap.ts'
+import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 
 /** Runs and length. Sixteen runs of 40 s reaches the late stretch on a lucky line. */
 export const FUZZ_RUNS = 16
@@ -75,6 +75,29 @@ export function randomInput(rand: () => number): SimInput {
   }
 }
 
+/**
+ * True when the player cannot move more than `FROZEN_SLACK_PX` in either horizontal direction.
+ *
+ * The frozen invariant is "nothing he presses moves him" — a chamber or a corner that traps him. Net
+ * displacement alone cannot tell that from a walker who simply never picked the one direction that
+ * works, which is the shape a level with an open escape beside a wall produces: parked against the
+ * wall, holding right, and never choosing left for the whole window. Probing both ways through the
+ * same `moveBox` the step uses (a wall, a one-way lip and the world edge all count) keeps the check
+ * on its own definition. The `FROZEN_SLACK_PX` band is reused so the two halves share one tolerance,
+ * and the `WELL_FIXTURE` control — a one-cell well with no horizontal escape — still fires.
+ */
+function trappedHorizontally(
+  p: { readonly x: number; readonly y: number; readonly h: number },
+  map: TileMap,
+): boolean {
+  const box = { x: p.x, y: p.y, w: PLAYER_W, h: p.h }
+  const left = moveBox(box, -PLAYER_W * 2, 0, map)
+  const gainedLeft = p.x - left.x
+  const right = moveBox(box, PLAYER_W * 2, 0, map)
+  const gainedRight = right.x - p.x
+  return gainedLeft <= FROZEN_SLACK_PX && gainedRight <= FROZEN_SLACK_PX
+}
+
 /** Drive `rows` through seeded random-input sequences and collect every finding. */
 export function fuzzLevel(rows: readonly string[], options: FuzzOptions = {}): FuzzFinding[] {
   const runs = options.runs ?? FUZZ_RUNS
@@ -128,7 +151,13 @@ export function fuzzLevel(rows: readonly string[], options: FuzzOptions = {}): F
         } else {
           frozenF += 1
         }
-        if (frozenF > FROZEN_LIMIT_F) {
+        // The invariant is "nothing he presses moves him" (the soft-lock shape), not "he did not
+        // press the one direction that works". A player parked against a wall with open ground on
+        // the other side is free to walk out; the random walker simply did not pick that direction
+        // for the whole window. Only a spot with no horizontal escape at all is a soft-lock, so the
+        // freeze is confirmed against the map before it is reported. A trapped player is still
+        // reported (the `WELL_FIXTURE` control has no horizontal escape on either side).
+        if (frozenF > FROZEN_LIMIT_F && trappedHorizontally(p, map)) {
           findings.push({ seed, frame, kind: 'frozen', detail: `x=${p.x} y=${p.y} for ${frozenF} f` })
           break
         }
