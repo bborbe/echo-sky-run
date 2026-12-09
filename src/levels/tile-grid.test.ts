@@ -40,13 +40,14 @@ describe('the tile view grid', () => {
     expect(first).toEqual(second)
   })
 
-  // The first-load rendering must be unchanged: every shipped level, under its set heading, in
-  // catalogue order — the same rows the tile view drew before the fix.
-  it('keeps every shipped level under its set heading in catalogue order', () => {
+  // The first-load rendering must be unchanged: every linear shipped level, under its set heading, in
+  // catalogue order — the same rows the tile view drew before the fix. A secret level is reached
+  // through the overworld's secret branch, not the tile view, so it is deliberately not a tile.
+  it('keeps every linear shipped level under its set heading in catalogue order', () => {
     const groups = tileGroups()
     expect(groups.length).toBeGreaterThan(0)
     expect(groups.flatMap((group) => group.items.map((item) => item.label))).toEqual(
-      LEVEL_CATALOGUE.map((level) => level.id),
+      LEVEL_CATALOGUE.filter((level) => level.role !== 'secret').map((level) => level.id),
     )
     expect(groups.flatMap((group) => group.items).every((item) => item.locked !== true)).toBe(true)
   })

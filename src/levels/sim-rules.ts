@@ -16,6 +16,13 @@ import { findTestRoom } from './test-rooms.ts'
 
 /** The rules the level or test room `levelId` declares. An unknown id gets none. */
 export function simRulesFor(levelId: string): SimRules {
-  const echoMomentum = findLevel(levelId)?.echoMomentum ?? findTestRoom(levelId)?.echoMomentum ?? false
-  return echoMomentum ? { momentumEcho: true } : {}
+  const level = findLevel(levelId)
+  const echoMomentum = level?.echoMomentum ?? findTestRoom(levelId)?.echoMomentum ?? false
+  // The Echo Goggles ride on the level's own metadata, never on an id branch here: a level that
+  // declares them is the level that gets them, and every other level keeps the shipped rules.
+  const goggles = level?.goggles
+  return {
+    ...(echoMomentum ? { momentumEcho: true } : {}),
+    ...(goggles !== undefined ? { echoBudget: goggles.maxEchoes, echoLifeF: goggles.lifeF } : {}),
+  }
 }

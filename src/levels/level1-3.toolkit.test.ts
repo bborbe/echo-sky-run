@@ -289,10 +289,10 @@ describe('level 1-3 passes the level toolkit', () => {
     storeSave(store, unlockSecretLevel(loadSave(store)))
     expect(JSON.parse(storage.get(SAVE_KEY) ?? '{}').unlockedLevels).toContain(SECRET_LEVEL_ID)
 
-    // Held but unbuilt, so the map draws it as a placeholder rather than a lock.
+    // Held and built (1-S ships a level module), so the map draws it as a playable level.
     const reloaded = loadSave({ getItem: (k) => storage.get(k) ?? null, setItem: () => {} })
     expect(isUnlocked(reloaded, SECRET_LEVEL_ID)).toBe(true)
-    expect(mapNodes((id) => isUnlocked(reloaded, id)).find((n) => n.id === SECRET_LEVEL_ID)?.state).toBe('unbuilt')
+    expect(mapNodes((id) => isUnlocked(reloaded, id)).find((n) => n.id === SECRET_LEVEL_ID)?.state).toBe('open')
   })
 
   it('keeps every jump on the critical path inside the view it was made from', () => {
