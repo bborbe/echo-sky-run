@@ -18,6 +18,7 @@
     "section-artifacts": "node --experimental-strip-types src/toolkit/section-artifacts-cli.ts && node scripts/section-artifacts.mjs",
     "review": "node --experimental-strip-types src/toolkit/review-bundle-cli.ts",
     "level-map": "node scripts/level-map.mjs",
+    "level-map-review": "node --experimental-strip-types src/toolkit/level-map-review-cli.ts",
     "shots": "node scripts/shots.mjs"
   },
   "devDependencies": {

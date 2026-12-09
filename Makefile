@@ -138,3 +138,17 @@ level-map: node_modules
 		$(if $(LEVEL_MAP_OVERLAYS),LEVEL_MAP_OVERLAYS=$(LEVEL_MAP_OVERLAYS),) \
 		$(if $(LEVEL_MAP_RECORD_DEATHS),LEVEL_MAP_RECORD_DEATHS=$(LEVEL_MAP_RECORD_DEATHS),) \
 		node scripts/level-map.mjs
+
+# The shape a whole-level map review must fill: every section with its column span, and an empty list.
+# Usage: make level-map-review-template LEVEL=1-4 > review/lists/<sha>/1-4.map.json
+level-map-review-template: node_modules
+	@test -n "$(LEVEL)" || { echo "usage: make level-map-review-template LEVEL=<id>"; exit 2; }
+	node --experimental-strip-types src/toolkit/level-map-review-cli.ts --level $(LEVEL) --template
+
+# The gate on a whole-level map review: exits non-zero on a bare score, an entry naming no rubric
+# signal, an entry whose evidence names nothing the map draws, a column span outside its own section,
+# or a section missing from the answer.
+# Usage: make level-map-review-check LEVEL=1-4 REVIEW=review/lists/<sha>/1-4.map.json
+level-map-review-check: node_modules
+	@test -n "$(LEVEL)" -a -n "$(REVIEW)" || { echo "usage: make level-map-review-check LEVEL=<id> REVIEW=<path>"; exit 2; }
+	node --experimental-strip-types src/toolkit/level-map-review-cli.ts --level $(LEVEL) --check $(REVIEW)

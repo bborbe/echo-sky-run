@@ -12,6 +12,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: `make level-map LEVEL=<id>` renders a level whole — one PNG at native scale (16 px/tile) with column ticks, a legend and a two-SHA stamp, plus overlapping section crops, under `artifacts/level-map/<renderer-sha>/<level-rev>/`. `LEVEL_REV=<sha>` pins the geometry to an older revision while the renderer stays at HEAD, so 1-4's pre-rebuild `225bedf` renders on the current code. Props are frozen (an unstepped sim), so two runs of one build are byte-identical.
 - feat: the level map draws the evidence overlays — section boundaries, checkpoints, the sprint autopilot's path, its Echo place/use/expiry points, death points by cause from the real recorder, and a human trace when one is supplied — each toggleable through `LEVEL_MAP_OVERLAYS` and each named in the legend. Toggling any one changes the PNG's digest.
+- feat: a whole-level map review — `review/level-map-review.md` is the checked-in prompt, `make level-map-review-template LEVEL=<id>` prints the shape, and `make level-map-review-check LEVEL=<id> REVIEW=<path>` rejects a bare score, a span outside its own section, evidence naming nothing the map draws, or a missing section. `review/lists/374b364/1-4.map.json` is the first stored list: Codex (`gpt-6.2-sol`, effort `high`) ranked 10 findings across 1-4's 8 sections from the map.
 
 ## v0.12.0
 
