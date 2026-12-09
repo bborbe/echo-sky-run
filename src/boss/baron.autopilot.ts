@@ -85,7 +85,10 @@ export function bossInput(sim: SimState, state: BaronState, scratch: BoxOut): Si
         // No `echoes.length === 0` here: a stale Echo from an earlier phase can be sitting in the
         // room and still not be over the rod, so the beat needs to be allowed to place a fresh one.
         echoPressed:
-          !p.grounded && sim.field.airCharges > 0 && feet > 126 && feet <= jamRod.y - 18,
+          // Place on the DESCENT, low over the rod: the head lands at `rod.y - (echo.y + 4)`, and an
+          // Echo left at the apex puts it far below the player, so the fall passes beside it. Coming
+          // down puts him over the rod's columns at the height that makes the head land under him.
+          !p.grounded && p.vy > 0 && sim.field.airCharges > 0 && feet > 136 && feet <= jamRod.y - 6,
       }
     }
   }
