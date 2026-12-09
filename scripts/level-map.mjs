@@ -28,6 +28,26 @@ import { chromium } from 'playwright'
 const LEVELS = (process.env.LEVEL_MAP_LEVELS || '1-4').split(',').map((s) => s.trim()).filter(Boolean)
 const OUT_ROOT = process.env.LEVEL_MAP_DIR || 'artifacts/level-map'
 const LEVEL_REV = process.env.LEVEL_REV || 'HEAD'
+/** `all` (default), `none`, or a comma list of `sections,checkpoints,path,echoes,deaths,human`. */
+const OVERLAY_SPEC = (process.env.LEVEL_MAP_OVERLAYS || 'all').trim()
+/** `1` captures a real death recording from the level's own recorder before drawing the map. */
+const RECORD_DEATHS = process.env.LEVEL_MAP_RECORD_DEATHS === '1'
+
+/**
+ * The overlay flags to render with. `all` leaves every key undefined, which the renderer reads as
+ * "draw it"; a named list turns on only those. Rendering `none` and `all` and comparing digests is
+ * what proves each overlay actually reaches the PNG rather than only the legend.
+ */
+function overlayOptions(spec) {
+  if (spec === 'all') return undefined
+  const names = spec === 'none' ? [] : spec.split(',').map((s) => s.trim()).filter(Boolean)
+  const keys = ['sections', 'checkpoints', 'path', 'echoes', 'deaths', 'human']
+  const options = {}
+  for (const key of keys) options[key] = names.includes(key)
+  return options
+}
+
+const OVERLAYS = overlayOptions(OVERLAY_SPEC)
 
 function git(args) {
   return execFileSync('git', args, { encoding: 'utf8' }).trim()
@@ -132,9 +152,35 @@ try {
         if (response?.status() !== 200) throw new Error(`page returned ${response?.status()}`)
         await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
 
+        // A real death recording, when asked for: load the level with `?record=1`, walk Pip into the
+        // first hazard, and take the recorder's own events. No synthetic point is ever drawn.
+        let deaths
+        if (RECORD_DEATHS) {
+          const recorderPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+          try {
+            await recorderPage.goto(`${base}?level=${id}&record=1&freeze=1&vol=0&debug=0`, { waitUntil: 'load' })
+            await recorderPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+            deaths = await recorderPage.evaluate(() => {
+              const api = window.__echoSkyRun
+              // The spawn pocket has a one-tile wall, so a plain walk is blocked; hold right and jump
+              // on a cadence. The goal is a real death, not a clean run.
+              for (let i = 0; i < 1200; i++) {
+                api.step({ right: true, jump: i % 24 < 3, jumpPressed: i % 24 === 0 })
+                const recorded = api.deaths()
+                if (recorded !== null && recorded.length > 0) return recorded
+              }
+              return api.deaths() ?? []
+            })
+          } finally {
+            await recorderPage.close()
+          }
+          console.log(`map: ${id} death recording — ${deaths.length} event(s)`)
+        }
+
         const map = await page.evaluate(
-          ({ levelId, renderer, rev }) => window.__echoSkyRun.levelMap(levelId, renderer, rev),
-          { levelId: id, renderer: rendererSha, rev: levelRev },
+          ({ levelId, renderer, rev, overlays, deaths }) =>
+            window.__echoSkyRun.levelMap(levelId, renderer, rev, overlays, deaths),
+          { levelId: id, renderer: rendererSha, rev: levelRev, overlays: OVERLAYS, deaths },
         )
         if (map === null) throw new Error(`${id} is not a shipped level or a test room`)
 
@@ -159,6 +205,7 @@ try {
               level: id,
               rendererSha,
               levelRev,
+              overlays: OVERLAY_SPEC,
               cols: map.cols,
               rows: map.rows,
               tilePx: 16,

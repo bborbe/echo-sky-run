@@ -2,7 +2,17 @@
 // rather than a browser run — the drawing itself is exercised by `make level-map`.
 
 import { describe, expect, it } from 'vitest'
-import { CROP_COLS, CROP_OVERLAP, LEGEND, MAP_TILE_PX, cropWindows, stampText, tickColumns } from './level-map.ts'
+import {
+  CROP_COLS,
+  CROP_OVERLAP,
+  LEGEND,
+  MAP_TILE_PX,
+  OVERLAY_ALL,
+  cropWindows,
+  overlayLegend,
+  stampText,
+  tickColumns,
+} from './level-map.ts'
 
 describe('cropWindows', () => {
   it('covers every column of a level, first to last', () => {
@@ -60,5 +70,23 @@ describe('LEGEND', () => {
   it('names every mark the tile format uses', () => {
     const keys = LEGEND.map((entry) => entry.key)
     for (const key of ['#', '=', 'S', 'F', 'C', 'g', 't', 'b', 'r', 'p', '?']) expect(keys).toContain(key)
+  })
+})
+
+describe('overlayLegend', () => {
+  it('names each overlay that is drawn, so none is left to guess at', () => {
+    const labels = overlayLegend(OVERLAY_ALL).map((entry) => entry.label)
+    for (const label of ['section', 'checkpoint', 'sprint path', 'echo place/use/expiry', 'death pit/hazard', 'human trace']) {
+      expect(labels).toContain(label)
+    }
+  })
+
+  it('names only the overlays that are on', () => {
+    const labels = overlayLegend({ sections: true, path: true }).map((entry) => entry.label)
+    expect(labels).toEqual(['section', 'sprint path'])
+  })
+
+  it('names nothing when every overlay is off', () => {
+    expect(overlayLegend({ sections: false, checkpoints: false, path: false, echoes: false, deaths: false, human: false })).toEqual([])
   })
 })

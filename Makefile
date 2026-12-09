@@ -124,12 +124,17 @@ review-check: node_modules
 	node --experimental-strip-types src/toolkit/review-bundle-cli.ts --level $(LEVEL) --check $(REVIEW)
 
 # Render a level whole: one PNG at native scale (16 px per tile) with column ticks, a legend and a
-# two-SHA stamp, plus overlapping section crops — artifacts/level-map/<renderer-sha>/<level>/. Works for
-# any level id, the `test-` gym rooms included. `LEVEL_REV=<sha>` renders an older geometry on top of
-# the current renderer (the pre-rebuild pilot); the renderer SHA stays the checkout's HEAD, which is
-# why the map stamps both. Two runs on one build are byte-identical.
-# Usage: make level-map LEVEL=1-4 [LEVEL_REV=225bedf]
+# two-SHA stamp, plus overlapping section crops — artifacts/level-map/<renderer-sha>/<level-rev>/<level>/.
+# Works for any level id, the `test-` gym rooms included. `LEVEL_REV=<sha>` renders an older geometry on
+# top of the current renderer (the pre-rebuild pilot); the renderer SHA stays the checkout's HEAD, which
+# is why the map stamps both. `LEVEL_MAP_OVERLAYS=none|all|<list>` picks the evidence overlays
+# (sections, checkpoints, path, echoes, deaths, human); `LEVEL_MAP_RECORD_DEATHS=1` captures a real
+# death recording first. Two runs on one build are byte-identical.
+# Usage: make level-map LEVEL=1-4 [LEVEL_REV=225bedf] [LEVEL_MAP_OVERLAYS=all]
 level-map: node_modules
 	@test -n "$(LEVEL)" || { echo "usage: make level-map LEVEL=<id> [LEVEL_REV=<sha>]"; exit 2; }
 	npm run build
-	LEVEL_MAP_LEVELS=$(LEVEL) $(if $(LEVEL_REV),LEVEL_REV=$(LEVEL_REV),) node scripts/level-map.mjs
+	LEVEL_MAP_LEVELS=$(LEVEL) $(if $(LEVEL_REV),LEVEL_REV=$(LEVEL_REV),) \
+		$(if $(LEVEL_MAP_OVERLAYS),LEVEL_MAP_OVERLAYS=$(LEVEL_MAP_OVERLAYS),) \
+		$(if $(LEVEL_MAP_RECORD_DEATHS),LEVEL_MAP_RECORD_DEATHS=$(LEVEL_MAP_RECORD_DEATHS),) \
+		node scripts/level-map.mjs

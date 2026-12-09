@@ -37,7 +37,9 @@ import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { Juice, type StepFacts, type StompFact } from './render/juice.ts'
 import { skyColourAt } from './render/parallax.ts'
 import { PipAnimator } from './render/pose.ts'
-import { renderLevelMap } from './render/level-map.ts'
+import { renderLevelMap, type MapOverlayOptions } from './render/level-map.ts'
+import { sprintTrace } from './toolkit/level-map-trace.ts'
+import { FUN_LEVELS } from './levels/fun-levels.ts'
 import { INK, paletteFor, skyFor } from './render/art/palette.ts'
 import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } from './render/renderer.ts'
 import type { WorldState } from './render/world.ts'
@@ -1534,6 +1536,8 @@ interface EchoSkyRunTestApi {
     id: string,
     rendererSha: string,
     levelRev: string,
+    overlays?: MapOverlayOptions,
+    deaths?: readonly { x: number; y: number; cause: string }[],
   ): {
     cols: number
     rows: number
@@ -1789,8 +1793,15 @@ const api: EchoSkyRunTestApi = {
       maxMs: samples === 0 ? 0 : sorted[samples - 1],
     }
   },
-  levelMap: (id, rendererSha, levelRev) => {
-    const map = renderLevelMap(id, rendererSha, levelRev)
+  levelMap: (id, rendererSha, levelRev, overlays, deaths) => {
+    // The trace comes from the level's own toolkit profile — the sprint run the toolkit proves clears
+    // it. A level without a profile (a `test-` room) draws the tiles and overlays that need no run.
+    const profile = FUN_LEVELS.find((entry) => entry.id === id)?.profile
+    const data = {
+      ...(profile === undefined ? {} : { trace: sprintTrace(profile) }),
+      ...(deaths === undefined ? {} : { deaths }),
+    }
+    const map = renderLevelMap(id, rendererSha, levelRev, { options: overlays, data })
     if (map === null) return null
     return {
       cols: map.cols,

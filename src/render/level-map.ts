@@ -1,5 +1,6 @@
 // The whole-level map: one image of a level at native scale — 16 px per tile, the size it plays —
-// with column ticks, a legend and the two SHAs that make a render reproducible.
+// with column ticks, a legend, the overlays that carry the evidence, and the two SHAs that make a
+// render reproducible.
 //
 // It exists because nothing else shows a level whole. `scripts/shots.mjs` photographs what the camera
 // shows at one moment, `make agent-video` records a run, and `make review` bundles per-section strips;
@@ -15,12 +16,13 @@
 //     rows were read from. One stamp cannot name both, because the pre-rebuild geometry predates this
 //     renderer.
 //
-// The layout half (`cropWindows`, `tickColumns`, `stampText`, `LEGEND`) is pure and unit-tested; only
-// `renderLevelMap` touches a canvas.
+// The layout half (`cropWindows`, `tickColumns`, `stampText`, `LEGEND`, `overlayLegend`) is pure and
+// unit-tested; only `renderLevelMap` touches a canvas.
 
 import { findLevel } from '../levels/catalogue.ts'
 import { findTestRoom } from '../levels/test-rooms.ts'
 import { TILE } from '../physics/constants.ts'
+import type { MapPoint, MapTrace } from '../toolkit/level-map-trace.ts'
 import { paletteFor } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
 import { painterForLevel } from './painters.ts'
@@ -87,6 +89,61 @@ export const LEGEND: readonly { readonly key: string; readonly label: string }[]
   { key: '?', label: '? block' },
 ]
 
+/** The overlay inks: fixed, high-contrast, deliberately outside every level palette. */
+export const OVERLAY_INK = {
+  section: '#FFD400',
+  checkpoint: '#FFD400',
+  path: '#2EE6A8',
+  echoPlace: '#9FE8FF',
+  echoUse: '#FFFFFF',
+  echoExpire: '#4FA9CC',
+  deathPit: '#FF5A4D',
+  deathHazard: '#B3122B',
+  human: '#C77DFF',
+} as const
+
+/** Which overlays are drawn. Each is independent, so one can be toggled to prove it reaches the PNG. */
+export interface MapOverlayOptions {
+  readonly sections?: boolean
+  readonly checkpoints?: boolean
+  readonly path?: boolean
+  readonly echoes?: boolean
+  readonly deaths?: boolean
+  readonly human?: boolean
+}
+
+/** Every overlay on — the map a reviewer reads. */
+export const OVERLAY_ALL: Required<MapOverlayOptions> = {
+  sections: true,
+  checkpoints: true,
+  path: true,
+  echoes: true,
+  deaths: true,
+  human: true,
+}
+
+/** The evidence the overlays draw. Every field is optional: a level without a trace draws no path. */
+export interface MapOverlayData {
+  readonly trace?: MapTrace
+  readonly deaths?: readonly { readonly x: number; readonly y: number; readonly cause: string }[]
+  readonly humanPath?: readonly MapPoint[]
+}
+
+/**
+ * The legend entries the enabled overlays add. Exported because the legend is the map's only index —
+ * an overlay drawn but not named is one a reader has to guess at.
+ */
+export function overlayLegend(options: MapOverlayOptions): { key: string; label: string }[] {
+  const entries: { key: string; label: string }[] = []
+  if (options.sections === true) entries.push({ key: '|', label: 'section' })
+  if (options.checkpoints === true) entries.push({ key: '[C]', label: 'checkpoint' })
+  if (options.path === true) entries.push({ key: '~', label: 'sprint path' })
+  if (options.echoes === true) entries.push({ key: '*', label: 'echo place/use/expiry' })
+  if (options.deaths === true) entries.push({ key: 'x', label: 'death pit/hazard' })
+  if (options.human === true) entries.push({ key: '-', label: 'human trace' })
+  return entries
+}
+
 /**
  * The stamp every map carries. Both SHAs, because one is the renderer and the other is the geometry:
  * a render of `225bedf` on top of a newer renderer is a different image from the same level at HEAD.
@@ -139,13 +196,14 @@ function drawTicks(ctx: CanvasRenderingContext2D, cols: number, ink: { panel: st
   }
 }
 
-/** The legend strip: one key glyph and label per mark, then the two-SHA stamp at the right. */
+/** The legend strip: the tile keys, the enabled overlays, then the two-SHA stamp at the right. */
 function drawLegend(
   ctx: CanvasRenderingContext2D,
   width: number,
   y: number,
   stamp: string,
   ink: { panel: string; cream: string },
+  extra: readonly { readonly key: string; readonly label: string }[],
 ): void {
   ctx.fillStyle = ink.panel
   ctx.fillRect(0, y, width, LEGEND_STRIP_H)
@@ -153,7 +211,7 @@ function drawLegend(
   ctx.font = '10px monospace'
   ctx.textBaseline = 'middle'
   let x = 4
-  for (const entry of LEGEND) {
+  for (const entry of [...LEGEND, ...extra]) {
     const text = `${entry.key} ${entry.label}`
     ctx.fillText(text, x, y + LEGEND_STRIP_H / 2)
     x += ctx.measureText(text).width + 10
@@ -163,12 +221,120 @@ function drawLegend(
   ctx.textAlign = 'left'
 }
 
+/** Every overlay, drawn in world coordinates inside a band the caller has already translated to. */
+function drawOverlays(
+  ctx: CanvasRenderingContext2D,
+  tiles: readonly string[],
+  cols: number,
+  rows: number,
+  options: MapOverlayOptions,
+  data: MapOverlayData,
+): void {
+  const height = rows * TILE
+
+  if (options.sections === true && data.trace !== undefined) {
+    ctx.strokeStyle = OVERLAY_INK.section
+    ctx.lineWidth = 1
+    ctx.setLineDash([4, 4])
+    ctx.fillStyle = OVERLAY_INK.section
+    ctx.font = '9px monospace'
+    ctx.textBaseline = 'top'
+    for (const section of data.trace.sections) {
+      const x = section.fromCol * TILE
+      ctx.beginPath()
+      ctx.moveTo(x, 0)
+      ctx.lineTo(x, height)
+      ctx.stroke()
+      ctx.fillText(`S${section.index}`, x + 2, 2)
+    }
+    ctx.setLineDash([])
+  }
+
+  if (options.checkpoints === true) {
+    ctx.strokeStyle = OVERLAY_INK.checkpoint
+    ctx.lineWidth = 1
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        if (tiles[row]?.[col] !== 'C') continue
+        ctx.strokeRect(col * TILE - 1, row * TILE - 1, TILE + 2, TILE + 2)
+      }
+    }
+  }
+
+  if (options.path === true && data.trace !== undefined && data.trace.path.length > 1) {
+    const points = data.trace.path
+    ctx.strokeStyle = OVERLAY_INK.path
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(points[0]!.x, points[0]!.y)
+    for (const point of points) ctx.lineTo(point.x, point.y)
+    ctx.stroke()
+  }
+
+  if (options.echoes === true && data.trace !== undefined) {
+    for (const echo of data.trace.echoes) {
+      const colour =
+        echo.kind === 'place'
+          ? OVERLAY_INK.echoPlace
+          : echo.kind === 'use'
+            ? OVERLAY_INK.echoUse
+            : OVERLAY_INK.echoExpire
+      ctx.strokeStyle = colour
+      ctx.fillStyle = colour
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      if (echo.kind === 'place') {
+        ctx.arc(echo.x, echo.y, 5, 0, Math.PI * 2)
+        ctx.fill()
+      } else if (echo.kind === 'use') {
+        ctx.arc(echo.x, echo.y, 6, 0, Math.PI * 2)
+        ctx.stroke()
+      } else {
+        ctx.moveTo(echo.x - 4, echo.y - 4)
+        ctx.lineTo(echo.x + 4, echo.y + 4)
+        ctx.moveTo(echo.x + 4, echo.y - 4)
+        ctx.lineTo(echo.x - 4, echo.y + 4)
+        ctx.stroke()
+      }
+    }
+  }
+
+  if (options.deaths === true && data.deaths !== undefined) {
+    for (const death of data.deaths) {
+      ctx.strokeStyle = death.cause === 'pit' ? OVERLAY_INK.deathPit : OVERLAY_INK.deathHazard
+      ctx.fillStyle = ctx.strokeStyle
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.arc(death.x, death.y, 4, 0, Math.PI * 2)
+      if (death.cause === 'pit') ctx.stroke()
+      else ctx.fill()
+    }
+  }
+
+  if (options.human === true && data.humanPath !== undefined && data.humanPath.length > 1) {
+    const points = data.humanPath
+    ctx.strokeStyle = OVERLAY_INK.human
+    ctx.lineWidth = 2
+    ctx.setLineDash([3, 3])
+    ctx.beginPath()
+    ctx.moveTo(points[0]!.x, points[0]!.y)
+    for (const point of points) ctx.lineTo(point.x, point.y)
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
+}
+
 /**
  * Render one level's whole-level map. Returns null when the id is neither a shipped level nor a test
  * room. The overview is the full level; each crop is a `CROP_COLS`-wide window of it, ticks and legend
  * included, so a crop read alone still says which columns it shows and which build it came from.
  */
-export function renderLevelMap(id: string, rendererSha: string, levelRev: string): LevelMap | null {
+export function renderLevelMap(
+  id: string,
+  rendererSha: string,
+  levelRev: string,
+  overlays: { readonly options?: MapOverlayOptions; readonly data?: MapOverlayData } = {},
+): LevelMap | null {
   const rows = levelRowsFor(id)
   if (rows === null) return null
 
@@ -176,6 +342,8 @@ export function renderLevelMap(id: string, rendererSha: string, levelRev: string
   const palette = paletteFor(id)
   const painter = painterForLevel(id)
   const ink = { panel: palette.panel, cream: palette.cream }
+  const options = overlays.options ?? OVERLAY_ALL
+  const data = overlays.data ?? {}
 
   const width = map.cols * TILE
   const height = TICK_STRIP_H + VIEW_H + LEGEND_STRIP_H
@@ -186,9 +354,11 @@ export function renderLevelMap(id: string, rendererSha: string, levelRev: string
   ctx.translate(0, TICK_STRIP_H)
   // `draw` clears the band it is translated into, so the tick strip above it survives.
   painter.draw(ctx, width, 0, 0, state)
+  drawOverlays(ctx, map.tiles, map.cols, map.rows, options, data)
   ctx.restore()
+
   const stamp = stampText(id, map.cols, rendererSha, levelRev)
-  drawLegend(ctx, width, TICK_STRIP_H + VIEW_H, stamp, ink)
+  drawLegend(ctx, width, TICK_STRIP_H + VIEW_H, stamp, ink, overlayLegend(options))
 
   const crops = cropWindows(map.cols).map((window) => {
     const crop = canvasOf(window.width, height)
