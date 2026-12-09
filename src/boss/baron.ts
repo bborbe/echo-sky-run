@@ -111,6 +111,13 @@ export interface BaronArena {
 export const BARON_FLOOR_Y = 192
 /** Spec § 4 phase 2: the Baron hovers 80 px above the floor. */
 export const BARON_HOVER_PX = 80
+/** How far before the arena's left edge (arena-local x 0) the checkpoint stands. */
+export const BARON_CHECKPOINT_OFFSET = 48
+/**
+ * The checkpoint immediately before the arena. Dying inside the arena returns here with the current
+ * phase's hits restored, so the fight is never restarted from phase 1.
+ */
+export const BARON_CHECKPOINT = { x: -BARON_CHECKPOINT_OFFSET, y: BARON_FLOOR_Y } as const
 
 /**
  * The three arenas, keyed by phase. Phase 1 is a flat 256 px floor; phase 2 adds the two pistons the
@@ -189,6 +196,11 @@ export interface BaronState {
   frames: number
   /** Hits the player has taken this fight. Zero is the autopilot's no-damage bar. */
   damageTaken: number
+  /**
+   * True once the phase-2 piston-jam intro has been shown. Set when the stage ends and never cleared,
+   * so a death in phase 2 returns straight to phase 2 instead of replaying the teach.
+   */
+  introDone: boolean
 }
 
 /** The log's fixed capacity: comfortably more than a nine-hit fight can fire. */
@@ -208,6 +220,7 @@ export function createBaronState(): BaronState {
     hitsLanded: 0,
     frames: 0,
     damageTaken: 0,
+    introDone: false,
   }
 }
 
@@ -459,4 +472,32 @@ export function baronFloorGone(state: BaronState, x: number): boolean {
   const arena = findBaronArena(phase.id)
   if (arena === undefined || arena.collapseFrom === null) return false
   return x >= arena.collapseFrom
+}
+
+/**
+ * True while phase 2 must still open with the jam intro: the fight is in phase 2 and the teach has
+ * not been shown. Phase 2's first attack does not start until this is false.
+ */
+export function baronInIntro(state: BaronState): boolean {
+  return state.phaseIndex === 1 && !state.introDone
+}
+
+/** Close the intro stage. Called once the teach is shown, and never undone for this fight. */
+export function baronIntroShown(state: BaronState): void {
+  state.introDone = true
+}
+
+/**
+ * Restore the current phase after a death. The phase keeps its own three hits — a death in phase 2
+ * returns three hits to land in phase 2, never a restart of the whole fight — and the intro is not
+ * replayed, because `introDone` is deliberately left alone.
+ */
+export function respawnBaron(state: BaronState): void {
+  const phase = baronPhase(state)
+  if (phase === null) return
+  state.hp = phase.hp
+  state.attackIndex = 0
+  state.attackFrame = 0
+  state.telegraph = null
+  state.invulnFrames = 0
 }

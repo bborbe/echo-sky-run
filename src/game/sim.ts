@@ -72,6 +72,7 @@ import {
   pistonCrushing,
   pistonDescending,
   pistonSolid,
+  pistonStopUnder,
   windmillTreadBox,
   PISTON_EXTEND_PX,
   WINDMILL_TREADS,
@@ -322,16 +323,7 @@ function updatePistonStops(sim: SimState): void {
   const echoes = sim.field.echoes
   for (const prop of sim.props.props) {
     if (prop.kind !== 'piston') continue
-    let stop = prop.clearance ?? PISTON_EXTEND_PX
-    for (let i = 0; i < echoes.length; i++) {
-      const echo = echoes[i]
-      // Only an Echo over the rod's own columns can hold it.
-      if (echo.x + echo.w <= prop.x + EPS || echo.x >= prop.x + prop.w - EPS) continue
-      // The head's top meets the platform's underside; an Echo at or below the rest top is not above.
-      const travel = prop.y - (echo.y + echo.h)
-      if (travel >= 0 && travel < stop) stop = travel
-    }
-    prop.stop = stop
+    prop.stop = pistonStopUnder(prop, echoes, EPS)
   }
 }
 
