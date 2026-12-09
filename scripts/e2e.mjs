@@ -8,7 +8,7 @@
 //
 // The browser is launched muted: audio on the operator's speakers is a defect, not noise.
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
@@ -69,6 +69,87 @@ let failed = false
 function check(ok, label, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ` — ${detail}` : ''}`)
   if (!ok) failed = true
+}
+
+// Splits a strip into its frame slots and measures each one. `count` comes from the strip's own
+// width, so a section sampled fewer than six times is measured as the strip it actually is.
+// Runs in the page (passed to `evaluate`), so it references nothing outside its own arguments —
+// the measuring helper is nested for that reason, not for style.
+async function analyseStrip({ data, slotWidth }) {
+  const img = new Image()
+  img.src = `data:image/png;base64,${data}`
+  await img.decode()
+  const W = img.naturalWidth
+  const H = img.naturalHeight
+  const full = document.createElement('canvas')
+  full.width = W
+  full.height = H
+  const context = full.getContext('2d', { willReadFrequently: true })
+  context.drawImage(img, 0, 0)
+
+  // One rectangle of the strip: how much of it is painted, a 16x9 luma grid to compare two frames
+  // by, and the spread/colour count the old whole-strip "not blank" check used.
+  const measure = (x0, width) => {
+    const { data: px } = context.getImageData(x0, 0, width, H)
+    const cols = 16
+    const rows = 9
+    const sums = new Array(cols * rows).fill(0)
+    const counts = new Array(cols * rows).fill(0)
+    const colours = new Set()
+    let opaque = 0
+    let low = 255
+    let high = 0
+    for (let y = 0; y < H; y++) {
+      const row = Math.min(rows - 1, Math.floor((y * rows) / H))
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4
+        if (px[i + 3] > 0) opaque += 1
+        const luma = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]
+        low = Math.min(low, luma)
+        high = Math.max(high, luma)
+        colours.add(((px[i] >> 4) << 8) | ((px[i + 1] >> 4) << 4) | (px[i + 2] >> 4))
+        const cell = row * cols + Math.min(cols - 1, Math.floor((x * cols) / width))
+        sums[cell] += luma
+        counts[cell] += 1
+      }
+    }
+    return {
+      opacity: opaque / (width * H),
+      signature: sums.map((sum, cell) => Math.round(sum / Math.max(1, counts[cell]))),
+      spread: Math.round(high - low),
+      colours: colours.size,
+    }
+  }
+
+  const count = Math.max(1, Math.round(W / slotWidth))
+  const slots = []
+  for (let k = 0; k < count; k++) slots.push(measure(k * slotWidth, slotWidth))
+  const whole = measure(0, W)
+  return {
+    width: W,
+    height: H,
+    count,
+    slots,
+    signature: whole.signature,
+    spread: whole.spread,
+    colours: whole.colours,
+  }
+}
+
+// What is wrong with a strip, per frame. Empty means every slot is painted and no two are the same.
+function stripProblems(shot) {
+  const problems = []
+  shot.slots.forEach((slot, k) => {
+    if (slot.opacity < 0.99) problems.push(`S${k} opaque ${(slot.opacity * 100).toFixed(1)}%`)
+  })
+  for (let i = 0; i < shot.slots.length; i++) {
+    for (let j = i + 1; j < shot.slots.length; j++) {
+      if (JSON.stringify(shot.slots[i].signature) === JSON.stringify(shot.slots[j].signature)) {
+        problems.push(`frames ${i} and ${j} are pixel-identical`)
+      }
+    }
+  }
+  return problems
 }
 
 try {
@@ -3502,6 +3583,128 @@ try {
     )
   } finally {
     await doorPage.close()
+  }
+
+  // The per-section review artifacts. `npm run build` writes one strip and one timeline per section
+  // (scripts/section-artifacts.mjs), so by the time this check runs they are on disk. This is the
+  // check a no-op cannot pass: a frame left transparent fails the per-frame opacity, one frame
+  // copied into every slot fails distinctness, and a `noDecision` restated as a constant fails the
+  // per-section equality.
+  try {
+    const dir = process.env.SECTION_DIR || 'artifacts/sections'
+    const plan = JSON.parse(readFileSync(`${dir}/plan.json`, 'utf8'))
+    const artifactPage = await browser.newPage({ viewport: { width: 320, height: 180 } })
+    try {
+      // Known-positive control, run before the real strips: the per-frame probe must reject the bug
+      // it exists to catch. A strip with slot 0 painted and the rest transparent is exactly what the
+      // old hardcoded `(0, 0)` offset produced, and it satisfied the whole-PNG spread check — so
+      // without this, a probe that silently measured nothing would read as a pass on real strips too.
+      const control = await artifactPage.evaluate(async (slotWidth) => {
+        const W = slotWidth
+        const H = 540
+        const paint = (slots, everySlot) => {
+          const strip = document.createElement('canvas')
+          strip.width = W * slots
+          strip.height = H
+          const context = strip.getContext('2d')
+          for (let k = 0; k < slots; k++) {
+            if (k > 0 && !everySlot) continue
+            context.fillStyle = `rgb(${20 + k * 30}, ${40 + k * 20}, ${60 + k * 10})`
+            context.fillRect(k * W, 0, W, H)
+          }
+          return strip.toDataURL('image/png').split(',')[1]
+        }
+        return { frameZeroOnly: paint(6, false), painted: paint(6, true) }
+      }, 960)
+      const broken = await artifactPage.evaluate(analyseStrip, { data: control.frameZeroOnly, slotWidth: 960 })
+      const good = await artifactPage.evaluate(analyseStrip, { data: control.painted, slotWidth: 960 })
+      check(
+        stripProblems(broken).length > 0,
+        'the per-frame probe rejects a frame-0-only strip',
+        stripProblems(broken).join('; ') || 'no problem reported',
+      )
+      check(
+        stripProblems(good).length === 0,
+        'the per-frame probe accepts a fully painted, distinct strip',
+        stripProblems(good).join('; ') || 'clean',
+      )
+
+      for (const level of plan.levels) {
+        const timeline = JSON.parse(readFileSync(`${dir}/${level.id}-timeline.json`, 'utf8'))
+        const sections = timeline.sections
+        const reached = sections.filter((s) => s.reached)
+        const unreached = sections.filter((s) => !s.reached)
+
+        check(
+          sections.length === level.sections.length,
+          `${level.id} timeline covers every section`,
+          `${sections.length}/${level.sections.length}`,
+        )
+
+        // An unreached section declares itself: no strip, no rows. A silent empty is a failure, so
+        // both halves are asserted — a build that quietly wrote nothing would otherwise pass.
+        const declared = unreached.every((s) => s.strip === null && s.rows.length === 0)
+        check(
+          declared,
+          `${level.id} unreached sections are declared, with no strip and no rows`,
+          unreached.length === 0 ? 'none unreached' : `${unreached.length} unreached: S${unreached.map((s) => s.index).join(',S')}`,
+        )
+
+        const rowsOk = reached.every((s) => {
+          if (s.rows.length < 1) return false
+          const longest = Math.max(...s.rows.map((r) => r.seconds))
+          return Math.abs(longest - s.noDecision) < 0.005
+        })
+        check(rowsOk, `${level.id} every reached section's longest row is its noDecision`)
+
+        const totalRows = sections.reduce((n, s) => n + s.rows.length, 0)
+        check(totalRows > 1, `${level.id} timeline has more than one row`, `rows=${totalRows}`)
+
+        // Strips: present, native size, every frame slot painted and distinct, and no two strips the
+        // same frame. The per-frame check replaces a whole-PNG spread/colour assertion that could not
+        // fail on the bug it was meant to catch: a strip with only frame 0 painted still has plenty of
+        // colour, so five transparent slots read as "not blank".
+        const signatures = []
+        for (const section of reached) {
+          const path = `${dir}/${section.strip}`
+          if (!existsSync(path)) {
+            check(false, `${level.id} S${section.index} strip exists`, path)
+            continue
+          }
+          const b64 = readFileSync(path).toString('base64')
+          const shot = await artifactPage.evaluate(analyseStrip, { data: b64, slotWidth: 960 })
+          signatures.push({ index: section.index, ...shot })
+          check(
+            shot.height === 540 && shot.width >= 960 && shot.width % 960 === 0,
+            `${level.id} S${section.index} strip is at native render size`,
+            `${shot.width}x${shot.height}`,
+          )
+          const problems = stripProblems(shot)
+          check(
+            problems.length === 0,
+            `${level.id} S${section.index} every frame slot is painted and distinct`,
+            problems.length === 0 ? `${shot.count} slots` : problems.join('; '),
+          )
+          check(
+            shot.spread > 10 && shot.colours > 8,
+            `${level.id} S${section.index} strip is not blank`,
+            `spread=${shot.spread} colours=${shot.colours}`,
+          )
+        }
+        const distinct = signatures.every((a, i) =>
+          signatures.every((b, j) => i === j || JSON.stringify(a.signature) !== JSON.stringify(b.signature)),
+        )
+        check(
+          distinct,
+          `${level.id} no two strips are the same frame`,
+          `${signatures.length} strips compared`,
+        )
+      }
+    } finally {
+      await artifactPage.close()
+    }
+  } catch (err) {
+    check(false, 'the per-section artifacts are readable', String(err))
   }
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))

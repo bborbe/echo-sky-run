@@ -14,7 +14,9 @@
     "agent-verify": "node --experimental-strip-types src/agent/verify.ts",
     "agent-video": "node scripts/agent-video.mjs",
     "e2e": "node scripts/e2e.mjs",
-    "fun": "node --experimental-strip-types src/toolkit/fun-cli.ts",
+    "fun": "node --experimental-strip-types src/toolkit/fun-cli.ts && node --experimental-strip-types src/toolkit/section-artifacts-cli.ts && node scripts/section-artifacts.mjs",
+    "section-artifacts": "node --experimental-strip-types src/toolkit/section-artifacts-cli.ts && node scripts/section-artifacts.mjs",
+    "review": "node --experimental-strip-types src/toolkit/review-bundle-cli.ts",
     "shots": "node scripts/shots.mjs"
   },
   "devDependencies": {

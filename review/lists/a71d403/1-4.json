@@ -1,0 +1,45 @@
+{
+  "level": "1-4",
+  "sha": "a71d403",
+  "sections": [
+    {
+      "index": 0,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The lead-in Chaser-Bot never moves a tile. It sits on the floor at col 10 through the whole section while Pip walks past it on the catwalk above (frame 0 and frame 37 show it at the same floor spot), so the one enemy the level is built around reads as scenery. The Echo is spent on it at frame 75 and nothing chases the decoy: the level's own question ('can you leave your Echo where the bot will chase it?') has no visible answer here.",
+          "signal": "trapped",
+          "fromFrame": 0,
+          "toFrame": 84,
+          "fromCol": 10,
+          "toCol": 16
+        },
+        {
+          "rank": 2,
+          "finding": "Nothing asks the player to choose until frame 75 (1.25 s in): the run's only engagements are the Echo at frame 75, piston@16 at 84, piston@28 at 169 and the pit at 211. The level's firstChoice is 'none' — no option-class element at all — and the opening 1.25 s is a forced walk from the spawn pocket to the Echo spot.",
+          "signal": "firstChoice",
+          "fromFrame": 0,
+          "toFrame": 75,
+          "fromCol": 0,
+          "toCol": 10
+        },
+        {
+          "rank": 3,
+          "finding": "A 1.42 s dead run between the two intro pistons: frames 84–169 carry no decision, only travel from piston@16 (col 11) to piston@28 (col 23). It is under the 5 s bar, but it is the longest stretch in the section and it is a straight floor lane with the retracting pistons already learned.",
+          "signal": "noDecision",
+          "fromFrame": 84,
+          "toFrame": 169,
+          "fromCol": 11,
+          "toCol": 23
+        }
+      ]
+    },
+    { "index": 1, "entries": [] },
+    { "index": 2, "entries": [] },
+    { "index": 3, "entries": [] },
+    { "index": 4, "entries": [] },
+    { "index": 5, "entries": [] },
+    { "index": 6, "entries": [] },
+    { "index": 7, "entries": [] }
+  ]
+}
