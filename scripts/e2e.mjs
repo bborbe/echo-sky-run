@@ -175,7 +175,7 @@ try {
   }))
   check(title.menu?.screen === 'tiles', 'the game lands on the tile view', JSON.stringify(title.menu))
   check(
-    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4']),
+    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B']),
     'the tile view lists the shipped levels',
     JSON.stringify(title.menu?.items),
   )
@@ -971,7 +971,7 @@ try {
   })
   check(
     firstLoad.screen === 'tiles' &&
-      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4']) &&
+      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B']) &&
       JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true]),
     'a save holding only 1-1 renders 1-1 open and its successors locked on first load',
     JSON.stringify(firstLoad),
@@ -1055,7 +1055,7 @@ try {
   )
   check(
     unlockView.screen === 'tiles' &&
-      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4']) &&
+      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B']) &&
       JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true]),
     'the tile view shows 1-2 unlocked immediately, with no reload',
     JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
@@ -3028,11 +3028,11 @@ try {
   check(run1S.won, 'level 1-S is cleared', JSON.stringify(run1S))
   check(run1S.echoesPlaced === 2, 'level 1-S clears with two Echoes, one per gap', JSON.stringify(run1S))
 
-  // ---- 1-4 is the last built level of world 1: its results screen carries the world-complete block ----
+  // ---- 1-B is the last built level of world 1: its results screen carries the world-complete block ----
   // The positive side of the world-completion moment, read off the real panel in a real browser. Load
-  // 1-4 first so the results screen's current level is the last of the world, then open it through the
+  // 1-B first so the results screen's current level is the last of the world, then open it through the
   // same seam the results checks above use.
-  await page.goto(`${URL}?level=1-4`, { waitUntil: 'load' })
+  await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   await page.evaluate(() => window.__echoSkyRun.openScreen('results'))
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().includes('WORLD CLEAR'), null, {
@@ -3044,13 +3044,37 @@ try {
   }))
   check(
     worldClear.lines.includes('WORLD CLEAR') && worldClear.lines.includes('WORLD 1 COMPLETE'),
-    '1-4, the last built level of world 1, shows the world-complete screen',
+    '1-B, the last built level of world 1, shows the world-complete screen',
     JSON.stringify(worldClear.lines.filter((line) => line.includes('CLEAR') || line.includes('COMPLETE'))),
   )
   check(
     JSON.stringify(worldClear.menu?.items) === JSON.stringify(['RETRY', 'SHARE', 'MENU']),
     'the world-complete screen keeps the three existing exits',
     JSON.stringify(worldClear.menu),
+  )
+
+  // ---- the Baron's arena boots with a live fight ------------------------------------------------
+  // Read through `boss()`, which reports the fight's own counters. The advance check is the point:
+  // a stubbed accessor returning a constant would pass a null-check and fail this one.
+  await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const bossBoot = await page.evaluate(() => window.__echoSkyRun.boss())
+  check(bossBoot !== null, '1-B boots a live boss', JSON.stringify(bossBoot))
+  const bossAdvance = await page.evaluate(async () => {
+    const before = window.__echoSkyRun.boss()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const after = window.__echoSkyRun.boss()
+    return { before, after }
+  })
+  check(
+    bossAdvance.after.frames > bossAdvance.before.frames,
+    'the boss advances with the fixed step',
+    JSON.stringify(bossAdvance),
+  )
+  check(
+    bossAdvance.after.phase === 0,
+    'the fight starts in phase 1',
+    JSON.stringify(bossAdvance.after),
   )
 
   // ---- 1-4's no-fail decoy rehearsal: the deck over the lead-in Chaser-Bot ---------------------
