@@ -130,7 +130,7 @@ export interface BossHook {
    * Advance the fight one fixed step. The live Echoes are passed because a boss may read them — the
    * Clockwork Baron's phase-2 intro holds a piston with one.
    */
-  step(echoes: readonly Box[]): void
+  step(echoes: readonly Box[], props: readonly Prop[]): void
   /** True when a live hazard is touching the player box. Also records the contact on the boss. */
   hits(px: number, py: number, pw: number, ph: number): boolean
   /** Restore the current phase after a death, without replaying the intro. */
@@ -147,6 +147,7 @@ export interface BossHook {
     ph: number,
     falling: boolean,
     echoes: readonly Box[],
+    props: readonly Prop[],
   ): boolean
   /** A read-only view of the fight, for the debug overlay and the browser check. */
   status(): BossStatus
@@ -930,7 +931,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // means a hazard that appears this frame is tested against the position he actually reached.
   let bossHit = false
   if (sim.boss !== null) {
-    sim.boss.step(sim.field.echoes)
+    sim.boss.step(sim.field.echoes, sim.props.props)
     bossHit = sim.boss.hits(sim.player.x, sim.player.y, PLAYER_W, sim.player.h)
     // A falling player on the weak point hurts the Baron, not himself — the bounce is the stomp's.
     if (sim.boss.strike(
@@ -940,6 +941,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
       sim.player.h,
       sim.player.vy > 0,
       sim.field.echoes,
+      sim.props.props,
     )) {
       sim.player.vy = -STOMP_BOUNCE
       sim.player.grounded = false

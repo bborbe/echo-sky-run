@@ -536,7 +536,11 @@ export const BARON_GEAR_UP_PX = 48
  * which is only open while it recovers from the dive. Returns the Echo use the box belongs to, or
  * null once the fight is won.
  */
-export function baronWeakPoint(state: BaronState, out: BoxOut): BaronEchoUseId | null {
+export function baronWeakPoint(
+  state: BaronState,
+  out: BoxOut,
+  props: readonly Prop[] = [],
+): BaronEchoUseId | null {
   const phase = baronPhase(state)
   if (phase === null) return null
   const arena = findBaronArena(phase.id)
@@ -549,10 +553,15 @@ export function baronWeakPoint(state: BaronState, out: BoxOut): BaronEchoUseId |
     return 'echo-jump'
   }
   if (phase.echoUse === 'piston-jam-jump') {
-    // The jammed rod is the one an Echo has narrowed; with none jammed the head still reads, so a
-    // player who has not learned the jam gets a target that simply cannot be reached from the floor.
-    let jammed = arena.pistons[0]
-    for (const piston of arena.pistons) {
+    // The level's own rods are the truth: `updatePistonStops` narrows *their* `stop` every step, so a
+    // boss-local copy would never see the jam. `props` is the sim's prop field; the arena's own list
+    // is only the layout, used when no sim is present (a unit test driving the table alone).
+    const rods = props.filter((prop) => prop.kind === 'piston')
+    const candidates = rods.length > 0 ? rods : arena.pistons
+    // The jammed rod is the one an Echo has narrowed; with none jammed the first head still reads, so
+    // a player who has not learned the jam gets a target that cannot be reached from the floor.
+    let jammed = candidates[0]
+    for (const piston of candidates) {
       if ((piston.stop ?? PISTON_EXTEND_PX) < PISTON_EXTEND_PX) {
         jammed = piston
         break
@@ -588,6 +597,7 @@ export function baronWeakPointStruck(
   falling: boolean,
   echoes: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number }[],
   scratch: BoxOut,
+  props: readonly Prop[] = [],
 ): BaronHitSource {
   if (!falling) return 'ground'
   const phase = baronPhase(state)
@@ -599,10 +609,12 @@ export function baronWeakPointStruck(
   // jump from, so the phase refuses even a falling player.
   if (phase.echoUse === 'piston-jam-jump') {
     const arena = findBaronArena(phase.id)
-    const jammed = arena?.pistons.some((p) => (p.stop ?? PISTON_EXTEND_PX) < PISTON_EXTEND_PX) ?? false
+    const rods = props.filter((prop) => prop.kind === 'piston')
+    const candidates = rods.length > 0 ? rods : (arena?.pistons ?? [])
+    const jammed = candidates.some((p) => (p.stop ?? PISTON_EXTEND_PX) < PISTON_EXTEND_PX)
     if (!jammed) return 'ground'
   }
-  const use = baronWeakPoint(state, scratch)
+  const use = baronWeakPoint(state, scratch, props)
   if (use === null) return 'ground'
   if (!overlaps(px, py, pw, ph, scratch.x, scratch.y, scratch.w, scratch.h)) return 'ground'
   return use

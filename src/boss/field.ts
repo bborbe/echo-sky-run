@@ -6,6 +6,7 @@
 // which of them the step advances.
 
 import type { Box } from '../physics/collision.ts'
+import type { Prop } from '../game/props.ts'
 import type { BossHook, BossStatus } from '../game/sim.ts'
 import {
   applyBaronHit,
@@ -42,7 +43,7 @@ export function createBossField(): BossField {
     state,
     hazards,
     intro,
-    step(echoes: readonly Box[]): void {
+    step(echoes: readonly Box[], _props: readonly Prop[]): void {
       // Phase 2 opens with the teach: no attack runs until the jam has been shown.
       if (baronInIntro(state)) {
         stepBaronIntro(intro, echoes)
@@ -66,10 +67,11 @@ export function createBossField(): BossField {
       ph: number,
       falling: boolean,
       echoes: readonly Box[],
+      props: readonly Prop[],
     ): boolean {
       // The intro is a lesson, not a fight: nothing hurts the Baron there either.
       if (baronInIntro(state)) return false
-      const source = baronWeakPointStruck(state, px, py, pw, ph, falling, echoes, strikeScratch)
+      const source = baronWeakPointStruck(state, px, py, pw, ph, falling, echoes, strikeScratch, props)
       if (source === 'ground') return false
       return applyBaronHit(state, source)
     },

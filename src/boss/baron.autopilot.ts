@@ -17,7 +17,6 @@ import {
   baronInIntro,
   baronPhase,
   baronWeakPoint,
-  findBaronArena,
   type BaronState,
 } from './baron.ts'
 import { createBossField, type BossField } from './field.ts'
@@ -63,7 +62,7 @@ export function bossInput(sim: SimState, state: BaronState, scratch: BoxOut): Si
   // the rest top is what makes the travel positive but under the full stroke.
   const jamRod = baronInIntro(state)
     ? { x: BARON_INTRO_PISTON_X, w: PISTON_W, y: BARON_FLOOR_Y - PISTON_H }
-    : (findBaronArena(phase.id)?.pistons[0] ?? null)
+    : (sim.props.props.find((prop) => prop.kind === 'piston') ?? null)
   if (jamRod !== null && phase.echoUse === 'piston-jam-jump') {
     const held = 'stop' in jamRod ? (jamRod.stop ?? PISTON_EXTEND_PX) < PISTON_EXTEND_PX : false
     if (!held) {
@@ -85,12 +84,12 @@ export function bossInput(sim: SimState, state: BaronState, scratch: BoxOut): Si
         // No `echoes.length === 0` here: a stale Echo from an earlier phase can be sitting in the
         // room and still not be over the rod, so the beat needs to be allowed to place a fresh one.
         echoPressed:
-          !p.grounded && sim.field.airCharges > 0 && feet > 126 && feet <= jamRod.y,
+          !p.grounded && sim.field.airCharges > 0 && feet > 126 && feet <= jamRod.y - 18,
       }
     }
   }
 
-  baronWeakPoint(state, scratch)
+  baronWeakPoint(state, scratch, sim.props.props)
   const dx = scratch.x + scratch.w / 2 - (p.x + PLAYER_W / 2)
   return {
     ...NO_INPUT,

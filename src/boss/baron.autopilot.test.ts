@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { runBaronAutopilot } from './baron.autopilot.ts'
 
 /**
- * The scripted player's state today. Phase 1 clears; the phase-2 jam beat does not yet land, so this
- * file pins what is true — determinism and a real phase-1 clear through `stepSim` — rather than a
- * win the policy cannot reach. The full-fight test lands with the jam beat.
+ * The scripted player's state today. It clears phase 1 and lands hits in phase 2 through the real
+ * jam, but it cannot yet survive phase 2's attacks — it dies, the checkpoint restores the phase's
+ * three hits, and the fight stalls. This file pins what is true rather than a win the policy cannot
+ * reach; the full-fight and no-damage runs land when the survival policy does.
  */
 describe('the boss autopilot', () => {
   it('is deterministic: the same run twice gives the same result', () => {
@@ -19,6 +20,11 @@ describe('the boss autopilot', () => {
     expect(run.phases).toContain(0)
     // It reached phase 2, which only happens on the third phase-1 hit.
     expect(run.phases).toContain(1)
+  })
+
+  it('jams a rod and lands hits in phase 2 through the real piston', () => {
+    const run = runBaronAutopilot(4000)
+    expect(run.hits).toBeGreaterThan(3)
   })
 
   it('takes real damage, so the run is a fight and not a no-op', () => {
