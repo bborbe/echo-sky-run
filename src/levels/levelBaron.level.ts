@@ -1,0 +1,82 @@
+// Level 1-B "Baron's Clocktower": World 1's finale arena, reached by clearing 1-4.
+//
+// The room is deliberately plain. The Clockwork Baron supplies the hazards, the phases and the Echo
+// exam; the tiles only give it a floor to fight on, the two pistons phase 2 needs, a checkpoint just
+// before the arena, and walls so nobody walks out of the world. The boss itself is attached by the
+// level's rules (`BossHook`), not by a tile — a boss is not scenery.
+//
+// One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'p' piston, 'C' checkpoint.
+// The goal tile sits at the far right so `createSim` has the one it requires; the fight ends on the
+// ninth hit, not on reaching it.
+
+import { TILE } from '../physics/constants.ts'
+
+const COLS = 20
+const ROWS = 14
+/** The floor's top row: twelve tiles down, so the floor's surface is the arena's `BARON_FLOOR_Y`. */
+const FLOOR_ROW = 12
+
+export const LEVEL_BARON_ID = '1-B'
+export const LEVEL_BARON_SPAWN_COL = 1
+/** The checkpoint stands before the arena's left edge, so a death returns to the fight, not the map. */
+export const LEVEL_BARON_CHECKPOINT_COL = 2
+/** The two pistons phase 2 requires, at the arena's own x (64 px and 160 px). */
+export const LEVEL_BARON_PISTON_COLS = [4, 10] as const
+export const LEVEL_BARON_GOAL_COL = COLS - 2
+
+function blank(): string[][] {
+  return Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
+}
+
+function fillSolid(grid: string[][], firstCol: number, lastCol: number, firstRow: number, lastRow: number): void {
+  for (let row = firstRow; row <= lastRow; row++) {
+    for (let col = firstCol; col <= lastCol; col++) grid[row][col] = '#'
+  }
+}
+
+function put(grid: string[][], col: number, row: number, ch: string): void {
+  grid[row][col] = ch
+}
+
+function buildRows(): readonly string[] {
+  const grid = blank()
+
+  // The floor and both walls. A closed edge keeps the player inside the arena.
+  fillSolid(grid, 0, COLS - 1, FLOOR_ROW, ROWS - 1)
+  fillSolid(grid, 0, 0, 0, ROWS - 1)
+  fillSolid(grid, COLS - 1, COLS - 1, 0, ROWS - 1)
+
+  // The pistons phase 2 jams, standing on the floor at their own columns.
+  for (const col of LEVEL_BARON_PISTON_COLS) put(grid, col, FLOOR_ROW - 1, 'p')
+
+  // The checkpoint before the arena, then the spawn at the room's mouth.
+  put(grid, LEVEL_BARON_CHECKPOINT_COL, FLOOR_ROW - 1, 'C')
+  put(grid, LEVEL_BARON_SPAWN_COL, FLOOR_ROW - 1, 'S')
+  put(grid, LEVEL_BARON_GOAL_COL, FLOOR_ROW - 1, 'F')
+
+  return grid.map((row) => row.join(''))
+}
+
+/** The rows the catalogue loads. Every level module exports this name, so the loader is uniform. */
+export const LEVEL_ROWS: readonly string[] = buildRows()
+
+/** The walked path length: the room's full width. */
+export const LEVEL_BARON_PATH_PX = COLS * TILE
+
+/** The spot the tile view frames: the middle of the arena, where the Baron stands. */
+export const LEVEL_BARON_HERO = {
+  x: (COLS / 2) * TILE,
+  y: FLOOR_ROW * TILE,
+} as const
+
+/**
+ * Catalogue metadata. `exam`, not `secret`: the fight is the world's last linear level, so clearing it
+ * is what finishes World 1 — and `isLastLevelOfWorld` reads exactly that.
+ */
+export const LEVEL_META = {
+  id: LEVEL_BARON_ID,
+  name: "BARON'S CLOCKTOWER",
+  set: 'WORLD 1',
+  role: 'exam',
+  hero: LEVEL_BARON_HERO,
+} as const

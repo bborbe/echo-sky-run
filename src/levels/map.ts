@@ -7,11 +7,12 @@
  * owns the node order and the lock/unbuilt decision; the renderer only draws what it decides.
  */
 import { LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
+import { LEVEL_BARON_ID } from './levelBaron.level.ts'
 import { recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
 import type { MenuItem } from '../ui/screens.ts'
 
 /** World 1's path, in play order. The map shows these nodes whether or not each one is built. */
-export const WORLD1_PATH: readonly string[] = ['1-1', '1-2', '1-3', '1-4']
+export const WORLD1_PATH: readonly string[] = ['1-1', '1-2', '1-3', '1-4', LEVEL_BARON_ID]
 
 /**
  * The secret level's id. It is a branch off 1-3, reached only through that level's secret switch, so
@@ -225,6 +226,9 @@ const NODE_SPOTS: readonly { readonly fx: number; readonly fy: number }[] = [
   { fx: 0.63, fy: 0.62 },
   { fx: 0.63, fy: 0.38 },
   { fx: 0.2, fy: 0.19 },
+  // The Baron's Clocktower: the path's end, on the left below 1-3 so it clears every other box.
+  { fx: 0.2, fy: 0.49 },
+  // The secret branch's spot in the free top-right corner, clear of every path node's box.
   { fx: 0.8, fy: 0.14 },
 ]
 
