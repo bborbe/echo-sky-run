@@ -123,7 +123,7 @@ export interface SimRules {
 
 /**
  * A boss's hook into the fixed step. Implemented by `src/boss/field.ts` over the Clockwork Baron;
- * the sim only ever calls these three verbs.
+ * the sim only ever calls these three verbs, plus `status` for a reader that needs to see the fight.
  */
 export interface BossHook {
   /**
@@ -135,6 +135,24 @@ export interface BossHook {
   hits(px: number, py: number, pw: number, ph: number): boolean
   /** Restore the current phase after a death, without replaying the intro. */
   respawn(): void
+  /** A read-only view of the fight, for the debug overlay and the browser check. */
+  status(): BossStatus
+}
+
+/**
+ * What a boss reports about itself. Every field advances with the fixed step, so a reader that sees
+ * the same values twice is looking at a fight that is not running.
+ */
+export interface BossStatus {
+  /** Index into the phase table; reaches its length once the fight is won. */
+  readonly phase: number
+  readonly hp: number
+  readonly telegraph: string | null
+  readonly frames: number
+  readonly hitsLanded: number
+  readonly damageTaken: number
+  /** True while the phase-2 jam intro is still open. */
+  readonly intro: boolean
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */

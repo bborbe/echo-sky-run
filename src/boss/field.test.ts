@@ -50,6 +50,24 @@ describe('a level carrying the Clockwork Baron', () => {
     expect(field.state.damageTaken).toBe(0)
   })
 
+  it('reports a fight that advances with the step, so a stubbed reader cannot pass', () => {
+    const field = createBossField()
+    const sim = createSim(bossRoom(), undefined, { boss: field })
+    const first = field.status()
+    expect(first.phase).toBe(0)
+    expect(first.intro).toBe(false)
+    for (let f = 0; f < 5; f += 1) stepSim(sim, STILL)
+    const second = field.status()
+    expect(second.frames).toBe(first.frames + 5)
+    // The telegraph is a real reading of the running machine, not a constant.
+    const telegraphs = new Set<string | null>()
+    for (let f = 0; f < 200; f += 1) {
+      stepSim(sim, STILL)
+      telegraphs.add(field.status().telegraph)
+    }
+    expect(telegraphs.size).toBeGreaterThan(1)
+  })
+
   it('restores the phase in progress when the player dies, not the whole fight', () => {
     const field = createBossField()
     const sim = createSim(bossRoom(), undefined, { boss: field })

@@ -6,7 +6,7 @@
 // which of them the step advances.
 
 import type { Box } from '../physics/collision.ts'
-import type { BossHook } from '../game/sim.ts'
+import type { BossHook, BossStatus } from '../game/sim.ts'
 import {
   baronHitsPlayer,
   baronInIntro,
@@ -54,6 +54,17 @@ export function createBossField(): BossField {
     },
     respawn(): void {
       respawnBaron(state)
+    },
+    status(): BossStatus {
+      return {
+        phase: state.phaseIndex,
+        hp: state.hp,
+        telegraph: state.telegraph,
+        frames: state.frames,
+        hitsLanded: state.hitsLanded,
+        damageTaken: state.damageTaken,
+        intro: baronInIntro(state),
+      }
     },
   }
 }
