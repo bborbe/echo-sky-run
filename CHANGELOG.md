@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: `make level-map LEVEL=<id>` renders a level whole — one PNG at native scale (16 px/tile) with column ticks, a legend and a two-SHA stamp, plus overlapping section crops, under `artifacts/level-map/<renderer-sha>/<level-rev>/`. `LEVEL_REV=<sha>` pins the geometry to an older revision while the renderer stays at HEAD, so 1-4's pre-rebuild `225bedf` renders on the current code. Props are frozen (an unstepped sim), so two runs of one build are byte-identical.
+
 ## v0.12.0
 
 - docs: the `/codex` half of the 1-4 perception review is stored beside the image reviewer's at `review/lists/a71d403/1-4.codex.json`. Codex (`gpt-6.2-sol`, reasoning effort `high`) read the same `a71d403` bundle — both strips attached as images, the dead-time timeline and `level1-4.level.ts`, using the checked-in `review/perception-review.md` prompt — and returned 2 ranked entries across the 8 sections (2/8 reached): a `firstChoice` finding on the Chaser-Bot's Echo decoy, and a `repeats` finding on the second piston's timing beat. It passes `make review-check` (`2 ranked entries across 8 sections`). The Codex session rollout is not checked in.

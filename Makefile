@@ -122,3 +122,14 @@ review: node_modules
 review-check: node_modules
 	@test -n "$(LEVEL)" -a -n "$(REVIEW)" || { echo "usage: make review-check LEVEL=<id> REVIEW=<path>"; exit 2; }
 	node --experimental-strip-types src/toolkit/review-bundle-cli.ts --level $(LEVEL) --check $(REVIEW)
+
+# Render a level whole: one PNG at native scale (16 px per tile) with column ticks, a legend and a
+# two-SHA stamp, plus overlapping section crops — artifacts/level-map/<renderer-sha>/<level>/. Works for
+# any level id, the `test-` gym rooms included. `LEVEL_REV=<sha>` renders an older geometry on top of
+# the current renderer (the pre-rebuild pilot); the renderer SHA stays the checkout's HEAD, which is
+# why the map stamps both. Two runs on one build are byte-identical.
+# Usage: make level-map LEVEL=1-4 [LEVEL_REV=225bedf]
+level-map: node_modules
+	@test -n "$(LEVEL)" || { echo "usage: make level-map LEVEL=<id> [LEVEL_REV=<sha>]"; exit 2; }
+	npm run build
+	LEVEL_MAP_LEVELS=$(LEVEL) $(if $(LEVEL_REV),LEVEL_REV=$(LEVEL_REV),) node scripts/level-map.mjs

@@ -37,6 +37,7 @@ import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { Juice, type StepFacts, type StompFact } from './render/juice.ts'
 import { skyColourAt } from './render/parallax.ts'
 import { PipAnimator } from './render/pose.ts'
+import { renderLevelMap } from './render/level-map.ts'
 import { INK, paletteFor, skyFor } from './render/art/palette.ts'
 import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } from './render/renderer.ts'
 import type { WorldState } from './render/world.ts'
@@ -1524,6 +1525,21 @@ interface EchoSkyRunTestApi {
     musicTime: number
     menu: { open: boolean; row: string }
   }
+  /**
+   * The whole-level map for one level, as PNG data URLs: the overview and its overlapping section
+   * crops. `rendererSha` and `levelRev` are stamped on it — the caller reads both from git, because
+   * the page cannot know the revision its own code came from.
+   */
+  levelMap(
+    id: string,
+    rendererSha: string,
+    levelRev: string,
+  ): {
+    cols: number
+    rows: number
+    overview: string
+    crops: { index: number; fromCol: number; toCol: number; png: string }[]
+  } | null
 }
 
 const api: EchoSkyRunTestApi = {
@@ -1771,6 +1787,21 @@ const api: EchoSkyRunTestApi = {
       meanMs,
       p99Ms: samples === 0 ? 0 : sorted[Math.min(samples - 1, Math.floor(samples * 0.99))],
       maxMs: samples === 0 ? 0 : sorted[samples - 1],
+    }
+  },
+  levelMap: (id, rendererSha, levelRev) => {
+    const map = renderLevelMap(id, rendererSha, levelRev)
+    if (map === null) return null
+    return {
+      cols: map.cols,
+      rows: map.rows,
+      overview: map.overview.toDataURL('image/png'),
+      crops: map.crops.map((crop) => ({
+        index: crop.window.index,
+        fromCol: crop.window.fromCol,
+        toCol: crop.window.toCol,
+        png: crop.canvas.toDataURL('image/png'),
+      })),
     }
   },
 }

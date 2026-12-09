@@ -1,11 +1,12 @@
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, OVERLAY_TEXT, textWidth } from './art/font.ts'
-import { INK, SKY, THEMES, paletteFor, skyFor, type InkName } from './art/palette.ts'
+import { INK, SKY, THEMES, skyFor, type InkName } from './art/palette.ts'
 import { paint } from './atlas.ts'
 import { Background } from './background.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { SMALL_W, TILE } from '../physics/constants.ts'
 import { focusedLevelId, previewCamera, PreviewCache } from './preview.ts'
 import { WorldPainter, type WorldState } from './world.ts'
+import { painterForLevel } from './painters.ts'
 import { isVolumeRow, rowOfIndex, scrollToRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
 import { layoutMap, MAP_DISC_H, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
 
@@ -179,8 +180,6 @@ export class Renderer {
   private viewW = VIEW_H
   /** Scroll offset, in its own pure module so the framing is a unit test. */
   private readonly camera: Camera
-  /** One painter per level palette, baked on first use: 1-1's is the base, each theme its own. */
-  private readonly painters = new Map<string, WorldPainter>()
   /** The still previews, each drawn by the painter that owns that level's palette. */
   private readonly previews = new PreviewCache((levelId) => this.painterFor(levelId))
   /** The level the last live frame drew, so the refusal cue reads the same painter. */
@@ -420,14 +419,9 @@ export class Renderer {
     this.background.setSky(skyFor(levelId))
   }
 
-  /** The level's own painter, baked from its palette on first use and kept for every later frame. */
+  /** The level's own painter, shared with every other caller through `painters.ts`. */
   private painterFor(levelId: string): WorldPainter {
-    let painter = this.painters.get(levelId)
-    if (painter === undefined) {
-      painter = new WorldPainter(paletteFor(levelId))
-      this.painters.set(levelId, painter)
-    }
-    return painter
+    return painterForLevel(levelId)
   }
 
   /** The refusal cue as drawn last frame, in world coordinates — null when none is up. */
