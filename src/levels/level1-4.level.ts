@@ -73,7 +73,15 @@ export const LEVEL_1_4_GAP = { firstCol: 32, lastCol: 34 } as const
  * A Gear-Goomba on the shelf was tried and dropped: it walks into the spawn jump, and the jitter
  * check dies at frame 41 with the jump 2 frames late.
  */
-export const LEVEL_1_4_SHELF = { firstCol: 1, lastCol: 12, row: SHELF_ROW } as const
+// Measured-fun round 2026-12-09 (fixes the review's `firstChoice` entry): the shelf is extended from
+// col 12 to col 13, making it 13 tiles = 208 px ≥ the rubric's ½-screen (199 px), so it now counts as
+// an option-class route fork — the opening has a meaningful choice (shelf vs floor) from frame 0
+// instead of `firstChoice: none` at 3.72 s. The bot stays at col 10 so the no-Echo bypass still
+// catches Pip. The review's `trapped` entry is NOT fixed here: the lead-in bot moves only 3.8 px
+// because its Echo/Pip targets straddle it, and moving it to col 8/9 makes the bot move but lets the
+// no-Echo bypass clear the level; a patrol behaviour (engine) or a fast-route re-derivation is the
+// next round's design call. (Shelf 15 + bot 9 made the level PASS but broke the fast route; reverted.)
+export const LEVEL_1_4_SHELF = { firstCol: 1, lastCol: 13, row: SHELF_ROW } as const
 /** The first catwalk tier. The back half is a floor gauntlet, so the second tier is gone. */
 export const LEVEL_1_4_CATWALK = [{ firstCol: 56, lastCol: 96 }] as const
 /** The reward on the first catwalk's upper tier, so taking the high line pays. */

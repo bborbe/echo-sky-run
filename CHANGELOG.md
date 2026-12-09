@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: extend 1-4's lead-in shelf from col 12 to col 13 so the opening counts as an option-class route fork (13 tiles = 208 px ≥ the rubric's 199 px ½-screen). Measured-fun loop round: level `firstChoice` 3.72 s → 0.00 s (threshold 3.0), S0 `firstChoice` `none` → 0.00 s. Golden replay re-recorded (shelf jump timing moved). The `trapped` entry stays open — moving the lead-in Chaser-Bot to make it move lets the no-Echo bypass clear the level, so it needs an engine patrol or a fast-route re-derivation.
+
 ## v0.12.0
 
 - docs: the `/codex` half of the 1-4 perception review is stored beside the image reviewer's at `review/lists/a71d403/1-4.codex.json`. Codex (`gpt-6.2-sol`, reasoning effort `high`) read the same `a71d403` bundle — both strips attached as images, the dead-time timeline and `level1-4.level.ts`, using the checked-in `review/perception-review.md` prompt — and returned 2 ranked entries across the 8 sections (2/8 reached): a `firstChoice` finding on the Chaser-Bot's Echo decoy, and a `repeats` finding on the second piston's timing beat. It passes `make review-check` (`2 ranked entries across 8 sections`). The Codex session rollout is not checked in.
