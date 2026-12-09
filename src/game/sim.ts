@@ -113,6 +113,28 @@ export interface SimRules {
    * 360 for their level only, which is what scopes the longer Echo to the secret level.
    */
   readonly echoLifeF?: number
+  /**
+   * A boss this level carries, or absent for every level without one. The sim asks the hook to
+   * advance, to report contact and to reset on a death; it knows nothing about what the boss is, so
+   * the game layer keeps no dependency on `src/boss/` and a bossless level pays nothing.
+   */
+  readonly boss?: BossHook
+}
+
+/**
+ * A boss's hook into the fixed step. Implemented by `src/boss/field.ts` over the Clockwork Baron;
+ * the sim only ever calls these three verbs.
+ */
+export interface BossHook {
+  /**
+   * Advance the fight one fixed step. The live Echoes are passed because a boss may read them — the
+   * Clockwork Baron's phase-2 intro holds a piston with one.
+   */
+  step(echoes: readonly Box[]): void
+  /** True when a live hazard is touching the player box. Also records the contact on the boss. */
+  hits(px: number, py: number, pw: number, ph: number): boolean
+  /** Restore the current phase after a death, without replaying the intro. */
+  respawn(): void
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */
@@ -226,6 +248,8 @@ export interface SimState {
    * reused array every step (the per-frame path allocates nothing); valid until the next step.
    */
   stomped: readonly Enemy[]
+  /** The level's boss, or null. Read by the step's damage path and by a death's respawn. */
+  readonly boss: BossHook | null
 }
 
 /** No stomps yet: the value before the first step. */
@@ -427,6 +451,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     rules,
     score: 0,
     stomped: NO_STOMPS,
+    boss: rules.boss ?? null,
   }
 }
 
@@ -443,6 +468,9 @@ export function respawnPlayer(sim: SimState): void {
   sim.nimbus.mounted = false
   sim.nimbus.peck = 0
   if (sim.nimbus.nimbus !== null) sim.nimbus.nimbus.flee = 0
+  // A boss keeps the phase the fight reached: dying in phase 2 returns three hits still to land in
+  // phase 2, and the jam intro is not replayed.
+  if (sim.boss !== null) sim.boss.respawn()
 }
 
 /** Grow or shrink Pip, keeping his feet where they are. */
@@ -867,12 +895,20 @@ export function stepSim(sim: SimState, input: SimInput): void {
     setTier(sim, 'super')
   }
 
+  // --- the boss: advance the fight, then ask whether a live hazard is touching Pip. Stepping first
+  // means a hazard that appears this frame is tested against the position he actually reached.
+  let bossHit = false
+  if (sim.boss !== null) {
+    sim.boss.step(sim.field.echoes)
+    bossHit = sim.boss.hits(sim.player.x, sim.player.y, PLAYER_W, sim.player.h)
+  }
+
   // --- damage: a hit while mounted throws Pip off Nimbus (no damage to Pip); otherwise Super drops
   // to Small and Small is death. Invincibility swallows both. A crushing piston joins the enemy hit on
   // this same path.
   // The invincibility assist short-circuits the whole damage path: no death, no respawn, no tier
   // drop. The hit-invincibility window below is a different thing — it is what the build shipped.
-  if (!sim.assists.invincible && sim.invuln === 0 && (events.hit || crushedByPiston(sim))) {
+  if (!sim.assists.invincible && sim.invuln === 0 && (events.hit || crushedByPiston(sim) || bossHit)) {
     if (sim.nimbus.mounted) {
       throwOff(sim.nimbus)
       sim.player.vy = -STOMP_BOUNCE

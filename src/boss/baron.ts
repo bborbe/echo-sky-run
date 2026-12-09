@@ -252,10 +252,12 @@ export function stepBaron(state: BaronState): void {
     state.telegraph = null
     return
   }
-  // The telegraph is the windup: the readable window before the attack can hurt.
-  state.telegraph = state.attackFrame < attack.windupFrames ? attack.id : null
+  // `attackFrame` counts the frames of this attack that have elapsed, so frame 1 is the first frame
+  // of the windup. The telegraph is exactly the windup, and the attack first hurts on the frame after
+  // it — so a windup of 30 shows for 30 frames and lands on the 31st.
   state.attackFrame += 1
-  if (state.attackFrame === attack.windupFrames) {
+  state.telegraph = state.attackFrame <= attack.windupFrames ? attack.id : null
+  if (state.attackFrame === attack.windupFrames + 1) {
     // The windup just ended: the attack fires. Record it, bounded by the log's capacity.
     if (state.firedCount < BARON_FIRED_LOG_MAX) {
       state.firedLog[state.firedCount] = attack.id
@@ -370,10 +372,10 @@ export function baronHazards(state: BaronState, out: BaronHazardField): number {
   if (arena === undefined) return 0
   const attack = findBaronAttack(phase.attacks[state.attackIndex])
   if (attack === undefined) return 0
-  const activeFrom = attack.windupFrames
+  const activeFrom = attack.windupFrames + 1
   const activeTo = attack.windupFrames + attack.activeFrames
-  if (state.attackFrame < activeFrom || state.attackFrame >= activeTo) return 0
-  const progress = (state.attackFrame - activeFrom) / attack.activeFrames
+  if (state.attackFrame < activeFrom || state.attackFrame > activeTo) return 0
+  const progress = (state.attackFrame - activeFrom) / Math.max(1, attack.activeFrames - 1)
   switch (attack.id) {
     case 'shockwave':
     case 'shockwave-fast':
@@ -416,7 +418,7 @@ export function baronChaserDrop(state: BaronState, out: BoxOut): boolean {
   if (phase === null) return false
   const attack = findBaronAttack(phase.attacks[state.attackIndex])
   if (attack === undefined || attack.id !== 'chaser-drop') return false
-  if (state.attackFrame !== attack.windupFrames) return false
+  if (state.attackFrame !== attack.windupFrames + 1) return false
   const arena = findBaronArena(phase.id)
   const x = (arena?.width ?? 256) / 2 - 8
   const y = baronBodyY(state)

@@ -20,7 +20,7 @@ import {
 } from './intro.ts'
 
 /** An Echo box above a rod's head, one tile down from its rest top. */
-function echoOver(rodX: number, rodY: number, rodW: number): BoxOut {
+function echoOver(rodX: number, rodY: number): BoxOut {
   return { x: rodX + 4, y: rodY - 16, w: 24, h: 4 }
 }
 
@@ -32,7 +32,7 @@ describe('the piston-jam intro', () => {
   it('holds the rod for as long as the Echo is above it, and releases it when the Echo goes', () => {
     const intro = createBaronIntro()
     const rod = intro.piston
-    const echo = echoOver(rod.x, rod.y, rod.w)
+    const echo = echoOver(rod.x, rod.y)
     // Held: the stop is the Echo's underside, so the rod can never reach full extension.
     const held = pistonStopUnder(rod, [echo])
     expect(held).toBeLessThan(PISTON_EXTEND_PX)
@@ -56,7 +56,7 @@ describe('the piston-jam intro', () => {
     expect(intro.frames).toBe(BARON_INTRO_MAX_F)
 
     const taught = createBaronIntro()
-    stepBaronIntro(taught, [echoOver(taught.piston.x, taught.piston.y, taught.piston.w)])
+    stepBaronIntro(taught, [echoOver(taught.piston.x, taught.piston.y)])
     expect(taught.jamShown).toBe(true)
     expect(taught.done).toBe(true)
   })
@@ -75,8 +75,8 @@ describe('the piston-jam intro', () => {
     const intro = createBaronIntro()
     const phase2 = findBaronArena('phase-2')
     expect(phase2?.pistons.length).toBe(2)
-    const introEcho = echoOver(intro.piston.x, intro.piston.y, intro.piston.w)
-    const phaseEcho = echoOver(phase2!.pistons[0].x, phase2!.pistons[0].y, phase2!.pistons[0].w)
+    const introEcho = echoOver(intro.piston.x, intro.piston.y)
+    const phaseEcho = echoOver(phase2!.pistons[0].x, phase2!.pistons[0].y)
     expect(pistonStopUnder(intro.piston, [introEcho])).toBe(
       pistonStopUnder(phase2!.pistons[0], [phaseEcho]),
     )
