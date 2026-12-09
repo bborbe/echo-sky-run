@@ -38,6 +38,10 @@ import { LEVEL_META as META_1_4, LEVEL_ROWS as ROWS_1_4 } from './level1-4.level
 import { runLevel14Casual, runLevel14FastRoute } from './level1-4.route.ts'
 import { LEVEL_1_4_REPLAY } from './level1-4.replay.ts'
 
+import { LEVEL_META as META_1_S } from './level1-S.level.ts'
+import { LEVEL_1_S_PROFILE, runLevel1SCasual, runLevel1SFastRoute } from './level1-S.route.ts'
+import { LEVEL_1_S_SPEC } from './level1-S.spec.ts'
+
 /** A scripted no-Echo probe: one instrument's answer to "does this Echo beat need the Echo". */
 export interface EchoProbe {
   /** What the probe is and where it lives — printed as criterion 1's evidence. */
@@ -195,6 +199,24 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
     ],
     fastRoute: runLevel14FastRoute,
     casualRoute: runLevel14Casual,
+  },
+  {
+    id: '1-S',
+    name: META_1_S.name,
+    role: META_1_S.role,
+    profile: LEVEL_1_S_PROFILE,
+    spec: LEVEL_1_S_SPEC,
+    echoProbes: [
+      {
+        source: 'no-Echo autopilot on the populated level — both gaps swallow the run',
+        run: () => ({
+          withEcho: runAutopilot(LEVEL_1_S_PROFILE).won,
+          withoutEcho: runAutopilot(LEVEL_1_S_PROFILE, { echoAtX: null }).won,
+        }),
+      },
+    ],
+    fastRoute: runLevel1SFastRoute,
+    casualRoute: runLevel1SCasual,
   },
 ]
 
