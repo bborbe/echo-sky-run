@@ -35,7 +35,9 @@ const STILL: SimInput = {
 function bossRoom(): ReturnType<typeof parseLevel> {
   const rows: string[] = []
   for (let i = 0; i < 11; i += 1) rows.push('............')
-  rows.push('S..........F')
+  // The spawn sits INSIDE the arena band (which starts at world x=76), so a standing player is in
+  // the phase-1 floor band; a spawn left of it would test nothing.
+  rows.push('........S...F')
   rows.push('############')
   return parseLevel(rows)
 }

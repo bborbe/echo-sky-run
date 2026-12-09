@@ -12,6 +12,7 @@ import { LEVEL_ROWS } from '../levels/levelBaron.level.ts'
 import { PISTON_EXTEND_PX, PISTON_H, PISTON_W, type BoxOut } from '../game/props.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import {
+  BARON_ARENA_ORIGIN,
   BARON_FLOOR_Y,
   baronDefeated,
   baronInIntro,
@@ -61,7 +62,7 @@ export function bossInput(sim: SimState, state: BaronState, scratch: BoxOut): Si
   // uses its own rod; phase 2 uses the arena's. Placing while the feet are in the band just above
   // the rest top is what makes the travel positive but under the full stroke.
   const jamRod = baronInIntro(state)
-    ? { x: BARON_INTRO_PISTON_X, w: PISTON_W, y: BARON_FLOOR_Y - PISTON_H }
+    ? { x: BARON_ARENA_ORIGIN + BARON_INTRO_PISTON_X, w: PISTON_W, y: BARON_FLOOR_Y - PISTON_H }
     : (sim.props.props.find((prop) => prop.kind === 'piston') ?? null)
   if (jamRod !== null && phase.echoUse === 'piston-jam-jump') {
     const held = 'stop' in jamRod ? (jamRod.stop ?? PISTON_EXTEND_PX) < PISTON_EXTEND_PX : false
@@ -106,9 +107,10 @@ export function bossInput(sim: SimState, state: BaronState, scratch: BoxOut): Si
     left: dx < -8,
     right: dx > 8,
     jump: p.vy < 0,
-    // Hop the whole way in: the ground shockwave is a floor band, and a hopping player is above it
-    // for most of the cycle. It also means the descent onto the weak point happens repeatedly.
-    jumpPressed: p.grounded,
+    // Time the hop to the wave: the band is live for 24 frames after a 30-frame windup and a hop is
+    // ~40 frames, so taking off late in the windup keeps him above the floor for the whole window.
+    // A free-running hop drifts out of phase and clips the band on a landing every few cycles.
+    jumpPressed: p.grounded && (state.phaseIndex > 0 || state.attackFrame >= 22),
     // An Echo must be live for any hit to count, so place one at the top of the jump.
     echoPressed: !p.grounded && sim.field.airCharges > 0 && sim.field.echoes.length === 0,
   }

@@ -14,7 +14,9 @@ import {
   BARON_TELEGRAPH_MIN_F,
   baronBodyY,
   baronChaserDrop,
+  BARON_ARENA_ORIGIN,
   BARON_GEAR_UP_PX,
+  BARON_WAVE_INSET,
   baronDefeated,
   baronFiredAttacks,
   baronFloorGone,
@@ -254,7 +256,9 @@ describe('the Clockwork Baron attack effects', () => {
       if (live && !wasLive) starts.push(state.frames)
       if (live) {
         expect(field.hazards[0].kind).toBe('shockwave')
-        expect(field.hazards[0].w).toBe(256)
+        // The band is inset by one player width from the arena's left edge.
+        expect(field.hazards[0].x).toBe(BARON_ARENA_ORIGIN + BARON_WAVE_INSET)
+        expect(field.hazards[0].w).toBe(256 - BARON_WAVE_INSET)
         expect(field.hazards[0].y + field.hazards[0].h).toBe(BARON_FLOOR_Y)
       }
       wasLive = live
@@ -283,18 +287,23 @@ describe('the Clockwork Baron attack effects', () => {
     expect(drops).toBeGreaterThan(0)
   })
 
-  it('phase 2 also exposes the two pistons as hazards', () => {
+  it('phase 2 exposes a rod as a hazard only while it rises', () => {
     const state = createBaronState()
     reachPhase(state, 1)
     const field = createBaronHazardField()
-    let sawPistons = false
+    let sawRising = false
+    let sawRetracted = false
     for (let f = 0; f < 600; f += 1) {
       stepBaron(state)
       const count = baronHazards(state, field)
       const pistons = field.hazards.slice(0, count).filter((h) => h.kind === 'piston')
-      if (pistons.length === 2) sawPistons = true
+      if (pistons.length > 0) sawRising = true
+      else sawRetracted = true
     }
-    expect(sawPistons).toBe(true)
+    // Both states occur: the rod is a threat on its rising half and harmless the rest of the cycle,
+    // which is what makes a correct dodge exist.
+    expect(sawRising).toBe(true)
+    expect(sawRetracted).toBe(true)
   })
 
   it('phase 3 dives from above the arena down to the floor', () => {
@@ -331,11 +340,12 @@ describe('the Clockwork Baron attack effects', () => {
   it('phase 3 collapses the right-hand part of the floor and keeps the rest', () => {
     const state = createBaronState()
     reachPhase(state, 2)
-    expect(baronFloorGone(state, 200)).toBe(true)
-    expect(baronFloorGone(state, 40)).toBe(false)
+    // The arena starts at world x=64 and phase 3 collapses from its 176th px.
+    expect(baronFloorGone(state, BARON_ARENA_ORIGIN + 200)).toBe(true)
+    expect(baronFloorGone(state, BARON_ARENA_ORIGIN + 40)).toBe(false)
     // Phase 1's floor holds everywhere.
     const first = createBaronState()
-    expect(baronFloorGone(first, 200)).toBe(false)
+    expect(baronFloorGone(first, BARON_ARENA_ORIGIN + 200)).toBe(false)
   })
 
   it('counts a hazard hit on the boss state, so the no-damage bar is a reading', () => {

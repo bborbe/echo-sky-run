@@ -11,7 +11,8 @@
 
 import { TILE } from '../physics/constants.ts'
 
-const COLS = 20
+// Twenty-four columns: the arena starts at world x=64, so the checkpoint at col 2 sits outside it.
+const COLS = 24
 const ROWS = 14
 /** The floor's top row: twelve tiles down, so the floor's surface is the arena's `BARON_FLOOR_Y`. */
 const FLOOR_ROW = 12
@@ -27,7 +28,7 @@ export const LEVEL_BARON_CHECKPOINT_COL = 2
  * about 100 frames of walk — in which the stroke is visible and the crossing can be timed, without
  * moving a rod out of the arena, removing one, or touching the gear the first phase is fought on.
  */
-export const LEVEL_BARON_PISTON_COLS = [5, 10] as const
+export const LEVEL_BARON_PISTON_COLS = [9, 14] as const
 export const LEVEL_BARON_GOAL_COL = COLS - 2
 
 function blank(): string[][] {

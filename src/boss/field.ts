@@ -58,10 +58,11 @@ export function createBossField(): BossField {
       pw: number,
       ph: number,
       echoes: readonly Box[] = [],
+      props: readonly Prop[] = [],
     ): boolean {
       // The intro room has no hazard of any kind, so it cannot hurt the player it is teaching.
       if (baronInIntro(state)) return false
-      return baronHitsPlayer(state, hazards, px, py, pw, ph, echoes)
+      return baronHitsPlayer(state, hazards, px, py, pw, ph, echoes, props)
     },
     respawn(): void {
       respawnBaron(state)

@@ -16,7 +16,7 @@ import {
   PISTON_H,
   type Prop,
 } from '../game/props.ts'
-import { BARON_FLOOR_Y } from './baron.ts'
+import { BARON_ARENA_ORIGIN, BARON_FLOOR_Y } from './baron.ts'
 
 /** The intro room's width, the same 256 px the phases use. */
 export const BARON_INTRO_ARENA_WIDTH = 256
@@ -38,7 +38,8 @@ export interface BaronIntro {
 
 export function createBaronIntro(): BaronIntro {
   return {
-    piston: createPiston(BARON_INTRO_PISTON_X, BARON_FLOOR_Y - PISTON_H, 0),
+    // Origin-shifted like the arena, so the intro's rod and phase 2's rods share one frame.
+    piston: createPiston(BARON_ARENA_ORIGIN + BARON_INTRO_PISTON_X, BARON_FLOOR_Y - PISTON_H, 0),
     frames: 0,
     jamShown: false,
     done: false,

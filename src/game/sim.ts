@@ -138,6 +138,7 @@ export interface BossHook {
     pw: number,
     ph: number,
     echoes?: readonly Box[],
+    props?: readonly Prop[],
   ): boolean
   /** Restore the current phase after a death, without replaying the intro. */
   respawn(): void
@@ -944,6 +945,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
       PLAYER_W,
       sim.player.h,
       sim.field.echoes,
+      sim.props.props,
     )
     // A falling player on the weak point hurts the Baron, not himself — the bounce is the stomp's.
     if (sim.boss.strike(

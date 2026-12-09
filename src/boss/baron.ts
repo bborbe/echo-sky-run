@@ -6,11 +6,13 @@
 // no DOM, no clock, no randomness — so the same frame number always yields the same arena and the
 // same attack, which is what the headless tests rest on.
 
+import { PLAYER_W } from '../physics/constants.ts'
 import {
   createPiston,
   PISTON_EXTEND_PX,
   PISTON_H,
   pistonBox,
+  pistonCrushing,
   type BoxOut,
   type Prop,
 } from '../game/props.ts'
@@ -113,6 +115,20 @@ export interface BaronArena {
   /** How far above the floor the Baron hovers, or null when it walks. Phase 2 fixes 80 px. */
   readonly hoverY: number | null
 }
+
+/**
+ * Where the arena starts in level coordinates. The arena's geometry is arena-local (0..width); this
+ * is the one place it is translated into the level's world, so the checkpoint can sit left of the
+ * arena's left edge — SC5's literal wording — and phase 1's floor band cannot reach it.
+ */
+export const BARON_ARENA_ORIGIN = 64
+
+/**
+ * How far the floor band is inset from the arena's left edge: one player width, so a player standing
+ * at the arena's mouth is never clipped by it. The band is what the phase is fought against; the
+ * entrance is not part of that fight.
+ */
+export const BARON_WAVE_INSET = PLAYER_W
 
 /** The Baron's body box and the arena both stand on this floor line. */
 export const BARON_FLOOR_Y = 192
@@ -395,6 +411,7 @@ export function baronHazards(
   pw = 0,
   ph = 0,
   echoes: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number }[] = [],
+  props: readonly Prop[] = [],
 ): number {
   out.count = 0
   const phase = baronPhase(state)
@@ -413,14 +430,22 @@ export function baronHazards(
       pushHazard(
         out,
         'shockwave',
-        0,
+        BARON_ARENA_ORIGIN + BARON_WAVE_INSET,
         arena.floorY - BARON_SHOCKWAVE_H,
-        arena.width,
+        arena.width - BARON_WAVE_INSET,
         BARON_SHOCKWAVE_H,
       )
       break
     case 'piston-drop': {
-      for (const piston of arena.pistons) {
+      // The LEVEL's rods, not the arena's layout copies: `updatePistonStops` narrows the sim's props
+      // every step, and a hazard read off the layout list sits at the wrong x and never jams.
+      const rods = props.filter((prop) => prop.kind === 'piston')
+      for (const piston of rods.length > 0 ? rods : arena.pistons) {
+        // Only a RISING rod is a hazard. Pushing the box for the attack's whole active window made a
+        // retracted rod lethal, so a player standing clear of the stroke was still hit and no correct
+        // dodge existed. The rising half is when a rod kills, and its own 18-frame warning lamp is
+        // the telegraph SC2's clause needs.
+        if (!pistonCrushing(piston, state.frames)) continue
         const box = pistonBox(piston, state.frames, out.scratch)
         pushHazard(out, 'piston', box.x, box.y, box.w, box.h)
       }
@@ -454,7 +479,7 @@ export function baronChaserDrop(state: BaronState, out: BoxOut): boolean {
   if (attack === undefined || attack.id !== 'chaser-drop') return false
   if (state.attackFrame !== attack.windupFrames + 1) return false
   const arena = findBaronArena(phase.id)
-  const x = (arena?.width ?? 256) / 2 - 8
+  const x = BARON_ARENA_ORIGIN + (arena?.width ?? 256) / 2 - 8
   const y = baronBodyY(state)
   out.x = x
   out.y = y
@@ -490,8 +515,9 @@ export function baronHitsPlayer(
   pw: number,
   ph: number,
   echoes: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number }[] = [],
+  props: readonly Prop[] = [],
 ): boolean {
-  const count = baronHazards(state, field, px, py, pw, ph, echoes)
+  const count = baronHazards(state, field, px, py, pw, ph, echoes, props)
   for (let i = 0; i < count; i += 1) {
     const h = field.hazards[i]
     if (overlaps(px, py, pw, ph, h.x, h.y, h.w, h.h)) {
@@ -508,7 +534,7 @@ export function baronFloorGone(state: BaronState, x: number): boolean {
   if (phase === null) return false
   const arena = findBaronArena(phase.id)
   if (arena === undefined || arena.collapseFrom === null) return false
-  return x >= arena.collapseFrom
+  return x >= BARON_ARENA_ORIGIN + arena.collapseFrom
 }
 
 /**
@@ -560,7 +586,7 @@ export function baronWeakPoint(
   const arena = findBaronArena(phase.id)
   if (arena === undefined) return null
   if (phase.echoUse === 'echo-jump') {
-    out.x = arena.width / 2 - BARON_GEAR_W / 2
+    out.x = BARON_ARENA_ORIGIN + arena.width / 2 - BARON_GEAR_W / 2
     out.y = arena.floorY - BARON_GEAR_UP_PX - BARON_GEAR_H
     out.w = BARON_GEAR_W
     out.h = BARON_GEAR_H
@@ -582,13 +608,14 @@ export function baronWeakPoint(
       }
     }
     const box = pistonBox(jammed, state.frames, out)
-    out.x = box.x
+    // A level prop is already in world coordinates; only the arena's own layout list is local.
+    out.x = rods.length > 0 ? box.x : box.x + BARON_ARENA_ORIGIN
     out.y = box.y
     out.w = box.w
     out.h = box.h
     return 'piston-jam-jump'
   }
-  out.x = arena.width / 2 - BARON_DIVE_W / 2
+  out.x = BARON_ARENA_ORIGIN + arena.width / 2 - BARON_DIVE_W / 2
   // The body stands on the floor, so the stomp target is the box above it, not the floor line.
   out.y = baronBodyY(state) - BARON_DIVE_H
   out.w = BARON_DIVE_W
