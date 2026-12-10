@@ -161,8 +161,9 @@ review-check: node_modules
 #
 # The card is the operator's one half-day per round, so this target refuses to produce it until the
 # round has all three pieces of evidence — the per-section rubric result, the perception review's
-# ranked list, and a green regression lock — and until the deployed build at URL reports this exact
-# SHA in its `<meta name="commit">`. A refusal names every missing piece, not just the first.
+# ranked list, and a green regression lock — and until the deployed build at URL reports a commit that
+# contains this SHA in its `<meta name="commit">`. A refusal names every missing piece, not just
+# the first.
 #
 # VERDICT= records what the operator answered, beside the card, in the file the next round reads
 # (docs/improve-loop.md § 2). OUT= writes the card somewhere else — for rehearsing the record path
@@ -174,3 +175,33 @@ play-card: node_modules
 	node --experimental-strip-types src/toolkit/play-card-cli.ts --level $(LEVEL) \
 		$(if $(SHA),--sha $(SHA)) $(if $(URL),--url $(URL)) $(if $(REVIEW),--review $(REVIEW)) \
 		$(if $(OUT),--out $(OUT)) $(if $(VERDICT),--verdict "$(VERDICT)")
+
+# Render a level whole: one PNG at native scale (16 px per tile) with column ticks, a legend and a
+# two-SHA stamp, plus overlapping section crops — artifacts/level-map/<renderer-sha>/<level-rev>/<level>/.
+# Works for any level id, the `test-` gym rooms included. `LEVEL_REV=<sha>` renders an older geometry on
+# top of the current renderer (the pre-rebuild pilot); the renderer SHA stays the checkout's HEAD, which
+# is why the map stamps both. `LEVEL_MAP_OVERLAYS=none|all|<list>` picks the evidence overlays
+# (sections, checkpoints, path, echoes, deaths, human); `LEVEL_MAP_RECORD_DEATHS=1` captures a real
+# death recording first. Two runs on one build are byte-identical.
+# Usage: make level-map LEVEL=1-4 [LEVEL_REV=225bedf] [LEVEL_MAP_OVERLAYS=all]
+level-map: node_modules
+	@test -n "$(LEVEL)" || { echo "usage: make level-map LEVEL=<id> [LEVEL_REV=<sha>]"; exit 2; }
+	npm run build
+	LEVEL_MAP_LEVELS=$(LEVEL) $(if $(LEVEL_REV),LEVEL_REV=$(LEVEL_REV),) \
+		$(if $(LEVEL_MAP_OVERLAYS),LEVEL_MAP_OVERLAYS=$(LEVEL_MAP_OVERLAYS),) \
+		$(if $(LEVEL_MAP_RECORD_DEATHS),LEVEL_MAP_RECORD_DEATHS=$(LEVEL_MAP_RECORD_DEATHS),) \
+		node scripts/level-map.mjs
+
+# The shape a whole-level map review must fill: every section with its column span, and an empty list.
+# Usage: make level-map-review-template LEVEL=1-4 > review/lists/<sha>/1-4.map.json
+level-map-review-template: node_modules
+	@test -n "$(LEVEL)" || { echo "usage: make level-map-review-template LEVEL=<id>"; exit 2; }
+	node --experimental-strip-types src/toolkit/level-map-review-cli.ts --level $(LEVEL) --template
+
+# The gate on a whole-level map review: exits non-zero on a bare score, an entry naming no rubric
+# signal, an entry whose evidence names nothing the map draws, a column span outside its own section,
+# or a section missing from the answer.
+# Usage: make level-map-review-check LEVEL=1-4 REVIEW=review/lists/<sha>/1-4.map.json
+level-map-review-check: node_modules
+	@test -n "$(LEVEL)" -a -n "$(REVIEW)" || { echo "usage: make level-map-review-check LEVEL=<id> REVIEW=<path>"; exit 2; }
+	node --experimental-strip-types src/toolkit/level-map-review-cli.ts --level $(LEVEL) --check $(REVIEW)

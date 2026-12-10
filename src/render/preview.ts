@@ -43,7 +43,15 @@ export interface PreviewFrame {
  * and spawn rather than a hand-drawn image.
  */
 export function previewSource(level: LevelEntry): PreviewSource {
-  const map = parseLevel(level.rows)
+  return { level, ...previewSourceForRows(level.rows) }
+}
+
+/**
+ * The same opening state from tile rows alone, for a caller that has rows but no `LevelEntry` — the
+ * `test-` rooms are not in the catalogue, and the whole-level map renders them from their rows.
+ */
+export function previewSourceForRows(rows: readonly string[]): Omit<PreviewSource, 'level'> {
+  const map = parseLevel(rows)
   const sim = createSim(map)
   const state: WorldState = {
     map,
@@ -69,7 +77,7 @@ export function previewSource(level: LevelEntry): PreviewSource {
     facing: 1,
     juice: new Juice(),
   }
-  return { level, map, state, sim }
+  return { map, state, sim }
 }
 
 /**
