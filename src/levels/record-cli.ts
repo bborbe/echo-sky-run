@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { LEVEL_1_2_PROFILE } from './level1-2.route.ts'
 import { LEVEL_1_3_PROFILE } from './level1-3.route.ts'
-import { LEVEL_ROWS as ROWS_1_4 } from './level1-4.level.ts'
+import { LEVEL_ROWS as ROWS_1_4, LEVEL_1_4_SECTION_BOUNDS } from './level1-4.level.ts'
 import { recordLevelRun } from './record.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 
@@ -26,7 +26,7 @@ import type { LevelToolkitProfile } from '../toolkit/level.ts'
 const PROFILES: ReadonlyMap<string, LevelToolkitProfile> = new Map([
   ['1-2', LEVEL_1_2_PROFILE],
   ['1-3', LEVEL_1_3_PROFILE],
-  ['1-4', { id: '1-4', rows: ROWS_1_4, echoAtX: null }],
+  ['1-4', { id: '1-4', rows: ROWS_1_4, echoAtX: null, sectionBounds: LEVEL_1_4_SECTION_BOUNDS }],
 ])
 
 function usage(message: string): never {

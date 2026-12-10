@@ -172,6 +172,22 @@ function buildRows(): readonly string[] {
   return grid.map((row) => row.join(''))
 }
 
+/**
+ * The x boundaries the results screen splits 1-4's run at, in pixels: the start of each beat after
+ * the opening — the first gap, the catwalk, the checkpoint and each back pit. Derived from the
+ * level's own named beats rather than typed again, so a re-cut beat moves its split with it.
+ *
+ * The first bound is the one the measured-fun round judged: S0 runs from the spawn to the first gap,
+ * and its golden-replay checkpoint is what the approved section is locked by.
+ */
+export const LEVEL_1_4_SECTION_BOUNDS: readonly number[] = [
+  LEVEL_1_4_GAP.firstCol * TILE,
+  LEVEL_1_4_CATWALK[0].firstCol * TILE,
+  LEVEL_1_4_CHECKPOINT_COL * TILE,
+  LEVEL_1_4_BACK_PITS[0].firstCol * TILE,
+  LEVEL_1_4_BACK_PITS[1].firstCol * TILE,
+]
+
 /** Catalogue metadata: id, name, set and the hero spot the tile view frames. */
 export const LEVEL_META = {
   id: '1-4',
@@ -181,6 +197,7 @@ export const LEVEL_META = {
   // [[Platformer World Design Guide]] § World Structure.
   role: 'twist',
   hero: { x: 16 * TILE, y: SHELF_ROW * TILE },
+  sectionBounds: LEVEL_1_4_SECTION_BOUNDS,
 } as const
 
 /** The rows the catalogue loads. */

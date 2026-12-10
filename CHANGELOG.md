@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: 1-4 declares `LEVEL_1_4_SECTION_BOUNDS`, so its golden replay carries the per-section checkpoints the lock check reads. The bounds are derived from the level's own named beats (the first gap, the catwalk, the checkpoint and each back pit) rather than typed again, matching 1-2 and 1-3. The first bound is the section the measured-fun round approved — S0, spawn to the first gap — and `level1-4.replay.test.ts` asserts each checkpoint on its own, so a break in an approved section fails naming it. Fixture re-recorded at the merged head (descends from the approved 1-4 build): `sections` = `{0, 512, 302}`, `{1, 896, 430}`, `{2, 2336, 910}`, `{3, 3328, 1296}`, `{4, 3952, 1514}`.
+
 - fix: extend 1-4's lead-in shelf from col 12 to col 13 so the opening counts as an option-class route fork (13 tiles = 208 px ≥ the rubric's 199 px ½-screen). Measured-fun loop round: level `firstChoice` 3.72 s → 0.00 s (threshold 3.0), S0 `firstChoice` `none` → 0.00 s. Golden replay re-recorded (shelf jump timing moved). The `trapped` entry stays open — moving the lead-in Chaser-Bot to make it move lets the no-Echo bypass clear the level, so it needs an engine patrol or a fast-route re-derivation.
 
 ## v0.13.0
