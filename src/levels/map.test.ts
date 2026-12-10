@@ -4,11 +4,13 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { canActivate } from '../ui/screens.ts'
 import { bestTimeFor, freshSave, isUnlocked, loadSave, recordLevelBest, relicsFor, SAVE_KEY, storeSave } from '../save/save.ts'
 import {
+  areaForLevel,
   builtPathLevels,
   completeLevel,
   continueLevel,
   formatMapTime,
   layoutMap,
+  MAP_AREAS,
   MAP_LEVEL_COUNT,
   MAP_NODE_IDS,
   mapItems,
@@ -20,7 +22,11 @@ import {
   relicGlyphs,
   SECRET_LEVEL_ID,
   unlockSecretLevel,
+  WORLD1_AREA,
   WORLD1_PATH,
+  WORLD2_AREA,
+  WORLD2_NODE_IDS,
+  WORLD2_PATH,
 } from './map.ts'
 
 /** A Storage stand-in backed by a map — the browser's localStorage, without a browser. */
@@ -425,5 +431,83 @@ describe('the secret switch unlocks the secret level', () => {
 
     expect(save.unlockedLevels?.filter((id) => id === '1-S')).toHaveLength(1)
     expect(JSON.parse(spy.getItem(SAVE_KEY) ?? '{}').unlockedLevels).toContain('1-S')
+  })
+})
+
+describe('the world 2 map area', () => {
+  it('draws 2-1 to 2-4, exactly the levels on its path, with no branch level', () => {
+    expect(WORLD2_PATH).toEqual(['2-1', '2-2', '2-3', '2-4'])
+    // The drawn set is the path verbatim: world 2 has no branch node, so a node set that grew past
+    // the path would be a node nothing can walk to.
+    expect(WORLD2_NODE_IDS).toEqual(WORLD2_PATH)
+  })
+
+  it('lists both worlds as areas, each drawing exactly its own path and one spot per node', () => {
+    expect(MAP_AREAS.map((area) => area.world)).toEqual(['1', '2'])
+    for (const area of MAP_AREAS) {
+      expect(area.nodeIds.slice(0, area.path.length)).toEqual(area.path)
+      expect(area.spots).toHaveLength(area.nodeIds.length)
+    }
+  })
+
+  it('draws world 2 as four unbuilt nodes while no 2-n level module ships', () => {
+    const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD2_NODE_IDS), id), undefined, WORLD2_AREA)
+    expect(nodes.map((n) => [n.id, n.state])).toEqual([
+      ['2-1', 'unbuilt'],
+      ['2-2', 'unbuilt'],
+      ['2-3', 'unbuilt'],
+      ['2-4', 'unbuilt'],
+    ])
+  })
+
+  it('locks all of world 2 on a save that holds none of it', () => {
+    const nodes = mapNodes(() => false, () => true, WORLD2_AREA)
+    expect(nodes.map((n) => n.state)).toEqual(['locked', 'locked', 'locked', 'locked'])
+  })
+
+  it('walks world 2 as its own path, so a clear unlocks the next level there', () => {
+    expect(nextLevelId('2-1')).toBe('2-2')
+    expect(nextLevelId('2-2')).toBe('2-3')
+    expect(nextLevelId('2-3')).toBe('2-4')
+    expect(nextLevelId('2-4')).toBeNull()
+    // A world's path never advances another's, and the secret branch has no successor in either.
+    expect(nextLevelId('1-4')).toBeNull()
+    expect(nextLevelId('1-S')).toBeNull()
+    expect(nextLevelId('9-9')).toBeNull()
+    expect(areaForLevel('2-3')?.world).toBe('2')
+    expect(areaForLevel('1-S')?.world).toBe('1')
+    expect(areaForLevel('9-9')).toBeUndefined()
+  })
+
+  it('unlocks 2-2 when 2-1 is cleared, exactly as clearing 1-1 unlocks 1-2', () => {
+    const after = completeLevel(saveWith(['2-1']), '2-1', 42.3)
+    expect(isUnlocked(after, '2-2')).toBe(true)
+    expect(isUnlocked(after, '2-3')).toBe(false)
+    expect(after.bestTimes?.['2-1']).toBe(42.3)
+  })
+
+  it('lays world 2 out on its own four spots, with three connectors and no overlap', () => {
+    const nodes = mapNodes(() => true, () => true, WORLD2_AREA)
+    const layout = layoutMap(nodes, {}, { x: 0, y: 0, w: 240, h: 160 }, WORLD2_AREA)
+    expect(layout.nodes).toHaveLength(4)
+    expect(layout.connectors.map((c) => [c.from, c.to])).toEqual([
+      ['2-1', '2-2'],
+      ['2-2', '2-3'],
+      ['2-3', '2-4'],
+    ])
+    expect(new Set(layout.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(4)
+  })
+
+  it('keeps world 1 laying out exactly as before, now that the area is a parameter', () => {
+    const nodes = mapNodes(() => true, () => true)
+    const layout = layoutMap(nodes, {}, { x: 0, y: 0, w: 240, h: 160 })
+    expect(layout.nodes.map((n) => n.id)).toEqual(MAP_NODE_IDS)
+    expect(layout.connectors.map((c) => [c.from, c.to])).toEqual([
+      ['1-1', '1-2'],
+      ['1-2', '1-3'],
+      ['1-3', '1-4'],
+      ['1-3', '1-S'],
+    ])
+    expect(WORLD1_AREA.spots).toHaveLength(MAP_NODE_IDS.length)
   })
 })
