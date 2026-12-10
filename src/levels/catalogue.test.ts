@@ -56,6 +56,16 @@ describe('the level catalogue', () => {
     }
   })
 
+  // The secret level is a real catalogue entry: the map and the level loader both read it from the
+  // same `import.meta.glob` sweep, so a 1-S module that exists but is not catalogued would ship a map
+  // node with nothing behind it.
+  it('catalogues the secret level 1-S with the secret role', () => {
+    const secret = findLevel('1-S')
+    expect(secret).toBeDefined()
+    expect(secret?.role).toBe('secret')
+    expect(secret?.rows.length).toBeGreaterThan(0)
+  })
+
   it('maps one tile per level, labelled by id', () => {
     expect(tileItems(FIXTURE).map((item) => item.label)).toEqual(['1-1', '1-2', '2-1'])
     expect(tileItems(FIXTURE).every((item) => item.id === 'level')).toBe(true)

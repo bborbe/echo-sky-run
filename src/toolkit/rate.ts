@@ -285,7 +285,7 @@ function c10(m: Measurements): Scored {
   // The time base is the designer run (guide § Prerequisites). The no-sprint autopilot is a bot, and a
   // bot-vs-bot margin reads a few percent on every level — a phantom defect the loop would chase.
   if (m.designerFrames === undefined) {
-    return { score: 'n/r', evidence: `no designer run to time the fast route against (fast route ${m.fastFrames} f, no-sprint autopilot ${m.casual.frames} f)` }
+    return { score: 'n/r', evidence: `no designer run to time the fast route against (fast route ${m.fastFrames} f, casual ${m.casual.frames} f)` }
   }
   const base = m.designerFrames
   const gain = (base - m.fastFrames) / base
