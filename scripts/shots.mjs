@@ -70,6 +70,11 @@ const POSES = [
   // 1-4's own palette: the spawn view, so the furnace-amber sky and the charcoal ground read at a
   // glance next to the other three levels' shots.
   { name: '1-4', query: '?level=1-4' },
+
+  // World 2's art, on the fixture scene that draws it: the Ferrier's hull, its hatch and bell, and the
+  // Drift Relay's marker post. The readability check measures exactly the elements `elements()` reports,
+  // so this pose is what puts the world-2 sprites into readability.json before the build places them.
+  { name: 'world2-boss', query: '?level=1-1&fixture=world2' },
 ].filter((p) => ONLY.length === 0 || ONLY.includes(p.name))
 
 mkdirSync(OUT_DIR, { recursive: true })

@@ -490,7 +490,8 @@ const echoSpot = readEchoSpot(location.search)
  * spot, so the screenshot review and readability check can measure art the shipped levels do not place
  * yet. Debug-only and additive — no level layout, and `src/boot.ts` is untouched.
  */
-const fixtureMode = params.get('fixture') === 'world1-new'
+const fixtureKind = params.get('fixture')
+const fixtureMode = fixtureKind === 'world1-new' || fixtureKind === 'world2'
 
 /** The fixture scene's sprites: the eight entities, the Echo switch and door, and the map art. */
 function world1FixtureSprites(): readonly FixtureSprite[] {
@@ -511,7 +512,27 @@ function world1FixtureSprites(): readonly FixtureSprite[] {
   ]
 }
 
-const fixtureSprites: readonly FixtureSprite[] = fixtureMode ? world1FixtureSprites() : []
+/**
+ * World 2's fixture: the Ferrier's hull, its hatch and bell, and the Drift Relay's marker post at fixed
+ * spots, so the screenshot review and readability check can measure art the shipped build does not
+ * place yet — the same seam `world1-new` uses, and the reason it exists.
+ */
+function world2FixtureSprites(): readonly FixtureSprite[] {
+  return [
+    // Inside the camera's view at the fixture spawn (Pip at x = 300): a sprite left of the view is
+    // clamped to zero width by the readability check and silently not measured.
+    { name: 'ferrier-hull', x: 160, y: 120, w: 64, h: 32 },
+    { name: 'ferrier-hatch', x: 160, y: 88, w: 24, h: 16 },
+    { name: 'ferrier-bell', x: 196, y: 84, w: 24, h: 20 },
+    { name: 'setpiece-drift-post', x: 236, y: 152, w: 16, h: 24 },
+  ]
+}
+
+const fixtureSprites: readonly FixtureSprite[] = fixtureMode
+  ? fixtureKind === 'world2'
+    ? world2FixtureSprites()
+    : world1FixtureSprites()
+  : []
 
 function newSim(): SimState {
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
