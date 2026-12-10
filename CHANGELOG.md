@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.13.0
 
 - feat: the golden replay now carries a per-section lock. A level that declares `sectionBounds` records the frame each bound was crossed at — `RecordedSection` in `src/levels/record.ts`, written into the fixture by `make record LEVEL=<id>` — and `src/levels/level{1-2,1-3}.replay.test.ts` asserts each checkpoint on its own, so a physics or geometry change that breaks a section fails naming that section rather than only the level. `replayLocked` (`src/levels/replay-lock.ts`) is the one crossing measurement the recorder and the tests share. New `make lock` target replays every golden replay with the files named explicitly (a filter that matched nothing would report a green lock over zero recordings); `docs/improve-loop.md` § 4 runs it first, ahead of `make test` and the rater, so a locked section cannot be dropped from the round's gate by an edit to the test command. Verified by breaking `GRAVITY_HELD` (5 tests red, `section 5 (x ≥ 3696) crossed at frame 1315, recorded 1316`) and reverting (17/17 green).
 
