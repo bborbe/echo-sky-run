@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: the play card no longer names the live commit when the deployed build has moved past the round's verified build. Pages rebuilds root from master's head, so a printed commit is stale by the next merge — the first card named one that had already been replaced. The card now states the property the gate actually checked: the page plays master's live build, and that build contains the round's verified build.
+
 - feat: `make play-card LEVEL=<id>` gates the operator's play card. A round costs half a day of the operator's time, so the target refuses — naming every missing piece — unless the build carries the per-section rubric result, a perception-review ranked list for a build this one contains, and a green regression lock (`src/levels/level<id>.replay.test.ts`, what `make lock` runs). It also reads the deployed page's `<meta name="commit">` and refuses a build link whose commit does not contain this SHA, so the card can only point at a build that carries the round's work — and it names the commit the page actually reports, so a live build that moved past the round's build is played and described honestly rather than silently. On pass it writes `review/play-cards/<sha7>/<level>.md`; `VERDICT="<the operator's words>"` appends the verdict to that card and writes `verdict.json` beside it, which `docs/improve-loop.md` § 2 tells the next round to read as its first input. `docs/improve-loop.md` gains § 6 for the step.
 
 ## v0.14.0
