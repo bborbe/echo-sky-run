@@ -2,8 +2,9 @@
 
 One turn of Measure → Analyze → Improve → Verify on one level, with no operator step. A headless worker
 runs it end to end; the rater (`make rate`) is the only judge of "did it improve". It is the agent half of
-the vault runbook *Echo Sky Run - Improve a Level*; the operator's section sheet and play gate stay
-outside the loop and are never simulated here.
+the vault runbook *Echo Sky Run - Improve a Level*. The operator's play stays outside the loop — nothing
+here simulates one — but the card that asks for it is posted by § 6, and only once the round has the
+evidence for it.
 
 Inputs: a level id `L` (`1-1` … `1-4`) and the vault task whose `# Progress` takes the record.
 
@@ -44,7 +45,12 @@ Read three lines of the output: `Total`, `agent verdict`, `Next change`.
 
 ## 2. Analyze — pick one constraint
 
-Take the first that applies:
+Read the previous round's play verdict first — `review/play-cards/<sha>/<L>.verdict.json`, written by
+§ 6. It is the operator's only direct statement about the level, and a `not ok` naming a section and a
+feeling is the constraint to work before any number is consulted. A verdict that names a section
+overrides the rater's `Next change` for this turn; say so in the record.
+
+Then take the first that applies:
 
 1. `Required: autopilot clear FAIL`, or any agent gate (1, 2, 3, 4, 7) scored `0` → that criterion.
 2. Otherwise the rater's `Next change: criterion <n>` — the largest `weight × (ceiling − score)`.
@@ -105,6 +111,45 @@ Stop when any of these holds, and say which:
   stays `unverified` until the operator plays it (gate 9).
 - `Next change: none` below the bar — list the `n/r` and capped rows as the blockers (toolkit or operator).
 - Three reverts on one constraint.
+
+## 6. P4 — post the play card
+
+The operator's play is the only measurement the sim cannot take, and it costs half a day. So the card
+that asks for it is gated, and the gate is a command rather than a rule in this file:
+
+```bash
+make play-card LEVEL=<L> SHA=<the deployed build's commit>
+```
+
+It refuses unless the round has all three pieces of evidence, naming every missing one:
+
+1. **rubric** — the per-section fun table for this level (`measureFun`, the same numbers `make fun`
+   prints). A level with no row in `src/levels/fun-levels.ts` has no pre-registered target, so it cannot
+   have a card.
+2. **review** — a perception-review ranked list for this level, from a build this one contains
+   (`review/lists/<sha>/<L>.json`). Checked against the section timeline when the build's artifacts are
+   present, and shape-checked (a ranked list, every entry naming a rubric signal, no bare score) when
+   they are not.
+3. **lock** — the level's own golden replay (`src/levels/level<L>.replay.test.ts`, what `make lock`
+   runs). A break in a section the operator already approved stops the card here, before it reaches
+   them.
+
+It also refuses a build link whose page reports a different commit: the card may only point at a build
+that *is* this SHA, so `SHA=` is the deployed commit, read back from `<meta name="commit">` rather than
+assumed.
+
+On pass it writes `review/play-cards/<sha7>/<L>.md` and prints it. The card is text; the session that
+owns the round puts it where the operator reads it, and posts nothing from this repo.
+
+When the operator answers, record it on the same card:
+
+```bash
+make play-card LEVEL=<L> SHA=<sha> VERDICT="<the operator's words>"
+```
+
+That appends a `## Verdict` block to the card and writes `review/play-cards/<sha7>/<L>.verdict.json` —
+the file § 2 reads as the next round's first input. Both are committed, so the verdict survives the
+build it was about.
 
 ## Record (one per turn, in the task's `# Progress`)
 

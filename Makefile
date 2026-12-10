@@ -1,4 +1,4 @@
-.PHONY: install run test test-unit test-all lock build e2e shots solve level-check fun rate record train agent-verify agent-video imperfect imperfect-sweep imperfect-video review review-check
+.PHONY: install run test test-unit test-all lock build e2e shots solve level-check fun rate record train agent-verify agent-video imperfect imperfect-sweep imperfect-video review review-check play-card
 
 node_modules: package.json package-lock.json
 	npm install
@@ -156,3 +156,21 @@ review: node_modules
 review-check: node_modules
 	@test -n "$(LEVEL)" -a -n "$(REVIEW)" || { echo "usage: make review-check LEVEL=<id> REVIEW=<path>"; exit 2; }
 	node --experimental-strip-types src/toolkit/review-bundle-cli.ts --level $(LEVEL) --check $(REVIEW)
+
+# Post a round's play card, or record the operator's verdict on one.
+#
+# The card is the operator's one half-day per round, so this target refuses to produce it until the
+# round has all three pieces of evidence — the per-section rubric result, the perception review's
+# ranked list, and a green regression lock — and until the deployed build at URL reports this exact
+# SHA in its `<meta name="commit">`. A refusal names every missing piece, not just the first.
+#
+# VERDICT= records what the operator answered, beside the card, in the file the next round reads
+# (docs/improve-loop.md § 2). OUT= writes the card somewhere else — for rehearsing the record path
+# without putting a verdict in the repo.
+# Usage: make play-card LEVEL=1-4 [SHA=<sha>] [URL=<url>] [REVIEW=<path>]
+#        make play-card LEVEL=1-4 SHA=<sha> VERDICT="ok — not boring"
+play-card: node_modules
+	@test -n "$(LEVEL)" || { echo "usage: make play-card LEVEL=<id> [SHA=<sha>] [URL=<url>] [VERDICT=<text>]"; exit 2; }
+	node --experimental-strip-types src/toolkit/play-card-cli.ts --level $(LEVEL) \
+		$(if $(SHA),--sha $(SHA)) $(if $(URL),--url $(URL)) $(if $(REVIEW),--review $(REVIEW)) \
+		$(if $(OUT),--out $(OUT)) $(if $(VERDICT),--verdict "$(VERDICT)")
