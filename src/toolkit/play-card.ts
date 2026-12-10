@@ -198,15 +198,17 @@ function gist(finding: string): string {
 /**
  * How the card describes the build the link plays.
  *
- * The card names the commit the page actually reports, never the one the round was verified at when
- * those differ: the operator is about to play a specific build, and a card that names a different
- * commit than the one on screen is the confusion this whole gate exists to remove.
+ * The containment case deliberately does not name the live commit. Pages rebuilds root from master's
+ * head, so any commit printed there is stale by the next merge, and a card that asserts a dead commit
+ * is worse than one that names none — it sends the reader looking for a build that no longer exists.
+ * What stays true is the property the gate checked: the page plays master's live build, and that build
+ * contains the round's verified build.
  */
 export function buildLine(input: PlayCardInput): string {
   if (input.deployedSha === input.sha) {
     return `Commit \`${input.sha}\` — the page's \`<meta name="commit">\` reports this build, which is how \`make play-card\` verified the link is the build this card is for.`
   }
-  return `The page reports \`${String(input.deployedSha)}\`; \`make play-card\` verified that build contains the round's verified build \`${input.sha}\`, so it carries every change this card is about.`
+  return `The page plays master's live build; \`make play-card\` verified it contains the round's verified build \`${input.sha}\`, so every change this card is about is in the build you play.`
 }
 
 /**

@@ -196,12 +196,13 @@ describe('buildLine', () => {
     expect(buildLine(input())).toContain('reports this build')
   })
 
-  it('names the live commit and the verified one when master moved past it', () => {
+  it('does not name the live commit — it would be stale by the next merge', () => {
     const line = buildLine(
       input({ deployedSha: 'ecc7ef2fbde305f48bcd30fdf9e9929eec4615b7', deployedContainsSha: true }),
     )
-    expect(line).toContain('ecc7ef2fbde305f48bcd30fdf9e9929eec4615b7')
+    expect(line).not.toContain('ecc7ef2fbde305f48bcd30fdf9e9929eec4615b7')
     expect(line).toContain('contains the round')
+    expect(line).toContain('c680474b3378fac1ddcb47ec8666f185bd7e5e25')
   })
 })
 
