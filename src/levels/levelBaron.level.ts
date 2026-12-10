@@ -54,7 +54,11 @@ function buildRows(): readonly string[] {
   fillSolid(grid, COLS - 1, COLS - 1, 0, ROWS - 1)
 
   // The pistons phase 2 jams, standing on the floor at their own columns.
-  for (const col of LEVEL_BARON_PISTON_COLS) put(grid, col, FLOOR_ROW - 1, 'p')
+  // 'p' is phase 0 and 'q' is half a cycle (60 f), so the two rods alternate: one rises while the
+  // other descends. Placing both as 'p' put them in lockstep, which is not what `BARON_ARENAS`
+  // declares and leaves the player with no safe rod to stand at while the other strokes.
+  put(grid, LEVEL_BARON_PISTON_COLS[0], FLOOR_ROW - 1, 'p')
+  put(grid, LEVEL_BARON_PISTON_COLS[1], FLOOR_ROW - 1, 'q')
 
   // The checkpoint before the arena, then the spawn at the room's mouth.
   put(grid, LEVEL_BARON_CHECKPOINT_COL, FLOOR_ROW - 1, 'C')
