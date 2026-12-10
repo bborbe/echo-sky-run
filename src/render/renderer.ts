@@ -106,6 +106,7 @@ export interface SectionLine {
 
 /** Each screen's heading and its one footer line. */
 const MENU_HEADING: Readonly<Record<Exclude<GameScreen, 'level'>, string>> = {
+  worlds: OVERLAY_TEXT.gameTitle,
   tiles: OVERLAY_TEXT.gameTitle,
   pause: OVERLAY_TEXT.paused,
   settings: OVERLAY_TEXT.settings,
@@ -113,6 +114,7 @@ const MENU_HEADING: Readonly<Record<Exclude<GameScreen, 'level'>, string>> = {
 }
 
 const MENU_HINT: Readonly<Record<Exclude<GameScreen, 'level'>, string>> = {
+  worlds: OVERLAY_TEXT.selectHint,
   tiles: OVERLAY_TEXT.selectHint,
   pause: OVERLAY_TEXT.pausedControls,
   settings: OVERLAY_TEXT.settingsHint,

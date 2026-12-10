@@ -129,6 +129,46 @@ export function areaForLevel(id: string, areas: readonly MapArea[] = MAP_AREAS):
   return areas.find((area) => area.nodeIds.includes(id))
 }
 
+/** The area a world-select row opens, or undefined for a world no area declares. */
+export function areaForWorld(world: string, areas: readonly MapArea[] = MAP_AREAS): MapArea | undefined {
+  return areas.find((area) => area.world === world)
+}
+
+/**
+ * True when world 1 is finished: every level on `WORLD1_PATH` either has a recorded best time or was
+ * skipped with the assist.
+ *
+ * Derived from the save alone, so the gate cannot drift from what the player actually did. A level
+ * that was neither cleared nor skipped keeps world 2 shut — the point of the gate is that world 2 is
+ * a reward for finishing world 1, not for opening the page. The secret branch is not part of it:
+ * `1-S` is a side door off 1-3, and requiring it would make world 2 depend on a level most players
+ * never find.
+ */
+export function world1Complete(save: Save): boolean {
+  return WORLD1_PATH.every(
+    (id) => save.bestTimes?.[id] !== undefined || save.skipped?.includes(id) === true,
+  )
+}
+
+/**
+ * The world-select screen's rows: one per area, in `MAP_AREAS` order. World 1 is always open; every
+ * later world opens only once world 1 is finished.
+ *
+ * The gate lives here rather than in the shell for the same reason `mapNodes` does: it is a rule about
+ * the save, so it is a unit test, and the renderer only draws what it decides. The row carries its
+ * world id the way a tile row carries its level, so the shell resolves which area to open from the
+ * selected row rather than from a parallel list.
+ */
+export function worldSelectItems(save: Save): readonly MenuItem[] {
+  const complete = world1Complete(save)
+  return MAP_AREAS.map((area) => ({
+    id: 'world' as const,
+    label: area.heading,
+    world: area.world,
+    ...(area.world === '1' || complete ? {} : { locked: true }),
+  }))
+}
+
 /**
  * How a node reads:
  *  - `locked`  — the save does not hold it, so it cannot be started.

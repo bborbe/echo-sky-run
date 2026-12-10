@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: the world 2 gate. `map.ts` gains `world1Complete(save)` — every level on world 1's path cleared or skipped — and `worldSelectItems(save)`, one row per `MAP_AREAS` entry with world 1 always open and every later world locked until world 1 is finished. `areaForWorld` resolves a world row to its area. `screens.ts` gains a `worlds` screen, a `worldSelect` row that opens it from the tile view and a `world` row that opens a world's map, with the back key returning from the world select to the tile view. The gate is a pure rule over the save, so it is a unit test rather than a shell special case.
 - feat: the overworld map is per-world. `map.ts` gains a `MapArea` — a world's path, the nodes it draws, the spots they sit on and the trail that joins them — with `WORLD1_AREA` and `WORLD2_AREA` listed in `MAP_AREAS`. World 2's nodes are 2-1 to 2-4, drawn `NOT BUILT YET` until each level module lands, and `nextLevelId` now walks the area that holds the level, so clearing 2-1 unlocks 2-2 exactly as clearing 1-1 unlocks 1-2. `mapNodes`, `layoutMap` and `builtPathLevels` take the area as an optional last parameter defaulting to world 1, so every existing caller and test draws the map it always did.
 
 ## v0.15.0
