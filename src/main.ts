@@ -1384,6 +1384,7 @@ function frame(now: number): void {
     facing: animator.facing,
     juice,
     fixture: fixtureSprites,
+    boss: sim.boss?.status().sprites ?? [],
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it
     // brings the screen back unchanged.
@@ -1805,6 +1806,8 @@ const api: EchoSkyRunTestApi = {
       out.push({ name: 'echo-ring', x: e.x + (e.w - 13) / 2, y: e.y - ghostH + 1 - 14, w: 13, h: 13 })
     }
     for (const s of fixtureSprites) out.push({ name: s.name, x: s.x, y: s.y, w: s.w, h: s.h })
+    // The boss's own boxes, so the readability check measures what it actually draws.
+    for (const s of sim.boss?.status().sprites ?? []) out.push({ name: s.name, x: s.x, y: s.y, w: s.w, h: s.h })
     const cue = renderer.refusalCue()
     if (cue !== null) out.push({ name: 'echo-refused-cue', x: cue.x, y: cue.y, w: cue.w, h: cue.h })
     return out

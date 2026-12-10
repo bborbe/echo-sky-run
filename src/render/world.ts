@@ -155,6 +155,12 @@ export interface WorldState {
    * art the shipped level does not place yet.
    */
   readonly fixture?: readonly FixtureSprite[]
+  /**
+   * The boss's own sprites this frame, in level px. The boss owns what it looks like and where it is
+   * (`BossStatus.sprites`), so a boss that moves needs no renderer change here — this list is only
+   * placed and drawn, and it is what the readability check measures.
+   */
+  readonly boss?: readonly FixtureSprite[]
 }
 
 /** One sprite the fixture scene draws at a fixed world position, its box matching the baked frame. */
@@ -613,6 +619,7 @@ export class WorldPainter {
     this.drawLevel(ctx, state.map)
     this.drawProps(ctx, viewW, camX, state)
     this.drawBlocks(ctx, state)
+    this.drawBoss(ctx, state)
     this.drawFixture(ctx, state)
     for (const mushroom of state.mushrooms) this.drawMushroom(ctx, mushroom)
     for (const enemy of state.enemies) this.drawEnemy(ctx, enemy, state.tick)
@@ -792,6 +799,14 @@ export class WorldPainter {
       : { x: n.x, y: n.y, w: n.w, h: n.h }
     const o = spriteOrigin(box, img.width, img.height)
     ctx.drawImage(img, o.x, o.y)
+  }
+
+  /** The boss's sprites, drawn where it says it is. Held poses, so the frame index does not matter. */
+  private drawBoss(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    if (state.boss === undefined) return
+    for (const s of state.boss) {
+      ctx.drawImage(this.frame(s.name, 0, 1), Math.round(s.x), Math.round(s.y))
+    }
   }
 
   /** The `?fixture=world1-new` scene: one of every new sprite, drawn at its fixed spot. */

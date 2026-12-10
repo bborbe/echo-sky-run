@@ -75,6 +75,9 @@ const POSES = [
   // Drift Relay's marker post. The readability check measures exactly the elements `elements()` reports,
   // so this pose is what puts the world-2 sprites into readability.json before the build places them.
   { name: 'world2-boss', query: '?level=1-1&fixture=world2' },
+  // The live arena: Pip spawned over the pit and frozen, so the camera frames the Ferrier where the
+  // fight puts it. This is the pose that proves the boss is DRAWN, not merely registered.
+  { name: '2-B', query: '?level=2-B&x=460&y=120' },
 ].filter((p) => ONLY.length === 0 || ONLY.includes(p.name))
 
 mkdirSync(OUT_DIR, { recursive: true })

@@ -170,6 +170,16 @@ export interface BossHook {
   status(): BossStatus
 }
 
+/** One sprite a boss wants drawn this frame, in level px — the same shape the debug fixture uses. */
+export interface BossSprite {
+  /** A catalogue animation name. */
+  readonly name: string
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+}
+
 /**
  * What a boss reports about itself. Every field advances with the fixed step, so a reader that sees
  * the same values twice is looking at a fight that is not running.
@@ -184,6 +194,12 @@ export interface BossStatus {
   readonly damageTaken: number
   /** True while the phase-2 jam intro is still open. */
   readonly intro: boolean
+  /**
+   * The sprites the boss draws this frame, or absent when it draws nothing. The boss owns what it
+   * looks like and where it is; the renderer and the readability check only place the boxes, so a
+   * boss that moves needs no renderer change and cannot drift out of step with its own fight.
+   */
+  readonly sprites?: readonly BossSprite[]
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */
