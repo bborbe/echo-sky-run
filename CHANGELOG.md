@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: `make play-card LEVEL=<id>` gates the operator's play card. A round costs half a day of the operator's time, so the target refuses — naming every missing piece — unless the build carries the per-section rubric result, a perception-review ranked list for a build this one contains, and a green regression lock (`src/levels/level<id>.replay.test.ts`, what `make lock` runs). It also reads the deployed page's `<meta name="commit">` and refuses a build link whose commit does not contain this SHA, so the card can only point at a build that carries the round's work — and it names the commit the page actually reports, so a live build that moved past the round's build is played and described honestly rather than silently. On pass it writes `review/play-cards/<sha7>/<level>.md`; `VERDICT="<the operator's words>"` appends the verdict to that card and writes `verdict.json` beside it, which `docs/improve-loop.md` § 2 tells the next round to read as its first input. `docs/improve-loop.md` gains § 6 for the step.
+
 ## v0.14.0
 
 - feat: 1-4 declares `LEVEL_1_4_SECTION_BOUNDS`, so its golden replay carries the per-section checkpoints the lock check reads. The bounds are derived from the level's own named beats (the first gap, the catwalk, the checkpoint and each back pit) rather than typed again, matching 1-2 and 1-3. The first bound is the section the measured-fun round approved — S0, spawn to the first gap — and `level1-4.replay.test.ts` asserts each checkpoint on its own, so a break in an approved section fails naming it. Fixture re-recorded at the merged head (descends from the approved 1-4 build): `sections` = `{0, 512, 302}`, `{1, 896, 430}`, `{2, 2336, 910}`, `{3, 3328, 1296}`, `{4, 3952, 1514}`.
