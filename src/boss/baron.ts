@@ -607,12 +607,17 @@ export function baronWeakPoint(
         break
       }
     }
-    const box = pistonBox(jammed, state.frames, out)
-    // A level prop is already in world coordinates; only the arena's own layout list is local.
-    out.x = rods.length > 0 ? box.x : box.x + BARON_ARENA_ORIGIN
-    out.y = box.y
-    out.w = box.w
-    out.h = box.h
+    // The jam is the MEANS, not the target. Spec § 4's weak-point column reads "an Echo placed above
+    // a piston's head stops the rod at its underside, then jump from the piston" — the rod is the
+    // platform you jump FROM, and the thing you land on is the Baron. Aiming at the rod's head made
+    // the hazard the target, so standing where you must stand was also standing in the crush path;
+    // seven autopilot levers failed on exactly that. The jam is still required (the guard below),
+    // so the phase still cannot be won without it.
+    void jammed
+    out.x = BARON_ARENA_ORIGIN + arena.width / 2 - BARON_DIVE_W / 2
+    out.y = baronBodyY(state) - BARON_DIVE_H
+    out.w = BARON_DIVE_W
+    out.h = BARON_DIVE_H
     return 'piston-jam-jump'
   }
   out.x = BARON_ARENA_ORIGIN + arena.width / 2 - BARON_DIVE_W / 2

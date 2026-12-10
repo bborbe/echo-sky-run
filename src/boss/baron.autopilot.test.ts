@@ -28,10 +28,13 @@ describe('the boss autopilot', () => {
     expect(run.phases).toContain(1)
   })
 
-  it('does not yet clear phase 2 — recorded, not hidden', () => {
+  it('clears all three phases and wins the fight without taking damage', () => {
     const run = runBaronAutopilot(8000)
-    // The fight is won on the committed geometry; on the origin geometry phase 2 is still open.
-    expect(run.won).toBe(false)
+    // SC6's bar: 9 hits landed, `damageTaken === 0`, and the 9th-hit hand-off reached.
+    expect(run.won).toBe(true)
+    expect(run.hits).toBe(9)
+    expect(run.damageTaken).toBe(0)
+    expect(run.phases).toEqual([0, 1, 2])
   })
 
   it('clears phase 1 without taking damage', () => {
