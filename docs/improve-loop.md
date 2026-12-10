@@ -134,9 +134,11 @@ It refuses unless the round has all three pieces of evidence, naming every missi
    runs). A break in a section the operator already approved stops the card here, before it reaches
    them.
 
-It also refuses a build link whose page reports a different commit: the card may only point at a build
-that *is* this SHA, so `SHA=` is the deployed commit, read back from `<meta name="commit">` rather than
-assumed.
+It also reads the deployed page's `<meta name="commit">` and refuses a build link whose commit does not
+*contain* this SHA. Equality is the common case; a live build that has moved past it still carries the
+round's work, and demanding equality would expire every card the moment master took another merge —
+while demanding nothing would let a card point at a build without the round in it. The card names the
+commit the page actually reports, so it never claims a build the operator is not about to play.
 
 On pass it writes `review/play-cards/<sha7>/<L>.md` and prints it. The card is text; the session that
 owns the round puts it where the operator reads it, and posts nothing from this repo.

@@ -185,8 +185,12 @@ if (absent.length > 0) {
   }
 }
 
-// 4. The build link: the page must report this exact commit, else the link plays something else.
+// 4. The build link: the page must report a commit that contains this SHA. Equality is the common
+//    case; a live build past it still carries the round's work, and refusing that would expire every
+//    card the moment master takes another merge.
 const deployedSha = await deployedCommit(buildUrl)
+const deployedContainsSha =
+  deployedSha !== null && (deployedSha === sha || isAncestor(sha, deployedSha))
 
 const input: PlayCardInput = {
   level,
@@ -197,6 +201,7 @@ const input: PlayCardInput = {
   lock,
   buildUrl,
   deployedSha,
+  deployedContainsSha,
   rankedList,
 }
 
@@ -216,8 +221,7 @@ writeFileSync(cardPath, body)
 console.log(`play-card: posted ${level} @ ${sha.slice(0, 7)}`)
 for (const key of ['rubric', 'review', 'lock'] as const) console.log(`  ✓ ${key.padEnd(6)} ${input[key].detail}`)
 console.log(`  ✓ link   ${buildUrl} reports ${deployedSha}`)
-console.log(`  card     ${cardPath}`)
-console.log('')
+console.log(`  card     ${cardPath}`)console.log('')
 process.stdout.write(body)
 
 async function deployedCommit(url: string): Promise<string | null> {

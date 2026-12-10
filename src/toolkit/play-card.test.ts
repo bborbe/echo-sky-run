@@ -14,6 +14,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FunResult, FunScope } from './fun.ts'
 import {
+  buildLine,
   playCardMarkdown,
   playCardRefusals,
   rankedEntries,
@@ -91,6 +92,7 @@ function input(overrides: Partial<PlayCardInput> = {}): PlayCardInput {
     lock: PRESENT,
     buildUrl: 'https://bborbe.github.io/echo-sky-run/',
     deployedSha: 'c680474b3378fac1ddcb47ec8666f185bd7e5e25',
+    deployedContainsSha: true,
     rankedList: LIST,
     ...overrides,
   }
@@ -150,14 +152,24 @@ describe('playCardRefusals', () => {
     expect(refusals[2]).toMatch(/^lock: /)
   })
 
-  it('refuses a link that plays a different commit — the card would point at someone else’s build', () => {
-    const refusals = playCardRefusals(input({ deployedSha: 'deadbeef'.repeat(5) }))
-    expect(refusals.join(' ')).toContain('plays')
-    expect(refusals.join(' ')).toContain('not c680474')
+  it('refuses a link whose build does not contain this SHA — the card would point at a build without the round', () => {
+    const refusals = playCardRefusals(
+      input({ deployedSha: 'deadbeef'.repeat(5), deployedContainsSha: false }),
+    )
+    expect(refusals.join(' ')).toContain('does not contain')
+    expect(refusals.join(' ')).toContain('c680474')
+  })
+
+  it('accepts a live build that moved past this SHA but contains it', () => {
+    expect(
+      playCardRefusals(input({ deployedSha: 'ecc7ef2fbde305f48bcd30fdf9e9929eec4615b7', deployedContainsSha: true })),
+    ).toEqual([])
   })
 
   it('refuses a page that reported no commit at all', () => {
-    expect(playCardRefusals(input({ deployedSha: null })).join(' ')).toContain('did not report a commit')
+    expect(playCardRefusals(input({ deployedSha: null, deployedContainsSha: false })).join(' ')).toContain(
+      'did not report a commit',
+    )
   })
 })
 
@@ -176,6 +188,20 @@ describe('rankedEntries', () => {
 
   it('returns nothing for a list that is not one', () => {
     expect(rankedEntries('nonsense')).toEqual([])
+  })
+})
+
+describe('buildLine', () => {
+  it('says the page reports this build when the live commit is the card’s SHA', () => {
+    expect(buildLine(input())).toContain('reports this build')
+  })
+
+  it('names the live commit and the verified one when master moved past it', () => {
+    const line = buildLine(
+      input({ deployedSha: 'ecc7ef2fbde305f48bcd30fdf9e9929eec4615b7', deployedContainsSha: true }),
+    )
+    expect(line).toContain('ecc7ef2fbde305f48bcd30fdf9e9929eec4615b7')
+    expect(line).toContain('contains the round')
   })
 })
 

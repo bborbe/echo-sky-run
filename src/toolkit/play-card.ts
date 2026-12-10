@@ -36,6 +36,14 @@ export interface PlayCardInput {
   readonly buildUrl: string
   /** The deployed build's commit, or `null` when the page could not be read. */
   readonly deployedSha: string | null
+  /**
+   * Whether the deployed build *contains* `sha` (`git merge-base --is-ancestor`). The live Pages build
+   * follows master's head, so on a repo taking merges it moves past the round's build within minutes —
+   * requiring equality would make every card expire, and requiring only that the page loads would let
+   * a card point at a build without the round's work. Containment is the property that actually
+   * matters: the operator plays a build that provably includes what the round changed.
+   */
+  readonly deployedContainsSha: boolean
   /** The ranked list the card carries, when one passed the gate. */
   readonly rankedList: unknown
 }
@@ -57,10 +65,10 @@ export function playCardRefusals(input: PlayCardInput): string[] {
   }
   if (input.deployedSha === null) {
     refusals.push(`build link: ${input.buildUrl} did not report a commit — the link is unverified`)
-  } else if (input.deployedSha !== input.sha) {
+  } else if (input.deployedSha !== input.sha && !input.deployedContainsSha) {
     refusals.push(
-      `build link: ${input.buildUrl} plays ${input.deployedSha}, not ${input.sha} — ` +
-        `the card would link to a build that is not this SHA`,
+      `build link: ${input.buildUrl} plays ${input.deployedSha}, which does not contain ${input.sha} — ` +
+        `the card would link to a build without the round's work`,
     )
   }
   return refusals
@@ -188,6 +196,20 @@ function gist(finding: string): string {
 }
 
 /**
+ * How the card describes the build the link plays.
+ *
+ * The card names the commit the page actually reports, never the one the round was verified at when
+ * those differ: the operator is about to play a specific build, and a card that names a different
+ * commit than the one on screen is the confusion this whole gate exists to remove.
+ */
+export function buildLine(input: PlayCardInput): string {
+  if (input.deployedSha === input.sha) {
+    return `Commit \`${input.sha}\` — the page's \`<meta name="commit">\` reports this build, which is how \`make play-card\` verified the link is the build this card is for.`
+  }
+  return `The page reports \`${String(input.deployedSha)}\`; \`make play-card\` verified that build contains the round's verified build \`${input.sha}\`, so it carries every change this card is about.`
+}
+
+/**
  * The card the operator answers. Short on purpose: the operator plays for half a day, so the card
  * carries the link, the numbers, what to look at, and the question — nothing else.
  */
@@ -198,7 +220,7 @@ export function playCardMarkdown(input: PlayCardInput): string {
     '',
     `**Play it here:** ${input.buildUrl}`,
     '',
-    `Commit \`${input.sha}\` — the page's \`<meta name="commit">\` reports this build, which is how \`make play-card\` verified the link is the build this card is for.`,
+    buildLine(input),
     '',
     '## The numbers this build reports',
     '',
