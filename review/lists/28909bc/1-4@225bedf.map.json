@@ -1,0 +1,152 @@
+{
+  "level": "1-4",
+  "sha": "225bedf",
+  "sections": [
+    {
+      "index": 0,
+      "fromCol": 0,
+      "toCol": 32,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The first Chaser-Bot approach may leave players unsure when to place the Echo. The map shows a placement and a hazard death around the same column.",
+          "signal": "firstChoice",
+          "fromCol": 6,
+          "toCol": 10,
+          "confidence": "medium",
+          "evidence": "Echo placement and hazard death marks near col 7, with the Chaser-Bot drawn at col 10.",
+          "needsPlay": true
+        },
+        {
+          "rank": 2,
+          "finding": "Two identical piston housings interrupt the same flat lane in succession. The second may ask for the same timing decision as the first.",
+          "signal": "repeats",
+          "fromCol": 16,
+          "toCol": 28,
+          "confidence": "medium",
+          "evidence": "Pistons at cols 16 and 28 on the same solid floor, with a flat sprint path between them.",
+          "needsPlay": true
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "fromCol": 32,
+      "toCol": 70,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "After the pit landing, the lower route becomes a flat connector. The overhead shelf starts partway through it, and the sprint route continues underneath for the rest of the section.",
+          "signal": "noDecision",
+          "fromCol": 42,
+          "toCol": 70,
+          "confidence": "high",
+          "evidence": "The sprint path flattens at col 42 on solid floor. The one-way shelf starts at col 56.",
+          "needsPlay": false
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "fromCol": 70,
+      "toCol": 108,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The catwalk's enemy is easy to bypass on the lower lane. The traced route runs underneath it and only jumps toward the shelf near its far end, so the upper route may go unread.",
+          "signal": "firstChoice",
+          "fromCol": 70,
+          "toCol": 96,
+          "confidence": "medium",
+          "evidence": "Gear-Goomba on the one-way shelf at col 76, solid floor underneath, and the sprint path stays at floor height until about col 88.",
+          "needsPlay": true
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "fromCol": 108,
+      "toCol": 146,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The stretch from the landing of the hop near the Gear-Goomba to the Steam-Turtle offers a straight run with no terrain decision.",
+          "signal": "noDecision",
+          "fromCol": 125,
+          "toCol": 139,
+          "confidence": "high",
+          "evidence": "The sprint path lands around col 125 and stays flat on solid floor up to the Steam-Turtle at col 140.",
+          "needsPlay": false
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "fromCol": 146,
+      "toCol": 177,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The route after the checkpoint falls into a series of nearly identical hops on the same shelf, with the Spike-Beetle late in the sequence.",
+          "signal": "repeats",
+          "fromCol": 151,
+          "toCol": 176,
+          "confidence": "high",
+          "evidence": "The sprint path has matching high arcs beginning near cols 151, 162 and 173 along one continuous one-way shelf. The Spike-Beetle is at col 174.",
+          "needsPlay": false
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "fromCol": 177,
+      "toCol": 208,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The same hop rhythm continues across the second half of the catwalk. The final arc carries the route down to flat ground after the shelf ends.",
+          "signal": "repeats",
+          "fromCol": 177,
+          "toCol": 207,
+          "confidence": "high",
+          "evidence": "Similar sprint path arcs over the one-way shelf, with takeoffs near cols 183 and 194 and a landing on solid floor near col 207.",
+          "needsPlay": false
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "fromCol": 208,
+      "toCol": 247,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The isolated overhead block is the last visible interaction on the approach to the goal. The sprint route passes beneath it and continues on a straight floor through the section boundary.",
+          "signal": "noDecision",
+          "fromCol": 208,
+          "toCol": 247,
+          "confidence": "high",
+          "evidence": "A lone ? block at col 210 above an uninterrupted flat sprint path and solid floor.",
+          "needsPlay": false
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "fromCol": 247,
+      "toCol": 292,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The empty runway from the preceding section continues almost all the way to the goal, leaving the finish with no new terrain or hazard to read.",
+          "signal": "cadence",
+          "fromCol": 247,
+          "toCol": 288,
+          "confidence": "high",
+          "evidence": "Flat sprint path on solid floor throughout the final approach to the goal flag at col 288.",
+          "needsPlay": false
+        }
+      ]
+    }
+  ]
+}

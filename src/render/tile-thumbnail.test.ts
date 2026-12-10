@@ -41,7 +41,11 @@ describe('the tile thumbnail', () => {
       .filter((path) => !path.endsWith('.test.ts'))
       .filter((path) => /\bnew WorldPainter\(/.test(readFileSync(path, 'utf8')))
       .map((path) => path.slice(SRC_DIR.length))
-    expect(painters).toEqual(['render/renderer.ts'])
+    // The one construction site is the shared factory. The live renderer and the level map both go
+    // through it, so a second bake cannot appear without this failing.
+    expect(painters).toEqual(['render/painters.ts'])
+    expect(renderer).toMatch(/from '\.\/painters\.ts'/)
+    expect(source('level-map.ts')).toMatch(/painterForLevel\(/)
   })
 
   it('caches the hero still separately from the spawn still', () => {

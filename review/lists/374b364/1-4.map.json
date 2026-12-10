@@ -1,0 +1,162 @@
+{
+  "level": "1-4",
+  "sha": "374b364",
+  "sections": [
+    {
+      "index": 0,
+      "fromCol": 0,
+      "toCol": 32,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The opening jump makes the Echo read as a foothold. The route rises again above the Chaser-Bot, so the first chance to use the Echo as a decoy may be easy to miss.",
+          "signal": "firstChoice",
+          "fromCol": 1,
+          "toCol": 16,
+          "confidence": "medium",
+          "evidence": "The echo marker sits at the dip between two rises in the sprint path, just above the Chaser-Bot under the one-way shelf.",
+          "needsPlay": true
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "fromCol": 32,
+      "toCol": 70,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "After the first pit, the floor route becomes a long straight connector. The raised branch introduces a reward overhead, but the sprint route continues underneath it without changing course.",
+          "signal": "noDecision",
+          "fromCol": 42,
+          "toCol": 69,
+          "confidence": "high",
+          "evidence": "The sprint path stays flat on solid floor after landing. The one-way catwalk starts at column 56 and the ? block is above it at column 66.",
+          "needsPlay": false
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "fromCol": 70,
+      "toCol": 108,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The late jump toward the catwalk clears deck height near its far edge and comes down beyond it. A player trying to reach the upper route here may discover they jumped too late only after committing.",
+          "signal": "firstChoice",
+          "fromCol": 91,
+          "toCol": 102,
+          "confidence": "medium",
+          "evidence": "The sprint path rises near the end of the one-way catwalk at column 96 and lands on the solid floor past it.",
+          "needsPlay": true
+        },
+        {
+          "rank": 2,
+          "finding": "The recorded hazard death falls on open floor with little local warning on the map. Play is needed to tell whether the hazard is readable before contact.",
+          "signal": "firstChoice",
+          "fromCol": 85,
+          "toCol": 90,
+          "confidence": "low",
+          "evidence": "A filled death marker at column 87 sits over continuous solid floor, with no hazard tile around the marker.",
+          "needsPlay": true
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "fromCol": 108,
+      "toCol": 146,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The Chaser-Bot starts on a short shelf over the running lane. It may read as isolated overhead unless it drops soon enough to engage a player approaching the checkpoint.",
+          "signal": "trapped",
+          "fromCol": 139,
+          "toCol": 145,
+          "confidence": "low",
+          "evidence": "The Chaser-Bot sits on the one-way shelf at column 142 while the sprint path stays on the solid floor beneath it.",
+          "needsPlay": true
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "fromCol": 146,
+      "toCol": 177,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The checkpoint opens onto a full section of straight running. The next timing choice is at the piston just beyond the section boundary.",
+          "signal": "firstChoice",
+          "fromCol": 146,
+          "toCol": 177,
+          "confidence": "high",
+          "evidence": "The checkpoint leads to a flat sprint path on continuous solid floor all the way to the next section line.",
+          "needsPlay": false
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "fromCol": 177,
+      "toCol": 208,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "Once the piston is behind the player, the rest of the approach to the pit is straight running with no intermediate choice visible.",
+          "signal": "noDecision",
+          "fromCol": 180,
+          "toCol": 206,
+          "confidence": "high",
+          "evidence": "The sprint path stays flat on solid floor from just beyond the piston at column 178 to the pit approach.",
+          "needsPlay": false
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "fromCol": 208,
+      "toCol": 247,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The piston is followed by another long flat approach to the next gap, giving the player the same quiet run-up they just crossed.",
+          "signal": "noDecision",
+          "fromCol": 228,
+          "toCol": 246,
+          "confidence": "high",
+          "evidence": "The sprint path stays flat on solid floor between the piston at column 226 and the next pit lip.",
+          "needsPlay": false
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "fromCol": 247,
+      "toCol": 292,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The final pit repeats the earlier three-tile jump and the preceding section's sequence of landing, running on flat ground, and meeting a lone piston.",
+          "signal": "repeats",
+          "fromCol": 247,
+          "toCol": 269,
+          "confidence": "high",
+          "evidence": "The sprint path traces the same arc over the three-tile pit and returns to a flat solid lane before the piston at column 269.",
+          "needsPlay": false
+        },
+        {
+          "rank": 2,
+          "finding": "After the last piston, the finish is a straight run with no further route or timing choice visible.",
+          "signal": "noDecision",
+          "fromCol": 270,
+          "toCol": 288,
+          "confidence": "high",
+          "evidence": "Solid floor runs unbroken from the piston to the goal, and the recorded sprint path stays flat.",
+          "needsPlay": false
+        }
+      ]
+    }
+  ]
+}
