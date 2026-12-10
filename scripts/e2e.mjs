@@ -972,7 +972,7 @@ try {
   check(
     firstLoad.screen === 'tiles' &&
       JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B']) &&
-      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true]),
+      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true]),
     'a save holding only 1-1 renders 1-1 open and its successors locked on first load',
     JSON.stringify(firstLoad),
   )
@@ -1056,7 +1056,7 @@ try {
   check(
     unlockView.screen === 'tiles' &&
       JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B']) &&
-      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true]),
+      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true]),
     'the tile view shows 1-2 unlocked immediately, with no reload',
     JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
   )
@@ -1403,9 +1403,11 @@ try {
   await page.keyboard.press('p')
 
   // The tile view is the same budget: its still preview is a cached blit, so it costs the menu
-  // nothing, and it is still there after returning from a run.
+  // nothing, and it is still there after returning from a run. The settle is longer than the menu's
+  // because the window is 120 frames (~2 s at 60 Hz) and the `p` above just resumed the game: a
+  // 1.5 s wait still counts the resume stall, which measures the run rather than the tile view.
   await page.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
-  await page.waitForTimeout(1500)
+  await page.waitForTimeout(2600)
   const tileFrame = await page.evaluate(() => ({
     timings: window.__echoSkyRun.frameTimings(),
     preview: window.__echoSkyRun.preview(),
@@ -2688,7 +2690,8 @@ try {
     'the secret level ships a module, so the map draws it as an open level, not NOT BUILT YET',
     JSON.stringify(secretLines),
   )
-  // Focus starts on 1-1; 1-S is the fifth node, four steps along the order.
+  // Focus starts on 1-1; 1-S is the SIXTH node now that 1-B sits after 1-4, so five steps.
+  await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
@@ -3027,6 +3030,41 @@ try {
   })
   check(run1S.won, 'level 1-S is cleared', JSON.stringify(run1S))
   check(run1S.echoesPlaced === 2, 'level 1-S clears with two Echoes, one per gap', JSON.stringify(run1S))
+
+  // ---- clearing 1-4 continues into the Baron's arena ------------------------------------------
+  // The path's last level hands over to the Clockwork Baron. Driven through the real autopilot and
+  // the real CONTINUE row, not by booting 1-B directly: the transition is the thing under test.
+  await page.goto(`${URL}?level=1-4`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const run14 = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    let echoUsed = false
+    for (let i = 0; i < 6000; i++) {
+      const d = game.autopilot(null, echoUsed)
+      echoUsed = d.echoUsed
+      const next = game.step({
+        left: d.left,
+        right: d.right,
+        jump: d.jump,
+        jumpPressed: d.jumpPressed,
+        sprint: true,
+        echoPressed: d.echoPressed,
+      })
+      if (next.goalReached) return { won: true, frames: i + 1 }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1 }
+    }
+    return { won: false, timedOut: true }
+  })
+  check(run14.won, 'level 1-4 is cleared', JSON.stringify(run14))
+  await page.keyboard.press('Space')
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const arena = await page.evaluate(() => ({
+    level: window.__echoSkyRun.debug().fields.level,
+    boss: window.__echoSkyRun.boss(),
+  }))
+  check(arena.level === '1-B', 'clearing 1-4 continues into the Baron arena', JSON.stringify(arena))
+  check(arena.boss !== null, 'the arena boots a live boss on the way in', JSON.stringify(arena))
 
   // ---- 1-B is the last built level of world 1: its results screen carries the world-complete block ----
   // The positive side of the world-completion moment, read off the real panel in a real browser. Load
