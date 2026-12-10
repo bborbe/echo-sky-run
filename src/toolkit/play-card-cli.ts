@@ -68,6 +68,9 @@ const recordedAt = new Date().toISOString()
 // ---- verdict mode: record what the operator answered, then stop. ------------------------------
 
 const verdict = arg('verdict')
+if (process.argv.includes('--verdict') && verdict === undefined) {
+  fail('--verdict needs the operator\'s words — an empty flag would post a card instead of recording one')
+}
 if (verdict !== undefined) {
   const sha = resolveSha(arg('sha'))
   const dir = join(outDir, sha.slice(0, 7))
@@ -124,8 +127,8 @@ if (reviewPath === null) {
     detail: `no ranked list for ${level} at or before ${sha.slice(0, 7)} — run the perception review and check the list in under review/lists/<sha>/`,
   }
 } else {
-  const parsed: unknown = JSON.parse(readFileSync(reviewPath, 'utf8'))
-  const problems = rankedListProblems(parsed, level)
+  const parsed: unknown = readJson(reviewPath)
+  const problems = parsed === undefined ? [`${reviewPath} is not JSON`] : rankedListProblems(parsed, level)
   const strong = timelineFor(level)
   if (problems.length === 0 && strong !== null) {
     problems.push(...validateReview(parsed, strong))
@@ -219,7 +222,8 @@ process.stdout.write(body)
 
 async function deployedCommit(url: string): Promise<string | null> {
   try {
-    const response = await fetch(url, { redirect: 'follow' })
+    // Bounded: a hung Pages response must fail the gate, not hang the round.
+    const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(20_000) })
     if (!response.ok) return null
     const html = await response.text()
     const found = /<meta\s+name="commit"\s+content="([0-9a-f]{40})"/.exec(html)
@@ -249,7 +253,7 @@ function resolveReview(explicit: string | undefined, levelId: string, cardSha: s
     for (const entry of readdirSync(root)) {
       const path = join(root, entry, `${levelId}.json`)
       if (!existsSync(path)) continue
-      const listed = (JSON.parse(readFileSync(path, 'utf8')) as { sha?: string }).sha ?? ''
+      const listed = listedSha(path)
       const full = listed === '' ? null : tryRevParse(listed)
       if (full === null) continue
       if (full !== cardSha && !isAncestor(full, cardSha)) continue
@@ -259,6 +263,15 @@ function resolveReview(explicit: string | undefined, levelId: string, cardSha: s
   if (candidates.length === 0) return null
   candidates.sort((a, b) => a.distance - b.distance)
   return candidates[0]!.path
+}
+
+/** The build a ranked list names, or `''` when the file will not parse — a broken list is skipped, not a crash. */
+function listedSha(path: string): string {
+  try {
+    return (JSON.parse(readFileSync(path, 'utf8')) as { sha?: string }).sha ?? ''
+  } catch {
+    return ''
+  }
 }
 
 function commitsBetween(ancestor: string, descendant: string): number {
@@ -278,11 +291,20 @@ function tryRevParse(ref: string): string | null {
   }
 }
 
+/** A JSON file's contents, or `undefined` when it will not parse — a broken file is a refusal, not a crash. */
+function readJson(path: string): unknown {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as unknown
+  } catch {
+    return undefined
+  }
+}
+
 /** The build's own section timeline, when the generated artifacts are present. */
 function timelineFor(levelId: string): ReviewTimeline | null {
   const path = resolve('artifacts/sections', `${levelId}-timeline.json`)
   if (!existsSync(path)) return null
-  const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
+  const parsed = readJson(path)
   if (typeof parsed !== 'object' || parsed === null || !Array.isArray((parsed as ReviewTimeline).sections)) {
     return null
   }
