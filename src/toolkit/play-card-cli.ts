@@ -220,8 +220,11 @@ writeFileSync(cardPath, body)
 
 console.log(`play-card: posted ${level} @ ${sha.slice(0, 7)}`)
 for (const key of ['rubric', 'review', 'lock'] as const) console.log(`  ✓ ${key.padEnd(6)} ${input[key].detail}`)
-console.log(`  ✓ link   ${buildUrl} reports ${deployedSha}`)
-console.log(`  card     ${cardPath}`)console.log('')
+console.log(
+  `  ✓ link   ${buildUrl} reports ${deployedSha}${deployedSha === sha ? '' : ` (contains ${sha.slice(0, 7)})`}`,
+)
+console.log(`  card     ${cardPath}`)
+console.log('')
 process.stdout.write(body)
 
 async function deployedCommit(url: string): Promise<string | null> {
