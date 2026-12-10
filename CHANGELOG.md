@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the overworld map is per-world. `map.ts` gains a `MapArea` — a world's path, the nodes it draws, the spots they sit on and the trail that joins them — with `WORLD1_AREA` and `WORLD2_AREA` listed in `MAP_AREAS`. World 2's nodes are 2-1 to 2-4, drawn `NOT BUILT YET` until each level module lands, and `nextLevelId` now walks the area that holds the level, so clearing 2-1 unlocks 2-2 exactly as clearing 1-1 unlocks 1-2. `mapNodes`, `layoutMap` and `builtPathLevels` take the area as an optional last parameter defaulting to world 1, so every existing caller and test draws the map it always did.
+
 ## v0.15.0
 
 - fix: the play card no longer names the live commit when the deployed build has moved past the round's verified build. Pages rebuilds root from master's head, so a printed commit is stale by the next merge — the first card named one that had already been replaced. The card now states the property the gate actually checked: the page plays master's live build, and that build contains the round's verified build.
