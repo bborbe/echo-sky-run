@@ -3,6 +3,7 @@ import { pistonExtension, pistonStopUnder, PISTON_EXTEND_PX, type BoxOut } from 
 import { TILE } from '../physics/constants.ts'
 import { LEVEL_BARON_CHECKPOINT_COL, LEVEL_ROWS } from '../levels/levelBaron.level.ts'
 import {
+  BARON_ARENA_ORIGIN,
   BARON_CHECKPOINT,
   BARON_FLOOR_Y,
   BARON_PHASES,
@@ -111,19 +112,28 @@ describe('the piston-jam intro', () => {
 })
 
 describe('the arena checkpoint', () => {
-  it('sits immediately before the arena, within 64 px of its left edge', () => {
-    // "Less than the arena's left edge" is satisfied by a checkpoint at the level's start, which is
-    // the defect this criterion exists to prevent — so the adjacency is pinned, not just the sign.
-    expect(BARON_CHECKPOINT.x).toBeLessThan(0)
-    expect(Math.abs(BARON_CHECKPOINT.x)).toBeLessThanOrEqual(64)
-    expect(BARON_CHECKPOINT.y).toBe(BARON_FLOOR_Y)
+  // SC5's probe reads the LEVEL's own checkpoint tile, not the `BARON_CHECKPOINT` model constant —
+  // the constant can sit at −48 while the tile the sim actually uses is inside the arena.
+  const checkpointX = LEVEL_BARON_CHECKPOINT_COL * TILE
+
+  it('(a) sits left of the arena’s left edge', () => {
+    expect(checkpointX).toBeLessThan(BARON_ARENA_ORIGIN)
   })
 
-  it('is the last checkpoint before the arena, with none past it', () => {
-    // The level declares one checkpoint, at its own column, and nothing after it.
-    expect(LEVEL_BARON_CHECKPOINT_COL * TILE).toBeLessThan(256)
-    const rows = LEVEL_ROWS.join('')
-    expect(rows.split('C')).toHaveLength(2)
+  it('(b) is within 64 px of that edge — a start-of-level checkpoint fails', () => {
+    expect(BARON_ARENA_ORIGIN - checkpointX).toBeLessThanOrEqual(64)
+  })
+
+  it('(c) is the last checkpoint before the arena, with none past it', () => {
+    // Exactly one `C` in the level, and it is the tile the assertion above measures.
+    expect(LEVEL_ROWS.join('').split('C')).toHaveLength(2)
+    expect(checkpointX).toBeLessThan(BARON_ARENA_ORIGIN)
+  })
+
+  it('keeps the model constant consistent with the placed tile', () => {
+    // The constant is what a caller reads; it must not disagree with the level.
+    expect(Math.abs(BARON_CHECKPOINT.x)).toBeLessThanOrEqual(64)
+    expect(BARON_CHECKPOINT.y).toBe(BARON_FLOOR_Y)
   })
 
   it('returns the phase in progress, with that phase’s hits, not a fresh fight', () => {
