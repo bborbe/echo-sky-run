@@ -2671,8 +2671,8 @@ try {
     JSON.stringify({ before: beforePress.writes, after: afterPress.writes }),
   )
 
-  // An unlocked level with no module reads NOT BUILT YET, and confirming it is a no-op.
-  // 1-S, not 1-4: 1-4 ships a level module now, so the only unbuilt node is the secret level.
+  // The secret level ships a module now: an unlocked 1-S draws as an open level, and confirming it
+  // starts the level from the map — the destination the secret switch's unlock leads to.
   await page.evaluate(() =>
     localStorage.setItem(
       'echo-sky-run.v1',
@@ -2682,11 +2682,11 @@ try {
   await page.goto(MAP_URL, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-S ')))
-  const unbuiltLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  const secretLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(
-    unbuiltLines.includes('1-S NOT BUILT YET'),
-    'an unlocked level with no module reads NOT BUILT YET',
-    JSON.stringify(unbuiltLines),
+    !secretLines.includes('1-S NOT BUILT YET') && secretLines.includes('1-S ◇◇◇ · --'),
+    'the secret level ships a module, so the map draws it as an open level, not NOT BUILT YET',
+    JSON.stringify(secretLines),
   )
   // Focus starts on 1-1; 1-S is the fifth node, four steps along the order.
   await page.keyboard.press('ArrowRight')
@@ -2694,9 +2694,10 @@ try {
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 3000 }).catch(() => {})
   check(
-    (await page.evaluate(() => window.__echoSkyRun.screen())) === 'tiles',
-    'an unbuilt node is a no-op',
+    (await page.evaluate(() => window.__echoSkyRun.screen())) === 'level',
+    'confirming the unlocked 1-S node starts the secret level from the map',
   )
 
   // ---- level 1-2, driven deterministically ------------------------------------------------
@@ -2985,6 +2986,47 @@ try {
   check(run13.won, 'level 1-3 is cleared', JSON.stringify(run13))
   check(run13.rodeFrames > 60, 'level 1-3 is cleared by riding the windmill, hands off', JSON.stringify(run13))
   check(run13.echoesPlaced === 3, 'level 1-3 clears with three Echoes: the first lift, the bridge, the mill', JSON.stringify(run13))
+
+  // ---- level 1-S, the secret vault, driven deterministically ----------------------------------
+  // Two Echo gaps, thirteen tiles each, past a sprint jump's reach: the level is a chain of Echo
+  // bridges. The driver holds the sprint and offers the sprint placements in order, exactly as
+  // `runAutopilot`, at the x values `LEVEL_1_S_ECHO_PLACEMENTS.sprint` carries.
+  await page.goto(`${URL}?level=1-S`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const run1S = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    let previousEchoes = game.state().echoes
+    let echoesPlaced = 0
+    let echoUsed = false
+    const ECHO_XS = [65 * 16, 155 * 16]
+    let placement = 0
+    for (let i = 0; i < 4000; i++) {
+      const echoAt = placement < ECHO_XS.length ? ECHO_XS[placement] : null
+      const d = game.autopilot(echoAt, echoUsed)
+      if (d.echoReason === 'spot' && echoAt !== null) {
+        placement += 1
+        echoUsed = placement >= ECHO_XS.length
+      } else {
+        echoUsed = d.echoUsed
+      }
+      const next = game.step({
+        left: d.left,
+        right: d.right,
+        jump: d.jump,
+        jumpPressed: d.jumpPressed,
+        sprint: true,
+        echoPressed: d.echoPressed,
+      })
+      if (next.echoes > previousEchoes) echoesPlaced += 1
+      previousEchoes = next.echoes
+      if (next.goalReached) return { won: true, frames: i + 1, echoesPlaced, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true }
+  })
+  check(run1S.won, 'level 1-S is cleared', JSON.stringify(run1S))
+  check(run1S.echoesPlaced === 2, 'level 1-S clears with two Echoes, one per gap', JSON.stringify(run1S))
 
   // ---- 1-4 is the last built level of world 1: its results screen carries the world-complete block ----
   // The positive side of the world-completion moment, read off the real panel in a real browser. Load

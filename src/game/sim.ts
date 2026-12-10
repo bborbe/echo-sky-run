@@ -100,6 +100,18 @@ export interface SimRules {
    * world 1 level and every golden replay keeps the static Echo.
    */
   readonly momentumEcho?: boolean
+  /**
+   * How many Echoes may exist at once. Absent leaves the shipped behaviour (no cap: a placement is
+   * refused only by the air charge). A placement past this cap evicts the oldest live Echo — the Echo
+   * Goggles' rule, the secret level's reward. Distinct from `oneEcho`, which refuses outright.
+   */
+  readonly echoBudget?: number
+  /**
+   * The Echo lifetime in frames, independent of the assists. Absent falls back to `echoLifeFor`, so
+   * every level keeps the shipped 240 f and the 360 f lifetime assist. The Echo Goggles set this to
+   * 360 for their level only, which is what scopes the longer Echo to the secret level.
+   */
+  readonly echoLifeF?: number
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */
@@ -799,9 +811,10 @@ export function stepSim(sim: SimState, input: SimInput): void {
       sim.field,
       playerBox(sim.player),
       map,
-      echoLifeFor(sim.assists.longEcho),
+      sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho),
       sim.rules.oneEcho === true,
       sim.rules.momentumEcho === true ? sim.player.vx : null,
+      sim.rules.echoBudget ?? Infinity,
     )
   }
 

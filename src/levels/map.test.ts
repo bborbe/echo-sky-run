@@ -56,27 +56,25 @@ describe('the overworld map', () => {
     ])
   })
 
-  it('shows a newly unlocked level as playable, and an unbuilt one as a placeholder', () => {
-    // 1-3 ships a level module, so unlocking it makes it playable; 1-S has no module yet. 1-S is
-    // held here too, but has no module, so it reads as a placeholder rather than a lock.
+  it('shows every unlocked level as playable, now that the secret level ships a module too', () => {
+    // 1-3 and 1-S both ship a level module, so unlocking either makes it playable.
     const nodes = mapNodes((id) => isUnlocked(saveWith(['1-1', '1-2', '1-3', '1-S']), id))
     expect(nodes.find((n) => n.id === '1-2')?.state).toBe('open')
     expect(nodes.find((n) => n.id === '1-3')?.state).toBe('open')
     expect(nodes.find((n) => n.id === '1-4')?.state).toBe('locked')
-    expect(nodes.find((n) => n.id === '1-S')?.state).toBe('unbuilt')
+    expect(nodes.find((n) => n.id === '1-S')?.state).toBe('open')
   })
 
   it('never opens a node whose level module does not exist', () => {
-    // Even a save that lists every node leaves the unbuilt ones unstartable.
-    const nodes = mapNodes((id) => isUnlocked(saveWith(MAP_NODE_IDS), id))
-    expect(nodes.find((n) => n.id === '1-1')?.state).toBe('open')
-    expect(nodes.find((n) => n.id === '1-2')?.state).toBe('open')
-    expect(nodes.find((n) => n.id === '1-3')?.state).toBe('open')
-    expect(nodes.find((n) => n.id === '1-4')?.state).toBe('open')
+    // Every shipped node has a module now, so drive the unbuilt state through the predicate: a save
+    // that lists every node still leaves an unbuilt one unstartable.
+    const nodes = mapNodes((id) => isUnlocked(saveWith(MAP_NODE_IDS), id), () => false)
+    expect(nodes.find((n) => n.id === '1-1')?.state).toBe('unbuilt')
     expect(nodes.find((n) => n.id === '1-S')?.state).toBe('unbuilt')
+    expect(canActivate(mapItems(nodes).find((item) => item.level === '1-S'))).toBe(false)
   })
 
-  it('refuses activation of a locked and of an unbuilt node, and allows an open one', () => {
+  it('refuses activation of a locked node, and allows an open one', () => {
     const nodes = mapNodes((id) => isUnlocked(saveWith(['1-1', '1-2', '1-3', '1-S']), id))
     const items = mapItems(nodes)
     const byId = (id: string) => items.find((item) => item.level === id)
@@ -84,7 +82,7 @@ describe('the overworld map', () => {
     expect(canActivate(byId('1-2'))).toBe(true) // built and unlocked
     expect(canActivate(byId('1-3'))).toBe(true) // built and unlocked
     expect(canActivate(byId('1-4'))).toBe(false) // locked
-    expect(canActivate(byId('1-S'))).toBe(false) // held but unbuilt
+    expect(canActivate(byId('1-S'))).toBe(true) // built and unlocked by the secret switch
   })
 
   it('labels a locked node and an unbuilt node differently', () => {
@@ -94,7 +92,9 @@ describe('the overworld map', () => {
     expect(mapLabel(byId('1-2'))).toBe('')
     expect(mapLabel(byId('1-3'))).toBe('')
     expect(mapLabel(byId('1-4'))).toBe('LOCKED')
-    expect(mapLabel(byId('1-S'))).toBe('NOT BUILT YET')
+    expect(mapLabel(byId('1-S'))).toBe('')
+    // No shipped node is unbuilt now, so the placeholder label is driven through the predicate.
+    expect(mapLabel(mapNodes(() => true, () => false).find((n) => n.id === '1-S')!)).toBe('NOT BUILT YET')
   })
 
   it('knows which path levels are actually built', () => {
@@ -224,11 +224,12 @@ describe('the map against two seeded saves', () => {
     ])
   })
 
-  it('draws a locked node and an unbuilt node with their own reasons, not a time', () => {
+  it('draws a locked node and an open node with their own reasons, not a time', () => {
     const save = { ...STATE_A, unlockedLevels: ['1-1', '1-2', '1-3', '1-S'] }
     const layout = layoutFor(save)
     expect(layout.nodes.find((n) => n.id === '1-3')?.meta).toBe('◇◇◇ · --')
-    expect(layout.nodes.find((n) => n.id === '1-S')?.meta).toBe('NOT BUILT YET')
+    // 1-S ships a module now, so it reads as an open level with no time rather than a placeholder.
+    expect(layout.nodes.find((n) => n.id === '1-S')?.meta).toBe('◇◇◇ · --')
     expect(layout.nodes.find((n) => n.id === '1-4')?.meta).toBe('LOCKED')
   })
 
@@ -369,7 +370,7 @@ function stepOntoSecretSwitch() {
 }
 
 describe('the secret switch unlocks the secret level', () => {
-  it('unlocks 1-S on contact and the unlock survives a reload as unbuilt', () => {
+  it('unlocks 1-S on contact and the unlock survives a reload as a playable level', () => {
     const { sim, frames } = stepOntoSecretSwitch()
     expect(sim.secretSwitchTouched).toBe(true)
     expect(frames).toBeLessThan(300)
@@ -385,9 +386,9 @@ describe('the secret switch unlocks the secret level', () => {
     // A fresh storage over the same data is what a reload reads.
     const reloaded = loadSave(memoryStorage(Object.fromEntries(storage.data)))
     expect(reloaded.unlockedLevels).toContain('1-S')
-    // Held, but with no level module yet, so the map draws it as a placeholder rather than a lock.
+    // Held and built, so the map draws it as playable rather than a lock or a placeholder.
     const node = mapNodes((id) => isUnlocked(reloaded, id)).find((n) => n.id === '1-S')
-    expect(node?.state).toBe('unbuilt')
+    expect(node?.state).toBe('open')
   })
 
   it('holds exactly one 1-S and skips the write when the save already has it', () => {

@@ -13,6 +13,7 @@
 import type { EchoPlan } from '../autopilot-driver.ts'
 import { LEVEL_1_1_ECHO_AT_X } from './level1-1.level.ts'
 import { LEVEL_1_3_ECHO_PLACEMENTS } from './level1-3.level.ts'
+import { LEVEL_1_S_ECHO_PLACEMENTS } from './level1-S.level.ts'
 
 /** The Echo plan the live preview runs for `levelId`. Unknown levels place no Echo. */
 export function autopilotPlanFor(levelId: string): EchoPlan {
@@ -22,6 +23,9 @@ export function autopilotPlanFor(levelId: string): EchoPlan {
     // The climb places one Echo per arc; the driver holds sprint, so the sprint list is the route.
     case '1-3':
       return LEVEL_1_3_ECHO_PLACEMENTS.sprint
+    // The vault places one Echo per gap; the driver holds sprint, so the sprint list is the route.
+    case '1-S':
+      return LEVEL_1_S_ECHO_PLACEMENTS.sprint
     default:
       return null
   }

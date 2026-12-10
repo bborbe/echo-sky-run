@@ -33,23 +33,14 @@ const LEVELS = [
 ] as const
 
 /**
- * Levels carrying a known, filed finding. Their case is `it.fails`, so the slow tier stays green
- * while the defect is open and the case fails loudly ("passed unexpectedly") the moment a fix lands
- * — which is the reminder to drop the marker, not a reason to keep it.
- *
- * Filed 2026-12-01 as [[Fix the Soft-Locks the 10,000-Session Fuzz Found in 1-2 and 1-3]]:
- *   1-2 — seeds 18760130 (frozen, f2351), 24778570 (inside-solid, f374), 41067953 (frozen, f2027),
- *         45510512 (frozen, f2006)
- *   1-3 — seed 45510512 (frozen, f2028)
- *
- * The detector is NOT weakened for them: `FROZEN_LIMIT_F`, `FROZEN_SLACK_PX` and the positive
- * control are unchanged, so the marker records the failure rather than hiding it.
+ * Every level is a plain `it`. The five findings this file once carried as `it.fails` markers
+ * (filed 2026-12-01 as [[Fix the Soft-Locks the 10,000-Session Fuzz Found in 1-2 and 1-3]]) are
+ * fixed: two were real defects (a door shutting on the player, and 1-3's side-room pit parking a
+ * player who missed the far ledge) and three were the freeze check firing on a walker that never
+ * picked the one direction that works — the check now confirms a real horizontal trap before it
+ * reports. `FROZEN_LIMIT_F`, `FROZEN_SLACK_PX` and the positive control are unchanged, so a clean
+ * run here means the same thing it always did.
  */
-const KNOWN_FINDINGS: Readonly<Record<string, readonly number[]>> = {
-  '1-2': [18760130, 24778570, 41067953, 45510512],
-  '1-3': [45510512],
-}
-
 describe('the long fuzz run', () => {
   it(
     'the detector still fires on the capped well — the control that makes a clean run mean something',
@@ -62,7 +53,6 @@ describe('the long fuzz run', () => {
   )
 
   for (const level of LEVELS) {
-    const known = KNOWN_FINDINGS[level.id] ?? []
     const run = (): void => {
       const findings = fuzzLevel(level.rows, { runs: SESSIONS })
       // The summary prints on a clean run too, so `# Progress` can quote what the run swept.
@@ -73,11 +63,6 @@ describe('the long fuzz run', () => {
         `level ${level.id}: ${SESSIONS} sessions, ${findings.length} findings — ${JSON.stringify(findings)}`,
       ).toEqual([])
     }
-    const name = `level ${level.id} survives ${SESSIONS} random-input sessions`
-    if (known.length > 0) {
-      it.fails(`${name} — known finding, seeds ${known.join(', ')}`, run, TIMEOUT_MS)
-    } else {
-      it(name, run, TIMEOUT_MS)
-    }
+    it(`level ${level.id} survives ${SESSIONS} random-input sessions`, run, TIMEOUT_MS)
   }
 })

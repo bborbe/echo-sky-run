@@ -231,9 +231,14 @@ describe('level 1-2 passes the level toolkit', () => {
     // Walk Pip clear of the plate to the near side of the door — the spot a player stands in while the
     // Echo holds the plate. Walking, not teleporting, keeps the approach on the real path; it also
     // takes him out of the plate's cell, so only the Echo presses it from here on.
-    const nearSide = LEVEL_1_2_DOOR_COL * TILE - 3 * TILE
+    const nearSide = LEVEL_1_2_DOOR_COL * TILE - 4 * TILE
     for (let f = 0; f < 120 && sim.player.x < nearSide; f++) stepSim(sim, { ...IDLE, right: true })
-    expect(sim.player.x + PLAYER_W, 'Pip is on the near side of the door').toBeLessThanOrEqual(door.x)
+    // Let the walk's momentum bleed off before the expiry window: friction carries a runner ~40 px
+    // after the input stops, and a Pip left sliding into the doorway is the one case a closing door
+    // must not shut on (it holds open while he overlaps). Settling first keeps this test on the
+    // question it asks — the door shuts on the frame the Echo expires — rather than on the slide.
+    for (let f = 0; f < 120 && (Math.abs(sim.player.vx) > 0.01 || !sim.player.grounded); f++) stepSim(sim, IDLE)
+    expect(sim.player.x + PLAYER_W, 'Pip is clear of the doorway').toBeLessThanOrEqual(door.x)
     expect(sim.player.grounded, 'Pip has landed on the ledge').toBe(true)
     expect(sim.field.echoes.length, 'the Echo is still alive').toBe(1)
     expect(door.open, 'the door is open while the Echo holds the plate').toBe(true)

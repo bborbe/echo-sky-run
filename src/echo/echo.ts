@@ -102,8 +102,14 @@ export function placeEcho(
   lifeFrames: number = ECHO_LIFE_F,
   oneAtATime = false,
   momentumVx: number | null = null,
+  maxEchoes: number = Infinity,
 ): boolean {
   if (!canPlaceEcho(field, player, map, oneAtATime)) return false
+  // The Echo Goggles' budget: a placement past the cap is accepted and evicts the oldest live Echo
+  // (FIFO), which is the game description's "2 Echoes, a third replaces the oldest". `oneAtATime` is
+  // the *refusing* cap the Echo gym uses; the two are separate rules and no level sets both. `shift`
+  // compacts in place, so this stays allocation-free like `tickEchoes`.
+  if (field.echoes.length >= maxEchoes) field.echoes.shift()
   const box = echoBoxAt(player)
   const echo: Echo = { x: box.x, y: box.y, w: ECHO_W, h: ECHO_H, life: lifeFrames, maxLife: lifeFrames }
   if (momentumVx !== null && momentumVx !== 0) echo.vx = momentumVx

@@ -36,6 +36,15 @@ export const LEVEL_ROLES: readonly LevelRole[] = [
   'secret',
 ]
 
+/**
+ * The Echo Goggles: the secret level's reward. More than one live Echo at a time, each lasting longer
+ * than the shipped 240 f. A placement past `maxEchoes` replaces the oldest.
+ */
+export interface EchoGoggles {
+  readonly maxEchoes: number
+  readonly lifeF: number
+}
+
 export interface LevelMeta {
   readonly id: string
   readonly name: string
@@ -62,6 +71,12 @@ export interface LevelMeta {
    * plays, so the golden replays stay frame-exact.
    */
   readonly echoMomentum?: boolean
+  /**
+   * The Echo Goggles this level grants — a raised Echo budget and a longer lifetime. Absent keeps
+   * every other level on the shipped one-Echo-at-a-time, 240 f rules, so the mechanic stays scoped to
+   * the level that declares it rather than leaking into 1-1 to 1-4.
+   */
+  readonly goggles?: EchoGoggles
 }
 
 export interface LevelEntry extends LevelMeta {
@@ -164,7 +179,18 @@ export interface TileGroup {
  * for the overworld by being called per frame rather than once at load.
  */
 export function tileGroups(unlocked: (levelId: string) => boolean = () => true): readonly TileGroup[] {
-  return groupBySet().map((group) => ({ set: group.set, items: tileItems(group.levels, unlocked) }))
+  // A `secret` level is reached through the overworld's secret branch, not the tile view, so it is
+  // never a tile: the tile view lists the linear path only. Without this filter the secret level would
+  // appear as a fifth tile beside 1-4, which is not how the branch is entered.
+  return groupBySet()
+    .map((group) => ({
+      set: group.set,
+      items: tileItems(
+        group.levels.filter((level) => level.role !== 'secret'),
+        unlocked,
+      ),
+    }))
+    .filter((group) => group.items.length > 0)
 }
 
 /** The index of `levelId` in `items`, or 0 when it is absent — the focus to restore on return. */

@@ -21,10 +21,21 @@ describe('simRulesFor', () => {
     expect(simRulesFor('test-echo-gym')).toEqual({})
   })
 
-  it('gives every shipped level the static Echo world 1 plays', () => {
+  it('gives every shipped level the static Echo world 1 plays, except the secret level’s goggles', () => {
     // DoD3 of the momentum task keeps the flag off on every world 1 level, and this is the code-level
     // half of that check: the greps prove no level *declares* it, this proves none is *wired* with it.
-    for (const level of LEVEL_CATALOGUE) expect(simRulesFor(level.id)).toEqual({})
+    // 1-S is the one deliberate exception: it declares the Echo Goggles, and this proves that rule is
+    // scoped to it rather than leaking into the linear levels.
+    for (const level of LEVEL_CATALOGUE) {
+      if (level.goggles !== undefined) {
+        expect(simRulesFor(level.id), level.id).toEqual({
+          echoBudget: level.goggles.maxEchoes,
+          echoLifeF: level.goggles.lifeF,
+        })
+      } else {
+        expect(simRulesFor(level.id), level.id).toEqual({})
+      }
+    }
   })
 
   it('gives an unknown id no rules', () => {
