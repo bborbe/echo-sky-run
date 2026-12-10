@@ -18,4 +18,13 @@ export const LEVEL_1_3_REPLAY = {
     score: 0,
     deaths: 0,
   },
+  /** The frame each declared section bound was crossed at — the per-section checkpoints. */
+  sections: [
+    { index: 0, bound: 464, frame: 217 },
+    { index: 1, bound: 928, frame: 451 },
+    { index: 2, bound: 1504, frame: 746 },
+    { index: 3, bound: 1984, frame: 933 },
+    { index: 4, bound: 2448, frame: 1135 },
+    { index: 5, bound: 2784, frame: 1470 },
+  ],
 } as const

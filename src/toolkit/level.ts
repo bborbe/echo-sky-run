@@ -57,6 +57,12 @@ export interface LevelToolkitProfile {
    * the run's speed is consumed in order, so a vertical lift can place one Echo on each arc.
    */
   readonly echoPlacements?: EchoPlacements
+  /**
+   * Where the level's sections end, in x pixels — the same bounds the results screen splits at. When
+   * present, a golden replay records the frame each bound was crossed at, so a divergence is
+   * reported against the section it happened in rather than only against the level's final frame.
+   */
+  readonly sectionBounds?: readonly number[]
 }
 
 /** Pip's hitbox height for a power tier. */

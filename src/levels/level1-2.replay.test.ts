@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { createSim, stepSim } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { LEVEL_1_2_PROFILE } from './level1-2.route.ts'
+import { LEVEL_1_2_SECTION_BOUNDS } from './level1-2.level.ts'
 import { LEVEL_1_2_REPLAY } from './level1-2.replay.ts'
 import { enemyFreeRows, recordLevelRun } from './record.ts'
 import { decodeInputs } from './replay-format.ts'
+import { replayLocked } from './replay-lock.ts'
 
 /** The same enemy-free map the recorder and the level's own tests use. */
 const MAP = parseLevel(enemyFreeRows(LEVEL_1_2_PROFILE.rows))
@@ -73,5 +75,22 @@ describe('golden replay of level 1-2', () => {
     // The recorder plays the autopilot's own stream on the enemy-free map and re-derives the finish
     // through `recordRun`, so this compares the fixture with a fresh recording of the same level.
     expect(recordLevelRun(LEVEL_1_2_PROFILE)).toEqual(LEVEL_1_2_REPLAY)
+  })
+
+  it('crosses every declared section bound on the recorded frame — the per-section lock', () => {
+    // The section checkpoints are what let a divergence name the section it happened in rather than
+    // only the level. Asserted per section, never as one array, so a failure names the section.
+    const lock = replayLocked(
+      MAP,
+      decodeInputs(LEVEL_1_2_REPLAY.inputs),
+      LEVEL_1_2_SECTION_BOUNDS,
+    )
+    for (const section of lock.sections) {
+      const recorded = LEVEL_1_2_REPLAY.sections[section.index]
+      expect(
+        section.frame,
+        `section ${section.index} (x ≥ ${section.bound}) crossed at frame ${String(section.frame)}, recorded ${String(recorded?.frame)}`,
+      ).toBe(recorded?.frame)
+    }
   })
 })
