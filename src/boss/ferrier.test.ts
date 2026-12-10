@@ -100,6 +100,29 @@ describe('the measured telegraph', () => {
     expect(ids.size).toBeGreaterThanOrEqual(3)
   })
 
+  it('changes the wind-up pose selector on the telegraph-start frame', () => {
+    // SC4's pose clause, read where the renderer reads it: `state.telegraph` is the pose selector, and
+    // it must be null before the windup, the attack's own id for exactly the windup, and null again
+    // once the hitbox goes live. A synthetic event that never touched the pose would fail this.
+    const state = createFerrierState()
+    expect(state.telegraph).toBeNull()
+    let seen: string | null = null
+    let poseFrames = 0
+    for (let i = 0; i < 400 && state.eventCount === 0; i += 1) {
+      stepFerrier(state)
+      if (state.telegraph !== null) {
+        if (seen === null) seen = state.telegraph
+        expect(state.telegraph, `frame ${state.frames} switched pose mid-windup`).toBe(seen)
+        poseFrames += 1
+      }
+    }
+    const event = ferrierAttackEvents(state)[0]
+    expect(seen).toBe(event.id)
+    // The pose was up for exactly the declared windup, and came down on the hitbox frame.
+    expect(poseFrames).toBe(event.hitboxActive - event.telegraphStart)
+    expect(state.telegraph).toBeNull()
+  })
+
   it('leaves the windup window safe: no hazard exists while a telegraph is up', () => {
     const state = createFerrierState()
     const field = createFerrierHazardField()

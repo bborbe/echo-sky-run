@@ -81,6 +81,7 @@ import {
   SIGN_KEYS,
 } from './props.ts'
 import { GROUND_FILL, GROUND_TOP, TILE_KEYS, tileMask } from './tiles.ts'
+import { DRIFT_POST, FERRIER_BELL, FERRIER_HATCH, FERRIER_HULL, WORLD2_KEYS } from './world2.ts'
 
 /**
  * What the spec § 9 outline rule applies to. Characters and props get the 1 px sepia outline;
@@ -198,6 +199,13 @@ const DRAWN: readonly Animation[] = [
   { name: 'relic-coin-3', kind: 'prop', keys: RELIC_COIN_KEYS, frames: [RELIC_COIN_3], moves: false },
   { name: 'map-node', kind: 'prop', keys: MAP_NODE_KEYS, frames: [MAP_NODE], moves: false },
   { name: 'map-node-current', kind: 'prop', keys: MAP_NODE_KEYS, frames: [MAP_NODE_CURRENT], moves: false },
+
+  // World 2's Ferrier and the Drift Relay's marker (spec § 4). Held poses: the hull is drawn at the
+  // station the fight puts it at, and the hatch and bell are the phase-2 and phase-3 weak points.
+  { name: 'ferrier-hull', kind: 'prop', keys: WORLD2_KEYS, frames: [FERRIER_HULL], moves: false },
+  { name: 'ferrier-hatch', kind: 'prop', keys: WORLD2_KEYS, frames: [FERRIER_HATCH], moves: false },
+  { name: 'ferrier-bell', kind: 'prop', keys: WORLD2_KEYS, frames: [FERRIER_BELL], moves: false },
+  { name: 'setpiece-drift-post', kind: 'prop', keys: WORLD2_KEYS, frames: [DRIFT_POST], moves: false },
 ]
 
 /** One animation by name. Throws on a typo, so the renderer cannot silently draw nothing. */
