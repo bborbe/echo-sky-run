@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the Ferrier, World 2's boss, lands with its arena, its instrumentation and its no-damage autopilot. `src/boss/ferrier.ts` is the phase table (three phases, two hits each) plus the machine that reads it: four attacks (`gust-sweep` 24 f, `cargo-drop` 30 f, `chain-haul` 36 f, `bell-toll` 18 f) whose windups are all at or above the 18 f floor, and a fixed-capacity log recording each attack's `telegraph-start` and `hitbox-active` frames, so a test measures the telegraph the fight actually played rather than the constant it declares. Every phase refuses a hit the momentum Echo did not produce — `ferrierHasMovingEcho` requires a live Echo at `|vx| >= RUN_MAX`, which world 1's static Echo can never satisfy — so the fight is a momentum exam by construction. `src/levels/level2-boss.level.ts` is `2-B` "The Ferrier's Berth": two 208 px decks, one 400 px open-sky pit, the hull working two stations and swapping after every hit so each crossing buys one hit. `BossHook` now takes `BossEcho` (box plus optional `vx`) and `LevelMeta` gains `bossId`, defaulting to the Baron so no world 1 level changed. `ferrier.autopilot.test.ts` drives the real `stepSim`: three phases, 6 hits, **`damageTaken === 0`**, deterministic, and with the momentum rule off the same player cannot land a single hit.
+
 ## v0.16.0
 
 - test: the two windows that were proven by predicate and constant now have driven runs through the real `stepSim`. `loses no boss hp with the Echo key masked, for the full 1800-frame window` drives the autopilot with `echoPressed` forced false and asserts `hitsLanded` stays 0; `takes no damage through the phase-2 intro, driven with a passive player` reaches phase 2, stands still through the intro stage and asserts `damageTaken === 0`. Both replace a structural check that could not fail — the weak-point predicate and `baronIntroHazardCount() === 0`.
