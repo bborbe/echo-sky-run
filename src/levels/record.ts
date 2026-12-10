@@ -13,6 +13,7 @@ import {
 import { runAutopilot } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import { decodeInputs, encodeInputs } from './replay-format.ts'
+import { replayLocked } from './replay-lock.ts'
 
 /** The state a recorded run finished in — every field a physics change would move. */
 export interface RecordedFinish {
@@ -22,6 +23,20 @@ export interface RecordedFinish {
   readonly vy: number
   readonly score: number
   readonly deaths: number
+}
+
+/**
+ * Where a recorded run crossed one of the level's declared section bounds. It is the per-section
+ * checkpoint the lock check reads: a divergence is reported against the section it happened in,
+ * rather than only against the level's final frame.
+ */
+export interface RecordedSection {
+  /** Index into the level's `sectionBounds`. */
+  readonly index: number
+  /** The x pixel this section ends at. */
+  readonly bound: number
+  /** The frame the player first reached `bound`, or `null` when the run never did. */
+  readonly frame: number | null
 }
 
 /**
@@ -36,6 +51,11 @@ export interface RecordedRun {
   readonly frames: number
   /** The exact state on the frame the flag was touched. */
   readonly finish: RecordedFinish
+  /**
+   * The frame each declared section bound was crossed at, in bound order. Omitted when the level
+   * declares no `sectionBounds`, so a fixture without them keeps its existing shape.
+   */
+  readonly sections?: readonly RecordedSection[]
 }
 
 /**
@@ -45,20 +65,17 @@ export interface RecordedRun {
  * is the property that makes it a recorder rather than a copy — a run it cannot reproduce is a run
  * the simulation no longer plays, which is exactly what the golden replay exists to catch.
  */
-export function recordRun(map: TileMap, inputs: readonly SimInput[]): RecordedRun {
-  const sim = createSim(map)
-  for (const input of inputs) stepSim(sim, input)
+export function recordRun(
+  map: TileMap,
+  inputs: readonly SimInput[],
+  sectionBounds: readonly number[] = [],
+): RecordedRun {
+  const lock = replayLocked(map, inputs, sectionBounds)
   return {
     inputs: encodeInputs(inputs),
-    frames: sim.frames,
-    finish: {
-      x: sim.player.x,
-      y: sim.player.y,
-      vx: sim.player.vx,
-      vy: sim.player.vy,
-      score: sim.score,
-      deaths: sim.deaths,
-    },
+    frames: lock.frames,
+    finish: lock.finish,
+    ...(sectionBounds.length > 0 ? { sections: lock.sections } : {}),
   }
 }
 
@@ -96,7 +113,7 @@ export function recordLevelRun(profile: LevelToolkitProfile): RecordedRun {
   if (!run.won || run.deaths > 0) {
     throw new Error(`level ${profile.id}: the autopilot does not clear the enemy-free map (won=${run.won}, deaths=${run.deaths})`)
   }
-  const recorded = recordRun(parseLevel(rows), inputs)
+  const recorded = recordRun(parseLevel(rows), inputs, profile.sectionBounds ?? [])
   const replay = createSim(parseLevel(rows))
   for (const input of decodeInputs(recorded.inputs)) stepSim(replay, input)
   const reproduced =

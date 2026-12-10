@@ -63,9 +63,15 @@ checkpoint makes it earned, so criterion 14 rises 3 → 5."* Do not commit yet.
 ## 4. Verify
 
 ```bash
+make lock                                                         # every golden replay, section by section; names the section on a break
 make test                                                         # unit + browser e2e; must exit 0
 make rate LEVEL=<L> BASELINE=/tmp/esr-<L>-before.json TARGET=<n> E2E=1  # E2E=1 only after make test exit 0
 ```
+
+`make lock` is the regression lock and it runs **first**: a change that breaks a section the operator
+already approved fails here, naming the section, before a round spends time on the rater. It is inside
+`make test` too, but calling it explicitly is what stops an edit to the test command from quietly
+dropping the lock out of the round's gate.
 
 The rater keeps the change only when the total did not drop, no gate fell to 0, no scored criterion went
 `n/r` (that shrinks the denominator and can hide a regression), and criterion `<n>` rose.
