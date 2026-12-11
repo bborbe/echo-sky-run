@@ -12,7 +12,7 @@ import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { echoLifeFor, placeEcho } from './echo/echo.ts'
+import { canWarp, echoLifeFor, placeEcho } from './echo/echo.ts'
 import { applyBaronHit, baronBodyBox, baronDefeated, baronPhase } from './boss/baron.ts'
 import type { BossField } from './boss/field.ts'
 import { createSim, stepSim, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
@@ -768,7 +768,17 @@ function readInput(): SimInput {
   return autopilot === null ? readKeys() : autopilot.input(sim)
 }
 
+/**
+ * The frame the Echo key went down on, or null while it is up. World 3's warp is a hold, so the sim
+ * needs the count and not just the edge; deriving it from `sim.frames` keeps it correct however many
+ * times a frame reads the keys.
+ */
+let echoDownFrame: number | null = null
+
 function readKeys(): SimInput {
+  const echoHeld = isHeld(held, settings.bindings, 'echo')
+  if (!echoHeld) echoDownFrame = null
+  else if (echoDownFrame === null) echoDownFrame = sim.frames
   return {
     left: isHeld(held, settings.bindings, 'left'),
     right: isHeld(held, settings.bindings, 'right'),
@@ -776,6 +786,7 @@ function readKeys(): SimInput {
     jumpPressed: edge.jump,
     sprint: isHeld(held, settings.bindings, 'run'),
     echoPressed: edge.echo,
+    echoHeldF: echoHeld && echoDownFrame !== null ? sim.frames - echoDownFrame + 1 : 0,
   }
 }
 
@@ -1577,6 +1588,8 @@ interface EchoSkyRunTestApi {
    * up. The browser check proves a grounded press raises it and a mid-air press does not.
    */
   refusalCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
+  /** World 3: true while a warp is available. The tether is drawn on exactly this predicate. */
+  tetherVisible(): boolean
   /**
    * The sound engine as the browser check sees it: lock state, the `?audiolog=1` trace, the volumes
    * the settings hold and the gains the audio graph holds, the bus levels read before the volume,
@@ -1858,6 +1871,11 @@ const api: EchoSkyRunTestApi = {
     const cue = renderer.refusalCue()
     return cue === null ? null : { ...cue, active: juice.refusedCue > 0 }
   },
+  /**
+   * World 3: true while a warp is available. The tether is drawn on exactly this predicate, so what
+   * the player sees and what the rule allows cannot disagree.
+   */
+  tetherVisible: () => sim.rules.warp === true && canWarp(sim.field, sim.map),
   skyAt: (y: number) => skyColourAt(y),
   audio: () => ({
     state: audio.state,
