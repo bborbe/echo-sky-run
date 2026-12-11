@@ -189,6 +189,29 @@ export function pistonBox(p: Prop, frame: number, out: BoxOut = { x: 0, y: 0, w:
   return out
 }
 
+/**
+ * Where a rod stops given the Echo platforms above it: the terrain clearance from load, narrowed by
+ * any Echo whose columns overlap the rod. The head's top meets the platform's underside, and an Echo
+ * at or below the rest top is not above it, so it cannot pull the rod down. One implementation, used
+ * by the level sim (`updatePistonStops`) and by the Baron's phase-2 intro, which teaches the same jam
+ * in a hazard-free room.
+ */
+export function pistonStopUnder(
+  p: Prop,
+  echoes: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number }[],
+  eps = 1e-9,
+): number {
+  let stop = p.clearance ?? PISTON_EXTEND_PX
+  for (let i = 0; i < echoes.length; i++) {
+    const echo = echoes[i]
+    // Only an Echo over the rod's own columns can hold it.
+    if (echo.x + echo.w <= p.x + eps || echo.x >= p.x + p.w - eps) continue
+    const travel = p.y - (echo.y + echo.h)
+    if (travel >= 0 && travel < stop) stop = travel
+  }
+  return stop
+}
+
 /** The wheel's angle in radians: atan2 with y down, so it grows clockwise on screen. */
 export function windmillAngle(p: Prop, frame: number): number {
   return (2 * Math.PI * cycle(frame, p.phase, WINDMILL_CYCLE_F)) / WINDMILL_CYCLE_F

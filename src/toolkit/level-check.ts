@@ -33,6 +33,7 @@ import {
   ONEWAY,
   parseLevel,
   PISTON,
+  PISTON_PHASE_2,
   QUESTION,
   SECRET_SWITCH,
   SIGN,
@@ -89,6 +90,7 @@ export const KNOWN_TILES: ReadonlySet<string> = new Set<string>([
   DOOR,
   LATCHED_DOOR,
   PISTON,
+  PISTON_PHASE_2,
   WINDMILL,
 ])
 

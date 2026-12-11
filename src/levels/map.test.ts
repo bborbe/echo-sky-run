@@ -49,9 +49,9 @@ function saveWith(ids: readonly string[]) {
 
 describe('the overworld map', () => {
   it('walks World 1 in play order, with the secret branch off the end of the path', () => {
-    expect(WORLD1_PATH).toEqual(['1-1', '1-2', '1-3', '1-4'])
+    expect(WORLD1_PATH).toEqual(['1-1', '1-2', '1-3', '1-4', '1-B'])
     expect(SECRET_LEVEL_ID).toBe('1-S')
-    expect(MAP_NODE_IDS).toEqual(['1-1', '1-2', '1-3', '1-4', '1-S'])
+    expect(MAP_NODE_IDS).toEqual(['1-1', '1-2', '1-3', '1-4', '1-B', '1-S'])
   })
 
   it('opens 1-1 and locks the rest, including the secret node, on a fresh save', () => {
@@ -61,6 +61,7 @@ describe('the overworld map', () => {
       ['1-2', 'locked'],
       ['1-3', 'locked'],
       ['1-4', 'locked'],
+      ['1-B', 'locked'],
       ['1-S', 'locked'],
     ])
   })
@@ -108,7 +109,7 @@ describe('the overworld map', () => {
 
   it('knows which path levels are actually built', () => {
     // 1-1 to 1-4 all ship a level module now.
-    expect(builtPathLevels()).toEqual(['1-1', '1-2', '1-3', '1-4'])
+    expect(builtPathLevels()).toEqual(['1-1', '1-2', '1-3', '1-4', '1-B'])
     expect(MAP_LEVEL_COUNT).toBeGreaterThanOrEqual(1)
   })
 
@@ -125,7 +126,8 @@ describe('the map node labels', () => {
   it('walks to the next node and stops at the end of the path', () => {
     expect(nextLevelId('1-1')).toBe('1-2')
     expect(nextLevelId('1-3')).toBe('1-4')
-    expect(nextLevelId('1-4')).toBeNull()
+    expect(nextLevelId('1-4')).toBe('1-B')
+    expect(nextLevelId('1-B')).toBeNull()
     expect(nextLevelId('9-9')).toBeNull()
     // The secret level is a branch, not a step: nothing walks onto it and it walks nowhere.
     expect(nextLevelId('1-S')).toBeNull()
@@ -163,7 +165,8 @@ describe('the level CONTINUE offers after a clear', () => {
     expect(nextLevel('1-1')).toBe('1-2')
     expect(nextLevel('1-2')).toBe('1-3')
     expect(nextLevel('1-3')).toBe('1-4')
-    expect(nextLevel('1-4')).toBeUndefined()
+    expect(nextLevel('1-4')).toBe('1-B')
+    expect(nextLevel('1-B')).toBeUndefined()
     // The secret level is a branch off 1-3, not the step after it.
     expect(nextLevel('1-S')).toBeUndefined()
     expect(nextLevel('9-9')).toBeUndefined()
@@ -181,7 +184,8 @@ describe('the level CONTINUE offers after a clear', () => {
   })
 
   it('offers nothing after the last catalogue level, whatever the save holds', () => {
-    expect(continueLevel('1-4', () => true)).toBeUndefined()
+    expect(continueLevel('1-4', () => true)).toBe('1-B')
+    expect(continueLevel('1-B', () => true)).toBeUndefined()
   })
 
   it('is never blocked on an untracked save: every level is open there', () => {
@@ -222,13 +226,14 @@ describe('the map against two seeded saves', () => {
 
   it('joins the linear path and hangs the secret branch off 1-3, never off 1-4', () => {
     const layout = layoutFor(STATE_A)
-    expect(layout.nodes.map((n) => n.id)).toEqual(['1-1', '1-2', '1-3', '1-4', '1-S'])
+    expect(layout.nodes.map((n) => n.id)).toEqual(['1-1', '1-2', '1-3', '1-4', '1-B', '1-S'])
     // An explicit list, not a length: a 1-S drawn as the continuation of 1-4 would still be one
     // connector per node, and only this list catches it.
     expect(layout.connectors.map((c) => `${c.from}>${c.to}`)).toEqual([
       '1-1>1-2',
       '1-2>1-3',
       '1-3>1-4',
+      '1-4>1-B',
       '1-3>1-S',
     ])
   })
@@ -304,10 +309,14 @@ describe('clearing a level unlocks the next one through the completion path', ()
 
 describe('the secret level is a branch, not a step of the path', () => {
   it('never unlocks 1-S through the linear completion path', () => {
-    // The end of the path has no next node, so clearing 1-4 unlocks nothing — least of all 1-S.
-    expect(nextLevelId('1-4')).toBeNull()
-    const cleared = completeLevel(freshSave(), '1-4', 42.3)
+    // The end of the path has no next node, so clearing 1-B unlocks nothing — least of all 1-S.
+    expect(nextLevelId('1-B')).toBeNull()
+    const cleared = completeLevel(freshSave(), '1-B', 42.3)
     expect(cleared.unlockedLevels).not.toContain('1-S')
+    // Clearing 1-4 walks to the arena, and still unlocks nothing on the secret branch.
+    const after14 = completeLevel(freshSave(), '1-4', 42.3)
+    expect(after14.unlockedLevels).toContain('1-B')
+    expect(after14.unlockedLevels).not.toContain('1-S')
 
     // The only linear producer near the branch is clearing 1-3, and it unlocks 1-4 alone.
     const after13 = completeLevel(freshSave(), '1-3', 12)
@@ -316,14 +325,14 @@ describe('the secret level is a branch, not a step of the path', () => {
   })
 })
 
-describe('the map lays out five nodes', () => {
+describe('the map lays out six nodes', () => {
   const BOX = { x: 0, y: 0, w: 224, h: 160 }
   const layout = layoutMap(mapNodes((id) => isUnlocked(freshSave(), id)), {}, BOX)
 
   it('gives every node its own centre and a box fully inside the map', () => {
-    expect(layout.nodes).toHaveLength(5)
+    expect(layout.nodes).toHaveLength(6)
     const centres = layout.nodes.map((n) => `${n.x + n.w / 2},${n.y + n.h / 2}`)
-    expect(new Set(centres).size).toBe(5)
+    expect(new Set(centres).size).toBe(6)
     for (const node of layout.nodes) {
       expect(node.x).toBeGreaterThanOrEqual(BOX.x)
       expect(node.y).toBeGreaterThanOrEqual(BOX.y)
@@ -474,7 +483,8 @@ describe('the world 2 map area', () => {
     expect(nextLevelId('2-3')).toBe('2-4')
     expect(nextLevelId('2-4')).toBeNull()
     // A world's path never advances another's, and the secret branch has no successor in either.
-    expect(nextLevelId('1-4')).toBeNull()
+    expect(nextLevelId('1-4')).toBe('1-B')
+    expect(nextLevelId('1-B')).toBeNull()
     expect(nextLevelId('1-S')).toBeNull()
     expect(nextLevelId('9-9')).toBeNull()
     expect(areaForLevel('2-3')?.world).toBe('2')
@@ -509,6 +519,7 @@ describe('the world 2 map area', () => {
       ['1-1', '1-2'],
       ['1-2', '1-3'],
       ['1-3', '1-4'],
+      ['1-4', '1-B'],
       ['1-3', '1-S'],
     ])
     expect(WORLD1_AREA.spots).toHaveLength(MAP_NODE_IDS.length)

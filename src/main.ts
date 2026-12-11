@@ -12,7 +12,7 @@ import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, 
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { echoLifeFor, placeEcho } from './echo/echo.ts'
-import { createSim, stepSim, type SimInput, type SimState } from './game/sim.ts'
+import { createSim, stepSim, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
@@ -1472,6 +1472,11 @@ interface EchoSkyRunTestApi {
   step(input: Partial<SimInput>): ReturnType<typeof snapshot>
   state(): ReturnType<typeof snapshot>
   /**
+   * The fight's live state, or null on a level with no boss. Every field advances with the fixed
+   * step, so a check that reads it twice and sees identical values is looking at a stalled sim.
+   */
+  boss(): BossStatus | null
+  /**
    * The level's doors in level order, so a check can assert a door's own state rather than infer it
    * from the aggregate `echo-door` cue, which is one count across every door in the level.
    */
@@ -1678,6 +1683,7 @@ const api: EchoSkyRunTestApi = {
     return snapshot()
   },
   state: snapshot,
+  boss: () => (sim.boss === null ? null : sim.boss.status()),
   doors: () =>
     sim.switches.doors.map((door) => ({
       x: door.x,

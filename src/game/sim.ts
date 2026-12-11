@@ -72,6 +72,7 @@ import {
   pistonCrushing,
   pistonDescending,
   pistonSolid,
+  pistonStopUnder,
   windmillTreadBox,
   PISTON_EXTEND_PX,
   WINDMILL_TREADS,
@@ -112,6 +113,67 @@ export interface SimRules {
    * 360 for their level only, which is what scopes the longer Echo to the secret level.
    */
   readonly echoLifeF?: number
+  /**
+   * A boss this level carries, or absent for every level without one. The sim asks the hook to
+   * advance, to report contact and to reset on a death; it knows nothing about what the boss is, so
+   * the game layer keeps no dependency on `src/boss/` and a bossless level pays nothing.
+   */
+  readonly boss?: BossHook
+}
+
+/**
+ * A boss's hook into the fixed step. Implemented by `src/boss/field.ts` over the Clockwork Baron;
+ * the sim only ever calls these three verbs, plus `status` for a reader that needs to see the fight.
+ */
+export interface BossHook {
+  /**
+   * Advance the fight one fixed step. The live Echoes are passed because a boss may read them — the
+   * Clockwork Baron's phase-2 intro holds a piston with one.
+   */
+  step(echoes: readonly Box[], props: readonly Prop[]): void
+  /** True when a live hazard is touching the player box. Also records the contact on the boss. */
+  hits(
+    px: number,
+    py: number,
+    pw: number,
+    ph: number,
+    echoes?: readonly Box[],
+    props?: readonly Prop[],
+  ): boolean
+  /** Restore the current phase after a death, without replaying the intro. */
+  respawn(): void
+  /**
+   * The player landed on the phase's weak point this frame, so the Baron takes a hit. Returns true
+   * only when damage actually landed (not while invulnerable, not from a ground-bound player), so the
+   * caller can bounce him off the boss exactly when it counted.
+   */
+  strike(
+    px: number,
+    py: number,
+    pw: number,
+    ph: number,
+    falling: boolean,
+    echoes: readonly Box[],
+    props: readonly Prop[],
+  ): boolean
+  /** A read-only view of the fight, for the debug overlay and the browser check. */
+  status(): BossStatus
+}
+
+/**
+ * What a boss reports about itself. Every field advances with the fixed step, so a reader that sees
+ * the same values twice is looking at a fight that is not running.
+ */
+export interface BossStatus {
+  /** Index into the phase table; reaches its length once the fight is won. */
+  readonly phase: number
+  readonly hp: number
+  readonly telegraph: string | null
+  readonly frames: number
+  readonly hitsLanded: number
+  readonly damageTaken: number
+  /** True while the phase-2 jam intro is still open. */
+  readonly intro: boolean
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */
@@ -225,6 +287,8 @@ export interface SimState {
    * reused array every step (the per-frame path allocates nothing); valid until the next step.
    */
   stomped: readonly Enemy[]
+  /** The level's boss, or null. Read by the step's damage path and by a death's respawn. */
+  readonly boss: BossHook | null
 }
 
 /** No stomps yet: the value before the first step. */
@@ -322,16 +386,7 @@ function updatePistonStops(sim: SimState): void {
   const echoes = sim.field.echoes
   for (const prop of sim.props.props) {
     if (prop.kind !== 'piston') continue
-    let stop = prop.clearance ?? PISTON_EXTEND_PX
-    for (let i = 0; i < echoes.length; i++) {
-      const echo = echoes[i]
-      // Only an Echo over the rod's own columns can hold it.
-      if (echo.x + echo.w <= prop.x + EPS || echo.x >= prop.x + prop.w - EPS) continue
-      // The head's top meets the platform's underside; an Echo at or below the rest top is not above.
-      const travel = prop.y - (echo.y + echo.h)
-      if (travel >= 0 && travel < stop) stop = travel
-    }
-    prop.stop = stop
+    prop.stop = pistonStopUnder(prop, echoes, EPS)
   }
 }
 
@@ -435,6 +490,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     rules,
     score: 0,
     stomped: NO_STOMPS,
+    boss: rules.boss ?? null,
   }
 }
 
@@ -451,6 +507,9 @@ export function respawnPlayer(sim: SimState): void {
   sim.nimbus.mounted = false
   sim.nimbus.peck = 0
   if (sim.nimbus.nimbus !== null) sim.nimbus.nimbus.flee = 0
+  // A boss keeps the phase the fight reached: dying in phase 2 returns three hits still to land in
+  // phase 2, and the jam intro is not replayed.
+  if (sim.boss !== null) sim.boss.respawn()
 }
 
 /** Grow or shrink Pip, keeping his feet where they are. */
@@ -875,12 +934,40 @@ export function stepSim(sim: SimState, input: SimInput): void {
     setTier(sim, 'super')
   }
 
+  // --- the boss: advance the fight, then ask whether a live hazard is touching Pip. Stepping first
+  // means a hazard that appears this frame is tested against the position he actually reached.
+  let bossHit = false
+  if (sim.boss !== null) {
+    sim.boss.step(sim.field.echoes, sim.props.props)
+    bossHit = sim.boss.hits(
+      sim.player.x,
+      sim.player.y,
+      PLAYER_W,
+      sim.player.h,
+      sim.field.echoes,
+      sim.props.props,
+    )
+    // A falling player on the weak point hurts the Baron, not himself — the bounce is the stomp's.
+    if (sim.boss.strike(
+      sim.player.x,
+      sim.player.y,
+      PLAYER_W,
+      sim.player.h,
+      sim.player.vy > 0,
+      sim.field.echoes,
+      sim.props.props,
+    )) {
+      sim.player.vy = -STOMP_BOUNCE
+      sim.player.grounded = false
+    }
+  }
+
   // --- damage: a hit while mounted throws Pip off Nimbus (no damage to Pip); otherwise Super drops
   // to Small and Small is death. Invincibility swallows both. A crushing piston joins the enemy hit on
   // this same path.
   // The invincibility assist short-circuits the whole damage path: no death, no respawn, no tier
   // drop. The hit-invincibility window below is a different thing — it is what the build shipped.
-  if (!sim.assists.invincible && sim.invuln === 0 && (events.hit || crushedByPiston(sim))) {
+  if (!sim.assists.invincible && sim.invuln === 0 && (events.hit || crushedByPiston(sim) || bossHit)) {
     if (sim.nimbus.mounted) {
       throwOff(sim.nimbus)
       sim.player.vy = -STOMP_BOUNCE

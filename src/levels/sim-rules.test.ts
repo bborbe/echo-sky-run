@@ -32,6 +32,12 @@ describe('simRulesFor', () => {
           echoBudget: level.goggles.maxEchoes,
           echoLifeF: level.goggles.lifeF,
         })
+      } else if (level.boss === true) {
+        // The arena declares a boss, so its sim gets one — a fresh hook per call, since a fight is
+        // state and a retry must start from phase 1.
+        const rules = simRulesFor(level.id)
+        expect(rules.boss, level.id).toBeDefined()
+        expect(simRulesFor(level.id).boss).not.toBe(rules.boss)
       } else {
         expect(simRulesFor(level.id), level.id).toEqual({})
       }
