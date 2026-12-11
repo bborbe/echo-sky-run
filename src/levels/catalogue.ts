@@ -143,6 +143,11 @@ export function isLastLevelOfWorld(id: string, levels: readonly LevelEntry[] = L
   if (set === undefined) return false
   const group = groupBySet(levels).find((entry) => entry.set === set)
   const linear = group?.levels.filter((level) => level.role !== 'secret') ?? []
+  // A world ends on its EXAM, not on whatever sorts last: world 2's set piece is `2-S`, which sorts
+  // after the boss `2-B`, so an id-order read made the twist level the world's finish and the exam a
+  // mid-world level — the results screen and the ending fired on the wrong levels.
+  const exam = linear.find((level) => level.role === 'exam')
+  if (exam !== undefined) return exam.id === id
   return linear.length > 0 && linear[linear.length - 1].id === id
 }
 
