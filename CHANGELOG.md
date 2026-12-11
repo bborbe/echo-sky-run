@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: world 2's first level, 2-1 "MOMENTUM HALL", and the toolkit support it needs. The level is a no-fail momentum-Echo teach room: one 13-tile gap in the upper floor, wider than a sprint jump, with a lower walkway under the whole level so a missed jump costs a walk back rather than a life, and a stair at the far left so the lower route cannot shortcut the gap. `LevelToolkitProfile` gains `survivableBeats`, and `beatsFor(profile)` returns the lethal pits `echoBeats` finds plus any beat a level declares — a wide drop with a floor under it, which static geometry cannot tell from a walkable dip. `sweepNoEcho` gains an optional `atTopPx` so a clear means standing at the far lip's own level, not walking along the tier below it. Both are additive: a profile that declares nothing and passes no `atTopPx` behaves exactly as before, which is why every world 1 golden replay and toolkit test is unchanged.
+
 ## v0.16.0
 
 - test: the two windows that were proven by predicate and constant now have driven runs through the real `stepSim`. `loses no boss hp with the Echo key masked, for the full 1800-frame window` drives the autopilot with `echoPressed` forced false and asserts `hitsLanded` stays 0; `takes no damage through the phase-2 intro, driven with a passive player` reaches phase 2, stands still through the intro stage and asserts `damageTaken === 0`. Both replace a structural check that could not fail — the weak-point predicate and `baronIntroHazardCount() === 0`.

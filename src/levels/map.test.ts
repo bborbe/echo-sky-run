@@ -459,10 +459,10 @@ describe('the world 2 map area', () => {
     }
   })
 
-  it('draws world 2 as four unbuilt nodes while no 2-n level module ships', () => {
+  it('draws 2-1 open and the rest of world 2 unbuilt, while only 2-1 has a module', () => {
     const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD2_NODE_IDS), id), undefined, WORLD2_AREA)
     expect(nodes.map((n) => [n.id, n.state])).toEqual([
-      ['2-1', 'unbuilt'],
+      ['2-1', 'open'],
       ['2-2', 'unbuilt'],
       ['2-3', 'unbuilt'],
       ['2-4', 'unbuilt'],
