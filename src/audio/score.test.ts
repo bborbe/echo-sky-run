@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import {
   BARS,
+  BOSS_BARS,
+  BOSS_LOOP_SECONDS,
   EIGHTHS_PER_BAR,
   foldTail,
   HARMONY,
@@ -8,6 +11,8 @@ import {
   loopSamples,
   MELODY,
   MUSIC_PEAK,
+  musicTrackFor,
+  renderBossMusic,
   renderMusic,
   renderPasses,
   scoreVoices,
@@ -63,5 +68,34 @@ describe('world 1 music', () => {
     const music = renderMusic(RATE)
     expect(music).toHaveLength(loopSamples(RATE))
     expect(peak(music)).toBeCloseTo(MUSIC_PEAK, 5)
+  })
+})
+
+describe('the boss theme and the track selection', () => {
+  it('selects the boss track on the Baron level and the loop everywhere else', () => {
+    expect(musicTrackFor('1-B')).toBe('boss')
+    for (const level of LEVEL_CATALOGUE) {
+      if (level.id === '1-B') continue
+      expect(musicTrackFor(level.id), level.id).toBe('world-1')
+    }
+    expect(musicTrackFor('')).toBe('world-1')
+  })
+
+  it('is its own loop, eight bars long, and audible', () => {
+    const boss = renderBossMusic(RATE)
+    expect(BOSS_BARS).toBe(8)
+    expect(boss).toHaveLength(Math.round(BOSS_LOOP_SECONDS * RATE))
+    expect(peak(boss)).toBeCloseTo(MUSIC_PEAK, 5)
+    expect(rms(boss, 0, boss.length)).toBeGreaterThanOrEqual(0.05)
+  })
+
+  it('sounds different from world 1: the two loops are not the same buffer', () => {
+    const world = renderMusic(RATE)
+    const boss = renderBossMusic(RATE)
+    expect(boss.length).not.toBe(world.length)
+    const n = Math.min(world.length, boss.length)
+    let differ = 0
+    for (let i = 0; i < n; i++) if (Math.abs(world[i] - boss[i]) > 1e-6) differ++
+    expect(differ).toBeGreaterThan(n / 2)
   })
 })

@@ -226,3 +226,102 @@ export function renderMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
   for (let i = 0; i < folded.length; i++) out[i] = folded[i] * scale
   return out
 }
+
+/** The two tracks the game can play: world 1's loop, and the Baron's own theme. */
+export const MUSIC_TRACKS = ['world-1', 'boss'] as const
+export type MusicTrack = (typeof MUSIC_TRACKS)[number]
+
+/**
+ * Which track a level plays. The Clockwork Baron's arena is the one boss level, so it gets the boss
+ * theme; every other level keeps the world-1 loop. Fed by the level id the game layer carries.
+ */
+export function musicTrackFor(levelId: string): MusicTrack {
+  return levelId === '1-B' ? 'boss' : 'world-1'
+}
+
+// --- the boss theme: "The Clocktower's Gears", 8 bars in D minor at 140 bpm, driving and metallic.
+export const BOSS_BPM = 140
+export const BOSS_BARS = 8
+export const BOSS_EIGHTH = 60 / BOSS_BPM / 2
+export const BOSS_EIGHTHS_PER_BAR = 8
+export const BOSS_LOOP_SECONDS = BOSS_BARS * BOSS_EIGHTHS_PER_BAR * BOSS_EIGHTH
+
+/** One chord per bar: Dm Dm Bb Bb Gm Gm A A. */
+const BOSS_CHORDS: readonly Chord[] = [
+  { bass: 38, tones: [62, 65, 69] },
+  { bass: 38, tones: [62, 65, 69] },
+  { bass: 46, tones: [62, 65, 70] },
+  { bass: 46, tones: [62, 65, 70] },
+  { bass: 43, tones: [62, 67, 70] },
+  { bass: 43, tones: [62, 67, 70] },
+  { bass: 45, tones: [61, 64, 69] },
+  { bass: 45, tones: [61, 64, 69] },
+]
+
+/** The brass motif: four notes per bar, at eighth offsets 0, 2, 3 and 5. */
+const BOSS_MOTIF = [0, 2, 3, 5] as const
+
+/** Every voice of the boss loop, positioned in seconds from its start. */
+export function bossScoreVoices(): Voice[] {
+  const voices: Voice[] = []
+  for (let bar = 0; bar < BOSS_BARS; bar++) {
+    const chord = BOSS_CHORDS[bar]
+    const barAt = bar * BOSS_EIGHTHS_PER_BAR * BOSS_EIGHTH
+    for (let e = 0; e < BOSS_EIGHTHS_PER_BAR; e++) {
+      const at = barAt + e * BOSS_EIGHTH
+      // A driving eighth-note bass on the root, with a fifth on the off-beats.
+      const note = e % 2 === 0 ? chord.bass : chord.bass + 7
+      voices.push({
+        wave: 'triangle',
+        at,
+        dur: BOSS_EIGHTH * 0.9,
+        freq: hz(note),
+        gain: 0.26,
+        attack: 0.004,
+        decay: 0.12,
+        sustain: 0.5,
+        release: 0.04,
+      })
+    }
+    // The kick on beats 1 and 3, the snare on 2 and 4.
+    for (const e of [0, 4]) {
+      voices.push({ wave: 'sine', at: barAt + e * BOSS_EIGHTH, dur: 0.12, freq: 120, freqEnd: 42, gain: 0.34, attack: 0.001, decay: 0.12, sustain: 0 })
+    }
+    for (const e of [2, 6]) {
+      voices.push({ wave: 'noise', at: barAt + e * BOSS_EIGHTH, dur: 0.09, freq: 0, gain: 0.16, attack: 0.001, decay: 0.09, sustain: 0, highpass: 1800, seed: 31 + bar })
+    }
+    // The brass motif, an octave above the chord's top tone.
+    for (const e of BOSS_MOTIF) {
+      voices.push({
+        wave: 'saw',
+        at: barAt + e * BOSS_EIGHTH,
+        dur: BOSS_EIGHTH * 0.8,
+        freq: hz(chord.tones[2] + 12),
+        gain: 0.12,
+        detune: 8,
+        attack: 0.008,
+        decay: 0.08,
+        sustain: 0.6,
+        release: 0.06,
+        lowpass: 1400,
+        lowpassEnv: 2600,
+      })
+    }
+  }
+  return voices
+}
+
+/** The boss loop: one pass, its tail folded in, scaled to `MUSIC_PEAK`. */
+export function renderBossMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
+  const loop = Math.round(BOSS_LOOP_SECONDS * sampleRate)
+  const raw = new Float64Array(loop + Math.round(TAIL_SECONDS * sampleRate))
+  for (const v of bossScoreVoices()) addVoice(v, sampleRate, raw, Math.round(v.at * sampleRate))
+  const folded = new Float64Array(loop)
+  for (let i = 0; i < raw.length; i++) folded[i % loop] += raw[i]
+  let max = 0
+  for (const s of folded) max = Math.max(max, Math.abs(s))
+  const scale = max > 0 ? MUSIC_PEAK / max : 0
+  const out = new Float32Array(loop)
+  for (let i = 0; i < loop; i++) out[i] = folded[i] * scale
+  return out
+}

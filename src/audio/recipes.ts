@@ -49,7 +49,13 @@ export const WORLD1_EVENTS = [
   'echo-switch',
 ] as const
 
-export type SoundEvent = (typeof GAME_EVENTS)[number] | (typeof WORLD1_EVENTS)[number]
+/** The Clockwork Baron's own sounds (spec § 9): the hit, the telegraph and the collapse. */
+export const BARON_EVENTS = ['baron-hit', 'baron-telegraph', 'baron-defeat'] as const
+
+export type SoundEvent =
+  | (typeof GAME_EVENTS)[number]
+  | (typeof WORLD1_EVENTS)[number]
+  | (typeof BARON_EVENTS)[number]
 
 /** Recipes for actions not in 1-1 yet. They are rendered and unit-tested now, and fire once built. */
 export const LATER_RECIPES = ['spin', 'coin', 'switch'] as const
@@ -87,6 +93,9 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   windmill: 'windmill',
   'echo-door': 'echo-door',
   'echo-switch': 'switch',
+  'baron-hit': 'baron-hit',
+  'baron-telegraph': 'baron-telegraph',
+  'baron-defeat': 'baron-defeat',
 }
 
 /** A brass note: two detuned saws through a low-pass that opens with the envelope. */
@@ -399,6 +408,22 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'noise', at: 0, dur: 0.01, freq: 0, gain: 0.15, decay: 0.01, sustain: 0, lowpass: 6000, seed: 17 },
     { wave: 'square', at: 0.05, dur: 0.02, freq: 900, gain: 0.2, decay: 0.02, sustain: 0 },
   ],
+
+  // --- the Clockwork Baron: a hit clang, a telegraph, and the collapse when the fight is won
+  'baron-hit': [
+    { wave: 'noise', at: 0, dur: 0.16, freq: 0, gain: 0.3, attack: 0.001, decay: 0.16, sustain: 0, lowpass: 2400, seed: 53 },
+    { wave: 'saw', at: 0, dur: 0.28, freq: hz(45), freqEnd: hz(33), gain: 0.22, attack: 0.005, decay: 0.14, sustain: 0.5, release: 0.1, lowpass: 700 },
+    { wave: 'square', at: 0.02, dur: 0.12, freq: hz(88), freqEnd: hz(80), gain: 0.1, decay: 0.12, sustain: 0 },
+  ],
+  'baron-telegraph': [
+    { wave: 'saw', at: 0, dur: 0.5, freq: 220, freqEnd: 660, gain: 0.18, attack: 0.02, decay: 0.05, sustain: 0.8, release: 0.1, lowpass: 2600, vibratoRate: 6, vibratoDepth: 4 },
+    { wave: 'sine', at: 0.25, dur: 0.3, freq: 990, gain: 0.06, decay: 0.3, sustain: 0 },
+  ],
+  'baron-defeat': [
+    { wave: 'noise', at: 0, dur: 0.45, freq: 0, gain: 0.28, attack: 0.001, decay: 0.45, sustain: 0, lowpass: 1200, seed: 71 },
+    { wave: 'saw', at: 0, dur: 0.55, freq: hz(50), freqEnd: hz(26), gain: 0.24, attack: 0.01, decay: 0.25, sustain: 0.5, release: 0.15, lowpass: 900 },
+    { wave: 'triangle', at: 0.2, dur: 0.45, freq: hz(62), freqEnd: hz(38), gain: 0.14, decay: 0.2, sustain: 0.4, release: 0.12 },
+  ],
 }
 
 /** Every recipe id: the 17 events of 1-1, the eight new world-1 entity recipes, then the later ones. */
@@ -412,5 +437,8 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   'piston-warn',
   'windmill',
   'echo-door',
+  'baron-hit',
+  'baron-telegraph',
+  'baron-defeat',
   ...LATER_RECIPES,
 ]
