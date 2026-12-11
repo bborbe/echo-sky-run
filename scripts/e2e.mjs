@@ -3841,20 +3841,32 @@ try {
   await page.keyboard.up('KeyC')
   await page.waitForTimeout(80)
 
-  const warpArrived = await page.evaluate(() => ({
-    x: window.__echoSkyRun.state().x,
-    tether: window.__echoSkyRun.tetherVisible(),
-  }))
+  const warpArrived = await page.evaluate(() => {
+    const s = window.__echoSkyRun.state()
+    return { x: s.x, vx: s.vx, vy: s.vy, tether: window.__echoSkyRun.tetherVisible() }
+  })
   check(warpArrived.tether === false, 'the warp consumes the Echo — the tether is gone', JSON.stringify(warpArrived))
   check(
     Math.abs(warpArrived.x - warpPlacedAt.x) <= 12 && Math.abs(warpRanTo - warpPlacedAt.x) > 4,
     'the hold warps Pip back to the Echo, not forward',
     `placed=${warpPlacedAt.x} ran=${warpRanTo} warped=${warpArrived.x}`,
   )
+  // Zero arrival velocity: he was running right at ~2.25 px/f, and the warp must not carry it. `vy`
+  // is read a few frames after the arrival, so it carries the gravity the step has since applied —
+  // what it proves is that he is falling from rest, never that he kept a fall.
+  check(
+    warpArrived.vx === 0 && warpArrived.vy < 4,
+    'the warp lands Pip at rest — no horizontal carry, and he falls from zero',
+    JSON.stringify(warpArrived),
+  )
 
   // A hold with nothing left to warp to is refused, and the bubble says what to do about it. Let him
   // land first: a grounded press is the case the bubble exists for.
   await page.waitForTimeout(500)
+  const warpRestAt = await page.evaluate(() => {
+    const s = window.__echoSkyRun.state()
+    return { x: s.x, y: s.y }
+  })
   await page.keyboard.down('KeyC')
   await page.waitForTimeout(260)
   const warpCueState = await page.evaluate(() => {
@@ -3868,6 +3880,11 @@ try {
     warpCueState.active === true && warpCueState.text === 'JUMP THEN C',
     'a refused warp raises the bubble instead of failing silently',
     JSON.stringify(warpCueState),
+  )
+  check(
+    warpCueState.x === warpRestAt.x && warpCueState.y === warpRestAt.y,
+    'a refused warp leaves Pip exactly where he was',
+    `before=${JSON.stringify(warpRestAt)} after=${JSON.stringify({ x: warpCueState.x, y: warpCueState.y })}`,
   )
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
