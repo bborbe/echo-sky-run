@@ -660,7 +660,12 @@ export class Renderer {
 
     const rowsTop = y + PANEL_PAD_TOP + 12
     const hintY = y + h - PANEL_PAD_BOTTOM - 7
-    const box = { x: x + 8, y: rowsTop, w: w - 16, h: Math.max(0, hintY - 8 - rowsTop) }
+    // Rows the map does not draw as nodes — the WORLD SELECT row — sit under the trail. The box gives
+    // up their height so they never draw over the last node or off the panel, and the selection can
+    // reach them without the highlight falling on a node that is not there.
+    const trailing = view.items.slice(map.nodes.length)
+    const reserve = trailing.length * (ROW_H + 2)
+    const box = { x: x + 8, y: rowsTop, w: w - 16, h: Math.max(0, hintY - 8 - rowsTop - reserve) }
     const layout = layoutMap(map.nodes, map.counts, box, map.area)
 
     // The trail first, so every disc and every line of text sits over it.
@@ -679,6 +684,17 @@ export class Renderer {
     ctx.restore()
 
     for (let i = 0; i < layout.nodes.length; i++) this.mapNode(layout.nodes[i], i === view.index)
+
+    for (let i = 0; i < trailing.length; i++) {
+      const item = trailing[i]
+      this.menuRow(
+        item.label,
+        layout.nodes.length + i === view.index,
+        cx,
+        rowsTop + box.h + 6 + i * ROW_H,
+        item.locked === true,
+      )
+    }
 
     this.centred(hint, cx, hintY, 'echo')
   }

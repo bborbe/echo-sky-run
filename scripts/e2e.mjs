@@ -2621,6 +2621,22 @@ try {
     'an unbuilt world 2 node reads NOT BUILT YET rather than LOCKED',
     JSON.stringify(world2Lines),
   )
+  check(
+    world2Lines.includes('WORLD SELECT'),
+    'the map draws its WORLD SELECT row, so the world select is reachable in normal play',
+    JSON.stringify(world2Lines),
+  )
+
+  // Walk the selection across to that row and confirm it. The map is a single row of tiles, so the
+  // focus moves right, not down — the row sits after the last node.
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'worlds', null, { timeout: 3000 }).catch(() => {})
+  check(
+    (await page.evaluate(() => window.__echoSkyRun.screen())) === 'worlds',
+    'the WORLD SELECT row opens the world select',
+    'the map row must be actionable, not a label only the menu model carries',
+  )
 
   // `?worlds=1` on its own still reaches a world's map: opening a world turns the map on, so the
   // screen never falls back to the catalogue grid.
