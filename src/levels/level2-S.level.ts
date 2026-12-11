@@ -102,12 +102,6 @@ export const LEVEL_2_S_PATH_PX = COLS * TILE
 export const LEVEL_2_S_HERO = {
   x: SETPIECE_BEATS[0].gapFrom,
   y: FLOOR_ROW * TILE,
-  /**
-   * A route fork where beat 4 lands: a one-way shelf with a `?` above it. `route` is a label no other
-   * beat uses, so the beat it joins is a signature the rubric has not seen — which is what the last
-   * section's staleness needs.
-   */
-  endShelf: { firstCol: 112, lastCol: 117, row: 9, blockCol: 114, blockRow: 8 },
 } as const
 
 /**
@@ -122,10 +116,4 @@ export const LEVEL_META = {
   hero: LEVEL_2_S_HERO,
   // Every beat is uncrossable with world 1's static Echo.
   echoMomentum: true,
-  /**
-   * A route fork where beat 4 lands: a one-way shelf with a `?` above it. `route` is a label no other
-   * beat uses, so the beat it joins is a signature the rubric has not seen — which is what the last
-   * section's staleness needs.
-   */
-  endShelf: { firstCol: 112, lastCol: 117, row: 9, blockCol: 114, blockRow: 8 },
 } as const

@@ -16,7 +16,7 @@
 //
 // The browser is launched muted and closed as soon as its shots are taken (AGENTS.md § Rules).
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { spawn } from 'node:child_process'
 import { chromium } from 'playwright'
@@ -25,6 +25,36 @@ const PLAN = process.env.SECTION_PLAN || 'artifacts/sections/plan.json'
 const OUT_DIR = process.env.SECTION_DIR || 'artifacts/sections'
 /** Frames sampled per strip, and so the strip's width in screens. */
 const SAMPLES = 6
+
+
+/**
+ * Refuse to replay against a stale build. This script serves `dist/`, so a `dist/` older than `src/`
+ * plays the level as it was before the last edit: the recorded input stream then belongs to a
+ * different level and the strips show a run that never happened — measured 2026-12-11, when a build
+ * from 00:53 replayed a run recorded against sources edited at 01:39 and the player died twice in the
+ * browser while the node run cleared the level. A loud refusal beats a plausible wrong strip.
+ */
+function assertFreshBuild() {
+  let dist
+  try {
+    dist = statSync('dist/index.html').mtimeMs
+  } catch {
+    throw new Error('dist/index.html is missing — run `make build` before the section artifacts')
+  }
+  const walk = (dir) => {
+    let newest = 0
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = `${dir}/${entry.name}`
+      newest = Math.max(newest, entry.isDirectory() ? walk(path) : statSync(path).mtimeMs)
+    }
+    return newest
+  }
+  const src = walk('src')
+  if (src > dist) {
+    const age = Math.round((src - dist) / 1000)
+    throw new Error(`dist/ is ${age}s older than src/ — run \`make build\` before the section artifacts`)
+  }
+}
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -104,6 +134,9 @@ async function capture(page, level) {
 
 const plan = JSON.parse(readFileSync(PLAN, 'utf8'))
 mkdirSync(OUT_DIR, { recursive: true })
+
+// A stale build plays a different level from the one the plan's inputs were recorded against.
+assertFreshBuild()
 
 let browser
 try {
