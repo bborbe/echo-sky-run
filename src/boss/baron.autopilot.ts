@@ -30,6 +30,8 @@ export interface BaronAutopilotRun {
   readonly frames: number
   /** Every phase the run entered, in order — a test can read the progression off it. */
   readonly phases: readonly number[]
+  /** True when the real step set `goalReached` on the 9th hit — the level-completion hand-off. */
+  readonly goalReached: boolean
 }
 
 /** A sim on the arena level with a boss attached, the way `simRulesFor('1-B')` builds one. */
@@ -138,5 +140,6 @@ export function runBaronAutopilot(maxFrames = 6000): BaronAutopilotRun {
     damageTaken: status.damageTaken,
     frames,
     phases,
+    goalReached: sim.goalReached,
   }
 }

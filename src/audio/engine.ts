@@ -169,10 +169,14 @@ export class AudioEngine {
     const ctx = this.ctx
     if (ctx === null || this.musicFader === null) return
     const wanted = track === 'boss' ? this.bossBuffer : track === 'ending' ? this.endingBuffer : this.musicBuffer
-    // The level changed track: stop the old loop and start the new one from the top.
-    if (on && this.musicSource !== null && track !== this.activeTrack) {
-      this.musicSource.stop(ctx.currentTime)
-      this.musicSource = null
+    // The track changed: stop the old loop and start the new one from the top. The offset resets even
+    // when the old loop has already stopped — a level's music stops at the flag, then the ending
+    // starts — so the new track never begins at the previous track's saved position.
+    if (on && track !== this.activeTrack) {
+      if (this.musicSource !== null) {
+        this.musicSource.stop(ctx.currentTime)
+        this.musicSource = null
+      }
       this.musicOffset = 0
     }
     if (on && this.musicSource === null && wanted !== null && !this.hidden) {

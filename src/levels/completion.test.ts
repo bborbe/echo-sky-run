@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAP_NODE_IDS, completeLevel } from './map.ts'
+import { MAP_NODE_IDS, completeLevel, layoutMap, mapNodes } from './map.ts'
 import { isLevelCleared, worldCleared } from './completion.ts'
 import { freshSave, isSkipped, markSkipped, type Save } from '../save/save.ts'
 
@@ -52,5 +52,20 @@ describe('the world-completion predicate', () => {
 
   it('reads the map node set by default, so the marker and the map agree', () => {
     expect(MAP_NODE_IDS).toEqual(['1-1', '1-2', '1-3', '1-4', '1-B', '1-S'])
+  })
+})
+
+describe('the map reads the Baron-defeated flag', () => {
+  it('marks only the Baron node as defeated once the flag is set', () => {
+    const nodes = mapNodes(() => true)
+    const box = { x: 0, y: 0, w: 320, h: 200 }
+    const before = layoutMap(nodes, {}, box)
+    expect(before.nodes.find((node) => node.id === '1-B')?.meta).not.toBe('BARON DEFEATED')
+
+    const after = layoutMap(nodes, { baronDefeated: true }, box)
+    expect(after.nodes.find((node) => node.id === '1-B')?.meta).toBe('BARON DEFEATED')
+    for (const node of after.nodes) {
+      if (node.id !== '1-B') expect(node.meta, node.id).not.toBe('BARON DEFEATED')
+    }
   })
 })
