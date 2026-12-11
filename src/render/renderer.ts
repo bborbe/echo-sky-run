@@ -1,6 +1,7 @@
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, OVERLAY_TEXT, textWidth } from './art/font.ts'
 import { INK, SKY, THEMES, skyFor, type InkName } from './art/palette.ts'
 import { paint } from './atlas.ts'
+import { animation } from './art/catalogue.ts'
 import { Background } from './background.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { SMALL_W, TILE } from '../physics/constants.ts'
@@ -91,6 +92,8 @@ export interface MenuView {
   readonly map?: {
     readonly nodes: readonly MapNode[]
     readonly counts: MapCounts
+    /** True when every world-1 level is cleared, so the map draws its 100 % marker. */
+    readonly cleared?: boolean
   }
 }
 
@@ -110,6 +113,7 @@ const MENU_HEADING: Readonly<Record<Exclude<GameScreen, 'level'>, string>> = {
   pause: OVERLAY_TEXT.paused,
   settings: OVERLAY_TEXT.settings,
   results: OVERLAY_TEXT.clear,
+  ending: OVERLAY_TEXT.ending,
 }
 
 const MENU_HINT: Readonly<Record<Exclude<GameScreen, 'level'>, string>> = {
@@ -117,6 +121,7 @@ const MENU_HINT: Readonly<Record<Exclude<GameScreen, 'level'>, string>> = {
   pause: OVERLAY_TEXT.pausedControls,
   settings: OVERLAY_TEXT.settingsHint,
   results: OVERLAY_TEXT.selectHint,
+  ending: OVERLAY_TEXT.selectHint,
 }
 
 /**
@@ -404,6 +409,10 @@ export class Renderer {
   private tileScroll = 0
   /** The lines the overlay drew this frame, for the browser check. */
   readonly overlayLines: string[] = []
+  /** The ending sprites drawn last frame, for the browser/unit check. */
+  readonly endingArt: string[] = []
+  /** The ending sprites, painted once and cached — the screen is static, so a per-frame paint is waste. */
+  private readonly endingArtCache = new Map<string, HTMLCanvasElement>()
   /** The tiles drawn this frame, for the browser check's thumbnail probe. */
   readonly tileRects: TileRect[] = []
 
@@ -440,6 +449,7 @@ export class Renderer {
    */
   private drawMenu(view: MenuView): void {
     this.tileRects.length = 0
+    this.endingArt.length = 0
     if (view.screen === 'tiles') {
       if (view.map) this.drawMap(view)
       else this.drawTiles(view)
@@ -489,6 +499,7 @@ export class Renderer {
     this.panel(x, y, w, h)
     this.overlayBox = { x, y, w, h }
     const cx = x + w / 2
+    if (view.screen === 'ending') this.drawEndingArt(cx, y)
 
     let cy = y + PANEL_PAD_TOP
     this.centred(heading, cx, cy, 'brassLight')
@@ -516,6 +527,32 @@ export class Renderer {
     }
     cy += 8
     this.centred(hint, cx, cy, 'echo')
+  }
+
+  /** Draw the ending's crown and star above the panel, recording each name for the check. */
+  private drawEndingArt(cx: number, panelY: number): void {
+    const names = ['ending-crown', 'ending-star']
+    const imgs = names.map((name) => this.endingImage(name))
+    const gap = 6
+    const totalW = imgs.reduce((sum, img) => sum + img.width, 0) + gap * (imgs.length - 1)
+    let x = Math.round(cx - totalW / 2)
+    const y = Math.max(0, panelY - imgs[0].height - 4)
+    for (let i = 0; i < imgs.length; i++) {
+      this.ctx.drawImage(imgs[i], x, y)
+      this.endingArt.push(names[i])
+      x += imgs[i].width + gap
+    }
+  }
+
+  /** An ending sprite, painted once and cached. */
+  private endingImage(name: string): HTMLCanvasElement {
+    let img = this.endingArtCache.get(name)
+    if (img === undefined) {
+      const anim = animation(name)
+      img = paint(anim.frames[0], anim.keys)
+      this.endingArtCache.set(name, img)
+    }
+    return img
   }
 
   /**
@@ -654,7 +691,12 @@ export class Renderer {
 
     this.centred(heading, cx, y + PANEL_PAD_TOP, 'brassLight')
 
-    const rowsTop = y + PANEL_PAD_TOP + 12
+    // The 100 % marker: only when every world-1 level is cleared, so the map shows the world is done.
+    let rowsTop = y + PANEL_PAD_TOP + 12
+    if (map.cleared === true) {
+      this.centred(OVERLAY_TEXT.worldComplete, cx, rowsTop, 'brassLight')
+      rowsTop += 10
+    }
     const hintY = y + h - PANEL_PAD_BOTTOM - 7
     const box = { x: x + 8, y: rowsTop, w: w - 16, h: Math.max(0, hintY - 8 - rowsTop) }
     const layout = layoutMap(map.nodes, map.counts, box)

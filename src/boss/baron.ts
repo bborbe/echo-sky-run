@@ -399,6 +399,34 @@ export function baronBodyY(state: BaronState): number {
 }
 
 /**
+ * The Baron's body box for a phase index, in level coordinates — what the renderer paints. Derived
+ * from the arena table alone, so the drawn body and the weak-point box read the same geometry.
+ */
+export function baronBodyBox(phaseIndex: number): { x: number; y: number; w: number; h: number } | null {
+  const phase = BARON_PHASES[phaseIndex]
+  if (phase === undefined) return null
+  const arena = findBaronArena(phase.id)
+  if (arena === undefined) return null
+  return {
+    x: BARON_ARENA_ORIGIN + arena.width / 2 - BARON_DIVE_W / 2,
+    y: (arena.hoverY ?? arena.floorY) - BARON_DIVE_H,
+    w: BARON_DIVE_W,
+    h: BARON_DIVE_H,
+  }
+}
+
+/** Which window the current attack is in — the renderer picks the recovery pose from it. */
+export function baronAttackWindow(state: BaronState): 'windup' | 'active' | 'recovery' | null {
+  const phase = baronPhase(state)
+  if (phase === null) return null
+  const attack = findBaronAttack(phase.attacks[state.attackIndex])
+  if (attack === undefined) return null
+  if (state.attackFrame <= attack.windupFrames) return 'windup'
+  if (state.attackFrame <= attack.windupFrames + attack.activeFrames) return 'active'
+  return 'recovery'
+}
+
+/**
  * The hazards live on this frame, written into `out` in place. The list is empty while an attack is
  * winding up or recovering, so the telegraph window is genuinely safe — an attack that has not
  * fired cannot hurt. Returns the count, which is also `out.count`.

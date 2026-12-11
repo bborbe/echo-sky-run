@@ -339,6 +339,44 @@ export const SECRET_SWITCH_KEYS: Keys = {
 
 export const SECRET_SWITCH: Mask = ECHO_SWITCH
 
+export const ECHO_GOGGLES_KEYS: Keys = {
+  o: 'outline',
+  b: 'brass',
+  l: 'lens',
+  L: 'echoRim',
+}
+
+/**
+ * The Echo Goggles: two cyan lenses in a brass rim, the glint sliding from the lower edge to the
+ * upper as the vault's lamps catch them. The level's own grant, drawn as the HUD badge.
+ */
+export const ECHO_GOGGLES: readonly Mask[] = [
+  [
+    '................',
+    '..bbbb....bbbb..',
+    '.bllllb..bllllb.',
+    'bllllllbbllllllb',
+    'bllLlllbblllLllb',
+    'bllllllbbllllllb',
+    '.bllllb..bllllb.',
+    '..bbbb....bbbb..',
+    '................',
+    '................',
+  ],
+  [
+    '................',
+    '..bbbb....bbbb..',
+    '.bllllb..bllllb.',
+    'blLllllbbllllLlb',
+    'bllllllbbllllllb',
+    'bllllllbbllllllb',
+    '.bllllb..bllllb.',
+    '..bbbb....bbbb..',
+    '................',
+    '................',
+  ],
+]
+
 export const ECHO_DOOR_KEYS: Keys = ECHO_SWITCH_KEYS
 
 /** The Echo door: a steel portal banded in cyan light, three tiles tall. 16×48. */

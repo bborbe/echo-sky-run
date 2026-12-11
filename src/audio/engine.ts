@@ -11,6 +11,7 @@
  */
 import { renderEffects, renderMusicBank, type EffectBank, type MusicBank } from './bank.ts'
 import { EVENT_RECIPE, type RecipeId, type SoundEvent } from './recipes.ts'
+import type { MusicTrack } from './score.ts'
 import type { VolumeRow, Volumes } from './settings.ts'
 
 export type BankMessage = { kind: 'effects'; bank: EffectBank } | { kind: 'music'; bank: MusicBank }
@@ -55,6 +56,11 @@ export class AudioEngine {
   private musicBank: MusicBank | null = null
   private readonly effectBuffers = new Map<RecipeId, AudioBuffer>()
   private musicBuffer: AudioBuffer | null = null
+  private bossBuffer: AudioBuffer | null = null
+  private endingBuffer: AudioBuffer | null = null
+  /** The track and buffer currently playing, so a level change can switch the loop. */
+  private activeTrack: MusicTrack = 'world-1'
+  private activeBuffer: AudioBuffer | null = null
   private readonly sounding = new Map<RecipeId, AudioBufferSourceNode>()
   private readonly pending: { event: SoundEvent; at: number }[] = []
 
@@ -159,12 +165,23 @@ export class AudioEngine {
    * Whether the music should be sounding: called every frame with the game's state, it acts only on a
    * change. Stopping keeps the position, so a resume picks up where the pause left it.
    */
-  setMusic(on: boolean): void {
+  setMusic(on: boolean, track: MusicTrack = 'world-1'): void {
     const ctx = this.ctx
     if (ctx === null || this.musicFader === null) return
-    if (on && this.musicSource === null && this.musicBuffer !== null && !this.hidden) {
+    const wanted = track === 'boss' ? this.bossBuffer : track === 'ending' ? this.endingBuffer : this.musicBuffer
+    // The track changed: stop the old loop and start the new one from the top. The offset resets even
+    // when the old loop has already stopped — a level's music stops at the flag, then the ending
+    // starts — so the new track never begins at the previous track's saved position.
+    if (on && track !== this.activeTrack) {
+      if (this.musicSource !== null) {
+        this.musicSource.stop(ctx.currentTime)
+        this.musicSource = null
+      }
+      this.musicOffset = 0
+    }
+    if (on && this.musicSource === null && wanted !== null && !this.hidden) {
       const src = ctx.createBufferSource()
-      src.buffer = this.musicBuffer
+      src.buffer = wanted
       src.loop = true
       src.connect(this.musicFader)
       const t = ctx.currentTime
@@ -174,6 +191,8 @@ export class AudioEngine {
       this.musicFader.gain.linearRampToValueAtTime(1, t + MUSIC_FADE_S)
       this.musicSource = src
       this.musicStartedAt = t - this.musicOffset
+      this.activeBuffer = wanted
+      this.activeTrack = track
     } else if (!on && this.musicSource !== null) {
       const t = ctx.currentTime
       this.musicOffset = this.musicTime()
@@ -194,8 +213,8 @@ export class AudioEngine {
   /** Seconds into the loop the music is at — frozen while it is stopped or the context suspended. */
   musicTime(): number {
     const ctx = this.ctx
-    if (ctx === null || this.musicSource === null || this.musicBuffer === null) return this.musicOffset
-    const d = this.musicBuffer.duration
+    if (ctx === null || this.musicSource === null || this.activeBuffer === null) return this.musicOffset
+    const d = this.activeBuffer.duration
     return (((ctx.currentTime - this.musicStartedAt) % d) + d) % d
   }
 
@@ -296,6 +315,8 @@ export class AudioEngine {
     }
     if (this.musicBank !== null && this.musicBuffer === null) {
       this.musicBuffer = toBuffer(ctx, this.musicBank.music, this.musicBank.sampleRate)
+      this.bossBuffer = toBuffer(ctx, this.musicBank.boss, this.musicBank.sampleRate)
+      this.endingBuffer = toBuffer(ctx, this.musicBank.ending, this.musicBank.sampleRate)
     }
   }
 

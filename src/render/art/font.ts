@@ -51,6 +51,8 @@ export const FONT: Readonly<Record<string, Mask>> = {
   ':': ['.....', '..#..', '..#..', '.....', '..#..', '..#..', '.....'],
   '.': ['.....', '.....', '.....', '.....', '.....', '.##..', '.##..'],
   '/': ['....#', '....#', '...#.', '..#..', '.#...', '#....', '#....'],
+  // The map's 100 % marker. A slash with a dot either side.
+  '%': ['##..#', '##.#.', '...#.', '..#..', '.#...', '.#.##', '#..##'],
   '-': ['.....', '.....', '.....', '#####', '.....', '.....', '.....'],
   // The results screen's per-section delta sign. `-` is the other half, so a loss and a gain read
   // as a pair rather than as a bare number.
@@ -98,6 +100,10 @@ export const OVERLAY_TEXT = {
   clear: 'LEVEL CLEAR',
   /** Results on a world's last level: the clear finished a world, not just another level. */
   worldClear: 'WORLD CLEAR',
+  /** The ending screen's heading, after the Baron's ninth hit. */
+  ending: 'THE END',
+  /** The map's 100 % marker, drawn when every world-1 level is cleared. */
+  worldComplete: '100% COMPLETE',
   time: 'TIME',
   best: 'BEST',
   noBest: 'BEST --',

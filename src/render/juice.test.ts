@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { missingGlyphs } from './art/font.ts'
 import {
+  BARON_HIT_STOP_F,
+  BARON_SHAKE_F,
   DEATH_HOLD_F,
   ECHO_REFUSED_F,
   ECHO_REFUSED_TEXT,
@@ -28,6 +30,7 @@ function facts(over: Partial<StepFacts> = {}): StepFacts {
     deathBox: BOX,
     deathSuper: false,
     bigHit: false,
+    baronHit: false,
     echoPlaced: null,
     echoRefused: false,
     blockHit: null,
@@ -59,6 +62,7 @@ const STOMP = facts({
 })
 const DEATH = facts({ died: true, deathBox: { x: 300, y: 150, w: 12, h: 14 } })
 const BIG_HIT = facts({ bigHit: true })
+const BARON_HIT = facts({ baronHit: true })
 
 function scaledFrames(j: Juice, trigger: StepFacts): number {
   step(j, trigger)
@@ -142,6 +146,37 @@ describe('juice', () => {
       expect(frames).toBeLessThanOrEqual(SHAKE_F)
       expect(peak).toBeLessThanOrEqual(SHAKE_PX)
     }
+  })
+
+  it('fires a 2-step hit-stop and a 10-frame shake on a hit to the Baron', () => {
+    const j = new Juice()
+    step(j, BARON_HIT)
+    expect(j.hitStop).toBe(BARON_HIT_STOP_F)
+    expect(j.hitStop).toBe(2)
+    expect(j.shake).toBe(BARON_SHAKE_F)
+    expect(j.shake).toBe(10)
+    // The death shake is a different constant: a Baron hit is the heavier blow.
+    expect(BARON_SHAKE_F).toBeGreaterThan(SHAKE_F)
+    expect(j.holding()).toBe(true)
+    // It holds for exactly two steps, then the world runs again.
+    j.tickHold()
+    expect(j.hitStop).toBe(1)
+    j.tickHold()
+    expect(j.hitStop).toBe(0)
+    expect(j.holding()).toBe(false)
+  })
+
+  it('draws a shake offset on a Baron hit, and zero while reduced motion is on', () => {
+    const j = new Juice()
+    step(j, BARON_HIT)
+    const o = j.shakeOffset()
+    expect(Math.abs(o.x) + Math.abs(o.y)).toBeGreaterThan(0)
+    // Reduced motion zeroes the offset but the counter keeps counting down.
+    j.reducedMotion = true
+    expect(j.shakeOffset()).toEqual({ x: 0, y: 0 })
+    const before = j.shake
+    j.tick()
+    expect(j.shake).toBe(before - 1)
   })
 
   it('never shakes on a stomp, a jump or a landing', () => {

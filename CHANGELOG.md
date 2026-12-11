@@ -8,9 +8,15 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+<<<<<<< HEAD
 ## Unreleased
 
 - feat: the Ferrier, World 2's boss, lands with its arena, its instrumentation and its no-damage autopilot. `src/boss/ferrier.ts` is the phase table (three phases, two hits each) plus the machine that reads it: four attacks (`gust-sweep` 24 f, `cargo-drop` 30 f, `chain-haul` 36 f, `bell-toll` 18 f) whose windups are all at or above the 18 f floor, and a fixed-capacity log recording each attack's `telegraph-start` and `hitbox-active` frames, so a test measures the telegraph the fight actually played rather than the constant it declares. Every phase refuses a hit the momentum Echo did not produce — `ferrierHasMovingEcho` requires a live Echo at `|vx| >= RUN_MAX`, which world 1's static Echo can never satisfy — so the fight is a momentum exam by construction. `src/levels/level2-boss.level.ts` is `2-B` "The Ferrier's Berth": two 208 px decks, one 400 px open-sky pit, the hull working two stations and swapping after every hit so each crossing buys one hit. `BossHook` now takes `BossEcho` (box plus optional `vx`) and `LevelMeta` gains `bossId`, defaulting to the Baron so no world 1 level changed. `ferrier.autopilot.test.ts` drives the real `stepSim`: three phases, 6 hits, **`damageTaken === 0`**, deterministic, and with the momentum rule off the same player cannot land a single hit.
+=======
+## v0.17.0
+
+- feat: the 9th Baron hit ends world 1 — a short ending screen with its own art (a crown and a star in the sprite catalogue) and its own music track, returning to the map rather than the results panel; a 100 % marker on the map when every world-1 level is cleared (a skipped level counts as cleared); and a `SAVE_VERSION` 3 → 4 migration adding `baronDefeated`, with one migration case per prior version.
+>>>>>>> origin/master
 
 ## v0.16.0
 

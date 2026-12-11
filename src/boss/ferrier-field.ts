@@ -11,6 +11,7 @@ import {
   applyFerrierHit,
   createFerrierHazardField,
   createFerrierState,
+  ferrierDefeated,
   ferrierHitsPlayer,
   ferrierPhase,
   ferrierWeakPoint,
@@ -92,8 +93,15 @@ export function createFerrierField(): FerrierField {
         damageTaken: state.damageTaken,
         // The Ferrier has no intro stage: its exam is taught by the Drift Relay, not by a room.
         intro: false,
+        // The Ferrier's own sprites carry its phase, so the Baron's flash and slump poses have no
+        // meaning here: it is never drawn through the single-box `BossView`.
+        invulnFrames: state.invulnFrames,
+        window: state.telegraph === null ? null : 'windup',
         sprites: ferrierSprites(state, statusScratch),
       }
+    },
+    defeated(): boolean {
+      return ferrierDefeated(state)
     },
   }
 }

@@ -103,6 +103,23 @@ export interface GhostView {
   readonly label: string
 }
 
+/** The Echo Goggles badge's screen position: top-left, clear of the HUD-free play area's edges. */
+const GOGGLES_BADGE_X = 4
+const GOGGLES_BADGE_Y = 4
+
+/** The live boss, in level coordinates: its phase, its body box and the pose to draw. */
+export interface BossView {
+  readonly phase: number
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+  /** True while a hit's invulnerability runs: the flash pose. */
+  readonly hit: boolean
+  /** True while the current attack recovers: the slumped pose. */
+  readonly recovering: boolean
+}
+
 export interface WorldState {
   readonly map: TileMap
   readonly player: PlayerState
@@ -120,6 +137,10 @@ export interface WorldState {
   readonly power: PowerTier
   /** Invincibility frames left: Pip blinks while it runs. */
   readonly invuln: number
+  /** The level grants the Echo Goggles (1-S alone): the badge is drawn while they are active. */
+  readonly goggles?: boolean
+  /** The Clockwork Baron while its fight is live, or undefined on a level with no boss. */
+  readonly boss?: BossView
   readonly checkpointClaimed: boolean
   /** The last claimed respawn point's x — every flag at or left of it draws claimed, and a flag
    * further right stays open until it is reached. */
@@ -156,11 +177,11 @@ export interface WorldState {
    */
   readonly fixture?: readonly FixtureSprite[]
   /**
-   * The boss's own sprites this frame, in level px. The boss owns what it looks like and where it is
-   * (`BossStatus.sprites`), so a boss that moves needs no renderer change here — this list is only
-   * placed and drawn, and it is what the readability check measures.
+   * The boss's own sprite list this frame, in level px (`BossStatus.sprites`). Distinct from `boss`,
+   * which is the single drawn box the Baron's renderer uses; this list is what the readability check
+   * measures, and it lets a boss draw more than one sprite (the Ferrier's hull, hatch and bell).
    */
-  readonly boss?: readonly FixtureSprite[]
+  readonly bossSprites?: readonly FixtureSprite[]
 }
 
 /** One sprite the fixture scene draws at a fixed world position, its box matching the baked frame. */
@@ -592,6 +613,8 @@ export class WorldPainter {
    * browser check reads it to prove the cue reached the canvas at a known place.
    */
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
+  /** The boss animation drawn last frame, for the browser check and the render tests. */
+  private bossSprite: string | null = null
 
   constructor(palette: Palette = INK) {
     this.palette = palette
@@ -618,8 +641,10 @@ export class WorldPainter {
     ctx.translate(-camX, -camY)
     this.drawLevel(ctx, state.map)
     this.drawProps(ctx, viewW, camX, state)
+    this.bossSprite = null
+    if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
     this.drawBlocks(ctx, state)
-    this.drawBoss(ctx, state)
+    this.drawBossSprites(ctx, state)
     this.drawFixture(ctx, state)
     for (const mushroom of state.mushrooms) this.drawMushroom(ctx, mushroom)
     for (const enemy of state.enemies) this.drawEnemy(ctx, enemy, state.tick)
@@ -632,6 +657,18 @@ export class WorldPainter {
     // Last, so the cue reads over Pip, the effects and the particles rather than behind them.
     this.drawRefusalCue(ctx, px, py, state, viewW, camX, camY)
     ctx.restore()
+    // Screen space, so the badge stays put while the camera scrolls.
+    if (state.goggles === true) this.drawGogglesBadge(ctx)
+  }
+
+  /**
+   * The Echo Goggles badge: the level's own grant, drawn top-left while it is active. A level that
+   * grants no goggles draws nothing here — 1-1 to 1-4 and the Baron arena stay HUD-free.
+   */
+  private drawGogglesBadge(ctx: CanvasRenderingContext2D): void {
+    const baked = this.atlas.get('echo-goggles')
+    if (baked === undefined) return
+    ctx.drawImage(baked.right[0], GOGGLES_BADGE_X, GOGGLES_BADGE_Y)
   }
 
   /** The refusal cue's box and text as last drawn, in world coordinates. Null when none is up. */
@@ -780,6 +817,23 @@ export class WorldPainter {
     }
   }
 
+  /**
+   * The Clockwork Baron. Its pose is the fight's own state: the phase sprite while it attacks, the
+   * flash while a hit's invulnerability runs, and the slump while an attack recovers.
+   */
+  private drawBoss(ctx: CanvasRenderingContext2D, boss: BossView, tick: number): void {
+    const name = boss.hit ? 'baron-hit' : boss.recovering ? 'baron-recovery' : `baron-phase-${boss.phase + 1}`
+    const img = this.frame(name, Math.floor(tick / 8) % 2, 1)
+    const o = spriteOrigin(boss, img.width, img.height)
+    ctx.drawImage(img, o.x, o.y)
+    this.bossSprite = name
+  }
+
+  /** The boss animation drawn last frame, or null when the level has no live boss. */
+  bossAnimation(): string | null {
+    return this.bossSprite
+  }
+
   private drawMushroom(ctx: CanvasRenderingContext2D, m: Mushroom): void {
     ctx.drawImage(this.frame('mushroom', 0, 1), Math.round(m.x), Math.round(m.y))
   }
@@ -801,10 +855,10 @@ export class WorldPainter {
     ctx.drawImage(img, o.x, o.y)
   }
 
-  /** The boss's sprites, drawn where it says it is. Held poses, so the frame index does not matter. */
-  private drawBoss(ctx: CanvasRenderingContext2D, state: WorldState): void {
-    if (state.boss === undefined) return
-    for (const s of state.boss) {
+  /** The boss's own sprite list, drawn where it says it is. Held poses, so the frame index is moot. */
+  private drawBossSprites(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    if (state.bossSprites === undefined) return
+    for (const s of state.bossSprites) {
       ctx.drawImage(this.frame(s.name, 0, 1), Math.round(s.x), Math.round(s.y))
     }
   }

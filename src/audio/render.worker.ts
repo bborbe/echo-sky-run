@@ -19,5 +19,5 @@ scope.onmessage = () => {
     Object.values(fx.effects).map((samples) => samples.buffer),
   )
   const music = renderMusicBank()
-  scope.postMessage({ kind: 'music', bank: music }, [music.music.buffer])
+  scope.postMessage({ kind: 'music', bank: music }, [music.music.buffer, music.boss.buffer])
 }

@@ -9,7 +9,10 @@ import type { Box } from '../physics/collision.ts'
 import type { Prop } from '../game/props.ts'
 import type { BossHook, BossStatus } from '../game/sim.ts'
 import {
+  BARON_PHASES,
   applyBaronHit,
+  baronAttackWindow,
+  baronDefeated,
   baronHitsPlayer,
   baronInIntro,
   baronIntroShown,
@@ -82,6 +85,18 @@ export function createBossField(): BossField {
       if (source === 'ground') return false
       return applyBaronHit(state, source)
     },
+    setPhase(index: number): void {
+      const phase = BARON_PHASES[index]
+      if (phase === undefined) return
+      state.phaseIndex = index
+      state.hp = phase.hp
+      state.invulnFrames = 0
+      state.attackIndex = 0
+      state.attackFrame = 0
+      state.telegraph = null
+      // The intro room is a one-time lesson; a capture of a phase must not sit in it.
+      state.introDone = true
+    },
     status(): BossStatus {
       return {
         phase: state.phaseIndex,
@@ -91,7 +106,12 @@ export function createBossField(): BossField {
         hitsLanded: state.hitsLanded,
         damageTaken: state.damageTaken,
         intro: baronInIntro(state),
+        invulnFrames: state.invulnFrames,
+        window: baronAttackWindow(state),
       }
+    },
+    defeated(): boolean {
+      return baronDefeated(state)
     },
   }
 }
