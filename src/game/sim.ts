@@ -249,6 +249,8 @@ export interface SimState {
    * raises the refusal cue from this, and it is cleared at the top of every step.
    */
   warpRefused: boolean
+  /** Latched once a hold has warped, so one hold is one warp; cleared when the key comes up. */
+  warpFired: boolean
   enemies: EnemyField
   powers: PowerField
   /** Nimbus, the companion mount: where it is, whether Pip rides it, and its peck timer. */
@@ -494,6 +496,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     player: createPlayer(spawn.x, spawn.y, heightOf('small')),
     field: createEchoField(),
     warpRefused: false,
+    warpFired: false,
     enemies,
     powers: createPowerField(),
     nimbus,
@@ -915,16 +918,23 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // frame begins at the Echo's box with zero velocity, and the normal physics step then applies to it.
   // It fires on the threshold frame alone, so one hold is one warp however long the key stays down.
   sim.warpRefused = false
-  if (sim.rules.warp === true && input.echoHeldF === WARP_HOLD_F) {
-    const arrival = consumeWarp(sim.field, map, playerBox(sim.player).h)
-    if (arrival === null) {
-      sim.warpRefused = true
-    } else {
-      sim.player.x = arrival.x
-      sim.player.y = arrival.y
-      sim.player.vx = 0
-      sim.player.vy = 0
-      sim.player.grounded = false
+  if (sim.rules.warp === true) {
+    // Threshold-crossing, not an exact frame: a dropped frame must not skip the warp, and the latch
+    // is what makes one hold one warp however long the key stays down.
+    const heldF = input.echoHeldF ?? 0
+    if (heldF === 0) sim.warpFired = false
+    if (!sim.warpFired && heldF >= WARP_HOLD_F) {
+      sim.warpFired = true
+      const arrival = consumeWarp(sim.field, map, playerBox(sim.player).h)
+      if (arrival === null) {
+        sim.warpRefused = true
+      } else {
+        sim.player.x = arrival.x
+        sim.player.y = arrival.y
+        sim.player.vx = 0
+        sim.player.vy = 0
+        sim.player.grounded = false
+      }
     }
   }
 

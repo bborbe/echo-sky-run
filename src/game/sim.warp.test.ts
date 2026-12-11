@@ -30,6 +30,11 @@ function holdEchoKey(sim: SimState, frames: number): void {
   for (let i = 1; i <= frames; i++) stepSim(sim, { ...IDLE, echoHeldF: i })
 }
 
+/** Let the key up for a frame, which re-arms the hold. */
+function releaseEchoKey(sim: SimState): void {
+  stepSim(sim, { ...IDLE, echoHeldF: 0 })
+}
+
 /** Settle Pip on the floor so the warp is not measured against a falling body. */
 function settle(sim: SimState): void {
   for (let i = 0; i < 30; i++) stepSim(sim, IDLE)
@@ -64,6 +69,7 @@ describe('warp in the sim', () => {
 
     holdEchoKey(sim, 12)
     const arrivedX = sim.player.x
+    releaseEchoKey(sim)
     holdEchoKey(sim, 12)
 
     // Nothing left to warp to, so the second hold refuses and Pip stays where he arrived.
