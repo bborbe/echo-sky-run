@@ -543,7 +543,12 @@ describe('the world 2 gate', () => {
   })
 
   it('counts a skipped level as finished, so the assist opens world 2 too', () => {
-    const skippedLast = { ...freshSave(), bestTimes: { '1-1': 42.3, '1-2': 41.0, '1-3': 40.0 }, skipped: ['1-4'] }
+    // World 1's path now ends on the Baron, so every level after 1-3 has to be skipped for the gate.
+    const skippedLast = {
+      ...freshSave(),
+      bestTimes: { '1-1': 42.3, '1-2': 41.0, '1-3': 40.0 },
+      skipped: ['1-4', '1-B'],
+    }
     expect(world1Complete(skippedLast)).toBe(true)
   })
 

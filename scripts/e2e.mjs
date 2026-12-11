@@ -2551,9 +2551,9 @@ try {
   const WORLD1_DONE = {
     version: 3,
     bestSeconds: 42.3,
-    unlockedLevels: ['1-1', '1-2', '1-3', '1-4'],
+    unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B'],
     relics: {},
-    bestTimes: { '1-1': 42.3, '1-2': 41, '1-3': 40, '1-4': 39 },
+    bestTimes: { '1-1': 42.3, '1-2': 41, '1-3': 40, '1-4': 39, '1-B': 38 },
     skipped: [],
   }
 
@@ -2605,14 +2605,19 @@ try {
     'a finished world 1 opens world 2, whose map draws 2-1',
     JSON.stringify(world2),
   )
+  // The map redraws on the next frame, so wait for its own node line before reading the overlay —
+  // otherwise the read races the draw and reports the world select it just left.
+  await page
+    .waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('2-1 ')), null, { timeout: 5000 })
+    .catch(() => {})
   const world2Lines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(
-    world2Lines.includes('WORLD 2'),
+    world2Lines.includes('WORLD 2') && world2Lines.some((l) => l.startsWith('2-1 ')),
     'the world 2 map is headed WORLD 2, not the world 1 heading',
     JSON.stringify(world2Lines),
   )
   check(
-    world2Lines.includes('2-1 NOT BUILT YET'),
+    world2Lines.some((l) => l.startsWith('2-1 NOT BUILT YET')),
     'an unbuilt world 2 node reads NOT BUILT YET rather than LOCKED',
     JSON.stringify(world2Lines),
   )
