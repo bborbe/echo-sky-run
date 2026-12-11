@@ -34,7 +34,7 @@ export const LEVEL_2_S_OPTIONS = {
    * choice lands well inside the rubric's 5 s section bar.
    */
   ledge1Block: { col: 34, row: 10 },
-  ledge2Hint: { col: 66, row: 11 },
+  ledge2Hint: { col: 63, row: 11 },
   ledge3Block: { col: 90, row: 10 },
   endHint: { col: 113, row: 11 },
 } as const

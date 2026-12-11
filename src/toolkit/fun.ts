@@ -222,7 +222,10 @@ function measure(input: FunInput): FunResult {
   const widthPx = map.cols * TILE
   const inputs = input.inputs ?? casualRunInputs(input.profile, input.rules)
 
-  const sim = createSim(map)
+  // The replay must run the SAME rules the run was recorded under. Without this the recorded inputs
+  // are played against world 1's static Echo, the player falls at the first momentum gap, and every
+  // number below is measured on a run that is not the one the rubric claims to have measured.
+  const sim = createSim(map, undefined, input.rules)
   const elements: Element[] = []
   for (const pit of findPits(map)) {
     elements.push({
