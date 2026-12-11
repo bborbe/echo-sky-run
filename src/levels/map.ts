@@ -11,6 +11,7 @@
  * is adding an area rather than growing a single path.
  */
 import { LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
+import { LEVEL_BARON_ID } from './levelBaron.level.ts'
 import { recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
 import type { MenuItem } from '../ui/screens.ts'
 
@@ -23,16 +24,18 @@ export interface MapSpot {
 /**
  * World 1's node spots, one per entry in `MAP_NODE_IDS` — mockup B, which the operator picked on
  * 2026-11-21. The S-curve climbs from the bottom left to the top left, so the path reads as a journey
- * upward. The fifth spot is the secret branch's: it sits in the free top-right corner, so its box
+ * upward. The fifth spot is the Baron's Clocktower, the path's end, on the left below 1-3 so it
+ * clears every other box; the sixth is the secret branch's, in the free top-right corner, so its box
  * clears 1-2's and 1-3's on the right column and 1-1's and 1-4's on the left. `layoutMap` refuses to
- * fall back to a shared spot, because a sixth node drawing on top of the fifth is exactly the silent
- * overlap this list exists to prevent.
+ * fall back to a shared spot, because a node drawing on top of another is exactly the silent overlap
+ * this list exists to prevent.
  */
 const WORLD1_SPOTS: readonly MapSpot[] = [
   { fx: 0.2, fy: 0.8 },
   { fx: 0.63, fy: 0.62 },
   { fx: 0.63, fy: 0.38 },
   { fx: 0.2, fy: 0.19 },
+  { fx: 0.2, fy: 0.49 },
   { fx: 0.8, fy: 0.14 },
 ]
 
@@ -48,7 +51,7 @@ const WORLD2_SPOTS: readonly MapSpot[] = [
 ]
 
 /** World 1's path, in play order. The map shows these nodes whether or not each one is built. */
-export const WORLD1_PATH: readonly string[] = ['1-1', '1-2', '1-3', '1-4']
+export const WORLD1_PATH: readonly string[] = ['1-1', '1-2', '1-3', '1-4', LEVEL_BARON_ID]
 
 /**
  * The secret level's id. It is a branch off 1-3, reached only through that level's secret switch, so

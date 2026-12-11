@@ -11,6 +11,7 @@
  * Both namespaces are consulted in `resolveLevel`'s order: a shipped level wins an id collision.
  */
 import type { SimRules } from '../game/sim.ts'
+import { createBossField } from '../boss/field.ts'
 import { findLevel } from './catalogue.ts'
 import { findTestRoom } from './test-rooms.ts'
 
@@ -21,8 +22,11 @@ export function simRulesFor(levelId: string): SimRules {
   // The Echo Goggles ride on the level's own metadata, never on an id branch here: a level that
   // declares them is the level that gets them, and every other level keeps the shipped rules.
   const goggles = level?.goggles
+  // A boss is state, not a flag: every sim gets its own fight, so a retry starts from phase 1.
+  const boss = level?.boss === true ? createBossField() : undefined
   return {
     ...(echoMomentum ? { momentumEcho: true } : {}),
     ...(goggles !== undefined ? { echoBudget: goggles.maxEchoes, echoLifeF: goggles.lifeF } : {}),
+    ...(boss !== undefined ? { boss } : {}),
   }
 }

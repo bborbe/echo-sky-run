@@ -66,6 +66,17 @@ describe('the level catalogue', () => {
     expect(secret?.rows.length).toBeGreaterThan(0)
   })
 
+  // The Baron's Clocktower is the world's last linear level: clearing it is what finishes World 1, so
+  // the results screen's world-clear heading moves off 1-4 and onto the arena.
+  it("catalogues the Baron arena as World 1's last linear level", () => {
+    const arena = findLevel('1-B')
+    expect(arena).toBeDefined()
+    expect(arena?.role).toBe('exam')
+    expect(arena?.rows.length).toBeGreaterThan(0)
+    expect(isLastLevelOfWorld('1-B')).toBe(true)
+    expect(isLastLevelOfWorld('1-4')).toBe(false)
+  })
+
   it('maps one tile per level, labelled by id', () => {
     expect(tileItems(FIXTURE).map((item) => item.label)).toEqual(['1-1', '1-2', '2-1'])
     expect(tileItems(FIXTURE).every((item) => item.id === 'level')).toBe(true)
@@ -89,7 +100,10 @@ describe('the level catalogue', () => {
   // clear must read as a world clear; 1-1 and 1-2 must not.
   it('reads a world clear off the catalogue, not a hardcoded level id', () => {
     expect(levelSet('1-4')).toBe('WORLD 1')
-    expect(isLastLevelOfWorld('1-4')).toBe(true)
+    // The Baron's Clocktower is the world's last linear level now, so the world-clear heading moves
+    // onto it and 1-4 no longer reads as the end.
+    expect(isLastLevelOfWorld('1-B')).toBe(true)
+    expect(isLastLevelOfWorld('1-4')).toBe(false)
     expect(isLastLevelOfWorld('1-3')).toBe(false)
     expect(isLastLevelOfWorld('1-1')).toBe(false)
     expect(isLastLevelOfWorld('nope')).toBe(false)
