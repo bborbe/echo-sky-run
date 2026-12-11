@@ -18,9 +18,9 @@ export const SAVE_KEY = 'echo-sky-run.v1'
 /**
  * The schema this build writes. Version 0 is G1's unversioned `{ "bestSeconds": 42 }` store;
  * version 1 added the unlock list; version 2 adds per-level Relic Coins and best times; version 3
- * adds the skip-a-level list.
+ * adds the skip-a-level list; version 4 adds the Baron-defeated flag.
  */
-export const SAVE_VERSION = 3
+export const SAVE_VERSION = 4
 
 /** A per-level number keyed by level id — Relic Coins collected, or a best time in seconds. */
 export type LevelCounts = Readonly<Record<string, number>>
@@ -47,6 +47,11 @@ export interface Save {
    * world path but records no best time and is not cleared.
    */
   readonly skipped?: readonly string[]
+  /**
+   * True once the Clockwork Baron has been beaten — the 9th hit landed. Set by the boss level's own
+   * completion, and the flag the ending reads. Absent (the default) means the fight is not won.
+   */
+  readonly baronDefeated?: boolean
 }
 
 /** A save with nothing in it: what a first run starts from. */
@@ -65,6 +70,7 @@ export function freshSave(): Save {
     relics: {},
     bestTimes: {},
     skipped: [],
+    baronDefeated: false,
   }
 }
 
@@ -76,6 +82,7 @@ interface StoredSave {
   readonly relics?: unknown
   readonly bestTimes?: unknown
   readonly skipped?: unknown
+  readonly baronDefeated?: unknown
 }
 
 function isRecord(value: unknown): value is StoredSave {
@@ -144,6 +151,14 @@ function storedSkipped(stored: StoredSave): readonly string[] | undefined {
 }
 
 /**
+ * True only when the payload carries an explicit `true`. A missing, false, or non-boolean value means
+ * the fight is not won — the same "do not invent a win" rule the other readers follow.
+ */
+function storedBaronDefeated(stored: StoredSave): boolean {
+  return stored.baronDefeated === true
+}
+
+/**
  * The per-level best-time map with level 1-1's entry materialised from `bestSeconds`. 1-1's best
  * time predates the map, so it is the one entry that can exist without a map key; keeping the two in
  * step on every read and write means a round-trip is stable.
@@ -174,6 +189,7 @@ export function migrate(raw: unknown): Save {
   const relics = storedCounts(raw.relics)
   const bestTimes = storedCounts(raw.bestTimes)
   const skipped = storedSkipped(raw)
+  const baronDefeated = storedBaronDefeated(raw)
 
   // A payload carrying nothing this build understands is not a save at all: it degrades to the empty
   // save rather than inventing a 1-1-only lock state from garbage.
@@ -183,7 +199,8 @@ export function migrate(raw: unknown): Save {
     storedList !== undefined ||
     relics !== undefined ||
     bestTimes !== undefined ||
-    skipped !== undefined
+    skipped !== undefined ||
+    baronDefeated
   if (!hasContent) return EMPTY_SAVE
 
   // A v0/v1 save that never carried an unlock list starts with 1-1 open. A list that is present but
@@ -199,6 +216,7 @@ export function migrate(raw: unknown): Save {
     relics: relics ?? {},
     bestTimes: bestTimesWithAlias(bestSeconds, bestTimes),
     skipped: skipped ?? [],
+    baronDefeated,
   }
 }
 
@@ -217,6 +235,7 @@ function write(storage: Pick<Storage, 'setItem'>, save: Save): void {
       relics: save.relics ?? {},
       bestTimes: bestTimesWithAlias(save.bestSeconds, save.bestTimes),
       skipped: save.skipped ?? [],
+      baronDefeated: save.baronDefeated === true,
     }),
   )
 }
@@ -371,4 +390,18 @@ export function isSkipped(save: Save, id: string): boolean {
 export function markSkipped(save: Save, id: string): Save {
   if (id === '' || isSkipped(save, id)) return save
   return { ...save, skipped: [...(save.skipped ?? []), id] }
+}
+
+/** True once the Clockwork Baron has been beaten. */
+export function isBaronDefeated(save: Save): boolean {
+  return save.baronDefeated === true
+}
+
+/**
+ * The save with the Baron marked defeated. Returns the same object when it already is, so a caller
+ * can skip the write — the same shape `markSkipped` uses.
+ */
+export function recordBaronDefeated(save: Save): Save {
+  if (isBaronDefeated(save)) return save
+  return { ...save, baronDefeated: true }
 }

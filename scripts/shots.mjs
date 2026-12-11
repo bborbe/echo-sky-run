@@ -70,6 +70,15 @@ const POSES = [
   // 1-4's own palette: the spawn view, so the furnace-amber sky and the charcoal ground read at a
   // glance next to the other three levels' shots.
   { name: '1-4', query: '?level=1-4' },
+  // The Relic Vault: the secret level's amethyst palette, with the Echo Goggles badge top-left.
+  { name: '1-S', query: '?level=1-S' },
+  // The Clockwork Baron, one capture per phase, driven by the `?phase=` debug key rather than by
+  // playing the fight to each phase.
+  { name: '1-B-phase-1', query: '?level=1-B&phase=1' },
+  { name: '1-B-phase-2', query: '?level=1-B&phase=2' },
+  { name: '1-B-phase-3', query: '?level=1-B&phase=3' },
+  // The ending screen, booted directly with `?ending=1` so the crown, star and heading are captured.
+  { name: 'ending', query: '?ending=1&freeze=1' },
 ].filter((p) => ONLY.length === 0 || ONLY.includes(p.name))
 
 mkdirSync(OUT_DIR, { recursive: true })

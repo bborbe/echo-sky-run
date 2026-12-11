@@ -3,11 +3,13 @@ import {
   bestTimeFor,
   EMPTY_SAVE,
   freshSave,
+  isBaronDefeated,
   isUnlocked,
   isSkipped,
   loadSave,
   markSkipped,
   migrate,
+  recordBaronDefeated,
   recordBest,
   recordLevelBest,
   recordSectionBests,
@@ -32,7 +34,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 describe('the save schema', () => {
   it('is versioned, and a first run starts from the empty save', () => {
     expect(SAVE_KEY).toBe('echo-sky-run.v1')
-    expect(SAVE_VERSION).toBe(3)
+    expect(SAVE_VERSION).toBe(4)
     expect(EMPTY_SAVE).toEqual({ version: SAVE_VERSION, bestSeconds: null })
 
     const storage = memoryStorage()
@@ -56,12 +58,13 @@ describe('the save schema', () => {
     const storage = memoryStorage({ [SAVE_KEY]: '{"bestSeconds":42}' })
 
     const expected = {
-      version: 3,
+      version: 4,
       bestSeconds: 42,
       unlockedLevels: ['1-1'],
       relics: {},
       bestTimes: { '1-1': 42 },
       skipped: [],
+      baronDefeated: false,
     }
     expect(loadSave(storage)).toEqual(expected)
     // The migration is recorded, so it runs once rather than on every load.
@@ -70,19 +73,20 @@ describe('the save schema', () => {
 
   it('treats an explicit version 0 as the unversioned store', () => {
     expect(migrate({ version: 0, bestSeconds: 12.5 })).toEqual({
-      version: 3,
+      version: 4,
       bestSeconds: 12.5,
       unlockedLevels: ['1-1'],
       relics: {},
       bestTimes: { '1-1': 12.5 },
       skipped: [],
+      baronDefeated: false,
     })
   })
 
   it('round-trips a save it wrote itself', () => {
     const storage = memoryStorage()
     storeSave(storage, { version: SAVE_VERSION, bestSeconds: 31.25 })
-    const written = { version: 3, bestSeconds: 31.25, relics: {}, bestTimes: { '1-1': 31.25 }, skipped: [] }
+    const written = { version: 4, bestSeconds: 31.25, relics: {}, bestTimes: { '1-1': 31.25 }, skipped: [], baronDefeated: false }
     expect(JSON.parse(storage.data.get(SAVE_KEY)!)).toEqual(written)
     expect(loadSave(storage)).toEqual(written)
   })
@@ -204,10 +208,10 @@ describe("reading a level's best time", () => {
 describe('recording a best time', () => {
   it('takes the first finish and every faster one after it', () => {
     const first = recordBest(EMPTY_SAVE, 42)
-    expect(first).toEqual({ version: 3, bestSeconds: 42, bestTimes: { '1-1': 42 } })
+    expect(first).toEqual({ version: 4, bestSeconds: 42, bestTimes: { '1-1': 42 } })
 
     const faster = recordBest(first, 40)
-    expect(faster).toEqual({ version: 3, bestSeconds: 40, bestTimes: { '1-1': 40 } })
+    expect(faster).toEqual({ version: 4, bestSeconds: 40, bestTimes: { '1-1': 40 } })
   })
 
   it('returns the same object when the run is not faster, so no write is needed', () => {
@@ -219,7 +223,7 @@ describe('recording a best time', () => {
   it('keeps the unlock list when it records a faster time', () => {
     const save = { version: SAVE_VERSION, bestSeconds: 42, unlockedLevels: ['1-1'] }
     expect(recordBest(save, 30)).toEqual({
-      version: 3,
+      version: 4,
       bestSeconds: 30,
       unlockedLevels: ['1-1'],
       bestTimes: { '1-1': 30 },
@@ -312,7 +316,7 @@ describe('unlocking a level', () => {
   it('records an unlock on a tracked save and it survives a reload', () => {
     const storage = memoryStorage()
     const saved = unlockLevel({ version: SAVE_VERSION, bestSeconds: 12.5, unlockedLevels: ['1-1'] }, '1-2')
-    expect(saved).toEqual({ version: 3, bestSeconds: 12.5, unlockedLevels: ['1-1', '1-2'] })
+    expect(saved).toEqual({ version: 4, bestSeconds: 12.5, unlockedLevels: ['1-1', '1-2'] })
 
     storeSave(storage, saved)
     const loaded = loadSave(storage)
@@ -351,7 +355,7 @@ describe('the v2 → v3 migration', () => {
       bestTimes: { '1-1': 42.3, '1-2': 31 },
     }
     const migrated = migrate(v2)
-    expect(migrated.version).toBe(3)
+    expect(migrated.version).toBe(4)
     expect(migrated.bestSeconds).toBe(42.3)
     expect(migrated.unlockedLevels).toEqual(['1-1', '1-2'])
     expect(migrated.relics).toEqual({ '1-1': 2, '1-2': 1 })
@@ -361,12 +365,12 @@ describe('the v2 → v3 migration', () => {
 
   it('lands a v0 and a v1 payload correctly through the whole chain', () => {
     const v0 = migrate({ bestSeconds: 10 })
-    expect(v0.version).toBe(3)
+    expect(v0.version).toBe(4)
     expect(v0.unlockedLevels).toEqual(['1-1'])
     expect(v0.skipped).toEqual([])
 
     const v1 = migrate({ version: 1, bestSeconds: 10 })
-    expect(v1.version).toBe(3)
+    expect(v1.version).toBe(4)
     expect(v1.bestTimes).toEqual({ '1-1': 10 })
     expect(v1.skipped).toEqual([])
   })
@@ -395,5 +399,71 @@ describe('skip-a-level', () => {
   it('refuses an empty id, which would degrade the stored list', () => {
     const save = freshSave()
     expect(markSkipped(save, '')).toBe(save)
+  })
+})
+
+describe('the v3 → v4 migration', () => {
+  it('adds baronDefeated: false to a v0 payload and keeps its best time', () => {
+    const m = migrate({ bestSeconds: 10 })
+    expect(m.version).toBe(4)
+    expect(m.bestSeconds).toBe(10)
+    expect(m.baronDefeated).toBe(false)
+  })
+
+  it('adds baronDefeated: false to a v1 payload and keeps its unlocks', () => {
+    const m = migrate({ version: 1, bestSeconds: 42, unlockedLevels: ['1-1', '1-2'] })
+    expect(m.version).toBe(4)
+    expect(m.unlockedLevels).toEqual(['1-1', '1-2'])
+    expect(m.baronDefeated).toBe(false)
+  })
+
+  it('adds baronDefeated: false to a v2 payload and keeps relics and best times', () => {
+    const m = migrate({
+      version: 2,
+      bestSeconds: 42.3,
+      unlockedLevels: ['1-1'],
+      relics: { '1-1': 2 },
+      bestTimes: { '1-1': 42.3, '1-2': 31 },
+    })
+    expect(m.version).toBe(4)
+    expect(m.relics).toEqual({ '1-1': 2 })
+    expect(m.bestTimes).toEqual({ '1-1': 42.3, '1-2': 31 })
+    expect(m.baronDefeated).toBe(false)
+  })
+
+  it('adds baronDefeated: false to a v3 payload and keeps every field byte-for-byte', () => {
+    const m = migrate({
+      version: 3,
+      bestSeconds: 42.3,
+      unlockedLevels: ['1-1', '1-2'],
+      relics: { '1-1': 2, '1-2': 1 },
+      bestTimes: { '1-1': 42.3, '1-2': 31 },
+      skipped: ['1-3'],
+    })
+    expect(m.version).toBe(4)
+    expect(m.bestSeconds).toBe(42.3)
+    expect(m.unlockedLevels).toEqual(['1-1', '1-2'])
+    expect(m.relics).toEqual({ '1-1': 2, '1-2': 1 })
+    expect(m.bestTimes).toEqual({ '1-1': 42.3, '1-2': 31 })
+    expect(m.skipped).toEqual(['1-3'])
+    expect(m.baronDefeated).toBe(false)
+  })
+
+  it('reads a v3 payload written by the previous build rather than overwriting it', () => {
+    const v3 =
+      '{"version":3,"bestSeconds":42.3,"unlockedLevels":["1-1"],"relics":{},"bestTimes":{"1-1":42.3},"skipped":[]}'
+    const loaded = loadSave(memoryStorage({ [SAVE_KEY]: v3 }))
+    expect(loaded.version).toBe(4)
+    expect(loaded.bestSeconds).toBe(42.3)
+    expect(loaded.baronDefeated).toBe(false)
+  })
+
+  it('round-trips baronDefeated through storage and is idempotent', () => {
+    const storage = memoryStorage()
+    const saved = recordBaronDefeated(freshSave())
+    expect(isBaronDefeated(saved)).toBe(true)
+    expect(recordBaronDefeated(saved)).toBe(saved)
+    storeSave(storage, saved)
+    expect(isBaronDefeated(loadSave(storage))).toBe(true)
   })
 })

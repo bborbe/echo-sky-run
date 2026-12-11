@@ -52,10 +52,24 @@ function signature(anim: Animation, frame: Mask, palette: Palette): string {
 describe('level themes', () => {
   it('1-1 and unknown levels resolve to the base palette', () => {
     expect(paletteFor('1-1')).toBe(INK)
-    expect(paletteFor('1-S')).toBe(INK)
     expect(paletteFor('')).toBe(INK)
     expect(skyFor('1-1')).toBe(SKY)
     expect(skyFor('nope')).toBe(SKY)
+  })
+
+  it('gives 1-S its own colours: every key it overrides differs from 1-3', () => {
+    // A copy of 1-3's palette with one hex tweaked would still read as 1-3's vault, so the assertion
+    // is on the full overridden key set: every one of them has to move.
+    const secret = THEMES['1-S']
+    expect(secret, '1-S has no theme').toBeDefined()
+    const three = paletteFor('1-3')
+    const keys = Object.keys(secret.ink) as (keyof Palette)[]
+    expect(keys.length).toBeGreaterThan(0)
+    const unchanged = keys.filter((key) => secret.ink[key] === three[key])
+    expect(unchanged, `1-S keeps 1-3's colour on ${unchanged.join(', ')}`).toEqual([])
+    expect(paletteFor('1-S')).not.toBe(INK)
+    // The same id must return the same object: the renderer compares palettes by identity.
+    expect(paletteFor('1-S')).toBe(paletteFor('1-S'))
   })
 
   it('every themed level changes the ground family and the sky', () => {

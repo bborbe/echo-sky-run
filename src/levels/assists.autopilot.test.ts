@@ -5,6 +5,9 @@ import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_ROWS } from './level1-1.level.ts'
 import { LEVEL_1_2_ROWS } from './level1-2.level.ts'
 import { LEVEL_1_3_PROFILE } from './level1-3.route.ts'
+import { completeLevel, MAP_NODE_IDS } from './map.ts'
+import { worldCleared } from './completion.ts'
+import { freshSave, markSkipped } from '../save/save.ts'
 
 /** Every assist on at once — the state a player who needs help actually plays in. */
 const ALL_ASSISTS: Assists = { invincible: true, longEcho: true, recharge: true, skip: true }
@@ -28,5 +31,27 @@ describe('assists never block completion', () => {
     for (const level of LEVELS) {
       expect(runAutopilot(level, { sprint: false }).won).toBe(true)
     }
+  })
+})
+
+describe('the 100 % marker is reachable with every assist on', () => {
+  it('appears when the world is cleared with all assists on and one level skipped', () => {
+    // The full-assist runs prove the assists do not block completion...
+    for (const level of LEVELS) {
+      expect(runAutopilot(level, { sprint: false, assists: ALL_ASSISTS }).won, level.id).toBe(true)
+    }
+    // ...and the marker reads the cleared set, where a skip counts as cleared (operator decision).
+    let save = freshSave()
+    for (const id of MAP_NODE_IDS) {
+      save = id === '1-3' ? markSkipped(save, id) : completeLevel(save, id, 10)
+    }
+    expect(worldCleared(save)).toBe(true)
+
+    // A build where the skip leaves the marker off fails: without the skip, the marker is off.
+    const noSkip = MAP_NODE_IDS.filter((id) => id !== '1-3').reduce(
+      (s, id) => completeLevel(s, id, 10),
+      freshSave(),
+    )
+    expect(worldCleared(noSkip)).toBe(false)
   })
 })

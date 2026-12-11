@@ -52,7 +52,9 @@ describe('level 2-1 passes the level toolkit', () => {
       expect(sweep.attempts).toBeGreaterThan(1000)
       expect(sweep.clears).toEqual([])
     }
-  })
+    // The launch space is enumerated in full, which takes seconds: a 5 s default reports the sweep's
+    // size as a failure rather than its result.
+  }, 60_000)
 
   it('passes the checkpoint-gap check: every respawn gap ≤ 45 s', () => {
     const report = checkpointReport(LEVEL)

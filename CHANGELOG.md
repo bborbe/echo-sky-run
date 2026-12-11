@@ -11,6 +11,9 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - feat: world 2's first level, 2-1 "MOMENTUM HALL", and the toolkit support it needs. The level is a no-fail momentum-Echo teach room: one 13-tile gap in the upper floor, wider than a sprint jump, with a lower walkway under the whole level so a missed jump costs a walk back rather than a life, and a stair at the far left so the lower route cannot shortcut the gap. `LevelToolkitProfile` gains `survivableBeats`, and `beatsFor(profile)` returns the lethal pits `echoBeats` finds plus any beat a level declares — a wide drop with a floor under it, which static geometry cannot tell from a walkable dip. `sweepNoEcho` gains an optional `atTopPx` so a clear means standing at the far lip's own level, not walking along the tier below it. Both are additive: a profile that declares nothing and passes no `atTopPx` behaves exactly as before, which is why every world 1 golden replay and toolkit test is unchanged.
+## v0.17.0
+
+- feat: the 9th Baron hit ends world 1 — a short ending screen with its own art (a crown and a star in the sprite catalogue) and its own music track, returning to the map rather than the results panel; a 100 % marker on the map when every world-1 level is cleared (a skipped level counts as cleared); and a `SAVE_VERSION` 3 → 4 migration adding `baronDefeated`, with one migration case per prior version.
 
 ## v0.16.0
 
