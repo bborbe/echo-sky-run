@@ -18,6 +18,26 @@ export const LEVEL_2_S_SPAWN_COL = 1
 /** The checkpoint stands on the ledge after the second beat: the room's midpoint. */
 export const LEVEL_2_S_CHECKPOINT_COL = Math.floor((SETPIECE_BEATS[1].gapTo + 16) / TILE)
 export const LEVEL_2_S_GOAL_COL = COLS - 2
+/**
+ * The option-class elements, one per stretch, so the room is not a single repeated beat: the rubric
+ * measures a level's first *choice* (an element a player can take or skip) and its repeated-beat run,
+ * and a room of nothing but pits and Echo placements has neither — it scored `firstChoice` 14.75 s and
+ * `repeats` 2.00 on the 2026-12-11 baseline. A `?` block and a hint stone are option-class; they sit
+ * above the running lane or on the floor of a ledge, so neither obstructs the ride.
+ */
+export const LEVEL_2_S_OPTIONS = {
+  /** Above the start deck: the first thing a player can choose to take. */
+  startBlock: { col: 6, row: 10 },
+  /**
+   * One per landing, right where the ride puts him down. Close enough to the ride to join its beat,
+   * so consecutive beats carry different signatures; far enough into the section that the first
+   * choice lands well inside the rubric's 5 s section bar.
+   */
+  ledge1Block: { col: 34, row: 10 },
+  ledge2Hint: { col: 66, row: 11 },
+  ledge3Block: { col: 90, row: 10 },
+  endHint: { col: 113, row: 11 },
+} as const
 /** The gap columns, derived from the beats so a widened beat widens the tiles with it. */
 export const LEVEL_2_S_GAP_COLS: readonly (readonly [number, number])[] = SETPIECE_BEATS.map((beat) => [
   Math.floor(beat.gapFrom / TILE),
@@ -54,6 +74,14 @@ function buildRows(): readonly string[] {
   put(grid, LEVEL_2_S_CHECKPOINT_COL, FLOOR_ROW - 1, 'C')
   put(grid, LEVEL_2_S_SPAWN_COL, FLOOR_ROW - 1, 'S')
   put(grid, LEVEL_2_S_GOAL_COL, FLOOR_ROW - 1, 'F')
+
+  // The option-class elements. A `?` is solid, so both sit a row above the running lane's body row
+  // and cannot block the run; the hint stones are not solid at all.
+  put(grid, LEVEL_2_S_OPTIONS.startBlock.col, LEVEL_2_S_OPTIONS.startBlock.row, '?')
+  put(grid, LEVEL_2_S_OPTIONS.ledge1Block.col, LEVEL_2_S_OPTIONS.ledge1Block.row, '?')
+  put(grid, LEVEL_2_S_OPTIONS.ledge2Hint.col, LEVEL_2_S_OPTIONS.ledge2Hint.row, 'H')
+  put(grid, LEVEL_2_S_OPTIONS.ledge3Block.col, LEVEL_2_S_OPTIONS.ledge3Block.row, '?')
+  put(grid, LEVEL_2_S_OPTIONS.endHint.col, LEVEL_2_S_OPTIONS.endHint.row, 'H')
 
   return grid.map((row) => row.join(''))
 }
