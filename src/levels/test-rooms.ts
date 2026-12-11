@@ -24,7 +24,12 @@
 export const TEST_ROOM_PREFIX = 'test-'
 
 interface TestRoomModule {
-  readonly LEVEL_META: { readonly id: string; readonly name: string; readonly echoMomentum?: boolean }
+  readonly LEVEL_META: {
+    readonly id: string
+    readonly name: string
+    readonly echoMomentum?: boolean
+    readonly warp?: boolean
+  }
   readonly LEVEL_ROWS: readonly string[]
 }
 
@@ -39,6 +44,8 @@ export interface TestRoomEntry {
    * reaches `LEVEL_CATALOGUE` — `simRulesFor` reads it from this entry to build the room's sim.
    */
   readonly echoMomentum?: boolean
+  /** World 3's warp, carried for the same reason as `echoMomentum` above. */
+  readonly warp?: boolean
 }
 
 /** Every test room, in id order. Derived from the modules themselves, so a new room needs no list. */
@@ -48,6 +55,7 @@ export const TEST_ROOMS: readonly TestRoomEntry[] = Object.values(modules)
     name: module.LEVEL_META.name,
     rows: module.LEVEL_ROWS,
     ...(module.LEVEL_META.echoMomentum === true ? { echoMomentum: true } : {}),
+    ...(module.LEVEL_META.warp === true ? { warp: true } : {}),
   }))
   .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
 

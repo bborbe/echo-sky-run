@@ -75,7 +75,7 @@ import { tileMask, tileShape } from './art/tiles.ts'
 import { bake, paint, type Baked } from './atlas.ts'
 import { spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
-import { ECHO_REFUSED_F, ECHO_REFUSED_TEXT, Juice } from './juice.ts'
+import { ECHO_REFUSED_F, Juice } from './juice.ts'
 
 /**
  * Everything the world painter reads from a frame. `RenderState` adds the shell's own fields (the
@@ -127,6 +127,12 @@ export interface WorldState {
   readonly prevX: number
   readonly prevY: number
   readonly echoes: readonly Echo[]
+  /**
+   * World 3: the Echo a warp would return Pip to, or null when no warp is available. The tether is
+   * drawn to exactly this point, on the same predicate the rule uses. Absent on every caller that
+   * predates the warp, which is every level without it.
+   */
+  readonly tether?: { readonly x: number; readonly y: number } | null
   readonly enemies: readonly Enemy[]
   readonly mushrooms: readonly Mushroom[]
   /** ? blocks already emptied, keyed "col,row". */
@@ -643,6 +649,7 @@ export class WorldPainter {
     for (const enemy of state.enemies) this.drawEnemy(ctx, enemy, state.tick)
     this.drawNimbus(ctx, state)
     if (!juice.dying()) for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
+    if (!juice.dying() && state.tether != null) this.drawTether(ctx, px, py, state.tether)
     this.drawEffects(ctx, camY, juice)
     if (!juice.dying()) this.drawRunGhosts(ctx, state)
     if (!juice.dying()) this.drawPlayer(ctx, px, py, state)
@@ -689,7 +696,7 @@ export class WorldPainter {
       this.refusalBox = null
       return
     }
-    const text = ECHO_REFUSED_TEXT
+    const text = state.juice.refusedText
     const padX = 4
     const padY = 3
     const w = textWidth(text) + padX * 2
@@ -953,8 +960,24 @@ export class WorldPainter {
    * An Echo: Pip's ghost in the pose he placed it in, the platform he can stand on, and the timer
    * ring above showing the life left. It flashes white as it appears and blinks in its last second.
    */
-  private drawEcho(ctx: CanvasRenderingContext2D, echo: Echo, state: WorldState): void {
-    // Blink at 8 f intervals during the last ECHO_BLINK_F frames (spec § 9).
+  /**
+   * World 3's tether: a hairline from Pip's chest to the Echo a warp would return him to. Dashed, so
+   * it reads as a promise rather than a rope, and drawn only on the rule's own availability predicate
+   * — the line never offers a warp the rule would refuse.
+   */
+  private drawTether(ctx: CanvasRenderingContext2D, px: number, py: number, at: { x: number; y: number }): void {
+    ctx.save()
+    ctx.strokeStyle = this.palette.brassLight
+    ctx.lineWidth = 1
+    ctx.setLineDash([3, 3])
+    ctx.beginPath()
+    ctx.moveTo(Math.round(px), Math.round(py - 8))
+    ctx.lineTo(Math.round(at.x), Math.round(at.y))
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  private drawEcho(ctx: CanvasRenderingContext2D, echo: Echo, state: WorldState): void {    // Blink at 8 f intervals during the last ECHO_BLINK_F frames (spec § 9).
     const blinking = echo.life <= ECHO_BLINK_F
     const hidden = blinking && Math.floor(echo.life / 4) % 2 === 0
     const x = Math.round(echo.x)

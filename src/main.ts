@@ -12,7 +12,7 @@ import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { canWarp, echoLifeFor, placeEcho } from './echo/echo.ts'
+import { canWarp, echoLifeFor, placeEcho, warpTarget } from './echo/echo.ts'
 import { applyBaronHit, baronBodyBox, baronDefeated, baronPhase } from './boss/baron.ts'
 import type { BossField } from './boss/field.ts'
 import { createSim, stepSim, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
@@ -39,7 +39,7 @@ import { worldCleared } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
-import { Juice, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
+import { ECHO_REFUSED_TEXT, Juice, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
 import { skyColourAt } from './render/parallax.ts'
 import { PipAnimator } from './render/pose.ts'
 import { renderLevelMap, type MapOverlayOptions } from './render/level-map.ts'
@@ -640,6 +640,13 @@ function advance(input: SimInput): void {
     baronHit,
     echoPlaced: placed,
     echoRefused: input.echoPressed && placed === null,
+    // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
+    // Echo whose spot something moved into wants "no room". Both raise the same bubble.
+    warpRefusedText: sim.warpRefused
+      ? sim.field.echoes.length === 0
+        ? ECHO_REFUSED_TEXT
+        : WARP_REFUSED_TEXT
+      : null,
     blockHit,
     pose: animator.pose,
     poseFrame: animator.frame,
@@ -788,6 +795,16 @@ function readKeys(): SimInput {
     echoPressed: edge.echo,
     echoHeldF: echoHeld && echoDownFrame !== null ? sim.frames - echoDownFrame + 1 : 0,
   }
+}
+
+/**
+ * The point a world 3 tether is drawn to: the newest live Echo's top centre, or null when no warp is
+ * available. Null on every level that does not opt into the warp, so the line costs them nothing.
+ */
+function warpTargetPoint(): { x: number; y: number } | null {
+  if (sim.rules.warp !== true || !canWarp(sim.field, sim.map)) return null
+  const target = warpTarget(sim.field)
+  return target === null ? null : { x: target.x + target.w / 2, y: target.y }
 }
 
 /** Go to a screen. Entering a menu plays `ui-open`; going back into the game plays `ui-close`. */
@@ -1386,6 +1403,8 @@ function frame(now: number): void {
     prevX,
     prevY,
     echoes: sim.field.echoes,
+    // The tether's far end: the Echo a warp would take Pip to, or null while none is available.
+    tether: warpTargetPoint(),
     enemies: sim.enemies.enemies,
     mushrooms: sim.powers.mushrooms,
     switches: sim.switches,
@@ -1875,8 +1894,7 @@ const api: EchoSkyRunTestApi = {
    * World 3: true while a warp is available. The tether is drawn on exactly this predicate, so what
    * the player sees and what the rule allows cannot disagree.
    */
-  tetherVisible: () => sim.rules.warp === true && canWarp(sim.field, sim.map),
-  skyAt: (y: number) => skyColourAt(y),
+  tetherVisible: () => sim.rules.warp === true && canWarp(sim.field, sim.map),  skyAt: (y: number) => skyColourAt(y),
   audio: () => ({
     state: audio.state,
     unlocked: audio.unlocked,

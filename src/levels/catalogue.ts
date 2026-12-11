@@ -72,6 +72,12 @@ export interface LevelMeta {
    */
   readonly echoMomentum?: boolean
   /**
+   * Opt the level into world 3's warp: holding the Echo key returns Pip to the newest live Echo and
+   * consumes it. Absent (the default) keeps every world 1 and world 2 level exactly as recorded, so a
+   * hold there is still just a held Echo key and their golden replays stay frame-exact.
+   */
+  readonly warp?: boolean
+  /**
    * The Echo Goggles this level grants — a raised Echo budget and a longer lifetime. Absent keeps
    * every other level on the shipped one-Echo-at-a-time, 240 f rules, so the mechanic stays scoped to
    * the level that declares it rather than leaking into 1-1 to 1-4.
