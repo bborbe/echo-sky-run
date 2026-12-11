@@ -75,6 +75,7 @@ async function capture(page, level) {
         strip.height = H
         const context = strip.getContext('2d')
         const frames = []
+        const pips = []
         for (let k = 0; k < count; k++) {
           const target = section.f0 + Math.floor((span * k) / count)
           while (cursor <= target && cursor < inputs.length) {
@@ -88,8 +89,12 @@ async function capture(page, level) {
           context.drawImage(sky, k * W, 0, W, H)
           context.drawImage(game, k * W, 0, W, H)
           frames.push(target)
+          // Where the page thinks Pip is on this sampled frame. The strips and the node sim have
+          // disagreed before; this is the measurement that says which account is true.
+          const pip = api.elements().find((e) => e.name === 'pip')
+          pips.push({ t: target, x: pip ? Math.round(pip.x) : null, y: pip ? Math.round(pip.y) : null, camX: Math.round(api.cameraX()) })
         }
-        out.push({ index: section.index, frames, png: strip.toDataURL('image/png') })
+        out.push({ index: section.index, frames, pips, png: strip.toDataURL('image/png') })
       }
       return out
     },
@@ -132,6 +137,11 @@ try {
       await page.evaluate(() => window.__echoSkyRun.hideControls())
 
       const strips = await capture(page, level)
+      if (process.env.SECTION_DEBUG === '1') {
+        for (const s of strips) {
+          console.log(`PIPS ${level.id} S${s.index} ` + (s.pips ?? []).map((q) => `f${q.t}@${q.x},${q.y} cam${q.camX}`).join(' | '))
+        }
+      }
       const written = []
       const sections = level.sections.map((section) => {
         const strip = strips.find((s) => s.index === section.index)
