@@ -8,7 +8,7 @@
  * what the blind-jump check reads. One run, two checks, and no second driver to drift out of step.
  */
 
-import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
 import type { Assists } from '../game/assists.ts'
 import { CHASER_RANGE, GUST_WING_AMPLITUDE, GUST_WING_H, type Enemy } from '../game/enemies.ts'
 import { pistonBox, pistonDescending, WINDMILL_RADIUS } from '../game/props.ts'
@@ -83,6 +83,8 @@ export interface AutopilotOptions {
    * same `stepSim`. Absent means nothing is recorded and the run allocates no array.
    */
   readonly record?: SimInput[]
+  /** The sim rules the level declares — `momentumEcho` in particular. Absent runs the shipped defaults. */
+  readonly rules?: SimRules
 }
 
 /** The viewport the toolkit rates at, and the worst case: a smaller window shows less of the level. */
@@ -314,6 +316,16 @@ export interface AutopilotBehaviour {
   readonly waitForPiston?: boolean
 }
 
+/** True when a solid tile stands anywhere below `y` in the column under `x` — a deck, not a pit. */
+function groundBelow(sim: SimState, x: number, y: number): boolean {
+  const col = Math.floor(x / TILE)
+  if (col < 0 || col >= sim.map.cols) return false
+  for (let row = Math.max(0, Math.floor(y / TILE)); row < sim.map.rows; row++) {
+    if (isSolid(tileAt(sim.map, col, row))) return true
+  }
+  return false
+}
+
 export function autopilotDecision(
   sim: SimState,
   echoAtX: number | null,
@@ -354,6 +366,26 @@ export function autopilotDecision(
   // A declared spot outranks the decoy: the placement list is the level's answer, and the decoy is a
   // fallback that must not consume a slot.
   const echoReason: 'spot' | 'decoy' | null = wantEcho ? (atSpot ? 'spot' : 'decoy') : null
+  // --- World 2's momentum Echo: the platform keeps his speed, so a ride is a different move from a
+  // static Echo's. Placing at the TOP of the arc puts the platform where he lands on it; while he is
+  // on it the key is released, because holding it walks him off the 32 px ledge; and where the ground
+  // resumes he holds the key again to step off onto the deck.
+  if (sim.rules.momentumEcho === true && mill === null && !riding) {
+    const overSolid = groundBelow(sim, p.x + PLAYER_W / 2, p.y + p.h)
+    // "Riding" includes the frame he lands: `onPlatform` is not yet true on it, and the generic path
+    // would read the pit ahead as a missing lip and jump him straight back off the platform.
+    const onEcho = p.onPlatform || (p.grounded && !overSolid)
+    if (onEcho) {
+      const steer = !p.grounded || overSolid
+      return { right: steer, left: false, jump: false, jumpPressed: false, echoPressed: false, echoReason: null, echoUsed }
+    }
+    if (!p.grounded) {
+      const atApex = echoAtX !== null && p.x >= echoAtX && p.vy >= 0
+      const place = !echoUsed && atApex && sim.field.airCharges > 0
+      return { right: !waiting, left: false, jump: false, jumpPressed: false, echoPressed: place, echoReason: place ? 'spot' : null, echoUsed: echoUsed || place }
+    }
+  }
+
   const jump = (mill === null && !riding) || p.vy < 0 || jumpPressed
   return { right, left, jump, jumpPressed, echoPressed: wantEcho, echoReason, echoUsed: echoUsed || wantEcho }
 }
@@ -381,7 +413,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
   requireEchoAnswer(profile)
 
   const map = profileMap(profile)
-  const sim = createSim(map, options.assists)
+  const sim = createSim(map, options.assists, options.rules)
   const viewport = options.viewport ?? TOOLKIT_VIEWPORT
   const maxFrames = options.maxFrames ?? MAX_FRAMES
   const sprint = options.sprint ?? true

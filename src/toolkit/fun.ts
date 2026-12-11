@@ -21,6 +21,7 @@ import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { tileAt } from '../physics/tilemap.ts'
 import { logicalViewWidth } from '../render/camera.ts'
 import { runAutopilot } from './autopilot.ts'
+import type { SimRules } from '../game/sim.ts'
 import { findPits, profileMap, type LevelToolkitProfile, type Pit } from './level.ts'
 
 const FPS = 60
@@ -148,6 +149,11 @@ export interface FunInput {
   readonly declaredBounds?: readonly number[]
   /** The casual run's inputs. Omitted → the autopilot runs and records them. */
   readonly inputs?: readonly SimInput[]
+  /**
+   * The sim rules the level declares. Absent runs the shipped defaults, so every world 1 row is
+   * unchanged; a world 2 level passes `momentumEcho` so the measured run is the run a player gets.
+   */
+  readonly rules?: SimRules
 }
 
 /**
@@ -214,7 +220,7 @@ interface OpenBeat {
 function measure(input: FunInput): FunResult {
   const map = profileMap(input.profile)
   const widthPx = map.cols * TILE
-  const inputs = input.inputs ?? casualRunInputs(input.profile)
+  const inputs = input.inputs ?? casualRunInputs(input.profile, input.rules)
 
   const sim = createSim(map)
   const elements: Element[] = []
@@ -503,9 +509,12 @@ function measure(input: FunInput): FunResult {
  * artifact step replays exactly this run in the browser instead of recording a second one: two runs
  * would drift, and the strip's frames would no longer be the frames `noDecision` was measured on.
  */
-export function casualRunInputs(profile: LevelToolkitProfile): readonly SimInput[] {
+export function casualRunInputs(
+  profile: LevelToolkitProfile,
+  rules?: SimRules,
+): readonly SimInput[] {
   const recorded: SimInput[] = []
-  runAutopilot(profile, { sprint: false, record: recorded })
+  runAutopilot(profile, { sprint: false, record: recorded, ...(rules === undefined ? {} : { rules }) })
   return recorded
 }
 
