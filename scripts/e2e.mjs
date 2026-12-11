@@ -1831,7 +1831,11 @@ try {
     window.__echoSkyRun.reset()
     window.__echoSkyRun.resume()
   })
-  // Let the rolling window fill with real frames before reading it.
+  // Let the resume's own frames pass before the window opens. The window is 120 frames (~2 s), and a
+  // slow CI runner carries the resume stall inside it — a single 250 ms frame then reads as a p99
+  // failure on a run that is holding 60 Hz. Same treatment as the tile-view check below.
+  await page.waitForTimeout(800)
+  await page.evaluate(() => window.__echoSkyRun.resetFrameTimings())
   await page.waitForTimeout(2000)
 
   const timings = await page.evaluate(() => window.__echoSkyRun.frameTimings())
