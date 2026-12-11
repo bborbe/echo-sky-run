@@ -14,7 +14,7 @@
  */
 import { groupBySet, LEVEL_CATALOGUE, type LevelEntry } from './catalogue.ts'
 import { levelHasSecretExit, MAP_NODE_IDS, RELIC_SLOTS } from './map.ts'
-import { bestTimeFor, isSkipped, isUnlocked, relicsFor, secretExitsFor, type Save } from '../save/save.ts'
+import { bestTimeFor, isSkipped, relicsFor, secretExitsFor, type Save } from '../save/save.ts'
 
 /** True when `id` is cleared: a recorded best time, or a skip with the assist. */
 export function isLevelCleared(save: Save, id: string): boolean {
@@ -40,15 +40,21 @@ function secretLevelOfSet(set: string, levels: readonly LevelEntry[]): LevelEntr
  * Two shapes count, and the second is what keeps an older save honest. The record is the direct
  * evidence: `secretExits[level.id] > 0`, written when the switch is touched. But a save written
  * before this schema carries no record at all, and yet a player who unlocked the set's secret level
- * necessarily touched that set's switch — so an unlocked secret level, on a level that carries a
- * switch, is the same event seen from the other side. Reading only the record would show a veteran's
- * 100 % world as incomplete; reading only the unlock would ignore a level that gains a second exit.
+ * necessarily touched that set's switch — so an explicitly unlocked secret level, on a level that
+ * carries a switch, is the same event seen from the other side. Reading only the record would show a
+ * veteran's 100 % world as incomplete; reading only the unlock would ignore a level that gains a
+ * second exit.
+ *
+ * The second shape reads `unlockedLevels` directly rather than through `isUnlocked`, and that
+ * distinction is load-bearing: `isUnlocked` answers "may this be started", and an *untracked* save
+ * (no list at all) answers yes to everything — so going through it would report a brand-new or
+ * legacy save as having found every secret exit. Only an id the list actually names is evidence.
  */
 export function secretExitFound(save: Save, level: LevelEntry, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): boolean {
   if (secretExitsFor(save, level.id) > 0) return true
   if (!levelHasSecretExit(level)) return false
   const secret = secretLevelOfSet(level.set, levels)
-  return secret !== undefined && isUnlocked(save, secret.id)
+  return secret !== undefined && save.unlockedLevels?.includes(secret.id) === true
 }
 
 /** A `found / total` pair, as the map header draws it. */

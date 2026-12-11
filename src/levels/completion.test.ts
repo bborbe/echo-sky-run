@@ -155,6 +155,15 @@ describe('secretExitFound', () => {
     const plain = LEVEL_CATALOGUE.find((level) => !levelHasSecretExit(level))!
     expect(secretExitFound({ ...freshSave(), unlockedLevels: LEVEL_CATALOGUE.map((l) => l.id) }, plain)).toBe(false)
   })
+
+  it('does not read an untracked save as having found the exit', () => {
+    // `isUnlocked` answers "may this be started", and an untracked save (no list at all) says yes to
+    // everything. Routing the fallback through it would report a legacy payload as 100 % on load.
+    const level = LEVEL_CATALOGUE.find(levelHasSecretExit)!
+    const untracked: Save = { ...freshSave(), unlockedLevels: undefined }
+    expect(secretExitFound(untracked, level)).toBe(false)
+    expect(bonusWorldUnlocked({ ...completeSave(), secretExits: {}, unlockedLevels: undefined })).toBe(false)
+  })
 })
 
 describe('bonusWorldUnlocked', () => {

@@ -271,9 +271,20 @@ export const SECRET_HIDDEN_GLYPH = '✧'
  * True when a level's rows place a secret switch — the only producer of a secret exit. Takes the
  * level's rows rather than an id so a caller with a catalogue entry (or a synthetic one) can ask
  * without the module needing to be resolvable here.
+ *
+ * Memoised on the rows array's identity: the map asks this per level on every frame it draws, and
+ * parsing a whole tilemap per level per frame is pure waste for an answer that cannot change — a
+ * catalogue entry's rows are a stable array. A `WeakMap` keeps the cache from outliving the entry it
+ * describes, and a caller that builds fresh rows (a test, a synthetic level) simply misses.
  */
+const secretExitCache = new WeakMap<readonly string[], boolean>()
+
 export function levelHasSecretExit(level: { readonly rows: readonly string[] }): boolean {
-  return findTiles(parseLevel(level.rows), SECRET_SWITCH).length > 0
+  const cached = secretExitCache.get(level.rows)
+  if (cached !== undefined) return cached
+  const has = findTiles(parseLevel(level.rows), SECRET_SWITCH).length > 0
+  secretExitCache.set(level.rows, has)
+  return has
 }
 
 /** A map best time as `42.3 s`, or `1:02.3 s` past a minute — the mockup's shape, not the HUD's. */
