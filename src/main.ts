@@ -499,7 +499,8 @@ const echoSpot = readEchoSpot(location.search)
  * spot, so the screenshot review and readability check can measure art the shipped levels do not place
  * yet. Debug-only and additive — no level layout, and `src/boot.ts` is untouched.
  */
-const fixtureMode = params.get('fixture') === 'world1-new'
+const fixtureKind = params.get('fixture')
+const fixtureMode = fixtureKind === 'world1-new' || fixtureKind === 'world2'
 
 /** The fixture scene's sprites: the eight entities, the Echo switch and door, and the map art. */
 function world1FixtureSprites(): readonly FixtureSprite[] {
@@ -520,7 +521,27 @@ function world1FixtureSprites(): readonly FixtureSprite[] {
   ]
 }
 
-const fixtureSprites: readonly FixtureSprite[] = fixtureMode ? world1FixtureSprites() : []
+/**
+ * World 2's fixture: the Ferrier's hull, its hatch and bell, and the Drift Relay's marker post at fixed
+ * spots, so the screenshot review and readability check can measure art the shipped build does not
+ * place yet — the same seam `world1-new` uses, and the reason it exists.
+ */
+function world2FixtureSprites(): readonly FixtureSprite[] {
+  return [
+    // Inside the camera's view at the fixture spawn (Pip at x = 300): a sprite left of the view is
+    // clamped to zero width by the readability check and silently not measured.
+    { name: 'ferrier-hull', x: 160, y: 120, w: 64, h: 32 },
+    { name: 'ferrier-hatch', x: 160, y: 88, w: 24, h: 16 },
+    { name: 'ferrier-bell', x: 196, y: 84, w: 24, h: 20 },
+    { name: 'setpiece-drift-post', x: 236, y: 152, w: 16, h: 24 },
+  ]
+}
+
+const fixtureSprites: readonly FixtureSprite[] = fixtureMode
+  ? fixtureKind === 'world2'
+    ? world2FixtureSprites()
+    : world1FixtureSprites()
+  : []
 
 function newSim(): SimState {
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
@@ -1433,6 +1454,7 @@ function frame(now: number): void {
     facing: animator.facing,
     juice,
     fixture: fixtureSprites,
+    bossSprites: sim.boss?.status().sprites ?? [],
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it
     // brings the screen back unchanged.
@@ -1548,6 +1570,12 @@ interface EchoSkyRunTestApi {
   frozen(): boolean
   /** Frame durations over the recent window — the browser check asserts the 18 ms p99 budget. */
   frameTimings(): { samples: number; meanMs: number; p99Ms: number; maxMs: number }
+  /**
+   * Empty the frame-time window. A check that opens a screen after resuming a run otherwise measures
+   * the resume's own stall: the window is 120 frames and a slow runner still carries the stall two
+   * seconds later, so the reading is of the run, not of the screen under test.
+   */
+  resetFrameTimings(): void
   /** Turn a seam pause into a freeze: the sim stays still and no PAUSED plate is drawn (screenshots). */
   hold(): void
   /** Play every new world-1 entity's sound once — the fixture scene's trigger for the trace check. */
@@ -1882,6 +1910,8 @@ const api: EchoSkyRunTestApi = {
       out.push({ name: 'echo-ring', x: e.x + (e.w - 13) / 2, y: e.y - ghostH + 1 - 14, w: 13, h: 13 })
     }
     for (const s of fixtureSprites) out.push({ name: s.name, x: s.x, y: s.y, w: s.w, h: s.h })
+    // The boss's own boxes, so the readability check measures what it actually draws.
+    for (const s of sim.boss?.status().sprites ?? []) out.push({ name: s.name, x: s.x, y: s.y, w: s.w, h: s.h })
     const cue = renderer.refusalCue()
     if (cue !== null) out.push({ name: 'echo-refused-cue', x: cue.x, y: cue.y, w: cue.w, h: cue.h })
     return out
@@ -1906,6 +1936,9 @@ const api: EchoSkyRunTestApi = {
     musicTime: audio.musicTime(),
     menu: { open: screen !== 'level', row: menuItems()[selected]?.id ?? '' },
   }),
+  resetFrameTimings: () => {
+    frameTimes.length = 0
+  },
   frameTimings: () => {
     const sorted = [...frameTimes].sort((a, b) => a - b)
     const samples = sorted.length

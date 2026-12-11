@@ -26,25 +26,31 @@ describe('simRulesFor', () => {
     expect(simRulesFor('test-echo-gym')).toEqual({})
   })
 
-  it('gives every shipped level the static Echo world 1 plays, except the secret level’s goggles', () => {
-    // DoD3 of the momentum task keeps the flag off on every world 1 level, and this is the code-level
-    // half of that check: the greps prove no level *declares* it, this proves none is *wired* with it.
-    // 1-S is the one deliberate exception: it declares the Echo Goggles, and this proves that rule is
-    // scoped to it rather than leaking into the linear levels.
+  it('wires each level’s own declared rules, and nothing else', () => {
+    // The flag has to travel from a level module's metadata to the sim the browser builds, and it has
+    // to travel ONLY for the level that declares it: DoD3 of the momentum task keeps the momentum Echo
+    // off every world 1 level, and this is the code-level half of that check — the greps prove no level
+    // *declares* it, this proves none is *wired* with it. Each flag is asserted independently against
+    // the level's own metadata, so a rule that leaked into a level which did not declare it fails here
+    // even when the rest of the object happens to match.
     for (const level of LEVEL_CATALOGUE) {
+      const rules = simRulesFor(level.id)
+      expect(rules.momentumEcho === true, `${level.id} momentum`).toBe(level.echoMomentum === true)
+      expect(rules.boss !== undefined, `${level.id} boss`).toBe(level.boss === true)
       if (level.goggles !== undefined) {
-        expect(simRulesFor(level.id), level.id).toEqual({
+        expect({ echoBudget: rules.echoBudget, echoLifeF: rules.echoLifeF }, level.id).toEqual({
           echoBudget: level.goggles.maxEchoes,
           echoLifeF: level.goggles.lifeF,
         })
-      } else if (level.boss === true) {
-        // The arena declares a boss, so its sim gets one — a fresh hook per call, since a fight is
-        // state and a retry must start from phase 1.
-        const rules = simRulesFor(level.id)
-        expect(rules.boss, level.id).toBeDefined()
-        expect(simRulesFor(level.id).boss).not.toBe(rules.boss)
       } else {
-        expect(simRulesFor(level.id), level.id).toEqual({})
+        expect(rules.echoBudget, `${level.id} echo budget`).toBeUndefined()
+      }
+      if (level.boss === true) {
+        // A fresh hook per call: a fight is state, and a retry must start from phase 1.
+        expect(simRulesFor(level.id).boss, level.id).not.toBe(rules.boss)
+      }
+      if (level.goggles === undefined && level.echoMomentum !== true && level.boss !== true) {
+        expect(rules, level.id).toEqual({})
       }
     }
   })

@@ -182,6 +182,12 @@ export interface WorldState {
    * art the shipped level does not place yet.
    */
   readonly fixture?: readonly FixtureSprite[]
+  /**
+   * The boss's own sprite list this frame, in level px (`BossStatus.sprites`). Distinct from `boss`,
+   * which is the single drawn box the Baron's renderer uses; this list is what the readability check
+   * measures, and it lets a boss draw more than one sprite (the Ferrier's hull, hatch and bell).
+   */
+  readonly bossSprites?: readonly FixtureSprite[]
 }
 
 /** One sprite the fixture scene draws at a fixed world position, its box matching the baked frame. */
@@ -644,6 +650,7 @@ export class WorldPainter {
     this.bossSprite = null
     if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
     this.drawBlocks(ctx, state)
+    this.drawBossSprites(ctx, state)
     this.drawFixture(ctx, state)
     for (const mushroom of state.mushrooms) this.drawMushroom(ctx, mushroom)
     for (const enemy of state.enemies) this.drawEnemy(ctx, enemy, state.tick)
@@ -853,6 +860,14 @@ export class WorldPainter {
       : { x: n.x, y: n.y, w: n.w, h: n.h }
     const o = spriteOrigin(box, img.width, img.height)
     ctx.drawImage(img, o.x, o.y)
+  }
+
+  /** The boss's own sprite list, drawn where it says it is. Held poses, so the frame index is moot. */
+  private drawBossSprites(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    if (state.bossSprites === undefined) return
+    for (const s of state.bossSprites) {
+      ctx.drawImage(this.frame(s.name, 0, 1), Math.round(s.x), Math.round(s.y))
+    }
   }
 
   /** The `?fixture=world1-new` scene: one of every new sprite, drawn at its fixed spot. */

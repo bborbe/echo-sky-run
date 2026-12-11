@@ -136,28 +136,38 @@ export interface SimRules {
 }
 
 /**
- * A boss's hook into the fixed step. Implemented by `src/boss/field.ts` over the Clockwork Baron;
- * the sim only ever calls these three verbs, plus `status` for a reader that needs to see the fight.
+ * An Echo as a boss sees it: the collision box plus the horizontal speed a momentum Echo carries. The
+ * speed is optional because world 1's Echo never moves, so a boss that keys on it (the Ferrier) reads
+ * `0` for a static Echo and refuses the hit.
+ */
+export interface BossEcho extends Box {
+  readonly vx?: number
+}
+
+/**
+ * A boss's hook into the fixed step. Implemented by `src/boss/field.ts` over the Clockwork Baron and
+ * by `src/boss/ferrier-field.ts` over the Ferrier; the sim only ever calls these verbs, plus `status`
+ * for a reader that needs to see the fight.
  */
 export interface BossHook {
   /**
    * Advance the fight one fixed step. The live Echoes are passed because a boss may read them — the
    * Clockwork Baron's phase-2 intro holds a piston with one.
    */
-  step(echoes: readonly Box[], props: readonly Prop[]): void
+  step(echoes: readonly BossEcho[], props: readonly Prop[]): void
   /** True when a live hazard is touching the player box. Also records the contact on the boss. */
   hits(
     px: number,
     py: number,
     pw: number,
     ph: number,
-    echoes?: readonly Box[],
+    echoes?: readonly BossEcho[],
     props?: readonly Prop[],
   ): boolean
   /** Restore the current phase after a death, without replaying the intro. */
   respawn(): void
   /**
-   * The player landed on the phase's weak point this frame, so the Baron takes a hit. Returns true
+   * The player landed on the phase's weak point this frame, so the boss takes a hit. Returns true
    * only when damage actually landed (not while invulnerable, not from a ground-bound player), so the
    * caller can bounce him off the boss exactly when it counted.
    */
@@ -167,7 +177,7 @@ export interface BossHook {
     pw: number,
     ph: number,
     falling: boolean,
-    echoes: readonly Box[],
+    echoes: readonly BossEcho[],
     props: readonly Prop[],
   ): boolean
   /** A read-only view of the fight, for the debug overlay and the browser check. */
@@ -184,6 +194,16 @@ export interface BossHook {
   setPhase?(index: number): void
 }
 
+/** One sprite a boss wants drawn this frame, in level px — the same shape the debug fixture uses. */
+export interface BossSprite {
+  /** A catalogue animation name. */
+  readonly name: string
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+}
+
 /**
  * What a boss reports about itself. Every field advances with the fixed step, so a reader that sees
  * the same values twice is looking at a fight that is not running.
@@ -198,6 +218,12 @@ export interface BossStatus {
   readonly damageTaken: number
   /** True while the phase-2 jam intro is still open. */
   readonly intro: boolean
+  /**
+   * The sprites the boss draws this frame, or absent when it draws nothing. The boss owns what it
+   * looks like and where it is; the renderer and the readability check only place the boxes, so a
+   * boss that moves needs no renderer change and cannot drift out of step with its own fight.
+   */
+  readonly sprites?: readonly BossSprite[]
   /** Frames of hit-invulnerability left: the renderer flashes the hit pose while it runs. */
   readonly invulnFrames: number
   /** Which window the current attack is in, or null between attacks. */

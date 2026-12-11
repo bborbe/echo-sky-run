@@ -8,6 +8,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## v0.18.0
+
+- feat: the Ferrier, World 2's boss, lands with its arena, its instrumentation and its no-damage autopilot. `src/boss/ferrier.ts` is the phase table (three phases, two hits each) plus the machine that reads it: four attacks (`gust-sweep` 24 f, `cargo-drop` 30 f, `chain-haul` 36 f, `bell-toll` 18 f) whose windups are all at or above the 18 f floor, and a fixed-capacity log recording each attack's `telegraph-start` and `hitbox-active` frames, so a test measures the telegraph the fight actually played rather than the constant it declares. Every phase refuses a hit the momentum Echo did not produce — `ferrierHasMovingEcho` requires a live Echo at `|vx| >= RUN_MAX`, which world 1's static Echo can never satisfy — so the fight is a momentum exam by construction. `src/levels/level2-boss.level.ts` is `2-B` "The Ferrier's Berth": two 208 px decks, one 400 px open-sky pit, the hull working two stations and swapping after every hit so each crossing buys one hit. `BossHook` now takes `BossEcho` (box plus optional `vx`) and `LevelMeta` gains `bossId`, defaulting to the Baron so no world 1 level changed. `ferrier.autopilot.test.ts` drives the real `stepSim`: three phases, 6 hits, **`damageTaken === 0`**, deterministic, and with the momentum rule off the same player cannot land a single hit.
+
+- feat: the Drift Relay, World 2's set piece, and the world's sprites. Four beats, each a gap wider than a sprint jump (128-192 px, measured) and each crossed only by riding a moving Echo: 320 px at sprint, 320 px entered from a ledge that cannot rebuild sprint, 256 px with a one-tile-higher far ledge, and 208 px entered without the sprint key. The beat table is data, so the level rows, the scripted player and the tests read one source. `setpiece.autopilot.test.ts` drives the real `stepSim`: all four beats crossed in order and the goal reached, and with the momentum rule off not one beat is crossed. Four props (`ferrier-hull`, `ferrier-hatch`, `ferrier-bell`, `setpiece-drift-post`) are generated from rectangles and pass `art.test.ts`'s palette, outline and fill-tone rules; the Ferrier's wind-up pose is `state.telegraph`, which `ferrier.test.ts` asserts is up for exactly the declared windup and down on the hitbox frame.
+
 ## v0.17.0
 
 - feat: the 9th Baron hit ends world 1 — a short ending screen with its own art (a crown and a star in the sprite catalogue) and its own music track, returning to the map rather than the results panel; a 100 % marker on the map when every world-1 level is cleared (a skipped level counts as cleared); and a `SAVE_VERSION` 3 → 4 migration adding `baronDefeated`, with one migration case per prior version.
@@ -79,6 +85,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## v0.13.0
 
 - feat: the golden replay now carries a per-section lock. A level that declares `sectionBounds` records the frame each bound was crossed at — `RecordedSection` in `src/levels/record.ts`, written into the fixture by `make record LEVEL=<id>` — and `src/levels/level{1-2,1-3}.replay.test.ts` asserts each checkpoint on its own, so a physics or geometry change that breaks a section fails naming that section rather than only the level. `replayLocked` (`src/levels/replay-lock.ts`) is the one crossing measurement the recorder and the tests share. New `make lock` target replays every golden replay with the files named explicitly (a filter that matched nothing would report a green lock over zero recordings); `docs/improve-loop.md` § 4 runs it first, ahead of `make test` and the rater, so a locked section cannot be dropped from the round's gate by an edit to the test command. Verified by breaking `GRAVITY_HELD` (5 tests red, `section 5 (x ≥ 3696) crossed at frame 1315, recorded 1316`) and reverting (17/17 green).
+
 
 ## v0.12.0
 

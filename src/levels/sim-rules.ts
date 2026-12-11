@@ -12,6 +12,7 @@
  */
 import type { SimRules } from '../game/sim.ts'
 import { createBossField } from '../boss/field.ts'
+import { createFerrierField } from '../boss/ferrier-field.ts'
 import { findLevel } from './catalogue.ts'
 import { findTestRoom } from './test-rooms.ts'
 
@@ -24,8 +25,14 @@ export function simRulesFor(levelId: string): SimRules {
   // The Echo Goggles ride on the level's own metadata, never on an id branch here: a level that
   // declares them is the level that gets them, and every other level keeps the shipped rules.
   const goggles = level?.goggles
-  // A boss is state, not a flag: every sim gets its own fight, so a retry starts from phase 1.
-  const boss = level?.boss === true ? createBossField() : undefined
+  // A boss is state, not a flag: every sim gets its own fight, so a retry starts from phase 1. The
+  // level names which boss; an unnamed one is the Baron, so the first boss's levels needed no edit.
+  const boss =
+    level?.boss === true
+      ? level.bossId === 'ferrier'
+        ? createFerrierField()
+        : createBossField()
+      : undefined
   return {
     ...(echoMomentum ? { momentumEcho: true } : {}),
     ...(warp ? { warp: true } : {}),
