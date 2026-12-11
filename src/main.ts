@@ -6,12 +6,14 @@ import { createImperfectDriver } from './toolkit/imperfect.ts'
 import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.ts'
 import { SoundWatcher } from './audio/events.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
+import { musicTrackFor } from './audio/score.ts'
 import { nudgeVolume, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { echoLifeFor, placeEcho } from './echo/echo.ts'
+import { baronBodyBox } from './boss/baron.ts'
 import { createSim, stepSim, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
@@ -35,7 +37,7 @@ import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, nextLev
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
-import { Juice, type StepFacts, type StompFact } from './render/juice.ts'
+import { Juice, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
 import { skyColourAt } from './render/parallax.ts'
 import { PipAnimator } from './render/pose.ts'
 import { renderLevelMap, type MapOverlayOptions } from './render/level-map.ts'
@@ -531,6 +533,11 @@ function newSim(): SimState {
     next.player.y = 178
     next.respawn = { x: 300, y: 178 }
   }
+  // `?phase=2` jumps the fight to that phase, so a capture can show each one without playing to it.
+  const phaseParam = params.get('phase')
+  if (phaseParam !== null && next.boss !== null && next.boss.setPhase !== undefined) {
+    next.boss.setPhase(Number.parseInt(phaseParam, 10) - 1)
+  }
   return next
 }
 
@@ -561,6 +568,8 @@ function advance(input: SimInput): void {
   const powerBefore = sim.power
   const blocksBefore = sim.usedBlocks.size
   const framesBefore = sim.frames
+  // The Baron's hit count is the only read that tells a landed hit from a refused one.
+  const bossHitsBefore = sim.boss === null ? 0 : sim.boss.status().hitsLanded
 
   prevX = before.x
   prevY = before.y
@@ -569,6 +578,9 @@ function advance(input: SimInput): void {
   sounds.before(sim, input)
   stepSim(sim, input)
   for (const sound of sounds.after(sim, input)) audio.play(sound)
+  // A landed Baron hit: its clang, and the juice the facts below carry.
+  const baronHit = sim.boss !== null && baronHitThisStep(bossHitsBefore, sim.boss.status().hitsLanded)
+  if (baronHit) audio.play('baron-hit')
 
   // Record the section splits this step crossed. Both the frame loop and the browser check's seam
   // come through here, so a seam-driven run splits the same way a played one does.
@@ -618,6 +630,7 @@ function advance(input: SimInput): void {
     deathBox,
     deathSuper: powerBefore === 'super',
     bigHit: !died && powerBefore === 'super' && sim.power === 'small',
+    baronHit,
     echoPlaced: placed,
     echoRefused: input.echoPressed && placed === null,
     blockHit,
@@ -1253,7 +1266,7 @@ function frame(now: number): void {
 
   // The music sounds only while the game runs: not paused, not behind the controls card, not frozen,
   // not after the flag. It keeps its place across a stop, and only a new run rewinds it.
-  audio.setMusic(!isHalted() && !controls.visible() && !sim.goalReached)
+  audio.setMusic(!isHalted() && !controls.visible() && !sim.goalReached, musicTrackFor(currentLevel))
 
   // The sign's hint, once per run.
   if (sim.signSeen && !signShown) {
@@ -1331,6 +1344,19 @@ function frame(now: number): void {
   if (previewLevel === null) previewStepper.reset()
   else previewStepper.advance(elapsed, () => previewRunner.step())
 
+  // The Baron's body box comes from the arena table, so the drawn body and the weak point agree.
+  const bossStatus = sim.boss === null ? null : sim.boss.status()
+  const bossBox = bossStatus === null ? null : baronBodyBox(bossStatus.phase)
+  const boss =
+    bossStatus === null || bossBox === null
+      ? undefined
+      : {
+          ...bossBox,
+          phase: bossStatus.phase,
+          hit: bossStatus.invulnFrames > 0,
+          recovering: bossStatus.window === 'recovery',
+        }
+
   renderer.draw({
     level: currentLevel,
     map,
@@ -1358,6 +1384,9 @@ function frame(now: number): void {
     checkpointClaimed:
       sim.checkpoint !== null && sim.respawn.x === sim.checkpoint.x && sim.respawn.y === sim.checkpoint.y,
     respawnX: sim.respawn.x,
+    // The vault's own grant: 1-S carries `goggles` on its metadata, every other level does not.
+    goggles: findLevel(currentLevel)?.goggles !== undefined,
+    boss,
     pose: animator.pose,
     poseFrame: animator.frame,
     facing: animator.facing,

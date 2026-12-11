@@ -13,6 +13,9 @@ export const HIT_STOP_STOMP_F = 3
 /** Shake length and peak, on death and on a Super → Small hit only. */
 export const SHAKE_F = 8
 export const SHAKE_PX = 2
+/** The Baron's hit: a shorter hold than a stomp, and a longer shake than a death (spec § 9 / SC4). */
+export const BARON_HIT_STOP_F = 2
+export const BARON_SHAKE_F = 10
 /** The death pop plays while the shell holds the fixed step; control returns after it. */
 export const DEATH_HOLD_F = 16
 /** Squash and stretch length. */
@@ -75,6 +78,8 @@ export interface StepFacts {
   readonly deathSuper: boolean
   /** Super → Small without dying. */
   readonly bigHit: boolean
+  /** A hit landed on the Clockwork Baron this step. */
+  readonly baronHit: boolean
   /** The Echo platform placed this step, or null. */
   readonly echoPlaced: Box | null
   /** The Echo key was pressed and no Echo appeared. */
@@ -86,6 +91,14 @@ export interface StepFacts {
   readonly poseFrame: number
   readonly facing: -1 | 1
   readonly superForm: boolean
+}
+
+/**
+ * True when the step landed a hit on the Baron. The shell reads the fight's hit count before and
+ * after the step; a refused hit (the wrong Echo use, or the ground) leaves it unchanged.
+ */
+export function baronHitThisStep(hitsBefore: number, hitsAfter: number): boolean {
+  return hitsAfter > hitsBefore
 }
 
 export type EffectKind = 'goomba-flat' | 'spawn-ring' | 'fizzle' | 'death' | 'block-bump'
@@ -183,6 +196,8 @@ export class Juice {
   /** The last few Echoes' ghosts, newest last. */
   readonly ghosts: Ghost[] = []
 
+  /** The peak of the shake in progress: a Baron hit shakes longer than a death. */
+  private shakePeak = SHAKE_F
   private squashTimer = 0
   private squashKind: 'stretch' | 'squash' = 'squash'
   private skidTimer = 0
@@ -194,6 +209,7 @@ export class Juice {
     this.hitStop = 0
     this.deathHold = 0
     this.shake = 0
+    this.shakePeak = SHAKE_F
     this.refusedCue = 0
     this.squashTimer = 0
     this.skidTimer = 0
@@ -211,6 +227,16 @@ export class Juice {
   /** True while the death pop is on screen: Pip is drawn as the effect, the camera holds still. */
   dying(): boolean {
     return this.deathHold > 0
+  }
+
+  /**
+   * A hit landed on the Clockwork Baron: 2 fixed steps of hit-stop and a 10-frame shake. A separate
+   * constant from `SHAKE_F`, which is the death shake — the boss's hit reads as a heavier blow.
+   */
+  baronHit(): void {
+    this.hitStop = Math.max(this.hitStop, BARON_HIT_STOP_F)
+    this.shake = Math.max(this.shake, BARON_SHAKE_F)
+    this.shakePeak = BARON_SHAKE_F
   }
 
   /**
@@ -291,13 +317,18 @@ export class Juice {
     if (f.died) {
       this.deathHold = DEATH_HOLD_F
       this.shake = SHAKE_F
+      this.shakePeak = SHAKE_F
       this.squashTimer = 0
       const e = this.spawn('death', f.deathBox.x + f.deathBox.w / 2, f.deathBox.y + f.deathBox.h, DEATH_HOLD_F)
       if (e) e.superForm = f.deathSuper
       this.ghosts.length = 0
     } else if (f.bigHit) {
       this.shake = SHAKE_F
+      this.shakePeak = SHAKE_F
     }
+
+    // A hit on the Baron: the world holds for 2 steps and the screen shakes for 10.
+    if (f.baronHit) this.baronHit()
 
     if (f.echoPlaced !== null) {
       const cx = f.echoPlaced.x + f.echoPlaced.w / 2
@@ -356,7 +387,7 @@ export class Juice {
       this.offset.x = 0
       this.offset.y = 0
     } else {
-      const amp = Math.max(1, Math.round((SHAKE_PX * this.shake) / SHAKE_F))
+      const amp = Math.max(1, Math.round((SHAKE_PX * this.shake) / this.shakePeak))
       this.offset.x = this.shake % 2 === 0 ? amp : -amp
       this.offset.y = this.shake % 3 === 0 ? -amp : this.shake % 3 === 1 ? amp : 0
     }

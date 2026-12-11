@@ -3,6 +3,14 @@
 // nor shown.
 
 import {
+  BARON_HIT,
+  BARON_KEYS,
+  BARON_PHASE_1,
+  BARON_PHASE_2,
+  BARON_PHASE_3,
+  BARON_RECOVERY,
+} from './baron.ts'
+import {
   CHASER_BOT_KEYS,
   CHASER_BOT_WALK,
   GOOMBA_KEYS,
@@ -33,6 +41,8 @@ import {
 import {
   ECHO_DOOR,
   ECHO_DOOR_KEYS,
+  ECHO_GOGGLES,
+  ECHO_GOGGLES_KEYS,
   ECHO_SWITCH,
   ECHO_SWITCH_KEYS,
   PISTON_HEAD,
@@ -178,6 +188,14 @@ const DRAWN: readonly Animation[] = [
 
   // World 1's Echo switch, door, pistons and windmills (spec § 4).
   { name: 'echo-switch', kind: 'prop', keys: ECHO_SWITCH_KEYS, frames: [ECHO_SWITCH], moves: false },
+  // The secret level's grant, drawn as the HUD badge while the goggles are active.
+  { name: 'echo-goggles', kind: 'prop', keys: ECHO_GOGGLES_KEYS, frames: ECHO_GOGGLES, moves: true },
+  // The Clockwork Baron: one sprite per fight phase, plus the hit flash and the recovery slump.
+  { name: 'baron-phase-1', kind: 'prop', keys: BARON_KEYS, frames: BARON_PHASE_1, moves: true },
+  { name: 'baron-phase-2', kind: 'prop', keys: BARON_KEYS, frames: BARON_PHASE_2, moves: true },
+  { name: 'baron-phase-3', kind: 'prop', keys: BARON_KEYS, frames: BARON_PHASE_3, moves: true },
+  { name: 'baron-hit', kind: 'prop', keys: BARON_KEYS, frames: BARON_HIT, moves: true },
+  { name: 'baron-recovery', kind: 'prop', keys: BARON_KEYS, frames: BARON_RECOVERY, moves: true },
   { name: 'secret-switch', kind: 'prop', keys: SECRET_SWITCH_KEYS, frames: [SECRET_SWITCH], moves: false },
   { name: 'echo-door', kind: 'prop', keys: ECHO_DOOR_KEYS, frames: [ECHO_DOOR], moves: false },
   // The piston is a scissor lift: a gauge head on legs, standing on a shoe — or, in the air, on rotors.

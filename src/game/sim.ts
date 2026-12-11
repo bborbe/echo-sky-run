@@ -158,6 +158,11 @@ export interface BossHook {
   ): boolean
   /** A read-only view of the fight, for the debug overlay and the browser check. */
   status(): BossStatus
+  /**
+   * Jump the fight to a phase, for the debug capture (`?phase=`). The fixed step never calls it, so
+   * a boss that does not implement it is a boss whose phase can only be reached by playing.
+   */
+  setPhase?(index: number): void
 }
 
 /**
@@ -174,6 +179,10 @@ export interface BossStatus {
   readonly damageTaken: number
   /** True while the phase-2 jam intro is still open. */
   readonly intro: boolean
+  /** Frames of hit-invulnerability left: the renderer flashes the hit pose while it runs. */
+  readonly invulnFrames: number
+  /** Which window the current attack is in, or null between attacks. */
+  readonly window: 'windup' | 'active' | 'recovery' | null
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */

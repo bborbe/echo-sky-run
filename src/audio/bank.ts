@@ -3,7 +3,7 @@
  * worker builds it off the main thread and a test can build it in node.
  */
 import { RECIPE_IDS, RECIPES, type RecipeId } from './recipes.ts'
-import { MUSIC_SAMPLE_RATE, renderMusic } from './score.ts'
+import { MUSIC_SAMPLE_RATE, renderBossMusic, renderMusic } from './score.ts'
 import { renderSound } from './synth.ts'
 
 export const EFFECT_SAMPLE_RATE = 32000
@@ -15,7 +15,10 @@ export interface EffectBank {
 
 export interface MusicBank {
   readonly sampleRate: number
+  /** World 1's loop, played on every level but the Baron's arena. */
   readonly music: Float32Array
+  /** The Clockwork Baron's own theme, played on 1-B. */
+  readonly boss: Float32Array
 }
 
 export function renderEffects(sampleRate = EFFECT_SAMPLE_RATE): EffectBank {
@@ -25,5 +28,5 @@ export function renderEffects(sampleRate = EFFECT_SAMPLE_RATE): EffectBank {
 }
 
 export function renderMusicBank(sampleRate = MUSIC_SAMPLE_RATE): MusicBank {
-  return { sampleRate, music: renderMusic(sampleRate) }
+  return { sampleRate, music: renderMusic(sampleRate), boss: renderBossMusic(sampleRate) }
 }

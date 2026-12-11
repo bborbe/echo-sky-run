@@ -237,6 +237,49 @@ export const THEMES: Readonly<Record<string, LevelTheme>> = {
       haze: '#F8E0B0',
     },
   },
+  // The secret Relic Vault: amethyst masonry over violet earth, its clockwork gilt and warmed by the
+  // vault's own lamps. Every value is a different hex from 1-3's on the same key, and each key's
+  // luminance bucket is held level with 1-3's so the hazards stay distinguishable in greyscale.
+  '1-S': {
+    ink: {
+      grassLip: '#4A2F5C',
+      grass: '#6A4F8A',
+      grassLit: '#C8A8E0',
+      earth: '#3A2A4A',
+      earthDark: '#2A1F38',
+      earthLight: '#5A4A7A',
+      earthPale: '#8A7AA8',
+      pebble: '#6E5F8A',
+      brass: '#D8C87A',
+      brassDark: '#8A7A50',
+      brassLight: '#F0E0A8',
+      copper: '#B07858',
+      copperDark: '#7A4A30',
+      copperLight: '#D8A080',
+      steel: '#3A4A60',
+      steelLight: '#6878A0',
+      steelMid: '#7A88B0',
+      steelPale: '#B8C0D8',
+      steelDeep: '#303650',
+      leaf: '#6E96A8',
+      leafDark: '#3A6A7A',
+      cloudShade: '#B8C0C8',
+    },
+    sky: {
+      top: '#9A8AC8',
+      mid: '#C8B8E0',
+      horizon: '#F0D8E8',
+      sunGlow: '#FFE8F0',
+      farIsland: '#C8B8E0',
+      farIslandShade: '#B0A0D0',
+      hill: '#C8B8D8',
+      hillShade: '#B0A0C8',
+      ruin: '#DCC8D0',
+      bush: '#B8A8C8',
+      bushShade: '#A090B8',
+      haze: '#F0E8F4',
+    },
+  },
 }
 
 /**

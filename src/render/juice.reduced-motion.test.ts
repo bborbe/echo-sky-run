@@ -18,6 +18,7 @@ function death(): StepFacts {
     deathBox: BOX,
     deathSuper: false,
     bigHit: false,
+    baronHit: false,
     echoPlaced: null,
     echoRefused: false,
     blockHit: null,
