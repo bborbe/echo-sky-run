@@ -53,6 +53,12 @@ const MOVING = new Set([
   'windmill-spin',
   'piston-legs',
   'piston-rotor',
+  'echo-goggles',
+  'baron-phase-1',
+  'baron-phase-2',
+  'baron-phase-3',
+  'baron-hit',
+  'baron-recovery',
 ])
 
 /** Two frames of a moving animation must differ by more than a stray pixel. */

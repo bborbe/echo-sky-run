@@ -314,9 +314,11 @@ export function formatMapTime(seconds: number): string {
  * The line drawn under a node: its Relic Coins and best time when it is playable, and otherwise why
  * it is not. A level with no recorded time yet still shows its coins, with `--` where the time goes.
  */
-export function mapNodeMeta(node: MapNode, relics: number, bestSeconds: number | null): string {
+export function mapNodeMeta(node: MapNode, relics: number, bestSeconds: number | null, defeated = false): string {
   if (node.state === 'unbuilt') return 'NOT BUILT YET'
   if (node.state === 'locked') return 'LOCKED'
+  // The Baron's node reads its own defeat, so the flag the ending sets is visible on the map.
+  if (defeated) return 'BARON DEFEATED'
   const time = bestSeconds === null ? '--' : formatMapTime(bestSeconds)
   return `${relicGlyphs(relics)} · ${time}`
 }
@@ -325,6 +327,8 @@ export function mapNodeMeta(node: MapNode, relics: number, bestSeconds: number |
 export interface MapCounts {
   readonly relics?: LevelCounts
   readonly bestTimes?: LevelCounts
+  /** True once the Baron is beaten — the map's Baron node reads its own defeat from it. */
+  readonly baronDefeated?: boolean
 }
 
 /** The box the map is laid out in, in logical canvas pixels. */
@@ -396,7 +400,12 @@ export function layoutMap(
       w: MAP_NODE_W,
       h: MAP_NODE_H,
       label: node.id,
-      meta: mapNodeMeta(node, counts.relics?.[node.id] ?? 0, counts.bestTimes?.[node.id] ?? null),
+      meta: mapNodeMeta(
+        node,
+        counts.relics?.[node.id] ?? 0,
+        counts.bestTimes?.[node.id] ?? null,
+        counts.baronDefeated === true && node.id === LEVEL_BARON_ID,
+      ),
     }
   })
   const byId = new Map(boxes.map((b) => [b.id, b]))

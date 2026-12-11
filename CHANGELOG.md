@@ -12,6 +12,9 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the world 2 gate. `map.ts` gains `world1Complete(save)` — every level on world 1's path cleared or skipped — and `worldSelectItems(save)`, one row per `MAP_AREAS` entry with world 1 always open and every later world locked until world 1 is finished. `areaForWorld` resolves a world row to its area. `screens.ts` gains a `worlds` screen, a `worldSelect` row that opens it from the map and a `world` row that opens a world's map, with the back key returning from the world select to the tile view. The shell wires it end to end: `?worlds=1` opens the screen, the map carries a `WORLD SELECT` row, and picking a world sets the area the map draws. `make e2e` proves both save states — a fresh save cannot enter world 2, a finished world 1 opens it and its map draws 2-1 to 2-4.
 - feat: the overworld map is per-world. `map.ts` gains a `MapArea` — a world's path, the nodes it draws, the spots they sit on and the trail that joins them — with `WORLD1_AREA` and `WORLD2_AREA` listed in `MAP_AREAS`. World 2's nodes are 2-1 to 2-4, drawn `NOT BUILT YET` until each level module lands, and `nextLevelId` now walks the area that holds the level, so clearing 2-1 unlocks 2-2 exactly as clearing 1-1 unlocks 1-2. `mapNodes`, `layoutMap` and `builtPathLevels` take the area as an optional last parameter defaulting to world 1, so every existing caller and test draws the map it always did.
+## v0.17.0
+
+- feat: the 9th Baron hit ends world 1 — a short ending screen with its own art (a crown and a star in the sprite catalogue) and its own music track, returning to the map rather than the results panel; a 100 % marker on the map when every world-1 level is cleared (a skipped level counts as cleared); and a `SAVE_VERSION` 3 → 4 migration adding `baronDefeated`, with one migration case per prior version.
 
 ## v0.16.0
 
