@@ -1540,6 +1540,12 @@ interface EchoSkyRunTestApi {
   frozen(): boolean
   /** Frame durations over the recent window — the browser check asserts the 18 ms p99 budget. */
   frameTimings(): { samples: number; meanMs: number; p99Ms: number; maxMs: number }
+  /**
+   * Empty the frame-time window. A check that opens a screen after resuming a run otherwise measures
+   * the resume's own stall: the window is 120 frames and a slow runner still carries the stall two
+   * seconds later, so the reading is of the run, not of the screen under test.
+   */
+  resetFrameTimings(): void
   /** Turn a seam pause into a freeze: the sim stays still and no PAUSED plate is drawn (screenshots). */
   hold(): void
   /** Play every new world-1 entity's sound once — the fixture scene's trigger for the trace check. */
@@ -1894,6 +1900,9 @@ const api: EchoSkyRunTestApi = {
     musicTime: audio.musicTime(),
     menu: { open: screen !== 'level', row: menuItems()[selected]?.id ?? '' },
   }),
+  resetFrameTimings: () => {
+    frameTimes.length = 0
+  },
   frameTimings: () => {
     const sorted = [...frameTimes].sort((a, b) => a - b)
     const samples = sorted.length

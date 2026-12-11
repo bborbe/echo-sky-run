@@ -1406,7 +1406,13 @@ try {
   // nothing, and it is still there after returning from a run. The settle is longer than the menu's
   // because the window is 120 frames (~2 s at 60 Hz) and the `p` above just resumed the game: a
   // 1.5 s wait still counts the resume stall, which measures the run rather than the tile view.
-  await page.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  await page.evaluate(() => {
+    window.__echoSkyRun.openScreen('tiles')
+    // Start the window after the screen change, so the sample is the tile view's own frames. The
+    // window is 120 frames; a slower runner still carried the resume stall at 2600 ms, and the stall
+    // is 250 ms — four frames' worth — which is what made this read as a renderer regression.
+    window.__echoSkyRun.resetFrameTimings()
+  })
   await page.waitForTimeout(2600)
   const tileFrame = await page.evaluate(() => ({
     timings: window.__echoSkyRun.frameTimings(),
