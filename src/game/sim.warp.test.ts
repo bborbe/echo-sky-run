@@ -97,4 +97,33 @@ describe('warp in the sim', () => {
     expect(sim.player.x).toBe(before.x)
     expect(sim.player.y).toBe(before.y)
   })
+
+  it('warp-to-a-momentum-Echo: the carry is not applied, and the arrival matches the static case', () => {
+    // World 2's Echo moves at the speed it was placed with. A warp must consume it and leave Pip at
+    // rest anyway — the carry is the Echo's, never his — so the only difference between the two runs
+    // is where the Echo itself had travelled to.
+    const moving = createSim(MAP, undefined, { warp: true, momentumEcho: true })
+    expect(
+      placeEcho(moving.field, { x: 200, y: 20, w: PLAYER_W, h: PLAYER_H }, moving.map, undefined, false, 2.25),
+    ).toBe(true)
+    for (let i = 1; i <= 11; i++) stepSim(moving, { ...IDLE, echoHeldF: i })
+    const movedTo = moving.field.echoes[0]
+    const arrivalX = movedTo.x + (ECHO_W - PLAYER_W) / 2
+    stepSim(moving, { ...IDLE, echoHeldF: 12 })
+
+    const still = createSim(MAP, undefined, { warp: true })
+    seedEcho(still, 200, 20)
+    for (let i = 1; i <= 11; i++) stepSim(still, { ...IDLE, echoHeldF: i })
+    const staticX = still.field.echoes[0].x + (ECHO_W - PLAYER_W) / 2
+    stepSim(still, { ...IDLE, echoHeldF: 12 })
+
+    // Consumed, not refused, and at rest on arrival — no carry, exactly as on a static Echo.
+    expect(moving.field.echoes).toHaveLength(0)
+    expect(moving.warpRefused).toBe(false)
+    expect(moving.player.vx).toBe(0)
+    expect(moving.player.vx).toBe(still.player.vx)
+    // The momentum Echo really did travel, so the two arrivals cannot be the same point by luck.
+    expect(Math.abs(moving.player.x - arrivalX)).toBeLessThanOrEqual(1)
+    expect(Math.abs(arrivalX - staticX)).toBeGreaterThan(1)
+  })
 })
