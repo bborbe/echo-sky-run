@@ -1,14 +1,20 @@
 /**
- * The world-completion predicate: true when every level in a world's drawn node set is cleared.
+ * The completion predicates: what a world has collected, and whether the bonus world is unlocked.
+ *
+ * Two different questions live here and they are deliberately not the same one.
+ *
+ *  - `worldCleared` asks "has the player finished this world's levels" — the map's per-world marker.
+ *  - `worldCompletion` asks "how much of this world has the player *collected*" — Relic Coins and
+ *    secret exits — which is what the map's `n/m` header reads and what the bonus world gates on.
  *
  * A level is cleared when the save holds a best time for it, **or** when it was skipped with the
- * assist — operator decision 2026-12-11: a skipped level counts as cleared for the 100 % marker,
- * while its best-time entry stays empty. The set is a parameter (defaulting to world 1's drawn
- * nodes) so the predicate reads the map's own list, and a test can add a synthetic level and watch
- * the marker turn off without editing the predicate.
+ * assist — operator decision 2026-12-11: a skipped level counts as cleared for the marker, while its
+ * best-time entry stays empty. The set is a parameter so the predicate reads the catalogue's own
+ * grouping, and a test can add a synthetic level and watch a total move without editing this file.
  */
-import { MAP_NODE_IDS } from './map.ts'
-import { bestTimeFor, isSkipped, type Save } from '../save/save.ts'
+import { groupBySet, LEVEL_CATALOGUE, type LevelEntry } from './catalogue.ts'
+import { levelHasSecretExit, MAP_NODE_IDS, RELIC_SLOTS } from './map.ts'
+import { bestTimeFor, isSkipped, relicsFor, secretExitsFor, type Save } from '../save/save.ts'
 
 /** True when `id` is cleared: a recorded best time, or a skip with the assist. */
 export function isLevelCleared(save: Save, id: string): boolean {
@@ -21,4 +27,101 @@ export function isLevelCleared(save: Save, id: string): boolean {
  */
 export function worldCleared(save: Save, ids: readonly string[] = MAP_NODE_IDS): boolean {
   return ids.every((id) => isLevelCleared(save, id))
+}
+
+/** The set's secret level — the level the set's secret exit unlocks — or undefined when it has none. */
+function secretLevelOfSet(set: string, levels: readonly LevelEntry[]): LevelEntry | undefined {
+  return levels.find((level) => level.set === set && level.role === 'secret')
+}
+
+/**
+ * True when the player has found `level`'s secret exit.
+ *
+ * Two shapes count, and the second is what keeps an older save honest. The record is the direct
+ * evidence: `secretExits[level.id] > 0`, written when the switch is touched. But a save written
+ * before this schema carries no record at all, and yet a player who unlocked the set's secret level
+ * necessarily touched that set's switch — so an explicitly unlocked secret level, on a level that
+ * carries a switch, is the same event seen from the other side. Reading only the record would show a
+ * veteran's 100 % world as incomplete; reading only the unlock would ignore a level that gains a
+ * second exit.
+ *
+ * The second shape reads `unlockedLevels` directly rather than through `isUnlocked`, and that
+ * distinction is load-bearing: `isUnlocked` answers "may this be started", and an *untracked* save
+ * (no list at all) answers yes to everything — so going through it would report a brand-new or
+ * legacy save as having found every secret exit. Only an id the list actually names is evidence.
+ */
+export function secretExitFound(save: Save, level: LevelEntry, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): boolean {
+  if (secretExitsFor(save, level.id) > 0) return true
+  if (!levelHasSecretExit(level)) return false
+  const secret = secretLevelOfSet(level.set, levels)
+  return secret !== undefined && save.unlockedLevels?.includes(secret.id) === true
+}
+
+/** A `found / total` pair, as the map header draws it. */
+export interface CompletionCount {
+  readonly found: number
+  readonly total: number
+}
+
+/** One world's collection state, as the map's `n/m` header reads it. */
+export interface WorldCompletion {
+  /** The catalogue's `LevelMeta.set` for this world — `WORLD 1`, `WORLD 2`, … */
+  readonly set: string
+  /** Relic Coins collected across the world, against `levels × RELIC_SLOTS`. */
+  readonly relics: CompletionCount
+  /** Secret exits found across the world, against the levels that place a switch. */
+  readonly secretExits: CompletionCount
+  /** Levels cleared across the world. Displayed alongside, but not part of the 100 % predicate. */
+  readonly levels: CompletionCount
+}
+
+/**
+ * Every world's collection state, derived from the catalogue's own set grouping.
+ *
+ * The denominator is `groupBySet(levels)` — the distinct `LevelMeta.set` values — so a new world
+ * needs no edit here, and a level added to a world moves that world's total on the next read. A set's
+ * secret level is included in its level list and its Relic Coins; it contributes no secret exit of its
+ * own, because it *is* the exit's destination rather than a level that holds a switch.
+ */
+export function worldCompletion(save: Save, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): readonly WorldCompletion[] {
+  return groupBySet(levels).map((group) => {
+    let relicsFound = 0
+    let secretExitsFound = 0
+    let secretExitsTotal = 0
+    let levelsCleared = 0
+    for (const level of group.levels) {
+      relicsFound += Math.min(relicsFor(save, level.id), RELIC_SLOTS)
+      if (levelHasSecretExit(level)) {
+        secretExitsTotal += 1
+        if (secretExitFound(save, level, levels)) secretExitsFound += 1
+      }
+      if (isLevelCleared(save, level.id)) levelsCleared += 1
+    }
+    return {
+      set: group.set,
+      relics: { found: relicsFound, total: group.levels.length * RELIC_SLOTS },
+      secretExits: { found: secretExitsFound, total: secretExitsTotal },
+      levels: { found: levelsCleared, total: group.levels.length },
+    }
+  })
+}
+
+/**
+ * True when every world's secret exits have all been found — the bonus world's gate.
+ *
+ * **Relic Coins are deliberately not part of it yet.** A gate on a resource nothing can collect can
+ * never open, and Relic Coins have a schema, art and a map display but no collection mechanic
+ * ([[Relic Coins Can Be Collected and Counted on the Map]] ships it). So 100 % means every secret
+ * exit today, and the relic clause joins this predicate when that task lands — at which point the
+ * `worldCompletion` totals it would read are already computed and displayed.
+ *
+ * Vacuous truth is refused on purpose. A catalogue with no secret exit would otherwise report 100 %
+ * and unlock the bonus world on a first run; requiring at least one exit keeps the gate real.
+ */
+export function bonusWorldUnlocked(save: Save, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): boolean {
+  const worlds = worldCompletion(save, levels)
+  if (worlds.length === 0) return false
+  const total = worlds.reduce((n, world) => n + world.secretExits.total, 0)
+  const found = worlds.reduce((n, world) => n + world.secretExits.found, 0)
+  return total > 0 && found === total
 }

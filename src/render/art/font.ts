@@ -63,6 +63,10 @@ export const FONT: Readonly<Record<string, Mask>> = {
   // The map's Relic-Coin slots. Filled and hollow are separate glyphs, so ◆◆◇ reads at a glance.
   '◆': ['..#..', '.###.', '#####', '#####', '.###.', '..#..', '.....'],
   '◇': ['..#..', '.#.#.', '#...#', '#...#', '.#.#.', '..#..', '.....'],
+  // The map's secret-exit marker: a sparkle, filled once found and hollow while still hidden. A
+  // four-point star rather than a diamond, so it cannot be read as a fourth Relic-Coin slot.
+  '✦': ['..#..', '#####', '.###.', '#####', '..#..', '.....', '.....'],
+  '✧': ['..#..', '#.#.#', '.###.', '#.#.#', '..#..', '.....', '.....'],
   // The map's time unit (`42.3 s`). The font is otherwise uppercase; the suffix is the one lowercase.
   s: ['.....', '.....', '.####', '#....', '.###.', '....#', '####.'],
   ' ': ['.....', '.....', '.....', '.....', '.....', '.....', '.....'],
@@ -104,6 +108,8 @@ export const OVERLAY_TEXT = {
   ending: 'THE END',
   /** The map's 100 % marker, drawn when every world-1 level is cleared. */
   worldComplete: '100% COMPLETE',
+  /** The map's payoff line, drawn once every world has collected everything the bonus world gates on. */
+  bonusUnlocked: 'BONUS WORLD OPEN',
   time: 'TIME',
   best: 'BEST',
   noBest: 'BEST --',

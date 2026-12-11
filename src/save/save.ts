@@ -18,9 +18,10 @@ export const SAVE_KEY = 'echo-sky-run.v1'
 /**
  * The schema this build writes. Version 0 is G1's unversioned `{ "bestSeconds": 42 }` store;
  * version 1 added the unlock list; version 2 adds per-level Relic Coins and best times; version 3
- * adds the skip-a-level list; version 4 adds the Baron-defeated flag.
+ * adds the skip-a-level list; version 4 adds the Baron-defeated flag; version 5 adds the per-level
+ * secret-exit record.
  */
-export const SAVE_VERSION = 4
+export const SAVE_VERSION = 5
 
 /** A per-level number keyed by level id — Relic Coins collected, or a best time in seconds. */
 export type LevelCounts = Readonly<Record<string, number>>
@@ -52,6 +53,12 @@ export interface Save {
    * completion, and the flag the ending reads. Absent (the default) means the fight is not won.
    */
   readonly baronDefeated?: boolean
+  /**
+   * Secret exits found per level; a level with no entry has found none. The count is what the map
+   * reads to draw a node's secret marker, and what the 100 % predicate sums. Kept as a count rather
+   * than a boolean so a level that ever ships a second exit needs no schema change.
+   */
+  readonly secretExits?: LevelCounts
 }
 
 /** A save with nothing in it: what a first run starts from. */
@@ -71,6 +78,7 @@ export function freshSave(): Save {
     bestTimes: {},
     skipped: [],
     baronDefeated: false,
+    secretExits: {},
   }
 }
 
@@ -83,6 +91,7 @@ interface StoredSave {
   readonly bestTimes?: unknown
   readonly skipped?: unknown
   readonly baronDefeated?: unknown
+  readonly secretExits?: unknown
 }
 
 function isRecord(value: unknown): value is StoredSave {
@@ -190,6 +199,7 @@ export function migrate(raw: unknown): Save {
   const bestTimes = storedCounts(raw.bestTimes)
   const skipped = storedSkipped(raw)
   const baronDefeated = storedBaronDefeated(raw)
+  const secretExits = storedCounts(raw.secretExits)
 
   // A payload carrying nothing this build understands is not a save at all: it degrades to the empty
   // save rather than inventing a 1-1-only lock state from garbage.
@@ -200,7 +210,8 @@ export function migrate(raw: unknown): Save {
     relics !== undefined ||
     bestTimes !== undefined ||
     skipped !== undefined ||
-    baronDefeated
+    baronDefeated ||
+    secretExits !== undefined
   if (!hasContent) return EMPTY_SAVE
 
   // A v0/v1 save that never carried an unlock list starts with 1-1 open. A list that is present but
@@ -217,6 +228,7 @@ export function migrate(raw: unknown): Save {
     bestTimes: bestTimesWithAlias(bestSeconds, bestTimes),
     skipped: skipped ?? [],
     baronDefeated,
+    secretExits: secretExits ?? {},
   }
 }
 
@@ -236,6 +248,7 @@ function write(storage: Pick<Storage, 'setItem'>, save: Save): void {
       bestTimes: bestTimesWithAlias(save.bestSeconds, save.bestTimes),
       skipped: save.skipped ?? [],
       baronDefeated: save.baronDefeated === true,
+      secretExits: save.secretExits ?? {},
     }),
   )
 }
@@ -342,6 +355,23 @@ export function sectionBests(save: Save, id: string, count: number): (number | n
 /** The Relic Coins collected on a level; a level with no entry has none. */
 export function relicsFor(save: Save, id: string): number {
   return save.relics?.[id] ?? 0
+}
+
+/** The secret exits found on a level; a level with no entry has found none. */
+export function secretExitsFor(save: Save, id: string): number {
+  return save.secretExits?.[id] ?? 0
+}
+
+/**
+ * The save with a secret exit recorded on `id` — one per level, so a replay is a no-op and returns
+ * the same object, which lets the caller skip the write exactly as `unlockLevel` does.
+ *
+ * An empty id is refused for the same reason `unlockLevel` refuses one: the count map would hold a
+ * key the readers cannot match to a level.
+ */
+export function recordSecretExit(save: Save, id: string): Save {
+  if (id === '' || secretExitsFor(save, id) > 0) return save
+  return { ...save, secretExits: { ...(save.secretExits ?? {}), [id]: 1 } }
 }
 
 /**
