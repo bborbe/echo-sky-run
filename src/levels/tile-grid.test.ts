@@ -19,14 +19,21 @@ describe('the tile view grid', () => {
   it('resolves its lock flags against the current save on every read', () => {
     const before = freshSave()
     expect(before.unlockedLevels).toEqual(['1-1'])
-    expect(lockFlags(before)).toEqual([false, true, true, true, true])
+    // Derived, not a literal: the grid grows as levels ship, and the rule under test is "the first
+    // tile is open and the rest are locked", not the length of the catalogue today.
+    const flagsBefore = lockFlags(before)
+    expect(flagsBefore[0]).toBe(false)
+    expect(flagsBefore.slice(1).every((locked) => locked)).toBe(true)
 
     // The same write `advance()` makes at the flag: record the time, unlock the successor.
     const after = completeLevel(before, '1-1', 12.3)
     expect(after.unlockedLevels).toEqual(['1-1', '1-2'])
 
     // No reload, no rebuild call: the next read of the same function sees the new save.
-    expect(lockFlags(after)).toEqual([false, false, true, true, true])
+    const flagsAfter = lockFlags(after)
+    expect(flagsAfter[0]).toBe(false)
+    expect(flagsAfter[1]).toBe(false)
+    expect(flagsAfter.slice(2).every((locked) => locked)).toBe(true)
   })
 
   // A load-time constant would return the identical array on every call; the fix is that the grid is

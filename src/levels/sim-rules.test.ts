@@ -38,6 +38,11 @@ describe('simRulesFor', () => {
         const rules = simRulesFor(level.id)
         expect(rules.boss, level.id).toBeDefined()
         expect(simRulesFor(level.id).boss).not.toBe(rules.boss)
+      } else if (level.echoMomentum === true) {
+        // A world 2 level opts into the momentum Echo. The flag is per level, so this is where a
+        // world 1 level accidentally declaring it would fail: it would lose the static Echo the
+        // golden replays were recorded against.
+        expect(simRulesFor(level.id), level.id).toEqual({ momentumEcho: true })
       } else {
         expect(simRulesFor(level.id), level.id).toEqual({})
       }
