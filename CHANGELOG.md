@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the 9th Baron hit ends world 1 — a short ending screen with its own art (a crown and a star in the sprite catalogue) and its own music track, returning to the map rather than the results panel; a 100 % marker on the map when every world-1 level is cleared (a skipped level counts as cleared); and a `SAVE_VERSION` 3 → 4 migration adding `baronDefeated`, with one migration case per prior version.
+
 ## v0.16.0
 
 - test: the two windows that were proven by predicate and constant now have driven runs through the real `stepSim`. `loses no boss hp with the Echo key masked, for the full 1800-frame window` drives the autopilot with `echoPressed` forced false and asserts `hitsLanded` stays 0; `takes no damage through the phase-2 intro, driven with a passive player` reaches phase 2, stands still through the intro stage and asserts `damageTaken === 0`. Both replace a structural check that could not fail — the weak-point predicate and `baronIntroHazardCount() === 0`.

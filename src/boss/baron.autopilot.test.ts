@@ -36,6 +36,9 @@ describe('the boss autopilot', () => {
     expect(run.hits).toBe(9)
     expect(run.damageTaken).toBe(0)
     expect(run.phases).toEqual([0, 1, 2])
+    // The defeat → goalReached hand-off runs in the real `stepSim`: the 9th hit sets the flag the
+    // finish path reads. A regression there would leave the fight won but the level unfinished.
+    expect(run.goalReached).toBe(true)
   })
 
   it('clears phase 1 without taking damage', () => {

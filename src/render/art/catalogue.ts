@@ -10,6 +10,7 @@ import {
   BARON_PHASE_3,
   BARON_RECOVERY,
 } from './baron.ts'
+import { ENDING_CROWN, ENDING_KEYS, ENDING_STAR } from './ending.ts'
 import {
   CHASER_BOT_KEYS,
   CHASER_BOT_WALK,
@@ -216,6 +217,10 @@ const DRAWN: readonly Animation[] = [
   { name: 'relic-coin-3', kind: 'prop', keys: RELIC_COIN_KEYS, frames: [RELIC_COIN_3], moves: false },
   { name: 'map-node', kind: 'prop', keys: MAP_NODE_KEYS, frames: [MAP_NODE], moves: false },
   { name: 'map-node-current', kind: 'prop', keys: MAP_NODE_KEYS, frames: [MAP_NODE_CURRENT], moves: false },
+
+  // The ending's own art (the 100 % marker's reward screen): a brass crown and a bright star.
+  { name: 'ending-crown', kind: 'prop', keys: ENDING_KEYS, frames: [ENDING_CROWN], moves: false },
+  { name: 'ending-star', kind: 'prop', keys: ENDING_KEYS, frames: [ENDING_STAR], moves: false },
 ]
 
 /** One animation by name. Throws on a typo, so the renderer cannot silently draw nothing. */

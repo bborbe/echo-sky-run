@@ -159,6 +159,11 @@ export interface BossHook {
   /** A read-only view of the fight, for the debug overlay and the browser check. */
   status(): BossStatus
   /**
+   * True once the fight is won — the 9th hit landed. The sim ends the level on this, so the boss's
+   * completion is the level's completion rather than a walk to the goal tile behind it.
+   */
+  defeated(): boolean
+  /**
    * Jump the fight to a phase, for the debug capture (`?phase=`). The fixed step never calls it, so
    * a boss that does not implement it is a boss whose phase can only be reached by playing.
    */
@@ -969,6 +974,10 @@ export function stepSim(sim: SimState, input: SimInput): void {
       sim.player.vy = -STOMP_BOUNCE
       sim.player.grounded = false
     }
+    // The ninth hit wins the fight: the level is complete on the boss's own defeat, not on a later
+    // walk to the goal tile. Setting `goalReached` here hands the run to the finish path (and, for
+    // the Baron, the ending) exactly as a flag touch does for every other level.
+    if (sim.boss.defeated()) sim.goalReached = true
   }
 
   // --- damage: a hit while mounted throws Pip off Nimbus (no damage to Pip); otherwise Super drops

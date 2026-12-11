@@ -9,7 +9,7 @@
  * first screen is the game's shop window rather than a START button that always begins 1-1.
  */
 
-export type GameScreen = 'tiles' | 'level' | 'pause' | 'settings' | 'results'
+export type GameScreen = 'tiles' | 'level' | 'pause' | 'settings' | 'results' | 'ending'
 
 /** What a menu row does. `music` and `effects` are the settings screen's volume sliders. */
 export type MenuId =
@@ -74,6 +74,9 @@ export const MENUS: Readonly<Record<Exclude<GameScreen, 'level'>, readonly MenuI
     { id: 'share', label: 'SHARE' },
     { id: 'menu', label: 'MENU' },
   ],
+  // The ending's only exit is back to the map: the world is finished, so there is no RETRY or
+  // CONTINUE. The row id is `menu`, which `activate` already routes to the tile view.
+  ending: [{ id: 'menu', label: 'MAP' }],
 }
 
 const NO_ITEMS: readonly MenuItem[] = []
@@ -321,6 +324,8 @@ export function backTarget(screen: GameScreen): GameScreen | null {
     case 'settings':
       return 'pause'
     case 'results':
+      return 'tiles'
+    case 'ending':
       return 'tiles'
     case 'tiles':
       return null
