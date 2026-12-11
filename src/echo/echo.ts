@@ -146,6 +146,54 @@ export function isBlinking(e: Echo): boolean {
   return e.life <= ECHO_BLINK_F
 }
 
+/** Frames the Echo key must be held before it warps instead of placing. Tuned at play gate 1. */
+export const WARP_HOLD_F = 12
+
+/**
+ * The Echo a warp would return to: the most recently placed live Echo, or null when none is alive.
+ *
+ * "Newest" is placement order, not proximity — `placeEcho` pushes and `tickEchoes` compacts in place,
+ * so the live list stays in placement order and the last entry is the newest. This is world 3's
+ * `W1 — Newest Echo only`.
+ */
+export function warpTarget(field: EchoField): Echo | null {
+  const echoes = field.echoes
+  return echoes.length === 0 ? null : echoes[echoes.length - 1]
+}
+
+/**
+ * True when a warp would be accepted: an Echo is alive and its box is still free.
+ *
+ * A piston, door or one-way tile that has moved into the Echo's box since it was placed refuses the
+ * warp (`W4`), and so does a hold with no Echo alive. The tether is drawn on exactly this predicate
+ * (`W5`), so what the player sees and what the rule allows cannot disagree.
+ */
+export function canWarp(field: EchoField, map: TileMap): boolean {
+  const target = warpTarget(field)
+  return target !== null && !overlapsSolid(target, map)
+}
+
+/**
+ * Consume the warp's target and return the player box Pip arrives in; null when the warp is refused.
+ *
+ * A refused warp consumes nothing — an attempt at a blocked Echo must not eat it. The arrival box
+ * inverts `echoBoxAt`: Pip's feet sit on the Echo's top edge, the spot he stood on to place it.
+ *
+ * Zeroing the arrival velocity is the caller's job (`W3 — Zero velocity on arrival`): the sim owns
+ * Pip's state, and a helper that wrote it would be a second owner of the same rule.
+ */
+export function consumeWarp(field: EchoField, map: TileMap, playerH: number): Box | null {
+  if (!canWarp(field, map)) return null
+  const target = field.echoes.pop()
+  if (target === undefined) return null
+  return {
+    x: target.x + (ECHO_W - PLAYER_W) / 2,
+    y: target.y - playerH,
+    w: PLAYER_W,
+    h: playerH,
+  }
+}
+
 /**
  * Refill the mid-air charge — on solid ground only. Standing on an Echo is `platform` ground and does
  * not refresh it, which is what stops an Echo staircase from being self-sustaining.
