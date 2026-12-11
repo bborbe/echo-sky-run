@@ -2570,7 +2570,14 @@ try {
     JSON.stringify(worldsFresh),
   )
 
-  // WORLD 2 is the second row and is locked on a fresh save: confirming it must change nothing.
+  // WORLD 2 is the second row and is locked on a fresh save: it must draw as locked and confirming
+  // it must change nothing.
+  const worldsFreshLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(
+    worldsFreshLines.includes('WORLD 2 LOCKED'),
+    'the locked world draws as LOCKED, not as an open row',
+    JSON.stringify(worldsFreshLines),
+  )
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Space')
   await page.waitForTimeout(200)
@@ -2595,6 +2602,34 @@ try {
     world2.screen === 'tiles' && world2.items.includes('2-1'),
     'a finished world 1 opens world 2, whose map draws 2-1',
     JSON.stringify(world2),
+  )
+  const world2Lines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(
+    world2Lines.includes('WORLD 2'),
+    'the world 2 map is headed WORLD 2, not the world 1 heading',
+    JSON.stringify(world2Lines),
+  )
+  check(
+    world2Lines.includes('2-1 NOT BUILT YET'),
+    'an unbuilt world 2 node reads NOT BUILT YET rather than LOCKED',
+    JSON.stringify(world2Lines),
+  )
+
+  // `?worlds=1` on its own still reaches a world's map: opening a world turns the map on, so the
+  // screen never falls back to the catalogue grid.
+  await page.goto(`${URL}${URL.includes('?') ? '&' : '?'}worlds=1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 3000 }).catch(() => {})
+  const worldsNoMap = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    items: window.__echoSkyRun.menu()?.items ?? [],
+  }))
+  check(
+    worldsNoMap.screen === 'tiles' && worldsNoMap.items.includes('2-1'),
+    '?worlds=1 without ?map=1 still opens world 2 map, not the catalogue',
+    JSON.stringify(worldsNoMap),
   )
 
   // ---- the overworld map (?map=1) ------------------------------------------------------------

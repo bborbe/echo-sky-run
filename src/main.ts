@@ -193,7 +193,7 @@ const debugEntry = ['level', 'x', 'y', 'echo', 'freeze', 'autopilot', 'agent', '
 const deathRecorder = createDeathRecorder(params.get('record') === '1')
 let screen: GameScreen = debugEntry ? 'level' : params.get('worlds') === '1' ? 'worlds' : 'tiles'
 /** `?map=1` shows the overworld map instead of the catalogue grid on the tile screen. */
-const mapMode = params.get('map') === '1'
+let mapMode = params.get('map') === '1'
 /** The selected row on the current menu screen. */
 let selected = 0
 
@@ -1047,7 +1047,11 @@ function confirm(item: MenuItem | undefined): void {
     focusedLevel = item.level
   }
   // A world-select row carries the world it opens, so the map below it draws that world's area.
-  if (item.world !== undefined) currentArea = areaForWorld(item.world) ?? WORLD1_AREA
+  // Opening a world always shows its map: `?worlds=1` on its own must not land on the catalogue grid.
+  if (item.world !== undefined) {
+    currentArea = areaForWorld(item.world) ?? WORLD1_AREA
+    mapMode = true
+  }
   if (outcome.restart) resetGame()
   show(outcome.screen)
 }

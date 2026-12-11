@@ -171,12 +171,11 @@ export function worldSelectItems(save: Save): readonly MenuItem[] {
 
 /**
  * How a node reads:
- *  - `locked`  — the save does not hold it, so it cannot be started.
- *  - `unbuilt` — the save holds it but no level module exists yet: a placeholder.
+ *  - `unbuilt` — no level module exists yet: a placeholder. Checked first, because a level that was
+ *    never built cannot be earned, so calling it "locked" would promise an unlock that can never come.
+ *    World 2's nodes read this way until their modules land.
+ *  - `locked`  — built, but the save does not hold it, so it cannot be started.
  *  - `open`    — held and built, so confirming it starts the level.
- *
- * Locked is checked first: an unheld level reads "locked" even when it is also unbuilt, so a player
- * sees the progression gate rather than a build status they cannot act on.
  */
 export type MapNodeState = 'open' | 'locked' | 'unbuilt'
 
@@ -197,8 +196,8 @@ export function mapNodes(
   area: MapArea = WORLD1_AREA,
 ): readonly MapNode[] {
   return area.nodeIds.map((id) => {
-    if (!isUnlocked(id)) return { id, state: 'locked' as const }
-    return built(id) ? { id, state: 'open' as const } : { id, state: 'unbuilt' as const }
+    if (!built(id)) return { id, state: 'unbuilt' as const }
+    return isUnlocked(id) ? { id, state: 'open' as const } : { id, state: 'locked' as const }
   })
 }
 

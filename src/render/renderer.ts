@@ -514,7 +514,7 @@ export class Renderer {
       if (sliders && isVolumeRow(item)) {
         this.volumeRow(item.label, item.id === 'music' ? view.music : view.effects, selected, cx, cy)
       } else {
-        this.menuRow(item.label, selected, cx, cy)
+        this.menuRow(item.label, selected, cx, cy, item.locked === true)
       }
       cy += ROW_H
     }
@@ -646,7 +646,7 @@ export class Renderer {
   private drawMap(view: MenuView): void {
     const map = view.map
     if (map === undefined) return
-    const heading = OVERLAY_TEXT.world
+    const heading = map.area.heading
     const hint = MENU_HINT.tiles
     const w = Math.min(this.viewW - 16, 240)
     const h = Math.min(VIEW_H - 16, 200)
@@ -716,15 +716,16 @@ export class Renderer {
   }
 
   /**
-   * One plain row: a marker on the selected row, then the label. The drawn line is recorded, so the
-   * browser check reads the menu exactly as it is on screen.
+   * One plain row: a marker on the selected row, then the label. A locked row wears the steel inks
+   * and records its label with a trailing `LOCKED`, so a world the save has not opened reads as
+   * unstartable on screen and in the browser check rather than looking identical to an open one.
    */
-  private menuRow(label: string, selected: boolean, cx: number, y: number): void {
+  private menuRow(label: string, selected: boolean, cx: number, y: number, locked = false): void {
     let gx = Math.round(cx - this.menuRowWidth(label) / 2)
-    if (selected) this.text('>', gx, y, 'brassLight')
+    if (selected) this.text('>', gx, y, locked ? 'steelLight' : 'brassLight')
     gx += textWidth('>') + 4
-    this.text(label, gx, y, selected ? 'brassLight' : 'cream')
-    this.overlayLines.push(label)
+    this.text(label, gx, y, locked ? 'steelLight' : selected ? 'brassLight' : 'cream')
+    this.overlayLines.push(locked ? `${label} LOCKED` : label)
   }
 
   private volumeRowWidth(): number {
