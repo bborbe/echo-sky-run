@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { runAutopilot } from './autopilot.ts'
-import { LEVEL_ROWS } from '../levels/level2-setpiece.level.ts'
+import { LEVEL_ROWS } from '../levels/level2-S.level.ts'
 import { SETPIECE_BEATS } from '../levels/setpiece.ts'
 
 // DoD5's precondition: the generic toolkit autopilot — the one every level's fun-rubric numbers come

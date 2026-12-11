@@ -8,7 +8,7 @@
 import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { PLAYER_W } from '../physics/constants.ts'
-import { LEVEL_ROWS } from '../levels/level2-boss.level.ts'
+import { LEVEL_ROWS } from '../levels/level2-B.level.ts'
 import {
   FERRIER_ARENA_ORIGIN,
   FERRIER_HULL_W,

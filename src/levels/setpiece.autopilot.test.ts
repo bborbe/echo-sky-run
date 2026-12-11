@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runSetpieceAutopilot } from './setpiece.autopilot.ts'
 import { SETPIECE_BEATS, findSetpieceBeat } from './setpiece.ts'
-import { LEVEL_2_S_GAP_COLS } from './level2-setpiece.level.ts'
+import { LEVEL_2_S_GAP_COLS } from './level2-S.level.ts'
 
 // SC1 and SC2 of the set piece: every beat is implemented under its own id AND its Echo actually
 // carries Pip across. An id-presence check alone is not implementation, so each beat is asserted

@@ -1,0 +1,90 @@
+{
+  "level": "2-S",
+  "sha": "c5c9fa7",
+  "sections": [
+    {
+      "index": 0,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The opening is one flat walk: five of the six frames show the same deck edge and sky, and the single ? block sits at the top edge of the view, half out of frame, so the only thing to take is easy to miss.",
+          "signal": "cadence",
+          "fromFrame": 10,
+          "toFrame": 90,
+          "fromCol": 1,
+          "toCol": 12
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The ride itself reads well — Pip, the Echo and the ghost are all clear — but the landing ledge only appears in the last frame, so five of six frames are platform over open sky with no destination in sight.",
+          "signal": "cadence",
+          "fromFrame": 110,
+          "toFrame": 300,
+          "fromCol": 14,
+          "toCol": 42
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "Pip is not visible in five of the six frames: the strip shows a deck edge and open sky only, so this section reads as an empty run with nothing on screen to respond to.",
+          "signal": "noDecision",
+          "fromFrame": 340,
+          "toFrame": 460,
+          "fromCol": 44,
+          "toCol": 63
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The shortest section is a single deck with no element on it; the strip is six near-identical frames, which is the definition of a stretch a player just walks through.",
+          "signal": "cadence",
+          "fromFrame": 475,
+          "toFrame": 520,
+          "fromCol": 65,
+          "toCol": 72
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "No player appears in any of the six frames — the whole section reads as sky and a deck edge, so a viewer cannot tell what is being asked or where Pip is.",
+          "signal": "noDecision",
+          "fromFrame": 540,
+          "toFrame": 690,
+          "fromCol": 74,
+          "toCol": 98
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The last section shows no player and no goal in any frame, so the run's ending is unreadable from the strip; the gear motif is the only thing that changes across the six frames.",
+          "signal": "noDecision",
+          "fromFrame": 710,
+          "toFrame": 900,
+          "fromCol": 100,
+          "toCol": 131
+        }
+      ]
+    }
+  ]
+}

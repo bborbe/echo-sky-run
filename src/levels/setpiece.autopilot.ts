@@ -8,7 +8,7 @@
 import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { PLAYER_W } from '../physics/constants.ts'
-import { LEVEL_ROWS } from './level2-setpiece.level.ts'
+import { LEVEL_ROWS } from './level2-S.level.ts'
 import { SETPIECE_BEATS, setpieceBeatAt, type SetpieceBeat, type SetpieceBeatId } from './setpiece.ts'
 
 export interface SetpieceRun {
