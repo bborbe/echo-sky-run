@@ -107,18 +107,21 @@ export function worldCompletion(save: Save, levels: readonly LevelEntry[] = LEVE
 }
 
 /**
- * True when every world has collected every Relic Coin and found every secret exit — the bonus
- * world's gate. `levels` is *not* part of it: the goal's own wording is "collecting all of them
- * unlocks the bonus world", and a player who has collected everything has necessarily played the
- * levels that hold it.
+ * True when every world's secret exits have all been found — the bonus world's gate.
  *
- * Vacuous truth is refused on purpose. A catalogue with no levels would otherwise report 100 % and
- * unlock the bonus world on a first run; requiring at least one Relic Coin slot keeps the gate real.
+ * **Relic Coins are deliberately not part of it yet.** A gate on a resource nothing can collect can
+ * never open, and Relic Coins have a schema, art and a map display but no collection mechanic
+ * ([[Relic Coins Can Be Collected and Counted on the Map]] ships it). So 100 % means every secret
+ * exit today, and the relic clause joins this predicate when that task lands — at which point the
+ * `worldCompletion` totals it would read are already computed and displayed.
+ *
+ * Vacuous truth is refused on purpose. A catalogue with no secret exit would otherwise report 100 %
+ * and unlock the bonus world on a first run; requiring at least one exit keeps the gate real.
  */
 export function bonusWorldUnlocked(save: Save, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): boolean {
   const worlds = worldCompletion(save, levels)
   if (worlds.length === 0) return false
-  return worlds.every(
-    (world) => world.relics.total > 0 && world.relics.found === world.relics.total && world.secretExits.found === world.secretExits.total,
-  )
+  const total = worlds.reduce((n, world) => n + world.secretExits.total, 0)
+  const found = worlds.reduce((n, world) => n + world.secretExits.found, 0)
+  return total > 0 && found === total
 }

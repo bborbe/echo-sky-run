@@ -2680,6 +2680,14 @@ try {
     'the header counts the found secret exit alongside the collected coins',
     JSON.stringify(secretExitLines),
   )
+  // The gate actually opens: this save holds the only secret exit, so the map draws its payoff line.
+  // Asserted here rather than only in a unit fixture, because "reachable in real play" is the claim
+  // a predicate test cannot make.
+  check(
+    secretExitLines.includes('BONUS WORLD OPEN'),
+    'finding the only secret exit opens the bonus world on the map',
+    JSON.stringify(secretExitLines),
+  )
 
   // Restore the base fixture: the checks below rely on 1-2 and 1-3 being locked, and this seed
   // unlocked them.

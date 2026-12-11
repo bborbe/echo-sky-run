@@ -167,15 +167,8 @@ describe('secretExitFound', () => {
 })
 
 describe('bonusWorldUnlocked', () => {
-  it('unlocks with every Relic Coin and every secret exit', () => {
+  it('unlocks with every secret exit found', () => {
     expect(bonusWorldUnlocked(completeSave())).toBe(true)
-  })
-
-  it('stays locked when one Relic Coin is missing', () => {
-    const save = completeSave()
-    const one = LEVEL_CATALOGUE[0].id
-    const short: Save = { ...save, relics: { ...(save.relics ?? {}), [one]: RELIC_SLOTS - 1 } }
-    expect(bonusWorldUnlocked(short)).toBe(false)
   })
 
   it('stays locked when the only secret exit is missing', () => {
@@ -189,6 +182,15 @@ describe('bonusWorldUnlocked', () => {
     }
     expect(secretExitFound(short, withExit)).toBe(false)
     expect(bonusWorldUnlocked(short)).toBe(false)
+  })
+
+  it('is not blocked by a missing Relic Coin, which no shipped code can collect yet', () => {
+    // The staged definition, asserted so it reads as a decision: coins are displayed, not gated,
+    // until [[Relic Coins Can Be Collected and Counted on the Map]] ships collection.
+    const save = completeSave()
+    const none: Save = { ...save, relics: {} }
+    expect(worldCompletion(none).some((world) => world.relics.found > 0)).toBe(false)
+    expect(bonusWorldUnlocked(none)).toBe(true)
   })
 
   it('refuses vacuous truth on an empty catalogue', () => {
