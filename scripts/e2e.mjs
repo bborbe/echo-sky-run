@@ -2541,6 +2541,62 @@ try {
     `entries=${trace.length} wrong=${JSON.stringify(wrongRecipe.slice(0, 3))}`,
   )
 
+  // ---- the world select (?worlds=1&map=1) -----------------------------------------------------
+  // The screen lists both worlds and world 2 is gated on world 1 being finished. The gate is proved by
+  // pressing it, not by reading a flag: on a fresh save confirming WORLD 2 must leave the screen where
+  // it is, and on a finished save the same press must open world 2's map.
+  const WORLDS_URL = `${URL}${URL.includes('?') ? '&' : '?'}worlds=1&map=1`
+  const WORLD1_DONE = {
+    version: 3,
+    bestSeconds: 42.3,
+    unlockedLevels: ['1-1', '1-2', '1-3', '1-4'],
+    relics: {},
+    bestTimes: { '1-1': 42.3, '1-2': 41, '1-3': 40, '1-4': 39 },
+    skipped: [],
+  }
+
+  await page.goto(WORLDS_URL, { waitUntil: 'load' })
+  await page.evaluate(() => localStorage.removeItem('echo-sky-run.v1'))
+  await page.goto(WORLDS_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const worldsFresh = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    items: window.__echoSkyRun.menu()?.items ?? [],
+  }))
+  check(worldsFresh.screen === 'worlds', '?worlds=1 opens the world select', JSON.stringify(worldsFresh))
+  check(
+    worldsFresh.items.includes('WORLD 1') && worldsFresh.items.includes('WORLD 2'),
+    'the world select lists both worlds',
+    JSON.stringify(worldsFresh),
+  )
+
+  // WORLD 2 is the second row and is locked on a fresh save: confirming it must change nothing.
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(200)
+  check(
+    (await page.evaluate(() => window.__echoSkyRun.screen())) === 'worlds',
+    'a fresh save cannot enter world 2',
+    'the screen must still be the world select after confirming a locked world',
+  )
+
+  // The same press on a finished world 1 opens world 2's map, which draws 2-1 to 2-4.
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), WORLD1_DONE)
+  await page.goto(WORLDS_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 3000 }).catch(() => {})
+  const world2 = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    items: window.__echoSkyRun.menu()?.items ?? [],
+  }))
+  check(
+    world2.screen === 'tiles' && world2.items.includes('2-1'),
+    'a finished world 1 opens world 2, whose map draws 2-1',
+    JSON.stringify(world2),
+  )
+
   // ---- the overworld map (?map=1) ------------------------------------------------------------
   // The map is the level select over World 1's path, and its node lines are read off the save. The
   // save is seeded before each load, so a renderer that ignores it draws the same line twice and the

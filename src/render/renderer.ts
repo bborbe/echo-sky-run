@@ -8,7 +8,7 @@ import { focusedLevelId, previewCamera, PreviewCache } from './preview.ts'
 import { WorldPainter, type WorldState } from './world.ts'
 import { painterForLevel } from './painters.ts'
 import { isVolumeRow, rowOfIndex, scrollToRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
-import { layoutMap, MAP_DISC_H, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
+import { layoutMap, MAP_DISC_H, type MapArea, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
 
 /**
  * The logical view height is fixed at 14 tiles. The scale is `window height / VIEW_H` and may be
@@ -91,6 +91,8 @@ export interface MenuView {
   readonly map?: {
     readonly nodes: readonly MapNode[]
     readonly counts: MapCounts
+    /** The world being drawn — its spots and trail edges come from here, not from a module constant. */
+    readonly area: MapArea
   }
 }
 
@@ -659,7 +661,7 @@ export class Renderer {
     const rowsTop = y + PANEL_PAD_TOP + 12
     const hintY = y + h - PANEL_PAD_BOTTOM - 7
     const box = { x: x + 8, y: rowsTop, w: w - 16, h: Math.max(0, hintY - 8 - rowsTop) }
-    const layout = layoutMap(map.nodes, map.counts, box)
+    const layout = layoutMap(map.nodes, map.counts, box, map.area)
 
     // The trail first, so every disc and every line of text sits over it.
     const ctx = this.ctx

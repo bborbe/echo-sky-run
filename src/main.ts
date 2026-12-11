@@ -31,7 +31,18 @@ import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
 import { isTestRoomId } from './levels/test-rooms.ts'
-import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, nextLevelId, unlockSecretLevel } from './levels/map.ts'
+import {
+  areaForWorld,
+  completeLevel,
+  continueLevel,
+  mapItems,
+  mapNodes,
+  nextLevelId,
+  unlockSecretLevel,
+  WORLD1_AREA,
+  worldSelectItems,
+  type MapArea,
+} from './levels/map.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
@@ -180,7 +191,7 @@ const debugEntry = ['level', 'x', 'y', 'echo', 'freeze', 'autopilot', 'agent', '
  * URL that only wants to carry a flag, and `?record=1` on its own has nothing to record.
  */
 const deathRecorder = createDeathRecorder(params.get('record') === '1')
-let screen: GameScreen = debugEntry ? 'level' : 'tiles'
+let screen: GameScreen = debugEntry ? 'level' : params.get('worlds') === '1' ? 'worlds' : 'tiles'
 /** `?map=1` shows the overworld map instead of the catalogue grid on the tile screen. */
 const mapMode = params.get('map') === '1'
 /** The selected row on the current menu screen. */
@@ -245,11 +256,18 @@ function tileRowSizesNow() {
 }
 
 /**
+ * The world whose map the tile screen is drawing. The world-select screen sets it; every map read —
+ * nodes, row sizes, the selected index — comes from it rather than from a world 1 constant, so the
+ * screen shows the world the player picked.
+ */
+let currentArea: MapArea = WORLD1_AREA
+
+/**
  * The map's nodes, resolved against the current save on every read rather than once at load: clearing
  * a level writes an unlock, and the map must show it on the next frame without a reload.
  */
 function mapNodesNow() {
-  return mapNodes((id) => isUnlocked(save, id))
+  return mapNodes((id) => isUnlocked(save, id), undefined, currentArea)
 }
 
 /** The map's rows as menu items, so the shell's selection and `canActivate` gate serve it unchanged. */
@@ -257,20 +275,26 @@ function mapItemsNow() {
   return mapItems(mapNodesNow())
 }
 
-/** The rows the tile screen is showing: the map's path when `?map=1`, the catalogue grid otherwise. */
+/**
+ * The rows the tile screen is showing: the map's path when `?map=1`, the catalogue grid otherwise.
+ *
+ * The map carries a `WORLD SELECT` row after its nodes, so the world select is reachable in normal
+ * play rather than only from the debug URL that opens it directly.
+ */
 function tileScreenItems() {
-  return mapMode ? mapItemsNow() : tilesNow()
+  if (!mapMode) return tilesNow()
+  return [...mapItemsNow(), { id: 'worldSelect' as const, label: 'WORLD SELECT' }]
 }
 
-/** The focus grid for the tile screen: one row of map nodes (path plus secret branch), or the catalogue's set rows. */
+/** The focus grid for the tile screen: one row of the current world's map nodes plus its select row, or the catalogue's set rows. */
 function tileScreenRows() {
-  return mapMode ? [MAP_NODE_IDS.length] : tileRowSizesNow()
+  return mapMode ? [currentArea.nodeIds.length + 1] : tileRowSizesNow()
 }
 
 /** The tile screen's selected row for a level: its map node, or its catalogue tile. */
 function tileScreenIndexFor(level: string | null): number {
   if (!mapMode) return tileIndexFor(tilesNow(), level)
-  const i = level === null ? -1 : MAP_NODE_IDS.indexOf(level)
+  const i = level === null ? -1 : currentArea.nodeIds.indexOf(level)
   return i >= 0 ? i : 0
 }
 /** The level the tile view starts, kept so leaving a run returns to the same tile. */
@@ -783,6 +807,7 @@ function continueTarget(): string | undefined {
 
 /** The rows of the screen that is up. The tile view's rows are the catalogue's, or the map's. */
 function menuItems(): readonly MenuItem[] {
+  if (screen === 'worlds') return worldSelectItems(save)
   if (screen === 'tiles') return tileScreenItems()
   if (screen === 'results') return menuFor('results', tilesNow(), { next: continueTarget() })
   return menuFor(screen, tilesNow(), { assistSkip: anyAssist(settings.assists), settings: settingsView() })
@@ -1021,6 +1046,8 @@ function confirm(item: MenuItem | undefined): void {
     currentLevel = item.level
     focusedLevel = item.level
   }
+  // A world-select row carries the world it opens, so the map below it draws that world's area.
+  if (item.world !== undefined) currentArea = areaForWorld(item.world) ?? WORLD1_AREA
   if (outcome.restart) resetGame()
   show(outcome.screen)
 }
@@ -1052,7 +1079,7 @@ function menuView(): MenuView | null {
     // from the catalogue, never a level id: the moment 1-4 ships, 1-3 stops reading as the end.
     world: screen === 'results' && isLastLevelOfWorld(currentLevel) ? levelSet(currentLevel) : undefined,
     groups: screen === 'tiles' && !mapMode ? levelGroupsNow() : undefined,
-    map: screen === 'tiles' && mapMode ? { nodes: mapNodesNow(), counts: { relics: save.relics, bestTimes: save.bestTimes } } : undefined,
+    map: screen === 'tiles' && mapMode ? { nodes: mapNodesNow(), counts: { relics: save.relics, bestTimes: save.bestTimes }, area: currentArea } : undefined,
   }
 }
 
