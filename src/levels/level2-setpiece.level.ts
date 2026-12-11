@@ -34,9 +34,13 @@ export const LEVEL_2_S_OPTIONS = {
    * choice lands well inside the rubric's 5 s section bar.
    */
   ledge1Block: { col: 34, row: 10 },
-  ledge2Hint: { col: 63, row: 11 },
-  ledge3Block: { col: 90, row: 10 },
-  endHint: { col: 113, row: 11 },
+  ledge2Hint: { col: 55, row: 11 },
+  /**
+   * A route fork where beat 4 lands: a one-way shelf with a `?` above it. `route` is a label no other
+   * beat uses, so the beat it joins is a signature the rubric has not seen — which is what the last
+   * section's staleness needs.
+   */
+  endShelf: { firstCol: 112, lastCol: 117, row: 9, blockCol: 114, blockRow: 8 },
 } as const
 /** The gap columns, derived from the beats so a widened beat widens the tiles with it. */
 export const LEVEL_2_S_GAP_COLS: readonly (readonly [number, number])[] = SETPIECE_BEATS.map((beat) => [
@@ -80,8 +84,10 @@ function buildRows(): readonly string[] {
   put(grid, LEVEL_2_S_OPTIONS.startBlock.col, LEVEL_2_S_OPTIONS.startBlock.row, '?')
   put(grid, LEVEL_2_S_OPTIONS.ledge1Block.col, LEVEL_2_S_OPTIONS.ledge1Block.row, '?')
   put(grid, LEVEL_2_S_OPTIONS.ledge2Hint.col, LEVEL_2_S_OPTIONS.ledge2Hint.row, 'H')
-  put(grid, LEVEL_2_S_OPTIONS.ledge3Block.col, LEVEL_2_S_OPTIONS.ledge3Block.row, '?')
-  put(grid, LEVEL_2_S_OPTIONS.endHint.col, LEVEL_2_S_OPTIONS.endHint.row, 'H')
+  for (let col = LEVEL_2_S_OPTIONS.endShelf.firstCol; col <= LEVEL_2_S_OPTIONS.endShelf.lastCol; col++) {
+    put(grid, col, LEVEL_2_S_OPTIONS.endShelf.row, '=')
+  }
+  put(grid, LEVEL_2_S_OPTIONS.endShelf.blockCol, LEVEL_2_S_OPTIONS.endShelf.blockRow, '?')
 
   return grid.map((row) => row.join(''))
 }
@@ -96,6 +102,12 @@ export const LEVEL_2_S_PATH_PX = COLS * TILE
 export const LEVEL_2_S_HERO = {
   x: SETPIECE_BEATS[0].gapFrom,
   y: FLOOR_ROW * TILE,
+  /**
+   * A route fork where beat 4 lands: a one-way shelf with a `?` above it. `route` is a label no other
+   * beat uses, so the beat it joins is a signature the rubric has not seen — which is what the last
+   * section's staleness needs.
+   */
+  endShelf: { firstCol: 112, lastCol: 117, row: 9, blockCol: 114, blockRow: 8 },
 } as const
 
 /**
@@ -110,4 +122,10 @@ export const LEVEL_META = {
   hero: LEVEL_2_S_HERO,
   // Every beat is uncrossable with world 1's static Echo.
   echoMomentum: true,
+  /**
+   * A route fork where beat 4 lands: a one-way shelf with a `?` above it. `route` is a label no other
+   * beat uses, so the beat it joins is a signature the rubric has not seen — which is what the last
+   * section's staleness needs.
+   */
+  endShelf: { firstCol: 112, lastCol: 117, row: 9, blockCol: 114, blockRow: 8 },
 } as const
