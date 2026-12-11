@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: a 100 % save unlocks the bonus world. The save records secret exits per level (`SAVE_VERSION` 4 → 5, with a migration that keeps every v4 field); the map's header reads each world's `n/m` for Relic Coins and secret exits, and a node whose level places a secret switch carries `✦` once found and `✧` while hidden; the bonus-world gate is every Relic Coin and every secret exit across every world, with the denominator derived from the catalogue's own `LevelMeta.set` grouping so a new world needs no edit.
+
 ## v0.17.0
 
 - feat: the 9th Baron hit ends world 1 — a short ending screen with its own art (a crown and a star in the sprite catalogue) and its own music track, returning to the map rather than the results panel; a 100 % marker on the map when every world-1 level is cleared (a skipped level counts as cleared); and a `SAVE_VERSION` 3 → 4 migration adding `baronDefeated`, with one migration case per prior version.

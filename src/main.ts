@@ -34,8 +34,8 @@ import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
 import { isTestRoomId } from './levels/test-rooms.ts'
-import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, nextLevelId, unlockSecretLevel } from './levels/map.ts'
-import { worldCleared } from './levels/completion.ts'
+import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, nextLevelId, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
+import { bonusWorldUnlocked, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
@@ -52,7 +52,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordSecretExit, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { mountGamepad } from './ui/gamepad-shell.ts'
@@ -264,6 +264,27 @@ function mapNodesNow() {
 /** The map's rows as menu items, so the shell's selection and `canActivate` gate serve it unchanged. */
 function mapItemsNow() {
   return mapItems(mapNodesNow())
+}
+
+/**
+ * The drawn world's collection totals, for the map header's `n/m`. Resolved against the current save
+ * on every read for the same reason `mapNodesNow` is: a secret exit found mid-session must move the
+ * tally on the next frame. The drawn map is world 1's area, so its own `set` picks the entry; a
+ * catalogue that somehow lacks it falls back to the first world rather than drawing nothing.
+ */
+function mapCompletionNow() {
+  const worlds = worldCompletion(save)
+  return worlds.find((world) => world.set === WORLD1_AREA.heading) ?? worlds[0]
+}
+
+/**
+ * "Does this node's level hold a secret exit, and has it been found?" — the answer the map's `✦`
+ * marker draws. `null` for a level with no switch, so every other node's line stays unchanged.
+ */
+function secretExitStateNow(id: string): boolean | null {
+  const level = findLevel(id)
+  if (level === undefined || !levelHasSecretExit(level)) return null
+  return secretExitFound(save, level)
 }
 
 /** The rows the tile screen is showing: the map's path when `?map=1`, the catalogue grid otherwise. */
@@ -1072,7 +1093,22 @@ function menuView(): MenuView | null {
     // from the catalogue, never a level id: the moment 1-4 ships, 1-3 stops reading as the end.
     world: screen === 'results' && isLastLevelOfWorld(currentLevel) ? levelSet(currentLevel) : undefined,
     groups: screen === 'tiles' && !mapMode ? levelGroupsNow() : undefined,
-    map: screen === 'tiles' && mapMode ? { nodes: mapNodesNow(), counts: { relics: save.relics, bestTimes: save.bestTimes, baronDefeated: save.baronDefeated }, cleared: worldCleared(save) } : undefined,
+    map:
+      screen === 'tiles' && mapMode
+        ? {
+            nodes: mapNodesNow(),
+            counts: {
+              relics: save.relics,
+              bestTimes: save.bestTimes,
+              secretExits: save.secretExits,
+              baronDefeated: save.baronDefeated,
+            },
+            cleared: worldCleared(save),
+            completion: mapCompletionNow(),
+            bonusUnlocked: bonusWorldUnlocked(save),
+            secretExit: secretExitStateNow,
+          }
+        : undefined,
   }
 }
 
@@ -1321,11 +1357,13 @@ function frame(now: number): void {
     }
   }
 
-  // A secret switch unlocks the secret level the first time Pip touches one. The write goes through
-  // the same guard `completeLevel` uses: `unlockSecretLevel` returns the same save once it holds
-  // 1-S, so a second touch — or the same touch on later frames — is a no-op and writes nothing.
+  // A secret switch unlocks the secret level the first time Pip touches one, and records the exit on
+  // the level that holds the switch — one write carries both, so the map's `✦` and the `1-S` unlock
+  // can never disagree. The write goes through the same guard `completeLevel` uses: both helpers
+  // return the same save once they have nothing to add, so a second touch — or the same touch on
+  // later frames — is a no-op and writes nothing.
   if (sim.secretSwitchTouched) {
-    const next = unlockSecretLevel(save)
+    const next = unlockSecretLevel(recordSecretExit(save, currentLevel))
     if (next !== save) {
       save = next
       storeSave(storage(), save)

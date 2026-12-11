@@ -10,6 +10,7 @@ import { WorldPainter, type WorldState } from './world.ts'
 import { painterForLevel } from './painters.ts'
 import { isVolumeRow, rowOfIndex, scrollToRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
 import { layoutMap, MAP_DISC_H, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
+import type { WorldCompletion } from '../levels/completion.ts'
 
 /**
  * The logical view height is fixed at 14 tiles. The scale is `window height / VIEW_H` and may be
@@ -94,6 +95,19 @@ export interface MenuView {
     readonly counts: MapCounts
     /** True when every world-1 level is cleared, so the map draws its 100 % marker. */
     readonly cleared?: boolean
+    /**
+     * The drawn world's collection totals — Relic Coins and secret exits — for the header's `n/m`.
+     * Absent on a caller that has no catalogue to measure against.
+     */
+    readonly completion?: WorldCompletion
+    /** True when every world has collected everything, so the map draws its bonus-world line. */
+    readonly bonusUnlocked?: boolean
+    /**
+     * "Does this node's level hold a secret exit, and has it been found?" — `null` for a level with
+     * none, so only the levels that carry one grow a marker. Resolved by the caller because the
+     * answer lives in the catalogue's rows, which the renderer does not read.
+     */
+    readonly secretExit?: (id: string) => boolean | null
   }
 }
 
@@ -177,6 +191,18 @@ export interface TileRect {
 const BAR_SEGMENTS = 10
 const SEGMENT_W = 4
 const SEGMENT_H = 5
+
+/**
+ * The map header's one-line tally: Relic Coins found and secret exits found, each as `n/m`.
+ *
+ * Built here rather than as an `OVERLAY_TEXT` constant because both halves are numbers, and it is
+ * the same line the browser check reads out of `overlayLines`, so the drawn text and the asserted
+ * text cannot drift.
+ */
+export function completionLine(completion: WorldCompletion): string {
+  const { relics, secretExits } = completion
+  return `◆ ${relics.found}/${relics.total} · ✦ ${secretExits.found}/${secretExits.total}`
+}
 
 export class Renderer {
   private readonly canvas: HTMLCanvasElement
@@ -691,15 +717,28 @@ export class Renderer {
 
     this.centred(heading, cx, y + PANEL_PAD_TOP, 'brassLight')
 
-    // The 100 % marker: only when every world-1 level is cleared, so the map shows the world is done.
+    // The world's collection totals first — the map's answer to "what is left" for both dimensions.
     let rowsTop = y + PANEL_PAD_TOP + 12
+    if (map.completion !== undefined) {
+      const line = completionLine(map.completion)
+      this.centred(line, cx, rowsTop, 'cream')
+      this.overlayLines.push(`${heading.split(' ·')[0]} ${line}`)
+      rowsTop += 10
+    }
+    // The payoff line: every world has collected everything the bonus world gates on.
+    if (map.bonusUnlocked === true) {
+      this.centred(OVERLAY_TEXT.bonusUnlocked, cx, rowsTop, 'brassLight')
+      this.overlayLines.push(OVERLAY_TEXT.bonusUnlocked)
+      rowsTop += 10
+    }
+    // The 100 % marker: only when every world-1 level is cleared, so the map shows the world is done.
     if (map.cleared === true) {
       this.centred(OVERLAY_TEXT.worldComplete, cx, rowsTop, 'brassLight')
       rowsTop += 10
     }
     const hintY = y + h - PANEL_PAD_BOTTOM - 7
     const box = { x: x + 8, y: rowsTop, w: w - 16, h: Math.max(0, hintY - 8 - rowsTop) }
-    const layout = layoutMap(map.nodes, map.counts, box)
+    const layout = layoutMap(map.nodes, map.counts, box, undefined, map.secretExit)
 
     // The trail first, so every disc and every line of text sits over it.
     const ctx = this.ctx

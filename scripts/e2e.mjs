@@ -2635,6 +2635,46 @@ try {
   )
   check(mapLines.includes('1-2 LOCKED'), 'a locked node draws LOCKED, not a time', JSON.stringify(mapLines))
 
+  // The header answers "what is left" for both dimensions. This fixture's save has two coins on 1-1
+  // and no secret exit, so the header reads the totals off the save rather than off a constant.
+  check(
+    mapLines.includes('WORLD 1 ◆ 2/18 · ✦ 0/1'),
+    'the world header reads the Relic-Coin and secret-exit totals off the save',
+    JSON.stringify(mapLines),
+  )
+
+  // A save that has found 1-3's secret exit and collected more coins: the node grows its marker and
+  // the header moves. Two fixtures, so a renderer that ignored the save could not pass both.
+  const SECRET_SAVE = {
+    version: 5,
+    bestSeconds: 42.3,
+    unlockedLevels: ['1-1', '1-2', '1-3', '1-S'],
+    relics: { '1-1': 2, '1-3': 3 },
+    bestTimes: { '1-1': 42.3, '1-3': 42.3 },
+    skipped: [],
+    baronDefeated: false,
+    secretExits: { '1-3': 1 },
+  }
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), SECRET_SAVE)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-3 ')))
+  const secretExitLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(
+    secretExitLines.includes('1-3 ◆◆◆ · 42.3 s ✦'),
+    'the 1-3 node marks its secret exit as found',
+    JSON.stringify(secretExitLines),
+  )
+  check(
+    secretExitLines.includes('WORLD 1 ◆ 5/18 · ✦ 1/1'),
+    'the header counts the found secret exit alongside the collected coins',
+    JSON.stringify(secretExitLines),
+  )
+
+  // Restore the base fixture: the checks below rely on 1-2 and 1-3 being locked, and this seed
+  // unlocked them.
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), MAP_SAVE)
+
   // Selecting an unlocked node enters the level screen.
   await page.keyboard.press('Space')
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 3000 }).catch(() => {})
