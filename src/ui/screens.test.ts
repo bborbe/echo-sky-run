@@ -16,7 +16,7 @@ import {
   type MenuItem,
 } from './screens.ts'
 
-const SCREENS: GameScreen[] = ['tiles', 'level', 'pause', 'settings', 'results']
+const SCREENS: GameScreen[] = ['tiles', 'level', 'pause', 'settings', 'results', 'ending']
 
 /** Two catalogue rows, the shape the shell hands the tile view. */
 const TILES: readonly MenuItem[] = [
@@ -315,5 +315,17 @@ describe('the settings screen rows', () => {
       'controls',
       'back',
     ])
+  })
+})
+
+describe('the ending screen', () => {
+  it('exits to the map, never to RETRY', () => {
+    const rows = menuFor('ending')
+    expect(rows.map((row) => row.id)).toEqual(['menu'])
+    expect(rows.some((row) => row.id === 'retry')).toBe(false)
+    // Confirming the only row leaves for the tile view (the map).
+    expect(activate('ending', 'menu').screen).toBe('tiles')
+    // Back (Esc / pad B) also returns to the map.
+    expect(backTarget('ending')).toBe('tiles')
   })
 })

@@ -77,6 +77,8 @@ const POSES = [
   { name: '1-B-phase-1', query: '?level=1-B&phase=1' },
   { name: '1-B-phase-2', query: '?level=1-B&phase=2' },
   { name: '1-B-phase-3', query: '?level=1-B&phase=3' },
+  // The ending screen, booted directly with `?ending=1` so the crown, star and heading are captured.
+  { name: 'ending', query: '?ending=1&freeze=1' },
 ].filter((p) => ONLY.length === 0 || ONLY.includes(p.name))
 
 mkdirSync(OUT_DIR, { recursive: true })

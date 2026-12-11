@@ -227,8 +227,8 @@ export function renderMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
   return out
 }
 
-/** The two tracks the game can play: world 1's loop, and the Baron's own theme. */
-export const MUSIC_TRACKS = ['world-1', 'boss'] as const
+/** The three tracks the game can play: world 1's loop, the Baron's own theme, and the ending. */
+export const MUSIC_TRACKS = ['world-1', 'boss', 'ending'] as const
 export type MusicTrack = (typeof MUSIC_TRACKS)[number]
 
 /**
@@ -316,6 +316,95 @@ export function renderBossMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
   const loop = Math.round(BOSS_LOOP_SECONDS * sampleRate)
   const raw = new Float64Array(loop + Math.round(TAIL_SECONDS * sampleRate))
   for (const v of bossScoreVoices()) addVoice(v, sampleRate, raw, Math.round(v.at * sampleRate))
+  const folded = new Float64Array(loop)
+  for (let i = 0; i < raw.length; i++) folded[i % loop] += raw[i]
+  let max = 0
+  for (const s of folded) max = Math.max(max, Math.abs(s))
+  const scale = max > 0 ? MUSIC_PEAK / max : 0
+  const out = new Float32Array(loop)
+  for (let i = 0; i < loop; i++) out[i] = folded[i] * scale
+  return out
+}
+
+// --- the ending theme: "The Clockwork Crown", 8 bars in C major at 96 bpm, warm and resolving.
+export const ENDING_BPM = 96
+export const ENDING_BARS = 8
+export const ENDING_EIGHTH = 60 / ENDING_BPM / 2
+export const ENDING_EIGHTHS_PER_BAR = 8
+export const ENDING_LOOP_SECONDS = ENDING_BARS * ENDING_EIGHTHS_PER_BAR * ENDING_EIGHTH
+
+/** One chord per bar: C C F F G G Am C — a warm plagal close back to the tonic. */
+const ENDING_CHORDS: readonly Chord[] = [
+  { bass: 36, tones: [60, 64, 67] },
+  { bass: 36, tones: [60, 64, 67] },
+  { bass: 41, tones: [65, 69, 72] },
+  { bass: 41, tones: [65, 69, 72] },
+  { bass: 43, tones: [67, 71, 74] },
+  { bass: 43, tones: [67, 71, 74] },
+  { bass: 45, tones: [69, 72, 76] },
+  { bass: 36, tones: [60, 64, 67] },
+]
+
+/** The music-box motif: four notes per bar, at eighth offsets 0, 2, 4 and 6. */
+const ENDING_MOTIF = [0, 2, 4, 6] as const
+
+/** Every voice of the ending loop, positioned in seconds from its start. */
+export function endingScoreVoices(): Voice[] {
+  const voices: Voice[] = []
+  for (let bar = 0; bar < ENDING_BARS; bar++) {
+    const chord = ENDING_CHORDS[bar]
+    const barAt = bar * ENDING_EIGHTHS_PER_BAR * ENDING_EIGHTH
+    // A gentle half-note bass.
+    for (let e = 0; e < ENDING_EIGHTHS_PER_BAR; e += 4) {
+      voices.push({
+        wave: 'triangle',
+        at: barAt + e * ENDING_EIGHTH,
+        dur: ENDING_EIGHTH * 3.5,
+        freq: hz(chord.bass),
+        gain: 0.22,
+        attack: 0.02,
+        decay: 0.2,
+        sustain: 0.6,
+        release: 0.1,
+      })
+    }
+    // A music-box arpeggio on the chord's top tone, an octave up.
+    for (const e of ENDING_MOTIF) {
+      voices.push({
+        wave: 'sine',
+        at: barAt + e * ENDING_EIGHTH,
+        dur: ENDING_EIGHTH * 0.9,
+        freq: hz(chord.tones[0] + 12),
+        gain: 0.14,
+        attack: 0.004,
+        decay: 0.12,
+        sustain: 0.4,
+        release: 0.08,
+      })
+    }
+    // A warm brass pad holding the chord.
+    voices.push({
+      wave: 'saw',
+      at: barAt,
+      dur: ENDING_EIGHTHS_PER_BAR * ENDING_EIGHTH * 0.95,
+      freq: hz(chord.tones[1]),
+      gain: 0.08,
+      detune: 6,
+      attack: 0.03,
+      decay: 0.1,
+      sustain: 0.7,
+      release: 0.12,
+      lowpass: 1200,
+    })
+  }
+  return voices
+}
+
+/** The ending loop: one pass, its tail folded in, scaled to `MUSIC_PEAK`. */
+export function renderEndingMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
+  const loop = Math.round(ENDING_LOOP_SECONDS * sampleRate)
+  const raw = new Float64Array(loop + Math.round(TAIL_SECONDS * sampleRate))
+  for (const v of endingScoreVoices()) addVoice(v, sampleRate, raw, Math.round(v.at * sampleRate))
   const folded = new Float64Array(loop)
   for (let i = 0; i < raw.length; i++) folded[i % loop] += raw[i]
   let max = 0

@@ -57,6 +57,7 @@ export class AudioEngine {
   private readonly effectBuffers = new Map<RecipeId, AudioBuffer>()
   private musicBuffer: AudioBuffer | null = null
   private bossBuffer: AudioBuffer | null = null
+  private endingBuffer: AudioBuffer | null = null
   /** The track and buffer currently playing, so a level change can switch the loop. */
   private activeTrack: MusicTrack = 'world-1'
   private activeBuffer: AudioBuffer | null = null
@@ -167,7 +168,7 @@ export class AudioEngine {
   setMusic(on: boolean, track: MusicTrack = 'world-1'): void {
     const ctx = this.ctx
     if (ctx === null || this.musicFader === null) return
-    const wanted = track === 'boss' ? this.bossBuffer : this.musicBuffer
+    const wanted = track === 'boss' ? this.bossBuffer : track === 'ending' ? this.endingBuffer : this.musicBuffer
     // The level changed track: stop the old loop and start the new one from the top.
     if (on && this.musicSource !== null && track !== this.activeTrack) {
       this.musicSource.stop(ctx.currentTime)
@@ -311,6 +312,7 @@ export class AudioEngine {
     if (this.musicBank !== null && this.musicBuffer === null) {
       this.musicBuffer = toBuffer(ctx, this.musicBank.music, this.musicBank.sampleRate)
       this.bossBuffer = toBuffer(ctx, this.musicBank.boss, this.musicBank.sampleRate)
+      this.endingBuffer = toBuffer(ctx, this.musicBank.ending, this.musicBank.sampleRate)
     }
   }
 

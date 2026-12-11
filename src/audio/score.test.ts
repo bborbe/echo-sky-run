@@ -4,15 +4,21 @@ import {
   BARS,
   BOSS_BARS,
   BOSS_LOOP_SECONDS,
+  bossScoreVoices,
   EIGHTHS_PER_BAR,
+  ENDING_BARS,
+  ENDING_LOOP_SECONDS,
+  endingScoreVoices,
   foldTail,
   HARMONY,
   LOOP_SECONDS,
   loopSamples,
   MELODY,
   MUSIC_PEAK,
+  MUSIC_TRACKS,
   musicTrackFor,
   renderBossMusic,
+  renderEndingMusic,
   renderMusic,
   renderPasses,
   scoreVoices,
@@ -97,5 +103,25 @@ describe('the boss theme and the track selection', () => {
     let differ = 0
     for (let i = 0; i < n; i++) if (Math.abs(world[i] - boss[i]) > 1e-6) differ++
     expect(differ).toBeGreaterThan(n / 2)
+  })
+})
+
+describe('the ending theme', () => {
+  it('is a third track, its own loop, eight bars long and audible', () => {
+    expect(MUSIC_TRACKS).toContain('ending')
+    const ending = renderEndingMusic(RATE)
+    expect(ENDING_BARS).toBe(8)
+    expect(ending).toHaveLength(Math.round(ENDING_LOOP_SECONDS * RATE))
+    expect(peak(ending)).toBeCloseTo(MUSIC_PEAK, 5)
+    expect(rms(ending, 0, ending.length)).toBeGreaterThanOrEqual(0.05)
+  })
+
+  it('has a non-empty note sequence that differs from the boss track', () => {
+    const ending = endingScoreVoices()
+    const boss = bossScoreVoices()
+    expect(ending.length).toBeGreaterThan(0)
+    // The note pitches, in order, are not the boss's — a reused boss track under a new id fails.
+    const notes = (v: readonly { freq: number }[]): string => v.map((x) => Math.round(x.freq)).join(',')
+    expect(notes(ending)).not.toBe(notes(boss))
   })
 })

@@ -13,7 +13,8 @@ import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, 
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { echoLifeFor, placeEcho } from './echo/echo.ts'
-import { baronBodyBox } from './boss/baron.ts'
+import { applyBaronHit, baronBodyBox, baronDefeated, baronPhase } from './boss/baron.ts'
+import type { BossField } from './boss/field.ts'
 import { createSim, stepSim, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
@@ -34,6 +35,7 @@ import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
 import { isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, nextLevelId, unlockSecretLevel } from './levels/map.ts'
+import { worldCleared } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
@@ -50,7 +52,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isUnlocked, loadSave, markSkipped, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { mountGamepad } from './ui/gamepad-shell.ts'
@@ -174,6 +176,11 @@ let volumes: Volumes = audio.volumes()
  */
 const debugEntry = ['level', 'x', 'y', 'echo', 'freeze', 'autopilot', 'agent', 'imperfect', 'lead', 'fixture', 'challenge'].some((key) => params.has(key))
 /**
+ * `?ending=1` boots straight onto the ending screen, so `make shots` can capture it without playing
+ * the fight. It is a capture entry, not a debug level, so it is separate from `debugEntry`.
+ */
+const endingEntry = params.get('ending') === '1'
+/**
  * `?record=1` turns on the local death recorder — an in-memory buffer of deaths, exported by a key
  * press and never sent anywhere. Off by default: the factory returns `null` when the flag is absent,
  * so no buffer exists and the per-step path is one null-check.
@@ -182,7 +189,7 @@ const debugEntry = ['level', 'x', 'y', 'echo', 'freeze', 'autopilot', 'agent', '
  * URL that only wants to carry a flag, and `?record=1` on its own has nothing to record.
  */
 const deathRecorder = createDeathRecorder(params.get('record') === '1')
-let screen: GameScreen = debugEntry ? 'level' : 'tiles'
+let screen: GameScreen = endingEntry ? 'ending' : debugEntry ? 'level' : 'tiles'
 /** `?map=1` shows the overworld map instead of the catalogue grid on the tile screen. */
 const mapMode = params.get('map') === '1'
 /** The selected row on the current menu screen. */
@@ -1065,7 +1072,7 @@ function menuView(): MenuView | null {
     // from the catalogue, never a level id: the moment 1-4 ships, 1-3 stops reading as the end.
     world: screen === 'results' && isLastLevelOfWorld(currentLevel) ? levelSet(currentLevel) : undefined,
     groups: screen === 'tiles' && !mapMode ? levelGroupsNow() : undefined,
-    map: screen === 'tiles' && mapMode ? { nodes: mapNodesNow(), counts: { relics: save.relics, bestTimes: save.bestTimes } } : undefined,
+    map: screen === 'tiles' && mapMode ? { nodes: mapNodesNow(), counts: { relics: save.relics, bestTimes: save.bestTimes }, cleared: worldCleared(save) } : undefined,
   }
 }
 
@@ -1265,8 +1272,10 @@ function frame(now: number): void {
   }
 
   // The music sounds only while the game runs: not paused, not behind the controls card, not frozen,
-  // not after the flag. It keeps its place across a stop, and only a new run rewinds it.
-  audio.setMusic(!isHalted() && !controls.visible() && !sim.goalReached, musicTrackFor(currentLevel))
+  // not after the flag. The ending screen carries its own track; every other screen keeps the
+  // level's own music, and only a new run rewinds it.
+  const musicOn = !controls.visible() && (screen === 'ending' || (!isHalted() && !sim.goalReached))
+  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : musicTrackFor(currentLevel))
 
   // The sign's hint, once per run.
   if (sim.signSeen && !signShown) {
@@ -1302,8 +1311,9 @@ function frame(now: number): void {
     // A test room is not a shipped level: it has no place in the save. Its results screen still
     // shows the run's time, but no best time or unlock is recorded for an id the map cannot hold.
     if (!isTestRoomId(currentLevel)) {
-      // One write carries both: the improved section bests and the level best/unlock.
-      const next = completeLevel(recordSectionBests(save, currentLevel, durations), currentLevel, finish)
+      // One write carries the improved section bests, the level best/unlock, and the Baron's defeat.
+      let next = completeLevel(recordSectionBests(save, currentLevel, durations), currentLevel, finish)
+      if (sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
       if (next !== save) {
         save = next
         storeSave(storage(), save)
@@ -1323,9 +1333,10 @@ function frame(now: number): void {
   }
 
   // The flag hands the run to the results screen, which carries the time and the best time. A
-  // looping run (`?loop=1`) restarts from there; the default one-shot run stays on the screen.
+  // world's last level hands it to the ending instead, which returns to the map. A looping run
+  // (`?loop=1`) restarts from there; the default one-shot run stays on the screen.
   if (sim.goalReached && screen === 'level') {
-    show('results')
+    show(isLastLevelOfWorld(currentLevel) ? 'ending' : 'results')
     if (loopAutopilot) scheduleLoopRestart()
   }
 
@@ -1474,6 +1485,11 @@ interface EchoSkyRunTestApi {
    * step, so a check that reads it twice and sees identical values is looking at a stalled sim.
    */
   boss(): BossStatus | null
+  /**
+   * Land the Baron's nine hits through the real hit path and mirror the finish transition, so a
+   * check can assert the ending the game shows without playing the fight frame by frame.
+   */
+  winBoss(): boolean
   /**
    * The level's doors in level order, so a check can assert a door's own state rather than infer it
    * from the aggregate `echo-door` cue, which is one count across every door in the level.
@@ -1682,6 +1698,27 @@ const api: EchoSkyRunTestApi = {
   },
   state: snapshot,
   boss: () => (sim.boss === null ? null : sim.boss.status()),
+  /**
+   * Land the Baron's nine hits through the real hit path, then mirror the frame loop's finish
+   * transition. A test seam: the browser check cannot play the fight frame by frame, so it jumps the
+   * fight to its end and asserts the ending the finish path shows.
+   */
+  winBoss: () => {
+    const field = sim.boss as BossField | null
+    if (field === null) return false
+    let guard = 0
+    while (!baronDefeated(field.state) && guard < 30) {
+      const phase = baronPhase(field.state)
+      if (phase === null) break
+      field.state.invulnFrames = 0
+      applyBaronHit(field.state, phase.echoUse)
+      guard += 1
+    }
+    if (!baronDefeated(field.state)) return false
+    sim.goalReached = true
+    if (screen === 'level') show(isLastLevelOfWorld(currentLevel) ? 'ending' : 'results')
+    return true
+  },
   doors: () =>
     sim.switches.doors.map((door) => ({
       x: door.x,

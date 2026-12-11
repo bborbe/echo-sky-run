@@ -3115,6 +3115,37 @@ try {
     JSON.stringify(bossAdvance.after),
   )
 
+  // ---- the ending: the 9th Baron hit plays the ending and returns to the map ---------------------
+  // The fight is jumped to its end through the real hit path, then the finish transition is read off
+  // the real screen. The ending must be its own screen with the MAP exit, not the results panel.
+  await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const ending = await page.evaluate(async () => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    const won = game.winBoss()
+    // Let the frame loop draw the ending once, so overlayLines is the ending's, not the level's.
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    return { won, screen: game.screen(), menu: game.menu(), lines: game.overlayLines() }
+  })
+  check(ending.won === true, 'the 9th Baron hit wins the fight', JSON.stringify(ending.won))
+  check(
+    ending.screen === 'ending',
+    'the 9th hit shows the ending, not the level results panel',
+    JSON.stringify({ screen: ending.screen, menu: ending.menu }),
+  )
+  check(
+    ending.lines.includes('THE END') && JSON.stringify(ending.menu?.items) === JSON.stringify(['MAP']),
+    'the ending draws its own heading and exits only to the map',
+    JSON.stringify({ lines: ending.lines.filter((line) => line.includes('END')), menu: ending.menu }),
+  )
+  // The only exit returns to the map (the tile view), never RETRY.
+  await page.keyboard.press('Space')
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const afterEnding = await page.evaluate(() => window.__echoSkyRun.screen())
+  check(afterEnding === 'tiles', 'the ending returns to the map', JSON.stringify(afterEnding))
+
   // ---- 1-4's no-fail decoy rehearsal: the deck over the lead-in Chaser-Bot ---------------------
   // The rehearsal the removed cage used to carry, restored in a new form: the bot is on the OPEN
   // floor under a one-way deck, not walled into an alcove. The deck is the fail-free space — a

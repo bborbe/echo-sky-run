@@ -12,6 +12,7 @@ import {
   BARON_PHASES,
   applyBaronHit,
   baronAttackWindow,
+  baronDefeated,
   baronHitsPlayer,
   baronInIntro,
   baronIntroShown,
@@ -108,6 +109,9 @@ export function createBossField(): BossField {
         invulnFrames: state.invulnFrames,
         window: baronAttackWindow(state),
       }
+    },
+    defeated(): boolean {
+      return baronDefeated(state)
     },
   }
 }
