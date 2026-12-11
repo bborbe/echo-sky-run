@@ -9,7 +9,7 @@ import { focusedLevelId, previewCamera, PreviewCache } from './preview.ts'
 import { WorldPainter, type WorldState } from './world.ts'
 import { painterForLevel } from './painters.ts'
 import { isVolumeRow, rowOfIndex, scrollToRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
-import { layoutMap, MAP_DISC_H, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
+import { layoutMap, MAP_DISC_H, type MapArea, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
 
 /**
  * The logical view height is fixed at 14 tiles. The scale is `window height / VIEW_H` and may be
@@ -92,6 +92,8 @@ export interface MenuView {
   readonly map?: {
     readonly nodes: readonly MapNode[]
     readonly counts: MapCounts
+    /** The world being drawn — its spots and trail edges come from here, not from a module constant. */
+    readonly area: MapArea
     /** True when every world-1 level is cleared, so the map draws its 100 % marker. */
     readonly cleared?: boolean
   }
@@ -109,6 +111,7 @@ export interface SectionLine {
 
 /** Each screen's heading and its one footer line. */
 const MENU_HEADING: Readonly<Record<Exclude<GameScreen, 'level'>, string>> = {
+  worlds: OVERLAY_TEXT.gameTitle,
   tiles: OVERLAY_TEXT.gameTitle,
   pause: OVERLAY_TEXT.paused,
   settings: OVERLAY_TEXT.settings,
@@ -117,6 +120,7 @@ const MENU_HEADING: Readonly<Record<Exclude<GameScreen, 'level'>, string>> = {
 }
 
 const MENU_HINT: Readonly<Record<Exclude<GameScreen, 'level'>, string>> = {
+  worlds: OVERLAY_TEXT.selectHint,
   tiles: OVERLAY_TEXT.selectHint,
   pause: OVERLAY_TEXT.pausedControls,
   settings: OVERLAY_TEXT.settingsHint,
@@ -521,7 +525,7 @@ export class Renderer {
       if (sliders && isVolumeRow(item)) {
         this.volumeRow(item.label, item.id === 'music' ? view.music : view.effects, selected, cx, cy)
       } else {
-        this.menuRow(item.label, selected, cx, cy)
+        this.menuRow(item.label, selected, cx, cy, item.locked === true)
       }
       cy += ROW_H
     }
@@ -679,7 +683,7 @@ export class Renderer {
   private drawMap(view: MenuView): void {
     const map = view.map
     if (map === undefined) return
-    const heading = OVERLAY_TEXT.world
+    const heading = map.area.heading
     const hint = MENU_HINT.tiles
     const w = Math.min(this.viewW - 16, 240)
     const h = Math.min(VIEW_H - 16, 200)
@@ -698,8 +702,13 @@ export class Renderer {
       rowsTop += 10
     }
     const hintY = y + h - PANEL_PAD_BOTTOM - 7
-    const box = { x: x + 8, y: rowsTop, w: w - 16, h: Math.max(0, hintY - 8 - rowsTop) }
-    const layout = layoutMap(map.nodes, map.counts, box)
+    // Rows the map does not draw as nodes — the WORLD SELECT row — sit under the trail. The box gives
+    // up their height so they never draw over the last node or off the panel, and the selection can
+    // reach them without the highlight falling on a node that is not there.
+    const trailing = view.items.slice(map.nodes.length)
+    const reserve = trailing.length * (ROW_H + 2)
+    const box = { x: x + 8, y: rowsTop, w: w - 16, h: Math.max(0, hintY - 8 - rowsTop - reserve) }
+    const layout = layoutMap(map.nodes, map.counts, box, map.area)
 
     // The trail first, so every disc and every line of text sits over it.
     const ctx = this.ctx
@@ -717,6 +726,17 @@ export class Renderer {
     ctx.restore()
 
     for (let i = 0; i < layout.nodes.length; i++) this.mapNode(layout.nodes[i], i === view.index)
+
+    for (let i = 0; i < trailing.length; i++) {
+      const item = trailing[i]
+      this.menuRow(
+        item.label,
+        layout.nodes.length + i === view.index,
+        cx,
+        rowsTop + box.h + 6 + i * ROW_H,
+        item.locked === true,
+      )
+    }
 
     this.centred(hint, cx, hintY, 'echo')
   }
@@ -754,15 +774,16 @@ export class Renderer {
   }
 
   /**
-   * One plain row: a marker on the selected row, then the label. The drawn line is recorded, so the
-   * browser check reads the menu exactly as it is on screen.
+   * One plain row: a marker on the selected row, then the label. A locked row wears the steel inks
+   * and records its label with a trailing `LOCKED`, so a world the save has not opened reads as
+   * unstartable on screen and in the browser check rather than looking identical to an open one.
    */
-  private menuRow(label: string, selected: boolean, cx: number, y: number): void {
+  private menuRow(label: string, selected: boolean, cx: number, y: number, locked = false): void {
     let gx = Math.round(cx - this.menuRowWidth(label) / 2)
-    if (selected) this.text('>', gx, y, 'brassLight')
+    if (selected) this.text('>', gx, y, locked ? 'steelLight' : 'brassLight')
     gx += textWidth('>') + 4
-    this.text(label, gx, y, selected ? 'brassLight' : 'cream')
-    this.overlayLines.push(label)
+    this.text(label, gx, y, locked ? 'steelLight' : selected ? 'brassLight' : 'cream')
+    this.overlayLines.push(locked ? `${label} LOCKED` : label)
   }
 
   private volumeRowWidth(): number {

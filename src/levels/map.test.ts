@@ -5,6 +5,7 @@ import { canActivate } from '../ui/screens.ts'
 import { bestTimeFor, freshSave, isUnlocked, loadSave, recordLevelBest, relicsFor, SAVE_KEY, storeSave } from '../save/save.ts'
 import {
   areaForLevel,
+  areaForWorld,
   builtPathLevels,
   completeLevel,
   continueLevel,
@@ -27,6 +28,8 @@ import {
   WORLD2_AREA,
   WORLD2_NODE_IDS,
   WORLD2_PATH,
+  world1Complete,
+  worldSelectItems,
 } from './map.ts'
 
 /** A Storage stand-in backed by a map — the browser's localStorage, without a browser. */
@@ -520,5 +523,58 @@ describe('the world 2 map area', () => {
       ['1-3', '1-S'],
     ])
     expect(WORLD1_AREA.spots).toHaveLength(MAP_NODE_IDS.length)
+  })
+})
+
+describe('the world 2 gate', () => {
+  /** A save that has cleared (or skipped) every level on world 1's path. */
+  function world1Finished() {
+    return { ...freshSave(), bestTimes: Object.fromEntries(WORLD1_PATH.map((id) => [id, 42.3])) }
+  }
+
+  it('keeps world 2 shut until every world 1 level is cleared or skipped', () => {
+    expect(world1Complete(freshSave())).toBe(false)
+
+    // One level short is still shut — the gate is the whole path, not the first level.
+    const oneShort = { ...freshSave(), bestTimes: { '1-1': 42.3, '1-2': 41.0, '1-3': 40.0 } }
+    expect(world1Complete(oneShort)).toBe(false)
+
+    expect(world1Complete(world1Finished())).toBe(true)
+  })
+
+  it('counts a skipped level as finished, so the assist opens world 2 too', () => {
+    // World 1's path now ends on the Baron, so every level after 1-3 has to be skipped for the gate.
+    const skippedLast = {
+      ...freshSave(),
+      bestTimes: { '1-1': 42.3, '1-2': 41.0, '1-3': 40.0 },
+      skipped: ['1-4', '1-B'],
+    }
+    expect(world1Complete(skippedLast)).toBe(true)
+  })
+
+  it('does not require the secret branch, which most players never find', () => {
+    const finished = world1Finished()
+    expect(finished.bestTimes?.[SECRET_LEVEL_ID]).toBeUndefined()
+    expect(world1Complete(finished)).toBe(true)
+  })
+
+  it('lists both worlds, locking world 2 on a fresh save and opening it on a finished one', () => {
+    const fresh = worldSelectItems(freshSave())
+    expect(fresh.map((item) => [item.label, item.world, item.locked === true])).toEqual([
+      ['WORLD 1', '1', false],
+      ['WORLD 2', '2', true],
+    ])
+
+    const finished = worldSelectItems(world1Finished())
+    expect(finished.map((item) => [item.world, item.locked === true])).toEqual([
+      ['1', false],
+      ['2', false],
+    ])
+  })
+
+  it('opens the area a world row names', () => {
+    expect(areaForWorld('1')).toBe(WORLD1_AREA)
+    expect(areaForWorld('2')).toBe(WORLD2_AREA)
+    expect(areaForWorld('3')).toBeUndefined()
   })
 })

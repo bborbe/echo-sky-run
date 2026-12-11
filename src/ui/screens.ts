@@ -9,10 +9,12 @@
  * first screen is the game's shop window rather than a START button that always begins 1-1.
  */
 
-export type GameScreen = 'tiles' | 'level' | 'pause' | 'settings' | 'results' | 'ending'
+export type GameScreen = 'worlds' | 'tiles' | 'level' | 'pause' | 'settings' | 'results' | 'ending'
 
 /** What a menu row does. `music` and `effects` are the settings screen's volume sliders. */
 export type MenuId =
+  | 'worldSelect'
+  | 'world'
   | 'level'
   | 'controls'
   | 'resume'
@@ -40,6 +42,8 @@ export interface MenuItem {
   readonly label: string
   /** The level a tile row starts. Absent on every non-tile row. */
   readonly level?: string
+  /** The world a world-select row opens. Absent on every non-world row. */
+  readonly world?: string
   /**
    * True when the tile is locked: the tile view draws it dimmed and confirming it starts nothing.
    * A locked tile stays focusable, so its still preview still shows.
@@ -56,6 +60,7 @@ export interface MenuItem {
  * save holds its successor, so `menuFor` prepends it. These are the three rows that are always there.
  */
 export const MENUS: Readonly<Record<Exclude<GameScreen, 'level'>, readonly MenuItem[]>> = {
+  worlds: [],
   tiles: [],
   pause: [
     { id: 'resume', label: 'RESUME' },
@@ -275,6 +280,13 @@ export interface Activation {
  */
 export function activate(screen: GameScreen, id: MenuId): Activation {
   switch (id) {
+    case 'worldSelect':
+      // The tile view's WORLD row opens the world select; it does not start anything.
+      return { screen: 'worlds', restart: false, controls: false }
+    case 'world':
+      // A world-select row opens that world's map. The shell resolves which area from the row, the
+      // same way a tile row's level is carried by `MenuItem.level` rather than by this switch.
+      return { screen: 'tiles', restart: false, controls: false }
     case 'level':
     case 'restart':
     case 'retry':
@@ -328,6 +340,10 @@ export function backTarget(screen: GameScreen): GameScreen | null {
     case 'ending':
       return 'tiles'
     case 'tiles':
+      // The tile view is the root: the world select is reached from it as a row, not stacked above it.
       return null
+    case 'worlds':
+      // Backing out of the world select returns to the tile view that opened it.
+      return 'tiles'
   }
 }

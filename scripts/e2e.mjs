@@ -2543,6 +2543,118 @@ try {
     `entries=${trace.length} wrong=${JSON.stringify(wrongRecipe.slice(0, 3))}`,
   )
 
+  // ---- the world select (?worlds=1&map=1) -----------------------------------------------------
+  // The screen lists both worlds and world 2 is gated on world 1 being finished. The gate is proved by
+  // pressing it, not by reading a flag: on a fresh save confirming WORLD 2 must leave the screen where
+  // it is, and on a finished save the same press must open world 2's map.
+  const WORLDS_URL = `${URL}${URL.includes('?') ? '&' : '?'}worlds=1&map=1`
+  const WORLD1_DONE = {
+    version: 3,
+    bestSeconds: 42.3,
+    unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B'],
+    relics: {},
+    bestTimes: { '1-1': 42.3, '1-2': 41, '1-3': 40, '1-4': 39, '1-B': 38 },
+    skipped: [],
+  }
+
+  await page.goto(WORLDS_URL, { waitUntil: 'load' })
+  await page.evaluate(() => localStorage.removeItem('echo-sky-run.v1'))
+  await page.goto(WORLDS_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const worldsFresh = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    items: window.__echoSkyRun.menu()?.items ?? [],
+  }))
+  check(worldsFresh.screen === 'worlds', '?worlds=1 opens the world select', JSON.stringify(worldsFresh))
+  check(
+    worldsFresh.items.includes('WORLD 1') && worldsFresh.items.includes('WORLD 2'),
+    'the world select lists both worlds',
+    JSON.stringify(worldsFresh),
+  )
+
+  // WORLD 2 is the second row and is locked on a fresh save: it must draw as locked and confirming
+  // it must change nothing.
+  const worldsFreshLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(
+    worldsFreshLines.includes('WORLD 2 LOCKED'),
+    'the locked world draws as LOCKED, not as an open row',
+    JSON.stringify(worldsFreshLines),
+  )
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(200)
+  check(
+    (await page.evaluate(() => window.__echoSkyRun.screen())) === 'worlds',
+    'a fresh save cannot enter world 2',
+    'the screen must still be the world select after confirming a locked world',
+  )
+
+  // The same press on a finished world 1 opens world 2's map, which draws 2-1 to 2-4.
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), WORLD1_DONE)
+  await page.goto(WORLDS_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 3000 }).catch(() => {})
+  const world2 = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    items: window.__echoSkyRun.menu()?.items ?? [],
+  }))
+  check(
+    world2.screen === 'tiles' && world2.items.includes('2-1'),
+    'a finished world 1 opens world 2, whose map draws 2-1',
+    JSON.stringify(world2),
+  )
+  // The map redraws on the next frame, so wait for its own node line before reading the overlay —
+  // otherwise the read races the draw and reports the world select it just left.
+  await page
+    .waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('2-1 ')), null, { timeout: 5000 })
+    .catch(() => {})
+  const world2Lines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(
+    world2Lines.includes('WORLD 2') && world2Lines.some((l) => l.startsWith('2-1 ')),
+    'the world 2 map is headed WORLD 2, not the world 1 heading',
+    JSON.stringify(world2Lines),
+  )
+  check(
+    world2Lines.some((l) => l.startsWith('2-1 NOT BUILT YET')),
+    'an unbuilt world 2 node reads NOT BUILT YET rather than LOCKED',
+    JSON.stringify(world2Lines),
+  )
+  check(
+    world2Lines.includes('WORLD SELECT'),
+    'the map draws its WORLD SELECT row, so the world select is reachable in normal play',
+    JSON.stringify(world2Lines),
+  )
+
+  // Walk the selection across to that row and confirm it. The map is a single row of tiles, so the
+  // focus moves right, not down — the row sits after the last node.
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'worlds', null, { timeout: 3000 }).catch(() => {})
+  check(
+    (await page.evaluate(() => window.__echoSkyRun.screen())) === 'worlds',
+    'the WORLD SELECT row opens the world select',
+    'the map row must be actionable, not a label only the menu model carries',
+  )
+
+  // `?worlds=1` on its own still reaches a world's map: opening a world turns the map on, so the
+  // screen never falls back to the catalogue grid.
+  await page.goto(`${URL}${URL.includes('?') ? '&' : '?'}worlds=1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 3000 }).catch(() => {})
+  const worldsNoMap = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    items: window.__echoSkyRun.menu()?.items ?? [],
+  }))
+  check(
+    worldsNoMap.screen === 'tiles' && worldsNoMap.items.includes('2-1'),
+    '?worlds=1 without ?map=1 still opens world 2 map, not the catalogue',
+    JSON.stringify(worldsNoMap),
+  )
+
   // ---- the overworld map (?map=1) ------------------------------------------------------------
   // The map is the level select over World 1's path, and its node lines are read off the save. The
   // save is seeded before each load, so a renderer that ignores it draws the same line twice and the
