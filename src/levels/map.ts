@@ -314,8 +314,6 @@ export function mapNodeMeta(
 export interface MapCounts {
   readonly relics?: LevelCounts
   readonly bestTimes?: LevelCounts
-  /** Secret exits found per level — the map's `✦` marker. A level with no entry has found none. */
-  readonly secretExits?: LevelCounts
   /** True once the Baron is beaten — the map's Baron node reads its own defeat from it. */
   readonly baronDefeated?: boolean
 }

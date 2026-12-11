@@ -1121,7 +1121,6 @@ function menuView(): MenuView | null {
             counts: {
               relics: save.relics,
               bestTimes: save.bestTimes,
-              secretExits: save.secretExits,
               baronDefeated: save.baronDefeated,
             },
             cleared: worldCleared(save),
