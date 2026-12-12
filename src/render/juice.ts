@@ -363,7 +363,12 @@ export class Juice {
       this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       // Only a grounded refusal has "jump" as its fix. Pressing C mid-air with the charge spent is a
       // different refusal, and the jump cue would be wrong there, so the instruction is gated on it.
-      if (f.grounded) this.refusedCue = ECHO_REFUSED_F
+      if (f.grounded) {
+        this.refusedCue = ECHO_REFUSED_F
+        // The placement's own words: a warp refusal may have left `NO ROOM` in here, and a grounded
+        // press must never show that.
+        this.refusedText = ECHO_REFUSED_TEXT
+      }
     }
 
     // A refused warp raises the same bubble with its own words: the Echo is there, the spot is not.

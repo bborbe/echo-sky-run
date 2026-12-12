@@ -744,6 +744,10 @@ function isGameKey(code: string): boolean {
 function resetGame(): void {
   map = parseLevel(rowsFor(currentLevel) ?? [])
   sim = newSim()
+  // `held` survives a reset on purpose, so a still-held Echo key must not keep a hold start measured
+  // against the old sim's clock: `sim.frames` restarts at 0 and the count would go negative, which
+  // silently suppresses the warp for as long as the old frame count.
+  echoDownFrame = null
   prevX = sim.player.x
   prevY = sim.player.y
   // `held` mirrors the physical keyboard, not the game, and is deliberately left alone: a key still
