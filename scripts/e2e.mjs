@@ -3858,6 +3858,94 @@ try {
     check(false, 'the per-section artifacts are readable', String(err))
   }
 
+  // ---- world 3's warp, played in the room at ?level=test-warp -------------------------------
+  // The five rules from the game description, driven through real key events against the production
+  // build: the tether's availability, a hold that warps, the Echo consumed, the arrival, and the
+  // refusal with no Echo alive. The unit suites pin the arithmetic; this proves the room is playable
+  // and the accessors are wired in the shipped bundle.
+  await page.goto(`${URL}?level=test-warp`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.reset())
+  await page.waitForTimeout(200)
+
+  check(
+    (await page.evaluate(() => window.__echoSkyRun.tetherVisible())) === false,
+    'the warp room starts with no tether — no Echo is alive',
+  )
+
+  // Run and jump, then a short press of the Echo key: a placement, not a warp.
+  await page.keyboard.down('ArrowRight')
+  await page.keyboard.down('ArrowUp')
+  await page.waitForTimeout(120)
+  await page.keyboard.up('ArrowUp')
+  await page.waitForTimeout(60)
+  await page.keyboard.down('KeyC')
+  await page.waitForTimeout(40)
+  await page.keyboard.up('KeyC')
+  await page.waitForTimeout(60)
+
+  const warpPlacedAt = await page.evaluate(() => ({
+    x: window.__echoSkyRun.state().x,
+    tether: window.__echoSkyRun.tetherVisible(),
+  }))
+  check(warpPlacedAt.tether === true, 'placing an Echo raises the tether', JSON.stringify(warpPlacedAt))
+
+  // Run on so the warp has somewhere to come back from, then hold the Echo key past the threshold.
+  await page.waitForTimeout(320)
+  const warpRanTo = await page.evaluate(() => window.__echoSkyRun.state().x)
+  await page.keyboard.up('ArrowRight')
+  await page.keyboard.down('KeyC')
+  await page.waitForTimeout(260)
+  await page.keyboard.up('KeyC')
+  await page.waitForTimeout(80)
+
+  const warpArrived = await page.evaluate(() => {
+    const s = window.__echoSkyRun.state()
+    return { x: s.x, vx: s.vx, vy: s.vy, tether: window.__echoSkyRun.tetherVisible() }
+  })
+  check(warpArrived.tether === false, 'the warp consumes the Echo — the tether is gone', JSON.stringify(warpArrived))
+  check(
+    Math.abs(warpArrived.x - warpPlacedAt.x) <= 12 && Math.abs(warpRanTo - warpPlacedAt.x) > 4,
+    'the hold warps Pip back to the Echo, not forward',
+    `placed=${warpPlacedAt.x} ran=${warpRanTo} warped=${warpArrived.x}`,
+  )
+  // Zero arrival velocity, horizontal half: he was running right at ~2.25 px/f and the warp must not
+  // carry it. Only `vx` is checkable here — `vy` is read several frames after the arrival and is
+  // legitimately back at MAX_FALL by then, so a threshold on it measures the read's timing, not the
+  // rule. The arrival frame's own `vy` is what `zero-velocity-arrival` asserts in the unit suite.
+  check(
+    warpArrived.vx === 0,
+    'the warp lands Pip with no horizontal carry',
+    JSON.stringify(warpArrived),
+  )
+
+  // A hold with nothing left to warp to is refused, and the bubble says what to do about it. Let him
+  // land first: a grounded press is the case the bubble exists for.
+  await page.waitForTimeout(500)
+  const warpRestAt = await page.evaluate(() => {
+    const s = window.__echoSkyRun.state()
+    return { x: s.x, y: s.y }
+  })
+  await page.keyboard.down('KeyC')
+  await page.waitForTimeout(260)
+  const warpCueState = await page.evaluate(() => {
+    const cue = window.__echoSkyRun.refusalCue()
+    const s = window.__echoSkyRun.state()
+    return { active: cue !== null && cue.active, text: cue === null ? null : cue.text, tether: window.__echoSkyRun.tetherVisible(), x: s.x, y: s.y, grounded: s.grounded }
+  })
+  await page.keyboard.up('KeyC')
+  await page.waitForTimeout(60)
+  check(
+    warpCueState.active === true && warpCueState.text === 'JUMP THEN C',
+    'a refused warp raises the bubble instead of failing silently',
+    JSON.stringify(warpCueState),
+  )
+  check(
+    warpCueState.x === warpRestAt.x && warpCueState.y === warpRestAt.y,
+    'a refused warp leaves Pip exactly where he was',
+    `before=${JSON.stringify(warpRestAt)} after=${JSON.stringify({ x: warpCueState.x, y: warpCueState.y })}`,
+  )
+
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {
   failed = true

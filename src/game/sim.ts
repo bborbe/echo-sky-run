@@ -1,10 +1,12 @@
 import {
+  consumeWarp,
   createEchoField,
   echoLifeFor,
   echoPlatforms,
   placeEcho,
   refreshAirCharges,
   tickEchoes,
+  WARP_HOLD_F,
   type EchoField,
 } from '../echo/echo.ts'
 import { NO_ASSISTS, type Assists } from './assists.ts'
@@ -86,6 +88,12 @@ import type { DeathCause } from './death-record.ts'
 export interface SimInput extends PlayerInput {
   /** The Echo key went down this frame. */
   readonly echoPressed: boolean
+  /**
+   * Consecutive frames the Echo key has been held, 0 on the frame it is released. A press shorter than
+   * `WARP_HOLD_F` places an Echo; reaching the threshold warps (world 3 only). Absent means 0, so every
+   * caller that predates the warp is unchanged.
+   */
+  readonly echoHeldF?: number
 }
 
 /**
@@ -113,6 +121,12 @@ export interface SimRules {
    * 360 for their level only, which is what scopes the longer Echo to the secret level.
    */
   readonly echoLifeF?: number
+  /**
+   * World 3's warp: holding the Echo key for `WARP_HOLD_F` frames returns Pip to the newest live Echo
+   * and consumes it. Off by default, so every world 1 and world 2 level keeps the Echo they were
+   * recorded against — their golden replays never see a warp.
+   */
+  readonly warp?: boolean
   /**
    * A boss this level carries, or absent for every level without one. The sim asks the hook to
    * advance, to report contact and to reset on a death; it knows nothing about what the boss is, so
@@ -256,6 +270,13 @@ export interface SimState {
   respawn: { x: number; y: number }
   player: PlayerState
   field: EchoField
+  /**
+   * True on a frame whose warp was refused — the Echo's spot is blocked, or none is alive. The shell
+   * raises the refusal cue from this, and it is cleared at the top of every step.
+   */
+  warpRefused: boolean
+  /** Latched once a hold has warped, so one hold is one warp; cleared when the key comes up. */
+  warpFired: boolean
   enemies: EnemyField
   powers: PowerField
   /** Nimbus, the companion mount: where it is, whether Pip rides it, and its peck timer. */
@@ -500,6 +521,8 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     respawn: { x: spawn.x, y: spawn.y },
     player: createPlayer(spawn.x, spawn.y, heightOf('small')),
     field: createEchoField(),
+    warpRefused: false,
+    warpFired: false,
     enemies,
     powers: createPowerField(),
     nimbus,
@@ -915,6 +938,30 @@ export function stepSim(sim: SimState, input: SimInput): void {
       sim.rules.momentumEcho === true ? sim.player.vx : null,
       sim.rules.echoBudget ?? Infinity,
     )
+  }
+
+  // World 3's warp resolves in the input phase, after the placement and before the step: the arrival
+  // frame begins at the Echo's box with zero velocity, and the normal physics step then applies to it.
+  // It fires on the threshold frame alone, so one hold is one warp however long the key stays down.
+  sim.warpRefused = false
+  if (sim.rules.warp === true) {
+    // Threshold-crossing, not an exact frame: a dropped frame must not skip the warp, and the latch
+    // is what makes one hold one warp however long the key stays down.
+    const heldF = input.echoHeldF ?? 0
+    if (heldF === 0) sim.warpFired = false
+    if (!sim.warpFired && heldF >= WARP_HOLD_F) {
+      sim.warpFired = true
+      const arrival = consumeWarp(sim.field, map, playerBox(sim.player).h)
+      if (arrival === null) {
+        sim.warpRefused = true
+      } else {
+        sim.player.x = arrival.x
+        sim.player.y = arrival.y
+        sim.player.vx = 0
+        sim.player.vy = 0
+        sim.player.grounded = false
+      }
+    }
   }
 
   // Where each rod stops this frame: the terrain above it, narrowed by any Echo in its stroke.

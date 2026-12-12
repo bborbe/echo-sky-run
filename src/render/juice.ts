@@ -36,6 +36,8 @@ export const ECHO_REFUSED_F = 72
  * no lowercase glyphs (bar the time suffix `s`).
  */
 export const ECHO_REFUSED_TEXT = 'JUMP THEN C'
+/** World 3's warp refused because something moved into the Echo's spot — not a missing Echo. */
+export const WARP_REFUSED_TEXT = 'NO ROOM'
 export const BLOCK_BUMP_F = 8
 export const DUST_F = 16
 export const SPARK_F = 12
@@ -84,6 +86,11 @@ export interface StepFacts {
   readonly echoPlaced: Box | null
   /** The Echo key was pressed and no Echo appeared. */
   readonly echoRefused: boolean
+  /**
+   * The text of a refused warp, or null when none was refused this frame. Absent means none, so a
+   * caller that predates the warp is unchanged.
+   */
+  readonly warpRefusedText?: string | null
   /** The ? block emptied this step, as a tile cell, or null. */
   readonly blockHit: { readonly col: number; readonly row: number } | null
   /** Pip's pose when the step ended — an Echo placed this step keeps it as its ghost. */
@@ -171,6 +178,8 @@ export class Juice {
    * long enough to be read. Zero when no refusal is on screen.
    */
   refusedCue = 0
+  /** The text the refusal bubble carries: the placement's instruction, or the warp's `NO ROOM`. */
+  refusedText = ECHO_REFUSED_TEXT
   readonly effects: Effect[] = Array.from({ length: MAX_EFFECTS }, () => ({
     active: false,
     kind: 'spawn-ring' as EffectKind,
@@ -211,6 +220,7 @@ export class Juice {
     this.shake = 0
     this.shakePeak = SHAKE_F
     this.refusedCue = 0
+    this.refusedText = ECHO_REFUSED_TEXT
     this.squashTimer = 0
     this.skidTimer = 0
     this.random = lcg(0x5eed)
@@ -353,7 +363,21 @@ export class Juice {
       this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       // Only a grounded refusal has "jump" as its fix. Pressing C mid-air with the charge spent is a
       // different refusal, and the jump cue would be wrong there, so the instruction is gated on it.
-      if (f.grounded) this.refusedCue = ECHO_REFUSED_F
+      if (f.grounded) {
+        this.refusedCue = ECHO_REFUSED_F
+        // The placement's own words: a warp refusal may have left `NO ROOM` in here, and a grounded
+        // press must never show that.
+        this.refusedText = ECHO_REFUSED_TEXT
+      }
+    }
+
+    // A refused warp raises the same bubble with its own words: the Echo is there, the spot is not.
+    // It is not gated on `grounded` — a warp is pressed in mid-air by definition.
+    const warpText = f.warpRefusedText ?? null
+    if (warpText !== null) {
+      this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
+      this.refusedCue = ECHO_REFUSED_F
+      this.refusedText = warpText
     }
 
     if (f.blockHit !== null) {
