@@ -28,6 +28,7 @@ import {
   WORLD2_NODE_IDS,
   WORLD2_PATH,
 } from './map.ts'
+import { findLevel } from './catalogue.ts'
 
 /** A Storage stand-in backed by a map — the browser's localStorage, without a browser. */
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -459,14 +460,14 @@ describe('the world 2 map area', () => {
     }
   })
 
-  it('draws 2-1 open and the rest of world 2 unbuilt, while only 2-1 has a module', () => {
+  it('draws the built world 2 levels open and the rest unbuilt', () => {
+    // Derived, not a literal per level: the assertion is "a level with a module reads open, one without
+    // reads unbuilt", so shipping 2-3 does not fail this test for the wrong reason.
     const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD2_NODE_IDS), id), undefined, WORLD2_AREA)
-    expect(nodes.map((n) => [n.id, n.state])).toEqual([
-      ['2-1', 'open'],
-      ['2-2', 'unbuilt'],
-      ['2-3', 'unbuilt'],
-      ['2-4', 'unbuilt'],
-    ])
+    const built = (id: string) => findLevel(id) !== undefined
+    expect(nodes.map((n) => [n.id, n.state])).toEqual(
+      WORLD2_NODE_IDS.map((id) => [id, built(id) ? 'open' : 'unbuilt']),
+    )
   })
 
   it('locks all of world 2 on a save that holds none of it', () => {
