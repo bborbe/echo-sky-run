@@ -49,6 +49,8 @@ export interface AutopilotRun {
 export interface AutopilotOptions {
   /** Overrides the profile's answer; null never places an Echo. */
   readonly echoAtX?: number | null
+  /** Overrides the profile's placement altitude, in world pixels. */
+  readonly echoAtY?: number | null
   readonly maxFrames?: number
   /** The window the view is measured against. 960×540 is the smallest viewport agents drive. */
   readonly viewport?: { readonly width: number; readonly height: number }
@@ -314,11 +316,17 @@ export interface AutopilotBehaviour {
   readonly waitForPiston?: boolean
 }
 
+/** How close to the requested altitude Pip must be when the Echo is placed. */
+const ECHO_Y_SLACK = 6
+/** How far before an altitude placement he must leave the ground, in pixels. */
+const ALTITUDE_LAUNCH_LEAD = 48
+
 export function autopilotDecision(
   sim: SimState,
   echoAtX: number | null,
   echoUsed: boolean,
   behaviour: AutopilotBehaviour = {},
+  echoAtY: number | null = null,
 ): AutopilotDecision {
   const p = sim.player
   const decoyAllowed = behaviour.decoy ?? true
@@ -339,7 +347,12 @@ export function autopilotDecision(
   const above = windmillAbove(sim)
   const dismount = riding && above !== null && p.y + p.h <= above.hubY - WINDMILL_RADIUS + DISMOUNT_SLACK
   const routeJump = mill === null && !riding && (lipMissingAhead(sim) || wallAhead(sim) || enemyAhead(sim))
-  const jumpPressed = !waiting && p.grounded && (routeJump || hop || dismount)
+  // ...and he has to be in the air for it, so he leaves the ground far enough ahead to be at that
+  // height when he crosses the spot. Without this the placement never happens: the Echo is only
+  // pressed mid-air, and a grounded run reaches the spot on the floor.
+  const launchForAltitude =
+    echoAtY !== null && echoAtX !== null && p.grounded && p.x < echoAtX && echoAtX - p.x <= ALTITUDE_LAUNCH_LEAD
+  const jumpPressed = !waiting && p.grounded && (routeJump || hop || dismount || launchForAltitude)
   const right = !waiting && !riding && (mill === null || (p.grounded && offSpot < -BOARDING_SLACK))
   const left = mill !== null && p.grounded && offSpot > BOARDING_SLACK
   // The Echo is placed mid-air. Either the profile says where, or a Chaser-Bot is on Pip's tail and
@@ -348,7 +361,11 @@ export function autopilotDecision(
   // the wheel's crest — a dismount does, a boarding hop (even a sprint hop) does not.
   const atApexOverCrest =
     above !== null && !p.grounded && p.vy >= 0 && p.y + p.h <= above.hubY - WINDMILL_RADIUS
-  const atSpot = echoAtX !== null && p.x >= echoAtX && mill === null && (above === null || atApexOverCrest)
+  // An altitude placement adds one condition: the Echo is only placed once Pip is at the height the
+  // level asked for, which is what makes a wall-stop park where the level needs it.
+  const atHeight = echoAtY === null || Math.abs(p.y - echoAtY) <= ECHO_Y_SLACK
+  const atSpot =
+    echoAtX !== null && p.x >= echoAtX && mill === null && (above === null || atApexOverCrest) && atHeight
   const decoy = decoyAllowed && chaserBehind(sim)
   const wantEcho = !echoUsed && !p.grounded && sim.field.airCharges > 0 && (atSpot || decoy)
   // A declared spot outranks the decoy: the placement list is the level's answer, and the decoy is a
@@ -386,6 +403,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
   const maxFrames = options.maxFrames ?? MAX_FRAMES
   const sprint = options.sprint ?? true
   const echoPlacements = resolveEchoPlacements(profile, options, sprint)
+  const echoAtY = options.echoAtY !== undefined ? options.echoAtY : (profile.echoAtY ?? null)
   const sprintPlan = options.sprintPlan ?? null
   const behaviour: AutopilotBehaviour = { decoy: options.decoy, waitForPiston: options.waitForPiston }
 
@@ -418,7 +436,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
     camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, p.grounded)
 
     const nextEchoAtX = placementIndex < echoPlacements.length ? echoPlacements[placementIndex] : null
-    const decision = autopilotDecision(sim, nextEchoAtX, echoUsed, behaviour)
+    const decision = autopilotDecision(sim, nextEchoAtX, echoUsed, behaviour, echoAtY)
     const jumpPressed = decision.jumpPressed
     const wantEcho = decision.echoPressed
     if (decision.echoReason === 'spot' && nextEchoAtX !== null) {

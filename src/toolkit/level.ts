@@ -71,6 +71,16 @@ export interface LevelToolkitProfile {
    * means `beatsFor` returns `echoBeats` alone, which is why no existing level changes.
    */
   readonly survivableBeats?: readonly Pit[]
+  /**
+   * The altitude the declared placement must be made at, in world pixels — Pip's top edge when the Echo
+   * is placed. Absent means "wherever Pip is when he crosses `echoAtX`", which is what every level so
+   * far wants.
+   *
+   * It exists because the Echo's other uses are height-based: a wall-stop parks the Echo against a wall
+   * at the height it was placed at, so a level that needs a platform part-way up has to say *where*, not
+   * only *when*. The autopilot jumps early enough to be at that height when it crosses `echoAtX`.
+   */
+  readonly echoAtY?: number | null
 }
 
 /** Pip's hitbox height for a power tier. */
