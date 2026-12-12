@@ -1,5 +1,6 @@
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, OVERLAY_TEXT, textWidth } from './art/font.ts'
 import { INK, SKY, THEMES, skyFor, type InkName } from './art/palette.ts'
+import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { paint } from './atlas.ts'
 import { animation } from './art/catalogue.ts'
 import { Background } from './background.ts'
@@ -205,8 +206,13 @@ export class Renderer {
     this.background = new Background(sky)
     this.fit()
     // Bake every level's art at load, never inside a frame: a level's atlas is a full sprite bake,
-    // and doing it the first time the tile view shows that level costs a frame's budget.
-    for (const levelId of ['1-1', ...Object.keys(THEMES)]) this.painterFor(levelId)
+    // and doing it the first time the tile view shows that level costs a frame's budget. The list is
+    // the catalogue, not a hardcoded set of world 1 ids — a level that ships without a theme entry
+    // (world 2's) would otherwise bake its atlas inside the first tile-view frame, which measured as
+    // a 250 ms frame against a 16.8 ms budget on the world 2 branch.
+    for (const levelId of new Set(['1-1', ...Object.keys(THEMES), ...LEVEL_CATALOGUE.map((level) => level.id)])) {
+      this.painterFor(levelId)
+    }
   }
 
   /** Current logical view width in pixels. */
