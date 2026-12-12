@@ -3861,12 +3861,13 @@ try {
     'the hold warps Pip back to the Echo, not forward',
     `placed=${warpPlacedAt.x} ran=${warpRanTo} warped=${warpArrived.x}`,
   )
-  // Zero arrival velocity: he was running right at ~2.25 px/f, and the warp must not carry it. `vy`
-  // is read a few frames after the arrival, so it carries the gravity the step has since applied —
-  // what it proves is that he is falling from rest, never that he kept a fall.
+  // Zero arrival velocity, horizontal half: he was running right at ~2.25 px/f and the warp must not
+  // carry it. Only `vx` is checkable here — `vy` is read several frames after the arrival and is
+  // legitimately back at MAX_FALL by then, so a threshold on it measures the read's timing, not the
+  // rule. The arrival frame's own `vy` is what `zero-velocity-arrival` asserts in the unit suite.
   check(
-    warpArrived.vx === 0 && warpArrived.vy < 4,
-    'the warp lands Pip at rest — no horizontal carry, and he falls from zero',
+    warpArrived.vx === 0,
+    'the warp lands Pip with no horizontal carry',
     JSON.stringify(warpArrived),
   )
 
