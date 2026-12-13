@@ -10,6 +10,11 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- test: a parked momentum Echo holds an Echo switch. The Echo does not vanish at a wall — it parks
+  there, and a parked Echo presses a plate exactly as a placed one does, which is what lets a
+  single level combine the ride with a switch without a second placement model. Measured on 2-2's
+  geometry (the shipped level that already parks one) rather than on an invented fixture.
+
 - test: the rule 2-2's no-fail claim actually rests on — a spent Echo recharges on solid ground.
   2-2 has no upper floor and no pit, so its geometry cannot trap anyone; what saves a player who
   parks the Echo wrong is the air charge coming back. The rule had unit tests on
