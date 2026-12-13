@@ -16,6 +16,11 @@ describe('simRulesFor', () => {
     expect(simRulesFor('test-momentum-echo')).toEqual({ momentumEcho: true })
   })
 
+  it('turns the warp on for a test room that declares it', () => {
+    expect(findTestRoom('test-warp')?.warp).toBe(true)
+    expect(simRulesFor('test-warp')).toEqual({ warp: true })
+  })
+
   it('gives a test room that declares nothing no rules', () => {
     expect(findTestRoom('test-echo-gym')?.echoMomentum).toBeUndefined()
     expect(simRulesFor('test-echo-gym')).toEqual({})

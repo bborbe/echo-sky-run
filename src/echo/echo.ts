@@ -146,6 +146,91 @@ export function isBlinking(e: Echo): boolean {
   return e.life <= ECHO_BLINK_F
 }
 
+/** Frames the Echo key must be held before it warps instead of placing. Tuned at play gate 1. */
+export const WARP_HOLD_F = 12
+
+/**
+ * The Echo a warp would return to: the most recently placed live Echo, or null when none is alive.
+ *
+ * "Newest" is placement order, not proximity — `placeEcho` pushes and `tickEchoes` compacts in place,
+ * so the live list stays in placement order and the last entry is the newest. This is world 3's
+ * `W1 — Newest Echo only`.
+ */
+export function warpTarget(field: EchoField): Echo | null {
+  const echoes = field.echoes
+  return echoes.length === 0 ? null : echoes[echoes.length - 1]
+}
+
+/**
+ * True when any of `solids` overlaps `box`. A piston's rod and a closed door are the moving solids a
+ * level supplies; they are not in the tile map, so the tile check alone cannot see them.
+ */
+function overlapsAny(box: Box, solids: readonly Box[]): boolean {
+  for (const solid of solids) {
+    if (
+      box.x + box.w > solid.x &&
+      box.x < solid.x + solid.w &&
+      box.y + box.h > solid.y &&
+      box.y < solid.y + solid.h
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * The point a world 3 tether is drawn to: the newest live Echo's top centre, or null when no warp is
+ * available. It reads `canWarp`, the same predicate the warp itself reads, so a spot a rod or a door
+ * has moved into draws nothing — the line never offers a warp the rule would refuse (`W5`).
+ */
+export function warpTargetPoint(
+  field: EchoField,
+  map: TileMap,
+  solids: readonly Box[] = [],
+): { x: number; y: number } | null {
+  if (!canWarp(field, map, solids)) return null
+  const target = warpTarget(field)
+  return target === null ? null : { x: target.x + target.w / 2, y: target.y }
+}
+
+/**
+ * True when a warp would be accepted: an Echo is alive and its box is still free.
+ *
+ * A piston, door or one-way tile that has moved into the Echo's box since it was placed refuses the
+ * warp (`W4`), and so does a hold with no Echo alive. The tether is drawn on exactly this predicate
+ * (`W5`), so what the player sees and what the rule allows cannot disagree.
+ *
+ * `solids` carries the frame's dynamic solids — a rod that has risen into the box, a door that has
+ * closed — which the tile map cannot express. The caller passes the same boxes it gives the player's
+ * own collision, so the two agree about what is solid.
+ */
+export function canWarp(field: EchoField, map: TileMap, solids: readonly Box[] = []): boolean {
+  const target = warpTarget(field)
+  return target !== null && !overlapsSolid(target, map) && !overlapsAny(target, solids)
+}
+
+/**
+ * Consume the warp's target and return the player box Pip arrives in; null when the warp is refused.
+ *
+ * A refused warp consumes nothing — an attempt at a blocked Echo must not eat it. The arrival box
+ * inverts `echoBoxAt`: Pip's feet sit on the Echo's top edge, the spot he stood on to place it.
+ *
+ * Zeroing the arrival velocity is the caller's job (`W3 — Zero velocity on arrival`): the sim owns
+ * Pip's state, and a helper that wrote it would be a second owner of the same rule.
+ */
+export function consumeWarp(field: EchoField, map: TileMap, playerH: number, solids: readonly Box[] = []): Box | null {
+  if (!canWarp(field, map, solids)) return null
+  const target = field.echoes.pop()
+  if (target === undefined) return null
+  return {
+    x: target.x + (ECHO_W - PLAYER_W) / 2,
+    y: target.y - playerH,
+    w: PLAYER_W,
+    h: playerH,
+  }
+}
+
 /**
  * Refill the mid-air charge — on solid ground only. Standing on an Echo is `platform` ground and does
  * not refresh it, which is what stops an Echo staircase from being self-sustaining.

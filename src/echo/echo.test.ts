@@ -5,10 +5,13 @@ import { createPlayer, NO_INPUT, stepPlayer } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import {
   canPlaceEcho,
+  canWarp,
+  consumeWarp,
   createEchoField,
   ECHO_AIR_CHARGES,
   ECHO_LIFE_ASSIST_F,
   ECHO_LIFE_F,
+  ECHO_W,
   echoBoxAt,
   echoLifeFor,
   echoPlatforms,
@@ -16,6 +19,9 @@ import {
   placeEcho,
   refreshAirCharges,
   tickEchoes,
+  WARP_HOLD_F,
+  warpTarget,
+  warpTargetPoint,
 } from './echo.ts'
 
 const OPEN = parseLevel([
@@ -212,5 +218,109 @@ describe('one-way top', () => {
     const r = moveBox(fromBelow, 0, -40, OPEN, platforms)
     expect(r.hitTop).toBe(false)
     expect(r.y).toBe(0)
+  })
+})
+
+describe('warp', () => {
+  /** Two live Echoes: A at x = 32, then B at x = 96, B placed last. */
+  function twoEchoes() {
+    const field = createEchoField()
+    expect(placeEcho(field, airborne(32, 20), OPEN)).toBe(true)
+    field.airCharges = ECHO_AIR_CHARGES // a ground touch between the two placements
+    expect(placeEcho(field, airborne(96, 20), OPEN)).toBe(true)
+    return field
+  }
+
+  it('warp-to-newest: the target is the most recently placed Echo, not the nearest', () => {
+    const field = twoEchoes()
+    const newest = field.echoes[1]
+    expect(warpTarget(field)).toBe(newest)
+
+    const box = consumeWarp(field, OPEN, PLAYER_H)
+    expect(box).not.toBeNull()
+    expect(box!.x).toBe(newest.x + (ECHO_W - PLAYER_W) / 2)
+    expect(box!.y).toBe(newest.y - PLAYER_H)
+  })
+
+  it('echo-consumed-on-warp: the target is gone and the older Echo survives', () => {
+    const field = twoEchoes()
+    const oldest = field.echoes[0]
+
+    expect(consumeWarp(field, OPEN, PLAYER_H)).not.toBeNull()
+    expect(field.echoes).toHaveLength(1)
+    expect(field.echoes[0]).toBe(oldest)
+  })
+
+  it('blocked-spot-refusal: a wall that moved into the Echo refuses the warp and eats nothing', () => {
+    const field = createEchoField()
+    placeEcho(field, airborne(32, 20), OPEN)
+    // The Echo is where it was placed; a wall has since arrived in its box (row 3, x 64..79).
+    const e = field.echoes[0]
+    e.x = 64
+    e.y = 48
+
+    expect(canWarp(field, WALL_AT_ROW_3)).toBe(false)
+    expect(consumeWarp(field, WALL_AT_ROW_3, PLAYER_H)).toBeNull()
+    expect(field.echoes).toHaveLength(1)
+  })
+
+  it('blocked-spot-refusal: a piston that rose into the Echo refuses the warp and eats nothing', () => {
+    const field = createEchoField()
+    placeEcho(field, airborne(32, 20), OPEN)
+    // A rod's body has since arrived in the Echo's box (64..96, 48..52) — it is not a tile, so only
+    // the frame's solids can see it.
+    const e = field.echoes[0]
+    e.x = 64
+    e.y = 48
+    const rod = [{ x: 64, y: 32, w: 32, h: 32 }]
+
+    expect(canWarp(field, OPEN, rod)).toBe(false)
+    expect(consumeWarp(field, OPEN, PLAYER_H, rod)).toBeNull()
+    expect(field.echoes).toHaveLength(1)
+  })
+
+  it('no-echo-refusal: a hold with nothing alive refuses and leaves the field empty', () => {
+    const field = createEchoField()
+    expect(warpTarget(field)).toBeNull()
+    expect(canWarp(field, OPEN)).toBe(false)
+    expect(consumeWarp(field, OPEN, PLAYER_H)).toBeNull()
+    expect(field.echoes).toHaveLength(0)
+  })
+
+  it('tether-draws: the point is the newest Echo\'s top centre, and null once a solid blocks it', () => {
+    const field = createEchoField()
+    expect(warpTargetPoint(field, OPEN)).toBeNull()
+
+    // Two placements, so the air charges must cover both — one charge would leave a single Echo and
+    // make "newest vs oldest" untestable.
+    field.airCharges = 2
+    expect(placeEcho(field, airborne(32, 20), OPEN)).toBe(true)
+    expect(placeEcho(field, airborne(80, 20), OPEN)).toBe(true)
+    // Two live Echoes at different places: with one, "newest" and "oldest" are the same object and the
+    // assertion below would pass without the rule.
+    expect(field.echoes).toHaveLength(2)
+    expect(field.echoes[0].x).not.toBe(field.echoes[1].x)
+    const newest = field.echoes[field.echoes.length - 1]
+    // The far end is the Echo the warp would take Pip to — its top centre, never the oldest.
+    expect(warpTargetPoint(field, OPEN)).toEqual({ x: newest.x + ECHO_W / 2, y: newest.y })
+    // A rod in that box draws nothing, exactly as it refuses the warp: the line and the rule agree.
+    expect(warpTargetPoint(field, OPEN, [{ x: newest.x, y: newest.y - 8, w: ECHO_W, h: 16 }])).toBeNull()
+  })
+
+  it('tether-available: the predicate is true only while an Echo is alive and its spot is free', () => {
+    const field = createEchoField()
+    expect(canWarp(field, OPEN)).toBe(false)
+
+    placeEcho(field, airborne(32, 20), OPEN)
+    expect(canWarp(field, OPEN)).toBe(true)
+
+    const e = field.echoes[0]
+    e.x = 64
+    e.y = 48
+    expect(canWarp(field, WALL_AT_ROW_3)).toBe(false)
+  })
+
+  it('the hold threshold is the spec value, above a tap and below a deliberate hold', () => {
+    expect(WARP_HOLD_F).toBe(12)
   })
 })
