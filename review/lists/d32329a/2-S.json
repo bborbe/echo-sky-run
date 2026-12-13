@@ -1,0 +1,90 @@
+{
+  "level": "2-S",
+  "sha": "56d58f9",
+  "sections": [
+    {
+      "index": 0,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The opening is a flat walk with one ? block overhead; in the first three frames the block sits at the very top edge of the view, so the only thing to take is easy to miss before the first gap arrives.",
+          "signal": "cadence",
+          "fromFrame": 0,
+          "toFrame": 64,
+          "fromCol": 0,
+          "toCol": 8
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The ride reads clearly — Pip, the Echo and the ghost are all legible — but the far ledge only enters the frame in the last panel, so five of six frames are platform over open sky with no destination visible.",
+          "signal": "cadence",
+          "fromFrame": 96,
+          "toFrame": 246,
+          "fromCol": 13,
+          "toCol": 33
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "One long ride with the ? block already behind him in the first panel: after the opening frame there is nothing to decide until the landing, so the middle of the section is pure travel.",
+          "signal": "noDecision",
+          "fromFrame": 345,
+          "toFrame": 444,
+          "fromCol": 48,
+          "toCol": 60
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The shortest section is a landing deck with nothing on it — six near-identical frames of ground and sky, the definition of a stretch a player just walks through.",
+          "signal": "cadence",
+          "fromFrame": 469,
+          "toFrame": 515,
+          "fromCol": 64,
+          "toCol": 72
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The third ride is the longest uninterrupted stretch: the Echo, the ghost and the sky repeat across all six panels with no new element, so a viewer has nothing to read beyond 'keep riding'.",
+          "signal": "noDecision",
+          "fromFrame": 554,
+          "toFrame": 670,
+          "fromCol": 78,
+          "toCol": 94
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "entries": [
+        {
+          "rank": 1,
+          "finding": "The last ride ends with Pip on the deck and the goal still off-frame in the final panel — the run's ending is the least readable moment in the level.",
+          "signal": "cadence",
+          "fromFrame": 803,
+          "toFrame": 900,
+          "fromCol": 108,
+          "toCol": 131
+        }
+      ]
+    }
+  ]
+}

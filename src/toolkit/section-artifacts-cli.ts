@@ -53,7 +53,10 @@ function rowsFor(scope: FunScope): DeadTimeRow[] {
 
 function planFor(index: number): LevelPlan {
   const input = FUN_LEVELS[index]!
-  const inputs = casualRunInputs(input.profile)
+  // The level's own rules travel with the run: without them a momentum level is recorded against
+  // world 1's static Echo, the player dies at the first gap, and every section after it is "never
+  // reached" in the artifacts the perception review is built from.
+  const inputs = casualRunInputs(input.profile, input.rules)
   const result = measureFun({ ...input, inputs })
   const sections = result.sections.map((scope, i) => ({
     index: i,

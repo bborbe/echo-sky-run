@@ -8,14 +8,14 @@
  * what the blind-jump check reads. One run, two checks, and no second driver to drift out of step.
  */
 
-import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
-import { echoPlatforms } from '../echo/echo.ts'
+import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
 import type { Assists } from '../game/assists.ts'
 import { CHASER_RANGE, GUST_WING_AMPLITUDE, GUST_WING_H, type Enemy } from '../game/enemies.ts'
 import { pistonBox, pistonDescending, WINDMILL_RADIUS } from '../game/props.ts'
 import { EPS, FRICTION, PLAYER_W, TILE } from '../physics/constants.ts'
 import { isSolid, tileAt } from '../physics/tilemap.ts'
 import { Camera, logicalViewWidth } from '../render/camera.ts'
+import { echoPlatforms } from '../echo/echo.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { profileMap, requireEchoAnswer, type LevelToolkitProfile } from './level.ts'
 
@@ -51,10 +51,6 @@ export interface AutopilotRun {
 export interface AutopilotOptions {
   /** Overrides the profile's answer; null never places an Echo. */
   readonly echoAtX?: number | null
-  /** Overrides the profile's placement altitude, in world pixels. */
-  readonly echoAtY?: number | null
-  /** Ride the placed Echo rather than jumping off it. */
-  readonly ride?: boolean
   readonly maxFrames?: number
   /** The window the view is measured against. 960×540 is the smallest viewport agents drive. */
   readonly viewport?: { readonly width: number; readonly height: number }
@@ -89,6 +85,13 @@ export interface AutopilotOptions {
    * same `stepSim`. Absent means nothing is recorded and the run allocates no array.
    */
   readonly record?: SimInput[]
+  /** The sim rules the level declares — `momentumEcho` in particular. Absent runs the shipped defaults. */
+  readonly rules?: SimRules
+  /**
+   * The altitude the Echo must be placed at, in world pixels. A level whose answer is a parked Echo —
+   * 2-2's wall stop — names it; every other level leaves it unset and placement is unchanged.
+   */
+  readonly echoAtY?: number | null
 }
 
 /** The viewport the toolkit rates at, and the worst case: a smaller window shows less of the level. */
@@ -99,6 +102,10 @@ const MAX_FRAMES = 3000
 const ENEMY_LOOKAHEAD = 40
 /** How far ahead of the leading edge a solid tile counts as a wall or ledge to climb. */
 const WALL_LOOKAHEAD = TILE
+/** How close to the requested altitude Pip must be when the Echo is placed. */
+const ECHO_Y_SLACK = 6
+/** How far before an altitude placement he must leave the ground, in pixels. */
+const ALTITUDE_LAUNCH_LEAD = 48
 
 /** The floor under Pip's leading edge is gone — the bot's jump trigger. */
 function lipMissingAhead(sim: SimState): boolean {
@@ -314,19 +321,17 @@ export interface AutopilotDecision {
  * make the second call place the Echo again.
  */
 export interface AutopilotBehaviour {
-  /**
-   * Ride a placed Echo instead of springing off it: once Pip is standing on one, the autopilot holds
-   * still and lets it carry him. Without this the driver only ever jumps off a platform, so a level
-   * whose answer is "stay on it" reads as unclearable.
-   */
-  readonly ride?: boolean
   /** Whether a Chaser-Bot on Pip's tail makes him place a decoy Echo. */
   readonly decoy?: boolean
   /** Whether a piston on the path makes him wait. Both default to true. */
   readonly waitForPiston?: boolean
 }
 
-/** True when Pip is standing on a placed Echo: the carry the momentum Echo exists for. */
+/**
+ * True when Pip is standing on a placed Echo. The ground test alone cannot answer this on a level
+ * that keeps a floor under the Echo — 2-1's no-fail walkway means `overSolid` is true even mid-ride —
+ * so the Echo's own boxes are consulted rather than the ground beneath them.
+ */
 function onEchoPlatform(sim: SimState): boolean {
   const p = sim.player
   if (!p.grounded) return false
@@ -337,10 +342,22 @@ function onEchoPlatform(sim: SimState): boolean {
   return false
 }
 
-/** How close to the requested altitude Pip must be when the Echo is placed. */
-const ECHO_Y_SLACK = 6
-/** How far before an altitude placement he must leave the ground, in pixels. */
-const ALTITUDE_LAUNCH_LEAD = 48
+/**
+ * True when a solid tile stands within `maxTiles` rows below `y` in the column under `x` — a deck
+ * at the Echo's own level, not the floor of the world. The bound is load-bearing: a level that
+ * keeps a catch floor under the gap (2-1's no-fail walkway) has solid ground below every point of
+ * the ride, so an unbounded test would read "the deck is back" for the whole crossing and walk
+ * Pip off the 32 px ledge the moment he landed on it.
+ */
+function groundWithin(sim: SimState, x: number, y: number, maxTiles: number): boolean {
+  const col = Math.floor(x / TILE)
+  if (col < 0 || col >= sim.map.cols) return false
+  const last = Math.min(sim.map.rows - 1, Math.floor(y / TILE) + maxTiles)
+  for (let row = Math.max(0, Math.floor(y / TILE)); row <= last; row++) {
+    if (isSolid(tileAt(sim.map, col, row))) return true
+  }
+  return false
+}
 
 export function autopilotDecision(
   sim: SimState,
@@ -392,11 +409,44 @@ export function autopilotDecision(
   // A declared spot outranks the decoy: the placement list is the level's answer, and the decoy is a
   // fallback that must not consume a slot.
   const echoReason: 'spot' | 'decoy' | null = wantEcho ? (atSpot ? 'spot' : 'decoy') : null
-  // Riding: standing on a placed Echo, hold still and let it carry him. Every key off, so the Echo's
-  // own per-frame delta is the only thing moving Pip.
-  if (behaviour.ride === true && onEchoPlatform(sim)) {
-    return { right: false, left: false, jump: false, jumpPressed: false, echoPressed: false, echoReason: null, echoUsed }
+  // --- World 2's momentum Echo: the platform keeps his speed, so a ride is a different move from a
+  // static Echo's. Placing at the TOP of the arc puts the platform where he lands on it; while he is
+  // on it the key is released, because holding it walks him off the 32 px ledge; and where the ground
+  // resumes he holds the key again to step off onto the deck.
+  // An altitude placement is a different model from the ride: the Echo is parked at a height the
+  // level names, then used as a platform, so it takes the ordinary path below. Every level that
+  // names no altitude — every Drift Relay beat, every set-piece room — keeps the apex-and-ride
+  // behaviour it shipped with.
+  if (sim.rules.momentumEcho === true && mill === null && !riding && echoAtY === null) {
+    // A deck he could step down onto — not the world floor far below the ride.
+    const overSolid = groundWithin(sim, p.x + PLAYER_W / 2, p.y + p.h, 3)
+    // "Riding" includes the frame he lands: `onPlatform` is not yet true on it, and the generic path
+    // would read the pit ahead as a missing lip and jump him straight back off the platform.
+    // Three signals, because no single one covers every level: the sim's own platform flag, the
+    // Echo's boxes (a level with a floor under the Echo keeps `overSolid` true all the way across),
+    // and the pit test that shipped with the apex model.
+    const onEcho = p.onPlatform || onEchoPlatform(sim) || (p.grounded && !overSolid)
+    if (onEcho) {
+      const steer = !p.grounded || overSolid
+      // A wall at the platform's edge is a step up, not a stop: 2-2 parks the Echo against the ledge
+      // it was placed for, and the way onto that ledge is a jump from the parked platform. A ride
+      // with nothing ahead — every one of the Drift Relay's beats — sees no wall and is unchanged.
+      const stepUp = p.grounded && wallAhead(sim)
+      return { right: steer, left: false, jump: stepUp, jumpPressed: stepUp, echoPressed: false, echoReason: null, echoUsed }
+    }
+    if (!p.grounded) {
+      // Two placement rules meet here. Without an altitude the Echo goes at the top of the arc, which
+      // puts the platform where he lands on it. With one the height *is* the gate: 2-2's wall stop
+      // needs the Echo at the ledge's own height, which is not where the arc peaks — so `echoAtY`
+      // replaces the apex test rather than adding to it, and a level that names no altitude keeps
+      // master's apex behaviour exactly.
+      const pastSpot = echoAtX !== null && p.x >= echoAtX
+      const atSpot = pastSpot && (echoAtY !== null ? atHeight : p.vy >= 0)
+      const place = !echoUsed && atSpot && sim.field.airCharges > 0
+      return { right: !waiting, left: false, jump: false, jumpPressed: false, echoPressed: place, echoReason: place ? 'spot' : null, echoUsed: echoUsed || place }
+    }
   }
+
   const jump = (mill === null && !riding) || p.vy < 0 || jumpPressed
   return { right, left, jump, jumpPressed, echoPressed: wantEcho, echoReason, echoUsed: echoUsed || wantEcho }
 }
@@ -424,18 +474,17 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
   requireEchoAnswer(profile)
 
   const map = profileMap(profile)
-  const sim = createSim(map, options.assists, simRulesFor(profile.id))
+  // The level's own rules, not the shipped defaults: a level that declares `echoMomentum` must be
+  // measured with the momentum Echo on, or the toolkit validates a static Echo the game never runs.
+  // `options.rules` still wins, so a caller that names its rules is unchanged.
+  const sim = createSim(map, options.assists, options.rules ?? simRulesFor(profile.id))
   const viewport = options.viewport ?? TOOLKIT_VIEWPORT
   const maxFrames = options.maxFrames ?? MAX_FRAMES
   const sprint = options.sprint ?? true
   const echoPlacements = resolveEchoPlacements(profile, options, sprint)
   const echoAtY = options.echoAtY !== undefined ? options.echoAtY : (profile.echoAtY ?? null)
   const sprintPlan = options.sprintPlan ?? null
-  const behaviour: AutopilotBehaviour = {
-    decoy: options.decoy,
-    waitForPiston: options.waitForPiston,
-    ride: options.ride,
-  }
+  const behaviour: AutopilotBehaviour = { decoy: options.decoy, waitForPiston: options.waitForPiston }
 
   const camera = new Camera()
   camera.setViewWidth(logicalViewWidth(viewport.width, viewport.height))

@@ -175,7 +175,7 @@ try {
   }))
   check(title.menu?.screen === 'tiles', 'the game lands on the tile view', JSON.stringify(title.menu))
   check(
-    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2']),
+    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-B', '2-S']),
     'the tile view lists the shipped levels',
     JSON.stringify(title.menu?.items),
   )
@@ -971,8 +971,8 @@ try {
   })
   check(
     firstLoad.screen === 'tiles' &&
-      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2']) &&
-      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true]),
+      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-B', '2-S']) &&
+      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true, true, true]),
     'a save holding only 1-1 renders 1-1 open and its successors locked on first load',
     JSON.stringify(firstLoad),
   )
@@ -1055,8 +1055,8 @@ try {
   )
   check(
     unlockView.screen === 'tiles' &&
-      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2']) &&
-      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true]),
+      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-B', '2-S']) &&
+      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true, true, true]),
     'the tile view shows 1-2 unlocked immediately, with no reload',
     JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
   )
@@ -1407,7 +1407,13 @@ try {
   // because the window is 120 frames (~2 s at 60 Hz) and the `p` above just resumed the game: a
   // 1.5 s wait still counts the resume stall, which measures the run rather than the tile view.
   await page.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
-  await page.waitForTimeout(2600)
+  // Let the screen paint once before the window opens. Seven tile previews are built on the first
+  // frame of the tile view, and on a slow CI runner that first paint costs ~250 ms — a transition,
+  // not a steady frame. Measuring it as the budget read as a renderer regression when it was the
+  // screen's own first frame. The window then covers 120 steady frames.
+  await page.waitForTimeout(800)
+  await page.evaluate(() => window.__echoSkyRun.resetFrameTimings())
+  await page.waitForTimeout(2200)
   const tileFrame = await page.evaluate(() => ({
     timings: window.__echoSkyRun.frameTimings(),
     preview: window.__echoSkyRun.preview(),
@@ -1825,7 +1831,11 @@ try {
     window.__echoSkyRun.reset()
     window.__echoSkyRun.resume()
   })
-  // Let the rolling window fill with real frames before reading it.
+  // Let the resume's own frames pass before the window opens. The window is 120 frames (~2 s), and a
+  // slow CI runner carries the resume stall inside it — a single 250 ms frame then reads as a p99
+  // failure on a run that is holding 60 Hz. Same treatment as the tile-view check below.
+  await page.waitForTimeout(800)
+  await page.evaluate(() => window.__echoSkyRun.resetFrameTimings())
   await page.waitForTimeout(2000)
 
   const timings = await page.evaluate(() => window.__echoSkyRun.frameTimings())
@@ -2634,6 +2644,54 @@ try {
     JSON.stringify(mapLines),
   )
   check(mapLines.includes('1-2 LOCKED'), 'a locked node draws LOCKED, not a time', JSON.stringify(mapLines))
+
+  // The header answers "what is left" for both dimensions. This fixture's save has two coins on 1-1
+  // and no secret exit, so the header reads the totals off the save rather than off a constant.
+  check(
+    mapLines.includes('WORLD 1 ◆ 2/18 · ✦ 0/1'),
+    'the world header reads the Relic-Coin and secret-exit totals off the save',
+    JSON.stringify(mapLines),
+  )
+
+  // A save that has found 1-3's secret exit and collected more coins: the node grows its marker and
+  // the header moves. Two fixtures, so a renderer that ignored the save could not pass both.
+  const SECRET_SAVE = {
+    version: 5,
+    bestSeconds: 42.3,
+    unlockedLevels: ['1-1', '1-2', '1-3', '1-S'],
+    relics: { '1-1': 2, '1-3': 3 },
+    bestTimes: { '1-1': 42.3, '1-3': 42.3 },
+    skipped: [],
+    baronDefeated: false,
+    secretExits: { '1-3': 1 },
+  }
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), SECRET_SAVE)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-3 ')))
+  const secretExitLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(
+    secretExitLines.includes('1-3 ◆◆◆ · 42.3 s ✦'),
+    'the 1-3 node marks its secret exit as found',
+    JSON.stringify(secretExitLines),
+  )
+  check(
+    secretExitLines.includes('WORLD 1 ◆ 5/18 · ✦ 1/1'),
+    'the header counts the found secret exit alongside the collected coins',
+    JSON.stringify(secretExitLines),
+  )
+  // The gate actually opens: this save holds the only secret exit, so the map draws its payoff line.
+  // Asserted here rather than only in a unit fixture, because "reachable in real play" is the claim
+  // a predicate test cannot make.
+  check(
+    secretExitLines.includes('BONUS WORLD OPEN'),
+    'finding the only secret exit opens the bonus world on the map',
+    JSON.stringify(secretExitLines),
+  )
+
+  // Restore the base fixture: the checks below rely on 1-2 and 1-3 being locked, and this seed
+  // unlocked them.
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), MAP_SAVE)
 
   // Selecting an unlocked node enters the level screen.
   await page.keyboard.press('Space')

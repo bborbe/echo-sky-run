@@ -45,6 +45,15 @@ export interface EchoGoggles {
   readonly lifeF: number
 }
 
+/**
+ * Which boss a level's `boss: true` attaches. `baron` is World 1's Clockwork Baron and the default, so
+ * a level that says only `boss: true` keeps the fight it shipped with; `ferrier` is World 2's.
+ */
+export type BossId = 'baron' | 'ferrier'
+
+/** Every boss a level may declare, in the order the worlds introduce them. Read by the catalogue test. */
+export const BOSS_IDS: readonly BossId[] = ['baron', 'ferrier']
+
 export interface LevelMeta {
   readonly id: string
   readonly name: string
@@ -78,10 +87,15 @@ export interface LevelMeta {
    */
   readonly goggles?: EchoGoggles
   /**
-   * The level carries a boss. `simRulesFor` attaches a fresh `BossHook` when this is set, so the
-   * Clockwork Baron lives on the level that declares it rather than on an id branch in the loader.
+   * The level carries a boss. `simRulesFor` attaches a fresh `BossHook` when this is set, so the boss
+   * lives on the level that declares it rather than on an id branch in the loader.
    */
   readonly boss?: boolean
+  /**
+   * Which boss `boss: true` attaches. Absent means the Clockwork Baron, the first boss built, so every
+   * existing level keeps its fight without naming one. A later boss names itself here.
+   */
+  readonly bossId?: BossId
 }
 
 export interface LevelEntry extends LevelMeta {
@@ -129,6 +143,11 @@ export function isLastLevelOfWorld(id: string, levels: readonly LevelEntry[] = L
   if (set === undefined) return false
   const group = groupBySet(levels).find((entry) => entry.set === set)
   const linear = group?.levels.filter((level) => level.role !== 'secret') ?? []
+  // A world ends on its EXAM, not on whatever sorts last: world 2's set piece is `2-S`, which sorts
+  // after the boss `2-B`, so an id-order read made the twist level the world's finish and the exam a
+  // mid-world level — the results screen and the ending fired on the wrong levels.
+  const exam = linear.find((level) => level.role === 'exam')
+  if (exam !== undefined) return exam.id === id
   return linear.length > 0 && linear[linear.length - 1].id === id
 }
 

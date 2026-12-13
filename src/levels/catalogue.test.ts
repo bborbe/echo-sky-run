@@ -75,6 +75,10 @@ describe('the level catalogue', () => {
     expect(arena?.rows.length).toBeGreaterThan(0)
     expect(isLastLevelOfWorld('1-B')).toBe(true)
     expect(isLastLevelOfWorld('1-4')).toBe(false)
+    // World 2's set piece sorts after its boss, so an id-order read would make `2-S` the finish and
+    // the exam a mid-world level. The exam is the last level whatever its id.
+    expect(isLastLevelOfWorld('2-B')).toBe(true)
+    expect(isLastLevelOfWorld('2-S')).toBe(false)
   })
 
   it('maps one tile per level, labelled by id', () => {
@@ -104,6 +108,10 @@ describe('the level catalogue', () => {
     // onto it and 1-4 no longer reads as the end.
     expect(isLastLevelOfWorld('1-B')).toBe(true)
     expect(isLastLevelOfWorld('1-4')).toBe(false)
+    // World 2's set piece sorts after its boss, so an id-order read would make `2-S` the finish and
+    // the exam a mid-world level. The exam is the last level whatever its id.
+    expect(isLastLevelOfWorld('2-B')).toBe(true)
+    expect(isLastLevelOfWorld('2-S')).toBe(false)
     expect(isLastLevelOfWorld('1-3')).toBe(false)
     expect(isLastLevelOfWorld('1-1')).toBe(false)
     expect(isLastLevelOfWorld('nope')).toBe(false)
