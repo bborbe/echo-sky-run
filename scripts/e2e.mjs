@@ -3898,6 +3898,53 @@ try {
     `before=${JSON.stringify(warpRestAt)} after=${JSON.stringify({ x: warpCueState.x, y: warpCueState.y })}`,
   )
 
+  // Beat (d): a rod that has risen into the Echo's box refuses the warp with `NO ROOM`, and Pip does
+  // not move. Driven through the test API's own fixed step, so the beat does not depend on frame
+  // timing: place the Echo above the retracted head, walk clear, wait for the rod's solid half, hold.
+  const warpBlocked = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    const idle = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+    api.reset()
+    let s = api.state()
+    // Walk to the piston's column (col 20 → x 320).
+    for (let i = 0; i < 600 && s.x < 320; i++) s = api.step({ ...idle, right: true })
+    // Jump straight up and place an Echo at the apex, above the retracted head.
+    let placed = false
+    for (let i = 0; i < 45; i++) {
+      const atApex = s.vy >= 0 && s.y < 120 && !placed
+      s = api.step({ ...idle, jump: i < 2, jumpPressed: i === 0, echoPressed: atApex })
+      if (atApex) placed = true
+    }
+    // Walk clear of the column so the rising rod does not engulf Pip, then settle him at rest.
+    for (let i = 0; i < 40; i++) s = api.step({ ...idle, left: true })
+    for (let i = 0; i < 120 && Math.abs(s.vx) > 0.01; i++) s = api.step(idle)
+    // Wait until the rod has risen into the Echo's box: the tether predicate turns false while the
+    // Echo is still alive, which is the refusal becoming reachable. Bounded, so a broken rod fails.
+    let guard = 0
+    while (guard++ < 240 && s.echoes > 0 && api.tetherVisible()) s = api.step(idle)
+    const before = { x: s.x, y: s.y }
+    for (let i = 1; i <= 12; i++) s = api.step({ ...idle, echoHeldF: i })
+    const cue = api.refusalCue()
+    return {
+      before,
+      after: { x: s.x, y: s.y },
+      tether: api.tetherVisible(),
+      echoes: s.echoes,
+      active: cue !== null && cue.active,
+      text: cue === null ? null : cue.text,
+    }
+  })
+  check(
+    warpBlocked.active === true && warpBlocked.text === 'NO ROOM',
+    'a warp into a spot a rod has moved into refuses with NO ROOM',
+    JSON.stringify(warpBlocked),
+  )
+  check(
+    warpBlocked.before.x === warpBlocked.after.x && warpBlocked.before.y === warpBlocked.after.y,
+    'a blocked-spot warp leaves Pip exactly where he was',
+    `before=${JSON.stringify(warpBlocked.before)} after=${JSON.stringify(warpBlocked.after)}`,
+  )
+
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {
   failed = true

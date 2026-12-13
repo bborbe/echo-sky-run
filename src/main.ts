@@ -1922,13 +1922,25 @@ const api: EchoSkyRunTestApi = {
   },
   refusalCue: () => {
     const cue = renderer.refusalCue()
-    return cue === null ? null : { ...cue, active: juice.refusedCue > 0 }
+    // The renderer's box is refreshed only by a draw, and a seam run steps without drawing, so the
+    // live juice is what the bubble says right now; the box supplies the geometry from the last draw.
+    if (juice.refusedCue > 0) {
+      return {
+        text: juice.refusedText,
+        active: true,
+        x: cue === null ? 0 : cue.x,
+        y: cue === null ? 0 : cue.y,
+        w: cue === null ? 0 : cue.w,
+        h: cue === null ? 0 : cue.h,
+      }
+    }
+    return cue === null ? null : { ...cue, active: false }
   },
   /**
    * World 3: true while a warp is available. The tether is drawn on exactly this predicate, so what
    * the player sees and what the rule allows cannot disagree.
    */
-  tetherVisible: () => sim.rules.warp === true && canWarp(sim.field, sim.map),  skyAt: (y: number) => skyColourAt(y),
+  tetherVisible: () => sim.rules.warp === true && canWarp(sim.field, sim.map, sim.solidBoxes),  skyAt: (y: number) => skyColourAt(y),
   audio: () => ({
     state: audio.state,
     unlocked: audio.unlocked,

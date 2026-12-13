@@ -263,6 +263,21 @@ describe('warp', () => {
     expect(field.echoes).toHaveLength(1)
   })
 
+  it('blocked-spot-refusal: a piston that rose into the Echo refuses the warp and eats nothing', () => {
+    const field = createEchoField()
+    placeEcho(field, airborne(32, 20), OPEN)
+    // A rod's body has since arrived in the Echo's box (64..96, 48..52) — it is not a tile, so only
+    // the frame's solids can see it.
+    const e = field.echoes[0]
+    e.x = 64
+    e.y = 48
+    const rod = [{ x: 64, y: 32, w: 32, h: 32 }]
+
+    expect(canWarp(field, OPEN, rod)).toBe(false)
+    expect(consumeWarp(field, OPEN, PLAYER_H, rod)).toBeNull()
+    expect(field.echoes).toHaveLength(1)
+  })
+
   it('no-echo-refusal: a hold with nothing alive refuses and leaves the field empty', () => {
     const field = createEchoField()
     expect(warpTarget(field)).toBeNull()

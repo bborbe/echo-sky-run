@@ -940,8 +940,19 @@ export function stepSim(sim: SimState, input: SimInput): void {
     )
   }
 
-  // World 3's warp resolves in the input phase, after the placement and before the step: the arrival
-  // frame begins at the Echo's box with zero velocity, and the normal physics step then applies to it.
+  // Where each rod stops this frame: the terrain above it, narrowed by any Echo in its stroke.
+  updatePistonStops(sim)
+
+  // A closed door is solid, and so is a prop that is solid this frame — a piston while extended.
+  // The door state is the switch result from the previous step — the state the
+  // player is walking into — and `stepSwitches` below refreshes it for the next frame.
+  closedDoors(sim.switches, sim.solidBoxes)
+  fillSolidProps(sim, sim.solidBoxes)
+
+  // World 3's warp resolves in the input phase, after the placement and the frame's solids are
+  // filled, and before the step: the arrival frame begins at the Echo's box with zero velocity, and
+  // the normal physics step then applies to it. It reads `solidBoxes` because W4 refuses a spot a
+  // piston or a closed door has moved into, and neither is in the tile map.
   // It fires on the threshold frame alone, so one hold is one warp however long the key stays down.
   sim.warpRefused = false
   if (sim.rules.warp === true) {
@@ -951,7 +962,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     if (heldF === 0) sim.warpFired = false
     if (!sim.warpFired && heldF >= WARP_HOLD_F) {
       sim.warpFired = true
-      const arrival = consumeWarp(sim.field, map, playerBox(sim.player).h)
+      const arrival = consumeWarp(sim.field, map, playerBox(sim.player).h, sim.solidBoxes)
       if (arrival === null) {
         sim.warpRefused = true
       } else {
@@ -963,15 +974,6 @@ export function stepSim(sim: SimState, input: SimInput): void {
       }
     }
   }
-
-  // Where each rod stops this frame: the terrain above it, narrowed by any Echo in its stroke.
-  updatePistonStops(sim)
-
-  // A closed door is solid, and so is a prop that is solid this frame — a piston while extended.
-  // The door state is the switch result from the previous step — the state the
-  // player is walking into — and `stepSwitches` below refreshes it for the next frame.
-  closedDoors(sim.switches, sim.solidBoxes)
-  fillSolidProps(sim, sim.solidBoxes)
   // The momentum Echoes move before the player's step and take a standing Pip with them, the same
   // way `rideTreads` moves a windmill's rider.
   stepMomentumEchoes(sim, input.jumpPressed)

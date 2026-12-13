@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { NO_INPUT } from '../physics/player.ts'
-import { PLAYER_H, PLAYER_W } from '../physics/constants.ts'
+import { GRAVITY_FALL, MAX_FALL, PLAYER_H, PLAYER_W } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { ECHO_W, placeEcho } from '../echo/echo.ts'
+import { ECHO_W, WARP_HOLD_F, placeEcho } from '../echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
 
 // World 3's warp, driven through the real step function: the hold threshold, the arrival, the
@@ -46,20 +46,25 @@ describe('warp in the sim', () => {
     seedEcho(sim, 200, 20)
     settle(sim)
 
-    const before = sim.player.y
     const echo = sim.field.echoes[0]
     const arrivalX = echo.x + (ECHO_W - PLAYER_W) / 2
-    const arrivalY = echo.y - PLAYER_H
-    holdEchoKey(sim, 12)
+    // The arrival box uses the player's own height, which is the small tier's 14 — not PLAYER_H's 16.
+    const arrivalY = echo.y - sim.player.h
+    for (let i = 1; i <= WARP_HOLD_F - 1; i++) stepSim(sim, { ...IDLE, echoHeldF: i })
+    // Start the warp from a fall at full speed. Settled on the floor first, his vertical velocity
+    // would be 0 before the warp, so a build that carried it would read exactly like a correct one.
+    sim.player.vy = MAX_FALL
+    sim.player.grounded = false
+    stepSim(sim, { ...IDLE, echoHeldF: WARP_HOLD_F })
 
     expect(sim.warpRefused).toBe(false)
     expect(sim.field.echoes).toHaveLength(0)
-    // Arrived at the Echo's top edge, horizontally at rest. The frame's own step then integrates
-    // gravity into the arrival, so the y is allowed a few px of fall rather than being pinned.
     expect(sim.player.x).toBe(arrivalX)
     expect(sim.player.vx).toBe(0)
-    expect(sim.player.y).toBeLessThan(before)
-    expect(Math.abs(sim.player.y - arrivalY)).toBeLessThanOrEqual(4)
+    // The arrival frame begins at velocity 0 and the normal physics step then applies to it, so the
+    // frame ends one gravity step in — a carried velocity would read MAX_FALL here.
+    expect(sim.player.vy).toBe(GRAVITY_FALL)
+    expect(Math.abs(sim.player.y - arrivalY)).toBeLessThanOrEqual(GRAVITY_FALL)
   })
 
   it('one hold is one warp: a second threshold frame does not re-warp', () => {

@@ -162,15 +162,37 @@ export function warpTarget(field: EchoField): Echo | null {
 }
 
 /**
+ * True when any of `solids` overlaps `box`. A piston's rod and a closed door are the moving solids a
+ * level supplies; they are not in the tile map, so the tile check alone cannot see them.
+ */
+function overlapsAny(box: Box, solids: readonly Box[]): boolean {
+  for (const solid of solids) {
+    if (
+      box.x + box.w > solid.x &&
+      box.x < solid.x + solid.w &&
+      box.y + box.h > solid.y &&
+      box.y < solid.y + solid.h
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
  * True when a warp would be accepted: an Echo is alive and its box is still free.
  *
  * A piston, door or one-way tile that has moved into the Echo's box since it was placed refuses the
  * warp (`W4`), and so does a hold with no Echo alive. The tether is drawn on exactly this predicate
  * (`W5`), so what the player sees and what the rule allows cannot disagree.
+ *
+ * `solids` carries the frame's dynamic solids — a rod that has risen into the box, a door that has
+ * closed — which the tile map cannot express. The caller passes the same boxes it gives the player's
+ * own collision, so the two agree about what is solid.
  */
-export function canWarp(field: EchoField, map: TileMap): boolean {
+export function canWarp(field: EchoField, map: TileMap, solids: readonly Box[] = []): boolean {
   const target = warpTarget(field)
-  return target !== null && !overlapsSolid(target, map)
+  return target !== null && !overlapsSolid(target, map) && !overlapsAny(target, solids)
 }
 
 /**
@@ -182,8 +204,8 @@ export function canWarp(field: EchoField, map: TileMap): boolean {
  * Zeroing the arrival velocity is the caller's job (`W3 — Zero velocity on arrival`): the sim owns
  * Pip's state, and a helper that wrote it would be a second owner of the same rule.
  */
-export function consumeWarp(field: EchoField, map: TileMap, playerH: number): Box | null {
-  if (!canWarp(field, map)) return null
+export function consumeWarp(field: EchoField, map: TileMap, playerH: number, solids: readonly Box[] = []): Box | null {
+  if (!canWarp(field, map, solids)) return null
   const target = field.echoes.pop()
   if (target === undefined) return null
   return {
