@@ -37,9 +37,15 @@ function fillSolid(grid: string[][], firstCol: number, lastCol: number, firstRow
 function buildRows(): readonly string[] {
   const grid = blank()
   fillSolid(grid, 0, COLS - 1, LOWER_FLOOR_ROW, ROWS - 1)
-  fillSolid(grid, 0, GAP_FIRST_COL - 1, UPPER_FLOOR_ROW, UPPER_FLOOR_ROW)
+  // The upper floor starts past the stair: a step built under the floor's own row can never arrive
+  // at it, which is how the first version of this level trapped a player who missed the ride.
+  fillSolid(grid, STAIR_LAST_COL + 1, GAP_FIRST_COL - 1, UPPER_FLOOR_ROW, UPPER_FLOOR_ROW)
   fillSolid(grid, GAP_LAST_COL + 1, COLS - 1, UPPER_FLOOR_ROW, UPPER_FLOOR_ROW)
-  fillSolid(grid, 0, STAIR_LAST_COL, UPPER_FLOOR_ROW + 1, UPPER_FLOOR_ROW + 1)
+  // The stair back up, at the far left so the lower route cannot shortcut the gap: three one-tile
+  // steps from the lower walkway to the upper floor's own level.
+  fillSolid(grid, 1, STAIR_LAST_COL, UPPER_FLOOR_ROW + 3, UPPER_FLOOR_ROW + 3)
+  fillSolid(grid, 2, STAIR_LAST_COL, UPPER_FLOOR_ROW + 2, UPPER_FLOOR_ROW + 2)
+  fillSolid(grid, 3, STAIR_LAST_COL, UPPER_FLOOR_ROW + 1, UPPER_FLOOR_ROW + 1)
   fillSolid(grid, 0, 0, 0, ROWS - 1)
   fillSolid(grid, COLS - 1, COLS - 1, 0, ROWS - 1)
   grid[WALK_ROW][SPAWN_COL] = 'S'

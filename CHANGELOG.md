@@ -10,6 +10,14 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: 2-3 no longer soft-locks a player who misses the ride. Its "stair back up" was a step built
+  under the upper floor's own row, which can never reach it — measured as a player who never rose
+  above row 13 from the lower walkway. The upper floor now starts past the stair, with three
+  one-tile steps from the walkway to its level. A test drives the missed-ride case and fails on
+  the old geometry. Also adds a catalogue guard: every `*.level.ts` on disk must appear in
+  `LEVEL_CATALOGUE`, which catches the stale-glob expansion that made a new level run without
+  its own sim rules.
+
 - feat: world 2's third level, 2-3 "CARRIER", the momentum Echo's **carry** use. The Echo is a vehicle here, not a platform to spring from: the gap is 33 tiles, wider than any jump-off reaches, and the only way across is to land on the placed Echo and let it carry Pip the whole way. No hazard, no lethal pit, a lower walkway under the gap — the room cannot kill. It rides the generic momentum block with no opt-in, which is what the 2-1 reconciliation made possible. Verified: `src/levels` + `src/toolkit` green, full suite 162 files / 1403 tests, `tsc` 0.
 
 - fix: the level toolkit now runs each level's own simulation rules, so a world 2 level is exercised with the momentum Echo switched on instead of against a static one. `runAutopilot` and the checkpoint route both build their sim through `options.rules ?? simRulesFor(profile.id)` — the same read `main.ts` uses — so a level that declares `echoMomentum` is measured with the rule it ships, and a caller that names its rules (the 2-S / 2-B profiles) is unchanged. Measured effect: every world 2 level had been passing against an Echo that never moved. `echoAtY` is folded into the momentum ride block as an altitude that **replaces** the apex test rather than adding to it, so a level that names no altitude keeps the apex behaviour exactly. World 1 levels declare no rules, so every golden replay and toolkit test is unchanged.
