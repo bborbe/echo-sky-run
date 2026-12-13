@@ -428,11 +428,7 @@ export function autopilotDecision(
     const onEcho = p.onPlatform || onEchoPlatform(sim) || (p.grounded && !overSolid)
     if (onEcho) {
       const steer = !p.grounded || overSolid
-      // A wall at the platform's edge is a step up, not a stop: 2-2 parks the Echo against the ledge
-      // it was placed for, and the way onto that ledge is a jump from the parked platform. A ride
-      // with nothing ahead — every one of the Drift Relay's beats — sees no wall and is unchanged.
-      const stepUp = p.grounded && wallAhead(sim)
-      return { right: steer, left: false, jump: stepUp, jumpPressed: stepUp, echoPressed: false, echoReason: null, echoUsed }
+      return { right: steer, left: false, jump: false, jumpPressed: false, echoPressed: false, echoReason: null, echoUsed }
     }
     if (!p.grounded) {
       // Two placement rules meet here. Without an altitude the Echo goes at the top of the arc, which
