@@ -110,6 +110,11 @@ interface LevelModule {
 
 // `eager` because the catalogue is read synchronously by the map and the tile view; the suffix is
 // load-bearing (see the header), so a test file can never be swept into the bundle.
+//
+// The expansion is part of this module's transform output, and Vite caches it by file content: add
+// a level module and the cached expansion still lists the old set until this file's text changes.
+// A fresh clone and CI are unaffected — a new level whose tests run locally against a stale
+// catalogue is the one case, and touching this file is the fix.
 const modules = import.meta.glob<LevelModule>('./*.level.ts', { eager: true })
 
 /** Every shipped level, in id order. */
