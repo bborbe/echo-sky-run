@@ -13,6 +13,7 @@
 import { LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
 import { recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
+import { findTiles, parseLevel, SECRET_SWITCH } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
 
 /** One node's place on the map, as fractions of the layout box. */
@@ -262,6 +263,30 @@ export function relicGlyphs(collected: number): string {
   return '◆'.repeat(filled) + '◇'.repeat(RELIC_SLOTS - filled)
 }
 
+/** The map's secret-exit marker: filled once found, hollow while it is still hidden. */
+export const SECRET_FOUND_GLYPH = '✦'
+export const SECRET_HIDDEN_GLYPH = '✧'
+
+/**
+ * True when a level's rows place a secret switch — the only producer of a secret exit. Takes the
+ * level's rows rather than an id so a caller with a catalogue entry (or a synthetic one) can ask
+ * without the module needing to be resolvable here.
+ *
+ * Memoised on the rows array's identity: the map asks this per level on every frame it draws, and
+ * parsing a whole tilemap per level per frame is pure waste for an answer that cannot change — a
+ * catalogue entry's rows are a stable array. A `WeakMap` keeps the cache from outliving the entry it
+ * describes, and a caller that builds fresh rows (a test, a synthetic level) simply misses.
+ */
+const secretExitCache = new WeakMap<readonly string[], boolean>()
+
+export function levelHasSecretExit(level: { readonly rows: readonly string[] }): boolean {
+  const cached = secretExitCache.get(level.rows)
+  if (cached !== undefined) return cached
+  const has = findTiles(parseLevel(level.rows), SECRET_SWITCH).length > 0
+  secretExitCache.set(level.rows, has)
+  return has
+}
+
 /** A map best time as `42.3 s`, or `1:02.3 s` past a minute — the mockup's shape, not the HUD's. */
 export function formatMapTime(seconds: number): string {
   const tenths = Math.floor(seconds * 10)
@@ -274,14 +299,26 @@ export function formatMapTime(seconds: number): string {
 /**
  * The line drawn under a node: its Relic Coins and best time when it is playable, and otherwise why
  * it is not. A level with no recorded time yet still shows its coins, with `--` where the time goes.
+ *
+ * `secretExit` is `null` (or omitted) for a level that holds no secret exit, so every other node's
+ * line stays byte-identical to what it drew before this dimension existed. A level that *does* hold
+ * one carries the marker after the time: `✦` found, `✧` still hidden.
  */
-export function mapNodeMeta(node: MapNode, relics: number, bestSeconds: number | null, defeated = false): string {
+export function mapNodeMeta(
+  node: MapNode,
+  relics: number,
+  bestSeconds: number | null,
+  defeated = false,
+  secretExit: boolean | null = null,
+): string {
   if (node.state === 'unbuilt') return 'NOT BUILT YET'
   if (node.state === 'locked') return 'LOCKED'
   // The Baron's node reads its own defeat, so the flag the ending sets is visible on the map.
   if (defeated) return 'BARON DEFEATED'
   const time = bestSeconds === null ? '--' : formatMapTime(bestSeconds)
-  return `${relicGlyphs(relics)} · ${time}`
+  const base = `${relicGlyphs(relics)} · ${time}`
+  if (secretExit === null) return base
+  return `${base} ${secretExit ? SECRET_FOUND_GLYPH : SECRET_HIDDEN_GLYPH}`
 }
 
 /** What the map reads off a save: the per-level coins and best times, both keyed by level id. */
@@ -341,12 +378,16 @@ export const MAP_DISC_H = 14
  * world 2 draws its own straight climb. `area` defaults to world 1, so every existing caller draws
  * the map it always did. Every node needs its own spot — a missing spot throws rather than drawing
  * two nodes on top of each other.
+ *
+ * `secretExit` answers "does this node's level hold a secret exit, and has it been found?" — `null`
+ * for a level with none, so only the levels that carry one grow a marker.
  */
 export function layoutMap(
   nodes: readonly MapNode[],
   counts: MapCounts,
   box: MapBox,
   area: MapArea = WORLD1_AREA,
+  secretExit: (id: string) => boolean | null = () => null,
 ): MapLayout {
   const boxes: MapNodeBox[] = nodes.map((node, i) => {
     const spot = area.spots[i]
@@ -366,6 +407,7 @@ export function layoutMap(
         counts.relics?.[node.id] ?? 0,
         counts.bestTimes?.[node.id] ?? null,
         counts.baronDefeated === true && node.id === LEVEL_BARON_ID,
+        secretExit(node.id),
       ),
     }
   })

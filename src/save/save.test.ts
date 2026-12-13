@@ -12,10 +12,12 @@ import {
   recordBaronDefeated,
   recordBest,
   recordLevelBest,
+  recordSecretExit,
   recordSectionBests,
   relicsFor,
   SAVE_KEY,
   SAVE_VERSION,
+  secretExitsFor,
   sectionBests,
   storeSave,
   unlockLevel,
@@ -34,7 +36,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 describe('the save schema', () => {
   it('is versioned, and a first run starts from the empty save', () => {
     expect(SAVE_KEY).toBe('echo-sky-run.v1')
-    expect(SAVE_VERSION).toBe(4)
+    expect(SAVE_VERSION).toBe(5)
     expect(EMPTY_SAVE).toEqual({ version: SAVE_VERSION, bestSeconds: null })
 
     const storage = memoryStorage()
@@ -58,13 +60,14 @@ describe('the save schema', () => {
     const storage = memoryStorage({ [SAVE_KEY]: '{"bestSeconds":42}' })
 
     const expected = {
-      version: 4,
+      version: SAVE_VERSION,
       bestSeconds: 42,
       unlockedLevels: ['1-1'],
       relics: {},
       bestTimes: { '1-1': 42 },
       skipped: [],
       baronDefeated: false,
+      secretExits: {},
     }
     expect(loadSave(storage)).toEqual(expected)
     // The migration is recorded, so it runs once rather than on every load.
@@ -73,20 +76,21 @@ describe('the save schema', () => {
 
   it('treats an explicit version 0 as the unversioned store', () => {
     expect(migrate({ version: 0, bestSeconds: 12.5 })).toEqual({
-      version: 4,
+      version: SAVE_VERSION,
       bestSeconds: 12.5,
       unlockedLevels: ['1-1'],
       relics: {},
       bestTimes: { '1-1': 12.5 },
       skipped: [],
       baronDefeated: false,
+      secretExits: {},
     })
   })
 
   it('round-trips a save it wrote itself', () => {
     const storage = memoryStorage()
     storeSave(storage, { version: SAVE_VERSION, bestSeconds: 31.25 })
-    const written = { version: 4, bestSeconds: 31.25, relics: {}, bestTimes: { '1-1': 31.25 }, skipped: [], baronDefeated: false }
+    const written = { version: SAVE_VERSION, bestSeconds: 31.25, relics: {}, bestTimes: { '1-1': 31.25 }, skipped: [], baronDefeated: false, secretExits: {} }
     expect(JSON.parse(storage.data.get(SAVE_KEY)!)).toEqual(written)
     expect(loadSave(storage)).toEqual(written)
   })
@@ -208,10 +212,10 @@ describe("reading a level's best time", () => {
 describe('recording a best time', () => {
   it('takes the first finish and every faster one after it', () => {
     const first = recordBest(EMPTY_SAVE, 42)
-    expect(first).toEqual({ version: 4, bestSeconds: 42, bestTimes: { '1-1': 42 } })
+    expect(first).toEqual({ version: SAVE_VERSION, bestSeconds: 42, bestTimes: { '1-1': 42 } })
 
     const faster = recordBest(first, 40)
-    expect(faster).toEqual({ version: 4, bestSeconds: 40, bestTimes: { '1-1': 40 } })
+    expect(faster).toEqual({ version: SAVE_VERSION, bestSeconds: 40, bestTimes: { '1-1': 40 } })
   })
 
   it('returns the same object when the run is not faster, so no write is needed', () => {
@@ -223,7 +227,7 @@ describe('recording a best time', () => {
   it('keeps the unlock list when it records a faster time', () => {
     const save = { version: SAVE_VERSION, bestSeconds: 42, unlockedLevels: ['1-1'] }
     expect(recordBest(save, 30)).toEqual({
-      version: 4,
+      version: SAVE_VERSION,
       bestSeconds: 30,
       unlockedLevels: ['1-1'],
       bestTimes: { '1-1': 30 },
@@ -316,7 +320,7 @@ describe('unlocking a level', () => {
   it('records an unlock on a tracked save and it survives a reload', () => {
     const storage = memoryStorage()
     const saved = unlockLevel({ version: SAVE_VERSION, bestSeconds: 12.5, unlockedLevels: ['1-1'] }, '1-2')
-    expect(saved).toEqual({ version: 4, bestSeconds: 12.5, unlockedLevels: ['1-1', '1-2'] })
+    expect(saved).toEqual({ version: SAVE_VERSION, bestSeconds: 12.5, unlockedLevels: ['1-1', '1-2'] })
 
     storeSave(storage, saved)
     const loaded = loadSave(storage)
@@ -355,7 +359,7 @@ describe('the v2 → v3 migration', () => {
       bestTimes: { '1-1': 42.3, '1-2': 31 },
     }
     const migrated = migrate(v2)
-    expect(migrated.version).toBe(4)
+    expect(migrated.version).toBe(SAVE_VERSION)
     expect(migrated.bestSeconds).toBe(42.3)
     expect(migrated.unlockedLevels).toEqual(['1-1', '1-2'])
     expect(migrated.relics).toEqual({ '1-1': 2, '1-2': 1 })
@@ -365,12 +369,12 @@ describe('the v2 → v3 migration', () => {
 
   it('lands a v0 and a v1 payload correctly through the whole chain', () => {
     const v0 = migrate({ bestSeconds: 10 })
-    expect(v0.version).toBe(4)
+    expect(v0.version).toBe(SAVE_VERSION)
     expect(v0.unlockedLevels).toEqual(['1-1'])
     expect(v0.skipped).toEqual([])
 
     const v1 = migrate({ version: 1, bestSeconds: 10 })
-    expect(v1.version).toBe(4)
+    expect(v1.version).toBe(SAVE_VERSION)
     expect(v1.bestTimes).toEqual({ '1-1': 10 })
     expect(v1.skipped).toEqual([])
   })
@@ -405,14 +409,14 @@ describe('skip-a-level', () => {
 describe('the v3 → v4 migration', () => {
   it('adds baronDefeated: false to a v0 payload and keeps its best time', () => {
     const m = migrate({ bestSeconds: 10 })
-    expect(m.version).toBe(4)
+    expect(m.version).toBe(SAVE_VERSION)
     expect(m.bestSeconds).toBe(10)
     expect(m.baronDefeated).toBe(false)
   })
 
   it('adds baronDefeated: false to a v1 payload and keeps its unlocks', () => {
     const m = migrate({ version: 1, bestSeconds: 42, unlockedLevels: ['1-1', '1-2'] })
-    expect(m.version).toBe(4)
+    expect(m.version).toBe(SAVE_VERSION)
     expect(m.unlockedLevels).toEqual(['1-1', '1-2'])
     expect(m.baronDefeated).toBe(false)
   })
@@ -425,7 +429,7 @@ describe('the v3 → v4 migration', () => {
       relics: { '1-1': 2 },
       bestTimes: { '1-1': 42.3, '1-2': 31 },
     })
-    expect(m.version).toBe(4)
+    expect(m.version).toBe(SAVE_VERSION)
     expect(m.relics).toEqual({ '1-1': 2 })
     expect(m.bestTimes).toEqual({ '1-1': 42.3, '1-2': 31 })
     expect(m.baronDefeated).toBe(false)
@@ -440,7 +444,7 @@ describe('the v3 → v4 migration', () => {
       bestTimes: { '1-1': 42.3, '1-2': 31 },
       skipped: ['1-3'],
     })
-    expect(m.version).toBe(4)
+    expect(m.version).toBe(SAVE_VERSION)
     expect(m.bestSeconds).toBe(42.3)
     expect(m.unlockedLevels).toEqual(['1-1', '1-2'])
     expect(m.relics).toEqual({ '1-1': 2, '1-2': 1 })
@@ -453,7 +457,7 @@ describe('the v3 → v4 migration', () => {
     const v3 =
       '{"version":3,"bestSeconds":42.3,"unlockedLevels":["1-1"],"relics":{},"bestTimes":{"1-1":42.3},"skipped":[]}'
     const loaded = loadSave(memoryStorage({ [SAVE_KEY]: v3 }))
-    expect(loaded.version).toBe(4)
+    expect(loaded.version).toBe(SAVE_VERSION)
     expect(loaded.bestSeconds).toBe(42.3)
     expect(loaded.baronDefeated).toBe(false)
   })
@@ -465,5 +469,55 @@ describe('the v3 → v4 migration', () => {
     expect(recordBaronDefeated(saved)).toBe(saved)
     storeSave(storage, saved)
     expect(isBaronDefeated(loadSave(storage))).toBe(true)
+  })
+})
+
+describe('the v4 → v5 migration and the secret-exit record', () => {
+  // The exact shape the previous build wrote: v4, with relics and the Baron flag but no secret exits.
+  const V4 =
+    '{"version":4,"bestSeconds":42.3,"unlockedLevels":["1-1","1-2","1-3","1-S"],"relics":{"1-3":2},"bestTimes":{"1-1":42.3},"skipped":["1-4"],"baronDefeated":true}'
+
+  it('keeps every v4 field and adds an empty secret-exit record', () => {
+    const loaded = loadSave(memoryStorage({ [SAVE_KEY]: V4 }))
+    expect(loaded.version).toBe(SAVE_VERSION)
+    expect(loaded.relics?.['1-3']).toBe(2)
+    expect(loaded.bestTimes?.['1-1']).toBe(42.3)
+    expect(loaded.unlockedLevels).toEqual(['1-1', '1-2', '1-3', '1-S'])
+    expect(loaded.skipped).toEqual(['1-4'])
+    expect(loaded.baronDefeated).toBe(true)
+    expect(loaded.secretExits).toEqual({})
+  })
+
+  it('writes the secret-exit record and reads it back', () => {
+    const storage = memoryStorage()
+    const saved = recordSecretExit(freshSave(), '1-3')
+    expect(secretExitsFor(saved, '1-3')).toBe(1)
+    storeSave(storage, saved)
+    expect(secretExitsFor(loadSave(storage), '1-3')).toBe(1)
+  })
+
+  it('records a level exit once, so a replay is a no-op that writes nothing', () => {
+    const first = recordSecretExit(freshSave(), '1-3')
+    const second = recordSecretExit(first, '1-3')
+    // The same object is what lets the caller skip the write — the guard `unlockLevel` uses.
+    expect(second).toBe(first)
+    expect(secretExitsFor(second, '1-3')).toBe(1)
+  })
+
+  it('records nothing for a level with no secret exit and refuses an empty id', () => {
+    const save = freshSave()
+    // A level that is not the one holding the switch is never passed here, so the record stays empty
+    // for every other id; the empty-id refusal keeps a key the readers cannot match out of the map.
+    expect(secretExitsFor(save, '1-1')).toBe(0)
+    expect(recordSecretExit(save, '')).toBe(save)
+  })
+
+  it('round-trips the record through a migrated payload', () => {
+    const storage = memoryStorage({ [SAVE_KEY]: V4 })
+    const loaded = loadSave(storage)
+    storeSave(storage, recordSecretExit(loaded, '1-3'))
+    const reloaded = loadSave(storage)
+    expect(reloaded.secretExits).toEqual({ '1-3': 1 })
+    expect(reloaded.baronDefeated).toBe(true)
   })
 })

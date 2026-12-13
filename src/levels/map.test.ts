@@ -248,6 +248,25 @@ describe('the map against two seeded saves', () => {
     const node = mapNodeMeta({ id: '1-1', state: 'open' }, 0, null)
     expect(node).toBe('◇◇◇ · --')
   })
+
+  it('marks a secret exit as found, hidden, or absent', () => {
+    // Found: the filled sparkle after the time.
+    expect(mapNodeMeta({ id: '1-3', state: 'open' }, 2, 42.3, false, true)).toBe('◆◆◇ · 42.3 s ✦')
+    // Not yet found: the hollow sparkle, so the map still tells the player one is there.
+    expect(mapNodeMeta({ id: '1-3', state: 'open' }, 2, 42.3, false, false)).toBe('◆◆◇ · 42.3 s ✧')
+    // No secret exit on the level: the line is byte-identical to the pre-marker shape.
+    expect(mapNodeMeta({ id: '1-1', state: 'open' }, 2, 42.3, false, null)).toBe('◆◆◇ · 42.3 s')
+    expect(mapNodeMeta({ id: '1-1', state: 'open' }, 2, 42.3)).toBe('◆◆◇ · 42.3 s')
+  })
+
+  it('draws the marker only on the node whose level carries a secret exit', () => {
+    const nodes = mapNodes((id) => isUnlocked(saveWith(['1-1', '1-2', '1-3', '1-S']), id))
+    const layout = layoutMap(nodes, { relics: {}, bestTimes: {} }, { x: 0, y: 0, w: 224, h: 160 }, undefined, (id) =>
+      id === '1-3' ? false : null,
+    )
+    expect(layout.nodes.find((n) => n.id === '1-3')?.meta).toBe('◇◇◇ · -- ✧')
+    expect(layout.nodes.find((n) => n.id === '1-1')?.meta).toBe('◇◇◇ · --')
+  })
 })
 
 describe('clearing a level unlocks the next one through the completion path', () => {
