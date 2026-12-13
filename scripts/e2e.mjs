@@ -3946,9 +3946,15 @@ try {
     `before=${JSON.stringify(warpRestAt)} after=${JSON.stringify({ x: warpCueState.x, y: warpCueState.y })}`,
   )
 
-  // Beat (d): a rod that has risen into the Echo's box refuses the warp with `NO ROOM`, and Pip does
+  // Beat (d): a rod's solid body around the Echo's box refuses the warp with `NO ROOM`, and Pip does
   // not move. Driven through the test API's own fixed step, so the beat does not depend on frame
-  // timing: place the Echo above the retracted head, walk clear, wait for the rod's solid half, hold.
+  // timing: place the Echo above the retracted head, walk clear, wait for the body's solid half, hold.
+  //
+  // The rod cannot be *clipped* by this Echo: `pistonStopUnder` stops a rod under an Echo whose bottom
+  // is above the rod's base, and this one sits below it, so the rod runs its full stroke and its
+  // 32-px body is what blocks the spot. The wait keys on `tetherVisible()` turning false rather than
+  // on a phase, so the frame the overlap begins is the frame the loop stops — deterministic under a
+  // fixed step, and it fails loudly if the body stops being solid.
   const warpBlocked = await page.evaluate(() => {
     const api = window.__echoSkyRun
     const idle = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
