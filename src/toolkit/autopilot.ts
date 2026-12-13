@@ -13,7 +13,7 @@ import type { Assists } from '../game/assists.ts'
 import { CHASER_RANGE, GUST_WING_AMPLITUDE, GUST_WING_H, type Enemy } from '../game/enemies.ts'
 import { pistonBox, pistonDescending, WINDMILL_RADIUS } from '../game/props.ts'
 import { EPS, FRICTION, PLAYER_W, TILE } from '../physics/constants.ts'
-import { isSolid, tileAt } from '../physics/tilemap.ts'
+import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { Camera, logicalViewWidth } from '../render/camera.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { profileMap, requireEchoAnswer, type LevelToolkitProfile } from './level.ts'
@@ -105,6 +105,12 @@ const WALL_LOOKAHEAD = TILE
 const ECHO_Y_SLACK = 6
 /** How far before an altitude placement he must leave the ground, in pixels. */
 const ALTITUDE_LAUNCH_LEAD = 48
+/**
+ * How many rows below his feet still count as "a deck he could step down onto" while riding. Three
+ * is deliberate and load-bearing: a level that keeps a catch floor under the gap has solid ground
+ * six rows down, and a larger bound reads that floor as a deck for the whole crossing.
+ */
+export const RIDE_DECK_LOOKAHEAD_TILES = 3
 
 /** The floor under Pip's leading edge is gone — the bot's jump trigger. */
 function lipMissingAhead(sim: SimState): boolean {
@@ -333,12 +339,12 @@ export interface AutopilotBehaviour {
  * the ride, so an unbounded test would read "the deck is back" for the whole crossing and walk
  * Pip off the 32 px ledge the moment he landed on it.
  */
-function groundWithin(sim: SimState, x: number, y: number, maxTiles: number): boolean {
+export function groundWithin(map: TileMap, x: number, y: number, maxTiles: number): boolean {
   const col = Math.floor(x / TILE)
-  if (col < 0 || col >= sim.map.cols) return false
-  const last = Math.min(sim.map.rows - 1, Math.floor(y / TILE) + maxTiles)
+  if (col < 0 || col >= map.cols) return false
+  const last = Math.min(map.rows - 1, Math.floor(y / TILE) + maxTiles)
   for (let row = Math.max(0, Math.floor(y / TILE)); row <= last; row++) {
-    if (isSolid(tileAt(sim.map, col, row))) return true
+    if (isSolid(tileAt(map, col, row))) return true
   }
   return false
 }
@@ -403,7 +409,7 @@ export function autopilotDecision(
   // behaviour it shipped with.
   if (sim.rules.momentumEcho === true && mill === null && !riding && echoAtY === null) {
     // A deck he could step down onto — not the world floor far below the ride.
-    const overSolid = groundWithin(sim, p.x + PLAYER_W / 2, p.y + p.h, 3)
+    const overSolid = groundWithin(sim.map, p.x + PLAYER_W / 2, p.y + p.h, RIDE_DECK_LOOKAHEAD_TILES)
     // "Riding" includes the frame he lands: `onPlatform` is not yet true on it, and the generic path
     // would read the pit ahead as a missing lip and jump him straight back off the platform.
     const onEcho = p.onPlatform || (p.grounded && !overSolid)
