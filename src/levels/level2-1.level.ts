@@ -84,10 +84,12 @@ export const LEVEL_2_1_SURVIVABLE_BEAT = {
 export const LEVEL_2_1_LOWER_FLOOR_ROW = LOWER_FLOOR_ROW
 
 /**
- * Where the Echo is placed: mid-gap, so the second jump from the Echo reaches the far ledge — the
- * same answer 1-1 uses for its own gap, one shared number so the test and the browser check agree.
+ * Where the Echo is placed: at the gap's near lip, so the momentum Echo is still under Pip when he
+ * leaves the edge and it carries him the rest of the way. A placement further into the gap (col + 6)
+ * clears only while the Echo is static — with the momentum rule on, the Echo slides away from the
+ * landing and the crossing fails, which is what the toolkit measured once it ran the level's rules.
  */
-export const LEVEL_2_1_ECHO_AT_X = (GAP_FIRST_COL + 6) * TILE
+export const LEVEL_2_1_ECHO_AT_X = (GAP_FIRST_COL + 1) * TILE
 
 /** The spot the tile view's thumbnail is framed on: the gap, with both lips and the sky above them. */
 export const LEVEL_2_1_HERO = {

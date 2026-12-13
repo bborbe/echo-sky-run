@@ -9,12 +9,14 @@
  */
 
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { echoPlatforms } from '../echo/echo.ts'
 import type { Assists } from '../game/assists.ts'
 import { CHASER_RANGE, GUST_WING_AMPLITUDE, GUST_WING_H, type Enemy } from '../game/enemies.ts'
 import { pistonBox, pistonDescending, WINDMILL_RADIUS } from '../game/props.ts'
 import { EPS, FRICTION, PLAYER_W, TILE } from '../physics/constants.ts'
 import { isSolid, tileAt } from '../physics/tilemap.ts'
 import { Camera, logicalViewWidth } from '../render/camera.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
 import { profileMap, requireEchoAnswer, type LevelToolkitProfile } from './level.ts'
 
 /** One jump: where it started, the view it started from, and where it came down. */
@@ -51,6 +53,8 @@ export interface AutopilotOptions {
   readonly echoAtX?: number | null
   /** Overrides the profile's placement altitude, in world pixels. */
   readonly echoAtY?: number | null
+  /** Ride the placed Echo rather than jumping off it. */
+  readonly ride?: boolean
   readonly maxFrames?: number
   /** The window the view is measured against. 960×540 is the smallest viewport agents drive. */
   readonly viewport?: { readonly width: number; readonly height: number }
@@ -310,10 +314,27 @@ export interface AutopilotDecision {
  * make the second call place the Echo again.
  */
 export interface AutopilotBehaviour {
+  /**
+   * Ride a placed Echo instead of springing off it: once Pip is standing on one, the autopilot holds
+   * still and lets it carry him. Without this the driver only ever jumps off a platform, so a level
+   * whose answer is "stay on it" reads as unclearable.
+   */
+  readonly ride?: boolean
   /** Whether a Chaser-Bot on Pip's tail makes him place a decoy Echo. */
   readonly decoy?: boolean
   /** Whether a piston on the path makes him wait. Both default to true. */
   readonly waitForPiston?: boolean
+}
+
+/** True when Pip is standing on a placed Echo: the carry the momentum Echo exists for. */
+function onEchoPlatform(sim: SimState): boolean {
+  const p = sim.player
+  if (!p.grounded) return false
+  const feet = p.y + p.h
+  for (const box of echoPlatforms(sim.field)) {
+    if (Math.abs(box.y - feet) <= 1 && p.x + PLAYER_W > box.x && p.x < box.x + box.w) return true
+  }
+  return false
 }
 
 /** How close to the requested altitude Pip must be when the Echo is placed. */
@@ -371,6 +392,11 @@ export function autopilotDecision(
   // A declared spot outranks the decoy: the placement list is the level's answer, and the decoy is a
   // fallback that must not consume a slot.
   const echoReason: 'spot' | 'decoy' | null = wantEcho ? (atSpot ? 'spot' : 'decoy') : null
+  // Riding: standing on a placed Echo, hold still and let it carry him. Every key off, so the Echo's
+  // own per-frame delta is the only thing moving Pip.
+  if (behaviour.ride === true && onEchoPlatform(sim)) {
+    return { right: false, left: false, jump: false, jumpPressed: false, echoPressed: false, echoReason: null, echoUsed }
+  }
   const jump = (mill === null && !riding) || p.vy < 0 || jumpPressed
   return { right, left, jump, jumpPressed, echoPressed: wantEcho, echoReason, echoUsed: echoUsed || wantEcho }
 }
@@ -398,14 +424,18 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
   requireEchoAnswer(profile)
 
   const map = profileMap(profile)
-  const sim = createSim(map, options.assists)
+  const sim = createSim(map, options.assists, simRulesFor(profile.id))
   const viewport = options.viewport ?? TOOLKIT_VIEWPORT
   const maxFrames = options.maxFrames ?? MAX_FRAMES
   const sprint = options.sprint ?? true
   const echoPlacements = resolveEchoPlacements(profile, options, sprint)
   const echoAtY = options.echoAtY !== undefined ? options.echoAtY : (profile.echoAtY ?? null)
   const sprintPlan = options.sprintPlan ?? null
-  const behaviour: AutopilotBehaviour = { decoy: options.decoy, waitForPiston: options.waitForPiston }
+  const behaviour: AutopilotBehaviour = {
+    decoy: options.decoy,
+    waitForPiston: options.waitForPiston,
+    ride: options.ride,
+  }
 
   const camera = new Camera()
   camera.setViewWidth(logicalViewWidth(viewport.width, viewport.height))
