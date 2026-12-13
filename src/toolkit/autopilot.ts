@@ -15,7 +15,6 @@ import { pistonBox, pistonDescending, WINDMILL_RADIUS } from '../game/props.ts'
 import { EPS, FRICTION, PLAYER_W, TILE } from '../physics/constants.ts'
 import { isSolid, tileAt } from '../physics/tilemap.ts'
 import { Camera, logicalViewWidth } from '../render/camera.ts'
-import { echoPlatforms } from '../echo/echo.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { profileMap, requireEchoAnswer, type LevelToolkitProfile } from './level.ts'
 
@@ -328,21 +327,6 @@ export interface AutopilotBehaviour {
 }
 
 /**
- * True when Pip is standing on a placed Echo. The ground test alone cannot answer this on a level
- * that keeps a floor under the Echo — 2-1's no-fail walkway means `overSolid` is true even mid-ride —
- * so the Echo's own boxes are consulted rather than the ground beneath them.
- */
-function onEchoPlatform(sim: SimState): boolean {
-  const p = sim.player
-  if (!p.grounded) return false
-  const feet = p.y + p.h
-  for (const box of echoPlatforms(sim.field)) {
-    if (Math.abs(box.y - feet) <= 1 && p.x + PLAYER_W > box.x && p.x < box.x + box.w) return true
-  }
-  return false
-}
-
-/**
  * True when a solid tile stands within `maxTiles` rows below `y` in the column under `x` — a deck
  * at the Echo's own level, not the floor of the world. The bound is load-bearing: a level that
  * keeps a catch floor under the gap (2-1's no-fail walkway) has solid ground below every point of
@@ -422,10 +406,7 @@ export function autopilotDecision(
     const overSolid = groundWithin(sim, p.x + PLAYER_W / 2, p.y + p.h, 3)
     // "Riding" includes the frame he lands: `onPlatform` is not yet true on it, and the generic path
     // would read the pit ahead as a missing lip and jump him straight back off the platform.
-    // Three signals, because no single one covers every level: the sim's own platform flag, the
-    // Echo's boxes (a level with a floor under the Echo keeps `overSolid` true all the way across),
-    // and the pit test that shipped with the apex model.
-    const onEcho = p.onPlatform || onEchoPlatform(sim) || (p.grounded && !overSolid)
+    const onEcho = p.onPlatform || (p.grounded && !overSolid)
     if (onEcho) {
       const steer = !p.grounded || overSolid
       return { right: steer, left: false, jump: false, jumpPressed: false, echoPressed: false, echoReason: null, echoUsed }
