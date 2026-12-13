@@ -10,6 +10,13 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- test: the rule 2-2's no-fail claim actually rests on — a spent Echo recharges on solid ground.
+  2-2 has no upper floor and no pit, so its geometry cannot trap anyone; what saves a player who
+  parks the Echo wrong is the air charge coming back. The rule had unit tests on
+  `refreshAirCharges`, but nothing saw the wiring: delete the call from `stepSim` and every unit
+  test still passes. This test drives it through `stepSim` and fails when the call is removed,
+  with the airborne half as the negative control.
+
 - fix: 2-1 no longer soft-locks a player who misses the jump, the same defect 2-3 had. Its stair was
   a step under the upper floor's own row, which can never reach it; measured as a player who never
   rose above row 12.9 from the lower walkway. Same fix — the upper floor starts past the stair,
