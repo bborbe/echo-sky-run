@@ -180,6 +180,21 @@ function overlapsAny(box: Box, solids: readonly Box[]): boolean {
 }
 
 /**
+ * The point a world 3 tether is drawn to: the newest live Echo's top centre, or null when no warp is
+ * available. It reads `canWarp`, the same predicate the warp itself reads, so a spot a rod or a door
+ * has moved into draws nothing — the line never offers a warp the rule would refuse (`W5`).
+ */
+export function warpTargetPoint(
+  field: EchoField,
+  map: TileMap,
+  solids: readonly Box[] = [],
+): { x: number; y: number } | null {
+  if (!canWarp(field, map, solids)) return null
+  const target = warpTarget(field)
+  return target === null ? null : { x: target.x + target.w / 2, y: target.y }
+}
+
+/**
  * True when a warp would be accepted: an Echo is alive and its box is still free.
  *
  * A piston, door or one-way tile that has moved into the Echo's box since it was placed refuses the

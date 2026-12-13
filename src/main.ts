@@ -12,7 +12,7 @@ import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { canWarp, echoLifeFor, placeEcho, warpTarget } from './echo/echo.ts'
+import { canWarp, echoLifeFor, placeEcho, warpTargetPoint } from './echo/echo.ts'
 import { applyBaronHit, baronBodyBox, baronDefeated, baronPhase } from './boss/baron.ts'
 import type { BossField } from './boss/field.ts'
 import { createSim, stepSim, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
@@ -822,16 +822,6 @@ function readKeys(): SimInput {
   }
 }
 
-/**
- * The point a world 3 tether is drawn to: the newest live Echo's top centre, or null when no warp is
- * available. Null on every level that does not opt into the warp, so the line costs them nothing.
- */
-function warpTargetPoint(): { x: number; y: number } | null {
-  if (sim.rules.warp !== true || !canWarp(sim.field, sim.map)) return null
-  const target = warpTarget(sim.field)
-  return target === null ? null : { x: target.x + target.w / 2, y: target.y }
-}
-
 /** Go to a screen. Entering a menu plays `ui-open`; going back into the game plays `ui-close`. */
 function show(next: GameScreen): void {
   if (next === screen) return
@@ -1429,7 +1419,8 @@ function frame(now: number): void {
     prevY,
     echoes: sim.field.echoes,
     // The tether's far end: the Echo a warp would take Pip to, or null while none is available.
-    tether: warpTargetPoint(),
+    // It reads the same solids `tetherVisible()` does, so a blocked spot draws no line.
+    tether: sim.rules.warp === true ? warpTargetPoint(sim.field, sim.map, sim.solidBoxes) : null,
     enemies: sim.enemies.enemies,
     mushrooms: sim.powers.mushrooms,
     switches: sim.switches,

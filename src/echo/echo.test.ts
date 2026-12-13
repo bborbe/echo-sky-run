@@ -21,6 +21,7 @@ import {
   tickEchoes,
   WARP_HOLD_F,
   warpTarget,
+  warpTargetPoint,
 } from './echo.ts'
 
 const OPEN = parseLevel([
@@ -284,6 +285,19 @@ describe('warp', () => {
     expect(canWarp(field, OPEN)).toBe(false)
     expect(consumeWarp(field, OPEN, PLAYER_H)).toBeNull()
     expect(field.echoes).toHaveLength(0)
+  })
+
+  it('tether-draws: the point is the newest Echo\'s top centre, and null once a solid blocks it', () => {
+    const field = createEchoField()
+    expect(warpTargetPoint(field, OPEN)).toBeNull()
+
+    placeEcho(field, airborne(32, 20), OPEN)
+    placeEcho(field, airborne(80, 20), OPEN)
+    const newest = field.echoes[field.echoes.length - 1]
+    // The far end is the Echo the warp would take Pip to — its top centre, never the oldest.
+    expect(warpTargetPoint(field, OPEN)).toEqual({ x: newest.x + ECHO_W / 2, y: newest.y })
+    // A rod in that box draws nothing, exactly as it refuses the warp: the line and the rule agree.
+    expect(warpTargetPoint(field, OPEN, [{ x: newest.x, y: newest.y - 8, w: ECHO_W, h: 16 }])).toBeNull()
   })
 
   it('tether-available: the predicate is true only while an Echo is alive and its spot is free', () => {
