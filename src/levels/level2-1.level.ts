@@ -48,11 +48,15 @@ function buildRows(): readonly string[] {
   const grid = blank()
   // The lower floor, edge to edge: the safe catch. It is what makes the gap a retry, not a death.
   fillSolid(grid, 0, COLS - 1, LOWER_FLOOR_ROW, ROWS - 1)
-  // The upper floor, with its one gap.
-  fillSolid(grid, 0, GAP_FIRST_COL - 1, UPPER_FLOOR_ROW, UPPER_FLOOR_ROW)
+  // The upper floor, with its one gap. It starts past the stair: a step built under the floor's own
+  // row can never reach it, which is how this level first trapped a player who missed the jump.
+  fillSolid(grid, STAIR_LAST_COL + 1, GAP_FIRST_COL - 1, UPPER_FLOOR_ROW, UPPER_FLOOR_ROW)
   fillSolid(grid, GAP_LAST_COL + 1, COLS - 1, UPPER_FLOOR_ROW, UPPER_FLOOR_ROW)
-  // The stair back up, at the far left so the lower route cannot shortcut the gap.
-  fillSolid(grid, 0, STAIR_LAST_COL, UPPER_FLOOR_ROW + 1, UPPER_FLOOR_ROW + 1)
+  // The stair back up, at the far left so the lower route cannot shortcut the gap: three one-tile
+  // steps from the lower walkway to the upper floor's own level.
+  fillSolid(grid, 1, STAIR_LAST_COL, UPPER_FLOOR_ROW + 3, UPPER_FLOOR_ROW + 3)
+  fillSolid(grid, 2, STAIR_LAST_COL, UPPER_FLOOR_ROW + 2, UPPER_FLOOR_ROW + 2)
+  fillSolid(grid, 3, STAIR_LAST_COL, UPPER_FLOOR_ROW + 1, UPPER_FLOOR_ROW + 1)
   // Both edges closed full height, so Pip cannot walk out of the world.
   fillSolid(grid, 0, 0, 0, ROWS - 1)
   fillSolid(grid, COLS - 1, COLS - 1, 0, ROWS - 1)

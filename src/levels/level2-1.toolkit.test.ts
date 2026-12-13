@@ -10,7 +10,9 @@
 
 import { describe, expect, it } from 'vitest'
 import { LEVEL_2_1_ECHO_AT_X, LEVEL_2_1_GAP, LEVEL_2_1_ROWS, LEVEL_2_1_SURVIVABLE_BEAT } from './level2-1.level.ts'
-import { runAutopilot } from '../toolkit/autopilot.ts'
+import { createSim, stepSim } from '../game/sim.ts'
+import { TILE } from '../physics/constants.ts'
+import { autopilotDecision, runAutopilot } from '../toolkit/autopilot.ts'
 import { checkpointReport } from '../toolkit/checkpoints.ts'
 import { beatsFor, floorTop, profileMap, type LevelToolkitProfile } from '../toolkit/level.ts'
 import { sweepNoEcho } from '../toolkit/no-echo.ts'
@@ -62,4 +64,34 @@ describe('level 2-1 passes the level toolkit', () => {
     expect(report.passes, JSON.stringify(report)).toBe(true)
     for (const gap of report.gaps) expect(gap.seconds).toBeLessThanOrEqual(45)
   })
+
+  it('lets a player who missed the jump walk back and retry — no soft lock', () => {
+    // The same failure as 2-3's: a missed jump leaves the player on the lower walkway with no
+    // Echo left. A step built under the upper floor's own row can never reach it, and measured
+    // as a player who never rose above row 12.9.
+    const sim = createSim(MAP, undefined, { momentumEcho: true })
+    sim.player.x = 1 * TILE
+    sim.player.y = 14 * TILE - sim.player.h
+    sim.player.vx = 0
+    sim.player.vy = 0
+    sim.player.grounded = true
+    sim.field.airCharges = 0
+    sim.field.echoes.length = 0
+
+    let minFeet = sim.player.y + sim.player.h
+    for (let frame = 0; frame < 2000; frame++) {
+      const d = autopilotDecision(sim, null, true, {}, null)
+      stepSim(sim, {
+        left: d.left,
+        right: d.right,
+        jump: d.jump,
+        jumpPressed: d.jumpPressed,
+        echoPressed: false,
+        sprint: true,
+      })
+      minFeet = Math.min(minFeet, sim.player.y + sim.player.h)
+    }
+    // The upper floor's top row is the bar: reaching it means he is back on the route.
+    expect(minFeet).toBeLessThanOrEqual(11 * TILE)
+  }, 60_000)
 })

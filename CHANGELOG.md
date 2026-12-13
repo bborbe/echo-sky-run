@@ -10,6 +10,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: 2-1 no longer soft-locks a player who misses the jump, the same defect 2-3 had. Its stair was
+  a step under the upper floor's own row, which can never reach it; measured as a player who never
+  rose above row 12.9 from the lower walkway. Same fix — the upper floor starts past the stair,
+  three one-tile steps to its level — and the same missed-attempt test, which fails on the old
+  geometry.
+
 - fix: 2-3 no longer soft-locks a player who misses the ride. Its "stair back up" was a step built
   under the upper floor's own row, which can never reach it — measured as a player who never rose
   above row 13 from the lower walkway. The upper floor now starts past the stair, with three
