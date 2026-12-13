@@ -12,6 +12,14 @@ import {
   type LevelEntry,
 } from './catalogue.ts'
 import { TILE } from '../physics/constants.ts'
+
+// The same eager glob `catalogue.ts` uses, evaluated fresh in this file. Its expansion is part of
+// the module's transform output and Vite caches it by file content, so a newly added level module
+// is invisible to `catalogue.ts` until that file's text changes — and `simRulesFor` then returns
+// `{}`, which reads exactly like a broken level rather than a stale catalogue.
+const LEVEL_MODULES = import.meta.glob<{ readonly LEVEL_META: { readonly id: string } }>('./*.level.ts', {
+  eager: true,
+})
 import { parseLevel } from '../physics/tilemap.ts'
 
 /** Three levels over two sets — the two-entry shape the task's criterion asks for, plus a second set. */
@@ -173,5 +181,11 @@ describe('the level catalogue', () => {
     expect(hint).toContain('plate')
     // 1-1 declares none, so its sign keeps the shared platform hint.
     expect(findLevel('1-1')?.hint).toBeUndefined()
+  })
+
+  it('holds every level module in the folder, not a stale glob expansion', () => {
+    const onDisk = Object.values(LEVEL_MODULES).map((module) => module.LEVEL_META.id)
+    const inCatalogue = LEVEL_CATALOGUE.map((level) => level.id)
+    expect(onDisk.sort()).toEqual(inCatalogue.slice().sort())
   })
 })

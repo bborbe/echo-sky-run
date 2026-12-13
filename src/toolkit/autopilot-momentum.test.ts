@@ -34,7 +34,10 @@ describe('the toolkit autopilot on a momentum level', () => {
   it('cannot clear it with the momentum rule off', () => {
     // The negative control: without the rule the Echo is a static platform, so the same placements
     // leave every gap uncrossable. A pass here would mean the run was never using the ride at all.
-    const run = runAutopilot(PROFILE, { maxFrames: 8000 })
+    // The rule is stated explicitly as OFF: `runAutopilot` now defaults to the level's own declared
+    // rules (`simRulesFor(profile.id)`), and 2-S declares the momentum Echo, so an omitted `rules`
+    // means "on" here. Passing `{}` is what keeps this the negative control it claims to be.
+    const run = runAutopilot(PROFILE, { maxFrames: 8000, rules: {} })
     expect(run.won).toBe(false)
   })
 })

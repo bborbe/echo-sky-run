@@ -13,8 +13,9 @@ import type { Assists } from '../game/assists.ts'
 import { CHASER_RANGE, GUST_WING_AMPLITUDE, GUST_WING_H, type Enemy } from '../game/enemies.ts'
 import { pistonBox, pistonDescending, WINDMILL_RADIUS } from '../game/props.ts'
 import { EPS, FRICTION, PLAYER_W, TILE } from '../physics/constants.ts'
-import { isSolid, tileAt } from '../physics/tilemap.ts'
+import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { Camera, logicalViewWidth } from '../render/camera.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
 import { profileMap, requireEchoAnswer, type LevelToolkitProfile } from './level.ts'
 
 /** One jump: where it started, the view it started from, and where it came down. */
@@ -85,6 +86,11 @@ export interface AutopilotOptions {
   readonly record?: SimInput[]
   /** The sim rules the level declares — `momentumEcho` in particular. Absent runs the shipped defaults. */
   readonly rules?: SimRules
+  /**
+   * The altitude the Echo must be placed at, in world pixels. A level whose answer is a parked Echo —
+   * 2-2's wall stop — names it; every other level leaves it unset and placement is unchanged.
+   */
+  readonly echoAtY?: number | null
 }
 
 /** The viewport the toolkit rates at, and the worst case: a smaller window shows less of the level. */
@@ -95,6 +101,16 @@ const MAX_FRAMES = 3000
 const ENEMY_LOOKAHEAD = 40
 /** How far ahead of the leading edge a solid tile counts as a wall or ledge to climb. */
 const WALL_LOOKAHEAD = TILE
+/** How close to the requested altitude Pip must be when the Echo is placed. */
+const ECHO_Y_SLACK = 6
+/** How far before an altitude placement he must leave the ground, in pixels. */
+const ALTITUDE_LAUNCH_LEAD = 48
+/**
+ * How many rows below his feet still count as "a deck he could step down onto" while riding. Three
+ * is deliberate and load-bearing: a level that keeps a catch floor under the gap has solid ground
+ * six rows down, and a larger bound reads that floor as a deck for the whole crossing.
+ */
+export const RIDE_DECK_LOOKAHEAD_TILES = 3
 
 /** The floor under Pip's leading edge is gone — the bot's jump trigger. */
 function lipMissingAhead(sim: SimState): boolean {
@@ -316,12 +332,19 @@ export interface AutopilotBehaviour {
   readonly waitForPiston?: boolean
 }
 
-/** True when a solid tile stands anywhere below `y` in the column under `x` — a deck, not a pit. */
-function groundBelow(sim: SimState, x: number, y: number): boolean {
+/**
+ * True when a solid tile stands within `maxTiles` rows below `y` in the column under `x` — a deck
+ * at the Echo's own level, not the floor of the world. The bound is load-bearing: a level that
+ * keeps a catch floor under the gap (2-1's no-fail walkway) has solid ground below every point of
+ * the ride, so an unbounded test would read "the deck is back" for the whole crossing and walk
+ * Pip off the 32 px ledge the moment he landed on it.
+ */
+export function groundWithin(map: TileMap, x: number, y: number, maxTiles: number): boolean {
   const col = Math.floor(x / TILE)
-  if (col < 0 || col >= sim.map.cols) return false
-  for (let row = Math.max(0, Math.floor(y / TILE)); row < sim.map.rows; row++) {
-    if (isSolid(tileAt(sim.map, col, row))) return true
+  if (col < 0 || col >= map.cols) return false
+  const last = Math.min(map.rows - 1, Math.floor(y / TILE) + maxTiles)
+  for (let row = Math.max(0, Math.floor(y / TILE)); row <= last; row++) {
+    if (isSolid(tileAt(map, col, row))) return true
   }
   return false
 }
@@ -331,6 +354,7 @@ export function autopilotDecision(
   echoAtX: number | null,
   echoUsed: boolean,
   behaviour: AutopilotBehaviour = {},
+  echoAtY: number | null = null,
 ): AutopilotDecision {
   const p = sim.player
   const decoyAllowed = behaviour.decoy ?? true
@@ -351,7 +375,12 @@ export function autopilotDecision(
   const above = windmillAbove(sim)
   const dismount = riding && above !== null && p.y + p.h <= above.hubY - WINDMILL_RADIUS + DISMOUNT_SLACK
   const routeJump = mill === null && !riding && (lipMissingAhead(sim) || wallAhead(sim) || enemyAhead(sim))
-  const jumpPressed = !waiting && p.grounded && (routeJump || hop || dismount)
+  // ...and he has to be in the air for it, so he leaves the ground far enough ahead to be at that
+  // height when he crosses the spot. Without this the placement never happens: the Echo is only
+  // pressed mid-air, and a grounded run reaches the spot on the floor.
+  const launchForAltitude =
+    echoAtY !== null && echoAtX !== null && p.grounded && p.x < echoAtX && echoAtX - p.x <= ALTITUDE_LAUNCH_LEAD
+  const jumpPressed = !waiting && p.grounded && (routeJump || hop || dismount || launchForAltitude)
   const right = !waiting && !riding && (mill === null || (p.grounded && offSpot < -BOARDING_SLACK))
   const left = mill !== null && p.grounded && offSpot > BOARDING_SLACK
   // The Echo is placed mid-air. Either the profile says where, or a Chaser-Bot is on Pip's tail and
@@ -360,7 +389,11 @@ export function autopilotDecision(
   // the wheel's crest — a dismount does, a boarding hop (even a sprint hop) does not.
   const atApexOverCrest =
     above !== null && !p.grounded && p.vy >= 0 && p.y + p.h <= above.hubY - WINDMILL_RADIUS
-  const atSpot = echoAtX !== null && p.x >= echoAtX && mill === null && (above === null || atApexOverCrest)
+  // An altitude placement adds one condition: the Echo is only placed once Pip is at the height the
+  // level asked for, which is what makes a wall-stop park where the level needs it.
+  const atHeight = echoAtY === null || Math.abs(p.y - echoAtY) <= ECHO_Y_SLACK
+  const atSpot =
+    echoAtX !== null && p.x >= echoAtX && mill === null && (above === null || atApexOverCrest) && atHeight
   const decoy = decoyAllowed && chaserBehind(sim)
   const wantEcho = !echoUsed && !p.grounded && sim.field.airCharges > 0 && (atSpot || decoy)
   // A declared spot outranks the decoy: the placement list is the level's answer, and the decoy is a
@@ -370,8 +403,13 @@ export function autopilotDecision(
   // static Echo's. Placing at the TOP of the arc puts the platform where he lands on it; while he is
   // on it the key is released, because holding it walks him off the 32 px ledge; and where the ground
   // resumes he holds the key again to step off onto the deck.
-  if (sim.rules.momentumEcho === true && mill === null && !riding) {
-    const overSolid = groundBelow(sim, p.x + PLAYER_W / 2, p.y + p.h)
+  // An altitude placement is a different model from the ride: the Echo is parked at a height the
+  // level names, then used as a platform, so it takes the ordinary path below. Every level that
+  // names no altitude — every Drift Relay beat, every set-piece room — keeps the apex-and-ride
+  // behaviour it shipped with.
+  if (sim.rules.momentumEcho === true && mill === null && !riding && echoAtY === null) {
+    // A deck he could step down onto — not the world floor far below the ride.
+    const overSolid = groundWithin(sim.map, p.x + PLAYER_W / 2, p.y + p.h, RIDE_DECK_LOOKAHEAD_TILES)
     // "Riding" includes the frame he lands: `onPlatform` is not yet true on it, and the generic path
     // would read the pit ahead as a missing lip and jump him straight back off the platform.
     const onEcho = p.onPlatform || (p.grounded && !overSolid)
@@ -380,8 +418,14 @@ export function autopilotDecision(
       return { right: steer, left: false, jump: false, jumpPressed: false, echoPressed: false, echoReason: null, echoUsed }
     }
     if (!p.grounded) {
-      const atApex = echoAtX !== null && p.x >= echoAtX && p.vy >= 0
-      const place = !echoUsed && atApex && sim.field.airCharges > 0
+      // Two placement rules meet here. Without an altitude the Echo goes at the top of the arc, which
+      // puts the platform where he lands on it. With one the height *is* the gate: 2-2's wall stop
+      // needs the Echo at the ledge's own height, which is not where the arc peaks — so `echoAtY`
+      // replaces the apex test rather than adding to it, and a level that names no altitude keeps
+      // master's apex behaviour exactly.
+      const pastSpot = echoAtX !== null && p.x >= echoAtX
+      const atSpot = pastSpot && (echoAtY !== null ? atHeight : p.vy >= 0)
+      const place = !echoUsed && atSpot && sim.field.airCharges > 0
       return { right: !waiting, left: false, jump: false, jumpPressed: false, echoPressed: place, echoReason: place ? 'spot' : null, echoUsed: echoUsed || place }
     }
   }
@@ -413,11 +457,15 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
   requireEchoAnswer(profile)
 
   const map = profileMap(profile)
-  const sim = createSim(map, options.assists, options.rules)
+  // The level's own rules, not the shipped defaults: a level that declares `echoMomentum` must be
+  // measured with the momentum Echo on, or the toolkit validates a static Echo the game never runs.
+  // `options.rules` still wins, so a caller that names its rules is unchanged.
+  const sim = createSim(map, options.assists, options.rules ?? simRulesFor(profile.id))
   const viewport = options.viewport ?? TOOLKIT_VIEWPORT
   const maxFrames = options.maxFrames ?? MAX_FRAMES
   const sprint = options.sprint ?? true
   const echoPlacements = resolveEchoPlacements(profile, options, sprint)
+  const echoAtY = options.echoAtY !== undefined ? options.echoAtY : (profile.echoAtY ?? null)
   const sprintPlan = options.sprintPlan ?? null
   const behaviour: AutopilotBehaviour = { decoy: options.decoy, waitForPiston: options.waitForPiston }
 
@@ -450,7 +498,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
     camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, p.grounded)
 
     const nextEchoAtX = placementIndex < echoPlacements.length ? echoPlacements[placementIndex] : null
-    const decision = autopilotDecision(sim, nextEchoAtX, echoUsed, behaviour)
+    const decision = autopilotDecision(sim, nextEchoAtX, echoUsed, behaviour, echoAtY)
     const jumpPressed = decision.jumpPressed
     const wantEcho = decision.echoPressed
     if (decision.echoReason === 'spot' && nextEchoAtX !== null) {

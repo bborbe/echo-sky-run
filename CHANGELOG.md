@@ -8,6 +8,42 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- test: a parked momentum Echo holds an Echo switch. The Echo does not vanish at a wall — it parks
+  there, and a parked Echo presses a plate exactly as a placed one does, which is what lets a
+  single level combine the ride with a switch without a second placement model. Measured on 2-2's
+  geometry (the shipped level that already parks one) rather than on an invented fixture.
+
+- test: the rule 2-2's no-fail claim actually rests on — a spent Echo recharges on solid ground.
+  2-2 has no upper floor and no pit, so its geometry cannot trap anyone; what saves a player who
+  parks the Echo wrong is the air charge coming back. The rule had unit tests on
+  `refreshAirCharges`, but nothing saw the wiring: delete the call from `stepSim` and every unit
+  test still passes. This test drives it through `stepSim` and fails when the call is removed,
+  with the airborne half as the negative control.
+
+- fix: 2-1 no longer soft-locks a player who misses the jump, the same defect 2-3 had. Its stair was
+  a step under the upper floor's own row, which can never reach it; measured as a player who never
+  rose above row 12.9 from the lower walkway. Same fix — the upper floor starts past the stair,
+  three one-tile steps to its level — and the same missed-attempt test, which fails on the old
+  geometry.
+
+- fix: 2-3 no longer soft-locks a player who misses the ride. Its "stair back up" was a step built
+  under the upper floor's own row, which can never reach it — measured as a player who never rose
+  above row 13 from the lower walkway. The upper floor now starts past the stair, with three
+  one-tile steps from the walkway to its level. A test drives the missed-ride case and fails on
+  the old geometry. Also adds a catalogue guard: every `*.level.ts` on disk must appear in
+  `LEVEL_CATALOGUE`, which catches the stale-glob expansion that made a new level run without
+  its own sim rules.
+
+- feat: world 2's third level, 2-3 "CARRIER", the momentum Echo's **carry** use. The Echo is a vehicle here, not a platform to spring from: the gap is 33 tiles, wider than any jump-off reaches, and the only way across is to land on the placed Echo and let it carry Pip the whole way. No hazard, no lethal pit, a lower walkway under the gap — the room cannot kill. It rides the generic momentum block with no opt-in, which is what the 2-1 reconciliation made possible. Verified: `src/levels` + `src/toolkit` green, full suite 162 files / 1403 tests, `tsc` 0.
+
+- fix: the level toolkit now runs each level's own simulation rules, so a world 2 level is exercised with the momentum Echo switched on instead of against a static one. `runAutopilot` and the checkpoint route both build their sim through `options.rules ?? simRulesFor(profile.id)` — the same read `main.ts` uses — so a level that declares `echoMomentum` is measured with the rule it ships, and a caller that names its rules (the 2-S / 2-B profiles) is unchanged. Measured effect: every world 2 level had been passing against an Echo that never moved. `echoAtY` is folded into the momentum ride block as an altitude that **replaces** the apex test rather than adding to it, so a level that names no altitude keeps the apex behaviour exactly. World 1 levels declare no rules, so every golden replay and toolkit test is unchanged.
+
+- feat: 2-2 "WALL STOP", the momentum Echo's wall-stop use, and the toolkit hook it needs. `LevelToolkitProfile` gains `echoAtY` and `AutopilotOptions` an override for it: the Echo is only placed once Pip is at the requested altitude, and the autopilot leaves the ground far enough ahead to be there when it crosses `echoAtX` — without that the placement never happens, because the Echo is only pressed mid-air. That makes the height-based use expressible: the level's ledge sits five tiles up, past a sprint jump's apex, and an Echo parked against its side wall at three tiles is the only way onto it. Both are opt-in: a profile with no `echoAtY` behaves exactly as before, so every world 1 golden replay and toolkit test is unchanged.
+
+- feat: world 2's first level, 2-1 "MOMENTUM HALL", and the toolkit support it needs. The level is a no-fail momentum-Echo teach room: one 13-tile gap in the upper floor, wider than a sprint jump, with a lower walkway under the whole level so a missed jump costs a walk back rather than a life, and a stair at the far left so the lower route cannot shortcut the gap. `LevelToolkitProfile` gains `survivableBeats`, and `beatsFor(profile)` returns the lethal pits `echoBeats` finds plus any beat a level declares — a wide drop with a floor under it, which static geometry cannot tell from a walkable dip. `sweepNoEcho` gains an optional `atTopPx` so a clear means standing at the far lip's own level, not walking along the tier below it. Both are additive: a profile that declares nothing and passes no `atTopPx` behaves exactly as before, which is why every world 1 golden replay and toolkit test is unchanged.
+
 ## v0.19.0
 
 - feat: a 100 % save unlocks the bonus world. The save records secret exits per level (`SAVE_VERSION` 4 → 5, with a migration that keeps every v4 field); the map's header reads each world's `n/m` for Relic Coins and secret exits, and a node whose level places a secret switch carries `✦` once found and `✧` while hidden. The bonus-world gate is every secret exit across every world, with the denominator derived from the catalogue's own `LevelMeta.set` grouping so a new world needs no edit. Relic Coins are shown but not gated yet — nothing can collect them until the Relic Coins task ships, and a gate on a resource that cannot be collected could never open.

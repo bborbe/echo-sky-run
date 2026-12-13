@@ -24,6 +24,7 @@ import { PLAYER_W, TILE, WALK_MAX } from '../physics/constants.ts'
 import { CHECKPOINT, findTile, findTiles, GOAL, SPAWN, type TileMap } from '../physics/tilemap.ts'
 import { autopilotDecision, resolveEchoPlacements } from './autopilot.ts'
 import { profileMap, requireEchoAnswer, type LevelToolkitProfile } from './level.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
 
 /** The guide's gate: no stretch of play longer than this between respawn points. */
 export const CHECKPOINT_GAP_MAX_S = 45
@@ -104,7 +105,7 @@ interface Route {
  */
 function route(profile: LevelToolkitProfile, cols: readonly number[]): Route {
   requireEchoAnswer(profile)
-  const sim = createSim(profileMap(profile))
+  const sim = createSim(profileMap(profile), undefined, simRulesFor(profile.id))
   const distanceAtCol: number[] = []
   let next = 0
   let cumulative = 0

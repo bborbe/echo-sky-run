@@ -58,7 +58,7 @@ const TIERS: readonly PowerTier[] = ['small', 'super']
 const MAX_FLIGHT_F = 200
 
 /** Run one launch forward and report whether it reaches the far side of the pit. */
-function crosses(map: TileMap, launch: LaunchState, farLeft: number): boolean {
+function crosses(map: TileMap, launch: LaunchState, farLeft: number, atTopPx?: number): boolean {
   const player = createPlayer(launch.x, launch.y, tierHeight(launch.tier))
   player.vx = launch.vx
   // A sprint launch needs a full meter, or `stepPlayer` clamps the speed back down to a run.
@@ -71,7 +71,13 @@ function crosses(map: TileMap, launch: LaunchState, farLeft: number): boolean {
     stepPlayer(player, input, map)
     if (player.y > map.rows * TILE) return false
     // Standing on solid ground past the pit's far lip: the pit has been crossed.
-    if (player.grounded && player.x + PLAYER_W > farLeft) return true
+    if (player.grounded && player.x + PLAYER_W > farLeft) {
+      // A survivable beat has a floor *under* the gap, so "past the far lip" is not enough: a player
+      // who fell in and walked along the lower tier would count as a clear. `atTopPx` names the far
+      // lip's own level, and only standing at it counts.
+      if (atTopPx === undefined) return true
+      return player.y + tierHeight(launch.tier) <= atTopPx + 1
+    }
   }
   return false
 }
@@ -81,7 +87,12 @@ function crosses(map: TileMap, launch: LaunchState, farLeft: number): boolean {
  * a launch further from the far lip than a sprint jump carries cannot reach it, so nothing beyond
  * that radius can be a bypass.
  */
-export function sweepNoEcho(map: TileMap, pit: Pit, reachPx: number = maxJumpReach()): BypassSweep {
+export function sweepNoEcho(
+  map: TileMap,
+  pit: Pit,
+  reachPx: number = maxJumpReach(),
+  atTopPx?: number,
+): BypassSweep {
   const nearCol = pit.firstCol - 1
   const lipX = (nearCol + 1) * TILE
   const farLeft = (pit.lastCol + 1) * TILE
@@ -98,14 +109,14 @@ export function sweepNoEcho(map: TileMap, pit: Pit, reachPx: number = maxJumpRea
         for (const vy of LAUNCH_VELOCITIES) {
           attempts += 1
           const launch: LaunchState = { kind: 'ground', x, y: top - h, vx, vy, tier }
-          if (crosses(map, launch, farLeft)) clears.push(launch)
+          if (crosses(map, launch, farLeft, atTopPx)) clears.push(launch)
         }
         // A bounce needs horizontal speed to be worth simulating; standing still gains nothing.
         if (vx === 0) continue
         for (const up of BOUNCE_HEIGHTS) {
           attempts += 1
           const launch: LaunchState = { kind: 'bounce', x, y: top - h - up, vx, vy: -STOMP_BOUNCE, tier }
-          if (crosses(map, launch, farLeft)) clears.push(launch)
+          if (crosses(map, launch, farLeft, atTopPx)) clears.push(launch)
         }
       }
     }

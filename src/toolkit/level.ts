@@ -63,6 +63,24 @@ export interface LevelToolkitProfile {
    * reported against the section it happened in rather than only against the level's final frame.
    */
   readonly sectionBounds?: readonly number[]
+  /**
+   * Beats the level declares that `echoBeats` cannot derive: a wide drop with a **floor under it**, so
+   * a missed jump costs a retry rather than a life. A no-fail teach room needs exactly that shape — it
+   * must still need the Echo, and it must not be able to kill — but the same geometry is a walkable
+   * dip in a level that routes around it, so it cannot be detected, only declared. Absent (the default)
+   * means `beatsFor` returns `echoBeats` alone, which is why no existing level changes.
+   */
+  readonly survivableBeats?: readonly Pit[]
+  /**
+   * The altitude the declared placement must be made at, in world pixels — Pip's top edge when the Echo
+   * is placed. Absent means "wherever Pip is when he crosses `echoAtX`", which is what every level so
+   * far wants.
+   *
+   * It exists because the Echo's other uses are height-based: a wall-stop parks the Echo against a wall
+   * at the height it was placed at, so a level that needs a platform part-way up has to say *where*, not
+   * only *when*. The autopilot jumps early enough to be at that height when it crosses `echoAtX`.
+   */
+  readonly echoAtY?: number | null
 }
 
 /** Pip's hitbox height for a power tier. */
@@ -140,10 +158,32 @@ export function maxJumpReach(): number {
   return best
 }
 
-/** The pits wider than a sprint jump: the gaps only a mid-air Echo can cross. */
+/**
+ * The pits wider than a sprint jump: the gaps only a mid-air Echo can cross.
+ *
+ * This stays **lethal-pit only**. A survivable gap — a wide drop with a floor under it — is declared
+ * by the level itself (see `beatsFor`), because static geometry cannot tell one from a walkable dip in
+ * the path: both are a run of columns whose floor is lower than the spawn's. Measured on 1-2, whose
+ * speed trough at columns 148–159 is exactly that shape (192 px wide, floor four rows down, walled at
+ * both ends), any geometry heuristic flags it and changes a world 1 level's beat set.
+ */
 export function echoBeats(map: TileMap): Pit[] {
   const reach = maxJumpReach()
   return findPits(map).filter((pit) => pit.widthPx > reach)
+}
+
+/**
+ * Every beat a level must answer, for the level's own profile: the lethal pits `echoBeats` finds,
+ * then any survivable beat the level **declares**.
+ *
+ * A survivable beat is a wide drop with a floor under it — the shape a no-fail teach room needs, where
+ * a missed jump costs a retry instead of a life. It cannot be derived: the same geometry is a walkable
+ * dip in a level that routes around it. So the level names it, and the toolkit trusts the name. A
+ * profile that declares none gets exactly `echoBeats`, which is why no world 1 level changes.
+ */
+export function beatsFor(profile: LevelToolkitProfile): Pit[] {
+  const declared = profile.survivableBeats ?? []
+  return [...echoBeats(profileMap(profile)), ...declared]
 }
 
 /** The level's map, parsed once. */
@@ -157,7 +197,7 @@ export function profileMap(profile: LevelToolkitProfile): TileMap {
  * a reason that is the profile's fault, not the level's.
  */
 export function requireEchoAnswer(profile: LevelToolkitProfile): void {
-  if (echoBeats(profileMap(profile)).length === 0) return
+  if (beatsFor(profile).length === 0) return
   const placements = profile.echoPlacements
   const hasPlacements =
     placements !== undefined && (placements.sprint.length > 0 || placements.noSprint.length > 0)
