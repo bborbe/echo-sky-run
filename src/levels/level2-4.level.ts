@@ -61,6 +61,9 @@ function buildRows(): readonly string[] {
   grid[WALK_ROW][GOAL_COL] = 'F'
   grid[WALK_ROW][BOT_COL] = 'r'
   grid[PLATE_ROW][PLATE_COL] = 's'
+  // A ceiling over the plate: without it Pip jumps to row 6.9 and presses the plate himself
+  // (measured at frame 227), so the switch is not Echo-only and the static-Echo run clears.
+  fillSolid(grid, PLATE_COL - 1, PLATE_COL + 1, 5, 5)
   grid[DOOR_ROW][DOOR_COL] = 'D'
   // A ceiling over the door: a 3-tile door alone is cleared by a sprint jump.
   fillSolid(grid, DOOR_COL, DOOR_COL, 0, DOOR_ROW - DOOR_TILES_H)
