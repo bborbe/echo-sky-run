@@ -507,7 +507,9 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
       // A profile with a next slot keeps the Echo available for it; the last slot latches the run,
       // exactly as a single-placement profile always did.
       echoUsed = placementIndex >= echoPlacements.length
-    } else {
+    } else if (decision.echoReason !== 'decoy') {
+      // A decoy is a fallback, not the level's answer: latching the run on it would leave a
+      // level that needs both a decoy and a spot placement unable to ever place at the spot.
       echoUsed = decision.echoUsed
     }
 
