@@ -54,6 +54,9 @@ function buildRows(): readonly string[] {
   fillSolid(grid, 0, COLS - 1, FLOOR_ROW, ROWS - 1)
   // The pillar hangs above the walk — Pip passes under it, the Echo does not.
   fillSolid(grid, PILLAR_COL, PILLAR_COL, PILLAR_TOP_ROW, PILLAR_BOTTOM_ROW)
+  // A roof across the whole level: without it the player can climb above the door's own ceiling
+  // and walk over the top of the level (measured: py = -1.1 at col 50).
+  fillSolid(grid, 0, COLS - 1, 0, 0)
   // Both edges closed full height.
   fillSolid(grid, 0, 0, 0, ROWS - 1)
   fillSolid(grid, COLS - 1, COLS - 1, 0, ROWS - 1)
