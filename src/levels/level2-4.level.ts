@@ -63,6 +63,7 @@ function buildRows(): readonly string[] {
   grid[WALK_ROW][SPAWN_COL] = 'S'
   grid[WALK_ROW][GOAL_COL] = 'F'
   grid[WALK_ROW][BOT_COL] = 'r'
+  grid[WALK_ROW][12] = 'p'
   grid[PLATE_ROW][PLATE_COL] = 's'
   // A ceiling over the plate: without it Pip jumps to row 6.9 and presses the plate himself
   // (measured at frame 227), so the switch is not Echo-only and the static-Echo run clears.
@@ -91,7 +92,9 @@ export const LEVEL_META = {
   id: '2-4',
   name: 'THE COMBINATION',
   set: 'WORLD 2',
-  role: 'exam',
+  // 'twist', not 'exam': isLastLevelOfWorld returns the first exam of the set, and the boss arena
+  // 2-B is World 2's finish — a second exam would displace it.
+  role: 'twist',
   hero: { x: ((PILLAR_COL + DOOR_COL) / 2) * TILE, y: WALK_ROW * TILE },
   echoMomentum: true,
 } as const
