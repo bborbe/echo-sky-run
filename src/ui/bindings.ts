@@ -45,6 +45,21 @@ export function actionForCode(bindings: Bindings, code: string): Action | null {
   return null
 }
 
+/** What a key code is called on its keycap, in the overlay font's own characters. */
+export function keyName(code: string): string {
+  const named: Readonly<Record<string, string>> = {
+    Space: 'SPACE',
+    ShiftLeft: 'SHIFT',
+    ShiftRight: 'SHIFT',
+    ArrowLeft: '<',
+    ArrowRight: '>',
+    ArrowUp: 'UP',
+    ArrowDown: 'DOWN',
+    Escape: 'ESC',
+  }
+  return named[code] ?? code.replace(/^(Key|Digit|Numpad)/, '').toUpperCase()
+}
+
 /** Every bound code, for the handler's "is this a game key" gate. */
 export function allCodes(bindings: Bindings): ReadonlySet<string> {
   const codes = new Set<string>()

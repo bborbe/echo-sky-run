@@ -8,6 +8,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the Windmill Meadows art kit, World 1's shared look, opted into per level with `artKit` in `LEVEL_META`. It brings continuous grass-and-terracotta terrain, mill-stone regions, a painted horizon (a great mill with turning sails, chalk arches, a hilltop water tower, morning light) and placed decoration (poppies, buttercups, fences, pinwheels, a chalk arcade). The room `?level=test-meadow` shows it. Levels that declare no kit are unchanged.
+
+- feat: First Flight, the candidate for the rebuilt level 1-1, as the test room `?level=test-1-1`: a there-and-back level in the Windmill Meadows look. In a kit level the windmill prop is now the red-sailed mill itself, painted at full size on the prop's own angle with its four treads as dark-edged planks, and the sign is a painted board that shows the live Echo key (keyboard binding or pad button) beside the double it leaves. The kit also gains aqueduct arches, a horizon a tall level can slide and sink, and calmer earth. Levels without the kit are unchanged.
+
 ## v0.20.0
 
 - feat: world 3's warp — holding the Echo key returns Pip to the newest live Echo and consumes it, with zero arrival velocity, a visible tether while a warp is available, and a refusal that says why (`NO ROOM` when a rod or a door has moved into the Echo's box, `JUMP THEN C` when no Echo is alive). The rule is `canWarp`/`consumeWarp` in `src/echo/echo.ts`, resolved in the sim's input phase against the frame's tile **and dynamic solids**, so a piston that has risen into the Echo refuses the warp exactly as a wall does; `warpTargetPoint` reads the same predicate, so the drawn tether and the rule cannot disagree. `WARP_HOLD_F` (12 f) separates a tap (place) from a hold (warp). Six unit tests, the momentum-Echo interaction, a renderer test that the drawn line runs from Pip's chest to the newest Echo's top centre, and nine browser assertions in `scripts/e2e.mjs` — including the blocked-spot refusal. The `test-warp` room loads at `?level=test-warp` in the production build for play gate 1. Worlds 1 and 2 are untouched: no level declares `warp: true`, and world 1's golden replays stay frame-exact.

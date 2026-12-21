@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { missingGlyphs } from '../render/art/font.ts'
 import {
   actionForCode,
   ACTIONS,
@@ -7,6 +8,7 @@ import {
   bindingsEqual,
   DEFAULT_BINDINGS,
   isHeld,
+  keyName,
   nextAction,
   rebind,
   sanitizeBindings,
@@ -104,5 +106,12 @@ describe('sanitizing stored bindings', () => {
     expect(codes.has('Space')).toBe(true)
     expect(codes.has('KeyC')).toBe(true)
     expect(codes.has('KeyQ')).toBe(false)
+  })
+
+  it('names a key the way its keycap does, in characters the overlay font can draw', () => {
+    expect(keyName('KeyC')).toBe('C')
+    expect(keyName('Digit4')).toBe('4')
+    expect(keyName('Space')).toBe('SPACE')
+    for (const codes of Object.values(DEFAULT_BINDINGS)) for (const code of codes) expect(missingGlyphs(keyName(code))).toEqual([])
   })
 })

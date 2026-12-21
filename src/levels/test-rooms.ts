@@ -20,7 +20,11 @@
  * `test-momentum-echo` is the world 2 momentum Echo's: the four rules (placement speed kept, the wall
  * stop, the carry, a short run to the goal) on one wide corridor, loaded for the goal's play gate 1.
  * It is the one room that declares `echoMomentum`, which `simRulesFor` reads into the sim.
+ * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
+ * `test-1-1` is the candidate for the rebuilt level 1-1: the kit on a whole level, there and back.
  */
+import type { ArtKit } from './art-kit.ts'
+
 export const TEST_ROOM_PREFIX = 'test-'
 
 interface TestRoomModule {
@@ -29,6 +33,7 @@ interface TestRoomModule {
     readonly name: string
     readonly echoMomentum?: boolean
     readonly warp?: boolean
+    readonly artKit?: ArtKit
   }
   readonly LEVEL_ROWS: readonly string[]
 }
@@ -46,6 +51,8 @@ export interface TestRoomEntry {
   readonly echoMomentum?: boolean
   /** World 3's warp, carried for the same reason as `echoMomentum` above. */
   readonly warp?: boolean
+  /** The art kit the room opts into, as `LevelMeta.artKit`. */
+  readonly artKit?: ArtKit
 }
 
 /** Every test room, in id order. Derived from the modules themselves, so a new room needs no list. */
@@ -56,6 +63,7 @@ export const TEST_ROOMS: readonly TestRoomEntry[] = Object.values(modules)
     rows: module.LEVEL_ROWS,
     ...(module.LEVEL_META.echoMomentum === true ? { echoMomentum: true } : {}),
     ...(module.LEVEL_META.warp === true ? { warp: true } : {}),
+    ...(module.LEVEL_META.artKit !== undefined ? { artKit: module.LEVEL_META.artKit } : {}),
   }))
   .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
 

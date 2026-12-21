@@ -7,6 +7,7 @@
  * nothing here is a hand-maintained array.
  */
 import type { MenuItem } from '../ui/screens.ts'
+import type { ArtKit } from './art-kit.ts'
 
 /**
  * The one spot a level is known by — its set piece, in world pixels. The tile view crops its
@@ -102,6 +103,11 @@ export interface LevelMeta {
    * existing level keeps its fight without naming one. A later boss names itself here.
    */
   readonly bossId?: BossId
+  /**
+   * Opt the level into a world's shared art kit: its palette, terrain edges, painted horizon and the
+   * decoration placed here. Absent keeps the level's original look. Art only — the sim never reads it.
+   */
+  readonly artKit?: ArtKit
 }
 
 export interface LevelEntry extends LevelMeta {

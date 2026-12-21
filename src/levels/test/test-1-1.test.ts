@@ -1,0 +1,229 @@
+import { describe, expect, it } from 'vitest'
+import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
+import { SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
+import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
+import { isDecorIndex, meadowGrid } from '../../render/art/meadow.ts'
+import { CAMERA_REST_LINE_Y, VIEW_H } from '../../render/camera.ts'
+import { NEAR_MILL } from '../../render/meadow-scene.ts'
+import { decodeInputs } from '../replay-format.ts'
+import { CATCH_ROW, HOME_ROW, LAUNCH_ROW, LEVEL_META, LEVEL_ROWS, MILL, PIT } from './test-1-1.level.ts'
+
+/**
+ * One full run, there and back, as per-frame input: the plank, the pit and the leap through the sails
+ * each on an Echo, then home over the roofs on a chain of three stomps. Enemies and props are the shipped room's own.
+ */
+const RUN =
+  '1x0,42x1,1x7,39x3,1x1,1x0,1x7,59x3,1x1,3x0,40xw,10x0,3x1,1x0,2x1,1x0,2x1,1x0,1x1,21x0,1x7,24x2,' +
+  '1xi,4x2,25x3,14x1,1x0,6x1,1x7,47x3,1x1,1x0,1x7,67x3,1x1,1x0,4x1,1x0,15x1,1x7,24x3,1xj,29x3,30x1,' +
+  '1x0,35x1,1x0,38x1,1x0,84x1,1x7,35x3,1x1,1x0,39xw,8x0,1x1,1x0,3x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,' +
+  '35x2,1xw,1x0,17xw,6x0,2x1,1x0,4x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,29xw,6x0,1x1,1x0,' +
+  '4x1,1x0,4x1,1x0,3x1,1x0,2x1,1x0,1x1,33x0,41xw,1xC,24xy,1xO,29xy,10xw,1x0,64xw,76x0,57xw,1xC,4xy,' +
+  '15x2,32xy,9x2,113xy,62xw,1xC,65xw'
+
+/** The same run with the first leap at the sails left without its Echo: down to the grass, round, again. */
+const MISS =
+  '1x0,42x1,1x7,39x3,1x1,1x0,1x7,59x3,1x1,3x0,40xw,10x0,3x1,1x0,2x1,1x0,2x1,1x0,1x1,21x0,1x7,24x2,' +
+  '1xi,4x2,25x3,14x1,1x0,6x1,1x7,47x3,1x1,1x0,1x7,67x3,1x1,1x0,4x1,1x0,15x1,1x7,24x3,1xj,29x3,30x1,' +
+  '1x0,35x1,1x0,38x1,1x0,84x1,1x7,35x3,1x1,1x0,39xw,8x0,1x1,1x0,3x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,' +
+  '35x2,1xw,1x0,17xw,6x0,2x1,1x0,4x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,29xw,6x0,1x1,1x0,' +
+  '4x1,1x0,4x1,1x0,3x1,1x0,2x1,1x0,1x1,33x0,41xw,1xC,22xy,27xw,112x0,129x1,1x7,35x3,1x1,1x0,39xw,' +
+  '8x0,1x1,1x0,3x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,17xw,6x0,2x1,1x0,4x1,1x0,2x1,1x0,' +
+  '1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,29xw,6x0,1x1,1x0,4x1,1x0,4x1,1x0,3x1,1x0,2x1,1x0,1x1,33x0,41xw,' +
+  '1xC,24xy,1xO,29xy,10xw,1x0,64xw,40x0,58xw,1xC,4xy,14x2,33xy,12x2,30xy,10x2,70xy,62xw,1xC,65xw'
+
+const MAP = parseLevel(LEVEL_ROWS)
+
+/** Step a run to its end, calling `each` after every frame. */
+function play(inputs: readonly SimInput[], each: (sim: SimState) => void = () => {}): SimState {
+  const sim = createSim(MAP)
+  for (const input of inputs) {
+    stepSim(sim, input)
+    each(sim)
+  }
+  return sim
+}
+
+/** The row whose top Pip stands on, or null in the air. */
+const standingRow = (sim: SimState): number | null =>
+  sim.player.grounded ? (sim.player.y + sim.player.h) / TILE : null
+
+describe('First Flight', () => {
+  it('is cleared from the start without a death, a sprint or Nimbus', () => {
+    const inputs = decodeInputs(RUN)
+    expect(inputs.some((input) => input.sprint)).toBe(false)
+    let rode = false
+    let chain = 0
+    const sim = play(inputs, (s) => {
+      rode ||= s.nimbus.mounted
+      chain = Math.max(chain, s.combo)
+    })
+    expect(chain, 'the three pens on the way home bounce into one another').toBe(3)
+    expect(sim.goalReached).toBe(true)
+    expect(sim.deaths).toBe(0)
+    expect(rode).toBe(false)
+  })
+
+  it('forgives a missed leap: onto the valley grass, back up, and home without a death', () => {
+    let launched = false
+    let caught = false
+    let home = false
+    const sim = play(decodeInputs(MISS), (s) => {
+      const row = standingRow(s)
+      const col = s.player.x / TILE
+      if (row === LAUNCH_ROW && col > 64) launched = true
+      if (launched && row === 21 && col > 55 && col < 65) caught = true
+      if (row === HOME_ROW && col < 58) {
+        expect(caught).toBe(true)
+        home = true
+      }
+    })
+    expect(home).toBe(true)
+    expect(sim.goalReached).toBe(true)
+    expect(sim.deaths).toBe(0)
+  })
+
+  it('needs the Echo: the same run without it never reaches the goal', () => {
+    expect(play(decodeInputs(RUN).map((input) => ({ ...input, echoPressed: false }))).goalReached).toBe(false)
+  })
+
+  it('keeps the pit beyond a jump without an Echo, from a run-up, walked or sprinted', () => {
+    const farBank = (PIT.toCol + 1) * TILE
+    const cross = (sprint: boolean, leapX: number, echoAfter: number | null): boolean => {
+      const sim = createSim(MAP)
+      sim.enemies.enemies.length = 0
+      const p = sim.player
+      // From the gallery's dip, over its lip, down to the shelf and off the edge at `leapX`.
+      p.x = 27.5 * TILE
+      p.y = 16 * TILE - p.h
+      let hopped = false
+      let air = -1
+      for (let f = 0; f < 400 && sim.deaths === 0; f++) {
+        const hop = !hopped && p.grounded && p.x + 12 > 31.9 * TILE
+        const leap = air < 0 && p.grounded && p.x >= leapX
+        if (hop) hopped = true
+        if (leap) air = 0
+        else if (air >= 0) air++
+        stepSim(sim, { left: false, right: true, sprint, jump: true, jumpPressed: hop || leap, echoPressed: air === echoAfter })
+        if (p.grounded && !p.onPlatform && p.x + 12 > farBank) return true
+      }
+      return false
+    }
+    const edges = Array.from({ length: 22 }, (_, i) => PIT.fromCol * TILE - 22 + i)
+    for (const sprint of [false, true]) for (const x of edges) expect(cross(sprint, x, null), `leap at ${x}, sprint ${sprint}`).toBe(false)
+    // With one, early or late off the top of the jump, it is crossed from anywhere near the edge.
+    for (const after of [26, 32, 38, 44]) expect(cross(false, PIT.fromCol * TILE - 12, after), `Echo after ${after}`).toBe(true)
+  })
+
+  describe('the leap at the sails, over every timing of the wheel', () => {
+    // The wheel looks the same every quarter turn: 75 frames are all the timings there are.
+    const TIMINGS = Array.from({ length: 75 }, (_, i) => i)
+    const HUB = { x: (MILL.col + 0.5) * TILE, y: (MILL.row + 0.5) * TILE }
+
+    /** Run left off the launch ledge with the jump held; an Echo `echoAfter` frames into it, or none. */
+    function leap(timing: number, h: number, edge: number, echoAfter: number | null) {
+      const sim = createSim(MAP)
+      sim.frames = timing
+      const p = sim.player
+      sim.power = h === SUPER_H ? 'super' : 'small'
+      p.h = h
+      p.x = 70 * TILE
+      p.y = LAUNCH_ROW * TILE - h
+      p.grounded = true
+      let air = -1
+      let farthest = 0
+      let hubHeight = NaN
+      let planked = false
+      for (let f = 0; f < 900; f++) {
+        const press = air < 0 && p.x + 6 <= 65 * TILE + edge
+        if (press) air = 0
+        else if (air >= 0) air++
+        stepSim(sim, { left: true, right: false, sprint: false, jump: air >= 0, jumpPressed: press, echoPressed: air === echoAfter })
+        const x = p.x + 6
+        const y = p.y + p.h / 2
+        // Clear of the ledge and of the roof, his body is somewhere over the wheel.
+        if (x < HUB.x + 46 && x > HUB.x - 54) farthest = Math.max(farthest, Math.hypot(x - HUB.x, y - HUB.y))
+        if (Number.isNaN(hubHeight) && x <= HUB.x) hubHeight = y - HUB.y
+        if (echoAfter !== null && air > echoAfter && sim.riding >= 0) planked = true
+        if (air > 3 && p.grounded && !p.onPlatform) break
+      }
+      const home = p.grounded && p.y + p.h === HOME_ROW * TILE && p.x < 58 * TILE
+      return { home, farthest, hubHeight, planked }
+    }
+
+    it('carries every leap off an Echo through the sails, past the hub, onto the roof', () => {
+      for (const timing of TIMINGS) {
+        for (const h of [SMALL_H, SUPER_H]) {
+          for (const echoAfter of [24, 28, 32]) {
+            const result = leap(timing, h, 4, echoAfter)
+            const at = `timing ${timing}, height ${h}, Echo after ${echoAfter}`
+            expect(result.home, at).toBe(true)
+            expect(result.planked, `${at}: a plank caught him`).toBe(false)
+            expect(result.farthest, at).toBeLessThan(NEAR_MILL.sailR - 10)
+            expect(Math.abs(result.hubHeight), at).toBeLessThan(2.5 * TILE)
+          }
+        }
+      }
+    })
+
+    it('never carries a jump without an Echo home, whatever plank it meets', () => {
+      for (const timing of TIMINGS) {
+        for (const h of [SMALL_H, SUPER_H]) for (const edge of [1, 12]) expect(leap(timing, h, edge, null).home, `timing ${timing}, height ${h}, edge ${edge}`).toBe(false)
+      }
+    })
+
+    it('still lets a player ride a plank home from the grass below the ledge', () => {
+      const ride = (timing: number): boolean => {
+        const sim = createSim(MAP)
+        sim.frames = timing
+        const p = sim.player
+        p.x = 63.4 * TILE - 6
+        p.y = CATCH_ROW * TILE - p.h
+        p.grounded = true
+        const step = (left: boolean, jump: boolean, jumpPressed: boolean): void =>
+          stepSim(sim, { left, right: false, jump, jumpPressed, sprint: false, echoPressed: false })
+        // Straight up onto the plank, then stand on it, round under the hub and up the far side.
+        step(false, true, true)
+        for (let f = 0; f < 90 && sim.riding < 0; f++) step(false, p.vy < 0, false)
+        for (let f = 0; f < 300 && sim.riding >= 0 && !(p.y + p.h < 7.8 * TILE && p.x < HUB.x); f++) step(false, false, false)
+        if (sim.riding < 0) return false
+        step(true, true, true)
+        for (let f = 0; f < 120 && !(f > 4 && p.grounded); f++) step(true, true, false)
+        return p.grounded && p.y + p.h === HOME_ROW * TILE
+      }
+      expect(TIMINGS.filter(ride).length).toBeGreaterThanOrEqual(5)
+    })
+  })
+
+  it('has no hole to fall through between the first roof and the goal tower', () => {
+    for (let col = 9; col <= 57; col++) {
+      expect(LEVEL_ROWS.slice(HOME_ROW, 10).some((row) => row[col] === '#'), `col ${col}`).toBe(true)
+    }
+  })
+
+  it('shows the grass that catches a miss to a player standing on the launch ledge', () => {
+    const viewBottom = LAUNCH_ROW * TILE - CAMERA_REST_LINE_Y + VIEW_H
+    expect(viewBottom - CATCH_ROW * TILE).toBeGreaterThanOrEqual(TILE)
+    expect(LEVEL_ROWS[CATCH_ROW].slice(63, 65)).toBe('##')
+    expect(LEVEL_ROWS[CATCH_ROW - 1].slice(63, 65)).toBe('..')
+  })
+
+  it('is drawn with the meadow kit, its decoration never inside a solid and always standing on one', () => {
+    const kit = LEVEL_META.artKit
+    expect(kit.name).toBe('windmill-meadows')
+    const grid = meadowGrid(MAP, kit)
+    for (let y = 0; y < grid.h; y++) {
+      for (let x = 0; x < grid.w; x++) {
+        if (!isSolid(tileAt(MAP, Math.floor(x / TILE), Math.floor(y / TILE)))) continue
+        if (isDecorIndex(grid.data[y * grid.w + x])) throw new Error(`decoration inside a solid at ${x},${y}`)
+      }
+    }
+    for (const d of kit.decor ?? []) {
+      if (d.kind === 'arch') {
+        for (let col = d.col; col < d.col + d.tiles; col++) expect(isSolid(tileAt(MAP, col, d.row)), `arch under ${col}`).toBe(true)
+        continue
+      }
+      expect(isSolid(tileAt(MAP, Math.floor(d.col), d.floorRow)), `${d.kind} at ${d.col} has no floor`).toBe(true)
+      expect(isSolid(tileAt(MAP, Math.floor(d.col), d.floorRow - 1)), `${d.kind} at ${d.col} is buried`).toBe(false)
+    }
+  })
+})
