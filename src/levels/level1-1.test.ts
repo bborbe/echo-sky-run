@@ -1,86 +1,65 @@
 import { describe, expect, it } from 'vitest'
-import { echoPlatforms } from '../echo/echo.ts'
-import { createSim, stepSim, type SimState } from '../game/sim.ts'
-import { groundUnder } from '../physics/collision.ts'
-import { GRAVITY_HELD, JUMP_V_SPRINT, PLAYER_W, SMALL_H, TILE } from '../physics/constants.ts'
-import { GOAL, parseLevel, SPAWN, tileAt } from '../physics/tilemap.ts'
-import { LEVEL_1_1_COLS, LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_GAP, LEVEL_1_1_ROWS } from './level1-1.level.ts'
+import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
+import { GOAL, isSolid, parseLevel, SPAWN, tileAt } from '../physics/tilemap.ts'
+import { isDecorIndex, meadowGrid } from '../render/art/meadow.ts'
+import { CAMERA_REST_LINE_Y, VIEW_H } from '../render/camera.ts'
+import { NEAR_MILL } from '../render/meadow-scene.ts'
+import { decodeInputs } from './replay-format.ts'
+import {
+  CATCH_ROW,
+  HOME_ROW,
+  LAUNCH_ROW,
+  LEVEL_1_1_COLS,
+  LEVEL_1_1_ROWS,
+  LEVEL_META,
+  LEVEL_ROWS,
+  MILL,
+  PIT,
+  ROOF_CHECKPOINT_COL,
+} from './level1-1.level.ts'
+import { level11RouteInputs } from './level1-1.route.ts'
 
 /**
- * The level stripped of the things that change a run's shape: enemies (a hit while Small is now
- * death) and the ? block (its Mushroom makes Pip Super mid-run, which changes the jump geometry the
- * gap crossing depends on). These tests are about the two gaps and the checkpoint. Enemy behaviour
- * is covered by `src/game/enemies.test.ts`, the block by `src/game/sim.power.test.ts`, and the
- * populated level by the browser playthrough.
+ * One full run, there and back, as per-frame input: the plank, the pit and the leap through the sails
+ * each on an Echo, then home over the roofs on a chain of three stomps. Enemies and props are the shipped level's own.
  */
-const MAP = parseLevel(LEVEL_1_1_ROWS.map((row) => row.replace(/[gt?]/g, '.')))
+const RUN =
+  '1x0,42x1,1x7,39x3,1x1,1x0,1x7,59x3,1x1,3x0,40xw,10x0,3x1,1x0,2x1,1x0,2x1,1x0,1x1,21x0,1x7,24x2,' +
+  '1xi,4x2,25x3,14x1,1x0,6x1,1x7,47x3,1x1,1x0,1x7,67x3,1x1,1x0,4x1,1x0,15x1,1x7,24x3,1xj,29x3,30x1,' +
+  '1x0,35x1,1x0,38x1,1x0,84x1,1x7,35x3,1x1,1x0,39xw,8x0,1x1,1x0,3x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,' +
+  '35x2,1xw,1x0,17xw,6x0,2x1,1x0,4x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,29xw,6x0,1x1,1x0,' +
+  '4x1,1x0,4x1,1x0,3x1,1x0,2x1,1x0,1x1,33x0,41xw,1xC,24xy,1xO,29xy,10xw,1x0,64xw,76x0,57xw,1xC,4xy,' +
+  '15x2,32xy,9x2,113xy,62xw,1xC,65xw'
 
-/** The same level with its checkpoint removed, for the pit-respawn test: a claimed flag would move
- *  the respawn point off the start. `C` is non-solid, so the run's physics are unchanged. */
-const MAP_NO_CHECKPOINT = parseLevel(LEVEL_1_1_ROWS.map((row) => row.replace(/[gt?C]/g, '.')))
+/** The same run with the first leap at the sails left without its Echo: down to the grass, round, again. */
+const MISS =
+  '1x0,42x1,1x7,39x3,1x1,1x0,1x7,59x3,1x1,3x0,40xw,10x0,3x1,1x0,2x1,1x0,2x1,1x0,1x1,21x0,1x7,24x2,' +
+  '1xi,4x2,25x3,14x1,1x0,6x1,1x7,47x3,1x1,1x0,1x7,67x3,1x1,1x0,4x1,1x0,15x1,1x7,24x3,1xj,29x3,30x1,' +
+  '1x0,35x1,1x0,38x1,1x0,84x1,1x7,35x3,1x1,1x0,39xw,8x0,1x1,1x0,3x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,' +
+  '35x2,1xw,1x0,17xw,6x0,2x1,1x0,4x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,29xw,6x0,1x1,1x0,' +
+  '4x1,1x0,4x1,1x0,3x1,1x0,2x1,1x0,1x1,33x0,41xw,1xC,22xy,27xw,112x0,129x1,1x7,35x3,1x1,1x0,39xw,' +
+  '8x0,1x1,1x0,3x1,1x0,2x1,1x0,1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,17xw,6x0,2x1,1x0,4x1,1x0,2x1,1x0,' +
+  '1x1,1x0,1x1,1x0,1xC,35x2,1xw,1x0,29xw,6x0,1x1,1x0,4x1,1x0,4x1,1x0,3x1,1x0,2x1,1x0,1x1,33x0,41xw,' +
+  '1xC,24xy,1xO,29xy,10xw,1x0,64xw,40x0,58xw,1xC,4xy,14x2,33xy,12x2,30xy,10x2,70xy,62xw,1xC,65xw'
 
-/** Past this y the player has left the world: there is no floor below the gap. */
-const FELL_Y = MAP.rows * TILE + 80
+const MAP = parseLevel(LEVEL_ROWS)
 
-const GAP_FIRST_X = LEVEL_1_1_GAP.firstCol * TILE
-
-const IDLE = {
-  left: false,
-  right: false,
-  jump: false,
-  jumpPressed: false,
-  sprint: false,
-  echoPressed: false,
-} as const
-
-interface Run {
-  won: boolean
-  /** The run died in a pit rather than merely running out of frames. */
-  died: boolean
-  frames: number
-  echoesPlaced: number
-  /** The player stood on an Echo after leaving the near ledge — the crossing the level is about. */
-  stoodOnEchoInGap: boolean
-}
-
-function stoodOnEcho(sim: SimState): boolean {
-  if (sim.player.x <= GAP_FIRST_X) return false
-  const box = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }
-  return groundUnder(box, MAP, echoPlatforms(sim.field)) === 'platform'
-}
-
-/**
- * A scripted run of the level: hold right and sprint, jump whenever the ground allows, and (when
- * allowed) drop one Echo in mid-air part-way across the gap so there is a second launch point.
- */
-function play(useEcho: boolean, maxFrames = 3000): Run {
+/** Step a run to its end, calling `each` after every frame. */
+function play(inputs: readonly SimInput[], each: (sim: SimState) => void = () => {}): SimState {
   const sim = createSim(MAP)
-  let placed = false
-  let echoesPlaced = 0
-  let onEcho = false
-
-  for (let i = 0; i < maxFrames; i++) {
-    const p = sim.player
-    const wantEcho =
-      useEcho && !placed && !p.grounded && p.x >= LEVEL_1_1_ECHO_AT_X && sim.field.airCharges > 0
-    if (wantEcho) {
-      placed = true
-      echoesPlaced += 1
-    }
-
-    stepSim(sim, { ...IDLE, right: true, jump: true, jumpPressed: true, sprint: true, echoPressed: wantEcho })
-
-    if (stoodOnEcho(sim)) onEcho = true
-
-    const result = { echoesPlaced, stoodOnEchoInGap: onEcho }
-    if (sim.goalReached) return { won: true, died: false, frames: i + 1, ...result }
-    if (sim.deaths > 0) return { won: false, died: true, frames: i + 1, ...result }
+  for (const input of inputs) {
+    stepSim(sim, input)
+    each(sim)
   }
-
-  return { won: false, died: false, frames: maxFrames, echoesPlaced, stoodOnEchoInGap: onEcho }
+  return sim
 }
 
-describe('level 1-1', () => {
+/** The row whose top Pip stands on, or null in the air. */
+const standingRow = (sim: SimState): number | null =>
+  sim.player.grounded ? (sim.player.y + sim.player.h) / TILE : null
+
+describe('First Flight', () => {
   it('is a rectangular tile grid', () => {
     for (const row of LEVEL_1_1_ROWS) expect(row).toHaveLength(LEVEL_1_1_COLS)
   })
@@ -91,152 +70,233 @@ describe('level 1-1', () => {
     expect(chars).toContain(GOAL)
   })
 
-  it('has no solid tile inside the gap', () => {
-    for (let col = LEVEL_1_1_GAP.firstCol; col <= LEVEL_1_1_GAP.lastCol; col++) {
-      for (let row = 0; row < MAP.rows; row++) {
-        expect(tileAt(MAP, col, row)).not.toBe('#')
-      }
-    }
-  })
-
   it('is closed on the left, so holding left cannot leave the world', () => {
     const sim = createSim(MAP)
     for (let i = 0; i < 600; i++) {
-      stepSim(sim, { ...IDLE, left: true, sprint: true })
+      stepSim(sim, { left: true, right: false, jump: false, jumpPressed: false, sprint: true, echoPressed: false })
       expect(sim.player.x).toBeGreaterThanOrEqual(0)
-      expect(sim.player.y).toBeLessThan(FELL_Y)
+      expect(sim.player.y).toBeLessThan(MAP.rows * TILE + 80)
     }
   })
 
-  it('cannot be cleared by a plain sprint jump from the pit edge', () => {
-    // The best a player can do without an Echo: full sprint, jumping from the last frame the feet
-    // are still on the near ledge. The bot jumps when the floor under its leading edge is gone, so
-    // it clears the small gap and then launches from the Echo gap's lip rather than mid-run. If
-    // this clears, the gap is not doing its job.
-    const sim = createSim(MAP)
-    let jumped = false
-    let fell = false
-
-    const lipMissing = (): boolean => {
-      const p = sim.player
-      const feetRow = Math.floor((p.y + p.h) / TILE)
-      const col = Math.floor((p.x + PLAYER_W) / TILE)
-      return tileAt(sim.map, col, feetRow) !== '#'
-    }
-
-    for (let i = 0; i < 600 && !fell && !sim.goalReached; i++) {
-      const p = sim.player
-      const jumpPressed = p.grounded && lipMissing()
-      if (jumpPressed && p.x + PLAYER_W >= GAP_FIRST_X) jumped = true
-
-      stepSim(sim, { ...IDLE, right: true, jump: true, jumpPressed, sprint: true })
-
-      if (sim.deaths > 0) fell = true
-    }
-
-    expect(jumped).toBe(true)
-    expect(sim.goalReached).toBe(false)
-    expect(fell).toBe(true)
-  })
-
-  it('cannot be finished by the bouncing run either', () => {
-    const run = play(false)
-    expect(run.won).toBe(false)
-    expect(run.died).toBe(true)
-    expect(run.echoesPlaced).toBe(0)
-    expect(run.stoodOnEchoInGap).toBe(false)
-  })
-
-  it('is finished by crossing the gap on a mid-air Echo', () => {
-    const run = play(true)
-    expect(run.won).toBe(true)
-    expect(run.echoesPlaced).toBe(1)
-    // The win must come from standing on the Echo in the gap, not from a lucky trajectory.
-    expect(run.stoodOnEchoInGap).toBe(true)
-  })
-
-  it('puts the practice ledge above what a plain jump can reach', () => {
-    // The ledge is the spot the Echo is practised on. If a plain jump reaches it, it teaches nothing.
-    const ledgeRow = LEVEL_1_1_ROWS.findIndex((row) => row.slice(39, 42) === '###')
-    expect(ledgeRow).toBeGreaterThanOrEqual(0)
-
-    const apex = (JUMP_V_SPRINT * JUMP_V_SPRINT) / (2 * GRAVITY_HELD)
-    const floorTop = 12 * TILE
-    const headAtApex = floorTop - SMALL_H - apex
-    const ledgeUnderside = ledgeRow * TILE + TILE
-
-    // Larger y is lower: the head must still be below the ledge at the top of the jump.
-    expect(headAtApex).toBeGreaterThan(ledgeUnderside)
-  })
-
-  it('moves the respawn point to the checkpoint once Pip reaches it', () => {
-    const sim = createSim(MAP)
-    const checkpoint = sim.checkpoint
-    expect(checkpoint).not.toBeNull()
-    expect(sim.respawn.x).toBeLessThan(checkpoint!.x)
-
-    const lipMissing = (): boolean => {
-      const p = sim.player
-      const feetRow = Math.floor((p.y + p.h) / TILE)
-      const col = Math.floor((p.x + PLAYER_W) / TILE)
-      return tileAt(sim.map, col, feetRow) !== '#'
-    }
-
-    for (let i = 0; i < 900 && sim.respawn.x < checkpoint!.x && sim.deaths === 0; i++) {
-      const jumpPressed = sim.player.grounded && lipMissing()
-      stepSim(sim, { ...IDLE, right: true, jump: true, jumpPressed, sprint: true })
-    }
-
+  it('is cleared from the start without a death, a sprint or Nimbus', () => {
+    const inputs = decodeInputs(RUN)
+    expect(inputs.some((input) => input.sprint)).toBe(false)
+    let rode = false
+    let chain = 0
+    const sim = play(inputs, (s) => {
+      rode ||= s.nimbus.mounted
+      chain = Math.max(chain, s.combo)
+    })
+    expect(chain, 'the three pens on the way home bounce into one another').toBe(3)
+    expect(sim.goalReached).toBe(true)
     expect(sim.deaths).toBe(0)
-    expect(sim.respawn.x).toBe(checkpoint!.x)
-    // The flag also grants Super, so the second half is played with the tier the first half earned.
-    expect(sim.power).toBe('super')
+    expect(rode).toBe(false)
   })
 
-  it('respawns at the checkpoint after a pit death once it is claimed', () => {
-    // The claim test above never dies, and the pit-death test below strips the checkpoint — so
-    // neither proves the joined behaviour. This one claims the flag, then falls in the gap with no
-    // Echo placed: the death must restore the player to the flag, not to the level start.
-    const sim = createSim(MAP)
-    const checkpoint = sim.checkpoint
-    expect(checkpoint).not.toBeNull()
-
-    const lipMissing = (): boolean => {
-      const p = sim.player
-      const feetRow = Math.floor((p.y + p.h) / TILE)
-      const col = Math.floor((p.x + PLAYER_W) / TILE)
-      return tileAt(sim.map, col, feetRow) !== '#'
-    }
-
-    for (let i = 0; i < 900 && sim.respawn.x < checkpoint!.x && sim.deaths === 0; i++) {
-      const jumpPressed = sim.player.grounded && lipMissing()
-      stepSim(sim, { ...IDLE, right: true, jump: true, jumpPressed, sprint: true })
-    }
+  it('is cleared by the scripted route, with no death and three Echoes', () => {
+    const inputs = level11RouteInputs()
+    const sim = play(inputs)
+    expect(sim.goalReached).toBe(true)
     expect(sim.deaths).toBe(0)
-    expect(sim.respawn.x).toBe(checkpoint!.x)
-
-    for (let i = 0; i < 600 && sim.deaths === 0; i++) {
-      stepSim(sim, { ...IDLE, right: true, jump: true, jumpPressed: true, sprint: true })
-    }
-    expect(sim.deaths).toBe(1)
-    expect(sim.player.x).toBe(checkpoint!.x)
-    expect(sim.field.echoes).toHaveLength(0)
   })
 
-  it('respawns at the level start after a pit death, on the same frame and with no key press', () => {
-    // No checkpoint: the pit death must put Pip back at the start, not at a claimed flag.
-    const sim = createSim(MAP_NO_CHECKPOINT)
-    const startX = sim.player.x
-    const startY = sim.player.y
+  it('forgives a missed leap: onto the valley grass, back up, and home without a death', () => {
+    let launched = false
+    let caught = false
+    let home = false
+    const sim = play(decodeInputs(MISS), (s) => {
+      const row = standingRow(s)
+      const col = s.player.x / TILE
+      if (row === LAUNCH_ROW && col > 64) launched = true
+      if (launched && row === 21 && col > 55 && col < 65) caught = true
+      if (row === HOME_ROW && col < 58) {
+        expect(caught).toBe(true)
+        home = true
+      }
+    })
+    expect(home).toBe(true)
+    expect(sim.goalReached).toBe(true)
+    expect(sim.deaths).toBe(0)
+  })
 
-    for (let i = 0; i < 900 && sim.deaths === 0; i++) {
-      stepSim(sim, { ...IDLE, right: true, jump: true, jumpPressed: true, sprint: true })
+  it('needs the Echo: the same run without it never reaches the goal', () => {
+    expect(play(decodeInputs(RUN).map((input) => ({ ...input, echoPressed: false }))).goalReached).toBe(false)
+  })
+
+  it('keeps the pit beyond a jump without an Echo, from a run-up, walked or sprinted', () => {
+    const farBank = (PIT.toCol + 1) * TILE
+    const cross = (sprint: boolean, leapX: number, echoAfter: number | null): boolean => {
+      const sim = createSim(MAP)
+      sim.enemies.enemies.length = 0
+      const p = sim.player
+      // From the gallery's dip, over its lip, down to the shelf and off the edge at `leapX`.
+      p.x = 27.5 * TILE
+      p.y = 16 * TILE - p.h
+      let hopped = false
+      let air = -1
+      for (let f = 0; f < 400 && sim.deaths === 0; f++) {
+        const hop = !hopped && p.grounded && p.x + 12 > 31.9 * TILE
+        const leap = air < 0 && p.grounded && p.x >= leapX
+        if (hop) hopped = true
+        if (leap) air = 0
+        else if (air >= 0) air++
+        stepSim(sim, { left: false, right: true, sprint, jump: true, jumpPressed: hop || leap, echoPressed: air === echoAfter })
+        if (p.grounded && !p.onPlatform && p.x + 12 > farBank) return true
+      }
+      return false
+    }
+    const edges = Array.from({ length: 22 }, (_, i) => PIT.fromCol * TILE - 22 + i)
+    for (const sprint of [false, true]) for (const x of edges) expect(cross(sprint, x, null), `leap at ${x}, sprint ${sprint}`).toBe(false)
+    // With one, early or late off the top of the jump, it is crossed from anywhere near the edge.
+    for (const after of [26, 32, 38, 44]) expect(cross(false, PIT.fromCol * TILE - 12, after), `Echo after ${after}`).toBe(true)
+  })
+
+  describe('the leap at the sails, over every timing of the wheel', () => {
+    // The wheel looks the same every quarter turn: 75 frames are all the timings there are.
+    const TIMINGS = Array.from({ length: 75 }, (_, i) => i)
+    const HUB = { x: (MILL.col + 0.5) * TILE, y: (MILL.row + 0.5) * TILE }
+
+    /** Run left off the launch ledge with the jump held; an Echo `echoAfter` frames into it, or none. */
+    function leap(timing: number, h: number, edge: number, echoAfter: number | null) {
+      const sim = createSim(MAP)
+      sim.frames = timing
+      const p = sim.player
+      sim.power = h === SUPER_H ? 'super' : 'small'
+      p.h = h
+      p.x = 70 * TILE
+      p.y = LAUNCH_ROW * TILE - h
+      p.grounded = true
+      let air = -1
+      let farthest = 0
+      let hubHeight = NaN
+      let planked = false
+      for (let f = 0; f < 900; f++) {
+        const press = air < 0 && p.x + 6 <= 65 * TILE + edge
+        if (press) air = 0
+        else if (air >= 0) air++
+        stepSim(sim, { left: true, right: false, sprint: false, jump: air >= 0, jumpPressed: press, echoPressed: air === echoAfter })
+        const x = p.x + 6
+        const y = p.y + p.h / 2
+        // Clear of the ledge and of the roof, his body is somewhere over the wheel.
+        if (x < HUB.x + 46 && x > HUB.x - 54) farthest = Math.max(farthest, Math.hypot(x - HUB.x, y - HUB.y))
+        if (Number.isNaN(hubHeight) && x <= HUB.x) hubHeight = y - HUB.y
+        if (echoAfter !== null && air > echoAfter && sim.riding >= 0) planked = true
+        if (air > 3 && p.grounded && !p.onPlatform) break
+      }
+      const home = p.grounded && p.y + p.h === HOME_ROW * TILE && p.x < 58 * TILE
+      return { home, farthest, hubHeight, planked }
     }
 
-    expect(sim.deaths).toBe(1)
-    // Back in control immediately: the respawn happens inside the death frame, not on a later key.
-    expect(sim.player.x).toBe(startX)
-    expect(sim.player.y).toBe(startY)
-    expect(sim.field.echoes).toHaveLength(0)
+    it('carries every leap off an Echo through the sails, past the hub, onto the roof', () => {
+      for (const timing of TIMINGS) {
+        for (const h of [SMALL_H, SUPER_H]) {
+          for (const echoAfter of [24, 28, 32]) {
+            const result = leap(timing, h, 4, echoAfter)
+            const at = `timing ${timing}, height ${h}, Echo after ${echoAfter}`
+            expect(result.home, at).toBe(true)
+            expect(result.planked, `${at}: a plank caught him`).toBe(false)
+            expect(result.farthest, at).toBeLessThan(NEAR_MILL.sailR - 10)
+            expect(Math.abs(result.hubHeight), at).toBeLessThan(2.5 * TILE)
+          }
+        }
+      }
+    })
+
+    it('never carries a jump without an Echo home, whatever plank it meets', () => {
+      for (const timing of TIMINGS) {
+        for (const h of [SMALL_H, SUPER_H]) for (const edge of [1, 12]) expect(leap(timing, h, edge, null).home, `timing ${timing}, height ${h}, edge ${edge}`).toBe(false)
+      }
+    })
+
+    it('still lets a player ride a plank home from the grass below the ledge', () => {
+      const ride = (timing: number): boolean => {
+        const sim = createSim(MAP)
+        sim.frames = timing
+        const p = sim.player
+        p.x = 63.4 * TILE - 6
+        p.y = CATCH_ROW * TILE - p.h
+        p.grounded = true
+        const step = (left: boolean, jump: boolean, jumpPressed: boolean): void =>
+          stepSim(sim, { left, right: false, jump, jumpPressed, sprint: false, echoPressed: false })
+        // Straight up onto the plank, then stand on it, round under the hub and up the far side.
+        step(false, true, true)
+        for (let f = 0; f < 90 && sim.riding < 0; f++) step(false, p.vy < 0, false)
+        for (let f = 0; f < 300 && sim.riding >= 0 && !(p.y + p.h < 7.8 * TILE && p.x < HUB.x); f++) step(false, false, false)
+        if (sim.riding < 0) return false
+        step(true, true, true)
+        for (let f = 0; f < 120 && !(f > 4 && p.grounded); f++) step(true, true, false)
+        return p.grounded && p.y + p.h === HOME_ROW * TILE
+      }
+      expect(TIMINGS.filter(ride).length).toBeGreaterThanOrEqual(5)
+    })
+  })
+
+  it('has no hole to fall through between the first roof and the goal tower', () => {
+    for (let col = 9; col <= 57; col++) {
+      expect(LEVEL_ROWS.slice(HOME_ROW, 10).some((row) => row[col] === '#'), `col ${col}`).toBe(true)
+    }
+  })
+
+  it('shows the grass that catches a miss to a player standing on the launch ledge', () => {
+    const viewBottom = LAUNCH_ROW * TILE - CAMERA_REST_LINE_Y + VIEW_H
+    expect(viewBottom - CATCH_ROW * TILE).toBeGreaterThanOrEqual(TILE)
+    expect(LEVEL_ROWS[CATCH_ROW].slice(63, 65)).toBe('##')
+    expect(LEVEL_ROWS[CATCH_ROW - 1].slice(63, 65)).toBe('..')
+  })
+
+  it('is drawn with the meadow kit, its decoration never inside a solid and always standing on one', () => {
+    const kit = LEVEL_META.artKit
+    expect(kit.name).toBe('windmill-meadows')
+    const grid = meadowGrid(MAP, kit)
+    for (let y = 0; y < grid.h; y++) {
+      for (let x = 0; x < grid.w; x++) {
+        if (!isSolid(tileAt(MAP, Math.floor(x / TILE), Math.floor(y / TILE)))) continue
+        if (isDecorIndex(grid.data[y * grid.w + x])) throw new Error(`decoration inside a solid at ${x},${y}`)
+      }
+    }
+    for (const d of kit.decor ?? []) {
+      if (d.kind === 'arch') {
+        for (let col = d.col; col < d.col + d.tiles; col++) expect(isSolid(tileAt(MAP, col, d.row)), `arch under ${col}`).toBe(true)
+        continue
+      }
+      expect(isSolid(tileAt(MAP, Math.floor(d.col), d.floorRow)), `${d.kind} at ${d.col} has no floor`).toBe(true)
+      expect(isSolid(tileAt(MAP, Math.floor(d.col), d.floorRow - 1)), `${d.kind} at ${d.col} is buried`).toBe(false)
+    }
+  })
+
+  it('puts the roof-home checkpoint on the first roof home, not on a flower', () => {
+    expect(tileAt(MAP, ROOF_CHECKPOINT_COL, HOME_ROW - 1)).toBe('C')
+    expect(isSolid(tileAt(MAP, ROOF_CHECKPOINT_COL, HOME_ROW))).toBe(true)
+    expect(LEVEL_ROWS[HOME_ROW].slice(46, 58)).toBe('#'.repeat(12))
+  })
+
+  it('brings a small Pip who dies to a goomba on the run home back on that roof, not at the mill', () => {
+    const sim = createSim(MAP)
+    const inputs = level11RouteInputs()
+    let reachedRoof = false
+    for (const input of inputs) {
+      stepSim(sim, input)
+      const feet = (sim.player.y + sim.player.h) / TILE
+      if (sim.player.grounded && Math.abs(feet - HOME_ROW) < 0.01 && sim.player.x / TILE > 50) {
+        reachedRoof = true
+        break
+      }
+    }
+    expect(reachedRoof).toBe(true)
+    // The roof checkpoint is the last one claimed on the way out, so a death on the run home returns here.
+    expect(sim.respawn.x).toBe(ROOF_CHECKPOINT_COL * TILE)
+    const deathsBefore = sim.deaths
+    let poweredDown = false
+    for (let f = 0; f < 900 && sim.deaths === deathsBefore; f++) {
+      stepSim(sim, { left: true, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false })
+      if (sim.power === 'small' && sim.deaths === deathsBefore) poweredDown = true
+    }
+    expect(poweredDown, 'a goomba on the run home took him down to small before the killing hit').toBe(true)
+    expect(sim.deaths).toBe(deathsBefore + 1)
+    expect(sim.respawn.x).toBe(ROOF_CHECKPOINT_COL * TILE)
+    expect(sim.respawn.y).toBe((HOME_ROW - 1) * TILE)
+    expect(sim.player.x).toBe(ROOF_CHECKPOINT_COL * TILE)
+    expect(sim.player.y).toBe((HOME_ROW - 1) * TILE)
   })
 })
