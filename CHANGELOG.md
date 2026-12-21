@@ -12,6 +12,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the Windmill Meadows art kit, World 1's shared look, opted into per level with `artKit` in `LEVEL_META`. It brings continuous grass-and-terracotta terrain, mill-stone regions, a painted horizon (a great mill with turning sails, chalk arches, a hilltop water tower, morning light) and placed decoration (poppies, buttercups, fences, pinwheels, a chalk arcade). The room `?level=test-meadow` shows it. Levels that declare no kit are unchanged.
 
+- feat: the Brasswater Harbour art kit, a second look opted into per level with `artKit` in `LEVEL_META`. It brings riveted timber docks on piles over open water, painted cargo crates, slung one-way pallets, a painted horizon (a giant moored airship, a striped lighthouse, harbour cranes, sun on the water) and dockside decoration (rope coils, bollards, cargo flags, lanterns). The room `?level=test-harbour` shows it on three screens. The meadow kit draws exactly as before.
+
 - feat: First Flight, the candidate for the rebuilt level 1-1, as the test room `?level=test-1-1`: a there-and-back level in the Windmill Meadows look. In a kit level the windmill prop is now the red-sailed mill itself, painted at full size on the prop's own angle with its four treads as dark-edged planks, and the sign is a painted board that shows the live Echo key (keyboard binding or pad button) beside the double it leaves. The kit also gains aqueduct arches, a horizon a tall level can slide and sink, and calmer earth. Levels without the kit are unchanged.
 
 ## v0.20.0

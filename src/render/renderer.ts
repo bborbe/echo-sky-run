@@ -238,7 +238,7 @@ export class Renderer {
     // and doing it the first time the tile view shows that level costs a frame's budget.
     for (const levelId of ['1-1', ...Object.keys(THEMES)]) this.painterFor(levelId)
     // The kit's scenery too, once a shipped level uses it. A test room paints it on its first frame.
-    if (LEVEL_CATALOGUE.some((level) => level.artKit !== undefined)) preloadScenery()
+    for (const kit of new Set(LEVEL_CATALOGUE.flatMap((level) => level.artKit?.name ?? []))) preloadScenery(kit)
   }
 
   /** Current logical view width in pixels. */
@@ -348,9 +348,9 @@ export class Renderer {
     if (state.menu) this.drawMenu(state.menu)
   }
 
-  /** A kit level's windmills for the painted layer; none on every other level, which bakes its own wheel. */
+  /** A meadow level's windmills for the painted layer; none on every other level, which bakes its own wheel. */
   private nearMills(levelId: string, state: WorldState): readonly NearMill[] {
-    return artKitFor(levelId) === undefined ? NO_MILLS : nearMills(state.map, state.props, state.frames)
+    return artKitFor(levelId)?.name !== 'windmill-meadows' ? NO_MILLS : nearMills(state.map, state.props, state.frames)
   }
 
   /**

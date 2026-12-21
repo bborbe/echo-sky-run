@@ -12,8 +12,8 @@
 import { findLevel } from './catalogue.ts'
 import { findTestRoom } from './test-rooms.ts'
 
-/** Every kit the renderer can draw. World 1's is the first. */
-export type ArtKitName = 'windmill-meadows'
+/** Every kit the renderer can draw: World 1's, and Brasswater Harbour's. */
+export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour'
 
 /** A rectangle of whole tiles, corners inclusive. */
 export interface TileRegion {
@@ -67,13 +67,47 @@ export interface Horizon {
   readonly sink?: number
 }
 
-export interface ArtKit {
-  readonly name: ArtKitName
+/** World 1's look: grass, terracotta earth, and a great mill on the horizon. */
+export interface MeadowKit {
+  readonly name: 'windmill-meadows'
   readonly horizon?: Horizon
   /** Solid tiles built of mill stone rather than earth: staircases, landings, walls. */
   readonly stone?: readonly TileRegion[]
   readonly decor?: readonly Decor[]
 }
+
+/** One piece of dockside decoration, planted like a `Decor`. */
+export type HarbourDecor =
+  /** A coil of hemp rope. */
+  | { readonly kind: 'rope'; readonly col: number; readonly floorRow: number }
+  /** A mooring bollard; with `tiles`, a second one that far to the right and the line between them. */
+  | { readonly kind: 'bollard'; readonly col: number; readonly floorRow: number; readonly tiles?: number }
+  /** A line of small cargo flags strung between two poles. */
+  | { readonly kind: 'flags'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /** One pole with a cargo flag flying from it. */
+  | { readonly kind: 'flagpole'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /** A brass dock lantern on a post. */
+  | { readonly kind: 'lamp'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /** The sling and cable a one-way pallet hangs from: `row` is the pallet's own row. */
+  | { readonly kind: 'hoist'; readonly col: number; readonly row: number; readonly tiles: number }
+  /** The timber piles under a dock, standing in open water: `row` is the last solid row above them. */
+  | { readonly kind: 'piles'; readonly col: number; readonly row: number; readonly tiles: number }
+
+/** A rectangle of solid tiles drawn as one great cargo crate, in one of the dock's three finishes. */
+export interface CargoCrate extends TileRegion {
+  readonly finish: 'timber' | 'teal' | 'navy'
+}
+
+/** Brasswater Harbour's look: riveted docks over open turquoise water, an airship at its mooring. */
+export interface HarbourKit {
+  readonly name: 'brasswater-harbour'
+  readonly horizon?: Pick<Horizon, 'sink'>
+  readonly cargo?: readonly CargoCrate[]
+  readonly decor?: readonly HarbourDecor[]
+}
+
+/** A level's choice of kit. The name says which one, and so which parts the level may place. */
+export type ArtKit = MeadowKit | HarbourKit
 
 /** The kit a level or test room declares, or undefined for the original look. */
 export function artKitFor(levelId: string): ArtKit | undefined {
