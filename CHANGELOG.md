@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.21.0
 
 - feat: the Windmill Meadows art kit, World 1's shared look, opted into per level with `artKit` in `LEVEL_META`. It brings continuous grass-and-terracotta terrain, mill-stone regions, a painted horizon (a great mill with turning sails, chalk arches, a hilltop water tower, morning light) and placed decoration (poppies, buttercups, fences, pinwheels, a chalk arcade). The room `?level=test-meadow` shows it. Levels that declare no kit are unchanged.
 
