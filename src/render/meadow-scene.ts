@@ -355,7 +355,7 @@ const MILL_H = MILL.base - MILL.hubY
  */
 export const NEAR_MILL = {
   /** The sails' reach: past the treads' circle, so a tread rides on its spar rather than at its tip. */
-  sailR: 98,
+  sailR: 114,
   /** The tower sprite's half width and its headroom over the hub, for a tower `hubH` px tall. */
   halfW: (hubH: number): number => Math.ceil(40 * (hubH / MILL_H)),
   head: (hubH: number): number => Math.ceil(24 * (hubH / MILL_H)),

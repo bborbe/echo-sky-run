@@ -22,11 +22,11 @@ const COLS = 80
 const ROWS = 23
 
 /** The wheel's hub cell. Everything at the mill is placed from it. */
-export const MILL = { col: 61, row: 10 } as const
+export const MILL = { col: 61, row: 8 } as const
 /** The launch ledge's grass, the grass below it that catches a missed leap, and the first roof home. */
 export const LAUNCH_ROW = 12
 export const CATCH_ROW = 16
-export const HOME_ROW = 10
+export const HOME_ROW = 5
 /** The deadly pit's columns, first and last. */
 export const PIT = { fromCol: 39, toCol: 46 } as const
 
@@ -73,9 +73,11 @@ function buildRows(): readonly string[] {
 
   // --- the mill and the stair behind it
   g[MILL.row][MILL.col] = 'm'
-  // The launch tower with a grassy shoulder on its near side, and the passage beneath both.
-  fill(g, 67, 71, LAUNCH_ROW, 17)
-  fill(g, 64, 66, CATCH_ROW, 17)
+  // The launch tower with a grassy shoulder on its near side, and the passage beneath both. The hub
+  // stands four rows over the ledge and the first roof seven, so a leap sprung from an Echo at the top of
+  // a jump crosses the wheel at its hub and comes down on the roof from above.
+  fill(g, 65, 71, LAUNCH_ROW, 17)
+  fill(g, 63, 64, CATCH_ROW, 17)
   ground(g, 75, 78, 18)
   fill(g, 73, 76, 15, 15, '=')
   fill(g, 72, 74, 12, 12, '=')
@@ -83,18 +85,29 @@ function buildRows(): readonly string[] {
   fill(g, 75, 78, 6, 6)
 
   // --- the way home: the roofs, right to left
-  fill(g, 46, 55, HOME_ROW, HOME_ROW)
+  // The first roof ends in a lip over the wheel. A jump without an Echo that bounces off a plank comes
+  // up under it; a leap from above, or a hop off a plank ridden past it, does not.
+  fill(g, 46, 57, HOME_ROW, HOME_ROW)
   // The mill gate: it frames the wheel on the way in, and stops a missed leap from sailing past the
   // valley floor into the pit.
   fill(g, 54, 55, HOME_ROW, 17)
-  // A hop up over the pit.
-  fill(g, 40, 43, 8, 8)
-  // The aqueduct, with a pen in its channel and the curtain that keeps the gallery's exit from it.
-  fill(g, 9, 37, 8, 8)
-  fill(g, 25, 36, 9, 10)
-  fill(g, 26, 31, 8, 8, '.')
+  // Down in steps over the pit, with no hole to fall through: the hard part is over.
+  fill(g, 44, 46, 6, 6)
+  fill(g, 41, 44, 7, 7)
+  fill(g, 9, 42, 8, 8)
+  // Three pens in the aqueduct's channel, a stomp's bounce apart: one, two, three, all the way home.
+  // Whichever way they walk, the next one is within a bounce; the walls between them are stepping
+  // stones for a player who would rather not.
+  fill(g, 20, 36, 9, 9)
+  for (const col of [21, 26, 31]) {
+    fill(g, col, col + 3, 8, 8, '.')
+    g[8][col + 1] = 'g'
+  }
+  // The curtain that keeps the gallery's exit from the roofs.
   fill(g, 36, 36, 8, 15)
-  fill(g, 17, 21, 7, 7)
+  // The last thing before the drop: a ruined cloister to run through, with a ? block in its roof.
+  fill(g, 12, 18, 4, 4)
+  g[4][15] = '?'
   // The goal tower and its balcony, over the start.
   fill(g, 9, 10, 7, 14)
   fill(g, 1, 10, 14, 14)
@@ -103,9 +116,8 @@ function buildRows(): readonly string[] {
   g[13][3] = 'F'
   g[20][17] = 'i'
   g[19][36] = 'C'
-  g[20][58] = 'C'
+  g[20][56] = 'C'
   g[15][29] = 'g'
-  g[8][29] = 'g'
   g[5][77] = 'n'
 
   return g.map((row) => row.join(''))
@@ -115,16 +127,16 @@ const ART_KIT: ArtKit = {
   name: 'windmill-meadows',
   // The far mill stands in the first screen's open sky, and has slid out of view before the near one
   // comes into it.
-  horizon: { shift: -82, millFactor: 0.6, sink: 0.28 },
+  horizon: { shift: -82, millFactor: 0.6, sink: 0.18 },
   stone: [
     // The upper storey, end to end: balcony, tower, aqueduct, curtain, the hop, the gate.
     { fromCol: 1, toCol: 10, fromRow: 7, toRow: 14 },
-    { fromCol: 11, toCol: 55, fromRow: 7, toRow: 14 },
+    { fromCol: 11, toCol: 57, fromRow: 4, toRow: 14 },
     { fromCol: 36, toCol: 36, fromRow: 15, toRow: 15 },
     { fromCol: 54, toCol: 55, fromRow: 15, toRow: 17 },
     { fromCol: 0, toCol: 0, fromRow: 0, toRow: 14 },
     // The launch tower and the loft.
-    { fromCol: 67, toCol: 71, fromRow: 12, toRow: 17 },
+    { fromCol: 65, toCol: 71, fromRow: 12, toRow: 17 },
     { fromCol: 75, toCol: 78, fromRow: 6, toRow: 6 },
     { fromCol: 79, toCol: 79, fromRow: 0, toRow: 17 },
   ],
@@ -145,23 +157,27 @@ const ART_KIT: ArtKit = {
     // The bank over the pit, and the mill's own meadow.
     { kind: 'poppies', col: 48.4, floorRow: 18, count: 5 },
     { kind: 'buttercups', col: 51, floorRow: 18, count: 2 },
-    { kind: 'fence', col: 54.2, floorRow: 21, tiles: 3.2 },
-    { kind: 'poppies', col: 58.8, floorRow: 21, count: 2 },
-    { kind: 'poppies', col: 62.8, floorRow: 21, count: 5 },
-    { kind: 'buttercups', col: 65.6, floorRow: 21, count: 3 },
+    { kind: 'fence', col: 54.1, floorRow: 21, tiles: 1.6 },
+    { kind: 'poppies', col: 57.2, floorRow: 21, count: 3 },
+    { kind: 'poppies', col: 63.6, floorRow: 21, count: 5 },
+    { kind: 'buttercups', col: 67.4, floorRow: 21, count: 3 },
     // The grass that catches a missed leap: bright, so it is seen from the ledge above.
-    { kind: 'poppies', col: 64, floorRow: 16, count: 4 },
-    { kind: 'buttercups', col: 66.1, floorRow: 16, count: 2 },
+    { kind: 'poppies', col: 63.1, floorRow: 16, count: 3 },
+    { kind: 'buttercups', col: 64.4, floorRow: 16, count: 1 },
     // Behind the mill.
     { kind: 'poppies', col: 72.4, floorRow: 21, count: 4 },
     { kind: 'fence', col: 76.2, floorRow: 18, tiles: 2.6 },
     // The roofs home.
-    { kind: 'poppies', col: 48, floorRow: 10, count: 3 },
-    { kind: 'pinwheel', col: 47.2, floorRow: 10, height: 26 },
-    { kind: 'poppies', col: 33, floorRow: 8, count: 3 },
-    { kind: 'poppies', col: 22.6, floorRow: 8, count: 4 },
-    { kind: 'pinwheel', col: 12.4, floorRow: 8, height: 22 },
-    { kind: 'poppies', col: 14, floorRow: 8, count: 3 },
+    { kind: 'poppies', col: 48, floorRow: 5, count: 3 },
+    { kind: 'pinwheel', col: 47.2, floorRow: 5, height: 26 },
+    { kind: 'poppies', col: 41.6, floorRow: 7, count: 3 },
+    { kind: 'pinwheel', col: 36.6, floorRow: 8, height: 20 },
+    { kind: 'pinwheel', col: 30.4, floorRow: 8, height: 20 },
+    { kind: 'pinwheel', col: 25.4, floorRow: 8, height: 20 },
+    { kind: 'poppies', col: 38, floorRow: 8, count: 4 },
+    { kind: 'arcade', col: 12, floorRow: 8, tiles: 6.6, height: 48 },
+    { kind: 'poppies', col: 16.4, floorRow: 4, count: 3 },
+    { kind: 'pinwheel', col: 9.8, floorRow: 7, height: 20 },
   ],
 }
 

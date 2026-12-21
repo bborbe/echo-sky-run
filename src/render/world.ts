@@ -795,6 +795,9 @@ export class WorldPainter {
     ctx.clearRect(0, 0, viewW, VIEW_H)
     ctx.save()
     ctx.translate(-camX, -camY)
+    // A kit level's mill stands behind the terrain, planks and all: where one swings past a stone
+    // edge it goes behind it.
+    if (this.kit !== undefined) this.drawProps(ctx, viewW, camX, state, WINDMILL)
     this.drawLevel(ctx, state.map)
     if (this.kit !== undefined) this.drawPinwheels(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
     this.drawProps(ctx, viewW, camX, state)
@@ -983,8 +986,17 @@ export class WorldPainter {
     }
   }
 
-  /** The sign, the checkpoint, the goal, the Echo switch and its door: sprites standing on their cell. */
-  private drawProps(ctx: CanvasRenderingContext2D, viewW: number, camX: number, state: WorldState): void {
+  /**
+   * The sign, the checkpoint, the goal, the Echo switch and its door: sprites standing on their cell.
+   * `only` draws one kind of tile; a kit's windmills are drawn that way, ahead of the terrain.
+   */
+  private drawProps(
+    ctx: CanvasRenderingContext2D,
+    viewW: number,
+    camX: number,
+    state: WorldState,
+    only?: string,
+  ): void {
     const map = state.map
     // Six tiles of margin: a windmill is drawn from its hub cell and reaches five tiles either side.
     const first = Math.max(0, Math.floor(camX / TILE) - 6)
@@ -993,6 +1005,7 @@ export class WorldPainter {
     for (let row = 0; row < map.rows; row++) {
       for (let col = first; col <= last; col++) {
         const ch = tileAt(map, col, row)
+        if (only !== undefined ? ch !== only : this.kit !== undefined && ch === WINDMILL) continue
         if (this.kit !== undefined && ch === SIGN) {
           this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state)
           continue
