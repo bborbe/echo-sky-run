@@ -29,6 +29,7 @@ import { challengeFromSearch, challengeQuery, verifyChallenge, type Challenge } 
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
+import { artKitFor } from './levels/art-kit.ts'
 import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
@@ -55,6 +56,7 @@ import type { FixtureSprite } from './render/world.ts'
 import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordSecretExit, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
+import { padButtonName } from './ui/gamepad.ts'
 import { mountGamepad } from './ui/gamepad-shell.ts'
 import {
   defaultSettings,
@@ -71,6 +73,7 @@ import {
   nextAction,
   rebind,
   type Action,
+  keyName,
 } from './ui/bindings.ts'
 import {
   activate,
@@ -1358,7 +1361,8 @@ function frame(now: number): void {
   // The sign's hint, once per run.
   if (sim.signSeen && !signShown) {
     signShown = true
-    showSignHint()
+    // A kit level's sign is a painted board that carries the lesson itself, so it needs no line of text.
+    if (artKitFor(currentLevel) === undefined) showSignHint()
   }
   // The hint stone's line, up while Pip is near it.
   updateHintStone(sim)
@@ -1485,6 +1489,7 @@ function frame(now: number): void {
     poseFrame: animator.frame,
     facing: animator.facing,
     juice,
+    echoKey: controls.isPad() ? padButtonName('echo') : keyName(settings.bindings.echo[0]),
     fixture: fixtureSprites,
     bossSprites: sim.boss?.status().sprites ?? [],
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the

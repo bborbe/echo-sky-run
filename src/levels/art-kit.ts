@@ -34,9 +34,42 @@ export type Decor =
   | { readonly kind: 'fence'; readonly col: number; readonly floorRow: number; readonly tiles: number }
   | { readonly kind: 'pinwheel'; readonly col: number; readonly floorRow: number; readonly height: number }
   | { readonly kind: 'arcade'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  | ArchSpan
+
+/**
+ * One great arch of the old aqueduct, hanging from the underside of a stone span: `row` is the last
+ * solid row above it. Each side ends in a pier down to `leftFloor` / `rightFloor`, or, where none is
+ * given, dies into the wall beside it.
+ */
+export interface ArchSpan {
+  readonly kind: 'arch'
+  readonly col: number
+  readonly tiles: number
+  readonly row: number
+  readonly leftFloor?: number
+  readonly rightFloor?: number
+}
+
+/** How a level stands in front of the shared horizon. */
+export interface Horizon {
+  /** How far the landmark hills are slid to the right, in px, so a landmark fits a gap in the terrain. */
+  readonly shift?: number
+  /**
+   * Brings the horizon's great mill forward to the middle distance: it scrolls this fast and stands
+   * there once, instead of on every copy of the hills. A level with a mill of its own uses it to have
+   * the painted one gone before the real one comes into view.
+   */
+  readonly millFactor?: number
+  /**
+   * How far the hills sink on screen per px the camera stands above the level's floor. In a tall level
+   * the high places then look out over the land instead of into blank haze. 0 when absent.
+   */
+  readonly sink?: number
+}
 
 export interface ArtKit {
   readonly name: ArtKitName
+  readonly horizon?: Horizon
   /** Solid tiles built of mill stone rather than earth: staircases, landings, walls. */
   readonly stone?: readonly TileRegion[]
   readonly decor?: readonly Decor[]

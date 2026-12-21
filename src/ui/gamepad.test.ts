@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_BINDINGS, rebind } from './bindings.ts'
-import { keyForCode, PAD, padCodes, pickPad, STICK_DEAD_ZONE, TRIGGER_THRESHOLD, type PadSnapshot } from './gamepad.ts'
+import { keyForCode, PAD, padButtonName, padCodes, pickPad, STICK_DEAD_ZONE, TRIGGER_THRESHOLD, type PadSnapshot } from './gamepad.ts'
 
 /**
  * A standard-mapping pad with every button up and both sticks centred. `values` sets a button's
@@ -20,6 +20,10 @@ describe('the spec § 6 mapping', () => {
     expect(padCodes(pad({ buttons: [PAD.A] }))).toEqual(['Space'])
     expect(padCodes(pad({ buttons: [PAD.B] }))).toEqual(['KeyX'])
     expect(padCodes(pad({ buttons: [PAD.START] }))).toEqual(['Escape'])
+  })
+
+  it('names the Echo button by its trigger, not by the alias', () => {
+    expect(padButtonName('echo')).toBe('RT')
   })
 
   it('reads Echo from the right trigger by value, not by pressed', () => {

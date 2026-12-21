@@ -68,7 +68,7 @@ import {
   pinwheelHub,
   pinwheelMask,
 } from './art/meadow.ts'
-import { INK, type InkName, type Palette } from './art/palette.ts'
+import { INK, MEADOW_PAINT, MEADOW_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
   PISTON_DIAL_X,
@@ -83,6 +83,7 @@ import {
 } from './art/props.ts'
 import { tileMask, tileShape } from './art/tiles.ts'
 import { bake, paint, type Baked } from './atlas.ts'
+import type { NearMill } from './background.ts'
 import { spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
@@ -186,6 +187,8 @@ export interface WorldState {
   readonly ghosts?: readonly GhostView[]
   /** The juice the loop is running. */
   readonly juice: Juice
+  /** What the button that leaves an Echo is called on the input in hand; the Echo board shows it. */
+  readonly echoKey?: string
   /**
    * Test-only: extra catalogue sprites drawn at fixed spots. The `?fixture=world1-new` scene fills it
    * with one of every new world-1 sprite, so the screenshot review and readability check can measure
@@ -565,6 +568,120 @@ const DRAW_WINDMILL: PropPainter = (ctx, cell, frame, state) => {
 }
 
 /**
+ * The windmills of a kit level, for the painted layer: the hub, the ground straight below it where the
+ * tower stands, and the angle the treads are on this frame. Read from the sim's own props, so the sails
+ * a player sees and the treads that carry him turn as one.
+ */
+export function nearMills(map: TileMap, field: PropField, frames: number): NearMill[] {
+  const mills: NearMill[] = []
+  for (const prop of field.props) {
+    if (prop.kind !== 'windmill') continue
+    const x = prop.x + prop.w / 2
+    const y = prop.y + prop.h / 2
+    let row = Math.floor(y / TILE)
+    while (row < map.rows && !isSolid(tileAt(map, Math.floor(x / TILE), row))) row++
+    mills.push({ x, y, foot: row * TILE, angle: windmillAngle(prop, frames) })
+  }
+  return mills
+}
+
+/**
+ * A kit level's windmill in the play layer: its four treads alone, since the mill itself is on the
+ * painted layer. A tread is the kit's own plank, dark-edged like every other thing Pip can stand on,
+ * bolted to its spar; the sails and the tower carry no dark edge, and he passes through them.
+ */
+const DRAW_KIT_WINDMILL: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  const prop = propAt(state, cell)
+  if (prop === undefined) return
+  for (let k = 0; k < WINDMILL_TREADS; k++) {
+    const box = windmillTreadBox(prop, state.frames, k, TREAD_BOX)
+    const x = Math.round(box.x)
+    const y = Math.round(box.y)
+    ctx.fillStyle = palette.outline
+    ctx.fillRect(x, y, box.w, 6)
+    ctx.fillStyle = MEADOW_TERRAIN.stoneLit
+    ctx.fillRect(x + 1, y + 1, box.w - 2, 1)
+    ctx.fillStyle = MEADOW_TERRAIN.stone
+    ctx.fillRect(x + 1, y + 2, box.w - 2, 2)
+    ctx.fillStyle = MEADOW_TERRAIN.stoneShade
+    ctx.fillRect(x + 1, y + 4, box.w - 2, 1)
+    // The bolt it turns on.
+    ctx.fillStyle = palette.outline
+    ctx.fillRect(x + box.w / 2 - 3, y - 1, 6, 8)
+    ctx.fillStyle = palette.brass
+    ctx.fillRect(x + box.w / 2 - 2, y, 4, 6)
+    ctx.fillStyle = palette.brassLight
+    ctx.fillRect(x + box.w / 2 - 2, y, 2, 2)
+  }
+}
+
+/** The key the board names when the shell gives none: the default binding. */
+const DEFAULT_ECHO_KEY = 'C'
+/** The board's size, and how far its lower edge stands off the ground on its posts. */
+const BOARD_W = 74
+const BOARD_H = 54
+const BOARD_POST = 9
+
+/** The pictures on the Echo board, painted from Pip's and the Echo's own sprites. */
+export interface BoardArt {
+  readonly leap: HTMLCanvasElement
+  readonly ghost: HTMLCanvasElement
+  readonly platform: HTMLCanvasElement
+  readonly glyph: (ch: string) => HTMLCanvasElement
+}
+
+/** The posts, planks and pictures of the Echo board; `key` is the button that leaves an Echo now. */
+function drawEchoBoard(
+  ctx: CanvasRenderingContext2D,
+  cell: PropCell,
+  art: BoardArt,
+  key: string,
+  pressed: boolean,
+): void {
+  const P = MEADOW_PAINT
+  const rect = (colour: string, x: number, y: number, w: number, h: number): void => {
+    ctx.fillStyle = colour
+    ctx.fillRect(x, y, w, h)
+  }
+  const x = cell.x + TILE / 2 - BOARD_W / 2
+  const y = cell.floor - BOARD_POST - BOARD_H
+  for (const px of [x + 10, x + BOARD_W - 14]) {
+    rect(P.timber, px, y - 3, 4, BOARD_H + BOARD_POST + 3)
+    rect(P.timberLit, px, y - 3, 1, BOARD_H + BOARD_POST + 3)
+  }
+  // Four planks in a frame, limewashed so the pictures stand clear of the grain.
+  rect(P.timber, x, y, BOARD_W, BOARD_H)
+  rect(P.timberLit, x, y, BOARD_W, 1)
+  rect(P.fence, x + 3, y + 3, BOARD_W - 6, BOARD_H - 6)
+  for (let i = 1; i < 4; i++) rect(P.fenceShade, x + 3, y + 3 + i * 12, BOARD_W - 6, 1)
+  for (const [nx, ny] of [[4, 4], [BOARD_W - 6, 4], [4, BOARD_H - 6], [BOARD_W - 6, BOARD_H - 6]] as const) {
+    rect(P.timber, x + nx, y + ny, 2, 2)
+  }
+  // Left: Pip at the top of a jump, and the key to press there.
+  const floor = y + BOARD_H - 5
+  ctx.drawImage(art.leap, x + 7, y + 6)
+  const keyW = Math.max(17, textWidth(key) + 8)
+  const kx = x + 17 - Math.floor(keyW / 2)
+  const ky = floor - 17 + (pressed ? 2 : 0)
+  rect('#4A5878', kx, ky, keyW, floor - ky)
+  rect('#FFFFFF', kx + 1, ky + 1, keyW - 2, 12)
+  rect(P.petalBlue, kx + 1, ky + 13, keyW - 2, floor - ky - 14)
+  let gx = kx + Math.floor((keyW - textWidth(key)) / 2)
+  for (const ch of key) {
+    ctx.drawImage(art.glyph(ch), gx, ky + 4)
+    gx += GLYPH_W + GLYPH_GAP
+  }
+  // Right: the double it leaves, and Pip springing up from it.
+  const right = x + 53
+  ctx.drawImage(art.platform, right - art.platform.width / 2, floor - 7)
+  ctx.drawImage(art.ghost, right - Math.round(art.ghost.width / 2), floor - 6 - art.ghost.height)
+  ctx.drawImage(art.leap, right - Math.round(art.leap.width / 2), y + 5)
+  // From the key to the double.
+  rect(P.sail, x + 30, y + 24, 5, 2)
+  for (let i = 0; i < 3; i++) rect(P.sail, x + 35 + i, y + 22 + i, 1, 6 - i * 2)
+}
+
+/**
  * Every tile character `drawProps` paints, and the painter that draws it. This map is the only place
  * a prop tile is registered, so a shipped level using a character with no entry here fails
  * `tile-coverage.test.ts` by name instead of shipping an invisible prop.
@@ -626,6 +743,7 @@ export class WorldPainter {
   private readonly kit: ArtKit | undefined
   /** The kit's pinwheel heads, one canvas per step of a quarter turn. Baked on first use. */
   private pinwheels: readonly HTMLCanvasElement[] | null = null
+  private board: BoardArt | null = null
   private readonly atlas: Atlas
   private readonly ghosts = new Map<string, Baked>()
   private readonly flashGhosts = new Map<string, Baked>()
@@ -760,22 +878,27 @@ export class WorldPainter {
     this.refusalBox = { text, x, y, w, h }
   }
 
-  /** One line of pixel text at whole-pixel coordinates, each glyph pixel a palette ink. */
-  private text(ctx: CanvasRenderingContext2D, line: string, x: number, y: number, ink: InkName): void {
+  /** One glyph in an ink, painted once. */
+  private glyph(ch: string, ink: InkName): HTMLCanvasElement {
     let cache = this.glyphs.get(ink)
     if (!cache) {
       cache = new Map()
       this.glyphs.set(ink, cache)
     }
+    let img = cache.get(ch)
+    if (!img) {
+      img = paint(FONT[ch] ?? FONT[' '], { '#': ink }, this.palette)
+      cache.set(ch, img)
+    }
+    return img
+  }
+
+  /** One line of pixel text at whole-pixel coordinates, each glyph pixel a palette ink. */
+  private text(ctx: CanvasRenderingContext2D, line: string, x: number, y: number, ink: InkName): void {
     let gx = Math.round(x)
     const gy = Math.round(y)
     for (const ch of line) {
-      let img = cache.get(ch)
-      if (!img) {
-        img = paint(FONT[ch] ?? FONT[' '], { '#': ink }, this.palette)
-        cache.set(ch, img)
-      }
-      ctx.drawImage(img, gx, gy)
+      ctx.drawImage(this.glyph(ch, ink), gx, gy)
       gx += GLYPH_W + GLYPH_GAP
     }
   }
@@ -869,11 +992,31 @@ export class WorldPainter {
     const wave = Math.floor(state.tick / 10)
     for (let row = 0; row < map.rows; row++) {
       for (let col = first; col <= last; col++) {
-        const paint = PROP_TILES.get(tileAt(map, col, row))
+        const ch = tileAt(map, col, row)
+        if (this.kit !== undefined && ch === SIGN) {
+          this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state)
+          continue
+        }
+        const paint = this.kit !== undefined && ch === WINDMILL ? DRAW_KIT_WINDMILL : PROP_TILES.get(ch)
         if (paint === undefined) continue
         paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state, this.palette)
       }
     }
+  }
+
+  /**
+   * A kit level's sign is a painted board: the Echo lesson as a picture, with the key's own name. The
+   * key goes down once a second, which is what says "press" without a word.
+   */
+  private drawBoard(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState): void {
+    this.board ??= {
+      leap: this.frame('pip-small-jump', 0, 1),
+      ghost: this.ghost('jump', 0, 1, false, false),
+      platform: this.frame('echo-platform', 0, 1),
+      glyph: (ch) => this.glyph(ch, 'outline'),
+    }
+    const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
+    drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed)
   }
 
   /** ? blocks: a shimmer every couple of seconds while full, flat bronze once used, a bump when hit. */

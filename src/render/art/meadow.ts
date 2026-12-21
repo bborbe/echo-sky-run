@@ -10,7 +10,7 @@
 //   - solids carry a dark edge, decoration never does. That one difference is what tells a player what
 //     he can stand on, so no decoration colour is a terrain colour.
 
-import type { ArtKit, Decor, TileRegion } from '../../levels/art-kit.ts'
+import type { ArchSpan, ArtKit, Decor, TileRegion } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
 import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { CLEAR } from './mask.ts'
@@ -178,21 +178,19 @@ function soil(x: number, y: number, depth: number): MeadowInk {
   const clod = clodAt(x, y)
   // Dark by the clod, not by the pixel: the deep earth begins along seams, with strays either side.
   const reach = depth - (clod.dx * CLOD_W + clod.dy * CLOD_H) * 0.7
-  const deep = reach > 43 + 14 * clod.id
+  const deep = reach > 52 + 14 * clod.id
   // The top band is loose soil: plain, with a few crumbs, so the grass has something quiet to sit on.
   if (depth < 14 + 2 * Math.sin(x / 7) + 2 * Math.sin(y / 5)) {
     const crumb = hash(x >> 1, y >> 1)
     return crumb > 0.975 ? 'earthLight' : crumb < 0.02 ? 'earthDark' : 'earth'
   }
-  // A chalk nodule here and there, as in the arches on the horizon.
-  if (clod.id > 0.93 && !deep) {
-    if (clod.seam < 0.16) return 'earthSeam'
-    return clod.dx + clod.dy < -0.1 ? 'earthPale' : 'pebble'
-  }
-  if (clod.seam < 0.09) return deep ? 'earthDeep' : 'earthSeam'
-  const lit = clod.dx * 0.6 + clod.dy < -0.27
-  if (deep) return lit && clod.id > 0.5 ? 'earthSeam' : 'earthDark'
-  return lit && clod.id > 0.3 ? 'earthLight' : 'earth'
+  // Quiet on purpose: the soil is the largest thing on most screens and Pip is the smallest, so it
+  // keeps to two close tones, a few crumbs and thin seams, with a lit edge only on the odd clod.
+  if (clod.seam < 0.07) return deep ? 'earthDark' : 'earthSeam'
+  const lit = clod.dx * 0.6 + clod.dy < -0.36
+  if (deep) return lit && clod.id > 0.6 ? 'earth' : 'earthSeam'
+  if (lit && clod.id > 0.66) return 'earthLight'
+  return hash(x >> 1, y >> 1) > 0.982 ? 'earthDark' : 'earth'
 }
 
 /** Mill stone: courses of blocks with a lit top edge and mortar between. */
@@ -403,6 +401,45 @@ function drawArcade(pen: Pen, x0: number, floor: number, w: number, h: number): 
   }
 }
 
+/** An aqueduct arch's pier, and how deep its crown hangs below the span. */
+const ARCH_PIER = 9
+const ARCH_CROWN = 5
+
+/**
+ * One great arch under a stone span, in the arcade's pale chalk and, like it, without a dark edge: the
+ * span above is what Pip stands on, the arch only says what holds it up. Its curve is a flat ellipse,
+ * so a wide bay keeps its view.
+ */
+function drawArch(pen: Pen, d: ArchSpan): void {
+  const x0 = Math.round(d.col * TILE)
+  const w = Math.round(d.tiles * TILE)
+  const top = (d.row + 1) * TILE
+  const from = d.leftFloor === undefined ? 0 : ARCH_PIER
+  const to = w - (d.rightFloor === undefined ? 0 : ARCH_PIER)
+  const half = (to - from) / 2
+  const rise = Math.min(half, 46)
+  for (let i = 0; i < w; i++) {
+    const x = x0 + i
+    const u = (i + 0.5 - from) / half - 1
+    if (i >= from && i < to) {
+      const depth = ARCH_CROWN + Math.round((1 - Math.sqrt(Math.max(0, 1 - u * u))) * rise)
+      for (let j = 0; j < depth; j++) {
+        const rim = j >= depth - 2
+        const course = (top + j) % 8 === 0 && hash(x >> 2, j) > 0.4
+        pen.dot(x, top + j, rim ? (u < 0 ? 'ruinShade' : 'ruinLit') : j < 2 ? 'ruinShade' : course ? 'ruinLit' : 'ruin')
+      }
+      continue
+    }
+    const left = i < from
+    const floor = ((left ? d.leftFloor : d.rightFloor) ?? 0) * TILE
+    const px = left ? i : i - to
+    for (let y = top; y < floor; y++) {
+      const joint = y % 11 === 0 && px > 1
+      pen.dot(x, y, px < 2 ? 'ruinLit' : px > ARCH_PIER - 3 || joint || y < top + 2 ? 'ruinShade' : 'ruin')
+    }
+  }
+}
+
 /** The pinwheel's hub, in level pixels: the head is drawn turning by the painter, over its baked stick. */
 export function pinwheelHub(d: { readonly col: number; readonly floorRow: number; readonly height: number }): {
   readonly x: number
@@ -412,6 +449,10 @@ export function pinwheelHub(d: { readonly col: number; readonly floorRow: number
 }
 
 function drawDecor(pen: Pen, d: Decor): void {
+  if (d.kind === 'arch') {
+    drawArch(pen, d)
+    return
+  }
   const x = Math.round(d.col * TILE)
   const floor = d.floorRow * TILE
   if (d.kind === 'poppies' || d.kind === 'buttercups') {

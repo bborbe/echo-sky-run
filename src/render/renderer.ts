@@ -4,11 +4,11 @@ import { paint } from './atlas.ts'
 import { animation } from './art/catalogue.ts'
 import { artKitFor } from '../levels/art-kit.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
-import { Background, preloadScenery } from './background.ts'
+import { Background, preloadScenery, type NearMill } from './background.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { SMALL_W, TILE } from '../physics/constants.ts'
 import { focusedLevelId, previewCamera, PreviewCache } from './preview.ts'
-import { WorldPainter, type WorldState } from './world.ts'
+import { WorldPainter, nearMills, type WorldState } from './world.ts'
 import { painterForLevel } from './painters.ts'
 import { isVolumeRow, rowOfIndex, scrollToRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
 import { layoutMap, MAP_DISC_H, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
@@ -206,6 +206,8 @@ export function completionLine(completion: WorldCompletion): string {
   return `◆ ${relics.found}/${relics.total} · ✦ ${secretExits.found}/${secretExits.total}`
 }
 
+const NO_MILLS: readonly NearMill[] = []
+
 export class Renderer {
   private readonly canvas: HTMLCanvasElement
   private readonly ctx: CanvasRenderingContext2D
@@ -330,13 +332,25 @@ export class Renderer {
     // per-frame repaint would rebuild the gradient and three parallax strips every frame.
     this.lastLevel = state.level
     this.useSky(state.level)
-    this.background.draw(camX, camY, juice.dying() ? [] : state.echoes, juice.reducedMotion ? 0 : state.frames)
+    this.background.draw(
+      camX,
+      camY,
+      juice.dying() ? [] : state.echoes,
+      juice.reducedMotion ? 0 : state.frames,
+      this.nearMills(state.level, state),
+      state.map.rows * TILE,
+    )
     this.painterFor(state.level).draw(this.ctx, this.viewW, camX, camY, state)
 
     this.overlayBox = null
     this.overlayLines.length = 0
     this.drawGhostLabels(state, camX, camY)
     if (state.menu) this.drawMenu(state.menu)
+  }
+
+  /** A kit level's windmills for the painted layer; none on every other level, which bakes its own wheel. */
+  private nearMills(levelId: string, state: WorldState): readonly NearMill[] {
+    return artKitFor(levelId) === undefined ? NO_MILLS : nearMills(state.map, state.props, state.frames)
   }
 
   /**
@@ -371,7 +385,8 @@ export class Renderer {
       this.lastPreview = { level: levelId, ready: true }
       const painterLevel = levelId ?? this.lastLevel
       this.useSky(painterLevel)
-      this.background.draw(cam.x, cam.y, live.echoes, live.juice.reducedMotion ? 0 : live.frames)
+      const frames = live.juice.reducedMotion ? 0 : live.frames
+      this.background.draw(cam.x, cam.y, live.echoes, frames, this.nearMills(painterLevel, live), live.map.rows * TILE)
       this.painterFor(painterLevel).draw(this.ctx, this.viewW, cam.x, cam.y, live)
       this.overlayBox = null
       this.overlayLines.length = 0
@@ -455,7 +470,7 @@ export class Renderer {
   private useSky(levelId: string): void {
     if (levelId === this.lastSkyLevel) return
     this.lastSkyLevel = levelId
-    this.background.setSky(skyFor(levelId), artKitFor(levelId)?.name)
+    this.background.setSky(skyFor(levelId), artKitFor(levelId))
   }
 
   /** The level's own painter, shared with every other caller through `painters.ts`. */

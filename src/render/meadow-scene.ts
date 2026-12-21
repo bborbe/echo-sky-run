@@ -159,14 +159,16 @@ function field(c: Ctx, x: number, y: number, w: number, h: number, skew: number,
 }
 
 /** The great windmill, all but its sails: a plastered tower on brick, a gallery, a red cap. */
-function mill(c: Ctx, x: number, base: number, hubY: number): void {
+function mill(c: Ctx, x: number, base: number, hubY: number, shadow = true): void {
   const top = hubY + 8
   const wide = (y: number): number => 14 + ((y - top) / (base - top)) * 13
   const at = (y: number, side: number): readonly [number, number] => [x + side * wide(y), y]
   // Its long morning shadow falls away to the right.
-  c.globalAlpha = 0.45
-  poly(c, P.meadowShade, [x + 10, base - 3], [x + 104, base - 1], [x + 118, base + 6], [x - 14, base + 5])
-  c.globalAlpha = 1
+  if (shadow) {
+    c.globalAlpha = 0.45
+    poly(c, P.meadowShade, [x + 10, base - 3], [x + 104, base - 1], [x + 118, base + 6], [x - 14, base + 5])
+    c.globalAlpha = 1
+  }
 
   poly(c, shade(c, x - 27, 0, x + 27, 0, P.chalk, P.plaster, P.plasterShade), at(top, -1), at(top, 1), at(base, 1), at(base, -1))
   // Bricks showing through the plaster.
@@ -344,6 +346,30 @@ function waterTower(c: Ctx, x: number, base: number, s: number): void {
   blob(c, P.butter, x, base - 69 * s, 1.8 * s)
 }
 
+/** Tower height from its foot to the hub, as `mill` is drawn at its own size. */
+const MILL_H = MILL.base - MILL.hubY
+
+/**
+ * The mill a level's own windmill prop turns on: the horizon's great mill, near. Drawn at one world
+ * pixel per camera pixel, in full colour, and without the dark edge every solid carries.
+ */
+export const NEAR_MILL = {
+  /** The sails' reach: past the treads' circle, so a tread rides on its spar rather than at its tip. */
+  sailR: 98,
+  /** The tower sprite's half width and its headroom over the hub, for a tower `hubH` px tall. */
+  halfW: (hubH: number): number => Math.ceil(40 * (hubH / MILL_H)),
+  head: (hubH: number): number => Math.ceil(24 * (hubH / MILL_H)),
+} as const
+
+/** The near mill's tower, its foot on the canvas's bottom edge and its hub `hubH` px above it. */
+export function paintNearTower(c: Ctx, hubH: number): void {
+  const s = hubH / MILL_H
+  c.save()
+  c.scale(s, s)
+  mill(c, NEAR_MILL.halfW(hubH) / s, NEAR_MILL.head(hubH) / s + MILL_H, NEAR_MILL.head(hubH) / s, false)
+  c.restore()
+}
+
 const CLOUD_W = 900
 const RANGE_W = 860
 const LAND_W = 1100
@@ -395,9 +421,6 @@ function paintLand(c: Ctx): void {
       blob(c, r() > 0.35 ? P.poppy : P.poppyLit, x, front(x) + 2 + r() * 7, 0.9 + r() * 0.5, 0.75)
     }
   }
-  // A cream path climbs to the mill door.
-  poly(c, P.path, [MILL.x - 4, MILL.base - 1], [MILL.x + 4, MILL.base - 1], [MILL.x - 34, 182], [MILL.x - 56, 182])
-  mill(c, MILL.x, MILL.base, MILL.hubY)
   for (const x of [252, 262, 350, 362, 374, 560, 572, 700, 838, 850, 1010]) tree(c, x, front(x) + 3, 0.8 + 0.4 * r())
 }
 
@@ -445,6 +468,16 @@ export const MEADOW_LAYERS: readonly SceneLayer[] = [
   { name: 'land', factor: 0.2, width: LAND_W, blur: 0.35, fadeFrom: 164, fadeTo: HAZE_TOP, paint: paintLand },
   { name: 'crest', factor: 0.42, width: CREST_W, blur: 0.3, fadeFrom: 170, fadeTo: HAZE_TOP, paint: paintCrest },
 ]
+
+/** The great mill, on a strip of its own so a level can bring it forward. By default it scrolls with `land`. */
+export const MILL_LAYER: SceneLayer = {
+  name: 'mill', factor: 0.2, width: LAND_W, blur: 0.35, fadeFrom: 164, fadeTo: HAZE_TOP,
+  paint: (c) => {
+    // A cream path climbs to its door.
+    poly(c, P.path, [MILL.x - 4, MILL.base - 1], [MILL.x + 4, MILL.base - 1], [MILL.x - 34, 182], [MILL.x - 56, 182])
+    mill(c, MILL.x, MILL.base, MILL.hubY)
+  },
+}
 
 /** The four sails, centred on a square of side `2 × MILL.sailR + 4`, painted once and turned as one sprite. */
 export function paintSails(c: Ctx): void {

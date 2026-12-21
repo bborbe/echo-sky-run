@@ -3,9 +3,20 @@
 // is a handful of drawImage calls at sub-pixel offsets, which is what makes the parallax glide.
 
 import { SKY, type SkyPalette } from './art/palette.ts'
-import type { ArtKitName } from '../levels/art-kit.ts'
+import type { ArtKit } from '../levels/art-kit.ts'
 import { VIEW_H } from './camera.ts'
-import { MEADOW_LAYERS, MILL, SAIL_TURN_F, SUN, paintMorning, paintSails, type SceneLayer } from './meadow-scene.ts'
+import {
+  MEADOW_LAYERS,
+  MILL,
+  MILL_LAYER,
+  NEAR_MILL,
+  SAIL_TURN_F,
+  SUN,
+  paintMorning,
+  paintNearTower,
+  paintSails,
+  type SceneLayer,
+} from './meadow-scene.ts'
 import { HAZE_TOP, layers, parallaxOffset, skyStops, type Layer, type Shape } from './parallax.ts'
 
 /** The painted canvas's resolution per logical pixel: soft art needs no more. */
@@ -112,14 +123,30 @@ interface Strip {
 }
 
 /** The Meadows' scenery, painted the first time a level asks for the kit and shared by every one after. */
-let meadow: { readonly strips: readonly Strip[]; readonly sails: HTMLCanvasElement } | null = null
-function meadowScenery(): { readonly strips: readonly Strip[]; readonly sails: HTMLCanvasElement } {
+interface MeadowScenery {
+  readonly strips: readonly Strip[]
+  /** The horizon's great mill, all but its sails. */
+  readonly mill: HTMLCanvasElement
+  readonly sails: HTMLCanvasElement
+  /** The sails of a level's own mill: the same art, painted at its size so it stays sharp. */
+  readonly nearSails: HTMLCanvasElement
+}
+let meadow: MeadowScenery | null = null
+function meadowScenery(): MeadowScenery {
   if (meadow === null) {
-    const side = (MILL.sailR + 2) * 2 * BG_SCALE
-    const [sails, ctx] = makeCanvas(side, side)
-    ctx.scale(BG_SCALE, BG_SCALE)
-    paintSails(ctx)
-    meadow = { strips: MEADOW_LAYERS.map((layer) => ({ layer, canvas: paintSceneLayer(layer) })), sails }
+    const sailsAt = (scale: number): HTMLCanvasElement => {
+      const side = (MILL.sailR + 2) * 2 * BG_SCALE * scale
+      const [sails, ctx] = makeCanvas(side, side)
+      ctx.scale(BG_SCALE * scale, BG_SCALE * scale)
+      paintSails(ctx)
+      return sails
+    }
+    meadow = {
+      strips: MEADOW_LAYERS.map((layer) => ({ layer, canvas: paintSceneLayer(layer) })),
+      mill: paintSceneLayer(MILL_LAYER),
+      sails: sailsAt(1),
+      nearSails: sailsAt(NEAR_MILL.sailR / MILL.sailR),
+    }
   }
   return meadow
 }
@@ -141,6 +168,14 @@ function paintGlow(rgb = '159,232,255', alpha = 0.7, r = 22): HTMLCanvasElement 
   return c
 }
 
+/** A level's own windmill, in world pixels: its hub, the ground its tower stands on, and its angle. */
+export interface NearMill {
+  readonly x: number
+  readonly y: number
+  readonly foot: number
+  readonly angle: number
+}
+
 export class Background {
   private readonly ctx: CanvasRenderingContext2D
   private sky: HTMLCanvasElement | null = null
@@ -149,7 +184,9 @@ export class Background {
   /** Painted strips per sky, built once: switching back to a visited level costs no repaint. */
   private readonly stripCache = new WeakMap<SkyPalette, readonly Strip[]>()
   /** The art kit whose scenery is up, or undefined for the base sky's three layers. */
-  private kit: ArtKitName | undefined
+  private kit: ArtKit | undefined
+  /** Near towers by height, painted on first sight. */
+  private readonly towers = new Map<number, HTMLCanvasElement>()
   /** The kit's low morning light, painted for the current width; null for the base sky. */
   private morning: HTMLCanvasElement | null = null
   private strips = this.stripsFor(this.skyPalette)
@@ -184,7 +221,7 @@ export class Background {
   }
 
   /** Switch to a level's painted sky: reuse its cached strips and repaint the gradient. */
-  setSky(sky: SkyPalette, kit?: ArtKitName): void {
+  setSky(sky: SkyPalette, kit?: ArtKit): void {
     if (sky === this.skyPalette && kit === this.kit) return
     this.skyPalette = sky
     this.kit = kit
@@ -277,22 +314,37 @@ export class Background {
   /**
    * Paint one frame for the camera's position, plus a halo behind each Echo (world coordinates).
    * `frames` is the simulation's own count and drives a kit's slow scenery; the base sky ignores it.
+   * `mills` are a kit level's own windmills, drawn in front of the horizon and behind the play layer, and
+   * `height` is the level's own, which a kit's `sink` measures the camera against.
    */
   draw(
     cameraX: number,
     cameraY: number,
     echoes: readonly { x: number; y: number; w: number }[],
     frames = 0,
+    mills: readonly NearMill[] = [],
+    height = 0,
   ): void {
     const ctx = this.ctx
     const k = BG_SCALE
     if (this.sky) ctx.drawImage(this.sky, 0, 0)
+    const millFactor = this.kit?.horizon?.millFactor
+    const sink = Math.max(0, height - VIEW_H - cameraY) * (this.kit?.horizon?.sink ?? 0) * k
     for (const { layer, canvas } of this.strips) {
-      const off = parallaxOffset(cameraX + (frames * (layer.drift ?? 0)) / layer.factor, layer.factor, layer.width) * k
-      for (let x = -off; x < this.viewW * k; x += canvas.width) ctx.drawImage(canvas, x, 0)
-      if (layer.name === 'ranges' && this.morning !== null) ctx.drawImage(this.morning, 0, 0)
-      if (layer.name === 'land') this.drawSails(off, canvas.width, frames)
+      const shift = layer.name === 'land' ? (this.kit?.horizon?.shift ?? 0) : 0
+      const off =
+        parallaxOffset(cameraX + (frames * (layer.drift ?? 0) - shift) / layer.factor, layer.factor, layer.width) * k
+      for (let x = -off; x < this.viewW * k; x += canvas.width) ctx.drawImage(canvas, x, layer.name === 'clouds' ? 0 : sink)
+      if (layer.name === 'ranges' && this.morning !== null) ctx.drawImage(this.morning, 0, sink)
+      // The great mill stands on its hill, unless the level brings it forward of the crest.
+      if (layer.name === 'land' && millFactor === undefined) {
+        for (let x = -off; x < this.viewW * k; x += canvas.width) this.drawHorizonMill(x, sink, frames)
+      }
+      if (layer.name === 'crest' && millFactor !== undefined) {
+        this.drawHorizonMill(((this.kit?.horizon?.shift ?? 0) - cameraX * millFactor) * k, sink, frames)
+      }
     }
+    if (this.kit !== undefined) for (const m of mills) this.drawNearMill(m, cameraX, cameraY)
     const glow = this.kit === undefined ? this.glow : this.kitGlow
     for (const e of echoes) {
       const cx = (e.x + e.w / 2 - cameraX) * k
@@ -301,20 +353,46 @@ export class Background {
     }
   }
 
-  /** Turn the mill's sails over every copy of the landmark strip in view: one sprite, one rotation. */
-  private drawSails(off: number, stripW: number, frames: number): void {
+  /** A level's own mill at its place in the world: the tower, then the sails on the prop's own angle. */
+  private drawNearMill(m: NearMill, cameraX: number, cameraY: number): void {
     const ctx = this.ctx
     const k = BG_SCALE
-    const { sails } = meadowScenery()
-    const half = sails.width / 2
-    for (let x = -off; x < this.viewW * k; x += stripW) {
-      const cx = x + MILL.x * k
-      if (cx + half < 0 || cx - half > this.viewW * k) continue
-      ctx.save()
-      ctx.translate(cx, MILL.hubY * k)
-      ctx.rotate(0.42 + (frames / SAIL_TURN_F) * Math.PI * 2)
-      ctx.drawImage(sails, -half, -half)
-      ctx.restore()
+    const cx = (m.x - cameraX) * k
+    const cy = (m.y - cameraY) * k
+    const { nearSails } = meadowScenery()
+    const half = nearSails.width / 2
+    if (cx + half < 0 || cx - half > this.viewW * k) return
+    const hubH = m.foot - m.y
+    let tower = this.towers.get(hubH)
+    if (tower === undefined) {
+      const [canvas, tctx] = makeCanvas(NEAR_MILL.halfW(hubH) * 2 * k, (NEAR_MILL.head(hubH) + hubH) * k)
+      tctx.scale(k, k)
+      paintNearTower(tctx, hubH)
+      tower = canvas
+      this.towers.set(hubH, tower)
     }
+    ctx.drawImage(tower, cx - tower.width / 2, cy - NEAR_MILL.head(hubH) * k)
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(m.angle)
+    ctx.drawImage(nearSails, -half, -half)
+    ctx.restore()
+  }
+
+  /** The horizon's mill on a strip whose left edge is at `x`: tower, then its turning sails. */
+  private drawHorizonMill(x: number, sink: number, frames: number): void {
+    const ctx = this.ctx
+    const k = BG_SCALE
+    const { mill, sails } = meadowScenery()
+    const half = sails.width / 2
+    const cx = x + MILL.x * k
+    // The strip carries its long shadow too, so it is culled by more than the sails' reach.
+    if (cx + half * 2 < 0 || cx - half * 2 > this.viewW * k) return
+    ctx.drawImage(mill, x, sink)
+    ctx.save()
+    ctx.translate(cx, MILL.hubY * k + sink)
+    ctx.rotate(0.42 + (frames / SAIL_TURN_F) * Math.PI * 2)
+    ctx.drawImage(sails, -half, -half)
+    ctx.restore()
   }
 }

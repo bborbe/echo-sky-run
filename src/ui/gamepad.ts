@@ -125,6 +125,11 @@ export function padCodes(pad: PadSnapshot, bindings: Bindings = DEFAULT_BINDINGS
   return [...codes]
 }
 
+/** The name of the pad button that stands for an action: the first one the table lists for it. */
+export function padButtonName(action: Action): string {
+  return PAD_BINDINGS.find((binding) => binding.action === action)?.name ?? ''
+}
+
 /** The pad to read: the first connected standard-mapping pad, else the first connected one. */
 export function pickPad<T extends { connected: boolean; mapping: string }>(
   pads: readonly (T | null)[],

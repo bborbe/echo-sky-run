@@ -20,7 +20,8 @@
  * `test-momentum-echo` is the world 2 momentum Echo's: the four rules (placement speed kept, the wall
  * stop, the carry, a short run to the goal) on one wide corridor, loaded for the goal's play gate 1.
  * It is the one room that declares `echoMomentum`, which `simRulesFor` reads into the sim.
- * `test-meadow` is the Windmill Meadows art kit's showcase: the one room that declares `artKit`.
+ * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
+ * `test-1-1` is the candidate for the rebuilt level 1-1: the kit on a whole level, there and back.
  */
 import type { ArtKit } from './art-kit.ts'
 
