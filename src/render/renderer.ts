@@ -2,7 +2,9 @@ import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, OVERLAY_TEXT, textWidth } from './ar
 import { INK, SKY, THEMES, skyFor, type InkName } from './art/palette.ts'
 import { paint } from './atlas.ts'
 import { animation } from './art/catalogue.ts'
-import { Background } from './background.ts'
+import { artKitFor } from '../levels/art-kit.ts'
+import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
+import { Background, preloadScenery } from './background.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { SMALL_W, TILE } from '../physics/constants.ts'
 import { focusedLevelId, previewCamera, PreviewCache } from './preview.ts'
@@ -233,6 +235,8 @@ export class Renderer {
     // Bake every level's art at load, never inside a frame: a level's atlas is a full sprite bake,
     // and doing it the first time the tile view shows that level costs a frame's budget.
     for (const levelId of ['1-1', ...Object.keys(THEMES)]) this.painterFor(levelId)
+    // The kit's scenery too, once a shipped level uses it. A test room paints it on its first frame.
+    if (LEVEL_CATALOGUE.some((level) => level.artKit !== undefined)) preloadScenery()
   }
 
   /** Current logical view width in pixels. */
@@ -326,7 +330,7 @@ export class Renderer {
     // per-frame repaint would rebuild the gradient and three parallax strips every frame.
     this.lastLevel = state.level
     this.useSky(state.level)
-    this.background.draw(camX, camY, juice.dying() ? [] : state.echoes)
+    this.background.draw(camX, camY, juice.dying() ? [] : state.echoes, juice.reducedMotion ? 0 : state.frames)
     this.painterFor(state.level).draw(this.ctx, this.viewW, camX, camY, state)
 
     this.overlayBox = null
@@ -367,7 +371,7 @@ export class Renderer {
       this.lastPreview = { level: levelId, ready: true }
       const painterLevel = levelId ?? this.lastLevel
       this.useSky(painterLevel)
-      this.background.draw(cam.x, cam.y, live.echoes)
+      this.background.draw(cam.x, cam.y, live.echoes, live.juice.reducedMotion ? 0 : live.frames)
       this.painterFor(painterLevel).draw(this.ctx, this.viewW, cam.x, cam.y, live)
       this.overlayBox = null
       this.overlayLines.length = 0
@@ -451,7 +455,7 @@ export class Renderer {
   private useSky(levelId: string): void {
     if (levelId === this.lastSkyLevel) return
     this.lastSkyLevel = levelId
-    this.background.setSky(skyFor(levelId))
+    this.background.setSky(skyFor(levelId), artKitFor(levelId)?.name)
   }
 
   /** The level's own painter, shared with every other caller through `painters.ts`. */

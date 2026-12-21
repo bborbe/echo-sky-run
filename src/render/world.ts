@@ -7,6 +7,7 @@
 // live renderer and the preview cache share one painter and one set of baked art.
 
 import { ECHO_BLINK_F, ECHO_LIFE_F, type Echo } from '../echo/echo.ts'
+import type { ArtKit } from '../levels/art-kit.ts'
 import type { Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
@@ -57,7 +58,16 @@ import {
 import { CATALOGUE, animation } from './art/catalogue.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
-import type { Keys, Mask } from './art/mask.ts'
+import { CLEAR, type Keys, type Mask } from './art/mask.ts'
+import {
+  PINWHEEL_FRAMES,
+  PINWHEEL_SIZE,
+  meadowColours,
+  meadowGrid,
+  pinwheelColour,
+  pinwheelHub,
+  pinwheelMask,
+} from './art/meadow.ts'
 import { INK, type InkName, type Palette } from './art/palette.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -592,9 +602,30 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [NIMBUS, 'nimbus'],
 ])
 
+/** One step of a pinwheel head's turn, as a canvas. */
+function paintPinwheel(step: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = PINWHEEL_SIZE
+  canvas.height = PINWHEEL_SIZE
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('no 2d context')
+  pinwheelMask(step).forEach((row, y) => {
+    ;[...row].forEach((ch, x) => {
+      if (ch === CLEAR) return
+      ctx.fillStyle = pinwheelColour(ch)
+      ctx.fillRect(x, y, 1, 1)
+    })
+  })
+  return canvas
+}
+
 export class WorldPainter {
   /** The level's own colours: the base `INK` for 1-1, a themed table for the others. */
   private readonly palette: Palette
+  /** The art kit the level opted into, or undefined for the original tiles. */
+  private readonly kit: ArtKit | undefined
+  /** The kit's pinwheel heads, one canvas per step of a quarter turn. Baked on first use. */
+  private pinwheels: readonly HTMLCanvasElement[] | null = null
   private readonly atlas: Atlas
   private readonly ghosts = new Map<string, Baked>()
   private readonly flashGhosts = new Map<string, Baked>()
@@ -622,8 +653,9 @@ export class WorldPainter {
   /** The boss animation drawn last frame, for the browser check and the render tests. */
   private bossSprite: string | null = null
 
-  constructor(palette: Palette = INK) {
+  constructor(palette: Palette = INK, kit?: ArtKit) {
     this.palette = palette
+    this.kit = kit
     const atlas = new Map<string, Baked>()
     for (const anim of CATALOGUE) atlas.set(anim.name, bake(anim.frames, anim.keys, palette))
     this.atlas = atlas
@@ -646,6 +678,7 @@ export class WorldPainter {
     ctx.save()
     ctx.translate(-camX, -camY)
     this.drawLevel(ctx, state.map)
+    if (this.kit !== undefined) this.drawPinwheels(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
     this.drawProps(ctx, viewW, camX, state)
     this.bossSprite = null
     if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
@@ -764,6 +797,12 @@ export class WorldPainter {
       canvas.height = map.rows * TILE
       const lctx = canvas.getContext('2d')
       if (!lctx) throw new Error('no 2d context')
+      if (this.kit !== undefined) {
+        this.paintMeadow(lctx, map, this.kit)
+        this.levels.set(map, canvas)
+        ctx.drawImage(canvas, 0, 0)
+        return
+      }
       const cache = new Map<string, HTMLCanvasElement>()
       for (let row = 0; row < map.rows; row++) {
         for (let col = 0; col < map.cols; col++) {
@@ -789,6 +828,36 @@ export class WorldPainter {
       this.levels.set(map, canvas)
     }
     ctx.drawImage(canvas, 0, 0)
+  }
+
+  /** Bake a kit level's ground and decoration: one colour lookup per pixel, once per map. */
+  private paintMeadow(ctx: CanvasRenderingContext2D, map: TileMap, kit: ArtKit): void {
+    const grid = meadowGrid(map, kit)
+    const rgb = meadowColours(this.palette).map((hex) => parseInt(hex.slice(1), 16))
+    const image = ctx.createImageData(grid.w, grid.h)
+    for (let i = 0; i < grid.data.length; i++) {
+      if (grid.data[i] === 0) continue
+      const c = rgb[grid.data[i]]
+      image.data[i * 4] = c >> 16
+      image.data[i * 4 + 1] = (c >> 8) & 255
+      image.data[i * 4 + 2] = c & 255
+      image.data[i * 4 + 3] = 255
+    }
+    ctx.putImageData(image, 0, 0)
+  }
+
+  /** The kit's pinwheels, turning on their sticks. Each keeps its own pace, so a row never marches in step. */
+  private drawPinwheels(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: ArtKit, frames: number): void {
+    if (kit.decor === undefined) return
+    const half = (PINWHEEL_SIZE - 1) / 2
+    for (const d of kit.decor) {
+      if (d.kind !== 'pinwheel') continue
+      const hub = pinwheelHub(d)
+      if (hub.x + half < camX || hub.x - half > camX + viewW) continue
+      this.pinwheels ??= Array.from({ length: PINWHEEL_FRAMES * 4 }, (_, i) => paintPinwheel(i))
+      const pace = 5 + (Math.floor(d.col) % 3)
+      ctx.drawImage(this.pinwheels[Math.floor(frames / pace) % this.pinwheels.length], hub.x - half, hub.y - half)
+    }
   }
 
   /** The sign, the checkpoint, the goal, the Echo switch and its door: sprites standing on their cell. */

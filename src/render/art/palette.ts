@@ -3,6 +3,8 @@
 // their letters onto these names, so a palette change is one edit and the palette test can prove
 // no sprite reaches for a colour outside it.
 
+import { artKitFor } from '../../levels/art-kit.ts'
+
 /** The play layer: tiles, sprites, pickups. Pixel art, drawn nearest-neighbour. */
 export const INK = {
   /** The 1 px sprite outline (spec § 9). */
@@ -283,6 +285,106 @@ export const THEMES: Readonly<Record<string, LevelTheme>> = {
 }
 
 /**
+ * World 1's shared look, Windmill Meadows: cornflower sky, butter-yellow morning light, fresh green
+ * over terracotta. Used by every level whose meta declares the kit, in place of its own theme.
+ */
+export const MEADOW_THEME: LevelTheme = {
+  ink: {
+    grassLip: '#25562F',
+    grass: '#4FA23C',
+    grassLit: '#A9DC54',
+    earth: '#A9573A',
+    earthDark: '#713524',
+    earthLight: '#C6744C',
+    earthPale: '#E2A878',
+    pebble: '#D08E62',
+    brass: '#DDA62C',
+    copper: '#BC5A30',
+  },
+  sky: {
+    top: '#5F92EA',
+    mid: '#A3C8F4',
+    horizon: '#FFE7A6',
+    sunGlow: '#FFF0B8',
+    cloud: '#FFFDF4',
+    farIsland: '#A9BFE8',
+    farIslandShade: '#94ADDC',
+    hill: '#B4DB8A',
+    hillShade: '#96C67A',
+    ruin: '#F3E8CF',
+    bush: '#8CC45E',
+    bushShade: '#74AE54',
+    haze: '#FFF3CF',
+  },
+}
+
+/**
+ * The Meadows' scenery paint: the landmarks on the painted canvas and the decoration in the play
+ * layer. Every colour here is light enough that the Echo's dark edge holds against it — the kit's
+ * test sweeps the table — which is also what keeps scenery behind the outlined things that matter.
+ */
+export const MEADOW_PAINT = {
+  cloudShade: '#C9D8F4',
+  cloudWarm: '#FFF0CC',
+  rangeFar: '#A8C1EC',
+  rangeNear: '#9CC8C8',
+  field: '#F4D668',
+  fieldShade: '#DDBB55',
+  meadowLit: '#C6E68C',
+  meadow: '#A3D272',
+  meadowShade: '#7FB968',
+  hedge: '#76AC62',
+  hedgeLit: '#9CCB6E',
+  tree: '#6FAA58',
+  treeLit: '#A2D060',
+  path: '#F6E3B4',
+  chalk: '#FFF9EA',
+  chalkShade: '#D5DBE8',
+  chalkDeep: '#B4C0DA',
+  plaster: '#FFF6E0',
+  plasterShade: '#DCC6AC',
+  brick: '#DE9270',
+  brickShade: '#C57E62',
+  sail: '#EA6652',
+  sailLit: '#FA8A70',
+  sailShade: '#D9685A',
+  timber: '#C0926A',
+  timberLit: '#DDB88C',
+  window: '#8CA6D2',
+  slate: '#86A2D8',
+
+  // A cool red, set apart from Pip's orange fur: he stands among these.
+  poppy: '#EC4A50',
+  poppyLit: '#FF8A86',
+  poppyHeart: '#C06A78',
+  stem: '#7DB64C',
+  butter: '#FFDB5C',
+  butterShade: '#EDB93E',
+  fence: '#F4E4C2',
+  fenceShade: '#CDB18A',
+  ruinLit: '#FBF3DF',
+  ruin: '#EADFCB',
+  ruinShade: '#CFC6C0',
+  petalBlue: '#8FB4F6',
+  petalWhite: '#FFFAEC',
+} as const
+
+/** The kit's own terrain colours, beyond the ground inks every palette already carries. */
+export const MEADOW_TERRAIN = {
+  earthSeam: '#91492F',
+  earthDeep: '#54271D',
+  stone: '#CDAA7E',
+  stoneLit: '#EFD6A8',
+  stoneShade: '#A6825E',
+  mortar: '#6E4B36',
+} as const
+
+/** The theme a level draws with: its art kit's when it declares one, else its own, else none. */
+function themeFor(levelId: string): LevelTheme | undefined {
+  return artKitFor(levelId) !== undefined ? MEADOW_THEME : THEMES[levelId]
+}
+
+/**
  * Resolved tables, one per level. A caller may hold the result (the renderer compares it by
  * identity to decide whether a level changed), so the same id must return the same object.
  */
@@ -294,7 +396,7 @@ const SKIES = new Map<string, SkyPalette>()
  * look is exactly what it was before themes existed.
  */
 export function paletteFor(levelId: string): Palette {
-  const theme = THEMES[levelId]
+  const theme = themeFor(levelId)
   if (theme === undefined) return INK
   let palette = PALETTES.get(levelId)
   if (palette === undefined) {
@@ -306,7 +408,7 @@ export function paletteFor(levelId: string): Palette {
 
 /** The painted-sky palette a level draws with. Unknown ids (and 1-1) get the base. */
 export function skyFor(levelId: string): SkyPalette {
-  const theme = THEMES[levelId]
+  const theme = themeFor(levelId)
   if (theme === undefined) return SKY
   let sky = SKIES.get(levelId)
   if (sky === undefined) {
@@ -321,5 +423,6 @@ export function allPalettes(): readonly { id: string; ink: Palette; sky: SkyPale
   return [
     { id: '1-1', ink: INK, sky: SKY },
     ...Object.keys(THEMES).map((id) => ({ id, ink: paletteFor(id), sky: skyFor(id) })),
+    { id: 'kit windmill-meadows', ink: { ...INK, ...MEADOW_THEME.ink }, sky: { ...SKY, ...MEADOW_THEME.sky } },
   ]
 }
