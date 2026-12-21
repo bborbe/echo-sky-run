@@ -34,7 +34,38 @@ export type Decor =
   | { readonly kind: 'fence'; readonly col: number; readonly floorRow: number; readonly tiles: number }
   | { readonly kind: 'pinwheel'; readonly col: number; readonly floorRow: number; readonly height: number }
   | { readonly kind: 'arcade'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  | { readonly kind: 'cottage'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number; readonly roof: 'red' | 'slate' }
+  | { readonly kind: 'room'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number; readonly style: 'plaster' | 'vault' }
+  | { readonly kind: 'barrels'; readonly col: number; readonly floorRow: number; readonly count: number }
+  | { readonly kind: 'sacks'; readonly col: number; readonly floorRow: number; readonly count: number }
+  | { readonly kind: 'signpost'; readonly col: number; readonly floorRow: number; readonly points: 'left' | 'right' }
+  | { readonly kind: 'winch'; readonly col: number; readonly floorRow: number }
   | ArchSpan
+
+/**
+ * The chain from an Echo switch to the gate it lifts, as corner points in tiles: the first is the
+ * switch, the last the gate. It lights up and runs while the gate at `door` is held open, so the pair
+ * is one thing on the screen.
+ */
+export interface ChainRun {
+  readonly door: { readonly col: number; readonly row: number }
+  readonly points: readonly (readonly [col: number, row: number])[]
+}
+
+/** A turning cog of the mill's gearing, painted on a house's back wall: its hub in tiles, its reach in px. */
+export interface Cog {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+  readonly turns: 'left' | 'right'
+}
+
+/** A mill's water wheel, painted behind the terrain, and the flume that feeds it from `flumeTo`. */
+export interface WaterWheel {
+  readonly col: number
+  readonly row: number
+  readonly flumeTo: number
+}
 
 /**
  * One great arch of the old aqueduct, hanging from the underside of a stone span: `row` is the last
@@ -73,6 +104,9 @@ export interface ArtKit {
   /** Solid tiles built of mill stone rather than earth: staircases, landings, walls. */
   readonly stone?: readonly TileRegion[]
   readonly decor?: readonly Decor[]
+  readonly chains?: readonly ChainRun[]
+  readonly wheels?: readonly WaterWheel[]
+  readonly cogs?: readonly Cog[]
 }
 
 /** The kit a level or test room declares, or undefined for the original look. */

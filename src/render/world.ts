@@ -62,11 +62,18 @@ import { CLEAR, type Keys, type Mask } from './art/mask.ts'
 import {
   PINWHEEL_FRAMES,
   PINWHEEL_SIZE,
+  COG_FRAMES,
+  WHEEL_FRAMES,
+  WHEEL_R,
+  WHEEL_SIZE,
+  chainPath,
+  cogInk,
   meadowColours,
   meadowGrid,
   pinwheelColour,
   pinwheelHub,
   pinwheelMask,
+  waterWheelInk,
 } from './art/meadow.ts'
 import { INK, MEADOW_PAINT, MEADOW_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
@@ -736,6 +743,61 @@ function paintPinwheel(step: number): HTMLCanvasElement {
   return canvas
 }
 
+/** One step of a turning wheel, as a square canvas: `ink` names each pixel's colour, or none. */
+function paintWheel(size: number, ink: (x: number, y: number) => keyof typeof MEADOW_PAINT | null): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('no 2d context')
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const name = ink(x, y)
+      if (name === null) continue
+      ctx.fillStyle = MEADOW_PAINT[name]
+      ctx.fillRect(x, y, 1, 1)
+    }
+  }
+  return canvas
+}
+
+/** A gate as a kit draws it: every Echo door that touches another is one leaf in one frame. */
+export interface SluiceGate {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+  readonly doors: readonly Door[]
+}
+
+/** The doors of a level, joined into gates: side by side or one above the other, they lift as one. */
+export function sluiceGates(doors: readonly Door[]): readonly SluiceGate[] {
+  const left = [...doors]
+  const gates: SluiceGate[] = []
+  while (left.length > 0) {
+    const group = left.splice(0, 1)
+    for (let grew = true; grew; ) {
+      grew = false
+      for (let i = left.length - 1; i >= 0; i--) {
+        const d = left[i]
+        if (!group.some((g) => d.x <= g.x + g.w && d.x + d.w >= g.x && d.y <= g.y + g.h && d.y + d.h >= g.y)) continue
+        group.push(...left.splice(i, 1))
+        grew = true
+      }
+    }
+    const x = Math.min(...group.map((d) => d.x))
+    const y = Math.min(...group.map((d) => d.y))
+    const w = Math.max(...group.map((d) => d.x + d.w)) - x
+    const h = Math.max(...group.map((d) => d.y + d.h)) - y
+    gates.push({ x, y, w, h, doors: group })
+  }
+  return gates
+}
+
+/** How fast a gate's leaf is drawn going up, and how much of it still shows under the lintel. */
+const GATE_LIFT_PX = 6
+const GATE_TOE_PX = 7
+
 export class WorldPainter {
   /** The level's own colours: the base `INK` for 1-1, a themed table for the others. */
   private readonly palette: Palette
@@ -744,6 +806,13 @@ export class WorldPainter {
   /** The kit's pinwheel heads, one canvas per step of a quarter turn. Baked on first use. */
   private pinwheels: readonly HTMLCanvasElement[] | null = null
   private board: BoardArt | null = null
+  private wheels: readonly HTMLCanvasElement[] | null = null
+  private readonly chains: readonly (readonly (readonly [number, number])[])[]
+  /** What the kit's machinery shows: each gate's lift in px, and how far the wheel has turned. */
+  private readonly gates = new WeakMap<readonly Door[], { list: readonly SluiceGate[]; lift: number[] }>()
+  private readonly cogs = new Map<number, readonly HTMLCanvasElement[]>()
+  private wheelTurn = 0
+  private machineFrame = 0
   private readonly atlas: Atlas
   private readonly ghosts = new Map<string, Baked>()
   private readonly flashGhosts = new Map<string, Baked>()
@@ -774,6 +843,7 @@ export class WorldPainter {
   constructor(palette: Palette = INK, kit?: ArtKit) {
     this.palette = palette
     this.kit = kit
+    this.chains = (kit?.chains ?? []).map(chainPath)
     const atlas = new Map<string, Baked>()
     for (const anim of CATALOGUE) atlas.set(anim.name, bake(anim.frames, anim.keys, palette))
     this.atlas = atlas
@@ -798,8 +868,11 @@ export class WorldPainter {
     // A kit level's mill stands behind the terrain, planks and all: where one swings past a stone
     // edge it goes behind it.
     if (this.kit !== undefined) this.drawProps(ctx, viewW, camX, state, WINDMILL)
+    if (this.kit !== undefined) this.drawWheels(ctx, this.kit, state)
     this.drawLevel(ctx, state.map)
     if (this.kit !== undefined) this.drawPinwheels(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
+    if (this.kit !== undefined) this.drawCogs(ctx, this.kit)
+    if (this.kit !== undefined) this.drawGates(ctx, this.kit, state)
     this.drawProps(ctx, viewW, camX, state)
     this.bossSprite = null
     if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
@@ -986,6 +1059,118 @@ export class WorldPainter {
     }
   }
 
+  /** The kit's water wheels, behind the terrain. A gate held open lets the water through: they run faster. */
+  private drawWheels(ctx: CanvasRenderingContext2D, kit: ArtKit, state: WorldState): void {
+    const passed = Math.min(Math.max(state.frames - this.machineFrame, 0), 8)
+    this.machineFrame = state.frames
+    if (kit.wheels === undefined) return
+    if (!state.juice.reducedMotion) this.wheelTurn += passed * (state.switches.doors.some((d) => d.open) ? 0.42 : 0.12)
+    this.wheels ??= Array.from({ length: WHEEL_FRAMES }, (_, i) => paintWheel(WHEEL_SIZE, (x, y) => waterWheelInk(i, x, y)))
+    const step = Math.floor(this.wheelTurn)
+    for (const wheel of kit.wheels) {
+      const hx = Math.round(wheel.col * TILE)
+      const hy = Math.round(wheel.row * TILE)
+      ctx.drawImage(this.wheels[step % WHEEL_FRAMES], hx - WHEEL_R, hy - WHEEL_R)
+      // The water: off the flume's lip, down the wheel's far side in the buckets, and off as spray.
+      for (let i = 0; i < 64; i++) {
+        const a = -Math.PI / 2 - (i / 64) * Math.PI * 0.86
+        const r = WHEEL_R - 2 + ((i * 7) % 4)
+        ctx.fillStyle = (i + step) % 5 < 2 ? MEADOW_PAINT.waterLit : MEADOW_PAINT.water
+        ctx.fillRect(Math.round(hx + Math.cos(a) * r), Math.round(hy + Math.sin(a) * r), 2, 3)
+      }
+    }
+  }
+
+  /** The mill's cogs, turning with its wheel. Drawn over the houses' back walls, so they stand in open air. */
+  private drawCogs(ctx: CanvasRenderingContext2D, kit: ArtKit): void {
+    if (kit.cogs === undefined) return
+    for (const cog of kit.cogs) {
+      let frames = this.cogs.get(cog.reach)
+      if (frames === undefined) {
+        frames = Array.from({ length: COG_FRAMES }, (_, i) => paintWheel(cog.reach * 2 + 1, (x, y) => cogInk(cog.reach, i, x, y)))
+        this.cogs.set(cog.reach, frames)
+      }
+      const step = Math.floor(this.wheelTurn) % COG_FRAMES
+      const img = frames[cog.turns === 'left' ? step : (COG_FRAMES - step) % COG_FRAMES]
+      ctx.drawImage(img, Math.round(cog.col * TILE) - cog.reach, Math.round(cog.row * TILE) - cog.reach)
+    }
+  }
+
+  /**
+   * A kit level's Echo doors: sluice gates of dark-edged oak, on exactly the boxes the collision has.
+   * Shut, the leaf fills its opening. Held, it runs up behind the lintel and leaves its toe showing; it
+   * is never drawn more open than it is, so what looks shut is shut.
+   */
+  private drawGates(ctx: CanvasRenderingContext2D, kit: ArtKit, state: WorldState): void {
+    const doors = state.switches.doors
+    let gates = this.gates.get(doors)
+    if (gates === undefined) {
+      const list = sluiceGates(doors)
+      gates = { list, lift: list.map(() => 0) }
+      this.gates.set(doors, gates)
+    }
+    // The chains of an open gate run: lit links travelling from the switch to the gate.
+    const run = state.juice.reducedMotion ? 0 : state.frames
+    kit.chains?.forEach((chain, c) => {
+      const open = doors.some((d) => d.open && d.x === chain.door.col * TILE && d.y + d.h === (chain.door.row + 1) * TILE)
+      if (!open) return
+      this.chains[c].forEach(([x, y], i) => {
+        const at = (((i - run) % 12) + 12) % 12
+        if (at > 5) return
+        ctx.fillStyle = at === 0 || at === 5 ? MEADOW_PAINT.petalBlue : MEADOW_PAINT.waterLit
+        ctx.fillRect(x - 1, y - 1, 3, 3)
+      })
+    })
+    gates.list.forEach((gate, i) => {
+      const open = gate.doors.some((d) => d.open)
+      const top = gate.h - GATE_TOE_PX
+      const lift = open ? Math.min(gates.lift[i] + GATE_LIFT_PX, top) : 0
+      gates.lift[i] = lift
+      this.drawLeaf(ctx, gate, lift)
+    })
+  }
+
+  private drawLeaf(ctx: CanvasRenderingContext2D, gate: SluiceGate, lift: number): void {
+    const { x, w, h } = gate
+    const P = MEADOW_TERRAIN
+    const rect = (colour: string, rx: number, ry: number, rw: number, rh: number): void => {
+      ctx.fillStyle = colour
+      ctx.fillRect(rx, ry, rw, rh)
+    }
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(x, gate.y, w, h)
+    ctx.clip()
+    const y = gate.y - lift
+    rect(this.palette.outline, x, y, w, h)
+    // Upright boards.
+    const boards = Math.max(2, Math.round(w / 8))
+    const bw = (w - 2) / boards
+    for (let b = 0; b < boards; b++) {
+      const bx = Math.round(x + 1 + b * bw)
+      rect(b % 2 ? P.stone : P.stoneLit, bx, y + 1, Math.round(bw) - 1, h - 2)
+      rect(P.stoneShade, bx + Math.round(bw) - 2, y + 1, 1, h - 2)
+    }
+    // Iron straps, studded, and a heavy toe.
+    const straps = Math.max(2, Math.round(h / 24))
+    for (let s = 0; s < straps; s++) {
+      const sy = Math.round(y + 5 + (s * (h - 18)) / (straps - 1))
+      rect(this.palette.outline, x, sy, w, 6)
+      rect(MEADOW_PAINT.slate, x + 1, sy + 1, w - 2, 3)
+      rect(MEADOW_PAINT.petalBlue, x + 1, sy + 1, w - 2, 1)
+      for (let b = 0; b < boards; b++) rect('#FFFFFF', Math.round(x + b * bw + bw / 2), sy + 2, 1, 1)
+    }
+    rect(this.palette.outline, x, y + h - 6, w, 6)
+    rect(this.palette.brass, x + 1, y + h - 5, w - 2, 3)
+    rect(this.palette.brassLight, x + 1, y + h - 5, w - 2, 1)
+    // The switch's own gear on a wide leaf: the two belong together.
+    if (w > TILE) {
+      const gear = this.frame('echo-switch', 0, 1)
+      ctx.drawImage(gear, Math.round(x + w / 2 - gear.width / 2), Math.round(y + h / 2 - gear.height / 2))
+    }
+    ctx.restore()
+  }
+
   /**
    * The sign, the checkpoint, the goal, the Echo switch and its door: sprites standing on their cell.
    * `only` draws one kind of tile; a kit's windmills are drawn that way, ahead of the terrain.
@@ -1010,6 +1195,7 @@ export class WorldPainter {
           this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state)
           continue
         }
+        if (this.kit !== undefined && (ch === DOOR || ch === LATCHED_DOOR)) continue
         const paint = this.kit !== undefined && ch === WINDMILL ? DRAW_KIT_WINDMILL : PROP_TILES.get(ch)
         if (paint === undefined) continue
         paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state, this.palette)
