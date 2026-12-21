@@ -678,6 +678,9 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): void {
     if (vx === 0) continue
     const beforeX = e.x
     const moved = moveBox(e, vx, 0, sim.map, NO_BOXES, NO_BOXES)
+    // The painter blends `prevX` into `x` exactly as it blends Pip's own two positions, so the
+    // platform is drawn on his cadence instead of snapping once per fixed step.
+    e.prevX = beforeX
     e.x = moved.x
     if (moved.hitLeft || moved.hitRight) e.vx = 0
     const dx = e.x - beforeX

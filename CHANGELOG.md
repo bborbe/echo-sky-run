@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: draw the Echo platform on the same interpolated cadence as its rider. The painter blended Pip's position between the last two fixed steps but drew the Echo at the raw sim x, so on a display faster than the 60 Hz sim the platform held still for a whole fixed step while a riding Pip glided on — the play-gate 1 report *"the ghost in the background is sometimes a little bit flickering and the character is smoothly driving on the ghost platform"*. `Echo.prevX` is stamped before the momentum move and blended by the same `alpha`; no sim position, collision box or momentum rule changed. New `src/render/echo-interpolation.test.ts` (2 tests, both red on the pre-fix line) pins the drawn x to the interpolated x across a 300-frame ride.
+
 ## v0.21.0
 
 - feat: the Windmill Meadows art kit, World 1's shared look, opted into per level with `artKit` in `LEVEL_META`. It brings continuous grass-and-terracotta terrain, mill-stone regions, a painted horizon (a great mill with turning sails, chalk arches, a hilltop water tower, morning light) and placed decoration (poppies, buttercups, fences, pinwheels, a chalk arcade). The room `?level=test-meadow` shows it. Levels that declare no kit are unchanged.
