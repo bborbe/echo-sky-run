@@ -77,6 +77,23 @@ export const PISTON_PHASE_TILES: readonly (readonly [string, number])[] = [
 /** A windmill's hub is this cell: the wheel turns about its centre and its treads travel four tiles out. */
 export const WINDMILL = 'm'
 
+/**
+ * World 4's force tiles. A zone is a run of one character in a row: wind pushes along `dir`, water
+ * floats up, a conveyor is a solid belt that carries what stands on it, and a saw blade cuts for half
+ * its cycle. `src/game/forces.ts` reads them; no shipped level places one yet.
+ */
+export const WIND_RIGHT = 'A'
+export const WIND_LEFT = 'B'
+export const WATER = '~'
+export const CONVEYOR_RIGHT = '>'
+export const CONVEYOR_LEFT = '<'
+export const SAW_BLADE = 'z'
+/**
+ * A timed door's bottom tile, feet-anchored like an Echo door: it is three tiles tall, so it reaches
+ * two tiles above the cell it is written in. `src/game/timed-door.ts` owns its cycle.
+ */
+export const TIMED_DOOR = 'T'
+
 export interface TileMap {
   readonly cols: number
   readonly rows: number
@@ -96,9 +113,12 @@ export function tileAt(map: TileMap, col: number, row: number): string {
   return map.tiles[row][col]
 }
 
-/** A solid tile blocks from every side. A ? block is solid until it is emptied from below. */
+/**
+ * A solid tile blocks from every side. A ? block is solid until it is emptied from below. A conveyor
+ * is solid too: a belt is a floor, and `src/game/forces.ts` carries whoever stands on it.
+ */
 export function isSolid(ch: string): boolean {
-  return ch === SOLID || ch === QUESTION
+  return ch === SOLID || ch === QUESTION || ch === CONVEYOR_RIGHT || ch === CONVEYOR_LEFT
 }
 
 /** A one-way tile blocks only a fall from above; it is ignored when rising or moving sideways. */
@@ -238,6 +258,18 @@ export function findDoorSpawns(map: TileMap): { x: number; y: number }[] {
 export function findLatchedDoorSpawns(map: TileMap): { x: number; y: number }[] {
   const spawns: { x: number; y: number }[] = []
   for (const cell of findTiles(map, LATCHED_DOOR)) {
+    spawns.push({ x: cell.x, y: cell.y + TILE - DOOR_TILES_H * TILE })
+  }
+  return spawns
+}
+
+/**
+ * Where the level's timed doors stand. Same feet-anchored 3-tile box as `findDoorSpawns`; the
+ * difference is the cycle `src/game/timed-door.ts` reads, not the geometry.
+ */
+export function findTimedDoorSpawns(map: TileMap): { x: number; y: number }[] {
+  const spawns: { x: number; y: number }[] = []
+  for (const cell of findTiles(map, TIMED_DOOR)) {
     spawns.push({ x: cell.x, y: cell.y + TILE - DOOR_TILES_H * TILE })
   }
   return spawns
