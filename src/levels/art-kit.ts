@@ -35,7 +35,7 @@ export type Decor =
   | { readonly kind: 'pinwheel'; readonly col: number; readonly floorRow: number; readonly height: number }
   | { readonly kind: 'arcade'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
   | { readonly kind: 'cottage'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number; readonly roof: 'red' | 'slate' }
-  | { readonly kind: 'room'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number; readonly style: 'plaster' | 'vault' }
+  | { readonly kind: 'room'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number; readonly style: 'plaster' | 'calm' | 'vault' }
   | { readonly kind: 'barrels'; readonly col: number; readonly floorRow: number; readonly count: number }
   | { readonly kind: 'sacks'; readonly col: number; readonly floorRow: number; readonly count: number }
   | { readonly kind: 'signpost'; readonly col: number; readonly floorRow: number; readonly points: 'left' | 'right' }
@@ -52,6 +52,14 @@ export interface ChainRun {
   readonly points: readonly (readonly [col: number, row: number])[]
 }
 
+/** What holds a plank to its wall: a raking strut from the wall at `col`, `reach` px long, under the plank at `row`. */
+export interface Strut {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+  readonly towards: 'left' | 'right'
+}
+
 /** A turning cog of the mill's gearing, painted on a house's back wall: its hub in tiles, its reach in px. */
 export interface Cog {
   readonly col: number
@@ -60,11 +68,23 @@ export interface Cog {
   readonly turns: 'left' | 'right'
 }
 
-/** A mill's water wheel, painted behind the terrain, and the flume that feeds it from `flumeTo`. */
+/**
+ * Running water, painted scenery over Pip's head and never at his feet: a boarded flume with its rim at
+ * `row`, resting on the walls behind it, or a fall. Its glints run the way the water does.
+ */
+export type Watercourse =
+  | { readonly kind: 'flume'; readonly col: number; readonly tiles: number; readonly row: number; readonly runs: 'left' | 'right' }
+  | { readonly kind: 'fall'; readonly col: number; readonly tiles: number; readonly fromRow: number; readonly toRow: number }
+
+/**
+ * A mill's water wheel and the flume that feeds it from `flumeTo`, when it has one of its own. Painted
+ * behind everything, or, `indoors`, in front of the back wall it turns on.
+ */
 export interface WaterWheel {
   readonly col: number
   readonly row: number
-  readonly flumeTo: number
+  readonly flumeTo?: number
+  readonly indoors?: boolean
 }
 
 /**
@@ -96,6 +116,11 @@ export interface Horizon {
    * the high places then look out over the land instead of into blank haze. 0 when absent.
    */
   readonly sink?: number
+  /**
+   * The great mill as a landmark of the level itself: its hub and the ground it stands on, in tiles. It
+   * then stands there and nowhere else, so a level can frame it, and the hills carry none.
+   */
+  readonly mill?: { readonly col: number; readonly hubRow: number; readonly footRow: number }
 }
 
 export interface ArtKit {
@@ -107,6 +132,8 @@ export interface ArtKit {
   readonly chains?: readonly ChainRun[]
   readonly wheels?: readonly WaterWheel[]
   readonly cogs?: readonly Cog[]
+  readonly struts?: readonly Strut[]
+  readonly water?: readonly Watercourse[]
 }
 
 /** The kit a level or test room declares, or undefined for the original look. */

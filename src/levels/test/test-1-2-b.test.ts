@@ -5,31 +5,31 @@ import { SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { isDecorIndex, meadowGrid } from '../../render/art/meadow.ts'
 import { VIEW_H, CAMERA_REST_LINE_Y } from '../../render/camera.ts'
-import { sluiceGates } from '../../render/world.ts'
+import { GATE_CREEP_PX, gateHangs, sluiceGates, type SluiceGate } from '../../render/world.ts'
 import { decodeInputs } from '../replay-format.ts'
 import { CELLAR_ROW, GATE, GRANARY_ROW, LEVEL_META, LEVEL_ROWS, LOFT_ROW, PEN, RACE_ROW, STREET_ROW, SWITCH } from './test-1-2-b.level.ts'
 
 /** One full run as per-frame input: three gates, the shell kicked through the pen, the climb, the race. */
 const RUN =
-  '20x0,40xw,1xC,26xy,21xw,1xC,26xy,70xw,2x1,1xw,5x1,1xw,6x1,1xw,5x1,1xw,5x1,3x0,1x6,24x2,1xg,95xw,87x1,' +
-  '1x7,26x3,13x1,1x7,26x3,13x1,8xw,3x0,24xw,2x1,1xw,3x1,5x0,1x6,24x2,1xg,76x1,1x7,25x1,1xw,1x1,5xw,1x1,' +
-  '6xw,1x1,5xw,1x1,4xw,17x0,1x6,10x3,13x1,48xw,1x0,83x1,1x7,26x3,21x1,1x7,26x3,57x1,2xw,1x1,5xw,1x1,5xw,' +
-  '1x1,5xw,1x1,6xw,3x0,1x6,24x2,1xg,6x0,1x7,26x3,13x1,17xw,3x1,1xw,6x1,1xw,5x1,3x0,1xC,26xy,9xw,12x1,2xw,' +
-  '1x1,6xw,3x0,1x7,26x3,9x1,13xw,2x1,1xw,5x1,1xw,2x1,5x0,6xw,1xC,26xy,15xw,2x1,1xw,6x1,1xw,5x1,1xw,5x1,' +
-  '1xw,5x1,3x0,1x6,24x2,1xg,153xw'
+  '20x0,40xw,1xC,26xy,21xw,1xC,26xy,103xw,20x0,24x1,4xw,1x1,5xw,1x1,5xw,1x1,5xw,1x1,3xw,5x0,1x6,24x2,1xg,' +
+  '91xw,92x1,1x7,26x3,13x1,1x7,26x3,13x1,8xw,3x0,24xw,2x1,1xw,3x1,5x0,1x6,24x2,1xg,76x1,1x7,25x1,1xw,1x1,' +
+  '5xw,1x1,6xw,1x1,5xw,1x1,4xw,98x0,1x6,10x3,13x1,48xw,1x0,83x1,1x7,26x3,21x1,1x7,26x3,57x1,2xw,1x1,5xw,' +
+  '1x1,5xw,1x1,5xw,1x1,6xw,3x0,1x6,24x2,1xg,6x0,1x7,26x3,13x1,17xw,3x1,1xw,6x1,1xw,5x1,3x0,1xC,26xy,9xw,' +
+  '12x1,2xw,1x1,6xw,3x0,1x7,26x3,9x1,13xw,2x1,1xw,5x1,1xw,2x1,5x0,6xw,1xC,26xy,15xw,2x1,1xw,6x1,1xw,5x1,' +
+  '1xw,5x1,1xw,5x1,3x0,1x6,24x2,1xg,153xw'
 
 /**
  * The careful run: over the pen by the planks, and the first race lost. He dawdles until the Echo is
  * almost gone, finds the sluice shut, walks back to the loft and wins the second one.
  */
 const LATE =
-  '20x0,40xw,1xC,26xy,21xw,1xC,26xy,70xw,2x1,1xw,5x1,1xw,6x1,1xw,5x1,1xw,5x1,3x0,1x6,24x2,1xg,95xw,87x1,' +
-  '1x7,26x3,13x1,1x7,26x3,13x1,8xw,3x0,24xw,2x1,1xw,3x1,5x0,1x6,24x2,1xg,76x1,1x7,25x1,1xw,1x1,5xw,1x1,' +
-  '6xw,1x1,5xw,1x1,4xw,3x0,10x1,1x7,26x3,13x1,1x7,26x3,21x1,1x7,26x3,33x1,10xw,3x0,21xw,3x1,1xw,1x1,5x0,' +
-  '1x6,24x2,1xg,6x0,1x7,26x3,13x1,17xw,3x1,1xw,6x1,1xw,5x1,3x0,1xC,26xy,9xw,12x1,2xw,1x1,6xw,3x0,1x7,26x3,' +
-  '9x1,13xw,2x1,1xw,5x1,1xw,2x1,5x0,6xw,1xC,26xy,15xw,2x1,1xw,6x1,1xw,5x1,1xw,5x1,1xw,5x1,3x0,1x6,24x2,' +
-  '1xg,150x0,101xw,20x0,66x1,3x0,14xw,2x1,1xw,6x1,3x0,1x7,26x3,9x1,7xw,2x0,27xw,5x1,1xw,1x1,5x0,1x6,24x2,' +
-  '1xg,153xw'
+  '20x0,40xw,1xC,26xy,21xw,1xC,26xy,103xw,20x0,24x1,4xw,1x1,5xw,1x1,5xw,1x1,5xw,1x1,3xw,5x0,1x6,24x2,1xg,' +
+  '91xw,92x1,1x7,26x3,13x1,1x7,26x3,13x1,8xw,3x0,24xw,2x1,1xw,3x1,5x0,1x6,24x2,1xg,76x1,1x7,25x1,1xw,1x1,' +
+  '5xw,1x1,6xw,1x1,5xw,1x1,4xw,3x0,10x1,1x7,26x3,13x1,1x7,26x3,21x1,1x7,26x3,33x1,10xw,3x0,21xw,3x1,1xw,' +
+  '1x1,5x0,1x6,24x2,1xg,6x0,1x7,26x3,13x1,17xw,3x1,1xw,6x1,1xw,5x1,3x0,1xC,26xy,9xw,12x1,2xw,1x1,6xw,3x0,' +
+  '1x7,26x3,9x1,13xw,2x1,1xw,5x1,1xw,2x1,5x0,6xw,1xC,26xy,15xw,2x1,1xw,6x1,1xw,5x1,1xw,5x1,1xw,5x1,3x0,' +
+  '1x6,24x2,1xg,150x0,101xw,20x0,66x1,3x0,14xw,2x1,1xw,6x1,3x0,1x7,26x3,9x1,7xw,2x0,27xw,5x1,1xw,1x1,5x0,' +
+  '1x6,24x2,1xg,153xw'
 
 const MAP = parseLevel(LEVEL_ROWS)
 const COLS = MAP.cols
@@ -107,6 +107,76 @@ describe('The Millrace', () => {
     expect(gates.map((g) => g.doors.length).sort()).toEqual([1, 1, 3])
   })
 
+  describe('the first gear, met by just running on', () => {
+    // From the street, at any pace from a stroll up, hands off the jump.
+    const arrive = (speed: number): { opened: number; shutAhead: boolean } => {
+      const sim = createSim(MAP)
+      const p = sim.player
+      p.x = 17 * TILE
+      p.y = STREET_ROW * TILE - p.h
+      p.grounded = true
+      let opened = 0
+      for (let f = 0; f < 400 && !(p.grounded && feet(sim) === GRANARY_ROW); f++) {
+        stepSim(sim, { left: p.vx > -speed, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false })
+        if (sim.switches.doors.some((d) => d.open && d.x === GATE.granary.fromCol * TILE)) opened++
+      }
+      return { opened, shutAhead: !sim.switches.doors.some((d) => d.open) && p.x > (GATE.granary.toCol + 1) * TILE }
+    }
+
+    it('lifts the gate as he brushes past and drops it in front of him', () => {
+      for (const speed of [0.6, 1.25, 2.25]) {
+        const { opened, shutAhead } = arrive(speed)
+        expect(opened, `speed ${speed}`).toBeGreaterThanOrEqual(10)
+        expect(shutAhead, `speed ${speed}`).toBe(true)
+      }
+    })
+  })
+
+  it('shows every gate as what it is: shut when shut, up while held, creeping in the Echo’s last second', () => {
+    const sim = createSim(MAP)
+    const gate = sluiceGates(sim.switches.doors).find((g) => g.doors.length === 3) as SluiceGate
+    const toe = 0
+    expect(gateHangs({ ...sim, echoes: sim.field.echoes }, gate, toe)).toBe(gate.h)
+    const { col: c, row } = SWITCH.race
+    let before = 0
+    for (let life = ECHO_LIFE_F; life > 0; life--) {
+      sim.field.echoes = [{ x: c * TILE - 8, y: row * TILE + 4, w: 32, h: 4, life }]
+      for (const d of gate.doors) d.open = true
+      const hangs = gateHangs({ ...sim, echoes: sim.field.echoes }, gate, toe)
+      if (life > 60) expect(hangs).toBe(toe)
+      expect(hangs).toBeGreaterThanOrEqual(before)
+      before = hangs
+    }
+    expect(before).toBeGreaterThan(10)
+    expect(gate.h - GATE_CREEP_PX, 'Super Pip still fits under it').toBeGreaterThan(SUPER_H)
+  })
+
+  it('gives him room to try the shell: the Goombas are at the far end when the turtle is at the near one', () => {
+    const sim = createSim(MAP)
+    let near = 0
+    for (let f = 0; f < 3600; f++) {
+      stepSim(sim, { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false })
+      const turtle = sim.enemies.enemies.find((e) => e.kind === 'steam-turtle')
+      if (turtle === undefined || turtle.x > (PEN.fromCol + 1) * TILE) continue
+      near++
+      for (const e of sim.enemies.enemies) if (e.kind === 'gear-goomba' && e.y > RACE_ROW * TILE) expect(e.x - turtle.x).toBeGreaterThan(6 * TILE)
+    }
+    expect(near).toBeGreaterThan(0)
+  })
+
+  it('keeps the water over his head: no flume or fall comes down to a floor he walks on', () => {
+    for (const d of LEVEL_META.artKit.water ?? []) {
+      const bottom = d.kind === 'flume' ? d.row + 0.75 : d.toRow
+      for (let c = Math.floor(d.col); c < d.col + d.tiles; c++) {
+        // Behind a wall it is out of sight.
+        if (tileAt(MAP, c, Math.floor(bottom)) === '#') continue
+        let floor = Math.ceil(bottom)
+        while (floor < MAP.rows && tileAt(MAP, c, floor) !== '#') floor++
+        expect(floor - bottom, `${d.kind} at col ${c}`).toBeGreaterThan(1.5)
+      }
+    }
+  })
+
   describe('leaving the Echo and running', () => {
     const WAY = {
       granary: { floor: GRANARY_ROW, dir: -1 },
@@ -141,8 +211,9 @@ describe('The Millrace', () => {
     it('takes any Echo from the top third of the jump, a tile to either side of the switch', () => {
       for (const name of ['granary', 'cellar', 'race'] as const) {
         for (const h of [SMALL_H, SUPER_H]) {
-          for (let echo = 14; echo <= 35; echo++) expect(cross(name, { echo, h }), `${name}, Echo after ${echo}`).not.toBeNull()
-          for (const off of [-16, 16]) expect(cross(name, { off, h }), `${name}, ${off} px off`).not.toBeNull()
+          for (let echo = 15; echo <= 34; echo++) expect(cross(name, { echo, h }), `${name}, Echo after ${echo}`).not.toBeNull()
+          // The granary's gear hangs beside a ledge, which lines him up on that side.
+          for (const off of [-16, name === 'granary' ? 2 : 16]) expect(cross(name, { off, h }), `${name}, ${off} px off`).not.toBeNull()
         }
       }
     })

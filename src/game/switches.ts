@@ -64,6 +64,21 @@ export function switchPressed(sw: EchoSwitch, player: Box, echoes: readonly Box[
   return false
 }
 
+/** The switch a door answers: the nearest, measured horizontally from centre to centre. */
+export function switchOf(field: SwitchField, door: Door): EchoSwitch | null {
+  let nearest: EchoSwitch | null = null
+  let best = Number.POSITIVE_INFINITY
+  for (let s = 0; s < field.switches.length; s++) {
+    const sw = field.switches[s]
+    const distance = Math.abs(sw.x + sw.w / 2 - (door.x + door.w / 2))
+    if (distance < best) {
+      best = distance
+      nearest = sw
+    }
+  }
+  return nearest
+}
+
 /**
  * Set each door's `open` from the switch nearest it.
  *
@@ -78,16 +93,7 @@ export function switchPressed(sw: EchoSwitch, player: Box, echoes: readonly Box[
 export function stepSwitches(field: SwitchField, player: Box, echoes: readonly Box[]): void {
   for (let d = 0; d < field.doors.length; d++) {
     const door = field.doors[d]
-    let nearest: EchoSwitch | null = null
-    let best = Number.POSITIVE_INFINITY
-    for (let s = 0; s < field.switches.length; s++) {
-      const sw = field.switches[s]
-      const distance = Math.abs(sw.x + sw.w / 2 - (door.x + door.w / 2))
-      if (distance < best) {
-        best = distance
-        nearest = sw
-      }
-    }
+    const nearest = switchOf(field, door)
     const pressed = nearest !== null && switchPressed(nearest, player, echoes)
     if (door.latches) {
       // Occupancy latch with hysteresis: set once the player is fully past the door's right edge

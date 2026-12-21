@@ -10,7 +10,7 @@
 //   - solids carry a dark edge, decoration never does. That one difference is what tells a player what
 //     he can stand on, so no decoration colour is a terrain colour.
 
-import type { ArchSpan, ArtKit, ChainRun, Decor, TileRegion, WaterWheel } from '../../levels/art-kit.ts'
+import type { ArchSpan, ArtKit, ChainRun, Decor, TileRegion, Watercourse, WaterWheel } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
 import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { CLEAR } from './mask.ts'
@@ -515,9 +515,22 @@ function drawCottage(pen: Pen, x0: number, floor: number, w: number, h: number, 
 }
 
 /** The inside of a house, cut open: a plastered back wall with its beams, or a cellar's vaulted stone. */
-function drawRoom(pen: Pen, x0: number, floor: number, w: number, h: number, vault: boolean): void {
+function drawRoom(pen: Pen, x0: number, floor: number, w: number, h: number, style: 'plaster' | 'calm' | 'vault'): void {
   const top = floor - h
-  if (vault) {
+  if (style === 'calm') {
+    // Nothing on it but a skirting, a beam and a post at either end.
+    pen.rect(x0, top, w, h, 'limewash')
+    pen.rect(x0, floor - 8, w, 8, 'fence')
+    pen.rect(x0, floor - 9, w, 1, 'timberLit')
+    pen.rect(x0, top, w, 4, 'timber')
+    pen.rect(x0, top + 4, w, 1, 'timberLit')
+    for (const x of [x0, x0 + w - 4]) {
+      pen.rect(x, top, 4, h, 'timber')
+      pen.rect(x, top, 1, h, 'timberLit')
+    }
+    return
+  }
+  if (style === 'vault') {
     // An undercroft cut into the chalk: tall open arches on slender piers, the valley behind them.
     const span = 6 * TILE
     const half = span / 2 - 9
@@ -596,37 +609,33 @@ function drawSack(pen: Pen, x: number, floor: number): void {
   pen.rect(x + 4, floor - 7, 5, 2, 'sail')
 }
 
-/** A finger post: the way on, without a word. */
+/** A finger post, taller than Pip twice over: the way on, without a word. */
 function drawSignpost(pen: Pen, x: number, floor: number, left: boolean): void {
-  pen.rect(x, floor - 34, 3, 34, 'timber')
-  pen.rect(x, floor - 34, 1, 34, 'timberLit')
+  pen.rect(x - 1, floor - 50, 4, 50, 'timber')
+  pen.rect(x - 1, floor - 50, 1, 50, 'timberLit')
   const dir = left ? -1 : 1
-  for (let j = 0; j < 11; j++) {
-    const tip = 5 - Math.abs(j - 5)
-    for (let i = -9; i < 13 + tip; i++) pen.dot(x + 1 + dir * i, floor - 32 + j, j === 0 || j === 10 ? 'timber' : 'fence')
+  const mid = floor - 38
+  for (let j = -9; j <= 9; j++) {
+    const tip = 9 - Math.abs(j)
+    for (let i = -15; i < 15 + tip; i++) pen.dot(x + 1 + dir * i, mid + j, Math.abs(j) === 9 || i === -15 ? 'timber' : 'chalk')
   }
-  // The arrow on it.
-  for (let i = -5; i < 9; i++) pen.rect(x + 1 + dir * i, floor - 28, 1, 3, 'sail')
-  for (let k = 0; k < 5; k++) pen.rect(x + 1 + dir * (13 - k), floor - 27 - k, 1, 1 + k * 2, 'sail')
+  // The arrow on it: a shaft and a broad head.
+  for (let i = -11; i < 6; i++) pen.rect(x + 1 + dir * i, mid - 2, 1, 5, 'poppy')
+  for (let k = 0; k < 13; k++) pen.rect(x + 1 + dir * (18 - k), mid - Math.floor(k * 0.55), 1, 1 + 2 * Math.floor(k * 0.55), 'poppy')
 }
 
-/** The windlass over a sluice: two posts, a toothed wheel, and the rack it lifts. */
+/** The frame a sluice's leaf runs up in: two grooved posts and a windlass between them, all of it pale. */
 function drawWinch(pen: Pen, x: number, floor: number): void {
-  for (const px of [x - 17, x + 14]) {
-    pen.rect(px, floor - 36, 4, 36, 'timber')
-    pen.rect(px, floor - 36, 1, 36, 'timberLit')
+  for (const px of [x - 28, x + 24]) {
+    pen.rect(px, floor - 58, 5, 58, 'timber')
+    pen.rect(px, floor - 58, 1, 58, 'timberLit')
   }
-  pen.rect(x - 20, floor - 39, 41, 4, 'timber')
-  pen.rect(x - 20, floor - 39, 41, 1, 'timberLit')
-  for (let j = 0; j < 35; j++) pen.rect(x - 1, floor - 35 + j, 3, 1, j % 4 < 2 ? 'chalkDeep' : 'slate')
-  for (let dy = -11; dy <= 11; dy++) {
-    for (let dx = -11; dx <= 11; dx++) {
+  pen.rect(x - 30, floor - 62, 61, 5, 'timber')
+  pen.rect(x - 30, floor - 62, 61, 1, 'timberLit')
+  for (let dy = -7; dy <= 7; dy++) {
+    for (let dx = -7; dx <= 7; dx++) {
       const r = Math.hypot(dx, dy)
-      const tooth = Math.floor((Math.atan2(dy, dx) / Math.PI + 1) * 6) % 2 === 0
-      if (r < 2.5) pen.dot(x + dx, floor - 19 + dy, 'butter')
-      else if (r < 9 && r > 6) pen.dot(x + dx, floor - 19 + dy, dx + dy < 0 ? 'petalBlue' : 'slate')
-      else if (r <= 6 && (Math.abs(dx) < 1 || Math.abs(dy) < 1)) pen.dot(x + dx, floor - 19 + dy, 'slate')
-      else if (r >= 9 && r < 11.3 && tooth) pen.dot(x + dx, floor - 19 + dy, 'slate')
+      if (r < 7.4) pen.dot(x + dx, floor - 59 + dy, r < 2 ? 'timber' : r > 5 ? 'brick' : 'timberLit')
     }
   }
 }
@@ -644,22 +653,10 @@ export function chainPath(chain: ChainRun): readonly (readonly [x: number, y: nu
   return path
 }
 
-/** The chain at rest, link by link, with a brass pulley where it turns. */
-function drawChain(pen: Pen, chain: ChainRun): void {
-  chainPath(chain).forEach(([x, y], i) => {
-    if (i % 6 < 4) pen.rect(x - 1, y - 1, 3, 3, 'slate')
-    if (i % 6 === 1 || i % 6 === 2) pen.dot(x, y, 'chalkDeep')
-  })
-  for (const [c, r] of chain.points.slice(1, -1)) {
-    const x = Math.round(c * TILE)
-    const y = Math.round(r * TILE)
-    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) if (Math.hypot(dx, dy) < 4.6) pen.dot(x + dx, y + dy, Math.hypot(dx, dy) < 1.6 ? 'timber' : dx + dy < 0 ? 'butter' : 'butterShade')
-  }
-}
-
 /** The flume that feeds a water wheel: a timber trough with a lip of water along its top. */
 function drawFlume(pen: Pen, wheel: WaterWheel): void {
   const x0 = Math.round(wheel.col * TILE) + 4
+  if (wheel.flumeTo === undefined) return
   const x1 = Math.round(wheel.flumeTo * TILE)
   const y = Math.round(wheel.row * TILE) - WHEEL_R - 9
   pen.rect(x0, y + 1, x1 - x0, 3, 'water')
@@ -667,6 +664,43 @@ function drawFlume(pen: Pen, wheel: WaterWheel): void {
   pen.rect(x0, y + 4, x1 - x0, 3, 'timber')
   pen.rect(x0, y + 4, x1 - x0, 1, 'timberLit')
   for (let x = x0 + 10; x < x1; x += 16) pen.rect(x, y, 2, 8, 'timber')
+}
+
+/** How deep a flume's trough is, in px. */
+const FLUME_H = 9
+
+/** A long flume: the water standing in small waves over a boarded trough, on corbels at the vault's piers. */
+function drawWatercourse(pen: Pen, d: Watercourse): void {
+  if (d.kind !== 'flume') return
+  const x0 = Math.round(d.col * TILE)
+  const w = Math.round(d.tiles * TILE)
+  const top = Math.round(d.row * TILE)
+  for (let i = 0; i < w; i++) {
+    const x = x0 + i
+    // Never a straight line: a flat rim would read as a ledge.
+    const wave = Math.round(1.2 + Math.sin(x / 5) + 0.7 * Math.sin(x / 2.3 + 1))
+    pen.rect(x, top - wave, 1, wave + 2, 'water')
+    pen.dot(x, top - wave, 'waterLit')
+    pen.rect(x, top + 2, 1, 1, 'timberLit')
+    pen.rect(x, top + 3, 1, FLUME_H - 3, 'timber')
+    if (hash(x >> 3, 33) > 0.5) pen.dot(x, top + 5, 'timberLit')
+    if (i % 16 < 2) pen.rect(x, top + 1, 1, FLUME_H, 'timberLit')
+    if (i % 80 === 40) pen.rect(x, top + FLUME_H, 1, 3 + Math.floor(hash(x, 3) * 6), 'water')
+    // A corbel on every pier of the undercroft.
+    const pier = x % (6 * TILE)
+    if (pier < 10 || pier > 6 * TILE - 11) pen.rect(x, top + FLUME_H + 1, 1, 7 - Math.floor((pier < 10 ? pier : 6 * TILE - pier) * 0.6), 'timber')
+  }
+}
+
+/** What holds a plank to its wall: a raking strut under it, `reach` px long, rising towards the plank's end. */
+function drawStrut(pen: Pen, x: number, top: number, reach: number, left: boolean): void {
+  const dir = left ? -1 : 1
+  for (let i = 0; i < reach; i++) {
+    const y = top + 5 + Math.round((reach - i) * 0.8)
+    pen.rect(x + dir * i, y, 1, 4, 'timber')
+    pen.dot(x + dir * i, y, 'timberLit')
+  }
+  pen.rect(left ? x - 3 : x, top + 5, 3, Math.round(reach * 0.8) + 6, 'timber')
 }
 
 function drawDecor(pen: Pen, d: Decor): void {
@@ -691,7 +725,7 @@ function drawDecor(pen: Pen, d: Decor): void {
   } else if (d.kind === 'cottage') {
     drawCottage(pen, x, floor, Math.round(d.tiles * TILE), d.height, d.roof === 'red')
   } else if (d.kind === 'room') {
-    drawRoom(pen, x, floor, Math.round(d.tiles * TILE), d.height, d.style === 'vault')
+    drawRoom(pen, x, floor, Math.round(d.tiles * TILE), d.height, d.style)
   } else if (d.kind === 'barrels') {
     for (let i = 0; i < d.count; i++) drawBarrel(pen, x + 2 + i * 15, floor)
   } else if (d.kind === 'sacks') {
@@ -712,7 +746,8 @@ export function meadowGrid(map: TileMap, kit: ArtKit): MeadowGrid {
   const pen = new Pen(map.cols * TILE, map.rows * TILE)
   for (const d of kit.decor ?? []) drawDecor(pen, d)
   for (const wheel of kit.wheels ?? []) drawFlume(pen, wheel)
-  for (const chain of kit.chains ?? []) drawChain(pen, chain)
+  for (const f of kit.struts ?? []) drawStrut(pen, Math.round(f.col * TILE), f.row * TILE, f.reach, f.towards === 'left')
+  for (const course of kit.water ?? []) drawWatercourse(pen, course)
   const air = airDistance(map)
   for (let row = 0; row < map.rows; row++) {
     for (let col = 0; col < map.cols; col++) {
@@ -810,4 +845,29 @@ export function cogInk(reach: number, step: number, x: number, y: number): Decor
   // The arms stand still from step to step, so the eye follows the teeth; they are square to the frame.
   if (Math.min(Math.abs(dx), Math.abs(dy)) < 2.5) return dx + dy < 0 ? 'timberLit' : 'timber'
   return null
+}
+
+/** The height after which a fall repeats, so a scrolled strip meets itself. */
+export const FALL_PERIOD = 96
+
+/** One period of falling water, `w` px wide: a sheet of long threads, brightest in its middle. */
+export function waterfallGrid(w: number): MeadowGrid {
+  const pen = new Pen(w, FALL_PERIOD)
+  pen.rect(0, 0, w, FALL_PERIOD, 'water')
+  const thread = (i: number, ink: DecorInk, from: number, span: number): void => {
+    const x = from + Math.floor(hash(i, 51) * span)
+    const y = Math.floor(hash(i, 52) * FALL_PERIOD)
+    const len = 14 + Math.floor(hash(i, 53) * 40)
+    for (let j = 0; j < len; j++) pen.dot(x, (y + j) % FALL_PERIOD, ink)
+  }
+  for (let i = 0; i < w; i++) thread(i, 'waterShade', 1, w - 2)
+  for (let i = 100; i < 100 + w * 1.6; i++) thread(i, 'waterLit', 2, w - 4)
+  // Ragged edges: the sheet breaks up where it meets the air.
+  for (let y = 0; y < FALL_PERIOD; y++) {
+    for (const [x, side] of [[0, 1], [w - 1, 2]] as const) {
+      if (hash(y >> 3, side) > 0.55) pen.wipe(x, y)
+      else pen.dot(x, y, 'waterLit')
+    }
+  }
+  return pen.grid
 }
