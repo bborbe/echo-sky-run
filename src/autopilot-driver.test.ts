@@ -159,4 +159,36 @@ describe('the autopilot driver holds the Echo key on a warp level', () => {
     // A warp level carries the count on every frame, zero while the key is up.
     expect(driver.input(sim).echoHeldF).toBe(0)
   })
+
+  it('releases a placing press before the hold when the hold spot is already reached', () => {
+    const sim = createSim(parseLevel(WARP_ROWS), undefined, { warp: true })
+    const driver = createAutopilotDriver({ place: 64, holdAtX: [64] })
+    const presses: number[] = []
+    const held: number[] = []
+    let warps = 0
+    for (let frame = 0; frame < 600 && !sim.goalReached && sim.deaths === 0; frame++) {
+      const before = sim.field.echoes.length
+      const input = driver.input(sim)
+      if (input.echoPressed) presses.push(frame)
+      held.push(input.echoHeldF ?? 0)
+      stepSim(sim, input)
+      if (sim.field.echoes.length < before) warps += 1
+    }
+    expect(sim.goalReached).toBe(true)
+    expect(warps).toBe(1)
+    // Two presses: the placement and the hold, with a release frame between them.
+    expect(presses.length).toBe(2)
+    expect(held.slice(presses[0]!, presses[1]!).some((h) => h === 0)).toBe(true)
+    expect(held.slice(presses[1]!, presses[1]! + WARP_HOLD_F)).toEqual(Array.from({ length: WARP_HOLD_F }, (_, i) => i + 1))
+  })
+
+  it('carries no echoHeldF on a level without the warp', () => {
+    const sim = createSim(parseLevel(LEVEL_1_1.rows), undefined, {})
+    const driver = createAutopilotDriver(LEVEL_1_1.echoAtX)
+    for (let frame = 0; frame < 60 && !sim.goalReached && sim.deaths === 0; frame++) {
+      const input = driver.input(sim)
+      expect('echoHeldF' in input).toBe(false)
+      stepSim(sim, input)
+    }
+  })
 })

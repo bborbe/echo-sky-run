@@ -257,6 +257,31 @@ describe('the autopilot holds the Echo key for the warp', () => {
     expect(plainWarps).toBe(0)
   })
 
+  it('releases a placing press before the hold when the hold spot is already reached', () => {
+    // Place at 64 and hold at 64: the placing press lands on the same spot, and continuing that press
+    // as a hold would never warp. The key must go up a frame first, then press again and hold 1..12.
+    const record: SimInput[] = []
+    const run = runAutopilot(WARP_PROFILE, { echoAtX: 64, holdEchoAtX: [64], record })
+    expect(run.won).toBe(true)
+    const presses = record.flatMap((input, frame) => (input.echoPressed ? [frame] : []))
+    expect(presses.length).toBe(2)
+    expect(presses[1]!).toBeGreaterThan(presses[0]! + 1)
+    // The frame between the placing press and the hold press is a release (held count 0).
+    expect(record.slice(presses[0]!, presses[1]!).some((input) => (input.echoHeldF ?? 0) === 0)).toBe(true)
+    // The hold after the release counts 1..WARP_HOLD_F and the warp fires.
+    const holdFrames = record.slice(presses[1]!, presses[1]! + WARP_HOLD_F).map((input) => input.echoHeldF ?? 0)
+    expect(holdFrames).toEqual(Array.from({ length: WARP_HOLD_F }, (_, i) => i + 1))
+    const sim = createSim(parseLevel(WARP_ROWS), undefined, { warp: true })
+    let warps = 0
+    for (const input of record) {
+      const before = sim.field.echoes.length
+      stepSim(sim, input)
+      if (sim.field.echoes.length < before) warps += 1
+    }
+    expect(sim.goalReached).toBe(true)
+    expect(warps).toBe(1)
+  })
+
   it('cannot finish a room the autopilot cannot reach: the closed-door room fails without a death', () => {
     const closed: LevelToolkitProfile = {
       id: 'fixture-closed-door',
@@ -264,9 +289,13 @@ describe('the autopilot holds the Echo key for the warp', () => {
       echoAtX: null,
       rules: {},
     }
-    const run = runAutopilot(closed, { maxFrames: 400 })
+    const record: SimInput[] = []
+    const run = runAutopilot(closed, { maxFrames: 400, record })
     expect(run.won).toBe(false)
     expect(run.died).toBe(false)
+    // A level without the warp carries no `echoHeldF` at all, not even zero.
+    expect(record.length).toBeGreaterThan(0)
+    expect(record.every((input) => !('echoHeldF' in input))).toBe(true)
   })
 
   it('presses once and keeps the key down, and does not hold where the press would place an Echo', () => {
@@ -293,5 +322,13 @@ describe('the autopilot holds the Echo key for the warp', () => {
     sim.field.airCharges = 1
     const air = createEchoHoldPlan([0])
     expect(air.hold(sim)).toBe(false)
+
+    // A key already down (a placing press) is released first: the hold starts with a press of its own.
+    sim.player.grounded = true
+    sim.player.x = 5 * TILE
+    const afterPlace = createEchoHoldPlan([64])
+    expect(afterPlace.hold(sim, true)).toBe(false)
+    expect(afterPlace.hold(sim, false)).toBe(true)
+    expect(afterPlace.hold(sim, true)).toBe(true)
   })
 })

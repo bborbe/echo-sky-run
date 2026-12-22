@@ -370,9 +370,10 @@ export interface AutopilotBehaviour {
   /**
    * World 3's warp: true on the frames the Echo key is to be held down. The key goes down with a
    * press on the first held frame and stays down while this stays true; the caller counts the frames
-   * (`EchoHold`) and supplies `echoHeldF`.
+   * (`EchoHold`) and supplies `echoHeldF`. `keyDown` is whether the key is down from the previous
+   * frame (a placing press, or a hold): a hold needs a press of its own, so it waits for a frame up.
    */
-  readonly holdEcho?: (sim: SimState) => boolean
+  readonly holdEcho?: (sim: SimState, keyDown: boolean) => boolean
 }
 
 /**
@@ -382,36 +383,47 @@ export interface AutopilotBehaviour {
  * `WARP_HOLD_F` frames, then the spot is spent.
  */
 export interface EchoHoldPlan {
-  readonly hold: (sim: SimState) => boolean
+  /** `keyDown` is whether the Echo key was down on the previous frame. */
+  readonly hold: (sim: SimState, keyDown?: boolean) => boolean
   readonly reset: () => void
 }
 
 export function createEchoHoldPlan(spots: readonly number[]): EchoHoldPlan {
   let index = 0
   let held = 0
+  // True while this plan is the one holding the key; false before the hold has pressed.
+  let started = false
   return {
-    hold(sim: SimState): boolean {
-      if (held >= WARP_HOLD_F) {
-        index += 1
-        held = 0
-        return false
+    hold(sim: SimState, keyDown = false): boolean {
+      if (started) {
+        if (held >= WARP_HOLD_F) {
+          index += 1
+          held = 0
+          started = false
+          return false
+        }
+        held += 1
+        return true
       }
       const x = spots[index]
       if (x === undefined) return false
-      if (held === 0) {
-        const p = sim.player
-        if (p.x < x || sim.field.echoes.length === 0) return false
-        // A press that places an Echo is spent on the placement and never warps: wait until it cannot.
-        if (canPlaceEcho(sim.field, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }, sim.map, sim.rules.oneEcho === true)) {
-          return false
-        }
+      // A hold must start with a press of its own: continuing a placing press never warps, so the
+      // key goes up for a frame first when it is already down (a placement that just happened).
+      if (keyDown) return false
+      const p = sim.player
+      if (p.x < x || sim.field.echoes.length === 0) return false
+      // A press that places an Echo is spent on the placement and never warps: wait until it cannot.
+      if (canPlaceEcho(sim.field, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }, sim.map, sim.rules.oneEcho === true)) {
+        return false
       }
-      held += 1
+      started = true
+      held = 1
       return true
     },
     reset(): void {
       index = 0
       held = 0
+      started = false
     },
   }
 }
@@ -468,7 +480,7 @@ export function autopilotDecision(
   const wantEcho = !echoUsed && !p.grounded && sim.field.airCharges > 0 && (atSpot || decoy)
   // A hold is a press on its first frame (while the key was up) and the key down after it. It never
   // places: the hold plan only starts one where a press cannot place.
-  const wantHold = behaviour.holdEcho !== undefined && behaviour.holdEcho(sim)
+  const wantHold = behaviour.holdEcho !== undefined && behaviour.holdEcho(sim, holding)
   const echoPressed = wantHold ? !holding : wantEcho
   const echoHeld = wantHold || wantEcho
   // A declared spot outranks the decoy: the placement list is the level's answer, and the decoy is a
@@ -612,7 +624,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
       jumpPressed,
       sprint: sprintPlan === null ? sprint : sprintPlan(p.x),
       echoPressed: wantEcho,
-      ...(echoHeldF > 0 || sim.rules.warp === true ? { echoHeldF } : {}),
+      ...(sim.rules.warp === true ? { echoHeldF } : {}),
     }
     options.record?.push(input)
     stepSim(sim, input)

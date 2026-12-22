@@ -91,8 +91,8 @@ export function createAutopilotDriver(plan: EchoPlan): AutopilotDriver {
         echoPressed: decision.echoPressed,
       }
       // A warp level carries the count on every frame, as the game's keyboard input does; every other
-      // level keeps the exact inputs it always produced.
-      return echoHeldF > 0 || sim.rules.warp === true ? { ...input, echoHeldF } : input
+      // level keeps the exact inputs it always produced — no `echoHeldF` at all.
+      return sim.rules.warp === true ? { ...input, echoHeldF } : input
     },
     reset(): void {
       index = 0

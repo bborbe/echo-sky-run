@@ -253,7 +253,7 @@ export function createRouteDriver(route: readonly RouteWaypoint[]): RouteDriver 
       }
       // A level without the warp keeps the inputs it always produced; a warp level always carries the
       // count, as the game's own keyboard input does.
-      return echoHeldF > 0 || sim.rules.warp === true ? { ...input, echoHeldF } : input
+      return sim.rules.warp === true ? { ...input, echoHeldF } : input
     },
     reset(): void {
       st = freshState()
