@@ -4,7 +4,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { encounterList, firstLethalBeforeSafe } from './encounters.ts'
 
 describe('the encounter list', () => {
-  it('passes 1-1: the Echo is taught by the sign before the gap that needs it', () => {
+  it('passes the old 1-1 sample: the Echo is taught by the sign before the gap that needs it', () => {
     const encounters = encounterList(parseLevel(OLD_LEVEL_1_1_ROWS))
     expect(encounters.length).toBeGreaterThan(0)
     expect(firstLethalBeforeSafe(encounters)).toEqual([])

@@ -5,7 +5,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { WELL_FIXTURE, fuzzLevel, randomInput } from './fuzz.ts'
 
 describe('the fuzz check', () => {
-  it('finds no soft-lock, no overlap with a solid, and no crash on 1-1', () => {
+  it('finds no soft-lock, no overlap with a solid, and no crash on the old 1-1 sample', () => {
     const findings = fuzzLevel(OLD_LEVEL_1_1_ROWS)
     expect(findings, JSON.stringify(findings)).toEqual([])
   })

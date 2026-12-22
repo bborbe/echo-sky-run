@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest'
 import { SPRINT_MAX, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { LEVEL_1_1_ROWS, PIT } from './level1-1.level.ts'
-import { createLevel11RouteDriver, LEVEL_1_1_PROFILE, runLevel11Route } from './level1-1.route.ts'
+import { createLevel11RouteDriver, LEVEL_1_1_PROFILE, level11RouteInputs, runLevel11Route } from './level1-1.route.ts'
 import { blindJumps, unseenFalls } from '../toolkit/blind-jump.ts'
 import { checkpointReport, respawnToControlFrames } from '../toolkit/checkpoints.ts'
 import { jitterClear, safeSpotReport } from '../toolkit/jitter.ts'
@@ -24,6 +24,7 @@ import { encounterList, firstLethalBeforeSafe } from '../toolkit/encounters.ts'
 import { fuzzLevel } from '../toolkit/fuzz.ts'
 import { echoBeats } from '../toolkit/level.ts'
 import { findPits } from '../toolkit/level.ts'
+import { ECHO_MARGIN_FLOOR, echoTimingMargin } from '../toolkit/level-check.ts'
 import { logicalViewWidth, VIEW_H } from '../render/camera.ts'
 import { TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
 
@@ -123,6 +124,12 @@ describe('level 1-1 passes the level toolkit', () => {
       expect(['ground', 'bounce'], JSON.stringify(clear)).toContain(clear.kind)
     }
     expect(sweep.clears.filter((clear) => Math.abs(clear.vx) < SPRINT_MAX)).toEqual([])
+  })
+
+  it('leaves time on every Echo of the route: at least a fifth of its life when its jump lands (M)', () => {
+    const margins = echoTimingMargin(MAP, level11RouteInputs())
+    expect(margins).toHaveLength(3)
+    for (const echo of margins) expect(echo.margin, JSON.stringify(echo)).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
   })
 
   it('survives random input with no soft-lock, solid overlap or crash (K)', () => {

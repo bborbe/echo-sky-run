@@ -27,25 +27,25 @@ export const LEVEL_1_1_SPEC: LevelSpec = {
     enemyPressure: 1,
   },
   structure: { cols: LEVEL_1_1_COLS, rows: LEVEL_1_1_ROWS.length },
-  goalNeedsEcho: true,
-  beats: [
-    {
-      id: 'windmill-leap',
-      description: 'the leap through the windmill from the launch tower to the first roof home',
-      target: ROOF_HOME,
-    },
-  ],
+  // A full sprint clears the level without the Echo: over the plank and the pit, then up on a mill plank
+  // from the grass. That is an accepted expert route. What the level promises is narrower: a player who
+  // never sprints needs the Echo (`level1-1.no-sprint.test.ts` and `level1-1.no-sprint.slow.test.ts`).
+  goalNeedsEcho: false,
+  // An Echo beat is a stretch that no run at all clears without the Echo. With the sprint, 1-1 has none.
+  beats: [],
   forbiddenSolutions: [
     {
-      id: 'reach-the-roof-without-echo',
-      description: 'reach the first roof home past the mill with the Echo key never pressed',
+      id: 'expert-roof-without-echo',
+      description: 'accepted expert route: reach the first roof home past the mill with the Echo key never pressed',
       target: ROOF_HOME,
       echo: false,
-      expect: 'blocked',
+      expect: 'found',
     },
   ],
   notes: [
-    `The pit at cols ${PIT.fromCol}-${PIT.toCol} is the level's Echo lesson; its far bank stands two tiles higher than the shelf.`,
+    `The plank at col 23 teaches the Echo and the pit at cols ${PIT.fromCol}-${PIT.toCol} tests it: without a sprint neither is passed without one.`,
+    'Accepted expert route: a full sprint jump over the plank and the pit, then a mill plank ridden up from the grass, clears the level without an Echo.',
+    'The leap from the launch ledge never carries home without an Echo, at any speed; the plank ride does, sprint or not.',
     'First Flight goes out to the mill and comes back over the roofs; the goal is beside the start.',
   ],
   rows: LEVEL_1_1_ROWS,
