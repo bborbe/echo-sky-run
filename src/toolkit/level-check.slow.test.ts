@@ -101,7 +101,9 @@ describe('level-check 1-3, the shipped Rooftop Ruse', () => {
       'reachable (goal, Echo)': 'pass',
       'no-Echo goal (spec: reachable)': 'pass',
       'forbidden "sprint-onto-the-glasshouse" (expect found)': 'pass',
-      'Echo timing margin (check M)': 'pass',
+      // The search has no clear with an Echo to measure. The margins of the level's own route are read in
+      // `level1-3.toolkit.test.ts`.
+      'Echo timing margin (check M)': 'unverified',
     })
     expect(report.ok).toBe(true)
   })
