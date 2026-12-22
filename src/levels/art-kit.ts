@@ -43,8 +43,6 @@ export type Decor =
   | { readonly kind: 'conservatory'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
   /** The bay an Echo belongs in, painted on an indoor wall: exactly as wide as the place that works, with the Echo's own ring in it. */
   | { readonly kind: 'echobay'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
-  /** Blue footprints of the way there: dots along a wall that end in an arrow, left to right. */
-  | { readonly kind: 'trail'; readonly col: number; readonly floorRow: number; readonly tiles: number }
   /** Roof life: a dormer window, a drying line on two poles, a box of flowers. */
   | { readonly kind: 'dormer'; readonly col: number; readonly floorRow: number; readonly roof: 'red' | 'slate' }
   | { readonly kind: 'dryingline'; readonly col: number; readonly floorRow: number; readonly tiles: number }
@@ -115,14 +113,31 @@ export interface RuseBoard {
 }
 
 /**
- * A way up that a Chaser-Bot guards. Its red chevrons light only while an Echo holds the bot at least
- * `clear` tiles from `col`, the middle of the hatch: before that there is nothing to follow.
+ * A way up that a Chaser-Bot guards. It counts as clear only while an Echo holds the bot at least `clear`
+ * tiles from `col`, the middle of the hatch (`guarded-way.ts`). Until then the hatch shows that it is the
+ * way, in pale marks, and a blue trail leads past it to where the Echo goes. While it is clear the marks
+ * are red and climb, and the trail runs back.
  */
 export interface GuardedWay {
   readonly col: number
   readonly clear: number
-  /** Where the chevrons stand: their middle, and the floor under them. */
-  readonly marks: readonly { readonly col: number; readonly floorRow: number }[]
+  /** The planks in the ceiling at `row`, and the floor under them that the daylight falls on. */
+  readonly hatch: { readonly fromCol: number; readonly toCol: number; readonly row: number; readonly floorRow: number }
+  /**
+   * Columns of chevrons: their middle, the floor they rise from, how high they go, and the row of the
+   * planks they pass behind. One with `onlyClear` is the next step, not there before the way is clear.
+   */
+  readonly marks: readonly {
+    readonly col: number
+    readonly floorRow: number
+    readonly topRow: number
+    readonly plankRow: number
+    readonly onlyClear?: boolean
+  }[]
+  /** The trail along the wall from the hatch to the place for the Echo. */
+  readonly trail: { readonly col: number; readonly floorRow: number; readonly tiles: number }
+  /** The small picture on the wall: Pip goes up through the planks while the bot stands over the Echo. */
+  readonly picture: { readonly col: number; readonly row: number }
 }
 
 /** What holds a plank to its wall: a raking strut from the wall at `col`, `reach` px long, under the plank at `row`. */

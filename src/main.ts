@@ -79,6 +79,7 @@ import {
   type Action,
   keyName,
 } from './ui/bindings.ts'
+import { mouseWorksOn, rowAt, toPicture, type RowBox } from './ui/pointer.ts'
 import {
   activate,
   backTarget,
@@ -593,6 +594,8 @@ function newHarbourWatch(): HarbourWatch | null {
 
 function newSim(): SimState {
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
+  const kit = artKitFor(currentLevel)
+  sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
   if (spawnPoint !== null) {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
@@ -1149,7 +1152,7 @@ function confirm(item: MenuItem | undefined): void {
 function previewWorld(): WorldState | null {
   const run = previewRunner.current()
   if (run === null) return null
-  return worldStateOf(run.sim, run.prevX, run.prevY)
+  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion)
 }
 
 /** The menu the renderer draws: the screen's rows, the selection, and the numbers it shows. */
@@ -1280,9 +1283,54 @@ window.addEventListener('keyup', (event) => {
   held.delete(event.code)
 })
 
+/** Where the mouse was last seen on the screen. Null until its first event, which selects nothing. */
+let mouseAt: { x: number; y: number } | null = null
+/** The menu row the mouse button went down on. A click counts only when it comes up on that row again. */
+let mousePress: { screen: GameScreen; index: number } | null = null
+
+/** The menu row under the mouse, or -1: only on the menus it works on, and only as they were drawn last. */
+function rowUnderMouse(event: PointerEvent | MouseEvent): number {
+  if (!mouseWorksOn(screen) || controls.visible() || !canvas || event.target !== canvas) return -1
+  if (renderer.menuRows.screen !== screen) return -1
+  const { x, y } = toPicture(event.clientX, event.clientY, canvas.getBoundingClientRect(), canvas.width, canvas.height)
+  return rowAt(renderer.menuRows.rows, x, y)
+}
+
+/** Select a row with the mouse. */
+function selectRow(index: number): void {
+  if (index === selected) return
+  selected = index
+  audio.play('ui-tick')
+}
+
+// A mouse that lies still never takes the selection from the keyboard or the gamepad. A browser also sends a
+// move when only the picture under the mouse has changed, so the position itself has to be a new one: the one on
+// the screen, because the page can also shift under a still mouse, into fullscreen for example.
+window.addEventListener('pointermove', (event) => {
+  if (event.pointerType !== 'mouse') return
+  const moved = mouseAt !== null && (mouseAt.x !== event.screenX || mouseAt.y !== event.screenY)
+  mouseAt = { x: event.screenX, y: event.screenY }
+  if (!moved) return
+  const index = rowUnderMouse(event)
+  if (index !== -1) selectRow(index)
+})
+
 // A click is a gesture too: a player who clicks the page before pressing a key hears the game.
 window.addEventListener('pointerdown', (event) => {
   if (event.isTrusted) audio.unlock()
+  const index = event.pointerType === 'mouse' && event.button === 0 ? rowUnderMouse(event) : -1
+  mousePress = index === -1 ? null : { screen, index }
+})
+
+// The click is the last event of a press, so nothing of it is left for the screen it opens. The second click of a
+// double click is nothing: the first may have opened a menu with a row of its own under the mouse.
+window.addEventListener('click', (event) => {
+  const press = mousePress
+  mousePress = null
+  const index = rowUnderMouse(event)
+  if (event.detail > 1 || press === null || press.screen !== screen || press.index !== index) return
+  selectRow(index)
+  confirm(menuItems()[index])
 })
 
 // A key still physically down when the tab loses focus never delivers keyup, so the player would
@@ -1587,6 +1635,8 @@ interface EchoSkyRunTestApi {
   reset(): void
   /** The screen that is up. Only `level` steps the simulation. */
   screen(): GameScreen
+  /** Where the rows of the menu were drawn last, in the picture's pixels, and on which screen. */
+  menuRows(): { screen: GameScreen; rows: readonly RowBox[] }
   /** The menu on screen: its rows, the selected index, and which tile rows are locked. Null while the level plays. */
   menu(): { screen: GameScreen; index: number; items: string[]; locked: boolean[] } | null
   /** The still preview the tile view is showing: its focused level and whether a frame is cached. */
@@ -1814,6 +1864,7 @@ const api: EchoSkyRunTestApi = {
     }
   },
   tileBoxes: () => renderer.tileBoxes(),
+  menuRows: () => renderer.menuRows,
   openScreen(name) {
     resetGame()
     screen = name
