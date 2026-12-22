@@ -246,7 +246,7 @@ describe('no quick way round a ride', () => {
 
   it('would notice one that did: the same jump clears a gap of eight tiles', () => {
     const near: Crossing = { ...FIRST_WATER, edgeCol: 64, landCol: 72 }
-    expect(plainJump({ ...near, landRow: DOCK_ROW }, stand(64, 8, 'small', METER_MAX), true, 0)).toBe(true)
+    expect(plainJump({ ...near, landRow: DOCK_ROW }, stand(64, 19, 'small', METER_MAX), true, 0)).toBe(true)
   })
 
   it('from the ground below, a jump, an Echo and a second jump stay under the far bank', () => {
@@ -368,7 +368,7 @@ describe('the beetle yard', () => {
   it('gives its flag, and Super with it, to everyone who walks off the warehouse stack', () => {
     for (const from of [115.2, 118, 121, 124, 126, 127.2, 129]) {
       for (const sprint of [false, true]) {
-        const sim = comeThisFar(from, from < 127 ? HIGH_ROW : 8)
+        const sim = comeThisFar(from, from < 127 ? HIGH_ROW : 19)
         for (let f = 0; f < 300 && col(sim) < FLAG.yard + 4; f++) stepSim(sim, { ...IDLE, right: true, sprint })
         expect([sim.power, sim.respawn.x / TILE], `from ${from}, sprint ${sprint}`).toEqual(['super', FLAG.yard])
       }
@@ -376,7 +376,7 @@ describe('the beetle yard', () => {
   })
 
   it('brings him back to its own flag after a death in the yard, where nothing can reach him', () => {
-    const sim = comeThisFar(128, 8)
+    const sim = comeThisFar(128, 19)
     // Walk on, over nothing and past nobody, until the yard has cost him the life.
     for (let f = 0; f < 3000 && sim.deaths === 0; f++) stepSim(sim, { ...IDLE, right: true, jump: f % 60 < 30, jumpPressed: f % 60 === 0 })
     expect([sim.deaths, sim.lastDeath]).toEqual([1, 'hazard'])

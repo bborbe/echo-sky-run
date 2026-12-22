@@ -12,7 +12,7 @@ export const LEVEL_2_1_REPLAY = {
   /** The exact state on the frame the flag was touched — a physics change must move all of it. */
   finish: {
     x: 3461.53125,
-    y: 54,
+    y: 230,
     vx: 2.25,
     vy: 0,
     score: 0,

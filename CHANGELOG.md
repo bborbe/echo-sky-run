@@ -14,6 +14,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the harbour art kit gains bell buoys that ring one note higher each time Pip or his Echo passes, light up and rock; shallows he wades through with a splash; an empty dry dock; a ship's side with deck, mast and wheelhouse; and a board that shows the run key and the Echo key in use, on keyboard and gamepad.
 
+- fix: level 2-1 has open sky above its highest places, so the view follows Pip up: a sprint jump off the warehouse stack, and another one off an Echo left at its top, no longer carry him out of the picture. The way through the level is the same, frame for frame.
+
 - fix: the harbour art kit draws a dock under a `?` block with its boards, and no longer leaves see-through corners between two crates or between a crate and the dock.
 
 - test: the nightly slow tests run as four jobs side by side with a limit of 40 minutes each and 30 per test, and the full level check has a file per shipped level. One job had come to need 20 to 22 of its 25 minutes, and slower machines were cut off before the end. Every file named `*.slow.test.ts` now belongs to the slow tests by its name, and a fast test fails when a shipped level has no slow check

@@ -35,9 +35,9 @@ function overlapsSolid(map: TileMap, box: { x: number; y: number; w: number; h: 
   return false
 }
 
-/** A box inside the world's bounds. Its top is open: a sprint jump off the stack goes over the picture for a moment. */
+/** A box inside the world's bounds, its top too: over that he would be out of the picture. */
 function inWorld(map: TileMap, box: { x: number; y: number; w: number; h: number }): boolean {
-  return box.x >= 0 && box.x + box.w <= map.cols * TILE && box.y + box.h <= map.rows * TILE
+  return box.x >= 0 && box.y >= 0 && box.x + box.w <= map.cols * TILE && box.y + box.h <= map.rows * TILE
 }
 
 describe('level 2-1 fast route', () => {
@@ -71,8 +71,6 @@ describe('level 2-1 fast route', () => {
     const driver = createRouteDriver(LEVEL_2_1_FAST_ROUTE)
     let frames = 0
     let hits = 0
-    let unseen = 0
-    let longestUnseen = 0
 
     for (let frame = 0; frame < 4000; frame++) {
       stepSim(sim, driver.input(sim))
@@ -80,8 +78,6 @@ describe('level 2-1 fast route', () => {
       expect(inWorld(MAP, box)).toBe(true)
       expect(overlapsSolid(MAP, box)).toBe(false)
       if (sim.invuln > 0) hits += 1
-      unseen = box.y + box.h <= 0 ? unseen + 1 : 0
-      longestUnseen = Math.max(longestUnseen, unseen)
       frames += 1
       if (sim.goalReached || sim.deaths > 0) break
     }
@@ -89,8 +85,6 @@ describe('level 2-1 fast route', () => {
     expect(sim.goalReached).toBe(true)
     expect(sim.deaths).toBe(0)
     expect(hits).toBe(0)
-    // He is never wholly out of the picture for as long as a second, and never rides up there.
-    expect(longestUnseen).toBeLessThan(45)
     expect(frames).toBe(LEVEL_2_1_FAST_FRAMES)
   })
 
@@ -101,6 +95,6 @@ describe('level 2-1 fast route', () => {
   it('pins the sections and the flags: on the quay, over the first water, at the last flag, and the goal', () => {
     expect(LEVEL_2_1_SECTION_BOUNDS.map((x) => x / TILE)).toEqual([52, 100, 160])
     expect(FLAG_COLS).toEqual([73, 131, 160])
-    expect(findTile(MAP, GOAL)).toEqual({ x: 217 * TILE, y: 4 * TILE })
+    expect(findTile(MAP, GOAL)).toEqual({ x: 217 * TILE, y: 15 * TILE })
   })
 })
