@@ -150,7 +150,7 @@ function route(profile: LevelToolkitProfile, cols: readonly number[]): Route {
     // uses to claim the checkpoint and the goal. Comparing the bare x would miss the goal, whose
     // trigger is the leading edge and whose tile the player's left edge never reaches.
     while (next < cols.length && player.x + PLAYER_W >= cols[next] * TILE) {
-      // A flag that claims only at its own height is not reached by passing under it.
+      // A flag that claims from its own floor up is not reached by passing under it.
       const flag = atHeight.find((cell) => cell.x === cols[next] * TILE)
       if (flag !== undefined && !claimsCheckpoint(player, flag)) break
       distanceAtCol.push(cumulative)
