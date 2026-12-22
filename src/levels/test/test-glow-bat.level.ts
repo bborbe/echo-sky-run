@@ -11,7 +11,7 @@
 //       platform under the second bat, then walk back off the dive spot. The bat locks the Echo's
 //       spot the moment it is placed, announces, and flies a straight line to it. While it announces
 //       or dives it cannot be stomped and touching it hurts, so warping back then drops Pip onto the
-//       bat and hurts; warping back during its pause lands Pip on the resting bat and stomps it; and
+//       bat and hurts; warping back during its pause to a high enough Echo lands Pip on the resting bat and stomps it; and
 //       waiting for the bat to return to its place makes the same warp land Pip safely on the
 //       platform, beside the goal. Nothing is a dead end: the steps climb back up, and a death
 //       respawns Pip at the start to try again.

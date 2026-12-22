@@ -230,7 +230,7 @@ function play(sim: SimState, mode: Mode, maxFrames = 2400): PlayResult {
       warpAt !== null &&
       placeFrame >= 0 &&
       arrivalAfterPlace < 0 &&
-      frames >= placeFrame + 12 &&
+      frames >= placeFrame + 11 &&
       frames <= placeFrame + 239 &&
       sim.field.echoes.length === 0 &&
       !sim.warpRefused
@@ -341,16 +341,24 @@ describe('the Glow-Bat test room', () => {
     expect(result.batStomped).toBe(true)
   })
 
-  it('sweep of the warp frame: hurt during announce and dive, never hurt from the pause on', () => {
-    // Every warp arrival frame the Echo's 240-frame life allows: the hold starts as soon as the
-    // player can press the key (the warp arrives 11 frames later, so from frame 12).
+  // The sweep runs the whole room once per warp arrival frame. It is split in two so no single
+  // test runs long: the first covers the announce, the dive and the pause; the second the way home.
+  const sweep = (from: number, to: number) => {
     const rows: { arrival: number; state: string | null; hit: string | null; died: boolean; stomped: boolean }[] = []
-    for (let warpAt = 12; warpAt <= 239; warpAt++) {
+    for (let warpAt = from; warpAt <= to; warpAt++) {
       const sim = newRoomSim()
       const r = play(sim, { warpAt })
       expect(r.arrivalAfterPlace, `warp at ${warpAt} did not arrive`).toBe(warpAt)
       rows.push({ arrival: r.arrivalAfterPlace, state: r.arrivalState, hit: r.hitState, died: r.died, stomped: r.batStomped })
     }
+    return rows
+  }
+
+  it('sweep of the warp frame, announce through pause: hurt during announce and dive, never hurt from the pause on', () => {
+    // The hold can start on the frame the Echo is placed (a held key places the Echo on its first
+    // frame), so the earliest warp arrival is 11 frames after placement; the Echo's 240-frame life
+    // allows arrivals up to frame 239, and this half sweeps 11..120.
+    const rows = sweep(11, 120)
     // The pause starts on the first arrival the bat greets in `recover`.
     const pauseStart = rows.find((r) => r.state === 'recover')?.arrival
     expect(pauseStart).toBeDefined()
@@ -360,7 +368,7 @@ describe('the Glow-Bat test room', () => {
     // the bat survives: the announcing/diving bat cannot be stomped from above.
     const early = rows.filter((r) => r.arrival <= pauseStart - 2)
     expect(early.length).toBeGreaterThan(50)
-    expect(early.some((r) => r.state === 'announce')).toBe(true)
+    expect(early[0].state).toBe('announce')
     expect(early.some((r) => r.state === 'dive')).toBe(true)
     for (const r of early) {
       expect(r.died, `warp at ${r.arrival} (${r.state}) must hurt`).toBe(true)
@@ -378,12 +386,21 @@ describe('the Glow-Bat test room', () => {
 
     // From the pause on, no warp ever hurts.
     const late = rows.filter((r) => r.arrival >= pauseStart)
-    expect(late.length).toBeGreaterThan(100)
+    expect(late.length).toBeGreaterThan(40)
     for (const r of late) expect(r.died, `warp at ${r.arrival} (${r.state}) must not hurt`).toBe(false)
-    // A warp during the pause (not on its last frames, where the bat has already left) stomps the bat.
-    const pause = rows.filter((r) => r.state === 'recover' && r.arrival <= pauseStart + 38)
+    // A warp during the pause stomps the resting bat.
+    const pause = rows.filter((r) => r.state === 'recover')
     expect(pause.length).toBeGreaterThan(20)
     for (const r of pause) expect(r.stomped, `warp at ${r.arrival} (recover) should stomp`).toBe(true)
+  })
+
+  it('sweep of the warp frame, the way home: no warp from the pause on ever hurts', () => {
+    const rows = sweep(121, 239)
+    expect(rows).toHaveLength(239 - 121 + 1)
+    for (const r of rows) {
+      expect(['return', 'hover'], `warp at ${r.arrival} state ${r.state}`).toContain(r.state)
+      expect(r.died, `warp at ${r.arrival} (${r.state}) must not hurt`).toBe(false)
+    }
   })
 
   it('the first bat dives to the Echo spot on the floor while the watching player stands clear', () => {

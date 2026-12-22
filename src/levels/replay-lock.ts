@@ -1,4 +1,4 @@
-import { createSim, stepSim, type SimInput } from '../game/sim.ts'
+import { createSim, stepSim, type SimInput, type SimRules } from '../game/sim.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 import type { RecordedFinish, RecordedSection } from './record.ts'
 
@@ -21,8 +21,9 @@ export function replayLocked(
   map: TileMap,
   inputs: readonly SimInput[],
   sectionBounds: readonly number[],
+  rules?: SimRules,
 ): ReplayLock {
-  const sim = createSim(map)
+  const sim = createSim(map, undefined, rules)
   const crossed: (number | null)[] = sectionBounds.map(() => null)
   for (const input of inputs) {
     stepSim(sim, input)
