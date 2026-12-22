@@ -20,6 +20,7 @@ import {
   mapNodes,
   nextLevel,
   nextLevelId,
+  openEarnedWorlds,
   relicGlyphs,
   SECRET_LEVEL_ID,
   unlockSecretLevel,
@@ -414,7 +415,7 @@ describe('a finished run records its Relic Coins on the completion path', () => 
 
 describe('the secret level is a branch, not a step of the path', () => {
   it('never unlocks 1-S through the linear completion path', () => {
-    // The end of the path has no next node, so clearing 1-B unlocks nothing — least of all 1-S.
+    // The end of the path has no next node. Clearing 1-B opens World 2, and never 1-S.
     expect(nextLevelId('1-B')).toBeNull()
     const cleared = completeLevel(freshSave(), '1-B', 42.3)
     expect(cleared.unlockedLevels).not.toContain('1-S')
@@ -427,6 +428,37 @@ describe('the secret level is a branch, not a step of the path', () => {
     const after13 = completeLevel(freshSave(), '1-3', 12)
     expect(after13.unlockedLevels).toContain('1-4')
     expect(after13.unlockedLevels).not.toContain('1-S')
+  })
+})
+
+describe('the Clockwork Baron opens World 2', () => {
+  it('unlocks 2-1 on the save that beats him, and nothing after it', () => {
+    const cleared = completeLevel(saveWith(['1-1', '1-B']), '1-B', 42.3)
+    expect(cleared.unlockedLevels).toEqual(['1-1', '1-B', '2-1'])
+    // The step before him does not: World 2 stays shut until he falls.
+    expect(isUnlocked(completeLevel(saveWith(['1-4']), '1-4', 42.3), '2-1')).toBe(false)
+  })
+
+  it('still ends World 1: no CONTINUE leads from him into World 2', () => {
+    const cleared = completeLevel(saveWith(['1-B']), '1-B', 42.3)
+    expect(continueLevel('1-B', (id) => isUnlocked(cleared, id))).toBeUndefined()
+  })
+
+  it('opens World 2 on an older save in which he is beaten or skipped', () => {
+    const old = saveWith(['1-1', '1-2', '1-3', '1-4', '1-B'])
+    expect(openEarnedWorlds(old)).toBe(old)
+    for (const past of [{ ...old, baronDefeated: true }, recordLevelBest(old, '1-B', 42.3), { ...old, skipped: ['1-B'] }]) {
+      const open = openEarnedWorlds(past)
+      expect(isUnlocked(open, '2-1')).toBe(true)
+      expect(isUnlocked(open, '2-2')).toBe(false)
+      expect(openEarnedWorlds(open)).toBe(open)
+    }
+  })
+
+  it('leaves a new save shut', () => {
+    const fresh = freshSave()
+    expect(openEarnedWorlds(fresh)).toBe(fresh)
+    expect(isUnlocked(fresh, '2-1')).toBe(false)
   })
 })
 

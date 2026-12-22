@@ -1,6 +1,6 @@
 // Level 1-B "Baron's Clocktower": World 1's finale arena, reached by clearing 1-4.
 //
-// The room is deliberately plain. The Clockwork Baron supplies the hazards, the phases and the Echo
+// The layout is deliberately plain. The Clockwork Baron supplies the hazards, the phases and the Echo
 // exam; the tiles only give it a floor to fight on, the two pistons phase 2 needs, a checkpoint just
 // before the arena, and walls so nobody walks out of the world. The boss itself is attached by the
 // level's rules (`BossHook`), not by a tile — a boss is not scenery.
@@ -10,6 +10,7 @@
 // ninth hit, not on reaching it.
 
 import { TILE } from '../physics/constants.ts'
+import type { ArtKit } from './art-kit.ts'
 
 // Twenty-four columns: the arena starts at world x=64, so the checkpoint at col 2 sits outside it.
 const COLS = 24
@@ -81,6 +82,28 @@ export const LEVEL_BARON_HERO = {
 } as const
 
 /**
+ * The clock room at the top of the tower beside 1-4's bell. What there is to look at hangs high: the window
+ * with the great mill in it, the clock and its cogs. Behind the fight the wall is one plain, light tone.
+ */
+const ART_KIT: ArtKit = {
+  name: 'windmill-meadows',
+  // High up: the hills stand at the window's height, and the mill in it, off on its own meadow.
+  horizon: { shift: 60, rise: 54, chasm: true, mill: { col: 5.4, hubRow: 4.5, footRow: 7.7 } },
+  stone: [
+    { fromCol: 0, toCol: 0, fromRow: 0, toRow: ROWS - 1 },
+    { fromCol: COLS - 1, toCol: COLS - 1, fromRow: 0, toRow: ROWS - 1 },
+  ],
+  brick: [{ fromCol: 1, toCol: COLS - 2, fromRow: FLOOR_ROW, toRow: ROWS - 1 }],
+  windows: [{ col: 5.9, row: 4.6, reach: 46 }],
+  dials: [{ col: 18.1, row: 4.3, reach: 42 }],
+  cogs: [
+    { col: 13.7, row: 1.7, reach: 26, turns: 'left' },
+    { col: 11, row: 1.4, reach: 20, turns: 'right' },
+  ],
+  decor: [{ kind: 'clockroom', col: 1, floorRow: FLOOR_ROW, tiles: COLS - 2, height: FLOOR_ROW * TILE }],
+}
+
+/**
  * Catalogue metadata. `exam`, not `secret`: the fight is the world's last linear level, so clearing it
  * is what finishes World 1 — and `isLastLevelOfWorld` reads exactly that.
  */
@@ -90,6 +113,7 @@ export const LEVEL_META = {
   set: 'WORLD 1',
   role: 'exam',
   hero: LEVEL_BARON_HERO,
+  artKit: ART_KIT,
   // The fight itself. `simRulesFor` attaches a fresh boss to every sim built from this level.
   boss: true,
 } as const
