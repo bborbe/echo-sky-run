@@ -18,6 +18,7 @@ import {
 } from '../physics/constants.ts'
 import { createPlayer, stepPlayer } from '../physics/player.ts'
 import { findTile, isSolid, parseLevel, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
+import type { SimRules } from '../game/sim.ts'
 
 /** A run of columns the player can fall out of. */
 export interface Pit {
@@ -63,6 +64,12 @@ export interface LevelToolkitProfile {
    * reported against the section it happened in rather than only against the level's final frame.
    */
   readonly sectionBounds?: readonly number[]
+  /**
+   * The sim rules the shipped level runs with (its `LEVEL_META`, read by `simRulesFor`). A world 2+
+   * level that opts into the momentum Echo declares it here so the toolkit's sims play the level the
+   * way the game does; absent keeps the shipped static-Echo rules every world 1 level uses.
+   */
+  readonly rules?: SimRules
 }
 
 /** Pip's hitbox height for a power tier. */
