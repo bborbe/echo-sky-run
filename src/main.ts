@@ -13,10 +13,10 @@ import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { EchoHold, canWarp, echoLifeFor, placeEcho } from './echo/echo.ts'
+import { EchoHold, echoLifeFor, placeEcho } from './echo/echo.ts'
 import { applyBaronHit, baronBodyBox, baronDefeated, baronPhase } from './boss/baron.ts'
 import type { BossField } from './boss/field.ts'
-import { createSim, stepSim, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { createSim, stepSim, warpReady, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
@@ -1994,7 +1994,7 @@ const api: EchoSkyRunTestApi = {
    * World 3: true while a warp is available. The rope is drawn on exactly this predicate, so what
    * the player sees and what the rule allows cannot disagree.
    */
-  tetherVisible: () => sim.rules.warp === true && canWarp(sim.field, sim.map, sim.solidBoxes),
+  tetherVisible: () => warpReady(sim),
   warp: () => ({
     rope: warpFx.rope.on,
     tension: warpFx.tension,

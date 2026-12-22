@@ -2,8 +2,8 @@
 // pulled it, the trip back, and the hint that names the key. It only reads the simulation, so a run is the
 // same with and without it, and a replay shows the same frames. It allocates nothing after it is built.
 
-import { ECHO_BLINK_F, WARP_HOLD_F, canWarp, warpTarget } from '../echo/echo.ts'
-import type { SimInput, SimState } from '../game/sim.ts'
+import { ECHO_BLINK_F, WARP_HOLD_F, warpTarget } from '../echo/echo.ts'
+import { warpReady, type SimInput, type SimState } from '../game/sim.ts'
 import type { PipPose } from './art/pip.ts'
 
 /** Frames Pip is seen travelling back. The simulation has him there from the first of them. */
@@ -96,7 +96,7 @@ export class WarpFx {
     }
     this.fired = sim.warpFired
 
-    const target = sim.rules.warp === true && !sim.goalReached && canWarp(sim.field, sim.map, sim.solidBoxes) ? warpTarget(sim.field) : null
+    const target = !sim.goalReached && warpReady(sim) ? warpTarget(sim.field) : null
     rope.on = target !== null
     if (target !== null) {
       rope.x = target.x + target.w / 2

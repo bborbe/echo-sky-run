@@ -1,4 +1,5 @@
 import {
+  canWarp,
   consumeWarp,
   createEchoField,
   echoLifeFor,
@@ -308,6 +309,8 @@ export interface SimState {
    * fixed step allocates nothing.
    */
   solidBoxes: Box[]
+  /** The glow wells' shut gates among them. Refilled once per step, like `solidBoxes`. */
+  gateBoxes: Box[]
   /**
    * The one-way tops handed to the player's collision: the Echoes plus every windmill tread where
    * it is this frame. Refilled once per step, like `solidBoxes`.
@@ -563,6 +566,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     secretSwitches,
     secretSwitchTouched: false,
     solidBoxes: [],
+    gateBoxes: [],
     platforms: [],
     treadScratch: props.props
       .filter((p) => p.kind === 'windmill')
@@ -1011,6 +1015,11 @@ function crushedByPiston(sim: SimState): boolean {
   return sim.pistonPinned || pistonOverlapCrush(sim)
 }
 
+/** True while the level has the warp and a hold would be accepted now: the rope, the hint and the sounds read it. */
+export function warpReady(sim: SimState): boolean {
+  return sim.rules.warp === true && canWarp(sim.field, sim.map, sim.solidBoxes, sim.player.h, sim.gateBoxes)
+}
+
 /**
  * One fixed step of the whole game. Deterministic, not pure: it mutates `sim` in place. Same state
  * plus the same input sequence gives the same result, which is what lets the level's own test and
@@ -1052,7 +1061,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
   fillSolidProps(sim, sim.solidBoxes)
   // A shut timed door is solid exactly like a closed Echo door; an open one is not in the list.
   fillTimedDoors(sim.timedDoors, sim.frames, playerBox(sim.player), sim.solidBoxes)
-  fillWellGates(sim.wells, sim.solidBoxes)
+  sim.gateBoxes.length = 0
+  fillWellGates(sim.wells, sim.gateBoxes)
+  for (let i = 0; i < sim.gateBoxes.length; i++) sim.solidBoxes.push(sim.gateBoxes[i])
   // World 4's forces move the Echoes before the one-way tops are built, so a platform is at the spot
   // a force put it this frame rather than one frame behind.
   stampEchoPrevX(sim)
@@ -1081,7 +1092,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
       WARP_FROM.y = sim.player.y
       WARP_FROM.w = PLAYER_W
       WARP_FROM.h = sim.player.h
-      const arrival = consumeWarp(sim.field, map, playerBox(sim.player).h, sim.solidBoxes)
+      const arrival = consumeWarp(sim.field, map, sim.player.h, sim.solidBoxes, sim.gateBoxes)
       if (arrival === null) {
         sim.warpRefused = true
       } else {

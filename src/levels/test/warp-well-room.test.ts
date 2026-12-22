@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { ECHO_LIFE_F } from '../../echo/echo.ts'
+import { ECHO_LIFE_F, WARP_HOLD_F, placeEcho } from '../../echo/echo.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { LIGHT_GRACE_PX, lightHeight, wellLastsF } from '../../game/glow-well.ts'
-import { createSim, stepSim, type SimState } from '../../game/sim.ts'
+import { createSim, stepSim, warpReady, type SimState } from '../../game/sim.ts'
 import { overlapsSolid } from '../../physics/collision.ts'
-import { PLAYER_W, TILE } from '../../physics/constants.ts'
+import { PLAYER_W, SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
 import { NO_INPUT } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { mulberry32 } from '../../toolkit/fuzz.ts'
@@ -131,6 +131,119 @@ describe('the light', () => {
       expect(light.floorRow * TILE - highest).toBeGreaterThan(top - LIGHT_GRACE_PX)
       expect(lightHeight(well)).toBeCloseTo(0, 6)
     }
+  })
+})
+
+describe('a warp always ends in free air', () => {
+  const inside = (sim: SimState): boolean => {
+    const p = sim.player
+    const box = { x: p.x, y: p.y, w: PLAYER_W, h: p.h }
+    return (
+      overlapsSolid(box, sim.map) ||
+      sim.wells.some(({ gate, coin }) => !coin.collected && box.x + box.w > gate.x && box.x < gate.x + gate.w && box.y + box.h > gate.y && box.y < gate.y + gate.h)
+    )
+  }
+  const grow = (sim: SimState): void => {
+    sim.power = 'super'
+    sim.player.y -= SUPER_H - sim.player.h
+    sim.player.h = SUPER_H
+  }
+  /** Jump against the roof over the path of well `i`, leaving the ghost with his head at the rock. */
+  const ghostUnderRoof = (i: number): SimState => {
+    const sim = room()
+    sim.player.x = (CELLS[i].last + 3) * TILE
+    sim.player.y = 3 * TILE + 1
+    stepSim(sim, { ...NO_INPUT, echoPressed: true, echoHeldF: 1 })
+    expect(sim.field.echoes).toHaveLength(1)
+    for (let f = 0; f < 40; f++) stepSim(sim, { ...NO_INPUT, left: true, echoPressed: false })
+    return sim
+  }
+  const hold = (sim: SimState): void => {
+    for (let f = 1; f <= WARP_HOLD_F; f++) stepSim(sim, { ...NO_INPUT, echoPressed: f === 1, echoHeldF: f })
+  }
+
+  it('sets a Pip who has grown since down under the roof, not in it', () => {
+    const sim = ghostUnderRoof(1)
+    grow(sim)
+    expect(warpReady(sim)).toBe(true)
+    hold(sim)
+    expect(sim.warpRefused).toBe(false)
+    expect(sim.field.echoes).toHaveLength(0)
+    expect(inside(sim)).toBe(false)
+    // Only as low as he needs: his head is at the roof, and he falls free.
+    expect(sim.player.y - 3 * TILE).toBeLessThan(2)
+    const { y } = sim.player
+    for (let f = 0; f < 5; f++) stepSim(sim, { ...NO_INPUT, echoPressed: false })
+    expect(sim.player.y).toBeGreaterThan(y)
+  })
+
+  it('played: a ghost left small by the open second gate, then grown at the flag, then back', () => {
+    let grown = 0
+    for (let col = 27; col <= 31; col++) {
+      for (let tap = 4; tap <= 28; tap += 2) {
+        const sim = room()
+        sim.wells[1].coin.collected = true
+        sim.player.x = col * TILE
+        sim.player.y = 7 * TILE - sim.player.h
+        for (let f = 0; f < 10; f++) stepSim(sim, { ...NO_INPUT, echoPressed: false })
+        for (let f = 0; f < 200 && sim.power === 'small'; f++) {
+          stepSim(sim, { ...NO_INPUT, right: true, jump: f < 28, jumpPressed: f === 0, echoPressed: f === tap, echoHeldF: f === tap ? 1 : 0 })
+        }
+        if (sim.power !== 'super' || sim.field.echoes.length === 0) continue
+        grown += 1
+        hold(sim)
+        expect(sim.warpRefused, `col ${col} tap ${tap}`).toBe(false)
+        expect(inside(sim), `col ${col} tap ${tap}`).toBe(false)
+      }
+    }
+    expect(grown).toBeGreaterThan(40)
+  })
+
+  it('a ghost left against a shut gate offers a warp like any other', () => {
+    const sim = room()
+    const gate = sim.wells[0].gate
+    sim.player.x = gate.x - PLAYER_W - 20
+    sim.player.y = (7 * TILE) - sim.player.h
+    for (let f = 0; f < 30; f++) stepSim(sim, { ...NO_INPUT, right: true, echoPressed: false })
+    expect(sim.player.x + PLAYER_W).toBe(gate.x)
+    for (let f = 0; f < 12; f++) stepSim(sim, { ...NO_INPUT, right: true, jump: true, jumpPressed: f === 0, echoPressed: f === 11, echoHeldF: f === 11 ? 1 : 0 })
+    expect(sim.field.echoes).toHaveLength(1)
+    for (let f = 0; f < 50; f++) stepSim(sim, { ...NO_INPUT, left: true, echoPressed: false })
+    expect(warpReady(sim)).toBe(true)
+    hold(sim)
+    expect(sim.warpRefused).toBe(false)
+    expect(sim.player.x + PLAYER_W).toBe(gate.x)
+    expect(inside(sim)).toBe(false)
+  })
+
+  it.each([0, 1, 2])('from every ghost spot in chamber and path %i, small and grown, gate shut and open', (i) => {
+    const cell = CELLS[i]
+    const sim = room()
+    let warps = 0
+    let bad = 0
+    for (const open of [false, true]) {
+      sim.wells[i].coin.collected = open
+      for (let x = cell.first * TILE; x <= (cell.pathEnd + 1) * TILE - PLAYER_W; x += 4) {
+        for (let y = 2 * TILE; y <= FLOOR_ROW * TILE - SMALL_H; y += 5) {
+          sim.power = 'small'
+          Object.assign(sim.player, { x, y, h: SMALL_H })
+          if (inside(sim)) continue
+          for (const h of [SMALL_H, SUPER_H]) {
+            sim.field.echoes.length = 0
+            sim.field.airCharges = 1
+            if (!placeEcho(sim.field, { x, y, w: PLAYER_W, h: SMALL_H }, sim.map)) continue
+            // He waits in the middle of the chamber, and the key has been down for the threshold.
+            Object.assign(sim.player, { x: (cell.first + 3) * TILE, y: 5 * TILE, h, vx: 0, vy: 0, grounded: false })
+            stepSim(sim, { ...NO_INPUT, echoPressed: false })
+            stepSim(sim, { ...NO_INPUT, echoPressed: false, echoHeldF: WARP_HOLD_F })
+            warps += 1
+            if (sim.warpRefused || inside(sim) || Math.abs(sim.player.x - x) > 0.01) bad += 1
+          }
+        }
+      }
+    }
+    expect(warps).toBeGreaterThan(1000)
+    expect(bad).toBe(0)
   })
 })
 

@@ -5,9 +5,8 @@
  * The step path is under a zero-allocation budget, so the watcher keeps scalars between `before` and
  * `after` and writes into one reused event list.
  */
-import { canWarp } from '../echo/echo.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
-import type { SimInput, SimState } from '../game/sim.ts'
+import { warpReady, type SimInput, type SimState } from '../game/sim.ts'
 import { switchPressed } from '../game/switches.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import type { SoundEvent } from './recipes.ts'
@@ -110,7 +109,7 @@ export class SoundWatcher {
     this.echoes = sim.field.echoes.length
     this.pressed = pressedSwitches(sim)
     this.open = openDoors(sim)
-    this.warpReady = sim.rules.warp === true && canWarp(sim.field, sim.map, sim.solidBoxes)
+    this.warpReady = warpReady(sim)
     this.warpFired = sim.warpFired
     this.taken = takenWells(sim)
   }

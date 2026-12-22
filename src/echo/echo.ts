@@ -1,5 +1,5 @@
 import { groundUnder, overlapsSolid, type Box } from '../physics/collision.ts'
-import { PLAYER_W } from '../physics/constants.ts'
+import { PLAYER_H, PLAYER_W } from '../physics/constants.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 
 /** The Echo stays solid for 240 frames, then is removed. */
@@ -190,59 +190,86 @@ export function warpTarget(field: EchoField): Echo | null {
   return echoes.length === 0 ? null : echoes[echoes.length - 1]
 }
 
+function overlapsBox(a: Box, b: Box): boolean {
+  return a.x + a.w > b.x && a.x < b.x + b.w && a.y + a.h > b.y && a.y < b.y + b.h
+}
+
 /**
  * True when any of `solids` overlaps `box`. A piston's rod and a closed door are the moving solids a
  * level supplies; they are not in the tile map, so the tile check alone cannot see them.
  */
 function overlapsAny(box: Box, solids: readonly Box[]): boolean {
-  for (const solid of solids) {
-    if (
-      box.x + box.w > solid.x &&
-      box.x < solid.x + solid.w &&
-      box.y + box.h > solid.y &&
-      box.y < solid.y + solid.h
-    ) {
-      return true
-    }
-  }
+  for (let i = 0; i < solids.length; i++) if (overlapsBox(box, solids[i])) return true
   return false
 }
 
+/** The box Pip would arrive in, filled per call so the per-frame predicate allocates nothing. */
+const ARRIVAL = { x: 0, y: 0, w: PLAYER_W, h: PLAYER_H }
+const NO_WALLS: readonly Box[] = []
+
 /**
- * True when a warp would be accepted: an Echo is alive and its box is still free.
+ * The box a warp would put Pip in, or null when it would be refused. The one answer to "is there a warp":
+ * the rule, the rope and the hint all ask it, so what the player sees and what happens cannot disagree.
+ * The result is shared; read it before the next call.
  *
- * A piston, door or one-way tile that has moved into the Echo's box since it was placed refuses the
- * warp (`W4`), and so does a hold with no Echo alive. The rope is drawn on exactly this predicate
- * (`W5`), so what the player sees and what the rule allows cannot disagree.
+ * Two things can refuse. The Echo's own platform must be free of the map and of `solids`, the frame's
+ * moving solids: a rod or a door that has come into it since blocks the spot (`W4`). And Pip must fit. He
+ * stands on the Echo's top edge, inverting `echoBoxAt`, but he may have grown since he left it under a low
+ * roof. The platform goes as he arrives, so he is then set down just as far lower as he needs.
  *
- * `solids` carries the frame's dynamic solids — a rod that has risen into the box, a door that has
- * closed — which the tile map cannot express. The caller passes the same boxes it gives the player's
- * own collision, so the two agree about what is solid.
+ * `walls` are those of `solids` that never move, a glow well's shut gates: one that only touches the end
+ * of the platform, wider than Pip, does not block the free spot beside it.
  */
-export function canWarp(field: EchoField, map: TileMap, solids: readonly Box[] = []): boolean {
+export function warpArrival(
+  field: EchoField,
+  map: TileMap,
+  playerH: number,
+  solids: readonly Box[] = NO_WALLS,
+  walls: readonly Box[] = NO_WALLS,
+): Box | null {
   const target = warpTarget(field)
-  return target !== null && !overlapsSolid(target, map) && !overlapsAny(target, solids)
+  if (target === null || overlapsSolid(target, map)) return null
+  for (let i = 0; i < solids.length; i++) if (overlapsBox(target, solids[i]) && !walls.includes(solids[i])) return null
+  ARRIVAL.x = target.x + (ECHO_W - PLAYER_W) / 2
+  ARRIVAL.h = playerH
+  for (let lower = 0; lower <= playerH; lower++) {
+    ARRIVAL.y = target.y - playerH + lower
+    // On the Echo's own spot the rods and doors have been asked above; lower down they are asked again.
+    if (!overlapsSolid(ARRIVAL, map) && !overlapsAny(ARRIVAL, lower === 0 ? walls : solids)) return ARRIVAL
+  }
+  return null
+}
+
+/** True when a warp would be accepted. See `warpArrival`. */
+export function canWarp(
+  field: EchoField,
+  map: TileMap,
+  solids: readonly Box[] = NO_WALLS,
+  playerH: number = PLAYER_H,
+  walls: readonly Box[] = NO_WALLS,
+): boolean {
+  return warpArrival(field, map, playerH, solids, walls) !== null
 }
 
 /**
  * Consume the warp's target and return the player box Pip arrives in; null when the warp is refused.
  *
- * A refused warp consumes nothing — an attempt at a blocked Echo must not eat it. The arrival box
- * inverts `echoBoxAt`: Pip's feet sit on the Echo's top edge, the spot he stood on to place it.
+ * A refused warp consumes nothing — an attempt at a blocked Echo must not eat it.
  *
  * Zeroing the arrival velocity is the caller's job (`W3 — Zero velocity on arrival`): the sim owns
  * Pip's state, and a helper that wrote it would be a second owner of the same rule.
  */
-export function consumeWarp(field: EchoField, map: TileMap, playerH: number, solids: readonly Box[] = []): Box | null {
-  if (!canWarp(field, map, solids)) return null
-  const target = field.echoes.pop()
-  if (target === undefined) return null
-  return {
-    x: target.x + (ECHO_W - PLAYER_W) / 2,
-    y: target.y - playerH,
-    w: PLAYER_W,
-    h: playerH,
-  }
+export function consumeWarp(
+  field: EchoField,
+  map: TileMap,
+  playerH: number,
+  solids: readonly Box[] = NO_WALLS,
+  walls: readonly Box[] = NO_WALLS,
+): Box | null {
+  const arrival = warpArrival(field, map, playerH, solids, walls)
+  if (arrival === null) return null
+  field.echoes.pop()
+  return arrival
 }
 
 /**
