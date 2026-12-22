@@ -20,6 +20,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the tools play the level 1-4 that ships, on its own scripted route, and a second, sprinting route is its fast one. A scripted route can wait for a piston.
 
+## v0.26.0
+
 - fix: the windmill no longer pushes Pip into a roof. A rising tread that caught him while he fell right under a ceiling lifted him into it, and in level 1-1 he could stick in the roof beside the wheel, sometimes for seconds. Such a tread now goes by, and he falls on.
 
 - feat: the meadow art kit draws a rooftop town: tiled roofs, glasshouses, striped awnings, house fronts, a clock tower, washing dormers and drying lines, a board that shows the ruse, chevrons that light only while the guard is away, and Chaser-Bots whose eyes tell what they are after. All of it is opt-in per level.
