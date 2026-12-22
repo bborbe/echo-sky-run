@@ -19,6 +19,10 @@ export const SPIKE_BEETLE = 'b'
 export const GUST_WING = 'w'
 /** A Chaser-Bot spawns in this cell, standing on the cell's floor. */
 export const CHASER_BOT = 'r'
+/** A Crate-Crab spawns in this cell, standing on the cell's floor. */
+export const CRATE_CRAB = 'x'
+/** A Hook-Gull hovers from this cell's floor anchor, flying its own lock-and-dive path. */
+export const HOOK_GULL = 'k'
 /** A Glow-Bat spawns in this cell, feet-anchored like every enemy: the cell's bottom edge is the line it hangs from. */
 export const GLOW_BAT = 'G'
 /** A Mirror-Slime rests on this cell's floor until a warp moves it. */
@@ -239,6 +243,8 @@ export function findEnemySpawns(map: TileMap): { kind: EnemyKind; x: number; y: 
     [SPIKE_BEETLE, 'spike-beetle'],
     [GUST_WING, 'gust-wing'],
     [CHASER_BOT, 'chaser-bot'],
+    [CRATE_CRAB, 'crate-crab'],
+    [HOOK_GULL, 'hook-gull'],
     [GLOW_BAT, 'glow-bat'],
     [MIRROR_SLIME, 'mirror-slime'],
   ] as const) {
