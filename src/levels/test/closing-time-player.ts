@@ -248,7 +248,9 @@ export class ClosingTimePlayer {
     yield* this.stopAt(sim, (C.ledgeFace - 3) * TILE + 2)
     yield* this.jump(sim, 0)
     while (!(p().grounded && feet() <= C.ledgeRow * TILE && p().x >= C.ledgeFace * TILE)) yield* this.jump(sim, 1)
-    yield* this.cross(sim)
+    // A warp the wall refuses (it came back over the ghost) leaves him on the near side: he tries again.
+    const before = this.warps
+    while (this.warps === before) yield* this.cross(sim)
     yield* this.go(sim, 1, () => p().x > (C.sweepLast + 1) * TILE)
     this.times.step4!.throughAt = sim.frames
 

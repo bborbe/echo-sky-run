@@ -119,6 +119,13 @@ describe('the room of 3-2 Closing Time', () => {
     expect(wall.throughAt).toBeGreaterThan(wall.warpedAt)
   })
 
+  it('is cleared with a full second to react: the wall refuses the first warp, and the next ghost gets him across', () => {
+    const { sim, player } = play({ reactF: 60 })
+    expect(sim.goalReached).toBe(true)
+    expect(sim.deaths).toBe(0)
+    expect(player.warps).toBe(3)
+  })
+
   it('is cleared as Small Pip too, without the growth at the middle flag', () => {
     const sim = room()
     Object.assign(sim, { superCheckpoint: null })
