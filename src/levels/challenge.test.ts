@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { buildGhostTrace } from '../game/ghost.ts'
+import { createSim, stepSim, type SimInput, type SimRules } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
+import { LEVEL_CATALOGUE } from './catalogue.ts'
+import { replayRulesFor } from './sim-rules.ts'
+import { LEVEL_ROWS as WELL_ROWS } from './test/test-warp-well.level.ts'
+import { WellPlayer } from './test/warp-well-player.ts'
 import { LEVEL_1_1_ROWS } from './level1-1.level.ts'
 import { OLD_LEVEL_1_1_ROWS } from './fixtures/old-level1-1.ts'
 import { LEVEL_1_1_REPLAY } from './level1-1.replay.ts'
@@ -34,6 +40,8 @@ describe('the challenge link format', () => {
 
   it('round-trips through the encoder and decoder alone', () => {
     expect(decodeChallenge(encodeChallenge(RUN))).toEqual(RUN)
+    // A run without the warp is written byte for byte as before the hold could be stored.
+    expect(encodeInputs(decodeInputs(RUN.inputs))).toBe(RUN.inputs)
   })
 
   it('keeps a full 1-1 run under 2000 characters', () => {
@@ -100,5 +108,45 @@ describe('challenge verification', () => {
   it('refuses an absurd frame count without expanding it', () => {
     const huge: Challenge = { ...RUN, inputs: '999999999xa' }
     expect(verifyChallenge(huge, MAP, '1-1').ok).toBe(false)
+  })
+
+  it('counts a segment whose code is the letter x', () => {
+    const inputs = decodeInputs(RUN.inputs)
+    // Both directions at once on a frame he stands still: the time stays, and the link still counts it.
+    const altered = encodeInputs(inputs.map((input, index) => (index === 0 ? { ...input, left: true, right: true } : input)))
+    expect(altered.startsWith('1xx')).toBe(true)
+    expect(verifyChallenge({ ...RUN, inputs: altered }, MAP, '1-1')).not.toMatchObject({ reason: 'inputs are malformed' })
+  })
+})
+
+describe('a shared run with the warp', () => {
+  const ROOM = parseLevel(WELL_ROWS)
+  const rules = (): SimRules => replayRulesFor('test-warp-well')
+  /** The room played with three warps, as the shell records it. */
+  const inputs: SimInput[] = []
+  const sim = createSim(ROOM, undefined, rules())
+  const player = new WellPlayer({ warp: true })
+  while (!sim.goalReached && inputs.length < 3000) {
+    const input = player.input(sim)
+    inputs.push(input)
+    stepSim(sim, input)
+  }
+  const shared: Challenge = { level: 'test-warp-well', frames: sim.frames, inputs: encodeInputs(inputs, true) }
+
+  it('replays from its link to the flag on the same frame, with the same steps for the ghost', () => {
+    expect(sim.goalReached).toBe(true)
+    const parsed = challengeFromSearch(new URL(challengeUrl('https://bborbe.github.io/echo-sky-run/', shared)).search)!
+    expect(parsed).toEqual(shared)
+    expect(verifyChallenge(parsed, ROOM, 'test-warp-well', rules())).toEqual({ ok: true })
+    const end = buildGhostTrace(ROOM, decodeInputs(parsed.inputs), rules()).frames.at(-1)
+    expect(end).toMatchObject({ x: sim.player.x, y: sim.player.y })
+  })
+
+  it('is refused when the hold is lost: the check is not vacuous', () => {
+    expect(verifyChallenge({ ...shared, inputs: encodeInputs(inputs) }, ROOM, 'test-warp-well', rules()).ok).toBe(false)
+  })
+
+  it('replays under the warp’s rules only where a level has the warp', () => {
+    for (const level of LEVEL_CATALOGUE) if (level.warp !== true) expect(replayRulesFor(level.id), level.id).toEqual({})
   })
 })

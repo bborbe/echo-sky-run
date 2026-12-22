@@ -75,7 +75,7 @@ export function recordRun(
 ): RecordedRun {
   const lock = replayLocked(map, inputs, sectionBounds, rules)
   return {
-    inputs: encodeInputs(inputs),
+    inputs: encodeInputs(inputs, rules?.warp === true),
     frames: lock.frames,
     finish: lock.finish,
     ...(sectionBounds.length > 0 ? { sections: lock.sections } : {}),

@@ -46,3 +46,13 @@ export function simRulesFor(levelId: string): SimRules {
     ...(boss !== undefined ? { boss } : {}),
   }
 }
+
+/**
+ * The rules a shared run is replayed under. A run with the warp cannot be replayed without them: the
+ * warp, the one-ghost rule and the wells decide where Pip is. Every other level keeps the bare
+ * simulation its links have always been checked with, so no link already shared changes its verdict.
+ */
+export function replayRulesFor(levelId: string): SimRules {
+  const rules = simRulesFor(levelId)
+  return rules.warp === true ? rules : {}
+}

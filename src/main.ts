@@ -34,7 +34,7 @@ import { artKitFor } from './levels/art-kit.ts'
 import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
-import { simRulesFor } from './levels/sim-rules.ts'
+import { replayRulesFor, simRulesFor } from './levels/sim-rules.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, nextLevelId, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
 import { bonusWorldUnlocked, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
@@ -348,9 +348,11 @@ const CHALLENGE_GHOST_LABEL = 'RIVAL'
  * A challenge is honoured only when its inputs replay to the time it claims on the level the page
  * loaded. The verdict drives both the ghost and the rejection notice below.
  */
-const challengeVerdict = challenge === null ? null : verifyChallenge(challenge, map, currentLevel)
+const challengeVerdict = challenge === null ? null : verifyChallenge(challenge, map, currentLevel, replayRulesFor(currentLevel))
 const challengeGhost: GhostTrace | null =
-  challenge !== null && challengeVerdict?.ok === true ? buildGhostTrace(map, decodeInputs(challenge.inputs)) : null
+  challenge !== null && challengeVerdict?.ok === true
+    ? buildGhostTrace(map, decodeInputs(challenge.inputs), replayRulesFor(currentLevel))
+    : null
 if (challenge !== null && challengeVerdict?.ok !== true) {
   challengeParseError = challengeVerdict?.reason ?? 'invalid challenge'
 }
@@ -1070,9 +1072,9 @@ function shareRun(): void {
   const shared: Challenge = {
     level: currentLevel,
     frames: runSummary.frames,
-    inputs: encodeInputs(finishedInputs),
+    inputs: encodeInputs(finishedInputs, sim.rules.warp === true),
   }
-  const verdict = verifyChallenge(shared, map, currentLevel)
+  const verdict = verifyChallenge(shared, map, currentLevel, replayRulesFor(currentLevel))
   if (!verdict.ok) {
     showToast(`RUN NOT REPRODUCIBLE: ${verdict.reason}`, 7000)
     return

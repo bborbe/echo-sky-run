@@ -1,7 +1,7 @@
-import type { SimInput } from '../game/sim.ts'
+import type { SimInput, SimRules } from '../game/sim.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import type { TileMap } from '../physics/tilemap.ts'
-import { decodeInputs } from './replay-format.ts'
+import { decodeInputs, readSegment } from './replay-format.ts'
 
 /**
  * A shared run: the level it was played on, the time it claims (in frames), and its recorded input
@@ -12,7 +12,7 @@ export interface Challenge {
   readonly level: string
   /** Frames the run claims it took to touch the flag. */
   readonly frames: number
-  /** Per-frame input, RLE-encoded by `replay-format.ts` — the same shape a recorded run carries. */
+  /** Per-frame input, RLE-encoded by `replay-format.ts`, with the held Echo key on a level with the warp. */
   readonly inputs: string
 }
 
@@ -79,10 +79,9 @@ function declaredFrames(encoded: string): number {
   let total = 0
   for (const run of encoded.split(',')) {
     if (run === '') continue
-    const [countText, codeText] = run.split('x')
-    const count = Number(countText)
-    if (!Number.isInteger(count) || count <= 0 || codeText === undefined || codeText.length !== 1) return -1
-    total += count
+    const segment = readSegment(run)
+    if (segment === null) return -1
+    total += segment.count
     if (total > MAX_CHALLENGE_FRAMES) return total
   }
   return total
@@ -97,11 +96,13 @@ function declaredFrames(encoded: string): number {
  * level. `level` is the id the page resolved, so a link naming another level is refused rather than
  * silently raced on the wrong one.
  *
+ * `rules` are the ones the run was played with, `replayRulesFor(level)`.
+ *
  * A time-neutral input edit is deliberately not rejected: it replays to a run that genuinely achieves
  * the claimed time, so the link is not lying. What the check rejects is a claim the inputs do not
  * reproduce.
  */
-export function verifyChallenge(challenge: Challenge, map: TileMap, level: string): ChallengeVerdict {
+export function verifyChallenge(challenge: Challenge, map: TileMap, level: string, rules: SimRules = {}): ChallengeVerdict {
   if (challenge.level !== level) {
     return { ok: false, reason: `level "${challenge.level}" does not match "${level}"` }
   }
@@ -117,7 +118,7 @@ export function verifyChallenge(challenge: Challenge, map: TileMap, level: strin
     return { ok: false, reason: `inputs do not decode: ${(error as Error).message}` }
   }
 
-  const sim = createSim(map)
+  const sim = createSim(map, undefined, rules)
   for (const input of inputs) stepSim(sim, input)
   if (!sim.goalReached) return { ok: false, reason: 'the run never reaches the goal' }
   if (sim.frames !== challenge.frames) {
