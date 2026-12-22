@@ -199,7 +199,7 @@ try {
   }))
   check(title.menu?.screen === 'tiles', 'the game lands on the tile view', JSON.stringify(title.menu))
   check(
-    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-B', '2-S']),
+    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-B', '2-S']),
     'the tile view lists the shipped levels',
     JSON.stringify(title.menu?.items),
   )
@@ -1126,8 +1126,8 @@ try {
   })
   check(
     firstLoad.screen === 'tiles' &&
-      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-B', '2-S']) &&
-      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true]),
+      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-B', '2-S']) &&
+      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true, true]),
     'a save holding only 1-1 renders 1-1 open and its successors locked on first load',
     JSON.stringify(firstLoad),
   )
@@ -1205,8 +1205,8 @@ try {
   )
   check(
     unlockView.screen === 'tiles' &&
-      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-B', '2-S']) &&
-      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true]),
+      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-B', '2-S']) &&
+      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true, true]),
     'the tile view shows 1-2 unlocked immediately, with no reload',
     JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
   )
@@ -3220,6 +3220,27 @@ try {
     '1-2 times all four sections of a run, and a faster run gains in each',
     JSON.stringify(sections12),
   )
+
+  // ---- level 2-1, driven deterministically ------------------------------------------------
+  // World 2's first level on its own scripted route: three slow Echoes, and a sprinting one past the buoys.
+  await page.goto(`${URL}?level=2-1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const run21 = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    let echoesPlaced = 0
+    let previousEchoes = game.state().echoes
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.echoes > previousEchoes) echoesPlaced += 1
+      previousEchoes = next.echoes
+      if (next.goalReached) return { won: true, frames: i + 1, echoesPlaced, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(run21.won && run21.echoesPlaced === 4, 'level 2-1 is cleared on four Echoes', JSON.stringify(run21))
 
   // ---- the Echo refusal cue: a grounded press says why, a mid-air press still places -------
   // The operator reported "press c does not work on the current position" on the old 1-2. The rule is right

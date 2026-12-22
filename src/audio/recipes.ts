@@ -55,8 +55,8 @@ export const BARON_EVENTS = ['baron-hit', 'baron-telegraph', 'baron-defeat'] as 
 /** World 3's own sounds: the trip back to the ghost, and a glow well losing its coin. */
 export const WORLD3_EVENTS = ['warp', 'well-wake'] as const
 
-/** Brasswater Harbour's enemies: the Crate-Crab's snap and the Hook-Gull's dive. */
-export const HARBOUR_EVENTS = ['crate-crab-snap', 'hook-gull-dive'] as const
+/** Brasswater Harbour: the Crate-Crab's snap, the Hook-Gull's dive, a bell buoy, and a landing in the shallows. */
+export const HARBOUR_EVENTS = ['crate-crab-snap', 'hook-gull-dive', 'buoy', 'splash'] as const
 
 export type SoundEvent =
   | (typeof GAME_EVENTS)[number]
@@ -108,6 +108,8 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'well-wake': 'well-wake',
   'crate-crab-snap': 'crate-crab-snap',
   'hook-gull-dive': 'hook-gull-dive',
+  buoy: 'buoy',
+  splash: 'splash',
 }
 
 /** A brass note: two detuned saws through a low-pass that opens with the envelope. */
@@ -467,9 +469,23 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'saw', at: 0, dur: 0.28, freq: 1450, freqEnd: 520, gain: 0.22, attack: 0.01, decay: 0.08, sustain: 0.5, release: 0.08, vibratoRate: 28, vibratoDepth: 1.2, lowpass: 2600 },
     { wave: 'noise', at: 0, dur: 0.3, freq: 900, freqEnd: 300, gain: 0.24, attack: 0.03, decay: 0.1, sustain: 0.4, release: 0.1, lowpass: 2400, seed: 97 },
   ],
+  // A bell buoy on its lowest note, the F of the music's key: a struck bell, its hum and two partials that
+  // die away before it. The row's higher notes are this one played faster (`AudioEngine.play`).
+  buoy: [
+    { wave: 'sine', at: 0, dur: 0.72, freq: hz(77), gain: 0.34, attack: 0.002, decay: 0.7, sustain: 0 },
+    { wave: 'sine', at: 0, dur: 0.6, freq: hz(65), gain: 0.12, attack: 0.004, decay: 0.6, sustain: 0 },
+    { wave: 'sine', at: 0, dur: 0.3, freq: hz(77) * 2.4, gain: 0.13, attack: 0.001, decay: 0.3, sustain: 0 },
+    { wave: 'sine', at: 0, dur: 0.12, freq: hz(77) * 4.5, gain: 0.08, attack: 0.001, decay: 0.12, sustain: 0 },
+  ],
+  // A landing in the shallows: a slap, the water falling back, and a round plop under it.
+  splash: [
+    { wave: 'noise', at: 0, dur: 0.07, freq: 0, gain: 0.34, attack: 0.002, decay: 0.07, sustain: 0, lowpass: 3600, seed: 131 },
+    { wave: 'noise', at: 0.04, dur: 0.34, freq: 0, gain: 0.2, attack: 0.03, decay: 0.3, sustain: 0, lowpass: 1500, seed: 137 },
+    { wave: 'sine', at: 0.02, dur: 0.14, freq: 260, freqEnd: 520, gain: 0.2, attack: 0.01, decay: 0.13, sustain: 0 },
+  ],
 }
 
-/** Every recipe id: the 17 events of 1-1, the eight new world-1 entity recipes, then the later ones. */
+/** Every recipe id: the 17 events of 1-1, the world-1 entity, Baron and harbour recipes, then the later ones. */
 export const RECIPE_IDS: readonly RecipeId[] = [
   ...GAME_EVENTS,
   'spike-beetle',
