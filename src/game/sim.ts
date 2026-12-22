@@ -1087,6 +1087,9 @@ function stepSwitchTimedDoors(sim: SimState): void {
 /** Scratch probe for the ceiling test, filled in place so the step still allocates nothing. */
 const CRUSH_PROBE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
 
+/** Where Pip stood on the frame a warp succeeded — one shared scratch, read before the next call. */
+const WARP_FROM: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
+
 /**
  * True when an extending rod's body overlaps a player who is pinned under a ceiling: his centre is
  * inside the rod's column and solid geometry sits above his head within the rod's travel. That is the
@@ -1206,6 +1209,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // the normal physics step then applies to it. It reads `solidBoxes` because W4 refuses a spot a
   // piston or a closed door has moved into, and neither is in the tile map.
   // It fires on the threshold frame alone, so one hold is one warp however long the key stays down.
+  // `warpFrom` is Pip's box on a successful warp frame (the spot he warped away from), passed to the
+  // enemies below so a Mirror-Slime can leap to it; a refused warp leaves it null.
+  let warpFrom: Box | null = null
   sim.warpRefused = false
   if (sim.rules.warp === true) {
     // Threshold-crossing, not an exact frame: a dropped frame must not skip the warp, and the latch
@@ -1213,10 +1219,15 @@ export function stepSim(sim: SimState, input: SimInput): void {
     if (heldF === 0) sim.warpFired = false
     if (!sim.warpFired && heldF >= WARP_HOLD_F) {
       sim.warpFired = true
+      WARP_FROM.x = sim.player.x
+      WARP_FROM.y = sim.player.y
+      WARP_FROM.w = PLAYER_W
+      WARP_FROM.h = sim.player.h
       const arrival = consumeWarp(sim.field, map, playerBox(sim.player).h, sim.warpSolids)
       if (arrival === null) {
         sim.warpRefused = true
       } else {
+        warpFrom = WARP_FROM
         sim.player.x = arrival.x
         sim.player.y = arrival.y
         sim.player.vx = 0
@@ -1252,8 +1263,16 @@ export function stepSim(sim: SimState, input: SimInput): void {
   mountNimbus(sim.nimbus, playerBox(sim.player), preStepVy)
 
   // Enemies move after the player, so a stomp is tested against the position he actually reached.
-  // The Echo list is passed so a Chaser-Bot can target the nearer of Pip and an Echo.
-  const events = stepEnemies(sim.enemies, playerBox(sim.player), sim.player.vy, map, echoPlatforms(sim.field))
+  // The Echo list is passed so a Chaser-Bot can target the nearer of Pip and an Echo, and `warpFrom`
+  // so a Mirror-Slime can leap to the spot a warp this frame left.
+  const events = stepEnemies(
+    sim.enemies,
+    playerBox(sim.player),
+    sim.player.vy,
+    map,
+    echoPlatforms(sim.field),
+    warpFrom,
+  )
   sim.stomped = events.stomped
 
   // A peck: the run key, while mounted, reaches 24 px forward and defeats Gear-Goombas and Gust-Wings.
@@ -1339,7 +1358,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
 
   stepNimbus(sim.nimbus)
   tickEchoes(sim.field)
-  stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field))
+  stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field), sim.enemies.enemies)
   stepSwitchTimedDoors(sim)
   refreshAirCharges(sim.field, playerBox(sim.player), map, sim.platforms, sim.assists.recharge)
 

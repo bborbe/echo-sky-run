@@ -17,12 +17,16 @@ import { stepSwitches } from '../game/switches.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { LEVEL_ROWS } from '../levels/test/test-piston-gym.level.ts'
 import { LEVEL_ROWS as FAIR_WARP_ROWS } from '../levels/test/test-fair-warp.level.ts'
+import { LEVEL_ROWS as GLOW_BAT_ROWS } from '../levels/test/test-glow-bat.level.ts'
+import { LEVEL_ROWS as MIRROR_SLIME_ROWS } from '../levels/test/test-mirror-slime.level.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import {
   DOOR,
   ECHO_SWITCH,
   EMPTY,
+  GLOW_BAT,
   HINT_STONE,
+  MIRROR_SLIME,
   NIMBUS,
   ONEWAY,
   PISTON,
@@ -116,6 +120,16 @@ describe('the level tile alphabet', () => {
 
   it('draws every character the fair-warp room uses: the switch-started door, the cyclic shutter and the moving wall', () => {
     expect(uncoveredTiles([{ id: 'test-fair-warp', rows: FAIR_WARP_ROWS }])).toEqual([])
+  })
+
+  it('draws every character the Glow-Bat room uses, its bat tile included', () => {
+    expect(uncoveredTiles([{ id: 'test-glow-bat', rows: GLOW_BAT_ROWS }])).toEqual([])
+    expect(ENTITY_TILES.has(GLOW_BAT)).toBe(true)
+  })
+
+  it('draws every character the Mirror-Slime room uses, its slime tile included', () => {
+    expect(uncoveredTiles([{ id: 'test-mirror-slime', rows: MIRROR_SLIME_ROWS }])).toEqual([])
+    expect(ENTITY_TILES.has(MIRROR_SLIME)).toBe(true)
   })
 
   it('names the level and the character when a level carries an unhandled tile', () => {
