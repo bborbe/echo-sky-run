@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   bestTimeFor,
+  bestTimesFor,
   EMPTY_SAVE,
   freshSave,
+  hasClearTime,
   isBaronDefeated,
   isUnlocked,
   isSkipped,
@@ -10,7 +12,6 @@ import {
   markSkipped,
   migrate,
   recordBaronDefeated,
-  recordBest,
   recordLevelBest,
   recordSecretExit,
   recordSectionBests,
@@ -22,6 +23,9 @@ import {
   storeSave,
   unlockLevel,
 } from './save.ts'
+
+/** A level that has only ever had one layout, so its times sit under its plain id. */
+const PLAIN = '9-1'
 
 /** A Storage stand-in backed by a map. */
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -186,20 +190,21 @@ describe('the v1 → v2 migration', () => {
 })
 
 describe("reading a level's best time", () => {
-  it("reads each level's own entry, so 1-1 and 1-3 differ", () => {
+  it("reads each level's own entry, so two levels differ", () => {
     // The defect: both views read `bestSeconds`, which only ever holds 1-1's time, so every level's
     // results screen showed 1-1's best.
-    const save = { version: SAVE_VERSION, bestSeconds: 42.3, bestTimes: { '1-1': 42.3, '1-3': 176.9 } }
-    expect(bestTimeFor(save, '1-1')).toBe(42.3)
+    const save = { version: SAVE_VERSION, bestSeconds: 42.3, bestTimes: { [PLAIN]: 42.3, '1-3': 176.9 } }
+    expect(bestTimeFor(save, PLAIN)).toBe(42.3)
     expect(bestTimeFor(save, '1-3')).toBe(176.9)
-    expect(bestTimeFor(save, '1-1')).not.toBe(bestTimeFor(save, '1-3'))
+    expect(bestTimeFor(save, PLAIN)).not.toBe(bestTimeFor(save, '1-3'))
   })
 
-  it("honours 1-1's legacy bestSeconds through the alias when the map lacks the entry", () => {
+  it("honours 1-1's legacy bestSeconds as a clear of its old layout when the map lacks the entry", () => {
     // A save written before the per-level map existed carries only `bestSeconds`; the alias
-    // materialises it as 1-1's entry on read.
+    // materialises it as the old 1-1's entry on read. It proves the clear, never the new layout's time.
     const save = { version: SAVE_VERSION, bestSeconds: 42.3, bestTimes: { '1-3': 176.9 } }
-    expect(bestTimeFor(save, '1-1')).toBe(42.3)
+    expect(hasClearTime(save, '1-1')).toBe(true)
+    expect(bestTimeFor(save, '1-1')).toBeNull()
   })
 
   it("returns null for a level with no recorded best, never another level's time", () => {
@@ -211,26 +216,26 @@ describe("reading a level's best time", () => {
 
 describe('recording a best time', () => {
   it('takes the first finish and every faster one after it', () => {
-    const first = recordBest(EMPTY_SAVE, 42)
-    expect(first).toEqual({ version: SAVE_VERSION, bestSeconds: 42, bestTimes: { '1-1': 42 } })
+    const first = recordLevelBest(EMPTY_SAVE, PLAIN, 42)
+    expect(first).toEqual({ version: SAVE_VERSION, bestSeconds: null, bestTimes: { [PLAIN]: 42 } })
 
-    const faster = recordBest(first, 40)
-    expect(faster).toEqual({ version: SAVE_VERSION, bestSeconds: 40, bestTimes: { '1-1': 40 } })
+    const faster = recordLevelBest(first, PLAIN, 40)
+    expect(faster).toEqual({ version: SAVE_VERSION, bestSeconds: null, bestTimes: { [PLAIN]: 40 } })
   })
 
   it('returns the same object when the run is not faster, so no write is needed', () => {
-    const save = { version: SAVE_VERSION, bestSeconds: 42 }
-    expect(recordBest(save, 42)).toBe(save)
-    expect(recordBest(save, 45)).toBe(save)
+    const save = { version: SAVE_VERSION, bestSeconds: null, bestTimes: { [PLAIN]: 42 } }
+    expect(recordLevelBest(save, PLAIN, 42)).toBe(save)
+    expect(recordLevelBest(save, PLAIN, 45)).toBe(save)
   })
 
   it('keeps the unlock list when it records a faster time', () => {
-    const save = { version: SAVE_VERSION, bestSeconds: 42, unlockedLevels: ['1-1'] }
-    expect(recordBest(save, 30)).toEqual({
+    const save = { version: SAVE_VERSION, bestSeconds: null, unlockedLevels: ['1-1'], bestTimes: { [PLAIN]: 42 } }
+    expect(recordLevelBest(save, PLAIN, 30)).toEqual({
       version: SAVE_VERSION,
-      bestSeconds: 30,
+      bestSeconds: null,
       unlockedLevels: ['1-1'],
-      bestTimes: { '1-1': 30 },
+      bestTimes: { [PLAIN]: 30 },
     })
   })
 
@@ -246,36 +251,116 @@ describe('recording a best time', () => {
 
 describe('recording per-section bests', () => {
   it('keeps the fastest duration per section in the existing best-times map', () => {
-    const save = { version: SAVE_VERSION, bestSeconds: 9, bestTimes: { '1-1': 9 } }
-    const first = recordSectionBests(save, '1-1', [3, 2, 1, 3])
-    expect(sectionBests(first, '1-1', 4)).toEqual([3, 2, 1, 3])
+    const save = { version: SAVE_VERSION, bestSeconds: null, bestTimes: { [PLAIN]: 9 } }
+    const first = recordSectionBests(save, PLAIN, [3, 2, 1, 3])
+    expect(sectionBests(first, PLAIN, 4)).toEqual([3, 2, 1, 3])
     // The level total is untouched; only the section keys are added.
-    expect(bestTimeFor(first, '1-1')).toBe(9)
+    expect(bestTimeFor(first, PLAIN)).toBe(9)
 
-    const faster = recordSectionBests(first, '1-1', [4, 1.5, 1, 2.5])
-    expect(sectionBests(faster, '1-1', 4)).toEqual([3, 1.5, 1, 2.5])
+    const faster = recordSectionBests(first, PLAIN, [4, 1.5, 1, 2.5])
+    expect(sectionBests(faster, PLAIN, 4)).toEqual([3, 1.5, 1, 2.5])
   })
 
   it('returns the same save when no section improved', () => {
-    const save = { version: SAVE_VERSION, bestSeconds: null, bestTimes: { '1-1#0': 2 } }
-    expect(recordSectionBests(save, '1-1', [3])).toBe(save)
+    const save = { version: SAVE_VERSION, bestSeconds: null, bestTimes: { [`${PLAIN}#0`]: 2 } }
+    expect(recordSectionBests(save, PLAIN, [3])).toBe(save)
   })
 
   it('reports null for a section with no stored best, and ignores extra sections', () => {
-    expect(sectionBests(EMPTY_SAVE, '1-1', 2)).toEqual([null, null])
-    const save = { version: SAVE_VERSION, bestSeconds: null, bestTimes: { '1-1#0': 2 } }
-    expect(sectionBests(save, '1-1', 3)).toEqual([2, null, null])
+    expect(sectionBests(EMPTY_SAVE, PLAIN, 2)).toEqual([null, null])
+    const save = { version: SAVE_VERSION, bestSeconds: null, bestTimes: { [`${PLAIN}#0`]: 2 } }
+    expect(sectionBests(save, PLAIN, 3)).toEqual([2, null, null])
   })
 
   it('survives a storeSave → loadSave round-trip without disturbing the level best', () => {
     const storage = memoryStorage()
-    const saved = recordSectionBests({ version: SAVE_VERSION, bestSeconds: 9, bestTimes: { '1-1': 9 } }, '1-1', [
+    const saved = recordSectionBests({ version: SAVE_VERSION, bestSeconds: null, bestTimes: { [PLAIN]: 9 } }, PLAIN, [
       3, 2, 1, 3,
     ])
     storeSave(storage, saved)
     const loaded = loadSave(storage)
-    expect(sectionBests(loaded, '1-1', 4)).toEqual([3, 2, 1, 3])
-    expect(bestTimeFor(loaded, '1-1')).toBe(9)
+    expect(sectionBests(loaded, PLAIN, 4)).toEqual([3, 2, 1, 3])
+    expect(bestTimeFor(loaded, PLAIN)).toBe(9)
+  })
+})
+
+describe('a rebuilt level starts with fresh times', () => {
+  /** What a returning player has: the old 1-1 cleared in 7.4 s, 1-2 cleared and 1-3 reached. */
+  const OLD = {
+    version: 5,
+    bestSeconds: 7.4,
+    unlockedLevels: ['1-1', '1-2', '1-3', '1-S'],
+    relics: { '1-1': 2 },
+    bestTimes: { '1-1': 7.4, '1-1#0': 1.5, '1-1#1': 2, '1-3': 31, '1-3#0': 9 },
+    skipped: ['1-4'],
+    baronDefeated: true,
+    secretExits: { '1-3': 1 },
+  }
+  const load = (payload: unknown) => {
+    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify(payload) })
+    return { storage, save: loadSave(storage) }
+  }
+
+  it('shows no old best and no old section best, and keeps everything else', () => {
+    const { save } = load(OLD)
+    expect(bestTimeFor(save, '1-1')).toBeNull()
+    expect(sectionBests(save, '1-1', 3)).toEqual([null, null, null])
+    expect(bestTimesFor(save, ['1-1', '1-2', '1-3'])).toEqual({ '1-3': 31 })
+    // Still cleared, still open, and nothing else on the save moved.
+    expect(hasClearTime(save, '1-1')).toBe(true)
+    expect(isUnlocked(save, '1-2')).toBe(true)
+    expect(save).toEqual(OLD)
+  })
+
+  it('stores the first clear, keeps it over a slower one, and leaves the old times alone', () => {
+    const { save } = load(OLD)
+    const first = recordSectionBests(recordLevelBest(save, '1-1', 25), '1-1', [8, 9, 8])
+    expect(bestTimeFor(first, '1-1')).toBe(25)
+    expect(sectionBests(first, '1-1', 3)).toEqual([8, 9, 8])
+    expect(first).toEqual({
+      ...OLD,
+      bestTimes: { ...OLD.bestTimes, '1-1@2': 25, '1-1@2#0': 8, '1-1@2#1': 9, '1-1@2#2': 8 },
+    })
+
+    expect(recordLevelBest(first, '1-1', 26)).toBe(first)
+    expect(bestTimeFor(recordLevelBest(first, '1-1', 24), '1-1')).toBe(24)
+  })
+
+  it('round-trips through the store unchanged', () => {
+    const { storage, save } = load(OLD)
+    const cleared = recordSectionBests(recordLevelBest(save, '1-1', 25), '1-1', [8, 9, 8])
+    storeSave(storage, cleared)
+    const loaded = loadSave(storage)
+    expect(loaded).toEqual(cleared)
+    storeSave(storage, loaded)
+    expect(loadSave(storage)).toEqual(cleared)
+  })
+
+  it("keeps G1's bare best time as a clear of the old layout only", () => {
+    const { storage, save } = load({ bestSeconds: 7.4 })
+    expect(bestTimeFor(save, '1-1')).toBeNull()
+    expect(hasClearTime(save, '1-1')).toBe(true)
+
+    storeSave(storage, recordLevelBest(save, '1-1', 25))
+    const loaded = loadSave(storage)
+    expect(bestTimeFor(loaded, '1-1')).toBe(25)
+    expect(loaded.bestSeconds).toBe(7.4)
+    expect(loaded.bestTimes).toEqual({ '1-1': 7.4, '1-1@2': 25 })
+  })
+
+  it("never writes a new player's time into the old layout's slots", () => {
+    const { storage, save } = load(freshSave())
+    expect(hasClearTime(save, '1-1')).toBe(false)
+    storeSave(storage, recordLevelBest(save, '1-1', 25))
+    const loaded = loadSave(storage)
+    expect(loaded.bestSeconds).toBeNull()
+    expect(loaded.bestTimes).toEqual({ '1-1@2': 25 })
+    expect(hasClearTime(loaded, '1-1')).toBe(true)
+  })
+
+  it('does not take a section best, or another level, for a clear', () => {
+    const save = { version: SAVE_VERSION, bestSeconds: null, bestTimes: { '1-1#0': 2, '1-1@2#0': 2, '1-10': 9 } }
+    expect(hasClearTime(save, '1-1')).toBe(false)
   })
 })
 

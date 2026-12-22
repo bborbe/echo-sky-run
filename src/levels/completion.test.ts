@@ -73,6 +73,21 @@ describe('the world-completion predicate', () => {
     expect(worldCleared(save)).toBe(true)
   })
 
+  it('keeps a level cleared on its old layout cleared after a rebuild', () => {
+    // Every other level done, and 1-1 only on the layout it had before: the world stays complete.
+    const others = clearAll(MAP_NODE_IDS.filter((id) => id !== '1-1'))
+    expect(worldCleared(others)).toBe(false)
+    const veteran = loadSave(
+      memoryStorage({ [SAVE_KEY]: JSON.stringify({ ...others, bestSeconds: 7.4, bestTimes: { ...others.bestTimes, '1-1': 7.4 } }) }),
+    )
+    expect(isLevelCleared(veteran, '1-1')).toBe(true)
+    expect(worldCleared(veteran)).toBe(true)
+    const cleared = (save: Save) => worldCompletion(save).find((world) => world.set === 'WORLD 1')!.levels.found
+    expect(cleared(veteran)).toBe(cleared(others) + 1)
+    // Clearing the new layout too does not count the level twice.
+    expect(cleared(completeLevel(veteran, '1-1', 25))).toBe(cleared(veteran))
+  })
+
   it('reads a synthetic seventh world-1 level: the marker turns off until it is cleared, with no predicate edit', () => {
     const seven = [...MAP_NODE_IDS, '1-X']
     const save = clearAll()

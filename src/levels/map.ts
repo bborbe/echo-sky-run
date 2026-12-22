@@ -321,7 +321,7 @@ export function mapNodeMeta(
   return `${base} ${secretExit ? SECRET_FOUND_GLYPH : SECRET_HIDDEN_GLYPH}`
 }
 
-/** What the map reads off a save: the per-level coins and best times, both keyed by level id. */
+/** What the map reads off a save, keyed by level id: the coins, and the times `bestTimesFor` returns. */
 export interface MapCounts {
   readonly relics?: LevelCounts
   readonly bestTimes?: LevelCounts

@@ -9,16 +9,17 @@
  *
  * A level is cleared when the save holds a best time for it, **or** when it was skipped with the
  * assist — operator decision 2026-12-11: a skipped level counts as cleared for the marker, while its
- * best-time entry stays empty. The set is a parameter so the predicate reads the catalogue's own
+ * best-time entry stays empty. A level cleared before its layout was rebuilt stays cleared, although
+ * it has no best time on the new layout yet. The set is a parameter so the predicate reads the catalogue's own
  * grouping, and a test can add a synthetic level and watch a total move without editing this file.
  */
 import { groupBySet, LEVEL_CATALOGUE, type LevelEntry } from './catalogue.ts'
 import { levelHasSecretExit, MAP_NODE_IDS, RELIC_SLOTS } from './map.ts'
-import { bestTimeFor, isSkipped, relicsFor, secretExitsFor, type Save } from '../save/save.ts'
+import { hasClearTime, isSkipped, relicsFor, secretExitsFor, type Save } from '../save/save.ts'
 
-/** True when `id` is cleared: a recorded best time, or a skip with the assist. */
+/** True when `id` is cleared: a clear time on any of its layouts, or a skip with the assist. */
 export function isLevelCleared(save: Save, id: string): boolean {
-  return bestTimeFor(save, id) !== null || isSkipped(save, id)
+  return hasClearTime(save, id) || isSkipped(save, id)
 }
 
 /**

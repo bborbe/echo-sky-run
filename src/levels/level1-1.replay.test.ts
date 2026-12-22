@@ -49,10 +49,10 @@ describe('golden replay of level 1-1', () => {
 
   it('fails when a single input frame is altered', () => {
     const inputs = decodeInputs(LEVEL_1_1_REPLAY.inputs)
-    // One frame only, mid-run: drop sprint while the run is at full speed. If the simulation could
+    // One frame only, at the route's first jump: drop the jump press. If the simulation could
     // absorb that, the golden replay would not be frame-exact and this fixture would guard nothing.
     const altered = inputs.map((input, index) =>
-      index === 100 ? { ...input, sprint: false } : input,
+      index === 43 ? { ...input, jumpPressed: false } : input,
     )
     expect(altered).toHaveLength(inputs.length)
 

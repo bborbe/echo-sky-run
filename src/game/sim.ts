@@ -14,7 +14,8 @@ import { moveBox, overlapsSolid, type Box } from '../physics/collision.ts'
 import { EPS, MAX_FALL, PLAYER_H, PLAYER_W, TILE } from '../physics/constants.ts'
 import { createPlayer, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
 import {
-  CHECKPOINT,
+  findCheckpoints,
+  type CheckpointCell,
   findDoorSpawns,
   findEnemySpawns,
   findLatchedDoorSpawns,
@@ -24,7 +25,6 @@ import {
   findSecretSwitchSpawns,
   findSwitchSpawns,
   findTile,
-  findTiles,
   findTimedDoorSpawns,
   findWindmillSpawns,
   GOAL,
@@ -74,8 +74,11 @@ import {
   pistonBox,
   pistonCrushing,
   pistonDescending,
+  pistonDrawn,
   pistonSolid,
-  pistonStopUnder,
+  pistonBoxBefore,
+  pistonReleasing,
+  stepPistonStop,
   windmillTreadBox,
   PISTON_EXTEND_PX,
   WINDMILL_TREADS,
@@ -245,7 +248,7 @@ export interface SimState {
    * carry more than one (rating guide criterion 3: "at least every 30–45 s of play"); each claims the
    * respawn point as Pip passes its column, and the last one claimed is where a death puts him back.
    */
-  readonly checkpoints: readonly { readonly x: number; readonly y: number }[]
+  readonly checkpoints: readonly CheckpointCell[]
   /**
    * The checkpoint that arms the second half: the level's midpoint flag, the first checkpoint at or
    * past the level's midpoint. Only this one grants Super (see `superCheckpoint`), so an earlier
@@ -256,7 +259,7 @@ export interface SimState {
    * The checkpoint the run is heading for — the next unclaimed one, or the last once all are claimed —
    * or null when the level has none. This is the one `stepSim` claims.
    */
-  nextCheckpoint: { readonly x: number; readonly y: number } | null
+  nextCheckpoint: CheckpointCell | null
   /** How many flags the run has claimed; the solver keys on it, so two otherwise-equal states that
    * differ in checkpoint progress are never merged. */
   nextCheckpointIndex: number
@@ -402,6 +405,17 @@ function overlapsColumn(p: PlayerState, tile: { x: number }): boolean {
   return p.x + PLAYER_W > tile.x && p.x < tile.x + TILE
 }
 
+/**
+ * True when the player claims this checkpoint. A plain one claims on its column at any height. One
+ * marked `atHeight` also needs his feet on the flag's floor or anywhere above it: flying over it still
+ * claims it, however high, and a route underneath never does.
+ */
+export function claimsCheckpoint(p: PlayerState, checkpoint: CheckpointCell): boolean {
+  if (!overlapsColumn(p, checkpoint)) return false
+  if (!checkpoint.atHeight) return true
+  return p.y + p.h <= checkpoint.y + TILE + EPS
+}
+
 /** True when the player's box overlaps the tile at (x, y). Allocation-free, for the fixed step. */
 function overlapsCell(p: PlayerState, x: number, y: number): boolean {
   return p.x + PLAYER_W > x && p.x < x + TILE && p.y + p.h > y && p.y < y + TILE
@@ -452,14 +466,15 @@ function pistonClearance(map: TileMap, p: Prop): number {
  * Give every rod this frame's stop: the terrain clearance from load, narrowed by any Echo platform
  * above its head. A rod rising under an Echo stops at the Echo's underside instead of passing through
  * it (D4) — the Echo is the one one-way top that holds a rod, because it is the one the player
- * deliberately places in the stroke. Recomputed from scratch every step, so an Echo that expires
- * releases the rod on the next frame.
+ * deliberately places in the stroke. Looked up again every step, so an Echo that goes — it expires, a
+ * saw cuts it, a warp uses it up — releases the rod, which then rises at its own speed from where it
+ * was held (`stepPistonStop`).
  */
 function updatePistonStops(sim: SimState): void {
   const echoes = sim.field.echoes
   for (const prop of sim.props.props) {
     if (prop.kind !== 'piston') continue
-    prop.stop = pistonStopUnder(prop, echoes, EPS)
+    stepPistonStop(prop, sim.frames, echoes, EPS)
   }
 }
 
@@ -507,12 +522,8 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     if (prop.kind === 'piston') prop.clearance = pistonClearance(map, prop)
   }
 
-  // The respawn points, in level order. `findTiles` is row-major, so a level that writes a checkpoint
-  // on an upper row before the running floor's would come back out of order; sorting by x keeps the
-  // claim order the player experiences.
-  const checkpoints = findTiles(map, CHECKPOINT)
-    .map((cell) => ({ x: cell.x, y: cell.y }))
-    .sort((a, b) => a.x - b.x)
+  // The respawn points, in level order: sorted by x, the claim order the player experiences.
+  const checkpoints = findCheckpoints(map)
   // The midpoint flag is the one that grants Super: the first checkpoint at or past the middle of the
   // level. Earlier respawn points are pure respawns, so a `?` block after one still grants a Mushroom
   // (rating guide criterion 14) — and the power-up report reads this same column.
@@ -831,6 +842,11 @@ function treadUnderfoot(sim: SimState): number {
 const PISTON_BEFORE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
 const PISTON_NOW: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
 
+/** True while a rod crushes what is pinned above it: on the clock's rising half, unless an Echo draws it down, or freed. */
+function rodRising(p: Prop, frame: number): boolean {
+  return (pistonCrushing(p, frame) && !pistonDrawn(p)) || pistonReleasing(p, frame)
+}
+
 /** True when the player's box overlaps the piston box's horizontal span at all. */
 function overlapsColumnX(player: { readonly x: number }, box: Box): boolean {
   return player.x + PLAYER_W > box.x + EPS && player.x < box.x + box.w - EPS
@@ -843,12 +859,14 @@ function overlapsColumnX(player: { readonly x: number }, box: Box): boolean {
  *
  * - **carry** — a player whose feet rested on the head last frame is moved by the head's own travel,
  *   through `moveBox`. On the extend half that is the ride; on the retract half it is the descent. If
- *   the carry is blocked above (a ceiling), he is pinned and `pistonPinned` marks the crush.
+ *   the carry is blocked above (a ceiling), he is pinned and `pistonPinned` marks the crush. An Echo's
+ *   top still stops him on the way down, so a head it draws below itself leaves him standing on it.
  * - **push-down** — a **descending** head presses a player beneath it down by its own travel, so its
  *   underside is solid only while it descends (D5, reopened 2026-12-07). A rising head leaves its
  *   underside passable, so a jump goes inside the head instead of being stopped. If the push cannot
  *   move him — he is standing on the floor — he is squashed against it and `pistonPinned` marks the
- *   crush; that is the floor-level kill.
+ *   crush; that is the floor-level kill. A head an Echo is drawing down presses nobody: the player who
+ *   placed that Echo has just jumped off beside it, and jamming the rod must not be what kills him.
  * - **catch** — a head that rose past the feet of a player who is not rising lifts him onto it, as a
  *   windmill tread does: `moveBox` sees only this frame's head, and a top already above his feet is no
  *   surface to it. It seats a landing on a rising rod, and it completes the scoop, a head rising
@@ -870,21 +888,21 @@ function stepPistons(sim: SimState): void {
   for (let i = 0; i < props.length; i++) {
     const prop = props[i]
     if (prop.kind !== 'piston') continue
-    const before = pistonBox(prop, sim.frames - 1, PISTON_BEFORE)
+    const before = pistonBoxBefore(prop, sim.frames, PISTON_BEFORE)
     const now = pistonBox(prop, sim.frames, PISTON_NOW)
     // Whatever the rod is about to crush, an enemy under it is crushed with it: the corridor is not
     // something the rod ignores because a walker stands in it.
-    if (pistonCrushing(prop, sim.frames)) crushEnemiesUnder(sim, now)
+    if (rodRising(prop, sim.frames)) crushEnemiesUnder(sim, now)
     if (!overlapsColumnX(p, now)) continue
 
     const feet = p.y + p.h
     if (Math.abs(feet - before.y) <= RIDE_EPS) {
       // Carry: he stands on the head, so the head moves him by its own travel.
-      const moved = moveBox(playerBox(p), 0, now.y - before.y, sim.map, NO_BOXES, NO_BOXES)
+      const moved = moveBox(playerBox(p), 0, now.y - before.y, sim.map, echoPlatforms(sim.field), NO_BOXES)
       p.x = moved.x
       p.y = moved.y
       if (moved.hitTop) sim.pistonPinned = true
-    } else if (pistonDescending(prop, sim.frames) && now.y > before.y) {
+    } else if (pistonDescending(prop, sim.frames) && !pistonDrawn(prop) && now.y > before.y) {
       // Push-down: the head is descending into a player beneath it. He is beneath, not on top, when
       // his head is at or below the head's underside — a rider on the top has it far above and was
       // carried above. Only the descent pushes; the rise is passable (D5).
@@ -903,7 +921,7 @@ function stepPistons(sim: SimState): void {
   for (let i = 0; i < props.length; i++) {
     const prop = props[i]
     if (prop.kind !== 'piston') continue
-    const before = pistonBox(prop, sim.frames - 1, PISTON_BEFORE)
+    const before = pistonBoxBefore(prop, sim.frames, PISTON_BEFORE)
     const now = pistonBox(prop, sim.frames, PISTON_NOW)
     const feet = p.y + p.h
     if (!overlapsColumnX(p, now) || feetBefore > before.y + EPS || feet <= now.y) continue
@@ -941,7 +959,7 @@ function pistonOverlapCrush(sim: SimState): boolean {
   for (let i = 0; i < props.length; i++) {
     const p = props[i]
     if (p.kind !== 'piston') continue
-    if (!pistonCrushing(p, sim.frames)) continue
+    if (!rodRising(p, sim.frames)) continue
     const box = pistonBox(p, sim.frames, sim.propScratch[i])
     if (!boxesOverlap(player, box)) continue
     if (!insidePistonColumn(player, box)) continue
@@ -1188,10 +1206,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // at a time in level order: passing a later flag without the earlier one does not skip ahead.
   // Operator decision 2026-11-29: a checkpoint claims when the player passes its column, at any
   // height — jumping over it or taking a lower route must not lose the respawn they visibly passed.
+  // A level that passes below a flag before it reaches it opts that one flag out (`claimsCheckpoint`).
   // Only the midpoint flag grants Super — the spec's rule, so the second half of the level is played
   // with the tier the first half earned, while an earlier respawn point stays a pure respawn.
   const next = sim.nextCheckpoint
-  if (next !== null && overlapsColumn(sim.player, next)) {
+  if (next !== null && claimsCheckpoint(sim.player, next)) {
     // Assign only when the point actually moves: standing on the checkpoint runs this every frame,
     // and a fresh object each frame would break the zero-allocation budget.
     if (sim.respawn.x !== next.x || sim.respawn.y !== next.y) {

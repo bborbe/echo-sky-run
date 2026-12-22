@@ -25,7 +25,6 @@
  * `test-mirror-slime` is world 3's Mirror-Slime beside the warp: a slime to watch leap to the spot
  * Pip warped away from, then a plate held by a slime after Pip warps off it. It declares `warp`.
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
- * `test-1-1` is the candidate for the rebuilt level 1-1: the kit on a whole level, there and back.
  */
 import type { ArtKit } from './art-kit.ts'
 

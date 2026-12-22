@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { createAutopilotDriver } from './autopilot-driver.ts'
 import { createSim, stepSim } from './game/sim.ts'
-import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_ROWS } from './levels/level1-1.level.ts'
+import { OLD_LEVEL_1_1_ECHO_AT_X, OLD_LEVEL_1_1_ROWS } from './levels/fixtures/old-level1-1.ts'
 import { TILE } from './physics/constants.ts'
 import { autopilotDecision } from './toolkit/autopilot.ts'
 import { profileMap, type LevelToolkitProfile } from './toolkit/level.ts'
@@ -26,8 +26,8 @@ vi.mock('./toolkit/autopilot.ts', async (importOriginal) => {
 
 const LEVEL_1_1: LevelToolkitProfile = {
   id: '1-1',
-  rows: LEVEL_1_1_ROWS,
-  echoAtX: LEVEL_1_1_ECHO_AT_X,
+  rows: OLD_LEVEL_1_1_ROWS,
+  echoAtX: OLD_LEVEL_1_1_ECHO_AT_X,
 }
 
 /**

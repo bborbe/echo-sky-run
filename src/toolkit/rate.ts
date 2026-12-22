@@ -276,8 +276,8 @@ function c8(m: Measurements): Scored {
   if (!m.jitter.perturbationReal || !m.safeSpots.applicable) return { score: 'n/r', evidence: 'jitter delays did not change the run, or the route never finished' }
   const s = m.safeSpots.longestSeconds
   if (s > SAFE_SPOT_MAX_S) return { score: 0, evidence: `no safe spot for ${s.toFixed(1)} s (> ${SAFE_SPOT_MAX_S})` }
-  if (s > SAFE_SPOT_GOOD_S) return { score: 2, ceiling: 3, evidence: `jitter clean; longest stretch without a safe spot ${s.toFixed(1)} s (between ${SAFE_SPOT_GOOD_S} and ${SAFE_SPOT_MAX_S})` }
-  return { score: 3, ceiling: 3, evidence: `jitter clean; safe spot every ≤ ${s.toFixed(1)} s; capped at 3 — no death heatmap yet` }
+  if (s > SAFE_SPOT_GOOD_S) return { score: 2, ceiling: 3, evidence: `jitter clean at a sprint; longest stretch without a safe spot ${s.toFixed(1)} s (between ${SAFE_SPOT_GOOD_S} and ${SAFE_SPOT_MAX_S})` }
+  return { score: 3, ceiling: 3, evidence: `jitter clean at a sprint; safe spot every ≤ ${s.toFixed(1)} s; capped at 3 — no death heatmap yet` }
 }
 
 function c10(m: Measurements): Scored {
