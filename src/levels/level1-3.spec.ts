@@ -20,7 +20,9 @@ import {
   LEVEL_1_3_SECRET_COL,
   LEVEL_1_3_SECRET_ROW,
   LEVEL_ROWS,
+  LEVEL_META,
 } from './level1-3.level.ts'
+import { profileRules } from './level-rules.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
 
 /** The secret-switch niche above the summit: a one-tile slot on a ledge seven tiles above the
@@ -75,4 +77,5 @@ export const LEVEL_1_3_SPEC: LevelSpec = {
     'Difficulty is 1-2 plus one step: echoPlanning 2→3 is the only dimension that rises, per the World Design Guide’s consecutive-level rule.',
   ],
   rows: LEVEL_ROWS,
+  rules: profileRules(LEVEL_META),
 }

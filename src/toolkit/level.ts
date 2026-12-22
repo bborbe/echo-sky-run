@@ -17,6 +17,7 @@ import {
   TILE,
 } from '../physics/constants.ts'
 import { createPlayer, stepPlayer } from '../physics/player.ts'
+import type { SimInput, SimState } from '../game/sim.ts'
 import { findTile, isSolid, parseLevel, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
 import type { SimRules } from '../game/sim.ts'
 
@@ -43,6 +44,15 @@ export interface EchoPlacements {
   readonly noSprint: readonly number[]
 }
 
+/**
+ * A level's own scripted driver, for a level the general rightward autopilot cannot play (1-1 turns
+ * round at the mill). The toolkit checks that walk a route take one of these instead of the autopilot.
+ */
+export interface ScriptedDriver {
+  input(sim: SimState): SimInput
+  reset(): void
+}
+
 /** What the toolkit needs from a level before it can check it. */
 export interface LevelToolkitProfile {
   readonly id: string
@@ -65,12 +75,20 @@ export interface LevelToolkitProfile {
    */
   readonly sectionBounds?: readonly number[]
   /**
-   * The sim rules the shipped level runs with (its `LEVEL_META`, read by `simRulesFor`). A world 2+
-   * level that opts into the momentum Echo declares it here so the toolkit's sims play the level the
-   * way the game does; absent keeps the shipped static-Echo rules every world 1 level uses.
+   * The sim rules the shipped level runs with, so the toolkit's sims play the level the way the game
+   * does. A level's profile derives them: `rules: profileRules(LEVEL_META)` (`src/levels/level-rules.ts`).
+   * Required, so a profile that leaves them out does not compile. A synthetic map that belongs to no
+   * level says `rules: {}`.
    */
-  readonly rules?: SimRules
+  readonly rules: ProfileRules
 }
+
+/**
+ * Sim rules that one object can hand to any number of runs. A boss is excluded by type: it is a running
+ * fight, mutated by the sim that holds it, so a second run on the same object would start inside the
+ * first run's fight. A tool that must fight one builds the rules per run (`simRulesFor`).
+ */
+export type ProfileRules = Omit<SimRules, 'boss'> & { readonly boss?: never }
 
 /** Pip's hitbox height for a power tier. */
 export function tierHeight(tier: 'small' | 'super'): number {

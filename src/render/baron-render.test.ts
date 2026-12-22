@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { baronBodyBox } from '../boss/baron.ts'
 import { createSim } from '../game/sim.ts'
-import { LEVEL_1_1_ROWS } from '../levels/level1-1.level.ts'
+import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { animation } from './art/catalogue.ts'
 import { worldStateOf } from './preview.ts'
 import { WorldPainter, type BossView, type WorldState } from './world.ts'
 
-const MAP = parseLevel(LEVEL_1_1_ROWS.map((row) => row.replace(/[gt?]/g, '.')))
+const MAP = parseLevel(OLD_LEVEL_1_1_ROWS.map((row) => row.replace(/[gt?]/g, '.')))
 
 interface Draw {
   readonly img: { width: number; height: number }

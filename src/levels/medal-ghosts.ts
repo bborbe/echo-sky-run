@@ -1,7 +1,7 @@
 import type { GhostTrace } from '../game/ghost.ts'
 import { buildGhostTrace } from '../game/ghost.ts'
 import type { Medal } from '../game/medals.ts'
-import type { SimInput } from '../game/sim.ts'
+import type { SimInput, SimRules } from '../game/sim.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 
@@ -17,14 +17,14 @@ const IDLE: SimInput = {
 
 /**
  * The frame each tier's ghost aims at. `author` is the recording itself; the rest sit at the top of
- * their band (`author` ≤ 612, `gold` 613–816, `silver` 817–1020, `bronze` 1021–1224) so each lands
- * unambiguously in its own tier rather than a neighbour's.
+ * their band (`author` ≤ 1595, `gold` 1596–2126, `silver` 2127–2658, `bronze` 2659–3189) so each
+ * lands unambiguously in its own tier rather than a neighbour's.
  */
 export const MEDAL_GHOST_TARGETS: Readonly<Record<Medal, number>> = {
-  author: 431,
-  gold: 816,
-  silver: 1020,
-  bronze: 1224,
+  author: 1407,
+  gold: 2126,
+  silver: 2658,
+  bronze: 3189,
 }
 
 /**
@@ -35,18 +35,21 @@ export const MEDAL_GHOST_TARGETS: Readonly<Record<Medal, number>> = {
  * few frames faster than it did cold and the flag is reached before the padded plan ends. Slicing to
  * `sim.frames` keeps the run a real one that ends on the goal touch, with no trailing frames past
  * `goalReached` — the property that stops a padded trace impersonating a slower medal.
+ *
+ * `rulesFor` builds the level's own rules, a function because a boss in them is one sim's own fight.
  */
 export function stretchPlan(
   map: TileMap,
   inputs: readonly SimInput[],
   targetFrames: number,
+  rulesFor: () => SimRules,
 ): SimInput[] {
   const idleFrames = Math.max(0, targetFrames - inputs.length)
   const padded: SimInput[] = []
   for (let i = 0; i < idleFrames; i++) padded.push({ ...IDLE })
   for (const input of inputs) padded.push(input)
 
-  const sim = createSim(map)
+  const sim = createSim(map, undefined, rulesFor())
   for (const input of padded) stepSim(sim, input)
   return padded.slice(0, Math.max(1, sim.frames))
 }
@@ -55,10 +58,11 @@ export function stretchPlan(
 export function buildMedalGhostTraces(
   map: TileMap,
   inputs: readonly SimInput[],
+  rulesFor: () => SimRules,
 ): ReadonlyMap<Medal, GhostTrace> {
   const traces = new Map<Medal, GhostTrace>()
   for (const [tier, target] of Object.entries(MEDAL_GHOST_TARGETS) as [Medal, number][]) {
-    traces.set(tier, buildGhostTrace(map, stretchPlan(map, inputs, target)))
+    traces.set(tier, buildGhostTrace(map, stretchPlan(map, inputs, target, rulesFor), rulesFor()))
   }
   return traces
 }

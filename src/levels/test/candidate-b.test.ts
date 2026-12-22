@@ -11,7 +11,7 @@ import { logicalViewWidth } from '../../render/camera.ts'
 import { TILE, WALK_MAX } from '../../physics/constants.ts'
 
 /** The second full candidate (sawtooth) against the same agent-side checks as the first. */
-const PROFILE: LevelToolkitProfile = { id: 'test-decoy-sawtooth', rows: LEVEL_ROWS, echoAtX: null }
+const PROFILE: LevelToolkitProfile = { id: 'test-decoy-sawtooth', rows: LEVEL_ROWS, echoAtX: null, rules: {} }
 const VIEW_W = logicalViewWidth(960, 540)
 const VIEW_H = 224
 const LEVEL_BOTTOM = LEVEL_ROWS.length * TILE
@@ -35,7 +35,7 @@ describe('1-4 candidate B (sawtooth): agent-side checks', () => {
   })
 
   it('fuzz finds no soft-locks, overlaps or throws', () => {
-    expect(fuzzLevel(LEVEL_ROWS)).toEqual([])
+    expect(fuzzLevel(LEVEL_ROWS, { rulesFor: () => ({}) })).toEqual([])
   })
 
   it('checkpoint gaps under 45 s, fast respawn', () => {

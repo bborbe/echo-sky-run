@@ -13,15 +13,16 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
+import { OLD_LEVEL_1_2_CEILING, OLD_LEVEL_1_2_LEDGE, OLD_LEVEL_1_2_SPEC } from '../levels/fixtures/old-level1-2.ts'
 import { LEVEL_1_1_SPEC } from '../levels/level1-1.spec.ts'
 import { LEVEL_1_2_SPEC } from '../levels/level1-2.spec.ts'
-import { LEVEL_1_2_CEILING, LEVEL_1_2_LEDGE } from '../levels/level1-2.level.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { replay, solve, stateKey, stripEnemiesAndItems, type ReachTarget } from './reachability.ts'
 
 const GOAL: ReachTarget = { kind: 'goal' }
-const BEAT = LEVEL_1_2_SPEC.beats[0]
+const BEAT = OLD_LEVEL_1_2_SPEC.beats[0]
 
 /** A cheap cap for the cases whose point is the cap behaviour, not the space size. */
 const SMALL_CAP = { maxStates: 40_000 }
@@ -39,12 +40,12 @@ const WALLED_OFF_ROWS: readonly string[] = [
 
 describe('the solver drives the real simulation', () => {
   it('replays a found completion through stepSim to the goal', () => {
-    const result = solve({ rows: LEVEL_1_1_SPEC.rows, target: GOAL, echo: true, strip: true })
+    const result = solve({ rows: OLD_LEVEL_1_1_ROWS, target: GOAL, echo: true, strip: true, rules: {} })
     expect(result.verdict).toBe('reachable')
     expect(result.inputs).not.toBeNull()
 
     // Independent replay: a fresh sim, the emitted inputs, the real stepSim, and nothing else.
-    const map = parseLevel(stripEnemiesAndItems(LEVEL_1_1_SPEC.rows))
+    const map = parseLevel(stripEnemiesAndItems(OLD_LEVEL_1_1_ROWS))
     const sim = createSim(map)
     let frames = 0
     for (const input of result.inputs ?? []) {
@@ -55,46 +56,76 @@ describe('the solver drives the real simulation', () => {
     expect(frames).toBe(result.frames)
   })
 
-  it('replays the 1-2 completion to the goal', () => {
-    const result = solve({ rows: LEVEL_1_2_SPEC.rows, target: GOAL, echo: true, strip: true })
+  it('finds the accepted expert clear of 1-1 without the Echo, on a sprint, and replays it to the goal', () => {
+    const result = solve({ rows: LEVEL_1_1_SPEC.rows, target: GOAL, echo: false, strip: true, rules: LEVEL_1_1_SPEC.rules })
     expect(result.verdict).toBe('reachable')
-    const map = parseLevel(stripEnemiesAndItems(LEVEL_1_2_SPEC.rows))
-    expect(replay(map, result.inputs ?? [], GOAL).won).toBe(true)
+    const inputs = result.inputs ?? []
+    expect(inputs.some((input) => input.echoPressed)).toBe(false)
+    const map = parseLevel(stripEnemiesAndItems(LEVEL_1_1_SPEC.rows))
+    expect(replay(map, inputs, GOAL, LEVEL_1_1_SPEC.rules).won).toBe(true)
+    // Its own keys with the sprint let go do not get there. That no other run without a sprint does is
+    // `level1-1.no-sprint.slow.test.ts`.
+    expect(replay(map, inputs.map((input) => ({ ...input, sprint: false })), GOAL, LEVEL_1_1_SPEC.rules).won).toBe(false)
+  })
+
+  it('replays the old 1-2 completion to the goal', () => {
+    const result = solve({ rows: OLD_LEVEL_1_2_SPEC.rows, target: GOAL, echo: true, strip: true, rules: OLD_LEVEL_1_2_SPEC.rules })
+    expect(result.verdict).toBe('reachable')
+    const map = parseLevel(stripEnemiesAndItems(OLD_LEVEL_1_2_SPEC.rows))
+    expect(replay(map, result.inputs ?? [], GOAL, OLD_LEVEL_1_2_SPEC.rules).won).toBe(true)
   })
 })
 
 describe('Echo necessity', () => {
-  it('reaches 1-2’s Echo beat with the Echo', () => {
-    const result = solve({ rows: LEVEL_1_2_SPEC.rows, target: BEAT.target, echo: true, strip: true, via: BEAT.via })
+  it('reaches the old 1-2’s Echo beat with the Echo', () => {
+    const result = solve({ rows: OLD_LEVEL_1_2_SPEC.rows, target: BEAT.target, echo: true, strip: true, via: BEAT.via, rules: OLD_LEVEL_1_2_SPEC.rules })
     expect(result.verdict).toBe('reachable')
-    const map = parseLevel(stripEnemiesAndItems(LEVEL_1_2_SPEC.rows))
-    expect(replay(map, result.inputs ?? [], BEAT.target).won).toBe(true)
+    const map = parseLevel(stripEnemiesAndItems(OLD_LEVEL_1_2_SPEC.rows))
+    expect(replay(map, result.inputs ?? [], BEAT.target, OLD_LEVEL_1_2_SPEC.rules).won).toBe(true)
   })
 
-  it('cannot reach 1-2’s Echo beat without the Echo, and says how it knows', () => {
+  it('cannot reach the old 1-2’s Echo beat without the Echo, and says how it knows', () => {
     const result = solve({
-      rows: LEVEL_1_2_SPEC.rows,
+      rows: OLD_LEVEL_1_2_SPEC.rows,
       target: BEAT.target,
       echo: false,
       strip: true,
       via: BEAT.via,
       caps: SMALL_CAP,
+      rules: LEVEL_1_2_SPEC.rules,
     })
     expect(result.verdict).toBe('unreachable')
     expect(result.reason).toContain('static proof')
   })
 
-  it('records 1-2’s goal as reachable without the Echo — the running line is by design', () => {
+  it('records the old 1-2’s goal as reachable without the Echo — the running line is by design', () => {
     // The level's own toolkit test says "a player who never climbs still finishes". A solver that
     // reported this unreachable would be sending someone to redesign a level that is fine.
-    const result = solve({ rows: LEVEL_1_2_SPEC.rows, target: GOAL, echo: false, strip: true })
+    const result = solve({ rows: OLD_LEVEL_1_2_SPEC.rows, target: GOAL, echo: false, strip: true, rules: OLD_LEVEL_1_2_SPEC.rules })
     expect(result.verdict).toBe('reachable')
-    const map = parseLevel(stripEnemiesAndItems(LEVEL_1_2_SPEC.rows))
-    expect(replay(map, result.inputs ?? [], GOAL).won).toBe(true)
+    const map = parseLevel(stripEnemiesAndItems(OLD_LEVEL_1_2_SPEC.rows))
+    expect(replay(map, result.inputs ?? [], GOAL, OLD_LEVEL_1_2_SPEC.rules).won).toBe(true)
   })
 
-  it('records 1-1 without the Echo honestly — inconclusive, never a guessed unreachable', () => {
-    const result = solve({ rows: LEVEL_1_1_SPEC.rows, target: GOAL, echo: false, strip: true, caps: SMALL_CAP })
+  it('cannot reach 1-2’s flag or its long cellar without the Echo, by proof, and gets past its first gate on a sprint', () => {
+    const { rows, beats, forbiddenSolutions, rules } = LEVEL_1_2_SPEC
+    for (const target of [GOAL, ...beats.map((beat) => beat.target)]) {
+      const result = solve({ rows, target, echo: false, strip: true, caps: SMALL_CAP, rules })
+      expect(result.verdict).toBe('unreachable')
+      expect(result.reason).toContain('static proof')
+    }
+    const { target } = forbiddenSolutions[0]!
+    const bypass = solve({ rows, target, echo: false, strip: true, rules })
+    expect(bypass.verdict).toBe('reachable')
+    const map = parseLevel(stripEnemiesAndItems(rows))
+    const inputs = bypass.inputs ?? []
+    expect(replay(map, inputs, target, rules).won).toBe(true)
+    // It is the sprint that does it: the same keys without it stay in front of the gate.
+    expect(replay(map, inputs.map((input) => ({ ...input, sprint: false })), target, rules).won).toBe(false)
+  })
+
+  it('records the old 1-1 without the Echo honestly — inconclusive, never a guessed unreachable', () => {
+    const result = solve({ rows: OLD_LEVEL_1_1_ROWS, target: GOAL, echo: false, strip: true, caps: SMALL_CAP, rules: {} })
     expect(result.verdict).toBe('inconclusive')
     expect(result.cap).toBe('states')
     expect(result.reason).toContain('states cap')
@@ -103,7 +134,7 @@ describe('Echo necessity', () => {
 
 describe('the three-valued contract', () => {
   it('reports a walled-off goal as unreachable, by exhausting the space', () => {
-    const result = solve({ rows: WALLED_OFF_ROWS, target: GOAL, echo: true, strip: true })
+    const result = solve({ rows: WALLED_OFF_ROWS, target: GOAL, echo: true, strip: true, rules: {} })
     expect(result.verdict).toBe('unreachable')
     expect(result.stats.engine).toBe('exact')
     expect(result.reason).toContain('exhausted')
@@ -111,11 +142,12 @@ describe('the three-valued contract', () => {
 
   it('reports a capped run as inconclusive and names the cap, never unreachable', () => {
     const result = solve({
-      rows: LEVEL_1_1_SPEC.rows,
+      rows: OLD_LEVEL_1_1_ROWS,
       target: GOAL,
       echo: false,
       strip: true,
       caps: { maxStates: 5_000 },
+      rules: LEVEL_1_1_SPEC.rules,
     })
     expect(result.verdict).toBe('inconclusive')
     expect(result.cap).toBe('states')
@@ -144,7 +176,7 @@ describe('the state key', () => {
  * require the opposite verdict from the same code, so a table cannot pass them:
  *
  *   - the sealed room, opened by one tile, flips `unreachable` -> `reachable`;
- *   - 1-2's corridor, sealed at its only mouth, stops being `reachable` for the Echo beat.
+ *   - the old 1-2's corridor, sealed at its only mouth, stops being `reachable` for the Echo beat.
  */
 describe('held-out: the verdict follows the geometry', () => {
   /** Replace one character of one row. */
@@ -152,33 +184,33 @@ describe('held-out: the verdict follows the geometry', () => {
     rows.map((r, i) => (i === row ? r.slice(0, col) + ch + r.slice(col + 1) : r))
 
   it('flips the sealed room to reachable when the wall is opened', () => {
-    const sealed = solve({ rows: WALLED_OFF_ROWS, target: GOAL, echo: true, strip: true })
+    const sealed = solve({ rows: WALLED_OFF_ROWS, target: GOAL, echo: true, strip: true, rules: {} })
     expect(sealed.verdict).toBe('unreachable')
 
     // Row 1 is `#S#F#`; open the wall at col 2 and the same goal becomes reachable.
     const opened = withCell(WALLED_OFF_ROWS, 2, 1, '.')
-    const result = solve({ rows: opened, target: GOAL, echo: true, strip: true })
+    const result = solve({ rows: opened, target: GOAL, echo: true, strip: true, rules: {} })
     expect(result.verdict).toBe('reachable')
-    expect(replay(parseLevel(stripEnemiesAndItems(opened)), result.inputs ?? [], GOAL).won).toBe(true)
+    expect(replay(parseLevel(stripEnemiesAndItems(opened)), result.inputs ?? [], GOAL, {}).won).toBe(true)
   })
 
-  it('stops reaching 1-2’s Echo beat when the corridor mouth is sealed', () => {
+  it('stops reaching the old 1-2’s Echo beat when the corridor mouth is sealed', () => {
     // The corridor's only entrance is its near end: the gap between the roof (row `CEILING.row`) and
     // the ledge (row `LEDGE.row`) at the ledge's first column. Wall that column and the alcove has no
     // entrance at all — the beat must stop being reachable, though the level id is unchanged.
     //
-    // The cells are derived from the level's own constants, not hardcoded: 1-2 was rebuilt around
+    // The cells are derived from the level's own constants, not hardcoded: that 1-2 was once rebuilt around
     // distinct ideas and the corridor moved, which silently turned the old fixed cells into a no-op
     // (walling open air, so the verdict stayed `reachable` and this case failed).
-    let sealed = LEVEL_1_2_SPEC.rows
-    for (let row = LEVEL_1_2_CEILING.row + 1; row < LEVEL_1_2_LEDGE.row; row++) {
-      sealed = withCell(sealed, LEVEL_1_2_LEDGE.firstCol, row, '#')
+    let sealed = OLD_LEVEL_1_2_SPEC.rows
+    for (let row = OLD_LEVEL_1_2_CEILING.row + 1; row < OLD_LEVEL_1_2_LEDGE.row; row++) {
+      sealed = withCell(sealed, OLD_LEVEL_1_2_LEDGE.firstCol, row, '#')
     }
 
-    const before = solve({ rows: LEVEL_1_2_SPEC.rows, target: BEAT.target, echo: true, strip: true, via: BEAT.via })
+    const before = solve({ rows: OLD_LEVEL_1_2_SPEC.rows, target: BEAT.target, echo: true, strip: true, via: BEAT.via, rules: OLD_LEVEL_1_2_SPEC.rules })
     expect(before.verdict).toBe('reachable')
 
-    const after = solve({ rows: sealed, target: BEAT.target, echo: true, strip: true, via: BEAT.via, caps: SMALL_CAP })
+    const after = solve({ rows: sealed, target: BEAT.target, echo: true, strip: true, via: BEAT.via, caps: SMALL_CAP, rules: {} })
     expect(after.verdict).not.toBe('reachable')
   })
 })

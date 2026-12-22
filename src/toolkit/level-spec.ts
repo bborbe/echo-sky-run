@@ -7,8 +7,9 @@
  * Profile; the forbidden-solution list is what the reachability search turns into a proof.
  */
 
+import type { SimInput } from '../game/sim.ts'
 import type { ReachTarget } from './reachability.ts'
-import type { SimRules } from '../game/sim.ts'
+import type { ProfileRules } from './level.ts'
 
 /** How much the level depends on the Echo. */
 export type EchoRole = 'optional' | 'required' | 'central'
@@ -101,10 +102,18 @@ export interface LevelSpec {
   readonly forbiddenSolutions: readonly ForbiddenSolution[]
   /** Free-text notes the report prints verbatim — intended skips, known design decisions. */
   readonly notes: readonly string[]
+  /**
+   * The level's own scripted clear on the map without enemies and items. It answers "can the level be
+   * finished" by replay when the search runs into its cap, as it does on a level that turns round (1-2).
+   */
+  readonly route?: () => readonly SimInput[]
   /** The level's tile rows, so the checker needs nothing but the spec. */
   readonly rows: readonly string[]
-  /** The level's own sim rules (e.g. its momentum Echo), so the checker steps the level the game does. */
-  readonly rules?: SimRules
+  /**
+   * The level's own sim rules (`rules: profileRules(LEVEL_META)`), so the checker steps the level the
+   * game does.
+   */
+  readonly rules: ProfileRules
 }
 
 /** The difficulty dimensions, in report order. */

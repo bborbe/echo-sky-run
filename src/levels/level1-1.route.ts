@@ -1,51 +1,83 @@
 /**
- * Level 1-1's fast route: the designed expert line, and the frame count it measures.
+ * Level 1-1's scripted route: First Flight goes out to the mill and comes back over the roofs, so the
+ * general rightward autopilot cannot play it. This is 1-1's own waypoint plan, driven by
+ * `scripted-route.ts` through the real `stepSim` wherever 1-1 needs an automatic clear: its toolkit
+ * gate, the golden replay, the tile preview, `?autopilot=1`, the fun/section reports, the browser
+ * playthrough and the agent baseline.
  *
- * The casual baseline is the operator's recorded designer run (1020 f, 17.0 s — see
- * `level1-1.times.ts`). The fast route is a *route*, not "hold the sprint key": it names one sprint
- * window — the flat opening, where the ground is even and nothing punishes the speed — and runs the
- * technical middle (the Gear-Goomba, the small gap, the checkpoint and the Echo gap) at `RUN_MAX`.
- * That plan clears in 524 f, 48.6 % below the casual run, inside the 40–50 % band the level's replay
- * goal asks for.
- *
- * Measured for context, not as the target: the no-sprint autopilot clears in 540 f (47.1 % below)
- * and a bot that holds sprint from the first frame clears in 426 f (58.2 % below). The held-sprint
- * clear sits below the band's lower edge; the band is the route's design target, not a claim about
- * the engine's fastest possible clear.
+ * It is bound to its timing. The positions come from one recorded clear, and nothing in the plan looks at
+ * the wheel or at an enemy: it meets the sails and the pens on the frames that clear met them. Expect to
+ * re-derive the waypoints after a change to the physics, the mill's speed, an enemy or the layout.
  */
 
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
-import { runAutopilot } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
-import { TILE } from '../physics/constants.ts'
-import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_ROWS } from './level1-1.level.ts'
+import type { SimInput } from '../game/sim.ts'
+import { LEVEL_1_1_ROWS, LEVEL_1_1_SECTION_BOUNDS, LEVEL_META } from './level1-1.level.ts'
+import { profileRules } from './level-rules.ts'
+import {
+  createRouteDriver,
+  runScriptedRoute,
+  scriptedRouteInputs,
+  type RouteDriver,
+  type RouteWaypoint,
+  type ScriptedRunOptions,
+} from './scripted-route.ts'
 
 /**
- * The tile the route stops sprinting at: the flat opening runs to here, and the line runs from the
- * Gear-Goomba onward. 20 tiles is past the first enemy, so the sprint window ends on flat ground.
+ * The route, in order. Positions are the take-off and stop x values of the recorded clear (the
+ * operator-approved First Flight run), expressed as waypoints so the driver can re-derive them.
  */
-export const LEVEL_1_1_FAST_ROUTE_SPRINT_UNTIL_TILE = 20
+export const LEVEL_1_1_ROUTE: readonly RouteWaypoint[] = [
+  { dir: 'right', x: 100.625, jump: true, end: 'grounded' },
+  { dir: 'right', x: 195.063, jump: true, end: 'grounded' },
+  { dir: 'left', x: 324.844, stop: true, end: 'stop' },
+  { dir: 'none', jump: true, echo: true, end: 'bounced' },
+  { dir: 'right', x: 402.531, jump: true, holdJump: true, end: 'grounded' },
+  { dir: 'right', x: 611.594, jump: true, echo: true, end: 'grounded' },
+  { dir: 'right', x: 1162.656, jump: true, end: 'grounded' },
+  { dir: 'left', x: 1208.063, stop: true, end: 'stop' },
+  { dir: 'none', jump: true, end: 'grounded' },
+  { dir: 'left', x: 1176.063, stop: true, end: 'stop' },
+  { dir: 'none', jump: true, end: 'grounded' },
+  { dir: 'left', x: 1104.1, stop: true, end: 'stop' },
+  { dir: 'left', x: 1037.688, jump: true, echo: true, end: 'grounded' },
+  { dir: 'left', x: 603.5, jump: true, end: 'grounded' },
+  { dir: 'left', x: 430, jump: true, end: 'grounded' },
+  { dir: 'left', x: 176.875, jump: true, end: 'grounded' },
+  { dir: 'left', x: 100, end: 'goal' },
+]
 
-/** The route's sprint plan: sprint the opening, run the rest. */
-export function level11FastRouteSprintAt(x: number): boolean {
-  return x < LEVEL_1_1_FAST_ROUTE_SPRINT_UNTIL_TILE * TILE
-}
-
-/** The toolkit profile the route and its test run. */
+/** The toolkit profile the route runs against: the level's own rows and declared section bounds. */
 export const LEVEL_1_1_PROFILE: LevelToolkitProfile = {
   id: '1-1',
   rows: LEVEL_1_1_ROWS,
-  echoAtX: LEVEL_1_1_ECHO_AT_X,
+  echoAtX: null,
+  sectionBounds: LEVEL_1_1_SECTION_BOUNDS,
+  rules: profileRules(LEVEL_META),
 }
 
-/** Play 1-1 along the fast route through the real `stepSim`, exactly as the autopilot plays it. */
+/** A stateful driver for one route run: the preview, `?autopilot=1` and the tests all use this. */
+export function createLevel11RouteDriver(): RouteDriver {
+  return createRouteDriver(LEVEL_1_1_ROUTE)
+}
+
+/** Play 1-1 along the scripted route through the real `stepSim`, recording take-offs for the toolkit. */
+export function runLevel11Route(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
+  return runScriptedRoute(LEVEL_1_1_ROUTE, { rows: LEVEL_1_1_ROWS, rules: LEVEL_1_1_PROFILE.rules, ...options })
+}
+
+/** The route's per-frame input stream, recorded through the real step — for replays and the browser. */
+export function level11RouteInputs(rows: readonly string[] = LEVEL_1_1_ROWS): SimInput[] {
+  return scriptedRouteInputs(LEVEL_1_1_ROUTE, rows, LEVEL_1_1_PROFILE.rules)
+}
+
+/** The route's no-sprint clear — 1-1's automatic-clear reference, in frames. */
+export const LEVEL_1_1_ROUTE_FRAMES = 1407
+
+/** Compatibility name used by the rating inputs and the fast-route test. */
 export function runLevel11FastRoute(): AutopilotRun {
-  return runAutopilot(LEVEL_1_1_PROFILE, { sprintPlan: level11FastRouteSprintAt })
+  return runLevel11Route()
 }
 
-/**
- * The route's measured clear, in frames. Pinned so a level or physics change that moves the line is
- * a failing test rather than a silent drift, and so the results screen's medal comparison has one
- * number to check against.
- */
-export const LEVEL_1_1_FAST_FRAMES = 524
+export const LEVEL_1_1_FAST_FRAMES = LEVEL_1_1_ROUTE_FRAMES

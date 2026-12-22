@@ -1,4 +1,4 @@
-// The trace the map's overlays are drawn from: where the sprint autopilot went, where it placed, used
+// The trace the map's overlays are drawn from: where the sprint autopilot (or the level's own route) went, where it placed, used
 // and lost its Echo, and where the fun rubric cut the level into sections.
 //
 // It replays the autopilot's own recorded input stream through the real `stepSim` — the same way
@@ -46,14 +46,19 @@ function overlaps(
 
 /**
  * The sprint run's trace. `sprint: true` because the map shows where the level's own best route goes;
- * the casual run belongs to the fun rubric, not to the map.
+ * the casual run belongs to the fun rubric, not to the map. `route` is the input stream of a level the
+ * autopilot cannot play (1-1 turns round); the trace is then drawn from it.
  */
-export function sprintTrace(profile: LevelToolkitProfile): MapTrace {
-  const inputs: SimInput[] = []
-  runAutopilot(profile, { sprint: true, record: inputs })
+export function sprintTrace(profile: LevelToolkitProfile, route?: readonly SimInput[]): MapTrace {
+  let inputs = route
+  if (inputs === undefined) {
+    const record: SimInput[] = []
+    runAutopilot(profile, { sprint: true, record })
+    inputs = record
+  }
 
   const map = profileMap(profile)
-  const sim = createSim(map)
+  const sim = createSim(map, undefined, profile.rules)
   const path: MapPoint[] = []
   const echoes: EchoMark[] = []
   const used = new Set<Echo>()
@@ -84,7 +89,7 @@ export function sprintTrace(profile: LevelToolkitProfile): MapTrace {
     previous = [...live]
   }
 
-  const fun = measureFun({ id: profile.id, profile })
+  const fun = measureFun({ id: profile.id, profile, ...(route === undefined ? {} : { inputs: route }) })
   const edges = fun.edgesCols
   const sections: SectionMark[] = []
   for (let i = 0; i < edges.length - 1; i++) {

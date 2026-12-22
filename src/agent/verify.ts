@@ -8,7 +8,8 @@
  * would mean the level is trivial; a learned one that clears while random does not is the claim.
  */
 
-import { LEVEL_1_1_ROWS } from '../levels/level1-1.level.ts'
+import { LEVEL_META, LEVEL_ROWS as LEVEL_1_1_ROWS } from '../levels/test/test-old-1-1.level.ts'
+import { profileRules } from '../levels/level-rules.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { createRng } from './rng.ts'
 import { runEpisode } from './episode.ts'
@@ -19,9 +20,10 @@ import { LEVEL_1_1_MODEL } from './model-level1-1.ts'
 
 const cfg: EpisodeConfig = { inputSize: OBSERVATION_SIZE, hiddenSize: LEVEL_1_1_MODEL.hiddenSize, outputSize: ACTION_SIZE, maxFrames: 3000 }
 const map = parseLevel(LEVEL_1_1_ROWS)
+const rules = profileRules(LEVEL_META)
 
-const first = runEpisode(LEVEL_1_1_MODEL.params, map, cfg)
-const second = runEpisode(LEVEL_1_1_MODEL.params, map, cfg)
+const first = runEpisode(LEVEL_1_1_MODEL.params, map, cfg, rules)
+const second = runEpisode(LEVEL_1_1_MODEL.params, map, cfg, rules)
 
 console.log(`learned policy: won=${first.won} frames=${first.frames} maxX=${first.maxX.toFixed(0)} reward=${first.reward.toFixed(2)} echoes=${first.echoesPlaced}`)
 console.log(`determinism:    identical=${first.frames === second.frames && first.reward === second.reward && first.won === second.won}`)
@@ -34,7 +36,7 @@ let randomBest = Number.NEGATIVE_INFINITY
 for (let trial = 0; trial < 20; trial++) {
   const params = new Float64Array(dim)
   for (let i = 0; i < dim; i++) params[i] = rng.gaussian()
-  const result = runEpisode(params, map, cfg)
+  const result = runEpisode(params, map, cfg, rules)
   if (result.won) randomClears += 1
   if (result.reward > randomBest) randomBest = result.reward
 }

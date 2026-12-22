@@ -3,9 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../physics/tilemap.ts'
-import { LEVEL_1_1_ROWS } from './level1-1.level.ts'
+import { LEVEL_1_1_ROWS, LEVEL_META } from './level1-1.level.ts'
+import { profileRules } from './level-rules.ts'
 import { LEVEL_1_1_REPLAY } from './level1-1.replay.ts'
-import { enemyFreeRows, recordRun } from './record.ts'
+import { LEVEL_1_1_PROFILE, runLevel11Route } from './level1-1.route.ts'
+import { enemyFreeRows, recordLevelRun, recordRun } from './record.ts'
 import { decodeInputs } from './replay-format.ts'
 
 /** The same enemy-free map the recorder and the level's own tests use. */
@@ -22,7 +24,7 @@ const MAP = parseLevel(LEVEL_1_1_ROWS.map((row) => row.replace(/[gt?]/g, '.')))
  */
 describe('recording a level 1-1 run', () => {
   it('emits an artefact that matches the checked-in fixture', () => {
-    const recorded = recordRun(MAP, decodeInputs(LEVEL_1_1_REPLAY.inputs))
+    const recorded = recordRun(MAP, decodeInputs(LEVEL_1_1_REPLAY.inputs), [], profileRules(LEVEL_META))
 
     const directory = mkdtempSync(join(tmpdir(), 'echo-replay-'))
     const path = join(directory, 'level1-1.replay.json')
@@ -32,6 +34,13 @@ describe('recording a level 1-1 run', () => {
     expect(emitted).toEqual(LEVEL_1_1_REPLAY)
   })
 
+  it('is what `make record LEVEL=1-1` writes: the scripted route, played on the enemy-free map', () => {
+    const recorded = recordLevelRun({ ...LEVEL_1_1_PROFILE, sectionBounds: undefined }, (rows, record) =>
+      runLevel11Route({ rows, record }),
+    )
+    expect(recorded).toEqual(LEVEL_1_1_REPLAY)
+  })
+
   it('strips every enemy tile, the Glow-Bat and the Mirror-Slime included, from the replay map', () => {
     const rows = ['..S.gtbrwGM?..F', '##############']
     expect(enemyFreeRows(rows)).toEqual(['..S...........F', '##############'])
@@ -39,8 +48,8 @@ describe('recording a level 1-1 run', () => {
 
   it('derives the run from the inputs, not from the fixture', () => {
     const inputs = decodeInputs(LEVEL_1_1_REPLAY.inputs)
-    const full = recordRun(MAP, inputs)
-    const truncated = recordRun(MAP, inputs.slice(0, 100))
+    const full = recordRun(MAP, inputs, [], profileRules(LEVEL_META))
+    const truncated = recordRun(MAP, inputs.slice(0, 100), [], profileRules(LEVEL_META))
 
     expect(truncated).not.toEqual(full)
   })

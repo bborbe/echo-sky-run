@@ -12,8 +12,8 @@
 import { findLevel } from './catalogue.ts'
 import { findTestRoom } from './test-rooms.ts'
 
-/** Every kit the renderer can draw. World 1's is the first. */
-export type ArtKitName = 'windmill-meadows'
+/** Every kit the renderer can draw: World 1's, Brasswater Harbour's and Prism Hollow's. */
+export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour' | 'prism-hollow'
 
 /** A rectangle of whole tiles, corners inclusive. */
 export interface TileRegion {
@@ -34,7 +34,58 @@ export type Decor =
   | { readonly kind: 'fence'; readonly col: number; readonly floorRow: number; readonly tiles: number }
   | { readonly kind: 'pinwheel'; readonly col: number; readonly floorRow: number; readonly height: number }
   | { readonly kind: 'arcade'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  | { readonly kind: 'cottage'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number; readonly roof: 'red' | 'slate' }
+  | { readonly kind: 'room'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number; readonly style: 'plaster' | 'calm' | 'vault' }
+  | { readonly kind: 'barrels'; readonly col: number; readonly floorRow: number; readonly count: number }
+  | { readonly kind: 'sacks'; readonly col: number; readonly floorRow: number; readonly count: number }
+  | { readonly kind: 'signpost'; readonly col: number; readonly floorRow: number; readonly points: 'left' | 'right' }
+  | { readonly kind: 'winch'; readonly col: number; readonly floorRow: number }
   | ArchSpan
+
+/**
+ * The chain from an Echo switch to the gate it lifts, as corner points in tiles: the first is the
+ * switch, the last the gate. It lights up and runs while the gate at `door` is held open, so the pair
+ * is one thing on the screen.
+ */
+export interface ChainRun {
+  readonly door: { readonly col: number; readonly row: number }
+  readonly points: readonly (readonly [col: number, row: number])[]
+}
+
+/** What holds a plank to its wall: a raking strut from the wall at `col`, `reach` px long, under the plank at `row`. */
+export interface Strut {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+  readonly towards: 'left' | 'right'
+}
+
+/** A turning cog of the mill's gearing, painted on a house's back wall: its hub in tiles, its reach in px. */
+export interface Cog {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+  readonly turns: 'left' | 'right'
+}
+
+/**
+ * Running water, painted scenery over Pip's head and never at his feet: a boarded flume with its rim at
+ * `row`, resting on the walls behind it, or a fall. Its glints run the way the water does.
+ */
+export type Watercourse =
+  | { readonly kind: 'flume'; readonly col: number; readonly tiles: number; readonly row: number; readonly runs: 'left' | 'right' }
+  | { readonly kind: 'fall'; readonly col: number; readonly tiles: number; readonly fromRow: number; readonly toRow: number }
+
+/**
+ * A mill's water wheel and the flume that feeds it from `flumeTo`, when it has one of its own. Painted
+ * behind everything, or, `indoors`, in front of the back wall it turns on.
+ */
+export interface WaterWheel {
+  readonly col: number
+  readonly row: number
+  readonly flumeTo?: number
+  readonly indoors?: boolean
+}
 
 /**
  * One great arch of the old aqueduct, hanging from the underside of a stone span: `row` is the last
@@ -48,6 +99,26 @@ export interface ArchSpan {
   readonly row: number
   readonly leftFloor?: number
   readonly rightFloor?: number
+}
+
+export type CrystalTint = 'rose' | 'cyan' | 'violet'
+
+/** One piece of Prism Hollow decoration. `floorRow` is the solid row it stands on, as in `Decor`. */
+export type PrismDecor =
+  /** A family of glowing mushrooms, `height` px to the tallest cap. */
+  | { readonly kind: 'glowcaps'; readonly col: number; readonly floorRow: number; readonly count: number; readonly height: number }
+  /** A cluster of crystals fanning up from the ground, `height` px to its tallest point. */
+  | { readonly kind: 'crystals'; readonly col: number; readonly floorRow: number; readonly height: number; readonly tint: CrystalTint }
+  /** A chain hanging `length` px from solid row `row`, bare or with a crystal lamp on its end. */
+  | { readonly kind: 'chain'; readonly col: number; readonly row: number; readonly length: number; readonly lamp?: CrystalTint }
+  /** The two chains a one-way slab hangs from, up out of the view: `row` is the slab's own row. */
+  | { readonly kind: 'sling'; readonly col: number; readonly row: number; readonly tiles: number }
+
+/** World 3's look: fractured basalt in a lightless cavern, lit by what grows there. */
+export interface PrismKit {
+  readonly name: 'prism-hollow'
+  readonly horizon?: Pick<Horizon, 'sink'>
+  readonly decor?: readonly PrismDecor[]
 }
 
 /** How a level stands in front of the shared horizon. */
@@ -65,15 +136,59 @@ export interface Horizon {
    * the high places then look out over the land instead of into blank haze. 0 when absent.
    */
   readonly sink?: number
+  /**
+   * The great mill as a landmark of the level itself: its hub and the ground it stands on, in tiles. It
+   * then stands there and nowhere else, so a level can frame it, and the hills carry none.
+   */
+  readonly mill?: { readonly col: number; readonly hubRow: number; readonly footRow: number }
 }
 
-export interface ArtKit {
-  readonly name: ArtKitName
+/** World 1's look: grass, terracotta earth, and a great mill on the horizon. */
+export interface MeadowKit {
+  readonly name: 'windmill-meadows'
   readonly horizon?: Horizon
   /** Solid tiles built of mill stone rather than earth: staircases, landings, walls. */
   readonly stone?: readonly TileRegion[]
   readonly decor?: readonly Decor[]
+  readonly chains?: readonly ChainRun[]
+  readonly wheels?: readonly WaterWheel[]
+  readonly cogs?: readonly Cog[]
+  readonly struts?: readonly Strut[]
+  readonly water?: readonly Watercourse[]
 }
+
+/** One piece of dockside decoration, planted like a `Decor`. */
+export type HarbourDecor =
+  /** A coil of hemp rope. */
+  | { readonly kind: 'rope'; readonly col: number; readonly floorRow: number }
+  /** A mooring bollard; with `tiles`, a second one that far to the right and the line between them. */
+  | { readonly kind: 'bollard'; readonly col: number; readonly floorRow: number; readonly tiles?: number }
+  /** A line of small cargo flags strung between two poles. */
+  | { readonly kind: 'flags'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /** One pole with a cargo flag flying from it. */
+  | { readonly kind: 'flagpole'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /** A brass dock lantern on a post. */
+  | { readonly kind: 'lamp'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /** The sling and cable a one-way pallet hangs from: `row` is the pallet's own row. */
+  | { readonly kind: 'hoist'; readonly col: number; readonly row: number; readonly tiles: number }
+  /** The timber piles under a dock, standing in open water: `row` is the last solid row above them. */
+  | { readonly kind: 'piles'; readonly col: number; readonly row: number; readonly tiles: number }
+
+/** A rectangle of solid tiles drawn as one great cargo crate, in one of the dock's three finishes. */
+export interface CargoCrate extends TileRegion {
+  readonly finish: 'timber' | 'teal' | 'navy'
+}
+
+/** Brasswater Harbour's look: riveted docks over open turquoise water, an airship at its mooring. */
+export interface HarbourKit {
+  readonly name: 'brasswater-harbour'
+  readonly horizon?: Pick<Horizon, 'sink'>
+  readonly cargo?: readonly CargoCrate[]
+  readonly decor?: readonly HarbourDecor[]
+}
+
+/** A level's choice of kit. The name says which one, and so which parts the level may place. */
+export type ArtKit = MeadowKit | HarbourKit | PrismKit
 
 /** The kit a level or test room declares, or undefined for the original look. */
 export function artKitFor(levelId: string): ArtKit | undefined {

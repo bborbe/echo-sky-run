@@ -81,6 +81,21 @@ export function switchPressed(
   return false
 }
 
+/** The switch a door answers: the nearest, measured horizontally from centre to centre. */
+export function switchOf(field: SwitchField, door: Door): EchoSwitch | null {
+  let nearest: EchoSwitch | null = null
+  let best = Number.POSITIVE_INFINITY
+  for (let s = 0; s < field.switches.length; s++) {
+    const sw = field.switches[s]
+    const distance = Math.abs(sw.x + sw.w / 2 - (door.x + door.w / 2))
+    if (distance < best) {
+      best = distance
+      nearest = sw
+    }
+  }
+  return nearest
+}
+
 /**
  * Set each door's `open` from the switch nearest it.
  *
@@ -100,16 +115,7 @@ export function stepSwitches(
 ): void {
   for (let d = 0; d < field.doors.length; d++) {
     const door = field.doors[d]
-    let nearest: EchoSwitch | null = null
-    let best = Number.POSITIVE_INFINITY
-    for (let s = 0; s < field.switches.length; s++) {
-      const sw = field.switches[s]
-      const distance = Math.abs(sw.x + sw.w / 2 - (door.x + door.w / 2))
-      if (distance < best) {
-        best = distance
-        nearest = sw
-      }
-    }
+    const nearest = switchOf(field, door)
     const pressed = nearest !== null && switchPressed(nearest, player, echoes, enemies)
     if (door.latches) {
       // Occupancy latch with hysteresis: set once the player is fully past the door's right edge
@@ -127,6 +133,22 @@ export function stepSwitches(
     // `inside-solid`. Holding it open while he overlaps keeps him where he is; it shuts the frame he
     // steps clear.
     if (overlaps(player, door)) door.open = true
+  }
+  // Doors side by side are one gate, so the whole gate waits for him. Pip is narrower than a door: held
+  // open one by one, the outer doors would shut while he is wholly inside the middle one, and wall him in.
+  for (let d = 0; d < field.doors.length; d++) {
+    if (overlaps(player, field.doors[d])) openBeside(field, field.doors[d])
+  }
+}
+
+/** Open the shut doors that stand flush beside this one, and those beside them. */
+function openBeside(field: SwitchField, door: Door): void {
+  for (let d = 0; d < field.doors.length; d++) {
+    const other = field.doors[d]
+    if (other.open || other.y !== door.y || other.h !== door.h) continue
+    if (other.x + other.w !== door.x && door.x + door.w !== other.x) continue
+    other.open = true
+    openBeside(field, other)
   }
 }
 

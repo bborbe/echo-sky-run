@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_1_1_ROWS } from '../levels/level1-1.level.ts'
+import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
 import { LEVEL_ROWS as PISTON_GYM_ROWS } from '../levels/test/test-piston-gym.level.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput } from './sim.ts'
 
-const MAP = parseLevel(LEVEL_1_1_ROWS)
+const MAP = parseLevel(OLD_LEVEL_1_1_ROWS)
 
 const RUN: SimInput = {
   left: false,

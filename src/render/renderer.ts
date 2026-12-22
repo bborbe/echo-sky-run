@@ -7,7 +7,7 @@ import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { Background, preloadScenery, type NearMill } from './background.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { SMALL_W, TILE } from '../physics/constants.ts'
-import { focusedLevelId, previewCamera, PreviewCache } from './preview.ts'
+import { focusedLevelId, previewCamera, PreviewCache, type PreviewSource } from './preview.ts'
 import { WorldPainter, nearMills, type WorldState } from './world.ts'
 import { painterForLevel } from './painters.ts'
 import { isVolumeRow, rowOfIndex, scrollToRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
@@ -208,6 +208,19 @@ export function completionLine(completion: WorldCompletion): string {
 
 const NO_MILLS: readonly NearMill[] = []
 
+/**
+ * The painted-layer inputs a still tile preview must pass to the background: a kit level's own mills
+ * and its height, the same pair the live preview passes. A still that omits them shows no mill and
+ * jumps when the live run takes over.
+ */
+export function stillBackdrop(
+  levelId: string | null,
+  source: PreviewSource | null,
+): { readonly mills: readonly NearMill[]; readonly height: number } {
+  if (levelId === null || source === null || artKitFor(levelId) === undefined) return { mills: NO_MILLS, height: 0 }
+  return { mills: nearMills(source.map, source.state.props, 0), height: source.map.rows * TILE }
+}
+
 export class Renderer {
   private readonly canvas: HTMLCanvasElement
   private readonly ctx: CanvasRenderingContext2D
@@ -238,7 +251,7 @@ export class Renderer {
     // and doing it the first time the tile view shows that level costs a frame's budget.
     for (const levelId of ['1-1', ...Object.keys(THEMES)]) this.painterFor(levelId)
     // The kit's scenery too, once a shipped level uses it. A test room paints it on its first frame.
-    if (LEVEL_CATALOGUE.some((level) => level.artKit !== undefined)) preloadScenery()
+    for (const kit of new Set(LEVEL_CATALOGUE.flatMap((level) => level.artKit?.name ?? []))) preloadScenery(kit)
   }
 
   /** Current logical view width in pixels. */
@@ -348,9 +361,9 @@ export class Renderer {
     if (state.menu) this.drawMenu(state.menu)
   }
 
-  /** A kit level's windmills for the painted layer; none on every other level, which bakes its own wheel. */
+  /** A meadow level's windmills for the painted layer; none on every other level, which bakes its own wheel. */
   private nearMills(levelId: string, state: WorldState): readonly NearMill[] {
-    return artKitFor(levelId) === undefined ? NO_MILLS : nearMills(state.map, state.props, state.frames)
+    return artKitFor(levelId)?.name !== 'windmill-meadows' ? NO_MILLS : nearMills(state.map, state.props, state.frames)
   }
 
   /**
@@ -398,7 +411,11 @@ export class Renderer {
     if (frame === null) return false
     // The parallax follows the preview's own camera, so the sky behind the still lines up with it.
     if (levelId !== null) this.useSky(levelId)
-    this.background.draw(frame.cameraX, frame.cameraY, [])
+    // A kit level's still carries its own mill and height, exactly as the live preview's draw does:
+    // without them the tile view shows no mill and jumps when the live run takes over.
+    const source = levelId === null ? null : this.previews.sourceFor(levelId)
+    const backdrop = stillBackdrop(levelId, source)
+    this.background.draw(frame.cameraX, frame.cameraY, [], 0, backdrop.mills, backdrop.height)
     this.ctx.clearRect(0, 0, this.viewW, VIEW_H)
     this.ctx.drawImage(frame.canvas, 0, 0)
     this.overlayBox = null

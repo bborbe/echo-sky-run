@@ -3,7 +3,7 @@
 // their letters onto these names, so a palette change is one edit and the palette test can prove
 // no sprite reaches for a colour outside it.
 
-import { artKitFor } from '../../levels/art-kit.ts'
+import { artKitFor, type ArtKitName } from '../../levels/art-kit.ts'
 
 /** The play layer: tiles, sprites, pickups. Pixel art, drawn nearest-neighbour. */
 export const INK = {
@@ -126,51 +126,10 @@ export interface LevelTheme {
 }
 
 /**
- * Per-level themes. 1-1 is absent on purpose: it resolves to the base palette, so its rendered look
- * is unchanged. Each themed level keeps the Echo's cyan and the UI colours.
+ * Per-level themes. A level drawn with an art kit (1-1, 1-2) is absent: it takes the kit's colours. Each
+ * themed level keeps the Echo's cyan and the UI colours.
  */
 export const THEMES: Readonly<Record<string, LevelTheme>> = {
-  '1-2': {
-    ink: {
-      // jade ground over plum earth, oxidized bronze machinery
-      grassLip: '#1F4634',
-      grass: '#3F8A5E',
-      grassLit: '#7FC090',
-      earth: '#4A2F44',
-      earthDark: '#35203A',
-      earthLight: '#5E3F52',
-      earthPale: '#8A6B80',
-      pebble: '#6E4E63',
-      brass: '#9A7B45',
-      brassDark: '#5E4622',
-      brassLight: '#D8B878',
-      copper: '#8A5A3A',
-      copperDark: '#5A3522',
-      copperLight: '#B08060',
-      steel: '#3A4A48',
-      steelLight: '#60706C',
-      steelMid: '#6E7E78',
-      steelPale: '#A8B4AC',
-      steelDeep: '#2A3834',
-      leaf: '#5E9A6A',
-      leafDark: '#2F5A3F',
-      cloudShade: '#A8B8A8',
-    },
-    sky: {
-      top: '#8FB8A8',
-      mid: '#CFE0D4',
-      horizon: '#F2E4C8',
-      sunGlow: '#FFF0CC',
-      farIsland: '#C8DCC8',
-      farIslandShade: '#B0CCB4',
-      hill: '#C0DCC0',
-      hillShade: '#A8C8AC',
-      ruin: '#DCCBA0',
-      bush: '#B4D0A8',
-      bushShade: '#9CB88F',
-      haze: '#EDEFE4',
-    },
-  },
   '1-3': {
     ink: {
       // cobalt ground over slate earth, ivory highlights
@@ -299,6 +258,96 @@ export const THEMES: Readonly<Record<string, LevelTheme>> = {
 }
 
 /**
+ * World 3's shared look, Prism Hollow: a near-black indigo cavern, lit from below by its water. The
+ * machinery is lifted a step instead of lowered, and the sprite outline goes from brown to ink violet.
+ */
+export const PRISM_THEME: LevelTheme = {
+  ink: {
+    outline: '#150E2B',
+    brass: '#EDB53F',
+    brassDark: '#A97A24',
+    copper: '#D8703F',
+    copperDark: '#94482C',
+    steel: '#5F6E9C',
+    steelLight: '#98A9D6',
+    steelMid: '#8F9DCB',
+    steelPale: '#C6D0EE',
+    steelDeep: '#434E7C',
+    grassLip: '#D9CCFF',
+    grass: '#4A4478',
+    grassLit: '#A493E0',
+    earth: '#2A264C',
+    earthDark: '#1A1734',
+    earthLight: '#3D3868',
+    earthPale: '#6A62A0',
+    pebble: '#544C86',
+  },
+  sky: {
+    top: '#0F0B2A',
+    mid: '#1B1F54',
+    horizon: '#1C5573',
+    sunGlow: '#1F6480',
+    cloud: '#2A3470',
+    farIsland: '#1F2A60',
+    farIslandShade: '#182150',
+    hill: '#1B3A66',
+    hillShade: '#163056',
+    ruin: '#2B3F78',
+    bush: '#1A2C58',
+    bushShade: '#15244A',
+    haze: '#123B58',
+  },
+}
+
+/** Prism Hollow's scenery paint. Rock is dark by rule; what grows in it gives the light. */
+export const PRISM_PAINT = {
+  rockFar: '#1D2458',
+  rockMid: '#171A45',
+  rockNear: '#100F30',
+  rockRim: '#31508A',
+  roseLit: '#FFB3CF',
+  rose: '#D9628F',
+  roseDeep: '#7A2F63',
+  cyanLit: '#8DF0E6',
+  cyan: '#2FB4C4',
+  cyanDeep: '#1B5F86',
+  violetLit: '#BFA9F8',
+  violet: '#6E57BE',
+  violetDeep: '#3B2D7A',
+  agate: '#8A7AC8',
+  agateDark: '#463C86',
+  heart: '#CFFBF2',
+  waterLit: '#C8FBF4',
+  water: '#4FC3D2',
+  waterDeep: '#23718F',
+  chain: '#6F78A8',
+  chainLit: '#A8B3DA',
+  chainShade: '#444B78',
+  capLit: '#FFA3C2',
+  cap: '#E0608E',
+  capShade: '#94396E',
+  gill: '#FFD9A8',
+  stem: '#B7A8DC',
+  stemShade: '#7768A8',
+} as const
+
+/** Fractured basalt. `lip` is the one bright line in the kit's terrain: it marks what Pip can stand on. */
+export const PRISM_TERRAIN = {
+  lip: '#E4DAFF',
+  crust: '#8F82CE',
+  crustDark: '#5A5096',
+  basalt: '#28244A',
+  basaltLit: '#3A3564',
+  basaltDark: '#1D1A3A',
+  basaltDeep: '#15122D',
+  crack: '#0C0920',
+  vein: '#1F6E8C',
+  veinLit: '#38A9BC',
+  slab: '#5B509A',
+  slabLit: '#A89AE2',
+} as const
+
+/**
  * World 1's shared look, Windmill Meadows: cornflower sky, butter-yellow morning light, fresh green
  * over terracotta. Used by every level whose meta declares the kit, in place of its own theme.
  */
@@ -381,6 +430,18 @@ export const MEADOW_PAINT = {
   ruinShade: '#CFC6C0',
   petalBlue: '#8FB4F6',
   petalWhite: '#FFFAEC',
+
+  // The village: its cellars, and the water on the mill's wheel.
+  cellar: '#D9C6AA',
+  cellarLit: '#E9DABF',
+  cellarShade: '#C4AE93',
+  cellarDeep: '#B09A84',
+  // Paler and greener than the Echo, so his cyan stays his own.
+  water: '#A6D3EC',
+  waterLit: '#E6F6FB',
+  waterShade: '#8CBFE0',
+  // The wall behind a hanging gear: one quiet tone, so the Echo on it is the brightest thing there.
+  limewash: '#F3E2C0',
 } as const
 
 /** The kit's own terrain colours, beyond the ground inks every palette already carries. */
@@ -393,9 +454,124 @@ export const MEADOW_TERRAIN = {
   mortar: '#6E4B36',
 } as const
 
+/**
+ * World 2's shared look, Brasswater Harbour: turquoise water and sky, warm brass light, weathered
+ * timber on navy iron. The ground family here only serves art outside the kit's own terrain, so
+ * nothing in a harbour level can fall back to grass.
+ */
+export const HARBOUR_THEME: LevelTheme = {
+  ink: {
+    grassLip: '#13233F',
+    grass: '#A88A6A',
+    grassLit: '#E0CBA6',
+    earth: '#27446F',
+    earthDark: '#182E52',
+    earthLight: '#41689A',
+    earthPale: '#C9AC84',
+    pebble: '#7E6550',
+    brass: '#E2A63A',
+    copper: '#BE6234',
+  },
+  sky: {
+    top: '#45AFC4',
+    mid: '#A4E0DC',
+    horizon: '#FFE2A8',
+    sunGlow: '#FFE6A8',
+    cloud: '#FFFDF4',
+    farIsland: '#A9CFE0',
+    farIslandShade: '#92BDD4',
+    hill: '#8FC4CC',
+    hillShade: '#7DB4C2',
+    ruin: '#F1DDB8',
+    bush: '#74C2C0',
+    bushShade: '#62B2B6',
+    haze: '#4FB2B8',
+  },
+}
+
+/** The harbour's scenery paint, under the same rule as `MEADOW_PAINT`: light enough for the Echo's edge. */
+export const HARBOUR_PAINT = {
+  cloudShade: '#A8D8E0',
+  cloudWarm: '#FFE9C4',
+  coastFar: '#A6D3DC',
+  coastNear: '#8CC2D0',
+
+  // open water, horizon to dockside
+  waterPale: '#A9E6DC',
+  water: '#6FD0CC',
+  waterDeep: '#48B6BE',
+  waterNear: '#3BA3B2',
+  waterLit: '#C6F3E6',
+  glint: '#FFF3C4',
+
+  // the landmarks
+  navy: '#6D8DBE',
+  navyLit: '#93B0D6',
+  navyHaze: '#86A4CC',
+  navyPale: '#A9C4DE',
+  canvas: '#FFF4DC',
+  canvasShade: '#E2D2BC',
+  gilt: '#F2BE55',
+  giltLit: '#FFE79C',
+  giltShade: '#CF9A48',
+  wood: '#C79E74',
+  woodLit: '#E4C298',
+  woodShade: '#AD8662',
+  roof: '#58B4B4',
+  roofLit: '#86D2CA',
+  rock: '#A8AEBE',
+  rockShade: '#8C97AE',
+  pane: '#FFE08C',
+
+  // dockside
+  pile: '#A78B70',
+  pileLit: '#CDB08A',
+  pileShade: '#93806F',
+  hemp: '#EBCB92',
+  hempShade: '#C49F68',
+  iron: '#8095BC',
+  ironLit: '#B4C6E2',
+  flagTeal: '#3DBFB4',
+  flagNavy: '#6483BC',
+  flagGilt: '#FFC94E',
+  flagWhite: '#FFFBEF',
+  flagCoral: '#F28A78',
+  foam: '#E8FBF2',
+} as const
+
+/** The dock itself: weathered boards on a riveted navy girder, sheet piling below, painted cargo. */
+export const HARBOUR_TERRAIN = {
+  board: '#B2967A',
+  boardLit: '#E3D0B0',
+  boardShade: '#8A705A',
+  seam: '#45352F',
+  girder: '#294A78',
+  girderLit: '#4F7AAE',
+  girderDark: '#182C4E',
+  rivet: '#E9B24A',
+  rivetLit: '#FFE698',
+  sheet: '#8B7260',
+  sheetLit: '#A58B74',
+  sheetDark: '#6A5548',
+  weed: '#3E7F74',
+  crate: '#C08F58',
+  crateLit: '#E5BC80',
+  crateDark: '#87603A',
+  teal: '#2E8F94',
+  tealLit: '#62C2BC',
+  tealDark: '#1D6470',
+} as const
+
+const KIT_THEMES: Readonly<Record<ArtKitName, LevelTheme>> = {
+  'windmill-meadows': MEADOW_THEME,
+  'brasswater-harbour': HARBOUR_THEME,
+  'prism-hollow': PRISM_THEME,
+}
+
 /** The theme a level draws with: its art kit's when it declares one, else its own, else none. */
 function themeFor(levelId: string): LevelTheme | undefined {
-  return artKitFor(levelId) !== undefined ? MEADOW_THEME : THEMES[levelId]
+  const kit = artKitFor(levelId)
+  return kit !== undefined ? KIT_THEMES[kit.name] : THEMES[levelId]
 }
 
 /**
@@ -437,6 +613,10 @@ export function allPalettes(): readonly { id: string; ink: Palette; sky: SkyPale
   return [
     { id: '1-1', ink: INK, sky: SKY },
     ...Object.keys(THEMES).map((id) => ({ id, ink: paletteFor(id), sky: skyFor(id) })),
-    { id: 'kit windmill-meadows', ink: { ...INK, ...MEADOW_THEME.ink }, sky: { ...SKY, ...MEADOW_THEME.sky } },
+    ...Object.entries(KIT_THEMES).map(([name, theme]) => ({
+      id: `kit ${name}`,
+      ink: { ...INK, ...theme.ink },
+      sky: { ...SKY, ...theme.sky },
+    })),
   ]
 }
