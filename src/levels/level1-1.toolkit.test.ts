@@ -101,7 +101,10 @@ describe('level 1-1 passes the level toolkit', () => {
     expect(report.respawnToControlFrames).toBeLessThanOrEqual(18)
   })
 
-  it('clears with every jump up to 3 frames late, and keeps a safe spot every ≤ 20 s (H)', () => {
+  // The jitter check holds sprint for every route, and 1-1's own route never sprints. At the route's real
+  // speed a run that jumps 2 frames late meets a goomba on the way home and dies (0, 1 and 3 clear): the
+  // script does not look at enemies. So this proves the jumps' tolerance at a sprint, not at a walk.
+  it('clears at a sprint with every jump up to 3 frames late, and keeps a safe spot every ≤ 20 s (H)', () => {
     const jitter = jitterClear(LEVEL_1_1_PROFILE, createLevel11RouteDriver)
     expect(jitter.passes, JSON.stringify(jitter.runs)).toBe(true)
     expect(jitter.perturbationReal).toBe(true)
