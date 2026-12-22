@@ -62,43 +62,17 @@
  * way. The key therefore stays complete without dedup collapsing — it loses only the frames that a
  * prop genuinely tells apart.
  *
- * A death is pruned only while it changes nothing that survives it: a pit respawns Pip at a
- * checkpoint he already stood on, so a path that dies can be shortened to a death-free one — unless
- * the death carries state back to that checkpoint that it did not have there (a taken Relic Coin and
- * its open well gate, a latched door, an emptied block, a dead enemy). Once a dropped death did that,
- * the search may still find a completion, but it can no longer claim the space is closed: it answers
- * `inconclusive` naming the death, never `unreachable` (see `survivingSignature`).
+ * A death is pruned only while it changes nothing that survives it. Once a dropped death carried a
+ * change back to the checkpoint, or lifted Pip to a flag he had only passed, the search can still find
+ * a completion but never answers `unreachable` (see `survivingSignature`).
  *
  * ## World 3's warp
  *
- * On a level whose rules turn the warp on (`rules.warp`), the Echo key has a second job: held for
- * `WARP_HOLD_F` frames it returns Pip to the newest live Echo and consumes it. Both engines therefore
- * model the key as the game sends it — `echoPressed` on the frame the key goes down and `echoHeldF`
- * counting the held frames up to the threshold — and only on such a level: a level without the rule
- * runs the exact inputs, keys and transitions it always ran (same results, same states, same speed).
- *
- * - The foothold finder adds hold transitions: a walk/stand (or jump) for a few frames, then a
- *   `WARP_HOLD_F`-frame hold whose first frame is a press, then a release and a walk until grounded.
- *   The sim decides what the press does: one that places an Echo never warps (the hold is spent on
- *   the placement), while a press that can place nothing — on the ground, with no air charge, or
- *   under `oneEcho` with an Echo alive — warps on the 12th held frame. Holds start on the ground, in
- *   mid-air, and after walking off a ledge; the warp can happen after a door opened, a plate was
- *   pressed or Pip fell below the Echo. A refused warp moves nobody and the transition still ends on
- *   the ground. Its foothold key also carries, on a warp level, the enemies' phases, a timed door's
- *   phase and switch state, a moving wall's phase, the Relic Coins and glow wells, latched doors,
- *   the Echoes left and the restart countdown, so a foothold reached before and after the thing the
- *   warp changed does not merge.
- * - The exact search offers the key up or down each frame; a key-down is only offered when a warp
- *   could follow (an Echo is alive, or the frame places one). The key appends
- *   `w<fired>:<placing>:<held>` to the state key — the latch that makes one hold one warp, whether
- *   the press that started the hold placed an Echo (a hold that placed never warps), and the held
- *   count saturated at the threshold because the sim reads `echoHeldF` only as `0` or
- *   `>= WARP_HOLD_F`; live Echoes were already keyed. Without those, a held state would merge with
- *   an unheld one, a placing hold with a warping one, and a latch-fired state with a fresh hold.
- *
- * The limits on a warp level are the same two caps plus the finder's attempt budget
- * (`WARP_ATTEMPT_CAP` footholds per ordering, as a prop-bearing level has); a capped run is
- * `inconclusive` naming the cap, never `unreachable`.
+ * On a level with `rules.warp`, both engines send the Echo key as the game does: a press, then
+ * `echoHeldF` counting up to `WARP_HOLD_F`. The sim decides what a press does (one that places an Echo
+ * never warps). The foothold finder adds hold transitions and keys what a warp can change; the exact
+ * search offers the key down only when a warp could follow, and keys the latch, the placing press and
+ * the held count. A level without the rule runs the inputs, keys and transitions it always ran.
  *
  * ## The bound
  *
@@ -1753,15 +1727,9 @@ export function solve(options: ReachOptions): ReachResult {
     // failure rather than a silent `reachable` with no evidence.
     throw new Error('reachability: the exact search reported a completion but recorded no path')
   }
-  // A death is pruned because it puts Pip back at a checkpoint he already stood on. When a dropped
-  // death carried surviving state back to the checkpoint (a taken Relic Coin and its open well gate,
-  // a latched door, an emptied block, a moved or hit enemy, a slime on a plate), or put Pip back at
-  // a flag the path had only passed at another height (a lift), that argument fails: the space is
-  // not shown closed, so the answer is `inconclusive` naming the death — never `unreachable`. The
-  // exact search does not stop at such a death; it keeps looking, because a completion it finds is
-  // still replayed and a proof. A static proof is different: it reads the map's geometry (a sealed
-  // Echo door, a climb no jump makes) and allows for a lift itself — from the spawn and from every
-  // checkpoint whose claim band the Echo-free reach can touch (see door-seal and climb-seal).
+  // A dropped death that carried surviving state back, or lifted Pip to a flag he had only passed,
+  // leaves the space not shown closed: `inconclusive`, never `unreachable`. A static proof does not
+  // rest on the search and allows for lifts itself (see climb-seal and door-seal).
   const important = path.deathMatters || exact.deathMatters || path.liftMatters || exact.liftMatters
   const deaths = (): ReachResult => ({
     verdict: 'inconclusive',

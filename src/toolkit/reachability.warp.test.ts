@@ -371,39 +371,14 @@ describe('the review fixes: deaths, moving walls, coins, and the exact search’
   // The reviewer's well room: a fast light kills Pip once he has the coin, and the taken coin (and its
   // open gate) survives the death, so the way out is to die once. The search that prunes every death
   // called this room unreachable after 770,872 states; it must answer `inconclusive` naming the death.
-  const WELL_ROOM = [
-    '#####',
-    '#..S#',
-    '#F..#',
-    '###.#',
-    '###.#',
-    '###.#',
-    '###.#',
-    '###.#',
-    '###.#',
-    '###.#',
-    '###c#',
-    '#####',
-  ] as const
-  const WELL_RULES = {
-    wells: [
-      {
-        coin: { col: 3, row: 10 },
-        gate: { col: 2, row: 2 },
-        light: { firstCol: 3, lastCol: 3, floorRow: 11, topY: 0, wakeF: 0, creepF: 0, risePxF: 4 },
-      },
-    ],
-  } as const
+  const WELL_ROOM = ['#####', '#..S#', '#F..#', ...Array(7).fill('###.#'), '###c#', '#####']
+  const WELL_LIGHT = { firstCol: 3, lastCol: 3, floorRow: 11, topY: 0, wakeF: 0, creepF: 0, risePxF: 4 }
+  const WELL_RULES = { wells: [{ coin: { col: 3, row: 10 }, gate: { col: 2, row: 2 }, light: WELL_LIGHT }] }
+  const FLAG_ROOM = ['######', '##CF.#', ...Array(8).fill('######'), '#S..##', '###.##']
 
   it('a death that carries a taken coin back to the checkpoint is inconclusive, never unreachable', () => {
-    const result = solve({
-      rows: WELL_ROOM,
-      target: GOAL,
-      echo: false,
-      strip: false,
-      rules: WELL_RULES,
-      caps: { maxFrames: 60, maxStates: 5000 },
-    })
+    const caps = { maxFrames: 60, maxStates: 5000 }
+    const result = solve({ rows: WELL_ROOM, target: GOAL, echo: false, strip: false, rules: WELL_RULES, caps })
     expect(result.verdict).toBe('inconclusive')
     expect(result.cap).toBe('deaths')
     expect(result.reason).toContain('death')
@@ -426,14 +401,7 @@ describe('the review fixes: deaths, moving walls, coins, and the exact search’
     const WALL_ROOM = ['################', '#..S.jjj....F..#', '################'] as const
     let result: ReachResult | null = null
     expect(() => {
-      result = solve({
-        rows: WALL_ROOM,
-        target: GOAL,
-        echo: false,
-        strip: false,
-        rules: { warp: true },
-        caps: { maxStates: 4000 },
-      })
+      result = solve({ rows: WALL_ROOM, target: GOAL, echo: false, strip: false, rules: { warp: true }, caps: { maxStates: 4000 } })
     }).not.toThrow()
     expect(result!.verdict).toBe('inconclusive')
     expect(result!.cap).toBe('states')
@@ -520,7 +488,6 @@ describe('the review fixes: deaths, moving walls, coins, and the exact search’
   it('a death that lifts Pip to a flag he only passed is inconclusive, never unreachable (the reviewer’s flag room)', () => {
     // The flag's column is open above the pit: holding right passes the flag nine rows below it, falls
     // into the pit, restarts at the flag and walks to the goal on frame 47 with one death.
-    const FLAG_ROOM = ['######', '##CF.#', ...Array(8).fill('######'), '#S..##', '###.##'] as const
     const sim = createSim(parseLevel(FLAG_ROOM), undefined, {})
     for (let f = 0; f < 120 && !sim.goalReached; f++) stepSim(sim, { ...IDLE, right: true })
     expect(sim.goalReached).toBe(true)
@@ -629,35 +596,11 @@ describe('the review fixes: deaths, moving walls, coins, and the exact search’
 
   it('the exact search itself marks a death it drops as important (TEST SEAM exhaust)', () => {
     // A lift: the flag room's death respawns Pip at a flag he only passed below.
-    const FLAG_ROOM = ['######', '##CF.#', ...Array(8).fill('######'), '#S..##', '###.##'] as const
     const keyOf = (s: SimState, heldF: number): string => stateKey(s, true, heldF)
     const flag = exhaust(createSim(parseLevel(FLAG_ROOM), undefined, {}), GOAL, false, 1000, 200, keyOf, false)
     expect(flag.found).toBe(false)
     expect(flag.liftMatters).toBe(true)
     // A surviving change: the well room's death carries the taken coin and its open gate back.
-    const WELL_ROOM = [
-      '#####',
-      '#..S#',
-      '#F..#',
-      '###.#',
-      '###.#',
-      '###.#',
-      '###.#',
-      '###.#',
-      '###.#',
-      '###.#',
-      '###c#',
-      '#####',
-    ] as const
-    const WELL_RULES = {
-      wells: [
-        {
-          coin: { col: 3, row: 10 },
-          gate: { col: 2, row: 2 },
-          light: { firstCol: 3, lastCol: 3, floorRow: 11, topY: 0, wakeF: 0, creepF: 0, risePxF: 4 },
-        },
-      ],
-    } as const
     const well = exhaust(createSim(parseLevel(WELL_ROOM), undefined, WELL_RULES), GOAL, false, 1000, 60, keyOf, false)
     expect(well.found).toBe(false)
     expect(well.deathMatters).toBe(true)
