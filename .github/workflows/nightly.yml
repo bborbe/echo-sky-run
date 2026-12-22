@@ -19,7 +19,13 @@ permissions:
 jobs:
   slow:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
+    # The slow files are spread over these jobs by vitest itself, so a new `*.slow.test.ts` needs no entry here.
+    # The total comes from strategy.job-total: adding a number to the list is the whole change.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -36,7 +42,7 @@ jobs:
           echo "::error::inject_failure=true — failing on purpose"
           exit 1
       - name: Test (slow tier)
-        run: npm run test:slow
+        run: npm run test:slow -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   report:
     needs: slow

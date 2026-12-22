@@ -35,19 +35,12 @@ function liveCommitSha(): Plugin {
 }
 const version: string = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
 
-// Test tiers, same shape as driftline: slow is an explicit list, fast is every other test file.
+// Test tiers: a file named `*.slow.test.ts` is slow, every other test file is fast.
 // `npm test` runs fast only (every PR, `make test`); `npm run test:all` runs both.
 // The reachability solver is slow by nature: its exact search runs to its cap on any level it cannot
 // exhaust, so it must never sit in `make test` (the PR gate). It lives here, in the slow tier, which
 // `make solve`, `make test-all`, the nightly job and the release job run.
-const SLOW_TESTS: string[] = [
-  'src/toolkit/reachability.slow.test.ts',
-  'src/toolkit/level-check.slow.test.ts',
-  'src/toolkit/climb-seal.slow.test.ts',
-  'src/levels/fuzz-all.slow.test.ts',
-  'src/levels/level1-1.no-sprint.slow.test.ts',
-  'src/levels/level1-3.search.slow.test.ts',
-]
+const SLOW_TESTS: string[] = ['src/**/*.slow.test.ts']
 
 // Served from https://bborbe.github.io/echo-sky-run/ (GitHub Pages project site); PR previews build
 // under /echo-sky-run/pr-<n>/ by setting VITE_BASE (pages.yml).
