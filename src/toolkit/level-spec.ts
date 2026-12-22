@@ -7,6 +7,7 @@
  * Profile; the forbidden-solution list is what the reachability search turns into a proof.
  */
 
+import type { SimInput } from '../game/sim.ts'
 import type { ReachTarget } from './reachability.ts'
 
 /** How much the level depends on the Echo. */
@@ -87,6 +88,11 @@ export interface LevelSpec {
   readonly forbiddenSolutions: readonly ForbiddenSolution[]
   /** Free-text notes the report prints verbatim — intended skips, known design decisions. */
   readonly notes: readonly string[]
+  /**
+   * The level's own scripted clear on the map without enemies and items. It answers "can the level be
+   * finished" by replay when the search runs into its cap, as it does on a level that turns round (1-2).
+   */
+  readonly route?: () => readonly SimInput[]
   /** The level's tile rows, so the checker needs nothing but the spec. */
   readonly rows: readonly string[]
 }

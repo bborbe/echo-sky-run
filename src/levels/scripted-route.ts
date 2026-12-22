@@ -26,8 +26,14 @@ export interface RouteWaypoint {
   readonly stop?: boolean
   /** Press jump once at `x` (or immediately for a `none` direction) and hold through the jump. */
   readonly jump?: boolean
+  /** Leave this jump out when he already stands past this x: a sprint takes two steps in one. */
+  readonly unlessPast?: number
+  /** Steer this jump to come down at `landX` instead of holding the direction: for a landing with an edge behind it. */
+  readonly landX?: number
   /** Place the Echo at the top of this jump (one placement per waypoint). */
   readonly echo?: boolean
+  /** Leave the Echo no higher than this, feet in pixels: a jump off a full sprint overshoots a switch. */
+  readonly echoFrom?: number
   /** Keep holding jump while rising after the Echo bounce (carries the leap onto the roof). */
   readonly holdJump?: boolean
   /**
@@ -70,6 +76,31 @@ function freshState(): DriverState {
   }
 }
 
+/** Steer to a standstill at `x`: run there, brake in time, come back when he slid past. */
+function settle(p: SimState['player'], x: number, input: MutableInput): void {
+  const dx = x - p.x
+  const dirTo = Math.sign(dx)
+  const vToward = p.vx * dirTo
+  const stopDist = (vToward * vToward) / (2 * BRAKE_ACCEL)
+  if (Math.abs(dx) <= 0.4 && Math.abs(p.vx) < 0.1) {
+    // settled
+  } else if (vToward > 0.02 && Math.abs(dx) <= stopDist + 0.5) {
+    if (dirTo > 0) input.left = true
+    else input.right = true
+  } else if (Math.abs(dx) > 0.4) {
+    if (dirTo > 0) input.right = true
+    else input.left = true
+  } else if (Math.abs(p.vx) > 0.1) {
+    if (p.vx > 0) input.left = true
+    else input.right = true
+  }
+}
+
+/** Move on to the route's next waypoint; only the frame count carries over. */
+function nextWaypoint(st: DriverState): void {
+  Object.assign(st, { ...freshState(), index: st.index + 1, frames: st.frames })
+}
+
 /** The route's decision for one step, with the driver's state threaded through. */
 function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverState): SimInput {
   const p = sim.player
@@ -81,6 +112,10 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
   if (frame === 0) return noInput()
 
   if (st.phase === 'approach') {
+    if (wp.unlessPast !== undefined && p.grounded && (wp.dir === 'right' ? p.x >= wp.unlessPast : p.x <= wp.unlessPast)) {
+      nextWaypoint(st)
+      return routeStep(route, sim, st)
+    }
     if (wp.dir === 'none') {
       st.phase = 'action'
       return routeStep(route, sim, st)
@@ -90,21 +125,7 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
     const input: MutableInput = noInput()
     if (wp.holdJump && !p.grounded && p.vy < 0) input.jump = true
     if (wp.stop) {
-      const dirTo = Math.sign(dx)
-      const vToward = p.vx * dirTo
-      const stopDist = (vToward * vToward) / (2 * BRAKE_ACCEL)
-      if (Math.abs(dx) <= 0.4 && Math.abs(p.vx) < 0.1) {
-        // settled
-      } else if (vToward > 0.02 && Math.abs(dx) <= stopDist + 0.5) {
-        if (dirTo > 0) input.left = true
-        else input.right = true
-      } else if (Math.abs(dx) > 0.4) {
-        if (dirTo > 0) input.right = true
-        else input.left = true
-      } else if (Math.abs(p.vx) > 0.1) {
-        if (p.vx > 0) input.left = true
-        else input.right = true
-      }
+      settle(p, x, input)
     } else if (Math.abs(dx) > 0.02) {
       if (dx > 0) input.right = true
       else input.left = true
@@ -113,7 +134,7 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
       st.phase = 'action'
       return routeStep(route, sim, st)
     }
-    if (wp.stop && Math.abs(dx) <= 0.35 && Math.abs(p.vx) < 0.05) {
+    if (wp.stop && Math.abs(dx) <= (p.vx === 0 ? 0.4 : 0.35) && Math.abs(p.vx) < 0.05) {
       st.phase = 'action'
       return routeStep(route, sim, st)
     }
@@ -122,8 +143,9 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
 
   // action
   const input: MutableInput = noInput()
-  if (wp.dir === 'left') input.left = true
-  if (wp.dir === 'right') input.right = true
+  if (wp.landX !== undefined) settle(p, wp.landX, input)
+  else if (wp.dir === 'left') input.left = true
+  else if (wp.dir === 'right') input.right = true
   if (wp.jump) {
     if (!st.jumpStarted) {
       if (p.grounded) {
@@ -136,7 +158,7 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
       if (!p.grounded) st.airFrames += 1
       if (wp.echo) {
         if (p.onPlatform) st.onPlatSeen = true
-        if (!st.echoDone && !p.grounded && p.vy >= -0.5 && sim.field.airCharges > 0) {
+        if (!st.echoDone && !p.grounded && p.vy >= -0.5 && p.y + p.h >= (wp.echoFrom ?? -Infinity) && sim.field.airCharges > 0) {
           input.echoPressed = true
           st.echoDone = true
           if (wp.end === 'standing') st.released = true
@@ -154,12 +176,7 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
   else if (wp.end === 'standing') done = st.echoDone
   else if (wp.end === 'grounded') done = st.jumpStarted && st.airFrames > 1 && p.grounded && !p.onPlatform
   else if (wp.end === 'stop') done = Math.abs(p.x - (wp.x ?? p.x)) <= 0.6 && Math.abs(p.vx) < 0.1
-  if (done) {
-    const next = freshState()
-    next.index = st.index + 1
-    next.frames = st.frames
-    Object.assign(st, next)
-  }
+  if (done) nextWaypoint(st)
   return input
 }
 

@@ -1,4 +1,5 @@
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
+import { crossedBoundaries } from '../game/splits.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 import type { RecordedFinish, RecordedSection } from './record.ts'
 
@@ -11,7 +12,8 @@ export interface ReplayLock {
 
 /**
  * Replay a recorded input stream through the simulation's own step function and report the frame at
- * which the player first reached each declared section bound.
+ * which the player first crossed each declared section bound, left to right, as the results screen's
+ * splits do.
  *
  * The recorder and the golden-replay tests both go through here, so a divergence is measured the
  * same way it was recorded. Without it a broken replay could only be reported against the level's
@@ -24,13 +26,11 @@ export function replayLocked(
 ): ReplayLock {
   const sim = createSim(map)
   const crossed: (number | null)[] = sectionBounds.map(() => null)
+  let fromX = sim.player.x
   for (const input of inputs) {
     stepSim(sim, input)
-    for (let index = 0; index < sectionBounds.length; index++) {
-      if (crossed[index] === null && sim.player.x >= sectionBounds[index]) {
-        crossed[index] = sim.frames
-      }
-    }
+    for (const index of crossedBoundaries(sectionBounds, fromX, sim.player.x)) crossed[index] ??= sim.frames
+    fromX = sim.player.x
   }
   return {
     frames: sim.frames,
