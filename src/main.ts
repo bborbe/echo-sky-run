@@ -690,7 +690,7 @@ function advance(input: SimInput): void {
     bigHit: !died && powerBefore === 'super' && sim.power === 'small',
     baronHit,
     echoPlaced: placed,
-    echoRefused: input.echoPressed && placed === null,
+    echoRefused: input.echoPressed && placed === null && !sim.echoLimitBlocked,
     echoLimitRefused: sim.echoLimitRefused,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.

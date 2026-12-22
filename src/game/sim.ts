@@ -247,6 +247,13 @@ export interface BossStatus {
 /** No rules: the shipped behaviour every level and the autopilot expect. */
 const NO_RULES: SimRules = {}
 
+/**
+ * Frames the "no Echoes left, nothing alive, cannot finish" state must hold before the room
+ * restarts. Half a second: long enough to ride out the warp-arrival frames and a buffered jump, short
+ * enough that a Pip who is truly out of options waits only a moment.
+ */
+export const RESTART_GRACE_F = 30
+
 export interface SimState {
   readonly map: TileMap
   readonly goal: { x: number; y: number }
@@ -329,8 +336,21 @@ export interface SimState {
    * reads it. Reset at the top of every step.
    */
   pistonPinned: boolean
-  /** Set on a frame an Echo placement was refused because the room's Echo supply is spent. */
+  /**
+   * Set on a frame an Echo placement was refused because the room's Echo supply is spent and no
+   * Echo is alive: the `NO ECHOES` cue. With a live Echo still alive the press is refused silently,
+   * because holding the key warps to it.
+   */
   echoLimitRefused: boolean
+  /** Set on any frame an Echo press was refused because the supply is spent (with or without a live Echo). */
+  echoLimitBlocked: boolean
+  /**
+   * Consecutive frames the room has been in the "no Echoes left, nothing alive, cannot finish"
+   * state. The automatic restart fires once this reaches `RESTART_GRACE_F`, so a momentary frame
+   * that looks dead while Pip can still act (the warp arrival, a coyote jump about to fire) never
+   * restarts the room, and a Pip who waits for ever still does.
+   */
+  restartHold: number
   /**
    * The Echo-free finishable regions, one per room exit (checkpoints in x order, then the goal),
    * built at load only when the level opts into `echoLimit`. The automatic room restart reads them
@@ -596,6 +616,8 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
       .map(() => ({ x: 0, y: 0, w: 0, h: 0 })),
     pistonPinned: false,
     echoLimitRefused: false,
+    echoLimitBlocked: false,
+    restartHold: 0,
     props,
     forceZones: findForceZones(map),
     timedDoors,
@@ -633,6 +655,7 @@ export function respawnPlayer(sim: SimState): void {
   // A limited room starts again with all its Echoes; a switch-started door shuts and re-arms, and a
   // moving wall returns to its start of the sweep.
   sim.echoesLeft = sim.rules.echoLimit ?? 0
+  sim.restartHold = 0
   for (let i = 0; i < sim.timedDoors.length; i++) if (sim.timedDoors[i].switched === true) resetTimedDoor(sim.timedDoors[i])
   for (let i = 0; i < sim.walls.length; i++) {
     const wall = sim.walls[i]
@@ -1129,6 +1152,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.frames += 1
   sim.forceHit = false
   sim.echoLimitRefused = false
+  sim.echoLimitBlocked = false
 
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
   // A limited room refuses a placement once its supply is spent, and counts each accepted one.
@@ -1136,7 +1160,10 @@ export function stepSim(sim: SimState, input: SimInput): void {
   if (input.echoPressed) {
     const limited = sim.rules.echoLimit !== undefined
     if (limited && sim.echoesLeft <= 0) {
-      sim.echoLimitRefused = true
+      // Out of Echoes: the press cannot place. With an Echo still alive the press may be the start
+      // of a warp hold, so nothing is shown; with none alive the bubble says NO ECHOES.
+      sim.echoLimitBlocked = true
+      if (sim.field.echoes.length === 0) sim.echoLimitRefused = true
     } else {
       const placed = placeEcho(
         sim.field,
@@ -1388,9 +1415,19 @@ export function stepSim(sim: SimState, input: SimInput): void {
     sim.roomRegions !== null
   ) {
     const exitIndex = exitIndexFor(sim.roomRegions, sim)
-    if (!canFinishWithoutEcho(sim.roomRegions, sim, exitIndex)) {
-      sim.roomRestarts += 1
-      respawnPlayer(sim)
+    if (canFinishWithoutEcho(sim.roomRegions, sim, exitIndex)) {
+      sim.restartHold = 0
+    } else {
+      // A short grace: the state must hold for RESTART_GRACE_F frames, so a single frame that only
+      // looks dead while Pip can still act never restarts the room.
+      sim.restartHold += 1
+      if (sim.restartHold >= RESTART_GRACE_F) {
+        sim.restartHold = 0
+        sim.roomRestarts += 1
+        respawnPlayer(sim)
+      }
     }
+  } else {
+    sim.restartHold = 0
   }
 }

@@ -9,10 +9,14 @@
 // checkpoint when Pip can no longer finish it without an Echo.
 //
 // Every height is chosen against the measured sprint jump (171 px reach, 85 px apex):
-//   - the ledge drop is 96 px, so the lower floor cannot be jumped back up;
-//   - the door plus the solid above it is 112 px tall, so the doorway cannot be jumped over;
-//   - the moving wall is 96 px tall, so it cannot be jumped over;
-//   - both Echo gaps are 12 tiles (192 px) wide, 21 px wider than a sprint jump carries.
+//   - the ledge drop is 176 px, taller than one Echo used as a step (85 + 85 px), so the lower floor
+//     cannot be climbed back out of;
+//   - the door plus the solid above it runs from the ledge to the map-top ceiling (96 px), so the
+//     doorway cannot be jumped over;
+//   - the moving wall is 128 px tall (reaching the ceiling), so it cannot be jumped over, even from
+//     the part (a) ledge or from an Echo step;
+//   - both Echo gaps are 13 tiles (208 px) wide, wider than a full-meter sprint jump with the body
+//     overhang and the 6 coyote frames carries.
 //
 //   (a) TIMED DOOR, cols 1..29 — the upper ledge (row 7) holds the spawn, the checkpoint and a
 //       switch-started timed door (`K`). The lower floor (row 13, cols 1..8) holds the Echo switch
@@ -30,7 +34,7 @@
 //   (c) BLOCKED ECHO, cols 56..80 — a cyclic timed door (`T`, col 66) shuts for 180 of every 240
 //       frames. An Echo placed in its doorway is blocked while the door is shut, so the warp is
 //       refused with `NO ROOM`; the way on is to wait for the door to open and walk through.
-//   (d) ECHO LIMIT, cols 80..132 — a small room with two 12-tile gaps. Each gap needs one Echo.
+//   (d) ECHO LIMIT, cols 80..134 — a small room with two 13-tile gaps. Each gap needs one Echo.
 //       Waste one and the last is spent on the first gap; with no Echoes left and no way on, the
 //       room restarts at once at its checkpoint with both Echoes back. Falling restarts the room the
 //       same way. The goal flag stands on the last platform.
@@ -38,8 +42,8 @@
 // `src/game/sim.fair-warp.test.ts` proves the room through the real `stepSim`: a scripted clear, the
 // door's timing sweep, the Echo orders and the automatic restart.
 
-const COLS = 134
-const ROWS = 14
+const COLS = 136
+const ROWS = 19
 
 /** Part (b), (c) and (d) walk on a floor whose top surface is this row. */
 const FLOOR_ROW = 9
@@ -47,8 +51,9 @@ const WALK_ROW = FLOOR_ROW - 1
 /** Part (a)'s upper ledge: its floor row and the row a walker stands in on it. */
 const LEDGE_ROW = 7
 const LEDGE_WALK_ROW = LEDGE_ROW - 1
-/** Part (a)'s lower floor is the bottom row: the drop off the ledge is 6 tiles (96 px). */
-const LOWER_ROW = 13
+/** Part (a)'s lower floor is the bottom row: the drop off the ledge is 11 tiles (176 px), taller
+ * than one Echo used as a step (85 + 85 = 170 px). */
+const LOWER_ROW = 18
 
 function blank(): string[][] {
   return Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
@@ -67,7 +72,7 @@ function fillSolid(grid: string[][], firstCol: number, lastCol: number, firstRow
 /** Where everything stands, for the room's tests and the browser probe. */
 export const FAIR_COLS = {
   leftWall: 0,
-  rightWall: 133,
+  rightWall: 135,
   // (a) timed door
   spawn: 3,
   checkpointA: 4,
@@ -87,10 +92,10 @@ export const FAIR_COLS = {
   // (d) Echo limit: two 12-tile gaps
   checkpointD: 82,
   gapOneFirst: 87,
-  gapOneLast: 98,
-  gapTwoFirst: 115,
-  gapTwoLast: 126,
-  goal: 130,
+  gapOneLast: 99,
+  gapTwoFirst: 116,
+  gapTwoLast: 128,
+  goal: 132,
 } as const
 
 function buildRows(): readonly string[] {
@@ -99,18 +104,25 @@ function buildRows(): readonly string[] {
   fillSolid(grid, FAIR_COLS.leftWall, FAIR_COLS.leftWall, 0, ROWS - 1)
   fillSolid(grid, FAIR_COLS.rightWall, FAIR_COLS.rightWall, 0, ROWS - 1)
 
+  // A solid ceiling along the map top over parts (a), (b) and (c) (cols 0..80): above it the map is
+  // open sky, so without it a jump from an Echo step rises past the map top and flies over the door
+  // stack or the wall. Part (d)'s top stays open, because its Echo jumps need the full apex.
+  fillSolid(grid, 0, 80, 0, 0)
+
   // ---- (a) timed door: upper ledge, door in its column, one-way drop to the switch
   fillSolid(grid, FAIR_COLS.ledgeFirst, FAIR_COLS.ledgeLast, LEDGE_ROW, LEDGE_ROW)
-  // Solid from the map top down to the doorway: the only free spot in the door's column is the door
-  // itself, and the 112 px stack above the ledge is taller than a sprint jump.
-  fillSolid(grid, FAIR_COLS.doorA, FAIR_COLS.doorA, 0, LEDGE_WALK_ROW - 3)
+  // Solid from the ceiling down to the doorway: the only free spot in the door's column is the door
+  // itself, and the 96 px stack above the ledge (112 to the ceiling's underside at 16) is taller than
+  // a sprint jump's 85 px apex.
+  fillSolid(grid, FAIR_COLS.doorA, FAIR_COLS.doorA, 1, LEDGE_WALK_ROW - 3)
   put(grid, FAIR_COLS.spawn, LEDGE_WALK_ROW, 'S')
   put(grid, FAIR_COLS.checkpointA, LEDGE_WALK_ROW, 'C')
   put(grid, FAIR_COLS.doorA, LEDGE_WALK_ROW, 'K')
   fillSolid(grid, FAIR_COLS.lowerFirst, FAIR_COLS.lowerLast, LOWER_ROW, LOWER_ROW)
   put(grid, FAIR_COLS.switchA, LOWER_ROW - 1, 's')
 
-  // ---- (b) moving wall: floor row 9, the wall's track (the run of M) in the row above it
+  // ---- (b) moving wall: floor row 9, the wall's track (the run of M) in the row above it; the wall
+  // is 8 tiles tall (rows 1..8) and reaches the ceiling at row 0
   fillSolid(grid, FAIR_COLS.ledgeLast, 56, FLOOR_ROW, FLOOR_ROW)
   put(grid, FAIR_COLS.checkpointB, WALK_ROW, 'C')
   for (let col = FAIR_COLS.wallFirst; col <= FAIR_COLS.wallLast; col++) put(grid, col, WALK_ROW, 'M')
@@ -121,7 +133,8 @@ function buildRows(): readonly string[] {
   fillSolid(grid, FAIR_COLS.shutterC, FAIR_COLS.shutterC, 0, WALK_ROW - 3)
   put(grid, FAIR_COLS.shutterC, WALK_ROW, 'T')
 
-  // ---- (d) Echo limit: two 12-tile gaps, each wider than a sprint jump and crossed with one Echo
+  // ---- (d) Echo limit: two 13-tile gaps, each wider than a full-meter sprint jump (with body
+  // overhang and the 6 coyote frames) and crossed with one Echo
   fillSolid(grid, 80, FAIR_COLS.gapOneFirst - 1, FLOOR_ROW, FLOOR_ROW)
   put(grid, FAIR_COLS.checkpointD, WALK_ROW, 'C')
   fillSolid(grid, FAIR_COLS.gapOneLast + 1, FAIR_COLS.gapTwoFirst - 1, FLOOR_ROW, FLOOR_ROW)

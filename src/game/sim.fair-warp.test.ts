@@ -4,7 +4,7 @@ import { PLAYER_W } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { FAIR_COLS, LEVEL_ROWS } from '../levels/test/test-fair-warp.level.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
-import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
+import { createSim, RESTART_GRACE_F, stepSim, type SimInput, type SimState } from './sim.ts'
 import { pistonBox } from './props.ts'
 import { placeEcho } from '../echo/echo.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen } from './timed-door.ts'
@@ -108,6 +108,12 @@ class Runner {
 
 function newRoom(): SimState {
   return createSim(MAP, undefined, RULES)
+}
+
+/** Tick still until the room restarts; fails if it takes longer than the grace plus a frame. */
+function untilRestart(r: Runner, label = 'restart'): void {
+  for (let i = 0; i <= RESTART_GRACE_F + 2 && r.sim.roomRestarts === 0; i++) r.tick(STILL)
+  expect(r.sim.roomRestarts, `${label} within the ${RESTART_GRACE_F}-frame grace`).toBeGreaterThan(0)
 }
 
 // ---- the scripted clear of each part, from the part's checkpoint.
@@ -330,9 +336,10 @@ describe('part (a) timed door: more time on the door, the 3-second rule kept', (
     // frame the door is still open, so only the missing Echo can refuse a late warp.
     r.until(STILL, () => sim.field.echoes.length === 0 || sim.field.echoes[0].life <= 1)
     expect(timedDoorOpen(doorA(sim), sim.frames)).toBe(true)
-    r.tick(STILL)
-    // The room restarts on the frame the Echo expires, with both Echoes back.
-    expect(sim.roomRestarts).toBe(1)
+    const expiry = sim.frames + 1
+    untilRestart(r, 'door-stays-open restart')
+    // The room restarts within the grace after the Echo expires, with both Echoes back.
+    expect(sim.frames - expiry).toBeLessThanOrEqual(RESTART_GRACE_F + 1)
     expect(sim.echoesLeft).toBe(2)
   })
 })
@@ -540,11 +547,12 @@ describe('part (d) Echo limit: the automatic restart fires when the supply is sp
     r.until(STILL, () => sim.field.echoes.length === 0)
     r.wasteEchoHere()
     expect(sim.echoesLeft).toBe(0)
-    // Wait until the last Echo is about to expire, then jump: the expiry lands mid-air.
-    r.until(STILL, () => sim.field.echoes.length === 0 || sim.field.echoes[0].life <= 18)
+    // Jump just before the last Echo expires: the expiry lands early in the jump, and the grace
+    // runs out while Pip is still mid-air.
+    r.until(STILL, () => sim.field.echoes.length === 0 || sim.field.echoes[0].life <= 10)
     r.tick({ ...STILL, jump: true, jumpPressed: true })
     let midAir = false
-    for (let i = 0; i < 40 && sim.roomRestarts === 0; i++) {
+    for (let i = 0; i < RESTART_GRACE_F + 20 && sim.roomRestarts === 0; i++) {
       r.tick({ ...STILL, jump: sim.player.vy < 0 })
       if (sim.roomRestarts > 0) midAir = !sim.player.grounded
     }
@@ -612,8 +620,11 @@ describe('the automatic restart: every order of using up the Echoes, and every p
     expect(sim.warpRefused).toBe(false)
     expect(sim.field.echoes.length).toBe(0)
     // The warp consumed the last Echo and its arrival is on the near side (inside the track, left
-    // of the wall): no way on, so the room restarts on the warp frame itself.
-    expect(sim.roomRestarts).toBe(1)
+    // of the wall): no way on, so the room restarts within the grace after the warp frame.
+    const warpFrame = sim.frames
+    expect(sim.roomRestarts).toBe(0)
+    untilRestart(r, 'near-side warp restart')
+    expect(sim.frames - warpFrame).toBeLessThanOrEqual(RESTART_GRACE_F + 1)
     expect(sim.echoesLeft).toBe(2)
     expect(sim.respawn.x).toBe(FAIR_COLS.checkpointB * 16)
   })
@@ -741,10 +752,10 @@ describe('the automatic restart: every order of using up the Echoes, and every p
     r.wasteEchoHere()
     r.until(STILL, () => sim.field.echoes.length === 0)
     r.wasteEchoHere()
-    r.until(STILL, () => sim.field.echoes.length === 0 || sim.field.echoes[0].life <= 18)
+    r.until(STILL, () => sim.field.echoes.length === 0 || sim.field.echoes[0].life <= 10)
     r.tick({ ...STILL, jump: true, jumpPressed: true })
     let firedMidAir = false
-    for (let i = 0; i < 40 && sim.roomRestarts === 0; i++) {
+    for (let i = 0; i < RESTART_GRACE_F + 20 && sim.roomRestarts === 0; i++) {
       r.tick({ ...STILL, jump: sim.player.vy < 0 })
       if (sim.roomRestarts > 0) firedMidAir = !sim.player.grounded
     }

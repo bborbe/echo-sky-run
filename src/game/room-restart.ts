@@ -225,13 +225,23 @@ export function exitIndexFor(regions: RoomRegions, sim: RestartView): number {
   return regions.exits.length - 1
 }
 
-/** Frames to carry Pip's leading edge to `targetX` from rest, holding right (accelerating at 0.09375). */
-function framesToReach(x: number, targetX: number): number {
-  const d = targetX - (x + PLAYER_W)
+/**
+ * Frames to carry Pip's leading edge to `targetX` from his current speed `vx`, holding right and
+ * sprinting (the most optimistic case: ACCEL 0.09375 up to SPRINT_MAX 3.0, never slower than his
+ * current rightward speed). A conservative upper bound: the check never calls a finish impossible
+ * because it assumed Pip slower than he can be.
+ */
+function framesToReach(x: number, vx: number, targetX: number): number {
+  let d = targetX - (x + PLAYER_W)
   if (d <= 0) return 0
-  // ACCEL 0.09375 reaches RUN_MAX 2.25 in 24 f, covering ~27 px.
-  if (d <= 27) return Math.ceil(Math.sqrt((2 * d) / 0.09375))
-  return 24 + Math.ceil((d - 27) / 2.25)
+  let v = Math.max(0, vx)
+  let t = 0
+  while (d > 0 && t < 240) {
+    v = Math.min(v + 0.09375, SPRINT_MAX)
+    d -= v
+    t += 1
+  }
+  return t
 }
 
 /**
@@ -286,27 +296,28 @@ export function canFinishWithoutEcho(regions: RoomRegions, sim: RestartView, exi
   } else {
     return true
   }
-  // A moving wall taller than the jump: on its exit side, the wall pushes Pip toward the exit.
+  // A moving wall taller than the jump: inside its track, on its exit side (the wall pushes Pip
+  // toward the exit), or on top of it (he can walk off toward the exit).
   for (const wall of sim.walls) {
     if (wall.h <= jumpEnvelope().apexPx) continue
     const wallRight = wall.maxX + wall.w
-    // Only inside the track, on the wall's exit side: right of the track the static region already
-    // covers him, and left of it the wall still blocks him.
-    if (exit.x >= wallRight && p.x >= wall.x + wall.w - 0.5 && p.x < wallRight) return true
+    if (exit.x < wallRight) continue
+    if (p.x >= wall.x + wall.w - 0.5 && p.x < wallRight) return true
+    if (feet <= wall.y + 0.5 && p.x + PLAYER_W > wall.x && p.x < wallRight) return true
   }
   // A switch-started door: overlapping Pip (a shut door never holds him), or open and reachable
-  // before it shuts from the door's own side of the room.
+  // before it shuts from the door's own side of the room — from his current speed, sprinting.
   for (const door of sim.timedDoors) {
     if (door.switched !== true) continue
     if (exit.x <= door.x) continue
     const body = { x: p.x, y: p.y, w: PLAYER_W, h: p.h }
     if (overlaps(body, door)) return true
+    if (p.x >= door.x + door.w) continue
     const doorBottom = door.y + door.h
-    if (p.x + PLAYER_W > door.x) continue
     if (feet > doorBottom + 1) continue
     if (!timedDoorOpen(door, sim.frames)) continue
     const fallFrames = p.grounded ? 0 : Math.sqrt((2 * Math.max(0, doorBottom - feet)) / G_FALL)
-    if (sim.frames + fallFrames + framesToReach(p.x, door.x) <= door.openUntil) return true
+    if (sim.frames + fallFrames + framesToReach(p.x, p.vx, door.x) <= door.openUntil) return true
   }
   return false
 }

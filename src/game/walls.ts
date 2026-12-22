@@ -12,9 +12,10 @@
 import { TILE } from '../physics/constants.ts'
 import { MOVING_WALL, tileAt, type TileMap } from '../physics/tilemap.ts'
 
-/** The wall is one tile wide and six tiles tall (96 px): taller than a held sprint jump's 85 px apex. */
+/** The wall is one tile wide and eight tiles tall (128 px): from the floor it reaches a map-top
+ * ceiling, so neither a jump from a higher ledge nor one from an Echo step clears it. */
 export const MOVING_WALL_W = 16
-export const MOVING_WALL_H = 96
+export const MOVING_WALL_H = 128
 /** One sweep right → left → right: 5 s, so the wall moves about 1.3 px/f over a ten-tile track. */
 export const MOVING_WALL_PERIOD_F = 300
 
