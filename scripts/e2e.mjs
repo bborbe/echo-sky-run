@@ -16,6 +16,11 @@ import { level12FastRouteInputs } from '../src/levels/level1-2.route.ts'
 import { holdsLimit, MENU_FRAME_LIMIT, PLAY_FRAME_LIMIT } from '../src/game/frame-budget.ts'
 import { timesKey } from '../src/levels/revisions.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
+import { countWayChimes, holdsWayChimeRule, WAY_CHIME_RULE } from './way-chime.mjs'
+import {
+  holdsOtherReasonsRule, holdsSupplySignRule, holdsVaultSignRule, holdsWallSignRule, OTHER_REASONS_RULE, pressBesideWall,
+  pressForOtherReasons, pressTwiceInTheVault, pressWithoutSupply, SUPPLY_SIGN_RULE, VAULT_SIGN_RULE, WALL_SIGN_RULE,
+} from './wall-sign.mjs'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
 const SHOT_PATH = process.env.SHOT_PATH || '/tmp/echo-sky-run-1-1.png'
@@ -199,7 +204,7 @@ try {
   }))
   check(title.menu?.screen === 'tiles', 'the game lands on the tile view', JSON.stringify(title.menu))
   check(
-    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-B', '2-S']),
+    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-B', '2-S']),
     'the tile view lists the shipped levels',
     JSON.stringify(title.menu?.items),
   )
@@ -1282,8 +1287,8 @@ try {
   })
   check(
     firstLoad.screen === 'tiles' &&
-      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-B', '2-S']) &&
-      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true]),
+      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-B', '2-S']) &&
+      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true, true]),
     'a save holding only 1-1 renders 1-1 open and its successors locked on first load',
     JSON.stringify(firstLoad),
   )
@@ -1361,8 +1366,8 @@ try {
   )
   check(
     unlockView.screen === 'tiles' &&
-      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-B', '2-S']) &&
-      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true]),
+      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-B', '2-S']) &&
+      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true, true]),
     'the tile view shows 1-2 unlocked immediately, with no reload',
     JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
   )
@@ -2846,6 +2851,26 @@ try {
   check((await audioState()).state === 'running', 'showing the tab again resumes the AudioContext')
   await keepTrace()
 
+  // Each world's own track: the harbour room starts World 2's and never World 1's, and 1-1 the other way round.
+  for (const [level, track] of [['test-harbour', 'world-2'], ['1-1', 'world-1']]) {
+    const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
+    heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
+    heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
+    await heard.goto(`${URL}?level=${level}&audiolog=1`, { waitUntil: 'load' })
+    await heard.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+    await heard.keyboard.press('ArrowUp')
+    const runs = await heard
+      .waitForFunction(() => window.__echoSkyRun.audio().musicTime > 1, null, { timeout: 15000 })
+      .then(() => true, () => false)
+    const sound = await heard.evaluate(() => window.__echoSkyRun.audio())
+    check(
+      runs && sound.tracksStarted.length > 0 && sound.tracksStarted.every((started) => started === track),
+      `${level} plays ${track} and no other track`,
+      JSON.stringify({ tracks: sound.tracksStarted, musicTime: sound.musicTime, music: sound.levels.music }),
+    )
+    await heard.close()
+  }
+
   // The volumes survive a reload: read back through the engine and the drawn rows. The reload lands
   // on the title, so the way to the sliders is START, pause, SETTINGS.
   await page.reload({ waitUntil: 'load' })
@@ -3358,6 +3383,27 @@ try {
     JSON.stringify(sections12),
   )
 
+  // ---- level 2-1, driven deterministically ------------------------------------------------
+  // World 2's first level on its own scripted route: three slow Echoes, and a sprinting one past the buoys.
+  await page.goto(`${URL}?level=2-1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const run21 = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    let echoesPlaced = 0
+    let previousEchoes = game.state().echoes
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.echoes > previousEchoes) echoesPlaced += 1
+      previousEchoes = next.echoes
+      if (next.goalReached) return { won: true, frames: i + 1, echoesPlaced, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(run21.won && run21.echoesPlaced === 4, 'level 2-1 is cleared on four Echoes', JSON.stringify(run21))
+
   // ---- the Echo refusal cue: a grounded press says why, a mid-air press still places -------
   // The operator reported "press c does not work on the current position" on the old 1-2. The rule is right
   // (the Echo box sits inside the floor tile), so the cue must read as a refusal and name the fix.
@@ -3520,24 +3566,33 @@ try {
   )
 
   // ---- the real C key in the air still places, and raises no cue ----------------------------
-  await page.goto(`${URL}?level=test-old-1-2`, { waitUntil: 'load' })
+  // Pip stands where an Echo has room at every height of the jump: it is wider than he is, and further right a
+  // wall refuses it over part of the way up and down.
+  await page.goto(`${URL}?level=test-old-1-2&x=56&y=242`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.state().grounded, null, { timeout: 10000 })
-  // Walk clear of the left wall (the Echo box is wider than Pip and would clip it at any height),
-  // then jump and press C in the air.
-  await page.keyboard.down('ArrowRight')
-  await page.waitForFunction(() => window.__echoSkyRun.state().x >= 40, null, { timeout: 5000 })
-  await page.keyboard.up('ArrowRight')
-  await page.keyboard.down('Space')
-  await page.waitForFunction(() => !window.__echoSkyRun.state().grounded, null, { timeout: 5000 })
-  // Rise clear of the floor: a press taken while the feet are still in the floor tile is refused
-  // for the same grounded reason this check separates from.
-  await page.evaluate(async () => {
-    for (let i = 0; i < 12; i++) await new Promise((r) => requestAnimationFrame(r))
+  // Where Pip was when the key arrived. On a slow machine he can have landed by then, and that press proves
+  // nothing about the air, so he jumps again. A press that arrives in the air counts, whatever came of it.
+  await page.evaluate(() => {
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyC') window.__airborneAtC = !window.__echoSkyRun.state().grounded
+    }, true)
   })
-  const midAirBefore = await page.evaluate(() => ({ airborne: !window.__echoSkyRun.state().grounded }))
-  await page.keyboard.up('Space')
-  await page.keyboard.press('KeyC')
+  let midAirBefore = { airborne: false }
+  for (let jump = 0; jump < 5 && !midAirBefore.airborne; jump++) {
+    // The bubble of a press that came too late has to be gone before the next one is judged.
+    await page.waitForFunction(() => window.__echoSkyRun.state().grounded && window.__echoSkyRun.refusalCue()?.active !== true, null, { timeout: 10000 })
+    await page.keyboard.down('Space')
+    // Rise clear of the floor: a press taken while the feet are still in the floor tile is refused
+    // for the same grounded reason this check separates from.
+    // A machine so slow that it never sees Pip up there gets another jump.
+    const rising = await page.waitForFunction(() => window.__echoSkyRun.state().y < 230, null, { timeout: 2000 }).then(
+      () => true,
+      () => false,
+    )
+    if (rising) await page.keyboard.press('KeyC')
+    await page.keyboard.up('Space')
+    midAirBefore = await page.evaluate(() => ({ airborne: window.__airborneAtC === true }))
+  }
   const realPlaced = await page.evaluate(async () => {
     const api = window.__echoSkyRun
     const deadline = performance.now() + 5000
@@ -3556,6 +3611,16 @@ try {
     'a real C key in the air places an Echo and raises no refusal cue',
     JSON.stringify({ ...midAirBefore, ...realPlaced }),
   )
+
+  // ---- the real C key in the air beside a wall, which refuses the Echo --------------------------
+  const besideWall = await pressBesideWall(page, URL)
+  check(holdsWallSignRule(besideWall), WALL_SIGN_RULE, JSON.stringify(besideWall))
+  const otherReasons = await pressForOtherReasons(page, URL)
+  check(holdsOtherReasonsRule(otherReasons), OTHER_REASONS_RULE, JSON.stringify(otherReasons))
+  const vaultSign = await pressTwiceInTheVault(page, URL)
+  check(holdsVaultSignRule(vaultSign), VAULT_SIGN_RULE, JSON.stringify(vaultSign))
+  const supplySign = await pressWithoutSupply(page, URL)
+  check(holdsSupplySignRule(supplySign), SUPPLY_SIGN_RULE, JSON.stringify(supplySign))
 
   // ---- the windmill ride, on the old 1-3, driven deterministically ----------------------------
   // No shipped level has a windmill Pip must board and ride up. The old 1-3's route rises and then rides: the mill wall is twice a jump, and the windmill's treads are
@@ -3712,6 +3777,9 @@ try {
     "on 1-3 the lure's timer ring is drawn and halves as the Echo ages 120 of its 240 frames",
     JSON.stringify({ full: ringNew.ring, half: ringOld.ring }),
   )
+
+  const wayChimes = await countWayChimes(page, URL)
+  check(holdsWayChimeRule(wayChimes), WAY_CHIME_RULE, JSON.stringify(wayChimes))
 
   // Flicker, running: over the square, the ground's top row moves only with the camera, step by step.
   const runFlicker = async (query, row, fromCol, toCol) => {
@@ -4062,6 +4130,35 @@ try {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   const afterEnding = await page.evaluate(() => window.__echoSkyRun.screen())
   check(afterEnding === 'tiles', 'the ending returns to the map', JSON.stringify(afterEnding))
+
+  // ---- the Baron opens World 2 --------------------------------------------------------------------
+  // One save up to him: 2-1 is shut before the fight and open after it, also after a reload. Then an older save
+  // in which he is already beaten but 2-1 was never unlocked.
+  const TO_BARON = { version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B'], baronDefeated: false }
+  const openLevels = async (save) => {
+    if (save !== null) await page.evaluate((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), save)
+    await page.goto(URL, { waitUntil: 'load' })
+    await page.waitForFunction(() => window.__echoSkyRun?.menu() != null, null, { timeout: 15000 })
+    const menu = await page.evaluate(() => window.__echoSkyRun.menu())
+    return menu.items.filter((_, i) => !menu.locked[i])
+  }
+  const savedBefore = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
+  const beforeBaron = await openLevels(TO_BARON)
+  check(!beforeBaron.includes('2-1') && beforeBaron.includes('1-B'), 'World 2 is shut before the Baron falls', JSON.stringify(beforeBaron))
+  await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(async () => {
+    window.__echoSkyRun.hideControls()
+    window.__echoSkyRun.reset()
+    window.__echoSkyRun.winBoss()
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  })
+  const afterBaron = await openLevels(null)
+  check(afterBaron.includes('2-1'), 'beating the Baron opens 2-1, and a reload keeps it', JSON.stringify(afterBaron))
+  const oldWinner = await openLevels({ ...TO_BARON, baronDefeated: true })
+  check(oldWinner.includes('2-1'), 'a save in which the Baron is already beaten finds 2-1 open', JSON.stringify(oldWinner))
+  // The checks after this one go on with the save they had.
+  await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
 
   // ---- the old 1-4's no-fail decoy rehearsal: the deck over the lead-in Chaser-Bot ---------------
   // The rehearsal the removed cage used to carry, restored in a new form: the bot is on the OPEN

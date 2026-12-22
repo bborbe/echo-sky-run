@@ -8,7 +8,7 @@
 // to a weeded foot. A dock one tile thick is boards and girder alone, with open water under it.
 
 import type { CargoSpec } from '../../game/cargo.ts'
-import type { ArtKit, CargoCrate, HarbourDecor, HarbourKit } from '../../levels/art-kit.ts'
+import type { ArtKit, Basin, CargoCrate, HarbourDecor, HarbourKit, Shallows, TileRegion } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
 import { ONEWAY, QUESTION, isOneWay, isRigging, isSolid, parseLevel, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { hash, Pen as KitPen, type KitGrid } from './kit-grid.ts'
@@ -107,18 +107,19 @@ function strapInk(u: number, y: number): HarbourInk {
   return (u === 3 || u === 4) && (v === 2 || v === 3) ? (u === 3 && v === 2 ? 'rivetLit' : 'rivet') : 'girder'
 }
 
-function crateAt(cargo: readonly CargoCrate[], col: number, row: number): CargoCrate | undefined {
-  return cargo.find((r) => col >= r.fromCol && col <= r.toCol && row >= r.fromRow && row <= r.toRow)
-}
+/** Whether a solid cell is drawn as something else than dock: a crate, a ship's side, a sea or basin floor. */
+type Taken = (col: number, row: number) => boolean
 
 /** One solid cell of dock: every pixel by its depth below the surface of its own column. */
-function drawDockCell(pen: Pen, map: TileMap, col: number, row: number, cargo: readonly CargoCrate[]): void {
+function drawDockCell(pen: Pen, map: TileMap, col: number, row: number, taken: Taken): void {
   const dock = (c: number, r: number): boolean => {
     // A wall goes on above the top row without end (`tileAt`); a dock is drawn with its surface there.
     if (r < 0) return false
     // Past the map's sides the dock runs on, instead of ending in a cliff.
     const inside = Math.max(0, Math.min(map.cols - 1, c))
-    return isSolid(tileAt(map, inside, r)) && crateAt(cargo, inside, r) === undefined
+    const ch = tileAt(map, inside, r)
+    // A `?` block is solid but no dock: it stands on the boards, and hangs clear of what is under it.
+    return isSolid(ch) && ch !== QUESTION && !taken(inside, r)
   }
   const surface = (c: number): number => {
     let top = row
@@ -179,8 +180,12 @@ const FINISHES: Readonly<Record<CargoCrate['finish'], Finish>> = {
   navy: { face: 'girder', lit: 'girderLit', dark: 'girderDark' },
 }
 
-/** One great crate: a framed box of boards with a cross brace, brass at its corners. */
-function drawCrate(pen: Pen, r: CargoCrate): void {
+/**
+ * One great crate: a framed box of boards with a cross brace, brass at its corners. A corner is cut only
+ * where the crate really ends in open air (`solid` answers by tile): against a dock or another crate a cut
+ * corner would be a hole with sky in it.
+ */
+function drawCrate(pen: Pen, r: CargoCrate, solid: (col: number, row: number) => boolean): void {
   const { face, lit, dark } = FINISHES[r.finish]
   const x0 = r.fromCol * TILE
   const y0 = r.fromRow * TILE
@@ -191,7 +196,13 @@ function drawCrate(pen: Pen, r: CargoCrate): void {
       const side = Math.min(u, w - 1 - u)
       const end = Math.min(v, h - 1 - v)
       const rim = Math.min(side, end)
-      if (side + end === 0) continue
+      if (side + end === 0) {
+        const right = u > 0
+        const low = v > 0
+        const beside = solid(right ? r.toCol + 1 : r.fromCol - 1, low ? r.toRow : r.fromRow)
+        const beyond = solid(right ? r.toCol : r.fromCol, low ? r.toRow + 1 : r.fromRow - 1)
+        if (!beside && !beyond) continue
+      }
       let ink: HarbourInk
       if (rim === 0) ink = 'outline'
       else if (side <= 5 && end <= 5 && side + end <= 8) ink = side + end === 8 ? 'outline' : side === 3 && end === 3 ? 'seam' : v < h / 2 && end <= 2 ? 'rivetLit' : 'rivet'
@@ -204,6 +215,152 @@ function drawCrate(pen: Pen, r: CargoCrate): void {
         else ink = (u - 5) % 6 === 5 ? dark : r.finish === 'timber' ? face : v < 8 ? dark : face
       }
       pen.dot(x0 + u, y0 + v, ink)
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// A ship's side, the shallows and a dry dock
+// ---------------------------------------------------------------------------------------------------
+
+const STRAKE_H = 3
+/** The plates' height and length, and the px from the deck to the pale line over her bottom paint. */
+const PLATE_H = 22
+const PLATE_W = 44
+const BOOT_TOP = 104
+const BOOT_H = 5
+/** Her portholes: how far under the deck, how far apart, and their reach. */
+const PORT = { v: 26, step: 32, from: 30, r: 6 } as const
+/** The anchor at her hawse, `#` brass, `o` its dark edge. */
+const ANCHOR: readonly string[] = [
+  '.....oooo.....',
+  '.....o##o.....',
+  '.....oooo.....',
+  '...oooooooo...',
+  '...o######o...',
+  '...oooooooo...',
+  '.....o##o.....',
+  '.....o##o.....',
+  '.....o##o.....',
+  'oo...o##o...oo',
+  'o#o..o##o..o#o',
+  'o##ooo##ooo##o',
+  '.o##########o.',
+  '..oo######oo..',
+  '....oooooo....',
+]
+const ANCHOR_AT = { u: 10, v: 46 } as const
+
+/** What stands on her plating at `u`, `v`, or null for the plates themselves. */
+function hullFitting(u: number, v: number, w: number): HarbourInk | null {
+  const mark = ANCHOR[v - ANCHOR_AT.v]?.[u - ANCHOR_AT.u]
+  if (mark === '#') return v % 3 === 0 ? 'rivetLit' : 'rivet'
+  if (mark === 'o') return 'girderDark'
+  const i = Math.round((u - PORT.from) / PORT.step)
+  const cx = PORT.from + i * PORT.step
+  if (i < 0 || cx + PORT.r > w) return null
+  const r = Math.hypot(u - cx, v - PORT.v)
+  if (r > PORT.r + 0.4) return null
+  if (r > PORT.r - 0.6) return 'girderDark'
+  if (r > PORT.r - 2.4) return v < PORT.v ? 'rivetLit' : 'rivet'
+  return u - cx < v - PORT.v ? 'crateLit' : 'rivetLit'
+}
+
+/**
+ * A ship lying alongside: her deck is the dock's own boards, under it a brass strake, riveted navy plates
+ * with lit portholes and her anchor, a pale line, and the teal of her bottom, weeded at the foot.
+ */
+function drawHull(pen: Pen, map: TileMap, r: TileRegion): void {
+  const x0 = r.fromCol * TILE
+  const y0 = r.fromRow * TILE
+  const w = (r.toCol - r.fromCol + 1) * TILE
+  const h = (r.toRow - r.fromRow + 1) * TILE
+  // Past the map's side she goes on, so she has no edge there.
+  const ends = r.toCol < map.cols - 1
+  for (let v = 0; v < h; v++) {
+    for (let u = 0; u < w; u++) {
+      const side = Math.min(u, ends ? w - 1 - u : TILE)
+      if (side + v === 0) continue
+      const row = Math.floor(v / PLATE_H)
+      const seam = (u + (row % 2) * (PLATE_W / 2)) % PLATE_W
+      const fromFoot = h - 1 - v
+      let ink: HarbourInk
+      if (side === 0 || v === 0 || fromFoot === 0) ink = 'outline'
+      else if (v < BOARDS) ink = side <= 3 ? (v === 1 ? 'rivetLit' : side === 3 ? 'seam' : 'rivet') : board(x0 + u, v)
+      else if (v < BOARDS + STRAKE_H) ink = v === BOARDS ? 'rivetLit' : v === BOARDS + 1 ? 'rivet' : 'girderDark'
+      else if (v < BOOT_TOP) {
+        const plate = v % PLATE_H
+        ink =
+          hullFitting(u, v, w) ??
+          (plate === 0 || seam === 0
+            ? 'girderDark'
+            : plate === 1 || seam === 1
+              ? 'girderLit'
+              : (seam === 4 || seam === PLATE_W - 4) && plate % 5 === 3
+                ? 'rivet'
+                : 'girder')
+      } else if (v < BOOT_TOP + BOOT_H) ink = v === BOOT_TOP + BOOT_H - 1 ? 'boardShade' : 'boardLit'
+      else {
+        const weed = 5 + Math.floor(hash(Math.floor((x0 + u) / 5), 91) * 12)
+        ink = fromFoot < weed ? 'weed' : v % PLATE_H === 0 || seam === 0 ? 'tealDark' : v % PLATE_H === 1 ? 'tealLit' : 'teal'
+      }
+      pen.dot(x0 + u, y0 + v, ink)
+    }
+  }
+}
+
+/** Sand under low water, rippled by the tide, a pebble here and there. */
+function drawShallows(pen: Pen, r: Shallows): void {
+  const y0 = r.row * TILE
+  for (let x = r.fromCol * TILE; x < (r.toCol + 1) * TILE; x++) {
+    for (let v = 0; v < TILE; v++) {
+      const wave = (v + Math.round(1.6 * Math.sin(x / 11) + Math.sin(x / 4.3))) % 5
+      const pebble = v > 2 && hash(x >> 2, (v >> 1) + 7) > 0.985
+      pen.dot(x, y0 + v, v === 0 ? 'outline' : v === 1 ? 'boardLit' : pebble ? 'sheet' : wave === 0 ? 'board' : v < 9 ? 'boardLit' : 'crateLit')
+    }
+  }
+}
+
+/** The basin's courses: how high each step of its wall is, and how long its stones are. */
+const COURSE_H = 16
+const STONE_W = 26
+
+/**
+ * The wall behind an empty basin: courses of hazy grey stone, their joints close to the stone's own tone. It
+ * must read as the far side of a hole, never as steps or a floor to walk over.
+ */
+function drawBasinWall(pen: Pen, b: Basin): void {
+  const x0 = b.fromCol * TILE
+  const w = (b.toCol - b.fromCol + 1) * TILE
+  const y0 = b.rimRow * TILE
+  const h = (b.floorRow - b.rimRow) * TILE
+  for (let v = 0; v < h; v++) {
+    const course = Math.floor(v / COURSE_H)
+    const lv = v % COURSE_H
+    for (let u = 0; u < w; u++) {
+      const stone = Math.floor((u + (course % 2) * 13) / STONE_W)
+      const joint = (u + (course % 2) * 13) % STONE_W === 0
+      const tone = hash(stone, course + 31)
+      const ink: DecorInk = lv === 0 || joint ? 'rockShade' : lv === 1 && tone > 0.4 ? 'navyPale' : tone < 0.16 ? 'navyHaze' : 'rock'
+      pen.dot(x0 + u, y0 + v, ink)
+    }
+  }
+  // The sluice that emptied the dock, still dripping.
+  const pipe = x0 + Math.round(w * 0.42)
+  pen.rect(pipe, y0 + 34, 14, 14, 'iron')
+  pen.rect(pipe + 2, y0 + 36, 10, 10, 'pileShade')
+  pen.rect(pipe, y0 + 34, 14, 2, 'ironLit')
+  for (let v = 46; v < h; v++) pen.rect(pipe + 5 + Math.floor(hash(v >> 2, 3) * 2), y0 + v, 3, 1, v % 5 === 0 ? 'foam' : 'water')
+}
+
+/** The basin's floor: wet flagstones, a dark edge on top like every floor, and what the tide left in the hollows. */
+function drawBasinFloor(pen: Pen, b: Basin): void {
+  const y0 = b.floorRow * TILE
+  for (let x = b.fromCol * TILE; x < (b.toCol + 1) * TILE; x++) {
+    for (let v = 0; v < TILE; v++) {
+      const flag = Math.floor(x / 24)
+      const pool = hash(flag, 77) > 0.55 && v < 4 && x % 24 > 3 && x % 24 < 21
+      pen.dot(x, y0 + v, v === 0 ? 'outline' : pool ? (v === 1 ? 'tealLit' : 'teal') : x % 24 === 0 || v === 9 ? 'seam' : v === 1 ? 'boardLit' : hash(flag, v > 9 ? 5 : 3) > 0.5 ? 'board' : 'boardShade')
     }
   }
 }
@@ -388,17 +545,17 @@ const PILE_W = 8
 const PILE_GAP = 44
 
 /** Round piles in pairs with a cross brace, their feet in the water and a ring of foam at each. */
-function drawPiles(pen: Pen, map: TileMap, x0: number, top: number, w: number): void {
+function drawPiles(pen: Pen, map: TileMap, x0: number, top: number, w: number, drop: number): void {
   const n = Math.max(1, Math.round((w - PILE_W) / PILE_GAP))
   const step = (w - PILE_W - 6) / n
-  const water = top + PILE_WATERLINE
+  const water = top + drop
   const bottom = map.rows * TILE
   for (let i = 0; i < n; i++) {
     const from = Math.round(x0 + 3 + i * step + PILE_W)
     const to = Math.round(x0 + 3 + (i + 1) * step)
     for (let x = from; x < to; x++) {
       const u = (x - from) / (to - from)
-      const y = top + 2 + Math.round((i % 2 === 0 ? u : 1 - u) * (PILE_WATERLINE - 7))
+      const y = top + 2 + Math.round((i % 2 === 0 ? u : 1 - u) * (Math.min(drop, 48) - 7))
       pen.rect(x, y, 1, 2, 'pile')
       pen.dot(x, y + 2, 'pileShade')
     }
@@ -423,15 +580,53 @@ function drawPiles(pen: Pen, map: TileMap, x0: number, top: number, w: number): 
   }
 }
 
+/** A mast with her sail furled on its yard, a pennant, and shrouds down to both sides. */
+function drawMast(pen: Pen, x: number, floor: number, h: number): void {
+  for (const side of [-1, 1]) {
+    for (let j = 0; j <= h - 10; j++) pen.dot(x + side * Math.round((j / (h - 10)) * 24) + (side < 0 ? 0 : 3), floor - h + 10 + j, 'hempShade')
+  }
+  pen.rect(x, floor - h, 1, h, 'pileLit')
+  pen.rect(x + 1, floor - h, 2, h, 'pile')
+  pen.rect(x + 3, floor - h, 1, h, 'pileShade')
+  pen.rect(x, floor - h - 2, 4, 2, 'gilt')
+  const yard = floor - Math.round(h * 0.72)
+  pen.rect(x - 22, yard, 48, 2, 'pileShade')
+  for (let u = -21; u < 25; u++) {
+    const belly = 3 + Math.round(1.4 * Math.abs(Math.sin(u / 5)))
+    pen.rect(x + u, yard + 2, 1, belly, (u + 21) % 9 === 0 ? 'hempShade' : 'canvas')
+    pen.dot(x + u, yard + 1 + belly, 'canvasShade')
+  }
+  for (let v = 0; v < 7; v++) pen.rect(x + 4, floor - h + v, 15 - 2 * Math.abs(v - 3) - (v === 3 ? 4 : 0), 1, 'flagCoral')
+}
+
+/** A boarded cabin with a row of lit panes, under a turquoise roof with a brass horn. */
+function drawWheelhouse(pen: Pen, x: number, floor: number, w: number, h: number): void {
+  pen.rect(x, floor - h, w, h, 'canvas')
+  for (let u = 5; u < w; u += 6) pen.rect(x + u, floor - h, 1, h, 'canvasShade')
+  pen.rect(x, floor - 5, w, 5, 'wood')
+  pen.rect(x, floor - 5, w, 1, 'woodLit')
+  pen.rect(x - 3, floor - h - 4, w + 6, 4, 'roof')
+  pen.rect(x - 3, floor - h - 4, w + 6, 1, 'roofLit')
+  for (let u = 4; u + 9 <= w; u += 13) {
+    pen.rect(x + u, floor - h + 5, 9, 9, 'giltShade')
+    pen.rect(x + u + 1, floor - h + 6, 7, 7, 'pane')
+    pen.rect(x + u + 2, floor - h + 7, 2, 3, 'flagWhite')
+  }
+  pen.rect(x + w - 8, floor - h - 9, 2, 5, 'gilt')
+  pen.rect(x + w - 10, floor - h - 11, 6, 3, 'giltLit')
+}
+
 function drawDecor(pen: Pen, map: TileMap, d: HarbourDecor): void {
   const x = Math.round(d.col * TILE)
-  if (d.kind === 'piles') return drawPiles(pen, map, x, (d.row + 1) * TILE, Math.round(d.tiles * TILE))
+  if (d.kind === 'piles') return drawPiles(pen, map, x, (d.row + 1) * TILE, Math.round(d.tiles * TILE), d.drop ?? PILE_WATERLINE)
   if (d.kind === 'hoist') return drawHoist(pen, x, d.row * TILE, Math.round(d.tiles * TILE))
   const floor = d.floorRow * TILE
   if (d.kind === 'rope') drawRope(pen, x, floor)
   else if (d.kind === 'flags') drawFlags(pen, x, floor, Math.round(d.tiles * TILE), d.height)
   else if (d.kind === 'lamp') drawLamp(pen, x, floor, d.height)
   else if (d.kind === 'flagpole') drawPole(pen, x, floor, d.height)
+  else if (d.kind === 'mast') drawMast(pen, x, floor, d.height)
+  else if (d.kind === 'wheelhouse') drawWheelhouse(pen, x, floor, Math.round(d.tiles * TILE), d.height)
   else {
     if (d.tiles !== undefined) {
       const to = x + Math.round(d.tiles * TILE)
@@ -449,6 +644,15 @@ function drawDecor(pen: Pen, map: TileMap, d: HarbourDecor): void {
 export function harbourGrid(map: TileMap, kit: HarbourKit): KitGrid {
   const pen: Pen = new KitPen(map.cols * TILE, map.rows * TILE, INDEX)
   const cargo = kit.cargo ?? []
+  const hulls = kit.hulls ?? []
+  const regions: readonly TileRegion[] = [
+    ...cargo,
+    ...hulls,
+    ...(kit.shallows ?? []).map((s) => ({ fromCol: s.fromCol, toCol: s.toCol, fromRow: s.row, toRow: s.row })),
+    ...(kit.basins ?? []).map((b) => ({ fromCol: b.fromCol, toCol: b.toCol, fromRow: b.floorRow, toRow: b.floorRow })),
+  ]
+  const taken: Taken = (col, row) => regions.some((r) => col >= r.fromCol && col <= r.toCol && row >= r.fromRow && row <= r.toRow)
+  for (const b of kit.basins ?? []) drawBasinWall(pen, b)
   for (const d of kit.decor ?? []) drawDecor(pen, map, d)
   for (let row = 0; row < map.rows; row++) {
     for (let col = 0; col < map.cols; col++) {
@@ -456,10 +660,13 @@ export function harbourGrid(map: TileMap, kit: HarbourKit): KitGrid {
       if (ch === QUESTION) continue
       if (isOneWay(ch)) drawPallet(pen, map, col, row)
       else if (isRigging(ch)) drawRigging(pen, map, col, row)
-      else if (isSolid(ch) && crateAt(cargo, col, row) === undefined) drawDockCell(pen, map, col, row, cargo)
+      else if (isSolid(ch) && !taken(col, row)) drawDockCell(pen, map, col, row, taken)
     }
   }
-  for (const r of cargo) drawCrate(pen, r)
+  for (const r of hulls) drawHull(pen, map, r)
+  for (const s of kit.shallows ?? []) drawShallows(pen, s)
+  for (const b of kit.basins ?? []) drawBasinFloor(pen, b)
+  for (const r of cargo) drawCrate(pen, r, (col, row) => isSolid(tileAt(map, col, row)))
   return pen.grid
 }
 
@@ -515,11 +722,70 @@ export function cargoGrid(spec: CargoSpec): KitGrid {
     for (let i = 0; i < crates; i++) {
       const fromRow = Math.round((spec.rows * i) / crates)
       const toRow = Math.round((spec.rows * (i + 1)) / crates) - 1
-      drawCrate(box, { fromCol: 0, toCol: spec.cols - 1, fromRow, toRow, finish: spec.finish ?? 'timber' })
+      drawCrate(box, { fromCol: 0, toCol: spec.cols - 1, fromRow, toRow, finish: spec.finish ?? 'timber' }, (col, row) => col >= 0 && col < spec.cols && row >= 0 && row < spec.rows)
     }
   }
   pen.grid.data.set(box.grid.data, SLING_H * w)
   return pen.grid
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The bell buoy
+// ---------------------------------------------------------------------------------------------------
+
+/** The buoy's box: its foot is the waterline, and its lamp the top row. */
+export const BUOY_W = 21
+export const BUOY_H = 36
+/** The pane of its lamp, inside the box: it lights up once the buoy has rung. */
+export const BUOY_LAMP = { x: 9, y: 2, w: 3, h: 4 } as const
+const BUOY_KEYS: Readonly<Record<string, DecorInk>> = {
+  g: 'gilt',
+  G: 'giltLit',
+  s: 'giltShade',
+  i: 'iron',
+  I: 'ironLit',
+  c: 'flagCoral',
+  w: 'flagWhite',
+  k: 'canvasShade',
+}
+
+/** A coral drum with a white band, an iron cage on it, and the brass bell hanging in the cage under a lamp. */
+export function buoyMask(): readonly string[] {
+  const rows = Array.from({ length: BUOY_H }, () => Array.from({ length: BUOY_W }, () => CLEAR))
+  const mid = (BUOY_W - 1) / 2
+  const rect = (x: number, y: number, w: number, h: number, ch: string): void => {
+    for (let v = y; v < y + h; v++) for (let u = x; u < x + w; u++) rows[v][u] = ch
+  }
+  // The lamp.
+  rect(mid - 1, 0, 3, 1, 'G')
+  rect(mid - 2, 1, 5, 6, 'g')
+  rect(BUOY_LAMP.x, BUOY_LAMP.y, BUOY_LAMP.w, BUOY_LAMP.h, 'k')
+  // The cage: two legs that spread, and two hoops.
+  for (let v = 7; v < 26; v++) {
+    const reach = 3 + Math.round(((v - 7) / 18) * 5)
+    rows[v][mid - reach] = 'I'
+    rows[v][mid - reach + 1] = 'i'
+    rows[v][mid + reach] = 'i'
+    rows[v][mid + reach - 1] = 'I'
+  }
+  rect(mid - 4, 8, 9, 1, 'i')
+  // The bell.
+  for (let v = 0; v < 9; v++) {
+    const half = v < 2 ? 1 : v < 6 ? 2 : v < 8 ? 3 : 4
+    for (let u = -half; u <= half; u++) rows[11 + v][mid + u] = u === -half ? 'G' : u === half ? 's' : 'g'
+  }
+  rect(mid, 20, 1, 2, 's')
+  rect(mid - 8, 25, 17, 1, 'I')
+  // The drum, round at its shoulders.
+  for (let v = 26; v < BUOY_H; v++) {
+    const inset = v === 26 ? 1 : 0
+    for (let u = inset; u < BUOY_W - inset; u++) rows[v][u] = v === 29 || v === 30 || v === 31 ? (u > BUOY_W - 5 ? 'k' : 'w') : 'c'
+  }
+  return rows.map((row) => row.join(''))
+}
+
+export function buoyColour(ch: string): string {
+  return HARBOUR_PAINT[BUOY_KEYS[ch]]
 }
 
 // ---------------------------------------------------------------------------------------------------

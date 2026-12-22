@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { artKitFor, type ArtKitName } from '../levels/art-kit.ts'
 import { skyFor } from './art/palette.ts'
-import { Background, KIT_SCENES, paintedSpan } from './background.ts'
+import { BG_SCALE, Background, KIT_SCENES, paintedSpan, preloadScenery } from './background.ts'
 import { HARBOUR_LAYERS, HARBOUR_SUN, paintHarbourLight } from './harbour-scene.ts'
-import { MEADOW_LAYERS, SUN, paintMorning } from './meadow-scene.ts'
+import { MEADOW_LAYERS, SUN, VALLEY, paintMorning } from './meadow-scene.ts'
 import { PRISM_LAYERS, paintPrismLight } from './prism-scene.ts'
 
 /** A canvas that accepts every call and paints nothing: only which layers are asked to paint matters. */
@@ -43,6 +43,20 @@ describe('each art kit gets its own background scene', () => {
     expect(KIT_SCENES['prism-hollow'].sun).toBeUndefined()
     expect(KIT_SCENES['brasswater-harbour']).toMatchObject({ sun: HARBOUR_SUN, light: paintHarbourLight })
     for (const { layers, lightOver } of Object.values(KIT_SCENES)) expect(layers.map((l) => l.name)).toContain(lightOver)
+  })
+})
+
+describe('the valley under a chasm level', () => {
+  it('is painted once, when the first such level comes up', () => {
+    const canvases: HTMLCanvasElement[] = []
+    vi.stubGlobal('document', { createElement: () => canvases[canvases.push(blankCanvas()) - 1] })
+    const valleys = () => canvases.filter((c) => c.width === VALLEY.width * BG_SCALE && c.height === VALLEY.height * BG_SCALE).length
+    const background = new Background(blankCanvas())
+    preloadScenery('windmill-meadows')
+    for (const id of ['1-1', '1-4']) background.setSky(skyFor(id), artKitFor(id))
+    expect(valleys()).toBe(0)
+    for (const id of ['1-S', '1-1', '1-B', '1-S']) background.setSky(skyFor(id), artKitFor(id))
+    expect(valleys()).toBe(1)
   })
 })
 

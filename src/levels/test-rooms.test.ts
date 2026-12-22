@@ -113,8 +113,8 @@ describe('the test rooms', () => {
   })
 
   it('gives no other room the momentum flag', () => {
-    // The Hook-Gull only locks on to a MOVING Echo, and the cargo rooms are about riding one.
-    const riding = ['test-momentum-echo', 'test-hook-gull', 'test-cargo', 'test-riding', 'test-rising', 'test-harbour-joined']
+    // The Hook-Gull only locks on to a MOVING Echo; the cargo rooms and level 2-1 are about riding one.
+    const riding = ['test-momentum-echo', 'test-hook-gull', 'test-cargo', 'test-riding', 'test-rising', 'test-2-1', 'test-harbour-joined']
     for (const room of TEST_ROOMS) {
       if (riding.includes(room.id)) continue
       expect(room.echoMomentum).toBeUndefined()
@@ -138,6 +138,36 @@ describe('the test rooms', () => {
     expect(cells.split('S').length - 1).toBe(1)
     expect(cells.split('F').length - 1).toBe(1)
     expect(cells.split('R').length - 1).toBe(22)
+  })
+
+  it('resolves the fair-warp room from its debug id: four checkpoints in x order, warp and the Echo limit', () => {
+    const room = findTestRoom('test-fair-warp')
+    expect(room).toBeDefined()
+    const resolution = resolveLevel('test-fair-warp')
+    expect(resolution.kind).toBe('test')
+    if (resolution.kind === 'unknown') throw new Error('test-fair-warp did not resolve')
+    expect(resolution.id).toBe('test-fair-warp')
+    expect(resolution.rows).toEqual(room?.rows)
+    expect(room?.warp).toBe(true)
+    expect(room?.echoLimit).toBe(2)
+    const rows = room?.rows ?? []
+    // One spawn, one goal, and one checkpoint per part, in increasing x so the checkpoint order is
+    // the play order (the sim sorts checkpoints by x).
+    const cells = rows.join('')
+    expect(cells.split('S').length - 1).toBe(1)
+    expect(cells.split('F').length - 1).toBe(1)
+    const checkpointCols: number[] = []
+    rows.forEach((row, r) => {
+      for (let c = 0; c < row.length; c++) if (row[c] === 'C') checkpointCols.push(c)
+      void r
+    })
+    expect(checkpointCols).toHaveLength(4)
+    expect([...checkpointCols].sort((a, b) => a - b)).toEqual(checkpointCols)
+    // Every edge column is closed full height.
+    for (const row of rows) {
+      expect(row.startsWith('#')).toBe(true)
+      expect(row.endsWith('#')).toBe(true)
+    }
   })
 
   it('resolves the Echo gym from its debug id, so `?level=test-echo-gym` loads that room', () => {

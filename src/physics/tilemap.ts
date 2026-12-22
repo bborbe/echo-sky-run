@@ -135,6 +135,17 @@ export const TIMED_DOOR_PHASE_TILES: readonly (readonly [string, number])[] = [
   [TIMED_DOOR_PHASE_2, TIMED_DOOR_PERIOD_F / 2],
   [TIMED_DOOR_PHASE_3, (TIMED_DOOR_PERIOD_F * 3) / 4],
 ]
+/**
+ * A switch-started timed door's bottom tile, feet-anchored like a timed door: the same 16×48 box,
+ * but it stays shut until its nearest Echo switch is touched by Pip, then opens for
+ * `SWITCH_TIMED_DOOR_OPEN_F` frames (`src/game/timed-door.ts`). `K` is unused by every other tile.
+ */
+export const SWITCH_TIMED_DOOR = 'K'
+/**
+ * A moving wall's track: a run of these cells in one row is a horizontal track the wall sweeps
+ * along (`src/game/walls.ts`). `j` is unused by every other tile.
+ */
+export const MOVING_WALL = 'j'
 
 export interface TileMap {
   readonly cols: number
@@ -375,6 +386,14 @@ export function findTimedDoorSpawns(map: TileMap): { x: number; y: number; phase
     }
   }
   return spawns
+}
+
+/** Where the level's switch-started timed doors stand — the same feet-anchored 3-tile box as `T`. */
+export function findSwitchTimedDoorSpawns(map: TileMap): { x: number; y: number }[] {
+  return findTiles(map, SWITCH_TIMED_DOOR).map((cell) => ({
+    x: cell.x,
+    y: cell.y + TILE - DOOR_TILES_H * TILE,
+  }))
 }
 
 /** Where the level's Relic Coins sit. One tile square, so the cell's top-left is the coin. */

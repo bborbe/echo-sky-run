@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { artKitFor, type HarbourKit, type MeadowKit } from '../../levels/art-kit.ts'
+import type { CargoSpec } from '../../game/cargo.ts'
+import { artKitFor, type HarbourDecor, type HarbourKit, type MeadowKit } from '../../levels/art-kit.ts'
 import { LEVEL_META, LEVEL_ROWS } from '../../levels/test/test-harbour.level.ts'
 import { LEVEL_ROWS as RIGGING_ROWS } from '../../levels/test/test-rigging.level.ts'
 import { TILE } from '../../physics/constants.ts'
@@ -7,8 +8,8 @@ import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { VIEW_H } from '../camera.ts'
 import { HARBOUR_LAYERS, WATER_LAYERS, paintHarbourLight } from '../harbour-scene.ts'
 import { HAZE_TOP } from '../parallax.ts'
-import { kitGrid } from '../world.ts'
-import { FLAG_FRAMES, flagColour, flagMask, harbourColours, harbourGrid, isHarbour, isHarbourDecorIndex } from './harbour.ts'
+import { kitGrid, laneAt } from '../world.ts'
+import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, SLING_H, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, isHarbour, isHarbourDecorIndex } from './harbour.ts'
 import type { KitGrid } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
 import {
@@ -184,6 +185,162 @@ describe('the docks are drawn exactly where they are solid', () => {
         for (let col = r.fromCol; col <= r.toCol; col++) expect(tileAt(MAP, col, row), `crate at ${col},${row}`).toBe('#')
       }
     }
+  })
+})
+
+const BARE: HarbourKit = { name: 'brasswater-harbour' }
+/** One tile of a grid, as one string, for comparing two tiles pixel by pixel. */
+const cell = (grid: KitGrid, col: number, row: number): string =>
+  Array.from({ length: TILE }, (_, y) => grid.data.slice((row * TILE + y) * grid.w + col * TILE, (row * TILE + y) * grid.w + (col + 1) * TILE).join()).join('|')
+/** The see-through pixels inside a rectangle of tiles. */
+function holes(grid: KitGrid, fromCol: number, fromRow: number, toCol: number, toRow: number): string[] {
+  const found: string[] = []
+  for (let y = fromRow * TILE; y < (toRow + 1) * TILE; y++) {
+    for (let x = fromCol * TILE; x < (toCol + 1) * TILE; x++) if (at(grid, x, y) === 0) found.push(`${x},${y}`)
+  }
+  return found
+}
+
+describe('a ? block is not part of the dock', () => {
+  it('leaves the dock under one its boards and its girder', () => {
+    const open = harbourGrid(parseLevel(['.....', '.....', '#####']), BARE)
+    const under = harbourGrid(parseLevel(['.....', '..?..', '#####']), BARE)
+    for (let col = 0; col < 5; col++) expect(cell(under, col, 2), `dock at ${col}`).toBe(cell(open, col, 2))
+  })
+
+  it('leaves a dock over one its own foot, and a dock beside one its own end', () => {
+    const over = harbourGrid(parseLevel(['...', '###', '.?.', '...']), BARE)
+    const free = harbourGrid(parseLevel(['...', '###', '...', '...']), BARE)
+    expect(cell(over, 1, 1)).toBe(cell(free, 1, 1))
+    const beside = harbourGrid(parseLevel(['....', '##?.']), BARE)
+    const alone = harbourGrid(parseLevel(['....', '##..']), BARE)
+    expect(cell(beside, 1, 1)).toBe(cell(alone, 1, 1))
+  })
+})
+
+describe('crates close up against what they stand on and beside', () => {
+  const crate = (fromCol: number, toCol: number, fromRow: number, toRow: number) => ({ fromCol, toCol, fromRow, toRow, finish: 'timber' }) as const
+  const rows = ['......', '.####.', '.####.', '######']
+
+  it('leaves no hole of sky between two crates, nor between a crate and the dock', () => {
+    const grid = harbourGrid(parseLevel(rows), { ...BARE, cargo: [crate(1, 2, 1, 2), crate(3, 4, 1, 2)] })
+    // Only the stack's two outer corners are cut.
+    expect(holes(grid, 1, 1, 4, 2)).toEqual([`${TILE},${TILE}`, `${5 * TILE - 1},${TILE}`])
+  })
+
+  it('cuts all four corners of a crate that hangs free', () => {
+    const grid = harbourGrid(parseLevel(['....', '.##.', '.##.', '....']), { ...BARE, cargo: [crate(1, 2, 1, 2)] })
+    expect(holes(grid, 1, 1, 2, 2)).toHaveLength(4)
+  })
+
+  it('stacks a tall piece of moving cargo without a hole at the joint', () => {
+    const spec: CargoSpec = { col: 0, row: 0, cols: 2, rows: 4, look: 'container', path: { axis: 'y', tiles: 2, speed: 1, holdF: 0 } }
+    const grid = cargoGrid(spec)
+    const inside: number[] = []
+    for (let y = SLING_H; y < grid.h; y++) for (let x = 0; x < grid.w; x++) if (at(grid, x, y) === 0) inside.push(y - SLING_H)
+    expect([...new Set(inside)]).toEqual([0, 4 * TILE - 1])
+  })
+})
+
+describe('the kit\'s other pieces', () => {
+  it('caps a pallet with brass at its two ends only', () => {
+    const grid = harbourGrid(parseLevel(['.....', '.===.']), BARE)
+    const brass = COLOURS.indexOf(HARBOUR_TERRAIN.rivetLit)
+    const row = Array.from({ length: grid.w }, (_, x) => at(grid, x, TILE + 1))
+    expect(row.flatMap((v, x) => (v === brass ? [x] : []))).toEqual([17, 18, 19, 60, 61, 62])
+  })
+
+  it('paints every kind of decoration it can be given', () => {
+    const sky = parseLevel(['..........', '..........', '..........', '..........', '..........', '##########', '..........', '..........'])
+    const pieces: readonly HarbourDecor[] = [
+      { kind: 'rope', col: 2, floorRow: 5 },
+      { kind: 'bollard', col: 2, floorRow: 5 },
+      { kind: 'bollard', col: 2, floorRow: 5, tiles: 3 },
+      { kind: 'flags', col: 1, floorRow: 5, tiles: 5, height: 40 },
+      { kind: 'flagpole', col: 4, floorRow: 5, height: 40 },
+      { kind: 'lamp', col: 4, floorRow: 5, height: 34 },
+      { kind: 'hoist', col: 2, row: 4, tiles: 4 },
+      { kind: 'piles', col: 1, row: 5, tiles: 6 },
+      { kind: 'mast', col: 4, floorRow: 5, height: 60 },
+      { kind: 'wheelhouse', col: 4, floorRow: 5, tiles: 2, height: 26 },
+    ]
+    const bare = harbourGrid(sky, BARE)
+    for (const piece of pieces) {
+      const grid = harbourGrid(sky, { ...BARE, decor: [piece] })
+      let added = 0
+      for (let i = 0; i < grid.data.length; i++) {
+        if (grid.data[i] === bare.data[i]) continue
+        added++
+        expect(isHarbourDecorIndex(grid.data[i]), piece.kind).toBe(true)
+      }
+      expect(added, piece.kind).toBeGreaterThan(40)
+    }
+  })
+})
+
+describe('a ship, the shallows and a dry dock are drawn on exactly the ground they are', () => {
+  const pier = parseLevel([
+    '............',
+    '#...#......#',
+    '#...#......#',
+    '#...########',
+    '#####......#',
+    '............',
+  ])
+  const parts: HarbourKit = {
+    ...BARE,
+    hulls: [{ fromCol: 11, toCol: 11, fromRow: 1, toRow: 4 }],
+    shallows: [{ fromCol: 5, toCol: 10, row: 3 }],
+    basins: [{ fromCol: 1, toCol: 3, rimRow: 2, floorRow: 4 }],
+  }
+  const grid = harbourGrid(pier, parts)
+
+  it('fills every solid cell with solid paint, and paints none outside one', () => {
+    for (let y = 0; y < grid.h; y++) {
+      for (let x = 0; x < grid.w; x++) {
+        const solid = isSolid(tileAt(pier, Math.floor(x / TILE), Math.floor(y / TILE)))
+        const v = at(grid, x, y)
+        if (!solid) expect(v === 0 || isHarbourDecorIndex(v), `dock at ${x},${y}`).toBe(true)
+        else if (v === 0) expect([x % TILE, y % TILE].every((c) => c === 0 || c === TILE - 1), `hole at ${x},${y}`).toBe(true)
+        else expect(isHarbourDecorIndex(v), `decoration at ${x},${y}`).toBe(false)
+      }
+    }
+  })
+
+  it('edges each of them in a dark line on top, like every floor', () => {
+    for (const [col, row] of [[11, 1], [7, 3], [2, 4]]) {
+      for (let x = 1; x < TILE; x++) expect(luminance(COLOURS[at(grid, col * TILE + x, row * TILE)]), `${col},${row}`).toBeLessThan(0.09)
+    }
+  })
+
+  it('looks like none of the docks: each has its own floor', () => {
+    const plain = harbourGrid(pier, BARE)
+    for (const [col, row] of [[11, 3], [7, 3], [2, 4]]) expect(cell(grid, col, row)).not.toBe(cell(plain, col, row))
+  })
+
+  it('paints the wall behind the empty dock in the open cells only, from its rim down', () => {
+    const painted = (col: number, row: number): boolean => at(grid, col * TILE + 8, row * TILE + 8) !== 0
+    expect([painted(2, 1), painted(2, 2), painted(2, 3)]).toEqual([false, true, true])
+  })
+})
+
+describe('the bell buoy', () => {
+  it('is drawn in scenery colours alone, its lamp inside its box', () => {
+    const mask = buoyMask()
+    expect(mask).toHaveLength(BUOY_H)
+    for (const line of mask) expect(line).toHaveLength(BUOY_W)
+    const scenery = new Set<string>(Object.values(HARBOUR_PAINT))
+    for (const ch of new Set(mask.join('').replaceAll(CLEAR, ''))) expect(scenery.has(buoyColour(ch)), ch).toBe(true)
+    for (let v = 0; v < BUOY_LAMP.h; v++) expect(mask[BUOY_LAMP.y + v].slice(BUOY_LAMP.x, BUOY_LAMP.x + BUOY_LAMP.w)).toBe('kkk')
+  })
+})
+
+describe('the ride board', () => {
+  it('sends both riders off together and only the fast one across', () => {
+    for (const frame of [0, 30, 40]) expect([laneAt(frame, 0.4), laneAt(frame, 1)]).toEqual([0, 0])
+    for (let f = 41; f < 120; f++) expect(laneAt(f, 0.4)).toBeLessThan(laneAt(f, 1))
+    expect([laneAt(150, 0.4), laneAt(150, 1)]).toEqual([0.4, 1])
+    expect(laneAt(200, 1), 'it starts over').toBe(0)
   })
 })
 

@@ -31,7 +31,15 @@ import {
   renderEndingMusic,
   renderMusic,
   renderPasses,
+  renderLoopPasses,
+  renderWorld2Music,
   scoreVoices,
+  WORLD2_BARS,
+  WORLD2_EIGHTHS_PER_BAR,
+  WORLD2_HARMONY,
+  WORLD2_LOOP_SECONDS,
+  WORLD2_MELODY,
+  world2ScoreVoices,
 } from './score.ts'
 import { peak, rms } from './synth.ts'
 
@@ -189,14 +197,74 @@ describe('world 3 music', () => {
     expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-3'))).toEqual(['world-3'])
     expect(findTestRoom('test-prism-hollow')?.music).toBe('world-3')
     for (const room of TEST_ROOMS) {
-      expect(musicTrackFor(room.id, room.music), room.id).toBe(['test-prism-hollow', 'test-warp-well'].includes(room.id) ? 'world-3' : 'world-1')
+      expect(musicTrackFor(room.id, room.music) === 'world-3', room.id).toBe(['test-prism-hollow', 'test-warp-well'].includes(room.id))
     }
     expect(musicTrackFor('1-B')).toBe('boss')
     expect(musicTrackFor('')).toBe('world-1')
     for (const level of LEVEL_CATALOGUE) {
       if (level.id === '1-B') continue
-      expect(level.music, level.id).toBeUndefined()
-      expect(musicTrackFor(level.id, level.music), level.id).toBe('world-1')
+      expect(musicTrackFor(level.id, level.music), level.id).not.toBe('world-3')
     }
+  })
+})
+
+describe('world 2 music', () => {
+  it('is a 32-bar 6/8 loop, and the melody and harmony fill every bar exactly', () => {
+    expect(WORLD2_BARS).toBeGreaterThanOrEqual(16)
+    expect(WORLD2_EIGHTHS_PER_BAR).toBe(6)
+    expect(WORLD2_MELODY).toHaveLength(WORLD2_BARS)
+    for (const [i, bar] of WORLD2_MELODY.entries()) {
+      expect(bar.reduce((sum, [, len]) => sum + len, 0), `bar ${i + 1}`).toBe(WORLD2_EIGHTHS_PER_BAR)
+    }
+    expect(WORLD2_HARMONY).toHaveLength(WORLD2_BARS)
+    expect(WORLD2_LOOP_SECONDS).toBe(40)
+    expect(Number.isInteger(WORLD2_LOOP_SECONDS * RATE)).toBe(true)
+  })
+
+  it('wraps seamlessly, and the check catches a hard cut', () => {
+    const loop = Math.round(WORLD2_LOOP_SECONDS * RATE)
+    const passes = (n: number) => renderLoopPasses(world2ScoreVoices(), WORLD2_LOOP_SECONDS, RATE, n)
+    const second = passes(2).subarray(loop, loop * 2)
+    const scale = MUSIC_PEAK / peak(second)
+    const worst = (played: ArrayLike<number>, gain: number): number => {
+      let max = 0
+      for (let i = 0; i < loop; i++) max = Math.max(max, Math.abs(played[i] * gain - second[i] * scale))
+      return max
+    }
+    // The loop the game plays is the steady-state second pass, sample for sample; a pass that lost its tail is not.
+    expect(worst(renderWorld2Music(RATE), 1)).toBeLessThanOrEqual(1e-6)
+    expect(worst(passes(1).subarray(0, loop), scale)).toBeGreaterThan(0.002)
+  })
+
+  it('plays in every bar: no bar of the loop falls below RMS 0.05', () => {
+    const music = renderWorld2Music(RATE)
+    const perBar = music.length / WORLD2_BARS
+    for (let bar = 0; bar < WORLD2_BARS; bar++) {
+      expect(rms(music, Math.round(bar * perBar), Math.round((bar + 1) * perBar)), `bar ${bar + 1}`).toBeGreaterThanOrEqual(0.05)
+    }
+  })
+
+  it('is scaled to its headroom peak, one loop long, and is not world 1', () => {
+    const music = renderWorld2Music(RATE)
+    expect(music).toHaveLength(Math.round(WORLD2_LOOP_SECONDS * RATE))
+    expect(peak(music)).toBeCloseTo(MUSIC_PEAK, 5)
+    const world = renderMusic(RATE)
+    expect(music.length).not.toBe(world.length)
+    const notes = (v: readonly { freq: number }[]): string => v.map((x) => Math.round(x.freq)).join(',')
+    expect(notes(world2ScoreVoices())).not.toBe(notes(scoreVoices()))
+  })
+
+  it('is asked for by every level and room drawn as the harbour, and by nothing else', () => {
+    expect(MUSIC_TRACKS).toContain('world-2')
+    const all = [...LEVEL_CATALOGUE, ...TEST_ROOMS]
+    // The set piece and World 2's boss are drawn without the kit and keep the loop they play today.
+    for (const it of all) expect(it.music === 'world-2', it.id).toBe(it.artKit?.name === 'brasswater-harbour')
+    // Named one by one, so that no level or room can end up on a boss's or the ending's track either.
+    const byKit: Readonly<Record<string, string>> = { 'brasswater-harbour': 'world-2', 'prism-hollow': 'world-3' }
+    for (const it of all) {
+      expect(musicTrackFor(it.id, it.music), it.id).toBe(it.id === '1-B' ? 'boss' : (byKit[it.artKit?.name ?? ''] ?? 'world-1'))
+    }
+    expect(all.filter((it) => it.music === 'world-2').map((it) => it.id)).toContain('test-harbour')
+    expect(musicTrackFor('test-harbour', findTestRoom('test-harbour')?.music)).toBe('world-2')
   })
 })

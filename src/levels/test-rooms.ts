@@ -38,6 +38,7 @@
  * `test-rising` is the rising container's: a slow Echo passes under it just as it lifts clear.
  * `test-harbour-joined` is where nets and cargo meet: deck to net, net to deck, a lift beside a net and an
  * Echo ride to a net.
+ * `test-2-1` is level 2-1's layout, plain: the pier, the dry dock, the first open water and the long ride.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
 import type { MusicTrack } from '../audio/score.ts'
