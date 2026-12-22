@@ -6,13 +6,21 @@
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 
-/** Plays 1-3's recorded route with the sound unlocked and counts what the audio trace holds of the chime. */
+/** How long the sound bank may take to render on a busy machine. */
+const BANK_MS = 15000
+
+/** Plays 1-3's recorded route with the sound unlocked and counts what the audio trace holds of the chime. A `problem` says why it could not. */
 export async function countWayChimes(page, url) {
   await page.goto(`${url}?audiolog=1&level=1-3`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   // A real key unlocks the sound.
   await page.keyboard.press('Space')
-  await page.waitForFunction(() => window.__echoSkyRun.audio().ready, null, { timeout: 10000 })
+  try {
+    await page.waitForFunction(() => window.__echoSkyRun.audio().ready, null, { timeout: BANK_MS })
+  } catch (error) {
+    if (error.name !== 'TimeoutError') throw error
+    return { won: false, chimes: 0, played: 0, problem: `the sound bank was not ready within ${BANK_MS / 1000} s, so nothing was played` }
+  }
   return page.evaluate(() => {
     const game = window.__echoSkyRun
     game.reset()

@@ -527,6 +527,17 @@ describe('Rooftop Ruse', () => {
       expect(rings).toEqual([])
     })
 
+    it('does not take the bot of the glasshouse for the guard once that one is gone', () => {
+      // A stomped guard stays gone after a death, and from the flag on the square he can walk back to the glass.
+      const sim = standing(30, GLASSHOUSE.roofRow)
+      sim.enemies.enemies = [caged(sim)]
+      const { shown, rings } = listen(sim, [...idle(60), ...jump(14), ...idle(120)])
+      expect(sim.field.echoes, 'the Echo is there').toHaveLength(1)
+      expect(Math.abs(middle(caged(sim)) - 30), 'and the bot under it').toBeLessThan(1)
+      expect(rings).toEqual([])
+      expect(shown).not.toContain(true)
+    })
+
     it('rings once for the whole escape, and never in a level without a guarded way', () => {
       for (const way of [WAY, undefined]) {
         const sim = createSim(MAP)
