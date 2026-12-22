@@ -2953,6 +2953,20 @@ try {
     JSON.stringify(mapLines),
   )
 
+  // A save with ONE coin counted on a listed level: the node fills its first slot and leaves the
+  // other two hollow — `◆◇◇`, not the `◇◇◇` an empty save draws.
+  const ONE_COIN_SAVE = { ...MAP_SAVE, relics: { '1-1': 1 } }
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), ONE_COIN_SAVE)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
+  const oneCoinLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(
+    oneCoinLines.includes('1-1 ◆◇◇ · 42.3 s') && !oneCoinLines.includes('1-1 ◇◇◇'),
+    'a saved count of one draws 1-1 as ◆◇◇ on the map',
+    JSON.stringify(oneCoinLines),
+  )
+
   // A save that has found 1-3's secret exit and collected more coins: the node grows its marker and
   // the header moves. Two fixtures, so a renderer that ignored the save could not pass both.
   const SECRET_SAVE = {
@@ -3075,6 +3089,58 @@ try {
   check(
     (await page.evaluate(() => window.__echoSkyRun.screen())) === 'level',
     'confirming the unlocked 1-S node starts the secret level from the map',
+  )
+
+  // ---- Relic Coins: a coin collected in 4-1 is counted in the save after the finish ----------
+  // 4-1 hides its three coins on the low ride line the no-sprint casual route rides, so the
+  // autopilot plays the level the way the toolkit's casual route does: no sprint, the Echo placed
+  // at col 38. The coins reach the save only through the shell's completion write, so reading
+  // them back off the real key after the flag proves the run-to-save handoff.
+  await page.evaluate(() => localStorage.removeItem('echo-sky-run.v1'))
+  await page.goto(`${URL}?level=4-1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const relicRun = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const ECHO_XS = [38 * 16]
+    let placement = 0
+    let echoUsed = false
+    let coins = 0
+    for (let i = 0; i < 4000; i++) {
+      const echoAt = placement < ECHO_XS.length ? ECHO_XS[placement] : null
+      const d = game.autopilot(echoAt, echoUsed)
+      if (d.echoReason === 'spot' && echoAt !== null) {
+        placement += 1
+        echoUsed = placement >= ECHO_XS.length
+      } else {
+        echoUsed = d.echoUsed
+      }
+      const next = game.step({
+        left: d.left,
+        right: d.right,
+        jump: d.jump,
+        jumpPressed: d.jumpPressed,
+        sprint: false,
+        echoPressed: d.echoPressed,
+      })
+      coins = next.relics
+      if (next.goalReached) return { won: true, frames: i + 1, coins, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, coins, x: next.x }
+    }
+    return { won: false, timedOut: true, coins }
+  })
+  check(relicRun.won, 'level 4-1 is cleared in the browser', JSON.stringify(relicRun))
+  check(relicRun.coins >= 1, 'the 4-1 run collects at least one Relic Coin', JSON.stringify(relicRun))
+  // The tally records the run from the frame loop, so give it a frame to see goalReached.
+  await page.waitForTimeout(200)
+  const relicStored = await page.evaluate(() => {
+    const raw = localStorage.getItem('echo-sky-run.v1')
+    return raw ? JSON.parse(raw) : null
+  })
+  check(
+    relicStored?.relics?.['4-1'] === relicRun.coins,
+    'the coins collected in 4-1 are written to save.relics after the finish',
+    JSON.stringify({ coins: relicRun.coins, relics: relicStored?.relics }),
   )
 
   // ---- level 1-2, driven deterministically ------------------------------------------------
