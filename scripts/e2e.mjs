@@ -17,6 +17,9 @@ import { holdsLimit, MENU_FRAME_LIMIT, PLAY_FRAME_LIMIT } from '../src/game/fram
 import { timesKey } from '../src/levels/revisions.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
 import { countWayChimes, holdsWayChimeRule, WAY_CHIME_RULE } from './way-chime.mjs'
+import {
+  holdsOtherReasonsRule, holdsWallSignRule, OTHER_REASONS_RULE, pressBesideWall, pressForOtherReasons, WALL_SIGN_RULE,
+} from './wall-sign.mjs'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
 const SHOT_PATH = process.env.SHOT_PATH || '/tmp/echo-sky-run-1-1.png'
@@ -3557,6 +3560,12 @@ try {
     'a real C key in the air places an Echo and raises no refusal cue',
     JSON.stringify({ ...midAirBefore, ...realPlaced }),
   )
+
+  // ---- the real C key in the air beside a wall, which refuses the Echo --------------------------
+  const besideWall = await pressBesideWall(page, URL)
+  check(holdsWallSignRule(besideWall), WALL_SIGN_RULE, JSON.stringify(besideWall))
+  const otherReasons = await pressForOtherReasons(page, URL)
+  check(holdsOtherReasonsRule(otherReasons), OTHER_REASONS_RULE, JSON.stringify(otherReasons))
 
   // ---- the windmill ride, on the old 1-3, driven deterministically ----------------------------
   // No shipped level has a windmill Pip must board and ride up. The old 1-3's route rises and then rides: the mill wall is twice a jump, and the windmill's treads are
