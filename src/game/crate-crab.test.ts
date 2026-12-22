@@ -35,7 +35,7 @@ const ROOM = parseLevel([
   row([]),
   row([]),
   row([]),
-  row([[16, 'a']]),
+  row([[16, 'x']]),
   row([[8, '####'], [15, '#####']]),
   row([[1, 'S'], [22, 'F']]),
   row([[0, '#'.repeat(W)]]),
@@ -206,7 +206,7 @@ describe('Crate-Crab', () => {
     // and never stand on the Echo or drop to the floor below.
     const SHELF = parseLevel([
       '..........',
-      '....a.....',
+      '....x.....',
       '...####...',
       'S........F',
       '##########',

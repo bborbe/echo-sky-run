@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { createSim } from '../../game/sim.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { resolveLevel } from '../resolve.ts'
+import { LEVEL_ROWS as LEVEL_4_1_ROWS } from '../level4-1.level.ts'
 import { findTestRoom } from '../test-rooms.ts'
 import { LEVEL_META as CRAB_META, LEVEL_ROWS as CRAB_ROWS } from './test-crate-crab.level.ts'
 import { LEVEL_META as GULL_META, LEVEL_ROWS as GULL_ROWS } from './test-hook-gull.level.ts'
@@ -10,7 +12,7 @@ import { LEVEL_META as GULL_META, LEVEL_ROWS as GULL_ROWS } from './test-hook-gu
 // the same planting rules as the harbour showcase's.
 
 const ROOMS = [
-  { id: 'test-crate-crab', meta: CRAB_META, rows: CRAB_ROWS, enemy: 'a', momentum: false },
+  { id: 'test-crate-crab', meta: CRAB_META, rows: CRAB_ROWS, enemy: 'x', momentum: false },
   { id: 'test-hook-gull', meta: GULL_META, rows: GULL_ROWS, enemy: 'k', momentum: true },
 ] as const
 
@@ -41,6 +43,14 @@ describe('the harbour enemy test rooms', () => {
       expect('echoMomentum' in room.meta && room.meta.echoMomentum === true).toBe(room.momentum)
     })
 
+    it(`${room.id} spawns its enemies and not one Relic Coin`, () => {
+      const sim = createSim(parseLevel(room.rows))
+      const placed = room.rows.join('').split(room.enemy).length - 1
+      const kind = room.enemy === 'x' ? 'crate-crab' : 'hook-gull'
+      expect(sim.enemies.enemies.filter((e) => e.kind === kind)).toHaveLength(placed)
+      expect(sim.relicCoins.coins).toHaveLength(0)
+    })
+
     it(`${room.id}'s kit plants its cargo and decoration on solid ground`, () => {
       const map = parseLevel(room.rows)
       const kit = room.meta.artKit
@@ -68,4 +78,13 @@ describe('the harbour enemy test rooms', () => {
       }
     })
   }
+})
+
+describe('the Relic Coin’s letter', () => {
+  it('is no Crate-Crab: 4-1 keeps its three coins and has no crab', () => {
+    // The crab was `c` until the coin took that letter on master; the merge raised no conflict.
+    const sim = createSim(parseLevel(LEVEL_4_1_ROWS))
+    expect(sim.relicCoins.coins).toHaveLength(3)
+    expect(sim.enemies.enemies.filter((e) => e.kind === 'crate-crab')).toHaveLength(0)
+  })
 })

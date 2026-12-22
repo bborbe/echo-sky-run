@@ -20,7 +20,7 @@ export const GUST_WING = 'w'
 /** A Chaser-Bot spawns in this cell, standing on the cell's floor. */
 export const CHASER_BOT = 'r'
 /** A Crate-Crab spawns in this cell, standing on the cell's floor. */
-export const CRATE_CRAB = 'a'
+export const CRATE_CRAB = 'x'
 /** A Hook-Gull hovers from this cell's floor anchor, flying its own lock-and-dive path. */
 export const HOOK_GULL = 'k'
 /** A ? block: solid until hit from below, then it releases its contents. */
