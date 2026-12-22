@@ -14,7 +14,7 @@ import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, 
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { canWarp, echoLifeFor, placeEcho, warpTargetPoint } from './echo/echo.ts'
-import { applyBaronHit, baronBodyBox, baronDefeated, baronPhase } from './boss/baron.ts'
+import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
 import type { BossField } from './boss/field.ts'
 import { createSim, stepSim, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
@@ -29,6 +29,7 @@ import { buildGhostTrace, type GhostTrace } from './game/ghost.ts'
 import { challengeFromSearch, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
+import { bossViewOf } from './render/boss-view.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
 import { artKitFor } from './levels/art-kit.ts'
 import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
@@ -1452,18 +1453,10 @@ function frame(now: number): void {
   if (previewLevel === null) previewStepper.reset()
   else previewStepper.advance(elapsed, () => previewRunner.step())
 
-  // The Baron's body box comes from the arena table, so the drawn body and the weak point agree.
+  // The Baron's body box comes from the arena table, so the drawn body and the weak point agree; a
+  // boss with its own sprite list (the Ferrier) gets no single-box view.
   const bossStatus = sim.boss === null ? null : sim.boss.status()
-  const bossBox = bossStatus === null ? null : baronBodyBox(bossStatus.phase)
-  const boss =
-    bossStatus === null || bossBox === null
-      ? undefined
-      : {
-          ...bossBox,
-          phase: bossStatus.phase,
-          hit: bossStatus.invulnFrames > 0,
-          recovering: bossStatus.window === 'recovery',
-        }
+  const boss = bossViewOf(bossStatus)
 
   renderer.draw({
     level: currentLevel,

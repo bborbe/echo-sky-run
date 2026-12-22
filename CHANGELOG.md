@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## v0.23.3
 
+- fix: 2-B, the Ferrier's arena, no longer draws World 1's Clockwork Baron. `bossViewOf` (`src/render/boss-view.ts`) gives the single-box `BossView` only to a boss without its own `sprites` list, so the Ferrier draws through its own sprites alone while the Baron is unchanged.
+
 - feat: the Brasswater Harbour art kit, a second look opted into per level with `artKit` in `LEVEL_META`. It brings riveted timber docks on piles over open water, painted cargo crates, slung one-way pallets, a painted horizon (a giant moored airship, a striped lighthouse, harbour cranes, sun on the water) and dockside decoration (rope coils, bollards, cargo flags, lanterns). The room `?level=test-harbour` shows it on three screens. The meadow kit draws exactly as before.
 
 - test: the piston release sweep over a head that sinks to an Echo makes one `expect` per case instead of three per step. It checks the same steps against the same limits in about a quarter of the time; on a GitHub runner it had passed the `5000` ms limit twice.
