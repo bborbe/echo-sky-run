@@ -8,9 +8,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## v0.35.1
+## Unreleased
 
 - perf: World 2's and World 3's music renders only when a level that plays it is highlighted or started, and every sound is held in memory once instead of twice. A level whose music is still rendering is silent until it arrives.
+
+## v0.35.1
+
 - fix: a boss level ends only when the boss is beaten (1-B and 2-B): touching the goal does nothing until the last hit.
 
 ## v0.35.0
