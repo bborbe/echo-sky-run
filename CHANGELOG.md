@@ -18,6 +18,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the tools play the level 1-2 that ships, on its own scripted route: `make rate`, `make record`, `make level-check`, the level map, the tile preview and `?autopilot=1`. The imperfect player refuses 1-2, which it cannot clear. Section splits count a crossing from the left only, so a level that starts right of a bound has no empty section.
 
+## v0.23.4
+
+- feat: world 4's unfinished levels (4-1, 4-S and 4-B) are catalogued but `unlisted`, so the tile view does not offer them while they are still being tested; `?level=<id>` still opens each one.
+
+- feat: world 4's set piece and boss. `4-S` "The Stormworks" is the set piece room — a wind gap crossed by a wind-carried jump, a flooded shaft floated up, a belt carrying an Echo over a pit and a saw row crossed in its retracted half — with a scripted autopilot that clears it and per-force negative controls (wind off, water off, conveyor off each fail; walking into the blade row is hit). `4-B` "The Stormwright's Rig" is the boss arena: three phases, six hits, four attacks — `gale-sweep` (wind, 24 f), `sluice-surge` (water, 30 f), `belt-drag` (conveyor, 36 f), `saw-row` (saw-blade, 18 f) — every telegraph at or above `STORMWRIGHT_TELEGRAPH_MIN_F = 18`, mirrored in `spec/world-4-boss.md` and asserted against the engine, and a scripted autopilot clears the fight with `damageTaken: 0`. `LevelMeta` gains `setPiece` and `bossId`; `simRulesFor` attaches the Stormwright field on `bossId: 'stormwright'`; the four world 4 force tiles are drawn by placeholder painters in `src/render/world.ts`; the `stormwright-hull` art entry is registered in `src/render/art/catalogue.ts`; `tile-grid.test.ts` and `sim-rules.test.ts` derive their expectations from the catalogue; `scripts/e2e.mjs` boots the 4-B boss fight and lists `4-B` and `4-S` in the tile view.
+
 - chore: the browser job in CI installs Chromium without system packages. The runner already has every library it needs; the extra fonts came from a mirror that took seven minutes twice, which ran the job into its 15-minute limit.
 
 - fix: 2-B, the Ferrier's arena, no longer draws World 1's Clockwork Baron. `bossViewOf` (`src/render/boss-view.ts`) gives the single-box `BossView` only to a boss without its own `sprites` list, so the Ferrier draws through its own sprites alone while the Baron is unchanged.
