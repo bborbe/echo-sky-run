@@ -1,4 +1,4 @@
-import type { SimInput } from '../game/sim.ts'
+import type { SimInput, SimRules } from '../game/sim.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import {
   CHASER_BOT,
@@ -69,8 +69,9 @@ export function recordRun(
   map: TileMap,
   inputs: readonly SimInput[],
   sectionBounds: readonly number[] = [],
+  rules?: SimRules,
 ): RecordedRun {
-  const lock = replayLocked(map, inputs, sectionBounds)
+  const lock = replayLocked(map, inputs, sectionBounds, rules)
   return {
     inputs: encodeInputs(inputs),
     frames: lock.frames,
@@ -113,8 +114,8 @@ export function recordLevelRun(profile: LevelToolkitProfile): RecordedRun {
   if (!run.won || run.deaths > 0) {
     throw new Error(`level ${profile.id}: the autopilot does not clear the enemy-free map (won=${run.won}, deaths=${run.deaths})`)
   }
-  const recorded = recordRun(parseLevel(rows), inputs, profile.sectionBounds ?? [])
-  const replay = createSim(parseLevel(rows))
+  const recorded = recordRun(parseLevel(rows), inputs, profile.sectionBounds ?? [], profile.rules)
+  const replay = createSim(parseLevel(rows), undefined, profile.rules)
   for (const input of decodeInputs(recorded.inputs)) stepSim(replay, input)
   const reproduced =
     replay.goalReached &&

@@ -104,7 +104,7 @@ interface Route {
  */
 function route(profile: LevelToolkitProfile, cols: readonly number[]): Route {
   requireEchoAnswer(profile)
-  const sim = createSim(profileMap(profile))
+  const sim = createSim(profileMap(profile), undefined, profile.rules)
   const distanceAtCol: number[] = []
   let next = 0
   let cumulative = 0
