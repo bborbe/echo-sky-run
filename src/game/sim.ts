@@ -849,9 +849,14 @@ function overlapsColumnX(player: { readonly x: number }, box: Box): boolean {
  *   underside passable, so a jump goes inside the head instead of being stopped. If the push cannot
  *   move him — he is standing on the floor — he is squashed against it and `pistonPinned` marks the
  *   crush; that is the floor-level kill.
- * - **scoop** — a head rising through the feet of a standing player takes him up on it (D6). No code
- *   here does that: `rideTreads` fills every head into `platforms`, so `moveBox`'s platform stop seats
- *   him the frame the head reaches his feet — the same catch a windmill tread makes. The gym pins it.
+ * - **catch** — a head that rose past the feet of a player who is not rising lifts him onto it, as a
+ *   windmill tread does: `moveBox` sees only this frame's head, and a top already above his feet is no
+ *   surface to it. It seats a landing on a rising rod, and it completes the scoop, a head rising
+ *   through the feet of a player standing on a ledge (D6), when the head skips his exact height. A
+ *   player whose feet were already below the head — on the floor in its column, or jumping up through
+ *   it — is never caught, nor is one a head pressed down this frame. The lift goes through `moveBox`,
+ *   so a ceiling or a shut door stops it. It runs after every rod's carry, so a rider sinking on one
+ *   rod is caught by the next one rising past him.
  *
  * A player beside the rod is untouched: the body only blocks from the side once it is out (t ∈ [60,
  * 120)), and the head is a one-way top, so a walker is never trapped by a retracted rod.
@@ -860,6 +865,8 @@ function stepPistons(sim: SimState): void {
   sim.pistonPinned = false
   const props = sim.props.props
   const p = sim.player
+  const feetBefore = p.y + p.h
+  let pressed = false
   for (let i = 0; i < props.length; i++) {
     const prop = props[i]
     if (prop.kind !== 'piston') continue
@@ -885,10 +892,22 @@ function stepPistons(sim: SimState): void {
         const moved = moveBox(playerBox(p), 0, now.y - before.y, sim.map, NO_BOXES, NO_BOXES)
         p.x = moved.x
         p.y = moved.y
+        pressed = true
         // Blocked below — the floor — so the head has nowhere to push him: he is squashed, and dies.
         if (moved.hitBottom) sim.pistonPinned = true
       }
     }
+  }
+
+  if (p.vy < 0 || pressed) return
+  for (let i = 0; i < props.length; i++) {
+    const prop = props[i]
+    if (prop.kind !== 'piston') continue
+    const before = pistonBox(prop, sim.frames - 1, PISTON_BEFORE)
+    const now = pistonBox(prop, sim.frames, PISTON_NOW)
+    const feet = p.y + p.h
+    if (!overlapsColumnX(p, now) || feetBefore > before.y + EPS || feet <= now.y) continue
+    p.y = moveBox(playerBox(p), 0, now.y - feet, sim.map, NO_BOXES, sim.solidBoxes).y
   }
 }
 
@@ -906,6 +925,9 @@ function crushEnemiesUnder(sim: SimState, box: Box): void {
 
 /** Scratch probe for the ceiling test, filled in place so the step still allocates nothing. */
 const CRUSH_PROBE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
+
+/** Where Pip stood on the frame a warp succeeded — one shared scratch, read before the next call. */
+const WARP_FROM: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
 
 /**
  * True when an extending rod's body overlaps a player who is pinned under a ceiling: his centre is
@@ -1009,6 +1031,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // the normal physics step then applies to it. It reads `solidBoxes` because W4 refuses a spot a
   // piston or a closed door has moved into, and neither is in the tile map.
   // It fires on the threshold frame alone, so one hold is one warp however long the key stays down.
+  // `warpFrom` is Pip's box on a successful warp frame (the spot he warped away from), passed to the
+  // enemies below so a Mirror-Slime can leap to it; a refused warp leaves it null.
+  let warpFrom: Box | null = null
   sim.warpRefused = false
   if (sim.rules.warp === true) {
     // Threshold-crossing, not an exact frame: a dropped frame must not skip the warp, and the latch
@@ -1017,10 +1042,15 @@ export function stepSim(sim: SimState, input: SimInput): void {
     if (heldF === 0) sim.warpFired = false
     if (!sim.warpFired && heldF >= WARP_HOLD_F) {
       sim.warpFired = true
+      WARP_FROM.x = sim.player.x
+      WARP_FROM.y = sim.player.y
+      WARP_FROM.w = PLAYER_W
+      WARP_FROM.h = sim.player.h
       const arrival = consumeWarp(sim.field, map, playerBox(sim.player).h, sim.solidBoxes)
       if (arrival === null) {
         sim.warpRefused = true
       } else {
+        warpFrom = WARP_FROM
         sim.player.x = arrival.x
         sim.player.y = arrival.y
         sim.player.vx = 0
@@ -1056,8 +1086,16 @@ export function stepSim(sim: SimState, input: SimInput): void {
   mountNimbus(sim.nimbus, playerBox(sim.player), preStepVy)
 
   // Enemies move after the player, so a stomp is tested against the position he actually reached.
-  // The Echo list is passed so a Chaser-Bot can target the nearer of Pip and an Echo.
-  const events = stepEnemies(sim.enemies, playerBox(sim.player), sim.player.vy, map, echoPlatforms(sim.field))
+  // The Echo list is passed so a Chaser-Bot can target the nearer of Pip and an Echo, and `warpFrom`
+  // so a Mirror-Slime can leap to the spot a warp this frame left.
+  const events = stepEnemies(
+    sim.enemies,
+    playerBox(sim.player),
+    sim.player.vy,
+    map,
+    echoPlatforms(sim.field),
+    warpFrom,
+  )
   sim.stomped = events.stomped
 
   // A peck: the run key, while mounted, reaches 24 px forward and defeats Gear-Goombas and Gust-Wings.
@@ -1143,7 +1181,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
 
   stepNimbus(sim.nimbus)
   tickEchoes(sim.field)
-  stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field))
+  stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field), sim.enemies.enemies)
   refreshAirCharges(sim.field, playerBox(sim.player), map, sim.platforms, sim.assists.recharge)
 
   // A checkpoint claims the respawn point the first time Pip reaches it and keeps it thereafter, one
