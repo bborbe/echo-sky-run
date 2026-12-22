@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createSim } from '../game/sim.ts'
-import { LEVEL_1_1_ROWS } from '../levels/level1-1.level.ts'
+import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { animation } from './art/catalogue.ts'
 import { worldStateOf } from './preview.ts'
 import { WorldPainter, type WorldState } from './world.ts'
 
 /** The enemy-free map the recorded run was made on — enemies are not what this test is about. */
-const MAP = parseLevel(LEVEL_1_1_ROWS.map((row) => row.replace(/[gt?]/g, '.')))
+const MAP = parseLevel(OLD_LEVEL_1_1_ROWS.map((row) => row.replace(/[gt?]/g, '.')))
 
 /** The badge's screen position, mirrored from `world.ts` so the assertion names what it expects. */
 const BADGE = { x: 4, y: 4 }

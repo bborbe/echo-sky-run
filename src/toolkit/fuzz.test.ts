@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim } from '../game/sim.ts'
-import { LEVEL_1_1_ROWS } from '../levels/level1-1.level.ts'
+import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { WELL_FIXTURE, fuzzLevel, randomInput } from './fuzz.ts'
 
 describe('the fuzz check', () => {
-  it('finds no soft-lock, no overlap with a solid, and no crash on 1-1', () => {
-    const findings = fuzzLevel(LEVEL_1_1_ROWS, { rulesFor: () => ({}) })
+  it('finds no soft-lock, no overlap with a solid, and no crash on the old 1-1 sample', () => {
+    const findings = fuzzLevel(OLD_LEVEL_1_1_ROWS, { rulesFor: () => ({}) })
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 
@@ -23,8 +23,8 @@ describe('the fuzz check', () => {
     // `right - left`, so the two cancel and Pip does not accelerate sideways — two identical runs
     // must agree, or the fuzz would be exploring a non-deterministic input.
     const input = { ...randomInput(() => 0), left: true, right: true }
-    const first = createSim(parseLevel(LEVEL_1_1_ROWS))
-    const second = createSim(parseLevel(LEVEL_1_1_ROWS))
+    const first = createSim(parseLevel(OLD_LEVEL_1_1_ROWS))
+    const second = createSim(parseLevel(OLD_LEVEL_1_1_ROWS))
     for (let frame = 0; frame < 60; frame++) {
       stepSim(first, input)
       stepSim(second, input)

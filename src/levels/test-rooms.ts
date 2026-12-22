@@ -22,13 +22,16 @@
  * `test-hook-gull` also declares `echoMomentum`: the Hook-Gull only locks on to a moving Echo. Both
  * are read into the sim by `simRulesFor`.
  * `test-crate-crab` is the Crate-Crab's room: a crab on a timber quay beside an Echo-width gap.
+ * `test-glow-bat` is world 3's Glow-Bat beside the warp: a bat to watch dive safely, then a bat
+ * whose dive a warp back must wait out. It declares `warp`, like `test-warp`.
+ * `test-mirror-slime` is world 3's Mirror-Slime beside the warp: a slime to watch leap to the spot
+ * Pip warped away from, then a plate held by a slime after Pip warps off it. It declares `warp`.
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
  * `test-cargo` is the moving cargo's: a shuttle, a lift, and a hoist an Echo rides under.
  * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from
  * it to cargo, and a ship only a sprinting Echo catches.
  * `test-rising` is the rising container's: a slow Echo passes under it just as it lifts clear.
- * `test-1-1` is the candidate for the rebuilt level 1-1: the kit on a whole level, there and back.
  */
 import type { ArtKit } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'

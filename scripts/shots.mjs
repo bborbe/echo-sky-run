@@ -30,28 +30,33 @@ const SIZES = [
 const BLUR_LOGICAL_PX = 1.5
 
 /**
- * The poses: a spawn spot (pixel coordinates; Pip Small stands at y = 178 on the ground), an
+ * The poses: a spawn spot (pixel coordinates; Pip Small stands 14 px above his floor's top row), an
  * optional Echo spot, and a script run through the test seam before the shot.
  */
 const POSES = [
-  { name: '1-1', query: '?level=1-1&x=600&y=178' },
-  { name: 'gear-goomba', query: '?level=1-1&x=236&y=178' },
-  { name: 'steam-turtle', query: '?level=1-1&x=500&y=178' },
-  { name: 'shell', query: '?level=1-1&x=550&y=100', script: 'stomp' },
-  { name: 'qblock', query: '?level=1-1&x=356&y=178' },
-  { name: 'small-gap', query: '?level=1-1&x=420&y=178' },
-  { name: 'echo-gap', query: '?level=1-1&x=770&y=178' },
-  // The Echo over each parallax layer: high (sky and the far islands), middle (the hills and the
-  // gear ruin), low (the near bushes). 100 idle steps drain its timer ring to just over half.
-  { name: 'echo-far', query: '?level=1-1&x=760&y=178&echo=880,52', idle: 100 },
-  { name: 'echo-mid', query: '?level=1-1&x=760&y=178&echo=880,148', idle: 100 },
-  { name: 'echo-near', query: '?level=1-1&x=760&y=178&echo=880,174', idle: 100 },
+  // 1-1 under the mill: Pip on the valley floor beside the checkpoint, the wheel and the leap above him.
+  { name: '1-1', query: '?level=1-1&x=880&y=322' },
+  // The gallery's lip, over the pen with the first walker.
+  { name: 'gear-goomba', query: '?level=1-1&x=418&y=226' },
+  // The Steam-Turtle and its shell live in 1-2; 1-1 has neither.
+  { name: 'steam-turtle', query: '?level=1-2&x=690&y=242' },
+  { name: 'shell', query: '?level=1-2&x=738&y=170', script: 'stomp' },
+  // The burrow under the first terrace, with the block in its roof.
+  { name: 'qblock', query: '?level=1-1&x=236&y=322' },
+  { name: 'small-gap', query: '?level=test-old-1-1&x=420&y=178' },
+  // The checkpoint shelf at the pit.
+  { name: 'echo-gap', query: '?level=1-1&x=592&y=306' },
+  // The Echo over the pit at three heights: against the open sky, the hills and the near bushes. 100
+  // idle steps drain its timer ring to just over half.
+  { name: 'echo-far', query: '?level=1-1&x=592&y=306&echo=660,190', idle: 100 },
+  { name: 'echo-mid', query: '?level=1-1&x=592&y=306&echo=660,250', idle: 100 },
+  { name: 'echo-near', query: '?level=1-1&x=592&y=306&echo=660,310', idle: 100 },
   // The four screens of the loop, each over the level so the panel's contrast is judged against the
   // game it covers rather than against an empty canvas.
-  { name: 'tiles', query: '?level=1-1&x=600&y=178', screen: 'tiles' },
-  { name: 'pause', query: '?level=1-1&x=600&y=178', screen: 'pause' },
-  { name: 'settings', query: '?level=1-1&x=600&y=178', screen: 'settings' },
-  { name: 'results', query: '?level=1-1&x=600&y=178', screen: 'results' },
+  { name: 'tiles', query: '?level=1-1&x=880&y=322', screen: 'tiles' },
+  { name: 'pause', query: '?level=1-1&x=880&y=322', screen: 'pause' },
+  { name: 'settings', query: '?level=1-1&x=880&y=322', screen: 'settings' },
+  { name: 'results', query: '?level=1-1&x=880&y=322', screen: 'results' },
   // The world-1 fixture scene: one of every new sprite, measured for the readability band. Append-only
   // — a per-level preview session adds its own pose to this same list.
   { name: 'world1-new', query: '?fixture=world1-new&x=300&y=178' },
@@ -120,13 +125,14 @@ function measure(blurPx) {
   const api = window.__echoSkyRun
   const scale = H / 224
   const camX = api.cameraX()
+  const camY = api.cameraY()
   const grey = (x, y) => data[(y * W + x) * 4]
   const inside = (r, x, y) => x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1
   const rect = (e, pad) => ({
     x0: Math.max(0, Math.round((e.x - camX - pad) * scale)),
-    y0: Math.max(0, Math.round((e.y - pad) * scale)),
+    y0: Math.max(0, Math.round((e.y - camY - pad) * scale)),
     x1: Math.min(W, Math.round((e.x + e.w - camX + pad) * scale)),
-    y1: Math.min(H, Math.round((e.y + e.h + pad) * scale)),
+    y1: Math.min(H, Math.round((e.y + e.h - camY + pad) * scale)),
   })
   const results = []
   for (const e of api.elements()) {

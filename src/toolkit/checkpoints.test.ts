@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_ROWS } from '../levels/level1-1.level.ts'
+import { OLD_LEVEL_1_1_ECHO_AT_X, OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
+import { createLevel11RouteDriver, LEVEL_1_1_PROFILE } from '../levels/level1-1.route.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import type { LevelToolkitProfile } from './level.ts'
+import type { LevelToolkitProfile, ScriptedDriver } from './level.ts'
 import {
   CHECKPOINT_GAP_MAX_S,
+  checkpointGaps,
   checkpointReport,
   respawnCols,
   respawnToControlFrames,
@@ -11,8 +13,8 @@ import {
 
 const LEVEL_1_1: LevelToolkitProfile = {
   id: '1-1',
-  rows: LEVEL_1_1_ROWS,
-  echoAtX: LEVEL_1_1_ECHO_AT_X,
+  rows: OLD_LEVEL_1_1_ROWS,
+  echoAtX: OLD_LEVEL_1_1_ECHO_AT_X,
   rules: {},
 }
 
@@ -54,7 +56,7 @@ describe('the checkpoint-gap check', () => {
   })
 
   it('puts the player back in control within 18 frames of a pit death', () => {
-    const frames = respawnToControlFrames(parseLevel(LEVEL_1_1_ROWS), undefined, {})
+    const frames = respawnToControlFrames(parseLevel(OLD_LEVEL_1_1_ROWS), undefined, {})
     expect(frames).toBeLessThanOrEqual(18)
   })
 
@@ -73,6 +75,33 @@ describe('the checkpoint-gap check', () => {
 
     expect(report.applicable).toBe(false)
     expect(report.passes).toBe(false)
+  })
+
+  it('ends a scripted gap where the engine claims the flag, not where the route passes its column', () => {
+    const { gaps, applicable } = checkpointGaps(LEVEL_1_1_PROFILE, createLevel11RouteDriver)
+    expect(applicable).toBe(true)
+    expect(gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[2, 36], [36, 56], [56, 57], [57, 3]])
+    // One column apart, but the way there leads up behind the mill and back through the sails.
+    expect(gaps[2].pathPx).toBeGreaterThan(20 * 16)
+  })
+
+  it('does not split a scripted gap at a flag the run only passes below', () => {
+    const room = (flag: string): LevelToolkitProfile => ({
+      id: 'under',
+      rows: ['.'.repeat(30), `${'.'.repeat(14)}${flag}${'.'.repeat(15)}`, `${'.'.repeat(13)}###${'.'.repeat(14)}`, '.'.repeat(30), '.'.repeat(30), `.S${'.'.repeat(25)}F..`, '#'.repeat(30)],
+      echoAtX: null,
+      rules: {},
+    })
+    const right = (): ScriptedDriver => ({
+      input: () => ({ left: false, right: true, jump: false, jumpPressed: false, sprint: false, echoPressed: false }),
+      reset: () => {},
+    })
+    const cols = (flag: string): number[][] => checkpointGaps(room(flag), right).gaps.map((gap) => [gap.fromCol, gap.toCol])
+    expect(cols('f')).toEqual([[1, 27]])
+    expect(cols('C')).toEqual([[1, 14], [14, 27]])
+    // The autopilot's route reads the flags the same way.
+    expect(checkpointGaps(room('C')).gaps).toHaveLength(2)
+    expect(checkpointGaps(room('f')).gaps[0].pathPx).toBeGreaterThan(checkpointGaps(room('C')).gaps[0].pathPx)
   })
 
   it('does not count a flag at or behind the spawn column as a respawn point', () => {

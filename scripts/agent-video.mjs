@@ -12,7 +12,7 @@ import { chromium } from 'playwright'
 import { mkdirSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 
-const URL = process.env.AGENT_URL || 'http://localhost:4187/echo-sky-run/?agent=1&level=1-1&vol=0&debug=0'
+const URL = process.env.AGENT_URL || 'http://localhost:4187/echo-sky-run/?agent=1&level=test-old-1-1&vol=0&debug=0'
 const OUT = process.env.AGENT_VIDEO || 'artifacts/agent-level1-1.webm'
 const VIDEO_DIR = 'artifacts/.video-tmp'
 const MAX_MS = 60_000

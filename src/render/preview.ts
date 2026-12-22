@@ -264,6 +264,11 @@ export class PreviewCache {
     return frame
   }
 
+  /** The cached source for a level, so the renderer can read its props and height for the painted layer. */
+  sourceFor(levelId: string): PreviewSource | null {
+    return this.source(levelId)
+  }
+
   private source(levelId: string): PreviewSource | null {
     const cached = this.sources.get(levelId)
     if (cached !== undefined) return cached

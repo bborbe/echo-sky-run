@@ -27,6 +27,23 @@ function makeContext(): CanvasRenderingContext2D {
       if (property === 'createLinearGradient' || property === 'createRadialGradient') {
         return (): typeof gradient => gradient
       }
+      if (property === 'createImageData') {
+        return (w: number, h: number): { data: Uint8ClampedArray; width: number; height: number } => ({
+          data: new Uint8ClampedArray(w * h * 4),
+          width: w,
+          height: h,
+        })
+      }
+      if (property === 'putImageData' || property === 'getImageData') {
+        if (property === 'getImageData') {
+          return (_x: number, _y: number, w: number, h: number): { data: Uint8ClampedArray; width: number; height: number } => ({
+            data: new Uint8ClampedArray(w * h * 4),
+            width: w,
+            height: h,
+          })
+        }
+        return (): void => {}
+      }
       return (): void => {}
     },
     set(object, property, value) {
@@ -112,7 +129,7 @@ describe('ghost name tags', () => {
     renderer.draw(stateWith([], 100))
 
     expect(renderer.overlayLines).toEqual([])
-    expect(trace.frames.length).toBe(431)
+    expect(trace.frames.length).toBe(LEVEL_1_1_REPLAY.frames)
   })
 
   it('draws no label when the set is absent', () => {

@@ -58,6 +58,7 @@ export interface PreviewRunner {
 export function createPreviewRunner(
   planFor: (levelId: string) => EchoPlan,
   rulesFor: (levelId: string) => SimRules,
+  driverFor?: (levelId: string) => AutopilotDriver | undefined,
 ): PreviewRunner {
   let run: PreviewRun | null = null
   let done = false
@@ -85,7 +86,7 @@ export function createPreviewRunner(
         levelId: level.id,
         map,
         sim,
-        driver: createAutopilotDriver(planFor(level.id)),
+        driver: driverFor?.(level.id) ?? createAutopilotDriver(planFor(level.id)),
         prevX: sim.player.x,
         prevY: sim.player.y,
       }

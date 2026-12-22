@@ -8,7 +8,7 @@
  * would mean the level is trivial; a learned one that clears while random does not is the claim.
  */
 
-import { LEVEL_1_1_ROWS, LEVEL_META } from '../levels/level1-1.level.ts'
+import { LEVEL_META, LEVEL_ROWS as LEVEL_1_1_ROWS } from '../levels/test/test-old-1-1.level.ts'
 import { profileRules } from '../levels/level-rules.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { createRng } from './rng.ts'
