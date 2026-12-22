@@ -90,6 +90,7 @@ import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_
 import { applyForcesToEcho, applyForcesToPip, findForceZones, zoneOfKind, type ForceZone } from './forces.ts'
 import { createTimedDoor, fillTimedDoors, type TimedDoor } from './timed-door.ts'
 import { collectRelicCoins, createRelicCoinField, type RelicCoinField } from './relic-coins.ts'
+import { createGlowWells, fillWellGates, lightHurts, stepGlowWells, type GlowWell, type GlowWellSpec } from './glow-well.ts'
 import type { DeathCause } from './death-record.ts'
 
 export interface SimInput extends PlayerInput {
@@ -134,6 +135,8 @@ export interface SimRules {
    * recorded against — their golden replays never see a warp.
    */
   readonly warp?: boolean
+  /** The level's glow wells (`glow-well.ts`). Absent on every shipped level. */
+  readonly wells?: readonly GlowWellSpec[]
   /**
    * A boss this level carries, or absent for every level without one. The sim asks the hook to
    * advance, to report contact and to reset on a death; it knows nothing about what the boss is, so
@@ -330,6 +333,8 @@ export interface SimState {
   readonly timedDoors: TimedDoor[]
   /** The level's Relic Coins, read from its tiles at load; `collected` is the count gathered so far. */
   readonly relicCoins: RelicCoinField
+  /** The level's glow wells, each tied to one of the coins above. Empty on every shipped level. */
+  readonly wells: readonly GlowWell[]
   /** Set when a force hit Pip this frame — a saw blade's cutting edge. Reset at the top of every step. */
   forceHit: boolean
   /** Pip's tier: Small dies to a hit, Super drops to Small. */
@@ -529,6 +534,8 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
   // (rating guide criterion 14) — and the power-up report reads this same column.
   const superCheckpoint = checkpoints.find((cell) => cell.x >= (map.cols * TILE) / 2) ?? null
 
+  const relicCoins = createRelicCoinField(map)
+
   return {
     map,
     goal,
@@ -566,7 +573,8 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     props,
     forceZones: findForceZones(map),
     timedDoors: findTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y, s.phase)),
-    relicCoins: createRelicCoinField(map),
+    relicCoins,
+    wells: createGlowWells(rules.wells ?? [], relicCoins.coins),
     forceHit: false,
     power: 'small',
     invuln: 0,
@@ -1039,6 +1047,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   fillSolidProps(sim, sim.solidBoxes)
   // A shut timed door is solid exactly like a closed Echo door; an open one is not in the list.
   fillTimedDoors(sim.timedDoors, sim.frames, playerBox(sim.player), sim.solidBoxes)
+  fillWellGates(sim.wells, sim.solidBoxes)
   // World 4's forces move the Echoes before the one-way tops are built, so a platform is at the spot
   // a force put it this frame rather than one frame behind.
   stampEchoPrevX(sim)
@@ -1098,6 +1107,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.riding = treadUnderfoot(sim)
   hitBlocks(sim)
   collectRelicCoins(sim.relicCoins, playerBox(sim.player))
+  stepGlowWells(sim.wells)
+  if (lightHurts(sim.wells, playerBox(sim.player))) sim.forceHit = true
 
   // A landing on Nimbus mounts it. `preStepVy` is the fall speed he arrived with, since stepPlayer
   // has already zeroed it if he hit the ground.

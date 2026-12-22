@@ -184,11 +184,11 @@ describe('world 3 music', () => {
     expect(seam).toBeLessThanOrEqual(largestStep)
   })
 
-  it('is World 3’s one track: `world-3`, asked for by the Prism Hollow room and by nothing else', () => {
+  it('is World 3’s one track: `world-3`, asked for by the two Prism Hollow rooms and by nothing else', () => {
     expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-3'))).toEqual(['world-3'])
     expect(findTestRoom('test-prism-hollow')?.music).toBe('world-3')
     for (const room of TEST_ROOMS) {
-      expect(musicTrackFor(room.id, room.music), room.id).toBe(room.id === 'test-prism-hollow' ? 'world-3' : 'world-1')
+      expect(musicTrackFor(room.id, room.music), room.id).toBe(['test-prism-hollow', 'test-warp-well'].includes(room.id) ? 'world-3' : 'world-1')
     }
     expect(musicTrackFor('1-B')).toBe('boss')
     expect(musicTrackFor('')).toBe('world-1')

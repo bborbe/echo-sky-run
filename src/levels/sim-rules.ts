@@ -19,9 +19,10 @@ import { findTestRoom } from './test-rooms.ts'
 /** The rules the level or test room `levelId` declares. An unknown id gets none. */
 export function simRulesFor(levelId: string): SimRules {
   const level = findLevel(levelId)
-  const echoMomentum = level?.echoMomentum ?? findTestRoom(levelId)?.echoMomentum ?? false
+  const room = level === undefined ? findTestRoom(levelId) : undefined
+  const echoMomentum = level?.echoMomentum ?? room?.echoMomentum ?? false
   // World 3's warp, read the same way: the level or room that declares it is the one that gets it.
-  const warp = level?.warp ?? findTestRoom(levelId)?.warp ?? false
+  const warp = level?.warp ?? room?.warp ?? false
   // The Echo Goggles ride on the level's own metadata, never on an id branch here: a level that
   // declares them is the level that gets them, and every other level keeps the shipped rules.
   const goggles = level?.goggles
@@ -36,6 +37,8 @@ export function simRulesFor(levelId: string): SimRules {
   return {
     ...(echoMomentum ? { momentumEcho: true } : {}),
     ...(warp ? { warp: true } : {}),
+    ...(room?.oneEcho === true ? { oneEcho: true } : {}),
+    ...(room?.wells !== undefined ? { wells: room.wells } : {}),
     ...(goggles !== undefined ? { echoBudget: goggles.maxEchoes, echoLifeF: goggles.lifeF } : {}),
     ...(boss !== undefined ? { boss } : {}),
   }

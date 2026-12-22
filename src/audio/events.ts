@@ -5,6 +5,7 @@
  * The step path is under a zero-allocation budget, so the watcher keeps scalars between `before` and
  * `after` and writes into one reused event list.
  */
+import { canWarp } from '../echo/echo.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
 import type { SimInput, SimState } from '../game/sim.ts'
 import { switchPressed } from '../game/switches.ts'
@@ -46,6 +47,13 @@ function openDoors(sim: SimState): number {
   return open
 }
 
+/** How many glow wells have lost their coin. */
+function takenWells(sim: SimState): number {
+  let taken = 0
+  for (let i = 0; i < sim.wells.length; i++) if (sim.wells[i].coin.collected) taken += 1
+  return taken
+}
+
 export class SoundWatcher {
   /** The events of the last step, in a fixed order. Reused: valid until the next `after`. */
   readonly events: SoundEvent[] = []
@@ -69,6 +77,10 @@ export class SoundWatcher {
   private pressed = 0
   /** Doors open before the step. */
   private open = 0
+  /** A warp was on offer before the step, one hold has already warped, and glow wells whose coin is taken. */
+  private warpReady = false
+  private warpFired = false
+  private taken = 0
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
   before(sim: SimState, input: SimInput): void {
@@ -98,6 +110,9 @@ export class SoundWatcher {
     this.echoes = sim.field.echoes.length
     this.pressed = pressedSwitches(sim)
     this.open = openDoors(sim)
+    this.warpReady = sim.rules.warp === true && canWarp(sim.field, sim.map, sim.solidBoxes)
+    this.warpFired = sim.warpFired
+    this.taken = takenWells(sim)
   }
 
   /** The sounds the step raised. Call it right after `stepSim`, with the same input. */
@@ -119,9 +134,13 @@ export class SoundWatcher {
       // Placement is a count delta, never a life value. The old read (`life === ECHO_LIFE_F − 1`)
       // only ever matched a 240 f Echo, so with the 360 f assist an accepted placement played the
       // refusal cue. Counting before/after is right for every lifetime the game can place.
+      // With a warp on offer the press is the start of a hold, not a refused placement.
       if (input.echoPressed) {
-        out.push(sim.field.echoes.length > this.echoes ? 'echo-place' : 'echo-refuse')
+        if (sim.field.echoes.length > this.echoes) out.push('echo-place')
+        else if (!this.warpReady) out.push('echo-refuse')
       }
+      if (sim.warpFired && !this.warpFired && !sim.warpRefused) out.push('warp')
+      if (takenWells(sim) > this.taken) out.push('well-wake')
       if (this.expiring > 0) out.push('echo-expire')
       if (this.power === 'super' && sim.power === 'small') out.push('power-down')
     }
