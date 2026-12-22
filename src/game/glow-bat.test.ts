@@ -150,6 +150,103 @@ describe('Glow-Bat stomp rules', () => {
   })
 })
 
+describe('Glow-Bat wind-up across phases', () => {
+  it('a wind-up built while it hovers does not carry into the pause', () => {
+    const bat = createEnemy('glow-bat', 100, 40)
+    const field = fieldWith(bat)
+    const echo = echoBox(140, 100)
+    // Pip stands inside the wind-up range below the hovering bat, not touching it, for 17 frames.
+    const near = { x: 120, y: 110, w: PLAYER_W, h: PLAYER_H }
+    for (let i = 0; i < WINDUP_F - 1; i++) expect(stepEnemies(field, near, 0, OPEN, []).hit).toBe(false)
+    expect(bat.windup).toBe(WINDUP_F - 1)
+
+    // An Echo appears in range: the bat announces. The old wind-up is cleared at once and stays
+    // clear through the announce and the dive, with Pip still in range the whole time.
+    stepEnemies(field, near, 0, OPEN, [echo])
+    expect(bat.batState).toBe('announce')
+    expect(bat.windup).toBe(0)
+    let frames = 0
+    while ((frames === 0 || bat.batState !== 'recover') && frames < 200) {
+      stepEnemies(field, near, 0, OPEN, [echo])
+      if (bat.batState === 'announce' || bat.batState === 'dive') expect(bat.windup).toBe(0)
+      frames += 1
+    }
+    expect(bat.batState).toBe('recover')
+
+    // A side touch in the pause starts a fresh wind-up: the pause opens with at most the one frame
+    // it has been in the pause, and the contact takes the rest of the WINDUP_F frames to hurt.
+    const startWindup = bat.windup
+    expect(startWindup).toBeLessThanOrEqual(1)
+    const side = { x: bat.x - 6, y: bat.y + 2, w: PLAYER_W, h: PLAYER_H }
+    let steps = 0
+    while (steps < 40 && !stepEnemies(field, side, 0, OPEN, [echo]).hit) steps += 1
+    expect(startWindup + steps + 1).toBe(WINDUP_F)
+  })
+
+  it('a wind-up does not survive Pip leaving the range and coming back during the announce', () => {
+    const bat = createEnemy('glow-bat', 100, 40)
+    const field = fieldWith(bat)
+    const echo = echoBox(140, 100)
+    const near = { x: 120, y: 110, w: PLAYER_W, h: PLAYER_H }
+    for (let i = 0; i < WINDUP_F - 1; i++) stepEnemies(field, near, 0, OPEN, [])
+    expect(bat.windup).toBe(WINDUP_F - 1)
+    stepEnemies(field, near, 0, OPEN, [echo])
+    expect(bat.batState).toBe('announce')
+    // Pip leaves the range for a few frames and comes back while the bat is still announcing.
+    for (let i = 0; i < 5; i++) stepEnemies(field, FAR, 0, OPEN, [echo])
+    for (let i = 0; i < 5; i++) stepEnemies(field, near, 0, OPEN, [echo])
+    expect(bat.batState).toBe('announce')
+    expect(bat.windup).toBe(0)
+    let frames = 0
+    while ((frames === 0 || bat.batState !== 'recover') && frames < 200) {
+      stepEnemies(field, near, 0, OPEN, [echo])
+      frames += 1
+    }
+    expect(bat.batState).toBe('recover')
+    const startWindup = bat.windup
+    expect(startWindup).toBeLessThanOrEqual(1)
+    const side = { x: bat.x - 6, y: bat.y + 2, w: PLAYER_W, h: PLAYER_H }
+    let steps = 0
+    while (steps < 40 && !stepEnemies(field, side, 0, OPEN, [echo]).hit) steps += 1
+    expect(startWindup + steps + 1).toBe(WINDUP_F)
+  })
+
+  it('a wind-up built before the bat flies through a wall does not carry to the far side', () => {
+    const WALLED = parseLevel([
+      '....................',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '####################',
+    ])
+    // Home at (100, 40), left of the wall at col 9 (x 144..160). The bat starts on the right of it.
+    const bat = createEnemy('glow-bat', 100, 40)
+    bat.x = 200
+    bat.batState = 'return'
+    const field = fieldWith(bat)
+    // Pip builds a wind-up on the right of the wall while the bat is still there (it reaches the
+    // wall after 20 frames, so all 17 frames are in the open).
+    const right = { x: 220, y: 40, w: PLAYER_W, h: PLAYER_H }
+    for (let i = 0; i < WINDUP_F - 1; i++) expect(stepEnemies(field, right, 0, WALLED, []).hit).toBe(false)
+    expect(bat.windup).toBe(WINDUP_F - 1)
+    // The bat flies home through the wall; Pip waits on its far side, where it comes out.
+    const left = { x: 116, y: 40, w: PLAYER_W, h: PLAYER_H }
+    for (let i = 0; i < 80; i++) {
+      expect(stepEnemies(field, left, 0, WALLED, []).hit, `return frame ${i}`).toBe(false)
+      if ((bat.batState as string) === 'hover') break
+    }
+    expect(bat.batState).toBe('hover')
+    expect([bat.x, bat.y]).toEqual([100, 40])
+  })
+})
+
 describe('Glow-Bat Echo locks', () => {
   it('gives each of two live Echoes exactly one dive, never alternating', () => {
     const bat = createEnemy('glow-bat', 100, 40)
@@ -283,9 +380,15 @@ describe('Glow-Bat dive cycle', () => {
     expect(bat.batState).toBe('hover')
     expect([bat.x, bat.y]).toEqual([100, 40])
 
-    // One Echo draws one dive: the same Echo, still alive, does not re-lock it.
-    for (let i = 0; i < 120; i++) stepEnemies(field, FAR, 0, OPEN, [echo])
-    expect(bat.batState).toBe('hover')
+    // One Echo draws one dive: the same Echo, back in range and still alive, does not re-lock it —
+    // a full announce, dive, pause and return would have re-locked it long before 200 frames.
+    echo.x = 140
+    echo.y = 100
+    for (let i = 0; i < 200; i++) {
+      stepEnemies(field, FAR, 0, OPEN, [echo])
+      expect(bat.batState, `relock frame ${i}`).toBe('hover')
+    }
+    expect(bat.batEchoes).toContain(echo)
 
     // A fresh Echo is a fresh target.
     const fresh = echoBox(120, 60)
@@ -354,7 +457,10 @@ describe('Glow-Bat dive cycle', () => {
 
   it('flies home through terrain between its spot and its place, and is ready again', () => {
     // A wall between a returning bat and its home. The return flies through terrain, so the bat
-    // always gets back to its place and hovers again — it is never left stuck in `return`.
+    // always gets back to its place and hovers again — it is never left stuck in `return`. A dive on
+    // a static map stops at the first wall it meets, so its way home is the dive's own line reversed
+    // and clear; a blocked way home cannot arise from the cycle, so the pure step is driven from a
+    // returning bat on the far side of the wall.
     const WALLED = parseLevel([
       '....................',
       '.........#..........',
@@ -385,6 +491,7 @@ describe('Glow-Bat dive cycle', () => {
   it('inside a wall on its way home it can neither hurt Pip nor be stomped', () => {
     // A wall at col 9 (x 144..160, rows 1..10). The returning bat is half inside it and half out,
     // where a Pip standing against the wall's right face touches it — from the side and from above.
+    // As above, the pure step is driven from a returning bat, since the dive cannot leave one there.
     const WALLED = parseLevel([
       '....................',
       '.........#..........',
@@ -511,8 +618,21 @@ describe('Glow-Bat dive cycle', () => {
     ])
     for (let echoTop = 145; echoTop <= 159; echoTop++) {
       const bat = createEnemy('glow-bat', 100, 76)
-      stepEnemies(fieldWith(bat), FAR, 0, ONEWAY_MAP, [echoBox(140, echoTop)])
+      const field = fieldWith(bat)
+      stepEnemies(field, FAR, 0, ONEWAY_MAP, [echoBox(140, echoTop)])
       expect(bat.batTargetY, `echo top ${echoTop}`).toBe(echoTop - GLOW_BAT_H / 2)
+      // Step the whole announce and dive: coming down from above, the dive is stopped on the
+      // one-way floor's top (y = 144) or snaps onto the Echo's own top, one frame short of it; it
+      // never passes through the one-way tile to the Echo below and never ends below the Echo's top.
+      let frames = 0
+      while ((frames === 0 || bat.batState !== 'recover') && frames < 200) {
+        stepEnemies(field, FAR, 0, ONEWAY_MAP, [echoBox(140, echoTop)])
+        frames += 1
+      }
+      expect(bat.batState, `echo top ${echoTop}`).toBe('recover')
+      const bottom = bat.y + bat.h
+      expect(bottom, `echo top ${echoTop}`).toBeGreaterThanOrEqual(144 - 1e-6)
+      expect(bottom, `echo top ${echoTop}`).toBeLessThanOrEqual(echoTop + 1e-6)
     }
     // At the floor's top (y 144) the one-way floor is the surface below the Echo, as before.
     const atTop = createEnemy('glow-bat', 100, 76)
@@ -661,47 +781,84 @@ describe('Glow-Bat and the warp', () => {
   })
 
   it('Nimbus: a peck still defeats a Glow-Bat mid-announce, and a touch while riding throws Pip off', () => {
-    // Peck: Pip rides Nimbus just left of the announcing bat; the peck reaches it, his body does not.
-    {
-      const sim = createSim(MAP, undefined, { warp: true })
-      settle(sim)
-      seedEcho(sim, 150, 60)
-      stepSim(sim, IDLE)
-      const live = batOf(sim)
-      expect(live.batState).toBe('announce')
-      sim.nimbus.mounted = true
-      sim.player.x = live.x - 24
-      sim.player.y = live.y - 2
-      sim.player.vx = 0
-      sim.player.vy = 0
-      sim.player.grounded = false
-      stepSim(sim, { ...IDLE, sprint: true })
-      stepSim(sim, IDLE)
-      expect(sim.deaths).toBe(0)
-      expect(sim.nimbus.mounted).toBe(true)
-      expect(sim.enemies.enemies.some((e) => e.kind === 'glow-bat')).toBe(false)
+    // Pip spawns above Nimbus, lands on it and mounts for real, then rides right under the bat.
+    const NIMBUS_MAP = parseLevel([
+      '........................',
+      '........................',
+      '........................',
+      '....S...................',
+      '.........G..............',
+      '........................',
+      '........................',
+      '........................',
+      '....n..................F',
+      '########################',
+    ])
+    // `releaseAt` is where Pip lets go of right on the floor (he slides a little past it); then he
+    // jumps and taps C at feet <= 120 to leave the Echo that draws the bat's announce.
+    const ride = (releaseAt: number, mode: 'peck' | 'touch') => {
+      const sim = createSim(NIMBUS_MAP, undefined, { warp: true })
+      let phase: 'mount' | 'walk' | 'jump' = 'mount'
+      let jumped = false
+      let placed = false
+      let pecked = false
+      let mountedAt = -1
+      for (let f = 0; f < 300; f++) {
+        const p = sim.player
+        const feet = p.y + p.h
+        const input = { ...IDLE }
+        if (phase === 'mount') {
+          if (sim.nimbus.mounted) {
+            mountedAt = f
+            phase = 'walk'
+          }
+        } else if (phase === 'walk') {
+          input.right = p.x < releaseAt
+          if (p.grounded && Math.abs(p.vx) < 0.05) phase = 'jump'
+        } else {
+          if (!jumped) {
+            jumped = true
+            input.jump = true
+            input.jumpPressed = true
+          }
+          input.jump = true
+          if (!placed && !p.grounded && p.vy < 0 && feet <= 120) {
+            input.echoPressed = true
+            input.echoHeldF = 1
+            placed = true
+          }
+          if (mode === 'peck' && placed && !pecked && p.y <= 80) {
+            input.sprint = true
+            pecked = true
+          }
+        }
+        stepSim(sim, input)
+        if (mode === 'peck' && pecked && !sim.enemies.enemies.some((e) => e.kind === 'glow-bat')) {
+          return { sim, mountedAt }
+        }
+        if (mode === 'touch' && placed && !sim.nimbus.mounted && sim.player.vy < 0) {
+          return { sim, mountedAt }
+        }
+        if (sim.deaths > 0) throw new Error(`Pip died at frame ${f}`)
+      }
+      throw new Error(`${mode} scenario did not finish`)
     }
-    // Touch: a mounted Pip overlapping the announcing bat is thrown off, not hurt, and the bat lives.
-    {
-      const sim = createSim(MAP, undefined, { warp: true })
-      settle(sim)
-      seedEcho(sim, 150, 60)
-      stepSim(sim, IDLE)
-      const live = batOf(sim)
-      expect(live.batState).toBe('announce')
-      sim.nimbus.mounted = true
-      sim.player.x = live.x
-      sim.player.y = live.y
-      sim.player.vx = 0
-      sim.player.vy = 0
-      sim.player.grounded = false
-      stepSim(sim, IDLE)
-      expect(sim.deaths).toBe(0)
-      expect(sim.power).toBe('small')
-      expect(sim.nimbus.mounted).toBe(false)
-      expect(sim.player.vy).toBeLessThan(0)
-      expect(sim.enemies.enemies.some((e) => e.kind === 'glow-bat')).toBe(true)
-    }
+
+    // Peck: Pip stops just left of the bat, jumps beside it and pecks it while it announces.
+    const peck = ride(90, 'peck')
+    expect(peck.mountedAt).toBeGreaterThan(0)
+    expect(peck.sim.deaths).toBe(0)
+    expect(peck.sim.nimbus.mounted).toBe(true)
+    expect(peck.sim.enemies.enemies.some((e) => e.kind === 'glow-bat')).toBe(false)
+
+    // Touch: a mounted Pip that jumps into the announcing bat is thrown off, not hurt; the bat lives.
+    const touch = ride(125, 'touch')
+    expect(touch.mountedAt).toBeGreaterThan(0)
+    expect(touch.sim.deaths).toBe(0)
+    expect(touch.sim.power).toBe('small')
+    expect(touch.sim.nimbus.mounted).toBe(false)
+    expect(touch.sim.player.vy).toBeLessThan(0)
+    expect(touch.sim.enemies.enemies.some((e) => e.kind === 'glow-bat')).toBe(true)
   })
 
   it('Super Pip: touching an announcing or diving Glow-Bat drops him to Small with invulnerability, not death', () => {

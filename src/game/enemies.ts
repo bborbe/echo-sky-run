@@ -102,7 +102,11 @@ export interface Enemy {
   hp: number
   /** Frames alive — the Gust-Wing's sine path is a function of it. */
   age: number
-  /** Frames the player has been inside the wind-up range; resets to 0 once he is clear of it. */
+  /**
+   * Frames the player has been inside the wind-up range; resets to 0 once he is clear of it. A
+   * Glow-Bat also clears it on every announce and dive frame and while it flies home inside a wall,
+   * so a wind-up built while it hovered never carries into the pause or the way home.
+   */
   windup: number
   /** The Gust-Wing's path centre, and the Glow-Bat's home top edge; every other enemy ignores it. */
   baseY: number
@@ -253,8 +257,8 @@ export function landsOnTop(player: Box, playerVy: number, e: Enemy): boolean {
  * A stomp is a landing that defeats or flattens. A Spike-Beetle's back is spiked, so landing on it is
  * a side hit, never a stomp — `landsOnTop` is what the damage rule uses for that enemy instead.
  * A Glow-Bat that is announcing or diving is unstompable: it is the attack, so any touch while it
- * announces or dives hurts from any direction. In its pause and while it hovers or flies back it
- * follows the normal flyer convention.
+ * announces or dives hurts from any direction. In its pause and while it hovers or flies back in the
+ * open it follows the normal flyer convention (a fresh approach wind-up; see `stepEnemies`).
  */
 export function stomps(player: Box, playerVy: number, e: Enemy): boolean {
   if (e.kind === 'spike-beetle') return false
@@ -344,10 +348,12 @@ export function surfaceBelow(map: TileMap, cx: number, w: number, fromY: number)
  *            Touching the bat while it announces or dives always hurts; it cannot be stomped.
  *   dive     flies a straight line at GLOW_BAT_DIVE_SPEED from its place to the locked spot;
  *            terrain stops it early. Still unstompable: contact hurts from any direction.
- *   recover  GLOW_BAT_RECOVER_F frames of clear pause at the spot; a stomp is allowed again.
+ *   recover  GLOW_BAT_RECOVER_F frames of clear pause at the spot; a stomp is allowed again and the
+ *            contact wind-up starts fresh (it was cleared on the dive's last frame).
  *   return   flies home through terrain at GLOW_BAT_RETURN_SPEED, so a wall between the spot and
  *            its place never traps it in `return`; while its box is inside a wall it can neither hurt
- *            Pip nor be stomped. Then it hovers again, ready for the next Echo.
+ *            Pip nor be stomped, and any wind-up is cleared. Then it hovers again, ready for the
+ *            next Echo.
  */
 export function stepGlowBat(e: Enemy, echoes: readonly Box[], map: TileMap): void {
   switch (e.batState) {
@@ -551,7 +557,11 @@ export function stepEnemies(
 
     // A Glow-Bat flying home through terrain can neither hurt Pip nor be stomped while its box is
     // inside a wall: it is untouchable there, and once clear of the wall it is a normal flyer again.
-    if (e.kind === 'glow-bat' && e.batState === 'return' && overlapsSolid(enemyBox(e), map)) continue
+    // Any wind-up it carried into the wall is dropped, so it cannot come out swinging.
+    if (e.kind === 'glow-bat' && e.batState === 'return' && overlapsSolid(enemyBox(e), map)) {
+      e.windup = 0
+      continue
+    }
 
     if (stomps(player, playerVy, e)) {
       STOMPED.push(e)
@@ -566,9 +576,12 @@ export function stepEnemies(
 
     // A Glow-Bat announcing or diving is the attack itself: it cannot be stomped (see `stomps`) and
     // touching it anywhere hurts at once, from any direction — the announce is the telegraph, so the
-    // contact needs no wind-up. In its pause, and while hovering or flying back, it is a normal
-    // flyer: stompable on top, wind-up on the side.
+    // contact needs no wind-up. Its wind-up is cleared on every announce and dive frame, so a wind-up
+    // built while it hovered never carries into the pause or the way home: those start a fresh one.
+    // In its pause, and while hovering or flying back in the open, it is a normal flyer: stompable
+    // on top, and a contact hurts only once the approach wind-up has filled.
     if (e.kind === 'glow-bat' && (e.batState === 'announce' || e.batState === 'dive')) {
+      e.windup = 0
       if (overlaps(player, enemyBox(e))) hit = true
       continue
     }
