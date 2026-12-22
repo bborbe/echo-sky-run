@@ -72,7 +72,8 @@ describe('Glow-Bat hovering', () => {
 
   it('locks only an Echo inside its range, never Pip', () => {
     const bat = createEnemy('glow-bat', 100, 40)
-    // The bat's centre is (108, 48). This Echo's centre is 148 px away, beyond the 96 px range.
+    // The bat's centre is (108, 48); the Echo box (240, 40) has centre (256, 42), about 148 px away —
+    // beyond the 96 px range.
     const far = echoBox(240, 40)
     expect(glowBatTarget(bat, [far])).toBeNull()
     const field = fieldWith(bat)
@@ -307,6 +308,129 @@ describe('Glow-Bat dive cycle', () => {
     expect(bat.y + bat.h / 2).toBeCloseTo(target[1], 6)
   })
 
+  it('terrain stops the dive short: it recovers where it hit, then flies home', () => {
+    // A block between the bat and the Echo's spot: the dive hits its top and stops there, short of
+    // the locked spot, and the bat recovers at the stopped position instead of passing through.
+    const BLOCKED = parseLevel([
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '.......##...........',
+      '.......##...........',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+    ])
+    const bat = createEnemy('glow-bat', 100, 40)
+    const field = fieldWith(bat)
+    const echo = echoBox(140, 100)
+    stepEnemies(field, FAR, 0, BLOCKED, [echo])
+    expect(bat.batState).toBe('announce')
+    expect([bat.batTargetX, bat.batTargetY]).toEqual([156, 92])
+    while (bat.batState === 'announce') stepEnemies(field, FAR, 0, BLOCKED, [echo])
+    let diveFrames = 0
+    while (bat.batState === 'dive' && diveFrames < 200) {
+      stepEnemies(field, FAR, 0, BLOCKED, [echo])
+      diveFrames += 1
+    }
+    expect(bat.batState).toBe('recover')
+    // Stopped on the block's top (y = 80), short of the locked spot (156, 92) on both axes.
+    expect(bat.y + bat.h).toBe(80)
+    expect(bat.x + bat.w / 2).toBeLessThan(156)
+    expect(bat.y + bat.h / 2).toBeLessThan(92)
+    expect(diveFrames).toBeLessThan(Math.ceil(Math.hypot(48, 44) / GLOW_BAT_DIVE_SPEED))
+    // It holds the stopped position through the pause, then flies home from there.
+    for (let i = 0; i < GLOW_BAT_RECOVER_F - 1; i++) stepEnemies(field, FAR, 0, BLOCKED, [echo])
+    expect(bat.batState).toBe('recover')
+    expect(bat.y + bat.h).toBe(80)
+    for (let i = 0; i < 120 && bat.batState !== 'hover'; i++) stepEnemies(field, FAR, 0, BLOCKED, [echo])
+    expect(bat.batState).toBe('hover')
+    expect([bat.x, bat.y]).toEqual([100, 40])
+  })
+
+  it('flies home through terrain between its spot and its place, and is ready again', () => {
+    // A wall between a returning bat and its home. The return flies through terrain, so the bat
+    // always gets back to its place and hovers again — it is never left stuck in `return`.
+    const WALLED = parseLevel([
+      '....................',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '####################',
+    ])
+    const bat = createEnemy('glow-bat', 100, 40) // home at (100, 40), left of the wall at col 9
+    bat.x = 180
+    bat.batState = 'return'
+    const field = fieldWith(bat)
+    for (let i = 0; i < 120 && (bat.batState as string) !== 'hover'; i++) stepEnemies(field, FAR, 0, WALLED, [])
+    expect(bat.batState).toBe('hover')
+    expect([bat.x, bat.y]).toEqual([100, 40])
+
+    // Back at its place it is ready again: an Echo in range draws a fresh announce and dive.
+    stepEnemies(field, FAR, 0, WALLED, [echoBox(120, 40)])
+    expect(bat.batState).toBe('announce')
+  })
+
+  it('inside a wall on its way home it can neither hurt Pip nor be stomped', () => {
+    // A wall at col 9 (x 144..160, rows 1..10). The returning bat is half inside it and half out,
+    // where a Pip standing against the wall's right face touches it — from the side and from above.
+    const WALLED = parseLevel([
+      '....................',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '####################',
+    ])
+    const bat = createEnemy('glow-bat', 100, 40) // home at (100, 40), left of the wall
+    bat.x = 152 // box 152..168: 8 px inside the wall (144..160), 8 px out
+    bat.y = 40
+    bat.batState = 'return'
+    const field = fieldWith(bat)
+
+    // A landing on its exposed top: no stomp, no hit, the bat lives.
+    const onTop = stepEnemies(field, playerAbove(160, 40, 2), 1, WALLED, [])
+    expect(onTop.stomped).toHaveLength(0)
+    expect(onTop.hit).toBe(false)
+    expect(field.enemies).toHaveLength(1)
+
+    // A side touch against the wall face: no hit either.
+    const side = { x: 160, y: 46, w: PLAYER_W, h: PLAYER_H }
+    const sideHit = stepEnemies(field, side, 0, WALLED, [])
+    expect(sideHit.hit).toBe(false)
+    expect(field.enemies).toHaveLength(1)
+
+    // Once clear of the wall it is a normal flyer again: a landing on its top stomps it.
+    let guard = 0
+    while (bat.x + bat.w > 144 && guard < 60) {
+      stepEnemies(field, FAR, 0, WALLED, [])
+      guard += 1
+    }
+    expect(bat.x + bat.w).toBeLessThanOrEqual(144)
+    expect(bat.batState).toBe('return')
+    const clear = stepEnemies(field, playerAbove(bat.x, bat.y, 2), 1, WALLED, [])
+    expect(clear.stomped).toHaveLength(1)
+    expect(clear.hit).toBe(false)
+    expect(field.enemies).toHaveLength(0)
+  })
+
   it('does not destroy or move the Echo it locks', () => {
     const bat = createEnemy('glow-bat', 100, 40)
     const field = fieldWith(bat)
@@ -369,6 +493,57 @@ describe('Glow-Bat dive cycle', () => {
     expect(bat.x + bat.w / 2).toBeCloseTo(156, 6)
   })
 
+  it('does not treat a one-way floor whose top is above the Echo as the surface below it', () => {
+    // One-way floor at row 9 (top y = 144). An Echo just below its top (y 145..159) has the one-way
+    // floor above it, not beneath it: the bat must target the Echo's own height, not the floor's top.
+    const ONEWAY_MAP = parseLevel([
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '====================',
+      '....................',
+    ])
+    for (let echoTop = 145; echoTop <= 159; echoTop++) {
+      const bat = createEnemy('glow-bat', 100, 76)
+      stepEnemies(fieldWith(bat), FAR, 0, ONEWAY_MAP, [echoBox(140, echoTop)])
+      expect(bat.batTargetY, `echo top ${echoTop}`).toBe(echoTop - GLOW_BAT_H / 2)
+    }
+    // At the floor's top (y 144) the one-way floor is the surface below the Echo, as before.
+    const atTop = createEnemy('glow-bat', 100, 76)
+    stepEnemies(fieldWith(atTop), FAR, 0, ONEWAY_MAP, [echoBox(140, 144)])
+    expect(atTop.batTargetY).toBe(144 - GLOW_BAT_H / 2)
+    // And an Echo just below a one-way floor that is beside its column, with open sky beneath it:
+    // the bat flies to the Echo's own height and stays there — it is not sent up to the floor's top.
+    const SIDE = parseLevel([
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '...........=========',
+      '....................',
+    ])
+    for (let echoTop = 145; echoTop <= 156; echoTop += 1) {
+      const bat = createEnemy('glow-bat', 100, 76)
+      const field = fieldWith(bat)
+      stepEnemies(field, FAR, 0, SIDE, [echoBox(140, echoTop)])
+      expect(bat.batTargetY, `side echo top ${echoTop}`).toBe(echoTop - GLOW_BAT_H / 2)
+      for (let i = 0; i < GLOW_BAT_ANNOUNCE_F + 35; i++) stepEnemies(field, FAR, 0, SIDE, [echoBox(140, echoTop)])
+      expect(bat.batState, `side echo top ${echoTop}`).toBe('recover')
+      expect(bat.y, `side echo top ${echoTop}`).toBeCloseTo(echoTop - GLOW_BAT_H, 6)
+    }
+  })
+
   it('is deterministic: the same Echo and the same steps give the same trace twice', () => {
     const trace = () => {
       const bat = createEnemy('glow-bat', 100, 40)
@@ -402,7 +577,10 @@ describe('Glow-Bat and the warp', () => {
     '########################',
   ])
 
-  /** An Echo in mid-air through the real placement path, at a box whose top is (x, y). */
+  /**
+   * An Echo placed through the real placement path from a player box at (x, y): the Echo box lands at
+   * the player's feet, (x - 10, y + PLAYER_H), 32 px wide.
+   */
   function seedEcho(sim: SimState, x: number, y: number): void {
     expect(placeEcho(sim.field, { x, y, w: PLAYER_W, h: PLAYER_H }, sim.map)).toBe(true)
   }
@@ -425,8 +603,8 @@ describe('Glow-Bat and the warp', () => {
   it('warping back into the dive hurts', () => {
     const sim = createSim(MAP, undefined, { warp: true })
     settle(sim)
-    // A mid-air Echo at box (150, 76): the bat locks it, announces, then dives down its column to the
-    // floor at x = 166.
+    // An Echo placed from a player box at (150, 76): its box lands at (140, 92), its column x = 156.
+    // The bat locks it, announces, then dives down that column to the floor.
     seedEcho(sim, 150, 76)
     const echo = sim.field.echoes[0]
     const arrivalX = echo.x + (32 - PLAYER_W) / 2

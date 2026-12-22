@@ -2,7 +2,7 @@
 // reads the DOM, a clock or a random source, so the level's own test and the browser drive the same
 // rules.
 
-import { moveBox, type Box } from '../physics/collision.ts'
+import { moveBox, overlapsSolid, type Box } from '../physics/collision.ts'
 import { EPS, GRAVITY_FALL, MAX_FALL, TILE } from '../physics/constants.ts'
 import { isOneWay, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 
@@ -313,20 +313,23 @@ export function glowBatTarget(e: Enemy, echoes: readonly Box[]): Box | null {
 
 /**
  * The top edge of the first surface a falling player would land on at or below `fromY` under a box
- * `w` wide centred on `cx` — a solid tile or a one-way tile's top — or `fromY` itself when the column
- * is open all the way down. One-way tiles count because a warping Pip lands on them, so the bat's
- * dive spot has to be where he would land. Read once at lock, never per frame.
+ * `w` wide centred on `cx` — a solid tile, or a one-way tile whose top is at or below `fromY` — or
+ * null when the column is open all the way down. One-way tiles count because a warping Pip lands on
+ * them, so the bat's dive spot and the slime's leap have to be where he would land; a one-way tile
+ * whose top is above `fromY` (an Echo just below a one-way floor) is under the spot, not beneath it,
+ * and does not catch a fall from there. Read once at lock, never per frame.
  */
-function surfaceBelow(map: TileMap, cx: number, w: number, fromY: number): number {
+export function surfaceBelow(map: TileMap, cx: number, w: number, fromY: number): number | null {
   const c0 = Math.floor((cx - w / 2) / TILE)
   const c1 = Math.floor((cx + w / 2 - EPS) / TILE)
   for (let row = Math.floor(fromY / TILE); row < map.rows; row++) {
     for (let col = c0; col <= c1; col++) {
       const ch = tileAt(map, col, row)
-      if (isSolid(ch) || isOneWay(ch)) return row * TILE
+      if (isSolid(ch)) return row * TILE
+      if (isOneWay(ch) && row * TILE >= fromY) return row * TILE
     }
   }
-  return fromY
+  return null
 }
 
 /**
@@ -342,7 +345,9 @@ function surfaceBelow(map: TileMap, cx: number, w: number, fromY: number): numbe
  *   dive     flies a straight line at GLOW_BAT_DIVE_SPEED from its place to the locked spot;
  *            terrain stops it early. Still unstompable: contact hurts from any direction.
  *   recover  GLOW_BAT_RECOVER_F frames of clear pause at the spot; a stomp is allowed again.
- *   return   flies home at GLOW_BAT_RETURN_SPEED, then hovers again.
+ *   return   flies home through terrain at GLOW_BAT_RETURN_SPEED, so a wall between the spot and
+ *            its place never traps it in `return`; while its box is inside a wall it can neither hurt
+ *            Pip nor be stomped. Then it hovers again, ready for the next Echo.
  */
 export function stepGlowBat(e: Enemy, echoes: readonly Box[], map: TileMap): void {
   switch (e.batState) {
@@ -361,7 +366,8 @@ export function stepGlowBat(e: Enemy, echoes: readonly Box[], map: TileMap): voi
         e.batEchoes.push(target)
         const cx = target.x + target.w / 2
         e.batTargetX = cx
-        e.batTargetY = surfaceBelow(map, cx, e.w, target.y) - e.h / 2
+        // With no surface below the Echo, the bat dives to the Echo's own height.
+        e.batTargetY = (surfaceBelow(map, cx, e.w, target.y) ?? target.y) - e.h / 2
         e.batState = 'announce'
         e.batTimer = 0
       }
@@ -428,11 +434,12 @@ export function stepGlowBat(e: Enemy, echoes: readonly Box[], map: TileMap): voi
         e.batTimer = 0
         return
       }
+      // It flies home through terrain, so a wall between the spot and its place never traps it in
+      // `return`: it always gets back to its place and is ready again.
       const stepX = (dx / dist) * GLOW_BAT_RETURN_SPEED
       const stepY = (dy / dist) * GLOW_BAT_RETURN_SPEED
-      const moved = moveBox(enemyBox(e), stepX, stepY, map)
-      e.x = moved.x
-      e.y = moved.y
+      e.x += stepX
+      e.y += stepY
       e.vx = stepX
       e.vy = stepY
       return
@@ -541,6 +548,10 @@ export function stepEnemies(
 
   for (const e of field.enemies) {
     if (e.dead || e.mode === 'carried') continue
+
+    // A Glow-Bat flying home through terrain can neither hurt Pip nor be stomped while its box is
+    // inside a wall: it is untouchable there, and once clear of the wall it is a normal flyer again.
+    if (e.kind === 'glow-bat' && e.batState === 'return' && overlapsSolid(enemyBox(e), map)) continue
 
     if (stomps(player, playerVy, e)) {
       STOMPED.push(e)
