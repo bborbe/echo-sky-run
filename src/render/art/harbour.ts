@@ -7,9 +7,10 @@
 // boards, then the navy girder that carries them with its brass rivets, then timber sheet piling down
 // to a weeded foot. A dock one tile thick is boards and girder alone, with open water under it.
 
+import type { CargoSpec } from '../../game/cargo.ts'
 import type { ArtKit, CargoCrate, HarbourDecor, HarbourKit } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
-import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
+import { ONEWAY, QUESTION, isOneWay, isSolid, parseLevel, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { hash, Pen as KitPen, type KitGrid } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
 import { HARBOUR_PAINT, HARBOUR_TERRAIN, type Palette } from './palette.ts'
@@ -423,6 +424,30 @@ export function harbourGrid(map: TileMap, kit: HarbourKit): KitGrid {
     }
   }
   for (const r of cargo) drawCrate(pen, r)
+  return pen.grid
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Moving cargo
+// ---------------------------------------------------------------------------------------------------
+
+/** The height of the sling and hook above a hanging piece. */
+export const SLING_H = 34
+
+/** One piece of moving cargo under its sling: a pallet, or a container drawn as the dock's crate. */
+export function cargoGrid(spec: CargoSpec): KitGrid {
+  const w = spec.cols * TILE
+  const h = spec.rows * TILE
+  const pen: Pen = new KitPen(w, SLING_H + h, INDEX)
+  const box: Pen = new KitPen(w, h, INDEX)
+  drawHoist(pen, 0, SLING_H, w)
+  if (spec.look === 'pallet') {
+    const boards = parseLevel([ONEWAY.repeat(spec.cols)])
+    for (let col = 0; col < spec.cols; col++) drawPallet(box, boards, col, 0)
+  } else {
+    drawCrate(box, { fromCol: 0, toCol: spec.cols - 1, fromRow: 0, toRow: spec.rows - 1, finish: spec.finish ?? 'timber' })
+  }
+  pen.grid.data.set(box.grid.data, SLING_H * w)
   return pen.grid
 }
 

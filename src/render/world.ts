@@ -8,6 +8,7 @@
 
 import { ECHO_BLINK_F, ECHO_LIFE_F, type Echo } from '../echo/echo.ts'
 import type { ArtKit } from '../levels/art-kit.ts'
+import type { Cargo, CargoSpec } from '../game/cargo.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
@@ -61,7 +62,7 @@ import { CATALOGUE, animation } from './art/catalogue.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
-import { FLAG_FRAMES, FLAG_W, flagColour, flagMask, harbourColours, harbourGrid, isHarbour } from './art/harbour.ts'
+import { FLAG_FRAMES, FLAG_W, SLING_H, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, isHarbour } from './art/harbour.ts'
 import type { KitGrid } from './art/kit-grid.ts'
 import {
   PINWHEEL_FRAMES,
@@ -182,6 +183,8 @@ export interface WorldState {
    * frame and would drift from the fixed step.
    */
   readonly frames: number
+  /** The level's moving cargo, as the sim holds it. */
+  readonly cargo?: readonly Cargo[]
   /**
    * The recorded runs drawn beside the live attempt, each with its name tag. Empty or absent when
    * none is switched on — that is what "all off" means, so nothing needs a separate flag. Indexed
@@ -790,6 +793,8 @@ export class WorldPainter {
   /** The harbour's flying cargo flag, one canvas per step of its ripple. Baked on first use. */
   private flags: readonly HTMLCanvasElement[] | null = null
   private board: BoardArt | null = null
+  /** Each piece of moving cargo with its sling, baked on first use. */
+  private readonly cargoArt = new Map<CargoSpec, HTMLCanvasElement>()
   private readonly atlas: Atlas
   private readonly ghosts = new Map<string, Baked>()
   private readonly flashGhosts = new Map<string, Baked>()
@@ -848,6 +853,7 @@ export class WorldPainter {
     this.drawLevel(ctx, state.map)
     if (this.kit !== undefined) this.drawMovers(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
     this.drawProps(ctx, viewW, camX, state)
+    this.drawCargo(ctx, camY, state)
     this.bossSprite = null
     if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
     this.drawBlocks(ctx, state)
@@ -1006,6 +1012,37 @@ export class WorldPainter {
   /** Bake a kit level's ground and decoration: one colour lookup per pixel, once per map. */
   private paintKit(ctx: CanvasRenderingContext2D, map: TileMap, kit: ArtKit): void {
     const { grid, colours } = kitGrid(map, kit, this.palette)
+    this.paintGrid(ctx, grid, colours)
+  }
+
+  /**
+   * The moving cargo, hung from a cable out of the view. Drawn between its last two steps like Pip, so
+   * a rider and his deck never shiver against each other.
+   */
+  private drawCargo(ctx: CanvasRenderingContext2D, camY: number, state: WorldState): void {
+    if (state.cargo === undefined) return
+    for (const c of state.cargo) {
+      let art = this.cargoArt.get(c.spec)
+      if (art === undefined) {
+        const grid = cargoGrid(c.spec)
+        art = document.createElement('canvas')
+        art.width = grid.w
+        art.height = grid.h
+        const actx = art.getContext('2d')
+        if (!actx) throw new Error('no 2d context')
+        this.paintGrid(actx, grid, harbourColours(this.palette))
+        this.cargoArt.set(c.spec, art)
+      }
+      const x = Math.round(c.prevX + (c.x - c.prevX) * state.alpha)
+      const y = Math.round(c.prevY + (c.y - c.prevY) * state.alpha) - SLING_H
+      ctx.fillStyle = HARBOUR_PAINT.iron
+      if (y > camY) ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
+      ctx.drawImage(art, x, y)
+    }
+  }
+
+  /** Paint a baked grid of palette indices at the context's origin. */
+  private paintGrid(ctx: CanvasRenderingContext2D, grid: KitGrid, colours: readonly string[]): void {
     const rgb = colours.map((hex) => parseInt(hex.slice(1), 16))
     const image = ctx.createImageData(grid.w, grid.h)
     for (let i = 0; i < grid.data.length; i++) {

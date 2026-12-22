@@ -83,6 +83,7 @@ import {
   type PropField,
 } from './props.ts'
 import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type SwitchField } from './switches.ts'
+import { createCargoField, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
 import type { DeathCause } from './death-record.ts'
 
 export interface SimInput extends PlayerInput {
@@ -127,6 +128,8 @@ export interface SimRules {
    * recorded against — their golden replays never see a warp.
    */
   readonly warp?: boolean
+  /** The level's moving cargo (`src/game/cargo.ts`). Absent on every level without any. */
+  readonly cargo?: readonly CargoSpec[]
   /**
    * A boss this level carries, or absent for every level without one. The sim asks the hook to
    * advance, to report contact and to reset on a death; it knows nothing about what the boss is, so
@@ -324,6 +327,10 @@ export interface SimState {
   pistonPinned: boolean
   /** Pistons and windmills, whose state is a pure function of the frame. */
   props: PropField
+  /** Moving cargo: one-way tops that carry whoever stands on them. */
+  cargo: CargoField
+  /** The index into `cargo.cargo` of the piece Pip stands on, or -1. On it his `vx` is relative to it. */
+  cargoRiding: number
   /** Pip's tier: Small dies to a hit, Super drops to Small. */
   power: PowerTier
   /** Frames of invincibility left. A hit during this window is ignored. */
@@ -549,6 +556,8 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
       .map(() => ({ x: 0, y: 0, w: 0, h: 0 })),
     pistonPinned: false,
     props,
+    cargo: createCargoField(rules.cargo),
+    cargoRiding: -1,
     power: 'small',
     invuln: 0,
     usedBlocks: new Set<string>(),
@@ -571,6 +580,7 @@ export function respawnPlayer(sim: SimState): void {
   sim.invuln = 0
   sim.player = createPlayer(sim.respawn.x, sim.respawn.y, heightOf('small'))
   sim.riding = -1
+  sim.cargoRiding = -1
   sim.field = createEchoField()
   sim.powers = createPowerField()
   sim.combo = 0
@@ -675,9 +685,13 @@ const RIDE_EPS = 0.01
  * The carry is the same rule `rideTreads` applies to a windmill's rider: his feet rest exactly on the
  * Echo's top, so its travel is his travel. Tiles and solid boxes still stop him; the Echoes are left
  * out of the platform list, since the ridden one sits at his feet.
+ *
+ * Returns how far an Echo carried him, which `boardCargo` needs when he walks from it onto cargo. A
+ * Pip on cargo belongs to the cargo: an Echo level with the deck does not carry him a second time.
  */
-function stepMomentumEchoes(sim: SimState, jumping: boolean): void {
-  if (sim.rules.momentumEcho !== true) return
+function stepMomentumEchoes(sim: SimState, jumping: boolean): number {
+  if (sim.rules.momentumEcho !== true) return 0
+  let carriedBy = 0
   const p = sim.player
   const echoes = sim.field.echoes
   for (let i = 0; i < echoes.length; i++) {
@@ -691,6 +705,7 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): void {
     const dx = e.x - beforeX
     const standing =
       p.grounded &&
+      sim.cargoRiding < 0 &&
       Math.abs(p.y + p.h - e.y) <= RIDE_EPS &&
       p.x + PLAYER_W > beforeX + EPS &&
       p.x < beforeX + e.w - EPS
@@ -703,7 +718,9 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): void {
     if (dx === 0 || !standing) continue
     const carried = moveBox(playerBox(p), dx, 0, sim.map, NO_BOXES, sim.solidBoxes)
     p.x = carried.x
+    carriedBy = dx
   }
+  return carriedBy
 }
 
 /**
@@ -790,6 +807,67 @@ function treadUnderfoot(sim: SimState): number {
     if (p.x + PLAYER_W > tread.x + EPS && p.x < tread.x + tread.w - EPS) return index
   }
   return -1
+}
+
+/**
+ * Add the cargo to this frame's one-way tops and move Pip with the piece he stands on — the same
+ * carry and catch `rideTreads` gives a windmill's tread, for the same reasons. A tile still stops
+ * him; the deck then slides on under him, or up past him, so cargo never crushes.
+ */
+function rideCargo(sim: SimState): void {
+  const p = sim.player
+  const cargo = sim.cargo.cargo
+  for (let i = 0; i < cargo.length; i++) {
+    const c = cargo[i]
+    sim.platforms.push(c)
+    if (sim.cargoRiding === i) {
+      const moved = moveBox(playerBox(p), c.x - c.prevX, c.y - c.prevY, sim.map, echoPlatforms(sim.field), sim.solidBoxes)
+      p.x = moved.x
+      p.y = moved.hitTop || moved.hitBottom ? moved.y : c.y - p.h
+      continue
+    }
+    const feet = p.y + p.h
+    const over = p.x + PLAYER_W > c.x + EPS && p.x < c.x + c.w - EPS
+    if (over && p.vy >= 0 && feet <= c.prevY + EPS && feet > c.y) p.y = c.y - p.h
+  }
+}
+
+/** The cargo Pip stands on after his step, or -1. The piece he already rides wins where two meet. */
+function cargoUnderfoot(sim: SimState): number {
+  const p = sim.player
+  if (!p.grounded || !p.onPlatform) return -1
+  const cargo = sim.cargo.cargo
+  let found = -1
+  for (let i = 0; i < cargo.length; i++) {
+    const c = cargo[i]
+    if (Math.abs(p.y + p.h - c.y) > RIDE_EPS) continue
+    if (p.x + PLAYER_W <= c.x + EPS || p.x >= c.x + c.w - EPS) continue
+    if (i === sim.cargoRiding) return i
+    if (found < 0) found = i
+  }
+  return found
+}
+
+/**
+ * Settle which cargo Pip is on after his step, and keep his speed over the ground the same across the
+ * change: on a deck his `vx` counts from the deck, everywhere else from the world. So a jump or a
+ * step off takes the deck's motion with him, and a landing does not add it on top of his own.
+ *
+ * `echoDx` is how far an Echo carried him this frame, for a walk straight from it onto the deck. A
+ * landing he does not steer is already stopped dead by the player's own step, which on a moving deck
+ * means he moves exactly with it.
+ */
+function boardCargo(sim: SimState, wasGrounded: boolean, echoDx: number): void {
+  const before = sim.cargoRiding
+  const now = cargoUnderfoot(sim)
+  if (now === before) return
+  sim.cargoRiding = now
+  const p = sim.player
+  if (!wasGrounded && p.vx === 0) return
+  const cargo = sim.cargo.cargo
+  if (before >= 0) p.vx += cargo[before].x - cargo[before].prevX
+  else if (now >= 0) p.vx += echoDx
+  if (now >= 0) p.vx -= cargo[now].x - cargo[now].prevX
 }
 
 /** Scratch boxes for a piston's position last frame and this frame — filled per prop, never retained. */
@@ -939,6 +1017,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
 
   const map = sim.map
   sim.frames += 1
+  // An Echo placed from a deck keeps Pip's speed over the ground, which is the deck's plus his own.
+  const deck = sim.cargoRiding >= 0 ? sim.cargo.cargo[sim.cargoRiding] : null
+  const deckVx = deck === null ? 0 : deck.x - deck.prevX
 
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
   if (input.echoPressed) {
@@ -948,11 +1029,12 @@ export function stepSim(sim: SimState, input: SimInput): void {
       map,
       sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho),
       sim.rules.oneEcho === true,
-      sim.rules.momentumEcho === true ? sim.player.vx : null,
+      sim.rules.momentumEcho === true ? sim.player.vx + deckVx : null,
       sim.rules.echoBudget ?? Infinity,
     )
   }
 
+  stepCargo(sim.cargo, sim.frames)
   // Where each rod stops this frame: the terrain above it, narrowed by any Echo in its stroke.
   updatePistonStops(sim)
 
@@ -989,17 +1071,20 @@ export function stepSim(sim: SimState, input: SimInput): void {
   }
   // The momentum Echoes move before the player's step and take a standing Pip with them, the same
   // way `rideTreads` moves a windmill's rider.
-  stepMomentumEchoes(sim, input.jumpPressed)
+  const echoDx = stepMomentumEchoes(sim, input.jumpPressed)
   // The windmill treads move to this frame and take Pip with them, before his own step.
   rideTreads(sim)
+  rideCargo(sim)
   // The rods move to this frame too, carrying or lifting Pip — and pinning him if they cannot.
   stepPistons(sim)
 
   // Nimbus's glide caps the fall at 1 px/f before the move, so the cap holds on the frame it is set.
   const preStepVy = sim.player.vy
+  const wasGrounded = sim.player.grounded
   const fallCap = glideFall(sim.nimbus, input.jump, MAX_FALL)
   stepPlayer(sim.player, input, map, sim.platforms, fallCap, sim.solidBoxes)
   sim.riding = treadUnderfoot(sim)
+  boardCargo(sim, wasGrounded, echoDx)
   hitBlocks(sim)
 
   // A landing on Nimbus mounts it. `preStepVy` is the fall speed he arrived with, since stepPlayer

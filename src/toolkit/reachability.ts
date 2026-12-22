@@ -72,6 +72,7 @@
  */
 
 import { canPlaceEcho, ECHO_LIFE_F } from '../echo/echo.ts'
+import { cargoPeriodF, type CargoField } from '../game/cargo.ts'
 import { PISTON_CYCLE_F, WINDMILL_CYCLE_F } from '../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { PLAYER_W, SPRINT_MAX } from '../physics/constants.ts'
@@ -205,6 +206,11 @@ function lattice(value: number, label: string): number {
   return rounded
 }
 
+/** The joint period of every piece of cargo's path, in frames: the cargo's `PROP_PHASE_F`. */
+function cargoPhaseF(field: CargoField): number {
+  return field.cargo.reduce((period, c) => lcm(period, cargoPeriodF(c.spec.path)), 1)
+}
+
 /** The player's box, built fresh for a probe — never held across a step. */
 function playerBox(sim: SimState): { x: number; y: number; w: number; h: number } {
   return { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }
@@ -288,6 +294,9 @@ export function stateKey(sim: SimState, includePropPhase = true): string {
     // but sit at different points in the cycle are NOT the same state. Prop-free levels keep the key
     // they had — no frame, no dedup loss. See `PROP_PHASE_F`.
     sim.props.props.length > 0 && includePropPhase ? sim.frames % PROP_PHASE_F : '',
+    // Where the cargo is follows from the frame too, on its own period; which piece Pip rides decides
+    // what his `vx` is measured from.
+    sim.cargo.cargo.length > 0 ? `${sim.frames % cargoPhaseF(sim.cargo)}:${sim.cargoRiding}` : '',
   ].join('|')
 }
 
@@ -324,6 +333,7 @@ export function cloneSim(sim: SimState): SimState {
       doors: sim.switches.doors.map((d) => ({ ...d })),
     },
     props: { props: sim.props.props.map((p) => ({ ...p })) },
+    cargo: { cargo: sim.cargo.cargo.map((c) => ({ ...c })) },
     usedBlocks: new Set(sim.usedBlocks),
   }
 }

@@ -6,6 +6,7 @@
  * `.test.ts` drags vitest into the app bundle. A new level is listed the moment its module exists;
  * nothing here is a hand-maintained array.
  */
+import type { CargoSpec } from '../game/cargo.ts'
 import type { MenuItem } from '../ui/screens.ts'
 import type { ArtKit } from './art-kit.ts'
 
@@ -87,6 +88,8 @@ export interface LevelMeta {
    * hold there is still just a held Echo key and their golden replays stay frame-exact.
    */
   readonly warp?: boolean
+  /** The level's moving cargo, as `src/game/cargo.ts` declares it. Absent on a level without any. */
+  readonly cargo?: readonly CargoSpec[]
   /**
    * The Echo Goggles this level grants — a raised Echo budget and a longer lifetime. Absent keeps
    * every other level on the shipped one-Echo-at-a-time, 240 f rules, so the mechanic stays scoped to

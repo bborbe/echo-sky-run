@@ -1467,6 +1467,7 @@ function frame(now: number): void {
     switches: sim.switches,
     nimbus: sim.nimbus,
     props: sim.props,
+    cargo: sim.cargo.cargo,
     frames: sim.frames,
     ghosts: ghostViews,
     usedBlocks: sim.usedBlocks,

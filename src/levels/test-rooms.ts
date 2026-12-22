@@ -24,8 +24,10 @@
  * `test-crate-crab` is the Crate-Crab's room: a crab on a timber quay beside an Echo-width gap.
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
+ * `test-cargo` is the moving cargo's: a shuttle, a lift, and a hoist an Echo rides under.
  * `test-1-1` is the candidate for the rebuilt level 1-1: the kit on a whole level, there and back.
  */
+import type { CargoSpec } from '../game/cargo.ts'
 import type { ArtKit } from './art-kit.ts'
 
 export const TEST_ROOM_PREFIX = 'test-'
@@ -36,6 +38,7 @@ interface TestRoomModule {
     readonly name: string
     readonly echoMomentum?: boolean
     readonly warp?: boolean
+    readonly cargo?: readonly CargoSpec[]
     readonly artKit?: ArtKit
   }
   readonly LEVEL_ROWS: readonly string[]
@@ -54,6 +57,8 @@ export interface TestRoomEntry {
   readonly echoMomentum?: boolean
   /** World 3's warp, carried for the same reason as `echoMomentum` above. */
   readonly warp?: boolean
+  /** The room's moving cargo, as `LevelMeta.cargo`. */
+  readonly cargo?: readonly CargoSpec[]
   /** The art kit the room opts into, as `LevelMeta.artKit`. */
   readonly artKit?: ArtKit
 }
@@ -66,6 +71,7 @@ export const TEST_ROOMS: readonly TestRoomEntry[] = Object.values(modules)
     rows: module.LEVEL_ROWS,
     ...(module.LEVEL_META.echoMomentum === true ? { echoMomentum: true } : {}),
     ...(module.LEVEL_META.warp === true ? { warp: true } : {}),
+    ...(module.LEVEL_META.cargo !== undefined ? { cargo: module.LEVEL_META.cargo } : {}),
     ...(module.LEVEL_META.artKit !== undefined ? { artKit: module.LEVEL_META.artKit } : {}),
   }))
   .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
