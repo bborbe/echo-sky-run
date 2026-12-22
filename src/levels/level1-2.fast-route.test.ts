@@ -1,14 +1,13 @@
 /**
- * Level 1-2's fast route, measured through the real `stepSim`.
+ * Level 1-2's scripted route, measured through the real `stepSim`.
  *
- * 1-2 has no recorded designer run, so the casual baseline is the autopilot's no-sprint clear and the
- * band is measured against that base scaled by `MEDAL_FACTOR` — the guide's sanctioned fallback when
- * no designer run exists. The route must clear 40–50 % below that baseline without breaking the
- * level: every frame stays in bounds and out of a solid tile, and it adds no blind landing.
+ * The route must clear the populated level with no death, hold the collision invariants on every frame,
+ * add no blind landing, and beat the recorded casual run (`RUN` in `level1-2.test.ts`, 1707 f) while
+ * earning the author medal.
  */
 
 import { describe, expect, it } from 'vitest'
-import { autopilotDecision, runAutopilot, TOOLKIT_VIEWPORT } from '../toolkit/autopilot.ts'
+import { TOOLKIT_VIEWPORT } from '../toolkit/autopilot.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { MEDAL_FACTOR } from '../game/medals.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
@@ -16,19 +15,11 @@ import { isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts
 import { logicalViewWidth } from '../render/camera.ts'
 import { blindJumps } from '../toolkit/blind-jump.ts'
 import { LEVEL_1_2_ROWS } from './level1-2.level.ts'
-import { LEVEL_1_2_AUTOPILOT_FRAMES, LEVEL_1_2_MEDAL_TIMES } from './level1-2.times.ts'
-import {
-  LEVEL_1_2_FAST_FRAMES,
-  LEVEL_1_2_FAST_ROUTE_SPRINT_UNTIL_TILE,
-  LEVEL_1_2_PROFILE,
-  level12FastRouteSprintAt,
-  runLevel12FastRoute,
-} from './level1-2.route.ts'
+import { LEVEL_1_2_AUTOPILOT_FRAMES, LEVEL_1_2_CASUAL_FRAMES, LEVEL_1_2_MEDAL_TIMES } from './level1-2.times.ts'
+import { createLevel12RouteDriver, level12RouteInputs, runLevel12Route } from './level1-2.route.ts'
 
 const MAP = parseLevel(LEVEL_1_2_ROWS)
 const VIEW_W = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
-/** The casual run the band is measured against: the no-sprint clear, scaled by the measured factor. */
-const DESIGNER_EQUIVALENT_FRAMES = LEVEL_1_2_AUTOPILOT_FRAMES * MEDAL_FACTOR
 
 /** A box overlapping a solid tile, with the tile-edge epsilon so a box ending on a boundary is clear. */
 function overlapsSolid(map: TileMap, box: { x: number; y: number; w: number; h: number }): boolean {
@@ -50,48 +41,33 @@ function inWorld(map: TileMap, box: { x: number; y: number; w: number; h: number
 }
 
 describe('level 1-2 fast route', () => {
-  it('clears on the populated level with no deaths and no Echo', () => {
-    const run = runLevel12FastRoute()
+  it('clears on the populated level with no deaths and four Echoes', () => {
+    const run = runLevel12Route()
 
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    expect(run.echoesPlaced).toBe(0)
-    expect(run.frames).toBe(LEVEL_1_2_FAST_FRAMES)
+    expect(run.echoesPlaced).toBe(4)
+    expect(run.frames).toBe(LEVEL_1_2_AUTOPILOT_FRAMES)
   })
 
-  it('is faster than the casual baseline and clears 40–50 % below its designer-equivalent', () => {
-    const run = runLevel12FastRoute()
-    const ratio = run.frames / DESIGNER_EQUIVALENT_FRAMES
-
-    // The expert route must beat the casual no-sprint clear, or it is not a fast route.
-    expect(run.frames).toBeLessThan(LEVEL_1_2_AUTOPILOT_FRAMES)
-    // 40 % faster is 0.60 of the casual time; 50 % faster is 0.50. Both edges inclusive.
-    expect(ratio).toBeGreaterThanOrEqual(0.5)
-    expect(ratio).toBeLessThanOrEqual(0.6)
+  it('clears faster than the recorded casual run, without a sprint', () => {
+    expect(runLevel12Route().frames).toBeLessThan(LEVEL_1_2_CASUAL_FRAMES)
+    expect(level12RouteInputs().some((input) => input.sprint)).toBe(false)
   })
 
   it('is fast enough to earn the author medal, so the route and the medal table agree', () => {
-    const run = runLevel12FastRoute()
-    expect(run.frames).toBeLessThanOrEqual(LEVEL_1_2_MEDAL_TIMES.author)
+    expect(runLevel12Route().frames).toBeLessThanOrEqual(LEVEL_1_2_MEDAL_TIMES.author)
+    expect(LEVEL_1_2_MEDAL_TIMES.silver).toBe(Math.round(LEVEL_1_2_AUTOPILOT_FRAMES * MEDAL_FACTOR))
   })
 
   it('holds the collision invariants on every frame', () => {
     const sim = createSim(MAP)
-    let echoUsed = false
+    const driver = createLevel12RouteDriver()
     let frames = 0
 
     for (let frame = 0; frame < 4000; frame++) {
-      const decision = autopilotDecision(sim, LEVEL_1_2_PROFILE.echoAtX, echoUsed)
-      echoUsed = decision.echoUsed
-      stepSim(sim, {
-        left: false,
-        right: true,
-        jump: true,
-        jumpPressed: decision.jumpPressed,
-        sprint: level12FastRouteSprintAt(sim.player.x),
-        echoPressed: decision.echoPressed,
-      })
+      stepSim(sim, driver.input(sim))
       const box = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }
       expect(inWorld(MAP, box)).toBe(true)
       expect(overlapsSolid(MAP, box)).toBe(false)
@@ -101,23 +77,10 @@ describe('level 1-2 fast route', () => {
 
     expect(sim.goalReached).toBe(true)
     expect(sim.deaths).toBe(0)
-    expect(frames).toBe(LEVEL_1_2_FAST_FRAMES)
+    expect(frames).toBe(LEVEL_1_2_AUTOPILOT_FRAMES)
   })
 
   it('adds no blind landing', () => {
-    const route = runLevel12FastRoute()
-    const sprint = runAutopilot(LEVEL_1_2_PROFILE)
-
-    // The sprint clear has none, and a route that sprints less must not introduce one.
-    expect(blindJumps(sprint.takeoffs, VIEW_W)).toEqual([])
-    expect(blindJumps(route.takeoffs, VIEW_W)).toEqual([])
-  })
-
-  it('sprints only the enemy-free opening, so the sprint window is the route and not a held key', () => {
-    expect(level12FastRouteSprintAt(0)).toBe(true)
-    expect(level12FastRouteSprintAt((LEVEL_1_2_FAST_ROUTE_SPRINT_UNTIL_TILE - 1) * TILE)).toBe(true)
-    expect(level12FastRouteSprintAt(LEVEL_1_2_FAST_ROUTE_SPRINT_UNTIL_TILE * TILE)).toBe(false)
-    // A held sprint clears faster than the band's lower edge — which is why the route is a plan.
-    expect(runAutopilot(LEVEL_1_2_PROFILE, { sprint: true }).frames).toBeLessThan(LEVEL_1_2_FAST_FRAMES)
+    expect(blindJumps(runLevel12Route().takeoffs, VIEW_W)).toEqual([])
   })
 })

@@ -42,8 +42,8 @@ describe('preview frames', () => {
     const kit = stillBackdrop('1-1', previewSource(one))
     expect(kit.mills.length).toBeGreaterThan(0)
     expect(kit.height).toBe(one.rows.length * 16)
-    const plain = LEVEL_CATALOGUE.find((level) => level.id === '1-2')!
-    expect(stillBackdrop('1-2', previewSource(plain))).toEqual({ mills: [], height: 0 })
+    const plain = LEVEL_CATALOGUE.find((level) => level.id === '1-4')!
+    expect(stillBackdrop('1-4', previewSource(plain))).toEqual({ mills: [], height: 0 })
     expect(stillBackdrop(null, null)).toEqual({ mills: [], height: 0 })
   })
 

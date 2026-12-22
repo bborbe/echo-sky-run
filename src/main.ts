@@ -14,14 +14,14 @@ import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, 
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { canWarp, echoLifeFor, placeEcho, warpTargetPoint } from './echo/echo.ts'
-import { applyBaronHit, baronBodyBox, baronDefeated, baronPhase } from './boss/baron.ts'
+import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
 import type { BossField } from './boss/field.ts'
+import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { createSim, stepSim, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
-import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
-import { createLevel11RouteDriver, level11RouteInputs } from './levels/level1-1.route.ts'
+import { recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
 import { decodeInputs, encodeInputs } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
@@ -29,13 +29,14 @@ import { buildGhostTrace, type GhostTrace } from './game/ghost.ts'
 import { challengeFromSearch, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
+import { bossViewOf } from './render/boss-view.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
 import { artKitFor } from './levels/art-kit.ts'
 import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
-import { isTestRoomId } from './levels/test-rooms.ts'
+import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, nextLevelId, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
 import { bonusWorldUnlocked, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
@@ -52,7 +53,7 @@ import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } fro
 import type { WorldState } from './render/world.ts'
 import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
-import { autopilotPlanFor } from './levels/autopilot-routes.ts'
+import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
 import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordSecretExit, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
@@ -378,9 +379,7 @@ const ghostViews: readonly GhostView[] | undefined =
  * step, so the run goes through the same `advance()` a player's does — no simulation shortcut.
  */
 const autopilot = readAutopilot(location.search)
-  ? currentLevel === '1-1'
-    ? createLevel11RouteDriver()
-    : createAutopilotDriver(autopilotPlanFor(currentLevel))
+  ? (levelRouteFor(currentLevel)?.driver() ?? createAutopilotDriver(autopilotPlanFor(currentLevel)))
   : null
 
 /**
@@ -650,9 +649,7 @@ function advance(input: SimInput): void {
 
   // Record the section splits this step crossed. Both the frame loop and the browser check's seam
   // come through here, so a seam-driven run splits the same way a played one does.
-  for (const index of crossedBoundaries(sectionBounds, fromX, sim.player.x)) {
-    if (sectionSplits[index] === null) sectionSplits[index] = sim.frames / 60
-  }
+  recordSplits(sectionSplits, sectionBounds, fromX, sim.player.x, sim.frames / 60)
 
   const p = sim.player
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
@@ -732,9 +729,7 @@ stepper.setSpeed(settings.speed)
  * Reconciled every frame, so a focus move cancels the run before it and a menu exit cancels the last
  * — the runner holds at most one run, which is what makes that guarantee structural.
  */
-const previewRunner = createPreviewRunner(autopilotPlanFor, simRulesFor, (levelId) =>
-  levelId === '1-1' ? createLevel11RouteDriver() : undefined,
-)
+const previewRunner = createPreviewRunner(autopilotPlanFor, simRulesFor, (levelId) => levelRouteFor(levelId)?.driver())
 const previewStepper = new FixedStepper()
 let sim: SimState = newSim()
 let prevX = sim.player.x
@@ -1293,18 +1288,16 @@ document.addEventListener('visibilitychange', () => {
   audio.setHidden(document.hidden)
 })
 
-/** Frame durations for the debug overlay's p99. A long stall is clamped: a tab switch is not a frame. */
-const frameTimes: number[] = []
-const FRAME_WINDOW = 120
-const FRAME_CLAMP_MS = 250
+/** The time between frames, for the debug overlay's p99, and the game's own work in each. */
+const frameGaps = new FrameWindow()
+const frameWork = new FrameWindow()
+/** Test seam: extra milliseconds every frame burns, so the browser check can prove it sees a slow one. */
+let slowFrameMs = 0
 
 function frameStats(frameMs: number, steps: number) {
-  frameTimes.push(Math.min(frameMs, FRAME_CLAMP_MS))
-  if (frameTimes.length > FRAME_WINDOW) frameTimes.shift()
-  const sorted = [...frameTimes].sort((a, b) => a - b)
-  const p99 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))] ?? 0
-  const mean = frameTimes.reduce((sum, ms) => sum + ms, 0) / Math.max(1, frameTimes.length)
-  return { fps: mean > 0 ? 1000 / mean : 0, frameMs, frameP99Ms: p99, steps }
+  frameGaps.push(frameMs)
+  const { meanMs, p99Ms } = frameGaps.summary()
+  return { fps: meanMs > 0 ? 1000 / meanMs : 0, frameMs, frameP99Ms: p99Ms, steps }
 }
 
 /**
@@ -1344,6 +1337,7 @@ function pushOverlay(stats: { fps: number; frameMs: number; frameP99Ms: number; 
 let last = performance.now()
 
 function frame(now: number): void {
+  const workStart = performance.now()
   const elapsed = (now - last) / 1000
   const frameMs = elapsed * 1000
   last = now
@@ -1373,7 +1367,7 @@ function frame(now: number): void {
   // not after the flag. The ending screen carries its own track; every other screen keeps the
   // level's own music, and only a new run rewinds it.
   const musicOn = !controls.visible() && (screen === 'ending' || (!isHalted() && !sim.goalReached))
-  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : musicTrackFor(currentLevel))
+  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : musicTrackFor(currentLevel, findLevel(currentLevel)?.music ?? findTestRoom(currentLevel)?.music))
 
   // The sign's hint, once per run.
   if (sim.signSeen && !signShown) {
@@ -1456,18 +1450,10 @@ function frame(now: number): void {
   if (previewLevel === null) previewStepper.reset()
   else previewStepper.advance(elapsed, () => previewRunner.step())
 
-  // The Baron's body box comes from the arena table, so the drawn body and the weak point agree.
+  // The Baron's body box comes from the arena table, so the drawn body and the weak point agree; a
+  // boss with its own sprite list (the Ferrier, the Stormwright) gets no single-box view.
   const bossStatus = sim.boss === null ? null : sim.boss.status()
-  const bossBox = bossStatus === null ? null : baronBodyBox(bossStatus.phase)
-  const boss =
-    bossStatus === null || bossBox === null
-      ? undefined
-      : {
-          ...bossBox,
-          phase: bossStatus.phase,
-          hit: bossStatus.invulnFrames > 0,
-          recovering: bossStatus.window === 'recovery',
-        }
+  const boss = bossViewOf(bossStatus)
 
   renderer.draw({
     level: currentLevel,
@@ -1521,6 +1507,12 @@ function frame(now: number): void {
   })
 
   pushOverlay(frameStats(frameMs, steps))
+
+  if (slowFrameMs > 0) {
+    const until = performance.now() + slowFrameMs
+    while (performance.now() < until);
+  }
+  frameWork.push(performance.now() - workStart)
 
   requestAnimationFrame(frame)
 }
@@ -1589,7 +1581,7 @@ interface EchoSkyRunTestApi {
   /** Go to a screen the way a player would, without the sound — the screenshot tool's shortcut. */
   openScreen(name: GameScreen): void
   step(input: Partial<SimInput>): ReturnType<typeof snapshot>
-  /** The 1-1 scripted route's per-frame inputs, for the browser playthrough's deterministic clear. */
+  /** The scripted route of the level being played as per-frame inputs, empty when it has none, for the browser playthrough's deterministic clear. */
   routeInputs(): readonly SimInput[]
   state(): ReturnType<typeof snapshot>
   /**
@@ -1628,8 +1620,13 @@ interface EchoSkyRunTestApi {
   paused(): boolean
   /** True while `?freeze=1` holds the simulation — the screenshot tool's own still-frame check. */
   frozen(): boolean
-  /** Frame durations over the recent window — the browser check asserts the 18 ms p99 budget. */
-  frameTimings(): { samples: number; meanMs: number; p99Ms: number; maxMs: number }
+  /**
+   * The recent window: the time between frames, and under `work` the time the game itself spent in
+   * each. The browser check holds `work` to the budget, `make frame-check` both.
+   */
+  frameTimings(): FrameTimings
+  /** Make every frame burn this many extra milliseconds; `0` ends it. */
+  slowFrames(ms: number): void
   /**
    * Empty the frame-time window. A check that opens a screen after resuming a run otherwise measures
    * the resume's own stall: the window is 120 frames and a slow runner still carries the stall two
@@ -1816,7 +1813,7 @@ const api: EchoSkyRunTestApi = {
     pushOverlay(frameStats(0, 1))
     return snapshot()
   },
-  routeInputs: () => level11RouteInputs(),
+  routeInputs: () => levelRouteFor(currentLevel)?.inputs() ?? [],
   state: snapshot,
   boss: () => (sim.boss === null ? null : sim.boss.status()),
   /**
@@ -1864,7 +1861,7 @@ const api: EchoSkyRunTestApi = {
   hintShown: () => document.getElementById('echo-hint') !== null,
   /**
    * The toolkit autopilot's decision for the next step — the same function the vitest runs call. A
-   * level whose route needs more than "run right and jump" (1-3's windmill is boarded and ridden) is
+   * level whose route needs more than "run right and jump" (the old 1-3's windmill is boarded and ridden) is
    * driven in the browser with this, so the browser check and the toolkit cannot drift apart.
    */
   autopilot: (echoAtX: number | null, echoUsed: boolean) => ({ ...autopilotDecision(sim, echoAtX, echoUsed) }),
@@ -2010,18 +2007,12 @@ const api: EchoSkyRunTestApi = {
     menu: { open: screen !== 'level', row: menuItems()[selected]?.id ?? '' },
   }),
   resetFrameTimings: () => {
-    frameTimes.length = 0
+    frameGaps.reset()
+    frameWork.reset()
   },
-  frameTimings: () => {
-    const sorted = [...frameTimes].sort((a, b) => a - b)
-    const samples = sorted.length
-    const meanMs = frameTimes.reduce((sum, ms) => sum + ms, 0) / Math.max(1, samples)
-    return {
-      samples,
-      meanMs,
-      p99Ms: samples === 0 ? 0 : sorted[Math.min(samples - 1, Math.floor(samples * 0.99))],
-      maxMs: samples === 0 ? 0 : sorted[samples - 1],
-    }
+  frameTimings: () => ({ ...frameGaps.summary(), work: frameWork.summary() }),
+  slowFrames: (ms: number) => {
+    slowFrameMs = ms
   },
   levelMap: (id, rendererSha, levelRev, overlays, deaths) => {
     // The trace comes from the level's own toolkit profile — the sprint run the toolkit proves clears

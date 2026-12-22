@@ -2,10 +2,10 @@
  * The no-Echo climb seal's own checks.
  *
  * The seal must never prove a REACHABLE target unreachable, so the tests here are two-sided:
- *   - it proves the three 1-3 no-Echo lines unreachable on the shipped geometry;
+ *   - it proves the three no-Echo lines of the old 1-3 unreachable on its geometry;
  *   - it returns null on a target the Echo-free climb genuinely reaches, and on a target that a
  *     device (windmill) could lift Pip to;
- *   - and the 1-3 verdict is DERIVED from the map: build a staircase to the niche and the same
+ *   - and that verdict is DERIVED from the map: build a staircase to the niche and the same
  *     target stops being provable, which a seal hard-coded per target would fail.
  *
  * The end-to-end `solve()` verdicts live in `climb-seal.slow.test.ts` — they run the exact search to
@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { LEVEL_1_3_NICHE, LEVEL_ROWS } from '../levels/level1-3.level.ts'
+import { OLD_LEVEL_1_3_NICHE as LEVEL_1_3_NICHE, OLD_LEVEL_1_3_ROWS as LEVEL_ROWS } from '../levels/fixtures/old-level1-3.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { proveClimbSealed } from './climb-seal.ts'
@@ -34,7 +34,7 @@ function flatRow(top: string): string[] {
 }
 
 describe('the no-Echo climb seal', () => {
-  it('proves the shipped 1-3 goal unreachable without an Echo', () => {
+  it('proves the old 1-3 goal unreachable without an Echo', () => {
     const proof = proveClimbSealed(parseLevel(LEVEL_ROWS), GOAL)
     expect(proof).not.toBeNull()
     expect(proof?.reason).toContain('static proof')
@@ -42,7 +42,7 @@ describe('the no-Echo climb seal', () => {
     expect(proof?.barrierRow).toBeGreaterThan(LEVEL_1_3_NICHE.ledgeRow)
   })
 
-  it('proves the shipped 1-3 secret niche unreachable without an Echo', () => {
+  it('proves the old 1-3 secret niche unreachable without an Echo', () => {
     const proof = proveClimbSealed(parseLevel(LEVEL_ROWS), NICHE)
     expect(proof).not.toBeNull()
     expect(proof?.reason).toContain('static proof')
@@ -72,7 +72,7 @@ describe('the no-Echo climb seal', () => {
 })
 
 /**
- * 1-3's rows with a solid staircase cut from the first-lift step (col 86, row 57) up to a flat shelf at
+ * The old 1-3's rows with a solid staircase cut from the first-lift step (col 86, row 57) up to a flat shelf at
  * row 14 running to the niche's mouth. Every step is one or two rows — trivially within an Echo-free
  * jump — so the niche becomes reachable and the seal must stop proving it.
  *

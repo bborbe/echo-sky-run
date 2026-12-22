@@ -1,88 +1,111 @@
 /**
- * Level 1-3's fast route: the designed expert line, and the frame count it measures.
+ * Level 1-3's scripted routes. Rooftop Ruse runs left to right, but its one hard spot turns round: past the
+ * hatch into the cellar, leave an Echo, back and up. The general rightward autopilot would run on into the
+ * cellar's end, so this is 1-3's own waypoint plan, driven by `scripted-route.ts` wherever the level needs an
+ * automatic clear.
  *
- * 1-3 has no recorded designer run, so the casual baseline is the autopilot's no-sprint clear
- * (2218 f — `level1-3.times.ts`), and the designer-equivalent the 40–50 % band is measured against is
- * that base scaled by `MEDAL_FACTOR` (2218 × 1.889 = 4190 f). The route is a *route*, not "hold the
- * sprint key": it sprints the climb up to the summit — the lift, the bridge and the mill — and walks
- * the summit and the run-out at `RUN_MAX`. That plan clears in 2125 f, 49.3 % below the
- * designer-equivalent — inside the band.
+ * There are two. `LEVEL_1_3_ROUTE` is the careful one, without a sprint: it stops where a player stops, and
+ * it is the clear the medals, the preview and the tools read. `LEVEL_1_3_FAST_ROUTE` is the expert's line:
+ * it sprints from the first step, leaves both Echoes at a run and takes two awnings in one jump.
  *
- * Measured for context, not as the target: a bot that holds sprint from the first frame clears in
- * 2023 f (51.7 % below). The held-sprint clear sits below the band's lower edge; the band is the
- * route's design target, not a claim about the engine's fastest possible clear.
+ * Neither looks at an enemy, so where the Goomba and the Gust-Wing are decides whether a jump meets them:
+ * re-derive the waypoints after a change to the physics, an enemy or the layout.
  */
 
-import type { AutopilotDecision, AutopilotRun } from '../toolkit/autopilot.ts'
-import { autopilotDecision, runAutopilot } from '../toolkit/autopilot.ts'
+import type { SimInput } from '../game/sim.ts'
+import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
-import type { SimState } from '../game/sim.ts'
-import { TILE } from '../physics/constants.ts'
-import { LEVEL_1_3_ECHO_PLACEMENTS, LEVEL_1_3_ECHO_X, LEVEL_1_3_SECTION_BOUNDS, LEVEL_META, LEVEL_ROWS } from './level1-3.level.ts'
+import { LEVEL_1_3_ROWS, LEVEL_1_3_SECTION_BOUNDS, LEVEL_META } from './level1-3.level.ts'
+import {
+  createRouteDriver,
+  runScriptedRoute,
+  scriptedRouteInputs,
+  type RouteDriver,
+  type RouteWaypoint,
+  type ScriptedRunOptions,
+} from './scripted-route.ts'
 import { profileRules } from './level-rules.ts'
 
-/**
- * The tile the route stops sprinting at, on the summit. Measured by a sweep of windows ending at tiles
- * 8-236 in steps of four, with the running placements: windows ending at 168-196 all clear inside the
- * band (2096-2157 f); shorter ones either reach the windmill for an earlier tread and clear faster
- * than the band (1852-2077 f) or reach the first lift sprinting and fail (60-100), and a window
- * ending at 24 is a lone in-band point between two out-of-band neighbours. 180 is the middle of the
- * 168-196 plateau.
- */
-export const LEVEL_1_3_FAST_ROUTE_SPRINT_UNTIL_TILE = 180
+export const LEVEL_1_3_ROUTE: readonly RouteWaypoint[] = [
+  // The first roofs: over the lane, onto the kerb of the pen, and out of it.
+  { dir: 'right', x: 125, jump: true, end: 'grounded' },
+  { dir: 'right', x: 194, jump: true, end: 'grounded' },
+  { dir: 'right', x: 290, jump: true, unlessPast: 309, end: 'grounded' },
+  // In front of the glasshouse: an Echo at the top of the jump, and off it onto the glass.
+  { dir: 'right', x: 382, stop: true, end: 'stop' },
+  { dir: 'none', jump: true, echo: true, end: 'bounced' },
+  // Over the glass and down to the square, and up the step under the tower.
+  { dir: 'right', x: 690, jump: true, holdJump: true, end: 'grounded' },
+  // Past the hatch to the blue bay. The Echo stays there; he goes back.
+  { dir: 'right', x: 896, stop: true, end: 'stop' },
+  { dir: 'none', jump: true, echo: true, end: 'standing' },
+  { dir: 'left', x: 834, jump: true, landX: 796, end: 'grounded' },
+  { dir: 'left', x: 798, stop: true, end: 'stop' },
+  { dir: 'none', jump: true, end: 'grounded' },
+  // Out from under the porch and up: balcony, two awnings, the high roof.
+  { dir: 'right', x: 820, jump: true, landX: 842, end: 'grounded' },
+  { dir: 'right', x: 846, jump: true, landX: 908, end: 'grounded' },
+  { dir: 'right', x: 922, jump: true, landX: 974, end: 'grounded' },
+  { dir: 'right', x: 984, jump: true, end: 'grounded' },
+  // A breath on the roof lets the Gust-Wing go by. Then through its dip, and to the flag.
+  { dir: 'right', x: 1020, stop: true, end: 'stop' },
+  { dir: 'right', x: 1284, jump: true, end: 'grounded' },
+  { dir: 'right', x: 1327, jump: true, unlessPast: 1348.2, end: 'grounded' },
+  { dir: 'right', x: 1407, jump: true, end: 'grounded' },
+  { dir: 'right', x: 1600, end: 'goal' },
+]
 
-/** The route's sprint plan: sprint the climb up to the summit, walk the rest at `RUN_MAX`. */
-export function level13FastRouteSprintAt(x: number): boolean {
-  return x < LEVEL_1_3_FAST_ROUTE_SPRINT_UNTIL_TILE * TILE
-}
+const sprinting = (route: readonly RouteWaypoint[]): readonly RouteWaypoint[] => route.map((move) => ({ ...move, sprint: true }))
 
-/** The toolkit profile the route and its test run. */
+export const LEVEL_1_3_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
+  // Over the lane onto the ? block, and from there past the whole pen.
+  { dir: 'right', x: 125, jump: true, end: 'grounded' },
+  { dir: 'right', x: 194, jump: true, end: 'grounded' },
+  // The Echo goes out at the glasshouse wall, without a stop.
+  { dir: 'right', x: 340, jump: true, echo: true, end: 'bounced' },
+  { dir: 'right', x: 690, jump: true, holdJump: true, end: 'grounded' },
+  // The lure at a run: the Echo flies into the bay, and he is on his way back when the bot comes.
+  { dir: 'right', x: 900, jump: true, echo: true, end: 'standing' },
+  { dir: 'left', x: 834, jump: true, landX: 796, end: 'grounded' },
+  { dir: 'left', x: 803, jump: true, landX: 796, end: 'grounded' },
+  // Straight to the first awning, the next, the roof.
+  { dir: 'right', x: 820, jump: true, end: 'grounded' },
+  { dir: 'right', x: 930, jump: true, end: 'grounded' },
+  { dir: 'right', x: 984, jump: true, unlessPast: 996.2, end: 'grounded' },
+  // Through the dip, and out of it in one jump, past the plank.
+  { dir: 'right', x: 1225, jump: true, end: 'grounded' },
+  { dir: 'right', x: 1407, jump: true, end: 'grounded' },
+  { dir: 'right', x: 1600, end: 'goal' },
+])
+
+/** The fast route's measured clear, in frames. */
+export const LEVEL_1_3_FAST_FRAMES = 848
+
+/** The toolkit profile the route runs against: the level's own rows and declared section bounds. */
 export const LEVEL_1_3_PROFILE: LevelToolkitProfile = {
   id: '1-3',
-  rows: LEVEL_ROWS,
-  // The main path needs three Echoes — the first lift, the bridge, the mill — placed per
-  // speed.
-  echoAtX: LEVEL_1_3_ECHO_X,
-  echoPlacements: LEVEL_1_3_ECHO_PLACEMENTS,
+  rows: LEVEL_1_3_ROWS,
+  echoAtX: null,
   sectionBounds: LEVEL_1_3_SECTION_BOUNDS,
   rules: profileRules(LEVEL_META),
 }
 
-/**
- * The autopilot's decision for a hand-rolled loop, walking the level's Echo placements in order
- * exactly as `runAutopilot` does: each placement is offered until it is used, then the next.
- */
-export function level13EchoCursor(placements: readonly number[]) {
-  let index = 0
-  let used = false
-  return {
-    decide(sim: SimState): AutopilotDecision {
-      const next = index < placements.length ? placements[index] : null
-      const decision = autopilotDecision(sim, next, used)
-      if (decision.echoReason === 'spot' && next !== null) {
-        index += 1
-        used = index >= placements.length
-      } else {
-        used = decision.echoUsed
-      }
-      return decision
-    },
-  }
+/** A stateful driver for one route run: the preview, `?autopilot=1` and the tests all use this. */
+export function createLevel13RouteDriver(): RouteDriver {
+  return createRouteDriver(LEVEL_1_3_ROUTE)
 }
 
-/**
- * Play 1-3 along the fast route through the real `stepSim`, exactly as the autopilot plays it. The
- * route sprints the climb up to the summit and runs the rest at `RUN_MAX`.
- */
+/** Play 1-3 along the careful route through the real `stepSim`, recording take-offs for the toolkit. */
+export function runLevel13Route(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
+  return runScriptedRoute(LEVEL_1_3_ROUTE, { rows: LEVEL_1_3_ROWS, rules: LEVEL_1_3_PROFILE.rules, ...options })
+}
+
+/** Play 1-3 along the expert's line. */
 export function runLevel13FastRoute(): AutopilotRun {
-  // The running placements serve this plan: the lift and bridge windows overlap at both speeds,
-  // and the mill's Echo is placed at the dismount's apex, not by x.
-  return runAutopilot(LEVEL_1_3_PROFILE, { sprint: false, sprintPlan: level13FastRouteSprintAt })
+  return runScriptedRoute(LEVEL_1_3_FAST_ROUTE, { rows: LEVEL_1_3_ROWS, rules: LEVEL_1_3_PROFILE.rules })
 }
 
-/**
- * The route's measured clear, in frames. Pinned so a level or physics change that moves the line is
- * a failing test rather than a silent drift, and so the results screen's medal comparison has one
- * number to check against.
- */
-export const LEVEL_1_3_FAST_FRAMES = 2125
+/** The careful route's per-frame input stream, recorded through the real step, for replays and the browser. */
+export function level13RouteInputs(rows: readonly string[] = LEVEL_1_3_ROWS): SimInput[] {
+  return scriptedRouteInputs(LEVEL_1_3_ROUTE, rows, LEVEL_1_3_PROFILE.rules)
+}

@@ -28,7 +28,7 @@ export const PISTON_EARSHOT_PX = 240
  */
 const SWITCH_BOX = { x: 0, y: 0, w: PLAYER_W, h: 0 }
 
-/** How many Echo switches are pressed right now — by Pip, a live Echo or a resting Mirror-Slime. */
+/** How many Echo switches are pressed right now — by Pip, a live Echo, or a Mirror-Slime sitting on one (resting or announcing). */
 function pressedSwitches(sim: SimState): number {
   SWITCH_BOX.x = sim.player.x
   SWITCH_BOX.y = sim.player.y
@@ -175,9 +175,6 @@ export class SoundWatcher {
     if (warnDist !== Infinity) out.push('piston-warn')
     if (clankDist !== Infinity) out.push('piston')
 
-    // The Echo switch and its door used to be silent: both recipes existed and nothing fired them.
-    // A press speaks once, and a door speaks on either transition (open or close) — one voice per
-    // frame, so two doors changing together still arrive as one cue.
     // The harbour enemies speak on the frame their attack starts: the Crate-Crab's snap (the first
     // live-claw frame, after the wind-up) and the Hook-Gull's dive (the frame it leaves its lock-on).
     // One voice per frame, like the pistons: a row of crabs snapping together still arrives once.
@@ -194,6 +191,9 @@ export class SoundWatcher {
       }
     }
 
+    // The Echo switch and its door used to be silent: both recipes existed and nothing fired them.
+    // A press speaks once, and a door speaks on either transition (open or close) — one voice per
+    // frame, so two doors changing together still arrive as one cue.
     if (pressedSwitches(sim) > this.pressed) out.push('echo-switch')
     if (openDoors(sim) !== this.open) out.push('echo-door')
 

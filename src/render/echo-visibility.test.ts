@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allPalettes } from './art/palette.ts'
+import { PRISM_PAINT, allPalettes } from './art/palette.ts'
 import { BACKGROUND_COLOURS, PALETTE } from './renderer.ts'
 
 /** Relative luminance per WCAG, from a `#rrggbb` string. */
@@ -23,6 +23,9 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
+/** The one sky an edge of dark glass cannot stand out against. */
+const DARK_KIT = 'kit prism-hollow'
+
 describe('Echo visibility', () => {
   // Play gate 2: "the ghost platforms are strange ... i can no see them". The Echo was pale blue on
   // a pale blue sky, which is a contrast failure, not a taste one.
@@ -41,11 +44,30 @@ describe('Echo visibility', () => {
   it('draws an edge that stands out against every level sky', () => {
     // A theme changes the painted background, so the Echo's dark edge must hold against each
     // level's own sky, not only the base one. The Echo keeps one cyan across every level.
-    for (const { id, sky } of allPalettes()) {
+    for (const { id, sky } of allPalettes().filter((p) => p.id !== DARK_KIT)) {
       for (const colour of Object.values(sky)) {
         expect(contrast(PALETTE.echoOutline, colour), `${id} ${colour}`).toBeGreaterThanOrEqual(3)
       }
     }
+  })
+
+  it('draws glass that glows against the dark sky of Prism Hollow', () => {
+    // Prism Hollow is a cavern: a dark edge is lost on it, so the Echo's own cyan has to carry it.
+    const dark = allPalettes().filter((p) => p.id === DARK_KIT)
+    expect(dark).toHaveLength(1)
+    for (const { id, sky } of dark) {
+      for (const colour of Object.values(sky)) {
+        expect(contrast(PALETTE.echoFill, colour), `${id} ${colour}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
+
+  it('stands out against Prism Hollow’s waterfall, by its glass or by its edge', () => {
+    // The falls run from bright foam to deep blue, right behind the play layer. Foam swallows the glass and
+    // leaves the dark edge; the deep water swallows the edge and leaves the glass.
+    const { waterLit, water, waterDeep } = PRISM_PAINT
+    for (const colour of [waterLit, water]) expect(contrast(PALETTE.echoOutline, colour), colour).toBeGreaterThanOrEqual(3)
+    expect(contrast(PALETTE.echoFill, waterDeep), waterDeep).toBeGreaterThanOrEqual(3)
   })
 
   it('draws a fill that reads against the sky even in greyscale', () => {

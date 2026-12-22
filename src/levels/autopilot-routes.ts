@@ -10,20 +10,19 @@
  * whose toolkit profile also declares `echoAtX: null`.
  */
 
-import type { EchoPlan } from '../autopilot-driver.ts'
-import { LEVEL_1_3_ECHO_PLACEMENTS } from './level1-3.level.ts'
+import type { AutopilotDriver, EchoPlan } from '../autopilot-driver.ts'
+import type { SimInput } from '../game/sim.ts'
+import type { AutopilotRun } from '../toolkit/autopilot.ts'
+import { createLevel11RouteDriver, level11RouteInputs, runLevel11Route } from './level1-1.route.ts'
+import { createLevel12RouteDriver, level12RouteInputs, runLevel12Route } from './level1-2.route.ts'
+import { createLevel13RouteDriver, level13RouteInputs, runLevel13Route } from './level1-3.route.ts'
 import { LEVEL_1_S_ECHO_PLACEMENTS } from './level1-S.level.ts'
+import type { ScriptedRunOptions } from './scripted-route.ts'
 import { LEVEL_4_1_ECHO_PLACEMENTS } from './level4-1.level.ts'
 
 /** The Echo plan the live preview runs for `levelId`. Unknown levels place no Echo. */
 export function autopilotPlanFor(levelId: string): EchoPlan {
   switch (levelId) {
-    // 1-1 turns round and rides the mill; its preview runs the level's own scripted route.
-    case '1-1':
-      return null
-    // The climb places one Echo per arc; the driver holds sprint, so the sprint list is the route.
-    case '1-3':
-      return LEVEL_1_3_ECHO_PLACEMENTS.sprint
     // The vault places one Echo per gap; the driver holds sprint, so the sprint list is the route.
     case '1-S':
       return LEVEL_1_S_ECHO_PLACEMENTS.sprint
@@ -32,4 +31,23 @@ export function autopilotPlanFor(levelId: string): EchoPlan {
     default:
       return null
   }
+}
+
+/** A level's own scripted clear: a fresh driver for a live run, the whole run, and its input stream. */
+export interface LevelRoute {
+  readonly driver: () => AutopilotDriver
+  readonly run: (options?: Partial<ScriptedRunOptions>) => AutopilotRun
+  readonly inputs: () => readonly SimInput[]
+}
+
+/** The levels whose way turns round, which the rightward autopilot cannot play. */
+const ROUTES: Readonly<Record<string, LevelRoute>> = {
+  '1-1': { driver: createLevel11RouteDriver, run: runLevel11Route, inputs: () => level11RouteInputs() },
+  '1-2': { driver: createLevel12RouteDriver, run: runLevel12Route, inputs: () => level12RouteInputs() },
+  '1-3': { driver: createLevel13RouteDriver, run: runLevel13Route, inputs: () => level13RouteInputs() },
+}
+
+/** The scripted route `levelId` is played by, or undefined when the autopilot plays it. */
+export function levelRouteFor(levelId: string): LevelRoute | undefined {
+  return ROUTES[levelId]
 }

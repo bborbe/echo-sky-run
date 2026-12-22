@@ -10,7 +10,9 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
+import { holdsLimit, MENU_FRAME_LIMIT, PLAY_FRAME_LIMIT } from '../src/game/frame-budget.ts'
 import { timesKey } from '../src/levels/revisions.ts'
+import { describeFrames, measureFrames } from './frame-window.mjs'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
 const SHOT_PATH = process.env.SHOT_PATH || '/tmp/echo-sky-run-1-1.png'
@@ -1365,42 +1367,40 @@ try {
   // ---- the menus are cheap ---------------------------------------------------------------------
   // The overlap half of "no overlapping HUD" needs a strip to measure against, so it runs on the
   // ?debug=1 page below. Here the budget: a menu frame is the cheapest frame the game draws, so it
-  // must hold one 60 Hz frame, not the 18 ms the busy in-game frames are allowed.
+  // must hold one 60 Hz frame, not the 18 ms the busy in-game frames are allowed. As in every frame
+  // check here the game's own work is judged and the time between frames is only printed: on a shared
+  // runner that gap measures the runner. `make frame-check` judges it on the operator's laptop.
   await page.evaluate(() => {
     const api = window.__echoSkyRun
     api.reset()
     api.resume()
     api.pause()
   })
-  await page.waitForTimeout(1500)
-  const menuFrame = await page.evaluate(() => window.__echoSkyRun.frameTimings())
+  await page.waitForTimeout(800)
+  const menuFrame = await measureFrames(page)
   check(
-    menuFrame.samples >= 60 && menuFrame.p99Ms <= 16.8 + 1e-6,
-    'a menu frame holds the 16.8 ms 60 Hz budget',
-    JSON.stringify(menuFrame),
+    holdsLimit(menuFrame.work, MENU_FRAME_LIMIT),
+    "a menu frame's own work holds the 16.8 ms 60 Hz budget",
+    describeFrames(menuFrame),
   )
   await page.keyboard.press('p')
 
   // The tile view is the same budget: its still preview is a cached blit, so it costs the menu
-  // nothing, and it is still there after returning from a run. The settle is longer than the menu's
-  // because the window is 120 frames (~2 s at 60 Hz) and the `p` above just resumed the game: a
-  // 1.5 s wait still counts the resume stall, which measures the run rather than the tile view.
+  // nothing, and it is still there after returning from a run.
   await page.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
   // Let the screen paint once before the window opens. Seven tile previews are built on the first
   // frame of the tile view, and on a slow CI runner that first paint costs ~250 ms — a transition,
   // not a steady frame. Measuring it as the budget read as a renderer regression when it was the
   // screen's own first frame. The window then covers 120 steady frames.
   await page.waitForTimeout(800)
-  await page.evaluate(() => window.__echoSkyRun.resetFrameTimings())
-  await page.waitForTimeout(2200)
-  const tileFrame = await page.evaluate(() => ({
-    timings: window.__echoSkyRun.frameTimings(),
-    preview: window.__echoSkyRun.preview(),
-  }))
+  const tileFrame = {
+    timings: await measureFrames(page),
+    preview: await page.evaluate(() => window.__echoSkyRun.preview()),
+  }
   check(
-    tileFrame.timings.samples >= 60 && tileFrame.timings.p99Ms <= 16.8 + 1e-6,
-    'a tile-view frame holds the 16.8 ms 60 Hz budget',
-    JSON.stringify(tileFrame.timings),
+    holdsLimit(tileFrame.timings.work, MENU_FRAME_LIMIT),
+    "a tile-view frame's own work holds the 16.8 ms 60 Hz budget",
+    describeFrames(tileFrame.timings),
   )
   check(
     tileFrame.preview.ready && tileFrame.preview.level === '1-1',
@@ -1833,14 +1833,22 @@ try {
   // slow CI runner carries the resume stall inside it — a single 250 ms frame then reads as a p99
   // failure on a run that is holding 60 Hz. Same treatment as the tile-view check below.
   await page.waitForTimeout(800)
-  await page.evaluate(() => window.__echoSkyRun.resetFrameTimings())
-  await page.waitForTimeout(2000)
-
-  const timings = await page.evaluate(() => window.__echoSkyRun.frameTimings())
+  const timings = await measureFrames(page)
   check(
-    timings.samples >= 60 && timings.p99Ms < 18,
-    'p99 frame time is under the 18 ms budget',
-    JSON.stringify(timings),
+    holdsLimit(timings.work, PLAY_FRAME_LIMIT),
+    "p99 of a frame's own work is under the 18 ms budget",
+    describeFrames(timings),
+  )
+
+  // The check above has to be able to fail: with a delay as long as the limit in every frame, the
+  // same rule on the same reading must say no.
+  await page.evaluate((ms) => window.__echoSkyRun.slowFrames(ms), PLAY_FRAME_LIMIT.ms)
+  const slowed = await measureFrames(page)
+  await page.evaluate(() => window.__echoSkyRun.slowFrames(0))
+  check(
+    !holdsLimit(slowed.work, PLAY_FRAME_LIMIT),
+    'an artificial 18 ms delay in every frame breaks the frame budget',
+    describeFrames(slowed),
   )
 
   // Input-to-frame: a real key press must reach the fixed step within 3 rendered frames.
@@ -2393,12 +2401,11 @@ try {
   // The music plays while the game runs, and the frame budget holds with it on.
   const musicOn = await busLevel('music', 1500)
   check(musicOn >= 0.05, 'the world 1 music plays while the game runs', `peak=${musicOn.toFixed(3)}`)
-  await page.waitForTimeout(1500)
-  const audioTimings = await page.evaluate(() => window.__echoSkyRun.frameTimings())
+  const audioTimings = await measureFrames(page)
   check(
-    audioTimings.samples >= 60 && audioTimings.p99Ms < 18,
-    'p99 frame time stays under 18 ms with the music and effects running',
-    JSON.stringify(audioTimings),
+    holdsLimit(audioTimings.work, PLAY_FRAME_LIMIT),
+    "p99 of a frame's own work stays under 18 ms with the music and effects running",
+    describeFrames(audioTimings),
   )
 
   // Pause: the music stops within 500 ms and its position freezes; resume picks up where it stopped.
@@ -2575,20 +2582,18 @@ try {
     for (let i = 0; i < 400 && g.state().power !== 'super' && g.state().deaths === 0; i++) g.step({ right: true })
     return { power: g.state().power, deaths: g.state().deaths }
   })
-  // A hit on Super Pip: 1-2's midpoint checkpoint (col 172) is the only one that grants Super, so Pip
-  // stands on it, then walks left into the walker/turtle dip. The driver used to run on 1-1's turtle;
-  // with that debut moved to 1-2, walking left from 1-1's checkpoint now falls into the small gap at
-  // cols 28–30, so the power-down sound was never raised.
-  const hitRun = await segment('&level=1-2&x=2752&y=220', () => {
+  // A hit on Super Pip: the old 1-2's midpoint checkpoint (col 172) grants Super, so Pip stands on it,
+  // then walks left into the walker/turtle dip.
+  const hitRun = await segment('&level=test-old-1-2&x=2752&y=220', () => {
     const g = window.__echoSkyRun
     for (let i = 0; i < 60 && g.state().power !== 'super'; i++) g.step({})
     const superAtStart = g.state().power === 'super'
     for (let i = 0; i < 800 && g.state().power === 'super'; i++) g.step({ left: true })
     return { superAtStart, power: g.state().power }
   })
-  // A shell: drop onto 1-2's col-46 Steam-Turtle where it will be when he lands, then walk into the
-  // shell — the same beat the 1-1 driver used, moved with the turtle's debut.
-  const shellRun = await segment('&level=1-2&x=728&y=164', () => {
+  // A shell: drop onto the old 1-2's col-46 Steam-Turtle where it will be when he lands, then walk into the
+  // shell.
+  const shellRun = await segment('&level=test-old-1-2&x=728&y=164', () => {
     const g = window.__echoSkyRun
     for (let i = 0; i < 60; i++) g.step({})
     const xs = g.enemyXs()
@@ -2844,48 +2849,51 @@ try {
   )
 
   // ---- level 1-2, driven deterministically ------------------------------------------------
-  // A second catalogue entry is only worth shipping if it is playable end to end, so the browser
-  // check plays 1-2 to the goal the same way it plays 1-1.
+  // The Millrace turns round three times, so it is played on its own scripted route, as 1-1 is. At each
+  // gate the check reads the doors themselves: shut before the Echo is left, up as Pip goes through.
   await page.goto(`${URL}?level=1-2`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const run12 = await page.evaluate(() => {
     const game = window.__echoSkyRun
     game.reset()
-    let wantEchoOnce = false
+    const inputs = game.routeInputs()
+    // Each gate's doors by x, and the columns Pip is in as he goes through on its floor row.
+    const gates = {
+      granary: { from: 8, to: 8, floor: 16 },
+      cellar: { from: 25, to: 25, floor: 28 },
+      race: { from: 32, to: 34, floor: 17 },
+    }
+    const doorsOf = (g) => game.doors().filter((d) => d.x >= g.from * 16 && d.x <= g.to * 16)
+    const shutAtStart = Object.values(gates).every((g) => doorsOf(g).length === g.to - g.from + 1 && doorsOf(g).every((d) => !d.open))
+    const through = {}
     let echoesPlaced = 0
     let previousEchoes = game.state().echoes
-    for (let i = 0; i < 3000; i++) {
-      const s = game.state()
-      const enemyNear = game.enemyXs().some((ex) => ex > s.x && ex - s.x < 40)
-      // 1-2's ground now rises in one-tile steps, so the driver jumps at a wall ahead as well as at a
-      // missing lip — the same pair `src/toolkit/autopilot.ts` uses. Without the wall trigger it
-      // holds right into the first rise and never leaves the ground.
-      const jumpPressed = s.grounded && (game.lipMissingAt(s.x) || game.wallAheadAt() || enemyNear)
-      // 1-2 has no Echo beat yet, so `echoAtX` is null and the driver never places one.
-      const echoAtX = game.echoAtX
-      const wantEcho =
-        echoAtX !== null && !wantEchoOnce && !s.grounded && s.x >= echoAtX && s.airCharges > 0
-      if (wantEcho) wantEchoOnce = true
-      const next = game.step({
-        right: true,
-        jump: true,
-        jumpPressed,
-        sprint: true,
-        echoPressed: wantEcho,
-      })
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
       if (next.echoes > previousEchoes) echoesPlaced += 1
       previousEchoes = next.echoes
-      if (next.goalReached) return { won: true, frames: i + 1, echoesPlaced, x: next.x }
+      for (const [name, g] of Object.entries(gates)) {
+        const inside = next.x + 12 > g.from * 16 && next.x < (g.to + 1) * 16 && Math.floor((next.y + 13) / 16) === g.floor - 1 && next.grounded
+        if (inside) through[name] = (through[name] ?? true) && doorsOf(g).every((d) => d.open) && next.echoes === 1
+      }
+      if (next.goalReached) return { won: true, frames: i + 1, echoesPlaced, shutAtStart, through, x: next.x }
       if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
     }
-    return { won: false, timedOut: true }
+    return { won: false, timedOut: true, steps: inputs.length }
   })
   check(run12.won, 'level 1-2 is cleared', JSON.stringify(run12))
+  check(
+    run12.shutAtStart === true &&
+      run12.echoesPlaced === 4 &&
+      JSON.stringify(run12.through) === JSON.stringify({ granary: true, cellar: true, race: true }),
+    "1-2's three gates start shut, and Pip goes under each while an Echo holds it up",
+    JSON.stringify(run12),
+  )
 
   // ---- the Echo refusal cue: a grounded press says why, a mid-air press still places -------
-  // The operator reported "press c does not work on the current position" on 1-2. The rule is right
+  // The operator reported "press c does not work on the current position" on the old 1-2. The rule is right
   // (the Echo box sits inside the floor tile), so the cue must read as a refusal and name the fix.
-  await page.goto(`${URL}?level=1-2`, { waitUntil: 'load' })
+  await page.goto(`${URL}?level=test-old-1-2`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const refused = await page.evaluate(async () => {
     const api = window.__echoSkyRun
@@ -2938,7 +2946,7 @@ try {
     api.hideControls()
     api.reset()
     for (let i = 0; i < 180 && !api.state().grounded; i++) api.step({})
-    // The Echo box is wider than Pip, so at spawn (next to 1-2's left wall, col 0 solid on every row)
+    // The Echo box is wider than Pip, so at spawn (next to the room's left wall, col 0 solid on every row)
     // it would clip that wall at any height. Walk clear of it first, then jump and press C in the air.
     for (let i = 0; i < 120 && api.state().x < 40; i++) api.step({ right: true })
     api.step({ jump: true, jumpPressed: true })
@@ -2964,7 +2972,7 @@ try {
   // not work on the current position") sits in. This block drives the real input path — a trusted
   // keydown through the live frame loop — and fails on a build where the key never reaches
   // `edge.echo`, which the seam cannot catch.
-  await openAudioPage('&level=1-2&vol=0')
+  await openAudioPage('&level=test-old-1-2&vol=0')
   await page.waitForFunction(() => window.__echoSkyRun.state().grounded, null, { timeout: 10000 })
   // Wait for both audio banks: the press plays the refuse sound synchronously, and a bank that is
   // not ready yet would leave the sound pending past its 500 ms flush window.
@@ -3044,7 +3052,7 @@ try {
   )
 
   // ---- the real C key in the air still places, and raises no cue ----------------------------
-  await page.goto(`${URL}?level=1-2`, { waitUntil: 'load' })
+  await page.goto(`${URL}?level=test-old-1-2`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   await page.waitForFunction(() => window.__echoSkyRun.state().grounded, null, { timeout: 10000 })
   // Walk clear of the left wall (the Echo box is wider than Pip and would clip it at any height),
@@ -3081,14 +3089,14 @@ try {
     JSON.stringify({ ...midAirBefore, ...realPlaced }),
   )
 
-  // ---- level 1-3, the climb, driven deterministically --------------------------------------
-  // 1-3's route rises and then rides: the mill wall is twice a jump, and the windmill's treads are
+  // ---- the windmill ride, on the old 1-3, driven deterministically ----------------------------
+  // No shipped level has a windmill Pip must board and ride up. The old 1-3's route rises and then rides: the mill wall is twice a jump, and the windmill's treads are
   // the way up it. "Run right and jump at walls" cannot board a wheel, so this level is driven by the
   // toolkit's own decision (`game.autopilot`), the one function `src/toolkit/autopilot.ts` and the
   // vitest clears share — walk to the boarding spot, hop until a tread takes Pip, then hands off.
-  await page.goto(`${URL}?level=1-3`, { waitUntil: 'load' })
+  await page.goto(`${URL}?level=test-old-1-3`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const run13 = await page.evaluate(() => {
+  const rideOld13 = await page.evaluate(() => {
     const game = window.__echoSkyRun
     game.reset()
     let previousEchoes = game.state().echoes
@@ -3097,7 +3105,7 @@ try {
     let rodeFrames = 0
     // The main path is Echo-gated three times — the first lift, the bridge, the mill. The driver
     // sprints, so it offers the sprint placements in order, exactly as `runAutopilot` does, at the x
-    // values `LEVEL_1_3_ECHO_PLACEMENTS.sprint` carries; the mill's is a threshold, and the shared
+    // values `OLD_LEVEL_1_3_ECHO_PLACEMENTS.sprint` carries; the mill's is a threshold, and the shared
     // decision places that Echo at the top of the dismount.
     const ECHO_XS = [88 * 16 + 4, 1684, 162 * 16]
     let placement = 0
@@ -3126,9 +3134,167 @@ try {
     }
     return { won: false, timedOut: true }
   })
+  check(rideOld13.won, 'the old 1-3 is cleared', JSON.stringify(rideOld13))
+  check(rideOld13.rodeFrames > 60, 'the old 1-3 is cleared by riding the windmill, hands off', JSON.stringify(rideOld13))
+  check(rideOld13.echoesPlaced === 3, 'the old 1-3 clears with three Echoes: the first lift, the bridge, the mill', JSON.stringify(rideOld13))
+
+  // ---- level 1-3, driven deterministically, and its pictures ----------------------------------
+  // Rooftop Ruse goes past the hatch and back, so it is played on its own scripted route, as 1-1 and 1-2
+  // are. The court's bot is read off the live enemies when Pip stands in the court: at the far end of its floor.
+  await page.goto(`${URL}?level=1-3`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const run13 = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    // The guard is the one enemy between the tower and the alcove, cols 49-56.
+    const guard = () => game.enemyXs().find((x) => x > 48 * 16 && x < 60 * 16) / 16
+    let echoesPlaced = 0
+    let previousEchoes = game.state().echoes
+    let during = null
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.echoes > previousEchoes) echoesPlaced += 1
+      previousEchoes = next.echoes
+      if (during === null && echoesPlaced === 2 && next.grounded && next.x > 48 * 16 && next.x < 51 * 16 && next.y < 18 * 16) during = guard()
+      if (next.goalReached) return { won: true, frames: i + 1, deaths: next.deaths, echoesPlaced, during, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
   check(run13.won, 'level 1-3 is cleared', JSON.stringify(run13))
-  check(run13.rodeFrames > 60, 'level 1-3 is cleared by riding the windmill, hands off', JSON.stringify(run13))
-  check(run13.echoesPlaced === 3, 'level 1-3 clears with three Echoes: the first lift, the bridge, the mill', JSON.stringify(run13))
+  check(
+    run13.echoesPlaced === 2 && run13.during - 50 > 4.4,
+    "1-3's bot stands at the far end of the court, at the Echo, when Pip comes up through the hatch",
+    JSON.stringify(run13),
+  )
+
+  // The same two rules as on 1-1, for a solid tile and a sprite's feet, on 1-3's roofs and in its cellar.
+  const ruseSeams = []
+  for (const query of ['?level=1-3&x=60&y=274', '?level=1-3&x=864&y=354', '?level=1-3&x=1200&y=210']) ruseSeams.push(await flightSeams(query))
+  check(
+    ruseSeams.every((s) => s.checked > 1000 && s.holes === 0) && new Set(ruseSeams.map((s) => s.camY)).size > 1,
+    '1-3 has no seams on the first roofs, in the cellar and in the dip: solid tiles are opaque but for their rounded outer corners',
+    JSON.stringify(ruseSeams),
+  )
+
+  // What the moment is told by: red chevrons under the hatch and the bot's eyes. `lookAt` plays the route up
+  // to a frame, holds it, and reads the drawn canvas.
+  const lookAt = async (frame, idle = 0) => {
+    await openFrozen('?level=1-3')
+    return page.evaluate(
+      async ({ frame, idle }) => {
+        const api = window.__echoSkyRun
+        const inputs = api.routeInputs()
+        for (let i = 0; i < frame; i++) api.step(inputs[i])
+        for (let i = 0; i < idle; i++) api.step({})
+        api.hold()
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+        const game = document.querySelector('#game')
+        const { data } = game.getContext('2d').getImageData(0, 0, game.width, game.height)
+        const camX = Math.round(api.cameraX())
+        const camY = Math.round(api.cameraY())
+        // Pixels of one colour in a world box.
+        const count = (hex, x0, y0, w, h) => {
+          const want = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+          let n = 0
+          for (let y = Math.max(0, y0 - camY); y < Math.min(game.height, y0 + h - camY); y++) {
+            for (let x = Math.max(0, x0 - camX); x < Math.min(game.width, x0 + w - camX); x++) {
+              const i = (y * game.width + x) * 4
+              if (want.every((c, k) => data[i + k] === c)) n++
+            }
+          }
+          return n
+        }
+        const bot = api.elements().find((e) => e.name === 'steam-turtle' && e.x > 48 * 16 && e.x < 60 * 16)
+        const head = [Math.floor(bot.x) - 2, Math.floor(bot.y) - 16, 22, 26]
+        const ring = api.elements().find((e) => e.name === 'echo-ring')
+        return {
+          bot: bot.x / 16,
+          chevrons: count('#EC4A50', 49 * 16, 18 * 16, 3 * 16, 3 * 16),
+          red: count('#FF4A3D', ...head),
+          blue: count('#46C8F5', ...head),
+          ring: ring === undefined ? -1 : count('#E9FBFF', Math.round(ring.x), Math.round(ring.y), ring.w, ring.h),
+        }
+      },
+      { frame, idle },
+    )
+  }
+  const lure = await page.evaluate(() => {
+    const inputs = window.__echoSkyRun.routeInputs()
+    const echoes = inputs.flatMap((input, i) => (input.echoPressed ? [i] : []))
+    return { echo: echoes[1], up: inputs.findIndex((input, i) => i > echoes[1] + 45 && input.jumpPressed) }
+  })
+  const guarded = await lookAt(lure.echo - 60)
+  const clear = await lookAt(lure.up)
+  check(
+    guarded.bot < 53 && guarded.chevrons === 0 && guarded.red > 4 && guarded.blue === 0,
+    "1-3 before the lure: the bot is red-eyed, after Pip, and no chevron is lit under the hatch",
+    JSON.stringify({ ...lure, ...guarded }),
+  )
+  check(
+    clear.bot > 54.4 && clear.chevrons > 60 && clear.blue > 4 && clear.red === 0,
+    '1-3 with the Echo in the bay: the bot is blue-eyed, at the Echo, and the chevrons are lit under the hatch',
+    JSON.stringify(clear),
+  )
+  const ringNew = await lookAt(lure.echo + 1)
+  const ringOld = await lookAt(lure.echo + 1, 120)
+  check(
+    ringNew.ring > 0 && ringOld.ring > 0 && ringOld.ring / ringNew.ring >= 0.3 && ringOld.ring / ringNew.ring <= 0.7,
+    "on 1-3 the lure's timer ring is drawn and halves as the Echo ages 120 of its 240 frames",
+    JSON.stringify({ full: ringNew.ring, half: ringOld.ring }),
+  )
+
+  // Flicker, running: over the square, the ground's top row moves only with the camera, step by step.
+  await openFrozen('?level=1-3&x=590&y=338')
+  const squareRun = await page.evaluate(async () => {
+    const api = window.__echoSkyRun
+    const game = document.querySelector('#game')
+    const ctx = game.getContext('2d')
+    let prev = null
+    let moved = 0
+    let compared = 0
+    let mismatched = 0
+    for (let i = 0; i < 45; i++) {
+      api.step({ right: true })
+      api.hold()
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      const cam = { x: api.drawnCameraX(), y: api.drawnCameraY() }
+      const { data } = ctx.getImageData(0, 0, game.width, game.height)
+      if (prev !== null) {
+        if (cam.x !== prev.cam.x) moved++
+        // World row 22, cols 36-44: the square's own top row.
+        let best = Infinity
+        for (const slip of [-1, 0, 1]) {
+          let bad = 0
+          let n = 0
+          for (let wy = 22 * 16; wy < 23 * 16; wy++) {
+            for (let wx = 36 * 16 + 4; wx < 45 * 16 - 4; wx++) {
+              const ax = wx - prev.cam.x
+              const bx = wx - cam.x - slip
+              const ay = wy - prev.cam.y
+              const by = wy - cam.y
+              if (Math.min(ax, bx, ay, by) < 0 || Math.max(ax, bx) >= game.width || Math.max(ay, by) >= game.height) continue
+              n++
+              const a = (ay * game.width + ax) * 4
+              const b = (by * game.width + bx) * 4
+              for (let c = 0; c < 4; c++) if (prev.data[a + c] !== data[b + c]) { bad++; break }
+            }
+          }
+          if (slip === 0) compared += n
+          best = Math.min(best, bad)
+        }
+        mismatched += best
+      }
+      prev = { cam, data }
+    }
+    return { moved, compared, mismatched }
+  })
+  check(
+    squareRun.moved > 5 && squareRun.compared > 1000 && squareRun.mismatched === 0,
+    'on 1-3 there is no flicker while running: the square moves only with the camera',
+    JSON.stringify(squareRun),
+  )
 
   // ---- level 1-S, the secret vault, driven deterministically ----------------------------------
   // Two Echo gaps, thirteen tiles each, past a sprint jump's reach: the level is a chain of Echo
@@ -3253,6 +3419,43 @@ try {
     bossAdvance.after.phase === 0,
     'the fight starts in phase 1',
     JSON.stringify(bossAdvance.after),
+  )
+  // ---- the Stormwright's rig boots a live world 4 boss fight -------------------------------------
+  // The same accessor as the Baron's arena: the boss the level declares is the one the sim carries.
+  await page.goto(`${URL}?level=4-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const stormBoot = await page.evaluate(() => window.__echoSkyRun.boss())
+  check(stormBoot !== null, '4-B boots a live Stormwright boss', JSON.stringify(stormBoot))
+  const stormAdvance = await page.evaluate(async () => {
+    const before = window.__echoSkyRun.boss()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const after = window.__echoSkyRun.boss()
+    return { before, after }
+  })
+  check(
+    stormAdvance.after.frames > stormAdvance.before.frames,
+    'the Stormwright advances with the fixed step',
+    JSON.stringify(stormAdvance),
+  )
+  check(
+    stormAdvance.after.phase === 0,
+    'the Stormwright fight starts in phase 1',
+    JSON.stringify(stormAdvance.after),
+  )
+  // The fight telegraphs before it can hurt: sample for a full attack cycle (the shortest is 90 f,
+  // the longest 180 f at 60 Hz — 4 s covers the whole cycle of the first attack).
+  const stormTelegraph = await page.evaluate(async () => {
+    for (let i = 0; i < 80; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      const b = window.__echoSkyRun.boss()
+      if (b !== null && b.telegraph !== null) return b
+    }
+    return null
+  })
+  check(
+    stormTelegraph !== null && stormTelegraph.telegraph !== null,
+    'the Stormwright telegraphs its first attack',
+    JSON.stringify(stormTelegraph),
   )
 
   // ---- the ending: the 9th Baron hit plays the ending and returns to the map ---------------------
@@ -3481,14 +3684,14 @@ try {
   // the buffer and E writes a file whose contents match it. Off: the same level with no flag has no
   // recorder at all.
   //
-  // The death is a real one — Pip is spawned over 1-2's first pit (columns 34–36) at the level's own
+  // The death is a real one — Pip is spawned over the old 1-2's first pit (columns 34–36) at the level's own
   // ground height, so he falls in and the pit kill the simulation already performs does the rest. No
   // probe sets `deaths`, and nothing here writes the exported file by hand.
-  await page.goto(`${URL}?level=1-2`)
+  await page.goto(`${URL}?level=test-old-1-2`)
   await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
   const groundY = await page.evaluate(() => window.__echoSkyRun.state().y)
 
-  await page.goto(`${URL}?level=1-2&record=1&x=560&y=${groundY}`)
+  await page.goto(`${URL}?level=test-old-1-2&record=1&x=560&y=${groundY}`)
   await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
   const recorderStart = await page.evaluate(() => window.__echoSkyRun.deaths())
   check(Array.isArray(recorderStart) && recorderStart.length === 0, 'with ?record=1 the recorder starts empty', JSON.stringify(recorderStart))
@@ -3497,7 +3700,7 @@ try {
   const buffered = await page.evaluate(() => window.__echoSkyRun.deaths())
   const firstDeath = buffered[0]
   check(
-    firstDeath.level === '1-2' && firstDeath.cause === 'pit' && firstDeath.y > groundY,
+    firstDeath.level === 'test-old-1-2' && firstDeath.cause === 'pit' && firstDeath.y > groundY,
     'a real pit death is recorded with its level, position and cause',
     JSON.stringify(firstDeath),
   )
@@ -3517,7 +3720,7 @@ try {
     JSON.stringify(saved.events?.[0]),
   )
 
-  await page.goto(`${URL}?level=1-2`)
+  await page.goto(`${URL}?level=test-old-1-2`)
   await page.waitForFunction(() => typeof window.__echoSkyRun?.deaths === 'function', null, { timeout: 8000 })
   const recorderOff = await page.evaluate(() => window.__echoSkyRun.deaths())
   check(recorderOff === null, 'without ?record=1 there is no recorder', String(recorderOff))
@@ -3696,17 +3899,18 @@ try {
     `frames=${gymCycleA.frames}/${gymCycleB.frames}`,
   )
 
-  // ---- 1-2's Echo-on-a-switch door (spec § 5; task SC2) -------------------------------------
+  // ---- the latching Echo door, on the old 1-2 (spec § 5) -------------------------------------
+  // No shipped level has a door that latches; 1-2's own gates are read during its clear above.
   // The corridor door follows the Echo's life: shut with nothing on the plate, open on the frame a
   // mid-air Echo lands on it, and shut again on the frame that Echo expires. Read from the door's own
   // state (`doors()`), never from the `echo-door` cue alone — that cue is one aggregate count across
-  // 1-2's three doors, so it corroborates the two transitions but cannot stand in for the state.
+  // the layout's three doors, so it corroborates the two transitions but cannot stand in for the state.
   const DOOR_X = 17 * 16
   const DOOR_SHOT = process.env.DOOR_SHOT_PATH || '/tmp/echo-sky-run-1-2-door.png'
   const doorPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
   try {
     const doorOpen = async (name) => {
-      await doorPage.goto(`${URL}?level=1-2&freeze=1&audiolog=1${name}`, { waitUntil: 'load' })
+      await doorPage.goto(`${URL}?level=test-old-1-2&freeze=1&audiolog=1${name}`, { waitUntil: 'load' })
       await doorPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
       await doorPage.evaluate(() => window.__echoSkyRun.hideControls())
       // The sound engine is locked until a real gesture, and a locked engine records nothing. Shift is

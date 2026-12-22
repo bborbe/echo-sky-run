@@ -67,16 +67,19 @@ describe('level themes', () => {
     expect(skyFor('nope')).toBe(SKY)
   })
 
-  it('gives 1-S its own colours: every key it overrides differs from 1-3', () => {
-    // A copy of 1-3's palette with one hex tweaked would still read as 1-3's vault, so the assertion
+  it('gives 1-S its own colours: every key it overrides differs from the old 1-3 and from the kit 1-3 is drawn with', () => {
+    // A copy of another level's palette with one hex tweaked would still read as that level's, so the assertion
     // is on the full overridden key set: every one of them has to move.
     const secret = THEMES['1-S']
     expect(secret, '1-S has no theme').toBeDefined()
-    const three = paletteFor('1-3')
     const keys = Object.keys(secret.ink) as (keyof Palette)[]
     expect(keys.length).toBeGreaterThan(0)
-    const unchanged = keys.filter((key) => secret.ink[key] === three[key])
-    expect(unchanged, `1-S keeps 1-3's colour on ${unchanged.join(', ')}`).toEqual([])
+    for (const id of ['test-old-1-3', '1-3']) {
+      const three = paletteFor(id)
+      expect(three).not.toBe(INK)
+      const unchanged = keys.filter((key) => secret.ink[key] === three[key])
+      expect(unchanged, `1-S keeps the colour of ${id} on ${unchanged.join(', ')}`).toEqual([])
+    }
     expect(paletteFor('1-S')).not.toBe(INK)
     // The same id must return the same object: the renderer compares palettes by identity.
     expect(paletteFor('1-S')).toBe(paletteFor('1-S'))

@@ -4,6 +4,7 @@
 
 import { SKY, type SkyPalette } from './art/palette.ts'
 import type { ArtKit, ArtKitName, Horizon } from '../levels/art-kit.ts'
+import { TILE } from '../physics/constants.ts'
 import { VIEW_H } from './camera.ts'
 import { BOB_F, HARBOUR_LAYERS, HARBOUR_SUN, paintHarbourLight } from './harbour-scene.ts'
 import {
@@ -18,6 +19,7 @@ import {
   paintSails,
 } from './meadow-scene.ts'
 import { HAZE_TOP, layers, parallaxOffset, skyStops, type Layer, type Shape } from './parallax.ts'
+import { FALL_FRAMES, PRISM_FALLS, PRISM_LAYERS, paintFallStreaks, paintPrismLight, type Fall } from './prism-scene.ts'
 import type { SceneLayer } from './scene-brush.ts'
 
 /** The painted canvas's resolution per logical pixel: soft art needs no more. */
@@ -95,7 +97,7 @@ function paintLayer(layer: Layer): HTMLCanvasElement {
  * A kit's strip: painted sharp, softened once as a whole, then faded out over the layer's own rows —
  * before the haze line, or for open water not at all.
  */
-function paintSceneLayer(layer: SceneLayer): HTMLCanvasElement {
+function paintSceneLayer(layer: SceneLayer, keepWidth = true): Painted {
   const k = BG_SCALE
   const [sharp, sctx] = makeCanvas(layer.width * k, VIEW_H * k)
   sctx.scale(k, k)
@@ -117,28 +119,79 @@ function paintSceneLayer(layer: SceneLayer): HTMLCanvasElement {
   ctx.fillStyle = fade
   ctx.fillRect(0, 0, c.width, c.height)
   ctx.globalCompositeOperation = 'source-over'
-  return c
+  return trimmed(c, ctx, keepWidth)
+}
+
+/** A picture without its empty margins, and where its corner stood on the full canvas. */
+interface Painted {
+  readonly canvas: HTMLCanvasElement
+  readonly x: number
+  readonly y: number
+}
+
+/**
+ * The first and last index along one axis that hold any paint, widened by one empty pixel so the edge
+ * is filtered as it was on the full canvas. Null when nothing is painted.
+ */
+export function paintedSpan(length: number, painted: (i: number) => boolean): [number, number] | null {
+  let from = 0
+  while (from < length && !painted(from)) from++
+  if (from === length) return null
+  let to = length - 1
+  while (!painted(to)) to--
+  return [Math.max(0, from - 1), Math.min(length - 1, to + 1)]
+}
+
+/**
+ * Cut the empty rows off a painted strip, and the empty columns too unless the strip repeats at its own
+ * width. A frame lays all of a kit's strips on one canvas, and a browser without a graphics card stops
+ * to draw on the spot once the pictures of a frame take too much memory, counting empty pixels like
+ * painted ones: with the full strips a Meadows frame cost about 12 ms, trimmed it costs under 1 ms.
+ */
+function trimmed(full: HTMLCanvasElement, ctx: CanvasRenderingContext2D, keepWidth: boolean): Painted {
+  const { width, height } = full
+  const alpha = ctx.getImageData(0, 0, width, height).data
+  const paintedAt = (x: number, y: number): boolean => alpha[(y * width + x) * 4 + 3] !== 0
+  const some = (length: number, test: (i: number) => boolean): boolean => {
+    for (let i = 0; i < length; i++) if (test(i)) return true
+    return false
+  }
+  const rows = paintedSpan(height, (y) => some(width, (x) => paintedAt(x, y)))
+  if (rows === null) return { canvas: full, x: 0, y: 0 }
+  const cols = keepWidth ? null : paintedSpan(width, (x) => some(height, (y) => paintedAt(x, y)))
+  const [left, right] = cols ?? [0, width - 1]
+  const [canvas, out] = makeCanvas(right - left + 1, rows[1] - rows[0] + 1)
+  out.drawImage(full, -left, -rows[0])
+  return { canvas, x: left, y: rows[0] }
 }
 
 /** A strip and how it scrolls, whichever way it was painted. */
 interface Strip {
   readonly layer: Pick<SceneLayer, 'name' | 'factor' | 'width' | 'drift' | 'bob'>
   readonly canvas: HTMLCanvasElement
+  /** The canvas row its first row stands on: a kit's strip is cut to its painted rows. */
+  readonly top: number
 }
 
 /** How a kit's horizon is lit: where its sun stands, and the light laid over one of its strips. */
 interface KitScene {
   readonly layers: readonly SceneLayer[]
-  readonly sun: { readonly x: number; readonly y: number }
+  /** Absent underground: the sky is then its gradient alone. */
+  readonly sun?: { readonly x: number; readonly y: number }
   /** The light is painted for the view, down to `lightTo`, and laid on once `lightOver` is drawn. */
   readonly light: (c: CanvasRenderingContext2D, viewW: number) => void
   readonly lightOver: string
   readonly lightTo: number
+  /** Falling water: streaks run down each of these, on the named strip. */
+  readonly falls?: { readonly over: string; readonly runs: readonly Fall[] }
 }
 /** Exported for the test that holds each kit to its own scene. */
 export const KIT_SCENES: Readonly<Record<ArtKitName, KitScene>> = {
   'windmill-meadows': { layers: MEADOW_LAYERS, sun: SUN, light: paintMorning, lightOver: 'ranges', lightTo: HAZE_TOP },
   'brasswater-harbour': { layers: HARBOUR_LAYERS, sun: HARBOUR_SUN, light: paintHarbourLight, lightOver: 'sea', lightTo: VIEW_H },
+  'prism-hollow': {
+    layers: PRISM_LAYERS, light: paintPrismLight, lightOver: 'bridge', lightTo: HAZE_TOP, falls: { over: 'falls', runs: PRISM_FALLS },
+  },
 }
 
 /** Each kit's strips, painted the first time a level asks for the kit and shared by every one after. */
@@ -146,16 +199,33 @@ const kitStrips = new Map<ArtKitName, readonly Strip[]>()
 function stripsOf(kit: ArtKitName): readonly Strip[] {
   let strips = kitStrips.get(kit)
   if (strips === undefined) {
-    strips = KIT_SCENES[kit].layers.map((layer) => ({ layer, canvas: paintSceneLayer(layer) }))
+    strips = KIT_SCENES[kit].layers.map((layer) => {
+      const { canvas, y } = paintSceneLayer(layer)
+      return { layer, canvas, top: y }
+    })
     kitStrips.set(kit, strips)
   }
   return strips
 }
 
+/** One fall's streaks, twice its height so it can slide down by a whole height and start again. */
+const fallStreaks = new Map<Fall, HTMLCanvasElement>()
+function streaksOf(fall: Fall): HTMLCanvasElement {
+  let canvas = fallStreaks.get(fall)
+  if (canvas === undefined) {
+    const [c, ctx] = makeCanvas(fall.w * BG_SCALE, (fall.bottom - fall.top) * 2 * BG_SCALE)
+    ctx.scale(BG_SCALE, BG_SCALE)
+    paintFallStreaks(ctx, fall)
+    fallStreaks.set(fall, c)
+    canvas = c
+  }
+  return canvas
+}
+
 /** The Meadows' mills, which turn and so are not part of a strip. Painted once, on first use. */
 interface MeadowScenery {
   /** The horizon's great mill, all but its sails. */
-  readonly mill: HTMLCanvasElement
+  readonly mill: Painted
   readonly sails: HTMLCanvasElement
   /** The sails of a level's own mill: the same art, painted at its size so it stays sharp. */
   readonly nearSails: HTMLCanvasElement
@@ -171,7 +241,7 @@ function meadowScenery(): MeadowScenery {
       return sails
     }
     meadow = {
-      mill: paintSceneLayer(MILL_LAYER),
+      mill: paintSceneLayer(MILL_LAYER, false),
       sails: sailsAt(1),
       nearSails: sailsAt(NEAR_MILL.sailR / MILL.sailR),
     }
@@ -262,7 +332,7 @@ export class Background {
   private stripsFor(sky: SkyPalette): readonly Strip[] {
     let strips = this.stripCache.get(sky)
     if (strips === undefined) {
-      strips = layers(sky).map((layer) => ({ layer, canvas: paintLayer(layer) }))
+      strips = layers(sky).map((layer) => ({ layer, canvas: paintLayer(layer), top: 0 }))
       this.stripCache.set(sky, strips)
     }
     return strips
@@ -279,8 +349,8 @@ export class Background {
     // The sun's warm glow, high on the right (a kit places its own), kept above the haze line.
     const [r, g, b] = hexRgb(this.skyPalette.sunGlow)
     const kit = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name]
-    const sx = this.viewW * (kit?.sun.x ?? 0.78) * k
-    const sy = (kit?.sun.y ?? 52) * k
+    const sx = this.viewW * (kit?.sun?.x ?? 0.78) * k
+    const sy = (kit?.sun?.y ?? 52) * k
     const sun = ctx.createRadialGradient(sx, sy, 4 * k, sx, sy, (kit ? 120 : 110) * k)
     sun.addColorStop(0, `rgba(${r},${g},${b},0.85)`)
     sun.addColorStop(1, `rgba(${r},${g},${b},0)`)
@@ -306,6 +376,11 @@ export class Background {
       ctx.arc(sx, sy, 11 * k, 0, Math.PI * 2)
       ctx.fill()
     }
+    if (kit !== undefined && kit.sun === undefined) {
+      // No sun reaches a cavern: its sky is the gradient alone.
+      ctx.fillStyle = grad
+      ctx.fillRect(0, 0, sky.width, sky.height)
+    }
     this.sky = sky
     this.light = null
     if (kit) {
@@ -323,7 +398,7 @@ export class Background {
    */
   layerCoverage(): { name: string; above: number; below: number }[] {
     const k = BG_SCALE
-    return this.strips.map(({ layer, canvas }) => {
+    return this.strips.map(({ layer, canvas, top }) => {
       const ctx = canvas.getContext('2d')
       if (!ctx) throw new Error('no 2d context')
       const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
@@ -333,7 +408,7 @@ export class Background {
       for (let y = 0; y < canvas.height; y++) {
         for (let x = 0; x < canvas.width; x++) {
           if (data[(y * canvas.width + x) * 4 + 3] === 0) continue
-          if (y < split) above++
+          if (y + top < split) above++
           else below++
         }
       }
@@ -359,25 +434,37 @@ export class Background {
     const k = BG_SCALE
     if (this.sky) ctx.drawImage(this.sky, 0, 0)
     const lightOver = this.kit === undefined ? '' : KIT_SCENES[this.kit.name].lightOver
+    const falls = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name].falls
     const meadowKit = this.kit?.name === 'windmill-meadows' ? this.kit : undefined
     const horizon: Horizon | undefined = meadowKit?.horizon
     const millFactor = horizon?.millFactor
+    const landmark = horizon?.mill
     const sink = Math.max(0, height - VIEW_H - cameraY) * (this.kit?.horizon?.sink ?? 0) * k
-    for (const { layer, canvas } of this.strips) {
+    for (const { layer, canvas, top } of this.strips) {
       const shift = layer.name === 'land' ? (horizon?.shift ?? 0) : 0
       const off =
         parallaxOffset(cameraX + (frames * (layer.drift ?? 0) - shift) / layer.factor, layer.factor, layer.width) * k
       const bob = (layer.bob ?? 0) * Math.sin((frames / BOB_F) * Math.PI * 2) * k
-      const y = layer.name === 'clouds' ? 0 : sink + bob
+      const y = (layer.name === 'clouds' ? 0 : sink + bob) + top
       for (let x = -off; x < this.viewW * k; x += canvas.width) ctx.drawImage(canvas, x, y)
+      if (layer.name === falls?.over) {
+        for (const fall of falls.runs) {
+          for (let x = -off; x < this.viewW * k; x += canvas.width) this.drawFall(fall, x, sink, frames)
+        }
+      }
       if (layer.name === lightOver && this.light !== null) ctx.drawImage(this.light, 0, sink)
       // The great mill stands on its hill, unless the level brings it forward of the crest.
-      if (meadowKit !== undefined && layer.name === 'land' && millFactor === undefined) {
+      if (meadowKit !== undefined && layer.name === 'land' && millFactor === undefined && landmark === undefined) {
         for (let x = -off; x < this.viewW * k; x += canvas.width) this.drawHorizonMill(x, sink, frames)
       }
-      if (layer.name === 'crest' && millFactor !== undefined) {
+      if (layer.name === 'crest' && millFactor !== undefined && landmark === undefined) {
         this.drawHorizonMill(((horizon?.shift ?? 0) - cameraX * millFactor) * k, sink, frames)
       }
+    }
+    if (landmark !== undefined) {
+      const [x, y, foot] = [landmark.col, landmark.hubRow, landmark.footRow].map((t) => t * TILE)
+      const angle = 0.42 + (frames / SAIL_TURN_F) * Math.PI * 2
+      this.drawNearMill({ x, y, foot, angle }, cameraX, cameraY, (foot - y) / (MILL.base - MILL.hubY))
     }
     if (meadowKit !== undefined) for (const m of mills) this.drawNearMill(m, cameraX, cameraY)
     const glow = this.kit === undefined ? this.glow : this.kitGlow
@@ -388,14 +475,29 @@ export class Background {
     }
   }
 
-  /** A level's own mill at its place in the world: the tower, then the sails on the prop's own angle. */
-  private drawNearMill(m: NearMill, cameraX: number, cameraY: number): void {
+  /** The moving part of a fall on a strip whose left edge is at `x`: a window on its sliding streaks. */
+  private drawFall(fall: Fall, x: number, sink: number, frames: number): void {
+    const k = BG_SCALE
+    const left = x + fall.x * k
+    if (left > this.viewW * k || left + fall.w * k < 0) return
+    const canvas = streaksOf(fall)
+    const h = canvas.height / 2
+    const slide = ((frames % FALL_FRAMES) / FALL_FRAMES) * h
+    this.ctx.drawImage(canvas, 0, h - slide, canvas.width, h, left, fall.top * k + sink, canvas.width, h)
+  }
+
+  /**
+   * A level's own mill at its place in the world: the tower, then the sails on the prop's own angle. The
+   * prop's sails are as long as its treads need; a landmark's are the horizon mill's, at `sailScale`.
+   */
+  private drawNearMill(m: NearMill, cameraX: number, cameraY: number, sailScale?: number): void {
     const ctx = this.ctx
     const k = BG_SCALE
     const cx = (m.x - cameraX) * k
     const cy = (m.y - cameraY) * k
-    const { nearSails } = meadowScenery()
-    const half = nearSails.width / 2
+    const { nearSails, sails } = meadowScenery()
+    const art = sailScale === undefined ? nearSails : sails
+    const half = (art.width / 2) * (sailScale ?? 1)
     if (cx + half < 0 || cx - half > this.viewW * k) return
     const hubH = m.foot - m.y
     let tower = this.towers.get(hubH)
@@ -410,7 +512,7 @@ export class Background {
     ctx.save()
     ctx.translate(cx, cy)
     ctx.rotate(m.angle)
-    ctx.drawImage(nearSails, -half, -half)
+    ctx.drawImage(art, -half, -half, half * 2, half * 2)
     ctx.restore()
   }
 
@@ -423,7 +525,7 @@ export class Background {
     const cx = x + MILL.x * k
     // The strip carries its long shadow too, so it is culled by more than the sails' reach.
     if (cx + half * 2 < 0 || cx - half * 2 > this.viewW * k) return
-    ctx.drawImage(mill, x, sink)
+    ctx.drawImage(mill.canvas, x + mill.x, sink + mill.y)
     ctx.save()
     ctx.translate(cx, MILL.hubY * k + sink)
     ctx.rotate(0.42 + (frames / SAIL_TURN_F) * Math.PI * 2)

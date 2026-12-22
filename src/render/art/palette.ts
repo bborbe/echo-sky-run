@@ -126,52 +126,11 @@ export interface LevelTheme {
 }
 
 /**
- * Per-level themes. 1-1 is absent on purpose: it resolves to the base palette, so its rendered look
- * is unchanged. Each themed level keeps the Echo's cyan and the UI colours.
+ * Per-level themes. A level drawn with an art kit (1-1, 1-2, 1-3) is absent: it takes the kit's colours. The
+ * old 1-3 keeps its own under its debug room's id. Each themed level keeps the Echo's cyan and the UI colours.
  */
 export const THEMES: Readonly<Record<string, LevelTheme>> = {
-  '1-2': {
-    ink: {
-      // jade ground over plum earth, oxidized bronze machinery
-      grassLip: '#1F4634',
-      grass: '#3F8A5E',
-      grassLit: '#7FC090',
-      earth: '#4A2F44',
-      earthDark: '#35203A',
-      earthLight: '#5E3F52',
-      earthPale: '#8A6B80',
-      pebble: '#6E4E63',
-      brass: '#9A7B45',
-      brassDark: '#5E4622',
-      brassLight: '#D8B878',
-      copper: '#8A5A3A',
-      copperDark: '#5A3522',
-      copperLight: '#B08060',
-      steel: '#3A4A48',
-      steelLight: '#60706C',
-      steelMid: '#6E7E78',
-      steelPale: '#A8B4AC',
-      steelDeep: '#2A3834',
-      leaf: '#5E9A6A',
-      leafDark: '#2F5A3F',
-      cloudShade: '#A8B8A8',
-    },
-    sky: {
-      top: '#8FB8A8',
-      mid: '#CFE0D4',
-      horizon: '#F2E4C8',
-      sunGlow: '#FFF0CC',
-      farIsland: '#C8DCC8',
-      farIslandShade: '#B0CCB4',
-      hill: '#C0DCC0',
-      hillShade: '#A8C8AC',
-      ruin: '#DCCBA0',
-      bush: '#B4D0A8',
-      bushShade: '#9CB88F',
-      haze: '#EDEFE4',
-    },
-  },
-  '1-3': {
+  'test-old-1-3': {
     ink: {
       // cobalt ground over slate earth, ivory highlights
       grassLip: '#1F4A5C',
@@ -254,8 +213,8 @@ export const THEMES: Readonly<Record<string, LevelTheme>> = {
     },
   },
   // The secret Relic Vault: amethyst masonry over violet earth, its clockwork gilt and warmed by the
-  // vault's own lamps. Every value is a different hex from 1-3's on the same key, and each key's
-  // luminance bucket is held level with 1-3's so the hazards stay distinguishable in greyscale.
+  // vault's own lamps. Every value is a different hex from the old 1-3's on the same key, and each key's
+  // luminance bucket is held level with the old 1-3's so the hazards stay distinguishable in greyscale.
   '1-S': {
     ink: {
       grassLip: '#4A2F5C',
@@ -297,6 +256,96 @@ export const THEMES: Readonly<Record<string, LevelTheme>> = {
     },
   },
 }
+
+/**
+ * World 3's shared look, Prism Hollow: a near-black indigo cavern, lit from below by its water. The
+ * machinery is lifted a step instead of lowered, and the sprite outline goes from brown to ink violet.
+ */
+export const PRISM_THEME: LevelTheme = {
+  ink: {
+    outline: '#150E2B',
+    brass: '#EDB53F',
+    brassDark: '#A97A24',
+    copper: '#D8703F',
+    copperDark: '#94482C',
+    steel: '#5F6E9C',
+    steelLight: '#98A9D6',
+    steelMid: '#8F9DCB',
+    steelPale: '#C6D0EE',
+    steelDeep: '#434E7C',
+    grassLip: '#D9CCFF',
+    grass: '#4A4478',
+    grassLit: '#A493E0',
+    earth: '#2A264C',
+    earthDark: '#1A1734',
+    earthLight: '#3D3868',
+    earthPale: '#6A62A0',
+    pebble: '#544C86',
+  },
+  sky: {
+    top: '#0F0B2A',
+    mid: '#1B1F54',
+    horizon: '#1C5573',
+    sunGlow: '#1F6480',
+    cloud: '#2A3470',
+    farIsland: '#1F2A60',
+    farIslandShade: '#182150',
+    hill: '#1B3A66',
+    hillShade: '#163056',
+    ruin: '#2B3F78',
+    bush: '#1A2C58',
+    bushShade: '#15244A',
+    haze: '#123B58',
+  },
+}
+
+/** Prism Hollow's scenery paint. Rock is dark by rule; what grows in it gives the light. */
+export const PRISM_PAINT = {
+  rockFar: '#1D2458',
+  rockMid: '#171A45',
+  rockNear: '#100F30',
+  rockRim: '#31508A',
+  roseLit: '#FFB3CF',
+  rose: '#D9628F',
+  roseDeep: '#7A2F63',
+  cyanLit: '#8DF0E6',
+  cyan: '#2FB4C4',
+  cyanDeep: '#1B5F86',
+  violetLit: '#BFA9F8',
+  violet: '#6E57BE',
+  violetDeep: '#3B2D7A',
+  agate: '#8A7AC8',
+  agateDark: '#463C86',
+  heart: '#CFFBF2',
+  waterLit: '#C8FBF4',
+  water: '#4FC3D2',
+  waterDeep: '#23718F',
+  chain: '#6F78A8',
+  chainLit: '#A8B3DA',
+  chainShade: '#444B78',
+  capLit: '#FFA3C2',
+  cap: '#E0608E',
+  capShade: '#94396E',
+  gill: '#FFD9A8',
+  stem: '#B7A8DC',
+  stemShade: '#7768A8',
+} as const
+
+/** Fractured basalt. `lip` is the one bright line in the kit's terrain: it marks what Pip can stand on. */
+export const PRISM_TERRAIN = {
+  lip: '#E4DAFF',
+  crust: '#8F82CE',
+  crustDark: '#5A5096',
+  basalt: '#28244A',
+  basaltLit: '#3A3564',
+  basaltDark: '#1D1A3A',
+  basaltDeep: '#15122D',
+  crack: '#0C0920',
+  vein: '#1F6E8C',
+  veinLit: '#38A9BC',
+  slab: '#5B509A',
+  slabLit: '#A89AE2',
+} as const
 
 /**
  * World 1's shared look, Windmill Meadows: cornflower sky, butter-yellow morning light, fresh green
@@ -381,6 +430,27 @@ export const MEADOW_PAINT = {
   ruinShade: '#CFC6C0',
   petalBlue: '#8FB4F6',
   petalWhite: '#FFFAEC',
+
+  // The village: its cellars, and the water on the mill's wheel.
+  cellar: '#D9C6AA',
+  cellarLit: '#E9DABF',
+  cellarShade: '#C4AE93',
+  cellarDeep: '#B09A84',
+  // Paler and greener than the Echo, so his cyan stays his own.
+  water: '#A6D3EC',
+  waterLit: '#E6F6FB',
+  waterShade: '#8CBFE0',
+  // The wall behind a hanging gear: one quiet tone, so the Echo on it is the brightest thing there.
+  limewash: '#F3E2C0',
+
+  // The town's washed walls, and the light in a glasshouse.
+  rose: '#F8DDCD',
+  roseShade: '#DFBBA8',
+  mint: '#E3EDD2',
+  mintShade: '#C0CFA9',
+  wash: '#DEE8F3',
+  washShade: '#B9C9E0',
+  pane: '#DDF0EC',
 } as const
 
 /** The kit's own terrain colours, beyond the ground inks every palette already carries. */
@@ -391,6 +461,19 @@ export const MEADOW_TERRAIN = {
   stoneLit: '#EFD6A8',
   stoneShade: '#A6825E',
   mortar: '#6E4B36',
+  // The town: roof tiles in red and slate, glass, and the cloth of an awning.
+  roofLit: '#DE7B5E',
+  roofTile: '#C2573F',
+  roofShade: '#91392B',
+  slateLit: '#9AB4E2',
+  slateTile: '#6D8BC3',
+  slateShade: '#4A6296',
+  glassPane: '#C4E4E6',
+  glassGlint: '#F1FBF8',
+  glassFrame: '#5B8985',
+  clothRed: '#D94A40',
+  clothBlue: '#4C7CC8',
+  clothCream: '#FFF0D0',
 } as const
 
 /**
@@ -504,6 +587,7 @@ export const HARBOUR_TERRAIN = {
 const KIT_THEMES: Readonly<Record<ArtKitName, LevelTheme>> = {
   'windmill-meadows': MEADOW_THEME,
   'brasswater-harbour': HARBOUR_THEME,
+  'prism-hollow': PRISM_THEME,
 }
 
 /** The theme a level draws with: its art kit's when it declares one, else its own, else none. */
