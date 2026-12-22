@@ -352,12 +352,9 @@ describe('Glow-Bat dive cycle', () => {
     expect([bat.x, bat.y]).toEqual([100, 40])
   })
 
-  it('a blocked way back never tunnels through the wall: the bat stops flush against it', () => {
-    // A wall between a returning bat and its home. In play the way home is the dive's own line
-    // reversed, and a dive that hits terrain stops at the hit, so a blocked return does not arise from
-    // a clear dive; this drives the pure step from a returning bat on the far side of the wall and
-    // pins what the return does: it stops flush against the wall and stays in `return` — it never
-    // passes through the wall or jumps home.
+  it('flies home through terrain between its spot and its place, and is ready again', () => {
+    // A wall between a returning bat and its home. The return flies through terrain, so the bat
+    // always gets back to its place and hovers again — it is never left stuck in `return`.
     const WALLED = parseLevel([
       '....................',
       '.........#..........',
@@ -376,11 +373,62 @@ describe('Glow-Bat dive cycle', () => {
     bat.x = 180
     bat.batState = 'return'
     const field = fieldWith(bat)
-    for (let i = 0; i < 200; i++) stepEnemies(field, FAR, 0, WALLED, [])
-    // The wall is col 9 (x 144..160): the bat's box stops flush at its right face and never crosses.
-    expect(bat.x).toBe(160)
-    expect(bat.y).toBe(40)
+    for (let i = 0; i < 120 && (bat.batState as string) !== 'hover'; i++) stepEnemies(field, FAR, 0, WALLED, [])
+    expect(bat.batState).toBe('hover')
+    expect([bat.x, bat.y]).toEqual([100, 40])
+
+    // Back at its place it is ready again: an Echo in range draws a fresh announce and dive.
+    stepEnemies(field, FAR, 0, WALLED, [echoBox(120, 40)])
+    expect(bat.batState).toBe('announce')
+  })
+
+  it('inside a wall on its way home it can neither hurt Pip nor be stomped', () => {
+    // A wall at col 9 (x 144..160, rows 1..10). The returning bat is half inside it and half out,
+    // where a Pip standing against the wall's right face touches it — from the side and from above.
+    const WALLED = parseLevel([
+      '....................',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '.........#..........',
+      '####################',
+    ])
+    const bat = createEnemy('glow-bat', 100, 40) // home at (100, 40), left of the wall
+    bat.x = 152 // box 152..168: 8 px inside the wall (144..160), 8 px out
+    bat.y = 40
+    bat.batState = 'return'
+    const field = fieldWith(bat)
+
+    // A landing on its exposed top: no stomp, no hit, the bat lives.
+    const onTop = stepEnemies(field, playerAbove(160, 40, 2), 1, WALLED, [])
+    expect(onTop.stomped).toHaveLength(0)
+    expect(onTop.hit).toBe(false)
+    expect(field.enemies).toHaveLength(1)
+
+    // A side touch against the wall face: no hit either.
+    const side = { x: 160, y: 46, w: PLAYER_W, h: PLAYER_H }
+    const sideHit = stepEnemies(field, side, 0, WALLED, [])
+    expect(sideHit.hit).toBe(false)
+    expect(field.enemies).toHaveLength(1)
+
+    // Once clear of the wall it is a normal flyer again: a landing on its top stomps it.
+    let guard = 0
+    while (bat.x + bat.w > 144 && guard < 60) {
+      stepEnemies(field, FAR, 0, WALLED, [])
+      guard += 1
+    }
+    expect(bat.x + bat.w).toBeLessThanOrEqual(144)
     expect(bat.batState).toBe('return')
+    const clear = stepEnemies(field, playerAbove(bat.x, bat.y, 2), 1, WALLED, [])
+    expect(clear.stomped).toHaveLength(1)
+    expect(clear.hit).toBe(false)
+    expect(field.enemies).toHaveLength(0)
   })
 
   it('does not destroy or move the Echo it locks', () => {
