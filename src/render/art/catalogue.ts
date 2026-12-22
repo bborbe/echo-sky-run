@@ -118,8 +118,8 @@ export interface Animation {
   readonly moves: boolean
 }
 
-const PIP_MOVING: ReadonlySet<PipPose> = new Set(['idle', 'run', 'sprint', 'death'])
-const PIP_POSES: readonly PipPose[] = ['idle', 'run', 'sprint', 'jump', 'fall', 'land', 'skid', 'death']
+const PIP_MOVING: ReadonlySet<PipPose> = new Set(['idle', 'run', 'sprint', 'death', 'climb'])
+const PIP_POSES: readonly PipPose[] = ['idle', 'run', 'sprint', 'jump', 'fall', 'land', 'skid', 'death', 'climb']
 
 function pip(form: string, frames: PipFrames): Animation[] {
   return PIP_POSES.map((pose) => ({

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { artKitFor, type HarbourKit, type MeadowKit } from '../../levels/art-kit.ts'
 import { LEVEL_META, LEVEL_ROWS } from '../../levels/test/test-harbour.level.ts'
+import { LEVEL_ROWS as RIGGING_ROWS } from '../../levels/test/test-rigging.level.ts'
 import { TILE } from '../../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { VIEW_H } from '../camera.ts'
@@ -199,6 +200,66 @@ describe('harbour decoration never passes for a solid or a hazard', () => {
   it('flies the flag: every step differs from the next, and the ripple closes', () => {
     for (let i = 0; i < FLAG_FRAMES; i++) expect(flagMask(i)).not.toEqual(flagMask(i + 1))
     expect(flagMask(FLAG_FRAMES)).toEqual(flagMask(0))
+  })
+})
+
+describe('the rigging net', () => {
+  const RIG_MAP = parseLevel(RIGGING_ROWS)
+  const RIG_KIT = artKitFor('test-rigging')
+  if (!isHarbour(RIG_KIT)) throw new Error('test-rigging does not declare the harbour kit')
+  const RIG_GRID = harbourGrid(RIG_MAP, RIG_KIT)
+  const RIG_COLOURS = harbourColours(paletteFor('test-rigging'))
+  const rigAt = (x: number, y: number): number => RIG_GRID.data[y * RIG_GRID.w + x]
+
+  it('paints every rigging cell in dockside inks, never a solid’s', () => {
+    const solids = new Set<string>([...Object.values(PALETTE), ...Object.values(HARBOUR_TERRAIN)])
+    let cells = 0
+    for (let row = 0; row < RIG_MAP.rows; row++) {
+      for (let col = 0; col < RIG_MAP.cols; col++) {
+        if (tileAt(RIG_MAP, col, row) !== 'R') continue
+        cells++
+        let painted = 0
+        for (let y = 0; y < TILE; y++) {
+          for (let x = 0; x < TILE; x++) {
+            const v = rigAt(col * TILE + x, row * TILE + y)
+            if (v === 0) continue
+            painted++
+            expect(isHarbourDecorIndex(v), `rigging at ${col},${row} uses a solid ink`).toBe(true)
+            expect(solids.has(RIG_COLOURS[v]), `rigging colour ${RIG_COLOURS[v]}`).toBe(false)
+          }
+        }
+        expect(painted, `rigging at ${col},${row} is drawn`).toBeGreaterThan(20)
+      }
+    }
+    expect(cells).toBe(22)
+  })
+
+  it('reads as rigging, not background rope: an iron spar tops every net', () => {
+    const iron = new Set<string>([HARBOUR_PAINT.iron, HARBOUR_PAINT.ironLit])
+    const seen = new Set<string>()
+    for (let row = 0; row < RIG_MAP.rows; row++) {
+      for (let col = 0; col < RIG_MAP.cols; col++) {
+        if (tileAt(RIG_MAP, col, row) !== 'R' || tileAt(RIG_MAP, col, row - 1) === 'R') continue
+        for (let x = 0; x < TILE; x++) for (let y = 0; y < 2; y++) {
+          const v = rigAt(col * TILE + x, row * TILE + y)
+          if (v !== 0) seen.add(RIG_COLOURS[v])
+        }
+      }
+    }
+    expect([...seen].filter((hex) => iron.has(hex)).length).toBeGreaterThan(0)
+  })
+
+  it('stays sparse enough for Pip to read clearly in front of it', () => {
+    // The net is a lattice, not a wall: barely half of each tile is opaque (the iron spar of the top
+    // cell included), so his silhouette carries.
+    for (let row = 0; row < RIG_MAP.rows; row++) {
+      for (let col = 0; col < RIG_MAP.cols; col++) {
+        if (tileAt(RIG_MAP, col, row) !== 'R') continue
+        let painted = 0
+        for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) if (rigAt(col * TILE + x, row * TILE + y) !== 0) painted++
+        expect(painted / (TILE * TILE), `rigging at ${col},${row}`).toBeLessThan(0.55)
+      }
+    }
   })
 })
 

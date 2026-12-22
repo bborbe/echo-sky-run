@@ -36,7 +36,7 @@ import { tileShape } from './tiles.ts'
 
 /** The animations that move — named here, so the catalogue cannot quietly mark one as held. */
 const MOVING = new Set([
-  ...['small', 'super'].flatMap((f) => ['idle', 'run', 'sprint', 'death'].map((p) => `pip-${f}-${p}`)),
+  ...['small', 'super'].flatMap((f) => ['idle', 'run', 'sprint', 'death', 'climb'].map((p) => `pip-${f}-${p}`)),
   'goomba-walk',
   'turtle-walk',
   'turtle-shell-kicked',

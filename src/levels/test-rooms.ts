@@ -22,6 +22,8 @@
  * `test-hook-gull` also declares `echoMomentum`: the Hook-Gull only locks on to a moving Echo. Both
  * are read into the sim by `simRulesFor`.
  * `test-crate-crab` is the Crate-Crab's room: a crab on a timber quay beside an Echo-width gap.
+ * `test-rigging` is the rope-net rigging's room: a low net, a tall net to an airship deck and a jump
+ * from that deck onto a second net across the water gap.
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
  * `test-1-1` is the candidate for the rebuilt level 1-1: the kit on a whole level, there and back.

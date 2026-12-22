@@ -63,6 +63,20 @@ describe('Pip pose selection', () => {
     expect(a.facing).toBe(-1)
   })
 
+  it('holds the climb pose and alternates grips while climbing, whatever the velocity', () => {
+    const a = new PipAnimator()
+    const climb: PoseInput = { vx: 0, vy: 0, grounded: false, inputDir: 1, climbing: true }
+    a.update(climb)
+    expect(a.pose).toBe('climb')
+    const first = a.frame
+    steps(a, climb, 10)
+    expect(a.pose).toBe('climb')
+    expect(a.frame).not.toBe(first)
+    // Letting go of the net goes straight back to jump/fall.
+    a.update({ vx: 0, vy: 1, grounded: false, inputDir: 0 })
+    expect(a.pose).toBe('fall')
+  })
+
   it('keeps facing the last direction when the stick is released', () => {
     const a = new PipAnimator()
     a.update({ vx: -1, vy: 0, grounded: true, inputDir: -1 })

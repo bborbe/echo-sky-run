@@ -20,6 +20,8 @@ describe('the default bindings', () => {
       left: ['ArrowLeft', 'KeyA'],
       right: ['ArrowRight', 'KeyD'],
       jump: ['Space', 'ArrowUp', 'KeyW'],
+      up: ['ArrowUp', 'KeyW'],
+      down: ['ArrowDown', 'KeyS'],
       spin: ['KeyX'],
       run: ['ShiftLeft', 'ShiftRight'],
       echo: ['KeyC'],
@@ -42,6 +44,9 @@ describe('resolving a press to an action', () => {
 
   it('maps a code back to its action', () => {
     expect(actionForCode(DEFAULT_BINDINGS, 'KeyC')).toBe('echo')
+    // ArrowUp is both jump and up: the jump press edge still wins the code, as it always did.
+    expect(actionForCode(DEFAULT_BINDINGS, 'ArrowUp')).toBe('jump')
+    expect(actionForCode(DEFAULT_BINDINGS, 'ArrowDown')).toBe('down')
     expect(actionForCode(DEFAULT_BINDINGS, 'Escape')).toBe('pause')
     expect(actionForCode(DEFAULT_BINDINGS, 'KeyQ')).toBeNull()
   })

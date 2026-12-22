@@ -75,7 +75,7 @@ import { canPlaceEcho, ECHO_LIFE_F } from '../echo/echo.ts'
 import { PISTON_CYCLE_F, WINDMILL_CYCLE_F } from '../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { PLAYER_W, SPRINT_MAX } from '../physics/constants.ts'
-import { parseLevel, type TileMap } from '../physics/tilemap.ts'
+import { isRigging, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { proveClimbSealed } from './climb-seal.ts'
 import { proveDoorSealed } from './door-seal.ts'
 
@@ -267,6 +267,8 @@ export function stateKey(sim: SimState, includePropPhase = true): string {
     p.coyote,
     p.jumpBuffer,
     p.onPlatform ? 1 : 0,
+    p.climb ? 1 : 0,
+    p.climbLock ? 1 : 0,
     sim.field.airCharges,
     echoes,
     doors,
@@ -337,19 +339,40 @@ const DIRECTIONS = [-1, 0, 1] as const
  * `echoPressed` is offered only when a placement would be accepted — `placeEcho` returns false when it
  * would not, and nothing else reads the flag, so a refused placement is a provably identical action.
  */
-export function legalInputs(sim: SimState, echoAllowed: boolean): SimInput[] {
+export function legalInputs(sim: SimState, echoAllowed: boolean, climb = false): SimInput[] {
   const inputs: SimInput[] = []
   const echoPossible =
     echoAllowed &&
     sim.field.airCharges > 0 &&
     canPlaceEcho(sim.field, playerBox(sim), sim.map, sim.rules.oneEcho === true)
+  // Up and down only change an outcome on a level with rigging; a rigging-free level keeps the old
+  // alphabet, so its exact search costs exactly what it did before climbing existed.
+  const verticals: readonly (readonly [boolean, boolean])[] = climb
+    ? [
+        [false, false],
+        [true, false],
+        [false, true],
+        [true, true],
+      ]
+    : [[false, false]]
   for (const dir of DIRECTIONS) {
     for (const jump of [false, true]) {
       for (const jumpPressed of [false, true]) {
         for (const sprint of [false, true]) {
-          inputs.push({ left: dir < 0, right: dir > 0, jump, jumpPressed, sprint, echoPressed: false })
-          if (echoPossible) {
-            inputs.push({ left: dir < 0, right: dir > 0, jump, jumpPressed, sprint, echoPressed: true })
+          for (const [up, down] of verticals) {
+            inputs.push({ left: dir < 0, right: dir > 0, jump, jumpPressed, sprint, up, down, echoPressed: false })
+            if (echoPossible) {
+              inputs.push({
+                left: dir < 0,
+                right: dir > 0,
+                jump,
+                jumpPressed,
+                sprint,
+                up,
+                down,
+                echoPressed: true,
+              })
+            }
           }
         }
       }
@@ -470,6 +493,7 @@ function footholdKey(sim: SimState): string {
     q(p.y, FOOTHOLD_POS_PX),
     p.grounded ? 1 : 0,
     p.onPlatform ? 1 : 0,
+    p.climb ? 1 : 0,
     sim.field.airCharges,
     echoes,
     sim.switches.doors.map((d) => (d.open ? 1 : 0)).join(''),
@@ -520,6 +544,7 @@ function jumpOut(
   hold: number,
   echoAt: number | null,
   target: ReachTarget,
+  up = false,
 ): Transition | null {
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
@@ -529,7 +554,7 @@ function jumpOut(
     const jump = airborne ? frame <= hold : hold > 0
     const jumpPressed = frame === 0
     const echoPressed = echoAt !== null && frame === echoAt
-    const input = inputOf(dir, jump, jumpPressed, sprint, echoPressed)
+    const input = up ? { ...inputOf(dir, jump, jumpPressed, sprint, echoPressed), up: true } : inputOf(dir, jump, jumpPressed, sprint, echoPressed)
     inputs.push(input)
     stepSim(sim, input)
     if (sim.deaths > deathMark) return null
@@ -540,8 +565,56 @@ function jumpOut(
   return null
 }
 
+/** True when a rigging tile sits within one tile of the player's box — worth trying a climb from here. */
+function nearRigging(sim: SimState): boolean {
+  if (sim.player.climb) return true
+  const p = sim.player
+  const c0 = Math.floor(p.x / 16) - 1
+  const c1 = Math.floor((p.x + PLAYER_W) / 16) + 1
+  const r0 = Math.floor(p.y / 16) - 1
+  const r1 = Math.floor((p.y + p.h) / 16) + 1
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (isRigging(tileAt(sim.map, c, r))) return true
+  return false
+}
+
+/**
+ * One climbing programme: hold up (or down) with a sideways lean until Pip is grounded again, the
+ * target is reached, or the frame budget runs out. `up` climbs the net to its top and steps off onto
+ * whatever deck sits there; `down` climbs to the bottom and drops. Returns null when it never left
+ * the ground or died.
+ */
+function climbOut(start: SimState, dir: number, up: boolean, target: ReachTarget): Transition | null {
+  const sim = cloneSim(start)
+  const inputs: SimInput[] = []
+  const deathMark = sim.deaths
+  let climbed = sim.player.climb
+  for (let frame = 0; frame < MAX_TRANSITION_FRAMES; frame++) {
+    const input: SimInput = {
+      left: dir < 0,
+      right: dir > 0,
+      jump: false,
+      jumpPressed: false,
+      sprint: false,
+      up,
+      down: !up,
+      echoPressed: false,
+    }
+    inputs.push(input)
+    stepSim(sim, input)
+    if (sim.deaths > deathMark) return null
+    if (sim.player.climb) climbed = true
+    if (reachedTarget(sim, target)) return { inputs, state: sim }
+    if (sim.player.grounded) {
+      if (!climbed) return null
+      // Stepping off at the top or landing after a drop: the walk is over the moment he stands.
+      return frame > 0 ? { inputs, state: sim } : null
+    }
+  }
+  return climbed ? { inputs, state: sim } : null
+}
+
 /** Every transition the finder tries from one foothold. */
-function transitionsFrom(start: SimState, echoAllowed: boolean, target: ReachTarget): Transition[] {
+function transitionsFrom(start: SimState, echoAllowed: boolean, target: ReachTarget, rigging = false): Transition[] {
   const out: Transition[] = []
 
   for (const dir of DIRECTIONS) {
@@ -564,6 +637,27 @@ function transitionsFrom(start: SimState, echoAllowed: boolean, target: ReachTar
       for (const hold of JUMP_HOLDS) {
         for (const echoAt of echoFrames) {
           const jumped = jumpOut(start, dir, sprint, hold, echoAt, target)
+          if (jumped !== null) out.push(jumped)
+        }
+      }
+    }
+  }
+
+  // Rigging: climb up or down from a foothold near a net, and jumps that hold up so a leap through
+  // the air grabs a net across a gap.
+  if (rigging) {
+    if (nearRigging(start)) {
+      for (const dir of DIRECTIONS) {
+        for (const up of [true, false]) {
+          const climbed = climbOut(start, dir, up, target)
+          if (climbed !== null) out.push(climbed)
+        }
+      }
+    }
+    for (const dir of [0, 1] as const) {
+      for (const sprint of [false, true]) {
+        for (const hold of JUMP_HOLDS) {
+          const jumped = jumpOut(start, dir, sprint, hold, null, target, true)
           if (jumped !== null) out.push(jumped)
         }
       }
@@ -615,6 +709,7 @@ function findPathOrdered(
   maxStates: number,
   maxFrames: number,
   ordering: Ordering,
+  rigging = false,
 ): PathSearch {
   const goal = target.kind === 'goal' ? { x: root.goal.x, y: root.goal.y } : { x: target.x, y: target.y }
   const estimate = (sim: SimState): number =>
@@ -652,7 +747,7 @@ function findPathOrdered(
     const node = nodes[index]
     expanded += 1
     if (node.frames >= maxFrames) continue
-    for (const transition of transitionsFrom(node.state, echoAllowed, target)) {
+    for (const transition of transitionsFrom(node.state, echoAllowed, target, rigging)) {
       const frames = node.frames + transition.inputs.length
       if (frames > maxFrames) continue
       if (reachedTarget(transition.state, target)) {
@@ -686,12 +781,13 @@ function findPath(
   maxStates: number,
   maxFrames: number,
   attemptCap: number,
+  rigging = false,
 ): PathSearch {
   const cap = Math.min(maxStates, attemptCap)
   let visited = 0
   let expanded = 0
   for (const ordering of ['depth', 'breadth'] as const) {
-    const attempt = findPathOrdered(root, target, echoAllowed, cap, maxFrames, ordering)
+    const attempt = findPathOrdered(root, target, echoAllowed, cap, maxFrames, ordering, rigging)
     visited = Math.max(visited, attempt.visited)
     expanded += attempt.expanded
     if (attempt.inputs !== null) return { inputs: attempt.inputs, visited, expanded, capped: false }
@@ -739,6 +835,7 @@ function exhaust(
   maxStates: number,
   maxFrames: number,
   keyOf: (sim: SimState) => string,
+  rigging = false,
 ): ExactSearch {
   const targetX = target.kind === 'goal' ? root.goal.x : target.x
   const priorityOf = (sim: SimState): number => Math.abs(targetX - sim.player.x)
@@ -784,7 +881,7 @@ function exhaust(
       cap = 'states'
       break
     }
-    for (const input of legalInputs(sim, echoAllowed)) {
+    for (const input of legalInputs(sim, echoAllowed, rigging)) {
       const child = cloneSim(sim)
       stepSim(child, input)
       if (child.deaths > sim.deaths) continue
@@ -821,13 +918,15 @@ export function solve(options: ReachOptions): ReachResult {
   // A prop-bearing level needs the finder's larger budget; a static one keeps the budget its current
   // completions are pinned to. See `PROP_ATTEMPT_CAP`.
   const attemptCap = probe.props.props.length > 0 ? PROP_ATTEMPT_CAP : ATTEMPT_CAP
+  // Rigging changes the input alphabet and the finder's transitions only on a level that has a net.
+  const rigging = map.tiles.some((row) => [...row].some((ch) => isRigging(ch)))
 
   // Engine 1: find a completion, optionally leg by leg through declared waypoints.
   let root = probe
   const collected: SimInput[] = []
   let viaFailed = false
   for (const waypoint of options.via ?? []) {
-    const leg = findPath(root, waypoint, options.echo, maxStates, maxFrames, attemptCap)
+    const leg = findPath(root, waypoint, options.echo, maxStates, maxFrames, attemptCap, rigging)
     if (leg.inputs === null) {
       viaFailed = true
       break
@@ -837,7 +936,7 @@ export function solve(options: ReachOptions): ReachResult {
   }
   const path = viaFailed
     ? { inputs: null, visited: 0, expanded: 0, capped: false }
-    : findPath(root, options.target, options.echo, maxStates, maxFrames, attemptCap)
+    : findPath(root, options.target, options.echo, maxStates, maxFrames, attemptCap, rigging)
   const inputs = path.inputs === null ? null : [...collected, ...path.inputs]
   if (inputs !== null) {
     const check = replay(map, inputs, options.target)
@@ -859,7 +958,7 @@ export function solve(options: ReachOptions): ReachResult {
 
   // Engine 2: the exact search, which is the only one allowed to say "none exists".
   const keyOf = (sim: SimState): string => stateKey(sim, options.frameBlind !== true)
-  const exact = exhaust(probe, options.target, options.echo, maxStates, maxFrames, keyOf)
+  const exact = exhaust(probe, options.target, options.echo, maxStates, maxFrames, keyOf, rigging)
   if (exact.found && exact.inputs !== null) {
     // The exact search can find what the foothold finder missed. It records its own path, so the
     // verdict carries a completion the replay can reproduce — `reachable` is a proof from either engine.

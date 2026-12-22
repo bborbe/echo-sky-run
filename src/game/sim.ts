@@ -941,7 +941,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.frames += 1
 
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
-  if (input.echoPressed) {
+  // While holding on to rigging the Echo key is refused: the charge is kept and nothing is placed, so
+  // a climber never strands a ghost platform across the net or wastes the one air charge by accident.
+  if (input.echoPressed && !sim.player.climb) {
     placeEcho(
       sim.field,
       playerBox(sim.player),
@@ -984,6 +986,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.player.vx = 0
         sim.player.vy = 0
         sim.player.grounded = false
+        sim.player.climb = false
+        sim.player.climbLock = false
       }
     }
   }
@@ -1089,6 +1093,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
       } else {
         setTier(sim, hit.tier)
         sim.invuln = INVULN_F
+        // A hit knocks him off the net: he falls and cannot re-grab until he is clear of it.
+        if (sim.player.climb) {
+          sim.player.climb = false
+          sim.player.climbLock = true
+        }
       }
     }
   }

@@ -120,6 +120,25 @@ describe('the test rooms', () => {
     }
   })
 
+  it('resolves the rigging room from its debug id, so `?level=test-rigging` loads it', () => {
+    const room = findTestRoom('test-rigging')
+    expect(room).toBeDefined()
+    const resolution = resolveLevel('test-rigging')
+    expect(resolution.kind).toBe('test')
+    if (resolution.kind === 'unknown') throw new Error('test-rigging did not resolve')
+    expect(resolution.id).toBe('test-rigging')
+    expect(resolution.rows).toEqual(room?.rows)
+    expect(room?.artKit?.name).toBe('brasswater-harbour')
+    // A low net (3), the tall net to the airship deck (9) and the far net across the gap (10).
+    const rows = room?.rows ?? []
+    expect(rows).toHaveLength(14)
+    expect(rows[0]).toHaveLength(48)
+    const cells = rows.join('')
+    expect(cells.split('S').length - 1).toBe(1)
+    expect(cells.split('F').length - 1).toBe(1)
+    expect(cells.split('R').length - 1).toBe(22)
+  })
+
   it('resolves the Echo gym from its debug id, so `?level=test-echo-gym` loads that room', () => {
     const room = findTestRoom('test-echo-gym')
     expect(room).toBeDefined()

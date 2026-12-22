@@ -7,10 +7,14 @@
  */
 
 /** Every action a player can bind. `spin` is the pad's B button; it has no keyboard default beyond that. */
-export type Action = 'left' | 'right' | 'jump' | 'spin' | 'run' | 'echo' | 'pause' | 'controls'
+export type Action = 'left' | 'right' | 'jump' | 'up' | 'down' | 'spin' | 'run' | 'echo' | 'pause' | 'controls'
 
-/** The actions in the order the settings screen lists them. */
-export const ACTIONS: readonly Action[] = ['left', 'right', 'jump', 'spin', 'run', 'echo', 'pause', 'controls']
+/**
+ * The actions in the order the settings screen lists them. `jump` stays ahead of `up` so a key bound
+ * to both (ArrowUp, KeyW) still resolves to jump for the jump-press edge — up is read by its own
+ * action, so pressing ArrowUp climbs rigging and jumps everywhere else, exactly as it always jumped.
+ */
+export const ACTIONS: readonly Action[] = ['left', 'right', 'jump', 'up', 'down', 'spin', 'run', 'echo', 'pause', 'controls']
 
 /** One action's codes. More than one code is a synonym: left is both the arrow and A. */
 export type Bindings = Readonly<Record<Action, readonly string[]>>
@@ -23,6 +27,10 @@ export const DEFAULT_BINDINGS: Bindings = {
   left: ['ArrowLeft', 'KeyA'],
   right: ['ArrowRight', 'KeyD'],
   jump: ['Space', 'ArrowUp', 'KeyW'],
+  // Climbing rigging. Up shares ArrowUp/KeyW with jump: up in front of a net grabs it, and the key
+  // still jumps everywhere else. Down shares nothing with jump, so down plus Space drops off.
+  up: ['ArrowUp', 'KeyW'],
+  down: ['ArrowDown', 'KeyS'],
   spin: ['KeyX'],
   run: ['ShiftLeft', 'ShiftRight'],
   echo: ['KeyC'],

@@ -65,16 +65,8 @@ import {
   SPEEDS,
   type Settings,
 } from './settings/settings.ts'
-import {
-  actionForCode,
-  allCodes,
-  backCodes,
-  isHeld,
-  nextAction,
-  rebind,
-  type Action,
-  keyName,
-} from './ui/bindings.ts'
+import { allCodes, backCodes, isHeld, nextAction, rebind, type Action, keyName } from './ui/bindings.ts'
+import { PAD_DOWN, PAD_UP, pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
 import {
   activate,
   backTarget,
@@ -642,7 +634,7 @@ function advance(input: SimInput): void {
 
   const p = sim.player
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
-  animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, finished: sim.goalReached })
+  animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, climbing: p.climb, finished: sim.goalReached })
   juice.tick()
   // A finished run does not step; there is nothing for the juice to read.
   if (sim.frames === framesBefore) return
@@ -754,7 +746,7 @@ let tick = 0
 let recorded = false
 
 const held = new Set<string>()
-const edge = { jump: false, echo: false }
+const edge: KeyEdge = { jump: false, echo: false }
 /** Set while a test-seam step is driving; null means the renderer uses the stepper's own alpha. */
 let renderAlpha: number | null = null
 
@@ -762,7 +754,7 @@ let renderAlpha: number | null = null
 // page rather than reset the run, and preventDefault on every keydown would swallow it. The set is
 // the bindings table's, so a rebind changes which keys the handler claims without another edit here.
 function isGameKey(code: string): boolean {
-  return allCodes(settings.bindings).has(code)
+  return allCodes(settings.bindings).has(code) || code === PAD_UP || code === PAD_DOWN
 }
 
 function resetGame(): void {
@@ -836,12 +828,7 @@ function readKeys(): SimInput {
   if (!echoHeld) echoDownFrame = null
   else if (echoDownFrame === null) echoDownFrame = sim.frames
   return {
-    left: isHeld(held, settings.bindings, 'left'),
-    right: isHeld(held, settings.bindings, 'right'),
-    jump: isHeld(held, settings.bindings, 'jump'),
-    jumpPressed: edge.jump,
-    sprint: isHeld(held, settings.bindings, 'run'),
-    echoPressed: edge.echo,
+    ...readLevelInput(held, settings.bindings, edge),
     echoHeldF: echoHeld && echoDownFrame !== null ? sim.frames - echoDownFrame + 1 : 0,
   }
 }
@@ -1240,14 +1227,11 @@ window.addEventListener('keydown', (event) => {
   if (!isGameKey(event.code)) return
   event.preventDefault()
   if (event.repeat) return
-  const action = actionForCode(settings.bindings, event.code)
-  if (action === 'jump') edge.jump = true
-  if (action === 'echo') edge.echo = true
-  held.add(event.code)
+  pressKey(held, edge, settings.bindings, event.code)
 })
 
 window.addEventListener('keyup', (event) => {
-  held.delete(event.code)
+  releaseKey(held, event.code)
 })
 
 // A click is a gesture too: a player who clicks the page before pressing a key hears the game.
