@@ -14,8 +14,10 @@ import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { EchoHold, echoLifeFor, placeEcho } from './echo/echo.ts'
+import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
 import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
+import { timedDoorOpen } from './game/timed-door.ts'
+import { movingWallX } from './game/walls.ts'
 import type { BossField } from './boss/field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { createSim, stepSim, warpReady, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
@@ -61,7 +63,7 @@ import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, reco
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
-import { mountGamepad } from './ui/gamepad-shell.ts'
+import { isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
 import {
   defaultSettings,
   loadSettings,
@@ -69,16 +71,9 @@ import {
   SPEEDS,
   type Settings,
 } from './settings/settings.ts'
-import {
-  actionForCode,
-  allCodes,
-  backCodes,
-  isHeld,
-  nextAction,
-  rebind,
-  type Action,
-  keyName,
-} from './ui/bindings.ts'
+import { backCodes, isHeld, nextAction, rebind, type Action, keyName } from './ui/bindings.ts'
+import { pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
+import { routeKeyDown } from './ui/key-route.ts'
 import { mouseWorksOn, rowAt, toPicture, type RowBox } from './ui/pointer.ts'
 import {
   activate,
@@ -645,9 +640,11 @@ function advance(input: SimInput): void {
   if (!sim.goalReached) runInputs.push(input)
   const before = sim.player
   const wasGrounded = before.grounded
+  const wasClimbing = before.climb
   const prevVy = before.vy
   const deathBox = { x: before.x, y: before.y, w: PLAYER_W, h: before.h }
   const deathsBefore = sim.deaths
+  const roomRestartsBefore = sim.roomRestarts
   const powerBefore = sim.power
   const blocksBefore = sim.usedBlocks.size
   const framesBefore = sim.frames
@@ -660,6 +657,11 @@ function advance(input: SimInput): void {
   // Captured before the step: `before` is the live player object, which stepSim mutates in place.
   const fromX = sim.player.x
   const roped = warpFx.rope.on
+  // Asked before the step too, of the same state the placement is judged on.
+  const refusal = input.echoPressed && !roped
+    ? echoRefusal(sim.field, deathBox, map, sim.rules.oneEcho === true, wasGrounded)
+    : null
+  const echoWall = refusal === 'wall' ? { box: echoBoxAt(deathBox), parts: echoWallParts(deathBox, map) } : null
   sounds.before(sim, input)
   stepSim(sim, input)
   for (const sound of sounds.after(sim, input)) audio.play(sound)
@@ -679,7 +681,7 @@ function advance(input: SimInput): void {
 
   const p = sim.player
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
-  animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, finished: sim.goalReached })
+  animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, climbing: p.climb, finished: sim.goalReached })
   juice.tick()
   if (sim.frames !== framesBefore) warpFx.step(sim, input, prevX, prevY, animator.pose, animator.facing)
   // A finished run does not step; there is nothing for the juice to read.
@@ -687,7 +689,9 @@ function advance(input: SimInput): void {
 
   stompFacts.length = 0
   for (const e of sim.stomped) stompFacts.push({ kind: e.kind, x: e.x, y: e.y, w: e.w, h: e.h })
-  const placed = sim.field.echoes.find((e) => e.life === echoLifeFor(sim.assists.longEcho) - 1) ?? null
+  // The life the step gave it, the level's own where it has one (1-S), less the step it has aged.
+  const newLife = (sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho)) - 1
+  const placed = sim.field.echoes.find((e) => e.life === newLife) ?? null
   let blockHit: { col: number; row: number } | null = null
   if (sim.usedBlocks.size > blocksBefore) {
     let last = ''
@@ -696,6 +700,9 @@ function advance(input: SimInput): void {
     blockHit = { col, row }
   }
   const died = sim.deaths > deathsBefore
+  // A limited room that ran out of Echoes restarts at once; say so, so the restart reads as a rule
+  // rather than a glitch.
+  if (sim.roomRestarts > roomRestartsBefore) showToast('NOT ENOUGH ECHOES - ROOM RESTARTED', 2500)
   // The recorder reads the box captured *before* the step: `respawnPlayer` moves Pip to the
   // checkpoint in place, so `sim.player` after the step is the respawn point, not the death site.
   if (died && deathRecorder !== null) {
@@ -722,8 +729,12 @@ function advance(input: SimInput): void {
     bigHit: !died && powerBefore === 'super' && sim.power === 'small',
     baronHit,
     echoPlaced: placed,
-    // While the rope is up, the key is a hold that has begun, not a placement that failed.
-    echoRefused: input.echoPressed && placed === null && !roped,
+    // While the rope is up, the key is a hold that has begun, not a placement that failed; a
+    // limited room's blocked press with a live Echo is the start of a hold too.
+    echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked,
+    echoLimitRefused: sim.echoLimitRefused,
+    // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
+    echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.
     warpRefusedText: sim.warpRefused
@@ -797,16 +808,9 @@ let tick = 0
 let recorded = false
 
 const held = new Set<string>()
-const edge = { jump: false, echo: false }
+const edge: KeyEdge = { jump: false, echo: false }
 /** Set while a test-seam step is driving; null means the renderer uses the stepper's own alpha. */
 let renderAlpha: number | null = null
-
-// Only the game's own keys are captured. A modified key is never a game key: Ctrl+R must reload the
-// page rather than reset the run, and preventDefault on every keydown would swallow it. The set is
-// the bindings table's, so a rebind changes which keys the handler claims without another edit here.
-function isGameKey(code: string): boolean {
-  return allCodes(settings.bindings).has(code)
-}
 
 function resetGame(): void {
   map = parseLevel(rowsFor(currentLevel) ?? [])
@@ -824,6 +828,7 @@ function resetGame(): void {
   // handler ignores repeats.
   edge.jump = false
   edge.echo = false
+  edge.jumpShared = false
   tick = 0
   recorded = false
   signShown = false
@@ -874,12 +879,7 @@ const echoHold = new EchoHold()
 
 function readKeys(): SimInput {
   return {
-    left: isHeld(held, settings.bindings, 'left'),
-    right: isHeld(held, settings.bindings, 'right'),
-    jump: isHeld(held, settings.bindings, 'jump'),
-    jumpPressed: edge.jump,
-    sprint: isHeld(held, settings.bindings, 'run'),
-    echoPressed: edge.echo,
+    ...readLevelInput(held, settings.bindings, edge, sim.player.climb),
     echoHeldF: echoHold.frames(isHeld(held, settings.bindings, 'echo'), edge.echo, sim.frames),
   }
 }
@@ -1198,90 +1198,83 @@ window.addEventListener('keydown', (event) => {
   // raises plays. A pad's synthetic key is not a gesture and cannot unlock.
   if (event.isTrusted) audio.unlock()
 
-  // Any key dismisses the card, and the press that dismisses it is not also a game input — otherwise
-  // reading the controls costs the player a jump.
-  if (controls.visible()) {
-    event.preventDefault()
-    controls.hide()
-    audio.play('ui-close')
-    return
+  // What one keydown does is the pure `routeKeyDown` decision; this listener only performs it.
+  const route = routeKeyDown(
+    {
+      screen,
+      controlsVisible: controls.visible(),
+      capturing,
+      bindings: settings.bindings,
+      deathRecorder: deathRecorder !== null,
+    },
+    event.code,
+    {
+      repeat: event.repeat,
+      dedicatedJump: isPadJumpEvent(event),
+      escapeLeavesFullscreen:
+        event.code === 'Escape' && escapeLeavesFullscreen(document.fullscreenElement !== null, performance.now()),
+    },
+  )
+
+  switch (route.kind) {
+    case 'dismiss-controls':
+      event.preventDefault()
+      controls.hide()
+      audio.play('ui-close')
+      return
+    case 'capture':
+      event.preventDefault()
+      capturing = false
+      applySettings({ ...settings, bindings: rebind(settings.bindings, rebindAction, [route.code]) })
+      audio.play('ui-tick')
+      return
+    case 'controls':
+      event.preventDefault()
+      controls.show()
+      audio.play('ui-open')
+      return
+    case 'fullscreen':
+      event.preventDefault()
+      toggleFullscreen()
+      return
+    case 'export-deaths':
+      event.preventDefault()
+      exportDeaths()
+      return
+    case 'menu':
+      // The debug overlay owns the backtick and O; it sees menu keys and level keys alike.
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      menuKey(route.code)
+      return
+    case 'pause':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      releaseAll()
+      show('pause')
+      return
+    case 'reset':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      resetGame()
+      return
+    case 'repeat':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      return
+    case 'ignore':
+      overlay.onKeyDown(event)
+      return
+    case 'game':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      pressKey(held, edge, settings.bindings, route.code, route.dedicatedJump)
+      return
   }
-
-  // A rebind row is waiting: the next press becomes that action's key and is not also a game input.
-  if (capturing) {
-    event.preventDefault()
-    capturing = false
-    applySettings({ ...settings, bindings: rebind(settings.bindings, rebindAction, [event.code]) })
-    audio.play('ui-tick')
-    return
-  }
-
-  if (event.code === 'KeyH') {
-    event.preventDefault()
-    controls.show()
-    audio.play('ui-open')
-    return
-  }
-
-  if (event.code === 'KeyF') {
-    event.preventDefault()
-    toggleFullscreen()
-    return
-  }
-
-  // E exports the recorded deaths. Only bound when `?record=1` asked for a recorder, so a normal
-  // playthrough never has a key that writes a file.
-  if (event.code === 'KeyE' && deathRecorder !== null) {
-    event.preventDefault()
-    exportDeaths()
-    return
-  }
-
-  // Esc leaves fullscreen natively. Swallowing that same keydown as a pause would make one press
-  // do two things, so a press inside the exit grace window is left to the browser.
-  if (event.code === 'Escape' && escapeLeavesFullscreen(document.fullscreenElement !== null, performance.now())) {
-    return
-  }
-
-  // The debug overlay owns the backtick and O. P is the spec's pause key whether the overlay is on
-  // screen or not — it used to be split by visibility, which with the overlay on by default in the
-  // dev build would have left the play gates with no pause at all.
-  overlay.onKeyDown(event)
-
-  // A menu screen owns every key: a stray press on the title must not start a run, and one on the
-  // pause must not move Pip. The three that work everywhere — H, F and dismissing the controls card
-  // — are handled above this point.
-  if (screen !== 'level') {
-    event.preventDefault()
-    menuKey(event.code)
-    return
-  }
-
-  if (settings.bindings.pause.includes(event.code)) {
-    event.preventDefault()
-    releaseAll()
-    show('pause')
-    return
-  }
-
-  // R restarts the run; it is a fixed key, not a bindable action.
-  if (event.code === 'KeyR') {
-    event.preventDefault()
-    resetGame()
-    return
-  }
-
-  if (!isGameKey(event.code)) return
-  event.preventDefault()
-  if (event.repeat) return
-  const action = actionForCode(settings.bindings, event.code)
-  if (action === 'jump') edge.jump = true
-  if (action === 'echo') edge.echo = true
-  held.add(event.code)
 })
 
 window.addEventListener('keyup', (event) => {
-  held.delete(event.code)
+  releaseKey(held, event.code)
 })
 
 /** Where the mouse was last seen on the screen. Null until its first event, which selects nothing. */
@@ -1340,6 +1333,7 @@ function releaseAll(): void {
   held.clear()
   edge.jump = false
   edge.echo = false
+  edge.jumpShared = false
 }
 window.addEventListener('blur', releaseAll)
 document.addEventListener('visibilitychange', () => {
@@ -1427,6 +1421,7 @@ function frame(now: number): void {
       // An edge is consumed by the first fixed step that sees it.
       edge.jump = false
       edge.echo = false
+      edge.jumpShared = false
       tick += 1
     })
   }
@@ -1537,6 +1532,10 @@ function frame(now: number): void {
     echoes: sim.field.echoes,
     warp: warpFx,
     wells: sim.wells,
+    echoesLeft: sim.rules.echoLimit !== undefined ? sim.echoesLeft : undefined,
+    echoLimit: sim.rules.echoLimit,
+    timedDoors: sim.timedDoors,
+    walls: sim.walls,
     enemies: sim.enemies.enemies,
     mushrooms: sim.powers.mushrooms,
     switches: sim.switches,
@@ -1544,7 +1543,6 @@ function frame(now: number): void {
     props: sim.props,
     cargo: sim.cargo.cargo,
     relicCoins: sim.relicCoins,
-    timedDoors: sim.timedDoors,
     frames: sim.frames,
     ghosts: ghostViews,
     usedBlocks: sim.usedBlocks,
@@ -1611,6 +1609,10 @@ function snapshot() {
     score: sim.score,
     frames: sim.frames,
     deaths: sim.deaths,
+    /** World 5's Echo limit: Echoes left in this room, the room's limit, and rooms restarted spent. */
+    echoesLeft: sim.rules.echoLimit !== undefined ? sim.echoesLeft : null,
+    echoLimit: sim.rules.echoLimit ?? null,
+    roomRestarts: sim.roomRestarts,
     signSeen: sim.signSeen,
     goalReached: sim.goalReached,
     /** Relic Coins collected this run, so the browser check can compare them with the save. */
@@ -1733,6 +1735,10 @@ interface EchoSkyRunTestApi {
   layers(): { name: string; above: number; below: number }[]
   /** The level's tile rows, for the seam and gap probes. */
   tiles(): readonly string[]
+  /** The timed doors this frame: their boxes, whether open, and whether a switch starts them. */
+  timedDoors(): { x: number; y: number; open: boolean; switched: boolean }[]
+  /** The moving walls this frame: their left edge, their track and their box. */
+  walls(): { x: number; minX: number; maxX: number; y: number; w: number; h: number }[]
   /** The overlay panel (tally or pause) on the play canvas, or null when none is up. */
   overlayBox(): { x: number; y: number; w: number; h: number } | null
   /** The inks the overlay panel may contain: panel, rim and the font's colours. */
@@ -1770,6 +1776,8 @@ interface EchoSkyRunTestApi {
    * up. The browser check proves a grounded press raises it and a mid-air press does not.
    */
   refusalCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
+  /** The sign of an Echo a wall refused: where the Echo would have stood and the parts in the wall. Null when none is up. */
+  wallSign(): { left: number; box: { x: number; y: number; w: number; h: number }; parts: { x: number; y: number; w: number; h: number }[] } | null
   /** World 3: true while a warp is available. The rope is drawn on exactly this predicate. */
   tetherVisible(): boolean
   /** The warp as it looks now: the rope, how tight it is, the trip's age (-1 when none) and the hint. */
@@ -1788,6 +1796,8 @@ interface EchoSkyRunTestApi {
     gains: { music: number; effects: number } | null
     levels: { music: number; effects: number }
     musicTime: number
+    /** The music tracks started since the page loaded, in order. Filled with `?audiolog=1` only. */
+    tracksStarted: string[]
     menu: { open: boolean; row: string }
   }
   /**
@@ -2002,6 +2012,10 @@ const api: EchoSkyRunTestApi = {
   },
   layers: () => renderer.layerCoverage(),
   tiles: () => map.tiles,
+  timedDoors: () =>
+    sim.timedDoors.map((d) => ({ x: d.x, y: d.y, open: timedDoorOpen(d, sim.frames), switched: d.switched === true })),
+  walls: () =>
+    sim.walls.map((w) => ({ x: movingWallX(w, sim.frames), minX: w.minX, maxX: w.maxX, y: w.y, w: w.w, h: w.h })),
   overlayBox: () => renderer.overlayBox,
   overlayInks: () => [INK.panel, INK.brass, INK.brassLight, INK.cream, INK.echo],
   overlayLines: () => [...renderer.overlayLines],
@@ -2071,6 +2085,10 @@ const api: EchoSkyRunTestApi = {
     }
     return cue === null ? null : { ...cue, active: false }
   },
+  wallSign: () =>
+    juice.wallSign === null
+      ? null
+      : { left: juice.wallSignF, box: { ...juice.wallSign.box }, parts: juice.wallSign.parts.map((part) => ({ ...part })) },
   /**
    * World 3: true while a warp is available. The rope is drawn on exactly this predicate, so what
    * the player sees and what the rule allows cannot disagree.
@@ -2093,6 +2111,7 @@ const api: EchoSkyRunTestApi = {
     gains: audio.gains(),
     levels: audio.levels(),
     musicTime: audio.musicTime(),
+    tracksStarted: [...audio.tracksStarted],
     menu: { open: screen !== 'level', row: menuItems()[selected]?.id ?? '' },
   }),
   resetFrameTimings: () => {

@@ -7,10 +7,14 @@
  */
 
 /** Every action a player can bind. `spin` is the pad's B button; it has no keyboard default beyond that. */
-export type Action = 'left' | 'right' | 'jump' | 'spin' | 'run' | 'echo' | 'pause' | 'controls'
+export type Action = 'left' | 'right' | 'jump' | 'up' | 'down' | 'spin' | 'run' | 'echo' | 'pause' | 'controls'
 
-/** The actions in the order the settings screen lists them. */
-export const ACTIONS: readonly Action[] = ['left', 'right', 'jump', 'spin', 'run', 'echo', 'pause', 'controls']
+/**
+ * The actions in the order the settings screen lists them. `jump` stays ahead of `up` so a key bound
+ * to both (ArrowUp, KeyW) still resolves to jump for the jump-press edge — up is read by its own
+ * action, so pressing ArrowUp climbs rigging and jumps everywhere else, exactly as it always jumped.
+ */
+export const ACTIONS: readonly Action[] = ['left', 'right', 'jump', 'up', 'down', 'spin', 'run', 'echo', 'pause', 'controls']
 
 /** One action's codes. More than one code is a synonym: left is both the arrow and A. */
 export type Bindings = Readonly<Record<Action, readonly string[]>>
@@ -23,6 +27,10 @@ export const DEFAULT_BINDINGS: Bindings = {
   left: ['ArrowLeft', 'KeyA'],
   right: ['ArrowRight', 'KeyD'],
   jump: ['Space', 'ArrowUp', 'KeyW'],
+  // Climbing rigging. Up shares ArrowUp/KeyW with jump: up in front of a net grabs it, and the key
+  // still jumps everywhere else. Down shares nothing with jump, so down plus Space drops off.
+  up: ['ArrowUp', 'KeyW'],
+  down: ['ArrowDown', 'KeyS'],
   spin: ['KeyX'],
   run: ['ShiftLeft', 'ShiftRight'],
   echo: ['KeyC'],
@@ -75,10 +83,18 @@ export function backCodes(bindings: Bindings): ReadonlySet<string> {
 /**
  * One action rebound to `codes`. An empty list is refused (the action would become unusable), and the
  * result is a fresh object so the caller can compare identity to detect a no-op.
+ *
+ * A key belongs to one action at a time, so the new code is taken out of `up` and `down`: binding
+ * jump to S must not leave S on down, and binding run to W must not leave W on up. `up` is the one
+ * exception — it may share jump's keys (ArrowUp climbs and still jumps).
  */
 export function rebind(bindings: Bindings, action: Action, codes: readonly string[]): Bindings {
   if (codes.length === 0) return bindings
-  return { ...bindings, [action]: [...codes] }
+  const fresh = new Set(codes)
+  const next: Record<Action, readonly string[]> = { ...bindings, [action]: [...codes] }
+  if (action !== 'down') next.down = bindings.down.filter((code) => !fresh.has(code))
+  if (action !== 'up' && action !== 'jump') next.up = bindings.up.filter((code) => !fresh.has(code))
+  return next
 }
 
 /** The next action in `ACTIONS` order, wrapping — what the rebind row cycles through. */
@@ -95,12 +111,27 @@ export function sanitizeBindings(raw: unknown): Bindings {
   if (typeof raw !== 'object' || raw === null) return DEFAULT_BINDINGS
   const source = raw as Record<string, unknown>
   const out: Record<Action, readonly string[]> = { ...DEFAULT_BINDINGS }
+  const stored = new Set<Action>()
   for (const action of ACTIONS) {
     const value = source[action]
     if (!Array.isArray(value)) continue
     if (!value.every((code): code is string => typeof code === 'string' && code !== '')) continue
     if (value.length === 0) continue
     out[action] = value
+    stored.add(action)
+  }
+  // A saved table from before up/down existed keeps its own keys. Its new vertical actions get the
+  // defaults only for codes no other action already uses — except that up may share jump's keys
+  // (ArrowUp/KeyW climb and still jump), while down never takes a key jump is using.
+  for (const action of ['up', 'down'] as const) {
+    if (stored.has(action)) continue
+    const taken = new Set<string>()
+    for (const other of ACTIONS) {
+      if (other === action) continue
+      if (action === 'up' && other === 'jump') continue
+      for (const code of out[other]) taken.add(code)
+    }
+    out[action] = DEFAULT_BINDINGS[action].filter((code) => !taken.has(code))
   }
   return out
 }

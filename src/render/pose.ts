@@ -11,6 +11,8 @@ export interface PoseInput {
   readonly grounded: boolean
   /** The direction the player is pushing: -1 left, 1 right, 0 neither. */
   readonly inputDir: -1 | 0 | 1
+  /** True while Pip holds on to rigging: the climb pose, alternating grips on its own beat. */
+  readonly climbing?: boolean
   /**
    * The run is over (goal reached). The simulation freezes a finished run with Pip's last speed
    * still in it, so speed no longer means running: Pip stands idle, facing the way he finished.
@@ -25,6 +27,8 @@ export const RUN_STRIDE_PX = 6
 export const SPRINT_STRIDE_PX = 7
 /** Frames per idle breath. */
 export const IDLE_BREATH_F = 32
+/** Frames each climb grip is held before the next one. */
+export const CLIMB_FRAME_F = 8
 /** Below this speed Pip is standing, not running. */
 const STILL = 0.1
 /** A skid needs real speed against the stick; a gentle turn just turns. */
@@ -38,6 +42,7 @@ export class PipAnimator {
   private landTimer = 0
   private stride = 0
   private idleTimer = 0
+  private climbTimer = 0
   private wasGrounded = true
 
   reset(): void {
@@ -47,6 +52,7 @@ export class PipAnimator {
     this.landTimer = 0
     this.stride = 0
     this.idleTimer = 0
+    this.climbTimer = 0
     this.wasGrounded = true
   }
 
@@ -62,6 +68,17 @@ export class PipAnimator {
 
     if (p.inputDir !== 0) this.facing = p.inputDir
     else if (Math.abs(p.vx) > 0.2) this.facing = p.vx > 0 ? 1 : -1
+
+    if (p.climbing === true) {
+      this.landTimer = 0
+      this.stride = 0
+      this.idleTimer = 0
+      this.wasGrounded = false
+      this.climbTimer += 1
+      this.set('climb', Math.floor(this.climbTimer / CLIMB_FRAME_F))
+      return
+    }
+    this.climbTimer = 0
 
     const landed = p.grounded && !this.wasGrounded
     this.wasGrounded = p.grounded

@@ -2,18 +2,17 @@ import { describe, expect, it } from 'vitest'
 import type { HungCargo } from '../../game/cargo.ts'
 import { HarbourWatch, signalLitF } from '../../game/harbour-watch.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
-import { PLAYER_W, TILE } from '../../physics/constants.ts'
-import { ECHO_LIFE_F } from '../../echo/echo.ts'
+import { TILE } from '../../physics/constants.ts'
 import { isSolid, tileAt } from '../../physics/tilemap.ts'
 import { VIEW_H } from '../../render/camera.ts'
 import { decodeInputs } from '../replay-format.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import {
-  IDLE, LAUNCH_X, MAP, PRACTICE, RULES, SLOW_RIDE, THE_MOMENT, Watcher, farY, jumpOffTime, launch, onFarDock, onRaisedLift, pressesThrough, ride, sprintsThrough, walkTo,
+  IDLE, LAUNCH_X, MAP, PRACTICE, RULES, SLOW_RIDE, THE_MOMENT, Watcher, farY, jumpOffTime, leaveEcho, launch, onFarDock, onRaisedLift, pressesThrough, ride, sprintsThrough, walkTo,
 } from './test-2-2-player.ts'
 import { COIN_RUN, SMALL_RUN } from './test-2-2.runs.ts'
-import { CARGO, CARGO_INDEX, CLOCK, DOCK_ROW, HIGH_ROW, LEVEL_META, LEVEL_ROWS, MOMENT } from './test-2-2.level.ts'
+import { CARGO, CARGO_INDEX, CLOCK, DOCK_ROW, GOODS_ROW, HIGH_ROW, LEVEL_META, LEVEL_ROWS, MOMENT, SKY_ROWS } from './test-2-2.level.ts'
 
 // Level 2-2's grey room, played through the real fixed step. The complete sweeps are in
 // `test-2-2.slow.test.ts`.
@@ -63,12 +62,12 @@ function play(inputs: readonly SimInput[]): Played {
 }
 
 describe('test-2-2', () => {
-  it('loads from its debug id, 195 by 30, with its cargo and its Echo in the rules', () => {
+  it('loads from its debug id, 195 by 38, with its cargo and its Echo in the rules', () => {
     const resolved = resolveLevel('test-2-2')
     if (resolved.kind === 'unknown') throw new Error('did not resolve')
     expect(resolved.kind).toBe('test')
     expect(resolved.rows).toEqual(LEVEL_ROWS)
-    expect([MAP.cols, MAP.rows]).toEqual([195, 30])
+    expect([MAP.cols, MAP.rows]).toEqual([195, 38])
     expect(simRulesFor('test-2-2')).toEqual({ momentumEcho: true, echoByRunKey: true, cargo: CARGO })
     const count = (ch: string): number => LEVEL_ROWS.join('').split(ch).length - 1
     expect([...'SFicC?xstD'].map((ch) => [ch, count(ch)])).toEqual([
@@ -102,7 +101,7 @@ describe('the calls of the moment', () => {
   const liftTop = farY(lift)
 
   it('calls every lift by its rider and the stack by leaving the lift, and leaves the other cargo on its clock', () => {
-    for (const index of [CARGO_INDEX.firstLift, CARGO_INDEX.practiceLift, CARGO_INDEX.lift]) {
+    for (const index of [CARGO_INDEX.firstLift, CARGO_INDEX.practiceLift, CARGO_INDEX.lift, CARGO_INDEX.wayOut]) {
       expect((CARGO[index] as HungCargo).calls).toEqual({ by: 'rider', returnAfterF: CLOCK.returnAfterF })
     }
     expect(stack.calls).toEqual({ by: 'leaving', cargo: CARGO_INDEX.lift, afterF: CLOCK.stackAfterF })
@@ -115,7 +114,7 @@ describe('the calls of the moment', () => {
   it('starts the stack stackAfterF frames after he leaves the lift at its far end', () => {
     const sim = onRaisedLift(CARGO_INDEX.lift)
     const live = sim.cargo.cargo[CARGO_INDEX.stack]
-    const home = 14 * TILE
+    const home = (SKY_ROWS + 14) * TILE
     let firstMove = -1
     for (let t = 0; t < 120; t++) {
       stepSim(sim, { ...IDLE, right: true, jump: t < 20, jumpPressed: t === 0 })
@@ -125,18 +124,18 @@ describe('the calls of the moment', () => {
     expect(firstMove).toBe(1 + CLOCK.stackAfterF)
   })
 
-  it('does not open the stack when he only hops on the raised lift', () => {
+  it('opens the stack for a hop on the raised lift too, brings it home again and lets the next launch through', () => {
     const sim = onRaisedLift(CARGO_INDEX.lift)
     const live = sim.cargo.cargo[CARGO_INDEX.stack]
-    let moved = false
+    const home = (SKY_ROWS + 14) * TILE
+    let highest = home
     for (let t = 0; t < 300; t++) {
       stepSim(sim, { ...IDLE, jump: t < 12, jumpPressed: t === 0 })
-      if (live.y !== 14 * TILE) moved = true
+      highest = Math.min(highest, live.y)
     }
-    expect(moved).toBe(false)
-    expect(live.y).toBe(14 * TILE)
-    expect(live.callState).toBe(0)
-    expect(sim.cargo.cargo[CARGO_INDEX.lift].callLeftFarF).toBe(-1)
+    expect(highest).toBe(farY(stack))
+    expect([live.y, live.callState]).toEqual([home, 0])
+    expect(ride(sim, SLOW_RIDE)).not.toBeNull()
   })
 
   it.each([0, 1, 60, 300, 1200])('lets Pip wait %i frames on the raised lift and still make the moment with the same keys', (wait) => {
@@ -147,7 +146,7 @@ describe('the calls of the moment', () => {
     }
   })
 
-  // Exact range in `test-2-2.slow.test.ts`: 13..28 for both sizes; the required window is 16..28.
+  // The whole window is in `test-2-2.slow.test.ts`; the required part of it is 16..28.
   it.each([false, true])('lets a slow Echo pressed anywhere from 16 to 28 frames after the jump through (Super: %s)', (tall) => {
     expect(pressesThrough({ run: false, hopAt: SLOW_RIDE.hopAt }, { tall }, 16, 28)).toEqual(range(16, 28))
   })
@@ -206,11 +205,45 @@ describe('the calls of the moment', () => {
     }
   })
 
+  it('lets a slow Echo through from a jump with a run-up too, and a fast one from none', () => {
+    // How far before the launch he starts to walk, and where he jumps. A player seldom jumps from a standstill.
+    for (const [start, jump] of [[-14, -4], [-28, -4], [-44, -16], [-46, -4], [-46, 6]]) {
+      for (const echoAt of [15, 20, 25]) {
+        if (jump > 0 && echoAt > 20) continue
+        for (const run of [false, true]) {
+          const sim = onRaisedLift(CARGO_INDEX.lift, { wait: 30 })
+          sim.player.x = LAUNCH_X + start
+          stepSim(sim, IDLE)
+          for (let f = 0; f < 80 && sim.player.x < LAUNCH_X + jump; f++) stepSim(sim, { ...IDLE, right: true, sprint: run })
+          const landed = ride(sim, { run, echoAt, hopAt: 110 }) !== null
+          expect(landed, `start ${start} jump ${jump} echo ${echoAt} run ${run}`).toBe(!run)
+        }
+      }
+    }
+  })
+
+  it('takes him up to the far dock when he stays on the Echo and drops behind the stack', () => {
+    for (const tall of [false, true]) {
+      const sim = onRaisedLift(CARGO_INDEX.lift, { tall })
+      leaveEcho(sim, SLOW_RIDE)
+      for (let f = 0; f < 400 && !(sim.player.grounded && !sim.player.onPlatform); f++) stepSim(sim, IDLE)
+      expect(sim.player.x / TILE).toBeGreaterThan(162.5)
+      for (let f = 0; f < 200; f++) stepSim(sim, IDLE)
+      for (let f = 0; f < 60 && !onFarDock(sim); f++) stepSim(sim, { ...IDLE, right: true })
+      expect(onFarDock(sim)).toBe(true)
+      expect(sim.deaths).toBe(0)
+    }
+  })
+
   it('forgives a miss: a fast Echo stops at the stack, he drops, walks back, the lift comes home and the next try lands', () => {
     const sim = onRaisedLift(CARGO_INDEX.lift)
     const watcher = new Watcher()
     const liveLift = sim.cargo.cargo[CARGO_INDEX.lift]
+    // A fast Echo as it happens: run over the lift, jump near its edge.
+    sim.player.x = LAUNCH_X - 46
+    for (let f = 0; f < 80 && sim.player.x < LAUNCH_X - 4; f++) stepSim(sim, { ...IDLE, right: true, sprint: true })
     expect(ride(sim, { run: true, echoAt: 19, hopAt: 390 }, watcher)).toBeNull()
+    expect(sim.player.x).toBeLessThan(MOMENT.stackCol * TILE)
     expect(sim.player.y + sim.player.h).toBe(DOCK_ROW * TILE)
     const dropped = sim.frames
     walkTo(sim, (MOMENT.lift.col + MOMENT.lift.cols + 2) * TILE, watcher)
@@ -284,7 +317,7 @@ describe('the room above him', () => {
   })
 
   it.each([false, true])('keeps his head in the picture on a jump, an Echo at its top and a second jump (Super: %s)', (tall) => {
-    for (const [col, row] of [[24, 23], [60, DOCK_ROW], [80, DOCK_ROW], [137, 23], [175, HIGH_ROW]] as const) {
+    for (const [col, row] of [[24, GOODS_ROW], [60, DOCK_ROW], [80, DOCK_ROW], [137, GOODS_ROW], [175, HIGH_ROW]] as const) {
       const sim = createSim(MAP, undefined, { ...RULES, cargo: [] })
       sim.enemies.enemies.length = 0
       const p = sim.player
@@ -307,24 +340,6 @@ describe('the room above him', () => {
       expect(sim.deaths, `column ${col}`).toBe(0)
       expect(watcher.outOfPicture, `column ${col}`).toBe(0)
       expect(p.y, `column ${col}`).toBeGreaterThan(0)
-    }
-  })
-
-  it('has no way up to the far dock from below with one Echo', () => {
-    const sim = createSim(MAP, undefined, RULES)
-    const p = sim.player
-    for (const echoAt of range(18, 32, 2)) {
-      sim.field.echoes.length = 0
-      sim.field.airCharges = 1
-      p.x = MOMENT.farDock.from * TILE - PLAYER_W - 1
-      p.y = DOCK_ROW * TILE - p.h
-      p.vx = p.vy = 0
-      stepSim(sim, IDLE)
-      for (let f = 0; f < ECHO_LIFE_F; f++) {
-        const again = p.grounded && p.onPlatform
-        stepSim(sim, { ...IDLE, right: f > echoAt, sprint: true, jump: f !== echoAt, jumpPressed: f === 0 || again, echoPressed: f === echoAt })
-        expect(onFarDock(sim)).toBe(false)
-      }
     }
   })
 })

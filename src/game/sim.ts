@@ -1,4 +1,5 @@
 import {
+  type PistonHead,
   canWarp,
   consumeWarp,
   createEchoField,
@@ -12,7 +13,7 @@ import {
 } from '../echo/echo.ts'
 import { NO_ASSISTS, type Assists } from './assists.ts'
 import { groundUnder, moveBox, overlapsSolid, type Box } from '../physics/collision.ts'
-import { EPS, MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
+import { CLIMB_SPEED, EPS, MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import { createPlayer, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
 import {
   findCheckpoints,
@@ -25,6 +26,7 @@ import {
   findPistonSpawns,
   findSecretSwitchSpawns,
   findSwitchSpawns,
+  findSwitchTimedDoorSpawns,
   findTile,
   findTimedDoorSpawns,
   findWindmillSpawns,
@@ -83,15 +85,19 @@ import {
   stepPistonStop,
   windmillTreadBox,
   PISTON_EXTEND_PX,
+  pistonSweepBox,
+  WARP_PISTON_LOOKAHEAD_F,
   WINDMILL_TREADS,
   type BoxOut,
   type Prop,
   type PropField,
 } from './props.ts'
-import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type SwitchField } from './switches.ts'
+import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type EchoSwitch, type SwitchField } from './switches.ts'
 import { berthShips, createCargoField, isSolidCargo, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
 import { applyForcesToEcho, applyForcesToPip, findForceZones, zoneOfKind, type ForceZone } from './forces.ts'
-import { createTimedDoor, fillTimedDoors, type TimedDoor } from './timed-door.ts'
+import { createTimedDoor, fillTimedDoors, resetTimedDoor, SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from './timed-door.ts'
+import { createWalls, movingWallX, type MovingWall } from './walls.ts'
+import { canClimbOut, canFinishWithoutEcho, createRoomRegions, exitIndexFor, type RoomRegions } from './room-restart.ts'
 import { collectRelicCoins, createRelicCoinField, type RelicCoinField } from './relic-coins.ts'
 import { createGlowWells, fillWellGates, lightHurts, stepGlowWells, type GlowWell, type GlowWellSpec } from './glow-well.ts'
 import type { DeathCause } from './death-record.ts'
@@ -140,6 +146,14 @@ export interface SimRules {
   readonly warp?: boolean
   /** The level's glow wells (`glow-well.ts`). Absent on every shipped level. */
   readonly wells?: readonly GlowWellSpec[]
+  /**
+   * World 5's Echo limit per room: how many Echoes may be placed in one room. A room is the stretch
+   * between two checkpoints (or the level start and the first, or the last and the goal); passing a
+   * checkpoint starts the next room with the full count again. When the count is spent and no Echo is
+   * alive, the room restarts at once with all Echoes (a death does the same). Absent leaves every
+   * shipped level exactly as it was: no count, no refusal, no restart.
+   */
+  readonly echoLimit?: number
   /**
    * The run key picks a momentum Echo's speed (see `echoSpeed`): held, it keeps Pip's speed; not held,
    * it moves at a walk at most. Only read together with `momentumEcho`, which alone keeps Pip's speed.
@@ -253,6 +267,13 @@ export interface BossStatus {
 /** No rules: the shipped behaviour every level and the autopilot expect. */
 const NO_RULES: SimRules = {}
 
+/**
+ * Frames the "no Echoes left, nothing alive, cannot finish" state must hold before the room
+ * restarts. Half a second: long enough to ride out the warp-arrival frames and a buffered jump, short
+ * enough that a Pip who is truly out of options waits only a moment.
+ */
+export const RESTART_GRACE_F = 30
+
 export interface SimState {
   readonly map: TileMap
   readonly goal: { x: number; y: number }
@@ -346,6 +367,27 @@ export interface SimState {
    * reads it. Reset at the top of every step.
    */
   pistonPinned: boolean
+  /**
+   * Set on a frame an Echo placement was refused because the room's Echo supply is spent and no
+   * Echo is alive: the `NO ECHOES` cue. With a live Echo still alive the press is refused silently,
+   * because holding the key warps to it.
+   */
+  echoLimitRefused: boolean
+  /** Set on any frame an Echo press was refused because the supply is spent (with or without a live Echo). */
+  echoLimitBlocked: boolean
+  /**
+   * Consecutive frames the room has been in the "no Echoes left, nothing alive, cannot finish"
+   * state. The automatic restart fires once this reaches `RESTART_GRACE_F`, so a momentary frame
+   * that looks dead while Pip can still act (the warp arrival, a coyote jump about to fire) never
+   * restarts the room, and a Pip who waits for ever still does.
+   */
+  restartHold: number
+  /**
+   * The Echo-free finishable regions, one per room exit (checkpoints in x order, then the goal),
+   * built at load only when the level opts into `echoLimit`. The automatic room restart reads them
+   * to tell "no Echoes left and cannot go on" from "no Echoes left but still able to finish".
+   */
+  readonly roomRegions: RoomRegions | null
   /** Pistons and windmills, whose state is a pure function of the frame. */
   props: PropField
   /** Moving cargo: one-way tops that carry whoever stands on them. */
@@ -356,6 +398,26 @@ export interface SimState {
   readonly forceZones: readonly ForceZone[]
   /** World 4's timed doors, read from the level's tiles at load. Empty on every shipped level. */
   readonly timedDoors: TimedDoor[]
+  /** Moving walls, read from the level's `j` runs at load. Empty on every shipped level. */
+  readonly walls: MovingWall[]
+  /**
+   * Every dynamic solid this frame, including one the player's own collision has stepped aside for
+   * (a shut door he overlaps, a rod that has engulfed him, a wall pushing him). The warp reads this
+   * list, so a closed door, wall or shutter always refuses a warp into it. Refilled once per step.
+   */
+  readonly warpSolids: Box[]
+  /**
+   * The boxes in `warpSolids` that do not refuse a warp whose Echo platform only touches them: a
+   * glow well's shut gates and a closed Echo or timed door. Pip's
+   * arrival box is still checked against them, so he never lands inside one.
+   */
+  readonly warpWalls: Box[]
+  /** One per piston: its head as the warp sees it. Refilled once per step. */
+  readonly pistonHeads: PistonHead[]
+  /** Echoes left in the current room. Only meaningful when `rules.echoLimit` is set. */
+  echoesLeft: number
+  /** Rooms restarted because the Echo supply ran out — the tally of failed limited rooms. */
+  roomRestarts: number
   /** The level's Relic Coins, read from its tiles at load; `collected` is the count gathered so far. */
   readonly relicCoins: RelicCoinField
   /** The level's glow wells, each tied to one of the coins above. Empty on every shipped level. */
@@ -561,8 +623,21 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
   // (rating guide criterion 14) — and the power-up report reads this same column.
   const superCheckpoint = checkpoints.find((cell) => cell.x >= (map.cols * TILE) / 2) ?? null
 
+  // World 5's Echo limit: the Echo-free finishable regions per room exit, built once at load. Only
+  // a level that opts into the limit pays for them; every other level gets null and is untouched.
+  const timedDoors = [
+    ...findTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y, s.phase)),
+    ...findSwitchTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y, 0, true)),
+  ]
+  const walls = createWalls(map)
+  const roomRegions =
+    rules.echoLimit === undefined
+      ? null
+      : createRoomRegions(map, timedDoors, walls, [
+          ...checkpoints.map((c) => ({ x: c.x, y: c.y, kind: 'checkpoint' as const })),
+          { x: goal.x, y: goal.y, kind: 'goal' as const },
+        ], rules.echoLimit)
   const relicCoins = createRelicCoinField(map)
-
   return {
     map,
     goal,
@@ -600,11 +675,23 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
       .filter((p) => p.kind === 'piston')
       .map(() => ({ x: 0, y: 0, w: 0, h: 0 })),
     pistonPinned: false,
+    echoLimitRefused: false,
+    echoLimitBlocked: false,
+    restartHold: 0,
     props,
     cargo: createCargoField(rules.cargo),
     cargoRiding: -1,
     forceZones: findForceZones(map),
-    timedDoors: findTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y, s.phase)),
+    timedDoors,
+    walls,
+    roomRegions,
+    warpSolids: [],
+    warpWalls: [],
+    pistonHeads: props.props
+      .filter((p) => p.kind === 'piston')
+      .map(() => ({ now: { x: 0, y: 0, w: 0, h: 0 }, sweep: { x: 0, y: 0, w: 0, h: 0 }, restTop: 0, stroke: 0 })),
+    echoesLeft: rules.echoLimit ?? 0,
+    roomRestarts: 0,
     relicCoins,
     wells: createGlowWells(rules.wells ?? [], relicCoins.coins),
     forceHit: false,
@@ -635,6 +722,17 @@ export function respawnPlayer(sim: SimState): void {
   sim.field = createEchoField()
   sim.powers = createPowerField()
   sim.combo = 0
+  // A limited room starts again with all its Echoes; a switch-started door shuts and re-arms, and a
+  // moving wall returns to its start of the sweep.
+  sim.echoesLeft = sim.rules.echoLimit ?? 0
+  sim.restartHold = 0
+  for (let i = 0; i < sim.timedDoors.length; i++) if (sim.timedDoors[i].switched === true) resetTimedDoor(sim.timedDoors[i])
+  for (let i = 0; i < sim.walls.length; i++) {
+    const wall = sim.walls[i]
+    // A wall's position is a pure function of the frame, so a respawn only re-syncs its bookkeeping.
+    wall.x = movingWallX(wall, sim.frames)
+    wall.prevX = wall.x
+  }
   // A death throws Pip off Nimbus and ends its flee, so it is waiting again at the level's start.
   sim.nimbus.mounted = false
   sim.nimbus.peck = 0
@@ -951,7 +1049,7 @@ function treadUnderfoot(sim: SimState): number {
  * carry and catch `rideTreads` gives a windmill's tread, for the same reasons. A tile still stops
  * him; the deck then slides on under him, or up past him, so cargo never crushes.
  */
-function rideCargo(sim: SimState): void {
+function rideCargo(sim: SimState, climbsDown: boolean): void {
   const p = sim.player
   const cargo = sim.cargo.cargo
   const feetBefore = p.y + p.h
@@ -968,7 +1066,9 @@ function rideCargo(sim: SimState): void {
   }
   // Then the decks he crossed this frame: one that rose past his feet, or one his own deck sank past.
   // The lift goes through `moveBox`, so a ceiling stops it and the deck goes on up through him.
-  if (p.vy < 0) return
+  // Pip on a net is held by the net: a deck goes up past him and leaves him where he is. Only when he climbs
+  // down is the deck that crosses his feet the floor he steps onto.
+  if (p.vy < 0 || (p.climb && !climbsDown)) return
   for (let i = 0; i < cargo.length; i++) {
     const c = cargo[i]
     if (i === sim.cargoRiding) continue
@@ -1026,14 +1126,17 @@ function cargoUnderfoot(sim: SimState): number {
  * `echoDx` is how far an Echo carried him this frame, for a walk straight from it onto the deck. A
  * landing he does not steer is already stopped dead by the player's own step, which on a moving deck
  * means he moves exactly with it.
+ *
+ * A net has no speed to hand over. Grabbing one drops the deck's speed, and a step from one onto a deck
+ * starts at rest on that deck, so it carries him at once.
  */
-function boardCargo(sim: SimState, wasGrounded: boolean, echoDx: number): void {
+function boardCargo(sim: SimState, wasGrounded: boolean, offNet: boolean, echoDx: number): void {
   const before = sim.cargoRiding
   const now = cargoUnderfoot(sim)
   if (now === before) return
   sim.cargoRiding = now
   const p = sim.player
-  if (!wasGrounded && p.vx === 0) return
+  if (p.climb || offNet || (!wasGrounded && p.vx === 0)) return
   const cargo = sim.cargo.cargo
   if (before >= 0) p.vx += cargo[before].x - cargo[before].prevX
   else if (now >= 0) p.vx += echoDx
@@ -1146,6 +1249,120 @@ function crushEnemiesUnder(sim: SimState, box: Box): void {
   }
 }
 
+/** True when two boxes overlap on both axes, by the same edge rule the collision code uses. */
+function boxOverlaps(a: Box, b: Box): boolean {
+  return a.x + a.w > b.x + EPS && a.x < b.x + b.w - EPS && a.y + a.h > b.y + EPS && a.y < b.y + b.h - EPS
+}
+
+/**
+ * Move each moving wall to this frame and push a player it sweeps into ahead of it.
+ *
+ * The wall is solid to the player unless the push could not move him (he is pinned against
+ * something): then it is left out of his collision for this frame, so he is never inside a solid.
+ * The wall is always a solid to the warp (`fillWarpSolids`), so a warp into it is always refused.
+ */
+function stepMovingWalls(sim: SimState): void {
+  const walls = sim.walls
+  if (walls.length === 0) return
+  const p = sim.player
+  for (let i = 0; i < walls.length; i++) {
+    const wall = walls[i]
+    const before = wall.x
+    const now = movingWallX(wall, sim.frames)
+    wall.prevX = before
+    wall.x = now
+    wall.box.x = now
+    wall.box.y = wall.y
+    const dx = now - before
+    if (dx !== 0) {
+      const pb = playerBox(p)
+      if (boxOverlaps(pb, wall.box)) {
+        const moved = moveBox(pb, dx, 0, sim.map, NO_BOXES, sim.solidBoxes)
+        p.x = moved.x
+        p.y = moved.y
+      }
+    }
+    // Solid to the player only when he is not still inside it.
+    if (!boxOverlaps(playerBox(p), wall.box)) sim.solidBoxes.push(wall.box)
+  }
+}
+
+/**
+ * Fill `warpSolids`: every dynamic solid this frame, including one the player's own collision has
+ * stepped aside for (a shut timed door he overlaps, a rod that has engulfed him, a wall pushing him).
+ * The warp reads this list so a closed door, wall or shutter always refuses a warp into it, even
+ * when it is not solid to the player. Pushing box references, so the step still allocates nothing.
+ */
+function fillWarpSolids(sim: SimState): void {
+  const out = sim.warpSolids
+  const walls = sim.warpWalls
+  out.length = 0
+  walls.length = 0
+  for (let i = 0; i < sim.solidBoxes.length; i++) out.push(sim.solidBoxes[i])
+  for (let i = 0; i < sim.gateBoxes.length; i++) walls.push(sim.gateBoxes[i])
+  for (let i = 0; i < sim.switches.doors.length; i++) {
+    const door = sim.switches.doors[i]
+    if (!door.open) {
+      out.push(door)
+      walls.push(door)
+    }
+  }
+  for (let i = 0; i < sim.timedDoors.length; i++) {
+    const door = sim.timedDoors[i]
+    if (!timedDoorOpen(door, sim.frames)) {
+      out.push(door)
+      walls.push(door)
+    }
+  }
+  // The piston heads, as the warp's `heads`: where each really is right now, and where its clock
+  // takes it over the next `WARP_PISTON_LOOKAHEAD_F` frames.
+  let piston = 0
+  for (let i = 0; i < sim.props.props.length; i++) {
+    const prop = sim.props.props[i]
+    if (prop.kind !== 'piston') continue
+    const head = sim.pistonHeads[piston++]
+    // Before this frame's move: that is where the head is when the warp puts Pip down, and
+    // `stepPistons`, which moves it next, takes a rider standing on it from there.
+    pistonBoxBefore(prop, sim.frames, head.now as BoxOut)
+    pistonSweepBox(prop, sim.frames, WARP_PISTON_LOOKAHEAD_F, head.sweep as BoxOut)
+    head.restTop = prop.y
+    head.stroke = prop.clearance ?? PISTON_EXTEND_PX
+  }
+  for (let i = 0; i < sim.walls.length; i++) out.push(sim.walls[i].box)
+}
+
+/**
+ * Start a switch-started timed door: Pip touching its nearest Echo switch opens it for
+ * `SWITCH_TIMED_DOOR_OPEN_F` frames. An Echo on the switch does not start it — the world 3 rule for
+ * 3-2 ("the switch starts the door timer; the Echo does not hold it"). The switch re-arms when Pip
+ * steps off it, so a mistimed run can start the door again.
+ */
+function stepSwitchTimedDoors(sim: SimState): void {
+  const doors = sim.timedDoors
+  for (let i = 0; i < doors.length; i++) {
+    const door = doors[i]
+    if (door.switched !== true) continue
+    let nearest: EchoSwitch | null = null
+    let best = Number.POSITIVE_INFINITY
+    for (let s = 0; s < sim.switches.switches.length; s++) {
+      const sw = sim.switches.switches[s]
+      const distance = Math.abs(sw.x + sw.w / 2 - (door.x + door.w / 2))
+      if (distance < best) {
+        best = distance
+        nearest = sw
+      }
+    }
+    if (nearest === null) continue
+    const on = overlapsCell(sim.player, nearest.x, nearest.y)
+    if (on && door.armed) {
+      door.openUntil = sim.frames + SWITCH_TIMED_DOOR_OPEN_F
+      door.armed = false
+    } else if (!on) {
+      door.armed = true
+    }
+  }
+}
+
 /** Scratch probe for the ceiling test, filled in place so the step still allocates nothing. */
 const CRUSH_PROBE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
 
@@ -1207,7 +1424,9 @@ function crushedByPiston(sim: SimState): boolean {
 
 /** True while the level has the warp and a hold would be accepted now: the rope, the hint and the sounds read it. */
 export function warpReady(sim: SimState): boolean {
-  return sim.rules.warp === true && canWarp(sim.field, sim.map, sim.solidBoxes, sim.player.h, sim.gateBoxes)
+  // Every dynamic solid (`fillWarpSolids`), so the rope and the rule agree on a door the player's own
+  // collision stepped aside for; the well gates keep their end-of-platform exemption.
+  return sim.rules.warp === true && canWarp(sim.field, sim.map, sim.warpSolids, sim.player.h, sim.warpWalls, sim.pistonHeads)
 }
 
 /**
@@ -1225,20 +1444,37 @@ export function stepSim(sim: SimState, input: SimInput): void {
   const map = sim.map
   sim.frames += 1
   sim.forceHit = false
+  sim.echoLimitRefused = false
+  sim.echoLimitBlocked = false
 
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
+  // A limited room refuses a placement once its supply is spent, and counts each accepted one.
   if (input.echoPressed) {
     // A press is a new hold: one that leaves an Echo is spent on it, any other may warp.
     sim.warpFired = false
-    sim.placingHold = placeEcho(
-      sim.field,
-      playerBox(sim.player),
-      map,
-      sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho),
-      sim.rules.oneEcho === true,
-      sim.rules.momentumEcho === true ? echoSpeed(sim, input.sprint) : null,
-      sim.rules.echoBudget ?? Infinity,
-    )
+    const limited = sim.rules.echoLimit !== undefined
+    if (sim.player.climb) {
+      // While holding on to rigging nothing is placed and the charge is kept, so a climber never strands a
+      // ghost platform across the net or wastes the one air charge by accident.
+      sim.placingHold = false
+    } else if (limited && sim.echoesLeft <= 0) {
+      // Out of Echoes: the press cannot place. With an Echo still alive the press may be the start
+      // of a warp hold, so nothing is shown; with none alive the bubble says NO ECHOES.
+      sim.echoLimitBlocked = true
+      sim.placingHold = false
+      if (sim.field.echoes.length === 0) sim.echoLimitRefused = true
+    } else {
+      sim.placingHold = placeEcho(
+        sim.field,
+        playerBox(sim.player),
+        map,
+        sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho),
+        sim.rules.oneEcho === true,
+        sim.rules.momentumEcho === true ? echoSpeed(sim, input.sprint) : null,
+        sim.rules.echoBudget ?? Infinity,
+      )
+      if (sim.placingHold && limited) sim.echoesLeft -= 1
+    }
   }
 
   stepCargo(sim.cargo, sim.frames, sim.player.x + PLAYER_W, sim.player)
@@ -1252,9 +1488,15 @@ export function stepSim(sim: SimState, input: SimInput): void {
   fillSolidProps(sim, sim.solidBoxes)
   // A shut timed door is solid exactly like a closed Echo door; an open one is not in the list.
   fillTimedDoors(sim.timedDoors, sim.frames, playerBox(sim.player), sim.solidBoxes)
+  // The moving walls sweep to this frame and push a player in their path ahead of them.
+  stepMovingWalls(sim)
+  // A glow well's shut gates: solids, but a gate that only touches the end of an Echo's platform
+  // does not refuse a warp onto the free spot beside it.
   sim.gateBoxes.length = 0
   fillWellGates(sim.wells, sim.gateBoxes)
   for (let i = 0; i < sim.gateBoxes.length; i++) sim.solidBoxes.push(sim.gateBoxes[i])
+  // The warp reads every dynamic solid, including one the player's collision stepped aside for.
+  fillWarpSolids(sim)
   // World 4's forces move the Echoes before the one-way tops are built, so a platform is at the spot
   // a force put it this frame rather than one frame behind.
   stampEchoPrevX(sim)
@@ -1286,7 +1528,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
       WARP_FROM.y = sim.player.y
       WARP_FROM.w = PLAYER_W
       WARP_FROM.h = sim.player.h
-      const arrival = consumeWarp(sim.field, map, sim.player.h, sim.solidBoxes, sim.gateBoxes)
+      const arrival = consumeWarp(sim.field, map, sim.player.h, sim.warpSolids, sim.warpWalls, sim.pistonHeads)
       if (arrival === null) {
         sim.warpRefused = true
       } else {
@@ -1298,6 +1540,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.player.grounded = false
         // He left the deck he stood on, so nothing may carry him from the place he arrives at.
         sim.cargoRiding = -1
+        sim.player.climb = false
+        sim.player.climbLock = false
+        sim.player.letGo = false
       }
     }
   }
@@ -1306,13 +1551,17 @@ export function stepSim(sim: SimState, input: SimInput): void {
   const echoDx = stepMomentumEchoes(sim, input.jumpPressed)
   // The windmill treads move to this frame and take Pip with them, before his own step.
   rideTreads(sim)
-  rideCargo(sim)
+  rideCargo(sim, input.down === true && input.up !== true)
   // The rods move to this frame too, carrying or lifting Pip — and pinning him if they cannot.
   stepPistons(sim)
 
   // Nimbus's glide caps the fall at 1 px/f before the move, so the cap holds on the frame it is set.
   const preStepVy = sim.player.vy
   const wasGrounded = sim.player.grounded
+  // Off a net's last rung he drops up to one climbing step before he lands, and that is still the step off.
+  // A jump off it is not, however slowly he falls past its peak, and nor is the bounce off a fleeing Nimbus.
+  const thrown = sim.nimbus.nimbus !== null && sim.nimbus.nimbus.flee > 0
+  const offNet = sim.player.climb || (sim.player.letGo && !thrown && preStepVy >= 0 && preStepVy <= CLIMB_SPEED)
   // Water suspends gravity: the buoyancy below is then the whole of Pip's vertical motion. Read
   // before the step, so the frame he enters water is already floated.
   const inWater = zoneOfKind(playerBox(sim.player), sim.forceZones, 'water') !== null
@@ -1324,7 +1573,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.riding = treadUnderfoot(sim)
   // After the forces, so where they left him decides: wind that pushes him past a deck's end or water that
   // lifts him off it takes him from the deck this frame, with the deck's speed.
-  boardCargo(sim, wasGrounded, echoDx)
+  boardCargo(sim, wasGrounded, offNet, echoDx)
   hitBlocks(sim)
   collectRelicCoins(sim.relicCoins, playerBox(sim.player))
   stepGlowWells(sim.wells)
@@ -1418,6 +1667,13 @@ export function stepSim(sim: SimState, input: SimInput): void {
       throwOff(sim.nimbus)
       sim.player.vy = -STOMP_BOUNCE
       sim.player.grounded = false
+      // Thrown off the mount mid-climb: he lets go of the net too, so the bounce is not cancelled
+      // by the climb step and he cannot re-grab until he is clear of it.
+      if (sim.player.climb) {
+        sim.player.climb = false
+        sim.player.climbLock = true
+        sim.player.letGo = true
+      }
     } else {
       const hit = applyHit(sim.power)
       if (hit.died) {
@@ -1427,6 +1683,12 @@ export function stepSim(sim: SimState, input: SimInput): void {
       } else {
         setTier(sim, hit.tier)
         sim.invuln = INVULN_F
+        // A hit knocks him off the net: he falls and cannot re-grab until he is clear of it.
+        if (sim.player.climb) {
+          sim.player.climb = false
+          sim.player.climbLock = true
+          sim.player.letGo = true
+        }
       }
     }
   }
@@ -1435,11 +1697,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
   stepNimbus(sim.nimbus)
   tickEchoes(sim.field)
   stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field), sim.enemies.enemies)
+  stepSwitchTimedDoors(sim)
   // A deck is ground to launch from again, unlike an Echo or a windmill's tread. An Echo can be placed
   // standing on it, so the refill waits while two are alive: the one he came on and the one he leaves on.
   const deckRefills = sim.cargoRiding >= 0 && sim.field.echoes.length < DECK_ECHOES
   refreshAirCharges(sim.field, playerBox(sim.player), map, sim.platforms, sim.assists.recharge || deckRefills)
-
   // A checkpoint claims the respawn point the first time Pip reaches it and keeps it thereafter, one
   // at a time in level order: passing a later flag without the earlier one does not skip ahead.
   // Operator decision 2026-11-29: a checkpoint claims when the player passes its column, at any
@@ -1453,6 +1715,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
     // and a fresh object each frame would break the zero-allocation budget.
     if (sim.respawn.x !== next.x || sim.respawn.y !== next.y) {
       sim.respawn = { x: next.x, y: next.y }
+      // A new room starts at this checkpoint, so a limited room gets its full Echo supply back.
+      if (sim.rules.echoLimit !== undefined) sim.echoesLeft = sim.rules.echoLimit
     }
     sim.checkpoint = next
     // Advance to the next unclaimed flag; the last one stays current so standing on it keeps its
@@ -1501,4 +1765,40 @@ export function stepSim(sim: SimState, input: SimInput): void {
   }
 
   if (overlapsGoal(sim.player, sim.goal)) sim.goalReached = true
+
+  // World 5's limited room restarts at once with all Echoes when the supply is spent, no Echo is
+  // alive to warp to, and Pip can no longer finish the room without an Echo. The finishability is
+  // the Echo-free reachability built at load (`src/game/room-restart.ts`), refined by the moving
+  // walls and the switch-started doors of this frame; a room whose exit is still reachable — or a
+  // moving wall he is already on the exit side of, or a door open and reachable before it shuts —
+  // never trips it. Reaching the next checkpoint already refilled the count above.
+  // With Echoes still in the supply the question is only asked of a Pip standing on a floor, and only
+  // about height: one too deep for every Echo left to climb out of is as lost as with none.
+  if (
+    sim.rules.echoLimit !== undefined &&
+    !sim.goalReached &&
+    (sim.echoesLeft <= 0 || sim.player.grounded) &&
+    sim.field.echoes.length === 0 &&
+    sim.roomRegions !== null
+  ) {
+    const exitIndex = exitIndexFor(sim.roomRegions, sim)
+    if (
+      sim.echoesLeft <= 0
+        ? canFinishWithoutEcho(sim.roomRegions, sim, exitIndex)
+        : canClimbOut(sim.roomRegions, sim, exitIndex, sim.echoesLeft)
+    ) {
+      sim.restartHold = 0
+    } else {
+      // A short grace: the state must hold for RESTART_GRACE_F frames, so a single frame that only
+      // looks dead while Pip can still act never restarts the room.
+      sim.restartHold += 1
+      if (sim.restartHold >= RESTART_GRACE_F) {
+        sim.restartHold = 0
+        sim.roomRestarts += 1
+        respawnPlayer(sim)
+      }
+    }
+  } else {
+    sim.restartHold = 0
+  }
 }

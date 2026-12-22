@@ -8,7 +8,7 @@ import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { cargoFarF, type Cargo } from './cargo.ts'
 import type { SimState } from './sim.ts'
 
-/** The notes of a buoy row, in semitones over its first bell: one higher each time, in the music's own key. */
+/** The notes of a buoy row, in semitones over its first bell: one higher each time, in the harbour track's own key. */
 export const BUOY_NOTES: readonly number[] = [0, 2, 4, 7, 9, 12]
 
 /** The nth bell's note. A longer row goes on an octave up. */

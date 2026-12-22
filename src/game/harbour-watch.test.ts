@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { RECIPES } from '../audio/recipes.ts'
+import { WORLD2_MELODY } from '../audio/score.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { TILE } from '../physics/constants.ts'
 import type { CargoSpec } from './cargo.ts'
@@ -56,6 +58,17 @@ function ride(sim: SimState): SimInput[] {
 }
 
 describe('the bell buoys', () => {
+  it('ring in the key of the harbour’s track, up from its home note', () => {
+    const midi = (freq: number): number => Math.round(69 + 12 * Math.log2(freq / 440))
+    const scale = new Set(WORLD2_MELODY.flat().flatMap(([note]) => (note === null ? [] : [note % 12])))
+    const rows = (first: number): number[] => BUOY_NOTES.map((up) => (first + up) % 12)
+    const first = midi(RECIPES.buoy[0].freq)
+    expect(first % 12).toBe(midi(392) % 12)
+    expect(rows(first).filter((note) => !scale.has(note))).toEqual([])
+    // Two semitones lower, the key of World 1's loop, the first and last bell clash with the tune.
+    expect(rows(first - 2).filter((note) => !scale.has(note))).toHaveLength(2)
+  })
+
   it('ring one after the other as he rides past, each one note higher', () => {
     const sim = createSim(parseLevel(ROWS), undefined, RULES)
     const watch = new HarbourWatch(PARTS, sim)

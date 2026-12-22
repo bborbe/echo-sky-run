@@ -22,6 +22,8 @@
  * `test-hook-gull` also declares `echoMomentum`: the Hook-Gull only locks on to a moving Echo. Both
  * are read into the sim by `simRulesFor`.
  * `test-crate-crab` is the Crate-Crab's room: a crab on a timber quay beside an Echo-width gap.
+ * `test-rigging` is the rope-net rigging's room: a low net, a tall net to an airship deck and a jump
+ * from that deck onto a second net across the water gap.
  * `test-glow-bat` is world 3's Glow-Bat beside the warp: a bat to watch dive safely, then a bat
  * whose dive a warp back must wait out. It declares `warp`, like `test-warp`.
  * `test-mirror-slime` is world 3's Mirror-Slime beside the warp: a slime to watch leap to the spot
@@ -34,6 +36,8 @@
  * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from
  * it to cargo, and a ship only a sprinting Echo catches.
  * `test-rising` is the rising container's: a slow Echo passes under it just as it lifts clear.
+ * `test-harbour-joined` is where nets and cargo meet: deck to net, net to deck, a lift beside a net and an
+ * Echo ride to a net.
  * `test-2-1` is level 2-1's layout, plain: the pier, the dry dock, the first open water and the long ride.
  * `test-2-2` is level 2-2's layout, plain: lifts, cargo to ride and to walk under, and a slow Echo under a rising stack.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.

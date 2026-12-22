@@ -25,7 +25,8 @@ export const CHALLENGE_PARAM = 'challenge'
 
 /**
  * The field separator. `~` is URL-unreserved and never appears in an RLE input (which is digits, the
- * marks `x` and `h`, commas and the 64 symbols of `replay-format.ts`), so splitting on it is unambiguous.
+ * marks `x` and `h`, commas, the 64 symbols of `replay-format.ts` and the vertical suffix `1`-`3`), so
+ * splitting on it is unambiguous.
  */
 const SEP = '~'
 

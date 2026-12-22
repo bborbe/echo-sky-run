@@ -217,7 +217,10 @@ export function isCalledCargo(c: Cargo): boolean {
 
 const RIDE_EPS = 0.01
 
-/** True while Pip's feet rest on this piece's top, whether it is above a tile or not. */
+/**
+ * True while Pip's feet rest on this piece's top, whether it is above a tile or not. A climber on a net is not
+ * grounded, so he neither calls a resting piece nor holds a raised one, which leaves after `returnAfterF`.
+ */
 function standingOn(c: Cargo, p: PlayerState): boolean {
   return (
     p.grounded &&

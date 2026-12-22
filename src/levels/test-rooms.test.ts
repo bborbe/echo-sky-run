@@ -114,10 +114,59 @@ describe('the test rooms', () => {
 
   it('gives no other room the momentum flag', () => {
     // The Hook-Gull only locks on to a MOVING Echo; the cargo rooms and levels 2-1 and 2-2 are about riding one.
-    const riding = ['test-momentum-echo', 'test-hook-gull', 'test-cargo', 'test-riding', 'test-rising', 'test-2-1', 'test-2-2']
+    const riding = ['test-momentum-echo', 'test-hook-gull', 'test-cargo', 'test-riding', 'test-rising', 'test-2-1', 'test-2-2', 'test-harbour-joined']
     for (const room of TEST_ROOMS) {
       if (riding.includes(room.id)) continue
       expect(room.echoMomentum).toBeUndefined()
+    }
+  })
+
+  it('resolves the rigging room from its debug id, so `?level=test-rigging` loads it', () => {
+    const room = findTestRoom('test-rigging')
+    expect(room).toBeDefined()
+    const resolution = resolveLevel('test-rigging')
+    expect(resolution.kind).toBe('test')
+    if (resolution.kind === 'unknown') throw new Error('test-rigging did not resolve')
+    expect(resolution.id).toBe('test-rigging')
+    expect(resolution.rows).toEqual(room?.rows)
+    expect(room?.artKit?.name).toBe('brasswater-harbour')
+    // A low net (3), the tall net to the airship deck (9) and the far net across the gap (10).
+    const rows = room?.rows ?? []
+    expect(rows).toHaveLength(22)
+    expect(rows[0]).toHaveLength(48)
+    const cells = rows.join('')
+    expect(cells.split('S').length - 1).toBe(1)
+    expect(cells.split('F').length - 1).toBe(1)
+    expect(cells.split('R').length - 1).toBe(22)
+  })
+
+  it('resolves the fair-warp room from its debug id: four checkpoints in x order, warp and the Echo limit', () => {
+    const room = findTestRoom('test-fair-warp')
+    expect(room).toBeDefined()
+    const resolution = resolveLevel('test-fair-warp')
+    expect(resolution.kind).toBe('test')
+    if (resolution.kind === 'unknown') throw new Error('test-fair-warp did not resolve')
+    expect(resolution.id).toBe('test-fair-warp')
+    expect(resolution.rows).toEqual(room?.rows)
+    expect(room?.warp).toBe(true)
+    expect(room?.echoLimit).toBe(2)
+    const rows = room?.rows ?? []
+    // One spawn, one goal, and one checkpoint per part, in increasing x so the checkpoint order is
+    // the play order (the sim sorts checkpoints by x).
+    const cells = rows.join('')
+    expect(cells.split('S').length - 1).toBe(1)
+    expect(cells.split('F').length - 1).toBe(1)
+    const checkpointCols: number[] = []
+    rows.forEach((row, r) => {
+      for (let c = 0; c < row.length; c++) if (row[c] === 'C') checkpointCols.push(c)
+      void r
+    })
+    expect(checkpointCols).toHaveLength(4)
+    expect([...checkpointCols].sort((a, b) => a - b)).toEqual(checkpointCols)
+    // Every edge column is closed full height.
+    for (const row of rows) {
+      expect(row.startsWith('#')).toBe(true)
+      expect(row.endsWith('#')).toBe(true)
     }
   })
 

@@ -13,7 +13,7 @@
 //      goods. Slow and fast both work.
 //   6. the moment: the lift waits for him, rises, and stays up as long as he stands there while the
 //      signal lights and rings. He jumps, leaves a slow Echo and glides under the great stack, which
-//      starts up only when he has been off the lift long enough that he is not hopping back on. A fast
+//      starts up soon after he has left the lift: early enough for a slow Echo from any jump, a run-up included. A fast
 //      Echo is there too early and stops at it. A miss drops him to the dock beside the lift.
 //
 // The moment's distances hang together, to the frame; `test-2-2.test.ts` pins them. Three things about
@@ -22,7 +22,9 @@
 // the dock and an Echo that it has stopped is close enough for a jump, half a tile further left and the
 // launch gets tight. And the roof runs on over the gap up to the dock, which keeps that same jump flat.
 //
-// The map is 30 rows high and nobody stands above row 18, so a jump never reaches the picture's top.
+// The map is 38 rows high. The top eight are open sky, so that nine rows are free over the highest place in
+// it, the top of the walk-under stack once it has lifted. The walls and the roof go on up through them.
+// Nobody stands above row 26, so a jump never reaches the picture's top.
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, '?'
 // block, 'c' Relic Coin, 'x' Crate-Crab, 's' Echo switch, 'D' gate, 't' Steam-Turtle.
@@ -30,13 +32,15 @@ import type { CargoSpec, HungCargo } from '../../game/cargo.ts'
 import type { ArtKit } from '../art-kit.ts'
 
 const COLS = 195
-const ROWS = 30
+/** Open sky on top. Every row below is counted from under it. */
+export const SKY_ROWS = 8
+const ROWS = SKY_ROWS + 30
 /** The low dock, and the goods and quays the lifts lead up to. */
-export const DOCK_ROW = 29
-export const GOODS_ROW = 23
-export const HIGH_ROW = 18
+export const DOCK_ROW = SKY_ROWS + 29
+export const GOODS_ROW = SKY_ROWS + 23
+export const HIGH_ROW = SKY_ROWS + 18
 /** The last row of the roof over the second half. */
-const ROOF_ROW = 15
+const ROOF_ROW = SKY_ROWS + 15
 
 /** The moment's places, in tiles. */
 export const MOMENT = {
@@ -49,7 +53,9 @@ export const MOMENT = {
 
 /**
  * The moment's calls, in frames. The lift waits for Pip and stays up while he stands on it. The stack
- * starts `stackAfterF` frames after he has left the lift at its far end and not come back.
+ * starts `stackAfterF` frames after he has left the lift at its far end. Measured: at 45 only a jump from a
+ * standstill got a slow Echo through, at 16 a fast one with a run-up slips in; 22 lets the slow one through
+ * from every jump and no fast one that had a run-up. A hop on the lift opens the stack as well.
  */
 export const CLOCK = {
   /** The lift's way up. */
@@ -57,14 +63,14 @@ export const CLOCK = {
   /** Frames Pip may be off the lift before it starts back down. */
   returnAfterF: 60,
   /** Frames after he leaves the lift at its far end before the stack starts to rise. */
-  stackAfterF: 45,
+  stackAfterF: 22,
   /** How long the stack stays up, and its speed. */
   stackStands: 120,
   stackSpeed: 4,
 } as const
 
 /** Where each piece stands in `CARGO`. */
-export const CARGO_INDEX = { firstLift: 0, crab: 1, shuttle: 2, walkUnder: 3, practiceLift: 4, lift: 5, stack: 6 } as const
+export const CARGO_INDEX = { firstLift: 0, crab: 1, shuttle: 2, walkUnder: 3, practiceLift: 4, lift: 5, stack: 6, wayOut: 7 } as const
 
 const LIFT: HungCargo = {
   look: 'pallet',
@@ -79,7 +85,7 @@ const STACK: HungCargo = {
   look: 'container',
   finish: 'navy',
   col: MOMENT.stackCol,
-  row: 14,
+  row: SKY_ROWS + 14,
   cols: 2,
   rows: 15,
   solid: true,
@@ -104,9 +110,9 @@ export const CARGO: readonly CargoSpec[] = [
     path: { axis: 'y', tiles: -6, speed: 2, holdF: 0 },
     calls: { by: 'rider', returnAfterF: CLOCK.returnAfterF },
   },
-  { look: 'container', finish: 'teal', col: 31, row: 24, cols: 6, rows: 2, path: { axis: 'x', tiles: 8, speed: 0.5, holdF: 60 } },
+  { look: 'container', finish: 'teal', col: 31, row: GOODS_ROW + 1, cols: 6, rows: 2, path: { axis: 'x', tiles: 8, speed: 0.5, holdF: 60 } },
   { look: 'container', finish: 'timber', col: 53, row: DOCK_ROW, cols: 6, rows: 2, path: { axis: 'x', tiles: 6, speed: 1, holdF: 45 } },
-  { look: 'container', finish: 'timber', col: 110, row: 16, cols: 3, rows: 13, solid: true, path: { axis: 'y', tiles: -13, speed: 4, holdF: 60, farHoldF: 120 } },
+  { look: 'container', finish: 'timber', col: 110, row: SKY_ROWS + 16, cols: 3, rows: 13, solid: true, path: { axis: 'y', tiles: -13, speed: 4, holdF: 60, farHoldF: 120 } },
   {
     look: 'pallet',
     col: 117,
@@ -118,6 +124,17 @@ export const CARGO: readonly CargoSpec[] = [
   },
   LIFT,
   STACK,
+  // The way out behind the stack: who passes under it and does not jump off the Echo drops here, and the
+  // stack comes down behind him. The floor between the two is a lift that takes him up to the far dock.
+  {
+    look: 'pallet',
+    col: 163,
+    row: DOCK_ROW,
+    cols: 3,
+    rows: 1,
+    path: { axis: 'y', tiles: HIGH_ROW - DOCK_ROW, speed: 2, holdF: 0 },
+    calls: { by: 'rider', returnAfterF: CLOCK.returnAfterF },
+  },
 ]
 
 function buildRows(): readonly string[] {
@@ -153,8 +170,8 @@ function buildRows(): readonly string[] {
   }
   put('S', 2, DOCK_ROW - 1)
   put('i', 6, DOCK_ROW - 1)
-  put('x', 33, 23)
-  put('c', 42, 20)
+  put('x', 33, GOODS_ROW)
+  put('c', 42, SKY_ROWS + 20)
   put('C', 48, DOCK_ROW - 1)
   put('?', 72, DOCK_ROW - 4)
   put('x', 79, DOCK_ROW - 1)
@@ -162,11 +179,11 @@ function buildRows(): readonly string[] {
   put('s', 91, DOCK_ROW - 3)
   put('t', 98, DOCK_ROW - 1)
   put('D', 104, DOCK_ROW - 1)
-  put('c', 127, 16)
+  put('c', 127, SKY_ROWS + 16)
   put('C', 143, DOCK_ROW - 1)
   // The ride board again, right before the lift of the moment.
   put('i', 146, DOCK_ROW - 1)
-  put('c', 159, 16)
+  put('c', 159, SKY_ROWS + 16)
   put('F', 190, DOCK_ROW - 1)
   return grid.map((row) => row.join(''))
 }
@@ -179,14 +196,14 @@ const ART_KIT: ArtKit = {
   board: 'ride',
   cargo: [
     // The first goods, the pen, the crates after the switch and the practice ride's goods.
-    { fromCol: 17, toCol: 21, fromRow: 23, toRow: 28, finish: 'timber' },
-    { fromCol: 22, toCol: 27, fromRow: 23, toRow: 28, finish: 'teal' },
-    { fromCol: 75, toCol: 75, fromRow: 28, toRow: 28, finish: 'timber' },
-    { fromCol: 83, toCol: 83, fromRow: 28, toRow: 28, finish: 'timber' },
-    { fromCol: 93, toCol: 94, fromRow: 26, toRow: 28, finish: 'navy' },
-    { fromCol: 101, toCol: 101, fromRow: 28, toRow: 28, finish: 'timber' },
-    { fromCol: 134, toCol: 140, fromRow: 23, toRow: 28, finish: 'timber' },
-    { fromCol: 177, toCol: 181, fromRow: 23, toRow: 28, finish: 'teal' },
+    { fromCol: 17, toCol: 21, fromRow: GOODS_ROW, toRow: DOCK_ROW - 1, finish: 'timber' },
+    { fromCol: 22, toCol: 27, fromRow: GOODS_ROW, toRow: DOCK_ROW - 1, finish: 'teal' },
+    { fromCol: 75, toCol: 75, fromRow: DOCK_ROW - 1, toRow: DOCK_ROW - 1, finish: 'timber' },
+    { fromCol: 83, toCol: 83, fromRow: DOCK_ROW - 1, toRow: DOCK_ROW - 1, finish: 'timber' },
+    { fromCol: 93, toCol: 94, fromRow: DOCK_ROW - 3, toRow: DOCK_ROW - 1, finish: 'navy' },
+    { fromCol: 101, toCol: 101, fromRow: DOCK_ROW - 1, toRow: DOCK_ROW - 1, finish: 'timber' },
+    { fromCol: 134, toCol: 140, fromRow: GOODS_ROW, toRow: DOCK_ROW - 1, finish: 'timber' },
+    { fromCol: 177, toCol: 181, fromRow: GOODS_ROW, toRow: DOCK_ROW - 1, finish: 'teal' },
   ],
   signals: [
     { cargo: CARGO_INDEX.practiceLift, col: 121.5, row: ROOF_ROW, points: 'right' },
@@ -206,12 +223,13 @@ const ART_KIT: ArtKit = {
   ],
 }
 
-/** The room's id and name, World 2's Echo, its cargo and the harbour look. */
+/** The room's id and name, World 2's Echo and music, its cargo and the harbour look. */
 export const LEVEL_META = {
   id: 'test-2-2',
   name: 'HEAVY LIFTING',
   echoMomentum: true,
   echoByRunKey: true,
+  music: 'world-2',
   cargo: CARGO,
   artKit: ART_KIT,
 } as const
