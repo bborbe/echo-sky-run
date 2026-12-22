@@ -8,6 +8,7 @@
  */
 
 import type { ReachTarget } from './reachability.ts'
+import type { SimRules } from '../game/sim.ts'
 
 /** How much the level depends on the Echo. */
 export type EchoRole = 'optional' | 'required' | 'central'
@@ -23,6 +24,19 @@ export type EchoUse =
   | 'momentum-carrier'
   | 'warp'
   | 'forces'
+
+/** The vocabulary as data, so a test can check a level's declared combination against it. */
+export const ECHO_USES: readonly EchoUse[] = [
+  'platform',
+  'switch-holder',
+  'out-of-reach-weight',
+  'bait',
+  'shield',
+  'grip-surface',
+  'momentum-carrier',
+  'warp',
+  'forces',
+]
 
 /**
  * The six difficulty dimensions, 0–4. Design estimates: the guide says to recalibrate them from the
@@ -89,6 +103,8 @@ export interface LevelSpec {
   readonly notes: readonly string[]
   /** The level's tile rows, so the checker needs nothing but the spec. */
   readonly rows: readonly string[]
+  /** The level's own sim rules (e.g. its momentum Echo), so the checker steps the level the game does. */
+  readonly rules?: SimRules
 }
 
 /** The difficulty dimensions, in report order. */

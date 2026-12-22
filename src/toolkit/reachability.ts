@@ -75,6 +75,7 @@ import { canPlaceEcho, ECHO_LIFE_F } from '../echo/echo.ts'
 import { cargoPeriodF, type CargoField } from '../game/cargo.ts'
 import { PISTON_CYCLE_F, WINDMILL_CYCLE_F } from '../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
+import { TIMED_DOOR_PERIOD_F } from '../game/timed-door.ts'
 import { PLAYER_W, SPRINT_MAX } from '../physics/constants.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import { proveClimbSealed } from './climb-seal.ts'
@@ -99,6 +100,13 @@ const LATTICE = 160
  * than written as `600`, so retuning a cycle cannot leave the key silently unsound.
  */
 export const PROP_PHASE_F = lcm(PISTON_CYCLE_F, WINDMILL_CYCLE_F)
+
+/**
+ * The joint period of every prop cycle and the timed door's own cycle, for a level that carries both:
+ * a timed door's solidity is a pure function of `sim.frames` on `TIMED_DOOR_PERIOD_F`, so a level
+ * with one needs the phase modulo this period or dedup merges an open-door state with a shut one.
+ */
+const PROP_AND_DOOR_PHASE_F = lcm(PROP_PHASE_F, TIMED_DOOR_PERIOD_F)
 
 function lcm(a: number, b: number): number {
   const gcd = (x: number, y: number): number => (y === 0 ? x : gcd(y, x % y))
@@ -153,9 +161,6 @@ export interface ReachResult {
   readonly stats: ReachStats
 }
 
-/** The rules a search can branch on. */
-export type SolverRules = Omit<SimRules, 'boss'>
-
 export interface ReachOptions {
   /** The level's rows, in `parseLevel` format. */
   readonly rows: readonly string[]
@@ -167,11 +172,6 @@ export interface ReachOptions {
    * ("on a map stripped of enemies and items only"). False searches the populated level.
    */
   readonly strip: boolean
-  /**
-   * The level's own rules (`simRulesFor`): its momentum Echo, its cargo and the rest. Absent plays a
-   * level that declares none. A boss is left out: its fight is shared state a cloned sim cannot branch.
-   */
-  readonly rules?: SolverRules
   readonly caps?: Partial<{ readonly maxStates: number; readonly maxFrames: number }>
   /**
    * Optional intermediate targets, solved in order. A level's Echo beat is often a route rather than a
@@ -188,10 +188,12 @@ export interface ReachOptions {
    * outside a test: it would turn a real level's `unreachable` into a false one.
    */
   readonly frameBlind?: boolean
+  /** The level's own sim rules (e.g. its momentum Echo), so the search steps the level the game does. */
+  readonly rules?: SimRules
 }
 
 /** Every character a level uses for an enemy or a collectible: stripped for the geometry search. */
-const ENEMY_AND_ITEM_TILES = /[gtbwrck?n]/g
+const ENEMY_AND_ITEM_TILES = /[gtbwrak?n]/g
 
 /** The level rows with enemies and items removed — the criterion-1 map. */
 export function stripEnemiesAndItems(rows: readonly string[]): readonly string[] {
@@ -305,7 +307,14 @@ export function stateKey(sim: SimState, includePropPhase = true): string {
     // `windmillAngle`/`windmillTreadBox` read the frame, so two states that agree on everything else
     // but sit at different points in the cycle are NOT the same state. Prop-free levels keep the key
     // they had — no frame, no dedup loss. See `PROP_PHASE_F`.
-    sim.props.props.length > 0 && includePropPhase ? sim.frames % PROP_PHASE_F : '',
+    sim.props.props.length > 0 && sim.timedDoors.length === 0 && includePropPhase ? sim.frames % PROP_PHASE_F : '',
+    // A timed door's solidity is a pure function of `sim.frames` on its own cycle; a level with one
+    // carries the phase modulo the joint period (prop cycle included when both are present).
+    sim.timedDoors.length > 0 && includePropPhase
+      ? sim.frames % (sim.props.props.length > 0 ? PROP_AND_DOOR_PHASE_F : TIMED_DOOR_PERIOD_F)
+      : '',
+    // Which coins are still there changes what a path can collect, so a level with coins carries them.
+    sim.relicCoins.coins.length > 0 ? sim.relicCoins.coins.map((c) => (c.collected ? '1' : '0')).join('') : '',
     // Where the cargo is follows from the frame too, on its own period, and a ship from how far she has
     // sailed; which piece Pip rides decides what his `vx` is measured from.
     sim.cargo.cargo.length > 0
@@ -348,6 +357,7 @@ export function cloneSim(sim: SimState): SimState {
     },
     props: { props: sim.props.props.map((p) => ({ ...p })) },
     cargo: { cargo: sim.cargo.cargo.map((c) => ({ ...c })) },
+    relicCoins: { coins: sim.relicCoins.coins.map((c) => ({ ...c })), collected: sim.relicCoins.collected },
     usedBlocks: new Set(sim.usedBlocks),
   }
 }
@@ -399,7 +409,7 @@ export function replay(
   map: TileMap,
   inputs: readonly SimInput[],
   target: ReachTarget,
-  rules: SolverRules = {},
+  rules?: SimRules,
 ): { won: boolean; frames: number } {
   const sim = createSim(map, undefined, rules)
   let frames = 0

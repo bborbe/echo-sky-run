@@ -88,6 +88,7 @@ import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_
 import { berthShips, createCargoField, isSolidCargo, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
 import { applyForcesToEcho, applyForcesToPip, findForceZones, zoneOfKind, type ForceZone } from './forces.ts'
 import { createTimedDoor, fillTimedDoors, type TimedDoor } from './timed-door.ts'
+import { collectRelicCoins, createRelicCoinField, type RelicCoinField } from './relic-coins.ts'
 import type { DeathCause } from './death-record.ts'
 
 export interface SimInput extends PlayerInput {
@@ -344,6 +345,8 @@ export interface SimState {
   readonly forceZones: readonly ForceZone[]
   /** World 4's timed doors, read from the level's tiles at load. Empty on every shipped level. */
   readonly timedDoors: TimedDoor[]
+  /** The level's Relic Coins, read from its tiles at load; `collected` is the count gathered so far. */
+  readonly relicCoins: RelicCoinField
   /** Set when a force hit Pip this frame — a saw blade's cutting edge. Reset at the top of every step. */
   forceHit: boolean
   /** Pip's tier: Small dies to a hit, Super drops to Small. */
@@ -575,6 +578,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     cargoRiding: -1,
     forceZones: findForceZones(map),
     timedDoors: findTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y, s.phase)),
+    relicCoins: createRelicCoinField(map),
     forceHit: false,
     power: 'small',
     invuln: 0,
@@ -1236,6 +1240,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // lifts him off it takes him from the deck this frame, with the deck's speed.
   boardCargo(sim, wasGrounded, echoDx)
   hitBlocks(sim)
+  collectRelicCoins(sim.relicCoins, playerBox(sim.player))
 
   // A landing on Nimbus mounts it. `preStepVy` is the fall speed he arrived with, since stepPlayer
   // has already zeroed it if he hit the ground.

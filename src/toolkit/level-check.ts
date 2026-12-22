@@ -15,11 +15,13 @@
  */
 
 import { ECHO_LIFE_F } from '../echo/echo.ts'
-import { createSim, stepSim, type SimInput } from '../game/sim.ts'
+import { createSim, stepSim, type SimInput, type SimRules } from '../game/sim.ts'
 import { echoHoldsSwitch } from '../game/switches.ts'
 import {
   CHASER_BOT,
   CHECKPOINT,
+  CONVEYOR_LEFT,
+  CONVEYOR_RIGHT,
   CRATE_CRAB,
   DOOR,
   ECHO_SWITCH,
@@ -37,6 +39,8 @@ import {
   PISTON,
   PISTON_PHASE_2,
   QUESTION,
+  RELIC_COIN,
+  SAW_BLADE,
   SECRET_SWITCH,
   SIGN,
   SOLID,
@@ -44,6 +48,10 @@ import {
   SPIKE_BEETLE,
   STEAM_TURTLE,
   tileAt,
+  TIMED_DOOR,
+  WATER,
+  WIND_LEFT,
+  WIND_RIGHT,
   WINDMILL,
 } from '../physics/tilemap.ts'
 import type { LevelSpec } from './level-spec.ts'
@@ -96,6 +104,15 @@ export const KNOWN_TILES: ReadonlySet<string> = new Set<string>([
   PISTON,
   PISTON_PHASE_2,
   WINDMILL,
+  // World 4's force tiles, its timed door and the Relic Coin: the engine reads all of them.
+  WIND_RIGHT,
+  WIND_LEFT,
+  WATER,
+  CONVEYOR_RIGHT,
+  CONVEYOR_LEFT,
+  SAW_BLADE,
+  TIMED_DOOR,
+  RELIC_COIN,
 ])
 
 /** The rating guide's check M floor: at least this share of the Echo's life must be left. */
@@ -162,8 +179,9 @@ export function echoTimingMargin(
   map: ReturnType<typeof parseLevel>,
   inputs: readonly SimInput[],
   segmentAtLanding = true,
+  rules?: SimRules,
 ): EchoPlacement[] {
-  const sim = createSim(map)
+  const sim = createSim(map, undefined, rules)
   const placements: { placeFrame: number; x: number; y: number; firstLanding: number }[] = []
   const seen = new Set<object>()
   let frame = 0
@@ -225,7 +243,7 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
    * end of the sequence it declares, while the goal completion runs past several sequences.
    */
   const completions: { readonly label: string; readonly kind: 'goal' | 'beat'; readonly inputs: readonly SimInput[] }[] = []
-  const withEcho = solve({ rows: spec.rows, target: goal, echo: true, strip: true, caps })
+  const withEcho = solve({ rows: spec.rows, target: goal, echo: true, strip: true, caps, rules: spec.rules })
   if (withEcho.inputs !== null) completions.push({ label: 'goal', kind: 'goal', inputs: withEcho.inputs })
   lines.push({
     check: 'reachable (goal, Echo)',
@@ -233,7 +251,7 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
     detail: verdictOf(withEcho),
   })
 
-  const noEcho = solve({ rows: spec.rows, target: goal, echo: false, strip: true, caps })
+  const noEcho = solve({ rows: spec.rows, target: goal, echo: false, strip: true, caps, rules: spec.rules })
   const goalExpectation = spec.goalNeedsEcho ? 'unreachable' : 'reachable'
   const goalMatches = noEcho.verdict === goalExpectation
   lines.push({
@@ -243,14 +261,14 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
   })
 
   for (const beat of spec.beats) {
-    const beatWith = solve({ rows: spec.rows, target: beat.target, echo: true, strip: true, caps, via: beat.via })
+    const beatWith = solve({ rows: spec.rows, target: beat.target, echo: true, strip: true, caps, via: beat.via, rules: spec.rules })
     if (beatWith.inputs !== null) completions.push({ label: `beat ${beat.id}`, kind: 'beat', inputs: beatWith.inputs })
     lines.push({
       check: `beat "${beat.id}" with Echo`,
       status: beatWith.verdict === 'reachable' ? 'pass' : beatWith.verdict === 'unreachable' ? 'fail' : 'unverified',
       detail: verdictOf(beatWith),
     })
-    const beatWithout = solve({ rows: spec.rows, target: beat.target, echo: false, strip: true, caps, via: beat.via })
+    const beatWithout = solve({ rows: spec.rows, target: beat.target, echo: false, strip: true, caps, via: beat.via, rules: spec.rules })
     lines.push({
       check: `beat "${beat.id}" without Echo`,
       status:
@@ -264,7 +282,7 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
   }
 
   for (const forbidden of spec.forbiddenSolutions) {
-    const result = solve({ rows: spec.rows, target: forbidden.target, echo: forbidden.echo, strip: true, caps })
+    const result = solve({ rows: spec.rows, target: forbidden.target, echo: forbidden.echo, strip: true, caps, rules: spec.rules })
     const status: CheckStatus =
       result.verdict === 'inconclusive'
         ? 'unverified'
@@ -291,7 +309,7 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
   const measured = completions
     .map((completion) => ({
       completion,
-      placements: echoTimingMargin(map, completion.inputs, completion.kind === 'goal'),
+      placements: echoTimingMargin(map, completion.inputs, completion.kind === 'goal', spec.rules),
     }))
     .filter((entry) => entry.placements.length > 0)
   const chosen = measured.find((entry) => entry.completion.kind === preferredKind) ?? measured[0]

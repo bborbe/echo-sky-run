@@ -71,7 +71,7 @@ export function recordRun(
   map: TileMap,
   inputs: readonly SimInput[],
   sectionBounds: readonly number[] = [],
-  rules: SimRules = {},
+  rules?: SimRules,
 ): RecordedRun {
   const lock = replayLocked(map, inputs, sectionBounds, rules)
   return {
@@ -108,18 +108,16 @@ export function enemyFreeRows(rows: readonly string[]): string[] {
  *
  * Throws when the autopilot cannot clear the enemy-free map: a level with no recorded clear has no
  * golden replay to freeze, and a fixture written from a losing run would pin a broken state.
- *
- * `rules` are the level's own; a level that declares any must be recorded under them.
  */
-export function recordLevelRun(profile: LevelToolkitProfile, rules: Omit<SimRules, 'boss'> = {}): RecordedRun {
+export function recordLevelRun(profile: LevelToolkitProfile): RecordedRun {
   const rows = enemyFreeRows(profile.rows)
   const inputs: SimInput[] = []
-  const run = runAutopilot({ ...profile, rows }, { record: inputs, rules })
+  const run = runAutopilot({ ...profile, rows }, { record: inputs })
   if (!run.won || run.deaths > 0) {
     throw new Error(`level ${profile.id}: the autopilot does not clear the enemy-free map (won=${run.won}, deaths=${run.deaths})`)
   }
-  const recorded = recordRun(parseLevel(rows), inputs, profile.sectionBounds ?? [], rules)
-  const replay = createSim(parseLevel(rows), undefined, rules)
+  const recorded = recordRun(parseLevel(rows), inputs, profile.sectionBounds ?? [], profile.rules)
+  const replay = createSim(parseLevel(rows), undefined, profile.rules)
   for (const input of decodeInputs(recorded.inputs)) stepSim(replay, input)
   const reproduced =
     replay.goalReached &&
