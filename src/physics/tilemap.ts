@@ -160,7 +160,7 @@ export function parseLevel(rows: readonly string[]): TileMap {
  * where the camera cannot follow. Only `#` does that; a ? block or a belt in the top row ends there.
  *
  * What draws a map still wants an edge on such a wall, so it looks at the row number before it asks for the
- * cell above (`tiles.ts`, `harbour.ts` and `meadow.ts` in `src/render/art/`).
+ * cell above (`tiles.ts`, `harbour.ts`, `meadow.ts` and `prism.ts` in `src/render/art/`).
  */
 export function tileAt(map: TileMap, col: number, row: number): string {
   if (row < 0 && col >= 0 && col < map.cols && map.rows > 0) return map.tiles[0][col] === SOLID ? SOLID : EMPTY

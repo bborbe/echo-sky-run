@@ -222,6 +222,8 @@ describe('a test room keeps every rule it declares', () => {
       id: 'test-every-rule',
       name: 'EVERY RULE',
       echoMomentum: true,
+      echoByRunKey: true,
+      cargo: [{ look: 'pallet', col: 1, row: 1, cols: 2, rows: 1, path: { axis: 'x', tiles: 1, speed: 1, holdF: 10 } }],
       warp: true,
       oneEcho: true,
       wells: [{ coin: { col: 0, row: 0 }, gate: { col: 1, row: 0 } }],

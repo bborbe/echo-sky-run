@@ -58,7 +58,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordRelics, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
@@ -611,6 +611,8 @@ const animator = new PipAnimator()
 /** Squash, dust, hit-stop, shake and the rest — advanced once per fixed step. */
 const juice = new Juice()
 juice.reducedMotion = settings.reducedMotion
+/** True when the last fixed step moved nothing (hit-stop, a finished run): cargo then rests where it is. */
+let worldHeld = false
 /** The rope to the ghost, the trip back and the hint. */
 const warpFx = new WarpFx()
 /** Fixed steps the loop held for juice (hit-stop, death pop). The browser check reads it. */
@@ -641,6 +643,7 @@ function advance(input: SimInput): void {
 
   prevX = before.x
   prevY = before.y
+  worldHeld = sim.goalReached
   // Captured before the step: `before` is the live player object, which stepSim mutates in place.
   const fromX = sim.player.x
   const roped = warpFx.rope.on
@@ -1354,6 +1357,7 @@ function frame(now: number): void {
         juice.tickHold()
         prevX = sim.player.x
         prevY = sim.player.y
+        worldHeld = true
         heldSteps += 1
         return
       }
@@ -1406,8 +1410,13 @@ function frame(now: number): void {
     // A test room is not a shipped level: it has no place in the save. Its results screen still
     // shows the run's time, but no best time or unlock is recorded for an id the map cannot hold.
     if (!isTestRoomId(currentLevel)) {
-      // One write carries the improved section bests, the level best/unlock, and the Baron's defeat.
-      let next = completeLevel(recordSectionBests(save, currentLevel, durations), currentLevel, finish)
+      // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
+      // and the Baron's defeat.
+      let next = completeLevel(
+        recordRelics(recordSectionBests(save, currentLevel, durations), currentLevel, sim.relicCoins.collected),
+        currentLevel,
+        finish,
+      )
       if (sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
       if (next !== save) {
         save = next
@@ -1469,11 +1478,13 @@ function frame(now: number): void {
     echoesLeft: sim.rules.echoLimit !== undefined ? sim.echoesLeft : undefined,
     echoLimit: sim.rules.echoLimit,
     timedDoors: sim.timedDoors,
-    walls: sim.walls,    enemies: sim.enemies.enemies,
+    walls: sim.walls,
+    enemies: sim.enemies.enemies,
     mushrooms: sim.powers.mushrooms,
     switches: sim.switches,
     nimbus: sim.nimbus,
     props: sim.props,
+    cargo: sim.cargo.cargo,
     relicCoins: sim.relicCoins,
     frames: sim.frames,
     ghosts: ghostViews,
@@ -1485,6 +1496,7 @@ function frame(now: number): void {
     // A seam-driven step has no stepper phase, so it draws the current state rather than blending
     // back towards the previous one.
     alpha: renderAlpha ?? stepper.alpha,
+    cargoAlpha: worldHeld ? 1 : (renderAlpha ?? stepper.alpha),
     power: sim.power,
     invuln: sim.invuln,
     checkpointClaimed:
@@ -1544,6 +1556,8 @@ function snapshot() {
     roomRestarts: sim.roomRestarts,
     signSeen: sim.signSeen,
     goalReached: sim.goalReached,
+    /** Relic Coins collected this run, so the browser check can compare them with the save. */
+    relics: sim.relicCoins.collected,
     /** The pose being drawn, so the browser check can assert what Pip looks like. */
     pose: animator.pose,
     poseFrame: animator.frame,
@@ -2017,7 +2031,8 @@ const api: EchoSkyRunTestApi = {
     trip: warpFx.trip.age,
     hint: renderer.warpHint()?.text ?? null,
   }),
-  skyAt: (y: number) => skyColourAt(y),  audio: () => ({
+  skyAt: (y: number) => skyColourAt(y),
+  audio: () => ({
     state: audio.state,
     unlocked: audio.unlocked,
     ready: audio.ready,

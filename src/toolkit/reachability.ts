@@ -98,6 +98,7 @@
  */
 
 import { canPlaceEcho, ECHO_LIFE_F, WARP_HOLD_F } from '../echo/echo.ts'
+import { cargoPeriodF, type CargoField } from '../game/cargo.ts'
 import { MIRROR_SLIME_LEAP_F } from '../game/enemies.ts'
 import { PISTON_CYCLE_F, WINDMILL_CYCLE_F } from '../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
@@ -264,6 +265,11 @@ function latticeAt(value: number, label: string, denom: number, tolerance: numbe
 /** The Mirror-Slime's exact lattice: `160 · MIRROR_SLIME_LEAP_F²`, for its arc's 1/36 and 1/1296 terms. */
 const SLIME_LATTICE = LATTICE * MIRROR_SLIME_LEAP_F * MIRROR_SLIME_LEAP_F
 
+/** The joint period of every path the cargo runs on, in frames: the cargo's `PROP_PHASE_F`. A ship has none. */
+function cargoPhaseF(field: CargoField): number {
+  return field.cargo.reduce((period, c) => c.spec.look === 'ship' ? period : lcm(period, cargoPeriodF(c.spec.path)), 1)
+}
+
 /** The player's box, built fresh for a probe — never held across a step. */
 function playerBox(sim: SimState): { x: number; y: number; w: number; h: number } {
   return { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }
@@ -340,7 +346,7 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
         )
       }
       const crab =
-        e.kind === 'crate-crab' ? `:${e.snap ?? 0}:${e.snapDir ?? 1}:${e.cooldown ?? 0}` : ''
+        e.kind === 'crate-crab' ? `:${e.snap ?? 0}:${e.snapDir ?? 1}:${e.cooldown ?? 0}:${e.home ?? ''}` : ''
       return (
         `${e.kind}:${lattice(e.x, 'enemy.x')}:${lattice(e.y, 'enemy.y')}:` +
         `${lattice(e.vx, 'enemy.vx')}:${lattice(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}`
@@ -397,6 +403,11 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
       : '',
     // Which coins are still there changes what a path can collect, so a level with coins carries them.
     sim.relicCoins.coins.length > 0 ? sim.relicCoins.coins.map((c) => (c.collected ? '1' : '0')).join('') : '',
+    // Where the cargo is follows from the frame too, on its own period, and a ship from how far she has
+    // sailed; which piece Pip rides decides what his `vx` is measured from. Only on a level with cargo.
+    ...(sim.cargo.cargo.length > 0
+      ? [`${sim.frames % cargoPhaseF(sim.cargo)}:${sim.cargoRiding}:${sim.cargo.cargo.map((c) => lattice(c.sailed, 'ship.sailed')).join(',')}`]
+      : []),
     // A saw blade cuts for half of its own cycle, read from the frame like a prop's. The part is there
     // only on a level with a blade, so every other level keeps the key it had.
     ...(includePropPhase && sim.forceZones.some((z) => z.kind === 'saw-blade') ? [sim.frames % SAW_PERIOD_F] : []),
@@ -494,6 +505,7 @@ export function cloneSim(sim: SimState): SimState {
       doors: sim.switches.doors.map((d) => ({ ...d })),
     },
     props: { props: sim.props.props.map((p) => ({ ...p })) },
+    cargo: { cargo: sim.cargo.cargo.map((c) => ({ ...c })) },
     relicCoins: { coins, collected: sim.relicCoins.collected },
     usedBlocks: new Set(sim.usedBlocks),
   }
@@ -665,6 +677,11 @@ function footholdKey(sim: SimState): string {
     sim.field.airCharges,
     echoes,
     sim.switches.doors.map((d) => (d.open ? 1 : 0)).join(''),
+    // With moving cargo, standing still is progress: the same perch a moment later has another deck in
+    // reach. Without this a wait for the cargo would look like a perch already seen.
+    ...(sim.cargo.cargo.length > 0
+      ? [`${sim.cargoRiding}:${(sim.frames % cargoPhaseF(sim.cargo)) >> 4}:${sim.cargo.cargo.map((c) => q(c.sailed, 32)).join(',')}`]
+      : []),
     ...(warp ? [enemies, timedDoorPhase] : []),
   ].join('|')
 }
@@ -1278,9 +1295,10 @@ export function solve(options: ReachOptions): ReachResult {
   // The level's own warp rule decides whether the solver may hold the Echo key. Off for every level
   // that does not declare it, so those searches run the exact code and keys they always ran.
   const warp = options.rules.warp === true
-  // A prop-bearing level needs the finder's larger budget; a static one keeps the budget its current
-  // completions are pinned to. See `PROP_ATTEMPT_CAP`.
-  const attemptCap = probe.props.props.length > 0 ? PROP_ATTEMPT_CAP : warp ? WARP_ATTEMPT_CAP : ATTEMPT_CAP
+  // A level with props or cargo needs the finder's larger budget; a static one keeps the budget its
+  // current completions are pinned to. See `PROP_ATTEMPT_CAP`.
+  const attemptCap =
+    probe.props.props.length + probe.cargo.cargo.length > 0 ? PROP_ATTEMPT_CAP : warp ? WARP_ATTEMPT_CAP : ATTEMPT_CAP
 
   // Engine 1: find a completion, optionally leg by leg through declared waypoints.
   let root = probe
