@@ -25,6 +25,7 @@ import {
   findSwitchSpawns,
   findTile,
   findTiles,
+  findTimedDoorSpawns,
   findWindmillSpawns,
   GOAL,
   isSolid,
@@ -85,6 +86,8 @@ import {
 } from './props.ts'
 import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type SwitchField } from './switches.ts'
 import { berthShips, createCargoField, isSolidCargo, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
+import { applyForcesToEcho, applyForcesToPip, findForceZones, zoneOfKind, type ForceZone } from './forces.ts'
+import { createTimedDoor, fillTimedDoors, type TimedDoor } from './timed-door.ts'
 import type { DeathCause } from './death-record.ts'
 
 export interface SimInput extends PlayerInput {
@@ -337,6 +340,12 @@ export interface SimState {
   cargo: CargoField
   /** The index into `cargo.cargo` of the piece Pip stands on, or -1. On it his `vx` is relative to it. */
   cargoRiding: number
+  /** World 4's force zones, read from the level's tiles at load. Empty on every shipped level. */
+  readonly forceZones: readonly ForceZone[]
+  /** World 4's timed doors, read from the level's tiles at load. Empty on every shipped level. */
+  readonly timedDoors: TimedDoor[]
+  /** Set when a force hit Pip this frame — a saw blade's cutting edge. Reset at the top of every step. */
+  forceHit: boolean
   /** Pip's tier: Small dies to a hit, Super drops to Small. */
   power: PowerTier
   /** Frames of invincibility left. A hit during this window is ignored. */
@@ -564,6 +573,9 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     props,
     cargo: createCargoField(rules.cargo),
     cargoRiding: -1,
+    forceZones: findForceZones(map),
+    timedDoors: findTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y, s.phase)),
+    forceHit: false,
     power: 'small',
     invuln: 0,
     usedBlocks: new Set<string>(),
@@ -714,6 +726,45 @@ function echoSpeed(sim: SimState, runHeld: boolean): number {
 }
 
 /**
+ * Apply world 4's forces to every live Echo, and drop the ones a saw blade destroyed. Runs before
+ * `stepMomentumEchoes` and `rideTreads`, so the one-way tops the player reads are this frame's
+ * positions. A static Echo is displaced; a momentum Echo has its speed changed — see
+ * `applyForcesToEcho`.
+ *
+ * Solid cargo stops a pushed Echo as it stops a moving one: judged per Echo, so a container that has come
+ * down over one does not throw it out at its side.
+ */
+function stepEchoForces(sim: SimState): void {
+  const zones = sim.forceZones
+  if (zones.length === 0) return
+  const echoes = sim.field.echoes
+  let live = 0
+  for (let i = 0; i < echoes.length; i++) {
+    const echo = echoes[i]
+    let solids = sim.solidBoxes
+    if (sim.cargo.cargo.length > 0) {
+      ECHO_SOLIDS.length = 0
+      for (let k = 0; k < sim.solidBoxes.length; k++) ECHO_SOLIDS.push(sim.solidBoxes[k])
+      fillSolidCargo(sim, echo, ECHO_SOLIDS)
+      solids = ECHO_SOLIDS
+    }
+    if (!applyForcesToEcho(echo, zones, sim.map, sim.frames, solids)) echoes[live++] = echo
+  }
+  echoes.length = live
+}
+
+/**
+ * Start the frame with every Echo's `prevX` at its own `x`. The movers (`stepEchoForces`,
+ * `stepMomentumEchoes`) stamp `prevX` with the position they moved it from; an Echo that does not
+ * move this frame keeps `prevX === x`, so the painter draws it at its box instead of blending from a
+ * stale position.
+ */
+function stampEchoPrevX(sim: SimState): void {
+  const echoes = sim.field.echoes
+  for (let i = 0; i < echoes.length; i++) echoes[i].prevX = echoes[i].x
+}
+
+/**
  * Move every momentum Echo by its own horizontal speed and carry the player standing on it.
  *
  * Runs after placement and before `rideTreads`, so the one-way tops the player's own step reads are
@@ -740,6 +791,9 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): number {
     ECHO_SOLIDS.length = 0
     fillSolidCargo(sim, e, ECHO_SOLIDS)
     const moved = moveBox(e, vx, 0, sim.map, NO_BOXES, ECHO_SOLIDS)
+    // The painter blends `prevX` into `x` exactly as it blends Pip's own two positions, so the
+    // platform is drawn on his cadence instead of snapping once per fixed step.
+    e.prevX = beforeX
     e.x = moved.x
     if (moved.hitLeft || moved.hitRight) e.vx = 0
     const dx = e.x - beforeX
@@ -1096,6 +1150,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
 
   const map = sim.map
   sim.frames += 1
+  sim.forceHit = false
 
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
   if (input.echoPressed) {
@@ -1119,6 +1174,14 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // player is walking into — and `stepSwitches` below refreshes it for the next frame.
   closedDoors(sim.switches, sim.solidBoxes)
   fillSolidProps(sim, sim.solidBoxes)
+  // A shut timed door is solid exactly like a closed Echo door; an open one is not in the list.
+  fillTimedDoors(sim.timedDoors, sim.frames, playerBox(sim.player), sim.solidBoxes)
+  // World 4's forces move the Echoes before the one-way tops are built, so a platform is at the spot
+  // a force put it this frame rather than one frame behind.
+  stampEchoPrevX(sim)
+  stepEchoForces(sim)
+  // Pip's own share of the solid cargo goes in after the Echoes have moved: which piece blocks depends on
+  // whose box is asked, and `stepEchoForces` has asked for each Echo.
   fillSolidCargo(sim, playerBox(sim.player), sim.solidBoxes)
 
   // World 3's warp resolves in the input phase, after the placement and the frame's solids are
@@ -1160,9 +1223,17 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // Nimbus's glide caps the fall at 1 px/f before the move, so the cap holds on the frame it is set.
   const preStepVy = sim.player.vy
   const wasGrounded = sim.player.grounded
-  const fallCap = glideFall(sim.nimbus, input.jump, MAX_FALL)
+  // Water suspends gravity: the buoyancy below is then the whole of Pip's vertical motion. Read
+  // before the step, so the frame he enters water is already floated.
+  const inWater = zoneOfKind(playerBox(sim.player), sim.forceZones, 'water') !== null
+  const fallCap = inWater ? 0 : glideFall(sim.nimbus, input.jump, MAX_FALL)
   stepPlayer(sim.player, input, map, sim.platforms, fallCap, sim.solidBoxes)
+  // Wind pushes, water lifts, a conveyor carries and a blade cuts — after his own step, so no force
+  // is cancelled by friction and none can move him through a wall.
+  sim.forceHit = applyForcesToPip(sim.player, sim.forceZones, map, sim.frames, sim.solidBoxes).hit
   sim.riding = treadUnderfoot(sim)
+  // After the forces, so where they left him decides: wind that pushes him past a deck's end or water that
+  // lifts him off it takes him from the deck this frame, with the deck's speed.
   boardCargo(sim, wasGrounded, echoDx)
   hitBlocks(sim)
 
@@ -1239,7 +1310,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // this same path.
   // The invincibility assist short-circuits the whole damage path: no death, no respawn, no tier
   // drop. The hit-invincibility window below is a different thing — it is what the build shipped.
-  if (!sim.assists.invincible && sim.invuln === 0 && (events.hit || crushedByPiston(sim) || bossHit)) {
+  if (!sim.assists.invincible && sim.invuln === 0 && (events.hit || crushedByPiston(sim) || bossHit || sim.forceHit)) {
     if (sim.nimbus.mounted) {
       throwOff(sim.nimbus)
       sim.player.vy = -STOMP_BOUNCE

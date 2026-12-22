@@ -3,9 +3,10 @@ import { CARGO, CARGO_YARD, LEVEL_ROWS } from '../levels/test/test-cargo.level.t
 import { overlapsSolid } from '../physics/collision.ts'
 import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
-import { parseLevel } from '../physics/tilemap.ts'
+import { parseLevel, WATER, WIND_RIGHT } from '../physics/tilemap.ts'
 import { cloneSim, replay, solve, stateKey } from '../toolkit/reachability.ts'
 import { cargoOffset, cargoPeriodF, createCargoField, type CargoPath, type CargoSpec } from './cargo.ts'
+import { WIND_ECHO_DRIFT_PX_F, WIND_PIP_PX_F } from './forces.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
 
 // Moving cargo, driven through the real fixed step with real inputs: no hand-set velocity, no hand-set
@@ -504,6 +505,70 @@ describe('where decks, tiles, Echoes and other decks meet', () => {
     expect(Math.abs(sim.player.x - (echo.x + 10))).toBeLessThanOrEqual(0.5)
     // Only his own first frame of falling, none of the deck's motion.
     expect(sim.player.y + sim.player.h).toBeCloseTo(echo.y + 0.375, 5)
+  })
+})
+
+describe('decks and world 4’s forces', () => {
+  /** The plain map with a block of one force's tiles. */
+  function withForce(tile: string, [fromCol, toCol]: readonly [number, number], [fromRow, toRow]: readonly [number, number]): string[] {
+    return plain().map((row, y) =>
+      y < fromRow || y > toRow ? row : row.slice(0, fromCol) + tile.repeat(toCol - fromCol + 1) + row.slice(toCol + 1),
+    )
+  }
+
+  it('wind pushes a rider along his deck, on top of the deck’s own motion, and off its end', () => {
+    const rows = withForce(WIND_RIGHT, [1, 58], [5, 8])
+    const sim = simOn(rows, [deckOf(4, 9, 8, { axis: 'x', tiles: 30, speed: 1, holdF: 0 })], { x: 100, y: 9 * TILE })
+    until(sim, () => sim.cargoRiding === 0)
+    const c = sim.cargo.cargo[0]
+    for (let f = 0; f < 40; f++) {
+      const offset = sim.player.x - c.x
+      step(sim)
+      expect(sim.player.x - c.x).toBe(offset + WIND_PIP_PX_F)
+      expect(sim.player.y + sim.player.h).toBe(c.y)
+    }
+    until(sim, () => sim.cargoRiding < 0)
+    expect(sim.player.x).toBeGreaterThanOrEqual(c.x + c.w)
+    // He leaves with the deck's speed, like a rider who steps off.
+    expect(sim.player.vx).toBe(1)
+  })
+
+  it('water lifts a rider off a deck that goes under, instead of the deck holding him down', () => {
+    const rows = withForce(WATER, [1, 58], [8, 11])
+    const sim = simOn(rows, [deckOf(4, 7, 8, { axis: 'y', tiles: 3, speed: 1, holdF: 20 })], { x: 100, y: 7 * TILE })
+    until(sim, () => sim.cargoRiding === 0)
+    const c = sim.cargo.cargo[0]
+    until(sim, () => c.y === 10 * TILE)
+    expect(sim.cargoRiding).toBe(-1)
+    expect(sim.player.y + sim.player.h).toBeLessThan(c.y)
+    expect(sim.deaths).toBe(0)
+  })
+
+  it('wind blows an Echo against a solid container’s side, and not out of one that came down over it', () => {
+    const rows = withForce(WIND_RIGHT, [1, 58], [2, 9])
+    const box = (row: number, path: CargoPath): CargoSpec => ({ look: 'container', col: 14, row, cols: 3, rows: 5, solid: true, path })
+    const place = (sim: SimState): SimState['field']['echoes'][number] => {
+      until(sim, () => sim.player.grounded)
+      for (let t = 0; t <= 14; t++) step(sim, { jump: true, jumpPressed: t === 0, echoPressed: t === 14 })
+      return sim.field.echoes[0]
+    }
+    const beside = simOn(rows, [box(7, { axis: 'y', tiles: -1, speed: 0.25, holdF: 5000 })], { x: 160, y: 12 * TILE })
+    const stopped = place(beside)
+    for (let f = 0; f < 200; f++) step(beside)
+    expect(stopped.x + stopped.w).toBe(14 * TILE)
+
+    // The container drops onto the Echo as it hangs there: the wind carries it on through, a step at a time.
+    const under = simOn(rows, [box(1, { axis: 'y', tiles: 6, speed: 4, holdF: 60 })], { x: 212, y: 12 * TILE })
+    const covered = place(under)
+    const c = under.cargo.cargo[0]
+    let inside = 0
+    for (let f = 0; f < 100; f++) {
+      const x = covered.x
+      step(under)
+      expect(covered.x - x).toBe(WIND_ECHO_DRIFT_PX_F)
+      if (covered.x + covered.w > c.x && covered.y > c.y && covered.y < c.y + c.h) inside += 1
+    }
+    expect(inside).toBeGreaterThan(20)
   })
 })
 

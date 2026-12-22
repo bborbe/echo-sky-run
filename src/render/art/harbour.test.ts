@@ -7,8 +7,9 @@ import { VIEW_H } from '../camera.ts'
 import { HARBOUR_LAYERS, WATER_LAYERS, paintHarbourLight } from '../harbour-scene.ts'
 import { HAZE_TOP } from '../parallax.ts'
 import { kitGrid } from '../world.ts'
-import { FLAG_FRAMES, flagMask, harbourColours, harbourGrid, isHarbour, isHarbourDecorIndex } from './harbour.ts'
+import { FLAG_FRAMES, flagColour, flagMask, harbourColours, harbourGrid, isHarbour, isHarbourDecorIndex } from './harbour.ts'
 import type { KitGrid } from './kit-grid.ts'
+import { CLEAR } from './mask.ts'
 import {
   HARBOUR_PAINT,
   HARBOUR_TERRAIN,
@@ -99,6 +100,9 @@ describe('the harbour never draws a meadow tile', () => {
     const { ctx, seen } = colourProbe()
     for (const layer of HARBOUR_LAYERS) layer.paint(ctx)
     paintHarbourLight(ctx, 398)
+    const cloth = new Set(Array.from({ length: FLAG_FRAMES }, (_, i) => flagMask(i).join('')).join('').replaceAll(CLEAR, ''))
+    expect(cloth.size).toBeGreaterThan(1)
+    for (const ch of cloth) seen.add(flagColour(ch))
     const own = new Set<string>([...Object.values(HARBOUR_PAINT), '#FFFFFF'])
     expect(seen.size).toBeGreaterThan(20)
     expect([...seen].filter((hex) => !own.has(hex))).toEqual([])
@@ -136,7 +140,12 @@ describe('the docks are drawn exactly where they are solid', () => {
     const stands = (x: number, y: number): boolean => solidAt(x, y) || isOneWay(tileOf(x, y))
     for (let x = 0; x < GRID.w; x++) {
       for (let y = TILE; y < GRID.h; y += TILE) {
-        if (!stands(x, y) || stands(x, y - 1) || at(GRID, x, y) === 0) continue
+        if (!stands(x, y) || stands(x, y - 1)) continue
+        if (at(GRID, x, y) === 0) {
+          // Only a dock's outer corner may lose its pixel; a pallet is drawn along its whole top.
+          expect(isOneWay(tileOf(x, y)), `invisible pallet at ${x},${y}`).toBe(false)
+          continue
+        }
         expect(luminance(COLOURS[at(GRID, x, y)]), `surface at ${x},${y}`).toBeLessThan(0.09)
       }
     }
