@@ -84,8 +84,8 @@ export const LEVEL_1_S_SPEC: LevelSpec = {
   ],
   notes: [
     'The level grants the Echo Goggles (`LevelMeta.goggles`): a budget of two live Echoes and a 360 f lifetime, scoped to 1-S alone — `simRulesFor` reads the level’s own metadata, so 1-1 to 1-4 keep the shipped 240 f, one-at-a-time rules.',
-    'Both gaps are grey-box Echo beats: a walker is penned on each landing so the run is not a sprint-only corridor, and two checkpoints keep every respawn gap under the rating guide’s 45 s.',
-    'The level is a grey-box — the Relic Vault’s own art and music are a separate task, so the tiles are the stock world-1 set.',
+    'Both gaps are Echo beats: a walker is penned on each landing so the run is not a sprint-only corridor, and two checkpoints keep every respawn gap under the rating guide’s 45 s.',
+    'It is drawn with World 1’s art kit, as the old aqueduct behind the clock town: the gaps are its broken spans, over a valley in mist.',
   ],
   rows: LEVEL_ROWS,
   rules: profileRules(LEVEL_META),

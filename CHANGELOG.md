@@ -16,6 +16,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the harbour art kit draws a dock under a `?` block with its boards, and no longer leaves see-through corners between two crates or between a crate and the dock.
 
+- feat: when a wall refuses the Echo, a short red sign shows where the wall is in the way. A press on the ground or with the charge spent looks as before.
+
+- feat: the Baron's Clocktower (1-B) and the Relic Vault (1-S) are drawn in World 1's look: a clock room over the meadow, and the old aqueduct with its broken spans. No level of World 1 has a theme of its own any more; how both stages play is unchanged.
+
 ## v0.33.0
 
 - fix: in the fair-warp room, one Echo left on the switch floor no longer leaves Pip waiting for ever: a room with an Echo limit also restarts when Pip stands on a floor that lies deeper than every Echo left, used as a step, can climb. The switch floor moves two tiles down so that one Echo never reaches back up.
