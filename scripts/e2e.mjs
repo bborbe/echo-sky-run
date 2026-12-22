@@ -582,6 +582,162 @@ try {
   check(solid.shades.join(' ') === '28,24,38,255', 'the box of the pause menu stays solid', JSON.stringify(solid))
   await lookPage.close()
 
+  // ---- the mouse in the menus ---------------------------------------------------------------
+  // Real mouse events, in a window whose picture is not scaled by a whole number.
+  const mousePage = await browser.newPage({ viewport: { width: 1111, height: 677 } })
+  await mousePage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2', '2-B'] })))
+  await mousePage.addInitScript(() => addEventListener('pointermove', (e) => { if (e.isTrusted) window.__lastMove = { x: e.clientX, y: e.clientY, screenX: e.screenX, screenY: e.screenY } }, true))
+  await mousePage.goto(URL, { waitUntil: 'load' })
+  await mousePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  /** The menu as it is, a few drawn frames later, so that a late reaction would be seen. */
+  const menuNow = () =>
+    mousePage.evaluate(async () => {
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => requestAnimationFrame(resolve))
+      const api = window.__echoSkyRun
+      return { screen: api.screen(), index: api.menu()?.index ?? -1, item: api.menu()?.items[api.menu().index] ?? null, level: api.debug().fields.level }
+    })
+  /** Waits until the named screen is drawn, then gives the middle of the row with this text, in the window. */
+  const rowPoint = async (screen, label) => {
+    await mousePage.waitForFunction((name) => window.__echoSkyRun.screen() === name && window.__echoSkyRun.menuRows().screen === name, screen, { timeout: 10000 })
+    return mousePage.evaluate((text) => {
+      const api = window.__echoSkyRun
+      const canvas = document.querySelector('#game')
+      const row = api.menuRows().rows[api.menu().items.indexOf(text)]
+      return { x: ((row.x + row.w / 2) * innerWidth) / canvas.width, y: ((row.y + row.h / 2) * innerHeight) / canvas.height }
+    }, label)
+  }
+  const point = async (screen, label) => {
+    const at = await rowPoint(screen, label)
+    await mousePage.mouse.move(at.x, at.y)
+    return menuNow()
+  }
+
+  /**
+   * The move a browser sends although the mouse lies still, because the picture under it is a new one. `shift`
+   * moves the page under it, `travel` the mouse itself.
+   */
+  const stillMove = async (shift = 0, travel = 0) => {
+    await mousePage.evaluate(([dy, dx]) => {
+      const at = window.__lastMove
+      document.querySelector('#game').dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: at.x, clientY: at.y + dy, screenX: at.screenX + dx, screenY: at.screenY }),
+      )
+    }, [shift, travel])
+    return menuNow()
+  }
+
+  await mousePage.mouse.move(3, 3)
+  const soundBefore = await mousePage.evaluate(() => window.__echoSkyRun.audio().ready)
+  const overOpen = await point('tiles', '1-2')
+  const overLocked = await point('tiles', '1-3')
+  await mousePage.mouse.down()
+  await mousePage.mouse.up()
+  const lockedClick = await menuNow()
+  check(
+    overOpen.item === '1-2' && overLocked.item === '1-3' && lockedClick.screen === 'tiles' && lockedClick.item === '1-3',
+    'the mouse selects the level it points at, and a click on a locked one starts nothing',
+    JSON.stringify({ overOpen, overLocked, lockedClick }),
+  )
+  await mousePage.waitForFunction(() => window.__echoSkyRun.audio().ready, null, { timeout: 10000 }).catch(() => {})
+  const soundAfter = await mousePage.evaluate(() => window.__echoSkyRun.audio().ready)
+  check(!soundBefore && soundAfter, 'a click still unlocks the sound', JSON.stringify({ soundBefore, soundAfter }))
+
+  await mousePage.keyboard.press('ArrowRight')
+  const keyWins = [await menuNow(), await stillMove(), await stillMove(4)]
+  const movedAgain = await stillMove(0, 1)
+  check(
+    keyWins.every((now) => now.item === '1-4') && movedAgain.item === '1-3',
+    'a mouse that lies still does not take the selection from the keyboard, also when the page shifts under it',
+    JSON.stringify({ keyWins, movedAgain }),
+  )
+
+  // Pressed on one level, let go on another: that is no click on either.
+  const from = await rowPoint('tiles', '1-1')
+  const to = await rowPoint('tiles', '1-2')
+  const tileUnder = await rowPoint('tiles', '2-B')
+  await mousePage.mouse.move(from.x, from.y)
+  await mousePage.mouse.down()
+  await mousePage.mouse.move(to.x, to.y)
+  await mousePage.mouse.up()
+  const dragged = await menuNow()
+  await mousePage.mouse.click(to.x, to.y, { button: 'right' })
+  const rightClick = await menuNow()
+  check(
+    dragged.screen === 'tiles' && rightClick.screen === 'tiles',
+    'a press that ends on another level and a right click start nothing',
+    JSON.stringify({ dragged, rightClick }),
+  )
+
+  await mousePage.mouse.click(to.x, to.y)
+  const startedByMouse = await menuNow()
+  check(startedByMouse.screen === 'level' && startedByMouse.level === '1-2', 'one click starts the level', JSON.stringify(startedByMouse))
+  // A click in the level is nothing. The mouse then lies where SETTINGS will be, and the menu opens on RESUME.
+  await mousePage.mouse.click(to.x, to.y)
+  const inLevel = await menuNow()
+  await mousePage.keyboard.press('KeyP')
+  const settingsAt = await rowPoint('pause', 'SETTINGS')
+  await mousePage.keyboard.press('KeyP')
+  await mousePage.waitForFunction(() => window.__echoSkyRun.screen() === 'level')
+  await mousePage.mouse.move(settingsAt.x, settingsAt.y)
+  await mousePage.keyboard.press('KeyP')
+  await rowPoint('pause', 'SETTINGS')
+  const paused = await stillMove()
+  check(
+    inLevel.screen === 'level' && paused.screen === 'pause' && paused.index === 0,
+    'a click while the level plays does nothing, and the pause menu opens on its first row under a still mouse',
+    JSON.stringify({ inLevel, paused }),
+  )
+  await point('pause', 'RESTART')
+  const overSettings = await point('pause', 'SETTINGS')
+  const overResume = await point('pause', 'RESUME')
+  const resume = await rowPoint('pause', 'RESUME')
+  await mousePage.mouse.click(resume.x, resume.y)
+  const resumed = await menuNow()
+  check(
+    overSettings.item === 'SETTINGS' && overResume.item === 'RESUME' && resumed.screen === 'level',
+    'the mouse selects the rows of the pause menu, and a click takes the one it points at',
+    JSON.stringify({ overSettings, overResume, resumed }),
+  )
+
+  // QUIT lies over 2-B in the level selection it opens. A double click on it must not start 2-B.
+  await mousePage.keyboard.press('KeyP')
+  const quitAt = { x: tileUnder.x, y: (await rowPoint('pause', 'QUIT')).y }
+  await mousePage.mouse.move(quitAt.x, quitAt.y)
+  const overQuit = await menuNow()
+  await mousePage.mouse.down()
+  await mousePage.mouse.up()
+  await mousePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await mousePage.mouse.down({ clickCount: 2 })
+  await mousePage.mouse.up({ clickCount: 2 })
+  const quitTwice = await menuNow()
+  await mousePage.mouse.move(quitAt.x + 2, quitAt.y)
+  const under = await menuNow()
+  check(
+    overQuit.item === 'QUIT' && quitTwice.screen === 'tiles' && under.item === '2-B',
+    'a double click on QUIT opens the level selection and not the level under the mouse',
+    JSON.stringify({ overQuit, quitTwice, under }),
+  )
+
+  const again = await rowPoint('tiles', '1-2')
+  await mousePage.mouse.move(again.x, again.y)
+  await mousePage.mouse.click(again.x, again.y)
+  await mousePage.waitForFunction(() => window.__echoSkyRun.screen() === 'level')
+  await mousePage.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.reset()
+    for (const input of api.routeInputs()) if (api.step(input).goalReached) break
+  })
+  const overRetry = await point('results', 'RETRY')
+  const menuRow = await rowPoint('results', 'MENU')
+  await mousePage.mouse.click(menuRow.x, menuRow.y)
+  const backAtTiles = await menuNow()
+  check(
+    overRetry.item === 'RETRY' && backAtTiles.screen === 'tiles' && backAtTiles.item === '1-2',
+    'the mouse works on the results, and one click on MENU opens the level selection and nothing in it',
+    JSON.stringify({ overRetry, backAtTiles }),
+  )
+  await mousePage.close()
+
   // The 3 s budget covers the whole way in: page load, then the one press that hands over control.
   // The harness's own scaffolding (the checks above and the second page) is not part of the
   // player's journey, so it is measured and subtracted — otherwise this budget tracks the
@@ -2952,6 +3108,20 @@ try {
     JSON.stringify(mapLines),
   )
 
+  // A save with ONE coin counted on a listed level: the node fills its first slot and leaves the
+  // other two hollow — `◆◇◇`, not the `◇◇◇` an empty save draws.
+  const ONE_COIN_SAVE = { ...MAP_SAVE, relics: { '1-1': 1 } }
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), ONE_COIN_SAVE)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
+  const oneCoinLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(
+    oneCoinLines.includes('1-1 ◆◇◇ · 42.3 s') && !oneCoinLines.includes('1-1 ◇◇◇'),
+    'a saved count of one draws 1-1 as ◆◇◇ on the map',
+    JSON.stringify(oneCoinLines),
+  )
+
   // A save that has found 1-3's secret exit and collected more coins: the node grows its marker and
   // the header moves. Two fixtures, so a renderer that ignored the save could not pass both.
   const SECRET_SAVE = {
@@ -3074,6 +3244,58 @@ try {
   check(
     (await page.evaluate(() => window.__echoSkyRun.screen())) === 'level',
     'confirming the unlocked 1-S node starts the secret level from the map',
+  )
+
+  // ---- Relic Coins: a coin collected in 4-1 is counted in the save after the finish ----------
+  // 4-1 hides its three coins on the low ride line the no-sprint casual route rides, so the
+  // autopilot plays the level the way the toolkit's casual route does: no sprint, the Echo placed
+  // at col 38. The coins reach the save only through the shell's completion write, so reading
+  // them back off the real key after the flag proves the run-to-save handoff.
+  await page.evaluate(() => localStorage.removeItem('echo-sky-run.v1'))
+  await page.goto(`${URL}?level=4-1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const relicRun = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const ECHO_XS = [38 * 16]
+    let placement = 0
+    let echoUsed = false
+    let coins = 0
+    for (let i = 0; i < 4000; i++) {
+      const echoAt = placement < ECHO_XS.length ? ECHO_XS[placement] : null
+      const d = game.autopilot(echoAt, echoUsed)
+      if (d.echoReason === 'spot' && echoAt !== null) {
+        placement += 1
+        echoUsed = placement >= ECHO_XS.length
+      } else {
+        echoUsed = d.echoUsed
+      }
+      const next = game.step({
+        left: d.left,
+        right: d.right,
+        jump: d.jump,
+        jumpPressed: d.jumpPressed,
+        sprint: false,
+        echoPressed: d.echoPressed,
+      })
+      coins = next.relics
+      if (next.goalReached) return { won: true, frames: i + 1, coins, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, coins, x: next.x }
+    }
+    return { won: false, timedOut: true, coins }
+  })
+  check(relicRun.won, 'level 4-1 is cleared in the browser', JSON.stringify(relicRun))
+  check(relicRun.coins >= 1, 'the 4-1 run collects at least one Relic Coin', JSON.stringify(relicRun))
+  // The tally records the run from the frame loop, so give it a frame to see goalReached.
+  await page.waitForTimeout(200)
+  const relicStored = await page.evaluate(() => {
+    const raw = localStorage.getItem('echo-sky-run.v1')
+    return raw ? JSON.parse(raw) : null
+  })
+  check(
+    relicStored?.relics?.['4-1'] === relicRun.coins,
+    'the coins collected in 4-1 are written to save.relics after the finish',
+    JSON.stringify({ coins: relicRun.coins, relics: relicStored?.relics }),
   )
 
   // ---- level 1-2, driven deterministically ------------------------------------------------
