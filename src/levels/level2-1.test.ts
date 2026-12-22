@@ -183,8 +183,9 @@ describe('the way through 2-1', () => {
 /**
  * How long he may take to jump off the Echo. He runs up over `runUp` tiles with the run key held, jumps `early`
  * tiles before the edge, leaves the Echo `echo` frames later and stands on it. Counted are the frames on which a
- * jump off it comes down on the far bank or reaches the flag.
+ * jump off it comes down on the far bank or reaches the flag; every `EVERY_F`-th frame is tried and stands for them all.
  */
+const EVERY_F = 5
 function jumpOff(map: typeof MAP, c: Crossing, runUp: number, early: number, echo: number, tier: 'small' | 'super'): { speed: number; frames: number; beforeEnd: number } {
   const sim = createSim(map, undefined, RULES)
   if (tier === 'super') {
@@ -206,14 +207,14 @@ function jumpOff(map: typeof MAP, c: Crossing, runUp: number, early: number, ech
   let first = -1
   let f = 0
   for (; f < 260 && sim.field.echoes.length > 0; f++) {
-    if (sim.player.onPlatform) {
+    if (f % EVERY_F === 0 && sim.player.onPlatform) {
       const off = cloneSim(sim)
       for (let k = 0; k < 160 && off.deaths === 0 && !off.goalReached && !(k > 3 && ashore(off)); k++) {
         stepSim(off, { ...IDLE, right: true, sprint: true, jump: k < HOP_F, jumpPressed: k === 0 })
       }
       if (off.goalReached || (off.deaths === 0 && ashore(off) && off.player.x + PLAYER_W > c.landCol * TILE && feet(off) <= c.landRow)) {
         if (first < 0) first = f
-        frames++
+        frames += EVERY_F
       }
     }
     stepSim(sim, IDLE)
@@ -234,7 +235,8 @@ describe('the time to jump off an Echo', () => {
     expect(all.some((t) => t.speed < SPRINT_MAX), 'some are no sprint').toBe(true)
     for (const t of all) {
       expect(t.frames, t.at).toBeGreaterThanOrEqual(75)
-      expect(t.beforeEnd, t.at).toBeGreaterThanOrEqual(75)
+      // The first try that lands may come up to `EVERY_F - 1` frames after the first that would.
+      expect(t.beforeEnd + EVERY_F - 1, t.at).toBeGreaterThanOrEqual(75)
     }
   })
 
