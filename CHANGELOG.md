@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.24.0
 
 - feat: level 1-2 is now The Millrace: one turn through a mill village around a big sluice, ending in a race under it while an Echo holds its switch. Its best time, section bests and medal start fresh. In a kit level an Echo door is now drawn as a sluice gate that runs up behind its lintel, with neighbouring doors joined into one leaf that creeps down in its Echo's last second, and its switch as a gear on a chain that lights up while it is held. A big sluice stands raised over the street and lights the way through; its three doors open and shut as one, so it never shuts Pip in. The kit also gains running water (flumes, falls, wheels), a mill a level can place as its landmark, cottages, house interiors, chalk undercrofts, cogs and small village props. Levels without the kit are unchanged.
 
