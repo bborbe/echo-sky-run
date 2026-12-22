@@ -5,6 +5,7 @@ import { animation } from './art/catalogue.ts'
 import { artKitFor } from '../levels/art-kit.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { Background, preloadScenery, type NearMill } from './background.ts'
+import { VIEW_CATCH_UP_F, viewShare } from './warp-fx.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { SMALL_W, TILE } from '../physics/constants.ts'
 import { focusedLevelId, previewCamera, PreviewCache, type PreviewSource } from './preview.ts'
@@ -286,6 +287,9 @@ export class Renderer {
   /** When the camera was last updated, in ms — null before the first draw. */
   private lastCameraMs: number | null = null
 
+  /** Where the view stood when the last warp fired, and which warp that was. */
+  private readonly warpView = { x: 0, y: 0, trips: 0 }
+
   /** X the current canvas was drawn at, so the probe never pairs pixels with a newer camera. */
   get drawnCameraX(): number {
     return this.lastCam.x
@@ -327,6 +331,16 @@ export class Renderer {
     const py = state.prevY + (state.player.y - state.prevY) * state.alpha
 
     // The death pop plays where Pip fell: the camera waits for it rather than jumping to the respawn.
+    // A warp may cross more than a screen. The view starts where it was drawn last and catches up quickly.
+    const warp = state.warp
+    const view = this.warpView
+    if (warp !== undefined && warp.trips !== view.trips) {
+      if (warp.trips > 0) {
+        view.x = this.lastCam.x
+        view.y = this.lastCam.y
+      }
+      view.trips = warp.trips
+    }
     if (!juice.dying()) {
       // The view eases by real time, not by draw count, so a 120 Hz display settles as fast as a 60 Hz one.
       const now = performance.now()
@@ -344,8 +358,10 @@ export class Renderer {
       )
     }
     const shake = juice.shakeOffset()
-    const camX = Math.round(this.camera.x) - shake.x
-    const camY = Math.round(this.camera.y) - shake.y
+    const warpAge = warp === undefined || warp.trip.age < 0 ? VIEW_CATCH_UP_F : warp.trip.age + state.alpha
+    const caught = viewShare(warpAge)
+    const camX = Math.round(view.x + (this.camera.x - view.x) * caught) - shake.x
+    const camY = Math.round(view.y + (this.camera.y - view.y) * caught) - shake.y
     this.lastCam = { x: camX, y: camY }
 
     // Repaint the painted layer only when the level changes: the sky is a per-level table, and a
@@ -519,6 +535,11 @@ export class Renderer {
   /** The refusal cue as drawn last frame, in world coordinates — null when none is up. */
   refusalCue(): { text: string; x: number; y: number; w: number; h: number } | null {
     return this.painterFor(this.lastLevel).refusalCue()
+  }
+
+  /** The warp hint as drawn last frame, in world coordinates — null when none is up. */
+  warpHint(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.painterFor(this.lastLevel).warpHint()
   }
 
   /**

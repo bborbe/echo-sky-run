@@ -9,7 +9,8 @@
 //   W3  Pip arrives with his own velocity 0 — no carry, no inherited fall.
 //   W4  a warp whose spot something has moved into is refused: Pip does not move and the bubble
 //       reads `NO ROOM`. With no Echo at all the bubble reads `JUMP THEN C` instead.
-//   W5  a tether is drawn while a warp is available, and only then.
+//   W5  a rope is drawn while a warp is available, and only then.
+//   W6  the press that leaves an Echo never warps, however long it is held; only a new press does.
 //
 // The beats, from the spawn:
 //
@@ -17,8 +18,8 @@
 //       Hold C. Pip arrives at B's box, not A's — W1 — and B is gone afterwards — W2.
 //   (b) the same warp leaves him at rest: release everything after it and he falls straight down,
 //       with no horizontal drift — W3.
-//   (c) while any Echo is alive a tether runs from Pip to it; once the last one is consumed the
-//       tether is gone — W5.
+//   (c) while any Echo is alive a rope runs from Pip to it; once the last one is consumed the
+//       rope is gone — W5.
 //   (d) place an Echo in the piston column (about col 20) just above the head while the piston is
 //       down, then wait for the rise. The head moves into the Echo's box, and holding C there
 //       refuses with `NO ROOM` — W4.
