@@ -38,7 +38,7 @@ describe('whether the view settles under Pip', () => {
   })
 
   it('is what every follower of Pip asks, so none measures a view the game does not draw', () => {
-    for (const file of ['./renderer.ts', '../toolkit/autopilot.ts', '../levels/scripted-route.ts']) {
+    for (const file of ['./renderer.ts', './preview.ts', '../toolkit/autopilot.ts', '../levels/scripted-route.ts']) {
       expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).toMatch(/camera\.update\([\s\S]{0,300}?viewSettles\(/)
     }
   })
