@@ -24,9 +24,9 @@ export const QUESTION = '?'
 export const CHECKPOINT = 'C'
 /**
  * A checkpoint that claims when Pip passes its column on its own floor or anywhere above it, not from a
- * route underneath. It looks the same as `C`. For a level that passes below a flag before it reaches
- * it (1-1 goes out under its roofs and comes home over them); every other level keeps `C`, which
- * claims at any height.
+ * route underneath, and under a roof not from the storey above it. It looks the same as `C`. For a level
+ * whose way crosses a flag's column on another storey (1-1 goes out under its roofs and comes home over
+ * them, 1-2 winds through four storeys); every other level keeps `C`, which claims at any height.
  */
 export const CHECKPOINT_AT_HEIGHT = 'c'
 /** A tutorial sign. Walking past it shows its hint, once. */
@@ -143,13 +143,24 @@ export interface CheckpointCell {
   readonly x: number
   readonly y: number
   readonly atHeight: boolean
+  /** The underside of the first solid tile over an `atHeight` flag, or -Infinity under the open sky. */
+  readonly ceiling: number
+}
+
+/** The underside of the first solid tile over a cell, or -Infinity when only sky is above it. */
+function ceilingOver(map: TileMap, cell: { readonly x: number; readonly y: number }): number {
+  const col = Math.floor(cell.x / TILE)
+  for (let row = Math.floor(cell.y / TILE) - 1; row >= 0; row--) {
+    if (isSolid(tileAt(map, col, row))) return (row + 1) * TILE
+  }
+  return Number.NEGATIVE_INFINITY
 }
 
 /** Every checkpoint of either kind, left to right: the order the engine claims them in. */
 export function findCheckpoints(map: TileMap): CheckpointCell[] {
   return [
-    ...findTiles(map, CHECKPOINT).map((cell) => ({ ...cell, atHeight: false })),
-    ...findTiles(map, CHECKPOINT_AT_HEIGHT).map((cell) => ({ ...cell, atHeight: true })),
+    ...findTiles(map, CHECKPOINT).map((cell) => ({ ...cell, atHeight: false, ceiling: Number.NEGATIVE_INFINITY })),
+    ...findTiles(map, CHECKPOINT_AT_HEIGHT).map((cell) => ({ ...cell, atHeight: true, ceiling: ceilingOver(map, cell) })),
   ].sort((a, b) => a.x - b.x)
 }
 
