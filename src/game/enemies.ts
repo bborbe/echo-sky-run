@@ -255,6 +255,8 @@ export interface EnemyEvents {
   readonly stomped: Enemy[]
   /** True when a live enemy touched Pip anywhere but its top. The caller applies the damage rule. */
   readonly hit: boolean
+  /** True when Pip touched a guarding Hook-Gull. The caller throws him down. */
+  readonly knocked: boolean
 }
 
 /**
@@ -262,7 +264,7 @@ export interface EnemyEvents {
  * caller reads the events before the next step overwrites them.
  */
 const STOMPED: Enemy[] = []
-const EVENTS: { stomped: Enemy[]; hit: boolean } = { stomped: STOMPED, hit: false }
+const EVENTS: { stomped: Enemy[]; hit: boolean; knocked: boolean } = { stomped: STOMPED, hit: false, knocked: false }
 /** The default Echo list for callers that pass none, so the hot path allocates nothing. */
 const NO_ECHOES: readonly EchoBox[] = []
 /** No moving supports: callers that pass none give the crab tiles alone to stand on. */
@@ -422,14 +424,19 @@ export function landsOnTop(player: Box, playerVy: number, e: Enemy): boolean {
  * A diving Hook-Gull is unstompable for the same reason; hovering, locked on or flying home it can
  * be stomped.
  */
-export function stomps(player: Box, playerVy: number, e: Enemy): boolean {
+export function stomps(player: Box, playerVy: number, e: Enemy, gullGuards = false): boolean {
   if (e.kind === 'spike-beetle') return false
   if (e.kind === 'glow-bat' && (e.batState === 'announce' || e.batState === 'dive')) return false
-  if (e.kind === 'hook-gull' && (e.dive ?? 0) > 0) return false
+  if (e.kind === 'hook-gull' && ((e.dive ?? 0) > 0 || (gullGuards && gullAtHome(e)))) return false
   // A squashed Mirror-Slime is a flat puddle: landing on it is not a stomp — no bounce, no score, and
   // its re-form timer keeps running rather than restarting.
   if (e.kind === 'mirror-slime' && e.slimeState === 'squashed') return false
   return landsOnTop(player, playerVy, e)
+}
+
+/** True while a Hook-Gull hovers at its place: not diving and not on the way back. */
+export function gullAtHome(e: Enemy): boolean {
+  return (e.dive ?? 0) === 0 && Math.abs(e.x - (e.homeX ?? e.x)) <= 0.01 && Math.abs(e.y - e.baseY) <= 0.01
 }
 
 /**
@@ -1007,6 +1014,7 @@ export function stepEnemies(
   warpFrom: Box | null = null,
   supports: readonly Box[] = NO_SUPPORTS,
   decks: readonly Box[] = NO_SUPPORTS,
+  gullGuards = false,
 ): EnemyEvents {
   // --- 1. move everything that moves on its own
   for (const e of field.enemies) {
@@ -1139,6 +1147,7 @@ export function stepEnemies(
   // --- 3. what each surviving enemy does to Pip, tested against its position this frame
   STOMPED.length = 0
   let hit = false
+  let knocked = false
 
   for (const e of field.enemies) {
     if (e.dead || e.mode === 'carried') continue
@@ -1151,7 +1160,7 @@ export function stepEnemies(
       continue
     }
 
-    if (stomps(player, playerVy, e)) {
+    if (stomps(player, playerVy, e, gullGuards)) {
       STOMPED.push(e)
       if (
         e.kind === 'gear-goomba' ||
@@ -1189,8 +1198,13 @@ export function stepEnemies(
     // A Hook-Gull is harmless while it hovers and hurts only in its dive. The lock-on it showed for
     // half a second is the telegraph, so a diving touch needs no further wind-up and hurts from any
     // direction, a landing on its back included (see `stomps`).
+    // Under `gullGuards` the hover hurts as well, and throws him down; on the way home it stays harmless.
     if (e.kind === 'hook-gull') {
       if ((e.dive ?? 0) > 0 && overlaps(player, enemyBox(e))) hit = true
+      else if (gullGuards && gullAtHome(e) && overlaps(player, enemyBox(e))) {
+        hit = true
+        knocked = true
+      }
       continue
     }
     // A squashed Mirror-Slime is a flat puddle: harmless, and pressing nothing, until it re-forms.
@@ -1223,6 +1237,7 @@ export function stepEnemies(
   field.enemies.length = live
 
   EVENTS.hit = hit
+  EVENTS.knocked = knocked
   return EVENTS
 }
 

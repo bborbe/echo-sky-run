@@ -212,6 +212,24 @@ describe('Hook-Gull', () => {
     expect(gull.dead).toBe(true)
   })
 
+  it('harms nobody while it hovers, unless the level lets it guard its place', () => {
+    const { field, gull, map } = openAir()
+    const beside = { x: gull.x + 4, y: gull.y + 8, w: 12, h: 14 }
+    expect(stepEnemies(field, beside, 0, map).hit).toBe(false)
+    const guarded = stepEnemies(field, beside, 0, map, [], null, [], [], true)
+    expect([guarded.hit, guarded.knocked]).toEqual([true, true])
+  })
+
+  it('cannot be stomped while it guards, and is harmless on the way home', () => {
+    const { field, gull, map } = openAir()
+    const onTop = { x: gull.x + 2, y: gull.y + 4 - 14, w: 12, h: 14 }
+    const events = stepEnemies(field, onTop, 3, map, [], null, [], [], true)
+    expect([events.stomped.length, events.hit, gull.dead]).toEqual([0, true, false])
+    gull.y += 40
+    const flying = { x: gull.x + 2, y: gull.y - 4, w: 12, h: 14 }
+    expect(stepEnemies(field, flying, 0, map, [], null, [], [], true).hit).toBe(false)
+  })
+
   it('ends its dive on the ground, drops the lock and flies home without diving again', () => {
     const { field, gull, map } = openAir()
     const home = [gull.x, gull.y]
