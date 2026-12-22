@@ -434,11 +434,16 @@ let hintEl: HTMLDivElement | null = null
  * The sign's hint. It sits over the level rather than pausing it: the player is about to attempt the
  * gap, and a modal at that moment is a worse interruption than a line at the bottom of the screen.
  */
+/** The running level's own sign text: a shipped level's, or a test room's; undefined when it declares none. */
+function levelHint(): string | undefined {
+  return findLevel(currentLevel)?.hint ?? findTestRoom(currentLevel)?.hint
+}
+
 function showSignHint(): void {
   const el = document.createElement('div')
   el.id = 'echo-hint'
   // The level's own lesson when it declares one; 1-1's platform hint otherwise.
-  el.textContent = findLevel(currentLevel)?.hint ?? ECHO_HINT
+  el.textContent = levelHint() ?? ECHO_HINT
   el.style.cssText =
     'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
     'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
@@ -472,7 +477,7 @@ function updateHintStone(sim: SimState): void {
       'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10;max-width:80vw'
     document.body.append(hintEl)
   }
-  hintEl.textContent = findLevel(currentLevel)?.hint ?? ECHO_HINT
+  hintEl.textContent = levelHint() ?? ECHO_HINT
 }
 
 /** A transient line at the bottom of the screen: the share link's fate, or a rejected challenge. */
@@ -1435,8 +1440,9 @@ function frame(now: number): void {
   // The sign's hint, once per run.
   if (sim.signSeen && !signShown) {
     signShown = true
-    // A kit level's sign is a painted board that carries the lesson itself, so it needs no line of text.
-    if (artKitFor(currentLevel) === undefined) showSignHint()
+    // A kit level's sign is a painted board that carries the lesson itself, so it needs no line of text —
+    // unless the level or test room declares its own hint, which the board cannot carry.
+    if (artKitFor(currentLevel) === undefined || levelHint() !== undefined) showSignHint()
   }
   // The hint stone's line, up while Pip is near it.
   updateHintStone(sim)

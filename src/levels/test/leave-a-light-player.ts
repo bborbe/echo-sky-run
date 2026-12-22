@@ -1,0 +1,368 @@
+// A scripted player for the room `test-leave-a-light` (3-1, layout A), for its tests and measurements.
+// It reads only where Pip is and what the sim state is, so it can take over from anywhere.
+//
+// With `warp` it leaves a ghost in every chamber, drops in, takes the treasure and holds the Echo key
+// to warp back. Without, it never warps and takes the slow way out of every well: the chimneys of
+// one-way slabs, and in step 4 the long route round the bottom. It never sprints and never touches a
+// power-up; step 3 crosses the beetle beds the way the plan draws them, the wide one over an Echo.
+import { EchoHold } from '../../echo/echo.ts'
+import type { SimInput, SimState } from '../../game/sim.ts'
+import { PLAYER_W, TILE } from '../../physics/constants.ts'
+import { CELLS, FLOOR_ROW } from './test-leave-a-light.level.ts'
+
+export interface LeaveALightOptions {
+  readonly warp: boolean
+  /** Frames from taking a treasure until the Echo key goes down for the warp. */
+  readonly reactF?: number
+  /** Frame into a jump when the Echo is placed. */
+  readonly tapF?: number
+  /** Frames he waits on each slab of a chimney before jumping on again. 0 is the quick climb. */
+  readonly climbPauseF?: number
+}
+
+type Step = 'step0' | 'cell0' | 'cell1' | 'step3' | 'cell2' | 'cell3' | 'run'
+type Step0Phase = 0 | 1 | 2 | 3 | 4
+type Step3Phase = 'approach' | 'hop' | 'kerb59' | 'echoJump' | 'onEcho' | 'kerbs'
+type DetourPhase = 'floor28' | 'slab25' | 'slab23' | 'slab20' | 'slab18' | 'slab15' | 'slab12'
+
+const PATH_FEET = (FLOOR_ROW - 3) * TILE
+const FLOOR_FEET = FLOOR_ROW * TILE
+const KERB_FEET = 9 * TILE
+const BLOCK_FEET = 4 * TILE
+/** Frames into the hop onto kerb 59 that the run key stays held: it lands near x = 947. */
+const HOP_RIGHT_F = 16
+/** Frame into the jump from kerb 59 when the Echo over the beetle bed is placed: near the far side. */
+const BED_TAP_F = 38
+
+interface Action {
+  readonly left?: boolean
+  readonly right?: boolean
+  readonly wantJump?: boolean
+  readonly holdFrames?: number
+  readonly echo?: boolean
+}
+
+/** How to walk to `targetX` and stop there: brake at the exact stopping distance, then settle. */
+function stopAt(p: { readonly x: number; readonly vx: number }, targetX: number, tol = 2): Action & { stopped: boolean } {
+  const dx = targetX - p.x
+  if (Math.abs(dx) <= tol && Math.abs(p.vx) <= 0.2) return { stopped: true }
+  const toRight = dx > 0
+  if (p.vx * Math.sign(dx) > 0) {
+    // Moving toward the target: brake once the remaining distance is the stopping distance.
+    const brakeDist = (p.vx * p.vx) / (2 * 0.09375) + Math.abs(p.vx)
+    if (Math.abs(dx) <= brakeDist) return toRight ? { left: true, stopped: false } : { right: true, stopped: false }
+    return toRight ? { right: true, stopped: false } : { left: true, stopped: false }
+  }
+  if (Math.abs(p.vx) > 0.2) return p.vx > 0 ? { left: true, stopped: false } : { right: true, stopped: false }
+  return toRight ? { right: true, stopped: false } : { left: true, stopped: false }
+}
+
+export class LeaveALightPlayer {
+  private readonly warp: boolean
+  private readonly reactF: number
+  private readonly tapF: number
+  private readonly climbPauseF: number
+
+  private step: Step = 'step0'
+  private step0Phase: Step0Phase = 0
+  private step3Phase: Step3Phase = 'approach'
+  private detourPhase: DetourPhase = 'floor28'
+
+  private airF = 0
+  private holdF = 0
+  private jumpWasDown = false
+  private readonly echoHold = new EchoHold()
+  private echoWasDown = false
+  private grabbedF = 0
+  private placedForCell = -1
+  private jumpingCell = -1
+  private climbWaitF = 0
+  private warpWasFired = false
+
+  /** How many warps this run has fired. */
+  warps = 0
+  /** Frames each well's treasure was taken and each warp fired, for the measurements. */
+  readonly grabbedAt: (number | undefined)[] = []
+  readonly warpedAt: number[] = []
+  /** The frame and step of every Echo placement, for the measurements. */
+  readonly placedAt: { readonly frame: number; readonly step: string }[] = []
+  private echoCount = 0
+
+  constructor(options: LeaveALightOptions) {
+    this.warp = options.warp
+    this.reactF = options.reactF ?? 18
+    this.tapF = options.tapF ?? 12
+    this.climbPauseF = options.climbPauseF ?? 0
+  }
+
+  input(sim: SimState): SimInput {
+    const p = sim.player
+    const cx = p.x + PLAYER_W / 2
+    const feet = p.y + p.h
+    this.airF = p.grounded ? 0 : this.airF + 1
+
+    // Record the treasure and warp frames once.
+    for (let i = 0; i < sim.wells.length; i++) {
+      if (sim.wells[i].coin.collected && this.grabbedAt[i] === undefined) this.grabbedAt[i] = sim.frames
+    }
+    if (sim.warpFired && !this.warpWasFired) {
+      this.warps += 1
+      this.warpedAt.push(sim.frames)
+    }
+    this.warpWasFired = sim.warpFired
+    if (sim.field.echoes.length > this.echoCount) this.placedAt.push({ frame: sim.frames, step: this.step })
+    this.echoCount = sim.field.echoes.length
+
+    // Advance the step as Pip passes each boundary, left to right.
+    if (this.step === 'step0' && cx >= CELLS[0].first * TILE) this.step = 'cell0'
+    else if (this.step === 'cell0' && cx >= CELLS[1].first * TILE) this.step = 'cell1'
+    else if (this.step === 'cell1' && cx >= (CELLS[1].pathEnd + 1) * TILE) this.step = 'step3'
+    else if (this.step === 'step3' && cx >= CELLS[2].first * TILE) this.step = 'cell2'
+    else if (this.step === 'cell2' && cx >= CELLS[3].first * TILE) this.step = 'cell3'
+    else if (this.step === 'cell3' && cx >= (CELLS[3].pathEnd + 1) * TILE) this.step = 'run'
+
+    let action: Action = {}
+    if (this.step === 'step0') action = this.step0(sim, feet)
+    else if (this.step === 'step3') action = this.step3(sim, feet)
+    else if (this.step === 'run') action = { right: true }
+    else {
+      const i = this.step === 'cell0' ? 0 : this.step === 'cell1' ? 1 : this.step === 'cell2' ? 2 : 3
+      action = this.cell(sim, i, cx, feet)
+    }
+
+    if (action.wantJump === true && p.grounded && this.holdF <= 0) this.holdF = action.holdFrames ?? 28
+    const jump = this.holdF > 0
+    const jumpPressed = jump && !this.jumpWasDown
+    this.jumpWasDown = jump
+    if (this.holdF > 0) this.holdF -= 1
+
+    const echo = action.echo === true
+    const echoPressed = echo && !this.echoWasDown
+    this.echoWasDown = echo
+    const echoHeldF = this.echoHold.frames(echo, echoPressed, sim.frames)
+
+    return {
+      left: action.left === true,
+      right: action.right === true,
+      jump,
+      jumpPressed,
+      sprint: false,
+      echoPressed,
+      echoHeldF,
+    }
+  }
+
+  private step0(sim: SimState, feet: number): Action {
+    const p = sim.player
+    const echo = sim.field.echoes[0]
+    if (this.step0Phase === 0) {
+      const s = stopAt(p, 155)
+      if (s.stopped && p.grounded) {
+        this.step0Phase = 1
+        return { wantJump: true }
+      }
+      return s
+    }
+    if (this.step0Phase === 1) {
+      if (echo === undefined) {
+        if (p.grounded && feet >= 150) return { wantJump: true }
+        return { echo: this.airF === 12 }
+      }
+      if (p.grounded) this.step0Phase = 2
+      return {}
+    }
+    if (this.step0Phase === 2) {
+      if (echo === undefined) {
+        this.step0Phase = 0
+        return {}
+      }
+      if (p.grounded && feet < 150) {
+        this.step0Phase = 3
+        return {}
+      }
+      if (p.grounded) return { wantJump: true }
+      return {}
+    }
+    if (this.step0Phase === 3) {
+      if (echo === undefined) {
+        this.step0Phase = 0
+        return {}
+      }
+      if (p.grounded && feet <= BLOCK_FEET + 0.5 && p.x > 190) {
+        this.step0Phase = 4
+        return { right: true }
+      }
+      if (p.grounded && feet >= 150) {
+        this.step0Phase = 2
+        return {}
+      }
+      if (p.grounded) return { right: true, wantJump: true }
+      return { right: true }
+    }
+    return { right: true }
+  }
+
+  private step3(sim: SimState, feet: number): Action {
+    const p = sim.player
+    const grounded = p.grounded
+    const onKerbTop = grounded && Math.abs(feet - KERB_FEET) < 1.5
+    if (this.step3Phase === 'approach') {
+      if (grounded && feet >= 159 && p.x >= 59 * TILE - PLAYER_W - 1 && Math.abs(p.vx) <= 0.1) {
+        this.step3Phase = 'hop'
+        return { right: true, wantJump: true, holdFrames: 2 }
+      }
+      return { right: true }
+    }
+    if (this.step3Phase === 'hop') {
+      if (grounded) {
+        this.step3Phase = 'kerb59'
+        return {}
+      }
+      return { right: this.airF < HOP_RIGHT_F }
+    }
+    if (this.step3Phase === 'kerb59') {
+      if (!grounded) return {}
+      if (Math.abs(p.vx) > 0.05) return {}
+      this.step3Phase = 'echoJump'
+      return { right: true, wantJump: true }
+    }
+    if (this.step3Phase === 'echoJump') {
+      if (grounded && feet < 140) {
+        this.step3Phase = 'onEcho'
+        return {}
+      }
+      if (grounded && feet >= 159 && sim.field.echoes.length > 0) {
+        this.step3Phase = 'kerb59'
+        return {}
+      }
+      const echo = this.airF === BED_TAP_F && sim.field.echoes.length === 0
+      return { right: this.airF < BED_TAP_F, echo }
+    }
+    if (this.step3Phase === 'onEcho') {
+      if (grounded && feet <= KERB_FEET + 1 && p.x >= 1100) {
+        this.step3Phase = 'kerbs'
+        return { right: true, wantJump: true }
+      }
+      if (grounded && feet >= 159) {
+        this.step3Phase = 'kerb59'
+        return {}
+      }
+      if (grounded) return { right: true, wantJump: true }
+      return { right: true }
+    }
+    // 'kerbs': leap kerb 70 -> kerb 76 -> kerb 83, then walk on.
+    if (onKerbTop && p.x >= 1100 && p.x < 1320) return { right: true, wantJump: true }
+    return { right: true }
+  }
+
+  private cell(sim: SimState, i: number, cx: number, feet: number): Action {
+    const p = sim.player
+    const cell = CELLS[i]
+    const taken = sim.wells[i].coin.collected
+    const inWell = feet > FLOOR_FEET + 2
+    const onPath = feet <= PATH_FEET + 2 && cx > (cell.last - 0.5) * TILE
+    if (!taken || !inWell || !(this.warp && sim.field.echoes.length > 0)) this.grabbedF = 0
+
+    if (!taken) {
+      if (inWell) {
+        const tx = (cell.treasure.col + 0.5) * TILE
+        return { left: cx > tx + 3, right: cx < tx - 3 }
+      }
+      if (onPath) return { left: true }
+      if (!this.warp) return { right: true }
+      if (this.placedForCell === i) return { right: true }
+      const threshold = (cell.last - 6) * TILE
+      if (this.jumpingCell === i) {
+        if (sim.field.echoes.length > 0) {
+          this.placedForCell = i
+          this.jumpingCell = -1
+          return { right: true }
+        }
+        if (this.airF === this.tapF) return { right: true, echo: true }
+        if (p.grounded) this.jumpingCell = -1
+        return { right: true }
+      }
+      if (sim.field.echoes.length > 0) {
+        // An older Echo is still up (one Echo at a time): wait for it to fade before the drop.
+        return { right: cx < threshold }
+      }
+      if (p.grounded && cx > threshold) {
+        this.jumpingCell = i
+        return { right: true, wantJump: true }
+      }
+      return { right: true }
+    }
+
+    if (inWell) {
+      if (this.warp && sim.field.echoes.length > 0) {
+        this.grabbedF += 1
+        return { echo: this.grabbedF > this.reactF }
+      }
+      if (cell.detour === true) return this.detour(sim, feet)
+      const mid = ((cell.chimney[0] + cell.chimney[1] + 1) / 2) * TILE
+      if (!p.grounded) return {}
+      const s = stopAt(p, mid - PLAYER_W / 2)
+      if (!s.stopped) return s
+      if (this.climbWaitF < this.climbPauseF) {
+        this.climbWaitF += 1
+        return {}
+      }
+      this.climbWaitF = 0
+      return { wantJump: true }
+    }
+
+    if (onPath) return { right: true }
+    if (p.grounded && feet > PATH_FEET + 2) {
+      if (cx > (cell.last + 1) * TILE) return { left: true }
+      if (cx > (cell.last - 1) * TILE && p.vx >= -0.05) return { right: true, wantJump: true }
+      if (cx > (cell.last - 0.5) * TILE && Math.abs(p.vx) < 0.5) return { left: true }
+      return { right: true }
+    }
+    return { right: true }
+  }
+
+  /** Step 4's slow way: left along the bottom, up, right, up, left, up. */
+  private detour(sim: SimState, feet: number): Action {
+    const p = sim.player
+    if (p.grounded) {
+      if (feet >= 440) this.detourPhase = 'floor28'
+      else if (Math.abs(feet - 400) < 2) this.detourPhase = 'slab25'
+      else if (Math.abs(feet - 368) < 2) this.detourPhase = 'slab23'
+      else if (Math.abs(feet - 320) < 2) this.detourPhase = 'slab20'
+      else if (Math.abs(feet - 288) < 2) this.detourPhase = 'slab18'
+      else if (Math.abs(feet - 240) < 2) this.detourPhase = 'slab15'
+      else if (Math.abs(feet - 192) < 2) this.detourPhase = 'slab12'
+    }
+    const leftMid = ((74 + 76 + 1) / 2) * TILE - PLAYER_W / 2 // 1202
+    const rightMid = ((92 + 94 + 1) / 2) * TILE - PLAYER_W / 2 // 1490
+    const topMid = ((87 + 89 + 1) / 2) * TILE - PLAYER_W / 2 // 1410
+    if (this.detourPhase === 'floor28' || this.detourPhase === 'slab25') {
+      const s = stopAt(p, leftMid)
+      if (!s.stopped || !p.grounded) return s
+      return { wantJump: true }
+    }
+    if (this.detourPhase === 'slab23' || this.detourPhase === 'slab20') {
+      const s = stopAt(p, rightMid)
+      if (!s.stopped || !p.grounded) return s
+      return { wantJump: true }
+    }
+    if (this.detourPhase === 'slab18') {
+      // Walk left along the slab and the rock ledge beside it, then jump up the shaft at cols 87-89.
+      if (!p.grounded) {
+        const s = stopAt(p, topMid)
+        return s.stopped ? {} : s
+      }
+      if (p.x > 1466) return { left: true }
+      const s = stopAt(p, topMid)
+      if (!s.stopped) return s
+      return { wantJump: true }
+    }
+    if (this.detourPhase === 'slab15' || this.detourPhase === 'slab12') {
+      const s = stopAt(p, topMid)
+      if (!s.stopped || !p.grounded) return s
+      return { wantJump: true }
+    }
+    void sim
+    return {}
+  }
+}
