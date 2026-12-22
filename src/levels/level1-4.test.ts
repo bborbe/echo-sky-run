@@ -176,9 +176,9 @@ describe('The Red Mill', () => {
     // One test for each lift and size: together they would come too near the time limit on a slow machine.
     for (const [which, { col: at, row }] of Object.entries(LIFTS)) {
       for (const [name, h] of SIZES) {
-        it(`hurts nobody, wherever and whenever he walks onto it, jumps on it or stands about (the ${which} one, ${name})`, () => {
+        for (const [half, from, to] of [['left', at - 0.75, at + 0.25], ['right', at + 0.5, at + 1.5]] as const) it(`hurts nobody, wherever and whenever he walks onto it, jumps on it or stands about (the ${which} one, ${name}, from its ${half} half)`, () => {
           const hurt: string[] = []
-          for (const x of range(at - 0.75, at + 1.5, 0.25)) {
+          for (const x of range(from, to, 0.25)) {
             for (const phase of range(0, 110, 10)) {
               for (const hop of [0, 1, 17, 41]) {
                 const sim = standing(x, row, h, phase)
@@ -437,27 +437,25 @@ describe('The Red Mill', () => {
       expect(Math.max(...times)).toBeLessThan(230)
     })
 
-    it('is not to be had without the lift on one Echo: hardly ever does a spring from the Echo on the gear reach the gate', () => {
+    it.each(SIZES)('is not to be had without the lift on one Echo: hardly ever does a spring from the Echo on the gear reach the gate (%s)', (_, h) => {
       let tries = 0
       let through = 0
-      for (const [, h] of SIZES) {
-        for (const x of [-0.7, 0, 0.5]) {
-          for (const echo of range(14, 34, 4)) {
-            for (const late of range(2, 34, 1)) {
-              tries++
-              const sim = standing(SWITCH.col + 0.5 + x, GEAR_ROW, h)
-              // The lift stands still: what gets him up is the Echo or nothing.
-              sim.props.props = []
-              for (let f = 0; f < echo + 110; f++) {
-                const t = f - echo
-                stepSim(sim, { ...IDLE, right: t > 0, jump: t <= 0 || t >= late, jumpPressed: f === 0 || t === late, echoPressed: t === 0 })
-              }
-              if (feet(sim) <= TERRACE.row && col(sim) > GATE.fromCol) through++
+      for (const x of [-0.7, 0, 0.5]) {
+        for (const echo of range(14, 34, 4)) {
+          for (const late of range(2, 34, 1)) {
+            tries++
+            const sim = standing(SWITCH.col + 0.5 + x, GEAR_ROW, h)
+            // The lift stands still: what gets him up is the Echo or nothing.
+            sim.props.props = []
+            for (let f = 0; f < echo + 110; f++) {
+              const t = f - echo
+              stepSim(sim, { ...IDLE, right: t > 0, jump: t <= 0 || t >= late, jumpPressed: f === 0 || t === late, echoPressed: t === 0 })
             }
+            if (feet(sim) <= TERRACE.row && col(sim) > GATE.fromCol) through++
           }
         }
       }
-      expect(tries).toBe(1188)
+      expect(tries).toBe(594)
       expect(through / tries).toBeLessThan(0.02)
     })
   })
@@ -900,11 +898,11 @@ describe('The Red Mill', () => {
       }
     }
 
-    it.each(SIZES.flatMap(([who, h]) => [-2.25, 0, 2.25].map((vx) => [who, vx, h] as const)))('nor by the gate, at whatever frame it comes down on him or before him (%s, at %s)', (_, vx, h) => {
+    it.each(SIZES.flatMap(([who, h]) => [-2.25, 0, 2.25].flatMap((vx) => [1, 21].map((from) => [who, vx, from, h] as const))))('nor by the gate, at whatever frame it comes down on him or before him (%s, at %s, Echo with %s or up to 19 more frames left)', (_, vx, from, h) => {
       const faults: string[] = []
       let shut = 0
       for (const x of range(56.5, 59.5, 0.25)) {
-        for (let life = 1; life <= 40; life++) {
+        for (let life = from; life < from + 20; life++) {
           const sim = standing(x, x < GATE.fromCol + 0.4 ? TERRACE.row - 0.5 : TERRACE.row, h)
           sim.player.vx = vx
           sim.field.echoes.push({ x: SWITCH.col * TILE, y: SWITCH.row * TILE + 4, w: 32, h: 4, life })
@@ -925,7 +923,7 @@ describe('The Red Mill', () => {
         }
       }
       expect(faults).toEqual([])
-      expect(shut, 'the gate did come down').toBeGreaterThan(500)
+      expect(shut, 'the gate did come down').toBeGreaterThan(250)
     })
   })
 
