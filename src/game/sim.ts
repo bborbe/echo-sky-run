@@ -1294,7 +1294,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.rules.echoBudget ?? Infinity,
       )
       if (sim.placingHold && limited) sim.echoesLeft -= 1
-    }  }
+    }
+  }
 
   // Where each rod stops this frame: the terrain above it, narrowed by any Echo in its stroke.
   updatePistonStops(sim)

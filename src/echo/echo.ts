@@ -305,7 +305,8 @@ export function consumeWarp(
   const arrival = warpArrival(field, map, playerH, solids, walls, heads)
   if (arrival === null) return null
   field.echoes.pop()
-  return arrival}
+  return arrival
+}
 
 /**
  * Refill the mid-air charge — on solid ground only. Standing on an Echo is `platform` ground and does

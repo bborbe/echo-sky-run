@@ -13,7 +13,12 @@
 // The model over-approximates what the player can do — it uses the sprint envelope whatever the
 // P-meter holds, and only the declared dynamic barriers (a shut switch-started door, a moving wall
 // too tall to clear) and the tile grid's solid cells stop a jump — so it never calls a finishable
-// spot dead. A cyclic timed door is passable: it opens on its own. A moving wall's track is a
+// spot dead in `test-fair-warp`, the only room with an Echo limit. Elsewhere it still can: it does
+// not know water, piston lifts, one-way ladders, or a floor that runs on under a checkpoint on a
+// ledge, and then restarts too early. Teach it those before another room or a level declares
+// `echoLimit`; `sim-rules.test.ts` keeps the catalogue free of it until then.
+//
+// A cyclic timed door is passable: it opens on its own. A moving wall's track is a
 // barrier only when the wall is taller than the jump's apex; a player on the wall's exit side of it
 // can still finish, and the runtime check says so.
 //
