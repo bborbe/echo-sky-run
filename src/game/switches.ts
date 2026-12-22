@@ -134,6 +134,22 @@ export function stepSwitches(
     // steps clear.
     if (overlaps(player, door)) door.open = true
   }
+  // Doors side by side are one gate, so the whole gate waits for him. Pip is narrower than a door: held
+  // open one by one, the outer doors would shut while he is wholly inside the middle one, and wall him in.
+  for (let d = 0; d < field.doors.length; d++) {
+    if (overlaps(player, field.doors[d])) openBeside(field, field.doors[d])
+  }
+}
+
+/** Open the shut doors that stand flush beside this one, and those beside them. */
+function openBeside(field: SwitchField, door: Door): void {
+  for (let d = 0; d < field.doors.length; d++) {
+    const other = field.doors[d]
+    if (other.open || other.y !== door.y || other.h !== door.h) continue
+    if (other.x + other.w !== door.x && door.x + door.w !== other.x) continue
+    other.open = true
+    openBeside(field, other)
+  }
 }
 
 /**
