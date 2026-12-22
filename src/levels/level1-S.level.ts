@@ -115,6 +115,9 @@ export const LEVEL_1_S_HERO = {
   y: FLOOR_ROW * TILE,
 } as const
 
+/** How many tiles wide a gap is. */
+const gapTiles = (gap: { readonly firstCol: number; readonly lastCol: number }): number => gap.lastCol - gap.firstCol + 1
+
 /** The whole height over the floor: what a room or a stump of an arch needs to run up out of the view. */
 const FULL_H = FLOOR_ROW * TILE
 
@@ -142,13 +145,13 @@ const ART_KIT: ArtKit = {
     { kind: 'crest', col: 42, floorRow: FLOOR_ROW, height: 92 },
     { kind: 'pinwheel', col: 50.5, floorRow: FLOOR_ROW, height: 28 },
     { kind: 'poppies', col: 51.6, floorRow: FLOOR_ROW, count: 4 },
-    { kind: 'brokenarch', col: 59, floorRow: FLOOR_ROW, span: 13, height: FULL_H, breaks: 'right' },
+    { kind: 'brokenarch', col: LEVEL_1_S_GAP_A.firstCol - 1, floorRow: FLOOR_ROW, span: gapTiles(LEVEL_1_S_GAP_A), height: FULL_H, breaks: 'right' },
     // Between the gaps: the relics' hall, and the orrery's.
-    { kind: 'brokenarch', col: 73, floorRow: FLOOR_ROW, span: 13, height: FULL_H, breaks: 'left' },
+    { kind: 'brokenarch', col: LEVEL_1_S_GAP_A.lastCol + 1, floorRow: FLOOR_ROW, span: gapTiles(LEVEL_1_S_GAP_A), height: FULL_H, breaks: 'left' },
     { kind: 'railing', col: 75.2, floorRow: FLOOR_ROW, tiles: 8.25 },
     { kind: 'poppies', col: 79, floorRow: FLOOR_ROW, count: 3 },
     { kind: 'room', col: 84, floorRow: FLOOR_ROW, tiles: 18, height: FULL_H, style: 'vault' },
-    { kind: 'relic', col: 87, floorRow: FLOOR_ROW, relic: 'mask' },
+    { kind: 'relic', col: 87, floorRow: FLOOR_ROW, relic: 'amphora' },
     { kind: 'relic', col: 99, floorRow: FLOOR_ROW, relic: 'mill' },
     { kind: 'planter', col: 103, floorRow: FLOOR_ROW, tiles: 1.6 },
     { kind: 'railing', col: 106.4, floorRow: FLOOR_ROW, tiles: 12.25 },
@@ -158,9 +161,9 @@ const ART_KIT: ArtKit = {
     { kind: 'relic', col: 135, floorRow: FLOOR_ROW, relic: 'hourglass' },
     { kind: 'poppies', col: 139, floorRow: FLOOR_ROW, count: 3 },
     { kind: 'railing', col: 141, floorRow: FLOOR_ROW, tiles: 6.25 },
-    { kind: 'brokenarch', col: 149, floorRow: FLOOR_ROW, span: 13, height: FULL_H, breaks: 'right' },
+    { kind: 'brokenarch', col: LEVEL_1_S_GAP_B.firstCol - 1, floorRow: FLOOR_ROW, span: gapTiles(LEVEL_1_S_GAP_B), height: FULL_H, breaks: 'right' },
     // To the flag: along the race to its wheel, and through two more rooms to the last window.
-    { kind: 'brokenarch', col: 163, floorRow: FLOOR_ROW, span: 13, height: FULL_H, breaks: 'left' },
+    { kind: 'brokenarch', col: LEVEL_1_S_GAP_B.lastCol + 1, floorRow: FLOOR_ROW, span: gapTiles(LEVEL_1_S_GAP_B), height: FULL_H, breaks: 'left' },
     { kind: 'pinwheel', col: 166.5, floorRow: FLOOR_ROW, height: 26 },
     { kind: 'buttercups', col: 168, floorRow: FLOOR_ROW, count: 4 },
     { kind: 'room', col: 174, floorRow: FLOOR_ROW, tiles: 24, height: FULL_H, style: 'vault' },

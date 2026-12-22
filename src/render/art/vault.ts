@@ -85,6 +85,8 @@ function drawBlindVault(pen: TownPen, x0: number, floor: number, w: number, h: n
 const SPRING_H = 58
 const SPRING_RISE = 100
 const STUB_PIER = 16
+/** How far under the floor the pier first shows past its edge. */
+const PIER_FROM = 6
 
 /**
  * What is left of an arch that once crossed a gap: its pier on the last solid tile, and the first stones
@@ -113,6 +115,16 @@ function drawBrokenArch(pen: TownPen, d: Extract<Decor, { kind: 'brokenarch' }>)
       else if (up > SPRING_H && up <= SPRING_H + 5 && i < 0) ink = 'cellarShade'
       else if (i < 0 && up <= SPRING_H) ink = i > -4 ? 'ruinShade' : i < -STUB_PIER + 2 ? 'ruinLit' : y % 12 === 0 ? 'cellarShade' : 'ruin'
       pen.dot(x, y, ink)
+    }
+  }
+  // Below the floor the pier goes on down, wider and paler the deeper it stands. Its face is far too steep
+  // for a ledge: two rows down for every step out.
+  for (let down = PIER_FROM; down < 4 * TILE; down++) {
+    const y = floor + down
+    const out = Math.floor((down - PIER_FROM) / 2.4)
+    for (let i = 0; i < out; i++) {
+      const joint = y % 8 === 0 || (i + (Math.floor(y / 8) & 1) * 5) % 11 === 0
+      pen.dot(edge + dir * i - (dir < 0 ? 1 : 0), y, i >= out - 1 ? 'cellarShade' : joint ? 'ruinShade' : down > 30 ? 'chalkShade' : 'ruin')
     }
   }
 }

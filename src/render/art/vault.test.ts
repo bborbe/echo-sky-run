@@ -113,11 +113,12 @@ describe("1-B's wall behind the fight", () => {
 })
 
 describe("1-S's two gaps are an abyss", () => {
-  it.each([LEVEL_1_S_GAP_A, LEVEL_1_S_GAP_B])('has nothing in the air between $firstCol and $lastCol but broken stone overhead', ({ firstCol, lastCol }) => {
+  it.each([LEVEL_1_S_GAP_A, LEVEL_1_S_GAP_B])('has nothing in the air between $firstCol and $lastCol but broken stone overhead and the piers going down', ({ firstCol, lastCol }) => {
     let overhead = 0
     for (let x = firstCol * TILE; x < (lastCol + 1) * TILE; x++) {
       for (let y = 0; y < VAULT.grid.h; y++) {
         if (at(VAULT, x, y) === 0) continue
+        if (y >= 11 * TILE) continue
         overhead++
         // Three tiles and a half over the floor there is nothing left of the span.
         expect(y, `something at ${x},${y}`).toBeLessThan(11 * TILE - 56)
@@ -129,6 +130,21 @@ describe("1-S's two gaps are an abyss", () => {
       if (fromEdge > 72) for (let y = 0; y < VAULT.grid.h; y++) expect(at(VAULT, x, y)).toBe(0)
     }
     expect(overhead).toBeGreaterThan(1000)
+    // Under the floor the piers show past their edges, too steep to stand on: never more than one pixel
+    // further out from one row to the next, and out by less than half of what they go down.
+    for (const [edge, dir] of [[firstCol * TILE, 1], [(lastCol + 1) * TILE - 1, -1]] as const) {
+      let before = 0
+      for (let y = 11 * TILE; y < VAULT.grid.h; y++) {
+        let out = 0
+        while (at(VAULT, edge + dir * out, y) !== 0) out++
+        expect(out - before, `ledge at row ${y}`).toBeLessThanOrEqual(1)
+        expect(out, `row ${y}`).toBeLessThan((y - 11 * TILE) / 2 + 1)
+        before = out
+      }
+      expect(before).toBeGreaterThan(8)
+    }
+    // And nothing else is down there.
+    for (let y = 11 * TILE; y < VAULT.grid.h; y++) for (let x = firstCol * TILE + 24; x < (lastCol + 1) * TILE - 24; x++) expect(at(VAULT, x, y)).toBe(0)
   })
 
   it('paints the valley from behind the hills to the bottom of the view, at the hills’ own slow pace', () => {
