@@ -17,7 +17,7 @@ import { hash, Pen as KitPen, type KitGrid } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
 import { brickInk, drawMillDecor, isMillDecor } from './mill.ts'
 import { MEADOW_PAINT, MEADOW_TERRAIN, type InkName, type Palette } from './palette.ts'
-import { drawAwning, drawChimney, drawClock, drawConservatory, drawDormer, drawDryingLine, drawEchoBay, drawFront, drawLaundry, drawPlanter, drawTrail, glassInk, roofInk } from './town.ts'
+import { drawAwning, drawChimney, drawClock, drawConservatory, drawDormer, drawDryingLine, drawEchoBay, drawFront, drawLaundry, drawPlanter, glassInk, roofInk } from './town.ts'
 import { drawDial, drawRoundWindow, drawVaultDecor, isVaultDecor } from './vault.ts'
 
 const GROUND_INKS = [
@@ -705,7 +705,6 @@ function drawDecor(pen: Pen, d: Decor): void {
   if (d.kind === 'dryingline') return drawDryingLine(pen, x, floor, Math.round(d.tiles * TILE))
   if (d.kind === 'planter') return drawPlanter(pen, x, floor, Math.round(d.tiles * TILE))
   if (d.kind === 'echobay') return drawEchoBay(pen, x, floor, Math.round(d.tiles * TILE), d.height)
-  if (d.kind === 'trail') return drawTrail(pen, x, floor, Math.round(d.tiles * TILE))
   if (d.kind === 'poppies' || d.kind === 'buttercups') {
     let at = x + 2
     for (let i = 0; i < d.count; i++) {
