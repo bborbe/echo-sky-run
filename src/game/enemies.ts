@@ -4,7 +4,7 @@
 
 import { moveBox, type Box } from '../physics/collision.ts'
 import { EPS, GRAVITY_FALL, MAX_FALL, TILE } from '../physics/constants.ts'
-import type { TileMap } from '../physics/tilemap.ts'
+import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 
 /** Gear-Goomba, Spike-Beetle, Gust-Wing and Chaser-Bot are one tile square. */
 export const GEAR_GOOMBA_W = 16
@@ -15,6 +15,8 @@ export const GUST_WING_W = 16
 export const GUST_WING_H = 16
 export const CHASER_BOT_W = 16
 export const CHASER_BOT_H = 16
+export const GLOW_BAT_W = 16
+export const GLOW_BAT_H = 16
 /** Steam-Turtle is a tile wide and a tile and a half tall. */
 export const STEAM_TURTLE_W = 16
 export const STEAM_TURTLE_H = 24
@@ -38,6 +40,19 @@ export const GUST_WING_AMPLITUDE = 24
 export const GUST_WING_PERIOD_F = 120
 /** A kicked shell slides at 3 px/f — six times its owner's walk, so it is a projectile, not a walker. */
 export const SHELL_SPEED = 3
+
+// ---- Glow-Bat (world 3) -------------------------------------------------------------------------
+// Every tuning value for the bat lives here, beside the other enemies' constants.
+/** Centre-to-centre reach from the bat to an Echo it will lock. */
+export const GLOW_BAT_RANGE = 96
+/** Frames the bat announces its dive — the glow and pose change, 45 f = 0.75 s to react. */
+export const GLOW_BAT_ANNOUNCE_F = 45
+/** Dive speed toward the locked spot, px/f. */
+export const GLOW_BAT_DIVE_SPEED = 3
+/** Frames the bat rests at the dive spot after the dive — the clear safe pause, 45 f = 0.75 s. */
+export const GLOW_BAT_RECOVER_F = 45
+/** Speed the bat flies back to its place after the pause, px/f. */
+export const GLOW_BAT_RETURN_SPEED = 2
 
 /**
  * Feet inside this band below an enemy's top edge count as a stomp rather than a side hit. Without
@@ -65,6 +80,9 @@ export type EnemyKind =
   | 'spike-beetle'
   | 'gust-wing'
   | 'chaser-bot'
+  | 'glow-bat'
+/** The Glow-Bat's loop: hover at its place, announce, dive at the locked spot, pause, return. */
+export type GlowBatState = 'hover' | 'announce' | 'dive' | 'recover' | 'return'
 /**
  * `walk` is a live enemy, `shell` a stomped turtle at rest, `sliding` a shell kicked into motion, and
  * `carried` a shell in Pip's hands — which follows him and collides with nothing.
@@ -86,8 +104,23 @@ export interface Enemy {
   age: number
   /** Frames the player has been inside the wind-up range; resets to 0 once he is clear of it. */
   windup: number
-  /** The Gust-Wing's path centre; every other enemy ignores it. */
+  /** The Gust-Wing's path centre, and the Glow-Bat's home top edge; every other enemy ignores it. */
   baseY: number
+  /** The Glow-Bat's home left edge; every other enemy ignores it. */
+  baseX: number
+  /** The Glow-Bat's loop phase; every other enemy ignores it. */
+  batState: GlowBatState
+  /** Frames spent in the current Glow-Bat phase. */
+  batTimer: number
+  /**
+   * The locked dive spot as the bat's own centre: straight down the Echo's top-centre column to the
+   * first solid surface beneath it (so the bat comes down where a Pip warping into that spot lands),
+   * fixed when the announce starts — so a player can bait the dive and move away.
+   */
+  batTargetX: number
+  batTargetY: number
+  /** The Echo box the bat last locked, so one Echo draws one dive. */
+  batEcho: Box | null
   /** Set the frame the enemy leaves play; the field drops it before returning. */
   dead: boolean
 }
@@ -126,6 +159,8 @@ export function sizeOf(kind: EnemyKind): { w: number; h: number } {
       return { w: GUST_WING_W, h: GUST_WING_H }
     case 'chaser-bot':
       return { w: CHASER_BOT_W, h: CHASER_BOT_H }
+    case 'glow-bat':
+      return { w: GLOW_BAT_W, h: GLOW_BAT_H }
     default:
       return { w: GEAR_GOOMBA_W, h: GEAR_GOOMBA_H }
   }
@@ -137,6 +172,9 @@ function speedOf(kind: EnemyKind): number {
       return GUST_WING_SPEED
     case 'chaser-bot':
       return CHASER_SPEED
+    case 'glow-bat':
+      // The bat hangs in place until an Echo is in range.
+      return 0
     default:
       return ENEMY_WALK_SPEED
   }
@@ -153,7 +191,8 @@ export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 =
     kind,
     x,
     y,
-    vx: dir * speedOf(kind),
+    // A Glow-Bat hangs in place; every other kind starts walking or flying toward `dir`.
+    vx: kind === 'glow-bat' ? 0 : dir * speedOf(kind),
     vy: 0,
     w,
     h,
@@ -162,6 +201,12 @@ export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 =
     age: 0,
     windup: 0,
     baseY: y,
+    baseX: x,
+    batState: 'hover',
+    batTimer: 0,
+    batTargetX: 0,
+    batTargetY: 0,
+    batEcho: null,
     dead: false,
   }
 }
@@ -238,6 +283,146 @@ export function chaserTarget(e: Enemy, player: Box, echoes: readonly Box[]): Box
   return best
 }
 
+/**
+ * The nearest Echo within `GLOW_BAT_RANGE` that the bat has not already dived at, or null. Distance
+ * is centre to centre; ties go to the later Echo in the list (the newer placement), deterministically.
+ * Only the Echo matters — Pip is never a target, so without an Echo in range the bat never dives.
+ */
+export function glowBatTarget(e: Enemy, echoes: readonly Box[]): Box | null {
+  const cx = e.x + e.w / 2
+  const cy = e.y + e.h / 2
+  let best: Box | null = null
+  let bestDist = GLOW_BAT_RANGE
+  for (let i = 0; i < echoes.length; i++) {
+    const b = echoes[i]
+    if (b === e.batEcho) continue
+    const d = Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - cy)
+    if (d <= bestDist) {
+      best = b
+      bestDist = d
+    }
+  }
+  return best
+}
+
+/**
+ * The top edge of the first solid surface at or below `fromY` under a box `w` wide centred on `cx`,
+ * or `fromY` itself when the column is open all the way down. Read once at lock, never per frame.
+ */
+function surfaceBelow(map: TileMap, cx: number, w: number, fromY: number): number {
+  const c0 = Math.floor((cx - w / 2) / TILE)
+  const c1 = Math.floor((cx + w / 2 - EPS) / TILE)
+  for (let row = Math.floor(fromY / TILE); row < map.rows; row++) {
+    for (let col = c0; col <= c1; col++) {
+      if (isSolid(tileAt(map, col, row))) return row * TILE
+    }
+  }
+  return fromY
+}
+
+/**
+ * One frame of the Glow-Bat's loop. Pure state on the enemy, no clock and no random source:
+ *
+ *   hover    hangs at its home (baseX, baseY) until an Echo is in range. It then locks the Echo's
+ *            spot as the dive spot — the Echo's top-centre column down to the first solid surface
+ *            beneath it, where a Pip warping back to that Echo would land — fixed from here on so a
+ *            player can bait the dive and step away. It records the Echo so one Echo draws one dive.
+ *   announce GLOW_BAT_ANNOUNCE_F frames of telegraph at the home, the visible glow and pose change.
+ *   dive     flies at GLOW_BAT_DIVE_SPEED toward the locked spot; terrain stops it on the surface.
+ *   recover  GLOW_BAT_RECOVER_F frames of clear pause at the spot.
+ *   return   flies home at GLOW_BAT_RETURN_SPEED, then hovers again.
+ */
+export function stepGlowBat(e: Enemy, echoes: readonly Box[], map: TileMap): void {
+  switch (e.batState) {
+    case 'hover': {
+      e.vx = 0
+      e.vy = 0
+      // Forget a lock whose Echo is gone, so the bat does not hold a dead reference forever.
+      if (e.batEcho !== null && !echoes.includes(e.batEcho)) e.batEcho = null
+      const target = glowBatTarget(e, echoes)
+      if (target !== null) {
+        e.batEcho = target
+        const cx = target.x + target.w / 2
+        e.batTargetX = cx
+        e.batTargetY = surfaceBelow(map, cx, e.w, target.y) - e.h / 2
+        e.batState = 'announce'
+        e.batTimer = 0
+      }
+      return
+    }
+    case 'announce': {
+      e.batTimer += 1
+      if (e.batTimer >= GLOW_BAT_ANNOUNCE_F) {
+        e.batState = 'dive'
+        e.batTimer = 0
+      }
+      return
+    }
+    case 'dive': {
+      e.batTimer += 1
+      const dx = e.batTargetX - (e.x + e.w / 2)
+      const dy = e.batTargetY - (e.y + e.h / 2)
+      const dist = Math.hypot(dx, dy)
+      if (dist <= GLOW_BAT_DIVE_SPEED) {
+        e.x = e.batTargetX - e.w / 2
+        e.y = e.batTargetY - e.h / 2
+        e.vx = 0
+        e.vy = 0
+        e.batState = 'recover'
+        e.batTimer = 0
+        return
+      }
+      const stepX = (dx / dist) * GLOW_BAT_DIVE_SPEED
+      const stepY = (dy / dist) * GLOW_BAT_DIVE_SPEED
+      const moved = moveBox(enemyBox(e), stepX, stepY, map)
+      e.x = moved.x
+      e.y = moved.y
+      e.vx = stepX
+      e.vy = stepY
+      if (moved.hitLeft || moved.hitRight || moved.hitTop || moved.hitBottom) {
+        e.vx = 0
+        e.vy = 0
+        e.batState = 'recover'
+        e.batTimer = 0
+      }
+      return
+    }
+    case 'recover': {
+      e.batTimer += 1
+      e.vx = 0
+      e.vy = 0
+      if (e.batTimer >= GLOW_BAT_RECOVER_F) {
+        e.batState = 'return'
+        e.batTimer = 0
+      }
+      return
+    }
+    case 'return': {
+      e.batTimer += 1
+      const dx = e.baseX - e.x
+      const dy = e.baseY - e.y
+      const dist = Math.hypot(dx, dy)
+      if (dist <= GLOW_BAT_RETURN_SPEED) {
+        e.x = e.baseX
+        e.y = e.baseY
+        e.vx = 0
+        e.vy = 0
+        e.batState = 'hover'
+        e.batTimer = 0
+        return
+      }
+      const stepX = (dx / dist) * GLOW_BAT_RETURN_SPEED
+      const stepY = (dy / dist) * GLOW_BAT_RETURN_SPEED
+      const moved = moveBox(enemyBox(e), stepX, stepY, map)
+      e.x = moved.x
+      e.y = moved.y
+      e.vx = stepX
+      e.vy = stepY
+      return
+    }
+  }
+}
+
 /** Turn a stomped turtle into a resting shell, keeping its feet on the ground it already stood on. */
 function toShell(e: Enemy): void {
   e.y += e.h - SHELL_H
@@ -274,6 +459,14 @@ export function stepEnemies(
       e.y = player.y - e.h
       e.vx = 0
       e.vy = 0
+      continue
+    }
+
+    // A Glow-Bat runs its own loop: no gravity, hovering, announcing, diving at a locked Echo spot,
+    // pausing and returning. It never targets Pip.
+    if (e.kind === 'glow-bat') {
+      e.age += 1
+      stepGlowBat(e, echoes, map)
       continue
     }
 
@@ -334,7 +527,7 @@ export function stepEnemies(
 
     if (stomps(player, playerVy, e)) {
       STOMPED.push(e)
-      if (e.kind === 'gear-goomba' || e.kind === 'gust-wing') e.dead = true
+      if (e.kind === 'gear-goomba' || e.kind === 'gust-wing' || e.kind === 'glow-bat') e.dead = true
       else if (e.kind === 'steam-turtle') toShell(e)
       else if (e.kind === 'chaser-bot') {
         e.hp -= 1

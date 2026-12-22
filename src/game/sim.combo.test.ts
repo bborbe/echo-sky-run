@@ -33,6 +33,12 @@ function goombaAt(x: number, y: number): Enemy {
     age: 0,
     windup: 0,
     baseY: y,
+    baseX: x,
+    batState: 'hover',
+    batTimer: 0,
+    batTargetX: 0,
+    batTargetY: 0,
+    batEcho: null,
     dead: false,
   }
 }

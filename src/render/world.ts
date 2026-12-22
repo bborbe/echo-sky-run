@@ -34,6 +34,7 @@ import {
   DOOR,
   ECHO_SWITCH,
   GEAR_GOOMBA,
+  GLOW_BAT,
   GOAL,
   GUST_WING,
   HINT_STONE,
@@ -716,6 +717,7 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [SPIKE_BEETLE, 'enemy'],
   [GUST_WING, 'enemy'],
   [CHASER_BOT, 'enemy'],
+  [GLOW_BAT, 'enemy'],
   [NIMBUS, 'nimbus'],
 ])
 
@@ -1107,7 +1109,21 @@ export class WorldPainter {
   private drawEnemy(ctx: CanvasRenderingContext2D, enemy: Enemy, tick: number): void {
     const facing: -1 | 1 = enemy.vx > 0 ? -1 : 1
     let img: HTMLCanvasElement
-    if (enemy.kind === 'gear-goomba') {
+    if (enemy.kind === 'glow-bat') {
+      // The pose is the bat's own phase: hovering, announcing (wings raised, glow pulsing), diving
+      // or the drooped pause. It faces the locked spot while it announces and dives.
+      const toward: -1 | 1 = enemy.batTargetX >= enemy.x + enemy.w / 2 ? -1 : 1
+      if (enemy.batState === 'announce') img = this.frame('glow-bat-announce', Math.floor(tick / 4), toward)
+      else if (enemy.batState === 'dive') img = this.frame('glow-bat-dive', Math.floor(tick / 4), toward)
+      else if (enemy.batState === 'recover') img = this.frame('glow-bat-recover', 0, toward)
+      else img = this.frame('glow-bat-hover', Math.floor(tick / 8), 1)
+      // The announce and the dive carry a pulsing halo behind the sprite, so the telegraph reads.
+      if (enemy.batState === 'announce' || enemy.batState === 'dive') {
+        const aura = this.frame('glow-bat-aura', Math.floor(tick / 4), 1)
+        const ao = spriteOrigin(enemy, aura.width, aura.height)
+        ctx.drawImage(aura, ao.x, ao.y)
+      }
+    } else if (enemy.kind === 'gear-goomba') {
       img = this.frame('goomba-walk', Math.floor(tick / 10), facing)
     } else if (enemy.kind === 'spike-beetle') {
       img = this.frame('spike-beetle-walk', Math.floor(tick / 10), facing)

@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the Glow-Bat, world 3's dive-bombing flyer, and its test room `?level=test-glow-bat` (warp on). The bat hangs at its place and ignores Pip until an Echo is in its 96 px range; it then locks the Echo's spot (fixed at the start of the announce, so the dive can be baited), announces for 45 f with a pulsing cyan-and-rose halo and raised wings, dives at 3 px/f down the Echo's column to the surface beneath it, pauses 45 f at the spot, and returns home at 2 px/f — one dive per Echo, deterministic, no clock or random source. It hurts on touch after the usual wind-up, is stomped or pecked like the other flyers, and never touches the Echo. Tuning values sit together in `src/game/enemies.ts` (`GLOW_BAT_*`), the `G` level tile spawns it, and the sprites (`glow-bat-hover/announce/dive/recover` plus the `glow-bat-aura` fx) draw in ink violet with a cyan and rose glow. The room's first bat dives where the player can watch it; the second guards the high platform, where warping back during the dive drops Pip onto the bat while waiting for it to return makes the same warp safe. Tests: `src/game/glow-bat.test.ts` and `src/levels/test/test-glow-bat.test.ts` (ignores Pip, lock/announce/dive/pause/return timing, fixed spot, warp-early hurts, warp-after safe, scripted clear, retry after death). No existing level or replay changes: no shipped level uses the `G` tile and the warp, Echo and physics code are untouched.
+
 ## v0.21.0
 
 - feat: the Windmill Meadows art kit, World 1's shared look, opted into per level with `artKit` in `LEVEL_META`. It brings continuous grass-and-terracotta terrain, mill-stone regions, a painted horizon (a great mill with turning sails, chalk arches, a hilltop water tower, morning light) and placed decoration (poppies, buttercups, fences, pinwheels, a chalk arcade). The room `?level=test-meadow` shows it. Levels that declare no kit are unchanged.

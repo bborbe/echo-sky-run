@@ -134,6 +134,12 @@ describe('tier transitions', () => {
       age: 0,
       windup: 0,
       baseY: sim.player.y + sim.player.h - 16,
+      baseX: sim.player.x,
+      batState: 'hover',
+      batTimer: 0,
+      batTargetX: 0,
+      batTargetY: 0,
+      batEcho: null,
       dead: false,
     })
 
@@ -166,6 +172,12 @@ describe('tier transitions', () => {
       age: 0,
       windup: 0,
       baseY: sim.player.y + sim.player.h - 16,
+      baseX: sim.player.x,
+      batState: 'hover',
+      batTimer: 0,
+      batTargetX: 0,
+      batTargetY: 0,
+      batEcho: null,
       dead: false,
     })
 
@@ -194,6 +206,12 @@ describe('tier transitions', () => {
       age: 0,
       windup: 0,
       baseY: sim.player.y + sim.player.h - 16,
+      baseX: sim.player.x,
+      batState: 'hover',
+      batTimer: 0,
+      batTargetX: 0,
+      batTargetY: 0,
+      batEcho: null,
       dead: false,
     })
 
@@ -219,6 +237,12 @@ describe('tier transitions', () => {
       age: 0,
       windup: 0,
       baseY: sim.player.y + sim.player.h - 24,
+      baseX: sim.player.x,
+      batState: 'hover',
+      batTimer: 0,
+      batTargetX: 0,
+      batTargetY: 0,
+      batEcho: null,
       dead: false,
     })
 

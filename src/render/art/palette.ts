@@ -59,6 +59,14 @@ export const INK = {
   // the Mushroom
   capRed: '#C8402A',
 
+  // the Glow-Bat (world 3): an ink-violet body lit by a cyan and rose glow, so it reads on the dark
+  // Prism Hollow backgrounds as well as on the daylit ones
+  violet: '#5B3F9E',
+  violetDark: '#33215E',
+  violetLight: '#8E6FD8',
+  glowCyan: '#7FF4FF',
+  glowRose: '#FF7EC8',
+
   // the refusal cue: a warm red that reads as "no" against the pale sky, deliberately apart from the
   // Echo's cyan so a refused placement never reads as a placed one.
   refuse: '#FF5A4D',

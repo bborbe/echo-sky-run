@@ -20,6 +20,8 @@
  * `test-momentum-echo` is the world 2 momentum Echo's: the four rules (placement speed kept, the wall
  * stop, the carry, a short run to the goal) on one wide corridor, loaded for the goal's play gate 1.
  * It is the one room that declares `echoMomentum`, which `simRulesFor` reads into the sim.
+ * `test-glow-bat` is world 3's Glow-Bat beside the warp: a bat to watch dive safely, then a bat
+ * whose dive a warp back must wait out. It declares `warp`, like `test-warp`.
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
  * `test-1-1` is the candidate for the rebuilt level 1-1: the kit on a whole level, there and back.
  */

@@ -18,6 +18,8 @@ export const SPIKE_BEETLE = 'b'
 export const GUST_WING = 'w'
 /** A Chaser-Bot spawns in this cell, standing on the cell's floor. */
 export const CHASER_BOT = 'r'
+/** A Glow-Bat hangs from this cell's top-left, hovering there until an Echo comes in range. */
+export const GLOW_BAT = 'G'
 /** A ? block: solid until hit from below, then it releases its contents. */
 export const QUESTION = '?'
 /** The midpoint checkpoint flag. */
@@ -148,6 +150,7 @@ export function findEnemySpawns(map: TileMap): { kind: EnemyKind; x: number; y: 
     [SPIKE_BEETLE, 'spike-beetle'],
     [GUST_WING, 'gust-wing'],
     [CHASER_BOT, 'chaser-bot'],
+    [GLOW_BAT, 'glow-bat'],
   ] as const) {
     for (const cell of findEnemyKindSpawns(map, ch, kind)) spawns.push({ kind, ...cell })
   }
@@ -167,6 +170,11 @@ export function findGustWingSpawns(map: TileMap): { x: number; y: number }[] {
 /** Where the level's Chaser-Bots stand, feet-anchored to their cell's floor. */
 export function findChaserBotSpawns(map: TileMap): { x: number; y: number }[] {
   return findEnemyKindSpawns(map, CHASER_BOT, 'chaser-bot')
+}
+
+/** Where the level's Glow-Bats hover from, anchored to the top-left of their cell. */
+export function findGlowBatSpawns(map: TileMap): { x: number; y: number }[] {
+  return findEnemyKindSpawns(map, GLOW_BAT, 'glow-bat')
 }
 
 /** The feet-anchored spawn cells of one prop character, its height taken from the prop module. */

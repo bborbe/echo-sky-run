@@ -17,6 +17,13 @@ import {
   GOOMBA_KEYS,
   GOOMBA_SQUASH,
   GOOMBA_WALK,
+  GLOW_BAT_ANNOUNCE,
+  GLOW_BAT_AURA,
+  GLOW_BAT_AURA_KEYS,
+  GLOW_BAT_DIVE,
+  GLOW_BAT_HOVER,
+  GLOW_BAT_KEYS,
+  GLOW_BAT_RECOVER,
   GUST_WING_FLY,
   GUST_WING_KEYS,
   NIMBUS_FLY,
@@ -187,6 +194,13 @@ const DRAWN: readonly Animation[] = [
   { name: 'gust-wing-fly', kind: 'character', keys: GUST_WING_KEYS, frames: GUST_WING_FLY, moves: true },
   { name: 'chaser-bot-walk', kind: 'character', keys: CHASER_BOT_KEYS, frames: CHASER_BOT_WALK, moves: true },
   { name: 'nimbus-fly', kind: 'character', keys: NIMBUS_KEYS, frames: NIMBUS_FLY, moves: true },
+
+  // World 3's Glow-Bat: one pose per phase of its hover → announce → dive → recover loop.
+  { name: 'glow-bat-hover', kind: 'character', keys: GLOW_BAT_KEYS, frames: GLOW_BAT_HOVER, moves: true },
+  { name: 'glow-bat-announce', kind: 'character', keys: GLOW_BAT_KEYS, frames: GLOW_BAT_ANNOUNCE, moves: true },
+  { name: 'glow-bat-dive', kind: 'character', keys: GLOW_BAT_KEYS, frames: GLOW_BAT_DIVE, moves: true },
+  { name: 'glow-bat-recover', kind: 'character', keys: GLOW_BAT_KEYS, frames: [GLOW_BAT_RECOVER], moves: false },
+  { name: 'glow-bat-aura', kind: 'fx', keys: GLOW_BAT_AURA_KEYS, frames: GLOW_BAT_AURA, moves: true },
 
   // World 1's Echo switch, door, pistons and windmills (spec § 4).
   { name: 'echo-switch', kind: 'prop', keys: ECHO_SWITCH_KEYS, frames: [ECHO_SWITCH], moves: false },
