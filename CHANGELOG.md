@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.22.0
 
 - feat: world 4's environmental forces and timed doors are in the engine. Wind pushes Pip `0.25` px/f and drifts a static Echo the same, accelerating a momentum Echo by `0.09375` px/f²; water floats both at `0.5` px/f with gravity suspended; a conveyor carries a standing Pip or Echo at `1` px/f (and accelerates a momentum Echo by `1` px/f²); a saw blade hits Pip once and destroys an Echo, cutting for `45` of every `90` frames. Timed doors are solid for `180` of every `240` frames, per-door phase. `src/game/forces.test.ts` holds the 12-case force × Echo matrix (static / momentum / warp-destination) behind a load-time count guard, `forces-spec.test.ts` asserts every constant against `spec/world-4-forces.md`, `forces-pip.test.ts` covers the Pip side, and `timed-door.test.ts` proves the door blocks on a shut frame and passes one timer later. No shipped level places a force tile, so the world 1–3 golden replays are byte-identical and pass untouched.
 
