@@ -1,12 +1,17 @@
 // The painted background's layout, as data: the sky gradient, the three parallax layers and the
-// haze band. Pure, so the "no background art inside a gap" rule is a unit test: every layer fades
-// to nothing before HAZE_TOP, and below it only the sky gradient shows — which is what a gap must
-// look like (spec § 9: "never place background art inside a gap, where it reads as walkable").
+// haze band. Pure, so the "no background art inside a gap" rule is a unit test: every layer here
+// fades to nothing before HAZE_TOP, and below it only the sky gradient shows — which is what a gap must
+// look like (spec § 9: "never place background art inside a gap, where it reads as walkable"). An art
+// kit's strips keep the same line, but for open water: the harbour's sea and swell run to the bottom of
+// the view, so a gap there shows water (`WATER_LAYERS` in harbour-scene.ts).
 
 import { SKY, type SkyPalette } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
 
-/** No layer draws below this screen row. The ground's top is y = 192, so a gap shows only haze. */
+/**
+ * No layer but a kit's open water draws below this screen row. The ground's top is y = 192, so a gap
+ * shows only haze, or water.
+ */
 export const HAZE_TOP = 176
 
 /** Sky gradient stops, top to bottom, as fractions of the view height. */

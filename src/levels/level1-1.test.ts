@@ -205,20 +205,23 @@ describe('First Flight', () => {
       }
     })
 
-    it('never carries a jump without an Echo home, whatever plank it meets', () => {
-      let launches = 0
-      for (const timing of TIMINGS) {
-        for (const h of [SMALL_H, SUPER_H]) {
+    // One test per size: together they are the whole sweep, and each stays well inside the time limit.
+    for (const [size, h] of [['small', SMALL_H], ['super', SUPER_H]] as const) {
+      it(`${size}: never carries a jump without an Echo home, whatever plank it meets`, () => {
+        let launches = 0
+        const home: string[] = []
+        for (const timing of TIMINGS) {
           for (const edge of [1, 4, 8, 12]) {
             for (const sprint of [false, true]) {
               launches += 1
-              expect(leap(timing, h, edge, null, sprint).home, `timing ${timing}, height ${h}, edge ${edge}, sprint ${sprint}`).toBe(false)
+              if (leap(timing, h, edge, null, sprint).home) home.push(`timing ${timing}, edge ${edge}, sprint ${sprint}`)
             }
           }
         }
-      }
-      expect(launches).toBeGreaterThanOrEqual(1000)
-    })
+        expect(home).toEqual([])
+        expect(launches).toBeGreaterThanOrEqual(500)
+      })
+    }
 
     it('still lets a player ride a plank home from the grass below the ledge', () => {
       const ride = (timing: number): boolean => {

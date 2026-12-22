@@ -27,6 +27,7 @@
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
  * `test-warp-well` is the warp's own room: three treasures to drop to and warp back from. It declares
  * `warp`, `oneEcho` and its glow wells.
+ * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
 import type { MusicTrack } from '../audio/score.ts'

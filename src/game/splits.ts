@@ -24,6 +24,18 @@ export function crossedBoundaries(bounds: readonly number[], fromX: number, toX:
 }
 
 /**
+ * Note the time `at` for every boundary this step crossed, in play order: a boundary counts only once
+ * the one before it has. On a level that turns round, a boundary's x can also lie on another storey the
+ * player walks earlier; without the order, a step back there would store a section of zero length. The
+ * first crossing stands.
+ */
+export function recordSplits(splits: (number | null)[], bounds: readonly number[], fromX: number, toX: number, at: number): void {
+  for (const i of crossedBoundaries(bounds, fromX, toX)) {
+    if (splits[i] === null && (i === 0 || splits[i - 1] !== null)) splits[i] = at
+  }
+}
+
+/**
  * The duration of every section, in seconds, from cumulative split times. `splits[i]` is the time the
  * run reached boundary `i`, or null when it never did; the last section runs from the final split to
  * `finish`. A missing split is treated as reached at `finish`, so a short run still yields one

@@ -5,21 +5,19 @@
  *
  * It is the rightward autopilot made human-shaped, so it cannot play a level that turns round: on 1-1 it
  * would run past the mill and never clear, and its report would describe the bot instead of the level.
- * It refuses there, and its default is the old 1-1, the layout the learned agent plays too.
+ * It refuses there and on 1-2, and its default is the old 1-1, the layout the learned agent plays too.
  */
 import { resolveEchoPlacements } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
+import { levelRouteFor } from './autopilot-routes.ts'
 import { OLD_LEVEL_1_1_PROFILE } from './fixtures/old-level1-1.ts'
 import { FUN_LEVELS } from './fun-levels.ts'
 
 export const IMPERFECT_DEFAULT_LEVEL = 'test-old-1-1'
 
-/** The levels only their own scripted route can clear. */
-const ROUTE_ONLY: ReadonlySet<string> = new Set(['1-1'])
-
-/** False for a level the imperfect player has no way to clear. */
+/** False for a level the imperfect player has no way to clear: one only its own scripted route can. */
 export function imperfectPlays(levelId: string): boolean {
-  return !ROUTE_ONLY.has(levelId)
+  return levelRouteFor(levelId) === undefined
 }
 
 /** What to tell somebody who asks for a level it cannot play. */

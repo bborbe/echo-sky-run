@@ -163,17 +163,18 @@ describe('world 3 music', () => {
   })
 
   it('wraps seamlessly, and the check catches a hard cut', () => {
-    const voices = prismVoices()
-    const onePass = renderPrismPasses(voices, PRISM_LOOP_SECONDS, RATE, 1)
-    const twoPasses = renderPrismPasses(voices, PRISM_LOOP_SECONDS, RATE, 2)
-    const worst = (first: ArrayLike<number>): number => {
+    const second = renderPrismPasses(prismVoices(), PRISM_LOOP_SECONDS, RATE, 2).subarray(loop, loop * 2)
+    const cut = renderPrismPasses(prismVoices(), PRISM_LOOP_SECONDS, RATE, 1).subarray(0, loop)
+    const scale = MUSIC_PEAK / peak(second)
+    const worst = (played: ArrayLike<number>, gain: number): number => {
       let max = 0
-      for (let i = 0; i < loop; i++) max = Math.max(max, Math.abs(first[i] - twoPasses[loop + i]))
+      for (let i = 0; i < loop; i++) max = Math.max(max, Math.abs(played[i] * gain - second[i] * scale))
       return max
     }
-    // The folded loop is the steady-state second pass, sample for sample; without the fold it is not.
-    expect(worst(foldTail(onePass, loop))).toBeLessThanOrEqual(1e-6)
-    expect(worst(onePass)).toBeGreaterThan(0.002)
+    // `music` is what the game plays. It is the steady-state second pass, sample for sample, at the
+    // loop's own gain; a pass cut off at the loop point, its tail lost, is not.
+    expect(worst(music, 1)).toBeLessThanOrEqual(1e-6)
+    expect(worst(cut, scale)).toBeGreaterThan(0.002)
   })
 
   it('has no click at the loop point: the wrap step is no larger than an ordinary sample step', () => {

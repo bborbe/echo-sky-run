@@ -1,6 +1,7 @@
 /**
- * Renders the sound bank off the main thread: the effects first (small, needed at the first input),
- * then the 32 s music loop. Rendering the music on the main thread would stall a frame by ~100 ms.
+ * Renders every sound off the main thread and posts it in the order it is needed: the effects first
+ * (small, needed at the first input), then the music bank (World 1's loop, the boss theme and the
+ * ending), then World 3's loop on its own. Rendering music on the main thread would stall a frame.
  */
 import { renderEffects, renderMusicBank } from './bank.ts'
 import { renderPrismMusic } from './score.ts'

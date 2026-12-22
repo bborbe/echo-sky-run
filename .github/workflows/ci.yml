@@ -47,8 +47,10 @@ jobs:
           cache: npm
       - name: Install
         run: npm ci
+      # No --with-deps: the runner image has every library the browser needs. The flag only added fonts
+      # the game never uses, and on a slow package mirror those took 7 of the job's 15 minutes.
       - name: Install the browser
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
       - name: Build
         run: npm run build
       - name: Play level 1-1 in a real browser

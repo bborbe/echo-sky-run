@@ -180,11 +180,11 @@ describe('the v1 → v2 migration', () => {
       bestSeconds: 42.3,
       unlockedLevels: ['1-1', '1-2'],
       relics: { '1-1': 2 },
-      bestTimes: { '1-1': 42.3, '1-2': 31 },
+      bestTimes: { '1-1': 42.3, [PLAIN]: 31 },
     })
     const loaded = loadSave(storage)
     expect(relicsFor(loaded, '1-1')).toBe(2)
-    expect(bestTimeFor(loaded, '1-2')).toBe(31)
+    expect(bestTimeFor(loaded, PLAIN)).toBe(31)
     expect(bestTimeFor(loaded, '1-3')).toBeNull()
   })
 })
@@ -356,6 +356,19 @@ describe('a rebuilt level starts with fresh times', () => {
     expect(loaded.bestSeconds).toBeNull()
     expect(loaded.bestTimes).toEqual({ '1-1@2': 25 })
     expect(hasClearTime(loaded, '1-1')).toBe(true)
+  })
+
+  it('starts 1-2 fresh too, on its own second layout', () => {
+    const veteran = { ...OLD, bestTimes: { ...OLD.bestTimes, '1-2': 33, '1-2#0': 6 } }
+    const { save } = load(veteran)
+    expect(bestTimeFor(save, '1-2')).toBeNull()
+    expect(sectionBests(save, '1-2', 4)).toEqual([null, null, null, null])
+    expect(hasClearTime(save, '1-2')).toBe(true)
+    const cleared = recordSectionBests(recordLevelBest(save, '1-2', 28), '1-2', [7, 4, 3, 14])
+    expect(bestTimeFor(cleared, '1-2')).toBe(28)
+    expect(cleared.bestTimes).toEqual({
+      ...veteran.bestTimes, '1-2@2': 28, '1-2@2#0': 7, '1-2@2#1': 4, '1-2@2#2': 3, '1-2@2#3': 14,
+    })
   })
 
   it('does not take a section best, or another level, for a clear', () => {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { artKitFor, type ArtKitName } from '../levels/art-kit.ts'
 import { skyFor } from './art/palette.ts'
 import { Background, KIT_SCENES } from './background.ts'
+import { HARBOUR_LAYERS, HARBOUR_SUN, paintHarbourLight } from './harbour-scene.ts'
 import { MEADOW_LAYERS, SUN, paintMorning } from './meadow-scene.ts'
 import { PRISM_LAYERS, paintPrismLight } from './prism-scene.ts'
 
@@ -19,11 +20,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const SCENES = { 'windmill-meadows': MEADOW_LAYERS, 'prism-hollow': PRISM_LAYERS } as const
+const SCENES = { 'windmill-meadows': MEADOW_LAYERS, 'brasswater-harbour': HARBOUR_LAYERS, 'prism-hollow': PRISM_LAYERS } as const
 
 describe('each art kit gets its own background scene', () => {
   it.each([
-    ['test-meadow', 'windmill-meadows', 'prism-hollow'],
+    ['test-meadow', 'windmill-meadows', 'brasswater-harbour'],
+    ['test-harbour', 'brasswater-harbour', 'windmill-meadows'],
     ['test-prism-hollow', 'prism-hollow', 'windmill-meadows'],
   ] as const)('%s paints the %s strips and none of %s', (level, own: ArtKitName, other: ArtKitName) => {
     vi.stubGlobal('document', { createElement: blankCanvas })
@@ -39,6 +41,7 @@ describe('each art kit gets its own background scene', () => {
     expect(KIT_SCENES['windmill-meadows']).toMatchObject({ sun: SUN, light: paintMorning })
     expect(KIT_SCENES['prism-hollow']).toMatchObject({ light: paintPrismLight })
     expect(KIT_SCENES['prism-hollow'].sun).toBeUndefined()
+    expect(KIT_SCENES['brasswater-harbour']).toMatchObject({ sun: HARBOUR_SUN, light: paintHarbourLight })
     for (const { layers, lightOver } of Object.values(KIT_SCENES)) expect(layers.map((l) => l.name)).toContain(lightOver)
   })
 })
