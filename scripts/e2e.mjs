@@ -2977,7 +2977,7 @@ try {
   const sections12 = []
   for (const inputs of [null, level12FastRouteInputs()]) {
     const cleared = await clearLevel(0, inputs)
-    await page.waitForTimeout(250)
+    await resultsOpen(page)
     sections12.push({ won: cleared.won, lines: (await readResults()).lines.filter((line) => /^S\d /.test(line)) })
   }
   check(
