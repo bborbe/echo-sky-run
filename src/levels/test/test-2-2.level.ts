@@ -214,13 +214,13 @@ const ART_KIT: ArtKit = {
   ],
 }
 
-/** The room's id and name, World 2's Echo and music, its cargo and the harbour look. */
+/** The room's id and name, World 2's Echo, its tune played slower, its cargo and the harbour look. */
 export const LEVEL_META = {
   id: 'test-2-2',
   name: 'HEAVY LIFTING',
   echoMomentum: true,
   echoByRunKey: true,
-  music: 'world-2',
+  music: 'heavy-lifting',
   cargo: CARGO,
   artKit: ART_KIT,
 } as const

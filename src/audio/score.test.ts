@@ -12,6 +12,8 @@ import {
   endingScoreVoices,
   foldTail,
   HARMONY,
+  HEAVY_LIFTING_BPM,
+  HEAVY_LIFTING_LOOP_SECONDS,
   LOOP_SECONDS,
   loopSamples,
   MELODY,
@@ -29,19 +31,22 @@ import {
   musicTrackFor,
   renderBossMusic,
   renderEndingMusic,
+  renderHeavyLiftingMusic,
+  roundOff,
   renderMusic,
   renderPasses,
   renderLoopPasses,
   renderWorld2Music,
   scoreVoices,
   WORLD2_BARS,
+  WORLD2_BPM,
   WORLD2_EIGHTHS_PER_BAR,
   WORLD2_HARMONY,
   WORLD2_LOOP_SECONDS,
   WORLD2_MELODY,
   world2ScoreVoices,
 } from './score.ts'
-import { peak, rms } from './synth.ts'
+import { peak, rms, type Voice } from './synth.ts'
 
 // A low rate keeps the two-pass render quick; the fold is exact at any rate where a pass is a whole
 // number of samples.
@@ -258,13 +263,70 @@ describe('world 2 music', () => {
     expect(MUSIC_TRACKS).toContain('world-2')
     const all = [...LEVEL_CATALOGUE, ...TEST_ROOMS]
     // The set piece and World 2's boss are drawn without the kit and keep the loop they play today.
-    for (const it of all) expect(it.music === 'world-2', it.id).toBe(it.artKit?.name === 'brasswater-harbour')
+    // 2-2's room plays the same tune slower, under its own name.
+    for (const it of all) expect(it.music === 'world-2', it.id).toBe(it.artKit?.name === 'brasswater-harbour' && it.id !== 'test-2-2')
     // Named one by one, so that no level or room can end up on a boss's or the ending's track either.
     const byKit: Readonly<Record<string, string>> = { 'brasswater-harbour': 'world-2', 'prism-hollow': 'world-3' }
     for (const it of all) {
-      expect(musicTrackFor(it.id, it.music), it.id).toBe(it.id === '1-B' ? 'boss' : (byKit[it.artKit?.name ?? ''] ?? 'world-1'))
+      const own = it.id === 'test-2-2' ? 'heavy-lifting' : (byKit[it.artKit?.name ?? ''] ?? 'world-1')
+      expect(musicTrackFor(it.id, it.music), it.id).toBe(it.id === '1-B' ? 'boss' : own)
     }
     expect(all.filter((it) => it.music === 'world-2').map((it) => it.id)).toContain('test-harbour')
     expect(musicTrackFor('test-harbour', findTestRoom('test-harbour')?.music)).toBe('world-2')
+  })
+})
+
+describe('level 2-2’s music', () => {
+  const music = renderHeavyLiftingMusic(RATE)
+  const loop = Math.round(HEAVY_LIFTING_LOOP_SECONDS * RATE)
+
+  /** The accordion's tune: each note's half step, start and length, the last two in eighths. */
+  const tune = (voices: readonly Voice[], loopSeconds: number): string[] => {
+    const eighth = loopSeconds / (WORLD2_BARS * WORLD2_EIGHTHS_PER_BAR)
+    return voices
+      .filter((v) => v.lowpass === 1800 && v.vibratoDelay === 0.25)
+      .map((v) => `${Math.round(69 + 12 * Math.log2(v.freq / 440))}@${(v.at / eighth).toFixed(2)}/${(v.dur / eighth).toFixed(2)}`)
+  }
+
+  it('has world 2’s tune, note for note, at 82 beats a minute', () => {
+    expect(HEAVY_LIFTING_BPM).toBe(82)
+    expect(HEAVY_LIFTING_BPM).toBeLessThan(WORLD2_BPM)
+    expect(music).toHaveLength(Math.round(((WORLD2_BARS * 2 * 60) / 82) * RATE))
+    const today = tune(world2ScoreVoices(), WORLD2_LOOP_SECONDS)
+    expect(today.length).toBeGreaterThan(90)
+    const slow = world2ScoreVoices(HEAVY_LIFTING_BPM)
+    expect(tune(slow, HEAVY_LIFTING_LOOP_SECONDS)).toEqual(today)
+    // Known positive: one note two half steps off is noticed.
+    const first = slow.findIndex((v) => v.vibratoDelay === 0.25)
+    const wrong = slow.map((v, i) => (i === first ? { ...v, freq: v.freq * 2 ** (2 / 12) } : v))
+    expect(tune(wrong, HEAVY_LIFTING_LOOP_SECONDS)).not.toEqual(today)
+  })
+
+  it('wraps seamlessly, and the check catches a hard cut', () => {
+    const passes = (n: number) => renderLoopPasses(world2ScoreVoices(HEAVY_LIFTING_BPM), HEAVY_LIFTING_LOOP_SECONDS, RATE, n)
+    const second = passes(2).subarray(loop, loop * 2)
+    // 1.615 is the track's fixed level; `raw` is a pass that lost its tail.
+    const raw = passes(1).subarray(0, loop)
+    const worst = (played: (i: number) => number): number => {
+      let max = 0
+      for (let i = 0; i < loop; i++) max = Math.max(max, Math.abs(played(i) - roundOff(second[i] * 1.615)))
+      return max
+    }
+    expect(worst((i) => music[i])).toBeLessThanOrEqual(1e-6)
+    expect(worst((i) => roundOff(raw[i] * 1.615))).toBeGreaterThan(0.002)
+  })
+
+  it('does not clip and is about as loud as world 2’s track', () => {
+    expect(peak(music)).toBeLessThanOrEqual(MUSIC_PEAK)
+    const ratio = rms(music) / rms(renderWorld2Music(RATE))
+    expect(ratio).toBeGreaterThan(0.85)
+    expect(ratio).toBeLessThan(1.15)
+  })
+
+  it('is played by 2-2’s room, and by no other level or room', () => {
+    expect(MUSIC_TRACKS).toContain('heavy-lifting')
+    const asking = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((it) => musicTrackFor(it.id, it.music) === 'heavy-lifting')
+    expect(asking.map((it) => it.id)).toEqual(['test-2-2'])
+    expect(musicTrackFor('test-2-1', findTestRoom('test-2-1')?.music)).toBe('world-2')
   })
 })
