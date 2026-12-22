@@ -105,6 +105,7 @@ export interface LevelSpec {
   /**
    * The level's own scripted clear on the map without enemies and items. It answers "can the level be
    * finished" by replay when the search runs into its cap, as it does on a level that turns round (1-2).
+   * In a level with a momentum Echo check M reads its margins too, so it places only the Echoes the level asks for.
    */
   readonly route?: () => readonly SimInput[]
   /** The level's tile rows, so the checker needs nothing but the spec. */

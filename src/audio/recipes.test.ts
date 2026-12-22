@@ -7,15 +7,15 @@ const rendered = new Map(RECIPE_IDS.map((id) => [id, renderSound(RECIPES[id], EF
 const prints = new Map(RECIPE_IDS.map((id) => [id, fingerprint(rendered.get(id)!, EFFECT_SAMPLE_RATE)]))
 
 describe('effect recipes, measured from their rendered samples', () => {
-  it('covers the 17 events of 1-1, the nine world-1 entity events, the three Baron sounds, the two of world 3, the two harbour enemy sounds, the sound of a guarded way and spin, coin and switch', () => {
+  it('covers the 17 events of 1-1, the nine world-1 entity events, the three Baron sounds, the two of world 3, the four harbour sounds, the sound of a guarded way and spin, coin and switch', () => {
     expect(GAME_EVENTS).toHaveLength(17)
     expect(WORLD1_EVENTS).toHaveLength(9)
     expect(BARON_EVENTS).toHaveLength(3)
     expect(WORLD3_EVENTS).toHaveLength(2)
-    expect(HARBOUR_EVENTS).toHaveLength(2)
+    expect(HARBOUR_EVENTS).toHaveLength(4)
     expect(WAY_EVENTS).toHaveLength(1)
     expect([...LATER_RECIPES]).toEqual(['spin', 'coin', 'switch'])
-    expect(RECIPE_IDS).toHaveLength(36)
+    expect(RECIPE_IDS).toHaveLength(38)
     for (const id of RECIPE_IDS) expect(RECIPES[id].length, id).toBeGreaterThan(0)
   })
 
@@ -57,7 +57,7 @@ describe('effect recipes, measured from their rendered samples', () => {
 
   it('maps every event to a distinct recipe (the Echo switch reuses `switch`)', () => {
     const targets = [...GAME_EVENTS, ...WORLD1_EVENTS, ...WORLD3_EVENTS, ...HARBOUR_EVENTS, ...WAY_EVENTS].map((e) => EVENT_RECIPE[e])
-    expect(new Set(targets).size).toBe(31)
+    expect(new Set(targets).size).toBe(33)
     for (const later of LATER_RECIPES) {
       if (later === 'switch') expect(targets).toContain('switch')
       else expect(targets).not.toContain(later)

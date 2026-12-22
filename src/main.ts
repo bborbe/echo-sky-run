@@ -6,6 +6,7 @@ import { createImperfectDriver } from './toolkit/imperfect.ts'
 import { IMPERFECT_DEFAULT_LEVEL, imperfectPlacementsFor, imperfectPlays, imperfectRefusal } from './levels/imperfect-levels.ts'
 import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.ts'
 import { SoundWatcher } from './audio/events.ts'
+import { HarbourWatch } from './game/harbour-watch.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { musicTrackFor } from './audio/score.ts'
 import { nudgeVolume, type Volumes } from './audio/settings.ts'
@@ -581,6 +582,12 @@ const fixtureSprites: readonly FixtureSprite[] = fixtureMode
     : world1FixtureSprites()
   : []
 
+/** The harbour's buoys and shallows for this run, or null on a level that is not in the harbour. */
+function newHarbourWatch(): HarbourWatch | null {
+  const kit = artKitFor(currentLevel)
+  return kit?.name === 'brasswater-harbour' ? new HarbourWatch(kit, sim) : null
+}
+
 function newSim(): SimState {
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
   const kit = artKitFor(currentLevel)
@@ -658,6 +665,11 @@ function advance(input: SimInput): void {
   sounds.before(sim, input)
   stepSim(sim, input)
   for (const sound of sounds.after(sim, input)) audio.play(sound)
+  if (sim.frames !== framesBefore) {
+    harbour?.step(sim)
+    if (harbour !== null && harbour.rang !== null) audio.play('buoy', harbour.rang)
+    if (harbour?.splashed === true) audio.play('splash')
+  }
   // A landed Baron hit: its clang, and the juice the facts below carry.
   const baronHit = sim.boss !== null && baronHitThisStep(bossHitsBefore, sim.boss.status().hitsLanded)
   if (baronHit) audio.play('baron-hit')
@@ -734,6 +746,7 @@ function advance(input: SimInput): void {
     poseFrame: animator.frame,
     facing: animator.facing,
     superForm: sim.power === 'super',
+    wading: harbour?.wading === true,
   }
   juice.observe(facts)
   for (const well of sim.wells) if (well.sinceF === 0 && well.spec.light !== undefined) juice.rumble()
@@ -760,6 +773,7 @@ stepper.setSpeed(settings.speed)
 const previewRunner = createPreviewRunner(autopilotPlanFor, simRulesFor, (levelId) => levelRouteFor(levelId)?.driver())
 const previewStepper = new FixedStepper()
 let sim: SimState = newSim()
+let harbour: HarbourWatch | null = newHarbourWatch()
 let prevX = sim.player.x
 let prevY = sim.player.y
 /** The boundaries this level's run is split at, and the cumulative time it reached each one. */
@@ -807,6 +821,7 @@ function isGameKey(code: string): boolean {
 function resetGame(): void {
   map = parseLevel(rowsFor(currentLevel) ?? [])
   sim = newSim()
+  harbour = newHarbourWatch()
   // `held` survives a reset on purpose, so a still-held Echo key must not keep a hold start measured
   // against the old sim's clock: `sim.frames` restarts at 0 and the count would go negative, which
   // silently suppresses the warp for as long as the old frame count.
@@ -1567,6 +1582,8 @@ function frame(now: number): void {
     facing: animator.facing,
     juice,
     echoKey: controls.isPad() ? padButtonName('echo') : keyName(settings.bindings.echo[0]),
+    runKey: controls.isPad() ? padButtonName('run') : keyName(settings.bindings.run[0]),
+    buoysRungAt: harbour?.rungAt,
     fixture: fixtureSprites,
     bossSprites: sim.boss?.status().sprites ?? [],
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the

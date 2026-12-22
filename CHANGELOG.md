@@ -8,6 +8,14 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: level 2-1, Running the Pier, World 2's first level: an Echo left at a run keeps moving and carries Pip over the water. He tries it over an empty dry dock, then over open water, and at the end he sprints off the pier and rides past six ringing buoys onto a ship. The run key picks the Echo's speed, and a painted board at the start shows both. Flags stand before the first water, before the beetle yard and before the last ride, and the yard's flag makes him Super. It has three Relic Coins, two mushrooms, a medal table and its own golden replay.
+
+- feat: the harbour art kit gains bell buoys that ring one note higher each time Pip or his Echo passes, light up and rock; shallows he wades through with a splash; an empty dry dock; a ship's side with deck, mast and wheelhouse; and a board that shows the run key and the Echo key in use, on keyboard and gamepad.
+
+- fix: the harbour art kit draws a dock under a `?` block with its boards, and no longer leaves see-through corners between two crates or between a crate and the dock.
+
 ## v0.34.0
 
 - feat: when a wall refuses the Echo, a short red sign shows where the wall is in the way. A press on the ground or with the charge spent looks as before.

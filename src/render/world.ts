@@ -8,7 +8,7 @@
 
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
-import type { ArtKit, ChainRun, EchoSpot, GateGuide, MeadowKit, PrismKit, Stamp, WaterWheel } from '../levels/art-kit.ts'
+import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, Stamp, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
@@ -33,7 +33,7 @@ import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type Switc
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
-import { PLAYER_W, SMALL_W, TILE } from '../physics/constants.ts'
+import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
 import {
   CHECKPOINT,
@@ -85,7 +85,7 @@ import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
-import { FLAG_FRAMES, FLAG_W, SLING_H, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, isHarbour } from './art/harbour.ts'
+import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, isHarbour } from './art/harbour.ts'
 import type { KitGrid } from './art/kit-grid.ts'
 import { BELL_H, BELL_W, bellInk, stampLook } from './art/mill.ts'
 import {
@@ -256,6 +256,10 @@ export interface WorldState {
   readonly juice: Juice
   /** What the button that leaves an Echo is called on the input in hand; the Echo board shows it. */
   readonly echoKey?: string
+  /** The same for the run key; the harbour's ride board shows it beside the Echo's. */
+  readonly runKey?: string
+  /** The frame each of the level's bell buoys last rang on, -1 for a silent one. Absent: none has rung. */
+  readonly buoysRungAt?: readonly number[]
   /**
    * Test-only: extra catalogue sprites drawn at fixed spots. The `?fixture=world1-new` scene fills it
    * with one of every new world-1 sprite, so the screenshot review and readability check can measure
@@ -799,6 +803,7 @@ const BOARD_POST = 9
 /** The pictures on the Echo board, painted from Pip's and the Echo's own sprites. */
 export interface BoardArt {
   readonly leap: HTMLCanvasElement
+  readonly ride: HTMLCanvasElement
   readonly ghost: HTMLCanvasElement
   readonly platform: HTMLCanvasElement
   readonly glyph: (ch: string) => HTMLCanvasElement
@@ -891,6 +896,84 @@ function drawEchoBoard(
   for (let i = 0; i < 3; i++) rect(P.arrow, x + 35 + i, y + 22 + i, 1, 6 - i * 2)
 }
 
+/** The run key's name when the shell gives none: the default binding. */
+const DEFAULT_RUN_KEY = 'SHIFT'
+/** The ride board: one lane per rider, each as long as this, and the frames of one showing. */
+const LANE_W = 66
+const LANE_H = 28
+const LANE_F = 200
+/** Where the slow rider gets to while the fast one crosses the whole lane: the Echo's two speeds. */
+const SLOW_SHARE = WALK_MAX / SPRINT_MAX
+
+/** Where a rider stands on his lane, 0 to 1, on `frame` of a showing; `share` is how far he ever gets. */
+export function laneAt(frame: number, share: number): number {
+  const t = ((frame % LANE_F) - 40) / 80
+  return Math.max(0, Math.min(1, t)) * share
+}
+
+/**
+ * The ride board: two riders start from the same mark, the keys that sent each one off before him. Left with
+ * the Echo's key alone, the Echo drifts and gets a part of the way; with the run key held too, it flies.
+ */
+function drawRideBoard(
+  ctx: CanvasRenderingContext2D,
+  cell: PropCell,
+  art: BoardArt,
+  echoKey: string,
+  runKey: string,
+  frame: number | null,
+  P: BoardPaint,
+): void {
+  const rect = (colour: string, x: number, y: number, w: number, h: number): void => {
+    ctx.fillStyle = colour
+    ctx.fillRect(x, y, w, h)
+  }
+  const keyW = (name: string): number => Math.max(17, textWidth(name) + 8)
+  const keysW = keyW(runKey) + 3 + keyW(echoKey)
+  const w = 6 + keysW + 6 + LANE_W + 5
+  const h = 2 * LANE_H + 7
+  const x = Math.round(cell.x + TILE / 2 - w / 2)
+  const y = cell.floor - BOARD_POST - h
+  for (const px of [x + 12, x + w - 16]) {
+    rect(P.post, px, y - 3, 4, h + BOARD_POST + 3)
+    rect(P.postLit, px, y - 3, 1, h + BOARD_POST + 3)
+  }
+  rect(P.post, x, y, w, h)
+  rect(P.postLit, x, y, w, 1)
+  rect(P.face, x + 3, y + 3, w - 6, h - 6)
+  rect(P.seam, x + 3, y + 3 + LANE_H, w - 6, 1)
+  for (const [nx, ny] of [[4, 4], [w - 6, 4], [4, h - 6], [w - 6, h - 6]] as const) rect(P.post, x + nx, y + ny, 2, 2)
+
+  const keycap = (name: string, kx: number, floor: number, down: boolean): void => {
+    const cap = keyW(name)
+    const ky = floor - 17 + (down ? 2 : 0)
+    rect('#4A5878', kx, ky, cap, floor - ky)
+    rect('#FFFFFF', kx + 1, ky + 1, cap - 2, 12)
+    rect(P.keySide, kx + 1, ky + 13, cap - 2, floor - ky - 14)
+    let gx = kx + Math.floor((cap - textWidth(name)) / 2)
+    for (const ch of name) {
+      ctx.drawImage(art.glyph(ch), gx, ky + 4)
+      gx += GLYPH_W + GLYPH_GAP
+    }
+  }
+  // The Echo's key goes down as the riders leave; the run key is down before it and stays down.
+  const t = frame === null ? null : frame % LANE_F
+  const lane = x + 6 + keysW + 6
+  const track = LANE_W - art.platform.width
+  for (const [i, share] of [SLOW_SHARE, 1].entries()) {
+    const floor = y + 3 + (i + 1) * LANE_H - 3
+    if (i === 1) keycap(runKey, x + 6, floor, t === null || (t >= 18 && t < 130))
+    keycap(echoKey, x + 6 + keyW(runKey) + 3, floor, t !== null && t >= 32 && t < 50)
+    const at = Math.round((frame === null ? share : laneAt(frame, share)) * track)
+    rect(P.seam, lane, floor - 1, LANE_W, 1)
+    // How far he has come, as a trail behind his Echo.
+    rect(P.arrow, lane, floor - 1, at + 2, 1)
+    if (i === 1) for (const [dy, len] of [[-13, 9], [-9, 14], [-5, 9]] as const) rect(P.arrow, lane + Math.max(0, at - len - 1), floor + dy, Math.min(len, at), 1)
+    ctx.drawImage(art.platform, lane + at, floor - 6)
+    ctx.drawImage(art.ride, lane + at + Math.round((art.platform.width - art.ride.width) / 2), floor - 5 - art.ride.height)
+  }
+}
+
 /** A Chaser-Bot's eyes and its sign: red for Pip, the Echo's blue for an Echo. */
 const BOT_ANGER = '#FF4A3D'
 const ECHO_BLUE = '#46C8F5'
@@ -904,6 +987,11 @@ interface RuseArt {
   readonly pip: HTMLCanvasElement
 }
 const RUSE_W = 116
+/** How long a rung buoy rocks and sends rings out, and how far they go. */
+const BUOY_RING_F = 54
+const BUOY_RING_R = 34
+/** How deep the shallows are over their sand. */
+const LOW_WATER_PX = 6
 const RUSE_H = 48
 
 /**
@@ -1259,6 +1347,8 @@ export class WorldPainter {
   /** The prism kit's lights, each with its painted glow. Baked on first use. */
   private lights: readonly { readonly light: PrismLight; readonly glow: HTMLCanvasElement }[] | null = null
   private board: BoardArt | null = null
+  /** The harbour's bell buoy, its lamp dark. Baked on first use. */
+  private buoy: HTMLCanvasElement | null = null
   /** All that is ever painted of the kit's guarded way, measured on first use. */
   private wayBox: WayBounds | null = null
   /** Each piece of moving cargo with its sling, baked on first use. */
@@ -1340,6 +1430,7 @@ export class WorldPainter {
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     this.drawLevel(ctx, state.map)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
+    if (isHarbour(this.kit)) this.drawBuoys(ctx, viewW, camX, this.kit, state)
     if (this.kit !== undefined) this.drawMovers(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
     if (meadow !== undefined) {
       this.drawWater(ctx, meadow, juice.reducedMotion ? 0 : state.frames)
@@ -1381,6 +1472,7 @@ export class WorldPainter {
       }
     }
     this.drawParticles(ctx, juice)
+    if (isHarbour(this.kit)) this.drawLowWater(ctx, viewW, camX, this.kit, kitFrames)
     this.drawWarpHint(ctx, px, py, state, viewW, camX, camY)
     this.drawWallSign(ctx, juice)
     // Last, so the cue reads over Pip, the effects and the particles rather than behind them.
@@ -1670,6 +1762,82 @@ export class WorldPainter {
       this.pinwheels ??= Array.from({ length: PINWHEEL_FRAMES * 4 }, (_, i) => paintKitMask(pinwheelMask(i), pinwheelColour))
       const pace = 5 + (Math.floor(d.col) % 3)
       ctx.drawImage(this.pinwheels[Math.floor(frames / pace) % this.pinwheels.length], hub.x - half, hub.y - half)
+    }
+  }
+
+  /**
+   * The bell buoys, riding the swell. One that has rung keeps its lamp lit, so the row shows how far the ride
+   * has come; while its bell sounds it rocks, and rings go out from it.
+   */
+  private drawBuoys(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: HarbourKit, state: WorldState): void {
+    if (kit.buoys === undefined) return
+    const still = state.juice.reducedMotion
+    const frames = still ? 0 : state.frames
+    this.buoy ??= paintKitMask(buoyMask(), buoyColour)
+    for (const [i, col] of kit.buoys.cols.entries()) {
+      const cx = (col + 0.5) * TILE
+      if (cx + BUOY_RING_R < camX || cx - BUOY_RING_R > camX + viewW) continue
+      const rungAt = state.buoysRungAt?.[i] ?? -1
+      const age = rungAt < 0 ? Infinity : state.frames - rungAt
+      const water = kit.buoys.waterY + Math.round(1.5 * Math.sin(frames / 34 + col))
+      const rock = 0.05 * Math.sin(frames / 27 + col * 2) + (age < BUOY_RING_F && !still ? 0.3 * Math.sin(age / 4) * Math.exp(-age / 22) : 0)
+      ctx.save()
+      ctx.translate(cx, water + 2)
+      if (!still) ctx.rotate(rock)
+      ctx.drawImage(this.buoy, -(BUOY_W - 1) / 2, -BUOY_H)
+      if (rungAt >= 0) {
+        ctx.fillStyle = HARBOUR_PAINT.flagWhite
+        ctx.fillRect(BUOY_LAMP.x - (BUOY_W - 1) / 2, BUOY_LAMP.y - BUOY_H, BUOY_LAMP.w, BUOY_LAMP.h)
+        ctx.globalAlpha = 0.3
+        ctx.fillStyle = HARBOUR_PAINT.giltLit
+        ctx.beginPath()
+        ctx.arc(0.5, 4 - BUOY_H, 9, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.restore()
+      // The water it sits in, over the drum's foot.
+      ctx.fillStyle = HARBOUR_PAINT.foam
+      ctx.fillRect(Math.round(cx) - 13, water, 26, 1)
+      ctx.fillStyle = HARBOUR_PAINT.waterLit
+      ctx.fillRect(Math.round(cx) - 10, water + 1, 20, 1)
+      if (age >= BUOY_RING_F || still) continue
+      ctx.strokeStyle = HARBOUR_PAINT.giltLit
+      ctx.lineWidth = 2
+      for (const lead of [0, 9]) {
+        const at = age - lead
+        if (at < 0) continue
+        ctx.globalAlpha = Math.max(0, 0.9 * (1 - at / BUOY_RING_F))
+        ctx.beginPath()
+        ctx.arc(cx, water - 18, 8 + (at / BUOY_RING_F) * (BUOY_RING_R - 8), 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      ctx.globalAlpha = 1
+    }
+  }
+
+  /** The low water over the sand, in front of whoever wades in it: he stands in it, not on it. */
+  private drawLowWater(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: HarbourKit, frames: number): void {
+    for (const s of kit.shallows ?? []) {
+      const left = Math.max(s.fromCol * TILE, Math.floor(camX))
+      const right = Math.min((s.toCol + 1) * TILE, Math.ceil(camX + viewW))
+      if (right <= left) continue
+      const top = s.row * TILE - LOW_WATER_PX
+      ctx.globalAlpha = 0.55
+      ctx.fillStyle = HARBOUR_PAINT.water
+      ctx.fillRect(left, top + 1, right - left, LOW_WATER_PX + 1)
+      ctx.globalAlpha = 0.9
+      ctx.fillStyle = HARBOUR_PAINT.waterLit
+      ctx.fillRect(left, top, right - left, 1)
+      // Little crests that run in over the sand.
+      ctx.fillStyle = HARBOUR_PAINT.foam
+      const first = Math.floor((left - frames / 3) / 38) - 1
+      for (let i = first; i * 38 + frames / 3 < right; i++) {
+        const x = Math.round(i * 38 + frames / 3)
+        const from = Math.max(left, x)
+        const to = Math.min(right, x + 13 + (Math.abs(i * 7) % 9))
+        if (to > from) ctx.fillRect(from, top - (i % 2 === 0 ? 0 : 1), to - from, 1)
+      }
+      ctx.globalAlpha = 1
     }
   }
 
@@ -2211,9 +2379,15 @@ export class WorldPainter {
   private drawBoard(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, kit: ArtKit): void {
     this.board ??= {
       leap: this.frame('pip-small-jump', 0, 1),
+      ride: this.frame('pip-small-idle', 0, 1),
       ghost: this.ghost('jump', 0, 1, false, false),
       platform: this.frame('echo-platform', 0, 1),
       glyph: (ch) => this.glyph(ch, 'outline'),
+    }
+    if (kit.name === 'brasswater-harbour' && kit.board === 'ride') {
+      const frame = state.juice.reducedMotion ? null : state.frames
+      drawRideBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, state.runKey ?? DEFAULT_RUN_KEY, frame, BOARD_PAINTS[kit.name])
+      return
     }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
     drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
@@ -2767,6 +2941,10 @@ export class WorldPainter {
       const t = p.age / p.life
       if (p.kind === 'dust') {
         ctx.drawImage(this.frame('dust', Math.floor(t * 4), 1), Math.round(p.x), Math.round(p.y))
+      } else if (p.kind === 'drop') {
+        ctx.fillStyle = t < 0.5 ? HARBOUR_PAINT.foam : HARBOUR_PAINT.waterLit
+        const size = t < 0.7 ? 3 : 2
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), size, size)
       } else {
         ctx.drawImage(this.frame('echo-spark', Math.floor(t * 3), 1), Math.round(p.x) - 1, Math.round(p.y) - 1)
       }
