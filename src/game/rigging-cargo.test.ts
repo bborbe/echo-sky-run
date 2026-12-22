@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { profileRules } from '../levels/level-rules.ts'
 import { JOINED_NETS, LEVEL_META, LEVEL_ROWS } from '../levels/test/test-harbour-joined.level.ts'
 import { overlapsSolid } from '../physics/collision.ts'
-import { ACCEL, CLIMB_SPEED, JUMP_OFF_VX, PLAYER_W, TILE, WALK_MAX } from '../physics/constants.ts'
+import { ACCEL, CLIMB_SPEED, JUMP_OFF_VX, PLAYER_W, RUN_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel, SAW_BLADE, WATER, WIND_RIGHT } from '../physics/tilemap.ts'
 import { mulberry32 } from '../toolkit/fuzz.ts'
 import { cloneSim, stateKey } from '../toolkit/reachability.ts'
+import { DEFAULT_BINDINGS } from '../ui/bindings.ts'
+import { pressKey, readLevelInput, releaseKey, type KeyEdge } from '../ui/level-input.ts'
 import type { CargoSpec } from './cargo.ts'
 import { SAW_CUT_F, WATER_PIP_FLOAT_PX_F, WIND_PIP_PX_F } from './forces.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
@@ -17,8 +19,33 @@ import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
 const IDLE: SimInput = { ...NO_INPUT, echoPressed: false }
 const [FIRST, SECOND, LIFT] = [0, 1, 2]
 
+/** The key a player holds for each part of an input. ArrowUp is up and jump at once; the pad has them apart. */
+const KEYS = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', jump: 'Space', sprint: 'ShiftLeft' } as const
+
+interface Keyboard { readonly held: Set<string>; readonly edge: KeyEdge }
+/** The sims played over the raw keyboard path; every other one gets its input as written. */
+const KEYBOARDS = new WeakMap<SimState, Keyboard>()
+
+function onKeyboard(sim: SimState): SimState {
+  KEYBOARDS.set(sim, { held: new Set(), edge: { jump: false, echo: false } })
+  return sim
+}
+
 function step(sim: SimState, input: Partial<SimInput> = {}): void {
-  stepSim(sim, { ...IDLE, ...input })
+  const board = KEYBOARDS.get(sim)
+  if (board === undefined) {
+    stepSim(sim, { ...IDLE, ...input })
+    return
+  }
+  const { held, edge } = board
+  for (const [part, code] of Object.entries(KEYS)) {
+    const wanted = input[part as keyof typeof KEYS] === true
+    if (wanted && !held.has(code)) pressKey(held, edge, DEFAULT_BINDINGS, code)
+    else if (!wanted) releaseKey(held, code)
+  }
+  if (input.echoPressed === true) edge.echo = true
+  stepSim(sim, readLevelInput(held, DEFAULT_BINDINGS, edge, sim.player.climb))
+  Object.assign(edge, { jump: false, echo: false, jumpShared: false })
 }
 
 function until(sim: SimState, done: () => boolean, input: () => Partial<SimInput> = () => ({}), limit = 1200): void {
@@ -174,6 +201,84 @@ describe('the last rung over a moving deck', () => {
         expect(Math.abs(sim.player.vx)).toBeLessThanOrEqual(4 * ACCEL)
       }
     }
+  })
+})
+
+describe('leaving a net with the real keys, ArrowUp being up and jump at once', () => {
+  /** Step on for a while with the same keys: the highest his feet get above where they are now. */
+  function rise(sim: SimState, input: Partial<SimInput>, frames = 12): number {
+    const from = feet(sim)
+    let top = from
+    for (let f = 0; f < frames; f++) {
+      step(sim, input)
+      top = Math.min(top, feet(sim))
+    }
+    return from - top
+  }
+
+  it('stepping onto the lift at the top of its way with ArrowUp still held does not jump', () => {
+    const sim = onKeyboard(room({ col: 40, feetRow: 9 }))
+    const c = sim.cargo.cargo[LIFT]
+    step(sim)
+    until(sim, () => feet(sim) === 7 * TILE && c.y === 7 * TILE && c.y === c.prevY, () => ({ up: true }))
+    expect(sim.player.climb).toBe(true)
+    until(sim, () => sim.cargoRiding === LIFT, () => ({ up: true, right: true }), 20)
+    expect(rise(sim, { up: true, right: true })).toBe(0)
+  })
+
+  it('stepping onto an Echo’s top beside a net with ArrowUp still held does not jump', () => {
+    const sim = onKeyboard(netWith([shuttle(4, 11, 20)], [], [6, 11]))
+    sim.field.echoes.push({ x: (NET_COL + 1) * TILE, y: 6 * TILE, w: 32, h: 4, life: 240, maxLife: 240, vx: 0 })
+    sim.player.x = NET_COL * TILE + 2
+    sim.player.y = 8 * TILE - sim.player.h
+    step(sim, { up: true })
+    until(sim, () => feet(sim) === 6 * TILE, () => ({ up: true }), 40)
+    until(sim, () => sim.player.grounded, () => ({ up: true, right: true }), 20)
+    expect(sim.player.onPlatform).toBe(true)
+    expect(rise(sim, { up: true, right: true })).toBe(0)
+    // The rule for an Echo he jumps onto stays: jump still held on landing jumps again.
+    until(sim, () => sim.player.vx === 0 && sim.player.grounded)
+    step(sim, { jump: true })
+    let landed = false
+    for (let f = 0; f < 90 && !landed; f++) {
+      step(sim, { jump: true })
+      landed = sim.player.grounded
+    }
+    expect(landed && sim.player.onPlatform).toBe(true)
+    expect(rise(sim, { jump: true })).toBeGreaterThan(8)
+  })
+
+  it('dropping with down and Space onto the deck under the net does not bounce him off it', () => {
+    const sim = netWith([shuttle(12, 9, 4)])
+    hang(sim, 7 * TILE)
+    onKeyboard(sim)
+    until(sim, () => sim.cargo.cargo[0].x < sim.player.x - 8 && sim.cargo.cargo[0].x + 80 > sim.player.x + 24)
+    until(sim, () => sim.cargoRiding === 0, () => ({ down: true, jump: true }), 40)
+    expect(rise(sim, { down: true, jump: true })).toBe(0)
+  })
+})
+
+describe('a jump off a net that lands on a moving deck near its peak', () => {
+  it('keeps his speed over the ground, in front of the net as anywhere else', () => {
+    let early = 0
+    for (const tiles of [12, -12]) {
+      for (let y = 6 * TILE; y < 11 * TILE; y++) {
+        const sim = netWith([shuttle(tiles, 5, tiles > 0 ? 4 : 12)], [], [2, 11])
+        const c = sim.cargo.cargo[0]
+        hang(sim, y)
+        until(sim, () => c.x !== c.prevX && c.x < sim.player.x - 24 && c.x + c.w > sim.player.x + 36)
+        step(sim, { jump: true, jumpPressed: true })
+        for (let f = 0; f < 60 && !sim.player.grounded; f++) {
+          const [vx, vy, lock] = [sim.player.vx, sim.player.vy, sim.player.climbLock]
+          const right = vy > -1.5
+          step(sim, { jump: true, right })
+          if (sim.cargoRiding !== 0) continue
+          if (lock && vy >= 0 && vy <= CLIMB_SPEED) early++
+          expect(sim.player.vx + c.x - c.prevX, `from y ${y}, deck ${tiles}`).toBeCloseTo(Math.min(vx + (right ? ACCEL : 0), RUN_MAX))
+        }
+      }
+    }
+    expect(early).toBeGreaterThan(3)
   })
 })
 
@@ -342,7 +447,12 @@ describe('forces and hits on a net beside cargo', () => {
     Object.assign(gull, { x: sim.player.x - 40, y: sim.player.y - 40, dx: 2, dy: 2, dive: 60 })
     until(sim, () => sim.invuln > 0, undefined, 30)
     expect([sim.player.climb, sim.player.climbLock, sim.cargoRiding, sim.power]).toEqual([false, true, -1, 'small'])
-    until(sim, () => sim.cargoRiding === 0 || feet(sim) >= 12 * TILE)
+    // The key he climbed with is still down when the lift catches him: it does not make him jump.
+    until(sim, () => sim.cargoRiding === 0, () => ({ up: true, jump: true }))
+    const top = feet(sim)
+    for (let f = 0; f < 12; f++) step(sim, { jump: true })
+    expect(top - feet(sim)).toBeLessThanOrEqual(12)
+    expect(sim.cargoRiding).toBe(0)
     expect(sim.deaths).toBe(0)
     expect(inWall(sim)).toBe(false)
   })
@@ -362,14 +472,15 @@ describe('the solver’s state key with nets and cargo', () => {
   })
 
   it('tells apart holding on, the lock after letting go, and where the lift is', () => {
-    const at = (climb: boolean, climbLock: boolean, frames: number): string => {
+    const at = (climb: boolean, climbLock: boolean, frames: number, letGo = false): string => {
       const sim = place([lift()], true)
       sim.player.climb = climb
       sim.player.climbLock = climbLock
+      sim.player.letGo = letGo
       sim.frames += frames
       return stateKey(sim)
     }
-    expect(new Set([at(false, false, 0), at(true, false, 0), at(false, true, 0), at(true, false, 7)]).size).toBe(4)
+    expect(new Set([at(false, false, 0), at(true, false, 0), at(false, true, 0), at(false, true, 0, true), at(true, false, 7)]).size).toBe(5)
   })
 })
 
@@ -380,7 +491,7 @@ describe('the room `test-harbour-joined`', () => {
     // 1. Onto the container, and off it by the net.
     until(sim, () => first.x === first.prevX && first.x === 8 * TILE)
     until(sim, () => sim.cargoRiding === FIRST && sim.player.x > first.x + 20, () => ({ right: true }))
-    until(sim, () => sim.player.climb, () => ({ up: true }))
+    until(sim, () => sim.player.climb, () => ({ up: sim.player.x + PLAYER_W > 14 * TILE + 2 }))
     seen('deck to net')
     until(sim, () => feet(sim) <= JOINED_NETS.up[1] * TILE, () => ({ up: true }))
     // 2. Over the quay, down the second net and onto the next container.
@@ -409,15 +520,15 @@ describe('the room `test-harbour-joined`', () => {
     until(sim, () => sim.player.vy >= 0, () => ({ right: true, jump: true }))
     step(sim, { right: true, echoPressed: true })
     until(sim, () => sim.player.onPlatform)
-    until(sim, () => sim.player.climb, () => ({ up: true }))
+    until(sim, () => sim.player.climb, () => ({ up: sim.player.x + PLAYER_W > 57 * TILE + 2 }))
     seen('Echo to net')
     until(sim, () => feet(sim) < 5 * TILE, () => ({ up: true }))
     step(sim, { right: true, jump: true, jumpPressed: true })
     until(sim, () => sim.goalReached, () => ({ right: true, jump: true }))
   }
 
-  it('is played from the spawn to the goal through all four stations without a death', () => {
-    const sim = room()
+  it.each(['pad', 'keyboard'])('is played from the spawn to the goal through all four stations without a death (%s)', (on) => {
+    const sim = on === 'keyboard' ? onKeyboard(room()) : room()
     const stations: string[] = []
     play(sim, (station) => stations.push(station))
     expect(stations).toEqual(['deck to net', 'net to deck', 'lift beside a net', 'Echo to net'])
@@ -435,17 +546,21 @@ describe('the room `test-harbour-joined`', () => {
     for (let seed = 1; seed <= 112; seed++) {
       const random = mulberry32(seed)
       const sim = room(starts[seed % starts.length])
-      let [dir, up, down, jump, run] = [0, false, false, false, false]
+      let [dir, up, down, jump, run, wasUp] = [0, false, false, false, false, false]
       let deaths = 0
       for (let f = 0; f < FRAMES; f++) {
         if (random() < 0.05) dir = Math.floor(random() * 3) - 1
         if (random() < 0.05) up = random() < 0.6
         if (random() < 0.05) down = random() < 0.35
         if (random() < 0.03) run = !run
-        const held = jump
+        // On every other run up is ArrowUp, which is held as jump too and pressed as one off the net.
+        const arrow = seed % 2 === 1
+        const held = jump || (arrow && wasUp)
         if (random() < 0.08) jump = !jump
+        const holds = jump || (arrow && up)
+        wasUp = up
         const before = { climb: sim.player.climb, ride: sim.cargoRiding, onEcho: sim.player.onPlatform && sim.cargoRiding < 0, bottom: feet(sim) }
-        step(sim, { left: dir < 0, right: dir > 0, up, down, jump, jumpPressed: jump && !held, sprint: run, echoPressed: random() < 0.04 })
+        step(sim, { left: dir < 0, right: dir > 0, up, down, jump: holds, jumpPressed: holds && !held && (jump || !sim.player.climb), sprint: run, echoPressed: random() < 0.04 })
         if (sim.goalReached) break
         const why = `seed ${seed} frame ${f}`
         count.frames++
@@ -480,7 +595,7 @@ describe('the room `test-harbour-joined`', () => {
             let far = 0
             for (let k = 0; k < 40; k++) {
               step(probe, { ...keys, jumpPressed: keys.jumpPressed === true && k === 0 })
-              far = Math.max(far, probe.deaths > sim.deaths ? TILE : Math.abs(probe.player.x - p.x) + Math.abs(probe.player.y - p.y))
+              far = Math.max(far, probe.deaths > sim.deaths || probe.goalReached ? TILE : Math.abs(probe.player.x - p.x) + Math.abs(probe.player.y - p.y))
             }
             return far
           })

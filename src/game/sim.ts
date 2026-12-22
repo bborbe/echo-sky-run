@@ -1307,6 +1307,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.cargoRiding = -1
         sim.player.climb = false
         sim.player.climbLock = false
+        sim.player.letGo = false
       }
     }
   }
@@ -1323,7 +1324,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
   const preStepVy = sim.player.vy
   const wasGrounded = sim.player.grounded
   // Off a net's last rung he drops up to one climbing step before he lands, and that is still the step off.
-  const offNet = sim.player.climb || (sim.player.climbLock && !wasGrounded && preStepVy >= 0 && preStepVy <= CLIMB_SPEED)
+  // A jump off it is not, however slowly he falls past its peak.
+  const offNet = sim.player.climb || (sim.player.letGo && preStepVy >= 0 && preStepVy <= CLIMB_SPEED)
   // Water suspends gravity: the buoyancy below is then the whole of Pip's vertical motion. Read
   // before the step, so the frame he enters water is already floated.
   const inWater = zoneOfKind(playerBox(sim.player), sim.forceZones, 'water') !== null
@@ -1448,6 +1450,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         if (sim.player.climb) {
           sim.player.climb = false
           sim.player.climbLock = true
+          sim.player.letGo = true
         }
       }
     }

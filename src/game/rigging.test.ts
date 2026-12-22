@@ -4,7 +4,7 @@ import { CLIMB_SPEED, JUMP_OFF_VX, TILE } from '../physics/constants.ts'
 import { overlapsSolid } from '../physics/collision.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { DEFAULT_BINDINGS, rebind } from '../ui/bindings.ts'
-import { PAD, padCodes, padJumpCode, type PadSnapshot } from '../ui/gamepad.ts'
+import { PAD, PAD_DOWN, padCodes, padJumpCode, type PadSnapshot } from '../ui/gamepad.ts'
 import { pressKey, readLevelInput, releaseKey, type KeyEdge } from '../ui/level-input.ts'
 import { cloneSim, solve, stateKey } from '../toolkit/reachability.ts'
 import { proveClimbSealed } from '../toolkit/climb-seal.ts'
@@ -850,6 +850,46 @@ describe('rigging: the second review pass', () => {
     }
     expect(left.player.x).toBeGreaterThanOrEqual(5 * TILE - 1e-9)
     expect(left.player.x + 12).toBeLessThanOrEqual(6 * TILE + 1e-9)
+  })
+
+  it('keyboard: rolling from down to up keeps hold of the net; down plus Space still drops', () => {
+    const sim = grabbed(parseLevel([
+      '.........F',
+      ...Array.from({ length: 12 }, () => '.....R....'),
+      '..S..R....',
+      '##########',
+    ]))
+    const held = new Set<string>()
+    const edge: KeyEdge = { jump: false, echo: false }
+    const tick = (): void => {
+      stepSim(sim, readLevelInput(held, DEFAULT_BINDINGS, edge, sim.player.climb))
+      Object.assign(edge, { jump: false, echo: false, jumpShared: false })
+    }
+    for (const up of ['ArrowUp', 'KeyW']) {
+      press(sim, { up: true }, 30)
+      pressKey(held, edge, DEFAULT_BINDINGS, 'ArrowDown')
+      for (let i = 0; i < 4; i++) tick()
+      const y = sim.player.y
+      // Up goes down before down comes up: he waits, and climbs once down is released.
+      pressKey(held, edge, DEFAULT_BINDINGS, up)
+      for (let i = 0; i < 4; i++) tick()
+      expect([sim.player.climb, sim.player.y]).toEqual([true, y])
+      releaseKey(held, 'ArrowDown')
+      for (let i = 0; i < 4; i++) tick()
+      expect(sim.player.y).toBe(y - 4 * CLIMB_SPEED)
+      releaseKey(held, up)
+    }
+    // The pad's A with down drops him too, even bound to ArrowUp: the shell marks it as a jump of its own.
+    const padEdge: KeyEdge = { jump: false, echo: false }
+    const padHeld = new Set([PAD_DOWN])
+    pressKey(padHeld, padEdge, DEFAULT_BINDINGS, 'ArrowUp', true)
+    expect(readLevelInput(padHeld, DEFAULT_BINDINGS, padEdge, true)).toMatchObject({ down: true, jumpPressed: true })
+    pressKey(held, edge, DEFAULT_BINDINGS, 'ArrowDown')
+    pressKey(held, edge, DEFAULT_BINDINGS, 'Space')
+    tick()
+    expect(sim.player.climb).toBe(false)
+    expect(sim.player.vy).toBeGreaterThanOrEqual(0)
+    expect(sim.player.vx).toBe(0)
   })
 
   it('keyboard: down plus the shared ArrowUp still drops when jump is bound only to ArrowUp', () => {

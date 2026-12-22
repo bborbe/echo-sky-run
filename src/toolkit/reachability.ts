@@ -348,9 +348,9 @@ export function stateKey(sim: SimState, includePropPhase = true): string {
     // A saw blade cuts for half of its own cycle, read from the frame like a prop's. The part is there
     // only on a level with a blade, so every other level keeps the key it had.
     ...(includePropPhase && sim.forceZones.some((z) => z.kind === 'saw-blade') ? [sim.frames % SAW_PERIOD_F] : []),
-    // Whether Pip holds a net, and whether he must clear it before he may grab again. Only on a level
-    // with a net; anywhere else both are always false.
-    ...(hasRigging(sim.map) ? [`${p.climb ? 1 : 0}${p.climbLock ? 1 : 0}`] : []),
+    // Whether Pip holds a net, whether he must clear it before he may grab again, and whether he let go of it
+    // without a jump. Only on a level with a net; anywhere else all three are always false.
+    ...(hasRigging(sim.map) ? [`${p.climb ? 1 : 0}${p.climbLock ? 1 : 0}${p.letGo ? 1 : 0}`] : []),
   ].join('|')
 }
 

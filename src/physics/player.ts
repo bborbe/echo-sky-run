@@ -66,6 +66,12 @@ export interface PlayerState {
    * box is clear of the net or he is back on the ground, so a jump off never re-grabs mid-air.
    */
   climbLock: boolean
+  /**
+   * True from letting go of rigging without a jump — a step off, a drop, the last rung, a hit — until he
+   * stands, holds a net again or presses jump. The keys he held belonged to the climb: a jump key among
+   * them, as ArrowUp is, does not jump again where he lands.
+   */
+  letGo: boolean
 }
 
 /**
@@ -87,6 +93,7 @@ export function createPlayer(x: number, y: number, h: number = PLAYER_H): Player
     onPlatform: false,
     climb: false,
     climbLock: false,
+    letGo: false,
   }
 }
 
@@ -253,6 +260,7 @@ function stepRigging(
     // shared with up (ArrowUp) must not also fire a jump off on the same frame.
     justGrabbed = true
     s.climb = true
+    s.letGo = false
     s.vx = 0
     s.vy = 0
     s.grounded = false
@@ -268,6 +276,7 @@ function stepRigging(
     s.onPlatform = false
     s.coyote = 0
     if (down) {
+      s.letGo = true
       s.vx = 0
       s.vy = 0
       return 2
@@ -314,6 +323,7 @@ function stepRigging(
             s.x = moved.x
             s.climb = false
             s.climbLock = false
+            s.letGo = true
             return 2
           }
         }
@@ -329,6 +339,7 @@ function stepRigging(
       // fall from where he is — never move him, and only ever let go downwards.
       s.climb = false
       s.climbLock = true
+      s.letGo = true
       s.vx = 0
       s.vy = 0
       return 2
@@ -345,6 +356,7 @@ function stepRigging(
         // A one-way top or Echo inside the column caught his feet: stand on it.
         s.climb = false
         s.climbLock = false
+        s.letGo = true
         return 2
       }
     }
@@ -354,6 +366,7 @@ function stepRigging(
   if (!holdsRigging(s.x, s.y, s.h, map)) {
     s.climb = false
     s.climbLock = true
+    s.letGo = true
     return 2
   }
   s.vx = 0
@@ -389,7 +402,10 @@ export function stepPlayer(
     s.hitCeiling = false
     return s
   }
-  if (rig === 0 && input.jumpPressed) s.jumpBuffer = JUMP_BUFFER_F
+  if (rig === 0 && input.jumpPressed) {
+    s.jumpBuffer = JUMP_BUFFER_F
+    s.letGo = false
+  }
 
   // Read before the move: a fresh landing is the transition from airborne to grounded, and the
   // Echo's two landing rules below hang on it.
@@ -484,11 +500,13 @@ export function stepPlayer(
   //
   // The same landing re-arms the jump buffer while jump is still held: the press that carried him
   // onto the Echo is a single keydown edge, already spent, so without this the only way off is a
-  // release-and-press — the second half of the same report.
+  // release-and-press — the second half of the same report. A key he held on a net he let go of carried
+  // him nowhere, so it does not count.
   if (ground === 'platform') {
     if (!wasGrounded && dir === 0) s.vx = 0
-    if (!wasGrounded && input.jump) s.jumpBuffer = JUMP_BUFFER_F
+    if (!wasGrounded && input.jump && !s.letGo) s.jumpBuffer = JUMP_BUFFER_F
   }
+  if (s.grounded) s.letGo = false
 
   if (s.jumpBuffer > 0) s.jumpBuffer -= 1
 

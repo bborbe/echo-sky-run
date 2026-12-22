@@ -57,7 +57,8 @@ export function releaseKey(held: Set<string>, code: string): void {
  * net, a jump press from a key that is ALSO bound to up (ArrowUp, KeyW) must not throw him off — a
  * keyboard player releases and presses up again to keep climbing. It is suppressed as a jump press
  * there. When jump has no key of its own (every jump key is also an up key), that shared key jumps
- * off only while left or right is held, so a direction-less press still just climbs.
+ * off only while left or right is held, so a direction-less press still just climbs, and drops him with
+ * down. With a jump key of its own, rolling from down to up never drops him: only that key does.
  */
 export function readLevelInput(
   held: ReadonlySet<string>,
@@ -71,8 +72,7 @@ export function readLevelInput(
   let jumpPressed = edge.jump
   if (climbing && edge.jump && edge.jumpShared === true) {
     const dedicatedJump = bindings.jump.some((code) => !bindings.up.includes(code))
-    // Down plus a shared jump key still drops off the net; only the jump-off is held back.
-    if (!down && (dedicatedJump || (!left && !right))) jumpPressed = false
+    if (dedicatedJump || (!down && !left && !right)) jumpPressed = false
   }
   return {
     left,
