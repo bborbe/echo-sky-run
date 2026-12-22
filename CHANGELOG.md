@@ -12,6 +12,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: a boss level ends only when the boss is beaten (1-B and 2-B): touching the goal does nothing until the last hit.
 
+## v0.35.0
+
 - fix: the tile view's live preview now uses the game's own camera, so the level behind the tiles no longer bobs up and down with every jump; on level 2-1's last ride the water and the buoys stay in the picture.
 
 - feat: nets and moving cargo work together. Grabbing a net from a moving deck drops the deck's speed; a step from a net onto a deck starts at rest on it, so the deck carries Pip at once. A lift or a solid container that meets a climber passes him in either direction without moving, holding or crushing him, and only a climber who holds down steps onto the deck that crosses his feet. A net is drawn in front of the cargo that passes it. The solver's state key holds the climb only on a level with a net. The room `?level=test-harbour-joined` has a station for deck to net, net to deck, a lift beside a net and an Echo ride to a net.
