@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.23.0
 
 - feat: world 4's unfinished level 4-1 is catalogued but `unlisted`, so the tile view does not offer it while it is still being tested; `?level=4-1` still opens it.
 
