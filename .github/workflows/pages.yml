@@ -129,6 +129,8 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           # One name per attempt: a re-run keeps the first attempt's artifact, and deploy-pages refuses two of a name.
+          # "Re-run failed jobs" publishes the commits the first attempt built, so it can put an older master over a
+          # newer one. If master has moved since, use "Re-run all jobs" or start the workflow by hand.
           name: github-pages-${{ github.run_attempt }}
           path: site
       # The artifact list can lag behind the upload by a second or more, and deploy-pages looks only once.

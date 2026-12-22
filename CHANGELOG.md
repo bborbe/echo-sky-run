@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- fix: the page is published although GitHub lists the upload a moment late. The publish job looked for it once and failed; now it waits half a minute and tries a second time. A failed job can also be started again: each try has an upload name of its own.
+- fix: the page is published although GitHub lists the upload a moment late. The publish job looked for it once and failed; now, after a failure, it waits half a minute and tries a second time. A failed run can also be started again: each run attempt has an upload name of its own.
 
 - feat: the meadow art kit draws the great red mill: a mill on the horizon, its bell in view, that grows as Pip walks up to it, red brick walls, the works inside (lift pits, axle, millstones, sack hoist), presses drawn as red toothed stamps that shake, blink and light their landing plate before they come down, sails that turn behind the building, a high gate whose leaf climbs the wall while light falls onto the lift, framed pictures of the Echo where one belongs, and a bell as the level's goal that swings when it is reached.
 
