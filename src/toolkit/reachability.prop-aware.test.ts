@@ -39,12 +39,10 @@ describe('solve() on a level that places a prop', () => {
     expect(result.stats.visited).toBeGreaterThan(0)
   })
 
-  it('searches a piston level instead of refusing it as unsupported', () => {
-    for (const rows of [PISTON_TRAP, PISTON_GYM, PROPS]) {
-      const result = goalResult(rows)
-      expect(result.reason ?? '').not.toContain('unsupported')
-      expect(result.verdict).toBe('reachable')
-    }
+  it.each([['trap', PISTON_TRAP], ['gym', PISTON_GYM], ['props', PROPS]] as const)('searches the piston level %s instead of refusing it as unsupported', (_, rows) => {
+    const result = goalResult(rows)
+    expect(result.reason ?? '').not.toContain('unsupported')
+    expect(result.verdict).toBe('reachable')
   })
 
   it('returns a completion the replay reproduces, so `reachable` is a proof', () => {

@@ -8,6 +8,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- test: the checks the rebuilt 1-1 and 1-2 had loosened hold again on the shipped levels: a sprinted fast route 40 to 50 % under the casual run, clears with every assist on, the flag that makes Pip Super, pinned section ends and goal flags, a time in every section, sky, flicker and Echo timer pixels, one tampered frame of held input, and 1-2's flat floors and ideas. `make rate` now knows 1-1's sprinted fast route, so its score goes from 67 to 74; the level is unchanged.
+
+- test: more checks for the rebuilt world 1: the ways through 1-3 and 1-4 with every assist on, the medal times of the old 1-3 and 1-4 on their old layouts, a closed door over a windmill, the warning look of the great mill's presses, and a carried shell that stays in Pip's hands when he dies. The browser check waits for the results screen itself, not for a fixed time.
+
 ## v0.30.0
 
 - feat: the level selection shows the level that plays behind it: its box is 80 % solid instead of opaque. The selected level has a thick echo-blue frame and an echo-blue label; a locked one keeps its grey rim and label inside the frame.

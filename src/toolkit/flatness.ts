@@ -11,7 +11,7 @@
  * Pure and DOM-free, like the rest of the toolkit: it reads a parsed map and nothing else.
  */
 
-import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { isOneWay, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 
 /** A maximal run of columns sharing one floor row, with a floor present on every column. */
 export interface FlatRun {
@@ -76,4 +76,27 @@ export function longestFlatRun(map: TileMap): FlatRun | null {
     if (longest === null || run.cols > longest.cols) longest = run
   }
   return longest
+}
+
+/**
+ * The same measure for a level on several storeys, where the running floor above says nothing: its ground is
+ * one unbroken block and every room hangs in it. Here a floor is any solid or one-way tile with open air over
+ * it, on whatever storey, and a run is a maximal stretch of them side by side in one row. A step, a kerb or
+ * an edge ends it; a gate does not, because an open gate is walked straight through.
+ */
+export function storeyRuns(map: TileMap): FlatRun[] {
+  const isFloor = (col: number, row: number): boolean => {
+    const tile = tileAt(map, col, row)
+    return (isSolid(tile) || isOneWay(tile)) && !isSolid(tileAt(map, col, row - 1))
+  }
+  const runs: FlatRun[] = []
+  for (let row = 1; row < map.rows; row++) {
+    for (let col = 0; col < map.cols; col++) {
+      if (!isFloor(col, row)) continue
+      const firstCol = col
+      while (col + 1 < map.cols && isFloor(col + 1, row)) col += 1
+      runs.push({ firstCol, lastCol: col, cols: col - firstCol + 1, row })
+    }
+  }
+  return runs
 }
