@@ -345,6 +345,22 @@ export function relicsFor(save: Save, id: string): number {
   return save.relics?.[id] ?? 0
 }
 
+/**
+ * The save with a level's Relic Coin count raised to `collected` when this run gathered more than the
+ * save holds. A replay that collects fewer never lowers it — the save keeps the most any run found —
+ * and the same object comes back when nothing improved, so a caller can skip the write exactly as
+ * `recordLevelBest` does. An empty id or a non-finite count is refused: neither could come from a
+ * finished run, and the count map's readers match keys to level ids.
+ */
+export function recordRelics(save: Save, id: string, collected: number): Save {
+  if (id === '' || !Number.isFinite(collected)) return save
+  const relics = save.relics ?? {}
+  const current = relics[id] ?? 0
+  const next = Math.max(current, Math.floor(collected))
+  if (next <= current) return save
+  return { ...save, relics: { ...relics, [id]: next } }
+}
+
 /** The secret exits found on a level; a level with no entry has found none. */
 export function secretExitsFor(save: Save, id: string): number {
   return save.secretExits?.[id] ?? 0
