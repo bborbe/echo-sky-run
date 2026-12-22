@@ -15,6 +15,8 @@ const P = MEADOW_PAINT
 /** From one chevron to the next, and how thick each is. */
 const CHEVRON_GAP = 12
 const CHEVRON_THICK = 5
+/** Frames for one pixel of their climb. */
+const STEP_F = 5
 /** Half the width of a chevron: wide enough that Super Pip does not cover one he stands in front of. */
 const CHEVRON_REACH = 11
 /** How deep a plank is drawn: chevrons pass behind it. */
@@ -83,7 +85,7 @@ function paintTrail(rect: PaintRect, trail: GuardedWay['trail'], clear: boolean,
 
 /** The hatch, its chevrons and the trail. `frames` drives what runs; hold it at 0 for reduced motion. */
 export function paintGuardedWay(rect: PaintRect, way: GuardedWay, clear: boolean, frames: number): void {
-  const step = clear ? Math.floor(frames / 5) % CHEVRON_GAP : 0
+  const step = clear ? Math.floor(frames / STEP_F) % CHEVRON_GAP : 0
   paintHatch(rect, way, clear)
   for (const mark of way.marks) {
     if (clear || mark.onlyClear !== true) paintMarks(rect, mark, clear, step)
@@ -102,7 +104,9 @@ export interface PictureSpot {
 }
 
 /** The small picture on the wall, framed like the board on the square. Answers where its figures go. */
-export function paintWayPicture(rect: PaintRect, x: number, y: number): readonly PictureSpot[] {
+export function paintWayPicture(rect: PaintRect, way: GuardedWay): readonly PictureSpot[] {
+  const x = Math.round(way.picture.col * TILE)
+  const y = Math.round(way.picture.row * TILE)
   rect(x, y, PICTURE_W, PICTURE_H, P.timber)
   rect(x, y, PICTURE_W, 1, P.timberLit)
   rect(x + 2, y + 2, PICTURE_W - 4, PICTURE_H - 4, P.fence)
@@ -116,4 +120,27 @@ export function paintWayPicture(rect: PaintRect, x: number, y: number): readonly
     { who: 'ghost', x: x + PICTURE_W - 12, floor: y + PICTURE_H - 5 },
     { who: 'pip', x: x + 12, floor: y + 25 },
   ]
+}
+
+/** A box in level pixels; `right` and `bottom` lie just past it. */
+export interface WayBounds {
+  readonly left: number
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+}
+
+/** The box round everything a guarded way ever paints, lit or not, read off the painting itself. */
+export function wayBounds(way: GuardedWay): WayBounds {
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
+  const measure: PaintRect = (x, y, w, h) => {
+    left = Math.min(left, x)
+    top = Math.min(top, y)
+    right = Math.max(right, x + w)
+    bottom = Math.max(bottom, y + h)
+  }
+  paintGuardedWay(measure, way, false, 0)
+  for (let step = 0; step < CHEVRON_GAP; step++) paintGuardedWay(measure, way, true, step * STEP_F)
+  paintWayPicture(measure, way)
+  return { left, top, right, bottom }
 }

@@ -75,7 +75,7 @@ import {
 } from '../physics/tilemap.ts'
 import { CATALOGUE, animation } from './art/catalogue.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
-import { paintGuardedWay, paintWayPicture } from './art/hatch.ts'
+import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
 import { FLAG_FRAMES, FLAG_W, flagColour, flagMask, harbourColours, harbourGrid, isHarbour } from './art/harbour.ts'
@@ -1190,6 +1190,8 @@ export class WorldPainter {
   /** The prism kit's lights, each with its painted glow. Baked on first use. */
   private lights: readonly { readonly light: PrismLight; readonly glow: HTMLCanvasElement }[] | null = null
   private board: BoardArt | null = null
+  /** All that is ever painted of the kit's guarded way, measured on first use. */
+  private wayBox: WayBounds | null = null
   private wheels: readonly HTMLCanvasElement[] | null = null
   private readonly chains: readonly (readonly (readonly [number, number])[])[]
   /** What the kit's machinery shows: each gate's leaf, and how far the wheel has turned. */
@@ -1277,7 +1279,7 @@ export class WorldPainter {
     if (meadow !== undefined) {
       this.drawRuseBoards(ctx, meadow)
       for (const spot of meadow.echoSpots ?? []) this.drawEchoSpot(ctx, spot, state)
-      this.drawGuardedWay(ctx, meadow, state)
+      this.drawGuardedWay(ctx, viewW, camX, camY, meadow, state)
     }
     this.drawProps(ctx, viewW, camX, state)
     this.bossSprite = null
@@ -2037,17 +2039,18 @@ export class WorldPainter {
   }
 
   /** The guarded way: its hatch, its picture, and the marks that turn red and run while the guard is away. */
-  private drawGuardedWay(ctx: CanvasRenderingContext2D, kit: MeadowKit, state: WorldState): void {
+  private drawGuardedWay(ctx: CanvasRenderingContext2D, viewW: number, camX: number, camY: number, kit: MeadowKit, state: WorldState): void {
     const way = kit.guardedWay
     if (way === undefined) return
+    this.wayBox ??= wayBounds(way)
+    const box = this.wayBox
+    if (box.right <= camX || box.left >= camX + viewW || box.bottom <= camY || box.top >= camY + VIEW_H) return
     const paint = (x: number, y: number, w: number, h: number, colour: string): void => {
       ctx.fillStyle = colour
       ctx.fillRect(x, y, w, h)
     }
-    paintGuardedWay(paint, way, wayIsClear(way, state.enemies, state.echoes), state.juice.reducedMotion ? 0 : state.frames)
-    const x = Math.round(way.picture.col * TILE)
-    const y = Math.round(way.picture.row * TILE)
-    const spots = paintWayPicture(paint, x, y)
+    paintGuardedWay(paint, way, wayIsClear(way, state.enemies, state.echoes, state.player), state.juice.reducedMotion ? 0 : state.frames)
+    const spots = paintWayPicture(paint, way)
     const art = { bot: this.frame('chaser-bot-walk', 0, 1), ghost: this.ghost('idle', 0, 1, false, false), pip: this.frame('pip-small-jump', 0, 1) }
     // Faded like old paint, so the real ones in front of it stay the brightest.
     ctx.globalAlpha = 0.7

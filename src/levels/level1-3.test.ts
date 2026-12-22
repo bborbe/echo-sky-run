@@ -255,9 +255,9 @@ describe('Rooftop Ruse', () => {
           }
           if (input.jumpPressed) {
             fromStep = onStep
-            if (onStep) litJump = wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes)
+            if (onStep) litJump = wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes, sim.player)
           }
-          if (col(sim) < CELLAR.fromCol + 1.5 && col(sim) > CELLAR.fromCol) lit ||= wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes)
+          if (col(sim) < CELLAR.fromCol + 1.5 && col(sim) > CELLAR.fromCol) lit ||= wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes, sim.player)
         }
         if (stage === 'court') {
           if (p.grounded && feet(sim) === AWNINGS[0].row) return { end: 'out', court, lit, litJump }
@@ -364,15 +364,17 @@ describe('Rooftop Ruse', () => {
         for (const at of range(51.75, 58.75, 0.25)) {
           for (const wait of [0, 60, 120]) {
             let was = false
+            let rung = false
             const each = (sim: SimState, rang: boolean): void => {
-              // The trail turns round with the chevrons, and the sound rings on the frame they light up.
-              const clear = wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes)
-              if (rang !== (clear && !was)) throw new Error(`Echo at ${at}, wait ${wait}, height ${h}, frame ${sim.frames}: rang ${rang}, clear ${clear}`)
+              // The trail turns round with the chevrons, and the sound rings on the frame they first light up.
+              const clear = wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes, sim.player)
+              if (rang !== (clear && !was && !rung)) throw new Error(`Echo at ${at}, wait ${wait}, height ${h}, frame ${sim.frames}: rang ${rang}, clear ${clear}`)
               if (clear !== was) {
                 const { chevrons, trail } = red(clear, sim.frames)
                 expect({ chevrons: chevrons > 0, trail: trail > 0 }).toEqual({ chevrons: clear, trail: clear })
               }
               if (rang) rings++
+              rung ||= rang
               was = clear
             }
             const tried = escape({ at, lure: true, wait, h, each })
@@ -394,9 +396,135 @@ describe('Rooftop Ruse', () => {
           ears.before(sim, IDLE)
           stepSim(sim, IDLE)
           expect(ears.after(sim, IDLE)).not.toContain('way-clear')
-          expect(wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes)).toBe(false)
+          expect(wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes, sim.player)).toBe(false)
         }
       }
+    })
+
+    /** Runs `inputs` with the shell's ears on: every frame's shown state, and the frames the chime rang on. */
+    function listen(sim: SimState, inputs: readonly SimInput[], ears = new SoundWatcher()): { shown: boolean[]; rings: number[] } {
+      ears.way = WAY
+      const shown: boolean[] = []
+      const rings: number[] = []
+      for (const [f, input] of inputs.entries()) {
+        ears.before(sim, input)
+        stepSim(sim, input)
+        if (ears.after(sim, input).includes('way-clear')) rings.push(f)
+        shown.push(wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes, sim.player))
+      }
+      return { shown, rings }
+    }
+    const idle = (frames: number): SimInput[] => Array.from({ length: frames }, () => IDLE)
+    const jump = (echoAt: number): SimInput[] => Array.from({ length: echoAt + 1 }, (_, f) => ({ ...IDLE, jump: true, jumpPressed: f === 0, echoPressed: f === echoAt }))
+
+    for (const [who, h] of SIZES) {
+      it(`shows one steady state while he and the Echo stand still, and rings at most once (${who})`, () => {
+        const faults: string[] = []
+        let lit = 0
+        let dark = 0
+        const check = (what: string, before: SimInput[], sim: SimState, echoAt: number): void => {
+          const start = before.length + echoAt + 1
+          const { shown, rings } = listen(sim, [...before, ...jump(echoAt), ...idle(190)])
+          // Refused: he had landed again, or touched the bench.
+          if (sim.field.echoes.length !== 1) return
+          // The bot is there, and he has landed, after a second and a half; the Echo has its last second still to come.
+          const still = shown.slice(start + 90)
+          if (new Set(still).size !== 1) faults.push(`${what}: ${still.filter((now, i) => i > 0 && now !== still[i - 1]).length} changes at rest`)
+          if (rings.length > 1) faults.push(`${what}: ${rings.length} chimes`)
+          if (still[0]) lit++
+          else dark++
+        }
+        // Round the limit in steps under a third of a pixel, with the Echo left low, high and on the way down.
+        for (let at = 53.9; at <= 54.7; at += 0.02) {
+          for (const echoAt of [8, 14, 20, 30]) check(`at ${at.toFixed(2)}, Echo on frame ${echoAt}`, idle(60), standing(at, CELLAR.floorRow, h), echoAt)
+        }
+        // And walked there from the passage.
+        for (let right = 24; right <= 51; right++) {
+          for (const echoAt of [8, 14, 20]) {
+            const walk = [...idle(60), ...Array.from({ length: right }, () => ({ ...IDLE, right: true })), ...idle(30)]
+            check(`${right} frames right, Echo on frame ${echoAt}`, walk, standing(49.5, PASSAGE_ROW, h), echoAt)
+          }
+        }
+        expect(faults).toEqual([])
+        expect(lit).toBeGreaterThan(30)
+        expect(dark).toBeGreaterThan(30)
+      })
+
+      it(`is truly free at the limit: no climb begun under lit chevrons fails for an Echo left within a third of a tile of it (${who})`, () => {
+        const faults: string[] = []
+        let lit = 0
+        for (let at = 54.1; at <= 54.74; at += 0.04) {
+          for (const echoAt of [6, 8, 11, 14, 17, 20, 26]) {
+            for (const wait of range(0, 180, 12)) {
+              const { end, litJump } = escape({ at, lure: true, wait, h, echoAt })
+              if (litJump) lit++
+              if (litJump && end !== 'out') faults.push(`Echo at ${at.toFixed(2)} on frame ${echoAt}, wait ${wait}: ${end}`)
+            }
+          }
+        }
+        expect(faults).toEqual([])
+        expect(lit).toBeGreaterThan(40)
+      })
+    }
+
+    it('rings once for each Echo, however early he runs back, and again for a new one', () => {
+      const faults: string[] = []
+      let rung = 0
+      for (const at of range(BAY.from, BAY.to, 0.125)) {
+        for (const echoAt of [6, 10, 14, 18, 22]) {
+          for (const wait of [0, 10, 20, 30, 40]) {
+            let rings = 0
+            escape({ at, lure: true, wait, echoAt, each: (_sim, rang) => void (rings += Number(rang)) })
+            if (rings > 1) faults.push(`Echo at ${at} on frame ${echoAt}, wait ${wait}: ${rings} chimes`)
+            rung += rings
+          }
+        }
+      }
+      expect(faults).toEqual([])
+      expect(rung).toBeGreaterThan(50)
+      // The same ears, after a restart: and in one life, a second Echo once the first is gone.
+      const ears = new SoundWatcher()
+      const twice = [...idle(60), ...jump(14), ...idle(300), ...jump(14), ...idle(100)]
+      for (let run = 0; run < 2; run++) expect(listen(standing(56, CELLAR.floorRow), twice, ears).rings).toHaveLength(2)
+    })
+
+    it('stays lit from the lure until he is up, without a break, on the recorded run', () => {
+      const { shown } = listen(createSim(MAP), decodeInputs(RUN))
+      const changes = shown.flatMap((now, i) => (now !== (shown[i - 1] ?? false) ? [i] : []))
+      expect(changes).toHaveLength(2)
+      expect(changes[1] - changes[0]).toBeGreaterThan(90)
+    })
+
+    it('is steady too when he stands on the Echo and the bot is after him instead', () => {
+      for (const [who, h] of SIZES) {
+        const states = new Set<boolean>()
+        for (let at = 53.9; at <= 54.7; at += 0.02) {
+          const sim = standing(at, CELLAR.floorRow - 1.5, h)
+          sim.field.echoes.push({ x: 55 * TILE - 16, prevX: 55 * TILE - 16, y: (CELLAR.floorRow - 1.5) * TILE, w: 32, h: 4, life: ECHO_LIFE_F, maxLife: ECHO_LIFE_F })
+          const { shown, rings } = listen(sim, idle(190))
+          const still = new Set(shown.slice(100))
+          expect(still.size, `${who} at ${at.toFixed(2)}`).toBe(1)
+          expect(rings.length, `${who} at ${at.toFixed(2)}`).toBeLessThan(2)
+          for (const now of still) states.add(now)
+        }
+        expect(states.size, 'both kinds came up').toBe(2)
+      }
+    })
+
+    it('does not ring for a guard that is gone', () => {
+      const sim = standing(53, COURT.floorRow)
+      sim.enemies.enemies = [guard(sim)]
+      const bot = guard(sim)
+      bot.hp = 1
+      // Out from under the porch.
+      bot.x = 53 * TILE
+      sim.player.x = bot.x
+      sim.player.y = bot.y - sim.player.h - 6
+      sim.player.vy = 2
+      sim.player.grounded = false
+      const { rings } = listen(sim, idle(120))
+      expect(bots(sim), 'stomped').toEqual([])
+      expect(rings).toEqual([])
     })
 
     it('rings once for the whole escape, and never in a level without a guarded way', () => {

@@ -6,6 +6,7 @@ import { RUN } from '../../levels/level1-3.runs.ts'
 import { decodeInputs } from '../../levels/replay-format.ts'
 import { TILE } from '../../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
+import { VIEW_H } from '../camera.ts'
 import { worldStateOf } from '../preview.ts'
 import { WorldPainter } from '../world.ts'
 import { PICTURE_H, PICTURE_W, paintGuardedWay, paintWayPicture, type PaintRect } from './hatch.ts'
@@ -21,7 +22,7 @@ function pixels(clear: boolean, frames = 0): Map<string, string> {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) out.set(`${x + i},${y + j}`, colour)
   }
   paintGuardedWay(rect, WAY, clear, frames)
-  paintWayPicture(rect, Math.round(WAY.picture.col * TILE), Math.round(WAY.picture.row * TILE))
+  paintWayPicture(rect, WAY)
   return out
 }
 const look = (clear: boolean, frames = 0): string => JSON.stringify([...pixels(clear, frames)])
@@ -112,7 +113,7 @@ describe('the guarded hatch', () => {
 
 describe('the guarded hatch as the world painter draws it', () => {
   type Rect = [number, number, number, number]
-  function recorder(): { ctx: CanvasRenderingContext2D; reds: Rect[] } {
+  function recorder(each: () => void = () => {}): { ctx: CanvasRenderingContext2D; reds: Rect[] } {
     const reds: Rect[] = []
     const target: Record<string, unknown> = { fillStyle: '', globalAlpha: 1 }
     const ctx = new Proxy(target, {
@@ -120,6 +121,7 @@ describe('the guarded hatch as the world painter draws it', () => {
         if (property in object) return object[property as string]
         if (property === 'fillRect') {
           return (...rect: Rect): void => {
+            each()
             if (object.fillStyle === MEADOW_PAINT.poppy) reds.push(rect)
           }
         }
@@ -147,7 +149,7 @@ describe('the guarded hatch as the world painter draws it', () => {
       const sim = createSim(MAP)
       for (let i = 0; i < steps; i++) {
         stepSim(sim, inputs[i])
-        if (wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes)) return { sim, clear: i }
+        if (wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes, sim.player)) return { sim, clear: i }
       }
       return { sim, clear: -1 }
     }
@@ -174,5 +176,32 @@ describe('the guarded hatch as the world painter draws it', () => {
     expect(reds.some(([, y]) => y < low)).toBe(true)
     expect(drawn(true, 25, false)).not.toEqual(reds)
     expect(drawn(true, 25, true)).toEqual(reds)
+  })
+
+  it('is not drawn at all where it is out of view, and whole as soon as an edge of it is in view', () => {
+    const { guardedWay: _, ...bare } = LEVEL_META.artKit
+    const [withWay, without] = [LEVEL_META.artKit, bare].map((kit) => new WorldPainter(undefined, kit))
+    for (const lit of [false, true]) {
+      const sim = at(lit)
+      const painted = (camX: number, camY: number): number => {
+        const count = (painter: WorldPainter): number => {
+          let rects = 0
+          const { ctx } = recorder(() => rects++)
+          painter.draw(ctx, 480, camX, camY, { ...worldStateOf(sim, sim.player.x, sim.player.y), frames: 0 })
+          return rects
+        }
+        return count(withWay) - count(without)
+      }
+      // Every pixel of it, lit or not: it comes into view as one piece.
+      const all = [...pixels(false).keys(), ...Array.from({ length: 12 }, (_, i) => [...pixels(true, i * 5).keys()]).flat()].map((key) => key.split(',').map(Number))
+      const xs = all.map(([x]) => x)
+      const ys = all.map(([, y]) => y)
+      const [left, right] = [Math.min(...xs), Math.max(...xs) + 1]
+      const [top, bottom] = [Math.min(...ys), Math.max(...ys) + 1]
+      const whole = painted(640, 140)
+      expect(whole).toBeGreaterThan(100)
+      for (const [camX, camY] of [[left - 479, 140], [right - 1, 140], [640, top - VIEW_H + 1], [640, bottom - 1]]) expect(painted(camX, camY), `in view at ${camX},${camY}`).toBe(whole)
+      for (const [camX, camY] of [[0, 140], [left - 482, 140], [right + 2, 140], [1088, 140], [640, top - VIEW_H - 2], [640, bottom + 2]]) expect(painted(camX, camY), `out of view at ${camX},${camY}`).toBe(0)
+    }
   })
 })
