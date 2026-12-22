@@ -283,6 +283,30 @@ describe('First Flight', () => {
     expect(LEVEL_ROWS[HOME_ROW].slice(46, 58)).toBe('#'.repeat(12))
   })
 
+  it('makes a small Pip Super at the valley flag, the first past the middle, and not at the flag before the pit', () => {
+    const first = { x: 36 * TILE, y: 19 * TILE }
+    expect(createSim(MAP).checkpoints.map(({ x, y }) => ({ x, y }))).toEqual([
+      first,
+      VALLEY_CHECKPOINT,
+      { x: ROOF_CHECKPOINT_COL * TILE, y: (HOME_ROW - 1) * TILE },
+    ])
+    for (const [name, inputs] of [['route', level11RouteInputs()], ['run', decodeInputs(RUN)]] as const) {
+      const claimedAs = new Map<number, string>()
+      let superAt: { x: number; feet: number } | null = null
+      play(inputs, (s) => {
+        // The power he has once he is clear of a flag's column.
+        for (const flag of [first, VALLEY_CHECKPOINT]) if (s.respawn.x === flag.x && s.player.x < flag.x + TILE) claimedAs.set(flag.x, s.power)
+        if (superAt === null && s.power === 'super') superAt = { x: s.player.x, feet: s.player.y + s.player.h }
+      })
+      expect(claimedAs.get(first.x), `${name}: past the first flag`).toBe('small')
+      expect(claimedAs.get(VALLEY_CHECKPOINT.x), `${name}: past the valley flag`).toBe('super')
+      // He grew on the flag's own tile, not on a mushroom somewhere before it.
+      expect(superAt!.x + 12, name).toBeGreaterThan(VALLEY_CHECKPOINT.x)
+      expect(superAt!.x, name).toBeLessThan(VALLEY_CHECKPOINT.x + TILE)
+      expect(superAt!.feet, name).toBe(21 * TILE)
+    }
+  })
+
   it('leaves the roof checkpoint alone while he passes below it and climbs, and claims it on landing the leap', () => {
     for (const [name, inputs] of [['route', level11RouteInputs()], ['run', decodeInputs(RUN)], ['missed leap', decodeInputs(MISS)]] as const) {
       let framesBelow = 0
