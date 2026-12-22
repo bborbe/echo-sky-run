@@ -17,9 +17,9 @@
 //   under it: that is a PRESS, drawn as a stamp (`stamps` in the art kit) so nobody takes it for a lift.
 // - Nothing but the level's own tiles stops a lifted rider: a lift would carry him into a shut gate.
 //   So the gate stands beside the lift's top, not over it.
-// - Checkpoints are claimed from left to right. The way winds, so the flags inside are `c`.
+// - Checkpoints are claimed from left to right. The way winds, so the flags inside are `f`.
 //
-// One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' the bell, 'c'/'C' checkpoint,
+// One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' the bell, 'f'/'C' checkpoint,
 // 't' Steam-Turtle, 'b' Spike-Beetle, '?' ? block, 'X' secret switch, 's' Echo switch, 'D' Echo door,
 // 'p' piston.
 import { TILE } from '../../physics/constants.ts'
@@ -142,8 +142,8 @@ function buildRows(): readonly string[] {
   g[GROUND_ROW - 1][3] = 'S'
   g[BELL.row][BELL.col] = 'F'
   g[FLAG.field.row][FLAG.field.col] = 'C'
-  g[FLAG.hall.row][FLAG.hall.col] = 'c'
-  g[FLAG.press.row][FLAG.press.col] = 'c'
+  g[FLAG.hall.row][FLAG.hall.col] = 'f'
+  g[FLAG.press.row][FLAG.press.col] = 'f'
   g[FLAG.terrace.row][FLAG.terrace.col] = 'C'
   return g.map((row) => row.join(''))
 }
