@@ -139,6 +139,8 @@ describe("1-S's two gaps are an abyss", () => {
         while (at(VAULT, edge + dir * out, y) !== 0) out++
         expect(out - before, `ledge at row ${y}`).toBeLessThanOrEqual(1)
         expect(out, `row ${y}`).toBeLessThan((y - 11 * TILE) / 2 + 1)
+        // Nothing stands on its own between the pier and the open middle.
+        for (let x = out; x < 24; x++) expect(at(VAULT, edge + dir * x, y), `loose stone at row ${y}`).toBe(0)
         before = out
       }
       expect(before).toBeGreaterThan(8)

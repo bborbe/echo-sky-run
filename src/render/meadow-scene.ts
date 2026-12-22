@@ -427,9 +427,9 @@ export const VALLEY = { top: 128, height: 152, width: 900, factor: 0.24 } as con
 
 /** The wooded ridges that show below the level's floor: how big their tree tops are, how strong their tone is. */
 const WOODS = [
-  { base: 87, tree: 4.6, tone: 0.6, waves: [[5, 6, 0.4], [12, 3, 2]] },
-  { base: 101, tree: 2.9, tone: 0.46, waves: [[7, 6, 3.1], [15, 2, 1]] },
-  { base: 113, tree: 1.8, tone: 0.34, waves: [[8, 5, 5.2], [17, 2, 0.4]] },
+  { base: 95, tree: 4.6, tone: 0.6, waves: [[5, 6, 0.4], [12, 3, 2]] },
+  { base: 106, tree: 2.9, tone: 0.46, waves: [[7, 6, 3.1], [15, 2, 1]] },
+  { base: 116, tree: 1.8, tone: 0.34, waves: [[8, 5, 5.2], [17, 2, 0.4]] },
 ] as const
 
 /** Painted with its top row at 0, on a canvas `VALLEY.width` by `VALLEY.height`. */

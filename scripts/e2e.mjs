@@ -3539,8 +3539,12 @@ try {
     await page.keyboard.down('Space')
     // Rise clear of the floor: a press taken while the feet are still in the floor tile is refused
     // for the same grounded reason this check separates from.
-    await page.waitForFunction(() => window.__echoSkyRun.state().y < 230, null, { timeout: 5000 })
-    await page.keyboard.press('KeyC')
+    // A machine so slow that it never sees Pip up there gets another jump.
+    const rising = await page.waitForFunction(() => window.__echoSkyRun.state().y < 230, null, { timeout: 2000 }).then(
+      () => true,
+      () => false,
+    )
+    if (rising) await page.keyboard.press('KeyC')
     await page.keyboard.up('Space')
     midAirBefore = await page.evaluate(() => ({ airborne: window.__airborneAtC === true }))
   }
