@@ -182,7 +182,7 @@ export function lure(run: Run, dir: 'left' | 'right', { echoAt, bait = true }: P
   for (let f = 0; f <= echoAt; f++) run.step({ [dir]: true, jump: true, jumpPressed: f === 0, echoPressed: bait && f === echoAt })
 }
 
-export const HATCH_LURE: Lure = { from: mid(55) - 2, echoAt: 19 }
+export const HATCH_LURE: Lure = { from: mid(54) - 20, echoAt: 22 }
 
 /** Stand at the take-off, or come running and be at the frame of the jump press. */
 export function approach(run: Run, { from, running }: Lure): void {
@@ -211,11 +211,9 @@ export function beat3(run: Run, keys: Lure = HATCH_LURE, { coin = false }: Optio
   const p = run.sim.player
   approach(run, keys)
   lure(run, 'right', keys)
+  // Right and Up, held all the way: up the net, along the strip under the deck and up through the hatch.
   run.must('to the hatch net', () => p.climb, upFrom(keys.upAfter ?? 0), 120)
-  // Up under the deck first, then across into the hatch.
-  run.climbTo(HATCH.gullRow + 1)
-  run.must('under the hatch', () => p.x >= mid(HATCH.col) - 1, { right: true }, 120)
-  run.climbTo(BOT_DECK_ROW)
+  run.must('through the hatch', () => feet(run.sim) <= BOT_DECK_ROW * TILE, { right: true, up: true }, 300)
   run.stepOff('right')
   if (coin) {
     // Back over the open hatch for the coin, and over it again.

@@ -37,7 +37,7 @@ export const QUAY_ROW = 33
 export const SHIP_ROW = 12
 
 /** Beat 3: the hatch, its net and the gull in its mouth, under a deck that reaches down to them. */
-export const HATCH = { netFromCol: 58, col: 60, gullRow: GULL_DOCK_ROW - 7, fromCol: 50, toCol: 80 } as const
+export const HATCH = { netFromCol: 56, netToCol: 57, col: 60, gullRow: GULL_DOCK_ROW - 7, fromCol: 50, toCol: 80 } as const
 /** Beat 4: the bot, the lift at the deck's end and the net over it. */
 export const BOT = { col: 80, liftCol: 86, netCol: 90 } as const
 /**
@@ -98,7 +98,10 @@ function buildRows(): readonly string[] {
   fill(11, 11, STACK_ROW, DOCK_ROW - 1, 'R')
   fill(24, 24, STACK_ROW, DOCK_ROW - 1, 'R')
   fill(37, 37, GULL_DOCK_ROW, STACK_ROW + 2, 'R')
-  fill(HATCH.netFromCol, HATCH.col - 1, HATCH.gullRow, GULL_DOCK_ROW - 1, 'R')
+  // The net hangs left of the hatch, with a strip under the deck that leads across to it: whoever climbs is two
+  // tiles clear of the gull's place, which its dive does not reach before it is below him.
+  fill(HATCH.netFromCol, HATCH.netToCol, HATCH.gullRow, GULL_DOCK_ROW - 1, 'R')
+  fill(HATCH.netToCol + 1, HATCH.col - 1, HATCH.gullRow, HATCH.gullRow, 'R')
   fill(HATCH.col, HATCH.col, BOT_DECK_ROW, HATCH.gullRow - 1, 'R')
   fill(BOT.netCol, BOT.netCol, NET_DECK_ROW, NET_DECK_ROW + 4, 'R')
   for (const net of HOP.nets) fill(net.col, net.col, net.top, net.bottom, 'R')
