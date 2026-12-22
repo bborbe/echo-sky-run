@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.32.0
 
 - test: the nightly slow tests run as four jobs side by side with a limit of 40 minutes each and 30 per test, and the full level check has a file per shipped level. One job had come to need 20 to 22 of its 25 minutes, and slower machines were cut off before the end. Every file named `*.slow.test.ts` now belongs to the slow tests by its name, and a fast test fails when a shipped level has no slow check
 
