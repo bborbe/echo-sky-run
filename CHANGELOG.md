@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: a rising piston head no longer passes through a falling Pip. The head climbs `0.8` px a step, and when it crossed his feet between two steps he was already below its top, so the collision step saw no surface and he fell through the machine: 10 % of all landings on a rod and 17 % of those on a rising one. `stepPistons` now lifts him onto a head that rose past his feet, the catch a windmill tread already had. It runs after every rod's carry, so a rider astride two opposed rods passes to the rising one. A ceiling stops the lift, a jump from below still passes through a rising head, and the crush rules are unchanged. New `src/game/piston-catch.test.ts` sweeps 80 drop heights over all 120 frames of the cycle for Small and Super Pip.
+
 ## v0.22.0
 
 - feat: world 4's environmental forces and timed doors are in the engine. Wind pushes Pip `0.25` px/f and drifts a static Echo the same, accelerating a momentum Echo by `0.09375` px/f²; water floats both at `0.5` px/f with gravity suspended; a conveyor carries a standing Pip or Echo at `1` px/f (and accelerates a momentum Echo by `1` px/f²); a saw blade hits Pip once and destroys an Echo, cutting for `45` of every `90` frames. Timed doors are solid for `180` of every `240` frames, per-door phase. `src/game/forces.test.ts` holds the 12-case force × Echo matrix (static / momentum / warp-destination) behind a load-time count guard, `forces-spec.test.ts` asserts every constant against `spec/world-4-forces.md`, `forces-pip.test.ts` covers the Pip side, and `timed-door.test.ts` proves the door blocks on a shut frame and passes one timer later. No shipped level places a force tile, so the world 1–3 golden replays are byte-identical and pass untouched.
