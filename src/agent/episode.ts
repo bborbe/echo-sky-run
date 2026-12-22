@@ -76,7 +76,7 @@ export interface EpisodeResult {
  * deterministic fold over the seeded simulation, so the same params and map give the same result.
  * `rules` are the level's own.
  */
-export function runEpisode(params: ArrayLike<number>, map: TileMap, cfg: EpisodeConfig, rules: SimRules = {}): EpisodeResult {
+export function runEpisode(params: ArrayLike<number>, map: TileMap, cfg: EpisodeConfig, rules: SimRules): EpisodeResult {
   const sim: SimState = createSim(map, undefined, rules)
   const obs = new Float64Array(cfg.inputSize)
   const hidden = new Float64Array(cfg.hiddenSize)

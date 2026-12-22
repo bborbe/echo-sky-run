@@ -86,7 +86,7 @@ function stateWith(ghosts: readonly GhostView[] | undefined, frames: number): Re
 
 describe('ghost name tags', () => {
   it('draws each tier its own label, so a shared label cannot pass', () => {
-    const trace = buildGhostTrace(MAP, decodeInputs(LEVEL_1_1_REPLAY.inputs))
+    const trace = buildGhostTrace(MAP, decodeInputs(LEVEL_1_1_REPLAY.inputs), {})
     const renderer = new Renderer(makeCanvas(), makeCanvas())
 
     renderer.draw(
@@ -106,7 +106,7 @@ describe('ghost name tags', () => {
   })
 
   it('draws no label when every tier is off', () => {
-    const trace = buildGhostTrace(MAP, decodeInputs(LEVEL_1_1_REPLAY.inputs))
+    const trace = buildGhostTrace(MAP, decodeInputs(LEVEL_1_1_REPLAY.inputs), {})
     const renderer = new Renderer(makeCanvas(), makeCanvas())
 
     renderer.draw(stateWith([], 100))

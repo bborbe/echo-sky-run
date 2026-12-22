@@ -17,7 +17,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { TILE } from '../physics/constants.ts'
-import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_GAP, LEVEL_1_1_ROWS } from './level1-1.level.ts'
+import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_GAP, LEVEL_1_1_ROWS, LEVEL_META } from './level1-1.level.ts'
+import { profileRules } from './level-rules.ts'
 import { runAutopilot, TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
 import { blindJumps, unseenFalls } from '../toolkit/blind-jump.ts'
 import { checkpointReport } from '../toolkit/checkpoints.ts'
@@ -32,6 +33,7 @@ const LEVEL: LevelToolkitProfile = {
   id: '1-1',
   rows: LEVEL_1_1_ROWS,
   echoAtX: LEVEL_1_1_ECHO_AT_X,
+  rules: profileRules(LEVEL_META),
 }
 
 const MAP = profileMap(LEVEL)
@@ -128,7 +130,7 @@ describe('level 1-1 passes the level toolkit', () => {
   })
 
   it('survives random input with no soft-lock, solid overlap or crash (K)', () => {
-    const findings = fuzzLevel(LEVEL_1_1_ROWS)
+    const findings = fuzzLevel(LEVEL_1_1_ROWS, { rulesFor: () => profileRules(LEVEL_META) })
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 

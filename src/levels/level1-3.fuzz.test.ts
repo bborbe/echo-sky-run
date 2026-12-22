@@ -13,17 +13,18 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { LEVEL_ROWS } from './level1-3.level.ts'
+import { LEVEL_ROWS, LEVEL_META } from './level1-3.level.ts'
+import { profileRules } from './level-rules.ts'
 import { fuzzLevel, WELL_FIXTURE } from '../toolkit/fuzz.ts'
 
 describe('level 1-3 survives random input', () => {
   it('finds no soft-lock, no overlap with a solid, and no crash across seeded runs', () => {
-    const findings = fuzzLevel(LEVEL_ROWS)
+    const findings = fuzzLevel(LEVEL_ROWS, { rulesFor: () => profileRules(LEVEL_META) })
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 
   it('has a fuzz check that actually fires: a capped well is reported as a freeze', () => {
-    const findings = fuzzLevel(WELL_FIXTURE, { runs: 1, frames: 800 })
+    const findings = fuzzLevel(WELL_FIXTURE, { runs: 1, frames: 800, rulesFor: () => profileRules(LEVEL_META) })
     expect(findings.length).toBeGreaterThan(0)
     expect(findings[0].kind).toBe('frozen')
   })

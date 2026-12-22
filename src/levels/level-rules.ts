@@ -10,7 +10,7 @@ import type { LevelMeta } from './catalogue.ts'
 import type { ProfileRules } from '../toolkit/level.ts'
 
 /** The fields of a level's or test room's metadata that change how its sim runs. */
-export type RuleMeta = Pick<LevelMeta, 'id' | 'echoMomentum' | 'warp' | 'goggles' | 'boss'>
+export type RuleMeta = Pick<LevelMeta, 'id' | 'echoMomentum' | 'warp' | 'goggles' | 'boss' | 'bossId'>
 
 /** Every declared rule except the boss: the values a level can hand to any number of runs. */
 export function flagRules(meta: RuleMeta): ProfileRules {

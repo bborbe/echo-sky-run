@@ -3,7 +3,7 @@
  * 2-S (the momentum Echo) or 1-S (the Echo Goggles), and its result must be the one only the rule gives.
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { runEpisode } from '../agent/episode.ts'
 import { OBSERVATION_SIZE } from '../agent/observation.ts'
 import { ACTION_SIZE, paramCount } from '../agent/policy.ts'
@@ -11,16 +11,18 @@ import { buildGhostTrace } from '../game/ghost.ts'
 import { createPreviewRunner } from '../game/preview-run.ts'
 import type { BossHook, SimInput, SimRules } from '../game/sim.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
-import { findTile, GOAL, parseLevel } from '../physics/tilemap.ts'
+import { CHECKPOINT, findTile, findTiles, GOAL, parseLevel } from '../physics/tilemap.ts'
+import { levelMapSource } from '../render/level-map.ts'
 import { previewSource } from '../render/preview.ts'
 import { runAutopilot } from '../toolkit/autopilot.ts'
-import { respawnToControlFrames } from '../toolkit/checkpoints.ts'
+import { checkpointReport, respawnToControlFrames } from '../toolkit/checkpoints.ts'
 import { proveDoorSealed } from '../toolkit/door-seal.ts'
 import { measureFun } from '../toolkit/fun.ts'
 import { fuzzLevel } from '../toolkit/fuzz.ts'
 import { runImperfect, traceInputs } from '../toolkit/imperfect.ts'
 import { echoTimingMargin } from '../toolkit/level-check.ts'
 import { sprintTrace } from '../toolkit/level-map-trace.ts'
+import { solve } from '../toolkit/reachability.ts'
 import { autopilotPlanFor } from './autopilot-routes.ts'
 import { findLevel, LEVEL_CATALOGUE, type LevelEntry } from './catalogue.ts'
 import { verifyChallenge } from './challenge.ts'
@@ -29,9 +31,17 @@ import { LEVEL_2_S_PROFILE } from './level2-S.route.ts'
 import { LEVEL_4_1_REPLAY } from './level4-1.replay.ts'
 import { LEVEL_4_1_PROFILE } from './level4-1.route.ts'
 import { buildMedalGhostTraces } from './medal-ghosts.ts'
+import { measureLevel } from './rate-measure.ts'
+import { RATING_INPUTS } from './rating-inputs.ts'
 import { enemyFreeRows } from './record.ts'
 import { decodeInputs } from './replay-format.ts'
 import { simRulesFor } from './sim-rules.ts'
+
+// The rating runs the fuzz check itself; the spy shows the rules it hands over. It stays the real check.
+vi.mock('../toolkit/fuzz.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../toolkit/fuzz.ts')>()
+  return { ...actual, fuzzLevel: vi.fn(actual.fuzzLevel) }
+})
 
 function level(id: string): LevelEntry {
   const found = findLevel(id)
@@ -61,7 +71,7 @@ describe('a recorded run replays under its level’s rules', () => {
   it('ghost', () => {
     const last = buildGhostTrace(MAP_4_1, INPUTS_4_1, simRulesFor('4-1')).frames.at(-1)
     expect(last).toMatchObject({ x: LEVEL_4_1_REPLAY.finish.x, y: LEVEL_4_1_REPLAY.finish.y })
-    expect(buildGhostTrace(MAP_4_1, INPUTS_4_1).frames.at(-1)?.x).not.toBe(LEVEL_4_1_REPLAY.finish.x)
+    expect(buildGhostTrace(MAP_4_1, INPUTS_4_1, {}).frames.at(-1)?.x).not.toBe(LEVEL_4_1_REPLAY.finish.x)
   })
 
   it('shared challenge', () => {
@@ -78,7 +88,7 @@ describe('a recorded run replays under its level’s rules', () => {
     })
     // Four tiers, each one a stretch run and a trace run.
     expect(new Set(built).size).toBe(8)
-    expect(traces).not.toEqual(buildMedalGhostTraces(MAP_4_1, INPUTS_4_1))
+    expect(traces).not.toEqual(buildMedalGhostTraces(MAP_4_1, INPUTS_4_1, () => ({})))
   })
 
   it('imperfect runner’s trace', () => {
@@ -93,9 +103,11 @@ describe('a scripted run plays under its level’s rules', () => {
     expect(sprintTrace(LEVEL_2_S_PROFILE).path.at(-1)!.x + PLAYER_W).toBeGreaterThan(goal.x)
   })
 
-  it('fun rubric: 2-S’s casual run reaches the last section, from the profile alone', () => {
-    const last = measureFun({ id: '2-S', profile: LEVEL_2_S_PROFILE }).sections.at(-1)!
-    expect(last.f1).toBeGreaterThan(last.f0)
+  it('fun rubric: 2-S’s casual run plays through every section', () => {
+    // Without the rule the run falls at the first gap, and the sections behind it stay empty.
+    const fun = measureFun({ id: '2-S', profile: LEVEL_2_S_PROFILE })
+    expect(fun.sections.map((s) => s.f1 - s.f0).filter((frames) => frames <= 1)).toEqual([])
+    expect(fun.sections).toHaveLength(6)
   })
 
   it('imperfect runner', () => {
@@ -176,5 +188,33 @@ describe('a tool with no visible effect of its own still gets the rules', () => 
     expect(fights).toHaveLength(3)
     expect(new Set(fights).size).toBe(3)
     for (const fight of fights) expect(fight?.status().frames).toBeGreaterThan(0)
+  })
+})
+
+describe('the rules reach the sims a tool builds inside', () => {
+  it('level map: the painted state is the level’s or the room’s own', () => {
+    expect(levelMapSource('1-S')?.sim.rules).toEqual({ echoBudget: 2, echoLifeF: 360 })
+    expect(levelMapSource('test-momentum-echo')?.sim.rules).toEqual({ momentumEcho: true })
+    expect(levelMapSource('no-such-level')).toBeNull()
+  })
+
+  it('checkpoint report: the route and the respawn check at every point', () => {
+    const { rules, sims } = counted()
+    checkpointReport({ ...LEVEL_1_S_PROFILE, rules })
+    const map = parseLevel(LEVEL_1_S_PROFILE.rows)
+    expect(sims()).toBe(1 + 1 + findTiles(map, CHECKPOINT).length)
+  })
+
+  it('reachability: the search and the door proof behind it', () => {
+    const { rules, sims } = counted()
+    const sealed = ['##########', '#....D...#', '#s.......#', '#S......F#', '##########']
+    solve({ rows: sealed, target: { kind: 'goal' }, echo: false, strip: true, caps: { maxStates: 1 }, rules })
+    expect(sims()).toBe(2)
+  })
+
+  it('level rating: the fuzz check gets the profile’s rules', () => {
+    vi.mocked(fuzzLevel).mockReturnValueOnce([])
+    measureLevel(RATING_INPUTS.find((r) => r.id === '4-1')!, { solver: false })
+    expect(vi.mocked(fuzzLevel).mock.lastCall?.[1].rulesFor()).toEqual({ momentumEcho: true })
   })
 })

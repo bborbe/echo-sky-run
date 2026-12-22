@@ -67,9 +67,10 @@ export interface LevelToolkitProfile {
   /**
    * The sim rules the shipped level runs with, so the toolkit's sims play the level the way the game
    * does. A level's profile derives them: `rules: profileRules(LEVEL_META)` (`src/levels/level-rules.ts`).
-   * Absent keeps the shipped static-Echo rules, for a synthetic map that belongs to no level.
+   * Required, so a profile that leaves them out does not compile. A synthetic map that belongs to no
+   * level says `rules: {}`.
    */
-  readonly rules?: ProfileRules
+  readonly rules: ProfileRules
 }
 
 /**

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { createSim, stepSim } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { LEVEL_1_2_PROFILE } from './level1-2.route.ts'
-import { LEVEL_1_2_SECTION_BOUNDS } from './level1-2.level.ts'
+import { LEVEL_1_2_SECTION_BOUNDS, LEVEL_META } from './level1-2.level.ts'
+import { profileRules } from './level-rules.ts'
 import { LEVEL_1_2_REPLAY } from './level1-2.replay.ts'
 import { enemyFreeRows, recordLevelRun } from './record.ts'
 import { decodeInputs } from './replay-format.ts'
@@ -84,6 +85,7 @@ describe('golden replay of level 1-2', () => {
       MAP,
       decodeInputs(LEVEL_1_2_REPLAY.inputs),
       LEVEL_1_2_SECTION_BOUNDS,
+      profileRules(LEVEL_META),
     )
     for (const section of lock.sections) {
       const recorded = LEVEL_1_2_REPLAY.sections[section.index]

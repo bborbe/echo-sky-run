@@ -51,8 +51,9 @@ export interface PreviewRunner {
  * declares. A level with no plan runs with the Echo unplaced.
  *
  * `rulesFor` gives a level's own sim rules (`simRulesFor`); it is passed in so `src/game` does not import
- * the level modules. The preview takes every rule but the boss: the autopilot runs to the goal tile and
- * cannot fight, so with the boss attached a boss level's preview only shows Pip dying in a loop.
+ * the level modules. The preview takes every rule but the boss, because the autopilot cannot fight. That
+ * is what lets 1-B's preview run to the goal tile. 2-B's preview does not finish with or without its
+ * boss: the autopilot has no Echo plan for that level.
  */
 export function createPreviewRunner(
   planFor: (levelId: string) => EchoPlan,

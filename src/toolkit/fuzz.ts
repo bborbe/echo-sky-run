@@ -38,9 +38,9 @@ export interface FuzzOptions {
   readonly frames?: number
   /**
    * The level's own sim rules, built once per run: a boss in them is one run's fight, so sixteen runs
-   * need sixteen. Absent fuzzes the shipped default rules.
+   * need sixteen.
    */
-  readonly rulesFor?: () => SimRules
+  readonly rulesFor: () => SimRules
 }
 
 export type FuzzKind = 'inside-solid' | 'frozen' | 'threw'
@@ -104,7 +104,7 @@ function trappedHorizontally(
 }
 
 /** Drive `rows` through seeded random-input sequences and collect every finding. */
-export function fuzzLevel(rows: readonly string[], options: FuzzOptions = {}): FuzzFinding[] {
+export function fuzzLevel(rows: readonly string[], options: FuzzOptions): FuzzFinding[] {
   const runs = options.runs ?? FUZZ_RUNS
   const frames = options.frames ?? FUZZ_FRAMES
   const map = parseLevel(rows)
@@ -121,7 +121,7 @@ export function fuzzLevel(rows: readonly string[], options: FuzzOptions = {}): F
     let frozenF = 0
 
     try {
-      const sim = createSim(map, undefined, options.rulesFor?.())
+      const sim = createSim(map, undefined, options.rulesFor())
       for (let frame = 0; frame < frames; frame++) {
         // Hold an input for a stretch, then pick a new one: frame-by-frame noise is not a player.
         if (framesSinceChange >= 8 + Math.floor(rand() * 12)) {

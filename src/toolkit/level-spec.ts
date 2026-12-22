@@ -107,7 +107,7 @@ export interface LevelSpec {
    * The level's own sim rules (`rules: profileRules(LEVEL_META)`), so the checker steps the level the
    * game does.
    */
-  readonly rules?: ProfileRules
+  readonly rules: ProfileRules
 }
 
 /** The difficulty dimensions, in report order. */

@@ -174,11 +174,11 @@ export interface EchoPlacement {
 export function echoTimingMargin(
   map: ReturnType<typeof parseLevel>,
   inputs: readonly SimInput[],
-  segmentAtLanding = true,
-  rules?: SimRules,
+  segmentAtLanding: boolean,
+  rules: SimRules,
 ): EchoPlacement[] {
   const sim = createSim(map, undefined, rules)
-  const life = rules?.echoLifeF ?? ECHO_LIFE_F
+  const life = rules.echoLifeF ?? ECHO_LIFE_F
   const placements: { placeFrame: number; x: number; y: number; firstLanding: number }[] = []
   const seen = new Set<object>()
   let frame = 0
@@ -321,7 +321,7 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
       check: 'Echo timing margin (check M)',
       status: worst.margin >= ECHO_MARGIN_FLOOR ? 'pass' : 'fail',
       detail:
-        `${(worst.margin * 100).toFixed(0)}% of ${spec.rules?.echoLifeF ?? ECHO_LIFE_F} f left at the end of the Echo-dependent sequence ` +
+        `${(worst.margin * 100).toFixed(0)}% of ${spec.rules.echoLifeF ?? ECHO_LIFE_F} f left at the end of the Echo-dependent sequence ` +
         `(floor ${ECHO_MARGIN_FLOOR * 100}%; ${withEchoCompletion.label}, ` +
         (placements.length === 1
           ? `placed at frame ${worst.placeFrame}, finish at frame ${worst.endFrame})`

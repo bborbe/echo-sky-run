@@ -21,7 +21,7 @@ export function replayLocked(
   map: TileMap,
   inputs: readonly SimInput[],
   sectionBounds: readonly number[],
-  rules?: SimRules,
+  rules: SimRules,
 ): ReplayLock {
   const sim = createSim(map, undefined, rules)
   const crossed: (number | null)[] = sectionBounds.map(() => null)

@@ -51,7 +51,7 @@ export function previewSource(level: LevelEntry): PreviewSource {
  * The same opening state from tile rows alone, for a caller that has rows but no `LevelEntry` — the
  * `test-` rooms are not in the catalogue, and the whole-level map renders them from their rows.
  */
-export function previewSourceForRows(rows: readonly string[], rules: SimRules = {}): Omit<PreviewSource, 'level'> {
+export function previewSourceForRows(rows: readonly string[], rules: SimRules): Omit<PreviewSource, 'level'> {
   const map = parseLevel(rows)
   const sim = createSim(map, undefined, rules)
   const state: WorldState = {

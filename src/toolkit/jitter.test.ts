@@ -13,6 +13,7 @@ const LEVEL: LevelToolkitProfile = {
   id: '1-1',
   rows: LEVEL_1_1_ROWS,
   echoAtX: LEVEL_1_1_ECHO_AT_X,
+  rules: {},
 }
 
 describe('the jitter clear', () => {

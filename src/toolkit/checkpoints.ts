@@ -207,8 +207,8 @@ export function checkpointGaps(profile: LevelToolkitProfile): {
  */
 export function respawnToControlFrames(
   map: TileMap,
-  at?: { readonly x: number; readonly y: number },
-  rules?: ProfileRules,
+  at: { readonly x: number; readonly y: number } | undefined,
+  rules: ProfileRules,
 ): number {
   const sim = createSim(map, undefined, rules)
   if (at !== undefined) {

@@ -10,6 +10,7 @@ const LEVEL: LevelToolkitProfile = {
   id: '1-1',
   rows: LEVEL_1_1_ROWS,
   echoAtX: LEVEL_1_1_ECHO_AT_X,
+  rules: {},
 }
 const BEATS = LEVEL_1_1_SECTION_BOUNDS
 /** The fixed seed set the fast tier runs — small enough to stay inside the `make test` budget. */

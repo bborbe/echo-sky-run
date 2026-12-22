@@ -194,7 +194,7 @@ export interface ReachOptions {
    * The level's own sim rules (e.g. its momentum Echo), so the search steps the level the game does. A
    * boss is refused by the type: `cloneSim` cannot copy one, so every branch would hit the same fight.
    */
-  readonly rules?: ProfileRules
+  readonly rules: ProfileRules
 }
 
 /** Every character a level uses for an enemy or a collectible: stripped for the geometry search. */
@@ -391,7 +391,7 @@ export function replay(
   map: TileMap,
   inputs: readonly SimInput[],
   target: ReachTarget,
-  rules?: ProfileRules,
+  rules: ProfileRules,
 ): { won: boolean; frames: number } {
   const sim = createSim(map, undefined, rules)
   let frames = 0

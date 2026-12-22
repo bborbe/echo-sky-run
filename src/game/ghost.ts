@@ -28,7 +28,7 @@ export interface GhostTrace {
  * The trace is built once, off the frame loop: a sampler that allocated per frame would fail the
  * structural budget in `src/game/alloc.test.ts`.
  */
-export function buildGhostTrace(map: TileMap, inputs: readonly SimInput[], rules: SimRules = {}): GhostTrace {
+export function buildGhostTrace(map: TileMap, inputs: readonly SimInput[], rules: SimRules): GhostTrace {
   const sim = createSim(map, undefined, rules)
   const frames: GhostFrame[] = []
   for (const input of inputs) {

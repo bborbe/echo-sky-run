@@ -54,7 +54,7 @@ function twoPlacementsFarApart(): readonly SimInput[] {
 
 describe('check M measures each Echo burst on its own', () => {
   it('does not read 0 % on a placement whose sequence ended long before a later placement', () => {
-    const placements = echoTimingMargin(parseLevel(FLOOR), twoPlacementsFarApart())
+    const placements = echoTimingMargin(parseLevel(FLOOR), twoPlacementsFarApart(), true, {})
 
     expect(placements).toHaveLength(2)
     const [first, second] = placements
@@ -68,7 +68,7 @@ describe('check M measures each Echo burst on its own', () => {
 
   it('keeps a single placement measured to the finish, where the run itself is the sequence', () => {
     const inputs = twoPlacementsFarApart().slice(0, 110)
-    const placements = echoTimingMargin(parseLevel(FLOOR), inputs)
+    const placements = echoTimingMargin(parseLevel(FLOOR), inputs, true, {})
 
     expect(placements).toHaveLength(1)
     expect(placements[0].endFrame).toBe(inputs.length)
