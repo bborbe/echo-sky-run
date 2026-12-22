@@ -6,7 +6,7 @@
 // winds up, and the way out is to leave the Echo for the stack — the snap comes after a long, visible
 // wind-up, and it only reaches the platform the rider was on.
 //
-// One character per tile: '.' empty, '#' solid, '=' one-way pallet, 'S' spawn, 'F' goal, 'c'
+// One character per tile: '.' empty, '#' solid, '=' one-way pallet, 'S' spawn, 'F' goal, 'a'
 // Crate-Crab. Docks stand at row 11, the quay and the stack at row 9.
 import type { ArtKit } from '../art-kit.ts'
 
@@ -20,7 +20,7 @@ export const LEVEL_ROWS: readonly string[] = [
   '............................................',
   '..............................=====.........',
   '............................................',
-  '..............................c.............',
+  '..............................a.............',
   '...................#####..#########.........',
   '...S...............#####..#########.....F...',
   '############################################',
