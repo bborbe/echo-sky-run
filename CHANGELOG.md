@@ -10,6 +10,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: the meadow art kit draws a rooftop town: tiled roofs, glasshouses, striped awnings, house fronts, a clock tower, washing and a board that shows the ruse. All of it is opt-in per level.
+
+- feat: layout A of the new 1-3, Rooftop Ruse, as the test room `?level=test-1-3-a`. A Chaser-Bot guards the hatch into a walled court; an Echo in the cellar below draws it off, and Pip escapes over the awnings. The real 1-3 is unchanged.
+
 - feat: level 1-1 is now First Flight, a there-and-back level: out through the valley, up behind the great mill, through its turning sails on an Echo, and home over the old aqueduct to a flag right above the start. The first roof after the leap has a checkpoint, so a fall on the run home does not repeat the mill. Landing on the roof or flying over the flag claims it; walking past below it on the way out does not count. Checkpoints in every other level but 1-2 still claim at any height.
 
 - feat: a rebuilt level starts with a fresh best time, fresh section bests and so a fresh medal to earn. A time set on the old layout is no longer shown and cannot block a new one. It stays in the save, and a level cleared before still counts as cleared. The layout revisions are in `src/levels/revisions.ts`; 1-1 is the first level on revision 2.
