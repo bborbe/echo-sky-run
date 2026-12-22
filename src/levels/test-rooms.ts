@@ -30,6 +30,10 @@
  * `test-warp-well` is the warp's own room: three treasures to drop to and warp back from. It declares
  * `warp`, `oneEcho` and its glow wells.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
+ * `test-cargo` is the moving cargo's: a shuttle, a lift, and a hoist an Echo rides under.
+ * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from
+ * it to cargo, and a ship only a sprinting Echo catches.
+ * `test-rising` is the rising container's: a slow Echo passes under it just as it lifts clear.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
 import type { MusicTrack } from '../audio/score.ts'

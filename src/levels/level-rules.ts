@@ -10,13 +10,21 @@ import type { LevelMeta } from './catalogue.ts'
 import type { ProfileRules } from '../toolkit/level.ts'
 
 /** The fields of a level's or test room's metadata that change how its sim runs. */
-export type RuleMeta = Pick<LevelMeta, 'id' | 'echoMomentum' | 'warp' | 'oneEcho' | 'wells' | 'goggles' | 'boss' | 'bossId'>
+export type RuleMeta = Pick<
+  LevelMeta,
+  'id' | 'echoMomentum' | 'echoByRunKey' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'goggles' | 'boss' | 'bossId'
+>
 
 /** Every declared rule except the boss: the values a level can hand to any number of runs. */
 export function flagRules(meta: RuleMeta): ProfileRules {
   return {
     // The world 2 momentum Echo.
     ...(meta.echoMomentum === true ? { momentumEcho: true } : {}),
+    // The run key picks that Echo's speed.
+    ...(meta.echoByRunKey === true ? { echoByRunKey: true } : {}),
+    // Moving cargo: only what the level declares. Every sim builds its own moving pieces from it
+    // (`createCargoField`) and never writes to it, so any number of runs can share it.
+    ...(meta.cargo !== undefined ? { cargo: meta.cargo } : {}),
     // World 3's warp, read the same way: the level or room that declares it is the one that gets it.
     ...(meta.warp === true ? { warp: true } : {}),
     // One Echo at a time, and World 3's glow wells.

@@ -13,6 +13,7 @@ import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
+import type { Cargo, CargoSpec } from '../game/cargo.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
@@ -78,7 +79,7 @@ import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
-import { FLAG_FRAMES, FLAG_W, flagColour, flagMask, harbourColours, harbourGrid, isHarbour } from './art/harbour.ts'
+import { FLAG_FRAMES, FLAG_W, SLING_H, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, isHarbour } from './art/harbour.ts'
 import type { KitGrid } from './art/kit-grid.ts'
 import { BELL_H, BELL_W, bellInk, stampLook } from './art/mill.ts'
 import {
@@ -218,6 +219,14 @@ export interface WorldState {
    * frame and would drift from the fixed step.
    */
   readonly frames: number
+  /** The level's moving cargo, as the sim holds it. */
+  readonly cargo?: readonly Cargo[]
+  /**
+   * The cargo's own blend between its last two places, 1 while the world is held still. Pip's previous
+   * place is reset on a held step and the cargo's is the sim's, so `alpha` would slide it back and forth
+   * under him there. Absent means `alpha`.
+   */
+  readonly cargoAlpha?: number
   /**
    * The recorded runs drawn beside the live attempt, each with its name tag. Empty or absent when
    * none is switched on — that is what "all off" means, so nothing needs a separate flag. Indexed
@@ -1192,6 +1201,8 @@ export class WorldPainter {
   private board: BoardArt | null = null
   /** All that is ever painted of the kit's guarded way, measured on first use. */
   private wayBox: WayBounds | null = null
+  /** Each piece of moving cargo with its sling, baked on first use. */
+  private readonly cargoArt = new Map<CargoSpec, HTMLCanvasElement>()
   private wheels: readonly HTMLCanvasElement[] | null = null
   private readonly chains: readonly (readonly (readonly [number, number])[])[]
   /** What the kit's machinery shows: each gate's leaf, and how far the wheel has turned. */
@@ -1282,6 +1293,7 @@ export class WorldPainter {
       this.drawGuardedWay(ctx, viewW, camX, camY, meadow, state)
     }
     this.drawProps(ctx, viewW, camX, state)
+    this.drawCargo(ctx, camY, state)
     this.bossSprite = null
     if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
     if (state.wells !== undefined) {
@@ -1456,7 +1468,34 @@ export class WorldPainter {
     this.putGrid(ctx, grid, colours)
   }
 
-  /** One grid of a kit's palette indices, as pixels. */
+  /**
+   * The moving cargo, hung from a cable out of the view, and the ships. Drawn between its last two steps like Pip, so
+   * a rider and his deck never shiver against each other.
+   */
+  private drawCargo(ctx: CanvasRenderingContext2D, camY: number, state: WorldState): void {
+    if (state.cargo === undefined) return
+    for (const c of state.cargo) {
+      let art = this.cargoArt.get(c.spec)
+      if (art === undefined) {
+        const grid = cargoGrid(c.spec)
+        art = document.createElement('canvas')
+        art.width = grid.w
+        art.height = grid.h
+        const actx = art.getContext('2d')
+        if (!actx) throw new Error('no 2d context')
+        this.putGrid(actx, grid, harbourColours(this.palette))
+        this.cargoArt.set(c.spec, art)
+      }
+      const alpha = state.cargoAlpha ?? state.alpha
+      const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
+      const y = Math.round(c.prevY + (c.y - c.prevY) * alpha) - SLING_H
+      ctx.fillStyle = HARBOUR_PAINT.iron
+      if (c.spec.look !== 'ship' && y > camY) ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
+      ctx.drawImage(art, x, y)
+    }
+  }
+
+  /** One grid of a kit's palette indices, as pixels at the context's origin. */
   private putGrid(ctx: CanvasRenderingContext2D, grid: KitGrid, colours: readonly string[]): void {
     const rgb = colours.map((hex) => parseInt(hex.slice(1), 16))
     const image = ctx.createImageData(grid.w, grid.h)
