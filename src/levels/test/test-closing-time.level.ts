@@ -37,14 +37,14 @@ export const CLOSING = {
   walkLast: 39,
   stair2First: 20,
   stair2Last: 22,
-  coin1: 30,
+  // A pocket past the stairs, far below every door: Relic Coin 1.
+  pocket2First: 16,
+  coin1: 17,
   chute2: 38,
   door2: 44,
   lower2Row: FLOOR_ROW + 9,
   // Step 3.
   checkpoint3: 49,
-  coinLedgeFirst: 51,
-  coinLedgeLast: 53,
   // The low wall, and the bat in front of it.
   wallFirst: 61,
   wallLast: 62,
@@ -54,6 +54,8 @@ export const CLOSING = {
   tunnelLast: 68,
   // Step 4: the high ledge, its hole and door, and the passage and stairs under the floor.
   checkpoint4: 69,
+  // A shelf as high as the ledge and across the gap from it: Relic Coin 2.
+  coinShelf: 69,
   stair4First: 63,
   stair4Last: 64,
   ledgeFace: 72,
@@ -104,11 +106,12 @@ function buildRows(): readonly string[] {
   // On the walkway, where Pip has to pass: beside the door its painted board hid the doorway, and on the
   // floor under the walkway's end it is jumped over by a Pip who drops down.
   put('i', C.walkLast - 5, F - 7)
-  put('c', C.coin1, F - 7)
   // The hole beside the door, six rows of rock with no room for an Echo, and the passage under it.
   open(C.chute2, C.chute2, F, C.lower2Row - 3)
   open(C.stair2First, C.chute2, C.lower2Row - 2, C.lower2Row - 1)
   put('s', C.chute2, C.lower2Row - 1)
+  open(C.pocket2First, C.stair2First - 1, C.lower2Row - 2, C.lower2Row - 1)
+  put('c', C.coin1, C.lower2Row - 1)
   // The stairs back up: one-way slabs every three rows, and a floor over them that lets him up through.
   open(C.stair2First, C.stair2Last, F, C.lower2Row - 3)
   for (const row of [F, F + 3, F + 6]) fill('=', C.stair2First, C.stair2Last, row, row)
@@ -118,8 +121,6 @@ function buildRows(): readonly string[] {
   // Two rows of room over the wall, rock above: there is no way round it.
   open(C.wallFirst, C.wallLast, F - 5, F - 4)
   put('C', C.checkpoint3, F - 1)
-  fill('=', C.coinLedgeFirst, C.coinLedgeLast, F - 6, F - 6)
-  put('c', C.coinLedgeFirst + 1, F - 7)
   put('G', C.bat, F - 4)
   // Behind the wall the way goes on through a tunnel, so that no jump leads from the wall onto step 4's ledge.
   open(C.downFirst, C.downFirst + 1, F - 5, F - 1)
@@ -131,6 +132,8 @@ function buildRows(): readonly string[] {
   open(C.door4, C.door4, C.ledgeRow - 3, C.ledgeRow - 1)
   open(C.door4 + 1, C.ledgeLast, C.ledgeRow - 4, C.ledgeRow - 1)
   put('C', C.checkpoint4, F - 1)
+  put('=', C.coinShelf, C.ledgeRow)
+  put('c', C.coinShelf, C.ledgeRow - 1)
   // The hole in the ledge, the passage under the floor, and the way up through the floor.
   open(C.chute4, C.chute4, C.ledgeRow, F)
   open(C.stair4First, C.chute4 + 3, F + 1, C.lower4Row - 1)

@@ -8,6 +8,7 @@ import { NO_INPUT } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { LEVEL_CATALOGUE } from '../catalogue.ts'
 import { resolveLevel } from '../resolve.ts'
+import { VIEW_H } from '../../render/camera.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { findTestRoom } from '../test-rooms.ts'
 import { footBound } from './closing-time-bound.ts'
@@ -55,6 +56,36 @@ describe('the room of 3-2 Closing Time', () => {
     expect(sim.timedDoors.map((d) => d.switched)).toEqual([true, true, true, true])
     expect(sim.checkpoints).toHaveLength(3)
     expect(LEVEL_ROWS.join('')).not.toMatch(/[^.#=SFCciGKs]/)
+  })
+
+  // A coin and a door on the same screen can be taken for switch and door: the first blind player did.
+  it('keeps every coin at least half a screen away from every door', () => {
+    const sim = room()
+    for (const coin of sim.relicCoins.coins) {
+      for (const door of sim.timedDoors) {
+        const dx = Math.abs(coin.x + TILE / 2 - (door.x + door.w / 2))
+        const dy = Math.abs(coin.y + TILE / 2 - (door.y + door.h / 2))
+        // Half of the 16:9 view, 398 by 224 px.
+        expect(dx > 199 || dy > VIEW_H / 2, `coin ${coin.x / TILE},${coin.y / TILE} and door ${door.x / TILE}`).toBe(true)
+      }
+    }
+  })
+
+  it('gives up its shelf coin only to a Pip with a ghost to climb on', () => {
+    for (const ghost of [true, false]) {
+      const sim = room()
+      // From the floor under the shelf: a jump, a ghost in it, and a second jump from the ghost.
+      Object.assign(sim.player, { x: (C.coinShelf + 1) * TILE, y: FLOOR_ROW * TILE - sim.player.h, grounded: true })
+      let wasDown = false
+      const step = (jump: boolean, left: boolean, echoPressed = false): void => {
+        stepSim(sim, { ...STILL, jump, jumpPressed: jump && !wasDown, left, echoPressed })
+        wasDown = jump
+      }
+      for (let f = 0; f < 80 && !(f > 1 && sim.player.grounded); f++) step(f < 30, false, ghost && f === 22)
+      step(false, false)
+      for (let f = 0; f < 80 && !(f > 1 && sim.player.grounded); f++) step(f < 30, f >= 12 && sim.player.x > C.coinShelf * TILE + 2)
+      expect(sim.relicCoins.collected, `ghost ${ghost}`).toBe(ghost ? 1 : 0)
+    }
   })
 
   it('pairs every door with its own switch, by the nearest column', () => {
