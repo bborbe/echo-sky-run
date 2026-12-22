@@ -12,6 +12,30 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: World 2 has its own music, "Brasswater Harbour": a swaying sea shanty in 6/8 with an accordion tune, an oom-pah bass and a ship's bell, 40 seconds a round, made by the game's own synth. The harbour's test rooms play it (`music: 'world-2'` in `LEVEL_META`); every other level sounds as before.
 
+- feat: moving cargo — a container or a hanging pallet that goes back and forth on a fixed path with a stop at each end, declared per level as `cargo` in `LEVEL_META`. Where it is depends only on the frame counter, so replays stay exact. It is a one-way top that carries a standing Pip, a jump or a step off it keeps its motion, a landing on it keeps his speed over the ground, and a moving Echo passes under it. The room `?level=test-cargo` shows a shuttle, a lift and a hoist to ride under.
+
+- feat: the riding room, `?level=test-riding` — a walking and a sprinting launch from one marked spot onto a moving Echo, the change from an Echo to a moving container, and a ship. A ship is cargo that sails while Pip is past her mark and returns to her berth when he goes back or dies; she is slower than a sprinting Echo and faster than a running one, so only a sprinting Echo catches her. Tests replay every crossing frame by frame and hold each to 180 frames.
+
+- feat: the rising container, `?level=test-rising` — a slow Echo launched as a container lands carries Pip under it just as it lifts clear; too early or too fast he meets its side and drops to a yard he can climb out of. A container that moves up and down can now be `solid`: its body stops Pip and an Echo from outside, and one that comes down over him passes over instead of crushing or holding him.
+
+- feat: the Crate-Crab patrols moving cargo — it rides a container, a lift or a ship with its own pace along the deck and stays on the deck or dock it started on, also where two meet on one level. `?level=test-cargo` gains a crab on a container.
+
+- feat: the run key picks a momentum Echo's speed in a level that declares `echoByRunKey` beside `echoMomentum`: held at the press, the Echo keeps Pip's speed; not held, it moves at a walk at most. The three cargo rooms use it; every other level is unchanged.
+
+- feat: standing on cargo or a ship refills the Echo charge while fewer than two Echoes are alive, so Pip can change from an Echo to a deck and launch the next one. An Echo placed from a deck takes the deck's speed plus his own, up to a sprint.
+
+- feat: the reachability solver searches levels with moving cargo: its state key holds where the cargo is in its cycle, how far a ship has sailed, which deck Pip rides and which deck a Crate-Crab lives on, and waiting for a deck counts as progress.
+
+- fix: a rising Pip who meets a ceiling tile and a solid box in the same step stops at the lower of the two instead of inside the tile; the same holds sideways.
+
+- test: the checks the rebuilt 1-1 and 1-2 had loosened hold again on the shipped levels: a sprinted fast route 40 to 50 % under the casual run, clears with every assist on, the flag that makes Pip Super, pinned section ends and goal flags, a time in every section, sky, flicker and Echo timer pixels, one tampered frame of held input, and 1-2's flat floors and ideas. `make rate` now knows 1-1's sprinted fast route, so its score goes from 67 to 74; the level is unchanged.
+
+- test: more checks for the rebuilt world 1: the ways through 1-3 and 1-4 with every assist on, the medal times of the old 1-3 and 1-4 on their old layouts, a closed door over a windmill, the warning look of the great mill's presses, and a carried shell that stays in Pip's hands when he dies. The browser check waits for the results screen itself, not for a fixed time.
+
+- feat: the Relic Coins a run collects reach the save. Finishing a level writes the coins gathered into `save.relics` — never lowering a count an earlier run reached — so the map's `◆◆◇` line and the 100 % count can read them; a replay that collects fewer leaves the stored count alone. Level 4-1's three coins are collected by its casual route and counted in the browser check, and a save holding one coin on a listed level draws `◆◇◇` on the map.
+
+## v0.30.0
+
 - feat: the level selection shows the level that plays behind it: its box is 80 % solid instead of opaque. The selected level has a thick echo-blue frame and an echo-blue label; a locked one keeps its grey rim and label inside the frame.
 
 ## v0.29.0

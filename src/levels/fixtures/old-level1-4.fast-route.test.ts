@@ -76,6 +76,7 @@ describe('the old level 1-4 fast route', () => {
   it('is fast enough to earn the author medal, so the route and the medal table agree', () => {
     const run = runOldLevel14FastRoute()
     expect(run.frames).toBeLessThanOrEqual(OLD_LEVEL_1_4_MEDAL_TIMES.author)
+    expect(OLD_LEVEL_1_4_MEDAL_TIMES).toEqual({ author: 2414, gold: 3219, silver: 4023, bronze: 4828 })
   })
 
   it('holds the collision invariants on every frame', () => {

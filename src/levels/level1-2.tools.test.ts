@@ -6,6 +6,7 @@ import { sprintTrace } from '../toolkit/level-map-trace.ts'
 import { FUN_LEVELS } from './fun-levels.ts'
 import { IMPERFECT_DEFAULT_LEVEL, imperfectLevel, imperfectPlacementsFor, imperfectPlays, imperfectRefusal } from './imperfect-levels.ts'
 import { CELLAR_ROW, GATE, SWITCH } from './level1-2.level.ts'
+import { runLevel12FastRoute } from './level1-2.route.ts'
 import { LEVEL_1_2_AUTOPILOT_FRAMES } from './level1-2.times.ts'
 import { measureLevel } from './rate-measure.ts'
 import { findRatingInputs } from './rating-inputs.ts'
@@ -14,9 +15,12 @@ const LEVEL = FUN_LEVELS.find((entry) => entry.id === '1-2')!
 
 describe('the tools on 1-2', () => {
   it('rates the level on its own route: a clear, judged checkpoints, jitter, safe spots and the golden replay', () => {
-    const measured = measureLevel(findRatingInputs('1-2')!, { solver: false })
+    const inputs = findRatingInputs('1-2')!
+    const measured = measureLevel(inputs, { solver: false })
     expect(measured.autopilot).toEqual({ won: true, deaths: 0, frames: LEVEL_1_2_AUTOPILOT_FRAMES })
     expect(measured.casual).toEqual({ won: true, frames: LEVEL_1_2_AUTOPILOT_FRAMES })
+    expect(inputs.fastRoute!().frames).toBe(runLevel12FastRoute().frames)
+    expect(inputs.fastRoute!().frames).toBeLessThan(measured.casual.frames)
     expect(measured.checkpoints.applicable).toBe(true)
     expect(measured.checkpoints.gapSeconds).toHaveLength(4)
     expect(measured.safeSpots.applicable).toBe(true)
