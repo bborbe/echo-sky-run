@@ -22,6 +22,7 @@
  * It is the one room that declares `echoMomentum`, which `simRulesFor` reads into the sim.
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
  * `test-1-3-a` is layout A of the new 1-3, a whole level in test.
+ * `test-1-4-a` is layout A of the new 1-4, a whole level in test: up through the red mill.
  */
 import type { ArtKit } from './art-kit.ts'
 

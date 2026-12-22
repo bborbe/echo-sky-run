@@ -12,6 +12,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the meadow art kit draws a rooftop town: tiled roofs, glasshouses, striped awnings, house fronts, a clock tower, washing dormers and drying lines, a board that shows the ruse, chevrons that light only while the guard is away, and Chaser-Bots whose eyes tell what they are after. All of it is opt-in per level.
 
+- feat: the meadow art kit draws the great red mill: a mill on the horizon that grows as Pip walks up to it, red brick walls, the works inside (lift pits, press guides, axle, millstones, sack hoist), sails that turn behind the building, light and chevrons while a high gate is held open, and a bell as the level's goal that swings when it is reached.
+
+- feat: layout A of the new 1-4, The Red Mill, as the test room `?level=test-1-4-a`. Pip climbs the inside of the mill on three piston lifts and past two presses, rides through a gate his Echo holds open to a balcony, and rings the bell from a second Echo. The real 1-4 is unchanged.
+
 - feat: layout A of the new 1-3, Rooftop Ruse, as the test room `?level=test-1-3-a`. A Chaser-Bot guards the hatch into a walled court; an Echo in the cellar below draws it off, and Pip escapes over the awnings. The real 1-3 is unchanged.
 
 - feat: level 1-1 is now First Flight, a there-and-back level: out through the valley, up behind the great mill, through its turning sails on an Echo, and home over the old aqueduct to a flag right above the start. The first roof after the leap has a checkpoint, so a fall on the run home does not repeat the mill. Landing on the roof or flying over the flag claims it; walking past below it on the way out does not count. Checkpoints in every other level but 1-2 still claim at any height.
