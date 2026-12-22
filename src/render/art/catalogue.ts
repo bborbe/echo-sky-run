@@ -17,6 +17,20 @@ import {
   GOOMBA_KEYS,
   GOOMBA_SQUASH,
   GOOMBA_WALK,
+  GLOW_BAT_ANNOUNCE,
+  GLOW_BAT_AURA,
+  GLOW_BAT_AURA_KEYS,
+  GLOW_BAT_DIVE,
+  GLOW_BAT_HOVER,
+  GLOW_BAT_KEYS,
+  GLOW_BAT_RECOVER,
+  MIRROR_SLIME_ANNOUNCE,
+  MIRROR_SLIME_AURA,
+  MIRROR_SLIME_AURA_KEYS,
+  MIRROR_SLIME_KEYS,
+  MIRROR_SLIME_LEAP,
+  MIRROR_SLIME_REST,
+  MIRROR_SLIME_SQUASH,
   GUST_WING_FLY,
   GUST_WING_KEYS,
   NIMBUS_FLY,
@@ -187,6 +201,20 @@ const DRAWN: readonly Animation[] = [
   { name: 'gust-wing-fly', kind: 'character', keys: GUST_WING_KEYS, frames: GUST_WING_FLY, moves: true },
   { name: 'chaser-bot-walk', kind: 'character', keys: CHASER_BOT_KEYS, frames: CHASER_BOT_WALK, moves: true },
   { name: 'nimbus-fly', kind: 'character', keys: NIMBUS_KEYS, frames: NIMBUS_FLY, moves: true },
+
+  // World 3's Glow-Bat: one pose per phase of its hover → announce → dive → recover loop.
+  { name: 'glow-bat-hover', kind: 'character', keys: GLOW_BAT_KEYS, frames: GLOW_BAT_HOVER, moves: true },
+  { name: 'glow-bat-announce', kind: 'character', keys: GLOW_BAT_KEYS, frames: GLOW_BAT_ANNOUNCE, moves: true },
+  { name: 'glow-bat-dive', kind: 'character', keys: GLOW_BAT_KEYS, frames: GLOW_BAT_DIVE, moves: true },
+  { name: 'glow-bat-recover', kind: 'character', keys: GLOW_BAT_KEYS, frames: [GLOW_BAT_RECOVER], moves: false },
+  { name: 'glow-bat-aura', kind: 'fx', keys: GLOW_BAT_AURA_KEYS, frames: GLOW_BAT_AURA, moves: true },
+
+  // World 3's Mirror-Slime: a slow wobble at rest, the announce pulse, the leap spin and the puddle.
+  { name: 'mirror-slime-rest', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: MIRROR_SLIME_REST, moves: true },
+  { name: 'mirror-slime-announce', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: MIRROR_SLIME_ANNOUNCE, moves: true },
+  { name: 'mirror-slime-leap', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: MIRROR_SLIME_LEAP, moves: true },
+  { name: 'mirror-slime-squash', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: [MIRROR_SLIME_SQUASH], moves: false },
+  { name: 'mirror-slime-aura', kind: 'fx', keys: MIRROR_SLIME_AURA_KEYS, frames: MIRROR_SLIME_AURA, moves: true },
 
   // World 1's Echo switch, door, pistons and windmills (spec § 4).
   { name: 'echo-switch', kind: 'prop', keys: ECHO_SWITCH_KEYS, frames: [ECHO_SWITCH], moves: false },

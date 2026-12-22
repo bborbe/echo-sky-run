@@ -74,8 +74,11 @@ import {
   pistonBox,
   pistonCrushing,
   pistonDescending,
+  pistonDrawn,
   pistonSolid,
-  pistonStopUnder,
+  pistonBoxBefore,
+  pistonReleasing,
+  stepPistonStop,
   windmillTreadBox,
   PISTON_EXTEND_PX,
   WINDMILL_TREADS,
@@ -465,14 +468,15 @@ function pistonClearance(map: TileMap, p: Prop): number {
  * Give every rod this frame's stop: the terrain clearance from load, narrowed by any Echo platform
  * above its head. A rod rising under an Echo stops at the Echo's underside instead of passing through
  * it (D4) — the Echo is the one one-way top that holds a rod, because it is the one the player
- * deliberately places in the stroke. Recomputed from scratch every step, so an Echo that expires
- * releases the rod on the next frame.
+ * deliberately places in the stroke. Looked up again every step, so an Echo that goes — it expires, a
+ * saw cuts it, a warp uses it up — releases the rod, which then rises at its own speed from where it
+ * was held (`stepPistonStop`).
  */
 function updatePistonStops(sim: SimState): void {
   const echoes = sim.field.echoes
   for (const prop of sim.props.props) {
     if (prop.kind !== 'piston') continue
-    prop.stop = pistonStopUnder(prop, echoes, EPS)
+    stepPistonStop(prop, sim.frames, echoes, EPS)
   }
 }
 
@@ -840,6 +844,11 @@ function treadUnderfoot(sim: SimState): number {
 const PISTON_BEFORE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
 const PISTON_NOW: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
 
+/** True while a rod crushes what is pinned above it: on the clock's rising half, unless an Echo draws it down, or freed. */
+function rodRising(p: Prop, frame: number): boolean {
+  return (pistonCrushing(p, frame) && !pistonDrawn(p)) || pistonReleasing(p, frame)
+}
+
 /** True when the player's box overlaps the piston box's horizontal span at all. */
 function overlapsColumnX(player: { readonly x: number }, box: Box): boolean {
   return player.x + PLAYER_W > box.x + EPS && player.x < box.x + box.w - EPS
@@ -852,15 +861,22 @@ function overlapsColumnX(player: { readonly x: number }, box: Box): boolean {
  *
  * - **carry** — a player whose feet rested on the head last frame is moved by the head's own travel,
  *   through `moveBox`. On the extend half that is the ride; on the retract half it is the descent. If
- *   the carry is blocked above (a ceiling), he is pinned and `pistonPinned` marks the crush.
+ *   the carry is blocked above (a ceiling), he is pinned and `pistonPinned` marks the crush. An Echo's
+ *   top still stops him on the way down, so a head it draws below itself leaves him standing on it.
  * - **push-down** — a **descending** head presses a player beneath it down by its own travel, so its
  *   underside is solid only while it descends (D5, reopened 2026-12-07). A rising head leaves its
  *   underside passable, so a jump goes inside the head instead of being stopped. If the push cannot
  *   move him — he is standing on the floor — he is squashed against it and `pistonPinned` marks the
- *   crush; that is the floor-level kill.
- * - **scoop** — a head rising through the feet of a standing player takes him up on it (D6). No code
- *   here does that: `rideTreads` fills every head into `platforms`, so `moveBox`'s platform stop seats
- *   him the frame the head reaches his feet — the same catch a windmill tread makes. The gym pins it.
+ *   crush; that is the floor-level kill. A head an Echo is drawing down presses nobody: the player who
+ *   placed that Echo has just jumped off beside it, and jamming the rod must not be what kills him.
+ * - **catch** — a head that rose past the feet of a player who is not rising lifts him onto it, as a
+ *   windmill tread does: `moveBox` sees only this frame's head, and a top already above his feet is no
+ *   surface to it. It seats a landing on a rising rod, and it completes the scoop, a head rising
+ *   through the feet of a player standing on a ledge (D6), when the head skips his exact height. A
+ *   player whose feet were already below the head — on the floor in its column, or jumping up through
+ *   it — is never caught, nor is one a head pressed down this frame. The lift goes through `moveBox`,
+ *   so a ceiling or a shut door stops it. It runs after every rod's carry, so a rider sinking on one
+ *   rod is caught by the next one rising past him.
  *
  * A player beside the rod is untouched: the body only blocks from the side once it is out (t ∈ [60,
  * 120)), and the head is a one-way top, so a walker is never trapped by a retracted rod.
@@ -869,24 +885,26 @@ function stepPistons(sim: SimState): void {
   sim.pistonPinned = false
   const props = sim.props.props
   const p = sim.player
+  const feetBefore = p.y + p.h
+  let pressed = false
   for (let i = 0; i < props.length; i++) {
     const prop = props[i]
     if (prop.kind !== 'piston') continue
-    const before = pistonBox(prop, sim.frames - 1, PISTON_BEFORE)
+    const before = pistonBoxBefore(prop, sim.frames, PISTON_BEFORE)
     const now = pistonBox(prop, sim.frames, PISTON_NOW)
     // Whatever the rod is about to crush, an enemy under it is crushed with it: the corridor is not
     // something the rod ignores because a walker stands in it.
-    if (pistonCrushing(prop, sim.frames)) crushEnemiesUnder(sim, now)
+    if (rodRising(prop, sim.frames)) crushEnemiesUnder(sim, now)
     if (!overlapsColumnX(p, now)) continue
 
     const feet = p.y + p.h
     if (Math.abs(feet - before.y) <= RIDE_EPS) {
       // Carry: he stands on the head, so the head moves him by its own travel.
-      const moved = moveBox(playerBox(p), 0, now.y - before.y, sim.map, NO_BOXES, NO_BOXES)
+      const moved = moveBox(playerBox(p), 0, now.y - before.y, sim.map, echoPlatforms(sim.field), NO_BOXES)
       p.x = moved.x
       p.y = moved.y
       if (moved.hitTop) sim.pistonPinned = true
-    } else if (pistonDescending(prop, sim.frames) && now.y > before.y) {
+    } else if (pistonDescending(prop, sim.frames) && !pistonDrawn(prop) && now.y > before.y) {
       // Push-down: the head is descending into a player beneath it. He is beneath, not on top, when
       // his head is at or below the head's underside — a rider on the top has it far above and was
       // carried above. Only the descent pushes; the rise is passable (D5).
@@ -894,10 +912,22 @@ function stepPistons(sim: SimState): void {
         const moved = moveBox(playerBox(p), 0, now.y - before.y, sim.map, NO_BOXES, NO_BOXES)
         p.x = moved.x
         p.y = moved.y
+        pressed = true
         // Blocked below — the floor — so the head has nowhere to push him: he is squashed, and dies.
         if (moved.hitBottom) sim.pistonPinned = true
       }
     }
+  }
+
+  if (p.vy < 0 || pressed) return
+  for (let i = 0; i < props.length; i++) {
+    const prop = props[i]
+    if (prop.kind !== 'piston') continue
+    const before = pistonBoxBefore(prop, sim.frames, PISTON_BEFORE)
+    const now = pistonBox(prop, sim.frames, PISTON_NOW)
+    const feet = p.y + p.h
+    if (!overlapsColumnX(p, now) || feetBefore > before.y + EPS || feet <= now.y) continue
+    p.y = moveBox(playerBox(p), 0, now.y - feet, sim.map, NO_BOXES, sim.solidBoxes).y
   }
 }
 
@@ -916,6 +946,9 @@ function crushEnemiesUnder(sim: SimState, box: Box): void {
 /** Scratch probe for the ceiling test, filled in place so the step still allocates nothing. */
 const CRUSH_PROBE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
 
+/** Where Pip stood on the frame a warp succeeded — one shared scratch, read before the next call. */
+const WARP_FROM: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
+
 /**
  * True when an extending rod's body overlaps a player who is pinned under a ceiling: his centre is
  * inside the rod's column and solid geometry sits above his head within the rod's travel. That is the
@@ -928,7 +961,7 @@ function pistonOverlapCrush(sim: SimState): boolean {
   for (let i = 0; i < props.length; i++) {
     const p = props[i]
     if (p.kind !== 'piston') continue
-    if (!pistonCrushing(p, sim.frames)) continue
+    if (!rodRising(p, sim.frames)) continue
     const box = pistonBox(p, sim.frames, sim.propScratch[i])
     if (!boxesOverlap(player, box)) continue
     if (!insidePistonColumn(player, box)) continue
@@ -1018,6 +1051,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // the normal physics step then applies to it. It reads `solidBoxes` because W4 refuses a spot a
   // piston or a closed door has moved into, and neither is in the tile map.
   // It fires on the threshold frame alone, so one hold is one warp however long the key stays down.
+  // `warpFrom` is Pip's box on a successful warp frame (the spot he warped away from), passed to the
+  // enemies below so a Mirror-Slime can leap to it; a refused warp leaves it null.
+  let warpFrom: Box | null = null
   sim.warpRefused = false
   if (sim.rules.warp === true) {
     // Threshold-crossing, not an exact frame: a dropped frame must not skip the warp, and the latch
@@ -1026,10 +1062,15 @@ export function stepSim(sim: SimState, input: SimInput): void {
     if (heldF === 0) sim.warpFired = false
     if (!sim.warpFired && heldF >= WARP_HOLD_F) {
       sim.warpFired = true
+      WARP_FROM.x = sim.player.x
+      WARP_FROM.y = sim.player.y
+      WARP_FROM.w = PLAYER_W
+      WARP_FROM.h = sim.player.h
       const arrival = consumeWarp(sim.field, map, playerBox(sim.player).h, sim.solidBoxes)
       if (arrival === null) {
         sim.warpRefused = true
       } else {
+        warpFrom = WARP_FROM
         sim.player.x = arrival.x
         sim.player.y = arrival.y
         sim.player.vx = 0
@@ -1065,8 +1106,16 @@ export function stepSim(sim: SimState, input: SimInput): void {
   mountNimbus(sim.nimbus, playerBox(sim.player), preStepVy)
 
   // Enemies move after the player, so a stomp is tested against the position he actually reached.
-  // The Echo list is passed so a Chaser-Bot can target the nearer of Pip and an Echo.
-  const events = stepEnemies(sim.enemies, playerBox(sim.player), sim.player.vy, map, echoPlatforms(sim.field))
+  // The Echo list is passed so a Chaser-Bot can target the nearer of Pip and an Echo, and `warpFrom`
+  // so a Mirror-Slime can leap to the spot a warp this frame left.
+  const events = stepEnemies(
+    sim.enemies,
+    playerBox(sim.player),
+    sim.player.vy,
+    map,
+    echoPlatforms(sim.field),
+    warpFrom,
+  )
   sim.stomped = events.stomped
 
   // A peck: the run key, while mounted, reaches 24 px forward and defeats Gear-Goombas and Gust-Wings.
@@ -1152,7 +1201,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
 
   stepNimbus(sim.nimbus)
   tickEchoes(sim.field)
-  stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field))
+  stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field), sim.enemies.enemies)
   refreshAirCharges(sim.field, playerBox(sim.player), map, sim.platforms, sim.assists.recharge)
 
   // A checkpoint claims the respawn point the first time Pip reaches it and keeps it thereafter, one
