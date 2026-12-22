@@ -210,6 +210,11 @@ export interface Enemy {
   /** Crate-Crab: frames before it may wind up again. */
   cooldown?: number
   /**
+   * Crate-Crab, in a level with moving cargo: the index of the deck it first stood on, or `ON_LAND`. It
+   * never leaves that ground for another. Absent until it has stood somewhere, and in every other level.
+   */
+  home?: number
+  /**
    * Hook-Gull: frames its lock-on has been held. 0 is scanning, 1..HOOK_GULL_LOCK_F is the lock-on
    * telegraph, and it stays at HOOK_GULL_LOCK_F through the dive.
    */
@@ -262,6 +267,17 @@ const NO_ECHOES: readonly EchoBox[] = []
 const NO_SUPPORTS: readonly Box[] = []
 /** A scratch footing probe for the Crate-Crab's platform edge, filled per use. */
 const FOOT_PROBE = { x: 0, y: 0, w: 2, h: 0 }
+/** `Enemy.home` of a crab that lives on the level's own tiles rather than on a deck. */
+export const ON_LAND = -1
+
+/** True while the ground a crab patrols runs on under the foot it is about to set down (`FOOT_PROBE`). */
+function crabFooting(e: Enemy, map: TileMap, supports: readonly Box[], decks: readonly Box[]): boolean {
+  if (e.home === undefined) return groundUnder(FOOT_PROBE, map, supports) !== 'none'
+  if (e.home === ON_LAND) return groundUnder(FOOT_PROBE, map) !== 'none'
+  const deck = decks[e.home]
+  return FOOT_PROBE.x > deck.x && FOOT_PROBE.x + FOOT_PROBE.w < deck.x + deck.w
+}
+
 /** A scratch claw box for the Crate-Crab's snap, filled per use. */
 const SNAP_BOX = { x: 0, y: 0, w: CRATE_CRAB_REACH_PX, h: 14 }
 
@@ -965,6 +981,7 @@ export function stepEnemies(
   echoes: readonly EchoBox[] = NO_ECHOES,
   warpFrom: Box | null = null,
   supports: readonly Box[] = NO_SUPPORTS,
+  decks: readonly Box[] = NO_SUPPORTS,
 ): EnemyEvents {
   // --- 1. move everything that moves on its own
   for (const e of field.enemies) {
@@ -1050,7 +1067,7 @@ export function stepEnemies(
         FOOT_PROBE.y = e.y
         FOOT_PROBE.w = 0.01
         FOOT_PROBE.h = e.h
-        const footing = groundUnder(FOOT_PROBE, map, supports) !== 'none'
+        const footing = crabFooting(e, map, supports, decks)
         if (snap === 0) {
           if (e.vy === 0 && !footing) e.vx = -e.vx
           crabStep = e.vx

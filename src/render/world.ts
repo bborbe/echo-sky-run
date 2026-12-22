@@ -8,10 +8,12 @@
 
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
-import type { ArtKit, ChainRun, EchoSpot, GateGuide, GuardedWay, MeadowKit, PrismKit, Stamp, WaterWheel } from '../levels/art-kit.ts'
+import type { ArtKit, ChainRun, EchoSpot, GateGuide, MeadowKit, PrismKit, Stamp, WaterWheel } from '../levels/art-kit.ts'
+import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
+import type { Cargo, CargoSpec } from '../game/cargo.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
@@ -74,9 +76,10 @@ import {
 } from '../physics/tilemap.ts'
 import { CATALOGUE, animation } from './art/catalogue.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
+import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
-import { FLAG_FRAMES, FLAG_W, flagColour, flagMask, harbourColours, harbourGrid, isHarbour } from './art/harbour.ts'
+import { FLAG_FRAMES, FLAG_W, SLING_H, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, isHarbour } from './art/harbour.ts'
 import type { KitGrid } from './art/kit-grid.ts'
 import { BELL_H, BELL_W, bellInk, stampLook } from './art/mill.ts'
 import {
@@ -216,6 +219,14 @@ export interface WorldState {
    * frame and would drift from the fixed step.
    */
   readonly frames: number
+  /** The level's moving cargo, as the sim holds it. */
+  readonly cargo?: readonly Cargo[]
+  /**
+   * The cargo's own blend between its last two places, 1 while the world is held still. Pip's previous
+   * place is reset on a held step and the cargo's is the sim's, so `alpha` would slide it back and forth
+   * under him there. Absent means `alpha`.
+   */
+  readonly cargoAlpha?: number
   /**
    * The recorded runs drawn beside the live attempt, each with its name tag. Empty or absent when
    * none is switched on — that is what "all off" means, so nothing needs a separate flag. Indexed
@@ -845,25 +856,7 @@ function drawEchoBoard(
 const BOT_ANGER = '#FF4A3D'
 const ECHO_BLUE = '#46C8F5'
 
-/** Frames of life an Echo must have left for the way to count as clear: time to climb through. */
-const WAY_LIFE_F = 45
-
-/** True while an Echo holds a Chaser-Bot at least `clear` tiles from the hatch, and will for a moment yet. */
-export function wayIsClear(way: GuardedWay, enemies: readonly Enemy[], echoes: readonly Echo[]): boolean {
-  const at = way.col * TILE
-  let guard: number | null = null
-  for (const e of enemies) {
-    if (e.kind !== 'chaser-bot') continue
-    const x = e.x + e.w / 2
-    if (guard === null || Math.abs(x - at) < Math.abs(guard - at)) guard = x
-  }
-  if (guard === null) return true
-  if (Math.abs(guard - at) < way.clear * TILE) return false
-  for (const echo of echoes) {
-    if (echo.life >= WAY_LIFE_F && Math.abs(echo.x + echo.w / 2 - guard) < 2.5 * TILE) return true
-  }
-  return false
-}
+export { wayIsClear }
 
 /** The ruse board: the pictures on it, and its size. */
 interface RuseArt {
@@ -1206,6 +1199,10 @@ export class WorldPainter {
   /** The prism kit's lights, each with its painted glow. Baked on first use. */
   private lights: readonly { readonly light: PrismLight; readonly glow: HTMLCanvasElement }[] | null = null
   private board: BoardArt | null = null
+  /** All that is ever painted of the kit's guarded way, measured on first use. */
+  private wayBox: WayBounds | null = null
+  /** Each piece of moving cargo with its sling, baked on first use. */
+  private readonly cargoArt = new Map<CargoSpec, HTMLCanvasElement>()
   private wheels: readonly HTMLCanvasElement[] | null = null
   private readonly chains: readonly (readonly (readonly [number, number])[])[]
   /** What the kit's machinery shows: each gate's leaf, and how far the wheel has turned. */
@@ -1293,9 +1290,10 @@ export class WorldPainter {
     if (meadow !== undefined) {
       this.drawRuseBoards(ctx, meadow)
       for (const spot of meadow.echoSpots ?? []) this.drawEchoSpot(ctx, spot, state)
-      this.drawGuardedWay(ctx, meadow, state)
+      this.drawGuardedWay(ctx, viewW, camX, camY, meadow, state)
     }
     this.drawProps(ctx, viewW, camX, state)
+    this.drawCargo(ctx, camY, state)
     this.bossSprite = null
     if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
     if (state.wells !== undefined) {
@@ -1470,7 +1468,34 @@ export class WorldPainter {
     this.putGrid(ctx, grid, colours)
   }
 
-  /** One grid of a kit's palette indices, as pixels. */
+  /**
+   * The moving cargo, hung from a cable out of the view, and the ships. Drawn between its last two steps like Pip, so
+   * a rider and his deck never shiver against each other.
+   */
+  private drawCargo(ctx: CanvasRenderingContext2D, camY: number, state: WorldState): void {
+    if (state.cargo === undefined) return
+    for (const c of state.cargo) {
+      let art = this.cargoArt.get(c.spec)
+      if (art === undefined) {
+        const grid = cargoGrid(c.spec)
+        art = document.createElement('canvas')
+        art.width = grid.w
+        art.height = grid.h
+        const actx = art.getContext('2d')
+        if (!actx) throw new Error('no 2d context')
+        this.putGrid(actx, grid, harbourColours(this.palette))
+        this.cargoArt.set(c.spec, art)
+      }
+      const alpha = state.cargoAlpha ?? state.alpha
+      const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
+      const y = Math.round(c.prevY + (c.y - c.prevY) * alpha) - SLING_H
+      ctx.fillStyle = HARBOUR_PAINT.iron
+      if (c.spec.look !== 'ship' && y > camY) ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
+      ctx.drawImage(art, x, y)
+    }
+  }
+
+  /** One grid of a kit's palette indices, as pixels at the context's origin. */
   private putGrid(ctx: CanvasRenderingContext2D, grid: KitGrid, colours: readonly string[]): void {
     const rgb = colours.map((hex) => parseInt(hex.slice(1), 16))
     const image = ctx.createImageData(grid.w, grid.h)
@@ -2052,19 +2077,27 @@ export class WorldPainter {
     for (const b of kit.ruseBoards) drawRuseBoard(ctx, Math.round(b.col * TILE), b.floorRow * TILE, art)
   }
 
-  /** The chevrons of a guarded way: there only while the guard is away, and climbing. */
-  private drawGuardedWay(ctx: CanvasRenderingContext2D, kit: MeadowKit, state: WorldState): void {
+  /** The guarded way: its hatch, its picture, and the marks that turn red and run while the guard is away. */
+  private drawGuardedWay(ctx: CanvasRenderingContext2D, viewW: number, camX: number, camY: number, kit: MeadowKit, state: WorldState): void {
     const way = kit.guardedWay
-    if (way === undefined || !wayIsClear(way, state.enemies, state.echoes)) return
-    const step = state.juice.reducedMotion ? 0 : Math.floor(state.frames / 5) % 12
-    ctx.fillStyle = MEADOW_PAINT.poppy
-    for (const mark of way.marks) {
-      const x = Math.round(mark.col * TILE)
-      const floor = mark.floorRow * TILE
-      for (const y of [floor - 14, floor - 26]) {
-        for (let i = -8; i <= 8; i++) ctx.fillRect(x + i, y - step + Math.abs(i), 1, 5)
-      }
+    if (way === undefined) return
+    this.wayBox ??= wayBounds(way)
+    const box = this.wayBox
+    if (box.right <= camX || box.left >= camX + viewW || box.bottom <= camY || box.top >= camY + VIEW_H) return
+    const paint = (x: number, y: number, w: number, h: number, colour: string): void => {
+      ctx.fillStyle = colour
+      ctx.fillRect(x, y, w, h)
     }
+    paintGuardedWay(paint, way, wayIsClear(way, state.enemies, state.echoes, state.player), state.juice.reducedMotion ? 0 : state.frames)
+    const spots = paintWayPicture(paint, way)
+    const art = { bot: this.frame('chaser-bot-walk', 0, 1), ghost: this.ghost('idle', 0, 1, false, false), pip: this.frame('pip-small-jump', 0, 1) }
+    // Faded like old paint, so the real ones in front of it stay the brightest.
+    ctx.globalAlpha = 0.7
+    for (const spot of spots) {
+      const img = art[spot.who]
+      ctx.drawImage(img, spot.x - Math.round(img.width / 2), spot.floor - img.height)
+    }
+    ctx.globalAlpha = 1
   }
 
   /**

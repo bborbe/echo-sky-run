@@ -56,7 +56,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordRelics, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
@@ -78,6 +78,7 @@ import {
   type Action,
   keyName,
 } from './ui/bindings.ts'
+import { mouseWorksOn, rowAt, toPicture, type RowBox } from './ui/pointer.ts'
 import {
   activate,
   backTarget,
@@ -580,6 +581,8 @@ const fixtureSprites: readonly FixtureSprite[] = fixtureMode
 
 function newSim(): SimState {
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
+  const kit = artKitFor(currentLevel)
+  sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
   if (spawnPoint !== null) {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
@@ -609,6 +612,8 @@ const animator = new PipAnimator()
 /** Squash, dust, hit-stop, shake and the rest — advanced once per fixed step. */
 const juice = new Juice()
 juice.reducedMotion = settings.reducedMotion
+/** True when the last fixed step moved nothing (hit-stop, a finished run): cargo then rests where it is. */
+let worldHeld = false
 /** The rope to the ghost, the trip back and the hint. */
 const warpFx = new WarpFx()
 /** Fixed steps the loop held for juice (hit-stop, death pop). The browser check reads it. */
@@ -638,6 +643,7 @@ function advance(input: SimInput): void {
 
   prevX = before.x
   prevY = before.y
+  worldHeld = sim.goalReached
   // Captured before the step: `before` is the live player object, which stepSim mutates in place.
   const fromX = sim.player.x
   const roped = warpFx.rope.on
@@ -1125,7 +1131,7 @@ function confirm(item: MenuItem | undefined): void {
 function previewWorld(): WorldState | null {
   const run = previewRunner.current()
   if (run === null) return null
-  return worldStateOf(run.sim, run.prevX, run.prevY)
+  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion)
 }
 
 /** The menu the renderer draws: the screen's rows, the selection, and the numbers it shows. */
@@ -1256,9 +1262,54 @@ window.addEventListener('keyup', (event) => {
   held.delete(event.code)
 })
 
+/** Where the mouse was last seen on the screen. Null until its first event, which selects nothing. */
+let mouseAt: { x: number; y: number } | null = null
+/** The menu row the mouse button went down on. A click counts only when it comes up on that row again. */
+let mousePress: { screen: GameScreen; index: number } | null = null
+
+/** The menu row under the mouse, or -1: only on the menus it works on, and only as they were drawn last. */
+function rowUnderMouse(event: PointerEvent | MouseEvent): number {
+  if (!mouseWorksOn(screen) || controls.visible() || !canvas || event.target !== canvas) return -1
+  if (renderer.menuRows.screen !== screen) return -1
+  const { x, y } = toPicture(event.clientX, event.clientY, canvas.getBoundingClientRect(), canvas.width, canvas.height)
+  return rowAt(renderer.menuRows.rows, x, y)
+}
+
+/** Select a row with the mouse. */
+function selectRow(index: number): void {
+  if (index === selected) return
+  selected = index
+  audio.play('ui-tick')
+}
+
+// A mouse that lies still never takes the selection from the keyboard or the gamepad. A browser also sends a
+// move when only the picture under the mouse has changed, so the position itself has to be a new one: the one on
+// the screen, because the page can also shift under a still mouse, into fullscreen for example.
+window.addEventListener('pointermove', (event) => {
+  if (event.pointerType !== 'mouse') return
+  const moved = mouseAt !== null && (mouseAt.x !== event.screenX || mouseAt.y !== event.screenY)
+  mouseAt = { x: event.screenX, y: event.screenY }
+  if (!moved) return
+  const index = rowUnderMouse(event)
+  if (index !== -1) selectRow(index)
+})
+
 // A click is a gesture too: a player who clicks the page before pressing a key hears the game.
 window.addEventListener('pointerdown', (event) => {
   if (event.isTrusted) audio.unlock()
+  const index = event.pointerType === 'mouse' && event.button === 0 ? rowUnderMouse(event) : -1
+  mousePress = index === -1 ? null : { screen, index }
+})
+
+// The click is the last event of a press, so nothing of it is left for the screen it opens. The second click of a
+// double click is nothing: the first may have opened a menu with a row of its own under the mouse.
+window.addEventListener('click', (event) => {
+  const press = mousePress
+  mousePress = null
+  const index = rowUnderMouse(event)
+  if (event.detail > 1 || press === null || press.screen !== screen || press.index !== index) return
+  selectRow(index)
+  confirm(menuItems()[index])
 })
 
 // A key still physically down when the tab loses focus never delivers keyup, so the player would
@@ -1346,6 +1397,7 @@ function frame(now: number): void {
         juice.tickHold()
         prevX = sim.player.x
         prevY = sim.player.y
+        worldHeld = true
         heldSteps += 1
         return
       }
@@ -1398,8 +1450,13 @@ function frame(now: number): void {
     // A test room is not a shipped level: it has no place in the save. Its results screen still
     // shows the run's time, but no best time or unlock is recorded for an id the map cannot hold.
     if (!isTestRoomId(currentLevel)) {
-      // One write carries the improved section bests, the level best/unlock, and the Baron's defeat.
-      let next = completeLevel(recordSectionBests(save, currentLevel, durations), currentLevel, finish)
+      // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
+      // and the Baron's defeat.
+      let next = completeLevel(
+        recordRelics(recordSectionBests(save, currentLevel, durations), currentLevel, sim.relicCoins.collected),
+        currentLevel,
+        finish,
+      )
       if (sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
       if (next !== save) {
         save = next
@@ -1463,6 +1520,7 @@ function frame(now: number): void {
     switches: sim.switches,
     nimbus: sim.nimbus,
     props: sim.props,
+    cargo: sim.cargo.cargo,
     relicCoins: sim.relicCoins,
     timedDoors: sim.timedDoors,
     frames: sim.frames,
@@ -1475,6 +1533,7 @@ function frame(now: number): void {
     // A seam-driven step has no stepper phase, so it draws the current state rather than blending
     // back towards the previous one.
     alpha: renderAlpha ?? stepper.alpha,
+    cargoAlpha: worldHeld ? 1 : (renderAlpha ?? stepper.alpha),
     power: sim.power,
     invuln: sim.invuln,
     checkpointClaimed:
@@ -1530,6 +1589,8 @@ function snapshot() {
     deaths: sim.deaths,
     signSeen: sim.signSeen,
     goalReached: sim.goalReached,
+    /** Relic Coins collected this run, so the browser check can compare them with the save. */
+    relics: sim.relicCoins.collected,
     /** The pose being drawn, so the browser check can assert what Pip looks like. */
     pose: animator.pose,
     poseFrame: animator.frame,
@@ -1551,6 +1612,8 @@ interface EchoSkyRunTestApi {
   reset(): void
   /** The screen that is up. Only `level` steps the simulation. */
   screen(): GameScreen
+  /** Where the rows of the menu were drawn last, in the picture's pixels, and on which screen. */
+  menuRows(): { screen: GameScreen; rows: readonly RowBox[] }
   /** The menu on screen: its rows, the selected index, and which tile rows are locked. Null while the level plays. */
   menu(): { screen: GameScreen; index: number; items: string[]; locked: boolean[] } | null
   /** The still preview the tile view is showing: its focused level and whether a frame is cached. */
@@ -1778,6 +1841,7 @@ const api: EchoSkyRunTestApi = {
     }
   },
   tileBoxes: () => renderer.tileBoxes(),
+  menuRows: () => renderer.menuRows,
   openScreen(name) {
     resetGame()
     screen = name
