@@ -136,20 +136,21 @@ describe('1-4 A, The Red Mill', () => {
       }
     })
 
-    for (const [name, h] of SIZES) {
-      it(`hurts nobody, wherever and whenever he walks onto it, jumps on it or stands about (${name})`, () => {
-        for (const { col: at, row } of Object.values(LIFTS)) {
+    // One test for each lift and size: together they would come too near the time limit on a slow machine.
+    for (const [which, { col: at, row }] of Object.entries(LIFTS)) {
+      for (const [name, h] of SIZES) {
+        it(`hurts nobody, wherever and whenever he walks onto it, jumps on it or stands about (the ${which} one, ${name})`, () => {
           for (const x of range(at - 0.75, at + 1.5, 0.25)) {
             for (const phase of range(0, 110, 10)) {
               for (const hop of [0, 1, 17, 41]) {
                 const sim = standing(x, row, h, phase)
                 for (let f = 0; f < 130; f++) stepSim(sim, { ...IDLE, right: f < 20, jump: hop > 0 && f % hop < 12, jumpPressed: hop > 0 && f % hop === 0 })
-                expect(unhurt(sim, h), `lift ${at}, from ${x}, phase ${phase}, hop ${hop}`).toBe(true)
+                expect(unhurt(sim, h), `from ${x}, phase ${phase}, hop ${hop}`).toBe(true)
               }
             }
           }
-        }
-      })
+        })
+      }
     }
   })
 
@@ -412,23 +413,22 @@ describe('1-4 A, The Red Mill', () => {
     })
 
     for (const [name, h] of SIZES) {
-      it(`cannot be reached without one, sprint and all, from the terrace or the balcony (${name})`, () => {
+      const places = [['terrace', TERRACE.row, TERRACE.fromCol + 0.4, TERRACE.toCol + 1.35], ['balcony', BALCONY.row, BALCONY.fromCol + 0.4, BALCONY.toCol + 0.6]] as const
+      it.each(places)(`cannot be reached without one, sprint and all, from the %s (${name})`, (_, row, from, to) => {
         let tries = 0
-        for (const [row, from, to] of [[TERRACE.row, TERRACE.fromCol + 0.4, TERRACE.toCol + 1.35], [BALCONY.row, BALCONY.fromCol + 0.4, BALCONY.toCol + 0.6]] as const) {
-          for (const x of range(from, to, 0.125)) {
-            for (const vx of [-3, 0, 3]) {
-              for (const dir of [-1, 0, 1]) {
-                const sim = standing(x, row, h)
-                sim.player.meter = METER_MAX
-                sim.player.vx = vx
-                for (let f = 0; f < 75; f++) stepSim(sim, { ...IDLE, left: dir < 0, right: dir > 0, sprint: true, jump: true, jumpPressed: f === 0 })
-                expect(sim.goalReached, `from ${x} on ${row} at ${vx}, dir ${dir}`).toBe(false)
-                tries++
-              }
+        for (const x of range(from, to, 0.125)) {
+          for (const vx of [-3, 0, 3]) {
+            for (const dir of [-1, 0, 1]) {
+              const sim = standing(x, row, h)
+              sim.player.meter = METER_MAX
+              sim.player.vx = vx
+              for (let f = 0; f < 75; f++) stepSim(sim, { ...IDLE, left: dir < 0, right: dir > 0, sprint: true, jump: true, jumpPressed: f === 0 })
+              expect(sim.goalReached, `from ${x} on ${row} at ${vx}, dir ${dir}`).toBe(false)
+              tries++
             }
           }
         }
-        expect(tries).toBeGreaterThan(1000)
+        expect(tries).toBeGreaterThan(250)
       })
     }
 
@@ -507,9 +507,11 @@ describe('1-4 A, The Red Mill', () => {
   describe('leaves nobody stuck', () => {
     /** From each spot he can end up on, by jumps alone, to the next one on the way. */
     const WAYS: readonly (readonly [string, number, number, number, number])[] = [
-      ['the turtle’s bed, ahead', 22, GROUND_ROW, 28, 36],
+      ['the turtle’s bed, ahead', 25, GROUND_ROW, 27, 36],
       ['the turtle’s bed, back', 19, GROUND_ROW, 17, 34],
-      ['the loft’s alcove', LOFT.fromCol, LOFT.row, 51, GROUND_ROW],
+      ['the loft’s alcove', LOFT.fromCol + 1, LOFT.row, LOFT.kerbs[0], LOFT.row - 1],
+      ['the beetle’s bed', LOFT.kerbs[1] - 1, LOFT.row, LOFT.kerbs[1], LOFT.row - 1],
+      ['the loft’s edge', LOFT.toCol, LOFT.row, 51, GROUND_ROW],
       ['the block', 55, BLOCK.row, 55, 29],
       ['the plank', 55, 29, 54, PRESS_ROW],
       ['the step', STEP.fromCol, STEP.row, 45, GEAR_ROW],
