@@ -35,8 +35,9 @@
 //       Warping while the wall covers the Echo refuses with `NO ROOM`; warping while the wall is
 //       still right of the Echo lands on its near side.
 //   (c) BLOCKED ECHO, cols 56..80 — a cyclic timed door (`T`, col 66) shuts for 180 of every 240
-//       frames. An Echo placed in its doorway is blocked while the door is shut, so the warp is
-//       refused with `NO ROOM`; the way on is to wait for the door to open and walk through.
+//       frames. An Echo placed in its doorway (while it is open) is blocked while the door is shut,
+//       so the warp is refused with `NO ROOM`; the way on is to wait for the door to open and walk
+//       through. An Echo whose end only touches the shut door still takes Pip back beside it.
 //   (d) ECHO LIMIT, cols 80..134 — a small room with two step-up gaps: an 8-tile pit (128 px) whose
 //       far floor is 6 tiles (96 px) higher, above any jump's reach from the near side. Each gap
 //       needs one Echo: jump from the lip, place the Echo mid-jump, land on it (it is 32 px wide

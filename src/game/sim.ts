@@ -387,7 +387,7 @@ export interface SimState {
   readonly warpSolids: Box[]
   /**
    * The boxes in `warpSolids` that do not refuse a warp whose Echo platform only touches them: a
-   * glow well's shut gates. Pip's
+   * glow well's shut gates and a closed Echo or timed door. Pip's
    * arrival box is still checked against them, so he never lands inside one.
    */
   readonly warpWalls: Box[]
@@ -1106,11 +1106,17 @@ function fillWarpSolids(sim: SimState): void {
   for (let i = 0; i < sim.gateBoxes.length; i++) walls.push(sim.gateBoxes[i])
   for (let i = 0; i < sim.switches.doors.length; i++) {
     const door = sim.switches.doors[i]
-    if (!door.open) out.push(door)
+    if (!door.open) {
+      out.push(door)
+      walls.push(door)
+    }
   }
   for (let i = 0; i < sim.timedDoors.length; i++) {
     const door = sim.timedDoors[i]
-    if (!timedDoorOpen(door, sim.frames)) out.push(door)
+    if (!timedDoorOpen(door, sim.frames)) {
+      out.push(door)
+      walls.push(door)
+    }
   }
   // A piston head counts wherever it will be over the next `WARP_PISTON_LOOKAHEAD_F` frames, not only
   // where it is in its solid half (`sim.pistonSweeps`, the warp's `heads`).

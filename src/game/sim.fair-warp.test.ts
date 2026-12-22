@@ -477,7 +477,9 @@ describe('part (c) blocked Echo: every mistimed warp fails clearly and can be re
         r.tick(STILL)
         r.hold(STILL, warpDelay)
         const echo = sim.field.echoes[0]
-        const inDoorway = echo !== undefined && echo.x < shutterC(sim).x + shutterC(sim).w && echo.x + echo.w > shutterC(sim).x
+        // Pip's own spot (12 px in the middle of the 32 px platform) is what the door can refuse; a
+        // platform whose end only touches the door does not.
+        const inDoorway = echo !== undefined && echo.x + 10 < shutterC(sim).x + shutterC(sim).w && echo.x + 22 > shutterC(sim).x
         const openAtWarp = timedDoorOpen(shutterC(sim), sim.frames + 12)
         r.holdC()
         if (sim.warpRefused) {
@@ -894,7 +896,7 @@ describe('a closed door, wall or shutter blocks a warp into it', () => {
   })
 })
 
-describe('a warp never puts Pip in the way of a piston head', () => {
+describe('a warp never seats Pip in a piston head or a closed door, and a platform touching one is not refused', () => {
   const overlap = (a: Box, b: Box): boolean =>
     a.x + a.w > b.x && a.x < b.x + b.w && a.y + a.h > b.y && a.y < b.y + b.h
   const holdWarp = (sim: SimState): void => {
@@ -953,6 +955,44 @@ describe('a warp never puts Pip in the way of a piston head', () => {
       expect(sim.warpRefused, spot.label).toBe(false)
       expect(sim.field.echoes.length, spot.label).toBe(0)
       expect(overlap(playerBox(sim), { x: piston.x, y: piston.y - 48, w: 32, h: 80 }), `${spot.label}: Pip in the head travel`).toBe(false)
+    }
+  })
+
+  it('refuses an arrival box inside a closed door, and accepts a platform whose end only touches the door', () => {
+    const map = parseLevel(['................', 'S...D..........F', '################'])
+    // Inside the door: the Echo sits in the door column, its arrival box in the shut door.
+    const inside = createSim(map, undefined, { warp: true })
+    const door = inside.switches.doors[0]
+    expect(placeEcho(inside.field, { x: door.x + 10, y: door.y + 14 - 14 + 10, w: 12, h: 14 }, inside.map)).toBe(true)
+    expect(overlap({ x: inside.field.echoes[0].x + 10, y: inside.field.echoes[0].y - 14, w: 12, h: 14 }, door)).toBe(true)
+    holdWarp(inside)
+    expect(inside.warpRefused, 'arrival box inside the shut door').toBe(true)
+    expect(inside.field.echoes.length).toBe(1)
+    expect(overlap(playerBox(inside), door), 'Pip is not inside the door').toBe(false)
+    // Beside the door: the Echo platform overlaps the door's right edge, Pip's arrival box is clear.
+    const beside = createSim(map, undefined, { warp: true })
+    const doorB = beside.switches.doors[0]
+    expect(placeEcho(beside.field, { x: doorB.x + 16, y: 32 - 12 - 14, w: 12, h: 14 }, beside.map)).toBe(true)
+    const echo = beside.field.echoes[0]
+    expect(overlap(echo, doorB), 'the platform touches the door').toBe(true)
+    expect(overlap({ x: echo.x + 10, y: echo.y - 14, w: 12, h: 14 }, doorB), 'the arrival box is clear').toBe(false)
+    holdWarp(beside)
+    expect(beside.warpRefused, 'platform touching the door only').toBe(false)
+    expect(overlap(playerBox(beside), doorB), 'Pip is not inside the door').toBe(false)
+  })
+
+  it('refuses a timed door that shuts while the key is held, and passes while it is open', () => {
+    const map = parseLevel(['................', 'S...T..........F', '################'])
+    for (const start of [52, 20]) {
+      const sim = createSim(map, undefined, { warp: true })
+      const door = sim.timedDoors[0]
+      while (sim.frames < start) stepSim(sim, STILL)
+      expect(placeEcho(sim.field, { x: door.x + 10, y: door.y + 30 - 14, w: 12, h: 14 }, sim.map)).toBe(true)
+      holdWarp(sim)
+      const shut = !timedDoorOpen(door, sim.frames)
+      expect(sim.warpRefused, `hold from frame ${start}: door shut at the threshold = ${shut}`).toBe(shut)
+      expect(sim.field.echoes.length).toBe(shut ? 1 : 0)
+      if (shut) expect(overlap(playerBox(sim), door), 'Pip is never inside the shut door').toBe(false)
     }
   })
 })

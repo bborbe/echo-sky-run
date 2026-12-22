@@ -474,23 +474,37 @@ describe('the shutter and the second gap: refused warps and Echo crossings', () 
     let refused = 0
     let passed = 0
     for (let phase = 0; phase < 240; phase += 10) {
-      for (const standX of [1036, 1044]) {
+      // 1036 and 1044 stand before the door (1044 with the platform touching it); 1050 stands in the
+      // doorway itself, which only an open door allows, then steps back out.
+      for (const standX of [1036, 1044, 1050]) {
         const s = atRoom(FAIR_COLS.checkpointC, 0)
         s.echoesLeft = 1
+        const inDoorway = standX > 1044
         let g = 0
-        while (s.player.x < standX && g++ < 200) step(s, { right: true })
-        while (s.player.vx !== 0 && g++ < 60) step(s, {})
-        while (s.frames % 240 < 150 || s.frames % 240 >= 158) step(s, {})
+        while (s.player.x < Math.min(standX, 1040) && g++ < 200) step(s, { right: true })
+        while (s.player.vx !== 0 && g++ < 260) step(s, {})
+        if (inDoorway) {
+          while (s.frames % 240 !== 0) step(s, {})
+          while (s.player.x < standX - 2 && g++ < 400) step(s, { right: true })
+          while (s.player.vx !== 0 && g++ < 460) step(s, {})
+        } else {
+          while (s.player.x < standX && g++ < 400) step(s, { right: true })
+          while (s.player.vx !== 0 && g++ < 460) step(s, {})
+          while (s.frames % 240 < 150 || s.frames % 240 >= 158) step(s, {})
+        }
         step(s, { jump: true, jumpPressed: true })
         for (let i = 1; i <= 7; i++) step(s, { jump: true, echoPressed: i === 7 })
         g = 0
         while (!s.player.grounded && g++ < 90) step(s, { jump: s.player.vy < 0 })
+        if (inDoorway) while (s.player.x > 1036 && g++ < 200) step(s, { left: true })
         while (s.frames % 240 !== phase) step(s, {})
         const shutter = s.timedDoors.find((d) => !d.switched)!
         const openAtFire = timedDoorOpen(shutter, s.frames + 12)
         const echo = s.field.echoes[0]
-        const inDoor = echo !== undefined && echo.x < shutter.x + shutter.w && echo.x + echo.w > shutter.x
-        const echoAlive = echo !== undefined
+        // Pip's own spot (the middle 12 px of the platform) is what the door can refuse.
+        const inDoor = echo !== undefined && echo.x + 10 < shutter.x + shutter.w && echo.x + 22 > shutter.x
+        // An Echo with 12 frames or fewer left is gone before the hold fires.
+        const echoAlive = echo !== undefined && echo.life > 12
         for (let i = 1; i <= 12; i++) step(s, { echoPressed: i === 1, echoHeldF: i })
         if (s.warpRefused) {
           refused++
