@@ -12,7 +12,13 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the meadow art kit draws a rooftop town: tiled roofs, glasshouses, striped awnings, house fronts, a clock tower, washing dormers and drying lines, a board that shows the ruse, chevrons that light only while the guard is away, and Chaser-Bots whose eyes tell what they are after. All of it is opt-in per level.
 
-- feat: layout A of the new 1-3, Rooftop Ruse, as the test room `?level=test-1-3-a`. A Chaser-Bot guards the hatch into a walled court; an Echo in the cellar below draws it off, and Pip escapes over the awnings. The real 1-3 is unchanged.
+- feat: level 1-3 is now Rooftop Ruse: over the roofs of a town in the morning. A Chaser-Bot guards the hatch into a walled court; an Echo in the cellar below draws it off, and Pip escapes over the awnings to the high roofs. Its best time, section bests and medal start fresh; the secret switch to 1-S is in an alcove off the court.
+
+- chore: the old level 1-3 stays playable as the debug room `?level=test-old-1-3`. The room `?level=test-1-3-a` is gone; it is level 1-3 now.
+
+- fix: small Pip no longer falls out of Rooftop Ruse when he just runs on from the start. The cloth between the first two roofs ended under the next roof, with nothing below; a wall closes it.
+
+- fix: the tools play the level 1-3 that ships, on its own scripted route, and a second, sprinting route is its fast one. The pit check no longer takes a roof over a hollow, walled house for a pit.
 
 - feat: level 1-2 is now The Millrace: one turn through a mill village around a big sluice, ending in a race under it while an Echo holds its switch. Its best time, section bests and medal start fresh. In a kit level an Echo door is now drawn as a sluice gate that runs up behind its lintel, with neighbouring doors joined into one leaf that creeps down in its Echo's last second, and its switch as a gear on a chain that lights up while it is held. A big sluice stands raised over the street and lights the way through; its three doors open and shut as one, so it never shuts Pip in. The kit also gains running water (flumes, falls, wheels), a mill a level can place as its landmark, cottages, house interiors, chalk undercrofts, cogs and small village props. Levels without the kit are unchanged.
 

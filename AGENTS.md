@@ -44,7 +44,7 @@ P copies the current spot as that URL.
 | `src/render/` | Canvas renderer filling the browser window: a fixed 224 px logical height, a logical width derived from the window's aspect, and a fractional nearest-neighbour scale. The only place that touches the DOM or a canvas context. |
 | `src/render/camera.ts` | The camera as a pure value — scroll offset, deadzone and a small speed-scaled look-ahead. DOM-free, so the framing is a unit test. |
 | `src/levels/art-kit.ts` | A world's shared look, opted into per level by `artKit` in `LEVEL_META`: the kit's name, which solids are mill stone, and where decoration stands. Drawn by `src/render/art/meadow.ts` (terrain and decoration, pure) and `src/render/meadow-scene.ts` (the painted horizon); colours in `palette.ts`. Decoration never carries a dark edge — that is what marks a solid. A kit level's windmill is painted on the background canvas on the prop's own angle, with only its treads in the play layer, and its `i` sign is a board that shows the live Echo key as a picture. `?level=test-meadow` is the showcase, `?level=1-1` the first whole level. |
-| `src/levels/` | Level tile strings, one character per tile, plus the level's own playthrough tests and its level-toolkit gate (`<level>.toolkit.test.ts`). A level that turns round (1-1, 1-2) lists its clear as waypoints in `<level>.route.ts`, played by `scripted-route.ts`; `autopilot-routes.ts` hands it to every tool that plays a level by itself. |
+| `src/levels/` | Level tile strings, one character per tile, plus the level's own playthrough tests and its level-toolkit gate (`<level>.toolkit.test.ts`). A level whose way turns round (1-1, 1-2, 1-3) lists its clear as waypoints in `<level>.route.ts`, played by `scripted-route.ts`; `autopilot-routes.ts` hands it to every tool that plays a level by itself. |
 | `src/toolkit/` | The level toolkit every level must pass: `level.ts` (pits, the measured sprint-jump reach, and which pits are Echo beats), `autopilot.ts` (a scripted clear of the populated level, recording every take-off), `no-echo.ts` (the launch sweep that proves an Echo beat cannot be crossed without the Echo) and `blind-jump.ts` (a landing outside the view at take-off). Pure and DOM-free; the browser playthrough is the toolkit's fourth check and lives in `scripts/e2e.mjs`. |
 | `src/save/` | The versioned save and its migration: `save.ts` owns the key, the schema version and `migrate`, so G1's unversioned `{ bestSeconds }` store is upgraded in place. Settings are not part of it — they live under their own key. |
 | `src/game/sim.ts` | The whole-game fixed step: places the Echo, steps the player, ages the Echoes, refreshes the air charge and checks the goal. Deterministic — the level's test and the browser check both drive it. |
@@ -111,7 +111,7 @@ re-introduced `map`/`filter`/object literal changes an identity and the test fai
 
 **The golden replay is a fixture, not a driver.** `src/levels/<level>.replay.ts` holds the recorded
 per-frame input of a run that clears the level. When a physics or level change is intended, re-record
-it with `make record LEVEL=<id>` (the recorder plays the autopilot's own input stream, or the level's scripted route for 1-1 and 1-2, and re-derives
+it with `make record LEVEL=<id>` (the recorder plays the autopilot's own input stream, or the level's scripted route for 1-1, 1-2 and 1-3, and re-derives
 the finish through the physics) and review the fixture diff — a fixture updated without a look is a
 test that no longer guards anything.
 
