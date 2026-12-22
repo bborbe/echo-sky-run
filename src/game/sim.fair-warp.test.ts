@@ -297,7 +297,7 @@ describe('part (a) timed door: more time on the door, the 3-second rule kept', (
     expect(timedDoorOpen(doorA(sim), warpAt)).toBe(true)
   })
 
-  it('sweeps the warp moment early, late and never: clears while the Echo lives; once it is gone the last Echo is spent and the room restarts', () => {
+  it('sweeps the warp moment early, late and never: clears while the Echo lives; once it is gone the room, lost with one Echo, restarts', () => {
     // warpDelay = frames after the switch before holding C; null = never press C again.
     for (const warpDelay of [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, null] as (number | null)[]) {
       const r = reachPart('a')
@@ -319,25 +319,18 @@ describe('part (a) timed door: more time on the door, the 3-second rule kept', (
           expect(sim.player.x).toBeGreaterThanOrEqual(484)
           continue
         }
-        // Late: only the Echo's own life refused it (the door is open past it), and it is gone. One
-        // Echo is still in the supply, so the room does not restart yet.
+        // Late: only the Echo's own life refused it (the door is open past it), and it is gone.
         expect(sim.field.echoes.length).toBe(0)
-        expect(sim.echoesLeft).toBe(1)
-        r.tick(STILL)
-        expect(sim.roomRestarts).toBe(0)
       } else {
-        // Never press C: the Echo expires on the switch floor; one Echo is still in the supply.
+        // Never press C: the Echo expires on the switch floor.
         r.until(STILL, () => sim.field.echoes.length === 0)
-        expect(sim.echoesLeft).toBe(1)
-        expect(sim.roomRestarts).toBe(0)
       }
-      // Spend the last Echo where it cannot help (the switch floor), and let it expire: now the
-      // supply is spent, no Echo is alive and the room cannot be finished — it restarts at once.
-      r.until(RIGHT, () => sim.player.x >= 60)
-      r.until(STILL, () => sim.player.vx === 0)
-      r.wasteEchoHere()
-      expect(sim.echoesLeft).toBe(0)
-      r.until(STILL, () => sim.roomRestarts > 0)
+      // One Echo in the supply cannot climb out from the switch floor, so the room restarts by itself
+      // — a late enough hold may already find it restarted.
+      if (sim.roomRestarts === 0) {
+        expect(sim.echoesLeft).toBe(1)
+        untilRestart(r, 'one Echo left on the switch floor')
+      }
       expect(sim.echoesLeft).toBe(2)
       expect(sim.respawn.x).toBe(FAIR_COLS.checkpointA * 16)
       expect(sim.deaths).toBe(0)
@@ -734,6 +727,31 @@ describe('the automatic restart: every order of using up the Echoes, and every p
     r.until(RIGHT, () => (sim.player.x >= 484 && sim.player.grounded) || sim.roomRestarts > 0)
     expect(sim.roomRestarts).toBe(0)
     expect(sim.echoesLeft).toBe(2)
+  })
+
+  it('in part (a): one Echo left on the switch floor is a lost room and restarts by itself', () => {
+    const r = reachPart('a')
+    const sim = r.sim
+    r.wasteEchoHere()
+    r.until(STILL, () => sim.field.echoes.length === 0)
+    expect(sim.echoesLeft).toBe(1)
+    r.until(LEFT, () => sim.player.x <= 34)
+    r.until(STILL, () => sim.player.grounded && sim.player.y + sim.player.h > 200)
+    untilRestart(r, 'switch floor with one Echo')
+    expect(sim.echoesLeft).toBe(2)
+    expect(sim.deaths).toBe(0)
+    clearA(r)
+    expect(sim.player.x).toBeGreaterThanOrEqual(484)
+  })
+
+  it('in part (a): two Echoes left on the switch floor is not lost — they make a ladder back', () => {
+    const r = reachPart('a')
+    const sim = r.sim
+    r.until(LEFT, () => sim.player.x <= 34)
+    r.until(STILL, () => sim.player.grounded && sim.player.y + sim.player.h > 200)
+    r.hold(STILL, RESTART_GRACE_F * 4)
+    expect(sim.echoesLeft).toBe(2)
+    expect(sim.roomRestarts).toBe(0)
   })
 
   it('in part (c): nothing left anywhere is never a restart — the shutter opens on its own', () => {

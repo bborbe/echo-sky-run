@@ -1,5 +1,7 @@
 // World 5's limited-room restart: a room whose Echo supply is spent and whose Echoes are all gone
 // restarts at once with every Echo back, when Pip can no longer finish the room without an Echo.
+// With Echoes still in the supply it restarts only a Pip standing on a floor deeper than all of
+// them, used as steps, can climb (`canClimbOut`).
 //
 // "Can no longer finish" is decided by an Echo-free reachability, computed once at level load: the
 // footholds from which the room's exit (its next checkpoint, or the goal) is reachable by walking
@@ -45,6 +47,20 @@ export interface RoomRegions {
   readonly footholds: readonly { readonly col: number; readonly row: number }[][]
   /** Barrier boxes the reachability treats as impassable: shut switch-started doors, tall wall tracks. */
   readonly barriers: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number }[]
+  /** `climbs[n - 1][exit]`: the lowest floor (largest y) Pip can still get out from with `n` Echoes. */
+  readonly climbs: readonly (readonly number[])[]
+}
+
+/**
+ * The lowest floor from which height alone still leads to `exitTop`, when one jump gains at most
+ * `rise` px. Deliberately generous: any horizontal distance, any wall or door in between, since an
+ * Echo and a warp may get past them. So a floor below the answer is lost for certain.
+ */
+function lowestFloor(tops: readonly number[], exitTop: number, rise: number): number {
+  let lowest = exitTop
+  // `tops` is sorted highest floor first, so each one only has to be within a jump of those above.
+  for (const top of tops) if (top - lowest <= rise) lowest = Math.max(lowest, top)
+  return lowest
 }
 
 interface Box {
@@ -120,6 +136,7 @@ export function createRoomRegions(
   timedDoors: readonly TimedDoor[],
   walls: readonly MovingWall[],
   exits: readonly RoomExit[],
+  echoLimit = 0,
 ): RoomRegions {
   const env = jumpEnvelope()
   const apex = env.apexPx
@@ -139,6 +156,13 @@ export function createRoomRegions(
       footholdsAll.push({ col, row })
     }
   }
+  // Floors by height for the with-Echoes rule, shut doors and wall tracks included.
+  const tops: number[] = []
+  for (let col = 0; col < cols; col++) {
+    for (let row = 1; row < rows; row++) if (isFoothold(map, col, row)) tops.push(row * TILE)
+  }
+  tops.sort((a, b) => a - b)
+  const exitTops: number[] = []
   const bitmaps: Uint8Array[] = []
   const lists: { col: number; row: number }[][] = []
   for (const exit of exits) {
@@ -156,6 +180,7 @@ export function createRoomRegions(
       }
     }
     const exitTop = exitFloorRow * TILE
+    exitTops.push(exitTop)
     const queue: { col: number; row: number }[] = []
     for (const f of footholdsAll) {
       if (f.col > exitCol) continue
@@ -195,7 +220,19 @@ export function createRoomRegions(
     bitmaps.push(bitmap)
     lists.push(list)
   }
-  return { cols, rows, exits, bitmaps, footholds: lists, barriers }
+  // Each Echo adds at most one jump's height: it is left no higher than the apex, and jumped from.
+  const climbs: number[][] = []
+  for (let n = 1; n <= echoLimit; n++) climbs.push(exitTops.map((top) => lowestFloor(tops, top, (n + 1) * apex)))
+  return { cols, rows, exits, bitmaps, footholds: lists, barriers, climbs }
+}
+
+/**
+ * True when Pip, standing on a floor with `echoes` still in the supply and none alive, can still get
+ * out by height: false only where even every Echo left, used as a step, falls short.
+ */
+export function canClimbOut(regions: RoomRegions, sim: RestartView, exitIndex: number, echoes: number): boolean {
+  const table = regions.climbs[Math.min(echoes, regions.climbs.length) - 1]
+  return table === undefined || sim.player.y + sim.player.h <= table[exitIndex] + 0.5
 }
 
 /** What the restart check reads off the live simulation. */

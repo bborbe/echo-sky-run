@@ -95,7 +95,7 @@ import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_
 import { applyForcesToEcho, applyForcesToPip, findForceZones, zoneOfKind, type ForceZone } from './forces.ts'
 import { createTimedDoor, fillTimedDoors, resetTimedDoor, SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from './timed-door.ts'
 import { createWalls, movingWallX, type MovingWall } from './walls.ts'
-import { canFinishWithoutEcho, createRoomRegions, exitIndexFor, type RoomRegions } from './room-restart.ts'
+import { canClimbOut, canFinishWithoutEcho, createRoomRegions, exitIndexFor, type RoomRegions } from './room-restart.ts'
 import { collectRelicCoins, createRelicCoinField, type RelicCoinField } from './relic-coins.ts'
 import { createGlowWells, fillWellGates, lightHurts, stepGlowWells, type GlowWell, type GlowWellSpec } from './glow-well.ts'
 import type { DeathCause } from './death-record.ts'
@@ -616,7 +616,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
       : createRoomRegions(map, timedDoors, walls, [
           ...checkpoints.map((c) => ({ x: c.x, y: c.y, kind: 'checkpoint' as const })),
           { x: goal.x, y: goal.y, kind: 'goal' as const },
-        ])
+        ], rules.echoLimit)
   const relicCoins = createRelicCoinField(map)
   return {
     map,
@@ -1536,15 +1536,21 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // walls and the switch-started doors of this frame; a room whose exit is still reachable — or a
   // moving wall he is already on the exit side of, or a door open and reachable before it shuts —
   // never trips it. Reaching the next checkpoint already refilled the count above.
+  // With Echoes still in the supply the question is only asked of a Pip standing on a floor, and only
+  // about height: one too deep for every Echo left to climb out of is as lost as with none.
   if (
     sim.rules.echoLimit !== undefined &&
     !sim.goalReached &&
-    sim.echoesLeft <= 0 &&
+    (sim.echoesLeft <= 0 || sim.player.grounded) &&
     sim.field.echoes.length === 0 &&
     sim.roomRegions !== null
   ) {
     const exitIndex = exitIndexFor(sim.roomRegions, sim)
-    if (canFinishWithoutEcho(sim.roomRegions, sim, exitIndex)) {
+    if (
+      sim.echoesLeft <= 0
+        ? canFinishWithoutEcho(sim.roomRegions, sim, exitIndex)
+        : canClimbOut(sim.roomRegions, sim, exitIndex, sim.echoesLeft)
+    ) {
       sim.restartHold = 0
     } else {
       // A short grace: the state must hold for RESTART_GRACE_F frames, so a single frame that only

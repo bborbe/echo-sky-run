@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PLAYER_W } from '../physics/constants.ts'
-import { parseLevel } from '../physics/tilemap.ts'
+import { parseLevel, tileAt } from '../physics/tilemap.ts'
 import { FAIR_COLS, LEVEL_ROWS } from '../levels/test/test-fair-warp.level.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { createSim, RESTART_GRACE_F, stepSim, type SimInput, type SimState } from './sim.ts'
@@ -576,6 +576,35 @@ describe('the shutter and the second gap: refused warps and Echo crossings', () 
     }
     expect(crossed).toBeGreaterThanOrEqual(20)
     expect(premature).toBe(0)
+  })
+})
+
+describe('the restart with Echoes still left: only a floor too deep for all of them', () => {
+  it('standing on any floor of any room with one or two Echoes, only the switch floor with one restarts', () => {
+    const rooms = [FAIR_COLS.checkpointA, FAIR_COLS.checkpointB, FAIR_COLS.checkpointC, FAIR_COLS.checkpointD]
+    const restarted = new Set<string>()
+    let stood = 0
+    for (const [index, col] of rooms.entries()) {
+      const room = atRoom(col)
+      // Every floor from this room's checkpoint to the next one (part (a): the switch floor too).
+      const first = index === 0 ? 0 : col
+      const last = rooms[index + 1] ?? MAP.cols - 1
+      for (const echoes of [1, 2]) {
+        for (let c = first; c <= last; c++) {
+          for (let row = 1; row < MAP.rows; row++) {
+            if (tileAt(MAP, c, row) !== '#' || tileAt(MAP, c, row - 1) === '#') continue
+            const s = cloneSim(room)
+            s.echoesLeft = echoes
+            Object.assign(s.player, { x: c * 16 + 2, y: row * 16 - s.player.h, vx: 0, vy: 0 })
+            for (let f = 0; f < RESTART_GRACE_F * 2 && s.roomRestarts === 0; f++) step(s, {})
+            stood++
+            if (s.roomRestarts > 0) restarted.add(`room ${col}, ${echoes} left, floor row ${row}`)
+          }
+        }
+      }
+    }
+    expect([...restarted]).toEqual([`room ${FAIR_COLS.checkpointA}, 1 left, floor row ${MAP.rows - 1}`])
+    expect(stood).toBeGreaterThan(250)
   })
 })
 

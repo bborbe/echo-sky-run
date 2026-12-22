@@ -9,8 +9,8 @@
 // checkpoint when Pip can no longer finish it without an Echo.
 //
 // Every height is chosen against the measured sprint jump (171 px reach, 85 px apex):
-//   - the ledge drop is 176 px, taller than one Echo used as a step (85 + 85 px), so the lower floor
-//     cannot be climbed back out of;
+//   - the ledge drop is 208 px, and the lower floor lies 176 px under part (b)'s floor: taller than
+//     one Echo used as a step (85 + 85 px), so one Echo never climbs back out;
 //   - the door plus the solid above it runs from the ledge to the map-top ceiling (96 px), so the
 //     doorway cannot be jumped over;
 //   - the moving wall is 128 px tall (reaching the ceiling), so it cannot be jumped over, even from
@@ -21,7 +21,7 @@
 //     jumped from again clears it.
 //
 //   (a) TIMED DOOR, cols 1..29 — the upper ledge (row 7) holds the spawn, the checkpoint and a
-//       switch-started timed door (`K`). The lower floor (row 13, cols 1..8) holds the Echo switch
+//       switch-started timed door (`K`). The lower floor (row 20, cols 1..8) holds the Echo switch
 //       (`s`) and is a one-way drop. Place an Echo mid-air in the doorway from the ledge's left of
 //       the door, drop off the ledge, step on the switch (the door opens for 3 s), and hold C to warp
 //       back to the Echo while the door is open. Too slow and the shut door refuses the warp with
@@ -51,7 +51,7 @@
 // door's timing sweep, the Echo orders and the automatic restart.
 
 const COLS = 136
-const ROWS = 19
+const ROWS = 21
 
 /** Part (b), (c) and (d) walk on a floor whose top surface is this row. */
 const FLOOR_ROW = 9
@@ -61,9 +61,10 @@ const WALK_ROW = FLOOR_ROW - 1
 /** Part (a)'s upper ledge: its floor row and the row a walker stands in on it. */
 const LEDGE_ROW = 7
 const LEDGE_WALK_ROW = LEDGE_ROW - 1
-/** Part (a)'s lower floor is the bottom row: the drop off the ledge is 11 tiles (176 px), taller
- * than one Echo used as a step (85 + 85 = 170 px). */
-const LOWER_ROW = 18
+/** Part (a)'s lower floor is the bottom row. It is 13 tiles (208 px) under the ledge and 11 (176 px)
+ * under part (b)'s floor, both more than one Echo used as a step can climb (85 + 85 px): with one Echo
+ * left down here the room is lost and restarts. Two can still make a ladder back, with a full P-meter. */
+const LOWER_ROW = 20
 
 function blank(): string[][] {
   return Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
