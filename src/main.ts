@@ -40,7 +40,7 @@ import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
-import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, nextLevelId, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
+import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
 import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
@@ -245,6 +245,12 @@ const bootStorage = storage()
 let save: Save = loadSave(bootStorage)
 if (bootStorage !== null && bootStorage.getItem(SAVE_KEY) == null) {
   save = freshSave()
+  storeSave(bootStorage, save)
+}
+// A player who beat the Baron before he opened World 2 finds it open.
+const earned = openEarnedWorlds(save)
+if (earned !== save) {
+  save = earned
   storeSave(bootStorage, save)
 }
 
@@ -1078,7 +1084,7 @@ function applySettingRow(id: MenuItem['id']): boolean {
  * across a reload.
  */
 function skipLevel(): void {
-  const successor = nextLevelId(currentLevel)
+  const successor = openedBy(currentLevel)
   let next = markSkipped(save, currentLevel)
   if (successor !== null) next = unlockLevel(next, successor)
   if (next !== save) {

@@ -4111,6 +4111,35 @@ try {
   const afterEnding = await page.evaluate(() => window.__echoSkyRun.screen())
   check(afterEnding === 'tiles', 'the ending returns to the map', JSON.stringify(afterEnding))
 
+  // ---- the Baron opens World 2 --------------------------------------------------------------------
+  // One save up to him: 2-1 is shut before the fight and open after it, also after a reload. Then an older save
+  // in which he is already beaten but 2-1 was never unlocked.
+  const TO_BARON = { version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B'], baronDefeated: false }
+  const openLevels = async (save) => {
+    if (save !== null) await page.evaluate((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), save)
+    await page.goto(URL, { waitUntil: 'load' })
+    await page.waitForFunction(() => window.__echoSkyRun?.menu() != null, null, { timeout: 15000 })
+    const menu = await page.evaluate(() => window.__echoSkyRun.menu())
+    return menu.items.filter((_, i) => !menu.locked[i])
+  }
+  const savedBefore = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
+  const beforeBaron = await openLevels(TO_BARON)
+  check(!beforeBaron.includes('2-1') && beforeBaron.includes('1-B'), 'World 2 is shut before the Baron falls', JSON.stringify(beforeBaron))
+  await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(async () => {
+    window.__echoSkyRun.hideControls()
+    window.__echoSkyRun.reset()
+    window.__echoSkyRun.winBoss()
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  })
+  const afterBaron = await openLevels(null)
+  check(afterBaron.includes('2-1'), 'beating the Baron opens 2-1, and a reload keeps it', JSON.stringify(afterBaron))
+  const oldWinner = await openLevels({ ...TO_BARON, baronDefeated: true })
+  check(oldWinner.includes('2-1'), 'a save in which the Baron is already beaten finds 2-1 open', JSON.stringify(oldWinner))
+  // The checks after this one go on with the save they had.
+  await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
+
   // ---- the old 1-4's no-fail decoy rehearsal: the deck over the lead-in Chaser-Bot ---------------
   // The rehearsal the removed cage used to carry, restored in a new form: the bot is on the OPEN
   // floor under a one-way deck, not walled into an alcove. The deck is the fail-free space — a
