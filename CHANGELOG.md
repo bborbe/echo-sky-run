@@ -10,8 +10,6 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: level 1-1 is now First Flight, a there-and-back level: out through the valley, up behind the great mill, through its turning sails on an Echo, and home over the old aqueduct to a flag right above the start. The first roof after the leap has a checkpoint, so a fall on the run home does not repeat the mill. Landing on the roof or flying over the flag claims it; walking past below it on the way out does not count. Checkpoints in every other level but 1-2 still claim at any height.
-
 - feat: level 1-2 is now The Millrace: one turn through a mill village around a big sluice, ending in a race under it while an Echo holds its switch. Its best time, section bests and medal start fresh. In a kit level an Echo door is now drawn as a sluice gate that runs up behind its lintel, with neighbouring doors joined into one leaf that creeps down in its Echo's last second, and its switch as a gear on a chain that lights up while it is held. A big sluice stands raised over the street and lights the way through; its three doors open and shut as one, so it never shuts Pip in. The kit also gains running water (flumes, falls, wheels), a mill a level can place as its landmark, cottages, house interiors, chalk undercrofts, cogs and small village props. Levels without the kit are unchanged.
 
 - feat: a checkpoint of the kind that is not claimed from below (`f`) is not claimed from the storey over its roof either. 1-2 uses it for its last two flags, whose columns the way crosses on other storeys.
@@ -20,7 +18,9 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the tools play the level 1-2 that ships, on its own scripted route: `make rate`, `make record`, `make level-check`, the level map, the tile preview and `?autopilot=1`. The imperfect player refuses 1-2, which it cannot clear. Section splits count a crossing from the left only, so a level that starts right of a bound has no empty section.
 
-- fix: a piston an Echo held down rises from where it was held once the Echo is gone. The head used to appear at its clock's extension on the next frame, up to `48` px higher and past a Pip above it, whether the Echo expired, a saw cut it or a warp used it up. It now climbs at the rod's own `0.8` px a step, carrying or catching him, squeezes him under a ceiling by the ordinary rule, and rejoins its clock where that comes down to meet it. An Echo placed below a head that is already out still jams the rod, but now draws the head down to it at `4` px a step, Pip's own falling speed, and presses nobody on the way. `Prop.reach` is the one new piece of state; the reachability solver keys it. New `src/game/piston-release.test.ts`.
+## v0.23.2
+
+- feat: level 1-1 is now First Flight, a there-and-back level: out through the valley, up behind the great mill, through its turning sails on an Echo, and home over the old aqueduct to a flag right above the start. The first roof after the leap has a checkpoint, so a fall on the run home does not repeat the mill. Landing on the roof or flying over the flag claims it; walking past below it on the way out does not count. Checkpoints in every other level still claim at any height.
 
 - feat: a rebuilt level starts with a fresh best time, fresh section bests and so a fresh medal to earn. A time set on the old layout is no longer shown and cannot block a new one. It stays in the save, and a level cleared before still counts as cleared. The layout revisions are in `src/levels/revisions.ts`; 1-1 is the first level on revision 2.
 
@@ -29,6 +29,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - fix: the tools play the level 1-1 that ships. `make rate`, `make record` and the level map use its own route, `make shots` has new spots, and `make level-check` lists the full-sprint clear without an Echo as an accepted expert route. The imperfect player (`make imperfect`, `?imperfect=<seed>`) plays `test-old-1-1` by default and refuses 1-1, which it cannot clear.
 
 - fix: the still preview behind the tile menu shows a kit level's mill, so the picture no longer jumps when the live run takes over.
+
+- fix: a piston an Echo held down rises from where it was held once the Echo is gone. The head used to appear at its clock's extension on the next frame, up to `48` px higher and past a Pip above it, whether the Echo expired, a saw cut it or a warp used it up. It now climbs at the rod's own `0.8` px a step, carrying or catching him, squeezes him under a ceiling by the ordinary rule, and rejoins its clock where that comes down to meet it. An Echo placed below a head that is already out still jams the rod, but now draws the head down to it at `4` px a step, Pip's own falling speed, and presses nobody on the way. `Prop.reach` is the one new piece of state; the reachability solver keys it. New `src/game/piston-release.test.ts`.
 
 ## v0.23.1
 
