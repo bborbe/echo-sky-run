@@ -7,9 +7,11 @@ import { ACCEL, PLAYER_W, TILE } from '../../physics/constants.ts'
 import { CLOSING, FLOOR_ROW } from './test-closing-time.level.ts'
 
 export interface ClosingTimeOptions {
+  /** Start at step 4, for a run that begins at the flag before it. */
+  readonly fromStep4?: boolean
   /** Frames from Pip's touch on a switch until the Echo key goes down for the warp. */
   readonly reactF?: number
-  /** Where Pip jumps for the ghost beside each warp door: his left edge, in columns. */
+  /** Where Pip jumps for the ghost: his left edge, in columns. Beside a door, or in the wall's path. */
   readonly ghost2?: number
   readonly ghost4?: number
   readonly ghost5?: number
@@ -26,7 +28,10 @@ export interface ClosingTimeOptions {
 
 export type StepName = 'step1' | 'step2' | 'step3' | 'step4' | 'step5'
 
-/** One warp step's frames: the ghost left beside the door, the switch touched, the warp, the door passed. */
+/**
+ * One warp step's frames: the ghost left, the switch touched (at step 4: the wall gone over the ghost), the
+ * warp, and the door or the wall's track passed.
+ */
 export interface WarpTimes {
   ghostAt: number
   touchedAt: number
@@ -44,6 +49,7 @@ interface Act {
 const PW = PLAYER_W
 
 export class ClosingTimePlayer {
+  private readonly fromStep4: boolean
   private readonly reactF: number
   private readonly ghost2: number
   private readonly ghost4: number
@@ -63,9 +69,10 @@ export class ClosingTimePlayer {
   warps = 0
 
   constructor(options: ClosingTimeOptions = {}) {
+    this.fromStep4 = options.fromStep4 === true
     this.reactF = options.reactF ?? 36
     this.ghost2 = options.ghost2 ?? 42.1
-    this.ghost4 = options.ghost4 ?? 86.2
+    this.ghost4 = options.ghost4 ?? 81
     this.ghost5 = options.ghost5 ?? 107
     this.batGhost = options.batGhost ?? 55.2
     this.batTap = options.batTap ?? 24
@@ -136,6 +143,30 @@ export class ClosingTimePlayer {
     while (!until()) yield this.frame(sim, {})
   }
 
+  /** Past the moving wall by the ghost: set off behind it, leave the ghost, wait it out, warp. */
+  private *cross(sim: SimState): Generator<SimInput, void, void> {
+    const wall = sim.walls[0]
+    const pocket = wall.minX - PW - 6
+    yield* this.stopAt(sim, pocket)
+    // He has watched it: he sets off when it is going away and already a good way off.
+    yield* this.wait(sim, () => wall.x > wall.prevX && wall.x >= wall.minX + 4 * TILE && sim.field.echoes.length === 0)
+    yield* this.go(sim, 1, () => sim.player.x >= this.ghost4 * TILE - 8)
+    yield* this.stopAt(sim, this.ghost4 * TILE)
+    this.times.step4 = { ghostAt: sim.frames + this.taps.step4 + 1, touchedAt: 0, warpedAt: 0, throughAt: 0 }
+    yield* this.jump(sim, 0, { tapAt: this.taps.step4 })
+    yield* this.stopAt(sim, pocket)
+    const gone = (): boolean => sim.field.echoes.length === 0 || (wall.x + wall.w < sim.field.echoes[0].x && wall.x < wall.prevX)
+    yield* this.wait(sim, gone)
+    this.times.step4.touchedAt = sim.frames
+    for (let f = 0; f < this.reactF; f++) yield this.frame(sim, {})
+    for (let f = 0; f < 90; f++) {
+      yield this.frame(sim, { echo: true })
+      if (sim.warpFired) break
+    }
+    if (sim.warpFired && !sim.warpRefused) this.warps += 1
+    this.times.step4.warpedAt = sim.frames
+  }
+
   /** Leave the ghost by a jump on the spot at `col`. */
   private *ghost(sim: SimState, step: 'step2' | 'step4' | 'step5', col: number): Generator<SimInput, void, void> {
     yield* this.stopAt(sim, col * TILE)
@@ -171,7 +202,8 @@ export class ClosingTimePlayer {
     this.times[step]!.throughAt = sim.frames
   }
 
-  private *play(sim: SimState): Generator<SimInput, void, void> {
+  /** Steps 1 to 3, from the spawn to the flag before step 4. */
+  private *toStep4(sim: SimState): Generator<SimInput, void, void> {
     const p = () => sim.player
     const feet = () => sim.player.y + sim.player.h
     const C = CLOSING
@@ -201,17 +233,24 @@ export class ClosingTimePlayer {
     for (let f = 0; f < this.batDelay; f++) yield this.frame(sim, {})
     yield* this.jump(sim, 1)
     yield* this.go(sim, 1, () => p().x > C.checkpoint4 * TILE && p().grounded)
+  }
 
-    // Step 4: the ghost as a step up, then, once it has faded, as the mark beside the door.
+  private *play(sim: SimState): Generator<SimInput, void, void> {
+    const p = () => sim.player
+    const feet = () => sim.player.y + sim.player.h
+    const C = CLOSING
+
+    if (!this.fromStep4) yield* this.toStep4(sim)
+
+    // Step 4: up the slabs to the ledge, watch the wall from the pocket, leave the ghost in its path, step
+    // back, and once it has gone over the ghost warp to the other side.
     this.step = 'step4'
-    yield* this.stopAt(sim, C.ledgeFace * TILE - 34)
-    yield* this.wait(sim, () => sim.field.echoes.length === 0)
-    yield* this.jump(sim, 0, { tapAt: 24 })
-    yield* this.jump(sim, 1, { steerFrom: 10 })
-    yield* this.go(sim, 1, () => p().x >= C.chute4 * TILE - PW - 6)
-    yield* this.jump(sim, 1, { heldF: 6 })
-    yield* this.ghost(sim, 'step4', this.ghost4)
-    yield* this.switchAndWarp(sim, 'step4', C.door4, () => this.steer(sim, C.chute4))
+    yield* this.stopAt(sim, (C.ledgeFace - 3) * TILE + 2)
+    yield* this.jump(sim, 0)
+    while (!(p().grounded && feet() <= C.ledgeRow * TILE && p().x >= C.ledgeFace * TILE)) yield* this.jump(sim, 1)
+    yield* this.cross(sim)
+    yield* this.go(sim, 1, () => p().x > (C.sweepLast + 1) * TILE)
+    this.times.step4!.throughAt = sim.frames
 
     // Step 5: off the ledge to the door, then back into the dark and over the edge.
     this.step = 'step5'

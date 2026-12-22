@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ECHO_LIFE_F } from '../../echo/echo.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { createSim, stepSim, type SimState } from '../../game/sim.ts'
 import { switchOf } from '../../game/switches.ts'
@@ -36,7 +37,6 @@ function play(options: ClosingTimeOptions = {}, sim = room(), stop: (p: ClosingT
 /** The door's switch, the frames between the two, for every warp step. */
 const WARP_STEPS = [
   { name: 'step2', door: { col: C.door2, row: FLOOR_ROW - 1 }, switch: { col: C.chute2, row: C.lower2Row - 1 } },
-  { name: 'step4', door: { col: C.door4, row: C.ledgeRow - 1 }, switch: { col: C.chute4, row: C.lower4Row - 1 } },
   { name: 'step5', door: { col: C.door5, row: FLOOR_ROW - 1 }, switch: { col: C.dropFirst, row: C.switch5Row }, midAir: true },
 ] as const
 
@@ -51,13 +51,14 @@ describe('the room of 3-2 Closing Time', () => {
     expect(findTestRoom(ID)?.hintGoneAtCol).toBe(C.door2 + 1)
   })
 
-  it('holds three Relic Coins, one Glow-Bat, four switch doors and no other enemy or machine', () => {
+  it('holds three Relic Coins, one Glow-Bat, three switch doors, one moving wall and no other enemy or machine', () => {
     const sim = room()
     expect(sim.relicCoins.coins).toHaveLength(3)
     expect(sim.enemies.enemies.map((e) => e.kind)).toEqual(['glow-bat'])
-    expect(sim.timedDoors.map((d) => d.switched)).toEqual([true, true, true, true])
+    expect(sim.timedDoors.map((d) => d.switched)).toEqual([true, true, true])
+    expect(sim.walls).toHaveLength(1)
     expect(sim.checkpoints).toHaveLength(3)
-    expect(LEVEL_ROWS.join('')).not.toMatch(/[^.#=SFCciGKs]/)
+    expect(LEVEL_ROWS.join('')).not.toMatch(/[^.#=SFCciGKsj]/)
   })
 
   // A coin and a door on the same screen can be taken for switch and door: the first blind player did.
@@ -73,20 +74,23 @@ describe('the room of 3-2 Closing Time', () => {
     }
   })
 
-  it('gives up its shelf coin only to a Pip with a ghost to climb on', () => {
-    for (const ghost of [true, false]) {
+  // Both of step 4's coins are taken with a plain jump from the ledge; the one in the wall's path leaves
+  // Pip where the wall can reach him, on its near side.
+  it.each([
+    ['in the wall\'s path', C.coinWall],
+    ['past the wall, over its shelf', C.coinShelf],
+  ])('gives up the coin %s to a jump', (_, col) => {
+    for (const height of [14, 26]) {
       const sim = room()
-      // From the floor under the shelf: a jump, a ghost in it, and a second jump from the ghost.
-      Object.assign(sim.player, { x: (C.coinShelf + 1) * TILE, y: FLOOR_ROW * TILE - sim.player.h, grounded: true })
-      let wasDown = false
-      const step = (jump: boolean, left: boolean, echoPressed = false): void => {
-        stepSim(sim, { ...STILL, jump, jumpPressed: jump && !wasDown, left, echoPressed })
-        wasDown = jump
-      }
-      for (let f = 0; f < 80 && !(f > 1 && sim.player.grounded); f++) step(f < 30, false, ghost && f === 22)
-      step(false, false)
-      for (let f = 0; f < 80 && !(f > 1 && sim.player.grounded); f++) step(f < 30, f >= 12 && sim.player.x > C.coinShelf * TILE + 2)
-      expect(sim.relicCoins.collected, `ghost ${ghost}`).toBe(ghost ? 1 : 0)
+      const wall = sim.walls[0]
+      const past = col > C.sweepLast
+      // Stand under it while the wall is at the far end of its track from there.
+      while (past ? wall.x > wall.minX + TILE : wall.x < wall.maxX - TILE) stepSim(sim, STILL)
+      Object.assign(sim.player, { x: col * TILE + 2, y: C.ledgeRow * TILE - height, h: height, grounded: true })
+      for (let f = 0; f < 40; f++) stepSim(sim, { ...STILL, jump: f < 30, jumpPressed: f === 0 })
+      expect(sim.relicCoins.collected, `height ${height}`).toBe(1)
+      expect(sim.deaths).toBe(0)
+      expect(sim.player.x > wall.x + wall.w, 'side of the wall').toBe(past)
     }
   })
 
@@ -94,7 +98,7 @@ describe('the room of 3-2 Closing Time', () => {
     const sim = room()
     const doors = [...sim.timedDoors].sort((a, b) => a.x - b.x)
     const pairs = doors.map((d) => switchOf(sim.switches, d)!.x / TILE)
-    expect(pairs).toEqual([C.switch1, C.chute2, C.chute4, C.dropFirst])
+    expect(pairs).toEqual([C.switch1, C.chute2, C.dropFirst])
   })
 
   it('is cleared with no sprint and no death, with 0.6 s to react, ghost to warp within 3 s', () => {
@@ -104,11 +108,15 @@ describe('the room of 3-2 Closing Time', () => {
     expect(sprinted).toBe(false)
     expect(player.warps).toBe(3)
     expect(sim.signSeen).toBe(true)
-    for (const step of ['step2', 'step4', 'step5'] as const) {
+    for (const step of ['step2', 'step5'] as const) {
       const t = player.times[step]!
       expect(t.warpedAt - t.ghostAt, step).toBeLessThanOrEqual(180)
       expect(t.throughAt - t.touchedAt, step).toBeLessThan(SWITCH_TIMED_DOOR_OPEN_F)
     }
+    // Step 4 has no door: the ghost has to be there when the warp comes, and Pip ends up past the track.
+    const wall = player.times.step4!
+    expect(wall.warpedAt - wall.ghostAt).toBeLessThan(ECHO_LIFE_F)
+    expect(wall.throughAt).toBeGreaterThan(wall.warpedAt)
   })
 
   it('is cleared as Small Pip too, without the growth at the middle flag', () => {
@@ -120,6 +128,18 @@ describe('the room of 3-2 Closing Time', () => {
     expect(sim.power).toBe('small')
   })
 
+  // `?level=test-closing-time&x=1104&y=210` starts Pip at the flag before step 4, as a spawn URL does.
+  it('can be finished from the start address before step 4', () => {
+    const sim = room()
+    const start = { x: (C.ledgeFace - 3) * TILE, y: FLOOR_ROW * TILE - sim.player.h }
+    expect(start).toEqual({ x: 1104, y: 210 })
+    Object.assign(sim.player, start)
+    sim.respawn = start
+    play({ fromStep4: true }, sim)
+    expect(sim.goalReached).toBe(true)
+    expect(sim.deaths).toBe(0)
+  })
+
   // At least 30 frames more than the door's 3 s, on a bound that gives Pip far more than he has.
   it.each(WARP_STEPS)('cannot be passed on foot at $name', (step) => {
     const bound = footBound(step)
@@ -127,7 +147,7 @@ describe('the room of 3-2 Closing Time', () => {
   })
 
   it('has no way at all back up from the switch over the drop', () => {
-    const bound = footBound(WARP_STEPS[2])
+    const bound = footBound(WARP_STEPS[1])
     expect(bound.frames).toBe(Number.POSITIVE_INFINITY)
     expect(bound.highestFeet).toBeGreaterThan(FLOOR_ROW * TILE)
   })

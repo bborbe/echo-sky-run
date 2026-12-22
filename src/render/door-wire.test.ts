@@ -43,7 +43,7 @@ function touch(sw: { x: number; y: number }): { sim: SimState; started: number[]
 describe("a switch door's wire", () => {
   it('runs from each door to the switch that really starts it in the sim', () => {
     const sim = room()
-    expect(sim.timedDoors).toHaveLength(4)
+    expect(sim.timedDoors).toHaveLength(3)
     sim.timedDoors.forEach((door, i) => {
       const dabs = record(sim, [door])
       expect(covers(dabs, door.x + door.w / 2, door.y + door.h - 6), `door ${i} foot`).toBe(true)

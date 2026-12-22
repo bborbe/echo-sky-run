@@ -31,8 +31,8 @@
  * `warp`, `oneEcho` and its glow wells.
  * `test-leave-a-light` is level 3-1's plain room, "Leave a Light": four wells, two of them with glow seeds,
  * and its own sign text. It declares `warp`, `oneEcho` and its glow wells.
- * `test-closing-time` is level 3-2's plain room, "Closing Time": four switch-started doors, the warp at
- * three of them and a Glow-Bat between. It declares `warp` and `oneEcho`.
+ * `test-closing-time` is level 3-2's plain room, "Closing Time": three switch-started doors, the warp at two
+ * of them, a Glow-Bat, and a moving wall only the warp gets past. It declares `warp` and `oneEcho`.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
  * `test-cargo` is the moving cargo's: a shuttle, a lift, and a hoist an Echo rides under.
  * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from

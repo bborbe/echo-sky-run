@@ -42,7 +42,6 @@ const GHOSTS = 2
 const DOORS = [
   { col: CLOSING.door1, row: FLOOR_ROW - 1 },
   { col: CLOSING.door2, row: FLOOR_ROW - 1 },
-  { col: CLOSING.door4, row: CLOSING.ledgeRow - 1 },
   { col: CLOSING.door5, row: FLOOR_ROW - 1 },
 ]
 

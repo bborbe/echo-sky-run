@@ -8,15 +8,21 @@
 //   1  switch and door close together: the switch starts a clock. On foot is enough.
 //   2  the switch lies down a one-tile hole beside the door, too deep to climb back: the ghost has to be
 //      left beside the door before Pip goes. The way back on foot goes round by a long passage and stairs.
-//   3  a Glow-Bat hangs in front of a low wall, in the way of the jump, and there is no door: the ghost is bait, left where
-//      Pip is not.
-//   4  the door stands on a ledge too high to jump: the one ghost is first the step up and then, once
-//      that one has faded, the mark to come back to. The switch lies down a hole in the ledge.
+//   3  a Glow-Bat hangs in front of a low wall, in the way of the jump, and there is no door: the ghost
+//      is bait, left where Pip is not.
+//   4  a wall of crystal sweeps back and forth along a ledge, from floor to ceiling, and there is no door:
+//      the ghost is left in its path, and once it has gone over the ghost, Pip warps to the other side.
 //   5  the switch hangs over a bottomless drop at the far end of a long run: leap for it and warp back
 //      before the fall ends.
 //
-// A hole one tile wide and six or more deep is the room's one-way: no Echo fits inside it (32 px in 16),
-// and a jump from under it falls short of the top.
+// Steps 2 and 5 are the only two with "door, switch, warp back".
+//
+// Two ways on are one-way here. A hole one tile wide and six or more deep: no Echo fits inside it (32 px
+// in 16), and a jump from under it falls short of the top. And the moving wall: it is taller than its
+// tunnel, and Pip can get to the other side of it only by being there already. That holds only while three
+// things hold, each with a test of its own: at least a tile of room past the wall's left end (or it pins
+// him against rock and passes through him), a tunnel no taller than the wall (8 rows), and a flat floor
+// with no dip under the track.
 
 const COLS = 120
 const ROWS = 43
@@ -52,18 +58,17 @@ export const CLOSING = {
   // The far side of the wall, and the tunnel it leads into.
   downFirst: 63,
   tunnelLast: 68,
-  // Step 4: the high ledge, its hole and door, and the passage and stairs under the floor.
+  // Step 4: slabs up to a long ledge, and the moving wall's track across it (the leftmost and rightmost
+  // cells the wall's left edge visits). Left of the track is the pocket, from the ledge's face.
   checkpoint4: 69,
-  // A shelf as high as the ledge and across the gap from it: Relic Coin 2.
-  coinShelf: 69,
-  stair4First: 63,
-  stair4Last: 64,
   ledgeFace: 72,
-  chute4: 82,
-  door4: 88,
+  sweepFirst: 76,
+  sweepLast: 87,
+  // Relic Coin 2 hangs high in the wall's path, Relic Coin 3 over a shelf on the far side of it.
+  coinWall: 81,
+  coinShelf: 93,
   ledgeLast: 104,
   ledgeRow: FLOOR_ROW - 7,
-  lower4Row: FLOOR_ROW + 3,
   // Step 5: the drop with the switch in it, the long gallery, the door and the flag.
   dropFirst: 99,
   dropLast: 101,
@@ -132,20 +137,16 @@ function buildRows(): readonly string[] {
   open(C.downFirst, C.downFirst + 1, F - 5, F - 1)
   open(C.downFirst + 2, C.tunnelLast, F - 3, F - 1)
 
-  // ---- step 4: the ledge, too high to jump
-  open(C.tunnelLast + 1, C.ledgeFace - 1, F - 11, F - 1)
-  open(C.ledgeFace, C.door4 - 1, C.ledgeRow - 4, C.ledgeRow - 1)
-  open(C.door4, C.door4, C.ledgeRow - 3, C.ledgeRow - 1)
-  open(C.door4 + 1, C.ledgeLast, C.ledgeRow - 4, C.ledgeRow - 1)
+  // ---- step 4: slabs up to the ledge, a pocket where the wall never comes, its track, and the way on
+  open(C.tunnelLast + 1, C.ledgeFace - 1, F - 13, F - 1)
+  open(C.ledgeFace, C.ledgeLast, C.ledgeRow - 6, C.ledgeRow - 1)
   put('C', C.checkpoint4, F - 1)
-  put('=', C.coinShelf, C.ledgeRow)
-  put('c', C.coinShelf, C.ledgeRow - 1)
-  // The hole in the ledge, the passage under the floor, and the way up through the floor.
-  open(C.chute4, C.chute4, C.ledgeRow, F)
-  open(C.stair4First, C.chute4 + 3, F + 1, C.lower4Row - 1)
-  fill('=', C.stair4First, C.stair4Last, F, F)
-  put('s', C.chute4, C.lower4Row - 1)
-  put('c', C.chute4 + 3, C.lower4Row - 1)
+  put('=', C.ledgeFace - 3, F - 3)
+  fill('=', C.ledgeFace - 2, C.ledgeFace - 1, F - 5, F - 5)
+  fill('j', C.sweepFirst, C.sweepLast, C.ledgeRow - 1, C.ledgeRow - 1)
+  put('c', C.coinWall, C.ledgeRow - 5)
+  put('=', C.coinShelf, C.ledgeRow - 3)
+  put('c', C.coinShelf, C.ledgeRow - 4)
 
   // ---- step 5: the long gallery, the drop, the door and the flag
   open(C.ledgeLast + 1, C.door5 - 1, C.ledgeRow - 4, F - 1)
@@ -160,7 +161,6 @@ function buildRows(): readonly string[] {
   // The doors: three tiles tall, placed by their bottom cell.
   put('K', C.door1, F - 1)
   put('K', C.door2, F - 1)
-  put('K', C.door4, C.ledgeRow - 1)
   put('K', C.door5, F - 1)
 
   return grid.map((row) => row.join(''))
