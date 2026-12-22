@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { runFerrierAutopilot } from './ferrier.autopilot.ts'
 import { FERRIER_HITS_TOTAL } from './ferrier.ts'
+import { createFerrierField } from './ferrier-field.ts'
+import { earlyEnds, endsEarly } from './goal-sweep.ts'
+import { LEVEL_ROWS } from '../levels/level2-B.level.ts'
 
 // SC5: the autopilot clears the Ferrier with no hits. The bar is not "survivable" but "readable" — a
 // fight that can only be finished by taking damage fails, and the counter is the fight's own
@@ -18,6 +21,10 @@ describe('the Ferrier autopilot', () => {
     expect(run.hits).toBe(FERRIER_HITS_TOTAL)
   })
 
+  it('ends the level with the last hit', () => {
+    expect(run.goalReached).toBe(true)
+  })
+
   it('takes no hits at all', () => {
     expect(run.damageTaken).toBe(0)
   })
@@ -33,5 +40,18 @@ describe('the Ferrier autopilot', () => {
     const staticRun = runFerrierAutopilot(12000, false)
     expect(staticRun.won).toBe(false)
     expect(staticRun.hits).toBe(0)
+    expect(staticRun.goalReached).toBe(false)
+  })
+})
+
+describe('the level ends only after the last hit', () => {
+  it('no run for the goal ends 2-B, by running, by one jump at any time, or over Echoes', () => {
+    expect(createFerrierField().sealsGoal).toBe(true)
+    expect(earlyEnds('2-B', LEVEL_ROWS, true)).toEqual({ tries: 722, ends: 0 })
+  })
+
+  it('positive control: without the seal the same runs do end it, off an Echo up to the goal in the sky', () => {
+    expect(endsEarly('2-B', LEVEL_ROWS, false, { jumpAt: 38, hold: 45, sprint: true, echoAt: 30 })).toBe(true)
+    expect(earlyEnds('2-B', LEVEL_ROWS, false).ends).toBeGreaterThan(20)
   })
 })

@@ -49,6 +49,7 @@ import {
   findWindmillSpawns,
   GOAL,
   isOneWay,
+  isRigging,
   isSolid,
   NIMBUS,
   parseLevel,
@@ -264,6 +265,9 @@ export interface ClimbSealProof {
  * apply. It only ever proves `unreachable`; it never claims `reachable`.
  */
 export function proveClimbSealed(map: TileMap, target: ReachTarget): ClimbSealProof | null {
+  // The closure counts only footholds and jump hops; a net lets Pip climb past the barrier, so a
+  // map with any rigging is outside what this proof can stand behind.
+  for (const row of map.tiles) if ([...row].some((ch) => isRigging(ch))) return null
   const spawn = findTile(map, SPAWN)
   if (spawn === null) return null
   const start: Foothold = { col: Math.floor(spawn.x / TILE), row: Math.floor(spawn.y / TILE) + 1 }

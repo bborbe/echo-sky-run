@@ -13,7 +13,7 @@ import {
 } from '../echo/echo.ts'
 import { NO_ASSISTS, type Assists } from './assists.ts'
 import { groundUnder, moveBox, overlapsSolid, type Box } from '../physics/collision.ts'
-import { EPS, MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
+import { CLIMB_SPEED, EPS, MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import { createPlayer, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
 import {
   findCheckpoints,
@@ -1080,7 +1080,7 @@ function treadUnderfoot(sim: SimState): number {
  * carry and catch `rideTreads` gives a windmill's tread, for the same reasons. A tile still stops
  * him; the deck then slides on under him, or up past him, so cargo never crushes.
  */
-function rideCargo(sim: SimState): void {
+function rideCargo(sim: SimState, climbsDown: boolean): void {
   const p = sim.player
   const cargo = sim.cargo.cargo
   const feetBefore = p.y + p.h
@@ -1097,7 +1097,9 @@ function rideCargo(sim: SimState): void {
   }
   // Then the decks he crossed this frame: one that rose past his feet, or one his own deck sank past.
   // The lift goes through `moveBox`, so a ceiling stops it and the deck goes on up through him.
-  if (p.vy < 0) return
+  // Pip on a net is held by the net: a deck goes up past him and leaves him where he is. Only when he climbs
+  // down is the deck that crosses his feet the floor he steps onto.
+  if (p.vy < 0 || (p.climb && !climbsDown)) return
   for (let i = 0; i < cargo.length; i++) {
     const c = cargo[i]
     if (i === sim.cargoRiding) continue
@@ -1155,14 +1157,17 @@ function cargoUnderfoot(sim: SimState): number {
  * `echoDx` is how far an Echo carried him this frame, for a walk straight from it onto the deck. A
  * landing he does not steer is already stopped dead by the player's own step, which on a moving deck
  * means he moves exactly with it.
+ *
+ * A net has no speed to hand over. Grabbing one drops the deck's speed, and a step from one onto a deck
+ * starts at rest on that deck, so it carries him at once.
  */
-function boardCargo(sim: SimState, wasGrounded: boolean, echoDx: number): void {
+function boardCargo(sim: SimState, wasGrounded: boolean, offNet: boolean, echoDx: number): void {
   const before = sim.cargoRiding
   const now = cargoUnderfoot(sim)
   if (now === before) return
   sim.cargoRiding = now
   const p = sim.player
-  if (!wasGrounded && p.vx === 0) return
+  if (p.climb || offNet || (!wasGrounded && p.vx === 0)) return
   const cargo = sim.cargo.cargo
   if (before >= 0) p.vx += cargo[before].x - cargo[before].prevX
   else if (now >= 0) p.vx += echoDx
@@ -1479,7 +1484,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
     // A press is a new hold: one that leaves an Echo is spent on it, any other may warp.
     sim.warpFired = false
     const limited = sim.rules.echoLimit !== undefined
-    if (limited && sim.echoesLeft <= 0) {
+    if (sim.player.climb) {
+      // While holding on to rigging nothing is placed and the charge is kept, so a climber never strands a
+      // ghost platform across the net or wastes the one air charge by accident.
+      sim.placingHold = false
+    } else if (limited && sim.echoesLeft <= 0) {
       // Out of Echoes: the press cannot place. With an Echo still alive the press may be the start
       // of a warp hold, so nothing is shown; with none alive the bubble says NO ECHOES.
       sim.echoLimitBlocked = true
@@ -1562,6 +1571,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.player.grounded = false
         // He left the deck he stood on, so nothing may carry him from the place he arrives at.
         sim.cargoRiding = -1
+        sim.player.climb = false
+        sim.player.climbLock = false
+        sim.player.letGo = false
       }
     }
   }
@@ -1570,13 +1582,17 @@ export function stepSim(sim: SimState, input: SimInput): void {
   const echoDx = stepMomentumEchoes(sim, input.jumpPressed)
   // The windmill treads move to this frame and take Pip with them, before his own step.
   rideTreads(sim)
-  rideCargo(sim)
+  rideCargo(sim, input.down === true && input.up !== true)
   // The rods move to this frame too, carrying or lifting Pip — and pinning him if they cannot.
   stepPistons(sim)
 
   // Nimbus's glide caps the fall at 1 px/f before the move, so the cap holds on the frame it is set.
   const preStepVy = sim.player.vy
   const wasGrounded = sim.player.grounded
+  // Off a net's last rung he drops up to one climbing step before he lands, and that is still the step off.
+  // A jump off it is not, however slowly he falls past its peak, and nor is the bounce off a fleeing Nimbus.
+  const thrown = sim.nimbus.nimbus !== null && sim.nimbus.nimbus.flee > 0
+  const offNet = sim.player.climb || (sim.player.letGo && !thrown && preStepVy >= 0 && preStepVy <= CLIMB_SPEED)
   // Water suspends gravity: the buoyancy below is then the whole of Pip's vertical motion. Read
   // before the step, so the frame he enters water is already floated.
   const inWater = zoneOfKind(playerBox(sim.player), sim.forceZones, 'water') !== null
@@ -1588,7 +1604,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.riding = treadUnderfoot(sim)
   // After the forces, so where they left him decides: wind that pushes him past a deck's end or water that
   // lifts him off it takes him from the deck this frame, with the deck's speed.
-  boardCargo(sim, wasGrounded, echoDx)
+  boardCargo(sim, wasGrounded, offNet, echoDx)
   hitBlocks(sim)
   collectRelicCoins(sim.relicCoins, playerBox(sim.player))
   stepGlowWells(sim.wells)
@@ -1700,6 +1716,13 @@ export function stepSim(sim: SimState, input: SimInput): void {
       throwOff(sim.nimbus)
       sim.player.vy = -STOMP_BOUNCE
       sim.player.grounded = false
+      // Thrown off the mount mid-climb: he lets go of the net too, so the bounce is not cancelled
+      // by the climb step and he cannot re-grab until he is clear of it.
+      if (sim.player.climb) {
+        sim.player.climb = false
+        sim.player.climbLock = true
+        sim.player.letGo = true
+      }
     } else {
       const hit = applyHit(sim.power)
       if (hit.died) {
@@ -1709,6 +1732,12 @@ export function stepSim(sim: SimState, input: SimInput): void {
       } else {
         setTier(sim, hit.tier)
         sim.invuln = INVULN_F
+        // A hit knocks him off the net: he falls and cannot re-grab until he is clear of it.
+        if (sim.player.climb) {
+          sim.player.climb = false
+          sim.player.climbLock = true
+          sim.player.letGo = true
+        }
       }
     }
   }
