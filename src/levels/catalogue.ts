@@ -8,6 +8,8 @@
  */
 import type { MenuItem } from '../ui/screens.ts'
 import type { ArtKit } from './art-kit.ts'
+import type { EchoUse } from '../toolkit/level-spec.ts'
+import type { ForceKind } from '../game/forces.ts'
 
 /**
  * The one spot a level is known by — its set piece, in world pixels. The tile view crops its
@@ -108,6 +110,19 @@ export interface LevelMeta {
    * decoration placed here. Absent keeps the level's original look. Art only — the sim never reads it.
    */
   readonly artKit?: ArtKit
+  /**
+   * World 4's combination rule: the earlier Echo uses this level combines, at least two, named from
+   * the `EchoUse` vocabulary (`src/toolkit/level-spec.ts`, excluding `'forces'`). `src/levels/world4.test.ts`
+   * asserts the count and that the level does not clear when a named property is removed.
+   */
+  readonly combines?: readonly EchoUse[]
+  /**
+   * A level in the catalogue that the tile view does not offer — an unfinished world's levels that can
+   * still be opened by link (`?level=4-1`) for testing. Absent (the default) lists the level as usual.
+   */
+  readonly unlisted?: boolean
+  /** The one world 4 force this level places (`src/game/forces.ts` `ForceKind`). */
+  readonly force?: ForceKind
 }
 
 export interface LevelEntry extends LevelMeta {
@@ -217,12 +232,13 @@ export interface TileGroup {
 export function tileGroups(unlocked: (levelId: string) => boolean = () => true): readonly TileGroup[] {
   // A `secret` level is reached through the overworld's secret branch, not the tile view, so it is
   // never a tile: the tile view lists the linear path only. Without this filter the secret level would
-  // appear as a fifth tile beside 1-4, which is not how the branch is entered.
+  // appear as a fifth tile beside 1-4, which is not how the branch is entered. An `unlisted` level is
+  // an unfinished world's level, reachable by link but not offered on the map.
   return groupBySet()
     .map((group) => ({
       set: group.set,
       items: tileItems(
-        group.levels.filter((level) => level.role !== 'secret'),
+        group.levels.filter((level) => level.role !== 'secret' && level.unlisted !== true),
         unlocked,
       ),
     }))
