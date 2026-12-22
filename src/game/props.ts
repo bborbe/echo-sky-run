@@ -56,13 +56,22 @@ export interface Prop {
    */
   clearance?: number
   /**
-   * Where the rod stops this frame, in px of travel: `clearance` narrowed by any Echo platform above
-   * the head. The sim rewrites it once per fixed step (`updatePistonStops`), so a rod rising under an
+   * What holds the rod this frame, in px of travel: `clearance` narrowed by any Echo platform above
+   * the head. The sim rewrites it once per fixed step (`stepPistonStop`), so a rod rising under an
    * Echo stops at the Echo's underside instead of passing through it, and the next step releases it
    * when the Echo expires. `undefined` — a hand-built prop, or before the first step — falls back to
    * `clearance`, so a caller that never steps the sim reads the terrain-only stroke.
    */
   stop?: number
+  /**
+   * How far out the head may be this frame, in px of travel. It equals `stop` except after a release:
+   * then it climbs to `stop` at the rod's own speed, so a freed head rises from where it was held
+   * instead of appearing at the clock's extension. This is the one piece of a piston's state the frame
+   * number does not give. `undefined` until the first step, which starts it at `stop`.
+   */
+  reach?: number
+  /** The extension the head had on the previous step. Derived every step, so it is not state. */
+  was?: number
 }
 
 export interface PropField {
@@ -104,6 +113,9 @@ function cycle(frame: number, phase: number, period: number): number {
   return (((frame + phase) % period) + period) % period
 }
 
+/** How far a head travels in one frame, either way. */
+export const PISTON_STEP_PX = PISTON_EXTEND_PX / PISTON_HALF_F
+
 /** The piston's own cycle position `t`, always in [0, 120), for a caller that needs the clock. */
 export function pistonCycleT(p: Prop, frame: number): number {
   return cycle(frame, p.phase, PISTON_CYCLE_F)
@@ -119,7 +131,7 @@ export function pistonWarning(p: Prop, frame: number): boolean {
 
 /**
  * Piston extension in px: 0→48 over the first second, 48→0 over the second, clipped to the prop's
- * stop — the terrain clearance, narrowed this frame by any Echo above the head — so a rod stops at
+ * reach — the terrain clearance, narrowed this frame by any Echo above the head — so a rod stops at
  * what is above it instead of passing through it.
  */
 export function pistonExtension(p: Prop, frame: number): number {
@@ -128,8 +140,35 @@ export function pistonExtension(p: Prop, frame: number): number {
     t <= PISTON_HALF_F
       ? (t / PISTON_HALF_F) * PISTON_EXTEND_PX
       : ((PISTON_CYCLE_F - t) / PISTON_HALF_F) * PISTON_EXTEND_PX
-  const stop = p.stop ?? p.clearance
+  const stop = p.reach ?? p.stop ?? p.clearance
   return stop === undefined ? raw : Math.min(raw, stop)
+}
+
+/**
+ * Give the rod this frame's stop and reach. Called once per fixed step, before anything reads the box.
+ *
+ * Only an Echo at or above the head holds it: one placed lower, beside a rod that is already out, is
+ * met from below on the next stroke rather than pulling the head down to it. When the holder goes, the
+ * reach climbs at the stroke's own speed. The clock runs on meanwhile, so the head follows it by a
+ * fixed distance on the rising half and is back on it where the descending clock comes down to meet it:
+ * always within the same stroke, with no second correction and nothing for a respawn to reset.
+ */
+export function stepPistonStop(
+  p: Prop,
+  frame: number,
+  echoes: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number }[],
+  eps = 1e-9,
+): void {
+  const reach = p.reach
+  p.was = pistonExtension(p, frame - 1)
+  p.stop = pistonStopUnder(p, echoes, eps, reach === undefined ? 0 : p.was)
+  p.reach = reach === undefined ? p.stop : Math.min(p.stop, reach + PISTON_STEP_PX)
+}
+
+/** True on a frame a freed head is still climbing to the clock's extension, whichever half that is. */
+export function pistonReleasing(p: Prop, frame: number): boolean {
+  if (p.reach === undefined || p.stop === undefined || p.was === undefined) return false
+  return p.reach < p.stop && pistonExtension(p, frame) > p.was
 }
 
 /**
@@ -189,17 +228,26 @@ export function pistonBox(p: Prop, frame: number, out: BoxOut = { x: 0, y: 0, w:
   return out
 }
 
+/** The piston's collision box on the previous step, as it really was: see `Prop.was`. */
+export function pistonBoxBefore(p: Prop, frame: number, out: BoxOut): Box {
+  pistonBox(p, frame - 1, out)
+  if (p.was !== undefined) out.y = p.y - p.was
+  return out
+}
+
 /**
  * Where a rod stops given the Echo platforms above it: the terrain clearance from load, narrowed by
  * any Echo whose columns overlap the rod. The head's top meets the platform's underside, and an Echo
  * at or below the rest top is not above it, so it cannot pull the rod down. One implementation, used
- * by the level sim (`updatePistonStops`) and by the Baron's phase-2 intro, which teaches the same jam
- * in a hazard-free room.
+ * by the level sim (`stepPistonStop`) and by the Baron's phase-2 intro, which teaches the same jam
+ * in a hazard-free room. `from` is how far out the head already is: an Echo below that is not above it
+ * either, and is passed over.
  */
 export function pistonStopUnder(
   p: Prop,
   echoes: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number }[],
   eps = 1e-9,
+  from = 0,
 ): number {
   let stop = p.clearance ?? PISTON_EXTEND_PX
   for (let i = 0; i < echoes.length; i++) {
@@ -207,7 +255,7 @@ export function pistonStopUnder(
     // Only an Echo over the rod's own columns can hold it.
     if (echo.x + echo.w <= p.x + eps || echo.x >= p.x + p.w - eps) continue
     const travel = p.y - (echo.y + echo.h)
-    if (travel >= 0 && travel < stop) stop = travel
+    if (travel >= Math.max(0, from - eps) && travel < stop) stop = travel
   }
   return stop
 }

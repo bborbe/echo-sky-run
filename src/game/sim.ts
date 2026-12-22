@@ -75,7 +75,9 @@ import {
   pistonCrushing,
   pistonDescending,
   pistonSolid,
-  pistonStopUnder,
+  pistonBoxBefore,
+  pistonReleasing,
+  stepPistonStop,
   windmillTreadBox,
   PISTON_EXTEND_PX,
   WINDMILL_TREADS,
@@ -449,14 +451,15 @@ function pistonClearance(map: TileMap, p: Prop): number {
  * Give every rod this frame's stop: the terrain clearance from load, narrowed by any Echo platform
  * above its head. A rod rising under an Echo stops at the Echo's underside instead of passing through
  * it (D4) — the Echo is the one one-way top that holds a rod, because it is the one the player
- * deliberately places in the stroke. Recomputed from scratch every step, so an Echo that expires
- * releases the rod on the next frame.
+ * deliberately places in the stroke. Looked up again every step, so an Echo that goes — it expires, a
+ * saw cuts it, a warp uses it up — releases the rod, which then rises at its own speed from where it
+ * was held (`stepPistonStop`).
  */
 function updatePistonStops(sim: SimState): void {
   const echoes = sim.field.echoes
   for (const prop of sim.props.props) {
     if (prop.kind !== 'piston') continue
-    prop.stop = pistonStopUnder(prop, echoes, EPS)
+    stepPistonStop(prop, sim.frames, echoes, EPS)
   }
 }
 
@@ -866,11 +869,11 @@ function stepPistons(sim: SimState): void {
   for (let i = 0; i < props.length; i++) {
     const prop = props[i]
     if (prop.kind !== 'piston') continue
-    const before = pistonBox(prop, sim.frames - 1, PISTON_BEFORE)
+    const before = pistonBoxBefore(prop, sim.frames, PISTON_BEFORE)
     const now = pistonBox(prop, sim.frames, PISTON_NOW)
     // Whatever the rod is about to crush, an enemy under it is crushed with it: the corridor is not
     // something the rod ignores because a walker stands in it.
-    if (pistonCrushing(prop, sim.frames)) crushEnemiesUnder(sim, now)
+    if (pistonCrushing(prop, sim.frames) || pistonReleasing(prop, sim.frames)) crushEnemiesUnder(sim, now)
     if (!overlapsColumnX(p, now)) continue
 
     const feet = p.y + p.h
@@ -899,7 +902,7 @@ function stepPistons(sim: SimState): void {
   for (let i = 0; i < props.length; i++) {
     const prop = props[i]
     if (prop.kind !== 'piston') continue
-    const before = pistonBox(prop, sim.frames - 1, PISTON_BEFORE)
+    const before = pistonBoxBefore(prop, sim.frames, PISTON_BEFORE)
     const now = pistonBox(prop, sim.frames, PISTON_NOW)
     const feet = p.y + p.h
     if (!overlapsColumnX(p, now) || feetBefore > before.y + EPS || feet <= now.y) continue
@@ -934,7 +937,7 @@ function pistonOverlapCrush(sim: SimState): boolean {
   for (let i = 0; i < props.length; i++) {
     const p = props[i]
     if (p.kind !== 'piston') continue
-    if (!pistonCrushing(p, sim.frames)) continue
+    if (!pistonCrushing(p, sim.frames) && !pistonReleasing(p, sim.frames)) continue
     const box = pistonBox(p, sim.frames, sim.propScratch[i])
     if (!boxesOverlap(player, box)) continue
     if (!insidePistonColumn(player, box)) continue

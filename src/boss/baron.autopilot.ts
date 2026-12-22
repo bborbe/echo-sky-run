@@ -9,7 +9,7 @@
 import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { LEVEL_ROWS } from '../levels/levelBaron.level.ts'
-import { PISTON_EXTEND_PX, PISTON_H, PISTON_W, type BoxOut } from '../game/props.ts'
+import { pistonDescending, PISTON_EXTEND_PX, PISTON_H, PISTON_W, type BoxOut } from '../game/props.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import {
   BARON_ARENA_ORIGIN,
@@ -72,12 +72,17 @@ export function bossInput(sim: SimState, state: BaronState, scratch: BoxOut): Si
       const feet = p.y + p.h
       // With no charge, stand clear of the old Echo's platform: an air charge refills only on the
       // tile floor, and standing on an Echo is exactly what stops it.
-      const target = sim.field.airCharges > 0 ? jamRod.x + jamRod.w / 2 : jamRod.x - 30
+      // An Echo holds only a head that is below it, so a live rod is jammed on its way down: he waits at
+      // the rod's near edge while it rises — clear of the hazard — and jumps once it descends.
+      const live = 'stop' in jamRod
+      const middle = jamRod.x + jamRod.w / 2
+      const edge = p.x > middle ? jamRod.x + jamRod.w - 4 : jamRod.x + 4
+      const target = sim.field.airCharges > 0 ? (live ? edge : middle) : jamRod.x - 30
       const dx = target - (p.x + PLAYER_W / 2)
       const under = sim.field.airCharges > 0 && Math.abs(dx) <= 6
       // An air charge refills only while standing on the tile floor, so the beat walks in, waits on
       // the ground for the charge, and only then jumps to place.
-      const canJump = under && p.grounded && sim.field.airCharges > 0
+      const canJump = under && p.grounded && (!live || pistonDescending(jamRod, sim.frames))
       return {
         ...NO_INPUT,
         left: dx < -2,

@@ -241,6 +241,12 @@ export function stateKey(sim: SimState, includePropPhase = true): string {
       ? '-'
       : `${lattice(sim.nimbus.nimbus.x, 'nimbus.x')}:${lattice(sim.nimbus.nimbus.y, 'nimbus.y')}:${sim.nimbus.nimbus.flee}`
 
+  // A rod an Echo holds, or has just let go, is not where the phase says. `reach` is the only part of a
+  // prop's state the frame does not give, so it is keyed for as long as it limits the stroke.
+  const rods = sim.props.props
+    .map((q) => (q.reach === undefined || q.reach >= (q.clearance ?? 0) ? '' : lattice(q.reach, 'piston.reach')))
+    .join(';')
+
   return [
     lattice(p.x, 'player.x'),
     lattice(p.y, 'player.y'),
@@ -255,6 +261,7 @@ export function stateKey(sim: SimState, includePropPhase = true): string {
     sim.field.airCharges,
     echoes,
     doors,
+    rods,
     sim.power,
     sim.invuln,
     [...sim.usedBlocks].sort().join(','),

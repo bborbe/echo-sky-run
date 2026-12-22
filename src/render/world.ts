@@ -409,9 +409,11 @@ function puff(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): v
  * `PISTON_SPARK_F` frames. The stop is the one frame of the rising half on which the head still moved
  * up and after which it does not: `t` 60 under open sky, earlier when the stroke is clipped. Read from
  * `pistonExtension` alone — the same clipped stroke the head is drawn on — so the sim is not consulted
- * and a head with no room to rise never sparks.
+ * and a head with no room to rise never sparks. Neither does one an Echo has just let go: it is still
+ * climbing, and its reach on this frame does not say where it was a few frames ago.
  */
 function framesSinceStop(prop: Prop, frames: number, t: number): number {
+  if (prop.reach !== undefined && prop.stop !== undefined && prop.reach < prop.stop) return -1
   for (let k = 0; k < PISTON_SPARK_F; k++) {
     const at = t - k
     if (at < 1) return -1
