@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { artKitFor, type ArtKitName } from '../levels/art-kit.ts'
 import { skyFor } from './art/palette.ts'
-import { Background, KIT_SCENES } from './background.ts'
+import { Background, KIT_SCENES, paintedSpan } from './background.ts'
 import { HARBOUR_LAYERS, HARBOUR_SUN, paintHarbourLight } from './harbour-scene.ts'
 import { MEADOW_LAYERS, SUN, paintMorning } from './meadow-scene.ts'
 import { PRISM_LAYERS, paintPrismLight } from './prism-scene.ts'
@@ -9,7 +9,7 @@ import { PRISM_LAYERS, paintPrismLight } from './prism-scene.ts'
 /** A canvas that accepts every call and paints nothing: only which layers are asked to paint matters. */
 function blankCanvas(): HTMLCanvasElement {
   const ctx = new Proxy({} as Record<string, unknown>, {
-    get: () => () => ({ addColorStop: () => undefined }),
+    get: () => () => ({ addColorStop: () => undefined, data: [] }),
     set: () => true,
   })
   return { width: 0, height: 0, style: {}, getContext: () => ctx } as unknown as HTMLCanvasElement
@@ -43,5 +43,20 @@ describe('each art kit gets its own background scene', () => {
     expect(KIT_SCENES['prism-hollow'].sun).toBeUndefined()
     expect(KIT_SCENES['brasswater-harbour']).toMatchObject({ sun: HARBOUR_SUN, light: paintHarbourLight })
     for (const { layers, lightOver } of Object.values(KIT_SCENES)) expect(layers.map((l) => l.name)).toContain(lightOver)
+  })
+})
+
+describe('a kit strip is cut to its painted part', () => {
+  const span = (row: string) => paintedSpan(row.length, (i) => row[i] === '#')
+
+  it('keeps one empty pixel on each side, so the edge is filtered as on the full canvas', () => {
+    expect(span('...##.#...')).toEqual([2, 7])
+  })
+
+  it('stays inside the canvas and leaves a full or an empty one alone', () => {
+    expect(span('#...')).toEqual([0, 1])
+    expect(span('...#')).toEqual([2, 3])
+    expect(span('####')).toEqual([0, 3])
+    expect(span('....')).toBeNull()
   })
 })

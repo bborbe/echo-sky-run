@@ -1,4 +1,4 @@
-.PHONY: install run test test-unit test-all lock build e2e shots solve level-check fun rate record train agent-verify agent-video imperfect imperfect-sweep imperfect-video review review-check play-card
+.PHONY: install run test test-unit test-all lock build e2e frame-check shots solve level-check fun rate record train agent-verify agent-video imperfect imperfect-sweep imperfect-video review review-check play-card
 
 node_modules: package.json package-lock.json
 	npm install
@@ -61,6 +61,15 @@ e2e: node_modules
 	@port=$$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'); \
 	echo "e2e preview on port $$port"; \
 	npx vite preview --port $$port --strictPort > /tmp/echo-e2e-preview-$$port.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:$$port/echo-sky-run/ && break; sleep 1; done; E2E_URL=http://localhost:$$port/echo-sky-run/ npm run e2e
+
+# The frame-time rule on the laptop: the time between frames as well as the game's own work. The
+# browser job on GitHub judges the work alone, because a shared runner makes the gaps itself.
+# `LEVEL=<id>` names the level to play (default 1-1), `SCENES=pause,tiles` repeats single scenes. It builds the page alone: the reports of
+# `npm run build` start browsers of their own and would make the laptop busy.
+frame-check: node_modules
+	npx vite build
+	@port=$$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'); \
+	npx vite preview --port $$port --strictPort > /tmp/echo-frame-check-$$port.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:$$port/echo-sky-run/ && break; sleep 1; done; E2E_URL=http://localhost:$$port/echo-sky-run/ LEVEL="$(LEVEL)" SCENES="$(SCENES)" npm run frame-check
 
 # Screenshots from the debug spawn URL at 960x540 and 1920x1080, written to shots/ (gitignored).
 shots: node_modules
