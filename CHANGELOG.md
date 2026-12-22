@@ -11,6 +11,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - feat: test room `test-2-3` "HOOK AND SAIL", the plain layout of level 2-3, with an opt-in rule for a Hook-Gull that guards its hover place (`gullGuards`) and a test room's own hint-stone line; the Hook-Gull now meets a fast Echo instead of passing behind it.
+- fix: Pip no longer dies again and again where he comes back: after a death, every enemy within six tiles of the respawn point goes back to where it started. Before, a Chaser-Bot that had walked to a flag took a life on every frame with no key pressed.
 - perf: World 2's and World 3's music renders only when a level that plays it is highlighted or started, and every sound is held in memory once instead of twice. A level whose music is still rendering is silent until it arrives.
 
 ## v0.35.1
