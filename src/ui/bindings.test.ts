@@ -106,6 +106,24 @@ describe('sanitizing stored bindings', () => {
     expect(sanitizeBindings({})).toEqual(DEFAULT_BINDINGS)
   })
 
+  it('gives older saved settings up/down defaults only for keys no other action uses', () => {
+    const older = Object.fromEntries(Object.entries(DEFAULT_BINDINGS).filter(([a]) => a !== 'up' && a !== 'down'))
+    // Jump using a vertical key: down never takes a key jump is using; up may share jump's keys.
+    const jumpKeyS = sanitizeBindings({ ...older, jump: ['KeyS'] })
+    expect(jumpKeyS.down).toEqual(['ArrowDown'])
+    expect(jumpKeyS.up).toEqual(['ArrowUp', 'KeyW'])
+    const jumpArrowDown = sanitizeBindings({ ...older, jump: ['ArrowDown'] })
+    expect(jumpArrowDown.down).toEqual(['KeyS'])
+    // Another action on an up key: up drops that key and keeps the rest.
+    expect(sanitizeBindings({ ...older, run: ['KeyW'] }).up).toEqual(['ArrowUp'])
+    expect(sanitizeBindings({ ...older, echo: ['KeyS'] }).down).toEqual(['ArrowDown'])
+    expect(sanitizeBindings({ ...older, left: ['ArrowUp'] }).up).toEqual(['KeyW'])
+    // A table that already stores up/down keeps exactly what it stored.
+    const stored = sanitizeBindings({ ...older, up: ['KeyU'], down: ['KeyJ'] })
+    expect(stored.up).toEqual(['KeyU'])
+    expect(stored.down).toEqual(['KeyJ'])
+  })
+
   it('collects every bound code for the game-key gate', () => {
     const codes = allCodes(DEFAULT_BINDINGS)
     expect(codes.has('Space')).toBe(true)

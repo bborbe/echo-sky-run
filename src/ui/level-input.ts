@@ -11,6 +11,8 @@ import { actionForCode, isHeld, type Bindings } from './bindings.ts'
 export interface KeyEdge {
   jump: boolean
   echo: boolean
+  /** True when the jump press came from a key that is also bound to up (ArrowUp, KeyW). */
+  jumpShared?: boolean
 }
 
 /** The pad's vertical codes (D-pad up/down, left stick Y): menu-only codes the level reads as up/down. */
@@ -24,7 +26,10 @@ export const PAD_DOWN = 'PadDown'
  */
 export function pressKey(held: Set<string>, edge: KeyEdge, bindings: Bindings, code: string): void {
   const action = actionForCode(bindings, code)
-  if (action === 'jump') edge.jump = true
+  if (action === 'jump') {
+    edge.jump = true
+    edge.jumpShared = bindings.up.includes(code)
+  }
   if (action === 'echo') edge.echo = true
   held.add(code)
 }
@@ -37,13 +42,31 @@ export function releaseKey(held: Set<string>, code: string): void {
 /**
  * The level's input for this step. `up` and `down` read their bound actions, plus the pad's vertical
  * codes; `jump` reads the jump action and the latched press edge, unchanged from before climbing.
+ *
+ * `climbing` is Pip's current state (the shell passes `sim.player.climb`). While he holds on to a
+ * net, a jump press from a key that is ALSO bound to up (ArrowUp, KeyW) must not throw him off — a
+ * keyboard player releases and presses up again to keep climbing. It is suppressed as a jump press
+ * there. When jump has no key of its own (every jump key is also an up key), that shared key jumps
+ * off only while left or right is held, so a direction-less press still just climbs.
  */
-export function readLevelInput(held: ReadonlySet<string>, bindings: Bindings, edge: KeyEdge): SimInput {
+export function readLevelInput(
+  held: ReadonlySet<string>,
+  bindings: Bindings,
+  edge: KeyEdge,
+  climbing = false,
+): SimInput {
+  const left = isHeld(held, bindings, 'left')
+  const right = isHeld(held, bindings, 'right')
+  let jumpPressed = edge.jump
+  if (climbing && edge.jump && edge.jumpShared === true) {
+    const dedicatedJump = bindings.jump.some((code) => !bindings.up.includes(code))
+    if (dedicatedJump || (!left && !right)) jumpPressed = false
+  }
   return {
-    left: isHeld(held, bindings, 'left'),
-    right: isHeld(held, bindings, 'right'),
+    left,
+    right,
     jump: isHeld(held, bindings, 'jump'),
-    jumpPressed: edge.jump,
+    jumpPressed,
     sprint: isHeld(held, bindings, 'run'),
     up: isHeld(held, bindings, 'up') || held.has(PAD_UP),
     down: isHeld(held, bindings, 'down') || held.has(PAD_DOWN),

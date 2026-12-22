@@ -1,7 +1,7 @@
 import type { SimInput } from '../game/sim.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import type { TileMap } from '../physics/tilemap.ts'
-import { decodeInputs } from './replay-format.ts'
+import { ALPHABET, decodeInputs, splitSegment } from './replay-format.ts'
 
 /**
  * A shared run: the level it was played on, the time it claims (in frames), and its recorded input
@@ -24,7 +24,8 @@ export const CHALLENGE_PARAM = 'challenge'
 
 /**
  * The field separator. `~` is URL-unreserved and never appears in an RLE input (which is digits,
- * `x`, commas and the `0-9a-v` alphabet), so splitting on it is unambiguous.
+ * `x`, commas, the 64-symbol alphabet and the optional vertical suffix `1`-`3`), so splitting on it
+ * is unambiguous.
  */
 const SEP = '~'
 
@@ -79,9 +80,15 @@ function declaredFrames(encoded: string): number {
   let total = 0
   for (const run of encoded.split(',')) {
     if (run === '') continue
-    const [countText, codeText] = run.split('x')
-    const count = Number(countText)
-    if (!Number.isInteger(count) || count <= 0 || codeText === undefined || codeText.length !== 1) return -1
+    const parts = splitSegment(run)
+    if (parts === null) return -1
+    const count = Number(parts.countText)
+    const { codeText } = parts
+    if (!Number.isInteger(count) || count <= 0) return -1
+    // One code symbol (it may be `x` itself), optionally followed by the vertical suffix 1, 2 or 3.
+    if (codeText.length < 1 || codeText.length > 2) return -1
+    if (ALPHABET.indexOf(codeText[0]) < 0) return -1
+    if (codeText.length === 2 && !'123'.includes(codeText[1])) return -1
     total += count
     if (total > MAX_CHALLENGE_FRAMES) return total
   }

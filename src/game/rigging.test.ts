@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_ROWS as ROOM_ROWS } from '../levels/test/test-rigging.level.ts'
-import { JUMP_OFF_VX, TILE } from '../physics/constants.ts'
+import { CLIMB_SPEED, JUMP_OFF_VX, TILE } from '../physics/constants.ts'
+import { overlapsSolid } from '../physics/collision.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { DEFAULT_BINDINGS } from '../ui/bindings.ts'
+import { DEFAULT_BINDINGS, rebind } from '../ui/bindings.ts'
 import { PAD, padCodes, type PadSnapshot } from '../ui/gamepad.ts'
 import { pressKey, readLevelInput, releaseKey, type KeyEdge } from '../ui/level-input.ts'
 import { cloneSim, solve, stateKey } from '../toolkit/reachability.ts'
+import { proveClimbSealed } from '../toolkit/climb-seal.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
+import { verifyChallenge } from '../levels/challenge.ts'
+import { decodeInputs, encodeInputs } from '../levels/replay-format.ts'
 
 // Climbable rope-net rigging (tile R), driven through the real fixed step with real inputs. Nothing
 // here hand-sets a velocity or `grounded`: every position comes from pressing keys.
@@ -160,13 +164,16 @@ describe('rigging: grabbing and holding on', () => {
     expect(wide.player.climb).toBe(true)
 
     const narrow = grabbed()
+    // Let the grab ease him onto the net at climb speed (no snap), then slide right as far as it allows.
+    press(narrow, {}, 12)
+    expect(narrow.player.climb).toBe(true)
     const nx0 = narrow.player.x
     press(narrow, { right: true }, 20)
     expect(narrow.player.climb).toBe(true)
     // The 16 px net holds a 12 px box: at most 4 px of slide, never off the column.
     expect(narrow.player.x - nx0).toBeLessThanOrEqual(4 + 1e-9)
-    expect(narrow.player.x).toBeGreaterThanOrEqual(5 * TILE)
-    expect(narrow.player.x + 12).toBeLessThanOrEqual(6 * TILE)
+    expect(narrow.player.x).toBeGreaterThanOrEqual(5 * TILE - 1e-9)
+    expect(narrow.player.x + 12).toBeLessThanOrEqual(6 * TILE + 1e-9)
   })
 })
 
@@ -290,8 +297,14 @@ describe('rigging: the rest of the game still applies', () => {
 
 describe('rigging: the RIGGING DECK room', () => {
   /** Play the room from the spawn to the goal with real key presses: low net, tall net, deck jump. */
-  function playRoom(): SimState {
+  function playRoom(): { sim: SimState; inputs: SimInput[] } {
     const sim = createSim(parseLevel(ROOM_ROWS))
+    const inputs: SimInput[] = []
+    const push = (input: Partial<SimInput>): void => {
+      const full = { ...IDLE, ...input }
+      inputs.push(full)
+      stepSim(sim, full)
+    }
     let jumped = false
     let jumpFrames = 0
     for (let f = 0; f < 60 * 40 && !sim.goalReached; f++) {
@@ -299,52 +312,76 @@ describe('rigging: the RIGGING DECK room', () => {
       const onDeck = p.grounded && Math.abs(p.y + p.h - 2 * TILE) < 1
       if (!jumped && onDeck && p.x >= 18 * TILE) {
         // Jump from the airship deck across the water gap, holding up so the leap grabs the far net.
-        step(sim, { right: true, up: true, jump: true, jumpPressed: true })
+        push({ right: true, up: true, jump: true, jumpPressed: true })
         jumped = true
         jumpFrames = 1
         continue
       }
       if (jumped && jumpFrames < 40) {
-        step(sim, { right: true, up: true, jump: true })
+        push({ right: true, up: true, jump: true })
         jumpFrames += 1
         continue
       }
       // Hold right and up: walks to a net, grabs it, climbs it and steps off onto the deck at its top.
-      step(sim, { right: true, up: true })
+      push({ right: true, up: true })
     }
-    return sim
+    return { sim, inputs }
   }
 
   it('is played from the spawn to the goal without a death', () => {
-    const sim = playRoom()
+    const { sim } = playRoom()
     expect(sim.deaths).toBe(0)
     expect(sim.goalReached).toBe(true)
   })
 
-  it('reaches all three heights: the low deck, the airship deck and the final deck', () => {
-    const sim = createSim(parseLevel(ROOM_ROWS))
-    const stood = new Set<number>()
-    let jumped = false
-    let jumpFrames = 0
-    for (let f = 0; f < 60 * 40 && !sim.goalReached; f++) {
-      const p = sim.player
-      if (p.grounded) stood.add(Math.round((p.y + p.h) / TILE))
-      const onDeck = p.grounded && Math.abs(p.y + p.h - 2 * TILE) < 1
-      if (!jumped && onDeck && p.x >= 18 * TILE) {
-        step(sim, { right: true, up: true, jump: true, jumpPressed: true })
-        jumped = true
-        jumpFrames = 1
-        continue
-      }
-      if (jumped && jumpFrames < 40) {
-        step(sim, { right: true, up: true, jump: true })
-        jumpFrames += 1
-        continue
-      }
-      step(sim, { right: true, up: true })
-    }
+  it('replays a recorded climb: the room clear round-trips and verifies as a challenge', () => {
+    const { sim, inputs } = playRoom()
     expect(sim.goalReached).toBe(true)
+    expect(inputs.some((i) => i.up === true), 'the clear climbs with up held').toBe(true)
+    const encoded = encodeInputs(inputs)
+    const decoded = decodeInputs(encoded)
+    expect(decoded).toHaveLength(inputs.length)
+    for (let i = 0; i < inputs.length; i++) {
+      const a = inputs[i]
+      const b = decoded[i]
+      expect({ ...b, up: b.up === true, down: b.down === true }).toEqual({
+        ...a,
+        up: a.up === true,
+        down: a.down === true,
+      })
+    }
+    // The decoded stream replays through the real step to the same finish frame.
+    const replaySim = createSim(parseLevel(ROOM_ROWS))
+    for (const input of decoded) stepSim(replaySim, input)
+    expect(replaySim.goalReached).toBe(true)
+    expect(replaySim.frames).toBe(sim.frames)
+    // And the share link verifies, so the share button does not call a climb irreproducible.
+    const verdict = verifyChallenge({ level: 'test-rigging', frames: sim.frames, inputs: encoded }, parseLevel(ROOM_ROWS), 'test-rigging')
+    expect(verdict).toEqual({ ok: true })
+  })
+
+  it('reaches all three heights: the low deck, the airship deck and the final deck', () => {
+    const { sim } = playRoom()
+    expect(sim.goalReached).toBe(true)
+    // Walk the recorded clear again and note every row Pip stood on.
+    const replaySim = createSim(parseLevel(ROOM_ROWS))
+    const stood = new Set<number>()
+    const { inputs } = playRoom()
+    for (const input of inputs) {
+      stepSim(replaySim, input)
+      if (replaySim.player.grounded) stood.add(Math.round((replaySim.player.y + replaySim.player.h) / TILE))
+    }
     for (const row of [8, 2, 1]) expect(stood.has(row), `stood on row ${row}`).toBe(true)
+  })
+
+  it('solves the mirrored room too, and the height proof declines a map with rigging', () => {
+    const mirrored = ROOM_ROWS.map((row) => [...row].reverse().join(''))
+    const result = solve({ rows: mirrored, target: { kind: 'goal' }, echo: false, strip: true })
+    expect(result.verdict).toBe('reachable')
+    // A capped search must not fall back to the height proof on a rigging map and call it unreachable.
+    const capped = solve({ rows: mirrored, target: { kind: 'goal' }, echo: false, strip: true, caps: { maxStates: 3 } })
+    expect(capped.verdict).not.toBe('unreachable')
+    expect(proveClimbSealed(parseLevel(ROOM_ROWS), { kind: 'goal' })).toBeNull()
   })
 
   it('solves for the reachability solver without the Echo key', () => {
@@ -501,5 +538,257 @@ describe('rigging: reachability carries the climbing state', () => {
     step(copy, { up: true })
     expect(copy.player.y).not.toBe(before.y)
     expect(sim.player.y).toBe(before.y)
+  })
+})
+
+// A net with a solid ceiling directly over its top: climbing up must stop at the ceiling.
+const CEILING = parseLevel([
+  '.....#..F.',
+  '.....R....',
+  '.....R....',
+  '.....R....',
+  '.....R....',
+  '..S..R....',
+  '##########',
+])
+
+// A wide net with a solid block inside its right column at mid height: sliding right must stop at it.
+const WALL_NET = parseLevel([
+  '.........F',
+  '....RRR...',
+  '....RRR...',
+  '....RR#...',
+  '..S.RRR...',
+  '##########',
+])
+
+// A net down to the floor with a Gear-Goomba further right, arriving after a moment.
+const GUARDED_TALL = parseLevel([
+  '............F.',
+  '.....R........',
+  '.....R........',
+  '.....R........',
+  '.....R........',
+  '.....R........',
+  '..S..R...g....',
+  '##############',
+])
+
+// A single-rung net high on the wall under a solid roof: a jump grabs it by the head only.
+const LOW_RUNG = parseLevel([
+  '.........F',
+  '..........',
+  '.....#....',
+  '.....R....',
+  '..........',
+  '..........',
+  '.....S....',
+  '##########',
+])
+
+/** Hold on to the tall guarded net and return the sim, climbing. */
+function grabbedTall(map = GUARDED_TALL, superPip = false): SimState {
+  const sim = createSim(map)
+  press(sim, {}, 4)
+  if (superPip) {
+    sim.power = 'super'
+    sim.player.h = 26
+    sim.player.y -= 12
+  }
+  walkToColumn(sim, 5)
+  step(sim, { up: true })
+  expect(sim.player.climb, 'grabbed the tall net').toBe(true)
+  return sim
+}
+
+describe('rigging: the review fixes', () => {
+  it('climbing stops at a solid ceiling instead of entering it', () => {
+    const sim = createSim(CEILING)
+    press(sim, {}, 4)
+    walkToColumn(sim, 5)
+    step(sim, { up: true })
+    expect(sim.player.climb).toBe(true)
+    for (let i = 0; i < 100; i++) {
+      step(sim, { up: true })
+      expect(overlapsSolid({ x: sim.player.x, y: sim.player.y, w: 12, h: sim.player.h }, sim.map)).toBe(false)
+    }
+    expect(sim.player.climb).toBe(true)
+    // The ceiling's underside is y = 16, so his head stops there: feet at 16 + 14 = 30.
+    expect(sim.player.y + sim.player.h).toBeGreaterThanOrEqual(TILE + 14)
+  })
+
+  it('sliding sideways stops at a solid block inside the net width', () => {
+    const sim = createSim(WALL_NET)
+    press(sim, {}, 4)
+    walkToColumn(sim, 4)
+    step(sim, { up: true })
+    expect(sim.player.climb).toBe(true)
+    // Climb so the box spans rows 2 and 3: col 6 still has net in row 2 (so the extent includes it)
+    // while the block sits in row 3 — only the collision step can stop the slide.
+    press(sim, { up: true }, 15)
+    expect(sim.player.y + sim.player.h).toBe(60)
+    let maxX = sim.player.x
+    for (let i = 0; i < 80; i++) {
+      step(sim, { right: true })
+      expect(overlapsSolid({ x: sim.player.x, y: sim.player.y, w: 12, h: sim.player.h }, sim.map)).toBe(false)
+      maxX = Math.max(maxX, sim.player.x)
+    }
+    expect(maxX).toBeLessThanOrEqual(6 * TILE - 12 + 1e-9)
+    expect(maxX).toBeGreaterThan(4 * TILE)
+  })
+
+  it('eases onto the net at climb speed instead of snapping sideways', () => {
+    const sim = createSim(NET)
+    press(sim, {}, 4)
+    walkToColumn(sim, 5)
+    const before = sim.player.x
+    step(sim, { up: true })
+    expect(sim.player.climb).toBe(true)
+    const first = sim.player.x - before
+    expect(first).toBeGreaterThan(0)
+    expect(first).toBeLessThanOrEqual(CLIMB_SPEED + 1e-9)
+    let prev = sim.player.x
+    for (let i = 0; i < 12; i++) {
+      step(sim, {})
+      expect(Math.abs(sim.player.x - prev)).toBeLessThanOrEqual(CLIMB_SPEED + 1e-9)
+      prev = sim.player.x
+    }
+    // Eased in: the box is now inside the net column.
+    expect(sim.player.x).toBeGreaterThanOrEqual(5 * TILE - 1e-9)
+  })
+
+  it('a Super hit knocks him off the net, dropping to Small', () => {
+    const sim = grabbedTall(GUARDED_TALL, true)
+    expect(sim.power).toBe('super')
+    for (let i = 0; i < 400 && sim.power === 'super'; i++) step(sim, {})
+    expect(sim.power).toBe('small')
+    expect(sim.deaths).toBe(0)
+    expect(sim.player.climb).toBe(false)
+    expect(sim.player.climbLock).toBe(true)
+    expect(sim.invuln).toBeGreaterThan(0)
+  })
+
+  it('a hit while riding Nimbus and climbing throws him off with the bounce, released from the net', () => {
+    const sim = grabbedTall()
+    sim.nimbus.mounted = true
+    let thrown = false
+    for (let i = 0; i < 400 && !thrown; i++) {
+      step(sim, {})
+      if (!sim.nimbus.mounted) thrown = true
+    }
+    expect(thrown).toBe(true)
+    expect(sim.player.climb).toBe(false)
+    expect(sim.player.climbLock).toBe(true)
+    expect(sim.player.vy).toBeLessThan(0)
+    expect(sim.deaths).toBe(0)
+  })
+
+  it('dropping off the net does not leave the jump buffer armed', () => {
+    const sim = grabbed()
+    // Down plus jump at the net's floor end: he drops and stands; no buffered jump lifts him again.
+    step(sim, { down: true, jump: true, jumpPressed: true })
+    expect(sim.player.climb).toBe(false)
+    for (let i = 0; i < 20 && !sim.player.grounded; i++) step(sim, {})
+    expect(sim.player.grounded).toBe(true)
+    const y = sim.player.y
+    for (let i = 0; i < 8; i++) {
+      step(sim, {})
+      expect(sim.player.grounded).toBe(true)
+      expect(sim.player.y).toBe(y)
+    }
+  })
+
+  it('a low head-only grab with down never moves Pip up into the roof', () => {
+    const sim = createSim(LOW_RUNG)
+    press(sim, {}, 4)
+    sim.power = 'super'
+    sim.player.h = 26
+    sim.player.y -= 12
+    // Jump straight up holding up: the box touches the single rung while the feet hang below it.
+    let grabbedLow = false
+    for (let i = 0; i < 40 && !sim.player.climb; i++) step(sim, { up: true, jump: true, jumpPressed: i === 0 })
+    grabbedLow = sim.player.climb
+    expect(grabbedLow).toBe(true)
+    expect(sim.player.y + sim.player.h).toBeGreaterThan(3 * TILE + TILE) // feet below the rung's bottom
+    const y = sim.player.y
+    step(sim, { down: true })
+    expect(sim.player.y).toBeGreaterThanOrEqual(y - 1e-9)
+    expect(overlapsSolid({ x: sim.player.x, y: sim.player.y, w: 12, h: sim.player.h }, sim.map)).toBe(false)
+    for (let i = 0; i < 60; i++) {
+      step(sim, { right: i % 40 < 20, left: i % 40 >= 20 })
+      expect(overlapsSolid({ x: sim.player.x, y: sim.player.y, w: 12, h: sim.player.h }, sim.map)).toBe(false)
+    }
+  })
+
+  it('keyboard: releasing and pressing ArrowUp again on the net keeps climbing', () => {
+    const sim = createSim(NET)
+    const held = new Set<string>()
+    const edge: KeyEdge = { jump: false, echo: false }
+    const tick = (): void => {
+      stepSim(sim, readLevelInput(held, DEFAULT_BINDINGS, edge, sim.player.climb))
+      edge.jump = false
+      edge.echo = false
+    }
+    for (let i = 0; i < 4; i++) tick()
+    pressKey(held, edge, DEFAULT_BINDINGS, 'KeyD')
+    for (let i = 0; i < 240 && sim.player.x + 12 <= 5 * TILE + 2; i++) tick()
+    releaseKey(held, 'KeyD')
+    pressKey(held, edge, DEFAULT_BINDINGS, 'ArrowUp')
+    for (let i = 0; i < 10; i++) tick()
+    expect(sim.player.climb).toBe(true)
+    releaseKey(held, 'ArrowUp')
+    for (let i = 0; i < 4; i++) tick()
+    expect(sim.player.climb).toBe(true)
+    const y = sim.player.y
+    // Pressing ArrowUp again: still up, not a jump off.
+    pressKey(held, edge, DEFAULT_BINDINGS, 'ArrowUp')
+    tick()
+    expect(sim.player.climb).toBe(true)
+    expect(sim.player.vy).toBe(0)
+    for (let i = 0; i < 10; i++) tick()
+    expect(sim.player.climb).toBe(true)
+    expect(sim.player.y).toBeLessThan(y)
+    releaseKey(held, 'ArrowUp')
+    // Space is still a jump off (dedicated jump key), even with up held.
+    pressKey(held, edge, DEFAULT_BINDINGS, 'ArrowUp')
+    for (let i = 0; i < 4; i++) tick()
+    pressKey(held, edge, DEFAULT_BINDINGS, 'Space')
+    tick()
+    expect(sim.player.climb).toBe(false)
+    expect(sim.player.vy).toBeLessThan(0)
+  })
+
+  it('keyboard: when jump has no key of its own, the shared key jumps off only with a direction held', () => {
+    const bindings = rebind(DEFAULT_BINDINGS, 'jump', ['ArrowUp'])
+    const sim = createSim(NET)
+    const held = new Set<string>()
+    const edge: KeyEdge = { jump: false, echo: false }
+    const tick = (): void => {
+      stepSim(sim, readLevelInput(held, bindings, edge, sim.player.climb))
+      edge.jump = false
+      edge.echo = false
+    }
+    for (let i = 0; i < 4; i++) tick()
+    pressKey(held, edge, bindings, 'KeyD')
+    for (let i = 0; i < 240 && sim.player.x + 12 <= 5 * TILE + 2; i++) tick()
+    releaseKey(held, 'KeyD')
+    pressKey(held, edge, bindings, 'ArrowUp')
+    for (let i = 0; i < 10; i++) tick()
+    expect(sim.player.climb).toBe(true)
+    releaseKey(held, 'ArrowUp')
+    tick()
+    // No direction held: the shared ArrowUp press is ignored while climbing.
+    pressKey(held, edge, bindings, 'ArrowUp')
+    tick()
+    expect(sim.player.climb).toBe(true)
+    releaseKey(held, 'ArrowUp')
+    tick()
+    // With a direction held it jumps off that way.
+    pressKey(held, edge, bindings, 'KeyD')
+    pressKey(held, edge, bindings, 'ArrowUp')
+    tick()
+    expect(sim.player.climb).toBe(false)
+    expect(sim.player.vy).toBeLessThan(0)
+    expect(sim.player.vx).toBeGreaterThanOrEqual(JUMP_OFF_VX)
   })
 })

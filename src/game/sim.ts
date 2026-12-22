@@ -1084,6 +1084,12 @@ export function stepSim(sim: SimState, input: SimInput): void {
       throwOff(sim.nimbus)
       sim.player.vy = -STOMP_BOUNCE
       sim.player.grounded = false
+      // Thrown off the mount mid-climb: he lets go of the net too, so the bounce is not cancelled
+      // by the climb step and he cannot re-grab until he is clear of it.
+      if (sim.player.climb) {
+        sim.player.climb = false
+        sim.player.climbLock = true
+      }
     } else {
       const hit = applyHit(sim.power)
       if (hit.died) {

@@ -42,10 +42,10 @@ export interface PadBinding {
 }
 
 /**
- * The spec's § 6 mapping. Movement is the left stick and the D-pad; "look up / duck" has no mechanic
- * in this build, so the vertical axis and D-pad up/down are bound to `PadUp` / `PadDown` — codes only
- * the menus read. Mapping them to ArrowUp instead would make a stick nudge jump, since ArrowUp is a
- * jump key; the level ignores the Pad codes, so a pad player can walk a menu without moving Pip.
+ * The spec's § 6 mapping. Movement is the left stick and the D-pad; the vertical axis and D-pad
+ * up/down send `PadUp` / `PadDown`, never ArrowUp — ArrowUp is a jump key, so mapping the stick to it
+ * would make a nudge jump. The menus read the Pad codes for navigation and the level reads them as up
+ * and down for climbing rigging, so a pad player climbs with the D-pad or the stick and jumps with A.
  *
  * The triggers are analog: RT is Echo and LT is Run / carry, read by `value` (see `TRIGGER_THRESHOLD`).
  * X, Y and LB stay bound as aliases, so an older habit still works — the card names the trigger.
@@ -69,15 +69,15 @@ export const PAD_BINDINGS: readonly PadBinding[] = [
 ]
 
 /**
- * The D-pad up/down buttons. They send the menu-only codes rather than an action: vertical menu
- * movement is not a bindable game action, and ArrowUp is a jump key.
+ * The D-pad up/down buttons. They send the Pad codes rather than an action: the menus navigate with
+ * them and the level reads them as up/down for rigging, while ArrowUp (a jump key) stays jump.
  */
 export const PAD_MENU_BINDINGS: readonly { readonly button: number; readonly code: string }[] = [
   { button: PAD.UP, code: 'PadUp' },
   { button: PAD.DOWN, code: 'PadDown' },
 ]
 
-/** The codes only the menus read: the level's own key set never contains them. */
+/** The pad's vertical codes: not in any action's key list; menus navigate with them, the level climbs with them. */
 export const MENU_ONLY_CODES: ReadonlySet<string> = new Set(['PadUp', 'PadDown'])
 
 /** Stick deflection that counts as a direction. Worn sticks rest off zero, so this is not 0. */

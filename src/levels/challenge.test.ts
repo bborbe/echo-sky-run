@@ -84,6 +84,19 @@ describe('challenge verification', () => {
     expect(verifyChallenge(short, MAP, '1-1').ok).toBe(false)
   })
 
+  it('reads the climbing suffix and the left+right code symbol x in a payload', () => {
+    // '1xx1' is one frame with left+right (code symbol x) and up (suffix 1): a well-formed segment,
+    // so it is rejected for not reaching the goal, not as malformed.
+    const climb: Challenge = { level: '1-1', frames: 1, inputs: '1xx1' }
+    const verdict = verifyChallenge(climb, MAP, '1-1')
+    expect(verdict.ok).toBe(false)
+    if (!verdict.ok) expect(verdict.reason).not.toBe('inputs are malformed')
+    const bad: Challenge = { level: '1-1', frames: 1, inputs: '1x14' }
+    const badVerdict = verifyChallenge(bad, MAP, '1-1')
+    expect(badVerdict.ok).toBe(false)
+    if (!badVerdict.ok) expect(badVerdict.reason).toBe('inputs are malformed')
+  })
+
   it('refuses an absurd frame count without expanding it', () => {
     const huge: Challenge = { ...RUN, inputs: '999999999xa' }
     expect(verifyChallenge(huge, MAP, '1-1').ok).toBe(false)

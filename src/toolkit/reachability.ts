@@ -654,7 +654,8 @@ function transitionsFrom(start: SimState, echoAllowed: boolean, target: ReachTar
         }
       }
     }
-    for (const dir of [0, 1] as const) {
+    // Up-held jumps in every direction, so a mirrored room leaps left onto its nets the same way.
+    for (const dir of DIRECTIONS) {
       for (const sprint of [false, true]) {
         for (const hold of JUMP_HOLDS) {
           const jumped = jumpOut(start, dir, sprint, hold, null, target, true)
@@ -987,7 +988,10 @@ export function solve(options: ReachOptions): ReachResult {
     // A no-Echo question has a geometric answer even when the search space is far past any cap: the
     // target is either behind an Echo door, or above a climb the engine cannot make without one.
     if (!options.echo) {
-      const proof = proveDoorSealed(map, options.target) ?? proveClimbSealed(map, options.target)
+      // The height proof counts only footholds and hops, so it knows nothing about nets: on a map
+      // with rigging it could call a climbable target unreachable. Skip it there (the search's
+      // `inconclusive` stands instead of a false verdict).
+      const proof = proveDoorSealed(map, options.target) ?? (rigging ? null : proveClimbSealed(map, options.target))
       if (proof !== null) {
         return {
           verdict: 'unreachable',

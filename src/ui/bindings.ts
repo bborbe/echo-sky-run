@@ -103,12 +103,27 @@ export function sanitizeBindings(raw: unknown): Bindings {
   if (typeof raw !== 'object' || raw === null) return DEFAULT_BINDINGS
   const source = raw as Record<string, unknown>
   const out: Record<Action, readonly string[]> = { ...DEFAULT_BINDINGS }
+  const stored = new Set<Action>()
   for (const action of ACTIONS) {
     const value = source[action]
     if (!Array.isArray(value)) continue
     if (!value.every((code): code is string => typeof code === 'string' && code !== '')) continue
     if (value.length === 0) continue
     out[action] = value
+    stored.add(action)
+  }
+  // A saved table from before up/down existed keeps its own keys. Its new vertical actions get the
+  // defaults only for codes no other action already uses — except that up may share jump's keys
+  // (ArrowUp/KeyW climb and still jump), while down never takes a key jump is using.
+  for (const action of ['up', 'down'] as const) {
+    if (stored.has(action)) continue
+    const taken = new Set<string>()
+    for (const other of ACTIONS) {
+      if (other === action) continue
+      if (action === 'up' && other === 'jump') continue
+      for (const code of out[other]) taken.add(code)
+    }
+    out[action] = DEFAULT_BINDINGS[action].filter((code) => !taken.has(code))
   }
   return out
 }

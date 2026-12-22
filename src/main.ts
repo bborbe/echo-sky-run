@@ -828,7 +828,7 @@ function readKeys(): SimInput {
   if (!echoHeld) echoDownFrame = null
   else if (echoDownFrame === null) echoDownFrame = sim.frames
   return {
-    ...readLevelInput(held, settings.bindings, edge),
+    ...readLevelInput(held, settings.bindings, edge, sim.player.climb),
     echoHeldF: echoHeld && echoDownFrame !== null ? sim.frames - echoDownFrame + 1 : 0,
   }
 }

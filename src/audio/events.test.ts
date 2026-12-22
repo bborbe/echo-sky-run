@@ -276,6 +276,49 @@ describe('sound events from the fixed step', () => {
     expect(count(heard, 'piston-warn')).toBe(0)
   })
 
+  it('plays the jump cue on a jump off the net, not on a grab from the ground, and not on a drop', () => {
+    const NET = parseLevel([
+      '.........F',
+      '.....R....',
+      '.....R....',
+      '.....R....',
+      '.....R....',
+      '..S..R....',
+      '##########',
+    ])
+    const watcher = new SoundWatcher()
+    const step = (sim: SimState, input: SimInput): SoundEvent[] => {
+      watcher.before(sim, input)
+      stepSim(sim, input)
+      return [...watcher.after(sim, input)]
+    }
+    const grab = (): SimState => {
+      const sim = createSim(NET)
+      for (let i = 0; i < 4; i++) step(sim, IDLE)
+      for (let i = 0; i < 40 && sim.player.x + 12 <= 5 * 16 + 2; i++) step(sim, { ...IDLE, right: true })
+      // ArrowUp on the ground: up + jumpPressed. It grabs the net, so there is no jump.
+      const heard = step(sim, { ...IDLE, up: true, jump: true, jumpPressed: true })
+      expect(sim.player.climb).toBe(true)
+      expect(heard).not.toContain('jump')
+      for (let i = 0; i < 8; i++) step(sim, { ...IDLE, up: true })
+      return sim
+    }
+    // A real jump off (Space, no down) plays the jump cue.
+    const jumpSim = grab()
+    const jumped = step(jumpSim, { ...IDLE, jump: true, jumpPressed: true })
+    expect(jumpSim.player.climb).toBe(false)
+    expect(jumped).toContain('jump')
+    // Down plus jump drops with no jump cue.
+    const dropSim = grab()
+    const dropped = step(dropSim, { ...IDLE, down: true, jump: true, jumpPressed: true })
+    expect(dropSim.player.climb).toBe(false)
+    expect(dropped).not.toContain('jump')
+    // The control: a plain ground jump still plays it.
+    const flat = createSim(FLAT)
+    for (let i = 0; i < 4; i++) step(flat, IDLE)
+    expect(step(flat, { ...IDLE, jump: true, jumpPressed: true })).toContain('jump')
+  })
+
   it('reuses one event list across steps (the step path allocates nothing)', () => {
     const sim = settled(FLAT)
     const watcher = new SoundWatcher()

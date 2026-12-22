@@ -282,8 +282,17 @@ function stepRigging(
   if (riggingExtent(s.x, s.y, s.h, map)) {
     const lo = EXTENT.minX
     const hi = EXTENT.maxX - PLAYER_W
-    if (s.x < lo) s.x = lo
-    else if (s.x > hi) s.x = hi
+    // Ease onto the net at climb speed instead of snapping: grabbing at a net's edge pulls Pip in
+    // by at most CLIMB_SPEED a frame, through the collision step so a solid still stops him.
+    if (s.x < lo || s.x > hi) {
+      const target = s.x < lo ? lo : hi
+      const step = Math.max(-CLIMB_SPEED, Math.min(CLIMB_SPEED, target - s.x))
+      PLAYER_BOX.x = s.x
+      PLAYER_BOX.y = s.y
+      PLAYER_BOX.h = s.h
+      const eased = moveBox(PLAYER_BOX, step, 0, map, platforms, solids)
+      s.x = eased.x
+    }
     if (dir !== 0) {
       const want = s.x + dir * CLIMB_SPEED
       const inside = want < lo ? lo : want > hi ? hi : want
@@ -312,8 +321,8 @@ function stepRigging(
   const dy = up && !down ? -CLIMB_SPEED : down && !up ? CLIMB_SPEED : 0
   if (dy !== 0 && riggingSpan(s.x, s.y, s.h, map)) {
     if (dy > 0 && s.y + s.h + dy > SPAN.bottomY) {
-      // Climbed past the bottom: let go and fall.
-      s.y = SPAN.bottomY - s.h
+      // Climbed past the bottom (or the feet were already below a low grab's last rung): let go and
+      // fall from where he is — never move him, and only ever let go downwards.
       s.climb = false
       s.climbLock = true
       s.vx = 0

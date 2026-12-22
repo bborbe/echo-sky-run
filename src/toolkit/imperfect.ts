@@ -299,7 +299,9 @@ export function hashInputs(inputs: readonly SimInput[]): string {
       (input.jump ? 4 : 0) |
       (input.jumpPressed ? 8 : 0) |
       (input.sprint ? 16 : 0) |
-      (input.echoPressed ? 32 : 0)
+      (input.echoPressed ? 32 : 0) |
+      (input.up === true ? 64 : 0) |
+      (input.down === true ? 128 : 0)
     hash ^= byte
     hash = Math.imul(hash, 0x01000193)
   }
