@@ -275,7 +275,7 @@ export function stateKey(sim: SimState, includePropPhase = true): string {
         const q = (v: number | undefined): number => Math.round((v ?? 0) * 1000)
         return (
           `${e.kind}:${q(e.x)}:${q(e.y)}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}:${q(e.homeX)}:` +
-          `${e.lock ?? 0}:${e.dive ?? 0}:${q(e.dx)}:${q(e.dy)}:${q(e.targetX)}:${q(e.targetY)}`
+          `${e.lock ?? 0}:${e.dive ?? 0}:${q(e.dx)}:${q(e.dy)}:${q(e.targetX)}:${q(e.targetY)}:${q(e.lockX)}:${q(e.lockY)}`
         )
       }
       const crab =

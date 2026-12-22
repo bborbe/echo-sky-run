@@ -273,6 +273,33 @@ function waterTower(c: Ctx, x: number, base: number, s: number): void {
   blob(c, P.butter, x, base - 69 * s, 1.8 * s)
 }
 
+/**
+ * The bell in its roofed cot on a balcony at the mill's gallery, drawn from the mill's foot in the mill's
+ * own units: what the way up is for, seen from the fields.
+ */
+export function paintGalleryBell(c: Ctx, swing: number): void {
+  // A long balcony on raking struts: the cot stands at its end, clear of the sails.
+  const deck = -62
+  const mid = 71
+  for (const [x, y] of [[40, -40], [62, -44]] as const) poly(c, P.timber, [x, deck + 2], [x + 5, deck + 2], [20, y], [20, y - 5])
+  rect(c, P.timber, 16, deck, 72, 4)
+  rect(c, P.timberLit, 16, deck, 72, 1.5)
+  for (let x = 24; x < 56; x += 7) rect(c, P.timberLit, x, deck - 7, 1.2, 7)
+  rect(c, P.timberLit, 18, deck - 7.6, 38, 1.2)
+  for (const x of [mid - 13, mid + 10.4]) rect(c, P.timber, x, deck - 32, 2.6, 32)
+  // The gable, dark inside, so the bell stands out.
+  poly(c, P.window, [mid - 12, deck - 12], [mid + 12, deck - 12], [mid + 12, deck - 32], [mid, deck - 41], [mid - 12, deck - 32])
+  poly(c, P.sail, [mid, deck - 48], [mid + 18, deck - 33], [mid + 16, deck - 28], [mid, deck - 41], [mid - 16, deck - 28], [mid - 18, deck - 33])
+  poly(c, P.sailLit, [mid, deck - 48], [mid, deck - 44], [mid - 17, deck - 30], [mid - 18, deck - 33])
+  c.save()
+  c.translate(mid, deck - 38)
+  c.rotate(swing)
+  poly(c, P.butterShade, [-2.6, 0], [2.6, 0], [5.4, 4], [6.4, 15], [9.4, 20], [-9.4, 20], [-6.4, 15], [-5.4, 4])
+  poly(c, P.butter, [-2.6, 0], [0.8, 0], [1.6, 4], [1.8, 15], [2.6, 20], [-9.4, 20], [-6.4, 15], [-5.4, 4])
+  blob(c, P.butterShade, 0, 21.4, 2.1)
+  c.restore()
+}
+
 /** Tower height from its foot to the hub, as `mill` is drawn at its own size. */
 const MILL_H = MILL.base - MILL.hubY
 

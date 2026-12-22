@@ -1,7 +1,7 @@
 import type { SimInput } from '../game/sim.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import type { TileMap } from '../physics/tilemap.ts'
-import { ALPHABET, decodeInputs, splitSegment } from './replay-format.ts'
+import { decodeInputs, encodeInputs, readSegment } from './replay-format.ts'
 import { simRulesFor } from './sim-rules.ts'
 
 /**
@@ -13,7 +13,7 @@ export interface Challenge {
   readonly level: string
   /** Frames the run claims it took to touch the flag. */
   readonly frames: number
-  /** Per-frame input, RLE-encoded by `replay-format.ts` — the same shape a recorded run carries. */
+  /** Per-frame input, RLE-encoded by `replay-format.ts`, with the held Echo key on a level with the warp. */
   readonly inputs: string
 }
 
@@ -24,9 +24,9 @@ export type ChallengeVerdict = { readonly ok: true } | { readonly ok: false; rea
 export const CHALLENGE_PARAM = 'challenge'
 
 /**
- * The field separator. `~` is URL-unreserved and never appears in an RLE input (which is digits,
- * `x`, commas, the 64-symbol alphabet and the optional vertical suffix `1`-`3`), so splitting on it
- * is unambiguous.
+ * The field separator. `~` is URL-unreserved and never appears in an RLE input (which is digits, the
+ * marks `x` and `h`, commas, the 64 symbols of `replay-format.ts` and the vertical suffix `1`-`3`), so
+ * splitting on it is unambiguous.
  */
 const SEP = '~'
 
@@ -36,6 +36,11 @@ const SEP = '~'
  * inputs before any time comparison could run.
  */
 export const MAX_CHALLENGE_FRAMES = 20000
+
+/** The challenge a finished run makes. On a level with the warp its inputs carry the held Echo key. */
+export function challengeOfRun(level: string, frames: number, inputs: readonly SimInput[]): Challenge {
+  return { level, frames, inputs: encodeInputs(inputs, simRulesFor(level).warp === true) }
+}
 
 /** Encode a challenge as the single string the URL carries. */
 export function encodeChallenge(challenge: Challenge): string {
@@ -81,16 +86,9 @@ function declaredFrames(encoded: string): number {
   let total = 0
   for (const run of encoded.split(',')) {
     if (run === '') continue
-    const parts = splitSegment(run)
-    if (parts === null) return -1
-    const count = Number(parts.countText)
-    const { codeText } = parts
-    if (!Number.isInteger(count) || count <= 0) return -1
-    // One code symbol (it may be `x` itself), optionally followed by the vertical suffix 1, 2 or 3.
-    if (codeText.length < 1 || codeText.length > 2) return -1
-    if (ALPHABET.indexOf(codeText[0]) < 0) return -1
-    if (codeText.length === 2 && !'123'.includes(codeText[1])) return -1
-    total += count
+    const segment = readSegment(run)
+    if (segment === null) return -1
+    total += segment.count
     if (total > MAX_CHALLENGE_FRAMES) return total
   }
   return total

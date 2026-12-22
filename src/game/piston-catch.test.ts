@@ -107,10 +107,13 @@ function newTally(): Tally {
   return { landed: 0, missed: 0, risingLanded: 0, risingMissed: 0 }
 }
 
-/** Drop from every pixel up to 5 tiles over the rest head, on every frame of the cycle. */
-function dropSweep(map: TileMap, tier: Tier, x: (rod: Prop) => number): Tally {
+/** The sweep's drop heights, in pixels over the highest head: a quarter of the 5 tiles in each test. */
+const DROPS = [[1, 20], [21, 40], [41, 60], [61, 80]] as const
+
+/** Drop from every pixel of a range over the highest head, on every frame of the cycle. */
+function dropSweep(map: TileMap, tier: Tier, x: (rod: Prop) => number, [from, to]: readonly [number, number]): Tally {
   const tally = newTally()
-  for (let drop = PISTON_EXTEND_PX + 1; drop <= PISTON_EXTEND_PX + 80; drop++) {
+  for (let drop = PISTON_EXTEND_PX + from; drop <= PISTON_EXTEND_PX + to; drop++) {
     for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
       const rod = rods(createSim(map))[0]
       const sim = start(map, tier, frame, x(rod), rod.y - drop)
@@ -125,23 +128,34 @@ const centred = (rod: Prop): number => rod.x + (PISTON_W - PLAYER_W) / 2
 const astride = (rod: Prop): number => rod.x + PISTON_W - PLAYER_W / 2
 
 describe('a falling Pip lands on a piston head whatever frame he meets it on', () => {
-  for (const tier of TIERS) {
-    it(`${tier}: no drop height and no start frame falls through`, () => {
-      const tally = dropSweep(OPEN, tier, centred)
-      expect(tally.landed + tally.missed).toBe(80 * PISTON_CYCLE_F)
-      expect(tally.risingLanded).toBeGreaterThan(1000)
-      expect(tally.missed, JSON.stringify(tally)).toBe(0)
-    })
+  it('covers every pixel up to 5 tiles', () => {
+    const drops = DROPS.flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => from + i))
+    expect(drops).toEqual(Array.from({ length: 80 }, (_, i) => i + 1))
+  })
 
-    it(`${tier}: nor astride two rods in step`, () => {
-      const tally = dropSweep(IN_STEP, tier, astride)
-      expect(tally.missed, JSON.stringify(tally)).toBe(0)
-    })
+  for (const tier of TIERS) {
+    for (const range of DROPS) {
+      const drops = `dropped from ${range[0]} to ${range[1]} px`
+      it(`${tier}, ${drops}: no height and no start frame falls through`, () => {
+        const tally = dropSweep(OPEN, tier, centred, range)
+        expect(tally.landed + tally.missed).toBe(20 * PISTON_CYCLE_F)
+        expect(tally.risingLanded).toBeGreaterThan(250)
+        expect(tally.missed, JSON.stringify(tally)).toBe(0)
+      })
+
+      it(`${tier}, ${drops}: nor astride two rods in step`, () => {
+        const tally = dropSweep(IN_STEP, tier, astride, range)
+        // He meets both heads at once.
+        expect(tally.landed + tally.missed).toBe(2 * 20 * PISTON_CYCLE_F)
+        expect(tally.missed, JSON.stringify(tally)).toBe(0)
+      })
+    }
   }
 })
 
 describe('what follows the catch', () => {
   it('carries him by the head alone afterwards — his feet stay on it for a whole cycle', () => {
+    const off: string[] = []
     for (const tier of TIERS) {
       for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
         const sim = start(OPEN, tier, frame, 0, 0)
@@ -151,10 +165,12 @@ describe('what follows the catch', () => {
         for (let i = 0; i < 80 && !sim.player.grounded; i++) stepSim(sim, STILL)
         for (let i = 0; i < PISTON_CYCLE_F; i++) {
           stepSim(sim, STILL)
-          expect(feet(sim), `${tier} from ${frame}, step ${i}`).toBeCloseTo(pistonBox(rod, sim.frames).y, 6)
+          // Written so that a NaN counts as a fault too.
+          if (!(Math.abs(feet(sim) - pistonBox(rod, sim.frames).y) < 5e-7)) off.push(`${tier} from ${frame}, step ${i}`)
         }
       }
     }
+    expect(off).toEqual([])
   })
 
   it('hands a rider astride two rods half a cycle apart to whichever is rising, in either order', () => {
@@ -198,6 +214,7 @@ describe('what follows the catch', () => {
   })
 
   it('lands him on a rod an Echo holds down, and keeps him on it', () => {
+    const under: string[] = []
     for (let drop = 0; drop < 16; drop++) {
       for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
         const sim = start(OPEN, 'small', frame, 0, 0)
@@ -208,10 +225,11 @@ describe('what follows the catch', () => {
         sim.player.y = rod.y - 36 - drop - sim.player.h
         for (let i = 0; i < PISTON_CYCLE_F; i++) {
           stepSim(sim, STILL)
-          expect(feet(sim), `drop ${drop} from ${frame}, step ${i}`).toBeLessThanOrEqual(pistonBox(rod, sim.frames).y + 1e-6)
+          if (!(feet(sim) <= pistonBox(rod, sim.frames).y + 1e-6)) under.push(`drop ${drop} from ${frame}, step ${i}`)
         }
       }
     }
+    expect(under).toEqual([])
   })
 })
 

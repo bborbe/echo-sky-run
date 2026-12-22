@@ -16,6 +16,7 @@ import {
   findGustWingSpawns,
   findNimbusSpawns,
   findPistonSpawns,
+  findRelicCoinSpawns,
   findSpikeBeetleSpawns,
   findSwitchSpawns,
   findWindmillSpawns,
@@ -141,6 +142,27 @@ describe('prop tiles', () => {
   })
 })
 
+describe('relic coin tiles', () => {
+  // A fixture row holding the coin character: one spawn at its cell.
+  const ONE_COIN = parseLevel(['..........', '...c......'])
+
+  it('finds the Relic Coin spawn at its cell', () => {
+    expect(findRelicCoinSpawns(ONE_COIN)).toEqual([{ x: 3 * TILE, y: 1 * TILE }])
+  })
+
+  it('finds every coin, on different rows too', () => {
+    const two = parseLevel(['..........', '...c......', '.......c..'])
+    expect(findRelicCoinSpawns(two)).toEqual([
+      { x: 3 * TILE, y: 1 * TILE },
+      { x: 7 * TILE, y: 2 * TILE },
+    ])
+  })
+
+  it('returns an empty list for a level without one', () => {
+    expect(findRelicCoinSpawns(parseLevel(['..........']))).toEqual([])
+  })
+})
+
 describe('findEnemySpawns', () => {  // One of each of the six kinds on one row: g(0) t(2) b(4) w(6) r(8) G(10).
   const LEVEL = parseLevel(['............', 'g.t.b.w.r.G.', '............'])
 
@@ -157,6 +179,26 @@ describe('findEnemySpawns', () => {  // One of each of the six kinds on one row:
 
   it('returns nothing for a row without an enemy', () => {
     expect(findEnemySpawns(parseLevel(['..........']))).toEqual([])
+  })
+})
+
+describe('outside the map', () => {
+  // Top row: a wall, open air, a ? block, two belts, a one-way tile. Below it everything is solid.
+  const LEVEL = parseLevel(['#.?><=', '######'])
+
+  it('goes on above a wall that reaches the top row, however high', () => {
+    for (const row of [-1, -2, -50]) expect(tilemap.tileAt(LEVEL, 0, row), `row ${row}`).toBe('#')
+  })
+
+  it('is open above everything else: air, a ? block, a belt, cloth', () => {
+    for (let col = 1; col < LEVEL.cols; col++) expect(tilemap.tileAt(LEVEL, col, -1), `col ${col}`).toBe('.')
+  })
+
+  it('is open below the map and past its sides, over a wall as well', () => {
+    for (const [col, row] of [[0, 2], [-1, 0], [-1, 1], [6, 1], [-1, -1], [6, -1]] as const) {
+      expect(tilemap.tileAt(LEVEL, col, row), `${col},${row}`).toBe('.')
+    }
+    expect(tilemap.tileAt(parseLevel([]), 0, -1)).toBe('.')
   })
 })
 

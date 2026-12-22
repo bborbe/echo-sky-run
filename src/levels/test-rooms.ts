@@ -29,6 +29,8 @@
  * `test-mirror-slime` is world 3's Mirror-Slime beside the warp: a slime to watch leap to the spot
  * Pip warped away from, then a plate held by a slime after Pip warps off it. It declares `warp`.
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
+ * `test-warp-well` is the warp's own room: three treasures to drop to and warp back from. It declares
+ * `warp`, `oneEcho` and its glow wells.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
  * `test-cargo` is the moving cargo's: a shuttle, a lift, and a hoist an Echo rides under.
  * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from
@@ -36,7 +38,9 @@
  * `test-rising` is the rising container's: a slow Echo passes under it just as it lifts clear.
  * `test-harbour-joined` is where nets and cargo meet: deck to net, net to deck, a lift beside a net and an
  * Echo ride to a net.
+ * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
+import type { MusicTrack } from '../audio/score.ts'
 import type { ArtKit } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'
 
@@ -47,6 +51,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly name: string
   /** The art kit the room opts into, as `LevelMeta.artKit`. */
   readonly artKit?: ArtKit
+  /** The music track the room asks for, as `LevelMeta.music`. */
+  readonly music?: MusicTrack
 }
 
 export interface TestRoomModule {

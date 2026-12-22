@@ -7,7 +7,7 @@
  * each run's seed and applied input stream under `artifacts/imperfect/`, so a run can be replayed in
  * the browser (`?imperfect=<seed>`) and recorded with `make agent-video`.
  *
- *   --level <id>   level to run (default test-old-1-1; 1-1 is refused, see `imperfect-levels.ts`)
+ *   --level <id>   level to run (default test-old-1-1; 1-1 to 1-4 are refused, see `imperfect-levels.ts`)
  *   --seeds <n>    how many seeds (default 8)
  *   --sweep        the broader sweep off the merge path (64 seeds)
  *   --seed <n>     run exactly one seed

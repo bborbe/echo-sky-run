@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { PLAYER_H, PLAYER_W, TILE } from '../physics/constants.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import type { Box } from '../physics/collision.ts'
-import { LEVEL_ROWS } from '../levels/level1-4.level.ts'
+import { OLD_LEVEL_1_4_ROWS as LEVEL_ROWS } from '../levels/fixtures/old-level1-4.ts'
 import { pistonBox, pistonSolid, PISTON_CYCLE_F, PISTON_HALF_F } from './props.ts'
 import { createSim, stepSim, type SimInput } from './sim.ts'
 
@@ -200,7 +200,7 @@ describe('a piston placed in a level is consumed by the simulation step', () => 
     }
   })
 
-  it('survives side contact with every piston on the real 1-4 level', () => {
+  it('survives side contact with every piston on the old 1-4 level', () => {
     const level = parseLevel(LEVEL_ROWS)
     const pistons = createSim(level).props.props
       .map((p, index) => (p.kind === 'piston' ? index : -1))

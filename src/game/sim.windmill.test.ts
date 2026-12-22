@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { overlapsSolid } from '../physics/collision.ts'
-import { PLAYER_W, TILE } from '../physics/constants.ts'
+import { PLAYER_W, SUPER_H, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { WINDMILL_CYCLE_F, WINDMILL_RADIUS, windmillTreadBox } from './props.ts'
 import { createSim, respawnPlayer, stepSim, type SimInput, type SimState } from './sim.ts'
@@ -129,6 +129,64 @@ describe('a windmill is ridden through the real step', () => {
     expect(sim.deaths).toBe(0)
     expect(sim.player.x).toBe(x)
     expect(sim.player.y + sim.player.h).toBe(FLOOR_Y)
+  })
+
+  for (const size of ['small', 'super'] as const) {
+    it(`${size}: a rising tread never lifts a falling Pip into a ceiling, wherever and whenever it meets him`, () => {
+      // The mill wall with a roof over the wheel's rising side: row 3, right to the hub's column.
+      const roof = 3
+      const map = parseLevel(MILL_WALL.tiles.map((row, r) => (r === roof ? `...######${row.slice(9)}` : row)))
+      const under = (roof + 1) * TILE
+      // The lift is a pixel or two, so his head has to be that close under the roof when the tread comes.
+      let caught = 0
+      const stuck: string[] = []
+      for (let x = 3 * TILE; x <= 8 * TILE; x += 8) {
+        for (let start = 0; start < WINDMILL_CYCLE_F / 4; start++) {
+          for (let gap = 0; gap <= 1.5; gap += 0.5) {
+            const sim = createSim(map, undefined, {})
+            sim.frames = start
+            sim.power = size
+            const p = sim.player
+            p.h = size === 'super' ? SUPER_H : p.h
+            p.x = x
+            p.y = under + gap
+            for (let f = 0; f < 4; f++) {
+              stepSim(sim, STILL)
+              if (sim.riding !== -1) caught += 1
+              if (overlapsSolid({ x: p.x, y: p.y, w: PLAYER_W, h: p.h }, map)) stuck.push(`x ${x}, wheel at frame ${start}, ${gap} px under the roof, step ${f}`)
+            }
+          }
+        }
+      }
+      expect(stuck).toEqual([])
+      expect(caught, 'the wheel did catch him in some of these').toBeGreaterThan(0)
+    })
+  }
+
+  it('nor into a closed door over him', () => {
+    // The same roof out of closed doors, which are boxes of the switches and no tiles.
+    const map = parseLevel(MILL_WALL.tiles.map((row, r) => (r === 3 ? `...DDDDDD${row.slice(9)}` : r === 9 ? `S.s${row.slice(3)}` : row)))
+    let caught = 0
+    const stuck: string[] = []
+    for (let x = 3 * TILE; x <= 8 * TILE; x += 8) {
+      for (let start = 0; start < WINDMILL_CYCLE_F / 4; start++) {
+        const sim = createSim(map, undefined, {})
+        const doors = sim.switches.doors
+        const under = Math.max(...doors.map((d) => d.y + d.h))
+        sim.frames = start
+        const p = sim.player
+        p.x = x
+        p.y = under + 0.5
+        for (let f = 0; f < 4; f++) {
+          stepSim(sim, STILL)
+          if (sim.riding !== -1) caught += 1
+          // Read off the door itself: one he is inside of opens for him, and is no solid box any more.
+          if (doors.some((d) => p.x < d.x + d.w && p.x + PLAYER_W > d.x && p.y < d.y + d.h && p.y + p.h > d.y)) stuck.push(`x ${x}, wheel at frame ${start}, step ${f}`)
+        }
+      }
+    }
+    expect(stuck).toEqual([])
+    expect(caught, 'the wheel did catch him in some of these').toBeGreaterThan(0)
   })
 
   it('forgets the tread on a respawn', () => {

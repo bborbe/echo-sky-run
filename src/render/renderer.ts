@@ -5,6 +5,7 @@ import { animation } from './art/catalogue.ts'
 import { artKitFor } from '../levels/art-kit.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { Background, preloadScenery, type NearMill } from './background.ts'
+import { VIEW_CATCH_UP_F, viewShare } from './warp-fx.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { SMALL_W, TILE } from '../physics/constants.ts'
 import { focusedLevelId, previewCamera, PreviewCache, type PreviewSource } from './preview.ts'
@@ -165,8 +166,14 @@ const PANEL_PAD_BOTTOM = 9
 const TILE_W = 44
 const TILE_H = 26
 const TILE_GAP = 6
-const TILE_ROW_H = TILE_H + 4
-const SET_HEADING_H = 10
+/** The selected tile's frame outside its own rim, and the dark line around that frame. */
+const SELECT_FRAME = 2
+const SELECT_LINE = 1
+/** Both leave the selected tile's frame two pixels of air, to the heading above it and to the next one. */
+const TILE_ROW_H = TILE_H + SELECT_FRAME + SELECT_LINE + 2
+const SET_HEADING_H = 12
+/** How solid the tile view's box is: the level that plays behind it shows through. Every other box is solid. */
+const TILES_BOX_ALPHA = 0.8
 /** The thumbnail's box inside a tile's rim, and the label line beneath it. */
 const THUMB_X = 2
 const THUMB_Y = 2
@@ -279,6 +286,9 @@ export class Renderer {
   /** When the camera was last updated, in ms — null before the first draw. */
   private lastCameraMs: number | null = null
 
+  /** Where the view stood when the last warp fired, and which warp that was. */
+  private readonly warpView = { x: 0, y: 0, trips: 0 }
+
   /** X the current canvas was drawn at, so the probe never pairs pixels with a newer camera. */
   get drawnCameraX(): number {
     return this.lastCam.x
@@ -320,6 +330,16 @@ export class Renderer {
     const py = state.prevY + (state.player.y - state.prevY) * state.alpha
 
     // The death pop plays where Pip fell: the camera waits for it rather than jumping to the respawn.
+    // A warp may cross more than a screen. The view starts where it was drawn last and catches up quickly.
+    const warp = state.warp
+    const view = this.warpView
+    if (warp !== undefined && warp.trips !== view.trips) {
+      if (warp.trips > 0) {
+        view.x = this.lastCam.x
+        view.y = this.lastCam.y
+      }
+      view.trips = warp.trips
+    }
     if (!juice.dying()) {
       // The view eases by real time, not by draw count, so a 120 Hz display settles as fast as a 60 Hz one.
       const now = performance.now()
@@ -337,8 +357,10 @@ export class Renderer {
       )
     }
     const shake = juice.shakeOffset()
-    const camX = Math.round(this.camera.x) - shake.x
-    const camY = Math.round(this.camera.y) - shake.y
+    const warpAge = warp === undefined || warp.trip.age < 0 ? VIEW_CATCH_UP_F : warp.trip.age + state.alpha
+    const caught = viewShare(warpAge)
+    const camX = Math.round(view.x + (this.camera.x - view.x) * caught) - shake.x
+    const camY = Math.round(view.y + (this.camera.y - view.y) * caught) - shake.y
     this.lastCam = { x: camX, y: camY }
 
     // Repaint the painted layer only when the level changes: the sky is a per-level table, and a
@@ -456,13 +478,22 @@ export class Renderer {
     this.text(line, Math.round(cx - textWidth(line) / 2), y, ink)
   }
 
-  /** An opaque panel with a brass rim — text on it sits on one known colour, never on the world. */
-  private panel(x: number, y: number, w: number, h: number): void {
+  /**
+   * A panel with a solid brass rim. It is opaque, so text on it sits on one known colour, never on the world.
+   * Only the tile view passes a lower `alpha`; even over pure white its box stays dark enough for its bright text.
+   */
+  private panel(x: number, y: number, w: number, h: number, alpha = 1): void {
     const ctx = this.ctx
     ctx.fillStyle = INK.brass
-    ctx.fillRect(x, y, w, h)
+    ctx.fillRect(x, y, w, 1)
+    ctx.fillRect(x, y + h - 1, w, 1)
+    ctx.fillRect(x, y + 1, 1, h - 2)
+    ctx.fillRect(x + w - 1, y + 1, 1, h - 2)
+    const previous = ctx.globalAlpha
+    ctx.globalAlpha = previous * alpha
     ctx.fillStyle = INK.panel
     ctx.fillRect(x + 1, y + 1, w - 2, h - 2)
+    ctx.globalAlpha = previous
   }
 
   /** The overlay panel's box, for the browser check's text probe. Null when no overlay is up. */
@@ -498,6 +529,11 @@ export class Renderer {
   /** The refusal cue as drawn last frame, in world coordinates — null when none is up. */
   refusalCue(): { text: string; x: number; y: number; w: number; h: number } | null {
     return this.painterFor(this.lastLevel).refusalCue()
+  }
+
+  /** The warp hint as drawn last frame, in world coordinates — null when none is up. */
+  warpHint(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.painterFor(this.lastLevel).warpHint()
   }
 
   /**
@@ -619,7 +655,7 @@ export class Renderer {
 
   /**
    * The level-select tile view: one box per catalogue level, grouped under its set heading. The
-   * focused box carries a bright rim, so the selection reads the way Driftline's `menu-focus` does.
+   * focused box carries a thick echo-blue frame, and the box behind the tiles lets the level show through.
    * A catalogue taller than the panel scrolls so the focused row is never off-screen; the scroll is
    * kept between frames, so a row already in view does not make the panel jump.
    */
@@ -640,7 +676,7 @@ export class Renderer {
     const h = Math.min(VIEW_H - 16, naturalH)
     const x = Math.round((this.viewW - w) / 2)
     const y = Math.round((VIEW_H - h) / 2)
-    this.panel(x, y, w, h)
+    this.panel(x, y, w, h, TILES_BOX_ALPHA)
     this.overlayBox = { x, y, w, h }
     const cx = x + w / 2
 
@@ -691,13 +727,21 @@ export class Renderer {
    *
    * A locked tile is drawn in the steel inks instead of the brass ones, so it reads as dimmed next to
    * an unlocked tile at a glance — a different hue as well as a darker one, so the distinction
-   * survives a greyscale check. The focused locked tile keeps a lighter rim, so focus is still
-   * visible while the tile is visibly unstartable.
+   * survives a greyscale check. The selected tile gets an echo-blue frame with a dark line around it.
+   * An open tile's rim and label turn echo-blue with it; a locked one keeps its steel rim, its steel
+   * label and its faded picture inside the frame, so it is marked and still reads as unstartable.
    */
   private tile(item: MenuItem, selected: boolean, x: number, y: number): void {
     const ctx = this.ctx
     const locked = item.locked === true
-    ctx.fillStyle = locked ? (selected ? INK.steelLight : INK.steel) : selected ? INK.brassLight : INK.brass
+    if (selected) {
+      const out = SELECT_FRAME + SELECT_LINE
+      ctx.fillStyle = INK.panel
+      ctx.fillRect(x - out, y - out, TILE_W + 2 * out, TILE_H + 2 * out)
+      ctx.fillStyle = INK.echo
+      ctx.fillRect(x - SELECT_FRAME, y - SELECT_FRAME, TILE_W + 2 * SELECT_FRAME, TILE_H + 2 * SELECT_FRAME)
+    }
+    ctx.fillStyle = locked ? INK.steel : selected ? INK.echo : INK.brassDark
     ctx.fillRect(x, y, TILE_W, TILE_H)
     ctx.fillStyle = INK.panel
     ctx.fillRect(x + 1, y + 1, TILE_W - 2, TILE_H - 2)
@@ -716,7 +760,7 @@ export class Renderer {
       ctx.globalAlpha = previous
     }
     const lx = Math.round(x + (TILE_W - textWidth(item.label)) / 2)
-    const ink = locked ? 'steelLight' : selected ? 'brassLight' : 'cream'
+    const ink = locked ? 'steelLight' : selected ? 'echo' : 'cream'
     this.text(item.label, lx, y + LABEL_Y, ink)
     this.overlayLines.push(item.label)
     this.tileRects.push({

@@ -7,10 +7,12 @@
  * nothing here is a hand-maintained array.
  */
 import type { CargoSpec } from '../game/cargo.ts'
+import type { MusicTrack } from '../audio/score.ts'
 import type { MenuItem } from '../ui/screens.ts'
 import type { ArtKit } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
+import type { GlowWellSpec } from '../game/glow-well.ts'
 
 /**
  * The one spot a level is known by — its set piece, in world pixels. The tile view crops its
@@ -53,10 +55,10 @@ export interface EchoGoggles {
  * Which boss a level's `boss: true` attaches. `baron` is World 1's Clockwork Baron and the default, so
  * a level that says only `boss: true` keeps the fight it shipped with; `ferrier` is World 2's.
  */
-export type BossId = 'baron' | 'ferrier'
+export type BossId = 'baron' | 'ferrier' | 'stormwright'
 
 /** Every boss a level may declare, in the order the worlds introduce them. Read by the catalogue test. */
-export const BOSS_IDS: readonly BossId[] = ['baron', 'ferrier']
+export const BOSS_IDS: readonly BossId[] = ['baron', 'ferrier', 'stormwright']
 
 export interface LevelMeta {
   readonly id: string
@@ -74,7 +76,7 @@ export interface LevelMeta {
   readonly hint?: string
   /**
    * The x boundaries the results screen splits the level's run at, in pixels. Declared by the level
-   * module itself — 1-2 and 1-3 derive it from their beat tables — so the results screen reads it
+   * module itself — 1-1 to 1-4 derive it from their own landmarks — so the results screen reads it
    * from the catalogue and a new level needs no edit to `main.ts`.
    */
   readonly sectionBounds?: readonly number[]
@@ -97,6 +99,10 @@ export interface LevelMeta {
   readonly warp?: boolean
   /** The level's moving cargo, as `src/game/cargo.ts` declares it. Absent on a level without any. */
   readonly cargo?: readonly CargoSpec[]
+  /** One Echo at a time (`SimRules.oneEcho`), so a hold always goes back to the ghost the rope shows. */
+  readonly oneEcho?: boolean
+  /** The level's glow wells (`SimRules.wells`, `src/game/glow-well.ts`). */
+  readonly wells?: readonly GlowWellSpec[]
   /**
    * The Echo Goggles this level grants — a raised Echo budget and a longer lifetime. Absent keeps
    * every other level on the shipped one-Echo-at-a-time, 240 f rules, so the mechanic stays scoped to
@@ -114,10 +120,21 @@ export interface LevelMeta {
    */
   readonly bossId?: BossId
   /**
+   * The name of the world set piece this level is, when the level is one — the world 2 `2-S` and
+   * world 4 `4-S` rooms. Absent on every ordinary level, so a set piece is named in the catalogue
+   * rather than inferred from the id.
+   */
+  readonly setPiece?: string
+  /**
    * Opt the level into a world's shared art kit: its palette, terrain edges, painted horizon and the
    * decoration placed here. Absent keeps the level's original look. Art only — the sim never reads it.
    */
   readonly artKit?: ArtKit
+  /**
+   * The music track this level asks for, when it is not the default world-1 loop. Absent keeps every
+   * level on the world-1 loop (and 1-B on the boss theme), so a World 3 level opts in here.
+   */
+  readonly music?: MusicTrack
   /**
    * World 4's combination rule: the earlier Echo uses this level combines, at least two, named from
    * the `EchoUse` vocabulary (`src/toolkit/level-spec.ts`, excluding `'forces'`). `src/levels/world4.test.ts`

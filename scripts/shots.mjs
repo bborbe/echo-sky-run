@@ -38,9 +38,14 @@ const POSES = [
   { name: '1-1', query: '?level=1-1&x=880&y=322' },
   // The gallery's lip, over the pen with the first walker.
   { name: 'gear-goomba', query: '?level=1-1&x=418&y=226' },
-  // The Steam-Turtle and its shell live in 1-2; 1-1 has neither.
-  { name: 'steam-turtle', query: '?level=1-2&x=690&y=242' },
-  { name: 'shell', query: '?level=1-2&x=738&y=170', script: 'stomp' },
+  // The Steam-Turtle in 1-2's pen, seen from the plank over it. The shell is made in the old layout, where
+  // the drop onto the turtle is timed.
+  { name: 'steam-turtle', query: '?level=1-2&x=610&y=370' },
+  { name: 'shell', query: '?level=test-old-1-2&x=738&y=170', script: 'stomp' },
+  // 1-2 from its first footstep: the shut sluice under the street with the flag behind it.
+  { name: '1-2', query: '?level=1-2' },
+  // The race: an Echo holds the last gear, the sluice stands up through the street, and Pip is under it.
+  { name: '1-2-race', query: '?level=1-2&x=540&y=258&echo=728,160', idle: 20 },
   // The burrow under the first terrace, with the block in its roof.
   { name: 'qblock', query: '?level=1-1&x=236&y=322' },
   { name: 'small-gap', query: '?level=test-old-1-1&x=420&y=178' },
@@ -60,21 +65,28 @@ const POSES = [
   // The world-1 fixture scene: one of every new sprite, measured for the readability band. Append-only
   // — a per-level preview session adds its own pose to this same list.
   { name: 'world1-new', query: '?fixture=world1-new&x=300&y=178' },
-  // 1-2's hint stone and the nearest `?` block in one frame, so the two marks are compared side by
+  // The old 1-2's hint stone and the nearest `?` block in one frame, so the two marks are compared side by
   // side: the stone teaches help, the block dispenses an item, and they must not look like the same
   // object. The operator's SC1 evidence at both resolutions.
-  { name: '1-2-hint', query: '?level=1-2&x=200&y=242' },
-  // 1-3's readability judgements: the Echo beats on the main path (the first lift, the bridge, and
-  // the mill, where the windmill carries Pip up to a rim only the Echo reaches), the balcony that must
-  // read as the landmark, and the Gust-Wing's side room whose far ledge is the wing's decision.
-  { name: '1-3-lift', query: '?level=1-3&x=1360&y=898' },
-  { name: '1-3-bridge', query: '?level=1-3&x=1552&y=770' },
-  { name: '1-3-balcony', query: '?level=1-3&x=2048&y=658' },
-  { name: '1-3-mill-wall', query: '?level=1-3&x=2608&y=546' },
-  { name: '1-3-side-room', query: '?level=1-3&x=496&y=1186' },
-  // 1-4's own palette: the spawn view, so the furnace-amber sky and the charcoal ground read at a
-  // glance next to the other three levels' shots.
+  { name: '1-2-hint', query: '?level=test-old-1-2&x=200&y=242' },
+  // 1-3's readability judgements: the glasshouse with its bot, the hatch from the cellar with the court's bot
+  // over it, the bay where the Echo goes, the awnings over the court, and the Gust-Wing's dip.
+  { name: '1-3-glasshouse', query: '?level=1-3&x=382&y=274' },
+  { name: '1-3-hatch', query: '?level=1-3&x=792&y=322' },
+  { name: '1-3-bay', query: '?level=1-3&x=896&y=354' },
+  { name: '1-3-awnings', query: '?level=1-3&x=905&y=210' },
+  { name: '1-3-dip', query: '?level=1-3&x=1200&y=210' },
+  // 1-4's readability judgements: the mill beyond the field from the first footstep, the first lift beside its
+  // block, the two presses from the flag, the picture over the second lift, the gear with its lift and gate, and
+  // the bell from under it.
   { name: '1-4', query: '?level=1-4' },
+  { name: '1-4-lift', query: '?level=1-4&x=780&y=578' },
+  { name: '1-4-presses', query: '?level=1-4&x=854&y=402' },
+  { name: '1-4-second-lift', query: '?level=1-4&x=660&y=402' },
+  { name: '1-4-gate', query: '?level=1-4&x=802&y=258' },
+  { name: '1-4-bell', query: '?level=1-4&x=1186&y=226' },
+  // The old 1-4's own palette: the furnace-amber sky and the charcoal ground from the spawn.
+  { name: 'old-1-4', query: '?level=test-old-1-4' },
 
   // World 2's art, on the fixture scene that draws it: the Ferrier's hull, its hatch and bell, and the
   // Drift Relay's marker post. The readability check measures exactly the elements `elements()` reports,

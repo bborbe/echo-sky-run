@@ -7,7 +7,7 @@
  */
 import { CRATE_CRAB_WINDUP_F, HOOK_GULL_DIVE_F } from '../game/enemies.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
-import type { SimInput, SimState } from '../game/sim.ts'
+import { warpReady, type SimInput, type SimState } from '../game/sim.ts'
 import { switchPressed } from '../game/switches.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import type { SoundEvent } from './recipes.ts'
@@ -28,7 +28,7 @@ export const PISTON_EARSHOT_PX = 240
  */
 const SWITCH_BOX = { x: 0, y: 0, w: PLAYER_W, h: 0 }
 
-/** How many Echo switches are pressed right now — by Pip, a live Echo or a resting Mirror-Slime. */
+/** How many Echo switches are pressed right now — by Pip, a live Echo, or a Mirror-Slime sitting on one (resting or announcing). */
 function pressedSwitches(sim: SimState): number {
   SWITCH_BOX.x = sim.player.x
   SWITCH_BOX.y = sim.player.y
@@ -45,6 +45,13 @@ function openDoors(sim: SimState): number {
   let open = 0
   for (let i = 0; i < sim.switches.doors.length; i++) if (sim.switches.doors[i].open) open += 1
   return open
+}
+
+/** How many glow wells have lost their coin. */
+function takenWells(sim: SimState): number {
+  let taken = 0
+  for (let i = 0; i < sim.wells.length; i++) if (sim.wells[i].coin.collected) taken += 1
+  return taken
 }
 
 export class SoundWatcher {
@@ -71,6 +78,10 @@ export class SoundWatcher {
   private pressed = 0
   /** Doors open before the step. */
   private open = 0
+  /** A warp was on offer before the step, one hold has already warped, and glow wells whose coin is taken. */
+  private warpReady = false
+  private warpFired = false
+  private taken = 0
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
   before(sim: SimState, input: SimInput): void {
@@ -101,6 +112,9 @@ export class SoundWatcher {
     this.echoes = sim.field.echoes.length
     this.pressed = pressedSwitches(sim)
     this.open = openDoors(sim)
+    this.warpReady = warpReady(sim)
+    this.warpFired = sim.warpFired
+    this.taken = takenWells(sim)
   }
 
   /** The sounds the step raised. Call it right after `stepSim`, with the same input. */
@@ -127,9 +141,13 @@ export class SoundWatcher {
       // Placement is a count delta, never a life value. The old read (`life === ECHO_LIFE_F − 1`)
       // only ever matched a 240 f Echo, so with the 360 f assist an accepted placement played the
       // refusal cue. Counting before/after is right for every lifetime the game can place.
+      // With a warp on offer the press is the start of a hold, not a refused placement.
       if (input.echoPressed) {
-        out.push(sim.field.echoes.length > this.echoes ? 'echo-place' : 'echo-refuse')
+        if (sim.field.echoes.length > this.echoes) out.push('echo-place')
+        else if (!this.warpReady) out.push('echo-refuse')
       }
+      if (sim.warpFired && !this.warpFired && !sim.warpRefused) out.push('warp')
+      if (takenWells(sim) > this.taken) out.push('well-wake')
       if (this.expiring > 0) out.push('echo-expire')
       if (this.power === 'super' && sim.power === 'small') out.push('power-down')
     }
@@ -182,9 +200,6 @@ export class SoundWatcher {
     if (warnDist !== Infinity) out.push('piston-warn')
     if (clankDist !== Infinity) out.push('piston')
 
-    // The Echo switch and its door used to be silent: both recipes existed and nothing fired them.
-    // A press speaks once, and a door speaks on either transition (open or close) — one voice per
-    // frame, so two doors changing together still arrive as one cue.
     // The harbour enemies speak on the frame their attack starts: the Crate-Crab's snap (the first
     // live-claw frame, after the wind-up) and the Hook-Gull's dive (the frame it leaves its lock-on).
     // One voice per frame, like the pistons: a row of crabs snapping together still arrives once.
@@ -201,6 +216,9 @@ export class SoundWatcher {
       }
     }
 
+    // The Echo switch and its door used to be silent: both recipes existed and nothing fired them.
+    // A press speaks once, and a door speaks on either transition (open or close) — one voice per
+    // frame, so two doors changing together still arrive as one cue.
     if (pressedSwitches(sim) > this.pressed) out.push('echo-switch')
     if (openDoors(sim) !== this.open) out.push('echo-door')
 

@@ -1,16 +1,22 @@
 import { medalTimes, type MedalTimes } from '../game/medals.ts'
 
 /**
- * The autopilot's no-sprint clear of 1-2 — the base the medal thresholds multiply by the measured
- * human factor. 1-2 has no recorded designer run yet, so unlike 1-1 (`LEVEL_1_1_CASUAL_FRAMES`) there
- * is no per-level casual number to divide by: `MEDAL_FACTOR` already carries the 1-1 operator run
- * (1020 f ÷ 540 f), and applying it to this base is the guide's sanctioned route when no designer run
- * exists. Passing a designer-equivalent here as well would apply the factor twice.
+ * The scripted route's clear of 1-2 on the populated level, without a sprint: the base the medal
+ * thresholds multiply by the measured human factor. The general autopilot cannot play a level that turns
+ * round, so its automatic clear is `runLevel12Route`. `MEDAL_FACTOR` already carries the 1-1 operator run
+ * (1020 f ÷ 540 f), so applying it to this base is the project's derivation, not a hand-picked time.
  */
-export const LEVEL_1_2_AUTOPILOT_FRAMES = 2051
+export const LEVEL_1_2_AUTOPILOT_FRAMES = 1396
 
 /**
- * The four stored 1-2 medal thresholds, in frames — author 2324, gold 3099, silver 3874, bronze 4649
- * (38.7 s, 51.7 s, 64.6 s, 77.5 s at 60 Hz).
+ * The recorded casual run: 1707 f at 60 Hz, no death, no sprint, four Echoes, a wait for the turtle and a
+ * kick at it. It is frozen as the input stream `RUN` in `level1-2.test.ts`. The level's builder recorded it;
+ * it is not a run of the operator's, so the rater is not given it as one.
+ */
+export const LEVEL_1_2_CASUAL_FRAMES = 1707
+
+/**
+ * The four stored 1-2 medal thresholds, in frames: author 1582, gold 2110, silver 2637, bronze 3164
+ * (26.4 s, 35.2 s, 43.9 s, 52.7 s at 60 Hz).
  */
 export const LEVEL_1_2_MEDAL_TIMES: MedalTimes = medalTimes(LEVEL_1_2_AUTOPILOT_FRAMES)

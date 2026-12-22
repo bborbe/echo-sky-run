@@ -15,11 +15,11 @@ import type { SimInput } from '../game/sim.ts'
  * therefore carries an optional second character after the code symbol: `1` up, `2` down, `3` both,
  * and nothing when neither is held. A frame with neither writes the same segment it always did, so
  * every existing fixture string stays byte-identical and old strings still decode unchanged. The
- * code symbol can itself be `x` (left + right = code 33), so a segment is split at its FIRST `x`.
+ * code symbol can itself be `x` (left + right = code 33) or a digit, so a segment is read by position.
  */
 const BITS = { right: 1, jump: 2, jumpPressed: 4, sprint: 8, echoPressed: 16, left: 32 } as const
 
-export const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ+-'
+const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ+-'
 
 function code(input: SimInput): number {
   return (
@@ -50,60 +50,88 @@ function fromCode(value: number, verticalBits: number): SimInput {
   }
 }
 
+/** What stands between a segment's count and its code: the Echo key counts as held, or it does not. */
+const HELD = 'h'
+const NOT_HELD = 'x'
+
 /**
  * Encode a per-frame input sequence as `<count>x<code>[<vertical>]` runs joined by commas. A scripted
  * level run is almost constant, so this turns ~3000 frames into a handful of segments. The vertical
  * suffix is written only when up or down is held, so a run without climbing encodes exactly as before.
+ *
+ * `hold` is for a level with the warp, where how long the Echo key is down matters: its held frames are
+ * written `<count>h<code>`. Every other level leaves it off and encodes exactly as it always has.
  */
-export function encodeInputs(inputs: readonly SimInput[]): string {
+export function encodeInputs(inputs: readonly SimInput[], hold = false): string {
   const runs: string[] = []
   let previous = -1
+  let previousHeld = false
   let count = 0
 
   const flush = (): void => {
     if (count === 0) return
-    const codeSymbol = ALPHABET[previous & 63]
     const v = previous >> 6
-    runs.push(`${count}x${codeSymbol}${v === 0 ? '' : v}`)
+    runs.push(`${count}${previousHeld ? HELD : NOT_HELD}${ALPHABET[previous & 63]}${v === 0 ? '' : v}`)
   }
 
   for (const input of inputs) {
     const value = code(input) | (vertical(input) << 6)
-    if (value === previous) {
+    const held = hold && (input.echoHeldF ?? 0) > 0
+    if (value === previous && held === previousHeld) {
       count += 1
       continue
     }
     flush()
     previous = value
+    previousHeld = held
     count = 1
   }
   flush()
   return runs.join(',')
 }
 
-/** Split a segment at its first `x`; null when it has none. The code symbol may itself be `x`. */
-export function splitSegment(run: string): { countText: string; codeText: string } | null {
-  const at = run.indexOf('x')
-  if (at < 0) return null
-  return { countText: run.slice(0, at), codeText: run.slice(at + 1) }
+export interface ReplaySegment {
+  readonly count: number
+  /** The code's symbol, unchecked: `decodeInputs` refuses one outside the alphabet. */
+  readonly symbol: string
+  readonly held: boolean
+  /** Up (1), down (2) or both (3); 0 when the segment names none. */
+  readonly vertical: number
 }
 
-/** Expand an encoded sequence back into one `SimInput` per frame. */
+/**
+ * Read one segment, or null when it is not a count, a mark, one symbol and at most a vertical suffix. The
+ * symbol may itself be `x` or a digit.
+ */
+export function readSegment(segment: string): ReplaySegment | null {
+  const match = /^(\d+)([xh])(.)([123]?)$/.exec(segment)
+  if (match === null) return null
+  const count = Number(match[1])
+  if (count <= 0 || !Number.isSafeInteger(count)) return null
+  return { count, symbol: match[3], held: match[2] === HELD, vertical: Number(match[4]) }
+}
+
+/** An hour of play. No run is longer, and a stream that claims more is refused before it is expanded. */
+export const MAX_REPLAY_FRAMES = 60 * 60 * 60
+
+/**
+ * Expand an encoded sequence back into one `SimInput` per frame. A held frame gets its count back: 1 on
+ * a press, one more on every held frame after it.
+ */
 export function decodeInputs(encoded: string): SimInput[] {
   const inputs: SimInput[] = []
+  let heldF = 0
   for (const run of encoded.split(',')) {
     if (run === '') continue
-    const parts = splitSegment(run)
-    const count = parts === null ? NaN : Number(parts.countText)
-    const codeText = parts === null ? '' : parts.codeText
-    const symbol = codeText.slice(0, 1)
-    const suffix = codeText.slice(1)
-    const value = symbol === '' ? -1 : ALPHABET.indexOf(symbol)
-    const verticalBits = suffix === '' ? 0 : suffix === '1' ? 1 : suffix === '2' ? 2 : suffix === '3' ? 3 : -1
-    if (!Number.isInteger(count) || count <= 0 || value < 0 || verticalBits < 0) {
-      throw new Error(`bad replay segment: ${run}`)
+    const segment = readSegment(run)
+    const value = segment === null ? -1 : ALPHABET.indexOf(segment.symbol)
+    if (segment === null || value < 0) throw new Error(`bad replay segment: ${run}`)
+    if (inputs.length + segment.count > MAX_REPLAY_FRAMES) throw new Error(`replay longer than ${MAX_REPLAY_FRAMES} frames`)
+    for (let i = 0; i < segment.count; i++) {
+      const input = fromCode(value, segment.vertical)
+      heldF = !segment.held ? 0 : input.echoPressed ? 1 : heldF + 1
+      inputs.push(segment.held ? { ...input, echoHeldF: heldF } : input)
     }
-    for (let i = 0; i < count; i++) inputs.push(fromCode(value, verticalBits))
   }
   return inputs
 }

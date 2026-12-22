@@ -112,6 +112,17 @@ describe('the harbour never draws a meadow tile', () => {
 })
 
 describe('the docks are drawn exactly where they are solid', () => {
+  it('gives a wall that reaches the top row its boards there, though it goes on above the map', () => {
+    const bare: HarbourKit = { name: 'brasswater-harbour' }
+    const tall = harbourGrid(parseLevel(['#..', '#..', '###']), bare)
+    const low = harbourGrid(parseLevel(['...', '#..', '#..', '###']), bare)
+    // The boards run along x, so the surface looks the same a row further down.
+    for (let y = 0; y < 5; y++) {
+      for (let x = 0; x < TILE; x++) expect(at(tall, x, y), `${x},${y}`).toBe(at(low, x, y + TILE))
+    }
+    expect(at(tall, TILE - 1, 0), 'its corner is cut').toBe(0)
+  })
+
   it('fills every solid cell but for its outer corner pixels', () => {
     let cells = 0
     for (let row = 0; row < MAP.rows; row++) {

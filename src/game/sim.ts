@@ -1,4 +1,5 @@
 import {
+  canWarp,
   consumeWarp,
   createEchoField,
   echoLifeFor,
@@ -92,15 +93,16 @@ import { berthShips, createCargoField, isSolidCargo, stepCargo, type CargoField,
 import { applyForcesToEcho, applyForcesToPip, findForceZones, zoneOfKind, type ForceZone } from './forces.ts'
 import { createTimedDoor, fillTimedDoors, type TimedDoor } from './timed-door.ts'
 import { collectRelicCoins, createRelicCoinField, type RelicCoinField } from './relic-coins.ts'
+import { createGlowWells, fillWellGates, lightHurts, stepGlowWells, type GlowWell, type GlowWellSpec } from './glow-well.ts'
 import type { DeathCause } from './death-record.ts'
 
 export interface SimInput extends PlayerInput {
   /** The Echo key went down this frame. */
   readonly echoPressed: boolean
   /**
-   * Consecutive frames the Echo key has been held, 0 on the frame it is released. A press shorter than
-   * `WARP_HOLD_F` places an Echo; reaching the threshold warps (world 3 only). Absent means 0, so every
-   * caller that predates the warp is unchanged.
+   * Consecutive frames the Echo key has been held, 0 on the frame it is released. Reaching `WARP_HOLD_F`
+   * warps (world 3 only), unless this is the press that placed the Echo. Absent means 0, so every caller
+   * that predates the warp is unchanged.
    */
   readonly echoHeldF?: number
 }
@@ -136,6 +138,8 @@ export interface SimRules {
    * recorded against — their golden replays never see a warp.
    */
   readonly warp?: boolean
+  /** The level's glow wells (`glow-well.ts`). Absent on every shipped level. */
+  readonly wells?: readonly GlowWellSpec[]
   /**
    * The run key picks a momentum Echo's speed (see `echoSpeed`): held, it keeps Pip's speed; not held,
    * it moves at a walk at most. Only read together with `momentumEcho`, which alone keeps Pip's speed.
@@ -293,6 +297,8 @@ export interface SimState {
   warpRefused: boolean
   /** Latched once a hold has warped, so one hold is one warp; cleared when the key comes up. */
   warpFired: boolean
+  /** The Echo key is still down from the press that placed an Echo: this hold never warps. */
+  placingHold: boolean
   enemies: EnemyField
   powers: PowerField
   /** Nimbus, the companion mount: where it is, whether Pip rides it, and its peck timer. */
@@ -312,6 +318,8 @@ export interface SimState {
    * fixed step allocates nothing.
    */
   solidBoxes: Box[]
+  /** The glow wells' shut gates among them. Refilled once per step, like `solidBoxes`. */
+  gateBoxes: Box[]
   /**
    * The one-way tops handed to the player's collision: the Echoes plus every windmill tread where
    * it is this frame. Refilled once per step, like `solidBoxes`.
@@ -350,6 +358,8 @@ export interface SimState {
   readonly timedDoors: TimedDoor[]
   /** The level's Relic Coins, read from its tiles at load; `collected` is the count gathered so far. */
   readonly relicCoins: RelicCoinField
+  /** The level's glow wells, each tied to one of the coins above. Empty on every shipped level. */
+  readonly wells: readonly GlowWell[]
   /** Set when a force hit Pip this frame — a saw blade's cutting edge. Reset at the top of every step. */
   forceHit: boolean
   /** Pip's tier: Small dies to a hit, Super drops to Small. */
@@ -428,12 +438,14 @@ function overlapsColumn(p: PlayerState, tile: { x: number }): boolean {
 /**
  * True when the player claims this checkpoint. A plain one claims on its column at any height. One
  * marked `atHeight` also needs his feet on the flag's floor or anywhere above it: flying over it still
- * claims it, however high, and a route underneath never does.
+ * claims it, however high, and a route underneath never does. Under a roof the flag's room ends there: a
+ * route on the storey above does not claim it either.
  */
 export function claimsCheckpoint(p: PlayerState, checkpoint: CheckpointCell): boolean {
   if (!overlapsColumn(p, checkpoint)) return false
   if (!checkpoint.atHeight) return true
-  return p.y + p.h <= checkpoint.y + TILE + EPS
+  const feet = p.y + p.h
+  return feet <= checkpoint.y + TILE + EPS && feet > checkpoint.ceiling + EPS
 }
 
 /** True when the player's box overlaps the tile at (x, y). Allocation-free, for the fixed step. */
@@ -549,6 +561,8 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
   // (rating guide criterion 14) — and the power-up report reads this same column.
   const superCheckpoint = checkpoints.find((cell) => cell.x >= (map.cols * TILE) / 2) ?? null
 
+  const relicCoins = createRelicCoinField(map)
+
   return {
     map,
     goal,
@@ -566,6 +580,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     field: createEchoField(),
     warpRefused: false,
     warpFired: false,
+    placingHold: false,
     enemies,
     powers: createPowerField(),
     nimbus,
@@ -573,6 +588,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     secretSwitches,
     secretSwitchTouched: false,
     solidBoxes: [],
+    gateBoxes: [],
     platforms: [],
     supports: [],
     treadScratch: props.props
@@ -589,7 +605,8 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     cargoRiding: -1,
     forceZones: findForceZones(map),
     timedDoors: findTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y, s.phase)),
-    relicCoins: createRelicCoinField(map),
+    relicCoins,
+    wells: createGlowWells(rules.wells ?? [], relicCoins.coins),
     forceHit: false,
     power: 'small',
     invuln: 0,
@@ -622,6 +639,9 @@ export function respawnPlayer(sim: SimState): void {
   sim.nimbus.mounted = false
   sim.nimbus.peck = 0
   if (sim.nimbus.nimbus !== null) sim.nimbus.nimbus.flee = 0
+  // A shell in motion never stops by itself. Between two walls it would run through the place he comes back to
+  // again and again, and take a life each time.
+  for (const e of sim.enemies.enemies) if (e.mode === 'sliding') e.dead = true
   // A boss keeps the phase the fight reached: dying in phase 2 returns three hits still to land in
   // phase 2, and the jam intro is not replayed.
   if (sim.boss !== null) sim.boss.respawn()
@@ -728,12 +748,13 @@ const TREAD_BEFORE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
 const RIDE_EPS = 0.01
 
 /**
- * The speed a momentum Echo placed now sets off with: Pip's over the ground — on a deck that is the
- * deck's plus his own — and never faster than a sprint. In a level where the run key picks it
+ * The speed a momentum Echo placed now sets off with: Pip's own. In a level with cargo it is his over the
+ * ground — on a deck that is the deck's plus his own — and never faster than a sprint. In a level where the run key picks it
  * (`echoByRunKey`), an Echo placed without the key goes at a walk at most, whatever Pip's speed is; a
  * standing Pip's Echo stands.
  */
 function echoSpeed(sim: SimState, runHeld: boolean): number {
+  if (sim.rules.echoByRunKey !== true && sim.cargo.cargo.length === 0) return sim.player.vx
   const deck = sim.cargoRiding >= 0 ? sim.cargo.cargo[sim.cargoRiding] : null
   const speed = sim.player.vx + (deck === null ? 0 : deck.x - deck.prevX)
   const limit = sim.rules.echoByRunKey === true && !runHeld ? WALK_MAX : SPRINT_MAX
@@ -847,7 +868,8 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): number {
  *   same `moveBox` the player uses. Tiles still stop him, and so does an Echo's one-way top he is set
  *   down on; the treads are left out of the platform list, since the ridden one is at his feet. That
  *   is how the wheel sets him down: the tread sinks behind a ledge, and the ledge keeps him.
- * - **catch** — a tread that rose past the feet of a player who is not rising lifts him onto it.
+ * - **catch** — a tread that rose past the feet of a player who is not rising lifts him onto it, unless a
+ *   ceiling is in the way: then it passes him, or his head would be put into the ceiling.
  *
  * The treads then join the Echoes in `sim.platforms`, where the player's step treats them as any
  * other one-way top.
@@ -903,7 +925,10 @@ function rideTreads(sim: SimState): void {
       }
       const feet = p.y + p.h
       const over = p.x + PLAYER_W > now.x + EPS && p.x < now.x + now.w - EPS
-      if (over && p.vy >= 0 && feet <= TREAD_BEFORE.y + EPS && feet > now.y) p.y = now.y - p.h
+      if (!over || p.vy < 0 || feet > TREAD_BEFORE.y + EPS || feet <= now.y) continue
+      // Under a ceiling there is no room to be lifted: the tread goes by, and he falls on.
+      const lifted = moveBox(playerBox(p), 0, now.y - feet, sim.map, NO_BOXES, sim.solidBoxes)
+      if (!lifted.hitTop) p.y = now.y - p.h
     }
   }
 }
@@ -1185,6 +1210,11 @@ function crushedByPiston(sim: SimState): boolean {
   return sim.pistonPinned || pistonOverlapCrush(sim)
 }
 
+/** True while the level has the warp and a hold would be accepted now: the rope, the hint and the sounds read it. */
+export function warpReady(sim: SimState): boolean {
+  return sim.rules.warp === true && canWarp(sim.field, sim.map, sim.solidBoxes, sim.player.h, sim.gateBoxes)
+}
+
 /**
  * One fixed step of the whole game. Deterministic, not pure: it mutates `sim` in place. Same state
  * plus the same input sequence gives the same result, which is what lets the level's own test and
@@ -1202,10 +1232,12 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.forceHit = false
 
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
-  // While holding on to rigging the Echo key is refused: the charge is kept and nothing is placed, so
-  // a climber never strands a ghost platform across the net or wastes the one air charge by accident.
-  if (input.echoPressed && !sim.player.climb) {
-    placeEcho(
+  if (input.echoPressed) {
+    // A press is a new hold: one that leaves an Echo is spent on it, any other may warp.
+    sim.warpFired = false
+    // While holding on to rigging nothing is placed and the charge is kept, so a climber never strands a
+    // ghost platform across the net or wastes the one air charge by accident.
+    sim.placingHold = !sim.player.climb && placeEcho(
       sim.field,
       playerBox(sim.player),
       map,
@@ -1227,6 +1259,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
   fillSolidProps(sim, sim.solidBoxes)
   // A shut timed door is solid exactly like a closed Echo door; an open one is not in the list.
   fillTimedDoors(sim.timedDoors, sim.frames, playerBox(sim.player), sim.solidBoxes)
+  sim.gateBoxes.length = 0
+  fillWellGates(sim.wells, sim.gateBoxes)
+  for (let i = 0; i < sim.gateBoxes.length; i++) sim.solidBoxes.push(sim.gateBoxes[i])
   // World 4's forces move the Echoes before the one-way tops are built, so a platform is at the spot
   // a force put it this frame rather than one frame behind.
   stampEchoPrevX(sim)
@@ -1248,14 +1283,17 @@ export function stepSim(sim: SimState, input: SimInput): void {
     // Threshold-crossing, not an exact frame: a dropped frame must not skip the warp, and the latch
     // is what makes one hold one warp however long the key stays down.
     const heldF = input.echoHeldF ?? 0
-    if (heldF === 0) sim.warpFired = false
-    if (!sim.warpFired && heldF >= WARP_HOLD_F) {
+    if (heldF === 0) {
+      sim.warpFired = false
+      sim.placingHold = false
+    }
+    if (!sim.warpFired && !sim.placingHold && heldF >= WARP_HOLD_F) {
       sim.warpFired = true
       WARP_FROM.x = sim.player.x
       WARP_FROM.y = sim.player.y
       WARP_FROM.w = PLAYER_W
       WARP_FROM.h = sim.player.h
-      const arrival = consumeWarp(sim.field, map, playerBox(sim.player).h, sim.solidBoxes)
+      const arrival = consumeWarp(sim.field, map, sim.player.h, sim.solidBoxes, sim.gateBoxes)
       if (arrival === null) {
         sim.warpRefused = true
       } else {
@@ -1300,6 +1338,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
   boardCargo(sim, wasGrounded, offNet, echoDx)
   hitBlocks(sim)
   collectRelicCoins(sim.relicCoins, playerBox(sim.player))
+  stepGlowWells(sim.wells)
+  if (lightHurts(sim.wells, playerBox(sim.player))) sim.forceHit = true
 
   // A landing on Nimbus mounts it. `preStepVy` is the fall speed he arrived with, since stepPlayer
   // has already zeroed it if he hit the ground.

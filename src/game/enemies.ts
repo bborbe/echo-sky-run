@@ -66,6 +66,11 @@ export const HOOK_GULL_DIVE_SPEED = 2.5
 export const HOOK_GULL_LOCK_F = 30
 /** How far a moving Echo can be for the gull to lock on, in px. */
 export const HOOK_GULL_RANGE_PX = 140
+/**
+ * How far the Echo it is locked on to can move in one frame, in px, and still count as the same one.
+ * A little over the fastest Echo; a second Echo further away starts a new lock-on.
+ */
+export const HOOK_GULL_SAME_ECHO_PX = 4
 /** Longest dive, in frames, before the gull pulls up and returns to its hover. */
 export const HOOK_GULL_DIVE_F = 100
 /** How fast the gull flies back to its hover spot. */
@@ -224,6 +229,9 @@ export interface Enemy {
   /** Hook-Gull: the projected point on the Echo's path it is locked on to. */
   targetX?: number
   targetY?: number
+  /** Hook-Gull: where the Echo it is locked on to was on the last frame of the lock-on. */
+  lockX?: number
+  lockY?: number
   /** Set the frame the enemy leaves play; the field drops it before returning. */
   dead: boolean
 }
@@ -409,10 +417,13 @@ export function landsOnTop(player: Box, playerVy: number, e: Enemy): boolean {
  * A Glow-Bat that is announcing or diving is unstompable: it is the attack, so any touch while it
  * announces or dives hurts from any direction. In its pause and while it hovers or flies back in the
  * open it follows the normal flyer convention (a fresh approach wind-up; see `stepEnemies`).
+ * A diving Hook-Gull is unstompable for the same reason; hovering, locked on or flying home it can
+ * be stomped.
  */
 export function stomps(player: Box, playerVy: number, e: Enemy): boolean {
   if (e.kind === 'spike-beetle') return false
   if (e.kind === 'glow-bat' && (e.batState === 'announce' || e.batState === 'dive')) return false
+  if (e.kind === 'hook-gull' && (e.dive ?? 0) > 0) return false
   // A squashed Mirror-Slime is a flat puddle: landing on it is not a stomp — no bounce, no score, and
   // its re-form timer keeps running rather than restarting.
   if (e.kind === 'mirror-slime' && e.slimeState === 'squashed') return false
@@ -925,7 +936,11 @@ function stepHookGull(e: Enemy, map: TileMap, echoes: readonly EchoBox[]): void 
   t = Math.hypot(ex + evx * t - gx, ey - gy) / HOOK_GULL_DIVE_SPEED
   e.targetX = ex + evx * t
   e.targetY = ey
-  const lock = e.lock ?? 0
+  // Another Echo came nearer: the warning starts again, so nobody is dived at after another one's.
+  const same = Math.hypot(target.x - (e.lockX ?? target.x), target.y - (e.lockY ?? target.y)) <= HOOK_GULL_SAME_ECHO_PX
+  const lock = same ? (e.lock ?? 0) : 0
+  e.lockX = target.x
+  e.lockY = target.y
   if (lock < HOOK_GULL_LOCK_F) {
     e.lock = lock + 1
     return
@@ -1020,8 +1035,9 @@ export function stepEnemies(
 
     // A Crate-Crab winds up when an Echo rider passes close, then snaps: the wind-up is a held,
     // visible pose and the claw is live for the snap frames only. It patrols its platform and turns
-    // where the platform ends — the footing probe reads tiles and `supports`, so a future moving
-    // cargo platform needs only to be in that list, not a change here.
+    // where the platform ends — the footing probe reads tiles and `supports`. A support is only
+    // footing: nothing carries the crab along with it, so a platform that moves sideways needs that
+    // carry as well.
     if (e.kind === 'crate-crab') {
       const cooldown = e.cooldown ?? 0
       const snap = e.snap ?? 0
@@ -1146,7 +1162,8 @@ export function stepEnemies(
     if (e.mode === 'shell') continue
 
     // A Hook-Gull is harmless while it hovers and hurts only in its dive. The lock-on it showed for
-    // half a second is the telegraph, so a diving touch needs no further wind-up.
+    // half a second is the telegraph, so a diving touch needs no further wind-up and hurts from any
+    // direction, a landing on its back included (see `stomps`).
     if (e.kind === 'hook-gull') {
       if ((e.dive ?? 0) > 0 && overlaps(player, enemyBox(e))) hit = true
       continue

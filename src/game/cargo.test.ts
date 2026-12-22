@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { profileRules } from '../levels/level-rules.ts'
 import { CARGO, CARGO_YARD, LEVEL_META, LEVEL_ROWS } from '../levels/test/test-cargo.level.ts'
 import { overlapsSolid } from '../physics/collision.ts'
-import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
+import { PLAYER_W, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel, WATER, WIND_RIGHT } from '../physics/tilemap.ts'
 import { cloneSim, replay, solve, stateKey } from '../toolkit/reachability.ts'
@@ -359,6 +359,41 @@ describe('where decks, tiles, Echoes and other decks meet', () => {
     }
   })
 
+  for (const size of ['small', 'super'] as const) {
+    it(`${size}: a rising deck never lifts a falling Pip into a ceiling, at any frame and height it meets him`, () => {
+      // The lift is a pixel or two, so his head starts that close under the roof, on every frame of a rise.
+      const rows = plain()
+      rows[4] = '.'.repeat(2) + '#'.repeat(10) + '.'.repeat(48)
+      const under = 5 * TILE
+      let caught = 0
+      const stuck: string[] = []
+      for (const speed of [0.5, 1, 2, 4]) {
+        const deck = deckOf(4, 9, 5, { axis: 'y', tiles: -4, speed, holdF: 2 })
+        const lift = simOn(rows, [deck], { x: 40 * TILE, y: 11 * TILE })
+        for (let start = 0; start < (4 * TILE) / speed + 4; start++) {
+          step(lift)
+          for (let gap = 0; gap <= 1.5; gap += 0.5) {
+            const sim = cloneSim(lift)
+            const p = sim.player
+            sim.power = size
+            p.h = size === 'super' ? SUPER_H : p.h
+            p.x = 5 * TILE
+            p.y = under + gap
+            p.vy = 0
+            p.grounded = false
+            for (let f = 0; f < 4; f++) {
+              step(sim)
+              if (sim.cargoRiding !== -1) caught += 1
+              if (overlapsSolid({ x: p.x, y: p.y, w: PLAYER_W, h: p.h }, sim.map)) stuck.push(`speed ${speed}, frame ${start}, ${gap} px under the roof, step ${f}`)
+            }
+          }
+        }
+      }
+      expect(stuck).toEqual([])
+      expect(caught, 'the deck did catch him in some of these').toBeGreaterThan(0)
+    })
+  }
+
   it('landing without steering on a fast deck, he moves exactly with it from the first frame', () => {
     const sim = simOn(plain(), [deckOf(2, 8, 20, { axis: 'x', tiles: 20, speed: 2, holdF: 0 })], { x: 160, y: 60 })
     until(sim, () => sim.cargoRiding === 0, () => ({}), 60)
@@ -629,6 +664,32 @@ describe('a Crate-Crab’s home', () => {
     for (let f = 0; f < 200; f++) step(sim)
     expect(sim.enemies.enemies).toContain(crab)
     expect(crab.y + crab.h).toBe(c.y)
+  })
+})
+
+describe('a death on a deck', () => {
+  it('leaves the deck behind: he comes back at the respawn point and stays there', () => {
+    const sim = yard()
+    const { x, y } = sim.respawn
+    // The room's own crab catches him on its container, while he rides it.
+    const c = sim.cargo.cargo[CRAB_DECK]
+    sim.player.x = c.x + 20
+    sim.player.y = c.y - sim.player.h
+    let rode = false
+    until(sim, () => sim.deaths === 1, () => {
+      rode = sim.cargoRiding === CRAB_DECK
+      return {}
+    })
+    expect(rode).toBe(true)
+    // Far enough from the respawn point's height that a ride still going on would show.
+    expect(Math.abs(c.y - (y + sim.player.h))).toBeGreaterThan(10)
+    for (let f = 0; f < 30; f++) {
+      expect(sim.player.x, `frame ${f}`).toBe(x)
+      // He may settle onto the ground below the point, and nothing else moves him.
+      expect(Math.abs(sim.player.y - y), `frame ${f}`).toBeLessThan(3)
+      expect(sim.cargoRiding).toBe(-1)
+      step(sim)
+    }
   })
 })
 

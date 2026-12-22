@@ -1,135 +1,125 @@
 /**
- * Level 1-2's idea density, measured off its own segment and ground tables — the two tests
- * [[Platformer Level Rating Guide]] criterion 13 adds, and the pair the previous rebuild was missing.
+ * Level 1-2's idea density ([[Platformer Level Rating Guide]] criterion 13), read off a clear of the level.
  *
- * The previous criterion ("longest flat run ≤ 45 columns") was satisfiable by a uniform staircase:
- * every stretch was 24 columns, so nothing was flat and the level was still one repeated step. These
- * two read the *purpose* of each stretch instead — how many distinct ideas the level contains, and
- * whether its floor repeats one height change.
+ * The old level declared a table of segments, one after the other along its floor. The Millrace winds
+ * through four storeys, so its columns say nothing about the order of its beats, and its rooms carry no
+ * labels. Its beats are what the scripted route does in the air instead: every flight is sorted by what the
+ * simulation shows happened in it.
+ *
+ * One old rule does not carry over: "no idea more than twice". The gear that holds a gate comes three times,
+ * on purpose, and `level1-2.flatness.test.ts` checks that no two of the three ask the same thing.
  */
 
 import { describe, expect, it } from 'vitest'
-import { LEVEL_1_2_COLS, LEVEL_1_2_GROUND, LEVEL_1_2_ROWS, LEVEL_1_2_SECTION_BOUNDS, LEVEL_1_2_SEGMENTS } from './level1-2.level.ts'
-import { heightDeltas, ideaReport, longestRepeat } from '../toolkit/variety.ts'
-import { createSim } from '../game/sim.ts'
-import { stepEnemies, touchShell } from '../game/enemies.ts'
-import { PLAYER_H, PLAYER_W, TILE } from '../physics/constants.ts'
-import { findTiles, GEAR_GOOMBA, parseLevel, STEAM_TURTLE } from '../physics/tilemap.ts'
-
-const IDEAS = ideaReport(LEVEL_1_2_SEGMENTS, 100, 'echo-door')
-const DELTAS = heightDeltas(LEVEL_1_2_GROUND)
-
-describe('level 1-2 carries several distinct ideas', () => {
-  it('declares at least four distinct segment labels', () => {
-    expect(IDEAS.distinct.length, JSON.stringify(IDEAS.counts)).toBeGreaterThanOrEqual(4)
-  })
-
-  it('uses no idea more than twice', () => {
-    const overused = Object.entries(IDEAS.counts).filter(([, count]) => count > 2)
-    expect(overused, JSON.stringify(IDEAS.counts)).toEqual([])
-  })
-
-  it('puts at least two ideas besides the door challenge in the first third', () => {
-    // "Only the opening is real" is the failure this measures: the first 100 columns must teach more
-    // than the level's own opener.
-    expect(IDEAS.earlyLabels.length, JSON.stringify(IDEAS.earlyLabels)).toBeGreaterThanOrEqual(2)
-  })
-
-  it('covers the level from end to end, in order, with no overlap', () => {
-    const sorted = [...LEVEL_1_2_SEGMENTS].sort((a, b) => a.firstCol - b.firstCol)
-    expect(sorted[0].firstCol).toBe(0)
-    expect(sorted[sorted.length - 1].lastCol).toBe(LEVEL_1_2_COLS - 1)
-    // A gap is legal only where a pit sits between two beats; two segments sharing a column is not.
-    for (let i = 1; i < sorted.length; i++) expect(sorted[i].firstCol).toBeGreaterThan(sorted[i - 1].lastCol)
-  })
-
-  it('has no run of three identical consecutive row-deltas', () => {
-    // "Only stairs" is a run of identical height changes. Three in a row is the bar; the previous
-    // level had eight `-1`s.
-    expect(longestRepeat(DELTAS), JSON.stringify(DELTAS)).toBeLessThanOrEqual(2)
-  })
-
-  it('has a height-delta sequence that is not empty, so the check can actually fire', () => {
-    expect(DELTAS.length).toBeGreaterThanOrEqual(6)
-  })
-
-  it('splits the run at every beat after the opening, so the section sheet has sections', () => {
-    // Without these the results screen reports no per-beat durations for 1-2, and the section sheet
-    // the level ships on has nothing to attach to its rows. One boundary per beat, at the beat's own
-    // first column, strictly ascending and inside the level.
-    expect(LEVEL_1_2_SECTION_BOUNDS.length).toBe(LEVEL_1_2_SEGMENTS.length - 1)
-    const beatStarts = LEVEL_1_2_SEGMENTS.slice(1).map((segment) => segment.firstCol)
-    expect(LEVEL_1_2_SECTION_BOUNDS).toEqual(beatStarts.map((col) => col * 16))
-    for (let i = 1; i < LEVEL_1_2_SECTION_BOUNDS.length; i++) {
-      expect(LEVEL_1_2_SECTION_BOUNDS[i]).toBeGreaterThan(LEVEL_1_2_SECTION_BOUNDS[i - 1])
-    }
-    expect(LEVEL_1_2_SECTION_BOUNDS[LEVEL_1_2_SECTION_BOUNDS.length - 1]).toBeLessThan(LEVEL_1_2_COLS * 16)
-  })
-})
+import { createSim, stepSim } from '../game/sim.ts'
+import { switchPressed } from '../game/switches.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
+import { parseLevel } from '../physics/tilemap.ts'
+import { heightDeltas, longestRepeat } from '../toolkit/variety.ts'
+import { LEVEL_1_2_ROWS } from './level1-2.level.ts'
+import { level12RouteInputs } from './level1-2.route.ts'
 
 /**
- * The Steam-Turtle's teaching beat lives in 1-2's shell lane — the turtle at col 46 inside the
- * `shell-lane` segment (cols 37–68), ahead of three walkers. 1-1 no longer debuts the turtle
- * ([[Move the Echo Sky Run Steam-Turtle Debut From 1-1 to 1-2]]), so this file is the level-side
- * confirmation that the debut sits where the Mechanic Progression Plan puts it, with no 1-2 edit.
- *
- * The beat itself is the engine's own: a stomp turns the turtle into a resting shell and a kicked
- * shell is a projectile that kills the walkers it runs into. `src/game/enemies.test.ts` proves each
- * mechanic on a synthetic floor ("turns a Steam-Turtle into a resting shell without moving it",
- * "a kicked shell slides at 3 px/f", "a sliding shell kills a walker it runs into"); the test below
- * proves the same beat on 1-2's real enemy layout, at col 46, so the geometry and the mechanic cannot
- * drift apart.
+ * `gear`: he leaves an Echo in a gear. `echo-step`: he leaves one to stand on. `walkers`: he crosses a live
+ * enemy. `climb` / `drop`: he lands two rows higher / three rows lower.
  */
-describe("level 1-2's shell lane debuts the Steam-Turtle", () => {
-  const MAP = parseLevel(LEVEL_1_2_ROWS)
-  const lane = LEVEL_1_2_SEGMENTS.find((segment) => segment.label === 'shell-lane')
+type Idea = 'gear' | 'echo-step' | 'walkers' | 'climb' | 'drop'
 
-  it('places one Steam-Turtle at col 46 inside the shell-lane segment, ahead of walkers', () => {
-    if (!lane) throw new Error('level 1-2 has no shell-lane segment')
-    expect(lane).toEqual({ firstCol: 37, lastCol: 68, label: 'shell-lane' })
+interface Beat {
+  readonly idea: Idea
+  readonly frame: number
+}
 
-    const turtles = findTiles(MAP, STEAM_TURTLE).filter((cell) => Math.floor(cell.x / TILE) === 46)
-    expect(turtles).toHaveLength(1)
-    expect(46).toBeGreaterThanOrEqual(lane.firstCol)
-    expect(46).toBeLessThanOrEqual(lane.lastCol)
+/** Play the route on `rows`: its beats in order, the rows of the floors he stood on, and how it ended. */
+function playBeats(rows: readonly string[]): { beats: Beat[]; floors: number[]; frames: number; won: boolean } {
+  const sim = createSim(parseLevel(rows))
+  const beats: Beat[] = []
+  const floors: number[] = []
+  let from = 0
+  let start = 0
+  let echo: Idea | null = null
+  let walkers = false
+  let echoes = 0
+  for (const input of level12RouteInputs(rows)) {
+    const p = sim.player
+    const stood = p.grounded
+    const feet = (p.y + p.h) / TILE
+    if (stood && !p.onPlatform && floors.at(-1) !== feet) floors.push(feet)
+    stepSim(sim, input)
+    if (stood && !p.grounded) {
+      from = feet
+      start = sim.frames
+      echo = null
+      walkers = false
+    }
+    if (sim.field.echoes.length > echoes) {
+      const nobody = { x: -100, y: -100, w: PLAYER_W, h: p.h }
+      echo = sim.switches.switches.some((sw) => switchPressed(sw, nobody, sim.field.echoes)) ? 'gear' : 'echo-step'
+    }
+    echoes = sim.field.echoes.length
+    if (!p.grounded) walkers ||= sim.enemies.enemies.some((e) => !e.dead && e.x < p.x + PLAYER_W && e.x + e.w > p.x && e.y > p.y && e.y < p.y + 5 * TILE)
+    if (stood || !p.grounded) continue
+    const rise = from - (p.y + p.h) / TILE
+    const idea = echo ?? (walkers ? 'walkers' : rise >= 2 ? 'climb' : rise <= -3 ? 'drop' : null)
+    // The first landing is the spawn's own.
+    if (idea !== null && start > 0) beats.push({ idea, frame: start })
+  }
+  return { beats, floors, frames: sim.frames, won: sim.goalReached }
+}
 
-    // A kicked shell needs walkers to reach: the lane's three, all to the turtle's right.
-    const walkers = findTiles(MAP, GEAR_GOOMBA).filter((cell) => {
-      const col = Math.floor(cell.x / TILE)
-      return col > 46 && col >= lane.firstCol && col <= lane.lastCol
-    })
-    expect(walkers).toHaveLength(3)
+const LEVEL = playBeats(LEVEL_1_2_ROWS)
+
+describe('level 1-2 carries several distinct ideas', () => {
+  it('uses at least four, all five it was built from', () => {
+    expect(LEVEL.won).toBe(true)
+    expect([...new Set(LEVEL.beats.map((beat) => beat.idea))].sort()).toEqual(['climb', 'drop', 'echo-step', 'gear', 'walkers'])
+    expect(LEVEL.beats.filter((beat) => beat.idea === 'gear')).toHaveLength(3)
   })
 
-  it('stomps the col-46 turtle into a shell, and a kicked shell reaches the lane walkers', () => {
-    const sim = createSim(MAP)
-    const enemies = sim.enemies
-    const turtle = enemies.enemies.find((e) => e.kind === 'steam-turtle' && Math.floor(e.x / TILE) === 46)
-    if (!turtle) throw new Error('no Steam-Turtle spawned at col 46')
-    const walkers = enemies.enemies.filter((e) => {
-      const col = Math.floor(e.x / TILE)
-      return e.kind === 'gear-goomba' && col > 46 && col <= 68
-    })
-    expect(walkers.length).toBe(3)
+  it('plays its beats in this order: the street, two gates, the pen, the wheel pit, the race', () => {
+    // The set above is happy with one walker anywhere. This is not: it loses a beat with the street's goomba
+    // gone and with the pen's three enemies gone. It does not see the pen's two goombas, or its planks,
+    // which this route does not use; the enemies are pinned below.
+    expect(LEVEL.beats.map((beat) => beat.idea)).toEqual([
+      'walkers', 'drop', 'gear',
+      'drop', 'drop', 'drop', 'drop', 'climb', 'climb', 'gear',
+      'drop', 'walkers', 'drop', 'echo-step', 'climb', 'climb', 'climb', 'climb', 'gear',
+      'drop',
+    ])
+    const enemies = LEVEL_1_2_ROWS.flatMap((row, r) => [...row].flatMap((ch, c) => (ch === 'g' || ch === 't' ? [`${ch} ${c},${r}`] : [])))
+    expect(enemies).toEqual(['g 28,12', 'g 31,27', 'g 32,27', 't 41,27'])
+  })
 
-    // A stomp: a player box descending onto the turtle's top turns it into a resting shell.
-    const above = { x: turtle.x, y: turtle.y - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
-    stepEnemies(enemies, above, 1, MAP)
-    expect(turtle.mode).toBe('shell')
+  it('has at least two ideas besides the gear in its first third', () => {
+    const early = new Set(LEVEL.beats.filter((beat) => beat.frame <= LEVEL.frames / 3 && beat.idea !== 'gear').map((beat) => beat.idea))
+    expect([...early].length, JSON.stringify(LEVEL.beats)).toBeGreaterThanOrEqual(2)
+  })
 
-    // Kick it right (run key not held): the shell becomes a projectile.
-    const atShell = { x: turtle.x, y: turtle.y, w: PLAYER_W, h: PLAYER_H }
-    expect(touchShell(enemies, atShell, 1, false)).toBe(true)
-    expect(turtle.mode).toBe('sliding')
-    expect(turtle.vx).toBeGreaterThan(0)
-
-    // Step the real enemy field until the shell reaches a walker; at least one must die.
-    const far = { x: -1000, y: -1000, w: PLAYER_W, h: PLAYER_H }
-    let killed = 0
-    for (let frame = 0; frame < 400 && killed === 0; frame++) {
-      stepEnemies(enemies, far, 0, MAP)
-      killed = walkers.filter((walker) => walker.dead).length
+  it('puts two other ideas between any two gears', () => {
+    const ideas = LEVEL.beats.map((beat) => beat.idea)
+    const gears = ideas.flatMap((idea, i) => (idea === 'gear' ? [i] : []))
+    for (let i = 1; i < gears.length; i++) {
+      expect(new Set(ideas.slice(gears[i - 1]! + 1, gears[i])).size, `between gear ${i} and ${i + 1}`).toBeGreaterThanOrEqual(2)
     }
-    expect(killed).toBeGreaterThan(0)
+  })
+
+  it('is no staircase: never the same step up or down three times in a row', () => {
+    const deltas = heightDeltas(LEVEL.floors.map((row) => ({ firstCol: 0, lastCol: 0, row })))
+    expect(deltas.length).toBeGreaterThanOrEqual(6)
+    expect(longestRepeat(deltas), JSON.stringify(deltas)).toBeLessThanOrEqual(2)
+  })
+
+  it('loses one walkers beat with the street or the pen emptied (control)', () => {
+    for (const [name, gone] of [['street', (r: number) => r <= 20], ['pen', (r: number) => r > 20]] as const) {
+      const { beats, won } = playBeats(LEVEL_1_2_ROWS.map((row, r) => (gone(r) ? row.replace(/[gt]/g, '.') : row)))
+      expect(won, name).toBe(true)
+      expect(beats.filter((beat) => beat.idea === 'walkers'), name).toHaveLength(1)
+    }
+  })
+
+  it('loses the walkers beat with the walkers gone (control)', () => {
+    const { beats, won } = playBeats(LEVEL_1_2_ROWS.map((row) => row.replace(/[gt]/g, '.')))
+    expect(won).toBe(true)
+    expect(beats.some((beat) => beat.idea === 'walkers')).toBe(false)
   })
 })
