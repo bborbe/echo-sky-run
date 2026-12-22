@@ -167,6 +167,8 @@ describe('Rooftop Ruse', () => {
       readonly sprint?: boolean
       /** The Echo's life, cut short. */
       readonly life?: number
+      /** The frame of the jump the Echo is left at; at the top of the jump when absent. */
+      readonly echoAt?: number
     }
     interface Outcome {
       readonly end: 'out' | 'hit' | 'refused' | 'late'
@@ -174,12 +176,14 @@ describe('Rooftop Ruse', () => {
       readonly court: number
       /** The chevrons were lit when he set off for the hatch. */
       readonly lit: boolean
+      /** They were lit on the frame he jumped for the hatch. */
+      readonly litJump: boolean
     }
     const WAY = LEVEL_META.artKit.guardedWay!
 
     /** Walk into the cellar, turn round there, run back, climb out through the hatch and on to the balcony. */
     function escape(o: Try): Outcome {
-      const { at, lure, wait = 0, up = 50, careful = false, h = SMALL_H, sprint = false, life } = o
+      const { at, lure, wait = 0, up = 50, careful = false, h = SMALL_H, sprint = false, life, echoAt } = o
       const sim = standing(46.4, PASSAGE_ROW, h)
       if (sprint) sim.player.meter = METER_MAX
       let stage: 'in' | 'echo' | 'wait' | 'back' | 'court' = 'in'
@@ -187,6 +191,7 @@ describe('Rooftop Ruse', () => {
       let since = 0
       let court = 0
       let lit = false
+      let litJump = false
       let held = false
       let fromStep = false
       for (let f = 0; f < 900; f++) {
@@ -213,13 +218,13 @@ describe('Rooftop Ruse', () => {
           } else if ((input.right && p.grounded && p.vx === 0 && t > 20) || (!p.grounded && held)) hop()
         } else if (stage === 'echo') {
           if (since > 0) {
-            if (sim.field.echoes.length === 0) return { end: 'refused', court, lit }
+            if (sim.field.echoes.length === 0) return { end: 'refused', court, lit, litJump }
             stage = 'wait'
             t = 0
           } else {
             input.jump = true
             input.jumpPressed = t === 1
-            if (t > 4 && (p.hitCeiling || p.vy >= -0.4)) {
+            if (echoAt === undefined ? t > 4 && (p.hitCeiling || p.vy >= -0.4) : t === echoAt) {
               input.echoPressed = true
               since = f
             }
@@ -241,11 +246,14 @@ describe('Rooftop Ruse', () => {
             input.left = true
             if (col(sim) < CELLAR.fromCol + 1 && feet(sim) > PASSAGE_ROW) hop()
           }
-          if (input.jumpPressed) fromStep = onStep
+          if (input.jumpPressed) {
+            fromStep = onStep
+            if (onStep) litJump = wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes)
+          }
           if (col(sim) < CELLAR.fromCol + 1.5 && col(sim) > CELLAR.fromCol) lit ||= wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes)
         }
         if (stage === 'court') {
-          if (p.grounded && feet(sim) === AWNINGS[0].row) return { end: 'out', court, lit }
+          if (p.grounded && feet(sim) === AWNINGS[0].row) return { end: 'out', court, lit, litJump }
           if (p.grounded) {
             input.right = true
             if (col(sim) >= PORCH.toCol + 1.6) hop()
@@ -257,9 +265,9 @@ describe('Rooftop Ruse', () => {
         held = input.jump
         stepSim(sim, input)
         if (input.echoPressed && life !== undefined && sim.field.echoes.length > 0) sim.field.echoes[0].life = life
-        if (sim.deaths > 0 || sim.invuln > 0) return { end: 'hit', court, lit }
+        if (sim.deaths > 0 || sim.invuln > 0) return { end: 'hit', court, lit, litJump }
       }
-      return { end: 'late', court, lit }
+      return { end: 'late', court, lit, litJump }
     }
 
     const UPS = [49.5, 49.8, 50.1, 50.4]
@@ -272,7 +280,7 @@ describe('Rooftop Ruse', () => {
     const SIZES = [['small', SMALL_H], ['Super', SUPER_H]] as const
 
     for (const [who, h] of SIZES) {
-      it(`works all over the painted bay, with up to two seconds to think (${who})`, () => {
+      it(`works from every spot of the painted bay for an Echo left at the top of the jump, with up to two seconds to think (${who})`, () => {
         const faults: string[] = []
         let tries = 0
         for (const at of SPOTS) {
@@ -300,6 +308,32 @@ describe('Rooftop Ruse', () => {
         }
         expect(faults).toEqual([])
       })
+    }
+
+    // An Echo left low, late or near the hatch may not hold the bot. That is what the chevrons are for: they
+    // stay dark, and a climb is safe if they are lit as he jumps. Lit earlier, on his way back, is no promise.
+    for (const [who, h] of SIZES) {
+      for (const [pace, style] of [['at a run', {}], ['lined up first', { careful: true }], ['at a sprint', { sprint: true }]] as const) {
+        it(`lets no climb begun under lit chevrons fail, at whatever frame of the jump the Echo was left (${who}, ${pace})`, () => {
+          const faults: string[] = []
+          let lit = 0
+          let darkAndHit = 0
+          for (const at of range(BAY.from, BAY.to, 0.25)) {
+            for (let echoAt = 3; echoAt <= 34; echoAt++) {
+              for (const wait of [0, 80, 160]) {
+                const { end, litJump } = escape({ at, lure: true, wait, h, echoAt, ...style })
+                if (litJump) lit++
+                if (litJump && end !== 'out') faults.push(`Echo at ${at} on frame ${echoAt}, wait ${wait}: ${end}`)
+                if (!litJump && end === 'hit') darkAndHit++
+              }
+            }
+          }
+          expect(faults).toEqual([])
+          // Both kinds came up: climbs under lit chevrons, and Echoes that failed under dark ones.
+          expect(lit).toBeGreaterThan(150)
+          expect(darkAndHit).toBeGreaterThan(50)
+        })
+      }
     }
 
     it('shows him red chevrons only when the way is free: whenever they are lit he gets through', () => {
