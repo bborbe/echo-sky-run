@@ -10,6 +10,7 @@
  */
 
 import type { AutopilotRun, Takeoff } from '../toolkit/autopilot.ts'
+import type { ProfileRules } from '../toolkit/level.ts'
 import { TOOLKIT_VIEWPORT } from '../toolkit/autopilot.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
@@ -212,6 +213,8 @@ export function createRouteDriver(route: readonly RouteWaypoint[]): RouteDriver 
 
 export interface ScriptedRunOptions {
   readonly rows: readonly string[]
+  /** The level's own sim rules, so the route is driven under the rules the game plays it with. */
+  readonly rules: ProfileRules
   readonly maxFrames?: number
   readonly viewport?: { readonly width: number; readonly height: number }
   readonly record?: SimInput[]
@@ -222,7 +225,7 @@ export interface ScriptedRunOptions {
 /** Play a scripted route through the real `stepSim`, recording take-offs for the toolkit. */
 export function runScriptedRoute(route: readonly RouteWaypoint[], options: ScriptedRunOptions): AutopilotRun {
   const map = parseLevel(options.rows)
-  const sim = createSim(map)
+  const sim = createSim(map, undefined, options.rules)
   const viewport = options.viewport ?? TOOLKIT_VIEWPORT
   const maxFrames = options.maxFrames ?? 4000
   const camera = new Camera()
@@ -285,8 +288,8 @@ export function runScriptedRoute(route: readonly RouteWaypoint[], options: Scrip
 }
 
 /** A route's per-frame input stream on `rows`, recorded through the real step. */
-export function scriptedRouteInputs(route: readonly RouteWaypoint[], rows: readonly string[], sprint = false): SimInput[] {
+export function scriptedRouteInputs(route: readonly RouteWaypoint[], rows: readonly string[], rules: ProfileRules, sprint = false): SimInput[] {
   const inputs: SimInput[] = []
-  runScriptedRoute(route, { rows, record: inputs, sprint })
+  runScriptedRoute(route, { rows, rules, record: inputs, sprint })
   return inputs
 }

@@ -11,7 +11,8 @@
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
-import { LEVEL_1_3_NICHE, LEVEL_ROWS } from './level1-3.level.ts'
+import { LEVEL_1_3_NICHE, LEVEL_META, LEVEL_ROWS } from './level1-3.level.ts'
+import { profileRules } from './level-rules.ts'
 
 const NICHE = LEVEL_1_3_NICHE
 /** The run-out floor: the niche's ledge is documented as seven tiles above it. */
@@ -23,7 +24,7 @@ const START_COL = NICHE.firstCol - 8
 
 /** A player standing on the run-out floor, ready to run right and jump. */
 function runOutStart() {
-  const sim = createSim(parseLevel(LEVEL_ROWS))
+  const sim = createSim(parseLevel(LEVEL_ROWS), undefined, profileRules(LEVEL_META))
   const p = sim.player
   p.h = 14
   p.x = START_COL * TILE + 2

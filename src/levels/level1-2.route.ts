@@ -12,7 +12,8 @@ import type { SimInput } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
-import { CELLAR_ROW, LEVEL_1_2_ROWS, LEVEL_1_2_SECTION_BOUNDS, SWITCH } from './level1-2.level.ts'
+import { CELLAR_ROW, LEVEL_1_2_ROWS, LEVEL_1_2_SECTION_BOUNDS, LEVEL_META, SWITCH } from './level1-2.level.ts'
+import { profileRules } from './level-rules.ts'
 import {
   createRouteDriver,
   runScriptedRoute,
@@ -61,6 +62,7 @@ export const LEVEL_1_2_PROFILE: LevelToolkitProfile = {
   rows: LEVEL_1_2_ROWS,
   echoAtX: null,
   sectionBounds: LEVEL_1_2_SECTION_BOUNDS,
+  rules: profileRules(LEVEL_META),
 }
 
 /** A stateful driver for one route run: the preview, `?autopilot=1` and the tests all use this. */
@@ -70,12 +72,12 @@ export function createLevel12RouteDriver(): RouteDriver {
 
 /** Play 1-2 along the scripted route through the real `stepSim`, recording take-offs for the toolkit. */
 export function runLevel12Route(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
-  return runScriptedRoute(LEVEL_1_2_ROUTE, { rows: LEVEL_1_2_ROWS, ...options })
+  return runScriptedRoute(LEVEL_1_2_ROUTE, { rows: LEVEL_1_2_ROWS, rules: LEVEL_1_2_PROFILE.rules, ...options })
 }
 
 /** The route's per-frame input stream, recorded through the real step, for replays and the browser. */
 export function level12RouteInputs(rows: readonly string[] = LEVEL_1_2_ROWS): SimInput[] {
-  return scriptedRouteInputs(LEVEL_1_2_ROUTE, rows)
+  return scriptedRouteInputs(LEVEL_1_2_ROUTE, rows, LEVEL_1_2_PROFILE.rules)
 }
 
 /**
@@ -109,10 +111,10 @@ export const LEVEL_1_2_FAST_FRAMES = 973
 
 /** Play 1-2's fast route on the populated level. */
 export function runLevel12FastRoute(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
-  return runScriptedRoute(LEVEL_1_2_FAST_ROUTE, { rows: LEVEL_1_2_ROWS, sprint: true, ...options })
+  return runScriptedRoute(LEVEL_1_2_FAST_ROUTE, { rows: LEVEL_1_2_ROWS, rules: LEVEL_1_2_PROFILE.rules, sprint: true, ...options })
 }
 
 /** The fast route's per-frame input stream, for the tests and the browser check. */
 export function level12FastRouteInputs(): SimInput[] {
-  return scriptedRouteInputs(LEVEL_1_2_FAST_ROUTE, LEVEL_1_2_ROWS, true)
+  return scriptedRouteInputs(LEVEL_1_2_FAST_ROUTE, LEVEL_1_2_ROWS, LEVEL_1_2_PROFILE.rules, true)
 }

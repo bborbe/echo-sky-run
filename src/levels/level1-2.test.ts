@@ -10,7 +10,7 @@ import { GATE_CREEP_PX, gateHangs, sluiceGates, type SluiceGate } from '../rende
 import { proveDoorSealed } from '../toolkit/door-seal.ts'
 import { decodeInputs } from './replay-format.ts'
 import { CELLAR_ROW, GATE, GRANARY_ROW, LEVEL_META, LEVEL_ROWS, LOFT_ROW, PEN, RACE_ROW, STREET_ROW, SWITCH } from './level1-2.level.ts'
-import { LEVEL_1_2_ROUTE, level12RouteInputs } from './level1-2.route.ts'
+import { LEVEL_1_2_PROFILE, LEVEL_1_2_ROUTE, level12RouteInputs } from './level1-2.route.ts'
 import { LEVEL_1_2_CASUAL_FRAMES } from './level1-2.times.ts'
 import { createRouteDriver } from './scripted-route.ts'
 
@@ -116,12 +116,12 @@ describe('The Millrace', () => {
 
     it('shuts the flag in behind the big sluice, and the way there behind the cellar gate', () => {
       // The solver's own proof, from the geometry: no search, no cap, so it holds for every way of moving.
-      expect(proveDoorSealed(MAP, { kind: 'goal' })?.reason).toContain('no Echo-free input reaches it')
+      expect(proveDoorSealed(MAP, { kind: 'goal' }, LEVEL_1_2_PROFILE.rules)?.reason).toContain('no Echo-free input reaches it')
       const longCellar = { kind: 'rect', x: 26 * TILE, y: 20 * TILE, w: TILE, h: TILE } as const
-      expect(proveDoorSealed(MAP, longCellar)?.reason).toContain('no Echo-free input reaches it')
+      expect(proveDoorSealed(MAP, longCellar, LEVEL_1_2_PROFILE.rules)?.reason).toContain('no Echo-free input reaches it')
       // It says nothing about the first gate, which a sprint gets round through the attic (the spec lists it).
       const shaft = { kind: 'rect', x: 3 * TILE, y: 26 * TILE, w: TILE, h: TILE } as const
-      expect(proveDoorSealed(MAP, shaft)).toBeNull()
+      expect(proveDoorSealed(MAP, shaft, LEVEL_1_2_PROFILE.rules)).toBeNull()
     })
   })
 

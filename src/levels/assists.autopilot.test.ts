@@ -20,8 +20,8 @@ const ALL_ASSISTS: Assists = { invincible: true, longEcho: true, recharge: true,
 
 /** Levels the rightward autopilot can play. The shipped 1-1 and 1-2 turn round; their own routes play them below. */
 const LEVELS: readonly LevelToolkitProfile[] = [
-  { id: 'test-old-1-1', rows: OLD_LEVEL_1_1_ROWS, echoAtX: OLD_LEVEL_1_1_ECHO_AT_X },
-  { id: 'test-old-1-2', rows: OLD_LEVEL_1_2_ROWS, echoAtX: null },
+  { id: 'test-old-1-1', rows: OLD_LEVEL_1_1_ROWS, echoAtX: OLD_LEVEL_1_1_ECHO_AT_X, rules: {} },
+  { id: 'test-old-1-2', rows: OLD_LEVEL_1_2_ROWS, echoAtX: null, rules: {} },
   LEVEL_1_3_PROFILE,
 ]
 

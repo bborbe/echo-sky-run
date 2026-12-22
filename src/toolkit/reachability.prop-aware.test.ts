@@ -27,7 +27,7 @@ import { PROP_PHASE_F, solve, stateKey } from './reachability.ts'
 const PROP_FREE = ['########', '#......#', '#S....F#', '########'] as const
 
 function goalResult(rows: readonly string[], frameBlind?: boolean) {
-  return solve({ rows, target: { kind: 'goal' }, echo: false, strip: true, frameBlind })
+  return solve({ rows, target: { kind: 'goal' }, echo: false, strip: true, frameBlind, rules: {} })
 }
 
 describe('solve() on a level that places a prop', () => {
