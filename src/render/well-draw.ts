@@ -36,9 +36,21 @@ export function drawWellGold(ctx: CanvasRenderingContext2D, well: GlowWell, hole
   ctx.globalAlpha = 1
 }
 
+/** A glow seed's placeholder until it has a picture of its own: a plain square, 10 px, centred on `cx, cy`. */
+function drawSeed(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, cy: number): void {
+  ctx.fillStyle = palette.outline
+  ctx.fillRect(cx - 6, cy - 6, 12, 12)
+  ctx.fillStyle = palette.white
+  ctx.fillRect(cx - 5, cy - 5, 10, 10)
+}
+
 /** The coin itself: a big cut gem of gold that turns, with rays round it. It covers the small one. */
 export function drawTreasure(ctx: CanvasRenderingContext2D, well: GlowWell, palette: Palette, frames: number): void {
   if (well.coin.collected) return
+  if (well.seed) {
+    drawSeed(ctx, palette, well.coin.x + TILE / 2, well.coin.y + TILE / 2)
+    return
+  }
   const cx = well.coin.x + TILE / 2
   const cy = well.coin.y + TILE / 2 - 2 + Math.round(Math.sin(frames / 18) * 1.5)
   ctx.fillStyle = GOLD_LIT
@@ -67,6 +79,12 @@ export function drawCoinFlight(ctx: CanvasRenderingContext2D, well: GlowWell, pa
   const cx = well.coin.x + TILE / 2
   const cy = well.coin.y + TILE / 2
   const { gate } = well
+  if (well.seed) {
+    // The placeholder flies straight to the lock, so the gate that opens is seen to be its doing.
+    const s = age / COIN_FLIES_F
+    drawSeed(ctx, palette, Math.round(cx + (gate.x + gate.w / 2 - cx) * s), Math.round(cy + (gate.y + gate.h / 2 - cy) * s))
+    return
+  }
   ctx.fillStyle = GOLD_LIT
   for (let i = 0; i < 14 && age < 18; i++) {
     const a = (i * Math.PI) / 7
