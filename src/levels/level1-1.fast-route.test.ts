@@ -21,7 +21,7 @@ import {
   LEVEL_1_1_CASUAL_FRAMES,
   LEVEL_1_1_MEDAL_TIMES,
 } from './level1-1.times.ts'
-import { LEVEL_1_1_FAST_FRAMES, level11FastRouteInputs, runLevel11FastRoute, runLevel11Route } from './level1-1.route.ts'
+import { LEVEL_1_1_FAST_FRAMES, level11FastRouteInputs, level11RouteInputs, runLevel11FastRoute, runLevel11Route } from './level1-1.route.ts'
 
 const MAP = parseLevel(LEVEL_1_1_ROWS)
 const VIEW_W = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
@@ -64,7 +64,8 @@ describe('level 1-1 fast route', () => {
     // 40 % faster is 0.60 of the casual time; 50 % faster is 0.50. Both edges inclusive.
     expect(ratio).toBeGreaterThanOrEqual(0.5)
     expect(ratio).toBeLessThanOrEqual(0.6)
-    // The medal base is another run: were the two ever one again, the medal check below could not fail.
+    // The medal base is another run: were the two ever one again, the medal check below would hold by itself
+    // for every author time no faster than its own base.
     expect(run.frames).toBeLessThan(0.75 * runLevel11Route().frames)
   })
 
@@ -73,22 +74,21 @@ describe('level 1-1 fast route', () => {
     expect(run.frames).toBeLessThanOrEqual(LEVEL_1_1_MEDAL_TIMES.author)
   })
 
-  it('holds the collision invariants on every frame', () => {
-    const sim = createSim(MAP)
-    const bad: string[] = []
-    let frames = 0
-
-    for (const input of level11FastRouteInputs()) {
-      stepSim(sim, input)
-      const box = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }
-      if (!inWorld(MAP, box) || overlapsSolid(MAP, box)) bad.push(`frame ${frames} at ${box.x},${box.y}`)
-      frames += 1
+  it('holds the collision invariants on every frame, on the walking route too', () => {
+    for (const [name, inputs, length] of [
+      ['walking', level11RouteInputs(), LEVEL_1_1_AUTOPILOT_FRAMES],
+      ['fast', level11FastRouteInputs(), LEVEL_1_1_FAST_FRAMES],
+    ] as const) {
+      const sim = createSim(MAP)
+      const bad: string[] = []
+      for (const input of inputs) {
+        stepSim(sim, input)
+        const box = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }
+        if (!inWorld(MAP, box) || overlapsSolid(MAP, box)) bad.push(`frame ${sim.frames} at ${box.x},${box.y}`)
+      }
+      expect(bad, name).toEqual([])
+      expect({ won: sim.goalReached, deaths: sim.deaths, frames: sim.frames }, name).toEqual({ won: true, deaths: 0, frames: length })
     }
-
-    expect(bad).toEqual([])
-    expect(sim.goalReached).toBe(true)
-    expect(sim.deaths).toBe(0)
-    expect(frames).toBe(LEVEL_1_1_FAST_FRAMES)
   })
 
   it('adds no blind landing', () => {

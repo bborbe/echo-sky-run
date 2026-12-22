@@ -63,9 +63,9 @@ describe('challenge verification', () => {
     expect(verifyChallenge(tampered, MAP, '1-1').ok).toBe(false)
   })
 
-  it('rejects a tampered input whose replay no longer matches the claimed time', () => {
+  it('rejects a tampered input whose replay no longer reaches the goal', () => {
     // Frame 680 is one frame of held left behind the mill; letting go of it changes the run so
-    // the replay disagrees with the claim. A time-neutral edit would replay to a run that genuinely
+    // much that the replay never reaches the goal. (The test above covers a wrong time.) A time-neutral edit would replay to a run that genuinely
     // achieves the claimed time and is not what this criterion rejects.
     const inputs = decodeInputs(RUN.inputs)
     expect(inputs[680]).toMatchObject({ left: true, jump: false })
@@ -74,7 +74,7 @@ describe('challenge verification', () => {
 
     // Prove the edit is a real one before asserting the rejection: the replay must move.
     expect(decodeInputs(tampered.inputs)).toHaveLength(LEVEL_1_1_REPLAY.frames)
-    expect(verifyChallenge(tampered, MAP, '1-1').ok).toBe(false)
+    expect(verifyChallenge(tampered, MAP, '1-1')).toMatchObject({ ok: false, reason: expect.stringContaining('goal') })
   })
 
   it('rejects a link for another level rather than racing the wrong one', () => {

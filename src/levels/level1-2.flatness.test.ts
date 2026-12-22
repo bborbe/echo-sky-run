@@ -36,6 +36,12 @@ describe('level 1-2 varies within itself', () => {
     expect(tooLong(levelled)).toEqual([`row ${CELLAR_ROW}, cols 20-55`])
   })
 
+  it('counts planks as floor, also where they carry on a solid one', () => {
+    const run = (row: string): unknown => storeyRuns(parseLevel(['......', row]))
+    expect(run('.====.')).toEqual([{ firstCol: 1, lastCol: 4, cols: 4, row: 1 }])
+    expect(run('##==..')).toEqual([{ firstCol: 0, lastCol: 3, cols: 4, row: 1 }])
+  })
+
   it('asks something else at each of its three gates: no two alike in the drop, the way or the width', () => {
     // From the floor a gear is jumped at from: how far down to its gate, how far along, how wide the gate is.
     const floors = { granary: GRANARY_ROW, cellar: CELLAR_ROW - 4, race: LOFT_ROW }

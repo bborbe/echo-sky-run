@@ -8,7 +8,13 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- test: the checks the rebuilt 1-1 and 1-2 had loosened hold again on the shipped levels: a sprinted fast route 40 to 50 % under the casual run, clears with every assist on, the flag that makes Pip Super, pinned section ends and goal flags, a time in every section, sky, flicker and Echo timer pixels, one tampered frame of held input, and 1-2's flat floors and ideas. `make rate` now knows 1-1's sprinted fast route, so its score goes from 67 to 75; the level is unchanged.
+
 ## v0.24.0
+
+- feat: Prism Hollow, World 3's look and music, opted into per level with `artKit` and `music` in `LEVEL_META`. The art kit brings fractured basalt with a bright walkable edge, a dark painted cavern (cathedral-sized geodes, an underground waterfall with moving water, a suspended crystal bridge over still water) and glowing decoration (glowcaps, crystal clusters, hanging chains and lamps). The music, `world-3`, is a hummable tune on slow glass bells over a warm pulse, 16 bars at 75 bpm (51.2 s) without a seam. The room `?level=test-prism-hollow` shows both on three screens, with World 3's enemies. Every other level looks and sounds as before.
 
 - feat: level 1-2 is now The Millrace: one turn through a mill village around a big sluice, ending in a race under it while an Echo holds its switch. Its best time, section bests and medal start fresh. In a kit level an Echo door is now drawn as a sluice gate that runs up behind its lintel, with neighbouring doors joined into one leaf that creeps down in its Echo's last second, and its switch as a gear on a chain that lights up while it is held. A big sluice stands raised over the street and lights the way through; its three doors open and shut as one, so it never shuts Pip in. The kit also gains running water (flumes, falls, wheels), a mill a level can place as its landmark, cottages, house interiors, chalk undercrofts, cogs and small village props. Levels without the kit are unchanged.
 
@@ -18,19 +24,17 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the tools play the level 1-2 that ships, on its own scripted route: `make rate`, `make record`, `make level-check`, the level map, the tile preview and `?autopilot=1`. The imperfect player refuses 1-2, which it cannot clear. Section splits count a crossing from the left only, so a level that starts right of a bound has no empty section.
 
-## v0.23.4
-
 - feat: world 4's unfinished levels (4-1, 4-S and 4-B) are catalogued but `unlisted`, so the tile view does not offer them while they are still being tested; `?level=<id>` still opens each one.
 
 - feat: world 4's set piece and boss. `4-S` "The Stormworks" is the set piece room — a wind gap crossed by a wind-carried jump, a flooded shaft floated up, a belt carrying an Echo over a pit and a saw row crossed in its retracted half — with a scripted autopilot that clears it and per-force negative controls (wind off, water off, conveyor off each fail; walking into the blade row is hit). `4-B` "The Stormwright's Rig" is the boss arena: three phases, six hits, four attacks — `gale-sweep` (wind, 24 f), `sluice-surge` (water, 30 f), `belt-drag` (conveyor, 36 f), `saw-row` (saw-blade, 18 f) — every telegraph at or above `STORMWRIGHT_TELEGRAPH_MIN_F = 18`, mirrored in `spec/world-4-boss.md` and asserted against the engine, and a scripted autopilot clears the fight with `damageTaken: 0`. `LevelMeta` gains `setPiece` and `bossId`; `simRulesFor` attaches the Stormwright field on `bossId: 'stormwright'`; the four world 4 force tiles are drawn by placeholder painters in `src/render/world.ts`; the `stormwright-hull` art entry is registered in `src/render/art/catalogue.ts`; `tile-grid.test.ts` and `sim-rules.test.ts` derive their expectations from the catalogue; `scripts/e2e.mjs` boots the 4-B boss fight and lists `4-B` and `4-S` in the tile view.
+
+## v0.23.4
 
 - chore: the browser job in CI installs Chromium without system packages. The runner already has every library it needs; the extra fonts came from a mirror that took seven minutes twice, which ran the job into its 15-minute limit.
 
 - fix: 2-B, the Ferrier's arena, no longer draws World 1's Clockwork Baron. `bossViewOf` (`src/render/boss-view.ts`) gives the single-box `BossView` only to a boss without its own `sprites` list, so the Ferrier draws through its own sprites alone while the Baron is unchanged.
 
 - test: five long sweeps of 1-1 and the pistons are split per size or drop height, or report their faults in one `expect` at the end, so no single test comes near the 5 s limit on a busy machine. Every case, step and limit is the same.
-
-- test: the checks the rebuilt 1-1 and 1-2 had loosened hold again on the shipped levels: a sprinted fast route 40 to 50 % under the casual run, clears with every assist on, the flag that makes Pip Super, pinned section ends and goal flags, a time in every section, sky, flicker and Echo timer pixels, one tampered frame of held input, and 1-2's flat floors and ideas.
 
 ## v0.23.3
 

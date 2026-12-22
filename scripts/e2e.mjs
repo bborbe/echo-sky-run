@@ -2133,7 +2133,8 @@ try {
   check(standing.changed === 0, 'no flicker while standing: the ground band holds over 10 frames', JSON.stringify(standing))
 
   // Flicker, running: frame to frame, the ground band only shifts by the camera's own move. On the old flat
-  // 1-1, and then on the shipped levels, each from a spot where Pip can hold right for the whole window.
+  // 1-1, and then on the shipped levels, each from a spot where the camera moves for nearly
+  // the whole window while Pip holds right.
   const flickerRunning = async (query, floorRow, height, toCol = Infinity) => {
     await page.goto(`${URL}${query}`, { waitUntil: 'load' })
     await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })

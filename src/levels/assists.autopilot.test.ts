@@ -49,7 +49,7 @@ function playRoute(level: (typeof TURNING)[number], assists: Assists) {
 
 describe('assists never block completion', () => {
   for (const level of TURNING) {
-    it(`clears the shipped level ${level.id} with every assist on, and the assists are at work`, () => {
+    it(`clears the shipped level ${level.id} with every assist on, and the long Echo${level.id === '1-1' ? ' and the shield are' : ' is'} at work`, () => {
       const helped = playRoute(level, ALL_ASSISTS)
       expect(helped).toMatchObject({ won: true, deaths: 0, hits: 0 })
       expect(helped.echoLife).toBeGreaterThan(ECHO_LIFE_F)

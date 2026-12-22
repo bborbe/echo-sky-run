@@ -84,7 +84,8 @@ describe('level 1-2 fast route', () => {
     // 40 % faster is 0.60 of the casual time; 50 % faster is 0.50. Both edges inclusive.
     expect(ratio).toBeGreaterThanOrEqual(0.5)
     expect(ratio).toBeLessThanOrEqual(0.6)
-    // The medal base is another run: were the two ever one again, the medal check below could not fail.
+    // The medal base is another run: were the two ever one again, the medal check below would hold by itself
+    // for every author time no faster than its own base.
     expect(run.frames).toBeLessThan(0.75 * runLevel12Route().frames)
   })
 
