@@ -12,7 +12,7 @@ import { logicalViewWidth } from '../../render/camera.ts'
 import { TILE, WALK_MAX } from '../../physics/constants.ts'
 
 /** Level 1-4 Piston Works against the level toolkit, the same checks its siblings run. */
-const PROFILE: LevelToolkitProfile = { id: '1-4', rows: OLD_LEVEL_1_4_ROWS, echoAtX: null }
+const PROFILE: LevelToolkitProfile = { id: '1-4', rows: OLD_LEVEL_1_4_ROWS, echoAtX: null, rules: {} }
 const VIEW_W = logicalViewWidth(960, 540)
 const VIEW_H = 224
 const LEVEL_BOTTOM = OLD_LEVEL_1_4_ROWS.length * TILE
@@ -41,7 +41,7 @@ describe('the old level 1-4 passes the level toolkit', () => {
   })
 
   it('fuzz finds no soft-locks, overlaps or throws', () => {
-    expect(fuzzLevel(OLD_LEVEL_1_4_ROWS)).toEqual([])
+    expect(fuzzLevel(OLD_LEVEL_1_4_ROWS, { rulesFor: () => ({}) })).toEqual([])
   })
 
   it('has checkpoint gaps under 45 s and a fast respawn', () => {

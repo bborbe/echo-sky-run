@@ -359,25 +359,44 @@ describe('Mirror-Slime leap', () => {
     })
   })
 
-  it('is deterministic: the same inputs give the same slime state every frame', () => {
-    const run = (): number[] => {
+  it('is deterministic: the same inputs give the same slime state every frame, and it really leaps', () => {
+    const run = (): { trace: number[]; seen: string; landedX: number; landedY: number; departureCentre: number } => {
       const sim = createSim(FLOOR, undefined, { warp: true })
-      sim.enemies.enemies.push(createEnemy('mirror-slime', 192, 160))
+      // The slime rests at x 224 (centre 232), clear of where Pip stands and lands.
+      sim.enemies.enemies.push(createEnemy('mirror-slime', 224, 160))
       const slime = sim.enemies.enemies[0]
       const trace: number[] = []
-      // Place the Echo at about x 90, then walk right to about x 150 (within the slime's range) and
-      // warp back to it: the slime leaps to about x 150 while Pip lands at about x 90.
+      const seen = new Set<string>()
+      // Place an Echo mid-air at about x 90, step off it to the right (landing at about x 165, inside
+      // the slime's range without touching it), and warp back to it: the slime leaps to the spot
+      // Pip warps away from while Pip lands at the Echo.
       for (let i = 0; i < 34; i++) stepSim(sim, { ...IDLE, right: true })
       jumpAndPlaceEcho(sim)
-      for (let i = 0; i < 26; i++) stepSim(sim, { ...IDLE, right: true })
-      holdEchoKey(sim)
+      expect(sim.deaths).toBe(0)
+      // Hold the key: the warp fires on the 12th held frame, from where Pip stands on that frame.
+      for (let i = 1; i <= 11; i++) stepSim(sim, { ...IDLE, echoHeldF: i })
+      const departureCentre = sim.player.x + PLAYER_W / 2
+      const range = Math.hypot(departureCentre - (slime.x + slime.w / 2), 11 * TILE - 8 - (slime.y + slime.h / 2))
+      expect(range).toBeLessThanOrEqual(MIRROR_SLIME_RANGE)
+      stepSim(sim, { ...IDLE, echoHeldF: 12 })
+      expect(sim.warpRefused).toBe(false)
+      expect(sim.field.echoes).toHaveLength(0)
+      seen.add(slime.slimeState)
       for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F + MIRROR_SLIME_LEAP_F + 10; i++) {
         stepSim(sim, IDLE)
+        seen.add(slime.slimeState)
         trace.push(slime.x, slime.y, slime.slimeState.length, slime.slimeTimer)
       }
-      return trace
+      return { trace, seen: [...seen].sort().join(','), landedX: slime.x, landedY: slime.y, departureCentre }
     }
-    expect(run()).toEqual(run())
+    const first = run()
+    const second = run()
+    expect(first.trace).toEqual(second.trace)
+    // The slime really reacted: it announced, leapt, and now rests at the spot Pip warped away from.
+    expect(first.seen).toBe('announce,leap,rest')
+    expect(first.landedX).toBe(first.departureCentre - MIRROR_SLIME_W / 2)
+    expect(first.landedY).toBe(11 * TILE - MIRROR_SLIME_H)
+    expect(first.landedX).not.toBe(224)
   })
 })
 
@@ -787,31 +806,47 @@ describe('Mirror-Slime through the simulation', () => {
 })
 
 describe('switch and gate with a Mirror-Slime', () => {
-  it('a resting slime on a switch holds the door open; a leaping or squashed one does not', () => {
+  it('a slime sitting on a switch holds the door open; mid-leap or squashed it does not', () => {
+    // Floor row 11; the slime starts on a switch at (64, 160), driven through the real enemy step.
     const field = createSwitchField()
-    field.switches.push(createSwitch(64, 32))
+    field.switches.push(createSwitch(64, 160))
     field.doors.push(createDoor(200, 0))
-    const slime = createEnemy('mirror-slime', 64, 32)
-    const enemies = [slime]
+    const slime = createEnemy('mirror-slime', 64, 160)
+    const enemies = fieldWith(slime)
 
-    stepSwitches(field, FAR, [], enemies)
+    // Resting on the switch: pressed.
+    stepSwitches(field, FAR, [], enemies.enemies)
     expect(field.doors[0].open).toBe(true)
 
-    slime.slimeState = 'announce'
-    stepSwitches(field, FAR, [], enemies)
+    // A warp from a spot in range: the slime announces, still sitting on the switch, so still pressed.
+    stepEnemies(enemies, FAR, 0, FLOOR, [], onFloor(100))
+    expect(slime.slimeState).toBe('announce')
+    stepSwitches(field, FAR, [], enemies.enemies)
     expect(field.doors[0].open).toBe(true)
 
-    slime.slimeState = 'leap'
-    stepSwitches(field, FAR, [], enemies)
+    // Mid-leap its box still overlaps the switch for the first frames, yet it presses nothing.
+    for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F; i++) stepEnemies(enemies, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('leap')
+    for (let i = 0; i < 5; i++) stepEnemies(enemies, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('leap')
+    expect(slime.x).toBeLessThan(80) // the box (x..x+16) still overlaps the switch at 64..80
+    stepSwitches(field, FAR, [], enemies.enemies)
     expect(field.doors[0].open).toBe(false)
 
-    slime.slimeState = 'squashed'
-    stepSwitches(field, FAR, [], enemies)
+    // Landed off the switch: still not pressed.
+    for (let i = 0; i < MIRROR_SLIME_LEAP_F; i++) stepEnemies(enemies, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('rest')
+    stepSwitches(field, FAR, [], enemies.enemies)
     expect(field.doors[0].open).toBe(false)
 
-    slime.slimeState = 'rest'
-    stepSwitches(field, FAR, [], enemies)
-    expect(field.doors[0].open).toBe(true)
+    // Squashed on the switch by a real stomp: a flat slime presses nothing either.
+    const flat = createEnemy('mirror-slime', 64, 160)
+    const flatField = fieldWith(flat)
+    const stomper = { x: 64, y: 160 - PLAYER_H + 2, w: PLAYER_W, h: PLAYER_H }
+    expect(stepEnemies(flatField, stomper, 2, FLOOR, []).stomped).toHaveLength(1)
+    expect(flat.slimeState).toBe('squashed')
+    stepSwitches(field, FAR, [], flatField.enemies)
+    expect(field.doors[0].open).toBe(false)
   })
 
   it('leaves every existing switch level as it was: other enemies never press, and no enemy list is unchanged', () => {
@@ -831,6 +866,7 @@ describe('switch and gate with a Mirror-Slime', () => {
     stepSwitches(field, FAR, [{ x: 62, y: 32, w: 32, h: 4 }])
     expect(field.doors[0].open).toBe(true)
   })
+})
 
 describe('Mirror-Slime with world 4 tiles', () => {
   it('the landing search treats water, a saw and a timed door as air, and a conveyor as ground', () => {
@@ -932,5 +968,4 @@ describe('Mirror-Slime with world 4 tiles', () => {
     }
     expect(slime.slimeState).toBe('rest')
   })
-})
 })

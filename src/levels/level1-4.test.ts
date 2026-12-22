@@ -14,7 +14,7 @@ import { levelHasSecretExit } from './map.ts'
 import { resolveLevel } from './resolve.ts'
 import { recordSplits } from '../game/splits.ts'
 import { createRouteDriver } from './scripted-route.ts'
-import { LEVEL_1_4_ROUTE } from './level1-4.route.ts'
+import { LEVEL_1_4_PROFILE, LEVEL_1_4_ROUTE } from './level1-4.route.ts'
 import { LEVEL_1_4_CASUAL_FRAMES } from './level1-4.times.ts'
 import { OLD_LEVEL_1_4_ROWS } from './fixtures/old-level1-4.ts'
 import { searchWithoutEcho } from './test/bot-search.ts'
@@ -423,7 +423,7 @@ describe('The Red Mill', () => {
     it('never works without the Echo', () => {
       for (const [, h] of SIZES) for (const phase of PHASES) expect(ride(phase, { h, gone: true }), `phase ${phase}`).toBeNull()
       // And not for anybody, however he moves: the gear and the gate are too far apart to touch at once.
-      expect(proveDoorSealed(MAP, { kind: 'goal' })?.reason).toContain('no Echo-free input reaches it')
+      expect(proveDoorSealed(MAP, { kind: 'goal' }, LEVEL_1_4_PROFILE.rules)?.reason).toContain('no Echo-free input reaches it')
       expect(GATE.fromCol * TILE - (SWITCH.col + 1) * TILE).toBeGreaterThan(PLAYER_W + 3)
     })
 
@@ -661,6 +661,53 @@ describe('The Red Mill', () => {
         const sim = lost(seed, at, row)
         expect(sim.goalReached, `seed ${seed}: he is at ${col(sim).toFixed(1)}, ${feet(sim).toFixed(1)}`).toBe(true)
       }
+    })
+
+    it('has no way back over the mill with two Echoes either: its wall goes on over the picture', () => {
+      /** Jump, Echo, down, up on it, jump, second Echo, and left off that one. How many of the tries get past the wall. */
+      const over = (map: typeof MAP): number => {
+        let past = 0
+        for (const [, h] of SIZES) {
+          for (const at of [60.5]) {
+            for (const first of range(32, 36, 1)) {
+              for (const second of range(13, 25, 3)) {
+                const sim = createSim(map)
+                Object.assign(sim.player, { h, x: at * TILE - PLAYER_W / 2, y: TERRACE.row * TILE - h, grounded: true })
+                sim.power = h === SUPER_H ? 'super' : 'small'
+                let stage: 'jump' | 'down' | 'up' | 'off' = 'jump'
+                let from = 0
+                for (let f = 0; f < 420 && col(sim) > GATE.fromCol + 0.5; f++) {
+                  const p = sim.player
+                  const step: { -readonly [K in keyof SimInput]: SimInput[K] } = { ...IDLE }
+                  const echo = sim.field.echoes[0]
+                  const landed = p.grounded && !p.onPlatform
+                  if (stage === 'down' && landed) stage = 'up'
+                  if (stage === 'up' && p.grounded && p.onPlatform) {
+                    stage = 'off'
+                    from = f
+                  }
+                  if (stage === 'jump') {
+                    Object.assign(step, { jump: true, jumpPressed: f === 0, echoPressed: f === first })
+                    if (f === first) stage = 'down'
+                  } else if (stage === 'down') step.right = true
+                  else if (stage === 'up') {
+                    if (echo === undefined) break
+                    const away = (echo.x + 16) / TILE - col(sim)
+                    const hop = landed && Math.abs(away) < 3
+                    Object.assign(step, { right: away > 0.2, left: away < -0.2, jump: hop || !p.grounded, jumpPressed: hop })
+                  } else Object.assign(step, { left: true, sprint: true, jump: f > from, jumpPressed: f === from + 1, echoPressed: f === from + second })
+                  stepSim(sim, step)
+                }
+                if (col(sim) <= GATE.fromCol + 0.5) past++
+              }
+            }
+          }
+        }
+        return past
+      }
+      expect(over(MAP), 'of 50 tries').toBe(0)
+      // The control: a top row that ends there, as a ? block does, and the same tries get him over.
+      expect(over(parseLevel([LEVEL_ROWS[0]!.replaceAll('#', '?'), ...LEVEL_ROWS.slice(1)]))).toBeGreaterThan(0)
     })
 
     it('has no way over the mill or the bell tower with one Echo at a full sprint', () => {

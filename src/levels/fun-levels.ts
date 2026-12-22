@@ -27,5 +27,5 @@ export const FUN_LEVELS: readonly FunInput[] = [
   { id: '1-3', profile: LEVEL_1_3_PROFILE, declaredBounds: META_1_3.sectionBounds, inputs: level13RouteInputs() },
   { id: '1-4', profile: LEVEL_1_4_PROFILE, declaredBounds: META_1_4.sectionBounds, inputs: level14RouteInputs() },
   { id: '1-S', profile: LEVEL_1_S_PROFILE, declaredBounds: META_1_S.sectionBounds },
-  { id: '2-S', profile: LEVEL_2_S_PROFILE, rules: { momentumEcho: true } },
+  { id: '2-S', profile: LEVEL_2_S_PROFILE },
 ]

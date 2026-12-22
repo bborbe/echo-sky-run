@@ -15,7 +15,7 @@
 import type { SimInput } from '../game/sim.ts'
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
-import { LEVEL_1_3_ROWS, LEVEL_1_3_SECTION_BOUNDS } from './level1-3.level.ts'
+import { LEVEL_1_3_ROWS, LEVEL_1_3_SECTION_BOUNDS, LEVEL_META } from './level1-3.level.ts'
 import {
   createRouteDriver,
   runScriptedRoute,
@@ -24,6 +24,7 @@ import {
   type RouteWaypoint,
   type ScriptedRunOptions,
 } from './scripted-route.ts'
+import { profileRules } from './level-rules.ts'
 
 export const LEVEL_1_3_ROUTE: readonly RouteWaypoint[] = [
   // The first roofs: over the lane, onto the kerb of the pen, and out of it.
@@ -86,6 +87,7 @@ export const LEVEL_1_3_PROFILE: LevelToolkitProfile = {
   rows: LEVEL_1_3_ROWS,
   echoAtX: null,
   sectionBounds: LEVEL_1_3_SECTION_BOUNDS,
+  rules: profileRules(LEVEL_META),
 }
 
 /** A stateful driver for one route run: the preview, `?autopilot=1` and the tests all use this. */
@@ -95,15 +97,15 @@ export function createLevel13RouteDriver(): RouteDriver {
 
 /** Play 1-3 along the careful route through the real `stepSim`, recording take-offs for the toolkit. */
 export function runLevel13Route(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
-  return runScriptedRoute(LEVEL_1_3_ROUTE, { rows: LEVEL_1_3_ROWS, ...options })
+  return runScriptedRoute(LEVEL_1_3_ROUTE, { rows: LEVEL_1_3_ROWS, rules: LEVEL_1_3_PROFILE.rules, ...options })
 }
 
 /** Play 1-3 along the expert's line. */
 export function runLevel13FastRoute(): AutopilotRun {
-  return runScriptedRoute(LEVEL_1_3_FAST_ROUTE, { rows: LEVEL_1_3_ROWS })
+  return runScriptedRoute(LEVEL_1_3_FAST_ROUTE, { rows: LEVEL_1_3_ROWS, rules: LEVEL_1_3_PROFILE.rules })
 }
 
 /** The careful route's per-frame input stream, recorded through the real step, for replays and the browser. */
 export function level13RouteInputs(rows: readonly string[] = LEVEL_1_3_ROWS): SimInput[] {
-  return scriptedRouteInputs(LEVEL_1_3_ROUTE, rows)
+  return scriptedRouteInputs(LEVEL_1_3_ROUTE, rows, LEVEL_1_3_PROFILE.rules)
 }

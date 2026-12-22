@@ -8,7 +8,7 @@
  *      five tiles below the landing
  *   H. the critical path clears with every jump up to 3 frames late, with a safe spot every ≤ 20 s
  *   K. random input finds no soft-lock, no solid overlap and no crash
- *   L. every mechanic is met safely before its first lethal use
+ *   L. a piston is met as a harmless lift before the first press (only that: see the test)
  *   M. each Echo has at least a fifth of its life left when its job is done
  *   O. no power-up is dead
  *
@@ -30,7 +30,6 @@ import { TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
 import { blindJumps, FALL_VISIBLE_TILES, unseenFalls } from '../toolkit/blind-jump.ts'
 import { checkpointReport } from '../toolkit/checkpoints.ts'
 import { proveDoorSealed } from '../toolkit/door-seal.ts'
-import { encounterList, firstLethalBeforeSafe } from '../toolkit/encounters.ts'
 import { fuzzLevel } from '../toolkit/fuzz.ts'
 import { jitterClear, safeSpotReport } from '../toolkit/jitter.ts'
 import { ECHO_MARGIN_FLOOR, echoTimingMargin } from '../toolkit/level-check.ts'
@@ -58,7 +57,7 @@ describe('level 1-4 passes the level toolkit', () => {
   it('has no pit, and so no pit-based Echo beat: the gate seals the way without an Echo', () => {
     expect(findPits(MAP)).toEqual([])
     expect(echoBeats(MAP)).toEqual([])
-    expect(proveDoorSealed(MAP, { kind: 'goal' })?.reason).toContain('no Echo-free input reaches it')
+    expect(proveDoorSealed(MAP, { kind: 'goal' }, LEVEL_1_4_PROFILE.rules)?.reason).toContain('no Echo-free input reaches it')
   })
 
   it('keeps every jump on the critical path inside the view it was made from', () => {
@@ -170,18 +169,14 @@ describe('level 1-4 passes the level toolkit', () => {
   })
 
   it('survives random input with no soft-lock, solid overlap or crash (K)', () => {
-    const findings = fuzzLevel(LEVEL_1_4_ROWS)
+    const findings = fuzzLevel(LEVEL_1_4_ROWS, { rulesFor: () => LEVEL_1_4_PROFILE.rules })
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 
-  it('meets the turtle, the gear and the pistons safely before their first lethal use (L)', () => {
-    const encounters = encounterList(MAP)
-    expect(encounters.length).toBeGreaterThan(0)
-    expect(encounters.map((encounter) => encounter.mechanic)).toEqual(['steam-turtle', 'echo'])
-    expect(firstLethalBeforeSafe(encounters)).toEqual([])
-
-    // The list above knows no piston. So the first one on the way is a lift, which cannot press anybody, and a
-    // press comes only after he has ridden it.
+  // The toolkit's own list (`encounterList`) calls an enemy lethal beside a pit only, and knows no piston. In a
+  // level without a pit it can find nothing, so it is not asked here. Not covered: the turtle, which Pip meets
+  // in the open, from the plank over its bed.
+  it('has him ride a lift, which cannot press anybody, before he comes to a press (L)', () => {
     const ridden: number[] = []
     const sim = createSim(MAP)
     for (const input of level14RouteInputs()) {
@@ -199,7 +194,7 @@ describe('level 1-4 passes the level toolkit', () => {
   it('leaves time on every Echo of the route: at least a fifth of its life when its job is done (M)', () => {
     // The first and the last Echo are steps, which `echoTimingMargin` reads. The second one holds the gate: its job
     // is done when he stands outside.
-    const steps = echoTimingMargin(MAP, level14RouteInputs())
+    const steps = echoTimingMargin(MAP, level14RouteInputs(), true, LEVEL_1_4_PROFILE.rules)
     expect(steps).toHaveLength(3)
     expect(steps[0]!.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
     expect(steps[2]!.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)

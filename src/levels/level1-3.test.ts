@@ -167,6 +167,8 @@ describe('Rooftop Ruse', () => {
       readonly sprint?: boolean
       /** The Echo's life, cut short. */
       readonly life?: number
+      /** The frame of the jump the Echo is left at; at the top of the jump when absent. */
+      readonly echoAt?: number
     }
     interface Outcome {
       readonly end: 'out' | 'hit' | 'refused' | 'late'
@@ -174,12 +176,14 @@ describe('Rooftop Ruse', () => {
       readonly court: number
       /** The chevrons were lit when he set off for the hatch. */
       readonly lit: boolean
+      /** They were lit on the frame he jumped for the hatch. */
+      readonly litJump: boolean
     }
     const WAY = LEVEL_META.artKit.guardedWay!
 
     /** Walk into the cellar, turn round there, run back, climb out through the hatch and on to the balcony. */
     function escape(o: Try): Outcome {
-      const { at, lure, wait = 0, up = 50, careful = false, h = SMALL_H, sprint = false, life } = o
+      const { at, lure, wait = 0, up = 50, careful = false, h = SMALL_H, sprint = false, life, echoAt } = o
       const sim = standing(46.4, PASSAGE_ROW, h)
       if (sprint) sim.player.meter = METER_MAX
       let stage: 'in' | 'echo' | 'wait' | 'back' | 'court' = 'in'
@@ -187,6 +191,7 @@ describe('Rooftop Ruse', () => {
       let since = 0
       let court = 0
       let lit = false
+      let litJump = false
       let held = false
       let fromStep = false
       for (let f = 0; f < 900; f++) {
@@ -213,13 +218,13 @@ describe('Rooftop Ruse', () => {
           } else if ((input.right && p.grounded && p.vx === 0 && t > 20) || (!p.grounded && held)) hop()
         } else if (stage === 'echo') {
           if (since > 0) {
-            if (sim.field.echoes.length === 0) return { end: 'refused', court, lit }
+            if (sim.field.echoes.length === 0) return { end: 'refused', court, lit, litJump }
             stage = 'wait'
             t = 0
           } else {
             input.jump = true
             input.jumpPressed = t === 1
-            if (t > 4 && (p.hitCeiling || p.vy >= -0.4)) {
+            if (echoAt === undefined ? t > 4 && (p.hitCeiling || p.vy >= -0.4) : t === echoAt) {
               input.echoPressed = true
               since = f
             }
@@ -241,11 +246,14 @@ describe('Rooftop Ruse', () => {
             input.left = true
             if (col(sim) < CELLAR.fromCol + 1 && feet(sim) > PASSAGE_ROW) hop()
           }
-          if (input.jumpPressed) fromStep = onStep
+          if (input.jumpPressed) {
+            fromStep = onStep
+            if (onStep) litJump = wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes)
+          }
           if (col(sim) < CELLAR.fromCol + 1.5 && col(sim) > CELLAR.fromCol) lit ||= wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes)
         }
         if (stage === 'court') {
-          if (p.grounded && feet(sim) === AWNINGS[0].row) return { end: 'out', court, lit }
+          if (p.grounded && feet(sim) === AWNINGS[0].row) return { end: 'out', court, lit, litJump }
           if (p.grounded) {
             input.right = true
             if (col(sim) >= PORCH.toCol + 1.6) hop()
@@ -257,9 +265,9 @@ describe('Rooftop Ruse', () => {
         held = input.jump
         stepSim(sim, input)
         if (input.echoPressed && life !== undefined && sim.field.echoes.length > 0) sim.field.echoes[0].life = life
-        if (sim.deaths > 0 || sim.invuln > 0) return { end: 'hit', court, lit }
+        if (sim.deaths > 0 || sim.invuln > 0) return { end: 'hit', court, lit, litJump }
       }
-      return { end: 'late', court, lit }
+      return { end: 'late', court, lit, litJump }
     }
 
     const UPS = [49.5, 49.8, 50.1, 50.4]
@@ -272,7 +280,7 @@ describe('Rooftop Ruse', () => {
     const SIZES = [['small', SMALL_H], ['Super', SUPER_H]] as const
 
     for (const [who, h] of SIZES) {
-      it(`works all over the painted bay, with up to two seconds to think (${who})`, () => {
+      it(`works from every spot of the painted bay for an Echo left at the top of the jump, with up to two seconds to think (${who})`, () => {
         const faults: string[] = []
         let tries = 0
         for (const at of SPOTS) {
@@ -300,6 +308,34 @@ describe('Rooftop Ruse', () => {
         }
         expect(faults).toEqual([])
       })
+    }
+
+    // An Echo left low, late or near the hatch may not hold the bot. That is what the chevrons are for: they
+    // stay dark, and a climb is safe if they are lit as he jumps. Lit earlier, on his way back, is no promise.
+    for (const [who, h] of SIZES) {
+      for (const [pace, style] of [['at a run', {}], ['lined up first', { careful: true }], ['at a sprint', { sprint: true }]] as const) {
+        for (const [frames, first] of [['odd', 3], ['even', 4]] as const) {
+          it(`lets no climb begun under lit chevrons fail, at whatever frame of the jump the Echo was left (${who}, ${pace}, ${frames} frames)`, () => {
+            const faults: string[] = []
+            let lit = 0
+            let darkAndHit = 0
+            for (const at of range(BAY.from, BAY.to, 0.25)) {
+              for (let echoAt = first; echoAt <= 34; echoAt += 2) {
+                for (const wait of [0, 80, 160]) {
+                  const { end, litJump } = escape({ at, lure: true, wait, h, echoAt, ...style })
+                  if (litJump) lit++
+                  if (litJump && end !== 'out') faults.push(`Echo at ${at} on frame ${echoAt}, wait ${wait}: ${end}`)
+                  if (!litJump && end === 'hit') darkAndHit++
+                }
+              }
+            }
+            expect(faults).toEqual([])
+            // Both kinds came up: climbs under lit chevrons, and Echoes that failed under dark ones.
+            expect(lit).toBeGreaterThan(75)
+            expect(darkAndHit).toBeGreaterThan(25)
+          })
+        }
+      }
     }
 
     it('shows him red chevrons only when the way is free: whenever they are lit he gets through', () => {
@@ -418,7 +454,7 @@ describe('Rooftop Ruse', () => {
   })
 
   describe('costs a child little', () => {
-    it('has five enemies and no pit, and nothing else that hurts', () => {
+    it('has four enemies and no pit, and nothing else that hurts', () => {
       const deadly = [...'gtbwrpPqQm'].flatMap((ch) => LEVEL_ROWS.flatMap((row, r) => [...row].flatMap((c, i) => (c === ch ? [`${ch}@${i},${r}`] : []))))
       expect(deadly).toEqual([
         `${GEAR_GOOMBA}@17,16`,
@@ -426,13 +462,29 @@ describe('Rooftop Ruse', () => {
         `${CHASER_BOT}@29,17`,
         `${CHASER_BOT}@50,17`,
       ])
-      // No open air reaches the level's bottom edge, so there is no way to fall out of it at all.
       expect(findPits(MAP)).toEqual([])
-      // Whatever he falls into has a floor he can reach the way on from.
-      for (let c = 1; c < MAP.cols - 1; c++) {
-        const floor = LEVEL_ROWS.some((_, r) => tileAt(MAP, c, r) === '#' || tileAt(MAP, c, r) === '=')
-        expect(floor, `col ${c}`).toBe(true)
+    })
+
+    it('has no way out of the level at all: the open air round him ends at walls and floors, over the top as well', () => {
+      const out: string[] = []
+      const seen = new Set<string>()
+      const queue: [number, number][] = [[3, 17]]
+      for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+        const [c, r] = next
+        // A row over the map stands for the whole sky: it looks the same however high he gets.
+        if (r < -1 || seen.has(`${c},${r}`) || isSolid(tileAt(MAP, c, r))) continue
+        seen.add(`${c},${r}`)
+        if (c < 0 || c >= MAP.cols || r >= MAP.rows) {
+          out.push(`${c},${r}`)
+          continue
+        }
+        queue.push([c - 1, r], [c + 1, r], [c, r - 1])
+        // Cloth holds whoever falls on it.
+        if (tileAt(MAP, c, r + 1) !== '=') queue.push([c, r + 1])
       }
+      expect(out).toEqual([])
+      // It got everywhere he can be: the sky, the court, the cellar and the flag.
+      for (const cell of ['20,-1', '80,-1', `55,${COURT.floorRow - 1}`, `55,${CELLAR.floorRow - 1}`, '94,7']) expect(seen.has(cell), cell).toBe(true)
     })
 
     it('holds him in the lane when he just runs on: the cloth ends at a wall, not under the next roof', () => {
@@ -472,6 +524,61 @@ describe('Rooftop Ruse', () => {
       expect(claimed).toEqual([3, FLAG.square.col, FLAG.roof.col])
     })
   })
+
+  /**
+   * Up the clock tower's near side on two Echoes: jump and leave one, drop, jump up on to it, jump from there
+   * and leave the second at the top, bounce off that. Reports the highest his feet got and whether he stood
+   * over the tower or came past it.
+   */
+  function twoEchoes(o: { from: number; row: number; h: number; vx: number; first: number; second: number }): { feet: number; past: boolean } {
+    const sim = standing(o.from, o.row, o.h)
+    sim.player.vx = o.vx
+    sim.player.meter = o.vx === 3 ? METER_MAX : 0
+    let stage: 'jump' | 'drop' | 'up' | 'on' = 'jump'
+    let on = 0
+    let held = false
+    let highest = Infinity
+    let past = false
+    for (let f = 0; f < 420 && sim.deaths === 0; f++) {
+      const p = sim.player
+      const input = { ...IDLE, sprint: o.vx === 3 }
+      if (stage === 'jump') {
+        input.jump = true
+        input.jumpPressed = f === 0
+        input.right = o.vx > 0
+        input.echoPressed = f === o.first
+        if (f === o.first) stage = 'drop'
+      } else if (stage === 'drop') {
+        input.left = true
+        if (p.grounded && !p.onPlatform) stage = 'up'
+      } else if (stage === 'up') {
+        const echo = sim.field.echoes[0]
+        if (echo === undefined) break
+        const d = (echo.x + echo.w / 2) / TILE - col(sim)
+        input.right = d > 0.2
+        input.left = d < -0.2
+        if (p.grounded && !p.onPlatform && Math.abs(d) < 3.5 && !held) input.jump = input.jumpPressed = true
+        else input.jump = held && !p.grounded
+        if (p.grounded && p.onPlatform) {
+          stage = 'on'
+          on = f
+        }
+      }
+      if (stage === 'on') {
+        const t = f - on
+        input.left = false
+        input.right = input.sprint = true
+        input.jump = t > 0
+        input.jumpPressed = t === 1
+        input.echoPressed = t === o.second
+      }
+      held = input.jump
+      stepSim(sim, input)
+      highest = Math.min(highest, feet(sim))
+      past ||= feet(sim) < COURT.floorRow && col(sim) > TOWER.fromCol
+    }
+    return { feet: highest, past }
+  }
 
   describe('leaves nobody stuck', () => {
     /** From each surface he can end up on, by jumps alone, to the next one on the way. */
@@ -514,7 +621,7 @@ describe('Rooftop Ruse', () => {
       }
     })
 
-    it('gives no way round the clock tower, sprint and Echo and all', () => {
+    it('does not let one Echo carry him near the top of the clock tower, or past it', () => {
       let highest = Infinity
       for (const [from, row] of [[34, GLASSHOUSE.roofRow], [30, GLASSHOUSE.roofRow], [40, SQUARE_ROW], [38, 16]] as const) {
         for (const echo of [14, 18, 22, 26, 30, 34]) {
@@ -532,6 +639,57 @@ describe('Rooftop Ruse', () => {
         }
       }
       expect(highest).toBeGreaterThan(1)
+    })
+
+    // Up on one Echo, a second one from there, and he is as high as the tower. It goes on above the map.
+    for (const [who, h] of [['small', SMALL_H], ['Super', SUPER_H]] as const) {
+      it(`gives no way over the clock tower with two Echoes either, though they carry him above its top (${who})`, () => {
+        const over: string[] = []
+        let above = 0
+        for (const [from, row] of [[33, GLASSHOUSE.roofRow], [34.5, GLASSHOUSE.roofRow], [38, 16], [38.8, 16]] as const) {
+          for (const vx of [0, 2.25, 3]) {
+            for (const first of [18, 22, 26, 30]) {
+              for (const second of [16, 20, 24, 28, 32]) {
+                const top = twoEchoes({ from, row, h, vx, first, second })
+                if (top.feet < 0) above++
+                if (top.past) over.push(`from ${from}, speed ${vx}, Echoes after ${first} and ${second}`)
+              }
+            }
+          }
+        }
+        expect(over).toEqual([])
+        expect(above, 'tries that got higher than the map').toBeGreaterThan(0)
+      })
+    }
+
+    it('gives no way out over the wall behind the flag, whatever he jumps from', () => {
+      const out: string[] = []
+      let above = 0
+      for (const h of [SMALL_H, SUPER_H]) {
+        for (const [from, row] of [[86.5, HIGH_ROW], [88, HIGH_ROW], [91, 8], [92, 8]] as const) {
+          for (const vx of [0, 2.25, 3]) {
+            for (let echo = 8; echo <= 34; echo += 2) {
+              for (const wait of [0, 20, 40]) {
+                const sim = standing(from, row, h)
+                sim.player.vx = vx
+                sim.player.meter = vx === 3 ? METER_MAX : 0
+                let highest = Infinity
+                let farthest = 0
+                for (let f = 0; f < 300 && !sim.goalReached && sim.deaths === 0; f++) {
+                  const right = f >= wait || (vx > 0 && wait === 0)
+                  stepSim(sim, { ...IDLE, right, sprint: vx === 3, jump: true, jumpPressed: f === 0, echoPressed: f === echo })
+                  highest = Math.min(highest, feet(sim))
+                  farthest = Math.max(farthest, col(sim))
+                }
+                if (highest < 0) above++
+                if (farthest > MAP.cols - 1 || sim.deaths > 0) out.push(`from ${from}, height ${h}, speed ${vx}, Echo after ${echo}, wait ${wait}`)
+              }
+            }
+          }
+        }
+      }
+      expect(out).toEqual([])
+      expect(above, 'tries that got higher than the map').toBeGreaterThan(50)
     })
   })
 

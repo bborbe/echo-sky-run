@@ -55,6 +55,7 @@ export const OLD_LEVEL_1_4_PROFILE: LevelToolkitProfile = {
   id: '1-4',
   rows: OLD_LEVEL_1_4_ROWS,
   echoAtX: null,
+  rules: {},
 }
 
 /** Play 1-4 along the casual baseline through the real `stepSim`. */

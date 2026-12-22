@@ -6,8 +6,9 @@
  */
 
 import { TILE } from '../physics/constants.ts'
-import { BALCONY, GATE, LEVEL_1_4_COLS, LEVEL_1_4_ROWS, SWITCH, TERRACE } from './level1-4.level.ts'
+import { BALCONY, GATE, LEVEL_1_4_COLS, LEVEL_1_4_ROWS, LEVEL_META, SWITCH, TERRACE } from './level1-4.level.ts'
 import { level14RouteInputs } from './level1-4.route.ts'
+import { profileRules } from './level-rules.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
 import { stripEnemiesAndItems } from '../toolkit/reachability.ts'
 
@@ -53,4 +54,5 @@ export const LEVEL_1_4_SPEC: LevelSpec = {
   ],
   route: () => level14RouteInputs(stripEnemiesAndItems(LEVEL_1_4_ROWS)),
   rows: LEVEL_1_4_ROWS,
+  rules: profileRules(LEVEL_META),
 }

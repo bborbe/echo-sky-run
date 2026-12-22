@@ -426,6 +426,10 @@ describe('auto-tiling', () => {
     expect(tileShape(map, 4, 2)).toMatchObject({ top: true, left: true, right: true })
   })
 
+  it('puts grass on a wall that reaches the top row, though nobody gets over it', () => {
+    expect(tileShape(parseLevel(['#.', '##']), 0, 0).top).toBe(true)
+  })
+
   it('draws no underside at the bottom of the map', () => {
     expect(tileShape(map, 0, 3).bottom).toBe(false)
   })

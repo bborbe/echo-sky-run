@@ -20,6 +20,7 @@ import {
   paintSails,
 } from './meadow-scene.ts'
 import { HAZE_TOP, layers, parallaxOffset, skyStops, type Layer, type Shape } from './parallax.ts'
+import { FALL_FRAMES, PRISM_FALLS, PRISM_LAYERS, paintFallStreaks, paintPrismLight, type Fall } from './prism-scene.ts'
 import type { SceneLayer } from './scene-brush.ts'
 
 /** The painted canvas's resolution per logical pixel: soft art needs no more. */
@@ -131,16 +132,22 @@ interface Strip {
 /** How a kit's horizon is lit: where its sun stands, and the light laid over one of its strips. */
 interface KitScene {
   readonly layers: readonly SceneLayer[]
-  readonly sun: { readonly x: number; readonly y: number }
+  /** Absent underground: the sky is then its gradient alone. */
+  readonly sun?: { readonly x: number; readonly y: number }
   /** The light is painted for the view, down to `lightTo`, and laid on once `lightOver` is drawn. */
   readonly light: (c: CanvasRenderingContext2D, viewW: number) => void
   readonly lightOver: string
   readonly lightTo: number
+  /** Falling water: streaks run down each of these, on the named strip. */
+  readonly falls?: { readonly over: string; readonly runs: readonly Fall[] }
 }
 /** Exported for the test that holds each kit to its own scene. */
 export const KIT_SCENES: Readonly<Record<ArtKitName, KitScene>> = {
   'windmill-meadows': { layers: MEADOW_LAYERS, sun: SUN, light: paintMorning, lightOver: 'ranges', lightTo: HAZE_TOP },
   'brasswater-harbour': { layers: HARBOUR_LAYERS, sun: HARBOUR_SUN, light: paintHarbourLight, lightOver: 'sea', lightTo: VIEW_H },
+  'prism-hollow': {
+    layers: PRISM_LAYERS, light: paintPrismLight, lightOver: 'bridge', lightTo: HAZE_TOP, falls: { over: 'falls', runs: PRISM_FALLS },
+  },
 }
 
 /** Each kit's strips, painted the first time a level asks for the kit and shared by every one after. */
@@ -152,6 +159,20 @@ function stripsOf(kit: ArtKitName): readonly Strip[] {
     kitStrips.set(kit, strips)
   }
   return strips
+}
+
+/** One fall's streaks, twice its height so it can slide down by a whole height and start again. */
+const fallStreaks = new Map<Fall, HTMLCanvasElement>()
+function streaksOf(fall: Fall): HTMLCanvasElement {
+  let canvas = fallStreaks.get(fall)
+  if (canvas === undefined) {
+    const [c, ctx] = makeCanvas(fall.w * BG_SCALE, (fall.bottom - fall.top) * 2 * BG_SCALE)
+    ctx.scale(BG_SCALE, BG_SCALE)
+    paintFallStreaks(ctx, fall)
+    fallStreaks.set(fall, c)
+    canvas = c
+  }
+  return canvas
 }
 
 /** The Meadows' mills, which turn and so are not part of a strip. Painted once, on first use. */
@@ -281,8 +302,8 @@ export class Background {
     // The sun's warm glow, high on the right (a kit places its own), kept above the haze line.
     const [r, g, b] = hexRgb(this.skyPalette.sunGlow)
     const kit = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name]
-    const sx = this.viewW * (kit?.sun.x ?? 0.78) * k
-    const sy = (kit?.sun.y ?? 52) * k
+    const sx = this.viewW * (kit?.sun?.x ?? 0.78) * k
+    const sy = (kit?.sun?.y ?? 52) * k
     const sun = ctx.createRadialGradient(sx, sy, 4 * k, sx, sy, (kit ? 120 : 110) * k)
     sun.addColorStop(0, `rgba(${r},${g},${b},0.85)`)
     sun.addColorStop(1, `rgba(${r},${g},${b},0)`)
@@ -307,6 +328,11 @@ export class Background {
       ctx.beginPath()
       ctx.arc(sx, sy, 11 * k, 0, Math.PI * 2)
       ctx.fill()
+    }
+    if (kit !== undefined && kit.sun === undefined) {
+      // No sun reaches a cavern: its sky is the gradient alone.
+      ctx.fillStyle = grad
+      ctx.fillRect(0, 0, sky.width, sky.height)
     }
     this.sky = sky
     this.light = null
@@ -361,6 +387,7 @@ export class Background {
     const k = BG_SCALE
     if (this.sky) ctx.drawImage(this.sky, 0, 0)
     const lightOver = this.kit === undefined ? '' : KIT_SCENES[this.kit.name].lightOver
+    const falls = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name].falls
     const meadowKit = this.kit?.name === 'windmill-meadows' ? this.kit : undefined
     const horizon: Horizon | undefined = meadowKit?.horizon
     const millFactor = horizon?.millFactor
@@ -374,6 +401,11 @@ export class Background {
       const bob = (layer.bob ?? 0) * Math.sin((frames / BOB_F) * Math.PI * 2) * k
       const y = layer.name === 'clouds' ? 0 : sink + bob
       for (let x = -off; x < this.viewW * k; x += canvas.width) ctx.drawImage(canvas, x, y)
+      if (layer.name === falls?.over) {
+        for (const fall of falls.runs) {
+          for (let x = -off; x < this.viewW * k; x += canvas.width) this.drawFall(fall, x, sink, frames)
+        }
+      }
       if (layer.name === lightOver && this.light !== null) ctx.drawImage(this.light, 0, sink)
       // The great mill stands on its hill, unless the level brings it forward of the crest.
       if (meadowKit !== undefined && layer.name === 'land' && millFactor === undefined && landmark === undefined && approach === undefined) {
@@ -399,6 +431,17 @@ export class Background {
       const cy = (e.y - 8 - cameraY) * k
       ctx.drawImage(glow, cx - glow.width / 2, cy - glow.height / 2)
     }
+  }
+
+  /** The moving part of a fall on a strip whose left edge is at `x`: a window on its sliding streaks. */
+  private drawFall(fall: Fall, x: number, sink: number, frames: number): void {
+    const k = BG_SCALE
+    const left = x + fall.x * k
+    if (left > this.viewW * k || left + fall.w * k < 0) return
+    const canvas = streaksOf(fall)
+    const h = canvas.height / 2
+    const slide = ((frames % FALL_FRAMES) / FALL_FRAMES) * h
+    this.ctx.drawImage(canvas, 0, h - slide, canvas.width, h, left, fall.top * k + sink, canvas.width, h)
   }
 
   /**

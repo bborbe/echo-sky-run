@@ -62,6 +62,7 @@ const LEVEL: LevelToolkitProfile = {
   // The main path's three mandatory Echoes: the first lift, the bridge, the mill.
   echoAtX: OLD_LEVEL_1_3_ECHO_X,
   echoPlacements: OLD_LEVEL_1_3_ECHO_PLACEMENTS,
+  rules: {},
 }
 
 const MAP = profileMap(LEVEL)

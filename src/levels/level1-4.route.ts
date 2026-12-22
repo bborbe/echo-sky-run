@@ -17,7 +17,7 @@ import type { SimInput, SimState } from '../game/sim.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
-import { BELL, BLOCK, LEVEL_1_4_ROWS, LEVEL_1_4_SECTION_BOUNDS, LIFTS, PRESS, STEP, SWITCH, TERRACE } from './level1-4.level.ts'
+import { BELL, BLOCK, LEVEL_1_4_ROWS, LEVEL_1_4_SECTION_BOUNDS, LEVEL_META, LIFTS, PRESS, STEP, SWITCH, TERRACE } from './level1-4.level.ts'
 import {
   createRouteDriver,
   runScriptedRoute,
@@ -26,6 +26,7 @@ import {
   type RouteWaypoint,
   type ScriptedRunOptions,
 } from './scripted-route.ts'
+import { profileRules } from './level-rules.ts'
 
 /** Pip's left edge when his middle is at `col`. */
 const at = (col: number): number => col * TILE - PLAYER_W / 2
@@ -110,6 +111,7 @@ export const LEVEL_1_4_PROFILE: LevelToolkitProfile = {
   rows: LEVEL_1_4_ROWS,
   echoAtX: null,
   sectionBounds: LEVEL_1_4_SECTION_BOUNDS,
+  rules: profileRules(LEVEL_META),
 }
 
 /** A stateful driver for one route run: the preview, `?autopilot=1` and the tests all use this. */
@@ -119,15 +121,15 @@ export function createLevel14RouteDriver(): RouteDriver {
 
 /** Play 1-4 along the careful route through the real `stepSim`, recording take-offs for the toolkit. */
 export function runLevel14Route(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
-  return runScriptedRoute(LEVEL_1_4_ROUTE, { rows: LEVEL_1_4_ROWS, ...options })
+  return runScriptedRoute(LEVEL_1_4_ROUTE, { rows: LEVEL_1_4_ROWS, rules: LEVEL_1_4_PROFILE.rules, ...options })
 }
 
 /** Play 1-4 along the expert's line. */
 export function runLevel14FastRoute(): AutopilotRun {
-  return runScriptedRoute(LEVEL_1_4_FAST_ROUTE, { rows: LEVEL_1_4_ROWS })
+  return runScriptedRoute(LEVEL_1_4_FAST_ROUTE, { rows: LEVEL_1_4_ROWS, rules: LEVEL_1_4_PROFILE.rules })
 }
 
 /** The careful route's per-frame input stream, recorded through the real step, for replays and the browser. */
 export function level14RouteInputs(rows: readonly string[] = LEVEL_1_4_ROWS): SimInput[] {
-  return scriptedRouteInputs(LEVEL_1_4_ROUTE, rows)
+  return scriptedRouteInputs(LEVEL_1_4_ROUTE, rows, LEVEL_1_4_PROFILE.rules)
 }

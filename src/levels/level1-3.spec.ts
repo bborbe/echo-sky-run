@@ -6,8 +6,9 @@
  */
 
 import { TILE } from '../physics/constants.ts'
-import { AWNINGS, COURT, GLASSHOUSE, HATCH, LEVEL_1_3_COLS, LEVEL_1_3_ROWS, TERRACE_ROW } from './level1-3.level.ts'
+import { AWNINGS, COURT, GLASSHOUSE, HATCH, LEVEL_1_3_COLS, LEVEL_1_3_ROWS, LEVEL_META, TERRACE_ROW } from './level1-3.level.ts'
 import { level13RouteInputs } from './level1-3.route.ts'
+import { profileRules } from './level-rules.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
 import { stripEnemiesAndItems } from '../toolkit/reachability.ts'
 
@@ -57,4 +58,5 @@ export const LEVEL_1_3_SPEC: LevelSpec = {
   ],
   route: () => level13RouteInputs(stripEnemiesAndItems(LEVEL_1_3_ROWS)),
   rows: LEVEL_1_3_ROWS,
+  rules: profileRules(LEVEL_META),
 }

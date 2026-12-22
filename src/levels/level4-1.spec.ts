@@ -6,7 +6,8 @@
  */
 
 import { TILE } from '../physics/constants.ts'
-import { LEVEL_4_1_COLS, LEVEL_4_1_GAP, LEVEL_4_1_ROWS_COUNT, LEVEL_ROWS } from './level4-1.level.ts'
+import { LEVEL_4_1_COLS, LEVEL_4_1_GAP, LEVEL_4_1_ROWS_COUNT, LEVEL_META, LEVEL_ROWS } from './level4-1.level.ts'
+import { profileRules } from './level-rules.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
 
 /** The far side of the chasm: past it, the level is crossable to the goal. */
@@ -49,5 +50,5 @@ export const LEVEL_4_1_SPEC: LevelSpec = {
     'The wind zone starts at col 50: the Echo is placed at col 38, Pip lands on it, and the wind accelerates both from col 50 on.',
   ],
   rows: LEVEL_ROWS,
-  rules: { momentumEcho: true },
+  rules: profileRules(LEVEL_META),
 }

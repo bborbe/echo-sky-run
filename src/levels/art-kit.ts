@@ -12,8 +12,8 @@
 import { findLevel } from './catalogue.ts'
 import { findTestRoom } from './test-rooms.ts'
 
-/** Every kit the renderer can draw: World 1's, and Brasswater Harbour's. */
-export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour'
+/** Every kit the renderer can draw: World 1's, Brasswater Harbour's and Prism Hollow's. */
+export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour' | 'prism-hollow'
 
 /** A rectangle of whole tiles, corners inclusive. */
 export interface TileRegion {
@@ -174,6 +174,26 @@ export interface ArchSpan {
   readonly rightFloor?: number
 }
 
+export type CrystalTint = 'rose' | 'cyan' | 'violet'
+
+/** One piece of Prism Hollow decoration. `floorRow` is the solid row it stands on, as in `Decor`. */
+export type PrismDecor =
+  /** A family of glowing mushrooms, `height` px to the tallest cap. */
+  | { readonly kind: 'glowcaps'; readonly col: number; readonly floorRow: number; readonly count: number; readonly height: number }
+  /** A cluster of crystals fanning up from the ground, `height` px to its tallest point. */
+  | { readonly kind: 'crystals'; readonly col: number; readonly floorRow: number; readonly height: number; readonly tint: CrystalTint }
+  /** A chain hanging `length` px from solid row `row`, bare or with a crystal lamp on its end. */
+  | { readonly kind: 'chain'; readonly col: number; readonly row: number; readonly length: number; readonly lamp?: CrystalTint }
+  /** The two chains a one-way slab hangs from, up out of the view: `row` is the slab's own row. */
+  | { readonly kind: 'sling'; readonly col: number; readonly row: number; readonly tiles: number }
+
+/** World 3's look: fractured basalt in a lightless cavern, lit by what grows there. */
+export interface PrismKit {
+  readonly name: 'prism-hollow'
+  readonly horizon?: Pick<Horizon, 'sink'>
+  readonly decor?: readonly PrismDecor[]
+}
+
 /** How a level stands in front of the shared horizon. */
 export interface Horizon {
   /** How far the landmark hills are slid to the right, in px, so a landmark fits a gap in the terrain. */
@@ -307,7 +327,7 @@ export interface HarbourKit {
 }
 
 /** A level's choice of kit. The name says which one, and so which parts the level may place. */
-export type ArtKit = MeadowKit | HarbourKit
+export type ArtKit = MeadowKit | HarbourKit | PrismKit
 
 /** The kit a level or test room declares, or undefined for the original look. */
 export function artKitFor(levelId: string): ArtKit | undefined {

@@ -10,7 +10,7 @@ const MAP = parseLevel(LEVEL_1_1_ROWS.map((row) => row.replace(/[gt?]/g, '.')))
 
 describe('a ghost trace', () => {
   it('is the recorded run, frame for frame', () => {
-    const trace = buildGhostTrace(MAP, decodeInputs(LEVEL_1_1_REPLAY.inputs))
+    const trace = buildGhostTrace(MAP, decodeInputs(LEVEL_1_1_REPLAY.inputs), {})
 
     expect(trace.frames).toHaveLength(LEVEL_1_1_REPLAY.frames)
     const finish = trace.frames[trace.frames.length - 1]
@@ -20,12 +20,13 @@ describe('a ghost trace', () => {
 
   it('follows the input stream, not a stored position table', () => {
     const inputs = decodeInputs(LEVEL_1_1_REPLAY.inputs)
-    const recorded = buildGhostTrace(MAP, inputs)
+    const recorded = buildGhostTrace(MAP, inputs, {})
     // A stub decoder returning a different stream: if the ghost were a baked table, this would
     // come back identical and the provenance claim would be unfalsifiable.
     const substituted = buildGhostTrace(
       MAP,
       inputs.map((input) => ({ ...input, right: false, sprint: false })),
+      {},
     )
 
     expect(substituted.frames).not.toEqual(recorded.frames)

@@ -14,6 +14,7 @@ const PROFILE: LevelToolkitProfile = {
   rows: OLD_LEVEL_1_4_ROWS,
   echoAtX: null,
   sectionBounds: OLD_LEVEL_1_4_SECTION_BOUNDS,
+  rules: {},
 }
 const MAP = parseLevel(enemyFreeRows(OLD_LEVEL_1_4_ROWS))
 
@@ -87,7 +88,7 @@ describe('golden replay of the old level 1-4', () => {
     // The section checkpoints are what let a divergence name the section it happened in rather than
     // only the level. Asserted per section, never as one array, so a failure names the section.
     // Section 0 is the one the measured-fun round approved: spawn to the first gap.
-    const lock = replayLocked(MAP, decodeInputs(OLD_LEVEL_1_4_REPLAY.inputs), OLD_LEVEL_1_4_SECTION_BOUNDS)
+    const lock = replayLocked(MAP, decodeInputs(OLD_LEVEL_1_4_REPLAY.inputs), OLD_LEVEL_1_4_SECTION_BOUNDS, {})
     for (const section of lock.sections) {
       const recorded = OLD_LEVEL_1_4_REPLAY.sections[section.index]
       expect(

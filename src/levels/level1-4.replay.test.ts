@@ -84,6 +84,7 @@ describe('golden replay of level 1-4', () => {
       MAP,
       decodeInputs(LEVEL_1_4_REPLAY.inputs),
       LEVEL_1_4_SECTION_BOUNDS,
+      LEVEL_1_4_PROFILE.rules,
     )
     for (const section of lock.sections) {
       const recorded = LEVEL_1_4_REPLAY.sections[section.index]
