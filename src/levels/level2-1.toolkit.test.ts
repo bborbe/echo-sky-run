@@ -9,6 +9,7 @@
  *      five tiles below the landing
  *   H. the critical path clears with every jump up to 3 frames late, with a safe spot every ≤ 20 s
  *   K. random input finds no soft-lock, no solid overlap and no crash
+ *   M. at each of the three rides a fifth of the Echo's life is left when he is ashore
  *   O. which power-ups are earned, and the one that is not
  *
  * The other two rides have ground below and are no pits; `level2-1.test.ts` proves that they need the Echo too.
@@ -28,10 +29,11 @@ import { checkpointReport } from '../toolkit/checkpoints.ts'
 import { fuzzLevel } from '../toolkit/fuzz.ts'
 import { jitterClear, safeSpotReport } from '../toolkit/jitter.ts'
 import { echoBeats, findPits, profileMap } from '../toolkit/level.ts'
+import { ECHO_MARGIN_FLOOR, echoTimingMargin } from '../toolkit/level-check.ts'
 import { sweepNoEcho } from '../toolkit/no-echo.ts'
 import { powerUpReport } from '../toolkit/powerup.ts'
-import { FIRST_WATER, FLAG, FLAG_COLS, LEVEL_2_1_ROWS } from './level2-1.level.ts'
-import { createLevel21RouteDriver, LEVEL_2_1_PROFILE, runLevel21Route } from './level2-1.route.ts'
+import { DRY_DOCK, FIRST_WATER, FLAG, FLAG_COLS, LEVEL_2_1_ROWS, MOMENT, type Crossing } from './level2-1.level.ts'
+import { createLevel21RouteDriver, LEVEL_2_1_PROFILE, level21RouteInputs, runLevel21Route } from './level2-1.route.ts'
 
 const MAP = profileMap(LEVEL_2_1_PROFILE)
 const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
@@ -152,6 +154,16 @@ describe('level 2-1 passes the level toolkit', () => {
   it('survives random input with no soft-lock, solid overlap or crash (K)', () => {
     const findings = fuzzLevel(LEVEL_2_1_ROWS, { rulesFor: () => LEVEL_2_1_PROFILE.rules })
     expect(findings, JSON.stringify(findings)).toEqual([])
+  })
+
+  it('leaves a fifth of the Echo’s life at each of its three rides (M)', () => {
+    const echoes = echoTimingMargin(MAP, level21RouteInputs(), true, LEVEL_2_1_PROFILE.rules)
+    const at = (from: Crossing) => echoes.find((echo) => echo.x >= from.edgeCol * TILE && echo.x < from.landCol * TILE)?.margin
+    // The Echo over the beetle yard is no ride the level asks for: the yard can be played on foot.
+    expect(echoes).toHaveLength(4)
+    expect(at(DRY_DOCK)).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
+    expect(at(FIRST_WATER)).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
+    expect(at(MOMENT)).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
   })
 
   // The yard's flag makes Pip Super. The first ? block stands before it, for the Gust-Wing and the stack; the
