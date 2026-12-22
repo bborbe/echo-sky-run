@@ -393,10 +393,13 @@ export function landsOnTop(player: Box, playerVy: number, e: Enemy): boolean {
  * A Glow-Bat that is announcing or diving is unstompable: it is the attack, so any touch while it
  * announces or dives hurts from any direction. In its pause and while it hovers or flies back in the
  * open it follows the normal flyer convention (a fresh approach wind-up; see `stepEnemies`).
+ * A diving Hook-Gull is unstompable for the same reason; hovering, locked on or flying home it can
+ * be stomped.
  */
 export function stomps(player: Box, playerVy: number, e: Enemy): boolean {
   if (e.kind === 'spike-beetle') return false
   if (e.kind === 'glow-bat' && (e.batState === 'announce' || e.batState === 'dive')) return false
+  if (e.kind === 'hook-gull' && (e.dive ?? 0) > 0) return false
   // A squashed Mirror-Slime is a flat puddle: landing on it is not a stomp — no bounce, no score, and
   // its re-form timer keeps running rather than restarting.
   if (e.kind === 'mirror-slime' && e.slimeState === 'squashed') return false
@@ -1130,7 +1133,8 @@ export function stepEnemies(
     if (e.mode === 'shell') continue
 
     // A Hook-Gull is harmless while it hovers and hurts only in its dive. The lock-on it showed for
-    // half a second is the telegraph, so a diving touch needs no further wind-up.
+    // half a second is the telegraph, so a diving touch needs no further wind-up and hurts from any
+    // direction, a landing on its back included (see `stomps`).
     if (e.kind === 'hook-gull') {
       if ((e.dive ?? 0) > 0 && overlaps(player, enemyBox(e))) hit = true
       continue

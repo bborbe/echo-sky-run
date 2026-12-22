@@ -9,6 +9,7 @@ import {
   HOOK_GULL_DIVE_F,
   HOOK_GULL_H,
   HOOK_GULL_LOCK_F,
+  HOOK_GULL_RETURN_SPEED,
   HOOK_GULL_W,
   hookGullTarget,
   stepEnemies,
@@ -84,6 +85,15 @@ function run(ride: boolean, momentum = true, rows: readonly string[] = LEVEL_ROW
     if (dived && f > 240) break
   }
   return { deaths: sim.deaths, maxLock, dived, targetAtDive, echoAtDive, pipAtDive, sounds }
+}
+
+/** One gull hovering in open air above a floor, for the rules a whole run rarely lines up. */
+function openAir() {
+  const map = parseLevel([...Array.from({ length: 7 }, () => '..........'), 'S........F', '##########'])
+  const field = createEnemyField()
+  const gull = createEnemy('hook-gull', 64, 32)
+  field.enemies.push(gull)
+  return { field, gull, map }
 }
 
 describe('Hook-Gull', () => {
@@ -175,6 +185,54 @@ describe('Hook-Gull', () => {
     expect(maxLock).toBe(0)
     expect(dived).toBe(false)
     expect(sim.deaths).toBe(0)
+  })
+
+  it('cannot be stomped while it dives: landing on it hurts, and it lives', () => {
+    const { field, gull, map } = openAir()
+    gull.dive = HOOK_GULL_DIVE_F
+    gull.lock = HOOK_GULL_LOCK_F
+    gull.dx = 0
+    gull.dy = 1
+    // Feet four pixels into its back, falling: the shape of a stomp.
+    const pip = { x: gull.x + 2, y: gull.y + 4 - 14, w: 12, h: 14 }
+    const events = stepEnemies(field, pip, 3, map)
+    expect(events.stomped).toHaveLength(0)
+    expect(events.hit).toBe(true)
+    expect(gull.dead).toBe(false)
+  })
+
+  it('can be stomped while it hovers', () => {
+    const { field, gull, map } = openAir()
+    const pip = { x: gull.x + 2, y: gull.y + 4 - 14, w: 12, h: 14 }
+    const events = stepEnemies(field, pip, 3, map)
+    expect(events.stomped).toEqual([gull])
+    expect(events.hit).toBe(false)
+    expect(gull.dead).toBe(true)
+  })
+
+  it('ends its dive on the ground, drops the lock and flies home without diving again', () => {
+    const { field, gull, map } = openAir()
+    const home = [gull.x, gull.y]
+    gull.dive = HOOK_GULL_DIVE_F
+    gull.lock = HOOK_GULL_LOCK_F
+    gull.dx = 0
+    gull.dy = 2.5
+    const pip = { x: 8, y: 114, w: 12, h: 14 }
+    // A moving Echo stays in range all the way: bait that must not start a second dive in mid-flight.
+    const bait = [{ x: 90, y: 100, w: 32, h: 4, vx: 1 }]
+    let f = 0
+    for (; f < HOOK_GULL_DIVE_F && (gull.dive ?? 0) > 0; f++) stepEnemies(field, pip, 0, map, bait)
+    expect(f).toBeLessThan(HOOK_GULL_DIVE_F)
+    expect(gull.y).toBeGreaterThan(home[1])
+    expect(gull.lock).toBe(0)
+    const back = Math.ceil((gull.y - home[1]) / HOOK_GULL_RETURN_SPEED)
+    for (let i = 0; i < back; i++) {
+      stepEnemies(field, pip, 0, map, bait)
+      expect(gull.lock).toBe(0)
+      expect(gull.dive).toBe(0)
+    }
+    expect(gull.x).toBeCloseTo(home[0], 1)
+    expect(gull.y).toBeCloseTo(home[1], 1)
   })
 
   it('never dives at Pip alone', () => {
