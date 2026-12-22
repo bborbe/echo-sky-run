@@ -89,6 +89,7 @@ import { applyForcesToEcho, applyForcesToPip, findForceZones, zoneOfKind, type F
 import { createTimedDoor, fillTimedDoors, resetTimedDoor, SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from './timed-door.ts'
 import { createWalls, movingWallX, type MovingWall } from './walls.ts'
 import { canFinishWithoutEcho, createRoomRegions, exitIndexFor, type RoomRegions } from './room-restart.ts'
+import { collectRelicCoins, createRelicCoinField, type RelicCoinField } from './relic-coins.ts'
 import type { DeathCause } from './death-record.ts'
 
 export interface SimInput extends PlayerInput {
@@ -375,6 +376,8 @@ export interface SimState {
   echoesLeft: number
   /** Rooms restarted because the Echo supply ran out — the tally of failed limited rooms. */
   roomRestarts: number
+  /** The level's Relic Coins, read from its tiles at load; `collected` is the count gathered so far. */
+  readonly relicCoins: RelicCoinField
   /** Set when a force hit Pip this frame — a saw blade's cutting edge. Reset at the top of every step. */
   forceHit: boolean
   /** Pip's tier: Small dies to a hit, Super drops to Small. */
@@ -626,6 +629,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     warpSolids: [],
     echoesLeft: rules.echoLimit ?? 0,
     roomRestarts: 0,
+    relicCoins: createRelicCoinField(map),
     forceHit: false,
     power: 'small',
     invuln: 0,
@@ -1241,6 +1245,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.forceHit = applyForcesToPip(sim.player, sim.forceZones, map, sim.frames, sim.solidBoxes).hit
   sim.riding = treadUnderfoot(sim)
   hitBlocks(sim)
+  collectRelicCoins(sim.relicCoins, playerBox(sim.player))
 
   // A landing on Nimbus mounts it. `preStepVy` is the fall speed he arrived with, since stepPlayer
   // has already zeroed it if he hit the ground.

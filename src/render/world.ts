@@ -28,11 +28,14 @@ import {
 import { DOOR_H, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
+import type { RelicCoinField } from '../game/relic-coins.ts'
 import { PLAYER_W, SMALL_W, TILE } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
 import {
   CHECKPOINT,
   CHASER_BOT,
+  CONVEYOR_LEFT,
+  CONVEYOR_RIGHT,
   DOOR,
   ECHO_SWITCH,
   GEAR_GOOMBA,
@@ -47,6 +50,8 @@ import {
   PISTON_PHASE_2,
   PISTON_PHASE_3,
   QUESTION,
+  RELIC_COIN,
+  SAW_BLADE,
   SECRET_SWITCH,
   SIGN,
   SPAWN,
@@ -57,7 +62,9 @@ import {
   TIMED_DOOR_PHASE_1,
   TIMED_DOOR_PHASE_2,
   TIMED_DOOR_PHASE_3,
-  WINDMILL,
+  WATER,
+  WIND_LEFT,
+  WIND_RIGHT,  WINDMILL,
   isOneWay,
   isSolid,
   tileAt,
@@ -193,6 +200,8 @@ export interface WorldState {
   readonly nimbus: NimbusField
   /** Pistons and windmills, placed by the sim at load. Their state is a pure function of `frames`. */
   readonly props: PropField
+  /** The level's Relic Coins, so a collected coin is not drawn. Optional: previews may omit it. */
+  readonly relicCoins?: RelicCoinField
   /**
    * The simulation's own frame count. A prop's extension and angle are derived from it, so the
    * drawn prop and the box `pistonSolid` tests read the same clock — `tick` advances per rendered
@@ -397,34 +406,6 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
   ctx.drawImage(img, img.width - jamb, 0, jamb, img.height, x + img.width - jamb, y, jamb, img.height)
 }
 
-/** The timed door the sim placed at this box, or undefined when the cell carries none. */
-function timedDoorAt(state: WorldState, x: number, y: number): TimedDoor | undefined {
-  const doors = state.timedDoors
-  if (doors === undefined) return undefined
-  for (const door of doors) if (door.x === x && door.y === y) return door
-  return undefined
-}
-
-/**
- * A timed door: the same 16×48 box as the Echo door, drawn on exactly the box the collision reads —
- * one solid slab while shut, two jambs with a clear opening while open. `state.frames` is the sim's
- * own frame count, the clock the door's state is a function of, so the drawn door and the box the
- * player is stopped by cannot disagree.
- */
-const DRAW_TIMED_DOOR: PropPainter = (ctx, cell, frame, state) => {
-  const door = timedDoorAt(state, cell.x, cell.floor - DOOR_H)
-  const img = frame('echo-door', 0, 1)
-  const x = door?.x ?? cell.x
-  const y = door?.y ?? cell.floor - DOOR_H
-  if (door === undefined || !timedDoorOpen(door, state.frames)) {
-    ctx.drawImage(img, x, y)
-    return
-  }
-  const jamb = Math.min(DOOR_JAMB_PX, Math.floor(img.width / 2))
-  ctx.drawImage(img, 0, 0, jamb, img.height, x, y, jamb, img.height)
-  ctx.drawImage(img, img.width - jamb, 0, jamb, img.height, x + img.width - jamb, y, jamb, img.height)
-}
-
 /**
  * A moving wall: drawn once per track, from its first `M` cell, on the 16×80 box the collision uses
  * at this frame. The other cells of the track draw nothing, so the run of `M` is only the track.
@@ -454,6 +435,90 @@ const DRAW_MOVING_WALL: PropPainter = (ctx, cell, _frame, state, palette) => {
 const DRAW_SECRET_SWITCH: PropPainter = (ctx, cell, frame) => {
   const img = frame('secret-switch', 0, 1)
   ctx.drawImage(img, cell.x, cell.floor - TILE)
+}
+
+/** A Relic Coin: a brass diamond that bobs a pixel; it vanishes once the sim has collected it. */
+const COIN_SIZE = 10
+const DRAW_RELIC_COIN: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  const coin = state.relicCoins?.coins.find((c) => c.x === cell.x && c.y === cell.floor - TILE)
+  if (coin?.collected === true) return
+  const x = cell.x + (TILE - COIN_SIZE) / 2
+  const y = cell.floor - TILE + (TILE - COIN_SIZE) / 2 + (cell.wave % 2 === 0 ? 0 : 1)
+  ctx.fillStyle = palette.outline
+  ctx.fillRect(x, y, COIN_SIZE, COIN_SIZE)
+  ctx.fillStyle = palette.brass
+  ctx.fillRect(x + 1, y + 1, COIN_SIZE - 2, COIN_SIZE - 2)
+  ctx.fillStyle = palette.brassLight
+  ctx.fillRect(x + 2, y + 2, 3, 3)
+}
+
+/**
+ * World 4's force tiles, drawn as the wind, water, belt and blade the sim reads: a wind cell shows
+ * travelling streaks in its direction, a water cell a translucent fill, a conveyor a solid belt with
+ * moving ticks, and a saw blade a rotating disc. Art beyond this placeholder is world 4's art task.
+ */
+const DRAW_WIND: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
+  ctx.globalAlpha = 0.55
+  ctx.fillStyle = palette.cream
+  const phase = (cell.x / TILE + cell.wave) % 4
+  ctx.fillRect(cell.x + phase * 4, cell.floor - TILE + 4, 6, 1)
+  ctx.fillRect(cell.x + ((phase + 2) % 4) * 4, cell.floor - TILE + 10, 5, 1)
+  ctx.globalAlpha = 1
+}
+
+const DRAW_WATER: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
+  ctx.globalAlpha = 0.4
+  ctx.fillStyle = palette.echo
+  ctx.fillRect(cell.x, cell.floor - TILE, TILE, TILE)
+  ctx.globalAlpha = 1
+  ctx.fillStyle = palette.echoRim
+  ctx.fillRect(cell.x, cell.floor - TILE, TILE, 1)
+}
+
+const DRAW_CONVEYOR: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
+  ctx.fillStyle = palette.steelDeep
+  ctx.fillRect(cell.x, cell.floor - TILE, TILE, TILE)
+  ctx.fillStyle = palette.steelPale
+  const phase = (cell.x / TILE + cell.wave) % 4
+  for (let i = 0; i < 2; i++) {
+    ctx.fillRect(cell.x + ((phase + i * 4) % TILE), cell.floor - TILE + 6, 3, 4)
+  }
+}
+
+const DRAW_SAW_BLADE: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  const cx = cell.x + TILE / 2
+  const cy = cell.floor - TILE / 2
+  const r = 7
+  ctx.fillStyle = palette.steelDeep
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2)
+  ctx.fillStyle = palette.steelPale
+  ctx.fillRect(cx - r + 2, cy - r + 2, r * 2 - 4, r * 2 - 4)
+  // A tooth that turns with the fixed-step frame, so the blade reads as spinning.
+  const tooth = (state.frames % 90) / 90
+  const tx = cx + Math.cos(tooth * Math.PI * 2) * 5
+  const ty = cy + Math.sin(tooth * Math.PI * 2) * 5
+  ctx.fillStyle = palette.outline
+  ctx.fillRect(Math.round(tx) - 1, Math.round(ty) - 1, 3, 3)
+}
+
+/** The timed door: shut reads as a solid bar; open leaves only its jambs, matching the sim's box. */
+const DRAW_TIMED_DOOR: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  const door = state.timedDoors?.find((d) => d.x === cell.x && d.y === cell.floor - DOOR_H)
+  const open = door !== undefined && timedDoorOpen(door, state.frames)
+  const x = door?.x ?? cell.x
+  const y = door?.y ?? cell.floor - DOOR_H
+  const w = door?.w ?? TILE
+  const h = door?.h ?? DOOR_H
+  if (open) {
+    ctx.fillStyle = palette.brassDark
+    ctx.fillRect(x, y, DOOR_JAMB_PX, h)
+    ctx.fillRect(x + w - DOOR_JAMB_PX, y, DOOR_JAMB_PX, h)
+    return
+  }
+  ctx.fillStyle = palette.outline
+  ctx.fillRect(x, y, w, h)
+  ctx.fillStyle = palette.brass
+  ctx.fillRect(x + 1, y + 1, w - 2, h - 2)
 }
 
 /** Frames per warning-lamp beat: 3 lit, 3 dark, six beats across the 18-frame warning window. */
@@ -766,12 +831,6 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [DOOR, DRAW_ECHO_DOOR],
   // A latching door is drawn identically to a plain one; only its open/closed state differs.
   [LATCHED_DOOR, DRAW_ECHO_DOOR],
-  [TIMED_DOOR, DRAW_TIMED_DOOR],
-  // The phase tiles are the same door on a different clock.
-  [TIMED_DOOR_PHASE_1, DRAW_TIMED_DOOR],
-  [TIMED_DOOR_PHASE_2, DRAW_TIMED_DOOR],
-  [TIMED_DOOR_PHASE_3, DRAW_TIMED_DOOR],
-  [SWITCH_TIMED_DOOR, DRAW_TIMED_DOOR],
   [MOVING_WALL, DRAW_MOVING_WALL],
   [PISTON, DRAW_PISTON],
   // The phase tiles are the same machine on a different clock (D3); the sim places a prop for each.
@@ -779,6 +838,19 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [PISTON_PHASE_2, DRAW_PISTON],
   [PISTON_PHASE_3, DRAW_PISTON],
   [WINDMILL, DRAW_WINDMILL],
+  [RELIC_COIN, DRAW_RELIC_COIN],
+  [WIND_RIGHT, DRAW_WIND],
+  [WIND_LEFT, DRAW_WIND],
+  [WATER, DRAW_WATER],
+  [CONVEYOR_RIGHT, DRAW_CONVEYOR],
+  [CONVEYOR_LEFT, DRAW_CONVEYOR],
+  [SAW_BLADE, DRAW_SAW_BLADE],
+  [TIMED_DOOR, DRAW_TIMED_DOOR],
+  // The phase tiles are the same door on a different clock; K is the switch-started door.
+  [TIMED_DOOR_PHASE_1, DRAW_TIMED_DOOR],
+  [TIMED_DOOR_PHASE_2, DRAW_TIMED_DOOR],
+  [TIMED_DOOR_PHASE_3, DRAW_TIMED_DOOR],
+  [SWITCH_TIMED_DOOR, DRAW_TIMED_DOOR],
 ])
 
 /**

@@ -94,7 +94,7 @@ interface Drive {
 function drive(profile: LevelToolkitProfile, delayF: number, collectSafe: boolean, maxFrames: number): Drive {
   requireEchoAnswer(profile)
   const map = profileMap(profile)
-  const sim = createSim(map)
+  const sim = createSim(map, undefined, profile.rules)
 
   const safeFrames: number[] = []
   let wasTrigger = false

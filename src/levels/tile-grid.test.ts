@@ -19,7 +19,7 @@ describe('the tile view grid', () => {
   // that the flags follow the save on every read, not that the game has a particular number of levels,
   // and a hand-listed array turns every new level into a false failure.
   it('resolves its lock flags against the current save on every read', () => {
-    const linear = LEVEL_CATALOGUE.filter((level) => level.role !== 'secret')
+    const linear = LEVEL_CATALOGUE.filter((level) => level.role !== 'secret' && level.unlisted !== true)
     expect(linear.length).toBeGreaterThanOrEqual(5)
     const before = freshSave()
     expect(before.unlockedLevels).toEqual(['1-1'])
@@ -52,7 +52,7 @@ describe('the tile view grid', () => {
     const groups = tileGroups()
     expect(groups.length).toBeGreaterThan(0)
     expect(groups.flatMap((group) => group.items.map((item) => item.label))).toEqual(
-      LEVEL_CATALOGUE.filter((level) => level.role !== 'secret').map((level) => level.id),
+      LEVEL_CATALOGUE.filter((level) => level.role !== 'secret' && level.unlisted !== true).map((level) => level.id),
     )
     expect(groups.flatMap((group) => group.items).every((item) => item.locked !== true)).toBe(true)
   })
