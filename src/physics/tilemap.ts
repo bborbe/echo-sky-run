@@ -29,7 +29,7 @@ export const CHECKPOINT = 'C'
  * it (1-1 goes out under its roofs and comes home over them); every other level keeps `C`, which
  * claims at any height.
  */
-export const CHECKPOINT_AT_HEIGHT = 'c'
+export const CHECKPOINT_AT_HEIGHT = 'f'
 /** A tutorial sign. Walking past it shows its hint, once. */
 export const SIGN = 'i'
 /**

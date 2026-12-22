@@ -19,6 +19,7 @@ import {
   findWindmillSpawns,
   parseLevel,
 } from './tilemap.ts'
+import * as tilemap from './tilemap.ts'
 import { PISTON_H, WINDMILL_H } from '../game/props.ts'
 
 describe('level entities', () => {
@@ -141,5 +142,18 @@ describe('findEnemySpawns', () => {  // One of each of the five kinds on one row
 
   it('returns nothing for a row without an enemy', () => {
     expect(findEnemySpawns(parseLevel(['..........']))).toEqual([])
+  })
+})
+
+describe('the tile alphabet', () => {
+  // Two levels in two branches once gave the same letter to a flag and to a coin. Git merged that
+  // without a conflict, and each tile then also acted as the other.
+  it('gives every tile its own letter', () => {
+    const exported: [string, unknown][] = Object.entries(tilemap)
+    const tiles = exported.filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length === 1)
+    expect(tiles.length).toBeGreaterThan(30)
+    const names = new Map<string, string[]>()
+    for (const [name, letter] of tiles) names.set(letter, [...(names.get(letter) ?? []), name])
+    expect([...names].filter(([, sharing]) => sharing.length > 1)).toEqual([])
   })
 })

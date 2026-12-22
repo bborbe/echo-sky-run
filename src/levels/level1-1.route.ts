@@ -254,7 +254,7 @@ export function runLevel11Route(options: Level11RouteOptions = {}): AutopilotRun
 
   const finish = (won: boolean, died: boolean, frames: number): AutopilotRun => {
     if (open !== null) takeoffs.push(open)
-    return { won, died, frames, deaths: sim.deaths, echoesPlaced, echoPlacementsX: placedX, takeoffs }
+    return { won, died, frames, deaths: sim.deaths, echoesPlaced, coinsCollected: sim.relicCoins.collected, echoPlacementsX: placedX, takeoffs }
   }
 
   for (let frame = 0; frame < maxFrames; frame++) {
