@@ -1767,9 +1767,10 @@ try {
   // ---- death respawns, in the browser, with no key press -------------------------------------
   // Two pits, because the respawn point is the thing that changes: before the checkpoint Pip comes
   // back where he started, after it he comes back at the flag. The spawn URL sets the start, so the
-  // second case only passes if the flag actually claimed the respawn.
-  const pitAt = async (x) => {
-    await page.goto(`${URL}?level=1-1&x=${x}&y=306`, { waitUntil: 'load' })
+  // second case only passes if the flag actually claimed the respawn. Run on the retired flat 1-1, which
+  // has a pit on either side of its flag, and then on the 1-1 that ships.
+  const pitAt = async (level, x, y) => {
+    await page.goto(`${URL}?level=${level}&x=${x}&y=${y}`, { waitUntil: 'load' })
     await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
     return page.evaluate(() => {
       const game = window.__echoSkyRun
@@ -1786,7 +1787,7 @@ try {
     })
   }
 
-  const pitBefore = await pitAt(672)
+  const pitBefore = await pitAt('test-old-1-1', 440, 176)
   check(pitBefore.deaths === 1, 'a pit kills Pip', JSON.stringify(pitBefore))
   check(
     pitBefore.backAtSpawn && pitBefore.moved,
@@ -1794,12 +1795,30 @@ try {
     JSON.stringify(pitBefore),
   )
 
-  const pitAfter = await pitAt(500)
-  check(pitAfter.deaths === 1, 'the pit kills Pip', JSON.stringify(pitAfter))
+  const pitAfter = await pitAt('test-old-1-1', 600, 176)
+  check(pitAfter.deaths === 1, 'the Echo gap kills Pip', JSON.stringify(pitAfter))
   check(
-    Math.abs(pitAfter.x - 576) < 1 && pitAfter.moved,
+    Math.abs(pitAfter.x - 688) < 1 && pitAfter.moved,
     'after the checkpoint he comes back at the flag, not where he started',
     JSON.stringify(pitAfter),
+  )
+
+  // 1-1 has one pit (cols 39-46) and its first flag stands before it (col 36), claimed by passing its
+  // column. So the unclaimed case starts between the two, the claimed one on the near side of the flag.
+  const flightBefore = await pitAt('1-1', 600, 306)
+  check(
+    flightBefore.deaths === 1 && flightBefore.spawnX === 600 && flightBefore.backAtSpawn && flightBefore.moved,
+    "1-1's pit, no flag claimed: Pip is back at the start and in control, same frame",
+    JSON.stringify(flightBefore),
+  )
+  const flightAfter = await pitAt('1-1', 548, 306)
+  check(
+    flightAfter.deaths === 1 &&
+      flightAfter.spawnX === 548 &&
+      Math.abs(flightAfter.x - 576) < 1 &&
+      flightAfter.moved,
+    "1-1's pit, flag passed: Pip comes back at the flag, not where he started",
+    JSON.stringify(flightAfter),
   )
 
   // ---- feel and performance budgets, measured on the live frame loop -------------------------
@@ -1877,7 +1896,9 @@ try {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   }
 
-  await openFrozen('?level=1-1&x=450&y=242')
+  // The exact-pixel probes run on the retired flat 1-1: one screen tall, so world and screen rows are the
+  // same, and drawn in the base theme the numbers below were measured on.
+  await openFrozen('?level=test-old-1-1&x=236&y=178')
   const layers = await page.evaluate(() => {
     const sky = document.querySelector('#sky')
     const game = document.querySelector('#game')
@@ -1947,13 +1968,92 @@ try {
       .map((e) => ({ name: e.name, lowest: lowestOutline(e) }))
   })
   check(
-    feet.length === 2 && feet.every((f) => f.lowest === 255),
-    'Pip and the Gear-Goomba stand on the ground, not in it (lowest outline row 255)',
+    feet.length === 2 && feet.every((f) => f.lowest === 191),
+    'Pip and the Gear-Goomba stand on the ground, not in it (lowest outline row 191)',
     JSON.stringify(feet),
   )
 
+  // The same two rules on the 1-1 that ships: taller than the screen, so screen row = world row - cameraY,
+  // and drawn with the meadow kit. That kit rounds each outer corner of the ground by exactly three
+  // pixels (`drawSolidCell` in src/render/art/meadow.ts); those are the only ones let through here, and
+  // only where both sides of the corner are open. Every other pixel of a solid tile must be opaque.
+  const flightSeams = async (query) => {
+    await openFrozen(query)
+    return page.evaluate(() => {
+      const api = window.__echoSkyRun
+      const game = document.querySelector('#game')
+      const { data } = game.getContext('2d').getImageData(0, 0, game.width, game.height)
+      const camX = api.cameraX()
+      const camY = api.cameraY()
+      const tiles = api.tiles()
+      const open = (c, r) => tiles[r]?.[c] !== undefined && tiles[r][c] !== '#' && tiles[r][c] !== '?'
+      let holes = 0
+      let checked = 0
+      let rounded = 0
+      for (let row = 0; row < tiles.length; row++) {
+        for (let col = 0; col < tiles[row].length; col++) {
+          if (tiles[row][col] !== '#') continue
+          for (let ly = 0; ly < 16; ly++) {
+            for (let lx = 0; lx < 16; lx++) {
+              const x = col * 16 + lx - camX
+              const y = row * 16 + ly - camY
+              if (x < 0 || y < 0 || x >= game.width || y >= game.height) continue
+              checked++
+              if (data[(y * game.width + x) * 4 + 3] === 255) continue
+              const dx = Math.min(open(col - 1, row) ? lx : 16, open(col + 1, row) ? 15 - lx : 16)
+              const dy = Math.min(open(col, row - 1) ? ly : 16, open(col, row + 1) ? 15 - ly : 16)
+              if (dx + dy < 2) rounded++
+              else holes++
+            }
+          }
+        }
+      }
+      return { camY, holes, checked, rounded }
+    })
+  }
+  const valleySeams = await flightSeams('?level=1-1&x=900&y=322')
+  const roofSeams = await flightSeams('?level=1-1&x=800&y=66')
+  check(
+    valleySeams.camY > roofSeams.camY &&
+      [valleySeams, roofSeams].every((s) => s.checked > 1000 && s.holes === 0),
+    '1-1 has no seams at two camera heights: solid tiles are opaque but for their rounded outer corners',
+    JSON.stringify({ valleySeams, roofSeams }),
+  )
+
+  // Pip beside the gallery's Gear-Goomba, both on the grass at world row 256, with the camera scrolled
+  // down. Earth carries no outline ink, so any below row 255 is a sprite drawn into the ground.
+  await openFrozen('?level=1-1&x=440&y=242')
+  const flightFeet = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    const game = document.querySelector('#game')
+    const { data } = game.getContext('2d').getImageData(0, 0, game.width, game.height)
+    const camX = api.cameraX()
+    const camY = api.cameraY()
+    const lowestOutline = (e) => {
+      let lowest = -1
+      for (let y = 0; y < game.height; y++) {
+        for (let x = Math.max(0, Math.floor(e.x - camX) - 2); x < Math.min(game.width, Math.ceil(e.x + e.w - camX) + 2); x++) {
+          const i = (y * game.width + x) * 4
+          if (data[i] === 0x2a && data[i + 1] === 0x1e && data[i + 2] === 0x14) lowest = Math.max(lowest, y + camY)
+        }
+      }
+      return lowest
+    }
+    // The aqueduct's three walkers are in view too, on another storey: keep the one beside Pip.
+    const feet = api
+      .elements()
+      .filter((e) => e.name === 'pip' || (e.name === 'gear-goomba' && e.y + e.h === 256))
+      .map((e) => ({ name: e.name, lowest: lowestOutline(e) }))
+    return { camY, feet }
+  })
+  check(
+    flightFeet.camY > 0 && flightFeet.feet.length === 2 && flightFeet.feet.every((f) => f.lowest === 255),
+    'on 1-1 Pip and a Gear-Goomba stand on the ground, not in it (lowest outline world row 255)',
+    JSON.stringify(flightFeet),
+  )
+
   // Background in a gap: behind the Echo gap, below the ground's top, only the sky gradient shows.
-  await openFrozen('?level=1-1&x=600&y=306')
+  await openFrozen('?level=test-old-1-1&x=770&y=178')
   const gap = await page.evaluate(() => {
     const api = window.__echoSkyRun
     const sky = document.querySelector('#sky')
@@ -1962,7 +2062,7 @@ try {
     const camX = api.cameraX()
     let worst = 0
     let samples = 0
-    for (let col = 40; col <= 45; col++) {
+    for (let col = 51; col <= 61; col++) {
       const sx = Math.round((col * 16 + 8 - camX) * k)
       if (sx < 0 || sx >= sky.width) continue
       for (let y = 192; y < 224; y += 2) {
@@ -1997,7 +2097,15 @@ try {
   })
   check(standing.changed === 0, 'no flicker while standing: the ground band holds over 10 frames', JSON.stringify(standing))
 
-  // Flicker, running: frame to frame, the ground band only shifts by the camera's own move.
+  // Flicker, running: frame to frame, the ground band only shifts by the camera's own move. On the flat
+  // 1-1, where Pip can hold right for the whole window; the shipped 1-1 starts below a step.
+  await page.goto(`${URL}?level=test-old-1-1&x=120&y=178`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(async () => {
+    window.__echoSkyRun.hideControls()
+    window.__echoSkyRun.resume()
+    await new Promise((r) => setTimeout(r, 300))
+  })
   const running = await page.evaluate(async () => {
     const api = window.__echoSkyRun
     const game = document.querySelector('#game')
@@ -2130,7 +2238,7 @@ try {
   )
 
   // The timer ring is drawn and drains: its bright segments at placement against 120 steps later.
-  await openFrozen('?level=1-1&x=600&y=306&echo=700,200')
+  await openFrozen('?level=test-old-1-1&x=760&y=178&echo=880,100')
   const ring = await page.evaluate(() => {
     const api = window.__echoSkyRun
     const game = document.querySelector('#game')
