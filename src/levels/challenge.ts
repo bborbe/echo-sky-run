@@ -1,7 +1,7 @@
 import type { SimInput } from '../game/sim.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import type { TileMap } from '../physics/tilemap.ts'
-import { decodeInputs, readSegment } from './replay-format.ts'
+import { decodeInputs, encodeInputs, readSegment } from './replay-format.ts'
 import { simRulesFor } from './sim-rules.ts'
 
 /**
@@ -24,8 +24,8 @@ export type ChallengeVerdict = { readonly ok: true } | { readonly ok: false; rea
 export const CHALLENGE_PARAM = 'challenge'
 
 /**
- * The field separator. `~` is URL-unreserved and never appears in an RLE input (which is digits,
- * `x`, commas and the `0-9a-v` alphabet), so splitting on it is unambiguous.
+ * The field separator. `~` is URL-unreserved and never appears in an RLE input (which is digits, the
+ * marks `x` and `h`, commas and the 64 symbols of `replay-format.ts`), so splitting on it is unambiguous.
  */
 const SEP = '~'
 
@@ -35,6 +35,11 @@ const SEP = '~'
  * inputs before any time comparison could run.
  */
 export const MAX_CHALLENGE_FRAMES = 20000
+
+/** The challenge a finished run makes. On a level with the warp its inputs carry the held Echo key. */
+export function challengeOfRun(level: string, frames: number, inputs: readonly SimInput[]): Challenge {
+  return { level, frames, inputs: encodeInputs(inputs, simRulesFor(level).warp === true) }
+}
 
 /** Encode a challenge as the single string the URL carries. */
 export function encodeChallenge(challenge: Challenge): string {

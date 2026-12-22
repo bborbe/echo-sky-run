@@ -22,10 +22,10 @@ import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
 import { recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
-import { decodeInputs, encodeInputs } from './levels/replay-format.ts'
+import { decodeInputs } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
 import { buildGhostTrace, type GhostTrace } from './game/ghost.ts'
-import { challengeFromSearch, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
+import { challengeFromSearch, challengeOfRun, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
 import { bossViewOf } from './render/boss-view.ts'
@@ -1067,11 +1067,7 @@ function shareRun(): void {
     showToast('NO RUN TO SHARE')
     return
   }
-  const shared: Challenge = {
-    level: currentLevel,
-    frames: runSummary.frames,
-    inputs: encodeInputs(finishedInputs, sim.rules.warp === true),
-  }
+  const shared = challengeOfRun(currentLevel, runSummary.frames, finishedInputs)
   const verdict = verifyChallenge(shared, map, currentLevel)
   if (!verdict.ok) {
     showToast(`RUN NOT REPRODUCIBLE: ${verdict.reason}`, 7000)

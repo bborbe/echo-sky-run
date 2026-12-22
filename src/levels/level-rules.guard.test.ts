@@ -179,6 +179,13 @@ describe('a profile or spec agrees with its level’s LEVEL_META', () => {
   })
 })
 
+it('no catalogue level declares glow wells until the reachability solver knows them', () => {
+  // This fails on purpose for the first level with a well (3-1). `src/toolkit/reachability.ts` neither
+  // copies a well per branch (`cloneSim`) nor keys it (`stateKey`), so it could call such a level
+  // finishable or not and be wrong without an error. Teach it both, then delete this test.
+  expect(LEVEL_CATALOGUE.filter((level) => level.wells !== undefined).map((level) => level.id)).toEqual([])
+})
+
 describe('a test room keeps every rule it declares', () => {
   // The modules themselves, not `TEST_ROOMS`: that list is what is under test.
   const rooms = Object.values(import.meta.glob<TestRoomModule>('./test/*.level.ts', { eager: true }))
