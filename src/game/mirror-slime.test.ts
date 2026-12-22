@@ -141,17 +141,15 @@ describe('Mirror-Slime resting', () => {
   })
 
   it('reacts only to a warp whose departure spot is inside its range', () => {
-    const slime = createEnemy('mirror-slime', 100, 160)
-    const field = fieldWith(slime)
-    // The slime's centre is (108, 168). This departure box's centre is 200 px away, out of range.
-    const far = onFloor(100 + MIRROR_SLIME_RANGE + 20)
-    stepEnemies(field, FAR, 0, FLOOR, [], far)
-    expect(slime.slimeState).toBe('rest')
-
-    // A departure at the edge of the range does trigger it.
-    const edge = onFloor(100 + MIRROR_SLIME_RANGE - PLAYER_W)
-    stepEnemies(field, FAR, 0, FLOOR, [], edge)
-    expect(slime.slimeState).toBe('announce')
+    // The slime's box is (100, 160) — centre (108, 168); a standing Pip's centre is (x + 6, 168).
+    // One pixel past the 128 px range: ignored.
+    const far = createEnemy('mirror-slime', 100, 160)
+    stepEnemies(fieldWith(far), FAR, 0, FLOOR, [], onFloor(108 + MIRROR_SLIME_RANGE + 1 - PLAYER_W / 2))
+    expect(far.slimeState).toBe('rest')
+    // Exactly at the range: it locks the spot.
+    const edge = createEnemy('mirror-slime', 100, 160)
+    stepEnemies(fieldWith(edge), FAR, 0, FLOOR, [], onFloor(108 + MIRROR_SLIME_RANGE - PLAYER_W / 2))
+    expect(edge.slimeState).toBe('announce')
   })
 })
 
@@ -613,8 +611,10 @@ describe('Mirror-Slime through the simulation', () => {
     shell.vx = 3
     field2.enemies.push(shell)
     for (let i = 0; i < 30; i++) stepEnemies(field2, FAR, 0, FLOOR, [])
+    // The shell really did cross the flat puddle, and its re-form timer kept running (100 + 30).
+    expect(shell.x).toBeGreaterThan(slime2.x)
     expect(slime2.slimeState).toBe('squashed')
-    expect(slime2.slimeTimer).toBeGreaterThanOrEqual(130)
+    expect(slime2.slimeTimer).toBe(130)
   })
 
   it('stomped in mid-leap it falls to the ground and lies flat there', () => {
@@ -759,16 +759,30 @@ describe('Mirror-Slime through the simulation', () => {
   })
 
   it('a second warp out of range during the announce or the leap is ignored', () => {
-    const slime = createEnemy('mirror-slime', 40, 160)
-    const field = fieldWith(slime)
-    stepEnemies(field, FAR, 0, FLOOR, [], onFloor(100))
-    for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F; i++) stepEnemies(field, FAR, 0, FLOOR, [])
-    expect(slime.slimeState).toBe('leap')
-    // Far away from the slime mid-flight: out of range, so the first spot stands.
-    stepEnemies(field, FAR, 0, FLOOR, [], onFloor(400))
-    for (let i = 0; i < MIRROR_SLIME_LEAP_F; i++) stepEnemies(field, FAR, 0, FLOOR, [])
-    expect(slime.slimeState).toBe('rest')
-    expect(slime.x).toBe(106 - MIRROR_SLIME_W / 2)
+    // During the announce: a departure far from the slime leaves its target and timer alone.
+    const announcing = createEnemy('mirror-slime', 40, 160)
+    const fieldA = fieldWith(announcing)
+    stepEnemies(fieldA, FAR, 0, FLOOR, [], onFloor(100))
+    for (let i = 0; i < 10; i++) stepEnemies(fieldA, FAR, 0, FLOOR, [])
+    stepEnemies(fieldA, FAR, 0, FLOOR, [], onFloor(400))
+    expect(announcing.slimeState).toBe('announce')
+    expect(announcing.slimeTargetX).toBe(106 - MIRROR_SLIME_W / 2)
+    // The ignored warp frame still ticks the announce: 10 frames plus that one.
+    expect(announcing.slimeTimer).toBe(11)
+    for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F - 11 + MIRROR_SLIME_LEAP_F; i++) stepEnemies(fieldA, FAR, 0, FLOOR, [])
+    expect(announcing.slimeState).toBe('rest')
+    expect(announcing.x).toBe(106 - MIRROR_SLIME_W / 2)
+
+    // During the leap: far from the landing spot, out of range, so the first spot stands.
+    const leaping = createEnemy('mirror-slime', 40, 160)
+    const fieldB = fieldWith(leaping)
+    stepEnemies(fieldB, FAR, 0, FLOOR, [], onFloor(100))
+    for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F; i++) stepEnemies(fieldB, FAR, 0, FLOOR, [])
+    expect(leaping.slimeState).toBe('leap')
+    stepEnemies(fieldB, FAR, 0, FLOOR, [], onFloor(400))
+    for (let i = 0; i < MIRROR_SLIME_LEAP_F; i++) stepEnemies(fieldB, FAR, 0, FLOOR, [])
+    expect(leaping.slimeState).toBe('rest')
+    expect(leaping.x).toBe(106 - MIRROR_SLIME_W / 2)
   })
 })
 
@@ -820,7 +834,7 @@ describe('switch and gate with a Mirror-Slime', () => {
 
 describe('Mirror-Slime with world 4 tiles', () => {
   it('the landing search treats water, a saw and a timed door as air, and a conveyor as ground', () => {
-    // Row 10 holds water at col 5, a saw at col 8, a timed door at col 11 and a conveyor at cols 2-3;
+    // Row 10 holds a conveyor at cols 2-3, water at col 6, a saw at col 9 and a timed door at col 12;
     // the floor is row 11.
     const WORLD4 = parseLevel([
       '..............',
@@ -836,19 +850,27 @@ describe('Mirror-Slime with world 4 tiles', () => {
       '..>>..~..z..T.',
       '##############',
     ])
+    // The probe stands on the tile it names: each column is asserted to hold the character, so a
+    // probe can never silently test open air.
+    expect(WORLD4.tiles[10].slice(2, 4)).toBe('>>')
+    expect(WORLD4.tiles[10][6]).toBe('~')
+    expect(WORLD4.tiles[10][9]).toBe('z')
+    expect(WORLD4.tiles[10][12]).toBe('T')
     const air = (col: number) => ({ x: col * TILE + 2, y: 100, w: PLAYER_W, h: PLAYER_H })
     // Water, a saw blade and a timed door are not surfaces: the slime lands on the floor beneath them.
-    for (const col of [5, 8, 11]) {
+    for (const col of [6, 9, 12]) {
       expect(mirrorSlimeLanding(WORLD4, air(col)), `col ${col}`).toEqual({
         x: col * TILE + 2 + PLAYER_W / 2 - MIRROR_SLIME_W / 2,
         y: 11 * TILE - MIRROR_SLIME_H,
       })
     }
     // A conveyor is solid ground: the slime lands on the belt's top (row 10, y = 160).
-    expect(mirrorSlimeLanding(WORLD4, air(2))).toEqual({
-      x: 2 * TILE + 2 + PLAYER_W / 2 - MIRROR_SLIME_W / 2,
-      y: 10 * TILE - MIRROR_SLIME_H,
-    })
+    for (const col of [2, 3]) {
+      expect(mirrorSlimeLanding(WORLD4, air(col)), `conveyor col ${col}`).toEqual({
+        x: col * TILE + 2 + PLAYER_W / 2 - MIRROR_SLIME_W / 2,
+        y: 10 * TILE - MIRROR_SLIME_H,
+      })
+    }
   })
 
   it('never presses or opens a timed door: a slime sitting in its box is ignored by it', () => {

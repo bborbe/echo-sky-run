@@ -125,8 +125,12 @@ export const MIRROR_SLIME_ROOM_COLS = {
   plateRoofTopRow: PLATE_ROOF.top,
   plate: PLATE_COL,
   corridorFirst: CORRIDOR_FIRST,
-  gateSlotLowFirst: GATE_SLOT_LOW[0].first,
-  gateSlotLowLast: GATE_SLOT_LOW[1].last,
+  // The two one-tile passages either side of the gate column, named apart so neither reads as one
+  // span across the gate itself.
+  gateSlotLowLeftFirst: GATE_SLOT_LOW[0].first,
+  gateSlotLowLeftLast: GATE_SLOT_LOW[0].last,
+  gateSlotLowRightFirst: GATE_SLOT_LOW[1].first,
+  gateSlotLowRightLast: GATE_SLOT_LOW[1].last,
   gateSlotLowTopRow: GATE_SLOT_LOW_TOP,
   gateSlotLowBottomRow: GATE_SLOT_LOW_BOTTOM,
   gate: GATE_COL,

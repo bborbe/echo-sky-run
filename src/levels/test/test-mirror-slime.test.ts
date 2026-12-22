@@ -3,7 +3,7 @@ import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim
 import { NO_INPUT } from '../../physics/player.ts'
 import { PLAYER_W, TILE } from '../../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
-import { MIRROR_SLIME_ANNOUNCE_F, MIRROR_SLIME_LEAP_F, MIRROR_SLIME_REFORM_F } from '../../game/enemies.ts'
+import { MIRROR_SLIME_ANNOUNCE_F, MIRROR_SLIME_LEAP_F, MIRROR_SLIME_RANGE, MIRROR_SLIME_REFORM_F } from '../../game/enemies.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { findTestRoom } from '../test-rooms.ts'
@@ -25,6 +25,52 @@ const STEP_TOP = 9 * TILE
 const WATCH_SLIME_X = C.watchSlime * TILE
 const PLATE_SLIME_X = C.plateSlime * TILE
 const GATE_X = C.gate * TILE
+
+/** True when a solid tile sits at Pip's body height one tile ahead in `dir`. */
+function wallAhead(sim: SimState, dir: -1 | 1): boolean {
+  const p = sim.player
+  const row = Math.floor((p.y + p.h - 1) / TILE)
+  const near = dir > 0 ? Math.floor((p.x + PLAYER_W) / TILE) : Math.floor((p.x - 1) / TILE)
+  const far = dir > 0 ? Math.floor((p.x + PLAYER_W + TILE) / TILE) : Math.floor((p.x - TILE) / TILE)
+  for (let col = Math.min(near, far); col <= Math.max(near, far); col++) {
+    if (isSolid(tileAt(sim.map, col, row))) return true
+  }
+  return false
+}
+
+/**
+ * Walk Pip along the floor to `targetX` and settle there: full speed far away, a slow nudge close,
+ * hopping any step or wall in the way with a held jump.
+ */
+function walkTo(sim: SimState, targetX: number): void {
+  let jumpFrames = 0
+  for (let i = 0; i < 1500; i++) {
+    const p = sim.player
+    const dx = targetX - p.x
+    const input = { ...IDLE }
+    if (jumpFrames > 0) {
+      input.jump = true
+      jumpFrames -= 1
+    }
+    if (Math.abs(dx) > 48) {
+      if (dx > 0) input.right = true
+      else input.left = true
+    } else if (dx > 0.6) {
+      if (p.vx < 0.6) input.right = true
+    } else if (dx < -0.6) {
+      if (p.vx > -0.6) input.left = true
+    } else if (Math.abs(p.vx) < 0.05) {
+      return
+    }
+    if (p.grounded && jumpFrames === 0 && wallAhead(sim, dx > 0 ? 1 : -1)) {
+      input.jump = true
+      input.jumpPressed = true
+      jumpFrames = 16
+    }
+    stepSim(sim, input)
+  }
+  throw new Error(`never settled at ${targetX}: at ${sim.player.x}`)
+}
 
 interface PlayResult {
   readonly cleared: boolean
@@ -360,35 +406,6 @@ describe('the Mirror-Slime test room', () => {
     // while an Echo waits in the gate's box: the door is open on the warp frame (Pip stands on the
     // plate) and stays open while he overlaps the doorway. Sweep every Echo spot near the gate (each
     // stop beside the closed gate, tapping C at every jump frame) against every stop on the plate.
-    const wallAhead = (sim: SimState, dir: -1 | 1): boolean => {
-      const p = sim.player
-      const row = Math.floor((p.y + p.h - 1) / TILE)
-      const near = dir > 0 ? Math.floor((p.x + PLAYER_W) / TILE) : Math.floor((p.x - 1) / TILE)
-      const far = dir > 0 ? Math.floor((p.x + PLAYER_W + TILE) / TILE) : Math.floor((p.x - TILE) / TILE)
-      for (let col = Math.min(near, far); col <= Math.max(near, far); col++) {
-        if (isSolid(tileAt(sim.map, col, row))) return true
-      }
-      return false
-    }
-    const walkTo = (sim: SimState, targetX: number): void => {
-      for (let i = 0; i < 1500; i++) {
-        const p = sim.player
-        const dx = targetX - p.x
-        const input = { ...IDLE }
-        if (Math.abs(dx) > 48) {
-          if (dx > 0) input.right = true
-          else input.left = true
-        } else if (dx > 0.6) {
-          if (p.vx < 0.6) input.right = true
-        } else if (dx < -0.6) {
-          if (p.vx > -0.6) input.left = true
-        } else if (Math.abs(p.vx) < 0.05) {
-          return
-        }
-        stepSim(sim, input)
-      }
-      throw new Error(`never settled at ${targetX}: at ${sim.player.x}`)
-    }
     let placedAnywhere = 0
     let overlappedGate = 0
     let cleared = 0
@@ -507,13 +524,29 @@ describe('the Mirror-Slime test room', () => {
     const sim = newRoomSim()
     const slime = sim.enemies.enemies.find((e) => e.kind === 'mirror-slime' && e.baseX === PLATE_SLIME_X)
     if (slime === undefined) throw new Error('no plate slime')
-    // Walk to the plate with no Echo alive and hold the Echo key: refused, nobody moves.
-    for (let i = 0; i < 400 && sim.player.x < C.plate * TILE + 2; i++) stepSim(sim, { ...IDLE, right: true })
+    // Walk onto the plate (hopping the step) with no Echo alive and come to rest there.
+    walkTo(sim, C.plate * TILE + 2)
+    expect(sim.player.x).toBeGreaterThanOrEqual(C.plate * TILE)
+    expect(sim.player.x + PLAYER_W).toBeLessThanOrEqual((C.plate + 1) * TILE)
+    expect(sim.player.grounded).toBe(true)
+    // Pip is inside the plate slime's range, so only the refused warp keeps it at home.
+    const dist = Math.hypot(
+      sim.player.x + PLAYER_W / 2 - (slime.x + slime.w / 2),
+      sim.player.y + sim.player.h / 2 - (slime.y + slime.h / 2),
+    )
+    expect(dist).toBeLessThanOrEqual(MIRROR_SLIME_RANGE)
+    expect(slime.slimeState).toBe('rest')
+    // Hold the Echo key with nothing alive: the warp is refused and the slime stays home.
     for (let i = 1; i <= 12; i++) stepSim(sim, { ...IDLE, echoPressed: i === 1, echoHeldF: i })
     expect(sim.warpRefused).toBe(true)
     expect(slime.slimeState).toBe('rest')
     expect([slime.x, slime.y]).toEqual([slime.baseX, slime.baseY])
+    // The gate was open only because Pip stood on the plate; stepping off shuts it again, and the
+    // slime is still at home — the room is ready to retry.
+    for (let i = 0; i < 60 && sim.player.x > C.plate * TILE - 20; i++) stepSim(sim, { ...IDLE, left: true })
+    expect(sim.player.x).toBeLessThan(C.plate * TILE)
     expect(sim.switches.doors[0].open).toBe(false)
+    expect(slime.slimeState).toBe('rest')
     // The leap takes the announce and leap times it says it does.
     expect(MIRROR_SLIME_ANNOUNCE_F + MIRROR_SLIME_LEAP_F).toBeLessThan(120)
   })
