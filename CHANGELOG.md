@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.28.0
 
 - feat: the Crate-Crab, a Brasswater Harbour enemy: a wide wooden barrel-lid crab (20×16 hitbox, wider than tall) with eye stalks, short legs and one big brass claw, patrolling its platform (tiles or the moving supports a later cargo platform will join). It winds up with the claw raised and open and eyes glowing amber, scuttling toward an Echo rider who passes close, then snaps with the claw shooting out about a tile along the live claw box; the rider escapes by leaving the Echo for another platform. It has its own art (`crate-crab-walk`, `crate-crab-windup`, `crate-crab-snap`, `crate-crab-claw`), a snap sound, the room `?level=test-crate-crab` and tests for the rider who stays and the rider who leaves.
 
