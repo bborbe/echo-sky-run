@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { SoundWatcher } from '../audio/events.ts'
 import { ECHO_BLINK_F, ECHO_LIFE_F, WARP_HOLD_F } from '../echo/echo.ts'
 import { NO_ASSISTS } from '../game/assists.ts'
-import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
+import { createDoor } from '../game/switches.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { INK } from './art/palette.ts'
@@ -62,9 +63,13 @@ const IDLE: SimInput = { ...NO_INPUT, echoPressed: false }
 
 /** The shell's own order: step the simulation, then let the effects read it. */
 class Run {
-  readonly sim: SimState = createSim(MAP, NO_ASSISTS, { warp: true })
+  readonly sim: SimState
   readonly fx = new WarpFx()
   private held = 0
+
+  constructor(rules: SimRules = { warp: true }) {
+    this.sim = createSim(MAP, NO_ASSISTS, rules)
+  }
 
   step(input: Partial<SimInput> = {}, echo = false): void {
     const { x, y } = this.sim.player
@@ -150,6 +155,29 @@ describe('the rope', () => {
     expect(up).toBe(ECHO_LIFE_F - 1)
     expect(frayed).toBe(ECHO_BLINK_F)
     expect(run.sim.field.echoes).toHaveLength(0)
+  })
+
+  it('is never drawn, nor the hint, in a level without the warp', () => {
+    const run = new Run({}).dropFor(40)
+    expect(run.sim.field.echoes).toHaveLength(1)
+    expect(run.fx.rope.on).toBe(false)
+    expect(run.fx.hintF).toBe(0)
+    expect(run.draw().painter.warpHint()).toBeNull()
+  })
+
+  it('goes while something solid stands in the ghost’s spot, and comes back when that has left', () => {
+    const run = new Run().dropFor(40)
+    expect(run.fx.rope.on).toBe(true)
+    // A door that shuts on the platform: the box `stepSim` hands the warp as a moving solid.
+    const { x, y } = run.sim.field.echoes[0]
+    const door = createDoor(x + 8, y - 24)
+    run.sim.switches.doors.push(door)
+    run.step()
+    expect(run.fx.rope.on).toBe(false)
+    expect(run.fx.hintF).toBe(0)
+    run.sim.switches.doors.length = 0
+    run.step()
+    expect(run.fx.rope.on).toBe(true)
   })
 
   it('tightens over the frames of a hold and falls slack when the key is let go', () => {
