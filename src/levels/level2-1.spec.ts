@@ -34,7 +34,7 @@ export const LEVEL_2_1_SPEC: LevelSpec = {
   beats: [
     { id: 'dry-dock', description: `the quay at col ${DRY_DOCK.landCol}, ${DRY_DOCK.gap} tiles over the empty dock and five up`, target: bank(DRY_DOCK) },
     { id: 'first-water', description: `the dock at col ${FIRST_WATER.landCol}, ${FIRST_WATER.gap} tiles over open water`, target: bank(FIRST_WATER) },
-    { id: 'the-moment', description: `the ship's deck at col ${MOMENT.landCol}, ${MOMENT.gap} tiles over the shallows and five up`, target: bank(MOMENT) },
+    { id: 'the-moment', description: `the ship's gangway at col ${MOMENT.landCol}, ${MOMENT.gap} tiles over the shallows and five up`, target: bank(MOMENT) },
   ],
   forbiddenSolutions: [],
   notes: [

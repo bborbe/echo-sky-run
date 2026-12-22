@@ -16,6 +16,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: level 2-1 has open sky above its highest places, so the view follows Pip up: a sprint jump off the warehouse stack, and another one off an Echo left at its top, no longer carry him out of the picture. The way through the level is the same, frame for frame.
 
+- fix: the last ride of level 2-1 forgives more. The ship puts out a gangway of six planks, so a jump off the Echo reaches her sooner: from a running start there are at least 1.3 seconds for it, where it was as little as 0.6 and only just before the Echo faded.
 - fix: while Pip rides an Echo that moves, the view holds its height, as it does in the air, and settles once the Echo stops or he stands on something else. On the last ride of 2-1 the ringing buoys stay in the picture.
 
 - fix: the harbour art kit draws a dock under a `?` block with its boards, and no longer leaves see-through corners between two crates or between a crate and the dock.

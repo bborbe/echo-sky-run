@@ -22,6 +22,7 @@ import {
   LEVEL_META,
   LEVEL_ROWS,
   MOMENT,
+  SHIP_COL,
   YARD,
   type Crossing,
 } from './level2-1.level.ts'
@@ -40,6 +41,8 @@ const KIT: HarbourKit = DECLARED
 
 /** The operator's rule: from leaving the Echo to the last landing. */
 const RIDE_LIMIT_F = 180
+/** How long a jump off an Echo is held: to its top. */
+const HOP_F = 30
 const CROSSINGS: readonly (readonly [string, Crossing])[] = [['the dry dock', DRY_DOCK], ['the first water', FIRST_WATER], ['the moment', MOMENT]]
 
 const col = (sim: SimState): number => (sim.player.x + PLAYER_W / 2) / TILE
@@ -101,7 +104,8 @@ describe('the layout of 2-1', () => {
     for (const [name, c] of CROSSINGS) {
       const row = c.landRow === DOCK_ROW ? DOCK_ROW : HIGH_ROW
       expect(isSolid(tileAt(MAP, c.edgeCol, DOCK_ROW)), name).toBe(true)
-      expect(isSolid(tileAt(MAP, c.landCol, row)), name).toBe(true)
+      const top = tileAt(MAP, c.landCol, row)
+      expect(isSolid(top) || isOneWay(top), name).toBe(true)
       for (let x = c.edgeCol + 1; x < c.landCol; x++) expect(isSolid(tileAt(MAP, x, DOCK_ROW)), `${name} at ${x}`).toBe(false)
       expect(c.landCol - c.edgeCol - 1).toBe(c.gap)
       expect(c.gap).toBeGreaterThanOrEqual(13)
@@ -173,6 +177,78 @@ describe('the way through 2-1', () => {
     expect(second.row).toBe(HIGH_ROW)
     expect(second.to).toBeGreaterThanOrEqual(MOMENT.landCol)
     expect(second.echoToLanding).toBeLessThanOrEqual(RIDE_LIMIT_F)
+  })
+})
+
+/**
+ * How long he may take to jump off the Echo. He runs up over `runUp` tiles with the run key held, jumps `early`
+ * tiles before the edge, leaves the Echo `echo` frames later and stands on it. Counted are the frames on which a
+ * jump off it comes down on the far bank or reaches the flag.
+ */
+function jumpOff(map: typeof MAP, c: Crossing, runUp: number, early: number, echo: number, tier: 'small' | 'super'): { speed: number; frames: number; beforeEnd: number } {
+  const sim = createSim(map, undefined, RULES)
+  if (tier === 'super') {
+    sim.power = 'super'
+    sim.player.h = SUPER_H
+  }
+  sim.player.x = (c.edgeCol - runUp) * TILE
+  sim.player.y = DOCK_ROW * TILE - sim.player.h
+  let left = -1
+  for (let f = 0; f < 600; f++) {
+    const press = left < 0 && sim.player.x >= (c.edgeCol + 1 - early) * TILE - PLAYER_W
+    if (press) left = f
+    const t = left < 0 ? -1 : f - left
+    stepSim(sim, { ...IDLE, right: true, sprint: true, jump: t >= 0 && t < echo, jumpPressed: press, echoPressed: t === echo })
+    if (t === echo) break
+  }
+  const speed = sim.field.echoes.at(-1)?.vx ?? 0
+  let frames = 0
+  let first = -1
+  let f = 0
+  for (; f < 260 && sim.field.echoes.length > 0; f++) {
+    if (sim.player.onPlatform) {
+      const off = cloneSim(sim)
+      for (let k = 0; k < 160 && off.deaths === 0 && !off.goalReached && !(k > 3 && ashore(off)); k++) {
+        stepSim(off, { ...IDLE, right: true, sprint: true, jump: k < HOP_F, jumpPressed: k === 0 })
+      }
+      if (off.goalReached || (off.deaths === 0 && ashore(off) && off.player.x + PLAYER_W > c.landCol * TILE && feet(off) <= c.landRow)) {
+        if (first < 0) first = f
+        frames++
+      }
+    }
+    stepSim(sim, IDLE)
+  }
+  return { speed, frames, beforeEnd: first < 0 ? 0 : f - first }
+}
+
+// Operator, 2026-12, on the moment: "the ghost disappears before we reach the other side, so you have to jump in
+// the last second". From a full sprint there was time; from a running start, as after a miss, there was not.
+describe('the time to jump off an Echo', () => {
+  /** A running start, not a sprint: from close to the edge, up to four tiles early, the Echo early or late. */
+  const starts = [4, 6].flatMap((runUp) => [0, 1, 2, 4].flatMap((early) => [16, 26, 36].map((echo) => [runUp, early, echo] as const))).filter(([runUp, early]) => early < runUp - 1)
+  const times = (map: typeof MAP, c: Crossing) =>
+    starts.flatMap(([runUp, early, echo]) => (['small', 'super'] as const).map((tier) => ({ at: `run-up ${runUp}, ${early} early, Echo at ${echo}, ${tier}`, ...jumpOff(map, c, runUp, early, echo, tier) })))
+
+  it('is over a second at the moment for every running start, and begins that long before the Echo is gone', () => {
+    const all = times(MAP, MOMENT)
+    expect(all.some((t) => t.speed < SPRINT_MAX), 'some are no sprint').toBe(true)
+    for (const t of all) {
+      expect(t.frames, t.at).toBeGreaterThanOrEqual(75)
+      expect(t.beforeEnd, t.at).toBeGreaterThanOrEqual(75)
+    }
+  })
+
+  it('was as little as half a second without the gangway', () => {
+    const bare = parseLevel(LEVEL_ROWS.map((row, i) => (i === HIGH_ROW ? row.slice(0, MOMENT.landCol) + '.'.repeat(SHIP_COL - MOMENT.landCol) + row.slice(SHIP_COL) : row)))
+    expect(Math.min(...times(bare, { ...MOMENT, landCol: SHIP_COL }).map((t) => t.frames))).toBeLessThan(45)
+  })
+
+  // A fast, late Echo flies on over the bank there, so its shortest time ends with him over the dock, not in the water.
+  it('begins at the first water nearly at once, and is at least 55 frames', () => {
+    for (const t of times(MAP, FIRST_WATER)) {
+      expect(t.frames, t.at).toBeGreaterThanOrEqual(55)
+      expect(t.beforeEnd, t.at).toBeGreaterThanOrEqual(75)
+    }
   })
 })
 
@@ -491,7 +567,7 @@ describe('the buoys of the moment', () => {
   it('float over the moment alone', () => {
     for (const c of BUOY_COLS) {
       expect(c).toBeGreaterThan(MOMENT.edgeCol)
-      expect(c).toBeLessThan(MOMENT.landCol)
+      expect(c).toBeLessThan(SHIP_COL)
     }
   })
 })

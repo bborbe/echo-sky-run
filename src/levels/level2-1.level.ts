@@ -13,8 +13,10 @@
 // eight, room to land beside a beetle that is far off. The yard's flag is the one that makes Pip Super, so the
 // mushrooms stand where that helps no more: one on the dock before the stack, and one before the moment, for a
 // Pip the yard has hit.
-// The moment: he sprints off the pier and leaves his Echo with the run key held. It carries him over 33 tiles
-// of water past a row of buoys. Each rings one note higher than the last, and then he jumps aboard the ship.
+// The moment: he sprints off the pier and leaves his Echo with the run key held. It carries him past a
+// row of buoys, each one note higher than the last, to the ship's gangway: six planks that reach out over the
+// water to meet him. A sprinting Echo is there early; one left at a run is there about two seconds before it
+// fades, so he need not wait for its last moment (operator, 2026-12: "you have to jump in the last second").
 // What he fails: a slow Echo, or a jump off too early, ends in the shallows, which nobody sees from the pier.
 // He wades back to the planks and tries again.
 //
@@ -48,7 +50,7 @@ const ROWS: readonly string[] = [
   '#...................................................................................................................#.......#......................c........................................................................#',
   '#...........................................................................................................................................................................................................................#',
   '#............................................................#...........................................................................................................................................................F..#',
-  '#...................................................##########.....................................................############...................................................................................###########',
+  '#...................................................##########.....................................................############.............................................................................======###########',
   '#...................................................##...................................................?.........############....................................?..............................................###########',
   '#...................................................##.............................................................############...................................................................................###########',
   '#...................................................##........###..............................................###################................................................................................###########',
@@ -80,7 +82,9 @@ export interface Crossing {
 }
 export const DRY_DOCK: Crossing = { edgeCol: 37, landCol: 52, landRow: HIGH_ROW, gap: 14 }
 export const FIRST_WATER: Crossing = { edgeCol: 86, landCol: 100, landRow: DOCK_ROW, gap: 13 }
-export const MOMENT: Crossing = { edgeCol: 176, landCol: 210, landRow: HIGH_ROW, gap: 33 }
+export const MOMENT: Crossing = { edgeCol: 176, landCol: 204, landRow: HIGH_ROW, gap: 27 }
+/** The ship's side. From `MOMENT.landCol` to it her gangway reaches out, planks he can also jump up through. */
+export const SHIP_COL = 210
 /** The bollard both speeds are tried from. */
 export const BOLLARD_COL = 14
 /** The bell buoys of the moment, by column. A fast rider passes one about every 27 frames. */
@@ -101,8 +105,8 @@ const ART_KIT: ArtKit = {
   name: 'brasswater-harbour',
   board: 'ride',
   basins: [{ fromCol: 38, toCol: 51, rimRow: 22, floorRow: GROUND_ROW }],
-  shallows: [{ fromCol: 177, toCol: 209, row: GROUND_ROW }],
-  hulls: [{ fromCol: 210, toCol: 220, fromRow: HIGH_ROW, toRow: GROUND_ROW }],
+  shallows: [{ fromCol: 177, toCol: SHIP_COL - 1, row: GROUND_ROW }],
+  hulls: [{ fromCol: SHIP_COL, toCol: 220, fromRow: HIGH_ROW, toRow: GROUND_ROW }],
   buoys: { cols: BUOY_COLS, waterY: WATER_Y },
   cargo: [
     // The quay's edge, and the goods below it that pen the Gear-Goomba.
