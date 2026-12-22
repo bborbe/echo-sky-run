@@ -22,7 +22,7 @@ export const PIP_KEYS: Keys = {
   x: 'outline',
 }
 
-export type PipPose = 'idle' | 'run' | 'sprint' | 'jump' | 'fall' | 'land' | 'skid' | 'death'
+export type PipPose = 'idle' | 'run' | 'sprint' | 'jump' | 'fall' | 'land' | 'skid' | 'death' | 'climb'
 export type PipFrames = Readonly<Record<PipPose, readonly Mask[]>>
 
 // ---- Small, 16×16 -------------------------------------------------------------------------------
@@ -233,6 +233,31 @@ const SMALL_DEATH: readonly Mask[] = [
   ],
 ]
 
+
+/** Climbing rigging: paws reach forward onto the net, one grip high and one low, alternating. */
+const SMALL_CLIMB: readonly Mask[] = [
+  [
+    ...HEAD,
+    '..obbbbbbwwwwbo.',
+    '..obbbbwwwwooFo.',
+    '..obbbbbbbbo.oFo',
+    '..obbbbbbbbo.ooo',
+    '..obbbbbbbbo....',
+    '..obbo.obbo.....',
+    '..oooo.oooo.....',
+  ],
+  [
+    ...HEAD,
+    '..obbbbbbwwwwbo.',
+    '..obbbbwwwwbooo.',
+    '..obbbbbbbbooFo.',
+    '..obbbbbbbbo.oFo',
+    '..obbbbbbbbo....',
+    '..obbo.obbo.....',
+    '..oooo.oooo.....',
+  ],
+]
+
 export const PIP_SMALL: PipFrames = {
   idle: [SMALL_IDLE_0, SMALL_IDLE_1],
   run: SMALL_RUN,
@@ -242,6 +267,7 @@ export const PIP_SMALL: PipFrames = {
   land: [SMALL_LAND],
   skid: [SMALL_SKID],
   death: SMALL_DEATH,
+  climb: SMALL_CLIMB,
 }
 
 // ---- Super, 16×28 -------------------------------------------------------------------------------
@@ -338,6 +364,27 @@ const SUPER_LEGS_CROUCH: Mask = [
   'ooooo......ooooo',
 ]
 
+
+const SUPER_LEGS_CLIMB_A: Mask = [
+  '...obbo..obbo...',
+  '...obbo..obbo...',
+  '..obbo....obbo..',
+  '..osbo....osbo..',
+  '..osbo....osbo..',
+  '.offFo....offFo.',
+  '.ooooo....ooooo.',
+]
+
+const SUPER_LEGS_CLIMB_B: Mask = [
+  '...obbo..obbo...',
+  '...obbo..obbo...',
+  '...obbo..obbo...',
+  '..osbo...osbo...',
+  '..osbo...osbo...',
+  '.offFo..offFo...',
+  '.ooooo..ooooo...',
+]
+
 /** Head (11 rows) + jacket (10) + legs (7) = 28. */
 function superFrame(head: Mask, legs: Mask, lead: Mask = []): Mask {
   return [...lead, ...head, ...SUPER_TORSO, ...legs]
@@ -367,4 +414,5 @@ export const PIP_SUPER: PipFrames = {
     superFrame(SMALL_DEATH[0].slice(0, 11), SUPER_LEGS_STAND),
     superFrame(SMALL_DEATH[1].slice(0, 11), SUPER_LEGS_FALL),
   ],
+  climb: [superFrame(HEAD, SUPER_LEGS_CLIMB_A), superFrame(HEAD, SUPER_LEGS_CLIMB_B)],
 }
