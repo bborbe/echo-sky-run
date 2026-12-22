@@ -640,6 +640,7 @@ function advance(input: SimInput): void {
   if (!sim.goalReached) runInputs.push(input)
   const before = sim.player
   const wasGrounded = before.grounded
+  const wasClimbing = before.climb
   const prevVy = before.vy
   const deathBox = { x: before.x, y: before.y, w: PLAYER_W, h: before.h }
   const deathsBefore = sim.deaths
@@ -732,7 +733,7 @@ function advance(input: SimInput): void {
     echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked,
     echoLimitRefused: sim.echoLimitRefused,
     // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
-    echoWall: sim.echoLimitBlocked || sim.player.climb ? null : echoWall,
+    echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.
     warpRefusedText: sim.warpRefused
