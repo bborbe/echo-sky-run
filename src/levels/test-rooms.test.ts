@@ -114,7 +114,7 @@ describe('the test rooms', () => {
 
   it('gives no other room the momentum flag', () => {
     // The Hook-Gull only locks on to a MOVING Echo; the cargo rooms and level 2-1 are about riding one.
-    const riding = ['test-momentum-echo', 'test-hook-gull', 'test-cargo', 'test-riding', 'test-rising', 'test-2-1', 'test-harbour-joined']
+    const riding = ['test-momentum-echo', 'test-hook-gull', 'test-cargo', 'test-riding', 'test-rising', 'test-2-1', 'test-harbour-joined', 'test-2-3']
     for (const room of TEST_ROOMS) {
       if (riding.includes(room.id)) continue
       expect(room.echoMomentum).toBeUndefined()

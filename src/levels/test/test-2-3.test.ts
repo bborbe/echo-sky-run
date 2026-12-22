@@ -10,12 +10,12 @@ import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import {
   BOT_LURE, HATCH_LURE, IDLE, MAP, MOMENT_LURE, RIDE_KEYS, RULES, Run, Watched, approach, beat1, beat2, beat3, beat4, beat5, beat6,
-  feet, mid, standingAt,
+  feet, lure, mid, standingAt,
 } from './test-2-3-player.ts'
 import { COIN_RUN, SMALL_RUN } from './test-2-3.runs.ts'
 import {
   BOOM_ROW, BOT, CARGO, DOCK_ROW, GULL_DOCK_ROW, HATCH, LEDGE_ROW, LEVEL_META, LEVEL_ROWS, LOW_LEDGE_ROW, MOMENT,
-  QUAY_ROW, RIDE, SHIP, SHIP_ROW,
+  QUAY_ROW, RIDE, RIDE_DECK_ROW, SHIP, SHIP_ROW,
 } from './test-2-3.level.ts'
 
 // Level 2-3's plain room, played through the real fixed step. The full sweeps and the search for ways round
@@ -219,6 +219,31 @@ describe('the gulls', () => {
     expect(highest).toBeGreaterThan(gull.baseY)
     expect(gull.dead).toBe(false)
     expect(run.sim.player.y).toBeGreaterThan(Math.min(floor * TILE - 27, gull.baseY + 16))
+  })
+})
+
+describe('the ledge under the gap', () => {
+  it.each([14, 22, 29])('lets him send the ghost again from there, %i frames after the jump', (echoAt) => {
+    const run = standingAt(MOMENT.netFromCol * TILE - 14, LEDGE_ROW)
+    lure(run, 'right', { echoAt })
+    run.must('the net', () => run.sim.player.climb, { right: true, up: true }, 120)
+    run.climbTo(MOMENT.gullRow + 1)
+    run.must('through the boom', () => feet(run.sim) <= (BOOM_ROW - 1) * TILE, { up: true, right: true })
+    expect([run.sim.deaths, run.hurtF]).toEqual([0, 0])
+  })
+})
+
+describe('the edge of the next goal', () => {
+  it.each([
+    [1, 9 * TILE, DOCK_ROW, 11],
+    [3, HATCH_LURE.from, GULL_DOCK_ROW, HATCH.netFromCol],
+    [5, RIDE_KEYS.from, RIDE_DECK_ROW, RIDE.netCol],
+    [6, MOMENT_LURE.from, QUAY_ROW, MOMENT.netFromCol],
+  ])('is in the picture as beat %i begins', (n, x, _row, col) => {
+    const run = before(n)
+    run.walkTo(x)
+    run.wait(60)
+    expect(col * TILE + 8).toBeLessThanOrEqual(run.camera.x + run.camera.width)
   })
 })
 

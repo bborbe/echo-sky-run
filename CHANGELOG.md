@@ -11,6 +11,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - fix: a boss level ends only when the boss is beaten (1-B and 2-B): touching the goal does nothing until the last hit.
+- feat: test room `test-2-3` "HOOK AND SAIL", the plain layout of level 2-3, with an opt-in rule for a Hook-Gull that guards its hover place (`gullGuards`); the Hook-Gull now meets a fast Echo instead of passing behind it.
 
 ## v0.35.0
 

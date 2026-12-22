@@ -422,7 +422,7 @@ export function landsOnTop(player: Box, playerVy: number, e: Enemy): boolean {
  * announces or dives hurts from any direction. In its pause and while it hovers or flies back in the
  * open it follows the normal flyer convention (a fresh approach wind-up; see `stepEnemies`).
  * A diving Hook-Gull is unstompable for the same reason; hovering, locked on or flying home it can
- * be stomped.
+ * be stomped — except under `gullGuards`, where the one hovering at its place cannot.
  */
 export function stomps(player: Box, playerVy: number, e: Enemy, gullGuards = false): boolean {
   if (e.kind === 'spike-beetle') return false
