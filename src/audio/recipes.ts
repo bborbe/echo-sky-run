@@ -481,13 +481,13 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'saw', at: 0, dur: 0.28, freq: 1450, freqEnd: 520, gain: 0.22, attack: 0.01, decay: 0.08, sustain: 0.5, release: 0.08, vibratoRate: 28, vibratoDepth: 1.2, lowpass: 2600 },
     { wave: 'noise', at: 0, dur: 0.3, freq: 900, freqEnd: 300, gain: 0.24, attack: 0.03, decay: 0.1, sustain: 0.4, release: 0.1, lowpass: 2400, seed: 97 },
   ],
-  // A bell buoy on its lowest note, the F of the music's key: a struck bell, its hum and two partials that
+  // A bell buoy on its lowest note, the G of the harbour track's key: a struck bell, its hum and two partials that
   // die away before it. The row's higher notes are this one played faster (`AudioEngine.play`).
   buoy: [
-    { wave: 'sine', at: 0, dur: 0.72, freq: hz(77), gain: 0.34, attack: 0.002, decay: 0.7, sustain: 0 },
-    { wave: 'sine', at: 0, dur: 0.6, freq: hz(65), gain: 0.12, attack: 0.004, decay: 0.6, sustain: 0 },
-    { wave: 'sine', at: 0, dur: 0.3, freq: hz(77) * 2.4, gain: 0.13, attack: 0.001, decay: 0.3, sustain: 0 },
-    { wave: 'sine', at: 0, dur: 0.12, freq: hz(77) * 4.5, gain: 0.08, attack: 0.001, decay: 0.12, sustain: 0 },
+    { wave: 'sine', at: 0, dur: 0.72, freq: hz(79), gain: 0.34, attack: 0.002, decay: 0.7, sustain: 0 },
+    { wave: 'sine', at: 0, dur: 0.6, freq: hz(67), gain: 0.12, attack: 0.004, decay: 0.6, sustain: 0 },
+    { wave: 'sine', at: 0, dur: 0.3, freq: hz(79) * 2.4, gain: 0.13, attack: 0.001, decay: 0.3, sustain: 0 },
+    { wave: 'sine', at: 0, dur: 0.12, freq: hz(79) * 4.5, gain: 0.08, attack: 0.001, decay: 0.12, sustain: 0 },
   ],
   // A landing in the shallows: a slap, the water falling back, and a round plop under it.
   splash: [

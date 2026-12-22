@@ -1817,6 +1817,8 @@ interface EchoSkyRunTestApi {
     gains: { music: number; effects: number } | null
     levels: { music: number; effects: number }
     musicTime: number
+    /** The music tracks started since the page loaded, in order. Filled with `?audiolog=1` only. */
+    tracksStarted: string[]
     menu: { open: boolean; row: string }
   }
   /**
@@ -2130,6 +2132,7 @@ const api: EchoSkyRunTestApi = {
     gains: audio.gains(),
     levels: audio.levels(),
     musicTime: audio.musicTime(),
+    tracksStarted: [...audio.tracksStarted],
     menu: { open: screen !== 'level', row: menuItems()[selected]?.id ?? '' },
   }),
   resetFrameTimings: () => {
