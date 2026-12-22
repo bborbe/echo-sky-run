@@ -667,6 +667,32 @@ describe('a Crate-Crab’s home', () => {
   })
 })
 
+describe('a death on a deck', () => {
+  it('leaves the deck behind: he comes back at the respawn point and stays there', () => {
+    const sim = yard()
+    const { x, y } = sim.respawn
+    // The room's own crab catches him on its container, while he rides it.
+    const c = sim.cargo.cargo[CRAB_DECK]
+    sim.player.x = c.x + 20
+    sim.player.y = c.y - sim.player.h
+    let rode = false
+    until(sim, () => sim.deaths === 1, () => {
+      rode = sim.cargoRiding === CRAB_DECK
+      return {}
+    })
+    expect(rode).toBe(true)
+    // Far enough from the respawn point's height that a ride still going on would show.
+    expect(Math.abs(c.y - (y + sim.player.h))).toBeGreaterThan(10)
+    for (let f = 0; f < 30; f++) {
+      expect(sim.player.x, `frame ${f}`).toBe(x)
+      // He may settle onto the ground below the point, and nothing else moves him.
+      expect(Math.abs(sim.player.y - y), `frame ${f}`).toBeLessThan(3)
+      expect(sim.cargoRiding).toBe(-1)
+      step(sim)
+    }
+  })
+})
+
 describe('the solver’s view of cargo', () => {
   it('copies it: stepping a clone leaves the original where it was', () => {
     const sim = yard()

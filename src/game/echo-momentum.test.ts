@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { NO_INPUT } from '../physics/player.ts'
 import { RUN_MAX, SPRINT_MAX } from '../physics/constants.ts'
-import { parseLevel } from '../physics/tilemap.ts'
+import { parseLevel, WIND_RIGHT } from '../physics/tilemap.ts'
+import { NO_ASSISTS } from './assists.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
 
 // The world 2 momentum Echo, driven through the real step function — no hand-set velocity, no
@@ -74,6 +75,26 @@ describe('the momentum Echo keeps Pip’s placement speed', () => {
       expect(Math.abs(echo.x - x0 - vx * 60)).toBeLessThanOrEqual(1)
     })
   }
+
+  it('keeps a speed above a sprint, which a ride in the wind gives him', () => {
+    // Open sky with wind from column 20 on. He rides a sprinting Echo into it, jumps off and places another.
+    const rows = Array.from({ length: 11 }, (_, r) => '.'.repeat(20) + (r < 2 ? '.' : WIND_RIGHT).repeat(180))
+    rows.push('S' + '.'.repeat(198) + 'F', '#'.repeat(30) + '.'.repeat(170))
+    const sim = createSim(parseLevel(rows), { ...NO_ASSISTS, recharge: true }, { ...MOMENTUM, echoBudget: 2 })
+    const run = { right: true, sprint: true }
+    for (let f = 0; f < 400 && sim.player.x < 400; f++) step(sim, run)
+    step(sim, { ...run, jump: true, jumpPressed: true })
+    for (let f = 0; f < 12; f++) step(sim, { ...run, jump: true })
+    step(sim, { echoPressed: true })
+    for (let f = 0; f < 40 && !sim.player.onPlatform; f++) step(sim, {})
+    for (let f = 0; f < 25; f++) step(sim, {})
+    step(sim, { jump: true, jumpPressed: true })
+    const vx = sim.player.vx
+    expect(vx).toBeGreaterThan(SPRINT_MAX + 1)
+    step(sim, { jump: true, echoPressed: true })
+    expect(sim.field.echoes).toHaveLength(2)
+    expect(sim.field.echoes[1].vx).toBeGreaterThan(SPRINT_MAX + 1)
+  })
 
   it('leaves a stationary placement where it was placed', () => {
     const sim = createSim(parseLevel(flatMap()), undefined, MOMENTUM)

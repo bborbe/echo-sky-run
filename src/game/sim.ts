@@ -748,12 +748,13 @@ const TREAD_BEFORE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
 const RIDE_EPS = 0.01
 
 /**
- * The speed a momentum Echo placed now sets off with: Pip's over the ground — on a deck that is the
- * deck's plus his own — and never faster than a sprint. In a level where the run key picks it
+ * The speed a momentum Echo placed now sets off with: Pip's own. In a level with cargo it is his over the
+ * ground — on a deck that is the deck's plus his own — and never faster than a sprint. In a level where the run key picks it
  * (`echoByRunKey`), an Echo placed without the key goes at a walk at most, whatever Pip's speed is; a
  * standing Pip's Echo stands.
  */
 function echoSpeed(sim: SimState, runHeld: boolean): number {
+  if (sim.rules.echoByRunKey !== true && sim.cargo.cargo.length === 0) return sim.player.vx
   const deck = sim.cargoRiding >= 0 ? sim.cargo.cargo[sim.cargoRiding] : null
   const speed = sim.player.vx + (deck === null ? 0 : deck.x - deck.prevX)
   const limit = sim.rules.echoByRunKey === true && !runHeld ? WALK_MAX : SPRINT_MAX
