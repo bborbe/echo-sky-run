@@ -4,15 +4,19 @@
 // The level runs left to right along the rim of the cave, and the wells hang below the path, each
 // deeper than the last. Five steps:
 //
-//   0  a step six rows high: the Echo platform is back, and the first ghost brings the rope.
-//   1  a shallow pit with Relic Coin 1 on the way; the sign says to leave a ghost before the drop.
+//   0  a step six rows high: the Echo platform is back, and the first ghost brings the rope. A long
+//      walk along the top follows, so the first ghost has faded (240 frames) before the pit, and the
+//      sign at its end says to leave a ghost before the drop.
+//   1  a shallow pit with Relic Coin 1 on the way.
 //   2  a shallow well with slow light: a glow seed on the floor, a gate over the hole, and a chimney
 //      of one-way slabs as the way out on foot.
 //   3  a Spike-Beetle stretch with no well: a wide bed for an Echo used as a stepping stone, then a
 //      narrower one cleared by a plain jump; Relic Coin 3 on the ledge above.
 //   4  a deeper well with a glow seed: the warp saves about 10 s, and the way on foot always works.
-//   5  the deep well: Relic Coin 2 at the bottom, light waking under the floor, warp back, and a
-//      short run to the flag. This gate stays open.
+//   5  the deep well, 20 rows: Relic Coin 2 at the bottom, light waking under the floor, warp back,
+//      and a short run to the flag.
+//
+// Every gate stays open once its coin or glow seed is taken.
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way slab, 'S' spawn, 'F' goal, 'C' checkpoint,
 // 'c' Relic Coin, 'b' Spike-Beetle, 'i' the sign. The glow seeds are not tiles: they are placed by
