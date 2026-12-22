@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
-import { GOAL, isSolid, parseLevel, SPAWN, tileAt } from '../physics/tilemap.ts'
+import { CHECKPOINT_AT_HEIGHT, GOAL, isSolid, parseLevel, SPAWN, tileAt } from '../physics/tilemap.ts'
 import { isDecorIndex, meadowGrid } from '../render/art/meadow.ts'
 import { CAMERA_REST_LINE_Y, VIEW_H } from '../render/camera.ts'
 import { NEAR_MILL } from '../render/meadow-scene.ts'
@@ -44,6 +44,8 @@ const MISS =
   '1xC,24xy,1xO,29xy,10xw,1x0,64xw,40x0,58xw,1xC,4xy,14x2,33xy,12x2,30xy,10x2,70xy,62xw,1xC,65xw'
 
 const MAP = parseLevel(LEVEL_ROWS)
+/** The flag on the valley floor, one column before the roof flag above it. */
+const VALLEY_CHECKPOINT = { x: 56 * TILE, y: 20 * TILE } as const
 
 /** Step a run to its end, calling `each` after every frame. */
 function play(inputs: readonly SimInput[], each: (sim: SimState) => void = () => {}): SimState {
@@ -275,9 +277,89 @@ describe('First Flight', () => {
   })
 
   it('puts the roof-home checkpoint on the first roof home, not on a flower', () => {
-    expect(tileAt(MAP, ROOF_CHECKPOINT_COL, HOME_ROW - 1)).toBe('C')
+    // The kind that is claimed from its own floor only: the way out passes right below it.
+    expect(tileAt(MAP, ROOF_CHECKPOINT_COL, HOME_ROW - 1)).toBe(CHECKPOINT_AT_HEIGHT)
     expect(isSolid(tileAt(MAP, ROOF_CHECKPOINT_COL, HOME_ROW))).toBe(true)
     expect(LEVEL_ROWS[HOME_ROW].slice(46, 58)).toBe('#'.repeat(12))
+  })
+
+  it('leaves the roof checkpoint alone while he passes below it and climbs, and claims it on landing the leap', () => {
+    for (const [name, inputs] of [['route', level11RouteInputs()], ['run', decodeInputs(RUN)], ['missed leap', decodeInputs(MISS)]] as const) {
+      let framesBelow = 0
+      let climbed = false
+      let claimedAt: number | null = null
+      play(inputs, (s) => {
+        if (claimedAt !== null) return
+        const feet = s.player.y + s.player.h
+        if (s.respawn.x === ROOF_CHECKPOINT_COL * TILE) {
+          claimedAt = feet
+          return
+        }
+        const overColumn = s.player.x + 12 > ROOF_CHECKPOINT_COL * TILE && s.player.x < (ROOF_CHECKPOINT_COL + 1) * TILE
+        if (overColumn) framesBelow += 1
+        if (standingRow(s) === LAUNCH_ROW) {
+          climbed = true
+          expect(s.respawn, `${name}: on the launch ledge`).toEqual({ x: VALLEY_CHECKPOINT.x, y: VALLEY_CHECKPOINT.y })
+        }
+      })
+      expect(framesBelow, `${name}: he passed below it`).toBeGreaterThan(5)
+      expect(climbed, name).toBe(true)
+      expect(claimedAt, name).not.toBeNull()
+      expect(claimedAt!, name).toBeLessThanOrEqual(HOME_ROW * TILE)
+    }
+  })
+
+  it('brings a pit death after the walk below the roof flag back to the valley flag', () => {
+    const sim = createSim(MAP)
+    // Out along the route, past both flags' columns on the valley floor.
+    for (const input of level11RouteInputs()) {
+      stepSim(sim, input)
+      if (sim.player.x > (ROOF_CHECKPOINT_COL + 2) * TILE) break
+    }
+    expect(standingRow(sim)).toBe(21)
+    expect(sim.deaths).toBe(0)
+    // Then back to the left, hopping up the bank, and into the pit.
+    for (let f = 0; f < 900 && sim.deaths === 0; f++) {
+      const hop = sim.player.grounded && sim.player.x > 51 * TILE
+      stepSim(sim, { left: true, right: false, jump: true, jumpPressed: hop, sprint: false, echoPressed: false })
+    }
+    expect(sim.deaths).toBe(1)
+    expect(sim.lastDeath).toBe('pit')
+    expect({ x: sim.player.x, y: sim.player.y }).toEqual(VALLEY_CHECKPOINT)
+  })
+
+  it('claims the roof flag on every landing of an Echo leap, at any timing, height or speed', () => {
+    let landings = 0
+    for (let timing = 0; timing < 75; timing += 5) {
+      for (const h of [SMALL_H, SUPER_H]) {
+        for (const echoAfter of [16, 24, 32, 40]) {
+          for (const sprint of [false, true]) {
+            const sim = createSim(MAP)
+            sim.frames = timing
+            // The two flags before it are claimed by now.
+            sim.nextCheckpointIndex = 2
+            sim.nextCheckpoint = sim.checkpoints[2]!
+            const p = sim.player
+            sim.power = h === SUPER_H ? 'super' : 'small'
+            p.h = h
+            p.x = 70 * TILE
+            p.y = LAUNCH_ROW * TILE - h
+            p.grounded = true
+            let air = -1
+            for (let f = 0; f < 900 && !(air > 3 && p.grounded && !p.onPlatform); f++) {
+              const press = air < 0 && p.x + 6 <= 65 * TILE + 4
+              if (press) air = 0
+              else if (air >= 0) air++
+              stepSim(sim, { left: true, right: false, sprint, jump: air >= 0, jumpPressed: press, echoPressed: air === echoAfter })
+            }
+            if (standingRow(sim) !== HOME_ROW) continue
+            landings += 1
+            expect(sim.respawn.x, `timing ${timing}, height ${h}, Echo after ${echoAfter}, sprint ${sprint}`).toBe(ROOF_CHECKPOINT_COL * TILE)
+          }
+        }
+      }
+    }
+    expect(landings).toBeGreaterThan(100)
   })
 
   it('brings a small Pip who dies to a goomba on the run home back on that roof, not at the mill', () => {
@@ -293,7 +375,7 @@ describe('First Flight', () => {
       }
     }
     expect(reachedRoof).toBe(true)
-    // The roof checkpoint is the last one claimed on the way out, so a death on the run home returns here.
+    // Landing the leap claimed it, not the walk past its column down in the valley (the next tests).
     expect(sim.respawn.x).toBe(ROOF_CHECKPOINT_COL * TILE)
     const deathsBefore = sim.deaths
     let poweredDown = false

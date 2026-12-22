@@ -14,7 +14,8 @@ import { moveBox, overlapsSolid, type Box } from '../physics/collision.ts'
 import { EPS, MAX_FALL, PLAYER_H, PLAYER_W, TILE } from '../physics/constants.ts'
 import { createPlayer, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
 import {
-  CHECKPOINT,
+  findCheckpoints,
+  type CheckpointCell,
   findDoorSpawns,
   findEnemySpawns,
   findLatchedDoorSpawns,
@@ -24,7 +25,6 @@ import {
   findSecretSwitchSpawns,
   findSwitchSpawns,
   findTile,
-  findTiles,
   findWindmillSpawns,
   GOAL,
   isSolid,
@@ -241,7 +241,7 @@ export interface SimState {
    * carry more than one (rating guide criterion 3: "at least every 30–45 s of play"); each claims the
    * respawn point as Pip passes its column, and the last one claimed is where a death puts him back.
    */
-  readonly checkpoints: readonly { readonly x: number; readonly y: number }[]
+  readonly checkpoints: readonly CheckpointCell[]
   /**
    * The checkpoint that arms the second half: the level's midpoint flag, the first checkpoint at or
    * past the level's midpoint. Only this one grants Super (see `superCheckpoint`), so an earlier
@@ -252,7 +252,7 @@ export interface SimState {
    * The checkpoint the run is heading for — the next unclaimed one, or the last once all are claimed —
    * or null when the level has none. This is the one `stepSim` claims.
    */
-  nextCheckpoint: { readonly x: number; readonly y: number } | null
+  nextCheckpoint: CheckpointCell | null
   /** How many flags the run has claimed; the solver keys on it, so two otherwise-equal states that
    * differ in checkpoint progress are never merged. */
   nextCheckpointIndex: number
@@ -390,6 +390,22 @@ function overlapsColumn(p: PlayerState, tile: { x: number }): boolean {
   return p.x + PLAYER_W > tile.x && p.x < tile.x + TILE
 }
 
+/** How tall a checkpoint flag is drawn (`CHECKPOINT_OPEN`, `src/render/art/props.ts`), base included. */
+const CHECKPOINT_FLAG_H = 3 * TILE
+
+/**
+ * True when the player claims this checkpoint. A plain one claims on its column at any height. One
+ * marked `atHeight` also needs his feet on the flag's floor or above it by less than the flag is tall:
+ * a leap that comes down past the pole still claims it, a route underneath never does.
+ */
+export function claimsCheckpoint(p: PlayerState, checkpoint: CheckpointCell): boolean {
+  if (!overlapsColumn(p, checkpoint)) return false
+  if (!checkpoint.atHeight) return true
+  const floor = checkpoint.y + TILE
+  const feet = p.y + p.h
+  return feet <= floor + EPS && feet > floor - CHECKPOINT_FLAG_H
+}
+
 /** True when the player's box overlaps the tile at (x, y). Allocation-free, for the fixed step. */
 function overlapsCell(p: PlayerState, x: number, y: number): boolean {
   return p.x + PLAYER_W > x && p.x < x + TILE && p.y + p.h > y && p.y < y + TILE
@@ -495,12 +511,8 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     if (prop.kind === 'piston') prop.clearance = pistonClearance(map, prop)
   }
 
-  // The respawn points, in level order. `findTiles` is row-major, so a level that writes a checkpoint
-  // on an upper row before the running floor's would come back out of order; sorting by x keeps the
-  // claim order the player experiences.
-  const checkpoints = findTiles(map, CHECKPOINT)
-    .map((cell) => ({ x: cell.x, y: cell.y }))
-    .sort((a, b) => a.x - b.x)
+  // The respawn points, in level order: sorted by x, the claim order the player experiences.
+  const checkpoints = findCheckpoints(map)
   // The midpoint flag is the one that grants Super: the first checkpoint at or past the middle of the
   // level. Earlier respawn points are pure respawns, so a `?` block after one still grants a Mushroom
   // (rating guide criterion 14) — and the power-up report reads this same column.
@@ -1088,10 +1100,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // at a time in level order: passing a later flag without the earlier one does not skip ahead.
   // Operator decision 2026-11-29: a checkpoint claims when the player passes its column, at any
   // height — jumping over it or taking a lower route must not lose the respawn they visibly passed.
+  // A level that passes below a flag before it reaches it opts that one flag out (`claimsCheckpoint`).
   // Only the midpoint flag grants Super — the spec's rule, so the second half of the level is played
   // with the tier the first half earned, while an earlier respawn point stays a pure respawn.
   const next = sim.nextCheckpoint
-  if (next !== null && overlapsColumn(sim.player, next)) {
+  if (next !== null && claimsCheckpoint(sim.player, next)) {
     // Assign only when the point actually moves: standing on the checkpoint runs this every frame,
     // and a fresh object each frame would break the zero-allocation budget.
     if (sim.respawn.x !== next.x || sim.respawn.y !== next.y) {

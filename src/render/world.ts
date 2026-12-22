@@ -30,6 +30,7 @@ import { PLAYER_W, SMALL_W, TILE } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
 import {
   CHECKPOINT,
+  CHECKPOINT_AT_HEIGHT,
   CHASER_BOT,
   DOOR,
   ECHO_SWITCH,
@@ -690,6 +691,7 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [SIGN, DRAW_SIGN],
   [HINT_STONE, DRAW_HINT_STONE],
   [CHECKPOINT, DRAW_CHECKPOINT],
+  [CHECKPOINT_AT_HEIGHT, DRAW_CHECKPOINT],
   [GOAL, DRAW_GOAL],
   [ECHO_SWITCH, DRAW_ECHO_SWITCH],
   [SECRET_SWITCH, DRAW_SECRET_SWITCH],

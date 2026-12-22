@@ -199,3 +199,62 @@ describe('multiple checkpoints', () => {
     expect(sim.power, 'the midpoint flag grants Super').toBe('super')
   })
 })
+
+/** One room, one flag on a ledge, with a passage under it: `C` claims at any height, `c` at its own. */
+function ledgeRoom(flag: 'C' | 'c'): SimState {
+  return createSim(
+    parseLevel([
+      '........................',
+      '........................',
+      '........................',
+      '........................',
+      `..............${flag}.........`,
+      '............#####.......',
+      '........................',
+      '........................',
+      '..S..................F..',
+      '########################',
+    ]),
+  )
+}
+
+describe('a checkpoint that claims only at its own height', () => {
+  const FLAG = { x: 14 * TILE, y: 4 * TILE }
+  const FLOOR = 5 * TILE
+
+  /** Put Pip's feet at `feet` in the flag's column for one step and report whether that claimed it. */
+  function claimsAt(flag: 'C' | 'c', feet: number): boolean {
+    const sim = ledgeRoom(flag)
+    placePlayer(sim, FLAG.x, feet - sim.player.h)
+    stepSim(sim, IDLE)
+    return sim.respawn.x === FLAG.x && sim.respawn.y === FLAG.y
+  }
+
+  it('is claimed by standing on its floor and by coming down past its pole', () => {
+    expect(claimsAt('c', FLOOR)).toBe(true)
+    expect(claimsAt('c', FLOOR - TILE)).toBe(true)
+    expect(claimsAt('c', FLOOR - 2.5 * TILE)).toBe(true)
+  })
+
+  it('is not claimed on the route underneath, nor from far above', () => {
+    expect(claimsAt('c', 9 * TILE)).toBe(false)
+    expect(claimsAt('c', FLOOR + TILE + 20)).toBe(false)
+    expect(claimsAt('c', FLOOR - 4 * TILE)).toBe(false)
+  })
+
+  it('stays claimable after Pip passed below it', () => {
+    const sim = ledgeRoom('c')
+    for (let f = 0; f < 300 && sim.player.x < 20 * TILE; f++) stepSim(sim, { ...IDLE, right: true })
+    expect(sim.player.x).toBeGreaterThanOrEqual(20 * TILE)
+    expect(sim.respawn.x).toBe(2 * TILE)
+    placePlayer(sim, FLAG.x, FLOOR - sim.player.h)
+    stepSim(sim, IDLE)
+    expect(sim.respawn).toEqual(FLAG)
+  })
+
+  it('leaves the plain flag in the same room claiming at every one of those heights', () => {
+    for (const feet of [FLOOR, FLOOR - TILE, FLOOR - 2.5 * TILE, 9 * TILE, FLOOR + TILE + 20, FLOOR - 4 * TILE]) {
+      expect(claimsAt('C', feet), `feet at ${feet}`).toBe(true)
+    }
+  })
+})

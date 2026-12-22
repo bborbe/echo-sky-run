@@ -22,6 +22,13 @@ export const CHASER_BOT = 'r'
 export const QUESTION = '?'
 /** The midpoint checkpoint flag. */
 export const CHECKPOINT = 'C'
+/**
+ * A checkpoint that claims only when Pip touches the flag from its own floor or above, not from a
+ * route underneath. It looks the same as `C`. For a level that passes below a flag before it reaches
+ * it (1-1 goes out under its roofs and comes home over them); every other level keeps `C`, which
+ * claims at any height.
+ */
+export const CHECKPOINT_AT_HEIGHT = 'c'
 /** A tutorial sign. Walking past it shows its hint, once. */
 export const SIGN = 'i'
 /**
@@ -124,6 +131,26 @@ export function findTiles(map: TileMap, ch: string): { x: number; y: number }[] 
     }
   }
   return found
+}
+
+/** A checkpoint tile of either kind. */
+export function isCheckpoint(ch: string): boolean {
+  return ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT
+}
+
+/** A respawn flag: its cell, and whether claiming it needs Pip at the flag's height. */
+export interface CheckpointCell {
+  readonly x: number
+  readonly y: number
+  readonly atHeight: boolean
+}
+
+/** Every checkpoint of either kind, left to right: the order the engine claims them in. */
+export function findCheckpoints(map: TileMap): CheckpointCell[] {
+  return [
+    ...findTiles(map, CHECKPOINT).map((cell) => ({ ...cell, atHeight: false })),
+    ...findTiles(map, CHECKPOINT_AT_HEIGHT).map((cell) => ({ ...cell, atHeight: true })),
+  ].sort((a, b) => a.x - b.x)
 }
 
 /** The feet-anchored spawn cells of one enemy character, its height taken from `sizeOf(kind)`. */
