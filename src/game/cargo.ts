@@ -64,6 +64,8 @@ export interface LeavingCall {
   readonly cargo: number
   /** Frames after he left that piece at its far end before this one starts out. */
   readonly afterF: number
+  /** Columns behind it, last one included: it starts out as well while Pip stands there on the floor it stands on, so that it never shuts him in. */
+  readonly letsOut?: { readonly fromCol: number; readonly toCol: number }
 }
 
 export type CargoCall = RiderCall | LeavingCall
@@ -281,7 +283,7 @@ export function stepCargo(field: CargoField, frame: number, playerFront: number,
     if (spec.look === 'ship' || spec.calls?.by !== 'leaving') continue
     c.prevX = c.x
     c.prevY = c.y
-    stepLeavingCall(c, spec, spec.calls, cargo)
+    stepLeavingCall(c, spec, spec.calls, cargo, player)
   }
 }
 
@@ -328,7 +330,19 @@ function stepRiderCall(c: Cargo, spec: HungCargo, player: PlayerState): void {
   else c.callFarF = -1
 }
 
-function stepLeavingCall(c: Cargo, spec: HungCargo, call: LeavingCall, cargo: readonly Cargo[]): void {
+/** True while Pip stands in the columns behind a leaving-called piece, on the floor it stands on at home. */
+function shutInBehind(spec: HungCargo, call: LeavingCall, p: PlayerState): boolean {
+  const out = call.letsOut
+  return (
+    out !== undefined &&
+    p.grounded &&
+    Math.abs(p.y + p.h - (spec.row + spec.rows) * TILE) <= RIDE_EPS &&
+    p.x + PLAYER_W > out.fromCol * TILE &&
+    p.x < (out.toCol + 1) * TILE
+  )
+}
+
+function stepLeavingCall(c: Cargo, spec: HungCargo, call: LeavingCall, cargo: readonly Cargo[], player: PlayerState): void {
   const { tiles, speed } = spec.path
   const far = Math.sign(tiles) * Math.abs(tiles * TILE)
   const holdF = spec.path.farHoldF ?? spec.path.holdF
@@ -337,7 +351,7 @@ function stepLeavingCall(c: Cargo, spec: HungCargo, call: LeavingCall, cargo: re
     const from = cargo[call.cargo]
     // Exactly on the frame the count reaches afterF: one leaving opens it once, even if the lift is
     // still away when this piece is home again.
-    if (from.callLeftFarF !== call.afterF) return
+    if (from.callLeftFarF !== call.afterF && !shutInBehind(spec, call, player)) return
     c.callState = 1
     off = moveToward(off, far, speed)
   } else if (c.callState === 1) {

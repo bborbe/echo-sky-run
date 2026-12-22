@@ -980,6 +980,21 @@ describe('a piece called by leaving a rider-called one', () => {
     expect(c1.callState).toBe(0)
   })
 
+  it('starts out for Pip on the floor behind it when it lets out, and for nobody beside those columns or without the rule', () => {
+    const plainStack = makeStack(5)
+    const opens = (stack: HungCargo, col: number): boolean => {
+      const sim = simOn(plain(), [lift, stack], { x: col * TILE, y: 12 * TILE })
+      let moved = false
+      for (let f = 0; f < 60; f++) {
+        step(sim)
+        if (sim.cargo.cargo[1].y !== home) moved = true
+      }
+      return moved
+    }
+    const lets: HungCargo = { ...plainStack, calls: { by: 'leaving', cargo: 0, afterF: 5, letsOut: { fromCol: 23, toCol: 24 } } }
+    expect([opens(lets, 23.5), opens(lets, 27), opens(lets, 17), opens(plainStack, 23.5)]).toEqual([true, false, false, false])
+  })
+
   it('holds the far end farHoldF frames and then waits for the next call', () => {
     const stack = makeStack(5, 20)
     const sim = simOn(plain(), [lift, stack], { x: 5 * TILE + 20, y: 12 * TILE })

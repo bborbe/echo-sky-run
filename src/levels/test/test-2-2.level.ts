@@ -70,7 +70,7 @@ export const CLOCK = {
 } as const
 
 /** Where each piece stands in `CARGO`. */
-export const CARGO_INDEX = { firstLift: 0, crab: 1, shuttle: 2, walkUnder: 3, practiceLift: 4, lift: 5, stack: 6, wayOut: 7 } as const
+export const CARGO_INDEX = { firstLift: 0, crab: 1, shuttle: 2, walkUnder: 3, practiceLift: 4, lift: 5, stack: 6 } as const
 
 const LIFT: HungCargo = {
   look: 'pallet',
@@ -96,7 +96,9 @@ const STACK: HungCargo = {
     holdF: 0,
     farHoldF: CLOCK.stackStands,
   },
-  calls: { by: 'leaving', cargo: CARGO_INDEX.lift, afterF: CLOCK.stackAfterF },
+  // Who passes under it and does not jump off the Echo drops in front of the far dock, which is too high from
+  // there. The stack lifts for him again, and he walks back to the lift.
+  calls: { by: 'leaving', cargo: CARGO_INDEX.lift, afterF: CLOCK.stackAfterF, letsOut: { fromCol: 163, toCol: 165 } },
 }
 
 /** The room's moving cargo. The lifts rest inside the floor, flush with it, over solid tiles. */
@@ -124,17 +126,6 @@ export const CARGO: readonly CargoSpec[] = [
   },
   LIFT,
   STACK,
-  // The way out behind the stack: who passes under it and does not jump off the Echo drops here, and the
-  // stack comes down behind him. The floor between the two is a lift that takes him up to the far dock.
-  {
-    look: 'pallet',
-    col: 163,
-    row: DOCK_ROW,
-    cols: 3,
-    rows: 1,
-    path: { axis: 'y', tiles: HIGH_ROW - DOCK_ROW, speed: 2, holdF: 0 },
-    calls: { by: 'rider', returnAfterF: CLOCK.returnAfterF },
-  },
 ]
 
 function buildRows(): readonly string[] {

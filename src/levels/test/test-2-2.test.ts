@@ -101,10 +101,10 @@ describe('the calls of the moment', () => {
   const liftTop = farY(lift)
 
   it('calls every lift by its rider and the stack by leaving the lift, and leaves the other cargo on its clock', () => {
-    for (const index of [CARGO_INDEX.firstLift, CARGO_INDEX.practiceLift, CARGO_INDEX.lift, CARGO_INDEX.wayOut]) {
+    for (const index of [CARGO_INDEX.firstLift, CARGO_INDEX.practiceLift, CARGO_INDEX.lift]) {
       expect((CARGO[index] as HungCargo).calls).toEqual({ by: 'rider', returnAfterF: CLOCK.returnAfterF })
     }
-    expect(stack.calls).toEqual({ by: 'leaving', cargo: CARGO_INDEX.lift, afterF: CLOCK.stackAfterF })
+    expect(stack.calls).toEqual({ by: 'leaving', cargo: CARGO_INDEX.lift, afterF: CLOCK.stackAfterF, letsOut: { fromCol: 163, toCol: 165 } })
     expect(stack.path.farHoldF).toBe(CLOCK.stackStands)
     for (const index of [CARGO_INDEX.crab, CARGO_INDEX.shuttle, CARGO_INDEX.walkUnder]) {
       expect((CARGO[index] as HungCargo).calls).toBeUndefined()
@@ -222,16 +222,31 @@ describe('the calls of the moment', () => {
     }
   })
 
-  it('takes him up to the far dock when he stays on the Echo and drops behind the stack', () => {
+  it('lets him out again when he stays on the Echo and drops behind the stack', () => {
     for (const tall of [false, true]) {
-      const sim = onRaisedLift(CARGO_INDEX.lift, { tall })
-      leaveEcho(sim, SLOW_RIDE)
-      for (let f = 0; f < 400 && !(sim.player.grounded && !sim.player.onPlatform); f++) stepSim(sim, IDLE)
-      expect(sim.player.x / TILE).toBeGreaterThan(162.5)
-      for (let f = 0; f < 200; f++) stepSim(sim, IDLE)
-      for (let f = 0; f < 60 && !onFarDock(sim); f++) stepSim(sim, { ...IDLE, right: true })
-      expect(onFarDock(sim)).toBe(true)
-      expect(sim.deaths).toBe(0)
+      for (const stands of [0, 200, 400]) {
+        const sim = onRaisedLift(CARGO_INDEX.lift, { tall })
+        leaveEcho(sim, SLOW_RIDE)
+        for (let f = 0; f < 400 && !(sim.player.grounded && !sim.player.onPlatform); f++) stepSim(sim, IDLE)
+        expect(sim.player.x / TILE).toBeGreaterThan(162.5)
+        for (let f = 0; f < stands; f++) stepSim(sim, IDLE)
+        for (let f = 0; f < 420 && sim.player.x > 158 * TILE; f++) stepSim(sim, { ...IDLE, left: true })
+        expect(sim.player.x, `tall ${tall} stands ${stands}`).toBeLessThanOrEqual(158 * TILE)
+        expect(sim.deaths).toBe(0)
+      }
+    }
+  })
+
+  it('needs an Echo: whoever only walks, runs or jumps to the right never comes up to the far dock', () => {
+    for (const [sprint, every] of [[false, 0], [true, 0], [false, 50], [true, 50], [true, 33]] as const) {
+      const sim = createSim(MAP, undefined, RULES)
+      sim.player.x = 143 * TILE
+      sim.player.y = DOCK_ROW * TILE - sim.player.h
+      for (let f = 0; f < 1500; f++) {
+        const t = every === 0 ? 99 : f % every
+        stepSim(sim, { ...IDLE, right: true, sprint, jump: t < 20, jumpPressed: t === 0 })
+        if (onFarDock(sim) || sim.player.x > MOMENT.farDock.from * TILE) throw new Error(`he came up at frame ${f}, sprint ${sprint}, a jump every ${every}`)
+      }
     }
   })
 
