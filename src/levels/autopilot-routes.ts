@@ -15,7 +15,7 @@ import type { SimInput } from '../game/sim.ts'
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import { createLevel11RouteDriver, level11RouteInputs, runLevel11Route } from './level1-1.route.ts'
 import { createLevel12RouteDriver, level12RouteInputs, runLevel12Route } from './level1-2.route.ts'
-import { LEVEL_1_3_ECHO_PLACEMENTS } from './level1-3.level.ts'
+import { createLevel13RouteDriver, level13RouteInputs, runLevel13Route } from './level1-3.route.ts'
 import { LEVEL_1_S_ECHO_PLACEMENTS } from './level1-S.level.ts'
 import type { ScriptedRunOptions } from './scripted-route.ts'
 import { LEVEL_4_1_ECHO_PLACEMENTS } from './level4-1.level.ts'
@@ -23,9 +23,6 @@ import { LEVEL_4_1_ECHO_PLACEMENTS } from './level4-1.level.ts'
 /** The Echo plan the live preview runs for `levelId`. Unknown levels place no Echo. */
 export function autopilotPlanFor(levelId: string): EchoPlan {
   switch (levelId) {
-    // The climb places one Echo per arc; the driver holds sprint, so the sprint list is the route.
-    case '1-3':
-      return LEVEL_1_3_ECHO_PLACEMENTS.sprint
     // The vault places one Echo per gap; the driver holds sprint, so the sprint list is the route.
     case '1-S':
       return LEVEL_1_S_ECHO_PLACEMENTS.sprint
@@ -43,10 +40,11 @@ export interface LevelRoute {
   readonly inputs: () => readonly SimInput[]
 }
 
-/** The levels that turn round, which the rightward autopilot cannot play. */
+/** The levels whose way turns round, which the rightward autopilot cannot play. */
 const ROUTES: Readonly<Record<string, LevelRoute>> = {
   '1-1': { driver: createLevel11RouteDriver, run: runLevel11Route, inputs: () => level11RouteInputs() },
   '1-2': { driver: createLevel12RouteDriver, run: runLevel12Route, inputs: () => level12RouteInputs() },
+  '1-3': { driver: createLevel13RouteDriver, run: runLevel13Route, inputs: () => level13RouteInputs() },
 }
 
 /** The scripted route `levelId` is played by, or undefined when the autopilot plays it. */

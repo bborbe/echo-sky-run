@@ -1844,7 +1844,7 @@ const api: EchoSkyRunTestApi = {
   hintShown: () => document.getElementById('echo-hint') !== null,
   /**
    * The toolkit autopilot's decision for the next step — the same function the vitest runs call. A
-   * level whose route needs more than "run right and jump" (1-3's windmill is boarded and ridden) is
+   * level whose route needs more than "run right and jump" (the old 1-3's windmill is boarded and ridden) is
    * driven in the browser with this, so the browser check and the toolkit cannot drift apart.
    */
   autopilot: (echoAtX: number | null, echoUsed: boolean) => ({ ...autopilotDecision(sim, echoAtX, echoUsed) }),

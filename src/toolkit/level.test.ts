@@ -29,6 +29,32 @@ describe('the level grammar', () => {
     expect(pits[0]).toEqual({ firstCol: 10, lastCol: 12, widthPx: 3 * TILE })
   })
 
+  it('counts no pit where nobody can fall: a roof over a hollow house, shut in by its walls', () => {
+    const house = [
+      '.......####..',
+      '..S....#..#..',
+      '########..###',
+    ]
+    expect(findPits(parseLevel(house))).toEqual([])
+    // One tile out of its wall, and the way down is open.
+    expect(findPits(parseLevel([house[0]!, '..S.......#..', house[2]!]))).toEqual([{ firstCol: 8, lastCol: 9, widthPx: 2 * TILE }])
+    // Cloth holds a fall, unless he can walk off its end under the next roof, as he once could in 1-3.
+    const lane = ['...........', '.S....#####', '####.......', '...#===.###']
+    expect(findPits(parseLevel(lane)).map((pit) => [pit.firstCol, pit.lastCol])).toEqual([[4, 5]])
+    const walled = ['...........', '.S....#####', '####...#...', '...#===.###']
+    expect(findPits(parseLevel(walled))).toEqual([])
+  })
+
+  it('counts no pit behind a wall that reaches the top row: it goes on above the map, and nobody gets there', () => {
+    const behind = (top: string): string[] => [`......${top}......`, '......#......', '..S...#......', '#######...###']
+    const cols = (rows: string[]): number[][] => findPits(parseLevel(rows)).map((pit) => [pit.firstCol, pit.lastCol])
+    expect(cols(behind('#'))).toEqual([])
+    // A wall that ends below the top row, or in a ? block or a belt, can be crossed, and then the hole counts.
+    for (const top of ['.', '?', '>', '<']) expect(cols(behind(top)), `top tile ${top}`).toEqual([[7, 9]])
+    // Before the wall it counts as ever.
+    expect(cols(['......#......', '......#......', '..S...#......', '###..########'])).toEqual([[3, 4]])
+  })
+
   it('counts a pit as an Echo beat only when it is wider than a sprint jump', () => {
     const narrow = parseLevel(stripWithGap(3))
     const wide = parseLevel(stripWithGap(14))

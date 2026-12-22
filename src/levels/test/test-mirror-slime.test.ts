@@ -21,10 +21,20 @@ const IDLE: SimInput = { ...NO_INPUT, echoPressed: false }
 
 const FLOOR_TOP = C.floorRow * TILE
 const PLATFORM_TOP = C.watchPlatformTopRow * TILE
-const STEP_TOP = 9 * TILE
+const STEP_TOP = C.stepTopRow * TILE
 const WATCH_SLIME_X = C.watchSlime * TILE
 const PLATE_SLIME_X = C.plateSlime * TILE
 const GATE_X = C.gate * TILE
+/** The plate's tile span on the floor, and where Pip stands to press it. */
+const PLATE_LEFT = C.plate * TILE
+const PLATE_RIGHT = (C.plate + 1) * TILE
+const PLATE_STAND_X = PLATE_LEFT + 2
+/** The window right of the plate's roof where an Echo can be placed clear of roof and ceiling. */
+const ECHO_SPOT_MIN = (C.plateRoofLast + 1) * TILE + 10
+const ECHO_SPOT_MAX = (C.plateRoofLast + 1) * TILE + 24
+/** Where Pip jumps on the floor for the watch beat's mid-air Echo, and at the ledge for the stomp. */
+const WATCH_JUMP_X = C.spawn * TILE + 12
+const STOMP_JUMP_X = C.slimeLedgeFirst * TILE - 3 * TILE
 
 /** True when a solid tile sits at Pip's body height one tile ahead in `dir`. */
 function wallAhead(sim: SimState, dir: -1 | 1): boolean {
@@ -169,10 +179,10 @@ function play(sim: SimState, mode: Mode, maxFrames = 2400): PlayResult {
 
     switch (phase) {
       case 'to-watch-jump': {
-        if (p.x > 66) input.left = true
-        else if (p.x < 60) input.right = true
-        if (p.grounded && wallAhead(p.x > 66 ? -1 : 1) && jumpFrames === 0) pressJump()
-        if (onFloor && p.x >= 60 && p.x <= 66 && Math.abs(p.vx) < 0.05) {
+        if (p.x > WATCH_JUMP_X + 6) input.left = true
+        else if (p.x < WATCH_JUMP_X - 6) input.right = true
+        if (p.grounded && wallAhead(p.x > WATCH_JUMP_X + 6 ? -1 : 1) && jumpFrames === 0) pressJump()
+        if (onFloor && p.x >= WATCH_JUMP_X - 6 && p.x <= WATCH_JUMP_X + 6 && Math.abs(p.vx) < 0.05) {
           pressJump()
           phase = 'watch-jump'
         }
@@ -189,8 +199,8 @@ function play(sim: SimState, mode: Mode, maxFrames = 2400): PlayResult {
       case 'climb': {
         input.right = true
         if (p.grounded && wallAhead() && jumpFrames === 0) pressJump()
-        if (onStep && p.x >= 136 && jumpFrames === 0) pressJump()
-        if (onPlatform && p.x >= 190) phase = 'watch-hold'
+        if (onStep && p.x >= C.stepLast * TILE - 8 && jumpFrames === 0) pressJump()
+        if (onPlatform && p.x >= C.watchPlatformFirst * TILE + 30) phase = 'watch-hold'
         break
       }
       case 'watch-hold': {
@@ -213,11 +223,11 @@ function play(sim: SimState, mode: Mode, maxFrames = 2400): PlayResult {
       case 'walk-to-plate': {
         // Run right to the mouth of the gate corridor, braking 40 px short of the spot right of the
         // roofed niche, then settle there slowly.
-        if (p.x < 548) input.right = true
+        if (p.x < PLATE_STAND_X + 2) input.right = true
         else if (Math.abs(p.vx) < 0.05) {
-          if (p.x < 586) {
+          if (p.x < ECHO_SPOT_MIN) {
             if (p.vx < 0.6) input.right = true
-          } else if (p.x > 600) {
+          } else if (p.x > ECHO_SPOT_MAX) {
             if (p.vx > -0.6) input.left = true
           } else if (onFloor) {
             phase = 'plate-jump'
@@ -251,11 +261,11 @@ function play(sim: SimState, mode: Mode, maxFrames = 2400): PlayResult {
       }
       case 'back-to-plate': {
         if (!p.grounded || Math.abs(feet - FLOOR_TOP) > 0.01) break
-        if (p.x > 590) input.left = true
+        if (p.x > ECHO_SPOT_MIN + 4) input.left = true
         else if (Math.abs(p.vx) < 0.05) {
-          if (p.x > 548) {
+          if (p.x > PLATE_STAND_X + 2) {
             if (p.vx > -0.6) input.left = true
-          } else if (p.x < 544) {
+          } else if (p.x < PLATE_STAND_X - 2) {
             if (p.vx < 0.6) input.right = true
           } else {
             hold = 0
@@ -346,7 +356,7 @@ describe('the Mirror-Slime test room', () => {
     // The corridor roof runs from the top of the map down to the corridor's first row, and the gate
     // stands under it with solid floor below and solid roof above — nothing to jump over.
     expect(rows[C.floorRow - 1][C.gate]).toBe('D')
-    for (let row = 0; row <= C.plateRoofTopRow - 2; row++) {
+    for (let row = 0; row <= C.corridorCeilingBottomRow; row++) {
       expect(rows[row][C.gate]).toBe('#')
     }
     expect(rows[C.floorRow][C.gate]).toBe('#')
@@ -354,10 +364,14 @@ describe('the Mirror-Slime test room', () => {
     // gate's own column keeps its three-tile height: Pip cannot jump anywhere an Echo could overlap
     // the gate's box (the Echo is 32 px wide, so it reaches the gate from two tiles away).
     for (let row = C.gateSlotLowTopRow; row <= C.gateSlotLowBottomRow; row++) {
-      for (const col of [41, 42, 44, 45]) expect(rows[row][col], `row ${row} col ${col}`).toBe('#')
+      for (const col of [C.gateSlotLowLeftFirst, C.gateSlotLowLeftLast, C.gateSlotLowRightFirst, C.gateSlotLowRightLast]) {
+        expect(rows[row][col], `row ${row} col ${col}`).toBe('#')
+      }
       expect(rows[row][C.gate], `row ${row} gate`).toBe('.')
     }
-    for (const col of [41, 42, 44, 45]) expect(rows[C.floorRow - 1][col], `passage col ${col}`).toBe('.')
+    for (const col of [C.gateSlotLowLeftFirst, C.gateSlotLowLeftLast, C.gateSlotLowRightFirst, C.gateSlotLowRightLast]) {
+      expect(rows[C.floorRow - 1][col], `passage col ${col}`).toBe('.')
+    }
     // The goal is past the gate: nothing else in the corridor opens the way.
     expect(C.goal).toBeGreaterThan(C.gate)
     expect(rows[C.floorRow - 1][C.goal]).toBe('F')
@@ -376,8 +390,8 @@ describe('the Mirror-Slime test room', () => {
     // The slime is sitting on the plate and holds the gate open as Pip walks through it.
     const plateSlime = sim.enemies.enemies.find((e) => e.kind === 'mirror-slime' && e.baseX === PLATE_SLIME_X)
     expect(plateSlime?.slimeState).toBe('rest')
-    expect(plateSlime?.x).toBeGreaterThan(C.plate * TILE - 16)
-    expect(plateSlime?.x).toBeLessThan(C.plate * TILE + 16)
+    expect(plateSlime!.x).toBeLessThan(PLATE_RIGHT)
+    expect(plateSlime!.x + plateSlime!.w).toBeGreaterThan(PLATE_LEFT)
     expect(sim.switches.doors[0].open).toBe(true)
     // The room is long enough to show both beats but not a slog.
     expect(result.frames).toBeGreaterThan(400)
@@ -409,7 +423,10 @@ describe('the Mirror-Slime test room', () => {
     let placedAnywhere = 0
     let overlappedGate = 0
     let cleared = 0
-    for (const stopX of [624, 632, 640, 648, 656, 664, 672, 676]) {
+    const stops: number[] = []
+    for (let halfCol = 2 * (C.corridorFirst - 1); halfCol <= 2 * (C.gate - 1); halfCol++) stops.push(halfCol * (TILE / 2))
+    stops.push(GATE_X - PLAYER_W) // flush against the closed gate
+    for (const stopX of stops) {
       for (let tapFrame = 1; tapFrame <= 20; tapFrame++) {
         const sim = newRoomSim()
         sim.enemies.enemies.length = 0 // the slimes removed: only Pip can press the plate
@@ -449,9 +466,9 @@ describe('the Mirror-Slime test room', () => {
         }
         // Walk back to a stop on the plate, hold C (the door opens while Pip stands on the plate, so
         // a warp to an Echo in the doorway would be accepted), then hold Right to slip through.
-        walkTo(sim, 546)
-        expect(sim.player.x).toBeGreaterThanOrEqual(544)
-        expect(sim.player.x + PLAYER_W).toBeLessThanOrEqual(560)
+        walkTo(sim, PLATE_STAND_X)
+        expect(sim.player.x).toBeGreaterThanOrEqual(PLATE_LEFT)
+        expect(sim.player.x + PLAYER_W).toBeLessThanOrEqual(PLATE_RIGHT)
         for (let i = 1; i <= 12; i++) stepSim(sim, { ...IDLE, echoPressed: i === 1, echoHeldF: i })
         for (let i = 0; i < 400; i++) stepSim(sim, { ...IDLE, right: true })
         if (sim.goalReached) cleared += 1
@@ -493,7 +510,7 @@ describe('the Mirror-Slime test room', () => {
         input.jumpPressed = true
         jumpFrames = 16
       }
-      if (p.grounded && p.x >= 384 && !jumped) {
+      if (p.grounded && p.x >= STOMP_JUMP_X && !jumped) {
         input.jump = true
         input.jumpPressed = true
         jumpFrames = 16
@@ -525,9 +542,9 @@ describe('the Mirror-Slime test room', () => {
     const slime = sim.enemies.enemies.find((e) => e.kind === 'mirror-slime' && e.baseX === PLATE_SLIME_X)
     if (slime === undefined) throw new Error('no plate slime')
     // Walk onto the plate (hopping the step) with no Echo alive and come to rest there.
-    walkTo(sim, C.plate * TILE + 2)
-    expect(sim.player.x).toBeGreaterThanOrEqual(C.plate * TILE)
-    expect(sim.player.x + PLAYER_W).toBeLessThanOrEqual((C.plate + 1) * TILE)
+    walkTo(sim, PLATE_STAND_X)
+    expect(sim.player.x).toBeGreaterThanOrEqual(PLATE_LEFT)
+    expect(sim.player.x + PLAYER_W).toBeLessThanOrEqual(PLATE_RIGHT)
     expect(sim.player.grounded).toBe(true)
     // Pip is inside the plate slime's range, so only the refused warp keeps it at home.
     const dist = Math.hypot(
@@ -543,8 +560,8 @@ describe('the Mirror-Slime test room', () => {
     expect([slime.x, slime.y]).toEqual([slime.baseX, slime.baseY])
     // The gate was open only because Pip stood on the plate; stepping off shuts it again, and the
     // slime is still at home — the room is ready to retry.
-    for (let i = 0; i < 60 && sim.player.x > C.plate * TILE - 20; i++) stepSim(sim, { ...IDLE, left: true })
-    expect(sim.player.x).toBeLessThan(C.plate * TILE)
+    for (let i = 0; i < 60 && sim.player.x > PLATE_LEFT - 20; i++) stepSim(sim, { ...IDLE, left: true })
+    expect(sim.player.x).toBeLessThan(PLATE_LEFT)
     expect(sim.switches.doors[0].open).toBe(false)
     expect(slime.slimeState).toBe('rest')
     // The leap takes the announce and leap times it says it does.

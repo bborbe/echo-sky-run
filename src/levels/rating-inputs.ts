@@ -28,11 +28,10 @@ import { createLevel12RouteDriver, LEVEL_1_2_PROFILE, runLevel12FastRoute, runLe
 import { LEVEL_1_2_REPLAY } from './level1-2.replay.ts'
 import { LEVEL_1_2_SPEC } from './level1-2.spec.ts'
 
-import { LEVEL_META as META_1_3, LEVEL_1_3_GROUND, LEVEL_1_3_SEGMENTS } from './level1-3.level.ts'
-import { LEVEL_1_3_PROFILE, runLevel13FastRoute } from './level1-3.route.ts'
+import { LEVEL_META as META_1_3 } from './level1-3.level.ts'
+import { createLevel13RouteDriver, LEVEL_1_3_PROFILE, runLevel13FastRoute, runLevel13Route } from './level1-3.route.ts'
 import { LEVEL_1_3_REPLAY } from './level1-3.replay.ts'
 import { LEVEL_1_3_SPEC } from './level1-3.spec.ts'
-import { inNiche, reachableNicheColumns } from './level1-3.niche.ts'
 
 import { LEVEL_META as META_1_4 } from './level1-4.level.ts'
 import { LEVEL_1_4_PROFILE, runLevel14Casual, runLevel14FastRoute } from './level1-4.route.ts'
@@ -77,8 +76,8 @@ export interface RatingInputs {
   readonly role: LevelRole
   readonly profile: LevelToolkitProfile
   /**
-   * The level's own scripted clear, when the general rightward autopilot cannot play it (1-1 and
-   * 1-2 turn round). Everything the rater measures on "the automatic clear" then runs on it: `run` is the clear,
+   * The level's own scripted clear, when the general rightward autopilot cannot play it (1-1,
+   * 1-2 and 1-3 turn round). Everything the rater measures on "the automatic clear" then runs on it: `run` is the clear,
    * `driver` plays it step by step for the checkpoint, jitter and safe-spot checks.
    */
   readonly route?: { readonly run: () => AutopilotRun; readonly driver: () => ScriptedDriver }
@@ -155,6 +154,7 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
     name: META_1_3.name,
     role: META_1_3.role,
     profile: LEVEL_1_3_PROFILE,
+    route: { run: runLevel13Route, driver: createLevel13RouteDriver },
     spec: LEVEL_1_3_SPEC,
     replay: {
       rows: enemyFreeRows(LEVEL_1_3_PROFILE.rows),
@@ -167,21 +167,7 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       score: LEVEL_1_3_REPLAY.finish.score,
       deaths: LEVEL_1_3_REPLAY.finish.deaths,
     },
-    echoProbes: [
-      {
-        source: 'secret-niche R1/R2 sweep (src/levels/level1-3.niche.ts — Small Pip, scripted launch × Echo offset)',
-        run: () => ({
-          withEcho: inNiche(reachableNicheColumns(true)),
-          withoutEcho: inNiche(reachableNicheColumns(false)),
-        }),
-      },
-    ],
     fastRoute: runLevel13FastRoute,
-    // The operator's 2026-12-04 sprint clear of 1-3: 49.2 s at 60 Hz = 2952 f (medal GOLD,
-    // [[Echo Sky Run World 1 Plays From the Map Through Level 1-4]] § Progress). The time base for
-    // criteria 10 and 11 — a layout change needs a re-record.
-    designerFrames: 2952,
-    ideas: { segments: LEVEL_1_3_SEGMENTS, ground: LEVEL_1_3_GROUND, firstThirdEndCol: 100, openerLabel: 'drop-in' },
   },
   {
     id: '1-4',

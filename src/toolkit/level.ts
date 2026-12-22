@@ -18,7 +18,7 @@ import {
 } from '../physics/constants.ts'
 import { createPlayer, stepPlayer } from '../physics/player.ts'
 import type { SimInput, SimState } from '../game/sim.ts'
-import { findTile, isSolid, parseLevel, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { findTile, isOneWay, isSolid, parseLevel, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
 import type { SimRules } from '../game/sim.ts'
 
 /** A run of columns the player can fall out of. */
@@ -102,18 +102,51 @@ function floorRow(map: TileMap, col: number, fromRow: number): number | null {
 }
 
 /**
+ * The columns whose bottom cell the open air around the spawn connects to: where a fall out of the level is
+ * possible at all. A one-way tile holds a fall from above, and there is no key to drop through it.
+ *
+ * The air reaches one row over the map, for the way over whatever ends in the top row: a ? block, a belt. A
+ * wall of `#` does not end there (`tileAt`), so it shuts off what lies behind it, and a hole there is no pit:
+ * nobody gets to it.
+ */
+function fallColumns(map: TileMap, spawnCol: number, spawnRow: number): ReadonlySet<number> {
+  const seen = new Uint8Array(map.cols * (map.rows + 1))
+  const falls = new Set<number>()
+  const queue: [number, number][] = []
+  const visit = (col: number, row: number): void => {
+    if (col < 0 || row < -1 || col >= map.cols || row >= map.rows) return
+    const cell = (row + 1) * map.cols + col
+    if (seen[cell] === 1 || isSolid(tileAt(map, col, row))) return
+    seen[cell] = 1
+    if (row === map.rows - 1) falls.add(col)
+    queue.push([col, row])
+  }
+  visit(spawnCol, spawnRow)
+  for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+    const [col, row] = next
+    visit(col - 1, row)
+    visit(col + 1, row)
+    visit(col, row - 1)
+    if (row + 1 < map.rows && !isOneWay(tileAt(map, col, row + 1))) visit(col, row + 1)
+  }
+  return falls
+}
+
+/**
  * Every contiguous run of columns with no floor, from the spawn row to the bottom of the map. A
  * ledge above the spawn row does not count as floor: standing on it is optional, falling past it is
- * not.
+ * not. A run nobody can fall into is no pit either: 1-3's high roofs stand on hollow houses, shut in by
+ * their walls, with nothing drawn below.
  */
 export function findPits(map: TileMap): Pit[] {
   const spawn = findTile(map, SPAWN)
   const fromRow = spawn === null ? 0 : Math.floor(spawn.y / TILE)
+  const falls = spawn === null ? null : fallColumns(map, Math.floor(spawn.x / TILE), fromRow)
 
   const pits: Pit[] = []
   let first = -1
   for (let col = 0; col <= map.cols; col++) {
-    const open = col < map.cols && floorRow(map, col, fromRow) === null
+    const open = col < map.cols && floorRow(map, col, fromRow) === null && (falls === null || falls.has(col))
     if (open && first < 0) first = col
     if (!open && first >= 0) {
       pits.push({ firstCol: first, lastCol: col - 1, widthPx: (col - first) * TILE })
