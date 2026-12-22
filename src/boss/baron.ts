@@ -13,6 +13,7 @@ import {
   PISTON_H,
   pistonBox,
   pistonCrushing,
+  pistonDrawn,
   type BoxOut,
   type Prop,
 } from '../game/props.ts'
@@ -473,7 +474,8 @@ export function baronHazards(
         // retracted rod lethal, so a player standing clear of the stroke was still hit and no correct
         // dodge existed. The rising half is when a rod kills, and its own 18-frame warning lamp is
         // the telegraph SC2's clause needs.
-        if (!pistonCrushing(piston, state.frames)) continue
+        // A head an Echo is drawing down sinks on the clock's rising half: it is not a rising rod.
+        if (!pistonCrushing(piston, state.frames) || pistonDrawn(piston)) continue
         const box = pistonBox(piston, state.frames, out.scratch)
         pushHazard(out, 'piston', box.x, box.y, box.w, box.h)
       }

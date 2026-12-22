@@ -64,10 +64,11 @@ export interface Prop {
    */
   stop?: number
   /**
-   * How far out the head may be this frame, in px of travel. It equals `stop` except after a release:
-   * then it climbs to `stop` at the rod's own speed, so a freed head rises from where it was held
-   * instead of appearing at the clock's extension. This is the one piece of a piston's state the frame
-   * number does not give. `undefined` until the first step, which starts it at `stop`.
+   * How far out the head may be this frame, in px of travel. It equals `stop` except while the head is on
+   * its way there: after a release it climbs to `stop` at the rod's own speed, and under an Echo placed
+   * below a head that is already out it sinks to it, so a head never appears somewhere else.
+   * This is the one piece of a piston's state the frame number does not give. `undefined` until the
+   * first step, which starts it at `stop`.
    */
   reach?: number
   /** The extension the head had on the previous step. Derived every step, so it is not state. */
@@ -113,8 +114,14 @@ function cycle(frame: number, phase: number, period: number): number {
   return (((frame + phase) % period) + period) % period
 }
 
-/** How far a head travels in one frame, either way. */
+/** How far a head travels in one frame of its stroke, either way. */
 export const PISTON_STEP_PX = PISTON_EXTEND_PX / PISTON_HALF_F
+/**
+ * How fast an Echo draws a head down to it, in px a frame: as fast as Pip falls (`MAX_FALL`), so the head
+ * is under the Echo before he can walk off it. At the stroke's own speed he stepped off into the rod and
+ * was crushed, which made jamming a raised rod deadlier than it had been.
+ */
+export const PISTON_DRAW_PX = 4
 
 /** The piston's own cycle position `t`, always in [0, 120), for a caller that needs the clock. */
 export function pistonCycleT(p: Prop, frame: number): number {
@@ -147,9 +154,8 @@ export function pistonExtension(p: Prop, frame: number): number {
 /**
  * Give the rod this frame's stop and reach. Called once per fixed step, before anything reads the box.
  *
- * Only an Echo at or above the head holds it: one placed lower, beside a rod that is already out, is
- * met from below on the next stroke rather than pulling the head down to it. When the holder goes, the
- * reach climbs at the stroke's own speed. The clock runs on meanwhile, so the head follows it by a
+ * An Echo placed in the stroke of a rod that is already out past it draws the head down to its underside
+ * at `PISTON_DRAW_PX` and holds it there. When the holder goes, the reach climbs at the stroke's speed. The clock runs on meanwhile, so the head follows it by a
  * fixed distance on the rising half and is back on it where the descending clock comes down to meet it:
  * always within the same stroke, with no second correction and nothing for a respawn to reset.
  */
@@ -161,8 +167,18 @@ export function stepPistonStop(
 ): void {
   const reach = p.reach
   p.was = pistonExtension(p, frame - 1)
-  p.stop = pistonStopUnder(p, echoes, eps, reach === undefined ? 0 : p.was)
-  p.reach = reach === undefined ? p.stop : Math.min(p.stop, reach + PISTON_STEP_PX)
+  p.stop = pistonStopUnder(p, echoes, eps)
+  if (reach === undefined) p.reach = p.stop
+  else if (p.stop < p.was - eps) p.reach = Math.max(p.stop, p.was - PISTON_DRAW_PX)
+  else p.reach = Math.min(p.stop, reach + PISTON_STEP_PX)
+}
+
+/**
+ * True on a frame an Echo is drawing a head down to it. On the rising half of the clock such a head sinks
+ * although `pistonCrushing` holds, so nothing that asks for a rising rod may count it.
+ */
+export function pistonDrawn(p: Prop): boolean {
+  return p.was !== undefined && p.stop !== undefined && p.was > p.stop + 1e-9
 }
 
 /** True on a frame a freed head is still climbing to the clock's extension, whichever half that is. */
@@ -240,14 +256,12 @@ export function pistonBoxBefore(p: Prop, frame: number, out: BoxOut): Box {
  * any Echo whose columns overlap the rod. The head's top meets the platform's underside, and an Echo
  * at or below the rest top is not above it, so it cannot pull the rod down. One implementation, used
  * by the level sim (`stepPistonStop`) and by the Baron's phase-2 intro, which teaches the same jam
- * in a hazard-free room. `from` is how far out the head already is: an Echo below that is not above it
- * either, and is passed over.
+ * in a hazard-free room.
  */
 export function pistonStopUnder(
   p: Prop,
   echoes: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number }[],
   eps = 1e-9,
-  from = 0,
 ): number {
   let stop = p.clearance ?? PISTON_EXTEND_PX
   for (let i = 0; i < echoes.length; i++) {
@@ -255,7 +269,7 @@ export function pistonStopUnder(
     // Only an Echo over the rod's own columns can hold it.
     if (echo.x + echo.w <= p.x + eps || echo.x >= p.x + p.w - eps) continue
     const travel = p.y - (echo.y + echo.h)
-    if (travel >= Math.max(0, from - eps) && travel < stop) stop = travel
+    if (travel >= 0 && travel < stop) stop = travel
   }
   return stop
 }

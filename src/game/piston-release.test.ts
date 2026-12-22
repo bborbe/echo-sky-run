@@ -7,7 +7,7 @@ import { LEVEL_ROWS as BARON_ROWS } from '../levels/levelBaron.level.ts'
 import { cloneSim, stateKey } from '../toolkit/reachability.ts'
 import { NO_ASSISTS } from './assists.ts'
 import { heightOf } from './power.ts'
-import { createPiston, pistonBox, pistonExtension, PISTON_CYCLE_F, PISTON_STEP_PX, PISTON_W, type Prop } from './props.ts'
+import { createPiston, pistonBox, pistonExtension, PISTON_CYCLE_F, PISTON_DRAW_PX, PISTON_STEP_PX, PISTON_W, type Prop } from './props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
 
 // An Echo over a head holds the rod down while the clock runs on. When the Echo goes, the head used to
@@ -73,7 +73,7 @@ function isUnder(sim: SimState, rod: Prop): boolean {
 }
 
 interface Outcome {
-  /** Steps on which a head moved further than a rod travels in a frame. */
+  /** Steps on which a head moved further than a rod travels in a frame, or an Echo draws one down. */
   jumps: number
   /** Steps on which a head at or under his feet ended above them, with him alive. */
   passed: number
@@ -89,9 +89,12 @@ function watch(sim: SimState, frames: number, first: SimInput = STILL): Outcome 
     // A warp moves him first, so its frame is judged on the heads alone.
     const before = i === 0 && first !== STILL ? Number.POSITIVE_INFINITY : feet(sim)
     const { deaths, invuln } = sim
+    const held = sim.field.echoes.length > 0
     stepSim(sim, i === 0 ? first : STILL)
     rods.forEach((rod, k) => {
-      if (Math.abs(top(sim, rod) - tops[k]) > PISTON_STEP_PX + 1e-6) out.jumps++
+      const down = top(sim, rod) - tops[k]
+      const limit = down > 0 && held ? PISTON_DRAW_PX : PISTON_STEP_PX
+      if (Math.abs(down) > limit + 1e-6) out.jumps++
     })
     if (sim.deaths > deaths || sim.invuln > invuln) {
       out.hurt = true
@@ -233,20 +236,72 @@ describe('the rod around a hold', () => {
     }
   })
 
-  it('is not pulled down by an Echo placed under a head that is already out, and is held by it next time', () => {
-    for (const lift of LIFTS) {
-      for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
-        const { sim, rod } = setUp(OPEN, 'small', frame)
-        put(sim, rod.x + 10, top(sim, rod))
-        hold(sim, rod, lift, 240)
-        const outcome = watch(sim, PISTON_CYCLE_F)
-        expect(outcome, `lift ${lift} from ${frame}`).toEqual({ jumps: 0, passed: 0, hurt: false })
-        for (let i = 0; i < 100; i++) {
-          stepSim(sim, STILL)
-          expect(pistonExtension(rod, sim.frames)).toBeLessThanOrEqual(lift + 1e-6)
+  it('sinks to an Echo placed below a head that is already out, without a jump, and is held there', () => {
+    let drawn = 0
+    for (const tier of TIERS) {
+      for (const lift of LIFTS) {
+        for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
+          const { sim, rod } = setUp(OPEN, tier, frame)
+          // He rides the head: he goes down with it, and the Echo's top takes him off it on the way.
+          put(sim, rod.x + 10, top(sim, rod))
+          const echoTop = rod.y - lift - ECHO_H
+          hold(sim, rod, lift, 240)
+          const over = feet(sim) <= echoTop + 1e-6
+          const from = pistonExtension(rod, sim.frames)
+          for (let i = 1; i <= 200; i++) {
+            const label = `${tier} lift ${lift} from ${frame}, step ${i}`
+            const outcome = watch(sim, 1)
+            expect(outcome, label).toEqual({ jumps: 0, passed: 0, hurt: false })
+            expect(pistonExtension(rod, sim.frames), label).toBeLessThanOrEqual(Math.max(lift, from - i * PISTON_DRAW_PX) + 1e-6)
+            if (over) expect(feet(sim), label).toBeLessThanOrEqual(echoTop + 1e-6)
+          }
+          if (over && from > lift + 1) drawn++
         }
       }
     }
+    expect(drawn).toBeGreaterThan(500)
+  })
+
+  it('leaves alone a Pip who stands on the Echo while the head sinks past him', () => {
+    for (const tier of TIERS) {
+      for (const lift of LIFTS) {
+        for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
+          const { sim, rod } = setUp(OPEN, tier, frame)
+          hold(sim, rod, lift, 200)
+          const echoTop = rod.y - lift - ECHO_H
+          put(sim, rod.x + 10, echoTop)
+          for (let i = 0; i < 190; i++) {
+            stepSim(sim, STILL)
+            expect(feet(sim), `${tier} lift ${lift} from ${frame}, step ${i}`).toBeCloseTo(echoTop, 6)
+          }
+          expect(sim.deaths + sim.invuln).toBe(0)
+        }
+      }
+    }
+  })
+
+  it('presses and squeezes nobody while an Echo draws it down', () => {
+    let drawn = 0
+    for (const tier of TIERS) {
+      for (const lift of LIFTS) {
+        for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
+          const { sim, rod } = setUp(BARON, tier, frame)
+          const floor = rod.y + rod.h
+          put(sim, rod.x + 10, floor)
+          sim.player.grounded = true
+          // He stands under the head, and it is out past the spot the Echo takes.
+          if (top(sim, rod) + rod.h > sim.player.y || pistonExtension(rod, sim.frames) <= lift) continue
+          hold(sim, rod, lift, 240)
+          drawn++
+          while (pistonExtension(rod, sim.frames) > lift + 1e-6) {
+            stepSim(sim, STILL)
+            expect(sim.deaths + sim.invuln, `${tier} lift ${lift} from ${frame}`).toBe(0)
+            expect(feet(sim)).toBe(floor)
+          }
+        }
+      }
+    }
+    expect(drawn).toBeGreaterThan(100)
   })
 
   it('is part of the solver\'s state: the same frame with a freed rod and a free one are two states', () => {
