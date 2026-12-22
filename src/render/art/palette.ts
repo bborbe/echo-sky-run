@@ -367,6 +367,18 @@ export const MEADOW_PAINT = {
   ruinShade: '#CFC6C0',
   petalBlue: '#8FB4F6',
   petalWhite: '#FFFAEC',
+
+  // The village: its cellars, and the water on the mill's wheel.
+  cellar: '#D9C6AA',
+  cellarLit: '#E9DABF',
+  cellarShade: '#C4AE93',
+  cellarDeep: '#B09A84',
+  // Paler and greener than the Echo, so his cyan stays his own.
+  water: '#A6D3EC',
+  waterLit: '#E6F6FB',
+  waterShade: '#8CBFE0',
+  // The wall behind a hanging gear: one quiet tone, so the Echo on it is the brightest thing there.
+  limewash: '#F3E2C0',
 } as const
 
 /** The kit's own terrain colours, beyond the ground inks every palette already carries. */

@@ -20,6 +20,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the still preview behind the tile menu shows a kit level's mill, so the picture no longer jumps when the live run takes over.
 
+- feat: The Millrace, a candidate for the rebuilt level 1-2, as the test room `?level=test-1-2-b`: one turn through a mill village around a big sluice, ending in a race under it while an Echo holds its switch. In a kit level an Echo door is now drawn as a sluice gate that runs up behind its lintel, with neighbouring doors joined into one leaf that creeps down in its Echo's last second, and its switch as a gear on a chain that lights up while it is held. A big sluice stands raised over the street and lights the way through. The kit also gains running water (flumes, falls, wheels), a mill a level can place as its landmark, cottages, house interiors, chalk undercrofts, cogs and small village props. Levels without the kit are unchanged.
+
 ## v0.21.0
 
 - feat: the Windmill Meadows art kit, World 1's shared look, opted into per level with `artKit` in `LEVEL_META`. It brings continuous grass-and-terracotta terrain, mill-stone regions, a painted horizon (a great mill with turning sails, chalk arches, a hilltop water tower, morning light) and placed decoration (poppies, buttercups, fences, pinwheels, a chalk arcade). The room `?level=test-meadow` shows it. Levels that declare no kit are unchanged.
