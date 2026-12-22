@@ -8,6 +8,7 @@ import { Background, preloadScenery, type NearMill } from './background.ts'
 import { VIEW_CATCH_UP_F, viewShare } from './warp-fx.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { SMALL_W, TILE } from '../physics/constants.ts'
+import { viewSettles } from './view-rest.ts'
 import { focusedLevelId, previewCamera, PreviewCache, type PreviewSource } from './preview.ts'
 import { WorldPainter, nearMills, type WorldState } from './world.ts'
 import { painterForLevel } from './painters.ts'
@@ -256,8 +257,10 @@ export class Renderer {
     this.background = new Background(sky)
     this.fit()
     // Bake every level's art at load, never inside a frame: a level's atlas is a full sprite bake,
-    // and doing it the first time the tile view shows that level costs a frame's budget.
-    for (const levelId of ['1-1', ...Object.keys(THEMES)]) this.painterFor(levelId)
+    // and doing it the first time the tile view shows that level costs a frame's budget. World 1's levels
+    // have one kit's colours, so all of them together are one bake (`painters.ts`).
+    const world1 = LEVEL_CATALOGUE.filter((level) => level.set === 'WORLD 1').map((level) => level.id)
+    for (const levelId of [...world1, ...Object.keys(THEMES)]) this.painterFor(levelId)
     // The kit's scenery too, once a shipped level uses it. A test room paints it on its first frame.
     for (const kit of new Set(LEVEL_CATALOGUE.flatMap((level) => level.artKit?.name ?? []))) preloadScenery(kit)
   }
@@ -353,7 +356,7 @@ export class Renderer {
         state.map.cols * TILE,
         state.map.rows * TILE,
         state.player.vx,
-        state.player.grounded,
+        viewSettles(state.player, state.echoes, state.cargo),
         dt,
       )
     }

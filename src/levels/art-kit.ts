@@ -58,6 +58,22 @@ export type Decor =
   /** The balcony: its balustrade, and the open cot the goal bell hangs in, `height` px to its ridge. */
   | { readonly kind: 'railing'; readonly col: number; readonly floorRow: number; readonly tiles: number }
   | { readonly kind: 'belfry'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /** The clock room at the top of a tower: pale dressed stone under an oak roof, plain where a fight goes on. */
+  | { readonly kind: 'clockroom'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /**
+   * A closed stretch of the `vault` room: its bays, with a plain wall in every arch. `bay` is their width in
+   * tiles, six like the open room's unless a great arch is to frame something.
+   */
+  | { readonly kind: 'blindvault'; readonly bay?: number; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /**
+   * The stump of an arch that once crossed a gap `span` tiles wide: its pier on the last solid tile, `col`,
+   * and its first stones over the drop. `height` reaches the top of the view, so it offers no top of its own.
+   */
+  | { readonly kind: 'brokenarch'; readonly col: number; readonly floorRow: number; readonly span: number; readonly height: number; readonly breaks: 'left' | 'right' }
+  /** A relic under a glass on a plinth; `col` is its middle. */
+  | { readonly kind: 'relic'; readonly col: number; readonly floorRow: number; readonly relic: 'amphora' | 'hourglass' | 'mill' | 'mask' }
+  /** The vault's landmarks: its makers' goggles carved in the wall, `height` px over the floor, and a brass orrery. */
+  | { readonly kind: 'crest' | 'orrery'; readonly col: number; readonly floorRow: number; readonly height: number }
   | ArchSpan
 
 /**
@@ -101,6 +117,20 @@ export interface Awning {
 
 /** A clock face painted on a tower's masonry: its centre in tiles, its reach in px. */
 export interface Clock {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+}
+
+/** A round window in a back wall, open to the painted sky: its centre in tiles, its reach in px. */
+export interface RoundWindow {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+}
+
+/** A clock on an indoor wall, in the pale colours of decoration. Its long hand steps once a second. */
+export interface Dial {
   readonly col: number
   readonly row: number
   readonly reach: number
@@ -224,6 +254,10 @@ export interface Horizon {
    * the high places then look out over the land instead of into blank haze. 0 when absent.
    */
   readonly sink?: number
+  /** How far the hills stand higher on screen, in px: a place high up looks out over the land. */
+  readonly rise?: number
+  /** The land falls away under the level: below the hills a deep valley runs down into pale mist. */
+  readonly chasm?: boolean
   /**
    * The great mill as a landmark of the level itself: its hub and the ground it stands on, in tiles. It
    * then stands there and nowhere else, so a level can frame it, and the hills carry none.
@@ -294,6 +328,8 @@ export interface MeadowKit {
   readonly fronts?: readonly HouseFront[]
   readonly laundry?: readonly Laundry[]
   readonly clocks?: readonly Clock[]
+  readonly windows?: readonly RoundWindow[]
+  readonly dials?: readonly Dial[]
   readonly ruseBoards?: readonly RuseBoard[]
   readonly guardedWay?: GuardedWay
   /** Chaser-Bots show what they are after: red eyes and a `!` for Pip, blue eyes and a ring for an Echo. */
@@ -325,12 +361,44 @@ export type HarbourDecor =
   | { readonly kind: 'lamp'; readonly col: number; readonly floorRow: number; readonly height: number }
   /** The sling and cable a one-way pallet hangs from: `row` is the pallet's own row. */
   | { readonly kind: 'hoist'; readonly col: number; readonly row: number; readonly tiles: number }
-  /** The timber piles under a dock, standing in open water: `row` is the last solid row above them. */
-  | { readonly kind: 'piles'; readonly col: number; readonly row: number; readonly tiles: number }
+  /**
+   * The timber piles under a dock, standing in open water: `row` is the last solid row above them. The
+   * water is `drop` px under the dock, a dock's own height over it when absent; a high quay says more.
+   */
+  | { readonly kind: 'piles'; readonly col: number; readonly row: number; readonly tiles: number; readonly drop?: number }
+  /** A ship's mast on her deck, `height` px tall: a yard with its furled sail, and shrouds down to the deck. */
+  | { readonly kind: 'mast'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /** A ship's wheelhouse, standing on her deck. */
+  | { readonly kind: 'wheelhouse'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
 
 /** A rectangle of solid tiles drawn as one great cargo crate, in one of the dock's three finishes. */
 export interface CargoCrate extends TileRegion {
   readonly finish: 'timber' | 'teal' | 'navy'
+}
+
+/** A strip of solid ground drawn as low water over sand: `row` is the ground's own row. */
+export interface Shallows {
+  readonly fromCol: number
+  readonly toCol: number
+  readonly row: number
+}
+
+/** A dry dock lying empty: solid ground at `floorRow` drawn as wet stone, and its stepped wall behind, up to `rimRow`. */
+export interface Basin {
+  readonly fromCol: number
+  readonly toCol: number
+  readonly rimRow: number
+  readonly floorRow: number
+}
+
+/**
+ * A row of bell buoys, left to right: the column each floats at, and how many px under the level's top the
+ * water carries them. Each rings when Pip or his Echo passes it, one note higher than the one before.
+ * They are scenery with a sound (`src/game/harbour-watch.ts`): no run ever changes because of one.
+ */
+export interface BuoyLine {
+  readonly cols: readonly number[]
+  readonly waterY: number
 }
 
 /** Brasswater Harbour's look: riveted docks over open turquoise water, an airship at its mooring. */
@@ -338,6 +406,16 @@ export interface HarbourKit {
   readonly name: 'brasswater-harbour'
   readonly horizon?: Pick<Horizon, 'sink'>
   readonly cargo?: readonly CargoCrate[]
+  /** Solid tiles drawn as a ship's side, her deck at the top. */
+  readonly hulls?: readonly TileRegion[]
+  readonly shallows?: readonly Shallows[]
+  readonly basins?: readonly Basin[]
+  readonly buoys?: BuoyLine
+  /**
+   * What the board at the level's `i` teaches. Absent is the Echo lesson every kit shares; `ride` is the
+   * run key's: two riders start together, and the one whose Echo was left with the run key held gets far.
+   */
+  readonly board?: 'ride'
   readonly decor?: readonly HarbourDecor[]
 }
 

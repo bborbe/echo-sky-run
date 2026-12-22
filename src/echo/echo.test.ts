@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groundUnder, moveBox, type Box } from '../physics/collision.ts'
+import { groundUnder, moveBox, overlapsSolid, type Box } from '../physics/collision.ts'
 import { PLAYER_H, PLAYER_W } from '../physics/constants.ts'
 import { createPlayer, NO_INPUT, stepPlayer } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
@@ -15,6 +15,8 @@ import {
   echoBoxAt,
   echoLifeFor,
   echoPlatforms,
+  echoRefusal,
+  echoWallParts,
   isBlinking,
   placeEcho,
   refreshAirCharges,
@@ -94,6 +96,75 @@ describe('placement', () => {
     expect(placeEcho(field, onGround, OPEN)).toBe(false)
     expect(field.echoes).toHaveLength(0)
     expect(field.airCharges).toBe(ECHO_AIR_CHARGES)
+  })
+})
+
+describe('why a placement is refused', () => {
+  /** Beside the block at x 64..79, y 48..63: Pip clear of it, the wider Echo in it. */
+  const besideWall: Box = { x: 48, y: 36, w: PLAYER_W, h: PLAYER_H }
+
+  it('has no reason for a placement that is accepted', () => {
+    expect(echoRefusal(createEchoField(), airborne(), OPEN)).toBeNull()
+  })
+
+  it('names the ground when Pip stands on it', () => {
+    const onGround: Box = { x: 32, y: 64 - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+    expect(echoRefusal(createEchoField(), onGround, OPEN, false, true)).toBe('ground')
+  })
+
+  it('names the spent charge, also beside a wall', () => {
+    const field = createEchoField()
+    placeEcho(field, airborne(), OPEN)
+    expect(echoRefusal(field, airborne(80, 20), OPEN)).toBe('charge')
+    expect(echoRefusal(field, besideWall, WALL_AT_ROW_3)).toBe('charge')
+  })
+
+  it('names the live Echo under the one-Echo cap, also beside a wall', () => {
+    const field = createEchoField()
+    placeEcho(field, airborne(), OPEN)
+    field.airCharges = 1
+    expect(echoRefusal(field, airborne(80, 20), OPEN, true)).toBe('one-echo')
+    expect(echoRefusal(field, besideWall, WALL_AT_ROW_3, true)).toBe('one-echo')
+    // Without the cap (1-S has two Echoes) the live one is no reason.
+    expect(echoRefusal(field, airborne(80, 20), OPEN)).toBeNull()
+  })
+
+  it('names the wall when only the Echo would stick in it', () => {
+    expect(overlapsSolid(besideWall, WALL_AT_ROW_3)).toBe(false)
+    expect(echoRefusal(createEchoField(), besideWall, WALL_AT_ROW_3)).toBe('wall')
+  })
+
+  it('never decides by the grounded flag, only names with it', () => {
+    expect(echoRefusal(createEchoField(), airborne(), OPEN, false, true)).toBeNull()
+  })
+})
+
+describe('the parts of a refused Echo that stick in the wall', () => {
+  it('is the end that reaches into the wall, no more', () => {
+    // The Echo is x 38..70, y 52..56 and the block starts at 64.
+    expect(echoWallParts({ x: 48, y: 36, w: PLAYER_W, h: PLAYER_H }, WALL_AT_ROW_3)).toEqual([{ x: 64, y: 52, w: 6, h: 4 }])
+  })
+
+  it('is both ends in a shaft narrower than the Echo', () => {
+    const shaft = parseLevel(['.#.#............', '.#.#............', '.#.#............', '################'])
+    const parts = echoWallParts({ x: 34, y: 0, w: PLAYER_W, h: PLAYER_H }, shaft)
+    expect(parts).toEqual([{ x: 24, y: 16, w: 8, h: 4 }, { x: 48, y: 16, w: 8, h: 4 }])
+  })
+
+  it('is one part over neighbouring tiles, cut to the depth it sticks in', () => {
+    // Feet 2 px above the floor at y 64: the lower half of the Echo is in it, over three tiles.
+    const above: Box = { x: 34, y: 62 - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+    expect(echoWallParts(above, OPEN)).toEqual([{ x: 24, y: 64, w: ECHO_W, h: 2 }])
+  })
+
+  it('is empty exactly where the wall does not refuse', () => {
+    for (let y = 0; y <= 50; y += 0.5) {
+      for (let x = 0; x < 100; x += 2.5) {
+        const at = airborne(x, y)
+        const free = canPlaceEcho(createEchoField(), at, WALL_AT_ROW_3)
+        expect(echoWallParts(at, WALL_AT_ROW_3).length === 0, `${x},${y}`).toBe(free)
+      }
+    }
   })
 })
 
