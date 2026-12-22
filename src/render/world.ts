@@ -7,8 +7,8 @@
 // live renderer and the preview cache share one painter and one set of baked art.
 
 import { ECHO_BLINK_F, ECHO_LIFE_F, type Echo } from '../echo/echo.ts'
-import type { ArtKit, ChainRun, WaterWheel } from '../levels/art-kit.ts'
-import { overlaps, type Enemy } from '../game/enemies.ts'
+import type { ArtKit, ChainRun, GuardedWay, WaterWheel } from '../levels/art-kit.ts'
+import { chaserTarget, overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
@@ -692,45 +692,77 @@ function drawEchoBoard(
   for (let i = 0; i < 3; i++) rect(P.sail, x + 35 + i, y + 22 + i, 1, 6 - i * 2)
 }
 
+/** A Chaser-Bot's eyes and its sign: red for Pip, the Echo's blue for an Echo. */
+const BOT_ANGER = '#FF4A3D'
+const ECHO_BLUE = '#46C8F5'
+
+/** Frames of life an Echo must have left for the way to count as clear: time to climb through. */
+const WAY_LIFE_F = 45
+
+/** True while an Echo holds a Chaser-Bot at least `clear` tiles from the hatch, and will for a moment yet. */
+export function wayIsClear(way: GuardedWay, enemies: readonly Enemy[], echoes: readonly Echo[]): boolean {
+  const at = way.col * TILE
+  let guard: number | null = null
+  for (const e of enemies) {
+    if (e.kind !== 'chaser-bot') continue
+    const x = e.x + e.w / 2
+    if (guard === null || Math.abs(x - at) < Math.abs(guard - at)) guard = x
+  }
+  if (guard === null) return true
+  if (Math.abs(guard - at) < way.clear * TILE) return false
+  for (const echo of echoes) {
+    if (echo.life >= WAY_LIFE_F && Math.abs(echo.x + echo.w / 2 - guard) < 2.5 * TILE) return true
+  }
+  return false
+}
+
 /** The ruse board: the pictures on it, and its size. */
 interface RuseArt {
   readonly bot: HTMLCanvasElement
   readonly ghost: HTMLCanvasElement
   readonly pip: HTMLCanvasElement
 }
-const RUSE_W = 86
-const RUSE_H = 46
+const RUSE_W = 116
+const RUSE_H = 48
 
 /**
- * The ruse as a picture: over a floor with a hatch in it a Chaser-Bot stands staring at the Echo under
- * its feet, and at the other end Pip climbs out through the hatch.
+ * The ruse in two pictures, left to right, with the cellar's own marks. First: the Echo stands in its
+ * ring, and the bot leaves the hatch and runs to it. Then: the chevrons are lit, and Pip goes up.
  */
 function drawRuseBoard(ctx: CanvasRenderingContext2D, x: number, base: number, art: RuseArt): void {
   const P = MEADOW_PAINT
+  const y = base - BOARD_POST - RUSE_H
   const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
     ctx.fillStyle = colour
     ctx.fillRect(x + rx, y + ry, w, h)
   }
-  const y = base - BOARD_POST - RUSE_H
-  for (const px of [10, RUSE_W - 14]) {
+  for (const px of [12, RUSE_W - 16]) {
     rect(P.timber, px, -3, 4, RUSE_H + BOARD_POST + 3)
     rect(P.timberLit, px, -3, 1, RUSE_H + BOARD_POST + 3)
   }
   rect(P.timber, 0, 0, RUSE_W, RUSE_H)
   rect(P.timberLit, 0, 0, RUSE_W, 1)
-  rect(P.fence, 3, 3, RUSE_W - 6, RUSE_H - 6)
-  for (let i = 1; i < 3; i++) rect(P.fenceShade, 3, 3 + i * 13, RUSE_W - 6, 1)
-  // The court's floor, open at the hatch.
-  rect(P.brickShade, 28, 22, RUSE_W - 32, 3)
-  rect(P.brickShade, 4, 22, 4, 3)
   const stand = (img: HTMLCanvasElement, cx: number, floor: number): void =>
     ctx.drawImage(img, x + cx - Math.round(img.width / 2), y + floor - img.height)
-  stand(art.bot, 64, 22)
-  stand(art.ghost, 64, RUSE_H - 4)
-  stand(art.pip, 18, 28)
-  // Up and out.
-  rect(P.sail, 17, 32, 3, 9)
-  for (let i = 0; i < 4; i++) rect(P.sail, 18 - i, 30 + i, 1 + i * 2, 1)
+  const half = (RUSE_W - 9) / 2
+  for (const [i, left] of [3, 6 + half].entries()) {
+    rect(P.fence, left, 3, half, RUSE_H - 6)
+    // The court's floor with the hatch in it, and the ring at the far end below.
+    rect(P.brickShade, left, 23, 4, 3)
+    rect(P.brickShade, left + 19, 23, half - 19, 3)
+    rect(P.water, left + half - 22, RUSE_H - 7, 20, 3)
+    stand(art.ghost, left + half - 12, RUSE_H - 7)
+    if (i === 0) {
+      // The bot on its way, over the arrow it runs along.
+      stand(art.bot, left + 20, 23)
+      rect(P.waterShade, left + 31, 13, 9, 3)
+      for (let k = 0; k < 5; k++) rect(P.waterShade, left + 40 + k, 10 + k, 1, 9 - 2 * k)
+    } else {
+      stand(art.bot, left + half - 12, 23)
+      stand(art.pip, left + 12, 25)
+      for (const cy of [29, 36]) for (let k = -5; k <= 5; k++) rect(P.poppy, left + 11 + k, cy + Math.abs(k), 1, 3)
+    }
+  }
 }
 
 /**
@@ -1019,6 +1051,7 @@ export class WorldPainter {
       this.drawGates(ctx, this.kit, state, gates)
     }
     this.drawRuseBoards(ctx)
+    this.drawGuardedWay(ctx, state)
     this.drawProps(ctx, viewW, camX, state)
     this.bossSprite = null
     if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
@@ -1026,7 +1059,7 @@ export class WorldPainter {
     this.drawBossSprites(ctx, state)
     this.drawFixture(ctx, state)
     for (const mushroom of state.mushrooms) this.drawMushroom(ctx, mushroom)
-    for (const enemy of state.enemies) this.drawEnemy(ctx, enemy, state.tick)
+    for (const enemy of state.enemies) this.drawEnemy(ctx, enemy, state)
     this.drawNimbus(ctx, state)
     if (!juice.dying()) for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
     if (!juice.dying() && state.tether != null) this.drawTether(ctx, px, py, state.tether)
@@ -1533,6 +1566,49 @@ export class WorldPainter {
     for (const b of this.kit.ruseBoards) drawRuseBoard(ctx, Math.round(b.col * TILE), b.floorRow * TILE, art)
   }
 
+  /** The chevrons of a guarded way: there only while the guard is away, and climbing. */
+  private drawGuardedWay(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const way = this.kit?.guardedWay
+    if (way === undefined || !wayIsClear(way, state.enemies, state.echoes)) return
+    const step = state.juice.reducedMotion ? 0 : Math.floor(state.frames / 5) % 12
+    ctx.fillStyle = MEADOW_PAINT.poppy
+    for (const mark of way.marks) {
+      const x = Math.round(mark.col * TILE)
+      const floor = mark.floorRow * TILE
+      for (const y of [floor - 14, floor - 26]) {
+        for (let i = -8; i <= 8; i++) ctx.fillRect(x + i, y - step + Math.abs(i), 1, 5)
+      }
+    }
+  }
+
+  /**
+   * What a Chaser-Bot is after, on its face and over its head: Pip gets red eyes and a red `!`, an Echo
+   * blue eyes and the Echo's ring. Idle, it keeps its plain white eyes.
+   */
+  private drawBotMood(ctx: CanvasRenderingContext2D, bot: Enemy, prey: 'pip' | 'echo'): void {
+    const x = Math.round(bot.x) - 1
+    const y = Math.round(bot.y) - 2
+    ctx.fillStyle = prey === 'pip' ? BOT_ANGER : ECHO_BLUE
+    for (const eye of [4, 12]) ctx.fillRect(x + eye, y + 3, 2, 2)
+    const cx = x + 9
+    if (prey === 'pip') {
+      ctx.fillStyle = this.palette.outline
+      ctx.fillRect(cx - 2, y - 12, 4, 11)
+      ctx.fillStyle = BOT_ANGER
+      ctx.fillRect(cx - 1, y - 11, 2, 5)
+      ctx.fillRect(cx - 1, y - 4, 2, 2)
+      return
+    }
+    for (let dy = -5; dy <= 5; dy++) {
+      for (let dx = -5; dx <= 5; dx++) {
+        const r = Math.hypot(dx, dy)
+        if (r > 5.4) continue
+        ctx.fillStyle = r > 4.2 || (r < 2.6 && r > 1.4) ? this.palette.outline : r <= 1.4 ? '#FFFFFF' : ECHO_BLUE
+        ctx.fillRect(cx + dx, y - 7 + dy, 1, 1)
+      }
+    }
+  }
+
   /** ? blocks: a shimmer every couple of seconds while full, flat bronze once used, a bump when hit. */
   private drawBlocks(ctx: CanvasRenderingContext2D, state: WorldState): void {
     const map = state.map
@@ -1605,8 +1681,19 @@ export class WorldPainter {
     }
   }
 
-  private drawEnemy(ctx: CanvasRenderingContext2D, enemy: Enemy, tick: number): void {
-    const facing: -1 | 1 = enemy.vx > 0 ? -1 : 1
+  private drawEnemy(ctx: CanvasRenderingContext2D, enemy: Enemy, state: WorldState): void {
+    const tick = state.tick
+    let facing: -1 | 1 = enemy.vx > 0 ? -1 : 1
+    let prey: 'pip' | 'echo' | null = null
+    if (enemy.kind === 'chaser-bot' && this.kit?.botMoods === true) {
+      const target = chaserTarget(enemy, pressBox(state.player), state.echoes)
+      if (target !== null) {
+        prey = state.echoes.includes(target as Echo) ? 'echo' : 'pip'
+        // It looks where it wants to go, also against a wall. Right under its prey it stops turning.
+        const off = target.x + target.w / 2 - (enemy.x + enemy.w / 2)
+        facing = off > 3 ? -1 : 1
+      }
+    }
     let img: HTMLCanvasElement
     if (enemy.kind === 'gear-goomba') {
       img = this.frame('goomba-walk', Math.floor(tick / 10), facing)
@@ -1625,6 +1712,7 @@ export class WorldPainter {
     }
     const o = spriteOrigin(enemy, img.width, img.height)
     ctx.drawImage(img, o.x, o.y)
+    if (prey !== null) this.drawBotMood(ctx, enemy, prey)
   }
 
   private ghost(

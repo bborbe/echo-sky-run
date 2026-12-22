@@ -211,20 +211,68 @@ export function drawChimney(pen: TownPen, x: number, floor: number, h: number): 
   pen.rect(x - 1, floor - h - 1, 14, 2, 'chalkShade')
 }
 
-/** Two chevrons painted on the wall under a hatch: up, through here. */
-export function drawUpArrow(pen: TownPen, x: number, floor: number): void {
-  for (const y of [floor - 40, floor - 28]) {
-    for (let i = -8; i <= 8; i++) pen.rect(x + i, y + Math.abs(i), 1, 4, 'poppy')
+/** The bay on a cellar wall where an Echo belongs: a pale blue niche in a blue frame, the Echo's ring in its middle. */
+export function drawEchoBay(pen: TownPen, x0: number, floor: number, w: number, h: number): void {
+  const top = floor - h
+  pen.rect(x0, top, w, h, 'pane')
+  for (const x of [x0, x0 + w - 3]) pen.rect(x, top, 3, h, 'water')
+  pen.rect(x0, top, w, 2, 'water')
+  // A band along the foot, so its width is read where he stands.
+  pen.rect(x0, floor - 5, w, 5, 'water')
+  pen.rect(x0, floor - 5, w, 1, 'waterLit')
+  const cx = x0 + Math.round(w / 2)
+  const cy = floor - Math.round(h / 2) + 2
+  for (let dy = -13; dy <= 13; dy++) {
+    for (let dx = -13; dx <= 13; dx++) {
+      const r = Math.hypot(dx, dy)
+      if ((r > 9 && r < 13) || (Math.abs(dx) < 4 && Math.abs(dy) < 4)) pen.dot(cx + dx, cy + dy, 'waterShade')
+    }
   }
 }
 
-/** The ring an Echo wears over its head, painted large on the wall: this is a place for one. */
-export function drawEchoMark(pen: TownPen, x: number, floor: number): void {
-  const cy = floor - 24
-  for (let dy = -11; dy <= 11; dy++) {
-    for (let dx = -11; dx <= 11; dx++) {
-      const r = Math.hypot(dx, dy)
-      if ((r > 7.6 && r < 11) || (Math.abs(dx) < 3 && Math.abs(dy) < 3)) pen.dot(x + dx, cy + dy, 'water')
+/** Blue dots along a wall, and an arrow head where they end. */
+export function drawTrail(pen: TownPen, x0: number, floor: number, w: number): void {
+  const y = floor - 22
+  for (let i = 0; i + 14 < w; i += 11) pen.rect(x0 + i, y - 2, 5, 5, 'waterShade')
+  for (let k = 0; k < 8; k++) pen.rect(x0 + w - 9 + k, y - 7 + k, 2, 15 - 2 * k, 'waterShade')
+}
+
+/** A dormer in the roof behind: a small gabled front with a lit window. */
+export function drawDormer(pen: TownPen, x0: number, floor: number, red: boolean): void {
+  const w = 30
+  const h = 20
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) pen.dot(x0 + i, floor - 1 - j, i > w - 5 ? 'plasterShade' : 'plaster')
+  pen.rect(x0 + 8, floor - 18, 14, 15, 'chalk')
+  pen.rect(x0 + 9, floor - 17, 12, 13, 'window')
+  pen.rect(x0 + 9, floor - 17, 5, 5, 'petalBlue')
+  pen.rect(x0 + 14, floor - 17, 1, 13, 'chalk')
+  pen.rect(x0 + 9, floor - 11, 12, 1, 'chalk')
+  // The gable: steep courses down to a pale eave.
+  for (let j = 0; j < 15; j++) {
+    for (let i = -4 + j; i < w + 4 - j; i++) {
+      const course = j % 4 === 0 || (i + (Math.floor(j / 4) & 1) * 4 + 8) % 8 === 0
+      pen.dot(x0 + i, floor - h - j, red ? (course ? 'sailShade' : i < w / 2 ? 'sailLit' : 'sail') : course ? 'chalkDeep' : 'slate')
     }
+  }
+  pen.rect(x0 - 4, floor - h, w + 8, 2, 'timberLit')
+}
+
+/** Washing out on a roof: a line between two poles. */
+export function drawDryingLine(pen: TownPen, x0: number, floor: number, w: number): void {
+  drawLaundry(pen, { col: (x0 + 1) / TILE, row: (floor - 36) / TILE, tiles: (w - 2) / TILE })
+  for (const x of [x0, x0 + w - 2]) {
+    pen.rect(x, floor - 38, 2, 38, 'timberLit')
+    pen.rect(x - 3, floor - 37, 8, 1, 'timber')
+  }
+}
+
+/** A long box of flowers. */
+export function drawPlanter(pen: TownPen, x0: number, floor: number, w: number): void {
+  pen.rect(x0, floor - 7, w, 7, 'timberLit')
+  pen.rect(x0, floor - 2, w, 2, 'timber')
+  for (let i = 1; i < w - 2; i += 3) {
+    const h = 2 + Math.floor(hash(x0 + i, floor) * 5)
+    pen.rect(x0 + i, floor - 7 - h, 1, h, 'stem')
+    pen.rect(x0 + i - 1, floor - 9 - h, 3, 3, (['poppy', 'butter', 'petalWhite', 'sailLit'] as const)[Math.floor(hash(i, x0) * 4)])
   }
 }

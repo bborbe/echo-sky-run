@@ -15,7 +15,7 @@ import { TILE } from '../../physics/constants.ts'
 import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { CLEAR } from './mask.ts'
 import { MEADOW_PAINT, MEADOW_TERRAIN, type InkName, type Palette } from './palette.ts'
-import { drawAwning, drawChimney, drawClock, drawConservatory, drawEchoMark, drawFront, drawLaundry, drawUpArrow, glassInk, roofInk } from './town.ts'
+import { drawAwning, drawChimney, drawClock, drawConservatory, drawDormer, drawDryingLine, drawEchoBay, drawFront, drawLaundry, drawPlanter, drawTrail, glassInk, roofInk } from './town.ts'
 
 const GROUND_INKS = [
   'outline',
@@ -721,8 +721,11 @@ function drawDecor(pen: Pen, d: Decor): void {
   const x = Math.round(d.col * TILE)
   const floor = d.floorRow * TILE
   if (d.kind === 'chimney') return drawChimney(pen, x, floor, d.height)
-  if (d.kind === 'uparrow') return drawUpArrow(pen, x, floor)
-  if (d.kind === 'echomark') return drawEchoMark(pen, x, floor)
+  if (d.kind === 'dormer') return drawDormer(pen, x, floor, d.roof === 'red')
+  if (d.kind === 'dryingline') return drawDryingLine(pen, x, floor, Math.round(d.tiles * TILE))
+  if (d.kind === 'planter') return drawPlanter(pen, x, floor, Math.round(d.tiles * TILE))
+  if (d.kind === 'echobay') return drawEchoBay(pen, x, floor, Math.round(d.tiles * TILE), d.height)
+  if (d.kind === 'trail') return drawTrail(pen, x, floor, Math.round(d.tiles * TILE))
   if (d.kind === 'poppies' || d.kind === 'buttercups') {
     let at = x + 2
     for (let i = 0; i < d.count; i++) {
