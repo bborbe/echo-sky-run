@@ -934,9 +934,14 @@ function overlapsColumnX(player: { readonly x: number }, box: Box): boolean {
  *   underside passable, so a jump goes inside the head instead of being stopped. If the push cannot
  *   move him — he is standing on the floor — he is squashed against it and `pistonPinned` marks the
  *   crush; that is the floor-level kill.
- * - **scoop** — a head rising through the feet of a standing player takes him up on it (D6). No code
- *   here does that: `rideTreads` fills every head into `platforms`, so `moveBox`'s platform stop seats
- *   him the frame the head reaches his feet — the same catch a windmill tread makes. The gym pins it.
+ * - **catch** — a head that rose past the feet of a player who is not rising lifts him onto it, as a
+ *   windmill tread does: `moveBox` sees only this frame's head, and a top already above his feet is no
+ *   surface to it. It seats a landing on a rising rod, and it completes the scoop, a head rising
+ *   through the feet of a player standing on a ledge (D6), when the head skips his exact height. A
+ *   player whose feet were already below the head — on the floor in its column, or jumping up through
+ *   it — is never caught, nor is one a head pressed down this frame. The lift goes through `moveBox`,
+ *   so a ceiling or a shut door stops it. It runs after every rod's carry, so a rider sinking on one
+ *   rod is caught by the next one rising past him.
  *
  * A player beside the rod is untouched: the body only blocks from the side once it is out (t ∈ [60,
  * 120)), and the head is a one-way top, so a walker is never trapped by a retracted rod.
@@ -945,6 +950,8 @@ function stepPistons(sim: SimState): void {
   sim.pistonPinned = false
   const props = sim.props.props
   const p = sim.player
+  const feetBefore = p.y + p.h
+  let pressed = false
   for (let i = 0; i < props.length; i++) {
     const prop = props[i]
     if (prop.kind !== 'piston') continue
@@ -970,10 +977,22 @@ function stepPistons(sim: SimState): void {
         const moved = moveBox(playerBox(p), 0, now.y - before.y, sim.map, NO_BOXES, NO_BOXES)
         p.x = moved.x
         p.y = moved.y
+        pressed = true
         // Blocked below — the floor — so the head has nowhere to push him: he is squashed, and dies.
         if (moved.hitBottom) sim.pistonPinned = true
       }
     }
+  }
+
+  if (p.vy < 0 || pressed) return
+  for (let i = 0; i < props.length; i++) {
+    const prop = props[i]
+    if (prop.kind !== 'piston') continue
+    const before = pistonBox(prop, sim.frames - 1, PISTON_BEFORE)
+    const now = pistonBox(prop, sim.frames, PISTON_NOW)
+    const feet = p.y + p.h
+    if (!overlapsColumnX(p, now) || feetBefore > before.y + EPS || feet <= now.y) continue
+    p.y = moveBox(playerBox(p), 0, now.y - feet, sim.map, NO_BOXES, sim.solidBoxes).y
   }
 }
 
