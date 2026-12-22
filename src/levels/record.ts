@@ -1,9 +1,11 @@
-import type { SimInput } from '../game/sim.ts'
+import type { SimInput, SimRules } from '../game/sim.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import {
   CHASER_BOT,
   GEAR_GOOMBA,
+  GLOW_BAT,
   GUST_WING,
+  MIRROR_SLIME,
   parseLevel,
   QUESTION,
   SPIKE_BEETLE,
@@ -69,8 +71,9 @@ export function recordRun(
   map: TileMap,
   inputs: readonly SimInput[],
   sectionBounds: readonly number[] = [],
+  rules?: SimRules,
 ): RecordedRun {
-  const lock = replayLocked(map, inputs, sectionBounds)
+  const lock = replayLocked(map, inputs, sectionBounds, rules)
   return {
     inputs: encodeInputs(inputs),
     frames: lock.frames,
@@ -80,7 +83,7 @@ export function recordRun(
 }
 
 /** The enemy and `?` tiles a recorded run strips, the same ones `level1-1.test.ts` strips. */
-const STRIPPED = new Set([GEAR_GOOMBA, STEAM_TURTLE, SPIKE_BEETLE, GUST_WING, CHASER_BOT, QUESTION])
+const STRIPPED = new Set([GEAR_GOOMBA, STEAM_TURTLE, SPIKE_BEETLE, GUST_WING, CHASER_BOT, GLOW_BAT, MIRROR_SLIME, QUESTION])
 
 /**
  * A level's rows with its enemies and `?` blocks removed — the map a golden replay is recorded on.
@@ -113,8 +116,8 @@ export function recordLevelRun(profile: LevelToolkitProfile): RecordedRun {
   if (!run.won || run.deaths > 0) {
     throw new Error(`level ${profile.id}: the autopilot does not clear the enemy-free map (won=${run.won}, deaths=${run.deaths})`)
   }
-  const recorded = recordRun(parseLevel(rows), inputs, profile.sectionBounds ?? [])
-  const replay = createSim(parseLevel(rows))
+  const recorded = recordRun(parseLevel(rows), inputs, profile.sectionBounds ?? [], profile.rules)
+  const replay = createSim(parseLevel(rows), undefined, profile.rules)
   for (const input of decodeInputs(recorded.inputs)) stepSim(replay, input)
   const reproduced =
     replay.goalReached &&

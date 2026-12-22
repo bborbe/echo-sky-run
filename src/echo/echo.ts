@@ -38,6 +38,15 @@ export interface Echo {
   /** Mutable, unlike `Box`: a momentum Echo moves, and the step writes its new position back. */
   x: number
   y: number
+  /**
+   * `x` at the previous fixed step. The painter blends it into `x` by the same `alpha` it blends
+   * Pip's own position by, so a moving Echo is drawn on the cadence he is. Without it the platform
+   * snaps once per fixed step while the rider glides, and the two shimmer against each other on any
+   * display faster than the sim. `placeEcho` sets it and `stepSim` stamps it every frame before the
+   * movers run, so an Echo that does not move this frame has `prevX === x`; the optional type only
+   * covers a hand-built fixture, which the painter draws at `x`.
+   */
+  prevX?: number
   readonly w: number
   readonly h: number
   /** Frames of life left. Reaching 0 removes the Echo. */
@@ -111,7 +120,7 @@ export function placeEcho(
   // compacts in place, so this stays allocation-free like `tickEchoes`.
   if (field.echoes.length >= maxEchoes) field.echoes.shift()
   const box = echoBoxAt(player)
-  const echo: Echo = { x: box.x, y: box.y, w: ECHO_W, h: ECHO_H, life: lifeFrames, maxLife: lifeFrames }
+  const echo: Echo = { x: box.x, y: box.y, prevX: box.x, w: ECHO_W, h: ECHO_H, life: lifeFrames, maxLife: lifeFrames }
   if (momentumVx !== null && momentumVx !== 0) echo.vx = momentumVx
   field.echoes.push(echo)
   field.airCharges -= 1

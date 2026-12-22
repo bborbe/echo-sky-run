@@ -16,3 +16,23 @@ export function spriteOrigin(box: Box, spriteW: number, spriteH: number): { x: n
     y: Math.round(box.y + box.h) - spriteH,
   }
 }
+
+/**
+ * The top-left pixel to draw a `w × h` overlay — a glow, a halo, an aura — centred on the
+ * `spriteW × spriteH` sprite that `spriteOrigin` draws for `box`. Centred on the sprite and not on
+ * the hitbox: a sprite stands on the hitbox floor, so anchoring a larger overlay to the floor would
+ * lift its centre above the character it surrounds.
+ */
+export function overlayOrigin(
+  box: Box,
+  spriteW: number,
+  spriteH: number,
+  w: number,
+  h: number,
+): { x: number; y: number } {
+  const base = spriteOrigin(box, spriteW, spriteH)
+  return {
+    x: base.x + Math.round((spriteW - w) / 2),
+    y: base.y + Math.round((spriteH - h) / 2),
+  }
+}
