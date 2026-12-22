@@ -242,6 +242,30 @@ describe('a checkpoint that claims only from its own floor up', () => {
     expect(claimsAt('f', FLOOR + TILE + 20)).toBe(false)
   })
 
+  it('is not claimed from the storey over its room, and is claimed at any height inside it', () => {
+    const roofed = (flag: 'C' | 'f', feet: number): boolean => {
+      const sim = createSim(
+        parseLevel([
+          '........................',
+          '........................',
+          '..S.....................',
+          '########################',
+          '........................',
+          '........................',
+          '........................',
+          `..............${flag}......F..`,
+          '########################',
+        ]),
+      )
+      placePlayer(sim, FLAG.x, feet - sim.player.h)
+      stepSim(sim, IDLE)
+      return sim.respawn.x === FLAG.x
+    }
+    expect(roofed('f', 3 * TILE)).toBe(false)
+    expect(roofed('C', 3 * TILE)).toBe(true)
+    for (const feet of [8 * TILE, 6 * TILE, 5 * TILE + 2]) expect(roofed('f', feet), `feet at ${feet}`).toBe(true)
+  })
+
   it('stays claimable after Pip passed below it', () => {
     const sim = ledgeRoom('f')
     for (let f = 0; f < 300 && sim.player.x < 20 * TILE; f++) stepSim(sim, { ...IDLE, right: true })

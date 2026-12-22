@@ -263,7 +263,8 @@ export function respawnToControlFrames(
   rules: ProfileRules,
 ): number {
   const sim = createSim(map, undefined, rules)
-  if (at !== undefined) {
+  // The spawn is where the run starts: no flag comes before it, even one that stands to its left (1-2).
+  if (at !== undefined && (at.x !== sim.respawn.x || at.y !== sim.respawn.y)) {
     // Claim the flags in level order, up to and including the one under test: the engine only arms
     // the next flag, so standing on a later one alone would claim nothing.
     for (const checkpoint of sim.checkpoints) {

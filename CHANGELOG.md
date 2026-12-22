@@ -8,11 +8,25 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## v0.23.4
+## Unreleased
+
+- feat: level 1-2 is now The Millrace: one turn through a mill village around a big sluice, ending in a race under it while an Echo holds its switch. Its best time, section bests and medal start fresh. In a kit level an Echo door is now drawn as a sluice gate that runs up behind its lintel, with neighbouring doors joined into one leaf that creeps down in its Echo's last second, and its switch as a gear on a chain that lights up while it is held. A big sluice stands raised over the street and lights the way through; its three doors open and shut as one, so it never shuts Pip in. The kit also gains running water (flumes, falls, wheels), a mill a level can place as its landmark, cottages, house interiors, chalk undercrofts, cogs and small village props. Levels without the kit are unchanged.
+
+- feat: a checkpoint of the kind that is not claimed from below (`f`) is not claimed from the storey over its roof either. 1-2 uses it for its last two flags, whose columns the way crosses on other storeys.
+
+- chore: the old level 1-2 stays playable as the debug room `?level=test-old-1-2`. The room `?level=test-1-2-b` is gone; it is level 1-2 now.
+
+- fix: the tools play the level 1-2 that ships, on its own scripted route: `make rate`, `make record`, `make level-check`, the level map, the tile preview and `?autopilot=1`. The imperfect player refuses 1-2, which it cannot clear. Section splits count a crossing from the left only, so a level that starts right of a bound has no empty section.
 
 - feat: world 4's unfinished levels (4-1, 4-S and 4-B) are catalogued but `unlisted`, so the tile view does not offer them while they are still being tested; `?level=<id>` still opens each one.
 
 - feat: world 4's set piece and boss. `4-S` "The Stormworks" is the set piece room — a wind gap crossed by a wind-carried jump, a flooded shaft floated up, a belt carrying an Echo over a pit and a saw row crossed in its retracted half — with a scripted autopilot that clears it and per-force negative controls (wind off, water off, conveyor off each fail; walking into the blade row is hit). `4-B` "The Stormwright's Rig" is the boss arena: three phases, six hits, four attacks — `gale-sweep` (wind, 24 f), `sluice-surge` (water, 30 f), `belt-drag` (conveyor, 36 f), `saw-row` (saw-blade, 18 f) — every telegraph at or above `STORMWRIGHT_TELEGRAPH_MIN_F = 18`, mirrored in `spec/world-4-boss.md` and asserted against the engine, and a scripted autopilot clears the fight with `damageTaken: 0`. `LevelMeta` gains `setPiece` and `bossId`; `simRulesFor` attaches the Stormwright field on `bossId: 'stormwright'`; the four world 4 force tiles are drawn by placeholder painters in `src/render/world.ts`; the `stormwright-hull` art entry is registered in `src/render/art/catalogue.ts`; `tile-grid.test.ts` and `sim-rules.test.ts` derive their expectations from the catalogue; `scripts/e2e.mjs` boots the 4-B boss fight and lists `4-B` and `4-S` in the tile view.
+
+- fix: every tool that starts a run of a level now uses that level's own sim rules, as the game does. Ghost traces, medal ghosts, shared challenges, the still and live level previews, the level map and its trace, the fun rubric, the imperfect runner, the fuzz check, the respawn check, the door-seal proof and the training episode built a sim with none, so a level with a momentum Echo (2-S, 4-1) or the Echo Goggles (1-S) was checked, recorded or previewed under the wrong rules. Toolkit profiles and specs derive theirs from the level's `LEVEL_META` (`profileRules`, `src/levels/level-rules.ts`), and by type cannot hold a boss, because a boss is one running fight. The rules are now required in the profile, spec and option types and in every function that builds a sim for its caller, so leaving them out there does not compile; they stay optional in `createSim`, where `src/levels/level-rules.guard.test.ts` fails on a call outside the tests that passes none and on a new optional parameter typed as rules. Neither judges the rules that are passed. A test room now keeps every rule its `LEVEL_META` declares; `goggles` and `boss` were dropped.
+
+- fix: the reachability solver's exact state key holds a momentum Echo's speed and a saw blade's phase. Two states that differ only there have different futures but had one key, so the search could drop one of them and call a reachable target `unreachable`. The key of a level without a momentum Echo or a saw blade is unchanged.
+
+## v0.23.4
 
 - chore: the browser job in CI installs Chromium without system packages. The runner already has every library it needs; the extra fonts came from a mirror that took seven minutes twice, which ran the job into its 15-minute limit.
 
@@ -27,10 +41,6 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - test: five long sweeps of 1-1 and the pistons are split per size or drop height, or report their faults in one `expect` at the end, so no single test comes near the 5 s limit on a busy machine. Every case, step and limit is the same.
 
 ## v0.23.2
-
-- fix: every tool that starts a run of a level now uses that level's own sim rules, as the game does. Ghost traces, medal ghosts, shared challenges, the still and live level previews, the level map and its trace, the fun rubric, the imperfect runner, the fuzz check, the respawn check, the door-seal proof and the training episode built a sim with none, so a level with a momentum Echo (2-S, 4-1) or the Echo Goggles (1-S) was checked, recorded or previewed under the wrong rules. Toolkit profiles and specs derive theirs from the level's `LEVEL_META` (`profileRules`, `src/levels/level-rules.ts`), and by type cannot hold a boss, because a boss is one running fight. The rules are now required in the profile, spec and option types and in every function that builds a sim for its caller, so leaving them out there does not compile; they stay optional in `createSim`, where `src/levels/level-rules.guard.test.ts` fails on a call outside the tests that passes none and on a new optional parameter typed as rules. Neither judges the rules that are passed. A test room now keeps every rule its `LEVEL_META` declares; `goggles` and `boss` were dropped.
-
-- fix: the reachability solver's exact state key holds a momentum Echo's speed and a saw blade's phase. Two states that differ only there have different futures but had one key, so the search could drop one of them and call a reachable target `unreachable`. The key of a level without a momentum Echo or a saw blade is unchanged.
 
 - fix: a piston an Echo held down rises from where it was held once the Echo is gone. The head used to appear at its clock's extension on the next frame, up to `48` px higher and past a Pip above it, whether the Echo expired, a saw cut it or a warp used it up. It now climbs at the rod's own `0.8` px a step, carrying or catching him, squeezes him under a ceiling by the ordinary rule, and rejoins its clock where that comes down to meet it. An Echo placed below a head that is already out still jams the rod, but now draws the head down to it at `4` px a step, Pip's own falling speed, and presses nobody on the way. `Prop.reach` is the one new piece of state; the reachability solver keys it. New `src/game/piston-release.test.ts`.
 

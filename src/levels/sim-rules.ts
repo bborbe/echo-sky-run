@@ -28,9 +28,9 @@ export function simRulesFor(levelId: string): SimRules {
     meta.boss === true
       ? meta.bossId === 'ferrier'
         ? createFerrierField()
-        : level.bossId === 'stormwright'
+        : meta.bossId === 'stormwright'
           ? createStormwrightField()
-        : createBossField()
+          : createBossField()
       : undefined
   return { ...flagRules(meta), ...(boss !== undefined ? { boss } : {}) }
 }

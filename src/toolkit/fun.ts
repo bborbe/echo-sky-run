@@ -383,7 +383,8 @@ function measure(input: FunInput): FunResult {
   const edges = sectionEdges(input.declaredBounds, findPits(map), checkpoints, widthPx)
   const entryFrame = (px: number): number => {
     if (px <= 0) return 0
-    for (let f = 0; f <= lastF; f++) if (frames[f].x >= px) return f
+    // A crossing from the left, as the game's own splits count it: 1-2 starts right of its first two bounds.
+    for (let f = 1; f <= lastF; f++) if (frames[f - 1].x < px && frames[f].x >= px) return f
     return lastF
   }
 
