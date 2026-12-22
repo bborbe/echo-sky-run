@@ -127,6 +127,7 @@ import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
+import { drawDoorWires } from './door-wire.ts'
 import { drawRope } from './rope.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
@@ -1429,6 +1430,7 @@ export class WorldPainter {
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.5)
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     this.drawLevel(ctx, state.map)
+    if (state.timedDoors !== undefined) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
     if (isHarbour(this.kit)) this.drawBuoys(ctx, viewW, camX, this.kit, state)
     if (this.kit !== undefined) this.drawMovers(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)

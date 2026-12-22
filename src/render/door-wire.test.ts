@@ -1,0 +1,78 @@
+// The wire from a switch-started door to its switch, read off a recording context.
+import { describe, expect, it } from 'vitest'
+import { NO_ASSISTS } from '../game/assists.ts'
+import { createSim, stepSim, type SimState } from '../game/sim.ts'
+import { SWITCH_TIMED_DOOR_OPEN_F, type TimedDoor } from '../game/timed-door.ts'
+import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
+import { LEVEL_ROWS } from '../levels/test/test-closing-time.level.ts'
+import { NO_INPUT } from '../physics/player.ts'
+import { parseLevel } from '../physics/tilemap.ts'
+import { INK } from './art/palette.ts'
+import { drawDoorWires, WIRE_DIM_ALPHA } from './door-wire.ts'
+
+interface Dab { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly ink: string; readonly alpha: number }
+
+function record(sim: SimState, doors: readonly TimedDoor[] = sim.timedDoors): Dab[] {
+  const dabs: Dab[] = []
+  const ctx = {
+    fillStyle: '',
+    globalAlpha: 1,
+    fillRect(x: number, y: number, w: number, h: number): void {
+      dabs.push({ x, y, w, h, ink: this.fillStyle, alpha: this.globalAlpha })
+    },
+  }
+  drawDoorWires(ctx as unknown as CanvasRenderingContext2D, doors, sim.switches, sim.frames, INK)
+  return dabs
+}
+
+const covers = (dabs: readonly Dab[], x: number, y: number): boolean =>
+  dabs.some((d) => x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h)
+
+const room = (): SimState => createSim(parseLevel(LEVEL_ROWS), NO_ASSISTS, simRulesFor('test-closing-time'))
+const STILL = { ...NO_INPUT, echoPressed: false }
+
+/** Put Pip on a switch for one step, and say which doors that started. */
+function touch(sw: { x: number; y: number }): { sim: SimState; started: number[] } {
+  const sim = room()
+  Object.assign(sim.player, { x: sw.x + 2, y: sw.y + 16 - sim.player.h, grounded: true })
+  stepSim(sim, STILL)
+  return { sim, started: sim.timedDoors.flatMap((d, i) => (d.openUntil > sim.frames ? [i] : [])) }
+}
+
+describe("a switch door's wire", () => {
+  it('runs from each door to the switch that really starts it in the sim', () => {
+    const sim = room()
+    expect(sim.timedDoors).toHaveLength(4)
+    sim.timedDoors.forEach((door, i) => {
+      const dabs = record(sim, [door])
+      expect(covers(dabs, door.x + door.w / 2, door.y + door.h - 6), `door ${i} foot`).toBe(true)
+      const reached = sim.switches.switches.filter((sw) => covers(dabs, sw.x + sw.w / 2, sw.y + sw.h / 2))
+      expect(reached, `door ${i}`).toHaveLength(1)
+      expect(touch(reached[0]).started, `door ${i}`).toEqual([i])
+    })
+  })
+
+  it('is dim while the door is shut and bright only while its clock runs', () => {
+    const { sim } = touch(room().switches.switches[0])
+    const door = sim.timedDoors.find((d) => d.openUntil > sim.frames)!
+    const lit = record(sim, [door])
+    expect(lit.map((d) => d.alpha)).toEqual([1, 1, 1, 1])
+    expect(lit[2].ink).toBe(INK.white)
+    Object.assign(sim.player, { x: sim.respawn.x, y: sim.respawn.y })
+    for (let f = 0; f < SWITCH_TIMED_DOOR_OPEN_F; f++) stepSim(sim, STILL)
+    const shut = record(sim, [door])
+    expect(shut.map((d) => d.alpha)).toEqual([WIRE_DIM_ALPHA, WIRE_DIM_ALPHA, WIRE_DIM_ALPHA, WIRE_DIM_ALPHA])
+    expect(shut[2].ink).toBe(INK.brass)
+  })
+
+  it('draws nothing on a level without a switch door, and nothing for a cycling door', () => {
+    for (const level of LEVEL_CATALOGUE) {
+      const sim = createSim(parseLevel(level.rows), NO_ASSISTS, simRulesFor(level.id))
+      expect(record(sim), level.id).toEqual([])
+    }
+    const cycling = createSim(parseLevel(['..........', '.S..T.s.F.', '##########']), NO_ASSISTS)
+    expect(cycling.timedDoors).toHaveLength(1)
+    expect(record(cycling)).toEqual([])
+  })
+})

@@ -60,7 +60,7 @@ describe('the room of 3-2 Closing Time', () => {
   it('pairs every door with its own switch, by the nearest column', () => {
     const sim = room()
     const doors = [...sim.timedDoors].sort((a, b) => a.x - b.x)
-    const pairs = doors.map((d) => switchOf(sim.switches, { ...d, open: false, latches: false, latched: false })!.x / TILE)
+    const pairs = doors.map((d) => switchOf(sim.switches, d)!.x / TILE)
     expect(pairs).toEqual([C.switch1, C.chute2, C.chute4, C.dropFirst])
   })
 
