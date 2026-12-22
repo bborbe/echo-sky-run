@@ -27,6 +27,7 @@
  * `test-cargo` is the moving cargo's: a shuttle, a lift, and a hoist an Echo rides under.
  * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from
  * it to cargo, and a ship only a sprinting Echo catches.
+ * `test-rising` is the rising container's: a slow Echo passes under it just as it lifts clear.
  * `test-1-1` is the candidate for the rebuilt level 1-1: the kit on a whole level, there and back.
  */
 import type { CargoSpec } from '../game/cargo.ts'

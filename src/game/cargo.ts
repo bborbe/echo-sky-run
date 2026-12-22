@@ -46,6 +46,11 @@ export interface HungCargo extends CargoBox {
   readonly look: 'container' | 'pallet'
   readonly finish?: CargoFinish
   readonly path: CargoPath
+  /**
+   * Its body stops Pip and an Echo, so they pass under only once it has lifted clear. Without it only
+   * the top counts. Vertical paths only: a body moving sideways would have to push Pip.
+   */
+  readonly solid?: boolean
 }
 
 /** A ship; `col`/`row` is her berth. Her deck carries Pip like any other cargo. */
@@ -120,6 +125,7 @@ function createCargo(spec: CargoSpec): Cargo {
   if (!Number.isInteger(travelF(spec.path))) {
     throw new Error(`cargo: ${tiles} tiles at ${speed} px/f is not a whole number of frames`)
   }
+  if (spec.solid === true && spec.path.axis !== 'y') throw new Error('cargo: a solid piece moves up and down only')
   placeOnPath(c, spec.path, 0)
   c.prevX = c.x
   c.prevY = c.y
@@ -130,6 +136,11 @@ function placeOnPath(c: Cargo, path: CargoPath, frame: number): void {
   const offset = cargoOffset(path, frame)
   c.x = c.spec.col * TILE + (path.axis === 'x' ? offset : 0)
   c.y = c.spec.row * TILE + (path.axis === 'y' ? offset : 0)
+}
+
+/** True for a piece whose body blocks. */
+export function isSolidCargo(c: Cargo): boolean {
+  return c.spec.look !== 'ship' && c.spec.solid === true
 }
 
 /** Move every piece to this frame. `playerFront` is Pip's right edge, for the ships' marks. Allocates nothing. */

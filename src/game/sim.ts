@@ -83,7 +83,7 @@ import {
   type PropField,
 } from './props.ts'
 import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type SwitchField } from './switches.ts'
-import { berthShips, createCargoField, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
+import { berthShips, createCargoField, isSolidCargo, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
 import type { DeathCause } from './death-record.ts'
 
 export interface SimInput extends PlayerInput {
@@ -295,7 +295,7 @@ export interface SimState {
   secretSwitchTouched: boolean
   /**
    * The solid boxes handed to the player's collision: the closed doors plus the props that are solid
-   * this frame — a piston while extended. Refilled once per step and reused every frame, so the
+   * this frame — a piston while extended, a solid piece of cargo. Refilled once per step and reused every frame, so the
    * fixed step allocates nothing.
    */
   solidBoxes: Box[]
@@ -668,6 +668,24 @@ function fillSolidProps(sim: SimState, out: Box[]): void {
   }
 }
 
+/**
+ * Append the solid cargo that blocks `box` this frame to `out`. A body that already overlaps the box
+ * has come down over it and is not solid to it — the piston's rule — so nothing is ever crushed,
+ * shoved or held inside. Neither is one the box is above: its top is a one-way platform's business.
+ */
+function fillSolidCargo(sim: SimState, box: Box, out: Box[]): void {
+  const cargo = sim.cargo.cargo
+  for (let i = 0; i < cargo.length; i++) {
+    const c = cargo[i]
+    if (!isSolidCargo(c)) continue
+    if (box.y + box.h <= Math.max(c.y, c.prevY) + EPS || boxesOverlap(box, c)) continue
+    out.push(c)
+  }
+}
+
+/** The solid cargo in one Echo's way, refilled per Echo. */
+const ECHO_SOLIDS: Box[] = []
+
 /** No one-way tops: the piston's ride is moved through tiles and solids only. */
 const NO_BOXES: readonly Box[] = []
 
@@ -700,7 +718,9 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): number {
     const vx = e.vx ?? 0
     if (vx === 0) continue
     const beforeX = e.x
-    const moved = moveBox(e, vx, 0, sim.map, NO_BOXES, NO_BOXES)
+    ECHO_SOLIDS.length = 0
+    fillSolidCargo(sim, e, ECHO_SOLIDS)
+    const moved = moveBox(e, vx, 0, sim.map, NO_BOXES, ECHO_SOLIDS)
     e.x = moved.x
     if (moved.hitLeft || moved.hitRight) e.vx = 0
     const dx = e.x - beforeX
@@ -1044,6 +1064,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // player is walking into — and `stepSwitches` below refreshes it for the next frame.
   closedDoors(sim.switches, sim.solidBoxes)
   fillSolidProps(sim, sim.solidBoxes)
+  fillSolidCargo(sim, playerBox(sim.player), sim.solidBoxes)
 
   // World 3's warp resolves in the input phase, after the placement and the frame's solids are
   // filled, and before the step: the arrival frame begins at the Echo's box with zero velocity, and

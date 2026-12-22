@@ -474,7 +474,13 @@ export function cargoGrid(spec: CargoSpec): KitGrid {
     const boards = parseLevel([ONEWAY.repeat(spec.cols)])
     for (let col = 0; col < spec.cols; col++) drawPallet(box, boards, col, 0)
   } else {
-    drawCrate(box, { fromCol: 0, toCol: spec.cols - 1, fromRow: 0, toRow: spec.rows - 1, finish: spec.finish ?? 'timber' })
+    // A tall load is a stack of crates about as high as they are wide.
+    const crates = Math.max(1, Math.round(spec.rows / spec.cols))
+    for (let i = 0; i < crates; i++) {
+      const fromRow = Math.round((spec.rows * i) / crates)
+      const toRow = Math.round((spec.rows * (i + 1)) / crates) - 1
+      drawCrate(box, { fromCol: 0, toCol: spec.cols - 1, fromRow, toRow, finish: spec.finish ?? 'timber' })
+    }
   }
   pen.grid.data.set(box.grid.data, SLING_H * w)
   return pen.grid
