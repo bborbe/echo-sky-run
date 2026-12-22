@@ -236,9 +236,9 @@ describe('the rod around a hold', () => {
     }
   })
 
-  it('sinks to an Echo placed below a head that is already out, without a jump, and is held there', () => {
-    let drawn = 0
-    for (const tier of TIERS) {
+  for (const tier of TIERS) {
+    it(`${tier}: sinks to an Echo placed below a head that is already out, without a jump, and is held there`, () => {
+      let drawn = 0
       for (const lift of LIFTS) {
         for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
           const { sim, rod } = setUp(OPEN, tier, frame)
@@ -258,12 +258,12 @@ describe('the rod around a hold', () => {
           if (over && from > lift + 1) drawn++
         }
       }
-    }
-    expect(drawn).toBeGreaterThan(500)
-  })
+      expect(drawn).toBeGreaterThan(250)
+    })
+  }
 
-  it('leaves alone a Pip who stands on the Echo while the head sinks past him', () => {
-    for (const tier of TIERS) {
+  for (const tier of TIERS) {
+    it(`${tier}: leaves alone a Pip who stands on the Echo while the head sinks past him`, () => {
       for (const lift of LIFTS) {
         for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
           const { sim, rod } = setUp(OPEN, tier, frame)
@@ -277,8 +277,8 @@ describe('the rod around a hold', () => {
           expect(sim.deaths + sim.invuln).toBe(0)
         }
       }
-    }
-  })
+    })
+  }
 
   it('presses and squeezes nobody while an Echo draws it down', () => {
     let drawn = 0
