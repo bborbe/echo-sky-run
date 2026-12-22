@@ -84,6 +84,20 @@ describe('Echo switch and door', () => {
     expect(field.doors[0].open).toBe(false)
   })
 
+  it('holds a gate of several doors open as one while Pip is inside it, and shuts it once he is out', () => {
+    const field = createSwitchField()
+    field.switches.push(createSwitch(400, FLOOR_Y - 16))
+    for (const x of [100, 116, 132]) field.doors.push(createDoor(x, FLOOR_Y - 48))
+    field.doors.push(createDoor(180, FLOOR_Y - 48))
+
+    // Wholly inside the middle door, touching neither neighbour.
+    stepSwitches(field, playerAt(118), [])
+    expect(field.doors.map((d) => d.open)).toEqual([true, true, true, false])
+
+    stepSwitches(field, playerAt(100 - PLAYER_W), [])
+    expect(field.doors.map((d) => d.open)).toEqual([false, false, false, false])
+  })
+
   it('reports only an Echo as holding the switch, not Pip standing on it', () => {
     const echoField = createSwitchField()
     echoField.switches.push(createSwitch(24, 32))

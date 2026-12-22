@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
+import { TEST_ROOMS, findTestRoom } from '../levels/test-rooms.ts'
 import {
   BARS,
   BOSS_BARS,
@@ -15,6 +16,15 @@ import {
   loopSamples,
   MELODY,
   MUSIC_PEAK,
+  MUSIC_SAMPLE_RATE,
+  PRISM_BARS,
+  PRISM_BEATS_PER_BAR,
+  PRISM_HARMONY,
+  PRISM_LOOP_SECONDS,
+  PRISM_MELODY,
+  prismVoices,
+  renderPrismMusic,
+  renderPrismPasses,
   MUSIC_TRACKS,
   musicTrackFor,
   renderBossMusic,
@@ -123,5 +133,70 @@ describe('the ending theme', () => {
     // The note pitches, in order, are not the boss's — a reused boss track under a new id fails.
     const notes = (v: readonly { freq: number }[]): string => v.map((x) => Math.round(x.freq)).join(',')
     expect(notes(ending)).not.toBe(notes(boss))
+  })
+})
+
+describe('world 3 music', () => {
+  const music = renderPrismMusic(RATE)
+  const loop = Math.round(PRISM_LOOP_SECONDS * RATE)
+
+  it('is a bar-complete loop of 51.2 s on an exact sample grid', () => {
+    expect(PRISM_LOOP_SECONDS).toBeCloseTo(51.2, 9)
+    expect(PRISM_BARS).toBeGreaterThanOrEqual(8)
+    expect(PRISM_MELODY).toHaveLength(PRISM_BARS)
+    for (const [i, bar] of PRISM_MELODY.entries()) {
+      expect(bar.reduce((sum, [, len]) => sum + len, 0), `bar ${i + 1}`).toBe(PRISM_BEATS_PER_BAR)
+    }
+    expect(PRISM_HARMONY).toHaveLength(PRISM_BARS)
+    for (const rate of [RATE, MUSIC_SAMPLE_RATE]) expect(Number.isInteger(PRISM_LOOP_SECONDS * rate), `at ${rate}`).toBe(true)
+  })
+
+  it('renders without clipping, and about as loud as the World 1 track', () => {
+    expect(music).toHaveLength(loop)
+    expect(peak(music)).toBeCloseTo(MUSIC_PEAK, 5)
+    expect(peak(music)).toBeLessThanOrEqual(1)
+    const own = rms(music, 0, music.length)
+    expect(own).toBeGreaterThanOrEqual(0.05)
+    const ratio = own / rms(renderMusic(RATE), 0, Math.round(LOOP_SECONDS * RATE))
+    expect(ratio).toBeGreaterThan(0.75)
+    expect(ratio).toBeLessThan(1.25)
+  })
+
+  it('wraps seamlessly, and the check catches a hard cut', () => {
+    const second = renderPrismPasses(prismVoices(), PRISM_LOOP_SECONDS, RATE, 2).subarray(loop, loop * 2)
+    const cut = renderPrismPasses(prismVoices(), PRISM_LOOP_SECONDS, RATE, 1).subarray(0, loop)
+    const scale = MUSIC_PEAK / peak(second)
+    const worst = (played: ArrayLike<number>, gain: number): number => {
+      let max = 0
+      for (let i = 0; i < loop; i++) max = Math.max(max, Math.abs(played[i] * gain - second[i] * scale))
+      return max
+    }
+    // `music` is what the game plays. It is the steady-state second pass, sample for sample, at the
+    // loop's own gain; a pass cut off at the loop point, its tail lost, is not.
+    expect(worst(music, 1)).toBeLessThanOrEqual(1e-6)
+    expect(worst(cut, scale)).toBeGreaterThan(0.002)
+  })
+
+  it('has no click at the loop point: the wrap step is no larger than an ordinary sample step', () => {
+    const seam = Math.abs(music[0] - music[music.length - 1])
+    let largestStep = 0
+    for (let i = 1; i < music.length; i++) largestStep = Math.max(largestStep, Math.abs(music[i] - music[i - 1]))
+    expect(seam).toBeLessThanOrEqual(0.01)
+    expect(seam).toBeLessThanOrEqual(largestStep)
+  })
+
+  it('is World 3’s one track: `world-3`, asked for by the two Prism Hollow rooms and by nothing else', () => {
+    expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-3'))).toEqual(['world-3'])
+    expect(findTestRoom('test-prism-hollow')?.music).toBe('world-3')
+    for (const room of TEST_ROOMS) {
+      expect(musicTrackFor(room.id, room.music), room.id).toBe(['test-prism-hollow', 'test-warp-well'].includes(room.id) ? 'world-3' : 'world-1')
+    }
+    expect(musicTrackFor('1-B')).toBe('boss')
+    expect(musicTrackFor('')).toBe('world-1')
+    for (const level of LEVEL_CATALOGUE) {
+      if (level.id === '1-B') continue
+      expect(level.music, level.id).toBeUndefined()
+      expect(musicTrackFor(level.id, level.music), level.id).toBe('world-1')
+    }
   })
 })

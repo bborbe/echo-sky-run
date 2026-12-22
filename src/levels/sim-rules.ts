@@ -13,18 +13,19 @@
 import type { SimRules } from '../game/sim.ts'
 import { createBossField } from '../boss/field.ts'
 import { createFerrierField } from '../boss/ferrier-field.ts'
+import { createStormwrightField } from '../boss/stormwright-field.ts'
 import { findLevel } from './catalogue.ts'
 import { findTestRoom } from './test-rooms.ts'
 
 /** The rules the level or test room `levelId` declares. An unknown id gets none. */
 export function simRulesFor(levelId: string): SimRules {
   const level = findLevel(levelId)
-  const echoMomentum = level?.echoMomentum ?? findTestRoom(levelId)?.echoMomentum ?? false
+  const room = level === undefined ? findTestRoom(levelId) : undefined
+  const echoMomentum = level?.echoMomentum ?? room?.echoMomentum ?? false
   // World 3's warp, read the same way: the level or room that declares it is the one that gets it.
-  const warp = level?.warp ?? findTestRoom(levelId)?.warp ?? false
+  const warp = level?.warp ?? room?.warp ?? false
   // World 5's Echo limit per room: only the level or room that declares it gets the limit.
-  const echoLimit = level?.echoLimit ?? findTestRoom(levelId)?.echoLimit
-  // The Echo Goggles ride on the level's own metadata, never on an id branch here: a level that
+  const echoLimit = level?.echoLimit ?? room?.echoLimit  // The Echo Goggles ride on the level's own metadata, never on an id branch here: a level that
   // declares them is the level that gets them, and every other level keeps the shipped rules.
   const goggles = level?.goggles
   // A boss is state, not a flag: every sim gets its own fight, so a retry starts from phase 1. The
@@ -33,13 +34,26 @@ export function simRulesFor(levelId: string): SimRules {
     level?.boss === true
       ? level.bossId === 'ferrier'
         ? createFerrierField()
+        : level.bossId === 'stormwright'
+          ? createStormwrightField()
         : createBossField()
       : undefined
   return {
     ...(echoMomentum ? { momentumEcho: true } : {}),
     ...(warp ? { warp: true } : {}),
     ...(echoLimit !== undefined ? { echoLimit } : {}),
-    ...(goggles !== undefined ? { echoBudget: goggles.maxEchoes, echoLifeF: goggles.lifeF } : {}),
+    ...(room?.oneEcho === true ? { oneEcho: true } : {}),
+    ...(room?.wells !== undefined ? { wells: room.wells } : {}),    ...(goggles !== undefined ? { echoBudget: goggles.maxEchoes, echoLifeF: goggles.lifeF } : {}),
     ...(boss !== undefined ? { boss } : {}),
   }
+}
+
+/**
+ * The rules a shared run is replayed under. A run with the warp cannot be replayed without them: the
+ * warp, the one-ghost rule and the wells decide where Pip is. Every other level keeps the bare
+ * simulation its links have always been checked with, so no link already shared changes its verdict.
+ */
+export function replayRulesFor(levelId: string): SimRules {
+  const rules = simRulesFor(levelId)
+  return rules.warp === true ? rules : {}
 }

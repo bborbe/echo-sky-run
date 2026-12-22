@@ -18,7 +18,7 @@
 import type { Enemy } from '../game/enemies.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
-import { tileAt } from '../physics/tilemap.ts'
+import { isCheckpoint, tileAt } from '../physics/tilemap.ts'
 import { logicalViewWidth } from '../render/camera.ts'
 import { runAutopilot } from './autopilot.ts'
 import type { SimRules } from '../game/sim.ts'
@@ -383,13 +383,14 @@ function measure(input: FunInput): FunResult {
   const checkpoints: number[] = []
   for (let r = 0; r < map.rows; r++) {
     for (let c = 0; c < map.cols; c++) {
-      if (tileAt(map, c, r) === 'C') checkpoints.push(c)
+      if (isCheckpoint(tileAt(map, c, r))) checkpoints.push(c)
     }
   }
   const edges = sectionEdges(input.declaredBounds, findPits(map), checkpoints, widthPx)
   const entryFrame = (px: number): number => {
     if (px <= 0) return 0
-    for (let f = 0; f <= lastF; f++) if (frames[f].x >= px) return f
+    // A crossing from the left, as the game's own splits count it: 1-2 starts right of its first two bounds.
+    for (let f = 1; f <= lastF; f++) if (frames[f - 1].x < px && frames[f].x >= px) return f
     return lastF
   }
 

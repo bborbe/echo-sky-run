@@ -398,6 +398,22 @@ export class Juice {
     }
   }
 
+  /** The ground shakes: a glow well has woken. */
+  rumble(): void {
+    this.shake = SHAKE_F
+    this.shakePeak = SHAKE_F
+  }
+
+  /** Pip is seen to arrive at his ghost: a ring, a burst of sparks, and he lands in a squash. */
+  warpArrival(x: number, y: number): void {
+    this.spawn('spawn-ring', x, y, SPAWN_RING_F)
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2
+      this.particle('spark', x, y - 6, Math.cos(a) * 2.2, Math.sin(a) * 1.8 - 0.5, SPARK_F + 6)
+    }
+    this.startSquash('squash')
+  }
+
   /** Pip's draw scale for squash and stretch: 1 × 1 when nothing is playing. */
   pipScale(): { readonly sx: number; readonly sy: number } {
     const t = this.squashTimer / SQUASH_F

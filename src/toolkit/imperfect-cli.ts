@@ -7,7 +7,7 @@
  * each run's seed and applied input stream under `artifacts/imperfect/`, so a run can be replayed in
  * the browser (`?imperfect=<seed>`) and recorded with `make agent-video`.
  *
- *   --level <id>   level to run (default 1-1)
+ *   --level <id>   level to run (default test-old-1-1; 1-1 and 1-2 are refused, see `imperfect-levels.ts`)
  *   --seeds <n>    how many seeds (default 8)
  *   --sweep        the broader sweep off the merge path (64 seeds)
  *   --seed <n>     run exactly one seed
@@ -21,6 +21,7 @@ import { dirname } from 'node:path'
 import { runAutopilot } from './autopilot.ts'
 import { hashInputs, runImperfect, traceInputs, type ImperfectRun } from './imperfect.ts'
 import { FUN_LEVELS } from '../levels/fun-levels.ts'
+import { IMPERFECT_DEFAULT_LEVEL, imperfectLevel, imperfectPlays, imperfectRefusal } from '../levels/imperfect-levels.ts'
 import { MEDAL_FACTOR } from '../game/medals.ts'
 import type { SimInput } from '../game/sim.ts'
 
@@ -33,7 +34,7 @@ interface Args {
 }
 
 function parseArgs(argv: readonly string[]): Args {
-  let level = '1-1'
+  let level = IMPERFECT_DEFAULT_LEVEL
   let seeds: number[] = Array.from({ length: 8 }, (_, i) => i + 1)
   let json = false
   let save = false
@@ -68,12 +69,16 @@ function fmt(value: number | null): string {
 }
 
 const args = parseArgs(process.argv.slice(2))
-const entry = FUN_LEVELS.find((level) => level.id === args.level)
-if (entry === undefined) {
-  process.stderr.write(`unknown level ${args.level}; known: ${FUN_LEVELS.map((l) => l.id).join(', ')}\n`)
+if (!imperfectPlays(args.level)) {
+  process.stderr.write(`${imperfectRefusal(args.level)}\n`)
   process.exit(2)
 }
-const beatsPx = entry.declaredBounds ?? []
+const entry = imperfectLevel(args.level)
+if (entry === undefined) {
+  process.stderr.write(`unknown level ${args.level}; known: ${[IMPERFECT_DEFAULT_LEVEL, ...FUN_LEVELS.map((l) => l.id).filter(imperfectPlays)].join(', ')}\n`)
+  process.exit(2)
+}
+const { beatsPx } = entry
 
 const started = Date.now()
 const runs: ImperfectRun[] = []

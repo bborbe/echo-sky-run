@@ -12,7 +12,7 @@ import {
   STEAM_TURTLE,
   type TileMap,
 } from '../physics/tilemap.ts'
-import { runAutopilot } from '../toolkit/autopilot.ts'
+import { runAutopilot, type AutopilotRun } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import { decodeInputs, encodeInputs } from './replay-format.ts'
 import { replayLocked } from './replay-lock.ts'
@@ -75,7 +75,7 @@ export function recordRun(
 ): RecordedRun {
   const lock = replayLocked(map, inputs, sectionBounds, rules)
   return {
-    inputs: encodeInputs(inputs),
+    inputs: encodeInputs(inputs, rules?.warp === true),
     frames: lock.frames,
     finish: lock.finish,
     ...(sectionBounds.length > 0 ? { sections: lock.sections } : {}),
@@ -106,13 +106,19 @@ export function enemyFreeRows(rows: readonly string[]): string[] {
  * otherwise freeze a fixture that does not clear. That check is what makes the recorder safe for a
  * level it has never been run on.
  *
+ * `play` replaces the general autopilot for a level that has its own scripted route (1-1, 1-2).
+ *
  * Throws when the autopilot cannot clear the enemy-free map: a level with no recorded clear has no
  * golden replay to freeze, and a fixture written from a losing run would pin a broken state.
  */
-export function recordLevelRun(profile: LevelToolkitProfile): RecordedRun {
+export function recordLevelRun(
+  profile: LevelToolkitProfile,
+  play: (rows: readonly string[], record: SimInput[]) => AutopilotRun = (rows, record) =>
+    runAutopilot({ ...profile, rows }, { record }),
+): RecordedRun {
   const rows = enemyFreeRows(profile.rows)
   const inputs: SimInput[] = []
-  const run = runAutopilot({ ...profile, rows }, { record: inputs })
+  const run = play(rows, inputs)
   if (!run.won || run.deaths > 0) {
     throw new Error(`level ${profile.id}: the autopilot does not clear the enemy-free map (won=${run.won}, deaths=${run.deaths})`)
   }

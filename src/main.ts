@@ -3,6 +3,7 @@ import { createAgentDriver } from './agent/driver.ts'
 import { LEVEL_1_1_MODEL } from './agent/model-level1-1.ts'
 import { createAutopilotDriver } from './autopilot-driver.ts'
 import { createImperfectDriver } from './toolkit/imperfect.ts'
+import { IMPERFECT_DEFAULT_LEVEL, imperfectPlacementsFor, imperfectPlays, imperfectRefusal } from './levels/imperfect-levels.ts'
 import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.ts'
 import { SoundWatcher } from './audio/events.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
@@ -12,17 +13,16 @@ import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { canWarp, echoLifeFor, placeEcho, warpTargetPoint } from './echo/echo.ts'
+import { EchoHold, echoLifeFor, placeEcho } from './echo/echo.ts'
+import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
 import { timedDoorOpen } from './game/timed-door.ts'
 import { movingWallX } from './game/walls.ts'
-import { applyBaronHit, baronBodyBox, baronDefeated, baronPhase } from './boss/baron.ts'
 import type { BossField } from './boss/field.ts'
-import { createSim, stepSim, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { createSim, stepSim, warpReady, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
-import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
-import { LEVEL_1_1_ECHO_AT_X } from './levels/level1-1.level.ts'
+import { recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
 import { decodeInputs, encodeInputs } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
@@ -30,19 +30,21 @@ import { buildGhostTrace, type GhostTrace } from './game/ghost.ts'
 import { challengeFromSearch, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
+import { bossViewOf } from './render/boss-view.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
 import { artKitFor } from './levels/art-kit.ts'
 import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
-import { simRulesFor } from './levels/sim-rules.ts'
-import { isTestRoomId } from './levels/test-rooms.ts'
+import { replayRulesFor, simRulesFor } from './levels/sim-rules.ts'
+import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, nextLevelId, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
 import { bonusWorldUnlocked, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { ECHO_REFUSED_TEXT, Juice, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
+import { WarpFx } from './render/warp-fx.ts'
 import { skyColourAt } from './render/parallax.ts'
 import { PipAnimator } from './render/pose.ts'
 import { renderLevelMap, type MapOverlayOptions } from './render/level-map.ts'
@@ -53,9 +55,9 @@ import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } fro
 import type { WorldState } from './render/world.ts'
 import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
-import { autopilotPlanFor } from './levels/autopilot-routes.ts'
+import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordSecretExit, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordSecretExit, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
@@ -142,7 +144,11 @@ const challengeLevel =
   challenge !== null && challengeResolution !== null && challengeResolution.kind !== 'unknown'
     ? challenge.level
     : null
-const levelId = challengeLevel ?? readLevel(location.search)
+const levelId =
+  challengeLevel ??
+  (readImperfect(location.search) !== null && !new URLSearchParams(location.search).has('level')
+    ? IMPERFECT_DEFAULT_LEVEL
+    : readLevel(location.search))
 const resolution = resolveLevel(levelId)
 if (resolution.kind === 'unknown') {
   mountUnknownLevel(document.body, resolution.id)
@@ -344,9 +350,11 @@ const CHALLENGE_GHOST_LABEL = 'RIVAL'
  * A challenge is honoured only when its inputs replay to the time it claims on the level the page
  * loaded. The verdict drives both the ghost and the rejection notice below.
  */
-const challengeVerdict = challenge === null ? null : verifyChallenge(challenge, map, currentLevel)
+const challengeVerdict = challenge === null ? null : verifyChallenge(challenge, map, currentLevel, replayRulesFor(currentLevel))
 const challengeGhost: GhostTrace | null =
-  challenge !== null && challengeVerdict?.ok === true ? buildGhostTrace(map, decodeInputs(challenge.inputs)) : null
+  challenge !== null && challengeVerdict?.ok === true
+    ? buildGhostTrace(map, decodeInputs(challenge.inputs), replayRulesFor(currentLevel))
+    : null
 if (challenge !== null && challengeVerdict?.ok !== true) {
   challengeParseError = challengeVerdict?.reason ?? 'invalid challenge'
 }
@@ -374,7 +382,9 @@ const ghostViews: readonly GhostView[] | undefined =
  * `?autopilot=1`: the level plays itself. The driver replaces the keyboard's input for every fixed
  * step, so the run goes through the same `advance()` a player's does — no simulation shortcut.
  */
-const autopilot = readAutopilot(location.search) ? createAutopilotDriver(LEVEL_1_1_ECHO_AT_X) : null
+const autopilot = readAutopilot(location.search)
+  ? (levelRouteFor(currentLevel)?.driver() ?? createAutopilotDriver(autopilotPlanFor(currentLevel)))
+  : null
 
 /**
  * `?agent=1`: the level plays itself from the *learned* policy. The driver turns the trained weights
@@ -389,12 +399,13 @@ const agent = readAgent(location.search) ? createAgentDriver(LEVEL_1_1_MODEL) : 
  * scripted autopilot with seeded reaction delay, mistimed jumps, dropped presses and hesitation. The
  * runner is deterministic, so the seed replays the identical input stream a test measured, and the
  * run can be recorded with `make agent-video`. Casual pace (no sprint), matching `make imperfect`.
+ * Without a `level=` it plays the old 1-1. A level it cannot play gets no driver and says so.
  */
 const imperfectSeed = readImperfect(location.search)
 const imperfect =
-  imperfectSeed === null
+  imperfectSeed === null || !imperfectPlays(currentLevel)
     ? null
-    : createImperfectDriver({ seed: imperfectSeed, echoPlacements: [LEVEL_1_1_ECHO_AT_X], sprint: false })
+    : createImperfectDriver({ seed: imperfectSeed, echoPlacements: imperfectPlacementsFor(currentLevel), sprint: false })
 
 /**
  * A looping run restarts itself after the results screen, so the operator opens one URL and watches
@@ -488,6 +499,7 @@ function showToast(message: string, ms = 4000): void {
 // A link whose payload did not parse, or whose inputs do not replay to its claimed time, is refused
 // visibly — the level still opens, but without the ghost the link promised.
 if (challengeParseError !== null) showToast(`CHALLENGE REJECTED: ${challengeParseError}`, 7000)
+if (imperfectSeed !== null && imperfect === null) showToast(imperfectRefusal(currentLevel), 7000)
 
 /**
  * Download the recorded deaths as a file. The module serialises; this is the only place that touches
@@ -600,6 +612,8 @@ const animator = new PipAnimator()
 /** Squash, dust, hit-stop, shake and the rest — advanced once per fixed step. */
 const juice = new Juice()
 juice.reducedMotion = settings.reducedMotion
+/** The rope to the ghost, the trip back and the hint. */
+const warpFx = new WarpFx()
 /** Fixed steps the loop held for juice (hit-stop, death pop). The browser check reads it. */
 let heldSteps = 0
 
@@ -630,6 +644,7 @@ function advance(input: SimInput): void {
   prevY = before.y
   // Captured before the step: `before` is the live player object, which stepSim mutates in place.
   const fromX = sim.player.x
+  const roped = warpFx.rope.on
   sounds.before(sim, input)
   stepSim(sim, input)
   for (const sound of sounds.after(sim, input)) audio.play(sound)
@@ -639,14 +654,13 @@ function advance(input: SimInput): void {
 
   // Record the section splits this step crossed. Both the frame loop and the browser check's seam
   // come through here, so a seam-driven run splits the same way a played one does.
-  for (const index of crossedBoundaries(sectionBounds, fromX, sim.player.x)) {
-    if (sectionSplits[index] === null) sectionSplits[index] = sim.frames / 60
-  }
+  recordSplits(sectionSplits, sectionBounds, fromX, sim.player.x, sim.frames / 60)
 
   const p = sim.player
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
   animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, finished: sim.goalReached })
   juice.tick()
+  if (sim.frames !== framesBefore) warpFx.step(sim, input, prevX, prevY, animator.pose, animator.facing)
   // A finished run does not step; there is nothing for the juice to read.
   if (sim.frames === framesBefore) return
 
@@ -690,9 +704,10 @@ function advance(input: SimInput): void {
     bigHit: !died && powerBefore === 'super' && sim.power === 'small',
     baronHit,
     echoPlaced: placed,
-    echoRefused: input.echoPressed && placed === null && !sim.echoLimitBlocked,
-    echoLimitRefused: sim.echoLimitRefused,
-    // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
+    // While the rope is up, the key is a hold that has begun, not a placement that failed; a
+    // limited room's blocked press with a live Echo is the start of a hold too.
+    echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked,
+    echoLimitRefused: sim.echoLimitRefused,    // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.
     warpRefusedText: sim.warpRefused
       ? sim.field.echoes.length === 0
@@ -706,6 +721,8 @@ function advance(input: SimInput): void {
     superForm: sim.power === 'super',
   }
   juice.observe(facts)
+  for (const well of sim.wells) if (well.sinceF === 0 && well.spec.light !== undefined) juice.rumble()
+  if (warpFx.arrived()) juice.warpArrival(warpFx.trip.toX, warpFx.trip.toY)
 }
 
 /** A finished run's results, captured at the flag so the results screen can draw it. */
@@ -725,7 +742,7 @@ stepper.setSpeed(settings.speed)
  * Reconciled every frame, so a focus move cancels the run before it and a menu exit cancels the last
  * — the runner holds at most one run, which is what makes that guarantee structural.
  */
-const previewRunner = createPreviewRunner(autopilotPlanFor)
+const previewRunner = createPreviewRunner(autopilotPlanFor, (levelId) => levelRouteFor(levelId)?.driver())
 const previewStepper = new FixedStepper()
 let sim: SimState = newSim()
 let prevX = sim.player.x
@@ -778,7 +795,7 @@ function resetGame(): void {
   // `held` survives a reset on purpose, so a still-held Echo key must not keep a hold start measured
   // against the old sim's clock: `sim.frames` restarts at 0 and the count would go negative, which
   // silently suppresses the warp for as long as the old frame count.
-  echoDownFrame = null
+  echoHold.reset()
   prevX = sim.player.x
   prevY = sim.player.y
   // `held` mirrors the physical keyboard, not the game, and is deliberately left alone: a key still
@@ -807,6 +824,7 @@ function resetGame(): void {
   stepper.reset()
   animator.reset()
   juice.reset()
+  warpFx.reset()
 }
 
 /**
@@ -831,17 +849,10 @@ function readInput(): SimInput {
   return autopilot === null ? readKeys() : autopilot.input(sim)
 }
 
-/**
- * The frame the Echo key went down on, or null while it is up. World 3's warp is a hold, so the sim
- * needs the count and not just the edge; deriving it from `sim.frames` keeps it correct however many
- * times a frame reads the keys.
- */
-let echoDownFrame: number | null = null
+/** How long the Echo key has been down. World 3's warp is a hold, so the sim needs the count and not just the edge. */
+const echoHold = new EchoHold()
 
 function readKeys(): SimInput {
-  const echoHeld = isHeld(held, settings.bindings, 'echo')
-  if (!echoHeld) echoDownFrame = null
-  else if (echoDownFrame === null) echoDownFrame = sim.frames
   return {
     left: isHeld(held, settings.bindings, 'left'),
     right: isHeld(held, settings.bindings, 'right'),
@@ -849,7 +860,7 @@ function readKeys(): SimInput {
     jumpPressed: edge.jump,
     sprint: isHeld(held, settings.bindings, 'run'),
     echoPressed: edge.echo,
-    echoHeldF: echoHeld && echoDownFrame !== null ? sim.frames - echoDownFrame + 1 : 0,
+    echoHeldF: echoHold.frames(isHeld(held, settings.bindings, 'echo'), edge.echo, sim.frames),
   }
 }
 
@@ -1068,9 +1079,9 @@ function shareRun(): void {
   const shared: Challenge = {
     level: currentLevel,
     frames: runSummary.frames,
-    inputs: encodeInputs(finishedInputs),
+    inputs: encodeInputs(finishedInputs, sim.rules.warp === true),
   }
-  const verdict = verifyChallenge(shared, map, currentLevel)
+  const verdict = verifyChallenge(shared, map, currentLevel, replayRulesFor(currentLevel))
   if (!verdict.ok) {
     showToast(`RUN NOT REPRODUCIBLE: ${verdict.reason}`, 7000)
     return
@@ -1152,7 +1163,7 @@ function menuView(): MenuView | null {
             nodes: mapNodesNow(),
             counts: {
               relics: save.relics,
-              bestTimes: save.bestTimes,
+              bestTimes: bestTimesFor(save, MAP_NODE_IDS),
               baronDefeated: save.baronDefeated,
             },
             cleared: worldCleared(save),
@@ -1363,7 +1374,7 @@ function frame(now: number): void {
   // not after the flag. The ending screen carries its own track; every other screen keeps the
   // level's own music, and only a new run rewinds it.
   const musicOn = !controls.visible() && (screen === 'ending' || (!isHalted() && !sim.goalReached))
-  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : musicTrackFor(currentLevel))
+  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : musicTrackFor(currentLevel, findLevel(currentLevel)?.music ?? findTestRoom(currentLevel)?.music))
 
   // The sign's hint, once per run.
   if (sim.signSeen && !signShown) {
@@ -1446,18 +1457,10 @@ function frame(now: number): void {
   if (previewLevel === null) previewStepper.reset()
   else previewStepper.advance(elapsed, () => previewRunner.step())
 
-  // The Baron's body box comes from the arena table, so the drawn body and the weak point agree.
+  // The Baron's body box comes from the arena table, so the drawn body and the weak point agree; a
+  // boss with its own sprite list (the Ferrier, the Stormwright) gets no single-box view.
   const bossStatus = sim.boss === null ? null : sim.boss.status()
-  const bossBox = bossStatus === null ? null : baronBodyBox(bossStatus.phase)
-  const boss =
-    bossStatus === null || bossBox === null
-      ? undefined
-      : {
-          ...bossBox,
-          phase: bossStatus.phase,
-          hit: bossStatus.invulnFrames > 0,
-          recovering: bossStatus.window === 'recovery',
-        }
+  const boss = bossViewOf(bossStatus)
 
   renderer.draw({
     level: currentLevel,
@@ -1466,14 +1469,12 @@ function frame(now: number): void {
     prevX,
     prevY,
     echoes: sim.field.echoes,
-    // The tether's far end: the Echo a warp would take Pip to, or null while none is available.
-    // It reads the same solids `tetherVisible()` does, so a blocked spot draws no line.
-    tether: sim.rules.warp === true ? warpTargetPoint(sim.field, sim.map, sim.warpSolids, sim.player.h) : null,
+    warp: warpFx,
+    wells: sim.wells,
     echoesLeft: sim.rules.echoLimit !== undefined ? sim.echoesLeft : undefined,
     echoLimit: sim.rules.echoLimit,
     timedDoors: sim.timedDoors,
-    walls: sim.walls,
-    enemies: sim.enemies.enemies,
+    walls: sim.walls,    enemies: sim.enemies.enemies,
     mushrooms: sim.powers.mushrooms,
     switches: sim.switches,
     nimbus: sim.nimbus,
@@ -1556,7 +1557,7 @@ function snapshot() {
  * preview` output, where a dev-only gate would make it unreachable. It is inert unless called.
  */
 interface EchoSkyRunTestApi {
-  readonly echoAtX: number
+  readonly echoAtX: number | null
   readonly palette: Record<keyof typeof PALETTE, string>
   pause(): void
   resume(): void
@@ -1584,6 +1585,8 @@ interface EchoSkyRunTestApi {
   /** Go to a screen the way a player would, without the sound — the screenshot tool's shortcut. */
   openScreen(name: GameScreen): void
   step(input: Partial<SimInput>): ReturnType<typeof snapshot>
+  /** The scripted route of the level being played as per-frame inputs, empty when it has none, for the browser playthrough's deterministic clear. */
+  routeInputs(): readonly SimInput[]
   state(): ReturnType<typeof snapshot>
   /**
    * The fight's live state, or null on a level with no boss. Every field advances with the fixed
@@ -1692,8 +1695,10 @@ interface EchoSkyRunTestApi {
    * up. The browser check proves a grounded press raises it and a mid-air press does not.
    */
   refusalCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
-  /** World 3: true while a warp is available. The tether is drawn on exactly this predicate. */
+  /** World 3: true while a warp is available. The rope is drawn on exactly this predicate. */
   tetherVisible(): boolean
+  /** The warp as it looks now: the rope, how tight it is, the trip's age (-1 when none) and the hint. */
+  warp(): { rope: boolean; tension: number; fraying: boolean; trip: number; hint: string | null }
   /**
    * The sound engine as the browser check sees it: lock state, the `?audiolog=1` trace, the volumes
    * the settings hold and the gains the audio graph holds, the bus levels read before the volume,
@@ -1730,7 +1735,7 @@ interface EchoSkyRunTestApi {
 }
 
 const api: EchoSkyRunTestApi = {
-  echoAtX: LEVEL_1_1_ECHO_AT_X,
+  echoAtX: null,
   /** The colours of the level being played — the browser check reads these, not the base table. */
   get palette(): Record<keyof typeof PALETTE, string> {
     const ink = paletteFor(currentLevel)
@@ -1813,6 +1818,7 @@ const api: EchoSkyRunTestApi = {
     pushOverlay(frameStats(0, 1))
     return snapshot()
   },
+  routeInputs: () => levelRouteFor(currentLevel)?.inputs() ?? [],
   state: snapshot,
   boss: () => (sim.boss === null ? null : sim.boss.status()),
   /**
@@ -1994,11 +2000,18 @@ const api: EchoSkyRunTestApi = {
     return cue === null ? null : { ...cue, active: false }
   },
   /**
-   * World 3: true while a warp is available. The tether is drawn on exactly this predicate, so what
+   * World 3: true while a warp is available. The rope is drawn on exactly this predicate, so what
    * the player sees and what the rule allows cannot disagree.
    */
-  tetherVisible: () => sim.rules.warp === true && canWarp(sim.field, sim.map, sim.warpSolids, sim.player.h),  skyAt: (y: number) => skyColourAt(y),
-  audio: () => ({
+  tetherVisible: () => warpReady(sim),
+  warp: () => ({
+    rope: warpFx.rope.on,
+    tension: warpFx.tension,
+    fraying: warpFx.fraying(),
+    trip: warpFx.trip.age,
+    hint: renderer.warpHint()?.text ?? null,
+  }),
+  skyAt: (y: number) => skyColourAt(y),  audio: () => ({
     state: audio.state,
     unlocked: audio.unlocked,
     ready: audio.ready,
@@ -2025,10 +2038,10 @@ const api: EchoSkyRunTestApi = {
   },
   levelMap: (id, rendererSha, levelRev, overlays, deaths) => {
     // The trace comes from the level's own toolkit profile — the sprint run the toolkit proves clears
-    // it. A level without a profile (a `test-` room) draws the tiles and overlays that need no run.
-    const profile = FUN_LEVELS.find((entry) => entry.id === id)?.profile
+    // it, or the level's own route where it has one. A level without a profile (a `test-` room) draws the tiles and overlays that need no run.
+    const level = FUN_LEVELS.find((entry) => entry.id === id)
     const data = {
-      ...(profile === undefined ? {} : { trace: sprintTrace(profile) }),
+      ...(level === undefined ? {} : { trace: sprintTrace(level.profile, level.inputs) }),
       ...(deaths === undefined ? {} : { deaths }),
     }
     const map = renderLevelMap(id, rendererSha, levelRev, { options: overlays, data })

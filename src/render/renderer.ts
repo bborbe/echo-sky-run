@@ -5,9 +5,10 @@ import { animation } from './art/catalogue.ts'
 import { artKitFor } from '../levels/art-kit.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { Background, preloadScenery, type NearMill } from './background.ts'
+import { VIEW_CATCH_UP_F, viewShare } from './warp-fx.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { SMALL_W, TILE } from '../physics/constants.ts'
-import { focusedLevelId, previewCamera, PreviewCache } from './preview.ts'
+import { focusedLevelId, previewCamera, PreviewCache, type PreviewSource } from './preview.ts'
 import { WorldPainter, nearMills, type WorldState } from './world.ts'
 import { painterForLevel } from './painters.ts'
 import { isVolumeRow, rowOfIndex, scrollToRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
@@ -208,6 +209,19 @@ export function completionLine(completion: WorldCompletion): string {
 
 const NO_MILLS: readonly NearMill[] = []
 
+/**
+ * The painted-layer inputs a still tile preview must pass to the background: a kit level's own mills
+ * and its height, the same pair the live preview passes. A still that omits them shows no mill and
+ * jumps when the live run takes over.
+ */
+export function stillBackdrop(
+  levelId: string | null,
+  source: PreviewSource | null,
+): { readonly mills: readonly NearMill[]; readonly height: number } {
+  if (levelId === null || source === null || artKitFor(levelId) === undefined) return { mills: NO_MILLS, height: 0 }
+  return { mills: nearMills(source.map, source.state.props, 0), height: source.map.rows * TILE }
+}
+
 export class Renderer {
   private readonly canvas: HTMLCanvasElement
   private readonly ctx: CanvasRenderingContext2D
@@ -238,7 +252,7 @@ export class Renderer {
     // and doing it the first time the tile view shows that level costs a frame's budget.
     for (const levelId of ['1-1', ...Object.keys(THEMES)]) this.painterFor(levelId)
     // The kit's scenery too, once a shipped level uses it. A test room paints it on its first frame.
-    if (LEVEL_CATALOGUE.some((level) => level.artKit !== undefined)) preloadScenery()
+    for (const kit of new Set(LEVEL_CATALOGUE.flatMap((level) => level.artKit?.name ?? []))) preloadScenery(kit)
   }
 
   /** Current logical view width in pixels. */
@@ -265,6 +279,9 @@ export class Renderer {
   private lastCam = { x: 0, y: 0 }
   /** When the camera was last updated, in ms — null before the first draw. */
   private lastCameraMs: number | null = null
+
+  /** Where the view stood when the last warp fired, and which warp that was. */
+  private readonly warpView = { x: 0, y: 0, trips: 0 }
 
   /** X the current canvas was drawn at, so the probe never pairs pixels with a newer camera. */
   get drawnCameraX(): number {
@@ -307,6 +324,16 @@ export class Renderer {
     const py = state.prevY + (state.player.y - state.prevY) * state.alpha
 
     // The death pop plays where Pip fell: the camera waits for it rather than jumping to the respawn.
+    // A warp may cross more than a screen. The view starts where it was drawn last and catches up quickly.
+    const warp = state.warp
+    const view = this.warpView
+    if (warp !== undefined && warp.trips !== view.trips) {
+      if (warp.trips > 0) {
+        view.x = this.lastCam.x
+        view.y = this.lastCam.y
+      }
+      view.trips = warp.trips
+    }
     if (!juice.dying()) {
       // The view eases by real time, not by draw count, so a 120 Hz display settles as fast as a 60 Hz one.
       const now = performance.now()
@@ -324,8 +351,10 @@ export class Renderer {
       )
     }
     const shake = juice.shakeOffset()
-    const camX = Math.round(this.camera.x) - shake.x
-    const camY = Math.round(this.camera.y) - shake.y
+    const warpAge = warp === undefined || warp.trip.age < 0 ? VIEW_CATCH_UP_F : warp.trip.age + state.alpha
+    const caught = viewShare(warpAge)
+    const camX = Math.round(view.x + (this.camera.x - view.x) * caught) - shake.x
+    const camY = Math.round(view.y + (this.camera.y - view.y) * caught) - shake.y
     this.lastCam = { x: camX, y: camY }
 
     // Repaint the painted layer only when the level changes: the sky is a per-level table, and a
@@ -348,9 +377,9 @@ export class Renderer {
     if (state.menu) this.drawMenu(state.menu)
   }
 
-  /** A kit level's windmills for the painted layer; none on every other level, which bakes its own wheel. */
+  /** A meadow level's windmills for the painted layer; none on every other level, which bakes its own wheel. */
   private nearMills(levelId: string, state: WorldState): readonly NearMill[] {
-    return artKitFor(levelId) === undefined ? NO_MILLS : nearMills(state.map, state.props, state.frames)
+    return artKitFor(levelId)?.name !== 'windmill-meadows' ? NO_MILLS : nearMills(state.map, state.props, state.frames)
   }
 
   /**
@@ -398,7 +427,11 @@ export class Renderer {
     if (frame === null) return false
     // The parallax follows the preview's own camera, so the sky behind the still lines up with it.
     if (levelId !== null) this.useSky(levelId)
-    this.background.draw(frame.cameraX, frame.cameraY, [])
+    // A kit level's still carries its own mill and height, exactly as the live preview's draw does:
+    // without them the tile view shows no mill and jumps when the live run takes over.
+    const source = levelId === null ? null : this.previews.sourceFor(levelId)
+    const backdrop = stillBackdrop(levelId, source)
+    this.background.draw(frame.cameraX, frame.cameraY, [], 0, backdrop.mills, backdrop.height)
     this.ctx.clearRect(0, 0, this.viewW, VIEW_H)
     this.ctx.drawImage(frame.canvas, 0, 0)
     this.overlayBox = null
@@ -481,6 +514,11 @@ export class Renderer {
   /** The refusal cue as drawn last frame, in world coordinates — null when none is up. */
   refusalCue(): { text: string; x: number; y: number; w: number; h: number } | null {
     return this.painterFor(this.lastLevel).refusalCue()
+  }
+
+  /** The warp hint as drawn last frame, in world coordinates — null when none is up. */
+  warpHint(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.painterFor(this.lastLevel).warpHint()
   }
 
   /**

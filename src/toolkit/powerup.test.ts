@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { LEVEL_1_2_ROWS } from '../levels/level1-2.level.ts'
+import { OLD_LEVEL_1_2_ROWS } from '../levels/fixtures/old-level1-2.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { classifyPowerUps, powerUpColumns, powerUpReport } from './powerup.ts'
 
@@ -63,6 +63,6 @@ describe('power-up utility (check O)', () => {
   })
 
   it("reads every `?` block column from a level's grid", () => {
-    expect(powerUpColumns(parseLevel(LEVEL_1_2_ROWS))).toEqual([23, 114, 133])
+    expect(powerUpColumns(parseLevel(OLD_LEVEL_1_2_ROWS))).toEqual([23, 114, 133])
   })
 })

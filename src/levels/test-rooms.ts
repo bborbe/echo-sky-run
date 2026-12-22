@@ -25,8 +25,13 @@
  * `test-mirror-slime` is world 3's Mirror-Slime beside the warp: a slime to watch leap to the spot
  * Pip warped away from, then a plate held by a slime after Pip warps off it. It declares `warp`.
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
- * `test-1-1` is the candidate for the rebuilt level 1-1: the kit on a whole level, there and back.
+ * `test-warp-well` is the warp's own room: three treasures to drop to and warp back from. It declares
+ * `warp`, `oneEcho` and its glow wells.
+ * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
+ * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
+import type { MusicTrack } from '../audio/score.ts'
+import type { GlowWellSpec } from '../game/glow-well.ts'
 import type { ArtKit } from './art-kit.ts'
 
 export const TEST_ROOM_PREFIX = 'test-'
@@ -38,7 +43,10 @@ interface TestRoomModule {
     readonly echoMomentum?: boolean
     readonly warp?: boolean
     readonly echoLimit?: number
+    readonly oneEcho?: boolean
+    readonly wells?: readonly GlowWellSpec[]
     readonly artKit?: ArtKit
+    readonly music?: MusicTrack
   }
   readonly LEVEL_ROWS: readonly string[]
 }
@@ -58,8 +66,13 @@ export interface TestRoomEntry {
   readonly warp?: boolean
   /** World 5's Echo limit per room, carried for the same reason as `echoMomentum` above. */
   readonly echoLimit?: number
-  /** The art kit the room opts into, as `LevelMeta.artKit`. */
+  /** One Echo at a time (`SimRules.oneEcho`), so a hold always goes back to the ghost the rope shows. */
+  readonly oneEcho?: boolean
+  /** The room's glow wells (`SimRules.wells`). */
+  readonly wells?: readonly GlowWellSpec[]  /** The art kit the room opts into, as `LevelMeta.artKit`. */
   readonly artKit?: ArtKit
+  /** The music track the room asks for, as `LevelMeta.music`. */
+  readonly music?: MusicTrack
 }
 
 /** Every test room, in id order. Derived from the modules themselves, so a new room needs no list. */
@@ -71,7 +84,9 @@ export const TEST_ROOMS: readonly TestRoomEntry[] = Object.values(modules)
     ...(module.LEVEL_META.echoMomentum === true ? { echoMomentum: true } : {}),
     ...(module.LEVEL_META.warp === true ? { warp: true } : {}),
     ...(module.LEVEL_META.echoLimit !== undefined ? { echoLimit: module.LEVEL_META.echoLimit } : {}),
-    ...(module.LEVEL_META.artKit !== undefined ? { artKit: module.LEVEL_META.artKit } : {}),
+    ...(module.LEVEL_META.oneEcho === true ? { oneEcho: true } : {}),
+    ...(module.LEVEL_META.wells !== undefined ? { wells: module.LEVEL_META.wells } : {}),    ...(module.LEVEL_META.artKit !== undefined ? { artKit: module.LEVEL_META.artKit } : {}),
+    ...(module.LEVEL_META.music !== undefined ? { music: module.LEVEL_META.music } : {}),
   }))
   .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
 

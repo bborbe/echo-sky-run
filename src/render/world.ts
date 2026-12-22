@@ -6,9 +6,10 @@
 // It owns no canvas of its own: every method draws into the context and camera it is handed, so the
 // live renderer and the preview cache share one painter and one set of baked art.
 
-import { ECHO_BLINK_F, ECHO_LIFE_F, type Echo } from '../echo/echo.ts'
-import type { ArtKit } from '../levels/art-kit.ts'
-import type { Enemy } from '../game/enemies.ts'
+import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
+import type { GlowWell } from '../game/glow-well.ts'
+import type { ArtKit, ChainRun, MeadowKit, PrismKit, WaterWheel } from '../levels/art-kit.ts'
+import { overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
@@ -25,14 +26,15 @@ import {
   type Prop,
   type PropField,
 } from '../game/props.ts'
-import { DOOR_H, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
+import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
+import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
-import type { RelicCoinField } from '../game/relic-coins.ts'
 import { PLAYER_W, SMALL_W, TILE } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
 import {
   CHECKPOINT,
+  CHECKPOINT_AT_HEIGHT,
   CHASER_BOT,
   CONVEYOR_LEFT,
   CONVEYOR_RIGHT,
@@ -76,16 +78,28 @@ import { CATALOGUE, animation } from './art/catalogue.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
+import { FLAG_FRAMES, FLAG_W, flagColour, flagMask, harbourColours, harbourGrid, isHarbour } from './art/harbour.ts'
+import type { KitGrid } from './art/kit-grid.ts'
 import {
   PINWHEEL_FRAMES,
   PINWHEEL_SIZE,
+  COG_FRAMES,
+  FALL_PERIOD,
+  WHEEL_FRAMES,
+  WHEEL_R,
+  WHEEL_SIZE,
+  chainPath,
+  cogInk,
   meadowColours,
   meadowGrid,
   pinwheelColour,
   pinwheelHub,
   pinwheelMask,
+  waterWheelInk,
+  waterfallGrid,
 } from './art/meadow.ts'
-import { INK, MEADOW_PAINT, MEADOW_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { HARBOUR_PAINT, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, PRISM_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
   PISTON_DIAL_X,
@@ -104,6 +118,9 @@ import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
+import { drawRope } from './rope.ts'
+import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight } from './well-draw.ts'
+import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
 
 /**
  * Everything the world painter reads from a frame. `RenderState` adds the shell's own fields (the
@@ -159,11 +176,12 @@ export interface WorldState {
   readonly prevY: number
   readonly echoes: readonly Echo[]
   /**
-   * World 3: the Echo a warp would return Pip to, or null when no warp is available. The tether is
-   * drawn to exactly this point, on the same predicate the rule uses. Absent on every caller that
-   * predates the warp, which is every level without it.
+   * World 3's warp as it looks: the rope to the ghost a warp would return Pip to, on the same predicate
+   * the rule uses, the trip back, and the hint. Absent on every caller that predates the warp.
    */
-  readonly tether?: { readonly x: number; readonly y: number } | null
+  readonly warp?: WarpFx
+  /** The level's glow wells. Absent or empty on every level without one. */
+  readonly wells?: readonly GlowWell[]
   readonly enemies: readonly Enemy[]
   readonly mushrooms: readonly Mushroom[]
   /** ? blocks already emptied, keyed "col,row". */
@@ -546,9 +564,11 @@ function puff(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): v
  * `PISTON_SPARK_F` frames. The stop is the one frame of the rising half on which the head still moved
  * up and after which it does not: `t` 60 under open sky, earlier when the stroke is clipped. Read from
  * `pistonExtension` alone — the same clipped stroke the head is drawn on — so the sim is not consulted
- * and a head with no room to rise never sparks.
+ * and a head with no room to rise never sparks. Neither does one on its way to or from an Echo: it is
+ * still moving, and its reach on this frame does not say where it was a few frames ago.
  */
 function framesSinceStop(prop: Prop, frames: number, t: number): number {
+  if (prop.reach !== undefined && prop.stop !== undefined && prop.reach !== prop.stop) return -1
   for (let k = 0; k < PISTON_SPARK_F; k++) {
     const at = t - k
     if (at < 1) return -1
@@ -767,6 +787,42 @@ export interface BoardArt {
   readonly glyph: (ch: string) => HTMLCanvasElement
 }
 
+/** The board's own paint, from the kit it stands in. */
+interface BoardPaint {
+  readonly post: string
+  readonly postLit: string
+  readonly face: string
+  readonly seam: string
+  readonly keySide: string
+  readonly arrow: string
+}
+const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
+  'windmill-meadows': {
+    post: MEADOW_PAINT.timber,
+    postLit: MEADOW_PAINT.timberLit,
+    face: MEADOW_PAINT.fence,
+    seam: MEADOW_PAINT.fenceShade,
+    keySide: MEADOW_PAINT.petalBlue,
+    arrow: MEADOW_PAINT.sail,
+  },
+  'brasswater-harbour': {
+    post: HARBOUR_PAINT.navy,
+    postLit: HARBOUR_PAINT.navyLit,
+    face: HARBOUR_PAINT.canvas,
+    seam: HARBOUR_PAINT.canvasShade,
+    keySide: HARBOUR_PAINT.navyLit,
+    arrow: HARBOUR_PAINT.giltShade,
+  },
+  'prism-hollow': {
+    post: PRISM_PAINT.chainShade,
+    postLit: PRISM_PAINT.chainLit,
+    face: PRISM_PAINT.stem,
+    seam: PRISM_PAINT.stemShade,
+    keySide: PRISM_PAINT.violet,
+    arrow: PRISM_PAINT.roseDeep,
+  },
+}
+
 /** The posts, planks and pictures of the Echo board; `key` is the button that leaves an Echo now. */
 function drawEchoBoard(
   ctx: CanvasRenderingContext2D,
@@ -774,8 +830,8 @@ function drawEchoBoard(
   art: BoardArt,
   key: string,
   pressed: boolean,
+  P: BoardPaint,
 ): void {
-  const P = MEADOW_PAINT
   const rect = (colour: string, x: number, y: number, w: number, h: number): void => {
     ctx.fillStyle = colour
     ctx.fillRect(x, y, w, h)
@@ -783,16 +839,16 @@ function drawEchoBoard(
   const x = cell.x + TILE / 2 - BOARD_W / 2
   const y = cell.floor - BOARD_POST - BOARD_H
   for (const px of [x + 10, x + BOARD_W - 14]) {
-    rect(P.timber, px, y - 3, 4, BOARD_H + BOARD_POST + 3)
-    rect(P.timberLit, px, y - 3, 1, BOARD_H + BOARD_POST + 3)
+    rect(P.post, px, y - 3, 4, BOARD_H + BOARD_POST + 3)
+    rect(P.postLit, px, y - 3, 1, BOARD_H + BOARD_POST + 3)
   }
   // Four planks in a frame, limewashed so the pictures stand clear of the grain.
-  rect(P.timber, x, y, BOARD_W, BOARD_H)
-  rect(P.timberLit, x, y, BOARD_W, 1)
-  rect(P.fence, x + 3, y + 3, BOARD_W - 6, BOARD_H - 6)
-  for (let i = 1; i < 4; i++) rect(P.fenceShade, x + 3, y + 3 + i * 12, BOARD_W - 6, 1)
+  rect(P.post, x, y, BOARD_W, BOARD_H)
+  rect(P.postLit, x, y, BOARD_W, 1)
+  rect(P.face, x + 3, y + 3, BOARD_W - 6, BOARD_H - 6)
+  for (let i = 1; i < 4; i++) rect(P.seam, x + 3, y + 3 + i * 12, BOARD_W - 6, 1)
   for (const [nx, ny] of [[4, 4], [BOARD_W - 6, 4], [4, BOARD_H - 6], [BOARD_W - 6, BOARD_H - 6]] as const) {
-    rect(P.timber, x + nx, y + ny, 2, 2)
+    rect(P.post, x + nx, y + ny, 2, 2)
   }
   // Left: Pip at the top of a jump, and the key to press there.
   const floor = y + BOARD_H - 5
@@ -802,7 +858,7 @@ function drawEchoBoard(
   const ky = floor - 17 + (pressed ? 2 : 0)
   rect('#4A5878', kx, ky, keyW, floor - ky)
   rect('#FFFFFF', kx + 1, ky + 1, keyW - 2, 12)
-  rect(P.petalBlue, kx + 1, ky + 13, keyW - 2, floor - ky - 14)
+  rect(P.keySide, kx + 1, ky + 13, keyW - 2, floor - ky - 14)
   let gx = kx + Math.floor((keyW - textWidth(key)) / 2)
   for (const ch of key) {
     ctx.drawImage(art.glyph(ch), gx, ky + 4)
@@ -814,8 +870,8 @@ function drawEchoBoard(
   ctx.drawImage(art.ghost, right - Math.round(art.ghost.width / 2), floor - 6 - art.ghost.height)
   ctx.drawImage(art.leap, right - Math.round(art.leap.width / 2), y + 5)
   // From the key to the double.
-  rect(P.sail, x + 30, y + 24, 5, 2)
-  for (let i = 0; i < 3; i++) rect(P.sail, x + 35 + i, y + 22 + i, 1, 6 - i * 2)
+  rect(P.arrow, x + 30, y + 24, 5, 2)
+  for (let i = 0; i < 3; i++) rect(P.arrow, x + 35 + i, y + 22 + i, 1, 6 - i * 2)
 }
 
 /**
@@ -827,6 +883,7 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [SIGN, DRAW_SIGN],
   [HINT_STONE, DRAW_HINT_STONE],
   [CHECKPOINT, DRAW_CHECKPOINT],
+  [CHECKPOINT_AT_HEIGHT, DRAW_CHECKPOINT],
   [GOAL, DRAW_GOAL],
   [ECHO_SWITCH, DRAW_ECHO_SWITCH],
   [SECRET_SWITCH, DRAW_SECRET_SWITCH],
@@ -872,20 +929,193 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [NIMBUS, 'nimbus'],
 ])
 
-/** One step of a pinwheel head's turn, as a canvas. */
-function paintPinwheel(step: number): HTMLCanvasElement {
+/** One frame of a kit's moving piece, as a canvas. */
+function paintKitMask(mask: readonly string[], colour: (ch: string) => string): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
-  canvas.width = PINWHEEL_SIZE
-  canvas.height = PINWHEEL_SIZE
+  canvas.width = mask[0].length
+  canvas.height = mask.length
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('no 2d context')
-  pinwheelMask(step).forEach((row, y) => {
+  mask.forEach((row, y) => {
     ;[...row].forEach((ch, x) => {
       if (ch === CLEAR) return
-      ctx.fillStyle = pinwheelColour(ch)
+      ctx.fillStyle = colour(ch)
       ctx.fillRect(x, y, 1, 1)
     })
   })
+  return canvas
+}
+
+/** One step of a turning wheel, as a square canvas: `ink` names each pixel's colour, or none. */
+function paintWheel(size: number, ink: (x: number, y: number) => keyof typeof MEADOW_PAINT | null): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('no 2d context')
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const name = ink(x, y)
+      if (name === null) continue
+      ctx.fillStyle = MEADOW_PAINT[name]
+      ctx.fillRect(x, y, 1, 1)
+    }
+  }
+  return canvas
+}
+
+/** A gate as a kit draws it: every Echo door that touches another is one leaf in one frame. */
+export interface SluiceGate {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+  readonly doors: readonly Door[]
+}
+
+/** The doors of a level, joined into gates: side by side or one above the other, they lift as one. */
+export function sluiceGates(doors: readonly Door[]): readonly SluiceGate[] {
+  const left = [...doors]
+  const gates: SluiceGate[] = []
+  while (left.length > 0) {
+    const group = left.splice(0, 1)
+    for (let grew = true; grew; ) {
+      grew = false
+      for (let i = left.length - 1; i >= 0; i--) {
+        const d = left[i]
+        if (!group.some((g) => d.x <= g.x + g.w && d.x + d.w >= g.x && d.y <= g.y + g.h && d.y + d.h >= g.y)) continue
+        group.push(...left.splice(i, 1))
+        grew = true
+      }
+    }
+    const x = Math.min(...group.map((d) => d.x))
+    const y = Math.min(...group.map((d) => d.y))
+    const w = Math.max(...group.map((d) => d.x + d.w)) - x
+    const h = Math.max(...group.map((d) => d.y + d.h)) - y
+    gates.push({ x, y, w, h, doors: group })
+  }
+  return gates
+}
+
+/** How far a gate's leaf travels a frame: hauled up in a dozen, down in three. */
+const GATE_UP_PX = 5
+const GATE_DOWN_PX = 16
+/** How much of a raised leaf still shows under a stone lintel. */
+const GATE_TOE_PX = 6
+/** How far a leaf has crept back into the doorway by the end of its Echo's blink. Super Pip still fits. */
+export const GATE_CREEP_PX = 15
+/** How long the dust of a fallen gate rolls. */
+const GATE_DUST_F = 16
+
+/**
+ * How many px of its leaf hang in a gate's doorway. Shut, all of it. Held by an Echo it is up, and
+ * through the Echo's blink it creeps down, so the last second is seen at the gate as well as on the
+ * ghost. The doorway stays free until the door itself shuts.
+ */
+export function gateHangs(state: Pick<WorldState, 'switches' | 'player' | 'echoes'>, gate: SluiceGate, toe: number): number {
+  const door = gate.doors[0]
+  if (!gate.doors.some((d) => d.open)) return gate.h
+  const sw = switchOf(state.switches, door)
+  if (sw === null || overlaps(pressBox(state.player), sw)) return toe
+  let life = 0
+  for (const echo of state.echoes) if (overlaps(echo, sw)) life = Math.max(life, echo.life)
+  if (life === 0 || life >= ECHO_BLINK_F) return toe
+  return toe + Math.round((GATE_CREEP_PX - toe) * (1 - life / ECHO_BLINK_F))
+}
+
+/** The hanging gear's outer radius in px, a little past its tile so it reads across a hall. */
+const GEAR_R = 12
+const GEAR_TEETH = 8
+/** The steps of its turn from one tooth to the next. */
+const GEAR_STEPS = 6
+
+/** One step of the gear, in the palette's own steel and Echo blue, edged all round. */
+function paintGear(step: number, lit: boolean, palette: Palette): HTMLCanvasElement {
+  const side = GEAR_R * 2
+  const canvas = document.createElement('canvas')
+  canvas.width = side
+  canvas.height = side
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('no 2d context')
+  const inside = (x: number, y: number): boolean => {
+    const dx = x + 0.5 - GEAR_R
+    const dy = y + 0.5 - GEAR_R
+    const turn = (Math.atan2(dy, dx) / (Math.PI * 2)) * GEAR_TEETH + step / GEAR_STEPS + GEAR_TEETH
+    return Math.hypot(dx, dy) < (turn % 1 < 0.5 ? GEAR_R : GEAR_R - 3)
+  }
+  for (let y = 0; y < side; y++) {
+    for (let x = 0; x < side; x++) {
+      if (!inside(x, y)) continue
+      const dx = x + 0.5 - GEAR_R
+      const dy = y + 0.5 - GEAR_R
+      const r = Math.hypot(dx, dy)
+      const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)
+      ctx.fillStyle =
+        edge || (r > 5 && r < 6.2) ? palette.outline
+        : r >= 6.2 ? (dx + dy < 0 ? palette.steelPale : palette.steelMid)
+        : lit && r < 3 ? palette.white
+        : lit || dx + dy < -4 ? palette.echoRim
+        : palette.echo
+      ctx.fillRect(x, y, 1, 1)
+    }
+  }
+  return canvas
+}
+const GEARS = new WeakMap<Palette, readonly HTMLCanvasElement[]>()
+
+/** The gear at rest first, then the lit one's steps. */
+function gearsFor(palette: Palette): readonly HTMLCanvasElement[] {
+  let gears = GEARS.get(palette)
+  if (gears === undefined) {
+    gears = [paintGear(0, false, palette), ...Array.from({ length: GEAR_STEPS }, (_, i) => paintGear(i, true, palette))]
+    GEARS.set(palette, gears)
+  }
+  return gears
+}
+
+/** A kit level's Echo switch: a big blue gear on a chain. Pressed, it turns and its heart lights up. */
+const DRAW_KIT_GEAR: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  const sw = switchAt(state, cell.x, cell.floor - TILE)
+  if (sw === undefined) return
+  const gears = gearsFor(palette)
+  const img = switchPressed(sw, pressBox(state.player), state.echoes, state.enemies) ? gears[1 + (Math.floor(state.frames / 3) % GEAR_STEPS)] : gears[0]
+  ctx.drawImage(img, sw.x + sw.w / 2 - GEAR_R, sw.y + sw.h / 2 - GEAR_R)
+}
+
+/** What a kit's gate shows between frames: how much of its leaf hangs in the doorway, and when it last fell. */
+interface GateView {
+  readonly gate: SluiceGate
+  /** Open sky over the lintel: the leaf is seen standing up there while it is raised. */
+  readonly tall: boolean
+  hangs: number
+  fell: number
+}
+
+/**
+ * A kit level's whole static play layer and the colours of its grid. The one place a kit's name picks
+ * its tiles, and exported so the harbour's test can prove no meadow tile comes out of it.
+ */
+export function kitGrid(map: TileMap, kit: ArtKit, palette: Palette): { readonly grid: KitGrid; readonly colours: readonly string[] } {
+  return isHarbour(kit)
+    ? { grid: harbourGrid(map, kit), colours: harbourColours(palette) }
+    : isPrism(kit)
+      ? { grid: prismGrid(map, kit), colours: prismColours(palette) }
+      : { grid: meadowGrid(map, kit), colours: meadowColours(palette) }
+}
+
+/** The glow round something that shines, as wide as `r` and fading to nothing at its rim. */
+function paintLight(light: PrismLight): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = light.r * 2
+  canvas.height = light.r * 2
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('no 2d context')
+  const glow = ctx.createRadialGradient(light.r, light.r, 1, light.r, light.r, light.r)
+  glow.addColorStop(0, `${light.colour}FF`)
+  glow.addColorStop(0.35, `${light.colour}66`)
+  glow.addColorStop(1, `${light.colour}00`)
+  ctx.fillStyle = glow
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
   return canvas
 }
 
@@ -896,7 +1126,22 @@ export class WorldPainter {
   private readonly kit: ArtKit | undefined
   /** The kit's pinwheel heads, one canvas per step of a quarter turn. Baked on first use. */
   private pinwheels: readonly HTMLCanvasElement[] | null = null
+  /** The harbour's flying cargo flag, one canvas per step of its ripple. Baked on first use. */
+  private flags: readonly HTMLCanvasElement[] | null = null
+  /** The prism kit's rim light round an enemy, one per sprite frame and colour, and the glows behind it. */
+  private readonly rims = new Map<string, WeakMap<HTMLCanvasElement, HTMLCanvasElement>>()
+  private readonly enemyGlows = new Map<string, HTMLCanvasElement>()
+  /** The prism kit's lights, each with its painted glow. Baked on first use. */
+  private lights: readonly { readonly light: PrismLight; readonly glow: HTMLCanvasElement }[] | null = null
   private board: BoardArt | null = null
+  private wheels: readonly HTMLCanvasElement[] | null = null
+  private readonly chains: readonly (readonly (readonly [number, number])[])[]
+  /** What the kit's machinery shows: each gate's leaf, and how far the wheel has turned. */
+  private readonly gates = new WeakMap<readonly Door[], readonly GateView[]>()
+  private readonly falls = new Map<number, HTMLCanvasElement>()
+  private readonly cogs = new Map<number, readonly HTMLCanvasElement[]>()
+  private wheelTurn = 0
+  private machineFrame = 0
   private readonly atlas: Atlas
   private readonly ghosts = new Map<string, Baked>()
   private readonly flashGhosts = new Map<string, Baked>()
@@ -927,6 +1172,7 @@ export class WorldPainter {
   constructor(palette: Palette = INK, kit?: ArtKit) {
     this.palette = palette
     this.kit = kit
+    this.chains = (kit?.name === 'windmill-meadows' ? (kit.chains ?? []) : []).map(chainPath)
     const atlas = new Map<string, Baked>()
     for (const anim of CATALOGUE) atlas.set(anim.name, bake(anim.frames, anim.keys, palette))
     this.atlas = atlas
@@ -948,14 +1194,37 @@ export class WorldPainter {
     ctx.clearRect(0, 0, viewW, VIEW_H)
     ctx.save()
     ctx.translate(-camX, -camY)
-    // A kit level's mill stands behind the terrain, planks and all: where one swings past a stone
+    // A meadow level's mill stands behind the terrain, planks and all: where one swings past a stone
     // edge it goes behind it.
-    if (this.kit !== undefined) this.drawProps(ctx, viewW, camX, state, WINDMILL)
+    const meadow = this.kit?.name === 'windmill-meadows' ? this.kit : undefined
+    if (meadow !== undefined) this.drawProps(ctx, viewW, camX, state, WINDMILL)
+    const gates = meadow === undefined ? [] : this.stepMachinery(state)
+    if (meadow !== undefined) {
+      this.drawWheels(ctx, meadow, state, false)
+      for (const view of gates) if (view.tall) this.drawRaisedLeaf(ctx, view)
+    }
+    const kitFrames = juice.reducedMotion ? 0 : state.frames
+    // The prism's lamps shine on the cavern behind them, and then, more faintly, on the rock itself.
+    if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.5)
+    if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     this.drawLevel(ctx, state.map)
-    if (this.kit !== undefined) this.drawPinwheels(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
+    if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
+    if (this.kit !== undefined) this.drawMovers(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
+    if (meadow !== undefined) {
+      this.drawWater(ctx, meadow, juice.reducedMotion ? 0 : state.frames)
+      this.drawWheels(ctx, meadow, state, true)
+      this.drawCogs(ctx, meadow)
+      this.drawGates(ctx, meadow, state, gates)
+    }
     this.drawProps(ctx, viewW, camX, state)
     this.bossSprite = null
     if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
+    if (state.wells !== undefined) {
+      for (const well of state.wells) {
+        drawTreasure(ctx, well, this.palette, kitFrames)
+        drawWellGate(ctx, well, this.palette, kitFrames)
+      }
+    }
     this.drawBlocks(ctx, state)
     this.drawBossSprites(ctx, state)
     this.drawFixture(ctx, state)
@@ -963,11 +1232,18 @@ export class WorldPainter {
     for (const enemy of state.enemies) this.drawEnemy(ctx, enemy, state.tick)
     this.drawNimbus(ctx, state)
     if (!juice.dying()) for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
-    if (!juice.dying() && state.tether != null) this.drawTether(ctx, px, py, state.tether)
+    if (!juice.dying() && state.warp !== undefined) this.drawWarp(ctx, px, py, state, state.warp)
     this.drawEffects(ctx, camY, juice)
     if (!juice.dying()) this.drawRunGhosts(ctx, state)
-    if (!juice.dying()) this.drawPlayer(ctx, px, py, state)
+    if (!juice.dying() && state.warp?.travelling() !== true) this.drawPlayer(ctx, px, py, state)
+    if (state.wells !== undefined) {
+      for (const well of state.wells) {
+        drawWellLight(ctx, well, this.palette, kitFrames, true)
+        drawCoinFlight(ctx, well, this.palette)
+      }
+    }
     this.drawParticles(ctx, juice)
+    this.drawWarpHint(ctx, px, py, state, viewW, camX, camY)
     // Last, so the cue reads over Pip, the effects and the particles rather than behind them.
     this.drawRefusalCue(ctx, px, py, state, viewW, camX, camY)
     ctx.restore()
@@ -1093,7 +1369,7 @@ export class WorldPainter {
       const lctx = canvas.getContext('2d')
       if (!lctx) throw new Error('no 2d context')
       if (this.kit !== undefined) {
-        this.paintMeadow(lctx, map, this.kit)
+        this.paintKit(lctx, map, this.kit)
         this.levels.set(map, canvas)
         ctx.drawImage(canvas, 0, 0)
         return
@@ -1126,9 +1402,14 @@ export class WorldPainter {
   }
 
   /** Bake a kit level's ground and decoration: one colour lookup per pixel, once per map. */
-  private paintMeadow(ctx: CanvasRenderingContext2D, map: TileMap, kit: ArtKit): void {
-    const grid = meadowGrid(map, kit)
-    const rgb = meadowColours(this.palette).map((hex) => parseInt(hex.slice(1), 16))
+  private paintKit(ctx: CanvasRenderingContext2D, map: TileMap, kit: ArtKit): void {
+    const { grid, colours } = kitGrid(map, kit, this.palette)
+    this.putGrid(ctx, grid, colours)
+  }
+
+  /** One grid of a kit's palette indices, as pixels. */
+  private putGrid(ctx: CanvasRenderingContext2D, grid: KitGrid, colours: readonly string[]): void {
+    const rgb = colours.map((hex) => parseInt(hex.slice(1), 16))
     const image = ctx.createImageData(grid.w, grid.h)
     for (let i = 0; i < grid.data.length; i++) {
       if (grid.data[i] === 0) continue
@@ -1141,18 +1422,323 @@ export class WorldPainter {
     ctx.putImageData(image, 0, 0)
   }
 
-  /** The kit's pinwheels, turning on their sticks. Each keeps its own pace, so a row never marches in step. */
-  private drawPinwheels(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: ArtKit, frames: number): void {
-    if (kit.decor === undefined) return
+  /**
+   * The kit's own moving pieces: pinwheels turning on their sticks, cargo flags flying from their poles.
+   * Each keeps its own pace, so a row never marches in step.
+   */
+  private drawMovers(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: ArtKit, frames: number): void {
+    if (kit.name === 'brasswater-harbour') {
+      for (const d of kit.decor ?? []) {
+        if (d.kind !== 'flagpole') continue
+        const x = Math.round(d.col * TILE) + 2
+        if (x + FLAG_W < camX || x > camX + viewW) continue
+        this.flags ??= Array.from({ length: FLAG_FRAMES }, (_, i) => paintKitMask(flagMask(i), flagColour))
+        const pace = 6 + (Math.floor(d.col) % 3)
+        ctx.drawImage(this.flags[Math.floor(frames / pace) % this.flags.length], x, d.floorRow * TILE - d.height)
+      }
+      return
+    }
+    if (isPrism(kit)) return
     const half = (PINWHEEL_SIZE - 1) / 2
-    for (const d of kit.decor) {
+    for (const d of kit.decor ?? []) {
       if (d.kind !== 'pinwheel') continue
       const hub = pinwheelHub(d)
       if (hub.x + half < camX || hub.x - half > camX + viewW) continue
-      this.pinwheels ??= Array.from({ length: PINWHEEL_FRAMES * 4 }, (_, i) => paintPinwheel(i))
+      this.pinwheels ??= Array.from({ length: PINWHEEL_FRAMES * 4 }, (_, i) => paintKitMask(pinwheelMask(i), pinwheelColour))
       const pace = 5 + (Math.floor(d.col) % 3)
       ctx.drawImage(this.pinwheels[Math.floor(frames / pace) % this.pinwheels.length], hub.x - half, hub.y - half)
     }
+  }
+
+  /** Move the kit's machinery to this frame: the gates' leaves, and the wheel, which a held gate speeds up. */
+  private stepMachinery(state: WorldState): readonly GateView[] {
+    const passed = Math.min(Math.max(state.frames - this.machineFrame, 0), 8)
+    this.machineFrame = state.frames
+    const doors = state.switches.doors
+    if (!state.juice.reducedMotion) this.wheelTurn += passed * (doors.some((d) => d.open) ? 0.42 : 0.12)
+    let views = this.gates.get(doors)
+    if (views === undefined) {
+      views = sluiceGates(doors).map((gate) => {
+        const tall = !isSolid(tileAt(state.map, Math.floor(gate.x / TILE), Math.floor(gate.y / TILE) - 2))
+        return { gate, tall, hangs: gate.h, fell: -GATE_DUST_F }
+      })
+      this.gates.set(doors, views)
+    }
+    for (const view of views) {
+      const want = gateHangs(state, view.gate, view.tall ? 0 : GATE_TOE_PX)
+      if (want === view.gate.h && view.hangs < want && view.hangs + passed * GATE_DOWN_PX >= want) view.fell = state.frames
+      view.hangs = view.hangs < want ? Math.min(want, view.hangs + passed * GATE_DOWN_PX) : Math.max(want, view.hangs - passed * GATE_UP_PX)
+    }
+    return views
+  }
+
+  /** The kit's water wheels: those out of doors behind the terrain, those indoors before their back wall. */
+  private drawWheels(ctx: CanvasRenderingContext2D, kit: MeadowKit, state: WorldState, indoors: boolean): void {
+    if (kit.wheels === undefined) return
+    this.wheels ??= Array.from({ length: WHEEL_FRAMES }, (_, i) => paintWheel(WHEEL_SIZE, (x, y) => waterWheelInk(i, x, y)))
+    for (const wheel of kit.wheels) {
+      if ((wheel.indoors === true) !== indoors) continue
+      ctx.save()
+      if (indoors) this.clipToAir(ctx, state.map, wheel)
+      this.drawWheel(ctx, wheel, this.wheels)
+      ctx.restore()
+    }
+  }
+
+  /** Keep a wheel out of the ground it stands in front of: only the open cells around it are painted. */
+  private clipToAir(ctx: CanvasRenderingContext2D, map: TileMap, wheel: WaterWheel): void {
+    const reach = Math.ceil(WHEEL_R / TILE) + 1
+    ctx.beginPath()
+    for (let row = Math.floor(wheel.row) - reach; row <= wheel.row + reach; row++) {
+      for (let col = Math.floor(wheel.col) - reach; col <= wheel.col + reach; col++) {
+        if (!isSolid(tileAt(map, col, row))) ctx.rect(col * TILE, row * TILE, TILE, TILE)
+      }
+    }
+    ctx.clip()
+  }
+
+  private drawWheel(ctx: CanvasRenderingContext2D, wheel: WaterWheel, frames: readonly HTMLCanvasElement[]): void {
+    const step = Math.floor(this.wheelTurn)
+    const hx = Math.round(wheel.col * TILE)
+    const hy = Math.round(wheel.row * TILE)
+    ctx.drawImage(frames[step % WHEEL_FRAMES], hx - WHEEL_R, hy - WHEEL_R)
+    // The water: off the flume's lip, down the wheel's far side in the buckets, and off as spray.
+    for (let i = 0; i < 64; i++) {
+      const a = -Math.PI / 2 - (i / 64) * Math.PI * 0.86
+      const r = WHEEL_R - 2 + ((i * 7) % 4)
+      ctx.fillStyle = (i + step) % 5 < 2 ? MEADOW_PAINT.waterLit : MEADOW_PAINT.water
+      ctx.fillRect(Math.round(hx + Math.cos(a) * r), Math.round(hy + Math.sin(a) * r), 2, 3)
+    }
+  }
+
+  /** The kit's falls, scrolling down, and the glints that run along its flumes. */
+  private drawWater(ctx: CanvasRenderingContext2D, kit: MeadowKit, frames: number): void {
+    for (const d of kit.water ?? []) {
+      const x = Math.round(d.col * TILE)
+      const w = Math.round(d.tiles * TILE)
+      if (d.kind === 'flume') {
+        const y = Math.round(d.row * TILE)
+        const run = d.runs === 'right' ? frames : -frames
+        ctx.fillStyle = MEADOW_PAINT.petalWhite
+        for (let i = 0; i * 22 < w; i++) {
+          const at = (((i * 22 + run) % w) + w) % w
+          ctx.fillRect(x + at, y, Math.min(8 + (i % 3) * 3, w - at), 1)
+        }
+        continue
+      }
+      let art = this.falls.get(w)
+      if (art === undefined) {
+        const grid = waterfallGrid(w)
+        art = document.createElement('canvas')
+        art.width = grid.w
+        art.height = grid.h
+        const actx = art.getContext('2d')
+        if (!actx) throw new Error('no 2d context')
+        this.putGrid(actx, grid, meadowColours(this.palette))
+        this.falls.set(w, art)
+      }
+      const bottom = Math.round(d.toRow * TILE)
+      // The strip slides down through the fall's own height: its first slice is the period's tail.
+      let from = (FALL_PERIOD - ((frames * 2) % FALL_PERIOD)) % FALL_PERIOD
+      for (let y = Math.round(d.fromRow * TILE); y < bottom; from = 0) {
+        const h = Math.min(FALL_PERIOD - from, bottom - y)
+        ctx.drawImage(art, 0, from, w, h, x, y, w, h)
+        y += h
+      }
+      // Spray where it lands.
+      ctx.fillStyle = MEADOW_PAINT.waterLit
+      for (let i = 0; i < 7; i++) ctx.fillRect(x - 3 + ((i * 11 + Math.floor(frames / 5) * 5) % (w + 6)), bottom - 2 - ((i * 5 + Math.floor(frames / 4)) % 5), 2, 2)
+    }
+  }
+
+  /** The mill's cogs, turning with its wheel. Drawn over the houses' back walls, so they stand in open air. */
+  private drawCogs(ctx: CanvasRenderingContext2D, kit: MeadowKit): void {
+    if (kit.cogs === undefined) return
+    for (const cog of kit.cogs) {
+      let frames = this.cogs.get(cog.reach)
+      if (frames === undefined) {
+        frames = Array.from({ length: COG_FRAMES }, (_, i) => paintWheel(cog.reach * 2 + 1, (x, y) => cogInk(cog.reach, i, x, y)))
+        this.cogs.set(cog.reach, frames)
+      }
+      const step = Math.floor(this.wheelTurn) % COG_FRAMES
+      const img = frames[cog.turns === 'left' ? step : (COG_FRAMES - step) % COG_FRAMES]
+      ctx.drawImage(img, Math.round(cog.col * TILE) - cog.reach, Math.round(cog.row * TILE) - cog.reach)
+    }
+  }
+
+  /** A tall gate's leaf over its lintel, standing in its frame: from anywhere in view, the way is open. */
+  private drawRaisedLeaf(ctx: CanvasRenderingContext2D, view: GateView): void {
+    const { gate, hangs } = view
+    if (hangs >= gate.h) return
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(gate.x, gate.y - gate.h - TILE, gate.w, gate.h + TILE)
+    ctx.clip()
+    this.drawLeaf(ctx, gate, gate.h - hangs + Math.min(TILE, gate.h - hangs))
+    ctx.restore()
+  }
+
+  /**
+   * A kit level's Echo doors: sluice gates of dark-edged oak, on exactly the boxes the collision has.
+   * Shut, the leaf fills its opening and lands in a roll of dust. Held, it runs up, and a big gate's way
+   * through lights up: lamps at its posts and morning on its floor, out towards whoever is coming.
+   */
+  private drawGates(ctx: CanvasRenderingContext2D, kit: MeadowKit, state: WorldState, views: readonly GateView[]): void {
+    for (const view of views) {
+      const { gate, hangs } = view
+      const open = gate.doors.some((d) => d.open)
+      if (view.tall) this.drawWayThrough(ctx, gate, open, state)
+      if (hangs > 0) {
+        ctx.save()
+        ctx.beginPath()
+        ctx.rect(gate.x, gate.y, gate.w, gate.h)
+        ctx.clip()
+        this.drawLeaf(ctx, gate, gate.h - hangs)
+        ctx.restore()
+      }
+      const age = state.frames - view.fell
+      if (age < 0 || age >= GATE_DUST_F || state.juice.reducedMotion) continue
+      ctx.fillStyle = MEADOW_PAINT.chalk
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 5; i++) {
+          const size = 4 - Math.floor(age / 5)
+          const out = age * (0.5 + i * 0.22)
+          const x = side < 0 ? gate.x - out - size : gate.x + gate.w + out
+          ctx.fillRect(Math.round(x), Math.round(gate.y + gate.h - size - i * age * 0.14), size, size)
+        }
+      }
+    }
+    kit.chains?.forEach((chain, c) => this.drawChain(ctx, chain, this.chains[c], state))
+  }
+
+  /** A big gate's opening: two lamps, dark while it is shut, and the light that falls through it when it is not. */
+  private drawWayThrough(ctx: CanvasRenderingContext2D, gate: SluiceGate, open: boolean, state: WorldState): void {
+    const floor = gate.y + gate.h
+    if (open) {
+      const reach = 5 * TILE
+      const beyond = 2 * TILE
+      const from = gate.x - beyond
+      const light = ctx.createLinearGradient(from, 0, gate.x + gate.w + reach, 0)
+      light.addColorStop(0, 'rgba(255,250,214,0)')
+      light.addColorStop(beyond / (beyond + gate.w + reach), 'rgba(255,250,214,0.92)')
+      light.addColorStop((beyond + gate.w) / (beyond + gate.w + reach), 'rgba(255,240,176,0.8)')
+      light.addColorStop(1, 'rgba(255,240,176,0)')
+      ctx.fillStyle = light
+      ctx.fillRect(from, gate.y, beyond + gate.w, gate.h)
+      ctx.beginPath()
+      ctx.moveTo(gate.x + gate.w, gate.y)
+      ctx.lineTo(gate.x + gate.w + reach, floor)
+      ctx.lineTo(gate.x + gate.w, floor)
+      ctx.fill()
+      // It lies on the paving too, and ripples the way he should run.
+      ctx.fillRect(from, floor + 1, beyond + gate.w + reach, 3)
+      const run = state.juice.reducedMotion ? 0 : Math.floor(state.frames / 2)
+      // The red of the finger post at the start: it means the same here.
+      ctx.fillStyle = MEADOW_PAINT.poppy
+      for (let i = 0; i < 4; i++) {
+        const x = gate.x + gate.w + 48 - ((i * 24 + run) % 96)
+        if (x < gate.x + 4) continue
+        for (let k = 0; k < 8; k++) {
+          ctx.fillRect(x + k, floor - 18 - k, 5, 1)
+          ctx.fillRect(x + k, floor - 18 + k, 5, 1)
+        }
+      }
+    }
+    for (const x of [gate.x - 9, gate.x + gate.w + 3]) {
+      ctx.fillStyle = MEADOW_PAINT.timber
+      ctx.fillRect(x + 2, gate.y, 2, 5)
+      ctx.fillRect(x, gate.y + 5, 6, 1)
+      ctx.fillRect(x, gate.y + 14, 6, 1)
+      ctx.fillStyle = open ? MEADOW_PAINT.butter : MEADOW_PAINT.chalkDeep
+      ctx.fillRect(x, gate.y + 6, 6, 8)
+      if (open) {
+        ctx.fillStyle = MEADOW_PAINT.petalWhite
+        ctx.fillRect(x + 1, gate.y + 7, 4, 5)
+      }
+    }
+  }
+
+  /**
+   * The chain from a gear to its gate, over whatever wall it crosses: steel links with the Echo's blue
+   * in them, and a brass pulley where it turns. While its gate is held, lit links run along it.
+   */
+  private drawChain(ctx: CanvasRenderingContext2D, chain: ChainRun, path: readonly (readonly [number, number])[], state: WorldState): void {
+    const open = state.switches.doors.some((d) => d.open && d.x === chain.door.col * TILE && d.y + d.h === (chain.door.row + 1) * TILE)
+    const run = state.juice.reducedMotion ? 0 : state.frames
+    ctx.fillStyle = this.palette.steelDeep
+    for (const [x, y] of path) ctx.fillRect(x - 2, y - 2, 4, 4)
+    path.forEach(([x, y], i) => {
+      const at = (((i - (open ? run : 0)) % 12) + 12) % 12
+      if (at % 6 === 5) return
+      ctx.fillStyle = open ? (at < 6 ? '#FFFFFF' : this.palette.echoRim) : MEADOW_PAINT.petalBlue
+      ctx.fillRect(x - 1, y - 1, 2, 2)
+    })
+    for (const [c, r] of chain.points.slice(1, -1)) {
+      const x = Math.round(c * TILE)
+      const y = Math.round(r * TILE)
+      ctx.fillStyle = this.palette.outline
+      ctx.fillRect(x - 5, y - 3, 10, 6)
+      ctx.fillRect(x - 3, y - 5, 6, 10)
+      ctx.fillStyle = this.palette.brass
+      ctx.fillRect(x - 4, y - 2, 8, 4)
+      ctx.fillRect(x - 2, y - 4, 4, 8)
+      ctx.fillStyle = this.palette.brassLight
+      ctx.fillRect(x - 2, y - 3, 2, 2)
+    }
+  }
+
+  private drawLeaf(ctx: CanvasRenderingContext2D, gate: SluiceGate, lift: number): void {
+    const { x, w, h } = gate
+    const P = MEADOW_TERRAIN
+    const rect = (colour: string, rx: number, ry: number, rw: number, rh: number): void => {
+      ctx.fillStyle = colour
+      ctx.fillRect(rx, ry, rw, rh)
+    }
+    const y = gate.y - lift
+    rect(this.palette.outline, x, y, w, h)
+    // Upright boards.
+    const boards = Math.max(2, Math.round(w / 8))
+    const bw = (w - 2) / boards
+    for (let b = 0; b < boards; b++) {
+      const bx = Math.round(x + 1 + b * bw)
+      rect(b % 2 ? P.stone : P.stoneLit, bx, y + 1, Math.round(bw) - 1, h - 2)
+      rect(P.stoneShade, bx + Math.round(bw) - 2, y + 1, 1, h - 2)
+    }
+    // Iron straps, studded, and a heavy toe.
+    const straps = Math.max(2, Math.round(h / 24))
+    for (let s = 0; s < straps; s++) {
+      const sy = Math.round(y + 5 + (s * (h - 18)) / (straps - 1))
+      rect(this.palette.outline, x, sy, w, 6)
+      rect(MEADOW_PAINT.slate, x + 1, sy + 1, w - 2, 3)
+      rect(MEADOW_PAINT.petalBlue, x + 1, sy + 1, w - 2, 1)
+      for (let b = 0; b < boards; b++) rect('#FFFFFF', Math.round(x + b * bw + bw / 2), sy + 2, 1, 1)
+    }
+    rect(this.palette.outline, x, y + h - 6, w, 6)
+    rect(this.palette.brass, x + 1, y + h - 5, w - 2, 3)
+    rect(this.palette.brassLight, x + 1, y + h - 5, w - 2, 1)
+    // The switch's own gear on a wide leaf: the two belong together.
+    if (w > TILE) ctx.drawImage(gearsFor(this.palette)[0], Math.round(x + w / 2 - GEAR_R), Math.round(y + h / 2 - GEAR_R))
+  }
+
+  /** The prism's glowcaps, crystals and lamps, each breathing slowly at its own pace. */
+  private drawLights(
+    ctx: CanvasRenderingContext2D,
+    viewW: number,
+    camX: number,
+    kit: PrismKit,
+    frames: number,
+    alpha: number,
+    blend: GlobalCompositeOperation = 'source-over',
+  ): void {
+    this.lights ??= prismLights(kit).map((light) => ({ light, glow: paintLight(light) }))
+    ctx.globalCompositeOperation = blend
+    for (const { light, glow } of this.lights) {
+      if (light.x + light.r < camX || light.x - light.r > camX + viewW) continue
+      ctx.globalAlpha = alpha * (0.88 + 0.12 * Math.sin(frames / 48 + light.x))
+      ctx.drawImage(glow, light.x - light.r, light.y - light.r)
+    }
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-over'
   }
 
   /**
@@ -1171,15 +1757,18 @@ export class WorldPainter {
     const first = Math.max(0, Math.floor(camX / TILE) - 6)
     const last = Math.min(map.cols - 1, Math.ceil((camX + viewW) / TILE) + 6)
     const wave = Math.floor(state.tick / 10)
+    // Only the meadow paints its mills on the horizon; every other level keeps the clockwork wheel.
+    const meadow = this.kit?.name === 'windmill-meadows'
     for (let row = 0; row < map.rows; row++) {
       for (let col = first; col <= last; col++) {
         const ch = tileAt(map, col, row)
-        if (only !== undefined ? ch !== only : this.kit !== undefined && ch === WINDMILL) continue
+        if (only !== undefined ? ch !== only : meadow && ch === WINDMILL) continue
         if (this.kit !== undefined && ch === SIGN) {
-          this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state)
+          this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state, this.kit)
           continue
         }
-        const paint = this.kit !== undefined && ch === WINDMILL ? DRAW_KIT_WINDMILL : PROP_TILES.get(ch)
+        if (meadow && (ch === DOOR || ch === LATCHED_DOOR)) continue
+        const paint = meadow && ch === WINDMILL ? DRAW_KIT_WINDMILL : meadow && ch === ECHO_SWITCH ? DRAW_KIT_GEAR : PROP_TILES.get(ch)
         if (paint === undefined) continue
         paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state, this.palette)
       }
@@ -1190,7 +1779,7 @@ export class WorldPainter {
    * A kit level's sign is a painted board: the Echo lesson as a picture, with the key's own name. The
    * key goes down once a second, which is what says "press" without a word.
    */
-  private drawBoard(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState): void {
+  private drawBoard(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, kit: ArtKit): void {
     this.board ??= {
       leap: this.frame('pip-small-jump', 0, 1),
       ghost: this.ghost('jump', 0, 1, false, false),
@@ -1198,7 +1787,7 @@ export class WorldPainter {
       glyph: (ch) => this.glyph(ch, 'outline'),
     }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
-    drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed)
+    drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
   }
 
   /** ? blocks: a shimmer every couple of seconds while full, flat bronze once used, a bump when hit. */
@@ -1276,6 +1865,8 @@ export class WorldPainter {
   private drawEnemy(ctx: CanvasRenderingContext2D, enemy: Enemy, tick: number): void {
     const facing: -1 | 1 = enemy.vx > 0 ? -1 : 1
     let img: HTMLCanvasElement
+    const lit = isPrism(this.kit) ? prismEnemyGlow(enemy, tick, this.palette) : undefined
+    if (lit !== undefined) this.drawEnemyGlow(ctx, lit)
     if (enemy.kind === 'mirror-slime') {
       // The pose is the slime's own phase: wobbling at rest, pulsing bright while it announces, the
       // spinning arc while it leaps, and the flat puddle while squashed. The announce and the leap
@@ -1319,7 +1910,34 @@ export class WorldPainter {
       img = this.frame('turtle-shell', 0, 1)
     }
     const o = spriteOrigin(enemy, img.width, img.height)
+    if (lit !== undefined) ctx.drawImage(this.rim(img, lit.rim), o.x - 1, o.y - 1)
     ctx.drawImage(img, o.x, o.y)
+  }
+
+  /** The light an enemy of a kit set in the dark gives off, behind everything else it is drawn with. */
+  private drawEnemyGlow(ctx: CanvasRenderingContext2D, light: PrismLight): void {
+    const key = `${light.colour}${light.r}`
+    let glow = this.enemyGlows.get(key)
+    if (glow === undefined) {
+      glow = paintLight(light)
+      this.enemyGlows.set(key, glow)
+    }
+    ctx.drawImage(glow, light.x - light.r, light.y - light.r)
+  }
+
+  /** A sprite frame's rim light, painted once. */
+  private rim(img: HTMLCanvasElement, colour: string): HTMLCanvasElement {
+    let cache = this.rims.get(colour)
+    if (cache === undefined) {
+      cache = new WeakMap()
+      this.rims.set(colour, cache)
+    }
+    let rim = cache.get(img)
+    if (rim === undefined) {
+      rim = paintRim(img, colour)
+      cache.set(img, rim)
+    }
+    return rim
   }
 
   private ghost(
@@ -1392,28 +2010,137 @@ export class WorldPainter {
     ctx.globalAlpha = 1
   }
 
+  /** What of a glow well stands behind the rock: the gold in its hole, and the flood. */
+  private drawWellsBehind(ctx: CanvasRenderingContext2D, wells: readonly GlowWell[], frames: number): void {
+    for (const well of wells) {
+      const { gate, coin, spec } = well
+      // Down there it is darker than the cavern behind, and darker the deeper it goes.
+      const top = gate.y + gate.h + 3 * TILE
+      const floor = spec.light === undefined ? coin.y + TILE : spec.light.floorRow * TILE
+      ctx.fillStyle = PRISM_TERRAIN.crack
+      for (let y = top; y < floor; y += 4) {
+        ctx.globalAlpha = Math.min(0.88, (y - top) / 90)
+        ctx.fillRect(gate.x - 13 * TILE, y, 13 * TILE, 4)
+      }
+      ctx.globalAlpha = 1
+      // The hole is the four tiles before the gate, under the path's floor.
+      drawWellGold(ctx, well, gate.x - 4 * TILE, 4 * TILE, gate.y + gate.h, floor, frames)
+      drawWellLight(ctx, well, this.palette, frames, false)
+    }
+  }
+
+  /** The ghost a warp has just used up, drawn on until Pip is seen to reach it. Refilled, never replaced. */
+  private readonly spentEcho = { x: 0, y: 0, w: ECHO_W, h: ECHO_H, life: 0 }
+  private readonly ropeLook = { tension: 0, life: 0, clock: 0 }
+
+  /** World 3's rope, and Pip's trip back along it with the platform that waits for him. */
+  private drawWarp(ctx: CanvasRenderingContext2D, px: number, py: number, state: WorldState, warp: WarpFx): void {
+    const { rope, trip } = warp
+    const still = state.juice.reducedMotion
+    const half = state.player.h / 2
+    const look = this.ropeLook
+    look.clock = still ? 0 : state.frames
+    if (rope.on) {
+      look.tension = warp.tension
+      look.life = rope.life
+      drawRope(ctx, this.palette, px + PLAYER_W / 2, py + half, rope.x, rope.y, look)
+    }
+    if (trip.age < 0) return
+    const spent = this.spentEcho
+    spent.x = trip.toX - ECHO_W / 2
+    spent.y = trip.toY
+    spent.life = trip.life
+    if (!warp.travelling()) {
+      this.drawShatter(ctx, trip.toX, trip.toY, trip.age - TRIP_F)
+      return
+    }
+    this.drawEcho(ctx, spent, state)
+    const age = trip.age + state.alpha
+    const share = tripShare(age)
+    // The rope left to run, stretched white.
+    look.tension = 1
+    look.life = trip.life
+    const x = trip.fromX + (px - trip.fromX) * share
+    const y = trip.fromY + (py - trip.fromY) * share
+    drawRope(ctx, this.palette, x + PLAYER_W / 2, y + half, trip.toX, trip.toY, look)
+    // Six after-images behind him, closer and brighter towards the front.
+    for (let i = 6; i >= 0; i--) {
+      const s = tripShare(age - i * 0.75)
+      const img = this.ghost(trip.pose, 0, trip.facing, trip.superForm, i === 0)
+      const gx = trip.fromX + (px - trip.fromX) * s
+      const gy = trip.fromY + (py - trip.fromY) * s
+      ctx.globalAlpha = i === 0 ? 1 : 0.62 - i * 0.08
+      ctx.drawImage(img, Math.round(gx + PLAYER_W / 2 - img.width / 2), Math.round(gy + state.player.h - img.height + 1))
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** The platform breaking up under Pip's feet: a flash, then two halves and splinters falling away. */
+  private drawShatter(ctx: CanvasRenderingContext2D, x: number, y: number, age: number): void {
+    if (age >= SHATTER_F) return
+    const t = age / SHATTER_F
+    ctx.globalAlpha = 1 - t
+    // A ring of light bursts from the spot.
+    ctx.fillStyle = age < 4 ? this.palette.white : this.palette.echo
+    const r = 8 + 26 * Math.sqrt(t)
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12
+      ctx.fillRect(Math.round(x + Math.cos(a) * r) - 1, Math.round(y - 6 + Math.sin(a) * r * 0.8) - 1, 3, 3)
+    }
+    for (let i = 0; i < 8; i++) {
+      const out = (i - 3.5) * (4 + 5 * t)
+      ctx.fillRect(Math.round(x + out) - 2, Math.round(y + t * t * (18 + (i % 3) * 8)), 4, 3 - Math.floor(t * 2))
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** The warp hint's box and text as last drawn, in world coordinates. Null when none is up. */
+  warpHint(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.hintBox
+  }
+  private readonly hintShown = { text: '', x: 0, y: 0, w: 0, h: 0 }
+  private hintBox: { text: string; x: number; y: number; w: number; h: number } | null = null
+  private hintKey = ''
+
+  /** "HOLD C: BACK TO YOUR GHOST", over Pip's head from the first rope to the first trip back. */
+  private drawWarpHint(
+    ctx: CanvasRenderingContext2D, px: number, py: number, state: WorldState, viewW: number, camX: number, camY: number,
+  ): void {
+    const up = state.warp?.hintF ?? 0
+    if (up <= 0 || state.juice.dying() || state.juice.refusedCue > 0) {
+      this.hintBox = null
+      return
+    }
+    const box = this.hintShown
+    const key = state.echoKey ?? DEFAULT_ECHO_KEY
+    if (key !== this.hintKey) {
+      this.hintKey = key
+      box.text = warpHintText(key)
+      box.w = textWidth(box.text) + 10
+      box.h = GLYPH_H + 8
+    }
+    box.x = Math.max(Math.round(camX + 2), Math.min(Math.round(px + PLAYER_W / 2 - box.w / 2), Math.round(camX + viewW - box.w - 2)))
+    box.y = Math.max(Math.round(camY + 2), Math.round(py - box.h - 14))
+    ctx.globalAlpha = Math.min(1, up / 6)
+    ctx.fillStyle = this.palette.echo
+    ctx.fillRect(box.x, box.y, box.w, box.h)
+    ctx.fillStyle = this.palette.panel
+    ctx.fillRect(box.x + 1, box.y + 1, box.w - 2, box.h - 2)
+    // The bar fills with the hold, so the box answers the key as the rope does.
+    const tension = state.warp?.tension ?? 0
+    ctx.fillStyle = this.palette.echoDeep
+    ctx.fillRect(box.x + 1, box.y + 1, Math.round((box.w - 2) * tension), box.h - 2)
+    this.text(ctx, box.text, box.x + 5, box.y + 4, 'echoRim')
+    ctx.globalAlpha = 1
+    this.hintBox = box
+  }
+
   /**
    * An Echo: Pip's ghost in the pose he placed it in, the platform he can stand on, and the timer
    * ring above showing the life left. It flashes white as it appears and blinks in its last second.
    */
-  /**
-   * World 3's tether: a hairline from Pip's chest to the Echo a warp would return him to. Dashed, so
-   * it reads as a promise rather than a rope, and drawn only on the rule's own availability predicate
-   * — the line never offers a warp the rule would refuse.
-   */
-  private drawTether(ctx: CanvasRenderingContext2D, px: number, py: number, at: { x: number; y: number }): void {
-    ctx.save()
-    ctx.strokeStyle = this.palette.brassLight
-    ctx.lineWidth = 1
-    ctx.setLineDash([3, 3])
-    ctx.beginPath()
-    ctx.moveTo(Math.round(px), Math.round(py - 8))
-    ctx.lineTo(Math.round(at.x), Math.round(at.y))
-    ctx.stroke()
-    ctx.restore()
-  }
-
-  private drawEcho(ctx: CanvasRenderingContext2D, echo: Echo, state: WorldState): void {    // Blink at 8 f intervals during the last ECHO_BLINK_F frames (spec § 9).
+  private drawEcho(ctx: CanvasRenderingContext2D, echo: Echo, state: WorldState): void {
+    // Blink at 8 f intervals during the last ECHO_BLINK_F frames (spec § 9).
     const blinking = echo.life <= ECHO_BLINK_F
     const hidden = blinking && Math.floor(echo.life / 4) % 2 === 0
     // Blend between the last two fixed steps, exactly as the player's own draw does. Drawn from the

@@ -20,6 +20,7 @@ import { echoHoldsSwitch } from '../game/switches.ts'
 import {
   CHASER_BOT,
   CHECKPOINT,
+  CHECKPOINT_AT_HEIGHT,
   CONVEYOR_LEFT,
   CONVEYOR_RIGHT,
   DOOR,
@@ -54,7 +55,7 @@ import {
 } from '../physics/tilemap.ts'
 import type { LevelSpec } from './level-spec.ts'
 import { difficultyViolations } from './level-spec.ts'
-import { solve, type ReachResult, type ReachTarget } from './reachability.ts'
+import { replay, solve, stripEnemiesAndItems, type ReachResult, type ReachTarget } from './reachability.ts'
 
 export type CheckStatus = 'pass' | 'fail' | 'unverified'
 
@@ -90,6 +91,7 @@ export const KNOWN_TILES: ReadonlySet<string> = new Set<string>([
   CHASER_BOT,
   QUESTION,
   CHECKPOINT,
+  CHECKPOINT_AT_HEIGHT,
   SIGN,
   HINT_STONE,
   NIMBUS,
@@ -241,13 +243,31 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
   const completions: { readonly label: string; readonly kind: 'goal' | 'beat'; readonly inputs: readonly SimInput[] }[] = []
   const withEcho = solve({ rows: spec.rows, target: goal, echo: true, strip: true, caps, rules: spec.rules })
   if (withEcho.inputs !== null) completions.push({ label: 'goal', kind: 'goal', inputs: withEcho.inputs })
+  const noEcho = solve({ rows: spec.rows, target: goal, echo: false, strip: true, caps, rules: spec.rules })
+  // A completion that never presses the Echo key is also one where the key was allowed, so it settles
+  // this question when the larger search with the Echo ran into its cap.
+  const settledByNoEcho = withEcho.verdict === 'inconclusive' && noEcho.verdict === 'reachable'
+  // So is the level's own route, once it has been replayed to the flag here.
+  const route =
+    withEcho.verdict === 'inconclusive' && !settledByNoEcho && spec.route !== undefined
+      ? replay(parseLevel(stripEnemiesAndItems(spec.rows)), spec.route(), goal)
+      : null
+  const settledByRoute = route?.won === true
   lines.push({
     check: 'reachable (goal, Echo)',
-    status: withEcho.verdict === 'reachable' ? 'pass' : withEcho.verdict === 'unreachable' ? 'fail' : 'unverified',
-    detail: verdictOf(withEcho),
+    status:
+      withEcho.verdict === 'reachable' || settledByNoEcho || settledByRoute
+        ? 'pass'
+        : withEcho.verdict === 'unreachable'
+          ? 'fail'
+          : 'unverified',
+    detail: settledByNoEcho
+      ? `the search with the Echo hit its cap, but the no-Echo completion below reaches the goal in ${noEcho.frames} f`
+      : settledByRoute
+        ? `the search hit its cap; the level's own scripted route, replayed, reaches the goal in ${route.frames} f`
+        : verdictOf(withEcho),
   })
 
-  const noEcho = solve({ rows: spec.rows, target: goal, echo: false, strip: true, caps, rules: spec.rules })
   const goalExpectation = spec.goalNeedsEcho ? 'unreachable' : 'reachable'
   const goalMatches = noEcho.verdict === goalExpectation
   lines.push({

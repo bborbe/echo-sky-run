@@ -8,7 +8,6 @@ import {
   STEAM_TURTLE_H,
 } from '../game/enemies.ts'
 import { TILE } from './constants.ts'
-import * as tilemap from './tilemap.ts'
 import {
   findChaserBotSpawns,
   findDoorSpawns,
@@ -22,6 +21,7 @@ import {
   findWindmillSpawns,
   parseLevel,
 } from './tilemap.ts'
+import * as tilemap from './tilemap.ts'
 import { PISTON_H, WINDMILL_H } from '../game/props.ts'
 
 describe('level entities', () => {
@@ -160,14 +160,14 @@ describe('findEnemySpawns', () => {  // One of each of the six kinds on one row:
   })
 })
 
-describe('tile letters', () => {
-  it('gives every tile character its own letter', () => {
-    const byLetter = new Map<string, string[]>()
-    for (const [name, value] of Object.entries(tilemap)) {
-      if (typeof value !== 'string' || value.length !== 1) continue
-      byLetter.set(value, [...(byLetter.get(value) ?? []), name])
-    }
-    const clashes = [...byLetter.entries()].filter(([, names]) => names.length > 1)
-    expect(clashes, 'two tile constants share a character').toEqual([])
-  })
+describe('the tile alphabet', () => {
+  // Two levels in two branches once gave the same letter to a flag and to a coin. Git merged that
+  // without a conflict, and each tile then also acted as the other.
+  it('gives every tile its own letter', () => {
+    const exported: [string, unknown][] = Object.entries(tilemap)
+    const tiles = exported.filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length === 1)
+    expect(tiles.length).toBeGreaterThan(30)
+    const names = new Map<string, string[]>()
+    for (const [name, letter] of tiles) names.set(letter, [...(names.get(letter) ?? []), name])
+    expect([...names].filter(([, sharing]) => sharing.length > 1)).toEqual([])  })
 })
