@@ -45,6 +45,7 @@ export function createFerrierField(): FerrierField {
   return {
     state,
     hazards,
+    sealsGoal: true,
     step(echoes: readonly BossEcho[], _props: readonly Prop[]): void {
       void echoes
       stepFerrier(state)

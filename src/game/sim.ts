@@ -222,6 +222,11 @@ export interface BossHook {
    */
   defeated(): boolean
   /**
+   * True when the goal tile does nothing until `defeated()`: the level ends on the last hit and on
+   * nothing else. A boss without it leaves the goal tile open, as before.
+   */
+  readonly sealsGoal?: boolean
+  /**
    * Jump the fight to a phase, for the debug capture (`?phase=`). The fixed step never calls it, so
    * a boss that does not implement it is a boss whose phase can only be reached by playing.
    */
@@ -1764,7 +1769,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
     }
   }
 
-  if (overlapsGoal(sim.player, sim.goal)) sim.goalReached = true
+  const goalSealed = sim.boss !== null && sim.boss.sealsGoal === true && !sim.boss.defeated()
+  if (!goalSealed && overlapsGoal(sim.player, sim.goal)) sim.goalReached = true
 
   // World 5's limited room restarts at once with all Echoes when the supply is spent, no Echo is
   // alive to warp to, and Pip can no longer finish the room without an Echo. The finishability is
