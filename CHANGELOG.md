@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.31.0
 
 - feat: moving cargo — a container or a hanging pallet that goes back and forth on a fixed path with a stop at each end, declared per level as `cargo` in `LEVEL_META`. Where it is depends only on the frame counter, so replays stay exact. It is a one-way top that carries a standing Pip, a jump or a step off it keeps its motion, a landing on it keeps his speed over the ground, and a moving Echo passes under it. The room `?level=test-cargo` shows a shuttle, a lift and a hoist to ride under.
 
