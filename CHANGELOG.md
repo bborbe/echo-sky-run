@@ -8,6 +8,16 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: level 1-1 is now First Flight, a there-and-back level: out through the valley, up behind the great mill, through its turning sails on an Echo, and home over the old aqueduct to a flag right above the start. The first roof after the leap has a checkpoint, so a fall on the run home does not repeat the mill.
+
+- feat: a rebuilt level starts with a fresh best time, fresh section bests and so a fresh medal to earn. A time set on the old layout is no longer shown and cannot block a new one. It stays in the save, and a level cleared before still counts as cleared. The layout revisions are in `src/levels/revisions.ts`; 1-1 is the first level on revision 2.
+
+- chore: the old level 1-1 stays playable as the debug room `?level=test-old-1-1`. The learned agent (`?agent=1`) was trained on it and plays it there.
+
+- fix: the still preview behind the tile menu shows a kit level's mill, so the picture no longer jumps when the live run takes over.
+
 ## v0.21.0
 
 - feat: the Windmill Meadows art kit, World 1's shared look, opted into per level with `artKit` in `LEVEL_META`. It brings continuous grass-and-terracotta terrain, mill-stone regions, a painted horizon (a great mill with turning sails, chalk arches, a hilltop water tower, morning light) and placed decoration (poppies, buttercups, fences, pinwheels, a chalk arcade). The room `?level=test-meadow` shows it. Levels that declare no kit are unchanged.

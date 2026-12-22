@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../physics/tilemap.ts'
 import { LEVEL_1_1_ROWS } from './level1-1.level.ts'
+import { OLD_LEVEL_1_1_ROWS } from './fixtures/old-level1-1.ts'
 import { LEVEL_1_1_REPLAY } from './level1-1.replay.ts'
 import { decodeInputs, encodeInputs } from './replay-format.ts'
 import {
@@ -77,6 +78,18 @@ describe('challenge verification', () => {
 
   it('rejects a link for another level rather than racing the wrong one', () => {
     expect(verifyChallenge(RUN, MAP, '1-2').ok).toBe(false)
+  })
+
+  it('refuses a link recorded on the old 1-1 layout', () => {
+    // The recorded run of the retired layout. It is honest there, and on First Flight, with the
+    // populated map the page loads, it ends short of the flag.
+    const old: Challenge = { level: '1-1', frames: 431, inputs: '323xf,1xv,107xf' }
+    const oldMap = parseLevel(OLD_LEVEL_1_1_ROWS.map((row) => row.replace(/[gt?]/g, '.')))
+    expect(verifyChallenge(old, oldMap, '1-1')).toEqual({ ok: true })
+    expect(verifyChallenge(old, parseLevel(LEVEL_1_1_ROWS), '1-1')).toEqual({
+      ok: false,
+      reason: 'the run never reaches the goal',
+    })
   })
 
   it('rejects a run that never reaches the goal', () => {

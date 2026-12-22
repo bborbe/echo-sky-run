@@ -10,9 +10,13 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
+import { timesKey } from '../src/levels/revisions.ts'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
 const SHOT_PATH = process.env.SHOT_PATH || '/tmp/echo-sky-run-1-1.png'
+// The save keys the current layouts' best times are stored under.
+const BEST_1_1 = timesKey('1-1')
+const BEST_1_3 = timesKey('1-3')
 
 const browser = await chromium.launch({ args: ['--mute-audio'] })
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
@@ -640,8 +644,8 @@ try {
     return raw ? JSON.parse(raw) : null
   })
   check(
-    typeof stored?.bestSeconds === 'number' && stored.bestSeconds > 0,
-    'the best time is stored under echo-sky-run.v1',
+    typeof stored?.bestTimes?.[BEST_1_1] === 'number' && stored.bestTimes[BEST_1_1] > 0 && stored.bestSeconds === null,
+    'the best time is stored under echo-sky-run.v1, on the rebuilt 1-1\'s own key',
     JSON.stringify(stored),
   )
 
@@ -701,8 +705,8 @@ try {
   )
   check(
     bestLine !== undefined &&
-      typeof results.stored?.bestSeconds === 'number' &&
-      Math.abs(panelSeconds(bestLine, 'BEST ') - results.stored.bestSeconds) <= 0.1,
+      typeof results.stored?.bestTimes?.[BEST_1_1] === 'number' &&
+      Math.abs(panelSeconds(bestLine, 'BEST ') - results.stored.bestTimes[BEST_1_1]) <= 0.1,
     'the results BEST is the best time the save holds',
     JSON.stringify({ bestLine, stored: results.stored }),
   )
@@ -985,7 +989,7 @@ try {
 
   // Clear 1-1 through the seam, exactly as the level-run check above does. The seam step never runs
   // the frame loop's recording tail, so give the loop a frame to write the save — the same hand-off
-  // the level-run check makes before it reads `bestSeconds`.
+  // the level-run check makes before it reads the best time.
   const unlockRun = await unlockPage.evaluate(() => {
     const game = window.__echoSkyRun
     game.openScreen('level')
@@ -2534,7 +2538,7 @@ try {
     bestSeconds: 42.3,
     unlockedLevels: ['1-1'],
     relics: { '1-1': 2 },
-    bestTimes: { '1-1': 42.3 },
+    bestTimes: { [BEST_1_1]: 42.3 },
   }
 
   // Count storage writes from here on, so a refused node can be shown to write nothing. Installed as
@@ -2630,7 +2634,7 @@ try {
     bestSeconds: 42.3,
     unlockedLevels: ['1-1', '1-2', '1-3', '1-S'],
     relics: { '1-1': 2, '1-3': 3 },
-    bestTimes: { '1-1': 42.3, '1-3': 42.3 },
+    bestTimes: { [BEST_1_1]: 42.3, [BEST_1_3]: 42.3 },
     skipped: [],
     baronDefeated: false,
     secretExits: { '1-3': 1 },
