@@ -38,6 +38,8 @@ export const ECHO_REFUSED_F = 72
 export const ECHO_REFUSED_TEXT = 'JUMP THEN C'
 /** World 3's warp refused because something moved into the Echo's spot — not a missing Echo. */
 export const WARP_REFUSED_TEXT = 'NO ROOM'
+/** World 5's Echo limit: the room's supply is spent, so no Echo can be placed. */
+export const OUT_OF_ECHOES_TEXT = 'NO ECHOES'
 export const BLOCK_BUMP_F = 8
 export const DUST_F = 16
 export const SPARK_F = 12
@@ -86,6 +88,8 @@ export interface StepFacts {
   readonly echoPlaced: Box | null
   /** The Echo key was pressed and no Echo appeared. */
   readonly echoRefused: boolean
+  /** The Echo key was pressed with the room's Echo supply spent (world 5's limit). */
+  readonly echoLimitRefused?: boolean
   /**
    * The text of a refused warp, or null when none was refused this frame. Absent means none, so a
    * caller that predates the warp is unchanged.
@@ -359,7 +363,12 @@ export class Juice {
       })
     }
 
-    if (f.echoRefused) {
+    if (f.echoLimitRefused === true) {
+      // A limited room's spent supply: the bubble says why, wherever Pip is, rather than "jump then C".
+      this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
+      this.refusedCue = ECHO_REFUSED_F
+      this.refusedText = OUT_OF_ECHOES_TEXT
+    } else if (f.echoRefused) {
       this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       // Only a grounded refusal has "jump" as its fix. Pressing C mid-air with the charge spent is a
       // different refusal, and the jump cue would be wrong there, so the instruction is gated on it.
