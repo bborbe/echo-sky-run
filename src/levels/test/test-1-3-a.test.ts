@@ -3,10 +3,11 @@ import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim
 import { METER_MAX, PLAYER_W, SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
 import { CHASER_BOT, GEAR_GOOMBA, GUST_WING, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { isDecorIndex, meadowGrid } from '../../render/art/meadow.ts'
+import { wayIsClear } from '../../render/world.ts'
 import { resolveLevel } from '../resolve.ts'
 import { decodeInputs } from '../replay-format.ts'
 import { searchWithoutEcho } from './bot-search.ts'
-import { ALCOVE, AWNINGS, CELLAR, COURT, DIP, FLAG, GLASSHOUSE, HATCH, HIGH_ROW, LEVEL_META, LEVEL_ROWS, SQUARE_ROW, TERRACE_ROW, TOWER } from './test-1-3-a.level.ts'
+import { ALCOVE, AWNINGS, BAY, CELLAR, COURT, DIP, FLAG, GLASSHOUSE, HATCH, HIGH_ROW, LEVEL_META, LEVEL_ROWS, PASSAGE_ROW, PORCH, SQUARE_ROW, TERRACE_ROW, TOWER } from './test-1-3-a.level.ts'
 import { FAILED_LURE, LOST_LIFE, RUN } from './test-1-3-a.runs.ts'
 
 const MAP = parseLevel(LEVEL_ROWS)
@@ -63,7 +64,7 @@ describe('1-3 A, Rooftop Ruse', () => {
     expect(col(sim)).toBeLessThan(GLASSHOUSE.fromCol)
   })
 
-  it('forgives a failed lure: the mushroom goes, he tries again and finishes', () => {
+  it('forgives a failed lure: the mushroom pays for it, and he finishes', () => {
     let hits = 0
     let was = 0
     const sim = play(FAILED_LURE, (s) => {
@@ -73,14 +74,14 @@ describe('1-3 A, Rooftop Ruse', () => {
     expect({ won: sim.goalReached, deaths: sim.deaths, hits }).toEqual({ won: true, deaths: 0, hits: 1 })
   })
 
-  it('costs a small Pip one life for a failed lure, and six tiles of way', () => {
+  it('costs a small Pip one life for a failed lure, and five tiles of way', () => {
     let back: number | null = null
     const sim = play(LOST_LIFE, (s) => {
       if (s.deaths === 1) back ??= s.player.x / TILE
     })
     expect({ won: sim.goalReached, deaths: sim.deaths }).toEqual({ won: true, deaths: 1 })
     expect(back).toBe(FLAG.square.col)
-    expect(HATCH.fromCol - back!).toBe(6)
+    expect(HATCH.fromCol - back!).toBe(5)
   })
 
   describe('the glasshouse', () => {
@@ -106,6 +107,7 @@ describe('1-3 A, Rooftop Ruse', () => {
       })
       expect(walked).toBeGreaterThan(45)
       expect(sim.goalReached).toBe(true)
+      expect(caged(createSim(MAP)).x / TILE - GLASSHOUSE.fromCol, 'it has a run to the wall').toBeGreaterThanOrEqual(3)
       // He waits on the glass until the Echo is gone.
       const waiting = standing(24.5, TERRACE_ROW)
       for (let f = 0; f < 60; f++) stepSim(waiting, IDLE)
@@ -148,157 +150,247 @@ describe('1-3 A, Rooftop Ruse', () => {
       readonly wait?: number
       /** Where under the hatch he jumps. */
       readonly up?: number
+      /** Lines himself up under the hatch before he jumps, instead of jumping on as he lands. */
+      readonly careful?: boolean
       readonly h?: number
       readonly sprint?: boolean
       /** The Echo's life, cut short. */
       readonly life?: number
     }
+    interface Outcome {
+      readonly end: 'out' | 'hit' | 'refused' | 'late'
+      /** Frames from the Echo until he stands in the court. */
+      readonly court: number
+      /** The chevrons were lit when he set off for the hatch. */
+      readonly lit: boolean
+    }
+    const WAY = LEVEL_META.artKit.guardedWay!
 
-    /** Walk into the cellar, turn round there, run back and climb out through the hatch to the balcony. */
-    function escape(o: Try): { end: 'out' | 'hit' | 'shut'; court: number } {
-      const { at, lure, wait = 0, up = 50.2, h = SMALL_H, sprint = false, life } = o
-      const sim = standing(46.4, SQUARE_ROW, h)
+    /** Walk into the cellar, turn round there, run back, climb out through the hatch and on to the balcony. */
+    function escape(o: Try): Outcome {
+      const { at, lure, wait = 0, up = 50, careful = false, h = SMALL_H, sprint = false, life } = o
+      const sim = standing(46.4, PASSAGE_ROW, h)
       if (sprint) sim.player.meter = METER_MAX
-      let stage: 'in' | 'echo' | 'wait' | 'back' | 'hatch' | 'balcony' = 'in'
+      let stage: 'in' | 'echo' | 'wait' | 'back' | 'court' = 'in'
       let t = 0
       let since = 0
       let court = 0
+      let lit = false
       let held = false
-      for (let f = 0; f < 700; f++) {
+      let fromStep = false
+      for (let f = 0; f < 900; f++) {
         const p = sim.player
         const input = { ...IDLE, sprint }
-        const jump = (first: boolean): void => {
-          input.jump = true
-          input.jumpPressed = first
-        }
         t++
+        const hop = (): void => {
+          if (p.grounded && !held) input.jump = input.jumpPressed = true
+          else if (!p.grounded && held) input.jump = true
+        }
+        // Run to `x`, brake in time; true when he stands there.
+        const steer = (x: number): boolean => {
+          const d = x - col(sim)
+          if (Math.abs(d) < 0.12 && Math.abs(p.vx) < 0.35) return true
+          const braking = p.vx * d > 0 && Math.abs(d) <= (p.vx * p.vx) / (2 * 0.09375) / TILE + 0.03
+          input.right = braking ? d < 0 : d > 0
+          input.left = !input.right
+          return false
+        }
         if (stage === 'in') {
-          if (col(sim) < at - 0.1) input.right = p.vx < (at - col(sim) > 1.2 ? 2.25 : 0.9)
-          else input.left = p.vx > 0.1
-          if (col(sim) >= at - 0.15 && Math.abs(p.vx) < 0.2 && p.grounded && feet(sim) === CELLAR.floorRow) {
+          if (steer(at) && p.grounded) {
             stage = lure ? 'echo' : 'wait'
             t = 0
-          }
+          } else if ((input.right && p.grounded && p.vx === 0 && t > 20) || (!p.grounded && held)) hop()
         } else if (stage === 'echo') {
-          jump(t === 1)
-          if (t > 4 && (p.hitCeiling || p.vy >= -0.4)) {
-            input.echoPressed = true
-            since = f
+          if (since > 0) {
+            if (sim.field.echoes.length === 0) return { end: 'refused', court, lit }
             stage = 'wait'
             t = 0
+          } else {
+            input.jump = true
+            input.jumpPressed = t === 1
+            if (t > 4 && (p.hitCeiling || p.vy >= -0.4)) {
+              input.echoPressed = true
+              since = f
+            }
           }
-        } else if (stage === 'wait' && t > wait) stage = 'back'
+        }
+        if (stage === 'wait' && t > wait) stage = 'back'
         if (stage === 'back') {
-          if (col(sim) > up) input.left = true
-          else if (p.vx < -0.2) input.right = true
-          if (p.grounded && feet(sim) === SQUARE_ROW && col(sim) <= up + 0.4) {
-            stage = 'hatch'
-            t = 0
-            jump(true)
-          } else if (p.grounded && feet(sim) === CELLAR.floorRow && col(sim) < CELLAR.beamCol) jump(!held)
-        } else if (stage === 'hatch') {
-          input.left = col(sim) > 50.55
-          input.right = col(sim) < 49.45
-          jump(p.grounded)
-          if (p.grounded && feet(sim) === COURT.floorRow) {
+          const onStep = p.grounded && !p.onPlatform && feet(sim) === PASSAGE_ROW && col(sim) < CELLAR.fromCol + 0.4
+          if (p.grounded && feet(sim) === COURT.floorRow && col(sim) < CELLAR.fromCol + 0.2) {
+            stage = 'court'
             court = f - since
-            stage = 'balcony'
+          } else if (onStep) {
+            if (steer(up) || (!careful && col(sim) < 50.6)) hop()
+          } else if (!p.grounded) {
+            if (fromStep) steer(up)
+            else input.left = col(sim) > up
+            hop()
+          } else {
+            input.left = true
+            if (col(sim) < CELLAR.fromCol + 1 && feet(sim) > PASSAGE_ROW) hop()
           }
-        } else if (stage === 'balcony') {
-          input.right = col(sim) < 49.6
-          jump(false)
-          if (p.grounded && feet(sim) === AWNINGS[0].row) return { end: 'out', court }
+          if (input.jumpPressed) fromStep = onStep
+          if (col(sim) < CELLAR.fromCol + 1.5 && col(sim) > CELLAR.fromCol) lit ||= wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes)
+        }
+        if (stage === 'court') {
+          if (p.grounded && feet(sim) === AWNINGS[0].row) return { end: 'out', court, lit }
+          if (p.grounded) {
+            input.right = true
+            if (col(sim) >= PORCH.toCol + 1.6) hop()
+          } else {
+            steer(PORCH.toCol + 2.4)
+            hop()
+          }
         }
         held = input.jump
         stepSim(sim, input)
         if (input.echoPressed && life !== undefined && sim.field.echoes.length > 0) sim.field.echoes[0].life = life
-        if (sim.deaths > 0 || sim.invuln > 0) return { end: 'hit', court }
+        if (sim.deaths > 0 || sim.invuln > 0) return { end: 'hit', court, lit }
       }
-      return { end: 'shut', court }
+      return { end: 'late', court, lit }
     }
 
-    const UPS = [50, 50.2, 50.4, 50.6]
+    const UPS = [49.5, 49.8, 50.1, 50.4]
     const range = (from: number, to: number, step: number): number[] =>
       Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step)
+    /** The painted bay, and the bench beside it, where he may stand as well. */
+    const SPOTS = range(BAY.from, BAY.to + 0.75, 0.25)
 
-    it('works from all over the far end of the cellar, and leaves two seconds to think', () => {
+    it('works all over the painted bay, with up to two seconds to think', () => {
       let tries = 0
       for (const h of [SMALL_H, SUPER_H]) {
-        for (const at of range(54.4, 56.6, 0.2)) {
+        for (const at of SPOTS) {
           for (const wait of range(0, 120, 20)) {
             for (const up of UPS) {
               tries++
-              expect(escape({ at, lure: true, wait, up, h }).end, `Echo at ${at}, wait ${wait}, up at ${up}, height ${h}`).toBe('out')
+              expect(escape({ at, lure: true, wait, up, h }), `Echo at ${at}, wait ${wait}, up at ${up}, height ${h}`).toMatchObject({ end: 'out', lit: true })
             }
           }
         }
       }
-      expect(tries).toBe(672)
+      expect(tries).toBe(952)
+    })
+
+    it('works for a player who lines himself up under the hatch, after a second and a half', () => {
+      for (const h of [SMALL_H, SUPER_H]) {
+        for (const at of SPOTS) {
+          for (const wait of [0, 45, 90]) {
+            for (const up of UPS) expect(escape({ at, lure: true, wait, up, h, careful: true }).end, `Echo at ${at}, wait ${wait}, up at ${up}, height ${h}`).toBe('out')
+          }
+        }
+      }
+    })
+
+    it('shows him red chevrons only when the way is free: whenever they are lit he gets through', () => {
+      let dark = 0
+      for (const h of [SMALL_H, SUPER_H]) {
+        for (const at of range(51.75, 58.75, 0.25)) {
+          for (const wait of [0, 60, 120]) {
+            const tried = escape({ at, lure: true, wait, h })
+            if (tried.lit) expect(tried.end, `Echo at ${at}, wait ${wait}, height ${h}`).toBe('out')
+            else dark++
+            if (at < BAY.from - 0.4) expect(tried.lit, `Echo at ${at}`).toBe(false)
+          }
+        }
+      }
+      expect(dark).toBeGreaterThan(30)
+      // And without an Echo they stay dark, wherever he stands.
+      for (const at of [47, 50, 53, 56, 58.5]) {
+        const sim = standing(at, at < CELLAR.fromCol ? PASSAGE_ROW : at > CELLAR.benchCol ? CELLAR.floorRow - 2 : CELLAR.floorRow)
+        for (let f = 0; f < 400; f++) {
+          stepSim(sim, IDLE)
+          expect(wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes)).toBe(false)
+        }
+      }
     })
 
     it('never works without the Echo at a run, whatever the timing', () => {
       let tries = 0
       for (const h of [SMALL_H, SUPER_H]) {
-        for (const at of range(53.5, 56.7, 0.4)) {
-          for (const wait of range(0, 105, 7)) {
-            for (const up of UPS) {
-              tries++
-              expect(escape({ at, lure: false, wait, up, h }).end, `from ${at}, wait ${wait}, up at ${up}, height ${h}`).toBe('hit')
+        for (const careful of [false, true]) {
+          for (const at of range(52, 58.75, 0.25)) {
+            for (const wait of range(0, 90, 10)) {
+              for (const up of UPS) {
+                tries++
+                expect(escape({ at, lure: false, wait, up, h, careful }).end, `from ${at}, wait ${wait}, up at ${up}, height ${h}`).toBe('hit')
+              }
             }
           }
         }
       }
-      expect(tries).toBe(1152)
+      expect(tries).toBe(4480)
     })
 
-    it('does not work without the Echo at a sprint either', () => {
+    it('leaves a full sprint without the Echo as an expert way: it works now and then for small Pip, never for Super', () => {
+      const out: Record<number, number> = { [SMALL_H]: 0, [SUPER_H]: 0 }
+      let tries = 0
       for (const h of [SMALL_H, SUPER_H]) {
-        for (const at of range(53.5, 56.7, 0.4)) {
-          for (const wait of range(0, 100, 20)) {
-            for (const up of UPS) expect(escape({ at, lure: false, wait, up, h, sprint: true }).end, `from ${at}, wait ${wait}`).not.toBe('out')
+        for (const at of range(52, 58.75, 0.25)) {
+          for (const wait of range(0, 90, 10)) {
+            for (const up of UPS) {
+              tries++
+              if (escape({ at, lure: false, wait, up, h, sprint: true }).end === 'out') out[h]++
+            }
           }
         }
       }
+      expect(out[SUPER_H]).toBe(0)
+      expect(out[SMALL_H] / (tries / 2)).toBeLessThan(0.05)
     })
 
     it('fits in two seconds without a power-up: he stands in the court by then, and needs the Echo no longer', () => {
-      for (const at of range(54.4, 56.6, 0.2)) {
+      for (const at of range(BAY.from, BAY.to, 0.25)) {
         const tried = escape({ at, lure: true, life: 120 })
         expect(tried.end, `Echo at ${at}`).toBe('out')
         expect(tried.court, `Echo at ${at}`).toBeLessThanOrEqual(120)
       }
     })
 
-    it('makes the bot run: it is at the hatch when he comes and at the far end when he leaves', () => {
-      const sim = standing(46.4, SQUARE_ROW)
+    it('makes the bot run: from the hatch, when he comes, to the far end of its floor', () => {
+      const sim = standing(46.4, PASSAGE_ROW)
       for (let f = 0; f < 60; f++) stepSim(sim, IDLE)
       expect(middle(guard(sim))).toBeLessThan(HATCH.toCol + 1)
       play(RUN, (s) => {
-        if (s.player.grounded && feet(s) === COURT.floorRow && col(s) > COURT.fromCol && col(s) < CELLAR.fromCol) expect(middle(guard(s))).toBeGreaterThan(54)
+        if (s.player.grounded && feet(s) === COURT.floorRow && col(s) > COURT.fromCol && col(s) < CELLAR.fromCol) {
+          expect(middle(guard(s)) - HATCH.toCol).toBeGreaterThan(5.5)
+        }
       })
     })
 
     it('is safe to think about: the bot cannot come down, and stands over him where he would climb', () => {
-      for (const at of [46.5, 50, 51.5, 54, 56]) {
-        const sim = standing(at, at < CELLAR.fromCol ? SQUARE_ROW : CELLAR.floorRow)
+      for (const at of [46.5, 50, 51.7, 54, 56]) {
+        const sim = standing(at, at < CELLAR.fromCol ? PASSAGE_ROW : CELLAR.floorRow)
         for (let f = 0; f < 1800; f++) stepSim(sim, IDLE)
         expect({ deaths: sim.deaths, invuln: sim.invuln }, `at ${at}`).toEqual({ deaths: 0, invuln: 0 })
         expect(guard(sim).y + guard(sim).h).toBe(COURT.floorRow * TILE)
-        if (at < CELLAR.beamCol) expect(Math.abs(middle(guard(sim)) - Math.max(COURT.fromCol + 0.5, at)), `at ${at}`).toBeLessThan(0.2)
+        if (at < CELLAR.fromCol + 1) expect(Math.abs(middle(guard(sim)) - Math.max(COURT.fromCol + 0.5, at)), `at ${at}`).toBeLessThan(0.2)
+      }
+    })
+
+    it('needs no full jump at the hatch: the court is three up, and nothing on the way to it asks for a jump under the bot', () => {
+      expect(PASSAGE_ROW - COURT.floorRow).toBe(3)
+      // The step up from the square is taken at the tower's near side, well before the hatch opens overhead.
+      for (const h of [SMALL_H, SUPER_H]) {
+        for (let from = 40; from <= 44.5; from += 0.25) {
+          const sim = standing(from, SQUARE_ROW, h)
+          sim.player.vx = 2.25
+          for (let f = 0; f < 200 && col(sim) < CELLAR.fromCol + 1.5; f++) stepSim(sim, { ...IDLE, right: true, jump: f < 30, jumpPressed: f === 0 })
+          expect({ deaths: sim.deaths, invuln: sim.invuln }, `jump from ${from}, height ${h}`).toEqual({ deaths: 0, invuln: 0 })
+        }
       }
     })
   })
 
-  it('keeps the bot running below him most of the way over the court', () => {
-    let below = 0
-    let over = 0
-    play(RUN, (s) => {
-      if (s.field.echoes.length > 0 || col(s) < 52 || col(s) > COURT.toCol + 1 || feet(s) > AWNINGS[0].row) return
-      over++
-      if (Math.abs(middle(guard(s)) - col(s)) < 5) below++
-    })
-    expect(over).toBeGreaterThan(60)
-    expect(below / over).toBeGreaterThan(0.8)
+  it('has the bot running below him while he climbs, as far as its floor goes', () => {
+    const sim = standing(AWNINGS[0].fromCol + 1.5, AWNINGS[0].row)
+    for (let f = 0; f < 120; f++) stepSim(sim, IDLE)
+    expect(Math.abs(middle(guard(sim)) - col(sim))).toBeLessThan(0.2)
+    sim.player.x = (AWNINGS[1].fromCol + 0.25) * TILE
+    sim.player.y = AWNINGS[1].row * TILE - sim.player.h
+    for (let f = 0; f < 120; f++) stepSim(sim, IDLE)
+    expect(guard(sim).x + guard(sim).w).toBeGreaterThan(COURT.stepCol * TILE - 3)
+    expect({ deaths: sim.deaths, invuln: sim.invuln }).toEqual({ deaths: 0, invuln: 0 })
   })
 
   it('has no Gust-Wing in the chase: it never leaves the dip', () => {
@@ -317,7 +409,7 @@ describe('1-3 A, Rooftop Ruse', () => {
       expect(deadly).toEqual([
         `${GEAR_GOOMBA}@17,16`,
         `${GUST_WING}@80,11`,
-        `${CHASER_BOT}@28,17`,
+        `${CHASER_BOT}@29,17`,
         `${CHASER_BOT}@50,17`,
       ])
       // Whatever he falls into has a floor he can reach the way on from.
@@ -339,7 +431,7 @@ describe('1-3 A, Rooftop Ruse', () => {
         for (let f = 0; f < 3600; f++) stepSim(sim, IDLE)
         expect({ deaths: sim.deaths, invuln: sim.invuln }, `flag ${n}`).toEqual({ deaths: 0, invuln: 0 })
       }
-      expect(HATCH.fromCol - FLAG.square.col).toBeLessThanOrEqual(6)
+      expect(HATCH.fromCol - FLAG.square.col).toBeLessThanOrEqual(5)
       expect(DIP.fromCol - FLAG.roof.col).toBeLessThanOrEqual(4)
       // The second flag makes him Super, so the wing's first touch is free.
       expect(createSim(MAP).superCheckpoint?.x).toBe(FLAG.roof.col * TILE)
@@ -360,12 +452,12 @@ describe('1-3 A, Rooftop Ruse', () => {
     const WAYS: readonly (readonly [string, number, number, number, number])[] = [
       ['the awning in the lane', 10, 19, 12, 17],
       ['the pen', 17, 17, 21, 18],
-      ['the square', 42, 22, 46, 22],
-      ['the cellar', 52, 23, 49, 22],
-      ['the bench', 57, 21, 49, 22],
+      ['the square', 42, 22, 46, 21],
+      ['the cellar', 52, 23, 49, 21],
+      ['the bench', 58, 21, 49, 21],
       ['the awning over the square', 38, 16, 41, 22],
-      ['the balcony', 50, 15, 55, 14],
-      ['the first awning', 56, 14, 60, 13],
+      ['the balcony', 51, 15, 56, 14],
+      ['the first awning', 57, 14, 60, 13],
       ['the last awning', 61, 13, 64, HIGH_ROW],
       ['the dip', 79, 14, 83, 12],
       ['the plank in the dip', 83, 12, 86, HIGH_ROW],
@@ -383,8 +475,8 @@ describe('1-3 A, Rooftop Ruse', () => {
 
     it('lets him out of the court again from anywhere in it, with the bot after him', () => {
       for (const h of [SMALL_H, SUPER_H]) {
-        for (const [from, bot] of [[51, 60], [56, 50], [61, 50], [ALCOVE.toCol, 61]] as const) {
-          const row = from === ALCOVE.toCol ? ALCOVE.floorRow : COURT.floorRow
+        for (const [from, bot] of [[51, 56], [55, 50], [60, 56], [ALCOVE.toCol, 56]] as const) {
+          const row = from >= COURT.stepCol ? ALCOVE.floorRow : COURT.floorRow
           const result = searchWithoutEcho(MAP, {
             from: { col: from, row, h },
             bot: { col: bot, row: COURT.floorRow },
@@ -424,7 +516,7 @@ describe('1-3 A, Rooftop Ruse', () => {
     expect(sim.secretSwitchTouched).toBe(true)
     for (let f = 0; f < 1200; f++) stepSim(sim, IDLE)
     expect({ deaths: sim.deaths, invuln: sim.invuln }).toEqual({ deaths: 0, invuln: 0 })
-    expect(guard(sim).x + guard(sim).w).toBeLessThanOrEqual(ALCOVE.fromCol * TILE)
+    expect(guard(sim).x + guard(sim).w).toBeLessThanOrEqual(COURT.stepCol * TILE)
     // The clean run passes it by.
     expect(play(RUN).secretSwitchTouched).toBe(false)
   })

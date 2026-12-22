@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: the meadow art kit draws a rooftop town: tiled roofs, glasshouses, striped awnings, house fronts, a clock tower, washing and a board that shows the ruse. All of it is opt-in per level.
+- feat: the meadow art kit draws a rooftop town: tiled roofs, glasshouses, striped awnings, house fronts, a clock tower, washing dormers and drying lines, a board that shows the ruse, chevrons that light only while the guard is away, and Chaser-Bots whose eyes tell what they are after. All of it is opt-in per level.
 
 - feat: layout A of the new 1-3, Rooftop Ruse, as the test room `?level=test-1-3-a`. A Chaser-Bot guards the hatch into a walled court; an Echo in the cellar below draws it off, and Pip escapes over the awnings. The real 1-3 is unchanged.
 
