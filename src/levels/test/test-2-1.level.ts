@@ -10,8 +10,8 @@
 //   5. the moment: sprint off the pier and ride a fast Echo over 33 tiles onto the ship. Under it lie
 //      shallows, so a miss costs the way back and no life.
 //
-// The floor under the dry dock and the moment is no way round: the far side stands eleven tiles above
-// it, higher than two jumps and an Echo reach.
+// The floor under the dry dock and the moment is no quick way round: the far side stands eleven tiles above
+// it, higher than two jumps and an Echo reach. Two Echoes, one above the other, are a slower way up.
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'C' checkpoint,
 // 'i' sign, '?' block, 'c' Relic Coin, 'g' Gear-Goomba, 'b' Spike-Beetle, 'w' Gust-Wing.

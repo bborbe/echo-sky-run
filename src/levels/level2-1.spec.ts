@@ -7,7 +7,7 @@
 
 import { TILE } from '../physics/constants.ts'
 import { DRY_DOCK, FIRST_WATER, GROUND_ROW, HIGH_ROW, LEVEL_2_1_ROWS, LEVEL_META, MOMENT, type Crossing } from './level2-1.level.ts'
-import { level21RouteInputs } from './level2-1.route.ts'
+import { level21OnFootInputs } from './level2-1.route.ts'
 import { profileRules } from './level-rules.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
 import { stripEnemiesAndItems } from '../toolkit/reachability.ts'
@@ -38,12 +38,13 @@ export const LEVEL_2_1_SPEC: LevelSpec = {
   ],
   forbiddenSolutions: [],
   notes: [
-    `The ground under the dry dock and under the moment is no way round: it lies ${GROUND_ROW - HIGH_ROW} tiles under the far bank, more than a sprint jump, an Echo and a second jump rise. \`level2-1.test.ts\` measures it.`,
+    `The ground under the dry dock and under the moment lies ${GROUND_ROW - HIGH_ROW} tiles under the far bank, more than a sprint jump, an Echo and a second jump rise. \`level2-1.test.ts\` measures it.`,
+    'Slower way round: from that ground up with two Echoes, the second left from the first. `level2-1.test.ts` times it.',
     'The gap of the first water is the one place where a ride can cost a life: a jump off a slow Echo far too early. The flag stands at its launch. Accepted by design.',
     'Accepted expert route: off the warehouse stack on a fast Echo over the whole beetle yard.',
     'A fast Echo left at the top of a full sprint jump flies over the far bank instead of stopping at its wall.',
   ],
-  route: () => level21RouteInputs(stripEnemiesAndItems(LEVEL_2_1_ROWS)),
+  route: () => level21OnFootInputs(stripEnemiesAndItems(LEVEL_2_1_ROWS)),
   rows: LEVEL_2_1_ROWS,
   rules: profileRules(LEVEL_META),
 }

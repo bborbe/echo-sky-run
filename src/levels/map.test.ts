@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createSim, stepSim, type SimInput } from '../game/sim.ts'
+import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { canActivate } from '../ui/screens.ts'
-import { bestTimeFor, bestTimesFor, freshSave, isUnlocked, loadSave, recordLevelBest, relicsFor, SAVE_KEY, storeSave } from '../save/save.ts'
+import { bestTimeFor, bestTimesFor, freshSave, isUnlocked, loadSave, recordLevelBest, recordRelics, recordSectionBests, relicsFor, SAVE_KEY, storeSave } from '../save/save.ts'
 import { timesKey } from './revisions.ts'
 import {
   areaForLevel,
@@ -331,6 +331,85 @@ describe('clearing a level unlocks the next one through the completion path', ()
     if (locked !== undefined && canActivate(locked)) storeSave(spy, freshSave())
     expect(writes).toBe(1)
     expect(spy.getItem(SAVE_KEY)).toBe(before)
+  })
+})
+
+describe('a finished run records its Relic Coins on the completion path', () => {
+  // A flat fixture with two Relic Coins between spawn and goal.
+  const TWO_COINS = [
+    '................',
+    '................',
+    '................',
+    '................',
+    '.S..c.c....F....',
+    '################',
+  ]
+  // The same fixture with a single coin, for the replay that collects fewer.
+  const ONE_COIN = [
+    '................',
+    '................',
+    '................',
+    '................',
+    '.S..c......F....',
+    '################',
+  ]
+
+  /** Walk the fixture to the flag through the real step; returns the sim the run finished on. */
+  function walkToFlag(rows: readonly string[]) {
+    const sim = createSim(parseLevel(rows))
+    let frames = 0
+    while (!sim.goalReached && frames < 600) {
+      stepSim(sim, WALK_RIGHT)
+      frames += 1
+    }
+    return { sim, frames }
+  }
+
+  /** The shell's completion write, the same chain `main.ts` runs at the flag. */
+  function completeRun(save: ReturnType<typeof freshSave>, id: string, sim: SimState): ReturnType<typeof freshSave> {
+    return completeLevel(
+      recordRelics(recordSectionBests(save, id, []), id, sim.relicCoins.collected),
+      id,
+      sim.frames / 60,
+    )
+  }
+
+  it('writes the run’s two coins to the real key, and a reload reads them back', () => {
+    const { sim, frames } = walkToFlag(TWO_COINS)
+    expect(sim.goalReached).toBe(true)
+    expect(frames).toBeLessThan(600)
+    expect(sim.relicCoins.collected).toBe(2)
+
+    const storage = memoryStorage()
+    storeSave(storage, { ...freshSave(), unlockedLevels: ['1-1'] })
+    const save = loadSave(storage)
+    const next = completeRun(save, '1-1', sim)
+    expect(next).not.toBe(save)
+    storeSave(storage, next)
+
+    // The real key holds it — not an in-memory save object.
+    const raw = JSON.parse(storage.data.get(SAVE_KEY) ?? '{}')
+    expect(raw.relics['1-1']).toBe(2)
+
+    // A fresh storage over the same data is what a reload reads.
+    const reloaded = loadSave(memoryStorage(Object.fromEntries(storage.data)))
+    expect(relicsFor(reloaded, '1-1')).toBe(2)
+  })
+
+  it('a replay that collects fewer never lowers the stored count', () => {
+    const storage = memoryStorage()
+    storeSave(storage, { ...freshSave(), unlockedLevels: ['1-1'] })
+
+    const first = walkToFlag(TWO_COINS)
+    expect(first.sim.relicCoins.collected).toBe(2)
+    storeSave(storage, completeRun(loadSave(storage), '1-1', first.sim))
+    expect(relicsFor(loadSave(memoryStorage(Object.fromEntries(storage.data))), '1-1')).toBe(2)
+
+    const replay = walkToFlag(ONE_COIN)
+    expect(replay.sim.relicCoins.collected).toBe(1)
+    storeSave(storage, completeRun(loadSave(storage), '1-1', replay.sim))
+
+    expect(relicsFor(loadSave(memoryStorage(Object.fromEntries(storage.data))), '1-1')).toBe(2)
   })
 })
 

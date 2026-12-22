@@ -79,7 +79,7 @@ import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRi
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
 import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, isHarbour } from './art/harbour.ts'
 import type { KitGrid } from './art/kit-grid.ts'
-import { BELL_H, BELL_W, bellInk } from './art/mill.ts'
+import { BELL_H, BELL_W, bellInk, stampLook } from './art/mill.ts'
 import {
   PINWHEEL_FRAMES,
   PINWHEEL_SIZE,
@@ -1246,8 +1246,7 @@ function atGoal(player: PlayerState, x: number, floor: number): boolean {
   return player.x + PLAYER_W > x && player.x < x + TILE && player.y + player.h > floor - 3 * TILE && player.y < floor
 }
 
-/** Frames before the downstroke in which a stamp warns, and its red: darker than Pip and than the brick. */
-const STAMP_WARN_F = 24
+/** A stamp's red: darker than Pip and than the brick. */
 const STAMP_RED = '#9E2B2F'
 const STAMP_LIT = '#CF4A48'
 const STAMP_DARK = '#671B22'
@@ -1949,12 +1948,8 @@ export class WorldPainter {
     const floor = (stamp.row + 1) * TILE
     const prop = propAt(state, { x, floor, wave: 0 })
     if (prop === undefined) return
-    const t = pistonCycleT(prop, state.frames)
-    const falling = t >= PISTON_HALF_F
-    const warning = !falling && t >= PISTON_HALF_F - STAMP_WARN_F
-    const lit = falling || (warning && Math.floor((t - PISTON_HALF_F + STAMP_WARN_F) / 4) % 2 === 0)
+    const { falling, lit, shake } = stampLook(pistonCycleT(prop, state.frames), state.juice.reducedMotion)
     const y = prop.y - pistonExtension(prop, state.frames)
-    const shake = warning && !state.juice.reducedMotion ? (Math.floor(t / 2) % 2 === 0 ? 1 : -1) : 0
     const w = prop.w
     const top = stamp.frameRow * TILE
     const ink = this.palette
