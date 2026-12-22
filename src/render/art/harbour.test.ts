@@ -7,8 +7,8 @@ import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { VIEW_H } from '../camera.ts'
 import { HARBOUR_LAYERS, WATER_LAYERS, paintHarbourLight } from '../harbour-scene.ts'
 import { HAZE_TOP } from '../parallax.ts'
-import { kitGrid } from '../world.ts'
-import { FLAG_FRAMES, SLING_H, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, isHarbour, isHarbourDecorIndex } from './harbour.ts'
+import { kitGrid, laneAt } from '../world.ts'
+import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, SLING_H, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, isHarbour, isHarbourDecorIndex } from './harbour.ts'
 import type { KitGrid } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
 import {
@@ -260,6 +260,8 @@ describe('the kit\'s other pieces', () => {
       { kind: 'lamp', col: 4, floorRow: 5, height: 34 },
       { kind: 'hoist', col: 2, row: 4, tiles: 4 },
       { kind: 'piles', col: 1, row: 5, tiles: 6 },
+      { kind: 'mast', col: 4, floorRow: 5, height: 60 },
+      { kind: 'wheelhouse', col: 4, floorRow: 5, tiles: 2, height: 26 },
     ]
     const bare = harbourGrid(sky, BARE)
     for (const piece of pieces) {
@@ -272,6 +274,72 @@ describe('the kit\'s other pieces', () => {
       }
       expect(added, piece.kind).toBeGreaterThan(40)
     }
+  })
+})
+
+describe('a ship, the shallows and a dry dock are drawn on exactly the ground they are', () => {
+  const pier = parseLevel([
+    '............',
+    '#...#......#',
+    '#...#......#',
+    '#...########',
+    '#####......#',
+    '............',
+  ])
+  const parts: HarbourKit = {
+    ...BARE,
+    hulls: [{ fromCol: 11, toCol: 11, fromRow: 1, toRow: 4 }],
+    shallows: [{ fromCol: 5, toCol: 10, row: 3 }],
+    basins: [{ fromCol: 1, toCol: 3, rimRow: 2, floorRow: 4 }],
+  }
+  const grid = harbourGrid(pier, parts)
+
+  it('fills every solid cell with solid paint, and paints none outside one', () => {
+    for (let y = 0; y < grid.h; y++) {
+      for (let x = 0; x < grid.w; x++) {
+        const solid = isSolid(tileAt(pier, Math.floor(x / TILE), Math.floor(y / TILE)))
+        const v = at(grid, x, y)
+        if (!solid) expect(v === 0 || isHarbourDecorIndex(v), `dock at ${x},${y}`).toBe(true)
+        else if (v === 0) expect([x % TILE, y % TILE].every((c) => c === 0 || c === TILE - 1), `hole at ${x},${y}`).toBe(true)
+        else expect(isHarbourDecorIndex(v), `decoration at ${x},${y}`).toBe(false)
+      }
+    }
+  })
+
+  it('edges each of them in a dark line on top, like every floor', () => {
+    for (const [col, row] of [[11, 1], [7, 3], [2, 4]]) {
+      for (let x = 1; x < TILE; x++) expect(luminance(COLOURS[at(grid, col * TILE + x, row * TILE)]), `${col},${row}`).toBeLessThan(0.09)
+    }
+  })
+
+  it('looks like none of the docks: each has its own floor', () => {
+    const plain = harbourGrid(pier, BARE)
+    for (const [col, row] of [[11, 3], [7, 3], [2, 4]]) expect(cell(grid, col, row)).not.toBe(cell(plain, col, row))
+  })
+
+  it('paints the wall behind the empty dock in the open cells only, from its rim down', () => {
+    const painted = (col: number, row: number): boolean => at(grid, col * TILE + 8, row * TILE + 8) !== 0
+    expect([painted(2, 1), painted(2, 2), painted(2, 3)]).toEqual([false, true, true])
+  })
+})
+
+describe('the bell buoy', () => {
+  it('is drawn in scenery colours alone, its lamp inside its box', () => {
+    const mask = buoyMask()
+    expect(mask).toHaveLength(BUOY_H)
+    for (const line of mask) expect(line).toHaveLength(BUOY_W)
+    const scenery = new Set<string>(Object.values(HARBOUR_PAINT))
+    for (const ch of new Set(mask.join('').replaceAll(CLEAR, ''))) expect(scenery.has(buoyColour(ch)), ch).toBe(true)
+    for (let v = 0; v < BUOY_LAMP.h; v++) expect(mask[BUOY_LAMP.y + v].slice(BUOY_LAMP.x, BUOY_LAMP.x + BUOY_LAMP.w)).toBe('kkk')
+  })
+})
+
+describe('the ride board', () => {
+  it('sends both riders off together and only the fast one across', () => {
+    for (const frame of [0, 30, 40]) expect([laneAt(frame, 0.4), laneAt(frame, 1)]).toEqual([0, 0])
+    for (let f = 41; f < 120; f++) expect(laneAt(f, 0.4)).toBeLessThan(laneAt(f, 1))
+    expect([laneAt(150, 0.4), laneAt(150, 1)]).toEqual([0.4, 1])
+    expect(laneAt(200, 1), 'it starts over').toBe(0)
   })
 })
 

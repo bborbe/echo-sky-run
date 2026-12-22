@@ -273,3 +273,27 @@ describe('juice', () => {
     expect(run()).toBe(run())
   })
 })
+
+describe('wading', () => {
+  const drops = (j: Juice): number => j.particles.filter((p) => p.active && p.kind === 'drop').length
+  const dust = (j: Juice): number => j.particles.filter((p) => p.active && p.kind === 'dust').length
+
+  it('throws up water instead of dust when he lands in the shallows', () => {
+    const wet = new Juice()
+    step(wet, { ...LAND, wading: true })
+    expect([drops(wet) > 6, dust(wet)]).toEqual([true, 0])
+    const dry = new Juice()
+    step(dry, LAND)
+    expect([drops(dry), dust(dry) > 0]).toEqual([0, true])
+  })
+
+  it('kicks up a few drops as he runs through them, and none while he stands', () => {
+    const j = new Juice()
+    for (let i = 0; i < 20; i++) step(j, facts({ wading: true }))
+    expect(drops(j)).toBe(0)
+    for (let i = 0; i < 20; i++) step(j, facts({ wading: true, vx: 2, inputDir: 1 }))
+    expect(drops(j)).toBeGreaterThan(3)
+    for (let i = 0; i < 40; i++) step(j, facts({ wading: true }))
+    expect(drops(j), 'they fall back').toBe(0)
+  })
+})

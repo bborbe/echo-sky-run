@@ -41,6 +41,9 @@ export const WARP_REFUSED_TEXT = 'NO ROOM'
 export const BLOCK_BUMP_F = 8
 export const DUST_F = 16
 export const SPARK_F = 12
+/** A drop of water off a landing or a step in the shallows, and the frames between two steps' drops. */
+export const DROP_F = 26
+const WADE_F = 9
 /** A landing faster than this kicks up dust. */
 const DUST_LANDING_VY = 1.5
 /** A turn against this much speed skids and kicks dust. */
@@ -98,6 +101,8 @@ export interface StepFacts {
   readonly poseFrame: number
   readonly facing: -1 | 1
   readonly superForm: boolean
+  /** Pip stands in the shallows: a landing splashes and a step kicks up drops. Absent means dry ground. */
+  readonly wading?: boolean
 }
 
 /**
@@ -123,7 +128,7 @@ export interface Effect {
   row: number
 }
 
-export type ParticleKind = 'dust' | 'spark'
+export type ParticleKind = 'dust' | 'spark' | 'drop'
 
 export interface Particle {
   active: boolean
@@ -210,6 +215,7 @@ export class Juice {
   private squashTimer = 0
   private squashKind: 'stretch' | 'squash' = 'squash'
   private skidTimer = 0
+  private wadeTimer = 0
   private random = lcg(0x5eed)
   private readonly scale = { sx: 1, sy: 1 }
   private readonly offset = { x: 0, y: 0 }
@@ -223,6 +229,7 @@ export class Juice {
     this.refusedText = ECHO_REFUSED_TEXT
     this.squashTimer = 0
     this.skidTimer = 0
+    this.wadeTimer = 0
     this.random = lcg(0x5eed)
     for (const e of this.effects) e.active = false
     for (const p of this.particles) p.active = false
@@ -281,7 +288,7 @@ export class Juice {
         p.vx *= 0.85
         p.vy -= 0.02
       } else {
-        p.vy += 0.08
+        p.vy += p.kind === 'drop' ? 0.14 : 0.08
       }
     }
   }
@@ -295,14 +302,22 @@ export class Juice {
     if (f.wasGrounded && !f.grounded && f.vy < 0) this.startSquash('stretch')
     if (f.grounded && !f.wasGrounded) {
       this.startSquash('squash')
-      if (f.prevVy > DUST_LANDING_VY) {
+      if (f.wading === true) this.splash(feetX, feetY, f.prevVy > DUST_LANDING_VY ? 12 : 4)
+      else if (f.prevVy > DUST_LANDING_VY) {
         this.dust(feetX - 6, feetY - 6, -0.6)
         this.dust(feetX + 2, feetY - 6, 0.6)
       }
     }
 
+    if (f.wading === true && f.wasGrounded && Math.abs(f.vx) > SKID_SPEED) {
+      if (this.wadeTimer % WADE_F === 0) this.splash(feetX - Math.sign(f.vx) * 5, feetY, 3)
+      this.wadeTimer += 1
+    } else {
+      this.wadeTimer = 0
+    }
+
     // Turning at speed skids, and a skid kicks dust behind the feet every few frames.
-    const skidding = f.grounded && f.inputDir !== 0 && Math.sign(f.vx) === -f.inputDir && Math.abs(f.vx) > SKID_SPEED
+    const skidding = f.wading !== true && f.grounded && f.inputDir !== 0 && Math.sign(f.vx) === -f.inputDir && Math.abs(f.vx) > SKID_SPEED
     if (skidding) {
       if (this.skidTimer % SKID_PUFF_F === 0) this.dust(feetX - 4 + Math.sign(f.vx) * 4, feetY - 7, f.vx * 0.3)
       this.skidTimer += 1
@@ -466,6 +481,14 @@ export class Juice {
 
   private dust(x: number, y: number, vx: number): void {
     this.particle('dust', x, y, vx + (this.random() - 0.5) * 0.3, -0.15 - this.random() * 0.2, DUST_F)
+  }
+
+  /** `n` drops thrown up out of the water, out to both sides. */
+  private splash(x: number, y: number, n: number): void {
+    for (let i = 0; i < n; i++) {
+      const out = n === 1 ? 0 : (i / (n - 1)) * 2 - 1
+      this.particle('drop', x + out * 6, y - 3, out * 1.1 + (this.random() - 0.5) * 0.5, -(n > 4 ? 1.7 : 1) - this.random() * 0.9 * (1.4 - Math.abs(out)), DROP_F)
+    }
   }
 
   private particle(kind: ParticleKind, x: number, y: number, vx: number, vy: number, life: number): void {
