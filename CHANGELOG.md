@@ -18,6 +18,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the tools play the level 1-2 that ships, on its own scripted route: `make rate`, `make record`, `make level-check`, the level map, the tile preview and `?autopilot=1`. The imperfect player refuses 1-2, which it cannot clear. Section splits count a crossing from the left only, so a level that starts right of a bound has no empty section.
 
+- test: the checks the rebuilt 1-1 and 1-2 had loosened hold again on the shipped levels: a sprinted fast route 40 to 50 % under the casual run, clears with every assist on, the flag that makes Pip Super, pinned section ends and goal flags, a time in every section, sky, flicker and Echo timer pixels, one tampered frame of held input, and 1-2's flat floors and ideas.
+
 ## v0.23.2
 
 - feat: level 1-1 is now First Flight, a there-and-back level: out through the valley, up behind the great mill, through its turning sails on an Echo, and home over the old aqueduct to a flag right above the start. The first roof after the leap has a checkpoint, so a fall on the run home does not repeat the mill. Landing on the roof or flying over the flag claims it; walking past below it on the way out does not count. Checkpoints in every other level still claim at any height.
