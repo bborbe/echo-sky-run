@@ -10,9 +10,10 @@
 //   - solids carry a dark edge, decoration never does. That one difference is what tells a player what
 //     he can stand on, so no decoration colour is a terrain colour.
 
-import type { ArchSpan, ArtKit, ChainRun, Decor, TileRegion, Watercourse, WaterWheel } from '../../levels/art-kit.ts'
+import type { ArchSpan, ChainRun, Decor, MeadowKit, TileRegion, Watercourse, WaterWheel } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
 import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
+import { hash, Pen as KitPen, type KitGrid } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
 import { MEADOW_PAINT, MEADOW_TERRAIN, type InkName, type Palette } from './palette.ts'
 import { drawAwning, drawChimney, drawClock, drawConservatory, drawDormer, drawDryingLine, drawEchoBay, drawFront, drawLaundry, drawPlanter, drawTrail, glassInk, roofInk } from './town.ts'
@@ -54,41 +55,8 @@ export function meadowColours(palette: Palette): readonly string[] {
   return ['#000000', ...INKS.map((name) => extra[name] ?? palette[name as InkName])]
 }
 
-export interface MeadowGrid {
-  readonly w: number
-  readonly h: number
-  readonly data: Uint8Array
-}
-
-/** A deterministic hash of two integers in [0, 1): the art varies by place, never by run. */
-function hash(x: number, y: number): number {
-  let n = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)
-  n = Math.imul(n ^ (n >>> 13), 1274126177)
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296
-}
-
-class Pen {
-  readonly grid: MeadowGrid
-  constructor(w: number, h: number) {
-    this.grid = { w, h, data: new Uint8Array(w * h) }
-  }
-
-  dot(x: number, y: number, ink: MeadowInk): void {
-    const px = Math.round(x)
-    const py = Math.round(y)
-    if (px < 0 || py < 0 || px >= this.grid.w || py >= this.grid.h) return
-    this.grid.data[py * this.grid.w + px] = INDEX.get(ink) ?? 0
-  }
-
-  rect(x: number, y: number, w: number, h: number, ink: MeadowInk): void {
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.dot(x + i, y + j, ink)
-  }
-
-  wipe(x: number, y: number): void {
-    if (x < 0 || y < 0 || x >= this.grid.w || y >= this.grid.h) return
-    this.grid.data[y * this.grid.w + x] = 0
-  }
-}
+export type MeadowGrid = KitGrid
+type Pen = KitPen<MeadowInk>
 
 // ---------------------------------------------------------------------------------------------------
 // Terrain
@@ -219,7 +187,7 @@ function drawSolidCell(
   map: TileMap,
   col: number,
   row: number,
-  kit: ArtKit,
+  kit: MeadowKit,
   air: Float32Array,
 ): void {
   // Past the map's edge counts as solid: the ground runs off the view instead of ending in a cliff.
@@ -758,8 +726,8 @@ function drawDecor(pen: Pen, d: Decor): void {
 }
 
 /** The level's whole static play layer: decoration first, so the ground's own edge is always on top. */
-export function meadowGrid(map: TileMap, kit: ArtKit): MeadowGrid {
-  const pen = new Pen(map.cols * TILE, map.rows * TILE)
+export function meadowGrid(map: TileMap, kit: MeadowKit): MeadowGrid {
+  const pen = new KitPen<MeadowInk>(map.cols * TILE, map.rows * TILE, INDEX)
   for (const f of kit.fronts ?? []) drawFront(pen, f)
   for (const l of kit.laundry ?? []) drawLaundry(pen, l)
   for (const d of kit.decor ?? []) drawDecor(pen, d)
@@ -872,7 +840,7 @@ export const FALL_PERIOD = 96
 
 /** One period of falling water, `w` px wide: a sheet of long threads, brightest in its middle. */
 export function waterfallGrid(w: number): MeadowGrid {
-  const pen = new Pen(w, FALL_PERIOD)
+  const pen = new KitPen<MeadowInk>(w, FALL_PERIOD, INDEX)
   pen.rect(0, 0, w, FALL_PERIOD, 'water')
   const thread = (i: number, ink: DecorInk, from: number, span: number): void => {
     const x = from + Math.floor(hash(i, 51) * span)

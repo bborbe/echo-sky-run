@@ -121,10 +121,11 @@ const LIFTS = [0, 4, 12, 20.5, 28, 36, 44]
 
 describe('an Echo that held a rod goes', () => {
   for (const tier of TIERS) {
-    it(`${tier}: it expires under a standing Pip, or while he falls to it — the head never passes him`, () => {
-      const outcomes: Outcome[] = []
-      for (const lift of LIFTS) {
-        for (const drop of [0, 7, 30]) {
+    // One test per drop: 0 stands on the Echo, the others fall to it. Together they are the whole sweep.
+    for (const [drop, atLeast] of [[0, 400], [7, 480], [30, 700]] as const) {
+      it(`${tier}: it expires under him from ${drop} px over it — the head never passes him`, () => {
+        const outcomes: Outcome[] = []
+        for (const lift of LIFTS) {
           for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
             const { sim, rod } = setUp(OPEN, tier, frame)
             hold(sim, rod, lift, 12)
@@ -133,10 +134,10 @@ describe('an Echo that held a rod goes', () => {
             outcomes.push(watch(sim, 2 * PISTON_CYCLE_F))
           }
         }
-      }
-      expect(outcomes.length).toBeGreaterThan(1500)
-      expect(tally(outcomes)).toEqual({ runs: outcomes.length, jumped: 0, passed: 0, hurt: 0 })
-    })
+        expect(outcomes.length).toBeGreaterThan(atLeast)
+        expect(tally(outcomes)).toEqual({ runs: outcomes.length, jumped: 0, passed: 0, hurt: 0 })
+      })
+    }
 
     it(`${tier}: a warp uses it up and leaves him in its place`, () => {
       const outcomes: Outcome[] = []
@@ -238,6 +239,8 @@ describe('the rod around a hold', () => {
 
   for (const tier of TIERS) {
     it(`${tier}: sinks to an Echo placed below a head that is already out, without a jump, and is held there`, () => {
+      // One `expect` at the end: three on each of these steps cost more time than the steps do.
+      const faults: string[] = []
       let drawn = 0
       for (const lift of LIFTS) {
         for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
@@ -249,15 +252,19 @@ describe('the rod around a hold', () => {
           const over = feet(sim) <= echoTop + 1e-6
           const from = pistonExtension(rod, sim.frames)
           for (let i = 1; i <= 200; i++) {
-            const label = `${tier} lift ${lift} from ${frame}, step ${i}`
-            const outcome = watch(sim, 1)
-            expect(outcome, label).toEqual({ jumps: 0, passed: 0, hurt: false })
-            expect(pistonExtension(rod, sim.frames), label).toBeLessThanOrEqual(Math.max(lift, from - i * PISTON_DRAW_PX) + 1e-6)
-            if (over) expect(feet(sim), label).toBeLessThanOrEqual(echoTop + 1e-6)
+            const { jumps, passed, hurt } = watch(sim, 1)
+            const extension = pistonExtension(rod, sim.frames)
+            const calm = jumps === 0 && passed === 0 && !hurt
+            const sunk = extension <= Math.max(lift, from - i * PISTON_DRAW_PX) + 1e-6
+            const above = !over || feet(sim) <= echoTop + 1e-6
+            if (!(calm && sunk && above)) {
+              faults.push(`lift ${lift} from ${frame}, step ${i}: jumps ${jumps}, passed ${passed}, hurt ${hurt}, extension ${extension}, feet ${feet(sim)}`)
+            }
           }
           if (over && from > lift + 1) drawn++
         }
       }
+      expect(faults.slice(0, 5)).toEqual([])
       expect(drawn).toBeGreaterThan(250)
     })
   }
