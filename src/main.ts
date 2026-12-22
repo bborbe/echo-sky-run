@@ -3,6 +3,7 @@ import { createAgentDriver } from './agent/driver.ts'
 import { LEVEL_1_1_MODEL } from './agent/model-level1-1.ts'
 import { createAutopilotDriver } from './autopilot-driver.ts'
 import { createImperfectDriver } from './toolkit/imperfect.ts'
+import { IMPERFECT_DEFAULT_LEVEL, imperfectPlacementsFor, imperfectPlays, imperfectRefusal } from './levels/imperfect-levels.ts'
 import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.ts'
 import { SoundWatcher } from './audio/events.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
@@ -20,7 +21,7 @@ import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
 import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
-import { LEVEL_1_1_ECHO_AT_X } from './levels/level1-1.level.ts'
+import { createLevel11RouteDriver, level11RouteInputs } from './levels/level1-1.route.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
 import { decodeInputs, encodeInputs } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
@@ -53,7 +54,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordSecretExit, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordSecretExit, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
@@ -140,7 +141,11 @@ const challengeLevel =
   challenge !== null && challengeResolution !== null && challengeResolution.kind !== 'unknown'
     ? challenge.level
     : null
-const levelId = challengeLevel ?? readLevel(location.search)
+const levelId =
+  challengeLevel ??
+  (readImperfect(location.search) !== null && !new URLSearchParams(location.search).has('level')
+    ? IMPERFECT_DEFAULT_LEVEL
+    : readLevel(location.search))
 const resolution = resolveLevel(levelId)
 if (resolution.kind === 'unknown') {
   mountUnknownLevel(document.body, resolution.id)
@@ -372,7 +377,11 @@ const ghostViews: readonly GhostView[] | undefined =
  * `?autopilot=1`: the level plays itself. The driver replaces the keyboard's input for every fixed
  * step, so the run goes through the same `advance()` a player's does — no simulation shortcut.
  */
-const autopilot = readAutopilot(location.search) ? createAutopilotDriver(LEVEL_1_1_ECHO_AT_X) : null
+const autopilot = readAutopilot(location.search)
+  ? currentLevel === '1-1'
+    ? createLevel11RouteDriver()
+    : createAutopilotDriver(autopilotPlanFor(currentLevel))
+  : null
 
 /**
  * `?agent=1`: the level plays itself from the *learned* policy. The driver turns the trained weights
@@ -387,12 +396,13 @@ const agent = readAgent(location.search) ? createAgentDriver(LEVEL_1_1_MODEL) : 
  * scripted autopilot with seeded reaction delay, mistimed jumps, dropped presses and hesitation. The
  * runner is deterministic, so the seed replays the identical input stream a test measured, and the
  * run can be recorded with `make agent-video`. Casual pace (no sprint), matching `make imperfect`.
+ * Without a `level=` it plays the old 1-1. A level it cannot play gets no driver and says so.
  */
 const imperfectSeed = readImperfect(location.search)
 const imperfect =
-  imperfectSeed === null
+  imperfectSeed === null || !imperfectPlays(currentLevel)
     ? null
-    : createImperfectDriver({ seed: imperfectSeed, echoPlacements: [LEVEL_1_1_ECHO_AT_X], sprint: false })
+    : createImperfectDriver({ seed: imperfectSeed, echoPlacements: imperfectPlacementsFor(currentLevel), sprint: false })
 
 /**
  * A looping run restarts itself after the results screen, so the operator opens one URL and watches
@@ -486,6 +496,7 @@ function showToast(message: string, ms = 4000): void {
 // A link whose payload did not parse, or whose inputs do not replay to its claimed time, is refused
 // visibly — the level still opens, but without the ghost the link promised.
 if (challengeParseError !== null) showToast(`CHALLENGE REJECTED: ${challengeParseError}`, 7000)
+if (imperfectSeed !== null && imperfect === null) showToast(imperfectRefusal(currentLevel), 7000)
 
 /**
  * Download the recorded deaths as a file. The module serialises; this is the only place that touches
@@ -718,7 +729,9 @@ stepper.setSpeed(settings.speed)
  * Reconciled every frame, so a focus move cancels the run before it and a menu exit cancels the last
  * — the runner holds at most one run, which is what makes that guarantee structural.
  */
-const previewRunner = createPreviewRunner(autopilotPlanFor)
+const previewRunner = createPreviewRunner(autopilotPlanFor, (levelId) =>
+  levelId === '1-1' ? createLevel11RouteDriver() : undefined,
+)
 const previewStepper = new FixedStepper()
 let sim: SimState = newSim()
 let prevX = sim.player.x
@@ -1145,7 +1158,7 @@ function menuView(): MenuView | null {
             nodes: mapNodesNow(),
             counts: {
               relics: save.relics,
-              bestTimes: save.bestTimes,
+              bestTimes: bestTimesFor(save, MAP_NODE_IDS),
               baronDefeated: save.baronDefeated,
             },
             cleared: worldCleared(save),
@@ -1542,7 +1555,7 @@ function snapshot() {
  * preview` output, where a dev-only gate would make it unreachable. It is inert unless called.
  */
 interface EchoSkyRunTestApi {
-  readonly echoAtX: number
+  readonly echoAtX: number | null
   readonly palette: Record<keyof typeof PALETTE, string>
   pause(): void
   resume(): void
@@ -1570,6 +1583,8 @@ interface EchoSkyRunTestApi {
   /** Go to a screen the way a player would, without the sound — the screenshot tool's shortcut. */
   openScreen(name: GameScreen): void
   step(input: Partial<SimInput>): ReturnType<typeof snapshot>
+  /** The 1-1 scripted route's per-frame inputs, for the browser playthrough's deterministic clear. */
+  routeInputs(): readonly SimInput[]
   state(): ReturnType<typeof snapshot>
   /**
    * The fight's live state, or null on a level with no boss. Every field advances with the fixed
@@ -1712,7 +1727,7 @@ interface EchoSkyRunTestApi {
 }
 
 const api: EchoSkyRunTestApi = {
-  echoAtX: LEVEL_1_1_ECHO_AT_X,
+  echoAtX: null,
   /** The colours of the level being played — the browser check reads these, not the base table. */
   get palette(): Record<keyof typeof PALETTE, string> {
     const ink = paletteFor(currentLevel)
@@ -1795,6 +1810,7 @@ const api: EchoSkyRunTestApi = {
     pushOverlay(frameStats(0, 1))
     return snapshot()
   },
+  routeInputs: () => level11RouteInputs(),
   state: snapshot,
   boss: () => (sim.boss === null ? null : sim.boss.status()),
   /**
@@ -2003,10 +2019,10 @@ const api: EchoSkyRunTestApi = {
   },
   levelMap: (id, rendererSha, levelRev, overlays, deaths) => {
     // The trace comes from the level's own toolkit profile — the sprint run the toolkit proves clears
-    // it. A level without a profile (a `test-` room) draws the tiles and overlays that need no run.
-    const profile = FUN_LEVELS.find((entry) => entry.id === id)?.profile
+    // it, or the level's own route where it has one. A level without a profile (a `test-` room) draws the tiles and overlays that need no run.
+    const level = FUN_LEVELS.find((entry) => entry.id === id)
     const data = {
-      ...(profile === undefined ? {} : { trace: sprintTrace(profile) }),
+      ...(level === undefined ? {} : { trace: sprintTrace(level.profile, level.inputs) }),
       ...(deaths === undefined ? {} : { deaths }),
     }
     const map = renderLevelMap(id, rendererSha, levelRev, { options: overlays, data })

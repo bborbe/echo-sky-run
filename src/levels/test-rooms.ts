@@ -26,7 +26,6 @@
  * Pip warped away from, then a plate held by a slime after Pip warps off it. It declares `warp`.
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
- * `test-1-1` is the candidate for the rebuilt level 1-1: the kit on a whole level, there and back.
  */
 import type { MusicTrack } from '../audio/score.ts'
 import type { ArtKit } from './art-kit.ts'
