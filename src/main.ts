@@ -731,8 +731,8 @@ function advance(input: SimInput): void {
     // limited room's blocked press with a live Echo is the start of a hold too.
     echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked,
     echoLimitRefused: sim.echoLimitRefused,
-    // With the room's supply spent no spot would do, so the wall is not to blame.
-    echoWall: sim.echoLimitBlocked ? null : echoWall,
+    // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
+    echoWall: sim.echoLimitBlocked || sim.player.climb ? null : echoWall,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.
     warpRefusedText: sim.warpRefused
