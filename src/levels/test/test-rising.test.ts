@@ -215,7 +215,7 @@ describe('the rising container', () => {
   })
 
   it('from a stand with the run key held, exactly the known presses cross', () => {
-    // Skilled play, left in on purpose. Up to 15 he is barely faster than a walk; from 36 on he drops off
+    // Left in on purpose, and from 36 on easy rather than skilled. Up to 15 he is barely faster than a walk; from 36 on he drops off
     // the dock first and arrives late and low. Any other press that crosses is a new hole in the room.
     const known = [14, 15, ...Array.from({ length: 25 }, (_, i) => 36 + i)]
     const sweep = { limit: 420, lastPress: 60, every: 1, echoes: (vx: number): boolean => vx > WALK_MAX }

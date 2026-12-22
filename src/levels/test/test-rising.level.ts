@@ -10,8 +10,10 @@
 // take him back up. The right dock is a sheer wall from below.
 //
 // What the room claims is that one fast Echo from a run-up never crosses on the cue. Two other ways over
-// are skilled play and left in: from a stand with the run key held Pip is still slow enough at some
-// presses (the test lists them), and a Pip the container has stopped may send a second Echo.
+// are left in. From a stand with the run key held some presses cross (the test lists them): the early
+// ones are barely faster than a walk, and with the late ones Pip runs off the dock first and arrives
+// after the lift. That late way is easy, so a level that must rule it out needs another shape. And a
+// Pip the container has stopped may send a second Echo, which takes skill.
 //
 // The roof holds every jump low enough that no Echo reaches the container's height in time.
 //
