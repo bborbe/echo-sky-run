@@ -447,6 +447,15 @@ describe('the review fixes: deaths, moving walls, coins, and the exact search’
     expect(exactWarpActions(sim, 0, false).every((a) => (a.input.echoHeldF ?? 0) === 0 && !a.input.echoPressed)).toBe(true)
   })
 
+  it('on a warp level with a net the exact search also climbs, with the Echo key up or down', () => {
+    const sim = createSim(parseLevel(['....R.....', 'S...R....F', '##########']), undefined, { warp: true })
+    for (const echo of [true, false]) {
+      const actions = exactWarpActions(sim, 0, echo)
+      expect(actions.some((a) => a.input.up && !a.input.down)).toBe(true)
+      expect(actions.some((a) => a.input.down && !a.input.up)).toBe(true)
+    }
+  })
+
   it('a cloned sim has its own switch-started timed doors (a branch does not move its sibling’s door)', () => {
     const kRows = ['##########', '#........#', '#S.s..K..F'.slice(0, 10), '##########'] as const
     const kSim = createSim(parseLevel(kRows), undefined, { warp: true })

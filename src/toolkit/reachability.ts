@@ -91,7 +91,7 @@ import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
 import { TIMED_DOOR_PERIOD_F } from '../game/timed-door.ts'
 import type { Box } from '../physics/collision.ts'
 import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
-import { parseLevel, type TileMap } from '../physics/tilemap.ts'
+import { isRigging, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { proveClimbSealed } from './climb-seal.ts'
 import { proveDoorSealed } from './door-seal.ts'
 import type { ProfileRules } from './level.ts'
@@ -254,6 +254,18 @@ function latticeAt(value: number, label: string, denom: number, tolerance: numbe
 
 /** The Mirror-Slime's exact lattice: `160 · MIRROR_SLIME_LEAP_F²`, for its arc's 1/36 and 1/1296 terms. */
 const SLIME_LATTICE = LATTICE * MIRROR_SLIME_LEAP_F * MIRROR_SLIME_LEAP_F
+
+/** Whether each map has a net, looked up once per map: the state key asks on every state. */
+const RIGGED = new WeakMap<TileMap, boolean>()
+
+function hasRigging(map: TileMap): boolean {
+  let rigged = RIGGED.get(map)
+  if (rigged === undefined) {
+    rigged = map.tiles.some((row) => [...row].some((ch) => isRigging(ch)))
+    RIGGED.set(map, rigged)
+  }
+  return rigged
+}
 
 /** The joint period of every path the cargo runs on, in frames: the cargo's `PROP_PHASE_F`. A ship has none. */
 function cargoPhaseF(field: CargoField): number {
@@ -609,6 +621,9 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
     ...(sim.rules.warp === true
       ? [`w${sim.warpFired ? 1 : 0}:${sim.placingHold ? 1 : 0}:${Math.min(heldF, WARP_HOLD_F)}`]
       : []),
+    // Whether Pip holds a net, whether he must clear it before he may grab again, and whether he let go of it
+    // without a jump. Only on a level with a net; anywhere else all three are always false.
+    ...(hasRigging(sim.map) ? [`${p.climb ? 1 : 0}${p.climbLock ? 1 : 0}${p.letGo ? 1 : 0}`] : []),
   ].join('|')
 }
 
@@ -681,6 +696,12 @@ export function cloneSim(sim: SimState): SimState {
 
 const DIRECTIONS = [-1, 0, 1] as const
 
+/** Up and down change an outcome only on a level with rigging; any other keeps the small alphabet. */
+function verticalKeys(map: TileMap): readonly (readonly [boolean, boolean])[] {
+  if (!hasRigging(map)) return [[false, false]]
+  return [[false, false], [true, false], [false, true], [true, true]]
+}
+
 /**
  * The legal input alphabet for one frame. `left && right` is folded into "neither": the only reader of
  * the raw pair is `dir = right - left`, so the two are the same action.
@@ -698,9 +719,20 @@ export function legalInputs(sim: SimState, echoAllowed: boolean): SimInput[] {
     for (const jump of [false, true]) {
       for (const jumpPressed of [false, true]) {
         for (const sprint of [false, true]) {
-          inputs.push({ left: dir < 0, right: dir > 0, jump, jumpPressed, sprint, echoPressed: false })
-          if (echoPossible) {
-            inputs.push({ left: dir < 0, right: dir > 0, jump, jumpPressed, sprint, echoPressed: true })
+          for (const [up, down] of verticalKeys(sim.map)) {
+            inputs.push({ left: dir < 0, right: dir > 0, jump, jumpPressed, sprint, up, down, echoPressed: false })
+            if (echoPossible) {
+              inputs.push({
+                left: dir < 0,
+                right: dir > 0,
+                jump,
+                jumpPressed,
+                sprint,
+                up,
+                down,
+                echoPressed: true,
+              })
+            }
           }
         }
       }
@@ -869,6 +901,7 @@ function footholdKey(sim: SimState): string {
     q(p.y, FOOTHOLD_POS_PX),
     p.grounded ? 1 : 0,
     p.onPlatform ? 1 : 0,
+    p.climb ? 1 : 0,
     sim.field.airCharges,
     echoes,
     sim.switches.doors.map((d) => (d.open ? 1 : 0)).join(''),
@@ -922,6 +955,17 @@ function holdAt(frame: number, start: number): { readonly down: boolean; readonl
   return { down, pressed: frame === start, heldF: down ? frame - start + 1 : 0 }
 }
 
+/** Play one frame of a transition and record it. True when Pip died in it, which ends the transition. */
+function stepDies(sim: SimState, input: SimInput, inputs: SimInput[], track: RespawnTrack, ctx: SearchCtx): boolean {
+  const deaths = sim.deaths
+  inputs.push(input)
+  stepSim(sim, input)
+  const died = sim.deaths > deaths
+  trackRespawn(sim, track, died)
+  if (died) noteDeath(sim, track, ctx)
+  return died
+}
+
 /**
  * The walk transitions for every `RUN_FRAMES` threshold, in order, from one stepped walk: each ends
  * at the first grounded frame at or after its threshold, or at the target.
@@ -938,18 +982,10 @@ function walkOutAll(
   const results: (Transition | null)[] = RUN_FRAMES.map(() => null)
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
-  const deathMark = sim.deaths
   let next = 0
   for (let i = 0; i < MAX_TRANSITION_FRAMES && next < RUN_FRAMES.length; i++) {
     const input = warp ? inputOf(dir, false, false, sprint, false, 0) : inputOf(dir, false, false, sprint, false)
-    inputs.push(input)
-    stepSim(sim, input)
-    const died = sim.deaths > deathMark
-    trackRespawn(sim, track, died)
-    if (died) {
-      noteDeath(sim, track, ctx)
-      break
-    }
+    if (stepDies(sim, input, inputs, track, ctx)) break
     const hit = reachedTarget(sim, target)
     const grounded = sim.player.grounded
     while (next < RUN_FRAMES.length && (hit || (i + 1 >= RUN_FRAMES[next]! && grounded))) {
@@ -974,30 +1010,24 @@ function jumpOut(
   warp: boolean,
   track: RespawnTrack,
   ctx: SearchCtx,
+  up = false,
 ): Transition | null {
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
-  const deathMark = sim.deaths
   for (let frame = 0; frame < MAX_TRANSITION_FRAMES; frame++) {
     const airborne = frame > 0
     const jump = airborne ? frame <= hold : hold > 0
     const jumpPressed = frame === 0
     const echoPressed = echoAt !== null && frame === echoAt
     // A real press is one held frame: `echoPressed` and `echoHeldF: 1` together, then released.
-    const input = warp
+    const keys = warp
       ? inputOf(dir, jump, jumpPressed, sprint, echoPressed, echoPressed ? 1 : 0)
       : inputOf(dir, jump, jumpPressed, sprint, echoPressed)
-    inputs.push(input)
-    stepSim(sim, input)
-    const died = sim.deaths > deathMark
-    trackRespawn(sim, track, died)
+    const input = up ? { ...keys, up: true } : keys
+    if (stepDies(sim, input, inputs, track, ctx)) return null
     if (warp && echoPressed && sim.field.echoes.length === start.field.echoes.length) {
       // The placement was refused, so this jump is the no-Echo jump already generated — its inputs
       // differ only in a held frame that cannot reach the warp threshold. Stop rather than replay it.
-      return null
-    }
-    if (died) {
-      noteDeath(sim, track, ctx)
       return null
     }
     if (reachedTarget(sim, target)) return { inputs, state: sim }
@@ -1008,14 +1038,16 @@ function jumpOut(
 }
 
 /**
- * Walk `preFrames`, hold the Echo key `WARP_HOLD_F` frames (pressed on the first), then walk until
+ * Walk (or, with `jumpHold`, jump and keep the jump key for that many frames), hold the Echo key
+ * `WARP_HOLD_F` frames from `holdStart` while moving in `holdDir`, then release and go on until
  * grounded. A refused warp does nothing; the search never claims a warp that did not fire.
  */
-function holdWalkOut(
+function holdOut(
   start: SimState,
   dir: number,
   sprint: boolean,
-  preFrames: number,
+  jumpHold: number | null,
+  holdStart: number,
   holdDir: number,
   target: ReachTarget,
   track: RespawnTrack,
@@ -1023,60 +1055,70 @@ function holdWalkOut(
 ): Transition | null {
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
-  const deathMark = sim.deaths
   for (let frame = 0; frame < MAX_TRANSITION_FRAMES; frame++) {
-    const hold = holdAt(frame, preFrames)
+    const jump = jumpHold !== null && (frame === 0 ? jumpHold > 0 : frame <= jumpHold)
+    const hold = holdAt(frame, holdStart)
     const move = hold.down ? holdDir : dir
-    const input = inputOf(move, false, false, sprint, hold.pressed, hold.heldF)
-    inputs.push(input)
-    stepSim(sim, input)
-    const died = sim.deaths > deathMark
-    trackRespawn(sim, track, died)
-    if (died) {
-      noteDeath(sim, track, ctx)
-      return null
-    }
+    const input = inputOf(move, jump, jumpHold !== null && frame === 0, sprint, hold.pressed, hold.heldF)
+    if (stepDies(sim, input, inputs, track, ctx)) return null
     if (reachedTarget(sim, target)) return { inputs, state: sim }
     // Only after the hold has fired and been released: a state returned mid-hold would still have
     // the key down, and a foothold is a state with the key up.
-    if (frame >= preFrames + WARP_HOLD_F && sim.player.grounded) return { inputs, state: sim }
+    if (frame >= holdStart + WARP_HOLD_F && sim.player.grounded) return { inputs, state: sim }
   }
   return null
 }
 
+/** True when a rigging tile sits within one tile of the player's box — worth trying a climb from here. */
+function nearRigging(sim: SimState): boolean {
+  if (sim.player.climb) return true
+  const p = sim.player
+  const c0 = Math.floor(p.x / 16) - 1
+  const c1 = Math.floor((p.x + PLAYER_W) / 16) + 1
+  const r0 = Math.floor(p.y / 16) - 1
+  const r1 = Math.floor((p.y + p.h) / 16) + 1
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (isRigging(tileAt(sim.map, c, r))) return true
+  return false
+}
+
 /**
- * Jump and hold the Echo key from `holdStart` (0 = launch, later = mid-air), then release and go on
- * until grounded.
+ * One climbing programme: hold up (or down) with a sideways lean until Pip is grounded again, the
+ * target is reached, or the frame budget runs out. `up` climbs the net to its top and steps off onto
+ * whatever deck sits there; `down` climbs to the bottom and drops. Returns null when it never left
+ * the ground or died.
  */
-function holdJumpOut(
+function climbOut(
   start: SimState,
   dir: number,
-  sprint: boolean,
-  jumpHold: number,
-  holdStart: number,
+  up: boolean,
   target: ReachTarget,
   track: RespawnTrack,
   ctx: SearchCtx,
 ): Transition | null {
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
-  const deathMark = sim.deaths
+  let climbed = sim.player.climb
   for (let frame = 0; frame < MAX_TRANSITION_FRAMES; frame++) {
-    const jump = frame === 0 ? jumpHold > 0 : frame <= jumpHold
-    const hold = holdAt(frame, holdStart)
-    const input = inputOf(dir, jump, frame === 0, sprint, hold.pressed, hold.heldF)
-    inputs.push(input)
-    stepSim(sim, input)
-    const died = sim.deaths > deathMark
-    trackRespawn(sim, track, died)
-    if (died) {
-      noteDeath(sim, track, ctx)
-      return null
+    const input: SimInput = {
+      left: dir < 0,
+      right: dir > 0,
+      jump: false,
+      jumpPressed: false,
+      sprint: false,
+      up,
+      down: !up,
+      echoPressed: false,
     }
+    if (stepDies(sim, input, inputs, track, ctx)) return null
+    if (sim.player.climb) climbed = true
     if (reachedTarget(sim, target)) return { inputs, state: sim }
-    if (frame >= holdStart + WARP_HOLD_F && sim.player.grounded) return { inputs, state: sim }
+    if (sim.player.grounded) {
+      if (!climbed) return null
+      // Stepping off at the top or landing after a drop: the walk is over the moment he stands.
+      return frame > 0 ? { inputs, state: sim } : null
+    }
   }
-  return null
+  return climbed ? { inputs, state: sim } : null
 }
 
 /** Every transition the finder tries from one foothold. */
@@ -1125,7 +1167,7 @@ function transitionsFrom(
       for (const sprint of [false, true]) {
         for (const preFrames of WALK_HOLD_STARTS) {
           for (const holdDir of DIRECTIONS) {
-            const held = holdWalkOut(start, dir, sprint, preFrames, holdDir, target, { ...respawnTrack }, ctx)
+            const held = holdOut(start, dir, sprint, null, preFrames, holdDir, target, { ...respawnTrack }, ctx)
             if (held !== null) out.push(held)
           }
         }
@@ -1135,9 +1177,31 @@ function transitionsFrom(
       for (const sprint of [false, true]) {
         for (const hold of JUMP_HOLDS) {
           for (const holdStart of JUMP_HOLD_STARTS) {
-            const held = holdJumpOut(start, dir, sprint, hold, holdStart, target, { ...respawnTrack }, ctx)
+            const held = holdOut(start, dir, sprint, hold, holdStart, dir, target, { ...respawnTrack }, ctx)
             if (held !== null) out.push(held)
           }
+        }
+      }
+    }
+  }
+
+  // Rigging: climb up or down from a foothold near a net, and jumps that hold up so a leap through
+  // the air grabs a net across a gap.
+  if (hasRigging(start.map)) {
+    if (nearRigging(start)) {
+      for (const dir of DIRECTIONS) {
+        for (const up of [true, false]) {
+          const climbed = climbOut(start, dir, up, target, { ...respawnTrack }, ctx)
+          if (climbed !== null) out.push(climbed)
+        }
+      }
+    }
+    // Up-held jumps in every direction, so a mirrored room leaps left onto its nets the same way.
+    for (const dir of DIRECTIONS) {
+      for (const sprint of [false, true]) {
+        for (const hold of JUMP_HOLDS) {
+          const jumped = jumpOut(start, dir, sprint, hold, null, target, warp, { ...respawnTrack }, ctx, true)
+          if (jumped !== null) out.push(jumped)
         }
       }
     }
@@ -1457,18 +1521,22 @@ export function exactWarpActions(
         for (const sprint of [false, true]) {
           for (const down of keyStates) {
             const nextHeld = down ? Math.min(held + 1, WARP_HOLD_F) : 0
-            actions.push({
-              input: {
-                left: dir < 0,
-                right: dir > 0,
-                jump,
-                jumpPressed,
-                sprint,
-                echoPressed: down && held === 0,
-                echoHeldF: nextHeld,
-              },
-              held: nextHeld,
-            })
+            for (const [climbUp, climbDown] of verticalKeys(sim.map)) {
+              actions.push({
+                input: {
+                  left: dir < 0,
+                  right: dir > 0,
+                  jump,
+                  jumpPressed,
+                  sprint,
+                  up: climbUp,
+                  down: climbDown,
+                  echoPressed: down && held === 0,
+                  echoHeldF: nextHeld,
+                },
+                held: nextHeld,
+              })
+            }
           }
         }
       }

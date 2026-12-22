@@ -14,7 +14,7 @@
 // P-meter holds, and only the declared dynamic barriers (a shut switch-started door, a moving wall
 // too tall to clear) and the tile grid's solid cells stop a jump — so it never calls a finishable
 // spot dead in `test-fair-warp`, the only room with an Echo limit. Elsewhere it still can: it does
-// not know water, piston lifts, one-way ladders, or a floor that runs on under a checkpoint on a
+// not know water, piston lifts, one-way ladders, nets, or a floor that runs on under a checkpoint on a
 // ledge, and then restarts too early. Teach it those before another room or a level declares
 // `echoLimit`; `sim-rules.test.ts` keeps the catalogue free of it until then.
 //

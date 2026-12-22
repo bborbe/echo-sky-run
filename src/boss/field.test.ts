@@ -10,6 +10,8 @@ import {
   stepBaron,
 } from './baron.ts'
 import { createBossField } from './field.ts'
+import { earlyEnds, endsEarly } from './goal-sweep.ts'
+import { LEVEL_ROWS } from '../levels/levelBaron.level.ts'
 
 /** A hit that satisfies the current phase's Echo use — the only kind the Baron accepts. */
 function landHit(state: ReturnType<typeof createBaronState>): boolean {
@@ -100,6 +102,18 @@ describe('a level carrying the Clockwork Baron', () => {
     expect(field.state.phaseIndex).toBe(1)
     expect(field.state.hp).toBe(BARON_PHASES[1].hp)
     expect(BARON_FLOOR_Y).toBe(192)
+  })
+})
+
+describe('the level ends only after the last hit', () => {
+  it('no run for the goal ends 1-B, by running, by one jump at any time, or over Echoes', () => {
+    expect(createBossField().sealsGoal).toBe(true)
+    expect(earlyEnds('1-B', LEVEL_ROWS, true)).toEqual({ tries: 722, ends: 0 })
+  })
+
+  it('positive control: without the seal the same runs do end it, one jump past the Baron among them', () => {
+    expect(endsEarly('1-B', LEVEL_ROWS, false, { jumpAt: 22, hold: 45, sprint: false, echoAt: null })).toBe(true)
+    expect(earlyEnds('1-B', LEVEL_ROWS, false).ends).toBeGreaterThan(100)
   })
 })
 

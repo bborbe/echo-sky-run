@@ -1,12 +1,15 @@
 import { groundUnder, moveBox, type Box } from './collision.ts'
 import {
   ACCEL,
+  CLIMB_SPEED,
   CORNER_CORRECTION_PX,
   COYOTE_F,
+  EPS,
   FRICTION,
   GRAVITY_FALL,
   GRAVITY_HELD,
   JUMP_BUFFER_F,
+  JUMP_OFF_VX,
   JUMP_V,
   JUMP_V_SPRINT,
   MAX_FALL,
@@ -17,8 +20,9 @@ import {
   PLAYER_W,
   RUN_MAX,
   SPRINT_MAX,
+  TILE,
 } from './constants.ts'
-import type { TileMap } from './tilemap.ts'
+import { isRigging, tileAt, type TileMap } from './tilemap.ts'
 
 export interface PlayerInput {
   readonly left: boolean
@@ -28,6 +32,13 @@ export interface PlayerInput {
   /** Jump went down this frame only. */
   readonly jumpPressed: boolean
   readonly sprint: boolean
+  /**
+   * Up held: grabs rigging the box touches, and climbs it. Absent means false, so every recording
+   * and replay that predates climbing plays back exactly as before.
+   */
+  readonly up?: boolean
+  /** Down held: climbs down rigging; with a jump press it drops off instead of jumping. */
+  readonly down?: boolean
 }
 
 export interface PlayerState {
@@ -48,6 +59,19 @@ export interface PlayerState {
   hitCeiling: boolean
   /** True when the ground under Pip is a ghost Echo rather than the level's tiles. */
   onPlatform: boolean
+  /** True while holding on to rigging: no gravity, climbing instead of walking. */
+  climb: boolean
+  /**
+   * Latched when Pip leaves rigging (jump off, drop, past the bottom, hurt): no grab again until his
+   * box is clear of the net or he is back on the ground, so a jump off never re-grabs mid-air.
+   */
+  climbLock: boolean
+  /**
+   * True from letting go of rigging without a jump — a step off, a drop, the last rung, a hit — until he
+   * stands, holds a net again or presses jump. The keys he held belonged to the climb: a jump key among
+   * them, as ArrowUp is, does not jump again where he lands.
+   */
+  letGo: boolean
 }
 
 /**
@@ -67,6 +91,9 @@ export function createPlayer(x: number, y: number, h: number = PLAYER_H): Player
     jumpBuffer: 0,
     hitCeiling: false,
     onPlatform: false,
+    climb: false,
+    climbLock: false,
+    letGo: false,
   }
 }
 
@@ -115,6 +142,240 @@ function ceilingCornerFix(
   return null
 }
 
+// ---------------------------------------------------------------------------------------------------
+// Rigging: the rope-net tile. A net is every `R` cell the player's box touches; holding up grabs it,
+// up/down climb it, left/right slide across it while it is wide enough, jump leaves it, and down plus
+// jump drops straight off. Every helper is allocation-free for the fixed-step budget.
+// ---------------------------------------------------------------------------------------------------
+
+/** Scratch extent of the net at the player's current height: left edge and right edge in px. */
+const EXTENT = { minX: 0, maxX: 0 }
+/** Scratch vertical span of the net at the player's column: top edge and bottom edge in px. */
+const SPAN = { topY: 0, bottomY: 0 }
+
+function rowHasRigging(map: TileMap, c0: number, c1: number, row: number): boolean {
+  for (let c = c0; c <= c1; c++) if (isRigging(tileAt(map, c, row))) return true
+  return false
+}
+
+function colHasRigging(map: TileMap, col: number, r0: number, r1: number): boolean {
+  for (let r = r0; r <= r1; r++) if (isRigging(tileAt(map, col, r))) return true
+  return false
+}
+
+/**
+ * True when the box overlaps a rigging cell. Strict on the bottom edge: standing on a deck whose top
+ * is level with a net's top is NOT touching the net below his feet, so walking on the deck never
+ * re-grabs. That is the only test a fresh grab uses.
+ */
+function touchesRigging(x: number, y: number, h: number, map: TileMap): boolean {
+  const c0 = Math.floor(x / TILE)
+  const c1 = Math.floor((x + PLAYER_W - EPS) / TILE)
+  const r0 = Math.floor(y / TILE)
+  const r1 = Math.floor((y + h - EPS) / TILE)
+  for (let r = r0; r <= r1; r++) if (rowHasRigging(map, c0, c1, r)) return true
+  return false
+}
+
+/**
+ * True while Pip is still supported by the net he holds: an overlap, or his feet exactly level with
+ * the top edge of a net cell in his column — the top-rung hold, where his box sits above the net.
+ */
+function holdsRigging(x: number, y: number, h: number, map: TileMap): boolean {
+  if (touchesRigging(x, y, h, map)) return true
+  const feet = y + h
+  const row = Math.floor(feet / TILE)
+  if (Math.abs(feet - row * TILE) > EPS) return false
+  return rowHasRigging(map, Math.floor(x / TILE), Math.floor((x + PLAYER_W - EPS) / TILE), row)
+}
+
+/** Fill EXTENT with the horizontal extent of the net at the player's height. False when none is there. */
+function riggingExtent(x: number, y: number, h: number, map: TileMap): boolean {
+  const r0 = Math.floor(y / TILE)
+  const r1 = Math.floor((y + h) / TILE)
+  const c0 = Math.floor(x / TILE)
+  const c1 = Math.floor((x + PLAYER_W - EPS) / TILE)
+  let lo = -1
+  let hi = -1
+  for (let c = c0; c <= c1; c++) {
+    if (!colHasRigging(map, c, r0, r1)) continue
+    if (lo < 0) lo = c
+    hi = c
+  }
+  if (lo < 0) return false
+  while (colHasRigging(map, lo - 1, r0, r1)) lo--
+  while (colHasRigging(map, hi + 1, r0, r1)) hi++
+  EXTENT.minX = lo * TILE
+  EXTENT.maxX = (hi + 1) * TILE
+  return true
+}
+
+/** Fill SPAN with the vertical extent of the net at the player's column. False when none is there. */
+function riggingSpan(x: number, y: number, h: number, map: TileMap): boolean {
+  const c0 = Math.floor(x / TILE)
+  const c1 = Math.floor((x + PLAYER_W - EPS) / TILE)
+  const rLow = Math.floor(y / TILE)
+  const rHigh = Math.floor((y + h) / TILE)
+  let anchor = -1
+  for (let r = rHigh; r >= rLow; r--) {
+    if (rowHasRigging(map, c0, c1, r)) {
+      anchor = r
+      break
+    }
+  }
+  if (anchor < 0) return false
+  let top = anchor
+  let bottom = anchor
+  while (rowHasRigging(map, c0, c1, top - 1)) top--
+  while (rowHasRigging(map, c0, c1, bottom + 1)) bottom++
+  SPAN.topY = top * TILE
+  SPAN.bottomY = (bottom + 1) * TILE
+  return true
+}
+
+/**
+ * The rigging state machine for one fixed step.
+ *
+ * Returns 0 when Pip is not on rigging and the normal step should run as always; 1 when the frame was
+ * spent climbing; 2 when Pip just left the net this frame (jump off, drop, past the bottom, step off
+ * onto ground) and the normal step should continue — without arming the jump buffer, which would
+ * otherwise make a buffered press bounce him off the ground he lands on.
+ */
+function stepRigging(
+  s: PlayerState,
+  input: PlayerInput,
+  map: TileMap,
+  platforms: readonly Box[],
+  solids: readonly Box[],
+): 0 | 1 | 2 {
+  const up = input.up === true
+  const down = input.down === true
+  const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0)
+
+  let justGrabbed = false
+  if (!s.climb) {
+    if (s.climbLock && (s.grounded || !touchesRigging(s.x, s.y, s.h, map))) s.climbLock = false
+    if (!up || s.climbLock || !touchesRigging(s.x, s.y, s.h, map)) return 0
+    // Deliberate grab: up held in front of the net. The press that grabbed is spent — a jump key
+    // shared with up (ArrowUp) must not also fire a jump off on the same frame.
+    justGrabbed = true
+    s.climb = true
+    s.letGo = false
+    s.vx = 0
+    s.vy = 0
+    s.grounded = false
+    s.onPlatform = false
+    s.coyote = 0
+  }
+
+  // Jump off in the held direction; down plus jump drops straight off with no jump.
+  if (input.jumpPressed && !justGrabbed) {
+    s.climb = false
+    s.climbLock = true
+    s.grounded = false
+    s.onPlatform = false
+    s.coyote = 0
+    if (down) {
+      s.letGo = true
+      s.vx = 0
+      s.vy = 0
+      return 2
+    }
+    const sprinting = input.sprint && s.meter >= METER_MAX
+    s.vy = -(sprinting ? JUMP_V_SPRINT : JUMP_V)
+    s.vx = dir * JUMP_OFF_VX
+    return 2
+  }
+
+  // --- sideways: slide within the net's width, or step off its edge onto ground at feet level
+  if (riggingExtent(s.x, s.y, s.h, map)) {
+    const lo = EXTENT.minX
+    const hi = EXTENT.maxX - PLAYER_W
+    // Ease onto the net at climb speed instead of snapping: grabbing at a net's edge pulls Pip in
+    // by at most CLIMB_SPEED a frame, through the collision step so a solid still stops him. The
+    // sideways input is skipped on an easing frame — with left/right held, its clamp to the net's
+    // edge would otherwise jump him the rest of the way in one frame.
+    let easing = false
+    if (s.x < lo || s.x > hi) {
+      const target = s.x < lo ? lo : hi
+      const step = Math.max(-CLIMB_SPEED, Math.min(CLIMB_SPEED, target - s.x))
+      PLAYER_BOX.x = s.x
+      PLAYER_BOX.y = s.y
+      PLAYER_BOX.h = s.h
+      const eased = moveBox(PLAYER_BOX, step, 0, map, platforms, solids)
+      s.x = eased.x
+      easing = true
+    }
+    if (dir !== 0 && !easing) {
+      const want = s.x + dir * CLIMB_SPEED
+      const inside = want < lo ? lo : want > hi ? hi : want
+      PLAYER_BOX.x = s.x
+      PLAYER_BOX.y = s.y
+      PLAYER_BOX.h = s.h
+      if (inside !== s.x) {
+        const moved = moveBox(PLAYER_BOX, inside - s.x, 0, map, platforms, solids)
+        s.x = moved.x
+      } else {
+        const moved = moveBox(PLAYER_BOX, dir * CLIMB_SPEED, 0, map, platforms, solids)
+        if (!moved.hitLeft && !moved.hitRight) {
+          PLAYER_BOX.x = moved.x
+          if (groundUnder(PLAYER_BOX, map, platforms, solids) !== 'none') {
+            s.x = moved.x
+            s.climb = false
+            s.climbLock = false
+            s.letGo = true
+            return 2
+          }
+        }
+      }
+    }
+  }
+
+  // --- up and down, clamped to the net's span
+  const dy = up && !down ? -CLIMB_SPEED : down && !up ? CLIMB_SPEED : 0
+  if (dy !== 0 && riggingSpan(s.x, s.y, s.h, map)) {
+    if (dy > 0 && s.y + s.h + dy > SPAN.bottomY) {
+      // Climbed past the bottom (or the feet were already below a low grab's last rung): let go and
+      // fall from where he is — never move him, and only ever let go downwards.
+      s.climb = false
+      s.climbLock = true
+      s.letGo = true
+      s.vx = 0
+      s.vy = 0
+      return 2
+    }
+    let ny = s.y + dy
+    if (dy < 0 && ny + s.h < SPAN.topY) ny = SPAN.topY - s.h
+    if (ny !== s.y) {
+      PLAYER_BOX.x = s.x
+      PLAYER_BOX.y = s.y
+      PLAYER_BOX.h = s.h
+      const moved = moveBox(PLAYER_BOX, 0, ny - s.y, map, platforms, solids)
+      s.y = moved.y
+      if (moved.hitBottom) {
+        // A one-way top or Echo inside the column caught his feet: stand on it.
+        s.climb = false
+        s.climbLock = false
+        s.letGo = true
+        return 2
+      }
+    }
+  }
+
+  // No net under the box any more (a solid blocked the move, or the span ended): let go.
+  if (!holdsRigging(s.x, s.y, s.h, map)) {
+    s.climb = false
+    s.climbLock = true
+    s.letGo = true
+    return 2
+  }
+  s.vx = 0
+  s.vy = 0
+  s.grounded = false
+  s.onPlatform = false
+  return 1
+}
+
 /**
  * Advance the player one fixed step. Mutates and returns `state`; the simulation is a plain fold over
  * this function, which is what makes it deterministic for identical input sequences.
@@ -133,7 +394,18 @@ export function stepPlayer(
   fallCap: number = MAX_FALL,
   solids: readonly Box[] = [],
 ): PlayerState {
-  if (input.jumpPressed) s.jumpBuffer = JUMP_BUFFER_F
+  // Rigging first: it owns the frame while Pip holds on, and a release hands the frame to the normal
+  // step below. A jump off or drop must not arm the jump buffer — the press was spent leaving.
+  const rig = stepRigging(s, input, map, platforms, solids)
+  if (rig === 1) {
+    s.jumpBuffer = 0
+    s.hitCeiling = false
+    return s
+  }
+  if (rig === 0 && input.jumpPressed) {
+    s.jumpBuffer = JUMP_BUFFER_F
+    s.letGo = false
+  }
 
   // Read before the move: a fresh landing is the transition from airborne to grounded, and the
   // Echo's two landing rules below hang on it.
@@ -228,11 +500,13 @@ export function stepPlayer(
   //
   // The same landing re-arms the jump buffer while jump is still held: the press that carried him
   // onto the Echo is a single keydown edge, already spent, so without this the only way off is a
-  // release-and-press — the second half of the same report.
+  // release-and-press — the second half of the same report. A key he held on a net he let go of carried
+  // him nowhere, so it does not count.
   if (ground === 'platform') {
     if (!wasGrounded && dir === 0) s.vx = 0
-    if (!wasGrounded && input.jump) s.jumpBuffer = JUMP_BUFFER_F
+    if (!wasGrounded && input.jump && !s.letGo) s.jumpBuffer = JUMP_BUFFER_F
   }
+  if (s.grounded) s.letGo = false
 
   if (s.jumpBuffer > 0) s.jumpBuffer -= 1
 
