@@ -92,6 +92,12 @@ export const PISTON_PHASE_TILES: readonly (readonly [string, number])[] = [
 ]
 /** A windmill's hub is this cell: the wheel turns about its centre and its treads travel four tiles out. */
 export const WINDMILL = 'm'
+/**
+ * A rope-net rigging tile: not solid, not a one-way top. Holding up while the player's box touches it
+ * grabs on; adjacent `R` cells form one net that can be climbed up, down and sideways. `R` is unused
+ * by every other tile.
+ */
+export const RIGGING = 'R'
 
 /**
  * World 4's force tiles. A zone is a run of one character in a row: wind pushes along `dir`, water
@@ -179,6 +185,11 @@ export function isSolid(ch: string): boolean {
 /** A one-way tile blocks only a fall from above; it is ignored when rising or moving sideways. */
 export function isOneWay(ch: string): boolean {
   return ch === ONEWAY
+}
+
+/** A rigging tile: climbable, never solid. */
+export function isRigging(ch: string): boolean {
+  return ch === RIGGING
 }
 
 /** The top-left corner of the first tile matching a character, or null when the level has none. */

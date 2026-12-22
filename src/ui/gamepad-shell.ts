@@ -2,7 +2,7 @@
 // (src/ui/gamepad.ts). Holding, not tapping: this is a platformer, so the run key and the stick are
 // held for as long as the button is. A connection change shows a toast.
 import { DEFAULT_BINDINGS, type Bindings } from './bindings.ts'
-import { keyForCode, padCodes, pickPad } from './gamepad.ts'
+import { keyForCode, padCodes, padJumpCode, pickPad } from './gamepad.ts'
 
 export interface GamepadShell {
   /** The connected pad's id, or null. */
@@ -32,15 +32,23 @@ export interface GamepadOptions {
 
 const TOAST_MS = 2500
 
-function dispatch(code: string, down: boolean): void {
-  window.dispatchEvent(
-    new KeyboardEvent(down ? 'keydown' : 'keyup', {
-      code,
-      key: keyForCode(code),
-      bubbles: true,
-      cancelable: true,
-    }),
-  )
+/** The keydown events the pad's A button raised: a dedicated jump, never a key shared with up. */
+const PAD_JUMP_EVENTS = new WeakSet<Event>()
+
+/** True when this event is the pad's A button going down — a dedicated jump. */
+export function isPadJumpEvent(event: Event): boolean {
+  return PAD_JUMP_EVENTS.has(event)
+}
+
+function dispatch(code: string, down: boolean, dedicatedJump = false): void {
+  const event = new KeyboardEvent(down ? 'keydown' : 'keyup', {
+    code,
+    key: keyForCode(code),
+    bubbles: true,
+    cancelable: true,
+  })
+  if (down && dedicatedJump) PAD_JUMP_EVENTS.add(event)
+  window.dispatchEvent(event)
 }
 
 /**
@@ -80,8 +88,10 @@ export function mountGamepad(nav: Navigator = navigator, options: GamepadOptions
     // The first frame after a pad appears sees every button already down as a new press. That is
     // deliberate: browsers reveal a pad only once one of its buttons is pressed, so that press is
     // the player's first input and must not be thrown away waiting for a second one.
-    const current = new Set(pad === null ? [] : padCodes(pad, options.bindings?.() ?? DEFAULT_BINDINGS))
-    for (const code of current) if (!held.has(code)) dispatch(code, true)
+    const bindings = options.bindings?.() ?? DEFAULT_BINDINGS
+    const current = new Set(pad === null ? [] : padCodes(pad, bindings))
+    const jumpCode = pad === null ? null : padJumpCode(pad, bindings)
+    for (const code of current) if (!held.has(code)) dispatch(code, true, code === jumpCode)
     for (const code of held) if (!current.has(code)) dispatch(code, false)
     held = current
 

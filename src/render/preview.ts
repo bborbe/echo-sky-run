@@ -18,6 +18,7 @@ import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
 import { Camera, VIEW_H } from './camera.ts'
 import { Juice } from './juice.ts'
+import { viewSettles } from './view-rest.ts'
 import type { WorldPainter, WorldState } from './world.ts'
 
 /** Which spot a still is framed on: the level's opening state, or its declared set piece. */
@@ -133,6 +134,73 @@ export function previewCamera(map: TileMap, player: PlayerState, viewW: number):
   camera.setViewWidth(viewW)
   camera.update(player.x, player.y, player.h, map.cols * TILE, map.rows * TILE)
   return { x: Math.round(camera.x), y: Math.round(camera.y) }
+}
+
+/** A move of Pip this far in one frame is a respawn, not a step: he runs at most 3 px a frame. */
+const PREVIEW_RESPAWN_PX = 4 * TILE
+
+/**
+ * The live preview's camera: ONE `Camera` carried from frame to frame behind the tile view and
+ * updated exactly as the game's own camera is — with Pip's speed, whether the view settles under
+ * him (`viewSettles`) and the frame's time — so the level playing behind the tiles is framed the
+ * way the game would frame it. A fresh camera per frame would drop the rest line and the look-ahead
+ * and bob the view with every jump.
+ *
+ * It starts anew when the focused level changes, when the preview's run starts over, when Pip jumps
+ * far across the level (a respawn), and after the tile view was closed and opened again (`close`).
+ * Pure and DOM-free, so the framing is a unit test; it allocates nothing per frame.
+ */
+export class PreviewCamera {
+  private readonly camera = new Camera()
+  private levelId: string | null = null
+  private lastMap: TileMap | null = null
+  private lastFrames = 0
+  private lastX = 0
+  private lastY = 0
+  private open = false
+
+  /** The tile view is not showing a live preview any more: the next one starts the camera over. */
+  close(): void {
+    this.open = false
+  }
+
+  /** Follow the preview's Pip one frame. `dt` is the time since the last frame, in 60 Hz frames. */
+  update(levelId: string, state: WorldState, viewW: number, dt: number): void {
+    const player = state.player
+    const far = Math.abs(player.x - this.lastX) > PREVIEW_RESPAWN_PX || Math.abs(player.y - this.lastY) > PREVIEW_RESPAWN_PX
+    if (!this.open || this.levelId !== levelId || state.map !== this.lastMap || state.frames < this.lastFrames || far) {
+      this.camera.reset()
+      this.levelId = levelId
+      this.lastMap = state.map
+    }
+    this.open = true
+    this.lastFrames = state.frames
+    this.lastX = player.x
+    this.lastY = player.y
+    this.camera.setViewWidth(viewW)
+    const px = state.prevX + (player.x - state.prevX) * state.alpha
+    const py = state.prevY + (player.y - state.prevY) * state.alpha
+    this.camera.update(
+      px,
+      py,
+      player.h,
+      state.map.cols * TILE,
+      state.map.rows * TILE,
+      player.vx,
+      viewSettles(player, state.echoes, state.cargo),
+      dt,
+    )
+  }
+
+  /** Left edge of the view, in whole pixels. */
+  get x(): number {
+    return Math.round(this.camera.x)
+  }
+
+  /** Top edge of the view, in whole pixels. */
+  get y(): number {
+    return Math.round(this.camera.y)
+  }
 }
 
 function clamp(value: number, low: number, high: number): number {
