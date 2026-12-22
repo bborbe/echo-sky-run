@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
-import { findTestRoom } from '../levels/test-rooms.ts'
+import { artKitFor } from '../levels/art-kit.ts'
+import { findLevel, LEVEL_CATALOGUE } from '../levels/catalogue.ts'
+import { TEST_ROOMS } from '../levels/test-rooms.ts'
 import {
   BARS,
   BOSS_BARS,
@@ -89,6 +90,9 @@ describe('world 1 music', () => {
 describe('the boss theme and the track selection', () => {
   it('selects the boss track on the Baron level and the loop everywhere else', () => {
     expect(musicTrackFor('1-B')).toBe('boss')
+    // World 2's boss and set piece keep the world-1 loop they play today.
+    expect(musicTrackFor('2-B', artKitFor('2-B')?.name)).toBe('world-1')
+    expect(musicTrackFor('2-S', artKitFor('2-S')?.name)).toBe('world-1')
     for (const level of LEVEL_CATALOGUE) {
       if (level.id === '1-B') continue
       expect(musicTrackFor(level.id), level.id).toBe('world-1')
@@ -186,19 +190,33 @@ describe('world 2 music', () => {
     expect(notes(world2ScoreVoices())).not.toBe(notes(scoreVoices()))
   })
 
-  it('is selected only by the harbour room: test-harbour plays world-2, World 1 and 2-1 to 2-4 keep world-1', () => {
+  it('is selected by the Brasswater Harbour art kit, not by a level id or list entry', () => {
     expect(MUSIC_TRACKS).toContain('world-2')
-    expect(findTestRoom('test-harbour')?.music).toBe('world-2')
-    expect(musicTrackFor('test-harbour', findTestRoom('test-harbour')?.music)).toBe('world-2')
-    expect(musicTrackFor('test-harbour')).toBe('world-2')
-    expect(musicTrackFor('2-1')).toBe('world-1')
-    expect(musicTrackFor('2-2')).toBe('world-1')
-    expect(musicTrackFor('2-3')).toBe('world-1')
-    expect(musicTrackFor('2-4')).toBe('world-1')
+    // The harbour room declares the kit and plays the harbour track — never World 1's.
+    expect(artKitFor('test-harbour')?.name).toBe('brasswater-harbour')
+    expect(musicTrackFor('test-harbour', artKitFor('test-harbour')?.name)).toBe('world-2')
+    expect(musicTrackFor('test-harbour', artKitFor('test-harbour')?.name)).not.toBe('world-1')
+    // A meadow room and a World 1 level never play the harbour track.
+    expect(artKitFor('test-meadow')?.name).toBe('windmill-meadows')
+    expect(musicTrackFor('test-meadow', artKitFor('test-meadow')?.name)).toBe('world-1')
+    expect(musicTrackFor('1-1', artKitFor('1-1')?.name)).not.toBe('world-2')
+    expect(musicTrackFor('1-1', artKitFor('1-1')?.name)).toBe('world-1')
+    // A future level with the harbour kit gets the harbour track with no list entry and no kit's name
+    // in the audio layer: only the kit name the caller passes decides.
+    expect(findLevel('future-harbour-level')).toBeUndefined()
+    expect(musicTrackFor('future-harbour-level', 'brasswater-harbour')).toBe('world-2')
+    // World 2's ordinary levels keep what they play today, and the Baron keeps the boss theme.
+    for (const id of ['2-1', '2-2', '2-3', '2-4']) {
+      expect(musicTrackFor(id, artKitFor(id)?.name), id).toBe('world-1')
+    }
+    expect(musicTrackFor('1-B', artKitFor('1-B')?.name)).toBe('boss')
     for (const level of LEVEL_CATALOGUE) {
       if (level.id === '1-B') continue
-      expect(level.music, level.id).toBeUndefined()
-      expect(musicTrackFor(level.id, level.music), level.id).toBe('world-1')
+      expect(musicTrackFor(level.id, level.artKit?.name), level.id).toBe('world-1')
+    }
+    for (const room of TEST_ROOMS) {
+      const want = room.artKit?.name === 'brasswater-harbour' ? 'world-2' : 'world-1'
+      expect(musicTrackFor(room.id, room.artKit?.name), room.id).toBe(want)
     }
   })
 })

@@ -233,14 +233,13 @@ export type MusicTrack = (typeof MUSIC_TRACKS)[number]
 
 /**
  * Which track a level plays. The Clockwork Baron's arena is the one boss level, so it gets the boss
- * theme; a level that asks for a track in its own meta gets that one (the Brasswater Harbour room
- * asks for the world-2 loop); every other level keeps the world-1 loop. Fed by the level id the game
- * layer carries.
+ * theme; a level or test room drawn with the Brasswater Harbour art kit gets the world-2 loop; every
+ * other level keeps the world-1 loop. The caller passes the kit name, so the audio layer never
+ * imports a level module.
  */
-export function musicTrackFor(levelId: string, requested?: MusicTrack): MusicTrack {
+export function musicTrackFor(levelId: string, artKitName?: string): MusicTrack {
   if (levelId === '1-B') return 'boss'
-  if (requested !== undefined) return requested
-  return levelId === 'test-harbour' ? 'world-2' : 'world-1'
+  return artKitName === 'brasswater-harbour' ? 'world-2' : 'world-1'
 }
 
 // --- the boss theme: "The Clocktower's Gears", 8 bars in D minor at 140 bpm, driving and metallic.

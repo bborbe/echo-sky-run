@@ -6,7 +6,6 @@
  * `.test.ts` drags vitest into the app bundle. A new level is listed the moment its module exists;
  * nothing here is a hand-maintained array.
  */
-import type { MusicTrack } from '../audio/score.ts'
 import type { MenuItem } from '../ui/screens.ts'
 import type { ArtKit } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
@@ -111,11 +110,6 @@ export interface LevelMeta {
    * decoration placed here. Absent keeps the level's original look. Art only — the sim never reads it.
    */
   readonly artKit?: ArtKit
-  /**
-   * The music track this level asks for, when it is not the default world-1 loop. Absent keeps every
-   * level on the world-1 loop (and 1-B on the boss theme), so a world-2 level opts in here.
-   */
-  readonly music?: MusicTrack
   /**
    * World 4's combination rule: the earlier Echo uses this level combines, at least two, named from
    * the `EchoUse` vocabulary (`src/toolkit/level-spec.ts`, excluding `'forces'`). `src/levels/world4.test.ts`
