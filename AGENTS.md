@@ -168,7 +168,7 @@ tests in one file never run side by side: give each level its own file (`level-c
 | Tier | Runs | Where |
 |---|---|---|
 | fast | `npm test` / `make test` | every PR and master commit (`ci.yml`), before every commit locally |
-| fast + slow | `npm run test:all` / `make test-all` | every `v*` tag (`release.yml`), locally before merging a physics change |
+| fast + slow | `npm run test:all` / `make test-all` | every `v*` tag (`release.yml`, the slow tier in parallel jobs), locally before merging a physics change |
 | slow | `npm run test:slow` | nightly on master (`nightly.yml`); red opens or comments a `nightly-failure` issue |
 
 Releases are automatic (`.maintainer.yaml` `release.autoRelease`). Every PR adds a bullet under
