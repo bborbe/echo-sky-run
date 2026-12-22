@@ -2031,7 +2031,8 @@ const api: EchoSkyRunTestApi = {
     trip: warpFx.trip.age,
     hint: renderer.warpHint()?.text ?? null,
   }),
-  skyAt: (y: number) => skyColourAt(y),  audio: () => ({
+  skyAt: (y: number) => skyColourAt(y),
+  audio: () => ({
     state: audio.state,
     unlocked: audio.unlocked,
     ready: audio.ready,
