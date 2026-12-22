@@ -60,6 +60,22 @@ export type Decor =
   /** The balcony: its balustrade, and the open cot the goal bell hangs in, `height` px to its ridge. */
   | { readonly kind: 'railing'; readonly col: number; readonly floorRow: number; readonly tiles: number }
   | { readonly kind: 'belfry'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /** The clock room at the top of a tower: pale dressed stone under an oak roof, plain where a fight goes on. */
+  | { readonly kind: 'clockroom'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /**
+   * A closed stretch of the `vault` room: its bays, with a plain wall in every arch. `bay` is their width in
+   * tiles, six like the open room's unless a great arch is to frame something.
+   */
+  | { readonly kind: 'blindvault'; readonly bay?: number; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /**
+   * The stump of an arch that once crossed a gap `span` tiles wide: its pier on the last solid tile, `col`,
+   * and its first stones over the drop. `height` reaches the top of the view, so it offers no top of its own.
+   */
+  | { readonly kind: 'brokenarch'; readonly col: number; readonly floorRow: number; readonly span: number; readonly height: number; readonly breaks: 'left' | 'right' }
+  /** A relic under a glass on a plinth; `col` is its middle. */
+  | { readonly kind: 'relic'; readonly col: number; readonly floorRow: number; readonly relic: 'amphora' | 'hourglass' | 'mill' | 'mask' }
+  /** The vault's landmarks: its makers' goggles carved in the wall, `height` px over the floor, and a brass orrery. */
+  | { readonly kind: 'crest' | 'orrery'; readonly col: number; readonly floorRow: number; readonly height: number }
   | ArchSpan
 
 /**
@@ -103,6 +119,20 @@ export interface Awning {
 
 /** A clock face painted on a tower's masonry: its centre in tiles, its reach in px. */
 export interface Clock {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+}
+
+/** A round window in a back wall, open to the painted sky: its centre in tiles, its reach in px. */
+export interface RoundWindow {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+}
+
+/** A clock on an indoor wall, in the pale colours of decoration. Its long hand steps once a second. */
+export interface Dial {
   readonly col: number
   readonly row: number
   readonly reach: number
@@ -209,6 +239,10 @@ export interface Horizon {
    * the high places then look out over the land instead of into blank haze. 0 when absent.
    */
   readonly sink?: number
+  /** How far the hills stand higher on screen, in px: a place high up looks out over the land. */
+  readonly rise?: number
+  /** The land falls away under the level: below the hills a deep valley runs down into pale mist. */
+  readonly chasm?: boolean
   /**
    * The great mill as a landmark of the level itself: its hub and the ground it stands on, in tiles. It
    * then stands there and nowhere else, so a level can frame it, and the hills carry none.
@@ -279,6 +313,8 @@ export interface MeadowKit {
   readonly fronts?: readonly HouseFront[]
   readonly laundry?: readonly Laundry[]
   readonly clocks?: readonly Clock[]
+  readonly windows?: readonly RoundWindow[]
+  readonly dials?: readonly Dial[]
   readonly ruseBoards?: readonly RuseBoard[]
   readonly guardedWay?: GuardedWay
   /** Chaser-Bots show what they are after: red eyes and a `!` for Pip, blue eyes and a ring for an Echo. */

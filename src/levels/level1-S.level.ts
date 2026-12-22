@@ -9,10 +9,11 @@
 // sprint-only corridor, and two checkpoints keep every respawn gap under the rating guide's 45 s.
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'g' Gear-Goomba, '?' ? block,
-// 'C' checkpoint. Both edges are closed full height. The level is a grey-box: the Relic Vault's own
-// art and music are a separate task, so the tiles are the stock world-1 set.
+// 'C' checkpoint. Both edges are closed full height. It is drawn with World 1's kit, as the old aqueduct
+// behind the clock town.
 
 import { TILE } from '../physics/constants.ts'
+import type { ArtKit } from './art-kit.ts'
 
 const COLS = 340
 const ROWS = 14
@@ -114,6 +115,83 @@ export const LEVEL_1_S_HERO = {
   y: FLOOR_ROW * TILE,
 } as const
 
+/** The whole height over the floor: what a room or a stump of an arch needs to run up out of the view. */
+const FULL_H = FLOOR_ROW * TILE
+
+/**
+ * The old aqueduct behind the clock town. Vaulted rooms and open stretches of its deck take turns, about a
+ * view each, and a bay is six tiles, so every room starts and ends on a pier. Each of the three sections has
+ * its own landmark: the makers' crest, the orrery, the water wheel with the race that feeds it.
+ */
+const ART_KIT: ArtKit = {
+  name: 'windmill-meadows',
+  horizon: { shift: -60, rise: 22, chasm: true },
+  stone: [{ fromCol: 0, toCol: COLS - 1, fromRow: 0, toRow: ROWS - 1 }],
+  water: [{ kind: 'flume', col: 174, tiles: 28, row: 3.1, runs: 'right' }],
+  wheels: [{ col: 202, row: 6.6 }],
+  windows: [{ col: 318, row: 5.6, reach: 46 }],
+  decor: [
+    // To the first gap: in from the town, and past the crest.
+    { kind: 'room', col: 1, floorRow: FLOOR_ROW, tiles: 17, height: FULL_H, style: 'vault' },
+    { kind: 'relic', col: 9, floorRow: FLOOR_ROW, relic: 'amphora' },
+    { kind: 'relic', col: 15, floorRow: FLOOR_ROW, relic: 'hourglass' },
+    { kind: 'railing', col: 18.1, floorRow: FLOOR_ROW, tiles: 6.25 },
+    { kind: 'poppies', col: 21, floorRow: FLOOR_ROW, count: 2 },
+    { kind: 'railing', col: 26.4, floorRow: FLOOR_ROW, tiles: 8.25 },
+    { kind: 'blindvault', col: 36, floorRow: FLOOR_ROW, tiles: 12, bay: 12, height: FULL_H },
+    { kind: 'crest', col: 42, floorRow: FLOOR_ROW, height: 92 },
+    { kind: 'pinwheel', col: 50.5, floorRow: FLOOR_ROW, height: 28 },
+    { kind: 'poppies', col: 51.6, floorRow: FLOOR_ROW, count: 4 },
+    { kind: 'brokenarch', col: 59, floorRow: FLOOR_ROW, span: 13, height: FULL_H, breaks: 'right' },
+    // Between the gaps: the relics' hall, and the orrery's.
+    { kind: 'brokenarch', col: 73, floorRow: FLOOR_ROW, span: 13, height: FULL_H, breaks: 'left' },
+    { kind: 'railing', col: 75.2, floorRow: FLOOR_ROW, tiles: 8.25 },
+    { kind: 'poppies', col: 79, floorRow: FLOOR_ROW, count: 3 },
+    { kind: 'room', col: 84, floorRow: FLOOR_ROW, tiles: 18, height: FULL_H, style: 'vault' },
+    { kind: 'relic', col: 87, floorRow: FLOOR_ROW, relic: 'mask' },
+    { kind: 'relic', col: 99, floorRow: FLOOR_ROW, relic: 'mill' },
+    { kind: 'planter', col: 103, floorRow: FLOOR_ROW, tiles: 1.6 },
+    { kind: 'railing', col: 106.4, floorRow: FLOOR_ROW, tiles: 12.25 },
+    { kind: 'blindvault', col: 120, floorRow: FLOOR_ROW, tiles: 12, bay: 12, height: FULL_H },
+    { kind: 'blindvault', col: 132, floorRow: FLOOR_ROW, tiles: 6, height: FULL_H },
+    { kind: 'orrery', col: 126, floorRow: FLOOR_ROW, height: 116 },
+    { kind: 'relic', col: 135, floorRow: FLOOR_ROW, relic: 'hourglass' },
+    { kind: 'poppies', col: 139, floorRow: FLOOR_ROW, count: 3 },
+    { kind: 'railing', col: 141, floorRow: FLOOR_ROW, tiles: 6.25 },
+    { kind: 'brokenarch', col: 149, floorRow: FLOOR_ROW, span: 13, height: FULL_H, breaks: 'right' },
+    // To the flag: along the race to its wheel, and through two more rooms to the last window.
+    { kind: 'brokenarch', col: 163, floorRow: FLOOR_ROW, span: 13, height: FULL_H, breaks: 'left' },
+    { kind: 'pinwheel', col: 166.5, floorRow: FLOOR_ROW, height: 26 },
+    { kind: 'buttercups', col: 168, floorRow: FLOOR_ROW, count: 4 },
+    { kind: 'room', col: 174, floorRow: FLOOR_ROW, tiles: 24, height: FULL_H, style: 'vault' },
+    { kind: 'relic', col: 183, floorRow: FLOOR_ROW, relic: 'amphora' },
+    { kind: 'relic', col: 195, floorRow: FLOOR_ROW, relic: 'mask' },
+    { kind: 'railing', col: 206.4, floorRow: FLOOR_ROW, tiles: 14.25 },
+    { kind: 'poppies', col: 214, floorRow: FLOOR_ROW, count: 3 },
+    { kind: 'blindvault', col: 222, floorRow: FLOOR_ROW, tiles: 24, height: FULL_H },
+    { kind: 'relic', col: 225, floorRow: FLOOR_ROW, relic: 'mill' },
+    { kind: 'relic', col: 231, floorRow: FLOOR_ROW, relic: 'amphora' },
+    { kind: 'relic', col: 237, floorRow: FLOOR_ROW, relic: 'hourglass' },
+    { kind: 'relic', col: 243, floorRow: FLOOR_ROW, relic: 'mask' },
+    { kind: 'poppies', col: 248, floorRow: FLOOR_ROW, count: 4 },
+    { kind: 'cottage', col: 253, floorRow: FLOOR_ROW, tiles: 4.6, height: 54, roof: 'slate' },
+    { kind: 'planter', col: 259.4, floorRow: FLOOR_ROW, tiles: 2 },
+    { kind: 'pinwheel', col: 262, floorRow: FLOOR_ROW, height: 28 },
+    { kind: 'room', col: 264, floorRow: FLOOR_ROW, tiles: 24, height: FULL_H, style: 'vault' },
+    { kind: 'relic', col: 273, floorRow: FLOOR_ROW, relic: 'hourglass' },
+    { kind: 'relic', col: 279, floorRow: FLOOR_ROW, relic: 'mill' },
+    { kind: 'railing', col: 288.2, floorRow: FLOOR_ROW, tiles: 16.25 },
+    { kind: 'poppies', col: 293, floorRow: FLOOR_ROW, count: 3 },
+    { kind: 'buttercups', col: 300, floorRow: FLOOR_ROW, count: 3 },
+    { kind: 'blindvault', col: 306, floorRow: FLOOR_ROW, tiles: 6, height: FULL_H },
+    { kind: 'blindvault', col: 312, floorRow: FLOOR_ROW, tiles: 12, bay: 12, height: FULL_H },
+    { kind: 'blindvault', col: 324, floorRow: FLOOR_ROW, tiles: 15, height: FULL_H },
+    { kind: 'relic', col: 309, floorRow: FLOOR_ROW, relic: 'amphora' },
+    { kind: 'relic', col: 327, floorRow: FLOOR_ROW, relic: 'mill' },
+    { kind: 'relic', col: 333, floorRow: FLOOR_ROW, relic: 'hourglass' },
+  ],
+}
+
 /** Catalogue metadata: id, name, set, role and the Echo Goggles the level grants. */
 export const LEVEL_META = {
   id: '1-S',
@@ -123,6 +201,7 @@ export const LEVEL_META = {
   // not on the world's progression, and it never counts as a world's last level.
   role: 'secret',
   hero: LEVEL_1_S_HERO,
+  artKit: ART_KIT,
   sectionBounds: LEVEL_1_S_SECTION_BOUNDS,
   // The Echo Goggles: two live Echoes, each lasting 6 s (360 f). This is the only level that grants
   // them; every other level keeps the shipped one-at-a-time, 240 f rules.

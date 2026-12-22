@@ -14,10 +14,12 @@ import {
   NEAR_MILL,
   SAIL_TURN_F,
   SUN,
+  VALLEY,
   paintMorning,
   paintGalleryBell,
   paintNearTower,
   paintSails,
+  paintValley,
 } from './meadow-scene.ts'
 import { HAZE_TOP, layers, parallaxOffset, skyStops, type Layer, type Shape } from './parallax.ts'
 import { FALL_FRAMES, PRISM_FALLS, PRISM_LAYERS, paintFallStreaks, paintPrismLight, type Fall } from './prism-scene.ts'
@@ -230,6 +232,8 @@ interface MeadowScenery {
   readonly sails: HTMLCanvasElement
   /** The sails of a level's own mill: the same art, painted at its size so it stays sharp. */
   readonly nearSails: HTMLCanvasElement
+  /** What lies far below a level that stands over a chasm. */
+  readonly valley: HTMLCanvasElement
 }
 let meadow: MeadowScenery | null = null
 function meadowScenery(): MeadowScenery {
@@ -241,7 +245,11 @@ function meadowScenery(): MeadowScenery {
       paintSails(ctx)
       return sails
     }
+    const [valley, vctx] = makeCanvas(VALLEY.width * BG_SCALE, VALLEY.height * BG_SCALE)
+    vctx.scale(BG_SCALE, BG_SCALE)
+    paintValley(vctx)
     meadow = {
+      valley,
       mill: paintSceneLayer(MILL_LAYER, false),
       sails: sailsAt(1),
       nearSails: sailsAt(NEAR_MILL.sailR / MILL.sailR),
@@ -441,8 +449,9 @@ export class Background {
     const millFactor = horizon?.millFactor
     const landmark = horizon?.mill
     const { approach, sails } = horizon ?? {}
-    const sink = Math.max(0, height - VIEW_H - cameraY) * (this.kit?.horizon?.sink ?? 0) * k
+    const sink = (Math.max(0, height - VIEW_H - cameraY) * (this.kit?.horizon?.sink ?? 0) - (horizon?.rise ?? 0)) * k
     for (const { layer, canvas, top } of this.strips) {
+      if (layer.name === 'land' && horizon?.chasm === true) this.drawValley(cameraX, sink)
       const shift = layer.name === 'land' ? (horizon?.shift ?? 0) : 0
       const off =
         parallaxOffset(cameraX + (frames * (layer.drift ?? 0) - shift) / layer.factor, layer.factor, layer.width) * k
@@ -479,6 +488,14 @@ export class Background {
       const cy = (e.y - 8 - cameraY) * k
       ctx.drawImage(glow, cx - glow.width / 2, cy - glow.height / 2)
     }
+  }
+
+  /** The valley under a chasm level, scrolling with the hills it runs down from. */
+  private drawValley(cameraX: number, sink: number): void {
+    const k = BG_SCALE
+    const { valley } = meadowScenery()
+    const off = parallaxOffset(cameraX, VALLEY.factor, VALLEY.width) * k
+    for (let x = -off; x < this.viewW * k; x += valley.width) this.ctx.drawImage(valley, x, VALLEY.top * k + sink)
   }
 
   /** The moving part of a fall on a strip whose left edge is at `x`: a window on its sliding streaks. */

@@ -416,6 +416,65 @@ export function paintMorning(c: Ctx, viewW: number): void {
   c.restore()
 }
 
+/**
+ * The valley under a level that stands over a chasm: a strip of its own, from the hills' feet to the bottom
+ * of the view. It is the one meadow scenery that shows in a gap, so it has to be plainly far away: every
+ * wooded spur is smaller and paler than the one over it, none is level, and the last is lost in mist.
+ */
+export const VALLEY = { top: 128, height: 152, width: 900, factor: 0.24 } as const
+
+/** Painted with its top row at 0, on a canvas `VALLEY.width` by `VALLEY.height`. */
+export function paintValley(c: Ctx): void {
+  const { width: W, height: H } = VALLEY
+  // Out of nothing behind the hills' own feet, down into pale mist.
+  const air = c.createLinearGradient(0, 0, 0, H)
+  for (const [at, colour] of [[0, `${P.meadowShade}00`], [0.2, P.meadowShade], [0.42, P.mintShade], [0.62, P.mint], [1, P.chalk]] as const) air.addColorStop(at, colour)
+  c.fillStyle = air
+  c.fillRect(0, 0, W, H)
+  const r = rng(63)
+  const spurs = [
+    { base: 46, colour: P.meadowShade, wood: P.hedge, size: 2.6, waves: [[5, 7, 2.2], [11, 3, 0.6]] },
+    { base: 64, colour: P.meadow, wood: P.meadowShade, size: 1.9, waves: [[4, 8, 4], [9, 4, 1.2]] },
+    { base: 82, colour: P.meadowLit, wood: P.meadow, size: 1.4, waves: [[3, 7, 5.4], [8, 4, 3]] },
+    { base: 100, colour: P.mintShade, wood: P.meadow, size: 1, waves: [[4, 6, 1.4], [7, 4, 0.3]] },
+  ] as const
+  for (const { base, colour, wood, size, waves } of spurs) {
+    const top = ridge(W, base, ...waves)
+    // Each spur melts into the air under it: it has a crest and no foot.
+    const fall = c.createLinearGradient(0, base - 8, 0, base + 24)
+    fall.addColorStop(0, colour)
+    fall.addColorStop(1, `${colour}00`)
+    c.beginPath()
+    c.moveTo(0, H)
+    for (let x = 0; x <= W; x += 2) c.lineTo(x, top(x))
+    c.lineTo(W, H)
+    c.closePath()
+    c.fillStyle = fall
+    c.fill()
+    // Its fields: slivers of corn, narrower the deeper they lie.
+    for (let i = 0; i < 7; i++) {
+      const x = 20 + r() * (W - 70)
+      const w = size * (7 + r() * 6)
+      c.globalAlpha = 0.45
+      poly(c, P.field, [x, top(x) + 3], [x + w, top(x + w) + 3], [x + w * 1.2, top(x + w) + 3 + size * 2], [x + w * 0.1, top(x) + 3 + size * 2])
+    }
+    // Woods along the crest, in clumps, as small as they are far down.
+    for (let i = 0; i < 150; i++) {
+      const x = size * 2 + r() * (W - size * 4)
+      if (Math.sin(x / 31 + base) < -0.1) continue
+      const y = top(x) + r() * r() * 14
+      c.globalAlpha = 0.5
+      blob(c, wood, x, y, size * (0.8 + r() * 0.7), size * (0.7 + r() * 0.4))
+    }
+    c.globalAlpha = 1
+  }
+  // The depth itself: morning mist that thickens downwards, so what shows between two walls is air.
+  const mist = c.createLinearGradient(0, 48, 0, 122)
+  for (const [at, alpha] of [[0, '00'], [0.4, '99'], [0.7, 'D0'], [1, 'F4']] as const) mist.addColorStop(at, `${P.wash}${alpha}`)
+  c.fillStyle = mist
+  c.fillRect(0, 48, W, H - 48)
+}
+
 /** The kit's strips, far to near. The sails turn between `land` and `crest`. */
 export const MEADOW_LAYERS: readonly SceneLayer[] = [
   { name: 'clouds', factor: 0.03, width: CLOUD_W, blur: 0.5, fadeFrom: 120, fadeTo: HAZE_TOP, drift: 0.02, paint: paintClouds },
