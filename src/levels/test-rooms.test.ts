@@ -151,6 +151,32 @@ describe('the test rooms', () => {
     }
   })
 
+  it('resolves the FISTS room from its debug id: the 1-B arena without pistons, the FISTS boss', () => {
+    const room = findTestRoom('test-fists')
+    expect(room).toBeDefined()
+    const resolution = resolveLevel('test-fists')
+    expect(resolution.kind).toBe('test')
+    if (resolution.kind === 'unknown') throw new Error('test-fists did not resolve')
+    expect(resolution.id).toBe('test-fists')
+    expect(resolution.rows).toEqual(room?.rows)
+    expect(room?.boss).toBe(true)
+    expect(room?.bossId).toBe('fists')
+    const rows = room?.rows ?? []
+    const cells = rows.join('')
+    expect(rows).toHaveLength(14)
+    for (const row of rows) {
+      expect(row).toHaveLength(24)
+      expect(row.startsWith('#')).toBe(true)
+      expect(row.endsWith('#')).toBe(true)
+    }
+    expect(cells.split('S').length - 1).toBe(1)
+    expect(cells.split('C').length - 1).toBe(1)
+    expect(cells.split('F').length - 1).toBe(1)
+    // No pistons: the room is the fight's arena, nothing else.
+    expect(cells.includes('p')).toBe(false)
+    expect(cells.includes('q')).toBe(false)
+  })
+
   it('resolves the Echo gym from its debug id, so `?level=test-echo-gym` loads that room', () => {
     const room = findTestRoom('test-echo-gym')
     expect(room).toBeDefined()

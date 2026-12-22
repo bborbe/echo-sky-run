@@ -194,7 +194,10 @@ describe('a test room keeps every rule it declares', () => {
     expect(rooms.length).toBeGreaterThan(10)
     for (const { LEVEL_META } of rooms) {
       expect(findTestRoom(LEVEL_META.id), LEVEL_META.id).toMatchObject(LEVEL_META)
-      expect(simRulesFor(LEVEL_META.id), LEVEL_META.id).toEqual(flagRules(LEVEL_META))
+      // A boss is state, not a flag: it is a fresh hook on the sim rules, never a `flagRules` entry.
+      const { boss, ...flags } = simRulesFor(LEVEL_META.id)
+      expect(flagRules(LEVEL_META), LEVEL_META.id).toEqual(flags)
+      expect(boss !== undefined, LEVEL_META.id).toBe(LEVEL_META.boss === true)
     }
   })
 

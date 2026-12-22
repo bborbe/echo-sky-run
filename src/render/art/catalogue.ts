@@ -117,6 +117,15 @@ import {
 import { GROUND_FILL, GROUND_TOP, TILE_KEYS, tileMask } from './tiles.ts'
 import { DRIFT_POST, FERRIER_BELL, FERRIER_HATCH, FERRIER_HULL, WORLD2_KEYS } from './world2.ts'
 import { STORMWRIGHT_HULL, STORMWRIGHT_KEYS } from './stormwright.ts'
+import {
+  FISTS_BODY,
+  FISTS_FIST,
+  FISTS_HINT,
+  FISTS_KEYS,
+  FISTS_LAMP_DARK,
+  FISTS_LAMP_LIT,
+  FISTS_RING,
+} from './fists.ts'
 
 /**
  * What the spec § 9 outline rule applies to. Characters and props get the 1 px sepia outline;
@@ -274,6 +283,13 @@ const DRAWN: readonly Animation[] = [
   { name: 'ferrier-hull', kind: 'prop', keys: WORLD2_KEYS, frames: [FERRIER_HULL], moves: false },
   { name: 'ferrier-hatch', kind: 'prop', keys: WORLD2_KEYS, frames: [FERRIER_HATCH], moves: false },
   { name: 'ferrier-bell', kind: 'prop', keys: WORLD2_KEYS, frames: [FERRIER_BELL], moves: false },
+  // The new Clockwork Baron's round 1 (FISTS): placeholder flat masks, drawn through BossStatus.sprites.
+  { name: 'fists-body', kind: 'prop', keys: FISTS_KEYS, frames: [FISTS_BODY], moves: false },
+  { name: 'fists-lamp-lit', kind: 'prop', keys: FISTS_KEYS, frames: [FISTS_LAMP_LIT], moves: false },
+  { name: 'fists-lamp-dark', kind: 'prop', keys: FISTS_KEYS, frames: [FISTS_LAMP_DARK], moves: false },
+  { name: 'fists-fist', kind: 'prop', keys: FISTS_KEYS, frames: [FISTS_FIST], moves: false },
+  { name: 'fists-ring', kind: 'fx', keys: FISTS_KEYS, frames: [FISTS_RING], moves: false },
+  { name: 'fists-hint', kind: 'fx', keys: FISTS_KEYS, frames: [FISTS_HINT], moves: false },
   { name: 'setpiece-drift-post', kind: 'prop', keys: WORLD2_KEYS, frames: [DRIFT_POST], moves: false },
   // The ending's own art (the 100 % marker's reward screen): a brass crown and a bright star.
   { name: 'ending-crown', kind: 'prop', keys: ENDING_KEYS, frames: [ENDING_CROWN], moves: false },
