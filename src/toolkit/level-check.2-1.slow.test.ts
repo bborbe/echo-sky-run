@@ -4,7 +4,7 @@ import { LEVEL_2_1_SPEC } from '../levels/level2-1.spec.ts'
 import { levelCheck } from './level-check.ts'
 
 describe('level-check 2-1, the shipped Running the Pier', () => {
-  it('finds the ship and all three rides with the Echo, and fails nothing but the margin on its own path', () => {
+  it('passes: finds the ship and all three rides with the Echo, and each ride leaves time on it', () => {
     const report = levelCheck(LEVEL_2_1_SPEC)
     const status = Object.fromEntries(report.lines.map((line) => [line.check, line.status]))
     expect(status).toEqual({
@@ -19,10 +19,8 @@ describe('level-check 2-1, the shipped Running the Pier', () => {
       'beat "first-water" without Echo': 'unverified',
       'beat "the-moment" with Echo': 'pass',
       'beat "the-moment" without Echo': 'unverified',
-      // The search finds a path of its own: it hops along on one sprinting Echo until that Echo is gone.
-      // Such an Echo has no life left by design. The margins of the three rides on the level's own
-      // route are read in `level2-1.toolkit.test.ts`.
-      'Echo timing margin (check M)': 'fail',
+      'Echo timing margin (check M)': 'pass',
     })
+    expect(report.ok).toBe(true)
   })
 })

@@ -96,6 +96,11 @@ export const LEVEL_2_1_YARD_ROUTE: readonly RouteWaypoint[] = [
   ...ABOARD,
 ]
 
+/** The same on the map without enemies and items: the clear that places only the three Echoes the level asks for. */
+export function level21OnFootInputs(rows: readonly string[]): SimInput[] {
+  return scriptedRouteInputs(LEVEL_2_1_YARD_ROUTE, rows, LEVEL_2_1_PROFILE.rules)
+}
+
 /** The moment missed on purpose: a slow Echo, down into the shallows, back up the planks, and then the ride. */
 export const LEVEL_2_1_MISS_ROUTE: readonly RouteWaypoint[] = [
   ...TO_THE_STACK,

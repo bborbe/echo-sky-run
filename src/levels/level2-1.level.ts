@@ -18,8 +18,9 @@
 // What he fails: a slow Echo, or a jump off too early, ends in the shallows, which nobody sees from the pier.
 // He wades back to the planks and tries again.
 //
-// Why the shallows are no way round: the ship's deck and the quay stand eleven tiles over the ground before
-// them, and two jumps with an Echo rise less than that. Only a ride gets there.
+// Why the shallows are no quick way round: the ship's deck and the quay stand eleven tiles over the ground
+// before them, and two jumps with an Echo rise less than that. Two Echoes, the second left from the first, do
+// get him up: slower than the ride, and only after he has missed it.
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign,
 // '?' block, 'c' Relic Coin, 'g' Gear-Goomba, 'b' Spike-Beetle, 'w' Gust-Wing.

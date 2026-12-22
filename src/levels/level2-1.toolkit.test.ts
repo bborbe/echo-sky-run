@@ -9,7 +9,7 @@
  *      five tiles below the landing
  *   H. the critical path clears with every jump up to 3 frames late, with a safe spot every ≤ 20 s
  *   K. random input finds no soft-lock, no solid overlap and no crash
- *   M. at each of the three rides a fifth of the Echo's life is left when he is ashore
+ *   M. at each of the three rides a fifth of the Echo's life is left when he is ashore, on the way through the yard on foot
  *   O. which power-ups are earned, and the one that is not
  *
  * The other two rides have ground below and are no pits; `level2-1.test.ts` proves that they need the Echo too.
@@ -29,11 +29,14 @@ import { checkpointReport } from '../toolkit/checkpoints.ts'
 import { fuzzLevel } from '../toolkit/fuzz.ts'
 import { jitterClear, safeSpotReport } from '../toolkit/jitter.ts'
 import { echoBeats, findPits, profileMap } from '../toolkit/level.ts'
-import { ECHO_MARGIN_FLOOR, echoTimingMargin } from '../toolkit/level-check.ts'
+import { echoMarginLine } from '../toolkit/level-check.ts'
 import { sweepNoEcho } from '../toolkit/no-echo.ts'
 import { powerUpReport } from '../toolkit/powerup.ts'
-import { DRY_DOCK, FIRST_WATER, FLAG, FLAG_COLS, LEVEL_2_1_ROWS, MOMENT, type Crossing } from './level2-1.level.ts'
-import { createLevel21RouteDriver, LEVEL_2_1_PROFILE, level21RouteInputs, runLevel21Route } from './level2-1.route.ts'
+import { stripEnemiesAndItems } from '../toolkit/reachability.ts'
+import { FIRST_WATER, FLAG, FLAG_COLS, LEVEL_2_1_ROWS, MOMENT } from './level2-1.level.ts'
+import { createLevel21RouteDriver, LEVEL_2_1_PROFILE, LEVEL_2_1_YARD_ROUTE, runLevel21Route } from './level2-1.route.ts'
+import { LEVEL_2_1_SPEC } from './level2-1.spec.ts'
+import { scriptedRouteInputs, type RouteWaypoint } from './scripted-route.ts'
 
 const MAP = profileMap(LEVEL_2_1_PROFILE)
 const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
@@ -156,14 +159,32 @@ describe('level 2-1 passes the level toolkit', () => {
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 
-  it('leaves a fifth of the Echo’s life at each of its three rides (M)', () => {
-    const echoes = echoTimingMargin(MAP, level21RouteInputs(), true, LEVEL_2_1_PROFILE.rules)
-    const at = (from: Crossing) => echoes.find((echo) => echo.x >= from.edgeCol * TILE && echo.x < from.landCol * TILE)?.margin
-    // The Echo over the beetle yard is no ride the level asks for: the yard can be played on foot.
-    expect(echoes).toHaveLength(4)
-    expect(at(DRY_DOCK)).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
-    expect(at(FIRST_WATER)).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
-    expect(at(MOMENT)).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
+  it('leaves a fifth of the Echo’s life at each of the three rides the level asks for (M)', () => {
+    const line = echoMarginLine(LEVEL_2_1_SPEC, [])
+    expect(line.status, line.detail).toBe('pass')
+    expect(line.detail).toContain('3 Echoes')
+  })
+
+  it('has a margin check that actually fires: the same level with six more tiles of water at the moment', () => {
+    const more = 6
+    const at = MOMENT.edgeCol + 12
+    const rows = LEVEL_2_1_ROWS.map((row) => row.slice(0, at) + row[at]!.repeat(more) + row.slice(at))
+    // The same ride, but he jumps off that much later, and the ship's goal lies that much farther on.
+    const route: RouteWaypoint[] = [
+      ...LEVEL_2_1_YARD_ROUTE.slice(0, -2),
+      { ...LEVEL_2_1_YARD_ROUTE.at(-2)!, ready: (sim) => sim.player.x >= (201 + more) * TILE },
+      { dir: 'right', x: (220 + more) * TILE, end: 'goal' },
+    ]
+    const stripped = stripEnemiesAndItems(rows)
+    const line = echoMarginLine({ ...LEVEL_2_1_SPEC, rows, route: () => scriptedRouteInputs(route, stripped, LEVEL_2_1_PROFILE.rules) }, [])
+    expect(line.status, line.detail).toBe('fail')
+    // It fails for the time left, and not because the route no longer gets there.
+    expect(line.detail).toContain('3 Echoes')
+  })
+
+  it('has a margin check that fails a route which does not reach the ship', () => {
+    const line = echoMarginLine({ ...LEVEL_2_1_SPEC, route: () => [] }, [])
+    expect([line.status, line.detail]).toEqual(['fail', "the level's own route does not reach the goal, so its margins say nothing"])
   })
 
   // The yard's flag makes Pip Super. The first ? block stands before it, for the Gust-Wing and the stack; the

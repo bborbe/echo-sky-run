@@ -175,7 +175,40 @@ describe('the way through 2-1', () => {
   })
 })
 
-describe('no way round a ride', () => {
+/**
+ * Up a wall from the ground below with two Echoes: leave one at `first` frames into a jump, step down for the
+ * charge, back onto it, leave the second `second` frames into the jump from there, and from that onto the bank.
+ */
+function climb(c: Crossing, first: number, second: number): { up: boolean; deaths: number; echoes: number; left: number; frames: number } {
+  const wall = c.landCol * TILE
+  const sim = stand(c.landCol - 3, GROUND_ROW)
+  let echoes = 0
+  let frames = 0
+  /** Hold a direction, and jump if `press`, until `done`; an Echo is left `echoAt` frames in. */
+  const go = (dir: -1 | 0 | 1, press: boolean, done: (f: number) => boolean, echoAt = -1): void => {
+    for (let f = 0; f < 200 && !(f > 0 && done(f)); f++) {
+      const alive = sim.field.echoes.length
+      stepSim(sim, { ...IDLE, left: dir < 0, right: dir > 0, jump: press && f < 60, jumpPressed: press && f === 0, echoPressed: f === echoAt })
+      if (sim.field.echoes.length > alive) echoes++
+      frames++
+    }
+  }
+  // The run-up starts once he has turned round, and he comes to rest on the first Echo before the next jump.
+  const standing = (f: number): boolean => f > 2 && sim.player.grounded
+  go(0, false, (f) => f > 10)
+  go(0, true, standing, first)
+  go(-1, false, () => ashore(sim))
+  go(1, false, () => sim.player.vx > 1 && col(sim) >= c.landCol - 6.5)
+  go(1, true, standing)
+  go(0, false, (f) => f > 12 && sim.player.grounded)
+  const left = sim.field.echoes[0]?.life ?? 0
+  go(0, true, standing, second)
+  go(1, true, (f) => f > 2 && sim.player.grounded)
+  const up = ashore(sim) && feet(sim) === c.landRow && sim.player.x + PLAYER_W > wall
+  return { up, deaths: sim.deaths, echoes, left, frames }
+}
+
+describe('no quick way round a ride', () => {
   /** Run up, jump `late` px past the edge with no Echo, and say whether he came down on the far bank. */
   function plainJump(c: Crossing, start: SimState, sprint: boolean, late: number): boolean {
     const sim = cloneSim(start)
@@ -190,6 +223,15 @@ describe('no way round a ride', () => {
     }
     return false
   }
+
+  // Known, and the slower way: from the foot of the wall alone it takes longer than a whole ride may.
+  it('two Echoes, one above the other, do climb the dry dock and the ship from below, slower than a ride', () => {
+    for (const [name, c] of [CROSSINGS[0]!, CROSSINGS[2]!]) {
+      const { up, deaths, echoes, frames } = climb(c, 26, 26)
+      expect({ up, deaths, echoes }, name).toEqual({ up: true, deaths: 0, echoes: 2 })
+      expect(frames, name).toBeGreaterThan(RIDE_LIMIT_F)
+    }
+  })
 
   it('no plain jump crosses, small or Super, at any speed, up to past the last frame of grace', () => {
     for (const [name, c] of CROSSINGS) {
@@ -349,6 +391,8 @@ describe('the beetle yard', () => {
 
   it('has room to land: a beetle three tiles off when he jumps from a crate is not on him when he lands', () => {
     const bare = parseLevel(enemyFreeRows(LEVEL_ROWS))
+    // Without the Gear-Goomba of the second pen, who may meet him too: only a beetle is asked about here.
+    const beetlesOnly = parseLevel(LEVEL_ROWS.map((row) => row.replaceAll('g', '.')))
     /** Jump off the crate before a pen: where the beetles were as he left it, and where he came down, or null for a hit. */
     const jump = (clock: SimState, edge: number, hold: number): { beetles: number[]; landing: number | null } => {
       const sim = cloneSim(clock)
@@ -371,7 +415,7 @@ describe('the beetle yard', () => {
     for (const edge of [YARD.alone.fromCol, YARD.pair.fromCol]) {
       for (const hold of [4, 12, 40]) {
         const spot = jump(createSim(bare, undefined, RULES), edge, hold).landing!
-        const clock = createSim(MAP, undefined, RULES)
+        const clock = createSim(beetlesOnly, undefined, RULES)
         let far = 0
         let near = 0
         // Past the longest patrol, there and back.
@@ -383,8 +427,7 @@ describe('the beetle yard', () => {
             continue
           }
           far++
-          // The Gear-Goomba of the second pen may still meet him; only a beetle is asked about here.
-          if (edge === YARD.alone.fromCol) expect(landing, `edge ${edge}, held ${hold}, try ${t}`).not.toBeNull()
+          expect(landing, `edge ${edge}, held ${hold}, try ${t}`).not.toBeNull()
         }
         expect(far, `edge ${edge}, held ${hold}: a moment to jump`).toBeGreaterThan(5)
         expect(near, 'and jumping without looking is punished').toBeGreaterThan(0)
@@ -508,3 +551,4 @@ describe('the look of 2-1', () => {
     }
   })
 })
+
