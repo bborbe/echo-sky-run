@@ -21,6 +21,10 @@ describe('the Ferrier autopilot', () => {
     expect(run.hits).toBe(FERRIER_HITS_TOTAL)
   })
 
+  it('ends the level with the last hit', () => {
+    expect(run.goalReached).toBe(true)
+  })
+
   it('takes no hits at all', () => {
     expect(run.damageTaken).toBe(0)
   })
@@ -36,6 +40,7 @@ describe('the Ferrier autopilot', () => {
     const staticRun = runFerrierAutopilot(12000, false)
     expect(staticRun.won).toBe(false)
     expect(staticRun.hits).toBe(0)
+    expect(staticRun.goalReached).toBe(false)
   })
 })
 
