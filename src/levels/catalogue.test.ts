@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_1_1_HERO, MILL } from './level1-1.level.ts'
+import { GATE, LEVEL_1_2_HERO } from './level1-2.level.ts'
 import {
   LEVEL_CATALOGUE,
   LEVEL_ROLES,
@@ -164,13 +165,19 @@ describe('the level catalogue', () => {
     expect(LEVEL_1_1_HERO).toEqual(findLevel('1-1')?.hero)
   })
 
+  it("frames 1-2's hero on the big sluice, the level's set piece", () => {
+    expect(LEVEL_1_2_HERO.x).toBe(((GATE.race.fromCol + GATE.race.toCol + 1) / 2) * TILE)
+    expect(LEVEL_1_2_HERO).toEqual(findLevel('1-2')?.hero)
+    expect(findLevel('1-2')?.name).toBe('THE MILLRACE')
+  })
+
   it("teaches 1-2's own Echo use at its sign, not 1-1's platform", () => {
     // The operator played 1-2 and asked how the door worked — the sign still read "C leaves a ghost
-    // platform ... jump on it", which is 1-1's lesson and the wrong one where the Echo holds a plate.
+    // platform ... jump on it", which is 1-1's lesson and the wrong one where the Echo holds a gate.
     const hint = findLevel('1-2')?.hint
     expect(hint).toBeTruthy()
     expect(hint).toContain('Echo')
-    expect(hint).toContain('plate')
+    expect(hint).toContain('gear')
     // 1-1 declares none, so its sign keeps the shared platform hint.
     expect(findLevel('1-1')?.hint).toBeUndefined()
   })

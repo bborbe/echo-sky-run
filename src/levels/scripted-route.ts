@@ -1,0 +1,289 @@
+/**
+ * The scripted route: how a level the general rightward autopilot cannot play (1-1 turns round at the
+ * mill, 1-2 winds through four storeys) clears itself. A level lists its moves as waypoints, each a
+ * direction and a target x with a jump or an Echo-at-apex action; this drives them through the real
+ * `stepSim`.
+ *
+ * It is a plan of moves, not a recorded input tape: the driver reads the live sim every frame and decides
+ * from the player's position. Nothing in it looks at an enemy or a prop. It starts at the level's first
+ * frame; a run that starts elsewhere, or dies and respawns, is not steered back onto the route.
+ */
+
+import type { AutopilotRun, Takeoff } from '../toolkit/autopilot.ts'
+import { TOOLKIT_VIEWPORT } from '../toolkit/autopilot.ts'
+import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { TILE } from '../physics/constants.ts'
+import { parseLevel } from '../physics/tilemap.ts'
+import { Camera, logicalViewWidth } from '../render/camera.ts'
+
+export type RouteDirection = 'left' | 'right' | 'none'
+
+/** One move of the route: travel toward `x` in `dir`, optionally jumping or placing an Echo at apex. */
+export interface RouteWaypoint {
+  readonly dir: RouteDirection
+  readonly x?: number
+  /** Stop and settle at `x` before the next waypoint (a position for a straight-up jump). */
+  readonly stop?: boolean
+  /** Press jump once at `x` (or immediately for a `none` direction) and hold through the jump. */
+  readonly jump?: boolean
+  /** Leave this jump out when he already stands past this x: a sprint takes two steps in one. */
+  readonly unlessPast?: number
+  /** Steer this jump to come down at `landX` instead of holding the direction: for a landing with an edge behind it. */
+  readonly landX?: number
+  /** Place the Echo at the top of this jump (one placement per waypoint). */
+  readonly echo?: boolean
+  /** Leave the Echo no higher than this, feet in pixels: a jump off a full sprint overshoots a switch. */
+  readonly echoFrom?: number
+  /** Keep holding jump while rising after the Echo bounce (carries the leap onto the roof). */
+  readonly holdJump?: boolean
+  /**
+   * When the move is over. `bounced`: he has sprung off the Echo he just left. `standing`: he lets the
+   * jump go as he leaves the Echo and stands on it; the next move starts from there.
+   */
+  readonly end: 'grounded' | 'stop' | 'bounced' | 'standing' | 'goal'
+}
+
+interface MutableInput { left: boolean; right: boolean; jump: boolean; jumpPressed: boolean; sprint: boolean; echoPressed: boolean }
+
+function noInput(): MutableInput {
+  return { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+}
+
+/** The braking acceleration the player can apply in one frame. */
+const BRAKE_ACCEL = 0.09375
+
+interface DriverState {
+  index: number
+  phase: 'approach' | 'action'
+  jumpStarted: boolean
+  echoDone: boolean
+  onPlatSeen: boolean
+  airFrames: number
+  released: boolean
+  frames: number
+}
+
+function freshState(): DriverState {
+  return {
+    index: 0,
+    phase: 'approach',
+    jumpStarted: false,
+    echoDone: false,
+    onPlatSeen: false,
+    airFrames: 0,
+    released: false,
+    frames: 0,
+  }
+}
+
+/** Steer to a standstill at `x`: run there, brake in time, come back when he slid past. */
+function settle(p: SimState['player'], x: number, input: MutableInput): void {
+  const dx = x - p.x
+  const dirTo = Math.sign(dx)
+  const vToward = p.vx * dirTo
+  const stopDist = (vToward * vToward) / (2 * BRAKE_ACCEL)
+  if (Math.abs(dx) <= 0.4 && Math.abs(p.vx) < 0.1) {
+    // settled
+  } else if (vToward > 0.02 && Math.abs(dx) <= stopDist + 0.5) {
+    if (dirTo > 0) input.left = true
+    else input.right = true
+  } else if (Math.abs(dx) > 0.4) {
+    if (dirTo > 0) input.right = true
+    else input.left = true
+  } else if (Math.abs(p.vx) > 0.1) {
+    if (p.vx > 0) input.left = true
+    else input.right = true
+  }
+}
+
+/** Move on to the route's next waypoint; only the frame count carries over. */
+function nextWaypoint(st: DriverState): void {
+  Object.assign(st, { ...freshState(), index: st.index + 1, frames: st.frames })
+}
+
+/** The route's decision for one step, with the driver's state threaded through. */
+function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverState): SimInput {
+  const p = sim.player
+  const frame = st.frames
+  st.frames += 1
+  const wp = route[st.index]
+  if (wp === undefined) return noInput()
+  // One settling frame at the spawn, exactly as the recorded run begins.
+  if (frame === 0) return noInput()
+
+  if (st.phase === 'approach') {
+    if (wp.unlessPast !== undefined && p.grounded && (wp.dir === 'right' ? p.x >= wp.unlessPast : p.x <= wp.unlessPast)) {
+      nextWaypoint(st)
+      return routeStep(route, sim, st)
+    }
+    if (wp.dir === 'none') {
+      st.phase = 'action'
+      return routeStep(route, sim, st)
+    }
+    const x = wp.x ?? p.x
+    const dx = x - p.x
+    const input: MutableInput = noInput()
+    if (wp.holdJump && !p.grounded && p.vy < 0) input.jump = true
+    if (wp.stop) {
+      settle(p, x, input)
+    } else if (Math.abs(dx) > 0.02) {
+      if (dx > 0) input.right = true
+      else input.left = true
+    }
+    if (wp.jump && p.grounded && (wp.dir === 'right' ? p.x >= x - 1e-9 : p.x <= x + 1e-9)) {
+      st.phase = 'action'
+      return routeStep(route, sim, st)
+    }
+    if (wp.stop && Math.abs(dx) <= (p.vx === 0 ? 0.4 : 0.35) && Math.abs(p.vx) < 0.05) {
+      st.phase = 'action'
+      return routeStep(route, sim, st)
+    }
+    return input
+  }
+
+  // action
+  const input: MutableInput = noInput()
+  if (wp.landX !== undefined) settle(p, wp.landX, input)
+  else if (wp.dir === 'left') input.left = true
+  else if (wp.dir === 'right') input.right = true
+  if (wp.jump) {
+    if (!st.jumpStarted) {
+      if (p.grounded) {
+        input.jump = true
+        input.jumpPressed = true
+        st.jumpStarted = true
+        st.airFrames = 0
+      }
+    } else {
+      if (!p.grounded) st.airFrames += 1
+      if (wp.echo) {
+        if (p.onPlatform) st.onPlatSeen = true
+        if (!st.echoDone && !p.grounded && p.vy >= -0.5 && p.y + p.h >= (wp.echoFrom ?? -Infinity) && sim.field.airCharges > 0) {
+          input.echoPressed = true
+          st.echoDone = true
+          if (wp.end === 'standing') st.released = true
+        }
+        if (st.onPlatSeen && !p.onPlatform && p.vy >= 0) st.released = true
+        input.jump = !st.released
+      } else {
+        input.jump = true
+      }
+    }
+  }
+  let done = false
+  if (wp.end === 'goal') done = sim.goalReached
+  else if (wp.end === 'bounced') done = st.onPlatSeen && !p.onPlatform && !p.grounded
+  else if (wp.end === 'standing') done = st.echoDone
+  else if (wp.end === 'grounded') done = st.jumpStarted && st.airFrames > 1 && p.grounded && !p.onPlatform
+  else if (wp.end === 'stop') done = Math.abs(p.x - (wp.x ?? p.x)) <= 0.6 && Math.abs(p.vx) < 0.1
+  if (done) nextWaypoint(st)
+  return input
+}
+
+export interface RouteDriver {
+  input(sim: SimState): SimInput
+  reset(): void
+  readonly echoPlaced: boolean
+  readonly echoesPlaced: number
+}
+
+/** A stateful driver for one route run: the preview, `?autopilot=1` and the tests all use this. */
+export function createRouteDriver(route: readonly RouteWaypoint[]): RouteDriver {
+  let st = freshState()
+  let echoes = 0
+  return {
+    input(sim: SimState): SimInput {
+      const input = routeStep(route, sim, st)
+      if (input.echoPressed) echoes += 1
+      return input
+    },
+    reset(): void {
+      st = freshState()
+      echoes = 0
+    },
+    get echoPlaced(): boolean {
+      return st.echoDone
+    },
+    get echoesPlaced(): number {
+      return echoes
+    },
+  }
+}
+
+export interface ScriptedRunOptions {
+  readonly rows: readonly string[]
+  readonly maxFrames?: number
+  readonly viewport?: { readonly width: number; readonly height: number }
+  readonly record?: SimInput[]
+}
+
+/** Play a scripted route through the real `stepSim`, recording take-offs for the toolkit. */
+export function runScriptedRoute(route: readonly RouteWaypoint[], options: ScriptedRunOptions): AutopilotRun {
+  const map = parseLevel(options.rows)
+  const sim = createSim(map)
+  const viewport = options.viewport ?? TOOLKIT_VIEWPORT
+  const maxFrames = options.maxFrames ?? 4000
+  const camera = new Camera()
+  camera.setViewWidth(logicalViewWidth(viewport.width, viewport.height))
+  const worldW = map.cols * TILE
+  const worldH = map.rows * TILE
+  const driver = createRouteDriver(route)
+
+  const takeoffs: Takeoff[] = []
+  const placedX: number[] = []
+  let open: Takeoff | null = null
+  let openApexY = 0
+  let echoesPlaced = 0
+  let previousEchoes = 0
+
+  const finish = (won: boolean, died: boolean, frames: number): AutopilotRun => {
+    if (open !== null) takeoffs.push(open)
+    return { won, died, frames, deaths: sim.deaths, echoesPlaced, coinsCollected: sim.relicCoins.collected, echoPlacementsX: placedX, takeoffs }
+  }
+
+  for (let frame = 0; frame < maxFrames; frame++) {
+    const p = sim.player
+    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, p.grounded)
+    const input = driver.input(sim)
+    const wasGrounded = p.grounded
+    const takeoffX = p.x
+    const takeoffY = p.y
+    const viewLeft = camera.x
+    const viewTop = camera.y
+    if (input.echoPressed) placedX.push(p.x)
+    options.record?.push(input)
+    stepSim(sim, input)
+    if (sim.field.echoes.length > previousEchoes) echoesPlaced += 1
+    previousEchoes = sim.field.echoes.length
+
+    if (open !== null && sim.player.y < openApexY) openApexY = sim.player.y
+    if (open !== null && sim.player.grounded) {
+      takeoffs.push({ ...open, apexY: openApexY, landingFrame: frame, landingX: sim.player.x, landingY: sim.player.y })
+      open = null
+    }
+    if (input.jumpPressed && wasGrounded) {
+      openApexY = takeoffY
+      open = {
+        frame,
+        x: takeoffX,
+        y: takeoffY,
+        viewLeft,
+        viewTop,
+        apexY: takeoffY,
+        landingFrame: null,
+        landingX: null,
+        landingY: null,
+      }
+    }
+    if (sim.goalReached) return finish(true, false, frame + 1)
+    if (sim.deaths > 0) return finish(false, true, frame + 1)
+  }
+  return finish(false, false, maxFrames)
+}
+
+/** A route's per-frame input stream on `rows`, recorded through the real step. */
+export function scriptedRouteInputs(route: readonly RouteWaypoint[], rows: readonly string[]): SimInput[] {
+  const inputs: SimInput[] = []
+  runScriptedRoute(route, { rows, record: inputs })
+  return inputs
+}
