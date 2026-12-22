@@ -135,14 +135,14 @@ describe('level 2-1 passes the level toolkit', () => {
     expect(report.respawnToControlFrames).toBeLessThanOrEqual(18)
   })
 
-  // A finding, kept in sight. The view rests with nine rows over his feet and five under them, so on the quay, on
-  // a crate or on an Echo it stands higher than the docks need, and a fall from there shows less than the five
-  // tiles the check asks for. Where he lands is in the picture each time.
-  it('shows the landing of every long fall, and less than five tiles below it on three (E)', () => {
+  // A finding, kept in sight. The view rests with nine rows over his feet and five under them, so on the quay and
+  // on a crate it stands higher than the docks need, and a fall from there shows less than the five tiles the check
+  // asks for. Where he lands is in the picture each time. The falls off a moving Echo pass: the view holds its height.
+  it('shows the landing of every long fall, and less than five tiles below it on two, off the quay and off a crate (E)', () => {
     const falls = unseenFalls(runLevel21Route().takeoffs, VIEW_H, MAP.rows * TILE)
     const under = falls.map((fall) => [(fall.landingY + SMALL_H) / TILE, Math.round((fall.viewBottom - fall.landingY - SMALL_H) / TILE)])
-    // Off the quay onto the great crate, off the crate onto the dock, and off the Echo over the first water.
-    expect(under).toEqual([[DOCK_ROW - 2, 2], [DOCK_ROW - 1, 4], [DOCK_ROW, 1]])
+    // Off the quay onto the great crate, and off the crate onto the dock.
+    expect(under).toEqual([[DOCK_ROW - 2, 2], [DOCK_ROW - 1, 4]])
   })
 
   it('clears with every jump up to 3 frames late (H)', () => {

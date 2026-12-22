@@ -16,6 +16,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: level 2-1 has open sky above its highest places, so the view follows Pip up: a sprint jump off the warehouse stack, and another one off an Echo left at its top, no longer carry him out of the picture. The way through the level is the same, frame for frame.
 
+- fix: while Pip rides an Echo that moves, the view holds its height, as it does in the air, and settles once the Echo stops or he stands on something else. On the last ride of 2-1 the ringing buoys stay in the picture.
+
 - fix: the harbour art kit draws a dock under a `?` block with its boards, and no longer leaves see-through corners between two crates or between a crate and the dock.
 
 - test: the nightly slow tests run as four jobs side by side with a limit of 40 minutes each and 30 per test, and the full level check has a file per shipped level. One job had come to need 20 to 22 of its 25 minutes, and slower machines were cut off before the end. Every file named `*.slow.test.ts` now belongs to the slow tests by its name, and a fast test fails when a shipped level has no slow check

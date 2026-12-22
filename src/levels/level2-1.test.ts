@@ -5,6 +5,7 @@ import { METER_MAX, PLAYER_W, SMALL_H, SPRINT_MAX, SUPER_H, TILE, WALK_MAX } fro
 import { isOneWay, isSolid, parseLevel, RELIC_COIN, SPIKE_BEETLE, tileAt } from '../physics/tilemap.ts'
 import { harbourGrid, isHarbour, isHarbourDecorIndex } from '../render/art/harbour.ts'
 import { Camera, logicalViewWidth } from '../render/camera.ts'
+import { viewSettles } from '../render/view-rest.ts'
 import { cloneSim } from '../toolkit/reachability.ts'
 import { TOOLKIT_VIEWPORT } from '../toolkit/autopilot.ts'
 import { artKitFor, type HarbourKit } from './art-kit.ts'
@@ -478,7 +479,7 @@ describe('the buoys of the moment', () => {
     camera.setViewWidth(viewW)
     while (sim.player.x < (MOMENT.edgeCol + 1) * TILE - PLAYER_W) {
       stepSim(sim, { ...IDLE, right: true, sprint: true })
-      camera.update(sim.player.x, sim.player.y, sim.player.h, MAP.cols * TILE, MAP.rows * TILE, sim.player.vx, sim.player.grounded)
+      camera.update(sim.player.x, sim.player.y, sim.player.h, MAP.cols * TILE, MAP.rows * TILE, sim.player.vx, viewSettles(sim.player, sim.field.echoes))
     }
     const right = camera.x + viewW
     expect(BUOY_COLS.filter((c) => (c + 1) * TILE < right).length).toBeGreaterThanOrEqual(2)

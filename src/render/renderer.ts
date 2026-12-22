@@ -8,6 +8,7 @@ import { Background, preloadScenery, type NearMill } from './background.ts'
 import { VIEW_CATCH_UP_F, viewShare } from './warp-fx.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { SMALL_W, TILE } from '../physics/constants.ts'
+import { viewSettles } from './view-rest.ts'
 import { focusedLevelId, previewCamera, PreviewCache, type PreviewSource } from './preview.ts'
 import { WorldPainter, nearMills, type WorldState } from './world.ts'
 import { painterForLevel } from './painters.ts'
@@ -352,7 +353,7 @@ export class Renderer {
         state.map.cols * TILE,
         state.map.rows * TILE,
         state.player.vx,
-        state.player.grounded,
+        viewSettles(state.player, state.echoes, state.cargo),
         dt,
       )
     }
