@@ -40,8 +40,12 @@ function atRoom(col: number, meter = 0, frame = 0): SimState {
   return sim
 }
 
-/** A copy of the sim with the automatic restart disabled (no regions), for the twin comparison. */
-function twin(sim: SimState): SimState {
+/**
+ * A copy of the sim that shares the immutable parts (map, rules, regions, checkpoints) and copies
+ * every mutable one, so a shared start can be replayed for many runs without paying `createSim`
+ * again — `createSim` builds the Echo-free regions once and costs about 400 steps.
+ */
+function cloneSim(sim: SimState): SimState {
   const copy: SimState = {
     ...sim,
     player: { ...sim.player },
@@ -60,6 +64,12 @@ function twin(sim: SimState): SimState {
     powers: structuredClone(sim.powers),
     enemies: structuredClone(sim.enemies),
   }
+  return copy
+}
+
+/** A copy of the sim with the automatic restart disabled (no regions), for the twin comparison. */
+function twin(sim: SimState): SimState {
+  const copy = cloneSim(sim)
   ;(copy as { roomRegions: unknown }).roomRegions = null
   return copy
 }
@@ -73,15 +83,17 @@ describe('part (a) door: one Echo and no warp never reaches checkpoint B', () =>
     let won = 0
     const wins: string[] = []
     for (const startX of [64, 76, 92, 108, 116]) {
-      for (let pd = 6; pd <= 40; pd += 3) {
-        for (const sprint of [false, true]) {
-          for (const meter of [0, 112]) {
+      for (const meter of [0, 112]) {
+        // Shared start: run to the take-off spot and stop there, once per (startX, meter).
+        const atStart = createSim(MAP, undefined, RULES)
+        atStart.player.meter = meter
+        let g = 0
+        while (atStart.player.x < startX && g++ < 200) step(atStart, { right: true })
+        while (atStart.player.vx !== 0 && g++ < 300) step(atStart, {})
+        for (let pd = 6; pd <= 40; pd += 3) {
+          for (const sprint of [false, true]) {
             for (const second of [0, 1]) {
-              const s = createSim(MAP, undefined, RULES)
-              s.player.meter = meter
-              let g = 0
-              while (s.player.x < startX && g++ < 200) step(s, { right: true })
-              while (s.player.vx !== 0 && g++ < 300) step(s, {})
+              const s = cloneSim(atStart)
               step(s, { jump: true, jumpPressed: true, sprint })
               for (let i = 1; i <= pd; i++) step(s, { jump: true, sprint, echoPressed: i === pd })
               g = 0
@@ -115,19 +127,28 @@ describe('part (a) door: one Echo and no warp never reaches checkpoint B', () =>
     let tried = 0
     let won = 0
     const wins: string[] = []
-    for (let bx = 17; bx <= 60; bx += 2.5) {
-      for (let pd = 6; pd <= 44; pd += 3) {
-        for (const sprint of [false, true]) {
-          for (const meter of [0, 112]) {
-            const s = atRoom(FAIR_COLS.checkpointA, meter)
-            let g = 0
-            while (!(s.player.grounded && feet(s) > 280) && g++ < 400) step(s, { left: s.player.x > 30, right: s.player.x < 20 })
-            const door = s.timedDoors.find((d) => d.switched === true)!
-            g = 0
-            while (door.openUntil < 0 && g++ < 120) step(s, { left: s.player.x > 40, right: s.player.x < 30 })
-            g = 0
-            while (Math.abs(s.player.x - bx) > 1 && g++ < 200) step(s, { left: s.player.x > bx, right: s.player.x < bx })
-            while (s.player.vx !== 0 && g++ < 60) step(s, {})
+    for (const meter of [0, 112]) {
+      // Shared start: drop off the ledge onto the switch floor and wait for the switch to open the
+      // door — the same for every bx, pd and sprint.
+      const opened = atRoom(FAIR_COLS.checkpointA, meter)
+      let g = 0
+      while (!(opened.player.grounded && feet(opened) > 280) && g++ < 400) {
+        step(opened, { left: opened.player.x > 30, right: opened.player.x < 20 })
+      }
+      const door = opened.timedDoors.find((d) => d.switched === true)!
+      g = 0
+      while (door.openUntil < 0 && g++ < 120) step(opened, { left: opened.player.x > 40, right: opened.player.x < 30 })
+      for (let bx = 17; bx <= 60; bx += 2.5) {
+        // Walk to the take-off spot and stop: once per bx, shared by every pd and sprint.
+        const atSpot = cloneSim(opened)
+        g = 0
+        while (Math.abs(atSpot.player.x - bx) > 1 && g++ < 200) {
+          step(atSpot, { left: atSpot.player.x > bx, right: atSpot.player.x < bx })
+        }
+        while (atSpot.player.vx !== 0 && g++ < 60) step(atSpot, {})
+        for (let pd = 6; pd <= 44; pd += 3) {
+          for (const sprint of [false, true]) {
+            const s = cloneSim(atSpot)
             step(s, { jump: true, jumpPressed: true, sprint })
             for (let i = 1; i <= pd; i++) step(s, { jump: true, sprint, echoPressed: i === pd })
             g = 0
@@ -162,13 +183,18 @@ describe('part (b) wall: cannot be passed without the warp', () => {
     const wins: string[] = []
     const done = (s: SimState): boolean => s.respawn.x >= FAIR_COLS.checkpointC * 16 || s.player.x + PLAYER_W > FAIR_COLS.checkpointC * 16
     for (let phase = 0; phase < 300; phase += 30) {
-      for (const startX of [500, 520, 536]) {
-        for (let pd = 6; pd <= 40; pd += 3) {
-          for (const sprint of [false, true]) {
-            const s = atRoom(FAIR_COLS.checkpointB, sprint ? 112 : 0, phase)
-            let g = 0
-            while (s.player.x < startX && g++ < 120) step(s, { right: true })
-            while (s.player.vx !== 0 && g++ < 60) step(s, {})
+      for (const sprint of [false, true]) {
+        const meter = sprint ? 112 : 0
+        // Shared start: stand at checkpoint B on the floor left of the wall.
+        const roomStart = atRoom(FAIR_COLS.checkpointB, meter, phase)
+        // Shared start per startX: walked to the take-off spot and stopped.
+        for (const startX of [500, 520, 536]) {
+          const atStart = cloneSim(roomStart)
+          let g = 0
+          while (atStart.player.x < startX && g++ < 120) step(atStart, { right: true })
+          while (atStart.player.vx !== 0 && g++ < 60) step(atStart, {})
+          for (let pd = 6; pd <= 40; pd += 3) {
+            const s = cloneSim(atStart)
             step(s, { jump: true, jumpPressed: true, sprint })
             for (let i = 1; i <= pd; i++) step(s, { jump: true, sprint, echoPressed: i === pd })
             g = 0
@@ -187,31 +213,36 @@ describe('part (b) wall: cannot be passed without the warp', () => {
             }
           }
         }
-      }
-      for (let tx = 440; tx <= 479; tx += 6) {
-        for (const sprint of [false, true]) {
-          for (const jumpAt of [0, 6]) {
-            const s = atRoom(FAIR_COLS.checkpointB, sprint ? 112 : 0, phase)
-            let g = 0
-            while (s.player.x < 504 && g++ < 80) step(s, { right: true })
-            step(s, { left: true, jump: true, jumpPressed: true })
+        // Shared start: on the part (a) ledge, left of the door, after the drop from checkpoint B.
+        const onLedge = cloneSim(roomStart)
+        let g = 0
+        while (onLedge.player.x < 504 && g++ < 80) step(onLedge, { right: true })
+        step(onLedge, { left: true, jump: true, jumpPressed: true })
+        g = 0
+        while (!(onLedge.player.grounded && feet(onLedge) <= 112.01) && g++ < 120) {
+          step(onLedge, { left: true, jump: onLedge.player.vy < 0 })
+        }
+        if (feet(onLedge) <= 112.01) {
+          g = 0
+          while (onLedge.player.x > 300 && g++ < 300) step(onLedge, { left: true })
+          for (let tx = 440; tx <= 479; tx += 6) {
+            // Walk to the take-off column once per tx, shared by both jump timings.
+            const atTx = cloneSim(onLedge)
             g = 0
-            while (!(s.player.grounded && feet(s) <= 112.01) && g++ < 120) step(s, { left: true, jump: s.player.vy < 0 })
-            if (feet(s) > 112.01) continue
-            g = 0
-            while (s.player.x > 300 && g++ < 300) step(s, { left: true })
-            g = 0
-            while (s.player.x < tx && g++ < 400) step(s, { right: true, sprint })
-            for (let q = 0; q < jumpAt; q++) step(s, { right: true, sprint })
-            step(s, { right: true, sprint, jump: true, jumpPressed: true })
-            for (let q = 0; q < 300; q++) {
-              step(s, { right: true, sprint, jump: s.player.vy < 0 })
-              if (s.deaths > 0 || done(s)) break
-            }
-            tried++
-            if (done(s) && s.deaths === 0) {
-              won++
-              if (wins.length < 3) wins.push(`ledge phase=${phase} tx=${tx} sp=${sprint} ja=${jumpAt}`)
+            while (atTx.player.x < tx && g++ < 400) step(atTx, { right: true, sprint })
+            for (const jumpAt of [0, 6]) {
+              const s = cloneSim(atTx)
+              for (let q = 0; q < jumpAt; q++) step(s, { right: true, sprint })
+              step(s, { right: true, sprint, jump: true, jumpPressed: true })
+              for (let q = 0; q < 300; q++) {
+                step(s, { right: true, sprint, jump: s.player.vy < 0 })
+                if (s.deaths > 0 || done(s)) break
+              }
+              tried++
+              if (done(s) && s.deaths === 0) {
+                won++
+                if (wins.length < 3) wins.push(`ledge phase=${phase} tx=${tx} sp=${sprint} ja=${jumpAt}`)
+              }
             }
           }
         }
@@ -233,17 +264,20 @@ describe('part (d) gaps: cannot be crossed without an Echo, and the Echo crossin
       { startCol: FAIR_COLS.gapOneFirst - 1, farCol: FAIR_COLS.middleFirst },
       { startCol: FAIR_COLS.gapTwoFirst - 1, farCol: FAIR_COLS.goalSideFirst },
     ]) {
-      for (const h of [14, 26]) {
-        for (let off = -3; off <= 2; off += 1.5) {
-          for (let tk = 0; tk < 70; tk += 4) {
-            for (const sprint of [true, false]) {
-              const s = atRoom(FAIR_COLS.checkpointD, sprint ? 112 : 0)
-              s.player.h = h
-              s.power = h === 14 ? 'small' : 'super'
-              s.player.x = gap.startCol * 16 + off
-              s.player.y = 9 * 16 - h
-              s.player.vx = sprint ? 3 : 2.25
-              s.player.grounded = true
+      for (const sprint of [true, false]) {
+        // Shared start: the room at checkpoint D; each run sets its own size, spot and speed.
+        const room = atRoom(FAIR_COLS.checkpointD, sprint ? 112 : 0)
+        for (const h of [14, 26]) {
+          for (let off = -3; off <= 2; off += 1.5) {
+            const atStart = cloneSim(room)
+            atStart.player.h = h
+            atStart.power = h === 14 ? 'small' : 'super'
+            atStart.player.x = gap.startCol * 16 + off
+            atStart.player.y = 9 * 16 - h
+            atStart.player.vx = sprint ? 3 : 2.25
+            atStart.player.grounded = true
+            for (let tk = 0; tk < 70; tk += 4) {
+              const s = cloneSim(atStart)
               tried++
               for (let f = 0; f < 220; f++) {
                 step(s, { right: true, sprint, jump: f >= tk, jumpPressed: f === tk })
@@ -267,17 +301,21 @@ describe('part (d) gaps: cannot be crossed without an Echo, and the Echo crossin
       { lipCol: FAIR_COLS.gapOneFirst, farCol: FAIR_COLS.middleFirst },
       { lipCol: FAIR_COLS.gapTwoFirst, farCol: FAIR_COLS.goalSideFirst },
     ]) {
+      // Shared start: small Pip on the floor before the gap; the walk to each take-off x is shared
+      // by every placement delay.
+      const small = atRoom(FAIR_COLS.checkpointD, 0)
+      small.power = 'small'
+      small.player.h = 14
+      small.player.x = gap.lipCol * 16 - 80
+      small.player.y = 9 * 16 - 14
+      small.player.grounded = true
       for (let tx = gap.lipCol * 16 - 12; tx <= gap.lipCol * 16 + 8; tx += 4) {
+        const atTx = cloneSim(small)
+        let g = 0
+        while (atTx.player.x < tx && g++ < 200) step(atTx, { right: true })
         let window = 0
         for (let pd = 4; pd <= 45; pd++) {
-          const s = atRoom(FAIR_COLS.checkpointD, 0)
-          s.power = 'small'
-          s.player.h = 14
-          s.player.x = gap.lipCol * 16 - 80
-          s.player.y = 9 * 16 - 14
-          s.player.grounded = true
-          let g = 0
-          while (s.player.x < tx && g++ < 200) step(s, { right: true })
+          const s = cloneSim(atTx)
           step(s, { right: true, jump: true, jumpPressed: true })
           // The jump key is released on the placement frame: a player stopping on the Echo.
           for (let i = 1; i <= pd; i++) step(s, { right: true, jump: i < pd, echoPressed: i === pd })
@@ -313,9 +351,10 @@ describe('the automatic restart never fires on a state that could still be won',
     ]
     for (const room of rooms) {
       for (const meter of [0, 112]) {
+        const roomStart = atRoom(room.col, meter)
         for (const script of ['right', 'left', 'right-left', 'jump-place', 'warp'] as const) {
           for (let variant = 0; variant < 4; variant++) {
-            const s = atRoom(room.col, meter)
+            const s = cloneSim(roomStart)
             let phase = 0
             for (let f = 0; f < 700; f++) {
               let input: SimInput = STILL
@@ -333,12 +372,15 @@ describe('the automatic restart never fires on a state that could still be won',
                 if (hold >= 50 && hold < 62) input = { ...input, echoPressed: hold === 50, echoHeldF: hold - 49 }
                 if (t % 70 === 5) input = { ...input, echoPressed: true }
               }
-              const before = twin(s)
+              // The restart can only fire with the supply spent and no live Echo, so the state
+              // before the step is copied only on those frames.
+              const before = s.echoesLeft <= 0 && s.field.echoes.length === 0 ? twin(s) : null
               stepSim(s, input)
               if (s.roomRestarts > phase) {
                 phase = s.roomRestarts
                 restarts++
-                const t0 = twin(before)
+                const t0 = twin(before!)
+                const beforeRespawnX = before!.respawn.x
                 ;(t0 as { roomRegions: unknown }).roomRegions = null
                 let wins = false
                 for (const dir of ['right', 'left', 'none'] as const) {
@@ -356,7 +398,7 @@ describe('the automatic restart never fires on a state that could still be won',
                           jumpPressed: q === jumpAt,
                         })
                         if (c.deaths > deaths0) break
-                        if (c.respawn.x > before.respawn.x || c.goalReached || c.player.x + PLAYER_W > room.exitCol * 16) wins = true
+                        if (c.respawn.x > beforeRespawnX || c.goalReached || c.player.x + PLAYER_W > room.exitCol * 16) wins = true
                       }
                       if (wins) break
                     }
