@@ -450,21 +450,24 @@ describe('Rooftop Ruse', () => {
         expect(dark).toBeGreaterThan(30)
       })
 
-      it(`is truly free at the limit: no climb begun under lit chevrons fails for an Echo left within a third of a tile of it (${who})`, () => {
-        const faults: string[] = []
-        let lit = 0
-        for (let at = 54.1; at <= 54.74; at += 0.04) {
-          for (const echoAt of [6, 8, 11, 14, 17, 20, 26]) {
-            for (const wait of range(0, 180, 12)) {
-              const { end, litJump } = escape({ at, lure: true, wait, h, echoAt })
-              if (litJump) lit++
-              if (litJump && end !== 'out') faults.push(`Echo at ${at.toFixed(2)} on frame ${echoAt}, wait ${wait}: ${end}`)
+      // Four tests that take every fourth waiting time each: together they are too long for one.
+      for (const part of [0, 1, 2, 3]) {
+        it(`is truly free at the limit: no climb begun under lit chevrons fails for an Echo left within a third of a tile of it (${who}, part ${part + 1} of 4)`, () => {
+          const faults: string[] = []
+          let lit = 0
+          for (let at = 54.1; at <= 54.74; at += 0.04) {
+            for (const echoAt of [6, 8, 11, 14, 17, 20, 26]) {
+              for (const wait of [0, 48, 96, 144].map((frames) => frames + 12 * part)) {
+                const { end, litJump } = escape({ at, lure: true, wait, h, echoAt })
+                if (litJump) lit++
+                if (litJump && end !== 'out') faults.push(`Echo at ${at.toFixed(2)} on frame ${echoAt}, wait ${wait}: ${end}`)
+              }
             }
           }
-        }
-        expect(faults).toEqual([])
-        expect(lit).toBeGreaterThan(40)
-      })
+          expect(faults).toEqual([])
+          expect(lit).toBeGreaterThan(10)
+        })
+      }
     }
 
     it('rings once for each Echo, however early he runs back, and again for a new one', () => {
