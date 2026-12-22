@@ -416,6 +416,154 @@ try {
   )
   await lockedPage.close()
 
+  // ---- the look of the level selection -------------------------------------------------------
+  // The box lets the level behind it show through, and the selected tile wears an echo-blue frame. Every tile
+  // is selected once, open and locked ones, so the text is read over the real picture of every level.
+  const lookPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await lookPage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2'] })))
+  await lookPage.goto(URL, { waitUntil: 'load' })
+  await lookPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await lookPage.evaluate(() => window.__echoSkyRun.hideControls())
+  const look = []
+  const lookCount = await lookPage.evaluate(() => window.__echoSkyRun.menu().items.length)
+  for (let index = 0; index < lookCount; index++) {
+    if (index > 0) await lookPage.keyboard.press('ArrowRight')
+    // The picture is complete once the live run of the selected level is the one that is drawn.
+    await lookPage.waitForFunction(
+      (i) => {
+        const api = window.__echoSkyRun
+        return api.menu()?.index === i && api.preview().level === api.menu().items[i] && api.tileBoxes().length === api.menu().items.length
+      },
+      index,
+      { timeout: 10000 },
+    )
+    look.push(
+      await lookPage.evaluate(
+        () =>
+          new Promise((resolve) => {
+            // Two frames on, so what is read was drawn with this tile selected.
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                const api = window.__echoSkyRun
+                const canvas = document.querySelector('#game')
+                const { width, height } = canvas
+                const { data } = canvas.getContext('2d').getImageData(0, 0, width, height)
+                const INKS = { echo: '#9fe8ff', panel: '#1c1826', brassDark: '#8e6a12', brassLight: '#ffe07a', steel: '#3f4a5c', steelLight: '#6b7a90', cream: '#fff3e2' }
+                const hexAt = (x, y) => {
+                  const i = (y * width + x) * 4
+                  return data[i + 3] === 255 ? `#${[0, 1, 2].map((c) => data[i + c].toString(16).padStart(2, '0')).join('')}` : 'see-through'
+                }
+                const inkAt = (x, y) => Object.keys(INKS).find((name) => INKS[name] === hexAt(x, y)) ?? hexAt(x, y)
+                const luminance = (rgb) => {
+                  const [r, g, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+                  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+                }
+                const box = api.overlayBox()
+                const tiles = api.tileBoxes()
+                const index = api.menu().index
+                // The box beside the tiles, where only the level shows through. The sky is on a canvas of its own
+                // below this one, so a pixel that is not covered here counts as if pure white were behind it.
+                let solid = 0
+                let brightest = 0
+                for (let y = box.y + 2; y < box.y + box.h - 2; y++) {
+                  for (let x = box.x + 2; x < box.x + 8; x++) {
+                    const i = (y * width + x) * 4
+                    const alpha = data[i + 3] / 255
+                    if (inkAt(x, y) === 'panel') solid += 1
+                    brightest = Math.max(brightest, luminance([0, 1, 2].map((c) => data[i + c] * alpha + 255 * (1 - alpha))))
+                  }
+                }
+                const echo = luminance([0x9f, 0xe8, 0xff])
+                const frames = tiles.map((t) => {
+                  const mx = t.x + (t.w >> 1)
+                  const my = t.y + 8
+                  const label = new Set()
+                  for (let y = t.y + 17; y < t.y + t.h - 1; y++) for (let x = t.x + 2; x < t.x + t.w - 2; x++) label.add(inkAt(x, y))
+                  label.delete('panel')
+                  // Every side from the outside in: the dark line, two pixels of frame, the tile's own rim.
+                  const sides = [
+                    [0, 1, 2, 3].map((d) => inkAt(t.x - 3 + d, my)),
+                    [0, 1, 2, 3].map((d) => inkAt(t.x + t.w + 2 - d, my)),
+                    [0, 1, 2, 3].map((d) => inkAt(mx, t.y - 3 + d)),
+                    [0, 1, 2, 3].map((d) => inkAt(mx, t.y + t.h + 2 - d)),
+                  ].map((side) => side.join(' '))
+                  // The two pixel rows above and below the dark line belong to nobody: no heading reaches into them.
+                  let touching = 0
+                  for (const y of [t.y - 5, t.y - 4, t.y + t.h + 3, t.y + t.h + 4])
+                    for (let x = t.x - 3; x < t.x + t.w + 3; x++) if (inkAt(x, y) === 'echo') touching += 1
+                  return { level: t.level, locked: t.locked, sides: [...new Set(sides)], label: [...label], touching }
+                })
+                resolve({
+                  level: api.menu().items[index],
+                  rim: hexAt(box.x, box.y + 20),
+                  solid,
+                  contrast: (echo + 0.05) / (brightest + 0.05),
+                  selected: frames[index],
+                  others: frames.filter((_, i) => i !== index),
+                })
+              }),
+            )
+          }),
+      ),
+    )
+  }
+  check(
+    look.length === lookCount && look.every((l) => l.solid === 0 && l.rim === '#d4a52a'),
+    'the level shows through the box of the level selection, whose rim stays solid',
+    JSON.stringify(look.map((l) => [l.level, l.solid, l.rim])),
+  )
+  check(
+    look.every((l) => l.contrast >= 4.5),
+    'the text of the level selection has a contrast of at least 4.5 to the box over every level',
+    JSON.stringify(look.map((l) => [l.level, Number(l.contrast.toFixed(2))])),
+  )
+  const openLook = look.filter((l) => !l.selected.locked)
+  const lockedLook = look.filter((l) => l.selected.locked)
+  check(
+    openLook.length === 2 &&
+      openLook.every((l) => l.selected.sides.join() === 'panel echo echo echo' && l.selected.label.join() === 'echo' && l.selected.touching === 0),
+    'the selected level has an echo-blue frame in a dark line and an echo-blue label, whole on every side and clear of the headings',
+    JSON.stringify(openLook.map((l) => l.selected)),
+  )
+  check(
+    lockedLook.length === lookCount - 2 &&
+      lockedLook.every((l) => l.selected.sides.join() === 'panel echo echo steel' && l.selected.label.join() === 'steelLight' && l.selected.touching === 0),
+    'a selected locked level has the same frame, and keeps the steel rim and the steel label of a locked one',
+    JSON.stringify(lockedLook.map((l) => l.selected)),
+  )
+  check(
+    look.every((l) =>
+      l.others.every((t) => t.sides.every((side) => !side.includes('echo') && side.endsWith(t.locked ? ' steel' : ' brassDark')) && t.label.join() === (t.locked ? 'steelLight' : 'cream')),
+    ),
+    'no other level wears the frame: open ones have a dark brass rim, locked ones a steel rim',
+    JSON.stringify(look.map((l) => l.others)),
+  )
+  // Only the level selection is see-through. The pause menu is drawn by the same function over the same level.
+  const solid = await lookPage.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const api = window.__echoSkyRun
+        api.openScreen('level')
+        api.hideControls()
+        api.resume()
+        api.pause()
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const box = api.overlayBox()
+            const canvas = document.querySelector('#game')
+            const shades = new Set()
+            if (box !== null) {
+              const { data } = canvas.getContext('2d').getImageData(box.x + 1, box.y + 1, 4, box.h - 2)
+              for (let i = 0; i < data.length; i += 4) shades.add([...data.slice(i, i + 4)].join())
+            }
+            resolve({ screen: api.screen(), shades: [...shades] })
+          }),
+        )
+      }),
+  )
+  check(solid.shades.join(' ') === '28,24,38,255', 'the box of the pause menu stays solid', JSON.stringify(solid))
+  await lookPage.close()
+
   // The 3 s budget covers the whole way in: page load, then the one press that hands over control.
   // The harness's own scaffolding (the checks above and the second page) is not part of the
   // player's journey, so it is measured and subtracted — otherwise this budget tracks the

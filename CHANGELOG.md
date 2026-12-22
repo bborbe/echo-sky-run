@@ -16,6 +16,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: a turtle's shell that is sliding when Pip dies is gone when he comes back. It never stops by itself, so between two walls it could run over the flag again and again and take a life each time. A shell at rest stays.
 
+- feat: the level selection shows the level that plays behind it: its box is 80 % solid instead of opaque. The selected level has a thick echo-blue frame and an echo-blue label; a locked one keeps its grey rim and label inside the frame.
+
 ## v0.28.0
 
 - feat: the Crate-Crab, a Brasswater Harbour enemy: a wide wooden barrel-lid crab (20×16 hitbox, wider than tall) with eye stalks, short legs and one big brass claw, patrolling its platform (tiles or the moving supports a later cargo platform will join). It winds up with the claw raised and open and eyes glowing amber, scuttling toward an Echo rider who passes close, then snaps with the claw shooting out about a tile along the live claw box; the rider escapes by leaving the Echo for another platform. It has its own art (`crate-crab-walk`, `crate-crab-windup`, `crate-crab-snap`, `crate-crab-claw`), a snap sound, the room `?level=test-crate-crab` and tests for the rider who stays and the rider who leaves.
