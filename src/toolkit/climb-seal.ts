@@ -44,6 +44,7 @@
  */
 
 import { STOMP_BOUNCE } from '../game/enemies.ts'
+import { findForceZones } from '../game/forces.ts'
 import { COYOTE_F, METER_MAX, PLAYER_H, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { createPlayer, stepPlayer } from '../physics/player.ts'
 import {
@@ -144,6 +145,51 @@ function maxReach(hopList: readonly Hop[]): number {
   return best
 }
 
+/** How far a fall is measured before the proof gives up on a deeper box, in px (256 tiles). */
+const FALL_MEASURE_PX = 4096
+
+/** One frame of a measured fall from the top of a jump: how far it has dropped, and drifted sideways. */
+interface FallSample {
+  readonly drop: number
+  readonly dx: number
+}
+
+let cachedFall: readonly FallSample[] | null = null
+
+/**
+ * A fall driven through the real `stepPlayer`: Pip at the top of a jump (vy 0, full sprint), no floor
+ * under him, drifting sideways while he falls. A player who jumps off a ledge into a deep pit keeps
+ * moving sideways at sprint speed all the way down, so how far a claim band or a target can be
+ * reached grows with how far below him it lies.
+ */
+function fallSamples(): readonly FallSample[] {
+  if (cachedFall === null) {
+    const map = parseLevel(['.'.repeat(FLAT_COLS), '.'.repeat(FLAT_COLS)])
+    const player = createPlayer(TILE, 0)
+    player.vx = SPRINT_MAX
+    player.meter = METER_MAX
+    player.vy = 0
+    player.grounded = false
+    const startY = player.y
+    const startX = player.x
+    const out: FallSample[] = []
+    for (let frame = 0; frame < 2000; frame++) {
+      stepPlayer(player, { left: false, right: true, jump: false, jumpPressed: false, sprint: true }, map)
+      out.push({ drop: player.y - startY, dx: player.x - startX })
+      if (player.y - startY >= FALL_MEASURE_PX) break
+    }
+    cachedFall = out
+  }
+  return cachedFall
+}
+
+/** Sideways drift while falling `dropPx` from the top of a jump; null when deeper than measured. */
+function fallReach(dropPx: number): number | null {
+  if (dropPx <= 0) return 0
+  for (const sample of fallSamples()) if (sample.drop >= dropPx) return sample.dx
+  return null
+}
+
 interface Foothold {
   readonly col: number
   readonly row: number
@@ -200,20 +246,30 @@ function closure(map: TileMap, start: Foothold, hopList: readonly Hop[], coyoteP
   return reached
 }
 
-/** True when any reachable foothold sits inside a prop's or mount's influence. */
+/**
+ * True when any reachable foothold sits inside a lift's influence: a windmill, a piston or Nimbus, or
+ * a wind, water or conveyor zone (wind pushes sideways, water floats Pip up, a belt carries him).
+ */
 function deviceInReach(map: TileMap, reached: Map<string, Foothold>): boolean {
-  const devices = [
-    ...findWindmillSpawns(map).map((p) => ({ x: p.x, y: p.y })),
-    ...findPistonSpawns(map).map((p) => ({ x: p.x, y: p.y })),
-    ...findTiles(map, NIMBUS).map((p) => ({ x: p.x, y: p.y })),
+  const point = (p: { x: number; y: number }): Box => ({ x: p.x, y: p.y, w: 0, h: 0 })
+  const devices: Box[] = [
+    ...findWindmillSpawns(map).map(point),
+    ...findPistonSpawns(map).map(point),
+    ...findTiles(map, NIMBUS).map(point),
+    ...findForceZones(map)
+      .filter((z) => z.kind === 'wind' || z.kind === 'water' || z.kind === 'conveyor')
+      .map((z) => ({ x: z.x, y: z.y, w: z.w, h: z.h })),
   ]
+  const margin = DEVICE_INFLUENCE_TILES * TILE
   for (const device of devices) {
-    const col = Math.floor(device.x / TILE)
-    const row = Math.floor(device.y / TILE)
     for (const f of reached.values()) {
-      if (Math.abs(f.col - col) <= DEVICE_INFLUENCE_TILES && Math.abs(f.row - row) <= DEVICE_INFLUENCE_TILES) {
-        return true
-      }
+      const fx = f.col * TILE
+      const fy = f.row * TILE
+      if (fx + TILE < device.x - margin) continue
+      if (fx > device.x + device.w + margin) continue
+      if (fy + TILE < device.y - margin) continue
+      if (fy > device.y + device.h + margin) continue
+      return true
     }
   }
   return false
@@ -235,22 +291,36 @@ function targetBox(map: TileMap, target: ReachTarget): Box | null {
 }
 
 /**
- * Could a player standing on `f` touch `box`, either directly or with one Echo-free hop?
+ * Could a player standing on `f` touch `box`, with one Echo-free hop or by falling? Null when the
+ * box lies deeper below the foothold than the measured fall, so the proof cannot bound it and refuses.
  *
- * Deliberately generous: the vertical window is the full measured rise above his head, and the
- * horizontal window is the full measured reach either side. Generosity here only makes the proof
- * refuse more often; it can never make it prove a reachable target unreachable.
+ * Deliberately generous: the vertical window is the full measured rise above his head down to the
+ * box's deepest point, and the horizontal window is the hop's reach plus the sideways drift of a fall
+ * from the hop's apex down to that point. Generosity here only makes the proof refuse more often; it
+ * can never make it prove a reachable target unreachable.
  */
-function touches(f: Foothold, box: Box, maxRisePx: number, reachPx: number): boolean {
+function touches(
+  f: Foothold,
+  box: Box,
+  maxRisePx: number,
+  hopList: readonly Hop[],
+  coyotePx: number,
+): boolean | null {
   const fx = f.col * TILE
   const fy = f.row * TILE
   const tallest = Math.max(PLAYER_H, SUPER_H)
-  if (fx + PLAYER_H < box.x - reachPx) return false
-  if (fx > box.x + box.w + reachPx) return false
   // The box's underside must not be higher than his head plus one hop.
   if (box.y + box.h < fy - tallest - maxRisePx) return false
-  // Nor may the box sit so far below the foothold that he could never drop into it.
-  if (box.y > fy + maxRisePx) return false
+  // The deepest feet position that still overlaps the box: feet - h < box.y + box.h.
+  const dMax = box.y + box.h + tallest - fy
+  let reach = maxReach(hopList) + coyotePx
+  if (dMax > 0) {
+    const fall = fallReach(maxRisePx + dMax)
+    if (fall === null) return null
+    reach = Math.max(reach, reachAt(hopList, maxRisePx) + fall + coyotePx)
+  }
+  if (fx + PLAYER_H < box.x - reach) return false
+  if (fx > box.x + box.w + reach) return false
   return true
 }
 
@@ -275,7 +345,6 @@ export function proveClimbSealed(map: TileMap, target: ReachTarget): ClimbSealPr
 
   const { maxRisePx, hops } = bounds()
   const coyotePx = COYOTE_F * SPRINT_MAX
-  const reachPx = maxReach(hops) + coyotePx
   const reached = closure(map, start, hops, coyotePx)
 
   // A checkpoint claims when Pip passes its column (at any height for a plain flag; within its
@@ -287,9 +356,18 @@ export function proveClimbSealed(map: TileMap, target: ReachTarget): ClimbSealPr
   const flags = findCheckpoints(map).map((c) => {
     const col = Math.floor(c.x / TILE)
     const flagRow = Math.floor(c.y / TILE)
-    const r0 = c.atHeight ? Math.floor(c.ceiling / TILE) : 0
+    const r0 = c.atHeight ? Math.max(0, Math.floor(c.ceiling / TILE)) : 0
     const r1 = c.atHeight ? flagRow : map.rows - 1
-    const band = { x: col * TILE, y: r0 * TILE, w: TILE, h: (r1 - r0 + 1) * TILE }
+    // The claim band is the box around the passable cells of the column where a claim can happen:
+    // Pip can only be in open cells, and the deepest one sets how far a fall can drift into it.
+    let top = -1
+    let bottom = -1
+    for (let r = r0; r <= Math.min(map.rows - 1, r1); r++) {
+      if (isSolid(tileAt(map, col, r))) continue
+      if (top < 0) top = r
+      bottom = r
+    }
+    const band: Box | null = top < 0 ? null : { x: col * TILE, y: top * TILE, w: TILE, h: (bottom - top + 1) * TILE }
     let landing: Foothold | null = null
     for (const f of all) {
       if (f.col !== col || f.row <= flagRow) continue
@@ -304,11 +382,15 @@ export function proveClimbSealed(map: TileMap, target: ReachTarget): ClimbSealPr
     for (let i = 0; i < flags.length; i++) {
       if (added.has(i)) continue
       const flag = flags[i]
+      // A flag with no passable cell in its claim band can never be claimed.
+      if (flag.band === null) continue
       // A flag with no foothold below it lands wherever it falls: refuse to prove.
       if (flag.landing === null) return null
       let claimable = false
       for (const f of reached.values()) {
-        if (touches(f, flag.band, maxRisePx, reachPx)) {
+        const t = touches(f, flag.band, maxRisePx, hops, coyotePx)
+        if (t === null) return null
+        if (t) {
           claimable = true
           break
         }
@@ -331,7 +413,9 @@ export function proveClimbSealed(map: TileMap, target: ReachTarget): ClimbSealPr
   if (box === null) return null
 
   for (const f of reached.values()) {
-    if (touches(f, box, maxRisePx, reachPx)) return null
+    const t = touches(f, box, maxRisePx, hops, coyotePx)
+    if (t === null) return null
+    if (t) return null
   }
 
   let barrierRow = map.rows

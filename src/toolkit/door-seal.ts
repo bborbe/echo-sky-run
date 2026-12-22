@@ -87,21 +87,31 @@ function flood(map: TileMap, start: { col: number; row: number }, blocked: Set<s
 /**
  * Prove that `target` cannot be reached without the Echo, or return null when the proof does not apply.
  *
- * The proof applies only when the target's chamber is separated from the spawn by closed doors, AND
- * every one of those doors is far enough from every switch that no single player box can span both,
- * AND no checkpoint inside the chamber can be claimed from a cell the spawn's flood reaches outside
- * it. A checkpoint claims when Pip passes its column at any height, so a death can put him back at a
- * flag he never stood on (a lift); a flag the Echo-free flood can claim outside the chamber would
- * lift him in, and the proof refuses.
+ * The proof applies only when the target's chamber is closed off by doors Pip cannot open himself —
+ * every switch is farther from each such door than one player box plus one frame of travel can span —
+ * and no checkpoint inside the chamber can be claimed from a place a death can put Pip back in. A
+ * door whose switch is close enough for Pip to span (he can walk through it) or that does not border
+ * the chamber is treated as open. A checkpoint claims when Pip passes its column at any height, so a
+ * death can put him back at a flag he never stood on (a lift); the reachable area is grown from every
+ * flag that can be claimed from it, repeated until no new flag comes into reach, because one lift can
+ * bring another flag into reach. If the grown area meets the chamber, the proof refuses.
  */
 export function proveDoorSealed(map: TileMap, target: ReachTarget, rules: SimRules): DoorSealProof | null {
   const sim = createSim(map, undefined, rules)
   if (sim.switches.doors.length === 0 || sim.switches.switches.length === 0) return null
 
-  const blocked = new Set<string>()
-  for (const door of sim.switches.doors) {
-    for (const cell of cellsOf(door)) blocked.add(`${cell.col},${cell.row}`)
-  }
+  // A door Pip cannot open himself: every switch is farther from it than one player box plus one
+  // frame of travel can span. Every other door he can walk through, so it counts as open.
+  const sealingDoors = sim.switches.doors.filter((door) =>
+    sim.switches.switches.every((sw) => {
+      const dx = axisGap(door.x, door.x + door.w, sw.x, sw.x + sw.w)
+      const dy = axisGap(door.y, door.y + door.h, sw.y, sw.y + sw.h)
+      return dx > HORIZONTAL_GAP_LIMIT || dy > VERTICAL_GAP_LIMIT
+    }),
+  )
+  if (sealingDoors.length === 0) return null
+  const sealingCells = new Set<string>()
+  for (const door of sealingDoors) for (const cell of cellsOf(door)) sealingCells.add(`${cell.col},${cell.row}`)
 
   // A free cell inside the target, to start the fill from.
   const box =
@@ -109,7 +119,7 @@ export function proveDoorSealed(map: TileMap, target: ReachTarget, rules: SimRul
       ? { x: sim.goal.x, y: sim.goal.y, w: TILE, h: TILE }
       : { x: target.x, y: target.y, w: target.w, h: target.h }
   const targetCells = cellsOf(box).filter(
-    (cell) => !blocked.has(`${cell.col},${cell.row}`) && !isSolid(tileAt(map, cell.col, cell.row)),
+    (cell) => !sealingCells.has(`${cell.col},${cell.row}`) && !isSolid(tileAt(map, cell.col, cell.row)),
   )
   if (targetCells.length === 0) return null
 
@@ -117,45 +127,65 @@ export function proveDoorSealed(map: TileMap, target: ReachTarget, rules: SimRul
   if (spawn === null) return null
   const spawnCell = { col: Math.floor(spawn.x / TILE), row: Math.floor(spawn.y / TILE) }
 
-  // Is the target reachable from the spawn once the doors are treated as walls? If so, this is not a
-  // door-sealed target and the proof says nothing.
-  const fromTarget = flood(map, targetCells[0], blocked)
+  // The target's chamber: every cell reachable from the target without passing a sealing door.
+  const fromTarget = flood(map, targetCells[0], sealingCells)
   if (fromTarget.has(`${spawnCell.col},${spawnCell.row}`)) return null
 
-  // A death can put Pip back at a checkpoint flag it passed (a lift). A flag inside the target's
-  // chamber is a way in only when it can be claimed from a cell outside the chamber that Pip can
-  // reach without an Echo (the spawn's flood, doors treated as walls): a plain flag claims on its
-  // column at any height, an at-height flag with the feet in (ceiling, flagRow + 1].
-  const fromSpawn = flood(map, spawnCell, blocked)
-  for (const c of findCheckpoints(map)) {
-    const col = Math.floor(c.x / TILE)
-    const flagRow = Math.floor(c.y / TILE)
-    if (!fromTarget.has(`${col},${flagRow}`)) continue
-    const r0 = c.atHeight ? Math.floor(c.ceiling / TILE) : 0
-    const r1 = c.atHeight ? flagRow : map.rows - 1
-    for (let r = r0; r <= r1; r++) {
-      if (isSolid(tileAt(map, col, r))) continue
-      const key = `${col},${r}`
-      if (!fromTarget.has(key) && fromSpawn.has(key)) return null
-    }
-  }
-
-  // Which doors border the target's chamber? Those are the only ways in.
-  const bordering = sim.switches.doors.filter((door) =>
-    cellsOf(door).some((cell) => fromTarget.has(`${cell.col},${cell.row}`) || fromTarget.has(`${cell.col + 1},${cell.row}`) || fromTarget.has(`${cell.col - 1},${cell.row}`) || fromTarget.has(`${cell.col},${cell.row + 1}`) || fromTarget.has(`${cell.col},${cell.row - 1}`)),
+  // Which sealing doors border the chamber? Those are the only ways in through a door.
+  const bordering = sealingDoors.filter((door) =>
+    cellsOf(door).some(
+      (cell) =>
+        fromTarget.has(`${cell.col},${cell.row}`) ||
+        fromTarget.has(`${cell.col + 1},${cell.row}`) ||
+        fromTarget.has(`${cell.col - 1},${cell.row}`) ||
+        fromTarget.has(`${cell.col},${cell.row + 1}`) ||
+        fromTarget.has(`${cell.col},${cell.row - 1}`),
+    ),
   )
   if (bordering.length === 0) return null
+  const borderingCells = new Set<string>()
+  for (const door of bordering) for (const cell of cellsOf(door)) borderingCells.add(`${cell.col},${cell.row}`)
+
+  // Where Pip can get without an Echo: the spawn's flood with only the bordering doors shut; every
+  // other door (one he can open himself, or one that does not close off the target) is open.
+  const reach = flood(map, spawnCell, borderingCells)
+  if ([...reach].some((cell) => fromTarget.has(cell))) return null
+
+  // Lifts: a death can put Pip back at any flag claimed from the reachable area, so grow the area
+  // from every such flag until no new flag comes into reach.
+  const flags = findCheckpoints(map).map((c) => {
+    const col = Math.floor(c.x / TILE)
+    const flagRow = Math.floor(c.y / TILE)
+    const r0 = c.atHeight ? Math.floor(c.ceiling / TILE) : 0
+    const r1 = c.atHeight ? flagRow : map.rows - 1
+    const band: string[] = []
+    for (let r = r0; r <= r1; r++) if (!isSolid(tileAt(map, col, r))) band.push(`${col},${r}`)
+    return { col, row: flagRow, band }
+  })
+  const lifted = new Set<number>()
+  for (;;) {
+    let grew = false
+    for (let i = 0; i < flags.length; i++) {
+      if (lifted.has(i)) continue
+      const flag = flags[i]
+      if (!flag.band.some((cell) => reach.has(cell))) continue
+      lifted.add(i)
+      grew = true
+      for (const cell of flood(map, { col: flag.col, row: flag.row }, borderingCells)) reach.add(cell)
+    }
+    if (!grew) break
+  }
+  // A lift to a flag inside the chamber (or anywhere its flood reaches the chamber) reaches the
+  // target, so the proof refuses.
+  if ([...reach].some((cell) => fromTarget.has(cell))) return null
 
   let closest = Number.POSITIVE_INFINITY
   for (const door of bordering) {
     for (const sw of sim.switches.switches) {
       const dx = axisGap(door.x, door.x + door.w, sw.x, sw.x + sw.w)
       const dy = axisGap(door.y, door.y + door.h, sw.y, sw.y + sw.h)
-      // Provably impossible when the pair is farther apart than one player box plus one frame of travel.
-      if (dx > HORIZONTAL_GAP_LIMIT || dy > VERTICAL_GAP_LIMIT) {
-        const distance = Math.hypot(dx, dy)
-        if (distance < closest) closest = distance
-      }
+      const distance = Math.hypot(dx, dy)
+      if (distance < closest) closest = distance
     }
   }
   if (!Number.isFinite(closest)) return null
