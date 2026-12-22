@@ -126,11 +126,11 @@ export interface LevelTheme {
 }
 
 /**
- * Per-level themes. A level drawn with an art kit (1-1, 1-2) is absent: it takes the kit's colours. Each
- * themed level keeps the Echo's cyan and the UI colours.
+ * Per-level themes. A level drawn with an art kit (1-1, 1-2, 1-3) is absent: it takes the kit's colours. The
+ * old 1-3 keeps its own under its debug room's id. Each themed level keeps the Echo's cyan and the UI colours.
  */
 export const THEMES: Readonly<Record<string, LevelTheme>> = {
-  '1-3': {
+  'test-old-1-3': {
     ink: {
       // cobalt ground over slate earth, ivory highlights
       grassLip: '#1F4A5C',
@@ -213,8 +213,8 @@ export const THEMES: Readonly<Record<string, LevelTheme>> = {
     },
   },
   // The secret Relic Vault: amethyst masonry over violet earth, its clockwork gilt and warmed by the
-  // vault's own lamps. Every value is a different hex from 1-3's on the same key, and each key's
-  // luminance bucket is held level with 1-3's so the hazards stay distinguishable in greyscale.
+  // vault's own lamps. Every value is a different hex from the old 1-3's on the same key, and each key's
+  // luminance bucket is held level with the old 1-3's so the hazards stay distinguishable in greyscale.
   '1-S': {
     ink: {
       grassLip: '#4A2F5C',

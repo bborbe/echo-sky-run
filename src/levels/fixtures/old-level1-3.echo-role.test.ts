@@ -12,24 +12,24 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
-import { WINDMILL_RADIUS, windmillTreadBox } from '../game/props.ts'
-import { METER_MAX, RUN_MAX, SPRINT_MAX, TILE } from '../physics/constants.ts'
-import { parseLevel } from '../physics/tilemap.ts'
-import { runAutopilot } from '../toolkit/autopilot.ts'
+import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
+import { WINDMILL_RADIUS, windmillTreadBox } from '../../game/props.ts'
+import { METER_MAX, RUN_MAX, SPRINT_MAX, TILE } from '../../physics/constants.ts'
+import { parseLevel } from '../../physics/tilemap.ts'
+import { runAutopilot } from '../../toolkit/autopilot.ts'
 import {
-  LEVEL_1_3_BRIDGE as BRIDGE,
-  LEVEL_1_3_ECHO_PLACEMENTS,
-  LEVEL_1_3_FIRST_LIFT as LIFT,
-  LEVEL_1_3_MILL_ROW,
-  LEVEL_1_3_RIM_LIP,
-  LEVEL_ROWS,
+  OLD_LEVEL_1_3_BRIDGE as BRIDGE,
+  OLD_LEVEL_1_3_ECHO_PLACEMENTS,
+  OLD_LEVEL_1_3_FIRST_LIFT as LIFT,
+  OLD_LEVEL_1_3_MILL_ROW,
+  OLD_LEVEL_1_3_RIM_LIP,
+  OLD_LEVEL_1_3_ROWS,
   terraceFloorRow,
-} from './level1-3.level.ts'
-import { LEVEL_1_3_PROFILE } from './level1-3.route.ts'
+} from './old-level1-3.ts'
+import { OLD_LEVEL_1_3_PROFILE } from './old-level1-3.route.ts'
 
 /** The lift on its own: enemies and props stripped, so only the geometry is under test. */
-const MAP = parseLevel(LEVEL_ROWS.map((row) => row.replace(/[gtbwrm]/g, '.')))
+const MAP = parseLevel(OLD_LEVEL_1_3_ROWS.map((row) => row.replace(/[gtbwrm]/g, '.')))
 
 const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
 
@@ -82,7 +82,7 @@ function attempt(x: number, echoFrame: number | null, runUp: boolean, sprint = f
   return sim
 }
 
-describe('level 1-3 — the Echo gates the first lift', () => {
+describe('the old level 1-3 — the Echo gates the first lift', () => {
   it('cannot reach the landing with the Echo key never pressed, walking or sprinting, and nobody dies trying', () => {
     for (let x = LIFT.takeoffCol * TILE; x <= STEP_EDGE_X; x += 4) {
       for (const sprint of [false, true]) {
@@ -92,7 +92,7 @@ describe('level 1-3 — the Echo gates the first lift', () => {
         expect(feet(sim)).toBe(CATCH_TOP)
       }
     }
-    const bot = runAutopilot(LEVEL_1_3_PROFILE, { sprint: false, echoAtX: null })
+    const bot = runAutopilot(OLD_LEVEL_1_3_PROFILE, { sprint: false, echoAtX: null })
     expect(bot.won).toBe(false)
     expect(bot.deaths).toBe(0)
   })
@@ -138,10 +138,10 @@ describe('level 1-3 — the Echo gates the first lift', () => {
 
   it('is cleared by the autopilot at the pinned placements, sprinting and not', () => {
     for (const sprint of [false, true]) {
-      const run = runAutopilot(LEVEL_1_3_PROFILE, { sprint })
+      const run = runAutopilot(OLD_LEVEL_1_3_PROFILE, { sprint })
       expect(run.won).toBe(true)
       expect(run.deaths).toBe(0)
-      expect(run.echoPlacementsX).toEqual(sprint ? LEVEL_1_3_ECHO_PLACEMENTS.sprint : LEVEL_1_3_ECHO_PLACEMENTS.noSprint)
+      expect(run.echoPlacementsX).toEqual(sprint ? OLD_LEVEL_1_3_ECHO_PLACEMENTS.sprint : OLD_LEVEL_1_3_ECHO_PLACEMENTS.noSprint)
     }
   })
 })
@@ -188,7 +188,7 @@ function crosses(c: Crossing, sprint: boolean, jumpFrame: number, echoDelay: num
   return false
 }
 
-describe('level 1-3 — the Echo gates the bridge', () => {
+describe('the old level 1-3 — the Echo gates the bridge', () => {
   for (const [name, c] of CROSSINGS) {
     it(`${name}: no takeoff frame clears it without the Echo, walking or sprinting`, () => {
       for (const sprint of [false, true]) {
@@ -229,10 +229,10 @@ describe('level 1-3 — the Echo gates the bridge', () => {
 })
 
 /** The level with its enemies stripped but its windmill kept: the mill beat is the wheel. */
-const MILL_MAP = parseLevel(LEVEL_ROWS.map((row) => row.replace(/[gtbwr]/g, '.')))
+const MILL_MAP = parseLevel(OLD_LEVEL_1_3_ROWS.map((row) => row.replace(/[gtbwr]/g, '.')))
 /** The rim's top, and the left edge of the ledge Pip can land on: the one-way lip over the crest. */
 const RIM_TOP = terraceFloorRow(11) * TILE
-const RIM_LANDING_X = LEVEL_1_3_RIM_LIP.firstCol * TILE
+const RIM_LANDING_X = OLD_LEVEL_1_3_RIM_LIP.firstCol * TILE
 /** The mill wall's terrace, under the wheel: where a missed dismount lands. */
 const MILL_FLOOR = terraceFloorRow(10) * TILE
 
@@ -286,11 +286,11 @@ function dismounts(rideFrames: number, echoDelay: number | null, sprint = false,
   return false
 }
 
-describe('level 1-3 — the Echo takes Pip off the windmill to the rim', () => {
+describe('the old level 1-3 — the Echo takes Pip off the windmill to the rim', () => {
   it('builds the rim above the crest: the wheel cannot set Pip down on it', () => {
     // The crest tread's top is the hub's centre less the radius; the rim is 104 px above it — past a
     // jump's 67 and a sprint jump's 88, inside a jump plus an Echo.
-    const crestTop = LEVEL_1_3_MILL_ROW * TILE + TILE / 2 - WINDMILL_RADIUS
+    const crestTop = OLD_LEVEL_1_3_MILL_ROW * TILE + TILE / 2 - WINDMILL_RADIUS
     expect(crestTop - RIM_TOP).toBe(104)
   })
 

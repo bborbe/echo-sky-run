@@ -92,7 +92,7 @@ imperfect-sweep: node_modules
 # `npx playwright install chromium`. Usage: make imperfect-video SEED=2 [LEVEL=test-old-1-1]
 imperfect-video: node_modules
 	@test -n "$(SEED)" || { echo "usage: make imperfect-video SEED=<n>  (e.g. SEED=2)"; exit 2; }
-	@case "$(LEVEL)" in 1-1|1-2) echo "no imperfect player for $(LEVEL): it only runs right, and this level turns round"; exit 2;; esac
+	@case "$(LEVEL)" in 1-1|1-2|1-3) echo "no imperfect player for $(LEVEL): it only runs right, and this level turns round"; exit 2;; esac
 	npm run build
 	@npx vite preview --port 4191 --strictPort > /tmp/echo-imperfect-preview.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:4191/echo-sky-run/ && break; sleep 1; done; AGENT_URL="http://localhost:4191/echo-sky-run/?imperfect=$(SEED)&level=$(if $(LEVEL),$(LEVEL),test-old-1-1)&vol=0&debug=0" AGENT_VIDEO=artifacts/imperfect-$(if $(LEVEL),$(LEVEL),test-old-1-1)-$(SEED).webm npm run agent-video
 
@@ -102,7 +102,7 @@ solve: node_modules
 	npm run test:slow
 
 # Re-record a level's golden replay (`src/levels/level<id>.replay.ts`) from the autopilot's own input
-# stream on the enemy-free map (1-1 and 1-2: from their scripted routes). Run it after an intended physics or geometry change and review the
+# stream on the enemy-free map (1-1, 1-2 and 1-3: from their scripted routes). Run it after an intended physics or geometry change and review the
 # fixture diff. Usage: make record LEVEL=1-2
 record: node_modules
 	@test -n "$(LEVEL)" || { echo "usage: make record LEVEL=<id>  (e.g. LEVEL=1-2)"; exit 2; }

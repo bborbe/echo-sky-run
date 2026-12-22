@@ -1,6 +1,6 @@
 /**
  * The scripted route: how a level the general rightward autopilot cannot play (1-1 turns round at the
- * mill, 1-2 winds through four storeys) clears itself. A level lists its moves as waypoints, each a
+ * mill, 1-2 winds through four storeys, 1-3 goes back for a hatch) clears itself. A level lists its moves as waypoints, each a
  * direction and a target x with a jump or an Echo-at-apex action; this drives them through the real
  * `stepSim`.
  *
@@ -11,6 +11,7 @@
 
 import type { AutopilotRun, Takeoff } from '../toolkit/autopilot.ts'
 import { TOOLKIT_VIEWPORT } from '../toolkit/autopilot.ts'
+import type { Assists } from '../game/assists.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
@@ -36,6 +37,8 @@ export interface RouteWaypoint {
   readonly echoFrom?: number
   /** Keep holding jump while rising after the Echo bounce (carries the leap onto the roof). */
   readonly holdJump?: boolean
+  /** Hold the sprint key through this move. */
+  readonly sprint?: boolean
   /**
    * When the move is over. `bounced`: he has sprung off the Echo he just left. `standing`: he lets the
    * jump go as he leaves the Echo and stands on it; the next move starts from there.
@@ -122,7 +125,7 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
     }
     const x = wp.x ?? p.x
     const dx = x - p.x
-    const input: MutableInput = noInput()
+    const input: MutableInput = { ...noInput(), sprint: wp.sprint === true }
     if (wp.holdJump && !p.grounded && p.vy < 0) input.jump = true
     if (wp.stop) {
       settle(p, x, input)
@@ -142,7 +145,7 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
   }
 
   // action
-  const input: MutableInput = noInput()
+  const input: MutableInput = { ...noInput(), sprint: wp.sprint === true }
   if (wp.landX !== undefined) settle(p, wp.landX, input)
   else if (wp.dir === 'left') input.left = true
   else if (wp.dir === 'right') input.right = true
@@ -215,12 +218,14 @@ export interface ScriptedRunOptions {
   readonly maxFrames?: number
   readonly viewport?: { readonly width: number; readonly height: number }
   readonly record?: SimInput[]
+  /** The assists the run plays with. Defaults to none. */
+  readonly assists?: Assists
 }
 
 /** Play a scripted route through the real `stepSim`, recording take-offs for the toolkit. */
 export function runScriptedRoute(route: readonly RouteWaypoint[], options: ScriptedRunOptions): AutopilotRun {
   const map = parseLevel(options.rows)
-  const sim = createSim(map)
+  const sim = createSim(map, options.assists)
   const viewport = options.viewport ?? TOOLKIT_VIEWPORT
   const maxFrames = options.maxFrames ?? 4000
   const camera = new Camera()

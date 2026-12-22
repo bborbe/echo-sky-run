@@ -1,78 +1,60 @@
 /**
- * Level 1-3 "Windmill Rise" — its declarative spec, read by `make level-check`.
+ * Level 1-3 "Rooftop Ruse" — its declarative spec, read by `make level-check`.
  *
- * 1-3 develops Echo PLACEMENT: 1-1 teaches activation (extend a jump) and 1-2 interaction (hold a
- * door), so 1-3's question is *where* the mid-air platform goes, asked four times: up at the first
- * lift, across at the bridge, off a moving platform at the mill — the windmill carries Pip to its
- * crest and the rim above is out of a jump's reach — and into a one-tile slot at the secret niche.
- * The first three are on the main path, each past any jump, and each miss costs a retry, never a
- * death.
- *
- * Coordinates are the built level's (240 columns), not the 150-column plan the eleven Windmill Rise
- * answers were written against; the answers' geometry moved when the length gate forced the wider
- * build.
+ * The difficulty values are design estimates (World Design Guide § Difficulty Profile: recalibrate from
+ * section sheets and median attempts after each play gate), not measurements.
  */
 
 import { TILE } from '../physics/constants.ts'
-import {
-  LEVEL_1_3_COLS,
-  LEVEL_1_3_NICHE,
-  LEVEL_1_3_SECRET_COL,
-  LEVEL_1_3_SECRET_ROW,
-  LEVEL_ROWS,
-} from './level1-3.level.ts'
+import { AWNINGS, COURT, GLASSHOUSE, HATCH, LEVEL_1_3_COLS, LEVEL_1_3_ROWS, TERRACE_ROW } from './level1-3.level.ts'
+import { level13RouteInputs } from './level1-3.route.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
+import { stripEnemiesAndItems } from '../toolkit/reachability.ts'
 
-/** The secret-switch niche above the summit: a one-tile slot on a ledge seven tiles above the
- * run-out floor. Its interior is the only Echo-gated target the level still claims. */
-const SECRET_POCKET = {
+/** On the glass, over the caged bot. */
+const ON_THE_GLASS = {
   kind: 'rect',
-  x: LEVEL_1_3_NICHE.firstCol * TILE,
-  y: LEVEL_1_3_SECRET_ROW * TILE,
-  w: (LEVEL_1_3_NICHE.lastCol - LEVEL_1_3_NICHE.firstCol + 1) * TILE,
+  x: (GLASSHOUSE.fromCol + 1) * TILE,
+  y: (GLASSHOUSE.roofRow - 1) * TILE,
+  w: (GLASSHOUSE.toCol - GLASSHOUSE.fromCol) * TILE,
   h: TILE,
 } as const
 
 export const LEVEL_1_3_SPEC: LevelSpec = {
   id: '1-3',
-  name: 'WINDMILL RISE',
-  primaryProblem:
-    'Place the Echo so its mid-air platform becomes the takeoff for the next lift, not merely to extend a jump.',
-  echoRole: 'required',
-  echoUses: ['platform'],
+  name: 'ROOFTOP RUSE',
+  primaryProblem: 'Leave an Echo where the Chaser-Bot runs to it, and slip past while the bot stands there.',
+  echoRole: 'central',
+  echoUses: ['bait', 'platform'],
   difficulty: {
     precision: 1,
-    timing: 1,
+    timing: 2,
     movement: 2,
-    echoPlanning: 3,
-    spatialReasoning: 1,
-    enemyPressure: 1,
+    echoPlanning: 2,
+    spatialReasoning: 2,
+    enemyPressure: 3,
   },
-  structure: { cols: LEVEL_1_3_COLS, rows: LEVEL_ROWS.length },
-  goalNeedsEcho: true,
-  beats: [
-    {
-      id: 'secret-pocket',
-      description:
-        `the secret switch at (${LEVEL_1_3_SECRET_COL}, ${LEVEL_1_3_SECRET_ROW}): its niche ledge is seven ` +
-        'tiles above the run-out floor, past the plain jump, so a mid-air Echo is the only way onto it',
-      target: SECRET_POCKET,
-    },
-  ],
+  structure: { cols: LEVEL_1_3_COLS, rows: LEVEL_1_3_ROWS.length },
+  // This check plays the map without its enemies, and what the Echo is for here is an enemy: with no bot
+  // over the hatch the way is open. The glasshouse, five up, is a full sprint jump. So the search does reach
+  // the flag without an Echo. That the bot needs the lure is proved with the bot in place, by the sweeps in
+  // `level1-3.test.ts` and the search in `level1-3.search.slow.test.ts`.
+  goalNeedsEcho: false,
+  beats: [],
   forbiddenSolutions: [
     {
-      id: 'reach-secret-without-echo',
-      description: 'reach the secret-switch niche with the Echo key never pressed',
-      target: SECRET_POCKET,
+      id: 'sprint-onto-the-glasshouse',
+      description: `accepted expert route: a full sprint jump from the terrace (row ${TERRACE_ROW}) onto the glass (row ${GLASSHOUSE.roofRow}) with the Echo key never pressed`,
+      target: ON_THE_GLASS,
       echo: false,
-      expect: 'blocked',
+      expect: 'found',
     },
   ],
   notes: [
-    'The main path needs the Echo three times — the first lift (six tiles up), the bridge (ten columns across, three up) and the mill (from the windmill’s crest to a rim 104 px above it) — each past every jump and sprint jump, coyote time included (`level1-3.echo-role.test.ts`), and each miss lands on a floor or the wheel’s terrace, so a missed placement is a retry, never a death.',
-    'The Echo’s fourth target is the secret-switch niche; the switch is a secret, not the route.',
-    'The windmill makes the level prop-bearing, so the reachability search carries the prop phase in its state key and runs: the two with-Echo lines come from the foothold search, and the three no-Echo lines from the climb seal — a static proof that the Echo-free climb cannot leave the lower level, because the first lift is 96 px up against an 85.3 px strongest Echo-free hop.',
-    'Difficulty is 1-2 plus one step: echoPlanning 2→3 is the only dimension that rises, per the World Design Guide’s consecutive-level rule.',
+    `The lure: the bot stands over the hatch at cols ${HATCH.fromCol}-${HATCH.toCol} until an Echo in the cellar draws it to the far end of its floor, at col ${COURT.stepCol - 1}. He needs the time from there to the balcony, row ${AWNINGS[0].row}.`,
+    'Accepted expert routes: a full sprint jump onto the glasshouse, and for small Pip a climb past the bot at exactly the right frame. Super Pip has no way past the bot at a run.',
+    'The time left on both Echoes of the route is read in `level1-3.toolkit.test.ts`.',
   ],
-  rows: LEVEL_ROWS,
+  route: () => level13RouteInputs(stripEnemiesAndItems(LEVEL_1_3_ROWS)),
+  rows: LEVEL_1_3_ROWS,
 }

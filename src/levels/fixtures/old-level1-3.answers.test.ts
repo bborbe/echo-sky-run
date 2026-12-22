@@ -10,8 +10,8 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { parseLevel, tileAt } from '../physics/tilemap.ts'
-import { LEVEL_ROWS } from './level1-3.level.ts'
+import { parseLevel, tileAt } from '../../physics/tilemap.ts'
+import { OLD_LEVEL_1_3_ROWS } from './old-level1-3.ts'
 
 /** `[col, row, expected tile, which answer]`, in answer order. */
 const ANSWERS: readonly (readonly [number, number, string, number])[] = [
@@ -29,9 +29,9 @@ const ANSWERS: readonly (readonly [number, number, string, number])[] = [
   [128, 41, 'C', 11], // the checkpoint on the balcony
 ]
 
-describe('level 1-3 — the eleven answers on the built grid', () => {
+describe('the old level 1-3 — the eleven answers on the built grid', () => {
   it('has all eleven coordinates occupied by the tile each answer cites', () => {
-    const map = parseLevel(LEVEL_ROWS)
+    const map = parseLevel(OLD_LEVEL_1_3_ROWS)
     const wrong = ANSWERS.filter(([col, row, expected]) => tileAt(map, col, row) !== expected).map(
       ([col, row, expected, answer]) => `answer ${answer}: (${col}, ${row}) expected '${expected}', got '${tileAt(map, col, row)}'`,
     )

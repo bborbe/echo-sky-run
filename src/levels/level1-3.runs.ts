@@ -1,4 +1,4 @@
-// Recorded runs of test room 1-3 A as per-frame input (`replay-format.ts`). Record them again when the room changes.
+// Recorded runs of level 1-3 as per-frame input (`replay-format.ts`). Record them again when the level changes.
 
 /** From the start to the flag: Goomba, mushroom, glasshouse, lure, court, dip. No sprint. */
 export const RUN =

@@ -13,12 +13,12 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { LEVEL_ROWS } from './level1-3.level.ts'
-import { fuzzLevel, WELL_FIXTURE } from '../toolkit/fuzz.ts'
+import { OLD_LEVEL_1_3_ROWS } from './old-level1-3.ts'
+import { fuzzLevel, WELL_FIXTURE } from '../../toolkit/fuzz.ts'
 
-describe('level 1-3 survives random input', () => {
+describe('the old level 1-3 survives random input', () => {
   it('finds no soft-lock, no overlap with a solid, and no crash across seeded runs', () => {
-    const findings = fuzzLevel(LEVEL_ROWS)
+    const findings = fuzzLevel(OLD_LEVEL_1_3_ROWS)
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 
