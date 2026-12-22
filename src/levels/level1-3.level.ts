@@ -7,12 +7,14 @@
 // at the Echo. When that fades its eyes turn red, and it runs after him.
 // The moment: the only way on leads under the clock tower and up through a hatch into a walled
 // courtyard, and a second bot runs about in that court. It always stands right over Pip's head, so
-// whoever climbs through the hatch climbs into it. A trail on the cellar wall leads past the hatch to
-// a blue bay with a ring in it. He leaves his Echo there, the bot runs to it and stays, and only now do
-// red chevrons light up under the hatch. He slips back, up through it, out from under the porch and over
+// whoever climbs through the hatch climbs into it. Daylight falls through the planks and pale chevrons
+// lead up through them: that is the way, and the bot stands on it. A trail on the cellar wall leads past
+// the hatch to a blue bay with a ring in it, under a small picture of the ruse. He leaves his Echo there,
+// the bot runs to it and stays, and only now do the chevrons turn red and climb, a chime sounds, and the
+// trail runs back to the hatch. He slips back, up through it, out from under the porch and over
 // balcony and awnings to the high roofs, with the bot running below him.
 // What he fails: under the hatch the bot cannot come down to him, so he may try and think as long as he
-// likes. An Echo too near the hatch does not hold the bot, and then the chevrons stay dark. A climb into
+// likes. An Echo too near the hatch does not hold the bot, and then the chevrons stay pale. A climb into
 // the bot costs a hit, and the flag is on the square outside.
 // Then: a Gust-Wing in the dip between two high roofs, the court behind him, and the flag.
 //
@@ -167,7 +169,18 @@ const ART_KIT: ArtKit = {
   struts: [{ col: 49, row: 15, reach: 34, towards: 'right' }],
   clocks: [{ col: 47, row: 14.4, reach: 25 }],
   ruseBoards: [{ col: 36.3, floorRow: 22 }],
-  guardedWay: { col: 50, clear: 4.4, marks: [{ col: 50, floorRow: 21 }, { col: 52.5, floorRow: 18 }] },
+  guardedWay: {
+    col: 50,
+    clear: 4.4,
+    hatch: { fromCol: HATCH.fromCol, toCol: HATCH.toCol, row: COURT.floorRow, floorRow: PASSAGE_ROW },
+    marks: [
+      { col: 50, floorRow: PASSAGE_ROW, topRow: 16.5, plankRow: COURT.floorRow },
+      // Out from under the porch and up on to the balcony.
+      { col: 52.5, floorRow: COURT.floorRow, topRow: 13.5, plankRow: AWNINGS[0].row, onlyClear: true },
+    ],
+    trail: { col: 51.4, floorRow: CELLAR.floorRow, tiles: 3 },
+    picture: { col: 51.4, row: 19.1 },
+  },
   botMoods: true,
   fronts: [
     { col: 1, row: 19, tiles: 8, height: 144, wall: 'cream' },
@@ -185,7 +198,6 @@ const ART_KIT: ArtKit = {
     { kind: 'conservatory', col: 27, floorRow: 18, tiles: 8, height: 64 },
     { kind: 'room', col: 45, floorRow: 21, tiles: 6, height: 48, style: 'calm' },
     { kind: 'room', col: 51, floorRow: 23, tiles: 9, height: 64, style: 'calm' },
-    { kind: 'trail', col: 51.4, floorRow: 23, tiles: 3 },
     { kind: 'echobay', col: BAY.from - 0.35, floorRow: 23, tiles: BAY.to - BAY.from + 0.35, height: 64 },
     // The court: a house across it, and its garden a step up.
     { kind: 'cottage', col: 51.6, floorRow: 18, tiles: 5, height: 56, roof: 'slate' },

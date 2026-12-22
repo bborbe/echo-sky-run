@@ -230,13 +230,6 @@ export function drawEchoBay(pen: TownPen, x0: number, floor: number, w: number, 
   }
 }
 
-/** Blue dots along a wall, and an arrow head where they end. */
-export function drawTrail(pen: TownPen, x0: number, floor: number, w: number): void {
-  const y = floor - 22
-  for (let i = 0; i + 14 < w; i += 11) pen.rect(x0 + i, y - 2, 5, 5, 'waterShade')
-  for (let k = 0; k < 8; k++) pen.rect(x0 + w - 9 + k, y - 7 + k, 2, 15 - 2 * k, 'waterShade')
-}
-
 /** A dormer in the roof behind: a small gabled front with a lit window. */
 export function drawDormer(pen: TownPen, x0: number, floor: number, red: boolean): void {
   const w = 30
