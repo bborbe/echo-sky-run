@@ -66,6 +66,11 @@ export const HOOK_GULL_DIVE_SPEED = 2.5
 export const HOOK_GULL_LOCK_F = 30
 /** How far a moving Echo can be for the gull to lock on, in px. */
 export const HOOK_GULL_RANGE_PX = 140
+/**
+ * How far the Echo it is locked on to can move in one frame, in px, and still count as the same one.
+ * A little over the fastest Echo; a second Echo further away starts a new lock-on.
+ */
+export const HOOK_GULL_SAME_ECHO_PX = 4
 /** Longest dive, in frames, before the gull pulls up and returns to its hover. */
 export const HOOK_GULL_DIVE_F = 100
 /** How fast the gull flies back to its hover spot. */
@@ -219,6 +224,9 @@ export interface Enemy {
   /** Hook-Gull: the projected point on the Echo's path it is locked on to. */
   targetX?: number
   targetY?: number
+  /** Hook-Gull: where the Echo it is locked on to was on the last frame of the lock-on. */
+  lockX?: number
+  lockY?: number
   /** Set the frame the enemy leaves play; the field drops it before returning. */
   dead: boolean
 }
@@ -912,7 +920,11 @@ function stepHookGull(e: Enemy, map: TileMap, echoes: readonly EchoBox[]): void 
   t = Math.hypot(ex + evx * t - gx, ey - gy) / HOOK_GULL_DIVE_SPEED
   e.targetX = ex + evx * t
   e.targetY = ey
-  const lock = e.lock ?? 0
+  // Another Echo came nearer: the warning starts again, so nobody is dived at after another one's.
+  const same = Math.hypot(target.x - (e.lockX ?? target.x), target.y - (e.lockY ?? target.y)) <= HOOK_GULL_SAME_ECHO_PX
+  const lock = same ? (e.lock ?? 0) : 0
+  e.lockX = target.x
+  e.lockY = target.y
   if (lock < HOOK_GULL_LOCK_F) {
     e.lock = lock + 1
     return

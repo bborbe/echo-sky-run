@@ -1848,7 +1848,9 @@ export class WorldPainter {
     } else if (enemy.kind === 'hook-gull') {
       const dive = enemy.dive ?? 0
       const lock = enemy.lock ?? 0
-      const targetX = enemy.targetX ?? enemy.x
+      // Flying home it looks where it flies; hovering or locked on, at its target.
+      const home = enemy.homeX ?? enemy.x
+      const targetX = lock === 0 && Math.abs(home - enemy.x) > 0.5 ? (home > enemy.x ? Infinity : -Infinity) : (enemy.targetX ?? enemy.x)
       const dir = dive > 0 ? ((enemy.dx ?? 0) >= 0 ? 1 : -1) : targetX >= enemy.x + enemy.w / 2 ? 1 : -1
       const look: -1 | 1 = dir > 0 ? -1 : 1
       if (lock > 0 || dive > 0) this.drawLockLine(ctx, enemy)

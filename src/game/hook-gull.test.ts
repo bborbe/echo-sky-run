@@ -235,6 +235,38 @@ describe('Hook-Gull', () => {
     expect(gull.y).toBeCloseTo(home[1], 1)
   })
 
+  it('starts its warning again when another Echo becomes the nearest', () => {
+    const { field, gull, map } = openAir()
+    const pip = { x: 8, y: 114, w: 12, h: 14 }
+    const first = { x: 100, y: 90, w: 32, h: 4, vx: 0.5 }
+    const step = (echoes: { x: number; vx: number; y: number; w: number; h: number }[]): void => {
+      for (const e of echoes) e.x += e.vx
+      stepEnemies(field, pip, 0, map, echoes)
+    }
+    for (let i = 0; i < HOOK_GULL_LOCK_F - 1; i++) step([first])
+    expect(gull.lock).toBe(HOOK_GULL_LOCK_F - 1)
+    const second = { x: 60, y: 70, w: 32, h: 4, vx: 0.5 }
+    step([first, second])
+    expect(gull.lock).toBe(1)
+    // The full warning for the second one, and only then the dive.
+    for (let i = 1; i < HOOK_GULL_LOCK_F; i++) step([first, second])
+    expect(gull.lock).toBe(HOOK_GULL_LOCK_F)
+    expect(gull.dive).toBe(0)
+    step([first, second])
+    expect(gull.dive).toBe(HOOK_GULL_DIVE_F)
+  })
+
+  it('keeps its warning running on the fastest Echo', () => {
+    const { field, gull, map } = openAir()
+    const pip = { x: 8, y: 114, w: 12, h: 14 }
+    const echo = { x: 10, y: 90, w: 32, h: 4, vx: 3 }
+    for (let i = 0; i < HOOK_GULL_LOCK_F; i++) {
+      echo.x += echo.vx
+      stepEnemies(field, pip, 0, map, [echo])
+    }
+    expect(gull.lock).toBe(HOOK_GULL_LOCK_F)
+  })
+
   it('never dives at Pip alone', () => {
     const FLOOR = parseLevel(['..........', '..........', '..........', '..........', 'S........F', '##########'])
     const field = createEnemyField()
