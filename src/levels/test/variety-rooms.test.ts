@@ -20,7 +20,7 @@ import { LEVEL_TWO_TIER_ROWS } from './test-two-tier.level.ts'
 const VIEW_W = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
 
 function profile(id: string, rows: readonly string[]): LevelToolkitProfile {
-  return { id, rows, echoAtX: null }
+  return { id, rows, echoAtX: null, rules: {} }
 }
 
 const DESCENT = profile('test-descent', LEVEL_DESCENT_ROWS)

@@ -46,6 +46,7 @@ export const OLD_LEVEL_1_2_PROFILE: LevelToolkitProfile = {
   id: '1-2-old-sample',
   rows: OLD_LEVEL_1_2_ROWS,
   echoAtX: null,
+  rules: {},
 }
 
 /** The switch cell at the roof-capped top of the corridor — the first leg of the beat's route is a
@@ -107,4 +108,5 @@ export const OLD_LEVEL_1_2_SPEC: LevelSpec = {
     'The Echo must be placed MID-AIR over the switch: a placement while standing on the corridor floor is refused (the Echo box would sit inside the floor tile), so the switch cannot be held by a ground placement.',
   ],
   rows: OLD_LEVEL_1_2_ROWS,
+  rules: {},
 }

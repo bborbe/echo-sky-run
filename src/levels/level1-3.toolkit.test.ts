@@ -28,7 +28,9 @@ import {
   LEVEL_1_3_SECRET_ROW,
   LEVEL_1_3_TOP_ROW,
   LEVEL_ROWS,
+  LEVEL_META,
 } from './level1-3.level.ts'
+import { profileRules } from './level-rules.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { WINDUP_F, WINDUP_RANGE_PX, GUST_WING_AMPLITUDE, GUST_WING_H } from '../game/enemies.ts'
 import { ECHO_H } from '../echo/echo.ts'
@@ -62,6 +64,7 @@ const LEVEL: LevelToolkitProfile = {
   // The main path's three mandatory Echoes: the first lift, the bridge, the mill.
   echoAtX: LEVEL_1_3_ECHO_X,
   echoPlacements: LEVEL_1_3_ECHO_PLACEMENTS,
+  rules: profileRules(LEVEL_META),
 }
 
 const MAP = profileMap(LEVEL)

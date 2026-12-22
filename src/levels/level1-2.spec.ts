@@ -6,7 +6,8 @@
  */
 
 import { TILE } from '../physics/constants.ts'
-import { GATE, LEVEL_1_2_COLS, LEVEL_1_2_ROWS, SWITCH } from './level1-2.level.ts'
+import { GATE, LEVEL_1_2_COLS, LEVEL_1_2_ROWS, LEVEL_META, SWITCH } from './level1-2.level.ts'
+import { profileRules } from './level-rules.ts'
 import { level12RouteInputs } from './level1-2.route.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
 import { stripEnemiesAndItems } from '../toolkit/reachability.ts'
@@ -72,4 +73,5 @@ export const LEVEL_1_2_SPEC: LevelSpec = {
   ],
   route: () => level12RouteInputs(stripEnemiesAndItems(LEVEL_1_2_ROWS)),
   rows: LEVEL_1_2_ROWS,
+  rules: profileRules(LEVEL_META),
 }

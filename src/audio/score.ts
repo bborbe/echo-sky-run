@@ -227,16 +227,19 @@ export function renderMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
   return out
 }
 
-/** The three tracks the game can play: world 1's loop, the Baron's own theme, and the ending. */
-export const MUSIC_TRACKS = ['world-1', 'boss', 'ending'] as const
+/** The tracks the game can play: world 1's loop, World 3's, the Baron's, the ending. */
+export const MUSIC_TRACKS = ['world-1', 'world-3', 'boss', 'ending'] as const
 export type MusicTrack = (typeof MUSIC_TRACKS)[number]
 
 /**
  * Which track a level plays. The Clockwork Baron's arena is the one boss level, so it gets the boss
- * theme; every other level keeps the world-1 loop. Fed by the level id the game layer carries.
+ * theme; a level or test room that asks for a track in its own meta gets that one; every other level
+ * keeps the world-1 loop.
  */
-export function musicTrackFor(levelId: string): MusicTrack {
-  return levelId === '1-B' ? 'boss' : 'world-1'
+export function musicTrackFor(levelId: string, requested?: MusicTrack): MusicTrack {
+  if (levelId === '1-B') return 'boss'
+  if (requested !== undefined) return requested
+  return 'world-1'
 }
 
 // --- the boss theme: "The Clocktower's Gears", 8 bars in D minor at 140 bpm, driving and metallic.
@@ -413,4 +416,211 @@ export function renderEndingMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array 
   const out = new Float32Array(loop)
   for (let i = 0; i < loop; i++) out[i] = folded[i] * scale
   return out
+}
+
+// --- World 3's music: "Prism Hollow", a hummable tune on slow glass bells with long echoes over a warm
+// pulse, for a calm, slightly mysterious crystal cave: 16 bars in 4/4 at 75 bpm (51.2 s). It loops
+// seamlessly by folding the release and echo tail back onto the start.
+
+/** The longest release plus echo delay in the loop, so nothing is cut when folded. */
+export const PRISM_TAIL_SECONDS = 6
+
+interface GlassBellOptions {
+  readonly ring: number
+  readonly echoes: readonly (readonly [number, number])[]
+  readonly attack?: number
+}
+
+/** A glass bell's inharmonic partials: [ratio to the fundamental, relative gain, ring factor]. */
+const GLASS_PARTIALS: readonly (readonly [number, number, number])[] = [
+  [1, 1, 1],
+  [2, 0.34, 0.72],
+  [2.76, 0.22, 0.5],
+  [4.07, 0.13, 0.36],
+  [5.4, 0.07, 0.26],
+]
+
+/** One glass bell note with its echoes: each echo darker and quieter than the last. */
+function glassBell(voices: Voice[], at: number, midi: number, gain: number, options: GlassBellOptions): void {
+  const taps: readonly (readonly [number, number])[] = [[0, 1], ...options.echoes]
+  for (let tap = 0; tap < taps.length; tap++) {
+    const [delay, level] = taps[tap]
+    const darkness = Math.pow(0.62, tap)
+    for (const [ratio, amp, rel] of GLASS_PARTIALS) {
+      const ring = options.ring * rel
+      voices.push({
+        wave: 'sine',
+        at: at + delay,
+        dur: ring,
+        freq: hz(midi) * ratio,
+        gain: gain * level * amp * darkness,
+        attack: options.attack ?? 0.005,
+        decay: ring * 0.48,
+        sustain: 0,
+        release: 0.3,
+      })
+    }
+  }
+}
+
+/** Render `passes` back-to-back passes of the World 3 loop plus its echo tail, unscaled. */
+export function renderPrismPasses(voices: readonly Voice[], loopSeconds: number, sampleRate: number, passes: number): Float64Array {
+  const loop = Math.round(loopSeconds * sampleRate)
+  const out = new Float64Array(loop * passes + Math.round(PRISM_TAIL_SECONDS * sampleRate))
+  for (let pass = 0; pass < passes; pass++) {
+    for (const v of voices) addVoice(v, sampleRate, out, Math.round(v.at * sampleRate) + pass * loop)
+  }
+  return out
+}
+
+/** Fold a rendered loop's tail back onto its start and scale it to `MUSIC_PEAK`. */
+function foldedPrismLoop(voices: readonly Voice[], loopSeconds: number, sampleRate: number): Float32Array {
+  const loop = Math.round(loopSeconds * sampleRate)
+  const raw = renderPrismPasses(voices, loopSeconds, sampleRate, 1)
+  const folded = new Float64Array(loop)
+  for (let i = 0; i < raw.length; i++) folded[i % loop] += raw[i]
+  let max = 0
+  for (const s of folded) max = Math.max(max, Math.abs(s))
+  const scale = max > 0 ? MUSIC_PEAK / max : 0
+  const out = new Float32Array(loop)
+  for (let i = 0; i < loop; i++) out[i] = folded[i] * scale
+  return out
+}
+
+const PRISM_CHORDS: Readonly<Record<string, Chord>> = {
+  Dm: { bass: 38, tones: [62, 65, 69] },
+  F: { bass: 41, tones: [60, 65, 69] },
+  C: { bass: 36, tones: [60, 64, 67] },
+}
+
+export const PRISM_BPM = 75
+export const PRISM_BARS = 16
+export const PRISM_BEATS_PER_BAR = 4
+export const PRISM_BEAT = 60 / PRISM_BPM
+export const PRISM_LOOP_SECONDS = PRISM_BARS * PRISM_BEATS_PER_BAR * PRISM_BEAT
+
+/** A melody note: [MIDI note or null for a rest, length in beats]. */
+export type PrismNote = readonly [number | null, number]
+
+/** The harmony, one chord per bar: a clear four-bar phrase, varied and resolved. */
+export const PRISM_HARMONY: readonly string[] = [
+  'Dm', 'C', 'Dm', 'C', 'Dm', 'C', 'F', 'Dm', 'F', 'C', 'Dm', 'C', 'Dm', 'C', 'C', 'Dm',
+]
+
+/** The melody, one row per bar: a stepwise tune with a repeated opening phrase. */
+export const PRISM_MELODY: readonly (readonly PrismNote[])[] = [
+  [[74, 1.5], [76, 0.5], [77, 1], [76, 1]],
+  [[74, 1], [72, 1], [69, 2]],
+  [[74, 1.5], [76, 0.5], [77, 1], [81, 1]],
+  [[79, 2], [77, 1], [76, 1]],
+  [[74, 1.5], [76, 0.5], [77, 1], [76, 1]],
+  [[74, 1], [72, 1], [74, 2]],
+  [[77, 1], [76, 1], [72, 1], [69, 1]],
+  [[74, 3], [null, 1]],
+  [[81, 1], [79, 1], [77, 1], [76, 1]],
+  [[77, 1.5], [76, 0.5], [74, 2]],
+  [[72, 1], [74, 1], [76, 1], [79, 1]],
+  [[77, 2], [76, 2]],
+  [[74, 1.5], [76, 0.5], [77, 1], [76, 1]],
+  [[74, 1], [72, 1], [69, 2]],
+  [[72, 1], [76, 1], [74, 2]],
+  [[74, 4]],
+]
+
+const PRISM_ECHOES: readonly (readonly [number, number])[] = [
+  [0.42, 0.26],
+  [0.84, 0.09],
+]
+
+/** Every voice of the tune, positioned in seconds from the loop's start. */
+export function prismVoices(): Voice[] {
+  const voices: Voice[] = []
+  let beat = 0
+  for (const bar of PRISM_MELODY) {
+    for (const [note, len] of bar) {
+      if (note !== null) {
+        glassBell(voices, beat * PRISM_BEAT, note, 0.18, { ring: 0.95, echoes: PRISM_ECHOES })
+        // A soft sine shadow under the bell gives the tune a breathy, hummable body.
+        voices.push({
+          wave: 'sine',
+          at: beat * PRISM_BEAT,
+          dur: Math.min(len * PRISM_BEAT * 0.9, 1.6),
+          freq: hz(note),
+          gain: 0.018,
+          attack: 0.03,
+          decay: 0.4,
+          sustain: 0.35,
+          release: 0.4,
+        })
+      }
+      beat += len
+    }
+  }
+
+  for (let bar = 0; bar < PRISM_BARS; bar++) {
+    const chord = PRISM_CHORDS[PRISM_HARMONY[bar]]
+    const barAt = bar * PRISM_BEATS_PER_BAR * PRISM_BEAT
+    const beatSec = PRISM_BEAT
+    // Warm pad: two triangle chord tones, low and soft, under the bells.
+    for (const tone of [chord.tones[0], chord.tones[1]]) {
+      voices.push({
+        wave: 'triangle',
+        at: barAt,
+        dur: PRISM_BEATS_PER_BAR * beatSec * 0.9,
+        freq: hz(tone),
+        gain: 0.015,
+        attack: 0.35,
+        decay: 0.3,
+        sustain: 0.55,
+        release: 0.6,
+        lowpass: 900,
+      })
+    }
+    // Warm pulse: a triangle bass on beats 1 and 3, a soft low kick, a brush on 2 and 4.
+    for (const b of [0, 2]) {
+      const bass = b === 0 ? chord.bass : chord.bass + 7
+      voices.push({
+        wave: 'triangle',
+        at: barAt + b * beatSec,
+        dur: beatSec * 1.5,
+        freq: hz(bass),
+        gain: b === 0 ? 0.11 : 0.07,
+        attack: 0.025,
+        decay: 0.45,
+        sustain: 0.45,
+        release: 0.25,
+      })
+      voices.push({
+        wave: 'sine',
+        at: barAt + b * beatSec,
+        dur: 0.16,
+        freq: 92,
+        freqEnd: 46,
+        gain: 0.07,
+        attack: 0.004,
+        decay: 0.16,
+        sustain: 0,
+      })
+    }
+    for (const b of [1, 3]) {
+      voices.push({
+        wave: 'noise',
+        at: barAt + b * beatSec,
+        dur: 0.045,
+        freq: 0,
+        gain: 0.013,
+        attack: 0.004,
+        decay: 0.045,
+        sustain: 0,
+        highpass: 3200,
+        seed: 211 + bar * 4 + b,
+      })
+    }
+  }
+  return voices
+}
+
+/** World 3's loop: one pass, its tail folded in, scaled to `MUSIC_PEAK`. */
+export function renderPrismMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
+  return foldedPrismLoop(prismVoices(), PRISM_LOOP_SECONDS, sampleRate)
 }
