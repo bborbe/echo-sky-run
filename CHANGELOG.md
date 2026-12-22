@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: the release run ends green when the GitHub release already exists, and leaves that release as it is; its slow tests run as four jobs side by side instead of being cut off after 25 minutes. A nightly slow job that hits its time limit is now reported like a failed one
+
 - fix: level 2-1 has open sky above its highest places, so the view follows Pip up: a sprint jump off the warehouse stack, and another one off an Echo left at its top, no longer carry him out of the picture. The way through the level is the same, frame for frame.
 
 - fix: the last ride of level 2-1 forgives more. The ship puts out a gangway of six planks, so a jump off the Echo reaches her sooner: from a running start there are at least 1.3 seconds for it, where it was as little as 0.6 and only just before the Echo faded.
