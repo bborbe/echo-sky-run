@@ -9,6 +9,9 @@ import { CRATE_CRAB_WINDUP_F, HOOK_GULL_DIVE_F } from '../game/enemies.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
 import { warpReady, type SimInput, type SimState } from '../game/sim.ts'
 import { switchPressed } from '../game/switches.ts'
+import type { Echo } from '../echo/echo.ts'
+import type { GuardedWay } from '../levels/art-kit.ts'
+import { wayHolder } from '../levels/guarded-way.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import type { SoundEvent } from './recipes.ts'
 
@@ -58,6 +61,9 @@ export class SoundWatcher {
   /** The events of the last step, in a fixed order. Reused: valid until the next `after`. */
   readonly events: SoundEvent[] = []
 
+  /** The level's guarded way, or undefined where it has none. The shell sets it with each new run. */
+  way: GuardedWay | undefined = undefined
+
   private frames = 0
   private jumpFires = false
   private wasGrounded = false
@@ -81,6 +87,9 @@ export class SoundWatcher {
   private warpReady = false
   private warpFired = false
   private taken = 0
+  /** The Echo that held the guarded way clear before the step, and the Echoes that have had their chime. */
+  private holder: Echo | null = null
+  private readonly rung = new WeakSet<Echo>()
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
   before(sim: SimState, input: SimInput): void {
@@ -113,6 +122,12 @@ export class SoundWatcher {
     this.warpReady = warpReady(sim)
     this.warpFired = sim.warpFired
     this.taken = takenWells(sim)
+    this.holder = this.wayHeld(sim)
+  }
+
+  /** The very condition the red chevrons are lit by, but for a guard that is gone: nobody lured it. */
+  private wayHeld(sim: SimState): Echo | null {
+    return this.way === undefined ? null : wayHolder(this.way, sim.enemies.enemies, sim.field.echoes, sim.player)
   }
 
   /** The sounds the step raised. Call it right after `stepSim`, with the same input. */
@@ -214,6 +229,13 @@ export class SoundWatcher {
     // frame, so two doors changing together still arrive as one cue.
     if (pressedSwitches(sim) > this.pressed) out.push('echo-switch')
     if (openDoors(sim) !== this.open) out.push('echo-door')
+
+    // Once for each Echo: the bot may turn after Pip and come back to the same one.
+    const holder = this.wayHeld(sim)
+    if (this.holder === null && holder !== null && !this.rung.has(holder)) {
+      this.rung.add(holder)
+      out.push('way-clear')
+    }
 
     if (!this.goal && sim.goalReached) out.push('goal')
     return out
