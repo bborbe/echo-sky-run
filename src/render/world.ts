@@ -39,6 +39,7 @@ import {
   GUST_WING,
   HINT_STONE,
   LATCHED_DOOR,
+  MIRROR_SLIME,
   NIMBUS,
   PISTON,
   PISTON_PHASE_1,
@@ -337,7 +338,7 @@ export const SWITCH_SINK_PX = 4
  */
 const DRAW_ECHO_SWITCH: PropPainter = (ctx, cell, frame, state) => {
   const sw = switchAt(state, cell.x, cell.floor - TILE)
-  const pressed = sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes)
+  const pressed = sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies)
   const img = frame('echo-switch', 0, 1)
   const x = sw?.x ?? cell.x
   const y = sw?.y ?? cell.floor - TILE
@@ -718,6 +719,7 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [GUST_WING, 'enemy'],
   [CHASER_BOT, 'enemy'],
   [GLOW_BAT, 'enemy'],
+  [MIRROR_SLIME, 'enemy'],
   [NIMBUS, 'nimbus'],
 ])
 
@@ -1109,7 +1111,20 @@ export class WorldPainter {
   private drawEnemy(ctx: CanvasRenderingContext2D, enemy: Enemy, tick: number): void {
     const facing: -1 | 1 = enemy.vx > 0 ? -1 : 1
     let img: HTMLCanvasElement
-    if (enemy.kind === 'glow-bat') {
+    if (enemy.kind === 'mirror-slime') {
+      // The pose is the slime's own phase: wobbling at rest, pulsing bright while it announces, the
+      // spinning arc while it leaps, and the flat puddle while squashed. The announce and the leap
+      // carry a sparkle halo behind the sprite so the telegraph reads at a glance.
+      if (enemy.slimeState === 'squashed') img = this.frame('mirror-slime-squash', 0, 1)
+      else if (enemy.slimeState === 'announce') img = this.frame('mirror-slime-announce', Math.floor(tick / 4), 1)
+      else if (enemy.slimeState === 'leap') img = this.frame('mirror-slime-leap', Math.floor(tick / 4), 1)
+      else img = this.frame('mirror-slime-rest', Math.floor(tick / 12), 1)
+      if (enemy.slimeState === 'announce' || enemy.slimeState === 'leap') {
+        const aura = this.frame('mirror-slime-aura', Math.floor(tick / 4), 1)
+        const ao = spriteOrigin(enemy, aura.width, aura.height)
+        ctx.drawImage(aura, ao.x, ao.y)
+      }
+    } else if (enemy.kind === 'glow-bat') {
       // The pose is the bat's own phase: hovering, announcing (wings raised, glow pulsing), diving
       // or the drooped pause. It faces the locked spot while it announces and dives.
       const toward: -1 | 1 = enemy.batTargetX >= enemy.x + enemy.w / 2 ? -1 : 1

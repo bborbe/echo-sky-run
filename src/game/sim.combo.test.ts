@@ -39,6 +39,12 @@ function goombaAt(x: number, y: number): Enemy {
     batTargetX: 0,
     batTargetY: 0,
     batEcho: null,
+    slimeState: 'rest',
+    slimeTimer: 0,
+    slimeFromX: 0,
+    slimeFromY: 0,
+    slimeTargetX: 0,
+    slimeTargetY: 0,
     dead: false,
   }
 }

@@ -67,6 +67,12 @@ export const INK = {
   glowCyan: '#7FF4FF',
   glowRose: '#FF7EC8',
 
+  // the Mirror-Slime (world 3): a rose mirror-glass blob on the same violet, with a white reflection,
+  // light enough to read on the dark Prism Hollow backgrounds
+  rose: '#D0589A',
+  roseDark: '#8A2E62',
+  roseLight: '#FFB2DA',
+
   // the refusal cue: a warm red that reads as "no" against the pale sky, deliberately apart from the
   // Echo's cyan so a refused placement never reads as a placed one.
   refuse: '#FF5A4D',

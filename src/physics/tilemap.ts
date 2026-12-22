@@ -20,6 +20,8 @@ export const GUST_WING = 'w'
 export const CHASER_BOT = 'r'
 /** A Glow-Bat hangs from this cell's top-left, hovering there until an Echo comes in range. */
 export const GLOW_BAT = 'G'
+/** A Mirror-Slime rests on this cell's floor until a warp moves it. */
+export const MIRROR_SLIME = 'M'
 /** A ? block: solid until hit from below, then it releases its contents. */
 export const QUESTION = '?'
 /** The midpoint checkpoint flag. */
@@ -151,6 +153,7 @@ export function findEnemySpawns(map: TileMap): { kind: EnemyKind; x: number; y: 
     [GUST_WING, 'gust-wing'],
     [CHASER_BOT, 'chaser-bot'],
     [GLOW_BAT, 'glow-bat'],
+    [MIRROR_SLIME, 'mirror-slime'],
   ] as const) {
     for (const cell of findEnemyKindSpawns(map, ch, kind)) spawns.push({ kind, ...cell })
   }
@@ -175,6 +178,11 @@ export function findChaserBotSpawns(map: TileMap): { x: number; y: number }[] {
 /** Where the level's Glow-Bats hover from, anchored to the top-left of their cell. */
 export function findGlowBatSpawns(map: TileMap): { x: number; y: number }[] {
   return findEnemyKindSpawns(map, GLOW_BAT, 'glow-bat')
+}
+
+/** Where the level's Mirror-Slimes rest, feet-anchored to their cell's floor. */
+export function findMirrorSlimeSpawns(map: TileMap): { x: number; y: number }[] {
+  return findEnemyKindSpawns(map, MIRROR_SLIME, 'mirror-slime')
 }
 
 /** The feet-anchored spawn cells of one prop character, its height taken from the prop module. */

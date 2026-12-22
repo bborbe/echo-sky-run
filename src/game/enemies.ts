@@ -17,6 +17,8 @@ export const CHASER_BOT_W = 16
 export const CHASER_BOT_H = 16
 export const GLOW_BAT_W = 16
 export const GLOW_BAT_H = 16
+export const MIRROR_SLIME_W = 16
+export const MIRROR_SLIME_H = 16
 /** Steam-Turtle is a tile wide and a tile and a half tall. */
 export const STEAM_TURTLE_W = 16
 export const STEAM_TURTLE_H = 24
@@ -54,6 +56,19 @@ export const GLOW_BAT_RECOVER_F = 45
 /** Speed the bat flies back to its place after the pause, px/f. */
 export const GLOW_BAT_RETURN_SPEED = 2
 
+// ---- Mirror-Slime (world 3) ---------------------------------------------------------------------
+// Every tuning value for the slime lives here, beside the other enemies' constants.
+/** Centre-to-centre reach from the slime to the spot Pip warped away from that makes it leap. */
+export const MIRROR_SLIME_RANGE = 128
+/** Frames the slime announces its leap — the visible telegraph, 30 f = 0.5 s. */
+export const MIRROR_SLIME_ANNOUNCE_F = 30
+/** Frames the slime spends in the air on its leap, 36 f = 0.6 s. */
+export const MIRROR_SLIME_LEAP_F = 36
+/** Height of the leap's arc apex above the straight line between take-off and landing, px. */
+export const MIRROR_SLIME_ARC_PX = 28
+/** Frames a stomped slime stays squashed before it re-forms at its home spot, 180 f = 3 s. */
+export const MIRROR_SLIME_REFORM_F = 180
+
 /**
  * Feet inside this band below an enemy's top edge count as a stomp rather than a side hit. Without
  * the band a player who lands a frame late reads as a side collision and takes the damage instead.
@@ -81,8 +96,14 @@ export type EnemyKind =
   | 'gust-wing'
   | 'chaser-bot'
   | 'glow-bat'
+  | 'mirror-slime'
 /** The Glow-Bat's loop: hover at its place, announce, dive at the locked spot, pause, return. */
 export type GlowBatState = 'hover' | 'announce' | 'dive' | 'recover' | 'return'
+/**
+ * The Mirror-Slime's loop: rest at its spot (wobbling), announce the leap, leap to the spot Pip
+ * warped away from, then rest there — or, stomped, squash for a while and re-form at its home.
+ */
+export type MirrorSlimeState = 'rest' | 'announce' | 'leap' | 'squashed'
 /**
  * `walk` is a live enemy, `shell` a stomped turtle at rest, `sliding` a shell kicked into motion, and
  * `carried` a shell in Pip's hands — which follows him and collides with nothing.
@@ -121,6 +142,16 @@ export interface Enemy {
   batTargetY: number
   /** The Echo box the bat last locked, so one Echo draws one dive. */
   batEcho: Box | null
+  /** The Mirror-Slime's loop phase; every other enemy ignores it. */
+  slimeState: MirrorSlimeState
+  /** Frames spent in the current Mirror-Slime phase. */
+  slimeTimer: number
+  /** The Mirror-Slime's take-off top-left, fixed when the leap begins. */
+  slimeFromX: number
+  slimeFromY: number
+  /** The Mirror-Slime's landing top-left, fixed when it starts to announce. */
+  slimeTargetX: number
+  slimeTargetY: number
   /** Set the frame the enemy leaves play; the field drops it before returning. */
   dead: boolean
 }
@@ -161,6 +192,8 @@ export function sizeOf(kind: EnemyKind): { w: number; h: number } {
       return { w: CHASER_BOT_W, h: CHASER_BOT_H }
     case 'glow-bat':
       return { w: GLOW_BAT_W, h: GLOW_BAT_H }
+    case 'mirror-slime':
+      return { w: MIRROR_SLIME_W, h: MIRROR_SLIME_H }
     default:
       return { w: GEAR_GOOMBA_W, h: GEAR_GOOMBA_H }
   }
@@ -173,7 +206,8 @@ function speedOf(kind: EnemyKind): number {
     case 'chaser-bot':
       return CHASER_SPEED
     case 'glow-bat':
-      // The bat hangs in place until an Echo is in range.
+    case 'mirror-slime':
+      // The bat hangs in place until an Echo is in range; the slime rests until a warp moves it.
       return 0
     default:
       return ENEMY_WALK_SPEED
@@ -191,8 +225,8 @@ export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 =
     kind,
     x,
     y,
-    // A Glow-Bat hangs in place; every other kind starts walking or flying toward `dir`.
-    vx: kind === 'glow-bat' ? 0 : dir * speedOf(kind),
+    // A Glow-Bat hangs in place and a Mirror-Slime rests; every other kind starts walking or flying toward `dir`.
+    vx: kind === 'glow-bat' || kind === 'mirror-slime' ? 0 : dir * speedOf(kind),
     vy: 0,
     w,
     h,
@@ -207,6 +241,12 @@ export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 =
     batTargetX: 0,
     batTargetY: 0,
     batEcho: null,
+    slimeState: 'rest',
+    slimeTimer: 0,
+    slimeFromX: x,
+    slimeFromY: y,
+    slimeTargetX: x,
+    slimeTargetY: y,
     dead: false,
   }
 }
@@ -423,6 +463,123 @@ export function stepGlowBat(e: Enemy, echoes: readonly Box[], map: TileMap): voi
   }
 }
 
+/**
+ * Where a Mirror-Slime leaping to the spot Pip warped away from lands, as its top-left: the first
+ * solid surface at or below the departure's feet under a box `w` wide centred on `cx`, or null when
+ * there is no ground below it or the landing body would be inside a wall. Read once at the warp.
+ */
+export function mirrorSlimeLanding(
+  map: TileMap,
+  cx: number,
+  w: number,
+  feetY: number,
+): { x: number; y: number } | null {
+  const h = MIRROR_SLIME_H
+  const c0 = Math.floor((cx - w / 2) / TILE)
+  const c1 = Math.floor((cx + w / 2 - EPS) / TILE)
+  for (let row = Math.floor(feetY / TILE); row < map.rows; row++) {
+    let solid = false
+    for (let col = c0; col <= c1; col++) {
+      if (isSolid(tileAt(map, col, row))) solid = true
+    }
+    if (!solid) continue
+    const surface = row * TILE
+    // The body occupies the tile row just above the surface (16 px tall): a solid tile there would
+    // bury the slime, so there is no landing.
+    const bodyRow = Math.floor((surface - EPS) / TILE)
+    for (let col = c0; col <= c1; col++) {
+      if (isSolid(tileAt(map, col, bodyRow))) return null
+    }
+    return { x: cx - w / 2, y: surface - h }
+  }
+  return null
+}
+
+/** A Mirror-Slime squashed by a stomp or a shell: flat and harmless until it re-forms at home. */
+function squashMirrorSlime(e: Enemy): void {
+  e.slimeState = 'squashed'
+  e.slimeTimer = 0
+  e.vx = 0
+  e.vy = 0
+}
+
+/**
+ * One frame of the Mirror-Slime's loop. Pure state on the enemy, no clock and no random source:
+ *
+ *   rest      sits at its spot (wobbling, drawn by the renderer) until a warp moves Pip away from a
+ *             spot within MIRROR_SLIME_RANGE of the slime. It locks the landing — the departure's
+ *             column down to the ground below it — and starts to announce. A refused warp never
+ *             reaches here: `warpFrom` is null on that frame.
+ *   announce  MIRROR_SLIME_ANNOUNCE_F frames of visible telegraph, still sitting where it was.
+ *   leap      follows a parabolic arc over MIRROR_SLIME_LEAP_F frames to the landing spot.
+ *   rest      lands and sits there until the next warp (a plate under it is pressed while it sits).
+ *   squashed  MIRROR_SLIME_REFORM_F frames flat and harmless, then re-forms at its home spot.
+ */
+export function stepMirrorSlime(e: Enemy, map: TileMap, warpFrom: Box | null): void {
+  switch (e.slimeState) {
+    case 'rest': {
+      e.vx = 0
+      e.vy = 0
+      if (warpFrom === null) return
+      const cx = warpFrom.x + warpFrom.w / 2
+      const cy = warpFrom.y + warpFrom.h / 2
+      const d = Math.hypot(cx - (e.x + e.w / 2), cy - (e.y + e.h / 2))
+      if (d > MIRROR_SLIME_RANGE) return
+      const landing = mirrorSlimeLanding(map, cx, e.w, warpFrom.y + warpFrom.h)
+      if (landing === null) return
+      e.slimeTargetX = landing.x
+      e.slimeTargetY = landing.y
+      e.slimeState = 'announce'
+      e.slimeTimer = 0
+      return
+    }
+    case 'announce': {
+      e.vx = 0
+      e.vy = 0
+      e.slimeTimer += 1
+      if (e.slimeTimer >= MIRROR_SLIME_ANNOUNCE_F) {
+        e.slimeFromX = e.x
+        e.slimeFromY = e.y
+        e.slimeState = 'leap'
+        e.slimeTimer = 0
+      }
+      return
+    }
+    case 'leap': {
+      e.slimeTimer += 1
+      const t = Math.min(e.slimeTimer / MIRROR_SLIME_LEAP_F, 1)
+      const dx = e.slimeTargetX - e.slimeFromX
+      const dy = e.slimeTargetY - e.slimeFromY
+      e.x = e.slimeFromX + dx * t
+      // A parabola through take-off and landing, apex MIRROR_SLIME_ARC_PX above the straight line.
+      e.y = e.slimeFromY + dy * t - 4 * MIRROR_SLIME_ARC_PX * t * (1 - t)
+      e.vx = dx / MIRROR_SLIME_LEAP_F
+      e.vy = (dy - 4 * MIRROR_SLIME_ARC_PX * (1 - 2 * t)) / MIRROR_SLIME_LEAP_F
+      if (e.slimeTimer >= MIRROR_SLIME_LEAP_F) {
+        e.x = e.slimeTargetX
+        e.y = e.slimeTargetY
+        e.vx = 0
+        e.vy = 0
+        e.slimeState = 'rest'
+        e.slimeTimer = 0
+      }
+      return
+    }
+    case 'squashed': {
+      e.vx = 0
+      e.vy = 0
+      e.slimeTimer += 1
+      if (e.slimeTimer >= MIRROR_SLIME_REFORM_F) {
+        e.x = e.baseX
+        e.y = e.baseY
+        e.slimeState = 'rest'
+        e.slimeTimer = 0
+      }
+      return
+    }
+  }
+}
+
 /** Turn a stomped turtle into a resting shell, keeping its feet on the ground it already stood on. */
 function toShell(e: Enemy): void {
   e.y += e.h - SHELL_H
@@ -443,7 +600,10 @@ function shellProof(kind: EnemyKind): boolean {
  * A carried shell is pinned above Pip's head and touches nothing. A sliding shell kills the walkers
  * it runs into and reverses off a wall. A stomp flattens a Gear-Goomba, turns a Steam-Turtle into a
  * resting shell, defeats a Gust-Wing, and costs a Chaser-Bot one of its two hit points; a Spike-Beetle
- * is spiked on top, so landing on it is a side hit.
+ * is spiked on top, so landing on it is a side hit. A Mirror-Slime is squashed and re-forms at home.
+ *
+ * `warpFrom` is Pip's box on the frame a warp succeeded (the spot he warped away from), or null on
+ * every other frame — a refused warp passes null too, so only a real warp moves a slime.
  */
 export function stepEnemies(
   field: EnemyField,
@@ -451,6 +611,7 @@ export function stepEnemies(
   playerVy: number,
   map: TileMap,
   echoes: readonly Box[] = NO_ECHOES,
+  warpFrom: Box | null = null,
 ): EnemyEvents {
   // --- 1. move everything that moves on its own
   for (const e of field.enemies) {
@@ -467,6 +628,13 @@ export function stepEnemies(
     if (e.kind === 'glow-bat') {
       e.age += 1
       stepGlowBat(e, echoes, map)
+      continue
+    }
+
+    // A Mirror-Slime rests, leaps to the spot a warp left, rests there, or re-forms after a stomp.
+    if (e.kind === 'mirror-slime') {
+      e.age += 1
+      stepMirrorSlime(e, map, warpFrom)
       continue
     }
 
@@ -514,7 +682,10 @@ export function stepEnemies(
       if (other === shell || other.dead) continue
       if (other.mode === 'carried' || other.mode === 'sliding') continue
       if (shellProof(other.kind)) continue
-      if (overlaps(enemyBox(shell), enemyBox(other))) other.dead = true
+      if (!overlaps(enemyBox(shell), enemyBox(other))) continue
+      // A squashed slime re-forms at home instead of leaving the room uncompletable.
+      if (other.kind === 'mirror-slime') squashMirrorSlime(other)
+      else other.dead = true
     }
   }
 
@@ -528,6 +699,7 @@ export function stepEnemies(
     if (stomps(player, playerVy, e)) {
       STOMPED.push(e)
       if (e.kind === 'gear-goomba' || e.kind === 'gust-wing' || e.kind === 'glow-bat') e.dead = true
+      else if (e.kind === 'mirror-slime') squashMirrorSlime(e)
       else if (e.kind === 'steam-turtle') toShell(e)
       else if (e.kind === 'chaser-bot') {
         e.hp -= 1
@@ -539,6 +711,9 @@ export function stepEnemies(
     // A resting shell is an object to pick up or kick, not a hazard — the caller handles it through
     // touchShell. Only a sliding shell hurts on contact.
     if (e.mode === 'shell') continue
+
+    // A squashed Mirror-Slime is a flat puddle: harmless, and pressing nothing, until it re-forms.
+    if (e.kind === 'mirror-slime' && e.slimeState === 'squashed') continue
 
     // A spiked top is a hazard surface, not an attack: a landing on it hurts at once, because the
     // visible spikes are the telegraph. Every other contact waits out the wind-up.

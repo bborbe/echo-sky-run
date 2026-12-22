@@ -1,0 +1,484 @@
+import { describe, expect, it } from 'vitest'
+import { PLAYER_H, PLAYER_W, TILE } from '../physics/constants.ts'
+import { parseLevel } from '../physics/tilemap.ts'
+import { NO_INPUT } from '../physics/player.ts'
+import {
+  createEnemy,
+  createEnemyField,
+  MIRROR_SLIME_ANNOUNCE_F,
+  MIRROR_SLIME_ARC_PX,
+  MIRROR_SLIME_H,
+  MIRROR_SLIME_LEAP_F,
+  MIRROR_SLIME_RANGE,
+  MIRROR_SLIME_REFORM_F,
+  MIRROR_SLIME_W,
+  mirrorSlimeLanding,
+  stepEnemies,
+  WINDUP_F,
+  type EnemyField,
+} from './enemies.ts'
+import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
+import { createDoor, createSwitch, createSwitchField, stepSwitches } from './switches.ts'
+
+const IDLE: SimInput = { ...NO_INPUT, echoPressed: false }
+
+/** Open sky over a floor at row 11 (top y = 176), 30 x 12 tiles, spawn at col 1, goal at col 28. */
+const FLOOR = parseLevel([
+  '..............................',
+  '..............................',
+  '..............................',
+  '..............................',
+  '..............................',
+  '..............................',
+  '..............................',
+  '..............................',
+  '..............................',
+  '..............................',
+  '.S..........................F.',
+  '##############################',
+])
+
+/** Open sky with no terrain at all, so a column has no ground below it. */
+const OPEN = parseLevel(Array.from({ length: 12 }, () => '.'.repeat(30)))
+
+/** A player far off the field, so no enemy ever touches him. */
+const FAR = { x: -1000, y: -1000, w: PLAYER_W, h: PLAYER_H }
+
+function fieldWith(...enemies: ReturnType<typeof createEnemy>[]): EnemyField {
+  const field = createEnemyField()
+  field.enemies.push(...enemies)
+  return field
+}
+
+/** Pip's box standing on the floor at `x`. */
+function onFloor(x: number): { x: number; y: number; w: number; h: number } {
+  return { x, y: 11 * TILE - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+}
+
+/** Run `frames` steps of stepEnemies with no warp and Pip far away. */
+function idle(field: EnemyField, frames: number): void {
+  for (let i = 0; i < frames; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+}
+
+/** Hold the Echo key for `frames` held-frames, with the key going down on the first. */
+function holdEchoKey(sim: SimState, frames = 12): void {
+  for (let i = 1; i <= frames; i++) stepSim(sim, { ...IDLE, echoPressed: i === 1, echoHeldF: i })
+}
+
+/** Let the key up for a frame, which re-arms the hold. */
+function releaseEchoKey(sim: SimState): void {
+  stepSim(sim, { ...IDLE, echoHeldF: 0 })
+}
+
+/**
+ * Jump and tap the Echo key at the apex, placing one Echo mid-air, then step off the Echo to the
+ * right and land on the floor below. Returns once Pip stands on the floor.
+ */
+function jumpAndPlaceEcho(sim: SimState, holdJump = 16): void {
+  let placed = false
+  for (let i = 0; i < 120; i++) {
+    const input = { ...IDLE, jump: i < holdJump }
+    if (i === 0) input.jumpPressed = true
+    if (!placed && !sim.player.grounded && sim.player.vy >= 0) {
+      input.echoPressed = true
+      input.echoHeldF = 1
+      placed = true
+    }
+    stepSim(sim, input)
+    if (placed && sim.player.grounded) break
+  }
+  if (!placed) throw new Error('never placed the Echo')
+  for (let i = 0; i < 120; i++) {
+    stepSim(sim, { ...IDLE, right: true })
+    if (sim.player.grounded && Math.abs(sim.player.y + sim.player.h - 11 * TILE) < 0.01) return
+  }
+  throw new Error('never landed on the floor after stepping off the Echo')
+}
+
+/** Walk along the floor toward `targetX` and settle there: full speed far away, a slow nudge close. */
+function walkTo(sim: SimState, targetX: number, maxFrames = 800): void {
+  for (let i = 0; i < maxFrames; i++) {
+    const dx = targetX - sim.player.x
+    const input = { ...IDLE }
+    // Full speed only when far enough that the 40 px slide at run speed stops short of the target.
+    if (Math.abs(dx) > 48) {
+      if (dx > 0) input.right = true
+      else input.left = true
+    } else if (dx > 0.6) {
+      if (sim.player.vx < 0.6) input.right = true
+    } else if (dx < -0.6) {
+      if (sim.player.vx > -0.6) input.left = true
+    } else if (Math.abs(sim.player.vx) < 0.05) {
+      return
+    }
+    stepSim(sim, input)
+  }
+  throw new Error(`never settled at ${targetX}: at ${sim.player.x}`)
+}
+
+describe('Mirror-Slime resting', () => {
+  it('is 16x16, sits in place and ignores Pip without a warp', () => {
+    const slime = createEnemy('mirror-slime', 100, 160)
+    expect([slime.w, slime.h]).toEqual([MIRROR_SLIME_W, MIRROR_SLIME_H])
+    expect(slime.vx).toBe(0)
+    expect(slime.slimeState).toBe('rest')
+
+    const field = fieldWith(slime)
+    // Pip stands right beside the slime, inside its wind-up range, for five seconds.
+    const beside = { x: 80, y: 160, w: PLAYER_W, h: PLAYER_H }
+    for (let i = 0; i < 300; i++) stepEnemies(field, beside, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('rest')
+    expect([slime.x, slime.y]).toEqual([100, 160])
+  })
+
+  it('still hurts on touch like every other enemy, after the wind-up', () => {
+    const slime = createEnemy('mirror-slime', 100, 160)
+    const field = fieldWith(slime)
+    const inContact = { x: 100, y: 160, w: PLAYER_W, h: PLAYER_H }
+    for (let i = 0; i < WINDUP_F - 1; i++) expect(stepEnemies(field, inContact, 0, FLOOR, []).hit).toBe(false)
+    expect(stepEnemies(field, inContact, 0, FLOOR, []).hit).toBe(true)
+  })
+
+  it('reacts only to a warp whose departure spot is inside its range', () => {
+    const slime = createEnemy('mirror-slime', 100, 160)
+    const field = fieldWith(slime)
+    // The slime's centre is (108, 168). This departure box's centre is 200 px away, out of range.
+    const far = onFloor(100 + MIRROR_SLIME_RANGE + 20)
+    stepEnemies(field, FAR, 0, FLOOR, [], far)
+    expect(slime.slimeState).toBe('rest')
+
+    // A departure at the edge of the range does trigger it.
+    const edge = onFloor(100 + MIRROR_SLIME_RANGE - PLAYER_W)
+    stepEnemies(field, FAR, 0, FLOOR, [], edge)
+    expect(slime.slimeState).toBe('announce')
+  })
+})
+
+describe('Mirror-Slime leap', () => {
+  it('announces, then leaps along an arc and lands on the spot Pip warped away from', () => {
+    const slime = createEnemy('mirror-slime', 40, 160)
+    const field = fieldWith(slime)
+    const departure = onFloor(100)
+
+    // The warp frame: the slime locks the landing and starts to announce.
+    stepEnemies(field, FAR, 0, FLOOR, [], departure)
+    expect(slime.slimeState).toBe('announce')
+    expect(slime.slimeTimer).toBe(0)
+    // The departure centre is 106; the landing box is centred on it, on the floor at y 160.
+    expect([slime.slimeTargetX, slime.slimeTargetY]).toEqual([106 - MIRROR_SLIME_W / 2, 11 * TILE - MIRROR_SLIME_H])
+    // Announcing: it has not moved yet.
+    expect([slime.x, slime.y]).toEqual([40, 160])
+
+    for (let i = 1; i < MIRROR_SLIME_ANNOUNCE_F; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('announce')
+    expect([slime.x, slime.y]).toEqual([40, 160])
+    stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('leap')
+    expect(slime.slimeTimer).toBe(0)
+
+    // Mid-leap the slime is above the straight line between take-off and landing: the visible arc.
+    let maxLift = 0
+    for (let i = 1; i <= MIRROR_SLIME_LEAP_F; i++) {
+      stepEnemies(field, FAR, 0, FLOOR, [])
+      const t = i / MIRROR_SLIME_LEAP_F
+      const straight = 160 + (slime.slimeTargetY - 160) * t
+      if (slime.slimeState === 'leap') maxLift = Math.max(maxLift, straight - slime.y)
+    }
+    expect(maxLift).toBeGreaterThan(MIRROR_SLIME_ARC_PX * 0.9)
+    expect(maxLift).toBeLessThanOrEqual(MIRROR_SLIME_ARC_PX + 0.001)
+    // Landed exactly on the locked spot, at rest.
+    expect(slime.slimeState).toBe('rest')
+    expect([slime.x, slime.y]).toEqual([slime.slimeTargetX, slime.slimeTargetY])
+    expect([slime.vx, slime.vy]).toEqual([0, 0])
+
+    // It stays at the new spot until the next warp.
+    idle(field, 120)
+    expect([slime.x, slime.y]).toEqual([slime.slimeTargetX, slime.slimeTargetY])
+  })
+
+  it('lands on the ground below a departure spot in the air', () => {
+    const slime = createEnemy('mirror-slime', 40, 160)
+    const field = fieldWith(slime)
+    // Pip warps away from mid-air at col 6 (centre x 102), 100 px above the floor.
+    const air = { x: 96, y: 60, w: PLAYER_W, h: PLAYER_H }
+    stepEnemies(field, FAR, 0, FLOOR, [], air)
+    expect(slime.slimeState).toBe('announce')
+    idle(field, MIRROR_SLIME_ANNOUNCE_F + MIRROR_SLIME_LEAP_F)
+    expect(slime.slimeState).toBe('rest')
+    expect(slime.x).toBe(102 - MIRROR_SLIME_W / 2)
+    expect(slime.y).toBe(11 * TILE - MIRROR_SLIME_H)
+  })
+
+  it('does not leap when there is no ground below the departure spot', () => {
+    const slime = createEnemy('mirror-slime', 40, 160)
+    const field = fieldWith(slime)
+    stepEnemies(field, FAR, 0, OPEN, [], onFloor(100))
+    expect(slime.slimeState).toBe('rest')
+  })
+
+  it('does not leap into a column whose landing spot is inside a wall', () => {
+    // Floor at row 11 with a solid block filling rows 9-10 at cols 5-7: the surface below is the
+    // floor, but the slime's body would sit inside the block.
+    const walled = parseLevel([
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '.....###......',
+      '.....###......',
+      '##############',
+    ])
+    expect(mirrorSlimeLanding(walled, 6 * TILE + 8, MIRROR_SLIME_W, 11 * TILE)).toBeNull()
+    // One tile clear of the block, the same column lands on the floor.
+    expect(mirrorSlimeLanding(walled, 3 * TILE + 8, MIRROR_SLIME_W, 11 * TILE)).toEqual({
+      x: 3 * TILE + 8 - MIRROR_SLIME_W / 2,
+      y: 11 * TILE - MIRROR_SLIME_H,
+    })
+  })
+
+  it('is deterministic: the same inputs give the same slime state every frame', () => {
+    const run = (): number[] => {
+      const sim = createSim(FLOOR, undefined, { warp: true })
+      sim.enemies.enemies.push(createEnemy('mirror-slime', 192, 160))
+      const slime = sim.enemies.enemies[0]
+      const trace: number[] = []
+      // Place the Echo at about x 90, then walk right to about x 150 (within the slime's range) and
+      // warp back to it: the slime leaps to about x 150 while Pip lands at about x 90.
+      for (let i = 0; i < 34; i++) stepSim(sim, { ...IDLE, right: true })
+      jumpAndPlaceEcho(sim)
+      for (let i = 0; i < 26; i++) stepSim(sim, { ...IDLE, right: true })
+      holdEchoKey(sim)
+      for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F + MIRROR_SLIME_LEAP_F + 10; i++) {
+        stepSim(sim, IDLE)
+        trace.push(slime.x, slime.y, slime.slimeState.length, slime.slimeTimer)
+      }
+      return trace
+    }
+    expect(run()).toEqual(run())
+  })
+})
+
+describe('Mirror-Slime through the simulation', () => {
+  /** Floor, slime at col 4 (x 64..80), spawn at col 7, switch at col 9, door at col 16, goal at 20. */
+  const ROOM = parseLevel([
+    '......................',
+    '......................',
+    '......................',
+    '......................',
+    '......................',
+    '......................',
+    '......................',
+    '......................',
+    '......................',
+    '......................',
+    '....M..S.s......D...F.',
+    '######################',
+  ])
+
+  it('a refused warp moves nobody: no Echo alive, the slime stays at rest', () => {
+    const sim = createSim(ROOM, undefined, { warp: true })
+    const slime = sim.enemies.enemies[0]
+    for (let i = 0; i < 20; i++) stepSim(sim, IDLE)
+    holdEchoKey(sim)
+    expect(sim.warpRefused).toBe(true)
+    expect(slime.slimeState).toBe('rest')
+    expect([slime.x, slime.y]).toEqual([4 * TILE, 11 * TILE - MIRROR_SLIME_H])
+  })
+
+  it('leaps to where Pip warped from, lands on the plate, opens the gate, and the gate shuts when it leaves', () => {
+    const sim = createSim(ROOM, undefined, { warp: true })
+    const slime = sim.enemies.enemies[0]
+    const door = sim.switches.doors[0]
+    const plate = sim.switches.switches[0]
+    expect(plate.x).toBe(9 * TILE)
+
+    // Walk to the right of the plate, jump and tap C to place an Echo mid-air, land, walk back onto
+    // the plate, and hold C: the warp fires to the Echo while Pip stood on the plate.
+    walkTo(sim, 10 * TILE + 8)
+    jumpAndPlaceEcho(sim)
+    expect(sim.field.echoes).toHaveLength(1)
+    const echo = sim.field.echoes[0]
+    walkTo(sim, 9 * TILE + 2)
+    // Pip stands on the plate: his box overlaps the plate's box.
+    expect(sim.player.x + PLAYER_W).toBeGreaterThan(plate.x)
+    expect(sim.player.x).toBeLessThan(plate.x + plate.w)
+    expect(door.open).toBe(true) // Pip himself presses it while he stands there
+    const departureCentre = sim.player.x + PLAYER_W / 2
+
+    holdEchoKey(sim)
+    expect(sim.warpRefused).toBe(false)
+    expect(sim.field.echoes).toHaveLength(0)
+    // Pip is at the Echo's spot, off the plate; the slime starts to announce.
+    expect(Math.abs(sim.player.x - (echo.x + (echo.w - PLAYER_W) / 2))).toBeLessThanOrEqual(1)
+    expect(slime.slimeState).toBe('announce')
+    expect(door.open).toBe(false) // Pip left the plate, and the slime has not landed yet
+
+    for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F + MIRROR_SLIME_LEAP_F + 2; i++) stepSim(sim, IDLE)
+    expect(slime.slimeState).toBe('rest')
+    expect(slime.x).toBe(departureCentre - MIRROR_SLIME_W / 2)
+    expect(slime.y).toBe(11 * TILE - MIRROR_SLIME_H)
+    // The slime sits on the plate and holds the gate open with nobody else touching it.
+    expect(door.open).toBe(true)
+    const hold = 120
+    for (let i = 0; i < hold; i++) stepSim(sim, IDLE)
+    expect(door.open).toBe(true)
+    expect(slime.slimeState).toBe('rest')
+
+    // A second warp from near the plate lures the slime off it: the gate shuts again.
+    walkTo(sim, 12 * TILE)
+    jumpAndPlaceEcho(sim)
+    expect(sim.field.echoes).toHaveLength(1)
+    walkTo(sim, 11 * TILE)
+    expect(slime.slimeState).toBe('rest')
+    releaseEchoKey(sim)
+    holdEchoKey(sim)
+    expect(sim.warpRefused).toBe(false)
+    for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F + MIRROR_SLIME_LEAP_F + 2; i++) stepSim(sim, IDLE)
+    expect(slime.x).toBeGreaterThan(plate.x + plate.w)
+    expect(door.open).toBe(false)
+  })
+
+  it('warps away from mid-air and the slime lands on the ground below the departure column', () => {
+    const sim = createSim(FLOOR, undefined, { warp: true })
+    sim.enemies.enemies.push(createEnemy('mirror-slime', 128, 160))
+    const slime = sim.enemies.enemies[0]
+    // Jump moving right, tap C at the top to place Echo A (spending the air charge), walk off the
+    // Echo and, still in the air, press and hold C: the press cannot place a second Echo, so the
+    // hold warps to A from a mid-air departure spot well to the right of it.
+    let placed = false
+    let holding = false
+    let hold = 0
+    let departureX = 0
+    let departureFeet = 0
+    let warped = false
+    for (let i = 0; i < 120 && !warped; i++) {
+      const input = { ...IDLE, jump: i < 16, right: true }
+      if (i === 0) input.jumpPressed = true
+      if (!placed && i > 4 && sim.player.vy >= 0) {
+        input.echoPressed = true
+        input.echoHeldF = 1
+        placed = true
+      } else if (placed && !sim.player.grounded && hold < 12) {
+        holding = true
+        input.echoPressed = hold === 0
+        input.echoHeldF = hold + 1
+        hold += 1
+      }
+      const before = { x: sim.player.x, feet: sim.player.y + sim.player.h }
+      const echoesBefore = sim.field.echoes.length
+      stepSim(sim, input)
+      if (holding && hold === 12 && echoesBefore === 1 && sim.field.echoes.length === 0) {
+        warped = true
+        departureX = before.x
+        departureFeet = before.feet
+      }
+    }
+    expect(warped).toBe(true)
+    expect(departureFeet).toBeLessThan(11 * TILE) // the departure really was in the air
+    expect(slime.slimeState).toBe('announce')
+    for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F + MIRROR_SLIME_LEAP_F + 2; i++) stepSim(sim, IDLE)
+    expect(slime.slimeState).toBe('rest')
+    expect(slime.x).toBe(departureX + PLAYER_W / 2 - MIRROR_SLIME_W / 2)
+    expect(slime.y).toBe(11 * TILE - MIRROR_SLIME_H)
+  })
+
+  it('is stomped, squashes flat and re-forms at home — it never leaves the room uncompletable', () => {
+    const slime = createEnemy('mirror-slime', 100, 160)
+    const field = fieldWith(slime)
+    // A landing from above with downward velocity is a stomp.
+    const stomper = { x: 100, y: 160 - PLAYER_H + 2, w: PLAYER_W, h: PLAYER_H }
+    const events = stepEnemies(field, stomper, 2, FLOOR, [])
+    expect(events.stomped).toHaveLength(1)
+    expect(events.hit).toBe(false)
+    expect(field.enemies).toHaveLength(1)
+    expect(slime.dead).toBe(false)
+    expect(slime.slimeState).toBe('squashed')
+
+    // Flat: harmless to touch and pressing nothing.
+    const field2 = fieldWith(slime)
+    const touching = { x: 100, y: 160, w: PLAYER_W, h: PLAYER_H }
+    for (let i = 0; i < WINDUP_F + 5; i++) expect(stepEnemies(field2, touching, 0, FLOOR, []).hit).toBe(false)
+    const switches = createSwitchField()
+    switches.switches.push(createSwitch(slime.x, slime.y))
+    switches.doors.push(createDoor(400, 128))
+    stepSwitches(switches, FAR, [], field2.enemies)
+    expect(switches.doors[0].open).toBe(false)
+
+    // A warp while squashed does not lure it either.
+    stepEnemies(field2, FAR, 0, FLOOR, [], touching)
+    expect(slime.slimeState).toBe('squashed')
+
+    // After the re-form time it is back at its home spot, whole and resting.
+    for (let i = 0; i < MIRROR_SLIME_REFORM_F; i++) stepEnemies(field2, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('rest')
+    expect([slime.x, slime.y]).toEqual([slime.baseX, slime.baseY])
+    // And it can be lured again.
+    stepEnemies(field2, FAR, 0, FLOOR, [], onFloor(slime.baseX + 30))
+    expect(slime.slimeState).toBe('announce')
+  })
+
+  it('a sliding shell squashes it rather than removing it', () => {
+    const field = createEnemyField()
+    const slime = createEnemy('mirror-slime', 100, 160)
+    const shell = createEnemy('steam-turtle', 60, 160 - 24 + 16)
+    shell.mode = 'sliding'
+    shell.vx = 3
+    field.enemies.push(shell, slime)
+    for (let i = 0; i < 40 && slime.slimeState === 'rest'; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.dead).toBe(false)
+    expect(slime.slimeState).toBe('squashed')
+    expect(field.enemies).toContain(slime)
+  })
+})
+
+describe('switch and gate with a Mirror-Slime', () => {
+  it('a resting slime on a switch holds the door open; a leaping or squashed one does not', () => {
+    const field = createSwitchField()
+    field.switches.push(createSwitch(64, 32))
+    field.doors.push(createDoor(200, 0))
+    const slime = createEnemy('mirror-slime', 64, 32)
+    const enemies = [slime]
+
+    stepSwitches(field, FAR, [], enemies)
+    expect(field.doors[0].open).toBe(true)
+
+    slime.slimeState = 'announce'
+    stepSwitches(field, FAR, [], enemies)
+    expect(field.doors[0].open).toBe(true)
+
+    slime.slimeState = 'leap'
+    stepSwitches(field, FAR, [], enemies)
+    expect(field.doors[0].open).toBe(false)
+
+    slime.slimeState = 'squashed'
+    stepSwitches(field, FAR, [], enemies)
+    expect(field.doors[0].open).toBe(false)
+
+    slime.slimeState = 'rest'
+    stepSwitches(field, FAR, [], enemies)
+    expect(field.doors[0].open).toBe(true)
+  })
+
+  it('leaves every existing switch level as it was: other enemies never press, and no enemy list is unchanged', () => {
+    const field = createSwitchField()
+    field.switches.push(createSwitch(64, 32))
+    field.doors.push(createDoor(200, 0))
+    // A Gear-Goomba walking over the plate does not press it.
+    const goomba = createEnemy('gear-goomba', 64, 32)
+    stepSwitches(field, FAR, [], [goomba])
+    expect(field.doors[0].open).toBe(false)
+    // The original three-argument call still compiles and reads the same answer.
+    stepSwitches(field, FAR, [])
+    expect(field.doors[0].open).toBe(false)
+    // Pip and an Echo press exactly as before.
+    stepSwitches(field, { x: 64, y: 32, w: PLAYER_W, h: PLAYER_H }, [])
+    expect(field.doors[0].open).toBe(true)
+    stepSwitches(field, FAR, [{ x: 62, y: 32, w: 32, h: 4 }])
+    expect(field.doors[0].open).toBe(true)
+  })
+})
