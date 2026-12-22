@@ -41,6 +41,8 @@ export interface AutopilotRun {
   readonly frames: number
   readonly deaths: number
   readonly echoesPlaced: number
+  /** How many of the level's Relic Coins the run collected. */
+  readonly coinsCollected: number
   /** The declared placement X of each Echo this run placed, in the order it placed them. */
   readonly echoPlacementsX: readonly number[]
   readonly takeoffs: readonly Takeoff[]
@@ -181,6 +183,47 @@ function pistonAhead(sim: SimState): boolean {
     // is solid only while it sinks, so walking in under a head on its way down is the floor crush. Wait
     // out the descent; the rise stays passable, so the crossing goes in on the next rise.
     if (pistonDescending(prop, sim.frames)) return true
+  }
+  return false
+}
+
+/**
+ * A moving momentum Echo Pip is standing on, with no solid ground within a few tiles below or ahead —
+ * the ride across a gap. He holds still (no walk input, no jump) so the Echo's own carry moves him;
+ * walking would outrun the Echo's front edge and jumping would leave it mid-gap.
+ */
+function ridingMomentumEcho(sim: SimState): boolean {
+  const p = sim.player
+  if (!p.grounded || sim.rules.momentumEcho !== true) return false
+  const first = Math.floor((p.x + PLAYER_W) / TILE)
+  const fromRow = Math.floor((p.y + p.h) / TILE)
+  for (let col = first; col <= first + 2; col++) {
+    for (let row = fromRow; row <= Math.min(sim.map.rows - 1, fromRow + 3); row++) {
+      if (isSolid(tileAt(sim.map, col, row))) return false
+    }
+  }
+  for (const echo of sim.field.echoes) {
+    if ((echo.vx ?? 0) === 0) continue
+    if (Math.abs(p.y + p.h - echo.y) > 1) continue
+    if (p.x + PLAYER_W <= echo.x + EPS || p.x >= echo.x + echo.w - EPS) continue
+    return true
+  }
+  return false
+}
+
+/**
+ * A falling Pip about to land on a moving momentum Echo. He must release the jump key before he
+ * touches it: a landing with jump still held arms the jump buffer and bounces him off the Echo, and
+ * the Echo would slide out from under him.
+ */
+function landingOnMomentumEcho(sim: SimState): boolean {
+  const p = sim.player
+  if (p.grounded || p.vy < 0 || sim.rules.momentumEcho !== true) return false
+  for (const echo of sim.field.echoes) {
+    if ((echo.vx ?? 0) === 0) continue
+    if (p.x + PLAYER_W <= echo.x + EPS || p.x >= echo.x + echo.w - EPS) continue
+    const gap = echo.y - (p.y + p.h)
+    if (gap >= -2 && gap <= 32) return true
   }
   return false
 }
@@ -350,9 +393,11 @@ export function autopilotDecision(
   // highest take-off the lift offers, and the Echo carries him the rest of the way.
   const above = windmillAbove(sim)
   const dismount = riding && above !== null && p.y + p.h <= above.hubY - WINDMILL_RADIUS + DISMOUNT_SLACK
-  const routeJump = mill === null && !riding && (lipMissingAhead(sim) || wallAhead(sim) || enemyAhead(sim))
+  const echoRide = ridingMomentumEcho(sim)
+  const echoLanding = landingOnMomentumEcho(sim)
+  const routeJump = mill === null && !riding && !echoRide && (lipMissingAhead(sim) || wallAhead(sim) || enemyAhead(sim))
   const jumpPressed = !waiting && p.grounded && (routeJump || hop || dismount)
-  const right = !waiting && !riding && (mill === null || (p.grounded && offSpot < -BOARDING_SLACK))
+  const right = !waiting && !riding && !echoRide && (mill === null || (p.grounded && offSpot < -BOARDING_SLACK))
   const left = mill !== null && p.grounded && offSpot > BOARDING_SLACK
   // The Echo is placed mid-air. Either the profile says where, or a Chaser-Bot is on Pip's tail and
   // the Echo left at his feet becomes the nearer target that holds it.
@@ -369,8 +414,9 @@ export function autopilotDecision(
   // --- World 2's momentum Echo: the platform keeps his speed, so a ride is a different move from a
   // static Echo's. Placing at the TOP of the arc puts the platform where he lands on it; while he is
   // on it the key is released, because holding it walks him off the 32 px ledge; and where the ground
-  // resumes he holds the key again to step off onto the deck.
-  if (sim.rules.momentumEcho === true && mill === null && !riding) {
+  // resumes he holds the key again to step off onto the deck. A world 4 level with force zones rides
+  // the generic path instead (a held jump reaches a mid-air placement; the Echo is pushed by wind).
+  if (sim.rules.momentumEcho === true && mill === null && !riding && sim.forceZones.length === 0) {
     const overSolid = groundBelow(sim, p.x + PLAYER_W / 2, p.y + p.h)
     // "Riding" includes the frame he lands: `onPlatform` is not yet true on it, and the generic path
     // would read the pit ahead as a missing lip and jump him straight back off the platform.
@@ -386,7 +432,7 @@ export function autopilotDecision(
     }
   }
 
-  const jump = (mill === null && !riding) || p.vy < 0 || jumpPressed
+  const jump = (mill === null && !riding && !echoRide && !echoLanding) || p.vy < 0 || jumpPressed
   return { right, left, jump, jumpPressed, echoPressed: wantEcho, echoReason, echoUsed: echoUsed || wantEcho }
 }
 
@@ -413,7 +459,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
   requireEchoAnswer(profile)
 
   const map = profileMap(profile)
-  const sim = createSim(map, options.assists, options.rules)
+  const sim = createSim(map, options.assists, options.rules ?? profile.rules)
   const viewport = options.viewport ?? TOOLKIT_VIEWPORT
   const maxFrames = options.maxFrames ?? MAX_FRAMES
   const sprint = options.sprint ?? true
@@ -439,7 +485,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
 
   const finish = (won: boolean, died: boolean, frames: number): AutopilotRun => {
     if (open !== null) takeoffs.push(open)
-    return { won, died, frames, deaths: sim.deaths, echoesPlaced, echoPlacementsX: placedX, takeoffs }
+    return { won, died, frames, deaths: sim.deaths, echoesPlaced, coinsCollected: sim.relicCoins.collected, echoPlacementsX: placedX, takeoffs }
   }
 
   for (let frame = 0; frame < maxFrames; frame++) {
