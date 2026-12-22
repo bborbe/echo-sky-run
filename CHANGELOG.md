@@ -16,6 +16,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the harbour art kit draws a dock under a `?` block with its boards, and no longer leaves see-through corners between two crates or between a crate and the dock.
 
+## v0.34.0
+
 - feat: when a wall refuses the Echo, a short red sign shows where the wall is in the way. A press on the ground or with the charge spent looks as before.
 
 - feat: the Baron's Clocktower (1-B) and the Relic Vault (1-S) are drawn in World 1's look: a clock room over the meadow, and the old aqueduct with its broken spans. No level of World 1 has a theme of its own any more; how both stages play is unchanged.
