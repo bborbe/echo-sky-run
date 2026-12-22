@@ -36,8 +36,8 @@ describe('every frame of the windows', () => {
     ['beat 3, the Echo', 3, span(HATCH_LURE.echoAt), (r: Run, v: number) => beat3(r, { ...HATCH_LURE, echoAt: v }), overHatch],
     ['beat 3, a running jump', 3, span(0), (r: Run, v: number) => beat3(r, { ...HATCH_LURE, running: v }), overHatch],
     ['beat 6, the Echo', 6, span(MOMENT_LURE.echoAt), (r: Run, v: number) => beat6(r, { ...MOMENT_LURE, echoAt: v }), caught],
-    ['beat 6, the leap', 6, range(46, 88), (r: Run, v: number) => beat6(r, { ...MOMENT_LURE, leaveAt: v }), caught],
-    ['beat 6, a running jump', 6, span(0), (r: Run, v: number) => beat6(r, { ...MOMENT_LURE, running: v }), caught],
+    ['beat 6, the leap', 6, range(45, 87), (r: Run, v: number) => beat6(r, { ...MOMENT_LURE, leaveAt: v }), caught],
+    ['beat 6, a running jump', 6, range(-10, 9), (r: Run, v: number) => beat6(r, { ...MOMENT_LURE, running: v }), caught],
   ] as const)('%s', (_name, n, values, beat, past) => {
     const bad: string[] = []
     let worst = 0
@@ -58,13 +58,18 @@ describe('every frame of the windows', () => {
     expect(worst).toBeLessThanOrEqual(LIMIT_F)
   })
 
-  it.each([1, 2, 3])('beat 5, the leap at net %i: every length of press from every height', (n) => {
+  // Every press length from the top of each net, and from as far below it as the fast test names.
+  it.each([
+    [1, 6, 0],
+    [2, 1, 1],
+    [3, 14, 2],
+  ])('beat 5, leap %i: every press of %i frames and more, down to %i rows below the top', (n, shortest, deepest) => {
     const holding = before(5)
     holding.must('the first net', () => holding.sim.player.climb, { right: true, up: true }, 300)
     for (let k = 1; k < n; k++) hopTo(holding, k, HOPS[k - 1])
     const missed: string[] = []
-    for (const down of range(0, 5)) {
-      for (const hold of range(1, 40)) {
+    for (const down of range(0, deepest)) {
+      for (const hold of range(shortest, 40)) {
         const run = new Run(cloneSim(holding.sim))
         if (!hopTo(run, n, { hold, at: HOP.nets[n - 1].top + down })) missed.push(`${hold}/${down}`)
       }

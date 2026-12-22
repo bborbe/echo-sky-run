@@ -10,7 +10,7 @@ import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import {
   BOT_LURE, HATCH_LURE, HOPS, IDLE, MAP, MOMENT_LURE, RULES, Run, Watched, approach, beat1, beat2, beat3, beat4, beat5, beat6, feet,
-  hopTo, mid, standingAt,
+  hopTo, leapKeys, mid, standingAt, HOP_DIRS,
 } from './test-2-3-player.ts'
 import { COIN_RUN, SMALL_RUN } from './test-2-3.runs.ts'
 import {
@@ -141,11 +141,12 @@ describe('the windows', () => {
   it.each(around(MOMENT_LURE.echoAt))('beat 6, the Echo %i frames after the jump', (echoAt) => {
     clean(6, (run) => beat6(run, { ...MOMENT_LURE, echoAt }), caught)
   })
-  it.each([-10, 0, 10])('beat 6, a running jump %i frames off', (running) => {
+  // Nine frames late, not ten: by then he has run off the end of the quay.
+  it.each([-10, 0, 9])('beat 6, a running jump %i frames off', (running) => {
     clean(6, (run) => beat6(run, { ...MOMENT_LURE, running }), caught)
   })
-  // The leap: 43 frames wide, from 46 to 88 after the Echo.
-  it.each([46, 67, 88])('beat 6, the leap off the Echo %i frames after it', (leaveAt) => {
+  // The leap: 43 frames wide, from 45 to 87 after the Echo.
+  it.each([45, 66, 87])('beat 6, the leap off the Echo %i frames after it', (leaveAt) => {
     clean(6, (run) => beat6(run, { ...MOMENT_LURE, leaveAt }), caught)
   })
   it.each([4, 15, 30])('beat 6, a leap with jump held %i frames', (hold) => {
@@ -184,37 +185,38 @@ describe('the windows', () => {
 })
 
 describe('from net to net', () => {
-  /** The room as beat 5 begins, holding the first net, then on to net `n`. */
-  function onNet(n: number): Run {
+  /** The room as beat 5 begins, holding the first net, then `n` leaps on. */
+  function after(n: number): Run {
     const run = before(5)
     run.must('the first net', () => run.sim.player.climb, { right: true, up: true }, 300)
     for (let k = 1; k <= n; k++) expect(hopTo(run, k, HOPS[k - 1])).toBe(true)
     return run
   }
 
-  // Up is never let go: a jump with right catches the next net, short press or long, high on the net or low.
-  it.each([1, 2, 3])('catches net %i with Up held all the time', (n) => {
-    const from = HOP.nets[n - 1]
-    for (const hold of [1, 4, 15, 30, 40]) {
-      for (const down of [0, 2, 4]) {
-        const run = onNet(n - 1)
-        expect(hopTo(run, n, { hold, at: from.top + down }), `hold ${hold} at ${down}`).toBe(true)
+  it('is three leaps, no two alike: right and a little up, back left and far up, far right and down', () => {
+    const [a, b, c] = HOP.nets
+    expect(HOP_DIRS).toEqual(['right', 'left', 'right'])
+    expect([b.col - a.col, c.col - b.col, HOP.quayFromCol - c.col]).toEqual([4, -3, 11])
+    expect([a.top - b.top, b.top - c.top, c.top - QUAY_ROW]).toEqual([5, 10, -10])
+  })
+
+  // Up is never let go: from high on the net, jump and a direction reach the next place with a short press too.
+  it.each([
+    [1, 6, 0],
+    [2, 1, 1],
+    [3, 14, 2],
+  ])('makes leap %i with any press of %i frames and more, up to %i rows below the top', (n, shortest, deepest) => {
+    for (const hold of [shortest, 20, 40]) {
+      for (let down = 0; down <= deepest; down++) {
+        const run = after(n - 1)
+        expect(hopTo(run, n, { hold, at: HOP.nets[n - 1].top + down }), `hold ${hold} at ${down}`).toBe(true)
         expect(run.sim.deaths).toBe(0)
       }
     }
   })
 
-  it.each([1, 2, 3])('has the edge of net %i in the picture as he stands to leap at it', (n) => {
-    const run = onNet(n - 1)
-    run.climbTo(HOP.nets[n - 1].top)
-    run.wait(60, { up: true })
-    expect(HOP.nets[n].col * TILE + 8).toBeLessThanOrEqual(run.camera.x + run.camera.width)
-    expect(run.camera.y).toBeLessThan((HOP.nets[n].bottom + 1) * TILE)
-    expect(run.camera.y + VIEW_H).toBeGreaterThan(HOP.nets[n].top * TILE)
-  })
-
-  it.each([0, 1, 2, 3])('lets a miss at net %i fall to the ledge, which leads back to the first net', (n) => {
-    const run = onNet(n)
+  it.each([0, 1, 2])('lets a miss after %i leaps fall to the ledge, which leads back to the first net', (n) => {
+    const run = after(n)
     const p = run.sim.player
     run.step({ down: true, jump: true, jumpPressed: true })
     // Off the first net he may still come down on the deck he came from, which is as good.
@@ -228,7 +230,36 @@ describe('from net to net', () => {
     for (const net of HOP.nets.slice(1)) {
       const run = standingAt(mid(net.col), HOP.ledgeRow)
       for (let f = 0; f < 120; f++) run.step({ up: true, jump: f < 40, jumpPressed: f === 0 })
-      expect(run.sim.player.climb, `net at ${net.col}`).toBe(false)
+      expect(run.sim.player.climb && feet(run.sim) < HOP.nets[0].top * TILE, `net at ${net.col}`).toBe(false)
+    }
+  })
+
+  // Without the run key nobody gets from the second net to the quay, past the third.
+  it('cannot leave out the third net at a walk', () => {
+    for (const hold of [4, 15, 40]) {
+      const run = after(1)
+      const p = run.sim.player
+      run.climbTo(HOP.nets[1].top)
+      const keys = leapKeys('right', hold)
+      run.until(() => p.grounded, keys, 300)
+      expect(feet(run.sim), `hold ${hold}`).toBeGreaterThan(QUAY_ROW * TILE)
+    }
+  })
+
+  it('shows the next place as he stands to leap, and the ledge under the first two', () => {
+    const run = after(0)
+    const shows = (col: number, row: number): void => {
+      expect(col * TILE, `col ${col}`).toBeLessThan(run.camera.x + run.camera.width)
+      expect((col + 1) * TILE, `col ${col}`).toBeGreaterThan(run.camera.x)
+      expect(row * TILE, `row ${row}`).toBeLessThan(run.camera.y + VIEW_H)
+    }
+    const [a, b, c] = HOP.nets
+    for (const [n, to] of [[1, [b.col, b.top]], [2, [c.col, c.bottom]], [3, [HOP.quayFromCol, QUAY_ROW]]] as const) {
+      run.climbTo(HOP.nets[n - 1].top)
+      run.wait(60, { up: true })
+      shows(to[0], to[1])
+      if (n < 3) shows(a.col, HOP.ledgeRow)
+      expect(hopTo(run, n, HOPS[n - 1])).toBe(true)
     }
   })
 })
@@ -320,9 +351,9 @@ describe('no soft lock', () => {
   it.each([
     ['the dock behind the first stack', 30, DOCK_ROW, off(DOCK_ROW - 3)],
     ['the dock under the gull’s deck, past the hatch', 74, GULL_DOCK_ROW, (sim: SimState) => sim.player.x < mid(HATCH.col)],
-    ['the ledge under the first gap', 105, HOP.ledgeRow, off(HOP.ledgeRow - 4)],
-    ['the ledge under the second gap', 110, HOP.ledgeRow, off(HOP.ledgeRow - 4)],
-    ['the ledge under the third gap', 115, HOP.ledgeRow, off(HOP.ledgeRow - 4)],
+    ['the ledge under the first gap', 106, HOP.ledgeRow, off(HOP.ledgeRow - 4)],
+    ['the ledge between the nets', 111, HOP.ledgeRow, off(HOP.ledgeRow - 4)],
+    ['the ledge under the quay’s face', 114, HOP.ledgeRow, off(HOP.ledgeRow - 4)],
   ])('gets a random player off %s', (_name, col, row, out) => {
     for (const seed of [1, 7, 99]) expect(wander(standingAt(col * TILE, row), seed, out), `seed ${seed}`).not.toBe('stuck')
   })
@@ -389,6 +420,19 @@ describe('the room above him', () => {
     expect(onEcho).toBe(true)
     expect(seen).toBeGreaterThan(0)
     expect(seen).toBeLessThan(leapt)
+  })
+
+  it('shows the line of pennants from her rigging at the quay’s end, and no flag on a pole before the ship', () => {
+    const decor = LEVEL_META.artKit.decor ?? []
+    expect(decor.filter((d) => d.kind === 'flagpole' && d.col < SHIP.fromCol)).toEqual([])
+    const line = decor.find((d) => d.kind === 'flags' && d.col < MOMENT.rigging.from)
+    if (line?.kind !== 'flags') throw new Error('no pennant line')
+    expect(line.col + line.tiles).toBe(MOMENT.rigging.from)
+    const run = before(6)
+    approach(run, MOMENT_LURE)
+    run.wait(90)
+    expect(line.col * TILE + 2 * TILE).toBeLessThanOrEqual(run.camera.x + run.camera.width)
+    expect(line.floorRow * TILE).toBeGreaterThan(run.camera.y + 2 * TILE)
   })
 
   it('puts Nimbus on the ship, behind every beat', () => {

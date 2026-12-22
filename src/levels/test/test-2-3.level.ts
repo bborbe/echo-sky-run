@@ -8,8 +8,8 @@
 //   3. a Hook-Gull hovers in the mouth of a hatch, where the net goes up through the deck overhead: lure it
 //      away with a gliding Echo, to the right.
 //   4. a Chaser-Bot on a wide deck, and a lift at its end: send the Echo back to the left to draw the bot off.
-//   5. from net to net: four nets over open air, each a jump further and at another height: let go and catch
-//      the next in the air. A miss lands on the ledge below, which leads back to the first net. No Echo.
+//   5. from net to net, in a zigzag: a short leap right, one back left and higher, and a long one right and down
+//      onto the quay: let go and catch in the air. A miss lands on the ledge, which leads to the first net. No Echo.
 //   6. the moment: from the quay he rides a slow Echo out over the sea, the gull ahead locks on to it, and he
 //      leaps off into the ship's rigging while the gull plunges through the ghost; then the long climb.
 //   7. the airship's deck, with the goal.
@@ -41,17 +41,18 @@ export const HATCH = { netFromCol: 56, netToCol: 57, col: 60, gullRow: GULL_DOCK
 /** Beat 4: the bot, the lift at the deck's end and the net over it. */
 export const BOT = { col: 80, liftCol: 86, netCol: 90 } as const
 /**
- * Beat 5: the four nets, one column each, from their top row to their bottom row, and the ledge under them.
- * Only the first reaches down to the ledge: the others are too high to be caught from it.
+ * Beat 5: three leaps, no two alike. From the first net right to the second, a short level one; from the second
+ * back LEFT and up to the third; and from high up on the third a long one to the right, down onto the quay. The
+ * ledge under them all leads back to the first net, the only one that reaches down to it.
  */
 export const HOP = {
   nets: [
-    { col: 104, top: 38, bottom: 49 },
-    { col: 107, top: 33, bottom: 43 },
-    { col: 112, top: 28, bottom: 43 },
-    { col: 118, top: 23, bottom: 43 },
+    { col: 104, top: 38, bottom: 42 },
+    { col: 108, top: 33, bottom: 36 },
+    { col: 105, top: 23, bottom: 31 },
   ],
-  ledgeRow: 50,
+  ledgeRow: 43,
+  quayFromCol: 116,
 } as const
 /** Beat 6: the quay's end, the gull over the water and the ship's rigging, sixteen tiles of sea away. */
 export const MOMENT = { quayEnd: 133, gullCol: 146, gullRow: QUAY_ROW - 7, rigging: { from: 150, to: 156, bottom: QUAY_ROW + 2 } } as const
@@ -62,7 +63,7 @@ export const CARGO_INDEX = { container: 0, lift: 1 } as const
 /** The room's moving cargo, both on their own clock. */
 export const CARGO: readonly CargoSpec[] = [
   { look: 'container', finish: 'teal', col: 25, row: STACK_ROW, cols: 4, rows: 2, path: { axis: 'x', tiles: 8, speed: 1, holdF: 60 } },
-  { look: 'pallet', col: BOT.liftCol, row: BOT_DECK_ROW, cols: 4, rows: 1, path: { axis: 'y', tiles: -6, speed: 1, holdF: 60 } },
+  { look: 'pallet', col: BOT.liftCol, row: BOT_DECK_ROW, cols: 4, rows: 1, path: { axis: 'y', tiles: -6, speed: 2, holdF: 30 } },
 ]
 
 function buildRows(): readonly string[] {
@@ -87,9 +88,9 @@ function buildRows(): readonly string[] {
   fill(HATCH.toCol + 1, BOT.netCol, BOT_DECK_ROW, ROWS - 1)
   // 5. The goods the lift leads up to, and the ledge under the nets.
   fill(BOT.netCol + 1, HOP.nets[0].col - 1, NET_DECK_ROW, ROWS - 1)
-  fill(HOP.nets[0].col, HOP.nets[3].col, HOP.ledgeRow)
+  fill(HOP.nets[0].col, HOP.quayFromCol - 1, HOP.ledgeRow)
   // 6. The quay, and the ship.
-  fill(HOP.nets[3].col + 1, MOMENT.quayEnd - 1, QUAY_ROW, ROWS - 1)
+  fill(HOP.quayFromCol, MOMENT.quayEnd - 1, QUAY_ROW, ROWS - 1)
   // The quay ends in a plank over the water: the gull's dive passes under it, and ends in the sea and on no wall.
   put('=', MOMENT.quayEnd, QUAY_ROW)
   fill(SHIP.fromCol, COLS - 2, SHIP_ROW, SHIP_ROW + 2)
@@ -148,7 +149,8 @@ const ART_KIT: ArtKit = {
     { kind: 'rope', col: 82, floorRow: BOT_DECK_ROW },
     { kind: 'lamp', col: 101, floorRow: NET_DECK_ROW, height: 30 },
     { kind: 'rope', col: 110, floorRow: HOP.ledgeRow },
-    { kind: 'flagpole', col: 120, floorRow: QUAY_ROW, height: 30 },
+    // The ship shows before the ride: a line of pennants run out from her rigging, in the open air.
+    { kind: 'flags', col: 143, floorRow: QUAY_ROW - 6, tiles: MOMENT.rigging.from - 143, height: 4 },
     { kind: 'rope', col: 126, floorRow: QUAY_ROW },
     // On the ship: her mast and flags.
     { kind: 'lamp', col: SHIP.fromCol, floorRow: SHIP_ROW, height: 30 },

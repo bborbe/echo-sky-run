@@ -258,44 +258,48 @@ export function beat4(run: Run, { from, echoAt, bait }: Lure = BOT_LURE): void {
   run.walkTo(mid(97))
 }
 
-/** One leap from a net of beat 5 to the next. */
+/** One leap of beat 5. */
 export interface Hop {
   /** Frames the jump key stays down: short is a low arc. */
   readonly hold: number
   /** The row his feet are at when he presses jump; the net's top when absent. */
   readonly at?: number
+  /** The run key held through the leap. */
+  readonly sprint?: boolean
 }
 export const HOPS: readonly Hop[] = [{ hold: 4 }, { hold: 30 }, { hold: 30 }]
+/** The way each leap goes. */
+export const HOP_DIRS = ['right', 'left', 'right'] as const
 
-/** Keys for a jump off a net to the right: Up never let go. */
-function leap(hold: number): () => Keys {
+/** Keys for a jump off a net: Up never let go. */
+export function leapKeys(dir: 'left' | 'right', hold: number, sprint = false): () => Keys {
   let f = 0
-  return () => ({ right: true, up: true, jump: f < hold, jumpPressed: f++ === 0 })
+  return () => ({ [dir]: true, up: true, sprint, jump: f < hold, jumpPressed: f++ === 0 })
 }
 
-/** Jump off the net he holds to net `n`, and say whether he caught it. */
-export function hopTo(run: Run, n: number, { hold, at }: Hop): boolean {
+/** Leap `n` (1 to 3): off net `n - 1` to the next net, or from the last onto the quay. True when it got there. */
+export function hopTo(run: Run, n: number, { hold, at, sprint }: Hop): boolean {
   const { sim } = run
   const p = sim.player
   const from = HOP.nets[n - 1]
-  run.must(`up net ${n - 1}`, () => p.climb && feet(sim) <= (at ?? from.top) * TILE, { up: true }, 300)
-  const keys = leap(hold)
+  run.must(`up net ${n - 1}`, () => p.climb && feet(sim) <= (at ?? from.top) * TILE, { up: true }, 400)
+  const keys = leapKeys(HOP_DIRS[n - 1], hold, sprint)
   run.step(keys())
-  run.until(() => (p.climb || p.grounded) && p.x > (from.col + 1) * TILE, keys, 120)
-  return p.climb && p.x > HOP.nets[n].col * TILE - PLAYER_W
+  const clear = (): boolean => p.x > (from.col + 1) * TILE || p.x + PLAYER_W < from.col * TILE
+  run.until(() => (p.climb || p.grounded) && clear(), keys, 200)
+  const to = HOP.nets[n]
+  if (to === undefined) return p.grounded && feet(sim) === QUAY_ROW * TILE && p.x + PLAYER_W > HOP.quayFromCol * TILE
+  return p.climb && p.x + PLAYER_W > to.col * TILE && p.x < (to.col + 1) * TILE && feet(sim) <= (to.bottom + 1) * TILE + p.h
 }
 
-/** Beat 5: from net to net over the open air, and off the last one onto the quay. */
+/** Beat 5: the zigzag from net to net, and the long leap onto the quay. */
 export function beat5(run: Run, hops: readonly Hop[] = HOPS): void {
   const { sim } = run
   const p = sim.player
   run.must('the first net', () => p.climb, { right: true, up: true }, 300)
-  for (let n = 1; n < HOP.nets.length; n++) {
-    if (!hopTo(run, n, hops[n - 1])) throw new Error(`net ${n} missed at ${p.x / TILE},${feet(sim) / TILE}`)
+  for (let n = 1; n <= HOP.nets.length; n++) {
+    if (!hopTo(run, n, hops[n - 1])) throw new Error(`leap ${n} missed at ${p.x / TILE},${feet(sim) / TILE}`)
   }
-  run.must(`up net 3`, () => p.climb && feet(sim) <= HOP.nets[3].top * TILE, { up: true }, 300)
-  const off = leap(30)
-  run.must('onto the quay', () => p.grounded && !p.climb && feet(sim) === QUAY_ROW * TILE, off, 300)
   run.walkTo(mid(123))
 }
 
@@ -307,7 +311,7 @@ export interface Moment extends Lure {
   /** Frames the jump key stays down on the leap. */
   readonly hold?: number
 }
-export const MOMENT_LURE: Moment = { from: mid(133) + 2, echoAt: 22, leaveX: 141 * TILE }
+export const MOMENT_LURE: Moment = { from: mid(133) + 4, echoAt: 22, leaveX: 141 * TILE }
 
 /**
  * Beat 6: ride the slow Echo out over the sea while the gull locks on to it, leap into the rigging as it
@@ -328,7 +332,7 @@ export function beat6(run: Run, keys: Moment = MOMENT_LURE, { coin = false }: Op
     const steer = t + echoAt < 70 && !p.grounded && ghost !== undefined && p.x + PLAYER_W / 2 < ghost.x + ghost.w / 2
     return { right: steer }
   }, 230)
-  run.must('the rigging', () => p.climb, leap(hold), 200)
+  run.must('the rigging', () => p.climb, leapKeys('right', hold), 200)
   if (coin) {
     run.climbTo(22)
     let f = 0
