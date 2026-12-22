@@ -40,6 +40,13 @@ describe.each([cargo, riding, rising])('$LEVEL_META.id', ({ LEVEL_META, LEVEL_RO
     expect(JSON.stringify(rules.cargo)).toBe(declared)
   })
 
+  it('spawns the yard’s one crab, and no Relic Coin anywhere', () => {
+    const sim = createSim(map, undefined, profileRules(LEVEL_META))
+    const crabs = sim.enemies.enemies.filter((e) => e.kind === 'crate-crab')
+    expect(crabs).toHaveLength(LEVEL_META.id === 'test-cargo' ? 1 : 0)
+    expect(sim.relicCoins.coins).toHaveLength(0)
+  })
+
   it('makes nobody Super: every flag stands left of the middle', () => {
     for (const row of LEVEL_ROWS) expect(row.lastIndexOf('C')).toBeLessThan(map.cols / 2)
   })

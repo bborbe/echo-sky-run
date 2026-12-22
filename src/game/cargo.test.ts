@@ -302,7 +302,7 @@ describe('a Crate-Crab on moving cargo', () => {
   })
 
   it('rides a lift up and down the same way', () => {
-    const room = ['........', '........', '..a.....', '........', '........', 'S......F', '########']
+    const room = ['........', '........', '..x.....', '........', '........', 'S......F', '########']
     const lift: CargoSpec = { look: 'pallet', col: 1, row: 3, cols: 4, rows: 1, path: { axis: 'y', tiles: 2, speed: 1, holdF: 20 } }
     const sim = createSim(parseLevel(room), undefined, { cargo: [lift] })
     follow(sim, 0, 5 * 104)
@@ -576,7 +576,7 @@ describe('decks and world 4’s forces', () => {
 describe('a Crate-Crab’s home', () => {
   const crabIn = (sim: SimState): SimState['enemies']['enemies'][number] => sim.enemies.enemies.find((e) => e.kind === 'crate-crab')!
   function withCrab(col: number, row: number, rows: string[]): string[] {
-    rows[row] = rows[row].slice(0, col) + 'a' + rows[row].slice(col + 1)
+    rows[row] = rows[row].slice(0, col) + 'x' + rows[row].slice(col + 1)
     return rows
   }
   /** Two docks with a gap in cols 14-45, their tops at row 11. */

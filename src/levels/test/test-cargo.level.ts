@@ -9,7 +9,7 @@
 //   4. the crab's container: a Crate-Crab patrols a deck a tile above the docks while it goes back and
 //      forth.
 //
-// One character per tile: '.' empty, '#' solid, 'S' spawn, 'C' checkpoint, 'F' goal, 'a'
+// One character per tile: '.' empty, '#' solid, 'S' spawn, 'C' checkpoint, 'F' goal, 'x'
 // Crate-Crab. The docks stand
 // at row 11 over open water, so a fall costs a respawn at the last flag. Every flag stands left of the
 // room's middle: the first one past it would make Pip Super.
@@ -54,7 +54,7 @@ function buildRows(): readonly string[] {
   grid[DOCK_ROW - 1][2] = 'S'
   grid[DOCK_ROW - 1][23] = 'C'
   grid[DOCK_ROW - 1][43] = 'C'
-  grid[DOCK_ROW - 2][86] = 'a'
+  grid[DOCK_ROW - 2][86] = 'x'
   grid[DOCK_ROW - 1][101] = 'F'
   return grid.map((row) => row.join(''))
 }
