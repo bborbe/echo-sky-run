@@ -551,7 +551,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     pistonPinned: false,
     props,
     forceZones: findForceZones(map),
-    timedDoors: findTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y)),
+    timedDoors: findTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y, s.phase)),
     forceHit: false,
     power: 'small',
     invuln: 0,
@@ -682,9 +682,20 @@ function stepEchoForces(sim: SimState): void {
   let live = 0
   for (let i = 0; i < echoes.length; i++) {
     const echo = echoes[i]
-    if (!applyForcesToEcho(echo, zones, sim.map, sim.frames)) echoes[live++] = echo
+    if (!applyForcesToEcho(echo, zones, sim.map, sim.frames, sim.solidBoxes)) echoes[live++] = echo
   }
   echoes.length = live
+}
+
+/**
+ * Start the frame with every Echo's `prevX` at its own `x`. The movers (`stepEchoForces`,
+ * `stepMomentumEchoes`) stamp `prevX` with the position they moved it from; an Echo that does not
+ * move this frame keeps `prevX === x`, so the painter draws it at its box instead of blending from a
+ * stale position.
+ */
+function stampEchoPrevX(sim: SimState): void {
+  const echoes = sim.field.echoes
+  for (let i = 0; i < echoes.length; i++) echoes[i].prevX = echoes[i].x
 }
 
 /**
@@ -986,6 +997,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   fillTimedDoors(sim.timedDoors, sim.frames, playerBox(sim.player), sim.solidBoxes)
   // World 4's forces move the Echoes before the one-way tops are built, so a platform is at the spot
   // a force put it this frame rather than one frame behind.
+  stampEchoPrevX(sim)
   stepEchoForces(sim)
 
   // World 3's warp resolves in the input phase, after the placement and the frame's solids are
@@ -1030,7 +1042,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   stepPlayer(sim.player, input, map, sim.platforms, fallCap, sim.solidBoxes)
   // Wind pushes, water lifts, a conveyor carries and a blade cuts — after his own step, so no force
   // is cancelled by friction and none can move him through a wall.
-  sim.forceHit = applyForcesToPip(sim.player, sim.forceZones, map, sim.frames).hit
+  sim.forceHit = applyForcesToPip(sim.player, sim.forceZones, map, sim.frames, sim.solidBoxes).hit
   sim.riding = treadUnderfoot(sim)
   hitBlocks(sim)
 

@@ -108,6 +108,23 @@ function overlapsBox(a: Box, b: Box): boolean {
   return a.x + a.w > b.x + EPS && a.x < b.x + b.w - EPS && a.y + a.h > b.y + EPS && a.y < b.y + b.h - EPS
 }
 
+/** No platforms and no dynamic solids: the shape every force move that has nothing extra to read passes. */
+const NO_BOXES: readonly Box[] = []
+
+/** One bit per force kind, so a frame applies each kind at most once (zones are one per row). */
+function kindBit(kind: ForceKind): number {
+  switch (kind) {
+    case 'wind':
+      return 1
+    case 'water':
+      return 2
+    case 'conveyor':
+      return 4
+    case 'saw-blade':
+      return 8
+  }
+}
+
 /** The first zone of one kind the box overlaps, or null. */
 export function zoneOfKind(box: Box, zones: readonly ForceZone[], kind: ForceKind): ForceZone | null {
   for (let i = 0; i < zones.length; i++) {
@@ -125,12 +142,13 @@ export function sawCutting(zone: ForceZone, frame: number): boolean {
 
 /**
  * Move an Echo by a force. A wall contact zeroes its speed, exactly as the momentum carry does, so a
- * forced Echo cannot tunnel a one-tile wall.
+ * forced Echo cannot tunnel a one-tile wall. `solids` are the frame's dynamic solids (shut doors,
+ * extended pistons), so a force cannot push the Echo through one.
  */
-function moveEcho(echo: Echo, dx: number, dy: number, map: TileMap): void {
+function moveEcho(echo: Echo, dx: number, dy: number, map: TileMap, solids: readonly Box[]): void {
   if (dx === 0 && dy === 0) return
   const beforeX = echo.x
-  const moved = moveBox(echo, dx, dy, map)
+  const moved = moveBox(echo, dx, dy, map, NO_BOXES, solids)
   echo.prevX = beforeX
   echo.x = moved.x
   echo.y = moved.y
@@ -140,7 +158,8 @@ function moveEcho(echo: Echo, dx: number, dy: number, map: TileMap): void {
 /**
  * Apply every zone the Echo overlaps this frame. A static Echo (no `vx`) is displaced by the force; a
  * momentum Echo (a `vx`, even 0) has its speed changed instead — that is the world 2 rule and the
- * reason the two states answer a force differently.
+ * reason the two states answer a force differently. A zone is one row of tiles, so an Echo spanning
+ * two rows overlaps two zones of the same kind; each kind applies at most once a frame.
  *
  * Returns true when a saw blade destroyed the Echo this frame; the caller drops it from the field.
  */
@@ -149,9 +168,13 @@ export function applyForcesToEcho(
   zones: readonly ForceZone[],
   map: TileMap,
   frame: number,
+  solids: readonly Box[] = NO_BOXES,
 ): boolean {
+  let applied = 0
   for (let i = 0; i < zones.length; i++) {
     const z = zones[i]
+    const bit = kindBit(z.kind)
+    if ((applied & bit) !== 0) continue
     // A belt carries what stands on it, so a touching Echo counts: its box ends exactly at the
     // belt's top and never overlaps it.
     const onBelt =
@@ -160,17 +183,18 @@ export function applyForcesToEcho(
       echo.x + echo.w > z.x + EPS &&
       echo.x < z.x + z.w - EPS
     if (!onBelt && !overlapsBox(echo, z)) continue
+    applied |= bit
     switch (z.kind) {
       case 'wind':
-        if (echo.vx === undefined) moveEcho(echo, WIND_ECHO_DRIFT_PX_F * z.dir, 0, map)
+        if (echo.vx === undefined) moveEcho(echo, WIND_ECHO_DRIFT_PX_F * z.dir, 0, map, solids)
         else echo.vx += WIND_ECHO_ACCEL_PX_F2 * z.dir
         break
       case 'conveyor':
-        if (echo.vx === undefined) moveEcho(echo, CONVEYOR_ECHO_SPEED_PX_F * z.dir, 0, map)
+        if (echo.vx === undefined) moveEcho(echo, CONVEYOR_ECHO_SPEED_PX_F * z.dir, 0, map, solids)
         else echo.vx += CONVEYOR_ECHO_ACCEL_PX_F2 * z.dir
         break
       case 'water':
-        moveEcho(echo, 0, -WATER_ECHO_FLOAT_PX_F, map)
+        moveEcho(echo, 0, -WATER_ECHO_FLOAT_PX_F, map, solids)
         break
       case 'saw-blade':
         if (sawCutting(z, frame)) return true
@@ -191,6 +215,9 @@ export interface PipForceResult {
   readonly inWater: boolean
 }
 
+/** The one result object `applyForcesToPip` writes and returns, so the fixed step allocates nothing. */
+const PIP_RESULT = { hit: false, inWater: false }
+
 /**
  * Where a warp to this Echo would land: the Echo's own top-left. A force moves the Echo, so it moves
  * the warp destination with it. The warp input itself is the world 3 task's.
@@ -202,21 +229,26 @@ export function warpLanding(echo: { readonly x: number; readonly y: number }): {
 /**
  * Apply every zone the player overlaps, after his own step. Wind pushes, water lifts, a conveyor
  * carries a standing player and a blade hits. Each move goes through `moveBox`, so a force cannot
- * push him through a wall.
+ * push him through a wall or a dynamic solid. A zone is one row of tiles, so a box spanning two rows
+ * overlaps two zones of the same kind; each kind applies at most once a frame, at the spec's speed.
  *
- * The water lift is a displacement, not an acceleration: the caller already suspended gravity on the
- * frame the player was in water, so this is the whole of his vertical motion there.
+ * The water lift is the whole of his vertical motion there: the caller suspends gravity in water and
+ * this pass zeroes `vy`, so the 0.5 px/f displacement is not doubled by the next step's own move.
  */
 export function applyForcesToPip(
   p: { x: number; y: number; vx: number; vy: number; h: number; grounded: boolean },
   zones: readonly ForceZone[],
   map: TileMap,
   frame: number,
+  solids: readonly Box[] = NO_BOXES,
 ): PipForceResult {
   let hit = false
   let inWater = false
+  let applied = 0
   for (let i = 0; i < zones.length; i++) {
     const z = zones[i]
+    const bit = kindBit(z.kind)
+    if ((applied & bit) !== 0) continue
     PIP_BOX.x = p.x
     PIP_BOX.y = p.y
     PIP_BOX.h = p.h
@@ -228,24 +260,27 @@ export function applyForcesToPip(
       p.x + PLAYER_W > z.x + EPS &&
       p.x < z.x + z.w - EPS
     if (!onBelt && !overlapsBox(PIP_BOX, z)) continue
+    applied |= bit
     switch (z.kind) {
       case 'wind': {
-        const moved = moveBox(PIP_BOX, WIND_PIP_PX_F * z.dir, 0, map)
+        const moved = moveBox(PIP_BOX, WIND_PIP_PX_F * z.dir, 0, map, NO_BOXES, solids)
         p.x = moved.x
         p.y = moved.y
         break
       }
       case 'water': {
         inWater = true
-        const moved = moveBox(PIP_BOX, 0, -WATER_PIP_FLOAT_PX_F, map)
+        const moved = moveBox(PIP_BOX, 0, -WATER_PIP_FLOAT_PX_F, map, NO_BOXES, solids)
         p.x = moved.x
         p.y = moved.y
-        p.vy = moved.hitTop ? 0 : -WATER_PIP_FLOAT_PX_F
+        // The displacement above is the whole float; zeroing vy keeps the next step's own move from
+        // adding to it, and the caller's fall cap holds gravity off while he is in water.
+        p.vy = 0
         break
       }
       case 'conveyor': {
         if (!onBelt) break
-        const moved = moveBox(PIP_BOX, CONVEYOR_PIP_SPEED_PX_F * z.dir, 0, map)
+        const moved = moveBox(PIP_BOX, CONVEYOR_PIP_SPEED_PX_F * z.dir, 0, map, NO_BOXES, solids)
         p.x = moved.x
         p.y = moved.y
         break
@@ -255,5 +290,7 @@ export function applyForcesToPip(
         break
     }
   }
-  return { hit, inWater }
+  PIP_RESULT.hit = hit
+  PIP_RESULT.inWater = inWater
+  return PIP_RESULT
 }
