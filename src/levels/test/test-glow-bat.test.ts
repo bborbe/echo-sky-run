@@ -21,7 +21,7 @@ const PLATFORM_TOP = GLOW_BAT_ROOM_COLS.platformTopRow * TILE
 const WATCH_BAT_X = GLOW_BAT_ROOM_COLS.watchBat * TILE
 const PLATFORM_BAT_X = GLOW_BAT_ROOM_COLS.platformBat * TILE
 
-type Mode = 'wait' | 'early'
+type Mode = 'wait' | 'early' | { readonly warpAt: number }
 
 interface PlayResult {
   readonly cleared: boolean
@@ -31,11 +31,21 @@ interface PlayResult {
   readonly watchedDive: boolean
   /** True once the second bat was seen to leave hover and dive at the Echo spot. */
   readonly baitedDive: boolean
+  /** Frames from placing the bait Echo to the warp arriving, or -1 when no warp fired. */
+  readonly arrivalAfterPlace: number
+  /** The second bat's phase on the frame the warp arrived, or null when no warp fired. */
+  readonly arrivalState: string | null
+  /** The second bat's phase on the frame Pip was hurt, or null when he was not hurt. */
+  readonly hitState: string | null
+  /** True when the second bat was gone (stomped) by the end of the run. */
+  readonly batStomped: boolean
 }
 
 /**
  * A scripted player for the room. `wait` waits for the second bat's dive cycle to finish before
- * warping back; `early` warps back as soon as Pip is off the dive spot.
+ * warping back; `early` warps back as soon as Pip lands after placing the Echo; `{ warpAt: n }`
+ * holds the Echo key so the warp arrives `n` frames after the bait Echo was placed, wherever the
+ * player is then (standing still while the key is held).
  */
 function play(sim: SimState, mode: Mode, maxFrames = 2400): PlayResult {
   const map = sim.map
@@ -51,6 +61,7 @@ function play(sim: SimState, mode: Mode, maxFrames = 2400): PlayResult {
     | 'wait-bat'
     | 'hold-warp'
     | 'to-goal'
+    | 'after'
   let phase: Phase = 'watch-run'
   let jumpFrames = 0
   let hold = 0
@@ -62,6 +73,11 @@ function play(sim: SimState, mode: Mode, maxFrames = 2400): PlayResult {
   let sawBaitLeave = false
   let baitedDive = false
   let frames = 0
+  let placeFrame = -1
+  let arrivalAfterPlace = -1
+  let arrivalState: string | null = null
+  let hitState: string | null = null
+  const warpAt = typeof mode === 'object' ? mode.warpAt : null
 
   const batAt = (baseX: number) => {
     const bat = sim.enemies.enemies.find((e) => e.kind === 'glow-bat' && e.baseX === baseX)
@@ -161,7 +177,7 @@ function play(sim: SimState, mode: Mode, maxFrames = 2400): PlayResult {
       }
       case 'retreat': {
         input.left = p.x > 452
-        if (p.x <= 452) phase = 'wait-bat'
+        if (p.x <= 452) phase = mode === 'wait' ? 'wait-bat' : 'after'
         break
       }
       case 'wait-bat': {
@@ -188,8 +204,41 @@ function play(sim: SimState, mode: Mode, maxFrames = 2400): PlayResult {
         input.right = true
         break
       }
+      case 'after': {
+        break
+      }
     }
+    // The sweep's hold: scheduled so the warp fires on frame placeFrame + warpAt. A player holding
+    // the key stands still; the Echo key goes down on the first held frame.
+    if (warpAt !== null && placeFrame >= 0) {
+      const holdStart = placeFrame + warpAt - 11
+      if (frames >= holdStart && frames <= placeFrame + warpAt) {
+        input.left = false
+        input.right = false
+        input.jump = false
+        input.jumpPressed = false
+        input.echoPressed = frames === holdStart
+        input.echoHeldF = frames - holdStart + 1
+      } else if (frames > placeFrame + warpAt) {
+        phase = 'after'
+      }
+    }
+    const deathsBefore = sim.deaths
     stepSim(sim, input)
+    if (placedBait && placeFrame < 0) placeFrame = frames
+    if (
+      warpAt !== null &&
+      placeFrame >= 0 &&
+      arrivalAfterPlace < 0 &&
+      frames >= placeFrame + 12 &&
+      frames <= placeFrame + 239 &&
+      sim.field.echoes.length === 0 &&
+      !sim.warpRefused
+    ) {
+      arrivalAfterPlace = frames - placeFrame
+      arrivalState = platformBat.batState
+    }
+    if (sim.deaths > deathsBefore) hitState = platformBat.batState
   }
 
   return {
@@ -198,6 +247,10 @@ function play(sim: SimState, mode: Mode, maxFrames = 2400): PlayResult {
     frames,
     watchedDive,
     baitedDive,
+    arrivalAfterPlace,
+    arrivalState,
+    hitState,
+    batStomped: !sim.enemies.enemies.includes(platformBat),
   }
 }
 
@@ -261,6 +314,76 @@ describe('the Glow-Bat test room', () => {
     expect(retry.died).toBe(false)
     expect(retry.cleared).toBe(true)
     expect(sim.goalReached).toBe(true)
+  })
+
+  it('warping back late in the dive hurts, and the diving bat is not stomped', () => {
+    // The bat's dive ends 72 frames after the Echo is placed (45 announce + 27 dive); a warp that
+    // arrives late in that dive drops Pip onto the diving bat, which must hurt rather than be stomped.
+    const sim = newRoomSim()
+    const result = play(sim, { warpAt: 66 })
+    expect(result.arrivalAfterPlace).toBe(66)
+    expect(result.arrivalState).toBe('dive')
+    expect(result.hitState).toBe('dive')
+    expect(result.died).toBe(true)
+    expect(sim.deaths).toBe(1)
+    expect(result.batStomped).toBe(false)
+  })
+
+  it('warping back during the pause stomps the bat and leaves Pip unhurt', () => {
+    // The pause runs from frame 72 to frame 116 after the Echo is placed: Pip arrives on the Echo
+    // spot above the resting bat and lands on its head — a stomp, allowed again during the pause.
+    const sim = newRoomSim()
+    const result = play(sim, { warpAt: 95 })
+    expect(result.arrivalAfterPlace).toBe(95)
+    expect(result.arrivalState).toBe('recover')
+    expect(result.died).toBe(false)
+    expect(sim.deaths).toBe(0)
+    expect(result.batStomped).toBe(true)
+  })
+
+  it('sweep of the warp frame: hurt during announce and dive, never hurt from the pause on', () => {
+    // Every warp arrival frame the Echo's 240-frame life allows: the hold starts as soon as the
+    // player can press the key (the warp arrives 11 frames later, so from frame 12).
+    const rows: { arrival: number; state: string | null; hit: string | null; died: boolean; stomped: boolean }[] = []
+    for (let warpAt = 12; warpAt <= 239; warpAt++) {
+      const sim = newRoomSim()
+      const r = play(sim, { warpAt })
+      expect(r.arrivalAfterPlace, `warp at ${warpAt} did not arrive`).toBe(warpAt)
+      rows.push({ arrival: r.arrivalAfterPlace, state: r.arrivalState, hit: r.hitState, died: r.died, stomped: r.batStomped })
+    }
+    // The pause starts on the first arrival the bat greets in `recover`.
+    const pauseStart = rows.find((r) => r.state === 'recover')?.arrival
+    expect(pauseStart).toBeDefined()
+    if (pauseStart === undefined) return
+
+    // Every arrival while the bat announces or dives — up to the frame before it lands — hurts, and
+    // the bat survives: the announcing/diving bat cannot be stomped from above.
+    const early = rows.filter((r) => r.arrival <= pauseStart - 2)
+    expect(early.length).toBeGreaterThan(50)
+    expect(early.some((r) => r.state === 'announce')).toBe(true)
+    expect(early.some((r) => r.state === 'dive')).toBe(true)
+    for (const r of early) {
+      expect(r.died, `warp at ${r.arrival} (${r.state}) must hurt`).toBe(true)
+      expect(r.stomped, `warp at ${r.arrival} (${r.state}) must not stomp the bat`).toBe(false)
+    }
+    // The late-dive arrivals hurt while the bat is still diving, not only once it has landed.
+    expect(early.some((r) => r.hit === 'dive')).toBe(true)
+
+    // The frame before the pause: the warp lands on the Echo spot while the bat is on its last dive
+    // frame and first touches it after the bat has landed — the pause, where a stomp is allowed.
+    const edge = rows.find((r) => r.arrival === pauseStart - 1)
+    expect(edge?.state).toBe('dive')
+    expect(edge?.died).toBe(false)
+    expect(edge?.stomped).toBe(true)
+
+    // From the pause on, no warp ever hurts.
+    const late = rows.filter((r) => r.arrival >= pauseStart)
+    expect(late.length).toBeGreaterThan(100)
+    for (const r of late) expect(r.died, `warp at ${r.arrival} (${r.state}) must not hurt`).toBe(false)
+    // A warp during the pause (not on its last frames, where the bat has already left) stomps the bat.
+    const pause = rows.filter((r) => r.state === 'recover' && r.arrival <= pauseStart + 38)
+    expect(pause.length).toBeGreaterThan(20)
+    for (const r of pause) expect(r.stomped, `warp at ${r.arrival} (recover) should stomp`).toBe(true)
   })
 
   it('the first bat dives to the Echo spot on the floor while the watching player stands clear', () => {

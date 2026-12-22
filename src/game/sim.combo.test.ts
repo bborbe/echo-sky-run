@@ -38,7 +38,7 @@ function goombaAt(x: number, y: number): Enemy {
     batTimer: 0,
     batTargetX: 0,
     batTargetY: 0,
-    batEcho: null,
+    batEchoes: [],
     dead: false,
   }
 }

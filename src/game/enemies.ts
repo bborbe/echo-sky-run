@@ -4,7 +4,7 @@
 
 import { moveBox, type Box } from '../physics/collision.ts'
 import { EPS, GRAVITY_FALL, MAX_FALL, TILE } from '../physics/constants.ts'
-import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { isOneWay, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 
 /** Gear-Goomba, Spike-Beetle, Gust-Wing and Chaser-Bot are one tile square. */
 export const GEAR_GOOMBA_W = 16
@@ -113,14 +113,15 @@ export interface Enemy {
   /** Frames spent in the current Glow-Bat phase. */
   batTimer: number
   /**
-   * The locked dive spot as the bat's own centre: straight down the Echo's top-centre column to the
-   * first solid surface beneath it (so the bat comes down where a Pip warping into that spot lands),
-   * fixed when the announce starts — so a player can bait the dive and move away.
+   * The locked dive spot as the bat's own centre: the Echo's top-centre column down to the first
+   * solid or one-way surface beneath it — where a Pip warping back to that Echo lands — so the bat
+   * flies a straight line from its place to that spot. Fixed when the announce starts, so a player
+   * can bait the dive and move away.
    */
   batTargetX: number
   batTargetY: number
-  /** The Echo box the bat last locked, so one Echo draws one dive. */
-  batEcho: Box | null
+  /** Every Echo box the bat has already locked, so each Echo draws exactly one dive. */
+  batEchoes: Box[]
   /** Set the frame the enemy leaves play; the field drops it before returning. */
   dead: boolean
 }
@@ -206,7 +207,7 @@ export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 =
     batTimer: 0,
     batTargetX: 0,
     batTargetY: 0,
-    batEcho: null,
+    batEchoes: [],
     dead: false,
   }
 }
@@ -251,9 +252,13 @@ export function landsOnTop(player: Box, playerVy: number, e: Enemy): boolean {
 /**
  * A stomp is a landing that defeats or flattens. A Spike-Beetle's back is spiked, so landing on it is
  * a side hit, never a stomp — `landsOnTop` is what the damage rule uses for that enemy instead.
+ * A Glow-Bat that is announcing or diving is unstompable: it is the attack, so any touch while it
+ * announces or dives hurts from any direction. In its pause and while it hovers or flies back it
+ * follows the normal flyer convention.
  */
 export function stomps(player: Box, playerVy: number, e: Enemy): boolean {
   if (e.kind === 'spike-beetle') return false
+  if (e.kind === 'glow-bat' && (e.batState === 'announce' || e.batState === 'dive')) return false
   return landsOnTop(player, playerVy, e)
 }
 
@@ -287,6 +292,7 @@ export function chaserTarget(e: Enemy, player: Box, echoes: readonly Box[]): Box
  * The nearest Echo within `GLOW_BAT_RANGE` that the bat has not already dived at, or null. Distance
  * is centre to centre; ties go to the later Echo in the list (the newer placement), deterministically.
  * Only the Echo matters — Pip is never a target, so without an Echo in range the bat never dives.
+ * Every Echo the bat has locked is remembered, so two Echoes alive draw one dive each, never a loop.
  */
 export function glowBatTarget(e: Enemy, echoes: readonly Box[]): Box | null {
   const cx = e.x + e.w / 2
@@ -295,7 +301,7 @@ export function glowBatTarget(e: Enemy, echoes: readonly Box[]): Box | null {
   let bestDist = GLOW_BAT_RANGE
   for (let i = 0; i < echoes.length; i++) {
     const b = echoes[i]
-    if (b === e.batEcho) continue
+    if (e.batEchoes.includes(b)) continue
     const d = Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - cy)
     if (d <= bestDist) {
       best = b
@@ -306,15 +312,18 @@ export function glowBatTarget(e: Enemy, echoes: readonly Box[]): Box | null {
 }
 
 /**
- * The top edge of the first solid surface at or below `fromY` under a box `w` wide centred on `cx`,
- * or `fromY` itself when the column is open all the way down. Read once at lock, never per frame.
+ * The top edge of the first surface a falling player would land on at or below `fromY` under a box
+ * `w` wide centred on `cx` — a solid tile or a one-way tile's top — or `fromY` itself when the column
+ * is open all the way down. One-way tiles count because a warping Pip lands on them, so the bat's
+ * dive spot has to be where he would land. Read once at lock, never per frame.
  */
 function surfaceBelow(map: TileMap, cx: number, w: number, fromY: number): number {
   const c0 = Math.floor((cx - w / 2) / TILE)
   const c1 = Math.floor((cx + w / 2 - EPS) / TILE)
   for (let row = Math.floor(fromY / TILE); row < map.rows; row++) {
     for (let col = c0; col <= c1; col++) {
-      if (isSolid(tileAt(map, col, row))) return row * TILE
+      const ch = tileAt(map, col, row)
+      if (isSolid(ch) || isOneWay(ch)) return row * TILE
     }
   }
   return fromY
@@ -324,12 +333,15 @@ function surfaceBelow(map: TileMap, cx: number, w: number, fromY: number): numbe
  * One frame of the Glow-Bat's loop. Pure state on the enemy, no clock and no random source:
  *
  *   hover    hangs at its home (baseX, baseY) until an Echo is in range. It then locks the Echo's
- *            spot as the dive spot — the Echo's top-centre column down to the first solid surface
- *            beneath it, where a Pip warping back to that Echo would land — fixed from here on so a
- *            player can bait the dive and step away. It records the Echo so one Echo draws one dive.
+ *            spot as the dive spot — the Echo's top-centre column down to the first solid or
+ *            one-way surface beneath it, where a Pip warping back to that Echo would land — fixed
+ *            from here on so a player can bait the dive and step away. The Echo is remembered, so
+ *            each Echo draws exactly one dive however many are alive.
  *   announce GLOW_BAT_ANNOUNCE_F frames of telegraph at the home, the visible glow and pose change.
- *   dive     flies at GLOW_BAT_DIVE_SPEED toward the locked spot; terrain stops it on the surface.
- *   recover  GLOW_BAT_RECOVER_F frames of clear pause at the spot.
+ *            Touching the bat while it announces or dives always hurts; it cannot be stomped.
+ *   dive     flies a straight line at GLOW_BAT_DIVE_SPEED from its place to the locked spot;
+ *            terrain stops it early. Still unstompable: contact hurts from any direction.
+ *   recover  GLOW_BAT_RECOVER_F frames of clear pause at the spot; a stomp is allowed again.
  *   return   flies home at GLOW_BAT_RETURN_SPEED, then hovers again.
  */
 export function stepGlowBat(e: Enemy, echoes: readonly Box[], map: TileMap): void {
@@ -337,11 +349,16 @@ export function stepGlowBat(e: Enemy, echoes: readonly Box[], map: TileMap): voi
     case 'hover': {
       e.vx = 0
       e.vy = 0
-      // Forget a lock whose Echo is gone, so the bat does not hold a dead reference forever.
-      if (e.batEcho !== null && !echoes.includes(e.batEcho)) e.batEcho = null
+      // Forget locks whose Echo is gone, so the bat does not hold dead references forever.
+      let kept = 0
+      for (let i = 0; i < e.batEchoes.length; i++) {
+        const b = e.batEchoes[i]
+        if (echoes.includes(b)) e.batEchoes[kept++] = b
+      }
+      e.batEchoes.length = kept
       const target = glowBatTarget(e, echoes)
       if (target !== null) {
-        e.batEcho = target
+        e.batEchoes.push(target)
         const cx = target.x + target.w / 2
         e.batTargetX = cx
         e.batTargetY = surfaceBelow(map, cx, e.w, target.y) - e.h / 2
@@ -533,6 +550,15 @@ export function stepEnemies(
         e.hp -= 1
         if (e.hp <= 0) e.dead = true
       }
+      continue
+    }
+
+    // A Glow-Bat announcing or diving is the attack itself: it cannot be stomped (see `stomps`) and
+    // touching it anywhere hurts at once, from any direction — the announce is the telegraph, so the
+    // contact needs no wind-up. In its pause, and while hovering or flying back, it is a normal
+    // flyer: stompable on top, wind-up on the side.
+    if (e.kind === 'glow-bat' && (e.batState === 'announce' || e.batState === 'dive')) {
+      if (overlaps(player, enemyBox(e))) hit = true
       continue
     }
 

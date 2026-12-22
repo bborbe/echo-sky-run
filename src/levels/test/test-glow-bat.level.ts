@@ -6,12 +6,14 @@
 //   (a) WATCH — a bat hangs over the first stretch of floor. Run under it and place an Echo with a
 //       short press of C; the bat locks the Echo's spot, announces, dives to it and returns. Pip has
 //       already run on, so the dive is free to watch. Without an Echo in range the bat only hangs.
-//   (b) BAIT AND WAIT — steps climb to the high platform. Place an Echo on the platform under the
-//       second bat, then walk back off the dive spot. The bat locks the Echo's spot the moment it is
-//       placed and dives there after its announce; warping back before the bat has finished its dive
-//       and its pause drops Pip onto the bat, while waiting for the bat to return to its place makes
-//       the same warp land Pip safely on the platform, beside the goal. Nothing is a dead end: the
-//       steps climb back up, and a death respawns Pip at the start to try again.
+//   (b) BAIT AND WAIT — steps climb to the high platform. Jump and tap C to place an Echo on the
+//       platform under the second bat, then walk back off the dive spot. The bat locks the Echo's
+//       spot the moment it is placed, announces, and flies a straight line to it. While it announces
+//       or dives it cannot be stomped and touching it hurts, so warping back then drops Pip onto the
+//       bat and hurts; warping back during its pause lands Pip on the resting bat and stomps it; and
+//       waiting for the bat to return to its place makes the same warp land Pip safely on the
+//       platform, beside the goal. Nothing is a dead end: the steps climb back up, and a death
+//       respawns Pip at the start to try again.
 //
 // The exact columns are exported in `GLOW_BAT_ROOM_COLS` so the room's own test and the browser
 // probe read the same map the level draws.
