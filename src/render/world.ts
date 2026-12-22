@@ -1016,7 +1016,7 @@ export class WorldPainter {
   }
 
   /**
-   * The moving cargo, hung from a cable out of the view. Drawn between its last two steps like Pip, so
+   * The moving cargo, hung from a cable out of the view, and the ships. Drawn between its last two steps like Pip, so
    * a rider and his deck never shiver against each other.
    */
   private drawCargo(ctx: CanvasRenderingContext2D, camY: number, state: WorldState): void {
@@ -1036,7 +1036,7 @@ export class WorldPainter {
       const x = Math.round(c.prevX + (c.x - c.prevX) * state.alpha)
       const y = Math.round(c.prevY + (c.y - c.prevY) * state.alpha) - SLING_H
       ctx.fillStyle = HARBOUR_PAINT.iron
-      if (y > camY) ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
+      if (c.spec.look !== 'ship' && y > camY) ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
       ctx.drawImage(art, x, y)
     }
   }

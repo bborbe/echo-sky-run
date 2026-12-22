@@ -83,7 +83,7 @@ import {
   type PropField,
 } from './props.ts'
 import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type SwitchField } from './switches.ts'
-import { createCargoField, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
+import { berthShips, createCargoField, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
 import type { DeathCause } from './death-record.ts'
 
 export interface SimInput extends PlayerInput {
@@ -581,6 +581,7 @@ export function respawnPlayer(sim: SimState): void {
   sim.player = createPlayer(sim.respawn.x, sim.respawn.y, heightOf('small'))
   sim.riding = -1
   sim.cargoRiding = -1
+  berthShips(sim.cargo)
   sim.field = createEchoField()
   sim.powers = createPowerField()
   sim.combo = 0
@@ -1034,7 +1035,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     )
   }
 
-  stepCargo(sim.cargo, sim.frames)
+  stepCargo(sim.cargo, sim.frames, sim.player.x + PLAYER_W)
   // Where each rod stops this frame: the terrain above it, narrowed by any Echo in its stroke.
   updatePistonStops(sim)
 

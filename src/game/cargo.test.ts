@@ -47,6 +47,12 @@ function board(sim: SimState, index: number): void {
 
 const DOCK_Y = 11 * TILE
 
+function periodOf(index: number): number {
+  const spec = CARGO[index]
+  if (spec.look === 'ship') throw new Error('a ship has no period')
+  return cargoPeriodF(spec.path)
+}
+
 describe('a cargo path', () => {
   const path: CargoPath = { axis: 'x', tiles: -2, speed: 0.5, holdF: 10 }
 
@@ -75,7 +81,7 @@ describe('Pip on moving cargo', () => {
     const c = sim.cargo.cargo[SHUTTLE]
     const offset = sim.player.x - c.x
     const seen = new Set<number>()
-    for (let f = 0; f < cargoPeriodF(CARGO[SHUTTLE].path); f++) {
+    for (let f = 0; f < periodOf(SHUTTLE); f++) {
       step(sim)
       expect(sim.player.x - c.x).toBe(offset)
       expect(sim.player.y + sim.player.h).toBe(c.y)
@@ -92,7 +98,7 @@ describe('Pip on moving cargo', () => {
     until(sim, () => c.y === DOCK_Y && c.prevY !== DOCK_Y)
     board(sim, LIFT)
     const heights = new Set<number>()
-    for (let f = 0; f < cargoPeriodF(CARGO[LIFT].path); f++) {
+    for (let f = 0; f < periodOf(LIFT); f++) {
       step(sim)
       expect(sim.player.y + sim.player.h).toBe(c.y)
       heights.add(c.y)

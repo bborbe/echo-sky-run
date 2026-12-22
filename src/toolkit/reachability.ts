@@ -206,9 +206,9 @@ function lattice(value: number, label: string): number {
   return rounded
 }
 
-/** The joint period of every piece of cargo's path, in frames: the cargo's `PROP_PHASE_F`. */
+/** The joint period of every path the cargo runs on, in frames: the cargo's `PROP_PHASE_F`. A ship has none. */
 function cargoPhaseF(field: CargoField): number {
-  return field.cargo.reduce((period, c) => lcm(period, cargoPeriodF(c.spec.path)), 1)
+  return field.cargo.reduce((period, c) => c.spec.look === 'ship' ? period : lcm(period, cargoPeriodF(c.spec.path)), 1)
 }
 
 /** The player's box, built fresh for a probe — never held across a step. */
@@ -294,9 +294,11 @@ export function stateKey(sim: SimState, includePropPhase = true): string {
     // but sit at different points in the cycle are NOT the same state. Prop-free levels keep the key
     // they had — no frame, no dedup loss. See `PROP_PHASE_F`.
     sim.props.props.length > 0 && includePropPhase ? sim.frames % PROP_PHASE_F : '',
-    // Where the cargo is follows from the frame too, on its own period; which piece Pip rides decides
-    // what his `vx` is measured from.
-    sim.cargo.cargo.length > 0 ? `${sim.frames % cargoPhaseF(sim.cargo)}:${sim.cargoRiding}` : '',
+    // Where the cargo is follows from the frame too, on its own period, and a ship from how far she has
+    // sailed; which piece Pip rides decides what his `vx` is measured from.
+    sim.cargo.cargo.length > 0
+      ? `${sim.frames % cargoPhaseF(sim.cargo)}:${sim.cargoRiding}:${sim.cargo.cargo.map((c) => lattice(c.sailed, 'ship.sailed')).join(',')}`
+      : '',
   ].join('|')
 }
 

@@ -2,12 +2,13 @@
 // on a frame is a pure function of the frame counter, so a recorded run always meets it at the same
 // place. What it does to Pip — carry, catch, and the speed he takes with him — is the sim's
 // (`rideCargo` and `boardCargo` in `sim.ts`).
+//
+// A ship is the one piece without a clock of its own: it sails while Pip is past its mark and comes
+// back to its berth while he is behind it, so every try meets the same departure without a reload.
 
 import type { Box } from '../physics/collision.ts'
 import { TILE } from '../physics/constants.ts'
 
-/** What the renderer draws it as. */
-export type CargoLook = 'container' | 'pallet'
 /** The paint of a container, one of the harbour kit's crate finishes. */
 export type CargoFinish = 'timber' | 'teal' | 'navy'
 
@@ -24,16 +25,37 @@ export interface CargoPath {
   readonly phase?: number
 }
 
-/** One piece of cargo as a level declares it. `col`/`row` is its top-left at the path's start, in tiles. */
-export interface CargoSpec {
-  readonly look: CargoLook
-  readonly finish?: CargoFinish
+/** A ship's way out: `tiles` to the right at `speed` px per frame. */
+export interface Voyage {
+  readonly tiles: number
+  readonly speed: number
+  /** The column whose left edge is the mark: she sails while Pip's front is past it, at any height. */
+  readonly markCol: number
+}
+
+/** Where a piece starts, its top-left, and its size, all in tiles. */
+interface CargoBox {
   readonly col: number
   readonly row: number
   readonly cols: number
   readonly rows: number
+}
+
+/** A container or a pallet on its path. */
+export interface HungCargo extends CargoBox {
+  readonly look: 'container' | 'pallet'
+  readonly finish?: CargoFinish
   readonly path: CargoPath
 }
+
+/** A ship; `col`/`row` is her berth. Her deck carries Pip like any other cargo. */
+export interface Ship extends CargoBox {
+  readonly look: 'ship'
+  readonly voyage: Voyage
+}
+
+/** One piece of moving cargo as a level declares it. */
+export type CargoSpec = HungCargo | Ship
 
 /** A live piece of cargo. It is its own collision box: `x`/`y` are where it is this frame. */
 export interface Cargo extends Box {
@@ -43,6 +65,8 @@ export interface Cargo extends Box {
   /** Where it was on the previous frame; the difference is this frame's motion. */
   prevX: number
   prevY: number
+  /** A ship's distance out of her berth in px; 0 for cargo on a path. */
+  sailed: number
 }
 
 export interface CargoField {
@@ -88,14 +112,15 @@ export function createCargoField(specs: readonly CargoSpec[] = []): CargoField {
 function createCargo(spec: CargoSpec): Cargo {
   const x = onLattice(spec.col * TILE, 'x')
   const y = onLattice(spec.row * TILE, 'y')
-  const { path } = spec
-  onLattice(path.speed, 'speed')
-  if (path.speed <= 0) throw new Error('cargo: speed must be positive')
-  if (!Number.isInteger(travelF(path))) {
-    throw new Error(`cargo: ${path.tiles} tiles at ${path.speed} px/f is not a whole number of frames`)
+  const c: Cargo = { spec, x, y, w: spec.cols * TILE, h: spec.rows * TILE, prevX: x, prevY: y, sailed: 0 }
+  const { tiles, speed } = spec.look === 'ship' ? spec.voyage : spec.path
+  onLattice(speed, 'speed')
+  if (speed <= 0) throw new Error('cargo: speed must be positive')
+  if (spec.look === 'ship') return c
+  if (!Number.isInteger(travelF(spec.path))) {
+    throw new Error(`cargo: ${tiles} tiles at ${speed} px/f is not a whole number of frames`)
   }
-  const c: Cargo = { spec, x, y, w: spec.cols * TILE, h: spec.rows * TILE, prevX: x, prevY: y }
-  placeOnPath(c, path, 0)
+  placeOnPath(c, spec.path, 0)
   c.prevX = c.x
   c.prevY = c.y
   return c
@@ -107,12 +132,30 @@ function placeOnPath(c: Cargo, path: CargoPath, frame: number): void {
   c.y = c.spec.row * TILE + (path.axis === 'y' ? offset : 0)
 }
 
-/** Move every piece to this frame. Allocates nothing. */
-export function stepCargo(field: CargoField, frame: number): void {
+/** Move every piece to this frame. `playerFront` is Pip's right edge, for the ships' marks. Allocates nothing. */
+export function stepCargo(field: CargoField, frame: number, playerFront: number): void {
   for (let i = 0; i < field.cargo.length; i++) {
     const c = field.cargo[i]
     c.prevX = c.x
     c.prevY = c.y
-    placeOnPath(c, c.spec.path, frame)
+    const { spec } = c
+    if (spec.look !== 'ship') {
+      placeOnPath(c, spec.path, frame)
+      continue
+    }
+    const { tiles, speed, markCol } = spec.voyage
+    c.sailed =
+      playerFront > markCol * TILE ? Math.min(tiles * TILE, c.sailed + speed) : Math.max(0, c.sailed - speed)
+    c.x = spec.col * TILE + c.sailed
+  }
+}
+
+/** Put every ship back in her berth at once: a death must not wait for her to sail home. */
+export function berthShips(field: CargoField): void {
+  for (const c of field.cargo) {
+    if (c.spec.look !== 'ship') continue
+    c.sailed = 0
+    c.x = c.spec.col * TILE
+    c.prevX = c.x
   }
 }
