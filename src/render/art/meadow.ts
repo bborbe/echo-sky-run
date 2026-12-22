@@ -10,7 +10,7 @@
 //   - solids carry a dark edge, decoration never does. That one difference is what tells a player what
 //     he can stand on, so no decoration colour is a terrain colour.
 
-import type { ArchSpan, ArtKit, Decor, TileRegion } from '../../levels/art-kit.ts'
+import type { ArchSpan, Decor, MeadowKit, TileRegion } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
 import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { CLEAR } from './mask.ts'
@@ -150,7 +150,7 @@ function clodAt(x: number, y: number): Clod {
  * is measured this way rather than straight up, so a tall terrace and the low ground beside it share
  * one continuous body of earth instead of meeting at a vertical seam.
  */
-function airDistance(map: TileMap): Float32Array {
+export function airDistance(map: TileMap): Float32Array {
   const w = map.cols * TILE
   const h = map.rows * TILE
   const d = new Float32Array(w * h)
@@ -475,7 +475,7 @@ function drawDecor(pen: Pen, d: Decor): void {
 }
 
 /** The level's whole static play layer: decoration first, so the ground's own edge is always on top. */
-export function meadowGrid(map: TileMap, kit: ArtKit): MeadowGrid {
+export function meadowGrid(map: TileMap, kit: MeadowKit): MeadowGrid {
   const pen = new Pen(map.cols * TILE, map.rows * TILE)
   for (const d of kit.decor ?? []) drawDecor(pen, d)
   const air = airDistance(map)

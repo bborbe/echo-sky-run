@@ -3,7 +3,7 @@
 // their letters onto these names, so a palette change is one edit and the palette test can prove
 // no sprite reaches for a colour outside it.
 
-import { artKitFor } from '../../levels/art-kit.ts'
+import { artKitFor, type ArtKitName, type PrismKitName } from '../../levels/art-kit.ts'
 
 /** The play layer: tiles, sprites, pickups. Pixel art, drawn nearest-neighbour. */
 export const INK = {
@@ -379,9 +379,239 @@ export const MEADOW_TERRAIN = {
   mortar: '#6E4B36',
 } as const
 
+/**
+ * World 3's shared ground: what both Prism Hollow looks change in the play layer. The cavern is dark, so
+ * the machinery is lifted a step instead of lowered, and the sprite outline goes from brown to ink violet.
+ */
+const PRISM_INK: Partial<Palette> = {
+  outline: '#150E2B',
+  brass: '#EDB53F',
+  brassDark: '#A97A24',
+  copper: '#D8703F',
+  copperDark: '#94482C',
+  steel: '#5F6E9C',
+  steelLight: '#98A9D6',
+  steelMid: '#8F9DCB',
+  steelPale: '#C6D0EE',
+  steelDeep: '#434E7C',
+}
+
+/** Look A, "the drowned hall": near-black indigo, lit from below by the water. */
+const PRISM_A_THEME: LevelTheme = {
+  ink: {
+    ...PRISM_INK,
+    grassLip: '#D9CCFF',
+    grass: '#4A4478',
+    grassLit: '#A493E0',
+    earth: '#2A264C',
+    earthDark: '#1A1734',
+    earthLight: '#3D3868',
+    earthPale: '#6A62A0',
+    pebble: '#544C86',
+  },
+  sky: {
+    top: '#0F0B2A',
+    mid: '#1B1F54',
+    horizon: '#1C5573',
+    sunGlow: '#1F6480',
+    cloud: '#2A3470',
+    farIsland: '#1F2A60',
+    farIslandShade: '#182150',
+    hill: '#1B3A66',
+    hillShade: '#163056',
+    ruin: '#2B3F78',
+    bush: '#1A2C58',
+    bushShade: '#15244A',
+    haze: '#123B58',
+  },
+}
+
+/** Look B, "inside the geode": violet haze under a rose skylight, crystal on every side. */
+const PRISM_B_THEME: LevelTheme = {
+  ink: {
+    ...PRISM_INK,
+    outline: '#1D0F33',
+    grassLip: '#FFD0E2',
+    grass: '#573A74',
+    grassLit: '#D98BB8',
+    earth: '#34234F',
+    earthDark: '#221538',
+    earthLight: '#4B346C',
+    earthPale: '#8062A4',
+    pebble: '#654A88',
+  },
+  sky: {
+    top: '#8A5296',
+    mid: '#5A3D8C',
+    horizon: '#644A98',
+    sunGlow: '#94588F',
+    cloud: '#6A4A92',
+    farIsland: '#553C88',
+    farIslandShade: '#4A347C',
+    hill: '#4F3A84',
+    hillShade: '#443274',
+    ruin: '#6A4488',
+    bush: '#44306E',
+    bushShade: '#3A2962',
+    haze: '#6C4488',
+  },
+}
+
+/** The names both Prism Hollow looks paint with. Rock is dark by rule; what grows in it gives the light. */
+export interface PrismPaint {
+  readonly rockFar: string
+  readonly rockMid: string
+  readonly rockNear: string
+  readonly rockRim: string
+  readonly roseLit: string
+  readonly rose: string
+  readonly roseDeep: string
+  readonly cyanLit: string
+  readonly cyan: string
+  readonly cyanDeep: string
+  readonly violetLit: string
+  readonly violet: string
+  readonly violetDeep: string
+  readonly agate: string
+  readonly agateDark: string
+  readonly heart: string
+  readonly waterLit: string
+  readonly water: string
+  readonly waterDeep: string
+  readonly chain: string
+  readonly chainLit: string
+  readonly chainShade: string
+  readonly capLit: string
+  readonly cap: string
+  readonly capShade: string
+  readonly gill: string
+  readonly stem: string
+  readonly stemShade: string
+}
+
+export const PRISM_PAINT: Readonly<Record<PrismKitName, PrismPaint>> = {
+  'prism-hollow-a': {
+    rockFar: '#1D2458',
+    rockMid: '#171A45',
+    rockNear: '#100F30',
+    rockRim: '#31508A',
+    roseLit: '#FFB3CF',
+    rose: '#D9628F',
+    roseDeep: '#7A2F63',
+    cyanLit: '#8DF0E6',
+    cyan: '#2FB4C4',
+    cyanDeep: '#1B5F86',
+    violetLit: '#B9A2F6',
+    violet: '#6E57BE',
+    violetDeep: '#3B2D7A',
+    agate: '#8A7AC8',
+    agateDark: '#463C86',
+    heart: '#CFFBF2',
+    waterLit: '#C8FBF4',
+    water: '#4FC3D2',
+    waterDeep: '#23718F',
+    chain: '#6F78A8',
+    chainLit: '#A8B3DA',
+    chainShade: '#444B78',
+    capLit: '#FFA3C2',
+    cap: '#E0608E',
+    capShade: '#94396E',
+    gill: '#FFD9A8',
+    stem: '#B7A8DC',
+    stemShade: '#7768A8',
+  },
+  'prism-hollow-b': {
+    rockFar: '#513A86',
+    rockMid: '#42306F',
+    rockNear: '#2C1D50',
+    rockRim: '#8A5CA6',
+    roseLit: '#FFC2D6',
+    rose: '#EE7FA8',
+    roseDeep: '#9C4682',
+    cyanLit: '#9CEFF0',
+    cyan: '#4FBCD4',
+    cyanDeep: '#3A6AA6',
+    violetLit: '#CDB2FA',
+    violet: '#8A69CC',
+    violetDeep: '#573F96',
+    agate: '#F0B6C8',
+    agateDark: '#7A4B98',
+    heart: '#FFE9DC',
+    waterLit: '#DDFBFF',
+    water: '#7FCBE6',
+    waterDeep: '#5480BE',
+    chain: '#A98A6E',
+    chainLit: '#E6C89A',
+    chainShade: '#6E5464',
+    capLit: '#A6F4EA',
+    cap: '#46BFC6',
+    capShade: '#2E7596',
+    gill: '#FFF0C0',
+    stem: '#D9BEE6',
+    stemShade: '#9878B4',
+  },
+}
+
+/** Fractured basalt. `lip` is the one bright line in the kit's terrain: it marks what Pip can stand on. */
+export interface PrismTerrain {
+  readonly lip: string
+  readonly crust: string
+  readonly crustDark: string
+  readonly basalt: string
+  readonly basaltLit: string
+  readonly basaltDark: string
+  readonly basaltDeep: string
+  readonly crack: string
+  readonly vein: string
+  readonly veinLit: string
+  readonly slab: string
+  readonly slabLit: string
+}
+
+export const PRISM_TERRAIN: Readonly<Record<PrismKitName, PrismTerrain>> = {
+  'prism-hollow-a': {
+    lip: '#E4DAFF',
+    crust: '#8F82CE',
+    crustDark: '#5A5096',
+    basalt: '#28244A',
+    basaltLit: '#3A3564',
+    basaltDark: '#1D1A3A',
+    basaltDeep: '#15122D',
+    crack: '#0C0920',
+    vein: '#1F6E8C',
+    veinLit: '#38A9BC',
+    slab: '#5B509A',
+    slabLit: '#A89AE2',
+  },
+  'prism-hollow-b': {
+    lip: '#FFDCE9',
+    crust: '#E08DB6',
+    crustDark: '#94568F',
+    basalt: '#33224E',
+    basaltLit: '#47305F',
+    basaltDark: '#271A40',
+    basaltDeep: '#1C1230',
+    crack: '#120A24',
+    vein: '#A84C86',
+    veinLit: '#F290B6',
+    slab: '#A35C98',
+    slabLit: '#F5A9C8',
+  },
+}
+
+const KIT_THEMES: Readonly<Record<ArtKitName, LevelTheme>> = {
+  'windmill-meadows': MEADOW_THEME,
+  'prism-hollow-a': PRISM_A_THEME,
+  'prism-hollow-b': PRISM_B_THEME,
+}
+
+/** The kits set in the dark, where the Echo's bright glass does the work its dark edge does by day. */
+const DARK_KITS: readonly string[] = Object.keys(PRISM_PAINT)
+
 /** The theme a level draws with: its art kit's when it declares one, else its own, else none. */
 function themeFor(levelId: string): LevelTheme | undefined {
-  return artKitFor(levelId) !== undefined ? MEADOW_THEME : THEMES[levelId]
+  const kit = artKitFor(levelId)
+  return kit !== undefined ? KIT_THEMES[kit.name] : THEMES[levelId]
 }
 
 /**
@@ -419,10 +649,15 @@ export function skyFor(levelId: string): SkyPalette {
 }
 
 /** Every palette the game can draw, base included — the greyscale and contrast tests sweep it. */
-export function allPalettes(): readonly { id: string; ink: Palette; sky: SkyPalette }[] {
+export function allPalettes(): readonly { id: string; ink: Palette; sky: SkyPalette; dark?: boolean }[] {
   return [
     { id: '1-1', ink: INK, sky: SKY },
     ...Object.keys(THEMES).map((id) => ({ id, ink: paletteFor(id), sky: skyFor(id) })),
-    { id: 'kit windmill-meadows', ink: { ...INK, ...MEADOW_THEME.ink }, sky: { ...SKY, ...MEADOW_THEME.sky } },
+    ...Object.entries(KIT_THEMES).map(([name, theme]) => ({
+      id: `kit ${name}`,
+      ink: { ...INK, ...theme.ink },
+      sky: { ...SKY, ...theme.sky },
+      dark: DARK_KITS.includes(name),
+    })),
   ]
 }

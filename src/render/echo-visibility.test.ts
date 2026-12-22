@@ -41,9 +41,20 @@ describe('Echo visibility', () => {
   it('draws an edge that stands out against every level sky', () => {
     // A theme changes the painted background, so the Echo's dark edge must hold against each
     // level's own sky, not only the base one. The Echo keeps one cyan across every level.
-    for (const { id, sky } of allPalettes()) {
+    for (const { id, sky } of allPalettes().filter((p) => p.dark !== true)) {
       for (const colour of Object.values(sky)) {
         expect(contrast(PALETTE.echoOutline, colour), `${id} ${colour}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
+
+  it('draws glass that glows against every sky of a kit set in the dark', () => {
+    // Prism Hollow is a cavern: a dark edge is lost on it, so the Echo's own cyan has to carry it.
+    const dark = allPalettes().filter((p) => p.dark === true)
+    expect(dark.map((p) => p.id)).toEqual(['kit prism-hollow-a', 'kit prism-hollow-b'])
+    for (const { id, sky } of dark) {
+      for (const colour of Object.values(sky)) {
+        expect(contrast(PALETTE.echoFill, colour), `${id} ${colour}`).toBeGreaterThanOrEqual(3)
       }
     }
   })

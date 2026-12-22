@@ -7,7 +7,7 @@
 // live renderer and the preview cache share one painter and one set of baked art.
 
 import { ECHO_BLINK_F, ECHO_LIFE_F, type Echo } from '../echo/echo.ts'
-import type { ArtKit } from '../levels/art-kit.ts'
+import type { ArtKit, MeadowKit, PrismKit } from '../levels/art-kit.ts'
 import type { Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
@@ -59,6 +59,7 @@ import { CATALOGUE, animation } from './art/catalogue.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
+import type { KitGrid } from './art/kit-grid.ts'
 import {
   PINWHEEL_FRAMES,
   PINWHEEL_SIZE,
@@ -68,7 +69,8 @@ import {
   pinwheelHub,
   pinwheelMask,
 } from './art/meadow.ts'
-import { INK, MEADOW_PAINT, MEADOW_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, type InkName, type Palette } from './art/palette.ts'
+import { isPrism, prismColours, prismGrid, prismLights, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
   PISTON_DIAL_X,
@@ -630,6 +632,32 @@ export interface BoardArt {
   readonly glyph: (ch: string) => HTMLCanvasElement
 }
 
+/** The board's own paint, from the kit it stands in. */
+interface BoardPaint {
+  readonly post: string
+  readonly postLit: string
+  readonly face: string
+  readonly seam: string
+  readonly keySide: string
+  readonly arrow: string
+}
+function prismBoard(kit: keyof typeof PRISM_PAINT): BoardPaint {
+  const P = PRISM_PAINT[kit]
+  return { post: P.chainShade, postLit: P.chainLit, face: P.stem, seam: P.stemShade, keySide: P.violet, arrow: P.roseDeep }
+}
+const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
+  'windmill-meadows': {
+    post: MEADOW_PAINT.timber,
+    postLit: MEADOW_PAINT.timberLit,
+    face: MEADOW_PAINT.fence,
+    seam: MEADOW_PAINT.fenceShade,
+    keySide: MEADOW_PAINT.petalBlue,
+    arrow: MEADOW_PAINT.sail,
+  },
+  'prism-hollow-a': prismBoard('prism-hollow-a'),
+  'prism-hollow-b': prismBoard('prism-hollow-b'),
+}
+
 /** The posts, planks and pictures of the Echo board; `key` is the button that leaves an Echo now. */
 function drawEchoBoard(
   ctx: CanvasRenderingContext2D,
@@ -637,8 +665,8 @@ function drawEchoBoard(
   art: BoardArt,
   key: string,
   pressed: boolean,
+  P: BoardPaint,
 ): void {
-  const P = MEADOW_PAINT
   const rect = (colour: string, x: number, y: number, w: number, h: number): void => {
     ctx.fillStyle = colour
     ctx.fillRect(x, y, w, h)
@@ -646,16 +674,16 @@ function drawEchoBoard(
   const x = cell.x + TILE / 2 - BOARD_W / 2
   const y = cell.floor - BOARD_POST - BOARD_H
   for (const px of [x + 10, x + BOARD_W - 14]) {
-    rect(P.timber, px, y - 3, 4, BOARD_H + BOARD_POST + 3)
-    rect(P.timberLit, px, y - 3, 1, BOARD_H + BOARD_POST + 3)
+    rect(P.post, px, y - 3, 4, BOARD_H + BOARD_POST + 3)
+    rect(P.postLit, px, y - 3, 1, BOARD_H + BOARD_POST + 3)
   }
   // Four planks in a frame, limewashed so the pictures stand clear of the grain.
-  rect(P.timber, x, y, BOARD_W, BOARD_H)
-  rect(P.timberLit, x, y, BOARD_W, 1)
-  rect(P.fence, x + 3, y + 3, BOARD_W - 6, BOARD_H - 6)
-  for (let i = 1; i < 4; i++) rect(P.fenceShade, x + 3, y + 3 + i * 12, BOARD_W - 6, 1)
+  rect(P.post, x, y, BOARD_W, BOARD_H)
+  rect(P.postLit, x, y, BOARD_W, 1)
+  rect(P.face, x + 3, y + 3, BOARD_W - 6, BOARD_H - 6)
+  for (let i = 1; i < 4; i++) rect(P.seam, x + 3, y + 3 + i * 12, BOARD_W - 6, 1)
   for (const [nx, ny] of [[4, 4], [BOARD_W - 6, 4], [4, BOARD_H - 6], [BOARD_W - 6, BOARD_H - 6]] as const) {
-    rect(P.timber, x + nx, y + ny, 2, 2)
+    rect(P.post, x + nx, y + ny, 2, 2)
   }
   // Left: Pip at the top of a jump, and the key to press there.
   const floor = y + BOARD_H - 5
@@ -665,7 +693,7 @@ function drawEchoBoard(
   const ky = floor - 17 + (pressed ? 2 : 0)
   rect('#4A5878', kx, ky, keyW, floor - ky)
   rect('#FFFFFF', kx + 1, ky + 1, keyW - 2, 12)
-  rect(P.petalBlue, kx + 1, ky + 13, keyW - 2, floor - ky - 14)
+  rect(P.keySide, kx + 1, ky + 13, keyW - 2, floor - ky - 14)
   let gx = kx + Math.floor((keyW - textWidth(key)) / 2)
   for (const ch of key) {
     ctx.drawImage(art.glyph(ch), gx, ky + 4)
@@ -677,8 +705,8 @@ function drawEchoBoard(
   ctx.drawImage(art.ghost, right - Math.round(art.ghost.width / 2), floor - 6 - art.ghost.height)
   ctx.drawImage(art.leap, right - Math.round(art.leap.width / 2), y + 5)
   // From the key to the double.
-  rect(P.sail, x + 30, y + 24, 5, 2)
-  for (let i = 0; i < 3; i++) rect(P.sail, x + 35 + i, y + 22 + i, 1, 6 - i * 2)
+  rect(P.arrow, x + 30, y + 24, 5, 2)
+  for (let i = 0; i < 3; i++) rect(P.arrow, x + 35 + i, y + 22 + i, 1, 6 - i * 2)
 }
 
 /**
@@ -736,6 +764,32 @@ function paintPinwheel(step: number): HTMLCanvasElement {
   return canvas
 }
 
+/**
+ * A kit level's whole static play layer and the colours of its grid. The one place a kit's name picks
+ * its tiles, and exported so the prism's test can prove no meadow tile comes out of it.
+ */
+export function kitGrid(map: TileMap, kit: ArtKit, palette: Palette): { readonly grid: KitGrid; readonly colours: readonly string[] } {
+  return isPrism(kit)
+    ? { grid: prismGrid(map, kit), colours: prismColours(palette, kit.name) }
+    : { grid: meadowGrid(map, kit), colours: meadowColours(palette) }
+}
+
+/** The glow round something that shines, as wide as `r` and fading to nothing at its rim. */
+function paintLight(light: PrismLight): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = light.r * 2
+  canvas.height = light.r * 2
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('no 2d context')
+  const glow = ctx.createRadialGradient(light.r, light.r, 1, light.r, light.r, light.r)
+  glow.addColorStop(0, `${light.colour}FF`)
+  glow.addColorStop(0.35, `${light.colour}66`)
+  glow.addColorStop(1, `${light.colour}00`)
+  ctx.fillStyle = glow
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  return canvas
+}
+
 export class WorldPainter {
   /** The level's own colours: the base `INK` for 1-1, a themed table for the others. */
   private readonly palette: Palette
@@ -743,6 +797,8 @@ export class WorldPainter {
   private readonly kit: ArtKit | undefined
   /** The kit's pinwheel heads, one canvas per step of a quarter turn. Baked on first use. */
   private pinwheels: readonly HTMLCanvasElement[] | null = null
+  /** The prism kit's lights, each with its painted glow. Baked on first use. */
+  private lights: readonly { readonly light: PrismLight; readonly glow: HTMLCanvasElement }[] | null = null
   private board: BoardArt | null = null
   private readonly atlas: Atlas
   private readonly ghosts = new Map<string, Baked>()
@@ -795,11 +851,15 @@ export class WorldPainter {
     ctx.clearRect(0, 0, viewW, VIEW_H)
     ctx.save()
     ctx.translate(-camX, -camY)
-    // A kit level's mill stands behind the terrain, planks and all: where one swings past a stone
+    // A meadow level's mill stands behind the terrain, planks and all: where one swings past a stone
     // edge it goes behind it.
-    if (this.kit !== undefined) this.drawProps(ctx, viewW, camX, state, WINDMILL)
+    const kitFrames = juice.reducedMotion ? 0 : state.frames
+    if (this.kit?.name === 'windmill-meadows') this.drawProps(ctx, viewW, camX, state, WINDMILL)
+    // The prism's lamps shine on the cavern behind them, and then, more faintly, on the rock itself.
+    if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.5)
     this.drawLevel(ctx, state.map)
-    if (this.kit !== undefined) this.drawPinwheels(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
+    if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
+    if (this.kit?.name === 'windmill-meadows') this.drawPinwheels(ctx, viewW, camX, this.kit, kitFrames)
     this.drawProps(ctx, viewW, camX, state)
     this.bossSprite = null
     if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
@@ -924,7 +984,7 @@ export class WorldPainter {
       const lctx = canvas.getContext('2d')
       if (!lctx) throw new Error('no 2d context')
       if (this.kit !== undefined) {
-        this.paintMeadow(lctx, map, this.kit)
+        this.paintKit(lctx, map, this.kit)
         this.levels.set(map, canvas)
         ctx.drawImage(canvas, 0, 0)
         return
@@ -957,9 +1017,9 @@ export class WorldPainter {
   }
 
   /** Bake a kit level's ground and decoration: one colour lookup per pixel, once per map. */
-  private paintMeadow(ctx: CanvasRenderingContext2D, map: TileMap, kit: ArtKit): void {
-    const grid = meadowGrid(map, kit)
-    const rgb = meadowColours(this.palette).map((hex) => parseInt(hex.slice(1), 16))
+  private paintKit(ctx: CanvasRenderingContext2D, map: TileMap, kit: ArtKit): void {
+    const { grid, colours } = kitGrid(map, kit, this.palette)
+    const rgb = colours.map((hex) => parseInt(hex.slice(1), 16))
     const image = ctx.createImageData(grid.w, grid.h)
     for (let i = 0; i < grid.data.length; i++) {
       if (grid.data[i] === 0) continue
@@ -973,7 +1033,7 @@ export class WorldPainter {
   }
 
   /** The kit's pinwheels, turning on their sticks. Each keeps its own pace, so a row never marches in step. */
-  private drawPinwheels(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: ArtKit, frames: number): void {
+  private drawPinwheels(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: MeadowKit, frames: number): void {
     if (kit.decor === undefined) return
     const half = (PINWHEEL_SIZE - 1) / 2
     for (const d of kit.decor) {
@@ -984,6 +1044,27 @@ export class WorldPainter {
       const pace = 5 + (Math.floor(d.col) % 3)
       ctx.drawImage(this.pinwheels[Math.floor(frames / pace) % this.pinwheels.length], hub.x - half, hub.y - half)
     }
+  }
+
+  /** The prism's glowcaps, crystals and lamps, each breathing slowly at its own pace. */
+  private drawLights(
+    ctx: CanvasRenderingContext2D,
+    viewW: number,
+    camX: number,
+    kit: PrismKit,
+    frames: number,
+    alpha: number,
+    blend: GlobalCompositeOperation = 'source-over',
+  ): void {
+    this.lights ??= prismLights(kit).map((light) => ({ light, glow: paintLight(light) }))
+    ctx.globalCompositeOperation = blend
+    for (const { light, glow } of this.lights) {
+      if (light.x + light.r < camX || light.x - light.r > camX + viewW) continue
+      ctx.globalAlpha = alpha * (0.88 + 0.12 * Math.sin(frames / 48 + light.x))
+      ctx.drawImage(glow, light.x - light.r, light.y - light.r)
+    }
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-over'
   }
 
   /**
@@ -1002,15 +1083,17 @@ export class WorldPainter {
     const first = Math.max(0, Math.floor(camX / TILE) - 6)
     const last = Math.min(map.cols - 1, Math.ceil((camX + viewW) / TILE) + 6)
     const wave = Math.floor(state.tick / 10)
+    // Only the meadow paints its mills on the horizon; every other level keeps the clockwork wheel.
+    const meadow = this.kit?.name === 'windmill-meadows'
     for (let row = 0; row < map.rows; row++) {
       for (let col = first; col <= last; col++) {
         const ch = tileAt(map, col, row)
-        if (only !== undefined ? ch !== only : this.kit !== undefined && ch === WINDMILL) continue
+        if (only !== undefined ? ch !== only : meadow && ch === WINDMILL) continue
         if (this.kit !== undefined && ch === SIGN) {
-          this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state)
+          this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state, this.kit)
           continue
         }
-        const paint = this.kit !== undefined && ch === WINDMILL ? DRAW_KIT_WINDMILL : PROP_TILES.get(ch)
+        const paint = meadow && ch === WINDMILL ? DRAW_KIT_WINDMILL : PROP_TILES.get(ch)
         if (paint === undefined) continue
         paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state, this.palette)
       }
@@ -1021,7 +1104,7 @@ export class WorldPainter {
    * A kit level's sign is a painted board: the Echo lesson as a picture, with the key's own name. The
    * key goes down once a second, which is what says "press" without a word.
    */
-  private drawBoard(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState): void {
+  private drawBoard(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, kit: ArtKit): void {
     this.board ??= {
       leap: this.frame('pip-small-jump', 0, 1),
       ghost: this.ghost('jump', 0, 1, false, false),
@@ -1029,7 +1112,7 @@ export class WorldPainter {
       glyph: (ch) => this.glyph(ch, 'outline'),
     }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
-    drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed)
+    drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
   }
 
   /** ? blocks: a shimmer every couple of seconds while full, flat bronze once used, a bump when hit. */
