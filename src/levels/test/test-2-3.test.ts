@@ -9,13 +9,12 @@ import { decodeInputs } from '../replay-format.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import {
-  BOT_LURE, HATCH_LURE, IDLE, MAP, MOMENT_LURE, RIDE_KEYS, RULES, Run, Watched, approach, beat1, beat2, beat3, beat4, beat5, beat6,
-  feet, lure, mid, standingAt,
+  BOT_LURE, HATCH_LURE, HOPS, IDLE, MAP, MOMENT_LURE, RULES, Run, Watched, approach, beat1, beat2, beat3, beat4, beat5, beat6, feet,
+  hopTo, mid, standingAt,
 } from './test-2-3-player.ts'
 import { COIN_RUN, SMALL_RUN } from './test-2-3.runs.ts'
 import {
-  BOOM_ROW, BOT, CARGO, DOCK_ROW, GULL_DOCK_ROW, HATCH, LEDGE_ROW, LEVEL_META, LEVEL_ROWS, LOW_LEDGE_ROW, MOMENT,
-  QUAY_ROW, RIDE, RIDE_DECK_ROW, SHIP, SHIP_ROW,
+  BOT, CARGO, DOCK_ROW, GULL_DOCK_ROW, HATCH, HOP, LEVEL_META, LEVEL_ROWS, MOMENT, QUAY_ROW, SHIP, SHIP_ROW,
 } from './test-2-3.level.ts'
 
 // Level 2-3's plain room, played through the real fixed step. The full sweeps and the search for ways round
@@ -63,8 +62,8 @@ function attempt(n: number, beat: (run: Run) => void, past: (run: Run) => boolea
 }
 
 const overHatch = (run: Run): boolean => feet(run.sim) <= HATCH.gullRow * TILE
-const overBoom = (run: Run): boolean => feet(run.sim) <= MOMENT.gullRow * TILE
-const onNet = (run: Run): boolean => run.sim.player.climb
+/** In the rigging. */
+const caught = (run: Run): boolean => run.sim.player.climb
 /** The bot is three tiles away behind him, running after the ghost. */
 const botAway = (run: Run): boolean =>
   run.sim.enemies.enemies.some((e) => e.kind === 'chaser-bot' && e.vx < 0 && run.sim.player.x - (e.x + e.w) > 3 * TILE)
@@ -78,8 +77,8 @@ describe('test-2-3', () => {
     expect([MAP.cols, MAP.rows]).toEqual([174, 76])
     expect(simRulesFor('test-2-3')).toEqual({ momentumEcho: true, echoByRunKey: true, gullGuards: true, cargo: CARGO })
     const count = (ch: string): number => LEVEL_ROWS.join('').split(ch).length - 1
-    expect([...'SFicC?rkYn'].map((ch) => [ch, count(ch)])).toEqual([
-      ['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 5], ['?', 1], ['r', 1], ['k', 1], ['Y', 2], ['n', 1],
+    expect([...'SFiHcC?rkYn'].map((ch) => [ch, count(ch)])).toEqual([
+      ['S', 1], ['F', 1], ['i', 0], ['H', 1], ['c', 3], ['C', 5], ['?', 1], ['r', 1], ['k', 1], ['Y', 1], ['n', 1],
     ])
     expect(LEVEL_META.artKit.name).toBe('brasswater-harbour')
   })
@@ -97,15 +96,23 @@ describe('test-2-3', () => {
   it.each([
     [1, 'beat 3, the hatch'],
     [2, 'beat 4, the bot'],
-    [3, 'beat 5, the ride'],
-    [4, 'beat 6, the moment'],
+    [3, 'beat 6, the moment'],
   ])('fails when the recorded run loses the bait of its Echo %i (%s)', (nth) => {
     const keys = decodeInputs(SMALL_RUN)
     const presses = keys.flatMap((k, i) => (k.echoPressed ? [i] : []))
-    expect(presses).toHaveLength(4)
+    expect(presses).toHaveLength(3)
     const run = replay(keys.map((k, i) => (i === presses[nth - 1] ? { ...k, echoPressed: false } : k)))
     expect(run.hurtF > 0 || run.sim.deaths > 0).toBe(true)
-    expect(run.sim.goalReached && run.sim.deaths === 0 && run.hurtF === 0).toBe(false)
+  })
+
+  it('shows HOLD UP TO CLIMB when he jumps at the hint stone before the first net', () => {
+    expect(LEVEL_META.hint).toBe('HOLD UP TO CLIMB')
+    const run = standingAt(8 * TILE + 2, DOCK_ROW)
+    expect(run.sim.hintSeen).toBe(false)
+    run.wait(20, { jump: true })
+    run.wait(1, { jump: true, jumpPressed: true })
+    run.wait(20, { jump: true })
+    expect(run.sim.hintSeen).toBe(true)
   })
 })
 
@@ -125,83 +132,147 @@ describe('the windows', () => {
   it.each([-10, 0, 10])('beat 3, a running jump %i frames off', (running) => {
     clean(3, (run) => beat3(run, { ...HATCH_LURE, running }), overHatch)
   })
-  it.each([0, 10, 19])('beat 3, Up pressed %i frames after the Echo', (upAfter) => {
+  it.each([0, 5, 14])('beat 3, Up pressed %i frames after the Echo', (upAfter) => {
     clean(3, (run) => beat3(run, { ...HATCH_LURE, upAfter }), overHatch)
-  })
-  it.each([RIDE_KEYS.echoAt - 10, RIDE_KEYS.echoAt, RIDE_KEYS.echoAt + 10])('beat 5, the Echo %i frames after the jump', (echoAt) => {
-    clean(5, (run) => beat5(run, { ...RIDE_KEYS, echoAt }), onNet)
-  })
-  it.each(around(50))('beat 5, the jump off the Echo %i frames after it', (leaveAt) => {
-    clean(5, (run) => beat5(run, { ...RIDE_KEYS, leaveAt }), onNet)
-  })
-  it.each(around(MOMENT_LURE.echoAt))('beat 6, the Echo %i frames after the jump', (echoAt) => {
-    clean(6, (run) => beat6(run, { ...MOMENT_LURE, echoAt }), overBoom)
-  })
-  it.each([-10, 0, 10])('beat 6, a running jump %i frames off', (running) => {
-    clean(6, (run) => beat6(run, { ...MOMENT_LURE, running }), overBoom)
-  })
-  it.each([0, 10, 19])('beat 6, Up pressed %i frames after the Echo', (upAfter) => {
-    clean(6, (run) => beat6(run, { ...MOMENT_LURE, upAfter }), overBoom)
   })
   it.each([10, 20, 30])('beat 4, the Echo sent back %i frames after the jump', (echoAt) => {
     clean(4, (run) => beat4(run, { ...BOT_LURE, echoAt }), botAway)
   })
+  it.each(around(MOMENT_LURE.echoAt))('beat 6, the Echo %i frames after the jump', (echoAt) => {
+    clean(6, (run) => beat6(run, { ...MOMENT_LURE, echoAt }), caught)
+  })
+  it.each([-10, 0, 10])('beat 6, a running jump %i frames off', (running) => {
+    clean(6, (run) => beat6(run, { ...MOMENT_LURE, running }), caught)
+  })
+  // The leap: 43 frames wide, from 46 to 88 after the Echo.
+  it.each([46, 67, 88])('beat 6, the leap off the Echo %i frames after it', (leaveAt) => {
+    clean(6, (run) => beat6(run, { ...MOMENT_LURE, leaveAt }), caught)
+  })
+  it.each([4, 15, 30])('beat 6, a leap with jump held %i frames', (hold) => {
+    clean(6, (run) => beat6(run, { ...MOMENT_LURE, hold }), caught)
+  })
 
   it.each([
     [3, 'the hatch', () => attempt(3, (run) => beat3(run, { ...HATCH_LURE, bait: false }), overHatch)],
-    [5, 'the ride', () => attempt(5, (run) => beat5(run, { ...RIDE_KEYS, bait: false }), onNet)],
-    [6, 'the moment', () => attempt(6, (run) => beat6(run, { ...MOMENT_LURE, bait: false }), overBoom)],
+    [6, 'the moment', () => attempt(6, (run) => beat6(run, { ...MOMENT_LURE, bait: false }), caught)],
     [4, 'the bot', () => attempt(4, (run) => beat4(run, { ...BOT_LURE, bait: false }), botAway)],
   ])('beat %i, %s, fails with the same keys and no Echo', (_n, _name, tried) => {
     expect(tried().clean).toBe(false)
   })
+
+  // NOT WANTED, and not solved: a sprint jump, braked in the air, an Echo left standing and a second jump off
+  // it reach the rigging. This pins the gap so that it is not forgotten; closing it turns this test red.
+  it('beat 6 can be passed with an Echo that stands still (known gap)', () => {
+    const run = before(6)
+    const p = run.sim.player
+    run.walkTo(120 * TILE)
+    run.until(() => p.x >= 2096, { right: true, sprint: true })
+    let f = 0
+    run.until(() => run.sim.field.echoes.length > 0, () => {
+      const braking = f > 18
+      const stand = braking && Math.abs(p.vx) <= 0.001 && p.vy > -1
+      return { jump: f < 30, jumpPressed: f++ === 0, right: !braking, sprint: !braking, left: braking && p.vx > 0.05, echoPressed: stand }
+    }, 90)
+    expect(run.sim.field.echoes[0]?.vx ?? 0).toBe(0)
+    run.until(() => p.grounded, {}, 40)
+    let g = 0
+    run.until(() => p.climb, () => ({ right: true, sprint: true, up: true, jump: g < 30, jumpPressed: g++ === 0 }), 150)
+    expect(p.climb).toBe(true)
+    expect(p.x).toBeGreaterThan(MOMENT.rigging.from * TILE - 12)
+    expect([run.sim.deaths, run.hurtF]).toEqual([0, 0])
+  })
+})
+
+describe('from net to net', () => {
+  /** The room as beat 5 begins, holding the first net, then on to net `n`. */
+  function onNet(n: number): Run {
+    const run = before(5)
+    run.must('the first net', () => run.sim.player.climb, { right: true, up: true }, 300)
+    for (let k = 1; k <= n; k++) expect(hopTo(run, k, HOPS[k - 1])).toBe(true)
+    return run
+  }
+
+  // Up is never let go: a jump with right catches the next net, short press or long, high on the net or low.
+  it.each([1, 2, 3])('catches net %i with Up held all the time', (n) => {
+    const from = HOP.nets[n - 1]
+    for (const hold of [1, 4, 15, 30, 40]) {
+      for (const down of [0, 2, 4]) {
+        const run = onNet(n - 1)
+        expect(hopTo(run, n, { hold, at: from.top + down }), `hold ${hold} at ${down}`).toBe(true)
+        expect(run.sim.deaths).toBe(0)
+      }
+    }
+  })
+
+  it.each([1, 2, 3])('has the edge of net %i in the picture as he stands to leap at it', (n) => {
+    const run = onNet(n - 1)
+    run.climbTo(HOP.nets[n - 1].top)
+    run.wait(60, { up: true })
+    expect(HOP.nets[n].col * TILE + 8).toBeLessThanOrEqual(run.camera.x + run.camera.width)
+    expect(run.camera.y).toBeLessThan((HOP.nets[n].bottom + 1) * TILE)
+    expect(run.camera.y + VIEW_H).toBeGreaterThan(HOP.nets[n].top * TILE)
+  })
+
+  it.each([0, 1, 2, 3])('lets a miss at net %i fall to the ledge, which leads back to the first net', (n) => {
+    const run = onNet(n)
+    const p = run.sim.player
+    run.step({ down: true, jump: true, jumpPressed: true })
+    // Off the first net he may still come down on the deck he came from, which is as good.
+    run.must('solid ground', () => p.grounded && (feet(run.sim) === HOP.ledgeRow * TILE || n === 0), {}, 300)
+    run.walkTo(mid(HOP.nets[0].col))
+    run.climbTo(HOP.nets[0].top)
+    expect([run.sim.deaths, run.hurtF]).toEqual([0, 0])
+  })
+
+  it('reaches no net but the first from the ledge', () => {
+    for (const net of HOP.nets.slice(1)) {
+      const run = standingAt(mid(net.col), HOP.ledgeRow)
+      for (let f = 0; f < 120; f++) run.step({ up: true, jump: f < 40, jumpPressed: f === 0 })
+      expect(run.sim.player.climb, `net at ${net.col}`).toBe(false)
+    }
+  })
 })
 
 describe('the gulls', () => {
-  /** Lure as recorded, then stay put and watch the gull at `col` for `frames`. */
-  function dive(n: 3 | 6, col: number): { run: Run; through: number; onPip: number; diveF: number; lowest: number } {
+  /** Play the beat and watch its gull. */
+  function watch(n: 3 | 6, col: number): { run: Run; through: number; diveF: number; lowest: number } {
     const run = before(n)
     const gull = run.sim.enemies.enemies.find((e) => e.homeX === col * TILE)!
-    const keys = n === 3 ? HATCH_LURE : MOMENT_LURE
-    approach(run, keys)
     let through = 0
-    let onPip = 0
     let diveF = 0
     let lowest = 0
-    let entered = false
-    for (let f = 0; f < 200; f++) {
-      const p = run.sim.player
-      entered ||= p.climb
-      run.step(f <= keys.echoAt ? { right: true, jump: true, jumpPressed: f === 0, echoPressed: f === keys.echoAt } : entered ? { up: true } : { right: true, up: true })
-      if ((gull.dive ?? 0) === 0) continue
+    const step = run.step.bind(run)
+    run.step = (keys = {}): void => {
+      step(keys)
+      if ((gull.dive ?? 0) === 0) return
       diveF += 1
       lowest = Math.max(lowest, gull.y)
       if (run.sim.field.echoes.some((e) => overlaps(gull, e))) through += 1
-      if (overlaps(gull, { x: p.x, y: p.y, w: 12, h: p.h })) onPip += 1
     }
-    return { run, through, onPip, diveF, lowest }
+    if (n === 3) beat3(run)
+    else beat6(run)
+    return { run, through, diveF, lowest }
   }
 
-  it('dives through the ghost and on into the sea in the moment, past nothing solid and never through Pip', () => {
-    const { run, through, onPip, diveF, lowest } = dive(6, MOMENT.netCol)
+  it('dives through the ghost and on down into the sea in the moment, and never through Pip', () => {
+    const { run, through, diveF, lowest } = watch(6, MOMENT.gullCol)
     expect(through).toBeGreaterThan(0)
-    expect([onPip, run.hurtF]).toEqual([0, 0])
+    expect(run.hurtF).toBe(0)
     // It dives its whole time: nothing stops it.
     expect(diveF).toBeGreaterThanOrEqual(99)
-    expect(lowest).toBeGreaterThan((QUAY_ROW + 2) * TILE)
-    expect(lowest + 16).toBeLessThanOrEqual(LOW_LEDGE_ROW * TILE)
+    expect(lowest).toBeGreaterThan(QUAY_ROW * TILE)
   })
 
   it('dives to the dock at the hatch, away from Pip', () => {
-    const { run, onPip, diveF, lowest } = dive(3, HATCH.col)
-    expect(diveF).toBeGreaterThan(20)
-    expect([onPip, run.hurtF]).toEqual([0, 0])
+    const { run, diveF, lowest } = watch(3, HATCH.col)
+    expect(diveF).toBeGreaterThan(10)
+    expect(run.hurtF).toBe(0)
     expect(lowest).toBeLessThanOrEqual((GULL_DOCK_ROW - 1) * TILE)
   })
 
   it.each([
     [3, HATCH.col, GULL_DOCK_ROW],
-    [6, MOMENT.netCol, QUAY_ROW],
+    [6, MOMENT.gullCol, QUAY_ROW],
   ])('throws Pip down when he meets the one of beat %i, big and invincible from a hit as well', (n, col, floor) => {
     const run = before(n)
     const gull = run.sim.enemies.enemies.find((e) => e.homeX === col * TILE)!
@@ -210,40 +281,15 @@ describe('the gulls', () => {
     run.sim.invuln = 600
     run.sim.player.x = col * TILE + 2
     run.sim.player.y = gull.baseY + 10
-    run.sim.player.climb = true
+    run.sim.player.climb = n === 3
     let highest = run.sim.player.y
-    for (let f = 0; f < 90; f++) {
+    for (let f = 0; f < 40; f++) {
       run.step({ up: true })
       highest = Math.min(highest, run.sim.player.y)
     }
     expect(highest).toBeGreaterThan(gull.baseY)
     expect(gull.dead).toBe(false)
     expect(run.sim.player.y).toBeGreaterThan(Math.min(floor * TILE - 27, gull.baseY + 16))
-  })
-})
-
-describe('the ledge under the gap', () => {
-  it.each([14, 22, 29])('lets him send the ghost again from there, %i frames after the jump', (echoAt) => {
-    const run = standingAt(MOMENT.netFromCol * TILE - 14, LEDGE_ROW)
-    lure(run, 'right', { echoAt })
-    run.must('the net', () => run.sim.player.climb, { right: true, up: true }, 120)
-    run.climbTo(MOMENT.gullRow + 1)
-    run.must('through the boom', () => feet(run.sim) <= (BOOM_ROW - 1) * TILE, { up: true, right: true })
-    expect([run.sim.deaths, run.hurtF]).toEqual([0, 0])
-  })
-})
-
-describe('the edge of the next goal', () => {
-  it.each([
-    [1, 9 * TILE, DOCK_ROW, 11],
-    [3, HATCH_LURE.from, GULL_DOCK_ROW, HATCH.netFromCol],
-    [5, RIDE_KEYS.from, RIDE_DECK_ROW, RIDE.netCol],
-    [6, MOMENT_LURE.from, QUAY_ROW, MOMENT.netFromCol],
-  ])('is in the picture as beat %i begins', (n, x, _row, col) => {
-    const run = before(n)
-    run.walkTo(x)
-    run.wait(60)
-    expect(col * TILE + 8).toBeLessThanOrEqual(run.camera.x + run.camera.width)
   })
 })
 
@@ -269,20 +315,16 @@ describe('no soft lock', () => {
     }
     return 'stuck'
   }
-  const stands = (sim: SimState, row: number): boolean => sim.player.grounded && !sim.player.onPlatform && feet(sim) <= row * TILE
+  const off = (row: number) => (sim: SimState): boolean => feet(sim) <= row * TILE && (sim.player.climb || sim.player.grounded)
 
   it.each([
-    ['the dock behind the first stack', 30, DOCK_ROW, DOCK_ROW - 1],
-    ['the dock under the gull’s deck, past the hatch', 74, GULL_DOCK_ROW, -1],
-    ['the ledge under the gap', 133.5, LEDGE_ROW, QUAY_ROW],
-    ['the low ledge under the net', 136, LOW_LEDGE_ROW, QUAY_ROW],
-  ])('gets a random player off %s', (_name, col, row, outRow) => {
-    for (const seed of [1, 7, 99]) {
-      const run = standingAt(col * TILE, row)
-      // From the dock under the gull's deck the way is back to the hatch, on foot.
-      const out = outRow < 0 ? (sim: SimState) => sim.player.x < mid(HATCH.col) : (sim: SimState) => stands(sim, outRow)
-      expect(wander(run, seed, out), `seed ${seed}`).not.toBe('stuck')
-    }
+    ['the dock behind the first stack', 30, DOCK_ROW, off(DOCK_ROW - 3)],
+    ['the dock under the gull’s deck, past the hatch', 74, GULL_DOCK_ROW, (sim: SimState) => sim.player.x < mid(HATCH.col)],
+    ['the ledge under the first gap', 105, HOP.ledgeRow, off(HOP.ledgeRow - 4)],
+    ['the ledge under the second gap', 110, HOP.ledgeRow, off(HOP.ledgeRow - 4)],
+    ['the ledge under the third gap', 115, HOP.ledgeRow, off(HOP.ledgeRow - 4)],
+  ])('gets a random player off %s', (_name, col, row, out) => {
+    for (const seed of [1, 7, 99]) expect(wander(standingAt(col * TILE, row), seed, out), `seed ${seed}`).not.toBe('stuck')
   })
 })
 
@@ -305,24 +347,48 @@ describe('the room above him', () => {
     }
     for (const [col, row] of places) {
       expect(row, `${col},${row}`).toBeGreaterThanOrEqual(9)
-      for (let up = 1; up <= 9; up++) expect(solid(col, row - up) && tileAt(MAP, col, row - up) !== '?', `over ${col},${row}`).toBe(false)
+      // Under the deck of beat 3 there are seven: it reaches down to the gull, which has to be in the picture.
+      const under = row === GULL_DOCK_ROW || (row === HATCH.gullRow && col >= HATCH.netFromCol && col <= HATCH.col)
+      const free = under && col >= HATCH.fromCol && col <= HATCH.toCol ? 7 : 9
+      for (let up = 1; up <= (row === HATCH.gullRow && under ? 0 : free); up++) {
+        expect(solid(col, row - up) && tileAt(MAP, col, row - up) !== '?', `over ${col},${row}`).toBe(false)
+      }
     }
   })
 
-  it('shows the gull and the next goal as he stands to jump', () => {
-    for (const [n, keys, col, row] of [
-      [3, HATCH_LURE, HATCH.col, HATCH.gullRow],
-      [5, RIDE_KEYS, RIDE.gullCol, RIDE.gullRow],
-      [6, MOMENT_LURE, MOMENT.netCol, MOMENT.gullRow],
-    ] as const) {
-      const run = before(n)
-      approach(run, keys)
-      run.wait(60)
-      const { x, y, width } = run.camera
-      expect((col + 1) * TILE, `beat ${n}`).toBeLessThanOrEqual(x + width)
-      expect(row * TILE, `beat ${n}`).toBeGreaterThanOrEqual(y)
-      expect((row + 1) * TILE, `beat ${n}`).toBeLessThanOrEqual(y + VIEW_H)
+  it.each([
+    [3, HATCH_LURE, HATCH.col, HATCH.gullRow],
+    [6, MOMENT_LURE, MOMENT.gullCol, MOMENT.gullRow],
+  ])('shows the whole gull of beat %i, two rows under the top edge, as he stands to jump', (n, keys, col, row) => {
+    const run = before(n)
+    approach(run, keys)
+    run.wait(90)
+    const { x, y, width } = run.camera
+    expect(col * TILE).toBeGreaterThanOrEqual(x)
+    expect((col + 1) * TILE).toBeLessThanOrEqual(x + width)
+    expect(row * TILE - y).toBeGreaterThanOrEqual(2 * TILE)
+    expect((row + 1) * TILE).toBeLessThanOrEqual(y + VIEW_H)
+  })
+
+  it('has two columns of the rigging in the picture while he is on the Echo, before the leap', () => {
+    const run = before(6)
+    let seen = -1
+    let leapt = -1
+    let onEcho = false
+    const step = run.step.bind(run)
+    run.step = (keys = {}): void => {
+      step(keys)
+      const { camera, sim } = run
+      if (seen < 0 && camera.x + camera.width >= (MOMENT.rigging.from + 2) * TILE) {
+        seen = run.keys.length
+        onEcho = sim.field.echoes.length > 0
+      }
+      if (leapt < 0 && keys.jumpPressed === true && sim.field.echoes.length > 0) leapt = run.keys.length
     }
+    beat6(run)
+    expect(onEcho).toBe(true)
+    expect(seen).toBeGreaterThan(0)
+    expect(seen).toBeLessThan(leapt)
   })
 
   it('puts Nimbus on the ship, behind every beat', () => {
@@ -331,7 +397,7 @@ describe('the room above him', () => {
     const nimbus = sim.nimbus.nimbus!
     expect(nimbus.x).toBeGreaterThan(SHIP.fromCol * TILE)
     expect(nimbus.y).toBeLessThan(SHIP_ROW * TILE)
-    expect(BOOM_ROW).toBeGreaterThan(SHIP_ROW)
+    expect(MOMENT.rigging.to).toBeLessThan(SHIP.fromCol)
     expect(BOT.col).toBeLessThan(SHIP.fromCol)
   })
 })

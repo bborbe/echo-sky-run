@@ -472,7 +472,7 @@ function updateHintStone(sim: SimState): void {
       'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10;max-width:80vw'
     document.body.append(hintEl)
   }
-  hintEl.textContent = findLevel(currentLevel)?.hint ?? ECHO_HINT
+  hintEl.textContent = (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.hint ?? ECHO_HINT
 }
 
 /** A transient line at the bottom of the screen: the share link's fate, or a rejected challenge. */

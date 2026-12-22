@@ -55,6 +55,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly artKit?: ArtKit
   /** The music track the room asks for, as `LevelMeta.music`. */
   readonly music?: MusicTrack
+  /** The line the room's hint stone shows, as `LevelMeta.hint`. */
+  readonly hint?: string
 }
 
 export interface TestRoomModule {
