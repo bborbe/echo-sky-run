@@ -8,7 +8,8 @@
 
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
-import type { ArtKit, ChainRun, EchoSpot, GateGuide, GuardedWay, MeadowKit, PrismKit, Stamp, WaterWheel } from '../levels/art-kit.ts'
+import type { ArtKit, ChainRun, EchoSpot, GateGuide, MeadowKit, PrismKit, Stamp, WaterWheel } from '../levels/art-kit.ts'
+import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
@@ -74,6 +75,7 @@ import {
 } from '../physics/tilemap.ts'
 import { CATALOGUE, animation } from './art/catalogue.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
+import { paintGuardedWay, paintWayPicture } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
 import { FLAG_FRAMES, FLAG_W, flagColour, flagMask, harbourColours, harbourGrid, isHarbour } from './art/harbour.ts'
@@ -845,25 +847,7 @@ function drawEchoBoard(
 const BOT_ANGER = '#FF4A3D'
 const ECHO_BLUE = '#46C8F5'
 
-/** Frames of life an Echo must have left for the way to count as clear: time to climb through. */
-const WAY_LIFE_F = 45
-
-/** True while an Echo holds a Chaser-Bot at least `clear` tiles from the hatch, and will for a moment yet. */
-export function wayIsClear(way: GuardedWay, enemies: readonly Enemy[], echoes: readonly Echo[]): boolean {
-  const at = way.col * TILE
-  let guard: number | null = null
-  for (const e of enemies) {
-    if (e.kind !== 'chaser-bot') continue
-    const x = e.x + e.w / 2
-    if (guard === null || Math.abs(x - at) < Math.abs(guard - at)) guard = x
-  }
-  if (guard === null) return true
-  if (Math.abs(guard - at) < way.clear * TILE) return false
-  for (const echo of echoes) {
-    if (echo.life >= WAY_LIFE_F && Math.abs(echo.x + echo.w / 2 - guard) < 2.5 * TILE) return true
-  }
-  return false
-}
+export { wayIsClear }
 
 /** The ruse board: the pictures on it, and its size. */
 interface RuseArt {
@@ -2052,19 +2036,26 @@ export class WorldPainter {
     for (const b of kit.ruseBoards) drawRuseBoard(ctx, Math.round(b.col * TILE), b.floorRow * TILE, art)
   }
 
-  /** The chevrons of a guarded way: there only while the guard is away, and climbing. */
+  /** The guarded way: its hatch, its picture, and the marks that turn red and run while the guard is away. */
   private drawGuardedWay(ctx: CanvasRenderingContext2D, kit: MeadowKit, state: WorldState): void {
     const way = kit.guardedWay
-    if (way === undefined || !wayIsClear(way, state.enemies, state.echoes)) return
-    const step = state.juice.reducedMotion ? 0 : Math.floor(state.frames / 5) % 12
-    ctx.fillStyle = MEADOW_PAINT.poppy
-    for (const mark of way.marks) {
-      const x = Math.round(mark.col * TILE)
-      const floor = mark.floorRow * TILE
-      for (const y of [floor - 14, floor - 26]) {
-        for (let i = -8; i <= 8; i++) ctx.fillRect(x + i, y - step + Math.abs(i), 1, 5)
-      }
+    if (way === undefined) return
+    const paint = (x: number, y: number, w: number, h: number, colour: string): void => {
+      ctx.fillStyle = colour
+      ctx.fillRect(x, y, w, h)
     }
+    paintGuardedWay(paint, way, wayIsClear(way, state.enemies, state.echoes), state.juice.reducedMotion ? 0 : state.frames)
+    const x = Math.round(way.picture.col * TILE)
+    const y = Math.round(way.picture.row * TILE)
+    const spots = paintWayPicture(paint, x, y)
+    const art = { bot: this.frame('chaser-bot-walk', 0, 1), ghost: this.ghost('idle', 0, 1, false, false), pip: this.frame('pip-small-jump', 0, 1) }
+    // Faded like old paint, so the real ones in front of it stay the brightest.
+    ctx.globalAlpha = 0.7
+    for (const spot of spots) {
+      const img = art[spot.who]
+      ctx.drawImage(img, spot.x - Math.round(img.width / 2), spot.floor - img.height)
+    }
+    ctx.globalAlpha = 1
   }
 
   /**
