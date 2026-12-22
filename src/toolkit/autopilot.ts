@@ -88,10 +88,8 @@ export interface AutopilotOptions {
    */
   readonly record?: SimInput[]
   /**
-   * World 3's warp: X spots where the run presses and holds the Echo key for `WARP_HOLD_F` frames to
-   * warp back to the newest live Echo. A hold starts at the first spot Pip has reached, once an Echo
-   * is alive and a press there would place nothing (a press that places an Echo never warps); one
-   * spot is spent per hold. Absent means the Echo key is never held.
+   * World 3's warp: X spots where the run holds the Echo key to warp back, one spot per hold, once an
+   * Echo is alive and a press there would place nothing. Absent means the key is never held.
    */
   readonly holdEchoAtX?: readonly number[]
   /** The sim rules the level declares — `momentumEcho` in particular. Absent runs the shipped defaults. */
@@ -369,19 +367,14 @@ export interface AutopilotBehaviour {
   /** Whether a piston on the path makes him wait. Both default to true. */
   readonly waitForPiston?: boolean
   /**
-   * World 3's warp: true on the frames the Echo key is to be held down. The key goes down with a
-   * press on the first held frame and stays down while this stays true; the caller counts the frames
-   * (`EchoHold`) and supplies `echoHeldF`. `keyDown` is whether the key is down from the previous
-   * frame (a placing press, or a hold): a hold needs a press of its own, so it waits for a frame up.
+   * True on the frames the Echo key is to be held; the caller counts them (`EchoHold`). `keyDown` is
+   * the previous frame's key: a hold needs a press of its own, so it waits for a frame up.
    */
   readonly holdEcho?: (sim: SimState, keyDown: boolean) => boolean
 }
 
 /**
- * The hold plan behind `holdEchoAtX`: one press-and-hold per X spot. A hold starts once Pip has
- * reached the spot, an Echo is alive to return to, and the press cannot place a new one (a press
- * that places an Echo never warps, however long it is held — the sim's own rule). It lasts
- * `WARP_HOLD_F` frames, then the spot is spent.
+ * The hold plan behind `holdEchoAtX`: one press-and-hold per spot.
  */
 export interface EchoHoldPlan {
   /** `keyDown` is whether the Echo key was down on the previous frame. */

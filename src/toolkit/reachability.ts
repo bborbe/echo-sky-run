@@ -106,12 +106,8 @@ import type { ProfileRules } from './level.ts'
 const LATTICE = 160
 
 /**
- * The joint lattice of a level with a moving wall (`j`): `lcm(160, 75) = 2400`.
- *
- * A wall's track is whole tiles, and it moves `range / 150` px a frame, so its edge — and a Pip it
- * pushes — sits on multiples of `16 / 150 = 8 / 75` px. 75 does not divide 160, which made the exact
- * search throw the moment a wall touched Pip. 2400 holds 160, 75 and the dyadic 32, so every pushed
- * position and velocity is exact on it; no rounding. A level without a wall keeps the 1/160 key.
+ * A level with a moving wall keys on `lcm(160, 75)`: a wall moves `range / 150` px a frame, so a
+ * pushed Pip sits on multiples of 8/75 px, exact on 1/2400 with nothing rounded.
  */
 const WALL_LATTICE = 2400
 
@@ -270,12 +266,8 @@ function playerBox(sim: SimState): { x: number; y: number; w: number; h: number 
 }
 
 /**
- * The state a death can carry back to the respawn point: everything in the sim except the fields
- * excluded below, each with its reason. It is a list of exclusions, not a list of fields to remember:
- * a field added to the game later is compared by default, so a new lasting change makes a death count
- * as important (inconclusive) instead of being silently dropped. A moved or stomped enemy, a slime
- * that leapt onto a plate, a Chaser-Bot with one hit left, a taken Relic Coin, a latched door, an
- * emptied block or a touched secret switch all make the death count.
+ * The sim fields a death cannot carry anything back in, each with its reason. A list of exclusions:
+ * a field added to the game later is compared by default, so a death counts as important.
  */
 const SURVIVING_EXCLUDE: Readonly<Record<string, string>> = {
   // Immutable level data: identical in every state of a run.
@@ -388,18 +380,14 @@ function serializeSurviving(value: unknown, seen: Set<object>, top: boolean): st
 }
 
 /**
- * The surviving state of a sim, compared at the respawn point and after a death. Two states with the
- * same signature survive a death alike; a difference means the death carried a lasting change back
- * to the respawn point, so it cannot be pruned silently.
+ * The surviving state compared at the respawn point and after a death.
  */
 export function survivingSignature(sim: SimState): string {
   return `${serializeSurviving(sim, new Set(), true)}|${framePhases(sim)}`
 }
 
 /**
- * Where the respawn point stands relative to the path: the surviving signature there, and whether it
- * was claimed by a lift — a checkpoint claims when Pip passes its column at any height, so a death
- * after passing a flag below or above it puts him at a place this path never stood on.
+ * The respawn point on a path, its signature, and whether a flag passed at another height claimed it.
  */
 interface RespawnTrack {
   x: number
@@ -416,9 +404,7 @@ function overlapsRespawnCell(sim: SimState): boolean {
 }
 
 /**
- * Follow a respawn-point change (or a return to the respawn cell) along a path. On a step where Pip
- * died he is standing on the respawn cell because `respawnPlayer` put him there, so that step must
- * not count as having stood there: `died` keeps the lift flag as it was.
+ * Follow the respawn point along a path; the step that `died` does not count as standing on it.
  */
 function trackRespawn(sim: SimState, track: RespawnTrack, died = false): void {
   if (sim.respawn.x !== track.x || sim.respawn.y !== track.y) {
@@ -825,10 +811,8 @@ const MAX_TRANSITION_FRAMES = 320
 const FOOTHOLD_POS_PX = 4
 
 /**
- * A foothold's identity, coarser than the exact key. It exists only to stop the finder from drowning in
- * sub-pixel variants of the same perch; the state behind it is exact and every transition is stepped
- * exactly, so a path this finds is a real path. Merging can only make the finder *miss* paths, never
- * invent one.
+ * A foothold's identity, coarser than the exact key, so the finder does not drown in sub-pixel
+ * variants. Every transition is stepped exactly: merging can make it miss a path, never invent one.
  */
 function footholdKey(sim: SimState): string {
   const p = sim.player
@@ -927,11 +911,8 @@ function inputOf(
 const WALK_HOLD_STARTS = [0, 8, 16, 24, 32] as const
 
 /**
- * Frames at which a hold transition starts holding the Echo key during a jump. 0 is the launch frame
- * (on the ground, so the press places nothing and the hold warps on its 12th frame if an Echo is
- * alive); a later frame is mid-air, where the press places an Echo when the air charge allows — that
- * hold never warps — and can warp only when the press places nothing (no air charge, or `oneEcho`
- * with an Echo alive).
+ * Frames at which a hold starts during a jump: 0 is the launch (the press places nothing), a later
+ * one is mid-air, where a press that places an Echo never warps.
  */
 const JUMP_HOLD_STARTS = [0, 4, 8, 12, 20] as const
 
@@ -942,10 +923,8 @@ function holdAt(frame: number, start: number): { readonly down: boolean; readonl
 }
 
 /**
- * The `walkOut` transitions for every `RUN_FRAMES` threshold at once, in that order. `walkOut` for a
- * threshold `f` steps the same walk and returns at the first frame that is grounded at or after `f`
- * (or reaches the target, or dies). Stepping the walk once and resolving each threshold at its frame
- * produces the identical list.
+ * The walk transitions for every `RUN_FRAMES` threshold, in order, from one stepped walk: each ends
+ * at the first grounded frame at or after its threshold, or at the target.
  */
 function walkOutAll(
   start: SimState,
@@ -1029,15 +1008,8 @@ function jumpOut(
 }
 
 /**
- * Walk (or stand) for `preFrames` frames, hold the Echo key for `WARP_HOLD_F` frames — pressing it on
- * the first held frame (the sim decides what that press does: one that places an Echo never warps,
- * one that can place nothing warps on the 12th held frame) — then release and keep walking until Pip
- * is grounded again or reaches the target.
- *
- * The hold is the real key sequence the game sends: `echoPressed` on the first held frame and
- * `echoHeldF` counting 1..`WARP_HOLD_F`, then `0`. A refused warp (no Echo alive, or its spot is
- * solid) does nothing, and the transition still ends on the ground — the search never claims a warp
- * that did not fire.
+ * Walk `preFrames`, hold the Echo key `WARP_HOLD_F` frames (pressed on the first), then walk until
+ * grounded. A refused warp does nothing; the search never claims a warp that did not fire.
  */
 function holdWalkOut(
   start: SimState,
@@ -1073,10 +1045,8 @@ function holdWalkOut(
 }
 
 /**
- * Jump with the Echo key held from `holdStart` (0 = the launch frame, later = mid-air), for
- * `WARP_HOLD_F` frames, then release and continue until grounded or the target. Covers a hold that
- * starts in mid-air — its press places an Echo at the apex, which that hold cannot warp to, or when
- * it places nothing warps to an older Echo — and one that starts after a landing before `holdStart`.
+ * Jump and hold the Echo key from `holdStart` (0 = launch, later = mid-air), then release and go on
+ * until grounded.
  */
 function holdJumpOut(
   start: SimState,
@@ -1210,9 +1180,7 @@ const ATTEMPT_CAP = 8_000
 const PROP_ATTEMPT_CAP = 64_000
 
 /**
- * The same budget on a level whose rules turn the warp on: a warp room's route is longer (place an
- * Echo, leave it, come back and hold), so it explores more footholds than a static level. Measured on
- * `test-mirror-slime`: 169 expansions / 976 visited to find the route.
+ * The same budget on a warp level, whose routes are longer.
  */
 const WARP_ATTEMPT_CAP = 64_000
 
@@ -1466,14 +1434,8 @@ function pathTo(nodes: readonly { readonly parent: number; readonly input: SimIn
 }
 
 /**
- * The actions the exact search tries from one state on a warp level, with the held count each leaves.
- *
- * The game's key stream: a key-down from up is a press (`echoPressed` on the same frame,
- * `echoHeldF: 1`), a held key counts up to `WARP_HOLD_F` (saturated there), and a key-down is only
- * offered when a warp could follow — an Echo is alive to warp to, or this frame places one (a refused
- * press with nothing alive is a no-op the sim cannot tell from key-up, and offering it would only
- * multiply the search by the hold counter). Exported as the seam the warp tests use to show the exact
- * search counts a hold to the threshold, so it can warp.
+ * The actions of the exact search on a warp level, as the game sends the key: a press from up, then
+ * a held count saturating at `WARP_HOLD_F`; a key-down only when a warp could follow. Exported for tests.
  */
 export function exactWarpActions(
   sim: SimState,
@@ -1516,13 +1478,8 @@ export function exactWarpActions(
 }
 
 /**
- * The exact per-frame search. Best-first on the remaining horizontal distance, deduplicated on the
- * exact state key. It returns `found` only if it reached the target, and `capped` if a cap stopped it
- * before the space was exhausted.
- *
- * Exported as a TEST SEAM: a warp test starts it from a prepared state (an Echo already placed, Pip
- * on the plate) so the exact search's own hold counting is exercised without waiting for the
- * foothold finder's heuristics.
+ * The exact per-frame search: best-first on the horizontal distance, deduplicated on the exact state
+ * key. `capped` when a cap stopped it before the space was exhausted. Exported for tests.
  */
 export function exhaust(
   root: SimState,

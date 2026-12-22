@@ -112,3 +112,20 @@ describe('the door seal opens whatever could be open', () => {
   })
 })
 
+describe('the door seal and enemies', () => {
+  const room = (enemy: string): string[] => [
+    `..........#.....`,
+    '..........#.....',
+    '..........#.....',
+    '................',
+    '................',
+    `.s.S....${enemy}.D...F.`,
+    '################',
+  ]
+
+  it('covers the enemies that cannot open a door, and gives no proof with a Mirror-Slime or an unknown one', () => {
+    for (const enemy of 'gtbwrxkGn') expect(proveDoorSealed(parseLevel(room(enemy)), { kind: 'goal' }, {}), enemy).not.toBeNull()
+    for (const enemy of 'Mz') expect(proveDoorSealed(parseLevel(room(enemy)), { kind: 'goal' }, {}), enemy).toBeNull()
+  })
+})
+

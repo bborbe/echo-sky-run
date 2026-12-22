@@ -5,8 +5,9 @@
  * even for this Pip, the real one cannot get there either, and no detail of the engine has to be
  * right for that. This Pip moves on tile cells: any distance sideways, any fall, and `CLIMB_TILES` up
  * from the last floor (more than the best real jump). Every door cell is floor, a windmill's or a
- * piston's surroundings can be climbed freely, and every checkpoint whose column he touches at any
- * height is claimed — a death puts him there, and the flood goes on from it.
+ * piston's surroundings can be climbed freely, and every checkpoint whose column he touches is claimed
+ * — at any height, or, for an at-height flag, near the band the game claims it in. A death puts him
+ * there, and the flood goes on from it.
  *
  * "Assumes too much" only holds for things the model knows. So a proof is given only when every tile
  * and every rule of the level is on the short lists below; anything else — an enemy, a new device, the
@@ -14,7 +15,7 @@
  */
 
 import type { SimRules } from '../game/sim.ts'
-import { TILE } from '../physics/constants.ts'
+import { SUPER_H, TILE } from '../physics/constants.ts'
 import { findCheckpoints, findTile, findTiles, GOAL, isOneWay, isSolid, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
 import type { ReachTarget } from './reachability.ts'
 
@@ -26,10 +27,10 @@ const COVERED_TILES = new Set('.#=?FSCfiHXsDdc><ABmpPqQ')
 /** Rules that only change the Echo, which these proofs never use. */
 const COVERED_RULES = new Set(['oneEcho', 'momentumEcho', 'echoBudget', 'echoLifeF', 'echoByRunKey'])
 
-/** True when the flood is known to cover everything in this level. */
-export function covered(map: TileMap, rules: SimRules): boolean {
+/** True when the flood is known to cover everything in this level, with `also` the caller's own tiles. */
+export function covered(map: TileMap, rules: SimRules, also = ''): boolean {
   if (Object.entries(rules).some(([rule, value]) => Boolean(value) && !COVERED_RULES.has(rule))) return false
-  return map.tiles.every((row) => [...row].every((ch) => COVERED_TILES.has(ch)))
+  return map.tiles.every((row) => [...row].every((ch) => COVERED_TILES.has(ch) || also.includes(ch)))
 }
 
 export interface Cell {
@@ -50,12 +51,14 @@ export function cellsOf(box: { x: number; y: number; w: number; h: number }): Ce
 
 /**
  * The cells that touch the target: the goal flag three tiles tall, as it is drawn, and one row under
- * every target, because a grown Pip's head is a cell above the one his feet are counted in.
+ * every target, because a grown Pip's head is a cell above the one his feet are counted in. None for a
+ * target wholly inside solid tiles: nobody gets in there, so "sealed" would say nothing about the Echo.
  */
 export function targetCells(map: TileMap, target: ReachTarget): Cell[] {
   const goal = findTile(map, GOAL)
   if (target.kind === 'goal' && goal === null) return []
   const box = target.kind === 'goal' ? { x: goal!.x, y: goal!.y - 2 * TILE, w: TILE, h: 3 * TILE } : target
+  if (cellsOf(box).every((cell) => isSolid(tileAt(map, cell.col, cell.row)))) return []
   return cellsOf({ x: box.x, y: box.y, w: box.w, h: box.h + TILE })
 }
 
@@ -118,6 +121,10 @@ export function flood(map: TileMap, climb: number, shut: ReadonlySet<string> = n
     if (left > 0) enter(col, row - 1, left - 1)
     for (const flag of unclaimed) {
       if (flag.x / TILE !== col) continue
+      // An at-height flag claims with the feet in (ceiling, flag floor] (`claimsCheckpoint`); the band
+      // is taken wider by a grown Pip and one tile each way.
+      const slack = SUPER_H + TILE
+      if (flag.atHeight && ((row + 1) * TILE <= flag.ceiling - slack || row * TILE >= flag.y + TILE + slack)) continue
       unclaimed.delete(flag)
       start(flag)
     }

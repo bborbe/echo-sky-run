@@ -24,6 +24,23 @@ import type { ReachTarget } from './reachability.ts'
 const HORIZONTAL_GAP_LIMIT = PLAYER_W + SPRINT_MAX
 const VERTICAL_GAP_LIMIT = PLAYER_H + MAX_FALL
 
+/**
+ * What else this proof covers, because without gravity only a door matters. None of these presses or
+ * holds a switch (`switchPressed` takes the Mirror-Slime alone), opens a door, changes a solid tile or
+ * carries Pip through one; a hit only shrinks or kills him. The Mirror-Slime `M` is left out.
+ */
+const DOOR_ALSO = [
+  'g', // gear-goomba: walks and turns at walls
+  't', // steam-turtle: its shell slides or is carried, and only kills enemies
+  'b', // spike-beetle: walks, unstompable
+  'w', // gust-wing: flies its own path
+  'r', // chaser-bot: walks towards Pip or an Echo; a stomp only costs it a hit point
+  'x', // crate-crab: walks its platform and snaps
+  'k', // hook-gull: dives at moving Echoes
+  'G', // glow-bat: dives at Echoes, flies home through terrain without taking anything along
+  'n', // Nimbus, not an enemy: a mount that slows the fall and pecks enemies, with Pip's collision
+].join('')
+
 export interface DoorSealProof {
   /** The closest switch to the door that seals the target, in pixels. */
   readonly switchDistancePx: number
@@ -47,7 +64,7 @@ function gap(a: Box, b: Box): { dx: number; dy: number } {
 }
 
 export function proveDoorSealed(map: TileMap, target: ReachTarget, rules: SimRules): DoorSealProof | null {
-  if (!covered(map, rules)) return null
+  if (!covered(map, rules, DOOR_ALSO)) return null
   const { doors, switches } = createSim(map, undefined, rules).switches
   const spawn = findTile(map, SPAWN)
   const cells = targetCells(map, target)

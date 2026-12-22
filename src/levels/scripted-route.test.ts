@@ -1,7 +1,5 @@
 /**
- * The scripted route's Echo-key hold: a route waypoint can press and hold the Echo key for
- * `WARP_HOLD_F` frames, which is what world 3's warp needs. The driver counts the hold with the
- * shared `EchoHold` and writes `echoHeldF`; a level without the warp keeps the inputs it always had.
+ * The scripted route holds the Echo key for world 3's warp.
  */
 
 import { describe, expect, it } from 'vitest'

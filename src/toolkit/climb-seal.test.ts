@@ -196,3 +196,21 @@ describe('the no-Echo climb seal assumes too much rather than too little', () =>
     expect(CLIMB_TILES * TILE).toBeGreaterThan(rise + TILE / 2)
   })
 })
+
+describe('the no-Echo climb seal and the game’s own facts', () => {
+  // A wall the flood cannot pass, between Pip and the goal.
+  const WALLED = ['#####', '#S#F#', '#####']
+
+  it('gives no proof for a target wholly inside solid tiles: that says nothing about the Echo', () => {
+    expect(proveClimbSealed(parseLevel(WALLED), { kind: 'rect', x: 0, y: 32, w: 48, h: 16 }, {})).toBeNull()
+  })
+
+  it('claims an at-height flag only near the band the game claims it in', () => {
+    // The flag and the goal in a closed room on row 1, and a walkway `down` rows under the flag's floor.
+    const room = (down: number): string[] => ['#####', '#f.F#', ...Array(down).fill('#####'), '#S..#', '#####']
+    // Row 4 is the last inside the widened band, row 5 the first outside it.
+    expect(proveClimbSealed(parseLevel(room(2)), GOAL, {})).toBeNull()
+    expect(proveClimbSealed(parseLevel(room(3)), GOAL, {})).not.toBeNull()
+  })
+})
+

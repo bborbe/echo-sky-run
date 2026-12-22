@@ -1,15 +1,6 @@
 /**
- * The reachability solver on a level whose rules turn world 3's warp on.
- *
- * On such a level the Echo key is also the warp: a press that places an Echo never warps, however
- * long it is held; only a new press held for `WARP_HOLD_F` frames does (a press that can place
- * nothing counts as a new press). The solver has to try that — place an Echo, move on, press and
- * hold the key, including a hold that starts in mid-air and a warp after a plate was pressed — or it
- * calls a spot unreachable that a player reaches by warping. A found completion is still replayed
- * through the real `stepSim`, so `reachable` stays a proof.
- *
- * The maps here are small on purpose: the exact search (the only engine allowed to say `unreachable`)
- * must be able to exhaust them within the test's time, and the capped runs must say they were capped.
+ * The reachability solver on a level with world 3's warp. The maps are small on purpose: the exact
+ * search must finish within the test's time, and a found completion is replayed through `stepSim`.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -27,11 +18,8 @@ import { cloneSim, exactWarpActions, exhaust, solve, stateKey, survivingSignatur
 const GOAL = { kind: 'goal' } as const
 
 /**
- * A small warp-only room, the shape of a World 3 slime beat on 32×14 tiles: a plate in a roofed
- * niche, a Mirror-Slime on its ledge, a niche's side to place an Echo, and a gated corridor to the
- * goal. Pip places the Echo right of the niche, walks back onto the plate and presses and holds the
- * Echo key: he warps to the Echo, the slime leaps onto the plate, the gate opens and he walks
- * through.
+ * A warp-only slime room: Pip places an Echo, walks back onto the plate and warps; the slime leaps
+ * onto the plate and the gate opens.
  */
 const SMALL_WARP = [
   '#....................#########.#',
