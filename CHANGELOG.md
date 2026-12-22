@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## v0.24.0
 
+- feat: Prism Hollow, World 3's look and music, opted into per level with `artKit` and `music` in `LEVEL_META`. The art kit brings fractured basalt with a bright walkable edge, a dark painted cavern (cathedral-sized geodes, an underground waterfall with moving water, a suspended crystal bridge over still water) and glowing decoration (glowcaps, crystal clusters, hanging chains and lamps). The music, `world-3`, is a hummable tune on slow glass bells over a warm pulse, 16 bars at 75 bpm (51.2 s) without a seam. The room `?level=test-prism-hollow` shows both on three screens, with World 3's enemies. Every other level looks and sounds as before.
+
 - feat: level 1-2 is now The Millrace: one turn through a mill village around a big sluice, ending in a race under it while an Echo holds its switch. Its best time, section bests and medal start fresh. In a kit level an Echo door is now drawn as a sluice gate that runs up behind its lintel, with neighbouring doors joined into one leaf that creeps down in its Echo's last second, and its switch as a gear on a chain that lights up while it is held. A big sluice stands raised over the street and lights the way through; its three doors open and shut as one, so it never shuts Pip in. The kit also gains running water (flumes, falls, wheels), a mill a level can place as its landmark, cottages, house interiors, chalk undercrofts, cogs and small village props. Levels without the kit are unchanged.
 
 - feat: a checkpoint of the kind that is not claimed from below (`f`) is not claimed from the storey over its roof either. 1-2 uses it for its last two flags, whose columns the way crosses on other storeys.
