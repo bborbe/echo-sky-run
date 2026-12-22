@@ -20,7 +20,7 @@ export const GUST_WING = 'w'
 /** A Chaser-Bot spawns in this cell, standing on the cell's floor. */
 export const CHASER_BOT = 'r'
 /** A Crate-Crab spawns in this cell, standing on the cell's floor. */
-export const CRATE_CRAB = 'c'
+export const CRATE_CRAB = 'a'
 /** A Hook-Gull hovers from this cell's floor anchor, flying its own lock-and-dive path. */
 export const HOOK_GULL = 'k'
 /** A ? block: solid until hit from below, then it releases its contents. */
@@ -104,6 +104,11 @@ export const SAW_BLADE = 'z'
  * two tiles above the cell it is written in. `src/game/timed-door.ts` owns its cycle.
  */
 export const TIMED_DOOR = 'T'
+/**
+ * A Relic Coin: one of the three collectible coins a level places (game description § 5). One tile
+ * square, collected once on contact and kept across a death. `c` is unused by every other tile.
+ */
+export const RELIC_COIN = 'c'
 /**
  * Timed door phase tiles, the same convention as the pistons: the plain `T` starts at phase 0 and
  * each further tile starts a quarter of the door's cycle (`60` f) later, so a row can be staggered
@@ -308,5 +313,10 @@ export function findTimedDoorSpawns(map: TileMap): { x: number; y: number; phase
     }
   }
   return spawns
+}
+
+/** Where the level's Relic Coins sit. One tile square, so the cell's top-left is the coin. */
+export function findRelicCoinSpawns(map: TileMap): { x: number; y: number }[] {
+  return findTiles(map, RELIC_COIN)
 }
 

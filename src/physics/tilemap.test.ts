@@ -1,3 +1,4 @@
+import * as tiles from './tilemap.ts'
 import { describe, expect, it } from 'vitest'
 import {
   CHASER_BOT_H,
@@ -141,5 +142,17 @@ describe('findEnemySpawns', () => {  // One of each of the five kinds on one row
 
   it('returns nothing for a row without an enemy', () => {
     expect(findEnemySpawns(parseLevel(['..........']))).toEqual([])
+  })
+})
+
+describe('the tile characters', () => {
+  it('are each used by one tile only', () => {
+    // Two branches can each add a tile under the same free character and merge without a conflict.
+    const byCharacter = new Map<string, string[]>()
+    for (const [name, value] of Object.entries(tiles)) {
+      if (typeof value === 'string' && value.length === 1) byCharacter.set(value, [...(byCharacter.get(value) ?? []), name])
+    }
+    expect(byCharacter.size).toBeGreaterThan(20)
+    expect([...byCharacter.values()].filter((names) => names.length > 1)).toEqual([])
   })
 })

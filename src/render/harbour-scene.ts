@@ -156,7 +156,7 @@ function paintLighthouse(c: Ctx): void {
   lighthouse(c, 281, 153, 0.92)
   lighthouse(c, 760, 150, 0.7)
   // Cranes of the far docks: silhouettes, one flat tone.
-  for (const [x, s, dir] of [[404, 0.5, 1], [446, 0.42, -1], [520, 0.5, -1], [560, 0.4, 1], [900, 0.5, 1]] as const) {
+  for (const [x, s, dir] of [[404, 0.5, 1], [446, 0.42, -1], [520, 0.5, -1], [560, 0.4, 1]] as const) {
     crane(c, x, 148, s, dir, P.navyPale, P.navyPale)
   }
   rect(c, P.coastNear, 384, 145, 210, 5)

@@ -10,7 +10,7 @@ import { LEVEL_META as GULL_META, LEVEL_ROWS as GULL_ROWS } from './test-hook-gu
 // the same planting rules as the harbour showcase's.
 
 const ROOMS = [
-  { id: 'test-crate-crab', meta: CRAB_META, rows: CRAB_ROWS, enemy: 'c', momentum: false },
+  { id: 'test-crate-crab', meta: CRAB_META, rows: CRAB_ROWS, enemy: 'a', momentum: false },
   { id: 'test-hook-gull', meta: GULL_META, rows: GULL_ROWS, enemy: 'k', momentum: true },
 ] as const
 

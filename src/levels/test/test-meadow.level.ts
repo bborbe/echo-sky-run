@@ -9,7 +9,7 @@
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, '?' block, 'g' Gear-Goomba.
 // Ground stands at row 11, terraces at 9, as the World 1 screen-composition rules ask.
-import type { ArtKit } from '../art-kit.ts'
+import type { MeadowKit } from '../art-kit.ts'
 
 /** The rows the test-room loader reads. */
 export const LEVEL_ROWS: readonly string[] = [
@@ -29,7 +29,7 @@ export const LEVEL_ROWS: readonly string[] = [
   '####################################...###########',
 ]
 
-const ART_KIT: ArtKit = {
+const ART_KIT: MeadowKit = {
   name: 'windmill-meadows',
   stone: [
     // The broken staircase: its foot on the terrace, its landing in the air.
