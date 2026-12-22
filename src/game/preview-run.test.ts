@@ -10,9 +10,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createPreviewRunner } from './preview-run.ts'
 import { findLevel } from '../levels/catalogue.ts'
-import { autopilotPlanFor } from '../levels/autopilot-routes.ts'
+import { autopilotPlanFor, levelRouteFor } from '../levels/autopilot-routes.ts'
 import { autopilotDecision } from '../toolkit/autopilot.ts'
-import { createLevel11RouteDriver } from '../levels/level1-1.route.ts'
 
 // The runner is expected to drive its sim through the shared decision, so a test can replace what
 // that returns and see the preview follow. The real implementation stays the default everywhere else.
@@ -28,7 +27,7 @@ function level(id: string) {
 }
 
 const makeRunner = () =>
-  createPreviewRunner(autopilotPlanFor, (id) => (id === '1-1' ? createLevel11RouteDriver() : undefined))
+  createPreviewRunner(autopilotPlanFor, (id) => levelRouteFor(id)?.driver())
 
 describe('the live preview runner', () => {
   it('runs the focused level, and a focus move cancels the run before it', () => {
@@ -90,11 +89,11 @@ describe('the live preview runner', () => {
 
   it('steps the level through the shared autopilot decision', () => {
     const runner = makeRunner()
-    runner.focus(level('1-2'))
+    runner.focus(level('1-3'))
     // A fresh preview has not advanced at all — it is a run, not the cached still.
     expect(runner.current()!.sim.frames).toBe(0)
 
-    // Jump for a few steps. The real decision never presses jump on a fresh 1-1 spawn standing on
+    // Jump for a few steps. The real decision never presses jump on a fresh spawn standing on
     // flat ground, so a preview that followed a baked input — or that never stepped — stays grounded.
     const spawnY = runner.current()!.sim.player.y
     for (let i = 0; i < 5; i++) {
@@ -112,6 +111,14 @@ describe('the live preview runner', () => {
 
     expect(runner.current()!.sim.frames).toBe(5)
     expect(runner.current()!.sim.player.y).toBeLessThan(spawnY)
+  })
+
+  it('plays 1-2 on its own scripted route, to the flag', () => {
+    const runner = makeRunner()
+    runner.focus(level('1-2'))
+    for (let i = 0; i < 5000 && !runner.finished(); i++) runner.step()
+    expect(runner.finished()).toBe(true)
+    expect(runner.current()!.sim.deaths).toBe(0)
   })
 
   it('restarts nothing on its own once the run reaches the goal', () => {

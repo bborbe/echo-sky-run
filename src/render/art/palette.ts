@@ -112,51 +112,10 @@ export interface LevelTheme {
 }
 
 /**
- * Per-level themes. 1-1 is absent on purpose: it resolves to the base palette, so its rendered look
- * is unchanged. Each themed level keeps the Echo's cyan and the UI colours.
+ * Per-level themes. A level drawn with an art kit (1-1, 1-2) is absent: it takes the kit's colours. Each
+ * themed level keeps the Echo's cyan and the UI colours.
  */
 export const THEMES: Readonly<Record<string, LevelTheme>> = {
-  '1-2': {
-    ink: {
-      // jade ground over plum earth, oxidized bronze machinery
-      grassLip: '#1F4634',
-      grass: '#3F8A5E',
-      grassLit: '#7FC090',
-      earth: '#4A2F44',
-      earthDark: '#35203A',
-      earthLight: '#5E3F52',
-      earthPale: '#8A6B80',
-      pebble: '#6E4E63',
-      brass: '#9A7B45',
-      brassDark: '#5E4622',
-      brassLight: '#D8B878',
-      copper: '#8A5A3A',
-      copperDark: '#5A3522',
-      copperLight: '#B08060',
-      steel: '#3A4A48',
-      steelLight: '#60706C',
-      steelMid: '#6E7E78',
-      steelPale: '#A8B4AC',
-      steelDeep: '#2A3834',
-      leaf: '#5E9A6A',
-      leafDark: '#2F5A3F',
-      cloudShade: '#A8B8A8',
-    },
-    sky: {
-      top: '#8FB8A8',
-      mid: '#CFE0D4',
-      horizon: '#F2E4C8',
-      sunGlow: '#FFF0CC',
-      farIsland: '#C8DCC8',
-      farIslandShade: '#B0CCB4',
-      hill: '#C0DCC0',
-      hillShade: '#A8C8AC',
-      ruin: '#DCCBA0',
-      bush: '#B4D0A8',
-      bushShade: '#9CB88F',
-      haze: '#EDEFE4',
-    },
-  },
   '1-3': {
     ink: {
       // cobalt ground over slate earth, ivory highlights

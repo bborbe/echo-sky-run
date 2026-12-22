@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
-import { ECHO_LIFE_F } from '../../echo/echo.ts'
-import { SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
-import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
-import { isDecorIndex, meadowGrid } from '../../render/art/meadow.ts'
-import { VIEW_H, CAMERA_REST_LINE_Y } from '../../render/camera.ts'
-import { GATE_CREEP_PX, gateHangs, sluiceGates, type SluiceGate } from '../../render/world.ts'
-import { decodeInputs } from '../replay-format.ts'
-import { CELLAR_ROW, GATE, GRANARY_ROW, LEVEL_META, LEVEL_ROWS, LOFT_ROW, PEN, RACE_ROW, STREET_ROW, SWITCH } from './test-1-2-b.level.ts'
+import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { ECHO_LIFE_F } from '../echo/echo.ts'
+import { PLAYER_W, SMALL_H, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
+import { CHECKPOINT_AT_HEIGHT, isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
+import { isDecorIndex, meadowGrid } from '../render/art/meadow.ts'
+import { VIEW_H, CAMERA_REST_LINE_Y } from '../render/camera.ts'
+import { GATE_CREEP_PX, gateHangs, sluiceGates, type SluiceGate } from '../render/world.ts'
+import { proveDoorSealed } from '../toolkit/door-seal.ts'
+import { decodeInputs } from './replay-format.ts'
+import { CELLAR_ROW, GATE, GRANARY_ROW, LEVEL_META, LEVEL_ROWS, LOFT_ROW, PEN, RACE_ROW, STREET_ROW, SWITCH } from './level1-2.level.ts'
+import { LEVEL_1_2_ROUTE, level12RouteInputs } from './level1-2.route.ts'
+import { LEVEL_1_2_CASUAL_FRAMES } from './level1-2.times.ts'
+import { createRouteDriver } from './scripted-route.ts'
 
 /** One full run as per-frame input: three gates, the shell kicked through the pen, the climb, the race. */
 const RUN =
@@ -45,12 +49,16 @@ function play(inputs: readonly SimInput[], each: (sim: SimState) => void = () =>
 
 const col = (sim: SimState): number => (sim.player.x + 6) / TILE
 const feet = (sim: SimState): number => (sim.player.y + sim.player.h) / TILE
+const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+const gateOpen = (sim: SimState, name: keyof typeof GATE): boolean =>
+  sim.switches.doors.some((d) => d.open && d.x === GATE[name].fromCol * TILE)
 const raceOpen = (sim: SimState): boolean =>
   sim.switches.doors.some((d) => d.open && d.x === GATE.race.fromCol * TILE)
 
 describe('The Millrace', () => {
   it('is cleared from the start without a death, a hit, a sprint or Nimbus', () => {
     const inputs = decodeInputs(RUN)
+    expect(inputs).toHaveLength(LEVEL_1_2_CASUAL_FRAMES)
     expect(inputs.some((input) => input.sprint)).toBe(false)
     let rode = false
     let shrank = false
@@ -90,6 +98,241 @@ describe('The Millrace', () => {
 
   it('needs the Echo: the same run without it never reaches the goal', () => {
     expect(play(decodeInputs(RUN).map((input) => ({ ...input, echoPressed: false }))).goalReached).toBe(false)
+  })
+
+  describe('needs the Echo from everyone, sprint and Nimbus and all', () => {
+    it('hangs every gear too far from its gate for Pip to hold it up for himself', () => {
+      // A gate is up while its gear is touched, and a gate he stands in stays up. So without an Echo he would
+      // have to touch the gear and the gate at once, or within one frame of each other.
+      for (const name of ['granary', 'cellar', 'race'] as const) {
+        const gear = SWITCH[name].col * TILE
+        const gap = gear >= GATE[name].fromCol * TILE
+          ? gear - (GATE[name].toCol + 1) * TILE
+          : GATE[name].fromCol * TILE - (gear + TILE)
+        expect(gap, name).toBeGreaterThan(PLAYER_W + SPRINT_MAX)
+      }
+    })
+
+    it('shuts the flag in behind the big sluice, and the way there behind the cellar gate', () => {
+      // The solver's own proof, from the geometry: no search, no cap, so it holds for every way of moving.
+      expect(proveDoorSealed(MAP, { kind: 'goal' })?.reason).toContain('no Echo-free input reaches it')
+      const longCellar = { kind: 'rect', x: 26 * TILE, y: 20 * TILE, w: TILE, h: TILE } as const
+      expect(proveDoorSealed(MAP, longCellar)?.reason).toContain('no Echo-free input reaches it')
+      // It says nothing about the first gate, which a sprint gets round through the attic (the spec lists it).
+      const shaft = { kind: 'rect', x: 3 * TILE, y: 26 * TILE, w: TILE, h: TILE } as const
+      expect(proveDoorSealed(MAP, shaft)).toBeNull()
+    })
+  })
+
+  describe('claims each flag in its own room only', () => {
+    const FLAG = { shaft: { x: 6 * TILE, y: 15 * TILE }, cellar: { x: 29 * TILE, y: 26 * TILE }, loft: { x: 49 * TILE, y: 13 * TILE } }
+    const over = (sim: SimState, flag: { x: number }): boolean => sim.player.x + PLAYER_W > flag.x && sim.player.x < flag.x + TILE
+
+    it('marks the two flags whose columns the way crosses on another storey', () => {
+      expect(tileAt(MAP, 29, 26)).toBe(CHECKPOINT_AT_HEIGHT)
+      expect(tileAt(MAP, 49, 13)).toBe(CHECKPOINT_AT_HEIGHT)
+    })
+
+    it('leaves the loft flag alone while he passes under it in the cellar, and claims it in the loft', () => {
+      for (const [name, inputs] of [['route', level12RouteInputs()], ['run', decodeInputs(RUN)], ['late', decodeInputs(LATE)]] as const) {
+        let under = 0
+        let claimedAt: number | null = null
+        play(inputs, (s) => {
+          if (claimedAt !== null) return
+          if (s.respawn.x === FLAG.loft.x) claimedAt = feet(s)
+          else if (over(s, FLAG.loft)) {
+            under++
+            expect(s.respawn, `${name}: under the loft`).toEqual(FLAG.cellar)
+          }
+        })
+        expect(under, `${name}: he passed below it`).toBeGreaterThan(5)
+        expect(claimedAt, name).not.toBeNull()
+        expect(claimedAt!, name).toBeLessThanOrEqual(LOFT_ROW)
+      }
+    })
+
+    it('does not give the cellar flag to a player who goes back to the street and walks over it', () => {
+      // Through the first gate, where he claims the shaft's flag, and back under it while the Echo still holds it.
+      const back = createRouteDriver([
+        ...LEVEL_1_2_ROUTE.slice(0, 4),
+        { dir: 'left', x: 108, stop: true, end: 'stop' },
+        { dir: 'right', x: 190, jump: true, end: 'grounded' },
+        // Up over the Echo to the ledge, and over the kerb.
+        { dir: 'right', x: 212, jump: true, end: 'grounded' },
+        { dir: 'right', x: 403, jump: true, end: 'grounded' },
+        { dir: 'right', x: 30 * TILE, end: 'goal' },
+      ])
+      const sim = createSim(MAP)
+      sim.enemies.enemies.length = 0
+      let crossed = 0
+      for (let f = 0; f < 900; f++) {
+        stepSim(sim, back.input(sim))
+        if (sim.respawn.x === FLAG.shaft.x && over(sim, FLAG.cellar)) crossed++
+      }
+      expect(feet(sim)).toBeLessThanOrEqual(STREET_ROW)
+      expect(crossed).toBeGreaterThan(5)
+      expect(sim.respawn).toEqual(FLAG.shaft)
+    })
+
+    it('claims the cellar flag from every jump past it into the pen, however high', () => {
+      let jumps = 0
+      for (const sprint of [false, true]) {
+        for (const h of [SMALL_H, SUPER_H]) {
+          for (let x = 26 * TILE; x < 29 * TILE; x += 2) {
+            for (const vx of sprint ? [2.25, 3] : [0, 1.25, 2.25]) {
+              const sim = createSim(MAP)
+              sim.enemies.enemies.length = 0
+              // The shaft's flag is claimed by now.
+              sim.nextCheckpointIndex = 1
+              sim.nextCheckpoint = sim.checkpoints[1]!
+              const p = sim.player
+              sim.power = h === SUPER_H ? 'super' : 'small'
+              p.h = h
+              p.x = x
+              p.y = (x + PLAYER_W > 27 * TILE ? 27 : CELLAR_ROW) * TILE - h
+              p.vx = vx
+              p.meter = sprint ? 112 : 0
+              p.grounded = true
+              for (let f = 0; f < 200 && !(f > 5 && p.grounded); f++) stepSim(sim, { ...IDLE, right: true, jump: true, jumpPressed: f === 0, sprint })
+              if (p.x < FLAG.cellar.x + TILE) continue
+              jumps++
+              expect(sim.respawn, `from ${x} at ${vx}, height ${h}, sprint ${sprint}`).toEqual(FLAG.cellar)
+            }
+          }
+        }
+      }
+      expect(jumps).toBeGreaterThan(100)
+    })
+
+    it('puts the first flag where every way to it has the first gate behind it', () => {
+      // Its column is open air in the shaft only, and the shaft is entered through the gate or from the attic.
+      for (let row = 0; row < MAP.rows; row++) {
+        if (!isSolid(tileAt(MAP, 6, row))) expect(row >= 5 && row < CELLAR_ROW, `row ${row}`).toBe(true)
+      }
+      // Whoever comes down from the attic claims it on the way too.
+      const sim = createSim(MAP)
+      sim.player.x = 9 * TILE
+      sim.player.y = 8 * TILE - sim.player.h
+      for (let f = 0; f < 300; f++) stepSim(sim, { ...IDLE, left: true })
+      expect(sim.respawn).toEqual(FLAG.shaft)
+    })
+  })
+
+  describe('costs a careful child little', () => {
+    it('costs only time when the first gate goes wrong, however it goes wrong', () => {
+      const underGear = LEVEL_1_2_ROUTE.slice(0, 3)
+      const tries: Record<string, (f: number) => Partial<SimInput>> = {
+        'no Echo at all': (f) => ({ jump: f < 40, jumpPressed: f === 0 }),
+        'an Echo left too low': (f) => ({ jump: f < 40, jumpPressed: f === 0, echoPressed: f === 5 }),
+        'an Echo in the gear, and a dawdle until it is gone': (f) => ({ jump: f < 25, jumpPressed: f === 0, echoPressed: f === 25 }),
+      }
+      for (const [name, attempt] of Object.entries(tries)) {
+        const sim = createSim(MAP)
+        const there = createRouteDriver(underGear)
+        for (let f = 0; f < 300; f++) stepSim(sim, there.input(sim))
+        let held = false
+        for (let f = 0; f < 300; f++) {
+          stepSim(sim, { ...IDLE, ...attempt(f) })
+          held ||= gateOpen(sim, 'granary') && sim.field.echoes.length > 0
+        }
+        expect(held, name).toBe(name.includes('in the gear'))
+        expect(gateOpen(sim, 'granary'), `${name}: shut again`).toBe(false)
+        // He runs at the shut gate, and is stopped, not hurt.
+        for (let f = 0; f < 120; f++) stepSim(sim, { ...IDLE, left: true })
+        expect(sim.player.x, name).toBe((GATE.granary.toCol + 1) * TILE)
+        expect({ deaths: sim.deaths, power: sim.power }, name).toEqual({ deaths: 0, power: 'small' })
+
+        // The gear is a few steps back, and the rest of the level is as it was.
+        const again = createRouteDriver(LEVEL_1_2_ROUTE.slice(2))
+        for (let f = 0; f < 3000 && !sim.goalReached && sim.deaths === 0; f++) stepSim(sim, again.input(sim))
+        expect({ won: sim.goalReached, deaths: sim.deaths }, name).toEqual({ won: true, deaths: 0 })
+      }
+    })
+
+    it('leaves a way on behind the first two gates after their Echo is gone', () => {
+      // The driver waits past each gate until the Echo is spent and the gate has shut behind him.
+      const sim = createSim(MAP)
+      sim.enemies.enemies.length = 0
+      const driver = createRouteDriver(LEVEL_1_2_ROUTE)
+      const waits = { granary: 0, cellar: 0 }
+      for (let f = 0; f < 4000 && !sim.goalReached; f++) {
+        const p = sim.player
+        const past = p.grounded && feet(sim) === 19 ? 'granary' : p.grounded && col(sim) > 26 && feet(sim) === CELLAR_ROW && p.x < 28 * TILE ? 'cellar' : null
+        if (past !== null && sim.field.echoes.length > 0) {
+          waits[past]++
+          stepSim(sim, IDLE)
+          continue
+        }
+        if (past !== null) expect(gateOpen(sim, past)).toBe(false)
+        stepSim(sim, driver.input(sim))
+      }
+      expect(waits.granary).toBeGreaterThan(30)
+      expect(waits.cellar).toBeGreaterThan(30)
+      expect(sim.goalReached).toBe(true)
+    })
+
+    /** Walk into the walkers from a respawn point without a jump until a life is gone. */
+    function die(from: 'spawn' | 'cellar'): { frames: number; farthest: number; back: { col: number; floor: number }; hits: number } {
+      const sim = createSim(MAP)
+      const dir = from === 'spawn' ? -1 : 1
+      if (from === 'cellar') {
+        for (const cp of sim.checkpoints.slice(0, 2)) {
+          sim.player.x = cp.x
+          sim.player.y = cp.y + TILE - sim.player.h
+          stepSim(sim, IDLE)
+        }
+      }
+      const start = sim.player.x
+      let farthest = 0
+      let frames = 0
+      let hits = 1
+      let power = sim.power
+      for (; frames < 1200 && sim.deaths === 0; frames++) {
+        farthest = Math.max(farthest, Math.abs(sim.player.x - start) / TILE)
+        // Over the kerb, and then on and on into them.
+        const kerb = from === 'spawn' && sim.player.grounded && col(sim) > 32 && col(sim) < 32.6
+        stepSim(sim, { ...IDLE, left: dir < 0, right: dir > 0, jump: kerb, jumpPressed: kerb })
+        if (power === 'super' && sim.power === 'small' && sim.deaths === 0) hits++
+        power = sim.power
+      }
+      expect(sim.deaths, from).toBe(1)
+      return { frames, farthest, back: { col: sim.player.x / TILE, floor: Math.ceil(feet(sim)) }, hits }
+    }
+
+    it('has two spots that can cost a life, each a short walk from the point he comes back to', () => {
+      // No pit, no piston, no sail: the only deadly tiles are the walkers of the street and of the pen.
+      const deadly = [...'gtbwrpm'].flatMap((ch) =>
+        LEVEL_ROWS.flatMap((row, r) => [...row].flatMap((c, i) => (c === ch ? [`${ch}@${i},${r}`] : []))),
+      )
+      expect(deadly).toEqual(['g@28,12', 'g@31,27', 'g@32,27', 't@41,27'])
+
+      const street = die('spawn')
+      expect(street.back).toEqual({ col: 36, floor: STREET_ROW })
+      expect(street.farthest).toBeLessThan(10)
+      expect(street.frames).toBeLessThan(5 * 60)
+
+      const pen = die('cellar')
+      expect(pen.back).toEqual({ col: 29, floor: 27 })
+      expect(pen.hits, 'the flag makes him Super, so the first hit costs no life').toBe(2)
+      expect(pen.farthest).toBeLessThanOrEqual(PEN.toCol + 1 - 29)
+    })
+  })
+
+  it('is one turn round the sluice: no floor is walked again once he has left it', () => {
+    const last = new Map<string, number>()
+    let f = 0
+    let walked = 0
+    play(level12RouteInputs(), (s) => {
+      f++
+      if (!s.player.grounded || s.player.onPlatform) return
+      const cell = `${Math.floor(col(s))},${feet(s)}`
+      const before = last.get(cell)
+      if (before === undefined) walked++
+      // Steps back under a gear, to line up, are not a way walked twice.
+      else expect(f - before, `${cell} again after ${f - before} frames`).toBeLessThan(5 * 60)
+      last.set(cell, f)
+    })
+    expect(walked).toBeGreaterThan(60)
   })
 
   it('ties every gate to its own switch', () => {

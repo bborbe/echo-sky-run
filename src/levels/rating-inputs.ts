@@ -23,8 +23,9 @@ import { LEVEL_1_1_CASUAL_FRAMES, LEVEL_1_1_MEDAL_TIMES } from './level1-1.times
 import { LEVEL_1_1_REPLAY } from './level1-1.replay.ts'
 import { LEVEL_1_1_SPEC } from './level1-1.spec.ts'
 
-import { LEVEL_META as META_1_2, LEVEL_1_2_GROUND, LEVEL_1_2_SEGMENTS } from './level1-2.level.ts'
-import { LEVEL_1_2_PROFILE, runLevel12FastRoute } from './level1-2.route.ts'
+import { LEVEL_META as META_1_2 } from './level1-2.level.ts'
+import { createLevel12RouteDriver, LEVEL_1_2_PROFILE, runLevel12Route } from './level1-2.route.ts'
+import { LEVEL_1_2_CASUAL_FRAMES, LEVEL_1_2_MEDAL_TIMES } from './level1-2.times.ts'
 import { LEVEL_1_2_REPLAY } from './level1-2.replay.ts'
 import { LEVEL_1_2_SPEC } from './level1-2.spec.ts'
 
@@ -71,8 +72,8 @@ export interface RatingInputs {
   readonly role: LevelRole
   readonly profile: LevelToolkitProfile
   /**
-   * The level's own scripted clear, when the general rightward autopilot cannot play it (1-1 turns
-   * round). Everything the rater measures on "the automatic clear" then runs on it: `run` is the clear,
+   * The level's own scripted clear, when the general rightward autopilot cannot play it (1-1 and
+   * 1-2 turn round). Everything the rater measures on "the automatic clear" then runs on it: `run` is the clear,
    * `driver` plays it step by step for the checkpoint, jitter and safe-spot checks.
    */
   readonly route?: { readonly run: () => AutopilotRun; readonly driver: () => ScriptedDriver }
@@ -131,6 +132,7 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
     name: META_1_2.name,
     role: META_1_2.role,
     profile: LEVEL_1_2_PROFILE,
+    route: { run: runLevel12Route, driver: createLevel12RouteDriver },
     spec: LEVEL_1_2_SPEC,
     replay: {
       rows: enemyFreeRows(LEVEL_1_2_PROFILE.rows),
@@ -143,8 +145,9 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       score: LEVEL_1_2_REPLAY.finish.score,
       deaths: LEVEL_1_2_REPLAY.finish.deaths,
     },
-    fastRoute: runLevel12FastRoute,
-    ideas: { segments: LEVEL_1_2_SEGMENTS, ground: LEVEL_1_2_GROUND, firstThirdEndCol: 100, openerLabel: 'echo-door' },
+    fastRoute: runLevel12Route,
+    designerFrames: LEVEL_1_2_CASUAL_FRAMES,
+    goldFrames: LEVEL_1_2_MEDAL_TIMES.gold,
   },
   {
     id: '1-3',

@@ -21,7 +21,6 @@
  * stop, the carry, a short run to the goal) on one wide corridor, loaded for the goal's play gate 1.
  * It is the one room that declares `echoMomentum`, which `simRulesFor` reads into the sim.
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
- * `test-1-2-b` is a candidate for the rebuilt level 1-2: the mill village, once round its sluice and through.
  */
 import type { ArtKit } from './art-kit.ts'
 

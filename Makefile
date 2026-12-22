@@ -92,7 +92,7 @@ imperfect-sweep: node_modules
 # `npx playwright install chromium`. Usage: make imperfect-video SEED=2 [LEVEL=test-old-1-1]
 imperfect-video: node_modules
 	@test -n "$(SEED)" || { echo "usage: make imperfect-video SEED=<n>  (e.g. SEED=2)"; exit 2; }
-	@test "$(LEVEL)" != "1-1" || { echo "no imperfect player for 1-1: it only runs right, and this level turns round"; exit 2; }
+	@case "$(LEVEL)" in 1-1|1-2) echo "no imperfect player for $(LEVEL): it only runs right, and this level turns round"; exit 2;; esac
 	npm run build
 	@npx vite preview --port 4191 --strictPort > /tmp/echo-imperfect-preview.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:4191/echo-sky-run/ && break; sleep 1; done; AGENT_URL="http://localhost:4191/echo-sky-run/?imperfect=$(SEED)&level=$(if $(LEVEL),$(LEVEL),test-old-1-1)&vol=0&debug=0" AGENT_VIDEO=artifacts/imperfect-$(if $(LEVEL),$(LEVEL),test-old-1-1)-$(SEED).webm npm run agent-video
 
