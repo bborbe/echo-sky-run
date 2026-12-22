@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.35.1
 
 - fix: a boss level ends only when the boss is beaten (1-B and 2-B): touching the goal does nothing until the last hit.
 
