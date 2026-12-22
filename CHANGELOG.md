@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- chore: the browser job in CI installs Chromium without system packages. The runner already has every library it needs; the extra fonts came from a mirror that took seven minutes twice, which ran the job into its 15-minute limit.
+
 ## v0.23.3
 
 - feat: the Brasswater Harbour art kit, a second look opted into per level with `artKit` in `LEVEL_META`. It brings riveted timber docks on piles over open water, painted cargo crates, slung one-way pallets, a painted horizon (a giant moored airship, a striped lighthouse, harbour cranes, sun on the water) and dockside decoration (rope coils, bollards, cargo flags, lanterns). The room `?level=test-harbour` shows it on three screens. The meadow kit draws exactly as before.
