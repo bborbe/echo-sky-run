@@ -2,9 +2,11 @@ import type { SimInput, SimRules } from '../game/sim.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import {
   CHASER_BOT,
+  CRATE_CRAB,
   GEAR_GOOMBA,
   GLOW_BAT,
   GUST_WING,
+  HOOK_GULL,
   MIRROR_SLIME,
   parseLevel,
   QUESTION,
@@ -70,12 +72,12 @@ export interface RecordedRun {
 export function recordRun(
   map: TileMap,
   inputs: readonly SimInput[],
-  sectionBounds: readonly number[] = [],
-  rules?: SimRules,
+  sectionBounds: readonly number[],
+  rules: SimRules,
 ): RecordedRun {
   const lock = replayLocked(map, inputs, sectionBounds, rules)
   return {
-    inputs: encodeInputs(inputs, rules?.warp === true),
+    inputs: encodeInputs(inputs, rules.warp === true),
     frames: lock.frames,
     finish: lock.finish,
     ...(sectionBounds.length > 0 ? { sections: lock.sections } : {}),
@@ -83,7 +85,9 @@ export function recordRun(
 }
 
 /** The enemy and `?` tiles a recorded run strips, the same ones `level1-1.test.ts` strips. */
-const STRIPPED = new Set([GEAR_GOOMBA, STEAM_TURTLE, SPIKE_BEETLE, GUST_WING, CHASER_BOT, GLOW_BAT, MIRROR_SLIME, QUESTION])
+const STRIPPED = new Set([
+  GEAR_GOOMBA, STEAM_TURTLE, SPIKE_BEETLE, GUST_WING, CHASER_BOT, CRATE_CRAB, HOOK_GULL, GLOW_BAT, MIRROR_SLIME, QUESTION,
+])
 
 /**
  * A level's rows with its enemies and `?` blocks removed — the map a golden replay is recorded on.
@@ -106,7 +110,7 @@ export function enemyFreeRows(rows: readonly string[]): string[] {
  * otherwise freeze a fixture that does not clear. That check is what makes the recorder safe for a
  * level it has never been run on.
  *
- * `play` replaces the general autopilot for a level that has its own scripted route (1-1, 1-2).
+ * `play` replaces the general autopilot for a level that has its own scripted route (1-1 to 1-4).
  *
  * Throws when the autopilot cannot clear the enemy-free map: a level with no recorded clear has no
  * golden replay to freeze, and a fixture written from a losing run would pin a broken state.

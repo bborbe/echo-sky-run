@@ -15,7 +15,9 @@ import { TILE } from '../../physics/constants.ts'
 import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { hash, Pen as KitPen, type KitGrid } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
+import { brickInk, drawMillDecor, isMillDecor } from './mill.ts'
 import { MEADOW_PAINT, MEADOW_TERRAIN, type InkName, type Palette } from './palette.ts'
+import { drawAwning, drawChimney, drawClock, drawConservatory, drawDormer, drawDryingLine, drawEchoBay, drawFront, drawLaundry, drawPlanter, drawTrail, glassInk, roofInk } from './town.ts'
 
 const GROUND_INKS = [
   'outline',
@@ -186,7 +188,7 @@ function drawSolidCell(
   map: TileMap,
   col: number,
   row: number,
-  stone: readonly TileRegion[],
+  kit: MeadowKit,
   air: Float32Array,
 ): void {
   // Past the map's edge counts as solid: the ground runs off the view instead of ending in a cliff.
@@ -198,7 +200,10 @@ function drawSolidCell(
   const right = open(col + 1, row)
   const upLeft = !up && !left && open(col - 1, row - 1)
   const upRight = !up && !right && open(col + 1, row - 1)
-  const isStone = inRegion(stone, col, row)
+  const roof = kit.roofs?.find((r) => inRegion([r], col, row))
+  const isGlass = inRegion(kit.glass ?? [], col, row)
+  const isBrick = inRegion(kit.brick ?? [], col, row)
+  const isStone = !isBrick && inRegion(kit.stone ?? [], col, row)
 
   for (let ly = 0; ly < TILE; ly++) {
     for (let lx = 0; lx < TILE; lx++) {
@@ -215,6 +220,19 @@ function drawSolidCell(
       }
       if (down && side + bottom < 2) {
         pen.wipe(x, y)
+        continue
+      }
+
+      if (roof !== undefined || isGlass) {
+        const rim = (up && ly === 0) || side === 0 || bottom === 0 || (up && side + ly === 2)
+        pen.dot(x, y, rim ? 'outline' : roof !== undefined ? roofInk(x, y - roof.fromRow * TILE, roof.colour) : glassInk(x, y))
+        continue
+      }
+
+      if (isBrick) {
+        const rim = (up && ly === 0) || side === 0 || bottom === 0 || (up && side + ly === 2)
+        // A course of pale coping where he walks: the floor stands out from the wall.
+        pen.dot(x, y, rim ? 'outline' : up && ly <= 3 ? (ly === 3 ? 'stoneShade' : x % 16 === 15 ? 'mortar' : 'stoneLit') : brickInk(x, y))
         continue
       }
 
@@ -258,7 +276,7 @@ function drawSolidCell(
       else pen.dot(x, y, soil(x, y, air[y * map.cols * TILE + x]))
     }
   }
-  if (up && !isStone) drawBlades(pen, col, row, left, right)
+  if (up && !isStone && !isBrick && !isGlass && roof === undefined) drawBlades(pen, col, row, left, right)
 }
 
 /** Grass blades standing over the lip: two or three pixels, never enough to change the surface read. */
@@ -676,8 +694,16 @@ function drawDecor(pen: Pen, d: Decor): void {
     drawArch(pen, d)
     return
   }
+  if (d.kind === 'conservatory') return drawConservatory(pen, d)
+  if (isMillDecor(d)) return drawMillDecor(pen, d)
   const x = Math.round(d.col * TILE)
   const floor = d.floorRow * TILE
+  if (d.kind === 'chimney') return drawChimney(pen, x, floor, d.height)
+  if (d.kind === 'dormer') return drawDormer(pen, x, floor, d.roof === 'red')
+  if (d.kind === 'dryingline') return drawDryingLine(pen, x, floor, Math.round(d.tiles * TILE))
+  if (d.kind === 'planter') return drawPlanter(pen, x, floor, Math.round(d.tiles * TILE))
+  if (d.kind === 'echobay') return drawEchoBay(pen, x, floor, Math.round(d.tiles * TILE), d.height)
+  if (d.kind === 'trail') return drawTrail(pen, x, floor, Math.round(d.tiles * TILE))
   if (d.kind === 'poppies' || d.kind === 'buttercups') {
     let at = x + 2
     for (let i = 0; i < d.count; i++) {
@@ -712,6 +738,8 @@ function drawDecor(pen: Pen, d: Decor): void {
 /** The level's whole static play layer: decoration first, so the ground's own edge is always on top. */
 export function meadowGrid(map: TileMap, kit: MeadowKit): MeadowGrid {
   const pen = new KitPen<MeadowInk>(map.cols * TILE, map.rows * TILE, INDEX)
+  for (const f of kit.fronts ?? []) drawFront(pen, f)
+  for (const l of kit.laundry ?? []) drawLaundry(pen, l)
   for (const d of kit.decor ?? []) drawDecor(pen, d)
   for (const wheel of kit.wheels ?? []) drawFlume(pen, wheel)
   for (const f of kit.struts ?? []) drawStrut(pen, Math.round(f.col * TILE), f.row * TILE, f.reach, f.towards === 'left')
@@ -721,10 +749,12 @@ export function meadowGrid(map: TileMap, kit: MeadowKit): MeadowGrid {
     for (let col = 0; col < map.cols; col++) {
       const ch = tileAt(map, col, row)
       if (ch === QUESTION) continue
-      if (isSolid(ch)) drawSolidCell(pen, map, col, row, kit.stone ?? [], air)
+      if (isSolid(ch)) drawSolidCell(pen, map, col, row, kit, air)
       else if (isOneWay(ch)) drawPlank(pen, col, row)
     }
   }
+  for (const a of kit.awnings ?? []) drawAwning(pen, a)
+  for (const c of kit.clocks ?? []) drawClock(pen, c)
   return pen.grid
 }
 

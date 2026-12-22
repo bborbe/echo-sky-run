@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SimInput } from '../game/sim.ts'
-import { decodeInputs, encodeInputs } from './replay-format.ts'
+import { MAX_REPLAY_FRAMES, decodeInputs, encodeInputs } from './replay-format.ts'
 
 function input(overrides: Partial<SimInput> = {}): SimInput {
   return {
@@ -49,6 +49,15 @@ describe('replay format', () => {
     expect(() => decodeInputs('nonsense')).toThrow(/bad replay segment/)
     expect(() => decodeInputs('0x1')).toThrow(/bad replay segment/)
     expect(() => decodeInputs('5x!')).toThrow(/bad replay segment/)
+  })
+
+  it('refuses a count no run can have, before expanding it', () => {
+    // Several hundred digits read as Infinity, which would never finish.
+    expect(() => decodeInputs(`${'9'.repeat(400)}x1`)).toThrow(/bad replay segment/)
+    expect(() => decodeInputs(`${Number.MAX_SAFE_INTEGER + 1}h1`)).toThrow(/bad replay segment/)
+    // An exact count can be far too large as well, in one segment or in all of them together.
+    expect(() => decodeInputs('9000000000000000x1')).toThrow(/longer than/)
+    expect(() => decodeInputs(`1x1,${MAX_REPLAY_FRAMES}x0`)).toThrow(/longer than/)
   })
 
   describe('a held Echo key', () => {

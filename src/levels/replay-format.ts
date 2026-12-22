@@ -86,8 +86,11 @@ export function readSegment(segment: string): ReplaySegment | null {
   const match = /^(\d+)([xh])(.)$/.exec(segment)
   if (match === null) return null
   const count = Number(match[1])
-  return count > 0 ? { count, symbol: match[3], held: match[2] === HELD } : null
+  return count > 0 && Number.isSafeInteger(count) ? { count, symbol: match[3], held: match[2] === HELD } : null
 }
+
+/** An hour of play. No run is longer, and a stream that claims more is refused before it is expanded. */
+export const MAX_REPLAY_FRAMES = 60 * 60 * 60
 
 /**
  * Expand an encoded sequence back into one `SimInput` per frame. A held frame gets its count back: 1 on
@@ -101,6 +104,7 @@ export function decodeInputs(encoded: string): SimInput[] {
     const segment = readSegment(run)
     const value = segment === null ? -1 : ALPHABET.indexOf(segment.symbol)
     if (segment === null || value < 0) throw new Error(`bad replay segment: ${run}`)
+    if (inputs.length + segment.count > MAX_REPLAY_FRAMES) throw new Error(`replay longer than ${MAX_REPLAY_FRAMES} frames`)
     for (let i = 0; i < segment.count; i++) {
       const input = fromCode(value)
       heldF = !segment.held ? 0 : input.echoPressed ? 1 : heldF + 1

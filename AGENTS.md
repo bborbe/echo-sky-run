@@ -20,7 +20,8 @@ Use the Makefile targets; each installs dependencies first when `node_modules` i
 | `make test-unit` | `npm test` | The fast test tier (vitest project `fast`) alone — the quick loop while editing |
 | `make test-all` | `npm run test:all` | Both tiers, fast + slow — run it before merging any physics change |
 | `make build` | `npm run build` | Typecheck (`tsc`) and production build |
-| `make e2e` | `npm run build` + `npm run e2e` | Build, serve it, and play level 1-1 in a muted headless browser. Also measures the p99 frame time and the input-to-frame latency, and checks the debug spawn URL. Needs the browser binary once: `npx playwright install chromium` |
+| `make e2e` | `npm run build` + `npm run e2e` | Build, serve it, and play level 1-1 in a muted headless browser. Also measures the p99 of the game's own work per frame and the input-to-frame latency, and checks the debug spawn URL. Needs the browser binary once: `npx playwright install chromium` |
+| `make frame-check [LEVEL=<id>] [SCENES=<list>]` | `vite build` + `npm run frame-check` | The frame-time rule on the operator's laptop: work per frame **and** time between frames, at the level's start (default 1-1), with music, in the pause menu and in the tile view (about 15 s after the build). Uses the browser with the machine's graphics card, as the player does. Each scene has its own result: a pass counts at any load, a late frame above a load of one per core is `NO RESULT`, and `SCENES=pause,tiles` repeats those scenes alone. |
 | `make rate LEVEL=<id>` | `node src/levels/rate-cli.ts` | Score a level against the Platformer Level Rating Guide with no operator input (~30 s). `OUT=` writes the JSON scorecard, `BASELINE= TARGET=` prints `DECISION: KEEP`/`REVERT`. The headless improvement loop that drives it is `docs/improve-loop.md` |
 | `make shots` | `npm run build` + `npm run shots` | Build, serve it, and write `shots/1-1-960x540.png` and `shots/1-1-1920x1080.png` from the debug spawn URL (`shots/` is gitignored) |
 | `make fun` | `npm run fun` | Print the per-section fun table for all World 1 levels, then write the per-section review artifacts under `artifacts/sections/` — one autopilot screenshot strip (PNG) and a dead-time timeline per reached section. Runs at the end of `npm run build` (`make build`), so every build produces them; skips loudly when there is no browser (the browserless CI build jobs). |
@@ -45,7 +46,7 @@ P copies the current spot as that URL.
 | `src/render/camera.ts` | The camera as a pure value — scroll offset, deadzone and a small speed-scaled look-ahead. DOM-free, so the framing is a unit test. |
 | `src/levels/art-kit.ts` | A world's shared look, opted into per level by `artKit` in `LEVEL_META`: the kit's name, which solids are mill stone, and where decoration stands. Drawn by `src/render/art/meadow.ts` (terrain and decoration, pure) and `src/render/meadow-scene.ts` (the painted horizon); colours in `palette.ts`. Decoration never carries a dark edge — that is what marks a solid. A kit level's windmill is painted on the background canvas on the prop's own angle, with only its treads in the play layer, and its `i` sign is a board that shows the live Echo key as a picture. `?level=test-meadow` is the showcase, `?level=1-1` the first whole level. Brasswater Harbour is the second kit: `src/render/art/harbour.ts` and `src/render/harbour-scene.ts`, showcase `?level=test-harbour`; its water is the only scenery allowed below `HAZE_TOP`. What the kits share is `src/render/art/kit-grid.ts` and `src/render/scene-brush.ts`. Prism Hollow (World 3) is `src/render/art/prism.ts` and `src/render/prism-scene.ts`, showcase `?level=test-prism-hollow`. It is set in the dark, so its solids are marked by one bright line on top instead of a dark edge. |
 | `src/render/warp-fx.ts` | How World 3's warp looks, advanced once per fixed step and never read by the simulation: the rope (`rope.ts`), the trip back, the hint. Glow wells are `src/game/glow-well.ts` (rules, opted into by `wells`) and `src/render/well-draw.ts`; showcase `?level=test-warp-well`. |
-| `src/levels/` | Level tile strings, one character per tile, plus the level's own playthrough tests and its level-toolkit gate (`<level>.toolkit.test.ts`). A level that turns round (1-1, 1-2) lists its clear as waypoints in `<level>.route.ts`, played by `scripted-route.ts`; `autopilot-routes.ts` hands it to every tool that plays a level by itself. |
+| `src/levels/` | Level tile strings, one character per tile, plus the level's own playthrough tests and its level-toolkit gate (`<level>.toolkit.test.ts`). A level whose way turns round (1-1 to 1-4) lists its clear as waypoints in `<level>.route.ts`, played by `scripted-route.ts`; `autopilot-routes.ts` hands it to every tool that plays a level by itself. |
 | `src/toolkit/` | The level toolkit every level must pass: `level.ts` (pits, the measured sprint-jump reach, and which pits are Echo beats), `autopilot.ts` (a scripted clear of the populated level, recording every take-off), `no-echo.ts` (the launch sweep that proves an Echo beat cannot be crossed without the Echo) and `blind-jump.ts` (a landing outside the view at take-off). Pure and DOM-free; the browser playthrough is the toolkit's fourth check and lives in `scripts/e2e.mjs`. |
 | `src/save/` | The versioned save and its migration: `save.ts` owns the key, the schema version and `migrate`, so G1's unversioned `{ bestSeconds }` store is upgraded in place. Settings are not part of it — they live under their own key. |
 | `src/game/sim.ts` | The whole-game fixed step: places the Echo, steps the player, ages the Echoes, refreshes the air charge and checks the goal. Deterministic — the level's test and the browser check both drive it. |
@@ -53,7 +54,7 @@ P copies the current spot as that URL.
 | `scripts/section-artifacts.mjs` | Replays the fun plan in chromium and composites the per-section strips + dead-time timelines into `artifacts/sections/` (`npm run fun`, run by `npm run build`). `artifacts/sections/` is generated and gitignored. |
 | `review/` | Checked-in review prompts. `perception-review.md` is the one the perception-review bundle carries: per section, rank where a player gets bored or confused, each entry naming a fun-rubric signal and the frames/columns it read off that build's strip. |
 | `src/toolkit/review-bundle.ts` | Assembles a build's review bundle from the section artifacts and validates a reviewer's answer against it (`make review`, `make review-check`). Pure and DOM-free; `artifacts/review/` is generated and gitignored. |
-| `src/levels/level1-1.replay.ts` | A golden replay fixture: a recorded run of that level, RLE-encoded — one per level that has a recorded clear (`level1-2`, `level1-4` too). Generated by `make record LEVEL=<id>`, never hand-edited. |
+| `src/levels/level1-1.replay.ts` | A golden replay fixture: a recorded run of that level, RLE-encoded — one per level that has a recorded clear (`level1-2` to `level1-4` too). Generated by `make record LEVEL=<id>`, never hand-edited. |
 | `src/audio/` | Sound, all synthesised (no sample files). `synth.ts`, `recipes.ts` and `score.ts` are pure, so vitest renders and measures every sound. `events.ts` maps a fixed step to its sound events. `engine.ts` is the only Web Audio code; the bank renders in `render.worker.ts`. `?audiolog=1` traces every sound; `?vol=0` mutes. |
 | `src/ui/` | The game's own UI shell: `controls-card.ts` (the DOM controls card), `gamepad.ts` / `gamepad-shell.ts` (the pad presses the game's keys), `fullscreen.ts` (F), and `screens.ts` — the game loop's screens (title, pause, settings, results) as a pure state machine, so the navigation rules are a unit test and the renderer only draws what it decides. |
 | `src/main.ts` | Browser shell: wires input → simulation → renderer, and owns the `requestAnimationFrame` loop. |
@@ -79,6 +80,13 @@ P copies the current spot as that URL.
   check. A new level gets the same file. A check that cannot fire is worse than no check, so each one
   ships with a known-positive control (a synthetic gap a sprint jump clears, a planted off-screen
   landing).
+- **A tool plays a level under the level's own rules.** Pass them to `createSim`: `simRulesFor(id)` when
+  you have an id (once per run, because a boss in them is one fight), `profile.rules` when you have a
+  profile, and `rules: profileRules(LEVEL_META)` when you write a profile or a spec.
+  Profiles, specs and the toolkit's functions require them, so leaving them out does not compile.
+  `createSim` does not, so `src/levels/level-rules.guard.test.ts` fails on a call outside the tests that
+  passes none, and on a new optional parameter typed as rules. Nothing checks that the rules you pass
+  are the right level's.
 - **A failing toolkit check is a finding, not a threshold to move.** If the blind-jump check flags a
   landing, the level or its sign changes; the check does not get a wider view.
 - **Driven browsers are cheap:** every browser an agent drives launches with `--mute-audio` and a
@@ -95,13 +103,30 @@ a test, not a note — a regression fails `make test` or `make e2e` instead of s
 | Input-to-frame | ≤ 3 frames | `src/physics/input-latency.test.ts` (fixed-step sampling, 30–165 Hz), and a real key press measured in `make e2e` |
 | Corner correction | ≤ 4 px | `src/physics/corner.test.ts` — a rising jump that clips a ceiling corner slips past; a 6 px overlap still stops |
 | Camera framing | A 64 px look-ahead (`CAMERA_LEAD_X`) in the direction of travel, speed-independent across the running range (full by a walk, ramping in only from rest) — 48 px ahead of centre at a sprint, well short of the 30%-of-view version the operator rejected | `src/render/camera.test.ts`, over view widths 224–800 px at 1 px and 3 px steps, at the default and a configured lead, and asserting a walk and a sprint frame identically |
-| Frame time | p99 < 18 ms | `make e2e` — the live `requestAnimationFrame` loop's own p99 over a 120-frame window |
+| Frame time | p99 < 18 ms, menus 16.8 ms | Two readings over a 120-frame window of the live `requestAnimationFrame` loop. The game's own work per frame (update plus drawing calls): `make e2e`, on GitHub too. The time between frames: `make frame-check`, on the operator's laptop |
 | Heap allocations | zero per frame in the fixed step | `src/game/alloc.test.ts` — asserts the per-frame scratch objects and arrays keep their identity |
 | Golden replay | frame-exact | `src/levels/<level>.replay.test.ts` — a recorded run of that level must land on the same frame, position and velocity |
 
 **A budget is met by retuning a constant, never by loosening a test.** If the camera misses the
 dead zone, change `CAMERA_DEADZONE_X`; if a jump clips a corner it should not, change
 `CORNER_CORRECTION_PX`. Widening a threshold moves the bar the guide set.
+
+**The frame time is judged in two places** (operator, attention card
+`cb415404b5f0e694c95acc8128cf14ef`, 2026-12-22). A GitHub runner shares its machine, so the time
+between two frames there jumps to 33 ms with nothing wrong in the game. The browser job therefore
+fails on the game's own work per frame and only prints the time between frames; it also slows every
+frame down on purpose and requires that the check notices. The work reading ends when the drawing
+calls return, so what the browser does with them afterwards shows only in the time between frames.
+That rule stays: run `make frame-check LEVEL=<id>` on the laptop before a new level replaces an old
+one. A pass there counts at any load, because a busy machine can only make a frame later; a failure
+on a busy machine is no result and is repeated (operator, attention card
+`510422ee969a077811833cebd84a3af0`, 2026-12-22).
+It draws with the graphics card, as the player's browser does. The browser job on GitHub has none, and
+there the work reading has a cliff: once the pictures laid on one canvas in a frame take too much
+memory, the browser stops and draws on the spot, and the frame jumps from under 1 ms to 12 ms and more.
+Empty pixels count like painted ones, so `background.ts` cuts every kit strip to its painted part. If
+the check turns red, look at the size of the pictures first, not at how often they are drawn.
+No other budget has a second place.
 
 **The allocation budget is enforced structurally, not by a heap measurement.** V8 optimises
 short-lived objects away and scavenges the rest between two `memoryUsage()` samples, so an
@@ -112,7 +137,7 @@ re-introduced `map`/`filter`/object literal changes an identity and the test fai
 
 **The golden replay is a fixture, not a driver.** `src/levels/<level>.replay.ts` holds the recorded
 per-frame input of a run that clears the level. When a physics or level change is intended, re-record
-it with `make record LEVEL=<id>` (the recorder plays the autopilot's own input stream, or the level's scripted route for 1-1 and 1-2, and re-derives
+it with `make record LEVEL=<id>` (the recorder plays the autopilot's own input stream, or the level's scripted route for 1-1 to 1-4, and re-derives
 the finish through the physics) and review the fixture diff — a fixture updated without a look is a
 test that no longer guards anything.
 

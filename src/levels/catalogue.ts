@@ -11,6 +11,7 @@ import type { MenuItem } from '../ui/screens.ts'
 import type { ArtKit } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
+import type { GlowWellSpec } from '../game/glow-well.ts'
 
 /**
  * The one spot a level is known by — its set piece, in world pixels. The tile view crops its
@@ -74,7 +75,7 @@ export interface LevelMeta {
   readonly hint?: string
   /**
    * The x boundaries the results screen splits the level's run at, in pixels. Declared by the level
-   * module itself — 1-2 and 1-3 derive it from their beat tables — so the results screen reads it
+   * module itself — 1-1 to 1-4 derive it from their own landmarks — so the results screen reads it
    * from the catalogue and a new level needs no edit to `main.ts`.
    */
   readonly sectionBounds?: readonly number[]
@@ -90,6 +91,10 @@ export interface LevelMeta {
    * hold there is still just a held Echo key and their golden replays stay frame-exact.
    */
   readonly warp?: boolean
+  /** One Echo at a time (`SimRules.oneEcho`), so a hold always goes back to the ghost the rope shows. */
+  readonly oneEcho?: boolean
+  /** The level's glow wells (`SimRules.wells`, `src/game/glow-well.ts`). */
+  readonly wells?: readonly GlowWellSpec[]
   /**
    * World 5's Echo limit per room: how many Echoes may be placed between two checkpoints. A limited
    * room restarts at once with all Echoes when its supply is spent and no Echo is alive. Absent keeps

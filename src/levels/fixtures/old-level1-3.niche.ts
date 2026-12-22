@@ -1,6 +1,6 @@
 /**
  * The 1-3 secret-niche probe: the scripted no-Echo instrument behind criterion 1 (Echo necessity) for
- * 1-3, shared by `level1-3.niche.test.ts` and the level rater (`src/toolkit/rate.ts`).
+ * the old 1-3, read by `old-level1-3.niche.test.ts`.
  *
  * The niche's ledge sits seven tiles above the run-out floor — past a plain jump's ~4.2-tile peak —
  * so only an Echo placed mid-air reaches it. R1 (Echo allowed) contains a niche column at the ledge
@@ -8,12 +8,12 @@
  * the windmill prop makes the level unsupported — so a scripted simulation is the instrument.
  */
 
-import { TILE } from '../physics/constants.ts'
-import { parseLevel } from '../physics/tilemap.ts'
-import { createSim, stepSim, type SimInput } from '../game/sim.ts'
-import { LEVEL_1_3_NICHE, LEVEL_ROWS } from './level1-3.level.ts'
+import { TILE } from '../../physics/constants.ts'
+import { parseLevel } from '../../physics/tilemap.ts'
+import { createSim, stepSim, type SimInput } from '../../game/sim.ts'
+import { OLD_LEVEL_1_3_NICHE, OLD_LEVEL_1_3_ROWS } from './old-level1-3.ts'
 
-const NICHE = LEVEL_1_3_NICHE
+const NICHE = OLD_LEVEL_1_3_NICHE
 /** The run-out floor: the niche's ledge is documented as seven tiles above it. */
 export const RUN_OUT_FLOOR_ROW = NICHE.ledgeRow + 7
 /** The row band a player occupies standing on the niche's ledge. */
@@ -23,7 +23,7 @@ const START_COL = NICHE.firstCol - 8
 
 /** A player standing on the run-out floor, ready to run right and jump. */
 function runOutStart() {
-  const sim = createSim(parseLevel(LEVEL_ROWS))
+  const sim = createSim(parseLevel(OLD_LEVEL_1_3_ROWS), undefined, {})
   const p = sim.player
   p.h = 14
   p.x = START_COL * TILE + 2

@@ -40,6 +40,26 @@ export type Decor =
   | { readonly kind: 'sacks'; readonly col: number; readonly floorRow: number; readonly count: number }
   | { readonly kind: 'signpost'; readonly col: number; readonly floorRow: number; readonly points: 'left' | 'right' }
   | { readonly kind: 'winch'; readonly col: number; readonly floorRow: number }
+  | { readonly kind: 'conservatory'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /** The bay an Echo belongs in, painted on an indoor wall: exactly as wide as the place that works, with the Echo's own ring in it. */
+  | { readonly kind: 'echobay'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /** Blue footprints of the way there: dots along a wall that end in an arrow, left to right. */
+  | { readonly kind: 'trail'; readonly col: number; readonly floorRow: number; readonly tiles: number }
+  /** Roof life: a dormer window, a drying line on two poles, a box of flowers. */
+  | { readonly kind: 'dormer'; readonly col: number; readonly floorRow: number; readonly roof: 'red' | 'slate' }
+  | { readonly kind: 'dryingline'; readonly col: number; readonly floorRow: number; readonly tiles: number }
+  | { readonly kind: 'planter'; readonly col: number; readonly floorRow: number; readonly tiles: number }
+  | { readonly kind: 'chimney'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /**
+   * The great mill's works. `pit` is the shaft under a lift's planks, `floorRow` its bottom; `press` the
+   * iron guides a press's stamp runs between; `axle` the upright shaft; `hoist` a sack on its rope.
+   */
+  | { readonly kind: 'pit' | 'press'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  | { readonly kind: 'axle' | 'hoist'; readonly col: number; readonly floorRow: number; readonly height: number }
+  | { readonly kind: 'millstones' | 'porch'; readonly col: number; readonly floorRow: number }
+  /** The balcony: its balustrade, and the open cot the goal bell hangs in, `height` px to its ridge. */
+  | { readonly kind: 'railing'; readonly col: number; readonly floorRow: number; readonly tiles: number }
+  | { readonly kind: 'belfry'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
   | ArchSpan
 
 /**
@@ -50,6 +70,59 @@ export type Decor =
 export interface ChainRun {
   readonly door: { readonly col: number; readonly row: number }
   readonly points: readonly (readonly [col: number, row: number])[]
+}
+
+/** A house front, hanging `height` px down from under its roof: `row` is the first row below the roof. */
+export interface HouseFront {
+  readonly col: number
+  readonly row: number
+  readonly tiles: number
+  readonly height: number
+  readonly wall: 'cream' | 'rose' | 'mint' | 'sky'
+}
+
+/** Washing on a line between two houses, its ends at `row`. */
+export interface Laundry {
+  readonly col: number
+  readonly row: number
+  readonly tiles: number
+}
+
+/** Solid tiles drawn as a tiled roof, in one of the town's two colours. */
+export interface RoofRegion extends TileRegion {
+  readonly colour: 'red' | 'slate'
+}
+
+/** One-way tiles drawn as a striped awning instead of planks. */
+export interface Awning {
+  readonly fromCol: number
+  readonly toCol: number
+  readonly row: number
+  readonly colour: 'red' | 'blue'
+}
+
+/** A clock face painted on a tower's masonry: its centre in tiles, its reach in px. */
+export interface Clock {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+}
+
+/** A painted board that shows the ruse in two pictures: a Chaser-Bot runs to the Echo, then Pip goes up through the hatch. */
+export interface RuseBoard {
+  readonly col: number
+  readonly floorRow: number
+}
+
+/**
+ * A way up that a Chaser-Bot guards. Its red chevrons light only while an Echo holds the bot at least
+ * `clear` tiles from `col`, the middle of the hatch: before that there is nothing to follow.
+ */
+export interface GuardedWay {
+  readonly col: number
+  readonly clear: number
+  /** Where the chevrons stand: their middle, and the floor under them. */
+  readonly marks: readonly { readonly col: number; readonly floorRow: number }[]
 }
 
 /** What holds a plank to its wall: a raking strut from the wall at `col`, `reach` px long, under the plank at `row`. */
@@ -141,6 +214,54 @@ export interface Horizon {
    * then stands there and nowhere else, so a level can frame it, and the hills carry none.
    */
   readonly mill?: { readonly col: number; readonly hubRow: number; readonly footRow: number }
+  /** A mill the level walks up to and into: the hills carry none. */
+  readonly approach?: MillApproach
+  /** The sails of a building that is the mill itself, turning behind it: their hub in tiles, their reach in px. */
+  readonly sails?: { readonly col: number; readonly row: number; readonly reach: number }
+}
+
+/**
+ * The great mill seen from the fields before it. It stands at `fromCol` as large as the horizon's own
+ * times `fromScale`, and while the camera travels the first `over` tiles it moves to `toCol` and grows to
+ * `toScale`. From `wallCol` on the building itself stands in front of it, and it is not painted.
+ */
+export interface MillApproach {
+  readonly footRow: number
+  readonly fromCol: number
+  readonly toCol: number
+  readonly fromScale: number
+  readonly toScale: number
+  readonly over: number
+  /** Shows the bell in its cot at the mill's gallery: where the level ends. */
+  readonly bell?: boolean
+  readonly wallCol: number
+}
+
+/**
+ * A high gate beside a lift. While it is held its leaf stands over its lintel and the morning falls through
+ * it onto the lift's planks; chevrons ride up on the lift's head, and only while it rises.
+ */
+export interface GateGuide {
+  readonly door: { readonly col: number; readonly row: number }
+  /** The lift's left column and the row of its planks, and how far into the room the light reaches. */
+  readonly lift: { readonly col: number; readonly row: number }
+  readonly lightFromCol: number
+}
+
+/**
+ * A piston that comes down on whoever is under it. It is drawn as a stamp hanging from its frame, whose
+ * underside is at `frameRow`, and never as a lift: what is safe to stand on has the yellow head.
+ */
+export interface Stamp {
+  readonly col: number
+  readonly row: number
+  readonly frameRow: number
+}
+
+/** A framed picture of the Echo on a wall, its platform line at `row`: leave one here. */
+export interface EchoSpot {
+  readonly col: number
+  readonly row: number
 }
 
 /** World 1's look: grass, terracotta earth, and a great mill on the horizon. */
@@ -149,12 +270,30 @@ export interface MeadowKit {
   readonly horizon?: Horizon
   /** Solid tiles built of mill stone rather than earth: staircases, landings, walls. */
   readonly stone?: readonly TileRegion[]
+  /** Solid tiles of the great mill's red brick. They win over `stone`. */
+  readonly brick?: readonly TileRegion[]
+  /** Solid tiles drawn as roofs, and as a glasshouse's panes. They win over `stone`. */
+  readonly roofs?: readonly RoofRegion[]
+  readonly glass?: readonly TileRegion[]
+  readonly awnings?: readonly Awning[]
+  readonly fronts?: readonly HouseFront[]
+  readonly laundry?: readonly Laundry[]
+  readonly clocks?: readonly Clock[]
+  readonly ruseBoards?: readonly RuseBoard[]
+  readonly guardedWay?: GuardedWay
+  /** Chaser-Bots show what they are after: red eyes and a `!` for Pip, blue eyes and a ring for an Echo. */
+  readonly botMoods?: boolean
   readonly decor?: readonly Decor[]
   readonly chains?: readonly ChainRun[]
   readonly wheels?: readonly WaterWheel[]
   readonly cogs?: readonly Cog[]
   readonly struts?: readonly Strut[]
   readonly water?: readonly Watercourse[]
+  readonly gateGuide?: GateGuide
+  readonly stamps?: readonly Stamp[]
+  readonly echoSpots?: readonly EchoSpot[]
+  /** The goal is a bell instead of a flag: it hangs in the goal's cell, and swings once Pip has reached it. */
+  readonly bell?: boolean
 }
 
 /** One piece of dockside decoration, planted like a `Decor`. */

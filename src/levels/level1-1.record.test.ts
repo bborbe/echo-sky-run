@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../physics/tilemap.ts'
-import { LEVEL_1_1_ROWS } from './level1-1.level.ts'
+import { LEVEL_1_1_ROWS, LEVEL_META } from './level1-1.level.ts'
+import { profileRules } from './level-rules.ts'
 import { LEVEL_1_1_REPLAY } from './level1-1.replay.ts'
 import { LEVEL_1_1_PROFILE, runLevel11Route } from './level1-1.route.ts'
 import { enemyFreeRows, recordLevelRun, recordRun } from './record.ts'
@@ -23,7 +24,7 @@ const MAP = parseLevel(LEVEL_1_1_ROWS.map((row) => row.replace(/[gt?]/g, '.')))
  */
 describe('recording a level 1-1 run', () => {
   it('emits an artefact that matches the checked-in fixture', () => {
-    const recorded = recordRun(MAP, decodeInputs(LEVEL_1_1_REPLAY.inputs))
+    const recorded = recordRun(MAP, decodeInputs(LEVEL_1_1_REPLAY.inputs), [], profileRules(LEVEL_META))
 
     const directory = mkdtempSync(join(tmpdir(), 'echo-replay-'))
     const path = join(directory, 'level1-1.replay.json')
@@ -47,8 +48,8 @@ describe('recording a level 1-1 run', () => {
 
   it('derives the run from the inputs, not from the fixture', () => {
     const inputs = decodeInputs(LEVEL_1_1_REPLAY.inputs)
-    const full = recordRun(MAP, inputs)
-    const truncated = recordRun(MAP, inputs.slice(0, 100))
+    const full = recordRun(MAP, inputs, [], profileRules(LEVEL_META))
+    const truncated = recordRun(MAP, inputs.slice(0, 100), [], profileRules(LEVEL_META))
 
     expect(truncated).not.toEqual(full)
   })

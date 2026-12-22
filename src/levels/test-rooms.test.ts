@@ -113,8 +113,9 @@ describe('the test rooms', () => {
   })
 
   it('gives no other room the momentum flag', () => {
+    // test-hook-gull is the second room that needs it: the Hook-Gull only locks on to a MOVING Echo.
     for (const room of TEST_ROOMS) {
-      if (room.id === 'test-momentum-echo') continue
+      if (room.id === 'test-momentum-echo' || room.id === 'test-hook-gull') continue
       expect(room.echoMomentum).toBeUndefined()
     }
   })

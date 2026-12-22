@@ -113,6 +113,8 @@ function crateAt(cargo: readonly CargoCrate[], col: number, row: number): CargoC
 /** One solid cell of dock: every pixel by its depth below the surface of its own column. */
 function drawDockCell(pen: Pen, map: TileMap, col: number, row: number, cargo: readonly CargoCrate[]): void {
   const dock = (c: number, r: number): boolean => {
+    // A wall goes on above the top row without end (`tileAt`); a dock is drawn with its surface there.
+    if (r < 0) return false
     // Past the map's sides the dock runs on, instead of ending in a cliff.
     const inside = Math.max(0, Math.min(map.cols - 1, c))
     return isSolid(tileAt(map, inside, r)) && crateAt(cargo, inside, r) === undefined
@@ -125,7 +127,7 @@ function drawDockCell(pen: Pen, map: TileMap, col: number, row: number, cargo: r
   const top = surface(col)
   let foot = row
   while (dock(col, foot + 1)) foot++
-  const up = row === top && !isSolid(tileAt(map, col, row - 1))
+  const up = row === top && (row === 0 || !isSolid(tileAt(map, col, row - 1)))
   const left = !dock(col - 1, row)
   const right = !dock(col + 1, row)
   // Beside a lower dock the wall still ends in an edge, down to its own foot.

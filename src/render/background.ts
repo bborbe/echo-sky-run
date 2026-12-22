@@ -3,7 +3,7 @@
 // is a handful of drawImage calls at sub-pixel offsets, which is what makes the parallax glide.
 
 import { SKY, type SkyPalette } from './art/palette.ts'
-import type { ArtKit, ArtKitName, Horizon } from '../levels/art-kit.ts'
+import type { ArtKit, ArtKitName, Horizon, MillApproach } from '../levels/art-kit.ts'
 import { TILE } from '../physics/constants.ts'
 import { VIEW_H } from './camera.ts'
 import { BOB_F, HARBOUR_LAYERS, HARBOUR_SUN, paintHarbourLight } from './harbour-scene.ts'
@@ -15,6 +15,7 @@ import {
   SAIL_TURN_F,
   SUN,
   paintMorning,
+  paintGalleryBell,
   paintNearTower,
   paintSails,
 } from './meadow-scene.ts'
@@ -97,7 +98,7 @@ function paintLayer(layer: Layer): HTMLCanvasElement {
  * A kit's strip: painted sharp, softened once as a whole, then faded out over the layer's own rows —
  * before the haze line, or for open water not at all.
  */
-function paintSceneLayer(layer: SceneLayer): HTMLCanvasElement {
+function paintSceneLayer(layer: SceneLayer, keepWidth = true): Painted {
   const k = BG_SCALE
   const [sharp, sctx] = makeCanvas(layer.width * k, VIEW_H * k)
   sctx.scale(k, k)
@@ -119,13 +120,58 @@ function paintSceneLayer(layer: SceneLayer): HTMLCanvasElement {
   ctx.fillStyle = fade
   ctx.fillRect(0, 0, c.width, c.height)
   ctx.globalCompositeOperation = 'source-over'
-  return c
+  return trimmed(c, ctx, keepWidth)
+}
+
+/** A picture without its empty margins, and where its corner stood on the full canvas. */
+interface Painted {
+  readonly canvas: HTMLCanvasElement
+  readonly x: number
+  readonly y: number
+}
+
+/**
+ * The first and last index along one axis that hold any paint, widened by one empty pixel so the edge
+ * is filtered as it was on the full canvas. Null when nothing is painted.
+ */
+export function paintedSpan(length: number, painted: (i: number) => boolean): [number, number] | null {
+  let from = 0
+  while (from < length && !painted(from)) from++
+  if (from === length) return null
+  let to = length - 1
+  while (!painted(to)) to--
+  return [Math.max(0, from - 1), Math.min(length - 1, to + 1)]
+}
+
+/**
+ * Cut the empty rows off a painted strip, and the empty columns too unless the strip repeats at its own
+ * width. A frame lays all of a kit's strips on one canvas, and a browser without a graphics card stops
+ * to draw on the spot once the pictures of a frame take too much memory, counting empty pixels like
+ * painted ones: with the full strips a Meadows frame cost about 12 ms, trimmed it costs under 1 ms.
+ */
+function trimmed(full: HTMLCanvasElement, ctx: CanvasRenderingContext2D, keepWidth: boolean): Painted {
+  const { width, height } = full
+  const alpha = ctx.getImageData(0, 0, width, height).data
+  const paintedAt = (x: number, y: number): boolean => alpha[(y * width + x) * 4 + 3] !== 0
+  const some = (length: number, test: (i: number) => boolean): boolean => {
+    for (let i = 0; i < length; i++) if (test(i)) return true
+    return false
+  }
+  const rows = paintedSpan(height, (y) => some(width, (x) => paintedAt(x, y)))
+  if (rows === null) return { canvas: full, x: 0, y: 0 }
+  const cols = keepWidth ? null : paintedSpan(width, (x) => some(height, (y) => paintedAt(x, y)))
+  const [left, right] = cols ?? [0, width - 1]
+  const [canvas, out] = makeCanvas(right - left + 1, rows[1] - rows[0] + 1)
+  out.drawImage(full, -left, -rows[0])
+  return { canvas, x: left, y: rows[0] }
 }
 
 /** A strip and how it scrolls, whichever way it was painted. */
 interface Strip {
   readonly layer: Pick<SceneLayer, 'name' | 'factor' | 'width' | 'drift' | 'bob'>
   readonly canvas: HTMLCanvasElement
+  /** The canvas row its first row stands on: a kit's strip is cut to its painted rows. */
+  readonly top: number
 }
 
 /** How a kit's horizon is lit: where its sun stands, and the light laid over one of its strips. */
@@ -154,7 +200,10 @@ const kitStrips = new Map<ArtKitName, readonly Strip[]>()
 function stripsOf(kit: ArtKitName): readonly Strip[] {
   let strips = kitStrips.get(kit)
   if (strips === undefined) {
-    strips = KIT_SCENES[kit].layers.map((layer) => ({ layer, canvas: paintSceneLayer(layer) }))
+    strips = KIT_SCENES[kit].layers.map((layer) => {
+      const { canvas, y } = paintSceneLayer(layer)
+      return { layer, canvas, top: y }
+    })
     kitStrips.set(kit, strips)
   }
   return strips
@@ -177,7 +226,7 @@ function streaksOf(fall: Fall): HTMLCanvasElement {
 /** The Meadows' mills, which turn and so are not part of a strip. Painted once, on first use. */
 interface MeadowScenery {
   /** The horizon's great mill, all but its sails. */
-  readonly mill: HTMLCanvasElement
+  readonly mill: Painted
   readonly sails: HTMLCanvasElement
   /** The sails of a level's own mill: the same art, painted at its size so it stays sharp. */
   readonly nearSails: HTMLCanvasElement
@@ -193,7 +242,7 @@ function meadowScenery(): MeadowScenery {
       return sails
     }
     meadow = {
-      mill: paintSceneLayer(MILL_LAYER),
+      mill: paintSceneLayer(MILL_LAYER, false),
       sails: sailsAt(1),
       nearSails: sailsAt(NEAR_MILL.sailR / MILL.sailR),
     }
@@ -284,7 +333,7 @@ export class Background {
   private stripsFor(sky: SkyPalette): readonly Strip[] {
     let strips = this.stripCache.get(sky)
     if (strips === undefined) {
-      strips = layers(sky).map((layer) => ({ layer, canvas: paintLayer(layer) }))
+      strips = layers(sky).map((layer) => ({ layer, canvas: paintLayer(layer), top: 0 }))
       this.stripCache.set(sky, strips)
     }
     return strips
@@ -350,7 +399,7 @@ export class Background {
    */
   layerCoverage(): { name: string; above: number; below: number }[] {
     const k = BG_SCALE
-    return this.strips.map(({ layer, canvas }) => {
+    return this.strips.map(({ layer, canvas, top }) => {
       const ctx = canvas.getContext('2d')
       if (!ctx) throw new Error('no 2d context')
       const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
@@ -360,7 +409,7 @@ export class Background {
       for (let y = 0; y < canvas.height; y++) {
         for (let x = 0; x < canvas.width; x++) {
           if (data[(y * canvas.width + x) * 4 + 3] === 0) continue
-          if (y < split) above++
+          if (y + top < split) above++
           else below++
         }
       }
@@ -391,13 +440,14 @@ export class Background {
     const horizon: Horizon | undefined = meadowKit?.horizon
     const millFactor = horizon?.millFactor
     const landmark = horizon?.mill
+    const { approach, sails } = horizon ?? {}
     const sink = Math.max(0, height - VIEW_H - cameraY) * (this.kit?.horizon?.sink ?? 0) * k
-    for (const { layer, canvas } of this.strips) {
+    for (const { layer, canvas, top } of this.strips) {
       const shift = layer.name === 'land' ? (horizon?.shift ?? 0) : 0
       const off =
         parallaxOffset(cameraX + (frames * (layer.drift ?? 0) - shift) / layer.factor, layer.factor, layer.width) * k
       const bob = (layer.bob ?? 0) * Math.sin((frames / BOB_F) * Math.PI * 2) * k
-      const y = layer.name === 'clouds' ? 0 : sink + bob
+      const y = (layer.name === 'clouds' ? 0 : sink + bob) + top
       for (let x = -off; x < this.viewW * k; x += canvas.width) ctx.drawImage(canvas, x, y)
       if (layer.name === falls?.over) {
         for (const fall of falls.runs) {
@@ -406,12 +456,16 @@ export class Background {
       }
       if (layer.name === lightOver && this.light !== null) ctx.drawImage(this.light, 0, sink)
       // The great mill stands on its hill, unless the level brings it forward of the crest.
-      if (meadowKit !== undefined && layer.name === 'land' && millFactor === undefined && landmark === undefined) {
+      if (meadowKit !== undefined && layer.name === 'land' && millFactor === undefined && landmark === undefined && approach === undefined) {
         for (let x = -off; x < this.viewW * k; x += canvas.width) this.drawHorizonMill(x, sink, frames)
       }
       if (layer.name === 'crest' && millFactor !== undefined && landmark === undefined) {
         this.drawHorizonMill(((horizon?.shift ?? 0) - cameraX * millFactor) * k, sink, frames)
       }
+    }
+    if (approach !== undefined) this.drawApproach(approach, cameraX, cameraY, frames)
+    if (sails !== undefined) {
+      this.drawSails((sails.col * TILE - cameraX) * k, (sails.row * TILE - cameraY) * k, sails.reach * k, frames)
     }
     if (landmark !== undefined) {
       const [x, y, foot] = [landmark.col, landmark.hubRow, landmark.footRow].map((t) => t * TILE)
@@ -452,20 +506,69 @@ export class Background {
     const half = (art.width / 2) * (sailScale ?? 1)
     if (cx + half < 0 || cx - half > this.viewW * k) return
     const hubH = m.foot - m.y
-    let tower = this.towers.get(hubH)
-    if (tower === undefined) {
-      const [canvas, tctx] = makeCanvas(NEAR_MILL.halfW(hubH) * 2 * k, (NEAR_MILL.head(hubH) + hubH) * k)
-      tctx.scale(k, k)
-      paintNearTower(tctx, hubH)
-      tower = canvas
-      this.towers.set(hubH, tower)
-    }
+    const tower = this.towerFor(hubH)
     ctx.drawImage(tower, cx - tower.width / 2, cy - NEAR_MILL.head(hubH) * k)
     ctx.save()
     ctx.translate(cx, cy)
     ctx.rotate(m.angle)
     ctx.drawImage(art, -half, -half, half * 2, half * 2)
     ctx.restore()
+  }
+
+  /** The kit's four sails about a hub, `reach` canvas px long. */
+  private drawSails(cx: number, cy: number, reach: number, frames: number): void {
+    if (cx + reach < 0 || cx - reach > this.canvas.width || cy + reach < 0 || cy - reach > this.canvas.height) return
+    const ctx = this.ctx
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(0.42 + (frames / SAIL_TURN_F) * Math.PI * 2)
+    ctx.drawImage(meadowScenery().nearSails, -reach, -reach, reach * 2, reach * 2)
+    ctx.restore()
+  }
+
+  /** The mill a level walks up to: it grows with the camera's way, and ends behind the building it is. */
+  private drawApproach(a: MillApproach, cameraX: number, cameraY: number, frames: number): void {
+    const k = BG_SCALE
+    const wall = (a.wallCol * TILE - cameraX) * k
+    if (wall <= 0) return
+    const t = Math.min(1, Math.max(0, cameraX / (a.over * TILE)))
+    const scale = a.fromScale * (a.toScale / a.fromScale) ** t
+    const x = ((a.fromCol + (a.toCol - a.fromCol) * t) * TILE - cameraX) * k
+    const foot = (a.footRow * TILE - cameraY) * k
+    const hubH = MILL.base - MILL.hubY
+    // Painted once at its largest and drawn smaller, so it is sharp all the way.
+    const full = Math.round(hubH * a.toScale)
+    const tower = this.towerFor(full)
+    const s = (hubH * scale) / full
+    const hub = foot - hubH * scale * k
+    const ctx = this.ctx
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, 0, wall, this.canvas.height)
+    ctx.clip()
+    ctx.drawImage(tower, x - (tower.width * s) / 2, hub - NEAR_MILL.head(full) * k * s, tower.width * s, tower.height * s)
+    if (a.bell === true) {
+      ctx.save()
+      ctx.translate(x, foot)
+      ctx.scale(scale * k, scale * k)
+      paintGalleryBell(ctx, 0.12 * Math.sin(frames / 40))
+      ctx.restore()
+    }
+    this.drawSails(x, hub, (MILL.sailR + 2) * scale * k, frames)
+    ctx.restore()
+  }
+
+  /** The near mill's tower for a hub `hubH` px over its foot, painted on first sight. */
+  private towerFor(hubH: number): HTMLCanvasElement {
+    let tower = this.towers.get(hubH)
+    if (tower === undefined) {
+      const [canvas, tctx] = makeCanvas(NEAR_MILL.halfW(hubH) * 2 * BG_SCALE, (NEAR_MILL.head(hubH) + hubH) * BG_SCALE)
+      tctx.scale(BG_SCALE, BG_SCALE)
+      paintNearTower(tctx, hubH)
+      tower = canvas
+      this.towers.set(hubH, tower)
+    }
+    return tower
   }
 
   /** The horizon's mill on a strip whose left edge is at `x`: tower, then its turning sails. */
@@ -477,7 +580,7 @@ export class Background {
     const cx = x + MILL.x * k
     // The strip carries its long shadow too, so it is culled by more than the sails' reach.
     if (cx + half * 2 < 0 || cx - half * 2 > this.viewW * k) return
-    ctx.drawImage(mill, x, sink)
+    ctx.drawImage(mill.canvas, x + mill.x, sink + mill.y)
     ctx.save()
     ctx.translate(cx, MILL.hubY * k + sink)
     ctx.rotate(0.42 + (frames / SAIL_TURN_F) * Math.PI * 2)

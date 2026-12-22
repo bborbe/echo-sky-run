@@ -1,7 +1,8 @@
-import type { SimInput, SimRules } from '../game/sim.ts'
+import type { SimInput } from '../game/sim.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import type { TileMap } from '../physics/tilemap.ts'
-import { decodeInputs, readSegment } from './replay-format.ts'
+import { decodeInputs, encodeInputs, readSegment } from './replay-format.ts'
+import { simRulesFor } from './sim-rules.ts'
 
 /**
  * A shared run: the level it was played on, the time it claims (in frames), and its recorded input
@@ -23,8 +24,8 @@ export type ChallengeVerdict = { readonly ok: true } | { readonly ok: false; rea
 export const CHALLENGE_PARAM = 'challenge'
 
 /**
- * The field separator. `~` is URL-unreserved and never appears in an RLE input (which is digits,
- * `x`, commas and the `0-9a-v` alphabet), so splitting on it is unambiguous.
+ * The field separator. `~` is URL-unreserved and never appears in an RLE input (which is digits, the
+ * marks `x` and `h`, commas and the 64 symbols of `replay-format.ts`), so splitting on it is unambiguous.
  */
 const SEP = '~'
 
@@ -34,6 +35,11 @@ const SEP = '~'
  * inputs before any time comparison could run.
  */
 export const MAX_CHALLENGE_FRAMES = 20000
+
+/** The challenge a finished run makes. On a level with the warp its inputs carry the held Echo key. */
+export function challengeOfRun(level: string, frames: number, inputs: readonly SimInput[]): Challenge {
+  return { level, frames, inputs: encodeInputs(inputs, simRulesFor(level).warp === true) }
+}
 
 /** Encode a challenge as the single string the URL carries. */
 export function encodeChallenge(challenge: Challenge): string {
@@ -94,15 +100,13 @@ function declaredFrames(encoded: string): number {
  *
  * `map` is the map the link will actually be raced on, so the replay and the ghost see the same
  * level. `level` is the id the page resolved, so a link naming another level is refused rather than
- * silently raced on the wrong one.
- *
- * `rules` are the ones the run was played with, `replayRulesFor(level)`.
+ * silently raced on the wrong one, and its declared rules are the ones the run is replayed under.
  *
  * A time-neutral input edit is deliberately not rejected: it replays to a run that genuinely achieves
  * the claimed time, so the link is not lying. What the check rejects is a claim the inputs do not
  * reproduce.
  */
-export function verifyChallenge(challenge: Challenge, map: TileMap, level: string, rules: SimRules = {}): ChallengeVerdict {
+export function verifyChallenge(challenge: Challenge, map: TileMap, level: string): ChallengeVerdict {
   if (challenge.level !== level) {
     return { ok: false, reason: `level "${challenge.level}" does not match "${level}"` }
   }
@@ -118,7 +122,7 @@ export function verifyChallenge(challenge: Challenge, map: TileMap, level: strin
     return { ok: false, reason: `inputs do not decode: ${(error as Error).message}` }
   }
 
-  const sim = createSim(map, undefined, rules)
+  const sim = createSim(map, undefined, simRulesFor(level))
   for (const input of inputs) stepSim(sim, input)
   if (!sim.goalReached) return { ok: false, reason: 'the run never reaches the goal' }
   if (sim.frames !== challenge.frames) {

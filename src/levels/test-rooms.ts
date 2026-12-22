@@ -19,7 +19,9 @@
  * `src/game/test-echo-gym.test.ts`. A change to the Echo must keep that room green.
  * `test-momentum-echo` is the world 2 momentum Echo's: the four rules (placement speed kept, the wall
  * stop, the carry, a short run to the goal) on one wide corridor, loaded for the goal's play gate 1.
- * It is the one room that declares `echoMomentum`, which `simRulesFor` reads into the sim.
+ * `test-hook-gull` also declares `echoMomentum`: the Hook-Gull only locks on to a moving Echo. Both
+ * are read into the sim by `simRulesFor`.
+ * `test-crate-crab` is the Crate-Crab's room: a crab on a timber quay beside an Echo-width gap.
  * `test-glow-bat` is world 3's Glow-Bat beside the warp: a bat to watch dive safely, then a bat
  * whose dive a warp back must wait out. It declares `warp`, like `test-warp`.
  * `test-mirror-slime` is world 3's Mirror-Slime beside the warp: a slime to watch leap to the spot
@@ -31,63 +33,46 @@
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
 import type { MusicTrack } from '../audio/score.ts'
-import type { GlowWellSpec } from '../game/glow-well.ts'
 import type { ArtKit } from './art-kit.ts'
+import type { RuleMeta } from './level-rules.ts'
 
 export const TEST_ROOM_PREFIX = 'test-'
 
-interface TestRoomModule {
-  readonly LEVEL_META: {
-    readonly id: string
-    readonly name: string
-    readonly echoMomentum?: boolean
-    readonly warp?: boolean
-    readonly echoLimit?: number
-    readonly oneEcho?: boolean
-    readonly wells?: readonly GlowWellSpec[]
-    readonly artKit?: ArtKit
-    readonly music?: MusicTrack
-  }
-  readonly LEVEL_ROWS: readonly string[]
-}
-
-const modules = import.meta.glob<TestRoomModule>('./test/*.level.ts', { eager: true })
-
-export interface TestRoomEntry {
-  readonly id: string
+/** What a room's `LEVEL_META` may say: its name, its look and every rule a shipped level can declare. */
+interface TestRoomMeta extends RuleMeta {
   readonly name: string
-  readonly rows: readonly string[]
-  /**
-   * The same opt-in a shipped level declares in `LevelMeta`, carried here because a room's id never
-   * reaches `LEVEL_CATALOGUE` — `simRulesFor` reads it from this entry to build the room's sim.
-   */
-  readonly echoMomentum?: boolean
-  /** World 3's warp, carried for the same reason as `echoMomentum` above. */
-  readonly warp?: boolean
-  /** World 5's Echo limit per room, carried for the same reason as `echoMomentum` above. */
-  readonly echoLimit?: number
-  /** One Echo at a time (`SimRules.oneEcho`), so a hold always goes back to the ghost the rope shows. */
-  readonly oneEcho?: boolean
-  /** The room's glow wells (`SimRules.wells`). */
-  readonly wells?: readonly GlowWellSpec[]  /** The art kit the room opts into, as `LevelMeta.artKit`. */
+  /** The art kit the room opts into, as `LevelMeta.artKit`. */
   readonly artKit?: ArtKit
   /** The music track the room asks for, as `LevelMeta.music`. */
   readonly music?: MusicTrack
 }
 
+export interface TestRoomModule {
+  readonly LEVEL_META: TestRoomMeta
+  readonly LEVEL_ROWS: readonly string[]
+}
+
+const modules = import.meta.glob<TestRoomModule>('./test/*.level.ts', { eager: true })
+
+/**
+ * A room as the loader sees it. A room's id never reaches `LEVEL_CATALOGUE`, so `simRulesFor` reads the
+ * rules it declares from this entry.
+ */
+export interface TestRoomEntry extends TestRoomMeta {
+  readonly rows: readonly string[]
+}
+
+/**
+ * The entry of one room. It keeps the whole `LEVEL_META`, as the catalogue does: a field copied by name
+ * is a field a room can declare and silently lose.
+ */
+export function testRoomEntry(module: TestRoomModule): TestRoomEntry {
+  return { ...module.LEVEL_META, rows: module.LEVEL_ROWS }
+}
+
 /** Every test room, in id order. Derived from the modules themselves, so a new room needs no list. */
 export const TEST_ROOMS: readonly TestRoomEntry[] = Object.values(modules)
-  .map((module) => ({
-    id: module.LEVEL_META.id,
-    name: module.LEVEL_META.name,
-    rows: module.LEVEL_ROWS,
-    ...(module.LEVEL_META.echoMomentum === true ? { echoMomentum: true } : {}),
-    ...(module.LEVEL_META.warp === true ? { warp: true } : {}),
-    ...(module.LEVEL_META.echoLimit !== undefined ? { echoLimit: module.LEVEL_META.echoLimit } : {}),
-    ...(module.LEVEL_META.oneEcho === true ? { oneEcho: true } : {}),
-    ...(module.LEVEL_META.wells !== undefined ? { wells: module.LEVEL_META.wells } : {}),    ...(module.LEVEL_META.artKit !== undefined ? { artKit: module.LEVEL_META.artKit } : {}),
-    ...(module.LEVEL_META.music !== undefined ? { music: module.LEVEL_META.music } : {}),
-  }))
+  .map(testRoomEntry)
   .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
 
 /** True when `id` belongs to the test-room namespace. */

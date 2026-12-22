@@ -45,7 +45,7 @@ describe('the long fuzz run', () => {
   it(
     'the detector still fires on the capped well — the control that makes a clean run mean something',
     () => {
-      const findings = fuzzLevel(WELL_FIXTURE, { runs: 1, frames: 800 })
+      const findings = fuzzLevel(WELL_FIXTURE, { runs: 1, frames: 800, rulesFor: () => ({}) })
       expect(findings.length).toBeGreaterThan(0)
       expect(findings[0].kind).toBe('frozen')
     },
@@ -54,7 +54,7 @@ describe('the long fuzz run', () => {
 
   for (const level of LEVELS) {
     const run = (): void => {
-      const findings = fuzzLevel(level.rows, { runs: SESSIONS })
+      const findings = fuzzLevel(level.rows, { runs: SESSIONS, rulesFor: () => ({}) })
       // The summary prints on a clean run too, so `# Progress` can quote what the run swept.
       console.log(`level ${level.id}: ${SESSIONS} sessions, ${findings.length} findings`)
       // The summary goes into the failure message too, so a red run reports what it swept.

@@ -6,20 +6,20 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { LEVEL_1_3_COLS, LEVEL_1_3_GROUND, LEVEL_1_3_SEGMENTS, LEVEL_1_3_SECTION_BOUNDS } from './level1-3.level.ts'
-import { LEVEL_ROWS } from './level1-3.level.ts'
-import { isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
-import { heightDeltas, ideaReport, longestRepeat } from '../toolkit/variety.ts'
+import { OLD_LEVEL_1_3_COLS, OLD_LEVEL_1_3_GROUND, OLD_LEVEL_1_3_SEGMENTS, OLD_LEVEL_1_3_SECTION_BOUNDS } from './old-level1-3.ts'
+import { OLD_LEVEL_1_3_ROWS } from './old-level1-3.ts'
+import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
+import { heightDeltas, ideaReport, longestRepeat } from '../../toolkit/variety.ts'
 
-const IDEAS = ideaReport(LEVEL_1_3_SEGMENTS, 100, 'drop-in')
-const DELTAS = heightDeltas(LEVEL_1_3_GROUND)
+const IDEAS = ideaReport(OLD_LEVEL_1_3_SEGMENTS, 100, 'drop-in')
+const DELTAS = heightDeltas(OLD_LEVEL_1_3_GROUND)
 
-describe("level 1-3's shape, asserted rather than quoted", () => {
+describe("the old level 1-3's shape, asserted rather than quoted", () => {
   // The floor of each column: scanning down from the terrace's own row, the first solid tile. A carved
   // gap lowers its columns' floor to the catch floor; a kerb stands on the floor and does not move it.
-  const map = parseLevel(LEVEL_ROWS)
+  const map = parseLevel(OLD_LEVEL_1_3_ROWS)
   const nominal = new Map<number, number>()
-  for (const run of LEVEL_1_3_GROUND) {
+  for (const run of OLD_LEVEL_1_3_GROUND) {
     for (let col = run.firstCol; col <= run.lastCol; col++) nominal.set(col, run.row)
   }
   const floorOf = (col: number): number | null => {
@@ -39,7 +39,7 @@ describe("level 1-3's shape, asserted rather than quoted", () => {
   }
 
   it('is 240 columns of walk and 55 tiles of ascent', () => {
-    expect(LEVEL_1_3_COLS).toBe(240)
+    expect(OLD_LEVEL_1_3_COLS).toBe(240)
     const rows = runs.map((run) => run.row)
     expect(Math.max(...rows) - Math.min(...rows)).toBe(55)
   })
@@ -64,7 +64,7 @@ describe("level 1-3's shape, asserted rather than quoted", () => {
   })
 
   it('splits into the seven beats the task quotes, at their first columns', () => {
-    expect(LEVEL_1_3_SEGMENTS.map((segment) => `${segment.firstCol}-${segment.lastCol}`)).toEqual([
+    expect(OLD_LEVEL_1_3_SEGMENTS.map((segment) => `${segment.firstCol}-${segment.lastCol}`)).toEqual([
       '0-28',
       '29-57',
       '58-93',
@@ -76,7 +76,7 @@ describe("level 1-3's shape, asserted rather than quoted", () => {
   })
 })
 
-describe('level 1-3 carries several distinct ideas', () => {
+describe('the old level 1-3 carries several distinct ideas', () => {
   it('declares at least four distinct segment labels', () => {
     expect(IDEAS.distinct.length, JSON.stringify(IDEAS.counts)).toBeGreaterThanOrEqual(4)
   })
@@ -91,9 +91,9 @@ describe('level 1-3 carries several distinct ideas', () => {
   })
 
   it('covers the level from end to end, in order, with no overlap', () => {
-    const sorted = [...LEVEL_1_3_SEGMENTS].sort((a, b) => a.firstCol - b.firstCol)
+    const sorted = [...OLD_LEVEL_1_3_SEGMENTS].sort((a, b) => a.firstCol - b.firstCol)
     expect(sorted[0].firstCol).toBe(0)
-    expect(sorted[sorted.length - 1].lastCol).toBe(LEVEL_1_3_COLS - 1)
+    expect(sorted[sorted.length - 1].lastCol).toBe(OLD_LEVEL_1_3_COLS - 1)
     for (let i = 1; i < sorted.length; i++) expect(sorted[i].firstCol).toBe(sorted[i - 1].lastCol + 1)
   })
 
@@ -109,12 +109,12 @@ describe('level 1-3 carries several distinct ideas', () => {
     // Without these the results screen reports no per-beat durations for 1-3, and the section sheet
     // the level ships on has nothing to attach to its rows. One boundary per beat, at the beat's own
     // first column, strictly ascending and inside the level.
-    expect(LEVEL_1_3_SECTION_BOUNDS.length).toBe(LEVEL_1_3_SEGMENTS.length - 1)
-    const beatStarts = LEVEL_1_3_SEGMENTS.slice(1).map((segment) => segment.firstCol)
-    expect(LEVEL_1_3_SECTION_BOUNDS).toEqual(beatStarts.map((col) => col * 16))
-    for (let i = 1; i < LEVEL_1_3_SECTION_BOUNDS.length; i++) {
-      expect(LEVEL_1_3_SECTION_BOUNDS[i]).toBeGreaterThan(LEVEL_1_3_SECTION_BOUNDS[i - 1])
+    expect(OLD_LEVEL_1_3_SECTION_BOUNDS.length).toBe(OLD_LEVEL_1_3_SEGMENTS.length - 1)
+    const beatStarts = OLD_LEVEL_1_3_SEGMENTS.slice(1).map((segment) => segment.firstCol)
+    expect(OLD_LEVEL_1_3_SECTION_BOUNDS).toEqual(beatStarts.map((col) => col * 16))
+    for (let i = 1; i < OLD_LEVEL_1_3_SECTION_BOUNDS.length; i++) {
+      expect(OLD_LEVEL_1_3_SECTION_BOUNDS[i]).toBeGreaterThan(OLD_LEVEL_1_3_SECTION_BOUNDS[i - 1])
     }
-    expect(LEVEL_1_3_SECTION_BOUNDS[LEVEL_1_3_SECTION_BOUNDS.length - 1]).toBeLessThan(LEVEL_1_3_COLS * 16)
+    expect(OLD_LEVEL_1_3_SECTION_BOUNDS[OLD_LEVEL_1_3_SECTION_BOUNDS.length - 1]).toBeLessThan(OLD_LEVEL_1_3_COLS * 16)
   })
 })

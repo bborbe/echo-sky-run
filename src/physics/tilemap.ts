@@ -19,6 +19,10 @@ export const SPIKE_BEETLE = 'b'
 export const GUST_WING = 'w'
 /** A Chaser-Bot spawns in this cell, standing on the cell's floor. */
 export const CHASER_BOT = 'r'
+/** A Crate-Crab spawns in this cell, standing on the cell's floor. */
+export const CRATE_CRAB = 'x'
+/** A Hook-Gull hovers from this cell's floor anchor, flying its own lock-and-dive path. */
+export const HOOK_GULL = 'k'
 /** A Glow-Bat spawns in this cell, feet-anchored like every enemy: the cell's bottom edge is the line it hangs from. */
 export const GLOW_BAT = 'G'
 /** A Mirror-Slime rests on this cell's floor until a warp moves it. */
@@ -150,8 +154,16 @@ export function parseLevel(rows: readonly string[]): TileMap {
   return { cols, rows: rows.length, tiles: rows.map((r) => r.padEnd(cols, EMPTY)) }
 }
 
-/** The tile at a grid cell. Out-of-bounds reads are EMPTY: the world has open edges, not walls. */
+/**
+ * The tile at a grid cell. Outside the map is EMPTY: the world has open edges, not walls. The one exception
+ * is over a SOLID top tile: a wall drawn up to the map's top edge goes on above it, so nobody gets over it
+ * where the camera cannot follow. Only `#` does that; a ? block or a belt in the top row ends there.
+ *
+ * What draws a map still wants an edge on such a wall, so it looks at the row number before it asks for the
+ * cell above (`tiles.ts`, `harbour.ts` and `meadow.ts` in `src/render/art/`).
+ */
 export function tileAt(map: TileMap, col: number, row: number): string {
+  if (row < 0 && col >= 0 && col < map.cols && map.rows > 0) return map.tiles[0][col] === SOLID ? SOLID : EMPTY
   if (col < 0 || col >= map.cols || row < 0 || row >= map.rows) return EMPTY
   return map.tiles[row][col]
 }
@@ -242,6 +254,8 @@ export function findEnemySpawns(map: TileMap): { kind: EnemyKind; x: number; y: 
     [SPIKE_BEETLE, 'spike-beetle'],
     [GUST_WING, 'gust-wing'],
     [CHASER_BOT, 'chaser-bot'],
+    [CRATE_CRAB, 'crate-crab'],
+    [HOOK_GULL, 'hook-gull'],
     [GLOW_BAT, 'glow-bat'],
     [MIRROR_SLIME, 'mirror-slime'],
   ] as const) {

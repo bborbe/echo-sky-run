@@ -337,6 +337,13 @@ export interface SimState {
    * it is this frame. Refilled once per step, like `solidBoxes`.
    */
   platforms: Box[]
+  /**
+   * The moving platforms an enemy may stand on and patrol — every windmill tread and piston head
+   * this frame, WITHOUT the Echoes. A Crate-Crab walks its platform, so it reads this list; an Echo
+   * is a ghost Pip places, not ground, and must never let a crab walk out past its own platform.
+   * Refilled once per step beside `platforms`, so the fixed step allocates nothing.
+   */
+  supports: Box[]
   /** One scratch box per windmill tread, built once at load: `WINDMILL_TREADS` per windmill. */
   readonly treadScratch: BoxOut[]
   /** The index into `treadScratch` of the tread Pip stands on, or -1. Read by the carry each step. */
@@ -645,6 +652,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     solidBoxes: [],
     gateBoxes: [],
     platforms: [],
+    supports: [],
     treadScratch: props.props
       .filter((p) => p.kind === 'windmill')
       .flatMap(() => Array.from({ length: WINDMILL_TREADS }, () => ({ x: 0, y: 0, w: 0, h: 0 }))),
@@ -884,7 +892,8 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): void {
  *   same `moveBox` the player uses. Tiles still stop him, and so does an Echo's one-way top he is set
  *   down on; the treads are left out of the platform list, since the ridden one is at his feet. That
  *   is how the wheel sets him down: the tread sinks behind a ledge, and the ledge keeps him.
- * - **catch** — a tread that rose past the feet of a player who is not rising lifts him onto it.
+ * - **catch** — a tread that rose past the feet of a player who is not rising lifts him onto it, unless a
+ *   ceiling is in the way: then it passes him, or his head would be put into the ceiling.
  *
  * The treads then join the Echoes in `sim.platforms`, where the player's step treats them as any
  * other one-way top.
@@ -892,6 +901,8 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): void {
 function rideTreads(sim: SimState): void {
   const out = sim.platforms
   out.length = 0
+  const supports = sim.supports
+  supports.length = 0
   const echoes = echoPlatforms(sim.field)
   for (let i = 0; i < echoes.length; i++) out.push(echoes[i])
 
@@ -903,7 +914,9 @@ function rideTreads(sim: SimState): void {
   for (let i = 0; i < props.length; i++) {
     const prop = props[i]
     if (prop.kind !== 'piston') continue
-    out.push(pistonBox(prop, sim.frames, sim.pistonHeadScratch[headIndex++]))
+    const head = pistonBox(prop, sim.frames, sim.pistonHeadScratch[headIndex++])
+    out.push(head)
+    supports.push(head)
   }
 
   const p = sim.player
@@ -915,6 +928,7 @@ function rideTreads(sim: SimState): void {
       windmillTreadBox(prop, sim.frames - 1, k, TREAD_BEFORE)
       const now = windmillTreadBox(prop, sim.frames, k, sim.treadScratch[index])
       out.push(now)
+      supports.push(now)
 
       if (sim.riding === index) {
         // The carry honours the Echoes: a one-way top still stops a rider the descending tread is
@@ -935,7 +949,10 @@ function rideTreads(sim: SimState): void {
       }
       const feet = p.y + p.h
       const over = p.x + PLAYER_W > now.x + EPS && p.x < now.x + now.w - EPS
-      if (over && p.vy >= 0 && feet <= TREAD_BEFORE.y + EPS && feet > now.y) p.y = now.y - p.h
+      if (!over || p.vy < 0 || feet > TREAD_BEFORE.y + EPS || feet <= now.y) continue
+      // Under a ceiling there is no room to be lifted: the tread goes by, and he falls on.
+      const lifted = moveBox(playerBox(p), 0, now.y - feet, sim.map, NO_BOXES, sim.solidBoxes)
+      if (!lifted.hitTop) p.y = now.y - p.h
     }
   }
 }
@@ -1369,6 +1386,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // Enemies move after the player, so a stomp is tested against the position he actually reached.
   // The Echo list is passed so a Chaser-Bot can target the nearer of Pip and an Echo, and `warpFrom`
   // so a Mirror-Slime can leap to the spot a warp this frame left.
+  // The windmill treads and piston heads go in as the crabs' supports, footing that does not carry
+  // them — never the Echoes (a placed ghost is not ground) and never a hard-coded row.
   const events = stepEnemies(
     sim.enemies,
     playerBox(sim.player),
@@ -1376,6 +1395,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     map,
     echoPlatforms(sim.field),
     warpFrom,
+    sim.supports,
   )
   sim.stomped = events.stomped
 

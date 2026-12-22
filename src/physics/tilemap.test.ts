@@ -160,6 +160,26 @@ describe('findEnemySpawns', () => {  // One of each of the six kinds on one row:
   })
 })
 
+describe('outside the map', () => {
+  // Top row: a wall, open air, a ? block, two belts, a one-way tile. Below it everything is solid.
+  const LEVEL = parseLevel(['#.?><=', '######'])
+
+  it('goes on above a wall that reaches the top row, however high', () => {
+    for (const row of [-1, -2, -50]) expect(tilemap.tileAt(LEVEL, 0, row), `row ${row}`).toBe('#')
+  })
+
+  it('is open above everything else: air, a ? block, a belt, cloth', () => {
+    for (let col = 1; col < LEVEL.cols; col++) expect(tilemap.tileAt(LEVEL, col, -1), `col ${col}`).toBe('.')
+  })
+
+  it('is open below the map and past its sides, over a wall as well', () => {
+    for (const [col, row] of [[0, 2], [-1, 0], [-1, 1], [6, 1], [-1, -1], [6, -1]] as const) {
+      expect(tilemap.tileAt(LEVEL, col, row), `${col},${row}`).toBe('.')
+    }
+    expect(tilemap.tileAt(parseLevel([]), 0, -1)).toBe('.')
+  })
+})
+
 describe('the tile alphabet', () => {
   // Two levels in two branches once gave the same letter to a flag and to a coin. Git merged that
   // without a conflict, and each tile then also acted as the other.

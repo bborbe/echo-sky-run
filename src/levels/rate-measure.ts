@@ -11,10 +11,12 @@ import { createSim, stepSim } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import {
   CHASER_BOT,
+  CRATE_CRAB,
   findCheckpoints,
   findTile,
   GEAR_GOOMBA,
   GUST_WING,
+  HOOK_GULL,
   isSolid,
   ONEWAY,
   parseLevel,
@@ -50,6 +52,8 @@ const HITBOX_CHECKED: ReadonlyMap<string, string> = new Map([
   [SPIKE_BEETLE, 'spike-beetle'],
   [GUST_WING, 'gust-wing'],
   [CHASER_BOT, 'chaser-bot'],
+  [CRATE_CRAB, 'crate-crab'],
+  [HOOK_GULL, 'hook-gull'],
   [PISTON, 'piston'],
 ])
 
@@ -58,6 +62,8 @@ const UNMODELLED_BY_L: ReadonlyMap<string, string> = new Map([
   [SPIKE_BEETLE, 'spike-beetle'],
   [GUST_WING, 'gust-wing'],
   [CHASER_BOT, 'chaser-bot'],
+  [CRATE_CRAB, 'crate-crab'],
+  [HOOK_GULL, 'hook-gull'],
   [PISTON, 'piston'],
 ])
 
@@ -117,9 +123,8 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
   const { route } = inputs
   const autopilot = route === undefined ? runAutopilot(profile) : route.run()
   // The casual route is the level's own walking-pace plan when it declares one; otherwise the
-  // no-sprint clear. 1-4 has no no-sprint clear (a walker is squashed by an intro piston), so it
-  // declares the plan that survives — reading a dead run's frames as its casual pace would be a
-  // measurement of nothing. A level's own route never sprints, so it is its casual clear too.
+  // no-sprint clear. A level whose no-sprint run dies declares the plan that survives: reading a dead
+  // run's frames as its casual pace would be a measurement of nothing. A level's own route never sprints, so it is its casual clear too.
   const casual =
     inputs.casualRoute !== undefined
       ? inputs.casualRoute()
@@ -170,7 +175,7 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
 
   const jitter = jitterClear(profile, route?.driver)
   const spots = safeSpotReport(profile, route?.driver)
-  const fuzz = fuzzLevel(profile.rows)
+  const fuzz = fuzzLevel(profile.rows, { rulesFor: () => profile.rules })
 
   const encounters = encounterList(map)
   const echo = encounters.filter((e) => e.mechanic === 'echo').sort((a, b) => a.x - b.x)

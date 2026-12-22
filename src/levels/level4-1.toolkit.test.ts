@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest'
 import { TILE } from '../physics/constants.ts'
 import { LEVEL_4_1_GAP, LEVEL_ROWS } from './level4-1.level.ts'
 import { LEVEL_4_1_PROFILE } from './level4-1.route.ts'
+import { simRulesFor } from './sim-rules.ts'
 import { runAutopilot, TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
 import { blindJumps, unseenFalls } from '../toolkit/blind-jump.ts'
 import { checkpointReport } from '../toolkit/checkpoints.ts'
@@ -110,7 +111,7 @@ describe('level 4-1 passes the level toolkit', () => {
   })
 
   it('survives random input with no soft-lock, solid overlap or crash (K)', () => {
-    const findings = fuzzLevel(LEVEL_ROWS)
+    const findings = fuzzLevel(LEVEL_ROWS, { rulesFor: () => simRulesFor('4-1') })
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
+import { OLD_LEVEL_1_4_ROWS } from '../levels/fixtures/old-level1-4.ts'
 import { findTile, parseLevel, SPAWN } from '../physics/tilemap.ts'
 import { VIEW_H } from './camera.ts'
 import { focusedLevelId, heroCamera, heroCropRect, previewCamera, previewSource } from './preview.ts'
@@ -42,8 +43,9 @@ describe('preview frames', () => {
     const kit = stillBackdrop('1-1', previewSource(one))
     expect(kit.mills.length).toBeGreaterThan(0)
     expect(kit.height).toBe(one.rows.length * 16)
-    const plain = LEVEL_CATALOGUE.find((level) => level.id === '1-3')!
-    expect(stillBackdrop('1-3', previewSource(plain))).toEqual({ mills: [], height: 0 })
+    // The old 1-4, under its debug room's id, has no kit.
+    const plain = { ...one, id: 'test-old-1-4', rows: OLD_LEVEL_1_4_ROWS }
+    expect(stillBackdrop('test-old-1-4', previewSource(plain))).toEqual({ mills: [], height: 0 })
     expect(stillBackdrop(null, null)).toEqual({ mills: [], height: 0 })
   })
 

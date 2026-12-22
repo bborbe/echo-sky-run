@@ -100,3 +100,37 @@ describe('the Echo-free restart rule agrees with what the real step can cross', 
     }
   })
 })
+
+describe('a `#` in the top row goes on above the map for the restart rule too', () => {
+  // A low map: a jump's arc leaves it, so only the wall going on above the edge stops Pip.
+  const walled = (top: '#' | '.') => {
+    const width = 30
+    return parseLevel(
+      Array.from({ length: 6 }, (_, r) => {
+        let line = ''
+        for (let c = 0; c < width; c++) {
+          let ch = '.'
+          if (r >= 4) ch = '#'
+          else if (c === 12) ch = r === 0 ? top : '#'
+          else if (r === 3 && c === 2) ch = 'S'
+          else if (r === 3 && c === width - 3) ch = 'F'
+          line += ch
+        }
+        return line
+      }),
+    )
+  }
+  const restarts = (top: '#' | '.'): number => {
+    const sim = createSim(walled(top), undefined, { echoLimit: 1, warp: true })
+    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
+    sim.echoesLeft = 0
+    for (let i = 0; i <= RESTART_GRACE_F + 2 && sim.roomRestarts === 0; i++) stepSim(sim, STILL)
+    return sim.roomRestarts
+  }
+
+  it('restarts before a wall drawn up to the top row, and not before one that ends below the edge', () => {
+    expect(restarts('#'), 'nobody gets over it').toBe(1)
+    expect(restarts('.'), 'a jump clears this one').toBe(0)
+  })
+})
+

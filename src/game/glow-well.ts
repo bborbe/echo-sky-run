@@ -4,7 +4,8 @@
 //
 // Pure and deterministic: the light's height is a function of the frames since the coin was taken. A
 // level opts in through `SimRules.wells`; without it nothing here runs. The reachability solver does not
-// key on this state yet, so a shipped level that uses a well has to add it there first.
+// key on this state yet, so a shipped level that uses a well has to add it there first;
+// `level-rules.guard.test.ts` fails until it does.
 
 import type { Box } from '../physics/collision.ts'
 import { TILE } from '../physics/constants.ts'
