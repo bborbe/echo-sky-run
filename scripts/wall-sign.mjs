@@ -1,0 +1,189 @@
+// The sign of an Echo a wall refuses, in the real game: a real C key in the air beside a wall. Run by the
+// browser check (e2e.mjs), or alone against a served build, on a slowed processor if asked:
+//
+//   E2E_URL=http://localhost:4173/echo-sky-run/ SLOW=6 node scripts/wall-sign.mjs
+
+import { pathToFileURL } from 'node:url'
+import { chromium } from 'playwright'
+
+const JUMPS = 6
+
+/**
+ * The old 1-2 with Pip against its left wall. The Echo is wider than he is, so the wall refuses it at every
+ * height of the jump, and a key that arrives late on a slow machine still arrives at a refused spot. Only
+ * one that arrives after he has landed proves nothing (it is told to jump), and then he jumps again.
+ * `loaded` runs once the page and its sounds are ready.
+ */
+export async function pressBesideWall(page, url, loaded = async () => {}) {
+  await page.goto(`${url}?audiolog=1&level=test-old-1-2&x=17&y=242`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 60000 })
+  // A real key unlocks the sound.
+  await page.keyboard.press('ArrowLeft')
+  await page.waitForFunction(() => window.__echoSkyRun.audio().ready, null, { timeout: 60000 })
+  await loaded()
+  await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    const seen = { sign: null, red: 0, gone: false, echoes: 0, cue: false }
+    window.__wallSeen = seen
+    // Every drawn frame: the first one with the sign, and what the canvas shows at its plate then.
+    const look = () => {
+      const sign = game.wallSign()
+      seen.echoes = Math.max(seen.echoes, game.state().echoes)
+      if (sign !== null && seen.sign === null) {
+        seen.sign = sign
+        seen.cue = game.refusalCue()?.active === true
+        const part = sign.parts[0]
+        const x = Math.round(part.x + part.w) - 14 - Math.round(game.drawnCameraX())
+        const y = Math.round(part.y + part.h / 2) - 7 - Math.round(game.drawnCameraY())
+        const { data } = document.querySelector('#game').getContext('2d').getImageData(x, y, 15, 15)
+        for (let i = 0; i < data.length; i += 4) {
+          if (Math.abs(data[i] - 0xff) + Math.abs(data[i + 1] - 0x5a) + Math.abs(data[i + 2] - 0x4d) < 12) seen.red++
+        }
+      }
+      if (sign === null && seen.sign !== null) seen.gone = true
+      requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })
+  let refuseSounds = 0
+  let placeSounds = 0
+  let jumps = 0
+  let signed = false
+  while (!signed && jumps < JUMPS) {
+    jumps += 1
+    // The bubble of a press that came too late has to be gone before the next one is judged.
+    await page.waitForFunction(() => window.__echoSkyRun.state().grounded && window.__echoSkyRun.refusalCue()?.active !== true, null, { timeout: 30000 })
+    const from = await page.evaluate(() => window.__echoSkyRun.audio().log.length)
+    await page.keyboard.down('Space')
+    const rising = await page.waitForFunction(() => !window.__echoSkyRun.state().grounded, null, { timeout: 5000 }).then(
+      () => true,
+      () => false,
+    )
+    if (rising) await page.keyboard.press('KeyC')
+    await page.keyboard.up('Space')
+    if (!rising) continue
+    // The press is answered by the sound, whatever the picture does; the sign is up on that very frame.
+    await page
+      .waitForFunction((n) => window.__echoSkyRun.audio().log.slice(n).some((e) => e.event.startsWith('echo-')), from, { timeout: 10000 })
+      .catch(() => {})
+    // Long enough for a second sound, a late Echo and the end of the sign.
+    await page.evaluate(async () => {
+      const game = window.__echoSkyRun
+      const until = game.state().frames + 40
+      const deadline = performance.now() + 20000
+      while (game.state().frames < until && performance.now() < deadline) await new Promise((r) => requestAnimationFrame(r))
+    })
+    const heard = await page.evaluate((n) => window.__echoSkyRun.audio().log.slice(n).filter((e) => e.event.startsWith('echo-')), from)
+    refuseSounds = heard.filter((e) => e.event === 'echo-refuse' && e.played).length
+    placeSounds = heard.filter((e) => e.event === 'echo-place').length
+    signed = await page.evaluate(() => window.__wallSeen.sign !== null)
+  }
+  return { ...(await page.evaluate(() => window.__wallSeen)), jumps, refuseSounds, placeSounds }
+}
+
+/** Step by step, where the wall would refuse too: a press on the ground, and one in the air with the charge spent. */
+export async function pressForOtherReasons(page, url) {
+  await page.goto(`${url}?level=test-old-1-2&x=78&y=242`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 60000 })
+  return page.evaluate(() => {
+    const game = window.__echoSkyRun
+    const said = () => ({ sign: game.wallSign() !== null, cue: game.refusalCue()?.active === true ? game.refusalCue().text : null })
+    for (let i = 0; i < 5; i++) game.step({})
+    game.step({ echoPressed: true })
+    const ground = said()
+    for (let i = 0; i < 80; i++) game.step({})
+    /** The tenth step of a jump is beside the wall. With `spend`, the third has left an Echo below it. */
+    const jump = (spend) => {
+      for (let i = 0; i < 10; i++) game.step({ jump: true, jumpPressed: i === 0, echoPressed: spend && i === 3 })
+      const { airCharges } = game.state()
+      game.step({ jump: true, echoPressed: true })
+      return { airCharges, ...said() }
+    }
+    const wall = jump(false)
+    for (let i = 0; i < 120; i++) game.step({})
+    return { ground, wall, spent: jump(true) }
+  })
+}
+
+/** In 1-S an Echo lives longer than elsewhere: a press beside its left wall, and a good one right after it. */
+export async function pressTwiceInTheVault(page, url) {
+  await page.goto(`${url}?level=1-S`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 60000 })
+  return page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    for (let i = 0; i < 60; i++) game.step({ left: true })
+    for (let i = 0; i < 6; i++) game.step({ jump: true, jumpPressed: i === 0, right: true, sprint: true })
+    game.step({ jump: true, right: true, sprint: true, echoPressed: true })
+    const refused = { sign: game.wallSign() !== null, echoes: game.state().echoes }
+    for (let i = 0; i < 14; i++) game.step({ jump: true, right: true, sprint: true })
+    const between = game.wallSign() !== null
+    game.step({ jump: true, right: true, sprint: true, echoPressed: true })
+    return { refused, between, placed: { sign: game.wallSign() !== null, echoes: game.state().echoes } }
+  })
+}
+
+/**
+ * Where a room has a number of Echoes: on its last platform, falling past the edge, once with one left and
+ * once with none. The spent ones have faded, so the key is no warp, and the way on needs no Echo, so the
+ * room does not start over.
+ */
+export async function pressWithoutSupply(page, url) {
+  const press = async (spend) => {
+    await page.goto(`${url}?level=test-fair-warp&x=1960&y=34`, { waitUntil: 'load' })
+    await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 60000 })
+    return page.evaluate((spend) => {
+      const game = window.__echoSkyRun
+      const EDGE = 119 * 16
+      for (let i = 0; i < 20; i++) game.step({})
+      for (let n = 0; n < spend; n++) {
+        for (let i = 0; i < 12; i++) game.step({ jump: true, jumpPressed: i === 0, echoPressed: i === 10 })
+        // On the Echo until it fades, then down to the floor for the next charge.
+        for (let i = 0; i < 300; i++) game.step({})
+      }
+      for (let i = 0; i < 200 && game.state().y < 38; i++) game.step({ left: game.state().x + 12 > EDGE })
+      const { echoesLeft, airCharges, echoes, x, y } = game.state()
+      game.step({ echoPressed: true })
+      return { echoesLeft, airCharges, echoes, x, y, sign: game.wallSign() !== null, cue: game.refusalCue()?.active === true ? game.refusalCue().text : null }
+    }, spend)
+  }
+  return { left: await press(1), spent: await press(2) }
+}
+
+export const SUPPLY_SIGN_RULE = 'with the room\'s Echoes used up the wall gets no blame; with one left it does'
+export const holdsSupplySignRule = (r) =>
+  r.left.echoesLeft === 1 && r.left.sign && r.left.cue === null && r.spent.echoesLeft === 0 && !r.spent.sign && r.spent.cue === 'NO ECHOES'
+
+export const VAULT_SIGN_RULE = 'in 1-S too the wall sign goes at once when the next press places an Echo'
+export const holdsVaultSignRule = (r) => r.refused.sign && r.refused.echoes === 0 && r.between && !r.placed.sign && r.placed.echoes === 1
+
+export const WALL_SIGN_RULE =
+  'a real C key in the air beside a wall is refused: the sign is on the canvas on that frame, the refuse sound comes once, no Echo'
+export const holdsWallSignRule = (r) =>
+  r.sign !== null && r.sign.parts.length === 1 && r.red > 20 && r.gone && !r.cue && r.echoes === 0 && r.refuseSounds === 1 && r.placeSounds === 0
+
+export const OTHER_REASONS_RULE = 'the wall sign is for the wall alone: on the ground it is JUMP THEN C, with the charge spent neither'
+export const holdsOtherReasonsRule = (r) =>
+  !r.ground.sign && r.ground.cue === 'JUMP THEN C' && r.wall.sign && r.wall.cue === null && r.spent.airCharges === 0 && !r.spent.sign && r.spent.cue === null
+
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const url = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
+  const browser = await chromium.launch({ args: ['--mute-audio'] })
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  const cdp = await page.context().newCDPSession(page)
+  const slowTo = (rate) => cdp.send('Emulation.setCPUThrottlingRate', { rate })
+  const wall = await pressBesideWall(page, url, () => slowTo(Number(process.env.SLOW ?? 1)))
+  await slowTo(1)
+  const other = await pressForOtherReasons(page, url)
+  const vault = await pressTwiceInTheVault(page, url)
+  const supply = await pressWithoutSupply(page, url)
+  await browser.close()
+  const results = [
+    [holdsWallSignRule(wall), WALL_SIGN_RULE, wall],
+    [holdsOtherReasonsRule(other), OTHER_REASONS_RULE, other],
+    [holdsVaultSignRule(vault), VAULT_SIGN_RULE, vault],
+    [holdsSupplySignRule(supply), SUPPLY_SIGN_RULE, supply],
+  ]
+  for (const [ok, rule, seen] of results) console.log(`${ok ? 'PASS' : 'FAIL'}  ${rule}: ${JSON.stringify(seen)}`)
+  process.exit(results.every(([ok]) => ok) ? 0 : 1)
+}

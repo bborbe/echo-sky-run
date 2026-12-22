@@ -10,6 +10,7 @@ import {
   Juice,
   SHAKE_F,
   SHAKE_PX,
+  WALL_SIGN_F,
   type StepFacts,
 } from './juice.ts'
 
@@ -250,6 +251,65 @@ describe('juice', () => {
     expect(j.effects.some((e) => e.active && e.kind === 'fizzle')).toBe(true)
   })
 
+  describe('the sign of an Echo a wall refused', () => {
+    const echoWall = { box: { x: 90, y: 150, w: 32, h: 4 }, parts: [{ x: 112, y: 150, w: 10, h: 4 }] }
+    const WALLED = facts({ echoRefused: true, echoWall, grounded: false, wasGrounded: false })
+    const AIR = facts({ grounded: false, wasGrounded: false })
+
+    it('is up on the very step of the press, stays WALL_SIGN_F steps, fades and is gone', () => {
+      const j = new Juice()
+      expect(j.wallSign).toBeNull()
+      step(j, WALLED)
+      expect(j.wallSign).toEqual(echoWall)
+      const alphas: number[] = []
+      let up = 0
+      while (j.wallSign !== null && up < 100) {
+        alphas.push(j.wallSignLook().alpha)
+        up++
+        step(j, AIR)
+      }
+      expect(up).toBe(WALL_SIGN_F)
+      // About a third of a second at 60 steps a second.
+      expect(up / 60).toBeCloseTo(1 / 3, 1)
+      expect(alphas[0]).toBe(1)
+      expect(alphas.at(-1)).toBeLessThan(0.2)
+      expect(alphas).toEqual([...alphas].sort((a, b) => b - a))
+    })
+
+    it('stands in for the fizzle and raises no bubble', () => {
+      const j = new Juice()
+      step(j, WALLED)
+      expect(j.effects.some((e) => e.active)).toBe(false)
+      expect(j.refusedCue).toBe(0)
+    })
+
+    it('is absent for a refusal that is not a wall: on the ground, or with the charge spent', () => {
+      for (const grounded of [true, false]) {
+        const j = new Juice()
+        step(j, facts({ echoRefused: true, echoWall: null, grounded }))
+        expect(j.wallSign).toBeNull()
+        expect(j.refusedCue).toBe(grounded ? ECHO_REFUSED_F : 0)
+      }
+    })
+
+    it('leaves the word to JUMP THEN C when Pip has landed on the step of the press', () => {
+      const j = new Juice()
+      step(j, facts({ echoRefused: true, echoWall, grounded: true, wasGrounded: false }))
+      expect(j.wallSign).toBeNull()
+      expect(j.refusedCue).toBe(ECHO_REFUSED_F)
+    })
+
+    it('goes at once when the next press places an Echo, and when Pip dies', () => {
+      const after = [facts({ grounded: false, echoPlaced: echoWall.box }), DEATH]
+      for (const next of after) {
+        const j = new Juice()
+        step(j, WALLED)
+        step(j, next)
+        expect(j.wallSign).toBeNull()
+      }
+    })
+  })
+
   it('bumps an emptied ? block up and back down', () => {
     const j = new Juice()
     step(j, facts({ blockHit: { col: 24, row: 9 } }))
@@ -271,5 +331,29 @@ describe('juice', () => {
       return JSON.stringify(j.particles.filter((p) => p.active))
     }
     expect(run()).toBe(run())
+  })
+})
+
+describe('wading', () => {
+  const drops = (j: Juice): number => j.particles.filter((p) => p.active && p.kind === 'drop').length
+  const dust = (j: Juice): number => j.particles.filter((p) => p.active && p.kind === 'dust').length
+
+  it('throws up water instead of dust when he lands in the shallows', () => {
+    const wet = new Juice()
+    step(wet, { ...LAND, wading: true })
+    expect([drops(wet) > 6, dust(wet)]).toEqual([true, 0])
+    const dry = new Juice()
+    step(dry, LAND)
+    expect([drops(dry), dust(dry) > 0]).toEqual([0, true])
+  })
+
+  it('kicks up a few drops as he runs through them, and none while he stands', () => {
+    const j = new Juice()
+    for (let i = 0; i < 20; i++) step(j, facts({ wading: true }))
+    expect(drops(j)).toBe(0)
+    for (let i = 0; i < 20; i++) step(j, facts({ wading: true, vx: 2, inputDir: 1 }))
+    expect(drops(j)).toBeGreaterThan(3)
+    for (let i = 0; i < 40; i++) step(j, facts({ wading: true }))
+    expect(drops(j), 'they fall back').toBe(0)
   })
 })

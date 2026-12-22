@@ -10,7 +10,31 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: World 2 has its own music, "Brasswater Harbour": a swaying sea shanty in 6/8 with an accordion tune, an oom-pah bass and a ship's bell, 40 seconds a round, made by the game's own synth. Level 2-1 and the harbour's test rooms play it (`music: 'world-2'` in `LEVEL_META`), and 2-1's bell buoys ring in its key; every other level sounds as before.
+
+- fix: the release run ends green when the GitHub release already exists, and leaves that release as it is; its slow tests run as four jobs side by side instead of being cut off after 25 minutes. A nightly slow job that hits its time limit is now reported like a failed one
+
+- fix: level 2-1 has open sky above its highest places, so the view follows Pip up: a sprint jump off the warehouse stack, and another one off an Echo left at its top, no longer carry him out of the picture. The way through the level is the same, frame for frame.
+
+- fix: the last ride of level 2-1 forgives more. The ship puts out a gangway of six planks, so a jump off the Echo reaches her sooner: from a running start there are at least 1.3 seconds for it, where it was as little as 0.6 and only just before the Echo faded.
+
+- fix: while Pip rides an Echo that moves, the view holds its height, as it does in the air, and settles once the Echo stops or he stands on something else. On the last ride of 2-1 the ringing buoys stay in the picture.
+
+- feat: beating the Clockwork Baron opens World 2: 2-1 unlocks in the level selection the way every cleared or skipped level opens the next, and a save in which he is already beaten finds it open.
+
+- feat: level 2-1, Running the Pier, World 2's first level: an Echo left at a run keeps moving and carries Pip over the water. He tries it over an empty dry dock, then over open water, and at the end he sprints off the pier and rides past six ringing buoys onto a ship. The run key picks the Echo's speed, and a painted board at the start shows both. Flags stand before the first water, before the beetle yard and before the last ride, and the yard's flag makes him Super. It has three Relic Coins, two mushrooms, a medal table and its own golden replay.
+
+- feat: the harbour art kit gains bell buoys that ring one note higher each time Pip or his Echo passes, light up and rock; shallows he wades through with a splash; an empty dry dock; a ship's side with deck, mast and wheelhouse; and a board that shows the run key and the Echo key in use, on keyboard and gamepad.
+
+- fix: the harbour art kit draws a dock under a `?` block with its boards, and no longer leaves see-through corners between two crates or between a crate and the dock.
+
+## v0.34.0
+
+- feat: when a wall refuses the Echo, a short red sign shows where the wall is in the way. A press on the ground or with the charge spent looks as before.
+
 - feat: the Baron's Clocktower (1-B) and the Relic Vault (1-S) are drawn in World 1's look: a clock room over the meadow, and the old aqueduct with its broken spans. No level of World 1 has a theme of its own any more; how both stages play is unchanged.
+
+## v0.33.0
 
 - fix: in the fair-warp room, one Echo left on the switch floor no longer leaves Pip waiting for ever: a room with an Echo limit also restarts when Pip stands on a floor that lies deeper than every Echo left, used as a step, can climb. The switch floor moves two tiles down so that one Echo never reaches back up.
 

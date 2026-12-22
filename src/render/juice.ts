@@ -40,9 +40,18 @@ export const ECHO_REFUSED_TEXT = 'JUMP THEN C'
 export const WARP_REFUSED_TEXT = 'NO ROOM'
 /** World 5's Echo limit: the room's supply is spent, so no Echo can be placed. */
 export const OUT_OF_ECHOES_TEXT = 'NO ECHOES'
+/** How long the wall sign stays up: a third of a second, long enough to see and too short to jump for. */
+export const WALL_SIGN_F = 20
+/** Frames at its end over which the wall sign fades. */
+const WALL_SIGN_FADE_F = 10
+/** Frames at its start in which the wall sign knocks against the wall. */
+const WALL_SIGN_KNOCK_F = 6
 export const BLOCK_BUMP_F = 8
 export const DUST_F = 16
 export const SPARK_F = 12
+/** A drop of water off a landing or a step in the shallows, and the frames between two steps' drops. */
+export const DROP_F = 26
+const WADE_F = 9
 /** A landing faster than this kicks up dust. */
 const DUST_LANDING_VY = 1.5
 /** A turn against this much speed skids and kicks dust. */
@@ -59,6 +68,18 @@ export interface Box {
 
 export interface StompFact extends Box {
   readonly kind: EnemyKind
+}
+
+/** Where an Echo refused by a wall would have stood, and which parts of it the wall is in the way of. */
+export interface EchoWallFact {
+  readonly box: Box
+  readonly parts: readonly Box[]
+}
+
+/** How the wall sign looks at one age: its opacity and its sideways knock in px. */
+export interface WallSignLook {
+  alpha: number
+  knock: number
 }
 
 /**
@@ -91,6 +112,11 @@ export interface StepFacts {
   /** The Echo key was pressed with the room's Echo supply spent (world 5's limit). */
   readonly echoLimitRefused?: boolean
   /**
+   * The Echo a wall refused this step: its box, and the parts of it that stick in the wall. Absent or
+   * null for every other refusal, and for none.
+   */
+  readonly echoWall?: EchoWallFact | null
+  /**
    * The text of a refused warp, or null when none was refused this frame. Absent means none, so a
    * caller that predates the warp is unchanged.
    */
@@ -102,6 +128,8 @@ export interface StepFacts {
   readonly poseFrame: number
   readonly facing: -1 | 1
   readonly superForm: boolean
+  /** Pip stands in the shallows: a landing splashes and a step kicks up drops. Absent means dry ground. */
+  readonly wading?: boolean
 }
 
 /**
@@ -127,7 +155,7 @@ export interface Effect {
   row: number
 }
 
-export type ParticleKind = 'dust' | 'spark'
+export type ParticleKind = 'dust' | 'spark' | 'drop'
 
 export interface Particle {
   active: boolean
@@ -184,6 +212,10 @@ export class Juice {
   refusedCue = 0
   /** The text the refusal bubble carries: the placement's instruction, or the warp's `NO ROOM`. */
   refusedText = ECHO_REFUSED_TEXT
+  /** The Echo a wall refused last. On screen while `wallSignF` is above 0. */
+  wallSign: EchoWallFact | null = null
+  /** Frames left on the wall sign. */
+  wallSignF = 0
   readonly effects: Effect[] = Array.from({ length: MAX_EFFECTS }, () => ({
     active: false,
     kind: 'spawn-ring' as EffectKind,
@@ -214,9 +246,11 @@ export class Juice {
   private squashTimer = 0
   private squashKind: 'stretch' | 'squash' = 'squash'
   private skidTimer = 0
+  private wadeTimer = 0
   private random = lcg(0x5eed)
   private readonly scale = { sx: 1, sy: 1 }
   private readonly offset = { x: 0, y: 0 }
+  private readonly signLook: WallSignLook = { alpha: 0, knock: 0 }
 
   reset(): void {
     this.hitStop = 0
@@ -225,8 +259,10 @@ export class Juice {
     this.shakePeak = SHAKE_F
     this.refusedCue = 0
     this.refusedText = ECHO_REFUSED_TEXT
+    this.clearWallSign()
     this.squashTimer = 0
     this.skidTimer = 0
+    this.wadeTimer = 0
     this.random = lcg(0x5eed)
     for (const e of this.effects) e.active = false
     for (const p of this.particles) p.active = false
@@ -270,6 +306,7 @@ export class Juice {
   tick(): void {
     if (this.shake > 0) this.shake -= 1
     if (this.refusedCue > 0) this.refusedCue -= 1
+    if (this.wallSignF > 0 && --this.wallSignF === 0) this.wallSign = null
     if (this.squashTimer > 0) this.squashTimer -= 1
     for (const e of this.effects) if (e.active) this.age(e)
     for (const p of this.particles) {
@@ -285,7 +322,7 @@ export class Juice {
         p.vx *= 0.85
         p.vy -= 0.02
       } else {
-        p.vy += 0.08
+        p.vy += p.kind === 'drop' ? 0.14 : 0.08
       }
     }
   }
@@ -299,14 +336,22 @@ export class Juice {
     if (f.wasGrounded && !f.grounded && f.vy < 0) this.startSquash('stretch')
     if (f.grounded && !f.wasGrounded) {
       this.startSquash('squash')
-      if (f.prevVy > DUST_LANDING_VY) {
+      if (f.wading === true) this.splash(feetX, feetY, f.prevVy > DUST_LANDING_VY ? 12 : 4)
+      else if (f.prevVy > DUST_LANDING_VY) {
         this.dust(feetX - 6, feetY - 6, -0.6)
         this.dust(feetX + 2, feetY - 6, 0.6)
       }
     }
 
+    if (f.wading === true && f.wasGrounded && Math.abs(f.vx) > SKID_SPEED) {
+      if (this.wadeTimer % WADE_F === 0) this.splash(feetX - Math.sign(f.vx) * 5, feetY, 3)
+      this.wadeTimer += 1
+    } else {
+      this.wadeTimer = 0
+    }
+
     // Turning at speed skids, and a skid kicks dust behind the feet every few frames.
-    const skidding = f.grounded && f.inputDir !== 0 && Math.sign(f.vx) === -f.inputDir && Math.abs(f.vx) > SKID_SPEED
+    const skidding = f.wading !== true && f.grounded && f.inputDir !== 0 && Math.sign(f.vx) === -f.inputDir && Math.abs(f.vx) > SKID_SPEED
     if (skidding) {
       if (this.skidTimer % SKID_PUFF_F === 0) this.dust(feetX - 4 + Math.sign(f.vx) * 4, feetY - 7, f.vx * 0.3)
       this.skidTimer += 1
@@ -336,6 +381,7 @@ export class Juice {
       const e = this.spawn('death', f.deathBox.x + f.deathBox.w / 2, f.deathBox.y + f.deathBox.h, DEATH_HOLD_F)
       if (e) e.superForm = f.deathSuper
       this.ghosts.length = 0
+      this.clearWallSign()
     } else if (f.bigHit) {
       this.shake = SHAKE_F
       this.shakePeak = SHAKE_F
@@ -347,6 +393,8 @@ export class Juice {
     if (f.echoPlaced !== null) {
       const cx = f.echoPlaced.x + f.echoPlaced.w / 2
       const cy = f.echoPlaced.y
+      // The next press was good: nothing red may stay on the Echo he can stand on.
+      this.clearWallSign()
       this.spawn('spawn-ring', cx, cy, SPAWN_RING_F)
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + this.random() * 0.4
@@ -363,13 +411,21 @@ export class Juice {
       })
     }
 
+    // A wall in the way is shown where it is in the way, in place of the fizzle at his feet. A press just
+    // above the floor that he has landed from by now is told to jump instead, as every press down there is.
+    const walled = f.echoWall != null && !f.grounded && !f.died
+    if (walled) {
+      this.wallSign = f.echoWall ?? null
+      this.wallSignF = WALL_SIGN_F
+    }
+
     if (f.echoLimitRefused === true) {
       // A limited room's spent supply: the bubble says why, wherever Pip is, rather than "jump then C".
       this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       this.refusedCue = ECHO_REFUSED_F
       this.refusedText = OUT_OF_ECHOES_TEXT
     } else if (f.echoRefused) {
-      this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
+      if (!walled) this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       // Only a grounded refusal has "jump" as its fix. Pressing C mid-air with the charge spent is a
       // different refusal, and the jump cue would be wrong there, so the instruction is gated on it.
       if (f.grounded) {
@@ -396,6 +452,22 @@ export class Juice {
         e.row = f.blockHit.row
       }
     }
+  }
+
+  /**
+   * How the wall sign looks now. It knocks against the wall as it appears and fades at its end; with
+   * reduced motion it stands still, shows once and is gone. The result is shared; read it before the next call.
+   */
+  wallSignLook(): WallSignLook {
+    const age = WALL_SIGN_F - this.wallSignF
+    this.signLook.alpha = this.reducedMotion ? 1 : Math.min(1, this.wallSignF / WALL_SIGN_FADE_F)
+    this.signLook.knock = this.reducedMotion || age >= WALL_SIGN_KNOCK_F ? 0 : age % 4 < 2 ? 1 : -1
+    return this.signLook
+  }
+
+  private clearWallSign(): void {
+    this.wallSign = null
+    this.wallSignF = 0
   }
 
   /** The ground shakes: a glow well has woken. */
@@ -491,6 +563,14 @@ export class Juice {
 
   private dust(x: number, y: number, vx: number): void {
     this.particle('dust', x, y, vx + (this.random() - 0.5) * 0.3, -0.15 - this.random() * 0.2, DUST_F)
+  }
+
+  /** `n` drops thrown up out of the water, out to both sides. */
+  private splash(x: number, y: number, n: number): void {
+    for (let i = 0; i < n; i++) {
+      const out = n === 1 ? 0 : (i / (n - 1)) * 2 - 1
+      this.particle('drop', x + out * 6, y - 3, out * 1.1 + (this.random() - 0.5) * 0.5, -(n > 4 ? 1.7 : 1) - this.random() * 0.9 * (1.4 - Math.abs(out)), DROP_F)
+    }
   }
 
   private particle(kind: ParticleKind, x: number, y: number, vx: number, vy: number, life: number): void {
