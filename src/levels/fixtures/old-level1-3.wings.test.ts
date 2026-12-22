@@ -107,14 +107,21 @@ describe('the old level 1-3 — the Gust-Wing changes a decision', () => {
     expect(fast.frames).toBe(2125)
   })
 
-  it('R₁ contains the far-ledge column with the wing; R₂ lacks it without', { timeout: 60000 }, () => {
-    const r1 = reachableLedgeColumns(OLD_LEVEL_1_3_ROWS)
-    const r2 = reachableLedgeColumns(ROWS_WITHOUT_WING)
+  // Two tests, because one sweep takes about 25 s on a slow machine and both came close to the limit.
+  let withWing: Set<number> | undefined
+
+  it('R₁ contains the far-ledge column with the wing', { timeout: 60000 }, () => {
+    withWing = reachableLedgeColumns(OLD_LEVEL_1_3_ROWS)
     // The stored constant: with the wing, the far ledge's column is reachable at its row band.
-    expect([...r1].sort((a, b) => a - b)).toContain(ROOM.farLedgeCol)
+    expect([...withWing].sort((a, b) => a - b)).toContain(ROOM.farLedgeCol)
+  })
+
+  it('R₂ lacks the far-ledge column without the wing, and is smaller than R₁', { timeout: 60000 }, () => {
+    const r2 = reachableLedgeColumns(ROWS_WITHOUT_WING)
     // Without the wing the plain jump dies a tile short, so the far ledge is not in R₂.
     expect([...r2].sort((a, b) => a - b)).not.toContain(ROOM.farLedgeCol)
     // The wing changes the reachable set, so R₂ is not R₁.
+    const r1 = withWing ?? reachableLedgeColumns(OLD_LEVEL_1_3_ROWS)
     expect(r2.size).toBeLessThan(r1.size)
   })
 })

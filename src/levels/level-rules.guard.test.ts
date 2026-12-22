@@ -209,6 +209,7 @@ describe('a test room keeps every rule it declares', () => {
       warp: true,
       oneEcho: true,
       wells: [{ coin: { col: 0, row: 0 }, gate: { col: 1, row: 0 } }],
+      echoLimit: 2,
       goggles: { maxEchoes: 2, lifeF: 360 },
       boss: true,
       bossId: 'ferrier',

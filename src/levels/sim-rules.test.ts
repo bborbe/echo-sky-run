@@ -21,6 +21,21 @@ describe('simRulesFor', () => {
     expect(simRulesFor('test-warp')).toEqual({ warp: true })
   })
 
+  it('turns the warp and the Echo limit on for the fair-warp room, and no other test room', () => {
+    expect(findTestRoom('test-fair-warp')?.warp).toBe(true)
+    expect(findTestRoom('test-fair-warp')?.echoLimit).toBe(2)
+    expect(simRulesFor('test-fair-warp')).toEqual({ warp: true, echoLimit: 2 })
+    for (const room of ['test-warp', 'test-momentum-echo', 'test-echo-gym', 'test-piston-gym']) {
+      expect(simRulesFor(room).echoLimit, room).toBeUndefined()
+    }
+  })
+
+  it('gives no shipped level the Echo limit', () => {
+    for (const level of LEVEL_CATALOGUE) {
+      expect(simRulesFor(level.id).echoLimit, level.id).toBeUndefined()
+    }
+  })
+
   it('gives a test room that declares nothing no rules', () => {
     expect(findTestRoom('test-echo-gym')?.echoMomentum).toBeUndefined()
     expect(simRulesFor('test-echo-gym')).toEqual({})

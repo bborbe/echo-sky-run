@@ -14,10 +14,12 @@ import {
   NEAR_MILL,
   SAIL_TURN_F,
   SUN,
+  VALLEY,
   paintMorning,
   paintGalleryBell,
   paintNearTower,
   paintSails,
+  paintValley,
 } from './meadow-scene.ts'
 import { HAZE_TOP, layers, parallaxOffset, skyStops, type Layer, type Shape } from './parallax.ts'
 import { FALL_FRAMES, PRISM_FALLS, PRISM_LAYERS, paintFallStreaks, paintPrismLight, type Fall } from './prism-scene.ts'
@@ -250,6 +252,21 @@ function meadowScenery(): MeadowScenery {
   return meadow
 }
 
+/**
+ * What lies far below a level over a chasm. Only two levels stand over one, so it is painted when the first
+ * of them comes up (`setSky`), with the level's own ground, and not at load.
+ */
+let valley: HTMLCanvasElement | null = null
+function valleyPicture(): HTMLCanvasElement {
+  if (valley === null) {
+    const [canvas, ctx] = makeCanvas(VALLEY.width * BG_SCALE, VALLEY.height * BG_SCALE)
+    ctx.scale(BG_SCALE, BG_SCALE)
+    paintValley(ctx)
+    valley = canvas
+  }
+  return valley
+}
+
 /** Paint a kit's scenery ahead of its first frame: about half a second's work, never inside a run. */
 export function preloadScenery(kit: ArtKitName): void {
   stripsOf(kit)
@@ -326,6 +343,7 @@ export class Background {
     this.skyPalette = sky
     this.kit = kit
     this.strips = kit === undefined ? this.stripsFor(sky) : stripsOf(kit.name)
+    if (kit?.name === 'windmill-meadows' && kit.horizon?.chasm === true) valleyPicture()
     this.paintSky()
   }
 
@@ -441,8 +459,9 @@ export class Background {
     const millFactor = horizon?.millFactor
     const landmark = horizon?.mill
     const { approach, sails } = horizon ?? {}
-    const sink = Math.max(0, height - VIEW_H - cameraY) * (this.kit?.horizon?.sink ?? 0) * k
+    const sink = (Math.max(0, height - VIEW_H - cameraY) * (this.kit?.horizon?.sink ?? 0) - (horizon?.rise ?? 0)) * k
     for (const { layer, canvas, top } of this.strips) {
+      if (layer.name === 'land' && horizon?.chasm === true) this.drawValley(cameraX, sink)
       const shift = layer.name === 'land' ? (horizon?.shift ?? 0) : 0
       const off =
         parallaxOffset(cameraX + (frames * (layer.drift ?? 0) - shift) / layer.factor, layer.factor, layer.width) * k
@@ -479,6 +498,14 @@ export class Background {
       const cy = (e.y - 8 - cameraY) * k
       ctx.drawImage(glow, cx - glow.width / 2, cy - glow.height / 2)
     }
+  }
+
+  /** The valley under a chasm level, scrolling with the hills it runs down from. */
+  private drawValley(cameraX: number, sink: number): void {
+    const k = BG_SCALE
+    const valley = valleyPicture()
+    const off = parallaxOffset(cameraX, VALLEY.factor, VALLEY.width) * k
+    for (let x = -off; x < this.viewW * k; x += valley.width) this.ctx.drawImage(valley, x, VALLEY.top * k + sink)
   }
 
   /** The moving part of a fall on a strip whose left edge is at `x`: a window on its sliding streaks. */
