@@ -3,7 +3,7 @@
 // is a handful of drawImage calls at sub-pixel offsets, which is what makes the parallax glide.
 
 import { SKY, type SkyPalette } from './art/palette.ts'
-import type { ArtKit, ArtKitName, Horizon } from '../levels/art-kit.ts'
+import type { ArtKit, ArtKitName, Horizon, MillApproach } from '../levels/art-kit.ts'
 import { TILE } from '../physics/constants.ts'
 import { VIEW_H } from './camera.ts'
 import { BOB_F, HARBOUR_LAYERS, HARBOUR_SUN, paintHarbourLight } from './harbour-scene.ts'
@@ -15,6 +15,7 @@ import {
   SAIL_TURN_F,
   SUN,
   paintMorning,
+  paintGalleryBell,
   paintNearTower,
   paintSails,
 } from './meadow-scene.ts'
@@ -439,6 +440,7 @@ export class Background {
     const horizon: Horizon | undefined = meadowKit?.horizon
     const millFactor = horizon?.millFactor
     const landmark = horizon?.mill
+    const { approach, sails } = horizon ?? {}
     const sink = Math.max(0, height - VIEW_H - cameraY) * (this.kit?.horizon?.sink ?? 0) * k
     for (const { layer, canvas, top } of this.strips) {
       const shift = layer.name === 'land' ? (horizon?.shift ?? 0) : 0
@@ -454,12 +456,16 @@ export class Background {
       }
       if (layer.name === lightOver && this.light !== null) ctx.drawImage(this.light, 0, sink)
       // The great mill stands on its hill, unless the level brings it forward of the crest.
-      if (meadowKit !== undefined && layer.name === 'land' && millFactor === undefined && landmark === undefined) {
+      if (meadowKit !== undefined && layer.name === 'land' && millFactor === undefined && landmark === undefined && approach === undefined) {
         for (let x = -off; x < this.viewW * k; x += canvas.width) this.drawHorizonMill(x, sink, frames)
       }
       if (layer.name === 'crest' && millFactor !== undefined && landmark === undefined) {
         this.drawHorizonMill(((horizon?.shift ?? 0) - cameraX * millFactor) * k, sink, frames)
       }
+    }
+    if (approach !== undefined) this.drawApproach(approach, cameraX, cameraY, frames)
+    if (sails !== undefined) {
+      this.drawSails((sails.col * TILE - cameraX) * k, (sails.row * TILE - cameraY) * k, sails.reach * k, frames)
     }
     if (landmark !== undefined) {
       const [x, y, foot] = [landmark.col, landmark.hubRow, landmark.footRow].map((t) => t * TILE)
@@ -500,20 +506,69 @@ export class Background {
     const half = (art.width / 2) * (sailScale ?? 1)
     if (cx + half < 0 || cx - half > this.viewW * k) return
     const hubH = m.foot - m.y
-    let tower = this.towers.get(hubH)
-    if (tower === undefined) {
-      const [canvas, tctx] = makeCanvas(NEAR_MILL.halfW(hubH) * 2 * k, (NEAR_MILL.head(hubH) + hubH) * k)
-      tctx.scale(k, k)
-      paintNearTower(tctx, hubH)
-      tower = canvas
-      this.towers.set(hubH, tower)
-    }
+    const tower = this.towerFor(hubH)
     ctx.drawImage(tower, cx - tower.width / 2, cy - NEAR_MILL.head(hubH) * k)
     ctx.save()
     ctx.translate(cx, cy)
     ctx.rotate(m.angle)
     ctx.drawImage(art, -half, -half, half * 2, half * 2)
     ctx.restore()
+  }
+
+  /** The kit's four sails about a hub, `reach` canvas px long. */
+  private drawSails(cx: number, cy: number, reach: number, frames: number): void {
+    if (cx + reach < 0 || cx - reach > this.canvas.width || cy + reach < 0 || cy - reach > this.canvas.height) return
+    const ctx = this.ctx
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(0.42 + (frames / SAIL_TURN_F) * Math.PI * 2)
+    ctx.drawImage(meadowScenery().nearSails, -reach, -reach, reach * 2, reach * 2)
+    ctx.restore()
+  }
+
+  /** The mill a level walks up to: it grows with the camera's way, and ends behind the building it is. */
+  private drawApproach(a: MillApproach, cameraX: number, cameraY: number, frames: number): void {
+    const k = BG_SCALE
+    const wall = (a.wallCol * TILE - cameraX) * k
+    if (wall <= 0) return
+    const t = Math.min(1, Math.max(0, cameraX / (a.over * TILE)))
+    const scale = a.fromScale * (a.toScale / a.fromScale) ** t
+    const x = ((a.fromCol + (a.toCol - a.fromCol) * t) * TILE - cameraX) * k
+    const foot = (a.footRow * TILE - cameraY) * k
+    const hubH = MILL.base - MILL.hubY
+    // Painted once at its largest and drawn smaller, so it is sharp all the way.
+    const full = Math.round(hubH * a.toScale)
+    const tower = this.towerFor(full)
+    const s = (hubH * scale) / full
+    const hub = foot - hubH * scale * k
+    const ctx = this.ctx
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, 0, wall, this.canvas.height)
+    ctx.clip()
+    ctx.drawImage(tower, x - (tower.width * s) / 2, hub - NEAR_MILL.head(full) * k * s, tower.width * s, tower.height * s)
+    if (a.bell === true) {
+      ctx.save()
+      ctx.translate(x, foot)
+      ctx.scale(scale * k, scale * k)
+      paintGalleryBell(ctx, 0.12 * Math.sin(frames / 40))
+      ctx.restore()
+    }
+    this.drawSails(x, hub, (MILL.sailR + 2) * scale * k, frames)
+    ctx.restore()
+  }
+
+  /** The near mill's tower for a hub `hubH` px over its foot, painted on first sight. */
+  private towerFor(hubH: number): HTMLCanvasElement {
+    let tower = this.towers.get(hubH)
+    if (tower === undefined) {
+      const [canvas, tctx] = makeCanvas(NEAR_MILL.halfW(hubH) * 2 * BG_SCALE, (NEAR_MILL.head(hubH) + hubH) * BG_SCALE)
+      tctx.scale(BG_SCALE, BG_SCALE)
+      paintNearTower(tctx, hubH)
+      tower = canvas
+      this.towers.set(hubH, tower)
+    }
+    return tower
   }
 
   /** The horizon's mill on a strip whose left edge is at `x`: tower, then its turning sails. */

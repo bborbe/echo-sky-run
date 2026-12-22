@@ -6,8 +6,9 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { OLD_LEVEL_1_4_PROFILE } from '../levels/fixtures/old-level1-4.route.ts'
 import { FUN_LEVELS } from '../levels/fun-levels.ts'
-import { casualRunInputs, measureFun } from './fun.ts'
+import { casualRunInputs, measureFun, type FunInput } from './fun.ts'
 
 /** The level the perturbation is applied to, and the frame the idle stretch is inserted at. */
 const PERTURBED = '1-1'
@@ -17,6 +18,10 @@ const IDLE_FRAMES = 180
 function plan(id: string) {
   const input = FUN_LEVELS.find((level) => level.profile.id === id)
   if (input === undefined) throw new Error(`no fun level ${id}`)
+  return planOf(input)
+}
+
+function planOf(input: FunInput) {
   const inputs = casualRunInputs(input.profile)
   return { input, inputs, result: measureFun({ ...input, inputs }) }
 }
@@ -38,11 +43,11 @@ describe('section artifacts', () => {
   })
 
   it('plots no rows for a section the casual run never entered', () => {
-    // 1-4's casual run dies at frame 222, so every section past col 32 has no frames. A zero-length
+    // The old 1-4's casual run dies at frame 222, so every section past col 32 has no frames. A zero-length
     // row would read as a measured stretch; the plan must carry none.
-    const { result } = plan('1-4')
+    const { result } = planOf({ id: '1-4', profile: OLD_LEVEL_1_4_PROFILE })
     const unreached = result.sections.filter((s) => s.f1 <= s.f0)
-    expect(unreached.length, '1-4 has sections the run never reached').toBeGreaterThan(0)
+    expect(unreached.length, 'the old 1-4 has sections the run never reached').toBeGreaterThan(0)
     for (const section of unreached) expect(section.decisionFrames).toHaveLength(2)
   })
 
