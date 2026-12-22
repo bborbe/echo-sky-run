@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- chore: the browser job in CI installs Chromium without system packages. The runner already has every library it needs; the extra fonts came from a mirror that took seven minutes twice, which ran the job into its 15-minute limit.
+
 ## v0.23.3
 
 - fix: 2-B, the Ferrier's arena, no longer draws World 1's Clockwork Baron. `bossViewOf` (`src/render/boss-view.ts`) gives the single-box `BossView` only to a boss without its own `sprites` list, so the Ferrier draws through its own sprites alone while the Baron is unchanged.
