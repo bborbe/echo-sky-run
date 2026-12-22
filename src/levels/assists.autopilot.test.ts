@@ -3,7 +3,7 @@ import type { Assists } from '../game/assists.ts'
 import { runAutopilot } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import { OLD_LEVEL_1_1_ECHO_AT_X, OLD_LEVEL_1_1_ROWS } from './fixtures/old-level1-1.ts'
-import { LEVEL_1_2_ROWS } from './level1-2.level.ts'
+import { OLD_LEVEL_1_2_ROWS } from './fixtures/old-level1-2.ts'
 import { LEVEL_1_3_PROFILE } from './level1-3.route.ts'
 import { completeLevel, MAP_NODE_IDS } from './map.ts'
 import { worldCleared } from './completion.ts'
@@ -14,7 +14,7 @@ const ALL_ASSISTS: Assists = { invincible: true, longEcho: true, recharge: true,
 
 const LEVELS: readonly LevelToolkitProfile[] = [
   { id: '1-1', rows: OLD_LEVEL_1_1_ROWS, echoAtX: OLD_LEVEL_1_1_ECHO_AT_X },
-  { id: '1-2', rows: LEVEL_1_2_ROWS, echoAtX: null },
+  { id: '1-2', rows: OLD_LEVEL_1_2_ROWS, echoAtX: null },
   LEVEL_1_3_PROFILE,
 ]
 

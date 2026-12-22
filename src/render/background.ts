@@ -4,7 +4,9 @@
 
 import { SKY, type SkyPalette } from './art/palette.ts'
 import type { ArtKit, ArtKitName, Horizon } from '../levels/art-kit.ts'
+import { TILE } from '../physics/constants.ts'
 import { VIEW_H } from './camera.ts'
+import { BOB_F, HARBOUR_LAYERS, HARBOUR_SUN, paintHarbourLight } from './harbour-scene.ts'
 import {
   MEADOW_LAYERS,
   MILL,
@@ -91,7 +93,10 @@ function paintLayer(layer: Layer): HTMLCanvasElement {
   return c
 }
 
-/** A kit's strip: painted sharp, softened once as a whole, then faded out before the haze line. */
+/**
+ * A kit's strip: painted sharp, softened once as a whole, then faded out over the layer's own rows —
+ * before the haze line, or for open water not at all.
+ */
 function paintSceneLayer(layer: SceneLayer): HTMLCanvasElement {
   const k = BG_SCALE
   const [sharp, sctx] = makeCanvas(layer.width * k, VIEW_H * k)
@@ -119,7 +124,7 @@ function paintSceneLayer(layer: SceneLayer): HTMLCanvasElement {
 
 /** A strip and how it scrolls, whichever way it was painted. */
 interface Strip {
-  readonly layer: Pick<SceneLayer, 'name' | 'factor' | 'width' | 'drift'>
+  readonly layer: Pick<SceneLayer, 'name' | 'factor' | 'width' | 'drift' | 'bob'>
   readonly canvas: HTMLCanvasElement
 }
 
@@ -138,6 +143,7 @@ interface KitScene {
 /** Exported for the test that holds each kit to its own scene. */
 export const KIT_SCENES: Readonly<Record<ArtKitName, KitScene>> = {
   'windmill-meadows': { layers: MEADOW_LAYERS, sun: SUN, light: paintMorning, lightOver: 'ranges', lightTo: HAZE_TOP },
+  'brasswater-harbour': { layers: HARBOUR_LAYERS, sun: HARBOUR_SUN, light: paintHarbourLight, lightOver: 'sea', lightTo: VIEW_H },
   'prism-hollow': {
     layers: PRISM_LAYERS, light: paintPrismLight, lightOver: 'bridge', lightTo: HAZE_TOP, falls: { over: 'falls', runs: PRISM_FALLS },
   },
@@ -338,8 +344,9 @@ export class Background {
   }
 
   /**
-   * Opaque pixels in each layer's strip above and below the haze line. A layer that draws nothing,
-   * or anything below the line, fails the browser check.
+   * Opaque pixels in each layer's strip above and below the haze line. In the browser check, which
+   * reads the base sky, a layer that draws nothing, or anything below the line, fails. A kit's open water
+   * is meant to draw below it.
    */
   layerCoverage(): { name: string; above: number; below: number }[] {
     const k = BG_SCALE
@@ -383,12 +390,15 @@ export class Background {
     const meadowKit = this.kit?.name === 'windmill-meadows' ? this.kit : undefined
     const horizon: Horizon | undefined = meadowKit?.horizon
     const millFactor = horizon?.millFactor
+    const landmark = horizon?.mill
     const sink = Math.max(0, height - VIEW_H - cameraY) * (this.kit?.horizon?.sink ?? 0) * k
     for (const { layer, canvas } of this.strips) {
       const shift = layer.name === 'land' ? (horizon?.shift ?? 0) : 0
       const off =
         parallaxOffset(cameraX + (frames * (layer.drift ?? 0) - shift) / layer.factor, layer.factor, layer.width) * k
-      for (let x = -off; x < this.viewW * k; x += canvas.width) ctx.drawImage(canvas, x, layer.name === 'clouds' ? 0 : sink)
+      const bob = (layer.bob ?? 0) * Math.sin((frames / BOB_F) * Math.PI * 2) * k
+      const y = layer.name === 'clouds' ? 0 : sink + bob
+      for (let x = -off; x < this.viewW * k; x += canvas.width) ctx.drawImage(canvas, x, y)
       if (layer.name === falls?.over) {
         for (const fall of falls.runs) {
           for (let x = -off; x < this.viewW * k; x += canvas.width) this.drawFall(fall, x, sink, frames)
@@ -396,12 +406,17 @@ export class Background {
       }
       if (layer.name === lightOver && this.light !== null) ctx.drawImage(this.light, 0, sink)
       // The great mill stands on its hill, unless the level brings it forward of the crest.
-      if (meadowKit !== undefined && layer.name === 'land' && millFactor === undefined) {
+      if (meadowKit !== undefined && layer.name === 'land' && millFactor === undefined && landmark === undefined) {
         for (let x = -off; x < this.viewW * k; x += canvas.width) this.drawHorizonMill(x, sink, frames)
       }
-      if (layer.name === 'crest' && millFactor !== undefined) {
+      if (layer.name === 'crest' && millFactor !== undefined && landmark === undefined) {
         this.drawHorizonMill(((horizon?.shift ?? 0) - cameraX * millFactor) * k, sink, frames)
       }
+    }
+    if (landmark !== undefined) {
+      const [x, y, foot] = [landmark.col, landmark.hubRow, landmark.footRow].map((t) => t * TILE)
+      const angle = 0.42 + (frames / SAIL_TURN_F) * Math.PI * 2
+      this.drawNearMill({ x, y, foot, angle }, cameraX, cameraY, (foot - y) / (MILL.base - MILL.hubY))
     }
     if (meadowKit !== undefined) for (const m of mills) this.drawNearMill(m, cameraX, cameraY)
     const glow = this.kit === undefined ? this.glow : this.kitGlow
@@ -423,14 +438,18 @@ export class Background {
     this.ctx.drawImage(canvas, 0, h - slide, canvas.width, h, left, fall.top * k + sink, canvas.width, h)
   }
 
-  /** A level's own mill at its place in the world: the tower, then the sails on the prop's own angle. */
-  private drawNearMill(m: NearMill, cameraX: number, cameraY: number): void {
+  /**
+   * A level's own mill at its place in the world: the tower, then the sails on the prop's own angle. The
+   * prop's sails are as long as its treads need; a landmark's are the horizon mill's, at `sailScale`.
+   */
+  private drawNearMill(m: NearMill, cameraX: number, cameraY: number, sailScale?: number): void {
     const ctx = this.ctx
     const k = BG_SCALE
     const cx = (m.x - cameraX) * k
     const cy = (m.y - cameraY) * k
-    const { nearSails } = meadowScenery()
-    const half = nearSails.width / 2
+    const { nearSails, sails } = meadowScenery()
+    const art = sailScale === undefined ? nearSails : sails
+    const half = (art.width / 2) * (sailScale ?? 1)
     if (cx + half < 0 || cx - half > this.viewW * k) return
     const hubH = m.foot - m.y
     let tower = this.towers.get(hubH)
@@ -445,7 +464,7 @@ export class Background {
     ctx.save()
     ctx.translate(cx, cy)
     ctx.rotate(m.angle)
-    ctx.drawImage(nearSails, -half, -half)
+    ctx.drawImage(art, -half, -half, half * 2, half * 2)
     ctx.restore()
   }
 

@@ -6,25 +6,22 @@
 
 export const LEVEL_1_2_REPLAY = {
   /** Per-frame input, RLE-encoded as `<count>x<code>` runs. */
-  inputs: '202xb,1xf,180xb,1xf,118xb,1xf,95xb,1xf,228xb,1xf,64xb,1xf,55xb,1xf,95xb,1xf,267xb,1xf,63xb,1xf,79xb,1xf,59xb,1xf,107xb',
+  inputs: '1x0,40xw,1xC,48xy,1xC,48xy,54xw,23x1,1x0,1xw,7x0,1x6,23x2,1xg,79xw,23x1,1x0,1xw,54x1,24xw,1x1,1x0,2x1,1x7,40x3,1x7,40x3,36xw,14x1,1xw,1x0,1x1,1x6,23x2,1xg,76x1,1x7,44x3,1x7,52x3,1x7,36x3,51x1,24xw,1x1,1xw,1x1,1x0,1x1,1x6,23x2,1xg,1xw,1x7,40x3,26xw,1xC,36xy,18x1,1x7,36x3,23xw,1xC,26xy,3x3,1xy,10x3,10xw,27x1,4xw,1x0,1xw,1x6,23x2,1xg,153xw',
   /** Frames the recorded run took to touch the flag. */
-  frames: 1624,
+  frames: 1357,
   /** The exact state on the frame the flag was touched — a physics change must move all of it. */
   finish: {
-    x: 4516.5,
-    y: 162,
-    vx: 3,
+    x: 447.875,
+    y: 246,
+    vx: -2.25,
     vy: 0,
     score: 0,
     deaths: 0,
   },
   /** The frame each declared section bound was crossed at — the per-section checkpoints. */
   sections: [
-    { index: 0, bound: 592, frame: 222 },
-    { index: 1, bound: 1104, frame: 406 },
-    { index: 2, bound: 1488, frame: 538 },
-    { index: 3, bound: 2368, frame: 831 },
-    { index: 4, bound: 2720, frame: 968 },
-    { index: 5, bound: 3696, frame: 1316 },
+    { index: 0, bound: 128, frame: 411 },
+    { index: 1, bound: 416, frame: 671 },
+    { index: 2, bound: 768, frame: 843 },
   ],
 } as const

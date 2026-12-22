@@ -53,10 +53,10 @@ export interface EchoGoggles {
  * Which boss a level's `boss: true` attaches. `baron` is World 1's Clockwork Baron and the default, so
  * a level that says only `boss: true` keeps the fight it shipped with; `ferrier` is World 2's.
  */
-export type BossId = 'baron' | 'ferrier'
+export type BossId = 'baron' | 'ferrier' | 'stormwright'
 
 /** Every boss a level may declare, in the order the worlds introduce them. Read by the catalogue test. */
-export const BOSS_IDS: readonly BossId[] = ['baron', 'ferrier']
+export const BOSS_IDS: readonly BossId[] = ['baron', 'ferrier', 'stormwright']
 
 export interface LevelMeta {
   readonly id: string
@@ -106,6 +106,12 @@ export interface LevelMeta {
    * existing level keeps its fight without naming one. A later boss names itself here.
    */
   readonly bossId?: BossId
+  /**
+   * The name of the world set piece this level is, when the level is one — the world 2 `2-S` and
+   * world 4 `4-S` rooms. Absent on every ordinary level, so a set piece is named in the catalogue
+   * rather than inferred from the id.
+   */
+  readonly setPiece?: string
   /**
    * Opt the level into a world's shared art kit: its palette, terrain edges, painted horizon and the
    * decoration placed here. Absent keeps the level's original look. Art only — the sim never reads it.

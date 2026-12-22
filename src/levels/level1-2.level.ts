@@ -1,313 +1,240 @@
-// Level 1-2 "Gear Garden". Seven beats, each a different thing to read and decide, rather than one
-// staircase played for the length of the level: the Echo door, a shell lane, a speed trough, a
-// held-door climb, a walker dip, a hold-and-bridge fork, and a pit guarded by a penned walker.
+// Level 1-2 "THE MILLRACE".
 //
-// One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'g' Gear-Goomba,
-// 't' Steam-Turtle, '?' ? block, 'C' checkpoint, 'i' sign, 'n' Nimbus, 's' Echo switch, 'D' Echo
-// door (feet-anchored, three tiles tall).
-// Both edges are closed full height at column 0 and the last column: an open edge lets the player
-// walk out of the world, and a wall shorter than the jump arc is not a wall.
+// What the player sees: a mill village cut open like a doll's house. Pip stands on the street beside
+// the water wheel; right under his feet the goal flag waits in the millrace, behind a big shut sluice.
+// What he tries: he goes round it. The street runs him into a granary, off a ledge and past a blue gear:
+// a gate goes up, he lands, and it falls shut in front of him. An Echo left on the gear keeps it up. In
+// the cellar the gear is over a loft and the gate down on the floor: leave the Echo, hop down, run.
+// What he fails: an Echo left too low, or a dawdle. The gate drops in front of him and the gear is a
+// few steps back; nothing hurts. Only the walkers cost a life, and a plank walk goes over the cellar's.
+// What he enjoys: he follows the water through the cellars to its wheel, climbs beside the gearing and
+// stands behind the wall he started at. The last gear lifts the big sluice up through the street, light
+// falls through, and he runs under it, below his own first footsteps, to the flag.
 //
-// The Echo-switch lesson sits in a walled corridor at columns 6-26, in the enemy-free opening. The
-// door at 17 stands on the corridor floor under a roof at row 9 that sits directly on the door's
-// top edge, so the corridor is 48 px tall — exactly the door's height. That is what makes the door
-// mean something: a plain jump peaks at ~67 px, which would clear a free-standing 48 px door and
-// walk around it on an open ledge, but the roof caps the rise at the door's own top. The switch at
-// 10 sits at row 11 — the highest cell the roof allows the Echo's 4 px box to overlap — not on the
-// ledge floor: the box rides at Pip's feet, so a floor cell gives it only ~5 frames at take-off,
-// while at row 11 the box dwells under the roof cap for a first-time-readable ~15 frames. The door
-// is solid while no switch is pressed and opens on the frame one is, and it is seven tiles from the
-// switch, so a momentary press is not enough. It also latches: once the player is past it and the
-// switch releases, it stays open until the player is fully clear of it again — so a player who steps
-// through, collects the reward and outlasts the Echo can walk back out instead of being sealed in.
-// The Echo is what holds it: jump and place it mid-air
-// so its thin 4 px box overlaps the plate, and it keeps the switch pressed for its 240-frame life,
-// long enough to walk through. Placing it from the floor does not work: the Echo box sits at Pip's
-// feet and lands inside the floor tile, which the placement check refuses. A ? block and the
-// level's Nimbus sit behind the door as the reward.
+// The way is one turn round the gate: over it, down past it, under it, up beyond it, and through. No
+// ground is walked twice, and every storey has one way on.
 //
-// The ground is built from a short list of plateaus rather than typed as 18 hand-written strings.
-// The first third carries three ideas — the door, the shell lane and the speed trough — so the
-// level is not one set piece followed by a metronome. Past the second door the route rises through
-// the walker dip and the fork to the checkpoint, and the last beat is a six-wide pit with a walker
-// penned on the near lip: carry speed, or bounce, then two rises to the flag.
-
+// A door answers the switch nearest to it by column, at any height, and checkpoints are claimed in order
+// from left to right. Both rules shape the plan: see SWITCH and GATE below, and the flags. The way crosses
+// the columns of the last two flags on other storeys: the street runs over the cellar's flag, and the
+// cellar under the loft's. Those two are `f`, claimed in their own room only. The first one is reached by
+// two ways, through the gate or down from the attic, and both have the gate behind them.
+//
+// One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'C' checkpoint,
+// 'f' a checkpoint claimed only from its own room, 'g' Gear-Goomba, 't' Steam-Turtle, 'n' Nimbus, 's' Echo switch, 'D' Echo door.
+import type { ArtKit } from './art-kit.ts'
 import { TILE } from '../physics/constants.ts'
 
-/** Rows in the level; row 17 is the bottom, and the running floor moves between rows 17 and 11. */
-const ROWS = 18
-/** The level's width in tiles. */
-const COLS = 285
-const BOTTOM_ROW = ROWS - 1
+const COLS = 57
+const ROWS = 30
 
-/**
- * The midpoint flag's column. It is the checkpoint that grants Super: the first `C` at or past the
- * level's midpoint (285 / 2 = 142), so the second half is played with the tier the first half earned.
- */
-export const LEVEL_1_2_CHECKPOINT_COL = 172
+/** The three switches, each four tiles over the floor it is jumped from: the height of a full jump. */
+export const SWITCH = {
+  granary: { col: 13, row: 12 },
+  cellar: { col: 17, row: 20 },
+  race: { col: 46, row: 10 },
+} as const
+/** The gates they hold. A door tile is three rows tall and one column wide: the sluice is three abreast. */
+export const GATE = {
+  granary: { fromCol: 8, toCol: 8, fromRow: 13, toRow: 15 },
+  cellar: { fromCol: 25, toCol: 25, fromRow: 25, toRow: 27 },
+  race: { fromCol: 32, toCol: 34, fromRow: 14, toRow: 16 },
+} as const
+/** The street. The walls beside it end in the top of the level: no jump off it, Echo and sprint and all, clears them. */
+export const STREET_ROW = 13
+export const GRANARY_ROW = 16
+export const RACE_ROW = 17
+/** The sluice keeper's loft, where the race starts. */
+export const LOFT_ROW = 14
+export const CELLAR_ROW = 28
+/** The pen in the long cellar, first and last column. */
+export const PEN = { fromCol: 31, toCol: 41 } as const
 
-/**
- * The early respawn point. The stretch from the spawn to the midpoint flag is 44.9 s on the rating
- * guide's walk time base — inside the 45 s gate, past the 30 s the 5-anchor allows — and the route
- * passes this column at 29.6 s, so one more `C` here splits it into 29.6 + 15.3 s. It stands before
- * the midpoint, so it is a pure respawn: it grants no Super, and the `?` at 133 still earns its
- * Mushroom (criterion 14).
- */
-export const LEVEL_1_2_EARLY_CHECKPOINT_COL = 115
+type Grid = string[][]
 
-/** The raised ledge carrying the Echo-switch lesson, its switch and its door: three rows above the
- * ground at the opening, so a plain jump onto it teaches the Echo with nothing to fall from. */
-export const LEVEL_1_2_LEDGE = { firstCol: 6, lastCol: 26, row: 13 } as const
-/** The corridor's roof, which sits on the door's top edge so the door cannot be jumped over. */
-export const LEVEL_1_2_CEILING = { firstCol: 6, lastCol: 26, row: 9 } as const
-export const LEVEL_1_2_SWITCH_COL = 10
-/**
- * The lesson switch's row. The roof caps Pip's head in row 10; the Echo's 4 px box rides at his feet,
- * one row lower, so row 11 is the highest cell the box overlaps — and it overlaps it across the whole
- * roof-capped dwell, not for the ~5 frames a cell on the ledge floor would give. Derived from the
- * roof so the two cannot drift apart.
- */
-export const LEVEL_1_2_SWITCH_ROW = LEVEL_1_2_CEILING.row + 2
-export const LEVEL_1_2_DOOR_COL = 17
-
-/**
- * Beat 4's plate and the row it sits on. The floor beneath is row 16, and a standing jump's 4 px
- * foot box dwells longest at row 12 (22 frames, measured through `stepSim`) — not at the feet-point
- * apex, row 11, where it lingers only 3 frames. A plate on the floor gives the box the same ~2-frame
- * take-off the lesson plate had before it was raised, so the Echo could be placed there only by a
- * player who already knew the window.
- */
-export const LEVEL_1_2_SWITCH_97_COL = 97
-export const LEVEL_1_2_SWITCH_97_ROW = 12
-
-/**
- * Beat 6's plate and its row. The floor beneath is row 14, and the longest-dwell cell is row 10
- * (22 frames, measured); the feet-point apex at row 9 holds only 3. The two columns have different
- * floors, so the rows differ by two — one constant cannot serve both.
- */
-export const LEVEL_1_2_SWITCH_190_COL = 190
-export const LEVEL_1_2_SWITCH_190_ROW = 10
-
-/** One stretch of ground: its columns and the row its top surface sits on. */
-export interface Ground {
-  readonly firstCol: number
-  readonly lastCol: number
-  readonly row: number
-}
-
-/**
- * The running floor, left to right. Columns not covered are pits. Each stretch is a flat landing; a
- * height change is a step the player (and the autopilot) must act on. The two gaps left uncovered
- * are the level's two pits — a three-tile jump at one height early, and a six-tile jump at the end
- * that only a sprint jump or a stomp bounce crosses. The climb stops at row 11 so a Super Pip's
- * jump from the top terrace still stays inside the world.
- */
-export const LEVEL_1_2_GROUND: readonly Ground[] = [
-  { firstCol: 0, lastCol: 33, row: 16 },
-  { firstCol: 37, lastCol: 39, row: 14 },
-  { firstCol: 40, lastCol: 68, row: 16 },
-  { firstCol: 69, lastCol: 86, row: 14 },
-  { firstCol: 87, lastCol: 92, row: 17 },
-  { firstCol: 93, lastCol: 105, row: 16 },
-  { firstCol: 106, lastCol: 147, row: 15 },
-  { firstCol: 148, lastCol: 159, row: 17 },
-  { firstCol: 160, lastCol: 160, row: 16 },
-  { firstCol: 161, lastCol: 165, row: 17 },
-  { firstCol: 166, lastCol: 166, row: 16 },
-  { firstCol: 167, lastCol: 169, row: 17 },
-  { firstCol: 170, lastCol: 185, row: 15 },
-  { firstCol: 186, lastCol: 230, row: 14 },
-  { firstCol: 231, lastCol: 238, row: 15 },
-  { firstCol: 239, lastCol: 242, row: 14 },
-  { firstCol: 249, lastCol: 258, row: 15 },
-  { firstCol: 259, lastCol: 266, row: 13 },
-  { firstCol: 267, lastCol: 284, row: 11 },
-]
-
-/** The two pits. They are deliberately not the same jump: the first is three tiles at one height, the
- * second six tiles at the end, so it is a different action — carry speed or bounce. Neither is wider
- * than a sprint jump, so neither is an Echo beat — the level's Echo requirement is the door, not a
- * gap.
- */
-export const LEVEL_1_2_PITS = [
-  { firstCol: 34, lastCol: 36 },
-  { firstCol: 243, lastCol: 248 },
-] as const
-
-/** One beat: the stretch of columns it owns, and the idea it teaches there. The idea-count test reads
- * this, so a beat that becomes a second copy of another shows up as a repeated label rather than as a
- * feeling. */
-export interface Segment {
-  readonly firstCol: number
-  readonly lastCol: number
-  readonly label: string
-}
-
-/** The level's beats, in order, covering every column. Seven distinct ideas, each used once. */
-export const LEVEL_1_2_SEGMENTS: readonly Segment[] = [
-  { firstCol: 0, lastCol: 33, label: 'echo-door' },
-  { firstCol: 37, lastCol: 68, label: 'shell-lane' },
-  { firstCol: 69, lastCol: 92, label: 'speed-trough' },
-  { firstCol: 93, lastCol: 147, label: 'held-door-climb' },
-  { firstCol: 148, lastCol: 169, label: 'walker-dip' },
-  { firstCol: 170, lastCol: 230, label: 'hold-and-bridge' },
-  { firstCol: 231, lastCol: 284, label: 'flag-run' },
-]
-
-/** A mutable grid the builder writes into, then freezes into rows. */
-function blankGrid(): string[][] {
-  return Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
-}
-
-function fillSolid(grid: string[][], firstCol: number, lastCol: number, firstRow: number, lastRow: number): void {
-  for (let row = firstRow; row <= lastRow; row++) {
-    for (let col = firstCol; col <= lastCol; col++) grid[row][col] = '#'
-  }
-}
-
-function put(grid: string[][], col: number, row: number, ch: string): void {
-  grid[row][col] = ch
-}
-
-/** The floor row under `col`, or null when the column is a pit. Used to place entities on the ground. */
-function floorRow(col: number): number | null {
-  for (const ground of LEVEL_1_2_GROUND) if (col >= ground.firstCol && col <= ground.lastCol) return ground.row
-  return null
-}
-
-/** An entity's row: one above the floor it stands on. */
-function standRow(col: number): number {
-  const row = floorRow(col)
-  if (row === null) throw new Error(`col ${col} has no floor to stand on`)
-  return row - 1
+function fill(grid: Grid, c0: number, c1: number, r0: number, r1: number, ch: string): void {
+  for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) grid[row][col] = ch
 }
 
 function buildRows(): readonly string[] {
-  const grid = blankGrid()
+  const g: Grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '#'))
+  // The village is dug out of one block: `dig` opens a room, `build` puts something back.
+  const dig = (c0: number, c1: number, r0: number, r1: number): void => fill(g, c0, c1, r0, r1, '.')
+  const build = (c0: number, c1: number, r0: number, r1: number, ch = '#'): void => fill(g, c0, c1, r0, r1, ch)
 
-  // The running floor: each stretch solid from its surface row to the bottom.
-  for (const ground of LEVEL_1_2_GROUND) fillSolid(grid, ground.firstCol, ground.lastCol, ground.row, BOTTOM_ROW)
+  // --- over the gate: the street, level all the way into the granary
+  dig(19, 38, 0, STREET_ROW - 1)
+  // A kerb either side of the walker's bed.
+  build(26, 26, 12, 12)
+  build(31, 31, 12, 12)
 
-  // The Echo-switch corridor: a ledge at row 13, a roof at row 9 sitting on the door's top edge, and
-  // a far wall at the ledge's end so the door is the only way through. The near end is open — that is
-  // the entrance — and the running floor passes underneath, so the lesson is off the critical path.
-  fillSolid(grid, LEVEL_1_2_LEDGE.firstCol, LEVEL_1_2_LEDGE.lastCol, LEVEL_1_2_LEDGE.row, LEVEL_1_2_LEDGE.row)
-  fillSolid(grid, LEVEL_1_2_CEILING.firstCol, LEVEL_1_2_CEILING.lastCol, LEVEL_1_2_CEILING.row, LEVEL_1_2_CEILING.row)
-  fillSolid(grid, LEVEL_1_2_LEDGE.lastCol, LEVEL_1_2_LEDGE.lastCol, LEVEL_1_2_CEILING.row + 1, LEVEL_1_2_LEDGE.row - 1)
-  put(grid, LEVEL_1_2_SWITCH_COL, LEVEL_1_2_SWITCH_ROW, 's')
-  // The corridor door latches open once the player is past it, so the reward pocket behind it is
-  // escapable without a reset (see `Door.latches` in `src/game/switches.ts`). The two fork doors
-  // stay plain `D`: they exit onto shelves and need no latch.
-  put(grid, LEVEL_1_2_DOOR_COL, LEVEL_1_2_LEDGE.row - 1, 'd')
-  // Behind the door the pocket's roof steps up one row, so the pocket is four rows tall where the
-  // corridor is three: the door keeps its roof cap at its own column, while the ? can hang two rows
-  // above the ledge floor — bumped by any jump, its Mushroom spawning into the open row above it
-  // rather than into the roof, and a Super Pip walking underneath. A ? on the floor itself could
-  // never be bumped (check O). The corner the two roofs meet at is diagonal, so it is not a gap.
-  for (let col = LEVEL_1_2_DOOR_COL + 1; col < LEVEL_1_2_LEDGE.lastCol; col++) put(grid, col, LEVEL_1_2_CEILING.row, '.')
-  fillSolid(grid, LEVEL_1_2_DOOR_COL + 1, LEVEL_1_2_LEDGE.lastCol, LEVEL_1_2_CEILING.row - 1, LEVEL_1_2_CEILING.row - 1)
-  put(grid, LEVEL_1_2_LEDGE.lastCol, LEVEL_1_2_CEILING.row, '#')
-  put(grid, 23, LEVEL_1_2_LEDGE.row - 3, '?')
-  put(grid, 24, LEVEL_1_2_LEDGE.row - 1, 'n')
+  // --- the granary: the hall where the switch is learned, and the attic up through its hatch. The
+  // street ends in a ledge right beside the gear, at the gear's own height: whoever runs off it brushes
+  // the gear, sees the gate go up, lands, and sees it fall shut in front of him.
+  dig(9, 18, 9, GRANARY_ROW - 1)
+  build(14, 18, STREET_ROW, GRANARY_ROW - 1)
+  build(18, 18, 9, 9)
+  dig(1, 17, 5, 7)
+  build(15, 16, 8, 8, '=')
 
-  // Beat 4's second door: the plate above the lower floor — raised to row 12, where a standing
-  // jump's 4 px foot box dwells longest, so an Echo can be left on it without a mid-jump press —
-  // three floating steps up to a shelf seven above, and a door on the shelf. The pillar caps the
-  // door so the shelf cannot be entered around it. The floor runs on underneath with a ? block, so
-  // staying low is a real option.
-  put(grid, LEVEL_1_2_SWITCH_97_COL, LEVEL_1_2_SWITCH_97_ROW, 's')
-  fillSolid(grid, 99, 101, 12, 12)
-  fillSolid(grid, 104, 105, 9, 9)
-  fillSolid(grid, 106, 128, 9, 9)
-  put(grid, 106, 8, 'D')
-  fillSolid(grid, 105, 107, 0, 5)
-  put(grid, 114, 5, '?')
-  put(grid, 133, 11, '?')
+  // --- down past it: the hoist shaft
+  dig(1, 7, 5, CELLAR_ROW - 1)
+  build(5, 7, 16, 16)
+  build(1, 2, 19, 20)
+  build(5, 7, 24, 24)
+  dig(8, 8, 13, 15)
 
-  // Beat 6's second plate: the plate above the lower floor, raised to row 10 — the longest-dwell
-  // cell of a standing jump from the row-14 floor — under the low ledge, with U1 as the first
-  // foothold and U2 as the doored lane across the gap. Two Echoes are needed and two fit: the air
-  // charge refills only on tile ground, and U1 is solid.
-  put(grid, LEVEL_1_2_SWITCH_190_COL, LEVEL_1_2_SWITCH_190_ROW, 's')
-  fillSolid(grid, 193, 196, 11, 11)
-  fillSolid(grid, 207, 224, 7, 7)
-  put(grid, 209, 6, 'D')
-  fillSolid(grid, 208, 210, 0, 3)
-  // The two late `?` blocks that sat at 218 (this shelf) and 252 (the flag-run terrace) are removed:
-  // both are past the checkpoint, where Pip is Super, so on the casual route they granted nothing —
-  // 218 always, 252 except on a hit (rating guide criterion 14, check O). The level's three power-ups
-  // all sit before the checkpoint, where Pip can still be Small, so each is earned.
+  // --- under it: the cellar with the loft, and the long cellar
+  dig(8, 24, 17, CELLAR_ROW - 1)
+  // The end of the millrace's floor, over the cellar's last bay.
+  build(24, 24, 17, 17)
+  build(12, 13, 26, 27)
+  build(14, 19, 24, 27)
+  dig(25, 25, 25, 27)
+  dig(26, 55, 19, CELLAR_ROW - 1)
+  build(27, PEN.fromCol - 1, 27, 27)
+  build(34, 35, 25, 25, '=')
+  build(38, 39, 24, 24, '=')
+  build(PEN.toCol + 1, 45, 25, 27)
+  build(46, 47, 27, 27)
 
-  // The spawn, the hint stone that introduces the plate (jumped at, not walked past), the midpoint
-  // checkpoint and the goal.
-  put(grid, 1, standRow(1), 'S')
-  put(grid, 4, standRow(4), 'H')
-  put(grid, LEVEL_1_2_EARLY_CHECKPOINT_COL, standRow(LEVEL_1_2_EARLY_CHECKPOINT_COL), 'C')
-  put(grid, LEVEL_1_2_CHECKPOINT_COL, standRow(LEVEL_1_2_CHECKPOINT_COL), 'C')
-  put(grid, 283, standRow(283), 'F')
+  // --- up beyond it: the wheel pit. The first ledge is six up, so it takes an Echo.
+  dig(51, 55, 5, 18)
+  build(52, 55, 22, 22, '=')
+  build(51, 52, 19, 19, '=')
+  build(54, 55, 16, 16, '=')
 
-  // Beat 2's shell lane: one turtle in front of three walkers, in the walled dip.
-  put(grid, 46, standRow(46), 't')
-  put(grid, 56, standRow(56), 'g')
-  put(grid, 60, standRow(60), 'g')
-  put(grid, 64, standRow(64), 'g')
+  // --- and through: the sluice keeper's loft, the millrace, the gate, the flag
+  dig(41, 50, 5, LOFT_ROW - 1)
+  dig(41, 43, LOFT_ROW, RACE_ROW - 1)
+  dig(24, 40, STREET_ROW + 1, RACE_ROW - 1)
 
-  // Beat 5's dip: a turtle and two walkers, so dropping in means making a shell rather than repeating
-  // beat 3's speed decision.
-  put(grid, 161, standRow(161), 't')
-  put(grid, 164, standRow(164), 'g')
-  put(grid, 168, standRow(168), 'g')
+  for (const s of Object.values(SWITCH)) g[s.row][s.col] = 's'
+  for (const d of Object.values(GATE)) for (let col = d.fromCol; col <= d.toCol; col++) g[d.toRow][col] = 'D'
 
-  // Beat 7: a walker penned on the near lip by the dip's two walls. It paces between them, so it is
-  // still there when a slow player arrives, and clearing the pit is a decision rather than a walk.
-  put(grid, 234, standRow(234), 'g')
+  g[12][36] = 'S'
+  g[16][27] = 'F'
+  g[15][6] = 'C'
+  g[26][29] = 'f'
+  g[13][49] = 'f'
+  g[12][28] = 'g'
+  g[7][11] = 'n'
+  // All walk at one pace, so they keep the half turn of the pen they start with: when the turtle comes to
+  // the near end, the Goombas are at the far one.
+  g[27][41] = 't'
+  g[27][31] = 'g'
+  g[27][32] = 'g'
 
-  // Both edges are closed full height: an open edge lets the player walk out of the world.
-  fillSolid(grid, 0, 0, 0, BOTTOM_ROW)
-  fillSolid(grid, COLS - 1, COLS - 1, 0, BOTTOM_ROW)
-
-  return grid.map((row) => row.join(''))
+  return g.map((row) => row.join(''))
 }
 
-/** The rows the catalogue loads. Every level module exports this name, so the loader is uniform. */
-export const LEVEL_1_2_ROWS: readonly string[] = buildRows()
-
-/**
- * The x boundaries the results screen splits 1-2's run at, in pixels: the start of each beat after
- * the opening. Derived from the beat table rather than typed again, so a re-cut beat moves its split
- * with it — and the results screen reports per-beat durations, which is what the section sheet in
- * [[Echo Sky Run - Improve a Level]] is filled from.
- */
-export const LEVEL_1_2_SECTION_BOUNDS: readonly number[] = LEVEL_1_2_SEGMENTS.slice(1).map(
-  (segment) => segment.firstCol * TILE,
-)
+const ART_KIT: ArtKit = {
+  name: 'windmill-meadows',
+  horizon: { shift: -125, sink: 0.18, mill: { col: 4.5, hubRow: 11.3, footRow: 17 } },
+  stone: [
+    // Everything built: the granary, the mill, the race. The street and the deep ground are earth.
+    { fromCol: 0, toCol: 18, fromRow: 0, toRow: 16 },
+    { fromCol: 39, toCol: 56, fromRow: 0, toRow: 26 },
+    { fromCol: 24, toCol: 38, fromRow: 17, toRow: 17 },
+    { fromCol: 26, toCol: 26, fromRow: 12, toRow: 12 },
+    { fromCol: 31, toCol: 31, fromRow: 12, toRow: 12 },
+    // The cellar's own masonry and its paving.
+    { fromCol: 0, toCol: 7, fromRow: 17, toRow: 24 },
+    { fromCol: 12, toCol: 19, fromRow: 24, toRow: 27 },
+    { fromCol: 42, toCol: 45, fromRow: 25, toRow: 27 },
+    { fromCol: 25, toCol: 25, fromRow: 17, toRow: 24 },
+    { fromCol: 0, toCol: 56, fromRow: 27, toRow: 28 },
+  ],
+  decor: [
+    { kind: 'room', col: 9, floorRow: 16, tiles: 9, height: 128, style: 'calm' },
+    { kind: 'room', col: 9, floorRow: 8, tiles: 9, height: 48, style: 'plaster' },
+    { kind: 'room', col: 1, floorRow: 28, tiles: 24, height: 176, style: 'vault' },
+    { kind: 'room', col: 26, floorRow: 28, tiles: 30, height: 144, style: 'vault' },
+    { kind: 'room', col: 44, floorRow: 19, tiles: 12, height: 224, style: 'plaster' },
+    { kind: 'arcade', col: 24, floorRow: 17, tiles: 19.9, height: 48 },
+    // The street.
+    { kind: 'cottage', col: 27, floorRow: 13, tiles: 4.1, height: 56, roof: 'slate' },
+    { kind: 'winch', col: 33.5, floorRow: 13 },
+    { kind: 'signpost', col: 24.4, floorRow: 13, points: 'left' },
+    { kind: 'poppies', col: 37, floorRow: 13, count: 2 },
+    { kind: 'poppies', col: 19.4, floorRow: 13, count: 4 },
+    { kind: 'fence', col: 21.6, floorRow: 13, tiles: 1.9 },
+    { kind: 'poppies', col: 24.1, floorRow: 17, count: 3 },
+    { kind: 'poppies', col: 29, floorRow: 17, count: 3 },
+    // The granary and the cellars.
+    { kind: 'sacks', col: 16.6, floorRow: 13, count: 1 },
+    { kind: 'sacks', col: 9.4, floorRow: 8, count: 1 },
+    { kind: 'sacks', col: 12.8, floorRow: 8, count: 2 },
+    { kind: 'barrels', col: 8.6, floorRow: 28, count: 2 },
+    { kind: 'barrels', col: 21, floorRow: 28, count: 1 },
+    { kind: 'barrels', col: 42.4, floorRow: 25, count: 2 },
+    { kind: 'sacks', col: 48.2, floorRow: 28, count: 2 },
+    { kind: 'sacks', col: 44.4, floorRow: 14, count: 1 },
+  ],
+  chains: [
+    { door: { col: 8, row: 15 }, points: [[13.5, 12], [13.5, 9.6], [8.5, 9.6], [8.5, 13]] },
+    { door: { col: 25, row: 27 }, points: [[17.5, 20], [17.5, 18.4], [25.5, 18.4], [25.5, 25]] },
+    { door: { col: 34, row: 16 }, points: [[46.5, 10], [46.5, 6.5], [41.5, 6.5], [41.5, 14.5], [35.2, 14.5]] },
+  ],
+  cogs: [
+    { col: 53.4, row: 10.6, reach: 40, turns: 'left' },
+    { col: 50, row: 8.1, reach: 26, turns: 'right' },
+    // The train that brings the wheel's work up the pit: the climb goes up beside it.
+    { col: 52.5, row: 14.35, reach: 22, turns: 'right' },
+    { col: 53.7, row: 17.1, reach: 26, turns: 'left' },
+  ],
+  // The millrace under the village: out of the rock by the shaft, the length of both cellars, onto the wheel.
+  water: [
+    { kind: 'fall', col: 2.9, tiles: 1.4, fromRow: 17, toRow: 21.8 },
+    { kind: 'flume', col: 2.3, tiles: 46.3, row: 21.7, runs: 'right' },
+  ],
+  struts: [
+    { col: 56, row: 22, reach: 34, towards: 'left' },
+    { col: 56, row: 16, reach: 22, towards: 'left' },
+    { col: 51, row: 19, reach: 22, towards: 'right' },
+  ],
+  wheels: [
+    { col: 37.6, row: 9.6, flumeTo: 39 },
+    { col: 48.8, row: 25.1, indoors: true },
+  ],
+}
 
 /** Width of the level in tiles, asserted by the level's own test. */
 export const LEVEL_1_2_COLS = COLS
 
 /**
- * The spot the tile view's thumbnail is framed on: the switch ledge, so a tile shows the level's
- * lesson rather than the patch of ground every level opens on.
+ * Where the level's sections end, in x pixels, each crossed from left to right on the way through the
+ * cellars: past the first gate and down the shaft, through the cellar gate, and into the wheel pit. The
+ * climb and the race are the last section. The run to the left at the start crosses none of them;
+ * a step back there can cross the second one's x, which `recordSplits` ignores until the first is passed.
  */
+export const LEVEL_1_2_SECTION_BOUNDS: readonly number[] = [
+  GATE.granary.toCol * TILE,
+  (GATE.cellar.toCol + 1) * TILE,
+  48 * TILE,
+]
+
+/** The spot the tile view's thumbnail is framed on: the big sluice, with the street over it and the flag beside it. */
 export const LEVEL_1_2_HERO = {
-  x: LEVEL_1_2_SWITCH_COL * TILE,
-  y: LEVEL_1_2_LEDGE.row * TILE,
+  x: ((GATE.race.fromCol + GATE.race.toCol + 1) / 2) * TILE,
+  y: RACE_ROW * TILE,
 } as const
 
 /** Catalogue metadata: the level's id, the name the tile view draws and the set it is grouped under. */
 export const LEVEL_META = {
   id: '1-2',
-  name: 'GEAR GARDEN',
+  name: 'THE MILLRACE',
   set: 'WORLD 1',
-  // Develop: the world's second Echo use (an Echo on a switch holds a door open) — a new element on
-  // top of 1-1's mid-air Echo, per [[Platformer World Design Guide]] § World Structure.
+  // Develop: the world's second Echo use, an Echo that holds a gear and so a gate, on top of 1-1's platform.
   role: 'develop',
   hero: LEVEL_1_2_HERO,
   sectionBounds: LEVEL_1_2_SECTION_BOUNDS,
-  // The sign teaches this level's Echo use, not 1-1's platform: the plate holds the door, and only an
-  // Echo left standing on it keeps it open while Pip walks through.
-  hint: 'the plate opens the door — jump, press C to leave the Echo on it, then walk through',
+  // For a sign (`i`), of which the level has none: it teaches by the first gate. Without this line a sign
+  // put here would teach 1-1's platform.
+  hint: 'the gear lifts the gate — jump, press C at the top to leave the Echo on it, then run through',
+  artKit: ART_KIT,
 } as const
 
 /** The rows the catalogue loads. Every level module exports this name, so the loader is uniform. */
-export const LEVEL_ROWS = LEVEL_1_2_ROWS
+export const LEVEL_ROWS = buildRows()
+export const LEVEL_1_2_ROWS = LEVEL_ROWS

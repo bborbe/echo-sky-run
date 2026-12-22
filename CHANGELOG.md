@@ -12,11 +12,33 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: Prism Hollow, World 3's look and music, opted into per level with `artKit` and `music` in `LEVEL_META`. The art kit brings fractured basalt with a bright walkable edge, a dark painted cavern (cathedral-sized geodes, an underground waterfall with moving water, a suspended crystal bridge over still water) and glowing decoration (glowcaps, crystal clusters, hanging chains and lamps). The music, `world-3`, is a hummable tune on slow glass bells over a warm pulse, 16 bars at 75 bpm (51.2 s) without a seam. The room `?level=test-prism-hollow` shows both on three screens, with World 3's enemies. Every other level looks and sounds as before.
 
+- feat: level 1-2 is now The Millrace: one turn through a mill village around a big sluice, ending in a race under it while an Echo holds its switch. Its best time, section bests and medal start fresh. In a kit level an Echo door is now drawn as a sluice gate that runs up behind its lintel, with neighbouring doors joined into one leaf that creeps down in its Echo's last second, and its switch as a gear on a chain that lights up while it is held. A big sluice stands raised over the street and lights the way through; its three doors open and shut as one, so it never shuts Pip in. The kit also gains running water (flumes, falls, wheels), a mill a level can place as its landmark, cottages, house interiors, chalk undercrofts, cogs and small village props. Levels without the kit are unchanged.
+
+- feat: a checkpoint of the kind that is not claimed from below (`f`) is not claimed from the storey over its roof either. 1-2 uses it for its last two flags, whose columns the way crosses on other storeys.
+
+- chore: the old level 1-2 stays playable as the debug room `?level=test-old-1-2`. The room `?level=test-1-2-b` is gone; it is level 1-2 now.
+
+- fix: the tools play the level 1-2 that ships, on its own scripted route: `make rate`, `make record`, `make level-check`, the level map, the tile preview and `?autopilot=1`. The imperfect player refuses 1-2, which it cannot clear. Section splits count a crossing from the left only, so a level that starts right of a bound has no empty section.
+
+## v0.23.4
+
+- feat: world 4's unfinished levels (4-1, 4-S and 4-B) are catalogued but `unlisted`, so the tile view does not offer them while they are still being tested; `?level=<id>` still opens each one.
+
+- feat: world 4's set piece and boss. `4-S` "The Stormworks" is the set piece room — a wind gap crossed by a wind-carried jump, a flooded shaft floated up, a belt carrying an Echo over a pit and a saw row crossed in its retracted half — with a scripted autopilot that clears it and per-force negative controls (wind off, water off, conveyor off each fail; walking into the blade row is hit). `4-B` "The Stormwright's Rig" is the boss arena: three phases, six hits, four attacks — `gale-sweep` (wind, 24 f), `sluice-surge` (water, 30 f), `belt-drag` (conveyor, 36 f), `saw-row` (saw-blade, 18 f) — every telegraph at or above `STORMWRIGHT_TELEGRAPH_MIN_F = 18`, mirrored in `spec/world-4-boss.md` and asserted against the engine, and a scripted autopilot clears the fight with `damageTaken: 0`. `LevelMeta` gains `setPiece` and `bossId`; `simRulesFor` attaches the Stormwright field on `bossId: 'stormwright'`; the four world 4 force tiles are drawn by placeholder painters in `src/render/world.ts`; the `stormwright-hull` art entry is registered in `src/render/art/catalogue.ts`; `tile-grid.test.ts` and `sim-rules.test.ts` derive their expectations from the catalogue; `scripts/e2e.mjs` boots the 4-B boss fight and lists `4-B` and `4-S` in the tile view.
+
+- chore: the browser job in CI installs Chromium without system packages. The runner already has every library it needs; the extra fonts came from a mirror that took seven minutes twice, which ran the job into its 15-minute limit.
+
+- fix: 2-B, the Ferrier's arena, no longer draws World 1's Clockwork Baron. `bossViewOf` (`src/render/boss-view.ts`) gives the single-box `BossView` only to a boss without its own `sprites` list, so the Ferrier draws through its own sprites alone while the Baron is unchanged.
+
+- test: five long sweeps of 1-1 and the pistons are split per size or drop height, or report their faults in one `expect` at the end, so no single test comes near the 5 s limit on a busy machine. Every case, step and limit is the same.
+
+## v0.23.3
+
+- feat: the Brasswater Harbour art kit, a second look opted into per level with `artKit` in `LEVEL_META`. It brings riveted timber docks on piles over open water, painted cargo crates, slung one-way pallets, a painted horizon (a giant moored airship, a striped lighthouse, harbour cranes, sun on the water) and dockside decoration (rope coils, bollards, cargo flags, lanterns). The room `?level=test-harbour` shows it on three screens. The meadow kit draws exactly as before.
+
+- test: the piston release sweep over a head that sinks to an Echo makes one `expect` per case instead of three per step. It checks the same steps against the same limits in about a quarter of the time; on a GitHub runner it had passed the `5000` ms limit twice.
+
 ## v0.23.2
-
-- fix: a piston an Echo held down rises from where it was held once the Echo is gone. The head used to appear at its clock's extension on the next frame, up to `48` px higher and past a Pip above it, whether the Echo expired, a saw cut it or a warp used it up. It now climbs at the rod's own `0.8` px a step, carrying or catching him, squeezes him under a ceiling by the ordinary rule, and rejoins its clock where that comes down to meet it. An Echo placed below a head that is already out still jams the rod, but now draws the head down to it at `4` px a step, Pip's own falling speed, and presses nobody on the way. `Prop.reach` is the one new piece of state; the reachability solver keys it. New `src/game/piston-release.test.ts`.
-
-## v0.23.1
 
 - feat: level 1-1 is now First Flight, a there-and-back level: out through the valley, up behind the great mill, through its turning sails on an Echo, and home over the old aqueduct to a flag right above the start. The first roof after the leap has a checkpoint, so a fall on the run home does not repeat the mill. Landing on the roof or flying over the flag claims it; walking past below it on the way out does not count. Checkpoints in every other level still claim at any height.
 
@@ -27,6 +49,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - fix: the tools play the level 1-1 that ships. `make rate`, `make record` and the level map use its own route, `make shots` has new spots, and `make level-check` lists the full-sprint clear without an Echo as an accepted expert route. The imperfect player (`make imperfect`, `?imperfect=<seed>`) plays `test-old-1-1` by default and refuses 1-1, which it cannot clear.
 
 - fix: the still preview behind the tile menu shows a kit level's mill, so the picture no longer jumps when the live run takes over.
+
+- fix: a piston an Echo held down rises from where it was held once the Echo is gone. The head used to appear at its clock's extension on the next frame, up to `48` px higher and past a Pip above it, whether the Echo expired, a saw cut it or a warp used it up. It now climbs at the rod's own `0.8` px a step, carrying or catching him, squeezes him under a ceiling by the ordinary rule, and rejoins its clock where that comes down to meet it. An Echo placed below a head that is already out still jams the rod, but now draws the head down to it at `4` px a step, Pip's own falling speed, and presses nobody on the way. `Prop.reach` is the one new piece of state; the reachability solver keys it. New `src/game/piston-release.test.ts`.
+
+## v0.23.1
 
 - fix: a rising piston head no longer passes through a falling Pip. The head climbs `0.8` px a step, and when it crossed his feet between two steps he was already below its top, so the collision step saw no surface and he fell through the machine: 10 % of all landings on a rod and 17 % of those on a rising one. `stepPistons` now lifts him onto a head that rose past his feet, the catch a windmill tread already had. It runs after every rod's carry, so a rider astride two opposed rods passes to the rising one. A ceiling stops the lift, a jump from below still passes through a rising head, and the crush rules are unchanged. New `src/game/piston-catch.test.ts` sweeps 80 drop heights over all 120 frames of the cycle for Small and Super Pip.
 
