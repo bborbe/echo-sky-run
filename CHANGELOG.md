@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.23.2
 
 - fix: a piston an Echo held down rises from where it was held once the Echo is gone. The head used to appear at its clock's extension on the next frame, up to `48` px higher and past a Pip above it, whether the Echo expired, a saw cut it or a warp used it up. It now climbs at the rod's own `0.8` px a step, carrying or catching him, squeezes him under a ceiling by the ordinary rule, and rejoins its clock where that comes down to meet it. An Echo placed below a head that is already out still jams the rod, but now draws the head down to it at `4` px a step, Pip's own falling speed, and presses nobody on the way. `Prop.reach` is the one new piece of state; the reachability solver keys it. New `src/game/piston-release.test.ts`.
 
