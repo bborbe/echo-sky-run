@@ -140,11 +140,19 @@ export function moveBox(
     if (hitsSolid(nx, y, box.w, box.h, map) || boxBlock !== null) {
       // Snap flush to the blocking edge. Stopping at the last free sub-step instead would leave the
       // box up to a pixel short of the surface, which breaks the ground probe.
+      // A tile and a box met in the same sub-step both count: the nearer edge is the one that stops him.
+      const tileBlock = hitsSolid(nx, y, box.w, box.h, map)
       if (step > 0) {
-        x = boxBlock !== null ? boxBlock.x - box.w : Math.floor((nx + box.w) / TILE) * TILE - box.w
+        x = Math.min(
+          boxBlock !== null ? boxBlock.x - box.w : Number.POSITIVE_INFINITY,
+          tileBlock ? Math.floor((nx + box.w) / TILE) * TILE - box.w : Number.POSITIVE_INFINITY,
+        )
         hitRight = true
       } else {
-        x = boxBlock !== null ? boxBlock.x + boxBlock.w : (Math.floor(nx / TILE) + 1) * TILE
+        x = Math.max(
+          boxBlock !== null ? boxBlock.x + boxBlock.w : Number.NEGATIVE_INFINITY,
+          tileBlock ? (Math.floor(nx / TILE) + 1) * TILE : Number.NEGATIVE_INFINITY,
+        )
         hitLeft = true
       }
       break
@@ -179,7 +187,11 @@ export function moveBox(
         if (stop !== Number.POSITIVE_INFINITY) y = stop - box.h
         hitBottom = true
       } else {
-        y = boxBlock !== null ? boxBlock.y + boxBlock.h : (Math.floor(ny / TILE) + 1) * TILE
+        // A ceiling tile and a box's underside met in the same sub-step: the lower of the two stops him.
+        y = Math.max(
+          boxBlock !== null ? boxBlock.y + boxBlock.h : Number.NEGATIVE_INFINITY,
+          tileBlocked ? (Math.floor(ny / TILE) + 1) * TILE : Number.NEGATIVE_INFINITY,
+        )
         hitTop = true
       }
       break

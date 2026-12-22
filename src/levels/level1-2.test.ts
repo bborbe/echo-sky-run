@@ -134,6 +134,23 @@ describe('The Millrace', () => {
       expect(tileAt(MAP, 49, 13)).toBe(CHECKPOINT_AT_HEIGHT)
     })
 
+    it('makes a small Pip Super at the cellar flag, the first past the middle, and not at the shaft flag', () => {
+      for (const [name, inputs] of [['route', level12RouteInputs()], ['run', decodeInputs(RUN)]] as const) {
+        const claimedAs = new Map<number, string>()
+        let superAt: { x: number; feet: number } | null = null
+        play(inputs, (s) => {
+          for (const flag of [FLAG.shaft, FLAG.cellar]) if (s.respawn.x === flag.x) claimedAs.set(flag.x, s.power)
+          if (superAt === null && s.power === 'super') superAt = { x: s.player.x, feet: feet(s) }
+        })
+        expect(claimedAs.get(FLAG.shaft.x), `${name}: after the shaft's flag`).toBe('small')
+        expect(claimedAs.get(FLAG.cellar.x), `${name}: after the cellar's flag`).toBe('super')
+        // He grew on the flag's own tile: the level has no mushroom.
+        expect(superAt!.x + PLAYER_W, name).toBeGreaterThan(FLAG.cellar.x)
+        expect(superAt!.x, name).toBeLessThan(FLAG.cellar.x + TILE)
+        expect(superAt!.feet, name).toBeGreaterThan(FLAG.cellar.y / TILE)
+      }
+    })
+
     it('leaves the loft flag alone while he passes under it in the cellar, and claims it in the loft', () => {
       for (const [name, inputs] of [['route', level12RouteInputs()], ['run', decodeInputs(RUN)], ['late', decodeInputs(LATE)]] as const) {
         let under = 0
