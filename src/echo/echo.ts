@@ -1,6 +1,6 @@
 import { groundUnder, overlapsSolid, type Box } from '../physics/collision.ts'
-import { PLAYER_H, PLAYER_W } from '../physics/constants.ts'
-import type { TileMap } from '../physics/tilemap.ts'
+import { EPS, PLAYER_H, PLAYER_W, TILE } from '../physics/constants.ts'
+import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 
 /** The Echo stays solid for 240 frames, then is removed. */
 export const ECHO_LIFE_F = 240
@@ -90,9 +90,63 @@ export function canPlaceEcho(
   map: TileMap,
   oneAtATime = false,
 ): boolean {
-  if (field.airCharges <= 0) return false
-  if (oneAtATime && field.echoes.length > 0) return false
-  return !overlapsSolid(echoBoxAt(player), map)
+  return echoRefusal(field, player, map, oneAtATime) === null
+}
+
+/**
+ * Why a placement is refused: no charge left, a live Echo under the one-Echo cap, a press while Pip
+ * stands on something, or an Echo that would stick in a wall although he does not.
+ */
+export type EchoRefusal = 'charge' | 'one-echo' | 'ground' | 'wall'
+
+/**
+ * The reason a placement from this player box would be refused, or null when it would be accepted. This
+ * is the rule itself (`canPlaceEcho` asks it), so what the player is told cannot disagree with it.
+ *
+ * `grounded` only names the reason, it never decides: on the ground the Echo's box is always in the
+ * floor, and "jump first" is the answer there rather than "there is a wall".
+ */
+export function echoRefusal(
+  field: EchoField,
+  player: Box,
+  map: TileMap,
+  oneAtATime = false,
+  grounded = false,
+): EchoRefusal | null {
+  if (field.airCharges <= 0) return 'charge'
+  if (oneAtATime && field.echoes.length > 0) return 'one-echo'
+  if (!overlapsSolid(echoBoxAt(player), map)) return null
+  return grounded ? 'ground' : 'wall'
+}
+
+/**
+ * The parts of the Echo's box that would stick in solid tiles, left to right; neighbouring tiles make
+ * one part. Empty exactly when the box is free. It allocates, so ask it once per refused press.
+ */
+export function echoWallParts(player: Box, map: TileMap): Box[] {
+  const box = echoBoxAt(player)
+  const parts: Box[] = []
+  const right = box.x + box.w
+  const bottom = box.y + box.h
+  for (let col = Math.floor(box.x / TILE); col <= Math.floor((right - EPS) / TILE); col++) {
+    let top = Infinity
+    let low = -Infinity
+    for (let row = Math.floor(box.y / TILE); row <= Math.floor((bottom - EPS) / TILE); row++) {
+      if (!isSolid(tileAt(map, col, row))) continue
+      top = Math.min(top, Math.max(box.y, row * TILE))
+      low = Math.max(low, Math.min(bottom, (row + 1) * TILE))
+    }
+    if (low < top) continue
+    const x = Math.max(box.x, col * TILE)
+    const end = Math.min(right, (col + 1) * TILE)
+    const last = parts.at(-1)
+    if (last !== undefined && last.x + last.w === x && last.y === top && last.h === low - top) {
+      parts[parts.length - 1] = { x: last.x, y: top, w: end - last.x, h: low - top }
+    } else {
+      parts.push({ x, y: top, w: end - x, h: low - top })
+    }
+  }
+  return parts
 }
 
 /**
