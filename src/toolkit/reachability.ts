@@ -62,8 +62,12 @@
  * way. The key therefore stays complete without dedup collapsing — it loses only the frames that a
  * prop genuinely tells apart.
  *
- * A death is pruned: a pit respawns Pip at a checkpoint he already stood on, so any path that dies can
- * be shortened to a death-free one.
+ * A death is pruned only while it changes nothing that survives it: a pit respawns Pip at a
+ * checkpoint he already stood on, so a path that dies can be shortened to a death-free one — unless
+ * the death carries state back to that checkpoint that it did not have there (a taken Relic Coin and
+ * its open well gate, a latched door, an emptied block, a dead enemy). Once a dropped death did that,
+ * the search may still find a completion, but it can no longer claim the space is closed: it answers
+ * `inconclusive` naming the death, never `unreachable` (see `survivingSignature`).
  *
  * ## World 3's warp
  *
@@ -74,17 +78,23 @@
  * runs the exact inputs, keys and transitions it always ran (same results, same states, same speed).
  *
  * - The foothold finder adds hold transitions: a walk/stand (or jump) for a few frames, then a
- *   `WARP_HOLD_F`-frame hold whose first frame is a press (so a mid-air press places an Echo and the
- *   same hold warps back to it), then a release and a walk until grounded. Holds start on the ground,
- *   in mid-air, and after walking off a ledge; the warp can happen after a door opened, a plate was
+ *   `WARP_HOLD_F`-frame hold whose first frame is a press, then a release and a walk until grounded.
+ *   The sim decides what the press does: one that places an Echo never warps (the hold is spent on
+ *   the placement), while a press that can place nothing — on the ground, with no air charge, or
+ *   under `oneEcho` with an Echo alive — warps on the 12th held frame. Holds start on the ground, in
+ *   mid-air, and after walking off a ledge; the warp can happen after a door opened, a plate was
  *   pressed or Pip fell below the Echo. A refused warp moves nobody and the transition still ends on
- *   the ground. Its foothold key also carries the enemies' phases and a timed door's phase on a warp
- *   level, so a foothold reached before and after the thing the warp changed does not merge.
+ *   the ground. Its foothold key also carries, on a warp level, the enemies' phases, a timed door's
+ *   phase and switch state, a moving wall's phase, the Relic Coins and glow wells, latched doors,
+ *   the Echoes left and the restart countdown, so a foothold reached before and after the thing the
+ *   warp changed does not merge.
  * - The exact search offers the key up or down each frame; a key-down is only offered when a warp
- *   could follow (an Echo is alive, or the frame places one). The key appends `w<fired>:<held>` to the
- *   state key, with `held` saturated at the threshold because the sim reads `echoHeldF` only as `0` or
- *   `>= WARP_HOLD_F`, and live Echoes were already keyed. Without those, a held state would merge
- *   with an unheld one and a latch-fired state with a fresh hold, hiding a warp or a second hold.
+ *   could follow (an Echo is alive, or the frame places one). The key appends
+ *   `w<fired>:<placing>:<held>` to the state key — the latch that makes one hold one warp, whether
+ *   the press that started the hold placed an Echo (a hold that placed never warps), and the held
+ *   count saturated at the threshold because the sim reads `echoHeldF` only as `0` or
+ *   `>= WARP_HOLD_F`; live Echoes were already keyed. Without those, a held state would merge with
+ *   an unheld one, a placing hold with a warping one, and a latch-fired state with a fresh hold.
  *
  * The limits on a warp level are the same two caps plus the finder's attempt budget
  * (`WARP_ATTEMPT_CAP` footholds per ordering, as a prop-bearing level has); a capped run is
@@ -120,6 +130,16 @@ import type { ProfileRules } from './level.ts'
  * module comment: at 32 the exact search threw on every piston ride.
  */
 const LATTICE = 160
+
+/**
+ * The joint lattice of a level with a moving wall (`j`): `lcm(160, 75) = 2400`.
+ *
+ * A wall's track is whole tiles, and it moves `range / 150` px a frame, so its edge — and a Pip it
+ * pushes — sits on multiples of `16 / 150 = 8 / 75` px. 75 does not divide 160, which made the exact
+ * search throw the moment a wall touched Pip. 2400 holds 160, 75 and the dyadic 32, so every pushed
+ * position and velocity is exact on it; no rounding. A level without a wall keeps the 1/160 key.
+ */
+const WALL_LATTICE = 2400
 
 /**
  * The joint period of every prop cycle, in frames: `LCM(PISTON_CYCLE_F, WINDMILL_CYCLE_F)`.
@@ -166,7 +186,7 @@ export type ReachVerdict = 'reachable' | 'unreachable' | 'inconclusive'
  * search, it bounds what the search CLAIMS — `unreachable` means "no completion within `maxFrames`",
  * and a longer path is outside the model rather than inconclusive.
  */
-export type ReachCap = 'states'
+export type ReachCap = 'states' | 'deaths'
 
 export interface ReachStats {
   /** States whose successors were generated. */
@@ -276,17 +296,59 @@ function playerBox(sim: SimState): { x: number; y: number; w: number; h: number 
 }
 
 /**
+ * The state a death does NOT reset — everything `respawnPlayer` leaves as it is: Relic Coins already
+ * taken (and the glow wells whose gates and light follow them), latched doors, emptied `?` blocks,
+ * the secret switch, a carried shell, and the enemies still in the level with their lasting shape (a
+ * stomped one is gone for good, a turtle turned shell stays one, a slime mid-leap keeps its timer).
+ *
+ * A death can be pruned only when this signature at the death equals the one at the respawn point: the
+ * respawned state is then the checkpoint state again, which the path already stood on. When it
+ * differs, the death carried a change back to the checkpoint, and the solver cannot claim the space
+ * is closed — it answers `inconclusive`, never `unreachable`.
+ */
+export function survivingSignature(sim: SimState): string {
+  const coins = sim.relicCoins.coins.map((c) => (c.collected ? '1' : '0')).join('')
+  const wells = sim.wells.map((w) => w.sinceF).join(',')
+  const latched = sim.switches.doors.map((d) => (d.latched ? '1' : '0')).join('')
+  const blocks = [...sim.usedBlocks].sort().join(',')
+  const enemies = sim.enemies.enemies
+    .map((e) => `${e.kind}:${e.baseX}:${e.baseY}:${e.w}:${e.h}:${e.mode}:${e.slimeState}:${e.slimeTimer}`)
+    .join(';')
+  return `${coins}|${wells}|${latched}|${blocks}|${sim.secretSwitchTouched ? 1 : 0}|${sim.enemies.carried !== null ? 1 : 0}|${enemies}`
+}
+
+/** What one search pass learns about the deaths it dropped. */
+interface SearchCtx {
+  /** True once a dropped death changed state that survives it (see `survivingSignature`). */
+  deathMatters: boolean
+}
+
+/** Note a dropped death: did it carry surviving state different from the respawn point's? */
+function noteDeath(sim: SimState, respawnSig: string, ctx: SearchCtx): void {
+  if (survivingSignature(sim) !== respawnSig) ctx.deathMatters = true
+}
+
+/**
  * The exact state key. Everything that can change a future step is here; `frames` is not (see the
  * module comment). Derived fields (`doors[].open`, `power`, `invuln`, `usedBlocks`) are keyed anyway:
  * a derived field can only make deduplication finer, never coarser, so it costs speed and buys safety.
  */
 export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): string {
   const p = sim.player
+  // A level with a moving wall keys on the joint 1/2400 lattice (see WALL_LATTICE); every other level
+  // keeps the 1/160 lattice and its exact key string.
+  const walled = sim.walls.length > 0
+  const L = walled
+    ? (value: number, label: string): number => latticeAt(value, label, WALL_LATTICE, 1e-5)
+    : (value: number, label: string): number => lattice(value, label)
+  // A Mirror-Slime's landing column is Pip's, so on a wall level its lattice gains the wall's factors.
+  const slimeDenom = walled ? SLIME_LATTICE * 15 : SLIME_LATTICE
+  const slimeTol = walled ? 1e-2 : 1e-3
   const echoes = sim.field.echoes
     .map((e) => {
       // A moving Echo's speed decides where it is next; a static one has none to key.
-      const vx = e.vx === undefined ? '' : `:${lattice(e.vx, 'echo.vx')}`
-      return `${lattice(e.x, 'echo.x')}:${lattice(e.y, 'echo.y')}:${e.life}${vx}`
+      const vx = e.vx === undefined ? '' : `:${L(e.vx, 'echo.vx')}`
+      return `${L(e.x, 'echo.x')}:${L(e.y, 'echo.y')}:${e.life}${vx}`
     })
     .join(';')
   // A latched door (`d`) is open while its switch is pressed and stays open once latched, so two
@@ -302,7 +364,7 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
         // `age` and `baseY` are in the key, so y is derived and dropping it loses no information.
         // Keying it directly would throw: the sine lands off the 1/160 lattice, which is what made
         // every level carrying a wing unsolvable.
-        return `${e.kind}:${lattice(e.x, 'enemy.x')}:${lattice(e.vx, 'enemy.vx')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}`
+        return `${e.kind}:${L(e.x, 'enemy.x')}:${L(e.vx, 'enemy.vx')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}`
       }
       if (e.kind === 'hook-gull') {
         // A Hook-Gull dives along a normalised vector, so its position and velocity leave the 1/160
@@ -323,9 +385,9 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
         // it has already dived at, which decides whether it locks another; keyed as their indices in
         // the live Echo list so two states with different locks do not merge.
         return (
-          `${e.kind}:${lattice(e.baseX, 'enemy.baseX')}:${lattice(e.baseY, 'enemy.baseY')}:` +
-          `${e.batState}:${e.batTimer}:${lattice(e.batTargetX, 'enemy.batTargetX')}:` +
-          `${lattice(e.batTargetY, 'enemy.batTargetY')}:` +
+          `${e.kind}:${L(e.baseX, 'enemy.baseX')}:${L(e.baseY, 'enemy.baseY')}:` +
+          `${e.batState}:${e.batTimer}:${L(e.batTargetX, 'enemy.batTargetX')}:` +
+          `${L(e.batTargetY, 'enemy.batTargetY')}:` +
           `${e.batEchoes.map((b) => (sim.field.echoes as readonly Box[]).indexOf(b)).join(',')}:` +
           `${e.mode}:${e.hp}:${e.age}:${e.windup}`
         )
@@ -334,41 +396,44 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
         // A Mirror-Slime's leap arc is rational but not dyadic (t = timer/36), so it lives on the
         // finer exact lattice; every other enemy stays on the 1/160 one.
         return (
-          `${e.kind}:${latticeAt(e.x, 'enemy.x', SLIME_LATTICE, 1e-3)}:` +
-          `${latticeAt(e.y, 'enemy.y', SLIME_LATTICE, 1e-3)}:` +
-          `${latticeAt(e.vx, 'enemy.vx', SLIME_LATTICE, 1e-3)}:` +
-          `${latticeAt(e.vy, 'enemy.vy', SLIME_LATTICE, 1e-3)}:` +
-          `${e.slimeState}:${e.slimeTimer}:${lattice(e.slimeFromX, 'enemy.slimeFromX')}:` +
-          `${lattice(e.slimeFromY, 'enemy.slimeFromY')}:${lattice(e.slimeTargetX, 'enemy.slimeTargetX')}:` +
-          `${lattice(e.slimeTargetY, 'enemy.slimeTargetY')}:${e.slimeNext ? 1 : 0}:` +
-          `${lattice(e.slimeNextX, 'enemy.slimeNextX')}:${lattice(e.slimeNextY, 'enemy.slimeNextY')}:` +
-          `${e.mode}:${e.hp}:${e.age}:${e.windup}:${lattice(e.baseX, 'enemy.baseX')}:${lattice(e.baseY, 'enemy.baseY')}`
+          `${e.kind}:${latticeAt(e.x, 'enemy.x', slimeDenom, slimeTol)}:` +
+          `${latticeAt(e.y, 'enemy.y', slimeDenom, slimeTol)}:` +
+          `${latticeAt(e.vx, 'enemy.vx', slimeDenom, slimeTol)}:` +
+          `${latticeAt(e.vy, 'enemy.vy', slimeDenom, slimeTol)}:` +
+          `${e.slimeState}:${e.slimeTimer}:${L(e.slimeFromX, 'enemy.slimeFromX')}:` +
+          `${L(e.slimeFromY, 'enemy.slimeFromY')}:${L(e.slimeTargetX, 'enemy.slimeTargetX')}:` +
+          `${L(e.slimeTargetY, 'enemy.slimeTargetY')}:${e.slimeNext ? 1 : 0}:` +
+          `${L(e.slimeNextX, 'enemy.slimeNextX')}:${L(e.slimeNextY, 'enemy.slimeNextY')}:` +
+          `${e.mode}:${e.hp}:${e.age}:${e.windup}:${L(e.baseX, 'enemy.baseX')}:${L(e.baseY, 'enemy.baseY')}`
         )
       }
       const crab =
         e.kind === 'crate-crab' ? `:${e.snap ?? 0}:${e.snapDir ?? 1}:${e.cooldown ?? 0}:${e.home ?? ''}` : ''
       return (
-        `${e.kind}:${lattice(e.x, 'enemy.x')}:${lattice(e.y, 'enemy.y')}:` +
-        `${lattice(e.vx, 'enemy.vx')}:${lattice(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}`
+        `${e.kind}:${L(e.x, 'enemy.x')}:${L(e.y, 'enemy.y')}:` +
+        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}`
       )
     })
     .join(';')
   const mushrooms = sim.powers.mushrooms
-    .map((m) => `${lattice(m.x, 'mushroom.x')}:${lattice(m.y, 'mushroom.y')}:${lattice(m.vx, 'mushroom.vx')}`)
+    .map((m) => `${L(m.x, 'mushroom.x')}:${L(m.y, 'mushroom.y')}:${L(m.vx, 'mushroom.vx')}`)
     .join(';')
   const nimbus =
     sim.nimbus.nimbus === null
       ? '-'
-      : `${lattice(sim.nimbus.nimbus.x, 'nimbus.x')}:${lattice(sim.nimbus.nimbus.y, 'nimbus.y')}:${sim.nimbus.nimbus.flee}`
+      : `${L(sim.nimbus.nimbus.x, 'nimbus.x')}:${L(sim.nimbus.nimbus.y, 'nimbus.y')}:${sim.nimbus.nimbus.flee}`
+  // A rod an Echo holds, or has just let go, is not where the phase says. `reach` is the only part of a
+  // prop's state the frame does not give, so it is keyed for as long as it limits the stroke,
+  // beside the doors; with every rod free the key is the one it always was.
   const rods = sim.props.props
-    .map((q, i) => (q.reach === undefined || q.reach >= (q.clearance ?? 0) ? '' : `;${i}:${lattice(q.reach, 'piston.reach')}`))
+    .map((q, i) => (q.reach === undefined || q.reach >= (q.clearance ?? 0) ? '' : `;${i}:${L(q.reach, 'piston.reach')}`))
     .join('')
 
   return [
-    lattice(p.x, 'player.x'),
-    lattice(p.y, 'player.y'),
-    lattice(p.vx, 'player.vx'),
-    lattice(p.vy, 'player.vy'),
+    L(p.x, 'player.x'),
+    L(p.y, 'player.y'),
+    L(p.vx, 'player.vx'),
+    L(p.vy, 'player.vy'),
     p.h,
     p.meter,
     p.grounded ? 1 : 0,
@@ -406,7 +471,7 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
     // Where the cargo is follows from the frame too, on its own period, and a ship from how far she has
     // sailed; which piece Pip rides decides what his `vx` is measured from. Only on a level with cargo.
     ...(sim.cargo.cargo.length > 0
-      ? [`${sim.frames % cargoPhaseF(sim.cargo)}:${sim.cargoRiding}:${sim.cargo.cargo.map((c) => lattice(c.sailed, 'ship.sailed')).join(',')}`]
+      ? [`${sim.frames % cargoPhaseF(sim.cargo)}:${sim.cargoRiding}:${sim.cargo.cargo.map((c) => L(c.sailed, 'ship.sailed')).join(',')}`]
       : []),
     // A saw blade cuts for half of its own cycle, read from the frame like a prop's. The part is there
     // only on a level with a blade, so every other level keeps the key it had.
@@ -654,12 +719,19 @@ function footholdKey(sim: SimState): string {
   const echoes = sim.field.echoes
     .map((e) => `${q(e.x, FOOTHOLD_POS_PX)}:${q(e.y, FOOTHOLD_POS_PX)}:${Math.round(e.life / 32)}`)
     .join(';')
-  // A warp room's route is often "wait for the thing the warp changed": a Glow-Bat's dive, a
-  // Mirror-Slime's leap onto the plate, a timed door's cycle. Without those in the key a foothold
-  // reached before and after the change merged, so the finder could never step forward in time by
-  // waiting. A level without the warp keeps the exact key it had (same states, same speed).
+  // A room's route is often "wait for the thing that changed, or fetch the coin": a Glow-Bat's dive,
+  // a Mirror-Slime's leap onto the plate, a timed door's cycle, a Relic Coin and its open well gate.
+  // Without those in the key a foothold reached before and after the change merged, so the finder
+  // could never step forward in time or walk back through the gate it opened. Every level with no
+  // such state (every catalogue level without the warp) keeps the exact key it had.
   const warp = sim.rules.warp === true
-  const enemies = warp
+  const stateful =
+    warp ||
+    sim.wells.length > 0 ||
+    sim.walls.length > 0 ||
+    sim.rules.echoLimit !== undefined ||
+    sim.timedDoors.some((d) => d.switched === true)
+  const enemies = stateful
     ? sim.enemies.enemies
         .map(
           (e) =>
@@ -668,7 +740,29 @@ function footholdKey(sim: SimState): string {
         )
         .join(';')
     : ''
-  const timedDoorPhase = warp && sim.timedDoors.length > 0 ? sim.frames % TIMED_DOOR_PERIOD_F : ''
+  const timedDoorPhase = stateful && sim.timedDoors.length > 0 ? sim.frames % TIMED_DOOR_PERIOD_F : ''
+  // On a warp level the rest of the state a route can change is in the key too: a taken Relic Coin
+  // and its well (gate and light), a latched door, a switch-started door's timer and re-arm, the
+  // Echoes left in a room and its restart countdown, and a moving wall's phase. Without them a
+  // perch visited before the change merged with the same perch after it, and "fetch the coin, walk
+  // back to the gate" was thrown away. A level without the warp keeps the exact key it had.
+  const latched = stateful ? sim.switches.doors.map((d) => (d.latches ? (d.latched ? 1 : 0) : '')).join('') : ''
+  const coins =
+    stateful && sim.relicCoins.coins.length > 0 ? sim.relicCoins.coins.map((c) => (c.collected ? 1 : 0)).join('') : ''
+  const wells =
+    stateful && sim.wells.length > 0
+      ? sim.wells.map((w) => `${w.sinceF}:${w.coin.collected ? 1 : 0}`).join(',')
+      : ''
+  const switchDoors =
+    stateful && sim.timedDoors.some((d) => d.switched === true)
+      ? sim.timedDoors
+          .map((d) =>
+            d.switched === true ? `${d.openUntil < 0 ? -1 : d.openUntil - sim.frames}:${d.armed ? 1 : 0}` : '',
+          )
+          .join(',')
+      : ''
+  const wallsPhase = stateful && sim.walls.length > 0 ? sim.frames % MOVING_WALL_PERIOD_F : ''
+  const limit = stateful && sim.rules.echoLimit !== undefined ? `${sim.echoesLeft}:${sim.restartHold}` : ''
   return [
     q(p.x, FOOTHOLD_POS_PX),
     q(p.y, FOOTHOLD_POS_PX),
@@ -682,7 +776,7 @@ function footholdKey(sim: SimState): string {
     ...(sim.cargo.cargo.length > 0
       ? [`${sim.cargoRiding}:${(sim.frames % cargoPhaseF(sim.cargo)) >> 4}:${sim.cargo.cargo.map((c) => q(c.sailed, 32)).join(',')}`]
       : []),
-    ...(warp ? [enemies, timedDoorPhase] : []),
+    ...(stateful ? [enemies, timedDoorPhase, latched, coins, wells, switchDoors, wallsPhase, limit] : []),
   ].join('|')
 }
 
@@ -717,8 +811,10 @@ const WALK_HOLD_STARTS = [0, 8, 16, 24, 32] as const
 
 /**
  * Frames at which a hold transition starts holding the Echo key during a jump. 0 is the launch frame
- * (on the ground, so the press places nothing); a later frame is mid-air, where the press places an
- * Echo if the air charge allows and the hold then warps back to it.
+ * (on the ground, so the press places nothing and the hold warps on its 12th frame if an Echo is
+ * alive); a later frame is mid-air, where the press places an Echo when the air charge allows — that
+ * hold never warps — and can warp only when the press places nothing (no air charge, or `oneEcho`
+ * with an Echo alive).
  */
 const JUMP_HOLD_STARTS = [0, 4, 8, 12, 20] as const
 
@@ -740,17 +836,28 @@ function walkOutAll(
   sprint: boolean,
   target: ReachTarget,
   warp: boolean,
+  respawnSig: string,
+  ctx: SearchCtx,
 ): (Transition | null)[] {
   const results: (Transition | null)[] = RUN_FRAMES.map(() => null)
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
   const deathMark = sim.deaths
+  let respSig = respawnSig
+  let cpIndex = start.nextCheckpointIndex
   let next = 0
   for (let i = 0; i < MAX_TRANSITION_FRAMES && next < RUN_FRAMES.length; i++) {
     const input = warp ? inputOf(dir, false, false, sprint, false, 0) : inputOf(dir, false, false, sprint, false)
     inputs.push(input)
     stepSim(sim, input)
-    if (sim.deaths > deathMark) break
+    if (sim.nextCheckpointIndex !== cpIndex) {
+      cpIndex = sim.nextCheckpointIndex
+      respSig = survivingSignature(sim)
+    }
+    if (sim.deaths > deathMark) {
+      noteDeath(sim, respSig, ctx)
+      break
+    }
     const hit = reachedTarget(sim, target)
     const grounded = sim.player.grounded
     while (next < RUN_FRAMES.length && (hit || (i + 1 >= RUN_FRAMES[next]! && grounded))) {
@@ -772,11 +879,15 @@ function jumpOut(
   hold: number,
   echoAt: number | null,
   target: ReachTarget,
-  warp = false,
+  warp: boolean,
+  respawnSig: string,
+  ctx: SearchCtx,
 ): Transition | null {
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
   const deathMark = sim.deaths
+  let respSig = respawnSig
+  let cpIndex = start.nextCheckpointIndex
   for (let frame = 0; frame < MAX_TRANSITION_FRAMES; frame++) {
     const airborne = frame > 0
     const jump = airborne ? frame <= hold : hold > 0
@@ -788,12 +899,19 @@ function jumpOut(
       : inputOf(dir, jump, jumpPressed, sprint, echoPressed)
     inputs.push(input)
     stepSim(sim, input)
+    if (sim.nextCheckpointIndex !== cpIndex) {
+      cpIndex = sim.nextCheckpointIndex
+      respSig = survivingSignature(sim)
+    }
     if (warp && echoPressed && sim.field.echoes.length === start.field.echoes.length) {
       // The placement was refused, so this jump is the no-Echo jump already generated — its inputs
       // differ only in a held frame that cannot reach the warp threshold. Stop rather than replay it.
       return null
     }
-    if (sim.deaths > deathMark) return null
+    if (sim.deaths > deathMark) {
+      noteDeath(sim, respSig, ctx)
+      return null
+    }
     if (reachedTarget(sim, target)) return { inputs, state: sim }
     // A landing is only a foothold once he has actually left the ground; frame 0 is the launch.
     if (airborne && sim.player.grounded) return { inputs, state: sim }
@@ -803,8 +921,9 @@ function jumpOut(
 
 /**
  * Walk (or stand) for `preFrames` frames, hold the Echo key for `WARP_HOLD_F` frames — pressing it on
- * the first held frame, so a mid-air press places an Echo and the same hold warps back to it — then
- * release and keep walking until Pip is grounded again or reaches the target.
+ * the first held frame (the sim decides what that press does: one that places an Echo never warps,
+ * one that can place nothing warps on the 12th held frame) — then release and keep walking until Pip
+ * is grounded again or reaches the target.
  *
  * The hold is the real key sequence the game sends: `echoPressed` on the first held frame and
  * `echoHeldF` counting 1..`WARP_HOLD_F`, then `0`. A refused warp (no Echo alive, or its spot is
@@ -818,17 +937,28 @@ function holdWalkOut(
   preFrames: number,
   holdDir: number,
   target: ReachTarget,
+  respawnSig: string,
+  ctx: SearchCtx,
 ): Transition | null {
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
   const deathMark = sim.deaths
+  let respSig = respawnSig
+  let cpIndex = start.nextCheckpointIndex
   for (let frame = 0; frame < MAX_TRANSITION_FRAMES; frame++) {
     const hold = holdAt(frame, preFrames)
     const move = hold.down ? holdDir : dir
     const input = inputOf(move, false, false, sprint, hold.pressed, hold.heldF)
     inputs.push(input)
     stepSim(sim, input)
-    if (sim.deaths > deathMark) return null
+    if (sim.nextCheckpointIndex !== cpIndex) {
+      cpIndex = sim.nextCheckpointIndex
+      respSig = survivingSignature(sim)
+    }
+    if (sim.deaths > deathMark) {
+      noteDeath(sim, respSig, ctx)
+      return null
+    }
     if (reachedTarget(sim, target)) return { inputs, state: sim }
     // Only after the hold has fired and been released: a state returned mid-hold would still have
     // the key down, and a foothold is a state with the key up.
@@ -840,8 +970,8 @@ function holdWalkOut(
 /**
  * Jump with the Echo key held from `holdStart` (0 = the launch frame, later = mid-air), for
  * `WARP_HOLD_F` frames, then release and continue until grounded or the target. Covers a hold that
- * starts in mid-air — the press places an Echo at the apex and the hold warps back to it — and one
- * that starts after a landing that happened before `holdStart`.
+ * starts in mid-air — its press places an Echo at the apex, which that hold cannot warp to, or when
+ * it places nothing warps to an older Echo — and one that starts after a landing before `holdStart`.
  */
 function holdJumpOut(
   start: SimState,
@@ -850,17 +980,28 @@ function holdJumpOut(
   jumpHold: number,
   holdStart: number,
   target: ReachTarget,
+  respawnSig: string,
+  ctx: SearchCtx,
 ): Transition | null {
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
   const deathMark = sim.deaths
+  let respSig = respawnSig
+  let cpIndex = start.nextCheckpointIndex
   for (let frame = 0; frame < MAX_TRANSITION_FRAMES; frame++) {
     const jump = frame === 0 ? jumpHold > 0 : frame <= jumpHold
     const hold = holdAt(frame, holdStart)
     const input = inputOf(dir, jump, frame === 0, sprint, hold.pressed, hold.heldF)
     inputs.push(input)
     stepSim(sim, input)
-    if (sim.deaths > deathMark) return null
+    if (sim.nextCheckpointIndex !== cpIndex) {
+      cpIndex = sim.nextCheckpointIndex
+      respSig = survivingSignature(sim)
+    }
+    if (sim.deaths > deathMark) {
+      noteDeath(sim, respSig, ctx)
+      return null
+    }
     if (reachedTarget(sim, target)) return { inputs, state: sim }
     if (frame >= holdStart + WARP_HOLD_F && sim.player.grounded) return { inputs, state: sim }
   }
@@ -868,7 +1009,14 @@ function holdJumpOut(
 }
 
 /** Every transition the finder tries from one foothold. */
-function transitionsFrom(start: SimState, echoAllowed: boolean, target: ReachTarget, warp: boolean): Transition[] {
+function transitionsFrom(
+  start: SimState,
+  echoAllowed: boolean,
+  target: ReachTarget,
+  warp: boolean,
+  respawnSig: string,
+  ctx: SearchCtx,
+): Transition[] {
   const out: Transition[] = []
 
   for (const dir of DIRECTIONS) {
@@ -876,7 +1024,7 @@ function transitionsFrom(start: SimState, echoAllowed: boolean, target: ReachTar
       // One walk per direction and sprint answers every RUN_FRAMES threshold: the transitions are the
       // same inputs and states as calling `walkOut` once per threshold, without stepping the prefix
       // again each time.
-      for (const walked of walkOutAll(start, dir, sprint, target, warp)) {
+      for (const walked of walkOutAll(start, dir, sprint, target, warp, respawnSig, ctx)) {
         if (walked !== null) out.push(walked)
       }
     }
@@ -892,7 +1040,7 @@ function transitionsFrom(start: SimState, echoAllowed: boolean, target: ReachTar
     for (const sprint of [false, true]) {
       for (const hold of JUMP_HOLDS) {
         for (const echoAt of echoFrames) {
-          const jumped = jumpOut(start, dir, sprint, hold, echoAt, target, warp)
+          const jumped = jumpOut(start, dir, sprint, hold, echoAt, target, warp, respawnSig, ctx)
           if (jumped !== null) out.push(jumped)
         }
       }
@@ -906,7 +1054,7 @@ function transitionsFrom(start: SimState, echoAllowed: boolean, target: ReachTar
       for (const sprint of [false, true]) {
         for (const preFrames of WALK_HOLD_STARTS) {
           for (const holdDir of DIRECTIONS) {
-            const held = holdWalkOut(start, dir, sprint, preFrames, holdDir, target)
+            const held = holdWalkOut(start, dir, sprint, preFrames, holdDir, target, respawnSig, ctx)
             if (held !== null) out.push(held)
           }
         }
@@ -916,7 +1064,7 @@ function transitionsFrom(start: SimState, echoAllowed: boolean, target: ReachTar
       for (const sprint of [false, true]) {
         for (const hold of JUMP_HOLDS) {
           for (const holdStart of JUMP_HOLD_STARTS) {
-            const held = holdJumpOut(start, dir, sprint, hold, holdStart, target)
+            const held = holdJumpOut(start, dir, sprint, hold, holdStart, target, respawnSig, ctx)
             if (held !== null) out.push(held)
           }
         }
@@ -931,6 +1079,8 @@ interface PathSearch {
   readonly visited: number
   readonly expanded: number
   readonly capped: boolean
+  /** True once a dropped death changed state that survives it (see `survivingSignature`). */
+  readonly deathMatters: boolean
 }
 
 /**
@@ -1002,6 +1152,7 @@ function findPathOrdered(
   })
   const doorEstimate = (sim: SimState): number => {
     const p = sim.player
+    const plain = (Math.abs(goal.x - p.x) + Math.abs(goal.y - p.y)) / SPRINT_MAX
     let closed = -1
     let closedX = Number.POSITIVE_INFINITY
     for (let i = 0; i < sim.switches.doors.length; i++) {
@@ -1012,8 +1163,27 @@ function findPathOrdered(
         closed = i
       }
     }
+    // A shut glow well's gate is a closed door too, opened by taking its Relic Coin: the way to it is
+    // via the coin (down the well and back), as a door is via its switch.
+    let well = -1
+    let wellX = Number.POSITIVE_INFINITY
+    for (let i = 0; i < sim.wells.length; i++) {
+      const w = sim.wells[i]
+      if (w.coin.collected || w.gate.x + w.gate.w <= p.x || w.gate.x > goal.x) continue
+      if (w.gate.x < wellX) {
+        wellX = w.gate.x
+        well = i
+      }
+    }
+    if (well >= 0 && wellX <= closedX) {
+      const coin = sim.wells[well].coin
+      return (
+        (Math.abs(goal.x - p.x) + Math.abs(coin.x - p.x) + Math.abs(coin.y - p.y) + Math.abs(goal.y - p.y)) /
+        SPRINT_MAX
+      )
+    }
     const sw = closed >= 0 ? doorSwitches[closed] ?? null : null
-    if (sw === null) return (Math.abs(goal.x - p.x) + Math.abs(goal.y - p.y)) / SPRINT_MAX
+    if (sw === null) return plain
     // Distance to the goal PLUS distance to the switch: a flat stretch between the switch and the
     // goal (the niche to place an Echo, the plate, the door) ties, so the search spreads over it
     // instead of flooding one end; left of the switch it guides to the switch; with the door open
@@ -1034,14 +1204,19 @@ function findPathOrdered(
     readonly inputs: readonly SimInput[]
     readonly frames: number
     readonly priority: number
+    /** The surviving signature at the respawn point this path last stood on. */
+    readonly respawnSig: string
   }
 
-  const nodes: Node[] = [{ state: root, parent: -1, inputs: [], frames: 0, priority: priorityOf(root, 0) }]
+  const nodes: Node[] = [
+    { state: root, parent: -1, inputs: [], frames: 0, priority: priorityOf(root, 0), respawnSig: survivingSignature(root) },
+  ]
   const visited = new Set<string>([footholdKey(root)])
   const heap = new Heap()
   heap.push(0, nodes[0].priority)
   let expanded = 0
   let capped = false
+  const ctx: SearchCtx = { deathMatters: false }
 
   const reconstruct = (index: number): SimInput[] => {
     const chain: SimInput[][] = []
@@ -1058,30 +1233,41 @@ function findPathOrdered(
     const node = nodes[index]
     expanded += 1
     if (node.frames >= maxFrames) continue
-    for (const transition of transitionsFrom(node.state, echoAllowed, target, warp)) {
+    for (const transition of transitionsFrom(node.state, echoAllowed, target, warp, node.respawnSig, ctx)) {
       const frames = node.frames + transition.inputs.length
       if (frames > maxFrames) continue
       if (reachedTarget(transition.state, target)) {
-        return { inputs: [...reconstruct(index), ...transition.inputs], visited: visited.size, expanded, capped: false }
+        return {
+          inputs: [...reconstruct(index), ...transition.inputs],
+          visited: visited.size,
+          expanded,
+          capped: false,
+          deathMatters: ctx.deathMatters,
+        }
       }
       const key = footholdKey(transition.state)
       if (visited.has(key)) continue
       visited.add(key)
       if (visited.size >= maxStates) {
         capped = true
-        return { inputs: null, visited: visited.size, expanded, capped }
+        return { inputs: null, visited: visited.size, expanded, capped, deathMatters: ctx.deathMatters }
       }
+      const respawnSig =
+        transition.state.nextCheckpointIndex !== node.state.nextCheckpointIndex
+          ? survivingSignature(transition.state)
+          : node.respawnSig
       nodes.push({
         state: transition.state,
         parent: index,
         inputs: transition.inputs,
         frames,
         priority: priorityOf(transition.state, frames),
+        respawnSig,
       })
       heap.push(nodes.length - 1, nodes[nodes.length - 1].priority)
     }
   }
-  return { inputs: null, visited: visited.size, expanded, capped }
+  return { inputs: null, visited: visited.size, expanded, capped, deathMatters: ctx.deathMatters }
 }
 
 /** Try each ordering in turn; the first completion wins. */
@@ -1093,23 +1279,25 @@ function findPath(
   maxFrames: number,
   attemptCap: number,
   warp: boolean,
+  structured: boolean,
 ): PathSearch {
   const cap = Math.min(maxStates, attemptCap)
   let visited = 0
   let expanded = 0
+  let deathMatters = false
   // A warp level tries the door-aware ordering between the two: the goal-distance dive and the
   // frame-order search each find routes the other misses, and the door beat is a third shape. A
   // short first round of each finds the easy route of any shape in a few thousand footholds; the
   // second round gives each more. The whole budget is `cap` (at most WARP_ATTEMPT_CAP) across every
   // ordering, so a level none of them can find stays bounded as before.
-  const attempts: readonly { readonly ordering: Ordering; readonly slice: number }[] = warp
+  const attempts: readonly { readonly ordering: Ordering; readonly slice: number }[] = structured
     ? [
         { ordering: 'depth', slice: 3_000 },
-        { ordering: 'door', slice: 3_000 },
+        { ordering: 'door', slice: 16_000 },
         { ordering: 'breadth', slice: 3_000 },
-        { ordering: 'depth', slice: 36_000 },
-        { ordering: 'door', slice: 12_000 },
-        { ordering: 'breadth', slice: 7_000 },
+        { ordering: 'depth', slice: 30_000 },
+        { ordering: 'door', slice: 9_000 },
+        { ordering: 'breadth', slice: 3_000 },
       ]
     : [
         { ordering: 'depth', slice: cap },
@@ -1121,10 +1309,11 @@ function findPath(
     const attempt = findPathOrdered(root, target, echoAllowed, Math.min(slice, remaining), maxFrames, ordering, warp)
     visited = Math.max(visited, attempt.visited)
     expanded += attempt.expanded
+    deathMatters = deathMatters || attempt.deathMatters
     remaining -= attempt.visited
-    if (attempt.inputs !== null) return { inputs: attempt.inputs, visited, expanded, capped: false }
+    if (attempt.inputs !== null) return { inputs: attempt.inputs, visited, expanded, capped: false, deathMatters }
   }
-  return { inputs: null, visited, expanded, capped: true }
+  return { inputs: null, visited, expanded, capped: true, deathMatters }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1139,6 +1328,8 @@ interface ExactSearch {
   readonly expanded: number
   /** The completion's inputs, reconstructed from the search tree — null when nothing was found. */
   readonly inputs: readonly SimInput[] | null
+  /** True once a dropped death changed state that survives it (see `survivingSignature`). */
+  readonly deathMatters: boolean
 }
 
 /**
@@ -1153,6 +1344,56 @@ function pathTo(nodes: readonly { readonly parent: number; readonly input: SimIn
     if (input !== null) inputs.push(input)
   }
   return inputs.reverse()
+}
+
+/**
+ * The actions the exact search tries from one state on a warp level, with the held count each leaves.
+ *
+ * The game's key stream: a key-down from up is a press (`echoPressed` on the same frame,
+ * `echoHeldF: 1`), a held key counts up to `WARP_HOLD_F` (saturated there), and a key-down is only
+ * offered when a warp could follow — an Echo is alive to warp to, or this frame places one (a refused
+ * press with nothing alive is a no-op the sim cannot tell from key-up, and offering it would only
+ * multiply the search by the hold counter). Exported as the seam the warp tests use to show the exact
+ * search counts a hold to the threshold, so it can warp.
+ */
+export function exactWarpActions(
+  sim: SimState,
+  held: number,
+  echoAllowed: boolean,
+): { readonly input: SimInput; readonly held: number }[] {
+  if (!echoAllowed) {
+    // A no-Echo search forbids the key entirely: `echoHeldF` stays 0 on every frame.
+    return legalInputs(sim, false).map((input) => ({ input: { ...input, echoHeldF: 0 }, held: 0 }))
+  }
+  const echoPossible =
+    sim.field.airCharges > 0 && canPlaceEcho(sim.field, playerBox(sim), sim.map, sim.rules.oneEcho === true)
+  const holdMatters = sim.field.echoes.length > 0 || (held === 0 && echoPossible)
+  const keyStates: readonly boolean[] = holdMatters ? [false, true] : [false]
+  const actions: { readonly input: SimInput; readonly held: number }[] = []
+  for (const dir of DIRECTIONS) {
+    for (const jump of [false, true]) {
+      for (const jumpPressed of [false, true]) {
+        for (const sprint of [false, true]) {
+          for (const down of keyStates) {
+            const nextHeld = down ? Math.min(held + 1, WARP_HOLD_F) : 0
+            actions.push({
+              input: {
+                left: dir < 0,
+                right: dir > 0,
+                jump,
+                jumpPressed,
+                sprint,
+                echoPressed: down && held === 0,
+                echoHeldF: nextHeld,
+              },
+              held: nextHeld,
+            })
+          }
+        }
+      }
+    }
+  }
+  return actions
 }
 
 /**
@@ -1181,28 +1422,38 @@ function exhaust(
     readonly input: SimInput | null
     /** Consecutive frames the Echo key was down before this state (0 when the key is up). */
     readonly held: number
+    /** The surviving signature at the respawn point this path last stood on. */
+    readonly respawnSig: string
   }
 
-  const nodes: Node[] = [{ sim: root, frames: 0, parent: -1, input: null, held: 0 }]
+  const nodes: Node[] = [{ sim: root, frames: 0, parent: -1, input: null, held: 0, respawnSig: survivingSignature(root) }]
   const visited = new Set<string>([keyOf(root, 0)])
   const heap = new Heap()
   heap.push(0, priorityOf(root))
   let expanded = 0
   let capped = false
   let cap: ReachCap | null = null
+  let deathMatters = false
 
   /** Step one action and queue the child unless its exact key was seen. */
   const visit = (sim: SimState, index: number, frames: number, input: SimInput, held: number): void => {
     const child = cloneSim(sim)
     stepSim(child, input)
-    if (child.deaths > sim.deaths) return
+    const respawnSig =
+      child.nextCheckpointIndex !== sim.nextCheckpointIndex ? survivingSignature(child) : nodes[index].respawnSig
+    if (child.deaths > sim.deaths) {
+      if (survivingSignature(child) !== respawnSig) deathMatters = true
+      return
+    }
     const key = keyOf(child, held)
     if (visited.has(key)) return
     visited.add(key)
-    nodes.push({ sim: child, frames: frames + 1, parent: index, input, held })
+    nodes.push({ sim: child, frames: frames + 1, parent: index, input, held, respawnSig })
     heap.push(nodes.length - 1, priorityOf(child))
   }
 
+  // A dropped death that carried surviving state back to the checkpoint does not stop the search —
+  // a completion it finds is still a proof — but it can no longer show the space closed (see `solve`).
   while (heap.size > 0) {
     const index = heap.pop()
     const node = nodes[index]
@@ -1218,6 +1469,7 @@ function exhaust(
         visited: visited.size,
         expanded,
         inputs: pathTo(nodes, index),
+        deathMatters,
       }
     }
     // The step cap prunes this branch; it never makes the run inconclusive (see ReachCap).
@@ -1236,47 +1488,13 @@ function exhaust(
       continue
     }
 
-    if (!echoAllowed) {
-      // A no-Echo search forbids the key entirely: `echoHeldF` stays 0 on every frame.
-      for (const input of legalInputs(sim, false)) {
-        visit(sim, index, node.frames, { ...input, echoHeldF: 0 }, 0)
-      }
-      continue
-    }
-
-    // On a warp level the Echo key has two real states: up (which releases the warp latch) and down.
-    // A key that goes down from up is a press (`echoPressed` on the same frame, `echoHeldF: 1`) and a
-    // key that stays down counts up to the warp threshold — exactly what the game sends. A key-down
-    // is only offered when a warp could follow: an Echo is alive to warp to, or this frame places one
-    // (a refused press with nothing alive is a no-op the sim cannot tell from key-up, and offering it
-    // would only multiply the search by the hold counter).
-    const echoPossible =
-      sim.field.airCharges > 0 && canPlaceEcho(sim.field, playerBox(sim), sim.map, sim.rules.oneEcho === true)
-    const holdMatters = sim.field.echoes.length > 0 || (node.held === 0 && echoPossible)
-    const keyStates: readonly boolean[] = holdMatters ? [false, true] : [false]
-    for (const dir of DIRECTIONS) {
-      for (const jump of [false, true]) {
-        for (const jumpPressed of [false, true]) {
-          for (const sprint of [false, true]) {
-            for (const down of keyStates) {
-              const held = down ? Math.min(node.held + 1, WARP_HOLD_F) : 0
-              const input: SimInput = {
-                left: dir < 0,
-                right: dir > 0,
-                jump,
-                jumpPressed,
-                sprint,
-                echoPressed: down && node.held === 0,
-                echoHeldF: held,
-              }
-              visit(sim, index, node.frames, input, held)
-            }
-          }
-        }
-      }
+    // On a warp level the actions are `exactWarpActions`: the key stream with holds counted to the
+    // threshold (see its comment).
+    for (const action of exactWarpActions(sim, node.held, echoAllowed)) {
+      visit(sim, index, node.frames, action.input, action.held)
     }
   }
-  return { found: false, capped, cap, visited: visited.size, expanded, inputs: null }
+  return { found: false, capped, cap, visited: visited.size, expanded, inputs: null, deathMatters }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1302,17 +1520,29 @@ export function solve(options: ReachOptions): ReachResult {
   // The level's own warp rule decides whether the solver may hold the Echo key. Off for every level
   // that does not declare it, so those searches run the exact code and keys they always ran.
   const warp = options.rules.warp === true
+  // A room with a gate or state to change (warp, a well, a moving wall, a switch-started door, an
+  // Echo limit) gets the door/coin-aware orderings; every other level keeps the two it always ran.
+  const structured =
+    warp ||
+    probe.wells.length > 0 ||
+    probe.walls.length > 0 ||
+    probe.rules.echoLimit !== undefined ||
+    probe.timedDoors.some((d) => d.switched === true)
   // A level with props or cargo needs the finder's larger budget; a static one keeps the budget its
   // current completions are pinned to. See `PROP_ATTEMPT_CAP`.
   const attemptCap =
-    probe.props.props.length + probe.cargo.cargo.length > 0 ? PROP_ATTEMPT_CAP : warp ? WARP_ATTEMPT_CAP : ATTEMPT_CAP
+    probe.props.props.length + probe.cargo.cargo.length > 0
+      ? PROP_ATTEMPT_CAP
+      : structured
+        ? WARP_ATTEMPT_CAP
+        : ATTEMPT_CAP
 
   // Engine 1: find a completion, optionally leg by leg through declared waypoints.
   let root = probe
   const collected: SimInput[] = []
   let viaFailed = false
   for (const waypoint of options.via ?? []) {
-    const leg = findPath(root, waypoint, options.echo, maxStates, maxFrames, attemptCap, warp)
+    const leg = findPath(root, waypoint, options.echo, maxStates, maxFrames, attemptCap, warp, structured)
     if (leg.inputs === null) {
       viaFailed = true
       break
@@ -1321,8 +1551,8 @@ export function solve(options: ReachOptions): ReachResult {
     root = stepAll(root, leg.inputs)
   }
   const path = viaFailed
-    ? { inputs: null, visited: 0, expanded: 0, capped: false }
-    : findPath(root, options.target, options.echo, maxStates, maxFrames, attemptCap, warp)
+    ? { inputs: null, visited: 0, expanded: 0, capped: false, deathMatters: false }
+    : findPath(root, options.target, options.echo, maxStates, maxFrames, attemptCap, warp, structured)
   const inputs = path.inputs === null ? null : [...collected, ...path.inputs]
   if (inputs !== null) {
     const check = replay(map, inputs, options.target, options.rules)
@@ -1369,6 +1599,22 @@ export function solve(options: ReachOptions): ReachResult {
     // failure rather than a silent `reachable` with no evidence.
     throw new Error('reachability: the exact search reported a completion but recorded no path')
   }
+  // A death is pruned because it puts Pip back at a checkpoint he already stood on. When a dropped
+  // death carried state that survives it (a taken Relic Coin and its open well gate, a latched door,
+  // an emptied block, a dead enemy) back to the checkpoint, that argument fails: the space is not
+  // shown closed, so the answer is `inconclusive` naming the death — never `unreachable`. A static
+  // proof is different: it reads the map's geometry (a sealed Echo door, a climb no jump makes), not
+  // the pruned search, so it stands even then.
+  const deaths = (): ReachResult => ({
+    verdict: 'inconclusive',
+    frames: null,
+    inputs: null,
+    cap: 'deaths',
+    reason:
+      'a dropped death changed state that survives it (a Relic Coin, a glow well, a latched door, a used block or an enemy); ' +
+      'the search does not follow deaths, so no verdict is claimed',
+    stats: { expanded: exact.expanded, visited: exact.visited, ms: Date.now() - startedAt, engine: 'exact' },
+  })
   if (exact.capped) {
     // A no-Echo question has a geometric answer even when the search space is far past any cap: the
     // target is either behind an Echo door, or above a climb the engine cannot make without one.
@@ -1385,6 +1631,7 @@ export function solve(options: ReachOptions): ReachResult {
         }
       }
     }
+    if (path.deathMatters || exact.deathMatters) return deaths()
     return {
       verdict: 'inconclusive',
       frames: null,
@@ -1396,6 +1643,7 @@ export function solve(options: ReachOptions): ReachResult {
       stats: { expanded: exact.expanded, visited: exact.visited, ms: Date.now() - startedAt, engine: 'exact' },
     }
   }
+  if (path.deathMatters || exact.deathMatters) return deaths()
   return {
     verdict: 'unreachable',
     frames: null,

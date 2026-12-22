@@ -22,7 +22,7 @@ import { LEVEL_META as SLIME_META, LEVEL_ROWS as SLIME_ROWS } from '../levels/te
 import { LEVEL_META as WARP_META, LEVEL_ROWS as WARP_ROWS } from '../levels/test/test-warp.level.ts'
 import { PLAYER_H, PLAYER_W } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { cloneSim, solve, stateKey, type ReachResult } from './reachability.ts'
+import { cloneSim, exactWarpActions, solve, stateKey, type ReachResult } from './reachability.ts'
 
 const GOAL = { kind: 'goal' } as const
 
@@ -382,5 +382,156 @@ describe('the solver warps on a level whose rules turn the warp on', () => {
     }
     expect(leaping).toBe(true)
     expect(() => stateKey(sim)).not.toThrow()
+  })
+})
+
+describe('the review fixes: deaths, moving walls, coins, and the exact search’s own warp', () => {
+  // The reviewer's well room: a fast light kills Pip once he has the coin, and the taken coin (and its
+  // open gate) survives the death, so the way out is to die once. The search that prunes every death
+  // called this room unreachable after 770,872 states; it must answer `inconclusive` naming the death.
+  const WELL_ROOM = [
+    '#####',
+    '#..S#',
+    '#F..#',
+    '###.#',
+    '###.#',
+    '###.#',
+    '###.#',
+    '###.#',
+    '###.#',
+    '###.#',
+    '###c#',
+    '#####',
+  ] as const
+  const WELL_RULES = {
+    wells: [
+      {
+        coin: { col: 3, row: 10 },
+        gate: { col: 2, row: 2 },
+        light: { firstCol: 3, lastCol: 3, floorRow: 11, topY: 0, wakeF: 0, creepF: 0, risePxF: 4 },
+      },
+    ],
+  } as const
+
+  it('a death that carries a taken coin back to the checkpoint is inconclusive, never unreachable', () => {
+    const result = solve({
+      rows: WELL_ROOM,
+      target: GOAL,
+      echo: false,
+      strip: false,
+      rules: WELL_RULES,
+      caps: { maxFrames: 60, maxStates: 5000 },
+    })
+    expect(result.verdict).toBe('inconclusive')
+    expect(result.cap).toBe('deaths')
+    expect(result.reason).toContain('death')
+    expect(result.reason).toContain('survives')
+  })
+
+  it('the well room really is finished by dying once: the coin taken survives the death and opens the gate', () => {
+    const sim = createSim(parseLevel(WELL_ROOM), undefined, WELL_RULES)
+    for (let f = 0; f < 120 && !sim.goalReached; f++) {
+      stepSim(sim, { ...IDLE, left: sim.deaths > 0 })
+    }
+    expect(sim.goalReached).toBe(true)
+    expect(sim.deaths).toBe(1)
+    expect(sim.relicCoins.collected).toBe(1)
+    expect(sim.frames).toBeLessThanOrEqual(60)
+  })
+
+  it('a moving wall that pushes Pip off the 1/160 lattice is keyed exactly, without throwing', () => {
+    // The reviewer's wall room: a wall sweeping cols 5..7 pushes a Pip who stands in its way.
+    const WALL_ROOM = ['################', '#..S.jjj....F..#', '################'] as const
+    let result: ReachResult | null = null
+    expect(() => {
+      result = solve({
+        rows: WALL_ROOM,
+        target: GOAL,
+        echo: false,
+        strip: false,
+        rules: { warp: true },
+        caps: { maxStates: 4000 },
+      })
+    }).not.toThrow()
+    expect(result!.verdict).toBe('inconclusive')
+    expect(result!.cap).toBe('states')
+    // And a pushed position is on the joint 1/2400 lattice, not rounded: the state key takes it.
+    const sim = createSim(parseLevel(WALL_ROOM), undefined, { warp: true })
+    let pushed = false
+    for (let i = 0; i < 400 && !pushed; i++) {
+      stepSim(sim, { ...IDLE, right: sim.player.x < 100 })
+      const onWallLattice = Math.abs(sim.player.x * 2400 - Math.round(sim.player.x * 2400)) < 1e-6
+      pushed = onWallLattice && Math.abs(sim.player.x * 160 - Math.round(sim.player.x * 160)) > 1e-3
+    }
+    expect(pushed).toBe(true)
+    expect(() => stateKey(sim)).not.toThrow()
+  })
+
+  it('fetches the coin first and then walks back through the gate it opened (the reviewer’s coin room)', () => {
+    const COIN_ROOM = ['#############', '#...........#', '#c....S...F.#', '#############'] as const
+    const COIN_RULES = { warp: true, wells: [{ coin: { col: 1, row: 2 }, gate: { col: 8, row: 2 } }] } as const
+    const result = solve({ rows: COIN_ROOM, target: GOAL, echo: true, strip: false, rules: COIN_RULES, caps: { maxStates: 20000 } })
+    expect(result.verdict).toBe('reachable')
+    const sim = createSim(parseLevel(COIN_ROOM), undefined, COIN_RULES)
+    for (const input of result.inputs ?? []) stepSim(sim, input)
+    expect(sim.goalReached).toBe(true)
+    expect(sim.relicCoins.collected).toBe(1)
+    // Without the Echo key the room is the same coin-then-gate walk.
+    const noEcho = solve({ rows: COIN_ROOM, target: GOAL, echo: false, strip: false, rules: COIN_RULES, caps: { maxStates: 20000 } })
+    expect(noEcho.verdict).toBe('reachable')
+  })
+
+  it('the exact search’s own actions count a hold up to WARP_HOLD_F, so it can warp', () => {
+    // The exact search tries `exactWarpActions` every frame: a key-down from up is a press
+    // (`echoPressed`, held 1), a held key counts 2..WARP_HOLD_F and saturates there. A hold counted
+    // only to 1 could never reach the warp threshold.
+    const map = parseLevel(['..........', 'S........F', '##########'])
+    const sim = createSim(map, undefined, { warp: true })
+    // No Echo alive and no air charge: no key-down is offered.
+    sim.field.airCharges = 0
+    expect(exactWarpActions(sim, 0, true).every((a) => (a.input.echoHeldF ?? 0) === 0 && !a.input.echoPressed)).toBe(true)
+    // An Echo alive: a press from up starts the hold at 1; a held key counts up to the threshold.
+    sim.field.airCharges = 1
+    sim.field.echoes.push({ x: 64, y: 20, w: 32, h: 4, life: 200 })
+    const press = exactWarpActions(sim, 0, true).find((a) => a.input.echoPressed)
+    expect(press?.input.echoHeldF).toBe(1)
+    expect(press?.held).toBe(1)
+    const next = exactWarpActions(sim, 5, true).find((a) => (a.input.echoHeldF ?? 0) > 0)
+    expect(next?.input.echoHeldF).toBe(6)
+    expect(next?.input.echoPressed).toBe(false)
+    const threshold = exactWarpActions(sim, WARP_HOLD_F - 1, true)
+    expect(threshold.some((a) => a.input.echoHeldF === WARP_HOLD_F && a.held === WARP_HOLD_F)).toBe(true)
+    // Saturated at the threshold, never past it.
+    const saturated = exactWarpActions(sim, WARP_HOLD_F, true)
+    expect(saturated.some((a) => a.input.echoHeldF === WARP_HOLD_F)).toBe(true)
+    expect(saturated.every((a) => (a.input.echoHeldF ?? 0) <= WARP_HOLD_F)).toBe(true)
+    // A no-Echo search offers no key-down at all.
+    expect(exactWarpActions(sim, 0, false).every((a) => (a.input.echoHeldF ?? 0) === 0 && !a.input.echoPressed)).toBe(true)
+  })
+
+  it('a cloned sim has its own switch-started timed doors (a branch does not move its sibling’s door)', () => {
+    const kRows = ['##########', '#........#', '#S.s..K..F'.slice(0, 10), '##########'] as const
+    const kSim = createSim(parseLevel(kRows), undefined, { warp: true })
+    const branch = cloneSim(kSim)
+    for (let i = 0; i < 60 && branch.timedDoors[0]!.openUntil < 0; i++) stepSim(branch, { ...IDLE, right: true })
+    expect(branch.timedDoors[0]!.openUntil).toBeGreaterThanOrEqual(0)
+    expect(kSim.timedDoors[0]!.openUntil).toBe(-1)
+    expect(kSim.timedDoors[0]).not.toBe(branch.timedDoors[0])
+  })
+
+  it('the state key carries `armed` on a switch-started timed door', () => {
+    const kRows = ['##########', '#........#', '#S.s..K..F'.slice(0, 10), '##########'] as const
+    const kSim = createSim(parseLevel(kRows), undefined, { warp: true })
+    const armed = cloneSim(kSim)
+    const disarmed = cloneSim(kSim)
+    disarmed.timedDoors[0]!.armed = !armed.timedDoors[0]!.armed
+    expect(stateKey(disarmed)).not.toBe(stateKey(armed))
+  })
+
+  it('the state key carries `restartHold` in a room with an Echo limit', () => {
+    const limitSim = createSim(parseLevel(['..........', 'S........F', '##########']), undefined, { warp: true, echoLimit: 2 })
+    const held = cloneSim(limitSim)
+    held.restartHold = 5
+    expect(stateKey(held)).not.toBe(stateKey(limitSim))
   })
 })
