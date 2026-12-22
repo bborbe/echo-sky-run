@@ -233,11 +233,130 @@ describe('Mirror-Slime leap', () => {
       '.....###......',
       '##############',
     ])
-    expect(mirrorSlimeLanding(walled, 6 * TILE + 8, MIRROR_SLIME_W, 11 * TILE)).toBeNull()
+    expect(mirrorSlimeLanding(walled, onFloor(6 * TILE + 2))).toBeNull()
     // One tile clear of the block, the same column lands on the floor.
-    expect(mirrorSlimeLanding(walled, 3 * TILE + 8, MIRROR_SLIME_W, 11 * TILE)).toEqual({
-      x: 3 * TILE + 8 - MIRROR_SLIME_W / 2,
+    expect(mirrorSlimeLanding(walled, onFloor(3 * TILE + 2))).toEqual({
+      x: 3 * TILE + 2 + PLAYER_W / 2 - MIRROR_SLIME_W / 2,
       y: 11 * TILE - MIRROR_SLIME_H,
+    })
+  })
+
+  it('lands flush against a wall instead of reaching into it, at every standing offset', () => {
+    // A full-height wall at col 6 with open floor on its left: Pip stands against it at every offset.
+    const map = parseLevel([
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '......#.......',
+      '##############',
+    ])
+    const wallLeft = 6 * TILE
+    for (let offset = 0; offset < PLAYER_W; offset++) {
+      const from = { x: wallLeft - PLAYER_W - offset, y: 11 * TILE - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+      const landing = mirrorSlimeLanding(map, from)
+      expect(landing, `offset ${offset}`).not.toBeNull()
+      expect(landing!.x + MIRROR_SLIME_W, `offset ${offset} right edge`).toBeLessThanOrEqual(wallLeft)
+      expect(landing!.x, `offset ${offset} left edge`).toBeGreaterThanOrEqual(0)
+      expect(landing!.y, `offset ${offset}`).toBe(11 * TILE - MIRROR_SLIME_H)
+      // The slime sits on the floor beside the wall: flush against it when Pip's 16 px box would
+      // have reached in, and otherwise where its own box already fits.
+      expect(landing!.x + MIRROR_SLIME_W).toBe(Math.min(wallLeft, wallLeft + 2 - offset))
+    }
+    // The mirror case: a wall on the left, Pip standing to its right.
+    const mirror = parseLevel([
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '.......#......',
+      '##############',
+    ])
+    const wallRight = 8 * TILE
+    for (let offset = 0; offset < PLAYER_W; offset++) {
+      const from = { x: wallRight + offset, y: 11 * TILE - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+      const landing = mirrorSlimeLanding(mirror, from)
+      expect(landing, `offset ${offset}`).not.toBeNull()
+      expect(landing!.x, `offset ${offset} left edge`).toBeGreaterThanOrEqual(wallRight)
+      expect(landing!.x, `offset ${offset}`).toBe(Math.max(wallRight, wallRight - 2 + offset))
+      expect(landing!.y, `offset ${offset}`).toBe(11 * TILE - MIRROR_SLIME_H)
+    }
+  })
+
+  it('from mid-air beside a block lands on the floor below Pip, not on the block top', () => {
+    // A block sitting on the floor at cols 6-7 (rows 9-10, top y = 144); Pip is beside its left face.
+    const map = parseLevel([
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '......##......',
+      '......##......',
+      '##############',
+    ])
+    const blockLeft = 6 * TILE
+    for (let feet = 100; feet <= 170; feet += 2) {
+      for (let gap = 0; gap <= 10; gap++) {
+        const from = { x: blockLeft - PLAYER_W - gap, y: feet - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+        const landing = mirrorSlimeLanding(map, from)
+        const label = `feet ${feet} gap ${gap}`
+        expect(landing, label).not.toBeNull()
+        expect(landing!.x + MIRROR_SLIME_W, label).toBeLessThanOrEqual(blockLeft)
+        expect(landing!.y, label).toBe(11 * TILE - MIRROR_SLIME_H)
+      }
+    }
+    // Control: Pip directly above the block still lands on the block's top, the ground below him.
+    const above = { x: 6 * TILE + 2, y: 100, w: PLAYER_W, h: PLAYER_H }
+    expect(mirrorSlimeLanding(map, above)).toEqual({
+      x: 6 * TILE + 2 + PLAYER_W / 2 - MIRROR_SLIME_W / 2,
+      y: 9 * TILE - MIRROR_SLIME_H,
+    })
+  })
+
+  it('a one-way floor counts as a landing surface when its top is at or below the departure', () => {
+    const oneWay = parseLevel([
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '==============',
+      '..............',
+      '..............',
+    ])
+    // Pip mid-air above the one-way floor (top y = 144): the slime lands on the one-way top.
+    expect(mirrorSlimeLanding(oneWay, onFloor(100))).toBeNull() // no solid floor below the one-way
+    const air = { x: 100, y: 100, w: PLAYER_W, h: PLAYER_H }
+    expect(mirrorSlimeLanding(oneWay, air)).toEqual({
+      x: 100 + PLAYER_W / 2 - MIRROR_SLIME_W / 2,
+      y: 9 * TILE - MIRROR_SLIME_H,
+    })
+    // Standing on the one-way floor itself (feet at its top): it is the ground below Pip.
+    const standing = { x: 100, y: 9 * TILE - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+    expect(mirrorSlimeLanding(oneWay, standing)).toEqual({
+      x: 100 + PLAYER_W / 2 - MIRROR_SLIME_W / 2,
+      y: 9 * TILE - MIRROR_SLIME_H,
     })
   })
 
@@ -433,6 +552,160 @@ describe('Mirror-Slime through the simulation', () => {
     expect(slime.dead).toBe(false)
     expect(slime.slimeState).toBe('squashed')
     expect(field.enemies).toContain(slime)
+  })
+
+  it('re-forms with a fresh wind-up: Pip standing on the home spot gets the full warning', () => {
+    const slime = createEnemy('mirror-slime', 100, 160)
+    const field = fieldWith(slime)
+    // Fill the wind-up: Pip stands inside the wind-up range but does not touch the slime.
+    const beside = { x: 80, y: 160, w: PLAYER_W, h: PLAYER_H }
+    for (let i = 0; i < WINDUP_F + 5; i++) stepEnemies(field, beside, 0, FLOOR, [])
+    expect(slime.windup).toBe(WINDUP_F)
+    // Stomp it: flat, and the wind-up it had built is cleared.
+    const stomper = { x: 100, y: 160 - PLAYER_H + 2, w: PLAYER_W, h: PLAYER_H }
+    expect(stepEnemies(field, stomper, 2, FLOOR, []).stomped).toHaveLength(1)
+    expect(slime.slimeState).toBe('squashed')
+    expect(slime.windup).toBe(0)
+    // Pip now stands exactly on the home spot while it is flat; it re-forms under him.
+    const onHome = { x: 100, y: 160, w: PLAYER_W, h: PLAYER_H }
+    let reformAt = -1
+    let hitAt = -1
+    for (let i = 1; i <= MIRROR_SLIME_REFORM_F + WINDUP_F + 5 && hitAt === -1; i++) {
+      const events = stepEnemies(field, onHome, 0, FLOOR, [])
+      if (reformAt === -1 && slime.slimeState === 'rest') reformAt = i
+      if (events.hit) hitAt = i
+    }
+    // The re-form is at MIRROR_SLIME_REFORM_F and the hurt lands a full wind-up later, not at once:
+    // the wind-up starts on the frame it re-forms, so the touch hurts WINDUP_F - 1 frames after it.
+    expect(reformAt).toBe(MIRROR_SLIME_REFORM_F)
+    expect(hitAt).toBe(reformAt + WINDUP_F - 1)
+  })
+
+  it('a flat slime is fully inert: no stomp, no bounce, no score, and the re-form timer never restarts', () => {
+    const slime = createEnemy('mirror-slime', 100, 160)
+    const field = fieldWith(slime)
+    // The first drop squashes it.
+    const drop = { x: 100, y: 160 - PLAYER_H + 2, w: PLAYER_W, h: PLAYER_H }
+    let events = stepEnemies(field, drop, 2, FLOOR, [])
+    expect(events.stomped).toHaveLength(1)
+    expect(slime.slimeState).toBe('squashed')
+    // Dropping onto the flat puddle again and again gives nothing: no stomp (so no bounce or score),
+    // no hurt, and it re-forms exactly MIRROR_SLIME_REFORM_F frames after the first stomp.
+    for (let i = 1; i < MIRROR_SLIME_REFORM_F; i++) {
+      events = stepEnemies(field, drop, 2, FLOOR, [])
+      expect(slime.slimeState, `drop ${i}`).toBe('squashed')
+      expect(events.stomped, `drop ${i}`).toHaveLength(0)
+      expect(events.hit, `drop ${i}`).toBe(false)
+    }
+    // The re-form lands exactly MIRROR_SLIME_REFORM_F frames after the first stomp: the timer never
+    // restarted.
+    events = stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('rest')
+    expect([slime.x, slime.y]).toEqual([slime.baseX, slime.baseY])
+    // A sliding shell crossing the flat puddle does not restart the timer either.
+    const slime2 = createEnemy('mirror-slime', 100, 160)
+    const field2 = fieldWith(slime2)
+    stepEnemies(field2, drop, 2, FLOOR, [])
+    for (let i = 0; i < 100; i++) stepEnemies(field2, FAR, 0, FLOOR, [])
+    const shell = createEnemy('steam-turtle', 60, 160 - 24 + 16)
+    shell.mode = 'sliding'
+    shell.vx = 3
+    field2.enemies.push(shell)
+    for (let i = 0; i < 30; i++) stepEnemies(field2, FAR, 0, FLOOR, [])
+    expect(slime2.slimeState).toBe('squashed')
+    expect(slime2.slimeTimer).toBeGreaterThanOrEqual(130)
+  })
+
+  it('stomped in mid-leap it falls to the ground and lies flat there', () => {
+    const slime = createEnemy('mirror-slime', 40, 160)
+    const field = fieldWith(slime)
+    stepEnemies(field, FAR, 0, FLOOR, [], onFloor(160))
+    expect(slime.slimeState).toBe('announce')
+    for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('leap')
+    for (let i = 0; i < 10; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('leap')
+    expect(slime.y).toBeLessThan(160 - 5) // in the air
+    // Stomp it where it is in the air.
+    const above = { x: slime.x, y: slime.y - PLAYER_H + 2, w: PLAYER_W, h: PLAYER_H }
+    expect(stepEnemies(field, above, 2, FLOOR, []).stomped).toHaveLength(1)
+    expect(slime.slimeState).toBe('squashed')
+    // It drops to the floor and stays there flat, not hanging in the air.
+    for (let i = 0; i < 60; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('squashed')
+    expect(slime.y).toBe(11 * TILE - MIRROR_SLIME_H)
+    const landedX = slime.x
+    for (let i = 0; i < 20; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.x).toBe(landedX)
+    expect(slime.y).toBe(11 * TILE - MIRROR_SLIME_H)
+  })
+
+  it('a second warp during the announce replaces the spot and restarts the announce', () => {
+    const slime = createEnemy('mirror-slime', 40, 160)
+    const field = fieldWith(slime)
+    // First warp: departure centre 106.
+    stepEnemies(field, FAR, 0, FLOOR, [], onFloor(100))
+    expect(slime.slimeState).toBe('announce')
+    expect(slime.slimeTargetX).toBe(106 - MIRROR_SLIME_W / 2)
+    for (let i = 0; i < 10; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.slimeTimer).toBe(10)
+    // Second warp while announcing: departure centre 130. The slime takes the new spot and starts
+    // the announce again.
+    stepEnemies(field, FAR, 0, FLOOR, [], onFloor(124))
+    expect(slime.slimeState).toBe('announce')
+    expect(slime.slimeTargetX).toBe(130 - MIRROR_SLIME_W / 2)
+    expect(slime.slimeTimer).toBe(0)
+    for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F - 1; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('announce')
+    stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('leap')
+    for (let i = 0; i < MIRROR_SLIME_LEAP_F; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('rest')
+    expect([slime.x, slime.y]).toEqual([130 - MIRROR_SLIME_W / 2, 11 * TILE - MIRROR_SLIME_H])
+  })
+
+  it('a warp during the leap is not lost: it finishes the leap, then goes to the newest spot', () => {
+    const slime = createEnemy('mirror-slime', 40, 160)
+    const field = fieldWith(slime)
+    // First warp: departure centre 106.
+    stepEnemies(field, FAR, 0, FLOOR, [], onFloor(100))
+    for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('leap')
+    for (let i = 0; i < 10; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+    // Two warps during the leap, each from a spot under the slime's current position: the newest wins.
+    const firstSpot = Math.round(slime.x + slime.w / 2) - 6
+    stepEnemies(field, FAR, 0, FLOOR, [], onFloor(firstSpot))
+    expect(slime.slimeState).toBe('leap')
+    stepEnemies(field, FAR, 0, FLOOR, [])
+    const secondSpot = Math.round(slime.x + slime.w / 2) - 6
+    expect(secondSpot).not.toBe(firstSpot)
+    stepEnemies(field, FAR, 0, FLOOR, [], onFloor(secondSpot))
+    expect(slime.slimeState).toBe('leap')
+    // It finishes the first leap, lands on the first spot, and announces the newest spot from there.
+    let guard = 0
+    while (slime.slimeState === 'leap' && guard++ < MIRROR_SLIME_LEAP_F) stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('announce')
+    expect([slime.x, slime.y]).toEqual([106 - MIRROR_SLIME_W / 2, 11 * TILE - MIRROR_SLIME_H])
+    expect(slime.slimeTargetX).toBe(secondSpot + PLAYER_W / 2 - MIRROR_SLIME_W / 2)
+    for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F + MIRROR_SLIME_LEAP_F; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('rest')
+    expect([slime.x, slime.y]).toEqual([
+      secondSpot + PLAYER_W / 2 - MIRROR_SLIME_W / 2,
+      11 * TILE - MIRROR_SLIME_H,
+    ])
+  })
+
+  it('a second warp out of range during the announce or the leap is ignored', () => {
+    const slime = createEnemy('mirror-slime', 40, 160)
+    const field = fieldWith(slime)
+    stepEnemies(field, FAR, 0, FLOOR, [], onFloor(100))
+    for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('leap')
+    // Far away from the slime mid-flight: out of range, so the first spot stands.
+    stepEnemies(field, FAR, 0, FLOOR, [], onFloor(400))
+    for (let i = 0; i < MIRROR_SLIME_LEAP_F; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+    expect(slime.slimeState).toBe('rest')
+    expect(slime.x).toBe(106 - MIRROR_SLIME_W / 2)
   })
 })
 

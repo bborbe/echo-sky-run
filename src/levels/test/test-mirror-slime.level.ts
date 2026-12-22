@@ -12,7 +12,10 @@
 //       of the niche and tap C mid-air to place an Echo, walk back under the roof onto the plate, and
 //       hold C: Pip warps back to the Echo, the slime leaps off its ledge and lands on the plate,
 //       pressing it, and the gate opens. Walk through the gate to the goal. The gate is the only way
-//       to the goal: its corridor is roofed and the gate fills it floor to ceiling.
+//       to the goal: its corridor is roofed and the gate fills it floor to ceiling. The ceiling dips
+//       to a one-tile passage either side of the gate (cols 41-42 and 44-45), so Pip cannot jump
+//       beside the gate: without the slime there is no spot an Echo could be left to warp into the
+//       doorway while Pip himself holds the plate.
 //
 // Nothing is a dead end: the floor is unbroken, the slime re-forms at its home if stomped, and a
 // death or a missed warp leaves the room ready to try again. A warp from within range of a slime
@@ -44,6 +47,17 @@ const CORRIDOR_FIRST = 40
 const CORRIDOR_CEILING_TOP = 0
 const CORRIDOR_CEILING_BOTTOM = 7
 const GATE_COL = 43
+/**
+ * The lowered ceiling either side of the gate: two one-tile passages that stop Pip jumping anywhere
+ * an Echo could overlap the gate's box (the Echo is 32 px wide, so it can overlap the gate from as
+ * far as two tiles away). The gate's own column keeps its full three-tile height.
+ */
+const GATE_SLOT_LOW = [
+  { first: 41, last: 42 },
+  { first: 44, last: 45 },
+] as const
+const GATE_SLOT_LOW_TOP = 8
+const GATE_SLOT_LOW_BOTTOM = 9
 const GOAL_COL = 52
 const SPAWN_COL = 3
 
@@ -80,6 +94,9 @@ function buildRows(): readonly string[] {
   fillSolid(grid, PLATE_ROOF.first, PLATE_ROOF.last, PLATE_ROOF.top, PLATE_ROOF.top)
   put(grid, PLATE_COL, FLOOR_ROW - 1, 's')
   fillSolid(grid, CORRIDOR_FIRST, COLS - 2, CORRIDOR_CEILING_TOP, CORRIDOR_CEILING_BOTTOM)
+  for (const slot of GATE_SLOT_LOW) {
+    fillSolid(grid, slot.first, slot.last, GATE_SLOT_LOW_TOP, GATE_SLOT_LOW_BOTTOM)
+  }
   put(grid, GATE_COL, FLOOR_ROW - 1, 'D')
   put(grid, GOAL_COL, FLOOR_ROW - 1, 'F')
 
@@ -108,6 +125,10 @@ export const MIRROR_SLIME_ROOM_COLS = {
   plateRoofTopRow: PLATE_ROOF.top,
   plate: PLATE_COL,
   corridorFirst: CORRIDOR_FIRST,
+  gateSlotLowFirst: GATE_SLOT_LOW[0].first,
+  gateSlotLowLast: GATE_SLOT_LOW[1].last,
+  gateSlotLowTopRow: GATE_SLOT_LOW_TOP,
+  gateSlotLowBottomRow: GATE_SLOT_LOW_BOTTOM,
   gate: GATE_COL,
   goal: GOAL_COL,
   floorRow: FLOOR_ROW,

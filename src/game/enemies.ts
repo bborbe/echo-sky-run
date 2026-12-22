@@ -4,7 +4,7 @@
 
 import { moveBox, type Box } from '../physics/collision.ts'
 import { EPS, GRAVITY_FALL, MAX_FALL, TILE } from '../physics/constants.ts'
-import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { isOneWay, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 
 /** Gear-Goomba, Spike-Beetle, Gust-Wing and Chaser-Bot are one tile square. */
 export const GEAR_GOOMBA_W = 16
@@ -134,14 +134,15 @@ export interface Enemy {
   /** Frames spent in the current Glow-Bat phase. */
   batTimer: number
   /**
-   * The locked dive spot as the bat's own centre: straight down the Echo's top-centre column to the
-   * first solid surface beneath it (so the bat comes down where a Pip warping into that spot lands),
-   * fixed when the announce starts — so a player can bait the dive and move away.
+   * The locked dive spot as the bat's own centre: the Echo's top-centre column down to the first
+   * solid or one-way surface beneath it — where a Pip warping back to that Echo lands — so the bat
+   * flies a straight line from its place to that spot. Fixed when the announce starts, so a player
+   * can bait the dive and move away.
    */
   batTargetX: number
   batTargetY: number
-  /** The Echo box the bat last locked, so one Echo draws one dive. */
-  batEcho: Box | null
+  /** Every Echo box the bat has already locked, so each Echo draws exactly one dive. */
+  batEchoes: Box[]
   /** The Mirror-Slime's loop phase; every other enemy ignores it. */
   slimeState: MirrorSlimeState
   /** Frames spent in the current Mirror-Slime phase. */
@@ -152,6 +153,10 @@ export interface Enemy {
   /** The Mirror-Slime's landing top-left, fixed when it starts to announce. */
   slimeTargetX: number
   slimeTargetY: number
+  /** A warp that arrived while the slime was mid-leap: taken as soon as it has landed. */
+  slimeNext: boolean
+  slimeNextX: number
+  slimeNextY: number
   /** Set the frame the enemy leaves play; the field drops it before returning. */
   dead: boolean
 }
@@ -240,13 +245,16 @@ export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 =
     batTimer: 0,
     batTargetX: 0,
     batTargetY: 0,
-    batEcho: null,
+    batEchoes: [],
     slimeState: 'rest',
     slimeTimer: 0,
     slimeFromX: x,
     slimeFromY: y,
     slimeTargetX: x,
     slimeTargetY: y,
+    slimeNext: false,
+    slimeNextX: x,
+    slimeNextY: y,
     dead: false,
   }
 }
@@ -291,9 +299,16 @@ export function landsOnTop(player: Box, playerVy: number, e: Enemy): boolean {
 /**
  * A stomp is a landing that defeats or flattens. A Spike-Beetle's back is spiked, so landing on it is
  * a side hit, never a stomp — `landsOnTop` is what the damage rule uses for that enemy instead.
+ * A Glow-Bat that is announcing or diving is unstompable: it is the attack, so any touch while it
+ * announces or dives hurts from any direction. In its pause and while it hovers or flies back it
+ * follows the normal flyer convention.
  */
 export function stomps(player: Box, playerVy: number, e: Enemy): boolean {
   if (e.kind === 'spike-beetle') return false
+  if (e.kind === 'glow-bat' && (e.batState === 'announce' || e.batState === 'dive')) return false
+  // A squashed Mirror-Slime is a flat puddle: landing on it is not a stomp — no bounce, no score, and
+  // its re-form timer keeps running rather than restarting.
+  if (e.kind === 'mirror-slime' && e.slimeState === 'squashed') return false
   return landsOnTop(player, playerVy, e)
 }
 
@@ -327,6 +342,7 @@ export function chaserTarget(e: Enemy, player: Box, echoes: readonly Box[]): Box
  * The nearest Echo within `GLOW_BAT_RANGE` that the bat has not already dived at, or null. Distance
  * is centre to centre; ties go to the later Echo in the list (the newer placement), deterministically.
  * Only the Echo matters — Pip is never a target, so without an Echo in range the bat never dives.
+ * Every Echo the bat has locked is remembered, so two Echoes alive draw one dive each, never a loop.
  */
 export function glowBatTarget(e: Enemy, echoes: readonly Box[]): Box | null {
   const cx = e.x + e.w / 2
@@ -335,7 +351,7 @@ export function glowBatTarget(e: Enemy, echoes: readonly Box[]): Box | null {
   let bestDist = GLOW_BAT_RANGE
   for (let i = 0; i < echoes.length; i++) {
     const b = echoes[i]
-    if (b === e.batEcho) continue
+    if (e.batEchoes.includes(b)) continue
     const d = Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - cy)
     if (d <= bestDist) {
       best = b
@@ -346,30 +362,39 @@ export function glowBatTarget(e: Enemy, echoes: readonly Box[]): Box | null {
 }
 
 /**
- * The top edge of the first solid surface at or below `fromY` under a box `w` wide centred on `cx`,
- * or `fromY` itself when the column is open all the way down. Read once at lock, never per frame.
+ * The top edge of the first surface a falling player would land on at or below `fromY` under a box
+ * `w` wide centred on `cx` — a solid tile, or a one-way tile whose top is at or below `fromY` — or
+ * null when the column is open all the way down. One-way tiles count because a warping Pip lands on
+ * them, so the bat's dive spot and the slime's leap have to be where he would land; a one-way tile
+ * whose top is above `fromY` (an Echo just below a one-way floor) is under the spot, not beneath it,
+ * and does not catch a fall from there. Read once at lock, never per frame.
  */
-function surfaceBelow(map: TileMap, cx: number, w: number, fromY: number): number {
+export function surfaceBelow(map: TileMap, cx: number, w: number, fromY: number): number | null {
   const c0 = Math.floor((cx - w / 2) / TILE)
   const c1 = Math.floor((cx + w / 2 - EPS) / TILE)
   for (let row = Math.floor(fromY / TILE); row < map.rows; row++) {
     for (let col = c0; col <= c1; col++) {
-      if (isSolid(tileAt(map, col, row))) return row * TILE
+      const ch = tileAt(map, col, row)
+      if (isSolid(ch)) return row * TILE
+      if (isOneWay(ch) && row * TILE >= fromY) return row * TILE
     }
   }
-  return fromY
+  return null
 }
 
 /**
  * One frame of the Glow-Bat's loop. Pure state on the enemy, no clock and no random source:
  *
  *   hover    hangs at its home (baseX, baseY) until an Echo is in range. It then locks the Echo's
- *            spot as the dive spot — the Echo's top-centre column down to the first solid surface
- *            beneath it, where a Pip warping back to that Echo would land — fixed from here on so a
- *            player can bait the dive and step away. It records the Echo so one Echo draws one dive.
+ *            spot as the dive spot — the Echo's top-centre column down to the first solid or
+ *            one-way surface beneath it, where a Pip warping back to that Echo would land — fixed
+ *            from here on so a player can bait the dive and step away. The Echo is remembered, so
+ *            each Echo draws exactly one dive however many are alive.
  *   announce GLOW_BAT_ANNOUNCE_F frames of telegraph at the home, the visible glow and pose change.
- *   dive     flies at GLOW_BAT_DIVE_SPEED toward the locked spot; terrain stops it on the surface.
- *   recover  GLOW_BAT_RECOVER_F frames of clear pause at the spot.
+ *            Touching the bat while it announces or dives always hurts; it cannot be stomped.
+ *   dive     flies a straight line at GLOW_BAT_DIVE_SPEED from its place to the locked spot;
+ *            terrain stops it early. Still unstompable: contact hurts from any direction.
+ *   recover  GLOW_BAT_RECOVER_F frames of clear pause at the spot; a stomp is allowed again.
  *   return   flies home at GLOW_BAT_RETURN_SPEED, then hovers again.
  */
 export function stepGlowBat(e: Enemy, echoes: readonly Box[], map: TileMap): void {
@@ -377,14 +402,20 @@ export function stepGlowBat(e: Enemy, echoes: readonly Box[], map: TileMap): voi
     case 'hover': {
       e.vx = 0
       e.vy = 0
-      // Forget a lock whose Echo is gone, so the bat does not hold a dead reference forever.
-      if (e.batEcho !== null && !echoes.includes(e.batEcho)) e.batEcho = null
+      // Forget locks whose Echo is gone, so the bat does not hold dead references forever.
+      let kept = 0
+      for (let i = 0; i < e.batEchoes.length; i++) {
+        const b = e.batEchoes[i]
+        if (echoes.includes(b)) e.batEchoes[kept++] = b
+      }
+      e.batEchoes.length = kept
       const target = glowBatTarget(e, echoes)
       if (target !== null) {
-        e.batEcho = target
+        e.batEchoes.push(target)
         const cx = target.x + target.w / 2
         e.batTargetX = cx
-        e.batTargetY = surfaceBelow(map, cx, e.w, target.y) - e.h / 2
+        // With no surface below the Echo, the bat dives to the Echo's own height.
+        e.batTargetY = (surfaceBelow(map, cx, e.w, target.y) ?? target.y) - e.h / 2
         e.batState = 'announce'
         e.batTimer = 0
       }
@@ -464,43 +495,99 @@ export function stepGlowBat(e: Enemy, echoes: readonly Box[], map: TileMap): voi
 }
 
 /**
- * Where a Mirror-Slime leaping to the spot Pip warped away from lands, as its top-left: the first
- * solid surface at or below the departure's feet under a box `w` wide centred on `cx`, or null when
- * there is no ground below it or the landing body would be inside a wall. Read once at the warp.
+ * Where a Mirror-Slime leaping to the spot Pip warped away from lands, as its top-left. `from` is
+ * Pip's box at the warp (the spot he warped away from).
+ *
+ * The landing box is `w` wide (the slime's 16 px, which overhangs Pip's 12 px by 2 px a side) centred
+ * on the departure column, then shifted horizontally out of any wall that only the overhang touches:
+ * beside a wall it lands flush against the wall, and beside a block it lands on the floor below Pip
+ * rather than perched on the block's top. The surface is the first solid or one-way top at or below
+ * the departure's feet under the shifted box (the shared `surfaceBelow`), so a one-way floor counts
+ * as ground. Null when there is no ground below the departure, the box is pinched between walls on
+ * both sides, or the landing body would sit inside a wall. Read once at the warp.
  */
 export function mirrorSlimeLanding(
   map: TileMap,
-  cx: number,
-  w: number,
-  feetY: number,
+  from: Box,
+  w: number = MIRROR_SLIME_W,
 ): { x: number; y: number } | null {
   const h = MIRROR_SLIME_H
-  const c0 = Math.floor((cx - w / 2) / TILE)
-  const c1 = Math.floor((cx + w / 2 - EPS) / TILE)
-  for (let row = Math.floor(feetY / TILE); row < map.rows; row++) {
-    let solid = false
+  const cx = from.x + from.w / 2
+  const feetY = from.y + from.h
+  // The ground under Pip's own column: if there is none, there is nothing below him to land on.
+  const groundY = surfaceBelow(map, cx, from.w, feetY)
+  if (groundY === null) return null
+  const groundRow = Math.floor(groundY / TILE)
+  let x = cx - w / 2
+  // The rows beside Pip: from the top of the slime's body at the departure down to just above the
+  // ground under Pip. A solid tile there that overlaps the box but NOT Pip's own box is a wall beside
+  // him, and the box is shifted out of it.
+  const topRow = Math.floor((feetY - h) / TILE)
+  const c0 = Math.floor(x / TILE)
+  const c1 = Math.floor((x + w - EPS) / TILE)
+  let shiftLeft = 0
+  let shiftRight = 0
+  for (let row = topRow; row < groundRow; row++) {
     for (let col = c0; col <= c1; col++) {
-      if (isSolid(tileAt(map, col, row))) solid = true
+      if (!isSolid(tileAt(map, col, row))) continue
+      const tileLeft = col * TILE
+      const tileRight = tileLeft + TILE
+      // Under Pip's own box: that is the ground below him, not a wall beside him.
+      if (tileRight > from.x + EPS && tileLeft < from.x + from.w - EPS) continue
+      if (tileLeft >= from.x + from.w - EPS) shiftLeft = Math.max(shiftLeft, x + w - tileLeft)
+      else shiftRight = Math.max(shiftRight, tileRight - x)
     }
-    if (!solid) continue
-    const surface = row * TILE
-    // The body occupies the tile row just above the surface (16 px tall): a solid tile there would
-    // bury the slime, so there is no landing.
-    const bodyRow = Math.floor((surface - EPS) / TILE)
-    for (let col = c0; col <= c1; col++) {
-      if (isSolid(tileAt(map, col, bodyRow))) return null
-    }
-    return { x: cx - w / 2, y: surface - h }
   }
-  return null
+  if (shiftLeft > 0 && shiftRight > 0) return null
+  x = shiftLeft > 0 ? x - shiftLeft : x + shiftRight
+  const surface = surfaceBelow(map, x + w / 2, w, feetY)
+  if (surface === null) return null
+  // The body occupies the tile row just above the surface (16 px tall): a solid tile there would
+  // bury the slime, so there is no landing.
+  const bodyRow = Math.floor((surface - EPS) / TILE)
+  const b0 = Math.floor(x / TILE)
+  const b1 = Math.floor((x + w - EPS) / TILE)
+  for (let col = b0; col <= b1; col++) {
+    if (isSolid(tileAt(map, col, bodyRow))) return null
+  }
+  return { x, y: surface - h }
 }
 
-/** A Mirror-Slime squashed by a stomp or a shell: flat and harmless until it re-forms at home. */
+/**
+ * A Mirror-Slime squashed by a stomp or a shell: flat and harmless until it re-forms at home. A
+ * slime already flat is left alone, so its re-form timer never restarts, and the wind-up it had
+ * built is cleared so the full warning applies again once it is whole.
+ */
 function squashMirrorSlime(e: Enemy): void {
+  if (e.slimeState === 'squashed') return
   e.slimeState = 'squashed'
   e.slimeTimer = 0
   e.vx = 0
   e.vy = 0
+  e.windup = 0
+}
+
+/**
+ * Lock the landing for the spot Pip just warped away from, if the slime can reach it: the departure
+ * spot must be within `MIRROR_SLIME_RANGE` of the slime's current centre and have a landing. Writes
+ * the pending spot when `toNext` is set (a warp that arrived mid-leap), otherwise the live target.
+ */
+function lockMirrorSlime(e: Enemy, map: TileMap, warpFrom: Box, toNext: boolean): boolean {
+  const cx = warpFrom.x + warpFrom.w / 2
+  const cy = warpFrom.y + warpFrom.h / 2
+  const d = Math.hypot(cx - (e.x + e.w / 2), cy - (e.y + e.h / 2))
+  if (d > MIRROR_SLIME_RANGE) return false
+  const landing = mirrorSlimeLanding(map, warpFrom, e.w)
+  if (landing === null) return false
+  if (toNext) {
+    e.slimeNextX = landing.x
+    e.slimeNextY = landing.y
+    e.slimeNext = true
+  } else {
+    e.slimeTargetX = landing.x
+    e.slimeTargetY = landing.y
+  }
+  return true
 }
 
 /**
@@ -510,10 +597,14 @@ function squashMirrorSlime(e: Enemy): void {
  *             spot within MIRROR_SLIME_RANGE of the slime. It locks the landing — the departure's
  *             column down to the ground below it — and starts to announce. A refused warp never
  *             reaches here: `warpFrom` is null on that frame.
- *   announce  MIRROR_SLIME_ANNOUNCE_F frames of visible telegraph, still sitting where it was.
- *   leap      follows a parabolic arc over MIRROR_SLIME_LEAP_F frames to the landing spot.
+ *   announce  MIRROR_SLIME_ANNOUNCE_F frames of visible telegraph, still sitting where it was. A
+ *             second warp during the announce replaces the spot and restarts the announce.
+ *   leap      follows a parabolic arc over MIRROR_SLIME_LEAP_F frames to the landing spot. A warp
+ *             during the leap is remembered (the newest wins); the slime finishes this leap, then
+ *             announces and leaps to the newest spot.
  *   rest      lands and sits there until the next warp (a plate under it is pressed while it sits).
- *   squashed  MIRROR_SLIME_REFORM_F frames flat and harmless, then re-forms at its home spot.
+ *   squashed  falls to the ground and lies flat there, harmless, for MIRROR_SLIME_REFORM_F frames,
+ *             then re-forms at its home spot with a fresh wind-up.
  */
 export function stepMirrorSlime(e: Enemy, map: TileMap, warpFrom: Box | null): void {
   switch (e.slimeState) {
@@ -521,14 +612,8 @@ export function stepMirrorSlime(e: Enemy, map: TileMap, warpFrom: Box | null): v
       e.vx = 0
       e.vy = 0
       if (warpFrom === null) return
-      const cx = warpFrom.x + warpFrom.w / 2
-      const cy = warpFrom.y + warpFrom.h / 2
-      const d = Math.hypot(cx - (e.x + e.w / 2), cy - (e.y + e.h / 2))
-      if (d > MIRROR_SLIME_RANGE) return
-      const landing = mirrorSlimeLanding(map, cx, e.w, warpFrom.y + warpFrom.h)
-      if (landing === null) return
-      e.slimeTargetX = landing.x
-      e.slimeTargetY = landing.y
+      if (!lockMirrorSlime(e, map, warpFrom, false)) return
+      e.slimeNext = false
       e.slimeState = 'announce'
       e.slimeTimer = 0
       return
@@ -536,6 +621,11 @@ export function stepMirrorSlime(e: Enemy, map: TileMap, warpFrom: Box | null): v
     case 'announce': {
       e.vx = 0
       e.vy = 0
+      if (warpFrom !== null && lockMirrorSlime(e, map, warpFrom, false)) {
+        e.slimeNext = false
+        e.slimeTimer = 0
+        return
+      }
       e.slimeTimer += 1
       if (e.slimeTimer >= MIRROR_SLIME_ANNOUNCE_F) {
         e.slimeFromX = e.x
@@ -546,6 +636,9 @@ export function stepMirrorSlime(e: Enemy, map: TileMap, warpFrom: Box | null): v
       return
     }
     case 'leap': {
+      // A warp during the leap is not lost: remember its spot (the newest wins) and take it after
+      // landing.
+      if (warpFrom !== null) lockMirrorSlime(e, map, warpFrom, true)
       e.slimeTimer += 1
       const t = Math.min(e.slimeTimer / MIRROR_SLIME_LEAP_F, 1)
       const dx = e.slimeTargetX - e.slimeFromX
@@ -560,18 +653,34 @@ export function stepMirrorSlime(e: Enemy, map: TileMap, warpFrom: Box | null): v
         e.y = e.slimeTargetY
         e.vx = 0
         e.vy = 0
-        e.slimeState = 'rest'
+        if (e.slimeNext) {
+          e.slimeNext = false
+          e.slimeTargetX = e.slimeNextX
+          e.slimeTargetY = e.slimeNextY
+          e.slimeState = 'announce'
+        } else {
+          e.slimeState = 'rest'
+        }
         e.slimeTimer = 0
       }
       return
     }
     case 'squashed': {
       e.vx = 0
-      e.vy = 0
+      // A slime stomped in mid-leap drops to the ground and lies flat there; one already on the
+      // ground stays put (the floor stops the step every frame).
+      e.vy = Math.min(e.vy + GRAVITY_FALL, MAX_FALL)
+      const moved = moveBox(enemyBox(e), 0, e.vy, map)
+      e.y = moved.y
+      if (moved.hitBottom || moved.hitTop) e.vy = 0
       e.slimeTimer += 1
       if (e.slimeTimer >= MIRROR_SLIME_REFORM_F) {
         e.x = e.baseX
         e.y = e.baseY
+        e.vx = 0
+        e.vy = 0
+        e.windup = 0
+        e.slimeNext = false
         e.slimeState = 'rest'
         e.slimeTimer = 0
       }
@@ -705,6 +814,15 @@ export function stepEnemies(
         e.hp -= 1
         if (e.hp <= 0) e.dead = true
       }
+      continue
+    }
+
+    // A Glow-Bat announcing or diving is the attack itself: it cannot be stomped (see `stomps`) and
+    // touching it anywhere hurts at once, from any direction — the announce is the telegraph, so the
+    // contact needs no wind-up. In its pause, and while hovering or flying back, it is a normal
+    // flyer: stompable on top, wind-up on the side.
+    if (e.kind === 'glow-bat' && (e.batState === 'announce' || e.batState === 'dive')) {
+      if (overlaps(player, enemyBox(e))) hit = true
       continue
     }
 

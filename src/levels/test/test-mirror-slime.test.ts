@@ -304,6 +304,14 @@ describe('the Mirror-Slime test room', () => {
       expect(rows[row][C.gate]).toBe('#')
     }
     expect(rows[C.floorRow][C.gate]).toBe('#')
+    // The ceiling dips to a one-tile passage either side of the gate (cols 41-42 and 44-45), while the
+    // gate's own column keeps its three-tile height: Pip cannot jump anywhere an Echo could overlap
+    // the gate's box (the Echo is 32 px wide, so it reaches the gate from two tiles away).
+    for (let row = C.gateSlotLowTopRow; row <= C.gateSlotLowBottomRow; row++) {
+      for (const col of [41, 42, 44, 45]) expect(rows[row][col], `row ${row} col ${col}`).toBe('#')
+      expect(rows[row][C.gate], `row ${row} gate`).toBe('.')
+    }
+    for (const col of [41, 42, 44, 45]) expect(rows[C.floorRow - 1][col], `passage col ${col}`).toBe('.')
     // The goal is past the gate: nothing else in the corridor opens the way.
     expect(C.goal).toBeGreaterThan(C.gate)
     expect(rows[C.floorRow - 1][C.goal]).toBe('F')
@@ -345,6 +353,98 @@ describe('the Mirror-Slime test room', () => {
       expect([slime.x, slime.y]).toEqual([slime.baseX, slime.baseY])
     }
     expect(sim.switches.doors[0].open).toBe(false)
+  })
+
+  it('cannot be cleared without the slime: a sweep of Echo spots near the gate and plate stops never warps past it', () => {
+    // With both slimes removed, the only way through the gate would be Pip holding the plate himself
+    // while an Echo waits in the gate's box: the door is open on the warp frame (Pip stands on the
+    // plate) and stays open while he overlaps the doorway. Sweep every Echo spot near the gate (each
+    // stop beside the closed gate, tapping C at every jump frame) against every stop on the plate.
+    const wallAhead = (sim: SimState, dir: -1 | 1): boolean => {
+      const p = sim.player
+      const row = Math.floor((p.y + p.h - 1) / TILE)
+      const near = dir > 0 ? Math.floor((p.x + PLAYER_W) / TILE) : Math.floor((p.x - 1) / TILE)
+      const far = dir > 0 ? Math.floor((p.x + PLAYER_W + TILE) / TILE) : Math.floor((p.x - TILE) / TILE)
+      for (let col = Math.min(near, far); col <= Math.max(near, far); col++) {
+        if (isSolid(tileAt(sim.map, col, row))) return true
+      }
+      return false
+    }
+    const walkTo = (sim: SimState, targetX: number): void => {
+      for (let i = 0; i < 1500; i++) {
+        const p = sim.player
+        const dx = targetX - p.x
+        const input = { ...IDLE }
+        if (Math.abs(dx) > 48) {
+          if (dx > 0) input.right = true
+          else input.left = true
+        } else if (dx > 0.6) {
+          if (p.vx < 0.6) input.right = true
+        } else if (dx < -0.6) {
+          if (p.vx > -0.6) input.left = true
+        } else if (Math.abs(p.vx) < 0.05) {
+          return
+        }
+        stepSim(sim, input)
+      }
+      throw new Error(`never settled at ${targetX}: at ${sim.player.x}`)
+    }
+    let placedAnywhere = 0
+    let overlappedGate = 0
+    let cleared = 0
+    for (const stopX of [624, 632, 640, 648, 656, 664, 672, 676]) {
+      for (let tapFrame = 1; tapFrame <= 20; tapFrame++) {
+        const sim = newRoomSim()
+        sim.enemies.enemies.length = 0 // the slimes removed: only Pip can press the plate
+        const door = sim.switches.doors[0]
+        // Walk right (hopping the step) to the stop beside the closed gate.
+        let jumpFrames = 0
+        for (let i = 0; i < 900; i++) {
+          const p = sim.player
+          if (p.grounded && p.x >= stopX) break
+          const input = { ...IDLE, right: true }
+          if (jumpFrames > 0) {
+            input.jump = true
+            jumpFrames -= 1
+          }
+          if (p.grounded && wallAhead(sim, 1) && jumpFrames === 0) {
+            input.jump = true
+            input.jumpPressed = true
+            jumpFrames = 16
+          }
+          stepSim(sim, input)
+        }
+        // Jump and tap C at `tapFrame`: an Echo placement if the spot is free.
+        for (let i = 0; i < 70; i++) {
+          const input = { ...IDLE, jump: i < 16 }
+          if (i === 0) input.jumpPressed = true
+          if (i === tapFrame) {
+            input.echoPressed = true
+            input.echoHeldF = 1
+          }
+          stepSim(sim, input)
+          if (i > tapFrame && sim.player.grounded) break
+        }
+        const echo = sim.field.echoes[0]
+        if (echo !== undefined) {
+          placedAnywhere += 1
+          if (echo.x + echo.w > door.x && echo.x < door.x + door.w) overlappedGate += 1
+        }
+        // Walk back to a stop on the plate, hold C (the door opens while Pip stands on the plate, so
+        // a warp to an Echo in the doorway would be accepted), then hold Right to slip through.
+        walkTo(sim, 546)
+        expect(sim.player.x).toBeGreaterThanOrEqual(544)
+        expect(sim.player.x + PLAYER_W).toBeLessThanOrEqual(560)
+        for (let i = 1; i <= 12; i++) stepSim(sim, { ...IDLE, echoPressed: i === 1, echoHeldF: i })
+        for (let i = 0; i < 400; i++) stepSim(sim, { ...IDLE, right: true })
+        if (sim.goalReached) cleared += 1
+      }
+    }
+    // No Echo can ever be placed overlapping the gate's box, so no warp can land Pip in the doorway.
+    expect(overlappedGate).toBe(0)
+    expect(cleared).toBe(0)
+    // The sweep really did place Echoes beside the gate: it is not passing vacuously.
+    expect(placedAnywhere).toBeGreaterThan(0)
   })
 
   it('a player who stomps the plate slime is not stuck: it re-forms at home and the room clears', () => {
