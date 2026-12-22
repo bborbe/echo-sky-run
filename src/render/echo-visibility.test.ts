@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allPalettes } from './art/palette.ts'
+import { PRISM_PAINT, allPalettes } from './art/palette.ts'
 import { BACKGROUND_COLOURS, PALETTE } from './renderer.ts'
 
 /** Relative luminance per WCAG, from a `#rrggbb` string. */
@@ -60,6 +60,14 @@ describe('Echo visibility', () => {
         expect(contrast(PALETTE.echoFill, colour), `${id} ${colour}`).toBeGreaterThanOrEqual(3)
       }
     }
+  })
+
+  it('stands out against Prism Hollow’s waterfall, by its glass or by its edge', () => {
+    // The falls run from bright foam to deep blue, right behind the play layer. Foam swallows the glass and
+    // leaves the dark edge; the deep water swallows the edge and leaves the glass.
+    const { waterLit, water, waterDeep } = PRISM_PAINT
+    for (const colour of [waterLit, water]) expect(contrast(PALETTE.echoOutline, colour), colour).toBeGreaterThanOrEqual(3)
+    expect(contrast(PALETTE.echoFill, waterDeep), waterDeep).toBeGreaterThanOrEqual(3)
   })
 
   it('draws a fill that reads against the sky even in greyscale', () => {
