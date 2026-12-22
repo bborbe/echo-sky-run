@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { recordSplits } from '../game/splits.ts'
 import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { PLAYER_W, SMALL_H, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { CHECKPOINT_AT_HEIGHT, isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
@@ -565,6 +566,32 @@ describe('The Millrace', () => {
       expect((c + 1) * TILE).toBeLessThan(left + viewW)
       expect(r * TILE).toBeGreaterThan(top)
       expect((r + 1) * TILE).toBeLessThan(top + VIEW_H)
+    }
+  })
+
+  it('times no section as zero when he steps back over the street kerb before going in', () => {
+    const [first, second, ...rest] = LEVEL_1_2_ROUTE
+    const back = [
+      { dir: 'left', x: 330, stop: true, end: 'stop' },
+      { dir: 'right', x: 385, jump: true, end: 'grounded' },
+      { dir: 'right', x: 530, stop: true, end: 'stop' },
+    ] as const
+    for (const route of [LEVEL_1_2_ROUTE, [first, second, ...back, first, second, ...rest]]) {
+      const sim = createSim(MAP)
+      const driver = createRouteDriver(route)
+      const bounds = LEVEL_META.sectionBounds
+      const splits: (number | null)[] = bounds.map(() => null)
+      let hops = 0
+      for (let f = 0; f < 4000 && !sim.goalReached; f++) {
+        const x = sim.player.x
+        stepSim(sim, driver.input(sim))
+        if (splits[0] === null && x < bounds[1] && sim.player.x >= bounds[1]) hops += 1
+        recordSplits(splits, bounds, x, sim.player.x, sim.frames)
+      }
+      expect(sim.goalReached).toBe(true)
+      expect(hops, 'the step back crosses the second bound early').toBe(route === LEVEL_1_2_ROUTE ? 0 : 1)
+      const times = [0, ...splits.map((split) => split!), sim.frames]
+      for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1], `section ${i}`).toBeGreaterThan(60)
     }
   })
 

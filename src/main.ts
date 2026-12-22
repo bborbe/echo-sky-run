@@ -20,7 +20,7 @@ import { createSim, stepSim, type BossStatus, type SimInput, type SimState } fro
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
-import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
+import { recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
 import { decodeInputs, encodeInputs } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
@@ -644,9 +644,7 @@ function advance(input: SimInput): void {
 
   // Record the section splits this step crossed. Both the frame loop and the browser check's seam
   // come through here, so a seam-driven run splits the same way a played one does.
-  for (const index of crossedBoundaries(sectionBounds, fromX, sim.player.x)) {
-    if (sectionSplits[index] === null) sectionSplits[index] = sim.frames / 60
-  }
+  recordSplits(sectionSplits, sectionBounds, fromX, sim.player.x, sim.frames / 60)
 
   const p = sim.player
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
