@@ -10,7 +10,9 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
+import { holdsLimit, MENU_FRAME_LIMIT, PLAY_FRAME_LIMIT } from '../src/game/frame-budget.ts'
 import { timesKey } from '../src/levels/revisions.ts'
+import { describeFrames, measureFrames } from './frame-window.mjs'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
 const SHOT_PATH = process.env.SHOT_PATH || '/tmp/echo-sky-run-1-1.png'
@@ -1365,42 +1367,40 @@ try {
   // ---- the menus are cheap ---------------------------------------------------------------------
   // The overlap half of "no overlapping HUD" needs a strip to measure against, so it runs on the
   // ?debug=1 page below. Here the budget: a menu frame is the cheapest frame the game draws, so it
-  // must hold one 60 Hz frame, not the 18 ms the busy in-game frames are allowed.
+  // must hold one 60 Hz frame, not the 18 ms the busy in-game frames are allowed. As in every frame
+  // check here the game's own work is judged and the time between frames is only printed: on a shared
+  // runner that gap measures the runner. `make frame-check` judges it on the operator's laptop.
   await page.evaluate(() => {
     const api = window.__echoSkyRun
     api.reset()
     api.resume()
     api.pause()
   })
-  await page.waitForTimeout(1500)
-  const menuFrame = await page.evaluate(() => window.__echoSkyRun.frameTimings())
+  await page.waitForTimeout(800)
+  const menuFrame = await measureFrames(page)
   check(
-    menuFrame.samples >= 60 && menuFrame.p99Ms <= 16.8 + 1e-6,
-    'a menu frame holds the 16.8 ms 60 Hz budget',
-    JSON.stringify(menuFrame),
+    holdsLimit(menuFrame.work, MENU_FRAME_LIMIT),
+    "a menu frame's own work holds the 16.8 ms 60 Hz budget",
+    describeFrames(menuFrame),
   )
   await page.keyboard.press('p')
 
   // The tile view is the same budget: its still preview is a cached blit, so it costs the menu
-  // nothing, and it is still there after returning from a run. The settle is longer than the menu's
-  // because the window is 120 frames (~2 s at 60 Hz) and the `p` above just resumed the game: a
-  // 1.5 s wait still counts the resume stall, which measures the run rather than the tile view.
+  // nothing, and it is still there after returning from a run.
   await page.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
   // Let the screen paint once before the window opens. Seven tile previews are built on the first
   // frame of the tile view, and on a slow CI runner that first paint costs ~250 ms — a transition,
   // not a steady frame. Measuring it as the budget read as a renderer regression when it was the
   // screen's own first frame. The window then covers 120 steady frames.
   await page.waitForTimeout(800)
-  await page.evaluate(() => window.__echoSkyRun.resetFrameTimings())
-  await page.waitForTimeout(2200)
-  const tileFrame = await page.evaluate(() => ({
-    timings: window.__echoSkyRun.frameTimings(),
-    preview: window.__echoSkyRun.preview(),
-  }))
+  const tileFrame = {
+    timings: await measureFrames(page),
+    preview: await page.evaluate(() => window.__echoSkyRun.preview()),
+  }
   check(
-    tileFrame.timings.samples >= 60 && tileFrame.timings.p99Ms <= 16.8 + 1e-6,
-    'a tile-view frame holds the 16.8 ms 60 Hz budget',
-    JSON.stringify(tileFrame.timings),
+    holdsLimit(tileFrame.timings.work, MENU_FRAME_LIMIT),
+    "a tile-view frame's own work holds the 16.8 ms 60 Hz budget",
+    describeFrames(tileFrame.timings),
   )
   check(
     tileFrame.preview.ready && tileFrame.preview.level === '1-1',
@@ -1833,14 +1833,22 @@ try {
   // slow CI runner carries the resume stall inside it — a single 250 ms frame then reads as a p99
   // failure on a run that is holding 60 Hz. Same treatment as the tile-view check below.
   await page.waitForTimeout(800)
-  await page.evaluate(() => window.__echoSkyRun.resetFrameTimings())
-  await page.waitForTimeout(2000)
-
-  const timings = await page.evaluate(() => window.__echoSkyRun.frameTimings())
+  const timings = await measureFrames(page)
   check(
-    timings.samples >= 60 && timings.p99Ms < 18,
-    'p99 frame time is under the 18 ms budget',
-    JSON.stringify(timings),
+    holdsLimit(timings.work, PLAY_FRAME_LIMIT),
+    "p99 of a frame's own work is under the 18 ms budget",
+    describeFrames(timings),
+  )
+
+  // The check above has to be able to fail: with a delay as long as the limit in every frame, the
+  // same rule on the same reading must say no.
+  await page.evaluate((ms) => window.__echoSkyRun.slowFrames(ms), PLAY_FRAME_LIMIT.ms)
+  const slowed = await measureFrames(page)
+  await page.evaluate(() => window.__echoSkyRun.slowFrames(0))
+  check(
+    !holdsLimit(slowed.work, PLAY_FRAME_LIMIT),
+    'an artificial 18 ms delay in every frame breaks the frame budget',
+    describeFrames(slowed),
   )
 
   // Input-to-frame: a real key press must reach the fixed step within 3 rendered frames.
@@ -2393,12 +2401,11 @@ try {
   // The music plays while the game runs, and the frame budget holds with it on.
   const musicOn = await busLevel('music', 1500)
   check(musicOn >= 0.05, 'the world 1 music plays while the game runs', `peak=${musicOn.toFixed(3)}`)
-  await page.waitForTimeout(1500)
-  const audioTimings = await page.evaluate(() => window.__echoSkyRun.frameTimings())
+  const audioTimings = await measureFrames(page)
   check(
-    audioTimings.samples >= 60 && audioTimings.p99Ms < 18,
-    'p99 frame time stays under 18 ms with the music and effects running',
-    JSON.stringify(audioTimings),
+    holdsLimit(audioTimings.work, PLAY_FRAME_LIMIT),
+    "p99 of a frame's own work stays under 18 ms with the music and effects running",
+    describeFrames(audioTimings),
   )
 
   // Pause: the music stops within 500 ms and its position freezes; resume picks up where it stopped.
