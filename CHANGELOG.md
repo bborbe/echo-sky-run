@@ -14,6 +14,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the reachability solver's exact state key holds a momentum Echo's speed and a saw blade's phase. Two states that differ only there have different futures but had one key, so the search could drop one of them and call a reachable target `unreachable`. The key of a level without a momentum Echo or a saw blade is unchanged.
 
+## v0.23.0
+
 - feat: world 4's unfinished level 4-1 is catalogued but `unlisted`, so the tile view does not offer it while it is still being tested; `?level=4-1` still opens it.
 
 - feat: world 4's first level, 4-1 "Gale Crossing", and the Relic Coin pickup it needs. A `'c'` tile is a Relic Coin: the sim collects it on contact into `relicCoins.collected` (survived across a death), the renderer draws it and hides it once collected, and the autopilot's run reports `coinsCollected`. The level is a 65-tile chasm crossed only by riding a momentum Echo the wind accelerates (`combines: ['platform','momentum-carrier']`, `force: 'wind'`, `echoMomentum: true`); removing the momentum rule, the wind or the Echo placement each makes it un-clearable, asserted in `src/levels/world4.test.ts`. The toolkit now threads a level's own `SimRules` through the autopilot, checkpoint, jitter, level-check and reachability sims, learns the world 4 force, timed-door and Relic Coin tiles, and the autopilot rides a moving momentum Echo (holds still, releases jump before landing, jumps off onto solid ground). Three Relic Coins sit on the no-sprint casual ride line (`level4-1.coins.test.ts`: casual 3, fast 0). `make level-check LEVEL=4-1` passes and `make rate LEVEL=4-1` reads total 82, agent verdict meets-bar.
