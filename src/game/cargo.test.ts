@@ -13,7 +13,7 @@ import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
 // `?x=&y=` spawn URL does.
 
 const IDLE: SimInput = { ...NO_INPUT, echoPressed: false }
-const [SHUTTLE, LIFT, HOIST] = [0, 1, 2]
+const [SHUTTLE, LIFT, HOIST, CRAB_DECK] = [0, 1, 2, 3]
 
 function step(sim: SimState, input: Partial<SimInput> = {}): void {
   stepSim(sim, { ...IDLE, ...input })
@@ -268,6 +268,42 @@ describe('an Echo and moving cargo', () => {
       }
     }
     expect(handedOver).toBeGreaterThan(0)
+  })
+})
+
+describe('a Crate-Crab on moving cargo', () => {
+  /** Follow the crab on `deck` for `frames`; it must never leave the deck. Returns its spots along it. */
+  function follow(sim: SimState, deck: number, frames: number): number[] {
+    const crab = sim.enemies.enemies.find((e) => e.kind === 'crate-crab')!
+    const c = sim.cargo.cargo[deck]
+    const spots: number[] = []
+    for (let f = 0; f < frames; f++) {
+      step(sim)
+      expect(sim.enemies.enemies, `frame ${f}`).toContain(crab)
+      expect(crab.y + crab.h, `frame ${f}`).toBe(c.y)
+      expect(crab.x, `frame ${f}`).toBeGreaterThanOrEqual(c.x - 1)
+      expect(crab.x + crab.w, `frame ${f}`).toBeLessThanOrEqual(c.x + c.w + 1)
+      spots.push(crab.x - c.x)
+    }
+    return spots
+  }
+
+  it('patrols the whole deck of the room’s container for five of its cycles and stays on it', () => {
+    const sim = yard()
+    const spots = follow(sim, CRAB_DECK, 5 * periodOf(CRAB_DECK))
+    const deck = sim.cargo.cargo[CRAB_DECK].w
+    expect(Math.min(...spots)).toBeLessThanOrEqual(1)
+    expect(Math.max(...spots)).toBeGreaterThanOrEqual(deck - 20 - 1)
+    // Its pace along the deck is its own, whatever the deck does.
+    const paces = new Set(spots.slice(1).map((x, i) => Math.abs(x - spots[i])))
+    expect(Math.max(...paces)).toBe(0.5)
+  })
+
+  it('rides a lift up and down the same way', () => {
+    const room = ['........', '........', '..c.....', '........', '........', 'S......F', '########']
+    const lift: CargoSpec = { look: 'pallet', col: 1, row: 3, cols: 4, rows: 1, path: { axis: 'y', tiles: 2, speed: 1, holdF: 20 } }
+    const sim = createSim(parseLevel(room), undefined, { cargo: [lift] })
+    follow(sim, 0, 5 * 104)
   })
 })
 

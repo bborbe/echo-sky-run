@@ -83,7 +83,7 @@ import {
   type PropField,
 } from './props.ts'
 import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type SwitchField } from './switches.ts'
-import { berthShips, createCargoField, isSolidCargo, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
+import { berthShips, createCargoField, isSolidCargo, stepCargo, type Cargo, type CargoField, type CargoSpec } from './cargo.ts'
 import type { DeathCause } from './death-record.ts'
 
 export interface SimInput extends PlayerInput {
@@ -305,8 +305,8 @@ export interface SimState {
    */
   platforms: Box[]
   /**
-   * The moving platforms an enemy may stand on and patrol — every windmill tread and piston head
-   * this frame, WITHOUT the Echoes. A Crate-Crab walks its platform, so it reads this list; an Echo
+   * The moving platforms an enemy may stand on and patrol — every windmill tread, piston head
+   * and piece of cargo this frame, WITHOUT the Echoes. A Crate-Crab walks its platform, so it reads this list; an Echo
    * is a ghost Pip places, not ground, and must never let a crab walk out past its own platform.
    * Refilled once per step beside `platforms`, so the fixed step allocates nothing.
    */
@@ -841,6 +841,8 @@ function rideCargo(sim: SimState): void {
   for (let i = 0; i < cargo.length; i++) {
     const c = cargo[i]
     sim.platforms.push(c)
+    sim.supports.push(c)
+    carryCrabs(sim, c)
     if (sim.cargoRiding === i) {
       const moved = moveBox(playerBox(p), c.x - c.prevX, c.y - c.prevY, sim.map, echoPlatforms(sim.field), sim.solidBoxes)
       p.x = moved.x
@@ -850,6 +852,19 @@ function rideCargo(sim: SimState): void {
     const feet = p.y + p.h
     const over = p.x + PLAYER_W > c.x + EPS && p.x < c.x + c.w - EPS
     if (over && p.vy >= 0 && feet <= c.prevY + EPS && feet > c.y) p.y = c.y - p.h
+  }
+}
+
+/** Move the Crate-Crabs standing on a piece of cargo with it; their own patrol then runs on its deck. */
+function carryCrabs(sim: SimState, c: Cargo): void {
+  const enemies = sim.enemies.enemies
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]
+    if (e.kind !== 'crate-crab' || Math.abs(e.y + e.h - c.prevY) > RIDE_EPS) continue
+    if (e.x + e.w <= c.prevX + EPS || e.x >= c.prevX + c.w - EPS) continue
+    const moved = moveBox(enemyBox(e), c.x - c.prevX, c.y - c.prevY, sim.map, NO_BOXES, NO_BOXES)
+    e.x = moved.x
+    e.y = moved.hitTop || moved.hitBottom ? moved.y : c.y - e.h
   }
 }
 
@@ -1115,8 +1130,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
 
   // Enemies move after the player, so a stomp is tested against the position he actually reached.
   // The Echo list is passed so a Chaser-Bot can target the nearer of Pip and an Echo.
-  // The moving platforms go in as the crabs' supports — windmill treads and piston heads today,
-  // moving cargo later — never the Echoes (a placed ghost is not ground) and never a hard-coded row.
+  // The moving platforms go in as the crabs' supports — windmill treads, piston heads and cargo —
+  // never the Echoes (a placed ghost is not ground) and never a hard-coded row.
   const events = stepEnemies(sim.enemies, playerBox(sim.player), sim.player.vy, map, echoPlatforms(sim.field), sim.supports)
   sim.stomped = events.stomped
 
