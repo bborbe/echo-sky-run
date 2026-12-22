@@ -277,7 +277,7 @@ describe('First Flight', () => {
   })
 
   it('puts the roof-home checkpoint on the first roof home, not on a flower', () => {
-    // The kind that is claimed from its own floor only: the way out passes right below it.
+    // The kind that is not claimed from underneath: the way out passes right below it.
     expect(tileAt(MAP, ROOF_CHECKPOINT_COL, HOME_ROW - 1)).toBe(CHECKPOINT_AT_HEIGHT)
     expect(isSolid(tileAt(MAP, ROOF_CHECKPOINT_COL, HOME_ROW))).toBe(true)
     expect(LEVEL_ROWS[HOME_ROW].slice(46, 58)).toBe('#'.repeat(12))
@@ -355,6 +355,34 @@ describe('First Flight', () => {
             if (standingRow(sim) !== HOME_ROW) continue
             landings += 1
             expect(sim.respawn.x, `timing ${timing}, height ${h}, Echo after ${echoAfter}, sprint ${sprint}`).toBe(ROOF_CHECKPOINT_COL * TILE)
+          }
+        }
+      }
+    }
+    expect(landings).toBeGreaterThan(100)
+  })
+
+  it('claims the roof flag however high he flies over it, as a plank ride or Nimbus can carry him', () => {
+    let landings = 0
+    for (const h of [SMALL_H, SUPER_H]) {
+      for (let feet = h; feet <= HOME_ROW * TILE; feet += 4) {
+        for (const vx of [-1, -1.5, -2, -2.5]) {
+          for (const vy of [-3, -1, 0, 2]) {
+            const sim = createSim(MAP)
+            sim.nextCheckpointIndex = 2
+            sim.nextCheckpoint = sim.checkpoints[2]!
+            const p = sim.player
+            sim.power = h === SUPER_H ? 'super' : 'small'
+            p.h = h
+            p.x = (ROOF_CHECKPOINT_COL + 2) * TILE
+            p.y = feet - h
+            p.vx = vx
+            p.vy = vy
+            p.grounded = false
+            for (let f = 0; f < 300 && !p.grounded; f++) stepSim(sim, { left: true, right: false, sprint: vx < -1.5, jump: true, jumpPressed: false, echoPressed: false })
+            if (standingRow(sim) !== HOME_ROW) continue
+            landings += 1
+            expect(sim.respawn.x, `feet at ${feet}, height ${h}, speed ${vx}, ${vy}`).toBe(ROOF_CHECKPOINT_COL * TILE)
           }
         }
       }

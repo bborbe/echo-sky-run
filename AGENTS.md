@@ -111,7 +111,7 @@ re-introduced `map`/`filter`/object literal changes an identity and the test fai
 
 **The golden replay is a fixture, not a driver.** `src/levels/<level>.replay.ts` holds the recorded
 per-frame input of a run that clears the level. When a physics or level change is intended, re-record
-it with `make record LEVEL=<id>` (the recorder plays the autopilot's own input stream and re-derives
+it with `make record LEVEL=<id>` (the recorder plays the autopilot's own input stream, or the level's scripted route for 1-1, and re-derives
 the finish through the physics) and review the fixture diff — a fixture updated without a look is a
 test that no longer guards anything.
 
