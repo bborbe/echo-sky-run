@@ -8,6 +8,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- chore: the browser check of the way from 1-4 into the Baron's arena waits for the results screen before it presses CONTINUE, and for the arena after it. On a slow machine it pressed too early and failed by chance.
+
+- fix: the page is published although GitHub lists the upload a moment late. The publish job looked for it once and failed; now, after a failure, it waits half a minute and tries a second time. A failed run can also be started again: each run attempt has an upload name of its own.
+
 ## v0.28.0
 
 - feat: the Crate-Crab, a Brasswater Harbour enemy: a wide wooden barrel-lid crab (20×16 hitbox, wider than tall) with eye stalks, short legs and one big brass claw, patrolling its platform (tiles or the moving supports a later cargo platform will join). It winds up with the claw raised and open and eyes glowing amber, scuttling toward an Echo rider who passes close, then snaps with the claw shooting out about a tile along the live claw box; the rider escapes by leaving the Echo for another platform. It has its own art (`crate-crab-walk`, `crate-crab-windup`, `crate-crab-snap`, `crate-crab-claw`), a snap sound, the room `?level=test-crate-crab` and tests for the rider who stays and the rider who leaves.
