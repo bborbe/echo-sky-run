@@ -12,6 +12,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: Prism Hollow, World 3's look and music, opted into per level with `artKit` and `music` in `LEVEL_META`. The art kit brings fractured basalt with a bright walkable edge, a dark painted cavern (cathedral-sized geodes, an underground waterfall with moving water, a suspended crystal bridge over still water) and glowing decoration (glowcaps, crystal clusters, hanging chains and lamps). The music, `world-3`, is a hummable tune on slow glass bells over a warm pulse, 16 bars at 75 bpm (51.2 s) without a seam. The room `?level=test-prism-hollow` shows both on three screens, with World 3's enemies. Every other level looks and sounds as before.
 
+## v0.23.2
+
 - fix: a piston an Echo held down rises from where it was held once the Echo is gone. The head used to appear at its clock's extension on the next frame, up to `48` px higher and past a Pip above it, whether the Echo expired, a saw cut it or a warp used it up. It now climbs at the rod's own `0.8` px a step, carrying or catching him, squeezes him under a ceiling by the ordinary rule, and rejoins its clock where that comes down to meet it. An Echo placed below a head that is already out still jams the rod, but now draws the head down to it at `4` px a step, Pip's own falling speed, and presses nobody on the way. `Prop.reach` is the one new piece of state; the reachability solver keys it. New `src/game/piston-release.test.ts`.
 
 ## v0.23.1
