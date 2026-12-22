@@ -121,10 +121,11 @@ const LIFTS = [0, 4, 12, 20.5, 28, 36, 44]
 
 describe('an Echo that held a rod goes', () => {
   for (const tier of TIERS) {
-    it(`${tier}: it expires under a standing Pip, or while he falls to it — the head never passes him`, () => {
-      const outcomes: Outcome[] = []
-      for (const lift of LIFTS) {
-        for (const drop of [0, 7, 30]) {
+    // One test per drop: 0 stands on the Echo, the others fall to it. Together they are the whole sweep.
+    for (const [drop, atLeast] of [[0, 400], [7, 480], [30, 700]] as const) {
+      it(`${tier}: it expires under him from ${drop} px over it — the head never passes him`, () => {
+        const outcomes: Outcome[] = []
+        for (const lift of LIFTS) {
           for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
             const { sim, rod } = setUp(OPEN, tier, frame)
             hold(sim, rod, lift, 12)
@@ -133,10 +134,10 @@ describe('an Echo that held a rod goes', () => {
             outcomes.push(watch(sim, 2 * PISTON_CYCLE_F))
           }
         }
-      }
-      expect(outcomes.length).toBeGreaterThan(1500)
-      expect(tally(outcomes)).toEqual({ runs: outcomes.length, jumped: 0, passed: 0, hurt: 0 })
-    })
+        expect(outcomes.length).toBeGreaterThan(atLeast)
+        expect(tally(outcomes)).toEqual({ runs: outcomes.length, jumped: 0, passed: 0, hurt: 0 })
+      })
+    }
 
     it(`${tier}: a warp uses it up and leaves him in its place`, () => {
       const outcomes: Outcome[] = []

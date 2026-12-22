@@ -142,6 +142,7 @@ describe('a falling Pip lands on a piston head whatever frame he meets it on', (
 
 describe('what follows the catch', () => {
   it('carries him by the head alone afterwards — his feet stay on it for a whole cycle', () => {
+    const off: string[] = []
     for (const tier of TIERS) {
       for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
         const sim = start(OPEN, tier, frame, 0, 0)
@@ -151,10 +152,12 @@ describe('what follows the catch', () => {
         for (let i = 0; i < 80 && !sim.player.grounded; i++) stepSim(sim, STILL)
         for (let i = 0; i < PISTON_CYCLE_F; i++) {
           stepSim(sim, STILL)
-          expect(feet(sim), `${tier} from ${frame}, step ${i}`).toBeCloseTo(pistonBox(rod, sim.frames).y, 6)
+          // Written so that a NaN counts as a fault too.
+          if (!(Math.abs(feet(sim) - pistonBox(rod, sim.frames).y) < 5e-7)) off.push(`${tier} from ${frame}, step ${i}`)
         }
       }
     }
+    expect(off).toEqual([])
   })
 
   it('hands a rider astride two rods half a cycle apart to whichever is rising, in either order', () => {
@@ -198,6 +201,7 @@ describe('what follows the catch', () => {
   })
 
   it('lands him on a rod an Echo holds down, and keeps him on it', () => {
+    const under: string[] = []
     for (let drop = 0; drop < 16; drop++) {
       for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
         const sim = start(OPEN, 'small', frame, 0, 0)
@@ -208,10 +212,11 @@ describe('what follows the catch', () => {
         sim.player.y = rod.y - 36 - drop - sim.player.h
         for (let i = 0; i < PISTON_CYCLE_F; i++) {
           stepSim(sim, STILL)
-          expect(feet(sim), `drop ${drop} from ${frame}, step ${i}`).toBeLessThanOrEqual(pistonBox(rod, sim.frames).y + 1e-6)
+          if (!(feet(sim) <= pistonBox(rod, sim.frames).y + 1e-6)) under.push(`drop ${drop} from ${frame}, step ${i}`)
         }
       }
     }
+    expect(under).toEqual([])
   })
 })
 
