@@ -3,6 +3,7 @@ import { createAgentDriver } from './agent/driver.ts'
 import { LEVEL_1_1_MODEL } from './agent/model-level1-1.ts'
 import { createAutopilotDriver } from './autopilot-driver.ts'
 import { createImperfectDriver } from './toolkit/imperfect.ts'
+import { IMPERFECT_DEFAULT_LEVEL, imperfectPlacementsFor, imperfectPlays, imperfectRefusal } from './levels/imperfect-levels.ts'
 import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.ts'
 import { SoundWatcher } from './audio/events.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
@@ -140,7 +141,11 @@ const challengeLevel =
   challenge !== null && challengeResolution !== null && challengeResolution.kind !== 'unknown'
     ? challenge.level
     : null
-const levelId = challengeLevel ?? readLevel(location.search)
+const levelId =
+  challengeLevel ??
+  (readImperfect(location.search) !== null && !new URLSearchParams(location.search).has('level')
+    ? IMPERFECT_DEFAULT_LEVEL
+    : readLevel(location.search))
 const resolution = resolveLevel(levelId)
 if (resolution.kind === 'unknown') {
   mountUnknownLevel(document.body, resolution.id)
@@ -391,12 +396,13 @@ const agent = readAgent(location.search) ? createAgentDriver(LEVEL_1_1_MODEL) : 
  * scripted autopilot with seeded reaction delay, mistimed jumps, dropped presses and hesitation. The
  * runner is deterministic, so the seed replays the identical input stream a test measured, and the
  * run can be recorded with `make agent-video`. Casual pace (no sprint), matching `make imperfect`.
+ * Without a `level=` it plays the old 1-1. A level it cannot play gets no driver and says so.
  */
 const imperfectSeed = readImperfect(location.search)
 const imperfect =
-  imperfectSeed === null
+  imperfectSeed === null || !imperfectPlays(currentLevel)
     ? null
-    : createImperfectDriver({ seed: imperfectSeed, echoPlacements: [], sprint: false })
+    : createImperfectDriver({ seed: imperfectSeed, echoPlacements: imperfectPlacementsFor(currentLevel), sprint: false })
 
 /**
  * A looping run restarts itself after the results screen, so the operator opens one URL and watches
@@ -490,6 +496,7 @@ function showToast(message: string, ms = 4000): void {
 // A link whose payload did not parse, or whose inputs do not replay to its claimed time, is refused
 // visibly — the level still opens, but without the ghost the link promised.
 if (challengeParseError !== null) showToast(`CHALLENGE REJECTED: ${challengeParseError}`, 7000)
+if (imperfectSeed !== null && imperfect === null) showToast(imperfectRefusal(currentLevel), 7000)
 
 /**
  * Download the recorded deaths as a file. The module serialises; this is the only place that touches
@@ -2010,10 +2017,10 @@ const api: EchoSkyRunTestApi = {
   },
   levelMap: (id, rendererSha, levelRev, overlays, deaths) => {
     // The trace comes from the level's own toolkit profile — the sprint run the toolkit proves clears
-    // it. A level without a profile (a `test-` room) draws the tiles and overlays that need no run.
-    const profile = FUN_LEVELS.find((entry) => entry.id === id)?.profile
+    // it, or the level's own route where it has one. A level without a profile (a `test-` room) draws the tiles and overlays that need no run.
+    const level = FUN_LEVELS.find((entry) => entry.id === id)
     const data = {
-      ...(profile === undefined ? {} : { trace: sprintTrace(profile) }),
+      ...(level === undefined ? {} : { trace: sprintTrace(level.profile, level.inputs) }),
       ...(deaths === undefined ? {} : { deaths }),
     }
     const map = renderLevelMap(id, rendererSha, levelRev, { options: overlays, data })

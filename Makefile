@@ -79,21 +79,22 @@ agent-video: node_modules
 # attempts, per-section times against the operator pace (MEDAL_FACTOR × the autopilot clear), deaths by
 # cause and location, and retries per section; `--save` writes each seed's input stream under
 # artifacts/imperfect/ for a browser replay. The small fixed seed set is what the fast tier runs; the
-# broader sweep is `make imperfect-sweep`, off the merge path. Usage: make imperfect [LEVEL=1-1] [SEED=2] [SEEDS=8]
+# broader sweep is `make imperfect-sweep`, off the merge path. Usage: make imperfect [LEVEL=test-old-1-1] [SEED=2] [SEEDS=8]
 imperfect: node_modules
-	node --experimental-strip-types src/toolkit/imperfect-cli.ts --level $(if $(LEVEL),$(LEVEL),1-1) $(if $(SEED),--seed $(SEED)) $(if $(SEEDS),--seeds $(SEEDS)) --save
+	node --experimental-strip-types src/toolkit/imperfect-cli.ts --level $(if $(LEVEL),$(LEVEL),test-old-1-1) $(if $(SEED),--seed $(SEED)) $(if $(SEEDS),--seeds $(SEEDS)) --save
 
-# The broader imperfect sweep — 64 seeds, off the merge path. Usage: make imperfect-sweep [LEVEL=1-1]
+# The broader imperfect sweep — 64 seeds, off the merge path. Usage: make imperfect-sweep [LEVEL=test-old-1-1]
 imperfect-sweep: node_modules
-	node --experimental-strip-types src/toolkit/imperfect-cli.ts --level $(if $(LEVEL),$(LEVEL),1-1) --sweep
+	node --experimental-strip-types src/toolkit/imperfect-cli.ts --level $(if $(LEVEL),$(LEVEL),test-old-1-1) --sweep
 
 # Record one imperfect run in a real browser through the ?imperfect=<seed> playback path, writing
 # artifacts/imperfect-<level>-<seed>.webm (gitignored). Needs the browser binary once:
-# `npx playwright install chromium`. Usage: make imperfect-video SEED=2 [LEVEL=1-1]
+# `npx playwright install chromium`. Usage: make imperfect-video SEED=2 [LEVEL=test-old-1-1]
 imperfect-video: node_modules
 	@test -n "$(SEED)" || { echo "usage: make imperfect-video SEED=<n>  (e.g. SEED=2)"; exit 2; }
+	@test "$(LEVEL)" != "1-1" || { echo "no imperfect player for 1-1: it only runs right, and this level turns round"; exit 2; }
 	npm run build
-	@npx vite preview --port 4191 --strictPort > /tmp/echo-imperfect-preview.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:4191/echo-sky-run/ && break; sleep 1; done; AGENT_URL="http://localhost:4191/echo-sky-run/?imperfect=$(SEED)&level=$(if $(LEVEL),$(LEVEL),1-1)&vol=0&debug=0" AGENT_VIDEO=artifacts/imperfect-$(if $(LEVEL),$(LEVEL),1-1)-$(SEED).webm npm run agent-video
+	@npx vite preview --port 4191 --strictPort > /tmp/echo-imperfect-preview.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:4191/echo-sky-run/ && break; sleep 1; done; AGENT_URL="http://localhost:4191/echo-sky-run/?imperfect=$(SEED)&level=$(if $(LEVEL),$(LEVEL),test-old-1-1)&vol=0&debug=0" AGENT_VIDEO=artifacts/imperfect-$(if $(LEVEL),$(LEVEL),test-old-1-1)-$(SEED).webm npm run agent-video
 
 # The reachability solver's own checks. Deliberately separate from `make test`: the solver is slow, and a
 # solver in the default suite gets deleted the first time it is slow. Runs the slow tier only.

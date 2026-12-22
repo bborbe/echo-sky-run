@@ -9,7 +9,7 @@
 
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import { runAutopilot } from '../toolkit/autopilot.ts'
-import type { LevelToolkitProfile } from '../toolkit/level.ts'
+import type { LevelToolkitProfile, ScriptedDriver } from '../toolkit/level.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
 import type { GroundRun, LabelledSegment } from '../toolkit/variety.ts'
 import type { SimInput } from '../game/sim.ts'
@@ -18,7 +18,7 @@ import { enemyFreeRows } from './record.ts'
 import type { LevelRole } from './catalogue.ts'
 
 import { LEVEL_META as META_1_1 } from './level1-1.level.ts'
-import { LEVEL_1_1_PROFILE, runLevel11FastRoute } from './level1-1.route.ts'
+import { createLevel11RouteDriver, LEVEL_1_1_PROFILE, runLevel11FastRoute, runLevel11Route } from './level1-1.route.ts'
 import { LEVEL_1_1_CASUAL_FRAMES, LEVEL_1_1_MEDAL_TIMES } from './level1-1.times.ts'
 import { LEVEL_1_1_REPLAY } from './level1-1.replay.ts'
 import { LEVEL_1_1_SPEC } from './level1-1.spec.ts'
@@ -70,6 +70,12 @@ export interface RatingInputs {
   readonly name: string
   readonly role: LevelRole
   readonly profile: LevelToolkitProfile
+  /**
+   * The level's own scripted clear, when the general rightward autopilot cannot play it (1-1 turns
+   * round). Everything the rater measures on "the automatic clear" then runs on it: `run` is the clear,
+   * `driver` plays it step by step for the checkpoint, jitter and safe-spot checks.
+   */
+  readonly route?: { readonly run: () => AutopilotRun; readonly driver: () => ScriptedDriver }
   /** The reachability spec `make level-check` reads (criteria 1 and 5). */
   readonly spec?: LevelSpec
   /** Scripted no-Echo probes, read when the solver cannot decide (criterion 1). */
@@ -103,6 +109,7 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
     name: META_1_1.name,
     role: META_1_1.role,
     profile: LEVEL_1_1_PROFILE,
+    route: { run: runLevel11Route, driver: createLevel11RouteDriver },
     spec: LEVEL_1_1_SPEC,
     replay: {
       rows: enemyFreeRows(LEVEL_1_1_PROFILE.rows),

@@ -3,7 +3,7 @@
  *
  *   node --experimental-strip-types src/levels/record-cli.ts 1-2
  *
- * The autopilot clears the level's enemy-free map, its per-frame input stream is captured, and the
+ * The autopilot (for 1-1 its scripted route) clears the level's enemy-free map, its per-frame input stream is captured, and the
  * run is re-derived through `recordRun` (frames and finish come out of the physics, not out of the
  * bot). The fixture `src/levels/level<id>.replay.ts` is rewritten in place.
  *
@@ -16,14 +16,19 @@
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { LEVEL_1_1_PROFILE, runLevel11Route } from './level1-1.route.ts'
 import { LEVEL_1_2_PROFILE } from './level1-2.route.ts'
 import { LEVEL_1_3_PROFILE } from './level1-3.route.ts'
 import { LEVEL_ROWS as ROWS_1_4, LEVEL_1_4_SECTION_BOUNDS } from './level1-4.level.ts'
 import { recordLevelRun } from './record.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 
-/** The levels with a golden replay the recorder produces. 1-1's fixture is a hand-authored run. */
+/**
+ * The levels with a golden replay the recorder produces. 1-1 is played by its own scripted route, and
+ * its fixture carries no section frames: the route crosses the bounds twice, out and back.
+ */
 const PROFILES: ReadonlyMap<string, LevelToolkitProfile> = new Map([
+  ['1-1', { ...LEVEL_1_1_PROFILE, sectionBounds: undefined }],
   ['1-2', LEVEL_1_2_PROFILE],
   ['1-3', LEVEL_1_3_PROFILE],
   ['1-4', { id: '1-4', rows: ROWS_1_4, echoAtX: null, sectionBounds: LEVEL_1_4_SECTION_BOUNDS }],
@@ -41,7 +46,10 @@ if (profile === undefined) usage(`no recorder profile for level ${id}`)
 
 let recorded
 try {
-  recorded = recordLevelRun(profile)
+  recorded =
+    id === '1-1'
+      ? recordLevelRun(profile, (rows, record) => runLevel11Route({ rows, record }))
+      : recordLevelRun(profile)
 } catch (error) {
   process.stderr.write(`${(error as Error).message}\n`)
   process.exit(3)

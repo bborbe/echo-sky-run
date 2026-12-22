@@ -10,11 +10,13 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: level 1-1 is now First Flight, a there-and-back level: out through the valley, up behind the great mill, through its turning sails on an Echo, and home over the old aqueduct to a flag right above the start. The first roof after the leap has a checkpoint, so a fall on the run home does not repeat the mill.
+- feat: level 1-1 is now First Flight, a there-and-back level: out through the valley, up behind the great mill, through its turning sails on an Echo, and home over the old aqueduct to a flag right above the start. The first roof after the leap has a checkpoint, so a fall on the run home does not repeat the mill. It is claimed on the roof only: walking past below it on the way out does not count. Checkpoints in every other level still claim at any height.
 
 - feat: a rebuilt level starts with a fresh best time, fresh section bests and so a fresh medal to earn. A time set on the old layout is no longer shown and cannot block a new one. It stays in the save, and a level cleared before still counts as cleared. The layout revisions are in `src/levels/revisions.ts`; 1-1 is the first level on revision 2.
 
 - chore: the old level 1-1 stays playable as the debug room `?level=test-old-1-1`. The learned agent (`?agent=1`) was trained on it and plays it there.
+
+- fix: the tools play the level 1-1 that ships. `make rate`, `make record` and the level map use its own route, `make shots` has new spots, and `make level-check` lists the full-sprint clear without an Echo as an accepted expert route. The imperfect player (`make imperfect`, `?imperfect=<seed>`) plays `test-old-1-1` by default and refuses 1-1, which it cannot clear.
 
 - fix: the still preview behind the tile menu shows a kit level's mill, so the picture no longer jumps when the live run takes over.
 

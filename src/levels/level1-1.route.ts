@@ -6,7 +6,11 @@
  * `?autopilot=1`, the fun/section reports, the browser playthrough and the agent baseline.
  *
  * It is a plan of moves, not a recorded input tape: the driver reads the live sim every frame and
- * decides from the player's position, the way the general autopilot does.
+ * decides from the player's position. It is still bound to its timing. The positions come from one
+ * recorded clear, and nothing in the plan looks at the wheel or at an enemy: it meets the sails and the
+ * pens on the frames that clear met them. Start it at the level's first frame, and expect to re-derive
+ * the waypoints after a change to the physics, the mill's speed, an enemy or the layout. A run that
+ * starts elsewhere, or dies and respawns, is not steered back onto the route.
  */
 
 import type { AutopilotRun, Takeoff } from '../toolkit/autopilot.ts'
