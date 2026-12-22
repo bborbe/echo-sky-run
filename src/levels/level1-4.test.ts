@@ -342,19 +342,17 @@ describe('The Red Mill', () => {
       expect(ways).toBe(288)
     })
 
-    it('does not work without the Echo, sprint and all, whatever the timing', () => {
+    it.each(SIZES)('does not work without the Echo, sprint and all, whatever the timing (%s)', (_, h) => {
       let highest = Infinity
-      for (const [, h] of SIZES) {
-        for (const phase of range(0, 116, 4)) {
-          for (const x of range(37, 41, 1)) {
-            for (const right of [false, true]) {
-              const sim = standing(x, PRESS_ROW, h, phase)
-              sim.player.meter = METER_MAX
-              for (let f = 0; f < 240; f++) {
-                const t = f % 120
-                stepSim(sim, { ...IDLE, right: right && t > 5, sprint: true, jump: t < 50, jumpPressed: t === 0 })
-                highest = Math.min(highest, feet(sim))
-              }
+      for (const phase of range(0, 116, 4)) {
+        for (const x of range(37, 41, 1)) {
+          for (const right of [false, true]) {
+            const sim = standing(x, PRESS_ROW, h, phase)
+            sim.player.meter = METER_MAX
+            for (let f = 0; f < 240; f++) {
+              const t = f % 120
+              stepSim(sim, { ...IDLE, right: right && t > 5, sprint: true, jump: t < 50, jumpPressed: t === 0 })
+              highest = Math.min(highest, feet(sim))
             }
           }
         }
