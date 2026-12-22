@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_ROWS, LEVEL_1_4_PATH_PX, LEVEL_1_4_SHELF } from './level1-4.level.ts'
+import { LEVEL_ROWS, LEVEL_1_4_PATH_PX, LEVEL_1_4_SHELF, LEVEL_META } from './level1-4.level.ts'
+import { profileRules } from './level-rules.ts'
 import { autopilotDecision, runAutopilot } from '../toolkit/autopilot.ts'
 import { blindJumps, unseenFalls } from '../toolkit/blind-jump.ts'
 import { fuzzLevel } from '../toolkit/fuzz.ts'
@@ -12,7 +13,7 @@ import { logicalViewWidth } from '../render/camera.ts'
 import { TILE, WALK_MAX } from '../physics/constants.ts'
 
 /** Level 1-4 Piston Works against the level toolkit, the same checks its siblings run. */
-const PROFILE: LevelToolkitProfile = { id: '1-4', rows: LEVEL_ROWS, echoAtX: null }
+const PROFILE: LevelToolkitProfile = { id: '1-4', rows: LEVEL_ROWS, echoAtX: null, rules: profileRules(LEVEL_META) }
 const VIEW_W = logicalViewWidth(960, 540)
 const VIEW_H = 224
 const LEVEL_BOTTOM = LEVEL_ROWS.length * TILE
@@ -41,7 +42,7 @@ describe('level 1-4 passes the level toolkit', () => {
   })
 
   it('fuzz finds no soft-locks, overlaps or throws', () => {
-    expect(fuzzLevel(LEVEL_ROWS)).toEqual([])
+    expect(fuzzLevel(LEVEL_ROWS, { rulesFor: () => profileRules(LEVEL_META) })).toEqual([])
   })
 
   it('has checkpoint gaps under 45 s and a fast respawn', () => {

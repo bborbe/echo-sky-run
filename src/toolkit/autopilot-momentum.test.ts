@@ -14,6 +14,7 @@ const PROFILE = {
   rows: LEVEL_ROWS,
   echoAtX: null,
   echoPlacements: { sprint: PLACEMENTS, noSprint: PLACEMENTS },
+  rules: {},
 }
 
 describe('the toolkit autopilot on a momentum level', () => {

@@ -1,0 +1,42 @@
+/**
+ * The rules a level's `LEVEL_META` declares, read from the metadata itself.
+ *
+ * `simRulesFor` (`sim-rules.ts`) answers by level id for the game, but it reads the catalogue, which is
+ * built with Vite's `import.meta.glob`. The toolkit CLIs run under plain node, so a profile, a spec or a
+ * tool that holds the level's module reads its rules here instead. Both go through `flagRules`, so there
+ * is one reading of a level's metadata and a profile cannot disagree with its level.
+ */
+import type { LevelMeta } from './catalogue.ts'
+import type { ProfileRules } from '../toolkit/level.ts'
+
+/** The fields of a level's or test room's metadata that change how its sim runs. */
+export type RuleMeta = Pick<LevelMeta, 'id' | 'echoMomentum' | 'warp' | 'oneEcho' | 'wells' | 'goggles' | 'boss' | 'bossId'>
+
+/** Every declared rule except the boss: the values a level can hand to any number of runs. */
+export function flagRules(meta: RuleMeta): ProfileRules {
+  return {
+    // The world 2 momentum Echo.
+    ...(meta.echoMomentum === true ? { momentumEcho: true } : {}),
+    // World 3's warp, read the same way: the level or room that declares it is the one that gets it.
+    ...(meta.warp === true ? { warp: true } : {}),
+    // One Echo at a time, and World 3's glow wells.
+    ...(meta.oneEcho === true ? { oneEcho: true } : {}),
+    ...(meta.wells !== undefined ? { wells: meta.wells } : {}),
+    // The Echo Goggles ride on the level's own metadata, never on an id branch: a level that declares
+    // them is the level that gets them, and every other level keeps the shipped rules.
+    ...(meta.goggles !== undefined ? { echoBudget: meta.goggles.maxEchoes, echoLifeF: meta.goggles.lifeF } : {}),
+  }
+}
+
+/**
+ * The rules a toolkit profile or spec carries for its level: `rules: profileRules(LEVEL_META)`.
+ *
+ * Throws for a boss level. A boss is one running fight, not a flag, so rules kept for many runs cannot
+ * carry it, and leaving it out in silence would measure the arena with nobody in it.
+ */
+export function profileRules(meta: RuleMeta): ProfileRules {
+  if (meta.boss === true) {
+    throw new Error(`level ${meta.id} has a boss, which a profile cannot carry: start each run with simRulesFor('${meta.id}')`)
+  }
+  return flagRules(meta)
+}

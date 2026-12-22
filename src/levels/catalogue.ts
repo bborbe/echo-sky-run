@@ -11,6 +11,7 @@ import type { MenuItem } from '../ui/screens.ts'
 import type { ArtKit } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
+import type { GlowWellSpec } from '../game/glow-well.ts'
 
 /**
  * The one spot a level is known by — its set piece, in world pixels. The tile view crops its
@@ -90,6 +91,10 @@ export interface LevelMeta {
    * hold there is still just a held Echo key and their golden replays stay frame-exact.
    */
   readonly warp?: boolean
+  /** One Echo at a time (`SimRules.oneEcho`), so a hold always goes back to the ghost the rope shows. */
+  readonly oneEcho?: boolean
+  /** The level's glow wells (`SimRules.wells`, `src/game/glow-well.ts`). */
+  readonly wells?: readonly GlowWellSpec[]
   /**
    * The Echo Goggles this level grants — a raised Echo budget and a longer lifetime. Absent keeps
    * every other level on the shipped one-Echo-at-a-time, 240 f rules, so the mechanic stays scoped to

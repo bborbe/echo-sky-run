@@ -34,7 +34,7 @@ import { artKitFor } from './levels/art-kit.ts'
 import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
-import { replayRulesFor, simRulesFor } from './levels/sim-rules.ts'
+import { simRulesFor } from './levels/sim-rules.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, nextLevelId, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
 import { bonusWorldUnlocked, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
@@ -348,11 +348,9 @@ const CHALLENGE_GHOST_LABEL = 'RIVAL'
  * A challenge is honoured only when its inputs replay to the time it claims on the level the page
  * loaded. The verdict drives both the ghost and the rejection notice below.
  */
-const challengeVerdict = challenge === null ? null : verifyChallenge(challenge, map, currentLevel, replayRulesFor(currentLevel))
+const challengeVerdict = challenge === null ? null : verifyChallenge(challenge, map, currentLevel)
 const challengeGhost: GhostTrace | null =
-  challenge !== null && challengeVerdict?.ok === true
-    ? buildGhostTrace(map, decodeInputs(challenge.inputs), replayRulesFor(currentLevel))
-    : null
+  challenge !== null && challengeVerdict?.ok === true ? buildGhostTrace(map, decodeInputs(challenge.inputs), simRulesFor(currentLevel)) : null
 if (challenge !== null && challengeVerdict?.ok !== true) {
   challengeParseError = challengeVerdict?.reason ?? 'invalid challenge'
 }
@@ -360,7 +358,7 @@ if (challenge !== null && challengeVerdict?.ok !== true) {
 /** The medal ghosts `?ghosts=` asks for. */
 function buildMedalGhostViews(): readonly GhostView[] | undefined {
   if (levelId !== '1-1' || requestedGhostTiers.length === 0) return undefined
-  const traces = buildMedalGhostTraces(map, decodeInputs(LEVEL_1_1_REPLAY.inputs))
+  const traces = buildMedalGhostTraces(map, decodeInputs(LEVEL_1_1_REPLAY.inputs), () => simRulesFor(currentLevel))
   const views: GhostView[] = []
   for (const tier of requestedGhostTiers) {
     const trace = traces.get(tier as Medal)
@@ -735,7 +733,7 @@ stepper.setSpeed(settings.speed)
  * Reconciled every frame, so a focus move cancels the run before it and a menu exit cancels the last
  * — the runner holds at most one run, which is what makes that guarantee structural.
  */
-const previewRunner = createPreviewRunner(autopilotPlanFor, (levelId) => levelRouteFor(levelId)?.driver())
+const previewRunner = createPreviewRunner(autopilotPlanFor, simRulesFor, (levelId) => levelRouteFor(levelId)?.driver())
 const previewStepper = new FixedStepper()
 let sim: SimState = newSim()
 let prevX = sim.player.x
@@ -1074,7 +1072,7 @@ function shareRun(): void {
     frames: runSummary.frames,
     inputs: encodeInputs(finishedInputs, sim.rules.warp === true),
   }
-  const verdict = verifyChallenge(shared, map, currentLevel, replayRulesFor(currentLevel))
+  const verdict = verifyChallenge(shared, map, currentLevel)
   if (!verdict.ok) {
     showToast(`RUN NOT REPRODUCIBLE: ${verdict.reason}`, 7000)
     return

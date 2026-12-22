@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildGhostTrace } from '../game/ghost.ts'
 import { createSim, stepSim, type SimInput, type SimRules } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { LEVEL_CATALOGUE } from './catalogue.ts'
-import { replayRulesFor } from './sim-rules.ts'
+import { simRulesFor } from './sim-rules.ts'
 import { LEVEL_ROWS as WELL_ROWS } from './test/test-warp-well.level.ts'
 import { WellPlayer } from './test/warp-well-player.ts'
 import { LEVEL_1_1_ROWS } from './level1-1.level.ts'
@@ -121,7 +120,7 @@ describe('challenge verification', () => {
 
 describe('a shared run with the warp', () => {
   const ROOM = parseLevel(WELL_ROWS)
-  const rules = (): SimRules => replayRulesFor('test-warp-well')
+  const rules = (): SimRules => simRulesFor('test-warp-well')
   /** The room played with three warps, as the shell records it. */
   const inputs: SimInput[] = []
   const sim = createSim(ROOM, undefined, rules())
@@ -137,16 +136,12 @@ describe('a shared run with the warp', () => {
     expect(sim.goalReached).toBe(true)
     const parsed = challengeFromSearch(new URL(challengeUrl('https://bborbe.github.io/echo-sky-run/', shared)).search)!
     expect(parsed).toEqual(shared)
-    expect(verifyChallenge(parsed, ROOM, 'test-warp-well', rules())).toEqual({ ok: true })
+    expect(verifyChallenge(parsed, ROOM, 'test-warp-well')).toEqual({ ok: true })
     const end = buildGhostTrace(ROOM, decodeInputs(parsed.inputs), rules()).frames.at(-1)
     expect(end).toMatchObject({ x: sim.player.x, y: sim.player.y })
   })
 
   it('is refused when the hold is lost: the check is not vacuous', () => {
-    expect(verifyChallenge({ ...shared, inputs: encodeInputs(inputs) }, ROOM, 'test-warp-well', rules()).ok).toBe(false)
-  })
-
-  it('replays under the warp’s rules only where a level has the warp', () => {
-    for (const level of LEVEL_CATALOGUE) if (level.warp !== true) expect(replayRulesFor(level.id), level.id).toEqual({})
+    expect(verifyChallenge({ ...shared, inputs: encodeInputs(inputs) }, ROOM, 'test-warp-well').ok).toBe(false)
   })
 })

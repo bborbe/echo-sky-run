@@ -108,7 +108,7 @@ function ghostDraws(draws: readonly Draw[]): Draw[] {
 describe('the run ghost in the live frame', () => {
   it('draws the recorded run at the world position it held on every frame', () => {
     const inputs = decodeInputs(LEVEL_1_1_REPLAY.inputs)
-    const trace = buildGhostTrace(MAP, inputs)
+    const trace = buildGhostTrace(MAP, inputs, {})
 
     // The baseline is the sim's own step, never `buildGhostTrace`: comparing the ghost against the
     // trace that produced it would be the trace agreeing with itself.
@@ -141,7 +141,7 @@ describe('the run ghost in the live frame', () => {
   })
 
   it('holds the last frame once the recording has finished', () => {
-    const trace = buildGhostTrace(MAP, decodeInputs(LEVEL_1_1_REPLAY.inputs))
+    const trace = buildGhostTrace(MAP, decodeInputs(LEVEL_1_1_REPLAY.inputs), {})
     const sim = createSim(MAP)
     const painter = new WorldPainter()
     const { ctx, draws } = makeContext()
@@ -171,10 +171,11 @@ describe('the run ghost in the live frame', () => {
 
   it('moves with the input stream, so a different run draws a different ghost', () => {
     const inputs = decodeInputs(LEVEL_1_1_REPLAY.inputs)
-    const recorded = buildGhostTrace(MAP, inputs)
+    const recorded = buildGhostTrace(MAP, inputs, {})
     const substituted = buildGhostTrace(
       MAP,
       inputs.map((input) => ({ ...input, right: false, sprint: false })),
+      {},
     )
 
     const sim = createSim(MAP)

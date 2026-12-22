@@ -16,7 +16,8 @@
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import { runAutopilot } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
-import { LEVEL_1_S_ECHO_PLACEMENTS, LEVEL_ROWS } from './level1-S.level.ts'
+import { LEVEL_1_S_ECHO_PLACEMENTS, LEVEL_META, LEVEL_ROWS } from './level1-S.level.ts'
+import { profileRules } from './level-rules.ts'
 
 /** The toolkit profile the routes and their tests run. */
 export const LEVEL_1_S_PROFILE: LevelToolkitProfile = {
@@ -24,6 +25,7 @@ export const LEVEL_1_S_PROFILE: LevelToolkitProfile = {
   rows: LEVEL_ROWS,
   echoAtX: LEVEL_1_S_ECHO_PLACEMENTS.sprint[0],
   echoPlacements: LEVEL_1_S_ECHO_PLACEMENTS,
+  rules: profileRules(LEVEL_META),
 }
 
 /** Play 1-S along the casual baseline (no sprint) through the real `stepSim`. */

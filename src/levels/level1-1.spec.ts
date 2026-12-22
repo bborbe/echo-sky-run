@@ -6,7 +6,8 @@
  */
 
 import { TILE } from '../physics/constants.ts'
-import { LEVEL_1_1_COLS, LEVEL_1_1_ROWS, PIT } from './level1-1.level.ts'
+import { LEVEL_1_1_COLS, LEVEL_1_1_ROWS, LEVEL_META, PIT } from './level1-1.level.ts'
+import { profileRules } from './level-rules.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
 
 /** The first roof home, past the windmill leap: the set piece's landing. */
@@ -49,4 +50,5 @@ export const LEVEL_1_1_SPEC: LevelSpec = {
     'First Flight goes out to the mill and comes back over the roofs; the goal is beside the start.',
   ],
   rows: LEVEL_1_1_ROWS,
+  rules: profileRules(LEVEL_META),
 }

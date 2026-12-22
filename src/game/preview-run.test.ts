@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createPreviewRunner } from './preview-run.ts'
 import { findLevel } from '../levels/catalogue.ts'
 import { autopilotPlanFor, levelRouteFor } from '../levels/autopilot-routes.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
 import { autopilotDecision } from '../toolkit/autopilot.ts'
 
 // The runner is expected to drive its sim through the shared decision, so a test can replace what
@@ -27,7 +28,7 @@ function level(id: string) {
 }
 
 const makeRunner = () =>
-  createPreviewRunner(autopilotPlanFor, (id) => levelRouteFor(id)?.driver())
+  createPreviewRunner(autopilotPlanFor, simRulesFor, (id) => levelRouteFor(id)?.driver())
 
 describe('the live preview runner', () => {
   it('runs the focused level, and a focus move cancels the run before it', () => {
