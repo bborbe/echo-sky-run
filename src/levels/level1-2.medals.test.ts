@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { medalFor } from '../game/medals.ts'
 import { LEVEL_1_2_AUTOPILOT_FRAMES, LEVEL_1_2_CASUAL_FRAMES, LEVEL_1_2_MEDAL_TIMES } from './level1-2.times.ts'
-import { runLevel12Route } from './level1-2.route.ts'
+import { runLevel12FastRoute } from './level1-2.route.ts'
 
 describe('1-2 medal thresholds', () => {
   it('stores the four thresholds derived from the route base and the measured factor', () => {
@@ -17,8 +17,8 @@ describe('1-2 medal thresholds', () => {
     expect(m.silver).toBeLessThan(m.bronze)
   })
 
-  it('the route clear earns the author medal, so the route and the medal table agree', () => {
-    const run = runLevel12Route()
+  it('the fast-route clear earns the author medal, so the route and the medal table agree', () => {
+    const run = runLevel12FastRoute()
     expect(run.won).toBe(true)
     expect(run.frames).toBeLessThanOrEqual(LEVEL_1_2_MEDAL_TIMES.author)
   })

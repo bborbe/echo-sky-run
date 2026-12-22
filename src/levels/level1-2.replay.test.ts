@@ -53,11 +53,9 @@ describe('golden replay of level 1-2', () => {
 
   it('fails when a single input frame is altered', () => {
     const inputs = decodeInputs(LEVEL_1_2_REPLAY.inputs)
-    // One frame only, the run's first jump press: an airborne frame may absorb a change, the press that
-    // starts a jump does not.
-    const press = inputs.findIndex((input) => input.jumpPressed)
-    expect(press).toBeGreaterThanOrEqual(0)
-    const altered = inputs.map((input, index) => (index === press ? { ...input, jumpPressed: false } : input))
+    // One frame of held input only, on the last climb: let go of left.
+    expect(inputs[1215]).toEqual({ left: true, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false })
+    const altered = inputs.map((input, index) => (index === 1215 ? { ...input, left: false } : input))
     expect(altered).toHaveLength(inputs.length)
 
     const sim = createSim(MAP)

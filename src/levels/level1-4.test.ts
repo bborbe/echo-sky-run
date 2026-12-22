@@ -87,7 +87,7 @@ function look(camera: Camera, sim: SimState): void {
 }
 
 const unhurt = (sim: SimState, h: number): boolean => sim.deaths === 0 && sim.invuln === 0 && sim.player.h === h
-const gateOpen = (sim: SimState): boolean => sim.switches.doors.some((d) => d.open)
+const gateOpen = (sim: SimState): boolean => sim.switches.doors.length > 0 && sim.switches.doors.every((d) => d.open)
 const flagAt = (flag: { readonly col: number; readonly row: number }): { x: number; y: number } => ({ x: flag.col * TILE, y: flag.row * TILE })
 const SIZES = [['small', SMALL_H], ['Super', SUPER_H]] as const
 
