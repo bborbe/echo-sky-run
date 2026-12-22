@@ -12,7 +12,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: beating the Clockwork Baron opens World 2: 2-1 unlocks in the level selection the way every cleared or skipped level opens the next, and a save in which he is already beaten finds it open.
 
-- feat: level 2-1, Running the Pier, World 2's first level: an Echo left at a run keeps moving and carries Pip over the water. He tries it over an empty dry dock, then over open water, and at the end he sprints off the pier and rides past six ringing buoys onto a ship. The run key picks the Echo's speed, and a painted board at the start shows both. It has three Relic Coins, a medal table and its own golden replay.
+- feat: level 2-1, Running the Pier, World 2's first level: an Echo left at a run keeps moving and carries Pip over the water. He tries it over an empty dry dock, then over open water, and at the end he sprints off the pier and rides past six ringing buoys onto a ship. The run key picks the Echo's speed, and a painted board at the start shows both. Flags stand before the first water, before the beetle yard and before the last ride, and the yard's flag makes him Super. It has three Relic Coins, two mushrooms, a medal table and its own golden replay.
 
 - feat: the harbour art kit gains bell buoys that ring one note higher each time Pip or his Echo passes, light up and rock; shallows he wades through with a splash; an empty dry dock; a ship's side with deck, mast and wheelhouse; and a board that shows the run key and the Echo key in use, on keyboard and gamepad.
 
@@ -33,6 +33,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - feat: the reachability solver searches levels with moving cargo: its state key holds where the cargo is in its cycle, how far a ship has sailed, which deck Pip rides and which deck a Crate-Crab lives on, and waiting for a deck counts as progress.
 
 - fix: a rising Pip who meets a ceiling tile and a solid box in the same step stops at the lower of the two instead of inside the tile; the same holds sideways.
+
+## v0.29.0
+
+- feat: the warp explains itself. A glowing rope hangs from Pip to his ghost instead of the dashed line, pulls tight while the Echo key is held and frays in the ghost's last second; the trip back is seen and heard (ten frames of after-images, a burst, the view following quickly), and the first rope in a room brings the hint `HOLD C: BACK TO YOUR GHOST` with the key's own name. Holding the key a moment too long while leaving a ghost no longer warps straight back and uses it up: only a new press, held for 12 frames, warps. A Pip who has grown since he left his ghost under a low roof arrives just low enough to fit instead of inside the rock. A finished run with the warp can be shared: its link carries how long the Echo key was held, and links of every other level stay as they are. No shipped level has the warp, so every level and replay is unchanged. New room `?level=test-warp-well`: three wells with a treasure to drop to, light that rises once it is taken, a gate it opens, and a slow way out.
 
 ## v0.28.1
 

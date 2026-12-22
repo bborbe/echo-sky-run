@@ -21,7 +21,7 @@ describe('the tools on 2-1', () => {
     expect(measured.casual).toEqual({ won: true, frames: LEVEL_2_1_AUTOPILOT_FRAMES })
     expect(inputs.fastRoute!().frames).toBe(LEVEL_2_1_FAST_FRAMES)
     expect(measured.checkpoints.applicable).toBe(true)
-    expect(measured.checkpoints.gapSeconds).toHaveLength(3)
+    expect(measured.checkpoints.gapSeconds).toHaveLength(4)
     expect(measured.safeSpots.applicable).toBe(true)
     expect(measured.jitter).toEqual({ passes: true, perturbationReal: true })
     expect(measured.replay?.matches).toBe(true)

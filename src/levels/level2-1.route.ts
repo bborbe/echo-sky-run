@@ -6,10 +6,11 @@
  * `LEVEL_2_1_ROUTE` is the careful one: slow Echoes at the two teaching crossings and over the beetle yard, and
  * the run key only for the moment. It is the clear the medals, the preview and the tools read.
  * `LEVEL_2_1_FAST_ROUTE` is the expert's line: the run key held from the first step, and off the warehouse stack
- * over the whole beetle yard. The other three each prove one thing: that small Pip gets there, that all three
- * coins can be had in one run, and that a missed moment costs the way back and no life.
+ * over the whole beetle yard. The others each prove one thing: that small Pip gets there, that the yard can be
+ * played on foot, that all three coins can be had in one run, and that a missed moment costs the way back and no
+ * life.
  *
- * Only the coin route looks at an enemy, the Gust-Wing. Re-derive the waypoints after a change to the physics,
+ * Only the coin route and the one on foot look at an enemy, the Gust-Wing and the beetles. Re-derive the waypoints after a change to the physics,
  * an enemy or the layout.
  */
 
@@ -17,7 +18,7 @@ import type { SimInput, SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
-import { DRY_DOCK, FIRST_WATER, LEVEL_2_1_ROWS, LEVEL_2_1_SECTION_BOUNDS, LEVEL_META, MOMENT, type Crossing } from './level2-1.level.ts'
+import { DRY_DOCK, FIRST_WATER, DOCK_ROW, FLAG, LEVEL_2_1_ROWS, LEVEL_2_1_SECTION_BOUNDS, LEVEL_META, MOMENT, YARD, type Crossing } from './level2-1.level.ts'
 import { profileRules } from './level-rules.ts'
 import {
   createRouteDriver,
@@ -56,16 +57,44 @@ const TO_THE_STACK: readonly RouteWaypoint[] = [
   { dir: 'right', x: 112 * TILE, jump: true, end: 'grounded' },
 ]
 /** An Echo over the beetle yard, slow. */
-const YARD_LAUNCH: RouteWaypoint = { dir: 'right', x: 140.2 * TILE, jump: true, echo: true, end: 'standing' }
+const YARD_LAUNCH: RouteWaypoint = { dir: 'right', x: 138.6 * TILE, jump: true, echo: true, end: 'standing' }
 /** Off it and down at the last flag. */
-const TO_THE_FLAG: RouteWaypoint = { dir: 'right', x: 0, ready: past(156), jump: true, holdF: 12, landX: 160.2 * TILE, end: 'grounded' }
+const TO_THE_FLAG: RouteWaypoint = { dir: 'right', x: 0, ready: past(156), jump: true, holdF: 12, landX: (FLAG.moment + 0.2) * TILE, end: 'grounded' }
 /** The run-up, the moment, and the deck. */
 const ABOARD: readonly RouteWaypoint[] = [launch(MOMENT, true), hop(201, true), { dir: 'right', x: 220 * TILE, end: 'goal' }]
 
 export const LEVEL_2_1_ROUTE: readonly RouteWaypoint[] = [...TO_THE_STACK, YARD_LAUNCH, TO_THE_FLAG, ...ABOARD]
 
-/** The careful route past the last flag instead of through it: that flag would make him Super before the moment. */
-export const LEVEL_2_1_SMALL_ROUTE: readonly RouteWaypoint[] = [...TO_THE_STACK, YARD_LAUNCH, hop(157.4), ...ABOARD]
+/** The careful route over the yard's flag instead of through it: that flag would make him Super. */
+export const LEVEL_2_1_SMALL_ROUTE: readonly RouteWaypoint[] = [
+  ...TO_THE_STACK,
+  { dir: 'right', x: 129.2 * TILE, jump: true, holdF: 6, end: 'grounded' },
+  YARD_LAUNCH,
+  TO_THE_FLAG,
+  ...ABOARD,
+]
+
+/** Whether the beetle that walks between two columns is at least three tiles from `landCol` and walks away from it. */
+const beetleFar = (fromCol: number, toCol: number, landCol: number) => (sim: SimState): boolean => {
+  const beetle = sim.enemies.enemies.find((e) => e.kind === 'spike-beetle' && e.y < DOCK_ROW * TILE && e.x >= fromCol * TILE && e.x < (toCol + 1) * TILE)
+  if (beetle === undefined) return true
+  const away = beetle.x + beetle.w / 2 - landCol * TILE
+  return Math.abs(away) >= 3 * TILE && away * (beetle.vx ?? 0) > 0
+}
+
+/**
+ * The beetle yard on foot, the way it is meant: onto the first crate, a look, over the lone beetle to the next
+ * crate, a look, and down beside the Gear-Goomba when the beetle is at the far end. No Echo in the yard.
+ */
+export const LEVEL_2_1_YARD_ROUTE: readonly RouteWaypoint[] = [
+  ...TO_THE_STACK,
+  { dir: 'right', x: 137.4 * TILE, jump: true, landX: 140.2 * TILE, end: 'grounded' },
+  { dir: 'right', x: 141.4 * TILE, ready: beetleFar(YARD.alone.fromCol, YARD.alone.toCol, 148), jump: true, end: 'grounded' },
+  { dir: 'right', x: 146 * TILE, jump: true, landX: 149.4 * TILE, end: 'grounded' },
+  { dir: 'right', x: 150.4 * TILE, ready: beetleFar(YARD.pair.fromCol, YARD.pair.toCol, 156), jump: true, end: 'grounded' },
+  { dir: 'right', x: 155 * TILE, jump: true, end: 'grounded' },
+  ...ABOARD,
+]
 
 /** The moment missed on purpose: a slow Echo, down into the shallows, back up the planks, and then the ride. */
 export const LEVEL_2_1_MISS_ROUTE: readonly RouteWaypoint[] = [
