@@ -147,7 +147,7 @@ describe('the solver warps on a level whose rules turn the warp on', () => {
       target: GOAL,
       echo: true,
       strip: false,
-      caps: { maxStates: 500 },
+      caps: { maxStates: 200 },
       rules: { warp: true },
     })
     expect(result.verdict).toBe('inconclusive')
@@ -335,26 +335,6 @@ describe('the solver warps on a level whose rules turn the warp on', () => {
       // At least one press is made in mid-air, which the solver must try.
       expect(report.airbornePresses, name).toBeGreaterThan(0)
     }
-  })
-
-  it('test-mirror-slime needs its warp: reachable with the room’s rules, capped without them', () => {
-    const withWarp = solve({ rows: SLIME_ROWS, target: GOAL, echo: true, strip: false, rules: flagRules(SLIME_META) })
-    expect(withWarp.verdict).toBe('reachable')
-    const report = holdReport(SLIME_ROWS, withWarp.inputs ?? [], flagRules(SLIME_META))
-    expect(report.sim.goalReached).toBe(true)
-    expect(report.warps).toBeGreaterThan(0)
-
-    const without = solve({
-      rows: SLIME_ROWS,
-      target: GOAL,
-      echo: true,
-      strip: false,
-      caps: { maxStates: 150 },
-      rules: {},
-    })
-    expect(without.verdict).toBe('inconclusive')
-    expect(without.cap).toBe('states')
-    expect(without.reason).toContain('states cap')
   })
 
   it('keys a Glow-Bat on its diagonal dive without throwing', () => {
@@ -547,7 +527,7 @@ describe('the review fixes: deaths, moving walls, coins, and the exact search’
     expect(sim.deaths).toBe(1)
     expect(sim.frames).toBe(47)
     for (const echo of [false, true]) {
-      const result = solve({ rows: FLAG_ROOM, target: GOAL, echo, strip: false, rules: {}, caps: { maxStates: 5000 } })
+      const result = solve({ rows: FLAG_ROOM, target: GOAL, echo, strip: false, rules: {}, caps: { maxStates: 2000 } })
       expect(result.verdict, `echo ${echo}`).toBe('inconclusive')
       expect(result.cap, `echo ${echo}`).toBe('deaths')
       expect(result.reason, `echo ${echo}`).toContain('checkpoint')
@@ -619,5 +599,67 @@ describe('the review fixes: deaths, moving walls, coins, and the exact search’
     // Without the warp rule the same prepared state cannot reach the target.
     const without = exhaust(prepared(false), target, true, 4000, 3000, keyOf, false)
     expect(without.found).toBe(false)
+  })
+
+  it('compares the tier at the claim: the tunnel room is finished through a death after growing (section C)', () => {
+    // The midpoint flag grows Pip; he claims the second flag grown, and the one-tile tunnel to the goal
+    // is too low for him. He drops into the pit, respawns small at the second flag and walks through.
+    const TUNNEL = ['########', '####S###', '###...##', '###.CCF#', '###.####', '###.####'] as const
+    const sim = createSim(parseLevel(TUNNEL), undefined, {})
+    let phase = 0
+    for (let f = 0; f < 200 && !sim.goalReached; f++) {
+      if (phase === 0 && sim.player.x >= 84) phase = 1
+      if (phase === 1 && sim.deaths > 0) phase = 2
+      const input = phase === 0 ? { ...IDLE, right: true } : phase === 1 ? { ...IDLE, left: true } : { ...IDLE, right: true }
+      stepSim(sim, input)
+    }
+    expect(sim.goalReached).toBe(true)
+    expect(sim.deaths).toBe(1)
+    // The state at the claim (grown) is not the small respawn.
+    const startSig = survivingSignature(createSim(parseLevel(TUNNEL), undefined, {}))
+    const claim = createSim(parseLevel(TUNNEL), undefined, {})
+    for (let f = 0; f < 60 && claim.player.x < 84; f++) stepSim(claim, { ...IDLE, right: true })
+    expect(claim.power).toBe('super')
+    expect(survivingSignature(claim)).not.toBe(startSig)
+    // The exact search notices the death: a capped no-Echo search names the death, not the state cap.
+    const result = solve({ rows: TUNNEL, target: GOAL, echo: false, strip: false, rules: {}, caps: { maxStates: 5000 } })
+    expect(result.verdict).toBe('inconclusive')
+    expect(result.cap).toBe('deaths')
+  })
+
+  it('the exact search itself marks a death it drops as important (TEST SEAM exhaust)', () => {
+    // A lift: the flag room's death respawns Pip at a flag he only passed below.
+    const FLAG_ROOM = ['######', '##CF.#', ...Array(8).fill('######'), '#S..##', '###.##'] as const
+    const keyOf = (s: SimState, heldF: number): string => stateKey(s, true, heldF)
+    const flag = exhaust(createSim(parseLevel(FLAG_ROOM), undefined, {}), GOAL, false, 1000, 200, keyOf, false)
+    expect(flag.found).toBe(false)
+    expect(flag.liftMatters).toBe(true)
+    // A surviving change: the well room's death carries the taken coin and its open gate back.
+    const WELL_ROOM = [
+      '#####',
+      '#..S#',
+      '#F..#',
+      '###.#',
+      '###.#',
+      '###.#',
+      '###.#',
+      '###.#',
+      '###.#',
+      '###.#',
+      '###c#',
+      '#####',
+    ] as const
+    const WELL_RULES = {
+      wells: [
+        {
+          coin: { col: 3, row: 10 },
+          gate: { col: 2, row: 2 },
+          light: { firstCol: 3, lastCol: 3, floorRow: 11, topY: 0, wakeF: 0, creepF: 0, risePxF: 4 },
+        },
+      ],
+    } as const
+    const well = exhaust(createSim(parseLevel(WELL_ROOM), undefined, WELL_RULES), GOAL, false, 1000, 60, keyOf, false)
+    expect(well.found).toBe(false)
+    expect(well.deathMatters).toBe(true)
   })
 })

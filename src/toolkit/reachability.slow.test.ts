@@ -17,6 +17,9 @@ import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
 import { OLD_LEVEL_1_2_CEILING, OLD_LEVEL_1_2_LEDGE, OLD_LEVEL_1_2_SPEC } from '../levels/fixtures/old-level1-2.ts'
 import { LEVEL_1_1_SPEC } from '../levels/level1-1.spec.ts'
 import { LEVEL_1_2_SPEC } from '../levels/level1-2.spec.ts'
+import { flagRules } from '../levels/level-rules.ts'
+import { LEVEL_META as SLIME_META, LEVEL_ROWS as SLIME_ROWS } from '../levels/test/test-mirror-slime.level.ts'
+import { WARP_HOLD_F } from '../echo/echo.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { replay, solve, stateKey, stripEnemiesAndItems, type ReachTarget } from './reachability.ts'
@@ -223,5 +226,37 @@ describe('held-out: the verdict follows the geometry', () => {
 
     const after = solve({ rows: sealed, target: BEAT.target, echo: true, strip: true, via: BEAT.via, caps: SMALL_CAP, rules: {} })
     expect(after.verdict).not.toBe('reachable')
+  })
+})
+
+describe('the warp on a level that needs it', () => {
+  it('test-mirror-slime needs its warp: reachable with the room’s rules, capped without them', () => {
+    const rules = flagRules(SLIME_META)
+    const withWarp = solve({ rows: SLIME_ROWS, target: GOAL, echo: true, strip: false, rules })
+    expect(withWarp.verdict).toBe('reachable')
+    const sim = createSim(parseLevel(SLIME_ROWS), undefined, rules)
+    let warps = 0
+    let previous = 0
+    for (const input of withWarp.inputs ?? []) {
+      const held = input.echoHeldF ?? 0
+      const before = sim.field.echoes.length
+      stepSim(sim, input)
+      if (held >= WARP_HOLD_F && previous < WARP_HOLD_F && !sim.warpRefused && sim.field.echoes.length < before) warps += 1
+      previous = held
+    }
+    expect(sim.goalReached).toBe(true)
+    expect(warps).toBeGreaterThan(0)
+
+    const without = solve({
+      rows: SLIME_ROWS,
+      target: GOAL,
+      echo: true,
+      strip: false,
+      caps: { maxStates: 150 },
+      rules: {},
+    })
+    expect(without.verdict).toBe('inconclusive')
+    expect(['states', 'deaths']).toContain(without.cap)
+    expect(without.reason).toMatch(/states cap|death/)
   })
 })

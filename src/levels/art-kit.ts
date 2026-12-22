@@ -361,12 +361,44 @@ export type HarbourDecor =
   | { readonly kind: 'lamp'; readonly col: number; readonly floorRow: number; readonly height: number }
   /** The sling and cable a one-way pallet hangs from: `row` is the pallet's own row. */
   | { readonly kind: 'hoist'; readonly col: number; readonly row: number; readonly tiles: number }
-  /** The timber piles under a dock, standing in open water: `row` is the last solid row above them. */
-  | { readonly kind: 'piles'; readonly col: number; readonly row: number; readonly tiles: number }
+  /**
+   * The timber piles under a dock, standing in open water: `row` is the last solid row above them. The
+   * water is `drop` px under the dock, a dock's own height over it when absent; a high quay says more.
+   */
+  | { readonly kind: 'piles'; readonly col: number; readonly row: number; readonly tiles: number; readonly drop?: number }
+  /** A ship's mast on her deck, `height` px tall: a yard with its furled sail, and shrouds down to the deck. */
+  | { readonly kind: 'mast'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /** A ship's wheelhouse, standing on her deck. */
+  | { readonly kind: 'wheelhouse'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
 
 /** A rectangle of solid tiles drawn as one great cargo crate, in one of the dock's three finishes. */
 export interface CargoCrate extends TileRegion {
   readonly finish: 'timber' | 'teal' | 'navy'
+}
+
+/** A strip of solid ground drawn as low water over sand: `row` is the ground's own row. */
+export interface Shallows {
+  readonly fromCol: number
+  readonly toCol: number
+  readonly row: number
+}
+
+/** A dry dock lying empty: solid ground at `floorRow` drawn as wet stone, and its stepped wall behind, up to `rimRow`. */
+export interface Basin {
+  readonly fromCol: number
+  readonly toCol: number
+  readonly rimRow: number
+  readonly floorRow: number
+}
+
+/**
+ * A row of bell buoys, left to right: the column each floats at, and how many px under the level's top the
+ * water carries them. Each rings when Pip or his Echo passes it, one note higher than the one before.
+ * They are scenery with a sound (`src/game/harbour-watch.ts`): no run ever changes because of one.
+ */
+export interface BuoyLine {
+  readonly cols: readonly number[]
+  readonly waterY: number
 }
 
 /** Brasswater Harbour's look: riveted docks over open turquoise water, an airship at its mooring. */
@@ -374,6 +406,16 @@ export interface HarbourKit {
   readonly name: 'brasswater-harbour'
   readonly horizon?: Pick<Horizon, 'sink'>
   readonly cargo?: readonly CargoCrate[]
+  /** Solid tiles drawn as a ship's side, her deck at the top. */
+  readonly hulls?: readonly TileRegion[]
+  readonly shallows?: readonly Shallows[]
+  readonly basins?: readonly Basin[]
+  readonly buoys?: BuoyLine
+  /**
+   * What the board at the level's `i` teaches. Absent is the Echo lesson every kit shares; `ride` is the
+   * run key's: two riders start together, and the one whose Echo was left with the run key held gets far.
+   */
+  readonly board?: 'ride'
   readonly decor?: readonly HarbourDecor[]
 }
 

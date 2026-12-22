@@ -13,7 +13,9 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { OLD_LEVEL_1_3_NICHE as LEVEL_1_3_NICHE, OLD_LEVEL_1_3_ROWS as LEVEL_ROWS } from '../levels/fixtures/old-level1-3.ts'
+import { LEVEL_ROWS as LEVEL_4_S_ROWS } from '../levels/level4-S.level.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { proveClimbSealed } from './climb-seal.ts'
@@ -95,3 +97,49 @@ function staircaseToNiche(rows: readonly string[]): string[] {
   }
   return grid.map((row) => row.join(''))
 }
+
+/** A 22-tile runway at row 14, a pit with no floor, and an island at row 4 with the flag and the goal on it. */
+function islandRoom(d: number): string[] {
+  const cols = 23 + d + 4
+  const rows = Array.from({ length: 44 }, () => Array.from({ length: cols }, () => '.'))
+  for (let r = 0; r < 44; r++) {
+    rows[r]![0] = '#'
+    rows[r]![cols - 1] = '#'
+  }
+  rows[0] = rows[0]!.map(() => '#')
+  for (let c = 1; c <= 22; c++) rows[14]![c] = '#'
+  rows[13]![2] = 'S'
+  const isl = 22 + d
+  for (let c = isl; c <= isl + 3; c++) rows[4]![c] = '#'
+  rows[3]![isl] = 'C'
+  rows[3]![isl + 2] = 'F'
+  for (let r = 15; r < 44; r++) for (let c = 1; c <= 22; c++) rows[r]![c] = '#'
+  return rows.map((r) => r.join(''))
+}
+
+const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+
+describe('the no-Echo climb seal and lifts', () => {
+  it('refuses a flag far out over a deep pit: a fall drifts sideways (B3)', () => {
+    for (const d of [13, 15, 17, 19]) {
+      const rows = islandRoom(d)
+      expect(proveClimbSealed(parseLevel(rows), GOAL), `island ${d} tiles away`).toBeNull()
+      // The room is finished with one death: sprint off the runway, jump at the edge, pass below the
+      // island, die in the pit, respawn on the island and walk to the goal.
+      const sim = createSim(parseLevel(rows), undefined, {})
+      let jumped = false
+      for (let f = 0; f < 600 && !sim.goalReached; f++) {
+        const edge = !jumped && sim.player.grounded && sim.player.x >= 20 * TILE
+        if (edge) jumped = true
+        stepSim(sim, { ...IDLE, right: true, sprint: true, jump: jumped && sim.deaths === 0, jumpPressed: edge })
+      }
+      expect(sim.goalReached, `island ${d} tiles away`).toBe(true)
+      expect(sim.deaths, `island ${d} tiles away`).toBe(1)
+    }
+  })
+
+  it('refuses when wind or water is in reach of the Echo-free climb (4-S without its flags)', () => {
+    const rows = LEVEL_4_S_ROWS.map((row) => row.replace(/C/g, '.'))
+    expect(proveClimbSealed(parseLevel(rows), GOAL)).toBeNull()
+  })
+})

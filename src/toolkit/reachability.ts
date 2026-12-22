@@ -343,13 +343,13 @@ const SURVIVING_EXCLUDE: Readonly<Record<string, string>> = {
   signSeen: 'display',
   hintSeen: 'display',
   // Reset by `respawnPlayer` to the same value in both states compared (the claim state and the
-  // post-respawn state).
-  player: 'respawnPlayer puts Pip at the respawn point; the lift check compares where that point is',
+  // post-respawn state). The player's height and `power` are NOT left out: a checkpoint claimed while
+  // grown (Super) is not the small respawn, so that claim's state differs from the respawn and the
+  // death counts (see `serializeSurviving` for the height).
   field: 'respawnPlayer builds a fresh Echo field',
   powers: 'respawnPlayer builds a fresh power field',
   nimbus: 'respawnPlayer throws Pip off and resets Nimbus',
   invuln: 'respawnPlayer resets it',
-  power: 'respawnPlayer resets it to small',
   combo: 'respawnPlayer resets it',
   riding: 'respawnPlayer resets it',
   cargoRiding: 'respawnPlayer resets it',
@@ -385,10 +385,13 @@ function serializeSurviving(value: unknown, seen: Set<object>, top: boolean): st
   if (kind === 'function') return 'fn'
   if (kind !== 'object') return String(value)
   if (Array.isArray(value)) return `[${value.map((v) => serializeSurviving(v, seen, false)).join(',')}]`
-  if (value instanceof Set) return `set(${[...value].map(String).sort().join(',')})`
+  if (value instanceof Set) {
+    // Every entry is serialised, not stringified: a Set of objects must compare by its contents.
+    return `set(${[...value].map((v) => serializeSurviving(v, seen, false)).sort().join(',')})`
+  }
   if (value instanceof Map) {
     return `map(${[...value.entries()]
-      .map(([k, v]) => `${String(k)}=>${serializeSurviving(v, seen, false)}`)
+      .map(([k, v]) => `${serializeSurviving(k, seen, false)}=>${serializeSurviving(v, seen, false)}`)
       .sort()
       .join(',')})`
   }
@@ -397,6 +400,12 @@ function serializeSurviving(value: unknown, seen: Set<object>, top: boolean): st
   seen.add(obj)
   const parts: string[] = []
   for (const key of Object.keys(obj).sort()) {
+    if (top && key === 'player') {
+      // His position and velocity are reset by respawnPlayer, but his height is the tier he was in
+      // when the state was taken: a claim made while grown is not the small respawn.
+      parts.push(`player.h=${serializeSurviving((obj.player as { h: unknown }).h, seen, false)}`)
+      continue
+    }
     if (top && SURVIVING_EXCLUDED.has(key)) continue
     parts.push(`${key}=${serializeSurviving(obj[key], seen, false)}`)
   }

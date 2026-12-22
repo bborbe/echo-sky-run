@@ -16,6 +16,7 @@ import { pistonBox, pistonDescending, WINDMILL_RADIUS } from '../game/props.ts'
 import { EPS, FRICTION, PLAYER_W, TILE } from '../physics/constants.ts'
 import { isSolid, tileAt } from '../physics/tilemap.ts'
 import { Camera, logicalViewWidth } from '../render/camera.ts'
+import { viewSettles } from '../render/view-rest.ts'
 import { profileMap, requireEchoAnswer, type LevelToolkitProfile } from './level.ts'
 
 /** One jump: where it started, the view it started from, and where it came down. */
@@ -593,7 +594,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
     // The view the player is looking at as he decides, which is the view a jump is made from. `p.vx`
     // is passed so the camera applies its look-ahead exactly as the game's renderer does — the
     // blind-jump check has to measure the view the player actually has, not a narrower one.
-    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, p.grounded)
+    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo))
 
     const nextEchoAtX = placementIndex < echoPlacements.length ? echoPlacements[placementIndex] : null
     const decision = autopilotDecision(sim, nextEchoAtX, echoUsed, behaviour, holding)

@@ -155,6 +155,7 @@ const LOCK_FILES = [
   'src/levels/level1-2.replay.test.ts',
   'src/levels/level1-3.replay.test.ts',
   'src/levels/level1-4.replay.test.ts',
+  'src/levels/level2-1.replay.test.ts',
 ]
 const absent = LOCK_FILES.filter((file) => !existsSync(resolve(file)))
 let lock: PlayCardEvidence
