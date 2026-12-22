@@ -6,7 +6,8 @@
 // It owns no canvas of its own: every method draws into the context and camera it is handed, so the
 // live renderer and the preview cache share one painter and one set of baked art.
 
-import { ECHO_BLINK_F, ECHO_LIFE_F, type Echo } from '../echo/echo.ts'
+import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
+import type { GlowWell } from '../game/glow-well.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, GuardedWay, MeadowKit, PrismKit, Stamp, WaterWheel } from '../levels/art-kit.ts'
 import { chaserTarget, overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
@@ -96,7 +97,7 @@ import {
   waterWheelInk,
   waterfallGrid,
 } from './art/meadow.ts'
-import { HARBOUR_PAINT, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, type InkName, type Palette } from './art/palette.ts'
+import { HARBOUR_PAINT, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, PRISM_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -116,6 +117,9 @@ import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
+import { drawRope } from './rope.ts'
+import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight } from './well-draw.ts'
+import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
 
 /**
  * Everything the world painter reads from a frame. `RenderState` adds the shell's own fields (the
@@ -168,11 +172,12 @@ export interface WorldState {
   readonly prevY: number
   readonly echoes: readonly Echo[]
   /**
-   * World 3: the Echo a warp would return Pip to, or null when no warp is available. The tether is
-   * drawn to exactly this point, on the same predicate the rule uses. Absent on every caller that
-   * predates the warp, which is every level without it.
+   * World 3's warp as it looks: the rope to the ghost a warp would return Pip to, on the same predicate
+   * the rule uses, the trip back, and the hint. Absent on every caller that predates the warp.
    */
-  readonly tether?: { readonly x: number; readonly y: number } | null
+  readonly warp?: WarpFx
+  /** The level's glow wells. Absent or empty on every level without one. */
+  readonly wells?: readonly GlowWell[]
   readonly enemies: readonly Enemy[]
   readonly mushrooms: readonly Mushroom[]
   /** ? blocks already emptied, keyed "col,row". */
@@ -1275,6 +1280,7 @@ export class WorldPainter {
     const kitFrames = juice.reducedMotion ? 0 : state.frames
     // The prism's lamps shine on the cavern behind them, and then, more faintly, on the rock itself.
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.5)
+    if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     this.drawLevel(ctx, state.map)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
     if (this.kit !== undefined) this.drawMovers(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
@@ -1292,6 +1298,12 @@ export class WorldPainter {
     this.drawProps(ctx, viewW, camX, state)
     this.bossSprite = null
     if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
+    if (state.wells !== undefined) {
+      for (const well of state.wells) {
+        drawTreasure(ctx, well, this.palette, kitFrames)
+        drawWellGate(ctx, well, this.palette, kitFrames)
+      }
+    }
     this.drawBlocks(ctx, state)
     this.drawBossSprites(ctx, state)
     this.drawFixture(ctx, state)
@@ -1299,11 +1311,18 @@ export class WorldPainter {
     for (const enemy of state.enemies) this.drawEnemy(ctx, enemy, state)
     this.drawNimbus(ctx, state)
     if (!juice.dying()) for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
-    if (!juice.dying() && state.tether != null) this.drawTether(ctx, px, py, state.tether)
+    if (!juice.dying() && state.warp !== undefined) this.drawWarp(ctx, px, py, state, state.warp)
     this.drawEffects(ctx, camY, juice)
     if (!juice.dying()) this.drawRunGhosts(ctx, state)
-    if (!juice.dying()) this.drawPlayer(ctx, px, py, state)
+    if (!juice.dying() && state.warp?.travelling() !== true) this.drawPlayer(ctx, px, py, state)
+    if (state.wells !== undefined) {
+      for (const well of state.wells) {
+        drawWellLight(ctx, well, this.palette, kitFrames, true)
+        drawCoinFlight(ctx, well, this.palette)
+      }
+    }
     this.drawParticles(ctx, juice)
+    this.drawWarpHint(ctx, px, py, state, viewW, camX, camY)
     // Last, so the cue reads over Pip, the effects and the particles rather than behind them.
     this.drawRefusalCue(ctx, px, py, state, viewW, camX, camY)
     ctx.restore()
@@ -2362,28 +2381,137 @@ export class WorldPainter {
     ctx.globalAlpha = 1
   }
 
+  /** What of a glow well stands behind the rock: the gold in its hole, and the flood. */
+  private drawWellsBehind(ctx: CanvasRenderingContext2D, wells: readonly GlowWell[], frames: number): void {
+    for (const well of wells) {
+      const { gate, coin, spec } = well
+      // Down there it is darker than the cavern behind, and darker the deeper it goes.
+      const top = gate.y + gate.h + 3 * TILE
+      const floor = spec.light === undefined ? coin.y + TILE : spec.light.floorRow * TILE
+      ctx.fillStyle = PRISM_TERRAIN.crack
+      for (let y = top; y < floor; y += 4) {
+        ctx.globalAlpha = Math.min(0.88, (y - top) / 90)
+        ctx.fillRect(gate.x - 13 * TILE, y, 13 * TILE, 4)
+      }
+      ctx.globalAlpha = 1
+      // The hole is the four tiles before the gate, under the path's floor.
+      drawWellGold(ctx, well, gate.x - 4 * TILE, 4 * TILE, gate.y + gate.h, floor, frames)
+      drawWellLight(ctx, well, this.palette, frames, false)
+    }
+  }
+
+  /** The ghost a warp has just used up, drawn on until Pip is seen to reach it. Refilled, never replaced. */
+  private readonly spentEcho = { x: 0, y: 0, w: ECHO_W, h: ECHO_H, life: 0 }
+  private readonly ropeLook = { tension: 0, life: 0, clock: 0 }
+
+  /** World 3's rope, and Pip's trip back along it with the platform that waits for him. */
+  private drawWarp(ctx: CanvasRenderingContext2D, px: number, py: number, state: WorldState, warp: WarpFx): void {
+    const { rope, trip } = warp
+    const still = state.juice.reducedMotion
+    const half = state.player.h / 2
+    const look = this.ropeLook
+    look.clock = still ? 0 : state.frames
+    if (rope.on) {
+      look.tension = warp.tension
+      look.life = rope.life
+      drawRope(ctx, this.palette, px + PLAYER_W / 2, py + half, rope.x, rope.y, look)
+    }
+    if (trip.age < 0) return
+    const spent = this.spentEcho
+    spent.x = trip.toX - ECHO_W / 2
+    spent.y = trip.toY
+    spent.life = trip.life
+    if (!warp.travelling()) {
+      this.drawShatter(ctx, trip.toX, trip.toY, trip.age - TRIP_F)
+      return
+    }
+    this.drawEcho(ctx, spent, state)
+    const age = trip.age + state.alpha
+    const share = tripShare(age)
+    // The rope left to run, stretched white.
+    look.tension = 1
+    look.life = trip.life
+    const x = trip.fromX + (px - trip.fromX) * share
+    const y = trip.fromY + (py - trip.fromY) * share
+    drawRope(ctx, this.palette, x + PLAYER_W / 2, y + half, trip.toX, trip.toY, look)
+    // Six after-images behind him, closer and brighter towards the front.
+    for (let i = 6; i >= 0; i--) {
+      const s = tripShare(age - i * 0.75)
+      const img = this.ghost(trip.pose, 0, trip.facing, trip.superForm, i === 0)
+      const gx = trip.fromX + (px - trip.fromX) * s
+      const gy = trip.fromY + (py - trip.fromY) * s
+      ctx.globalAlpha = i === 0 ? 1 : 0.62 - i * 0.08
+      ctx.drawImage(img, Math.round(gx + PLAYER_W / 2 - img.width / 2), Math.round(gy + state.player.h - img.height + 1))
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** The platform breaking up under Pip's feet: a flash, then two halves and splinters falling away. */
+  private drawShatter(ctx: CanvasRenderingContext2D, x: number, y: number, age: number): void {
+    if (age >= SHATTER_F) return
+    const t = age / SHATTER_F
+    ctx.globalAlpha = 1 - t
+    // A ring of light bursts from the spot.
+    ctx.fillStyle = age < 4 ? this.palette.white : this.palette.echo
+    const r = 8 + 26 * Math.sqrt(t)
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12
+      ctx.fillRect(Math.round(x + Math.cos(a) * r) - 1, Math.round(y - 6 + Math.sin(a) * r * 0.8) - 1, 3, 3)
+    }
+    for (let i = 0; i < 8; i++) {
+      const out = (i - 3.5) * (4 + 5 * t)
+      ctx.fillRect(Math.round(x + out) - 2, Math.round(y + t * t * (18 + (i % 3) * 8)), 4, 3 - Math.floor(t * 2))
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** The warp hint's box and text as last drawn, in world coordinates. Null when none is up. */
+  warpHint(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.hintBox
+  }
+  private readonly hintShown = { text: '', x: 0, y: 0, w: 0, h: 0 }
+  private hintBox: { text: string; x: number; y: number; w: number; h: number } | null = null
+  private hintKey = ''
+
+  /** "HOLD C: BACK TO YOUR GHOST", over Pip's head from the first rope to the first trip back. */
+  private drawWarpHint(
+    ctx: CanvasRenderingContext2D, px: number, py: number, state: WorldState, viewW: number, camX: number, camY: number,
+  ): void {
+    const up = state.warp?.hintF ?? 0
+    if (up <= 0 || state.juice.dying() || state.juice.refusedCue > 0) {
+      this.hintBox = null
+      return
+    }
+    const box = this.hintShown
+    const key = state.echoKey ?? DEFAULT_ECHO_KEY
+    if (key !== this.hintKey) {
+      this.hintKey = key
+      box.text = warpHintText(key)
+      box.w = textWidth(box.text) + 10
+      box.h = GLYPH_H + 8
+    }
+    box.x = Math.max(Math.round(camX + 2), Math.min(Math.round(px + PLAYER_W / 2 - box.w / 2), Math.round(camX + viewW - box.w - 2)))
+    box.y = Math.max(Math.round(camY + 2), Math.round(py - box.h - 14))
+    ctx.globalAlpha = Math.min(1, up / 6)
+    ctx.fillStyle = this.palette.echo
+    ctx.fillRect(box.x, box.y, box.w, box.h)
+    ctx.fillStyle = this.palette.panel
+    ctx.fillRect(box.x + 1, box.y + 1, box.w - 2, box.h - 2)
+    // The bar fills with the hold, so the box answers the key as the rope does.
+    const tension = state.warp?.tension ?? 0
+    ctx.fillStyle = this.palette.echoDeep
+    ctx.fillRect(box.x + 1, box.y + 1, Math.round((box.w - 2) * tension), box.h - 2)
+    this.text(ctx, box.text, box.x + 5, box.y + 4, 'echoRim')
+    ctx.globalAlpha = 1
+    this.hintBox = box
+  }
+
   /**
    * An Echo: Pip's ghost in the pose he placed it in, the platform he can stand on, and the timer
    * ring above showing the life left. It flashes white as it appears and blinks in its last second.
    */
-  /**
-   * World 3's tether: a hairline from Pip's chest to the Echo a warp would return him to. Dashed, so
-   * it reads as a promise rather than a rope, and drawn only on the rule's own availability predicate
-   * — the line never offers a warp the rule would refuse.
-   */
-  private drawTether(ctx: CanvasRenderingContext2D, px: number, py: number, at: { x: number; y: number }): void {
-    ctx.save()
-    ctx.strokeStyle = this.palette.brassLight
-    ctx.lineWidth = 1
-    ctx.setLineDash([3, 3])
-    ctx.beginPath()
-    ctx.moveTo(Math.round(px), Math.round(py - 8))
-    ctx.lineTo(Math.round(at.x), Math.round(at.y))
-    ctx.stroke()
-    ctx.restore()
-  }
-
-  private drawEcho(ctx: CanvasRenderingContext2D, echo: Echo, state: WorldState): void {    // Blink at 8 f intervals during the last ECHO_BLINK_F frames (spec § 9).
+  private drawEcho(ctx: CanvasRenderingContext2D, echo: Echo, state: WorldState): void {
+    // Blink at 8 f intervals during the last ECHO_BLINK_F frames (spec § 9).
     const blinking = echo.life <= ECHO_BLINK_F
     const hidden = blinking && Math.floor(echo.life / 4) % 2 === 0
     // Blend between the last two fixed steps, exactly as the player's own draw does. Drawn from the
