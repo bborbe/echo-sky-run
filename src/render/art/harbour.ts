@@ -118,7 +118,9 @@ function drawDockCell(pen: Pen, map: TileMap, col: number, row: number, cargo: r
     if (r < 0) return false
     // Past the map's sides the dock runs on, instead of ending in a cliff.
     const inside = Math.max(0, Math.min(map.cols - 1, c))
-    return isSolid(tileAt(map, inside, r)) && crateAt(cargo, inside, r) === undefined
+    const ch = tileAt(map, inside, r)
+    // A `?` block is solid but no dock: it stands on the boards, and hangs clear of what is under it.
+    return isSolid(ch) && ch !== QUESTION && crateAt(cargo, inside, r) === undefined
   }
   const surface = (c: number): number => {
     let top = row
@@ -179,8 +181,12 @@ const FINISHES: Readonly<Record<CargoCrate['finish'], Finish>> = {
   navy: { face: 'girder', lit: 'girderLit', dark: 'girderDark' },
 }
 
-/** One great crate: a framed box of boards with a cross brace, brass at its corners. */
-function drawCrate(pen: Pen, r: CargoCrate): void {
+/**
+ * One great crate: a framed box of boards with a cross brace, brass at its corners. A corner is cut only
+ * where the crate really ends in open air (`solid` answers by tile): against a dock or another crate a cut
+ * corner would be a hole with sky in it.
+ */
+function drawCrate(pen: Pen, r: CargoCrate, solid: (col: number, row: number) => boolean): void {
   const { face, lit, dark } = FINISHES[r.finish]
   const x0 = r.fromCol * TILE
   const y0 = r.fromRow * TILE
@@ -191,7 +197,13 @@ function drawCrate(pen: Pen, r: CargoCrate): void {
       const side = Math.min(u, w - 1 - u)
       const end = Math.min(v, h - 1 - v)
       const rim = Math.min(side, end)
-      if (side + end === 0) continue
+      if (side + end === 0) {
+        const right = u > 0
+        const low = v > 0
+        const beside = solid(right ? r.toCol + 1 : r.fromCol - 1, low ? r.toRow : r.fromRow)
+        const beyond = solid(right ? r.toCol : r.fromCol, low ? r.toRow + 1 : r.fromRow - 1)
+        if (!beside && !beyond) continue
+      }
       let ink: HarbourInk
       if (rim === 0) ink = 'outline'
       else if (side <= 5 && end <= 5 && side + end <= 8) ink = side + end === 8 ? 'outline' : side === 3 && end === 3 ? 'seam' : v < h / 2 && end <= 2 ? 'rivetLit' : 'rivet'
@@ -425,7 +437,7 @@ export function harbourGrid(map: TileMap, kit: HarbourKit): KitGrid {
       else if (isSolid(ch) && crateAt(cargo, col, row) === undefined) drawDockCell(pen, map, col, row, cargo)
     }
   }
-  for (const r of cargo) drawCrate(pen, r)
+  for (const r of cargo) drawCrate(pen, r, (col, row) => isSolid(tileAt(map, col, row)))
   return pen.grid
 }
 
@@ -481,7 +493,7 @@ export function cargoGrid(spec: CargoSpec): KitGrid {
     for (let i = 0; i < crates; i++) {
       const fromRow = Math.round((spec.rows * i) / crates)
       const toRow = Math.round((spec.rows * (i + 1)) / crates) - 1
-      drawCrate(box, { fromCol: 0, toCol: spec.cols - 1, fromRow, toRow, finish: spec.finish ?? 'timber' })
+      drawCrate(box, { fromCol: 0, toCol: spec.cols - 1, fromRow, toRow, finish: spec.finish ?? 'timber' }, (col, row) => col >= 0 && col < spec.cols && row >= 0 && row < spec.rows)
     }
   }
   pen.grid.data.set(box.grid.data, SLING_H * w)
