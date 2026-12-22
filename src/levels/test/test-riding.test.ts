@@ -52,8 +52,8 @@ interface Outcome {
   /** Frames from the launch's jump to the last landing. */
   readonly frames: number
   readonly echoVx: number
-  /** Pip's place and the ship's on every frame. */
-  readonly trace: readonly string[]
+  /** Three numbers for every frame: Pip's x and y, and the ship's x. */
+  readonly trace: readonly number[]
   readonly sim: SimState
 }
 
@@ -68,7 +68,7 @@ function start(col: number): SimState {
 function play(ride: Ride, sim: SimState = start(ride.fromCol)): Outcome {
   const p = sim.player
   const deaths = sim.deaths
-  const trace: string[] = []
+  const trace: number[] = []
   const wait = (ride.wait ?? 0) + (ride.takeOffCol === undefined ? 10 : 0)
   let markAt = -1
   let launch = -1
@@ -103,7 +103,7 @@ function play(ride: Ride, sim: SimState = start(ride.fromCol)): Outcome {
       input = { ...IDLE, right: true, sprint: ride.sprint }
     }
     stepSim(sim, input)
-    trace.push(`${sim.player.x},${sim.player.y},${sim.cargo.cargo[SHIP].x}`)
+    trace.push(sim.player.x, sim.player.y, sim.cargo.cargo[SHIP].x)
     if (t === ride.echoAt) echoVx = sim.field.echoes[0]?.vx ?? 0
     if (sim.deaths > deaths) return end(null, f)
     if (launch < 0 || f <= launch + 3 || !sim.player.grounded) continue
@@ -216,11 +216,11 @@ describe('the needed crossings', () => {
     expect(count, name).toBeGreaterThanOrEqual(atLeast)
   })
 
-  it.each([
+  describe.each([
     ['jumping off', false],
     ['walking off', true],
-  ] as const)('a slow Echo from a stand leaves 20 frames for %s, pressed anywhere in frames 12-24', (_name, walkOff) => {
-    for (let echoAt = 12; echoAt <= 24; echoAt++) {
+  ] as const)('a slow Echo from a stand leaves 20 frames for %s', (_name, walkOff) => {
+    it.each(Array.from({ length: 13 }, (_, i) => 12 + i))('pressed at %i', (echoAt) => {
       let longest = 0
       let run = 0
       for (let hopAt = echoAt + 2; hopAt < LIMIT_F; hopAt++) {
@@ -228,8 +228,8 @@ describe('the needed crossings', () => {
         run = outcome.landed === 'dock' && outcome.frames <= LIMIT_F ? run + 1 : 0
         longest = Math.max(longest, run)
       }
-      expect(longest, `Echo at ${echoAt}`).toBeGreaterThanOrEqual(20)
-    }
+      expect(longest).toBeGreaterThanOrEqual(20)
+    })
   })
 
   it('the container refills the Echo: he lands on it from one and launches the next', () => {
@@ -268,7 +268,7 @@ describe('the needed crossings', () => {
       // The same ride, stopped once he stands: no key is held after the Echo is placed.
       const outcome = play(at, sim)
       expect(outcome.echoVx).toBeGreaterThan(1)
-      const xs = outcome.trace.map((entry) => Number(entry.split(',')[0]))
+      const xs = outcome.trace.filter((_, i) => i % 3 === 0)
       const speeds = xs.slice(1).map((x, i) => x - xs[i])
       const riding = speeds.filter((speed) => speed === outcome.echoVx).length
       expect(riding).toBeGreaterThan(100)
@@ -328,7 +328,7 @@ describe('the ship', () => {
     expect(again.landed).toBe('ship')
     expect(again.trace).toEqual(play(CHASE).trace)
     // From the respawn to the deck: the whole price of a miss.
-    expect(again.trace.length).toBeLessThan(300)
+    expect(again.trace.length / 3).toBeLessThan(300)
   })
 
   it('sails on the frame Pip’s front passes the mark, not his back', () => {

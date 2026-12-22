@@ -131,16 +131,16 @@ const LIMIT_F = 180
 
 /**
  * The Echo presses, in frames after the jump, for which some way off the Echo reaches the dock within
- * `limit` frames. Every press up to `lastPress` is tried with every `every`-th moment to leave.
+ * `limit` frames. Every press from `firstPress` to `lastPress` is tried with every `every`-th moment to leave.
  */
 function pressesThatCross(
   ride: Omit<Launch, 'echoAt' | 'leaveAt'>,
-  { limit = LIMIT_F, lastPress = 45, every = 4, echoes = (_vx: number): boolean => true } = {},
+  { limit = LIMIT_F, firstPress = 1, lastPress = 45, every = 4, echoes = (_vx: number): boolean => true } = {},
 ): number[] {
   const presses: number[] = []
   const ready = room(ride.from)
   approach(ready, ride)
-  for (let echoAt = 1; echoAt <= lastPress; echoAt++) {
+  for (let echoAt = firstPress; echoAt <= lastPress; echoAt++) {
     // One ride with nobody leaving the Echo, and off it a branch for every moment he might.
     const riding = cloneSim(ready)
     const waiting: Launch = { ...ride, echoAt, leaveAt: Infinity }
@@ -164,6 +164,26 @@ function pressesThatCross(
   }
   return presses
 }
+
+/** Frames after the jump by which he has fallen to the yard, whatever he does: the last press swept. */
+const LAST_PRESS = 60
+
+/**
+ * The presses 1 to `LAST_PRESS` in bands of `size`, each with right held and let go. A sweep over all of
+ * them is millions of steps, too long for one test on a slow machine, so every band is a test of its own.
+ */
+function sweepBands(size: number): { held: boolean; firstPress: number; lastPress: number }[] {
+  const bands: { held: boolean; firstPress: number; lastPress: number }[] = []
+  for (const held of [true, false]) {
+    for (let firstPress = 1; firstPress <= LAST_PRESS; firstPress += size) {
+      bands.push({ held, firstPress, lastPress: Math.min(LAST_PRESS, firstPress + size - 1) })
+    }
+  }
+  return bands
+}
+
+/** The whole life of the Echo to leave it in, and only Echoes that move faster than a walk. */
+const FAST_SWEEP = { limit: 420, echoes: (vx: number): boolean => vx > WALK_MAX }
 
 describe('the rising container', () => {
   it('a slow Echo launched as it lands carries Pip under it once it lifts, within 180 frames', () => {
@@ -201,27 +221,28 @@ describe('the rising container', () => {
     expect(presses.length, `slow ${name}`).toBeGreaterThanOrEqual(atLeast)
   })
 
-  it.each([
+  // Whenever the Echo is pressed and however he leaves it. Once the container has stopped him he may still
+  // drop a standing Echo on the way down and climb out on that: a second Echo, which is left in.
+  describe.each([
     ['at a run', 'short run-up'],
     ['at a sprint', 'run-up'],
-  ] as const)('one fast Echo from a run-up never crosses on the cue: %s, whenever it is pressed and however he leaves it', (_name, from) => {
-    // Every press until he has fallen to the yard, and the whole life of the Echo to leave it in. Only
-    // Echoes that move faster than a walk count: once the container has stopped him he may still drop a
-    // standing one on the way down and climb out on that: a second Echo, which is skilled play and left in.
-    const sweep = { limit: 420, lastPress: 60, every: 3, echoes: (vx: number): boolean => vx > WALK_MAX }
-    for (const held of [true, false]) {
+  ] as const)('one fast Echo from a run-up never crosses on the cue: %s', (_name, from) => {
+    it.each(sweepBands(10))('right held $held, pressed at $firstPress to $lastPress', ({ held, firstPress, lastPress }) => {
+      const sweep = { ...FAST_SWEEP, firstPress, lastPress, every: 3 }
       expect(pressesThatCross({ from, fast: true, after: CUE.after, held }, sweep)).toEqual([])
-    }
+    })
   })
 
-  it('from a stand with the run key held, exactly the known presses cross', () => {
-    // Left in on purpose, and from 36 on easy rather than skilled. Up to 15 he is barely faster than a walk; from 36 on he drops off
-    // the dock first and arrives late and low. Any other press that crosses is a new hole in the room.
-    const known = [14, 15, ...Array.from({ length: 25 }, (_, i) => 36 + i)]
-    const sweep = { limit: 420, lastPress: 60, every: 1, echoes: (vx: number): boolean => vx > WALK_MAX }
-    for (const held of [true, false]) {
+  // Left in on purpose, and from 36 on easy rather than skilled. Up to 15 he is barely faster than a walk;
+  // from 36 on he drops off the dock first and arrives late and low. Any other press that crosses is a new
+  // hole in the room.
+  describe('from a stand with the run key held, exactly the known presses cross', () => {
+    const crosses = (press: number): boolean => press === 14 || press === 15 || press >= 36
+    it.each(sweepBands(5))('right held $held, pressed at $firstPress to $lastPress', ({ held, firstPress, lastPress }) => {
+      const sweep = { ...FAST_SWEEP, firstPress, lastPress, every: 1 }
+      const known = Array.from({ length: lastPress - firstPress + 1 }, (_, i) => firstPress + i).filter(crosses)
       expect(pressesThatCross({ from: 'stand', fast: true, after: CUE.after, held }, sweep)).toEqual(known)
-    }
+    })
   })
 
   it('too early fails, and he climbs back and makes it on the next lift', () => {
