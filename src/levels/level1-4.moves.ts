@@ -1,11 +1,11 @@
 /**
- * Pip's moves through test room 1-4 A, for its tests: small plans that watch the live sim and yield one
+ * Pip's moves through level 1-4, for its tests: small plans that watch the live sim and yield one
  * input a frame. They wait for a piston the way a player does, by looking at it.
  */
-import type { SimInput, SimState } from '../../game/sim.ts'
-import { pistonCycleT, pistonExtension, type Prop } from '../../game/props.ts'
-import { PLAYER_W, TILE } from '../../physics/constants.ts'
-import { BALCONY, BELL, BLOCK, GATE, GEAR_ROW, GROUND_ROW, LIFTS, LOFT, MILL, PRESS, PRESS_ROW, STEP, SWITCH, TERRACE } from './test-1-4-a.level.ts'
+import type { SimInput, SimState } from '../game/sim.ts'
+import { pistonCycleT, pistonExtension, type Prop } from '../game/props.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
+import { BALCONY, BELL, BLOCK, GATE, GEAR_ROW, GROUND_ROW, LIFTS, LOFT, MILL, PRESS, PRESS_ROW, STEP, SWITCH, TERRACE } from './level1-4.level.ts'
 
 export type Plan = Generator<SimInput, void, void>
 type Input = { -readonly [K in keyof SimInput]: SimInput[K] }

@@ -25,7 +25,6 @@
  * `test-mirror-slime` is world 3's Mirror-Slime beside the warp: a slime to watch leap to the spot
  * Pip warped away from, then a plate held by a slime after Pip warps off it. It declares `warp`.
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
- * `test-1-4-a` is layout A of the new 1-4, a whole level in test: up through the red mill.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
  */
 import type { ArtKit } from './art-kit.ts'

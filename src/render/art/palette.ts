@@ -126,8 +126,8 @@ export interface LevelTheme {
 }
 
 /**
- * Per-level themes. A level drawn with an art kit (1-1, 1-2, 1-3) is absent: it takes the kit's colours. The
- * old 1-3 keeps its own under its debug room's id. Each themed level keeps the Echo's cyan and the UI colours.
+ * Per-level themes. A level drawn with an art kit (1-1 to 1-4) is absent: it takes the kit's colours. The
+ * old 1-3 and the old 1-4 keep their own under their debug rooms' ids. Each themed level keeps the Echo's cyan and the UI colours.
  */
 export const THEMES: Readonly<Record<string, LevelTheme>> = {
   'test-old-1-3': {
@@ -171,7 +171,7 @@ export const THEMES: Readonly<Record<string, LevelTheme>> = {
       haze: '#F0F4F0',
     },
   },
-  '1-4': {
+  'test-old-1-4': {
     ink: {
       // charcoal ground over copper earth, furnace-amber machinery
       grassLip: '#3A3A3E',

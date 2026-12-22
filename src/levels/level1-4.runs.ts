@@ -1,4 +1,4 @@
-// Recorded runs of test room 1-4 A as per-frame input (`replay-format.ts`). Record them again when the room changes.
+// Recorded runs of level 1-4 as per-frame input (`replay-format.ts`). Record them again when the level changes.
 
 /** From the start to the bell: mushroom, over the turtle, three lifts, two presses. No sprint. */
 export const RUN =
