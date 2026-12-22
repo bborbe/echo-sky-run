@@ -110,7 +110,7 @@ describe('without a sprint, the pit needs the Echo', () => {
   /** The gallery, its lips, the step and the checkpoint shelf: every foothold before the pit. */
   const gallery = (col: number): number => (col === 26 || col === 32 ? 15 : col <= 31 ? 16 : col === 33 ? 18 : 20)
 
-  function crossings(sprint: boolean): { attempts: number; crossed: string[] } {
+  function crossings(sprint: boolean, heights: readonly number[]): { attempts: number; crossed: string[] } {
     const crossed: string[] = []
     let attempts = 0
     const fly1 = (launch: Omit<Launch, 'steer' | 'sprint'>): void => {
@@ -118,7 +118,7 @@ describe('without a sprint, the pit needs the Echo', () => {
       const run = fly({ ...launch, steer: 1, sprint })
       if (!run.died && run.x + PLAYER_W > FAR_BANK_X) crossed.push(JSON.stringify(launch))
     }
-    for (const h of [SMALL_H, SUPER_H]) {
+    for (const h of heights) {
       for (const vx of sprint ? [SPRINT_MAX] : [0, WALK_MAX, RUN_MAX]) {
         // Every pixel up to the pit's edge; `late` walks a launch over it into the coyote window.
         for (let x = 26 * TILE; x < PIT.fromCol * TILE; x += 1) {
@@ -133,13 +133,16 @@ describe('without a sprint, the pit needs the Echo', () => {
     return { attempts, crossed }
   }
 
-  it('is crossed by no standing, walking or running jump, coyote jump or stomp bounce', () => {
-    const { attempts, crossed } = crossings(false)
-    expect(attempts).toBeGreaterThan(3000)
-    expect(crossed).toEqual([])
-  })
+  // One test per size: together they are the whole sweep, and each stays well inside the time limit.
+  for (const [size, h] of [['small', SMALL_H], ['super', SUPER_H]] as const) {
+    it(`${size}: is crossed by no standing, walking or running jump, coyote jump or stomp bounce`, () => {
+      const { attempts, crossed } = crossings(false, [h])
+      expect(attempts).toBeGreaterThan(1500)
+      expect(crossed).toEqual([])
+    })
+  }
 
   it('is crossed by a full sprint jump: the accepted expert route, and proof the sweep can find a way', () => {
-    expect(crossings(true).crossed.length).toBeGreaterThan(0)
+    expect(crossings(true, [SMALL_H, SUPER_H]).crossed.length).toBeGreaterThan(0)
   })
 })
