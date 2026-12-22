@@ -185,25 +185,49 @@ function clearC(r: Runner): void {
   r.tick(RIGHT)
 }
 
-/** Jump from a gap's lip, place the Echo on the way down, and land (on the Echo or the far side). */
-function gapJump(r: Runner, placeDelay: number): void {
-  r.tick({ ...RUN_RIGHT, jump: true, jumpPressed: true })
-  for (let i = 1; i <= placeDelay; i++) r.tick({ ...RUN_RIGHT, jump: true, ...(i === placeDelay ? { echoPressed: true } : {}) })
-  while (!r.sim.player.grounded && !r.sim.goalReached) r.tick({ ...RUN_RIGHT, jump: r.sim.player.vy < 0 })
+/**
+ * Jump from a gap's lip and place the Echo `placeDelay` frames later, then settle. The jump key is
+ * released on the placement frame (a player stopping on the Echo): holding it through a landing
+ * on the Echo re-arms the jump and bounces Pip straight off it.
+ */
+function gapJump(r: Runner, placeDelay: number, input: SimInput = RIGHT, holdJump = false): void {
+  r.tick({ ...input, jump: true, jumpPressed: true })
+  for (let i = 1; i <= placeDelay; i++) {
+    r.tick({ ...input, jump: holdJump || i < placeDelay, ...(i === placeDelay ? { echoPressed: true } : {}) })
+  }
+  while (!r.sim.player.grounded && !r.sim.goalReached) r.tick({ ...input, jump: holdJump && r.sim.player.vy < 0 })
 }
+
+/** The fair stop route: stand on the Echo, pause 25 frames, walk to its right end and jump on. */
+function stopOnEchoAndJump(r: Runner, pause = 25): void {
+  const sim = r.sim
+  expect(sim.player.onPlatform, 'standing on the Echo').toBe(true)
+  r.hold(STILL, pause)
+  expect(sim.player.onPlatform, 'still on the Echo after the pause').toBe(true)
+  const echo = sim.field.echoes[sim.field.echoes.length - 1]
+  r.until(RIGHT, () => sim.player.x >= echo.x + 32 - 3 || !sim.player.onPlatform)
+  r.tick({ ...RIGHT, jump: true, jumpPressed: true })
+  while (!sim.player.grounded && !sim.goalReached) r.tick({ ...RIGHT, jump: sim.player.vy < 0 })
+}
+
+const feetOf = (sim: SimState): number => sim.player.y + sim.player.h
 
 function clearD(r: Runner): void {
   const sim = r.sim
-  r.until(RUN_RIGHT, () => sim.player.x >= 1386)
-  gapJump(r, 35)
-  expect(sim.player.onPlatform, 'standing on the first Echo').toBe(true)
-  gapJump(r, 0)
-  expect(sim.player.x + PLAYER_W, 'landed past the first gap').toBeGreaterThan(1584)
-  r.until(RUN_RIGHT, () => sim.player.x >= 1834)
-  gapJump(r, 35)
-  expect(sim.player.onPlatform, 'standing on the second Echo').toBe(true)
-  gapJump(r, 0)
-  r.until(LEFT, () => sim.goalReached)
+  // Gap one: run off the lip, place the Echo mid-jump, stop on it, pause, jump onto the middle
+  // platform (row 3, 6 tiles higher).
+  r.until(RIGHT, () => sim.player.x >= FAIR_COLS.gapOneFirst * 16 - 12)
+  gapJump(r, 22)
+  stopOnEchoAndJump(r)
+  expect(sim.player.grounded && feetOf(sim) <= 48.5, 'landed on the middle platform').toBe(true)
+  expect(sim.player.x + PLAYER_W).toBeGreaterThan(FAIR_COLS.middleFirst * 16)
+  // Walk off the middle platform: the 96 px drop lands on the floor before the second gap.
+  r.until(RIGHT, () => sim.player.grounded && feetOf(sim) > 140 && sim.player.x >= FAIR_COLS.dropFirst * 16)
+  r.until(RIGHT, () => sim.player.x >= FAIR_COLS.gapTwoFirst * 16 - 12)
+  gapJump(r, 22)
+  stopOnEchoAndJump(r)
+  expect(sim.player.grounded && feetOf(sim) <= 48.5, 'landed on the goal platform').toBe(true)
+  r.until(RIGHT, () => sim.goalReached)
 }
 
 /** Bring a new sim to the start of part `part`, clearing the parts before it. */
@@ -480,12 +504,12 @@ describe('part (c) blocked Echo: every mistimed warp fails clearly and can be re
 
 describe('part (d) Echo limit: the automatic restart fires when the supply is spent and Pip cannot go on', () => {
   it('sweeps the Echo position on the first gap: clears, or falls and restarts with both Echoes', () => {
-    for (const placeDelay of [24, 30, 35, 40, 45]) {
+    for (const placeDelay of [18, 22, 26, 30, 36, 42]) {
       const r = reachPart('d')
       const sim = r.sim
-      r.until(RUN_RIGHT, () => sim.player.x >= 1386)
+      r.until(RIGHT, () => sim.player.x >= FAIR_COLS.gapOneFirst * 16 - 12)
       gapJump(r, placeDelay)
-      if (sim.player.onPlatform) gapJump(r, 0)
+      if (sim.player.onPlatform) stopOnEchoAndJump(r)
       if (sim.deaths > 0 || sim.roomRestarts > 0) {
         expect(sim.echoesLeft).toBe(2)
         expect(sim.respawn.x).toBe(FAIR_COLS.checkpointD * 16)
@@ -493,15 +517,18 @@ describe('part (d) Echo limit: the automatic restart fires when the supply is sp
         expect(sim.goalReached).toBe(true)
         continue
       }
-      // He landed on the middle platform with the Echo still alive and one Echo left: the room does
-      // not restart while a live Echo remains or an Echo can still be placed. Finish the second gap.
-      expect(sim.player.x + PLAYER_W).toBeGreaterThan(1584)
+      // He landed on the middle platform with one Echo left: the room does not restart while a
+      // live Echo remains or an Echo can still be placed. Finish the second gap.
+      expect(sim.player.x + PLAYER_W).toBeGreaterThan(FAIR_COLS.middleFirst * 16)
       expect(sim.roomRestarts).toBe(0)
       expect(sim.echoesLeft).toBe(1)
-      r.until(RUN_RIGHT, () => sim.player.x >= 1834 || sim.deaths > 0 || sim.roomRestarts > 0)
+      r.until(RIGHT, () => (sim.player.grounded && feetOf(sim) > 140 && sim.player.x >= FAIR_COLS.dropFirst * 16) || sim.deaths > 0 || sim.roomRestarts > 0)
       if (sim.deaths === 0 && sim.roomRestarts === 0) {
-        gapJump(r, 35)
-        if (sim.player.onPlatform) gapJump(r, 0)
+        r.until(RIGHT, () => sim.player.x >= FAIR_COLS.gapTwoFirst * 16 - 12 || sim.deaths > 0 || sim.roomRestarts > 0)
+      }
+      if (sim.deaths === 0 && sim.roomRestarts === 0) {
+        gapJump(r, 22)
+        if (sim.player.onPlatform) stopOnEchoAndJump(r)
         r.until(LEFT, () => sim.goalReached || sim.deaths > 0 || sim.roomRestarts > 0)
       }
       if (!sim.goalReached) {
@@ -767,18 +794,19 @@ describe('the automatic restart: every order of using up the Echoes, and every p
     const r = reachPart('d')
     const sim = r.sim
     expect(sim.echoesLeft).toBe(2)
-    // Cross gap one with the first Echo, run to gap two, place the last Echo there and stand on it.
-    r.until(RUN_RIGHT, () => sim.player.x >= 1386)
-    gapJump(r, 35)
-    expect(sim.player.onPlatform).toBe(true)
-    gapJump(r, 0)
-    r.until(RUN_RIGHT, () => sim.player.x >= 1834)
-    gapJump(r, 35)
+    // Cross gap one with the first Echo, drop to the floor, place the last Echo in gap two and stand on it.
+    r.until(RIGHT, () => sim.player.x >= FAIR_COLS.gapOneFirst * 16 - 12)
+    gapJump(r, 22)
+    stopOnEchoAndJump(r)
+    r.until(RIGHT, () => sim.player.grounded && feetOf(sim) > 140 && sim.player.x >= FAIR_COLS.dropFirst * 16)
+    r.until(RIGHT, () => sim.player.x >= FAIR_COLS.gapTwoFirst * 16 - 12)
+    gapJump(r, 22)
     expect(sim.player.onPlatform, 'on the last Echo in gap two').toBe(true)
     expect(sim.echoesLeft).toBe(0)
     // Jump off it toward the goal platform just before it expires: the expiry lands mid-air over
     // the gap, and the goal platform is still within reach, so the room must not restart.
-    r.until(STILL, () => sim.field.echoes.length === 0 || sim.field.echoes[0].life <= 12)
+    const lastEcho = sim.field.echoes[sim.field.echoes.length - 1]
+    r.until(STILL, () => sim.field.echoes.length === 0 || lastEcho.life <= 12)
     r.tick({ ...RUN_RIGHT, jump: true, jumpPressed: true })
     let firedMidAir = false
     for (let i = 0; i < 70 && !sim.goalReached && !sim.player.grounded; i++) {
@@ -786,7 +814,7 @@ describe('the automatic restart: every order of using up the Echoes, and every p
       if (sim.roomRestarts > 0) firedMidAir = true
     }
     // He lands on the goal platform and walks to the flag: no restart at any point.
-    r.until(LEFT, () => sim.goalReached || sim.roomRestarts > 0)
+    r.until(RIGHT, () => sim.goalReached || sim.roomRestarts > 0)
     expect(sim.roomRestarts).toBe(0)
     expect(firedMidAir).toBe(false)
     expect(sim.goalReached).toBe(true)

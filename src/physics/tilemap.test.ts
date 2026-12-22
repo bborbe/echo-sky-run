@@ -7,6 +7,7 @@ import {
   STEAM_TURTLE_H,
 } from '../game/enemies.ts'
 import { TILE } from './constants.ts'
+import * as tilemap from './tilemap.ts'
 import {
   findChaserBotSpawns,
   findDoorSpawns,
@@ -141,5 +142,17 @@ describe('findEnemySpawns', () => {  // One of each of the five kinds on one row
 
   it('returns nothing for a row without an enemy', () => {
     expect(findEnemySpawns(parseLevel(['..........']))).toEqual([])
+  })
+})
+
+describe('tile letters', () => {
+  it('gives every tile character its own letter', () => {
+    const byLetter = new Map<string, string[]>()
+    for (const [name, value] of Object.entries(tilemap)) {
+      if (typeof value !== 'string' || value.length !== 1) continue
+      byLetter.set(value, [...(byLetter.get(value) ?? []), name])
+    }
+    const clashes = [...byLetter.entries()].filter(([, names]) => names.length > 1)
+    expect(clashes, 'two tile constants share a character').toEqual([])
   })
 })

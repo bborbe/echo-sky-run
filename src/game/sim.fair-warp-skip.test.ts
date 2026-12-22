@@ -8,9 +8,9 @@ import { timedDoorOpen } from './timed-door.ts'
 
 // The fair-warp room's skip-proof sweeps and the restart-vs-twin sweep:
 //
-//   - the door, the wall and both gaps cannot be passed without the intended Echo or warp, even
-//     with run, sprint, a full meter, coyote jumps, going back to earlier parts, or an Echo used as
-//     a step;
+//   - the door and the wall cannot be passed with one Echo and no warp (both Echoes used as a
+//     ladder do pass the door), and neither gap can be crossed without an Echo — even with run,
+//     sprint, a full meter, coyote jumps, going back to earlier parts, or an Echo used as a step;
 //   - every state the automatic restart fires on is dead: a twin with the restart disabled cannot
 //     reach the room's exit from it in any direction;
 //   - the shutter's refused warp and the second gap's Echo crossing behave.
@@ -67,7 +67,7 @@ function twin(sim: SimState): SimState {
 const step = (s: SimState, input: Partial<SimInput>): void => stepSim(s, { ...STILL, ...input })
 const feet = (s: SimState): number => s.player.y + s.player.h
 
-describe('part (a) door: cannot be passed without the warp', () => {
+describe('part (a) door: one Echo and no warp never reaches checkpoint B', () => {
   it('from the ledge, over the top or on an Echo step: the doorway and the stack above it never let Pip reach checkpoint B', () => {
     let tried = 0
     let won = 0
@@ -111,7 +111,7 @@ describe('part (a) door: cannot be passed without the warp', () => {
     expect(tried).toBeGreaterThan(400)
   })
 
-  it('from the switch floor, the door open: an Echo used as a step never lifts Pip back onto the ledge', () => {
+  it('from the switch floor, the door open: one Echo used as a step never lifts Pip back onto the ledge (both Echoes as a ladder do — the warp is the intended route, not the only one)', () => {
     let tried = 0
     let won = 0
     const wins: string[] = []
@@ -223,15 +223,15 @@ describe('part (b) wall: cannot be passed without the warp', () => {
 })
 
 describe('part (d) gaps: cannot be crossed without an Echo, and the Echo crossing still works', () => {
-  const crossable = (s: SimState, farCol: number): boolean =>
-    s.player.grounded && s.player.x + PLAYER_W > farCol * 16 && feet(s) <= 144.01 && s.deaths === 0
+  const onFarFloor = (s: SimState, farCol: number): boolean =>
+    s.player.grounded && s.player.x + PLAYER_W > farCol * 16 && feet(s) <= 48.01 && s.deaths === 0
 
-  it('a full-meter sprint jump, with the body overhang and coyote frames, never clears either 13-tile gap', { timeout: 20000 }, () => {
+  it('a full-meter sprint jump, with the body overhang and coyote frames, never reaches the higher far floor of either gap', { timeout: 20000 }, () => {
     let tried = 0
     let won = 0
     for (const gap of [
-      { startCol: FAIR_COLS.gapOneFirst - 1, farCol: FAIR_COLS.gapOneLast + 1 },
-      { startCol: FAIR_COLS.gapTwoFirst - 1, farCol: FAIR_COLS.gapTwoLast + 1 },
+      { startCol: FAIR_COLS.gapOneFirst - 1, farCol: FAIR_COLS.middleFirst },
+      { startCol: FAIR_COLS.gapTwoFirst - 1, farCol: FAIR_COLS.goalSideFirst },
     ]) {
       for (const h of [14, 26]) {
         for (let off = -3; off <= 2; off += 1.5) {
@@ -248,7 +248,7 @@ describe('part (d) gaps: cannot be crossed without an Echo, and the Echo crossin
               for (let f = 0; f < 220; f++) {
                 step(s, { right: true, sprint, jump: f >= tk, jumpPressed: f === tk })
                 if (s.deaths > 0 || s.roomRestarts > 0) break
-                if (crossable(s, gap.farCol)) {
+                if (onFarFloor(s, gap.farCol)) {
                   won++
                   break
                 }
@@ -262,32 +262,39 @@ describe('part (d) gaps: cannot be crossed without an Echo, and the Echo crossin
     expect(tried).toBeGreaterThan(400)
   })
 
-  it('an Echo placed on the way down crosses each 13-tile gap at run speed and at sprint', () => {
+  it('an Echo placed mid-jump crosses each gap: small Pip, no sprint, a 25-frame pause on the Echo, at least 20 placement frames over every ordinary take-off', { timeout: 30000 }, () => {
     for (const gap of [
-      { lipCol: FAIR_COLS.gapOneFirst, farCol: FAIR_COLS.gapOneLast + 1 },
-      { lipCol: FAIR_COLS.gapTwoFirst, farCol: FAIR_COLS.gapTwoLast + 1 },
+      { lipCol: FAIR_COLS.gapOneFirst, farCol: FAIR_COLS.middleFirst },
+      { lipCol: FAIR_COLS.gapTwoFirst, farCol: FAIR_COLS.goalSideFirst },
     ]) {
-      for (const sprint of [false, true]) {
-        let ok = 0
-        let tot = 0
-        for (let pd = 20; pd <= 68; pd += 2) {
-          const s = atRoom(FAIR_COLS.checkpointD, 112)
-          s.player.x = gap.lipCol * 16 - 13
-          s.player.y = 9 * 16 - s.player.h
-          s.player.vx = sprint ? 3 : 2.25
+      for (let tx = gap.lipCol * 16 - 12; tx <= gap.lipCol * 16 + 8; tx += 4) {
+        let window = 0
+        for (let pd = 4; pd <= 45; pd++) {
+          const s = atRoom(FAIR_COLS.checkpointD, 0)
+          s.power = 'small'
+          s.player.h = 14
+          s.player.x = gap.lipCol * 16 - 80
+          s.player.y = 9 * 16 - 14
           s.player.grounded = true
-          step(s, { right: true, sprint, jump: true, jumpPressed: true })
-          for (let i = 1; i <= pd; i++) step(s, { right: true, sprint, jump: true, echoPressed: i === pd })
           let g = 0
-          while (!s.player.grounded && !s.deaths && g++ < 90) step(s, { right: true, sprint, jump: s.player.vy < 0 })
-          tot++
-          if (!s.player.onPlatform) continue
-          step(s, { right: true, sprint, jump: true, jumpPressed: true })
+          while (s.player.x < tx && g++ < 200) step(s, { right: true })
+          step(s, { right: true, jump: true, jumpPressed: true })
+          // The jump key is released on the placement frame: a player stopping on the Echo.
+          for (let i = 1; i <= pd; i++) step(s, { right: true, jump: i < pd, echoPressed: i === pd })
           g = 0
-          while (!s.player.grounded && !s.deaths && g++ < 120) step(s, { right: true, sprint, jump: s.player.vy < 0 })
-          if (crossable(s, gap.farCol)) ok++
+          while (!s.player.grounded && s.deaths === 0 && g++ < 90) step(s, {})
+          if (!s.player.onPlatform || s.deaths > 0) continue
+          for (let i = 0; i < 25; i++) step(s, {})
+          if (!s.player.onPlatform) continue
+          const echo = s.field.echoes[s.field.echoes.length - 1]
+          g = 0
+          while (s.player.x < echo.x + 32 - 3 && s.player.onPlatform && g++ < 60) step(s, { right: true })
+          step(s, { right: true, jump: true, jumpPressed: true })
+          g = 0
+          while (!s.player.grounded && s.deaths === 0 && g++ < 200) step(s, { right: true, jump: s.player.vy < 0 })
+          if (onFarFloor(s, gap.farCol)) window++
         }
-        expect(ok, `gap at ${gap.lipCol} sprint=${sprint}`).toBeGreaterThan(tot * 0.4)
+        expect(window, `gap at col ${gap.lipCol}, take-off x ${tx}`).toBeGreaterThanOrEqual(20)
       }
     }
   })
@@ -473,7 +480,7 @@ describe('the shutter and the second gap: refused warps and Echo crossings', () 
     let crossed = 0
     let died = 0
     let premature = 0
-    for (let pd = 20; pd <= 68; pd += 2) {
+    for (let pd = 12; pd <= 44; pd += 2) {
       for (const sprint of [false, true]) {
         const s = atRoom(FAIR_COLS.checkpointD, 112)
         s.echoesLeft = 1
@@ -482,15 +489,20 @@ describe('the shutter and the second gap: refused warps and Echo crossings', () 
         s.player.vx = sprint ? 3 : 2.25
         s.player.grounded = true
         step(s, { right: true, sprint, jump: true, jumpPressed: true })
-        for (let i = 1; i <= pd; i++) step(s, { right: true, sprint, jump: true, echoPressed: i === pd })
+        for (let i = 1; i <= pd; i++) step(s, { right: true, sprint, jump: i < pd, echoPressed: i === pd })
         let g = 0
-        while (!s.player.grounded && !s.deaths && g++ < 90) step(s, { right: true, sprint, jump: s.player.vy < 0 })
+        while (!s.player.grounded && !s.deaths && g++ < 90) step(s, {})
         if (!s.player.onPlatform) {
           for (let q = 0; q < 200 && s.deaths === 0 && s.roomRestarts === 0; q++) step(s, { right: true })
           if (s.deaths > 0) died++
           else if (s.roomRestarts > 0) premature++
           continue
         }
+        // Pause 25 frames on the Echo, then jump from its right end.
+        for (let q = 0; q < 25 && s.deaths === 0; q++) step(s, {})
+        const echo = s.field.echoes[s.field.echoes.length - 1]
+        g = 0
+        while (s.player.x < echo.x + 32 - 3 && s.player.onPlatform && g++ < 60) step(s, { right: true, sprint })
         step(s, { right: true, sprint, jump: true, jumpPressed: true })
         let restarted = false
         for (let q = 0; q < 140; q++) {
@@ -502,11 +514,11 @@ describe('the shutter and the second gap: refused warps and Echo crossings', () 
           if (s.player.grounded) break
         }
         if (restarted) premature++
-        else if (s.player.grounded && s.player.x + PLAYER_W > FAIR_COLS.gapTwoLast * 16 + 16 && feet(s) <= 144.01) crossed++
+        else if (s.player.grounded && s.player.x + PLAYER_W > FAIR_COLS.goalSideFirst * 16 && feet(s) <= 48.01) crossed++
         else if (s.deaths > 0) died++
       }
     }
-    expect(crossed).toBeGreaterThan(30)
+    expect(crossed).toBeGreaterThanOrEqual(20)
     expect(premature).toBe(0)
   })
 })

@@ -407,8 +407,8 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
 }
 
 /**
- * A moving wall: drawn once per track, from its first `M` cell, on the 16×80 box the collision uses
- * at this frame. The other cells of the track draw nothing, so the run of `M` is only the track.
+ * A moving wall: drawn once per track, from its first `j` cell, on the 16×80 box the collision uses
+ * at this frame. The other cells of the track draw nothing, so the run of `j` is only the track.
  */
 const DRAW_MOVING_WALL: PropPainter = (ctx, cell, _frame, state, palette) => {
   const walls = state.walls

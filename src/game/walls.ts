@@ -3,7 +3,7 @@
 // World 3's Prism Keeper crosses the arena behind a sweeping crystal wall, and 3-4 teaches that same
 // moving wall first. No existing obstacle is a horizontally sweeping wall (a piston is vertical, a
 // timed door stands still), so this is the smallest addition that works: a level writes a run of
-// `M` cells in one row and the wall (16 px wide, 96 px tall — taller than the 85 px apex of a held
+// `j` cells in one row and the wall (16 px wide, 96 px tall — taller than the 85 px apex of a held
 // sprint jump, so it is never jumped over) sweeps from the run's right end to its left end and back.
 //
 // Pure and DOM-free: the wall's position is a function of the frame, so the fixed step stays
@@ -37,7 +37,7 @@ export interface MovingWall {
 }
 
 /**
- * Read the level's moving-wall tracks: each run of `M` cells in a row is one track, and the wall
+ * Read the level's moving-wall tracks: each run of `j` cells in a row is one track, and the wall
  * spans six tiles up from the run's row (feet-anchored like a door: the run's row is the wall's
  * bottom cell). Called once at level load.
  */

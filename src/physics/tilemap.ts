@@ -122,9 +122,9 @@ export const TIMED_DOOR_PHASE_TILES: readonly (readonly [string, number])[] = [
 export const SWITCH_TIMED_DOOR = 'K'
 /**
  * A moving wall's track: a run of these cells in one row is a horizontal track the wall sweeps
- * along (`src/game/walls.ts`). `M` is unused by every other tile.
+ * along (`src/game/walls.ts`). `j` is unused by every other tile.
  */
-export const MOVING_WALL = 'M'
+export const MOVING_WALL = 'j'
 
 export interface TileMap {
   readonly cols: number
