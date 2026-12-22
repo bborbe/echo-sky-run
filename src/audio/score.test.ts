@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
+import { findTestRoom } from '../levels/test-rooms.ts'
 import {
   BARS,
   BOSS_BARS,
@@ -19,9 +20,17 @@ import {
   musicTrackFor,
   renderBossMusic,
   renderEndingMusic,
+  renderLoopPasses,
   renderMusic,
   renderPasses,
+  renderWorld2Music,
   scoreVoices,
+  WORLD2_BARS,
+  WORLD2_EIGHTHS_PER_BAR,
+  WORLD2_HARMONY,
+  WORLD2_LOOP_SECONDS,
+  WORLD2_MELODY,
+  world2ScoreVoices,
 } from './score.ts'
 import { peak, rms } from './synth.ts'
 
@@ -123,5 +132,73 @@ describe('the ending theme', () => {
     // The note pitches, in order, are not the boss's — a reused boss track under a new id fails.
     const notes = (v: readonly { freq: number }[]): string => v.map((x) => Math.round(x.freq)).join(',')
     expect(notes(ending)).not.toBe(notes(boss))
+  })
+})
+
+describe('world 2 music', () => {
+  it('is a 32-bar 6/8 loop, and the melody and harmony fill every bar exactly', () => {
+    expect(WORLD2_BARS).toBeGreaterThanOrEqual(16)
+    expect(WORLD2_EIGHTHS_PER_BAR).toBe(6)
+    expect(WORLD2_MELODY).toHaveLength(WORLD2_BARS)
+    for (const [i, bar] of WORLD2_MELODY.entries()) {
+      expect(bar.reduce((sum, [, len]) => sum + len, 0), `bar ${i + 1}`).toBe(WORLD2_EIGHTHS_PER_BAR)
+    }
+    expect(WORLD2_HARMONY).toHaveLength(WORLD2_BARS)
+    expect(WORLD2_LOOP_SECONDS).toBe(40)
+    expect(Number.isInteger(WORLD2_LOOP_SECONDS * RATE)).toBe(true)
+  })
+
+  it('wraps seamlessly: the folded loop equals the steady-state second pass, sample for sample', () => {
+    const voices = world2ScoreVoices()
+    const loop = Math.round(WORLD2_LOOP_SECONDS * RATE)
+    const folded = foldTail(renderLoopPasses(voices, WORLD2_LOOP_SECONDS, RATE, 1), loop)
+    const twoPasses = renderLoopPasses(voices, WORLD2_LOOP_SECONDS, RATE, 2)
+    let worst = 0
+    for (let i = 0; i < loop; i++) worst = Math.max(worst, Math.abs(folded[i] - twoPasses[loop + i]))
+    expect(worst).toBeLessThanOrEqual(1e-6)
+  })
+
+  it('the seam check catches a hard cut: without the fold the wrap differs from a second pass', () => {
+    const voices = world2ScoreVoices()
+    const loop = Math.round(WORLD2_LOOP_SECONDS * RATE)
+    const cut = renderLoopPasses(voices, WORLD2_LOOP_SECONDS, RATE, 1).slice(0, loop)
+    const twoPasses = renderLoopPasses(voices, WORLD2_LOOP_SECONDS, RATE, 2)
+    let worst = 0
+    for (let i = 0; i < loop; i++) worst = Math.max(worst, Math.abs(cut[i] - twoPasses[loop + i]))
+    expect(worst).toBeGreaterThan(0.01)
+  })
+
+  it('plays in every bar: no bar of the loop falls below RMS 0.05', () => {
+    const music = renderWorld2Music(RATE)
+    const perBar = music.length / WORLD2_BARS
+    for (let bar = 0; bar < WORLD2_BARS; bar++) {
+      expect(rms(music, Math.round(bar * perBar), Math.round((bar + 1) * perBar)), `bar ${bar + 1}`).toBeGreaterThanOrEqual(0.05)
+    }
+  })
+
+  it('is scaled to its headroom peak, one loop long, and is not world 1', () => {
+    const music = renderWorld2Music(RATE)
+    expect(music).toHaveLength(Math.round(WORLD2_LOOP_SECONDS * RATE))
+    expect(peak(music)).toBeCloseTo(MUSIC_PEAK, 5)
+    const world = renderMusic(RATE)
+    expect(music.length).not.toBe(world.length)
+    const notes = (v: readonly { freq: number }[]): string => v.map((x) => Math.round(x.freq)).join(',')
+    expect(notes(world2ScoreVoices())).not.toBe(notes(scoreVoices()))
+  })
+
+  it('is selected only by the harbour room: test-harbour plays world-2, World 1 and 2-1 to 2-4 keep world-1', () => {
+    expect(MUSIC_TRACKS).toContain('world-2')
+    expect(findTestRoom('test-harbour')?.music).toBe('world-2')
+    expect(musicTrackFor('test-harbour', findTestRoom('test-harbour')?.music)).toBe('world-2')
+    expect(musicTrackFor('test-harbour')).toBe('world-2')
+    expect(musicTrackFor('2-1')).toBe('world-1')
+    expect(musicTrackFor('2-2')).toBe('world-1')
+    expect(musicTrackFor('2-3')).toBe('world-1')
+    expect(musicTrackFor('2-4')).toBe('world-1')
+    for (const level of LEVEL_CATALOGUE) {
+      if (level.id === '1-B') continue
+      expect(level.music, level.id).toBeUndefined()
+      expect(musicTrackFor(level.id, level.music), level.id).toBe('world-1')
+    }
   })
 })

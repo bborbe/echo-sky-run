@@ -227,16 +227,20 @@ export function renderMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
   return out
 }
 
-/** The three tracks the game can play: world 1's loop, the Baron's own theme, and the ending. */
-export const MUSIC_TRACKS = ['world-1', 'boss', 'ending'] as const
+/** The four tracks the game can play: world 1's loop, world 2's, the Baron's own theme, the ending. */
+export const MUSIC_TRACKS = ['world-1', 'world-2', 'boss', 'ending'] as const
 export type MusicTrack = (typeof MUSIC_TRACKS)[number]
 
 /**
  * Which track a level plays. The Clockwork Baron's arena is the one boss level, so it gets the boss
- * theme; every other level keeps the world-1 loop. Fed by the level id the game layer carries.
+ * theme; a level that asks for a track in its own meta gets that one (the Brasswater Harbour room
+ * asks for the world-2 loop); every other level keeps the world-1 loop. Fed by the level id the game
+ * layer carries.
  */
-export function musicTrackFor(levelId: string): MusicTrack {
-  return levelId === '1-B' ? 'boss' : 'world-1'
+export function musicTrackFor(levelId: string, requested?: MusicTrack): MusicTrack {
+  if (levelId === '1-B') return 'boss'
+  if (requested !== undefined) return requested
+  return levelId === 'test-harbour' ? 'world-2' : 'world-1'
 }
 
 // --- the boss theme: "The Clocktower's Gears", 8 bars in D minor at 140 bpm, driving and metallic.
@@ -413,4 +417,213 @@ export function renderEndingMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array 
   const out = new Float32Array(loop)
   for (let i = 0; i < loop; i++) out[i] = folded[i] * scale
   return out
+}
+
+// --- world 2's theme: "Brasswater Harbour", a rolling 6/8 sea shanty in G major at dotted-quarter
+// 96 bpm. Accordion lead and chord stabs over a swaying bass, ship bells at the section heads, and a
+// soft brush on the off-beats. 32 bars: a 16-bar A tune and a 16-bar B tune, looping every 40 s.
+export const WORLD2_BPM = 96
+export const WORLD2_BARS = 32
+/** Seconds per eighth note — the score's grid. 6/8, so a bar holds six eighths and two dotted beats. */
+export const WORLD2_EIGHTH = 60 / WORLD2_BPM / 3
+export const WORLD2_EIGHTHS_PER_BAR = 6
+export const WORLD2_LOOP_SECONDS = WORLD2_BARS * WORLD2_EIGHTHS_PER_BAR * WORLD2_EIGHTH
+
+const WORLD2_CHORDS: Readonly<Record<string, Chord>> = {
+  G: { bass: 43, tones: [62, 67, 71] },
+  C: { bass: 48, tones: [64, 67, 72] },
+  D: { bass: 50, tones: [62, 66, 69] },
+  Em: { bass: 40, tones: [64, 67, 71] },
+}
+
+/** One chord per bar: the 16-bar A section, then the 16-bar B section. */
+export const WORLD2_HARMONY: readonly string[] = [
+  // A: G G C G | Em C D D | G G C G | D D G G
+  'G', 'G', 'C', 'G', 'Em', 'C', 'D', 'D', 'G', 'G', 'C', 'G', 'D', 'D', 'G', 'G',
+  // B: Em Em C C | G G D D | G G C D | Em C D G
+  'Em', 'Em', 'C', 'C', 'G', 'G', 'D', 'D', 'G', 'G', 'C', 'D', 'Em', 'C', 'D', 'G',
+]
+
+/** The accordion melody, one row per bar: [MIDI note or null for a rest, length in eighths]. */
+export const WORLD2_MELODY: readonly (readonly (readonly [number | null, number])[])[] = [
+  // A
+  [[74, 3], [71, 1], [67, 2]],
+  [[69, 1], [71, 1], [74, 2], [71, 2]],
+  [[76, 3], [74, 1], [72, 2]],
+  [[71, 4], [67, 2]],
+  [[76, 2], [76, 1], [79, 3]],
+  [[76, 2], [74, 2], [72, 2]],
+  [[74, 1], [76, 1], [78, 3], [74, 1]],
+  [[76, 2], [74, 3], [null, 1]],
+  [[74, 3], [71, 1], [67, 2]],
+  [[69, 1], [71, 1], [74, 2], [71, 2]],
+  [[76, 3], [74, 1], [72, 2]],
+  [[71, 4], [74, 2]],
+  [[78, 2], [76, 1], [74, 3]],
+  [[76, 2], [78, 1], [74, 3]],
+  [[71, 2], [74, 2], [79, 2]],
+  [[79, 3], [74, 3]],
+  // B
+  [[76, 2], [79, 1], [83, 3]],
+  [[81, 2], [79, 1], [76, 3]],
+  [[79, 1], [76, 1], [72, 2], [76, 2]],
+  [[74, 2], [76, 1], [79, 3]],
+  [[83, 2], [81, 1], [79, 3]],
+  [[78, 1], [79, 1], [83, 2], [79, 2]],
+  [[78, 2], [76, 1], [74, 3]],
+  [[76, 2], [78, 1], [74, 3]],
+  [[79, 2], [83, 1], [79, 3]],
+  [[78, 1], [79, 1], [83, 2], [81, 2]],
+  [[79, 2], [76, 1], [72, 3]],
+  [[74, 2], [78, 1], [81, 3]],
+  [[83, 2], [79, 1], [76, 3]],
+  [[72, 1], [74, 1], [76, 2], [79, 2]],
+  [[78, 2], [76, 1], [74, 3]],
+  [[71, 2], [74, 1], [79, 3]],
+]
+
+/** The bars whose downbeat strikes the ship bell — the section heads and the last bar's ring. */
+const WORLD2_BELL_BARS = [0, 8, 16, 24, 31] as const
+
+/** A bell's inharmonic partials: [ratio to the strike, relative gain, ring in seconds]. */
+const BELL_PARTIALS: readonly (readonly [number, number, number])[] = [
+  [0.5, 0.18, 1.8],
+  [1, 0.5, 1.6],
+  [1.19, 0.25, 1.2],
+  [1.56, 0.22, 1.0],
+  [2, 0.3, 0.9],
+  [2.51, 0.16, 0.7],
+  [2.66, 0.12, 0.6],
+  [3.01, 0.1, 0.5],
+  [4.17, 0.08, 0.35],
+]
+
+/** A ship bell: a bright strike with a long, inharmonic ring. */
+function shipBell(voices: Voice[], at: number, freq: number, gain: number): void {
+  for (const [ratio, amp, ring] of BELL_PARTIALS) {
+    voices.push({
+      wave: 'sine',
+      at,
+      dur: ring,
+      freq: freq * ratio,
+      gain: gain * amp,
+      attack: 0.002,
+      decay: ring * 0.9,
+      sustain: 0,
+      release: 0.15,
+    })
+  }
+  voices.push({ wave: 'noise', at, dur: 0.02, freq: 0, gain: gain * 0.5, attack: 0.001, decay: 0.02, sustain: 0, highpass: 3000, seed: 7 })
+}
+
+/** One accordion note: a reedy, slightly detuned saw pair with a slow bellows swell. */
+function accordionNote(voices: Voice[], at: number, dur: number, midi: number, gain: number): void {
+  voices.push({
+    wave: 'saw',
+    at,
+    dur,
+    freq: hz(midi),
+    gain,
+    detune: 9,
+    attack: 0.05,
+    decay: 0.12,
+    sustain: 0.82,
+    release: 0.12,
+    lowpass: 1800,
+    lowpassEnv: 900,
+    tremoloRate: 5.2,
+    tremoloDepth: 0.16,
+    vibratoRate: 4.8,
+    vibratoDepth: 0.06,
+    vibratoDelay: 0.25,
+  })
+}
+
+/** Every voice of the world 2 loop, positioned in seconds from its start. */
+export function world2ScoreVoices(): Voice[] {
+  const voices: Voice[] = []
+
+  let eighth = 0
+  for (const bar of WORLD2_MELODY) {
+    for (const [note, len] of bar) {
+      if (note !== null) accordionNote(voices, eighth * WORLD2_EIGHTH, len * WORLD2_EIGHTH * 0.92, note, 0.1)
+      eighth += len
+    }
+  }
+
+  for (let bar = 0; bar < WORLD2_BARS; bar++) {
+    const chord = WORLD2_CHORDS[WORLD2_HARMONY[bar]]
+    const barAt = bar * WORLD2_EIGHTHS_PER_BAR * WORLD2_EIGHTH
+    for (let e = 0; e < WORLD2_EIGHTHS_PER_BAR; e++) {
+      const at = barAt + e * WORLD2_EIGHTH
+      // Oom-pah bass: the root on the first beat, the fifth on the second.
+      if (e === 0 || e === 3) {
+        const bass = e === 0 ? chord.bass : chord.bass + 7
+        voices.push({ wave: 'triangle', at, dur: 0.45, freq: hz(bass), gain: 0.2, attack: 0.006, decay: 0.25, sustain: 0.55, release: 0.08 })
+        voices.push({ wave: 'saw', at, dur: 0.45, freq: hz(bass), gain: 0.045, detune: 5, attack: 0.006, decay: 0.25, sustain: 0.5, release: 0.08, lowpass: 420 })
+      }
+      // Accordion chord stabs on the off-beats.
+      if (e === 2 || e === 5) {
+        for (const tone of chord.tones) {
+          voices.push({
+            wave: 'saw',
+            at,
+            dur: 0.14,
+            freq: hz(tone),
+            gain: 0.026,
+            detune: 11,
+            attack: 0.012,
+            decay: 0.08,
+            sustain: 0.5,
+            release: 0.07,
+            lowpass: 1500,
+            lowpassEnv: 500,
+            tremoloRate: 5.2,
+            tremoloDepth: 0.12,
+          })
+        }
+      }
+      // A soft low drum on the two beats, and a brush on the off-eighths.
+      if (e === 0 || e === 3) {
+        voices.push({ wave: 'sine', at, dur: 0.1, freq: 96, freqEnd: 46, gain: 0.14, attack: 0.001, decay: 0.1, sustain: 0 })
+      }
+      if (e % 3 !== 0) {
+        voices.push({ wave: 'noise', at, dur: 0.03, freq: 0, gain: 0.02, attack: 0.002, decay: 0.03, sustain: 0, highpass: 5200, seed: 131 + bar * 6 + e })
+      }
+    }
+    if ((WORLD2_BELL_BARS as readonly number[]).includes(bar)) {
+      shipBell(voices, barAt, hz(chord.tones[2] + 12), 0.22)
+    }
+  }
+
+  return voices
+}
+
+/** Render `passes` back-to-back passes of a loop, each voice starting at its own sample index. */
+export function renderLoopPasses(voices: readonly Voice[], loopSeconds: number, sampleRate: number, passes: number): Float64Array {
+  const loop = Math.round(loopSeconds * sampleRate)
+  const out = new Float64Array(loop * passes + Math.round(TAIL_SECONDS * sampleRate))
+  for (let pass = 0; pass < passes; pass++) {
+    for (const v of voices) addVoice(v, sampleRate, out, Math.round(v.at * sampleRate) + pass * loop)
+  }
+  return out
+}
+
+/** Fold a rendered loop's tail back onto its start and scale it to `MUSIC_PEAK`. */
+function foldedLoop(voices: readonly Voice[], loopSeconds: number, sampleRate: number): Float32Array {
+  const loop = Math.round(loopSeconds * sampleRate)
+  const raw = renderLoopPasses(voices, loopSeconds, sampleRate, 1)
+  const folded = new Float64Array(loop)
+  for (let i = 0; i < raw.length; i++) folded[i % loop] += raw[i]
+  let max = 0
+  for (const s of folded) max = Math.max(max, Math.abs(s))
+  const scale = max > 0 ? MUSIC_PEAK / max : 0
+  const out = new Float32Array(loop)
+  for (let i = 0; i < loop; i++) out[i] = folded[i] * scale
+  return out
+}
+
+/** The world 2 loop: one pass, its tail folded in, scaled to `MUSIC_PEAK`. */
+export function renderWorld2Music(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
+  return foldedLoop(world2ScoreVoices(), WORLD2_LOOP_SECONDS, sampleRate)
 }

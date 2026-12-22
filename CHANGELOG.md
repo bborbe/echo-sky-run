@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: world 2's music, "Brasswater Harbour" — an original 32-bar 6/8 sea shanty loop in G major at dotted-quarter 96 bpm (16-bar A tune, 16-bar B tune, 40 s loop), rendered by the game's own synth: a reedy, slightly detuned accordion lead with a gentle bellows swell, oom-pah bass and chord stabs, soft brush and drum, and a ship bell with an inharmonic ring at the section heads. The room `?level=test-harbour` opts in with `music: 'world-2'`; World 1 levels and 2-1 to 2-4 keep `world-1`. World 2's loop renders after the other tracks in the worker (and after the first frame on the main-thread fallback), so it never delays world 1's first sound. `Voice` gains optional `tremoloRate`/`tremoloDepth` for the bellows swell.
 - feat: the Brasswater Harbour art kit, a second look opted into per level with `artKit` in `LEVEL_META`. It brings riveted timber docks on piles over open water, painted cargo crates, slung one-way pallets, a painted horizon (a giant moored airship, a striped lighthouse, harbour cranes, sun on the water) and dockside decoration (rope coils, bollards, cargo flags, lanterns). The room `?level=test-harbour` shows it on three screens. The meadow kit draws exactly as before.
 
 ## v0.21.0

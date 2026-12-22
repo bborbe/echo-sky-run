@@ -10,11 +10,15 @@
  * sliders or `?vol=0` say. The compressor keeps rapid repeats from clipping.
  */
 import { renderEffects, renderMusicBank, type EffectBank, type MusicBank } from './bank.ts'
+import { MUSIC_SAMPLE_RATE, renderWorld2Music } from './score.ts'
 import { EVENT_RECIPE, type RecipeId, type SoundEvent } from './recipes.ts'
 import type { MusicTrack } from './score.ts'
 import type { VolumeRow, Volumes } from './settings.ts'
 
-export type BankMessage = { kind: 'effects'; bank: EffectBank } | { kind: 'music'; bank: MusicBank }
+export type BankMessage =
+  | { kind: 'effects'; bank: EffectBank }
+  | { kind: 'music'; bank: MusicBank }
+  | { kind: 'music-track'; track: 'world-2'; samples: Float32Array }
 
 /** One line of the `?audiolog=1` trace: a sound started on its bus, or dropped before it could be. */
 export interface AudioLogEntry {
@@ -56,6 +60,8 @@ export class AudioEngine {
   private musicBank: MusicBank | null = null
   private readonly effectBuffers = new Map<RecipeId, AudioBuffer>()
   private musicBuffer: AudioBuffer | null = null
+  private world2Samples: Float32Array | null = null
+  private world2Buffer: AudioBuffer | null = null
   private bossBuffer: AudioBuffer | null = null
   private endingBuffer: AudioBuffer | null = null
   /** The track and buffer currently playing, so a level change can switch the loop. */
@@ -168,11 +174,18 @@ export class AudioEngine {
   setMusic(on: boolean, track: MusicTrack = 'world-1'): void {
     const ctx = this.ctx
     if (ctx === null || this.musicFader === null) return
-    const wanted = track === 'boss' ? this.bossBuffer : track === 'ending' ? this.endingBuffer : this.musicBuffer
+    const wanted =
+      track === 'boss'
+        ? this.bossBuffer
+        : track === 'ending'
+          ? this.endingBuffer
+          : track === 'world-2'
+            ? this.world2Buffer
+            : this.musicBuffer
     // The track changed: stop the old loop and start the new one from the top. The offset resets even
     // when the old loop has already stopped — a level's music stops at the flag, then the ending
     // starts — so the new track never begins at the previous track's saved position.
-    if (on && track !== this.activeTrack) {
+    if (on && track !== this.activeTrack && wanted !== null) {
       if (this.musicSource !== null) {
         this.musicSource.stop(ctx.currentTime)
         this.musicSource = null
@@ -318,11 +331,22 @@ export class AudioEngine {
       this.bossBuffer = toBuffer(ctx, this.musicBank.boss, this.musicBank.sampleRate)
       this.endingBuffer = toBuffer(ctx, this.musicBank.ending, this.musicBank.sampleRate)
     }
+    // World 2's loop arrives after the other tracks, so it never delays world 1's first sound.
+    if (this.world2Samples !== null && this.world2Buffer === null) {
+      this.world2Buffer = toBuffer(ctx, this.world2Samples, MUSIC_SAMPLE_RATE)
+    }
   }
 
   private receive(message: BankMessage): void {
-    if (message.kind === 'effects') this.effectBank = message.bank
-    else this.musicBank = message.bank
+    if (message.kind === 'effects') {
+      this.effectBank = message.bank
+    } else if (message.kind === 'music') {
+      this.musicBank = message.bank
+    } else {
+      this.world2Samples = message.samples
+      this.buildBuffers()
+      return
+    }
     this.buildBuffers()
     this.flush()
   }
@@ -343,6 +367,8 @@ export class AudioEngine {
     setTimeout(() => {
       this.receive({ kind: 'effects', bank: renderEffects() })
       setTimeout(() => this.receive({ kind: 'music', bank: renderMusicBank() }), 0)
+      // World 2 renders after the frame that starts world 1, so its render never delays the first sound.
+      setTimeout(() => this.receive({ kind: 'music-track', track: 'world-2', samples: renderWorld2Music() }), 500)
     }, 0)
   }
 }
