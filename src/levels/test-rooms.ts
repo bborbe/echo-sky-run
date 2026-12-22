@@ -26,7 +26,9 @@
  * Pip warped away from, then a plate held by a slime after Pip warps off it. It declares `warp`.
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
+ * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
+import type { MusicTrack } from '../audio/score.ts'
 import type { ArtKit } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'
 
@@ -37,6 +39,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly name: string
   /** The art kit the room opts into, as `LevelMeta.artKit`. */
   readonly artKit?: ArtKit
+  /** The music track the room asks for, as `LevelMeta.music`. */
+  readonly music?: MusicTrack
 }
 
 export interface TestRoomModule {

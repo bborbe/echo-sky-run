@@ -35,7 +35,7 @@ import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } fro
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
-import { isTestRoomId } from './levels/test-rooms.ts'
+import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, nextLevelId, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
 import { bonusWorldUnlocked, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
@@ -1363,7 +1363,7 @@ function frame(now: number): void {
   // not after the flag. The ending screen carries its own track; every other screen keeps the
   // level's own music, and only a new run rewinds it.
   const musicOn = !controls.visible() && (screen === 'ending' || (!isHalted() && !sim.goalReached))
-  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : musicTrackFor(currentLevel))
+  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : musicTrackFor(currentLevel, findLevel(currentLevel)?.music ?? findTestRoom(currentLevel)?.music))
 
   // The sign's hint, once per run.
   if (sim.signSeen && !signShown) {

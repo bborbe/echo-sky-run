@@ -258,6 +258,96 @@ export const THEMES: Readonly<Record<string, LevelTheme>> = {
 }
 
 /**
+ * World 3's shared look, Prism Hollow: a near-black indigo cavern, lit from below by its water. The
+ * machinery is lifted a step instead of lowered, and the sprite outline goes from brown to ink violet.
+ */
+export const PRISM_THEME: LevelTheme = {
+  ink: {
+    outline: '#150E2B',
+    brass: '#EDB53F',
+    brassDark: '#A97A24',
+    copper: '#D8703F',
+    copperDark: '#94482C',
+    steel: '#5F6E9C',
+    steelLight: '#98A9D6',
+    steelMid: '#8F9DCB',
+    steelPale: '#C6D0EE',
+    steelDeep: '#434E7C',
+    grassLip: '#D9CCFF',
+    grass: '#4A4478',
+    grassLit: '#A493E0',
+    earth: '#2A264C',
+    earthDark: '#1A1734',
+    earthLight: '#3D3868',
+    earthPale: '#6A62A0',
+    pebble: '#544C86',
+  },
+  sky: {
+    top: '#0F0B2A',
+    mid: '#1B1F54',
+    horizon: '#1C5573',
+    sunGlow: '#1F6480',
+    cloud: '#2A3470',
+    farIsland: '#1F2A60',
+    farIslandShade: '#182150',
+    hill: '#1B3A66',
+    hillShade: '#163056',
+    ruin: '#2B3F78',
+    bush: '#1A2C58',
+    bushShade: '#15244A',
+    haze: '#123B58',
+  },
+}
+
+/** Prism Hollow's scenery paint. Rock is dark by rule; what grows in it gives the light. */
+export const PRISM_PAINT = {
+  rockFar: '#1D2458',
+  rockMid: '#171A45',
+  rockNear: '#100F30',
+  rockRim: '#31508A',
+  roseLit: '#FFB3CF',
+  rose: '#D9628F',
+  roseDeep: '#7A2F63',
+  cyanLit: '#8DF0E6',
+  cyan: '#2FB4C4',
+  cyanDeep: '#1B5F86',
+  violetLit: '#BFA9F8',
+  violet: '#6E57BE',
+  violetDeep: '#3B2D7A',
+  agate: '#8A7AC8',
+  agateDark: '#463C86',
+  heart: '#CFFBF2',
+  waterLit: '#C8FBF4',
+  water: '#4FC3D2',
+  waterDeep: '#23718F',
+  chain: '#6F78A8',
+  chainLit: '#A8B3DA',
+  chainShade: '#444B78',
+  capLit: '#FFA3C2',
+  cap: '#E0608E',
+  capShade: '#94396E',
+  gill: '#FFD9A8',
+  stem: '#B7A8DC',
+  stemShade: '#7768A8',
+} as const
+
+/** Fractured basalt. `lip` is the one bright line in the kit's terrain: it marks what Pip can stand on. */
+export const PRISM_TERRAIN = {
+  lip: '#E4DAFF',
+  crust: '#8F82CE',
+  crustDark: '#5A5096',
+  basalt: '#28244A',
+  basaltLit: '#3A3564',
+  basaltDark: '#1D1A3A',
+  basaltDeep: '#15122D',
+  crack: '#0C0920',
+  vein: '#1F6E8C',
+  veinLit: '#38A9BC',
+  slab: '#5B509A',
+  slabLit: '#A89AE2',
+} as const
+
+/**
  * World 1's shared look, Windmill Meadows: cornflower sky, butter-yellow morning light, fresh green
  * over terracotta. Used by every level whose meta declares the kit, in place of its own theme.
  */
@@ -475,6 +565,7 @@ export const HARBOUR_TERRAIN = {
 const KIT_THEMES: Readonly<Record<ArtKitName, LevelTheme>> = {
   'windmill-meadows': MEADOW_THEME,
   'brasswater-harbour': HARBOUR_THEME,
+  'prism-hollow': PRISM_THEME,
 }
 
 /** The theme a level draws with: its art kit's when it declares one, else its own, else none. */
