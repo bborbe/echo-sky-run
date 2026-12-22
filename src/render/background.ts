@@ -91,7 +91,10 @@ function paintLayer(layer: Layer): HTMLCanvasElement {
   return c
 }
 
-/** A kit's strip: painted sharp, softened once as a whole, then faded out before the haze line. */
+/**
+ * A kit's strip: painted sharp, softened once as a whole, then faded out over the layer's own rows —
+ * before the haze line, or for open water not at all.
+ */
 function paintSceneLayer(layer: SceneLayer): HTMLCanvasElement {
   const k = BG_SCALE
   const [sharp, sctx] = makeCanvas(layer.width * k, VIEW_H * k)
@@ -132,7 +135,8 @@ interface KitScene {
   readonly lightOver: string
   readonly lightTo: number
 }
-const KIT_SCENES: Readonly<Record<ArtKitName, KitScene>> = {
+/** Exported for the test that holds each kit to its own scene. */
+export const KIT_SCENES: Readonly<Record<ArtKitName, KitScene>> = {
   'windmill-meadows': { layers: MEADOW_LAYERS, sun: SUN, light: paintMorning, lightOver: 'ranges', lightTo: HAZE_TOP },
   'brasswater-harbour': { layers: HARBOUR_LAYERS, sun: HARBOUR_SUN, light: paintHarbourLight, lightOver: 'sea', lightTo: VIEW_H },
 }
@@ -313,8 +317,9 @@ export class Background {
   }
 
   /**
-   * Opaque pixels in each layer's strip above and below the haze line. A layer that draws nothing,
-   * or anything below the line, fails the browser check.
+   * Opaque pixels in each layer's strip above and below the haze line. In the browser check, which
+   * reads the base sky, a layer that draws nothing, or anything below the line, fails. A kit's open water
+   * is meant to draw below it.
    */
   layerCoverage(): { name: string; above: number; below: number }[] {
     const k = BG_SCALE
