@@ -103,4 +103,6 @@ export const LEVEL_META = {
   combines: ['platform', 'momentum-carrier'],
   force: 'wind',
   echoMomentum: true,
+  // Unfinished: reachable by link (`?level=4-1`) for testing, not offered on the map.
+  unlisted: true,
 } as const

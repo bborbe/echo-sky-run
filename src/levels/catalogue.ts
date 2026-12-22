@@ -52,10 +52,10 @@ export interface EchoGoggles {
  * Which boss a level's `boss: true` attaches. `baron` is World 1's Clockwork Baron and the default, so
  * a level that says only `boss: true` keeps the fight it shipped with; `ferrier` is World 2's.
  */
-export type BossId = 'baron' | 'ferrier'
+export type BossId = 'baron' | 'ferrier' | 'stormwright'
 
 /** Every boss a level may declare, in the order the worlds introduce them. Read by the catalogue test. */
-export const BOSS_IDS: readonly BossId[] = ['baron', 'ferrier']
+export const BOSS_IDS: readonly BossId[] = ['baron', 'ferrier', 'stormwright']
 
 export interface LevelMeta {
   readonly id: string
@@ -106,6 +106,12 @@ export interface LevelMeta {
    */
   readonly bossId?: BossId
   /**
+   * The name of the world set piece this level is, when the level is one — the world 2 `2-S` and
+   * world 4 `4-S` rooms. Absent on every ordinary level, so a set piece is named in the catalogue
+   * rather than inferred from the id.
+   */
+  readonly setPiece?: string
+  /**
    * Opt the level into a world's shared art kit: its palette, terrain edges, painted horizon and the
    * decoration placed here. Absent keeps the level's original look. Art only — the sim never reads it.
    */
@@ -116,6 +122,11 @@ export interface LevelMeta {
    * asserts the count and that the level does not clear when a named property is removed.
    */
   readonly combines?: readonly EchoUse[]
+  /**
+   * A level in the catalogue that the tile view does not offer — an unfinished world's levels that can
+   * still be opened by link (`?level=4-1`) for testing. Absent (the default) lists the level as usual.
+   */
+  readonly unlisted?: boolean
   /** The one world 4 force this level places (`src/game/forces.ts` `ForceKind`). */
   readonly force?: ForceKind
 }
@@ -227,12 +238,13 @@ export interface TileGroup {
 export function tileGroups(unlocked: (levelId: string) => boolean = () => true): readonly TileGroup[] {
   // A `secret` level is reached through the overworld's secret branch, not the tile view, so it is
   // never a tile: the tile view lists the linear path only. Without this filter the secret level would
-  // appear as a fifth tile beside 1-4, which is not how the branch is entered.
+  // appear as a fifth tile beside 1-4, which is not how the branch is entered. An `unlisted` level is
+  // an unfinished world's level, reachable by link but not offered on the map.
   return groupBySet()
     .map((group) => ({
       set: group.set,
       items: tileItems(
-        group.levels.filter((level) => level.role !== 'secret'),
+        group.levels.filter((level) => level.role !== 'secret' && level.unlisted !== true),
         unlocked,
       ),
     }))
