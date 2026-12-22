@@ -10,6 +10,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: level 2-1, Running the Pier, World 2's first level: an Echo left at a run keeps moving and carries Pip over the water. He tries it over an empty dry dock, then over open water, and at the end he sprints off the pier and rides past six ringing buoys onto a ship. The run key picks the Echo's speed, and a painted board at the start shows both. It has three Relic Coins, a medal table and its own golden replay.
+
+- feat: the harbour art kit gains bell buoys that ring one note higher each time Pip or his Echo passes, light up and rock; shallows he wades through with a splash; an empty dry dock; a ship's side with deck, mast and wheelhouse; and a board that shows the run key and the Echo key in use, on keyboard and gamepad.
+
+- fix: the harbour art kit draws a dock under a `?` block with its boards, and no longer leaves see-through corners between two crates or between a crate and the dock.
+
 - feat: moving cargo — a container or a hanging pallet that goes back and forth on a fixed path with a stop at each end, declared per level as `cargo` in `LEVEL_META`. Where it is depends only on the frame counter, so replays stay exact. It is a one-way top that carries a standing Pip, a jump or a step off it keeps its motion, a landing on it keeps his speed over the ground, and a moving Echo passes under it. The room `?level=test-cargo` shows a shuttle, a lift and a hoist to ride under.
 
 - feat: the riding room, `?level=test-riding` — a walking and a sprinting launch from one marked spot onto a moving Echo, the change from an Echo to a moving container, and a ship. A ship is cargo that sails while Pip is past her mark and returns to her berth when he goes back or dies; she is slower than a sprinting Echo and faster than a running one, so only a sprinting Echo catches her. Tests replay every crossing frame by frame and hold each to 180 frames.

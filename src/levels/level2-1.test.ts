@@ -1,0 +1,405 @@
+import { describe, expect, it } from 'vitest'
+import { buoyNote, HarbourWatch } from '../game/harbour-watch.ts'
+import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { METER_MAX, PLAYER_W, SPRINT_MAX, SUPER_H, TILE, WALK_MAX } from '../physics/constants.ts'
+import { isOneWay, isSolid, parseLevel, RELIC_COIN, SPIKE_BEETLE, tileAt } from '../physics/tilemap.ts'
+import { harbourGrid, isHarbour, isHarbourDecorIndex } from '../render/art/harbour.ts'
+import { Camera, logicalViewWidth } from '../render/camera.ts'
+import { cloneSim } from '../toolkit/reachability.ts'
+import { TOOLKIT_VIEWPORT } from '../toolkit/autopilot.ts'
+import { artKitFor, type HarbourKit } from './art-kit.ts'
+import {
+  BOLLARD_COL,
+  BUOY_COLS,
+  DOCK_ROW,
+  DRY_DOCK,
+  FIRST_WATER,
+  FLAG_COLS,
+  GROUND_ROW,
+  HIGH_ROW,
+  LEVEL_META,
+  LEVEL_ROWS,
+  MOMENT,
+  YARD,
+  type Crossing,
+} from './level2-1.level.ts'
+import { LEVEL_2_1_COIN_ROUTE, LEVEL_2_1_FAST_ROUTE, LEVEL_2_1_MISS_ROUTE, LEVEL_2_1_PROFILE, LEVEL_2_1_ROUTE, LEVEL_2_1_SMALL_ROUTE } from './level2-1.route.ts'
+import { createRouteDriver, type RouteWaypoint } from './scripted-route.ts'
+import { simRulesFor } from './sim-rules.ts'
+import { LEVEL_ROWS as ROOM_ROWS } from './test/test-2-1.level.ts'
+
+const MAP = parseLevel(LEVEL_ROWS)
+const RULES = LEVEL_2_1_PROFILE.rules
+const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+const DECLARED = artKitFor('2-1')
+if (!isHarbour(DECLARED)) throw new Error('2-1 does not declare the harbour kit')
+const KIT: HarbourKit = DECLARED
+
+/** The operator's rule: from leaving the Echo to the last landing. */
+const RIDE_LIMIT_F = 180
+const CROSSINGS: readonly (readonly [string, Crossing])[] = [['the dry dock', DRY_DOCK], ['the first water', FIRST_WATER], ['the moment', MOMENT]]
+
+const col = (sim: SimState): number => (sim.player.x + PLAYER_W / 2) / TILE
+const feet = (sim: SimState): number => (sim.player.y + sim.player.h) / TILE
+const ashore = (sim: SimState): boolean => sim.player.grounded && !sim.player.onPlatform
+
+/** Pip standing at `atCol` on `row`, small unless said otherwise. */
+function stand(atCol: number, row: number, tier: 'small' | 'super' = 'small', meter = 0): SimState {
+  const sim = createSim(MAP, undefined, RULES)
+  if (tier === 'super') {
+    sim.power = 'super'
+    sim.player.h = SUPER_H
+  }
+  sim.player.x = atCol * TILE
+  sim.player.y = row * TILE - sim.player.h
+  sim.player.meter = meter
+  return sim
+}
+
+interface Ride {
+  /** The bank he left, in tiles, and where he came down on solid ground. */
+  readonly from: number
+  readonly to: number
+  readonly row: number
+  readonly echoToLanding: number
+  readonly power: SimState['power']
+  readonly speed: number
+}
+
+/** Play a route on the populated level and take down every ride: from an Echo left in the air to solid ground. */
+function play(route: readonly RouteWaypoint[]): { sim: SimState; rides: Ride[] } {
+  const sim = createSim(MAP, undefined, RULES)
+  const driver = createRouteDriver(route)
+  const rides: Ride[] = []
+  let bank = 0
+  let open: { from: number; frame: number; power: SimState['power']; speed: number } | null = null
+  for (let frame = 0; frame < 4000 && !sim.goalReached && sim.deaths === 0; frame++) {
+    const input = driver.input(sim)
+    stepSim(sim, input)
+    if (input.echoPressed) open = { from: bank, frame, power: sim.power, speed: sim.field.echoes.at(-1)?.vx ?? 0 }
+    if (!ashore(sim)) continue
+    bank = col(sim)
+    if (open !== null) rides.push({ from: open.from, to: bank, row: feet(sim), echoToLanding: frame - open.frame, power: open.power, speed: open.speed })
+    open = null
+  }
+  return { sim, rides }
+}
+
+/** The ride over one crossing: from its bank, down on or past its far one. */
+const over = (rides: readonly Ride[], c: Crossing): Ride | undefined =>
+  rides.find((r) => r.from <= c.edgeCol + 1.5 && r.from > c.edgeCol - 8 && r.to >= c.landCol && r.row <= c.landRow)
+
+describe('the layout of 2-1', () => {
+  it('is the plain room the goal manager played, tile for tile', () => {
+    expect(LEVEL_ROWS).toEqual(ROOM_ROWS)
+  })
+
+  it('has three crossings as wide as it says, each at least the 13 tiles that need an Echo', () => {
+    for (const [name, c] of CROSSINGS) {
+      const row = c.landRow === DOCK_ROW ? DOCK_ROW : HIGH_ROW
+      expect(isSolid(tileAt(MAP, c.edgeCol, DOCK_ROW)), name).toBe(true)
+      expect(isSolid(tileAt(MAP, c.landCol, row)), name).toBe(true)
+      for (let x = c.edgeCol + 1; x < c.landCol; x++) expect(isSolid(tileAt(MAP, x, DOCK_ROW)), `${name} at ${x}`).toBe(false)
+      expect(c.landCol - c.edgeCol - 1).toBe(c.gap)
+      expect(c.gap).toBeGreaterThanOrEqual(13)
+    }
+  })
+
+  it('lays ground under the dry dock and the moment, and none under the first water', () => {
+    const ground = (c: Crossing): boolean[] => Array.from({ length: c.gap }, (_, i) => isSolid(tileAt(MAP, c.edgeCol + 1 + i, GROUND_ROW)))
+    expect(ground(DRY_DOCK).every(Boolean)).toBe(true)
+    expect(ground(MOMENT).every(Boolean)).toBe(true)
+    expect(ground(FIRST_WATER).some(Boolean)).toBe(false)
+  })
+
+  it('puts a flag right before each of the two hard rides', () => {
+    const sim = createSim(MAP, undefined, RULES)
+    expect(sim.checkpoints.map((c) => c.x / TILE)).toEqual(FLAG_COLS)
+    expect(FIRST_WATER.edgeCol - FLAG_COLS[0]).toBeLessThan(16)
+    expect(MOMENT.edgeCol - FLAG_COLS[1]).toBeLessThan(18)
+  })
+
+  it('plays under the rules the operator accepted, and under no others', () => {
+    expect(LEVEL_META.echoMomentum && LEVEL_META.echoByRunKey).toBe(true)
+    expect(simRulesFor('2-1')).toEqual({ momentumEcho: true, echoByRunKey: true })
+  })
+})
+
+describe('the way through 2-1', () => {
+  it('is open to small Pip: no death, no hit, small to the last landing, every crossing within 180 frames', () => {
+    const { sim, rides } = play(LEVEL_2_1_SMALL_ROUTE)
+    expect([sim.goalReached, sim.deaths, sim.power]).toEqual([true, 0, 'small'])
+    for (const [name, c] of CROSSINGS) {
+      const ride = over(rides, c)
+      expect(ride, name).toBeDefined()
+      expect(ride!.power, name).toBe('small')
+      expect(ride!.echoToLanding, name).toBeLessThanOrEqual(RIDE_LIMIT_F)
+    }
+  })
+
+  it('keeps the 180 frames on the careful and on the fast route too', () => {
+    for (const route of [LEVEL_2_1_ROUTE, LEVEL_2_1_FAST_ROUTE]) {
+      const { sim, rides } = play(route)
+      expect([sim.goalReached, sim.deaths]).toEqual([true, 0])
+      for (const [name, c] of CROSSINGS) expect(over(rides, c)?.echoToLanding, name).toBeLessThanOrEqual(RIDE_LIMIT_F)
+    }
+  })
+
+  it('takes slow Echoes at the two teaching crossings and a sprinting one at the moment', () => {
+    const { rides } = play(LEVEL_2_1_SMALL_ROUTE)
+    expect(CROSSINGS.map(([, c]) => over(rides, c)?.speed)).toEqual([WALK_MAX, WALK_MAX, SPRINT_MAX])
+  })
+
+  it('lets one run take all three coins', () => {
+    expect(LEVEL_ROWS.join('').split(RELIC_COIN)).toHaveLength(4)
+    const { sim } = play(LEVEL_2_1_COIN_ROUTE)
+    expect([sim.goalReached, sim.deaths, sim.relicCoins.collected]).toEqual([true, 0, 3])
+  })
+
+  it('forgives a missed moment: down in the shallows, back up the planks, and then aboard', () => {
+    const { sim, rides } = play(LEVEL_2_1_MISS_ROUTE)
+    expect([sim.goalReached, sim.deaths]).toEqual([true, 0])
+    const missed = rides.findIndex((r) => r.row === GROUND_ROW)
+    expect(missed).toBeGreaterThan(0)
+    expect(rides[missed].from).toBeGreaterThan(FLAG_COLS[1])
+    expect(rides[missed].to).toBeGreaterThan(MOMENT.edgeCol + 1)
+    expect(rides[missed].speed).toBe(WALK_MAX)
+    // The try after it is the same launch, and it lands.
+    const second = rides[missed + 1]
+    expect(second.row).toBe(HIGH_ROW)
+    expect(second.to).toBeGreaterThanOrEqual(MOMENT.landCol)
+    expect(second.echoToLanding).toBeLessThanOrEqual(RIDE_LIMIT_F)
+  })
+})
+
+describe('no way round a ride', () => {
+  /** Run up, jump `late` px past the edge with no Echo, and say whether he came down on the far bank. */
+  function plainJump(c: Crossing, start: SimState, sprint: boolean, late: number): boolean {
+    const sim = cloneSim(start)
+    const edge = (c.edgeCol + 1) * TILE - PLAYER_W + late
+    let left = -1
+    for (let f = 0; f < 400; f++) {
+      const press = left < 0 && sim.player.x >= edge
+      if (press) left = f
+      stepSim(sim, { ...IDLE, right: true, sprint, jump: left >= 0 && f - left < 60, jumpPressed: press })
+      if (sim.deaths > 0) return false
+      if (left >= 0 && f - left > 3 && ashore(sim)) return col(sim) >= c.landCol && feet(sim) <= c.landRow
+    }
+    return false
+  }
+
+  it('no plain jump crosses, small or Super, at any speed, up to past the last frame of grace', () => {
+    for (const [name, c] of CROSSINGS) {
+      for (const tier of ['small', 'super'] as const) {
+        for (const [sprint, meter] of [[false, 0], [true, 0], [true, METER_MAX]] as const) {
+          const start = stand(c.edgeCol - 9, DOCK_ROW, tier, meter)
+          for (let late = -30; late <= 24; late += 3) expect(plainJump(c, start, sprint, late), `${name}, ${tier}, sprint ${sprint} ${meter}, ${late} px`).toBe(false)
+        }
+      }
+    }
+  })
+
+  it('would notice one that did: the same jump clears a gap of eight tiles', () => {
+    const near: Crossing = { ...FIRST_WATER, edgeCol: 64, landCol: 72 }
+    expect(plainJump({ ...near, landRow: DOCK_ROW }, stand(64, 8, 'small', METER_MAX), true, 0)).toBe(true)
+  })
+
+  it('from the ground below, a jump, an Echo and a second jump stay under the far bank', () => {
+    const need = (GROUND_ROW - HIGH_ROW) * TILE
+    let top = 0
+    const start = stand(195, GROUND_ROW, 'small', METER_MAX)
+    stepSim(start, IDLE)
+    for (let echo = 20; echo <= 36; echo++) {
+      for (let hop = echo + 1; hop <= echo + 16; hop++) {
+        const sim = cloneSim(start)
+        for (let f = 0; f < hop + 40; f++) {
+          stepSim(sim, { ...IDLE, sprint: true, jump: f < echo || f >= hop, jumpPressed: f === 0 || f === hop, echoPressed: f === echo })
+          top = Math.max(top, GROUND_ROW * TILE - sim.player.y - sim.player.h)
+        }
+      }
+    }
+    // Two full jumps high, so the sweep did find the best of it; and still short of the bank.
+    expect(top).toBeGreaterThan(160)
+    expect(top).toBeLessThan(need)
+  })
+})
+
+describe('what a slow Echo costs', () => {
+  it('from one bollard a slow Echo ends over the pier and a fast one on the quay', () => {
+    const ends = [false, true].map((run) => {
+      const sim = stand(2, DOCK_ROW)
+      let jumped = -1
+      for (let f = 0; f < 900; f++) {
+        const press = jumped < 0 && sim.player.x >= BOLLARD_COL * TILE
+        if (press) jumped = f
+        const t = jumped < 0 ? -1 : f - jumped
+        const before = t < 0 || t <= 20
+        stepSim(sim, { ...IDLE, right: before, sprint: t === 20 ? run : before, jump: t >= 0 && t < 20, jumpPressed: press, echoPressed: t === 20 })
+        if (t > 21 && ashore(sim)) break
+      }
+      expect(sim.deaths).toBe(0)
+      return { col: col(sim), row: feet(sim) }
+    })
+    expect(ends[0].col).toBeLessThan(DRY_DOCK.landCol)
+    expect(ends[1].col - ends[0].col).toBeGreaterThan(8)
+  })
+
+  it('never a life in the dry dock and in the moment, whenever he jumps off it', () => {
+    for (const c of [DRY_DOCK, MOMENT]) {
+      for (const echo of [14, 24]) {
+        for (let hop = echo + 6; hop < echo + 236; hop += 23) {
+          const sim = stand(c.edgeCol - 7, DOCK_ROW)
+          let jumped = -1
+          for (let f = 0; f < 700; f++) {
+            const press = jumped < 0 && sim.player.x >= (c.edgeCol + 1) * TILE - PLAYER_W
+            if (press) jumped = f
+            const t = jumped < 0 ? -1 : f - jumped
+            const run = t <= echo || t >= hop
+            stepSim(sim, { ...IDLE, right: run, sprint: run && t !== echo, jump: (t >= 0 && t < echo) || (t >= hop && t < hop + 30), jumpPressed: press || t === hop, echoPressed: t === echo })
+            if (t > hop + 3 && ashore(sim)) break
+          }
+          expect(sim.deaths, `edge ${c.edgeCol}, Echo at ${echo}, off at ${hop}`).toBe(0)
+        }
+      }
+    }
+  })
+})
+
+describe('the beetle yard', () => {
+  const beetles = (sim: SimState) => sim.enemies.enemies.filter((e) => e.kind === 'spike-beetle').sort((a, b) => a.x - b.x)
+
+  it('keeps each beetle in its own pen', () => {
+    expect(LEVEL_ROWS.join('').split(SPIKE_BEETLE)).toHaveLength(4)
+    const sim = stand(FLAG_COLS[0] + 3, DOCK_ROW)
+    const pens = [YARD.planks, YARD.alone, YARD.pair]
+    for (let f = 0; f < 1200; f++) {
+      stepSim(sim, IDLE)
+      beetles(sim).forEach((b, i) => {
+        expect(b.x).toBeGreaterThanOrEqual(pens[i].fromCol * TILE)
+        expect(b.x + b.w).toBeLessThanOrEqual((pens[i].toCol + 1) * TILE)
+      })
+    }
+  })
+
+  it('shows the first one under planks, where it cannot touch him', () => {
+    const sim = stand(135, DOCK_ROW)
+    for (let f = 0; f < 900; f++) stepSim(sim, IDLE)
+    expect([sim.deaths, feet(sim)]).toEqual([0, DOCK_ROW])
+  })
+})
+
+describe('the buoys of the moment', () => {
+  /** The notes heard on a route and the frames between them, taken from the last launch on. */
+  function heard(route: readonly RouteWaypoint[]): { notes: number[]; frames: number[] } {
+    const sim = createSim(MAP, undefined, RULES)
+    const watch = new HarbourWatch(KIT, sim)
+    const driver = createRouteDriver(route)
+    const notes: number[] = []
+    const frames: number[] = []
+    for (let f = 0; f < 4000 && !sim.goalReached; f++) {
+      stepSim(sim, driver.input(sim))
+      watch.step(sim)
+      if (watch.rang === null) continue
+      notes.push(watch.rang)
+      frames.push(sim.frames)
+    }
+    return { notes, frames }
+  }
+
+  it('ring all six on the ride, each one note higher, about 27 frames apart', () => {
+    const { notes, frames } = heard(LEVEL_2_1_SMALL_ROUTE)
+    expect(notes).toEqual(BUOY_COLS.map((_, i) => buoyNote(i)))
+    for (let i = 1; i < frames.length; i++) {
+      expect(frames[i] - frames[i - 1]).toBeGreaterThanOrEqual(25)
+      expect(frames[i] - frames[i - 1]).toBeLessThanOrEqual(29)
+    }
+  })
+
+  it('start again from the lowest after a miss', () => {
+    const { notes } = heard(LEVEL_2_1_MISS_ROUTE)
+    expect(notes.slice(-6)).toEqual(BUOY_COLS.map((_, i) => buoyNote(i)))
+    expect(notes.length).toBeGreaterThan(6)
+    expect(notes[0]).toBe(0)
+  })
+
+  it('point the way from the launch, where the ship is still out of the picture', () => {
+    // The real camera at the smallest view, settled on Pip as he runs up to the edge.
+    const sim = stand(FLAG_COLS[1], DOCK_ROW)
+    const viewW = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
+    const camera = new Camera()
+    camera.setViewWidth(viewW)
+    while (sim.player.x < (MOMENT.edgeCol + 1) * TILE - PLAYER_W) {
+      stepSim(sim, { ...IDLE, right: true, sprint: true })
+      camera.update(sim.player.x, sim.player.y, sim.player.h, MAP.cols * TILE, MAP.rows * TILE, sim.player.vx, sim.player.grounded)
+    }
+    const right = camera.x + viewW
+    expect(BUOY_COLS.filter((c) => (c + 1) * TILE < right).length).toBeGreaterThanOrEqual(2)
+    expect(MOMENT.landCol * TILE).toBeGreaterThan(right)
+    // He sees no ground down there: the shallows lie under the picture.
+    expect(GROUND_ROW * TILE).toBeGreaterThan(camera.y + 224)
+  })
+
+  it('float over the moment alone', () => {
+    for (const c of BUOY_COLS) {
+      expect(c).toBeGreaterThan(MOMENT.edgeCol)
+      expect(c).toBeLessThan(MOMENT.landCol)
+    }
+  })
+})
+
+describe('the look of 2-1', () => {
+  const grid = harbourGrid(MAP, KIT)
+  const at = (x: number, y: number): number => grid.data[y * grid.w + x]
+
+  it('draws every solid whole, and nothing that looks solid where there is none', () => {
+    const wrong: string[] = []
+    for (let row = 0; row < MAP.rows; row++) {
+      for (let c = 0; c < MAP.cols; c++) {
+        const ch = tileAt(MAP, c, row)
+        if (ch === '?') continue
+        let holes = 0
+        let foreign = 0
+        for (let y = 0; y < TILE; y++) {
+          for (let x = 0; x < TILE; x++) {
+            const v = at(c * TILE + x, row * TILE + y)
+            if (isSolid(ch)) {
+              if (v === 0) holes++
+              else if (isHarbourDecorIndex(v)) foreign++
+            } else if (v !== 0 && !isHarbourDecorIndex(v) && !(isOneWay(ch) && y < 6)) foreign++
+          }
+        }
+        if (holes > 4 || foreign > 0) wrong.push(`${c},${row}: ${holes} holes, ${foreign} foreign`)
+      }
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it('names only solid tiles as crates, ship, shallows and basin floor', () => {
+    const regions = [
+      ...(KIT.cargo ?? []),
+      ...(KIT.hulls ?? []),
+      ...(KIT.shallows ?? []).map((s) => ({ ...s, fromRow: s.row, toRow: s.row })),
+      ...(KIT.basins ?? []).map((b) => ({ ...b, fromRow: b.floorRow, toRow: b.floorRow })),
+    ]
+    for (const r of regions) {
+      for (let row = r.fromRow; row <= r.toRow; row++) {
+        for (let c = r.fromCol; c <= r.toCol; c++) expect(isSolid(tileAt(MAP, c, row)), `${c},${row}`).toBe(true)
+      }
+    }
+  })
+
+  it('stands its decoration on a floor in open air, and its piles under a dock', () => {
+    for (const d of KIT.decor ?? []) {
+      const first = Math.floor(d.col)
+      const last = Math.ceil(d.col + ('tiles' in d ? (d.tiles ?? 0) : 0)) - 1
+      if (d.kind === 'piles' || d.kind === 'hoist') {
+        for (let c = first; c <= last; c++) expect(isSolid(tileAt(MAP, c, d.row)), `${d.kind} at ${c}`).toBe(true)
+        continue
+      }
+      for (const c of [first, Math.max(first, last)]) {
+        expect(isSolid(tileAt(MAP, c, d.floorRow)), `${d.kind} at ${c} has no floor`).toBe(true)
+        expect(isSolid(tileAt(MAP, c, d.floorRow - 1)), `${d.kind} at ${c} is buried`).toBe(false)
+      }
+    }
+  })
+})

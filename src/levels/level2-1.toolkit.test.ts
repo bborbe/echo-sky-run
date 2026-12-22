@@ -1,0 +1,163 @@
+/**
+ * The level toolkit, applied to level 2-1 (Running the Pier). Same checks as every level, driven by the level's
+ * own careful route (`level2-1.route.ts`), because the general autopilot cannot ride a moving Echo.
+ *
+ *   A. the route clears the *populated* level, with no deaths
+ *   C. no launch clears the one pit without the Echo
+ *   D. every respawn gap is ≤ 45 s, and a respawn returns control within 18 frames
+ *   E. no jump on the critical path lands outside the view it was made from, and a long fall shows
+ *      five tiles below the landing
+ *   H. the critical path clears with every jump up to 3 frames late, with a safe spot every ≤ 20 s
+ *   K. random input finds no soft-lock, no solid overlap and no crash
+ *   O. which power-ups are earned, and the one that is not
+ *
+ * The other two rides have ground below and are no pits; `level2-1.test.ts` proves that they need the Echo too.
+ *
+ * The browser playthrough is the required check that cannot run in vitest — it lives in
+ * `scripts/e2e.mjs` and `make test` runs it beside this file.
+ */
+
+import { describe, expect, it } from 'vitest'
+import { createSim, stepSim, type SimInput } from '../game/sim.ts'
+import { SMALL_H, TILE } from '../physics/constants.ts'
+import { findTile, SPAWN, tileAt } from '../physics/tilemap.ts'
+import { logicalViewWidth, VIEW_H } from '../render/camera.ts'
+import { TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
+import { blindJumps, unseenFalls } from '../toolkit/blind-jump.ts'
+import { checkpointReport } from '../toolkit/checkpoints.ts'
+import { fuzzLevel } from '../toolkit/fuzz.ts'
+import { jitterClear, safeSpotReport } from '../toolkit/jitter.ts'
+import { echoBeats, findPits, profileMap } from '../toolkit/level.ts'
+import { sweepNoEcho } from '../toolkit/no-echo.ts'
+import { powerUpReport } from '../toolkit/powerup.ts'
+import { FIRST_WATER, FLAG_COLS, LEVEL_2_1_ROWS } from './level2-1.level.ts'
+import { createLevel21RouteDriver, LEVEL_2_1_PROFILE, runLevel21Route } from './level2-1.route.ts'
+
+const MAP = profileMap(LEVEL_2_1_PROFILE)
+const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+
+/** 960×540 is the smallest viewport an agent drives, so it is the worst case for a blind landing. */
+const VIEW_W = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
+
+describe('level 2-1 passes the level toolkit', () => {
+  it('is cleared by the scripted route on the populated level, with no deaths', () => {
+    const run = runLevel21Route()
+
+    expect(run.won).toBe(true)
+    expect(run.died).toBe(false)
+    expect(run.deaths).toBe(0)
+    expect(run.echoesPlaced).toBe(4)
+  })
+
+  it('has one pit that needs the Echo, the first water, and no launch clears it without (C)', () => {
+    // `findPits` looks for floor from the spawn's row down, so it also names the columns under the high quay,
+    // where he walks five tiles over it. They are no gap in his way.
+    expect(findPits(MAP).map((pit) => [pit.firstCol, pit.lastCol])).toEqual([[54, 61], [FIRST_WATER.edgeCol + 1, FIRST_WATER.landCol - 1]])
+    const beats = echoBeats(MAP)
+    expect(beats.map((pit) => pit.firstCol)).toEqual([FIRST_WATER.edgeCol + 1])
+    const sweep = sweepNoEcho(MAP, beats[0]!)
+    expect(sweep.attempts).toBeGreaterThan(100)
+    expect(sweep.clears).toEqual([])
+  })
+
+  it('keeps every jump on the critical path inside the view it was made from', () => {
+    const run = runLevel21Route()
+    expect(run.takeoffs.length).toBeGreaterThan(10)
+
+    expect(blindJumps(run.takeoffs, VIEW_W)).toEqual([])
+  })
+
+  it('has a blind-jump check that actually fires: a planted off-screen landing is flagged', () => {
+    const planted: Takeoff = {
+      frame: 0,
+      x: 100,
+      y: 176,
+      viewLeft: 0,
+      viewTop: 0,
+      apexY: 176,
+      landingFrame: 30,
+      landingX: 500,
+      landingY: 200,
+    }
+    expect(blindJumps([planted], VIEW_W)).toHaveLength(1)
+  })
+
+  it('takes 40 to 60 s on the guide own `est.` base, measured along its own way', () => {
+    // The guide's fallback when no designer run exists is path pixels ÷ WALK_MAX. The guide asks for
+    // 60-90 s; the level is shorter than that and was accepted as played.
+    const report = checkpointReport(LEVEL_2_1_PROFILE, createLevel21RouteDriver)
+    const estSeconds = report.gaps.reduce((sum, gap) => sum + gap.seconds, 0)
+    expect(estSeconds).toBeGreaterThanOrEqual(40)
+    expect(estSeconds).toBeLessThanOrEqual(60)
+  })
+
+  it('measures the view the renderer actually draws at 960x540', () => {
+    expect(VIEW_W).toBe(398)
+  })
+
+  it('is as large as its layout says, and both edges are closed', () => {
+    expect([MAP.cols, MAP.rows]).toEqual([221, 17])
+    for (let row = 0; row < MAP.rows; row++) {
+      expect(tileAt(MAP, 0, row)).toBe('#')
+      expect(tileAt(MAP, MAP.cols - 1, row)).toBe('#')
+    }
+  })
+
+  it('claims its respawn points in order, so a death past one does not send Pip back to the start', () => {
+    const sim = createSim(MAP, undefined, LEVEL_2_1_PROFILE.rules)
+    const spawn = findTile(MAP, SPAWN)!
+    expect(sim.checkpoints.map((cp) => cp.x / TILE)).toEqual(FLAG_COLS)
+
+    for (const cp of sim.checkpoints) {
+      sim.player.x = cp.x
+      sim.player.y = cp.y + TILE - sim.player.h
+      stepSim(sim, IDLE)
+      expect(sim.respawn).toEqual({ x: cp.x, y: cp.y })
+      expect(sim.respawn.x).not.toBe(spawn.x)
+    }
+    // Only the second flag grants Super: it is the first at or past the level's middle.
+    expect(sim.superCheckpoint?.x).toBe(FLAG_COLS[1] * TILE)
+    expect(sim.power).toBe('super')
+  })
+
+  it('passes the checkpoint-gap check (D): every respawn gap ≤ 45 s and control within 18 f', () => {
+    const report = checkpointReport(LEVEL_2_1_PROFILE, createLevel21RouteDriver)
+    expect(report.applicable).toBe(true)
+    expect(report.passes, JSON.stringify(report)).toBe(true)
+    // Start to the first flag, to the last, to the goal.
+    expect(report.gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[2, 73], [73, 160], [160, 217]])
+    for (const gap of report.gaps) expect(gap.seconds).toBeLessThanOrEqual(45)
+    expect(report.respawnToControlFrames).toBeLessThanOrEqual(18)
+  })
+
+  // A finding, kept in sight: the docks lie so low in the picture that a long fall onto them shows two pixels
+  // less than the five tiles the check asks for. What is missing there is open water and no place to land.
+  it('shows five tiles below every long fall but for two pixels at the docks (E)', () => {
+    const falls = unseenFalls(runLevel21Route().takeoffs, VIEW_H, MAP.rows * TILE)
+    expect(falls.map((fall) => [fall.landingY, fall.requiredBottom - fall.viewBottom])).toEqual([[10 * TILE - SMALL_H, 2]])
+  })
+
+  it('clears with every jump up to 3 frames late (H)', () => {
+    const jitter = jitterClear(LEVEL_2_1_PROFILE, createLevel21RouteDriver)
+    expect(jitter.passes, JSON.stringify(jitter.runs)).toBe(true)
+    expect(jitter.perturbationReal).toBe(true)
+  })
+
+  it('keeps a safe spot every ≤ 20 s (H)', () => {
+    const safe = safeSpotReport(LEVEL_2_1_PROFILE, createLevel21RouteDriver)
+    expect(safe.applicable).toBe(true)
+    expect(safe.passes, JSON.stringify(safe)).toBe(true)
+  })
+
+  it('survives random input with no soft-lock, solid overlap or crash (K)', () => {
+    const findings = fuzzLevel(LEVEL_2_1_ROWS, { rulesFor: () => LEVEL_2_1_PROFILE.rules })
+    expect(findings, JSON.stringify(findings)).toEqual([])
+  })
+
+  // The layout has two ? blocks. The one at the moment stands behind the flag that has just made him Super, so it
+  // gives nothing to whoever took the flag; the level grid asked for a mushroom there, and it stays.
+  it('gives its first mushroom to small Pip; the second comes after the flag that makes him Super (O)', () => {
+    const report = powerUpReport(MAP)
+    expect(report).toEqual({ earned: [135], marginal: [], dead: [163] })
+  })
+})

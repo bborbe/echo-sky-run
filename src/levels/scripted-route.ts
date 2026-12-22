@@ -1,6 +1,6 @@
 /**
  * The scripted route: how a level the general rightward autopilot cannot play (1-1 turns round at the
- * mill, 1-2 winds through four storeys, 1-3 goes back for a hatch, 1-4 climbs a mill to and fro) clears itself. A level lists its moves as waypoints, each a
+ * mill, 1-2 winds through four storeys, 1-3 goes back for a hatch, 1-4 climbs a mill to and fro, 2-1 rides moving Echoes) clears itself. A level lists its moves as waypoints, each a
  * direction and a target x with a jump or an Echo-at-apex action; this drives them through the real
  * `stepSim`.
  *
@@ -44,6 +44,11 @@ export interface RouteWaypoint {
   readonly echoFrom?: number
   /** Keep holding jump while rising after the Echo bounce (carries the leap onto the roof). */
   readonly holdJump?: boolean
+  /**
+   * Let this jump go after so many frames. Held to the end, a jump off a moving Echo that comes down on the
+   * same Echo springs off it again at once instead of stepping off onto the bank beside it.
+   */
+  readonly holdF?: number
   /** Hold the sprint key through this move. */
   readonly sprint?: boolean
   /**
@@ -184,7 +189,7 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
         if (st.onPlatSeen && !p.onPlatform && p.vy >= 0) st.released = true
         input.jump = !st.released
       } else {
-        input.jump = true
+        input.jump = wp.holdF === undefined || st.airFrames < wp.holdF
       }
     }
   }
