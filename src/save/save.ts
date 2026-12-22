@@ -12,6 +12,7 @@
  */
 
 import { sectionKey } from '../game/splits.ts'
+import { isTimeOfLevel, timesKey } from '../levels/revisions.ts'
 
 export const SAVE_KEY = 'echo-sky-run.v1'
 
@@ -28,7 +29,11 @@ export type LevelCounts = Readonly<Record<string, number>>
 
 export interface Save {
   readonly version: number
-  /** The fastest clear of level 1-1 in seconds, or null before the first finish. */
+  /**
+   * The fastest clear of level 1-1's **first** layout in seconds, or null. Legacy and read-only: it
+   * predates `bestTimes`, and 1-1 has been rebuilt since, so nothing writes a new time here. It is
+   * kept as proof that 1-1 was cleared, and for an older build reading the same save.
+   */
   readonly bestSeconds: number | null
   /**
    * The level ids the player has unlocked, or absent before this build tracked unlocks. Absent means
@@ -39,8 +44,9 @@ export interface Save {
   /** Relic Coins collected per level; a level with no entry has collected none. */
   readonly relics?: LevelCounts
   /**
-   * The fastest clear per level, in seconds. Level 1-1 is mirrored in `bestSeconds`, which predates
-   * this map and is what the results screen and the browser check read.
+   * The fastest clear per level, in seconds, under `timesKey(id)`: the level id, plus its layout
+   * revision once the level has been rebuilt (`1-1@2`). Section bests sit beside it (`1-1@2#0`).
+   * Read a level's time with `bestTimeFor`, never by indexing this map with an id.
    */
   readonly bestTimes?: LevelCounts
   /**
@@ -168,9 +174,10 @@ function storedBaronDefeated(stored: StoredSave): boolean {
 }
 
 /**
- * The per-level best-time map with level 1-1's entry materialised from `bestSeconds`. 1-1's best
- * time predates the map, so it is the one entry that can exist without a map key; keeping the two in
- * step on every read and write means a round-trip is stable.
+ * The per-level best-time map with the entry for 1-1's first layout (`1-1`) materialised from
+ * `bestSeconds`. That time predates the map, so it is the one entry that can exist without a map key;
+ * filling it on every read and write means a round-trip is stable. The key is the old layout's, so
+ * the time never shows on the rebuilt level.
  */
 function bestTimesWithAlias(bestSeconds: number | null, bestTimes: LevelCounts | undefined): LevelCounts {
   const merged: Record<string, number> = { ...(bestTimes ?? {}) }
@@ -284,41 +291,22 @@ export function storeSave(storage: Pick<Storage, 'setItem'> | null, save: Save):
 }
 
 /**
- * The save with `seconds` recorded if it beats the stored best for level 1-1. Returns the same
- * object when it does not, so a caller can skip the write — the same shape the settings sliders use
- * for "nothing moved". Every other field rides along, so recording a time never drops the unlock
- * list, the Relic Coins or the other levels' best times.
- */
-export function recordBest(save: Save, seconds: number): Save {
-  if (save.bestSeconds !== null && seconds >= save.bestSeconds) return save
-  return {
-    ...save,
-    bestSeconds: seconds,
-    bestTimes: { ...(save.bestTimes ?? {}), '1-1': seconds },
-  }
-}
-
-/**
  * The save with a level's best time recorded if it beats that level's stored best. Returns the same
- * object when it does not, so a caller can skip the write. Level 1-1 also updates `bestSeconds`,
- * which stays its alias for the results screen.
+ * object when it does not, so a caller can skip the write. Only the current layout's entry is read
+ * and written; an older layout's time stays as it was, and so does the legacy `bestSeconds`.
  */
 export function recordLevelBest(save: Save, id: string, seconds: number): Save {
   if (id === '') return save
   const times = save.bestTimes ?? {}
-  const current = times[id]
+  const key = timesKey(id)
+  const current = times[key]
   if (current !== undefined && seconds >= current) return save
-  if (id === '1-1' && save.bestSeconds !== null && seconds >= save.bestSeconds) return save
-  return {
-    ...save,
-    ...(id === '1-1' ? { bestSeconds: seconds } : {}),
-    bestTimes: { ...times, [id]: seconds },
-  }
+  return { ...save, bestTimes: { ...times, [key]: seconds } }
 }
 
 /**
  * The save with a level's per-section best durations recorded where this run beat them. Section
- * bests live in `bestTimes` under `${id}#${index}` (see `sectionKey`), so the results screen can show
+ * bests live in `bestTimes` under `${timesKey(id)}#${index}` (see `sectionKey`), so the results screen can show
  * time lost per section without a schema change. Returns the same object when nothing improved, so a
  * caller can skip the write.
  */
@@ -328,7 +316,7 @@ export function recordSectionBests(save: Save, id: string, durations: readonly n
   let changed = false
   durations.forEach((seconds, index) => {
     if (!Number.isFinite(seconds) || seconds < 0) return
-    const key = sectionKey(id, index)
+    const key = sectionKey(timesKey(id), index)
     const current = times[key]
     if (current === undefined || seconds < current) {
       times[key] = seconds
@@ -346,7 +334,7 @@ export function recordSectionBests(save: Save, id: string, durations: readonly n
 export function sectionBests(save: Save, id: string, count: number): (number | null)[] {
   const out: (number | null)[] = []
   for (let index = 0; index < count; index++) {
-    const value = save.bestTimes?.[sectionKey(id, index)]
+    const value = save.bestTimes?.[sectionKey(timesKey(id), index)]
     out.push(typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null)
   }
   return out
@@ -374,14 +362,33 @@ export function recordSecretExit(save: Save, id: string): Save {
   return { ...save, secretExits: { ...(save.secretExits ?? {}), [id]: 1 } }
 }
 
+function isTime(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0
+}
+
 /**
- * The best time on a level in seconds, or null before it has been cleared. Reads the per-level map
- * through `bestTimesWithAlias`, so level 1-1's legacy `bestSeconds` is honoured even on a save that
- * predates the map — 1-1 is the one entry that can exist without a map key.
+ * The best time on a level's current layout in seconds, or null before that layout has been cleared.
+ * Null does not mean "never cleared": the level may have been rebuilt since. Ask `hasClearTime`.
  */
 export function bestTimeFor(save: Save, id: string): number | null {
-  const v = bestTimesWithAlias(save.bestSeconds, save.bestTimes)[id]
-  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
+  const v = bestTimesWithAlias(save.bestSeconds, save.bestTimes)[timesKey(id)]
+  return isTime(v) ? v : null
+}
+
+/** The best times to show for `ids`, keyed by level id; a level with none is left out. */
+export function bestTimesFor(save: Save, ids: readonly string[]): LevelCounts {
+  const out: Record<string, number> = {}
+  for (const id of ids) {
+    const best = bestTimeFor(save, id)
+    if (best !== null) out[id] = best
+  }
+  return out
+}
+
+/** True when the save holds a clear time for `id` on any layout it has had, the current one or older. */
+export function hasClearTime(save: Save, id: string): boolean {
+  const times = bestTimesWithAlias(save.bestSeconds, save.bestTimes)
+  return Object.entries(times).some(([key, seconds]) => isTimeOfLevel(key, id) && isTime(seconds))
 }
 
 /**

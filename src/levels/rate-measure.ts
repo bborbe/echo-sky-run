@@ -11,10 +11,9 @@ import { createSim, stepSim } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import {
   CHASER_BOT,
-  CHECKPOINT,
   CRATE_CRAB,
+  findCheckpoints,
   findTile,
-  findTiles,
   GEAR_GOOMBA,
   GUST_WING,
   HOOK_GULL,
@@ -121,12 +120,18 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
   const kinds = tileKinds(map)
   const pits = pitColumns(map)
 
-  const autopilot = runAutopilot(profile)
+  const { route } = inputs
+  const autopilot = route === undefined ? runAutopilot(profile) : route.run()
   // The casual route is the level's own walking-pace plan when it declares one; otherwise the
   // no-sprint clear. 1-4 has no no-sprint clear (a walker is squashed by an intro piston), so it
   // declares the plan that survives — reading a dead run's frames as its casual pace would be a
-  // measurement of nothing.
-  const casual = inputs.casualRoute === undefined ? runAutopilot(profile, { sprint: false }) : inputs.casualRoute()
+  // measurement of nothing. A level's own route never sprints, so it is its casual clear too.
+  const casual =
+    inputs.casualRoute !== undefined
+      ? inputs.casualRoute()
+      : route === undefined
+        ? runAutopilot(profile, { sprint: false })
+        : autopilot
 
   // Check E on both routes (the sprint clear and the casual clear) — a blind landing is lethal
   // when a pit or a hazard lies under its arc, between take-off and landing.
@@ -156,9 +161,9 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
 
   // Check D, plus the run-up half of the 5-anchor: spawn and every checkpoint (not the goal) need
   // clear tiles.
-  const cp = checkpointReport(profile)
+  const cp = checkpointReport(profile, route?.driver)
   // Respawn points (spawn and every checkpoint, not the goal) with the row the player stands in.
-  const respawns = [findTile(map, SPAWN), ...findTiles(map, CHECKPOINT)]
+  const respawns = [findTile(map, SPAWN), ...findCheckpoints(map)]
     .filter((cell): cell is { x: number; y: number } => cell !== null)
     .map((cell) => ({ col: Math.floor(cell.x / TILE), row: Math.floor(cell.y / TILE) }))
   /** Danger beside the standing cell, on the lane: a hazard no more than two rows above the feet row. */
@@ -169,8 +174,8 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
   const unsafe = respawns.filter((r) => near(r, 0, RESPAWN_RUN_UP_TILES)).map((r) => r.col)
   const danger = respawns.filter((r) => near(r, -1, 1)).map((r) => r.col)
 
-  const jitter = jitterClear(profile)
-  const spots = safeSpotReport(profile)
+  const jitter = jitterClear(profile, route?.driver)
+  const spots = safeSpotReport(profile, route?.driver)
   const fuzz = fuzzLevel(profile.rows)
 
   const encounters = encounterList(map)
@@ -221,8 +226,8 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
     for (const line of report.lines) {
       const beat = /^beat "(.+)" without Echo$/.exec(line.check)
       if (beat !== null) beatsWithoutEcho.push({ id: beat[1], status: line.status })
-      const forb = /^forbidden "(.+)" \(expect (blocked|reachable)\)$/.exec(line.check)
-      if (forb !== null) forbidden.push({ id: forb[1], expect: forb[2] as 'blocked' | 'reachable', status: line.status })
+      const forb = /^forbidden "(.+)" \(expect (blocked|found)\)$/.exec(line.check)
+      if (forb !== null) forbidden.push({ id: forb[1], expect: forb[2] === 'found' ? 'reachable' : 'blocked', status: line.status })
     }
     solver = { beatsWithoutEcho, forbidden }
   }

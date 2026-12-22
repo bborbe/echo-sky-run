@@ -5,7 +5,7 @@ import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT, pistonExten
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { LEVEL_1_1_ROWS } from '../levels/level1-1.level.ts'
+import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
 import { SoundWatcher } from './events.ts'
 import type { SoundEvent } from './recipes.ts'
 
@@ -223,7 +223,7 @@ describe('sound events from the fixed step', () => {
   })
 
   it('raises 1-1 events along a plain run of the real level', () => {
-    const sim = createSim(parseLevel(LEVEL_1_1_ROWS))
+    const sim = createSim(parseLevel(OLD_LEVEL_1_1_ROWS))
     const heard = play(sim, 400, (i) => ({ ...IDLE, right: true, jump: true, jumpPressed: i % 40 === 0 }))
     expect(count(heard, 'jump')).toBeGreaterThan(0)
     expect(count(heard, 'land')).toBeGreaterThan(0)

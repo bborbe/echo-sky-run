@@ -58,8 +58,9 @@ export function sectionDeltas(
 
 /**
  * The `bestTimes` key a level's section best is stored under. Section bests live in the existing
- * per-level map rather than in a new schema field, so a save needs no version bump: `1-1` keeps the
- * level total, and `1-1#0` … `1-1#3` hold the four section durations.
+ * per-level map rather than in a new schema field, so a save needs no version bump: `1-2` keeps the
+ * level total, and `1-2#0` … `1-2#3` hold the four section durations. The save passes the level's
+ * `timesKey`, so a rebuilt level's sections carry its revision too (`1-1@2#0`).
  */
 export function sectionKey(levelId: string, index: number): string {
   return `${levelId}#${index}`

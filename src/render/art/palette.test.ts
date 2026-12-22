@@ -30,6 +30,8 @@ const HAZARDS = [
   'hook-gull-fly',
   'hook-gull-lock',
   'hook-gull-dive',
+  'glow-bat-hover',
+  'mirror-slime-rest',
   'piston-legs',
   'piston-head',
 ] as const
@@ -57,10 +59,11 @@ function signature(anim: Animation, frame: Mask, palette: Palette): string {
 }
 
 describe('level themes', () => {
-  it('1-1 and unknown levels resolve to the base palette', () => {
-    expect(paletteFor('1-1')).toBe(INK)
+  it('1-1 resolves to the windmill-meadows kit palette; unknown levels resolve to the base', () => {
+    expect(paletteFor('1-1')).toEqual(allPalettes().find((p) => p.id === 'kit windmill-meadows')?.ink)
+    expect(paletteFor('1-1')).not.toBe(INK)
     expect(paletteFor('')).toBe(INK)
-    expect(skyFor('1-1')).toBe(SKY)
+    expect(skyFor('1-1')).toEqual(allPalettes().find((p) => p.id === 'kit windmill-meadows')?.sky)
     expect(skyFor('nope')).toBe(SKY)
   })
 

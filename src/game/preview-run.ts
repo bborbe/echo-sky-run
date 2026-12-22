@@ -50,7 +50,10 @@ export interface PreviewRunner {
  * `planFor` names where each level's run places its Echo — the same list the level's toolkit profile
  * declares. A level with no plan runs with the Echo unplaced.
  */
-export function createPreviewRunner(planFor: (levelId: string) => EchoPlan): PreviewRunner {
+export function createPreviewRunner(
+  planFor: (levelId: string) => EchoPlan,
+  driverFor?: (levelId: string) => AutopilotDriver | undefined,
+): PreviewRunner {
   let run: PreviewRun | null = null
   let done = false
   let started = 0
@@ -77,7 +80,7 @@ export function createPreviewRunner(planFor: (levelId: string) => EchoPlan): Pre
         levelId: level.id,
         map,
         sim,
-        driver: createAutopilotDriver(planFor(level.id)),
+        driver: driverFor?.(level.id) ?? createAutopilotDriver(planFor(level.id)),
         prevX: sim.player.x,
         prevY: sim.player.y,
       }

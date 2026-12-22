@@ -24,9 +24,12 @@
  * `test-crate-crab` is the Crate-Crab's room: a crab on a timber quay beside an Echo-width gap.
  * `test-rigging` is the rope-net rigging's room: a low net, a tall net to an airship deck and a jump
  * from that deck onto a second net across the water gap.
+ * `test-glow-bat` is world 3's Glow-Bat beside the warp: a bat to watch dive safely, then a bat
+ * whose dive a warp back must wait out. It declares `warp`, like `test-warp`.
+ * `test-mirror-slime` is world 3's Mirror-Slime beside the warp: a slime to watch leap to the spot
+ * Pip warped away from, then a plate held by a slime after Pip warps off it. It declares `warp`.
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
- * `test-1-1` is the candidate for the rebuilt level 1-1: the kit on a whole level, there and back.
  */
 import type { ArtKit } from './art-kit.ts'
 
