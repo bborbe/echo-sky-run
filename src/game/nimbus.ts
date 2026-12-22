@@ -86,9 +86,9 @@ export function startPeck(field: NimbusField): boolean {
   return true
 }
 
-/** Gear-Goombas and Gust-Wings are the enemies a peck defeats. */
+/** Gear-Goombas and the flyers (Gust-Wings, Glow-Bats) are the enemies a peck defeats. */
 export function peckDefeats(kind: EnemyKind): boolean {
-  return kind === 'gear-goomba' || kind === 'gust-wing'
+  return kind === 'gear-goomba' || kind === 'gust-wing' || kind === 'glow-bat'
 }
 
 /** Run the live peck hitbox against the enemies; returns true when it defeated one. */

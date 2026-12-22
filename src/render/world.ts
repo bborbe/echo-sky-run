@@ -38,10 +38,12 @@ import {
   DOOR,
   ECHO_SWITCH,
   GEAR_GOOMBA,
+  GLOW_BAT,
   GOAL,
   GUST_WING,
   HINT_STONE,
   LATCHED_DOOR,
+  MIRROR_SLIME,
   NIMBUS,
   PISTON,
   PISTON_PHASE_1,
@@ -94,7 +96,7 @@ import {
 import { tileMask, tileShape } from './art/tiles.ts'
 import { bake, paint, type Baked } from './atlas.ts'
 import type { NearMill } from './background.ts'
-import { spriteOrigin } from './anchor.ts'
+import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
 
@@ -350,7 +352,7 @@ export const SWITCH_SINK_PX = 4
  */
 const DRAW_ECHO_SWITCH: PropPainter = (ctx, cell, frame, state) => {
   const sw = switchAt(state, cell.x, cell.floor - TILE)
-  const pressed = sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes)
+  const pressed = sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies)
   const img = frame('echo-switch', 0, 1)
   const x = sw?.x ?? cell.x
   const y = sw?.y ?? cell.floor - TILE
@@ -824,6 +826,8 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [SPIKE_BEETLE, 'enemy'],
   [GUST_WING, 'enemy'],
   [CHASER_BOT, 'enemy'],
+  [GLOW_BAT, 'enemy'],
+  [MIRROR_SLIME, 'enemy'],
   [NIMBUS, 'nimbus'],
 ])
 
@@ -1215,7 +1219,34 @@ export class WorldPainter {
   private drawEnemy(ctx: CanvasRenderingContext2D, enemy: Enemy, tick: number): void {
     const facing: -1 | 1 = enemy.vx > 0 ? -1 : 1
     let img: HTMLCanvasElement
-    if (enemy.kind === 'gear-goomba') {
+    if (enemy.kind === 'mirror-slime') {
+      // The pose is the slime's own phase: wobbling at rest, pulsing bright while it announces, the
+      // spinning arc while it leaps, and the flat puddle while squashed. The announce and the leap
+      // carry a sparkle halo behind the sprite so the telegraph reads at a glance.
+      if (enemy.slimeState === 'squashed') img = this.frame('mirror-slime-squash', 0, 1)
+      else if (enemy.slimeState === 'announce') img = this.frame('mirror-slime-announce', Math.floor(tick / 4), 1)
+      else if (enemy.slimeState === 'leap') img = this.frame('mirror-slime-leap', Math.floor(tick / 4), 1)
+      else img = this.frame('mirror-slime-rest', Math.floor(tick / 12), 1)
+      if (enemy.slimeState === 'announce' || enemy.slimeState === 'leap') {
+        const aura = this.frame('mirror-slime-aura', Math.floor(tick / 4), 1)
+        const ao = overlayOrigin(enemy, img.width, img.height, aura.width, aura.height)
+        ctx.drawImage(aura, ao.x, ao.y)
+      }
+    } else if (enemy.kind === 'glow-bat') {
+      // The pose is the bat's own phase: hovering, announcing (wings raised, glow pulsing), diving
+      // or the drooped pause. It faces the locked spot while it announces and dives.
+      const toward: -1 | 1 = enemy.batTargetX >= enemy.x + enemy.w / 2 ? -1 : 1
+      if (enemy.batState === 'announce') img = this.frame('glow-bat-announce', Math.floor(tick / 4), toward)
+      else if (enemy.batState === 'dive') img = this.frame('glow-bat-dive', Math.floor(tick / 4), toward)
+      else if (enemy.batState === 'recover') img = this.frame('glow-bat-recover', 0, toward)
+      else img = this.frame('glow-bat-hover', Math.floor(tick / 8), 1)
+      // The announce and the dive carry a pulsing halo behind the sprite, so the telegraph reads.
+      if (enemy.batState === 'announce' || enemy.batState === 'dive') {
+        const aura = this.frame('glow-bat-aura', Math.floor(tick / 4), 1)
+        const ao = overlayOrigin(enemy, img.width, img.height, aura.width, aura.height)
+        ctx.drawImage(aura, ao.x, ao.y)
+      }
+    } else if (enemy.kind === 'gear-goomba') {
       img = this.frame('goomba-walk', Math.floor(tick / 10), facing)
     } else if (enemy.kind === 'spike-beetle') {
       img = this.frame('spike-beetle-walk', Math.floor(tick / 10), facing)
