@@ -1778,7 +1778,7 @@ export function solve(options: ReachOptions): ReachResult {
     // A no-Echo question has a geometric answer even when the search space is far past any cap: the
     // target is either behind an Echo door, or above a climb the engine cannot make without one.
     if (!options.echo) {
-      const proof = proveDoorSealed(map, options.target, options.rules) ?? proveClimbSealed(map, options.target)
+      const proof = proveDoorSealed(map, options.target, options.rules) ?? proveClimbSealed(map, options.target, options.rules)
       if (proof !== null) {
         return {
           verdict: 'unreachable',

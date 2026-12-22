@@ -76,3 +76,39 @@ describe('the door seal and death lifts', () => {
     expect(proveDoorSealed(parseLevel(B2), { kind: 'goal' }, {})).toBeNull()
   })
 })
+
+/** Two doors side by side open as one gate, though only the first is near the switch (room 1). */
+const PAIR = [
+  '##############',
+  '#########CF..#',
+  ...Array(7).fill('############.#'),
+  '#............#',
+  '#............#',
+  '#S.sDD.......#',
+  '#########.####',
+  '#########.####',
+]
+
+/** A latched door met from its right side is open (room 2). */
+const LATCH = [
+  '##############',
+  '#..FC#########',
+  ...Array(7).fill('#.############'),
+  '#............#',
+  '#............#',
+  '#.....d..S.s.#',
+  '####.#########',
+  '####.#########',
+]
+
+describe('the door seal opens whatever could be open', () => {
+  it('refuses when a touching door is near a switch (room 1) and when a latched door is met from the right (room 2)', () => {
+    for (const [rows, move] of [[PAIR, { right: true }], [LATCH, { left: true }]] as const) {
+      const sim = createSim(parseLevel(rows), undefined, {})
+      for (let f = 0; f < 400 && !sim.goalReached; f++) stepSim(sim, { ...IDLE, ...move })
+      expect([sim.goalReached, sim.deaths]).toEqual([true, 1])
+      expect(proveDoorSealed(parseLevel(rows), { kind: 'goal' }, {})).toBeNull()
+    }
+  })
+})
+
