@@ -8,7 +8,15 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.28.1
+
+- chore: the browser check of the way from 1-4 into the Baron's arena waits for the results screen before it presses CONTINUE, and for the arena after it. On a slow machine it pressed too early and failed by chance.
+
+- fix: the page is published although GitHub lists the upload a moment late. The publish job looked for it once and failed; now, after a failure, it waits half a minute and tries a second time. A failed run can also be started again: each run attempt has an upload name of its own.
+
+- fix: a turtle's shell that is sliding when Pip dies is gone when he comes back. It never stops by itself, so between two walls it could run over the flag again and again and take a life each time. A shell at rest stays.
+
+## v0.28.0
 
 - feat: level 2-1, Running the Pier, World 2's first level: an Echo left at a run keeps moving and carries Pip over the water. He tries it over an empty dry dock, then over open water, and at the end he sprints off the pier and rides past six ringing buoys onto a ship. The run key picks the Echo's speed, and a painted board at the start shows both. It has three Relic Coins, a medal table and its own golden replay.
 
