@@ -97,6 +97,11 @@ export const SAW_BLADE = 'z'
  */
 export const TIMED_DOOR = 'T'
 /**
+ * A Relic Coin: one of the three collectible coins a level places (game description § 5). One tile
+ * square, collected once on contact and kept across a death. `c` is unused by every other tile.
+ */
+export const RELIC_COIN = 'c'
+/**
  * Timed door phase tiles, the same convention as the pistons: the plain `T` starts at phase 0 and
  * each further tile starts a quarter of the door's cycle (`60` f) later, so a row can be staggered
  * without a second level format. `U`, `V` and `W` are otherwise unused characters.
@@ -299,5 +304,10 @@ export function findTimedDoorSpawns(map: TileMap): { x: number; y: number; phase
     }
   }
   return spawns
+}
+
+/** Where the level's Relic Coins sit. One tile square, so the cell's top-left is the coin. */
+export function findRelicCoinSpawns(map: TileMap): { x: number; y: number }[] {
+  return findTiles(map, RELIC_COIN)
 }
 
