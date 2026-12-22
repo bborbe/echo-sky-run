@@ -57,7 +57,7 @@ import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, reco
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
-import { mountGamepad } from './ui/gamepad-shell.ts'
+import { isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
 import {
   defaultSettings,
   loadSettings,
@@ -65,16 +65,9 @@ import {
   SPEEDS,
   type Settings,
 } from './settings/settings.ts'
-import {
-  actionForCode,
-  allCodes,
-  backCodes,
-  isHeld,
-  nextAction,
-  rebind,
-  type Action,
-  keyName,
-} from './ui/bindings.ts'
+import { backCodes, isHeld, nextAction, rebind, type Action, keyName } from './ui/bindings.ts'
+import { pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
+import { routeKeyDown } from './ui/key-route.ts'
 import {
   activate,
   backTarget,
@@ -645,7 +638,7 @@ function advance(input: SimInput): void {
 
   const p = sim.player
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
-  animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, finished: sim.goalReached })
+  animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, climbing: p.climb, finished: sim.goalReached })
   juice.tick()
   // A finished run does not step; there is nothing for the juice to read.
   if (sim.frames === framesBefore) return
@@ -757,16 +750,9 @@ let tick = 0
 let recorded = false
 
 const held = new Set<string>()
-const edge = { jump: false, echo: false }
+const edge: KeyEdge = { jump: false, echo: false }
 /** Set while a test-seam step is driving; null means the renderer uses the stepper's own alpha. */
 let renderAlpha: number | null = null
-
-// Only the game's own keys are captured. A modified key is never a game key: Ctrl+R must reload the
-// page rather than reset the run, and preventDefault on every keydown would swallow it. The set is
-// the bindings table's, so a rebind changes which keys the handler claims without another edit here.
-function isGameKey(code: string): boolean {
-  return allCodes(settings.bindings).has(code)
-}
 
 function resetGame(): void {
   map = parseLevel(rowsFor(currentLevel) ?? [])
@@ -783,6 +769,7 @@ function resetGame(): void {
   // handler ignores repeats.
   edge.jump = false
   edge.echo = false
+  edge.jumpShared = false
   tick = 0
   recorded = false
   signShown = false
@@ -839,12 +826,7 @@ function readKeys(): SimInput {
   if (!echoHeld) echoDownFrame = null
   else if (echoDownFrame === null) echoDownFrame = sim.frames
   return {
-    left: isHeld(held, settings.bindings, 'left'),
-    right: isHeld(held, settings.bindings, 'right'),
-    jump: isHeld(held, settings.bindings, 'jump'),
-    jumpPressed: edge.jump,
-    sprint: isHeld(held, settings.bindings, 'run'),
-    echoPressed: edge.echo,
+    ...readLevelInput(held, settings.bindings, edge, sim.player.climb),
     echoHeldF: echoHeld && echoDownFrame !== null ? sim.frames - echoDownFrame + 1 : 0,
   }
 }
@@ -1167,90 +1149,83 @@ window.addEventListener('keydown', (event) => {
   // raises plays. A pad's synthetic key is not a gesture and cannot unlock.
   if (event.isTrusted) audio.unlock()
 
-  // Any key dismisses the card, and the press that dismisses it is not also a game input — otherwise
-  // reading the controls costs the player a jump.
-  if (controls.visible()) {
-    event.preventDefault()
-    controls.hide()
-    audio.play('ui-close')
-    return
+  // What one keydown does is the pure `routeKeyDown` decision; this listener only performs it.
+  const route = routeKeyDown(
+    {
+      screen,
+      controlsVisible: controls.visible(),
+      capturing,
+      bindings: settings.bindings,
+      deathRecorder: deathRecorder !== null,
+    },
+    event.code,
+    {
+      repeat: event.repeat,
+      dedicatedJump: isPadJumpEvent(event),
+      escapeLeavesFullscreen:
+        event.code === 'Escape' && escapeLeavesFullscreen(document.fullscreenElement !== null, performance.now()),
+    },
+  )
+
+  switch (route.kind) {
+    case 'dismiss-controls':
+      event.preventDefault()
+      controls.hide()
+      audio.play('ui-close')
+      return
+    case 'capture':
+      event.preventDefault()
+      capturing = false
+      applySettings({ ...settings, bindings: rebind(settings.bindings, rebindAction, [route.code]) })
+      audio.play('ui-tick')
+      return
+    case 'controls':
+      event.preventDefault()
+      controls.show()
+      audio.play('ui-open')
+      return
+    case 'fullscreen':
+      event.preventDefault()
+      toggleFullscreen()
+      return
+    case 'export-deaths':
+      event.preventDefault()
+      exportDeaths()
+      return
+    case 'menu':
+      // The debug overlay owns the backtick and O; it sees menu keys and level keys alike.
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      menuKey(route.code)
+      return
+    case 'pause':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      releaseAll()
+      show('pause')
+      return
+    case 'reset':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      resetGame()
+      return
+    case 'repeat':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      return
+    case 'ignore':
+      overlay.onKeyDown(event)
+      return
+    case 'game':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      pressKey(held, edge, settings.bindings, route.code, route.dedicatedJump)
+      return
   }
-
-  // A rebind row is waiting: the next press becomes that action's key and is not also a game input.
-  if (capturing) {
-    event.preventDefault()
-    capturing = false
-    applySettings({ ...settings, bindings: rebind(settings.bindings, rebindAction, [event.code]) })
-    audio.play('ui-tick')
-    return
-  }
-
-  if (event.code === 'KeyH') {
-    event.preventDefault()
-    controls.show()
-    audio.play('ui-open')
-    return
-  }
-
-  if (event.code === 'KeyF') {
-    event.preventDefault()
-    toggleFullscreen()
-    return
-  }
-
-  // E exports the recorded deaths. Only bound when `?record=1` asked for a recorder, so a normal
-  // playthrough never has a key that writes a file.
-  if (event.code === 'KeyE' && deathRecorder !== null) {
-    event.preventDefault()
-    exportDeaths()
-    return
-  }
-
-  // Esc leaves fullscreen natively. Swallowing that same keydown as a pause would make one press
-  // do two things, so a press inside the exit grace window is left to the browser.
-  if (event.code === 'Escape' && escapeLeavesFullscreen(document.fullscreenElement !== null, performance.now())) {
-    return
-  }
-
-  // The debug overlay owns the backtick and O. P is the spec's pause key whether the overlay is on
-  // screen or not — it used to be split by visibility, which with the overlay on by default in the
-  // dev build would have left the play gates with no pause at all.
-  overlay.onKeyDown(event)
-
-  // A menu screen owns every key: a stray press on the title must not start a run, and one on the
-  // pause must not move Pip. The three that work everywhere — H, F and dismissing the controls card
-  // — are handled above this point.
-  if (screen !== 'level') {
-    event.preventDefault()
-    menuKey(event.code)
-    return
-  }
-
-  if (settings.bindings.pause.includes(event.code)) {
-    event.preventDefault()
-    releaseAll()
-    show('pause')
-    return
-  }
-
-  // R restarts the run; it is a fixed key, not a bindable action.
-  if (event.code === 'KeyR') {
-    event.preventDefault()
-    resetGame()
-    return
-  }
-
-  if (!isGameKey(event.code)) return
-  event.preventDefault()
-  if (event.repeat) return
-  const action = actionForCode(settings.bindings, event.code)
-  if (action === 'jump') edge.jump = true
-  if (action === 'echo') edge.echo = true
-  held.add(event.code)
 })
 
 window.addEventListener('keyup', (event) => {
-  held.delete(event.code)
+  releaseKey(held, event.code)
 })
 
 // A click is a gesture too: a player who clicks the page before pressing a key hears the game.
@@ -1264,6 +1239,7 @@ function releaseAll(): void {
   held.clear()
   edge.jump = false
   edge.echo = false
+  edge.jumpShared = false
 }
 window.addEventListener('blur', releaseAll)
 document.addEventListener('visibilitychange', () => {
@@ -1352,6 +1328,7 @@ function frame(now: number): void {
       // An edge is consumed by the first fixed step that sees it.
       edge.jump = false
       edge.echo = false
+      edge.jumpShared = false
       tick += 1
     })
   }

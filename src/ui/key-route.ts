@@ -1,0 +1,72 @@
+/**
+ * What one keydown does, as a pure decision. The shell's listener reads the DOM facts (modifier keys,
+ * audio unlock, the fullscreen escape grace, the debug overlay) and hands the rest here, so the order
+ * that matters — a press that dismisses the controls card, confirms a menu, starts a level or resumes
+ * from pause is never ALSO a game press — is a unit test rather than something to eyeball.
+ *
+ * The order is the shell's original: the controls card, a waiting rebind row, H / F / E, the
+ * fullscreen escape, then the menu for any non-level screen, then pause, R, and the level's own keys.
+ */
+import type { Bindings } from './bindings.ts'
+import { allCodes } from './bindings.ts'
+import { PAD_DOWN, PAD_UP } from './gamepad.ts'
+import type { GameScreen } from './screens.ts'
+
+export type KeyRoute =
+  | { readonly kind: 'dismiss-controls' }
+  | { readonly kind: 'capture'; readonly code: string }
+  | { readonly kind: 'controls' }
+  | { readonly kind: 'fullscreen' }
+  | { readonly kind: 'export-deaths' }
+  | { readonly kind: 'menu'; readonly code: string }
+  | { readonly kind: 'pause' }
+  | { readonly kind: 'reset' }
+  | { readonly kind: 'game'; readonly code: string; readonly dedicatedJump: boolean }
+  | { readonly kind: 'repeat' }
+  | { readonly kind: 'ignore' }
+
+export interface KeyRouteState {
+  readonly screen: GameScreen
+  readonly controlsVisible: boolean
+  readonly capturing: boolean
+  readonly bindings: Bindings
+  readonly deathRecorder: boolean
+}
+
+export interface KeyRouteOptions {
+  /** The key is an auto-repeat of a held key: swallowed, never a fresh press. */
+  readonly repeat?: boolean
+  /** The press is the pad's A button: a dedicated jump, never a key shared with up. */
+  readonly dedicatedJump?: boolean
+  /** Esc is leaving fullscreen natively, so the browser owns this press. */
+  readonly escapeLeavesFullscreen?: boolean
+}
+
+/** True for a code the level's own handler claims: a bound action's key, or the pad's vertical codes. */
+export function isLevelKey(bindings: Bindings, code: string): boolean {
+  return allCodes(bindings).has(code) || code === PAD_UP || code === PAD_DOWN
+}
+
+/** Decide what one keydown does. Pure: the shell performs the returned action. */
+export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRouteOptions = {}): KeyRoute {
+  // Any key dismisses the card, and the press that dismisses it is not also a game input — otherwise
+  // reading the controls costs the player a jump.
+  if (state.controlsVisible) return { kind: 'dismiss-controls' }
+  // A rebind row is waiting: the next press becomes that action's key and is not also a game input.
+  if (state.capturing) return { kind: 'capture', code }
+  if (code === 'KeyH') return { kind: 'controls' }
+  if (code === 'KeyF') return { kind: 'fullscreen' }
+  // E exports the recorded deaths, only when `?record=1` asked for a recorder.
+  if (code === 'KeyE' && state.deathRecorder) return { kind: 'export-deaths' }
+  // Esc leaves fullscreen natively; swallowing it as a pause would make one press do two things.
+  if (code === 'Escape' && options.escapeLeavesFullscreen === true) return { kind: 'ignore' }
+  // A menu screen owns every key: a stray press on the title must not start a run, and one on the
+  // pause must not move Pip.
+  if (state.screen !== 'level') return { kind: 'menu', code }
+  if (state.bindings.pause.includes(code)) return { kind: 'pause' }
+  // R restarts the run; it is a fixed key, not a bindable action.
+  if (code === 'KeyR') return { kind: 'reset' }
+  if (!isLevelKey(state.bindings, code)) return { kind: 'ignore' }
+  if (options.repeat === true) return { kind: 'repeat' }
+  return { kind: 'game', code, dedicatedJump: options.dedicatedJump === true }
+}

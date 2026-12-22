@@ -10,7 +10,7 @@
 import type { CargoSpec } from '../../game/cargo.ts'
 import type { ArtKit, CargoCrate, HarbourDecor, HarbourKit } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
-import { ONEWAY, QUESTION, isOneWay, isSolid, parseLevel, tileAt, type TileMap } from '../../physics/tilemap.ts'
+import { ONEWAY, QUESTION, isOneWay, isRigging, isSolid, parseLevel, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { hash, Pen as KitPen, type KitGrid } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
 import { HARBOUR_PAINT, HARBOUR_TERRAIN, type Palette } from './palette.ts'
@@ -227,6 +227,39 @@ function drawPallet(pen: Pen, map: TileMap, col: number, row: number): void {
   }
 }
 
+
+/**
+ * A rope-net rigging tile: a diamond mesh of hemp between the net's side ropes, lashed to an iron
+ * spar across its top. Drawn from global pixels so the mesh runs on across tiles, with the side ropes
+ * only on the net's own outer edges so a wide net reads as one piece. It uses the dockside rope inks
+ * (never a solid's) and stays sparse, so Pip's silhouette reads clearly in front of it.
+ */
+function drawRigging(pen: Pen, map: TileMap, col: number, row: number): void {
+  const x0 = col * TILE
+  const y0 = row * TILE
+  const leftOpen = !isRigging(tileAt(map, col - 1, row))
+  const rightOpen = !isRigging(tileAt(map, col + 1, row))
+  const topOpen = !isRigging(tileAt(map, col, row - 1))
+  for (let v = 0; v < TILE; v++) {
+    for (let u = 0; u < TILE; u++) {
+      const gx = x0 + u
+      const gy = y0 + v
+      if (topOpen && v < 2) {
+        pen.dot(gx, gy, v === 0 ? 'ironLit' : 'iron')
+        continue
+      }
+      if ((leftOpen && u < 2) || (rightOpen && u >= TILE - 2)) {
+        const edge = leftOpen && u < 2 ? u : TILE - 1 - u
+        pen.dot(gx, gy, edge === 0 ? 'hemp' : 'hempShade')
+        continue
+      }
+      const a = (gx + gy) % 8
+      const b = (gx - gy + 8000) % 8
+      if (a === 0 || b === 0) pen.dot(gx, gy, a === 0 && b === 0 ? 'hempShade' : 'hemp')
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------
 // Dockside decoration
 // ---------------------------------------------------------------------------------------------------
@@ -420,6 +453,7 @@ export function harbourGrid(map: TileMap, kit: HarbourKit): KitGrid {
       const ch = tileAt(map, col, row)
       if (ch === QUESTION) continue
       if (isOneWay(ch)) drawPallet(pen, map, col, row)
+      else if (isRigging(ch)) drawRigging(pen, map, col, row)
       else if (isSolid(ch) && crateAt(cargo, col, row) === undefined) drawDockCell(pen, map, col, row, cargo)
     }
   }

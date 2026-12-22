@@ -1157,7 +1157,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.forceHit = false
 
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
-  if (input.echoPressed) {
+  // While holding on to rigging the Echo key is refused: the charge is kept and nothing is placed, so
+  // a climber never strands a ghost platform across the net or wastes the one air charge by accident.
+  if (input.echoPressed && !sim.player.climb) {
     placeEcho(
       sim.field,
       playerBox(sim.player),
@@ -1212,6 +1214,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.player.grounded = false
         // He left the deck he stood on, so nothing may carry him from the place he arrives at.
         sim.cargoRiding = -1
+        sim.player.climb = false
+        sim.player.climbLock = false
       }
     }
   }
@@ -1320,6 +1324,12 @@ export function stepSim(sim: SimState, input: SimInput): void {
       throwOff(sim.nimbus)
       sim.player.vy = -STOMP_BOUNCE
       sim.player.grounded = false
+      // Thrown off the mount mid-climb: he lets go of the net too, so the bounce is not cancelled
+      // by the climb step and he cannot re-grab until he is clear of it.
+      if (sim.player.climb) {
+        sim.player.climb = false
+        sim.player.climbLock = true
+      }
     } else {
       const hit = applyHit(sim.power)
       if (hit.died) {
@@ -1329,6 +1339,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
       } else {
         setTier(sim, hit.tier)
         sim.invuln = INVULN_F
+        // A hit knocks him off the net: he falls and cannot re-grab until he is clear of it.
+        if (sim.player.climb) {
+          sim.player.climb = false
+          sim.player.climbLock = true
+        }
       }
     }
   }

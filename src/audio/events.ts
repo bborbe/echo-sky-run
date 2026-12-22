@@ -53,6 +53,7 @@ export class SoundWatcher {
 
   private frames = 0
   private jumpFires = false
+  private wasClimbing = false
   private wasGrounded = false
   private prevVy = 0
   private deaths = 0
@@ -78,6 +79,7 @@ export class SoundWatcher {
     // The jump rule of `stepPlayer`: a press (new or buffered) fires on the ground or in coyote time.
     // Grounded and coyote are read before the step, exactly where the physics reads them.
     this.jumpFires = (input.jumpPressed || p.jumpBuffer > 0) && (p.grounded || p.coyote > 0)
+    this.wasClimbing = p.climb
     this.wasGrounded = p.grounded
     this.prevVy = p.vy
     this.deaths = sim.deaths
@@ -114,7 +116,12 @@ export class SoundWatcher {
     if (died) {
       out.push('death')
     } else {
-      if (this.jumpFires) out.push('jump')
+      // A grab from the ground is not a jump (the shared ArrowUp press armed the ground rule), and a
+      // real jump off the net has no ground under it — so the jump cue follows the actual launch:
+      // a ground jump that did not end in a grab, or a jump off the rigging (never the down+jump drop).
+      const grabbed = !this.wasClimbing && p.climb
+      const jumpedOff = this.wasClimbing && !p.climb && input.jumpPressed && input.down !== true && p.vy < 0
+      if ((this.jumpFires && !grabbed) || jumpedOff) out.push('jump')
       if (!this.wasGrounded && p.grounded && this.prevVy >= LAND_MIN_VY) out.push('land')
 
       // Placement is a count delta, never a life value. The old read (`life === ECHO_LIFE_F − 1`)
