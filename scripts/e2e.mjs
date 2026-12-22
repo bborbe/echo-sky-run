@@ -3524,24 +3524,33 @@ try {
   )
 
   // ---- the real C key in the air still places, and raises no cue ----------------------------
-  await page.goto(`${URL}?level=test-old-1-2`, { waitUntil: 'load' })
+  // Pip stands where an Echo has room at every height of the jump: it is wider than he is, and further right a
+  // wall refuses it over part of the way up and down.
+  await page.goto(`${URL}?level=test-old-1-2&x=56&y=242`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.state().grounded, null, { timeout: 10000 })
-  // Walk clear of the left wall (the Echo box is wider than Pip and would clip it at any height),
-  // then jump and press C in the air.
-  await page.keyboard.down('ArrowRight')
-  await page.waitForFunction(() => window.__echoSkyRun.state().x >= 40, null, { timeout: 5000 })
-  await page.keyboard.up('ArrowRight')
-  await page.keyboard.down('Space')
-  await page.waitForFunction(() => !window.__echoSkyRun.state().grounded, null, { timeout: 5000 })
-  // Rise clear of the floor: a press taken while the feet are still in the floor tile is refused
-  // for the same grounded reason this check separates from.
-  await page.evaluate(async () => {
-    for (let i = 0; i < 12; i++) await new Promise((r) => requestAnimationFrame(r))
+  // Where Pip was when the key arrived. On a slow machine he can have landed by then, and that press proves
+  // nothing about the air, so he jumps again. A press that arrives in the air counts, whatever came of it.
+  await page.evaluate(() => {
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyC') window.__airborneAtC = !window.__echoSkyRun.state().grounded
+    }, true)
   })
-  const midAirBefore = await page.evaluate(() => ({ airborne: !window.__echoSkyRun.state().grounded }))
-  await page.keyboard.up('Space')
-  await page.keyboard.press('KeyC')
+  let midAirBefore = { airborne: false }
+  for (let jump = 0; jump < 5 && !midAirBefore.airborne; jump++) {
+    // The bubble of a press that came too late has to be gone before the next one is judged.
+    await page.waitForFunction(() => window.__echoSkyRun.state().grounded && window.__echoSkyRun.refusalCue()?.active !== true, null, { timeout: 10000 })
+    await page.keyboard.down('Space')
+    // Rise clear of the floor: a press taken while the feet are still in the floor tile is refused
+    // for the same grounded reason this check separates from.
+    // A machine so slow that it never sees Pip up there gets another jump.
+    const rising = await page.waitForFunction(() => window.__echoSkyRun.state().y < 230, null, { timeout: 2000 }).then(
+      () => true,
+      () => false,
+    )
+    if (rising) await page.keyboard.press('KeyC')
+    await page.keyboard.up('Space')
+    midAirBefore = await page.evaluate(() => ({ airborne: window.__airborneAtC === true }))
+  }
   const realPlaced = await page.evaluate(async () => {
     const api = window.__echoSkyRun
     const deadline = performance.now() + 5000

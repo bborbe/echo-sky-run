@@ -1,7 +1,7 @@
 /**
  * The 10,000-sessions-per-level fuzz run (rating guide check K, the SC3 measurement).
  *
- * Slow tier on purpose: `AGENTS.md` § Test tiers sends anything over ~2 s to `SLOW_TESTS`, and this
+ * Slow tier on purpose: `AGENTS.md` § Test tiers sends anything over ~2 s to the slow tier, and this
  * is minutes. It runs on `make test-all`, the nightly job and the release job — never in `make test`,
  * so a finding here cannot red the fast gate that a normal commit runs.
  *

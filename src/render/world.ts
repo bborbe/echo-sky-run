@@ -100,6 +100,7 @@ import {
   waterWheelInk,
   waterfallGrid,
 } from './art/meadow.ts'
+import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
 import { HARBOUR_PAINT, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, PRISM_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
@@ -1184,6 +1185,21 @@ function paintLight(light: PrismLight): HTMLCanvasElement {
   return canvas
 }
 
+/** Every sprite in one palette's colours: the whole atlas and the Echo's rings. Never painted on again. */
+export interface Sprites {
+  readonly atlas: Atlas
+  readonly rings: readonly HTMLCanvasElement[]
+  readonly spawnRings: readonly HTMLCanvasElement[]
+}
+
+export function bakeSprites(palette: Palette): Sprites {
+  return {
+    atlas: new Map(CATALOGUE.map((anim) => [anim.name, bake(anim.frames, anim.keys, palette)])),
+    rings: animation('echo-timer-ring').frames.map((m) => paint(m, ECHO_KEYS, palette)),
+    spawnRings: SPAWN_RING_RADII.map((r) => paint(spawnRingMask(r), ECHO_KEYS, palette)),
+  }
+}
+
 export class WorldPainter {
   /** The level's own colours: the base `INK` for 1-1, a themed table for the others. */
   private readonly palette: Palette
@@ -1209,6 +1225,8 @@ export class WorldPainter {
   private readonly gates = new WeakMap<readonly Door[], readonly GateView[]>()
   private readonly falls = new Map<number, HTMLCanvasElement>()
   private readonly cogs = new Map<number, readonly HTMLCanvasElement[]>()
+  /** The indoor clocks' hands by reach: the step they stand at, and its picture. The next step replaces it. */
+  private readonly hands = new Map<number, { readonly step: number; readonly img: HTMLCanvasElement }>()
   private wheelTurn = 0
   /** The tick on which the bell was rung, or null while it hangs still. */
   private rung: number | null = null
@@ -1240,15 +1258,13 @@ export class WorldPainter {
   /** The boss animation drawn last frame, for the browser check and the render tests. */
   private bossSprite: string | null = null
 
-  constructor(palette: Palette = INK, kit?: ArtKit) {
+  constructor(palette: Palette = INK, kit?: ArtKit, sprites: Sprites = bakeSprites(palette)) {
     this.palette = palette
     this.kit = kit
     this.chains = (kit?.name === 'windmill-meadows' ? (kit.chains ?? []) : []).map(chainPath)
-    const atlas = new Map<string, Baked>()
-    for (const anim of CATALOGUE) atlas.set(anim.name, bake(anim.frames, anim.keys, palette))
-    this.atlas = atlas
-    this.rings = animation('echo-timer-ring').frames.map((m) => paint(m, ECHO_KEYS, palette))
-    this.spawnRings = SPAWN_RING_RADII.map((r) => paint(spawnRingMask(r), ECHO_KEYS, palette))
+    this.atlas = sprites.atlas
+    this.rings = sprites.rings
+    this.spawnRings = sprites.spawnRings
   }
 
   /**
@@ -1285,6 +1301,7 @@ export class WorldPainter {
       this.drawWater(ctx, meadow, juice.reducedMotion ? 0 : state.frames)
       this.drawWheels(ctx, meadow, state, true)
       this.drawCogs(ctx, meadow)
+      this.drawDialHands(ctx, meadow, kitFrames)
       this.drawGates(ctx, meadow, state, gates)
     }
     if (meadow !== undefined) {
@@ -1711,6 +1728,20 @@ export class WorldPainter {
       const step = Math.floor(this.wheelTurn) % COG_FRAMES
       const img = frames[cog.turns === 'left' ? step : (COG_FRAMES - step) % COG_FRAMES]
       ctx.drawImage(img, Math.round(cog.col * TILE) - cog.reach, Math.round(cog.row * TILE) - cog.reach)
+    }
+  }
+
+  /** The hands of the kit's indoor clocks: the long one steps once a second, or stands with reduced motion. */
+  private drawDialHands(ctx: CanvasRenderingContext2D, kit: MeadowKit, frames: number): void {
+    if (kit.dials === undefined) return
+    const step = Math.floor(frames / DIAL_STEP_F) % (DIAL_STEPS * 12)
+    for (const { col, row, reach } of kit.dials) {
+      let hands = this.hands.get(reach)
+      if (hands?.step !== step) {
+        hands = { step, img: paintWheel(reach * 2 + 1, (x, y) => dialHandInk(reach, step, x, y)) }
+        this.hands.set(reach, hands)
+      }
+      ctx.drawImage(hands.img, Math.round(col * TILE) - reach, Math.round(row * TILE) - reach)
     }
   }
 

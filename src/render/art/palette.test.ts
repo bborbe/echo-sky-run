@@ -1,5 +1,7 @@
 import { readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { artKitFor } from '../../levels/art-kit.ts'
+import { LEVEL_CATALOGUE } from '../../levels/catalogue.ts'
 import { animation, type Animation } from './catalogue.ts'
 import { CLEAR, type Mask } from './mask.ts'
 import { INK, SKY, THEMES, allPalettes, paletteFor, skyFor, type Palette } from './palette.ts'
@@ -67,22 +69,22 @@ describe('level themes', () => {
     expect(skyFor('nope')).toBe(SKY)
   })
 
-  it('gives 1-S its own colours: every key it overrides differs from the old 1-3 and from the kit 1-3 is drawn with', () => {
-    // A copy of another level's palette with one hex tweaked would still read as that level's, so the assertion
-    // is on the full overridden key set: every one of them has to move.
-    const secret = THEMES['1-S']
-    expect(secret, '1-S has no theme').toBeDefined()
-    const keys = Object.keys(secret.ink) as (keyof Palette)[]
-    expect(keys.length).toBeGreaterThan(0)
-    for (const id of ['test-old-1-3', '1-3']) {
-      const three = paletteFor(id)
-      expect(three).not.toBe(INK)
-      const unchanged = keys.filter((key) => secret.ink[key] === three[key])
-      expect(unchanged, `1-S keeps the colour of ${id} on ${unchanged.join(', ')}`).toEqual([])
+  it('draws World 1 as one place: no level of it has a theme of its own, and each resolves to the kit', () => {
+    const world1 = LEVEL_CATALOGUE.filter((level) => level.set === 'WORLD 1').map((level) => level.id)
+    expect(world1).toEqual(expect.arrayContaining(['1-1', '1-2', '1-3', '1-4', '1-B', '1-S']))
+    const kit = allPalettes().find((p) => p.id === 'kit windmill-meadows')
+    if (kit === undefined) throw new Error('the meadow kit has no palette')
+    for (const id of world1) {
+      expect(THEMES, `${id} has a theme of its own`).not.toHaveProperty([id])
+      expect(artKitFor(id)?.name, id).toBe('windmill-meadows')
+      expect(paletteFor(id), id).toEqual(kit.ink)
+      expect(skyFor(id), id).toEqual(kit.sky)
+      // Not the base by default, on any colour the kit names.
+      for (const key of GROUND) expect(paletteFor(id)[key], `${id}.${key} still reads as the base`).not.toBe(INK[key])
+      // The same id must return the same object: the renderer compares palettes by identity.
+      expect(paletteFor(id)).toBe(paletteFor(id))
+      expect(skyFor(id)).toBe(skyFor(id))
     }
-    expect(paletteFor('1-S')).not.toBe(INK)
-    // The same id must return the same object: the renderer compares palettes by identity.
-    expect(paletteFor('1-S')).toBe(paletteFor('1-S'))
   })
 
   it('every themed level changes the ground family and the sky', () => {
