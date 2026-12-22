@@ -14,20 +14,20 @@ import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { canWarp, echoLifeFor, placeEcho, warpTargetPoint } from './echo/echo.ts'
+import { EchoHold, echoLifeFor, placeEcho } from './echo/echo.ts'
 import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
 import type { BossField } from './boss/field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
-import { createSim, stepSim, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { createSim, stepSim, warpReady, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
 import { recordSplits, sectionDeltas, sectionDurations } from './game/splits.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
-import { decodeInputs, encodeInputs } from './levels/replay-format.ts'
+import { decodeInputs } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
 import { buildGhostTrace, type GhostTrace } from './game/ghost.ts'
-import { challengeFromSearch, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
+import { challengeFromSearch, challengeOfRun, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
 import { bossViewOf } from './render/boss-view.ts'
@@ -44,6 +44,7 @@ import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { ECHO_REFUSED_TEXT, Juice, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
+import { WarpFx } from './render/warp-fx.ts'
 import { skyColourAt } from './render/parallax.ts'
 import { PipAnimator } from './render/pose.ts'
 import { renderLevelMap, type MapOverlayOptions } from './render/level-map.ts'
@@ -617,6 +618,8 @@ const juice = new Juice()
 juice.reducedMotion = settings.reducedMotion
 /** True when the last fixed step moved nothing (hit-stop, a finished run): cargo then rests where it is. */
 let worldHeld = false
+/** The rope to the ghost, the trip back and the hint. */
+const warpFx = new WarpFx()
 /** Fixed steps the loop held for juice (hit-stop, death pop). The browser check reads it. */
 let heldSteps = 0
 
@@ -647,6 +650,7 @@ function advance(input: SimInput): void {
   worldHeld = sim.goalReached
   // Captured before the step: `before` is the live player object, which stepSim mutates in place.
   const fromX = sim.player.x
+  const roped = warpFx.rope.on
   sounds.before(sim, input)
   stepSim(sim, input)
   for (const sound of sounds.after(sim, input)) audio.play(sound)
@@ -667,6 +671,7 @@ function advance(input: SimInput): void {
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
   animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, finished: sim.goalReached })
   juice.tick()
+  if (sim.frames !== framesBefore) warpFx.step(sim, input, prevX, prevY, animator.pose, animator.facing)
   // A finished run does not step; there is nothing for the juice to read.
   if (sim.frames === framesBefore) return
 
@@ -707,7 +712,8 @@ function advance(input: SimInput): void {
     bigHit: !died && powerBefore === 'super' && sim.power === 'small',
     baronHit,
     echoPlaced: placed,
-    echoRefused: input.echoPressed && placed === null,
+    // While the rope is up, the key is a hold that has begun, not a placement that failed.
+    echoRefused: input.echoPressed && placed === null && !roped,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.
     warpRefusedText: sim.warpRefused
@@ -723,6 +729,8 @@ function advance(input: SimInput): void {
     wading: harbour?.wading === true,
   }
   juice.observe(facts)
+  for (const well of sim.wells) if (well.sinceF === 0 && well.spec.light !== undefined) juice.rumble()
+  if (warpFx.arrived()) juice.warpArrival(warpFx.trip.toX, warpFx.trip.toY)
 }
 
 /** A finished run's results, captured at the flag so the results screen can draw it. */
@@ -797,7 +805,7 @@ function resetGame(): void {
   // `held` survives a reset on purpose, so a still-held Echo key must not keep a hold start measured
   // against the old sim's clock: `sim.frames` restarts at 0 and the count would go negative, which
   // silently suppresses the warp for as long as the old frame count.
-  echoDownFrame = null
+  echoHold.reset()
   prevX = sim.player.x
   prevY = sim.player.y
   // `held` mirrors the physical keyboard, not the game, and is deliberately left alone: a key still
@@ -826,6 +834,7 @@ function resetGame(): void {
   stepper.reset()
   animator.reset()
   juice.reset()
+  warpFx.reset()
 }
 
 /**
@@ -850,17 +859,10 @@ function readInput(): SimInput {
   return autopilot === null ? readKeys() : autopilot.input(sim)
 }
 
-/**
- * The frame the Echo key went down on, or null while it is up. World 3's warp is a hold, so the sim
- * needs the count and not just the edge; deriving it from `sim.frames` keeps it correct however many
- * times a frame reads the keys.
- */
-let echoDownFrame: number | null = null
+/** How long the Echo key has been down. World 3's warp is a hold, so the sim needs the count and not just the edge. */
+const echoHold = new EchoHold()
 
 function readKeys(): SimInput {
-  const echoHeld = isHeld(held, settings.bindings, 'echo')
-  if (!echoHeld) echoDownFrame = null
-  else if (echoDownFrame === null) echoDownFrame = sim.frames
   return {
     left: isHeld(held, settings.bindings, 'left'),
     right: isHeld(held, settings.bindings, 'right'),
@@ -868,7 +870,7 @@ function readKeys(): SimInput {
     jumpPressed: edge.jump,
     sprint: isHeld(held, settings.bindings, 'run'),
     echoPressed: edge.echo,
-    echoHeldF: echoHeld && echoDownFrame !== null ? sim.frames - echoDownFrame + 1 : 0,
+    echoHeldF: echoHold.frames(isHeld(held, settings.bindings, 'echo'), edge.echo, sim.frames),
   }
 }
 
@@ -1084,11 +1086,7 @@ function shareRun(): void {
     showToast('NO RUN TO SHARE')
     return
   }
-  const shared: Challenge = {
-    level: currentLevel,
-    frames: runSummary.frames,
-    inputs: encodeInputs(finishedInputs),
-  }
+  const shared = challengeOfRun(currentLevel, runSummary.frames, finishedInputs)
   const verdict = verifyChallenge(shared, map, currentLevel)
   if (!verdict.ok) {
     showToast(`RUN NOT REPRODUCIBLE: ${verdict.reason}`, 7000)
@@ -1477,9 +1475,8 @@ function frame(now: number): void {
     prevX,
     prevY,
     echoes: sim.field.echoes,
-    // The tether's far end: the Echo a warp would take Pip to, or null while none is available.
-    // It reads the same solids `tetherVisible()` does, so a blocked spot draws no line.
-    tether: sim.rules.warp === true ? warpTargetPoint(sim.field, sim.map, sim.solidBoxes) : null,
+    warp: warpFx,
+    wells: sim.wells,
     enemies: sim.enemies.enemies,
     mushrooms: sim.powers.mushrooms,
     switches: sim.switches,
@@ -1709,8 +1706,10 @@ interface EchoSkyRunTestApi {
    * up. The browser check proves a grounded press raises it and a mid-air press does not.
    */
   refusalCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
-  /** World 3: true while a warp is available. The tether is drawn on exactly this predicate. */
+  /** World 3: true while a warp is available. The rope is drawn on exactly this predicate. */
   tetherVisible(): boolean
+  /** The warp as it looks now: the rope, how tight it is, the trip's age (-1 when none) and the hint. */
+  warp(): { rope: boolean; tension: number; fraying: boolean; trip: number; hint: string | null }
   /**
    * The sound engine as the browser check sees it: lock state, the `?audiolog=1` trace, the volumes
    * the settings hold and the gains the audio graph holds, the bus levels read before the volume,
@@ -2008,10 +2007,18 @@ const api: EchoSkyRunTestApi = {
     return cue === null ? null : { ...cue, active: false }
   },
   /**
-   * World 3: true while a warp is available. The tether is drawn on exactly this predicate, so what
+   * World 3: true while a warp is available. The rope is drawn on exactly this predicate, so what
    * the player sees and what the rule allows cannot disagree.
    */
-  tetherVisible: () => sim.rules.warp === true && canWarp(sim.field, sim.map, sim.solidBoxes),  skyAt: (y: number) => skyColourAt(y),
+  tetherVisible: () => warpReady(sim),
+  warp: () => ({
+    rope: warpFx.rope.on,
+    tension: warpFx.tension,
+    fraying: warpFx.fraying(),
+    trip: warpFx.trip.age,
+    hint: renderer.warpHint()?.text ?? null,
+  }),
+  skyAt: (y: number) => skyColourAt(y),
   audio: () => ({
     state: audio.state,
     unlocked: audio.unlocked,

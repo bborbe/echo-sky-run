@@ -12,7 +12,7 @@ import type { ProfileRules } from '../toolkit/level.ts'
 /** The fields of a level's or test room's metadata that change how its sim runs. */
 export type RuleMeta = Pick<
   LevelMeta,
-  'id' | 'echoMomentum' | 'echoByRunKey' | 'cargo' | 'warp' | 'goggles' | 'boss' | 'bossId'
+  'id' | 'echoMomentum' | 'echoByRunKey' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'goggles' | 'boss' | 'bossId'
 >
 
 /** Every declared rule except the boss: the values a level can hand to any number of runs. */
@@ -27,6 +27,9 @@ export function flagRules(meta: RuleMeta): ProfileRules {
     ...(meta.cargo !== undefined ? { cargo: meta.cargo } : {}),
     // World 3's warp, read the same way: the level or room that declares it is the one that gets it.
     ...(meta.warp === true ? { warp: true } : {}),
+    // One Echo at a time, and World 3's glow wells.
+    ...(meta.oneEcho === true ? { oneEcho: true } : {}),
+    ...(meta.wells !== undefined ? { wells: meta.wells } : {}),
     // The Echo Goggles ride on the level's own metadata, never on an id branch: a level that declares
     // them is the level that gets them, and every other level keeps the shipped rules.
     ...(meta.goggles !== undefined ? { echoBudget: meta.goggles.maxEchoes, echoLifeF: meta.goggles.lifeF } : {}),
