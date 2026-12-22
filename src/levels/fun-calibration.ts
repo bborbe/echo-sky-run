@@ -1291,7 +1291,7 @@ export const FUN_CALIBRATION: readonly { readonly entry: FunCalibrationEntry; re
     entry,
     input: {
       id: entry.id,
-      profile: { id: entry.id, rows: entry.rows, echoAtX: entry.echoAtX },
+      profile: { id: entry.id, rows: entry.rows, echoAtX: entry.echoAtX, rules: {} },
       ...(entry.declaredBounds === null ? {} : { declaredBounds: entry.declaredBounds }),
       inputs: decodeInputs(entry.inputs),
     },

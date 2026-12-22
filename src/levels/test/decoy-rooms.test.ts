@@ -10,7 +10,7 @@ import { WALK_MAX } from '../../physics/constants.ts'
  * decoy and the piston wait. A room the autopilot cannot clear is a finding, not a threshold to move.
  */
 function profile(id: string, rows: readonly string[]): LevelToolkitProfile {
-  return { id, rows, echoAtX: null }
+  return { id, rows, echoAtX: null, rules: {} }
 }
 
 const PISTON_TRAP = profile('test-piston-trap', LEVEL_PISTON_TRAP_ROWS)

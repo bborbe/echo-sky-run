@@ -54,7 +54,7 @@ function syntheticRows(width: number, questionCols: readonly number[]): string[]
 }
 
 function synthetic(width: number, questionCols: readonly number[]): FunResult {
-  return measureFun({ id: `synthetic-${width}`, profile: { id: `synthetic-${width}`, rows: syntheticRows(width, questionCols), echoAtX: null } })
+  return measureFun({ id: `synthetic-${width}`, profile: { id: `synthetic-${width}`, rows: syntheticRows(width, questionCols), echoAtX: null, rules: {} } })
 }
 
 describe('the fun rubric at the calibration build', () => {
