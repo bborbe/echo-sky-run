@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.28.1
 
 - chore: the browser check of the way from 1-4 into the Baron's arena waits for the results screen before it presses CONTINUE, and for the arena after it. On a slow machine it pressed too early and failed by chance.
 
