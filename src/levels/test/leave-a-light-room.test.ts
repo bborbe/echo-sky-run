@@ -57,6 +57,8 @@ describe('the room of 3-1 Leave a Light', () => {
     expect(sim.deaths).toBe(0)
     expect(sprinted).toBe(false)
     expect(player.warps).toBe(4)
+    // He passes the sign on his way, and reads it.
+    expect(sim.signSeen).toBe(true)
     // Each drop, treasure and warp fits in 3 s from the frame the ghost is left.
     const ghosts = player.placedAt.filter((p) => p.step.startsWith('cell'))
     expect(ghosts).toHaveLength(4)
