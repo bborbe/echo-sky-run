@@ -314,25 +314,27 @@ describe('Rooftop Ruse', () => {
     // stay dark, and a climb is safe if they are lit as he jumps. Lit earlier, on his way back, is no promise.
     for (const [who, h] of SIZES) {
       for (const [pace, style] of [['at a run', {}], ['lined up first', { careful: true }], ['at a sprint', { sprint: true }]] as const) {
-        it(`lets no climb begun under lit chevrons fail, at whatever frame of the jump the Echo was left (${who}, ${pace})`, () => {
-          const faults: string[] = []
-          let lit = 0
-          let darkAndHit = 0
-          for (const at of range(BAY.from, BAY.to, 0.25)) {
-            for (let echoAt = 3; echoAt <= 34; echoAt++) {
-              for (const wait of [0, 80, 160]) {
-                const { end, litJump } = escape({ at, lure: true, wait, h, echoAt, ...style })
-                if (litJump) lit++
-                if (litJump && end !== 'out') faults.push(`Echo at ${at} on frame ${echoAt}, wait ${wait}: ${end}`)
-                if (!litJump && end === 'hit') darkAndHit++
+        for (const [frames, first] of [['odd', 3], ['even', 4]] as const) {
+          it(`lets no climb begun under lit chevrons fail, at whatever frame of the jump the Echo was left (${who}, ${pace}, ${frames} frames)`, () => {
+            const faults: string[] = []
+            let lit = 0
+            let darkAndHit = 0
+            for (const at of range(BAY.from, BAY.to, 0.25)) {
+              for (let echoAt = first; echoAt <= 34; echoAt += 2) {
+                for (const wait of [0, 80, 160]) {
+                  const { end, litJump } = escape({ at, lure: true, wait, h, echoAt, ...style })
+                  if (litJump) lit++
+                  if (litJump && end !== 'out') faults.push(`Echo at ${at} on frame ${echoAt}, wait ${wait}: ${end}`)
+                  if (!litJump && end === 'hit') darkAndHit++
+                }
               }
             }
-          }
-          expect(faults).toEqual([])
-          // Both kinds came up: climbs under lit chevrons, and Echoes that failed under dark ones.
-          expect(lit).toBeGreaterThan(150)
-          expect(darkAndHit).toBeGreaterThan(50)
-        })
+            expect(faults).toEqual([])
+            // Both kinds came up: climbs under lit chevrons, and Echoes that failed under dark ones.
+            expect(lit).toBeGreaterThan(75)
+            expect(darkAndHit).toBeGreaterThan(25)
+          })
+        }
       }
     }
 
