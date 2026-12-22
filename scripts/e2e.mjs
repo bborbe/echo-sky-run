@@ -418,7 +418,7 @@ try {
 
   // ---- the look of the level selection -------------------------------------------------------
   // The box lets the level behind it show through, and the selected tile wears an echo-blue frame. Every tile
-  // is selected once, open and locked ones, so the text is read over the real picture of every level.
+  // is selected once, open and locked ones, so the box is read over the real picture of every level.
   const lookPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
   await lookPage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2'] })))
   await lookPage.goto(URL, { waitUntil: 'load' })
@@ -514,7 +514,7 @@ try {
   )
   check(
     look.every((l) => l.contrast >= 4.5),
-    'the text of the level selection has a contrast of at least 4.5 to the box over every level',
+    'beside the tiles, the box stays dark enough over every level for echo-blue text at a contrast of 4.5',
     JSON.stringify(look.map((l) => [l.level, Number(l.contrast.toFixed(2))])),
   )
   const openLook = look.filter((l) => !l.selected.locked)
@@ -522,13 +522,13 @@ try {
   check(
     openLook.length === 2 &&
       openLook.every((l) => l.selected.sides.join() === 'panel echo echo echo' && l.selected.label.join() === 'echo' && l.selected.touching === 0),
-    'the selected level has an echo-blue frame in a dark line and an echo-blue label, whole on every side and clear of the headings',
+    'the selected level has an echo-blue frame in a dark line and an echo-blue label, whole on every side',
     JSON.stringify(openLook.map((l) => l.selected)),
   )
   check(
     lockedLook.length === lookCount - 2 &&
       lockedLook.every((l) => l.selected.sides.join() === 'panel echo echo steel' && l.selected.label.join() === 'steelLight' && l.selected.touching === 0),
-    'a selected locked level has the same frame, and keeps the steel rim and the steel label of a locked one',
+    'a selected locked level has the same frame, clear of the headings, and keeps the steel rim and label of a locked one',
     JSON.stringify(lockedLook.map((l) => l.selected)),
   )
   check(
