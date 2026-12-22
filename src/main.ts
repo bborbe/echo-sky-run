@@ -609,6 +609,8 @@ const animator = new PipAnimator()
 /** Squash, dust, hit-stop, shake and the rest — advanced once per fixed step. */
 const juice = new Juice()
 juice.reducedMotion = settings.reducedMotion
+/** True when the last fixed step moved nothing (hit-stop, a finished run): cargo then rests where it is. */
+let worldHeld = false
 /** The rope to the ghost, the trip back and the hint. */
 const warpFx = new WarpFx()
 /** Fixed steps the loop held for juice (hit-stop, death pop). The browser check reads it. */
@@ -638,6 +640,7 @@ function advance(input: SimInput): void {
 
   prevX = before.x
   prevY = before.y
+  worldHeld = sim.goalReached
   // Captured before the step: `before` is the live player object, which stepSim mutates in place.
   const fromX = sim.player.x
   const roped = warpFx.rope.on
@@ -1346,6 +1349,7 @@ function frame(now: number): void {
         juice.tickHold()
         prevX = sim.player.x
         prevY = sim.player.y
+        worldHeld = true
         heldSteps += 1
         return
       }
@@ -1468,6 +1472,7 @@ function frame(now: number): void {
     switches: sim.switches,
     nimbus: sim.nimbus,
     props: sim.props,
+    cargo: sim.cargo.cargo,
     relicCoins: sim.relicCoins,
     timedDoors: sim.timedDoors,
     frames: sim.frames,
@@ -1480,6 +1485,7 @@ function frame(now: number): void {
     // A seam-driven step has no stepper phase, so it draws the current state rather than blending
     // back towards the previous one.
     alpha: renderAlpha ?? stepper.alpha,
+    cargoAlpha: worldHeld ? 1 : (renderAlpha ?? stepper.alpha),
     power: sim.power,
     invuln: sim.invuln,
     checkpointClaimed:
