@@ -4,7 +4,7 @@ import { CLIMB_SPEED, JUMP_OFF_VX, TILE } from '../physics/constants.ts'
 import { overlapsSolid } from '../physics/collision.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { DEFAULT_BINDINGS, rebind } from '../ui/bindings.ts'
-import { PAD, padCodes, type PadSnapshot } from '../ui/gamepad.ts'
+import { PAD, padCodes, padJumpCode, type PadSnapshot } from '../ui/gamepad.ts'
 import { pressKey, readLevelInput, releaseKey, type KeyEdge } from '../ui/level-input.ts'
 import { cloneSim, solve, stateKey } from '../toolkit/reachability.ts'
 import { proveClimbSealed } from '../toolkit/climb-seal.ts'
@@ -488,8 +488,10 @@ describe('rigging: the raw input paths', () => {
     let previous = new Set<string>()
     // The gamepad shell's own diff: a code newly present is a keydown, one gone is a keyup.
     const poll = (buttons: number[]): void => {
-      const codes = new Set(padCodes(pad(buttons)))
-      for (const code of codes) if (!previous.has(code)) pressKey(held, edge, DEFAULT_BINDINGS, code)
+      const snapshot = pad(buttons)
+      const codes = new Set(padCodes(snapshot))
+      const jumpCode = padJumpCode(snapshot)
+      for (const code of codes) if (!previous.has(code)) pressKey(held, edge, DEFAULT_BINDINGS, code, code === jumpCode)
       for (const code of previous) if (!codes.has(code)) releaseKey(held, code)
       previous = codes
       stepSim(sim, readLevelInput(held, DEFAULT_BINDINGS, edge))
@@ -886,8 +888,10 @@ describe('rigging: the second review pass', () => {
       const edge: KeyEdge = { jump: false, echo: false }
       let previous = new Set<string>()
       const poll = (buttons: number[]): void => {
-        const codes = new Set(padCodes(pad(buttons), bindings))
-        for (const code of codes) if (!previous.has(code)) pressKey(held, edge, bindings, code)
+        const snapshot = pad(buttons)
+        const codes = new Set(padCodes(snapshot, bindings))
+        const jumpCode = padJumpCode(snapshot, bindings)
+        for (const code of codes) if (!previous.has(code)) pressKey(held, edge, bindings, code, code === jumpCode)
         for (const code of previous) if (!codes.has(code)) releaseKey(held, code)
         previous = codes
         stepSim(sim, readLevelInput(held, bindings, edge, sim.player.climb))

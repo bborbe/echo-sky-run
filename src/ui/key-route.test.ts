@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest'
+import { createSim, stepSim } from '../game/sim.ts'
+import { parseLevel } from '../physics/tilemap.ts'
+import { DEFAULT_BINDINGS, rebind, type Bindings } from './bindings.ts'
+import { PAD, padCodes, padJumpCode, type PadSnapshot } from './gamepad.ts'
+import { routeKeyDown, type KeyRoute, type KeyRouteState } from './key-route.ts'
+import { pressKey, readLevelInput, type KeyEdge } from './level-input.ts'
+
+// One pad press is one keydown, and that keydown is routed once: the press that starts a level,
+// resumes from pause, closes the controls card or fills a rebind row is never ALSO a game press.
+
+function pad(buttons: number[]): PadSnapshot {
+  return {
+    axes: [0, 0],
+    buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: buttons.includes(i), value: buttons.includes(i) ? 1 : 0 })),
+  }
+}
+
+interface Outcome {
+  readonly routes: KeyRoute[]
+  readonly edge: KeyEdge
+  readonly held: Set<string>
+}
+
+/**
+ * Press the pad's A button once and route every keydown it dispatches, performing the shell's own
+ * state changes between events (dismissing the card, leaving a capture row, confirming a menu that
+ * opens the level) so a leaked second event would land on the new screen exactly as in the browser.
+ */
+function pressA(bindings: Bindings, start: KeyRouteState): Outcome {
+  const snapshot = pad([PAD.A])
+  const codes = padCodes(snapshot, bindings)
+  const jumpCode = padJumpCode(snapshot, bindings)
+  const held = new Set<string>()
+  const edge: KeyEdge = { jump: false, echo: false }
+  const routes: KeyRoute[] = []
+  let state = start
+  for (const code of codes) {
+    const route = routeKeyDown(state, code, { dedicatedJump: code === jumpCode })
+    routes.push(route)
+    if (route.kind === 'dismiss-controls') state = { ...state, controlsVisible: false }
+    if (route.kind === 'capture') state = { ...state, capturing: false }
+    if (route.kind === 'menu' && state.screen !== 'level') state = { ...state, screen: 'level' }
+    if (route.kind === 'game') pressKey(held, edge, bindings, route.code, route.dedicatedJump)
+  }
+  return { routes, edge, held }
+}
+
+const IN_LEVEL: KeyRouteState = {
+  screen: 'level',
+  controlsVisible: false,
+  capturing: false,
+  bindings: DEFAULT_BINDINGS,
+  deathRecorder: false,
+}
+
+describe('one pad A press is one keydown, routed once', () => {
+  it('dispatches exactly one key code for A', () => {
+    expect(padCodes(pad([PAD.A]))).toEqual(['Space'])
+    expect(padCodes(pad([PAD.A]))).toHaveLength(1)
+    expect(padJumpCode(pad([PAD.A]))).toBe('Space')
+  })
+
+  it('starting a level with A starts it and latches no jump', () => {
+    const out = pressA(DEFAULT_BINDINGS, { ...IN_LEVEL, screen: 'tiles' })
+    expect(out.routes).toHaveLength(1)
+    expect(out.routes[0]).toEqual({ kind: 'menu', code: 'Space' })
+    expect(out.edge.jump).toBe(false)
+    expect(out.held.size).toBe(0)
+  })
+
+  it('resuming from pause with A resumes and latches no jump', () => {
+    const out = pressA(DEFAULT_BINDINGS, { ...IN_LEVEL, screen: 'pause' })
+    expect(out.routes).toEqual([{ kind: 'menu', code: 'Space' }])
+    expect(out.edge.jump).toBe(false)
+    expect(out.held.size).toBe(0)
+  })
+
+  it('closing the controls card with A in a level only dismisses the card', () => {
+    const out = pressA(DEFAULT_BINDINGS, { ...IN_LEVEL, controlsVisible: true })
+    expect(out.routes).toEqual([{ kind: 'dismiss-controls' }])
+    expect(out.edge.jump).toBe(false)
+    expect(out.held.size).toBe(0)
+  })
+
+  it('the rebind capture row takes A as one capture press and nothing else', () => {
+    const out = pressA(DEFAULT_BINDINGS, { ...IN_LEVEL, screen: 'settings', capturing: true })
+    expect(out.routes).toEqual([{ kind: 'capture', code: 'Space' }])
+    expect(out.edge.jump).toBe(false)
+    expect(out.held.size).toBe(0)
+  })
+
+  it('in the level A is a game press: a dedicated jump, never shared with up', () => {
+    const out = pressA(DEFAULT_BINDINGS, IN_LEVEL)
+    expect(out.routes).toEqual([{ kind: 'game', code: 'Space', dedicatedJump: true }])
+    expect(out.edge.jump).toBe(true)
+    expect(out.edge.jumpShared).toBe(false)
+  })
+
+  it('A stays a dedicated jump when jump is bound only to ArrowUp or up is rebound to Space', () => {
+    const jumpOnlyUp = rebind(DEFAULT_BINDINGS, 'jump', ['ArrowUp'])
+    const upSpace = rebind(DEFAULT_BINDINGS, 'up', ['Space'])
+    for (const bindings of [jumpOnlyUp, upSpace]) {
+      const out = pressA(bindings, { ...IN_LEVEL, bindings })
+      expect(out.routes).toHaveLength(1)
+      expect(out.routes[0]).toMatchObject({ kind: 'game', dedicatedJump: true })
+      expect(out.edge.jumpShared).toBe(false)
+      // While climbing, that press is a jump off with no direction held.
+      expect(readLevelInput(out.held, bindings, out.edge, true).jumpPressed).toBe(true)
+    }
+  })
+
+  it('a repeated game key is swallowed without latching a press', () => {
+    const state = { ...IN_LEVEL }
+    expect(routeKeyDown(state, 'ArrowUp', { repeat: true, dedicatedJump: false })).toEqual({ kind: 'repeat' })
+    expect(routeKeyDown(state, 'ArrowUp', { repeat: false, dedicatedJump: false })).toMatchObject({ kind: 'game' })
+    // A modified or unknown key is not a game key at all.
+    expect(routeKeyDown(state, 'KeyZ')).toEqual({ kind: 'ignore' })
+  })
+})
+
+describe('holding A gives the full held jump height', () => {
+  const FLOOR = parseLevel(['.........F', '..........', '..........', '..........', '..........', '..S.......', '##########'])
+
+  /** Peak rise of a jump from the floor with `jumpFrames` frames of jump held, through the real step. */
+  function rise(jumpFrames: number, padDriven: boolean): number {
+    const sim = createSim(FLOOR)
+    const held = new Set<string>()
+    const edge: KeyEdge = { jump: false, echo: false }
+    const bindings = DEFAULT_BINDINGS
+    let startY = 0
+    let minY = Infinity
+    for (let f = 0; f < 80; f++) {
+      if (f === 4) startY = sim.player.y
+      if (padDriven) {
+        const snapshot = f >= 4 && f < 4 + jumpFrames ? pad([PAD.A]) : pad([])
+        const codes = new Set(padCodes(snapshot, bindings))
+        const jumpCode = padJumpCode(snapshot, bindings)
+        for (const code of codes) if (!held.has(code)) pressKey(held, edge, bindings, code, code === jumpCode)
+        for (const code of held) if (!codes.has(code)) held.delete(code)
+      } else {
+        if (f === 4) pressKey(held, edge, bindings, 'Space')
+        else if (f === 4 + jumpFrames) held.delete('Space')
+      }
+      stepSim(sim, readLevelInput(held, bindings, edge))
+      edge.jump = false
+      edge.echo = false
+      if (f >= 4) minY = Math.min(minY, sim.player.y)
+    }
+    return startY - minY
+  }
+
+  it('pad A held rises the same as Space held, and higher than a tap', () => {
+    const padHeld = rise(60, true)
+    const keyHeld = rise(60, false)
+    const padTap = rise(1, true)
+    expect(padHeld).toBeCloseTo(keyHeld, 5)
+    expect(padHeld).toBeGreaterThan(padTap + 5)
+  })
+})

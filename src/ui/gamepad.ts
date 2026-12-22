@@ -81,16 +81,8 @@ export const PAD_MENU_BINDINGS: readonly { readonly button: number; readonly cod
 export const PAD_UP = 'PadUp'
 export const PAD_DOWN = 'PadDown'
 
-/**
- * The pad's own jump marker, sent alongside the jump key. A pad press is always a dedicated jump:
- * it must never be mistaken for a keyboard key that is also bound to up, so A jumps off rigging even
- * when jump is bound only to ArrowUp or up has been rebound to Space. The jump key itself is still
- * sent, so menus and the rebind capture keep seeing the key a pad press has always stood for.
- */
-export const PAD_JUMP = 'PadJump'
-
 /** The codes only the pad sends; the menus and the level both read them. */
-export const MENU_ONLY_CODES: ReadonlySet<string> = new Set([PAD_UP, PAD_DOWN, PAD_JUMP])
+export const MENU_ONLY_CODES: ReadonlySet<string> = new Set([PAD_UP, PAD_DOWN])
 
 /** Stick deflection that counts as a direction. Worn sticks rest off zero, so this is not 0. */
 export const STICK_DEAD_ZONE = 0.35
@@ -121,9 +113,7 @@ export function padCodes(pad: PadSnapshot, bindings: Bindings = DEFAULT_BINDINGS
   for (const binding of PAD_BINDINGS) {
     if (!held(pad, binding.button)) continue
     const code = bindings[binding.action][0]
-    if (code === undefined) continue
-    codes.add(code)
-    if (binding.action === 'jump') codes.add(PAD_JUMP)
+    if (code !== undefined) codes.add(code)
   }
   for (const binding of PAD_MENU_BINDINGS) {
     if (held(pad, binding.button)) codes.add(binding.code)
@@ -137,6 +127,17 @@ export function padCodes(pad: PadSnapshot, bindings: Bindings = DEFAULT_BINDINGS
   if (y <= -STICK_DEAD_ZONE) codes.add('PadUp')
   if (y >= STICK_DEAD_ZONE) codes.add('PadDown')
   return [...codes]
+}
+
+/**
+ * The key code the pad's A button dispatches right now, or null. A pad press is a dedicated jump: the
+ * shell marks the one keydown it sends for A, so the handler treats it as a jump that is never
+ * "shared with up" — A jumps off rigging even when jump is bound only to ArrowUp or up is rebound to
+ * Space. One press still dispatches exactly one keydown.
+ */
+export function padJumpCode(pad: PadSnapshot, bindings: Bindings = DEFAULT_BINDINGS): string | null {
+  if (!held(pad, PAD.A)) return null
+  return bindings.jump[0] ?? null
 }
 
 /** The name of the pad button that stands for an action: the first one the table lists for it. */
@@ -159,7 +160,6 @@ export function keyForCode(code: string): string {
   if (code === 'ShiftLeft' || code === 'ShiftRight') return 'Shift'
   if (code === 'PadUp') return 'ArrowUp'
   if (code === 'PadDown') return 'ArrowDown'
-  if (code === PAD_JUMP) return ' '
   if (code.startsWith('Arrow') || code === 'Escape') return code
   return code.replace(/^(Key|Digit)/, '').toLowerCase()
 }

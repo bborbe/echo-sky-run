@@ -6,9 +6,9 @@
  */
 import type { SimInput } from '../game/sim.ts'
 import { actionForCode, isHeld, type Bindings } from './bindings.ts'
-import { PAD_DOWN, PAD_JUMP, PAD_UP } from './gamepad.ts'
+import { PAD_DOWN, PAD_UP } from './gamepad.ts'
 
-export { PAD_DOWN, PAD_JUMP, PAD_UP }
+export { PAD_DOWN, PAD_UP }
 
 /** The one-frame press edges, latched on keydown and cleared by the shell once the step reads them. */
 export interface KeyEdge {
@@ -24,20 +24,19 @@ export interface KeyEdge {
  * from the held set by `readLevelInput`.
  *
  * If two jump keys go down in the same step, a dedicated key wins: once a non-shared jump press is
- * latched (Space, or the pad's A marker) a later ArrowUp in the same frame cannot make it shared, and
- * a dedicated press after a shared one clears the shared flag. The pad's jump marker is always
- * dedicated.
+ * latched (Space, or a pad's A press marked `dedicatedJump`) a later ArrowUp in the same frame
+ * cannot make it shared, and a dedicated press after a shared one clears the shared flag.
  */
-export function pressKey(held: Set<string>, edge: KeyEdge, bindings: Bindings, code: string): void {
-  if (code === PAD_JUMP) {
-    edge.jump = true
-    edge.jumpShared = false
-    held.add(code)
-    return
-  }
+export function pressKey(
+  held: Set<string>,
+  edge: KeyEdge,
+  bindings: Bindings,
+  code: string,
+  dedicatedJump = false,
+): void {
   const action = actionForCode(bindings, code)
   if (action === 'jump') {
-    const shared = bindings.up.includes(code)
+    const shared = !dedicatedJump && bindings.up.includes(code)
     edge.jumpShared = edge.jump ? edge.jumpShared === true && shared : shared
     edge.jump = true
   }
@@ -78,7 +77,7 @@ export function readLevelInput(
   return {
     left,
     right,
-    jump: isHeld(held, bindings, 'jump') || held.has(PAD_JUMP),
+    jump: isHeld(held, bindings, 'jump'),
     jumpPressed,
     sprint: isHeld(held, bindings, 'run'),
     up: isHeld(held, bindings, 'up') || held.has(PAD_UP),
