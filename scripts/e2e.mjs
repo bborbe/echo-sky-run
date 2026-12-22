@@ -3254,6 +3254,43 @@ try {
     'the fight starts in phase 1',
     JSON.stringify(bossAdvance.after),
   )
+  // ---- the Stormwright's rig boots a live world 4 boss fight -------------------------------------
+  // The same accessor as the Baron's arena: the boss the level declares is the one the sim carries.
+  await page.goto(`${URL}?level=4-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const stormBoot = await page.evaluate(() => window.__echoSkyRun.boss())
+  check(stormBoot !== null, '4-B boots a live Stormwright boss', JSON.stringify(stormBoot))
+  const stormAdvance = await page.evaluate(async () => {
+    const before = window.__echoSkyRun.boss()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const after = window.__echoSkyRun.boss()
+    return { before, after }
+  })
+  check(
+    stormAdvance.after.frames > stormAdvance.before.frames,
+    'the Stormwright advances with the fixed step',
+    JSON.stringify(stormAdvance),
+  )
+  check(
+    stormAdvance.after.phase === 0,
+    'the Stormwright fight starts in phase 1',
+    JSON.stringify(stormAdvance.after),
+  )
+  // The fight telegraphs before it can hurt: sample for a full attack cycle (the shortest is 90 f,
+  // the longest 180 f at 60 Hz — 4 s covers the whole cycle of the first attack).
+  const stormTelegraph = await page.evaluate(async () => {
+    for (let i = 0; i < 80; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      const b = window.__echoSkyRun.boss()
+      if (b !== null && b.telegraph !== null) return b
+    }
+    return null
+  })
+  check(
+    stormTelegraph !== null && stormTelegraph.telegraph !== null,
+    'the Stormwright telegraphs its first attack',
+    JSON.stringify(stormTelegraph),
+  )
 
   // ---- the ending: the 9th Baron hit plays the ending and returns to the map ---------------------
   // The fight is jumped to its end through the real hit path, then the finish transition is read off

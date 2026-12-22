@@ -72,6 +72,8 @@ import { CATALOGUE, animation } from './art/catalogue.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
+import { FLAG_FRAMES, FLAG_W, flagColour, flagMask, harbourColours, harbourGrid, isHarbour } from './art/harbour.ts'
+import type { KitGrid } from './art/kit-grid.ts'
 import {
   PINWHEEL_FRAMES,
   PINWHEEL_SIZE,
@@ -81,7 +83,7 @@ import {
   pinwheelHub,
   pinwheelMask,
 } from './art/meadow.ts'
-import { INK, MEADOW_PAINT, MEADOW_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { HARBOUR_PAINT, INK, MEADOW_PAINT, MEADOW_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
   PISTON_DIAL_X,
@@ -733,6 +735,34 @@ export interface BoardArt {
   readonly glyph: (ch: string) => HTMLCanvasElement
 }
 
+/** The board's own paint, from the kit it stands in. */
+interface BoardPaint {
+  readonly post: string
+  readonly postLit: string
+  readonly face: string
+  readonly seam: string
+  readonly keySide: string
+  readonly arrow: string
+}
+const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
+  'windmill-meadows': {
+    post: MEADOW_PAINT.timber,
+    postLit: MEADOW_PAINT.timberLit,
+    face: MEADOW_PAINT.fence,
+    seam: MEADOW_PAINT.fenceShade,
+    keySide: MEADOW_PAINT.petalBlue,
+    arrow: MEADOW_PAINT.sail,
+  },
+  'brasswater-harbour': {
+    post: HARBOUR_PAINT.navy,
+    postLit: HARBOUR_PAINT.navyLit,
+    face: HARBOUR_PAINT.canvas,
+    seam: HARBOUR_PAINT.canvasShade,
+    keySide: HARBOUR_PAINT.navyLit,
+    arrow: HARBOUR_PAINT.giltShade,
+  },
+}
+
 /** The posts, planks and pictures of the Echo board; `key` is the button that leaves an Echo now. */
 function drawEchoBoard(
   ctx: CanvasRenderingContext2D,
@@ -740,8 +770,8 @@ function drawEchoBoard(
   art: BoardArt,
   key: string,
   pressed: boolean,
+  P: BoardPaint,
 ): void {
-  const P = MEADOW_PAINT
   const rect = (colour: string, x: number, y: number, w: number, h: number): void => {
     ctx.fillStyle = colour
     ctx.fillRect(x, y, w, h)
@@ -749,16 +779,16 @@ function drawEchoBoard(
   const x = cell.x + TILE / 2 - BOARD_W / 2
   const y = cell.floor - BOARD_POST - BOARD_H
   for (const px of [x + 10, x + BOARD_W - 14]) {
-    rect(P.timber, px, y - 3, 4, BOARD_H + BOARD_POST + 3)
-    rect(P.timberLit, px, y - 3, 1, BOARD_H + BOARD_POST + 3)
+    rect(P.post, px, y - 3, 4, BOARD_H + BOARD_POST + 3)
+    rect(P.postLit, px, y - 3, 1, BOARD_H + BOARD_POST + 3)
   }
   // Four planks in a frame, limewashed so the pictures stand clear of the grain.
-  rect(P.timber, x, y, BOARD_W, BOARD_H)
-  rect(P.timberLit, x, y, BOARD_W, 1)
-  rect(P.fence, x + 3, y + 3, BOARD_W - 6, BOARD_H - 6)
-  for (let i = 1; i < 4; i++) rect(P.fenceShade, x + 3, y + 3 + i * 12, BOARD_W - 6, 1)
+  rect(P.post, x, y, BOARD_W, BOARD_H)
+  rect(P.postLit, x, y, BOARD_W, 1)
+  rect(P.face, x + 3, y + 3, BOARD_W - 6, BOARD_H - 6)
+  for (let i = 1; i < 4; i++) rect(P.seam, x + 3, y + 3 + i * 12, BOARD_W - 6, 1)
   for (const [nx, ny] of [[4, 4], [BOARD_W - 6, 4], [4, BOARD_H - 6], [BOARD_W - 6, BOARD_H - 6]] as const) {
-    rect(P.timber, x + nx, y + ny, 2, 2)
+    rect(P.post, x + nx, y + ny, 2, 2)
   }
   // Left: Pip at the top of a jump, and the key to press there.
   const floor = y + BOARD_H - 5
@@ -768,7 +798,7 @@ function drawEchoBoard(
   const ky = floor - 17 + (pressed ? 2 : 0)
   rect('#4A5878', kx, ky, keyW, floor - ky)
   rect('#FFFFFF', kx + 1, ky + 1, keyW - 2, 12)
-  rect(P.petalBlue, kx + 1, ky + 13, keyW - 2, floor - ky - 14)
+  rect(P.keySide, kx + 1, ky + 13, keyW - 2, floor - ky - 14)
   let gx = kx + Math.floor((keyW - textWidth(key)) / 2)
   for (const ch of key) {
     ctx.drawImage(art.glyph(ch), gx, ky + 4)
@@ -780,8 +810,8 @@ function drawEchoBoard(
   ctx.drawImage(art.ghost, right - Math.round(art.ghost.width / 2), floor - 6 - art.ghost.height)
   ctx.drawImage(art.leap, right - Math.round(art.leap.width / 2), y + 5)
   // From the key to the double.
-  rect(P.sail, x + 30, y + 24, 5, 2)
-  for (let i = 0; i < 3; i++) rect(P.sail, x + 35 + i, y + 22 + i, 1, 6 - i * 2)
+  rect(P.arrow, x + 30, y + 24, 5, 2)
+  for (let i = 0; i < 3; i++) rect(P.arrow, x + 35 + i, y + 22 + i, 1, 6 - i * 2)
 }
 
 /**
@@ -833,21 +863,31 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [NIMBUS, 'nimbus'],
 ])
 
-/** One step of a pinwheel head's turn, as a canvas. */
-function paintPinwheel(step: number): HTMLCanvasElement {
+/** One frame of a kit's moving piece, as a canvas. */
+function paintKitMask(mask: readonly string[], colour: (ch: string) => string): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
-  canvas.width = PINWHEEL_SIZE
-  canvas.height = PINWHEEL_SIZE
+  canvas.width = mask[0].length
+  canvas.height = mask.length
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('no 2d context')
-  pinwheelMask(step).forEach((row, y) => {
+  mask.forEach((row, y) => {
     ;[...row].forEach((ch, x) => {
       if (ch === CLEAR) return
-      ctx.fillStyle = pinwheelColour(ch)
+      ctx.fillStyle = colour(ch)
       ctx.fillRect(x, y, 1, 1)
     })
   })
   return canvas
+}
+
+/**
+ * A kit level's whole static play layer and the colours of its grid. The one place a kit's name picks
+ * its tiles, and exported so the harbour's test can prove no meadow tile comes out of it.
+ */
+export function kitGrid(map: TileMap, kit: ArtKit, palette: Palette): { readonly grid: KitGrid; readonly colours: readonly string[] } {
+  return isHarbour(kit)
+    ? { grid: harbourGrid(map, kit), colours: harbourColours(palette) }
+    : { grid: meadowGrid(map, kit), colours: meadowColours(palette) }
 }
 
 export class WorldPainter {
@@ -857,6 +897,8 @@ export class WorldPainter {
   private readonly kit: ArtKit | undefined
   /** The kit's pinwheel heads, one canvas per step of a quarter turn. Baked on first use. */
   private pinwheels: readonly HTMLCanvasElement[] | null = null
+  /** The harbour's flying cargo flag, one canvas per step of its ripple. Baked on first use. */
+  private flags: readonly HTMLCanvasElement[] | null = null
   private board: BoardArt | null = null
   private readonly atlas: Atlas
   private readonly ghosts = new Map<string, Baked>()
@@ -909,11 +951,12 @@ export class WorldPainter {
     ctx.clearRect(0, 0, viewW, VIEW_H)
     ctx.save()
     ctx.translate(-camX, -camY)
-    // A kit level's mill stands behind the terrain, planks and all: where one swings past a stone
+    // A meadow level's mill stands behind the terrain, planks and all: where one swings past a stone
     // edge it goes behind it.
-    if (this.kit !== undefined) this.drawProps(ctx, viewW, camX, state, WINDMILL)
+    const meadow = this.kit?.name === 'windmill-meadows'
+    if (meadow) this.drawProps(ctx, viewW, camX, state, WINDMILL)
     this.drawLevel(ctx, state.map)
-    if (this.kit !== undefined) this.drawPinwheels(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
+    if (this.kit !== undefined) this.drawMovers(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
     this.drawProps(ctx, viewW, camX, state)
     this.bossSprite = null
     if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
@@ -1038,7 +1081,7 @@ export class WorldPainter {
       const lctx = canvas.getContext('2d')
       if (!lctx) throw new Error('no 2d context')
       if (this.kit !== undefined) {
-        this.paintMeadow(lctx, map, this.kit)
+        this.paintKit(lctx, map, this.kit)
         this.levels.set(map, canvas)
         ctx.drawImage(canvas, 0, 0)
         return
@@ -1071,9 +1114,9 @@ export class WorldPainter {
   }
 
   /** Bake a kit level's ground and decoration: one colour lookup per pixel, once per map. */
-  private paintMeadow(ctx: CanvasRenderingContext2D, map: TileMap, kit: ArtKit): void {
-    const grid = meadowGrid(map, kit)
-    const rgb = meadowColours(this.palette).map((hex) => parseInt(hex.slice(1), 16))
+  private paintKit(ctx: CanvasRenderingContext2D, map: TileMap, kit: ArtKit): void {
+    const { grid, colours } = kitGrid(map, kit, this.palette)
+    const rgb = colours.map((hex) => parseInt(hex.slice(1), 16))
     const image = ctx.createImageData(grid.w, grid.h)
     for (let i = 0; i < grid.data.length; i++) {
       if (grid.data[i] === 0) continue
@@ -1086,15 +1129,28 @@ export class WorldPainter {
     ctx.putImageData(image, 0, 0)
   }
 
-  /** The kit's pinwheels, turning on their sticks. Each keeps its own pace, so a row never marches in step. */
-  private drawPinwheels(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: ArtKit, frames: number): void {
-    if (kit.decor === undefined) return
+  /**
+   * The kit's own moving pieces: pinwheels turning on their sticks, cargo flags flying from their poles.
+   * Each keeps its own pace, so a row never marches in step.
+   */
+  private drawMovers(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: ArtKit, frames: number): void {
+    if (kit.name === 'brasswater-harbour') {
+      for (const d of kit.decor ?? []) {
+        if (d.kind !== 'flagpole') continue
+        const x = Math.round(d.col * TILE) + 2
+        if (x + FLAG_W < camX || x > camX + viewW) continue
+        this.flags ??= Array.from({ length: FLAG_FRAMES }, (_, i) => paintKitMask(flagMask(i), flagColour))
+        const pace = 6 + (Math.floor(d.col) % 3)
+        ctx.drawImage(this.flags[Math.floor(frames / pace) % this.flags.length], x, d.floorRow * TILE - d.height)
+      }
+      return
+    }
     const half = (PINWHEEL_SIZE - 1) / 2
-    for (const d of kit.decor) {
+    for (const d of kit.decor ?? []) {
       if (d.kind !== 'pinwheel') continue
       const hub = pinwheelHub(d)
       if (hub.x + half < camX || hub.x - half > camX + viewW) continue
-      this.pinwheels ??= Array.from({ length: PINWHEEL_FRAMES * 4 }, (_, i) => paintPinwheel(i))
+      this.pinwheels ??= Array.from({ length: PINWHEEL_FRAMES * 4 }, (_, i) => paintKitMask(pinwheelMask(i), pinwheelColour))
       const pace = 5 + (Math.floor(d.col) % 3)
       ctx.drawImage(this.pinwheels[Math.floor(frames / pace) % this.pinwheels.length], hub.x - half, hub.y - half)
     }
@@ -1116,15 +1172,17 @@ export class WorldPainter {
     const first = Math.max(0, Math.floor(camX / TILE) - 6)
     const last = Math.min(map.cols - 1, Math.ceil((camX + viewW) / TILE) + 6)
     const wave = Math.floor(state.tick / 10)
+    // Only the meadow paints its mills on the horizon; every other level keeps the clockwork wheel.
+    const meadow = this.kit?.name === 'windmill-meadows'
     for (let row = 0; row < map.rows; row++) {
       for (let col = first; col <= last; col++) {
         const ch = tileAt(map, col, row)
-        if (only !== undefined ? ch !== only : this.kit !== undefined && ch === WINDMILL) continue
+        if (only !== undefined ? ch !== only : meadow && ch === WINDMILL) continue
         if (this.kit !== undefined && ch === SIGN) {
-          this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state)
+          this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state, this.kit)
           continue
         }
-        const paint = this.kit !== undefined && ch === WINDMILL ? DRAW_KIT_WINDMILL : PROP_TILES.get(ch)
+        const paint = meadow && ch === WINDMILL ? DRAW_KIT_WINDMILL : PROP_TILES.get(ch)
         if (paint === undefined) continue
         paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state, this.palette)
       }
@@ -1135,7 +1193,7 @@ export class WorldPainter {
    * A kit level's sign is a painted board: the Echo lesson as a picture, with the key's own name. The
    * key goes down once a second, which is what says "press" without a word.
    */
-  private drawBoard(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState): void {
+  private drawBoard(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, kit: ArtKit): void {
     this.board ??= {
       leap: this.frame('pip-small-jump', 0, 1),
       ghost: this.ghost('jump', 0, 1, false, false),
@@ -1143,7 +1201,7 @@ export class WorldPainter {
       glyph: (ch) => this.glyph(ch, 'outline'),
     }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
-    drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed)
+    drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
   }
 
   /** ? blocks: a shimmer every couple of seconds while full, flat bronze once used, a bump when hit. */

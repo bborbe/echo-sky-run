@@ -8,7 +8,25 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.23.4
+
+- feat: world 4's unfinished levels (4-1, 4-S and 4-B) are catalogued but `unlisted`, so the tile view does not offer them while they are still being tested; `?level=<id>` still opens each one.
+
+- feat: world 4's set piece and boss. `4-S` "The Stormworks" is the set piece room — a wind gap crossed by a wind-carried jump, a flooded shaft floated up, a belt carrying an Echo over a pit and a saw row crossed in its retracted half — with a scripted autopilot that clears it and per-force negative controls (wind off, water off, conveyor off each fail; walking into the blade row is hit). `4-B` "The Stormwright's Rig" is the boss arena: three phases, six hits, four attacks — `gale-sweep` (wind, 24 f), `sluice-surge` (water, 30 f), `belt-drag` (conveyor, 36 f), `saw-row` (saw-blade, 18 f) — every telegraph at or above `STORMWRIGHT_TELEGRAPH_MIN_F = 18`, mirrored in `spec/world-4-boss.md` and asserted against the engine, and a scripted autopilot clears the fight with `damageTaken: 0`. `LevelMeta` gains `setPiece` and `bossId`; `simRulesFor` attaches the Stormwright field on `bossId: 'stormwright'`; the four world 4 force tiles are drawn by placeholder painters in `src/render/world.ts`; the `stormwright-hull` art entry is registered in `src/render/art/catalogue.ts`; `tile-grid.test.ts` and `sim-rules.test.ts` derive their expectations from the catalogue; `scripts/e2e.mjs` boots the 4-B boss fight and lists `4-B` and `4-S` in the tile view.
+
+- chore: the browser job in CI installs Chromium without system packages. The runner already has every library it needs; the extra fonts came from a mirror that took seven minutes twice, which ran the job into its 15-minute limit.
+
+## v0.23.3
+
+- fix: 2-B, the Ferrier's arena, no longer draws World 1's Clockwork Baron. `bossViewOf` (`src/render/boss-view.ts`) gives the single-box `BossView` only to a boss without its own `sprites` list, so the Ferrier draws through its own sprites alone while the Baron is unchanged.
+
+- feat: the Brasswater Harbour art kit, a second look opted into per level with `artKit` in `LEVEL_META`. It brings riveted timber docks on piles over open water, painted cargo crates, slung one-way pallets, a painted horizon (a giant moored airship, a striped lighthouse, harbour cranes, sun on the water) and dockside decoration (rope coils, bollards, cargo flags, lanterns). The room `?level=test-harbour` shows it on three screens. The meadow kit draws exactly as before.
+
+- test: the piston release sweep over a head that sinks to an Echo makes one `expect` per case instead of three per step. It checks the same steps against the same limits in about a quarter of the time; on a GitHub runner it had passed the `5000` ms limit twice.
+
+- test: five long sweeps of 1-1 and the pistons are split per size or drop height, or report their faults in one `expect` at the end, so no single test comes near the 5 s limit on a busy machine. Every case, step and limit is the same.
+
+## v0.23.2
 
 - fix: every tool that starts a run of a level now uses that level's own sim rules, as the game does. Ghost traces, medal ghosts, shared challenges, the still and live level previews, the level map and its trace, the fun rubric, the imperfect runner, the fuzz check, the respawn check, the door-seal proof and the training episode built a sim with none, so a level with a momentum Echo (2-S, 4-1) or the Echo Goggles (1-S) was checked, recorded or previewed under the wrong rules. Toolkit profiles and specs derive theirs from the level's `LEVEL_META` (`profileRules`, `src/levels/level-rules.ts`), and by type cannot hold a boss, because a boss is one running fight. The rules are now required in the profile, spec and option types and in every function that builds a sim for its caller, so leaving them out there does not compile; they stay optional in `createSim`, where `src/levels/level-rules.guard.test.ts` fails on a call outside the tests that passes none and on a new optional parameter typed as rules. Neither judges the rules that are passed. A test room now keeps every rule its `LEVEL_META` declares; `goggles` and `boss` were dropped.
 
