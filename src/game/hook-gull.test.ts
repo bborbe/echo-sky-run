@@ -38,8 +38,8 @@ interface Outcome {
  * ride it (holding right) or brake left so Pip lands on the dock behind it. `momentum` false places
  * the same Echo without the momentum rule — a standing Echo.
  */
-function run(ride: boolean, momentum = true): Outcome {
-  const sim: SimState = createSim(parseLevel(LEVEL_ROWS), undefined, momentum ? MOMENTUM : {})
+function run(ride: boolean, momentum = true, rows: readonly string[] = LEVEL_ROWS): Outcome {
+  const sim: SimState = createSim(parseLevel(rows), undefined, momentum ? MOMENTUM : {})
   const watcher = new SoundWatcher()
   const gull = (): SimState['enemies']['enemies'][number] =>
     sim.enemies.enemies.find((e) => e.kind === 'hook-gull')!
@@ -122,7 +122,10 @@ describe('Hook-Gull', () => {
   })
 
   it('hits Pip when he is riding the Echo it dives at', () => {
-    const outcome = run(true)
+    // Without the room's Gear-Goomba: it walks into the same rider a moment later, so with it in the
+    // room Pip would die even if the gull never hurt him.
+    const gullOnly = LEVEL_ROWS.map((row) => row.replaceAll('g', '.'))
+    const outcome = run(true, true, gullOnly)
     expect(outcome.dived).toBe(true)
     expect(outcome.deaths).toBe(1)
   })

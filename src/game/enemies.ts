@@ -1003,8 +1003,9 @@ export function stepEnemies(
 
     // A Crate-Crab winds up when an Echo rider passes close, then snaps: the wind-up is a held,
     // visible pose and the claw is live for the snap frames only. It patrols its platform and turns
-    // where the platform ends — the footing probe reads tiles and `supports`, so a future moving
-    // cargo platform needs only to be in that list, not a change here.
+    // where the platform ends — the footing probe reads tiles and `supports`. A support is only
+    // footing: nothing carries the crab along with it, so a platform that moves sideways needs that
+    // carry as well.
     if (e.kind === 'crate-crab') {
       const cooldown = e.cooldown ?? 0
       const snap = e.snap ?? 0

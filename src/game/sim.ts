@@ -1119,8 +1119,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // Enemies move after the player, so a stomp is tested against the position he actually reached.
   // The Echo list is passed so a Chaser-Bot can target the nearer of Pip and an Echo, and `warpFrom`
   // so a Mirror-Slime can leap to the spot a warp this frame left.
-  // The moving platforms go in as the crabs' supports — windmill treads and piston heads today,
-  // moving cargo later — never the Echoes (a placed ghost is not ground) and never a hard-coded row.
+  // The windmill treads and piston heads go in as the crabs' supports, footing that does not carry
+  // them — never the Echoes (a placed ghost is not ground) and never a hard-coded row.
   const events = stepEnemies(
     sim.enemies,
     playerBox(sim.player),
