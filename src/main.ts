@@ -13,7 +13,7 @@ import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { EchoHold, echoLifeFor, placeEcho } from './echo/echo.ts'
+import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
 import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
 import type { BossField } from './boss/field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
@@ -647,6 +647,11 @@ function advance(input: SimInput): void {
   // Captured before the step: `before` is the live player object, which stepSim mutates in place.
   const fromX = sim.player.x
   const roped = warpFx.rope.on
+  // Asked before the step too, of the same state the placement is judged on.
+  const refusal = input.echoPressed && !roped
+    ? echoRefusal(sim.field, deathBox, map, sim.rules.oneEcho === true, wasGrounded)
+    : null
+  const echoWall = refusal === 'wall' ? { box: echoBoxAt(deathBox), parts: echoWallParts(deathBox, map) } : null
   sounds.before(sim, input)
   stepSim(sim, input)
   for (const sound of sounds.after(sim, input)) audio.play(sound)
@@ -705,6 +710,7 @@ function advance(input: SimInput): void {
     echoPlaced: placed,
     // While the rope is up, the key is a hold that has begun, not a placement that failed.
     echoRefused: input.echoPressed && placed === null && !roped,
+    echoWall,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.
     warpRefusedText: sim.warpRefused
@@ -1746,6 +1752,8 @@ interface EchoSkyRunTestApi {
    * up. The browser check proves a grounded press raises it and a mid-air press does not.
    */
   refusalCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
+  /** The sign of an Echo a wall refused: where the Echo would have stood and the parts in the wall. Null when none is up. */
+  wallSign(): { left: number; box: { x: number; y: number; w: number; h: number }; parts: { x: number; y: number; w: number; h: number }[] } | null
   /** World 3: true while a warp is available. The rope is drawn on exactly this predicate. */
   tetherVisible(): boolean
   /** The warp as it looks now: the rope, how tight it is, the trip's age (-1 when none) and the hint. */
@@ -2047,6 +2055,10 @@ const api: EchoSkyRunTestApi = {
     }
     return cue === null ? null : { ...cue, active: false }
   },
+  wallSign: () =>
+    juice.wallSign === null
+      ? null
+      : { left: juice.wallSignF, box: { ...juice.wallSign.box }, parts: juice.wallSign.parts.map((part) => ({ ...part })) },
   /**
    * World 3: true while a warp is available. The rope is drawn on exactly this predicate, so what
    * the player sees and what the rule allows cannot disagree.

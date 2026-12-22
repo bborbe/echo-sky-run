@@ -1321,6 +1321,7 @@ export class WorldPainter {
     }
     this.drawParticles(ctx, juice)
     this.drawWarpHint(ctx, px, py, state, viewW, camX, camY)
+    this.drawWallSign(ctx, juice)
     // Last, so the cue reads over Pip, the effects and the particles rather than behind them.
     this.drawRefusalCue(ctx, px, py, state, viewW, camX, camY)
     ctx.restore()
@@ -1341,6 +1342,63 @@ export class WorldPainter {
   /** The refusal cue's box and text as last drawn, in world coordinates. Null when none is up. */
   refusalCue(): { text: string; x: number; y: number; w: number; h: number } | null {
     return this.refusalBox
+  }
+
+  /**
+   * The sign of an Echo a wall refused: the corners of where it would have stood, open at top and bottom
+   * so it is no platform, and a crossed-out plate on each part that sticks in the wall. Red on a dark
+   * edge with a cream cross, so it holds on the sky, on stone, in the dark and without colour.
+   */
+  private drawWallSign(ctx: CanvasRenderingContext2D, juice: Juice): void {
+    const sign = juice.wallSign
+    if (sign === null) return
+    const { alpha, knock } = juice.wallSignLook()
+    const left = Math.round(sign.box.x) + knock
+    const right = Math.round(sign.box.x + sign.box.w) + knock
+    const mid = Math.round(sign.box.y + sign.box.h / 2)
+    ctx.globalAlpha = alpha
+    const first = sign.parts[0]
+    const last = sign.parts[sign.parts.length - 1]
+    const box = sign.box
+    // An end that sticks in the wall has the plate instead of its corner.
+    if (first.x > box.x) this.bracket(ctx, left, mid, 1)
+    if (last.x + last.w < box.x + box.w) this.bracket(ctx, right - 1, mid, -1)
+    for (const part of sign.parts) {
+      // At an end the plate starts at the wall's face and lies on the wall, however little sticks in.
+      const atLeft = part.x === box.x
+      const atRight = part.x + part.w === box.x + box.w
+      const cx =
+        knock +
+        (atLeft === atRight
+          ? Math.round(part.x + part.w / 2)
+          : atLeft
+            ? Math.round(part.x + part.w) - 7
+            : Math.round(part.x) + 6)
+      const cy = Math.round(part.y + part.h / 2)
+      ctx.fillStyle = this.palette.panel
+      ctx.fillRect(cx - 6, cy - 6, 13, 13)
+      ctx.fillStyle = this.palette.refuse
+      ctx.fillRect(cx - 5, cy - 5, 11, 11)
+      ctx.fillStyle = this.palette.cream
+      for (let i = -3; i <= 3; i++) {
+        ctx.fillRect(cx + i - (i > 0 ? 1 : 0), cy + i, 2, 1)
+        ctx.fillRect(cx + i - (i > 0 ? 1 : 0), cy - i, 2, 1)
+      }
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** One end of the refused Echo's outline: a red bracket on a dark edge, opening towards `inward`. */
+  private bracket(ctx: CanvasRenderingContext2D, x: number, mid: number, inward: -1 | 1): void {
+    const from = inward === 1 ? x : x - 3
+    ctx.fillStyle = this.palette.panel
+    ctx.fillRect(x - 1, mid - 7, 3, 15)
+    ctx.fillRect(from - 1, mid - 7, 6, 3)
+    ctx.fillRect(from - 1, mid + 5, 6, 3)
+    ctx.fillStyle = this.palette.refuse
+    ctx.fillRect(x, mid - 6, 1, 13)
+    ctx.fillRect(from, mid - 6, 4, 1)
+    ctx.fillRect(from, mid + 6, 4, 1)
   }
 
   /**

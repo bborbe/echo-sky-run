@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Juice, type StepFacts } from './juice.ts'
+import { Juice, WALL_SIGN_F, type StepFacts } from './juice.ts'
 
 const BOX = { x: 10, y: 10, w: 16, h: 16 }
 
@@ -77,5 +77,37 @@ describe('reduced motion gates the shake, not the timing', () => {
     // A stomp does not shake today, at either setting.
     expect(withReduced.shake).toBe(0)
     expect(plain.shake).toBe(0)
+  })
+})
+
+describe('reduced motion keeps the wall sign still', () => {
+  /** The sign's sideways knock and opacity on every step it is up. */
+  function looks(reduced: boolean): { knock: number; alpha: number }[] {
+    const juice = new Juice()
+    juice.reducedMotion = reduced
+    juice.observe({
+      ...death(),
+      died: false,
+      grounded: false,
+      echoRefused: true,
+      echoWall: { box: { x: 0, y: 26, w: 32, h: 4 }, parts: [{ x: 0, y: 26, w: 10, h: 4 }] },
+    })
+    const out: { knock: number; alpha: number }[] = []
+    while (juice.wallSign !== null && out.length < 100) {
+      out.push({ ...juice.wallSignLook() })
+      juice.tick()
+    }
+    return out
+  }
+
+  it('knocks against the wall when the setting is off', () => {
+    expect(looks(false).some((look) => look.knock !== 0)).toBe(true)
+  })
+
+  it('never moves when the setting is on, and stays up and fades just as long', () => {
+    const still = looks(true)
+    expect(still).toHaveLength(WALL_SIGN_F)
+    expect(still.every((look) => look.knock === 0)).toBe(true)
+    expect(still.map((look) => look.alpha)).toEqual(looks(false).map((look) => look.alpha))
   })
 })
