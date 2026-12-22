@@ -104,7 +104,7 @@ interface Route {
  */
 function route(profile: LevelToolkitProfile, cols: readonly number[]): Route {
   requireEchoAnswer(profile)
-  const sim = createSim(profileMap(profile))
+  const sim = createSim(profileMap(profile), undefined, profile.rules)
   const atHeight = sim.checkpoints.filter((cell) => cell.atHeight)
   const distanceAtCol: number[] = []
   let next = 0
