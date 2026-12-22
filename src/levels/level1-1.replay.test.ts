@@ -49,8 +49,8 @@ describe('golden replay of level 1-1', () => {
 
   it('fails when a single input frame is altered', () => {
     const inputs = decodeInputs(LEVEL_1_1_REPLAY.inputs)
-    // One frame of held input only, as he turns back to the stair behind the mill: let go of left. This one matters; many
-    // held frames do not, because he runs against a wall or at full speed either way.
+    // One frame of held input only, as he turns back to the stair behind the mill: let go of left. This one matters; for
+    // many held frames the run falls back into line before the finish.
     expect(inputs[680]).toEqual({ left: true, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false })
     const altered = inputs.map((input, index) => (index === 680 ? { ...input, left: false } : input))
     expect(altered).toHaveLength(inputs.length)

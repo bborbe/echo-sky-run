@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- test: the checks the rebuilt 1-1 and 1-2 had loosened hold again on the shipped levels: a sprinted fast route 40 to 50 % under the casual run, clears with every assist on, the flag that makes Pip Super, pinned section ends and goal flags, a time in every section, sky, flicker and Echo timer pixels, one tampered frame of held input, and 1-2's flat floors and ideas. `make rate` now knows 1-1's sprinted fast route, so its score goes from 67 to 75; the level is unchanged.
+- test: the checks the rebuilt 1-1 and 1-2 had loosened hold again on the shipped levels: a sprinted fast route 40 to 50 % under the casual run, clears with every assist on, the flag that makes Pip Super, pinned section ends and goal flags, a time in every section, sky, flicker and Echo timer pixels, one tampered frame of held input, and 1-2's flat floors and ideas. `make rate` now knows 1-1's sprinted fast route, so its score goes from 67 to 74; the level is unchanged.
 
 ## v0.24.0
 

@@ -3,7 +3,7 @@
  * left again, so the general rightward autopilot cannot play it. This is 1-2's own waypoint plan, driven
  * by `scripted-route.ts` wherever the level needs an automatic clear.
  *
- * It never sprints. It takes the plank walk over the pen, not the kick at the turtle, and it looks at no
+ * It never sprints. It jumps over the pen without its planks and without the kick at the turtle, and it looks at no
  * enemy, so where a walker stands decides whether a jump bounces off it: re-derive the waypoints after a
  * change to the physics, an enemy or the layout.
  */
@@ -38,7 +38,7 @@ export const LEVEL_1_2_ROUTE: readonly RouteWaypoint[] = [
   { dir: 'right', x: 211, jump: true, unlessPast: 224, end: 'grounded' },
   { dir: 'right', x: 273.5, stop: true, end: 'stop' },
   { dir: 'none', jump: true, echo: true, echoFrom: atGear(SWITCH.cellar.row), end: 'standing' },
-  // Under the second gate, over the pen by its planks, to the wheel pit.
+  // Under the second gate, over the pen in long jumps, to the wheel pit.
   { dir: 'right', x: 418, jump: true, end: 'grounded' },
   { dir: 'right', x: 482, jump: true, end: 'grounded' },
   { dir: 'right', x: 568, jump: true, unlessPast: 700, end: 'grounded' },

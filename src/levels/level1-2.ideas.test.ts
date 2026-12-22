@@ -78,8 +78,8 @@ describe('level 1-2 carries several distinct ideas', () => {
 
   it('plays its beats in this order: the street, two gates, the pen, the wheel pit, the race', () => {
     // The set above is happy with one walker anywhere. This is not: it loses a beat with the street's goomba
-    // gone and with the pen's three enemies gone. It does not see a single enemy of the pen, or the pen's
-    // planks, which this route does not use; the enemies are pinned below.
+    // gone and with the pen's three enemies gone. It does not see the pen's two goombas, or its planks,
+    // which this route does not use; the enemies are pinned below.
     expect(LEVEL.beats.map((beat) => beat.idea)).toEqual([
       'walkers', 'drop', 'gear',
       'drop', 'drop', 'drop', 'drop', 'climb', 'climb', 'gear',
