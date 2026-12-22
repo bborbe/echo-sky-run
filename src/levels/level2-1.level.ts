@@ -15,7 +15,7 @@
 // Pip the yard has hit.
 // The moment: he sprints off the pier and leaves his Echo with the run key held. It carries him past a
 // row of buoys, each one note higher than the last, to the ship's gangway: six planks that reach out over the
-// water to meet him. A sprinting Echo is there early; one left at a run is there about two seconds before it
+// water to meet him. A sprinting Echo is there early; one left at a run is there 1.3 to 2.2 seconds before it
 // fades, so he need not wait for its last moment (operator, 2026-12: "you have to jump in the last second").
 // What he fails: a slow Echo, or a jump off too early, ends in the shallows, which nobody sees from the pier.
 // He wades back to the planks and tries again.

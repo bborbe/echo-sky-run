@@ -9,7 +9,7 @@ import { VIEW_CATCH_UP_F, viewShare } from './warp-fx.ts'
 import { Camera, CAMERA_LEAD_X, logicalViewWidth, VIEW_H } from './camera.ts'
 import { SMALL_W, TILE } from '../physics/constants.ts'
 import { viewSettles } from './view-rest.ts'
-import { focusedLevelId, previewCamera, PreviewCache, type PreviewSource } from './preview.ts'
+import { focusedLevelId, PreviewCache, PreviewCamera, type PreviewSource } from './preview.ts'
 import { WorldPainter, nearMills, type WorldState } from './world.ts'
 import { painterForLevel } from './painters.ts'
 import { clipRow, type RowBox } from '../ui/pointer.ts'
@@ -239,6 +239,10 @@ export class Renderer {
   private readonly camera: Camera
   /** The still previews, each drawn by the painter that owns that level's palette. */
   private readonly previews = new PreviewCache((levelId) => this.painterFor(levelId))
+  /** The live preview's own camera, carried from frame to frame while the tile view is up. */
+  private readonly livePreviewCamera = new PreviewCamera()
+  /** When the live preview's camera was last updated, in ms — null before the first live frame. */
+  private lastPreviewMs: number | null = null
   /** The level the last live frame drew, so the refusal cue reads the same painter. */
   private lastLevel = '1-1'
   /** The level whose sky the painted layer last showed, so a repaint happens only on a change. */
@@ -325,6 +329,9 @@ export class Renderer {
     // The tile view shows its focused level — live when a preview run is up, a rendered still before
     // the run's first step and for any level it cannot drive.
     if (state.menu?.screen === 'tiles' && this.drawTilePreview(state.menu, state.preview ?? null)) return
+    // The tile view is gone: its live preview's camera starts over the next time the view opens.
+    this.livePreviewCamera.close()
+    this.lastPreviewMs = null
 
     const juice = state.juice
     // Draw between the last two fixed steps, so a display faster than 60 Hz does not judder.
@@ -416,15 +423,20 @@ export class Renderer {
   private drawTilePreview(view: MenuView, live: WorldState | null): boolean {
     const levelId = focusedLevelId(view)
     if (live !== null) {
-      // The preview's own camera follows the running Pip, so the tiles sit over a level that is
-      // actually being played rather than a frame chosen when focus arrived.
-      const cam = previewCamera(live.map, live.player, this.viewW)
+      // The preview's own camera follows the running Pip as the game's camera does, carried from
+      // frame to frame, so the tiles sit over a level framed as the game would frame it.
+      const now = performance.now()
+      const dt = this.lastPreviewMs === null ? 1 : Math.min((now - this.lastPreviewMs) / (1000 / 60), 3)
+      this.lastPreviewMs = now
+      this.livePreviewCamera.update(levelId ?? '', live, this.viewW, dt)
+      const camX = this.livePreviewCamera.x
+      const camY = this.livePreviewCamera.y
       this.lastPreview = { level: levelId, ready: true }
       const painterLevel = levelId ?? this.lastLevel
       this.useSky(painterLevel)
       const frames = live.juice.reducedMotion ? 0 : live.frames
-      this.background.draw(cam.x, cam.y, live.echoes, frames, this.nearMills(painterLevel, live), live.map.rows * TILE)
-      this.painterFor(painterLevel).draw(this.ctx, this.viewW, cam.x, cam.y, live)
+      this.background.draw(camX, camY, live.echoes, frames, this.nearMills(painterLevel, live), live.map.rows * TILE)
+      this.painterFor(painterLevel).draw(this.ctx, this.viewW, camX, camY, live)
       this.overlayBox = null
       this.overlayLines.length = 0
       this.drawMenu(view)
