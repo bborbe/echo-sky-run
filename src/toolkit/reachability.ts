@@ -73,12 +73,13 @@
 
 import { canPlaceEcho, ECHO_LIFE_F } from '../echo/echo.ts'
 import { PISTON_CYCLE_F, WINDMILL_CYCLE_F } from '../game/props.ts'
-import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
+import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { TIMED_DOOR_PERIOD_F } from '../game/timed-door.ts'
 import { PLAYER_W, SPRINT_MAX } from '../physics/constants.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import { proveClimbSealed } from './climb-seal.ts'
 import { proveDoorSealed } from './door-seal.ts'
+import type { ProfileRules } from './level.ts'
 
 /**
  * The exact lattice every physics value lives on: denominator 160.
@@ -187,8 +188,11 @@ export interface ReachOptions {
    * outside a test: it would turn a real level's `unreachable` into a false one.
    */
   readonly frameBlind?: boolean
-  /** The level's own sim rules (e.g. its momentum Echo), so the search steps the level the game does. */
-  readonly rules?: SimRules
+  /**
+   * The level's own sim rules (e.g. its momentum Echo), so the search steps the level the game does. A
+   * boss is refused by the type: `cloneSim` cannot copy one, so every branch would hit the same fight.
+   */
+  readonly rules?: ProfileRules
 }
 
 /** Every character a level uses for an enemy or a collectible: stripped for the geometry search. */
@@ -378,7 +382,7 @@ export function replay(
   map: TileMap,
   inputs: readonly SimInput[],
   target: ReachTarget,
-  rules?: SimRules,
+  rules?: ProfileRules,
 ): { won: boolean; frames: number } {
   const sim = createSim(map, undefined, rules)
   let frames = 0
@@ -892,7 +896,7 @@ export function solve(options: ReachOptions): ReachResult {
     // A no-Echo question has a geometric answer even when the search space is far past any cap: the
     // target is either behind an Echo door, or above a climb the engine cannot make without one.
     if (!options.echo) {
-      const proof = proveDoorSealed(map, options.target) ?? proveClimbSealed(map, options.target)
+      const proof = proveDoorSealed(map, options.target, options.rules) ?? proveClimbSealed(map, options.target)
       if (proof !== null) {
         return {
           verdict: 'unreachable',

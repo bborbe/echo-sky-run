@@ -78,6 +78,10 @@ P copies the current spot as that URL.
   check. A new level gets the same file. A check that cannot fire is worse than no check, so each one
   ships with a known-positive control (a synthetic gap a sprint jump clears, a planted off-screen
   landing).
+- **A tool plays a level under the level's own rules.** Pass them to `createSim`: `simRulesFor(id)` when
+  you have an id (once per run, because a boss in them is one fight), `profile.rules` when you have a
+  profile, and `rules: profileRules(LEVEL_META)` when you write a profile or a spec.
+  `src/levels/level-rules.guard.test.ts` fails on a call that leaves them out.
 - **A failing toolkit check is a finding, not a threshold to move.** If the blind-jump check flags a
   landing, the level or its sign changes; the check does not get a wider view.
 - **Driven browsers are cheap:** every browser an agent drives launches with `--mute-audio` and a

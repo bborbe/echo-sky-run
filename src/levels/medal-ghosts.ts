@@ -1,7 +1,7 @@
 import type { GhostTrace } from '../game/ghost.ts'
 import { buildGhostTrace } from '../game/ghost.ts'
 import type { Medal } from '../game/medals.ts'
-import type { SimInput } from '../game/sim.ts'
+import type { SimInput, SimRules } from '../game/sim.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 
@@ -27,6 +27,9 @@ export const MEDAL_GHOST_TARGETS: Readonly<Record<Medal, number>> = {
   bronze: 1224,
 }
 
+/** The rules of a level that declares none. A function, because a boss in them is one sim's own fight. */
+const NO_RULES = (): SimRules => ({})
+
 /**
  * Stretch a recorded run toward a target frame count by standing still **before** it starts, then
  * trim to the frame the flag is actually touched.
@@ -40,13 +43,14 @@ export function stretchPlan(
   map: TileMap,
   inputs: readonly SimInput[],
   targetFrames: number,
+  rulesFor: () => SimRules = NO_RULES,
 ): SimInput[] {
   const idleFrames = Math.max(0, targetFrames - inputs.length)
   const padded: SimInput[] = []
   for (let i = 0; i < idleFrames; i++) padded.push({ ...IDLE })
   for (const input of inputs) padded.push(input)
 
-  const sim = createSim(map)
+  const sim = createSim(map, undefined, rulesFor())
   for (const input of padded) stepSim(sim, input)
   return padded.slice(0, Math.max(1, sim.frames))
 }
@@ -55,10 +59,11 @@ export function stretchPlan(
 export function buildMedalGhostTraces(
   map: TileMap,
   inputs: readonly SimInput[],
+  rulesFor: () => SimRules = NO_RULES,
 ): ReadonlyMap<Medal, GhostTrace> {
   const traces = new Map<Medal, GhostTrace>()
   for (const [tier, target] of Object.entries(MEDAL_GHOST_TARGETS) as [Medal, number][]) {
-    traces.set(tier, buildGhostTrace(map, stretchPlan(map, inputs, target)))
+    traces.set(tier, buildGhostTrace(map, stretchPlan(map, inputs, target, rulesFor), rulesFor()))
   }
   return traces
 }

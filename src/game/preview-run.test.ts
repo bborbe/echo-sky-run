@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createPreviewRunner } from './preview-run.ts'
 import { findLevel } from '../levels/catalogue.ts'
 import { autopilotPlanFor } from '../levels/autopilot-routes.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
 import { autopilotDecision } from '../toolkit/autopilot.ts'
 
 // The runner is expected to drive its sim through the shared decision, so a test can replace what
@@ -28,7 +29,7 @@ function level(id: string) {
 
 describe('the live preview runner', () => {
   it('runs the focused level, and a focus move cancels the run before it', () => {
-    const runner = createPreviewRunner(autopilotPlanFor)
+    const runner = createPreviewRunner(autopilotPlanFor, simRulesFor)
 
     runner.focus(level('1-1'))
     expect(runner.activeRuns()).toBe(1)
@@ -43,7 +44,7 @@ describe('the live preview runner', () => {
   })
 
   it('never holds two runs across rapid focus movement', () => {
-    const runner = createPreviewRunner(autopilotPlanFor)
+    const runner = createPreviewRunner(autopilotPlanFor, simRulesFor)
     const ids = ['1-1', '1-2', '1-3', '1-4']
 
     for (let i = 0; i < 20; i++) {
@@ -55,7 +56,7 @@ describe('the live preview runner', () => {
   })
 
   it('is a no-op when the focused level has not changed', () => {
-    const runner = createPreviewRunner(autopilotPlanFor)
+    const runner = createPreviewRunner(autopilotPlanFor, simRulesFor)
     runner.focus(level('1-1'))
     const first = runner.current()
 
@@ -67,7 +68,7 @@ describe('the live preview runner', () => {
   })
 
   it('cancels on leaving the tile view and stops advancing', () => {
-    const runner = createPreviewRunner(autopilotPlanFor)
+    const runner = createPreviewRunner(autopilotPlanFor, simRulesFor)
     runner.focus(level('1-1'))
     for (let i = 0; i < 10; i++) runner.step()
     const frames = runner.current()!.sim.frames
@@ -85,7 +86,7 @@ describe('the live preview runner', () => {
   })
 
   it('steps the level through the shared autopilot decision', () => {
-    const runner = createPreviewRunner(autopilotPlanFor)
+    const runner = createPreviewRunner(autopilotPlanFor, simRulesFor)
     runner.focus(level('1-1'))
     // A fresh preview has not advanced at all — it is a run, not the cached still.
     expect(runner.current()!.sim.frames).toBe(0)
@@ -111,7 +112,7 @@ describe('the live preview runner', () => {
   })
 
   it('restarts nothing on its own once the run reaches the goal', () => {
-    const runner = createPreviewRunner(autopilotPlanFor)
+    const runner = createPreviewRunner(autopilotPlanFor, simRulesFor)
     runner.focus(level('1-1'))
 
     // Drive to the flag through the real decision, as the frame loop would.

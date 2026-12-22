@@ -6,7 +6,8 @@
  */
 
 import { TILE } from '../physics/constants.ts'
-import { LEVEL_1_1_COLS, LEVEL_1_1_ROWS } from './level1-1.level.ts'
+import { LEVEL_1_1_COLS, LEVEL_1_1_ROWS, LEVEL_META } from './level1-1.level.ts'
+import { profileRules } from './level-rules.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
 
 /** The far side of the 13-tile Echo gap: past it, the level is crossable to the goal. */
@@ -48,4 +49,5 @@ export const LEVEL_1_1_SPEC: LevelSpec = {
     'The 3-tile gap at cols 28-30 is jumpable by design; only the 13-tile gap is the Echo beat.',
   ],
   rows: LEVEL_1_1_ROWS,
+  rules: profileRules(LEVEL_META),
 }

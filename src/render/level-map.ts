@@ -20,6 +20,7 @@
 // unit-tested; only `renderLevelMap` touches a canvas.
 
 import { findLevel } from '../levels/catalogue.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
 import { findTestRoom } from '../levels/test-rooms.ts'
 import { TILE } from '../physics/constants.ts'
 import type { MapPoint, MapTrace } from '../toolkit/level-map-trace.ts'
@@ -338,7 +339,7 @@ export function renderLevelMap(
   const rows = levelRowsFor(id)
   if (rows === null) return null
 
-  const { map, state } = previewSourceForRows(rows)
+  const { map, state } = previewSourceForRows(rows, simRulesFor(id))
   const palette = paletteFor(id)
   const painter = painterForLevel(id)
   const ink = { panel: palette.panel, cream: palette.cream }

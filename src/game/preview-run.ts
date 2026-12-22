@@ -13,7 +13,7 @@
 import { createAutopilotDriver, type AutopilotDriver, type EchoPlan } from '../autopilot-driver.ts'
 import type { LevelEntry } from '../levels/catalogue.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
-import { createSim, stepSim, type SimState } from './sim.ts'
+import { createSim, stepSim, type SimRules, type SimState } from './sim.ts'
 
 /** One live run: the level it plays, its own sim, and the driver deciding its input. */
 export interface PreviewRun {
@@ -49,8 +49,15 @@ export interface PreviewRunner {
 /**
  * `planFor` names where each level's run places its Echo — the same list the level's toolkit profile
  * declares. A level with no plan runs with the Echo unplaced.
+ *
+ * `rulesFor` gives a level's own sim rules (`simRulesFor`); it is passed in so `src/game` does not import
+ * the level modules. The preview takes every rule but the boss: the autopilot runs to the goal tile and
+ * cannot fight, so with the boss attached a boss level's preview only shows Pip dying in a loop.
  */
-export function createPreviewRunner(planFor: (levelId: string) => EchoPlan): PreviewRunner {
+export function createPreviewRunner(
+  planFor: (levelId: string) => EchoPlan,
+  rulesFor: (levelId: string) => SimRules,
+): PreviewRunner {
   let run: PreviewRun | null = null
   let done = false
   let started = 0
@@ -72,7 +79,7 @@ export function createPreviewRunner(planFor: (levelId: string) => EchoPlan): Pre
       if (run !== null && run.levelId === level.id) return
       cancel()
       const map = parseLevel(level.rows)
-      const sim = createSim(map)
+      const sim = createSim(map, undefined, { ...rulesFor(level.id), boss: undefined })
       run = {
         levelId: level.id,
         map,

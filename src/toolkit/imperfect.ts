@@ -320,7 +320,7 @@ function beatOf(x: number, beatsPx: readonly number[]): number {
 export function runImperfect(profile: LevelToolkitProfile, options: ImperfectOptions): ImperfectRun {
   requireEchoAnswer(profile)
   const map = profileMap(profile)
-  const sim = createSim(map)
+  const sim = createSim(map, undefined, profile.rules)
   const maxFrames = options.maxFrames ?? 3000
   const attemptBudget = options.attemptBudget ?? 5
   const beatsPx = options.beatsPx ?? []
@@ -403,7 +403,7 @@ export function traceInputs(
   inputs: readonly SimInput[],
   beatsPx: readonly number[],
 ): { readonly won: boolean; readonly frames: number; readonly beatFrames: readonly (number | null)[] } {
-  const sim = createSim(profileMap(profile))
+  const sim = createSim(profileMap(profile), undefined, profile.rules)
   const beatFrames: (number | null)[] = beatsPx.map(() => null)
   let frames = 0
   for (let frame = 0; frame < inputs.length; frame++) {

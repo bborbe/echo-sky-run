@@ -8,7 +8,7 @@
  */
 
 import type { ReachTarget } from './reachability.ts'
-import type { SimRules } from '../game/sim.ts'
+import type { ProfileRules } from './level.ts'
 
 /** How much the level depends on the Echo. */
 export type EchoRole = 'optional' | 'required' | 'central'
@@ -103,8 +103,11 @@ export interface LevelSpec {
   readonly notes: readonly string[]
   /** The level's tile rows, so the checker needs nothing but the spec. */
   readonly rows: readonly string[]
-  /** The level's own sim rules (e.g. its momentum Echo), so the checker steps the level the game does. */
-  readonly rules?: SimRules
+  /**
+   * The level's own sim rules (`rules: profileRules(LEVEL_META)`), so the checker steps the level the
+   * game does.
+   */
+  readonly rules?: ProfileRules
 }
 
 /** The difficulty dimensions, in report order. */
