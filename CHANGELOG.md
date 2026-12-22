@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- test: the nightly slow tests run as four jobs side by side with a limit of 40 minutes each and 30 per test, and the full level check has a file per shipped level. One job had come to need 20 to 22 of its 25 minutes, and slower machines were cut off before the end. Every file named `*.slow.test.ts` now belongs to the slow tests by its name, and a fast test fails when a shipped level has no slow check
+
 - feat: the hatch in 1-3 explains itself. Daylight and pale chevrons show that the planks under the bot are the way up; once the Echo has drawn the bot off, they turn red, a chime sounds once and the trail in the cellar runs back to the hatch. A small picture in the cellar shows the ruse. The tile preview now keeps the reduced motion setting too.
 
 - feat: the level selection, the pause menu and the results react to the mouse. Moving it over a level or a row selects it and one click takes it; a locked level can be selected but not started. A mouse that lies still never takes the selection from the keyboard or the gamepad.

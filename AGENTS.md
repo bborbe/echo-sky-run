@@ -159,9 +159,11 @@ Feature branch + pull request into `master`, merged with a merge commit (`gh pr 
 
 ## Test tiers
 
-Tests are split into two vitest projects in `vite.config.ts`: `slow` is an explicit `SLOW_TESTS` list,
-`fast` is every other `src/**/*.test.ts`. A new test file is fast by default; if it takes ≥ 2 s in the
-`ci.yml` log, add it to `SLOW_TESTS`.
+Tests are split into two vitest projects in `vite.config.ts`: `slow` is every
+`src/**/*.slow.test.ts`, `fast` is every other `src/**/*.test.ts`. A test that takes ≥ 2 s in the `ci.yml`
+log belongs in a file named `*.slow.test.ts`. The nightly run spreads the slow files over parallel jobs, and
+tests in one file never run side by side: give each level its own file (`level-check.<level>.slow.test.ts`).
+`level-check.coverage.test.ts` fails for a shipped level without one.
 
 | Tier | Runs | Where |
 |---|---|---|
