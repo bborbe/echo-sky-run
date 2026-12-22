@@ -6,19 +6,35 @@
 // painter, and every caller shares it.
 //
 // The map renderer (`level-map.ts`) and the live renderer both go through here. The cache is keyed by
-// level id, so a `test-` room and a shipped level never share a bake.
+// level id, so a `test-` room and a shipped level never share a painter. What they do share is the sprites:
+// they depend on the colours alone, and a kit's levels all have the same.
 
 import { artKitFor } from '../levels/art-kit.ts'
-import { paletteFor } from './art/palette.ts'
-import { WorldPainter } from './world.ts'
+import { paletteFor, type Palette } from './art/palette.ts'
+import { WorldPainter, bakeSprites, type Sprites } from './world.ts'
 
 const painters = new Map<string, WorldPainter>()
+
+/** The baked sprites by their colours, not by the palette object: each level has a table of its own. */
+const baked = new Map<string, Sprites>()
+
+/** The sprites in a palette's colours, baked once for every level that has the same ones. */
+export function spritesFor(palette: Palette): Sprites {
+  const colours = JSON.stringify(palette)
+  let sprites = baked.get(colours)
+  if (sprites === undefined) {
+    sprites = bakeSprites(palette)
+    baked.set(colours, sprites)
+  }
+  return sprites
+}
 
 /** The level's own painter, baked from its palette on first use and kept for every later frame. */
 export function painterForLevel(levelId: string): WorldPainter {
   let painter = painters.get(levelId)
   if (painter === undefined) {
-    painter = new WorldPainter(paletteFor(levelId), artKitFor(levelId))
+    const palette = paletteFor(levelId)
+    painter = new WorldPainter(palette, artKitFor(levelId), spritesFor(palette))
     painters.set(levelId, painter)
   }
   return painter
