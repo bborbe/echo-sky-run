@@ -8,9 +8,10 @@
 
 import { ECHO_BLINK_F, ECHO_LIFE_F, type Echo } from '../echo/echo.ts'
 import type { ArtKit, ChainRun, GuardedWay, MeadowKit, PrismKit, WaterWheel } from '../levels/art-kit.ts'
-import { chaserTarget, CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F, overlaps, type Enemy } from '../game/enemies.ts'
+import { chaserTarget, overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
+import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
   pistonCycleT,
