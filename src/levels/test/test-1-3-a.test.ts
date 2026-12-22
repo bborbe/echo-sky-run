@@ -305,10 +305,11 @@ describe('1-3 A, Rooftop Ruse', () => {
       }
     })
 
-    it('never works without the Echo at a run, whatever the timing', () => {
-      let tries = 0
-      for (const h of [SMALL_H, SUPER_H]) {
-        for (const careful of [false, true]) {
+    // Four tests of 1120 tries each: 4480 in one run into the time limit on a slow machine.
+    for (const [who, h] of [['small', SMALL_H], ['Super', SUPER_H]] as const) {
+      for (const careful of [false, true]) {
+        it(`never works without the Echo at a run, whatever the timing (${who}${careful ? ', lined up first' : ''})`, () => {
+          let tries = 0
           for (const at of range(52, 58.75, 0.25)) {
             for (const wait of range(0, 90, 10)) {
               for (const up of UPS) {
@@ -317,10 +318,10 @@ describe('1-3 A, Rooftop Ruse', () => {
               }
             }
           }
-        }
+          expect(tries).toBe(1120)
+        })
       }
-      expect(tries).toBe(4480)
-    })
+    }
 
     it('leaves a full sprint without the Echo as an expert way: it works now and then for small Pip, never for Super', () => {
       const out: Record<number, number> = { [SMALL_H]: 0, [SUPER_H]: 0 }
