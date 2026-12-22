@@ -16,6 +16,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the harbour art kit draws a dock under a `?` block with its boards, and no longer leaves see-through corners between two crates or between a crate and the dock.
 
+## v0.33.0
+
 - fix: in the fair-warp room, one Echo left on the switch floor no longer leaves Pip waiting for ever: a room with an Echo limit also restarts when Pip stands on a floor that lies deeper than every Echo left, used as a step, can climb. The switch floor moves two tiles down so that one Echo never reaches back up.
 
 - fix: a warp never puts Pip in the way of a piston head or inside a closed door. A warp is refused (`NO ROOM`, no rope) into a head where it really is, held low by another Echo or not, and into where its clock takes it within the next 25 frames, unless Pip arrives on top of it with room to ride its whole stroke. He is never set down lower to dodge a head. A ghost whose platform only touches a closed Echo door or timed door now takes him back, as with a glow well's gate.
