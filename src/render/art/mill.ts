@@ -3,10 +3,23 @@
 // The kit's one rule holds here too (`meadow.ts`): what Pip can stand on carries a dark edge and a
 // terrain colour, everything else is pale and has neither. The brick is terrain; the rest is decoration.
 
+import { PISTON_HALF_F } from '../../game/props.ts'
 import type { Decor } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
 import type { MeadowInk } from './meadow.ts'
 import type { TownPen } from './town.ts'
+
+/** Frames before the downstroke in which a stamp warns. */
+export const STAMP_WARN_F = 24
+
+/** How a press's stamp looks at frame `t` of its cycle: its lamps blink and it shakes before it comes down. */
+export function stampLook(t: number, reducedMotion: boolean): { falling: boolean; lit: boolean; shake: number } {
+  const falling = t >= PISTON_HALF_F
+  const warned = falling ? -1 : t - PISTON_HALF_F + STAMP_WARN_F
+  const lit = falling || (warned >= 0 && Math.floor(warned / 4) % 2 === 0)
+  const shake = warned >= 0 && !reducedMotion ? (Math.floor(t / 2) % 2 === 0 ? 1 : -1) : 0
+  return { falling, lit, shake }
+}
 
 /** A deterministic hash of two integers in [0, 1). */
 function hash(x: number, y: number): number {

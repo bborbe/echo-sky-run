@@ -10,6 +10,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- test: the checks the rebuilt 1-1 and 1-2 had loosened hold again on the shipped levels: a sprinted fast route 40 to 50 % under the casual run, clears with every assist on, the flag that makes Pip Super, pinned section ends and goal flags, a time in every section, sky, flicker and Echo timer pixels, one tampered frame of held input, and 1-2's flat floors and ideas. `make rate` now knows 1-1's sprinted fast route, so its score goes from 67 to 74; the level is unchanged.
+
+- test: more checks for the rebuilt world 1: the ways through 1-3 and 1-4 with every assist on, the medal times of the old 1-3 and 1-4 on their old layouts, a closed door over a windmill, the warning look of the great mill's presses, and a carried shell that stays in Pip's hands when he dies. The browser check waits for the results screen itself, not for a fixed time.
+
 - feat: the Relic Coins a run collects reach the save. Finishing a level writes the coins gathered into `save.relics` — never lowering a count an earlier run reached — so the map's `◆◆◇` line and the 100 % count can read them; a replay that collects fewer leaves the stored count alone. Level 4-1's three coins are collected by its casual route and counted in the browser check, and a save holding one coin on a listed level draws `◆◇◇` on the map.
 
 ## v0.30.0

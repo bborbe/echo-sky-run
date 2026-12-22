@@ -75,10 +75,10 @@ describe('without a sprint, the first Echo lesson needs the Echo', () => {
   /** The valley floor up to the gallery's wall. */
   const valley = (col: number): number => (col <= 7 ? 20 : col <= 10 ? 19 : col <= 14 ? 18 : col <= 23 ? 21 : 20)
 
-  function sweep(sprint: boolean, fromCol: number) {
+  function sweep(sprint: boolean, fromCol: number, heights: readonly number[]) {
     const results: { at: string; plank: boolean; highest: number }[] = []
     for (let x = fromCol * TILE; x <= 26 * TILE - PLAYER_W; x += 2) {
-      for (const h of [SMALL_H, SUPER_H]) {
+      for (const h of heights) {
         for (const speed of sprint ? [SPRINT_MAX] : [0, WALK_MAX, RUN_MAX]) {
           for (const steer of [-1, 0, 1] as const) {
             const run = fly({ x, feet: surface(valley, x), h, vx: steer * speed, steer, sprint })
@@ -90,19 +90,22 @@ describe('without a sprint, the first Echo lesson needs the Echo', () => {
     return results
   }
 
-  it('hangs the practice plank above a standing, a walking and a running jump from the ground under it', () => {
-    for (let col = PLANK.fromCol; col <= PLANK.toCol; col++) expect(tileAt(MAP, col, PLANK.row)).toBe('=')
-    const jumps = sweep(false, 15)
-    expect(jumps.length).toBeGreaterThan(1000)
-    for (const jump of jumps) expect(jump.highest, jump.at).toBeGreaterThan(PLANK.row * TILE)
-  })
+  for (const [size, h] of [['small', SMALL_H], ['Super', SUPER_H]] as const) {
+    it(`hangs the practice plank above a standing, a walking and a running jump of ${size} Pip from the ground under it`, () => {
+      for (let col = PLANK.fromCol; col <= PLANK.toCol; col++) expect(tileAt(MAP, col, PLANK.row)).toBe('=')
+      const jumps = sweep(false, 15, [h])
+      expect(jumps.length).toBeGreaterThan(500)
+      // Written so that a NaN counts as a fault too.
+      expect(jumps.filter((jump) => !(jump.highest > PLANK.row * TILE)).map((jump) => jump.at)).toEqual([])
+    })
 
-  it('lets no jump without a sprint land on the plank or the gallery, from anywhere in the valley before it', () => {
-    expect(sweep(false, 1).filter((jump) => jump.plank).map((jump) => jump.at)).toEqual([])
-  })
+    it(`lets no jump of ${size} Pip without a sprint land on the plank or the gallery, from anywhere in the valley before it`, () => {
+      expect(sweep(false, 1, [h]).filter((jump) => jump.plank).map((jump) => jump.at)).toEqual([])
+    })
+  }
 
   it('is reached by a full sprint jump: the accepted expert route, and proof the sweep can find a way', () => {
-    expect(sweep(true, 1).some((jump) => jump.plank)).toBe(true)
+    expect(sweep(true, 1, [SMALL_H, SUPER_H]).some((jump) => jump.plank)).toBe(true)
   })
 })
 
