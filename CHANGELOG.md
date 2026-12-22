@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: a boss level ends only when the boss is beaten (1-B and 2-B): touching the goal does nothing until the last hit.
+
 - feat: World 2 has its own music, "Brasswater Harbour": a swaying sea shanty in 6/8 with an accordion tune, an oom-pah bass and a ship's bell, 40 seconds a round, made by the game's own synth. Level 2-1 and the harbour's test rooms play it (`music: 'world-2'` in `LEVEL_META`), and 2-1's bell buoys ring in its key; every other level sounds as before.
 
 - fix: the release run ends green when the GitHub release already exists, and leaves that release as it is; its slow tests run as four jobs side by side instead of being cut off after 25 minutes. A nightly slow job that hits its time limit is now reported like a failed one
