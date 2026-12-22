@@ -93,6 +93,11 @@ export const SAW_BLADE = 'z'
  * two tiles above the cell it is written in. `src/game/timed-door.ts` owns its cycle.
  */
 export const TIMED_DOOR = 'T'
+/**
+ * A Relic Coin: one of the three collectible coins a level places (game description § 5). One tile
+ * square, collected once on contact and kept across a death. `c` is unused by every other tile.
+ */
+export const RELIC_COIN = 'c'
 
 export interface TileMap {
   readonly cols: number
@@ -273,5 +278,10 @@ export function findTimedDoorSpawns(map: TileMap): { x: number; y: number }[] {
     spawns.push({ x: cell.x, y: cell.y + TILE - DOOR_TILES_H * TILE })
   }
   return spawns
+}
+
+/** Where the level's Relic Coins sit. One tile square, so the cell's top-left is the coin. */
+export function findRelicCoinSpawns(map: TileMap): { x: number; y: number }[] {
+  return findTiles(map, RELIC_COIN)
 }
 

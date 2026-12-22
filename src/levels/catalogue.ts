@@ -8,6 +8,8 @@
  */
 import type { MenuItem } from '../ui/screens.ts'
 import type { ArtKit } from './art-kit.ts'
+import type { EchoUse } from '../toolkit/level-spec.ts'
+import type { ForceKind } from '../game/forces.ts'
 
 /**
  * The one spot a level is known by — its set piece, in world pixels. The tile view crops its
@@ -108,6 +110,14 @@ export interface LevelMeta {
    * decoration placed here. Absent keeps the level's original look. Art only — the sim never reads it.
    */
   readonly artKit?: ArtKit
+  /**
+   * World 4's combination rule: the earlier Echo uses this level combines, at least two, named from
+   * the `EchoUse` vocabulary (`src/toolkit/level-spec.ts`, excluding `'forces'`). `src/levels/world4.test.ts`
+   * asserts the count and that the level does not clear when a named property is removed.
+   */
+  readonly combines?: readonly EchoUse[]
+  /** The one world 4 force this level places (`src/game/forces.ts` `ForceKind`). */
+  readonly force?: ForceKind
 }
 
 export interface LevelEntry extends LevelMeta {
