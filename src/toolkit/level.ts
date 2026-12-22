@@ -96,14 +96,18 @@ function floorRow(map: TileMap, col: number, fromRow: number): number | null {
 /**
  * The columns whose bottom cell the open air around the spawn connects to: where a fall out of the level is
  * possible at all. A one-way tile holds a fall from above, and there is no key to drop through it.
+ *
+ * The air reaches one row over the map, for the way over whatever ends in the top row: a ? block, a belt. A
+ * wall of `#` does not end there (`tileAt`), so it shuts off what lies behind it, and a hole there is no pit:
+ * nobody gets to it.
  */
 function fallColumns(map: TileMap, spawnCol: number, spawnRow: number): ReadonlySet<number> {
-  const seen = new Uint8Array(map.cols * map.rows)
+  const seen = new Uint8Array(map.cols * (map.rows + 1))
   const falls = new Set<number>()
   const queue: [number, number][] = []
   const visit = (col: number, row: number): void => {
-    if (col < 0 || row < 0 || col >= map.cols || row >= map.rows) return
-    const cell = row * map.cols + col
+    if (col < 0 || row < -1 || col >= map.cols || row >= map.rows) return
+    const cell = (row + 1) * map.cols + col
     if (seen[cell] === 1 || isSolid(tileAt(map, col, row))) return
     seen[cell] = 1
     if (row === map.rows - 1) falls.add(col)

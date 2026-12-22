@@ -63,14 +63,15 @@ function cellsOf(box: { x: number; y: number; w: number; h: number }): { col: nu
 
 /**
  * Flood the free space from `start`, treating solids and closed doors as walls. Returns the set of cells
- * reached. The fill is 4-connected on the tile grid: an over-approximation of the player's movement.
+ * reached. The fill is 4-connected on the tile grid: an over-approximation of the player's movement. It takes
+ * in one row over the map, because only a wall of `#` goes on up there (`tileAt`); anything else can be crossed.
  */
 function flood(map: TileMap, start: { col: number; row: number }, blocked: Set<string>): Set<string> {
   const seen = new Set<string>()
   const stack = [start]
   while (stack.length > 0) {
     const cell = stack.pop() as { col: number; row: number }
-    if (cell.col < 0 || cell.col >= map.cols || cell.row < 0 || cell.row >= map.rows) continue
+    if (cell.col < 0 || cell.col >= map.cols || cell.row < -1 || cell.row >= map.rows) continue
     const key = `${cell.col},${cell.row}`
     if (seen.has(key) || blocked.has(key)) continue
     if (isSolid(tileAt(map, cell.col, cell.row))) continue

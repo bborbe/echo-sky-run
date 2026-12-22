@@ -45,6 +45,16 @@ describe('the level grammar', () => {
     expect(findPits(parseLevel(walled))).toEqual([])
   })
 
+  it('counts no pit behind a wall that reaches the top row: it goes on above the map, and nobody gets there', () => {
+    const behind = (top: string): string[] => [`......${top}......`, '......#......', '..S...#......', '#######...###']
+    const cols = (rows: string[]): number[][] => findPits(parseLevel(rows)).map((pit) => [pit.firstCol, pit.lastCol])
+    expect(cols(behind('#'))).toEqual([])
+    // A wall that ends below the top row, or in a ? block or a belt, can be crossed, and then the hole counts.
+    for (const top of ['.', '?', '>', '<']) expect(cols(behind(top)), `top tile ${top}`).toEqual([[7, 9]])
+    // Before the wall it counts as ever.
+    expect(cols(['......#......', '......#......', '..S...#......', '###..########'])).toEqual([[3, 4]])
+  })
+
   it('counts a pit as an Echo beat only when it is wider than a sprint jump', () => {
     const narrow = parseLevel(stripWithGap(3))
     const wide = parseLevel(stripWithGap(14))
