@@ -204,13 +204,23 @@ describe('the rising container', () => {
   it.each([
     ['at a run', 'short run-up'],
     ['at a sprint', 'run-up'],
-  ] as const)('too fast on the same cue fails %s, whenever the Echo is pressed and however he leaves it', (_name, from) => {
+  ] as const)('one fast Echo from a run-up never crosses on the cue: %s, whenever it is pressed and however he leaves it', (_name, from) => {
     // Every press until he has fallen to the yard, and the whole life of the Echo to leave it in. Only
     // Echoes that move faster than a walk count: once the container has stopped him he may still drop a
-    // standing one on the way down and climb out on that, which is a second try and not this ride.
+    // standing one on the way down and climb out on that: a second Echo, which is skilled play and left in.
     const sweep = { limit: 420, lastPress: 60, every: 3, echoes: (vx: number): boolean => vx > WALK_MAX }
     for (const held of [true, false]) {
       expect(pressesThatCross({ from, fast: true, after: CUE.after, held }, sweep)).toEqual([])
+    }
+  })
+
+  it('from a stand with the run key held, exactly the known presses cross', () => {
+    // Skilled play, left in on purpose. Up to 15 he is barely faster than a walk; from 36 on he drops off
+    // the dock first and arrives late and low. Any other press that crosses is a new hole in the room.
+    const known = [14, 15, ...Array.from({ length: 25 }, (_, i) => 36 + i)]
+    const sweep = { limit: 420, lastPress: 60, every: 1, echoes: (vx: number): boolean => vx > WALK_MAX }
+    for (const held of [true, false]) {
+      expect(pressesThatCross({ from: 'stand', fast: true, after: CUE.after, held }, sweep)).toEqual(known)
     }
   })
 

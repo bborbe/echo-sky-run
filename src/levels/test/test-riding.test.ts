@@ -35,6 +35,8 @@ interface Ride {
   readonly hopAt: number
   /** The run key for the last hop, when it differs from the run-up's. */
   readonly hopSprint?: boolean
+  /** Leaves the Echo by walking off its front instead of hopping at `hopAt`. */
+  readonly walkOff?: boolean
   /** Frames to wait before the run-up. */
   readonly wait?: number
   /** Keep right held after the Echo's press until he stands on it. */
@@ -96,7 +98,7 @@ function play(ride: Ride, sim: SimState = start(ride.fromCol)): Outcome {
       if (hop) lastHop = f
       input = { ...IDLE, right: true, sprint: ride.sprint, jump: lastHop >= 0 && f - lastHop < 16, jumpPressed: hop }
     } else if (launch >= 0 && t >= ride.hopAt) {
-      input = { ...IDLE, right: true, sprint: ride.hopSprint ?? ride.sprint, jump: t < ride.hopAt + 28, jumpPressed: t === ride.hopAt }
+      input = { ...IDLE, right: true, sprint: ride.hopSprint ?? ride.sprint, jump: ride.walkOff !== true && t < ride.hopAt + 28, jumpPressed: ride.walkOff !== true && t === ride.hopAt }
     } else if (launch >= 0 && ride.held === true && !p.grounded) {
       input = { ...IDLE, right: true, sprint: ride.sprint }
     }
@@ -214,11 +216,29 @@ describe('the needed crossings', () => {
     expect(count, name).toBeGreaterThanOrEqual(atLeast)
   })
 
+  it.each([
+    ['jumping off', false],
+    ['walking off', true],
+  ] as const)('a slow Echo from a stand leaves 20 frames for %s, pressed anywhere in frames 12-24', (_name, walkOff) => {
+    for (let echoAt = 12; echoAt <= 24; echoAt++) {
+      let longest = 0
+      let run = 0
+      for (let hopAt = echoAt + 2; hopAt < LIMIT_F; hopAt++) {
+        const outcome = play({ ...STAND, sprint: false, held: true, walkOff, echoAt, hopAt })
+        run = outcome.landed === 'dock' && outcome.frames <= LIMIT_F ? run + 1 : 0
+        longest = Math.max(longest, run)
+      }
+      expect(longest, `Echo at ${echoAt}`).toBeGreaterThanOrEqual(20)
+    }
+  })
+
   it('the container refills the Echo: he lands on it from one and launches the next', () => {
     const { sim, landed } = play({ ...CHANGE, change: false })
     expect(landed).toBe('container')
     expect(sim.field.airCharges).toBe(1)
     const before = sim.field.echoes.length
+    // The Echo he came on is still alive, and does not stop the next.
+    expect(before).toBe(1)
     for (let f = 0; f < 20; f++) stepSim(sim, { ...IDLE, right: true, sprint: true })
     for (let t = 0; t <= 12; t++) {
       stepSim(sim, { ...IDLE, right: true, sprint: true, jump: true, jumpPressed: t === 0, echoPressed: t === 12 })
@@ -255,12 +275,14 @@ describe('the needed crossings', () => {
     }
   })
 
-  it('no jump crosses a gap without an Echo', () => {
+  it('no jump off a dock crosses a gap without an Echo; the grace after the edge just makes the first', () => {
     for (const [fromCol, edgeCol] of [[2, 16], [31, 44], [72, 90]] as const) {
-      for (let back = -8; back < 30; back++) {
+      for (let back = -12; back < 30; back++) {
         for (const wait of fromCol === 31 ? [0, 40, 80, 120, 160] : [0]) {
           const outcome = play({ fromCol, takeOffCol: edgeCol - back / TILE, wait, sprint: true, echoAt: null, hopAt: 9999 })
-          expect(outcome.landed, `from ${fromCol}, ${back} px before the edge`).toBeNull()
+          // Pressed 7 px or more past the first dock's edge, on the last frames that still count as ground.
+          const grace = fromCol === 2 && back <= -7
+          expect(outcome.landed, `from ${fromCol}, ${back} px before the edge`).toBe(grace ? 'dock' : null)
         }
       }
     }

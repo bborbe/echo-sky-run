@@ -468,6 +468,22 @@ describe('where decks, tiles, Echoes and other decks meet', () => {
     }
   })
 
+  it('a deck refills the Echo only while fewer than two are alive', () => {
+    const sim = simOn(plain(), [deckOf(2, 9, 30, still)], { x: 160, y: 9 * TILE }, { momentumEcho: true })
+    until(sim, () => sim.cargoRiding === 0)
+    let most = 0
+    for (let f = 0; f < 230; f++) {
+      step(sim, { echoPressed: f % 2 === 0 })
+      most = Math.max(most, sim.field.echoes.length)
+    }
+    expect(most).toBe(2)
+    expect(sim.field.airCharges).toBe(0)
+    // Once they have run out he has a charge again.
+    until(sim, () => sim.field.echoes.length === 0)
+    step(sim)
+    expect(sim.field.airCharges).toBe(1)
+  })
+
   it('a warp away from a deck leaves the deck’s ride behind', () => {
     // The Echo hangs far left; the deck he stands on goes on rising after he has gone.
     const sim = simOn(plain(), [deckOf(12, 10, 8, { axis: 'y', tiles: -4, speed: 1, holdF: 90 })], { x: 100, y: 11 * TILE }, { warp: true })

@@ -946,6 +946,9 @@ function boardCargo(sim: SimState, wasGrounded: boolean, echoDx: number): void {
   if (now >= 0) p.vx -= cargo[now].x - cargo[now].prevX
 }
 
+/** A deck refills the Echo charge only while fewer Echoes than this are alive. */
+const DECK_ECHOES = 2
+
 /** Scratch boxes for a piston's position last frame and this frame — filled per prop, never retained. */
 const PISTON_BEFORE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
 const PISTON_NOW: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
@@ -1258,8 +1261,10 @@ export function stepSim(sim: SimState, input: SimInput): void {
   stepNimbus(sim.nimbus)
   tickEchoes(sim.field)
   stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field))
-  // A deck is ground to launch from again, unlike an Echo or a windmill's tread.
-  refreshAirCharges(sim.field, playerBox(sim.player), map, sim.platforms, sim.assists.recharge || sim.cargoRiding >= 0)
+  // A deck is ground to launch from again, unlike an Echo or a windmill's tread. An Echo can be placed
+  // standing on it, so the refill waits while two are alive: the one he came on and the one he leaves on.
+  const deckRefills = sim.cargoRiding >= 0 && sim.field.echoes.length < DECK_ECHOES
+  refreshAirCharges(sim.field, playerBox(sim.player), map, sim.platforms, sim.assists.recharge || deckRefills)
 
   // A checkpoint claims the respawn point the first time Pip reaches it and keeps it thereafter, one
   // at a time in level order: passing a later flag without the earlier one does not skip ahead.

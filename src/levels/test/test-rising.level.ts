@@ -9,6 +9,10 @@
 // that is too early. Either way he drops to the yard — no water, no death — and the pallets on the left
 // take him back up. The right dock is a sheer wall from below.
 //
+// What the room claims is that one fast Echo from a run-up never crosses on the cue. Two other ways over
+// are skilled play and left in: from a stand with the run key held Pip is still slow enough at some
+// presses (the test lists them), and a Pip the container has stopped may send a second Echo.
+//
 // The roof holds every jump low enough that no Echo reaches the container's height in time.
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way pallet, 'S' spawn, 'F' goal.

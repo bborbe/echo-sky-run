@@ -3,7 +3,8 @@
 //
 //   1. two launches: a bollard marks the take-off, from a stand beside it or with a run-up. The run key
 //      at the Echo's press picks its speed: without it the Echo walks, with it it is as fast as Pip.
-//      Either carries him over a gap no jump crosses.
+//      Either carries him over a gap of twelve tiles. On foot only a full sprint makes it, and only with
+//      the jump pressed in the last two frames of grace after the dock's edge.
 //   2. the change: a longer gap with a container going back and forth in its far half, out of a jump's
 //      reach. The Echo takes him to the container, the container's far end to the dock.
 //   3. the ship: she leaves her berth as Pip passes the flagpole. She is slower than a sprinting Echo
@@ -26,7 +27,7 @@ export const RIDING_ROOM = {
   launchDock: [0, 15],
   /** The bollard both launches take off from. */
   launchMark: 14,
-  changeDock: [29, 43],
+  changeDock: [28, 43],
   /** The bollard the change's launch takes off from. */
   changeMark: 43,
   shipDock: [70, 89],

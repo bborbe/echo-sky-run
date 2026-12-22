@@ -7,6 +7,10 @@
 // home while he is behind it. A death puts her back in her berth at once, so the next try meets the same
 // departure. If he only walks back, she needs as long to come home as she was out, and a try before she
 // is home meets her that much further ahead.
+//
+// For level builders: every deck, a ship's included, is a launch point for a full new Echo. Standing on
+// one refills the charge while fewer than two Echoes are alive, so whatever a jump and an Echo reach from
+// anywhere along a deck's path is in reach of the player.
 
 import type { Enemy } from './enemies.ts'
 import type { Box } from '../physics/collision.ts'
