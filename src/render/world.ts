@@ -128,6 +128,7 @@ import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
 import { drawDoorWires } from './door-wire.ts'
+import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
@@ -450,22 +451,15 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
 
 /**
  * A moving wall: drawn once per track, from its first `j` cell, on the 16×128 box the collision uses
- * at this frame. The other cells of the track draw nothing, so the run of `j` is only the track.
+ * at this frame, with a post at each end of the track. The other cells of the track draw nothing.
  */
-const DRAW_MOVING_WALL: PropPainter = (ctx, cell, _frame, state, palette) => {
+const DRAW_MOVING_WALL: PropPainter = (ctx, cell, _frame, state) => {
   const walls = state.walls
   if (walls === undefined) return
   for (const wall of walls) {
     if (wall.minX !== cell.x || wall.y + wall.h !== cell.floor) continue
-    const x = Math.round(movingWallX(wall, state.frames))
-    ctx.fillStyle = palette?.outline ?? INK.outline
-    ctx.fillRect(x, wall.y, wall.w, wall.h)
-    ctx.fillStyle = palette?.earth ?? INK.earth
-    ctx.fillRect(x + 1, wall.y + 1, wall.w - 2, wall.h - 2)
-    ctx.fillStyle = palette?.earthDark ?? INK.earthDark
-    ctx.fillRect(x + 1, wall.y + wall.h - 8, wall.w - 2, 7)
-    ctx.fillStyle = palette?.grassLit ?? INK.grassLit
-    ctx.fillRect(x + 1, wall.y + 1, wall.w - 2, 3)
+    drawWallPosts(ctx, wall)
+    drawCrystalWall(ctx, wall, Math.round(movingWallX(wall, state.frames)))
   }
 }
 
@@ -2335,6 +2329,14 @@ export class WorldPainter {
         if (paint === undefined) continue
         paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state, this.palette)
       }
+    }
+    if (only !== undefined || state.walls === undefined) return
+    // A wall travels further from its first cell than the margin above, so one whose cell is out of view is
+    // still drawn.
+    for (const wall of state.walls) {
+      const col = wall.minX / TILE
+      if (col >= first && col <= last) continue
+      DRAW_MOVING_WALL(ctx, { x: wall.minX, floor: wall.y + wall.h, wave }, this.frameLookup, state, this.palette)
     }
   }
 
