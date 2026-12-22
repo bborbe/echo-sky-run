@@ -13,6 +13,7 @@
 // 'c' Relic Coin, 'A' wind pushing right. Both edges are closed full height.
 
 import { TILE } from '../physics/constants.ts'
+import type { GroundRun, LabelledSegment } from '../toolkit/variety.ts'
 
 export const LEVEL_4_1_COLS = 99
 export const LEVEL_4_1_ROWS_COUNT = 14
@@ -39,6 +40,8 @@ export const LEVEL_4_1_ECHO_PLACEMENTS = {
   sprint: [41 * TILE],
   noSprint: [38 * TILE],
 } as const
+/** The one ? block: before the checkpoint, where Pip is still Small, so the Mushroom is earned. */
+export const LEVEL_4_1_POWER_UP = { col: 20, row: 8 } as const
 export const LEVEL_4_1_CHECKPOINT_COL = 27
 export const LEVEL_4_1_GOAL_COL = 97
 export const LEVEL_4_1_HERO = { x: 50 * TILE, y: 9 * TILE } as const
@@ -63,10 +66,27 @@ function buildRows(): readonly string[] {
   grid[FLOOR_ROW - 1][1] = 'S'
   // The sign teaches the Echo before the chasm (check L's safe encounter before the lethal one).
   grid[FLOOR_ROW - 1][25] = 'i'
+  grid[LEVEL_4_1_POWER_UP.row][LEVEL_4_1_POWER_UP.col] = '?'
   grid[FLOOR_ROW - 1][LEVEL_4_1_CHECKPOINT_COL] = 'C'
   grid[FLOOR_ROW - 1][LEVEL_4_1_GOAL_COL] = 'F'
   return grid.map((row) => row.join(''))
 }
+
+/** The authored beat table (rating guide criterion 13): the level's stretches and their idea. */
+export const LEVEL_4_1_SEGMENTS: readonly LabelledSegment[] = [
+  { firstCol: 0, lastCol: 20, label: 'approach' },
+  { firstCol: 21, lastCol: 30, label: 'sign-and-lip' },
+  { firstCol: 31, lastCol: 49, label: 'wind-gate' },
+  { firstCol: 50, lastCol: 80, label: 'wind-ride' },
+  { firstCol: 81, lastCol: 95, label: 'landing' },
+  { firstCol: 96, lastCol: 98, label: 'flag' },
+]
+
+/** The ground table (criterion 13): the flat runs' columns and floor row. The chasm has no ground. */
+export const LEVEL_4_1_GROUND: readonly GroundRun[] = [
+  { firstCol: 0, lastCol: 30, row: FLOOR_ROW },
+  { firstCol: 96, lastCol: 98, row: FLOOR_ROW },
+]
 
 /** The rows the catalogue loads. */
 export const LEVEL_ROWS: readonly string[] = buildRows()
