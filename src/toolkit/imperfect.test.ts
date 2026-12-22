@@ -26,6 +26,15 @@ describe('imperfect runner determinism', () => {
     expect(a.deaths.length).toBe(b.deaths.length)
   })
 
+  it('hashes up and down into the input hash, leaving the climbing-free hash unchanged', () => {
+    const plain: SimInput = { left: false, right: true, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+    const base = hashInputs([plain])
+    expect(hashInputs([{ ...plain, up: false, down: false }])).toBe(base)
+    expect(hashInputs([{ ...plain, up: true }])).not.toBe(base)
+    expect(hashInputs([{ ...plain, down: true }])).not.toBe(base)
+    expect(hashInputs([{ ...plain, up: true, down: true }])).not.toBe(hashInputs([{ ...plain, up: true }]))
+  })
+
   it('gives a different stream for a different seed', () => {
     const a = runImperfect(LEVEL, { seed: 42, beatsPx: BEATS, sprint: false })
     const b = runImperfect(LEVEL, { seed: 43, beatsPx: BEATS, sprint: false })

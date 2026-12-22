@@ -5,6 +5,7 @@
 const KEYBOARD_ROWS: readonly (readonly [string, string])[] = [
   ['Move', '← → / A D'],
   ['Jump', 'Space / K'],
+  ['Climb rigging', '↑ ↓ / W S'],
   ['Run / carry', 'Shift / J'],
   ['Spin jump', 'X / L'],
   ['Echo', 'C / I'],
@@ -15,6 +16,7 @@ const KEYBOARD_ROWS: readonly (readonly [string, string])[] = [
 const PAD_ROWS: readonly (readonly [string, string])[] = [
   ['Move', 'Left stick / D-pad'],
   ['Jump', 'A'],
+  ['Climb rigging', 'D-pad ↑ ↓ / stick'],
   ['Run / carry', 'LT'],
   ['Spin jump', 'B'],
   ['Echo', 'RT'],

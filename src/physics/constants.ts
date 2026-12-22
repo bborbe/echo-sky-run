@@ -60,5 +60,13 @@ export const JUMP_BUFFER_F = 6
  */
 export const CORNER_CORRECTION_PX = 4
 
+/**
+ * Rigging (the rope-net tile `R`): how fast Pip climbs in any direction while holding on, and the
+ * sideways speed a jump off the net leaves with. Both are dyadic so a climbing position stays on the
+ * exact-search lattice (`reachability.ts`).
+ */
+export const CLIMB_SPEED = 1.25
+export const JUMP_OFF_VX = 2.0
+
 /** Float tolerance for tile-edge comparisons. */
 export const EPS = 1e-9

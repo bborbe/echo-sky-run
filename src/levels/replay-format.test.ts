@@ -49,6 +49,45 @@ describe('replay format', () => {
     expect(() => decodeInputs('nonsense')).toThrow(/bad replay segment/)
     expect(() => decodeInputs('0x1')).toThrow(/bad replay segment/)
     expect(() => decodeInputs('5x!')).toThrow(/bad replay segment/)
+    expect(() => decodeInputs('5x14')).toThrow(/bad replay segment/)
+  })
+
+  it('encodes a run without climbing byte-for-byte as before, with no vertical suffix', () => {
+    const inputs = [
+      input({ right: true }),
+      input({ right: true }),
+      input({ right: true }),
+      input({ jump: true, jumpPressed: true, sprint: true }),
+      input({ left: true, echoPressed: true }),
+    ]
+    // The exact string the old encoder produced: no suffix on any segment.
+    expect(encodeInputs(inputs)).toBe('3x1,1xe,1xM')
+    expect(encodeInputs(Array.from({ length: 250 }, () => input({ right: true })))).toBe('250x1')
+    // An old string decodes to the same shape it always did (no up/down fields invented).
+    expect(decodeInputs('250x1')[0]).toEqual(input({ right: true }))
+  })
+
+  it('round-trips up and down with the optional second character', () => {
+    const inputs = [
+      input({ right: true, up: true }),
+      input({ right: true, up: true }),
+      input({ down: true }),
+      input({ up: true, down: true }),
+      input({ up: true, jump: true, jumpPressed: true }),
+      input({ right: true }),
+    ]
+    const encoded = encodeInputs(inputs)
+    expect(encoded).toBe('2x11,1x02,1x03,1x61,1x1')
+    expect(decodeInputs(encoded)).toEqual(inputs)
+  })
+
+  it('splits a segment at its first x, so the left+right code symbol x decodes', () => {
+    // Code 33 (right + left) is the alphabet's 34th symbol, `x`.
+    const both = input({ left: true, right: true, up: true })
+    const encoded = encodeInputs([both, both])
+    expect(encoded).toBe('2xx1')
+    expect(decodeInputs(encoded)).toEqual([both, both])
+    expect(decodeInputs('1xx')[0]).toEqual(input({ left: true, right: true }))
   })
 
   it('refuses a count no run can have, before expanding it', () => {
@@ -89,5 +128,20 @@ describe('replay format', () => {
     const both = [input({ left: true, right: true }), input({ left: true, right: true })]
     expect(encodeInputs(both)).toBe('2xx')
     expect(decodeInputs('2xx')).toEqual(both)
+  })
+
+  it('carries a held Echo key and a climb in the same segment', () => {
+    const run = [
+      input({ up: true, echoPressed: true, echoHeldF: 1 }),
+      input({ up: true, echoHeldF: 2 }),
+      input({ up: true, echoHeldF: 3 }),
+      input({ down: true, echoHeldF: 4 }),
+      input({ down: true }),
+    ]
+    const encoded = encodeInputs(run, true)
+    expect(encoded).toBe('1hg1,2h01,1h02,1x02')
+    expect(decodeInputs(encoded)).toEqual(run)
+    expect(() => decodeInputs('1h04')).toThrow()
+    expect(() => decodeInputs('1x011')).toThrow()
   })
 })
