@@ -607,6 +607,9 @@ export function respawnPlayer(sim: SimState): void {
   sim.nimbus.mounted = false
   sim.nimbus.peck = 0
   if (sim.nimbus.nimbus !== null) sim.nimbus.nimbus.flee = 0
+  // A shell in motion never stops by itself. Between two walls it would run through the place he comes back to
+  // again and again, and take a life each time.
+  for (const e of sim.enemies.enemies) if (e.mode === 'sliding') e.dead = true
   // A boss keeps the phase the fight reached: dying in phase 2 returns three hits still to land in
   // phase 2, and the jam intro is not replayed.
   if (sim.boss !== null) sim.boss.respawn()

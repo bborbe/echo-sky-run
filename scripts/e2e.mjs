@@ -3562,8 +3562,13 @@ try {
   })
   check(run14.won, 'level 1-4 is cleared', JSON.stringify(run14))
   check(run14.echoesPlaced === 3, 'level 1-4 clears with three Echoes: the second lift, the gear, the bell', JSON.stringify(run14))
+  // The next drawn frame after the finish opens the results screen. A key pressed before it goes to the level and
+  // is lost, so wait for the CONTINUE row first and for the arena after it, not for a number of frames.
+  const seen = (test) => page.waitForFunction(test, null, { timeout: 10000 }).then(() => true, () => false)
+  const offered = await seen(() => window.__echoSkyRun.screen() === 'results' && window.__echoSkyRun.menu()?.items[0] === 'CONTINUE')
+  check(offered, 'a cleared 1-4 offers CONTINUE first, on its results screen', JSON.stringify(await page.evaluate(() => window.__echoSkyRun.menu())))
   await page.keyboard.press('Space')
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  await seen(() => window.__echoSkyRun.debug().fields.level !== '1-4')
   const arena = await page.evaluate(() => ({
     level: window.__echoSkyRun.debug().fields.level,
     boss: window.__echoSkyRun.boss(),
