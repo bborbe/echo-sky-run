@@ -43,7 +43,7 @@ export const HATCH = { netFromCol: 58, col: 60, gullRow: GULL_DOCK_ROW - 9, from
 /** Beat 4: the bot, the lift at the deck's end and the net over it. */
 export const BOT = { col: 80, liftCol: 86, netCol: 90 } as const
 /** Beat 5: the take-off, the gull over the water and the far net. */
-export const RIDE = { edgeCol: 102, gullCol: 114, gullRow: 30, netCol: 118 } as const
+export const RIDE = { edgeCol: 103, gullCol: 113, gullRow: 30, netCol: 116 } as const
 /** Beat 6: the quay's end, the net's foot with the gull in its hatch, and the wide rigging above the boom. */
 export const MOMENT = { quayEnd: 133, netFromCol: 135, netCol: 137, gullRow: BOOM_ROW + 2, footRow: 38, rigging: { from: 133, to: 140 } } as const
 export const SHIP = { fromCol: 141, goalCol: 167 } as const
@@ -109,7 +109,7 @@ function buildRows(): readonly string[] {
   put('C', 63, BOT_DECK_ROW - 1)
   put('r', BOT.col, BOT_DECK_ROW - 1)
   put('C', 94, RIDE_DECK_ROW - 1)
-  put('c', 107, 30)
+  put('c', 53, BOT_DECK_ROW - 1)
   put('k', RIDE.gullCol, RIDE.gullRow)
   put('C', 123, QUAY_ROW - 1)
   put('Y', MOMENT.netCol, MOMENT.gullRow)

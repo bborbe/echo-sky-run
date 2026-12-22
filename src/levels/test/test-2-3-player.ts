@@ -93,6 +93,21 @@ export class Run {
   }
 }
 
+/** Notes the frame, counted from the last Echo's press, on which `past` first holds in a run. */
+export class Watched {
+  private echoF = -1
+  pastF = -1
+
+  constructor(run: Run, past: (run: Run) => boolean) {
+    const step = run.step.bind(run)
+    run.step = (keys: Keys = {}): void => {
+      step(keys)
+      if (keys.echoPressed === true) this.echoF = run.keys.length
+      if (this.echoF >= 0 && this.pastF < 0 && past(run)) this.pastF = run.keys.length - this.echoF
+    }
+  }
+}
+
 /** Put him down standing on the floor `row` at `x`, as if he had walked there. */
 export function standingAt(x: number, row: number, tall = false): Run {
   const run = new Run()
@@ -192,7 +207,7 @@ function upFrom(upAfter: number): () => Keys {
 }
 
 /** Beat 3: lure the gull to the right and climb through the hatch. */
-export function beat3(run: Run, keys: Lure = HATCH_LURE): void {
+export function beat3(run: Run, keys: Lure = HATCH_LURE, { coin = false }: Options = {}): void {
   const p = run.sim.player
   approach(run, keys)
   lure(run, 'right', keys)
@@ -202,6 +217,17 @@ export function beat3(run: Run, keys: Lure = HATCH_LURE): void {
   run.must('under the hatch', () => p.x >= mid(HATCH.col) - 1, { right: true }, 120)
   run.climbTo(BOT_DECK_ROW)
   run.stepOff('right')
+  if (coin) {
+    // Back over the open hatch for the coin, and over it again.
+    const hop = (dir: 'left' | 'right'): void => {
+      run.walkTo(mid(dir === 'left' ? HATCH.col + 1 : HATCH.col - 2))
+      let f = 0
+      run.must(`over the hatch ${dir}`, () => f > 5 && p.grounded, () => ({ [dir]: true, jump: f < 30, jumpPressed: f++ === 0 }))
+    }
+    hop('left')
+    run.walkTo(mid(53))
+    hop('right')
+  }
   run.walkTo(mid(63))
 }
 
@@ -240,10 +266,10 @@ export interface Ride extends Lure {
   /** Or the frames after the Echo's press for that jump, when the press itself is measured. */
   readonly leaveAt?: number
 }
-export const RIDE_KEYS: Ride = { from: mid(100), echoAt: 18, leaveX: 110 * TILE }
+export const RIDE_KEYS: Ride = { from: mid(103) - 2, echoAt: 22, leaveX: 108 * TILE }
 
 /** Beat 5: ride the slow Echo over the water and leave it for the net before the gull is there. */
-export function beat5(run: Run, { from, echoAt, leaveX, leaveAt, bait }: Ride = RIDE_KEYS, { coin = false }: Options = {}): void {
+export function beat5(run: Run, { from, echoAt, leaveX, leaveAt, bait }: Ride = RIDE_KEYS): void {
   const { sim } = run
   const p = sim.player
   run.walkTo(from)
@@ -252,11 +278,10 @@ export function beat5(run: Run, { from, echoAt, leaveX, leaveAt, bait }: Ride = 
   const there = (): boolean => (leaveAt === undefined ? p.x >= leaveX && p.grounded : t >= leaveAt)
   run.must('ride', there, () => {
     t += 1
-    const hop = coin && t >= 45 && t < 75
     // Still in the air from the take-off, he steers over the middle of his Echo and comes down on it.
     const ghost = sim.field.echoes[0]
     const steer = t < 45 && !p.grounded && ghost !== undefined && p.x + PLAYER_W / 2 < ghost.x + ghost.w / 2
-    return { jump: hop, jumpPressed: coin && t === 45, right: steer || (coin && t >= 45 && t < 59) }
+    return { right: steer }
   }, 220)
   let f = 0
   run.must('the far net', () => p.climb, () => ({ right: true, up: true, jump: f < 30, jumpPressed: f++ === 0 }), 200)
