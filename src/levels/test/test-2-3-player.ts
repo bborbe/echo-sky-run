@@ -7,6 +7,7 @@ import { NO_INPUT } from '../../physics/player.ts'
 import { PLAYER_W, TILE } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
+import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
 import {
   BOT, BOT_DECK_ROW, CARGO_INDEX, DOCK_ROW, GULL_DOCK_ROW, HATCH, LEVEL_META, LEVEL_ROWS, MOMENT, QUAY_ROW, RIDE, RIDE_DECK_ROW,
@@ -132,7 +133,8 @@ export function beat2(run: Run, { coin = false }: Options = {}): void {
     run.must('under the coin', () => p.x >= 31 * TILE - 30, {}, 900)
     run.must('the coin', () => sim.relicCoins.collected === 1, (() => {
       let f = 0
-      return () => ({ jump: f < 30, jumpPressed: f++ === 0 })
+      // The container goes on under him in the air: a few frames of right keep him over it.
+      return () => ({ right: f < 14, jump: f < 30, jumpPressed: f++ === 0 })
     })(), 60)
     run.must('back on the container', () => p.grounded && sim.cargoRiding === CARGO_INDEX.container, {})
   }
@@ -151,6 +153,13 @@ export interface Lure {
   readonly echoAt: number
   /** False leaves out the Echo: the same keys without the bait. */
   readonly bait?: boolean
+  /**
+   * Absent, he stands at `from` and jumps. Given, he comes running from three tiles back and presses jump
+   * this many frames after (before, when negative) the frame he reaches `from`.
+   */
+  readonly running?: number
+  /** Frames after the Echo's press before Up goes down. */
+  readonly upAfter?: number
 }
 
 /** Jump toward `dir` and press the Echo `echoAt` frames later. */
@@ -158,14 +167,36 @@ export function lure(run: Run, dir: 'left' | 'right', { echoAt, bait = true }: P
   for (let f = 0; f <= echoAt; f++) run.step({ [dir]: true, jump: true, jumpPressed: f === 0, echoPressed: bait && f === echoAt })
 }
 
-export const HATCH_LURE: Lure = { from: mid(55), echoAt: 22 }
+export const HATCH_LURE: Lure = { from: mid(55) - 10, echoAt: 26 }
+
+/** Stand at the take-off, or come running and be at the frame of the jump press. */
+export function approach(run: Run, { from, running }: Lure): void {
+  if (running === undefined) {
+    run.walkTo(from)
+    return
+  }
+  run.walkTo(from - 3 * TILE)
+  const probe = new Run(cloneSim(run.sim))
+  let reach = 0
+  while (probe.sim.player.x < from && reach < 200) {
+    probe.step({ right: true })
+    reach += 1
+  }
+  run.wait(reach + running, { right: true })
+}
+
+/** Keys that hold Up only from `upAfter` frames after the Echo's press. */
+function upFrom(upAfter: number): () => Keys {
+  let f = 0
+  return () => ({ right: true, up: ++f > upAfter })
+}
 
 /** Beat 3: lure the gull to the right and climb through the hatch. */
-export function beat3(run: Run, { from, echoAt, bait }: Lure = HATCH_LURE): void {
+export function beat3(run: Run, keys: Lure = HATCH_LURE): void {
   const p = run.sim.player
-  run.walkTo(from)
-  lure(run, 'right', { echoAt, bait })
-  run.must('to the hatch net', () => p.climb, { right: true, up: true }, 120)
+  approach(run, keys)
+  lure(run, 'right', keys)
+  run.must('to the hatch net', () => p.climb, upFrom(keys.upAfter ?? 0), 120)
   // Up under the deck first, then across into the hatch.
   run.climbTo(HATCH.gullRow + 1)
   run.must('under the hatch', () => p.x >= mid(HATCH.col) - 1, { right: true }, 120)
@@ -174,7 +205,7 @@ export function beat3(run: Run, { from, echoAt, bait }: Lure = HATCH_LURE): void
   run.walkTo(mid(63))
 }
 
-export const BOT_LURE: Lure = { from: mid(85), echoAt: 18 }
+export const BOT_LURE: Lure = { from: mid(84), echoAt: 28 }
 
 /** Beat 4: jump the bot, wait at the deck's end, send the ghost back, take the lift and the net. */
 export function beat4(run: Run, { from, echoAt, bait }: Lure = BOT_LURE): void {
@@ -187,7 +218,7 @@ export function beat4(run: Run, { from, echoAt, bait }: Lure = BOT_LURE): void {
   let f = 0
   run.must('over the bot', () => p.grounded && f > 5, () => ({ right: true, jump: f < 30, jumpPressed: f++ === 0 }))
   run.walkTo(from)
-  if (bot.x + bot.w > p.x - 40) lure(run, 'left', { echoAt, bait })
+  lure(run, 'left', { echoAt, bait })
   run.must('back on the deck end', () => p.grounded && !p.onPlatform, () => run.toward(from), 200)
   run.walkTo(from)
   run.must('the lift', () => liftNow.y === home && liftNow.prevY === home, {}, 900)
@@ -204,23 +235,29 @@ export function beat4(run: Run, { from, echoAt, bait }: Lure = BOT_LURE): void {
 }
 
 export interface Ride extends Lure {
-  /** Frames after the Echo's press for the jump off it to the net. */
-  readonly leaveAt: number
+  /** Where he jumps off the Echo to the net: the first frame his x is past this. */
+  readonly leaveX: number
+  /** Or the frames after the Echo's press for that jump, when the press itself is measured. */
+  readonly leaveAt?: number
 }
-export const RIDE_KEYS: Ride = { from: mid(100), echoAt: 18, leaveAt: 100 }
+export const RIDE_KEYS: Ride = { from: mid(100), echoAt: 18, leaveX: 110 * TILE }
 
 /** Beat 5: ride the slow Echo over the water and leave it for the net before the gull is there. */
-export function beat5(run: Run, { from, echoAt, leaveAt, bait }: Ride = RIDE_KEYS, { coin = false }: Options = {}): void {
+export function beat5(run: Run, { from, echoAt, leaveX, leaveAt, bait }: Ride = RIDE_KEYS, { coin = false }: Options = {}): void {
   const { sim } = run
   const p = sim.player
   run.walkTo(from)
   lure(run, 'right', { echoAt, bait })
   let t = 0
-  run.must('ride', () => t >= leaveAt, () => {
+  const there = (): boolean => (leaveAt === undefined ? p.x >= leaveX && p.grounded : t >= leaveAt)
+  run.must('ride', there, () => {
     t += 1
     const hop = coin && t >= 45 && t < 75
-    return { jump: hop, jumpPressed: coin && t === 45 }
-  }, leaveAt + 1)
+    // Still in the air from the take-off, he steers over the middle of his Echo and comes down on it.
+    const ghost = sim.field.echoes[0]
+    const steer = t < 45 && !p.grounded && ghost !== undefined && p.x + PLAYER_W / 2 < ghost.x + ghost.w / 2
+    return { jump: hop, jumpPressed: coin && t === 45, right: steer || (coin && t >= 45 && t < 59) }
+  }, 220)
   let f = 0
   run.must('the far net', () => p.climb, () => ({ right: true, up: true, jump: f < 30, jumpPressed: f++ === 0 }), 200)
   run.climbTo(QUAY_ROW)
@@ -228,19 +265,15 @@ export function beat5(run: Run, { from, echoAt, leaveAt, bait }: Ride = RIDE_KEY
   run.walkTo(mid(123))
 }
 
-export interface Moment extends Lure {
-  /** Frames after the Echo's press before he holds Up and goes for the net. */
-  readonly grabAfter?: number
-}
-export const MOMENT_LURE: Moment = { from: mid(131), echoAt: 26 }
+export const MOMENT_LURE: Lure = { from: mid(130), echoAt: 30 }
 
 /** Beat 6: send the ghost over the sea, grab the rigging while the gull follows it down, climb to the ship. */
-export function beat6(run: Run, { from, echoAt, bait }: Moment = MOMENT_LURE, { coin = false }: Options = {}): void {
+export function beat6(run: Run, keys: Lure = MOMENT_LURE, { coin = false }: Options = {}): void {
   const { sim } = run
   const p = sim.player
-  run.walkTo(from)
-  lure(run, 'right', { echoAt, bait })
-  run.must('the rigging foot', () => p.climb, { right: true, up: true }, 120)
+  approach(run, keys)
+  lure(run, 'right', keys)
+  run.must('the rigging foot', () => p.climb, upFrom(keys.upAfter ?? 0), 120)
   run.climbTo(MOMENT.gullRow + 1)
   run.must('through the boom', () => feet(run.sim) <= (BOOM_ROW - 1) * TILE, { up: true, right: true })
   if (coin) {
@@ -249,7 +282,7 @@ export function beat6(run: Run, { from, echoAt, bait }: Moment = MOMENT_LURE, { 
     let f = 0
     run.must('the coin', () => sim.relicCoins.collected === 3, () => ({ left: true, jump: f < 30, jumpPressed: f++ === 0 }), 60)
     run.must('down on the boom', () => p.grounded, { right: true }, 200)
-    run.walkTo(mid(137))
+    run.walkTo(mid(134))
   }
   run.climbTo(SHIP_ROW)
   run.stepOff('right')

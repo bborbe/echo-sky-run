@@ -34,17 +34,18 @@ export const BOT_DECK_ROW = 50
 export const RIDE_DECK_ROW = 39
 export const QUAY_ROW = 33
 export const LEDGE_ROW = 36
+export const LOW_LEDGE_ROW = 41
 export const BOOM_ROW = 22
 export const SHIP_ROW = 10
 
 /** Beat 3: the hatch, its net and the gull in its mouth. */
 export const HATCH = { netFromCol: 58, col: 60, gullRow: GULL_DOCK_ROW - 9, fromCol: 50, toCol: 80 } as const
 /** Beat 4: the bot, the lift at the deck's end and the net over it. */
-export const BOT = { col: 72, liftCol: 86, netCol: 90 } as const
+export const BOT = { col: 80, liftCol: 86, netCol: 90 } as const
 /** Beat 5: the take-off, the gull over the water and the far net. */
 export const RIDE = { edgeCol: 102, gullCol: 114, gullRow: 30, netCol: 118 } as const
 /** Beat 6: the quay's end, the net's foot with the gull in its hatch, and the wide rigging above the boom. */
-export const MOMENT = { quayEnd: 133, netFromCol: 135, netCol: 136, gullRow: BOOM_ROW + 2, footRow: 38, rigging: { from: 133, to: 140 } } as const
+export const MOMENT = { quayEnd: 133, netFromCol: 135, netCol: 137, gullRow: BOOM_ROW + 2, footRow: 38, rigging: { from: 133, to: 140 } } as const
 export const SHIP = { fromCol: 141, goalCol: 167 } as const
 
 export const CARGO_INDEX = { container: 0, lift: 1 } as const
@@ -80,6 +81,9 @@ function buildRows(): readonly string[] {
   fill(RIDE.netCol + 1, MOMENT.quayEnd, QUAY_ROW, ROWS - 1)
   // 6. The catch ledge, the boom the rigging rises over, and the ship.
   fill(MOMENT.quayEnd + 1, MOMENT.netFromCol - 1, LEDGE_ROW)
+  // Under the net's foot, deeper than the gull's dive goes: it catches a missed grab, and whoever walks into
+  // the hatch from the boom.
+  fill(MOMENT.netFromCol, MOMENT.netCol + 1, LOW_LEDGE_ROW)
   fill(128, MOMENT.rigging.to, BOOM_ROW, BOOM_ROW + 1)
   fill(SHIP.fromCol, COLS - 2, SHIP_ROW, SHIP_ROW + 2)
 
@@ -105,11 +109,11 @@ function buildRows(): readonly string[] {
   put('C', 63, BOT_DECK_ROW - 1)
   put('r', BOT.col, BOT_DECK_ROW - 1)
   put('C', 94, RIDE_DECK_ROW - 1)
-  put('c', 108, 30)
+  put('c', 107, 30)
   put('k', RIDE.gullCol, RIDE.gullRow)
   put('C', 123, QUAY_ROW - 1)
   put('Y', MOMENT.netCol, MOMENT.gullRow)
-  put('c', 130, 16)
+  put('c', 130, 13)
   put('n', 156, SHIP_ROW - 1)
   put('F', SHIP.goalCol, SHIP_ROW - 1)
   return grid.map((row) => row.join(''))
