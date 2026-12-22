@@ -17,7 +17,7 @@ import {
   paintSails,
 } from './meadow-scene.ts'
 import { HAZE_TOP, layers, parallaxOffset, skyStops, type Layer, type Shape } from './parallax.ts'
-import { FALL_FRAMES, PRISM_SCENES, paintFallStreaks, type Fall } from './prism-scene.ts'
+import { FALL_FRAMES, PRISM_FALLS, PRISM_LAYERS, paintFallStreaks, paintPrismLight, type Fall } from './prism-scene.ts'
 import type { SceneLayer } from './scene-brush.ts'
 
 /** The painted canvas's resolution per logical pixel: soft art needs no more. */
@@ -123,7 +123,7 @@ interface Strip {
   readonly canvas: HTMLCanvasElement
 }
 
-/** How a kit's horizon is lit: where its sun stands, if it has one, and the light laid over one strip. */
+/** How a kit's horizon is lit: where its sun stands, and the light laid over one of its strips. */
 interface KitScene {
   readonly layers: readonly SceneLayer[]
   /** Absent underground: the sky is then its gradient alone. */
@@ -138,8 +138,9 @@ interface KitScene {
 /** Exported for the test that holds each kit to its own scene. */
 export const KIT_SCENES: Readonly<Record<ArtKitName, KitScene>> = {
   'windmill-meadows': { layers: MEADOW_LAYERS, sun: SUN, light: paintMorning, lightOver: 'ranges', lightTo: HAZE_TOP },
-  'prism-hollow-a': { ...PRISM_SCENES['prism-hollow-a'], lightTo: HAZE_TOP },
-  'prism-hollow-b': { ...PRISM_SCENES['prism-hollow-b'], lightTo: HAZE_TOP },
+  'prism-hollow': {
+    layers: PRISM_LAYERS, light: paintPrismLight, lightOver: 'bridge', lightTo: HAZE_TOP, falls: { over: 'falls', runs: PRISM_FALLS },
+  },
 }
 
 /** Each kit's strips, painted the first time a level asks for the kit and shared by every one after. */
@@ -231,7 +232,7 @@ export class Background {
   private kit: ArtKit | undefined
   /** Near towers by height, painted on first sight. */
   private readonly towers = new Map<number, HTMLCanvasElement>()
-  /** The kit's light, painted for the current width; null for the base sky. */
+  /** The kit's low light, painted for the current width; null for the base sky. */
   private light: HTMLCanvasElement | null = null
   private strips = this.stripsFor(this.skyPalette)
   private readonly glow = paintGlow()
@@ -291,25 +292,11 @@ export class Background {
     for (const [t, colour] of skyStops(this.skyPalette)) grad.addColorStop(t, colour)
     ctx.fillStyle = grad
     ctx.fillRect(0, 0, sky.width, sky.height)
-    const kit = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name]
-    if (kit === undefined || kit.sun !== undefined) this.paintSun(ctx, sky.width, kit?.sun)
-    this.sky = sky
-    this.light = null
-    if (kit) {
-      const [light, lctx] = makeCanvas(this.viewW * k, kit.lightTo * k)
-      lctx.scale(k, k)
-      kit.light(lctx, this.viewW)
-      this.light = light
-    }
-  }
-
-  /** The sun and its glow over a fresh sky: the base sky's own, or a kit's at `kit`. */
-  private paintSun(ctx: CanvasRenderingContext2D, width: number, kit?: { readonly x: number; readonly y: number }): void {
-    const k = BG_SCALE
     // The sun's warm glow, high on the right (a kit places its own), kept above the haze line.
     const [r, g, b] = hexRgb(this.skyPalette.sunGlow)
-    const sx = this.viewW * (kit?.x ?? 0.78) * k
-    const sy = (kit?.y ?? 52) * k
+    const kit = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name]
+    const sx = this.viewW * (kit?.sun?.x ?? 0.78) * k
+    const sy = (kit?.sun?.y ?? 52) * k
     const sun = ctx.createRadialGradient(sx, sy, 4 * k, sx, sy, (kit ? 120 : 110) * k)
     sun.addColorStop(0, `rgba(${r},${g},${b},0.85)`)
     sun.addColorStop(1, `rgba(${r},${g},${b},0)`)
@@ -322,18 +309,31 @@ export class Background {
       dawn.addColorStop(0.6, 'rgba(255,248,230,0.62)')
       dawn.addColorStop(1, `rgba(${hr},${hg},${hb},0.95)`)
       ctx.fillStyle = dawn
-      ctx.fillRect(0, 0, width, 160 * k)
+      ctx.fillRect(0, 0, sky.width, 160 * k)
       sun.addColorStop(0.4, `rgba(${r},${g},${b},0.35)`)
       ctx.globalCompositeOperation = 'screen'
     }
     ctx.fillStyle = sun
-    ctx.fillRect(0, 0, width, 160 * k)
+    ctx.fillRect(0, 0, sky.width, 160 * k)
     ctx.globalCompositeOperation = 'source-over'
     if (kit) {
       ctx.fillStyle = '#FFFDF0'
       ctx.beginPath()
       ctx.arc(sx, sy, 11 * k, 0, Math.PI * 2)
       ctx.fill()
+    }
+    if (kit !== undefined && kit.sun === undefined) {
+      // No sun reaches a cavern: its sky is the gradient alone.
+      ctx.fillStyle = grad
+      ctx.fillRect(0, 0, sky.width, sky.height)
+    }
+    this.sky = sky
+    this.light = null
+    if (kit) {
+      const [light, lctx] = makeCanvas(this.viewW * k, kit.lightTo * k)
+      lctx.scale(k, k)
+      kit.light(lctx, this.viewW)
+      this.light = light
     }
   }
 
@@ -378,7 +378,8 @@ export class Background {
     const ctx = this.ctx
     const k = BG_SCALE
     if (this.sky) ctx.drawImage(this.sky, 0, 0)
-    const scene = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name]
+    const lightOver = this.kit === undefined ? '' : KIT_SCENES[this.kit.name].lightOver
+    const falls = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name].falls
     const meadowKit = this.kit?.name === 'windmill-meadows' ? this.kit : undefined
     const horizon: Horizon | undefined = meadowKit?.horizon
     const millFactor = horizon?.millFactor
@@ -388,12 +389,12 @@ export class Background {
       const off =
         parallaxOffset(cameraX + (frames * (layer.drift ?? 0) - shift) / layer.factor, layer.factor, layer.width) * k
       for (let x = -off; x < this.viewW * k; x += canvas.width) ctx.drawImage(canvas, x, layer.name === 'clouds' ? 0 : sink)
-      if (layer.name === scene?.falls?.over) {
-        for (const fall of scene.falls.runs) {
+      if (layer.name === falls?.over) {
+        for (const fall of falls.runs) {
           for (let x = -off; x < this.viewW * k; x += canvas.width) this.drawFall(fall, x, sink, frames)
         }
       }
-      if (layer.name === scene?.lightOver && this.light !== null) ctx.drawImage(this.light, 0, sink)
+      if (layer.name === lightOver && this.light !== null) ctx.drawImage(this.light, 0, sink)
       // The great mill stands on its hill, unless the level brings it forward of the crest.
       if (meadowKit !== undefined && layer.name === 'land' && millFactor === undefined) {
         for (let x = -off; x < this.viewW * k; x += canvas.width) this.drawHorizonMill(x, sink, frames)

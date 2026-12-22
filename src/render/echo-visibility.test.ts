@@ -23,6 +23,9 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
+/** The one sky an edge of dark glass cannot stand out against. */
+const DARK_KIT = 'kit prism-hollow'
+
 describe('Echo visibility', () => {
   // Play gate 2: "the ghost platforms are strange ... i can no see them". The Echo was pale blue on
   // a pale blue sky, which is a contrast failure, not a taste one.
@@ -41,17 +44,17 @@ describe('Echo visibility', () => {
   it('draws an edge that stands out against every level sky', () => {
     // A theme changes the painted background, so the Echo's dark edge must hold against each
     // level's own sky, not only the base one. The Echo keeps one cyan across every level.
-    for (const { id, sky } of allPalettes().filter((p) => p.dark !== true)) {
+    for (const { id, sky } of allPalettes().filter((p) => p.id !== DARK_KIT)) {
       for (const colour of Object.values(sky)) {
         expect(contrast(PALETTE.echoOutline, colour), `${id} ${colour}`).toBeGreaterThanOrEqual(3)
       }
     }
   })
 
-  it('draws glass that glows against every sky of a kit set in the dark', () => {
+  it('draws glass that glows against the dark sky of Prism Hollow', () => {
     // Prism Hollow is a cavern: a dark edge is lost on it, so the Echo's own cyan has to carry it.
-    const dark = allPalettes().filter((p) => p.dark === true)
-    expect(dark.map((p) => p.id)).toEqual(['kit prism-hollow-a', 'kit prism-hollow-b'])
+    const dark = allPalettes().filter((p) => p.id === DARK_KIT)
+    expect(dark).toHaveLength(1)
     for (const { id, sky } of dark) {
       for (const colour of Object.values(sky)) {
         expect(contrast(PALETTE.echoFill, colour), `${id} ${colour}`).toBeGreaterThanOrEqual(3)

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { NO_ASSISTS } from '../../game/assists.ts'
 import { createSim, stepSim, type SimState } from '../../game/sim.ts'
 import { PLAYER_W, TILE } from '../../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { resolveLevel } from '../resolve.ts'
-import { PRISM_ROOM_ROWS } from './prism-room.ts'
-import * as A from './test-prism-a.level.ts'
-import * as B from './test-prism-b.level.ts'
+import { simRulesFor } from '../sim-rules.ts'
+import { LEVEL_META, LEVEL_ROWS } from './test-prism-hollow.level.ts'
 
-const MAP = parseLevel(PRISM_ROOM_ROWS)
+const MAP = parseLevel(LEVEL_ROWS)
 
 interface Run {
   readonly reached: boolean
@@ -47,18 +47,21 @@ function run(): Run {
   return { reached: false, deaths, stood }
 }
 
-describe('the two Prism Hollow rooms', () => {
-  it('load from their debug ids, each with its own look, on one and the same room', () => {
-    expect(resolveLevel('test-prism-a')).toEqual({ kind: 'test', id: 'test-prism-a', rows: PRISM_ROOM_ROWS })
-    expect(resolveLevel('test-prism-b')).toEqual({ kind: 'test', id: 'test-prism-b', rows: PRISM_ROOM_ROWS })
-    expect(A.LEVEL_META.artKit.name).toBe('prism-hollow-a')
-    expect(B.LEVEL_META.artKit.name).toBe('prism-hollow-b')
+describe('the Prism Hollow room', () => {
+  it('loads from its debug id with the art kit, the music and the warp on', () => {
+    expect(resolveLevel('test-prism-hollow')).toEqual({ kind: 'test', id: 'test-prism-hollow', rows: LEVEL_ROWS })
+    expect(LEVEL_META).toMatchObject({ artKit: { name: 'prism-hollow' }, music: 'world-3', warp: true })
+  })
+
+  it('holds one of each of World 3’s own enemies', () => {
+    const kinds = createSim(MAP, NO_ASSISTS, simRulesFor('test-prism-hollow')).enemies.enemies.map((e) => e.kind)
+    for (const kind of ['glow-bat', 'mirror-slime'] as const) expect(kinds.filter((k) => k === kind)).toHaveLength(1)
   })
 
   it('is about three screens wide and one tall', () => {
-    expect(PRISM_ROOM_ROWS).toHaveLength(14)
-    expect(PRISM_ROOM_ROWS[0].length).toBeGreaterThanOrEqual(70)
-    expect(PRISM_ROOM_ROWS[0].length).toBeLessThanOrEqual(80)
+    expect(LEVEL_ROWS).toHaveLength(14)
+    expect(LEVEL_ROWS[0].length).toBeGreaterThanOrEqual(70)
+    expect(LEVEL_ROWS[0].length).toBeLessThanOrEqual(80)
   })
 
   it('never lays more than eight flat empty tiles in a row', () => {
@@ -72,7 +75,7 @@ describe('the two Prism Hollow rooms', () => {
     let longest = 0
     for (let col = 0; col < MAP.cols; col++) {
       const row = ground(col)
-      const bare = row < MAP.rows && PRISM_ROOM_ROWS.slice(0, row).every((r) => '.#S'.includes(r[col]))
+      const bare = row < MAP.rows && LEVEL_ROWS.slice(0, row).every((r) => '.#S'.includes(r[col]))
       flat = !bare ? 0 : flat > 0 && ground(col - 1) === row ? flat + 1 : 1
       longest = Math.max(longest, flat)
     }

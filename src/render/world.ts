@@ -7,7 +7,7 @@
 // live renderer and the preview cache share one painter and one set of baked art.
 
 import { ECHO_BLINK_F, ECHO_LIFE_F, type Echo } from '../echo/echo.ts'
-import type { ArtKit, MeadowKit, PrismKit } from '../levels/art-kit.ts'
+import type { ArtKit, PrismKit } from '../levels/art-kit.ts'
 import type { Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
@@ -82,7 +82,7 @@ import {
   pinwheelMask,
 } from './art/meadow.ts'
 import { INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, type InkName, type Palette } from './art/palette.ts'
-import { isPrism, prismColours, prismGrid, prismLights, type PrismLight } from './art/prism.ts'
+import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
   PISTON_DIAL_X,
@@ -741,10 +741,6 @@ interface BoardPaint {
   readonly keySide: string
   readonly arrow: string
 }
-function prismBoard(kit: keyof typeof PRISM_PAINT): BoardPaint {
-  const P = PRISM_PAINT[kit]
-  return { post: P.chainShade, postLit: P.chainLit, face: P.stem, seam: P.stemShade, keySide: P.violet, arrow: P.roseDeep }
-}
 const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
   'windmill-meadows': {
     post: MEADOW_PAINT.timber,
@@ -754,8 +750,14 @@ const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
     keySide: MEADOW_PAINT.petalBlue,
     arrow: MEADOW_PAINT.sail,
   },
-  'prism-hollow-a': prismBoard('prism-hollow-a'),
-  'prism-hollow-b': prismBoard('prism-hollow-b'),
+  'prism-hollow': {
+    post: PRISM_PAINT.chainShade,
+    postLit: PRISM_PAINT.chainLit,
+    face: PRISM_PAINT.stem,
+    seam: PRISM_PAINT.stemShade,
+    keySide: PRISM_PAINT.violet,
+    arrow: PRISM_PAINT.roseDeep,
+  },
 }
 
 /** The posts, planks and pictures of the Echo board; `key` is the button that leaves an Echo now. */
@@ -857,17 +859,17 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [NIMBUS, 'nimbus'],
 ])
 
-/** One step of a pinwheel head's turn, as a canvas. */
-function paintPinwheel(step: number): HTMLCanvasElement {
+/** One frame of a kit's moving piece, as a canvas. */
+function paintKitMask(mask: readonly string[], colour: (ch: string) => string): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
-  canvas.width = PINWHEEL_SIZE
-  canvas.height = PINWHEEL_SIZE
+  canvas.width = mask[0].length
+  canvas.height = mask.length
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('no 2d context')
-  pinwheelMask(step).forEach((row, y) => {
+  mask.forEach((row, y) => {
     ;[...row].forEach((ch, x) => {
       if (ch === CLEAR) return
-      ctx.fillStyle = pinwheelColour(ch)
+      ctx.fillStyle = colour(ch)
       ctx.fillRect(x, y, 1, 1)
     })
   })
@@ -880,7 +882,7 @@ function paintPinwheel(step: number): HTMLCanvasElement {
  */
 export function kitGrid(map: TileMap, kit: ArtKit, palette: Palette): { readonly grid: KitGrid; readonly colours: readonly string[] } {
   return isPrism(kit)
-    ? { grid: prismGrid(map, kit), colours: prismColours(palette, kit.name) }
+    ? { grid: prismGrid(map, kit), colours: prismColours(palette) }
     : { grid: meadowGrid(map, kit), colours: meadowColours(palette) }
 }
 
@@ -907,6 +909,9 @@ export class WorldPainter {
   private readonly kit: ArtKit | undefined
   /** The kit's pinwheel heads, one canvas per step of a quarter turn. Baked on first use. */
   private pinwheels: readonly HTMLCanvasElement[] | null = null
+  /** The prism kit's rim light round an enemy, one per sprite frame and colour, and the glows behind it. */
+  private readonly rims = new Map<string, WeakMap<HTMLCanvasElement, HTMLCanvasElement>>()
+  private readonly enemyGlows = new Map<string, HTMLCanvasElement>()
   /** The prism kit's lights, each with its painted glow. Baked on first use. */
   private lights: readonly { readonly light: PrismLight; readonly glow: HTMLCanvasElement }[] | null = null
   private board: BoardArt | null = null
@@ -964,12 +969,13 @@ export class WorldPainter {
     // A meadow level's mill stands behind the terrain, planks and all: where one swings past a stone
     // edge it goes behind it.
     const kitFrames = juice.reducedMotion ? 0 : state.frames
-    if (this.kit?.name === 'windmill-meadows') this.drawProps(ctx, viewW, camX, state, WINDMILL)
+    const meadow = this.kit?.name === 'windmill-meadows'
+    if (meadow) this.drawProps(ctx, viewW, camX, state, WINDMILL)
     // The prism's lamps shine on the cavern behind them, and then, more faintly, on the rock itself.
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.5)
     this.drawLevel(ctx, state.map)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
-    if (this.kit?.name === 'windmill-meadows') this.drawPinwheels(ctx, viewW, camX, this.kit, kitFrames)
+    if (this.kit !== undefined) this.drawMovers(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
     this.drawProps(ctx, viewW, camX, state)
     this.bossSprite = null
     if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
@@ -1142,15 +1148,18 @@ export class WorldPainter {
     ctx.putImageData(image, 0, 0)
   }
 
-  /** The kit's pinwheels, turning on their sticks. Each keeps its own pace, so a row never marches in step. */
-  private drawPinwheels(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: MeadowKit, frames: number): void {
-    if (kit.decor === undefined) return
+  /**
+   * The kit's own moving pieces: pinwheels turning on their sticks. Each keeps its own pace, so a row never
+   * marches in step.
+   */
+  private drawMovers(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: ArtKit, frames: number): void {
+    if (isPrism(kit)) return
     const half = (PINWHEEL_SIZE - 1) / 2
-    for (const d of kit.decor) {
+    for (const d of kit.decor ?? []) {
       if (d.kind !== 'pinwheel') continue
       const hub = pinwheelHub(d)
       if (hub.x + half < camX || hub.x - half > camX + viewW) continue
-      this.pinwheels ??= Array.from({ length: PINWHEEL_FRAMES * 4 }, (_, i) => paintPinwheel(i))
+      this.pinwheels ??= Array.from({ length: PINWHEEL_FRAMES * 4 }, (_, i) => paintKitMask(pinwheelMask(i), pinwheelColour))
       const pace = 5 + (Math.floor(d.col) % 3)
       ctx.drawImage(this.pinwheels[Math.floor(frames / pace) % this.pinwheels.length], hub.x - half, hub.y - half)
     }
@@ -1300,6 +1309,8 @@ export class WorldPainter {
   private drawEnemy(ctx: CanvasRenderingContext2D, enemy: Enemy, tick: number): void {
     const facing: -1 | 1 = enemy.vx > 0 ? -1 : 1
     let img: HTMLCanvasElement
+    const lit = isPrism(this.kit) ? prismEnemyGlow(enemy, tick, this.palette) : undefined
+    if (lit !== undefined) this.drawEnemyGlow(ctx, lit)
     if (enemy.kind === 'mirror-slime') {
       // The pose is the slime's own phase: wobbling at rest, pulsing bright while it announces, the
       // spinning arc while it leaps, and the flat puddle while squashed. The announce and the leap
@@ -1343,7 +1354,34 @@ export class WorldPainter {
       img = this.frame('turtle-shell', 0, 1)
     }
     const o = spriteOrigin(enemy, img.width, img.height)
+    if (lit !== undefined) ctx.drawImage(this.rim(img, lit.rim), o.x - 1, o.y - 1)
     ctx.drawImage(img, o.x, o.y)
+  }
+
+  /** The light an enemy of a kit set in the dark gives off, behind everything else it is drawn with. */
+  private drawEnemyGlow(ctx: CanvasRenderingContext2D, light: PrismLight): void {
+    const key = `${light.colour}${light.r}`
+    let glow = this.enemyGlows.get(key)
+    if (glow === undefined) {
+      glow = paintLight(light)
+      this.enemyGlows.set(key, glow)
+    }
+    ctx.drawImage(glow, light.x - light.r, light.y - light.r)
+  }
+
+  /** A sprite frame's rim light, painted once. */
+  private rim(img: HTMLCanvasElement, colour: string): HTMLCanvasElement {
+    let cache = this.rims.get(colour)
+    if (cache === undefined) {
+      cache = new WeakMap()
+      this.rims.set(colour, cache)
+    }
+    let rim = cache.get(img)
+    if (rim === undefined) {
+      rim = paintRim(img, colour)
+      cache.set(img, rim)
+    }
+    return rim
   }
 
   private ghost(

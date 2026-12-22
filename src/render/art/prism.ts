@@ -4,24 +4,22 @@
 // turned over: every surface Pip can stand on carries one bright line, `lip`, and nothing else in the
 // kit is drawn in that colour. Below the line the rock is darker than the cavern behind it, so the
 // ground reads as a silhouette even with the colours taken away.
-//
-// Both looks share this drawing. What differs is the palette, how much crystal is grown into the rock
-// (`GROWTH`), and the decoration each room places.
 
-import type { ArtKit, CrystalTint, PrismDecor, PrismKit, PrismKitName } from '../../levels/art-kit.ts'
+import type { ArtKit, CrystalTint, PrismDecor, PrismKit } from '../../levels/art-kit.ts'
+import type { Enemy } from '../../game/enemies.ts'
 import { TILE } from '../../physics/constants.ts'
 import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { hash, Pen as KitPen, type KitGrid } from './kit-grid.ts'
 import { airDistance } from './meadow.ts'
-import { PRISM_PAINT, PRISM_TERRAIN, type Palette, type PrismPaint, type PrismTerrain } from './palette.ts'
+import { PRISM_PAINT, PRISM_TERRAIN, type Palette } from './palette.ts'
 
-type TerrainInk = keyof PrismTerrain
-type DecorInk = keyof PrismPaint
+type TerrainInk = keyof typeof PRISM_TERRAIN
+type DecorInk = keyof typeof PRISM_PAINT
 type PrismInk = 'outline' | TerrainInk | DecorInk
 type Pen = KitPen<PrismInk>
 
-const TERRAIN_INKS = Object.keys(PRISM_TERRAIN['prism-hollow-a']) as TerrainInk[]
-const DECOR_INKS = Object.keys(PRISM_PAINT['prism-hollow-a']) as DecorInk[]
+const TERRAIN_INKS = Object.keys(PRISM_TERRAIN) as TerrainInk[]
+const DECOR_INKS = Object.keys(PRISM_PAINT) as DecorInk[]
 const INKS: readonly PrismInk[] = ['outline', ...TERRAIN_INKS, ...DECOR_INKS]
 const INDEX = new Map<PrismInk, number>(INKS.map((name, i) => [name, i + 1]))
 const FIRST_DECOR = TERRAIN_INKS.length + 2
@@ -31,29 +29,23 @@ export function isPrismDecorIndex(value: number): boolean {
   return value >= FIRST_DECOR
 }
 
-/** The hex of every grid value for one of the two looks. Entry 0 is unused. */
-export function prismColours(palette: Palette, look: PrismKitName): readonly string[] {
-  const own: Readonly<Record<string, string>> = { ...PRISM_TERRAIN[look], ...PRISM_PAINT[look] }
+/** The hex of every grid value in the level's palette. Entry 0 is unused. */
+export function prismColours(palette: Palette): readonly string[] {
+  const own: Readonly<Record<string, string>> = { ...PRISM_TERRAIN, ...PRISM_PAINT }
   return ['#000000', palette.outline, ...INKS.slice(1).map((name) => own[name])]
 }
 
-/** True for a kit of this world, so a painter can narrow a level's kit. */
+/** True for a kit of this look, so a painter can narrow a level's kit. */
 export function isPrism(kit: ArtKit | undefined): kit is PrismKit {
-  return kit?.name === 'prism-hollow-a' || kit?.name === 'prism-hollow-b'
+  return kit?.name === 'prism-hollow'
 }
 
 // ---------------------------------------------------------------------------------------------------
 // Basalt
 // ---------------------------------------------------------------------------------------------------
 
-/**
- * How much crystal is in the rock: the share of cracks that hold any, and how far it has forced them
- * open, in px. In look A a crack only glows; in look B it is a seam packed with crystal.
- */
-const GROWTH: Readonly<Record<PrismKitName, { readonly veins: number; readonly width: number }>> = {
-  'prism-hollow-a': { veins: 0.34, width: 0 },
-  'prism-hollow-b': { veins: 0.42, width: 7 },
-}
+/** The share of cracks in the rock that glow with crystal. */
+const VEINS = 0.34
 
 /** Basalt cools into upright columns about this wide, each broken across at its own heights. */
 const COLUMN_W = 11
@@ -104,17 +96,9 @@ function plateAt(x: number, y: number): { readonly seam: number; readonly id: nu
 }
 
 /** The rock's own colour, `depth` px from the nearest open air. */
-function basalt(x: number, y: number, depth: number, look: PrismKitName): TerrainInk {
-  const { veins, width } = GROWTH[look]
+function basalt(x: number, y: number, depth: number): TerrainInk {
   const plate = plateAt(x, y)
-  if (width > 0 && plate.id < veins && depth > 9) {
-    // The seam swells and pinches along its length, and every few px is another crystal's face.
-    const swell = width * Math.max(0.12, 0.5 + 0.5 * Math.sin(x / 13 + y / 9 + plate.id * 40))
-    const facet = hash(Math.floor((x + y * 0.6) / 4), Math.floor((y - x * 0.4) / 5))
-    if (plate.seam < swell) return plate.seam > swell - 1.2 ? 'crustDark' : facet > 0.72 ? 'veinLit' : facet > 0.3 ? 'vein' : 'crustDark'
-    if (plate.seam < swell + 1.2) return 'crack'
-  }
-  if (plate.seam < 1.1) return plate.id < veins && depth < 74 ? (plate.seam < 0.6 ? 'veinLit' : 'vein') : 'crack'
+  if (plate.seam < 1.1) return plate.id < VEINS && depth < 74 ? (plate.seam < 0.6 ? 'veinLit' : 'vein') : 'crack'
   const col = columnAt(x)
   // A break slopes one way or the other across its column.
   const slope = hash(col.id, 13) > 0.5 ? 0.45 : -0.45
@@ -132,7 +116,7 @@ function basalt(x: number, y: number, depth: number, look: PrismKitName): Terrai
 }
 
 /** One solid cell. The crust follows the walking surface; everything under it is broken columns. */
-function drawBasaltCell(pen: Pen, map: TileMap, col: number, row: number, air: Float32Array, look: PrismKitName): void {
+function drawBasaltCell(pen: Pen, map: TileMap, col: number, row: number, air: Float32Array): void {
   // Past the map's edge counts as solid: the rock runs off the view instead of ending in a cliff.
   const open = (c: number, r: number): boolean =>
     c >= 0 && c < map.cols && r >= 0 && r < map.rows && !isSolid(tileAt(map, c, r))
@@ -162,7 +146,7 @@ function drawBasaltCell(pen: Pen, map: TileMap, col: number, row: number, air: F
       if (side === 0 || bottom === 0) pen.dot(x, y, 'outline')
       else if (side === 1 && left && lx === 1) pen.dot(x, y, 'basaltLit')
       else if (bottom <= 2) pen.dot(x, y, bottom === 1 ? 'basaltDark' : 'basaltLit')
-      else pen.dot(x, y, basalt(x, y, air[y * map.cols * TILE + x], look))
+      else pen.dot(x, y, basalt(x, y, air[y * map.cols * TILE + x]))
     }
   }
   if (down) {
@@ -227,7 +211,7 @@ function drawCrystal(pen: Pen, x: number, y: number, len: number, w: number, lea
 }
 
 /** A cluster: the tall one in the middle, smaller ones fanning out, back row first. */
-function drawCluster(pen: Pen, x: number, y: number, h: number, dir: 1 | -1, tint: CrystalTint): void {
+function drawCluster(pen: Pen, x: number, y: number, h: number, tint: CrystalTint): void {
   const second: CrystalTint = tint === 'violet' ? 'rose' : 'violet'
   const fan: readonly (readonly [number, number, number, CrystalTint])[] = [
     [-0.24, 0.72, -0.34, second],
@@ -239,7 +223,7 @@ function drawCluster(pen: Pen, x: number, y: number, h: number, dir: 1 | -1, tin
   ]
   for (const [at, size, lean, hue] of fan) {
     const jitter = (hash(Math.round(x + at * 40), y) - 0.5) * 0.16
-    drawCrystal(pen, x + at * h * 0.6, y, h * size, Math.max(3, h * size * 0.27), lean + jitter, dir, hue)
+    drawCrystal(pen, x + at * h * 0.6, y, h * size, Math.max(3, h * size * 0.27), lean + jitter, -1, hue)
   }
 }
 
@@ -303,8 +287,7 @@ function drawDecor(pen: Pen, d: PrismDecor): void {
   if (d.kind === 'glowcaps') {
     const caps = Array.from({ length: d.count }, (_, i) => capOf(d, i))
     for (const [at, h, r, bend] of [...caps].reverse()) drawGlowcap(pen, x + at, d.floorRow * TILE, h, r, bend)
-  } else if (d.kind === 'crystals') drawCluster(pen, x, d.floorRow * TILE, d.height, -1, d.tint)
-  else if (d.kind === 'hanging-crystals') drawCluster(pen, x, (d.row + 1) * TILE, d.height, 1, d.tint)
+  } else if (d.kind === 'crystals') drawCluster(pen, x, d.floorRow * TILE, d.height, d.tint)
   else if (d.kind === 'chain') {
     const top = (d.row + 1) * TILE
     drawChain(pen, x, top, d.length)
@@ -328,7 +311,7 @@ export function prismGrid(map: TileMap, kit: PrismKit): KitGrid {
     for (let col = 0; col < map.cols; col++) {
       const ch = tileAt(map, col, row)
       if (ch === QUESTION) continue
-      if (isSolid(ch)) drawBasaltCell(pen, map, col, row, air, kit.name)
+      if (isSolid(ch)) drawBasaltCell(pen, map, col, row, air)
       else if (isOneWay(ch)) drawSlab(pen, map, col, row)
     }
   }
@@ -349,13 +332,50 @@ export interface PrismLight {
 
 /** Every light the kit's decoration gives. Chains without a lamp give none. */
 export function prismLights(kit: PrismKit): readonly PrismLight[] {
-  const P = PRISM_PAINT[kit.name]
+  const P = PRISM_PAINT
   return (kit.decor ?? []).flatMap((d): PrismLight[] => {
     const x = Math.round(d.col * TILE)
     if (d.kind === 'glowcaps') return [{ x, y: d.floorRow * TILE - d.height, r: 16 + d.height, colour: P.cap }]
     if (d.kind === 'crystals') return [{ x, y: d.floorRow * TILE - Math.round(d.height * 0.45), r: 10 + d.height, colour: P[d.tint] }]
-    if (d.kind === 'hanging-crystals') return [{ x, y: (d.row + 1) * TILE + Math.round(d.height * 0.45), r: 10 + d.height, colour: P[d.tint] }]
     if (d.kind === 'chain' && d.lamp !== undefined) return [{ x, y: (d.row + 1) * TILE + d.length + 8, r: 40, colour: P[d.lamp] }]
     return []
   })
+}
+
+/** An enemy's light: the glow behind it, and the colour of the thin rim round its sprite. */
+export interface EnemyLight extends PrismLight {
+  readonly rim: string
+}
+
+/**
+ * The light on an enemy down here. Its own dark outline is lost against the cavern, so every enemy carries
+ * a pale rim; one that announces an attack, or is making it, flares: a wide rose glow that swells twice in
+ * the time of a short announcement, and a rim that flashes white.
+ */
+export function prismEnemyGlow(enemy: Enemy, tick: number, palette: Palette): EnemyLight {
+  const x = Math.round(enemy.x + enemy.w / 2)
+  const y = Math.round(enemy.y + enemy.h / 2)
+  if (!isAlert(enemy)) return { x, y, r: 24, colour: PRISM_PAINT.violetLit, rim: PRISM_PAINT.violetLit }
+  const beat = Math.floor(tick / 4) % 4
+  return { x, y, r: 36 + 4 * (beat === 3 ? 1 : beat), colour: palette.glowRose, rim: beat % 2 === 0 ? palette.white : palette.roseLight }
+}
+
+/** True from the first frame of an enemy's announcement to the end of the attack it announces. */
+function isAlert(enemy: Enemy): boolean {
+  if (enemy.kind === 'glow-bat') return enemy.batState === 'announce' || enemy.batState === 'dive'
+  return enemy.kind === 'mirror-slime' && (enemy.slimeState === 'announce' || enemy.slimeState === 'leap')
+}
+
+/** A sprite's silhouette grown by one pixel on every side, in one colour: drawn behind it, a rim light. */
+export function paintRim(img: HTMLCanvasElement, colour: string): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = img.width + 2
+  canvas.height = img.height + 2
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('no 2d context')
+  for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2]] as const) ctx.drawImage(img, dx, dy)
+  ctx.globalCompositeOperation = 'source-in'
+  ctx.fillStyle = colour
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  return canvas
 }

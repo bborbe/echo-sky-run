@@ -17,20 +17,13 @@ import {
   MELODY,
   MUSIC_PEAK,
   MUSIC_SAMPLE_RATE,
-  PRISM_A_BARS,
-  PRISM_A_BEATS_PER_BAR,
-  PRISM_A_CHORDS,
-  PRISM_A_LOOP_SECONDS,
-  PRISM_A_MELODY,
-  PRISM_B_BARS,
-  PRISM_B_BEATS_PER_BAR,
-  PRISM_B_HARMONY,
-  PRISM_B_LOOP_SECONDS,
-  PRISM_B_MELODY,
-  prismAVoices,
-  prismBVoices,
-  renderPrismMusicA,
-  renderPrismMusicB,
+  PRISM_BARS,
+  PRISM_BEATS_PER_BAR,
+  PRISM_HARMONY,
+  PRISM_LOOP_SECONDS,
+  PRISM_MELODY,
+  prismVoices,
+  renderPrismMusic,
   renderPrismPasses,
   MUSIC_TRACKS,
   musicTrackFor,
@@ -144,119 +137,58 @@ describe('the ending theme', () => {
 })
 
 describe('world 3 music', () => {
-  const versions = [
-    {
-      name: 'A',
-      render: renderPrismMusicA,
-      voices: prismAVoices,
-      loop: PRISM_A_LOOP_SECONDS,
-      bars: PRISM_A_BARS,
-      beats: PRISM_A_BEATS_PER_BAR,
-      melody: PRISM_A_MELODY,
-      harmony: PRISM_A_CHORDS,
-    },
-    {
-      name: 'B',
-      render: renderPrismMusicB,
-      voices: prismBVoices,
-      loop: PRISM_B_LOOP_SECONDS,
-      bars: PRISM_B_BARS,
-      beats: PRISM_B_BEATS_PER_BAR,
-      melody: PRISM_B_MELODY,
-      harmony: PRISM_B_HARMONY,
-    },
-  ]
+  const music = renderPrismMusic(RATE)
+  const loop = Math.round(PRISM_LOOP_SECONDS * RATE)
 
-  it('both versions are bar-complete loops on an exact sample grid', () => {
-    for (const v of versions) {
-      expect(v.bars, v.name).toBeGreaterThanOrEqual(8)
-      expect(v.melody, v.name).toHaveLength(v.bars)
-      for (const [i, bar] of v.melody.entries()) {
-        expect(bar.reduce((sum, [, len]) => sum + len, 0), `${v.name} bar ${i + 1}`).toBe(v.beats)
-      }
-      expect(v.harmony, v.name).toHaveLength(v.bars)
-      expect(Number.isInteger(v.loop * RATE), `${v.name} at ${RATE}`).toBe(true)
-      expect(Number.isInteger(v.loop * MUSIC_SAMPLE_RATE), `${v.name} at ${MUSIC_SAMPLE_RATE}`).toBe(true)
+  it('is a bar-complete loop of 51.2 s on an exact sample grid', () => {
+    expect(PRISM_LOOP_SECONDS).toBeCloseTo(51.2, 9)
+    expect(PRISM_BARS).toBeGreaterThanOrEqual(8)
+    expect(PRISM_MELODY).toHaveLength(PRISM_BARS)
+    for (const [i, bar] of PRISM_MELODY.entries()) {
+      expect(bar.reduce((sum, [, len]) => sum + len, 0), `bar ${i + 1}`).toBe(PRISM_BEATS_PER_BAR)
     }
+    expect(PRISM_HARMONY).toHaveLength(PRISM_BARS)
+    for (const rate of [RATE, MUSIC_SAMPLE_RATE]) expect(Number.isInteger(PRISM_LOOP_SECONDS * rate), `at ${rate}`).toBe(true)
   })
 
-  it('each version renders without clipping and is not silent', () => {
-    for (const v of versions) {
-      const music = v.render(RATE)
-      expect(music, v.name).toHaveLength(Math.round(v.loop * RATE))
-      expect(peak(music), v.name).toBeCloseTo(MUSIC_PEAK, 5)
-      expect(peak(music), v.name).toBeLessThanOrEqual(1)
-      expect(rms(music, 0, music.length), v.name).toBeGreaterThanOrEqual(0.05)
+  it('renders without clipping, and about as loud as the World 1 track', () => {
+    expect(music).toHaveLength(loop)
+    expect(peak(music)).toBeCloseTo(MUSIC_PEAK, 5)
+    expect(peak(music)).toBeLessThanOrEqual(1)
+    const own = rms(music, 0, music.length)
+    expect(own).toBeGreaterThanOrEqual(0.05)
+    const ratio = own / rms(renderMusic(RATE), 0, Math.round(LOOP_SECONDS * RATE))
+    expect(ratio).toBeGreaterThan(0.75)
+    expect(ratio).toBeLessThan(1.25)
+  })
+
+  it('wraps seamlessly, and the check catches a hard cut', () => {
+    const voices = prismVoices()
+    const onePass = renderPrismPasses(voices, PRISM_LOOP_SECONDS, RATE, 1)
+    const twoPasses = renderPrismPasses(voices, PRISM_LOOP_SECONDS, RATE, 2)
+    const worst = (first: ArrayLike<number>): number => {
+      let max = 0
+      for (let i = 0; i < loop; i++) max = Math.max(max, Math.abs(first[i] - twoPasses[loop + i]))
+      return max
     }
+    // The folded loop is the steady-state second pass, sample for sample; without the fold it is not.
+    expect(worst(foldTail(onePass, loop))).toBeLessThanOrEqual(1e-6)
+    expect(worst(onePass)).toBeGreaterThan(0.002)
   })
 
-  it('each version is about as loud as the World 1 track', () => {
-    const world = rms(renderMusic(RATE), 0, Math.round(LOOP_SECONDS * RATE))
-    for (const v of versions) {
-      const music = v.render(RATE)
-      const ratio = rms(music, 0, music.length) / world
-      expect(ratio, `${v.name} loudness ratio`).toBeGreaterThan(0.75)
-      expect(ratio, `${v.name} loudness ratio`).toBeLessThan(1.25)
-    }
+  it('has no click at the loop point: the wrap step is no larger than an ordinary sample step', () => {
+    const seam = Math.abs(music[0] - music[music.length - 1])
+    let largestStep = 0
+    for (let i = 1; i < music.length; i++) largestStep = Math.max(largestStep, Math.abs(music[i] - music[i - 1]))
+    expect(seam).toBeLessThanOrEqual(0.01)
+    expect(seam).toBeLessThanOrEqual(largestStep)
   })
 
-  it('wraps seamlessly: the folded loop equals the steady-state second pass, sample for sample', () => {
-    for (const v of versions) {
-      const voices = v.voices()
-      const loop = Math.round(v.loop * RATE)
-      const folded = foldTail(renderPrismPasses(voices, v.loop, RATE, 1), loop)
-      const twoPasses = renderPrismPasses(voices, v.loop, RATE, 2)
-      let worst = 0
-      for (let i = 0; i < loop; i++) worst = Math.max(worst, Math.abs(folded[i] - twoPasses[loop + i]))
-      expect(worst, v.name).toBeLessThanOrEqual(1e-6)
-    }
-  })
-
-  it('the seam check catches a hard cut: without the fold the wrap differs from a second pass', () => {
-    for (const v of versions) {
-      const voices = v.voices()
-      const loop = Math.round(v.loop * RATE)
-      const cut = renderPrismPasses(voices, v.loop, RATE, 1).slice(0, loop)
-      const twoPasses = renderPrismPasses(voices, v.loop, RATE, 2)
-      let worst = 0
-      for (let i = 0; i < loop; i++) worst = Math.max(worst, Math.abs(cut[i] - twoPasses[loop + i]))
-      // Both loops ring across the seam; the quietest tail (B's short glass bell) is still ~5e-3.
-      expect(worst, v.name).toBeGreaterThan(0.002)
-    }
-  })
-
-  it('the loop point has no click: the wrap step is no larger than an ordinary sample step', () => {
-    for (const v of versions) {
-      const music = v.render(RATE)
-      const seam = Math.abs(music[0] - music[music.length - 1])
-      let largestStep = 0
-      for (let i = 1; i < music.length; i++) largestStep = Math.max(largestStep, Math.abs(music[i] - music[i - 1]))
-      expect(seam, v.name).toBeLessThanOrEqual(0.01)
-      expect(seam, v.name).toBeLessThanOrEqual(largestStep)
-    }
-  })
-
-  it('the two versions are different loops, neither the World 1 track', () => {
-    const a = renderPrismMusicA(RATE)
-    const b = renderPrismMusicB(RATE)
-    expect(a.length).not.toBe(b.length)
-    expect(a.length).not.toBe(renderMusic(RATE).length)
-    const notes = (v: readonly { freq: number }[]): string => v.map((x) => Math.round(x.freq)).join(',')
-    expect(notes(prismAVoices())).not.toBe(notes(prismBVoices()))
-  })
-
-  it('is selected only by the Prism Hollow rooms: test-prism-a plays A, test-prism-b plays B, the rest keep their track', () => {
-    expect(MUSIC_TRACKS).toContain('world-3-a')
-    expect(MUSIC_TRACKS).toContain('world-3-b')
-    expect(findTestRoom('test-prism-a')?.music).toBe('world-3-a')
-    expect(findTestRoom('test-prism-b')?.music).toBe('world-3-b')
-    expect(musicTrackFor('test-prism-a', findTestRoom('test-prism-a')?.music)).toBe('world-3-a')
-    expect(musicTrackFor('test-prism-b', findTestRoom('test-prism-b')?.music)).toBe('world-3-b')
-    expect(musicTrackFor('test-prism-a')).toBe('world-3-a')
-    expect(musicTrackFor('test-prism-b')).toBe('world-3-b')
+  it('is World 3’s one track: `world-3`, asked for by the Prism Hollow room and by nothing else', () => {
+    expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-3'))).toEqual(['world-3'])
+    expect(findTestRoom('test-prism-hollow')?.music).toBe('world-3')
     for (const room of TEST_ROOMS) {
-      const expected = room.id === 'test-prism-a' ? 'world-3-a' : room.id === 'test-prism-b' ? 'world-3-b' : 'world-1'
-      expect(musicTrackFor(room.id, room.music), room.id).toBe(expected)
+      expect(musicTrackFor(room.id, room.music), room.id).toBe(room.id === 'test-prism-hollow' ? 'world-3' : 'world-1')
     }
     expect(musicTrackFor('1-B')).toBe('boss')
     expect(musicTrackFor('')).toBe('world-1')

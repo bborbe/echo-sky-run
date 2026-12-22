@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { artKitFor, type MeadowKit, type PrismKit } from '../../levels/art-kit.ts'
-import { PRISM_ROOM_ROWS } from '../../levels/test/prism-room.ts'
+import { artKitFor, type MeadowKit } from '../../levels/art-kit.ts'
+import { LEVEL_META, LEVEL_ROWS } from '../../levels/test/test-prism-hollow.level.ts'
+import { createEnemy } from '../../game/enemies.ts'
 import { TILE } from '../../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { HAZE_TOP } from '../parallax.ts'
-import { PRISM_SCENES, paintFallStreaks } from '../prism-scene.ts'
+import { PRISM_FALLS, PRISM_LAYERS, paintFallStreaks, paintPrismLight } from '../prism-scene.ts'
 import { kitGrid } from '../world.ts'
 import type { KitGrid } from './kit-grid.ts'
 import {
@@ -14,24 +15,19 @@ import {
   MEADOW_THEME,
   PRISM_PAINT,
   PRISM_TERRAIN,
+  PRISM_THEME,
+  SKY,
   paletteFor,
   skyFor,
 } from './palette.ts'
-import { DRIP, isPrism, isPrismDecorIndex, prismColours, prismGrid, prismLights } from './prism.ts'
+import { DRIP, isPrism, isPrismDecorIndex, prismColours, prismEnemyGlow, prismGrid, prismLights } from './prism.ts'
 
-const MAP = parseLevel(PRISM_ROOM_ROWS)
-
-function kitOf(id: string): PrismKit {
-  const kit = artKitFor(id)
-  if (!isPrism(kit)) throw new Error(`${id} does not declare a prism kit`)
-  return kit
-}
-
-const LOOKS = (['test-prism-a', 'test-prism-b'] as const).map((id) => {
-  const kit = kitOf(id)
-  const palette = paletteFor(id)
-  return { id, kit, palette, sky: skyFor(id), grid: prismGrid(MAP, kit), colours: prismColours(palette, kit.name), paint: PRISM_PAINT[kit.name], terrain: PRISM_TERRAIN[kit.name] }
-})
+const MAP = parseLevel(LEVEL_ROWS)
+const KIT = LEVEL_META.artKit
+const PALETTE = paletteFor('test-prism-hollow')
+const SKY_COLOURS = skyFor('test-prism-hollow')
+const GRID = prismGrid(MAP, KIT)
+const COLOURS = prismColours(PALETTE)
 
 function luminance(hex: string): number {
   const n = parseInt(hex.slice(1), 16)
@@ -80,11 +76,11 @@ function colourProbe(): { readonly ctx: CanvasRenderingContext2D; readonly seen:
 }
 
 describe('the Prism Hollow kit is opt-in', () => {
-  it('gives each look its own palette, the same object every time', () => {
-    const [a, b] = LOOKS
-    expect(a.palette).not.toEqual(b.palette)
-    expect(a.sky).not.toEqual(b.sky)
-    for (const { id, palette } of LOOKS) expect(paletteFor(id)).toBe(palette)
+  it('gives the level that declares it its own palette, the same object every time', () => {
+    expect(PALETTE).toEqual({ ...INK, ...PRISM_THEME.ink })
+    expect(paletteFor('test-prism-hollow')).toBe(PALETTE)
+    expect(SKY_COLOURS).toEqual({ ...SKY, ...PRISM_THEME.sky })
+    expect(isPrism(artKitFor('test-prism-hollow'))).toBe(true)
   })
 
   it('leaves the meadow on the meadow', () => {
@@ -93,35 +89,32 @@ describe('the Prism Hollow kit is opt-in', () => {
   })
 })
 
-describe.each(LOOKS)('$id never draws a meadow tile', ({ id, kit, palette }) => {
+describe('Prism Hollow never draws a meadow tile', () => {
   it('puts no meadow colour in its play layer', () => {
     // Through `kitGrid`, the painter's own dispatch: the call that would hand it the meadow's terrain.
-    const declared = artKitFor(id)
-    if (declared === undefined) throw new Error('no kit')
-    const { grid, colours } = kitGrid(MAP, declared, palette)
+    const { grid, colours } = kitGrid(MAP, KIT, PALETTE)
     expect([...drawn(grid, colours)].filter((hex) => MEADOW_ONLY.has(hex))).toEqual([])
   })
 
   it('would be caught if it did: the same rows under the meadow kit are full of them', () => {
     const meadow: MeadowKit = { name: 'windmill-meadows' }
-    const { grid, colours } = kitGrid(MAP, meadow, palette)
+    const { grid, colours } = kitGrid(MAP, meadow, PALETTE)
     expect([...drawn(grid, colours)].filter((hex) => MEADOW_ONLY.has(hex)).length).toBeGreaterThan(0)
   })
 
   it('paints its cavern and its light in its own colours alone', () => {
     const { ctx, seen } = colourProbe()
-    const scene = PRISM_SCENES[kit.name]
-    for (const layer of scene.layers) layer.paint(ctx)
-    scene.light(ctx, 398)
-    for (const fall of scene.falls.runs) paintFallStreaks(ctx, fall)
-    const own = new Set<string>(Object.values(PRISM_PAINT[kit.name]))
+    for (const layer of PRISM_LAYERS) layer.paint(ctx)
+    paintPrismLight(ctx, 398)
+    for (const fall of PRISM_FALLS) paintFallStreaks(ctx, fall)
+    const own = new Set<string>(Object.values(PRISM_PAINT))
     expect(seen.size).toBeGreaterThan(15)
     expect([...seen].filter((hex) => !own.has(hex))).toEqual([])
     expect([...own].filter((hex) => MEADOW_ONLY.has(hex))).toEqual([])
   })
 })
 
-describe.each(LOOKS)('$id draws the basalt exactly where it is solid', ({ grid, colours, terrain, paint, sky }) => {
+describe('Prism Hollow draws the basalt exactly where it is solid', () => {
   it('fills every solid cell but for its outer corner pixels', () => {
     let cells = 0
     for (let row = 0; row < MAP.rows; row++) {
@@ -129,7 +122,7 @@ describe.each(LOOKS)('$id draws the basalt exactly where it is solid', ({ grid, 
         if (tileAt(MAP, col, row) !== '#') continue
         cells++
         let holes = 0
-        for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) if (at(grid, col * TILE + x, row * TILE + y) === 0) holes++
+        for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) if (at(GRID, col * TILE + x, row * TILE + y) === 0) holes++
         expect(holes, `cell ${col},${row}`).toBeLessThanOrEqual(6)
       }
     }
@@ -137,9 +130,9 @@ describe.each(LOOKS)('$id draws the basalt exactly where it is solid', ({ grid, 
   })
 
   it('draws no decoration inside a solid, and only slabs and short drips of rock outside one', () => {
-    for (let y = 0; y < grid.h; y++) {
-      for (let x = 0; x < grid.w; x++) {
-        const v = at(grid, x, y)
+    for (let y = 0; y < GRID.h; y++) {
+      for (let x = 0; x < GRID.w; x++) {
+        const v = at(GRID, x, y)
         if (v === 0) continue
         if (solidAt(x, y)) expect(isPrismDecorIndex(v), `decoration at ${x},${y}`).toBe(false)
         else if (!isPrismDecorIndex(v)) {
@@ -153,41 +146,41 @@ describe.each(LOOKS)('$id draws the basalt exactly where it is solid', ({ grid, 
   it('marks every walkable surface with the bright line', () => {
     const stands = (x: number, y: number): boolean => solidAt(x, y) || isOneWay(tileOf(x, y))
     let surface = 0
-    for (let x = 0; x < grid.w; x++) {
-      for (let y = TILE; y < grid.h; y += TILE) {
+    for (let x = 0; x < GRID.w; x++) {
+      for (let y = TILE; y < GRID.h; y += TILE) {
         if (!stands(x, y) || stands(x, y - 1)) continue
-        if (at(grid, x, y) === 0) {
+        if (at(GRID, x, y) === 0) {
           expect(isOneWay(tileOf(x, y)), `invisible slab at ${x},${y}`).toBe(false)
           continue
         }
         surface++
-        expect(colours[at(grid, x, y)], `surface at ${x},${y}`).toBe(terrain.lip)
+        expect(COLOURS[at(GRID, x, y)], `surface at ${x},${y}`).toBe(PRISM_TERRAIN.lip)
       }
     }
     expect(surface).toBeGreaterThan(500)
   })
 
   it('makes that line stand out from the cavern and from the rock under it', () => {
-    for (const hex of [...Object.values(sky), paint.rockFar, paint.rockMid, paint.rockNear, terrain.basalt, terrain.basaltLit]) {
-      expect(contrast(terrain.lip, hex), hex).toBeGreaterThanOrEqual(4)
+    for (const hex of [...Object.values(SKY_COLOURS), PRISM_PAINT.rockFar, PRISM_PAINT.rockMid, PRISM_PAINT.rockNear, PRISM_TERRAIN.basalt, PRISM_TERRAIN.basaltLit]) {
+      expect(contrast(PRISM_TERRAIN.lip, hex), hex).toBeGreaterThanOrEqual(4)
     }
   })
 
   it('keeps the rock darker than the mist behind it, so the ground is a silhouette', () => {
     for (const ink of ['basalt', 'basaltDark', 'basaltDeep', 'crack'] as const) {
-      for (const behind of [sky.mid, sky.horizon, sky.haze]) expect(luminance(terrain[ink]), ink).toBeLessThan(luminance(behind) * 1.5)
+      for (const behind of [SKY_COLOURS.mid, SKY_COLOURS.horizon, SKY_COLOURS.haze]) expect(luminance(PRISM_TERRAIN[ink]), ink).toBeLessThan(luminance(behind) * 1.5)
     }
   })
 })
 
-describe.each(LOOKS)('$id decoration never passes for a solid', ({ kit, palette, paint, terrain, sky }) => {
+describe('Prism Hollow decoration never passes for a solid', () => {
   it('shares no colour with the rock or any sprite', () => {
-    const solids = new Set<string>([...Object.values(palette), ...Object.values(terrain)])
-    for (const [name, hex] of Object.entries(paint)) expect(solids.has(hex), name).toBe(false)
+    const solids = new Set<string>([...Object.values(PALETTE), ...Object.values(PRISM_TERRAIN)])
+    for (const [name, hex] of Object.entries(PRISM_PAINT)) expect(solids.has(hex), name).toBe(false)
   })
 
   it('stands every piece on solid ground in open air, and hangs the rest from something', () => {
-    for (const d of kit.decor ?? []) {
+    for (const d of KIT.decor ?? []) {
       const col = Math.floor(d.col)
       if (d.kind === 'sling') {
         for (let c = col; c < d.col + d.tiles; c++) expect(isOneWay(tileAt(MAP, c, d.row)), `sling at ${c} holds no slab`).toBe(true)
@@ -200,46 +193,62 @@ describe.each(LOOKS)('$id decoration never passes for a solid', ({ kit, palette,
   })
 
   it('leaves Pip and the Echo clear of the dark: fur and glass both stand off rock and mist', () => {
-    // The roof of look B's sky is its skylight, above any place Pip can be; it is held for the Echo only.
-    for (const hex of [sky.mid, sky.horizon, sky.haze, paint.rockFar, paint.rockMid, paint.rockNear]) {
-      expect(contrast(palette.fur, hex), `fur on ${hex}`).toBeGreaterThanOrEqual(1.8)
-      expect(contrast(palette.echo, hex), `glass on ${hex}`).toBeGreaterThanOrEqual(4.5)
+    for (const hex of [SKY_COLOURS.top, SKY_COLOURS.mid, SKY_COLOURS.horizon, SKY_COLOURS.haze, PRISM_PAINT.rockFar, PRISM_PAINT.rockMid, PRISM_PAINT.rockNear]) {
+      expect(contrast(PALETTE.fur, hex), `fur on ${hex}`).toBeGreaterThanOrEqual(2)
+      expect(contrast(PALETTE.echo, hex), `glass on ${hex}`).toBeGreaterThanOrEqual(4.5)
     }
   })
 
-  it('lights every piece that shines, and only with the look’s own colours', () => {
-    const lights = prismLights(kit)
-    const shining = (kit.decor ?? []).filter((d) => d.kind !== 'sling' && !(d.kind === 'chain' && d.lamp === undefined))
+  it('lights every piece that shines, and only with the kit’s own colours', () => {
+    const lights = prismLights(KIT)
+    const shining = (KIT.decor ?? []).filter((d) => d.kind !== 'sling' && !(d.kind === 'chain' && d.lamp === undefined))
     expect(lights).toHaveLength(shining.length)
-    for (const light of lights) expect(Object.values(paint)).toContain(light.colour)
+    for (const light of lights) expect(Object.values(PRISM_PAINT)).toContain(light.colour)
   })
 })
 
-describe.each(LOOKS)('$id cavern', ({ kit }) => {
-  const { layers, lightOver, falls } = PRISM_SCENES[kit.name]
+describe('Prism Hollow lights its enemies', () => {
+  it('rims every enemy in a colour that stands off the cavern, at rest and on every beat of an attack', () => {
+    const bat = createEnemy('glow-bat', 0, 0)
+    const slime = createEnemy('mirror-slime', 0, 0)
+    const rims = new Set([prismEnemyGlow(createEnemy('gear-goomba', 0, 0), 0, PALETTE).rim])
+    for (const batState of ['hover', 'announce', 'dive', 'recover', 'return'] as const) {
+      for (let tick = 0; tick < 16; tick++) rims.add(prismEnemyGlow({ ...bat, batState }, tick, PALETTE).rim)
+    }
+    for (const slimeState of ['rest', 'announce', 'leap', 'squashed'] as const) {
+      for (let tick = 0; tick < 16; tick++) rims.add(prismEnemyGlow({ ...slime, slimeState }, tick, PALETTE).rim)
+    }
+    expect(rims.size).toBe(3)
+    for (const rim of rims) {
+      for (const hex of [...Object.values(SKY_COLOURS), PRISM_PAINT.rockFar, PRISM_PAINT.rockMid, PRISM_PAINT.rockNear]) {
+        expect(contrast(rim, hex), `${rim} on ${hex}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
 
+  it('flares through the announcement and the attack, and only then', () => {
+    const calm = prismEnemyGlow(createEnemy('gear-goomba', 0, 0), 0, PALETTE)
+    const bat = createEnemy('glow-bat', 0, 0)
+    const slime = createEnemy('mirror-slime', 0, 0)
+    for (const [enemy, flares] of [
+      [{ ...bat, batState: 'hover' }, false], [{ ...bat, batState: 'announce' }, true], [{ ...bat, batState: 'dive' }, true],
+      [{ ...bat, batState: 'recover' }, false], [{ ...bat, batState: 'return' }, false],
+      [{ ...slime, slimeState: 'rest' }, false], [{ ...slime, slimeState: 'announce' }, true], [{ ...slime, slimeState: 'leap' }, true],
+      [{ ...slime, slimeState: 'squashed' }, false],
+    ] as const) {
+      const light = prismEnemyGlow(enemy, 0, PALETTE)
+      expect(light.colour !== calm.colour && light.r >= calm.r * 1.5, `${enemy.kind} ${enemy.batState} ${enemy.slimeState}`).toBe(flares)
+    }
+  })
+})
+
+describe('the Prism Hollow cavern', () => {
   it('moves faster as it nears, and stops at the haze line', () => {
-    for (let i = 1; i < layers.length; i++) expect(layers[i].factor).toBeGreaterThan(layers[i - 1].factor)
-    for (const layer of layers) {
+    for (let i = 1; i < PRISM_LAYERS.length; i++) expect(PRISM_LAYERS[i].factor).toBeGreaterThan(PRISM_LAYERS[i - 1].factor)
+    for (const layer of PRISM_LAYERS) {
       expect(layer.factor).toBeLessThan(1)
       expect(layer.fadeTo).toBeLessThanOrEqual(HAZE_TOP)
     }
-    for (const fall of falls.runs) expect(fall.bottom).toBeLessThan(HAZE_TOP - 6)
-  })
-
-  it('hangs its light and its falls on strips it has', () => {
-    const names = layers.map((l) => l.name)
-    expect(names).toContain(lightOver)
-    expect(names).toContain(falls.over)
-    for (const fall of falls.runs) expect(fall.look).toBe(kit.name)
-  })
-})
-
-describe('the two looks differ in more than hue', () => {
-  it('B is the brighter cavern and grows several times the crystal', () => {
-    const [a, b] = LOOKS
-    expect(luminance(b.sky.mid)).toBeGreaterThan(luminance(a.sky.mid) * 2)
-    const clusters = (kit: PrismKit): number => (kit.decor ?? []).filter((d) => d.kind === 'crystals' || d.kind === 'hanging-crystals').length
-    expect(clusters(b.kit)).toBeGreaterThanOrEqual(clusters(a.kit) * 3)
+    for (const fall of PRISM_FALLS) expect(fall.bottom).toBeLessThan(HAZE_TOP - 6)
   })
 })

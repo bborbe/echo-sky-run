@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { artKitFor, type ArtKitName } from '../levels/art-kit.ts'
 import { skyFor } from './art/palette.ts'
 import { Background, KIT_SCENES } from './background.ts'
-import { SUN, paintMorning } from './meadow-scene.ts'
+import { MEADOW_LAYERS, SUN, paintMorning } from './meadow-scene.ts'
+import { PRISM_LAYERS, paintPrismLight } from './prism-scene.ts'
 
 /** A canvas that accepts every call and paints nothing: only which layers are asked to paint matters. */
 function blankCanvas(): HTMLCanvasElement {
@@ -18,23 +19,26 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const SCENES = { 'windmill-meadows': MEADOW_LAYERS, 'prism-hollow': PRISM_LAYERS } as const
+
 describe('each art kit gets its own background scene', () => {
   it.each([
-    ['test-meadow', 'windmill-meadows'],
-    ['test-prism-a', 'prism-hollow-a'],
-    ['test-prism-b', 'prism-hollow-b'],
-  ] as const)('%s paints the %s strips and no other kit’s', (level, own: ArtKitName) => {
+    ['test-meadow', 'windmill-meadows', 'prism-hollow'],
+    ['test-prism-hollow', 'prism-hollow', 'windmill-meadows'],
+  ] as const)('%s paints the %s strips and none of %s', (level, own: ArtKitName, other: ArtKitName) => {
     vi.stubGlobal('document', { createElement: blankCanvas })
-    const spies = Object.entries(KIT_SCENES).flatMap(([kit, scene]) =>
-      scene.layers.map((layer) => ({ kit, paint: vi.spyOn(layer, 'paint').mockImplementation(() => undefined) })),
-    )
+    const spies = (kit: ArtKitName) => SCENES[kit].map((layer) => vi.spyOn(layer, 'paint').mockImplementation(() => undefined))
+    const mine = spies(own)
+    const theirs = spies(other)
     new Background(blankCanvas()).setSky(skyFor(level), artKitFor(level))
-    for (const { kit, paint } of spies) expect(paint.mock.calls.length > 0, kit).toBe(kit === own)
+    for (const paint of mine) expect(paint).toHaveBeenCalled()
+    for (const paint of theirs) expect(paint).not.toHaveBeenCalled()
   })
 
-  it('keeps the meadow’s sun, and gives a cavern none', () => {
-    expect(KIT_SCENES['windmill-meadows']).toMatchObject({ sun: SUN, light: paintMorning, lightOver: 'ranges' })
-    expect(KIT_SCENES['prism-hollow-a'].sun).toBeUndefined()
-    expect(KIT_SCENES['prism-hollow-b'].sun).toBeUndefined()
+  it('lights each scene with its own sun, over one of its own strips, and the cavern with none', () => {
+    expect(KIT_SCENES['windmill-meadows']).toMatchObject({ sun: SUN, light: paintMorning })
+    expect(KIT_SCENES['prism-hollow']).toMatchObject({ light: paintPrismLight })
+    expect(KIT_SCENES['prism-hollow'].sun).toBeUndefined()
+    for (const { layers, lightOver } of Object.values(KIT_SCENES)) expect(layers.map((l) => l.name)).toContain(lightOver)
   })
 })
