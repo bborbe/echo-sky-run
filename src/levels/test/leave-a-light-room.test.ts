@@ -90,6 +90,28 @@ describe('the room of 3-1 Leave a Light', () => {
     expect(fromTreasure(onFoot) - fromTreasure(warped)).toBeGreaterThanOrEqual(8 * 60)
   })
 
+  it('holds Relic Coin 3 on a ledge that takes an Echo to reach', () => {
+    for (const echo of [true, false]) {
+      const sim = room()
+      Object.assign(sim.player, { x: 92 * TILE, y: 10 * TILE - sim.player.h, grounded: true })
+      let held = 0
+      let onEcho = false
+      for (let f = 0, air = 0, wasDown = false; f < 200 && sim.relicCoins.collected === 0; f++) {
+        const p = sim.player
+        air = p.grounded ? 0 : air + 1
+        // One jump from the floor with the Echo left in it, a second from where he lands on it.
+        const landed = p.grounded && f > 0 && p.y + p.h < 9 * TILE && !onEcho
+        if (p.grounded && (f === 0 || landed)) held = 28
+        if (landed) onEcho = true
+        const jump = held-- > 0
+        const press = echo && !onEcho && air === 16
+        stepSim(sim, { ...NO_INPUT, left: onEcho, jump, jumpPressed: jump && !wasDown, echoPressed: press })
+        wasDown = jump
+      }
+      expect(sim.relicCoins.collected, `echo ${echo}`).toBe(echo ? 1 : 0)
+    }
+  })
+
   it('lets a slow climber, a second on every slab, stay ahead of the light in the deep well', () => {
     const { sim } = play({ warp: false, climbPauseF: 60 })
     expect(sim.goalReached).toBe(true)
