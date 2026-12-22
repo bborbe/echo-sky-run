@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.23.1
 
 - fix: a rising piston head no longer passes through a falling Pip. The head climbs `0.8` px a step, and when it crossed his feet between two steps he was already below its top, so the collision step saw no surface and he fell through the machine: 10 % of all landings on a rod and 17 % of those on a rising one. `stepPistons` now lifts him onto a head that rose past his feet, the catch a windmill tread already had. It runs after every rod's carry, so a rider astride two opposed rods passes to the rising one. A ceiling stops the lift, a jump from below still passes through a rising head, and the crush rules are unchanged. New `src/game/piston-catch.test.ts` sweeps 80 drop heights over all 120 frames of the cycle for Small and Super Pip.
 
