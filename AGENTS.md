@@ -113,11 +113,12 @@ That rule stays: run `make frame-check LEVEL=<id>` on the laptop before a new le
 one. A pass there counts at any load, because a busy machine can only make a frame later; a failure
 on a busy machine is no result and is repeated (operator, attention card
 `510422ee969a077811833cebd84a3af0`, 2026-12-22).
-It draws with the graphics card, as the player's browser does; the browser job on GitHub has none and
-pays far more for a turned picture such as a mill's sails. Measured on 2026-12-22, own work p99 in the
-tile view: 14.7 of 16.8 ms on GitHub, 1.1 to 1.4 ms on the laptop. So little room is left on GitHub, and
-nearly all of it goes into the turning mills behind the tiles (`drawHorizonMill`, `drawNearMill`). If
-that check turns red, keep drawn copies of the turned sails. No other budget has a second place.
+It draws with the graphics card, as the player's browser does. The browser job on GitHub has none, and
+there the work reading has a cliff: once the pictures laid on one canvas in a frame take too much
+memory, the browser stops and draws on the spot, and the frame jumps from under 1 ms to 12 ms and more.
+Empty pixels count like painted ones, so `background.ts` cuts every kit strip to its painted part. If
+the check turns red, look at the size of the pictures first, not at how often they are drawn.
+No other budget has a second place.
 
 **The allocation budget is enforced structurally, not by a heap measurement.** V8 optimises
 short-lived objects away and scavenges the rest between two `memoryUsage()` samples, so an

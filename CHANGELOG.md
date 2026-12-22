@@ -14,6 +14,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - test: `make frame-check` measures with the machine's graphics card, as the player's browser does, gives every scene its own result and repeats single scenes with `SCENES=`.
 
+- fix: the painted backgrounds of the art kits are stored without their empty margins. In a browser without a graphics card the full strips of the Windmill Meadows took so much memory that every frame was drawn on the spot: the tile view needed about 12 ms per frame and now needs under 1 ms. The picture looks the same.
+
 ## v0.24.0
 
 - feat: level 1-2 is now The Millrace: one turn through a mill village around a big sluice, ending in a race under it while an Echo holds its switch. Its best time, section bests and medal start fresh. In a kit level an Echo door is now drawn as a sluice gate that runs up behind its lintel, with neighbouring doors joined into one leaf that creeps down in its Echo's last second, and its switch as a gear on a chain that lights up while it is held. A big sluice stands raised over the street and lights the way through; its three doors open and shut as one, so it never shuts Pip in. The kit also gains running water (flumes, falls, wheels), a mill a level can place as its landmark, cottages, house interiors, chalk undercrofts, cogs and small village props. Levels without the kit are unchanged.
