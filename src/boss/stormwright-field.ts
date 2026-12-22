@@ -3,7 +3,7 @@
 // `sim.ts` knows only `BossHook`; this file owns the Stormwright state and hazard buffer and decides
 // which of them the step advances.
 
-import type { BossEcho, BossHook, BossStatus } from '../game/sim.ts'
+import type { BossEcho, BossHook, BossSprite, BossStatus } from '../game/sim.ts'
 import type { Prop } from '../game/props.ts'
 import {
   applyStormwrightHit,
@@ -16,9 +16,14 @@ import {
   stormwrightHitsPlayer,
   stormwrightWeakPointStruck,
   STORMWRIGHT_PHASES,
+  STORMWRIGHT_WEAK_POINT,
   type StormwrightHazardField,
   type StormwrightState,
 } from './stormwright.ts'
+
+/** The hull sprite is 24×24 (`src/render/art/stormwright.ts`), centred on the 32×32 weak point. */
+const HULL_W = 24
+const HULL_H = 24
 
 export interface StormwrightField extends BossHook {
   readonly state: StormwrightState
@@ -31,6 +36,17 @@ export function createStormwrightField(): StormwrightField {
   const hazards = createStormwrightHazardField()
   // One scratch box for the weak-point read, so a strike allocates nothing in the fixed step.
   const strikeScratch = { x: 0, y: 0, w: 0, h: 0 }
+  // The hull is one held pose at the weak point: preallocated so `status()` allocates nothing.
+  const sprites: BossSprite[] = [
+    {
+      name: 'stormwright-hull',
+      x: STORMWRIGHT_WEAK_POINT.x + (STORMWRIGHT_WEAK_POINT.w - HULL_W) / 2,
+      y: STORMWRIGHT_WEAK_POINT.y + (STORMWRIGHT_WEAK_POINT.h - HULL_H) / 2,
+      w: HULL_W,
+      h: HULL_H,
+    },
+  ]
+  const noSprites: readonly BossSprite[] = []
   return {
     state,
     hazards,
@@ -73,6 +89,9 @@ export function createStormwrightField(): StormwrightField {
         intro: false,
         invulnFrames: state.invulnFrames,
         window: stormwrightAttackWindow(state),
+        // The Stormwright draws its own hull sprite at the weak point (never the Baron's single-box
+        // fallback): the renderer places these boxes, so the art and the fight cannot disagree.
+        sprites: stormwrightDefeated(state) ? noSprites : sprites,
       }
     },
     defeated(): boolean {

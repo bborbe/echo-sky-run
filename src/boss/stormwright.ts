@@ -89,10 +89,13 @@ export function findStormwrightPhase(id: StormwrightPhaseId): StormwrightPhase |
 
 /** One fired attack, with the two frame stamps the telegraph test measures. */
 export interface StormwrightAttackEvent {
-  readonly id: StormwrightAttackId
-  readonly telegraphStart: number
+  id: StormwrightAttackId
+  telegraphStart: number
   hitboxActive: number
 }
+
+/** The fixed event log: a fight fires at most one attack per 180 frames, so this is never exceeded. */
+export const STORMWRIGHT_EVENT_MAX = 64
 
 export interface StormwrightState {
   phaseIndex: number
@@ -101,8 +104,13 @@ export interface StormwrightState {
   attackIndex: number
   attackFrame: number
   telegraph: StormwrightAttackId | null
-  /** Every attack this fight has fired, with its telegraph window — the enumeration SC4 reads. */
+  /**
+   * The fixed event log, with its telegraph window — the enumeration SC4 reads. A pool of
+   * `STORMWRIGHT_EVENT_MAX` entries with `eventCount` live ones, so the fixed step allocates nothing;
+   * read the live ones through `stormwrightAttackEvents`.
+   */
   readonly events: StormwrightAttackEvent[]
+  eventCount: number
   hitsLanded: number
   frames: number
   damageTaken: number
@@ -110,6 +118,10 @@ export interface StormwrightState {
 
 /** A fresh fight, at phase 1 with a full phase's hits. Allocates once, never in the step. */
 export function createStormwrightState(): StormwrightState {
+  const events: StormwrightAttackEvent[] = []
+  for (let i = 0; i < STORMWRIGHT_EVENT_MAX; i += 1) {
+    events.push({ id: 'gale-sweep', telegraphStart: 0, hitboxActive: -1 })
+  }
   return {
     phaseIndex: 0,
     hp: STORMWRIGHT_PHASES[0].hp,
@@ -117,11 +129,19 @@ export function createStormwrightState(): StormwrightState {
     attackIndex: 0,
     attackFrame: 0,
     telegraph: null,
-    events: [],
+    events,
+    eventCount: 0,
     hitsLanded: 0,
     frames: 0,
     damageTaken: 0,
   }
+}
+
+/** Close the newest event if its hitbox never opened: a phase advance or a respawn ends the windup. */
+function closeOpenEvent(state: StormwrightState): void {
+  if (state.eventCount === 0) return
+  const last = state.events[state.eventCount - 1]
+  if (last.hitboxActive < 0) last.hitboxActive = state.frames
 }
 
 /** True once the sixth hit has landed: the fight is over and no further attack fires. */
@@ -167,11 +187,15 @@ export function stepStormwright(state: StormwrightState): void {
   }
   state.attackFrame += 1
   state.telegraph = state.attackFrame <= attack.windupFrames ? attack.id : null
-  if (state.attackFrame === 1) {
-    state.events.push({ id: attack.id, telegraphStart: state.frames, hitboxActive: -1 })
+  if (state.attackFrame === 1 && state.eventCount < STORMWRIGHT_EVENT_MAX) {
+    const event = state.events[state.eventCount]
+    event.id = attack.id
+    event.telegraphStart = state.frames
+    event.hitboxActive = -1
+    state.eventCount += 1
   }
   if (state.attackFrame === attack.windupFrames + 1) {
-    const last = state.events[state.events.length - 1]
+    const last = state.eventCount > 0 ? state.events[state.eventCount - 1] : undefined
     if (last !== undefined) last.hitboxActive = state.frames
   }
   const cycle = attack.windupFrames + attack.activeFrames + attack.recoveryFrames
@@ -192,6 +216,7 @@ export function applyStormwrightHit(state: StormwrightState): boolean {
   state.hitsLanded += 1
   state.invulnFrames = STORMWRIGHT_INVULN_F
   if (state.hp <= 0) {
+    closeOpenEvent(state)
     state.phaseIndex += 1
     state.attackIndex = 0
     state.attackFrame = 0
@@ -206,6 +231,7 @@ export function applyStormwrightHit(state: StormwrightState): boolean {
 export function respawnStormwright(state: StormwrightState): void {
   const phase = stormwrightPhase(state)
   if (phase === null) return
+  closeOpenEvent(state)
   state.hp = phase.hp
   state.attackIndex = 0
   state.attackFrame = 0
@@ -354,7 +380,7 @@ export function stormwrightWeakPointStruck(
   return overlaps(px, py, pw, ph, scratch.x, scratch.y, scratch.w, scratch.h)
 }
 
-/** The attacks fired this fight, in order — a copy, so a caller cannot mutate the log. */
+/** The attacks fired this fight, in order — a copy of the live entries, so a caller cannot mutate the log. */
 export function stormwrightAttackEvents(state: StormwrightState): readonly StormwrightAttackEvent[] {
-  return state.events.slice()
+  return state.events.slice(0, state.eventCount)
 }

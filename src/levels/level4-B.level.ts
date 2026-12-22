@@ -4,6 +4,8 @@
 // walls so nobody walks out of the world.
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint.
+// The goal tile sits in the sky at the room's far end, out of every jump's reach: `createSim`
+// requires a goal tile, but the fight must end on the Stormwright's defeat, not by walking right.
 
 import { TILE } from '../physics/constants.ts'
 
@@ -18,7 +20,7 @@ const PLATFORM_LAST_COL = 15
 export const LEVEL_4_B_ID = '4-B'
 export const LEVEL_4_B_SPAWN_COL = 9
 export const LEVEL_4_B_CHECKPOINT_COL = 8
-export const LEVEL_4_B_GOAL_COL = 14
+export const LEVEL_4_B_GOAL_COL = COLS - 2
 
 function blank(): string[][] {
   return Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
@@ -44,10 +46,10 @@ function buildRows(): readonly string[] {
   fillSolid(grid, 0, 0, 0, ROWS - 1)
   fillSolid(grid, COLS - 1, COLS - 1, 0, ROWS - 1)
 
-  // The checkpoint at the platform's left edge, the spawn beside it and the goal at the far end.
+  // The checkpoint at the platform's left edge, the spawn beside it and the goal out of reach.
   put(grid, LEVEL_4_B_CHECKPOINT_COL, FLOOR_ROW - 1, 'C')
   put(grid, LEVEL_4_B_SPAWN_COL, FLOOR_ROW - 1, 'S')
-  put(grid, LEVEL_4_B_GOAL_COL, FLOOR_ROW - 1, 'F')
+  put(grid, LEVEL_4_B_GOAL_COL, 0, 'F')
 
   return grid.map((row) => row.join(''))
 }

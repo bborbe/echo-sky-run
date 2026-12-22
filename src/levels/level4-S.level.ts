@@ -80,13 +80,14 @@ function buildRows(): readonly string[] {
     for (let row = FLOOR; row < LEVEL_4_S_ROWS; row++) grid[row][col] = '.'
   }
 
-  // --- beat-gale: the wind zone across the pit, and the far ledge one tile lower ---
+  // --- beat-gale: the wind zone across the pit, and the far ledge at the lower floor's own level ---
   for (let row = 4; row < LEVEL_4_S_ROWS; row++) {
     for (let col = gale.firstCol; col <= gale.lastCol; col++) grid[row][col] = 'A'
   }
-  // The far ledge's floor is one tile lower (row 13, top y = 208) — the drop gives the wind jump the
-  // extra air time it needs, so the pit is 112 px while a sprint jump's reach is 102 px.
-  fillSolid(grid, gale.lastCol + 1, 33, LEVEL_4_S_ROWS - 1, LEVEL_4_S_ROWS - 1)
+  // The far ledge's floor is the lower floor's own row (row 12, top y = 192): the pit is 112 px
+  // against a sprint jump's 102 px reach, so the wind's 0.25 px/f push is what carries the jump —
+  // a one-tile drop would let the same jump cross with the wind off.
+  fillSolid(grid, gale.lastCol + 1, 33, FLOOR, LEVEL_4_S_ROWS - 1)
 
   // --- beat-sluice: the flooded shaft (cols 34-36, rows 5-12) against the plateau's left face ---
   // The water reaches down to row 12 so a player standing on the row-13 floor is inside it, and the

@@ -1440,10 +1440,12 @@ function frame(now: number): void {
   else previewStepper.advance(elapsed, () => previewRunner.step())
 
   // The Baron's body box comes from the arena table, so the drawn body and the weak point agree.
+  // A boss that reports its own sprites (the Ferrier, the Stormwright) draws through those instead,
+  // so the Baron's single-box fallback is skipped and the Baron's art never appears in its arena.
   const bossStatus = sim.boss === null ? null : sim.boss.status()
   const bossBox = bossStatus === null ? null : baronBodyBox(bossStatus.phase)
   const boss =
-    bossStatus === null || bossBox === null
+    bossStatus === null || bossBox === null || bossStatus.sprites !== undefined
       ? undefined
       : {
           ...bossBox,

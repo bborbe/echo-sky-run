@@ -3194,9 +3194,10 @@ try {
     'the Stormwright fight starts in phase 1',
     JSON.stringify(stormAdvance.after),
   )
-  // The fight telegraphs before it can hurt: a short sample must catch at least one windup.
+  // The fight telegraphs before it can hurt: sample for a full attack cycle (the shortest is 90 f,
+  // the longest 180 f at 60 Hz — 4 s covers the whole cycle of the first attack).
   const stormTelegraph = await page.evaluate(async () => {
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 80; i++) {
       await new Promise((resolve) => setTimeout(resolve, 50))
       const b = window.__echoSkyRun.boss()
       if (b !== null && b.telegraph !== null) return b

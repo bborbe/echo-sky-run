@@ -49,7 +49,7 @@ function runFullFight(): StormwrightState {
   const fired = new Set<string>()
   for (let f = 0; f < 50000 && !stormwrightDefeated(state); f += 1) {
     stepStormwright(state)
-    for (const event of state.events) fired.add(event.id)
+    for (const event of stormwrightAttackEvents(state)) fired.add(event.id)
     const phase = stormwrightPhase(state)
     if (phase === null) break
     if (phase.attacks.every((id) => fired.has(id)) && state.invulnFrames === 0) applyStormwrightHit(state)
@@ -109,7 +109,7 @@ describe('the measured telegraph and the spawned force', () => {
     const fired = new Set<string>()
     for (let f = 0; f < 50000 && !stormwrightDefeated(state); f += 1) {
       stepStormwright(state)
-      for (const event of state.events) fired.add(event.id)
+      for (const event of stormwrightAttackEvents(state)) fired.add(event.id)
       const currentId = stormwrightPhase(state)?.attacks[state.attackIndex]
       const attack = STORMWRIGHT_ATTACKS.find((entry) => entry.id === currentId)
       if (attack !== undefined) {
@@ -129,5 +129,18 @@ describe('the measured telegraph and the spawned force', () => {
       expect(kinds, `${attack.id} must spawn a hazard`).toBeDefined()
       expect([...(kinds ?? [])], `${attack.id} spawned force`).toEqual([attack.force])
     }
+  })
+
+  it('closes an in-flight event when a hit advances the phase during its windup', () => {
+    const state = createStormwrightState()
+    stepStormwright(state)
+    expect(state.eventCount).toBe(1)
+    expect(state.events[0].hitboxActive).toBe(-1)
+    applyStormwrightHit(state)
+    state.invulnFrames = 0
+    applyStormwrightHit(state)
+    const events = stormwrightAttackEvents(state)
+    expect(events.length).toBe(1)
+    expect(events[0].hitboxActive).toBeGreaterThanOrEqual(events[0].telegraphStart)
   })
 })
