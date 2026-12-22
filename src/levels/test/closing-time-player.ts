@@ -1,0 +1,223 @@
+// A scripted player for the room `test-closing-time` (3-2), for its tests and measurements. It plays the
+// room as it is meant to be played: it never sprints, and it waits `reactF` frames after a switch before
+// it goes for the Echo key. It reads Pip and the sim's state, and yields one input per step.
+import { EchoHold } from '../../echo/echo.ts'
+import type { SimInput, SimState } from '../../game/sim.ts'
+import { ACCEL, PLAYER_W, TILE } from '../../physics/constants.ts'
+import { CLOSING, FLOOR_ROW } from './test-closing-time.level.ts'
+
+export interface ClosingTimeOptions {
+  /** Frames from Pip's touch on a switch until the Echo key goes down for the warp. */
+  readonly reactF?: number
+  /** Where Pip jumps for the ghost beside each warp door: his left edge, in columns. */
+  readonly ghost2?: number
+  readonly ghost4?: number
+  readonly ghost5?: number
+  /** Where Pip jumps for the ghost that baits the Glow-Bat, and when in that jump C is tapped. */
+  readonly batGhost?: number
+  readonly batTap?: number
+  /** Frames Pip waits after the bat has come down, before he climbs. */
+  readonly batDelay?: number
+  /** Frames into each of those jumps when the Echo key is tapped. */
+  readonly tap2?: number
+  readonly tap4?: number
+  readonly tap5?: number
+}
+
+export type StepName = 'step1' | 'step2' | 'step3' | 'step4' | 'step5'
+
+/** One warp step's frames: the ghost left beside the door, the switch touched, the warp, the door passed. */
+export interface WarpTimes {
+  ghostAt: number
+  touchedAt: number
+  warpedAt: number
+  throughAt: number
+}
+
+interface Act {
+  readonly left?: boolean
+  readonly right?: boolean
+  readonly jump?: boolean
+  readonly echo?: boolean
+}
+
+const PW = PLAYER_W
+
+export class ClosingTimePlayer {
+  private readonly reactF: number
+  private readonly ghost2: number
+  private readonly ghost4: number
+  private readonly ghost5: number
+  private readonly batGhost: number
+  private readonly batTap: number
+  private readonly batDelay: number
+  private readonly taps: Record<'step2' | 'step4' | 'step5', number>
+  private readonly hold = new EchoHold()
+  private jumpWasDown = false
+  private echoWasDown = false
+  private script: Generator<SimInput, void, void> | null = null
+
+  /** The step being played, for a caller that wants to know where a run broke off. */
+  step: StepName = 'step1'
+  readonly times: Partial<Record<StepName, WarpTimes>> = {}
+  warps = 0
+
+  constructor(options: ClosingTimeOptions = {}) {
+    this.reactF = options.reactF ?? 36
+    this.ghost2 = options.ghost2 ?? 42.1
+    this.ghost4 = options.ghost4 ?? 86.2
+    this.ghost5 = options.ghost5 ?? 107
+    this.batGhost = options.batGhost ?? 55.2
+    this.batTap = options.batTap ?? 24
+    this.batDelay = options.batDelay ?? this.reactF
+    this.taps = { step2: options.tap2 ?? 14, step4: options.tap4 ?? 14, step5: options.tap5 ?? 14 }
+  }
+
+  input(sim: SimState): SimInput {
+    this.script ??= this.play(sim)
+    const next = this.script.next()
+    return next.done === true ? this.frame(sim, {}) : next.value
+  }
+
+  private frame(sim: SimState, act: Act): SimInput {
+    const jump = act.jump === true
+    const jumpPressed = jump && !this.jumpWasDown
+    this.jumpWasDown = jump
+    const echo = act.echo === true
+    const echoPressed = echo && !this.echoWasDown
+    this.echoWasDown = echo
+    return {
+      left: act.left === true,
+      right: act.right === true,
+      jump,
+      jumpPressed,
+      sprint: false,
+      echoPressed,
+      echoHeldF: this.hold.frames(echo, echoPressed, sim.frames),
+    }
+  }
+
+  /** Walk until `done`, one direction. */
+  private *go(sim: SimState, dir: -1 | 1, done: () => boolean): Generator<SimInput, void, void> {
+    while (!done()) yield this.frame(sim, dir > 0 ? { right: true } : { left: true })
+  }
+
+  /** Come to rest with Pip's left edge at `x`. */
+  private *stopAt(sim: SimState, x: number): Generator<SimInput, void, void> {
+    for (;;) {
+      const p = sim.player
+      const dx = x - p.x
+      if (Math.abs(dx) <= 2.5 && Math.abs(p.vx) <= 0.2 && p.grounded) return
+      const brake = (p.vx * p.vx) / (2 * ACCEL) + Math.abs(p.vx)
+      let dir = Math.sign(dx)
+      if (p.vx * dx > 0 && Math.abs(dx) <= brake) dir = -dir
+      else if (Math.abs(dx) <= 2.5) dir = -Math.sign(p.vx)
+      yield this.frame(sim, dir > 0 ? { right: true } : { left: true })
+    }
+  }
+
+  /**
+   * One jump from the ground, the key held `heldF` frames, steering by `dir` after `steerFrom`, until
+   * Pip stands again. `tapAt` taps the Echo key that many frames in.
+   */
+  private *jump(
+    sim: SimState,
+    dir: -1 | 0 | 1,
+    { heldF = 30, steerFrom = 0, tapAt = -1 } = {},
+  ): Generator<SimInput, void, void> {
+    for (let f = 0; f < 200; f++) {
+      const steer = f >= steerFrom ? dir : 0
+      yield this.frame(sim, { jump: f < heldF, left: steer < 0, right: steer > 0, echo: f === tapAt })
+      if (f > 1 && sim.player.grounded) return
+    }
+  }
+
+  private *wait(sim: SimState, until: () => boolean): Generator<SimInput, void, void> {
+    while (!until()) yield this.frame(sim, {})
+  }
+
+  /** Leave the ghost by a jump on the spot at `col`. */
+  private *ghost(sim: SimState, step: 'step2' | 'step4' | 'step5', col: number): Generator<SimInput, void, void> {
+    yield* this.stopAt(sim, col * TILE)
+    // One Echo at a time: an older one still up is waited out.
+    yield* this.wait(sim, () => sim.field.echoes.length === 0)
+    this.times[step] = { ghostAt: sim.frames + this.taps[step] + 1, touchedAt: 0, warpedAt: 0, throughAt: 0 }
+    yield* this.jump(sim, 0, { tapAt: this.taps[step] })
+  }
+
+  /** The keys that bring Pip to rest over the one-tile hole in `col`, on the ground or in the air. */
+  private steer(sim: SimState, col: number): Act {
+    const p = sim.player
+    // Still up on his ghost: off its near end first, then under it and into the hole.
+    if (p.onPlatform) return { left: true }
+    const target = col * TILE + 2
+    const rest = p.x + (p.vx * Math.abs(p.vx)) / (2 * ACCEL)
+    return { left: rest > target + 1, right: rest < target - 1 }
+  }
+
+  /** Go on until the switch is touched, then warp back after the reaction time. */
+  private *switchAndWarp(sim: SimState, step: StepName, door: number, approach: () => Act): Generator<SimInput, void, void> {
+    const timed = sim.timedDoors.find((d) => d.x === door * TILE)!
+    while (timed.openUntil <= sim.frames) yield this.frame(sim, approach())
+    this.times[step]!.touchedAt = sim.frames
+    for (let f = 0; f < this.reactF; f++) yield this.frame(sim, f < 8 ? approach() : {})
+    for (let f = 0; f < 90; f++) {
+      yield this.frame(sim, { echo: true })
+      if (sim.warpFired) break
+    }
+    if (sim.warpFired && !sim.warpRefused) this.warps += 1
+    this.times[step]!.warpedAt = sim.frames
+    yield* this.go(sim, 1, () => sim.player.x > (door + 1) * TILE)
+    this.times[step]!.throughAt = sim.frames
+  }
+
+  private *play(sim: SimState): Generator<SimInput, void, void> {
+    const p = () => sim.player
+    const feet = () => sim.player.y + sim.player.h
+    const C = CLOSING
+
+    // Step 1: up to the switch on the shelf, down again and through.
+    this.step = 'step1'
+    yield* this.stopAt(sim, C.switch1 * TILE + 2)
+    yield* this.jump(sim, 0)
+    yield* this.go(sim, 1, () => p().x > (C.door1 + 1) * TILE)
+
+    // Step 2: up the two steps, along the walkway, down to the door.
+    this.step = 'step2'
+    yield* this.go(sim, 1, () => p().x >= 18 * TILE - PW - 14)
+    yield* this.jump(sim, 1)
+    if (feet() > (FLOOR_ROW - 6) * TILE) yield* this.jump(sim, 1)
+    yield* this.go(sim, 1, () => p().x > (C.walkLast + 1) * TILE && p().grounded && feet() >= FLOOR_ROW * TILE)
+    yield* this.ghost(sim, 'step2', this.ghost2)
+    yield* this.switchAndWarp(sim, 'step2', C.door2, () => this.steer(sim, C.chute2))
+
+    // Step 3: bait the bat down, then climb past its place.
+    this.step = 'step3'
+    const bat = sim.enemies.enemies.find((e) => e.kind === 'glow-bat')!
+    yield* this.stopAt(sim, this.batGhost * TILE)
+    yield* this.jump(sim, 0, { tapAt: this.batTap })
+    yield* this.stopAt(sim, C.wallFirst * TILE - PW - 4)
+    yield* this.wait(sim, () => bat.batState === 'recover' || bat.dead)
+    for (let f = 0; f < this.batDelay; f++) yield this.frame(sim, {})
+    yield* this.jump(sim, 1)
+    yield* this.go(sim, 1, () => p().x > C.checkpoint4 * TILE && p().grounded)
+
+    // Step 4: the ghost as a step up, then, once it has faded, as the mark beside the door.
+    this.step = 'step4'
+    yield* this.stopAt(sim, C.ledgeFace * TILE - 34)
+    yield* this.wait(sim, () => sim.field.echoes.length === 0)
+    yield* this.jump(sim, 0, { tapAt: 24 })
+    yield* this.jump(sim, 1, { steerFrom: 10 })
+    yield* this.go(sim, 1, () => p().x >= C.chute4 * TILE - PW - 6)
+    yield* this.jump(sim, 1, { heldF: 6 })
+    yield* this.ghost(sim, 'step4', this.ghost4)
+    yield* this.switchAndWarp(sim, 'step4', C.door4, () => this.steer(sim, C.chute4))
+
+    // Step 5: off the ledge to the door, then back into the dark and over the edge.
+    this.step = 'step5'
+    yield* this.go(sim, 1, () => p().x > (C.ledgeLast + 1) * TILE && p().grounded && feet() >= FLOOR_ROW * TILE)
+    yield* this.ghost(sim, 'step5', this.ghost5)
+    yield* this.switchAndWarp(sim, 'step5', C.door5, () => ({ left: true }))
+    yield* this.go(sim, 1, () => sim.goalReached)
+  }
+}

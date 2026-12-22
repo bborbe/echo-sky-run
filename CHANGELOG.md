@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: the first plain room of level 3-2 "Closing Time" is playable at `?level=test-closing-time`, unlisted: switch-started doors, three of them passable only by warping back to the ghost, and a Glow-Bat stretch in between. Its test holds a lower bound on the way on foot, so a later change of the room has to keep the warp needed.
 - feat: the first plain room of level 3-1 "Leave a Light" is playable at `?level=test-leave-a-light`, unlisted. A glow well's treasure can be a glow seed placed by coordinates (its gate stays open once taken), and a test room can declare its own sign text.
 
 - fix: the reachability check no longer calls a room with a glow well unreachable, and never answers `unreachable` about a room a death can finish: a dropped death that carries surviving state (coins, wells, latched doors, used blocks, moved or hit enemies, the tier at a claim) or puts Pip back at a checkpoint he only passed is reported as `inconclusive` naming the death. The static no-Echo proofs allow for a lift to a checkpoint, for wind, water and belts, and for falling sideways into a flag, and the door proof treats doors Pip can open himself as open. The route finder fetches a coin and returns to its gate, keys a moving wall's pushed position exactly, and `level-rules.guard.test.ts` allows `wells` only on a level that declares `warp`.
