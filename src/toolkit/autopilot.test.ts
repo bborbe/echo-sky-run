@@ -245,6 +245,28 @@ describe('the autopilot holds the Echo key for the warp', () => {
     }
     expect(sim.goalReached).toBe(true)
     expect(warps).toBe(1)
+
+    // Control: the same recorded inputs on the same room without the warp rule never warp.
+    const plain = createSim(parseLevel(WARP_ROWS), undefined, {})
+    let plainWarps = 0
+    for (const input of record) {
+      const before = plain.field.echoes.length
+      stepSim(plain, input)
+      if (plain.field.echoes.length < before) plainWarps += 1
+    }
+    expect(plainWarps).toBe(0)
+  })
+
+  it('cannot finish a room the autopilot cannot reach: the closed-door room fails without a death', () => {
+    const closed: LevelToolkitProfile = {
+      id: 'fixture-closed-door',
+      rows: ['#######', '#.....#', '#S.D.F#', '#######'],
+      echoAtX: null,
+      rules: {},
+    }
+    const run = runAutopilot(closed, { maxFrames: 400 })
+    expect(run.won).toBe(false)
+    expect(run.died).toBe(false)
   })
 
   it('presses once and keeps the key down, and does not hold where the press would place an Echo', () => {

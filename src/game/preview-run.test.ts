@@ -176,4 +176,18 @@ describe('the live preview holds the Echo key on a warp level', () => {
     expect(runner.finished(), mode).toBe(true)
     expect(warps, mode).toBe(1)
   })
+
+  it('does not finish a room it cannot reach: the closed-door room stops short of the goal', () => {
+    const base = level('1-4')
+    const closed = { ...base, id: 'test-preview-closed', rows: ['#######', '#.....#', '#S.D.F#', '#######'] }
+    const runner = createPreviewRunner(
+      () => null,
+      () => ({}),
+      () => createRouteDriver([{ dir: 'right', x: 5 * 16, end: 'goal' }]),
+    )
+    runner.focus(closed)
+    for (let i = 0; i < 200; i++) runner.step()
+    expect(runner.finished()).toBe(false)
+    expect(runner.current()!.sim.player.x).toBeLessThan(3 * 16)
+  })
 })

@@ -102,6 +102,7 @@ import { MIRROR_SLIME_LEAP_F } from '../game/enemies.ts'
 import { PISTON_CYCLE_F, WINDMILL_CYCLE_F } from '../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { SAW_PERIOD_F } from '../game/forces.ts'
+import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
 import { TIMED_DOOR_PERIOD_F } from '../game/timed-door.ts'
 import type { Box } from '../physics/collision.ts'
 import { PLAYER_W, SPRINT_MAX } from '../physics/constants.ts'
@@ -282,7 +283,12 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
       return `${lattice(e.x, 'echo.x')}:${lattice(e.y, 'echo.y')}:${e.life}${vx}`
     })
     .join(';')
-  const doors = sim.switches.doors.map((d) => (d.open ? '1' : '0')).join('')
+  // A latched door (`d`) is open while its switch is pressed and stays open once latched, so two
+  // states that agree on `open` but differ on `latched` have different futures. A level with no
+  // latched door produces the same string as before.
+  const doors = sim.switches.doors
+    .map((d) => `${d.open ? '1' : '0'}${d.latches ? (d.latched ? '1' : '0') : ''}`)
+    .join('')
   const enemies = sim.enemies.enemies
     .map((e) => {
       if (e.kind === 'gust-wing') {
@@ -394,11 +400,36 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
     // A saw blade cuts for half of its own cycle, read from the frame like a prop's. The part is there
     // only on a level with a blade, so every other level keeps the key it had.
     ...(includePropPhase && sim.forceZones.some((z) => z.kind === 'saw-blade') ? [sim.frames % SAW_PERIOD_F] : []),
-    // World 3's warp: whether this hold has already fired (the latch that makes one hold one warp)
-    // and how many frames the Echo key has been held, saturated at the threshold because the sim
-    // reads `echoHeldF` only as `0` or `>= WARP_HOLD_F`. Appended only on a warp level, so every
-    // other level keeps the exact key string it had.
-    ...(sim.rules.warp === true ? [`w${sim.warpFired ? 1 : 0}:${Math.min(heldF, WARP_HOLD_F)}`] : []),
+    // A switch-started timed door (`K`) is open until its own `openUntil` frame, and re-arms when Pip
+    // leaves its switch: the frames left open and `armed` are state. A level with no such door keeps
+    // the key it had.
+    ...(sim.timedDoors.some((d) => d.switched === true)
+      ? [
+          sim.timedDoors
+            .map((d) =>
+              d.switched === true ? `${d.openUntil < 0 ? -1 : d.openUntil - sim.frames}:${d.armed ? 1 : 0}` : '',
+            )
+            .join(','),
+        ]
+      : []),
+    // A moving wall (`j`) sweeps on its own frame cycle; the position is a pure function of the frame.
+    ...(sim.walls.length > 0 && includePropPhase ? [sim.frames % MOVING_WALL_PERIOD_F] : []),
+    // A glow well's gate is the Relic Coin's (`collected`, keyed below); its light rises and sinks
+    // on `sinceF`, which decides whether standing in the shaft hurts.
+    ...(sim.wells.length > 0
+      ? [sim.wells.map((w) => `${w.sinceF}:${w.coin.collected ? 1 : 0}`).join(',')]
+      : []),
+    // A room with an Echo limit counts the Echoes left in it, and restarts a dead room once
+    // `restartHold` reaches its grace: both change what happens next.
+    ...(sim.rules.echoLimit !== undefined ? [`${sim.echoesLeft}:${sim.restartHold}`] : []),
+    // World 3's warp: whether this hold has already fired (the latch that makes one hold one warp),
+    // whether the press that started this hold placed an Echo (a hold that placed never warps), and
+    // how many frames the Echo key has been held, saturated at the threshold because the sim reads
+    // `echoHeldF` only as `0` or `>= WARP_HOLD_F`. Appended only on a warp level, so every other
+    // level keeps the exact key string it had.
+    ...(sim.rules.warp === true
+      ? [`w${sim.warpFired ? 1 : 0}:${sim.placingHold ? 1 : 0}:${Math.min(heldF, WARP_HOLD_F)}`]
+      : []),
   ].join('|')
 }
 
@@ -409,21 +440,40 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
  */
 export function cloneSim(sim: SimState): SimState {
   const echoes = sim.field.echoes.map((e) => ({ ...e }))
-  const enemies = sim.enemies.enemies.map((e) => ({
-    ...e,
-    // A Glow-Bat holds references to the Echo boxes it has dived at; re-point them at the cloned
-    // Echoes so the copy's lock list is its own (sharing the array let a child mutate its parent).
-    batEchoes: e.batEchoes.map((b) => {
-      const at = (sim.field.echoes as readonly Box[]).indexOf(b)
-      return at >= 0 ? echoes[at] : { ...b }
-    }),
-  }))
+  const enemies = sim.enemies.enemies.map((e) =>
+    e.kind === 'glow-bat'
+      ? {
+          ...e,
+          // A Glow-Bat holds references to the Echo boxes it has dived at; re-point them at the cloned
+          // Echoes so the copy's lock list is its own (sharing the array let a child mutate its parent).
+          batEchoes: e.batEchoes.map((b) => {
+            const at = (sim.field.echoes as readonly Box[]).indexOf(b)
+            return at >= 0 ? echoes[at] : { ...b }
+          }),
+        }
+      : { ...e },
+  )
   const carriedIndex = sim.enemies.carried === null ? -1 : sim.enemies.enemies.indexOf(sim.enemies.carried)
+  // A glow well's coin is a reference into the Relic Coin list; the clone's wells must point at the
+  // cloned coins, or collecting one in a branch would collect it in its siblings too.
+  const coins = sim.relicCoins.coins.map((c) => ({ ...c }))
+  const wells =
+    sim.wells.length === 0
+      ? sim.wells
+      : sim.wells.map((w) => {
+          const at = sim.relicCoins.coins.indexOf(w.coin)
+          return { ...w, coin: at >= 0 ? coins[at]! : { ...w.coin }, gate: { ...w.gate } }
+        })
   return {
     ...sim,
     player: { ...sim.player },
     respawn: { ...sim.respawn },
     field: { echoes, airCharges: sim.field.airCharges },
+    // The moving walls and the timed doors (a switch-started door's `openUntil` and `armed`) are
+    // mutated in place by the step, so each branch needs its own.
+    walls: sim.walls.length === 0 ? sim.walls : sim.walls.map((w) => ({ ...w, box: { ...w.box } })),
+    timedDoors: sim.timedDoors.length === 0 ? sim.timedDoors : sim.timedDoors.map((d) => ({ ...d })),
+    wells,
     enemies: {
       enemies,
       carried:
@@ -444,7 +494,7 @@ export function cloneSim(sim: SimState): SimState {
       doors: sim.switches.doors.map((d) => ({ ...d })),
     },
     props: { props: sim.props.props.map((p) => ({ ...p })) },
-    relicCoins: { coins: sim.relicCoins.coins.map((c) => ({ ...c })), collected: sim.relicCoins.collected },
+    relicCoins: { coins, collected: sim.relicCoins.collected },
     usedBlocks: new Set(sim.usedBlocks),
   }
 }
@@ -574,7 +624,7 @@ const ECHO_FRAMES = [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28
  * The Echo-placement frames tried on a warp level, coarser: a warp hold starts from a mid-air press
  * as well, and the room is larger, so the finer frames only multiply the jumps the finder steps.
  */
-const WARP_ECHO_FRAMES = [1, 2, 4, 8, 12, 16, 20, 24, 32, 48, 80] as const
+const WARP_ECHO_FRAMES = [1, 2, 4, 8, 16, 24, 48, 80] as const
 /** The longest a single transition may run before it is abandoned. */
 const MAX_TRANSITION_FRAMES = 320
 /** Foothold identity: positions rounded to this many pixels. */
@@ -863,8 +913,12 @@ interface PathSearch {
  * The foothold finder: best-first over footholds, ordered by the remaining horizontal distance to the
  * target. It returns the input sequence of the first completion it finds, or null.
  */
-/** How the finder orders its frontier. Two orderings, because neither alone is enough. */
-type Ordering = 'depth' | 'breadth'
+/**
+ * How the finder orders its frontier. `depth` dives at the goal, `breadth` explores by frames, and
+ * `door` (warp levels only) counts a closed Echo door ahead as a way via its switch — the search
+ * that only dives at the goal floods a shut door's doorstep and never goes back to its plate.
+ */
+type Ordering = 'depth' | 'door' | 'breadth'
 
 /** A single attempt may not spend more than this many footholds before the next ordering is tried. */
 const ATTEMPT_CAP = 8_000
@@ -905,10 +959,50 @@ function findPathOrdered(
   warp: boolean,
 ): PathSearch {
   const goal = target.kind === 'goal' ? { x: root.goal.x, y: root.goal.y } : { x: target.x, y: target.y }
+  // On a warp level a closed Echo door between Pip and the goal is the way the goal is usually
+  // hidden, and the search that orders only by distance to the goal floods the door's doorstep and
+  // never goes back to the plate that opens it. Each door's switch is the nearest one, as
+  // `stepSwitches` pairs them; a closed door ahead makes the estimate the way there via its switch.
+  // A level without the warp keeps the estimate it always used, so its search is unchanged.
+  const doorSwitches: (number | null)[] = root.switches.doors.map((d) => {
+    let best: number | null = null
+    let bestD = Number.POSITIVE_INFINITY
+    for (const sw of root.switches.switches) {
+      const distance = Math.abs(sw.x + sw.w / 2 - (d.x + d.w / 2))
+      if (distance < bestD) {
+        bestD = distance
+        best = sw.x + sw.w / 2
+      }
+    }
+    return best
+  })
+  const doorEstimate = (sim: SimState): number => {
+    const p = sim.player
+    let closed = -1
+    let closedX = Number.POSITIVE_INFINITY
+    for (let i = 0; i < sim.switches.doors.length; i++) {
+      const d = sim.switches.doors[i]
+      if (d.open || d.x + d.w <= p.x || d.x > goal.x) continue
+      if (d.x < closedX) {
+        closedX = d.x
+        closed = i
+      }
+    }
+    const sw = closed >= 0 ? doorSwitches[closed] ?? null : null
+    if (sw === null) return (Math.abs(goal.x - p.x) + Math.abs(goal.y - p.y)) / SPRINT_MAX
+    // Distance to the goal PLUS distance to the switch: a flat stretch between the switch and the
+    // goal (the niche to place an Echo, the plate, the door) ties, so the search spreads over it
+    // instead of flooding one end; left of the switch it guides to the switch; with the door open
+    // (an Echo or a slime on the plate) the penalty is gone and it guides straight to the goal.
+    const px = p.x + PLAYER_W / 2
+    return (Math.abs(goal.x - p.x) + Math.abs(sw - px) + Math.abs(goal.y - p.y)) / SPRINT_MAX
+  }
   const estimate = (sim: SimState): number =>
-    (Math.abs(goal.x - sim.player.x) + Math.abs(goal.y - sim.player.y)) / SPRINT_MAX
+    ordering === 'door'
+      ? doorEstimate(sim)
+      : (Math.abs(goal.x - sim.player.x) + Math.abs(goal.y - sim.player.y)) / SPRINT_MAX
   const priorityOf = (sim: SimState, frames: number): number =>
-    ordering === 'depth' ? estimate(sim) + frames * 1e-6 : frames + estimate(sim) * 1e-3
+    ordering === 'breadth' ? frames + estimate(sim) * 1e-3 : estimate(sim) + frames * 1e-6
 
   interface Node {
     readonly state: SimState
@@ -979,10 +1073,31 @@ function findPath(
   const cap = Math.min(maxStates, attemptCap)
   let visited = 0
   let expanded = 0
-  for (const ordering of ['depth', 'breadth'] as const) {
-    const attempt = findPathOrdered(root, target, echoAllowed, cap, maxFrames, ordering, warp)
+  // A warp level tries the door-aware ordering between the two: the goal-distance dive and the
+  // frame-order search each find routes the other misses, and the door beat is a third shape. A
+  // short first round of each finds the easy route of any shape in a few thousand footholds; the
+  // second round gives each more. The whole budget is `cap` (at most WARP_ATTEMPT_CAP) across every
+  // ordering, so a level none of them can find stays bounded as before.
+  const attempts: readonly { readonly ordering: Ordering; readonly slice: number }[] = warp
+    ? [
+        { ordering: 'depth', slice: 3_000 },
+        { ordering: 'door', slice: 3_000 },
+        { ordering: 'breadth', slice: 3_000 },
+        { ordering: 'depth', slice: 36_000 },
+        { ordering: 'door', slice: 12_000 },
+        { ordering: 'breadth', slice: 7_000 },
+      ]
+    : [
+        { ordering: 'depth', slice: cap },
+        { ordering: 'breadth', slice: cap },
+      ]
+  let remaining = cap
+  for (const { ordering, slice } of attempts) {
+    if (remaining <= 0) break
+    const attempt = findPathOrdered(root, target, echoAllowed, Math.min(slice, remaining), maxFrames, ordering, warp)
     visited = Math.max(visited, attempt.visited)
     expanded += attempt.expanded
+    remaining -= attempt.visited
     if (attempt.inputs !== null) return { inputs: attempt.inputs, visited, expanded, capped: false }
   }
   return { inputs: null, visited, expanded, capped: true }

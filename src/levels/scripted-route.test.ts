@@ -51,6 +51,25 @@ describe('the scripted route holds the Echo key', () => {
     }
     expect(sim.goalReached).toBe(true)
     expect(warps).toBe(1)
+
+    // Control: the same recorded inputs on the same room without the warp rule never warp, and the
+    // Echo they placed is still alive at the end.
+    const plain = createSim(parseLevel(WARP_ROWS), undefined, {})
+    let plainWarps = 0
+    for (const input of recorded) {
+      const before = plain.field.echoes.length
+      stepSim(plain, input)
+      if (plain.field.echoes.length < before) plainWarps += 1
+    }
+    expect(plainWarps).toBe(0)
+    expect(plain.field.echoes).toHaveLength(1)
+  })
+
+  it('cannot finish a room it cannot reach: the closed-door room leaves the route short of the goal', () => {
+    const closed = ['#######', '#.....#', '#S.D.F#', '#######']
+    const route: readonly RouteWaypoint[] = [{ dir: 'right', x: 5 * 16, end: 'goal' }]
+    const run = runScriptedRoute(route, { rows: closed, rules: {} })
+    expect(run.won).toBe(false)
   })
 
   it('leaves a level without the warp with the inputs it always produced', () => {
