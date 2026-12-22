@@ -12,6 +12,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the hatch in 1-3 explains itself. Daylight and pale chevrons show that the planks under the bot are the way up; once the Echo has drawn the bot off, they turn red, a chime sounds once and the trail in the cellar runs back to the hatch. A small picture in the cellar shows the ruse. The tile preview now keeps the reduced motion setting too.
 
+- feat: the level selection, the pause menu and the results react to the mouse. Moving it over a level or a row selects it and one click takes it; a locked level can be selected but not started. A mouse that lies still never takes the selection from the keyboard or the gamepad.
+
+## v0.31.0
+
 - feat: moving cargo — a container or a hanging pallet that goes back and forth on a fixed path with a stop at each end, declared per level as `cargo` in `LEVEL_META`. Where it is depends only on the frame counter, so replays stay exact. It is a one-way top that carries a standing Pip, a jump or a step off it keeps its motion, a landing on it keeps his speed over the ground, and a moving Echo passes under it. The room `?level=test-cargo` shows a shuttle, a lift and a hoist to ride under.
 
 - feat: the riding room, `?level=test-riding` — a walking and a sprinting launch from one marked spot onto a moving Echo, the change from an Echo to a moving container, and a ship. A ship is cargo that sails while Pip is past her mark and returns to her berth when he goes back or dies; she is slower than a sprinting Echo and faster than a running one, so only a sprinting Echo catches her. Tests replay every crossing frame by frame and hold each to 180 frames.
