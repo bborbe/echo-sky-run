@@ -7,14 +7,14 @@
 // power-up; step 3 crosses the beetle beds the way the plan draws them, the wide one over an Echo.
 import { EchoHold } from '../../echo/echo.ts'
 import type { SimInput, SimState } from '../../game/sim.ts'
-import { PLAYER_W, TILE } from '../../physics/constants.ts'
+import { ACCEL, PLAYER_W, TILE } from '../../physics/constants.ts'
 import { CELLS, FLOOR_ROW } from './test-leave-a-light.level.ts'
 
 export interface LeaveALightOptions {
   readonly warp: boolean
   /** Frames from taking a treasure until the Echo key goes down for the warp. */
   readonly reactF?: number
-  /** Frame into a jump when the Echo is placed. */
+  /** Frame into the hop in a chamber when the Echo is placed. */
   readonly tapF?: number
   /** Frames he waits on each slab of a chimney before jumping on again. 0 is the quick climb. */
   readonly climbPauseF?: number
@@ -33,6 +33,12 @@ const BLOCK_FEET = 4 * TILE
 const HOP_RIGHT_F = 16
 /** Frame into the jump from kerb 59 when the Echo over the beetle bed is placed: near the far side. */
 const BED_TAP_F = 38
+/** Frames the jump key is held for the hop that leaves a ghost in a chamber. */
+const CHAMBER_HOP_F = 8
+/** The wide bed's near kerb, and the pixel span in which he leaps from kerb to kerb. */
+const BED_KERB_COL = 77
+const KERBS_FROM = 1388
+const KERBS_TO = 1608
 
 interface Action {
   readonly left?: boolean
@@ -91,7 +97,7 @@ export class LeaveALightPlayer {
   constructor(options: LeaveALightOptions) {
     this.warp = options.warp
     this.reactF = options.reactF ?? 18
-    this.tapF = options.tapF ?? 12
+    this.tapF = options.tapF ?? 8
     this.climbPauseF = options.climbPauseF ?? 0
   }
 
@@ -207,7 +213,7 @@ export class LeaveALightPlayer {
     const grounded = p.grounded
     const onKerbTop = grounded && Math.abs(feet - KERB_FEET) < 1.5
     if (this.step3Phase === 'approach') {
-      if (grounded && feet >= 159 && p.x >= 59 * TILE - PLAYER_W - 1 && Math.abs(p.vx) <= 0.1) {
+      if (grounded && feet >= 159 && p.x >= BED_KERB_COL * TILE - PLAYER_W - 1 && Math.abs(p.vx) <= 0.1) {
         this.step3Phase = 'hop'
         return { right: true, wantJump: true, holdFrames: 2 }
       }
@@ -239,7 +245,7 @@ export class LeaveALightPlayer {
       return { right: this.airF < BED_TAP_F, echo }
     }
     if (this.step3Phase === 'onEcho') {
-      if (grounded && feet <= KERB_FEET + 1 && p.x >= 1100) {
+      if (grounded && feet <= KERB_FEET + 1 && p.x >= KERBS_FROM) {
         this.step3Phase = 'kerbs'
         return { right: true, wantJump: true }
       }
@@ -251,7 +257,7 @@ export class LeaveALightPlayer {
       return { right: true }
     }
     // 'kerbs': leap kerb 70 -> kerb 76 -> kerb 83, then walk on.
-    if (onKerbTop && p.x >= 1100 && p.x < 1320) return { right: true, wantJump: true }
+    if (onKerbTop && p.x >= KERBS_FROM && p.x < KERBS_TO) return { right: true, wantJump: true }
     return { right: true }
   }
 
@@ -265,13 +271,18 @@ export class LeaveALightPlayer {
 
     if (!taken) {
       if (inWell) {
+        // Steer to where he would come to rest, so a fall does not swing to and fro over the treasure.
         const tx = (cell.treasure.col + 0.5) * TILE
-        return { left: cx > tx + 3, right: cx < tx - 3 }
+        const rest = cx + (Math.sign(p.vx) * p.vx * p.vx) / (2 * ACCEL)
+        return { left: rest > tx + 2, right: rest < tx - 2 }
       }
+      // Back on his own ghost below the path: step off it to the left, into the chamber.
+      if (p.grounded && feet < FLOOR_FEET - 2 && feet > PATH_FEET + 2) return { left: true }
       if (onPath) return { left: true }
       if (!this.warp) return { right: true }
       if (this.placedForCell === i) return { right: true }
-      const threshold = (cell.last - 6) * TILE
+      // He jumps a little before the lamp's column, so the ghost stands under it.
+      const threshold = cell.lamp * TILE - 40
       if (this.jumpingCell === i) {
         if (sim.field.echoes.length > 0) {
           this.placedForCell = i
@@ -286,9 +297,10 @@ export class LeaveALightPlayer {
         // An older Echo is still up (one Echo at a time): wait for it to fade before the drop.
         return { right: cx < threshold }
       }
-      if (p.grounded && cx > threshold) {
+      if (p.grounded && cx >= threshold) {
         this.jumpingCell = i
-        return { right: true, wantJump: true }
+        // A short hop: the ghost stays under the path, and he comes down in the chamber before the roof.
+        return { right: true, wantJump: true, holdFrames: CHAMBER_HOP_F }
       }
       return { right: true }
     }
@@ -333,9 +345,9 @@ export class LeaveALightPlayer {
       else if (Math.abs(feet - 240) < 2) this.detourPhase = 'slab15'
       else if (Math.abs(feet - 192) < 2) this.detourPhase = 'slab12'
     }
-    const leftMid = ((74 + 76 + 1) / 2) * TILE - PLAYER_W / 2 // 1202
-    const rightMid = ((92 + 94 + 1) / 2) * TILE - PLAYER_W / 2 // 1490
-    const topMid = ((87 + 89 + 1) / 2) * TILE - PLAYER_W / 2 // 1410
+    const leftMid = ((92 + 94 + 1) / 2) * TILE - PLAYER_W / 2
+    const rightMid = ((110 + 112 + 1) / 2) * TILE - PLAYER_W / 2
+    const topMid = ((105 + 107 + 1) / 2) * TILE - PLAYER_W / 2
     if (this.detourPhase === 'floor28' || this.detourPhase === 'slab25') {
       const s = stopAt(p, leftMid)
       if (!s.stopped || !p.grounded) return s
@@ -352,7 +364,7 @@ export class LeaveALightPlayer {
         const s = stopAt(p, topMid)
         return s.stopped ? {} : s
       }
-      if (p.x > 1466) return { left: true }
+      if (p.x > rightMid - 24) return { left: true }
       const s = stopAt(p, topMid)
       if (!s.stopped) return s
       return { wantJump: true }
