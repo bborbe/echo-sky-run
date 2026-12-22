@@ -18,6 +18,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the harbour art kit draws a dock under a `?` block with its boards, and no longer leaves see-through corners between two crates or between a crate and the dock.
 
+- test: the nightly slow tests run as four jobs side by side with a limit of 40 minutes each and 30 per test, and the full level check has a file per shipped level. One job had come to need 20 to 22 of its 25 minutes, and slower machines were cut off before the end. Every file named `*.slow.test.ts` now belongs to the slow tests by its name, and a fast test fails when a shipped level has no slow check
+
+## v0.31.0
+
 - feat: moving cargo — a container or a hanging pallet that goes back and forth on a fixed path with a stop at each end, declared per level as `cargo` in `LEVEL_META`. Where it is depends only on the frame counter, so replays stay exact. It is a one-way top that carries a standing Pip, a jump or a step off it keeps its motion, a landing on it keeps his speed over the ground, and a moving Echo passes under it. The room `?level=test-cargo` shows a shuttle, a lift and a hoist to ride under.
 
 - feat: the riding room, `?level=test-riding` — a walking and a sprinting launch from one marked spot onto a moving Echo, the change from an Echo to a moving container, and a ship. A ship is cargo that sails while Pip is past her mark and returns to her berth when he goes back or dies; she is slower than a sprinting Echo and faster than a running one, so only a sprinting Echo catches her. Tests replay every crossing frame by frame and hold each to 180 frames.
@@ -34,13 +38,11 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: a rising Pip who meets a ceiling tile and a solid box in the same step stops at the lower of the two instead of inside the tile; the same holds sideways.
 
-- feat: the Relic Coins a run collects reach the save. Finishing a level writes the coins gathered into `save.relics` — never lowering a count an earlier run reached — so the map's `◆◆◇` line and the 100 % count can read them; a replay that collects fewer leaves the stored count alone. Level 4-1's three coins are collected by its casual route and counted in the browser check, and a save holding one coin on a listed level draws `◆◇◇` on the map.
-
-- test: the nightly slow tests run as four jobs side by side with a limit of 40 minutes each and 30 per test, and the full level check has a file per shipped level. One job had come to need 20 to 22 of its 25 minutes, and slower machines were cut off before the end. Every file named `*.slow.test.ts` now belongs to the slow tests by its name, and a fast test fails when a shipped level has no slow check
-
 - test: the checks the rebuilt 1-1 and 1-2 had loosened hold again on the shipped levels: a sprinted fast route 40 to 50 % under the casual run, clears with every assist on, the flag that makes Pip Super, pinned section ends and goal flags, a time in every section, sky, flicker and Echo timer pixels, one tampered frame of held input, and 1-2's flat floors and ideas. `make rate` now knows 1-1's sprinted fast route, so its score goes from 67 to 74; the level is unchanged.
 
 - test: more checks for the rebuilt world 1: the ways through 1-3 and 1-4 with every assist on, the medal times of the old 1-3 and 1-4 on their old layouts, a closed door over a windmill, the warning look of the great mill's presses, and a carried shell that stays in Pip's hands when he dies. The browser check waits for the results screen itself, not for a fixed time.
+
+- feat: the Relic Coins a run collects reach the save. Finishing a level writes the coins gathered into `save.relics` — never lowering a count an earlier run reached — so the map's `◆◆◇` line and the 100 % count can read them; a replay that collects fewer leaves the stored count alone. Level 4-1's three coins are collected by its casual route and counted in the browser check, and a save holding one coin on a listed level draws `◆◇◇` on the map.
 
 ## v0.30.0
 
