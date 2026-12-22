@@ -193,16 +193,16 @@ describe("reading a level's best time", () => {
   it("reads each level's own entry, so two levels differ", () => {
     // The defect: both views read `bestSeconds`, which only ever holds 1-1's time, so every level's
     // results screen showed 1-1's best.
-    const save = { version: SAVE_VERSION, bestSeconds: 42.3, bestTimes: { [PLAIN]: 42.3, '1-3': 176.9 } }
+    const save = { version: SAVE_VERSION, bestSeconds: 42.3, bestTimes: { [PLAIN]: 42.3, '1-S': 176.9 } }
     expect(bestTimeFor(save, PLAIN)).toBe(42.3)
-    expect(bestTimeFor(save, '1-3')).toBe(176.9)
-    expect(bestTimeFor(save, PLAIN)).not.toBe(bestTimeFor(save, '1-3'))
+    expect(bestTimeFor(save, '1-S')).toBe(176.9)
+    expect(bestTimeFor(save, PLAIN)).not.toBe(bestTimeFor(save, '1-S'))
   })
 
   it("honours 1-1's legacy bestSeconds as a clear of its old layout when the map lacks the entry", () => {
     // A save written before the per-level map existed carries only `bestSeconds`; the alias
     // materialises it as the old 1-1's entry on read. It proves the clear, never the new layout's time.
-    const save = { version: SAVE_VERSION, bestSeconds: 42.3, bestTimes: { '1-3': 176.9 } }
+    const save = { version: SAVE_VERSION, bestSeconds: 42.3, bestTimes: { [PLAIN]: 176.9 } }
     expect(hasClearTime(save, '1-1')).toBe(true)
     expect(bestTimeFor(save, '1-1')).toBeNull()
   })
@@ -285,13 +285,13 @@ describe('recording per-section bests', () => {
 })
 
 describe('a rebuilt level starts with fresh times', () => {
-  /** What a returning player has: the old 1-1 cleared in 7.4 s, 1-2 cleared and 1-3 reached. */
+  /** What a returning player has: the old 1-1 cleared in 7.4 s, 1-2 and 1-3 reached and 1-4 cleared in 31 s. */
   const OLD = {
     version: 5,
     bestSeconds: 7.4,
     unlockedLevels: ['1-1', '1-2', '1-3', '1-S'],
     relics: { '1-1': 2 },
-    bestTimes: { '1-1': 7.4, '1-1#0': 1.5, '1-1#1': 2, '1-3': 31, '1-3#0': 9 },
+    bestTimes: { '1-1': 7.4, '1-1#0': 1.5, '1-1#1': 2, '1-4': 31, '1-4#0': 9 },
     skipped: ['1-4'],
     baronDefeated: true,
     secretExits: { '1-3': 1 },
@@ -305,7 +305,7 @@ describe('a rebuilt level starts with fresh times', () => {
     const { save } = load(OLD)
     expect(bestTimeFor(save, '1-1')).toBeNull()
     expect(sectionBests(save, '1-1', 3)).toEqual([null, null, null])
-    expect(bestTimesFor(save, ['1-1', '1-2', '1-3'])).toEqual({ '1-3': 31 })
+    expect(bestTimesFor(save, ['1-1', '1-2', '1-4'])).toEqual({ '1-4': 31 })
     // Still cleared, still open, and nothing else on the save moved.
     expect(hasClearTime(save, '1-1')).toBe(true)
     expect(isUnlocked(save, '1-2')).toBe(true)
@@ -368,6 +368,20 @@ describe('a rebuilt level starts with fresh times', () => {
     expect(bestTimeFor(cleared, '1-2')).toBe(28)
     expect(cleared.bestTimes).toEqual({
       ...veteran.bestTimes, '1-2@2': 28, '1-2@2#0': 7, '1-2@2#1': 4, '1-2@2#2': 3, '1-2@2#3': 14,
+    })
+  })
+
+  it('starts 1-3 fresh too, and keeps the secret exit found on its old layout', () => {
+    const veteran = { ...OLD, bestTimes: { ...OLD.bestTimes, '1-3': 49.2, '1-3#0': 9, '1-3#5': 12 } }
+    const { save } = load(veteran)
+    expect(bestTimeFor(save, '1-3')).toBeNull()
+    expect(sectionBests(save, '1-3', 4)).toEqual([null, null, null, null])
+    expect(hasClearTime(save, '1-3')).toBe(true)
+    expect(secretExitsFor(save, '1-3')).toBe(1)
+    const cleared = recordSectionBests(recordLevelBest(save, '1-3', 27), '1-3', [10, 2, 9, 6])
+    expect(bestTimeFor(cleared, '1-3')).toBe(27)
+    expect(cleared.bestTimes).toEqual({
+      ...veteran.bestTimes, '1-3@2': 27, '1-3@2#0': 10, '1-3@2#1': 2, '1-3@2#2': 9, '1-3@2#3': 6,
     })
   })
 

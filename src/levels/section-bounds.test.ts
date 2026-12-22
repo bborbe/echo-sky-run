@@ -16,9 +16,9 @@ describe('sectionBoundsFor reads the catalogue', () => {
     expect(sectionBoundsFor('1-3')).toEqual(LEVEL_1_3_SECTION_BOUNDS)
   })
 
-  it('gives 1-3 its six per-beat bounds rather than an empty list', () => {
-    // One boundary per beat after the opening: the seven-beat rebuild has six.
-    expect(sectionBoundsFor('1-3').length).toBe(6)
+  it('gives 1-3 its three bounds rather than an empty list', () => {
+    // The glasshouse, the tower and the court end in one each; the run over the high roofs is the rest.
+    expect(sectionBoundsFor('1-3').length).toBe(3)
   })
 
   it("agrees with every level's own catalogue entry, so a new level needs no shell edit", () => {

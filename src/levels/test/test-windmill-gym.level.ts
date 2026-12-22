@@ -2,17 +2,17 @@
 // `?level=test-windmill-gym`.
 //
 // The windmill is a lift: four level treads at its sail tips are one-way tops, it turns clockwise once
-// per 300 frames about a hub, and nothing on the wheel hurts. It debuts in 1-3 Windmill Rise and is
-// reused at 1-S, 2-3 and 3-2, but `test-props` placed one only to prove the wiring exists — it showed
-// none of the interactions a level uses the mill for. This room is the mill's own gym, and
-// `src/game/windmill-gym.test.ts` drives every station through the real simulation step, never a prop
-// function in isolation.
+// per 300 frames about a hub, and nothing on the wheel hurts. Of the shipped levels 1-1 has one; the
+// retired 1-3, Windmill Rise (`?level=test-old-1-3`), was built round one. `test-props` places one only to
+// prove the wiring exists — it shows none of the interactions a level uses the mill for. This room is the
+// mill's own gym, and `src/game/windmill-gym.test.ts` drives every station through the real simulation
+// step, never a prop function in isolation.
 //
 //   station 1  cols  2-11  free wheel: ride up the left side and over the crest, ride down the right
 //                          side and be set on the floor, step off at the bottom, step off at the
 //                          crest onto the hub, stand in the blade path, the full 300 f cycle
 //   station 2  cols 17-28  mill wall: the crest tread sinks behind the wall top and sets the rider on
-//                          it (the 1-3 geometry — hub three columns short of the wall face)
+//                          it (the old 1-3's geometry — hub three columns short of the wall face)
 //   station 3  cols 33-40  crest wall: the crest tread carries the rider into a wall, which stops him
 //                          while the tread moves on beneath
 //   station 4  cols 49-58  Echo wheel: an Echo platform placed on the wheel's arc (the test places it)
@@ -23,7 +23,7 @@
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'm' windmill. The floor is rows
 // 10-13, so the walkway is row 9 and every wheel's hub cell sits five rows up, which puts its low
-// tread half a tile over the walkway — the boarding height 1-3 uses.
+// tread half a tile over the walkway — the boarding height the old 1-3 uses.
 
 const COLS = 88
 const ROWS = 14
