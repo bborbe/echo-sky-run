@@ -692,6 +692,47 @@ function drawEchoBoard(
   for (let i = 0; i < 3; i++) rect(P.sail, x + 35 + i, y + 22 + i, 1, 6 - i * 2)
 }
 
+/** The ruse board: the pictures on it, and its size. */
+interface RuseArt {
+  readonly bot: HTMLCanvasElement
+  readonly ghost: HTMLCanvasElement
+  readonly pip: HTMLCanvasElement
+}
+const RUSE_W = 86
+const RUSE_H = 46
+
+/**
+ * The ruse as a picture: over a floor with a hatch in it a Chaser-Bot stands staring at the Echo under
+ * its feet, and at the other end Pip climbs out through the hatch.
+ */
+function drawRuseBoard(ctx: CanvasRenderingContext2D, x: number, base: number, art: RuseArt): void {
+  const P = MEADOW_PAINT
+  const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
+    ctx.fillStyle = colour
+    ctx.fillRect(x + rx, y + ry, w, h)
+  }
+  const y = base - BOARD_POST - RUSE_H
+  for (const px of [10, RUSE_W - 14]) {
+    rect(P.timber, px, -3, 4, RUSE_H + BOARD_POST + 3)
+    rect(P.timberLit, px, -3, 1, RUSE_H + BOARD_POST + 3)
+  }
+  rect(P.timber, 0, 0, RUSE_W, RUSE_H)
+  rect(P.timberLit, 0, 0, RUSE_W, 1)
+  rect(P.fence, 3, 3, RUSE_W - 6, RUSE_H - 6)
+  for (let i = 1; i < 3; i++) rect(P.fenceShade, 3, 3 + i * 13, RUSE_W - 6, 1)
+  // The court's floor, open at the hatch.
+  rect(P.brickShade, 28, 22, RUSE_W - 32, 3)
+  rect(P.brickShade, 4, 22, 4, 3)
+  const stand = (img: HTMLCanvasElement, cx: number, floor: number): void =>
+    ctx.drawImage(img, x + cx - Math.round(img.width / 2), y + floor - img.height)
+  stand(art.bot, 64, 22)
+  stand(art.ghost, 64, RUSE_H - 4)
+  stand(art.pip, 18, 28)
+  // Up and out.
+  rect(P.sail, 17, 32, 3, 9)
+  for (let i = 0; i < 4; i++) rect(P.sail, 18 - i, 30 + i, 1 + i * 2, 1)
+}
+
 /**
  * Every tile character `drawProps` paints, and the painter that draws it. This map is the only place
  * a prop tile is registered, so a shipped level using a character with no entry here fails
@@ -977,6 +1018,7 @@ export class WorldPainter {
       this.drawCogs(ctx, this.kit)
       this.drawGates(ctx, this.kit, state, gates)
     }
+    this.drawRuseBoards(ctx)
     this.drawProps(ctx, viewW, camX, state)
     this.bossSprite = null
     if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
@@ -1482,6 +1524,13 @@ export class WorldPainter {
     }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
     drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed)
+  }
+
+  /** The kit's ruse boards, painted from the very sprites they are about. */
+  private drawRuseBoards(ctx: CanvasRenderingContext2D): void {
+    if (this.kit?.ruseBoards === undefined) return
+    const art = { bot: this.frame('chaser-bot-walk', 0, 1), ghost: this.ghost('idle', 0, 1, false, false), pip: this.frame('pip-small-jump', 0, 1) }
+    for (const b of this.kit.ruseBoards) drawRuseBoard(ctx, Math.round(b.col * TILE), b.floorRow * TILE, art)
   }
 
   /** ? blocks: a shimmer every couple of seconds while full, flat bronze once used, a bump when hit. */

@@ -338,6 +338,15 @@ export const MEADOW_PAINT = {
   waterShade: '#8CBFE0',
   // The wall behind a hanging gear: one quiet tone, so the Echo on it is the brightest thing there.
   limewash: '#F3E2C0',
+
+  // The town's washed walls, and the light in a glasshouse.
+  rose: '#F8DDCD',
+  roseShade: '#DFBBA8',
+  mint: '#E3EDD2',
+  mintShade: '#C0CFA9',
+  wash: '#DEE8F3',
+  washShade: '#B9C9E0',
+  pane: '#DDF0EC',
 } as const
 
 /** The kit's own terrain colours, beyond the ground inks every palette already carries. */
@@ -348,6 +357,19 @@ export const MEADOW_TERRAIN = {
   stoneLit: '#EFD6A8',
   stoneShade: '#A6825E',
   mortar: '#6E4B36',
+  // The town: roof tiles in red and slate, glass, and the cloth of an awning.
+  roofLit: '#DE7B5E',
+  roofTile: '#C2573F',
+  roofShade: '#91392B',
+  slateLit: '#9AB4E2',
+  slateTile: '#6D8BC3',
+  slateShade: '#4A6296',
+  glassPane: '#C4E4E6',
+  glassGlint: '#F1FBF8',
+  glassFrame: '#5B8985',
+  clothRed: '#D94A40',
+  clothBlue: '#4C7CC8',
+  clothCream: '#FFF0D0',
 } as const
 
 /** The theme a level draws with: its art kit's when it declares one, else its own, else none. */

@@ -40,6 +40,11 @@ export type Decor =
   | { readonly kind: 'sacks'; readonly col: number; readonly floorRow: number; readonly count: number }
   | { readonly kind: 'signpost'; readonly col: number; readonly floorRow: number; readonly points: 'left' | 'right' }
   | { readonly kind: 'winch'; readonly col: number; readonly floorRow: number }
+  | { readonly kind: 'conservatory'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /** Two marks painted on an indoor wall, `col` their middle: the way up, and the Echo's own ring. */
+  | { readonly kind: 'uparrow'; readonly col: number; readonly floorRow: number }
+  | { readonly kind: 'echomark'; readonly col: number; readonly floorRow: number }
+  | { readonly kind: 'chimney'; readonly col: number; readonly floorRow: number; readonly height: number }
   | ArchSpan
 
 /**
@@ -50,6 +55,48 @@ export type Decor =
 export interface ChainRun {
   readonly door: { readonly col: number; readonly row: number }
   readonly points: readonly (readonly [col: number, row: number])[]
+}
+
+/** A house front, hanging `height` px down from under its roof: `row` is the first row below the roof. */
+export interface HouseFront {
+  readonly col: number
+  readonly row: number
+  readonly tiles: number
+  readonly height: number
+  readonly wall: 'cream' | 'rose' | 'mint' | 'sky'
+}
+
+/** Washing on a line between two houses, its ends at `row`. */
+export interface Laundry {
+  readonly col: number
+  readonly row: number
+  readonly tiles: number
+}
+
+/** Solid tiles drawn as a tiled roof, in one of the town's two colours. */
+export interface RoofRegion extends TileRegion {
+  readonly colour: 'red' | 'slate'
+}
+
+/** One-way tiles drawn as a striped awning instead of planks. */
+export interface Awning {
+  readonly fromCol: number
+  readonly toCol: number
+  readonly row: number
+  readonly colour: 'red' | 'blue'
+}
+
+/** A clock face painted on a tower's masonry: its centre in tiles, its reach in px. */
+export interface Clock {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+}
+
+/** A painted board that shows the ruse: the Echo with a Chaser-Bot at it, and Pip on his way up. */
+export interface RuseBoard {
+  readonly col: number
+  readonly floorRow: number
 }
 
 /** What holds a plank to its wall: a raking strut from the wall at `col`, `reach` px long, under the plank at `row`. */
@@ -128,6 +175,14 @@ export interface ArtKit {
   readonly horizon?: Horizon
   /** Solid tiles built of mill stone rather than earth: staircases, landings, walls. */
   readonly stone?: readonly TileRegion[]
+  /** Solid tiles drawn as roofs, and as a glasshouse's panes. They win over `stone`. */
+  readonly roofs?: readonly RoofRegion[]
+  readonly glass?: readonly TileRegion[]
+  readonly awnings?: readonly Awning[]
+  readonly fronts?: readonly HouseFront[]
+  readonly laundry?: readonly Laundry[]
+  readonly clocks?: readonly Clock[]
+  readonly ruseBoards?: readonly RuseBoard[]
   readonly decor?: readonly Decor[]
   readonly chains?: readonly ChainRun[]
   readonly wheels?: readonly WaterWheel[]
