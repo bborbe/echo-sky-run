@@ -117,9 +117,8 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
   const { route } = inputs
   const autopilot = route === undefined ? runAutopilot(profile) : route.run()
   // The casual route is the level's own walking-pace plan when it declares one; otherwise the
-  // no-sprint clear. 1-4 has no no-sprint clear (a walker is squashed by an intro piston), so it
-  // declares the plan that survives — reading a dead run's frames as its casual pace would be a
-  // measurement of nothing. A level's own route never sprints, so it is its casual clear too.
+  // no-sprint clear. A level whose no-sprint run dies declares the plan that survives: reading a dead
+  // run's frames as its casual pace would be a measurement of nothing. A level's own route never sprints, so it is its casual clear too.
   const casual =
     inputs.casualRoute !== undefined
       ? inputs.casualRoute()

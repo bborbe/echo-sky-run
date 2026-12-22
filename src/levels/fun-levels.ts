@@ -14,7 +14,8 @@ import { LEVEL_META as META_1_2 } from './level1-2.level.ts'
 import { LEVEL_1_2_PROFILE, level12RouteInputs } from './level1-2.route.ts'
 import { LEVEL_META as META_1_3 } from './level1-3.level.ts'
 import { LEVEL_1_3_PROFILE, level13RouteInputs } from './level1-3.route.ts'
-import { LEVEL_1_4_PROFILE } from './level1-4.route.ts'
+import { LEVEL_META as META_1_4 } from './level1-4.level.ts'
+import { LEVEL_1_4_PROFILE, level14RouteInputs } from './level1-4.route.ts'
 import { LEVEL_2_S_PROFILE } from './level2-S.route.ts'
 import { LEVEL_META as META_1_S } from './level1-S.level.ts'
 import { LEVEL_1_S_PROFILE } from './level1-S.route.ts'
@@ -24,7 +25,7 @@ export const FUN_LEVELS: readonly FunInput[] = [
   { id: '1-1', profile: LEVEL_1_1_PROFILE, declaredBounds: META_1_1.sectionBounds, inputs: level11RouteInputs() },
   { id: '1-2', profile: LEVEL_1_2_PROFILE, declaredBounds: META_1_2.sectionBounds, inputs: level12RouteInputs() },
   { id: '1-3', profile: LEVEL_1_3_PROFILE, declaredBounds: META_1_3.sectionBounds, inputs: level13RouteInputs() },
-  { id: '1-4', profile: LEVEL_1_4_PROFILE },
+  { id: '1-4', profile: LEVEL_1_4_PROFILE, declaredBounds: META_1_4.sectionBounds, inputs: level14RouteInputs() },
   { id: '1-S', profile: LEVEL_1_S_PROFILE, declaredBounds: META_1_S.sectionBounds },
   { id: '2-S', profile: LEVEL_2_S_PROFILE },
 ]

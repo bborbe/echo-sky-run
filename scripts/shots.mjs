@@ -76,9 +76,17 @@ const POSES = [
   { name: '1-3-bay', query: '?level=1-3&x=896&y=354' },
   { name: '1-3-awnings', query: '?level=1-3&x=905&y=210' },
   { name: '1-3-dip', query: '?level=1-3&x=1200&y=210' },
-  // 1-4's own palette: the spawn view, so the furnace-amber sky and the charcoal ground read at a
-  // glance next to the other three levels' shots.
+  // 1-4's readability judgements: the mill beyond the field from the first footstep, the first lift beside its
+  // block, the two presses from the flag, the picture over the second lift, the gear with its lift and gate, and
+  // the bell from under it.
   { name: '1-4', query: '?level=1-4' },
+  { name: '1-4-lift', query: '?level=1-4&x=780&y=578' },
+  { name: '1-4-presses', query: '?level=1-4&x=854&y=402' },
+  { name: '1-4-second-lift', query: '?level=1-4&x=660&y=402' },
+  { name: '1-4-gate', query: '?level=1-4&x=802&y=258' },
+  { name: '1-4-bell', query: '?level=1-4&x=1186&y=226' },
+  // The old 1-4's own palette: the furnace-amber sky and the charcoal ground from the spawn.
+  { name: 'old-1-4', query: '?level=test-old-1-4' },
 
   // World 2's art, on the fixture scene that draws it: the Ferrier's hull, its hatch and bell, and the
   // Drift Relay's marker post. The readability check measures exactly the elements `elements()` reports,
