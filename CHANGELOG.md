@@ -8,11 +8,13 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## v0.22.0
+## Unreleased
 
 - feat: the Crate-Crab, a Brasswater Harbour enemy: a wide wooden barrel-lid crab (20×16 hitbox, wider than tall) with eye stalks, short legs and one big brass claw, patrolling its platform (tiles or the moving supports a later cargo platform will join). It winds up with the claw raised and open and eyes glowing amber, scuttling toward an Echo rider who passes close, then snaps with the claw shooting out about a tile along the live claw box; the rider escapes by leaving the Echo for another platform. It has its own art (`crate-crab-walk`, `crate-crab-windup`, `crate-crab-snap`, `crate-crab-claw`), a snap sound, the room `?level=test-crate-crab` and tests for the rider who stays and the rider who leaves.
 - feat: the Hook-Gull, a Brasswater Harbour enemy that hovers above, locks only on to a MOVING Echo (a standing Echo and Pip are ignored), shows the lock-on with raised wings, glowing eyes and an amber sight line to the Echo's projected path, then dives along that path — so a moving Echo is bait and a rider on it can be hit. It has its own art (`hook-gull-fly`, `hook-gull-lock`, `hook-gull-dive`), a dive sound, the momentum-Echo room `?level=test-hook-gull` and tests for the dive at a moving Echo, the hit on its rider and the ignored standing Echo.
 - feat: the Brasswater Harbour art kit, a second look opted into per level with `artKit` in `LEVEL_META`. It brings riveted timber docks on piles over open water, painted cargo crates, slung one-way pallets, a painted horizon (a giant moored airship, a striped lighthouse, harbour cranes, sun on the water) and dockside decoration (rope coils, bollards, cargo flags, lanterns). The room `?level=test-harbour` shows it on three screens. The meadow kit draws exactly as before.
+
+## v0.22.0
 
 - feat: world 4's environmental forces and timed doors are in the engine. Wind pushes Pip `0.25` px/f and drifts a static Echo the same, accelerating a momentum Echo by `0.09375` px/f²; water floats both at `0.5` px/f with gravity suspended; a conveyor carries a standing Pip or Echo at `1` px/f (and accelerates a momentum Echo by `1` px/f²); a saw blade hits Pip once and destroys an Echo, cutting for `45` of every `90` frames. Timed doors are solid for `180` of every `240` frames, per-door phase. `src/game/forces.test.ts` holds the 12-case force × Echo matrix (static / momentum / warp-destination) behind a load-time count guard, `forces-spec.test.ts` asserts every constant against `spec/world-4-forces.md`, `forces-pip.test.ts` covers the Pip side, and `timed-door.test.ts` proves the door blocks on a shut frame and passes one timer later. No shipped level places a force tile, so the world 1–3 golden replays are byte-identical and pass untouched.
 
