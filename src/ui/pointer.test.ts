@@ -25,12 +25,18 @@ describe('the row under the mouse', () => {
 
   it('is never one that is scrolled out of view, and only the visible part of one that is cut', () => {
     // The list shows y 24 to 40: the first row is cut at the top, the second at the bottom, the third is gone.
-    const rows = [...ROWS, { x: 10, y: 44, w: 40, h: 12 }].map((row) => clipRow(row, 24, 40))
+    const rows = [...ROWS, { x: 10, y: 44, w: 40, h: 12 }].map((row) => clipRow(row, { x: 0, y: 24, w: 100, h: 16 }))
     expect(rows.map((row) => row.h)).toEqual([8, 8, 0])
     expect(rowAt(rows, 30, 22)).toBe(-1)
     expect(rowAt(rows, 30, 24)).toBe(0)
     expect(rowAt(rows, 30, 39.9)).toBe(1)
     for (const y of [40, 44, 50]) expect(rowAt(rows, 30, y)).toBe(-1)
+  })
+
+  it('is only the drawn part of one that is wider than its panel', () => {
+    const rows = ROWS.map((row) => clipRow(row, { x: 15, y: 0, w: 30, h: 100 }))
+    expect(rows[0]).toEqual({ x: 15, y: 20, w: 30, h: 12 })
+    for (const [x, row] of [[14.9, -1], [15, 0], [44.9, 0], [45, -1]] as const) expect(rowAt(rows, x, 25), `${x}`).toBe(row)
   })
 })
 

@@ -585,7 +585,8 @@ try {
   // ---- the mouse in the menus ---------------------------------------------------------------
   // Real mouse events, in a window whose picture is not scaled by a whole number.
   const mousePage = await browser.newPage({ viewport: { width: 1111, height: 677 } })
-  await mousePage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2'] })))
+  await mousePage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2', '2-B'] })))
+  await mousePage.addInitScript(() => addEventListener('pointermove', (e) => { if (e.isTrusted) window.__lastMove = { x: e.clientX, y: e.clientY, screenX: e.screenX, screenY: e.screenY } }, true))
   await mousePage.goto(URL, { waitUntil: 'load' })
   await mousePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   /** The menu as it is, a few drawn frames later, so that a late reaction would be seen. */
@@ -611,6 +612,20 @@ try {
     return menuNow()
   }
 
+  /**
+   * The move a browser sends although the mouse lies still, because the picture under it is a new one. `shift`
+   * moves the page under it, `travel` the mouse itself.
+   */
+  const stillMove = async (shift = 0, travel = 0) => {
+    await mousePage.evaluate(([dy, dx]) => {
+      const at = window.__lastMove
+      document.querySelector('#game').dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: at.x, clientY: at.y + dy, screenX: at.screenX + dx, screenY: at.screenY }),
+      )
+    }, [shift, travel])
+    return menuNow()
+  }
+
   await mousePage.mouse.move(3, 3)
   const soundBefore = await mousePage.evaluate(() => window.__echoSkyRun.audio().ready)
   const overOpen = await point('tiles', '1-2')
@@ -628,12 +643,18 @@ try {
   check(!soundBefore && soundAfter, 'a click still unlocks the sound', JSON.stringify({ soundBefore, soundAfter }))
 
   await mousePage.keyboard.press('ArrowRight')
-  const keyWins = await menuNow()
-  check(keyWins.item === '1-4', 'a mouse that lies still does not take the selection from the keyboard', JSON.stringify(keyWins))
+  const keyWins = [await menuNow(), await stillMove(), await stillMove(4)]
+  const movedAgain = await stillMove(0, 1)
+  check(
+    keyWins.every((now) => now.item === '1-4') && movedAgain.item === '1-3',
+    'a mouse that lies still does not take the selection from the keyboard, also when the page shifts under it',
+    JSON.stringify({ keyWins, movedAgain }),
+  )
 
   // Pressed on one level, let go on another: that is no click on either.
   const from = await rowPoint('tiles', '1-1')
   const to = await rowPoint('tiles', '1-2')
+  const tileUnder = await rowPoint('tiles', '2-B')
   await mousePage.mouse.move(from.x, from.y)
   await mousePage.mouse.down()
   await mousePage.mouse.move(to.x, to.y)
@@ -650,16 +671,23 @@ try {
   await mousePage.mouse.click(to.x, to.y)
   const startedByMouse = await menuNow()
   check(startedByMouse.screen === 'level' && startedByMouse.level === '1-2', 'one click starts the level', JSON.stringify(startedByMouse))
-  // The mouse lies where 1-2 was. A click in the level is nothing, and the pause menu opens on its first row.
+  // A click in the level is nothing. The mouse then lies where SETTINGS will be, and the menu opens on RESUME.
   await mousePage.mouse.click(to.x, to.y)
   const inLevel = await menuNow()
   await mousePage.keyboard.press('KeyP')
-  const paused = await menuNow()
+  const settingsAt = await rowPoint('pause', 'SETTINGS')
+  await mousePage.keyboard.press('KeyP')
+  await mousePage.waitForFunction(() => window.__echoSkyRun.screen() === 'level')
+  await mousePage.mouse.move(settingsAt.x, settingsAt.y)
+  await mousePage.keyboard.press('KeyP')
+  await rowPoint('pause', 'SETTINGS')
+  const paused = await stillMove()
   check(
     inLevel.screen === 'level' && paused.screen === 'pause' && paused.index === 0,
     'a click while the level plays does nothing, and the pause menu opens on its first row under a still mouse',
     JSON.stringify({ inLevel, paused }),
   )
+  await point('pause', 'RESTART')
   const overSettings = await point('pause', 'SETTINGS')
   const overResume = await point('pause', 'RESUME')
   const resume = await rowPoint('pause', 'RESUME')
@@ -671,6 +699,29 @@ try {
     JSON.stringify({ overSettings, overResume, resumed }),
   )
 
+  // QUIT lies over 2-B in the level selection it opens. A double click on it must not start 2-B.
+  await mousePage.keyboard.press('KeyP')
+  const quitAt = { x: tileUnder.x, y: (await rowPoint('pause', 'QUIT')).y }
+  await mousePage.mouse.move(quitAt.x, quitAt.y)
+  const overQuit = await menuNow()
+  await mousePage.mouse.down()
+  await mousePage.mouse.up()
+  await mousePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await mousePage.mouse.down({ clickCount: 2 })
+  await mousePage.mouse.up({ clickCount: 2 })
+  const quitTwice = await menuNow()
+  await mousePage.mouse.move(quitAt.x + 2, quitAt.y)
+  const under = await menuNow()
+  check(
+    overQuit.item === 'QUIT' && quitTwice.screen === 'tiles' && under.item === '2-B',
+    'a double click on QUIT opens the level selection and not the level under the mouse',
+    JSON.stringify({ overQuit, quitTwice, under }),
+  )
+
+  const again = await rowPoint('tiles', '1-2')
+  await mousePage.mouse.move(again.x, again.y)
+  await mousePage.mouse.click(again.x, again.y)
+  await mousePage.waitForFunction(() => window.__echoSkyRun.screen() === 'level')
   await mousePage.evaluate(() => {
     const api = window.__echoSkyRun
     api.reset()

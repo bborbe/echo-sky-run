@@ -717,7 +717,7 @@ export class Renderer {
       for (const item of group.items) {
         this.tile(item, index === view.index, tx, cy + SET_HEADING_H)
         const box = { x: tx, y: cy + SET_HEADING_H, w: TILE_W, h: TILE_H }
-        this.menuRows.rows.push(clipRow(box, rowsTop, rowsTop + viewport))
+        this.menuRows.rows.push(clipRow(box, { x: x + 1, y: rowsTop, w: w - 2, h: viewport }))
         index += 1
         tx += TILE_W + TILE_GAP
       }

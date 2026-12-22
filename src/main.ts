@@ -1257,7 +1257,7 @@ window.addEventListener('keyup', (event) => {
   held.delete(event.code)
 })
 
-/** Where the mouse was last seen in the window. Null until its first event, which selects nothing. */
+/** Where the mouse was last seen on the screen. Null until its first event, which selects nothing. */
 let mouseAt: { x: number; y: number } | null = null
 /** The menu row the mouse button went down on. A click counts only when it comes up on that row again. */
 let mousePress: { screen: GameScreen; index: number } | null = null
@@ -1278,11 +1278,12 @@ function selectRow(index: number): void {
 }
 
 // A mouse that lies still never takes the selection from the keyboard or the gamepad. A browser also sends a
-// move when only the picture under the mouse has changed, so the position itself has to be a new one.
+// move when only the picture under the mouse has changed, so the position itself has to be a new one: the one on
+// the screen, because the page can also shift under a still mouse, into fullscreen for example.
 window.addEventListener('pointermove', (event) => {
   if (event.pointerType !== 'mouse') return
-  const moved = mouseAt !== null && (mouseAt.x !== event.clientX || mouseAt.y !== event.clientY)
-  mouseAt = { x: event.clientX, y: event.clientY }
+  const moved = mouseAt !== null && (mouseAt.x !== event.screenX || mouseAt.y !== event.screenY)
+  mouseAt = { x: event.screenX, y: event.screenY }
   if (!moved) return
   const index = rowUnderMouse(event)
   if (index !== -1) selectRow(index)
@@ -1295,12 +1296,13 @@ window.addEventListener('pointerdown', (event) => {
   mousePress = index === -1 ? null : { screen, index }
 })
 
-// The click is the last event of a press, so nothing of it is left for the screen it opens.
+// The click is the last event of a press, so nothing of it is left for the screen it opens. The second click of a
+// double click is nothing: the first may have opened a menu with a row of its own under the mouse.
 window.addEventListener('click', (event) => {
   const press = mousePress
   mousePress = null
   const index = rowUnderMouse(event)
-  if (press === null || press.screen !== screen || press.index !== index) return
+  if (event.detail > 1 || press === null || press.screen !== screen || press.index !== index) return
   selectRow(index)
   confirm(menuItems()[index])
 })

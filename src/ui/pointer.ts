@@ -24,10 +24,16 @@ export function toPicture(
   return { x: ((clientX - shown.left) * width) / shown.width, y: ((clientY - shown.top) * height) / shown.height }
 }
 
-/** The part of a row between `top` and `bottom`. A row scrolled out of view has no height, so nothing hits it. */
-export function clipRow(row: RowBox, top: number, bottom: number): RowBox {
-  const y = Math.max(row.y, top)
-  return { x: row.x, y, w: row.w, h: Math.max(0, Math.min(row.y + row.h, bottom) - y) }
+/** The part of a row inside `view`. A row scrolled out of view has no height, so nothing hits it. */
+export function clipRow(row: RowBox, view: RowBox): RowBox {
+  const x = Math.max(row.x, view.x)
+  const y = Math.max(row.y, view.y)
+  return {
+    x,
+    y,
+    w: Math.max(0, Math.min(row.x + row.w, view.x + view.w) - x),
+    h: Math.max(0, Math.min(row.y + row.h, view.y + view.h) - y),
+  }
 }
 
 /** The index of the row under a point, or -1. */
