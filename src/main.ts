@@ -56,7 +56,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordRelics, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
@@ -1444,8 +1444,13 @@ function frame(now: number): void {
     // A test room is not a shipped level: it has no place in the save. Its results screen still
     // shows the run's time, but no best time or unlock is recorded for an id the map cannot hold.
     if (!isTestRoomId(currentLevel)) {
-      // One write carries the improved section bests, the level best/unlock, and the Baron's defeat.
-      let next = completeLevel(recordSectionBests(save, currentLevel, durations), currentLevel, finish)
+      // One write carries the improved section bests, the level best/unlock, the run's Relic Coins,
+      // and the Baron's defeat.
+      let next = completeLevel(
+        recordRelics(recordSectionBests(save, currentLevel, durations), currentLevel, sim.relicCoins.collected),
+        currentLevel,
+        finish,
+      )
       if (sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
       if (next !== save) {
         save = next
@@ -1576,6 +1581,8 @@ function snapshot() {
     deaths: sim.deaths,
     signSeen: sim.signSeen,
     goalReached: sim.goalReached,
+    /** Relic Coins collected this run, so the browser check can compare them with the save. */
+    relics: sim.relicCoins.collected,
     /** The pose being drawn, so the browser check can assert what Pip looks like. */
     pose: animator.pose,
     poseFrame: animator.frame,
