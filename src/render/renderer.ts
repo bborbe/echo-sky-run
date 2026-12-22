@@ -166,8 +166,14 @@ const PANEL_PAD_BOTTOM = 9
 const TILE_W = 44
 const TILE_H = 26
 const TILE_GAP = 6
-const TILE_ROW_H = TILE_H + 4
-const SET_HEADING_H = 10
+/** The selected tile's frame outside its own rim, and the dark line around that frame. */
+const SELECT_FRAME = 2
+const SELECT_LINE = 1
+/** Both leave the selected tile's frame two pixels of air, to the heading above it and to the next one. */
+const TILE_ROW_H = TILE_H + SELECT_FRAME + SELECT_LINE + 2
+const SET_HEADING_H = 12
+/** How solid the tile view's box is: the level that plays behind it shows through. Every other box is solid. */
+const TILES_BOX_ALPHA = 0.8
 /** The thumbnail's box inside a tile's rim, and the label line beneath it. */
 const THUMB_X = 2
 const THUMB_Y = 2
@@ -472,13 +478,22 @@ export class Renderer {
     this.text(line, Math.round(cx - textWidth(line) / 2), y, ink)
   }
 
-  /** An opaque panel with a brass rim — text on it sits on one known colour, never on the world. */
-  private panel(x: number, y: number, w: number, h: number): void {
+  /**
+   * A panel with a solid brass rim. It is opaque, so text on it sits on one known colour, never on the world.
+   * Only the tile view passes a lower `alpha`; even over pure white its box stays dark enough for its bright text.
+   */
+  private panel(x: number, y: number, w: number, h: number, alpha = 1): void {
     const ctx = this.ctx
     ctx.fillStyle = INK.brass
-    ctx.fillRect(x, y, w, h)
+    ctx.fillRect(x, y, w, 1)
+    ctx.fillRect(x, y + h - 1, w, 1)
+    ctx.fillRect(x, y + 1, 1, h - 2)
+    ctx.fillRect(x + w - 1, y + 1, 1, h - 2)
+    const previous = ctx.globalAlpha
+    ctx.globalAlpha = previous * alpha
     ctx.fillStyle = INK.panel
     ctx.fillRect(x + 1, y + 1, w - 2, h - 2)
+    ctx.globalAlpha = previous
   }
 
   /** The overlay panel's box, for the browser check's text probe. Null when no overlay is up. */
@@ -640,7 +655,7 @@ export class Renderer {
 
   /**
    * The level-select tile view: one box per catalogue level, grouped under its set heading. The
-   * focused box carries a bright rim, so the selection reads the way Driftline's `menu-focus` does.
+   * focused box carries a thick echo-blue frame, and the box behind the tiles lets the level show through.
    * A catalogue taller than the panel scrolls so the focused row is never off-screen; the scroll is
    * kept between frames, so a row already in view does not make the panel jump.
    */
@@ -661,7 +676,7 @@ export class Renderer {
     const h = Math.min(VIEW_H - 16, naturalH)
     const x = Math.round((this.viewW - w) / 2)
     const y = Math.round((VIEW_H - h) / 2)
-    this.panel(x, y, w, h)
+    this.panel(x, y, w, h, TILES_BOX_ALPHA)
     this.overlayBox = { x, y, w, h }
     const cx = x + w / 2
 
@@ -712,13 +727,21 @@ export class Renderer {
    *
    * A locked tile is drawn in the steel inks instead of the brass ones, so it reads as dimmed next to
    * an unlocked tile at a glance — a different hue as well as a darker one, so the distinction
-   * survives a greyscale check. The focused locked tile keeps a lighter rim, so focus is still
-   * visible while the tile is visibly unstartable.
+   * survives a greyscale check. The selected tile gets an echo-blue frame with a dark line around it.
+   * An open tile's rim and label turn echo-blue with it; a locked one keeps its steel rim, its steel
+   * label and its faded picture inside the frame, so it is marked and still reads as unstartable.
    */
   private tile(item: MenuItem, selected: boolean, x: number, y: number): void {
     const ctx = this.ctx
     const locked = item.locked === true
-    ctx.fillStyle = locked ? (selected ? INK.steelLight : INK.steel) : selected ? INK.brassLight : INK.brass
+    if (selected) {
+      const out = SELECT_FRAME + SELECT_LINE
+      ctx.fillStyle = INK.panel
+      ctx.fillRect(x - out, y - out, TILE_W + 2 * out, TILE_H + 2 * out)
+      ctx.fillStyle = INK.echo
+      ctx.fillRect(x - SELECT_FRAME, y - SELECT_FRAME, TILE_W + 2 * SELECT_FRAME, TILE_H + 2 * SELECT_FRAME)
+    }
+    ctx.fillStyle = locked ? INK.steel : selected ? INK.echo : INK.brassDark
     ctx.fillRect(x, y, TILE_W, TILE_H)
     ctx.fillStyle = INK.panel
     ctx.fillRect(x + 1, y + 1, TILE_W - 2, TILE_H - 2)
@@ -737,7 +760,7 @@ export class Renderer {
       ctx.globalAlpha = previous
     }
     const lx = Math.round(x + (TILE_W - textWidth(item.label)) / 2)
-    const ink = locked ? 'steelLight' : selected ? 'brassLight' : 'cream'
+    const ink = locked ? 'steelLight' : selected ? 'echo' : 'cream'
     this.text(item.label, lx, y + LABEL_Y, ink)
     this.overlayLines.push(item.label)
     this.tileRects.push({

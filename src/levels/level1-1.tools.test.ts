@@ -6,15 +6,18 @@ import { TILE } from '../physics/constants.ts'
 import { FUN_LEVELS } from './fun-levels.ts'
 import { IMPERFECT_DEFAULT_LEVEL, imperfectLevel, imperfectPlacementsFor, imperfectPlays, imperfectRefusal } from './imperfect-levels.ts'
 import { HOME_ROW, MILL } from './level1-1.level.ts'
-import { LEVEL_1_1_ROUTE_FRAMES } from './level1-1.route.ts'
+import { LEVEL_1_1_ROUTE_FRAMES, runLevel11FastRoute } from './level1-1.route.ts'
 import { measureLevel } from './rate-measure.ts'
 import { findRatingInputs } from './rating-inputs.ts'
 
 describe('the tools on 1-1', () => {
   it('rates the level on its own route: a clear, judged checkpoints, jitter and safe spots', () => {
-    const measured = measureLevel(findRatingInputs('1-1')!, { solver: false })
+    const inputs = findRatingInputs('1-1')!
+    const measured = measureLevel(inputs, { solver: false })
     expect(measured.autopilot).toEqual({ won: true, deaths: 0, frames: LEVEL_1_1_ROUTE_FRAMES })
     expect(measured.casual).toEqual({ won: true, frames: LEVEL_1_1_ROUTE_FRAMES })
+    expect(inputs.fastRoute!().frames).toBe(runLevel11FastRoute().frames)
+    expect(inputs.fastRoute!().frames).toBeLessThan(measured.casual.frames)
     expect(measured.checkpoints.applicable).toBe(true)
     expect(measured.checkpoints.gapSeconds).toHaveLength(4)
     expect(measured.safeSpots.applicable).toBe(true)

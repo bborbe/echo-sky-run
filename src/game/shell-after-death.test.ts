@@ -42,4 +42,20 @@ describe('a shell in motion when Pip dies', () => {
       expect(sim.enemies.enemies.every((e) => e.dead), mode).toBe(gone)
     }
   })
+
+  it('stays in his hands when he carries it and keeps holding on', () => {
+    const sim = createSim(LANE, undefined, {})
+    const turtle = sim.enemies.enemies[0]!
+    turtle.mode = 'carried'
+    sim.enemies.carried = turtle
+    sim.player.y = LANE.rows * TILE + 200
+    const holding: SimInput = { ...STILL, sprint: true }
+    for (let f = 0; f < 120 && sim.deaths === 0; f++) stepSim(sim, holding)
+    expect(sim.deaths, 'he fell out of the level').toBe(1)
+    for (let f = 0; f < 60; f++) stepSim(sim, holding)
+    expect(sim.enemies.carried).toBe(turtle)
+    expect(turtle.mode).toBe('carried')
+    expect(turtle.dead).toBe(false)
+    expect(sim.deaths, 'and it does him no harm').toBe(1)
+  })
 })

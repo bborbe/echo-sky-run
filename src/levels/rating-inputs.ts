@@ -24,7 +24,7 @@ import { LEVEL_1_1_REPLAY } from './level1-1.replay.ts'
 import { LEVEL_1_1_SPEC } from './level1-1.spec.ts'
 
 import { LEVEL_META as META_1_2 } from './level1-2.level.ts'
-import { createLevel12RouteDriver, LEVEL_1_2_PROFILE, runLevel12Route } from './level1-2.route.ts'
+import { createLevel12RouteDriver, LEVEL_1_2_PROFILE, runLevel12FastRoute, runLevel12Route } from './level1-2.route.ts'
 import { LEVEL_1_2_REPLAY } from './level1-2.replay.ts'
 import { LEVEL_1_2_SPEC } from './level1-2.spec.ts'
 
@@ -152,7 +152,7 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       score: LEVEL_1_2_REPLAY.finish.score,
       deaths: LEVEL_1_2_REPLAY.finish.deaths,
     },
-    fastRoute: runLevel12Route,
+    fastRoute: runLevel12FastRoute,
   },
   {
     id: '1-3',
