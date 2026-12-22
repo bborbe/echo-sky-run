@@ -1,5 +1,5 @@
 import type { TileMap } from '../physics/tilemap.ts'
-import type { SimInput } from './sim.ts'
+import type { SimInput, SimRules } from './sim.ts'
 import { createSim, stepSim } from './sim.ts'
 
 /** One frame of a ghost run: where the runner was, and which way it faced. */
@@ -22,11 +22,14 @@ export interface GhostTrace {
  * the trace moves with it. That is the property that keeps "the ghost is your recorded run" true
  * instead of it being a stored position table that merely looks like one.
  *
+ * `rules` are the level's own (`simRulesFor`): a run over moving cargo or on a momentum Echo replays
+ * only in a sim that has them.
+ *
  * The trace is built once, off the frame loop: a sampler that allocated per frame would fail the
  * structural budget in `src/game/alloc.test.ts`.
  */
-export function buildGhostTrace(map: TileMap, inputs: readonly SimInput[]): GhostTrace {
-  const sim = createSim(map)
+export function buildGhostTrace(map: TileMap, inputs: readonly SimInput[], rules: SimRules = {}): GhostTrace {
+  const sim = createSim(map, undefined, rules)
   const frames: GhostFrame[] = []
   for (const input of inputs) {
     stepSim(sim, input)

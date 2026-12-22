@@ -186,6 +186,12 @@ export interface WorldState {
   /** The level's moving cargo, as the sim holds it. */
   readonly cargo?: readonly Cargo[]
   /**
+   * The cargo's own blend between its last two places, 1 while the world is held still. Pip's previous
+   * place is reset on a held step and the cargo's is the sim's, so `alpha` would slide it back and forth
+   * under him there. Absent means `alpha`.
+   */
+  readonly cargoAlpha?: number
+  /**
    * The recorded runs drawn beside the live attempt, each with its name tag. Empty or absent when
    * none is switched on — that is what "all off" means, so nothing needs a separate flag. Indexed
    * by `frames`, never `tick`, for the same reason as the props above — a ghost that read the
@@ -1033,8 +1039,9 @@ export class WorldPainter {
         this.paintGrid(actx, grid, harbourColours(this.palette))
         this.cargoArt.set(c.spec, art)
       }
-      const x = Math.round(c.prevX + (c.x - c.prevX) * state.alpha)
-      const y = Math.round(c.prevY + (c.y - c.prevY) * state.alpha) - SLING_H
+      const alpha = state.cargoAlpha ?? state.alpha
+      const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
+      const y = Math.round(c.prevY + (c.y - c.prevY) * alpha) - SLING_H
       ctx.fillStyle = HARBOUR_PAINT.iron
       if (c.spec.look !== 'ship' && y > camY) ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
       ctx.drawImage(art, x, y)

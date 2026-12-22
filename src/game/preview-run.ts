@@ -12,6 +12,7 @@
 
 import { createAutopilotDriver, type AutopilotDriver, type EchoPlan } from '../autopilot-driver.ts'
 import type { LevelEntry } from '../levels/catalogue.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimState } from './sim.ts'
 
@@ -72,7 +73,9 @@ export function createPreviewRunner(planFor: (levelId: string) => EchoPlan): Pre
       if (run !== null && run.levelId === level.id) return
       cancel()
       const map = parseLevel(level.rows)
-      const sim = createSim(map)
+      // A level with moving cargo cannot be driven without it. Every other level keeps the plain sim its
+      // autopilot plan was written for: under their own rules the boss levels' previews die in a loop.
+      const sim = createSim(map, undefined, level.cargo === undefined ? {} : simRulesFor(level.id))
       run = {
         levelId: level.id,
         map,

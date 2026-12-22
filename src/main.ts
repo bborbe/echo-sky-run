@@ -344,7 +344,7 @@ const CHALLENGE_GHOST_LABEL = 'RIVAL'
  */
 const challengeVerdict = challenge === null ? null : verifyChallenge(challenge, map, currentLevel)
 const challengeGhost: GhostTrace | null =
-  challenge !== null && challengeVerdict?.ok === true ? buildGhostTrace(map, decodeInputs(challenge.inputs)) : null
+  challenge !== null && challengeVerdict?.ok === true ? buildGhostTrace(map, decodeInputs(challenge.inputs), simRulesFor(currentLevel)) : null
 if (challenge !== null && challengeVerdict?.ok !== true) {
   challengeParseError = challengeVerdict?.reason ?? 'invalid challenge'
 }
@@ -352,7 +352,7 @@ if (challenge !== null && challengeVerdict?.ok !== true) {
 /** The medal ghosts `?ghosts=` asks for. */
 function buildMedalGhostViews(): readonly GhostView[] | undefined {
   if (levelId !== '1-1' || requestedGhostTiers.length === 0) return undefined
-  const traces = buildMedalGhostTraces(map, decodeInputs(LEVEL_1_1_REPLAY.inputs))
+  const traces = buildMedalGhostTraces(map, decodeInputs(LEVEL_1_1_REPLAY.inputs), () => simRulesFor(levelId))
   const views: GhostView[] = []
   for (const tier of requestedGhostTiers) {
     const trace = traces.get(tier as Medal)
@@ -598,6 +598,8 @@ const animator = new PipAnimator()
 /** Squash, dust, hit-stop, shake and the rest — advanced once per fixed step. */
 const juice = new Juice()
 juice.reducedMotion = settings.reducedMotion
+/** True when the last fixed step moved nothing (hit-stop, a finished run): cargo then rests where it is. */
+let worldHeld = false
 /** Fixed steps the loop held for juice (hit-stop, death pop). The browser check reads it. */
 let heldSteps = 0
 
@@ -625,6 +627,7 @@ function advance(input: SimInput): void {
 
   prevX = before.x
   prevY = before.y
+  worldHeld = sim.goalReached
   // Captured before the step: `before` is the live player object, which stepSim mutates in place.
   const fromX = sim.player.x
   sounds.before(sim, input)
@@ -1341,6 +1344,7 @@ function frame(now: number): void {
         juice.tickHold()
         prevX = sim.player.x
         prevY = sim.player.y
+        worldHeld = true
         heldSteps += 1
         return
       }
@@ -1478,6 +1482,7 @@ function frame(now: number): void {
     // A seam-driven step has no stepper phase, so it draws the current state rather than blending
     // back towards the previous one.
     alpha: renderAlpha ?? stepper.alpha,
+    cargoAlpha: worldHeld ? 1 : (renderAlpha ?? stepper.alpha),
     power: sim.power,
     invuln: sim.invuln,
     checkpointClaimed:
