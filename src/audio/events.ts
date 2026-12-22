@@ -9,6 +9,8 @@ import { CRATE_CRAB_WINDUP_F, HOOK_GULL_DIVE_F } from '../game/enemies.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
 import { warpReady, type SimInput, type SimState } from '../game/sim.ts'
 import { switchPressed } from '../game/switches.ts'
+import type { GuardedWay } from '../levels/art-kit.ts'
+import { wayIsClear } from '../levels/guarded-way.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import type { SoundEvent } from './recipes.ts'
 
@@ -58,6 +60,9 @@ export class SoundWatcher {
   /** The events of the last step, in a fixed order. Reused: valid until the next `after`. */
   readonly events: SoundEvent[] = []
 
+  /** The level's guarded way, or undefined where it has none. The shell sets it with each new run. */
+  way: GuardedWay | undefined = undefined
+
   private frames = 0
   private jumpFires = false
   private wasGrounded = false
@@ -81,6 +86,8 @@ export class SoundWatcher {
   private warpReady = false
   private warpFired = false
   private taken = 0
+  /** The guarded way was clear before the step. */
+  private clear = false
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
   before(sim: SimState, input: SimInput): void {
@@ -113,6 +120,12 @@ export class SoundWatcher {
     this.warpReady = warpReady(sim)
     this.warpFired = sim.warpFired
     this.taken = takenWells(sim)
+    this.clear = this.wayClear(sim)
+  }
+
+  /** The very condition the red chevrons are lit by. */
+  private wayClear(sim: SimState): boolean {
+    return this.way !== undefined && wayIsClear(this.way, sim.enemies.enemies, sim.field.echoes)
   }
 
   /** The sounds the step raised. Call it right after `stepSim`, with the same input. */
@@ -214,6 +227,8 @@ export class SoundWatcher {
     // frame, so two doors changing together still arrive as one cue.
     if (pressedSwitches(sim) > this.pressed) out.push('echo-switch')
     if (openDoors(sim) !== this.open) out.push('echo-door')
+
+    if (!this.clear && this.wayClear(sim)) out.push('way-clear')
 
     if (!this.goal && sim.goalReached) out.push('goal')
     return out

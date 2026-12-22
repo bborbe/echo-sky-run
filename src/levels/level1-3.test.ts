@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { SoundWatcher } from '../audio/events.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { METER_MAX, PLAYER_W, SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
 import { CHASER_BOT, CHECKPOINT, GEAR_GOOMBA, GUST_WING, isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
 import { isDecorIndex, meadowGrid } from '../render/art/meadow.ts'
+import { paintGuardedWay } from '../render/art/hatch.ts'
+import { MEADOW_PAINT } from '../render/art/palette.ts'
 import { wayIsClear } from '../render/world.ts'
 import { resolveLevel } from './resolve.ts'
 import { decodeInputs } from './replay-format.ts'
@@ -169,6 +172,8 @@ describe('Rooftop Ruse', () => {
       readonly life?: number
       /** The frame of the jump the Echo is left at; at the top of the jump when absent. */
       readonly echoAt?: number
+      /** Called after every step, with whether the way's sound rang on it. */
+      readonly each?: (sim: SimState, rang: boolean) => void
     }
     interface Outcome {
       readonly end: 'out' | 'hit' | 'refused' | 'late'
@@ -183,7 +188,9 @@ describe('Rooftop Ruse', () => {
 
     /** Walk into the cellar, turn round there, run back, climb out through the hatch and on to the balcony. */
     function escape(o: Try): Outcome {
-      const { at, lure, wait = 0, up = 50, careful = false, h = SMALL_H, sprint = false, life, echoAt } = o
+      const { at, lure, wait = 0, up = 50, careful = false, h = SMALL_H, sprint = false, life, echoAt, each } = o
+      const ears = each === undefined ? null : new SoundWatcher()
+      if (ears !== null) ears.way = WAY
       const sim = standing(46.4, PASSAGE_ROW, h)
       if (sprint) sim.player.meter = METER_MAX
       let stage: 'in' | 'echo' | 'wait' | 'back' | 'court' = 'in'
@@ -263,7 +270,9 @@ describe('Rooftop Ruse', () => {
           }
         }
         held = input.jump
+        ears?.before(sim, input)
         stepSim(sim, input)
+        if (ears !== null) each?.(sim, ears.after(sim, input).includes('way-clear'))
         if (input.echoPressed && life !== undefined && sim.field.echoes.length > 0) sim.field.echoes[0].life = life
         if (sim.deaths > 0 || sim.invuln > 0) return { end: 'hit', court, lit, litJump }
       }
@@ -338,12 +347,35 @@ describe('Rooftop Ruse', () => {
       }
     }
 
+    /** What is painted red on the wall behind the hatch, and on the wall the trail runs along. */
+    function red(clear: boolean, frames: number): { chevrons: number; trail: number } {
+      const count = { chevrons: 0, trail: 0 }
+      const along = WAY.trail.floorRow * TILE - TILE
+      paintGuardedWay((_x, y, _w, _h, colour) => {
+        if (colour === MEADOW_PAINT.poppy) count[y >= along ? 'trail' : 'chevrons']++
+      }, WAY, clear, frames)
+      return count
+    }
+
     it('shows him red chevrons only when the way is free: whenever they are lit he gets through', () => {
       let dark = 0
+      let rings = 0
       for (const h of [SMALL_H, SUPER_H]) {
         for (const at of range(51.75, 58.75, 0.25)) {
           for (const wait of [0, 60, 120]) {
-            const tried = escape({ at, lure: true, wait, h })
+            let was = false
+            const each = (sim: SimState, rang: boolean): void => {
+              // The trail turns round with the chevrons, and the sound rings on the frame they light up.
+              const clear = wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes)
+              if (rang !== (clear && !was)) throw new Error(`Echo at ${at}, wait ${wait}, height ${h}, frame ${sim.frames}: rang ${rang}, clear ${clear}`)
+              if (clear !== was) {
+                const { chevrons, trail } = red(clear, sim.frames)
+                expect({ chevrons: chevrons > 0, trail: trail > 0 }).toEqual({ chevrons: clear, trail: clear })
+              }
+              if (rang) rings++
+              was = clear
+            }
+            const tried = escape({ at, lure: true, wait, h, each })
             if (tried.lit) expect(tried.end, `Echo at ${at}, wait ${wait}, height ${h}`).toBe('out')
             else dark++
             if (at < BAY.from - 0.4) expect(tried.lit, `Echo at ${at}`).toBe(false)
@@ -351,13 +383,34 @@ describe('Rooftop Ruse', () => {
         }
       }
       expect(dark).toBeGreaterThan(30)
+      expect(rings).toBeGreaterThan(30)
+      expect(red(false, 0)).toEqual({ chevrons: 0, trail: 0 })
       // And without an Echo they stay dark, wherever he stands.
       for (const at of [47, 50, 53, 56, 58.5]) {
         const sim = standing(at, at < CELLAR.fromCol ? PASSAGE_ROW : at > CELLAR.benchCol ? CELLAR.floorRow - 2 : CELLAR.floorRow)
+        const ears = new SoundWatcher()
+        ears.way = WAY
         for (let f = 0; f < 400; f++) {
+          ears.before(sim, IDLE)
           stepSim(sim, IDLE)
+          expect(ears.after(sim, IDLE)).not.toContain('way-clear')
           expect(wayIsClear(WAY, sim.enemies.enemies, sim.field.echoes)).toBe(false)
         }
+      }
+    })
+
+    it('rings once for the whole escape, and never in a level without a guarded way', () => {
+      for (const way of [WAY, undefined]) {
+        const sim = createSim(MAP)
+        const ears = new SoundWatcher()
+        ears.way = way
+        let rings = 0
+        for (const input of decodeInputs(RUN)) {
+          ears.before(sim, input)
+          stepSim(sim, input)
+          if (ears.after(sim, input).includes('way-clear')) rings++
+        }
+        expect(rings).toBe(way === undefined ? 0 : 1)
       }
     })
 

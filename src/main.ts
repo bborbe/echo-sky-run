@@ -580,6 +580,8 @@ const fixtureSprites: readonly FixtureSprite[] = fixtureMode
 
 function newSim(): SimState {
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
+  const kit = artKitFor(currentLevel)
+  sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
   if (spawnPoint !== null) {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
