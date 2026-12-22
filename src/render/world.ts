@@ -32,6 +32,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
+import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, TILE } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
 import {
@@ -51,6 +52,7 @@ import {
   HOOK_GULL,
   LATCHED_DOOR,
   MIRROR_SLIME,
+  MOVING_WALL,
   NIMBUS,
   PISTON,
   PISTON_PHASE_1,
@@ -64,7 +66,11 @@ import {
   SPAWN,
   SPIKE_BEETLE,
   STEAM_TURTLE,
+  SWITCH_TIMED_DOOR,
   TIMED_DOOR,
+  TIMED_DOOR_PHASE_1,
+  TIMED_DOOR_PHASE_2,
+  TIMED_DOOR_PHASE_3,
   WATER,
   WIND_LEFT,
   WIND_RIGHT,
@@ -154,6 +160,9 @@ export interface GhostView {
 /** The Echo Goggles badge's screen position: top-left, clear of the HUD-free play area's edges. */
 const GOGGLES_BADGE_X = 4
 const GOGGLES_BADGE_Y = 4
+/** The Echo-limit badge's screen position: top-left, the same corner as the goggles badge. */
+const ECHO_BADGE_X = 4
+const ECHO_BADGE_Y = 4
 
 /** The live boss, in level coordinates: its phase, its body box and the pose to draw. */
 export interface BossView {
@@ -194,6 +203,16 @@ export interface WorldState {
   readonly invuln: number
   /** The level grants the Echo Goggles (1-S alone): the badge is drawn while they are active. */
   readonly goggles?: boolean
+  /**
+   * World 5's Echo limit: how many Echoes the room has left, and the room's limit. Absent on every
+   * level without the limit, and then no badge is drawn.
+   */
+  readonly echoesLeft?: number
+  readonly echoLimit?: number
+  /** Timed doors, drawn on the boxes the collision uses: a shut one a slab, an open one parted jambs. */
+  readonly timedDoors?: readonly TimedDoor[]
+  /** Moving walls, drawn at the frame's position along their tracks. */
+  readonly walls?: readonly MovingWall[]
   /** The Clockwork Baron while its fight is live, or undefined on a level with no boss. */
   readonly boss?: BossView
   readonly checkpointClaimed: boolean
@@ -212,8 +231,6 @@ export interface WorldState {
   readonly props: PropField
   /** The level's Relic Coins, so a collected coin is not drawn. Optional: previews may omit it. */
   readonly relicCoins?: RelicCoinField
-  /** World 4's timed doors, so the drawn door matches the box the sim collides with. Optional. */
-  readonly timedDoors?: readonly TimedDoor[]
   /**
    * The simulation's own frame count. A prop's extension and angle are derived from it, so the
    * drawn prop and the box `pistonSolid` tests read the same clock — `tick` advances per rendered
@@ -424,6 +441,27 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
   const jamb = Math.min(DOOR_JAMB_PX, Math.floor(img.width / 2))
   ctx.drawImage(img, 0, 0, jamb, img.height, x, y, jamb, img.height)
   ctx.drawImage(img, img.width - jamb, 0, jamb, img.height, x + img.width - jamb, y, jamb, img.height)
+}
+
+/**
+ * A moving wall: drawn once per track, from its first `j` cell, on the 16×128 box the collision uses
+ * at this frame. The other cells of the track draw nothing, so the run of `j` is only the track.
+ */
+const DRAW_MOVING_WALL: PropPainter = (ctx, cell, _frame, state, palette) => {
+  const walls = state.walls
+  if (walls === undefined) return
+  for (const wall of walls) {
+    if (wall.minX !== cell.x || wall.y + wall.h !== cell.floor) continue
+    const x = Math.round(movingWallX(wall, state.frames))
+    ctx.fillStyle = palette?.outline ?? INK.outline
+    ctx.fillRect(x, wall.y, wall.w, wall.h)
+    ctx.fillStyle = palette?.earth ?? INK.earth
+    ctx.fillRect(x + 1, wall.y + 1, wall.w - 2, wall.h - 2)
+    ctx.fillStyle = palette?.earthDark ?? INK.earthDark
+    ctx.fillRect(x + 1, wall.y + wall.h - 8, wall.w - 2, 7)
+    ctx.fillStyle = palette?.grassLit ?? INK.grassLit
+    ctx.fillRect(x + 1, wall.y + 1, wall.w - 2, 3)
+  }
 }
 
 /**
@@ -924,6 +962,7 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [DOOR, DRAW_ECHO_DOOR],
   // A latching door is drawn identically to a plain one; only its open/closed state differs.
   [LATCHED_DOOR, DRAW_ECHO_DOOR],
+  [MOVING_WALL, DRAW_MOVING_WALL],
   [PISTON, DRAW_PISTON],
   // The phase tiles are the same machine on a different clock (D3); the sim places a prop for each.
   [PISTON_PHASE_1, DRAW_PISTON],
@@ -938,6 +977,11 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [CONVEYOR_LEFT, DRAW_CONVEYOR],
   [SAW_BLADE, DRAW_SAW_BLADE],
   [TIMED_DOOR, DRAW_TIMED_DOOR],
+  // The phase tiles are the same door on a different clock; K is the switch-started door.
+  [TIMED_DOOR_PHASE_1, DRAW_TIMED_DOOR],
+  [TIMED_DOOR_PHASE_2, DRAW_TIMED_DOOR],
+  [TIMED_DOOR_PHASE_3, DRAW_TIMED_DOOR],
+  [SWITCH_TIMED_DOOR, DRAW_TIMED_DOOR],
 ])
 
 /**
@@ -1342,8 +1386,24 @@ export class WorldPainter {
     // Last, so the cue reads over Pip, the effects and the particles rather than behind them.
     this.drawRefusalCue(ctx, px, py, state, viewW, camX, camY)
     ctx.restore()
-    // Screen space, so the badge stays put while the camera scrolls.
+    // Screen space, so the badges stay put while the camera scrolls.
     if (state.goggles === true) this.drawGogglesBadge(ctx)
+    if (state.echoLimit !== undefined && state.echoesLeft !== undefined) this.drawEchoLimitBadge(ctx, state.echoesLeft)
+  }
+
+  /**
+   * World 5's Echo limit badge: how many Echoes the room has left, top-left, readable before the
+   * player needs one. Red at zero, so an empty supply reads as a state rather than a missing count.
+   */
+  private drawEchoLimitBadge(ctx: CanvasRenderingContext2D, left: number): void {
+    const text = `ECHO ${left}`
+    const w = textWidth(text) + 8
+    const h = GLYPH_H + 6
+    ctx.fillStyle = this.palette.brass
+    ctx.fillRect(ECHO_BADGE_X, ECHO_BADGE_Y, w, h)
+    ctx.fillStyle = this.palette.panel
+    ctx.fillRect(ECHO_BADGE_X + 1, ECHO_BADGE_Y + 1, w - 2, h - 2)
+    this.text(ctx, text, ECHO_BADGE_X + 4, ECHO_BADGE_Y + 3, left > 0 ? 'cream' : 'refuse')
   }
 
   /**

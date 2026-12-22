@@ -113,15 +113,46 @@ export async function pressTwiceInTheVault(page, url) {
     const game = window.__echoSkyRun
     game.reset()
     for (let i = 0; i < 60; i++) game.step({ left: true })
-    for (let i = 0; i < 6; i++) game.step({ jump: true, jumpPressed: i === 0, right: true, run: true })
-    game.step({ jump: true, right: true, run: true, echoPressed: true })
+    for (let i = 0; i < 6; i++) game.step({ jump: true, jumpPressed: i === 0, right: true, sprint: true })
+    game.step({ jump: true, right: true, sprint: true, echoPressed: true })
     const refused = { sign: game.wallSign() !== null, echoes: game.state().echoes }
-    for (let i = 0; i < 14; i++) game.step({ jump: true, right: true, run: true })
+    for (let i = 0; i < 14; i++) game.step({ jump: true, right: true, sprint: true })
     const between = game.wallSign() !== null
-    game.step({ jump: true, right: true, run: true, echoPressed: true })
+    game.step({ jump: true, right: true, sprint: true, echoPressed: true })
     return { refused, between, placed: { sign: game.wallSign() !== null, echoes: game.state().echoes } }
   })
 }
+
+/**
+ * Where a room has a number of Echoes: on its last platform, falling past the edge, once with one left and
+ * once with none. The spent ones have faded, so the key is no warp, and the way on needs no Echo, so the
+ * room does not start over.
+ */
+export async function pressWithoutSupply(page, url) {
+  const press = async (spend) => {
+    await page.goto(`${url}?level=test-fair-warp&x=1960&y=34`, { waitUntil: 'load' })
+    await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 60000 })
+    return page.evaluate((spend) => {
+      const game = window.__echoSkyRun
+      const EDGE = 119 * 16
+      for (let i = 0; i < 20; i++) game.step({})
+      for (let n = 0; n < spend; n++) {
+        for (let i = 0; i < 12; i++) game.step({ jump: true, jumpPressed: i === 0, echoPressed: i === 10 })
+        // On the Echo until it fades, then down to the floor for the next charge.
+        for (let i = 0; i < 300; i++) game.step({})
+      }
+      for (let i = 0; i < 200 && game.state().y < 38; i++) game.step({ left: game.state().x + 12 > EDGE })
+      const { echoesLeft, airCharges, echoes, x, y } = game.state()
+      game.step({ echoPressed: true })
+      return { echoesLeft, airCharges, echoes, x, y, sign: game.wallSign() !== null, cue: game.refusalCue()?.active === true ? game.refusalCue().text : null }
+    }, spend)
+  }
+  return { left: await press(1), spent: await press(2) }
+}
+
+export const SUPPLY_SIGN_RULE = 'with the room\'s Echoes used up the wall gets no blame; with one left it does'
+export const holdsSupplySignRule = (r) =>
+  r.left.echoesLeft === 1 && r.left.sign && r.left.cue === null && r.spent.echoesLeft === 0 && !r.spent.sign && r.spent.cue === 'NO ECHOES'
 
 export const VAULT_SIGN_RULE = 'in 1-S too the wall sign goes at once when the next press places an Echo'
 export const holdsVaultSignRule = (r) => r.refused.sign && r.refused.echoes === 0 && r.between && !r.placed.sign && r.placed.echoes === 1
@@ -145,11 +176,13 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
   await slowTo(1)
   const other = await pressForOtherReasons(page, url)
   const vault = await pressTwiceInTheVault(page, url)
+  const supply = await pressWithoutSupply(page, url)
   await browser.close()
   const results = [
     [holdsWallSignRule(wall), WALL_SIGN_RULE, wall],
     [holdsOtherReasonsRule(other), OTHER_REASONS_RULE, other],
     [holdsVaultSignRule(vault), VAULT_SIGN_RULE, vault],
+    [holdsSupplySignRule(supply), SUPPLY_SIGN_RULE, supply],
   ]
   for (const [ok, rule, seen] of results) console.log(`${ok ? 'PASS' : 'FAIL'}  ${rule}: ${JSON.stringify(seen)}`)
   process.exit(results.every(([ok]) => ok) ? 0 : 1)
