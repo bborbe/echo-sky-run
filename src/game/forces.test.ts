@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest'
+import { ECHO_H, ECHO_LIFE_F, ECHO_W } from '../echo/echo.ts'
+import { parseLevel } from '../physics/tilemap.ts'
+import { NO_ASSISTS } from './assists.ts'
+import { createSim, stepSim, type SimInput } from './sim.ts'
+import {
+  CONVEYOR_ECHO_ACCEL_PX_F2,
+  CONVEYOR_ECHO_SPEED_PX_F,
+  WATER_ECHO_FLOAT_PX_F,
+  WIND_ECHO_ACCEL_PX_F2,
+  WIND_ECHO_DRIFT_PX_F,
+  warpLanding,
+} from './forces.ts'
+
+const STILL: SimInput = {
+  left: false,
+  right: false,
+  jump: false,
+  jumpPressed: false,
+  sprint: false,
+  echoPressed: false,
+}
+
+/**
+ * One force zone on row 1, a floor below it, and a spawn and goal. The tests inject a live Echo into
+ * the sim's own list, so the forces run through `stepSim` exactly as they do in a level.
+ */
+const WIND_LEVEL = parseLevel(['................', 'SAAAAAAAAAAAAAAF', '################'])
+const WATER_LEVEL = parseLevel(['................', 'S~~~~~~~~~~~~~~F', '################'])
+const CONVEYOR_LEVEL = parseLevel(['................', 'S..............F', '>>>>>>>>>>>>>>>>'])
+const SAW_LEVEL = parseLevel(['................', 'SzzzzzzzzzzzzzzF', '################'])
+
+/** A sim with one live Echo injected into the field the step reads. */
+function simWithEcho(
+  map: ReturnType<typeof parseLevel>,
+  echo: { x: number; y: number; vx?: number },
+  momentum = false,
+) {
+  const sim = createSim(map, NO_ASSISTS, momentum ? { momentumEcho: true } : {})
+  sim.field.echoes.push({ x: echo.x, y: echo.y, w: ECHO_W, h: ECHO_H, life: ECHO_LIFE_F, vx: echo.vx })
+  return sim
+}
+
+function run(sim: ReturnType<typeof createSim>, frames: number): void {
+  for (let i = 0; i < frames; i++) stepSim(sim, STILL)
+}
+
+/**
+ * The matrix: one case per force × Echo state — twelve in all. The three states are the ones the
+ * worlds teach: a static Echo (world 1), a momentum Echo (world 2) and a warp-destination Echo
+ * (world 3, whose warp input is that task's; here the Echo's post-force position is the destination).
+ *
+ * The count is asserted below, so a deleted case is a load-time failure rather than a quietly smaller
+ * suite — vitest passes a run with a test simply removed.
+ */
+interface Case {
+  readonly name: string
+  readonly check: () => void
+}
+
+const CASES: readonly Case[] = [
+  {
+    name: 'wind / static: drifts at the spec drift',
+    check: () => {
+      const sim = simWithEcho(WIND_LEVEL, { x: 32, y: 16 })
+      run(sim, 10)
+      expect(sim.field.echoes[0].x).toBeCloseTo(32 + 10 * WIND_ECHO_DRIFT_PX_F, 6)
+    },
+  },
+  {
+    name: 'wind / momentum: accelerates instead of displacing',
+    check: () => {
+      const sim = simWithEcho(WIND_LEVEL, { x: 32, y: 16, vx: 0 }, true)
+      run(sim, 4)
+      expect(sim.field.echoes[0].vx).toBeCloseTo(4 * WIND_ECHO_ACCEL_PX_F2, 6)
+    },
+  },
+  {
+    name: 'wind / warp-destination: moves with the static Echo',
+    check: () => {
+      const sim = simWithEcho(WIND_LEVEL, { x: 32, y: 16 })
+      run(sim, 10)
+      expect(warpLanding(sim.field.echoes[0])).toEqual({ x: 32 + 10 * WIND_ECHO_DRIFT_PX_F, y: 16 })
+    },
+  },
+  {
+    name: 'water / static: floats at the spec speed',
+    check: () => {
+      const sim = simWithEcho(WATER_LEVEL, { x: 32, y: 16 })
+      run(sim, 4)
+      expect(sim.field.echoes[0].y).toBeCloseTo(16 - 4 * WATER_ECHO_FLOAT_PX_F, 6)
+    },
+  },
+  {
+    name: 'water / momentum: floats at the same speed',
+    check: () => {
+      const sim = simWithEcho(WATER_LEVEL, { x: 32, y: 16, vx: 0 }, true)
+      run(sim, 4)
+      expect(sim.field.echoes[0].y).toBeCloseTo(16 - 4 * WATER_ECHO_FLOAT_PX_F, 6)
+    },
+  },
+  {
+    name: 'water / warp-destination: moves with the floated Echo',
+    check: () => {
+      const sim = simWithEcho(WATER_LEVEL, { x: 32, y: 16 })
+      run(sim, 4)
+      expect(warpLanding(sim.field.echoes[0])).toEqual({ x: 32, y: 16 - 4 * WATER_ECHO_FLOAT_PX_F })
+    },
+  },
+  {
+    name: 'conveyor / static: carried while standing on it',
+    check: () => {
+      // The belt is the solid floor row; an Echo on its top touches it and never overlaps it.
+      const sim = simWithEcho(CONVEYOR_LEVEL, { x: 32, y: 28 })
+      run(sim, 10)
+      expect(sim.field.echoes[0].x).toBeCloseTo(32 + 10 * CONVEYOR_ECHO_SPEED_PX_F, 6)
+    },
+  },
+  {
+    name: 'conveyor / momentum: accelerates while standing on it',
+    check: () => {
+      const sim = simWithEcho(CONVEYOR_LEVEL, { x: 32, y: 28, vx: 0 }, true)
+      run(sim, 4)
+      expect(sim.field.echoes[0].vx).toBeCloseTo(4 * CONVEYOR_ECHO_ACCEL_PX_F2, 6)
+    },
+  },
+  {
+    name: 'conveyor / warp-destination: moves with the carried Echo',
+    check: () => {
+      const sim = simWithEcho(CONVEYOR_LEVEL, { x: 32, y: 28 })
+      run(sim, 10)
+      expect(warpLanding(sim.field.echoes[0])).toEqual({ x: 32 + 10 * CONVEYOR_ECHO_SPEED_PX_F, y: 28 })
+    },
+  },
+  {
+    name: 'saw blade / static: destroyed',
+    check: () => {
+      const sim = simWithEcho(SAW_LEVEL, { x: 32, y: 16 })
+      run(sim, 1)
+      expect(sim.field.echoes).toHaveLength(0)
+    },
+  },
+  {
+    name: 'saw blade / momentum: destroyed',
+    check: () => {
+      const sim = simWithEcho(SAW_LEVEL, { x: 32, y: 16, vx: 0 }, true)
+      run(sim, 1)
+      expect(sim.field.echoes).toHaveLength(0)
+    },
+  },
+  {
+    name: 'saw blade / warp-destination: no destination left',
+    check: () => {
+      const sim = simWithEcho(SAW_LEVEL, { x: 32, y: 16 })
+      run(sim, 1)
+      // The Echo the warp would target is gone from the field the warp reads.
+      expect(sim.field.echoes.some((e) => e.x === 32)).toBe(false)
+    },
+  },
+]
+
+if (CASES.length !== 12) {
+  throw new Error(`the force × Echo matrix must hold 12 cases, has ${CASES.length}`)
+}
+
+describe('forces on a live Echo — one case per force × state', () => {
+  it.each(CASES)('$name', ({ check }) => check())
+})
