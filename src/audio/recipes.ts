@@ -52,10 +52,14 @@ export const WORLD1_EVENTS = [
 /** The Clockwork Baron's own sounds (spec § 9): the hit, the telegraph and the collapse. */
 export const BARON_EVENTS = ['baron-hit', 'baron-telegraph', 'baron-defeat'] as const
 
+/** Brasswater Harbour's first enemy sound: the Crate-Crab's snap. */
+export const HARBOUR_EVENTS = ['crate-crab-snap'] as const
+
 export type SoundEvent =
   | (typeof GAME_EVENTS)[number]
   | (typeof WORLD1_EVENTS)[number]
   | (typeof BARON_EVENTS)[number]
+  | (typeof HARBOUR_EVENTS)[number]
 
 /** Recipes for actions not in 1-1 yet. They are rendered and unit-tested now, and fire once built. */
 export const LATER_RECIPES = ['spin', 'coin', 'switch'] as const
@@ -96,6 +100,7 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'baron-hit': 'baron-hit',
   'baron-telegraph': 'baron-telegraph',
   'baron-defeat': 'baron-defeat',
+  'crate-crab-snap': 'crate-crab-snap',
 }
 
 /** A brass note: two detuned saws through a low-pass that opens with the envelope. */
@@ -424,6 +429,15 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'saw', at: 0, dur: 0.55, freq: hz(50), freqEnd: hz(26), gain: 0.24, attack: 0.01, decay: 0.25, sustain: 0.5, release: 0.15, lowpass: 900 },
     { wave: 'triangle', at: 0.2, dur: 0.45, freq: hz(62), freqEnd: hz(38), gain: 0.14, decay: 0.2, sustain: 0.4, release: 0.12 },
   ],
+
+  // --- Brasswater Harbour's first enemy
+  // The Crate-Crab's snap: a timber clack as the crate lurches, then the brass pincer closing in two
+  // quick falling clicks.
+  'crate-crab-snap': [
+    { wave: 'noise', at: 0, dur: 0.05, freq: 1800, freqEnd: 500, gain: 0.38, decay: 0.05, sustain: 0, lowpass: 4200, seed: 83 },
+    { wave: 'square', at: 0.02, dur: 0.03, freq: 1150, freqEnd: 640, gain: 0.26, duty: 0.25, decay: 0.03, sustain: 0, lowpass: 5000 },
+    { wave: 'square', at: 0.055, dur: 0.06, freq: 520, freqEnd: 360, gain: 0.2, duty: 0.3, decay: 0.06, sustain: 0, lowpass: 3500 },
+  ],
 }
 
 /** Every recipe id: the 17 events of 1-1, the eight new world-1 entity recipes, then the later ones. */
@@ -440,5 +454,6 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   'baron-hit',
   'baron-telegraph',
   'baron-defeat',
+  'crate-crab-snap',
   ...LATER_RECIPES,
 ]

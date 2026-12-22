@@ -12,6 +12,7 @@ import { TILE } from '../physics/constants.ts'
 import {
   CHASER_BOT,
   CHECKPOINT,
+  CRATE_CRAB,
   findTile,
   findTiles,
   GEAR_GOOMBA,
@@ -51,6 +52,7 @@ const HITBOX_CHECKED: ReadonlyMap<string, string> = new Map([
   [SPIKE_BEETLE, 'spike-beetle'],
   [GUST_WING, 'gust-wing'],
   [CHASER_BOT, 'chaser-bot'],
+  [CRATE_CRAB, 'crate-crab'],
   [PISTON, 'piston'],
 ])
 
@@ -59,6 +61,7 @@ const UNMODELLED_BY_L: ReadonlyMap<string, string> = new Map([
   [SPIKE_BEETLE, 'spike-beetle'],
   [GUST_WING, 'gust-wing'],
   [CHASER_BOT, 'chaser-bot'],
+  [CRATE_CRAB, 'crate-crab'],
   [PISTON, 'piston'],
 ])
 

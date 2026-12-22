@@ -182,7 +182,7 @@ export interface ReachOptions {
 }
 
 /** Every character a level uses for an enemy or a collectible: stripped for the geometry search. */
-const ENEMY_AND_ITEM_TILES = /[gtbwr?n]/g
+const ENEMY_AND_ITEM_TILES = /[gtbwrc?n]/g
 
 /** The level rows with enemies and items removed — the criterion-1 map. */
 export function stripEnemiesAndItems(rows: readonly string[]): readonly string[] {

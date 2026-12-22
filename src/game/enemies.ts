@@ -2,7 +2,7 @@
 // reads the DOM, a clock or a random source, so the level's own test and the browser drive the same
 // rules.
 
-import { moveBox, type Box } from '../physics/collision.ts'
+import { groundUnder, moveBox, type Box } from '../physics/collision.ts'
 import { EPS, GRAVITY_FALL, MAX_FALL, TILE } from '../physics/constants.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 
@@ -15,6 +15,9 @@ export const GUST_WING_W = 16
 export const GUST_WING_H = 16
 export const CHASER_BOT_W = 16
 export const CHASER_BOT_H = 16
+/** Crate-Crab is wider than tall — a barrel lid on short legs. */
+export const CRATE_CRAB_W = 20
+export const CRATE_CRAB_H = 16
 /** Steam-Turtle is a tile wide and a tile and a half tall. */
 export const STEAM_TURTLE_W = 16
 export const STEAM_TURTLE_H = 24
@@ -36,6 +39,21 @@ export const CHASER_HP = 2
 /** A Gust-Wing's vertical path is a sine wave of this amplitude, one cycle per 2 s. */
 export const GUST_WING_AMPLITUDE = 24
 export const GUST_WING_PERIOD_F = 120
+/** A Crate-Crab patrols its platform at the walkers' half-pixel step. */
+export const CRATE_CRAB_SPEED = 0.5
+/** Wind-up frames a Crate-Crab holds its raised claws before the snap: 24 f = 0.4 s, a clear read. */
+export const CRATE_CRAB_WINDUP_F = 24
+/** Frames the snapped claw stays out after the wind-up. */
+export const CRATE_CRAB_SNAP_F = 10
+/** How far in front of its box the claw reaches on the snap. */
+export const CRATE_CRAB_REACH_PX = 20
+/** How close an Echo rider must pass for the crab to start its wind-up. */
+export const CRATE_CRAB_RANGE_PX = 44
+/** Frames between one snap ending and the next wind-up. */
+export const CRATE_CRAB_COOLDOWN_F = 30
+/** How close to the crab's own feet an Echo rider must be vertically for it to notice. */
+export const CRATE_CRAB_BAND_PX = 12
+
 /** A kicked shell slides at 3 px/f — six times its owner's walk, so it is a projectile, not a walker. */
 export const SHELL_SPEED = 3
 
@@ -65,6 +83,7 @@ export type EnemyKind =
   | 'spike-beetle'
   | 'gust-wing'
   | 'chaser-bot'
+  | 'crate-crab'
 /**
  * `walk` is a live enemy, `shell` a stomped turtle at rest, `sliding` a shell kicked into motion, and
  * `carried` a shell in Pip's hands — which follows him and collides with nothing.
@@ -88,6 +107,16 @@ export interface Enemy {
   windup: number
   /** The Gust-Wing's path centre; every other enemy ignores it. */
   baseY: number
+  /**
+   * Crate-Crab: frames into its snap cycle. 0 is patrolling, 1..CRATE_CRAB_WINDUP_F is the visible
+   * wind-up, and the next CRATE_CRAB_SNAP_F frames are the live claw. Optional so a hand-built
+   * fixture of another kind need not carry it; `createEnemy` always sets it.
+   */
+  snap?: number
+  /** Crate-Crab: the side its current (or last) snap faces. */
+  snapDir?: -1 | 1
+  /** Crate-Crab: frames before it may wind up again. */
+  cooldown?: number
   /** Set the frame the enemy leaves play; the field drops it before returning. */
   dead: boolean
 }
@@ -96,6 +125,11 @@ export interface EnemyField {
   enemies: Enemy[]
   /** The shell Pip carries, or null. A reference, not an index: the list is filtered every frame. */
   carried: Enemy | null
+}
+
+/** An Echo as the enemies read it: its box, plus the horizontal speed a momentum Echo carries. */
+export interface EchoBox extends Box {
+  readonly vx?: number
 }
 
 /** What a frame of enemy movement did to Pip, so the caller can apply the player's own rules. */
@@ -113,7 +147,13 @@ export interface EnemyEvents {
 const STOMPED: Enemy[] = []
 const EVENTS: { stomped: Enemy[]; hit: boolean } = { stomped: STOMPED, hit: false }
 /** The default Echo list for callers that pass none, so the hot path allocates nothing. */
-const NO_ECHOES: readonly Box[] = []
+const NO_ECHOES: readonly EchoBox[] = []
+/** No moving supports: callers that pass none give the crab tiles alone to stand on. */
+const NO_SUPPORTS: readonly Box[] = []
+/** A scratch footing probe for the Crate-Crab's platform edge, filled per use. */
+const FOOT_PROBE = { x: 0, y: 0, w: 2, h: 0 }
+/** A scratch claw box for the Crate-Crab's snap, filled per use. */
+const SNAP_BOX = { x: 0, y: 0, w: CRATE_CRAB_REACH_PX, h: 14 }
 
 /** The hitbox of a live enemy of this kind. Exported so the tilemap can anchor each spawn by its feet. */
 export function sizeOf(kind: EnemyKind): { w: number; h: number } {
@@ -126,6 +166,8 @@ export function sizeOf(kind: EnemyKind): { w: number; h: number } {
       return { w: GUST_WING_W, h: GUST_WING_H }
     case 'chaser-bot':
       return { w: CHASER_BOT_W, h: CHASER_BOT_H }
+    case 'crate-crab':
+      return { w: CRATE_CRAB_W, h: CRATE_CRAB_H }
     default:
       return { w: GEAR_GOOMBA_W, h: GEAR_GOOMBA_H }
   }
@@ -137,6 +179,8 @@ function speedOf(kind: EnemyKind): number {
       return GUST_WING_SPEED
     case 'chaser-bot':
       return CHASER_SPEED
+    case 'crate-crab':
+      return CRATE_CRAB_SPEED
     default:
       return ENEMY_WALK_SPEED
   }
@@ -149,11 +193,12 @@ export function createEnemyField(): EnemyField {
 /** A live enemy of this kind, with its top-left at (x, y). It starts walking toward `dir`. */
 export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 = -1): Enemy {
   const { w, h } = sizeOf(kind)
+  const speed = speedOf(kind)
   return {
     kind,
     x,
     y,
-    vx: dir * speedOf(kind),
+    vx: speed === 0 ? 0 : dir * speed,
     vy: 0,
     w,
     h,
@@ -162,6 +207,9 @@ export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 =
     age: 0,
     windup: 0,
     baseY: y,
+    snap: 0,
+    snapDir: dir,
+    cooldown: 0,
     dead: false,
   }
 }
@@ -216,7 +264,7 @@ export function stomps(player: Box, playerVy: number, e: Enemy): boolean {
  * The nearest of Pip and the Echoes within CHASER_RANGE, or null when both are out of reach. A
  * Chaser-Bot aims at the centre of the nearer box, which is what lets an Echo decoy it.
  */
-export function chaserTarget(e: Enemy, player: Box, echoes: readonly Box[]): Box | null {
+export function chaserTarget(e: Enemy, player: Box, echoes: readonly EchoBox[]): Box | null {
   const cx = e.x + e.w / 2
   const cy = e.y + e.h / 2
   let best: Box | null = null
@@ -252,6 +300,38 @@ function shellProof(kind: EnemyKind): boolean {
   return kind === 'chaser-bot'
 }
 
+/** True when the player's feet rest on one of the Echo platforms — Pip is an Echo rider. */
+function ridesEcho(player: Box, echoes: readonly EchoBox[]): boolean {
+  const feet = player.y + player.h
+  for (let i = 0; i < echoes.length; i++) {
+    const b = echoes[i]
+    if (Math.abs(feet - b.y) > 1) continue
+    if (player.x + player.w > b.x + EPS && player.x < b.x + b.w - EPS) return true
+  }
+  return false
+}
+
+/**
+ * True when an Echo rider is passing close to the crab at its own platform level. Only an Echo rider
+ * triggers the snap: a Pip walking the platform is met by the ordinary contact wind-up instead.
+ */
+function crabSeesRider(e: Enemy, player: Box, echoes: readonly EchoBox[]): boolean {
+  if (!ridesEcho(player, echoes)) return false
+  const gap = Math.max(e.x - (player.x + player.w), player.x - (e.x + e.w), 0)
+  if (gap > CRATE_CRAB_RANGE_PX) return false
+  const feet = player.y + player.h
+  const crabFeet = e.y + e.h
+  return feet >= crabFeet - CRATE_CRAB_BAND_PX && feet <= crabFeet + 4
+}
+
+/** The Crate-Crab's live claw box: the reach in front of its facing side, at its own height. */
+function crabSnapBox(e: Enemy): Box {
+  SNAP_BOX.x = (e.snapDir ?? 1) > 0 ? e.x + e.w : e.x - CRATE_CRAB_REACH_PX
+  SNAP_BOX.y = e.y + 1
+  SNAP_BOX.h = e.h - 2
+  return SNAP_BOX
+}
+
 /**
  * Advance every enemy one fixed step and resolve what each did to Pip. Mutates the field.
  *
@@ -265,7 +345,8 @@ export function stepEnemies(
   player: Box,
   playerVy: number,
   map: TileMap,
-  echoes: readonly Box[] = NO_ECHOES,
+  echoes: readonly EchoBox[] = NO_ECHOES,
+  supports: readonly Box[] = NO_SUPPORTS,
 ): EnemyEvents {
   // --- 1. move everything that moves on its own
   for (const e of field.enemies) {
@@ -295,8 +376,52 @@ export function stepEnemies(
       e.vx = target === null ? 0 : Math.sign(target.x + target.w / 2 - (e.x + e.w / 2)) * CHASER_SPEED
     }
 
+    // A Crate-Crab winds up when an Echo rider passes close, then snaps: the wind-up is a held,
+    // visible pose and the claw is live for the snap frames only. It patrols its platform and turns
+    // where the platform ends — the footing probe reads tiles and `supports`, so a future moving
+    // cargo platform needs only to be in that list, not a change here.
+    if (e.kind === 'crate-crab') {
+      const cooldown = e.cooldown ?? 0
+      const snap = e.snap ?? 0
+      if (cooldown > 0) e.cooldown = cooldown - 1
+      if (snap > 0) {
+        const next = snap + 1
+        e.snap = next
+        if (next > CRATE_CRAB_WINDUP_F + CRATE_CRAB_SNAP_F) {
+          e.snap = 0
+          e.cooldown = CRATE_CRAB_COOLDOWN_F
+        }
+      } else if (cooldown === 0 && crabSeesRider(e, player, echoes)) {
+        e.snap = 1
+        e.snapDir = player.x + player.w / 2 >= e.x + e.w / 2 ? 1 : -1
+      }
+    }
+
+    // A crab's footing: patrolling it turns at the platform edge, and during a wind-up it scuttles
+    // toward the rider only while the platform still runs ahead of it — it never walks off.
+    let crabStep = 0
+    if (e.kind === 'crate-crab') {
+      const snap = e.snap ?? 0
+      const windingUp = snap > 0 && snap <= CRATE_CRAB_WINDUP_F
+      const dir = snap > 0 ? (e.snapDir ?? 1) : e.vx > 0 ? 1 : -1
+      if (snap === 0 || windingUp) {
+        FOOT_PROBE.x = dir > 0 ? e.x + e.w + 0.01 : e.x - 0.01
+        FOOT_PROBE.y = e.y
+        FOOT_PROBE.w = 0.01
+        FOOT_PROBE.h = e.h
+        const footing = groundUnder(FOOT_PROBE, map, supports) !== 'none'
+        if (snap === 0) {
+          if (e.vy === 0 && !footing) e.vx = -e.vx
+          crabStep = e.vx
+        } else if (footing) {
+          crabStep = dir * CRATE_CRAB_SPEED
+        }
+      }
+    }
+
     e.vy = Math.min(e.vy + GRAVITY_FALL, MAX_FALL)
-    const moved = moveBox(enemyBox(e), e.vx, e.vy, map)
+    const stepping = e.kind === 'crate-crab' ? crabStep : e.vx
+    const moved = moveBox(enemyBox(e), stepping, e.vy, map, e.kind === 'crate-crab' ? supports : NO_SUPPORTS)
     e.x = moved.x
     e.y = moved.y
 
@@ -334,7 +459,7 @@ export function stepEnemies(
 
     if (stomps(player, playerVy, e)) {
       STOMPED.push(e)
-      if (e.kind === 'gear-goomba' || e.kind === 'gust-wing') e.dead = true
+      if (e.kind === 'gear-goomba' || e.kind === 'gust-wing' || e.kind === 'crate-crab') e.dead = true
       else if (e.kind === 'steam-turtle') toShell(e)
       else if (e.kind === 'chaser-bot') {
         e.hp -= 1
@@ -362,6 +487,9 @@ export function stepEnemies(
       e.windup = 0
     }
     if (e.windup >= WINDUP_F && overlaps(player, enemyBox(e))) hit = true
+    // The Crate-Crab's snap: the live claw box for the snap frames only. A rider who left the Echo
+    // for another platform is outside it, which is how the wind-up is dodged.
+    if (e.kind === 'crate-crab' && (e.snap ?? 0) > CRATE_CRAB_WINDUP_F && overlaps(player, crabSnapBox(e))) hit = true
   }
 
   // Compact in place rather than filtering: `filter` builds a new array every frame, and the

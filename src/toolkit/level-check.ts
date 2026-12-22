@@ -20,6 +20,7 @@ import { echoHoldsSwitch } from '../game/switches.ts'
 import {
   CHASER_BOT,
   CHECKPOINT,
+  CRATE_CRAB,
   DOOR,
   ECHO_SWITCH,
   EMPTY,
@@ -80,6 +81,7 @@ export const KNOWN_TILES: ReadonlySet<string> = new Set<string>([
   SPIKE_BEETLE,
   GUST_WING,
   CHASER_BOT,
+  CRATE_CRAB,
   QUESTION,
   CHECKPOINT,
   SIGN,

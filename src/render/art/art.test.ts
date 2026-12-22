@@ -3,6 +3,8 @@ import { ECHO_LIFE_F } from '../../echo/echo.ts'
 import {
   CHASER_BOT_H,
   CHASER_BOT_W,
+  CRATE_CRAB_H,
+  CRATE_CRAB_W,
   GEAR_GOOMBA_H,
   GEAR_GOOMBA_W,
   GUST_WING_H,
@@ -49,6 +51,8 @@ const MOVING = new Set([
   'spike-beetle-walk',
   'gust-wing-fly',
   'chaser-bot-walk',
+  'crate-crab-walk',
+  'crate-crab-windup',
   'nimbus-fly',
   'windmill-spin',
   'piston-legs',
@@ -151,6 +155,10 @@ describe('the sprite catalogue', () => {
       'spike-beetle-walk',
       'gust-wing-fly',
       'chaser-bot-walk',
+      'crate-crab-walk',
+      'crate-crab-windup',
+      'crate-crab-snap',
+      'crate-crab-claw',
       'nimbus-fly',
       'echo-switch',
       'echo-door',
@@ -191,6 +199,9 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     ['spike-beetle-walk', SPIKE_BEETLE_W, SPIKE_BEETLE_H],
     ['gust-wing-fly', GUST_WING_W, GUST_WING_H],
     ['chaser-bot-walk', CHASER_BOT_W, CHASER_BOT_H],
+    ['crate-crab-walk', CRATE_CRAB_W, CRATE_CRAB_H],
+    ['crate-crab-windup', CRATE_CRAB_W, CRATE_CRAB_H],
+    ['crate-crab-snap', CRATE_CRAB_W, CRATE_CRAB_H],
   ] as const
 
   it('keeps every hazard hitbox at 85–90 % of what is drawn, on each axis', () => {
@@ -216,6 +227,10 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     expect(drawn('spike-beetle-walk')).toEqual({ w: 18, h: 18 })
     expect(drawn('gust-wing-fly')).toEqual({ w: 18, h: 18 })
     expect(drawn('chaser-bot-walk')).toEqual({ w: 18, h: 18 })
+    expect(drawn('crate-crab-walk')).toEqual({ w: 23, h: 18 })
+    expect(drawn('crate-crab-windup')).toEqual({ w: 23, h: 18 })
+    expect(drawn('crate-crab-snap')).toEqual({ w: 23, h: 18 })
+    expect(drawn('crate-crab-claw')).toEqual({ w: 22, h: 12 })
     expect(drawn('piston-head')).toEqual({ w: 36, h: PISTON_H })
   })
 

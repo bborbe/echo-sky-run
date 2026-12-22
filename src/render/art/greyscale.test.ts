@@ -13,6 +13,9 @@ const HAZARDS = [
   'spike-beetle-walk',
   'gust-wing-fly',
   'chaser-bot-walk',
+  'crate-crab-walk',
+  'crate-crab-windup',
+  'crate-crab-snap',
   'piston-legs',
   'piston-head',
 ] as const

@@ -995,7 +995,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
 
   // Enemies move after the player, so a stomp is tested against the position he actually reached.
   // The Echo list is passed so a Chaser-Bot can target the nearer of Pip and an Echo.
-  const events = stepEnemies(sim.enemies, playerBox(sim.player), sim.player.vy, map, echoPlatforms(sim.field))
+  // The platform list goes in as the crabs' moving supports: windmill treads and piston heads today,
+  // moving cargo later — never a hard-coded ground row.
+  const events = stepEnemies(sim.enemies, playerBox(sim.player), sim.player.vy, map, echoPlatforms(sim.field), sim.platforms)
   sim.stomped = events.stomped
 
   // A peck: the run key, while mounted, reaches 24 px forward and defeats Gear-Goombas and Gust-Wings.

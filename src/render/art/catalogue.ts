@@ -14,6 +14,11 @@ import { ENDING_CROWN, ENDING_KEYS, ENDING_STAR } from './ending.ts'
 import {
   CHASER_BOT_KEYS,
   CHASER_BOT_WALK,
+  CRATE_CRAB_CLAW,
+  CRATE_CRAB_KEYS,
+  CRATE_CRAB_SNAP,
+  CRATE_CRAB_WALK,
+  CRATE_CRAB_WINDUP,
   GOOMBA_KEYS,
   GOOMBA_SQUASH,
   GOOMBA_WALK,
@@ -187,6 +192,13 @@ const DRAWN: readonly Animation[] = [
   { name: 'gust-wing-fly', kind: 'character', keys: GUST_WING_KEYS, frames: GUST_WING_FLY, moves: true },
   { name: 'chaser-bot-walk', kind: 'character', keys: CHASER_BOT_KEYS, frames: CHASER_BOT_WALK, moves: true },
   { name: 'nimbus-fly', kind: 'character', keys: NIMBUS_KEYS, frames: NIMBUS_FLY, moves: true },
+
+  // Brasswater Harbour's first enemy: the Crate-Crab's patrol, wind-up and snap.
+  { name: 'crate-crab-walk', kind: 'character', keys: CRATE_CRAB_KEYS, frames: CRATE_CRAB_WALK, moves: true },
+  { name: 'crate-crab-windup', kind: 'character', keys: CRATE_CRAB_KEYS, frames: CRATE_CRAB_WINDUP, moves: true },
+  { name: 'crate-crab-snap', kind: 'character', keys: CRATE_CRAB_KEYS, frames: [CRATE_CRAB_SNAP], moves: false },
+  // The claw at full reach, drawn at the live claw box while the snap is active.
+  { name: 'crate-crab-claw', kind: 'prop', keys: CRATE_CRAB_KEYS, frames: [CRATE_CRAB_CLAW], moves: false },
 
   // World 1's Echo switch, door, pistons and windmills (spec § 4).
   { name: 'echo-switch', kind: 'prop', keys: ECHO_SWITCH_KEYS, frames: [ECHO_SWITCH], moves: false },

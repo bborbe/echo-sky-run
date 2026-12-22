@@ -2,6 +2,7 @@ import type { SimInput } from '../game/sim.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import {
   CHASER_BOT,
+  CRATE_CRAB,
   GEAR_GOOMBA,
   GUST_WING,
   parseLevel,
@@ -80,7 +81,7 @@ export function recordRun(
 }
 
 /** The enemy and `?` tiles a recorded run strips, the same ones `level1-1.test.ts` strips. */
-const STRIPPED = new Set([GEAR_GOOMBA, STEAM_TURTLE, SPIKE_BEETLE, GUST_WING, CHASER_BOT, QUESTION])
+const STRIPPED = new Set([GEAR_GOOMBA, STEAM_TURTLE, SPIKE_BEETLE, GUST_WING, CHASER_BOT, CRATE_CRAB, QUESTION])
 
 /**
  * A level's rows with its enemies and `?` blocks removed — the map a golden replay is recorded on.

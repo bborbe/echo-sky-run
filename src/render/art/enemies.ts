@@ -413,3 +413,150 @@ export const NIMBUS_FLY: readonly Mask[] = [
     '..oowwwoooowwwoo..',
   ],
 ]
+
+// ---- Brasswater Harbour's enemies ------------------------------------------------------------
+// Each is drawn 18×18 around its 16×16 hitbox and faces left; the atlas mirrors it for the right.
+// The Crate-Crab is a wide wooden barrel-lid crab with one brass claw, so it never reads as the round
+// brass Gear-Goomba.
+
+export const CRATE_CRAB_KEYS: Keys = {
+  o: 'outline',
+  c: 'copper',
+  C: 'copperLight',
+  k: 'copperDark',
+  b: 'brass',
+  B: 'brassLight',
+  d: 'brassDark',
+  s: 'steel',
+  S: 'steelLight',
+  w: 'white',
+  a: 'amber',
+}
+
+/** Crate-Crab patrolling: a wooden barrel lid on short legs, eyes on stalks, one brass claw held forward. 23×18. */
+export const CRATE_CRAB_WALK: readonly Mask[] = [
+  [
+    '....SSSS....SSSS.......',
+    '....SwwS....SwwS.......',
+    '....SwwS....SwwS.......',
+    '....SSSS....SSSS.......',
+    '.....SsS.....SsS.......',
+    '.....SsS.....SsS.......',
+    '.....CCCCCCCCCCCCC.....',
+    '...CcccccccccccccccC...',
+    '.bBccckcccckcccckcccC..',
+    'bBBbcckcccckcccckccccC.',
+    'bBcbbckcccckcccckccccC.',
+    'bBBbbckcccckcccckccccC.',
+    'bBbbbBBBBBBBBBBBBBBBb..',
+    'bBBbddddddddddddddddb..',
+    'cCbbcckcccckcccckccCcCc',
+    'cCcCcCcccccccccccCcCcCc',
+    'cCcCc...cCc..cCc..cCcCc',
+    'cCcCc...cCc..cCc..cCcCc',
+  ],
+  [
+    '....SSSS....SSSS.......',
+    '....SwwS....SwwS.......',
+    '....SwwS....SwwS.......',
+    '....SSSS....SSSS.......',
+    '.....SsS.....SsS.......',
+    '.....SsS.....SsS.......',
+    '.....CCCCCCCCCCCCC.....',
+    '...CcccccccccccccccC...',
+    '.bBccckcccckcccckcccC..',
+    'bBBbcckcccckcccckccccC.',
+    'bBcbbckcccckcccckccccC.',
+    'bBBbbckcccckcccckccccC.',
+    'bBbbbBBBBBBBBBBBBBBBb..',
+    'bBBbddddddddddddddddb..',
+    '.cCccckcccckcccckcccCc.',
+    '.cCccCcccccccccccCccCc.',
+    '.cCcc...cCc..cCc..ccCc.',
+    '.cCcc...cCc..cCc..ccCc.',
+  ],
+]
+
+/** Crate-Crab winding up: its brass claw raised high and open, eyes glowing amber; the second frame trembles. */
+export const CRATE_CRAB_WINDUP: readonly Mask[] = [
+  [
+    'bBB.BBSS....SSSS.......',
+    'bBBbBBaS....SaaS.......',
+    'bBB.BBaS....SaaS.......',
+    'bBB.BBSS....SSSS.......',
+    '.bBBbBBS.....SsS.......',
+    '.bbBbbbS.....SsS.......',
+    '..bBBbCCCCCCCCCCCC.....',
+    '..bBbbcccccccccccccC...',
+    '..CbBbkcccckcccckcccC..',
+    '.CcccckcccckcccckccccC.',
+    '.CcccckcccckcccckccccC.',
+    '.CcccckcccckcccckccccC.',
+    '..bBBBBBBBBBBBBBBBBBb..',
+    '..bdddddddddddddddddb..',
+    'cCcCcckcccckcccckccCcCc',
+    'cCcCcCcccccccccccCcCcCc',
+    'cCcCc...cCc..cCc..cCcCc',
+    'cCcCc...cCc..cCc..cCcCc',
+  ],
+  [
+    '.bBB.BB.....SSSS.......',
+    '.bBBbBB.....SaaS.......',
+    '.bBB.BB.....SaaS.......',
+    '.bBB.BB.....SSSS.......',
+    '..bBBbBB.....SsS.......',
+    '..bbBbbb.....SsS.......',
+    '...bBBb..CCCCCCCCC.....',
+    '...bBbb..ccccccccccC...',
+    '....bBb..cckcccckcccC..',
+    '.CcccckcccckcccckccccC.',
+    '.CcccckcccckcccckccccC.',
+    '.CcccckcccckcccckccccC.',
+    '..bBBBBBBBBBBBBBBBBBb..',
+    '..bdddddddddddddddddb..',
+    'cCcCcckcccckcccckccCcCc',
+    'cCcCcCcccccccccccCcCcCc',
+    'cCcCc...cCc..cCc..cCcCc',
+    'cCcCc...cCc..cCc..cCcCc',
+  ],
+]
+
+/** Crate-Crab snapping: the braced body, claw shot forward — the live claw is the separate `crate-crab-claw` sprite. */
+export const CRATE_CRAB_SNAP: Mask = [
+  '....SSSS....SSSS.......',
+  '....SaaS....SaaS.......',
+  '....SaaS....SaaS.......',
+  '....SSSS....SSSS.......',
+  '.....SsS.....SsS.......',
+  '.....SsS.....SsS.......',
+  '.....CCCCCCCCCCCCC.....',
+  '...CcccccccccccccccC...',
+  '..CccckcccckcccckcccC..',
+  '.CcccckcccckcccckccccC.',
+  'bbcccckcccckcccckccccC.',
+  'bBbbcckcccckcccckccccC.',
+  'bbbBBBBBBBBBBBBBBBBBb..',
+  '..bdddddddddddddddddb..',
+  'cCcCcckcccckcccckccCcCc',
+  'cCcCcCcccccccccccCcCcCc',
+  'cCcCc...cCc..cCc..cCcCc',
+  'cCcCc...cCc..cCc..cCcCc',
+]
+
+/** The Crate-Crab's claw at full reach: an open brass pincer on an arm, drawn over the live claw box. 22×14. */
+export const CRATE_CRAB_CLAW: Mask = [
+  '......................',
+  '..bbbbbbbbb...........',
+  'bbbBBBBBBBB...........',
+  'BBBbbbbbbbb...........',
+  '..b....BBBBbbbbbbbbbbb',
+  '..b....bbbbBBBBBBBBBBB',
+  '.......bbbbbbddddddbbb',
+  '.......bbbbbbddddddbbb',
+  '.......bbbbBBBBBBBBBBB',
+  '..b....BBBBbbbbbbbbbbb',
+  '..bbbbbbbbb...........',
+  'BBBBBBBBBBB...........',
+  'bbbbbbbbbbb...........',
+  '......................',
+]

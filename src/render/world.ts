@@ -8,7 +8,7 @@
 
 import { ECHO_BLINK_F, ECHO_LIFE_F, type Echo } from '../echo/echo.ts'
 import type { ArtKit } from '../levels/art-kit.ts'
-import type { Enemy } from '../game/enemies.ts'
+import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
@@ -31,6 +31,7 @@ import type { PlayerState } from '../physics/player.ts'
 import {
   CHECKPOINT,
   CHASER_BOT,
+  CRATE_CRAB,
   DOOR,
   ECHO_SWITCH,
   GEAR_GOOMBA,
@@ -746,6 +747,7 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [SPIKE_BEETLE, 'enemy'],
   [GUST_WING, 'enemy'],
   [CHASER_BOT, 'enemy'],
+  [CRATE_CRAB, 'enemy'],
   [NIMBUS, 'nimbus'],
 ])
 
@@ -1173,6 +1175,23 @@ export class WorldPainter {
       img = this.frame('gust-wing-fly', Math.floor(tick / 8), facing)
     } else if (enemy.kind === 'chaser-bot') {
       img = this.frame('chaser-bot-walk', Math.floor(tick / 10), facing)
+    } else if (enemy.kind === 'crate-crab') {
+      // The frame's `facing` is 1 for the mask as drawn (facing left) and -1 for its mirror.
+      const snap = enemy.snap ?? 0
+      const dir = snap > 0 ? (enemy.snapDir ?? 1) : enemy.vx > 0 ? 1 : -1
+      const look: -1 | 1 = dir > 0 ? -1 : 1
+      if (snap > CRATE_CRAB_WINDUP_F) img = this.frame('crate-crab-snap', 0, look)
+      else if (snap > 0) img = this.frame('crate-crab-windup', Math.floor(tick / 5), look)
+      else img = this.frame('crate-crab-walk', Math.floor(tick / 10), look)
+      if (snap > CRATE_CRAB_WINDUP_F) {
+        // The extended claw sits on the live claw box: its arm starts 2 px inside the body and its
+        // pincer tip reaches exactly CRATE_CRAB_REACH_PX in front, so what is drawn is what hurts.
+        const claw = this.frame('crate-crab-claw', 0, look)
+        const dir = enemy.snapDir ?? 1
+        const cx = dir > 0 ? Math.round(enemy.x + enemy.w - 2) : Math.round(enemy.x - CRATE_CRAB_REACH_PX)
+        const cy = Math.round(enemy.y + 2)
+        ctx.drawImage(claw, cx, cy)
+      }
     } else if (enemy.mode === 'walk') {
       img = this.frame('turtle-walk', Math.floor(tick / 10), facing)
     } else if (enemy.mode === 'sliding') {

@@ -18,6 +18,8 @@ export const SPIKE_BEETLE = 'b'
 export const GUST_WING = 'w'
 /** A Chaser-Bot spawns in this cell, standing on the cell's floor. */
 export const CHASER_BOT = 'r'
+/** A Crate-Crab spawns in this cell, standing on the cell's floor. */
+export const CRATE_CRAB = 'c'
 /** A ? block: solid until hit from below, then it releases its contents. */
 export const QUESTION = '?'
 /** The midpoint checkpoint flag. */
@@ -148,6 +150,7 @@ export function findEnemySpawns(map: TileMap): { kind: EnemyKind; x: number; y: 
     [SPIKE_BEETLE, 'spike-beetle'],
     [GUST_WING, 'gust-wing'],
     [CHASER_BOT, 'chaser-bot'],
+    [CRATE_CRAB, 'crate-crab'],
   ] as const) {
     for (const cell of findEnemyKindSpawns(map, ch, kind)) spawns.push({ kind, ...cell })
   }
