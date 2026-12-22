@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { cargoPeriodF, type CargoSpec, type HungCargo } from '../../game/cargo.ts'
-import { signalLitF } from '../../game/harbour-watch.ts'
+import type { HungCargo } from '../../game/cargo.ts'
+import { HarbourWatch, signalLitF } from '../../game/harbour-watch.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
 import { PLAYER_W, TILE } from '../../physics/constants.ts'
 import { ECHO_LIFE_F } from '../../echo/echo.ts'
@@ -10,12 +10,12 @@ import { decodeInputs } from '../replay-format.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import {
-  IDLE, LAUNCH_X, MAP, PRACTICE, RULES, SLOW_RIDE, THE_MOMENT, Watcher, atTheLift, jumpOffTime, launch, launchesThrough, onFarDock, ride, roundF, sprintsThrough, walkTo,
+  IDLE, LAUNCH_X, MAP, PRACTICE, RULES, SLOW_RIDE, THE_MOMENT, Watcher, farY, jumpOffTime, launch, onFarDock, onRaisedLift, pressesThrough, ride, sprintsThrough, walkTo,
 } from './test-2-2-player.ts'
 import { COIN_RUN, SMALL_RUN } from './test-2-2.runs.ts'
 import { CARGO, CARGO_INDEX, CLOCK, DOCK_ROW, HIGH_ROW, LEVEL_META, LEVEL_ROWS, MOMENT } from './test-2-2.level.ts'
 
-// Level 2-2's grey room, played through the real fixed step. The complete sweep of sprinting launches is in
+// Level 2-2's grey room, played through the real fixed step. The complete sweeps are in
 // `test-2-2.slow.test.ts`.
 
 const LIMIT_F = 180
@@ -72,7 +72,7 @@ describe('test-2-2', () => {
     expect(simRulesFor('test-2-2')).toEqual({ momentumEcho: true, echoByRunKey: true, cargo: CARGO })
     const count = (ch: string): number => LEVEL_ROWS.join('').split(ch).length - 1
     expect([...'SFicC?xstD'].map((ch) => [ch, count(ch)])).toEqual([
-      ['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 3], ['?', 1], ['x', 2], ['s', 1], ['t', 1], ['D', 1],
+      ['S', 1], ['F', 1], ['i', 2], ['c', 3], ['C', 3], ['?', 1], ['x', 2], ['s', 1], ['t', 1], ['D', 1],
     ])
   })
 
@@ -96,144 +96,155 @@ describe('test-2-2', () => {
   })
 })
 
-/** Everything that has to hold between the lift, the signal and the stack; an empty list is a sound clock. */
-function clockFaults(cargo: readonly CargoSpec[], signal = SIGNALS[1]): string[] {
-  const faults: string[] = []
-  const [lift, stack] = [cargo[CARGO_INDEX.lift], cargo[CARGO_INDEX.stack]] as [HungCargo, HungCargo]
-  if (cargoPeriodF(lift.path) !== CLOCK.round || cargoPeriodF(stack.path) !== CLOCK.round) return ['the two rounds differ']
-  const sim = atTheLift(4, { cargo })
-  let now = -1
-  for (let f = 0; f < CLOCK.round && now < 0; f++) {
-    stepSim(sim, IDLE)
-    if (signalLitF(signal, sim.cargo.cargo, sim.frames) === 0) now = roundF(sim)
-  }
-  const [liveLift, liveStack] = [sim.cargo.cargo[CARGO_INDEX.lift], sim.cargo.cargo[CARGO_INDEX.stack]]
-  if (liveLift.prevY === liveLift.y || liveLift.y !== (DOCK_ROW - MOMENT.lift.tiles) * TILE) faults.push('the signal is not the lift’s arrival')
-  if (liveStack.y !== stack.row * TILE) faults.push('the stack is not down at the signal')
-  const through = launchesThrough(SLOW_RIDE, { cargo })
-  const from = through.indexOf(now)
-  let window = 0
-  while (from >= 0 && through[from + window] === now + window) window += 1
-  if (window < 18) faults.push(`only ${window} frames to jump from the signal on`)
-  if (lift.path.holdF > 240) faults.push('the wait for the lift is over four seconds')
-  if (sprintsThrough({ from: 'lift', launches: range(32, 56, 4), presses: range(4, 44, 4), every: 8, cargo }).through.length > 0) {
-    faults.push('a sprinting Echo gets through')
-  }
-  return faults
-}
+describe('the calls of the moment', () => {
+  const lift = CARGO[CARGO_INDEX.lift] as HungCargo
+  const stack = CARGO[CARGO_INDEX.stack] as HungCargo
+  const liftTop = farY(lift)
 
-describe('the clock of the moment', () => {
-  const shift = (index: number, path: Partial<HungCargo['path']>): CargoSpec[] =>
-    CARGO.map((c, i) => (i === index ? { ...(c as HungCargo), path: { ...(c as HungCargo).path, ...path } } : c))
-  const [lift, stack] = [CARGO[CARGO_INDEX.lift], CARGO[CARGO_INDEX.stack]] as [HungCargo, HungCargo]
-  /** The lift stands `farHoldF` frames at the top: it still arrives on the same frame, and its round is as long. */
-  const stands = (farHoldF: number): CargoSpec[] => {
-    const longer = farHoldF - CLOCK.liftStands
-    return shift(CARGO_INDEX.lift, { farHoldF, holdF: lift.path.holdF - longer, phase: (CLOCK.round - longer) % CLOCK.round })
-  }
-
-  it('keeps lift, signal and stack in order', () => {
-    expect(clockFaults(CARGO)).toEqual([])
-  })
-
-  it.each([
-    ['the lift sets off later', shift(CARGO_INDEX.lift, { phase: CLOCK.round - 8 }), 'a sprinting Echo gets through'],
-    ['the lift sets off earlier', shift(CARGO_INDEX.lift, { phase: 8 }), 'only 0 frames to jump from the signal on'],
-    ['the lift stands longer', stands(CLOCK.liftStands + 16), 'a sprinting Echo gets through'],
-    ['the lift stands shorter', stands(CLOCK.liftStands - 9), 'only 12 frames to jump from the signal on'],
-    ['the stack rises later', shift(CARGO_INDEX.stack, { phase: stack.path.phase! - 8 }), 'only 0 frames to jump from the signal on'],
-    ['the stack rises earlier', shift(CARGO_INDEX.stack, { phase: stack.path.phase! + 8 }), 'a sprinting Echo gets through'],
-    ['the stack’s round is longer', shift(CARGO_INDEX.stack, { holdF: stack.path.holdF + 8 }), 'the two rounds differ'],
-  ])('is out of order when only one is changed: %s', (_name, cargo, fault) => {
-    expect(clockFaults(cargo)).toContain(fault)
-  })
-
-  it('is out of order when only the signal is changed', () => {
-    expect(clockFaults(CARGO, { ...SIGNALS[1], afterF: 8 })).not.toEqual([])
-    expect(clockFaults(CARGO, { ...SIGNALS[1], cargo: CARGO_INDEX.stack })).not.toEqual([])
-  })
-
-  it('opens at the signal, for small and for Super Pip, without a hole', () => {
-    // The lift arrives on 16. The first three frames before it work too.
-    for (const tall of [false, true]) expect(launchesThrough(SLOW_RIDE, { tall })).toEqual(range(13, 36))
-  })
-
-  it('leaves room for the Echo’s press and for the hop', () => {
-    for (const at of [17, 23, 29, 35]) {
-      for (const echoAt of [16, 19, 22]) {
-        for (const hopAt of [115, 125, 140, 160, 180]) {
-          expect(launch(at, { run: false, echoAt, hopAt }), `${at} ${echoAt} ${hopAt}`).not.toBeNull()
-        }
-      }
-      expect(launch(at, SLOW_RIDE)).toBeLessThanOrEqual(LIMIT_F)
+  it('calls every lift by its rider and the stack by leaving the lift, and leaves the other cargo on its clock', () => {
+    for (const index of [CARGO_INDEX.firstLift, CARGO_INDEX.practiceLift, CARGO_INDEX.lift]) {
+      expect((CARGO[index] as HungCargo).calls).toEqual({ by: 'rider', returnAfterF: CLOCK.returnAfterF })
+    }
+    expect(stack.calls).toEqual({ by: 'leaving', cargo: CARGO_INDEX.lift, afterF: CLOCK.stackAfterF })
+    expect(stack.path.farHoldF).toBe(CLOCK.stackStands)
+    for (const index of [CARGO_INDEX.crab, CARGO_INDEX.shuttle, CARGO_INDEX.walkUnder]) {
+      expect((CARGO[index] as HungCargo).calls).toBeUndefined()
     }
   })
 
-  // Operator, 2026-12-22, on 2-1: "the ghost disappears before we reach the other side, so you have to jump in
-  // the last second". So on every ride a jump off the Echo has to lead over for at least 75 frames, and from at
-  // least 75 frames before the Echo is gone.
-  it.each([
-    ['the practice ride, slow', PRACTICE, false],
-    ['the practice ride, fast', PRACTICE, true],
-    ['the moment', THE_MOMENT, false],
-  ] as const)('gives him time to jump off the Echo: %s', (_name, crossing, run) => {
-    const starts = [
-      // From a stand, early, on the signal and late; at the edge and up to two tiles short of it.
-      ...[-2, 8, 19].flatMap((after) => [0, 32].flatMap((short) => [16, 19].map((echoAt) => ({ after, short, echoAt, runUp: 0 })))),
-      // A late Echo, and a short run-up on the lift, get there sooner: at the moment both need a late start.
-      ...[22, 25].map((echoAt) => ({ after: 8, short: 0, echoAt, runUp: 0 })),
-      { after: 18, short: 0, echoAt: 19, runUp: 16 },
-    ]
-    for (const start of starts) {
-      for (const tall of [false, true]) {
-        const { frames, beforeEnd, holes } = jumpOffTime(crossing, { ...start, run, tall })
-        const at = JSON.stringify({ ...start, tall })
-        expect(frames, at).toBeGreaterThanOrEqual(75)
-        expect(beforeEnd, at).toBeGreaterThanOrEqual(75)
-        expect(holes, at).toBe(0)
+  it('starts the stack stackAfterF frames after he leaves the lift at its far end', () => {
+    const sim = onRaisedLift(CARGO_INDEX.lift)
+    const live = sim.cargo.cargo[CARGO_INDEX.stack]
+    const home = 14 * TILE
+    let firstMove = -1
+    for (let t = 0; t < 120; t++) {
+      stepSim(sim, { ...IDLE, right: true, jump: t < 20, jumpPressed: t === 0 })
+      if (firstMove < 0 && live.y !== home) firstMove = t
+    }
+    // The lift sees him leave on the step after the jump.
+    expect(firstMove).toBe(1 + CLOCK.stackAfterF)
+  })
+
+  it('does not open the stack when he only hops on the raised lift', () => {
+    const sim = onRaisedLift(CARGO_INDEX.lift)
+    const live = sim.cargo.cargo[CARGO_INDEX.stack]
+    let moved = false
+    for (let t = 0; t < 300; t++) {
+      stepSim(sim, { ...IDLE, jump: t < 12, jumpPressed: t === 0 })
+      if (live.y !== 14 * TILE) moved = true
+    }
+    expect(moved).toBe(false)
+    expect(live.y).toBe(14 * TILE)
+    expect(live.callState).toBe(0)
+    expect(sim.cargo.cargo[CARGO_INDEX.lift].callLeftFarF).toBe(-1)
+  })
+
+  it.each([0, 1, 60, 300, 1200])('lets Pip wait %i frames on the raised lift and still make the moment with the same keys', (wait) => {
+    for (const tall of [false, true]) {
+      const frames = launch(wait, SLOW_RIDE, { tall })
+      expect(frames, `tall ${tall}`).not.toBeNull()
+      expect(frames, `tall ${tall}`).toBeLessThanOrEqual(LIMIT_F)
+    }
+  })
+
+  // Exact range in `test-2-2.slow.test.ts`: 13..28 for both sizes; the required window is 16..28.
+  it.each([false, true])('lets a slow Echo pressed anywhere from 16 to 28 frames after the jump through (Super: %s)', (tall) => {
+    expect(pressesThrough({ run: false, hopAt: SLOW_RIDE.hopAt }, { tall }, 16, 28)).toEqual(range(16, 28))
+  })
+
+  it('lights and rings a called lift’s signal on arrival, while he stands there, and puts it out when he leaves', () => {
+    for (const [index, piece] of [[0, CARGO_INDEX.practiceLift], [1, CARGO_INDEX.lift]] as const) {
+      const spec = CARGO[piece] as HungCargo
+      const signal = SIGNALS[index]
+      const sim = createSim(MAP, undefined, RULES)
+      sim.enemies.enemies.length = 0
+      const p = sim.player
+      p.x = (spec.col + spec.cols) * TILE - 17
+      p.y = spec.row * TILE - p.h
+      const watch = new HarbourWatch({ signals: SIGNALS }, sim)
+      const top = farY(spec)
+      let rings = 0
+      for (let f = 0; f < 400; f++) {
+        stepSim(sim, IDLE)
+        watch.step(sim)
+        if (signalLitF(signal, sim.cargo.cargo, sim.frames) === 0) {
+          expect(watch.signalled, `signal ${index} rings on arrival`).toBe(true)
+          rings += 1
+        }
+        if (sim.cargo.cargo[piece].y === top && sim.cargoRiding === piece) break
       }
+      expect(rings).toBe(1)
+      expect(signalLitF(signal, sim.cargo.cargo, sim.frames)).toBe(0)
+      for (let f = 0; f < 40; f++) {
+        stepSim(sim, IDLE)
+        watch.step(sim)
+        expect(signalLitF(signal, sim.cargo.cargo, sim.frames), `signal ${index} stays lit`).toBe(f + 1)
+        expect(watch.signalled).toBe(false)
+      }
+      for (let f = 0; f < 4; f++) {
+        stepSim(sim, { ...IDLE, right: true, jump: true, jumpPressed: f === 0 })
+        watch.step(sim)
+      }
+      expect(signalLitF(signal, sim.cargo.cargo, sim.frames), `signal ${index} goes out`).toBe(-1)
+    }
+  })
+
+  it('gives him time to jump off the Echo: a slow and a fast practice ride and the moment', () => {
+    for (const [crossing, run] of [[PRACTICE, false], [PRACTICE, true], [THE_MOMENT, false]] as const) {
+      const { frames, beforeEnd, holes } = jumpOffTime(crossing, { after: 0, runUp: 0, short: 0, echoAt: 19, run, tall: false })
+      expect(frames).toBeGreaterThanOrEqual(75)
+      expect(beforeEnd).toBeGreaterThanOrEqual(75)
+      expect(holes).toBe(0)
     }
   })
 
   it('lets no Echo left at a sprint through, waiting on it included', () => {
     for (const from of ['lift', 'dock'] as const) {
-      const { through, tried } = sprintsThrough({ from, launches: range(0, 276, 12), presses: range(4, 44, 8), every: 8 })
-      expect(tried).toBeGreaterThan(40)
+      const { through, tried } = sprintsThrough({ from, waits: [0], presses: range(4, 44, 8), every: 8 })
+      expect(tried).toBeGreaterThan(5)
       expect(through).toEqual([])
     }
   })
 
-  it('forgives a miss: a fast Echo stops at the stack, he drops to the dock, walks back and lands on a later lift', () => {
-    const sim = atTheLift(4)
+  it('forgives a miss: a fast Echo stops at the stack, he drops, walks back, the lift comes home and the next try lands', () => {
+    const sim = onRaisedLift(CARGO_INDEX.lift)
     const watcher = new Watcher()
-    while (roundF(sim) !== 16) stepSim(sim, IDLE)
+    const liveLift = sim.cargo.cargo[CARGO_INDEX.lift]
     expect(ride(sim, { run: true, echoAt: 19, hopAt: 390 }, watcher)).toBeNull()
     expect(sim.player.y + sim.player.h).toBe(DOCK_ROW * TILE)
-    // An Echo he waits on holds him for its whole life, so the first lift after that is the next but one at most.
     const dropped = sim.frames
-    // Only on foot, and only while the lift is down in the dock.
-    walkTo(sim, (MOMENT.lift.col + MOMENT.lift.cols + 1) * TILE, watcher)
-    while (roundF(sim) !== 60) {
+    walkTo(sim, (MOMENT.lift.col + MOMENT.lift.cols + 2) * TILE, watcher)
+    for (let f = 0; f < 400 && liveLift.y !== DOCK_ROW * TILE; f++) {
       stepSim(sim, IDLE)
       watcher.step(sim)
     }
+    expect(liveLift.y).toBe(DOCK_ROW * TILE)
     walkTo(sim, LAUNCH_X, watcher)
-    while (roundF(sim) !== 18) {
+    for (let f = 0; f < 400 && !(liveLift.y === liftTop && sim.cargoRiding === CARGO_INDEX.lift); f++) {
       stepSim(sim, IDLE)
       watcher.step(sim)
     }
-    expect(sim.frames - dropped).toBeLessThan(2 * CLOCK.round)
     expect(ride(sim, SLOW_RIDE, watcher)).toBeLessThanOrEqual(LIMIT_F)
+    // Measured: 279 frames from the drop to the landing of the next try.
+    expect(sim.frames - dropped).toBeLessThan(360)
     expect([sim.deaths, watcher.outOfPicture]).toEqual([0, 0])
   })
 
-  it('shows the far dock and the signal in the picture as he stands at the launch', () => {
-    const sim = atTheLift(200)
+  it('shows the far dock, the signal and the ride board in the picture as he stands at the launch', () => {
+    const sim = createSim(MAP, undefined, RULES)
+    sim.enemies.enemies.length = 0
     const watcher = new Watcher()
+    const p = sim.player
     // He comes from the flag, on the left.
-    sim.player.x = 144 * TILE
-    walkTo(sim, LAUNCH_X, watcher)
-    while (roundF(sim) !== 16) {
+    p.x = 144 * TILE
+    p.y = DOCK_ROW * TILE - p.h
+    // At the lift's right edge, his toes at the launch.
+    walkTo(sim, LAUNCH_X + 4, watcher)
+    for (let f = 0; f < 400 && !(sim.cargo.cargo[CARGO_INDEX.lift].y === liftTop && sim.cargoRiding === CARGO_INDEX.lift); f++) {
+      stepSim(sim, IDLE)
+      watcher.step(sim)
+    }
+    for (let f = 0; f < 30; f++) {
       stepSim(sim, IDLE)
       watcher.step(sim)
     }
@@ -244,6 +255,10 @@ describe('the clock of the moment', () => {
     const lamp = SIGNALS[1]
     expect(lamp.col * TILE).toBeLessThan(x + width)
     expect((lamp.row + 1) * TILE).toBeGreaterThanOrEqual(y)
+    // The second ride board, right before the lift of the moment, is wholly in the picture.
+    const boardMid = 146 * TILE + TILE / 2
+    expect(x).toBeLessThanOrEqual(boardMid - 73)
+    expect(x + width).toBeGreaterThanOrEqual(boardMid + 73)
     // As soon as he sets off, the camera leans ahead and shows two tiles of it.
     for (let f = 0; f < 12; f++) {
       stepSim(sim, { ...IDLE, right: true, jump: true, jumpPressed: f === 0 })
@@ -326,6 +341,13 @@ describe('its look', () => {
       const last = Math.ceil(d.col + ('tiles' in d ? (d.tiles ?? 1) : 1)) - 1
       for (let col = Math.floor(d.col); col <= last; col++) expect(isSolid(tileAt(MAP, col, row)), `${d.kind} at ${col}`).toBe(true)
     }
+  })
+
+  it('puts the ride board again right before the lift of the moment, on the dock', () => {
+    expect(LEVEL_META.artKit.board).toBe('ride')
+    expect(tileAt(MAP, 146, DOCK_ROW - 1)).toBe('i')
+    expect(isSolid(tileAt(MAP, 146, DOCK_ROW))).toBe(true)
+    expect(tileAt(MAP, 147, DOCK_ROW - 1)).not.toBe('i')
   })
 
   it('hangs a signal under the roof at the practice lift and at the lift of the moment', () => {

@@ -10,7 +10,9 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: test room `?level=test-2-2`, the layout of level 2-2, Heavy Lifting, before any art: lifts, a shuttle, a Crate-Crab on its container, a switch and gate for one Echo, and a slow Echo that carries Pip under a stack of containers just as it lifts clear. The lift is back within four seconds, its arrival is the moment to jump, and the far dock's edge is in the picture at the launch.
+- feat: moving cargo gains `calls`. A rider-called piece rests at its start until Pip stands on it, travels to its far end and stays while he stands there, then comes back `returnAfterF` frames after he leaves and waits again; stepping on while it returns turns it round. A leaving-called piece starts its trip `afterF` frames after Pip has left a rider-called piece at its far end without coming back (a hop does not open it), holds `farHoldF`, returns and ignores calls until home. Pieces without `calls` move exactly as before, frame for frame; called state lives on each `Cargo`, is cloned and keyed by the solver without enlarging its cargo clock, and resets on death with the ships. A signal lights and rings on a called piece's arrival at its far end while Pip stands there and goes out when he leaves.
+
+- feat: test room `?level=test-2-2`, the layout of level 2-2, Heavy Lifting, before any art: lifts, a shuttle, a Crate-Crab on its container, a switch and gate for one Echo, and a slow Echo that carries Pip under a stack of containers. Every lift is called by its rider, so Pip may wait as long as he likes on the raised lift; the stack starts 45 frames after he leaves the lift at its far end. The signal lights on the lift's arrival and goes out when he leaves, the ride board stands again before the lift of the moment, and the room's runs and tests are rebuilt for the calls.
 
 - feat: the harbour art kit gains cargo signals: a lamp under a roof that lights up and rings while a piece of moving cargo stands at the far end of its path, with an arrow that says which way to go. A level names the piece and the place, and the signal reads the cargo's own clock.
 

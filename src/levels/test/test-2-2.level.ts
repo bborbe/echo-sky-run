@@ -3,21 +3,24 @@
 //
 // Everything lies on one low dock, and every new step begins with a lift that brings Pip up:
 //
-//   1. the first lift, up to a stack of goods too high for a jump. A Crate-Crab rides a container over
-//      the dock behind it, with a coin above: he walks below it in safety, or steps onto it on purpose.
+//   1. the first lift, up to a stack of goods too high for a jump. It waits for Pip and stays up while
+//      he stands on it. A Crate-Crab rides a container over the dock behind it, with a coin above: he
+//      walks below it in safety, or steps onto it on purpose.
 //   2. open water with a shuttle, the one place that costs a life, then one crab in a pen.
 //   3. the switch and the gate, for one Echo.
-//   4. a stack of containers that fills the way: it blocks, it lifts, he walks under it.
-//   5. the practice lift: jump off it, leave an Echo, ride to the next goods. Slow and fast both work.
-//   6. the moment: the lift stands, the signal lights up and rings, he jumps, leaves a slow Echo and
-//      glides under the great stack just as it lifts clear. A fast Echo is there too early and stops at
-//      it. A miss drops him to the dock beside the lift.
+//   4. a stack of containers that fills the way: it blocks, it lifts, he walks under it on its own clock.
+//   5. the practice lift: it waits for him, and he jumps off it, leaves an Echo, rides to the next
+//      goods. Slow and fast both work.
+//   6. the moment: the lift waits for him, rises, and stays up as long as he stands there while the
+//      signal lights and rings. He jumps, leaves a slow Echo and glides under the great stack, which
+//      starts up only when he has been off the lift long enough that he is not hopping back on. A fast
+//      Echo is there too early and stops at it. A miss drops him to the dock beside the lift.
 //
-// The moment's clock and distances hang together, to the frame; `test-2-2.test.ts` pins them. Three things about its
-// place are deliberate. The far dock stands twelve tiles from the lift, so its edge is in the picture at
-// the launch. The stack stands half a tile into a shaft three wide: half a tile nearer to the dock and an
-// Echo that it has stopped is close enough for a jump, half a tile further left and the launch gets
-// tight. And the roof runs on over the gap up to the dock, which keeps that same jump flat.
+// The moment's distances hang together, to the frame; `test-2-2.test.ts` pins them. Three things about
+// its place are deliberate. The far dock stands twelve tiles from the lift, so its edge is in the
+// picture at the launch. The stack stands half a tile into a shaft three wide: half a tile nearer to
+// the dock and an Echo that it has stopped is close enough for a jump, half a tile further left and the
+// launch gets tight. And the roof runs on over the gap up to the dock, which keeps that same jump flat.
 //
 // The map is 30 rows high and nobody stands above row 18, so a jump never reaches the picture's top.
 //
@@ -45,24 +48,23 @@ export const MOMENT = {
 } as const
 
 /**
- * The moment's clock, in frames of one round. The round starts as the lift leaves the dock, and the lift's
- * arrival at the top is the moment to jump.
+ * The moment's calls, in frames. The lift waits for Pip and stays up while he stands on it. The stack
+ * starts `stackAfterF` frames after he has left the lift at its far end and not come back.
  */
 export const CLOCK = {
-  round: 280,
-  /** The lift's way up, how long it stands there, and the way down again. */
+  /** The lift's way up. */
   liftSpeed: 4,
-  liftStands: 19,
-  /** The frame the stack starts to rise, and how long it stays up. */
-  stackRises: 68,
+  /** Frames Pip may be off the lift before it starts back down. */
+  returnAfterF: 60,
+  /** Frames after he leaves the lift at its far end before the stack starts to rise. */
+  stackAfterF: 45,
+  /** How long the stack stays up, and its speed. */
   stackStands: 120,
   stackSpeed: 4,
 } as const
 
-const liftTravelF = (MOMENT.lift.tiles * 16) / CLOCK.liftSpeed
-const stackTravelF = (13 * 16) / CLOCK.stackSpeed
-const liftWaits = CLOCK.round - 2 * liftTravelF - CLOCK.liftStands
-const stackWaits = CLOCK.round - 2 * stackTravelF - CLOCK.stackStands
+/** Where each piece stands in `CARGO`. */
+export const CARGO_INDEX = { firstLift: 0, crab: 1, shuttle: 2, walkUnder: 3, practiceLift: 4, lift: 5, stack: 6 } as const
 
 const LIFT: HungCargo = {
   look: 'pallet',
@@ -70,7 +72,8 @@ const LIFT: HungCargo = {
   row: DOCK_ROW,
   cols: MOMENT.lift.cols,
   rows: 1,
-  path: { axis: 'y', tiles: -MOMENT.lift.tiles, speed: CLOCK.liftSpeed, holdF: liftWaits, farHoldF: CLOCK.liftStands },
+  path: { axis: 'y', tiles: -MOMENT.lift.tiles, speed: CLOCK.liftSpeed, holdF: 0 },
+  calls: { by: 'rider', returnAfterF: CLOCK.returnAfterF },
 }
 const STACK: HungCargo = {
   look: 'container',
@@ -84,22 +87,35 @@ const STACK: HungCargo = {
     axis: 'y',
     tiles: -13,
     speed: CLOCK.stackSpeed,
-    holdF: stackWaits,
+    holdF: 0,
     farHoldF: CLOCK.stackStands,
-    phase: (((stackWaits - liftWaits - CLOCK.stackRises) % CLOCK.round) + CLOCK.round) % CLOCK.round,
   },
+  calls: { by: 'leaving', cargo: CARGO_INDEX.lift, afterF: CLOCK.stackAfterF },
 }
-
-/** Where each piece stands in `CARGO`. */
-export const CARGO_INDEX = { firstLift: 0, crab: 1, shuttle: 2, walkUnder: 3, practiceLift: 4, lift: 5, stack: 6 } as const
 
 /** The room's moving cargo. The lifts rest inside the floor, flush with it, over solid tiles. */
 export const CARGO: readonly CargoSpec[] = [
-  { look: 'pallet', col: 13, row: DOCK_ROW, cols: 4, rows: 1, path: { axis: 'y', tiles: -6, speed: 2, holdF: 60 } },
+  {
+    look: 'pallet',
+    col: 13,
+    row: DOCK_ROW,
+    cols: 4,
+    rows: 1,
+    path: { axis: 'y', tiles: -6, speed: 2, holdF: 0 },
+    calls: { by: 'rider', returnAfterF: CLOCK.returnAfterF },
+  },
   { look: 'container', finish: 'teal', col: 31, row: 24, cols: 6, rows: 2, path: { axis: 'x', tiles: 8, speed: 0.5, holdF: 60 } },
   { look: 'container', finish: 'timber', col: 53, row: DOCK_ROW, cols: 6, rows: 2, path: { axis: 'x', tiles: 6, speed: 1, holdF: 45 } },
   { look: 'container', finish: 'timber', col: 110, row: 16, cols: 3, rows: 13, solid: true, path: { axis: 'y', tiles: -13, speed: 4, holdF: 60, farHoldF: 120 } },
-  { look: 'pallet', col: 117, row: DOCK_ROW, cols: 4, rows: 1, path: { axis: 'y', tiles: -6, speed: 2, holdF: 60 } },
+  {
+    look: 'pallet',
+    col: 117,
+    row: DOCK_ROW,
+    cols: 4,
+    rows: 1,
+    path: { axis: 'y', tiles: -6, speed: 2, holdF: 0 },
+    calls: { by: 'rider', returnAfterF: CLOCK.returnAfterF },
+  },
   LIFT,
   STACK,
 ]
@@ -148,6 +164,8 @@ function buildRows(): readonly string[] {
   put('D', 104, DOCK_ROW - 1)
   put('c', 127, 16)
   put('C', 143, DOCK_ROW - 1)
+  // The ride board again, right before the lift of the moment.
+  put('i', 146, DOCK_ROW - 1)
   put('c', 159, 16)
   put('F', 190, DOCK_ROW - 1)
   return grid.map((row) => row.join(''))

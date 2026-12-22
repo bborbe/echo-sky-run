@@ -7,15 +7,8 @@
 
 /** Small Pip from start to goal, past the `?` block and over the flag that would make him Super. */
 export const SMALL_RUN: string =
-  '30x1,1x7,39x3,8x1,30x9,1x6,13x2,26x0,1xe,39xa,6x8,1x7,33x3,1xf,39xb,17x9,1xf,13xb,56x9,1x7,39x3,38x1,1xf,39xb,17x9,1xf,13xb,32x9,1xf,13xb,7x9,1xf,13xb,' +
-  '32x9,1x7,39x3,25x1,25x0,1x1,13x0,1x6,7x2,1xg,17x1,1x7,32x3,74x1,14x9,30xE,1xf,39xb,17x9,23xE,1xf,27xb,1xj,2x8,14x1,14xw,40x0,1xf,39xb,15x9,1xf,13xb,' +
-  '56x9,23x1,158x0,1x7,18x3,1xh,105x0,1x7,34x3,1xf,39xb,37x9,4xw,1xC,39xy,8xw,1xf,39xb,41x9,' +
-  '16xE'
+  '30x1,1x7,39x3,8x1,30x9,1x6,13x2,26x0,1xe,39xa,6x8,1x7,33x3,1xf,39xb,17x9,1xf,13xb,9x9,282x0,30x9,198x0,17x9,1x7,39x3,38x1,1xf,39xb,17x9,1xf,13xb,32x9,1xf,13xb,7x9,1xf,13xb,32x9,1xw,11x1,17x0,1x1,1xw,19x0,1x7,7x3,1xj,3x3,13x9,1xf,23xb,54x9,13xw,18x0,71x1,1x0,11x1,1x0,12x1,1x0,11x1,1x0,8x1,1x0,6x1,1x0,4x1,1x0,3x1,1x0,1x7,10x3,1xh,117x0,1x7,29x3,37x1,36x0,93x1,1x0,11x1,1x0,12x1,1x0,11x1,1x0,8x1,1x0,6x1,1x0,4x1,1x0,2x1,1x0,1x7,18x3,1xh,105x0,1x7,34x3,159x1'
 
 /** All three Relic Coins in one run. */
 export const COIN_RUN: string =
-  '30x1,1x7,39x3,8x1,30x9,1x6,13x2,26x0,1xe,39xa,6x8,1x7,33x3,1xf,39xb,17x9,1x6,7x2,1xi,18x0,1xf,13xb,87x9,1xw,1xf,39xb,17x9,1xf,39xb,17x9,1xw,30x1,1xf,' +
-  '39xb,41x9,1xw,17x1,1x0,1x1,2xw,33x0,1x6,7x2,1xg,17x1,1x7,32x3,34x1,1x7,32x3,31x1,30x9,14xw,1xf,13xb,32x9,26xE,1xf,27xb,1xj,2x8,1x6,2x2,24x0,1xf,27xb,' +
-  '1xj,2x8,14x1,14xw,20x0,1x7,2x3,54x1,1xe,27xa,14x1,10x0,1xf,39xb,41x9,23x1,8x0,1x1,2xw,40x0,1x7,18x3,1xh,26x0,1x7,7x3,12x2,59x0,1x7,34x3,1xf,39xb,17x9,' +
-  '4xw,16x0,1xf,13xb,' +
-  '48x9'
+  '82x1,5x0,12x1,1xw,1x0,12x1,1x0,9x1,1x0,6x1,1x0,5x1,1x0,3x1,1x0,79x1,4x0,1x1,3xw,411x0,1x7,29x3,45x1,191x0,2x6,17x2,25x0,62x1,31x0,1x1,7x0,1xf,24xb,29x9,157x0,1xf,44xb,12x9,16x1,2x7,22x3,27x1,2x7,22x3,39x1,36x0,1x6,7x2,1xi,6x2,105x0,18x9,1xf,30xb,55x9,15xw,50x0,60x1,4x0,1x1,3xw,1x0,11x1,1x0,11x1,1x0,9x1,1x0,6x1,1x0,4x1,1x0,3x1,1x0,1x7,29x3,1xh,49x0,1x7,29x3,53x1,36x0,93x1,1x0,11x1,1x0,12x1,1x0,11x1,1x0,8x1,1x0,6x1,1x0,4x1,1x0,3x1,1x0,1x7,15x3,1xh,38x0,1x7,19x3,40x0,1x7,32x3,171x1'

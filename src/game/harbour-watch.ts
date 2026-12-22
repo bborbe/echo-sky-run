@@ -29,8 +29,11 @@ export const SIGNAL_NOTE = 12
 
 /** How many frames a signal has been lit on `frame`, 0 as it lights up; -1 while it is dark. */
 export function signalLitF(signal: CargoSignal, cargo: readonly Cargo[], frame: number): number {
-  const spec = cargo[signal.cargo].spec
+  const c = cargo[signal.cargo]
+  const spec = c.spec
   if (spec.look === 'ship') throw new Error('harbour: a ship has no clock for a signal')
+  // A called piece lights from its own state: a rider-called one while Pip stands on it at its far end.
+  if (spec.calls !== undefined) return c.callFarF < 0 ? -1 : Math.max(-1, c.callFarF - (signal.afterF ?? 0))
   return Math.max(-1, cargoFarF(spec.path, frame) - (signal.afterF ?? 0))
 }
 
