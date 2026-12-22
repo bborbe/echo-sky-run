@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.33.0
 
 - fix: in the fair-warp room, one Echo left on the switch floor no longer leaves Pip waiting for ever: a room with an Echo limit also restarts when Pip stands on a floor that lies deeper than every Echo left, used as a step, can climb. The switch floor moves two tiles down so that one Echo never reaches back up.
 
