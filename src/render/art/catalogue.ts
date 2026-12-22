@@ -14,6 +14,11 @@ import { ENDING_CROWN, ENDING_KEYS, ENDING_STAR } from './ending.ts'
 import {
   CHASER_BOT_KEYS,
   CHASER_BOT_WALK,
+  CRATE_CRAB_CLAW,
+  CRATE_CRAB_KEYS,
+  CRATE_CRAB_SNAP,
+  CRATE_CRAB_WALK,
+  CRATE_CRAB_WINDUP,
   GOOMBA_KEYS,
   GOOMBA_SQUASH,
   GOOMBA_WALK,
@@ -33,6 +38,10 @@ import {
   MIRROR_SLIME_SQUASH,
   GUST_WING_FLY,
   GUST_WING_KEYS,
+  HOOK_GULL_DIVE,
+  HOOK_GULL_FLY,
+  HOOK_GULL_KEYS,
+  HOOK_GULL_LOCK,
   NIMBUS_FLY,
   NIMBUS_KEYS,
   SHELL_REST,
@@ -205,6 +214,16 @@ const DRAWN: readonly Animation[] = [
   { name: 'chaser-bot-walk', kind: 'character', keys: CHASER_BOT_KEYS, frames: CHASER_BOT_WALK, moves: true },
   { name: 'nimbus-fly', kind: 'character', keys: NIMBUS_KEYS, frames: NIMBUS_FLY, moves: true },
 
+  // Brasswater Harbour's enemies: the Crate-Crab's patrol, wind-up and snap, and the Hook-Gull's
+  // flight, lock-on and dive.
+  { name: 'crate-crab-walk', kind: 'character', keys: CRATE_CRAB_KEYS, frames: CRATE_CRAB_WALK, moves: true },
+  { name: 'crate-crab-windup', kind: 'character', keys: CRATE_CRAB_KEYS, frames: CRATE_CRAB_WINDUP, moves: true },
+  { name: 'crate-crab-snap', kind: 'character', keys: CRATE_CRAB_KEYS, frames: [CRATE_CRAB_SNAP], moves: false },
+  // The claw at full reach, drawn at the live claw box while the snap is active.
+  { name: 'crate-crab-claw', kind: 'prop', keys: CRATE_CRAB_KEYS, frames: [CRATE_CRAB_CLAW], moves: false },
+  { name: 'hook-gull-fly', kind: 'character', keys: HOOK_GULL_KEYS, frames: HOOK_GULL_FLY, moves: true },
+  { name: 'hook-gull-lock', kind: 'character', keys: HOOK_GULL_KEYS, frames: HOOK_GULL_LOCK, moves: true },
+  { name: 'hook-gull-dive', kind: 'character', keys: HOOK_GULL_KEYS, frames: [HOOK_GULL_DIVE], moves: false },
   // World 3's Glow-Bat: one pose per phase of its hover → announce → dive → recover loop.
   { name: 'glow-bat-hover', kind: 'character', keys: GLOW_BAT_KEYS, frames: GLOW_BAT_HOVER, moves: true },
   { name: 'glow-bat-announce', kind: 'character', keys: GLOW_BAT_KEYS, frames: GLOW_BAT_ANNOUNCE, moves: true },
