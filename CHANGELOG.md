@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.25.1
 
 - test: the browser check on GitHub holds the game's own work per frame (update plus drawing calls) to the frame-time limit instead of the time between frames, which on a shared runner measures the runner and failed good builds. It still prints that time, and it proves that a slowed-down frame fails. The rule for the time between frames stays 18 ms in play and 16.8 ms in a menu and has its own command for the laptop, `make frame-check`.
 
