@@ -12,7 +12,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { TILE } from '../physics/constants.ts'
+import { SPRINT_MAX, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { LEVEL_1_1_ROWS, PIT } from './level1-1.level.ts'
 import { createLevel11RouteDriver, LEVEL_1_1_PROFILE, runLevel11Route } from './level1-1.route.ts'
@@ -48,7 +48,8 @@ describe('level 1-1 passes the level toolkit', () => {
     expect(pits[0].firstCol).toBe(PIT.fromCol)
     expect(pits[0].lastCol).toBe(PIT.toCol)
     // The pit is narrower than a flat sprint jump, so the generic width rule does not call it an
-    // Echo beat; the bank height and the level's own no-Echo sweep are what make it one.
+    // Echo beat. A full-meter sprint jump can cross it as an accepted expert shortcut; the level's
+    // Echo beat is the windmill leap (`level1-1.test.ts`).
     expect(echoBeats(MAP)).toEqual([])
   })
 
@@ -110,11 +111,18 @@ describe('level 1-1 passes the level toolkit', () => {
     expect(safe.longestSeconds).toBeLessThanOrEqual(20)
   })
 
-  it('cannot be crossed without the Echo, from any launch state (no-Echo sweep)', () => {
+  it('only a full-meter sprint crosses the pit without the Echo', () => {
     const pit = { firstCol: PIT.fromCol, lastCol: PIT.toCol, widthPx: (PIT.toCol - PIT.fromCol + 1) * TILE }
     const sweep = sweepNoEcho(MAP, pit)
     expect(sweep.attempts).toBeGreaterThan(1000)
-    expect(sweep.clears).toEqual([])
+    // The accepted expert shortcut: every clear is a full-meter sprint launch (ground or stomp
+    // bounce), and no walking or part-meter launch state clears.
+    expect(sweep.clears.length).toBeGreaterThan(0)
+    for (const clear of sweep.clears) {
+      expect(Math.abs(clear.vx), JSON.stringify(clear)).toBe(SPRINT_MAX)
+      expect(['ground', 'bounce'], JSON.stringify(clear)).toContain(clear.kind)
+    }
+    expect(sweep.clears.filter((clear) => Math.abs(clear.vx) < SPRINT_MAX)).toEqual([])
   })
 
   it('survives random input with no soft-lock, solid overlap or crash (K)', () => {

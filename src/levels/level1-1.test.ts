@@ -124,7 +124,7 @@ describe('First Flight', () => {
     expect(play(decodeInputs(RUN).map((input) => ({ ...input, echoPressed: false }))).goalReached).toBe(false)
   })
 
-  it('keeps the pit beyond a jump without an Echo, from a run-up, walked or sprinted', () => {
+  it("keeps the pit beyond a jump without an Echo from the gallery's dip run-up, walked or sprinted", () => {
     const farBank = (PIT.toCol + 1) * TILE
     const cross = (sprint: boolean, leapX: number, echoAfter: number | null): boolean => {
       const sim = createSim(MAP)
@@ -158,7 +158,7 @@ describe('First Flight', () => {
     const HUB = { x: (MILL.col + 0.5) * TILE, y: (MILL.row + 0.5) * TILE }
 
     /** Run left off the launch ledge with the jump held; an Echo `echoAfter` frames into it, or none. */
-    function leap(timing: number, h: number, edge: number, echoAfter: number | null) {
+    function leap(timing: number, h: number, edge: number, echoAfter: number | null, sprint = false) {
       const sim = createSim(MAP)
       sim.frames = timing
       const p = sim.player
@@ -175,7 +175,7 @@ describe('First Flight', () => {
         const press = air < 0 && p.x + 6 <= 65 * TILE + edge
         if (press) air = 0
         else if (air >= 0) air++
-        stepSim(sim, { left: true, right: false, sprint: false, jump: air >= 0, jumpPressed: press, echoPressed: air === echoAfter })
+        stepSim(sim, { left: true, right: false, sprint, jump: air >= 0, jumpPressed: press, echoPressed: air === echoAfter })
         const x = p.x + 6
         const y = p.y + p.h / 2
         // Clear of the ledge and of the roof, his body is somewhere over the wheel.
@@ -204,9 +204,18 @@ describe('First Flight', () => {
     })
 
     it('never carries a jump without an Echo home, whatever plank it meets', () => {
+      let launches = 0
       for (const timing of TIMINGS) {
-        for (const h of [SMALL_H, SUPER_H]) for (const edge of [1, 12]) expect(leap(timing, h, edge, null).home, `timing ${timing}, height ${h}, edge ${edge}`).toBe(false)
+        for (const h of [SMALL_H, SUPER_H]) {
+          for (const edge of [1, 4, 8, 12]) {
+            for (const sprint of [false, true]) {
+              launches += 1
+              expect(leap(timing, h, edge, null, sprint).home, `timing ${timing}, height ${h}, edge ${edge}, sprint ${sprint}`).toBe(false)
+            }
+          }
+        }
       }
+      expect(launches).toBeGreaterThanOrEqual(1000)
     })
 
     it('still lets a player ride a plank home from the grass below the ledge', () => {
