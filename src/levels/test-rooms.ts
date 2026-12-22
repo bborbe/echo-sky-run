@@ -24,6 +24,7 @@
  * `test-prism-a` and `test-prism-b` are the two candidate looks of the Prism Hollow art kit, on one room.
  * `test-1-1` is the candidate for the rebuilt level 1-1: the kit on a whole level, there and back.
  */
+import type { MusicTrack } from '../audio/score.ts'
 import type { ArtKit } from './art-kit.ts'
 
 export const TEST_ROOM_PREFIX = 'test-'
@@ -35,6 +36,7 @@ interface TestRoomModule {
     readonly echoMomentum?: boolean
     readonly warp?: boolean
     readonly artKit?: ArtKit
+    readonly music?: MusicTrack
   }
   readonly LEVEL_ROWS: readonly string[]
 }
@@ -54,6 +56,8 @@ export interface TestRoomEntry {
   readonly warp?: boolean
   /** The art kit the room opts into, as `LevelMeta.artKit`. */
   readonly artKit?: ArtKit
+  /** The music track the room asks for, as `LevelMeta.music`. */
+  readonly music?: MusicTrack
 }
 
 /** Every test room, in id order. Derived from the modules themselves, so a new room needs no list. */
@@ -65,6 +69,7 @@ export const TEST_ROOMS: readonly TestRoomEntry[] = Object.values(modules)
     ...(module.LEVEL_META.echoMomentum === true ? { echoMomentum: true } : {}),
     ...(module.LEVEL_META.warp === true ? { warp: true } : {}),
     ...(module.LEVEL_META.artKit !== undefined ? { artKit: module.LEVEL_META.artKit } : {}),
+    ...(module.LEVEL_META.music !== undefined ? { music: module.LEVEL_META.music } : {}),
   }))
   .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
 

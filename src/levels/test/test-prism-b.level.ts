@@ -42,4 +42,4 @@ const ART_KIT: ArtKit = {
 }
 
 /** The room's id and name, and the kit it exists to show. */
-export const LEVEL_META = { id: 'test-prism-b', name: 'PRISM HOLLOW B', artKit: ART_KIT } as const
+export const LEVEL_META = { id: 'test-prism-b', name: 'PRISM HOLLOW B', artKit: ART_KIT, music: 'world-3-b' } as const

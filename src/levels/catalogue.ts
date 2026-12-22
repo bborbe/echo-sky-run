@@ -6,6 +6,7 @@
  * `.test.ts` drags vitest into the app bundle. A new level is listed the moment its module exists;
  * nothing here is a hand-maintained array.
  */
+import type { MusicTrack } from '../audio/score.ts'
 import type { MenuItem } from '../ui/screens.ts'
 import type { ArtKit } from './art-kit.ts'
 
@@ -108,6 +109,11 @@ export interface LevelMeta {
    * decoration placed here. Absent keeps the level's original look. Art only — the sim never reads it.
    */
   readonly artKit?: ArtKit
+  /**
+   * The music track this level asks for, when it is not the default world-1 loop. Absent keeps every
+   * level on the world-1 loop (and 1-B on the boss theme), so a World 3 level opts in here.
+   */
+  readonly music?: MusicTrack
 }
 
 export interface LevelEntry extends LevelMeta {
