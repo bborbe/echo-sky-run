@@ -10,13 +10,15 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: the level selection shows the level that plays behind it: its box is 80 % solid instead of opaque. The selected level has a thick echo-blue frame and an echo-blue label; a locked one keeps its grey rim and label inside the frame.
+
+## v0.28.1
+
 - chore: the browser check of the way from 1-4 into the Baron's arena waits for the results screen before it presses CONTINUE, and for the arena after it. On a slow machine it pressed too early and failed by chance.
 
 - fix: the page is published although GitHub lists the upload a moment late. The publish job looked for it once and failed; now, after a failure, it waits half a minute and tries a second time. A failed run can also be started again: each run attempt has an upload name of its own.
 
 - fix: a turtle's shell that is sliding when Pip dies is gone when he comes back. It never stops by itself, so between two walls it could run over the flag again and again and take a life each time. A shell at rest stays.
-
-- feat: the level selection shows the level that plays behind it: its box is 80 % solid instead of opaque. The selected level has a thick echo-blue frame and an echo-blue label; a locked one keeps its grey rim and label inside the frame.
 
 ## v0.28.0
 
