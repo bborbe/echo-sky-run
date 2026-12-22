@@ -47,6 +47,8 @@ describe('the room of 3-2 Closing Time', () => {
     expect(simRulesFor(ID)).toMatchObject({ warp: true, oneEcho: true })
     expect(LEVEL_META).toMatchObject({ artKit: { name: 'prism-hollow' }, music: 'world-3' })
     expect(findTestRoom(ID)?.hint).toBe(SIGN_TEXT)
+    // The sign's line comes down once Pip is past door 2's column.
+    expect(findTestRoom(ID)?.hintGoneAtCol).toBe(C.door2 + 1)
   })
 
   it('holds three Relic Coins, one Glow-Bat, four switch doors and no other enemy or machine', () => {

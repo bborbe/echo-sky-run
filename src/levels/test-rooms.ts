@@ -56,6 +56,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly music?: MusicTrack
   /** The room's own sign text, as `LevelMeta.hint`: shown once when Pip walks past its `i` sign. */
   readonly hint?: string
+  /** A column: the sign's text is taken down as soon as Pip is this far, instead of after its 6 s. */
+  readonly hintGoneAtCol?: number
 }
 
 export interface TestRoomModule {

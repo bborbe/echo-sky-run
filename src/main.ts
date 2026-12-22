@@ -434,6 +434,8 @@ const gamepad = mountGamepad(navigator, {
 
 /** Set once the sign's hint has been shown for this run, so walking past twice does not repeat it. */
 let signShown = false
+/** The sign's line while it is up, for a room that takes it down early (`hintGoneAtCol`). */
+let signHintEl: HTMLDivElement | null = null
 /** The hint stone's popup, kept between frames so it can follow Pip instead of timing out. */
 let hintEl: HTMLDivElement | null = null
 
@@ -455,7 +457,17 @@ function showSignHint(): void {
     'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
     'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
   document.body.append(el)
+  signHintEl = el
   setTimeout(() => el.remove(), 6000)
+}
+
+/** Take the sign's line down once Pip has reached the column the room names; every other level keeps its 6 s. */
+function updateSignHint(sim: SimState): void {
+  if (signHintEl === null) return
+  const goneAt = findTestRoom(currentLevel)?.hintGoneAtCol
+  if (goneAt === undefined || sim.player.x < goneAt * TILE) return
+  signHintEl.remove()
+  signHintEl = null
 }
 
 /**
@@ -1465,6 +1477,7 @@ function frame(now: number): void {
     // unless the level or test room declares its own hint, which the board cannot carry.
     if (artKitFor(currentLevel) === undefined || levelHint() !== undefined) showSignHint()
   }
+  updateSignHint(sim)
   // The hint stone's line, up while Pip is near it.
   updateHintStone(sim)
 

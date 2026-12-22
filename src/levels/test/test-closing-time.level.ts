@@ -169,6 +169,8 @@ export const LEVEL_META = {
   artKit: { name: 'prism-hollow' },
   music: 'world-3',
   hint: SIGN_TEXT,
+  // Door 2 is what the line is about: through it, the text goes (at the Glow-Bat the ghost is bait).
+  hintGoneAtCol: CLOSING.door2 + 1,
 } as const
 
 /** The rows the test-room loader reads. */
