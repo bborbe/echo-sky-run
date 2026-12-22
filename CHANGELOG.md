@@ -16,6 +16,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the harbour art kit gains cargo signals: a lamp under a roof that lights up and rings while a piece of moving cargo stands at the far end of its path, with an arrow that says which way to go. A level names the piece and the place, and the signal reads the cargo's own clock.
 
+- perf: World 2's and World 3's music renders only when a level that plays it is highlighted or started, and every sound is held in memory once instead of twice. A level whose music is still rendering is silent until it arrives.
 - fix: a boss level ends only when the boss is beaten (1-B and 2-B): touching the goal does nothing until the last hit.
 
 ## v0.35.0
