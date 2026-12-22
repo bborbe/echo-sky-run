@@ -232,8 +232,6 @@ interface MeadowScenery {
   readonly sails: HTMLCanvasElement
   /** The sails of a level's own mill: the same art, painted at its size so it stays sharp. */
   readonly nearSails: HTMLCanvasElement
-  /** What lies far below a level that stands over a chasm. */
-  readonly valley: HTMLCanvasElement
 }
 let meadow: MeadowScenery | null = null
 function meadowScenery(): MeadowScenery {
@@ -245,17 +243,28 @@ function meadowScenery(): MeadowScenery {
       paintSails(ctx)
       return sails
     }
-    const [valley, vctx] = makeCanvas(VALLEY.width * BG_SCALE, VALLEY.height * BG_SCALE)
-    vctx.scale(BG_SCALE, BG_SCALE)
-    paintValley(vctx)
     meadow = {
-      valley,
       mill: paintSceneLayer(MILL_LAYER, false),
       sails: sailsAt(1),
       nearSails: sailsAt(NEAR_MILL.sailR / MILL.sailR),
     }
   }
   return meadow
+}
+
+/**
+ * What lies far below a level over a chasm. Only two levels stand over one, so it is painted when the first
+ * of them comes up (`setSky`), with the level's own ground, and not at load.
+ */
+let valley: HTMLCanvasElement | null = null
+function valleyPicture(): HTMLCanvasElement {
+  if (valley === null) {
+    const [canvas, ctx] = makeCanvas(VALLEY.width * BG_SCALE, VALLEY.height * BG_SCALE)
+    ctx.scale(BG_SCALE, BG_SCALE)
+    paintValley(ctx)
+    valley = canvas
+  }
+  return valley
 }
 
 /** Paint a kit's scenery ahead of its first frame: about half a second's work, never inside a run. */
@@ -334,6 +343,7 @@ export class Background {
     this.skyPalette = sky
     this.kit = kit
     this.strips = kit === undefined ? this.stripsFor(sky) : stripsOf(kit.name)
+    if (kit?.name === 'windmill-meadows' && kit.horizon?.chasm === true) valleyPicture()
     this.paintSky()
   }
 
@@ -493,7 +503,7 @@ export class Background {
   /** The valley under a chasm level, scrolling with the hills it runs down from. */
   private drawValley(cameraX: number, sink: number): void {
     const k = BG_SCALE
-    const { valley } = meadowScenery()
+    const valley = valleyPicture()
     const off = parallaxOffset(cameraX, VALLEY.factor, VALLEY.width) * k
     for (let x = -off; x < this.viewW * k; x += valley.width) this.ctx.drawImage(valley, x, VALLEY.top * k + sink)
   }
