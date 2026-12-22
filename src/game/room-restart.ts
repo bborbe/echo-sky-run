@@ -4,7 +4,9 @@
 // "Can no longer finish" is decided by an Echo-free reachability, computed once at level load: the
 // footholds from which the room's exit (its next checkpoint, or the goal) is reachable by walking
 // and jumping alone. The jump envelope is the measured sprint jump (`src/physics/jump-envelope.ts`),
-// not a copy of the tuning constants, so a physics retune moves it too.
+// not a copy of the tuning constants, so a physics retune moves it too. The gap a jump clears is
+// measured cell-left to cell-left through `stepPlayer`, body overhang and the best coyote jump
+// included, and by height: a jump is only counted when the landing floor is at or below its apex.
 //
 // The model over-approximates what the player can do — it uses the sprint envelope whatever the
 // P-meter holds, and only the declared dynamic barriers (a shut switch-started door, a moving wall
@@ -16,7 +18,7 @@
 // Pure and DOM-free.
 
 import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
-import { jumpEnvelope } from '../physics/jump-envelope.ts'
+import { jumpDxMax, jumpEnvelope } from '../physics/jump-envelope.ts'
 import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { timedDoorOpen, type TimedDoor } from './timed-door.ts'
 import type { MovingWall } from './walls.ts'
@@ -28,6 +30,8 @@ const G_FALL = 0.375
 export interface RoomExit {
   /** The exit's column x: the checkpoint's tile x, or the goal's tile x. */
   readonly x: number
+  /** The exit tile's top y: the checkpoint's or goal's tile y. */
+  readonly y: number
   readonly kind: 'checkpoint' | 'goal'
 }
 
@@ -107,21 +111,6 @@ function pathClear(
   return true
 }
 
-/** Horizontal reach of a held sprint jump that gains `dh` px of height (0 = flat). */
-function jumpReachPx(reach: number, apex: number, dh: number): number {
-  if (dh > apex) return -1
-  const tApex = Math.sqrt((2 * apex) / G_RISE)
-  const tFlat = tApex + Math.sqrt((2 * apex) / G_FALL)
-  const t = tApex + Math.sqrt((2 * Math.max(0, apex - dh)) / G_FALL)
-  // +4 px: the measured flat reach is the floor of the envelope, never a ceiling.
-  return (reach * t) / tFlat + 4
-}
-
-/** Horizontal drift while falling `dh` px, at the sprint speed and with the same +4 px margin. */
-function fallReachPx(dh: number): number {
-  return SPRINT_MAX * Math.sqrt((2 * dh) / G_FALL) + 20
-}
-
 /**
  * Build the per-exit Echo-free finishable regions for a level. Called once at load, only for a level
  * that opts into the Echo limit. `exits` is the checkpoints in level order followed by the goal.
@@ -133,7 +122,6 @@ export function createRoomRegions(
   exits: readonly RoomExit[],
 ): RoomRegions {
   const env = jumpEnvelope()
-  const reach = env.reachPx
   const apex = env.apexPx
   const barriers: Box[] = []
   for (const d of timedDoors) if (d.switched === true) barriers.push({ x: d.x, y: d.y, w: d.w, h: d.h })
@@ -156,11 +144,23 @@ export function createRoomRegions(
   for (const exit of exits) {
     const bitmap = new Uint8Array(cols * rows)
     const list: { col: number; row: number }[] = []
-    // Targets: footholds from which the exit column can be touched or jumped across.
+    // Targets: footholds from which the exit's floor at the exit column can be reached — the exit
+    // stands on the first solid tile below its own cell, and a foothold on its left reaches it by a
+    // jump of the measured width for that height difference (or by standing on it).
+    const exitCol = Math.floor(exit.x / TILE)
+    let exitFloorRow = Math.floor(exit.y / TILE) + 1
+    for (let r = exitFloorRow; r < rows; r++) {
+      if (isSolid(tileAt(map, exitCol, r))) {
+        exitFloorRow = r
+        break
+      }
+    }
+    const exitTop = exitFloorRow * TILE
     const queue: { col: number; row: number }[] = []
     for (const f of footholdsAll) {
-      const x = f.col * TILE
-      if (x < exit.x + TILE && x + TILE + reach >= exit.x) {
+      if (f.col > exitCol) continue
+      const dx = (exitCol - f.col) * TILE
+      if (dx <= jumpDxMax(f.row * TILE - exitTop)) {
         bitmap[f.row * cols + f.col] = 1
         queue.push(f)
       }
@@ -180,10 +180,9 @@ export function createRoomRegions(
         } else if (dx <= TILE && pre.row === cur.row) {
           // Walk one column along the same surface.
           ok = true
-        } else if (gain >= 0) {
-          if (gain <= apex && dx <= jumpReachPx(reach, apex, gain)) ok = true
-        } else if (dx <= fallReachPx(-gain)) {
-          // Falling off the predecessor down to the current foothold.
+        } else if (dx <= jumpDxMax(gain)) {
+          // A held sprint jump across, up or down; the measured width includes the body overhang
+          // and the coyote frames, and is -1 when the destination is above the jump's apex.
           ok = true
         }
         if (!ok) continue

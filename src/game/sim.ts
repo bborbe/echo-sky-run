@@ -364,7 +364,7 @@ export interface SimState {
   readonly forceZones: readonly ForceZone[]
   /** World 4's timed doors, read from the level's tiles at load. Empty on every shipped level. */
   readonly timedDoors: TimedDoor[]
-  /** Moving walls, read from the level's `M` runs at load. Empty on every shipped level. */
+  /** Moving walls, read from the level's `j` runs at load. Empty on every shipped level. */
   readonly walls: MovingWall[]
   /**
    * Every dynamic solid this frame, including one the player's own collision has stepped aside for
@@ -580,8 +580,8 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     rules.echoLimit === undefined
       ? null
       : createRoomRegions(map, timedDoors, walls, [
-          ...checkpoints.map((c) => ({ x: c.x, kind: 'checkpoint' as const })),
-          { x: goal.x, kind: 'goal' as const },
+          ...checkpoints.map((c) => ({ x: c.x, y: c.y, kind: 'checkpoint' as const })),
+          { x: goal.x, y: goal.y, kind: 'goal' as const },
         ])
 
   return {
