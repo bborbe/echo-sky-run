@@ -20,7 +20,7 @@ import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
 import { crossedBoundaries, sectionDeltas, sectionDurations } from './game/splits.ts'
-import { LEVEL_1_1_ECHO_AT_X } from './levels/level1-1.level.ts'
+import { createLevel11RouteDriver, level11RouteInputs } from './levels/level1-1.route.ts'
 import { LEVEL_1_1_REPLAY } from './levels/level1-1.replay.ts'
 import { decodeInputs, encodeInputs } from './levels/replay-format.ts'
 import { buildMedalGhostTraces } from './levels/medal-ghosts.ts'
@@ -372,7 +372,11 @@ const ghostViews: readonly GhostView[] | undefined =
  * `?autopilot=1`: the level plays itself. The driver replaces the keyboard's input for every fixed
  * step, so the run goes through the same `advance()` a player's does — no simulation shortcut.
  */
-const autopilot = readAutopilot(location.search) ? createAutopilotDriver(LEVEL_1_1_ECHO_AT_X) : null
+const autopilot = readAutopilot(location.search)
+  ? currentLevel === '1-1'
+    ? createLevel11RouteDriver()
+    : createAutopilotDriver(autopilotPlanFor(currentLevel))
+  : null
 
 /**
  * `?agent=1`: the level plays itself from the *learned* policy. The driver turns the trained weights
@@ -392,7 +396,7 @@ const imperfectSeed = readImperfect(location.search)
 const imperfect =
   imperfectSeed === null
     ? null
-    : createImperfectDriver({ seed: imperfectSeed, echoPlacements: [LEVEL_1_1_ECHO_AT_X], sprint: false })
+    : createImperfectDriver({ seed: imperfectSeed, echoPlacements: [], sprint: false })
 
 /**
  * A looping run restarts itself after the results screen, so the operator opens one URL and watches
@@ -718,7 +722,9 @@ stepper.setSpeed(settings.speed)
  * Reconciled every frame, so a focus move cancels the run before it and a menu exit cancels the last
  * — the runner holds at most one run, which is what makes that guarantee structural.
  */
-const previewRunner = createPreviewRunner(autopilotPlanFor)
+const previewRunner = createPreviewRunner(autopilotPlanFor, (levelId) =>
+  levelId === '1-1' ? createLevel11RouteDriver() : undefined,
+)
 const previewStepper = new FixedStepper()
 let sim: SimState = newSim()
 let prevX = sim.player.x
@@ -1540,7 +1546,7 @@ function snapshot() {
  * preview` output, where a dev-only gate would make it unreachable. It is inert unless called.
  */
 interface EchoSkyRunTestApi {
-  readonly echoAtX: number
+  readonly echoAtX: number | null
   readonly palette: Record<keyof typeof PALETTE, string>
   pause(): void
   resume(): void
@@ -1568,6 +1574,8 @@ interface EchoSkyRunTestApi {
   /** Go to a screen the way a player would, without the sound — the screenshot tool's shortcut. */
   openScreen(name: GameScreen): void
   step(input: Partial<SimInput>): ReturnType<typeof snapshot>
+  /** The 1-1 scripted route's per-frame inputs, for the browser playthrough's deterministic clear. */
+  routeInputs(): readonly SimInput[]
   state(): ReturnType<typeof snapshot>
   /**
    * The fight's live state, or null on a level with no boss. Every field advances with the fixed
@@ -1710,7 +1718,7 @@ interface EchoSkyRunTestApi {
 }
 
 const api: EchoSkyRunTestApi = {
-  echoAtX: LEVEL_1_1_ECHO_AT_X,
+  echoAtX: null,
   /** The colours of the level being played — the browser check reads these, not the base table. */
   get palette(): Record<keyof typeof PALETTE, string> {
     const ink = paletteFor(currentLevel)
@@ -1793,6 +1801,7 @@ const api: EchoSkyRunTestApi = {
     pushOverlay(frameStats(0, 1))
     return snapshot()
   },
+  routeInputs: () => level11RouteInputs(),
   state: snapshot,
   boss: () => (sim.boss === null ? null : sim.boss.status()),
   /**

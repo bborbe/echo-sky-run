@@ -63,11 +63,11 @@ describe('challenge verification', () => {
   })
 
   it('rejects a tampered input whose replay no longer matches the claimed time', () => {
-    // Frame 324 is a frame where dropping sprint changes the run's time (431 → 427), so the replay
-    // disagrees with the claim. A time-neutral edit would replay to a run that genuinely achieves
-    // the claimed time and is not what this criterion rejects.
+    // Frame 43 is the route's first jump press; dropping it changes the run so the replay disagrees
+    // with the claim. A time-neutral edit would replay to a run that genuinely achieves the claimed
+    // time and is not what this criterion rejects.
     const inputs = decodeInputs(RUN.inputs)
-    const altered = inputs.map((input, index) => (index === 324 ? { ...input, sprint: false } : input))
+    const altered = inputs.map((input, index) => (index === 43 ? { ...input, jumpPressed: false } : input))
     const tampered: Challenge = { ...RUN, inputs: encodeInputs(altered) }
 
     // Prove the edit is a real one before asserting the rejection: the replay must move.

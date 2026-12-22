@@ -23,7 +23,7 @@ import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { PLAYER_W, TILE, WALK_MAX } from '../physics/constants.ts'
 import { CHECKPOINT, findTile, findTiles, GOAL, SPAWN, type TileMap } from '../physics/tilemap.ts'
 import { autopilotDecision, resolveEchoPlacements } from './autopilot.ts'
-import { profileMap, requireEchoAnswer, type LevelToolkitProfile } from './level.ts'
+import { profileMap, requireEchoAnswer, type LevelToolkitProfile, type ScriptedDriver } from './level.ts'
 
 /** The guide's gate: no stretch of play longer than this between respawn points. */
 export const CHECKPOINT_GAP_MAX_S = 45
@@ -171,11 +171,19 @@ function route(profile: LevelToolkitProfile, cols: readonly number[]): Route {
 /**
  * Every gap between consecutive respawn points, on the guide's estimated time base. `applicable` is
  * false when the route did not finish, so a caller cannot read an unmeasured level as a pass.
+ *
+ * A level that supplies its own scripted driver (one that turns round, like 1-1) is walked by that
+ * driver: its respawn points are the checkpoints in x order plus the goal at the finish, and the
+ * distance is summed along the route's own path, not an x-sorted respawn list.
  */
-export function checkpointGaps(profile: LevelToolkitProfile): {
+export function checkpointGaps(
+  profile: LevelToolkitProfile,
+  driverFactory?: () => ScriptedDriver,
+): {
   readonly gaps: readonly CheckpointGap[]
   readonly applicable: boolean
 } {
+  if (driverFactory !== undefined) return scriptedCheckpointGaps(profile, driverFactory)
   const cols = respawnCols(profileMap(profile))
   const walked = route(profile, cols)
   if (!walked.won || walked.distanceAtCol.length !== cols.length) {
@@ -191,6 +199,60 @@ export function checkpointGaps(profile: LevelToolkitProfile): {
       pathPx,
       seconds: pathPx / WALK_PX_PER_SECOND,
     })
+  }
+  return { gaps, applicable: true }
+}
+
+/** The route-driven gap measurement for a level that turns round. */
+function scriptedCheckpointGaps(
+  profile: LevelToolkitProfile,
+  driverFactory: () => ScriptedDriver,
+): { readonly gaps: readonly CheckpointGap[]; readonly applicable: boolean } {
+  const map = profileMap(profile)
+  const spawn = findTile(map, SPAWN)
+  const goal = findTile(map, GOAL)
+  if (spawn === null || goal === null) return { gaps: [], applicable: false }
+  const spawnCol = Math.floor(spawn.x / TILE)
+  const goalCol = Math.floor(goal.x / TILE)
+  const checkpoints = findTiles(map, CHECKPOINT)
+    .map((cell) => Math.floor(cell.x / TILE))
+    .filter((col) => col > spawnCol)
+    .sort((a, b) => a - b)
+  const marks = [spawnCol, ...checkpoints]
+  const sim = createSim(map)
+  const driver = driverFactory()
+  const distances = new Array<number>(marks.length + 1).fill(-1)
+  distances[0] = 0
+  let next = 1
+  let cumulative = 0
+  let prevX = sim.player.x
+  let prevY = sim.player.y
+  for (let frame = 0; frame < MAX_ROUTE_FRAMES; frame++) {
+    stepSim(sim, driver.input(sim))
+    const p = sim.player
+    cumulative += Math.hypot(p.x - prevX, p.y - prevY)
+    prevX = p.x
+    prevY = p.y
+    while (next < marks.length && p.x + PLAYER_W >= marks[next]! * TILE) {
+      distances[next] = cumulative
+      next += 1
+    }
+    if (sim.goalReached) {
+      while (next < marks.length) {
+        distances[next] = cumulative
+        next += 1
+      }
+      distances[marks.length] = cumulative
+      break
+    }
+    if (sim.deaths > 0) break
+  }
+  if (!sim.goalReached || distances[marks.length] < 0) return { gaps: [], applicable: false }
+  const cols = [...marks, goalCol]
+  const gaps: CheckpointGap[] = []
+  for (let i = 1; i < cols.length; i++) {
+    const pathPx = distances[i]! - distances[i - 1]!
+    gaps.push({ fromCol: cols[i - 1]!, toCol: cols[i]!, pathPx, seconds: pathPx / WALK_PX_PER_SECOND })
   }
   return { gaps, applicable: true }
 }
@@ -240,8 +302,11 @@ export function respawnToControlFrames(map: TileMap, at?: { readonly x: number; 
  * together. The control figure is the worst point — a single trapped respawn fails the check even
  * when the level start is clean.
  */
-export function checkpointReport(profile: LevelToolkitProfile): CheckpointReport {
-  const { gaps, applicable } = checkpointGaps(profile)
+export function checkpointReport(
+  profile: LevelToolkitProfile,
+  driverFactory?: () => ScriptedDriver,
+): CheckpointReport {
+  const { gaps, applicable } = checkpointGaps(profile, driverFactory)
   const map = profileMap(profile)
   const spawn = findTile(map, SPAWN)
   const points = [spawn, ...findTiles(map, CHECKPOINT)].filter(

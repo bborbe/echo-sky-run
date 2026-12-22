@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_1_1_ROWS } from '../levels/level1-1.level.ts'
+import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { encounterList, firstLethalBeforeSafe } from './encounters.ts'
 
 describe('the encounter list', () => {
   it('passes 1-1: the Echo is taught by the sign before the gap that needs it', () => {
-    const encounters = encounterList(parseLevel(LEVEL_1_1_ROWS))
+    const encounters = encounterList(parseLevel(OLD_LEVEL_1_1_ROWS))
     expect(encounters.length).toBeGreaterThan(0)
     expect(firstLethalBeforeSafe(encounters)).toEqual([])
   })
 
   it('lists the Echo beat as lethal and the sign as safe, in level order', () => {
-    const echoes = encounterList(parseLevel(LEVEL_1_1_ROWS)).filter(
+    const echoes = encounterList(parseLevel(OLD_LEVEL_1_1_ROWS)).filter(
       (encounter) => encounter.mechanic === 'echo',
     )
     expect(echoes.some((encounter) => encounter.safe)).toBe(true)

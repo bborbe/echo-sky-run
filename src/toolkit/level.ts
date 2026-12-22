@@ -17,6 +17,7 @@ import {
   TILE,
 } from '../physics/constants.ts'
 import { createPlayer, stepPlayer } from '../physics/player.ts'
+import type { SimInput, SimState } from '../game/sim.ts'
 import { findTile, isSolid, parseLevel, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
 
 /** A run of columns the player can fall out of. */
@@ -40,6 +41,15 @@ export interface EchoPlacements {
   readonly sprint: readonly number[]
   /** Placement X positions on the no-sprint baseline, consumed in order. */
   readonly noSprint: readonly number[]
+}
+
+/**
+ * A level's own scripted driver, for a level the general rightward autopilot cannot play (1-1 turns
+ * round at the mill). The toolkit checks that walk a route take one of these instead of the autopilot.
+ */
+export interface ScriptedDriver {
+  input(sim: SimState): SimInput
+  reset(): void
 }
 
 /** What the toolkit needs from a level before it can check it. */

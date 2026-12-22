@@ -72,7 +72,7 @@ shots: node_modules
 # so the recording is of the shipped build. Needs the browser binary once: `npx playwright install chromium`.
 agent-video: node_modules
 	npm run build
-	@npx vite preview --port 4190 --strictPort > /tmp/echo-agent-preview.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:4190/echo-sky-run/ && break; sleep 1; done; AGENT_URL="http://localhost:4190/echo-sky-run/?agent=1&level=1-1&vol=0&debug=0" npm run agent-video
+	@npx vite preview --port 4190 --strictPort > /tmp/echo-agent-preview.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:4190/echo-sky-run/ && break; sleep 1; done; AGENT_URL="http://localhost:4190/echo-sky-run/?agent=1&level=test-old-1-1&vol=0&debug=0" npm run agent-video
 
 # The seeded imperfect player: the scripted autopilot made human-shaped on a fixed seed, so "where does
 # a player die, hesitate, retry" is agent-measurable evidence without a human play. Prints clears /

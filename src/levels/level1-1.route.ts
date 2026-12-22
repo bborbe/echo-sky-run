@@ -67,13 +67,10 @@ export const LEVEL_1_1_PROFILE: LevelToolkitProfile = {
   sectionBounds: LEVEL_1_1_SECTION_BOUNDS,
 }
 
-const NO_INPUT: SimInput = {
-  left: false,
-  right: false,
-  jump: false,
-  jumpPressed: false,
-  sprint: false,
-  echoPressed: false,
+interface MutableInput { left: boolean; right: boolean; jump: boolean; jumpPressed: boolean; sprint: boolean; echoPressed: boolean }
+
+function noInput(): MutableInput {
+  return { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
 }
 
 /** The braking acceleration the player can apply in one frame. */
@@ -109,9 +106,9 @@ function routeStep(sim: SimState, st: DriverState): SimInput {
   const frame = st.frames
   st.frames += 1
   const wp = LEVEL_1_1_ROUTE[st.index]
-  if (wp === undefined) return NO_INPUT
+  if (wp === undefined) return noInput()
   // One settling frame at the spawn, exactly as the recorded run begins.
-  if (frame === 0) return NO_INPUT
+  if (frame === 0) return noInput()
 
   if (st.phase === 'approach') {
     if (wp.dir === 'none') {
@@ -120,7 +117,7 @@ function routeStep(sim: SimState, st: DriverState): SimInput {
     }
     const x = wp.x ?? p.x
     const dx = x - p.x
-    const input: SimInput = { ...NO_INPUT }
+    const input: MutableInput = noInput()
     if (wp.holdJump && !p.grounded && p.vy < 0) input.jump = true
     if (wp.stop) {
       const dirTo = Math.sign(dx)
@@ -154,7 +151,7 @@ function routeStep(sim: SimState, st: DriverState): SimInput {
   }
 
   // action
-  const input: SimInput = { ...NO_INPUT }
+  const input: MutableInput = noInput()
   if (wp.dir === 'left') input.left = true
   if (wp.dir === 'right') input.right = true
   if (wp.jump) {
@@ -205,18 +202,15 @@ export interface Level11RouteDriver {
 export function createLevel11RouteDriver(): Level11RouteDriver {
   let st = freshState()
   let echoes = 0
-  let previousEchoes = 0
   return {
     input(sim: SimState): SimInput {
       const input = routeStep(sim, st)
       if (input.echoPressed) echoes += 1
-      previousEchoes = sim.field.echoes.length
       return input
     },
     reset(): void {
       st = freshState()
       echoes = 0
-      previousEchoes = 0
     },
     get echoPlaced(): boolean {
       return st.echoDone

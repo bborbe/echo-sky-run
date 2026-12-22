@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_ROWS } from '../levels/level1-1.level.ts'
+import { OLD_LEVEL_1_1_ECHO_AT_X, OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import type { LevelToolkitProfile } from './level.ts'
 import {
@@ -11,8 +11,8 @@ import {
 
 const LEVEL_1_1: LevelToolkitProfile = {
   id: '1-1',
-  rows: LEVEL_1_1_ROWS,
-  echoAtX: LEVEL_1_1_ECHO_AT_X,
+  rows: OLD_LEVEL_1_1_ROWS,
+  echoAtX: OLD_LEVEL_1_1_ECHO_AT_X,
 }
 
 /** A flat strip: spawn at column 2, the goal at `goalCol`, solid floor all the way. */
@@ -52,7 +52,7 @@ describe('the checkpoint-gap check', () => {
   })
 
   it('puts the player back in control within 18 frames of a pit death', () => {
-    const frames = respawnToControlFrames(parseLevel(LEVEL_1_1_ROWS))
+    const frames = respawnToControlFrames(parseLevel(OLD_LEVEL_1_1_ROWS))
     expect(frames).toBeLessThanOrEqual(18)
   })
 
