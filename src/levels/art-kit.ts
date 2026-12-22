@@ -365,6 +365,23 @@ export interface BuoyLine {
   readonly waterY: number
 }
 
+/**
+ * A signal that says "now": a lamp under a roof that lights up, and rings, while a piece of moving cargo
+ * stands at the far end of its path. It goes out as the piece sets off again. Like the buoys it is scenery
+ * with a sound: it reads the cargo's clock and changes nothing.
+ */
+export interface CargoSignal {
+  /** The piece it speaks for, as its place in the level's `cargo`. A ship has no clock and no signal. */
+  readonly cargo: number
+  /** The lamp's middle, in tiles, and the last solid row above it. */
+  readonly col: number
+  readonly row: number
+  /** An arrow beside the lamp that says which way to go. It is there all the time and lights up with the lamp. */
+  readonly points?: 'left' | 'right'
+  /** Frames after the arrival at which it lights up; 0 when absent. */
+  readonly afterF?: number
+}
+
 /** Brasswater Harbour's look: riveted docks over open turquoise water, an airship at its mooring. */
 export interface HarbourKit {
   readonly name: 'brasswater-harbour'
@@ -375,6 +392,7 @@ export interface HarbourKit {
   readonly shallows?: readonly Shallows[]
   readonly basins?: readonly Basin[]
   readonly buoys?: BuoyLine
+  readonly signals?: readonly CargoSignal[]
   /**
    * What the board at the level's `i` teaches. Absent is the Echo lesson every kit shares; `ride` is the
    * run key's: two riders start together, and the one whose Echo was left with the run key held gets far.

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../physics/tilemap.ts'
 import { TILE } from '../physics/constants.ts'
-import { BUOY_NOTES, HarbourWatch, buoyNote, type HarbourParts } from './harbour-watch.ts'
+import type { CargoSpec } from './cargo.ts'
+import { BUOY_NOTES, HarbourWatch, SIGNAL_EARSHOT_PX, buoyNote, signalLitF, type HarbourParts } from './harbour-watch.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
 
 const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
@@ -130,5 +131,40 @@ describe('the shallows', () => {
     const { rang, splashes } = play(sim, watch, times(230, RIGHT))
     expect(sim.player.y + sim.player.h).toBe(7 * TILE)
     expect([rang, splashes, watch.wading]).toEqual([[], [], false])
+  })
+})
+
+describe('a cargo signal', () => {
+  /** Waits 30 frames, goes up in 8, stands for 20 and comes down in 8. */
+  const LIFT: CargoSpec = { look: 'pallet', col: 5, row: 4, cols: 3, rows: 1, path: { axis: 'y', tiles: -2, speed: 4, holdF: 30, farHoldF: 20 } }
+  const rules = { ...RULES, cargo: [LIFT] }
+
+  /** The frames it rings on and the frames it is lit on, over two rounds of the lift. */
+  function heard(parts: HarbourParts, x = 2 * TILE): { rings: number[]; lit: number[] } {
+    const sim = createSim(parseLevel(ROWS), undefined, rules)
+    sim.player.x = x
+    const watch = new HarbourWatch(parts, sim)
+    const [rings, lit]: [number[], number[]] = [[], []]
+    for (let f = 0; f < 132; f++) {
+      stepSim(sim, IDLE)
+      watch.step(sim)
+      if (watch.signalled) rings.push(sim.frames)
+      if (signalLitF(parts.signals![0], sim.cargo.cargo, sim.frames) >= 0) lit.push(sim.frames)
+    }
+    return { rings, lit }
+  }
+  const frames = (from: number, n: number): number[] => Array.from({ length: n }, (_, i) => from + i)
+
+  it('rings once as the cargo arrives and stays lit for as long as it stands there', () => {
+    expect(heard({ signals: [{ cargo: 0, col: 9, row: 0 }] })).toEqual({ rings: [38, 104], lit: [...frames(38, 20), ...frames(104, 20)] })
+  })
+
+  it('can light up later than the arrival, and then goes out with the cargo all the same', () => {
+    expect(heard({ signals: [{ cargo: 0, col: 9, row: 0, afterF: 12 }] })).toEqual({ rings: [50, 116], lit: [...frames(50, 8), ...frames(116, 8)] })
+  })
+
+  it('is not heard from further away than the picture', () => {
+    const col = (2 * TILE + SIGNAL_EARSHOT_PX) / TILE + 1
+    expect(heard({ signals: [{ cargo: 0, col, row: 0 }] }).rings).toEqual([])
   })
 })

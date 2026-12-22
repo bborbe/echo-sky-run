@@ -117,6 +117,14 @@ export function cargoOffset(path: CargoPath, frame: number): number {
   return Math.sign(path.tiles) * run * path.speed
 }
 
+/** How many frames the cargo has stood at the far end of its path on `frame`, 0 as it arrives; -1 while it is not there. */
+export function cargoFarF(path: CargoPath, frame: number): number {
+  const period = cargoPeriodF(path)
+  const t = (((frame + (path.phase ?? 0)) % period) + period) % period
+  const stood = t - (path.holdF + travelF(path))
+  return stood >= 0 && stood < (path.farHoldF ?? path.holdF) ? stood : -1
+}
+
 /** Build the level's cargo at frame 0. Throws on a declaration that could not move exactly. */
 export function createCargoField(specs: readonly CargoSpec[] = []): CargoField {
   return { cargo: specs.map(createCargo) }

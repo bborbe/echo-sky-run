@@ -6,7 +6,7 @@ import { createImperfectDriver } from './toolkit/imperfect.ts'
 import { IMPERFECT_DEFAULT_LEVEL, imperfectPlacementsFor, imperfectPlays, imperfectRefusal } from './levels/imperfect-levels.ts'
 import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.ts'
 import { SoundWatcher } from './audio/events.ts'
-import { HarbourWatch } from './game/harbour-watch.ts'
+import { HarbourWatch, SIGNAL_NOTE } from './game/harbour-watch.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { musicTrackFor } from './audio/score.ts'
 import { nudgeVolume, type Volumes } from './audio/settings.ts'
@@ -666,6 +666,7 @@ function advance(input: SimInput): void {
   if (sim.frames !== framesBefore) {
     harbour?.step(sim)
     if (harbour !== null && harbour.rang !== null) audio.play('buoy', harbour.rang)
+    if (harbour?.signalled === true) audio.play('buoy', SIGNAL_NOTE)
     if (harbour?.splashed === true) audio.play('splash')
   }
   // A landed Baron hit: its clang, and the juice the facts below carry.

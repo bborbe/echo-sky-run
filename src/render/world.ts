@@ -14,6 +14,7 @@ import { chaserTarget, overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Cargo, CargoSpec } from '../game/cargo.ts'
+import { signalLitF } from '../game/harbour-watch.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
@@ -100,7 +101,7 @@ import {
   waterWheelInk,
   waterfallGrid,
 } from './art/meadow.ts'
-import { HARBOUR_PAINT, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, PRISM_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, PRISM_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -948,6 +949,12 @@ interface RuseArt {
   readonly pip: HTMLCanvasElement
 }
 const RUSE_W = 116
+/** A cargo signal's lamp: its radius, how far it hangs under the roof, its rays' reach, and its colour when lit. */
+const SIGNAL_R = 10
+const SIGNAL_DROP = 22
+const SIGNAL_RAY_R = 24
+const SIGNAL_GO = '#5CF08A'
+
 /** How long a rung buoy rocks and sends rings out, and how far they go. */
 const BUOY_RING_F = 54
 const BUOY_RING_R = 34
@@ -1370,7 +1377,10 @@ export class WorldPainter {
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     this.drawLevel(ctx, state.map)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
-    if (isHarbour(this.kit)) this.drawBuoys(ctx, viewW, camX, this.kit, state)
+    if (isHarbour(this.kit)) {
+      this.drawBuoys(ctx, viewW, camX, this.kit, state)
+      this.drawSignals(ctx, viewW, camX, this.kit, state)
+    }
     if (this.kit !== undefined) this.drawMovers(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
     if (meadow !== undefined) {
       this.drawWater(ctx, meadow, juice.reducedMotion ? 0 : state.frames)
@@ -1678,6 +1688,65 @@ export class WorldPainter {
       }
       ctx.globalAlpha = 1
     }
+  }
+
+  /**
+   * The cargo signals: a round lamp on a short rod under the roof, a dark pane until its piece of cargo has
+   * arrived. Lit it is larger, pale green with a white heart, and throws rays, so it does not rest on colour alone.
+   */
+  private drawSignals(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: HarbourKit, state: WorldState): void {
+    for (const signal of kit.signals ?? []) {
+      const cx = Math.round(signal.col * TILE)
+      if (cx + SIGNAL_RAY_R < camX || cx - SIGNAL_RAY_R > camX + viewW || state.cargo === undefined) continue
+      const lit = signalLitF(signal, state.cargo, state.frames)
+      const top = (signal.row + 1) * TILE
+      const cy = top + SIGNAL_DROP
+      const disc = (r: number, colour: string): void => {
+        ctx.fillStyle = colour
+        ctx.beginPath()
+        ctx.arc(cx, cy, r, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.fillStyle = HARBOUR_TERRAIN.girderDark
+      ctx.fillRect(cx - 1, top, 3, SIGNAL_DROP)
+      if (signal.points !== undefined) this.drawSignalArrow(ctx, cx, cy, signal.points === 'right' ? 1 : -1, lit >= 0)
+      if (lit < 0) {
+        disc(SIGNAL_R, HARBOUR_TERRAIN.girderDark)
+        disc(SIGNAL_R - 2, HARBOUR_TERRAIN.girder)
+        continue
+      }
+      ctx.globalAlpha = 0.35
+      disc(SIGNAL_R + 9, SIGNAL_GO)
+      ctx.globalAlpha = 1
+      ctx.strokeStyle = SIGNAL_GO
+      ctx.lineWidth = 3
+      const reach = state.juice.reducedMotion ? SIGNAL_RAY_R : Math.min(SIGNAL_RAY_R, SIGNAL_R + 6 + 2 * lit)
+      ctx.beginPath()
+      for (let i = 0; i < 8; i++) {
+        const [dx, dy] = [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)]
+        ctx.moveTo(cx + dx * (SIGNAL_R + 4), cy + dy * (SIGNAL_R + 4))
+        ctx.lineTo(cx + dx * reach, cy + dy * reach)
+      }
+      ctx.stroke()
+      disc(SIGNAL_R + 2, HARBOUR_TERRAIN.girderDark)
+      disc(SIGNAL_R, SIGNAL_GO)
+      disc(SIGNAL_R - 5, HARBOUR_PAINT.flagWhite)
+    }
+  }
+
+  /** The arrow beside a signal's lamp: a plain solid shape, dark with a pale core, or lit. */
+  private drawSignalArrow(ctx: CanvasRenderingContext2D, cx: number, cy: number, dir: 1 | -1, lit: boolean): void {
+    const arrow = (grow: number, colour: string): void => {
+      ctx.fillStyle = colour
+      ctx.beginPath()
+      for (const [x, y] of [[-grow, -3 - grow], [11, -3 - grow], [11, -9 - grow], [22 + grow * 1.5, 0], [11, 9 + grow], [11, 3 + grow], [-grow, 3 + grow]]) {
+        ctx.lineTo(cx + dir * (SIGNAL_RAY_R + 4 + x), cy + y)
+      }
+      ctx.closePath()
+      ctx.fill()
+    }
+    arrow(2, HARBOUR_TERRAIN.girderDark)
+    arrow(0, lit ? SIGNAL_GO : HARBOUR_PAINT.canvas)
   }
 
   /** The low water over the sand, in front of whoever wades in it: he stands in it, not on it. */

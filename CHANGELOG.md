@@ -10,6 +10,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: test room `?level=test-2-2`, the layout of level 2-2, Heavy Lifting, before any art: lifts, a shuttle, a Crate-Crab on its container, a switch and gate for one Echo, and a slow Echo that carries Pip under a stack of containers just as it lifts clear. The lift is back within four seconds, its arrival is the moment to jump, and the far dock's edge is in the picture at the launch.
+
+- feat: the harbour art kit gains cargo signals: a lamp under a roof that lights up and rings while a piece of moving cargo stands at the far end of its path, with an arrow that says which way to go. A level names the piece and the place, and the signal reads the cargo's own clock.
+
 - feat: beating the Clockwork Baron opens World 2: 2-1 unlocks in the level selection the way every cleared or skipped level opens the next, and a save in which he is already beaten finds it open.
 
 - feat: level 2-1, Running the Pier, World 2's first level: an Echo left at a run keeps moving and carries Pip over the water. He tries it over an empty dry dock, then over open water, and at the end he sprints off the pier and rides past six ringing buoys onto a ship. The run key picks the Echo's speed, and a painted board at the start shows both. Flags stand before the first water, before the beetle yard and before the last ride, and the yard's flag makes him Super. It has three Relic Coins, two mushrooms, a medal table and its own golden replay.
