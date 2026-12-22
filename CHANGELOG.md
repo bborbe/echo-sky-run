@@ -18,6 +18,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the tools play the level 1-2 that ships, on its own scripted route: `make rate`, `make record`, `make level-check`, the level map, the tile preview and `?autopilot=1`. The imperfect player refuses 1-2, which it cannot clear. Section splits count a crossing from the left only, so a level that starts right of a bound has no empty section.
 
+## v0.23.3
+
+- feat: the Brasswater Harbour art kit, a second look opted into per level with `artKit` in `LEVEL_META`. It brings riveted timber docks on piles over open water, painted cargo crates, slung one-way pallets, a painted horizon (a giant moored airship, a striped lighthouse, harbour cranes, sun on the water) and dockside decoration (rope coils, bollards, cargo flags, lanterns). The room `?level=test-harbour` shows it on three screens. The meadow kit draws exactly as before.
+
+- test: the piston release sweep over a head that sinks to an Echo makes one `expect` per case instead of three per step. It checks the same steps against the same limits in about a quarter of the time; on a GitHub runner it had passed the `5000` ms limit twice.
+
 ## v0.23.2
 
 - feat: level 1-1 is now First Flight, a there-and-back level: out through the valley, up behind the great mill, through its turning sails on an Echo, and home over the old aqueduct to a flag right above the start. The first roof after the leap has a checkpoint, so a fall on the run home does not repeat the mill. Landing on the roof or flying over the flag claims it; walking past below it on the way out does not count. Checkpoints in every other level still claim at any height.
