@@ -32,6 +32,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: a rising Pip who meets a ceiling tile and a solid box in the same step stops at the lower of the two instead of inside the tile; the same holds sideways.
 
+- test: the nightly slow tests run as three jobs side by side with a limit of 40 minutes each, and the full level check has a file per shipped level. One job had come to need 20 to 22 of its 25 minutes, and slower machines were cut off before the end. Every file named `*.slow.test.ts` now belongs to the slow tests by its name, and a fast test fails when a shipped level has no slow check
+
 - test: the checks the rebuilt 1-1 and 1-2 had loosened hold again on the shipped levels: a sprinted fast route 40 to 50 % under the casual run, clears with every assist on, the flag that makes Pip Super, pinned section ends and goal flags, a time in every section, sky, flicker and Echo timer pixels, one tampered frame of held input, and 1-2's flat floors and ideas. `make rate` now knows 1-1's sprinted fast route, so its score goes from 67 to 74; the level is unchanged.
 
 - test: more checks for the rebuilt world 1: the ways through 1-3 and 1-4 with every assist on, the medal times of the old 1-3 and 1-4 on their old layouts, a closed door over a windmill, the warning look of the great mill's presses, and a carried shell that stays in Pip's hands when he dies. The browser check waits for the results screen itself, not for a fixed time.
