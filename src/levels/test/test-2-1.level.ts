@@ -67,5 +67,6 @@ export const LEVEL_META = {
   name: 'RUNNING THE PIER',
   echoMomentum: true,
   echoByRunKey: true,
+  music: 'world-2',
   artKit: ART_KIT,
 } as const

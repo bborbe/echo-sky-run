@@ -206,8 +206,7 @@ export const LEVEL_META = {
   hint: 'your Echo moves now — hold the run key as you leave it with C, and it keeps your speed',
   echoMomentum: true,
   echoByRunKey: true,
-  // World 2 has no music of its own on this branch: without a `music` line the level plays World 1's loop. When
-  // World 2's track lands, `music: '<its id>'` goes here and nowhere else.
+  music: 'world-2',
   artKit: ART_KIT,
 } as const
 

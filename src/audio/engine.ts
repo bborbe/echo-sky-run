@@ -11,11 +11,11 @@
  */
 import { renderEffects, renderMusicBank, type EffectBank, type MusicBank } from './bank.ts'
 import { EVENT_RECIPE, type RecipeId, type SoundEvent } from './recipes.ts'
-import { MUSIC_SAMPLE_RATE, renderPrismMusic, type MusicTrack } from './score.ts'
+import { MUSIC_SAMPLE_RATE, renderPrismMusic, renderWorld2Music, type MusicTrack } from './score.ts'
 import type { VolumeRow, Volumes } from './settings.ts'
 
 /** A track rendered and delivered on its own, after the music bank. */
-export type ExtraMusicTrack = 'world-3'
+export type ExtraMusicTrack = 'world-2' | 'world-3'
 
 export type BankMessage =
   | { kind: 'effects'; bank: EffectBank }
@@ -85,6 +85,8 @@ export class AudioEngine {
   private readonly muted: boolean
   private readonly now: () => number
   readonly log: AudioLogEntry[] | null
+  /** The music tracks this page has started, in order, beside the sound log. */
+  readonly tracksStarted: MusicTrack[] = []
 
   constructor(options: AudioEngineOptions) {
     this.vols = options.volumes
@@ -210,6 +212,7 @@ export class AudioEngine {
       this.musicStartedAt = t - this.musicOffset
       this.activeBuffer = wanted
       this.activeTrack = track
+      if (this.log !== null) this.tracksStarted.push(track)
     } else if (!on && this.musicSource !== null) {
       const t = ctx.currentTime
       this.musicOffset = this.musicTime()
@@ -337,7 +340,7 @@ export class AudioEngine {
       this.bossBuffer = toBuffer(ctx, this.musicBank.boss, this.musicBank.sampleRate)
       this.endingBuffer = toBuffer(ctx, this.musicBank.ending, this.musicBank.sampleRate)
     }
-    // World 3's loop arrives after the other tracks, so it never delays world 1's first sound.
+    // The loops of World 2 and World 3 arrive after the other tracks, so they never delay world 1's first sound.
     for (const [track, samples] of this.trackSamples) {
       if (!this.trackBuffers.has(track)) this.trackBuffers.set(track, toBuffer(ctx, samples, MUSIC_SAMPLE_RATE))
     }
@@ -373,10 +376,13 @@ export class AudioEngine {
     setTimeout(() => {
       this.receive({ kind: 'effects', bank: renderEffects() })
       setTimeout(() => this.receive({ kind: 'music', bank: renderMusicBank() }), 0)
-      // World 3 renders after the frame that starts world 1, so its render never delays the first sound.
+      // The other worlds render after the frame that starts world 1, so they never delay the first sound.
+      setTimeout(() => {
+        this.receive({ kind: 'music-track', track: 'world-2', samples: renderWorld2Music() })
+      }, 500)
       setTimeout(() => {
         this.receive({ kind: 'music-track', track: 'world-3', samples: renderPrismMusic() })
-      }, 500)
+      }, 1000)
     }, 0)
   }
 }

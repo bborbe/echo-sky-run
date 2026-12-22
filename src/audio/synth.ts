@@ -46,6 +46,10 @@ export interface Voice {
   readonly lowpassEnv?: number
   /** One-pole high-pass cutoff in Hz. Absent means no high-pass. */
   readonly highpass?: number
+  /** Amplitude-swell rate in Hz, like a bellows breathing. Absent means a steady level. */
+  readonly tremoloRate?: number
+  /** How far the swell dips below full level, 0..1. Default 0. */
+  readonly tremoloDepth?: number
   /** Noise seed. Default 1. */
   readonly seed?: number
 }
@@ -136,6 +140,8 @@ export function addVoice(v: Voice, sampleRate: number, out: Float64Array, start:
   const vibRate = v.vibratoRate ?? 0
   const vibDepth = ((v.vibratoDepth ?? 0) / 12) * Math.LN2
   const vibDelay = v.vibratoDelay ?? 0
+  const tremRate = v.tremoloRate ?? 0
+  const tremDepth = v.tremoloDepth ?? 0
   const lpBase = v.lowpass
   const lpEnv = v.lowpassEnv ?? 0
   const hpW = v.highpass === undefined ? 0 : (TAU * v.highpass) / sampleRate
@@ -201,7 +207,8 @@ export function addVoice(v: Voice, sampleRate: number, out: Float64Array, start:
       s -= hpState
     }
 
-    out[idx] += s * level * v.gain
+    const swell = tremRate > 0 && tremDepth > 0 ? 1 - tremDepth * 0.5 * (1 - Math.cos(TAU * tremRate * t)) : 1
+    out[idx] += s * level * swell * v.gain
     if (i < heldSamples) freq *= glidePerSample
   }
 }

@@ -245,6 +245,35 @@ export function pistonBox(p: Prop, frame: number, out: BoxOut = { x: 0, y: 0, w:
   return out
 }
 
+/**
+ * How far ahead a warp looks for the head, in frames: a warp is refused when the head would meet Pip's
+ * arrival box within this many frames. 25 is the smallest measured value at which no accepted warp
+ * ended inside a head or had the head pass through a Pip who gave no input (24 still did).
+ */
+export const WARP_PISTON_LOOKAHEAD_F = 25
+
+/**
+ * Everything the head covers from `frame` over the next `ahead` frames, on its own clock and clearance.
+ * An Echo holding the rod is ignored: the warp consumes the newest one, and a held head is never
+ * further out than the clock's.
+ */
+export function pistonSweepBox(p: Prop, frame: number, ahead: number, out: BoxOut): Box {
+  let least = PISTON_EXTEND_PX
+  let most = 0
+  for (let k = 0; k <= ahead; k++) {
+    const t = pistonCycleT(p, frame + k)
+    const raw = ((t <= PISTON_HALF_F ? t : PISTON_CYCLE_F - t) / PISTON_HALF_F) * PISTON_EXTEND_PX
+    const ext = Math.min(raw, p.clearance ?? PISTON_EXTEND_PX)
+    if (ext < least) least = ext
+    if (ext > most) most = ext
+  }
+  out.x = p.x
+  out.y = p.y - most
+  out.w = p.w
+  out.h = p.h + most - least
+  return out
+}
+
 /** The piston's collision box on the previous step, as it really was: see `Prop.was`. */
 export function pistonBoxBefore(p: Prop, frame: number, out: BoxOut): Box {
   pistonBox(p, frame - 1, out)

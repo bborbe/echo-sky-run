@@ -1,8 +1,10 @@
 name: Release
 
 # A v* tag is a release: run both test tiers (fast + slow), build, then create the GitHub release with
-# the tag's CHANGELOG section as notes. The version comes from the tag: the github-releaser
-# tags without bumping package.json, so the jobs stamp package.json from the tag (never pushed back).
+# the tag's CHANGELOG section as notes. When the github-releaser has already published the release, it stays
+# as it is and the run ends green. The slow tier runs as parallel jobs, like in nightly.yml.
+# The version comes from the tag: the github-releaser tags without bumping package.json, so the
+# test job stamps package.json from the tag (never pushed back).
 on:
   push:
     tags: ['v*']
@@ -26,13 +28,33 @@ jobs:
         run: npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#v}"
       - name: Install
         run: npm ci
-      - name: Test (fast + slow tiers)
-        run: npm run test:all
+      - name: Test (fast tier)
+        run: npm test
       - name: Build
         run: npm run build
 
+  slow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Test (slow tier)
+        run: npm run test:slow -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
   release:
-    needs: test
+    needs: [test, slow]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -44,6 +66,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if gh release view "$GITHUB_REF_NAME" --json tagName; then
+            echo "$GITHUB_REF_NAME is already published, nothing to do"
+            exit 0
+          fi
           awk -v h="## $GITHUB_REF_NAME" '$0==h{on=1; next} /^## /{on=0} on' CHANGELOG.md > notes.md
           [ -s notes.md ] || { echo "::error::no '## $GITHUB_REF_NAME' section in CHANGELOG.md"; exit 1; }
           gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
