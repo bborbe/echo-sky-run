@@ -75,7 +75,7 @@ export interface LevelMeta {
   readonly hint?: string
   /**
    * The x boundaries the results screen splits the level's run at, in pixels. Declared by the level
-   * module itself — 1-1, 1-2 and 1-3 derive it from their own landmarks — so the results screen reads it
+   * module itself — 1-1 to 1-4 derive it from their own landmarks — so the results screen reads it
    * from the catalogue and a new level needs no edit to `main.ts`.
    */
   readonly sectionBounds?: readonly number[]

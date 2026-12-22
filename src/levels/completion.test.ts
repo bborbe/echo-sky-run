@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_CATALOGUE, type LevelEntry } from './catalogue.ts'
-import { MAP_NODE_IDS, completeLevel, layoutMap, mapNodes, levelHasSecretExit, RELIC_SLOTS } from './map.ts'
-import { bonusWorldUnlocked, isLevelCleared, secretExitFound, worldCleared, worldCompletion } from './completion.ts'
+import { MAP_NODE_IDS, completeLevel, layoutMap, mapNodes, levelHasSecretExit, RELIC_SLOTS, unlockSecretLevel } from './map.ts'
+import { bonusWorldUnlocked, isLevelCleared, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './completion.ts'
 import { freshSave, isSkipped, loadSave, markSkipped, recordSecretExit, SAVE_KEY, storeSave, type Save } from '../save/save.ts'
 
 /** A Storage stand-in backed by a map — the same shape `save.test.ts` uses. */
@@ -166,6 +166,29 @@ describe('secretExitFound', () => {
     expect(secretExitFound(freshSave(), level)).toBe(false)
   })
 
+  it('keeps 1-3’s exit and 1-4’s apart, although either opens 1-S', () => {
+    const three = LEVEL_CATALOGUE.find((level) => level.id === '1-3')!
+    const four = LEVEL_CATALOGUE.find((level) => level.id === '1-4')!
+    expect(LEVEL_CATALOGUE.filter(levelHasSecretExit).map((level) => level.id)).toEqual(['1-3', '1-4'])
+    const found = (save: Save): boolean[] => [secretExitFound(save, three), secretExitFound(save, four)]
+    const count = (save: Save): unknown => worldCompletion(save).find((world) => world.set === 'WORLD 1')!.secretExits
+    const touch = (save: Save, id: string): Save => unlockSecretLevel(recordFoundExit(save, id))
+    const fresh = freshSave()
+    expect([found(fresh), count(fresh)]).toEqual([[false, false], { found: 0, total: 2 }])
+    for (const [id, one] of [['1-3', [true, false]], ['1-4', [false, true]]] as const) {
+      const save = touch(fresh, id)
+      expect(save.unlockedLevels).toContain('1-S')
+      expect([found(save), count(save), bonusWorldUnlocked(save)]).toEqual([one, { found: 1, total: 2 }, false])
+      expect(touch(save, id), 'a second touch changes nothing').toBe(save)
+    }
+    const both = touch(touch(fresh, '1-4'), '1-3')
+    expect([found(both), count(both), bonusWorldUnlocked(both)]).toEqual([[true, true], { found: 2, total: 2 }, true])
+    // A save from before the record: 1-S open, by 1-3's switch, the only one then. It keeps that find.
+    const veteran: Save = { ...fresh, secretExits: undefined, unlockedLevels: ['1-1', '1-2', '1-3', '1-S'] }
+    expect(found(veteran)).toEqual([true, false])
+    expect(found(touch(veteran, '1-4'))).toEqual([true, true])
+  })
+
   it('is never true for a level that holds no switch, whatever its unlock state', () => {
     const plain = LEVEL_CATALOGUE.find((level) => !levelHasSecretExit(level))!
     expect(secretExitFound({ ...freshSave(), unlockedLevels: LEVEL_CATALOGUE.map((l) => l.id) }, plain)).toBe(false)
@@ -186,7 +209,7 @@ describe('bonusWorldUnlocked', () => {
     expect(bonusWorldUnlocked(completeSave())).toBe(true)
   })
 
-  it('stays locked when the only secret exit is missing', () => {
+  it('stays locked when the secret exits are missing', () => {
     const save = completeSave()
     const withExit = LEVEL_CATALOGUE.find(levelHasSecretExit)!
     // Drop the record AND the secret level's unlock, so neither evidence path can fire.
@@ -220,7 +243,7 @@ describe('the unlock persists', () => {
     expect(bonusWorldUnlocked(loadSave(storage))).toBe(true)
   })
 
-  it('is unlocked by a v4 payload that already meets 100%, not lost by the migration', () => {
+  it('keeps the exit a v4 payload had found, and unlocks with 1-4’s, which that player cannot have found yet', () => {
     // A save written before the secret-exit record existed: coins and the 1-S unlock, no record.
     const relics: Record<string, number> = {}
     for (const level of LEVEL_CATALOGUE) relics[level.id] = RELIC_SLOTS
@@ -236,6 +259,9 @@ describe('the unlock persists', () => {
     const loaded = loadSave(memoryStorage({ [SAVE_KEY]: v4 }))
     expect(loaded.version).toBe(5)
     expect(loaded.secretExits).toEqual({})
-    expect(bonusWorldUnlocked(loaded)).toBe(true)
+    // It met 100 % when 1-3 had the only switch. That find still counts; the new switch in 1-4 is still to come.
+    expect(worldCompletion(loaded).find((world) => world.set === 'WORLD 1')!.secretExits).toEqual({ found: 1, total: 2 })
+    expect(bonusWorldUnlocked(loaded)).toBe(false)
+    expect(bonusWorldUnlocked(recordFoundExit(loaded, '1-4'))).toBe(true)
   })
 })

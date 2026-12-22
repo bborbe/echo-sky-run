@@ -13,12 +13,14 @@ export const LEVEL_REVISIONS: Readonly<Record<string, number>> = {
   '1-2': 2,
   // Rooftop Ruse replaced Windmill Rise.
   '1-3': 2,
+  // The Red Mill replaced Piston Works.
+  '1-4': 2,
 }
 
 /** Separates a level id from its revision in a save key. No level id contains it. */
 const REVISION_MARK = '@'
 
-/** The save key a level's times are stored under today: `1-4` on its first layout, `1-1@2` after. */
+/** The save key a level's times are stored under today: `1-S` on its first layout, `1-1@2` after. */
 export function timesKey(id: string): string {
   const revision = LEVEL_REVISIONS[id] ?? 1
   return revision > 1 ? `${id}${REVISION_MARK}${revision}` : id

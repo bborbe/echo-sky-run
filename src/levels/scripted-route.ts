@@ -1,11 +1,12 @@
 /**
  * The scripted route: how a level the general rightward autopilot cannot play (1-1 turns round at the
- * mill, 1-2 winds through four storeys, 1-3 goes back for a hatch) clears itself. A level lists its moves as waypoints, each a
+ * mill, 1-2 winds through four storeys, 1-3 goes back for a hatch, 1-4 climbs a mill to and fro) clears itself. A level lists its moves as waypoints, each a
  * direction and a target x with a jump or an Echo-at-apex action; this drives them through the real
  * `stepSim`.
  *
  * It is a plan of moves, not a recorded input tape: the driver reads the live sim every frame and decides
- * from the player's position. Nothing in it looks at an enemy or a prop. It starts at the level's first
+ * from the player's position. The driver itself looks at no enemy and no prop; a move that has to wait for a
+ * piston says so with `ready`. It starts at the level's first
  * frame; a run that starts elsewhere, or dies and respawns, is not steered back onto the route.
  */
 
@@ -24,6 +25,11 @@ export type RouteDirection = 'left' | 'right' | 'none'
 export interface RouteWaypoint {
   readonly dir: RouteDirection
   readonly x?: number
+  /**
+   * He stands still until this holds, then the move begins: how a route waits for a piston the way a player
+   * does, by looking at it. Asked once a frame, until it holds the first time.
+   */
+  readonly ready?: (sim: SimState) => boolean
   /** Stop and settle at `x` before the next waypoint (a position for a straight-up jump). */
   readonly stop?: boolean
   /** Press jump once at `x` (or immediately for a `none` direction) and hold through the jump. */
@@ -58,6 +64,8 @@ const BRAKE_ACCEL = 0.09375
 
 interface DriverState {
   index: number
+  /** The move's `ready` has held once. */
+  begun: boolean
   phase: 'approach' | 'action'
   jumpStarted: boolean
   echoDone: boolean
@@ -70,6 +78,7 @@ interface DriverState {
 function freshState(): DriverState {
   return {
     index: 0,
+    begun: false,
     phase: 'approach',
     jumpStarted: false,
     echoDone: false,
@@ -114,6 +123,10 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
   if (wp === undefined) return noInput()
   // One settling frame at the spawn, exactly as the recorded run begins.
   if (frame === 0) return noInput()
+  if (!st.begun) {
+    if (wp.ready !== undefined && !wp.ready(sim)) return noInput()
+    st.begun = true
+  }
 
   if (st.phase === 'approach') {
     if (wp.unlessPast !== undefined && p.grounded && (wp.dir === 'right' ? p.x >= wp.unlessPast : p.x <= wp.unlessPast)) {
@@ -161,7 +174,8 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
     } else {
       if (!p.grounded) st.airFrames += 1
       if (wp.echo) {
-        if (p.onPlatform) st.onPlatSeen = true
+        // A lift's head is a platform too: only what he stands on after the placement can be the Echo.
+        if (p.onPlatform && st.echoDone) st.onPlatSeen = true
         if (!st.echoDone && !p.grounded && p.vy >= -0.5 && p.y + p.h >= (wp.echoFrom ?? -Infinity) && sim.field.airCharges > 0) {
           input.echoPressed = true
           st.echoDone = true

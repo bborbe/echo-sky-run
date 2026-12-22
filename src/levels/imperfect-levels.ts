@@ -5,7 +5,8 @@
  *
  * It is the rightward autopilot made human-shaped, so it cannot play a level that turns round: on 1-1 it
  * would run past the mill and never clear, and its report would describe the bot instead of the level.
- * It refuses there, on 1-2 and on 1-3, whose way goes back for the hatch, and its default is the old 1-1, the layout the learned agent plays too.
+ * It refuses there and on 1-2, 1-3 and 1-4, whose ways turn round too, and its default is the old 1-1, the layout the
+ * learned agent plays too.
  */
 import { resolveEchoPlacements } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
