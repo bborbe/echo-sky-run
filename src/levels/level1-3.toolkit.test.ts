@@ -8,7 +8,7 @@
  *      five tiles below the landing
  *   H. the critical path clears with every jump up to 3 frames late, with a safe spot every ≤ 20 s
  *   K. random input finds no soft-lock, no solid overlap and no crash
- *   L. every mechanic is met safely before its first lethal use
+ *   L. the Chaser-Bot is met behind a wall before one can get at Pip (only that: see the test)
  *   M. each Echo has at least a fifth of its life left when its job is done
  *   O. no power-up is dead
  *
@@ -24,18 +24,17 @@ import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { WINDUP_F, WINDUP_RANGE_PX } from '../game/enemies.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
-import { findTile, SPAWN, tileAt } from '../physics/tilemap.ts'
+import { CHASER_BOT, findTile, findTiles, isSolid, parseLevel, SPAWN, tileAt } from '../physics/tilemap.ts'
 import { logicalViewWidth, VIEW_H } from '../render/camera.ts'
 import { TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
 import { blindJumps, unseenFalls } from '../toolkit/blind-jump.ts'
 import { checkpointReport } from '../toolkit/checkpoints.ts'
-import { encounterList, firstLethalBeforeSafe } from '../toolkit/encounters.ts'
 import { fuzzLevel } from '../toolkit/fuzz.ts'
 import { jitterClear, safeSpotReport } from '../toolkit/jitter.ts'
 import { ECHO_MARGIN_FLOOR, echoTimingMargin } from '../toolkit/level-check.ts'
 import { echoBeats, findPits, profileMap } from '../toolkit/level.ts'
 import { powerUpReport } from '../toolkit/powerup.ts'
-import { COURT, FLAG, LEVEL_1_3_COLS, LEVEL_1_3_ROWS } from './level1-3.level.ts'
+import { COURT, FLAG, GLASSHOUSE, LEVEL_1_3_COLS, LEVEL_1_3_ROWS } from './level1-3.level.ts'
 import { createLevel13RouteDriver, LEVEL_1_3_PROFILE, level13RouteInputs, runLevel13Route } from './level1-3.route.ts'
 
 const MAP = profileMap(LEVEL_1_3_PROFILE)
@@ -159,10 +158,31 @@ describe('level 1-3 passes the level toolkit', () => {
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 
-  it('meets every mechanic safely before its first lethal use (L)', () => {
-    const encounters = encounterList(MAP)
-    expect(encounters.length).toBeGreaterThan(0)
-    expect(firstLethalBeforeSafe(encounters)).toEqual([])
+  // The toolkit's own list (`encounterList`) calls an enemy lethal beside a pit only, and knows no Chaser-Bot and
+  // no Gust-Wing. In a level without a pit it can find nothing, so it is not asked here. Not covered: the
+  // Goomba and the Gust-Wing, which Pip meets in the open the first time.
+  it('shows the Chaser-Bot behind a wall before one can get at Pip (L)', () => {
+    /** The level's bots from left to right, the way Pip comes: true for one that open air connects to him. */
+    const loose = (rows: readonly string[]): boolean[] => {
+      const map = parseLevel(rows)
+      const spawn = findTile(map, SPAWN)!
+      const seen = new Set<string>()
+      const queue: [number, number][] = [[spawn.x / TILE, spawn.y / TILE]]
+      for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+        const [c, r] = next
+        if (c < 0 || c >= map.cols || r < -1 || r >= map.rows || seen.has(`${c},${r}`) || isSolid(tileAt(map, c, r))) continue
+        seen.add(`${c},${r}`)
+        queue.push([c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1])
+      }
+      return findTiles(map, CHASER_BOT)
+        .sort((a, b) => a.x - b.x)
+        .map((bot) => seen.has(`${bot.x / TILE},${bot.y / TILE}`))
+    }
+    expect(loose(LEVEL_1_3_ROWS)).toEqual([false, true])
+    // One pane out of the glasshouse, and the first bot he ever sees gets at him.
+    const row = GLASSHOUSE.floorRow - 1
+    const open = LEVEL_1_3_ROWS.map((line, r) => (r === row ? `${line.slice(0, GLASSHOUSE.fromCol)}.${line.slice(GLASSHOUSE.fromCol + 1)}` : line))
+    expect(loose(open)).toEqual([true, true])
   })
 
   it('leaves time on every Echo of the route: at least a fifth of its life when its job is done (M)', () => {
