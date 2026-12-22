@@ -582,6 +582,111 @@ try {
   check(solid.shades.join(' ') === '28,24,38,255', 'the box of the pause menu stays solid', JSON.stringify(solid))
   await lookPage.close()
 
+  // ---- the mouse in the menus ---------------------------------------------------------------
+  // Real mouse events, in a window whose picture is not scaled by a whole number.
+  const mousePage = await browser.newPage({ viewport: { width: 1111, height: 677 } })
+  await mousePage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2'] })))
+  await mousePage.goto(URL, { waitUntil: 'load' })
+  await mousePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  /** The menu as it is, a few drawn frames later, so that a late reaction would be seen. */
+  const menuNow = () =>
+    mousePage.evaluate(async () => {
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => requestAnimationFrame(resolve))
+      const api = window.__echoSkyRun
+      return { screen: api.screen(), index: api.menu()?.index ?? -1, item: api.menu()?.items[api.menu().index] ?? null, level: api.debug().fields.level }
+    })
+  /** Waits until the named screen is drawn, then gives the middle of the row with this text, in the window. */
+  const rowPoint = async (screen, label) => {
+    await mousePage.waitForFunction((name) => window.__echoSkyRun.screen() === name && window.__echoSkyRun.menuRows().screen === name, screen, { timeout: 10000 })
+    return mousePage.evaluate((text) => {
+      const api = window.__echoSkyRun
+      const canvas = document.querySelector('#game')
+      const row = api.menuRows().rows[api.menu().items.indexOf(text)]
+      return { x: ((row.x + row.w / 2) * innerWidth) / canvas.width, y: ((row.y + row.h / 2) * innerHeight) / canvas.height }
+    }, label)
+  }
+  const point = async (screen, label) => {
+    const at = await rowPoint(screen, label)
+    await mousePage.mouse.move(at.x, at.y)
+    return menuNow()
+  }
+
+  await mousePage.mouse.move(3, 3)
+  const soundBefore = await mousePage.evaluate(() => window.__echoSkyRun.audio().ready)
+  const overOpen = await point('tiles', '1-2')
+  const overLocked = await point('tiles', '1-3')
+  await mousePage.mouse.down()
+  await mousePage.mouse.up()
+  const lockedClick = await menuNow()
+  check(
+    overOpen.item === '1-2' && overLocked.item === '1-3' && lockedClick.screen === 'tiles' && lockedClick.item === '1-3',
+    'the mouse selects the level it points at, and a click on a locked one starts nothing',
+    JSON.stringify({ overOpen, overLocked, lockedClick }),
+  )
+  await mousePage.waitForFunction(() => window.__echoSkyRun.audio().ready, null, { timeout: 10000 }).catch(() => {})
+  const soundAfter = await mousePage.evaluate(() => window.__echoSkyRun.audio().ready)
+  check(!soundBefore && soundAfter, 'a click still unlocks the sound', JSON.stringify({ soundBefore, soundAfter }))
+
+  await mousePage.keyboard.press('ArrowRight')
+  const keyWins = await menuNow()
+  check(keyWins.item === '1-4', 'a mouse that lies still does not take the selection from the keyboard', JSON.stringify(keyWins))
+
+  // Pressed on one level, let go on another: that is no click on either.
+  const from = await rowPoint('tiles', '1-1')
+  const to = await rowPoint('tiles', '1-2')
+  await mousePage.mouse.move(from.x, from.y)
+  await mousePage.mouse.down()
+  await mousePage.mouse.move(to.x, to.y)
+  await mousePage.mouse.up()
+  const dragged = await menuNow()
+  await mousePage.mouse.click(to.x, to.y, { button: 'right' })
+  const rightClick = await menuNow()
+  check(
+    dragged.screen === 'tiles' && rightClick.screen === 'tiles',
+    'a press that ends on another level and a right click start nothing',
+    JSON.stringify({ dragged, rightClick }),
+  )
+
+  await mousePage.mouse.click(to.x, to.y)
+  const startedByMouse = await menuNow()
+  check(startedByMouse.screen === 'level' && startedByMouse.level === '1-2', 'one click starts the level', JSON.stringify(startedByMouse))
+  // The mouse lies where 1-2 was. A click in the level is nothing, and the pause menu opens on its first row.
+  await mousePage.mouse.click(to.x, to.y)
+  const inLevel = await menuNow()
+  await mousePage.keyboard.press('KeyP')
+  const paused = await menuNow()
+  check(
+    inLevel.screen === 'level' && paused.screen === 'pause' && paused.index === 0,
+    'a click while the level plays does nothing, and the pause menu opens on its first row under a still mouse',
+    JSON.stringify({ inLevel, paused }),
+  )
+  const overSettings = await point('pause', 'SETTINGS')
+  const overResume = await point('pause', 'RESUME')
+  const resume = await rowPoint('pause', 'RESUME')
+  await mousePage.mouse.click(resume.x, resume.y)
+  const resumed = await menuNow()
+  check(
+    overSettings.item === 'SETTINGS' && overResume.item === 'RESUME' && resumed.screen === 'level',
+    'the mouse selects the rows of the pause menu, and a click takes the one it points at',
+    JSON.stringify({ overSettings, overResume, resumed }),
+  )
+
+  await mousePage.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.reset()
+    for (const input of api.routeInputs()) if (api.step(input).goalReached) break
+  })
+  const overRetry = await point('results', 'RETRY')
+  const menuRow = await rowPoint('results', 'MENU')
+  await mousePage.mouse.click(menuRow.x, menuRow.y)
+  const backAtTiles = await menuNow()
+  check(
+    overRetry.item === 'RETRY' && backAtTiles.screen === 'tiles' && backAtTiles.item === '1-2',
+    'the mouse works on the results, and one click on MENU opens the level selection and nothing in it',
+    JSON.stringify({ overRetry, backAtTiles }),
+  )
+  await mousePage.close()
+
   // The 3 s budget covers the whole way in: page load, then the one press that hands over control.
   // The harness's own scaffolding (the checks above and the second page) is not part of the
   // player's journey, so it is measured and subtracted — otherwise this budget tracks the
