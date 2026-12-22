@@ -6,6 +6,7 @@
 // exit code 2 when the load is above the number of cores, before or after the measurement.
 //
 //   E2E_URL   page to measure (default: the local `vite preview` build)
+//   LEVEL     level to play, at its start (default: 1-1)
 
 import { cpus, loadavg } from 'node:os'
 import { chromium } from 'playwright'
@@ -13,6 +14,7 @@ import { holdsLimit, MENU_FRAME_LIMIT_MS, PLAY_FRAME_LIMIT_MS } from '../src/gam
 import { describeFrames, measureFrames } from './frame-window.mjs'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
+const LEVEL = process.env.LEVEL || '1-1'
 const SETTLE_MS = 800
 
 function stopWhenBusy(when) {
@@ -31,8 +33,10 @@ const browser = await chromium.launch({ args: ['--mute-audio'] })
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
   const open = async () => {
-    await page.goto(URL, { waitUntil: 'load' })
+    await page.goto(`${URL}?level=${encodeURIComponent(LEVEL)}`, { waitUntil: 'load' })
     await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+    const level = await page.evaluate(() => window.__echoSkyRun.debug().fields.level)
+    if (level !== LEVEL) throw new Error(`the page opened level ${level}, not ${LEVEL}`)
   }
   const play = () =>
     page.evaluate(() => {
@@ -50,7 +54,7 @@ try {
 
   await open()
   await play()
-  await judge('play', PLAY_FRAME_LIMIT_MS)
+  await judge(`play ${LEVEL}`, PLAY_FRAME_LIMIT_MS)
   await page.evaluate(() => window.__echoSkyRun.pause())
   await judge('pause menu', MENU_FRAME_LIMIT_MS)
   await page.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
@@ -61,7 +65,7 @@ try {
   await page.keyboard.press('Space')
   await page.waitForFunction(() => window.__echoSkyRun.audio().ready, null, { timeout: 10000 })
   await play()
-  await judge('play with music', PLAY_FRAME_LIMIT_MS)
+  await judge(`play ${LEVEL} with music`, PLAY_FRAME_LIMIT_MS)
 } finally {
   await browser.close()
 }

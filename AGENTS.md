@@ -21,7 +21,7 @@ Use the Makefile targets; each installs dependencies first when `node_modules` i
 | `make test-all` | `npm run test:all` | Both tiers, fast + slow — run it before merging any physics change |
 | `make build` | `npm run build` | Typecheck (`tsc`) and production build |
 | `make e2e` | `npm run build` + `npm run e2e` | Build, serve it, and play level 1-1 in a muted headless browser. Also measures the p99 of the game's own work per frame and the input-to-frame latency, and checks the debug spawn URL. Needs the browser binary once: `npx playwright install chromium` |
-| `make frame-check` | `npm run build` + `npm run frame-check` | The frame-time rule on the operator's laptop: work per frame **and** time between frames, in play, with music, in the pause menu and in the tile view (about 15 s after the build). `NO RESULT` means the machine was too busy and the run does not count. |
+| `make frame-check [LEVEL=<id>]` | `npm run build` + `npm run frame-check` | The frame-time rule on the operator's laptop: work per frame **and** time between frames, at the level's start (default 1-1), with music, in the pause menu and in the tile view (about 15 s after the build). `NO RESULT` means the machine was too busy and the run does not count. |
 | `make rate LEVEL=<id>` | `node src/levels/rate-cli.ts` | Score a level against the Platformer Level Rating Guide with no operator input (~30 s). `OUT=` writes the JSON scorecard, `BASELINE= TARGET=` prints `DECISION: KEEP`/`REVERT`. The headless improvement loop that drives it is `docs/improve-loop.md` |
 | `make shots` | `npm run build` + `npm run shots` | Build, serve it, and write `shots/1-1-960x540.png` and `shots/1-1-1920x1080.png` from the debug spawn URL (`shots/` is gitignored) |
 | `make fun` | `npm run fun` | Print the per-section fun table for all World 1 levels, then write the per-section review artifacts under `artifacts/sections/` — one autopilot screenshot strip (PNG) and a dead-time timeline per reached section. Runs at the end of `npm run build` (`make build`), so every build produces them; skips loudly when there is no browser (the browserless CI build jobs). |
@@ -109,7 +109,7 @@ between two frames there jumps to 33 ms with nothing wrong in the game. The brow
 fails on the game's own work per frame and only prints the time between frames; it also slows every
 frame down on purpose and requires that the check notices. The work reading ends when the drawing
 calls return, so what the browser does with them afterwards shows only in the time between frames.
-That rule stays: run `make frame-check` on a quiet laptop before a new level replaces an old one.
+That rule stays: run `make frame-check LEVEL=<id>` on a quiet laptop before a new level replaces an old one.
 No other budget has a second place.
 
 **The allocation budget is enforced structurally, not by a heap measurement.** V8 optimises
