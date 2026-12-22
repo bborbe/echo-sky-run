@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: World 2 has its own music, "Brasswater Harbour": a swaying sea shanty in 6/8 with an accordion tune, an oom-pah bass and a ship's bell, 40 seconds a round, made by the game's own synth. Level 2-1 and the harbour's test rooms play it (`music: 'world-2'` in `LEVEL_META`); every other level sounds as before.
+- feat: World 2 has its own music, "Brasswater Harbour": a swaying sea shanty in 6/8 with an accordion tune, an oom-pah bass and a ship's bell, 40 seconds a round, made by the game's own synth. Level 2-1 and the harbour's test rooms play it (`music: 'world-2'` in `LEVEL_META`), and 2-1's bell buoys ring in its key; every other level sounds as before.
 
 - feat: level 2-1, Running the Pier, World 2's first level: an Echo left at a run keeps moving and carries Pip over the water. He tries it over an empty dry dock, then over open water, and at the end he sprints off the pier and rides past six ringing buoys onto a ship. The run key picks the Echo's speed, and a painted board at the start shows both. Flags stand before the first water, before the beetle yard and before the last ride, and the yard's flag makes him Super. It has three Relic Coins, two mushrooms, a medal table and its own golden replay.
 
