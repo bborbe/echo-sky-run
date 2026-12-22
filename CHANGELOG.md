@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: 2-B, the Ferrier's arena, no longer draws World 1's Clockwork Baron. `bossViewOf` (`src/render/boss-view.ts`) gives the single-box `BossView` only to a boss without its own `sprites` list, so the Ferrier draws through its own sprites alone while the Baron is unchanged.
+
 ## v0.21.0
 
 - feat: the Windmill Meadows art kit, World 1's shared look, opted into per level with `artKit` in `LEVEL_META`. It brings continuous grass-and-terracotta terrain, mill-stone regions, a painted horizon (a great mill with turning sails, chalk arches, a hilltop water tower, morning light) and placed decoration (poppies, buttercups, fences, pinwheels, a chalk arcade). The room `?level=test-meadow` shows it. Levels that declare no kit are unchanged.
