@@ -98,10 +98,16 @@ function buildRows(): readonly string[] {
   open(C.door1 + 4, C.walkFirst - 1, F - 9, F - 4)
   open(C.walkFirst, C.walkLast, F - 9, F - 7)
 
-  // ---- step 2: the walkway, the gallery under it, the door beside the hole. The gallery is five rows
-  // high, so that no ghost left by a jump beside the door pins Pip against the walkway's underside.
-  open(C.stair2First, C.walkLast, F - 5, F - 1)
+  // ---- step 2: the walkway, the room under its end, the door, and the hole beside the door. The room is
+  // five rows high, so that no ghost left by a jump pins Pip against the walkway's underside. The hole lies
+  // against the room's left wall: a Pip who hops off his ghost and runs on is stopped there, and drops in.
+  open(C.chute2, C.walkLast, F - 5, F - 1)
+  // The walkway's end is thin: a Pip still up on his ghost walks past it instead of being held against it.
+  fill('=', C.walkLast - 1, C.walkLast, F - 6, F - 6)
   open(C.walkLast + 1, C.door2 - 1, F - 9, F - 1)
+  // The wall over door 2 stands one column back, so that a ghost left right in front of the door (32 px wide,
+  // Pip 12) sticks in no rock.
+  open(C.door2, C.door2, F - 9, F - 4)
   open(C.door2, C.door2 + 3, F - 3, F - 1)
   // On the walkway, where Pip has to pass: beside the door its painted board hid the doorway, and on the
   // floor under the walkway's end it is jumped over by a Pip who drops down.
@@ -112,9 +118,9 @@ function buildRows(): readonly string[] {
   put('s', C.chute2, C.lower2Row - 1)
   open(C.pocket2First, C.stair2First - 1, C.lower2Row - 2, C.lower2Row - 1)
   put('c', C.coin1, C.lower2Row - 1)
-  // The stairs back up: one-way slabs every three rows, and a floor over them that lets him up through.
-  open(C.stair2First, C.stair2Last, F, C.lower2Row - 3)
-  for (const row of [F, F + 3, F + 6]) fill('=', C.stair2First, C.stair2Last, row, row)
+  // The stairs back up: one-way slabs every three rows, up to the walkway, whose floor lets him up through.
+  open(C.stair2First, C.stair2Last, F - 6, C.lower2Row - 3)
+  for (const row of [F - 6, F - 3, F, F + 3, F + 6]) fill('=', C.stair2First, C.stair2Last, row, row)
 
   // ---- step 3: a low wall across the way, the bat hanging in front of it, in the way of the jump
   open(C.door2 + 4, C.wallFirst - 1, F - 10, F - 1)

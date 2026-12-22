@@ -3,7 +3,7 @@ import { NO_ASSISTS } from '../../game/assists.ts'
 import { createSim, stepSim, type SimState } from '../../game/sim.ts'
 import { switchOf } from '../../game/switches.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F } from '../../game/timed-door.ts'
-import { TILE } from '../../physics/constants.ts'
+import { PLAYER_W, TILE } from '../../physics/constants.ts'
 import { NO_INPUT } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { LEVEL_CATALOGUE } from '../catalogue.ts'
@@ -135,6 +135,48 @@ describe('the room of 3-2 Closing Time', () => {
   it('can be passed on foot at step 1, which the same bound sees', () => {
     const bound = footBound({ door: { col: C.door1, row: FLOOR_ROW - 1 }, switch: { col: C.switch1, row: FLOOR_ROW - 4 } })
     expect(bound.frames).toBeLessThan(60)
+  })
+
+  // The first blind player missed the hole 5 times of 8 after the hop off the ghost.
+  it.each([
+    ['Small', 14],
+    ['Super', 26],
+  ])("takes a %s Pip into step 2's hole when he only holds left after leaving his ghost by the door", (_, height) => {
+    // From every spot in the four tiles before the door, at every second tap frame of the jump.
+    for (let x = C.door2 * TILE - 4 * TILE; x <= C.door2 * TILE - PLAYER_W; x += 4) {
+      for (let tap = 6; tap <= 34; tap += 2) {
+        const sim = room()
+        Object.assign(sim.player, { x, y: FLOOR_ROW * TILE - height, h: height, grounded: true })
+        let wasDown = false
+        const step = (jump: boolean, left: boolean, echoPressed = false): void => {
+          stepSim(sim, { ...STILL, jump, jumpPressed: jump && !wasDown, left, echoPressed })
+          wasDown = jump
+        }
+        let left = false
+        for (let f = 0; f < 90 && !(f > 1 && sim.player.grounded); f++) {
+          step(f < 30, false, f === tap)
+          left ||= sim.field.echoes.length > 0
+        }
+        // A tap after he has landed leaves no ghost, and then there is nothing to hop off.
+        if (!left) continue
+        const door = sim.timedDoors.find((d) => d.x === C.door2 * TILE)!
+        for (let f = 0; f < 132 && door.openUntil < 0; f++) step(false, true)
+        expect(door.openUntil, `x ${x} tap ${tap}`).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it.each([
+    ['Small', 14],
+    ['Super', 26],
+  ])('accepts a ghost from right in front of door 2 for a %s Pip, anywhere in the jump', (_, height) => {
+    for (let tap = 2; tap <= 24; tap++) {
+      const sim = room()
+      Object.assign(sim.player, { x: C.door2 * TILE - PLAYER_W, y: FLOOR_ROW * TILE - height, h: height, grounded: true })
+      for (let f = 0; f <= tap; f++) stepSim(sim, { ...STILL, jump: true, jumpPressed: f === 0, echoPressed: f === tap })
+      expect(sim.player.grounded, `tap ${tap}`).toBe(false)
+      expect(sim.field.echoes, `tap ${tap}`).toHaveLength(1)
+    }
   })
 
   it('drops Pip back to the flag beside the door when he leaps without a warp', () => {
