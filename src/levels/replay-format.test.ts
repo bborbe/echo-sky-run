@@ -129,4 +129,19 @@ describe('replay format', () => {
     expect(encodeInputs(both)).toBe('2xx')
     expect(decodeInputs('2xx')).toEqual(both)
   })
+
+  it('carries a held Echo key and a climb in the same segment', () => {
+    const run = [
+      input({ up: true, echoPressed: true, echoHeldF: 1 }),
+      input({ up: true, echoHeldF: 2 }),
+      input({ up: true, echoHeldF: 3 }),
+      input({ down: true, echoHeldF: 4 }),
+      input({ down: true }),
+    ]
+    const encoded = encodeInputs(run, true)
+    expect(encoded).toBe('1hg1,2h01,1h02,1x02')
+    expect(decodeInputs(encoded)).toEqual(run)
+    expect(() => decodeInputs('1h04')).toThrow()
+    expect(() => decodeInputs('1x011')).toThrow()
+  })
 })

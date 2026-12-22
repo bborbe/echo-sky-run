@@ -11,6 +11,7 @@ import { proveClimbSealed } from '../toolkit/climb-seal.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
 import { verifyChallenge } from '../levels/challenge.ts'
 import { decodeInputs, encodeInputs } from '../levels/replay-format.ts'
+import { WARP_HOLD_F } from '../echo/echo.ts'
 
 // Climbable rope-net rigging (tile R), driven through the real fixed step with real inputs. Nothing
 // here hand-sets a velocity or `grounded`: every position comes from pressing keys.
@@ -276,6 +277,26 @@ describe('rigging: the rest of the game still applies', () => {
     // Back at the spawn, off the net.
     expect(sim.player.climb).toBe(false)
     expect(sim.player.x).toBe(2 * TILE)
+  })
+
+  it('on a level with the warp, a hold that begins on the net returns him to the Echo he left, off the net', () => {
+    const sim = createSim(NET, undefined, { warp: true })
+    press(sim, {}, 4)
+    step(sim, { jump: true, jumpPressed: true })
+    press(sim, { jump: true }, 8)
+    step(sim, { echoPressed: true, echoHeldF: 1 })
+    const echo = { ...sim.field.echoes[0] }
+    expect(sim.field.echoes).toHaveLength(1)
+    // Off its end and on to the net.
+    for (let i = 0; i < 200 && !(sim.player.grounded && !sim.player.onPlatform); i++) step(sim, { right: true })
+    walkToColumn(sim, 5)
+    step(sim, { up: true })
+    expect(sim.player.climb).toBe(true)
+    for (let f = 1; f < WARP_HOLD_F; f++) step(sim, { echoPressed: f === 1, echoHeldF: f })
+    expect([sim.player.climb, sim.field.echoes.length, sim.field.echoes[0].x]).toEqual([true, 1, echo.x])
+    step(sim, { echoHeldF: WARP_HOLD_F })
+    expect([sim.player.climb, sim.player.climbLock, sim.field.echoes.length]).toEqual([false, false, 0])
+    expect(Math.abs(sim.player.x - echo.x)).toBeLessThan(echo.w)
   })
 
   it('refuses an Echo placed while climbing and keeps the air charge', () => {
