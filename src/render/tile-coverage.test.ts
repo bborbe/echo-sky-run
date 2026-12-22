@@ -16,6 +16,7 @@ import { PISTON_CYCLE_F, PISTON_EXTEND_PX, pistonBox, WINDMILL_TREADS, windmillT
 import { stepSwitches } from '../game/switches.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { LEVEL_ROWS } from '../levels/test/test-piston-gym.level.ts'
+import { LEVEL_ROWS as FAIR_WARP_ROWS } from '../levels/test/test-fair-warp.level.ts'
 import { LEVEL_ROWS as GLOW_BAT_ROWS } from '../levels/test/test-glow-bat.level.ts'
 import { LEVEL_ROWS as MIRROR_SLIME_ROWS } from '../levels/test/test-mirror-slime.level.ts'
 import { PLAYER_W } from '../physics/constants.ts'
@@ -115,6 +116,10 @@ describe('the level tile alphabet', () => {
     // Test rooms are not in the catalogue, so their own alphabet is checked here: the gym is the
     // room the phase tiles (D3) were added to, and an undrawn phase tile would be an invisible rod.
     expect(uncoveredTiles([{ id: 'test-piston-gym', rows: LEVEL_ROWS }])).toEqual([])
+  })
+
+  it('draws every character the fair-warp room uses: the switch-started door, the cyclic shutter and the moving wall', () => {
+    expect(uncoveredTiles([{ id: 'test-fair-warp', rows: FAIR_WARP_ROWS }])).toEqual([])
   })
 
   it('draws every character the Glow-Bat room uses, its bat tile included', () => {

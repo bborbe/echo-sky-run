@@ -1,5 +1,5 @@
 import { groundUnder, overlapsSolid, type Box } from '../physics/collision.ts'
-import { PLAYER_H, PLAYER_W } from '../physics/constants.ts'
+import { EPS, PLAYER_H, PLAYER_W } from '../physics/constants.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 
 /** The Echo stays solid for 240 frames, then is removed. */
@@ -206,6 +206,32 @@ function overlapsAny(box: Box, solids: readonly Box[]): boolean {
 /** The box Pip would arrive in, filled per call so the per-frame predicate allocates nothing. */
 const ARRIVAL = { x: 0, y: 0, w: PLAYER_W, h: PLAYER_H }
 const NO_WALLS: readonly Box[] = []
+const NO_HEADS: readonly PistonHead[] = []
+/** Scratch for the room a rider needs over a head, filled per call. */
+const RIDE = { x: 0, y: 0, w: PLAYER_W, h: 0 }
+
+/** A piston head as a warp sees it. */
+export interface PistonHead {
+  /** Where the head really is as the warp fires, held low by an Echo or not. */
+  readonly now: Box
+  /** What it covers on its own clock over the warp's lookahead. */
+  readonly sweep: Box
+  /** Its top at rest, and how far its stroke carries it above that. */
+  restTop: number
+  stroke: number
+}
+
+/** True when the head would refuse Pip's arrival in `box`. */
+function headRefuses(head: PistonHead, box: Box, map: TileMap): boolean {
+  if (overlapsBox(box, head.now)) return true
+  if (!overlapsBox(box, head.sweep)) return false
+  if (box.y + box.h > head.now.y + EPS) return true
+  // He stands on it: it may carry him up, if nothing is over him as far as its stroke goes.
+  RIDE.x = box.x
+  RIDE.y = head.restTop - head.stroke - box.h
+  RIDE.h = head.stroke + box.h
+  return overlapsSolid(RIDE, map)
+}
 
 /**
  * The box a warp would put Pip in, or null when it would be refused. The one answer to "is there a warp":
@@ -217,8 +243,12 @@ const NO_WALLS: readonly Box[] = []
  * stands on the Echo's top edge, inverting `echoBoxAt`, but he may have grown since he left it under a low
  * roof. The platform goes as he arrives, so he is then set down just as far lower as he needs.
  *
- * `walls` are those of `solids` that never move, a glow well's shut gates: one that only touches the end
- * of the platform, wider than Pip, does not block the free spot beside it.
+ * `walls` are those of `solids` that stand still, a glow well's shut gates and closed doors: one that only
+ * touches the end of the platform, wider than Pip, does not block the free spot beside it.
+ *
+ * `heads` are the piston heads. A warp into one as it stands now is refused, and so is one into where it
+ * is about to be, unless Pip would ride it: feet on or above its top, with room over him for its whole
+ * stroke. He is never set down lower to dodge a head, which would put him under it.
  */
 export function warpArrival(
   field: EchoField,
@@ -226,6 +256,7 @@ export function warpArrival(
   playerH: number,
   solids: readonly Box[] = NO_WALLS,
   walls: readonly Box[] = NO_WALLS,
+  heads: readonly PistonHead[] = NO_HEADS,
 ): Box | null {
   const target = warpTarget(field)
   if (target === null || overlapsSolid(target, map)) return null
@@ -234,8 +265,11 @@ export function warpArrival(
   ARRIVAL.h = playerH
   for (let lower = 0; lower <= playerH; lower++) {
     ARRIVAL.y = target.y - playerH + lower
-    // On the Echo's own spot the rods and doors have been asked above; lower down they are asked again.
-    if (!overlapsSolid(ARRIVAL, map) && !overlapsAny(ARRIVAL, lower === 0 ? walls : solids)) return ARRIVAL
+    for (let i = 0; i < heads.length; i++) if (headRefuses(heads[i], ARRIVAL, map)) return null
+    // The arrival box must be free of the map and of every solid at every height it is tried at:
+    // the Echo's own box is only the 4 px platform, so a rod, door or gate above it is not asked
+    // there. `walls` are the solids exempt from the platform check; they still refuse the body.
+    if (!overlapsSolid(ARRIVAL, map) && !overlapsAny(ARRIVAL, solids) && !overlapsAny(ARRIVAL, walls)) return ARRIVAL
   }
   return null
 }
@@ -247,8 +281,9 @@ export function canWarp(
   solids: readonly Box[] = NO_WALLS,
   playerH: number = PLAYER_H,
   walls: readonly Box[] = NO_WALLS,
+  heads: readonly PistonHead[] = NO_HEADS,
 ): boolean {
-  return warpArrival(field, map, playerH, solids, walls) !== null
+  return warpArrival(field, map, playerH, solids, walls, heads) !== null
 }
 
 /**
@@ -265,8 +300,9 @@ export function consumeWarp(
   playerH: number,
   solids: readonly Box[] = NO_WALLS,
   walls: readonly Box[] = NO_WALLS,
+  heads: readonly PistonHead[] = NO_HEADS,
 ): Box | null {
-  const arrival = warpArrival(field, map, playerH, solids, walls)
+  const arrival = warpArrival(field, map, playerH, solids, walls, heads)
   if (arrival === null) return null
   field.echoes.pop()
   return arrival

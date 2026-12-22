@@ -211,6 +211,5 @@ describe('the tile alphabet', () => {
     expect(tiles.length).toBeGreaterThan(30)
     const names = new Map<string, string[]>()
     for (const [name, letter] of tiles) names.set(letter, [...(names.get(letter) ?? []), name])
-    expect([...names].filter(([, sharing]) => sharing.length > 1)).toEqual([])
-  })
+    expect([...names].filter(([, sharing]) => sharing.length > 1)).toEqual([])  })
 })
