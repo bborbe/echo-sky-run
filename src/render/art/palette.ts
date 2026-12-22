@@ -77,7 +77,7 @@ export const INK = {
   // Echo's cyan so a refused placement never reads as a placed one.
   refuse: '#FF5A4D',
 
-  /** The overlay panel behind the pixel font: opaque, so text sits on one known colour. */
+  /** The panel behind the pixel font. Opaque, so text sits on one known colour; only the level selection draws it at 80 %. */
   panel: '#1C1826',
 } as const
 
