@@ -1,29 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { LEVEL_ROWS, LEVEL_1_4_SECTION_BOUNDS, LEVEL_META } from './level1-4.level.ts'
-import { profileRules } from './level-rules.ts'
+import { LEVEL_1_4_PROFILE, runLevel14Route } from './level1-4.route.ts'
+import { LEVEL_1_4_SECTION_BOUNDS } from './level1-4.level.ts'
 import { LEVEL_1_4_REPLAY } from './level1-4.replay.ts'
 import { enemyFreeRows, recordLevelRun } from './record.ts'
 import { decodeInputs } from './replay-format.ts'
 import { replayLocked } from './replay-lock.ts'
-import type { LevelToolkitProfile } from '../toolkit/level.ts'
 
 /** The same enemy-free map the recorder and the level's own tests use. */
-const PROFILE: LevelToolkitProfile = {
-  id: '1-4',
-  rows: LEVEL_ROWS,
-  echoAtX: null,
-  sectionBounds: LEVEL_1_4_SECTION_BOUNDS,
-  rules: profileRules(LEVEL_META),
-}
-const MAP = parseLevel(enemyFreeRows(LEVEL_ROWS))
+const MAP = parseLevel(enemyFreeRows(LEVEL_1_4_PROFILE.rows))
 
 /**
  * The golden replay. A recorded 1-4 run, frozen as data, must replay to the same frame-exact finish.
- * Any change to gravity, jump height, friction, collision, the Echo, a piston or a windmill moves a
- * frame count or a coordinate here — which is exactly the regression this catches. When a physics or
- * level change is intended, re-record (`make record LEVEL=1-4`) and review the fixture diff.
+ * Any change to gravity, jump height, friction, collision, the Echo, a prop or the level geometry
+ * moves a frame count or a coordinate here — which is exactly the regression this catches. When a
+ * physics or level change is intended, re-record (`make record LEVEL=1-4`) and review the fixture diff.
  */
 describe('golden replay of level 1-4', () => {
   it('replays the recorded run to the same frame-exact finish', () => {
@@ -60,8 +52,8 @@ describe('golden replay of level 1-4', () => {
 
   it('fails when a single input frame is altered', () => {
     const inputs = decodeInputs(LEVEL_1_4_REPLAY.inputs)
-    // One frame only, the run's first jump press: the bot holds the jump key for most of the run, so
-    // an airborne frame absorbs a change — the press that starts a jump does not.
+    // One frame only, the run's first jump press: an airborne frame may absorb a change, the press that
+    // starts a jump does not.
     const press = inputs.findIndex((input) => input.jumpPressed)
     expect(press).toBeGreaterThanOrEqual(0)
     const altered = inputs.map((input, index) => (index === press ? { ...input, jumpPressed: false } : input))
@@ -80,16 +72,20 @@ describe('golden replay of level 1-4', () => {
   })
 
   it('is what the recorder emits — the fixture is regenerable, not hand-written', () => {
-    // The recorder plays the autopilot's own stream on the enemy-free map and re-derives the finish
-    // through `recordRun`, so this compares the fixture with a fresh recording of the same level.
-    expect(recordLevelRun(PROFILE)).toEqual(LEVEL_1_4_REPLAY)
+    // What `make record LEVEL=1-4` does: the scripted route's own stream on the enemy-free map, its finish
+    // re-derived through `recordRun`. So this compares the fixture with a fresh recording of the level.
+    expect(recordLevelRun(LEVEL_1_4_PROFILE, (rows, record) => runLevel14Route({ rows, record }))).toEqual(LEVEL_1_4_REPLAY)
   })
 
   it('crosses every declared section bound on the recorded frame — the per-section lock', () => {
     // The section checkpoints are what let a divergence name the section it happened in rather than
     // only the level. Asserted per section, never as one array, so a failure names the section.
-    // Section 0 is the one the measured-fun round approved: spawn to the first gap.
-    const lock = replayLocked(MAP, decodeInputs(LEVEL_1_4_REPLAY.inputs), LEVEL_1_4_SECTION_BOUNDS, profileRules(LEVEL_META))
+    const lock = replayLocked(
+      MAP,
+      decodeInputs(LEVEL_1_4_REPLAY.inputs),
+      LEVEL_1_4_SECTION_BOUNDS,
+      LEVEL_1_4_PROFILE.rules,
+    )
     for (const section of lock.sections) {
       const recorded = LEVEL_1_4_REPLAY.sections[section.index]
       expect(

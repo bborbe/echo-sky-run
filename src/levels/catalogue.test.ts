@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LEVEL_1_1_HERO, MILL } from './level1-1.level.ts'
 import { GATE, LEVEL_1_2_HERO } from './level1-2.level.ts'
 import { COURT, HATCH, LEVEL_1_3_HERO } from './level1-3.level.ts'
+import { GATE as MILL_GATE, LEVEL_1_4_HERO, LIFTS, SWITCH } from './level1-4.level.ts'
 import {
   LEVEL_CATALOGUE,
   LEVEL_ROLES,
@@ -177,6 +178,15 @@ describe('the level catalogue', () => {
     expect(LEVEL_1_3_HERO).toEqual(findLevel('1-3')?.hero)
     expect(findLevel('1-3')?.name).toBe('ROOFTOP RUSE')
     expect(findLevel('1-3')?.hint).toContain('bot')
+  })
+
+  it("frames 1-4's hero on the last lift, between the gear and the gate", () => {
+    expect(LEVEL_1_4_HERO).toEqual({ x: LIFTS.last.col * TILE, y: SWITCH.row * TILE })
+    expect(LEVEL_1_4_HERO).toEqual(findLevel('1-4')?.hero)
+    expect(SWITCH.col).toBeLessThan(LIFTS.last.col)
+    expect(MILL_GATE.fromCol).toBeGreaterThan(LIFTS.last.col)
+    expect(findLevel('1-4')?.name).toBe('THE RED MILL')
+    expect(findLevel('1-4')?.hint).toContain('gate')
   })
 
   it("teaches 1-2's own Echo use at its sign, not 1-1's platform", () => {

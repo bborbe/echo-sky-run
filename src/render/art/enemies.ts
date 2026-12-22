@@ -414,6 +414,275 @@ export const NIMBUS_FLY: readonly Mask[] = [
   ],
 ]
 
+// ---- Brasswater Harbour's enemies ------------------------------------------------------------
+// Each faces left; the atlas mirrors it for the right. The Crate-Crab is a wide wooden barrel-lid
+// crab (23×18 around its 20×16 hitbox) with eye stalks, short legs and one big brass claw — its
+// extended claw is the separate 22×12 `CRATE_CRAB_CLAW` sprite — so it never reads as the round brass
+// Gear-Goomba. The Hook-Gull is a white-headed seabird with a swept steel wing (18×18 around its
+// 16×16 hitbox), apart from the Gust-Wing's brass V.
+
+export const CRATE_CRAB_KEYS: Keys = {
+  o: 'outline',
+  c: 'copper',
+  C: 'copperLight',
+  k: 'copperDark',
+  b: 'brass',
+  B: 'brassLight',
+  d: 'brassDark',
+  s: 'steel',
+  S: 'steelLight',
+  w: 'white',
+  a: 'amber',
+}
+
+/** Crate-Crab patrolling: a wooden barrel lid on short legs, eyes on stalks, one brass claw held forward. 23×18. */
+export const CRATE_CRAB_WALK: readonly Mask[] = [
+  [
+    '....SSSS....SSSS.......',
+    '....SwwS....SwwS.......',
+    '....SwwS....SwwS.......',
+    '....SSSS....SSSS.......',
+    '.....SsS.....SsS.......',
+    '.....SsS.....SsS.......',
+    '.....CCCCCCCCCCCCC.....',
+    '...CcccccccccccccccC...',
+    '.bBccckcccckcccckcccC..',
+    'bBBbcckcccckcccckccccC.',
+    'bBcbbckcccckcccckccccC.',
+    'bBBbbckcccckcccckccccC.',
+    'bBbbbBBBBBBBBBBBBBBBb..',
+    'bBBbddddddddddddddddb..',
+    'cCbbcckcccckcccckccCcCc',
+    'cCcCcCcccccccccccCcCcCc',
+    'cCcCc...cCc..cCc..cCcCc',
+    'cCcCc...cCc..cCc..cCcCc',
+  ],
+  [
+    '....SSSS....SSSS.......',
+    '....SwwS....SwwS.......',
+    '....SwwS....SwwS.......',
+    '....SSSS....SSSS.......',
+    '.....SsS.....SsS.......',
+    '.....SsS.....SsS.......',
+    '.....CCCCCCCCCCCCC.....',
+    '...CcccccccccccccccC...',
+    '.bBccckcccckcccckcccC..',
+    'bBBbcckcccckcccckccccC.',
+    'bBcbbckcccckcccckccccC.',
+    'bBBbbckcccckcccckccccC.',
+    'bBbbbBBBBBBBBBBBBBBBb..',
+    'bBBbddddddddddddddddb..',
+    '.cCccckcccckcccckcccCc.',
+    '.cCccCcccccccccccCccCc.',
+    '.cCcc...cCc..cCc..ccCc.',
+    '.cCcc...cCc..cCc..ccCc.',
+  ],
+]
+
+/** Crate-Crab winding up: its brass claw raised high and open, eyes glowing amber; the second frame trembles. */
+export const CRATE_CRAB_WINDUP: readonly Mask[] = [
+  [
+    'bBB.BBSS....SSSS.......',
+    'bBBbBBaS....SaaS.......',
+    'bBB.BBaS....SaaS.......',
+    'bBB.BBSS....SSSS.......',
+    '.bBBbBBS.....SsS.......',
+    '.bbBbbbS.....SsS.......',
+    '..bBBbCCCCCCCCCCCC.....',
+    '..bBbbcccccccccccccC...',
+    '..CbBbkcccckcccckcccC..',
+    '.CcccckcccckcccckccccC.',
+    '.CcccckcccckcccckccccC.',
+    '.CcccckcccckcccckccccC.',
+    '..bBBBBBBBBBBBBBBBBBb..',
+    '..bdddddddddddddddddb..',
+    'cCcCcckcccckcccckccCcCc',
+    'cCcCcCcccccccccccCcCcCc',
+    'cCcCc...cCc..cCc..cCcCc',
+    'cCcCc...cCc..cCc..cCcCc',
+  ],
+  [
+    '.bBB.BB.....SSSS.......',
+    '.bBBbBB.....SaaS.......',
+    '.bBB.BB.....SaaS.......',
+    '.bBB.BB.....SSSS.......',
+    '..bBBbBB.....SsS.......',
+    '..bbBbbb.....SsS.......',
+    '...bBBb..CCCCCCCCC.....',
+    '...bBbb..ccccccccccC...',
+    '....bBb..cckcccckcccC..',
+    '.CcccckcccckcccckccccC.',
+    '.CcccckcccckcccckccccC.',
+    '.CcccckcccckcccckccccC.',
+    '..bBBBBBBBBBBBBBBBBBb..',
+    '..bdddddddddddddddddb..',
+    'cCcCcckcccckcccckccCcCc',
+    'cCcCcCcccccccccccCcCcCc',
+    'cCcCc...cCc..cCc..cCcCc',
+    'cCcCc...cCc..cCc..cCcCc',
+  ],
+]
+
+/** Crate-Crab snapping: the braced body, claw shot forward — the live claw is the separate `crate-crab-claw` sprite. */
+export const CRATE_CRAB_SNAP: Mask = [
+  '....SSSS....SSSS.......',
+  '....SaaS....SaaS.......',
+  '....SaaS....SaaS.......',
+  '....SSSS....SSSS.......',
+  '.....SsS.....SsS.......',
+  '.....SsS.....SsS.......',
+  '.....CCCCCCCCCCCCC.....',
+  '...CcccccccccccccccC...',
+  '..CccckcccckcccckcccC..',
+  '.CcccckcccckcccckccccC.',
+  'bbcccckcccckcccckccccC.',
+  'bBbbcckcccckcccckccccC.',
+  'bbbBBBBBBBBBBBBBBBBBb..',
+  '..bdddddddddddddddddb..',
+  'cCcCcckcccckcccckccCcCc',
+  'cCcCcCcccccccccccCcCcCc',
+  'cCcCc...cCc..cCc..cCcCc',
+  'cCcCc...cCc..cCc..cCcCc',
+]
+
+/** The Crate-Crab's claw at full reach: an open brass pincer on an arm, drawn over the live claw box. 22×14. */
+export const CRATE_CRAB_CLAW: Mask = [
+  '......................',
+  '..bbbbbbbbb...........',
+  'bbbBBBBBBBB...........',
+  'BBBbbbbbbbb...........',
+  '..b....BBBBbbbbbbbbbbb',
+  '..b....bbbbBBBBBBBBBBB',
+  '.......bbbbbbddddddbbb',
+  '.......bbbbbbddddddbbb',
+  '.......bbbbBBBBBBBBBBB',
+  '..b....BBBBbbbbbbbbbbb',
+  '..bbbbbbbbb...........',
+  'BBBBBBBBBBB...........',
+  'bbbbbbbbbbb...........',
+  '......................',
+]
+
+export const HOOK_GULL_KEYS: Keys = {
+  o: 'outline',
+  w: 'white',
+  W: 'cream',
+  s: 'steel',
+  S: 'steelLight',
+  a: 'amber',
+  c: 'copper',
+}
+
+/** Hook-Gull in flight: a white-headed seabird with a swept steel wing, wings high then low. 18×18, faces left. */
+export const HOOK_GULL_FLY: readonly Mask[] = [
+  [
+    '.........SSS......',
+    '........SSSSS.....',
+    '.......SSSSSSS....',
+    '......SSSSSSSSS...',
+    '.....SSSSSSSSSS...',
+    '...wwwwSSSSSSSSS..',
+    '..wwwwwwSSSSSSSSS.',
+    'aawwwwwwSSSSSSSSSS',
+    'aawwwwwwSSSSSSSSS.',
+    '.awwwwwSSSSSSSSS..',
+    '..wwwwWWSSSSSSS...',
+    '...wwwWWSSSSSS....',
+    '....wwWWSSSS......',
+    '.....wWWSSS.......',
+    '......wWWs........',
+    '......c.c.........',
+    '.....cc.cc........',
+    '....cc...cc.......',
+  ],
+  [
+    '..................',
+    '..................',
+    '...wwww...........',
+    '..wwwwww..........',
+    'aawwwwww....SS....',
+    'aawwwwww...SSSS...',
+    '.awwwwww..SSSSSS..',
+    '..wwwwWW..SSSSSSSS',
+    '...wwwWWSSSSSSSSSS',
+    '....wwWWSSSSSSSSSS',
+    '.....wWWSSSSSSSSS.',
+    '......wWWSSSSSS...',
+    '.......wWSSSSS....',
+    '........wWSSS.....',
+    '.......c.ws.......',
+    '......cc..c.......',
+    '.....cc...cc......',
+    '....cc.....cc.....',
+  ],
+]
+
+/** Hook-Gull locked on: wings raised high and eyes glowing amber, the visible tell before the dive. */
+export const HOOK_GULL_LOCK: readonly Mask[] = [
+  [
+    '....SSS...........',
+    '...SSSSS..........',
+    '..SSSSSSS.........',
+    '.SSSSSSSS.........',
+    '.SSSSSSSSS........',
+    '..wwwwSSSSSSS.....',
+    '.wwwwwwSSSSSSS....',
+    '.waawwwSSSSSSSSSS.',
+    '.waawwwSSSSSSSSSSS',
+    'aawwwwwSSSSSSSSSSS',
+    '.awwwwWWSSSSSSS...',
+    '..wwwWWSSSSSS.....',
+    '...wwWWSSSS.......',
+    '....wWWSSS........',
+    '.....wWWs.........',
+    '.....c.c..........',
+    '....cc.cc.........',
+    '...cc...cc........',
+  ],
+  [
+    '.....SSS..........',
+    '....SSSSS.........',
+    '...SSSSSSS........',
+    '..SSSSSSSS........',
+    '..SSSSSSSSS.......',
+    '..wwwwSSSSSSS.....',
+    '.wwwwwwSSSSSSS....',
+    '.waawwwSSSSSSSSSS.',
+    '.waawwwSSSSSSSSSSS',
+    'aawwwwwSSSSSSSSSSS',
+    '.awwwwWWSSSSSSS...',
+    '..wwwWWSSSSSS.....',
+    '...wwWWSSSS.......',
+    '....wWWSSS........',
+    '.....wWWs.........',
+    '.....c.c..........',
+    '....cc.cc.........',
+    '...cc...cc........',
+  ],
+]
+
+/** Hook-Gull mid-dive: wings folded to a dart, beak and talons thrust forward. Held for the dive. */
+export const HOOK_GULL_DIVE: Mask = [
+  '..........SSS.....',
+  '.........SSSSS....',
+  '........SSSSSSS...',
+  '.......SSSSSSSS...',
+  '......SSSSSSSSS...',
+  '.....SSSSSSSSSS...',
+  '....SSSSSSSSSSS...',
+  '...SSSSSSSSSSSSSSS',
+  '..wwwSSSSSSSSSSSSS',
+  '.wwwwwwSSSSSSSSSSS',
+  'aawwwwwSSSSSSSS...',
+  '.aawwwWWSSSSSS....',
+  '..cwwWWSSSSS......',
+  '.cc.wWWSSSS.......',
+  'cc...wWWs.........',
+  '......ww..........',
+  '.....c..c.........',
+  '....cc..cc........',
+]
+
 // ---- World 3's Glow-Bat -------------------------------------------------------------------------
 // Ink violet with a cyan and rose glow, so it reads on Prism Hollow's dark backgrounds as well as on
 // the daylit ones. 18×18 around its 16×16 hitbox, faces left; the atlas mirrors it for the right.
