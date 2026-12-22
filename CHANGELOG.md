@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.27.0
 
 - feat: the meadow art kit draws the great red mill: a mill on the horizon, its bell in view, that grows as Pip walks up to it, red brick walls, the works inside (lift pits, axle, millstones, sack hoist), presses drawn as red toothed stamps that shake, blink and light their landing plate before they come down, sails that turn behind the building, a high gate whose leaf climbs the wall while light falls onto the lift, framed pictures of the Echo where one belongs, and a bell as the level's goal that swings when it is reached.
 
