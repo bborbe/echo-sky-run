@@ -27,7 +27,7 @@ export const PISTON_EARSHOT_PX = 240
  */
 const SWITCH_BOX = { x: 0, y: 0, w: PLAYER_W, h: 0 }
 
-/** How many Echo switches are pressed right now — by Pip, a live Echo or a resting Mirror-Slime. */
+/** How many Echo switches are pressed right now — by Pip, a live Echo, or a Mirror-Slime sitting on one (resting or announcing). */
 function pressedSwitches(sim: SimState): number {
   SWITCH_BOX.x = sim.player.x
   SWITCH_BOX.y = sim.player.y

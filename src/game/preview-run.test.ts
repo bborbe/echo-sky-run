@@ -10,6 +10,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createPreviewRunner } from './preview-run.ts'
 import { findLevel } from '../levels/catalogue.ts'
+import { OLD_LEVEL_1_4_ROWS } from '../levels/fixtures/old-level1-4.ts'
 import { autopilotPlanFor, levelRouteFor } from '../levels/autopilot-routes.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { autopilotDecision } from '../toolkit/autopilot.ts'
@@ -90,7 +91,8 @@ describe('the live preview runner', () => {
 
   it('steps the level through the shared autopilot decision', () => {
     const runner = makeRunner()
-    runner.focus(level('1-3'))
+    // A level without a route of its own: the old 1-4, under its debug room's id.
+    runner.focus({ ...level('1-4'), id: 'test-old-1-4', rows: OLD_LEVEL_1_4_ROWS })
     // A fresh preview has not advanced at all — it is a run, not the cached still.
     expect(runner.current()!.sim.frames).toBe(0)
 
@@ -114,9 +116,9 @@ describe('the live preview runner', () => {
     expect(runner.current()!.sim.player.y).toBeLessThan(spawnY)
   })
 
-  it('plays 1-2 on its own scripted route, to the flag', () => {
+  it.each(['1-2', '1-3', '1-4'])('plays %s on its own scripted route, to the flag', (id) => {
     const runner = makeRunner()
-    runner.focus(level('1-2'))
+    runner.focus(level(id))
     for (let i = 0; i < 5000 && !runner.finished(); i++) runner.step()
     expect(runner.finished()).toBe(true)
     expect(runner.current()!.sim.deaths).toBe(0)

@@ -112,6 +112,8 @@ export const LEVEL_META = { id: 'test-mirror-slime', name: 'MIRROR-SLIME', warp:
 export const MIRROR_SLIME_ROOM_COLS = {
   spawn: SPAWN_COL,
   stepFirst: STEP.first,
+  stepLast: STEP.last,
+  stepTopRow: STEP.top,
   watchPlatformFirst: WATCH_PLATFORM.first,
   watchPlatformLast: WATCH_PLATFORM.last,
   watchPlatformTopRow: WATCH_PLATFORM.top,
@@ -125,6 +127,7 @@ export const MIRROR_SLIME_ROOM_COLS = {
   plateRoofTopRow: PLATE_ROOF.top,
   plate: PLATE_COL,
   corridorFirst: CORRIDOR_FIRST,
+  corridorCeilingBottomRow: CORRIDOR_CEILING_BOTTOM,
   // The two one-tile passages either side of the gate column, named apart so neither reads as one
   // span across the gate itself.
   gateSlotLowLeftFirst: GATE_SLOT_LOW[0].first,

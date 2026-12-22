@@ -1,7 +1,6 @@
 // Test room "PROPS" — a grey-box proof that a level can place a piston and a windmill and that both
-// are drawn and stepped. It exists because no shipped level places either yet: 1-3 "Windmill Rise"
-// shipped before the `m` character existed, and 1-4 Piston Works is not built. Loading it from
-// `?level=test-props` is how the wiring is checked by eye in a browser, not only by a test.
+// are drawn and stepped. It was built before any shipped level placed either. Now 1-1 has a windmill and
+// 1-4 has pistons, but only this room has both, side by side on a flat floor.
 //
 // A test room is where a level idea is proven before it is built (Platformer World Design Guide
 // § Idea Pool and Test Rooms). It loads from a debug URL and never appears on the overworld map or in

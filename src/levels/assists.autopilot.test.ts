@@ -4,7 +4,11 @@ import { runAutopilot } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import { OLD_LEVEL_1_1_ECHO_AT_X, OLD_LEVEL_1_1_ROWS } from './fixtures/old-level1-1.ts'
 import { OLD_LEVEL_1_2_ROWS } from './fixtures/old-level1-2.ts'
-import { LEVEL_1_3_PROFILE } from './level1-3.route.ts'
+import { OLD_LEVEL_1_3_PROFILE } from './fixtures/old-level1-3.route.ts'
+import { runLevel13Route } from './level1-3.route.ts'
+import { LEVEL_1_3_AUTOPILOT_FRAMES } from './level1-3.times.ts'
+import { runLevel14Route } from './level1-4.route.ts'
+import { LEVEL_1_4_AUTOPILOT_FRAMES } from './level1-4.times.ts'
 import { completeLevel, MAP_NODE_IDS } from './map.ts'
 import { worldCleared } from './completion.ts'
 import { freshSave, markSkipped } from '../save/save.ts'
@@ -12,10 +16,11 @@ import { freshSave, markSkipped } from '../save/save.ts'
 /** Every assist on at once — the state a player who needs help actually plays in. */
 const ALL_ASSISTS: Assists = { invincible: true, longEcho: true, recharge: true, skip: true }
 
+/** The old layouts, which the rightward autopilot can play, under the names of their debug rooms. */
 const LEVELS: readonly LevelToolkitProfile[] = [
-  { id: '1-1', rows: OLD_LEVEL_1_1_ROWS, echoAtX: OLD_LEVEL_1_1_ECHO_AT_X, rules: {} },
-  { id: '1-2', rows: OLD_LEVEL_1_2_ROWS, echoAtX: null, rules: {} },
-  LEVEL_1_3_PROFILE,
+  { id: 'test-old-1-1', rows: OLD_LEVEL_1_1_ROWS, echoAtX: OLD_LEVEL_1_1_ECHO_AT_X, rules: {} },
+  { id: 'test-old-1-2', rows: OLD_LEVEL_1_2_ROWS, echoAtX: null, rules: {} },
+  { ...OLD_LEVEL_1_3_PROFILE, id: 'test-old-1-3' },
 ]
 
 describe('assists never block completion', () => {
@@ -26,6 +31,20 @@ describe('assists never block completion', () => {
       expect(run.won).toBe(true)
     })
   }
+
+  it('clears the 1-3 that ships with every assist on, on its own route', () => {
+    // The bot stands at an Echo that lasts half as long again, and Pip gets through all the same.
+    const run = runLevel13Route({ assists: ALL_ASSISTS })
+    expect({ won: run.won, deaths: run.deaths, echoes: run.echoesPlaced }).toEqual({ won: true, deaths: 0, echoes: 2 })
+    expect(runLevel13Route().frames).toBe(LEVEL_1_3_AUTOPILOT_FRAMES)
+  })
+
+  it('clears the 1-4 that ships with every assist on, on its own route', () => {
+    // An Echo that lasts half as long again holds the gate longer, and hangs over the second lift longer.
+    const run = runLevel14Route({ assists: ALL_ASSISTS })
+    expect({ won: run.won, deaths: run.deaths, echoes: run.echoesPlaced }).toEqual({ won: true, deaths: 0, echoes: 3 })
+    expect(runLevel14Route().frames).toBe(LEVEL_1_4_AUTOPILOT_FRAMES)
+  })
 
   it('clears the same levels with the assists off, so the assertion above can distinguish', () => {
     for (const level of LEVELS) {

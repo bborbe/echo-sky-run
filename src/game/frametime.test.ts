@@ -20,7 +20,7 @@ const FRAMES = 6000
 /**
  * The simulation's share of the frame budget. The design guide's bar is a p99 frame time under
  * 18 ms; this measures the fixed step on its own and leaves generous headroom for the renderer,
- * which the browser check measures for real. A regression here means the physics loop itself got
+ * which the browser check measures with it (`frame-budget.ts`). A regression here means the physics loop itself got
  * expensive — the kind of thing that hides until the art and parallax arrive.
  */
 /** The step's p99 and mean over `FRAMES` steps on `map`. */
