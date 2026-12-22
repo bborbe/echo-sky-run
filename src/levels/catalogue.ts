@@ -6,6 +6,7 @@
  * `.test.ts` drags vitest into the app bundle. A new level is listed the moment its module exists;
  * nothing here is a hand-maintained array.
  */
+import type { MusicTrack } from '../audio/score.ts'
 import type { MenuItem } from '../ui/screens.ts'
 import type { ArtKit } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
@@ -52,10 +53,10 @@ export interface EchoGoggles {
  * Which boss a level's `boss: true` attaches. `baron` is World 1's Clockwork Baron and the default, so
  * a level that says only `boss: true` keeps the fight it shipped with; `ferrier` is World 2's.
  */
-export type BossId = 'baron' | 'ferrier'
+export type BossId = 'baron' | 'ferrier' | 'stormwright'
 
 /** Every boss a level may declare, in the order the worlds introduce them. Read by the catalogue test. */
-export const BOSS_IDS: readonly BossId[] = ['baron', 'ferrier']
+export const BOSS_IDS: readonly BossId[] = ['baron', 'ferrier', 'stormwright']
 
 export interface LevelMeta {
   readonly id: string
@@ -106,10 +107,21 @@ export interface LevelMeta {
    */
   readonly bossId?: BossId
   /**
+   * The name of the world set piece this level is, when the level is one — the world 2 `2-S` and
+   * world 4 `4-S` rooms. Absent on every ordinary level, so a set piece is named in the catalogue
+   * rather than inferred from the id.
+   */
+  readonly setPiece?: string
+  /**
    * Opt the level into a world's shared art kit: its palette, terrain edges, painted horizon and the
    * decoration placed here. Absent keeps the level's original look. Art only — the sim never reads it.
    */
   readonly artKit?: ArtKit
+  /**
+   * The music track this level asks for, when it is not the default world-1 loop. Absent keeps every
+   * level on the world-1 loop (and 1-B on the boss theme), so a World 3 level opts in here.
+   */
+  readonly music?: MusicTrack
   /**
    * World 4's combination rule: the earlier Echo uses this level combines, at least two, named from
    * the `EchoUse` vocabulary (`src/toolkit/level-spec.ts`, excluding `'forces'`). `src/levels/world4.test.ts`

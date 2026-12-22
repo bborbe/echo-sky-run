@@ -15,6 +15,7 @@ const LEVEL_1_1: LevelToolkitProfile = {
   id: '1-1',
   rows: OLD_LEVEL_1_1_ROWS,
   echoAtX: OLD_LEVEL_1_1_ECHO_AT_X,
+  rules: {},
 }
 
 /** A flat strip: spawn at column 2, the goal at `goalCol`, solid floor all the way. */
@@ -23,7 +24,7 @@ function flatStrip(goalCol: number): LevelToolkitProfile {
   const top = Array.from({ length: cols }, (_, col) =>
     col === 2 ? 'S' : col === goalCol ? 'F' : '.',
   ).join('')
-  return { id: 'flat', rows: [top, '#'.repeat(cols)], echoAtX: null }
+  return { id: 'flat', rows: [top, '#'.repeat(cols)], echoAtX: null, rules: {} }
 }
 
 /** The goal behind a wall taller than a sprint jump, so the route can never finish. */
@@ -37,6 +38,7 @@ function walledGoal(): LevelToolkitProfile {
     id: 'walled',
     rows: [top, wall, wall, wall, wall, wall, wall, '#'.repeat(cols)],
     echoAtX: null,
+    rules: {},
   }
 }
 
@@ -54,7 +56,7 @@ describe('the checkpoint-gap check', () => {
   })
 
   it('puts the player back in control within 18 frames of a pit death', () => {
-    const frames = respawnToControlFrames(parseLevel(OLD_LEVEL_1_1_ROWS))
+    const frames = respawnToControlFrames(parseLevel(OLD_LEVEL_1_1_ROWS), undefined, {})
     expect(frames).toBeLessThanOrEqual(18)
   })
 
@@ -88,6 +90,7 @@ describe('the checkpoint-gap check', () => {
       id: 'under',
       rows: ['.'.repeat(30), `${'.'.repeat(14)}${flag}${'.'.repeat(15)}`, `${'.'.repeat(13)}###${'.'.repeat(14)}`, '.'.repeat(30), '.'.repeat(30), `.S${'.'.repeat(25)}F..`, '#'.repeat(30)],
       echoAtX: null,
+      rules: {},
     })
     const right = (): ScriptedDriver => ({
       input: () => ({ left: false, right: true, jump: false, jumpPressed: false, sprint: false, echoPressed: false }),
@@ -119,7 +122,7 @@ describe('the checkpoint-gap check', () => {
     const map = parseLevel(['#'.repeat(cols), '.'.repeat(cols), floorRow.join(''), '#'.repeat(cols)])
 
     for (const col of [10, 30]) {
-      expect(respawnToControlFrames(map, { x: col * 16, y: 2 * 16 })).toBeLessThanOrEqual(18)
+      expect(respawnToControlFrames(map, { x: col * 16, y: 2 * 16 }, {})).toBeLessThanOrEqual(18)
     }
   })
 })

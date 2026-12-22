@@ -116,6 +116,7 @@ import {
 } from './props.ts'
 import { GROUND_FILL, GROUND_TOP, TILE_KEYS, tileMask } from './tiles.ts'
 import { DRIFT_POST, FERRIER_BELL, FERRIER_HATCH, FERRIER_HULL, WORLD2_KEYS } from './world2.ts'
+import { STORMWRIGHT_HULL, STORMWRIGHT_KEYS } from './stormwright.ts'
 
 /**
  * What the spec § 9 outline rule applies to. Characters and props get the 1 px sepia outline;
@@ -153,6 +154,8 @@ const DRAWN: readonly Animation[] = [
   ...pip('super', PIP_SUPER),
 
   { name: 'echo-platform', kind: 'echo', keys: ECHO_KEYS, frames: [ECHO_PLATFORM], moves: false },
+  // World 4's boss: the Stormwright's storm-rig hull, one held pose.
+  { name: 'stormwright-hull', kind: 'prop', keys: STORMWRIGHT_KEYS, frames: [STORMWRIGHT_HULL], moves: false },
   { name: 'echo-ghost', kind: 'echo', keys: ECHO_KEYS, frames: [ghostMask(PIP_SMALL.idle[0])], moves: false },
   { name: 'echo-fading', kind: 'echo', keys: ECHO_KEYS, frames: [ECHO_PLATFORM, ECHO_PLATFORM_FADING], moves: true },
   { name: 'echo-refused', kind: 'fx', keys: FIZZLE_KEYS, frames: FIZZLE, moves: true },

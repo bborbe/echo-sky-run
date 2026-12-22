@@ -23,7 +23,7 @@ import { claimsCheckpoint, createSim, stepSim, type SimInput } from '../game/sim
 import { PLAYER_W, TILE, WALK_MAX } from '../physics/constants.ts'
 import { findCheckpoints, findTile, GOAL, SPAWN, type TileMap } from '../physics/tilemap.ts'
 import { autopilotDecision, resolveEchoPlacements } from './autopilot.ts'
-import { profileMap, requireEchoAnswer, type LevelToolkitProfile, type ScriptedDriver } from './level.ts'
+import { profileMap, requireEchoAnswer, type LevelToolkitProfile, type ProfileRules, type ScriptedDriver } from './level.ts'
 
 /** The guide's gate: no stretch of play longer than this between respawn points. */
 export const CHECKPOINT_GAP_MAX_S = 45
@@ -217,7 +217,7 @@ function scriptedCheckpointGaps(
   const spawn = findTile(map, SPAWN)
   const goal = findTile(map, GOAL)
   if (spawn === null || goal === null) return { gaps: [], applicable: false }
-  const sim = createSim(map)
+  const sim = createSim(map, undefined, profile.rules)
   const driver = driverFactory()
   const marks = [{ col: Math.floor(spawn.x / TILE), distance: 0 }]
   let respawn = sim.respawn
@@ -254,11 +254,17 @@ function scriptedCheckpointGaps(
  *
  * `at` names the respawn point to test. Without it the measurement is the level start; with a
  * checkpoint the run claims it first (standing on its column, exactly as the engine does), so a flag
- * boxed into a solid pocket reads `Infinity` instead of borrowing the spawn's clean respawn.
+ * boxed into a solid pocket reads `Infinity` instead of borrowing the spawn's clean respawn. `rules` are
+ * the level's own.
  */
-export function respawnToControlFrames(map: TileMap, at?: { readonly x: number; readonly y: number }): number {
-  const sim = createSim(map)
-  if (at !== undefined) {
+export function respawnToControlFrames(
+  map: TileMap,
+  at: { readonly x: number; readonly y: number } | undefined,
+  rules: ProfileRules,
+): number {
+  const sim = createSim(map, undefined, rules)
+  // The spawn is where the run starts: no flag comes before it, even one that stands to its left (1-2).
+  if (at !== undefined && (at.x !== sim.respawn.x || at.y !== sim.respawn.y)) {
     // Claim the flags in level order, up to and including the one under test: the engine only arms
     // the next flag, so standing on a later one alone would claim nothing.
     for (const checkpoint of sim.checkpoints) {
@@ -303,7 +309,7 @@ export function checkpointReport(
   const points = [spawn, ...findCheckpoints(map)].filter(
     (cell): cell is { x: number; y: number } => cell !== null,
   )
-  const respawnToControl = Math.max(...points.map((point) => respawnToControlFrames(map, point)))
+  const respawnToControl = Math.max(...points.map((point) => respawnToControlFrames(map, point, profile.rules)))
   return {
     gaps,
     respawnToControlFrames: respawnToControl,

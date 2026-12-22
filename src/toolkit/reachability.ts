@@ -34,7 +34,7 @@
  *
  * Every value that can change a collision outcome is keyed at its EXACT value: the player's
  * `x/y/vx/vy/h`, `meter`, `grounded`, `coyote`, `jumpBuffer`, `onPlatform`, the Echo air charge, and
- * the live Echoes as `(x, y, life)` in insertion order (list order is load-bearing — `platformUnder`
+ * the live Echoes as `(x, y, life)`, plus `vx` for a momentum Echo, in insertion order (list order is load-bearing — `platformUnder`
  * clamps against the first platform under the box).
  *
  * Nothing is quantised. Every constant that feeds the player's own position integration is a dyadic
@@ -58,7 +58,8 @@
  * `sim.frames`, and `createSim` builds the `PropField` they read. For such a level the key carries
  * `frames % PROP_PHASE_F`, the joint period of every prop cycle: two states agreeing on every other
  * field and on that phase are indistinguishable to every prop query, and two differing in phase are
- * not. The key therefore stays complete without dedup collapsing — it loses only the frames that a
+ * not. A timed door and a saw blade are functions of the frame too, and their phases are keyed the same
+ * way. The key therefore stays complete without dedup collapsing — it loses only the frames that a
  * prop genuinely tells apart.
  *
  * A death is pruned: a pit respawns Pip at a checkpoint he already stood on, so any path that dies can
@@ -73,12 +74,14 @@
 
 import { canPlaceEcho, ECHO_LIFE_F } from '../echo/echo.ts'
 import { PISTON_CYCLE_F, WINDMILL_CYCLE_F } from '../game/props.ts'
-import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
+import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { SAW_PERIOD_F } from '../game/forces.ts'
 import { TIMED_DOOR_PERIOD_F } from '../game/timed-door.ts'
 import { PLAYER_W, SPRINT_MAX } from '../physics/constants.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import { proveClimbSealed } from './climb-seal.ts'
 import { proveDoorSealed } from './door-seal.ts'
+import type { ProfileRules } from './level.ts'
 
 /**
  * The exact lattice every physics value lives on: denominator 160.
@@ -187,8 +190,11 @@ export interface ReachOptions {
    * outside a test: it would turn a real level's `unreachable` into a false one.
    */
   readonly frameBlind?: boolean
-  /** The level's own sim rules (e.g. its momentum Echo), so the search steps the level the game does. */
-  readonly rules?: SimRules
+  /**
+   * The level's own sim rules (e.g. its momentum Echo), so the search steps the level the game does. A
+   * boss is refused by the type: `cloneSim` cannot copy one, so every branch would hit the same fight.
+   */
+  readonly rules: ProfileRules
 }
 
 /** Every character a level uses for an enemy or a collectible: stripped for the geometry search. */
@@ -228,7 +234,11 @@ function playerBox(sim: SimState): { x: number; y: number; w: number; h: number 
 export function stateKey(sim: SimState, includePropPhase = true): string {
   const p = sim.player
   const echoes = sim.field.echoes
-    .map((e) => `${lattice(e.x, 'echo.x')}:${lattice(e.y, 'echo.y')}:${e.life}`)
+    .map((e) => {
+      // A moving Echo's speed decides where it is next; a static one has none to key.
+      const vx = e.vx === undefined ? '' : `:${lattice(e.vx, 'echo.vx')}`
+      return `${lattice(e.x, 'echo.x')}:${lattice(e.y, 'echo.y')}:${e.life}${vx}`
+    })
     .join(';')
   const doors = sim.switches.doors.map((d) => (d.open ? '1' : '0')).join('')
   const enemies = sim.enemies.enemies
@@ -312,6 +322,9 @@ export function stateKey(sim: SimState, includePropPhase = true): string {
       : '',
     // Which coins are still there changes what a path can collect, so a level with coins carries them.
     sim.relicCoins.coins.length > 0 ? sim.relicCoins.coins.map((c) => (c.collected ? '1' : '0')).join('') : '',
+    // A saw blade cuts for half of its own cycle, read from the frame like a prop's. The part is there
+    // only on a level with a blade, so every other level keeps the key it had.
+    ...(includePropPhase && sim.forceZones.some((z) => z.kind === 'saw-blade') ? [sim.frames % SAW_PERIOD_F] : []),
   ].join('|')
 }
 
@@ -400,7 +413,7 @@ export function replay(
   map: TileMap,
   inputs: readonly SimInput[],
   target: ReachTarget,
-  rules?: SimRules,
+  rules: ProfileRules,
 ): { won: boolean; frames: number } {
   const sim = createSim(map, undefined, rules)
   let frames = 0
@@ -914,7 +927,7 @@ export function solve(options: ReachOptions): ReachResult {
     // A no-Echo question has a geometric answer even when the search space is far past any cap: the
     // target is either behind an Echo door, or above a climb the engine cannot make without one.
     if (!options.echo) {
-      const proof = proveDoorSealed(map, options.target) ?? proveClimbSealed(map, options.target)
+      const proof = proveDoorSealed(map, options.target, options.rules) ?? proveClimbSealed(map, options.target)
       if (proof !== null) {
         return {
           verdict: 'unreachable',

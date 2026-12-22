@@ -23,8 +23,8 @@ import { LEVEL_1_1_CASUAL_FRAMES, LEVEL_1_1_MEDAL_TIMES } from './level1-1.times
 import { LEVEL_1_1_REPLAY } from './level1-1.replay.ts'
 import { LEVEL_1_1_SPEC } from './level1-1.spec.ts'
 
-import { LEVEL_META as META_1_2, LEVEL_1_2_GROUND, LEVEL_1_2_SEGMENTS } from './level1-2.level.ts'
-import { LEVEL_1_2_PROFILE, runLevel12FastRoute } from './level1-2.route.ts'
+import { LEVEL_META as META_1_2 } from './level1-2.level.ts'
+import { createLevel12RouteDriver, LEVEL_1_2_PROFILE, runLevel12Route } from './level1-2.route.ts'
 import { LEVEL_1_2_REPLAY } from './level1-2.replay.ts'
 import { LEVEL_1_2_SPEC } from './level1-2.spec.ts'
 
@@ -34,8 +34,8 @@ import { LEVEL_1_3_REPLAY } from './level1-3.replay.ts'
 import { LEVEL_1_3_SPEC } from './level1-3.spec.ts'
 import { inNiche, reachableNicheColumns } from './level1-3.niche.ts'
 
-import { LEVEL_META as META_1_4, LEVEL_ROWS as ROWS_1_4 } from './level1-4.level.ts'
-import { runLevel14Casual, runLevel14FastRoute } from './level1-4.route.ts'
+import { LEVEL_META as META_1_4 } from './level1-4.level.ts'
+import { LEVEL_1_4_PROFILE, runLevel14Casual, runLevel14FastRoute } from './level1-4.route.ts'
 import { LEVEL_1_4_REPLAY } from './level1-4.replay.ts'
 
 import { LEVEL_META as META_1_S } from './level1-S.level.ts'
@@ -77,8 +77,8 @@ export interface RatingInputs {
   readonly role: LevelRole
   readonly profile: LevelToolkitProfile
   /**
-   * The level's own scripted clear, when the general rightward autopilot cannot play it (1-1 turns
-   * round). Everything the rater measures on "the automatic clear" then runs on it: `run` is the clear,
+   * The level's own scripted clear, when the general rightward autopilot cannot play it (1-1 and
+   * 1-2 turn round). Everything the rater measures on "the automatic clear" then runs on it: `run` is the clear,
    * `driver` plays it step by step for the checkpoint, jitter and safe-spot checks.
    */
   readonly route?: { readonly run: () => AutopilotRun; readonly driver: () => ScriptedDriver }
@@ -106,8 +106,6 @@ export interface RatingInputs {
     readonly openerLabel: string
   }
 }
-
-const PROFILE_1_4: LevelToolkitProfile = { id: '1-4', rows: ROWS_1_4, echoAtX: null }
 
 export const RATING_INPUTS: readonly RatingInputs[] = [
   {
@@ -137,6 +135,7 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
     name: META_1_2.name,
     role: META_1_2.role,
     profile: LEVEL_1_2_PROFILE,
+    route: { run: runLevel12Route, driver: createLevel12RouteDriver },
     spec: LEVEL_1_2_SPEC,
     replay: {
       rows: enemyFreeRows(LEVEL_1_2_PROFILE.rows),
@@ -149,8 +148,7 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       score: LEVEL_1_2_REPLAY.finish.score,
       deaths: LEVEL_1_2_REPLAY.finish.deaths,
     },
-    fastRoute: runLevel12FastRoute,
-    ideas: { segments: LEVEL_1_2_SEGMENTS, ground: LEVEL_1_2_GROUND, firstThirdEndCol: 100, openerLabel: 'echo-door' },
+    fastRoute: runLevel12Route,
   },
   {
     id: '1-3',
@@ -189,9 +187,9 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
     id: '1-4',
     name: META_1_4.name,
     role: META_1_4.role,
-    profile: PROFILE_1_4,
+    profile: LEVEL_1_4_PROFILE,
     replay: {
-      rows: enemyFreeRows(PROFILE_1_4.rows),
+      rows: enemyFreeRows(LEVEL_1_4_PROFILE.rows),
       inputs: decodeInputs(LEVEL_1_4_REPLAY.inputs),
       frames: LEVEL_1_4_REPLAY.frames,
       finishX: LEVEL_1_4_REPLAY.finish.x,
@@ -205,8 +203,8 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       {
         source: 'chaser decoy — the autopilot with and without its decoy Echo on the populated level (one bot)',
         run: () => ({
-          withEcho: runAutopilot(PROFILE_1_4).won,
-          withoutEcho: runAutopilot(PROFILE_1_4, { decoy: false }).won,
+          withEcho: runAutopilot(LEVEL_1_4_PROFILE).won,
+          withoutEcho: runAutopilot(LEVEL_1_4_PROFILE, { decoy: false }).won,
         }),
       },
     ],

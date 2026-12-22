@@ -28,49 +28,49 @@
  * Pip warped away from, then a plate held by a slime after Pip warps off it. It declares `warp`.
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
+ * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
+import type { MusicTrack } from '../audio/score.ts'
 import type { ArtKit } from './art-kit.ts'
+import type { RuleMeta } from './level-rules.ts'
 
 export const TEST_ROOM_PREFIX = 'test-'
 
-interface TestRoomModule {
-  readonly LEVEL_META: {
-    readonly id: string
-    readonly name: string
-    readonly echoMomentum?: boolean
-    readonly warp?: boolean
-    readonly artKit?: ArtKit
-  }
+/** What a room's `LEVEL_META` may say: its name, its look and every rule a shipped level can declare. */
+interface TestRoomMeta extends RuleMeta {
+  readonly name: string
+  /** The art kit the room opts into, as `LevelMeta.artKit`. */
+  readonly artKit?: ArtKit
+  /** The music track the room asks for, as `LevelMeta.music`. */
+  readonly music?: MusicTrack
+}
+
+export interface TestRoomModule {
+  readonly LEVEL_META: TestRoomMeta
   readonly LEVEL_ROWS: readonly string[]
 }
 
 const modules = import.meta.glob<TestRoomModule>('./test/*.level.ts', { eager: true })
 
-export interface TestRoomEntry {
-  readonly id: string
-  readonly name: string
+/**
+ * A room as the loader sees it. A room's id never reaches `LEVEL_CATALOGUE`, so `simRulesFor` reads the
+ * rules it declares from this entry.
+ */
+export interface TestRoomEntry extends TestRoomMeta {
   readonly rows: readonly string[]
-  /**
-   * The same opt-in a shipped level declares in `LevelMeta`, carried here because a room's id never
-   * reaches `LEVEL_CATALOGUE` — `simRulesFor` reads it from this entry to build the room's sim.
-   */
-  readonly echoMomentum?: boolean
-  /** World 3's warp, carried for the same reason as `echoMomentum` above. */
-  readonly warp?: boolean
-  /** The art kit the room opts into, as `LevelMeta.artKit`. */
-  readonly artKit?: ArtKit
+}
+
+/**
+ * The entry of one room. It keeps the whole `LEVEL_META`, as the catalogue does: a field copied by name
+ * is a field a room can declare and silently lose.
+ */
+export function testRoomEntry(module: TestRoomModule): TestRoomEntry {
+  return { ...module.LEVEL_META, rows: module.LEVEL_ROWS }
 }
 
 /** Every test room, in id order. Derived from the modules themselves, so a new room needs no list. */
 export const TEST_ROOMS: readonly TestRoomEntry[] = Object.values(modules)
-  .map((module) => ({
-    id: module.LEVEL_META.id,
-    name: module.LEVEL_META.name,
-    rows: module.LEVEL_ROWS,
-    ...(module.LEVEL_META.echoMomentum === true ? { echoMomentum: true } : {}),
-    ...(module.LEVEL_META.warp === true ? { warp: true } : {}),
-    ...(module.LEVEL_META.artKit !== undefined ? { artKit: module.LEVEL_META.artKit } : {}),
-  }))
+  .map(testRoomEntry)
   .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
 
 /** True when `id` belongs to the test-room namespace. */
