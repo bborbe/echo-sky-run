@@ -154,11 +154,10 @@ describe('level 2-1 passes the level toolkit', () => {
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 
-  // Both ? blocks stand behind the yard's flag, which makes Pip Super. The one before the moment gives his size
-  // back to a Pip the yard has hit, since the flag there does not. The one over the planks gives nothing to
-  // whoever walked through the flag; it helps one who jumped over it, or who comes back from the yard hit.
-  it('gives a mushroom to a Pip who was hit in the yard, right before the moment (O)', () => {
+  // The yard's flag makes Pip Super. The first ? block stands before it, for the Gust-Wing and the stack; the
+  // second behind the yard, where the flag of the moment gives no size back to a Pip who was hit.
+  it('has no dead mushroom: one before the flag that makes him Super, one behind the yard (O)', () => {
     const report = powerUpReport(MAP)
-    expect(report).toEqual({ earned: [], marginal: [163], dead: [135] })
+    expect(report).toEqual({ earned: [105], marginal: [163], dead: [] })
   })
 })

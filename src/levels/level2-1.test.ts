@@ -294,6 +294,8 @@ describe('the beetle yard', () => {
 
   it('shows the first one under planks, where it cannot touch him', () => {
     const sim = stand(135, DOCK_ROW)
+    const clear = LEVEL_ROWS.slice(0, DOCK_ROW).every((row) => row.slice(YARD.planks.fromCol, YARD.planks.toCol + 1).split('').every((ch) => ch === '.'))
+    expect(clear, 'nothing over the planks').toBe(true)
     for (let f = 0; f < 900; f++) stepSim(sim, IDLE)
     expect([sim.deaths, feet(sim)]).toEqual([0, DOCK_ROW])
   })
