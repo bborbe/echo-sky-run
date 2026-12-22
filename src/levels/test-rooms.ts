@@ -30,6 +30,8 @@
  * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from
  * it to cargo, and a ship only a sprinting Echo catches.
  * `test-rising` is the rising container's: a slow Echo passes under it just as it lifts clear.
+ * `test-harbour-joined` is where nets and cargo meet: deck to net, net to deck, a lift beside a net and an
+ * Echo ride to a net.
  * `test-1-1` is the candidate for the rebuilt level 1-1: the kit on a whole level, there and back.
  */
 import type { ArtKit } from './art-kit.ts'

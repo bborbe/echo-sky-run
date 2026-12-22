@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: nets and moving cargo work together. Grabbing a net from a moving deck drops the deck's speed; a step from a net onto a deck starts at rest on it, so the deck carries Pip at once. A lift or a solid container that meets a climber passes him in either direction without moving, holding or crushing him, and only a climber who holds down steps onto the deck that crosses his feet. The solver's state key holds the climb only on a level with a net. The room `?level=test-harbour-joined` has a station for deck to net, net to deck, a lift beside a net and an Echo ride to a net.
+
 - feat: moving cargo — a container or a hanging pallet that goes back and forth on a fixed path with a stop at each end, declared per level as `cargo` in `LEVEL_META`. Where it is depends only on the frame counter, so replays stay exact. It is a one-way top that carries a standing Pip, a jump or a step off it keeps its motion, a landing on it keeps his speed over the ground, and a moving Echo passes under it. The room `?level=test-cargo` shows a shuttle, a lift and a hoist to ride under.
 
 - feat: the riding room, `?level=test-riding` — a walking and a sprinting launch from one marked spot onto a moving Echo, the change from an Echo to a moving container, and a ship. A ship is cargo that sails while Pip is past her mark and returns to her berth when he goes back or dies; she is slower than a sprinting Echo and faster than a running one, so only a sprinting Echo catches her. Tests replay every crossing frame by frame and hold each to 180 frames.
