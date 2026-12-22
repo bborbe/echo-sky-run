@@ -206,6 +206,67 @@ describe('the test-fists room', () => {
   })
 })
 
+/**
+ * Run for the goal from the spawn: hold right, jump once at `jumpAt` for `hold` frames, and with
+ * `echoAt` leave an Echo that many frames into the jump, then jump again whenever he stands. True
+ * when the level ended before the second hit.
+ */
+function endsWithoutBeatingHim(rows: readonly string[], sealed: boolean, jumpAt: number, hold: number, sprint: boolean, echoAt: number | null): boolean {
+  const sim = createSim(parseLevel(rows), undefined, simRulesFor('test-fists'))
+  const field = Object.assign(sim.boss as FistsField, { sealsGoal: sealed })
+  let pressedAt = -1
+  for (let f = 0; f < 260; f += 1) {
+    const again = echoAt !== null && pressedAt >= 0 && f > pressedAt + hold && sim.player.grounded
+    const jumpPressed = f === jumpAt || again
+    if (jumpPressed) pressedAt = f
+    const jump = pressedAt >= 0 && f - pressedAt < hold
+    const echoPressed = echoAt !== null && pressedAt >= 0 && f === pressedAt + echoAt
+    stepSim(sim, { ...NO_INPUT, right: true, sprint, jump, jumpPressed, echoPressed })
+    if (sim.goalReached) return !field.defeated()
+  }
+  return false
+}
+
+/** Every run for the goal in `rows`: never jumping, one jump at each frame, and jumps off Echoes. */
+function earlyEnds(rows: readonly string[], sealed: boolean): { tries: number; ends: number } {
+  let tries = 0
+  let ends = 0
+  const attempt = (jumpAt: number, hold: number, sprint: boolean, echoAt: number | null): void => {
+    tries += 1
+    if (endsWithoutBeatingHim(rows, sealed, jumpAt, hold, sprint, echoAt)) ends += 1
+  }
+  for (const sprint of [false, true]) {
+    attempt(-1, 0, sprint, null)
+    for (let jumpAt = 0; jumpAt < 120; jumpAt += 2) {
+      for (const hold of [8, 45]) attempt(jumpAt, hold, sprint, null)
+      for (const echoAt of [12, 24, 36]) attempt(jumpAt, 45, sprint, echoAt)
+    }
+  }
+  return { tries, ends }
+}
+
+/** The room with its goal on the floor at the right, where 1-B has it. */
+const FLOOR_GOAL_ROWS = LEVEL_ROWS.map((row, r) => {
+  if (r === 0) return row.replace('F', '.')
+  return r === 11 ? `${row.slice(0, 22)}F${row.slice(23)}` : row
+})
+
+describe('the level ends only after the last hit', () => {
+  it('no run for the goal ends it, by running, by one jump at any time, or over Echoes', () => {
+    expect(fistsSim().field.sealsGoal).toBe(true)
+    for (const rows of [LEVEL_ROWS, FLOOR_GOAL_ROWS]) {
+      const result = earlyEnds(rows, true)
+      expect(result.tries).toBe(602)
+      expect(result.ends).toBe(0)
+    }
+  })
+
+  it('positive control: without the seal the same runs do end it, on the floor and off an Echo at the ceiling', () => {
+    expect(earlyEnds(FLOOR_GOAL_ROWS, false).ends).toBeGreaterThan(100)
+    expect(earlyEnds(LEVEL_ROWS, false).ends).toBeGreaterThan(0)
+  })
+})
+
 describe('without an Echo the lamp cannot be hit', () => {
   it('sweeps at least 120 combinations from both sides, including take-offs over the resting fists (offset 52), and none hits', () => {
     const result = sweep(false)

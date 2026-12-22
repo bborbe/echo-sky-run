@@ -7,8 +7,9 @@
 // walking right in 1-B dies to the first shockwave at x~74, but a jump over the wave reaches that
 // goal tile at frame 155 and sets `goalReached` with zero boss hits — 1-B's goal is a live exit.
 // FISTS never hits a walking Pip, so the same floor-level goal would end this room at frame 155 by
-// holding right. Like 2-B and 4-B, the goal therefore sits in the sky at the same column, out of
-// every jump's reach; the fight ends on the second hit.
+// holding right. Like 2-B and 4-B, the goal therefore sits in the sky at the same column. A jump off
+// an Echo by the right wall still touches it there, so FISTS also seals it (`sealsGoal`): the level
+// ends on the second hit and on nothing else.
 
 import { TILE } from '../../physics/constants.ts'
 import type { ArtKit } from '../art-kit.ts'
@@ -49,7 +50,7 @@ function buildRows(): readonly string[] {
   // The checkpoint before the arena, then the spawn at the room's mouth.
   put(grid, LEVEL_FISTS_CHECKPOINT_COL, FLOOR_ROW - 1, 'C')
   put(grid, LEVEL_FISTS_SPAWN_COL, FLOOR_ROW - 1, 'S')
-  // Out of every jump's reach: `createSim` needs a goal tile, the fight ends on the second hit.
+  // `createSim` needs a goal tile; FISTS seals it, the fight ends on the second hit.
   put(grid, LEVEL_FISTS_GOAL_COL, 0, 'F')
 
   return grid.map((row) => row.join(''))

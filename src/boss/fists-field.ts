@@ -74,6 +74,7 @@ export function createFistsField(): FistsField {
 
   const field: FistsField = {
     state,
+    sealsGoal: true,
     step(_echoes: readonly BossEcho[], _props: readonly Prop[]): void {
       advanceFists(state)
     },
