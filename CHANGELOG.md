@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.26.0
 
 - fix: the windmill no longer pushes Pip into a roof. A rising tread that caught him while he fell right under a ceiling lifted him into it, and in level 1-1 he could stick in the roof beside the wheel, sometimes for seconds. Such a tread now goes by, and he falls on.
 
