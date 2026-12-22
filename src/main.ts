@@ -8,7 +8,7 @@ import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.t
 import { SoundWatcher } from './audio/events.ts'
 import { HarbourWatch } from './game/harbour-watch.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
-import { musicTrackFor } from './audio/score.ts'
+import { musicTrackFor, type MusicTrack } from './audio/score.ts'
 import { nudgeVolume, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
@@ -201,6 +201,8 @@ let screen: GameScreen = endingEntry ? 'ending' : debugEntry ? 'level' : 'tiles'
 const mapMode = params.get('map') === '1'
 /** The selected row on the current menu screen. */
 let selected = 0
+/** The tile screen's row whose music was last asked for. */
+let askedRow = -1
 
 /** The camera's look-ahead: `?lead=<px>` dials it, `CAMERA_LEAD_X` when the URL names none. */
 const lead = readLead(location.search)
@@ -587,7 +589,14 @@ function newHarbourWatch(): HarbourWatch | null {
   return kit?.name === 'brasswater-harbour' ? new HarbourWatch(kit, sim) : null
 }
 
+/** The music a level or test room plays. */
+function trackOfLevel(id: string): MusicTrack {
+  return musicTrackFor(id, findLevel(id)?.music ?? findTestRoom(id)?.music)
+}
+
+/** Every run is built here, whatever route starts it, so this is where its level's music is asked for. */
 function newSim(): SimState {
+  audio.requestTrack(trackOfLevel(currentLevel))
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
   const kit = artKitFor(currentLevel)
   sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
@@ -1429,7 +1438,14 @@ function frame(now: number): void {
   // not after the flag. The ending screen carries its own track; every other screen keeps the
   // level's own music, and only a new run rewinds it.
   const musicOn = !controls.visible() && (screen === 'ending' || (!isHalted() && !sim.goalReached))
-  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : musicTrackFor(currentLevel, findLevel(currentLevel)?.music ?? findTestRoom(currentLevel)?.music))
+  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : trackOfLevel(currentLevel))
+  // A newly highlighted level's music is asked for before it starts. The row changes rarely, so most
+  // frames stop at the comparison.
+  if (screen === 'tiles' && selected !== askedRow) {
+    askedRow = selected
+    const level = menuItems()[selected]?.level
+    if (level !== undefined) audio.requestTrack(trackOfLevel(level))
+  }
 
   // The sign's hint, once per run.
   if (sim.signSeen && !signShown) {
