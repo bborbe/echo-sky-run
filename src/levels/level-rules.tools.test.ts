@@ -15,7 +15,7 @@ import { CHECKPOINT, findTile, findTiles, GOAL, parseLevel } from '../physics/ti
 import { levelMapSource } from '../render/level-map.ts'
 import { previewSource } from '../render/preview.ts'
 import { runAutopilot } from '../toolkit/autopilot.ts'
-import { checkpointReport, respawnToControlFrames } from '../toolkit/checkpoints.ts'
+import { checkpointGaps, checkpointReport, respawnToControlFrames } from '../toolkit/checkpoints.ts'
 import { proveDoorSealed } from '../toolkit/door-seal.ts'
 import { measureFun } from '../toolkit/fun.ts'
 import { fuzzLevel } from '../toolkit/fuzz.ts'
@@ -26,6 +26,7 @@ import { solve } from '../toolkit/reachability.ts'
 import { autopilotPlanFor } from './autopilot-routes.ts'
 import { findLevel, LEVEL_CATALOGUE, type LevelEntry } from './catalogue.ts'
 import { verifyChallenge } from './challenge.ts'
+import { createLevel11RouteDriver, LEVEL_1_1_PROFILE } from './level1-1.route.ts'
 import { LEVEL_1_S_PROFILE } from './level1-S.route.ts'
 import { LEVEL_2_S_PROFILE } from './level2-S.route.ts'
 import { LEVEL_4_1_REPLAY } from './level4-1.replay.ts'
@@ -203,6 +204,11 @@ describe('the rules reach the sims a tool builds inside', () => {
     checkpointReport({ ...LEVEL_1_S_PROFILE, rules })
     const map = parseLevel(LEVEL_1_S_PROFILE.rows)
     expect(sims()).toBe(1 + 1 + findTiles(map, CHECKPOINT).length)
+
+    // A level that turns round walks its own scripted route, in a sim of its own.
+    const scripted = counted()
+    checkpointGaps({ ...LEVEL_1_1_PROFILE, rules: scripted.rules }, createLevel11RouteDriver)
+    expect(scripted.sims()).toBe(1)
   })
 
   it('reachability: the search and the door proof behind it', () => {

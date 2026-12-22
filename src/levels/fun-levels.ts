@@ -9,7 +9,7 @@
 
 import type { FunInput } from '../toolkit/fun.ts'
 import { LEVEL_META as META_1_1 } from './level1-1.level.ts'
-import { LEVEL_1_1_PROFILE } from './level1-1.route.ts'
+import { LEVEL_1_1_PROFILE, level11RouteInputs } from './level1-1.route.ts'
 import { LEVEL_META as META_1_2 } from './level1-2.level.ts'
 import { LEVEL_1_2_PROFILE } from './level1-2.route.ts'
 import { LEVEL_META as META_1_3 } from './level1-3.level.ts'
@@ -21,7 +21,7 @@ import { LEVEL_1_S_PROFILE } from './level1-S.route.ts'
 
 /** Every measured level: World 1's five, then World 2's set piece. */
 export const FUN_LEVELS: readonly FunInput[] = [
-  { id: '1-1', profile: LEVEL_1_1_PROFILE, declaredBounds: META_1_1.sectionBounds },
+  { id: '1-1', profile: LEVEL_1_1_PROFILE, declaredBounds: META_1_1.sectionBounds, inputs: level11RouteInputs() },
   { id: '1-2', profile: LEVEL_1_2_PROFILE, declaredBounds: META_1_2.sectionBounds },
   { id: '1-3', profile: LEVEL_1_3_PROFILE, declaredBounds: META_1_3.sectionBounds },
   { id: '1-4', profile: LEVEL_1_4_PROFILE },

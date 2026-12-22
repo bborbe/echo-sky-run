@@ -23,6 +23,7 @@ import { findLevel } from '../levels/catalogue.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { findTestRoom } from '../levels/test-rooms.ts'
 import { TILE } from '../physics/constants.ts'
+import { isCheckpoint } from '../physics/tilemap.ts'
 import type { MapPoint, MapTrace } from '../toolkit/level-map-trace.ts'
 import { paletteFor } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
@@ -262,7 +263,7 @@ function drawOverlays(
     ctx.lineWidth = 1
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
-        if (tiles[row]?.[col] !== 'C') continue
+        if (!isCheckpoint(tiles[row]?.[col] ?? '')) continue
         ctx.strokeRect(col * TILE - 1, row * TILE - 1, TILE + 2, TILE + 2)
       }
     }

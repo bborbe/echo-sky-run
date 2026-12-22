@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { runAutopilot } from './autopilot.ts'
 import { hashInputs, runImperfect, traceInputs } from './imperfect.ts'
-import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_ROWS, LEVEL_1_1_SECTION_BOUNDS } from '../levels/level1-1.level.ts'
+import { OLD_LEVEL_1_1_ECHO_AT_X, OLD_LEVEL_1_1_ROWS, OLD_LEVEL_1_1_SECTION_BOUNDS } from '../levels/fixtures/old-level1-1.ts'
 import { MEDAL_FACTOR } from '../game/medals.ts'
 import type { SimInput } from '../game/sim.ts'
 import type { LevelToolkitProfile } from './level.ts'
 
 const LEVEL: LevelToolkitProfile = {
   id: '1-1',
-  rows: LEVEL_1_1_ROWS,
-  echoAtX: LEVEL_1_1_ECHO_AT_X,
+  rows: OLD_LEVEL_1_1_ROWS,
+  echoAtX: OLD_LEVEL_1_1_ECHO_AT_X,
   rules: {},
 }
-const BEATS = LEVEL_1_1_SECTION_BOUNDS
+const BEATS = OLD_LEVEL_1_1_SECTION_BOUNDS
 /** The fixed seed set the fast tier runs — small enough to stay inside the `make test` budget. */
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8] as const
 

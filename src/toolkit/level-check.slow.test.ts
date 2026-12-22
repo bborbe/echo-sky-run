@@ -14,6 +14,7 @@
  * with `reachability.slow.test.ts` — `npm run test:slow`, `make test-all`, the nightly and release jobs.
  */
 import { describe, expect, it } from 'vitest'
+import { OLD_LEVEL_1_1_SPEC } from '../levels/fixtures/old-level1-1.ts'
 import { LEVEL_1_1_SPEC } from '../levels/level1-1.spec.ts'
 import { LEVEL_1_2_SPEC } from '../levels/level1-2.spec.ts'
 import { LEVEL_1_3_SPEC } from '../levels/level1-3.spec.ts'
@@ -41,11 +42,28 @@ describe('check M measures the Echo-dependent sequence’s end', () => {
     expect(checkM?.detail).toContain('goal, 12 Echoes')
   })
 
-  it('keeps 1-1 on its goal completion, not a beat placed mid-run', () => {
-    const checkM = checkMOf(LEVEL_1_1_SPEC)
+  it('keeps the old 1-1 on its goal completion, not a beat placed mid-run', () => {
+    const checkM = checkMOf(OLD_LEVEL_1_1_SPEC)
     expect(checkM).toBeDefined()
     expect(checkM?.status).toBe('pass')
     expect(checkM?.detail).toContain('54%')
     expect(checkM?.detail).toContain('goal, placed at frame 316, finish at frame 427')
+  })
+})
+
+describe('level-check 1-1, the shipped First Flight', () => {
+  it('passes, records the no-Echo expert route as listed, and claims no margin it did not measure', () => {
+    const report = levelCheck(LEVEL_1_1_SPEC)
+    const status = Object.fromEntries(report.lines.map((line) => [line.check, line.status]))
+    expect(status).toEqual({
+      structure: 'pass',
+      'reachable (goal, Echo)': 'pass',
+      'no-Echo goal (spec: reachable)': 'pass',
+      'forbidden "expert-roof-without-echo" (expect found)': 'pass',
+      // The search finds no clear with an Echo inside its cap. The margins of the level's own route are
+      // read in `level1-1.toolkit.test.ts`.
+      'Echo timing margin (check M)': 'unverified',
+    })
+    expect(report.ok).toBe(true)
   })
 })

@@ -17,7 +17,7 @@
 import { writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LEVEL_1_1_ROWS, LEVEL_META } from '../levels/level1-1.level.ts'
+import { LEVEL_META, LEVEL_ROWS as LEVEL_1_1_ROWS } from '../levels/test/test-old-1-1.level.ts'
 import { profileRules } from '../levels/level-rules.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { createRng } from './rng.ts'

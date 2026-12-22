@@ -20,6 +20,7 @@ import { echoHoldsSwitch } from '../game/switches.ts'
 import {
   CHASER_BOT,
   CHECKPOINT,
+  CHECKPOINT_AT_HEIGHT,
   CONVEYOR_LEFT,
   CONVEYOR_RIGHT,
   DOOR,
@@ -90,6 +91,7 @@ export const KNOWN_TILES: ReadonlySet<string> = new Set<string>([
   CHASER_BOT,
   QUESTION,
   CHECKPOINT,
+  CHECKPOINT_AT_HEIGHT,
   SIGN,
   HINT_STONE,
   NIMBUS,
@@ -242,13 +244,23 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
   const completions: { readonly label: string; readonly kind: 'goal' | 'beat'; readonly inputs: readonly SimInput[] }[] = []
   const withEcho = solve({ rows: spec.rows, target: goal, echo: true, strip: true, caps, rules: spec.rules })
   if (withEcho.inputs !== null) completions.push({ label: 'goal', kind: 'goal', inputs: withEcho.inputs })
+  const noEcho = solve({ rows: spec.rows, target: goal, echo: false, strip: true, caps, rules: spec.rules })
+  // A completion that never presses the Echo key is also one where the key was allowed, so it settles
+  // this question when the larger search with the Echo ran into its cap.
+  const settledByNoEcho = withEcho.verdict === 'inconclusive' && noEcho.verdict === 'reachable'
   lines.push({
     check: 'reachable (goal, Echo)',
-    status: withEcho.verdict === 'reachable' ? 'pass' : withEcho.verdict === 'unreachable' ? 'fail' : 'unverified',
-    detail: verdictOf(withEcho),
+    status:
+      withEcho.verdict === 'reachable' || settledByNoEcho
+        ? 'pass'
+        : withEcho.verdict === 'unreachable'
+          ? 'fail'
+          : 'unverified',
+    detail: settledByNoEcho
+      ? `the search with the Echo hit its cap, but the no-Echo completion below reaches the goal in ${noEcho.frames} f`
+      : verdictOf(withEcho),
   })
 
-  const noEcho = solve({ rows: spec.rows, target: goal, echo: false, strip: true, caps, rules: spec.rules })
   const goalExpectation = spec.goalNeedsEcho ? 'unreachable' : 'reachable'
   const goalMatches = noEcho.verdict === goalExpectation
   lines.push({
