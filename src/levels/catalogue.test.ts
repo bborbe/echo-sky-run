@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_1_1_GAP, LEVEL_1_1_HERO } from './level1-1.level.ts'
+import { LEVEL_1_1_HERO, MILL } from './level1-1.level.ts'
 import {
   LEVEL_CATALOGUE,
   LEVEL_ROLES,
@@ -143,7 +143,7 @@ describe('the level catalogue', () => {
   })
 
   it('resolves a level id to its entry', () => {
-    expect(findLevel('1-1')?.name).toBe('MEADOW LEDGE')
+    expect(findLevel('1-1')?.name).toBe('FIRST FLIGHT')
     expect(findLevel('nope')).toBeUndefined()
   })
 
@@ -158,8 +158,8 @@ describe('the level catalogue', () => {
     }
   })
 
-  it("frames 1-1's hero on the Echo gap, the level's one lesson", () => {
-    const centre = ((LEVEL_1_1_GAP.firstCol + LEVEL_1_1_GAP.lastCol + 1) / 2) * TILE
+  it("frames 1-1's hero on the windmill leap, the level's set piece", () => {
+    const centre = ((MILL.col + 0.5) * TILE)
     expect(LEVEL_1_1_HERO.x).toBe(centre)
     expect(LEVEL_1_1_HERO).toEqual(findLevel('1-1')?.hero)
   })

@@ -45,6 +45,7 @@ const SLOW_TESTS: string[] = [
   'src/toolkit/level-check.slow.test.ts',
   'src/toolkit/climb-seal.slow.test.ts',
   'src/levels/fuzz-all.slow.test.ts',
+  'src/levels/level1-1.no-sprint.slow.test.ts',
 ]
 
 // Served from https://bborbe.github.io/echo-sky-run/ (GitHub Pages project site); PR previews build

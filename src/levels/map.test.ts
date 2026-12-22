@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { canActivate } from '../ui/screens.ts'
-import { bestTimeFor, freshSave, isUnlocked, loadSave, recordLevelBest, relicsFor, SAVE_KEY, storeSave } from '../save/save.ts'
+import { bestTimeFor, bestTimesFor, freshSave, isUnlocked, loadSave, recordLevelBest, relicsFor, SAVE_KEY, storeSave } from '../save/save.ts'
+import { timesKey } from './revisions.ts'
 import {
   areaForLevel,
   builtPathLevels,
@@ -111,7 +112,7 @@ describe('the overworld map', () => {
   })
 
   it('reads Relic Coins and best times off the save for a node', () => {
-    const save = { ...saveWith(['1-1']), relics: { '1-1': 2 }, bestTimes: { '1-1': 42.3 } }
+    const save = { ...saveWith(['1-1']), relics: { '1-1': 2 }, bestTimes: { [timesKey('1-1')]: 42.3 } }
     expect(relicsFor(save, '1-1')).toBe(2)
     expect(bestTimeFor(save, '1-1')).toBe(42.3)
     expect(relicsFor(save, '1-2')).toBe(0)
@@ -284,12 +285,21 @@ describe('clearing a level unlocks the next one through the completion path', ()
     expect(raw.unlockedLevels).toContain('1-1')
     expect(raw.unlockedLevels).toContain('1-2')
     expect(raw.relics).toEqual({ '1-1': 2 })
-    expect(raw.bestTimes['1-1']).toBe(42.3)
+    expect(raw.bestTimes[timesKey('1-1')]).toBe(42.3)
 
     const reloaded = loadSave(memoryStorage(Object.fromEntries(storage.data)))
     expect(reloaded.unlockedLevels).toContain('1-2')
     expect(relicsFor(reloaded, '1-1')).toBe(2)
     expect(bestTimeFor(reloaded, '1-1')).toBe(42.3)
+  })
+
+  it('draws no time on a rebuilt level until its new layout is cleared', () => {
+    const old = { ...saveWith(['1-1', '1-2']), bestSeconds: 7.4, bestTimes: { '1-1': 7.4 } }
+    const meta = (save: typeof old) =>
+      layoutMap(mapNodes((id) => isUnlocked(save, id)), { bestTimes: bestTimesFor(save, MAP_NODE_IDS) }, { x: 0, y: 0, w: 224, h: 160 })
+        .nodes.find((n) => n.id === '1-1')?.meta
+    expect(meta(old)).toBe('◇◇◇ · --')
+    expect(meta({ ...old, ...completeLevel(old, '1-1', 25) } as typeof old)).toBe('◇◇◇ · 25.0 s')
   })
 
   it('refuses a locked node, while an open one is activatable', () => {
