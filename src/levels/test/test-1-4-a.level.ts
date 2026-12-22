@@ -1,10 +1,10 @@
 // Level 1-4 "THE RED MILL", layout A: up through the mill.
 //
-// What the player sees: a great red windmill beyond the fields. It grows with every step, and the way
-// leads in at its foot. Inside it is cut open like the village of 1-2: three storeys of gearing.
+// What the player sees: a great red windmill beyond the fields, with a golden bell on its balcony. It grows
+// with every step, and the way leads in at its foot. Inside it is cut open like the village of 1-2: three storeys of gearing.
 // What he learns: the piston. The first one works under a trapdoor of planks and only ever lifts him.
-// The second stands under the frame of a flour press: under its head he runs, on its head he must not
-// stay. The third lifts him to where his Echo can take him the rest of the way up.
+// Then two presses: red stamps with teeth that hang from a frame and come down on striped plates. He runs
+// under each while it goes up. The second lift takes him to where his Echo can take him the rest of the way up.
 // The moment: a blue gear, a lift, and a gate high up in the wall with the morning behind it. He leaves
 // an Echo on the gear, rides up and jumps out of the mill into the open air. A broad balcony, the
 // meadows far below, the bell tower before him. One more Echo under the bell, a spring, and it rings.
@@ -13,7 +13,8 @@
 // Three rules of the engine shape the machinery:
 // - A piston's head is 32 px high and rises 48. One whose foot stands three tiles under a floor of planks
 //   never lifts its underside over that floor, so nobody can get beneath it: that is a LIFT, and it is
-//   harmless. One that stands on the floor itself comes down on whoever is under it: that is the PRESS.
+//   harmless, and it has the yellow head. One that stands on the floor itself comes down on whoever is
+//   under it: that is a PRESS, drawn as a stamp (`stamps` in the art kit) so nobody takes it for a lift.
 // - Nothing but the level's own tiles stops a lifted rider: a lift would carry him into a shut gate.
 //   So the gate stands beside the lift's top, not over it.
 // - Checkpoints are claimed from left to right. The way winds, so the flags inside are `c`.
@@ -62,6 +63,7 @@ export const TOWER = { fromCol: 77, toCol: 81, topRow: 3 } as const
 /** The bell's cell. It rings from its bottom edge to two tiles over it. */
 export const BELL = { col: 74, row: 7 } as const
 export const FLAG = {
+  field: { col: 16, row: 34 },
   hall: { col: 37, row: GROUND_ROW - 1 },
   press: { col: 53, row: PRESS_ROW - 1 },
   terrace: { col: 60, row: TERRACE.row - 1 },
@@ -85,7 +87,7 @@ function buildRows(): readonly string[] {
   fill(PEN.fromCol - 1, PEN.fromCol - 1, 34, 34)
   g[31][14] = '?'
   fill(PEN.toCol + 1, 29, 36, 36)
-  fill(21, 23, 34, 34, '=')
+  fill(20, 22, 34, 34, '=')
   g[GROUND_ROW - 1][24] = 't'
 
   // --- the mill: one block of brick, dug out
@@ -139,6 +141,7 @@ function buildRows(): readonly string[] {
 
   g[GROUND_ROW - 1][3] = 'S'
   g[BELL.row][BELL.col] = 'F'
+  g[FLAG.field.row][FLAG.field.col] = 'C'
   g[FLAG.hall.row][FLAG.hall.col] = 'c'
   g[FLAG.press.row][FLAG.press.col] = 'c'
   g[FLAG.terrace.row][FLAG.terrace.col] = 'C'
@@ -148,10 +151,10 @@ function buildRows(): readonly string[] {
 const ART_KIT: ArtKit = {
   name: 'windmill-meadows',
   horizon: {
-    shift: -60,
+    shift: -215,
     // Little of it: from the balcony the hills lie just over its rail.
     sink: 0.05,
-    approach: { footRow: 37.4, fromCol: 19.5, toCol: 40.5, fromScale: 0.85, toScale: 2.3, over: 22, wallCol: MILL.fromCol },
+    approach: { footRow: 37.4, fromCol: 19.8, toCol: 40.5, fromScale: 0.82, toScale: 2.3, over: 22, wallCol: MILL.fromCol, bell: true },
     sails: { col: 46.5, row: 4, reach: 300 },
   },
   bell: true,
@@ -171,10 +174,9 @@ const ART_KIT: ArtKit = {
   roofs: [{ fromCol: 77, toCol: 81, fromRow: 3, toRow: 4, colour: 'red' }],
   clocks: [{ col: 79.4, row: 7.6, reach: 20 }],
   chains: [{ door: { col: 57, row: 11 }, points: [[50.5, 13], [50.5, 8.4], [58, 8.4], [58, 9]] }],
-  gateGuide: {
-    door: { col: 57, row: 11 },
-    marks: [{ col: 56, floorRow: 15, points: 'up' }, { col: 57.2, floorRow: 12, points: 'right' }],
-  },
+  gateGuide: { door: { col: 57, row: 11 }, lift: { col: LIFTS.last.col, row: GEAR_ROW }, lightFromCol: 52 },
+  stamps: PRESS.cols.map((col) => ({ col, row: PRESS_ROW - 1, frameRow: PRESS.frame.toRow + 1 })),
+  echoSpots: [{ col: 39, row: 20.8 }, { col: 74.5, row: 11.2 }],
   cogs: [
     // The attic, seen from the balcony: the sails' own wheel and what it drives.
     { col: 49.2, row: 4, reach: 40, turns: 'left' },
@@ -199,7 +201,6 @@ const ART_KIT: ArtKit = {
     { kind: 'pit', col: 55, floorRow: 20, tiles: 2, height: 48 },
     { kind: 'press', col: 50, floorRow: 26, tiles: 2, height: 80 },
     { kind: 'press', col: 45, floorRow: 26, tiles: 2, height: 80 },
-    { kind: 'echoring', col: 39, floorRow: 26, height: 84 },
     { kind: 'millstones', col: 43.5, floorRow: 36 },
     { kind: 'hoist', col: 36.9, floorRow: 26, height: 240 },
     { kind: 'sacks', col: 38.6, floorRow: 37, count: 3 },
@@ -225,8 +226,7 @@ const ART_KIT: ArtKit = {
     { kind: 'poppies', col: 60, floorRow: 37, count: 5 },
     { kind: 'planter', col: 61.2, floorRow: 12, tiles: 1.5 },
     { kind: 'railing', col: 63.1, floorRow: 15, tiles: 8.3 },
-    { kind: 'belfry', col: 72.25, floorRow: 15, tiles: 4.5, height: 158 },
-    { kind: 'echoring', col: 74.5, floorRow: 15, height: 60 },
+    { kind: 'belfry', col: 72.25, floorRow: 15, tiles: 4.5, height: 143 },
   ],
 }
 

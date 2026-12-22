@@ -12,7 +12,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the meadow art kit draws a rooftop town: tiled roofs, glasshouses, striped awnings, house fronts, a clock tower, washing dormers and drying lines, a board that shows the ruse, chevrons that light only while the guard is away, and Chaser-Bots whose eyes tell what they are after. All of it is opt-in per level.
 
-- feat: the meadow art kit draws the great red mill: a mill on the horizon that grows as Pip walks up to it, red brick walls, the works inside (lift pits, press guides, axle, millstones, sack hoist), sails that turn behind the building, light and chevrons while a high gate is held open, and a bell as the level's goal that swings when it is reached.
+- feat: the meadow art kit draws the great red mill: a mill on the horizon, its bell in view, that grows as Pip walks up to it, red brick walls, the works inside (lift pits, axle, millstones, sack hoist), presses drawn as red toothed stamps that shake, blink and light their landing plate before they come down, sails that turn behind the building, a high gate whose leaf climbs the wall while light falls onto the lift, framed pictures of the Echo where one belongs, and a bell as the level's goal that swings when it is reached.
 
 - feat: layout A of the new 1-4, The Red Mill, as the test room `?level=test-1-4-a`. Pip climbs the inside of the mill on three piston lifts and past two presses, rides through a gate his Echo holds open to a balcony, and rings the bell from a second Echo. The real 1-4 is unchanged.
 

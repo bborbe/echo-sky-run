@@ -4,7 +4,7 @@ import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim
 import { METER_MAX, PLAYER_W, SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
 import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { isDecorIndex, meadowGrid } from '../../render/art/meadow.ts'
-import { CAMERA_REST_LINE_Y } from '../../render/camera.ts'
+import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { proveDoorSealed } from '../../toolkit/door-seal.ts'
 import { decodeInputs } from '../replay-format.ts'
 import { resolveLevel } from '../resolve.ts'
@@ -51,6 +51,32 @@ function follow(sim: SimState, plan: Plan, max = 600, each: () => void = () => {
 }
 
 const range = (from: number, to: number, step: number): number[] => Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step)
+
+/** Pip at the `n`th flag, with it and those before it claimed; at the start for 0. */
+function atFlag(n: number): SimState {
+  const sim = createSim(MAP)
+  for (const cp of sim.checkpoints.slice(0, n)) {
+    sim.player.x = cp.x
+    sim.player.y = cp.y + TILE - sim.player.h
+    stepSim(sim, IDLE)
+  }
+  return sim
+}
+
+/** What a 16:9 window shows once the camera has followed `sim` for a while: columns and rows. */
+function inView(camera: Camera): { left: number; right: number; top: number; bottom: number } {
+  return { left: camera.x / TILE, right: (camera.x + camera.width) / TILE, top: camera.y / TILE, bottom: (camera.y + VIEW_H) / TILE }
+}
+function newCamera(): Camera {
+  const camera = new Camera()
+  camera.setViewWidth(logicalViewWidth(960, 540))
+  return camera
+}
+function look(camera: Camera, sim: SimState): void {
+  const p = sim.player
+  camera.update(p.x, p.y, p.h, MAP.cols * TILE, MAP.rows * TILE, p.vx, p.grounded)
+}
+
 const unhurt = (sim: SimState, h: number): boolean => sim.deaths === 0 && sim.invuln === 0 && sim.player.h === h
 const gateOpen = (sim: SimState): boolean => sim.switches.doors.some((d) => d.open)
 const flagAt = (flag: { readonly col: number; readonly row: number }): { x: number; y: number } => ({ x: flag.col * TILE, y: flag.row * TILE })
@@ -249,6 +275,30 @@ describe('1-4 A, The Red Mill', () => {
     })
   })
 
+  it('shows both presses, their plates and the room between them from the flag, for as long as he likes', () => {
+    const sim = atFlag(3)
+    const camera = newCamera()
+    for (let f = 0; f < 240; f++) {
+      stepSim(sim, IDLE)
+      look(camera, sim)
+    }
+    const view = inView(camera)
+    expect(view.left).toBeLessThan(PRESS.cols[1] - 1)
+    expect(view.right).toBeGreaterThan(FLAG.press.col + 1)
+    expect(view.top).toBeLessThan(PRESS.frame.toRow + 1)
+    expect(view.bottom).toBeGreaterThan(PRESS_ROW + 1)
+    expect(sim.deaths).toBe(0)
+  })
+
+  it('draws every press as a stamp and no lift as one', () => {
+    const stamps = LEVEL_META.artKit.stamps ?? []
+    expect(stamps.map((s) => s.col)).toEqual([...PRESS.cols])
+    for (const s of stamps) {
+      expect('pPqQ').toContain(tileAt(MAP, s.col, s.row))
+      expect(isSolid(tileAt(MAP, s.col, s.frameRow - 1)) && !isSolid(tileAt(MAP, s.col, s.frameRow)), 'its ram comes out of the frame').toBe(true)
+    }
+  })
+
   describe('the second lift', () => {
     const at = LIFTS.second.col
     /** Ride until the head is `out` px out, jump, leave an Echo after `echo`, spring from it to the step. */
@@ -343,6 +393,22 @@ describe('1-4 A, The Red Mill', () => {
       }
     })
 
+    it('shows gear, lift and gate in one picture when the Echo takes the gear', () => {
+      const camera = newCamera()
+      let seen = 0
+      play(RUN, (s) => {
+        look(camera, s)
+        if (!gateOpen(s) || (s.field.echoes.at(-1)?.life ?? 0) < 210) return
+        seen++
+        const view = inView(camera)
+        expect(view.left).toBeLessThan(SWITCH.col)
+        expect(view.right).toBeGreaterThan(GATE.toCol + 1)
+        expect(view.top).toBeLessThanOrEqual(GATE.fromRow)
+        expect(view.bottom, 'the planks he boards from').toBeGreaterThan(GEAR_ROW)
+      })
+      expect(seen).toBeGreaterThan(20)
+    })
+
     it('never works without the Echo', () => {
       for (const [, h] of SIZES) for (const phase of PHASES) expect(ride(phase, { h, gone: true }), `phase ${phase}`).toBeNull()
       // And not for anybody, however he moves: the gear and the gate are too far apart to touch at once.
@@ -432,8 +498,22 @@ describe('1-4 A, The Red Mill', () => {
       })
     }
 
-    it('hangs over him in full view while he stands under it, with a broad and level balcony round him', () => {
-      expect((BALCONY.row - BELL.row - 1) * TILE + 32, 'the bell is 28 px tall').toBeLessThanOrEqual(CAMERA_REST_LINE_Y)
+    it('is in view with its whole roof from the moment he stands on the balcony', () => {
+      const cot = (LEVEL_META.artKit.decor ?? []).find((d) => d.kind === 'belfry')!
+      const camera = newCamera()
+      let looks = 0
+      play(RUN, (s) => {
+        look(camera, s)
+        if (!s.player.grounded || s.player.onPlatform || col(s) < BALCONY.fromCol + 1 || feet(s) !== BALCONY.row || looks++ < 30) return
+        const view = inView(camera)
+        expect(cot.floorRow - cot.height / TILE, 'the ridge').toBeGreaterThanOrEqual(view.top)
+        expect(cot.col).toBeGreaterThan(view.left)
+        expect(cot.col + cot.tiles).toBeLessThan(view.right)
+      })
+      expect(looks).toBeGreaterThan(60)
+    })
+
+    it('hangs over a broad and level balcony, where nothing hurries him', () => {
       expect(BALCONY.toCol - BALCONY.fromCol).toBeGreaterThanOrEqual(12)
       for (let c = TERRACE.fromCol; c <= BALCONY.toCol; c++) {
         expect(isSolid(tileAt(MAP, c, c <= TERRACE.toCol ? TERRACE.row : BALCONY.row)), `col ${c}`).toBe(true)
@@ -454,6 +534,21 @@ describe('1-4 A, The Red Mill', () => {
       for (let c = 0; c < MAP.cols; c++) expect(isSolid(tileAt(MAP, c, MAP.rows - 1)), `col ${c}`).toBe(true)
     })
 
+    it('puts him back beside the turtle’s bed when it gets him, not at the start', () => {
+      const sim = atFlag(1)
+      let farthest = 0
+      for (let f = 0; f < 1200 && sim.deaths === 0; f++) {
+        farthest = Math.max(farthest, col(sim))
+        const kerb = sim.player.grounded && col(sim) < PEN.fromCol
+        stepSim(sim, { ...IDLE, right: true, jump: kerb, jumpPressed: kerb })
+        if (col(sim) > PEN.toCol) sim.player.x = PEN.fromCol * TILE + 4
+      }
+      expect(sim.deaths).toBe(1)
+      expect(sim.player.x / TILE).toBe(FLAG.field.col)
+      expect(farthest - FLAG.field.col).toBeLessThanOrEqual(11)
+      expect(PEN.toCol - FLAG.field.col).toBeLessThanOrEqual(10)
+    })
+
     it('keeps the turtle in its bed and the beetle in its own, off the way', () => {
       const sim = createSim(MAP)
       for (let f = 0; f < 3600; f++) {
@@ -466,33 +561,27 @@ describe('1-4 A, The Red Mill', () => {
       }
     })
 
-    it('claims its three flags in the order he comes to them, and leaves him alone at each', () => {
+    it('claims its four flags in the order he comes to them, and leaves him alone at each', () => {
       for (const code of [RUN, LATE, PRESSED]) {
         const claimed: number[] = []
         play(code, (s) => {
           const at = s.respawn.x / TILE
           if (claimed.at(-1) !== at) claimed.push(at)
         })
-        expect(claimed).toEqual([3, FLAG.hall.col, FLAG.press.col, FLAG.terrace.col])
+        expect(claimed).toEqual([3, FLAG.field.col, FLAG.hall.col, FLAG.press.col, FLAG.terrace.col])
       }
       expect(tileAt(MAP, FLAG.hall.col, FLAG.hall.row)).toBe(CHECKPOINT_AT_HEIGHT)
       expect(tileAt(MAP, FLAG.press.col, FLAG.press.row)).toBe(CHECKPOINT_AT_HEIGHT)
       expect(tileAt(MAP, FLAG.terrace.col, FLAG.terrace.row)).toBe(CHECKPOINT)
-      for (const n of [0, 1, 2, 3]) {
-        const sim = createSim(MAP)
-        for (const cp of sim.checkpoints.slice(0, n)) {
-          sim.player.x = cp.x
-          sim.player.y = cp.y + TILE - sim.player.h
-          stepSim(sim, IDLE)
-        }
+      for (const n of [0, 1, 2, 3, 4]) {
+        const sim = atFlag(n)
         for (let f = 0; f < 3600; f++) stepSim(sim, IDLE)
         expect({ deaths: sim.deaths, invuln: sim.invuln }, `after flag ${n}`).toEqual({ deaths: 0, invuln: 0 })
       }
     })
 
     it('does not give him the press flag while he runs about below it, and makes him Super there', () => {
-      const sim = standing(FLAG.hall.col + 0.4, GROUND_ROW)
-      stepSim(sim, IDLE)
+      const sim = atFlag(2)
       expect(sim.respawn).toEqual(flagAt(FLAG.hall))
       let under = 0
       follow(sim, firstLift(sim), 900, () => {
