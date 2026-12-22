@@ -54,5 +54,6 @@ export const LEVEL_META = {
   id: 'test-hook-gull',
   name: 'HOOK-GULL MOORING',
   artKit: ART_KIT,
+  music: 'world-2',
   echoMomentum: true,
 } as const

@@ -46,7 +46,8 @@ jobs:
 
   report:
     needs: slow
-    if: failure()
+    # Not `failure()`: a job cut off by its time limit counts as cancelled, not as failed.
+    if: ${{ !cancelled() && needs.slow.result != 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

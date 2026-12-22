@@ -170,7 +170,7 @@ export interface EchoPlacement {
  * So a level that places N Echoes reports N readings, and an Echo that expires before its own sequence
  * ends reports a zero margin — the failure the check exists to catch.
  *
- * **Which completion check M reads** is the level's own Echo-dependent sequence: the goal route when
+ * **Which completion check M reads** (`echoMarginLine`) is the level's own Echo-dependent sequence: the goal route when
  * the spec declares the goal needs the Echo (`goalNeedsEcho`), otherwise a beat completion, whose
  * inputs stop on the frame its target is reached (1-2's door-alcove: 65 → 135, 71 %). Preferring the
  * goal unconditionally made 1-2 read its replayable goal completion (one Echo at 221, flag at 1809 —
@@ -234,9 +234,79 @@ function structureLine(spec: LevelSpec): CheckLine {
     : { check: 'structure', status: 'fail', detail: problems.join('; ') }
 }
 
+/** A way to a target: the search's own, or the level's scripted route. */
+export interface Completion {
+  readonly label: string
+  readonly kind: 'goal' | 'beat'
+  readonly inputs: readonly SimInput[]
+}
+
+/** The worst of a completion's margins, and the text that names them all. */
+function readMargins(label: string, placements: readonly EchoPlacement[]) {
+  const worst = placements.reduce((a, b) => (a.margin <= b.margin ? a : b))
+  const readings = placements.map((p) => `f${p.placeFrame}→f${p.endFrame} ${(p.margin * 100).toFixed(0)}%`).join(', ')
+  const text =
+    placements.length === 1
+      ? `${label}, placed at frame ${worst.placeFrame}, finish at frame ${worst.endFrame}`
+      : `${label}, ${placements.length} Echoes: ${readings}`
+  return { worst, text }
+}
+
+/**
+ * Check M: one margin per Echo placement, each to the end of the sequence that placement serves (see
+ * `echoTimingMargin`), on the completion that carries the level's Echo-dependent sequence. That is the goal
+ * route when the spec declares the goal needs the Echo, otherwise a beat completion — whose inputs stop on its
+ * target's frame. A level with no matching completion falls back to any completion that places an Echo, so it
+ * stays readable rather than unverified.
+ *
+ * With a momentum Echo the search's own path says nothing about the level: it stays on one Echo until that is
+ * gone, because the Echo carries it on. There the level's own route is measured, and it has to reach the goal.
+ * What the search's path would read is told beside it and decides nothing.
+ */
+export function echoMarginLine(spec: LevelSpec, completions: readonly Completion[]): CheckLine {
+  const check = 'Echo timing margin (check M)'
+  const life = spec.rules.echoLifeF ?? ECHO_LIFE_F
+  const preferredKind: 'goal' | 'beat' = spec.goalNeedsEcho ? 'goal' : 'beat'
+  const map = parseLevel(spec.rows)
+  const measured = completions
+    .map((completion) => ({ completion, placements: echoTimingMargin(map, completion.inputs, completion.kind === 'goal', spec.rules) }))
+    .filter((entry) => entry.placements.length > 0)
+  const chosen = measured.find((entry) => entry.completion.kind === preferredKind) ?? measured[0]
+  const searched = chosen === undefined ? null : readMargins(chosen.completion.label, chosen.placements)
+
+  if (spec.rules.momentumEcho === true && spec.route !== undefined) {
+    const stripped = parseLevel(stripEnemiesAndItems(spec.rows))
+    const inputs = spec.route()
+    if (!replay(stripped, inputs, { kind: 'goal' }, spec.rules).won) {
+      return { check, status: 'fail', detail: "the level's own route does not reach the goal, so its margins say nothing" }
+    }
+    const placements = echoTimingMargin(stripped, inputs, true, spec.rules)
+    if (placements.length === 0) return { check, status: 'unverified', detail: "the level's own route places no Echo, so there is no margin to read" }
+    const own = readMargins("the level's own route", placements)
+    const beside = searched === null ? '' : `; no verdict: the search's path would read ${(searched.worst.margin * 100).toFixed(0)}%, ${searched.text}`
+    return {
+      check,
+      status: own.worst.margin >= ECHO_MARGIN_FLOOR ? 'pass' : 'fail',
+      detail:
+        `${(own.worst.margin * 100).toFixed(0)}% of ${life} f left at the end of the Echo-dependent sequence ` +
+        `(floor ${ECHO_MARGIN_FLOOR * 100}%; ${own.text})${beside}`,
+    }
+  }
+
+  if (searched === null) {
+    return { check, status: 'unverified', detail: 'no completion that places an Echo was found, so there is no margin to read' }
+  }
+  return {
+    check,
+    status: searched.worst.margin >= ECHO_MARGIN_FLOOR ? 'pass' : 'fail',
+    detail:
+      `${(searched.worst.margin * 100).toFixed(0)}% of ${life} f left at the end of the Echo-dependent sequence ` +
+      `(floor ${ECHO_MARGIN_FLOOR * 100}%; ${searched.text})`,
+  }
+}
+
 /** Build the full report for one level. */
 export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number; readonly maxFrames?: number }): LevelCheckReport {
-  const map = parseLevel(spec.rows)
   const lines: CheckLine[] = [structureLine(spec)]
 
   const goal: ReachTarget = { kind: 'goal' }
@@ -245,7 +315,7 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
    * `kind` records whether the inputs stop at the goal flag or at a beat target: a beat target is the
    * end of the sequence it declares, while the goal completion runs past several sequences.
    */
-  const completions: { readonly label: string; readonly kind: 'goal' | 'beat'; readonly inputs: readonly SimInput[] }[] = []
+  const completions: Completion[] = []
   const withEcho = solve({ rows: spec.rows, target: goal, echo: true, strip: true, caps, rules: spec.rules })
   if (withEcho.inputs !== null) completions.push({ label: 'goal', kind: 'goal', inputs: withEcho.inputs })
   const noEcho = solve({ rows: spec.rows, target: goal, echo: false, strip: true, caps, rules: spec.rules })
@@ -321,43 +391,7 @@ export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number
     })
   }
 
-  // Check M: read one margin per Echo placement, each to the end of the sequence that placement
-  // serves (see `echoTimingMargin`), on the completion that carries the level's Echo-dependent
-  // sequence. That is the goal route when the spec declares the goal needs the Echo, otherwise a
-  // beat completion — whose inputs stop on its target's frame. A level with no matching completion
-  // falls back to any completion that places an Echo, so it stays readable rather than unverified.
-  const preferredKind: 'goal' | 'beat' = spec.goalNeedsEcho ? 'goal' : 'beat'
-  const measured = completions
-    .map((completion) => ({
-      completion,
-      placements: echoTimingMargin(map, completion.inputs, completion.kind === 'goal', spec.rules),
-    }))
-    .filter((entry) => entry.placements.length > 0)
-  const chosen = measured.find((entry) => entry.completion.kind === preferredKind) ?? measured[0]
-  if (chosen !== undefined) {
-    const withEchoCompletion = chosen.completion
-    const placements = chosen.placements
-    const worst = placements.reduce((a, b) => (a.margin <= b.margin ? a : b))
-    const readings = placements
-      .map((p) => `f${p.placeFrame}→f${p.endFrame} ${(p.margin * 100).toFixed(0)}%`)
-      .join(', ')
-    lines.push({
-      check: 'Echo timing margin (check M)',
-      status: worst.margin >= ECHO_MARGIN_FLOOR ? 'pass' : 'fail',
-      detail:
-        `${(worst.margin * 100).toFixed(0)}% of ${spec.rules.echoLifeF ?? ECHO_LIFE_F} f left at the end of the Echo-dependent sequence ` +
-        `(floor ${ECHO_MARGIN_FLOOR * 100}%; ${withEchoCompletion.label}, ` +
-        (placements.length === 1
-          ? `placed at frame ${worst.placeFrame}, finish at frame ${worst.endFrame})`
-          : `${placements.length} Echoes: ${readings})`),
-    })
-  } else {
-    lines.push({
-      check: 'Echo timing margin (check M)',
-      status: 'unverified',
-      detail: 'no completion that places an Echo was found, so there is no margin to read',
-    })
-  }
+  lines.push(echoMarginLine(spec, completions))
 
   return {
     id: spec.id,

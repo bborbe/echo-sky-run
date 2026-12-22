@@ -85,6 +85,17 @@ const POSES = [
   { name: '1-4-second-lift', query: '?level=1-4&x=660&y=402' },
   { name: '1-4-gate', query: '?level=1-4&x=802&y=258' },
   { name: '1-4-bell', query: '?level=1-4&x=1186&y=226' },
+  // 2-1's readability judgements: the ride board, the edge of the dry dock, the first open water, the stack with
+  // its coin, the flag before the beetle yard, the yard, the launch with the buoys that point the way, the shallows, and the ship.
+  { name: '2-1-board', query: '?level=2-1&x=144&y=322' },
+  { name: '2-1-dry-dock', query: '?level=2-1&x=576&y=322' },
+  { name: '2-1-first-water', query: '?level=2-1&x=1376&y=322' },
+  { name: '2-1-stack', query: '?level=2-1&x=1904&y=242' },
+  { name: '2-1-yard-flag', query: '?level=2-1&x=2096&y=322' },
+  { name: '2-1-beetle-yard', query: '?level=2-1&x=2192&y=322' },
+  { name: '2-1-launch', query: '?level=2-1&x=2816&y=322' },
+  { name: '2-1-shallows', query: '?level=2-1&x=3120&y=418' },
+  { name: '2-1-ship', query: '?level=2-1&x=3392&y=242' },
   // The old 1-4's own palette: the furnace-amber sky and the charcoal ground from the spawn.
   { name: 'old-1-4', query: '?level=test-old-1-4' },
 

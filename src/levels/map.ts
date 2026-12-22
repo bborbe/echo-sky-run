@@ -12,7 +12,7 @@
  */
 import { LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
-import { recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
+import { hasClearTime, isBaronDefeated, isSkipped, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
 import { findTiles, parseLevel, SECRET_SWITCH } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
 
@@ -234,13 +234,33 @@ export function continueLevel(id: string, unlocked: (levelId: string) => boolean
 }
 
 /**
- * The save after clearing `levelId` in `seconds`: the level's best time recorded, and the next node
- * on the path unlocked. This is the completion path — the game calls it when the flag is reached, so
+ * The level that opens once `id` is cleared or skipped: the next one on its own path, and after the Clockwork
+ * Baron the first of World 2. Null when nothing follows.
+ *
+ * This is not `nextLevelId`: that ends with the world, so the Baron still leads to the ending and never to a
+ * CONTINUE into another world.
+ */
+export function openedBy(id: string): string | null {
+  return id === LEVEL_BARON_ID ? WORLD2_PATH[0] : nextLevelId(id)
+}
+
+/**
+ * A save from before the Baron opened World 2, brought up to date: with him beaten or skipped, 2-1 is open.
+ * Returns the same object when there is nothing to add, so a caller can skip the write.
+ */
+export function openEarnedWorlds(save: Save): Save {
+  const past = isBaronDefeated(save) || hasClearTime(save, LEVEL_BARON_ID) || isSkipped(save, LEVEL_BARON_ID)
+  return past ? unlockLevel(save, WORLD2_PATH[0]) : save
+}
+
+/**
+ * The save after clearing `levelId` in `seconds`: the level's best time recorded, and what it opens
+ * (`openedBy`) unlocked. This is the completion path — the game calls it when the flag is reached, so
  * what it writes is what a reload reads back.
  */
 export function completeLevel(save: Save, levelId: string, seconds: number): Save {
   const withBest = recordLevelBest(save, levelId, seconds)
-  const after = nextLevelId(levelId)
+  const after = openedBy(levelId)
   return after === null ? withBest : unlockLevel(withBest, after)
 }
 

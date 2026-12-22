@@ -11,11 +11,11 @@
  */
 import { renderEffects, renderMusicBank, type EffectBank, type MusicBank } from './bank.ts'
 import { EVENT_RECIPE, type RecipeId, type SoundEvent } from './recipes.ts'
-import { MUSIC_SAMPLE_RATE, renderPrismMusic, type MusicTrack } from './score.ts'
+import { MUSIC_SAMPLE_RATE, renderPrismMusic, renderWorld2Music, type MusicTrack } from './score.ts'
 import type { VolumeRow, Volumes } from './settings.ts'
 
 /** A track rendered and delivered on its own, after the music bank. */
-export type ExtraMusicTrack = 'world-3'
+export type ExtraMusicTrack = 'world-2' | 'world-3'
 
 export type BankMessage =
   | { kind: 'effects'; bank: EffectBank }
@@ -28,6 +28,8 @@ export interface AudioLogEntry {
   readonly t: number
   readonly event: SoundEvent
   readonly recipe: RecipeId
+  /** How far above its own pitch it played, when it did. */
+  readonly semitones?: number
   readonly played: boolean
 }
 
@@ -69,8 +71,8 @@ export class AudioEngine {
   /** The track and buffer currently playing, so a level change can switch the loop. */
   private activeTrack: MusicTrack = 'world-1'
   private activeBuffer: AudioBuffer | null = null
-  private readonly sounding = new Map<RecipeId, AudioBufferSourceNode>()
-  private readonly pending: { event: SoundEvent; at: number }[] = []
+  private readonly sounding = new Map<string, AudioBufferSourceNode>()
+  private readonly pending: { event: SoundEvent; semitones: number; at: number }[] = []
 
   private musicSource: AudioBufferSourceNode | null = null
   private musicStartedAt = 0
@@ -83,6 +85,8 @@ export class AudioEngine {
   private readonly muted: boolean
   private readonly now: () => number
   readonly log: AudioLogEntry[] | null
+  /** The music tracks this page has started, in order, beside the sound log. */
+  readonly tracksStarted: MusicTrack[] = []
 
   constructor(options: AudioEngineOptions) {
     this.vols = options.volumes
@@ -159,14 +163,14 @@ export class AudioEngine {
     this.flush()
   }
 
-  /** Play an event's sound now, or as soon as the context and its buffer exist. */
-  play(event: SoundEvent): void {
+  /** Play an event's sound now, or as soon as the context and its buffer exist, `semitones` over its own pitch. */
+  play(event: SoundEvent, semitones = 0): void {
     if (this.ctx === null || !this.effectBuffers.has(EVENT_RECIPE[event])) {
       if (this.pending.length >= PENDING_MAX) this.drop(this.pending.shift()!.event)
-      this.pending.push({ event, at: this.now() })
+      this.pending.push({ event, semitones, at: this.now() })
       return
     }
-    this.start(event)
+    this.start(event, semitones)
   }
 
   /**
@@ -208,6 +212,7 @@ export class AudioEngine {
       this.musicStartedAt = t - this.musicOffset
       this.activeBuffer = wanted
       this.activeTrack = track
+      if (this.log !== null) this.tracksStarted.push(track)
     } else if (!on && this.musicSource !== null) {
       const t = ctx.currentTime
       this.musicOffset = this.musicTime()
@@ -279,13 +284,14 @@ export class AudioEngine {
     return max
   }
 
-  private start(event: SoundEvent): void {
+  private start(event: SoundEvent, semitones: number): void {
     const ctx = this.ctx!
     const recipe = EVENT_RECIPE[event]
     const buffer = this.effectBuffers.get(recipe)!
     // A recipe retriggered while still sounding cuts its previous instance: repeats stay crisp
-    // instead of stacking into a clip.
-    const previous = this.sounding.get(recipe)
+    // instead of stacking into a clip. Another note of it is another voice, and rings on.
+    const voice = semitones === 0 ? recipe : `${recipe}+${semitones}`
+    const previous = this.sounding.get(voice)
     if (previous !== undefined) {
       try {
         previous.stop()
@@ -295,13 +301,14 @@ export class AudioEngine {
     }
     const src = ctx.createBufferSource()
     src.buffer = buffer
+    if (semitones !== 0) src.playbackRate.value = 2 ** (semitones / 12)
     src.connect(this.effectsIn!)
     src.onended = () => {
-      if (this.sounding.get(recipe) === src) this.sounding.delete(recipe)
+      if (this.sounding.get(voice) === src) this.sounding.delete(voice)
     }
     src.start()
-    this.sounding.set(recipe, src)
-    this.log?.push({ t: Math.round(this.now()), event, recipe, played: true })
+    this.sounding.set(voice, src)
+    this.log?.push({ t: Math.round(this.now()), event, recipe, ...(semitones === 0 ? {} : { semitones }), played: true })
   }
 
   private drop(event: SoundEvent): void {
@@ -314,7 +321,7 @@ export class AudioEngine {
     const now = this.now()
     const waiting = this.pending.splice(0)
     for (const p of waiting) {
-      if (now - p.at <= PENDING_MAX_AGE_MS) this.start(p.event)
+      if (now - p.at <= PENDING_MAX_AGE_MS) this.start(p.event, p.semitones)
       else this.drop(p.event)
     }
   }
@@ -333,7 +340,7 @@ export class AudioEngine {
       this.bossBuffer = toBuffer(ctx, this.musicBank.boss, this.musicBank.sampleRate)
       this.endingBuffer = toBuffer(ctx, this.musicBank.ending, this.musicBank.sampleRate)
     }
-    // World 3's loop arrives after the other tracks, so it never delays world 1's first sound.
+    // The loops of World 2 and World 3 arrive after the other tracks, so they never delay world 1's first sound.
     for (const [track, samples] of this.trackSamples) {
       if (!this.trackBuffers.has(track)) this.trackBuffers.set(track, toBuffer(ctx, samples, MUSIC_SAMPLE_RATE))
     }
@@ -369,10 +376,13 @@ export class AudioEngine {
     setTimeout(() => {
       this.receive({ kind: 'effects', bank: renderEffects() })
       setTimeout(() => this.receive({ kind: 'music', bank: renderMusicBank() }), 0)
-      // World 3 renders after the frame that starts world 1, so its render never delays the first sound.
+      // The other worlds render after the frame that starts world 1, so they never delay the first sound.
+      setTimeout(() => {
+        this.receive({ kind: 'music-track', track: 'world-2', samples: renderWorld2Music() })
+      }, 500)
       setTimeout(() => {
         this.receive({ kind: 'music-track', track: 'world-3', samples: renderPrismMusic() })
-      }, 500)
+      }, 1000)
     }, 0)
   }
 }

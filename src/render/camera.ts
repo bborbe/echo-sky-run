@@ -115,9 +115,9 @@ export class Camera {
    * `vx` defaults to 0 — no lean — which is what a still frame (a preview, a spawn URL) wants. The
    * autopilot passes Pip's real `vx`, so the blind-jump check measures the view the game draws.
    *
-   * Vertically the view settles on a rest line while Pip stands (`grounded`), and holds still while
-   * he is in the air unless he nears an edge — so a jump does not bob the screen, and a landing on a
-   * higher ledge brings the next one into view. `grounded` defaults to false, which leaves a still
+   * Vertically the view settles on a rest line while Pip stands (`settles`, which `view-rest.ts` answers), and holds
+   * still while he is in the air or rides a moving Echo unless he nears an edge — so a jump does not bob the screen, and a landing on a
+   * higher ledge brings the next one into view. `settles` defaults to false, which leaves a still
    * frame on the edge margin alone. `dt` is the time since the last update in 60 Hz frames: the
    * renderer draws faster than the simulation steps, and the ease must cover the same ground per
    * second on a 120 Hz display as on a 60 Hz one.
@@ -129,7 +129,7 @@ export class Camera {
     worldW: number,
     worldH: number,
     vx = 0,
-    grounded = false,
+    settles = false,
     dt = 1,
   ): void {
     const lean = this.leadPx * clamp(vx / CAMERA_LEAD_RAMP, -1, 1)
@@ -144,7 +144,7 @@ export class Camera {
     const top = playerY
     const bottom = playerY + playerH
     let wantY = this.y
-    if (grounded) {
+    if (settles) {
       const rest = bottom - CAMERA_REST_LINE_Y
       const gap = rest - wantY
       if (this.unsettled || Math.abs(gap) < 0.5) wantY = rest
