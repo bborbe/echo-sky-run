@@ -80,6 +80,35 @@ describe('rebinding', () => {
     expect(bindingsEqual(DEFAULT_BINDINGS, DEFAULT_BINDINGS)).toBe(true)
   })
 
+  it('takes the rebound code out of up and down, except that up may share jump', () => {
+    // Jump on S must not leave S on down (a down press would otherwise drop off the net too).
+    const jumpS = rebind(DEFAULT_BINDINGS, 'jump', ['KeyS'])
+    expect(jumpS.down).toEqual(['ArrowDown'])
+    expect(jumpS.up).toEqual(['ArrowUp', 'KeyW'])
+    // Run on W must not leave W on up (holding run would grab a net).
+    const runW = rebind(DEFAULT_BINDINGS, 'run', ['KeyW'])
+    expect(runW.up).toEqual(['ArrowUp'])
+    expect(runW.down).toEqual(['ArrowDown', 'KeyS'])
+    // Up may share jump's keys: binding up to Space leaves jump alone.
+    const upSpace = rebind(DEFAULT_BINDINGS, 'up', ['Space'])
+    expect(upSpace.jump).toEqual(DEFAULT_BINDINGS.jump)
+    expect(upSpace.down).toEqual(['ArrowDown', 'KeyS'])
+    // Down on Space takes it out of up; jump keeps Space.
+    const downSpace = rebind(DEFAULT_BINDINGS, 'down', ['Space'])
+    expect(downSpace.up).toEqual(['ArrowUp', 'KeyW'])
+    expect(downSpace.jump).toEqual(DEFAULT_BINDINGS.jump)
+    // And the rule survives a save/reload: the stored table sanitizes to the same keys, no default
+    // sneaking back in on the action the code was taken from.
+    for (const [bound, expected] of [
+      [jumpS, { down: ['ArrowDown'], up: ['ArrowUp', 'KeyW'] }],
+      [runW, { down: ['ArrowDown', 'KeyS'], up: ['ArrowUp'] }],
+    ] as const) {
+      const reloaded = sanitizeBindings(JSON.parse(JSON.stringify(bound)))
+      expect(reloaded.down).toEqual(expected.down)
+      expect(reloaded.up).toEqual(expected.up)
+    }
+  })
+
   it('cycles through every action and wraps, so the rebind row reaches them all', () => {
     let action = ACTIONS[0]
     const seen = new Set<string>()

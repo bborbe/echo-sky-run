@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_BINDINGS, rebind } from './bindings.ts'
-import { keyForCode, PAD, padButtonName, padCodes, pickPad, STICK_DEAD_ZONE, TRIGGER_THRESHOLD, type PadSnapshot } from './gamepad.ts'
+import {
+  keyForCode,
+  PAD,
+  PAD_JUMP,
+  padButtonName,
+  padCodes,
+  pickPad,
+  STICK_DEAD_ZONE,
+  TRIGGER_THRESHOLD,
+  type PadSnapshot,
+} from './gamepad.ts'
 
 /**
  * A standard-mapping pad with every button up and both sticks centred. `values` sets a button's
@@ -17,7 +27,8 @@ function pad(overrides: { buttons?: number[]; values?: Record<number, number>; a
 
 describe('the spec § 6 mapping', () => {
   it('resolves A jump, B spin and Start pause', () => {
-    expect(padCodes(pad({ buttons: [PAD.A] }))).toEqual(['Space'])
+    // A sends the jump key plus its own dedicated jump marker, so it is never mistaken for a key shared with up.
+    expect(padCodes(pad({ buttons: [PAD.A] }))).toEqual(['Space', PAD_JUMP])
     expect(padCodes(pad({ buttons: [PAD.B] }))).toEqual(['KeyX'])
     expect(padCodes(pad({ buttons: [PAD.START] }))).toEqual(['Escape'])
   })
@@ -78,17 +89,17 @@ describe('the spec § 6 mapping', () => {
   })
 
   it('holds every button at once', () => {
-    expect(padCodes(pad({ buttons: [PAD.A], values: { [PAD.RT]: 0.9 } })).sort()).toEqual(['KeyC', 'Space'])
+    expect(padCodes(pad({ buttons: [PAD.A], values: { [PAD.RT]: 0.9 } })).sort()).toEqual(['KeyC', PAD_JUMP, 'Space'])
   })
 })
 
 describe('a rebind moves the pad with the keyboard', () => {
   it('pad A presses the rebound jump key, and no longer the old one', () => {
     const rebound = rebind(DEFAULT_BINDINGS, 'jump', ['KeyQ'])
-    expect(padCodes(pad({ buttons: [PAD.A] }), rebound)).toEqual(['KeyQ'])
+    expect(padCodes(pad({ buttons: [PAD.A] }), rebound)).toEqual(['KeyQ', PAD_JUMP])
     expect(padCodes(pad({ buttons: [PAD.A] }), rebound)).not.toContain('Space')
     // The control: the default table still sends Space, so the assertion above can distinguish.
-    expect(padCodes(pad({ buttons: [PAD.A] }), DEFAULT_BINDINGS)).toEqual(['Space'])
+    expect(padCodes(pad({ buttons: [PAD.A] }), DEFAULT_BINDINGS)).toEqual(['Space', PAD_JUMP])
   })
 
   it('the stick presses the rebound left and right keys', () => {
@@ -123,5 +134,6 @@ describe('keyForCode', () => {
     expect(keyForCode('KeyC')).toBe('c')
     expect(keyForCode('PadUp')).toBe('ArrowUp')
     expect(keyForCode('PadDown')).toBe('ArrowDown')
+    expect(keyForCode(PAD_JUMP)).toBe(' ')
   })
 })

@@ -6,6 +6,9 @@
  */
 import type { SimInput } from '../game/sim.ts'
 import { actionForCode, isHeld, type Bindings } from './bindings.ts'
+import { PAD_DOWN, PAD_JUMP, PAD_UP } from './gamepad.ts'
+
+export { PAD_DOWN, PAD_JUMP, PAD_UP }
 
 /** The one-frame press edges, latched on keydown and cleared by the shell once the step reads them. */
 export interface KeyEdge {
@@ -15,20 +18,28 @@ export interface KeyEdge {
   jumpShared?: boolean
 }
 
-/** The pad's vertical codes (D-pad up/down, left stick Y): menu-only codes the level reads as up/down. */
-export const PAD_UP = 'PadUp'
-export const PAD_DOWN = 'PadDown'
-
 /**
  * A game key went down. Latches the jump and Echo press edges by action, then holds the code. A code
  * bound to both jump and up (ArrowUp, KeyW) resolves to jump for the edge — its up meaning is read
  * from the held set by `readLevelInput`.
+ *
+ * If two jump keys go down in the same step, a dedicated key wins: once a non-shared jump press is
+ * latched (Space, or the pad's A marker) a later ArrowUp in the same frame cannot make it shared, and
+ * a dedicated press after a shared one clears the shared flag. The pad's jump marker is always
+ * dedicated.
  */
 export function pressKey(held: Set<string>, edge: KeyEdge, bindings: Bindings, code: string): void {
+  if (code === PAD_JUMP) {
+    edge.jump = true
+    edge.jumpShared = false
+    held.add(code)
+    return
+  }
   const action = actionForCode(bindings, code)
   if (action === 'jump') {
+    const shared = bindings.up.includes(code)
+    edge.jumpShared = edge.jump ? edge.jumpShared === true && shared : shared
     edge.jump = true
-    edge.jumpShared = bindings.up.includes(code)
   }
   if (action === 'echo') edge.echo = true
   held.add(code)
@@ -57,19 +68,21 @@ export function readLevelInput(
 ): SimInput {
   const left = isHeld(held, bindings, 'left')
   const right = isHeld(held, bindings, 'right')
+  const down = isHeld(held, bindings, 'down') || held.has(PAD_DOWN)
   let jumpPressed = edge.jump
   if (climbing && edge.jump && edge.jumpShared === true) {
     const dedicatedJump = bindings.jump.some((code) => !bindings.up.includes(code))
-    if (dedicatedJump || (!left && !right)) jumpPressed = false
+    // Down plus a shared jump key still drops off the net; only the jump-off is held back.
+    if (!down && (dedicatedJump || (!left && !right))) jumpPressed = false
   }
   return {
     left,
     right,
-    jump: isHeld(held, bindings, 'jump'),
+    jump: isHeld(held, bindings, 'jump') || held.has(PAD_JUMP),
     jumpPressed,
     sprint: isHeld(held, bindings, 'run'),
     up: isHeld(held, bindings, 'up') || held.has(PAD_UP),
-    down: isHeld(held, bindings, 'down') || held.has(PAD_DOWN),
+    down,
     echoPressed: edge.echo,
   }
 }

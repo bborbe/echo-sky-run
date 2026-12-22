@@ -83,10 +83,18 @@ export function backCodes(bindings: Bindings): ReadonlySet<string> {
 /**
  * One action rebound to `codes`. An empty list is refused (the action would become unusable), and the
  * result is a fresh object so the caller can compare identity to detect a no-op.
+ *
+ * A key belongs to one action at a time, so the new code is taken out of `up` and `down`: binding
+ * jump to S must not leave S on down, and binding run to W must not leave W on up. `up` is the one
+ * exception — it may share jump's keys (ArrowUp climbs and still jumps).
  */
 export function rebind(bindings: Bindings, action: Action, codes: readonly string[]): Bindings {
   if (codes.length === 0) return bindings
-  return { ...bindings, [action]: [...codes] }
+  const fresh = new Set(codes)
+  const next: Record<Action, readonly string[]> = { ...bindings, [action]: [...codes] }
+  if (action !== 'down') next.down = bindings.down.filter((code) => !fresh.has(code))
+  if (action !== 'up' && action !== 'jump') next.up = bindings.up.filter((code) => !fresh.has(code))
+  return next
 }
 
 /** The next action in `ACTIONS` order, wrapping — what the rebind row cycles through. */

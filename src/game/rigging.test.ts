@@ -792,3 +792,117 @@ describe('rigging: the review fixes', () => {
     expect(sim.player.vx).toBeGreaterThanOrEqual(JUMP_OFF_VX)
   })
 })
+
+describe('rigging: the second review pass', () => {
+  it('eases onto the net at climb speed even with left or right held', () => {
+    // From the left, holding right as he grabs: no frame moves him more than CLIMB_SPEED.
+    const right = createSim(NET)
+    press(right, {}, 4)
+    walkToColumn(right, 5)
+    let prev = right.player.x
+    step(right, { up: true, right: true })
+    expect(right.player.climb).toBe(true)
+    expect(Math.abs(right.player.x - prev)).toBeLessThanOrEqual(CLIMB_SPEED + 1e-9)
+    for (let i = 0; i < 12; i++) {
+      prev = right.player.x
+      step(right, { right: true })
+      expect(Math.abs(right.player.x - prev)).toBeLessThanOrEqual(CLIMB_SPEED + 1e-9)
+    }
+    expect(right.player.x).toBeGreaterThanOrEqual(5 * TILE - 1e-9)
+    expect(right.player.x + 12).toBeLessThanOrEqual(6 * TILE + 1e-9)
+
+    // From the right: walk past the net until the box overlaps its right edge, then grab holding left.
+    const left = createSim(NET)
+    press(left, {}, 4)
+    for (let i = 0; i < 240 && left.player.x < 88; i++) step(left, { right: true })
+    expect(left.player.x).toBeGreaterThanOrEqual(88)
+    prev = left.player.x
+    step(left, { up: true, left: true })
+    expect(left.player.climb).toBe(true)
+    expect(Math.abs(left.player.x - prev)).toBeLessThanOrEqual(CLIMB_SPEED + 1e-9)
+    for (let i = 0; i < 12; i++) {
+      prev = left.player.x
+      step(left, { left: true })
+      expect(Math.abs(left.player.x - prev)).toBeLessThanOrEqual(CLIMB_SPEED + 1e-9)
+    }
+    expect(left.player.x).toBeGreaterThanOrEqual(5 * TILE - 1e-9)
+    expect(left.player.x + 12).toBeLessThanOrEqual(6 * TILE + 1e-9)
+  })
+
+  it('keyboard: down plus the shared ArrowUp still drops when jump is bound only to ArrowUp', () => {
+    const bindings = rebind(DEFAULT_BINDINGS, 'jump', ['ArrowUp'])
+    const sim = createSim(NET)
+    const held = new Set<string>()
+    const edge: KeyEdge = { jump: false, echo: false }
+    const tick = (): void => {
+      stepSim(sim, readLevelInput(held, bindings, edge, sim.player.climb))
+      edge.jump = false
+      edge.echo = false
+    }
+    for (let i = 0; i < 4; i++) tick()
+    pressKey(held, edge, bindings, 'KeyD')
+    for (let i = 0; i < 240 && sim.player.x + 12 <= 5 * TILE + 2; i++) tick()
+    releaseKey(held, 'KeyD')
+    pressKey(held, edge, bindings, 'ArrowUp')
+    for (let i = 0; i < 20; i++) tick()
+    expect(sim.player.climb).toBe(true)
+    releaseKey(held, 'ArrowUp')
+    tick()
+    // Hold down, then press ArrowUp: down+jump drops him with no upward kick.
+    pressKey(held, edge, bindings, 'ArrowDown')
+    tick()
+    pressKey(held, edge, bindings, 'ArrowUp')
+    tick()
+    expect(sim.player.climb).toBe(false)
+    expect(sim.player.vy).toBeGreaterThanOrEqual(0)
+  })
+
+  it('keeps a dedicated jump latched when a shared key goes down in the same step', () => {
+    const edge: KeyEdge = { jump: false, echo: false }
+    const held = new Set<string>()
+    pressKey(held, edge, DEFAULT_BINDINGS, 'Space')
+    pressKey(held, edge, DEFAULT_BINDINGS, 'ArrowUp')
+    expect(edge.jump).toBe(true)
+    expect(edge.jumpShared).toBe(false)
+    // While climbing that press is Space's jump off, not swallowed as a shared up press.
+    expect(readLevelInput(held, DEFAULT_BINDINGS, edge, true).jumpPressed).toBe(true)
+    // The reverse order: a dedicated press after a shared one clears the shared flag too.
+    const edge2: KeyEdge = { jump: false, echo: false }
+    const held2 = new Set<string>()
+    pressKey(held2, edge2, DEFAULT_BINDINGS, 'ArrowUp')
+    pressKey(held2, edge2, DEFAULT_BINDINGS, 'Space')
+    expect(edge2.jumpShared).toBe(false)
+    expect(readLevelInput(held2, DEFAULT_BINDINGS, edge2, true).jumpPressed).toBe(true)
+  })
+
+  it('gamepad: A always jumps off, with jump only on ArrowUp and with up rebound to Space', () => {
+    const pad = (pressed: number[]): PadSnapshot => ({
+      axes: [0, 0],
+      buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i), value: pressed.includes(i) ? 1 : 0 })),
+    })
+    for (const bindings of [rebind(DEFAULT_BINDINGS, 'jump', ['ArrowUp']), rebind(DEFAULT_BINDINGS, 'up', ['Space'])]) {
+      const sim = createSim(NET)
+      const held = new Set<string>()
+      const edge: KeyEdge = { jump: false, echo: false }
+      let previous = new Set<string>()
+      const poll = (buttons: number[]): void => {
+        const codes = new Set(padCodes(pad(buttons), bindings))
+        for (const code of codes) if (!previous.has(code)) pressKey(held, edge, bindings, code)
+        for (const code of previous) if (!codes.has(code)) releaseKey(held, code)
+        previous = codes
+        stepSim(sim, readLevelInput(held, bindings, edge, sim.player.climb))
+        edge.jump = false
+        edge.echo = false
+      }
+      for (let i = 0; i < 4; i++) poll([])
+      for (let i = 0; i < 240 && sim.player.x + 12 <= 5 * TILE + 2; i++) poll([PAD.RIGHT])
+      poll([PAD.UP])
+      expect(sim.player.climb).toBe(true)
+      for (let i = 0; i < 6; i++) poll([PAD.UP])
+      // A with no direction held: still a jump off (never a shared-key climb press).
+      poll([PAD.A])
+      expect(sim.player.climb).toBe(false)
+      expect(sim.player.vy).toBeLessThan(0)
+    }
+  })
+})

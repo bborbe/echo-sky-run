@@ -66,7 +66,7 @@ import {
   type Settings,
 } from './settings/settings.ts'
 import { allCodes, backCodes, isHeld, nextAction, rebind, type Action, keyName } from './ui/bindings.ts'
-import { PAD_DOWN, PAD_UP, pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
+import { PAD_DOWN, PAD_JUMP, PAD_UP, pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
 import {
   activate,
   backTarget,
@@ -754,7 +754,7 @@ let renderAlpha: number | null = null
 // page rather than reset the run, and preventDefault on every keydown would swallow it. The set is
 // the bindings table's, so a rebind changes which keys the handler claims without another edit here.
 function isGameKey(code: string): boolean {
-  return allCodes(settings.bindings).has(code) || code === PAD_UP || code === PAD_DOWN
+  return allCodes(settings.bindings).has(code) || code === PAD_UP || code === PAD_DOWN || code === PAD_JUMP
 }
 
 function resetGame(): void {

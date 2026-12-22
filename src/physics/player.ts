@@ -283,7 +283,10 @@ function stepRigging(
     const lo = EXTENT.minX
     const hi = EXTENT.maxX - PLAYER_W
     // Ease onto the net at climb speed instead of snapping: grabbing at a net's edge pulls Pip in
-    // by at most CLIMB_SPEED a frame, through the collision step so a solid still stops him.
+    // by at most CLIMB_SPEED a frame, through the collision step so a solid still stops him. The
+    // sideways input is skipped on an easing frame — with left/right held, its clamp to the net's
+    // edge would otherwise jump him the rest of the way in one frame.
+    let easing = false
     if (s.x < lo || s.x > hi) {
       const target = s.x < lo ? lo : hi
       const step = Math.max(-CLIMB_SPEED, Math.min(CLIMB_SPEED, target - s.x))
@@ -292,8 +295,9 @@ function stepRigging(
       PLAYER_BOX.h = s.h
       const eased = moveBox(PLAYER_BOX, step, 0, map, platforms, solids)
       s.x = eased.x
+      easing = true
     }
-    if (dir !== 0) {
+    if (dir !== 0 && !easing) {
       const want = s.x + dir * CLIMB_SPEED
       const inside = want < lo ? lo : want > hi ? hi : want
       PLAYER_BOX.x = s.x
