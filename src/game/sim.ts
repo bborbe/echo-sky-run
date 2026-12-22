@@ -23,6 +23,7 @@ import {
   findPistonSpawns,
   findSecretSwitchSpawns,
   findSwitchSpawns,
+  findSwitchTimedDoorSpawns,
   findTile,
   findTiles,
   findTimedDoorSpawns,
@@ -83,9 +84,10 @@ import {
   type Prop,
   type PropField,
 } from './props.ts'
-import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type SwitchField } from './switches.ts'
+import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type EchoSwitch, type SwitchField } from './switches.ts'
 import { applyForcesToEcho, applyForcesToPip, findForceZones, zoneOfKind, type ForceZone } from './forces.ts'
-import { createTimedDoor, fillTimedDoors, type TimedDoor } from './timed-door.ts'
+import { createTimedDoor, fillTimedDoors, resetTimedDoor, SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from './timed-door.ts'
+import { createWalls, movingWallX, type MovingWall } from './walls.ts'
 import type { DeathCause } from './death-record.ts'
 
 export interface SimInput extends PlayerInput {
@@ -130,6 +132,14 @@ export interface SimRules {
    * recorded against — their golden replays never see a warp.
    */
   readonly warp?: boolean
+  /**
+   * World 5's Echo limit per room: how many Echoes may be placed in one room. A room is the stretch
+   * between two checkpoints (or the level start and the first, or the last and the goal); passing a
+   * checkpoint starts the next room with the full count again. When the count is spent and no Echo is
+   * alive, the room restarts at once with all Echoes (a death does the same). Absent leaves every
+   * shipped level exactly as it was: no count, no refusal, no restart.
+   */
+  readonly echoLimit?: number
   /**
    * A boss this level carries, or absent for every level without one. The sim asks the hook to
    * advance, to report contact and to reset on a death; it knows nothing about what the boss is, so
@@ -318,12 +328,32 @@ export interface SimState {
    * reads it. Reset at the top of every step.
    */
   pistonPinned: boolean
+  /** Set on a frame an Echo placement was refused because the room's Echo supply is spent. */
+  echoLimitRefused: boolean
+  /**
+   * Latched on a limit-refused Echo press and cleared when the key comes up or the hold warps: a
+   * released press with the supply spent is the player reaching for an Echo the room no longer has,
+   * which restarts the room at once with all Echoes.
+   */
+  limitPress: boolean
   /** Pistons and windmills, whose state is a pure function of the frame. */
   props: PropField
   /** World 4's force zones, read from the level's tiles at load. Empty on every shipped level. */
   readonly forceZones: readonly ForceZone[]
   /** World 4's timed doors, read from the level's tiles at load. Empty on every shipped level. */
   readonly timedDoors: TimedDoor[]
+  /** Moving walls, read from the level's `M` runs at load. Empty on every shipped level. */
+  readonly walls: MovingWall[]
+  /**
+   * Every dynamic solid this frame, including one the player's own collision has stepped aside for
+   * (a shut door he overlaps, a rod that has engulfed him, a wall pushing him). The warp reads this
+   * list, so a closed door, wall or shutter always refuses a warp into it. Refilled once per step.
+   */
+  readonly warpSolids: Box[]
+  /** Echoes left in the current room. Only meaningful when `rules.echoLimit` is set. */
+  echoesLeft: number
+  /** Rooms restarted because the Echo supply ran out — the tally of failed limited rooms. */
+  roomRestarts: number
   /** Set when a force hit Pip this frame — a saw blade's cutting edge. Reset at the top of every step. */
   forceHit: boolean
   /** Pip's tier: Small dies to a hit, Super drops to Small. */
@@ -549,9 +579,18 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
       .filter((p) => p.kind === 'piston')
       .map(() => ({ x: 0, y: 0, w: 0, h: 0 })),
     pistonPinned: false,
+    echoLimitRefused: false,
+    limitPress: false,
     props,
     forceZones: findForceZones(map),
-    timedDoors: findTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y, s.phase)),
+    timedDoors: [
+      ...findTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y, s.phase)),
+      ...findSwitchTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y, 0, true)),
+    ],
+    walls: createWalls(map),
+    warpSolids: [],
+    echoesLeft: rules.echoLimit ?? 0,
+    roomRestarts: 0,
     forceHit: false,
     power: 'small',
     invuln: 0,
@@ -578,6 +617,16 @@ export function respawnPlayer(sim: SimState): void {
   sim.field = createEchoField()
   sim.powers = createPowerField()
   sim.combo = 0
+  // A limited room starts again with all its Echoes; a switch-started door shuts and re-arms, and a
+  // moving wall returns to its start of the sweep.
+  sim.echoesLeft = sim.rules.echoLimit ?? 0
+  for (let i = 0; i < sim.timedDoors.length; i++) if (sim.timedDoors[i].switched === true) resetTimedDoor(sim.timedDoors[i])
+  for (let i = 0; i < sim.walls.length; i++) {
+    const wall = sim.walls[i]
+    // A wall's position is a pure function of the frame, so a respawn only re-syncs its bookkeeping.
+    wall.x = movingWallX(wall, sim.frames)
+    wall.prevX = wall.x
+  }
   // A death throws Pip off Nimbus and ends its flee, so it is waiting again at the level's start.
   sim.nimbus.mounted = false
   sim.nimbus.peck = 0
@@ -900,6 +949,101 @@ function crushEnemiesUnder(sim: SimState, box: Box): void {
   }
 }
 
+/** True when two boxes overlap on both axes, by the same edge rule the collision code uses. */
+function boxOverlaps(a: Box, b: Box): boolean {
+  return a.x + a.w > b.x + EPS && a.x < b.x + b.w - EPS && a.y + a.h > b.y + EPS && a.y < b.y + b.h - EPS
+}
+
+/**
+ * Move each moving wall to this frame and push a player it sweeps into ahead of it.
+ *
+ * The wall is solid to the player unless the push could not move him (he is pinned against
+ * something): then it is left out of his collision for this frame, so he is never inside a solid.
+ * The wall is always a solid to the warp (`fillWarpSolids`), so a warp into it is always refused.
+ */
+function stepMovingWalls(sim: SimState): void {
+  const walls = sim.walls
+  if (walls.length === 0) return
+  const p = sim.player
+  for (let i = 0; i < walls.length; i++) {
+    const wall = walls[i]
+    const before = wall.x
+    const now = movingWallX(wall, sim.frames)
+    wall.prevX = before
+    wall.x = now
+    wall.box.x = now
+    wall.box.y = wall.y
+    const dx = now - before
+    if (dx !== 0) {
+      const pb = playerBox(p)
+      if (boxOverlaps(pb, wall.box)) {
+        const moved = moveBox(pb, dx, 0, sim.map, NO_BOXES, sim.solidBoxes)
+        p.x = moved.x
+        p.y = moved.y
+      }
+    }
+    // Solid to the player only when he is not still inside it.
+    if (!boxOverlaps(playerBox(p), wall.box)) sim.solidBoxes.push(wall.box)
+  }
+}
+
+/**
+ * Fill `warpSolids`: every dynamic solid this frame, including one the player's own collision has
+ * stepped aside for (a shut timed door he overlaps, a rod that has engulfed him, a wall pushing him).
+ * The warp reads this list so a closed door, wall or shutter always refuses a warp into it, even
+ * when it is not solid to the player. Pushing box references, so the step still allocates nothing.
+ */
+function fillWarpSolids(sim: SimState): void {
+  const out = sim.warpSolids
+  out.length = 0
+  for (let i = 0; i < sim.solidBoxes.length; i++) out.push(sim.solidBoxes[i])
+  for (let i = 0; i < sim.switches.doors.length; i++) {
+    const door = sim.switches.doors[i]
+    if (!door.open) out.push(door)
+  }
+  for (let i = 0; i < sim.timedDoors.length; i++) {
+    const door = sim.timedDoors[i]
+    if (!timedDoorOpen(door, sim.frames)) out.push(door)
+  }
+  for (let i = 0; i < sim.props.props.length; i++) {
+    const prop = sim.props.props[i]
+    if (prop.kind === 'piston' && pistonSolid(prop, sim.frames)) out.push(pistonBox(prop, sim.frames, sim.propScratch[i]))
+  }
+  for (let i = 0; i < sim.walls.length; i++) out.push(sim.walls[i].box)
+}
+
+/**
+ * Start a switch-started timed door: Pip touching its nearest Echo switch opens it for
+ * `SWITCH_TIMED_DOOR_OPEN_F` frames. An Echo on the switch does not start it — the world 3 rule for
+ * 3-2 ("the switch starts the door timer; the Echo does not hold it"). The switch re-arms when Pip
+ * steps off it, so a mistimed run can start the door again.
+ */
+function stepSwitchTimedDoors(sim: SimState): void {
+  const doors = sim.timedDoors
+  for (let i = 0; i < doors.length; i++) {
+    const door = doors[i]
+    if (door.switched !== true) continue
+    let nearest: EchoSwitch | null = null
+    let best = Number.POSITIVE_INFINITY
+    for (let s = 0; s < sim.switches.switches.length; s++) {
+      const sw = sim.switches.switches[s]
+      const distance = Math.abs(sw.x + sw.w / 2 - (door.x + door.w / 2))
+      if (distance < best) {
+        best = distance
+        nearest = sw
+      }
+    }
+    if (nearest === null) continue
+    const on = overlapsCell(sim.player, nearest.x, nearest.y)
+    if (on && door.armed) {
+      door.openUntil = sim.frames + SWITCH_TIMED_DOOR_OPEN_F
+      door.armed = false
+    } else if (!on) {
+      door.armed = true
+    }
+  }
+}
+
 /** Scratch probe for the ceiling test, filled in place so the step still allocates nothing. */
 const CRUSH_PROBE: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
 
@@ -971,18 +1115,28 @@ export function stepSim(sim: SimState, input: SimInput): void {
   const map = sim.map
   sim.frames += 1
   sim.forceHit = false
+  sim.echoLimitRefused = false
 
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
+  // A limited room refuses a placement once its supply is spent, and counts each accepted one.
+  const heldF = input.echoHeldF ?? 0
   if (input.echoPressed) {
-    placeEcho(
-      sim.field,
-      playerBox(sim.player),
-      map,
-      sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho),
-      sim.rules.oneEcho === true,
-      sim.rules.momentumEcho === true ? sim.player.vx : null,
-      sim.rules.echoBudget ?? Infinity,
-    )
+    const limited = sim.rules.echoLimit !== undefined
+    if (limited && sim.echoesLeft <= 0) {
+      sim.echoLimitRefused = true
+      sim.limitPress = true
+    } else {
+      const placed = placeEcho(
+        sim.field,
+        playerBox(sim.player),
+        map,
+        sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho),
+        sim.rules.oneEcho === true,
+        sim.rules.momentumEcho === true ? sim.player.vx : null,
+        sim.rules.echoBudget ?? Infinity,
+      )
+      if (placed && limited) sim.echoesLeft -= 1
+    }
   }
 
   // Where each rod stops this frame: the terrain above it, narrowed by any Echo in its stroke.
@@ -995,6 +1149,10 @@ export function stepSim(sim: SimState, input: SimInput): void {
   fillSolidProps(sim, sim.solidBoxes)
   // A shut timed door is solid exactly like a closed Echo door; an open one is not in the list.
   fillTimedDoors(sim.timedDoors, sim.frames, playerBox(sim.player), sim.solidBoxes)
+  // The moving walls sweep to this frame and push a player in their path ahead of them.
+  stepMovingWalls(sim)
+  // The warp reads every dynamic solid, including one the player's collision stepped aside for.
+  fillWarpSolids(sim)
   // World 4's forces move the Echoes before the one-way tops are built, so a platform is at the spot
   // a force put it this frame rather than one frame behind.
   stampEchoPrevX(sim)
@@ -1009,11 +1167,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
   if (sim.rules.warp === true) {
     // Threshold-crossing, not an exact frame: a dropped frame must not skip the warp, and the latch
     // is what makes one hold one warp however long the key stays down.
-    const heldF = input.echoHeldF ?? 0
     if (heldF === 0) sim.warpFired = false
     if (!sim.warpFired && heldF >= WARP_HOLD_F) {
       sim.warpFired = true
-      const arrival = consumeWarp(sim.field, map, playerBox(sim.player).h, sim.solidBoxes)
+      sim.limitPress = false
+      const arrival = consumeWarp(sim.field, map, playerBox(sim.player).h, sim.warpSolids)
       if (arrival === null) {
         sim.warpRefused = true
       } else {
@@ -1139,6 +1297,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   stepNimbus(sim.nimbus)
   tickEchoes(sim.field)
   stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field))
+  stepSwitchTimedDoors(sim)
   refreshAirCharges(sim.field, playerBox(sim.player), map, sim.platforms, sim.assists.recharge)
 
   // A checkpoint claims the respawn point the first time Pip reaches it and keeps it thereafter, one
@@ -1153,6 +1312,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
     // and a fresh object each frame would break the zero-allocation budget.
     if (sim.respawn.x !== next.x || sim.respawn.y !== next.y) {
       sim.respawn = { x: next.x, y: next.y }
+      // A new room starts at this checkpoint, so a limited room gets its full Echo supply back.
+      if (sim.rules.echoLimit !== undefined) sim.echoesLeft = sim.rules.echoLimit
     }
     sim.checkpoint = next
     // Advance to the next unclaimed flag; the last one stays current so standing on it keeps its
@@ -1201,4 +1362,14 @@ export function stepSim(sim: SimState, input: SimInput): void {
   }
 
   if (overlapsGoal(sim.player, sim.goal)) sim.goalReached = true
+
+  // A limited room restarts at once with all Echoes when the player reaches for an Echo the room no
+  // longer has: a limit-refused press that is released without becoming a warp. Reaching the next
+  // checkpoint already refilled the count above, and a warp that consumed the last Echo does not
+  // trip this — the player may still be walking out of the room.
+  if (sim.limitPress && heldF === 0 && !sim.goalReached && sim.echoesLeft <= 0) {
+    sim.limitPress = false
+    sim.roomRestarts += 1
+    respawnPlayer(sim)
+  }
 }

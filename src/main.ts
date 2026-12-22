@@ -13,6 +13,8 @@ import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, 
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { canWarp, echoLifeFor, placeEcho, warpTargetPoint } from './echo/echo.ts'
+import { timedDoorOpen } from './game/timed-door.ts'
+import { movingWallX } from './game/walls.ts'
 import { applyBaronHit, baronBodyBox, baronDefeated, baronPhase } from './boss/baron.ts'
 import type { BossField } from './boss/field.ts'
 import { createSim, stepSim, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
@@ -617,6 +619,7 @@ function advance(input: SimInput): void {
   const prevVy = before.vy
   const deathBox = { x: before.x, y: before.y, w: PLAYER_W, h: before.h }
   const deathsBefore = sim.deaths
+  const roomRestartsBefore = sim.roomRestarts
   const powerBefore = sim.power
   const blocksBefore = sim.usedBlocks.size
   const framesBefore = sim.frames
@@ -658,6 +661,9 @@ function advance(input: SimInput): void {
     blockHit = { col, row }
   }
   const died = sim.deaths > deathsBefore
+  // A limited room that ran out of Echoes restarts at once; say so, so the restart reads as a rule
+  // rather than a glitch.
+  if (sim.roomRestarts > roomRestartsBefore) showToast('OUT OF ECHOES - ROOM RESTARTED', 2500)
   // The recorder reads the box captured *before* the step: `respawnPlayer` moves Pip to the
   // checkpoint in place, so `sim.player` after the step is the respawn point, not the death site.
   if (died && deathRecorder !== null) {
@@ -685,6 +691,7 @@ function advance(input: SimInput): void {
     baronHit,
     echoPlaced: placed,
     echoRefused: input.echoPressed && placed === null,
+    echoLimitRefused: sim.echoLimitRefused,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.
     warpRefusedText: sim.warpRefused
@@ -1461,7 +1468,11 @@ function frame(now: number): void {
     echoes: sim.field.echoes,
     // The tether's far end: the Echo a warp would take Pip to, or null while none is available.
     // It reads the same solids `tetherVisible()` does, so a blocked spot draws no line.
-    tether: sim.rules.warp === true ? warpTargetPoint(sim.field, sim.map, sim.solidBoxes) : null,
+    tether: sim.rules.warp === true ? warpTargetPoint(sim.field, sim.map, sim.warpSolids, sim.player.h) : null,
+    echoesLeft: sim.rules.echoLimit !== undefined ? sim.echoesLeft : undefined,
+    echoLimit: sim.rules.echoLimit,
+    timedDoors: sim.timedDoors,
+    walls: sim.walls,
     enemies: sim.enemies.enemies,
     mushrooms: sim.powers.mushrooms,
     switches: sim.switches,
@@ -1524,6 +1535,10 @@ function snapshot() {
     score: sim.score,
     frames: sim.frames,
     deaths: sim.deaths,
+    /** World 5's Echo limit: Echoes left in this room, the room's limit, and rooms restarted spent. */
+    echoesLeft: sim.rules.echoLimit !== undefined ? sim.echoesLeft : null,
+    echoLimit: sim.rules.echoLimit ?? null,
+    roomRestarts: sim.roomRestarts,
     signSeen: sim.signSeen,
     goalReached: sim.goalReached,
     /** The pose being drawn, so the browser check can assert what Pip looks like. */
@@ -1635,6 +1650,10 @@ interface EchoSkyRunTestApi {
   layers(): { name: string; above: number; below: number }[]
   /** The level's tile rows, for the seam and gap probes. */
   tiles(): readonly string[]
+  /** The timed doors this frame: their boxes, whether open, and whether a switch starts them. */
+  timedDoors(): { x: number; y: number; open: boolean; switched: boolean }[]
+  /** The moving walls this frame: their left edge, their track and their box. */
+  walls(): { x: number; minX: number; maxX: number; y: number; w: number; h: number }[]
   /** The overlay panel (tally or pause) on the play canvas, or null when none is up. */
   overlayBox(): { x: number; y: number; w: number; h: number } | null
   /** The inks the overlay panel may contain: panel, rim and the font's colours. */
@@ -1900,6 +1919,10 @@ const api: EchoSkyRunTestApi = {
   },
   layers: () => renderer.layerCoverage(),
   tiles: () => map.tiles,
+  timedDoors: () =>
+    sim.timedDoors.map((d) => ({ x: d.x, y: d.y, open: timedDoorOpen(d, sim.frames), switched: d.switched === true })),
+  walls: () =>
+    sim.walls.map((w) => ({ x: movingWallX(w, sim.frames), minX: w.minX, maxX: w.maxX, y: w.y, w: w.w, h: w.h })),
   overlayBox: () => renderer.overlayBox,
   overlayInks: () => [INK.panel, INK.brass, INK.brassLight, INK.cream, INK.echo],
   overlayLines: () => [...renderer.overlayLines],
@@ -1973,7 +1996,7 @@ const api: EchoSkyRunTestApi = {
    * World 3: true while a warp is available. The tether is drawn on exactly this predicate, so what
    * the player sees and what the rule allows cannot disagree.
    */
-  tetherVisible: () => sim.rules.warp === true && canWarp(sim.field, sim.map, sim.solidBoxes),  skyAt: (y: number) => skyColourAt(y),
+  tetherVisible: () => sim.rules.warp === true && canWarp(sim.field, sim.map, sim.warpSolids, sim.player.h),  skyAt: (y: number) => skyColourAt(y),
   audio: () => ({
     state: audio.state,
     unlocked: audio.unlocked,

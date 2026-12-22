@@ -88,6 +88,12 @@ export interface LevelMeta {
    */
   readonly warp?: boolean
   /**
+   * World 5's Echo limit per room: how many Echoes may be placed between two checkpoints. A limited
+   * room restarts at once with all Echoes when its supply is spent and no Echo is alive. Absent keeps
+   * every other level exactly as it was.
+   */
+  readonly echoLimit?: number
+  /**
    * The Echo Goggles this level grants — a raised Echo budget and a longer lifetime. Absent keeps
    * every other level on the shipped one-Echo-at-a-time, 240 f rules, so the mechanic stays scoped to
    * the level that declares it rather than leaking into 1-1 to 1-4.

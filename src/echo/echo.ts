@@ -1,5 +1,5 @@
 import { groundUnder, overlapsSolid, type Box } from '../physics/collision.ts'
-import { PLAYER_W } from '../physics/constants.ts'
+import { PLAYER_H, PLAYER_W } from '../physics/constants.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 
 /** The Echo stays solid for 240 frames, then is removed. */
@@ -197,10 +197,33 @@ export function warpTargetPoint(
   field: EchoField,
   map: TileMap,
   solids: readonly Box[] = [],
+  playerH: number = PLAYER_H,
 ): { x: number; y: number } | null {
-  if (!canWarp(field, map, solids)) return null
+  if (!canWarp(field, map, solids, playerH)) return null
   const target = warpTarget(field)
   return target === null ? null : { x: target.x + target.w / 2, y: target.y }
+}
+
+/**
+ * The player box a warp to this Echo arrives in: its feet on the Echo's top edge, its body the
+ * `playerH` tall box standing there. The Echo's own box is only the 4 px platform under the feet, so
+ * the box that must be free is this one — a solid in the body space above the platform would leave
+ * Pip inside it.
+ */
+function arrivalBox(echo: Echo, playerH: number): Box {
+  return {
+    x: echo.x + (ECHO_W - PLAYER_W) / 2,
+    y: echo.y - playerH,
+    w: PLAYER_W,
+    h: playerH,
+  }
+}
+
+/** True when the spot a warp would arrive in is free: the Echo's platform and Pip's body box both. */
+function warpSpotFree(target: Echo, map: TileMap, solids: readonly Box[], playerH: number): boolean {
+  if (overlapsSolid(target, map) || overlapsAny(target, solids)) return false
+  const arrival = arrivalBox(target, playerH)
+  return !overlapsSolid(arrival, map) && !overlapsAny(arrival, solids)
 }
 
 /**
@@ -211,12 +234,19 @@ export function warpTargetPoint(
  * (`W5`), so what the player sees and what the rule allows cannot disagree.
  *
  * `solids` carries the frame's dynamic solids — a rod that has risen into the box, a door that has
- * closed — which the tile map cannot express. The caller passes the same boxes it gives the player's
- * own collision, so the two agree about what is solid.
+ * closed — which the tile map cannot express. The caller passes every dynamic solid, including one
+ * its own player collision has stepped aside for, so a closed door or wall always refuses a warp
+ * into it. The arrival box (Pip standing on the Echo) is tested too, so a warp can never seat him
+ * inside something solid above the platform.
  */
-export function canWarp(field: EchoField, map: TileMap, solids: readonly Box[] = []): boolean {
+export function canWarp(
+  field: EchoField,
+  map: TileMap,
+  solids: readonly Box[] = [],
+  playerH: number = PLAYER_H,
+): boolean {
   const target = warpTarget(field)
-  return target !== null && !overlapsSolid(target, map) && !overlapsAny(target, solids)
+  return target !== null && warpSpotFree(target, map, solids, playerH)
 }
 
 /**
@@ -229,15 +259,10 @@ export function canWarp(field: EchoField, map: TileMap, solids: readonly Box[] =
  * Pip's state, and a helper that wrote it would be a second owner of the same rule.
  */
 export function consumeWarp(field: EchoField, map: TileMap, playerH: number, solids: readonly Box[] = []): Box | null {
-  if (!canWarp(field, map, solids)) return null
+  if (!canWarp(field, map, solids, playerH)) return null
   const target = field.echoes.pop()
   if (target === undefined) return null
-  return {
-    x: target.x + (ECHO_W - PLAYER_W) / 2,
-    y: target.y - playerH,
-    w: PLAYER_W,
-    h: playerH,
-  }
+  return arrivalBox(target, playerH)
 }
 
 /**

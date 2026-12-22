@@ -33,6 +33,7 @@ interface TestRoomModule {
     readonly name: string
     readonly echoMomentum?: boolean
     readonly warp?: boolean
+    readonly echoLimit?: number
     readonly artKit?: ArtKit
   }
   readonly LEVEL_ROWS: readonly string[]
@@ -51,6 +52,8 @@ export interface TestRoomEntry {
   readonly echoMomentum?: boolean
   /** World 3's warp, carried for the same reason as `echoMomentum` above. */
   readonly warp?: boolean
+  /** World 5's Echo limit per room, carried for the same reason as `echoMomentum` above. */
+  readonly echoLimit?: number
   /** The art kit the room opts into, as `LevelMeta.artKit`. */
   readonly artKit?: ArtKit
 }
@@ -63,6 +66,7 @@ export const TEST_ROOMS: readonly TestRoomEntry[] = Object.values(modules)
     rows: module.LEVEL_ROWS,
     ...(module.LEVEL_META.echoMomentum === true ? { echoMomentum: true } : {}),
     ...(module.LEVEL_META.warp === true ? { warp: true } : {}),
+    ...(module.LEVEL_META.echoLimit !== undefined ? { echoLimit: module.LEVEL_META.echoLimit } : {}),
     ...(module.LEVEL_META.artKit !== undefined ? { artKit: module.LEVEL_META.artKit } : {}),
   }))
   .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
