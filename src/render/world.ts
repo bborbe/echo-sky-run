@@ -1236,7 +1236,13 @@ export class WorldPainter {
   private drawEcho(ctx: CanvasRenderingContext2D, echo: Echo, state: WorldState): void {    // Blink at 8 f intervals during the last ECHO_BLINK_F frames (spec § 9).
     const blinking = echo.life <= ECHO_BLINK_F
     const hidden = blinking && Math.floor(echo.life / 4) % 2 === 0
-    const x = Math.round(echo.x)
+    // Blend between the last two fixed steps, exactly as the player's own draw does. Drawn from the
+    // raw `echo.x` instead, the platform holds still for a whole fixed step while a rider drawn
+    // interpolated glides on, and the two shimmer against each other on any display faster than the
+    // sim — the play-gate 1 "ghost platform flickers, Pip is smooth" report.
+    const prevEchoX = echo.prevX ?? echo.x
+    const ex = prevEchoX + (echo.x - prevEchoX) * state.alpha
+    const x = Math.round(ex)
     const y = Math.round(echo.y)
 
     let g = state.juice.ghosts.find((gh) => gh.x === echo.x && gh.y === echo.y)
