@@ -330,7 +330,7 @@ describe('rigging: the RIGGING DECK room', () => {
     let jumpFrames = 0
     for (let f = 0; f < 60 * 40 && !sim.goalReached; f++) {
       const p = sim.player
-      const onDeck = p.grounded && Math.abs(p.y + p.h - 2 * TILE) < 1
+      const onDeck = p.grounded && Math.abs(p.y + p.h - 10 * TILE) < 1
       if (!jumped && onDeck && p.x >= 18 * TILE) {
         // Jump from the airship deck across the water gap, holding up so the leap grabs the far net.
         push({ right: true, up: true, jump: true, jumpPressed: true })
@@ -392,7 +392,7 @@ describe('rigging: the RIGGING DECK room', () => {
       stepSim(replaySim, input)
       if (replaySim.player.grounded) stood.add(Math.round((replaySim.player.y + replaySim.player.h) / TILE))
     }
-    for (const row of [8, 2, 1]) expect(stood.has(row), `stood on row ${row}`).toBe(true)
+    for (const row of [16, 10, 9]) expect(stood.has(row), `stood on row ${row}`).toBe(true)
   })
 
   it('solves the mirrored room too, and the height proof declines a map with rigging', () => {

@@ -7,11 +7,20 @@
 // into the water is a pit death, so a missed jump costs the short retry from the spawn.
 //
 // One character per tile: '.' empty, '#' solid, 'R' rope-net rigging, 'S' spawn, 'F' goal. Docks
-// stand at row 11, the low deck at row 8, the airship deck at row 2, the final deck at row 1.
+// stand at row 19, the low deck at row 16, the airship deck at row 10, the final deck at row 9. The nine
+// rows over that one are open sky, so that the view shows them above Pip when he stands there.
 import type { ArtKit } from '../art-kit.ts'
 
 /** The rows the test-room loader reads. */
 export const LEVEL_ROWS: readonly string[] = [
+  '................................................',
+  '................................................',
+  '................................................',
+  '................................................',
+  '................................................',
+  '................................................',
+  '................................................',
+  '................................................',
   '................................................',
   '..........................R#################F###',
   '.............R######......R.....................',
@@ -31,17 +40,17 @@ export const LEVEL_ROWS: readonly string[] = [
 const ART_KIT: ArtKit = {
   name: 'brasswater-harbour',
   decor: [
-    { kind: 'piles', col: 0, row: 11, tiles: 23 },
-    { kind: 'piles', col: 31, row: 11, tiles: 17 },
+    { kind: 'piles', col: 0, row: 19, tiles: 23 },
+    { kind: 'piles', col: 31, row: 19, tiles: 17 },
 
-    { kind: 'rope', col: 3.4, floorRow: 11 },
-    { kind: 'bollard', col: 5.2, floorRow: 11 },
-    { kind: 'lamp', col: 11.4, floorRow: 11, height: 34 },
-    { kind: 'flagpole', col: 17, floorRow: 2, height: 26 },
-    { kind: 'rope', col: 30, floorRow: 1 },
-    { kind: 'lamp', col: 34, floorRow: 1, height: 34 },
-    { kind: 'flagpole', col: 38, floorRow: 1, height: 28 },
-    { kind: 'flags', col: 40, floorRow: 1, tiles: 4, height: 30 },
+    { kind: 'rope', col: 3.4, floorRow: 19 },
+    { kind: 'bollard', col: 5.2, floorRow: 19 },
+    { kind: 'lamp', col: 11.4, floorRow: 19, height: 34 },
+    { kind: 'flagpole', col: 17, floorRow: 10, height: 26 },
+    { kind: 'rope', col: 30, floorRow: 9 },
+    { kind: 'lamp', col: 34, floorRow: 9, height: 34 },
+    { kind: 'flagpole', col: 38, floorRow: 9, height: 28 },
+    { kind: 'flags', col: 40, floorRow: 9, tiles: 4, height: 30 },
   ],
 }
 

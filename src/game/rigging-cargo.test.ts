@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { profileRules } from '../levels/level-rules.ts'
-import { JOINED_NETS, LEVEL_META, LEVEL_ROWS } from '../levels/test/test-harbour-joined.level.ts'
+import { JOINED_NETS, LEVEL_META, LEVEL_ROWS, SKY_ROWS } from '../levels/test/test-harbour-joined.level.ts'
 import { overlapsSolid } from '../physics/collision.ts'
 import { ACCEL, CLIMB_SPEED, JUMP_OFF_VX, PLAYER_W, RUN_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
@@ -61,11 +61,12 @@ const feet = (sim: SimState): number => sim.player.y + sim.player.h
 const inWall = (sim: SimState): boolean =>
   overlapsSolid({ x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }, sim.map)
 
+/** The room, with Pip on another spot if asked. Rows here count from under the open sky on top. */
 function room(at?: { col: number; feetRow: number }): SimState {
   const sim = createSim(parseLevel(LEVEL_ROWS), undefined, profileRules(LEVEL_META))
   if (at !== undefined) {
     sim.player.x = at.col * TILE + 2
-    sim.player.y = at.feetRow * TILE - sim.player.h
+    sim.player.y = (SKY_ROWS + at.feetRow) * TILE - sim.player.h
   }
   return sim
 }
@@ -221,7 +222,7 @@ describe('leaving a net with the real keys, ArrowUp being up and jump at once', 
     const sim = onKeyboard(room({ col: 40, feetRow: 9 }))
     const c = sim.cargo.cargo[LIFT]
     step(sim)
-    until(sim, () => feet(sim) === 7 * TILE && c.y === 7 * TILE && c.y === c.prevY, () => ({ up: true }))
+    until(sim, () => feet(sim) === (SKY_ROWS + 7) * TILE && c.y === feet(sim) && c.y === c.prevY, () => ({ up: true }))
     expect(sim.player.climb).toBe(true)
     until(sim, () => sim.cargoRiding === LIFT, () => ({ up: true, right: true }), 20)
     expect(rise(sim, { up: true, right: true })).toBe(0)
@@ -296,7 +297,7 @@ describe('a hit that throws him off Nimbus and off the net', () => {
   function thrown(deckRow: number, tiles: number, phase: number, y: number, keys: Partial<SimInput>): SimState {
     const deck = shuttle(tiles, deckRow, tiles > 0 ? 4 : 12)
     if (deck.look === 'ship') throw new Error('a ship has no phase')
-    const sim = netWith([{ ...deck, path: { ...deck.path, phase } }], [[NET_COL, 5, SAW_BLADE], [26, 11, NIMBUS]], [2, 8])
+    const sim = netWith([{ ...deck, path: { ...deck.path, phase } }], [[NET_COL, 5, SAW_BLADE], [26, 11, NIMBUS]], [2, 6])
     sim.frames = SAW_CUT_F
     hang(sim, y)
     sim.nimbus.mounted = true
@@ -582,16 +583,16 @@ describe('the room `test-harbour-joined`', () => {
     until(sim, () => sim.player.x > 19.5 * TILE, () => ({ right: true }))
     until(sim, () => sim.player.climb, () => ({ right: true, up: sim.player.x + PLAYER_W > 21 * TILE + 2 }))
     for (let f = 0; f < 12; f++) step(sim)
-    until(sim, () => feet(sim) > 10 * TILE, () => ({ down: true }))
+    until(sim, () => feet(sim) > (SKY_ROWS + 10) * TILE, () => ({ down: true }))
     until(sim, () => second.x > second.prevX && second.x > 19.5 * TILE && second.x < 20.5 * TILE)
     until(sim, () => sim.cargoRiding === SECOND, () => ({ down: true }))
     seen('net to deck')
     until(sim, () => second.x === 28 * TILE)
     until(sim, () => sim.player.x > 35 * TILE, () => ({ right: true }))
     // 3. Up the net while the lift goes up past him, and down again over him.
-    until(sim, () => solid.y === 11 * TILE && solid.y === solid.prevY)
+    until(sim, () => solid.y === (SKY_ROWS + 11) * TILE && solid.y === solid.prevY)
     until(sim, () => sim.player.climb, () => ({ right: true, up: sim.player.x + PLAYER_W > 40 * TILE + 4 }))
-    until(sim, () => feet(sim) < 8.6 * TILE, () => ({ up: true }))
+    until(sim, () => feet(sim) < (SKY_ROWS + 8.6) * TILE, () => ({ up: true }))
     until(sim, () => solid.y < sim.player.y && solid.y + solid.h > feet(sim))
     seen('lift beside a net')
     until(sim, () => solid.y > solid.prevY && solid.y > feet(sim))
@@ -606,7 +607,7 @@ describe('the room `test-harbour-joined`', () => {
     until(sim, () => sim.player.onPlatform)
     until(sim, () => sim.player.climb, () => ({ up: sim.player.x + PLAYER_W > 57 * TILE + 2 }))
     seen('Echo to net')
-    until(sim, () => feet(sim) < 5 * TILE, () => ({ up: true }))
+    until(sim, () => feet(sim) < (SKY_ROWS + 5) * TILE, () => ({ up: true }))
     step(sim, { right: true, jump: true, jumpPressed: true })
     until(sim, () => sim.goalReached, () => ({ right: true, jump: true }))
   }
@@ -654,7 +655,7 @@ describe('the room `test-harbour-joined`', () => {
           deaths = sim.deaths
           const again = starts[Math.floor(random() * starts.length)]
           sim.player.x = again.col * TILE + 2
-          sim.player.y = again.feetRow * TILE - sim.player.h
+          sim.player.y = (SKY_ROWS + again.feetRow) * TILE - sim.player.h
           continue
         }
         if (inWall(sim)) throw new Error(`in a wall: ${why}`)

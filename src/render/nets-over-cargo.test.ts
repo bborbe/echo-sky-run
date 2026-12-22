@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimState } from '../game/sim.ts'
 import { profileRules } from '../levels/level-rules.ts'
-import { LEVEL_META, LEVEL_ROWS } from '../levels/test/test-harbour-joined.level.ts'
+import { LEVEL_META, LEVEL_ROWS, SKY_ROWS } from '../levels/test/test-harbour-joined.level.ts'
 import { TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { isRigging, parseLevel, tileAt } from '../physics/tilemap.ts'
@@ -57,7 +57,7 @@ describe('a net and the cargo that passes behind it', () => {
     const map = parseLevel(LEVEL_ROWS)
     const sim = createSim(map, undefined, profileRules(LEVEL_META))
     const lift = sim.cargo.cargo[2]
-    for (let f = 0; f < 600 && !(lift.y < 8 * TILE && lift.y > 7 * TILE); f++) stepSim(sim, { ...NO_INPUT, echoPressed: false })
+    for (let f = 0; f < 600 && !(lift.y < (SKY_ROWS + 8) * TILE && lift.y > (SKY_ROWS + 7) * TILE); f++) stepSim(sim, { ...NO_INPUT, echoPressed: false })
     const draws = drawsOf(sim)
     const at = draws.findIndex((d) => d.length === 3 && d[1] === lift.x && d[2] === Math.round(lift.y) - SLING_H)
     expect(at).toBeGreaterThan(-1)

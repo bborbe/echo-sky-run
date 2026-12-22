@@ -17,24 +17,31 @@ import type { CargoSpec } from '../../game/cargo.ts'
 import type { ArtKit } from '../art-kit.ts'
 
 const COLS = 76
-const ROWS = 14
-const DOCK_ROW = 11
+/** Open sky on top: nine rows over the highest net, so that the view shows them above Pip there. */
+export const SKY_ROWS = 7
+const ROWS = SKY_ROWS + 14
+const DOCK_ROW = SKY_ROWS + 11
 
 /** Where the parts stand: a block as [first col, last col, top row, bottom row], a net as [col, top row, bottom row]. */
 export const JOINED = {
   start: [0, 7, DOCK_ROW, DOCK_ROW],
-  firstQuay: [15, 20, 5, 5],
+  firstQuay: [15, 20, SKY_ROWS + 5, SKY_ROWS + 5],
   middle: [32, 37, DOCK_ROW, DOCK_ROW],
-  highQuay: [42, 47, 7, DOCK_ROW],
-  last: [62, 75, 8, DOCK_ROW],
+  highQuay: [42, 47, SKY_ROWS + 7, DOCK_ROW],
+  last: [62, 75, SKY_ROWS + 8, DOCK_ROW],
 } as const
-export const JOINED_NETS = { up: [14, 5, 10], down: [21, 4, 10], lift: [40, 7, 10], echo: [57, 2, 9] } as const
+export const JOINED_NETS = {
+  up: [14, SKY_ROWS + 5, DOCK_ROW - 1],
+  down: [21, SKY_ROWS + 4, DOCK_ROW - 1],
+  lift: [40, SKY_ROWS + 7, DOCK_ROW - 1],
+  echo: [57, SKY_ROWS + 2, SKY_ROWS + 9],
+} as const
 
 /** The room's moving cargo, in station order. */
 export const CARGO: readonly CargoSpec[] = [
   { look: 'container', finish: 'timber', col: 8, row: DOCK_ROW, cols: 4, rows: 2, path: { axis: 'x', tiles: 6, speed: 1, holdF: 60 } },
   { look: 'container', finish: 'teal', col: 20, row: DOCK_ROW, cols: 4, rows: 2, path: { axis: 'x', tiles: 8, speed: 1, holdF: 60 } },
-  { look: 'container', finish: 'navy', col: 38, row: DOCK_ROW, cols: 4, rows: 2, solid: true, path: { axis: 'y', tiles: 7 - DOCK_ROW, speed: 0.5, holdF: 60 } },
+  { look: 'container', finish: 'navy', col: 38, row: DOCK_ROW, cols: 4, rows: 2, solid: true, path: { axis: 'y', tiles: SKY_ROWS + 7 - DOCK_ROW, speed: 0.5, holdF: 60 } },
 ]
 
 function buildRows(): readonly string[] {
@@ -47,7 +54,7 @@ function buildRows(): readonly string[] {
   }
   grid[DOCK_ROW - 1][2] = 'S'
   grid[DOCK_ROW - 1][33] = 'C'
-  grid[7][73] = 'F'
+  grid[SKY_ROWS + 7][73] = 'F'
   return grid.map((row) => row.join(''))
 }
 

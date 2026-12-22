@@ -132,7 +132,7 @@ describe('the test rooms', () => {
     expect(room?.artKit?.name).toBe('brasswater-harbour')
     // A low net (3), the tall net to the airship deck (9) and the far net across the gap (10).
     const rows = room?.rows ?? []
-    expect(rows).toHaveLength(14)
+    expect(rows).toHaveLength(22)
     expect(rows[0]).toHaveLength(48)
     const cells = rows.join('')
     expect(cells.split('S').length - 1).toBe(1)
