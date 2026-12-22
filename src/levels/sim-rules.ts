@@ -14,33 +14,20 @@ import type { SimRules } from '../game/sim.ts'
 import { createBossField } from '../boss/field.ts'
 import { createFerrierField } from '../boss/ferrier-field.ts'
 import { findLevel } from './catalogue.ts'
+import { flagRules, type RuleMeta } from './level-rules.ts'
 import { findTestRoom } from './test-rooms.ts'
 
 /** The rules the level or test room `levelId` declares. An unknown id gets none. */
 export function simRulesFor(levelId: string): SimRules {
-  const level = findLevel(levelId)
-  const echoMomentum = level?.echoMomentum ?? findTestRoom(levelId)?.echoMomentum ?? false
-  const echoByRunKey = level?.echoByRunKey ?? findTestRoom(levelId)?.echoByRunKey ?? false
-  // World 3's warp, read the same way: the level or room that declares it is the one that gets it.
-  const warp = level?.warp ?? findTestRoom(levelId)?.warp ?? false
-  const cargo = level?.cargo ?? findTestRoom(levelId)?.cargo
-  // The Echo Goggles ride on the level's own metadata, never on an id branch here: a level that
-  // declares them is the level that gets them, and every other level keeps the shipped rules.
-  const goggles = level?.goggles
+  const meta: RuleMeta | undefined = findLevel(levelId) ?? findTestRoom(levelId)
+  if (meta === undefined) return {}
   // A boss is state, not a flag: every sim gets its own fight, so a retry starts from phase 1. The
   // level names which boss; an unnamed one is the Baron, so the first boss's levels needed no edit.
   const boss =
-    level?.boss === true
-      ? level.bossId === 'ferrier'
+    meta.boss === true
+      ? meta.bossId === 'ferrier'
         ? createFerrierField()
         : createBossField()
       : undefined
-  return {
-    ...(echoMomentum ? { momentumEcho: true } : {}),
-    ...(echoByRunKey ? { echoByRunKey: true } : {}),
-    ...(warp ? { warp: true } : {}),
-    ...(cargo !== undefined ? { cargo } : {}),
-    ...(goggles !== undefined ? { echoBudget: goggles.maxEchoes, echoLifeF: goggles.lifeF } : {}),
-    ...(boss !== undefined ? { boss } : {}),
-  }
+  return { ...flagRules(meta), ...(boss !== undefined ? { boss } : {}) }
 }

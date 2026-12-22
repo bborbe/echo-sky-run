@@ -17,7 +17,8 @@
 import { writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LEVEL_1_1_ROWS } from '../levels/level1-1.level.ts'
+import { LEVEL_1_1_ROWS, LEVEL_META } from '../levels/level1-1.level.ts'
+import { profileRules } from '../levels/level-rules.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { createRng } from './rng.ts'
 import { runEpisode } from './episode.ts'
@@ -49,6 +50,7 @@ const outputSize = ACTION_SIZE
 const dim = paramCount(inputSize, hiddenSize, outputSize)
 const cfg: EpisodeConfig = { inputSize, hiddenSize, outputSize, maxFrames }
 const map = parseLevel(LEVEL_1_1_ROWS)
+const rules = profileRules(LEVEL_META)
 
 const rng = createRng(seed)
 const theta = new Float64Array(dim)
@@ -78,10 +80,10 @@ for (let gen = 0; gen < generations; gen++) {
       plus[i] = theta[i] + sigma * eps[i]
       minus[i] = theta[i] - sigma * eps[i]
     }
-    rewards[2 * k] = runEpisode(plus, map, cfg).reward
+    rewards[2 * k] = runEpisode(plus, map, cfg, rules).reward
     const negEps = epsSigned[2 * k + 1]
     for (let i = 0; i < dim; i++) negEps[i] = -eps[i]
-    rewards[2 * k + 1] = runEpisode(minus, map, cfg).reward
+    rewards[2 * k + 1] = runEpisode(minus, map, cfg, rules).reward
     episodes += 2
   }
 
@@ -100,7 +102,7 @@ for (let gen = 0; gen < generations; gen++) {
   }
 
   // --- score the current (deterministic) policy: the run's real measure, and the first-clear clock
-  const evalResult = runEpisode(theta, map, cfg)
+  const evalResult = runEpisode(theta, map, cfg, rules)
   episodes += 1
   if (evalResult.reward > bestReward) {
     bestReward = evalResult.reward
@@ -124,7 +126,7 @@ for (let gen = 0; gen < generations; gen++) {
 const totalMs = Date.now() - startedAt
 
 // --- verify the best policy deterministically: it must clear, not merely score well
-const verification = runEpisode(bestTheta, map, cfg)
+const verification = runEpisode(bestTheta, map, cfg, rules)
 episodes += 1
 
 const here = dirname(fileURLToPath(import.meta.url))

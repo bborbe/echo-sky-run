@@ -12,15 +12,16 @@
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import { runAutopilot } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
-import { LEVEL_4_1_ECHO_AT_X, LEVEL_4_1_ECHO_PLACEMENTS, LEVEL_ROWS } from './level4-1.level.ts'
+import { LEVEL_4_1_ECHO_AT_X, LEVEL_4_1_ECHO_PLACEMENTS, LEVEL_META, LEVEL_ROWS } from './level4-1.level.ts'
+import { profileRules } from './level-rules.ts'
 
-/** The toolkit profile the route and its tests run. Momentum is the level's own rule. */
+/** The toolkit profile the route and its tests run. */
 export const LEVEL_4_1_PROFILE: LevelToolkitProfile = {
   id: '4-1',
   rows: LEVEL_ROWS,
   echoAtX: LEVEL_4_1_ECHO_AT_X,
   echoPlacements: LEVEL_4_1_ECHO_PLACEMENTS,
-  rules: { momentumEcho: true },
+  rules: profileRules(LEVEL_META),
 }
 
 /** Play 4-1 along the casual baseline (no sprint) through the real `stepSim`. */

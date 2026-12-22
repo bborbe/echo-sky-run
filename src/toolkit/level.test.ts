@@ -39,10 +39,10 @@ describe('the level grammar', () => {
 
   it('refuses a level that has an Echo beat but no declared Echo spot', () => {
     expect(() =>
-      requireEchoAnswer({ id: 'synthetic', rows: stripWithGap(14), echoAtX: null }),
+      requireEchoAnswer({ id: 'synthetic', rows: stripWithGap(14), echoAtX: null, rules: {} }),
     ).toThrow(/has an Echo beat but declares no echoAtX/)
     expect(() =>
-      requireEchoAnswer({ id: 'synthetic', rows: stripWithGap(14), echoAtX: 200 }),
+      requireEchoAnswer({ id: 'synthetic', rows: stripWithGap(14), echoAtX: 200, rules: {} }),
     ).not.toThrow()
   })
 })

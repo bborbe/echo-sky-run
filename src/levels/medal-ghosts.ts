@@ -27,9 +27,6 @@ export const MEDAL_GHOST_TARGETS: Readonly<Record<Medal, number>> = {
   bronze: 1224,
 }
 
-/** The rules of a level that declares none. A function, because a boss in them is one sim's own fight. */
-const NO_RULES = (): SimRules => ({})
-
 /**
  * Stretch a recorded run toward a target frame count by standing still **before** it starts, then
  * trim to the frame the flag is actually touched.
@@ -38,12 +35,14 @@ const NO_RULES = (): SimRules => ({})
  * few frames faster than it did cold and the flag is reached before the padded plan ends. Slicing to
  * `sim.frames` keeps the run a real one that ends on the goal touch, with no trailing frames past
  * `goalReached` — the property that stops a padded trace impersonating a slower medal.
+ *
+ * `rulesFor` builds the level's own rules, a function because a boss in them is one sim's own fight.
  */
 export function stretchPlan(
   map: TileMap,
   inputs: readonly SimInput[],
   targetFrames: number,
-  rulesFor: () => SimRules = NO_RULES,
+  rulesFor: () => SimRules,
 ): SimInput[] {
   const idleFrames = Math.max(0, targetFrames - inputs.length)
   const padded: SimInput[] = []
@@ -59,7 +58,7 @@ export function stretchPlan(
 export function buildMedalGhostTraces(
   map: TileMap,
   inputs: readonly SimInput[],
-  rulesFor: () => SimRules = NO_RULES,
+  rulesFor: () => SimRules,
 ): ReadonlyMap<Medal, GhostTrace> {
   const traces = new Map<Medal, GhostTrace>()
   for (const [tier, target] of Object.entries(MEDAL_GHOST_TARGETS) as [Medal, number][]) {

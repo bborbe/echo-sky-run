@@ -171,7 +171,7 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
 
   const jitter = jitterClear(profile)
   const spots = safeSpotReport(profile)
-  const fuzz = fuzzLevel(profile.rows)
+  const fuzz = fuzzLevel(profile.rows, { rulesFor: () => profile.rules })
 
   const encounters = encounterList(map)
   const echo = encounters.filter((e) => e.mechanic === 'echo').sort((a, b) => a.x - b.x)

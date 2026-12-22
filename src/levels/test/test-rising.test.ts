@@ -6,13 +6,15 @@ import { PLAYER_W, TILE, WALK_MAX } from '../../physics/constants.ts'
 import { NO_INPUT } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
-import { CARGO, LEVEL_ROWS, RISING_ROOM } from './test-rising.level.ts'
+import { profileRules } from '../level-rules.ts'
+import { CARGO, LEVEL_META, LEVEL_ROWS, RISING_ROOM } from './test-rising.level.ts'
 
 // The rising container, played through the real fixed step with key presses alone. A launch is timed
 // from the frame the container lands in the yard, which is the cue a player sees.
 
 const IDLE: SimInput = { ...NO_INPUT, echoPressed: false }
 const MAP = parseLevel(LEVEL_ROWS)
+const RULES = profileRules(LEVEL_META)
 const DOCK_Y = RISING_ROOM.dockRow * TILE
 /** Frames until the container next lands after its first lift: the cue. Its whole cycle, in frames. */
 const PERIOD_F = cargoPeriodF((CARGO[0] as HungCargo).path)
@@ -44,7 +46,7 @@ interface Outcome {
 }
 
 function room(from: Launch['from']): SimState {
-  const sim = createSim(MAP, undefined, { momentumEcho: true, echoByRunKey: true, cargo: CARGO })
+  const sim = createSim(MAP, undefined, RULES)
   // Every way takes off beside the bollard.
   sim.player.x = FROM_COL[from] * TILE
   sim.player.y = DOCK_Y - sim.player.h

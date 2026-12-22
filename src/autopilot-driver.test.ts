@@ -28,6 +28,7 @@ const LEVEL_1_1: LevelToolkitProfile = {
   id: '1-1',
   rows: LEVEL_1_1_ROWS,
   echoAtX: LEVEL_1_1_ECHO_AT_X,
+  rules: {},
 }
 
 /**
@@ -59,6 +60,7 @@ const SYNTHETIC: LevelToolkitProfile = {
   id: 'synthetic',
   rows: syntheticRows(48, SYNTHETIC_GAP.firstCol, SYNTHETIC_GAP.lastCol, 8),
   echoAtX: (SYNTHETIC_GAP.firstCol + 6) * TILE,
+  rules: {},
 }
 
 /** Drive a level through the driver, the way the frame loop does. */

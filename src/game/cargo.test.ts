@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { CARGO, CARGO_YARD, LEVEL_ROWS } from '../levels/test/test-cargo.level.ts'
+import { profileRules } from '../levels/level-rules.ts'
+import { CARGO, CARGO_YARD, LEVEL_META, LEVEL_ROWS } from '../levels/test/test-cargo.level.ts'
 import { overlapsSolid } from '../physics/collision.ts'
 import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
@@ -30,7 +31,7 @@ function until(sim: SimState, done: () => boolean, input: () => Partial<SimInput
 }
 
 function yard(at?: { x: number; y: number }): SimState {
-  const sim = createSim(parseLevel(LEVEL_ROWS), undefined, { momentumEcho: true, echoByRunKey: true, cargo: CARGO })
+  const sim = createSim(parseLevel(LEVEL_ROWS), undefined, profileRules(LEVEL_META))
   if (at !== undefined) {
     sim.player.x = at.x
     sim.player.y = at.y
@@ -685,8 +686,8 @@ describe('the solver’s view of cargo', () => {
     const found = solve({ ...options, rules: { cargo } })
     expect(found.verdict).toBe('reachable')
     expect(replay(parseLevel(rows), found.inputs ?? [], options.target, { cargo }).won).toBe(true)
-    expect(replay(parseLevel(rows), found.inputs ?? [], options.target).won).toBe(false)
-    expect(solve(options).verdict).not.toBe('reachable')
+    expect(replay(parseLevel(rows), found.inputs ?? [], options.target, {}).won).toBe(false)
+    expect(solve({ ...options, rules: {} }).verdict).not.toBe('reachable')
   })
 
   it('keys where the cargo is and whether Pip rides it, and encodes every frame of a ride', () => {

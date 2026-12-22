@@ -18,7 +18,8 @@ import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import { runAutopilot } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import { TILE } from '../physics/constants.ts'
-import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_ROWS } from './level1-1.level.ts'
+import { LEVEL_1_1_ECHO_AT_X, LEVEL_1_1_ROWS, LEVEL_META } from './level1-1.level.ts'
+import { profileRules } from './level-rules.ts'
 
 /**
  * The tile the route stops sprinting at: the flat opening runs to here, and the line runs from the
@@ -36,6 +37,7 @@ export const LEVEL_1_1_PROFILE: LevelToolkitProfile = {
   id: '1-1',
   rows: LEVEL_1_1_ROWS,
   echoAtX: LEVEL_1_1_ECHO_AT_X,
+  rules: profileRules(LEVEL_META),
 }
 
 /** Play 1-1 along the fast route through the real `stepSim`, exactly as the autopilot plays it. */

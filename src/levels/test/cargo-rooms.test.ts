@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
+import { createSim, stepSim, type SimState } from '../../game/sim.ts'
+import { NO_INPUT } from '../../physics/player.ts'
+import { profileRules } from '../level-rules.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import * as cargo from './test-cargo.level.ts'
@@ -18,6 +21,23 @@ describe.each([cargo, riding, rising])('$LEVEL_META.id', ({ LEVEL_META, LEVEL_RO
     expect(resolved.kind).toBe('test')
     expect(resolved.rows).toEqual(LEVEL_ROWS)
     expect(simRulesFor(LEVEL_META.id)).toEqual({ momentumEcho: true, echoByRunKey: true, cargo: CARGO })
+  })
+
+  it('gives every run its own moving cargo, and never writes to what the level declares', () => {
+    const rules = profileRules(LEVEL_META)
+    expect(rules).toEqual(simRulesFor(LEVEL_META.id))
+    const declared = JSON.stringify(rules.cargo)
+    const places = (sim: SimState): string => JSON.stringify(sim.cargo.cargo.map((c) => [c.x, c.y, c.prevX, c.prevY, c.sailed]))
+    const [ran, waiting] = [createSim(map, undefined, rules), createSim(map, undefined, rules)]
+    const start = places(waiting)
+    // Past the last flagpole, so that a ship sails too.
+    ran.player.x = (map.cols - 8) * 16
+    for (let f = 0; f < 90; f++) stepSim(ran, { ...NO_INPUT, echoPressed: false })
+    expect(places(ran)).not.toBe(start)
+    expect(places(waiting)).toBe(start)
+    ran.cargo.cargo.forEach((c, i) => expect(c).not.toBe(waiting.cargo.cargo[i]))
+    expect(places(createSim(map, undefined, rules))).toBe(start)
+    expect(JSON.stringify(rules.cargo)).toBe(declared)
   })
 
   it('makes nobody Super: every flag stands left of the middle', () => {

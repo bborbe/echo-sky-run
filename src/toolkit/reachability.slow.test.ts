@@ -39,7 +39,7 @@ const WALLED_OFF_ROWS: readonly string[] = [
 
 describe('the solver drives the real simulation', () => {
   it('replays a found completion through stepSim to the goal', () => {
-    const result = solve({ rows: LEVEL_1_1_SPEC.rows, target: GOAL, echo: true, strip: true })
+    const result = solve({ rows: LEVEL_1_1_SPEC.rows, target: GOAL, echo: true, strip: true, rules: LEVEL_1_1_SPEC.rules })
     expect(result.verdict).toBe('reachable')
     expect(result.inputs).not.toBeNull()
 
@@ -56,19 +56,19 @@ describe('the solver drives the real simulation', () => {
   })
 
   it('replays the 1-2 completion to the goal', () => {
-    const result = solve({ rows: LEVEL_1_2_SPEC.rows, target: GOAL, echo: true, strip: true })
+    const result = solve({ rows: LEVEL_1_2_SPEC.rows, target: GOAL, echo: true, strip: true, rules: LEVEL_1_2_SPEC.rules })
     expect(result.verdict).toBe('reachable')
     const map = parseLevel(stripEnemiesAndItems(LEVEL_1_2_SPEC.rows))
-    expect(replay(map, result.inputs ?? [], GOAL).won).toBe(true)
+    expect(replay(map, result.inputs ?? [], GOAL, {}).won).toBe(true)
   })
 })
 
 describe('Echo necessity', () => {
   it('reaches 1-2’s Echo beat with the Echo', () => {
-    const result = solve({ rows: LEVEL_1_2_SPEC.rows, target: BEAT.target, echo: true, strip: true, via: BEAT.via })
+    const result = solve({ rows: LEVEL_1_2_SPEC.rows, target: BEAT.target, echo: true, strip: true, via: BEAT.via, rules: LEVEL_1_2_SPEC.rules })
     expect(result.verdict).toBe('reachable')
     const map = parseLevel(stripEnemiesAndItems(LEVEL_1_2_SPEC.rows))
-    expect(replay(map, result.inputs ?? [], BEAT.target).won).toBe(true)
+    expect(replay(map, result.inputs ?? [], BEAT.target, {}).won).toBe(true)
   })
 
   it('cannot reach 1-2’s Echo beat without the Echo, and says how it knows', () => {
@@ -79,6 +79,7 @@ describe('Echo necessity', () => {
       strip: true,
       via: BEAT.via,
       caps: SMALL_CAP,
+      rules: LEVEL_1_2_SPEC.rules,
     })
     expect(result.verdict).toBe('unreachable')
     expect(result.reason).toContain('static proof')
@@ -87,14 +88,14 @@ describe('Echo necessity', () => {
   it('records 1-2’s goal as reachable without the Echo — the running line is by design', () => {
     // The level's own toolkit test says "a player who never climbs still finishes". A solver that
     // reported this unreachable would be sending someone to redesign a level that is fine.
-    const result = solve({ rows: LEVEL_1_2_SPEC.rows, target: GOAL, echo: false, strip: true })
+    const result = solve({ rows: LEVEL_1_2_SPEC.rows, target: GOAL, echo: false, strip: true, rules: LEVEL_1_2_SPEC.rules })
     expect(result.verdict).toBe('reachable')
     const map = parseLevel(stripEnemiesAndItems(LEVEL_1_2_SPEC.rows))
-    expect(replay(map, result.inputs ?? [], GOAL).won).toBe(true)
+    expect(replay(map, result.inputs ?? [], GOAL, {}).won).toBe(true)
   })
 
   it('records 1-1 without the Echo honestly — inconclusive, never a guessed unreachable', () => {
-    const result = solve({ rows: LEVEL_1_1_SPEC.rows, target: GOAL, echo: false, strip: true, caps: SMALL_CAP })
+    const result = solve({ rows: LEVEL_1_1_SPEC.rows, target: GOAL, echo: false, strip: true, caps: SMALL_CAP, rules: LEVEL_1_1_SPEC.rules })
     expect(result.verdict).toBe('inconclusive')
     expect(result.cap).toBe('states')
     expect(result.reason).toContain('states cap')
@@ -103,7 +104,7 @@ describe('Echo necessity', () => {
 
 describe('the three-valued contract', () => {
   it('reports a walled-off goal as unreachable, by exhausting the space', () => {
-    const result = solve({ rows: WALLED_OFF_ROWS, target: GOAL, echo: true, strip: true })
+    const result = solve({ rows: WALLED_OFF_ROWS, target: GOAL, echo: true, strip: true, rules: {} })
     expect(result.verdict).toBe('unreachable')
     expect(result.stats.engine).toBe('exact')
     expect(result.reason).toContain('exhausted')
@@ -116,6 +117,7 @@ describe('the three-valued contract', () => {
       echo: false,
       strip: true,
       caps: { maxStates: 5_000 },
+      rules: LEVEL_1_1_SPEC.rules,
     })
     expect(result.verdict).toBe('inconclusive')
     expect(result.cap).toBe('states')
@@ -152,14 +154,14 @@ describe('held-out: the verdict follows the geometry', () => {
     rows.map((r, i) => (i === row ? r.slice(0, col) + ch + r.slice(col + 1) : r))
 
   it('flips the sealed room to reachable when the wall is opened', () => {
-    const sealed = solve({ rows: WALLED_OFF_ROWS, target: GOAL, echo: true, strip: true })
+    const sealed = solve({ rows: WALLED_OFF_ROWS, target: GOAL, echo: true, strip: true, rules: {} })
     expect(sealed.verdict).toBe('unreachable')
 
     // Row 1 is `#S#F#`; open the wall at col 2 and the same goal becomes reachable.
     const opened = withCell(WALLED_OFF_ROWS, 2, 1, '.')
-    const result = solve({ rows: opened, target: GOAL, echo: true, strip: true })
+    const result = solve({ rows: opened, target: GOAL, echo: true, strip: true, rules: {} })
     expect(result.verdict).toBe('reachable')
-    expect(replay(parseLevel(stripEnemiesAndItems(opened)), result.inputs ?? [], GOAL).won).toBe(true)
+    expect(replay(parseLevel(stripEnemiesAndItems(opened)), result.inputs ?? [], GOAL, {}).won).toBe(true)
   })
 
   it('stops reaching 1-2’s Echo beat when the corridor mouth is sealed', () => {
@@ -175,10 +177,10 @@ describe('held-out: the verdict follows the geometry', () => {
       sealed = withCell(sealed, LEVEL_1_2_LEDGE.firstCol, row, '#')
     }
 
-    const before = solve({ rows: LEVEL_1_2_SPEC.rows, target: BEAT.target, echo: true, strip: true, via: BEAT.via })
+    const before = solve({ rows: LEVEL_1_2_SPEC.rows, target: BEAT.target, echo: true, strip: true, via: BEAT.via, rules: LEVEL_1_2_SPEC.rules })
     expect(before.verdict).toBe('reachable')
 
-    const after = solve({ rows: sealed, target: BEAT.target, echo: true, strip: true, via: BEAT.via, caps: SMALL_CAP })
+    const after = solve({ rows: sealed, target: BEAT.target, echo: true, strip: true, via: BEAT.via, caps: SMALL_CAP, rules: {} })
     expect(after.verdict).not.toBe('reachable')
   })
 })

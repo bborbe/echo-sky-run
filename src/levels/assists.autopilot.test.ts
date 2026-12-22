@@ -13,8 +13,8 @@ import { freshSave, markSkipped } from '../save/save.ts'
 const ALL_ASSISTS: Assists = { invincible: true, longEcho: true, recharge: true, skip: true }
 
 const LEVELS: readonly LevelToolkitProfile[] = [
-  { id: '1-1', rows: LEVEL_1_1_ROWS, echoAtX: LEVEL_1_1_ECHO_AT_X },
-  { id: '1-2', rows: LEVEL_1_2_ROWS, echoAtX: null },
+  { id: '1-1', rows: LEVEL_1_1_ROWS, echoAtX: LEVEL_1_1_ECHO_AT_X, rules: {} },
+  { id: '1-2', rows: LEVEL_1_2_ROWS, echoAtX: null, rules: {} },
   LEVEL_1_3_PROFILE,
 ]
 

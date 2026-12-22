@@ -352,7 +352,7 @@ if (challenge !== null && challengeVerdict?.ok !== true) {
 /** The medal ghosts `?ghosts=` asks for. */
 function buildMedalGhostViews(): readonly GhostView[] | undefined {
   if (levelId !== '1-1' || requestedGhostTiers.length === 0) return undefined
-  const traces = buildMedalGhostTraces(map, decodeInputs(LEVEL_1_1_REPLAY.inputs), () => simRulesFor(levelId))
+  const traces = buildMedalGhostTraces(map, decodeInputs(LEVEL_1_1_REPLAY.inputs), () => simRulesFor(currentLevel))
   const views: GhostView[] = []
   for (const tier of requestedGhostTiers) {
     const trace = traces.get(tier as Medal)
@@ -721,7 +721,7 @@ stepper.setSpeed(settings.speed)
  * Reconciled every frame, so a focus move cancels the run before it and a menu exit cancels the last
  * — the runner holds at most one run, which is what makes that guarantee structural.
  */
-const previewRunner = createPreviewRunner(autopilotPlanFor)
+const previewRunner = createPreviewRunner(autopilotPlanFor, simRulesFor)
 const previewStepper = new FixedStepper()
 let sim: SimState = newSim()
 let prevX = sim.player.x

@@ -9,6 +9,7 @@ import { previewSource, previewSourceForRows, worldStateOf } from '../render/pre
 import { WorldPainter } from '../render/world.ts'
 import { LEVEL_CATALOGUE, type LevelEntry } from './catalogue.ts'
 import { verifyChallenge } from './challenge.ts'
+import { flagRules } from './level-rules.ts'
 import { stretchPlan } from './medal-ghosts.ts'
 import { recordRun } from './record.ts'
 import { encodeInputs } from './replay-format.ts'
@@ -69,7 +70,7 @@ describe('a run over cargo, played again', () => {
     const level = { ...LEVEL_CATALOGUE[0], id: ID, rows: LEVEL_ROWS, cargo: CARGO, echoMomentum: true } as LevelEntry
     expect(previewSource(level).state.cargo).toHaveLength(1)
     expect(previewSourceForRows(LEVEL_ROWS, simRulesFor(ID)).state.cargo).toHaveLength(1)
-    const runner = createPreviewRunner(() => null)
+    const runner = createPreviewRunner(() => null, simRulesFor)
     runner.focus(level)
     const { sim } = runner.current()!
     const y = sim.cargo.cargo[0].y
@@ -77,11 +78,13 @@ describe('a run over cargo, played again', () => {
     expect(worldStateOf(sim, 0, 0).cargo?.[0].y).toBeLessThan(y)
   })
 
-  it('changes no existing level’s live preview: only a level with cargo runs under its rules', () => {
+  it('every level’s live preview runs under its own rules, without its boss', () => {
     for (const level of LEVEL_CATALOGUE) {
-      const runner = createPreviewRunner(() => null)
+      const runner = createPreviewRunner(() => null, simRulesFor)
       runner.focus(level)
-      expect(runner.current()?.sim.rules, level.id).toEqual({})
+      const sim = runner.current()!.sim
+      expect(sim.rules, level.id).toEqual(flagRules(level))
+      expect(sim.boss, level.id).toBeNull()
     }
   })
 })

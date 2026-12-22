@@ -15,7 +15,8 @@
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import { runAutopilot } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
-import { LEVEL_ROWS } from './level2-S.level.ts'
+import { LEVEL_META, LEVEL_ROWS } from './level2-S.level.ts'
+import { profileRules } from './level-rules.ts'
 import { SETPIECE_BEATS } from './setpiece.ts'
 
 /** The beats the route sprints: the two the beat table marks `sprint: true`. */
@@ -35,6 +36,7 @@ export const LEVEL_2_S_PROFILE: LevelToolkitProfile = {
     sprint: SETPIECE_BEATS.map((beat) => beat.gapFrom),
     noSprint: SETPIECE_BEATS.map((beat) => beat.gapFrom),
   },
+  rules: profileRules(LEVEL_META),
 }
 
 /** Play 2-S along the fast route through the real `stepSim`, exactly as the autopilot plays it. */
@@ -42,7 +44,6 @@ export function runLevel2SFastRoute(): AutopilotRun {
   return runAutopilot(LEVEL_2_S_PROFILE, {
     sprintPlan: level2SFastRouteSprintAt,
     maxFrames: 12000,
-    rules: { momentumEcho: true },
   })
 }
 

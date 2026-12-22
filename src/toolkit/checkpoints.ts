@@ -23,7 +23,7 @@ import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { PLAYER_W, TILE, WALK_MAX } from '../physics/constants.ts'
 import { CHECKPOINT, findTile, findTiles, GOAL, SPAWN, type TileMap } from '../physics/tilemap.ts'
 import { autopilotDecision, resolveEchoPlacements } from './autopilot.ts'
-import { profileMap, requireEchoAnswer, type LevelToolkitProfile } from './level.ts'
+import { profileMap, requireEchoAnswer, type LevelToolkitProfile, type ProfileRules } from './level.ts'
 
 /** The guide's gate: no stretch of play longer than this between respawn points. */
 export const CHECKPOINT_GAP_MAX_S = 45
@@ -202,10 +202,15 @@ export function checkpointGaps(profile: LevelToolkitProfile): {
  *
  * `at` names the respawn point to test. Without it the measurement is the level start; with a
  * checkpoint the run claims it first (standing on its column, exactly as the engine does), so a flag
- * boxed into a solid pocket reads `Infinity` instead of borrowing the spawn's clean respawn.
+ * boxed into a solid pocket reads `Infinity` instead of borrowing the spawn's clean respawn. `rules` are
+ * the level's own.
  */
-export function respawnToControlFrames(map: TileMap, at?: { readonly x: number; readonly y: number }): number {
-  const sim = createSim(map)
+export function respawnToControlFrames(
+  map: TileMap,
+  at: { readonly x: number; readonly y: number } | undefined,
+  rules: ProfileRules,
+): number {
+  const sim = createSim(map, undefined, rules)
   if (at !== undefined) {
     // Claim the flags in level order, up to and including the one under test: the engine only arms
     // the next flag, so standing on a later one alone would claim nothing.
@@ -247,7 +252,7 @@ export function checkpointReport(profile: LevelToolkitProfile): CheckpointReport
   const points = [spawn, ...findTiles(map, CHECKPOINT)].filter(
     (cell): cell is { x: number; y: number } => cell !== null,
   )
-  const respawnToControl = Math.max(...points.map((point) => respawnToControlFrames(map, point)))
+  const respawnToControl = Math.max(...points.map((point) => respawnToControlFrames(map, point, profile.rules)))
   return {
     gaps,
     respawnToControlFrames: respawnToControl,

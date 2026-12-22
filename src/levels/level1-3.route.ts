@@ -18,7 +18,8 @@ import { autopilotDecision, runAutopilot } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import type { SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
-import { LEVEL_1_3_ECHO_PLACEMENTS, LEVEL_1_3_ECHO_X, LEVEL_1_3_SECTION_BOUNDS, LEVEL_ROWS } from './level1-3.level.ts'
+import { LEVEL_1_3_ECHO_PLACEMENTS, LEVEL_1_3_ECHO_X, LEVEL_1_3_SECTION_BOUNDS, LEVEL_META, LEVEL_ROWS } from './level1-3.level.ts'
+import { profileRules } from './level-rules.ts'
 
 /**
  * The tile the route stops sprinting at, on the summit. Measured by a sweep of windows ending at tiles
@@ -44,6 +45,7 @@ export const LEVEL_1_3_PROFILE: LevelToolkitProfile = {
   echoAtX: LEVEL_1_3_ECHO_X,
   echoPlacements: LEVEL_1_3_ECHO_PLACEMENTS,
   sectionBounds: LEVEL_1_3_SECTION_BOUNDS,
+  rules: profileRules(LEVEL_META),
 }
 
 /**

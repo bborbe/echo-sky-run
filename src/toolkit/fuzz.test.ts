@@ -6,14 +6,14 @@ import { WELL_FIXTURE, fuzzLevel, randomInput } from './fuzz.ts'
 
 describe('the fuzz check', () => {
   it('finds no soft-lock, no overlap with a solid, and no crash on 1-1', () => {
-    const findings = fuzzLevel(LEVEL_1_1_ROWS)
+    const findings = fuzzLevel(LEVEL_1_1_ROWS, { rulesFor: () => ({}) })
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 
   it('has a fuzz check that actually fires: a capped well is reported as a freeze', () => {
     // The known positive. Without it, a clean run on a real level could come from a detector that
     // never fires.
-    const findings = fuzzLevel(WELL_FIXTURE, { runs: 1, frames: 800 })
+    const findings = fuzzLevel(WELL_FIXTURE, { runs: 1, frames: 800, rulesFor: () => ({}) })
     expect(findings.length).toBeGreaterThan(0)
     expect(findings[0].kind).toBe('frozen')
   })

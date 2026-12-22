@@ -20,7 +20,9 @@ import {
   LEVEL_1_1_ECHO_AT_X,
   LEVEL_1_1_ROWS,
   LEVEL_1_1_SECTION_BOUNDS,
+  LEVEL_META,
 } from './level1-1.level.ts'
+import { profileRules } from './level-rules.ts'
 import {
   LEVEL_1_1_AUTOPILOT_FRAMES,
   LEVEL_1_1_CASUAL_FRAMES,
@@ -112,7 +114,7 @@ describe('level 1-1 fast route', () => {
 
   it('adds no blind landing beyond the sprint clear', () => {
     const route = runLevel11FastRoute()
-    const sprint = runAutopilot({ id: '1-1', rows: LEVEL_1_1_ROWS, echoAtX: LEVEL_1_1_ECHO_AT_X })
+    const sprint = runAutopilot({ id: '1-1', rows: LEVEL_1_1_ROWS, echoAtX: LEVEL_1_1_ECHO_AT_X, rules: profileRules(LEVEL_META) })
 
     const routeBlind = blindJumps(route.takeoffs, VIEW_W)
     const sprintBlind = blindJumps(sprint.takeoffs, VIEW_W)
@@ -129,7 +131,7 @@ describe('level 1-1 fast route', () => {
     expect(level11FastRouteSprintAt((LEVEL_1_1_FAST_ROUTE_SPRINT_UNTIL_TILE - 1) * TILE)).toBe(true)
     expect(level11FastRouteSprintAt(LEVEL_1_1_FAST_ROUTE_SPRINT_UNTIL_TILE * TILE)).toBe(false)
     // A held sprint clears faster than the band's lower edge — which is why the route is a plan.
-    expect(runAutopilot({ id: '1-1', rows: LEVEL_1_1_ROWS, echoAtX: LEVEL_1_1_ECHO_AT_X }, { sprint: true }).frames).toBeLessThan(
+    expect(runAutopilot({ id: '1-1', rows: LEVEL_1_1_ROWS, echoAtX: LEVEL_1_1_ECHO_AT_X, rules: profileRules(LEVEL_META) }, { sprint: true }).frames).toBeLessThan(
       LEVEL_1_1_FAST_FRAMES,
     )
   })

@@ -53,7 +53,7 @@ export function sprintTrace(profile: LevelToolkitProfile): MapTrace {
   runAutopilot(profile, { sprint: true, record: inputs })
 
   const map = profileMap(profile)
-  const sim = createSim(map)
+  const sim = createSim(map, undefined, profile.rules)
   const path: MapPoint[] = []
   const echoes: EchoMark[] = []
   const used = new Set<Echo>()

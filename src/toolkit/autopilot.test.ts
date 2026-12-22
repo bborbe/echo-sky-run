@@ -96,6 +96,7 @@ const CLIMB_FIXTURE: LevelToolkitProfile = {
     '######################',
   ],
   echoAtX: null,
+  rules: {},
 }
 
 describe('the autopilot decision', () => {
@@ -197,6 +198,7 @@ const TWO_LIFT: LevelToolkitProfile = {
   rows: TWO_LIFT_ROWS,
   echoAtX: null,
   echoPlacements: { sprint: [200, 424], noSprint: [192, 416] },
+  rules: {},
 }
 
 describe('per-speed Echo placements', () => {

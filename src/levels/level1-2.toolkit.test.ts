@@ -27,7 +27,9 @@ import {
   LEVEL_1_2_PITS,
   LEVEL_1_2_ROWS,
   LEVEL_1_2_SWITCH_COL,
+  LEVEL_META,
 } from './level1-2.level.ts'
+import { profileRules } from './level-rules.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { stepSwitches } from '../game/switches.ts'
 import { ECHO_LIFE_F, echoBoxAt } from '../echo/echo.ts'
@@ -52,6 +54,7 @@ const LEVEL: LevelToolkitProfile = {
   // declares no answer. `requireEchoAnswer` refuses a level that has a beat and no answer, which is
   // what keeps this honest once the switch stretch is laid out.
   echoAtX: null,
+  rules: profileRules(LEVEL_META),
 }
 
 const MAP = profileMap(LEVEL)
@@ -348,7 +351,7 @@ describe('level 1-2 passes the level toolkit', () => {
   })
 
   it('survives random input with no soft-lock, solid overlap or crash (K)', () => {
-    const findings = fuzzLevel(LEVEL_1_2_ROWS, { runs: 12, frames: 2400 })
+    const findings = fuzzLevel(LEVEL_1_2_ROWS, { runs: 12, frames: 2400, rulesFor: () => profileRules(LEVEL_META) })
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 

@@ -4,7 +4,8 @@ import { PLAYER_W, RUN_MAX, SPRINT_MAX, TILE, WALK_MAX } from '../../physics/con
 import { NO_INPUT } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { cloneSim, stateKey } from '../../toolkit/reachability.ts'
-import { CARGO, LEVEL_ROWS, RIDING_ROOM } from './test-riding.level.ts'
+import { profileRules } from '../level-rules.ts'
+import { CARGO, LEVEL_META, LEVEL_ROWS, RIDING_ROOM } from './test-riding.level.ts'
 
 // The riding room, played through the real fixed step with nothing but key presses. A ride starts from
 // a spot on its dock, as the `?x=&y=` spawn URL gives, and every press is a frame number, so a ride is
@@ -15,6 +16,7 @@ import { CARGO, LEVEL_ROWS, RIDING_ROOM } from './test-riding.level.ts'
 
 const IDLE: SimInput = { ...NO_INPUT, echoPressed: false }
 const MAP = parseLevel(LEVEL_ROWS)
+const RULES = profileRules(LEVEL_META)
 const [CONTAINER, SHIP] = [0, 1]
 /** The longest a crossing that needs one Echo may take. */
 const LIMIT_F = 180
@@ -58,7 +60,7 @@ interface Outcome {
 }
 
 function start(col: number): SimState {
-  const sim = createSim(MAP, undefined, { momentumEcho: true, echoByRunKey: true, cargo: CARGO })
+  const sim = createSim(MAP, undefined, RULES)
   sim.player.x = col * TILE
   sim.player.y = 11 * TILE - sim.player.h
   sim.respawn = { x: sim.player.x, y: sim.player.y }
