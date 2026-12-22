@@ -2728,7 +2728,7 @@ try {
   // The header answers "what is left" for both dimensions. This fixture's save has two coins on 1-1
   // and no secret exit, so the header reads the totals off the save rather than off a constant.
   check(
-    mapLines.includes('WORLD 1 ◆ 2/18 · ✦ 0/1'),
+    mapLines.includes('WORLD 1 ◆ 2/18 · ✦ 0/2'),
     'the world header reads the Relic-Coin and secret-exit totals off the save',
     JSON.stringify(mapLines),
   )
@@ -2756,17 +2756,33 @@ try {
     JSON.stringify(secretExitLines),
   )
   check(
-    secretExitLines.includes('WORLD 1 ◆ 5/18 · ✦ 1/1'),
+    secretExitLines.includes('WORLD 1 ◆ 5/18 · ✦ 1/2'),
     'the header counts the found secret exit alongside the collected coins',
     JSON.stringify(secretExitLines),
   )
-  // The gate actually opens: this save holds the only secret exit, so the map draws its payoff line.
-  // Asserted here rather than only in a unit fixture, because "reachable in real play" is the claim
-  // a predicate test cannot make.
   check(
-    secretExitLines.includes('BONUS WORLD OPEN'),
-    'finding the only secret exit opens the bonus world on the map',
+    !secretExitLines.includes('BONUS WORLD OPEN'),
+    'one of the two secret exits does not open the bonus world',
     JSON.stringify(secretExitLines),
+  )
+  // The gate actually opens: this save holds both secret exits, 1-3's and 1-4's, so the map draws its payoff
+  // line. Asserted here rather than only in a unit fixture, because "reachable in real play" is the claim
+  // a predicate test cannot make.
+  const BOTH_SECRETS_SAVE = { ...SECRET_SAVE, unlockedLevels: [...SECRET_SAVE.unlockedLevels, '1-4'], secretExits: { '1-3': 1, '1-4': 1 } }
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), BOTH_SECRETS_SAVE)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-4 ')))
+  const bothSecretLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(
+    bothSecretLines.some((line) => line.startsWith('1-4 ') && line.endsWith('✦')) && bothSecretLines.includes('WORLD 1 ◆ 5/18 · ✦ 2/2'),
+    "the 1-4 node marks its own secret exit as found, and the header counts both",
+    JSON.stringify(bothSecretLines),
+  )
+  check(
+    bothSecretLines.includes('BONUS WORLD OPEN'),
+    'finding both secret exits opens the bonus world on the map',
+    JSON.stringify(bothSecretLines),
   )
 
   // Restore the base fixture: the checks below rely on 1-2 and 1-3 being locked, and this seed
@@ -3239,50 +3255,53 @@ try {
   )
 
   // Flicker, running: over the square, the ground's top row moves only with the camera, step by step.
-  await openFrozen('?level=1-3&x=590&y=338')
-  const squareRun = await page.evaluate(async () => {
-    const api = window.__echoSkyRun
-    const game = document.querySelector('#game')
-    const ctx = game.getContext('2d')
-    let prev = null
-    let moved = 0
-    let compared = 0
-    let mismatched = 0
-    for (let i = 0; i < 45; i++) {
-      api.step({ right: true })
-      api.hold()
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-      const cam = { x: api.drawnCameraX(), y: api.drawnCameraY() }
-      const { data } = ctx.getImageData(0, 0, game.width, game.height)
-      if (prev !== null) {
-        if (cam.x !== prev.cam.x) moved++
-        // World row 22, cols 36-44: the square's own top row.
-        let best = Infinity
-        for (const slip of [-1, 0, 1]) {
-          let bad = 0
-          let n = 0
-          for (let wy = 22 * 16; wy < 23 * 16; wy++) {
-            for (let wx = 36 * 16 + 4; wx < 45 * 16 - 4; wx++) {
-              const ax = wx - prev.cam.x
-              const bx = wx - cam.x - slip
-              const ay = wy - prev.cam.y
-              const by = wy - cam.y
-              if (Math.min(ax, bx, ay, by) < 0 || Math.max(ax, bx) >= game.width || Math.max(ay, by) >= game.height) continue
-              n++
-              const a = (ay * game.width + ax) * 4
-              const b = (by * game.width + bx) * 4
-              for (let c = 0; c < 4; c++) if (prev.data[a + c] !== data[b + c]) { bad++; break }
+  const runFlicker = async (query, row, fromCol, toCol) => {
+    await openFrozen(query)
+    return page.evaluate(async ({ row, fromCol, toCol }) => {
+      const api = window.__echoSkyRun
+      const game = document.querySelector('#game')
+      const ctx = game.getContext('2d')
+      let prev = null
+      let moved = 0
+      let compared = 0
+      let mismatched = 0
+      for (let i = 0; i < 45; i++) {
+        api.step({ right: true })
+        api.hold()
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+        const cam = { x: api.drawnCameraX(), y: api.drawnCameraY() }
+        const { data } = ctx.getImageData(0, 0, game.width, game.height)
+        if (prev !== null) {
+          if (cam.x !== prev.cam.x) moved++
+          // One world row between two columns: the ground's own top row.
+          let best = Infinity
+          for (const slip of [-1, 0, 1]) {
+            let bad = 0
+            let n = 0
+            for (let wy = row * 16; wy < (row + 1) * 16; wy++) {
+              for (let wx = fromCol * 16 + 4; wx < (toCol + 1) * 16 - 4; wx++) {
+                const ax = wx - prev.cam.x
+                const bx = wx - cam.x - slip
+                const ay = wy - prev.cam.y
+                const by = wy - cam.y
+                if (Math.min(ax, bx, ay, by) < 0 || Math.max(ax, bx) >= game.width || Math.max(ay, by) >= game.height) continue
+                n++
+                const a = (ay * game.width + ax) * 4
+                const b = (by * game.width + bx) * 4
+                for (let c = 0; c < 4; c++) if (prev.data[a + c] !== data[b + c]) { bad++; break }
+              }
             }
+            if (slip === 0) compared += n
+            best = Math.min(best, bad)
           }
-          if (slip === 0) compared += n
-          best = Math.min(best, bad)
+          mismatched += best
         }
-        mismatched += best
+        prev = { cam, data }
       }
-      prev = { cam, data }
-    }
-    return { moved, compared, mismatched }
-  })
+      return { moved, compared, mismatched }
+    }, { row, fromCol, toCol })
+  }
+  const squareRun = await runFlicker('?level=1-3&x=590&y=338', 22, 36, 44)
   check(
     squareRun.moved > 5 && squareRun.compared > 1000 && squareRun.mismatched === 0,
     'on 1-3 there is no flicker while running: the square moves only with the camera',
@@ -3330,6 +3349,107 @@ try {
   check(run1S.won, 'level 1-S is cleared', JSON.stringify(run1S))
   check(run1S.echoesPlaced === 2, 'level 1-S clears with two Echoes, one per gap', JSON.stringify(run1S))
 
+  // ---- level 1-4's pictures ------------------------------------------------------------------
+  // The same rule as on 1-1 for a solid tile, in the field, on every storey of the mill and outside.
+  const millSeams = []
+  for (const query of ['?level=1-4&x=60&y=578', '?level=1-4&x=620&y=578', '?level=1-4&x=860&y=402', '?level=1-4&x=760&y=258', '?level=1-4&x=1080&y=226']) millSeams.push(await flightSeams(query))
+  check(
+    millSeams.every((s) => s.checked > 1000 && s.holes === 0) && new Set(millSeams.map((s) => s.camY)).size > 3,
+    '1-4 has no seams in the field, on the three storeys and on the balcony: solid tiles are opaque but for their rounded outer corners',
+    JSON.stringify(millSeams),
+  )
+
+  // What the machines tell him: a stamp lights up before it comes down, a gate runs up and the chain lights
+  // while the Echo is in the gear. `millAt` plays the route up to a frame, holds it and reads the drawn canvas.
+  const millAt = async (frame, idle = 0) => {
+    await openFrozen('?level=1-4')
+    return page.evaluate(
+      async ({ frame, idle }) => {
+        const api = window.__echoSkyRun
+        const inputs = api.routeInputs()
+        for (let i = 0; i < frame; i++) api.step(inputs[i])
+        for (let i = 0; i < idle; i++) api.step({})
+        api.hold()
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+        const game = document.querySelector('#game')
+        const { data } = game.getContext('2d').getImageData(0, 0, game.width, game.height)
+        const camX = Math.round(api.cameraX())
+        const camY = Math.round(api.cameraY())
+        // Pixels of one colour in a world box, or every opaque one without a colour; -1 when the box is not all in the picture.
+        const count = (hex, x0, y0, w, h) => {
+          const want = hex === null ? [] : [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+          let n = 0
+          let seen = 0
+          for (let y = Math.max(0, y0 - camY); y < Math.min(game.height, y0 + h - camY); y++) {
+            for (let x = Math.max(0, x0 - camX); x < Math.min(game.width, x0 + w - camX); x++) {
+              seen++
+              const i = (y * game.width + x) * 4
+              if (data[i + 3] === 255 && want.every((c, k) => data[i + k] === c)) n++
+            }
+          }
+          return seen === w * h ? n : -1
+        }
+        const s = api.state()
+        // The newest Echo's ring: the one left at the second lift can still be alive.
+        const ring = api.elements().findLast((e) => e.name === 'echo-ring')
+        return {
+          x: s.x / 16,
+          y: s.y / 16,
+          lamp: count('#FFF0A0', 50 * 16, 22 * 16, 32, 3 * 16),
+          // The doorway's lowest row: a raised leaf stands in its frame over it.
+          gate: count(null, 57 * 16, 11 * 16, 32, 16),
+          bell: count(null, 74 * 16 - 6, 6 * 16, 28, 22),
+          ring: ring === undefined ? -1 : count('#E9FBFF', Math.round(ring.x), Math.round(ring.y), ring.w, ring.h),
+        }
+      },
+      { frame, idle },
+    )
+  }
+  await openFrozen('?level=1-4')
+  const mill = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    const inputs = api.routeInputs()
+    const under = []
+    let outside = -1
+    for (let i = 0; i < inputs.length; i++) {
+      const s = api.step(inputs[i])
+      // Under the first press, col 50, on the press storey's floor, row 26.
+      if (s.x + 6 < 52 * 16 && s.x + 6 > 50 * 16 && s.y > 23 * 16 && s.y < 26 * 16) under.push(i + 1)
+      if (outside < 0 && s.x > 63 * 16 && s.grounded) outside = i + 1
+    }
+    return { under: under[0], outside, echoes: inputs.flatMap((input, i) => (input.echoPressed ? [i] : [])) }
+  })
+  const pressDown = await millAt(mill.under + 30)
+  const pressUp = await millAt(mill.under - 30)
+  check(
+    pressDown.lamp > 10 && pressUp.lamp === 0,
+    "1-4's first stamp shows its lamp while it comes down, and is dark while it goes up",
+    JSON.stringify({ frame: mill.under, down: pressDown.lamp, up: pressUp.lamp }),
+  )
+  // Before he jumps: on his way up he brushes the gear himself.
+  const gateShut = await millAt(mill.echoes[1] - 40)
+  const gateUp = await millAt(mill.echoes[1] + 75)
+  check(
+    gateShut.gate > 400 && gateUp.gate >= 0 && gateUp.gate < gateShut.gate / 2,
+    "1-4's gate fills its doorway until the Echo is in the gear, and then the sky shows through",
+    JSON.stringify({ shut: gateShut.gate, up: gateUp.gate }),
+  )
+  const gearNew = await millAt(mill.echoes[1] + 1)
+  const gearOld = await millAt(mill.echoes[1] + 1, 120)
+  check(
+    gearNew.ring > 0 && gearOld.ring > 0 && gearOld.ring / gearNew.ring >= 0.3 && gearOld.ring / gearNew.ring <= 0.7,
+    "on 1-4 the timer ring of the Echo in the gear is drawn and halves as it ages 120 of its 240 frames",
+    JSON.stringify({ full: gearNew.ring, half: gearOld.ring }),
+  )
+  const balcony = await millAt(mill.outside + 60)
+  check(balcony.bell > 200, "1-4's bell hangs in the picture, drawn, a second after he has stepped down onto the balcony", JSON.stringify(balcony))
+  const balconyRun = await runFlicker('?level=1-4&x=1030&y=226', 15, 63, 73)
+  check(
+    balconyRun.moved > 5 && balconyRun.compared > 1000 && balconyRun.mismatched === 0,
+    'on 1-4 there is no flicker while running: the balcony moves only with the camera',
+    JSON.stringify(balconyRun),
+  )
+
   // ---- clearing 1-4 continues into the Baron's arena ------------------------------------------
   // The path's last level hands over to the Clockwork Baron. Driven through the real autopilot and
   // the real CONTINUE row, not by booting 1-B directly: the transition is the thing under test.
@@ -3338,24 +3458,21 @@ try {
   const run14 = await page.evaluate(() => {
     const game = window.__echoSkyRun
     game.reset()
-    let echoUsed = false
-    for (let i = 0; i < 6000; i++) {
-      const d = game.autopilot(null, echoUsed)
-      echoUsed = d.echoUsed
-      const next = game.step({
-        left: d.left,
-        right: d.right,
-        jump: d.jump,
-        jumpPressed: d.jumpPressed,
-        sprint: true,
-        echoPressed: d.echoPressed,
-      })
-      if (next.goalReached) return { won: true, frames: i + 1 }
-      if (next.deaths > 0) return { won: false, died: true, frames: i + 1 }
+    // The way climbs to and fro through the mill, so it is played on the level's own scripted route.
+    const inputs = game.routeInputs()
+    let echoesPlaced = 0
+    let previousEchoes = game.state().echoes
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.echoes > previousEchoes) echoesPlaced += 1
+      previousEchoes = next.echoes
+      if (next.goalReached) return { won: true, frames: i + 1, deaths: next.deaths, echoesPlaced }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
     }
-    return { won: false, timedOut: true }
+    return { won: false, timedOut: true, steps: inputs.length }
   })
   check(run14.won, 'level 1-4 is cleared', JSON.stringify(run14))
+  check(run14.echoesPlaced === 3, 'level 1-4 clears with three Echoes: the second lift, the gear, the bell', JSON.stringify(run14))
   await page.keyboard.press('Space')
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   const arena = await page.evaluate(() => ({
@@ -3482,7 +3599,7 @@ try {
   const afterEnding = await page.evaluate(() => window.__echoSkyRun.screen())
   check(afterEnding === 'tiles', 'the ending returns to the map', JSON.stringify(afterEnding))
 
-  // ---- 1-4's no-fail decoy rehearsal: the deck over the lead-in Chaser-Bot ---------------------
+  // ---- the old 1-4's no-fail decoy rehearsal: the deck over the lead-in Chaser-Bot ---------------
   // The rehearsal the removed cage used to carry, restored in a new form: the bot is on the OPEN
   // floor under a one-way deck, not walled into an alcove. The deck is the fail-free space — a
   // Chaser-Bot moves horizontally only and never climbs, so Pip on the deck can be chased by a bot
@@ -3491,7 +3608,7 @@ try {
   //   2. the return — when the Echo expires the bot turns back and follows Pip again;
   //   3. the retry  — a missed placement costs nothing: Pip lands on the deck and can place again.
   // The spawn URL puts Pip on the deck (row 8 top 128, Small Pip is 16 tall).
-  const rehearsalUrl = `${URL}?level=1-4&x=96&y=112&audiolog=1`
+  const rehearsalUrl = `${URL}?level=test-old-1-4&x=96&y=112&audiolog=1`
   await page.goto(rehearsalUrl, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
 
@@ -3542,7 +3659,7 @@ try {
 
   check(
     rehearsal.placedAt >= 0 && rehearsal.echoX !== null && rehearsal.atPlacement !== null,
-    '1-4: an Echo placed from the rehearsal deck appears in mid-air',
+    'the old 1-4: an Echo placed from the rehearsal deck appears in mid-air',
     JSON.stringify({ placedAt: rehearsal.placedAt, echoX: rehearsal.echoX }),
   )
   check(
@@ -3551,7 +3668,7 @@ try {
       rehearsal.duringEcho.echoes === 1 &&
       rehearsal.duringEcho.botX > rehearsal.atPlacement.botX + 8 &&
       rehearsal.duringEcho.botX > rehearsal.duringEcho.pipX + 32,
-    '1-4: the Echo pulls the Chaser-Bot — it leaves Pip and parks under the Echo',
+    'the old 1-4: the Echo pulls the Chaser-Bot — it leaves Pip and parks under the Echo',
     JSON.stringify({ atPlacement: rehearsal.atPlacement, duringEcho: rehearsal.duringEcho }),
   )
   check(
@@ -3559,12 +3676,12 @@ try {
       rehearsal.duringEcho !== null &&
       rehearsal.afterExpiry.echoes === 0 &&
       rehearsal.afterExpiry.botX < rehearsal.duringEcho.botX - 24,
-    '1-4: when the Echo expires the bot turns back after Pip',
+    'the old 1-4: when the Echo expires the bot turns back after Pip',
     JSON.stringify(rehearsal.afterExpiry),
   )
   check(
     rehearsal.deaths === 0 && rehearsal.maxPipY < 8 * 16,
-    '1-4: the rehearsal deck is fail-free — Pip never leaves it and never dies',
+    'the old 1-4: the rehearsal deck is fail-free — Pip never leaves it and never dies',
     JSON.stringify({ deaths: rehearsal.deaths, maxPipY: rehearsal.maxPipY }),
   )
 
@@ -3611,7 +3728,7 @@ try {
       retry.placedAt >= 0 &&
       retry.maxEchoes === 1 &&
       retry.deaths === 0,
-    '1-4: a missed placement is safe and the retry places the Echo',
+    'the old 1-4: a missed placement is safe and the retry places the Echo',
     JSON.stringify(retry),
   )
 
@@ -3657,8 +3774,8 @@ try {
       placeSound: fresh.filter((e) => e.event === 'echo-place' && e.played === true).length,
     }
   }, rehearsalBefore.logLen)
-  await page.screenshot({ path: '/tmp/echo-sky-run-1-4-rehearsal.png' })
-  console.log('rehearsal screenshot: /tmp/echo-sky-run-1-4-rehearsal.png')
+  await page.screenshot({ path: '/tmp/echo-sky-run-old-1-4-rehearsal.png' })
+  console.log('rehearsal screenshot: /tmp/echo-sky-run-old-1-4-rehearsal.png')
   check(
     rehearsalReal.echoes === 1 &&
       rehearsalReal.airCharges === 0 &&
@@ -3668,7 +3785,7 @@ try {
       rehearsalReal.botX > rehearsalBefore.botX &&
       rehearsalReal.deaths === 0 &&
       rehearsalReal.placeSound === 1,
-    '1-4: a real C key mid-air places the rehearsal Echo, sounds it, and the bot moves to it',
+    'the old 1-4: a real C key mid-air places the rehearsal Echo, sounds it, and the bot moves to it',
     JSON.stringify({ rehearsalBefore, rehearsalReal }),
   )
 

@@ -9,6 +9,8 @@ import { isDecorIndex, meadowGrid } from '../render/art/meadow.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../render/camera.ts'
 import { proveDoorSealed } from '../toolkit/door-seal.ts'
 import { decodeInputs } from './replay-format.ts'
+import { LEVEL_CATALOGUE } from './catalogue.ts'
+import { levelHasSecretExit } from './map.ts'
 import { resolveLevel } from './resolve.ts'
 import { recordSplits } from '../game/splits.ts'
 import { createRouteDriver } from './scripted-route.ts'
@@ -966,6 +968,9 @@ describe('The Red Mill', () => {
     expect(sim.secretSwitchTouched).toBe(true)
     expect(unhurt(sim, SMALL_H)).toBe(true)
     expect(play(RUN).secretSwitchTouched).toBe(false)
+    // It is the world's second way to 1-S. What the shell does with it (`main.ts`) is tested in `completion.test.ts`.
+    expect(tileAt(MAP, LOFT.fromCol, LOFT.row - 1)).toBe('X')
+    expect(levelHasSecretExit(LEVEL_CATALOGUE.find((level) => level.id === '1-4')!)).toBe(true)
   })
 
   it('has a mushroom before the mill that stays where it falls, and gives it to whoever hits the block', () => {
