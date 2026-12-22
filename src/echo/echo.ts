@@ -217,8 +217,11 @@ const NO_WALLS: readonly Box[] = []
  * stands on the Echo's top edge, inverting `echoBoxAt`, but he may have grown since he left it under a low
  * roof. The platform goes as he arrives, so he is then set down just as far lower as he needs.
  *
- * `walls` are those of `solids` that never move, a glow well's shut gates: one that only touches the end
- * of the platform, wider than Pip, does not block the free spot beside it.
+ * `walls` are those of `solids` that stand still, a glow well's shut gates and closed doors: one that only
+ * touches the end of the platform, wider than Pip, does not block the free spot beside it.
+ *
+ * `heads` are where piston heads are about to be. One that would meet Pip refuses the warp: he is never
+ * set down lower to dodge it, which would put him under the head.
  */
 export function warpArrival(
   field: EchoField,
@@ -226,6 +229,7 @@ export function warpArrival(
   playerH: number,
   solids: readonly Box[] = NO_WALLS,
   walls: readonly Box[] = NO_WALLS,
+  heads: readonly Box[] = NO_WALLS,
 ): Box | null {
   const target = warpTarget(field)
   if (target === null || overlapsSolid(target, map)) return null
@@ -234,8 +238,11 @@ export function warpArrival(
   ARRIVAL.h = playerH
   for (let lower = 0; lower <= playerH; lower++) {
     ARRIVAL.y = target.y - playerH + lower
-    // On the Echo's own spot the rods and doors have been asked above; lower down they are asked again.
-    if (!overlapsSolid(ARRIVAL, map) && !overlapsAny(ARRIVAL, lower === 0 ? walls : solids)) return ARRIVAL
+    if (overlapsAny(ARRIVAL, heads)) return null
+    // The arrival box must be free of the map and of every solid at every height it is tried at:
+    // the Echo's own box is only the 4 px platform, so a rod, door or gate above it is not asked
+    // there. `walls` are the solids exempt from the platform check; they still refuse the body.
+    if (!overlapsSolid(ARRIVAL, map) && !overlapsAny(ARRIVAL, solids) && !overlapsAny(ARRIVAL, walls)) return ARRIVAL
   }
   return null
 }
@@ -247,8 +254,9 @@ export function canWarp(
   solids: readonly Box[] = NO_WALLS,
   playerH: number = PLAYER_H,
   walls: readonly Box[] = NO_WALLS,
+  heads: readonly Box[] = NO_WALLS,
 ): boolean {
-  return warpArrival(field, map, playerH, solids, walls) !== null
+  return warpArrival(field, map, playerH, solids, walls, heads) !== null
 }
 
 /**
@@ -265,8 +273,9 @@ export function consumeWarp(
   playerH: number,
   solids: readonly Box[] = NO_WALLS,
   walls: readonly Box[] = NO_WALLS,
+  heads: readonly Box[] = NO_WALLS,
 ): Box | null {
-  const arrival = warpArrival(field, map, playerH, solids, walls)
+  const arrival = warpArrival(field, map, playerH, solids, walls, heads)
   if (arrival === null) return null
   field.echoes.pop()
   return arrival}

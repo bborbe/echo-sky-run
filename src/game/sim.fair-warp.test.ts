@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { overlapsSolid } from '../physics/collision.ts'
+import { overlapsSolid, type Box } from '../physics/collision.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { FAIR_COLS, LEVEL_ROWS } from '../levels/test/test-fair-warp.level.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
-import { createSim, RESTART_GRACE_F, stepSim, type SimInput, type SimState } from './sim.ts'
-import { pistonBox } from './props.ts'
+import { createSim, RESTART_GRACE_F, stepSim, warpReady, type SimInput, type SimState } from './sim.ts'
+import { pistonBox, pistonSolid } from './props.ts'
 import { placeEcho } from '../echo/echo.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen } from './timed-door.ts'
 import { movingWallX } from './walls.ts'
@@ -891,5 +891,68 @@ describe('a closed door, wall or shutter blocks a warp into it', () => {
     for (let i = 1; i <= 12; i++) stepSim(sim, { ...STILL, echoHeldF: i })
     expect(sim.warpRefused).toBe(true)
     expect(sim.field.echoes.length).toBe(1)
+  })
+})
+
+describe('a warp never puts Pip in the way of a piston head', () => {
+  const overlap = (a: Box, b: Box): boolean =>
+    a.x + a.w > b.x && a.x < b.x + b.w && a.y + a.h > b.y && a.y < b.y + b.h
+  const holdWarp = (sim: SimState): void => {
+    for (let i = 1; i <= 12; i++) stepSim(sim, { ...STILL, echoHeldF: i })
+  }
+  const playerBox = (sim: SimState): Box => ({ x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h })
+
+  it('refuses a warp onto an Echo above a rising piston: the head counts where it is about to be, not only in its solid half', () => {
+    const map = parseLevel(['................', 'S..p...........F', '################'])
+    const sim = createSim(map, undefined, { warp: true })
+    const piston = sim.props.props[0]
+    while (sim.frames % 120 !== 10) stepSim(sim, STILL)
+    expect(pistonSolid(piston, sim.frames), 'the head is not solid on the rising half').toBe(false)
+    // The Echo sits above the head, within its stroke: the arrival box is clear of the head now.
+    expect(placeEcho(sim.field, { x: piston.x + 10, y: piston.y - 44, w: 12, h: 14 }, sim.map)).toBe(true)
+    const echo = sim.field.echoes[0]
+    const arrival = { x: echo.x + 10, y: echo.y - 14, w: 12, h: 14 }
+    expect(overlap(pistonBox(piston, sim.frames), echo), 'the Echo box is clear of the head now').toBe(false)
+    expect(overlap(pistonBox(piston, sim.frames), arrival), 'the arrival box is clear of the head now').toBe(false)
+    holdWarp(sim)
+    expect(sim.warpRefused, 'the head rises into the arrival box').toBe(true)
+    expect(warpReady(sim), 'no rope to it either').toBe(false)
+    expect(sim.field.echoes.length).toBe(1)
+    expect(overlap(playerBox(sim), { x: piston.x, y: piston.y - 48, w: 32, h: 80 }), 'Pip is not in the head travel').toBe(false)
+  })
+
+  it('accepts the same spot while the head is going down: it will not reach Pip before he can act', () => {
+    const map = parseLevel(['................', 'S..p...........F', '################'])
+    const sim = createSim(map, undefined, { warp: true })
+    const piston = sim.props.props[0]
+    while (sim.frames % 120 !== 80) stepSim(sim, STILL)
+    expect(placeEcho(sim.field, { x: piston.x + 10, y: piston.y - 44, w: 12, h: 14 }, sim.map)).toBe(true)
+    holdWarp(sim)
+    expect(sim.warpRefused).toBe(false)
+    for (let i = 0; i < 25; i++) {
+      stepSim(sim, STILL)
+      // Riding the head, feet on its top, is fine; anything deeper than rounding is the head in him.
+      const head = pistonBox(piston, sim.frames)
+      const sunk = playerBox(sim)
+      expect(overlap({ ...sunk, h: sunk.h - 0.001 }, head), `head through Pip ${i} frames after the warp`).toBe(false)
+    }
+  })
+
+  it('accepts a warp above the head full reach, and one whose platform only touches the piston column', () => {
+    for (const spot of [
+      { x: 10, feet: -56, label: 'above the travel' },
+      { x: 32, feet: 0, label: 'platform touching the column' },
+    ]) {
+      const map = parseLevel(['................', 'S..p...........F', '################'])
+      const sim = createSim(map, undefined, { warp: true })
+      const piston = sim.props.props[0]
+      while (sim.frames % 120 !== 10) stepSim(sim, STILL)
+      const playerY = piston.y + spot.feet - 14
+      expect(placeEcho(sim.field, { x: piston.x + spot.x, y: playerY, w: 12, h: 14 }, sim.map), spot.label).toBe(true)
+      holdWarp(sim)
+      expect(sim.warpRefused, spot.label).toBe(false)
+      expect(sim.field.echoes.length, spot.label).toBe(0)
+      expect(overlap(playerBox(sim), { x: piston.x, y: piston.y - 48, w: 32, h: 80 }), `${spot.label}: Pip in the head travel`).toBe(false)
+    }
   })
 })
