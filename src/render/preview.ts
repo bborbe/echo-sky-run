@@ -89,9 +89,12 @@ export function previewSourceForRows(rows: readonly string[], rules: SimRules): 
  * the tiles behind the menu show the level playing rather than a photograph of it.
  *
  * `prevX` / `prevY` come from the caller, which keeps the step before the current one so the painter
- * blends between them exactly as it does for the player's own run.
+ * blends between them exactly as it does for the player's own run. `reducedMotion` is the player's setting:
+ * the tiles keep it as the game does.
  */
-export function worldStateOf(sim: SimState, prevX: number, prevY: number): WorldState {
+export function worldStateOf(sim: SimState, prevX: number, prevY: number, reducedMotion = false): WorldState {
+  const juice = new Juice()
+  juice.reducedMotion = reducedMotion
   return {
     map: sim.map,
     player: sim.player,
@@ -118,7 +121,7 @@ export function worldStateOf(sim: SimState, prevX: number, prevY: number): World
     pose: sim.player.vx === 0 ? 'idle' : 'run',
     poseFrame: Math.floor(sim.frames / 6),
     facing: sim.player.vx < 0 ? -1 : 1,
-    juice: new Juice(),
+    juice,
   }
 }
 
