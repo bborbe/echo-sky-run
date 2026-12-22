@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.30.0
 
 - feat: the level selection shows the level that plays behind it: its box is 80 % solid instead of opaque. The selected level has a thick echo-blue frame and an echo-blue label; a locked one keeps its grey rim and label inside the frame.
 
