@@ -2,31 +2,31 @@
 // the pause menu and in the tile view, both the game's own work per frame and the time between two
 // frames stay under the limit. GitHub's browser job judges the work alone (scripts/e2e.mjs).
 //
-// A run on a busy machine measures the other programs, so it does not count: the script stops with
-// exit code 2 when the load is above the number of cores, before or after the measurement.
+// A pass counts at any load: a busy machine can only make a frame later. A failure on a busy machine
+// may come from the other programs, so it is no result and has to be repeated: the script then ends
+// with exit code 2. Busy means a one-minute load above the number of cores, just before or just after
+// the measurement.
 //
 //   E2E_URL   page to measure (default: the local `vite preview` build)
 //   LEVEL     level to play, at its start (default: 1-1)
 
 import { cpus, loadavg } from 'node:os'
 import { chromium } from 'playwright'
-import { holdsLimit, MENU_FRAME_LIMIT_MS, PLAY_FRAME_LIMIT_MS } from '../src/game/frame-budget.ts'
+import { holdsLimit, MENU_FRAME_LIMIT, PLAY_FRAME_LIMIT } from '../src/game/frame-budget.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
 const LEVEL = process.env.LEVEL || '1-1'
 const SETTLE_MS = 800
 
-function stopWhenBusy(when) {
+const cores = cpus().length
+function readLoad(when) {
   const load = loadavg()[0]
-  const cores = cpus().length
   console.log(`load ${when}: ${load.toFixed(1)} on ${cores} cores`)
-  if (load <= cores) return
-  console.log('NO RESULT  the machine is too busy, so this run does not count. Try again when it is quiet.')
-  process.exit(2)
+  return load
 }
 
-stopWhenBusy('before')
+const loadBefore = readLoad('before')
 
 let failed = false
 const browser = await chromium.launch({ args: ['--mute-audio'] })
@@ -44,31 +44,40 @@ try {
       window.__echoSkyRun.reset()
       window.__echoSkyRun.resume()
     })
-  const judge = async (label, limitMs) => {
+  const judge = async (label, limit) => {
     await page.waitForTimeout(SETTLE_MS)
     const timings = await measureFrames(page)
-    const ok = holdsLimit(timings.work, limitMs) && holdsLimit(timings, limitMs)
+    const ok = holdsLimit(timings.work, limit) && holdsLimit(timings, limit)
     if (!ok) failed = true
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}, limit ${limitMs} ms: ${describeFrames(timings)}`)
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}, ${limit.label}: ${describeFrames(timings)}`)
   }
 
   await open()
   await play()
-  await judge(`play ${LEVEL}`, PLAY_FRAME_LIMIT_MS)
+  await judge(`play ${LEVEL}`, PLAY_FRAME_LIMIT)
   await page.evaluate(() => window.__echoSkyRun.pause())
-  await judge('pause menu', MENU_FRAME_LIMIT_MS)
+  await judge('pause menu', MENU_FRAME_LIMIT)
   await page.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
-  await judge('tile view', MENU_FRAME_LIMIT_MS)
+  await judge('tile view', MENU_FRAME_LIMIT)
 
   // A real key unlocks the sound, on a fresh page.
   await open()
   await page.keyboard.press('Space')
   await page.waitForFunction(() => window.__echoSkyRun.audio().ready, null, { timeout: 10000 })
   await play()
-  await judge(`play ${LEVEL} with music`, PLAY_FRAME_LIMIT_MS)
+  await judge(`play ${LEVEL} with music`, PLAY_FRAME_LIMIT)
 } finally {
   await browser.close()
 }
 
-if (failed) stopWhenBusy('after')
-process.exit(failed ? 1 : 0)
+const busy = Math.max(loadBefore, readLoad('after')) > cores
+if (!failed) {
+  console.log('RESULT  pass')
+  process.exit(0)
+}
+if (busy) {
+  console.log('NO RESULT  a frame was late, but the machine is busy. Repeat the run when it is quiet.')
+  process.exit(2)
+}
+console.log('RESULT  fail')
+process.exit(1)

@@ -8,10 +8,16 @@
  * `make frame-check` judges both on the operator's laptop.
  */
 
+/** The p99 of a window has to be below `ms`. */
+export type FrameLimit = { ms: number; label: string }
+
 /** A frame while the game runs. */
-export const PLAY_FRAME_LIMIT_MS = 18
-/** A menu frame is the cheapest the game draws, so it holds one whole 60 Hz frame. */
-export const MENU_FRAME_LIMIT_MS = 16.8
+export const PLAY_FRAME_LIMIT: FrameLimit = { ms: 18, label: 'under 18 ms' }
+/**
+ * A menu frame is the cheapest the game draws, so it holds one whole 60 Hz frame. The browser rounds
+ * that frame to 16.7 or 16.8 ms, so 16.8 itself has to pass.
+ */
+export const MENU_FRAME_LIMIT: FrameLimit = { ms: 16.8 + 1e-6, label: 'at most 16.8 ms' }
 
 /** The frames a reading covers, about two seconds at 60 Hz. */
 export const FRAME_WINDOW = 120
@@ -52,6 +58,6 @@ export class FrameWindow {
 }
 
 /** True when a window holds enough frames and its p99 is under the limit. */
-export function holdsLimit(summary: FrameSummary, limitMs: number): boolean {
-  return summary.samples >= MIN_FRAME_SAMPLES && summary.p99Ms < limitMs
+export function holdsLimit(summary: FrameSummary, limit: FrameLimit): boolean {
+  return summary.samples >= MIN_FRAME_SAMPLES && summary.p99Ms < limit.ms
 }

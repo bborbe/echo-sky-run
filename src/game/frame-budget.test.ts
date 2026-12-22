@@ -3,9 +3,9 @@ import {
   FRAME_WINDOW,
   FrameWindow,
   holdsLimit,
-  MENU_FRAME_LIMIT_MS,
+  MENU_FRAME_LIMIT,
   MIN_FRAME_SAMPLES,
-  PLAY_FRAME_LIMIT_MS,
+  PLAY_FRAME_LIMIT,
 } from './frame-budget.ts'
 
 function windowOf(...times: number[]): FrameWindow {
@@ -16,27 +16,24 @@ function windowOf(...times: number[]): FrameWindow {
 const steady = (ms: number, count = FRAME_WINDOW) => Array.from({ length: count }, () => ms)
 
 describe('frame budget', () => {
-  it('keeps the two limits: 18 ms in play, 16.8 ms in a menu', () => {
-    expect(PLAY_FRAME_LIMIT_MS).toBe(18)
-    expect(MENU_FRAME_LIMIT_MS).toBe(16.8)
-  })
-
-  it.each([PLAY_FRAME_LIMIT_MS, MENU_FRAME_LIMIT_MS])('fails a delay above %d ms and passes one below', (limit) => {
-    expect(holdsLimit(windowOf(...steady(limit - 0.1)).summary(), limit)).toBe(true)
-    expect(holdsLimit(windowOf(...steady(limit)).summary(), limit)).toBe(false)
-    expect(holdsLimit(windowOf(...steady(limit + 0.1)).summary(), limit)).toBe(false)
+  it.each([
+    { limit: PLAY_FRAME_LIMIT, holds: 17.9, breaks: 18 },
+    { limit: MENU_FRAME_LIMIT, holds: 16.8, breaks: 16.9 },
+  ])('$limit.label: passes a steady $holds ms and fails $breaks ms', ({ limit, holds, breaks }) => {
+    expect(holdsLimit(windowOf(...steady(holds)).summary(), limit)).toBe(true)
+    expect(holdsLimit(windowOf(...steady(breaks)).summary(), limit)).toBe(false)
   })
 
   it('forgives one slow frame in a full window and fails two', () => {
     const fast = steady(2, FRAME_WINDOW)
-    expect(holdsLimit(windowOf(...fast.slice(1), 40).summary(), PLAY_FRAME_LIMIT_MS)).toBe(true)
-    expect(holdsLimit(windowOf(...fast.slice(2), 40, 40).summary(), PLAY_FRAME_LIMIT_MS)).toBe(false)
+    expect(holdsLimit(windowOf(...fast.slice(1), 40).summary(), PLAY_FRAME_LIMIT)).toBe(true)
+    expect(holdsLimit(windowOf(...fast.slice(2), 40, 40).summary(), PLAY_FRAME_LIMIT)).toBe(false)
   })
 
   it('does not pass a window with too few frames', () => {
-    expect(holdsLimit(new FrameWindow().summary(), PLAY_FRAME_LIMIT_MS)).toBe(false)
-    expect(holdsLimit(windowOf(...steady(2, MIN_FRAME_SAMPLES - 1)).summary(), PLAY_FRAME_LIMIT_MS)).toBe(false)
-    expect(holdsLimit(windowOf(...steady(2, MIN_FRAME_SAMPLES)).summary(), PLAY_FRAME_LIMIT_MS)).toBe(true)
+    expect(holdsLimit(new FrameWindow().summary(), PLAY_FRAME_LIMIT)).toBe(false)
+    expect(holdsLimit(windowOf(...steady(2, MIN_FRAME_SAMPLES - 1)).summary(), PLAY_FRAME_LIMIT)).toBe(false)
+    expect(holdsLimit(windowOf(...steady(2, MIN_FRAME_SAMPLES)).summary(), PLAY_FRAME_LIMIT)).toBe(true)
   })
 
   it('drops the oldest frames, clamps a stall and empties on reset', () => {

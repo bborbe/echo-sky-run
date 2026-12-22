@@ -10,7 +10,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
-import { holdsLimit, MENU_FRAME_LIMIT_MS, PLAY_FRAME_LIMIT_MS } from '../src/game/frame-budget.ts'
+import { holdsLimit, MENU_FRAME_LIMIT, PLAY_FRAME_LIMIT } from '../src/game/frame-budget.ts'
 import { timesKey } from '../src/levels/revisions.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
 
@@ -1379,7 +1379,7 @@ try {
   await page.waitForTimeout(800)
   const menuFrame = await measureFrames(page)
   check(
-    holdsLimit(menuFrame.work, MENU_FRAME_LIMIT_MS),
+    holdsLimit(menuFrame.work, MENU_FRAME_LIMIT),
     "a menu frame's own work holds the 16.8 ms 60 Hz budget",
     describeFrames(menuFrame),
   )
@@ -1398,7 +1398,7 @@ try {
     preview: await page.evaluate(() => window.__echoSkyRun.preview()),
   }
   check(
-    holdsLimit(tileFrame.timings.work, MENU_FRAME_LIMIT_MS),
+    holdsLimit(tileFrame.timings.work, MENU_FRAME_LIMIT),
     "a tile-view frame's own work holds the 16.8 ms 60 Hz budget",
     describeFrames(tileFrame.timings),
   )
@@ -1835,18 +1835,18 @@ try {
   await page.waitForTimeout(800)
   const timings = await measureFrames(page)
   check(
-    holdsLimit(timings.work, PLAY_FRAME_LIMIT_MS),
+    holdsLimit(timings.work, PLAY_FRAME_LIMIT),
     "p99 of a frame's own work is under the 18 ms budget",
     describeFrames(timings),
   )
 
   // The check above has to be able to fail: with a delay as long as the limit in every frame, the
   // same rule on the same reading must say no.
-  await page.evaluate((ms) => window.__echoSkyRun.slowFrames(ms), PLAY_FRAME_LIMIT_MS)
+  await page.evaluate((ms) => window.__echoSkyRun.slowFrames(ms), PLAY_FRAME_LIMIT.ms)
   const slowed = await measureFrames(page)
   await page.evaluate(() => window.__echoSkyRun.slowFrames(0))
   check(
-    !holdsLimit(slowed.work, PLAY_FRAME_LIMIT_MS),
+    !holdsLimit(slowed.work, PLAY_FRAME_LIMIT),
     'an artificial 18 ms delay in every frame breaks the frame budget',
     describeFrames(slowed),
   )
@@ -2403,7 +2403,7 @@ try {
   check(musicOn >= 0.05, 'the world 1 music plays while the game runs', `peak=${musicOn.toFixed(3)}`)
   const audioTimings = await measureFrames(page)
   check(
-    holdsLimit(audioTimings.work, PLAY_FRAME_LIMIT_MS),
+    holdsLimit(audioTimings.work, PLAY_FRAME_LIMIT),
     "p99 of a frame's own work stays under 18 ms with the music and effects running",
     describeFrames(audioTimings),
   )
