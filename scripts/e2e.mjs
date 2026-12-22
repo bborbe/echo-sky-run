@@ -16,6 +16,7 @@ import { level12FastRouteInputs } from '../src/levels/level1-2.route.ts'
 import { holdsLimit, MENU_FRAME_LIMIT, PLAY_FRAME_LIMIT } from '../src/game/frame-budget.ts'
 import { timesKey } from '../src/levels/revisions.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
+import { countWayChimes, holdsWayChimeRule, WAY_CHIME_RULE } from './way-chime.mjs'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
 const SHOT_PATH = process.env.SHOT_PATH || '/tmp/echo-sky-run-1-1.png'
@@ -3490,6 +3491,9 @@ try {
     "on 1-3 the lure's timer ring is drawn and halves as the Echo ages 120 of its 240 frames",
     JSON.stringify({ full: ringNew.ring, half: ringOld.ring }),
   )
+
+  const wayChimes = await countWayChimes(page, URL)
+  check(holdsWayChimeRule(wayChimes), WAY_CHIME_RULE, JSON.stringify(wayChimes))
 
   // Flicker, running: over the square, the ground's top row moves only with the camera, step by step.
   const runFlicker = async (query, row, fromCol, toCol) => {
