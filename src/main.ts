@@ -676,7 +676,7 @@ function advance(input: SimInput): void {
   const died = sim.deaths > deathsBefore
   // A limited room that ran out of Echoes restarts at once; say so, so the restart reads as a rule
   // rather than a glitch.
-  if (sim.roomRestarts > roomRestartsBefore) showToast('OUT OF ECHOES - ROOM RESTARTED', 2500)
+  if (sim.roomRestarts > roomRestartsBefore) showToast('NOT ENOUGH ECHOES - ROOM RESTARTED', 2500)
   // The recorder reads the box captured *before* the step: `respawnPlayer` moves Pip to the
   // checkpoint in place, so `sim.player` after the step is the respawn point, not the death site.
   if (died && deathRecorder !== null) {
