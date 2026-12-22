@@ -6,6 +6,8 @@ import {
   STORMWRIGHT_HP_PER_PHASE,
   STORMWRIGHT_HITS_TOTAL,
   STORMWRIGHT_PHASES,
+  STORMWRIGHT_PLATFORM_W,
+  STORMWRIGHT_PLATFORM_X,
   STORMWRIGHT_TELEGRAPH_MIN_F,
   applyStormwrightHit,
   createStormwrightHazardField,
@@ -142,5 +144,26 @@ describe('the measured telegraph and the spawned force', () => {
     const events = stormwrightAttackEvents(state)
     expect(events.length).toBe(1)
     expect(events[0].hitboxActive).toBeGreaterThanOrEqual(events[0].telegraphStart)
+  })
+
+  it('spawns every attack hazard on the centre platform, where the player fights', () => {
+    const field = createStormwrightHazardField()
+    for (const phase of STORMWRIGHT_PHASES) {
+      phase.attacks.forEach((id, index) => {
+        const state = createStormwrightState()
+        state.phaseIndex = STORMWRIGHT_PHASES.indexOf(phase)
+        state.attackIndex = index
+        const attack = STORMWRIGHT_ATTACKS.find((entry) => entry.id === id)
+        expect(attack, id).toBeDefined()
+        state.attackFrame = (attack?.windupFrames ?? 0) + 1
+        const count = stormwrightHazards(state, field)
+        expect(count, `${id} hazards`).toBeGreaterThan(0)
+        for (let i = 0; i < count; i += 1) {
+          const h = field.hazards[i]
+          expect(h.x, `${id} hazard left edge`).toBeGreaterThanOrEqual(STORMWRIGHT_PLATFORM_X)
+          expect(h.x + h.w, `${id} hazard right edge`).toBeLessThanOrEqual(STORMWRIGHT_PLATFORM_X + STORMWRIGHT_PLATFORM_W)
+        }
+      })
+    }
   })
 })

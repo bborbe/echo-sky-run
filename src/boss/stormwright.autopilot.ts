@@ -2,8 +2,8 @@
 //
 // Each frame it reads the attack the Stormwright is cycling and does the one thing that attack
 // asks: stand in the wind's calm eye during `gale-sweep`, step off the water column during
-// `sluice-surge`, stay off the belt during `belt-drag`, and in the recovery window jump in place to
-// stomp the weak point. It drives the real `stepSim` on the arena level, so a win here is a win in
+// `sluice-surge` and off the blade row during `saw-row`, stay off the belt during `belt-drag`, and
+// in the recovery window jump in place to stomp the weak point. It drives the real `stepSim` on the arena level, so a win here is a win in
 // the game. The same script run passive (no avoiding, no jumping) is the negative baseline: a boss
 // that cannot hurt the player fails it.
 
@@ -53,7 +53,10 @@ export function stormwrightInput(sim: SimState, field: StormwrightField, passive
   // Windup and active frames are the danger window; recovery is when the weak point is open.
   const dangerous =
     attack !== null && state.attackFrame > 0 && state.attackFrame <= attack.windupFrames + attack.activeFrames
-  const targetX = dangerous && attack.id === 'sluice-surge' ? SLUICE_SAFE_X : STOMP_X
+  // The water column and the blade row both stand at the weak point's column (176..208): step left
+  // of them for those two; the wind's eye and the belt leave the stomp spot safe.
+  const avoidColumn = dangerous && (attack.id === 'sluice-surge' || attack.id === 'saw-row')
+  const targetX = avoidColumn ? SLUICE_SAFE_X : STOMP_X
   const dx = targetX - p.x
   const jumpPressed = !dangerous && p.grounded && Math.abs(dx) <= 6
   return {

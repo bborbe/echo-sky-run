@@ -77,14 +77,24 @@ export const STORMWRIGHT_WIND_EYE_W = 64
 /** The weak point — the vane housing above the centre platform, 32 px up. */
 export const STORMWRIGHT_WEAK_POINT = { x: 176, y: 104, w: 32, h: 32 } as const
 
+/** The attack table indexed by id, built once so the fixed step allocates no closure per lookup. */
+const ATTACK_BY_ID: ReadonlyMap<StormwrightAttackId, StormwrightAttack> = new Map(
+  STORMWRIGHT_ATTACKS.map((attack) => [attack.id, attack] as const),
+)
+
+/** The phase table indexed by id, built once for the same reason. */
+const PHASE_BY_ID: ReadonlyMap<StormwrightPhaseId, StormwrightPhase> = new Map(
+  STORMWRIGHT_PHASES.map((phase) => [phase.id, phase] as const),
+)
+
 /** The attack table entry for an id, or undefined when the id is not in the table. */
 export function findStormwrightAttack(id: StormwrightAttackId): StormwrightAttack | undefined {
-  return STORMWRIGHT_ATTACKS.find((attack) => attack.id === id)
+  return ATTACK_BY_ID.get(id)
 }
 
 /** The phase entry for an id, or undefined when the id is not a phase. */
 export function findStormwrightPhase(id: StormwrightPhaseId): StormwrightPhase | undefined {
-  return STORMWRIGHT_PHASES.find((phase) => phase.id === id)
+  return PHASE_BY_ID.get(id)
 }
 
 /** One fired attack, with the two frame stamps the telegraph test measures. */
@@ -196,7 +206,9 @@ export function stepStormwright(state: StormwrightState): void {
   }
   if (state.attackFrame === attack.windupFrames + 1) {
     const last = state.eventCount > 0 ? state.events[state.eventCount - 1] : undefined
-    if (last !== undefined) last.hitboxActive = state.frames
+    // Only the event this attack opened is closed: with a full pool the newest slot is an older,
+    // already-closed event, and writing its hitboxActive again would corrupt its measurement.
+    if (last !== undefined && last.hitboxActive < 0) last.hitboxActive = state.frames
   }
   const cycle = attack.windupFrames + attack.activeFrames + attack.recoveryFrames
   if (state.attackFrame >= cycle) {
@@ -296,7 +308,8 @@ export function stormwrightHazards(state: StormwrightState, out: StormwrightHaza
   const floor = STORMWRIGHT_FLOOR_Y
   switch (attack.id) {
     case 'gale-sweep': {
-      // Two wind bands push toward the nearest gap; the eye between them (176..208) is calm.
+      // Two wind bands push toward the nearest gap; the calm eye between them is
+      // STORMWRIGHT_WIND_EYE_X..STORMWRIGHT_WIND_EYE_X + STORMWRIGHT_WIND_EYE_W (160..224).
       const bandW = STORMWRIGHT_WIND_EYE_X - STORMWRIGHT_PLATFORM_X
       pushHazard(out, 'wind', STORMWRIGHT_PLATFORM_X, floor - 64, bandW, 64)
       pushHazard(out, 'wind', STORMWRIGHT_WIND_EYE_X + STORMWRIGHT_WIND_EYE_W, floor - 64, bandW, 64)
@@ -309,7 +322,9 @@ export function stormwrightHazards(state: StormwrightState, out: StormwrightHaza
       pushHazard(out, 'conveyor', STORMWRIGHT_PLATFORM_X + 80, floor - 8, 48, 8)
       break
     case 'saw-row':
-      pushHazard(out, 'saw-blade', 320, floor - 16, 32, 16)
+      // The blade row sits on the platform under the weak point (176..208), so it threatens a
+      // player fighting there — the safe spot is the same clear column as the sluice's (150).
+      pushHazard(out, 'saw-blade', 176, floor - 16, 32, 16)
       break
   }
   return out.count
@@ -380,7 +395,10 @@ export function stormwrightWeakPointStruck(
   return overlaps(px, py, pw, ph, scratch.x, scratch.y, scratch.w, scratch.h)
 }
 
-/** The attacks fired this fight, in order — a copy of the live entries, so a caller cannot mutate the log. */
+/**
+ * The attacks fired this fight, in order — a copy of the live entries as fresh objects, so a caller
+ * cannot mutate the log the fixed step writes. Allocates on read, never in the step.
+ */
 export function stormwrightAttackEvents(state: StormwrightState): readonly StormwrightAttackEvent[] {
-  return state.events.slice(0, state.eventCount)
+  return state.events.slice(0, state.eventCount).map((event) => ({ ...event }))
 }
