@@ -695,6 +695,68 @@ describe('Mirror-Slime through the simulation', () => {
     ])
   })
 
+  it('from mid-air beside a one-way ledge lands on the floor below Pip, not on the ledge', () => {
+    // A one-way ledge at cols 6-7, row 9 (top y = 144) over open floor; Pip is beside its left face.
+    const map = parseLevel([
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '......==......',
+      '..............',
+      '##############',
+    ])
+    const ledgeLeft = 6 * TILE
+    for (let feet = 100; feet <= 170; feet += 2) {
+      for (let gap = 0; gap <= 10; gap++) {
+        const from = { x: ledgeLeft - PLAYER_W - gap, y: feet - PLAYER_H, w: PLAYER_W, h: PLAYER_H }
+        const landing = mirrorSlimeLanding(map, from)
+        const label = `feet ${feet} gap ${gap}`
+        expect(landing, label).not.toBeNull()
+        expect(landing!.x + MIRROR_SLIME_W, label).toBeLessThanOrEqual(ledgeLeft)
+        expect(landing!.y, label).toBe(11 * TILE - MIRROR_SLIME_H)
+      }
+    }
+    // Control: directly above the ledge it lands on the ledge's top, the ground below him.
+    const above = { x: 6 * TILE + 2, y: 100, w: PLAYER_W, h: PLAYER_H }
+    expect(mirrorSlimeLanding(map, above)).toEqual({
+      x: 6 * TILE + 2 + PLAYER_W / 2 - MIRROR_SLIME_W / 2,
+      y: 9 * TILE - MIRROR_SLIME_H,
+    })
+  })
+
+  it('a second warp during the leap is range-checked from the landing spot, at every leap frame', () => {
+    // First warp: departure centre 106, landing centre 106. A second warp from centre 206 is 100 px
+    // from where the slime will land — inside the 128 px range — though up to 158 px from the slime's
+    // mid-air position at the start of the leap. It must be taken on every leap frame.
+    for (let leapFrame = 1; leapFrame < MIRROR_SLIME_LEAP_F; leapFrame++) {
+      const slime = createEnemy('mirror-slime', 40, 160)
+      const field = fieldWith(slime)
+      stepEnemies(field, FAR, 0, FLOOR, [], onFloor(100))
+      for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+      expect(slime.slimeState).toBe('leap')
+      for (let i = 1; i < leapFrame; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+      expect(slime.slimeState, `leap frame ${leapFrame}`).toBe('leap')
+      stepEnemies(field, FAR, 0, FLOOR, [], onFloor(200))
+      // It finishes the first leap, then announces and leaps to the second spot.
+      let guard = 0
+      while (slime.slimeState === 'leap' && guard++ < MIRROR_SLIME_LEAP_F) stepEnemies(field, FAR, 0, FLOOR, [])
+      expect(slime.slimeState, `leap frame ${leapFrame}`).toBe('announce')
+      expect(slime.slimeTargetX, `leap frame ${leapFrame}`).toBe(206 - MIRROR_SLIME_W / 2)
+      for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F + MIRROR_SLIME_LEAP_F; i++) stepEnemies(field, FAR, 0, FLOOR, [])
+      expect(slime.slimeState, `leap frame ${leapFrame}`).toBe('rest')
+      expect([slime.x, slime.y], `leap frame ${leapFrame}`).toEqual([
+        206 - MIRROR_SLIME_W / 2,
+        11 * TILE - MIRROR_SLIME_H,
+      ])
+    }
+  })
+
   it('a second warp out of range during the announce or the leap is ignored', () => {
     const slime = createEnemy('mirror-slime', 40, 160)
     const field = fieldWith(slime)

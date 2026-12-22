@@ -520,8 +520,9 @@ export function mirrorSlimeLanding(
   const groundRow = Math.floor(groundY / TILE)
   let x = cx - w / 2
   // The rows beside Pip: from the top of the slime's body at the departure down to just above the
-  // ground under Pip. A solid tile there that overlaps the box but NOT Pip's own box is a wall beside
-  // him, and the box is shifted out of it.
+  // ground under Pip. A solid or one-way tile there that overlaps the box but NOT Pip's own box is a
+  // wall or a ledge beside him, and the box is shifted out of it — beside a one-way ledge the slime
+  // lands on the floor below Pip, not on the ledge.
   const topRow = Math.floor((feetY - h) / TILE)
   const c0 = Math.floor(x / TILE)
   const c1 = Math.floor((x + w - EPS) / TILE)
@@ -529,7 +530,8 @@ export function mirrorSlimeLanding(
   let shiftRight = 0
   for (let row = topRow; row < groundRow; row++) {
     for (let col = c0; col <= c1; col++) {
-      if (!isSolid(tileAt(map, col, row))) continue
+      const ch = tileAt(map, col, row)
+      if (!isSolid(ch) && !isOneWay(ch)) continue
       const tileLeft = col * TILE
       const tileRight = tileLeft + TILE
       // Under Pip's own box: that is the ground below him, not a wall beside him.
@@ -569,13 +571,17 @@ function squashMirrorSlime(e: Enemy): void {
 
 /**
  * Lock the landing for the spot Pip just warped away from, if the slime can reach it: the departure
- * spot must be within `MIRROR_SLIME_RANGE` of the slime's current centre and have a landing. Writes
- * the pending spot when `toNext` is set (a warp that arrived mid-leap), otherwise the live target.
+ * spot must be within `MIRROR_SLIME_RANGE` of the slime's centre and have a landing. While the slime
+ * is leaping (`toNext`: a warp that arrived mid-leap) the range is measured from where it will land —
+ * its locked target — not from its mid-air position, so the check does not depend on which leap frame
+ * the warp fell on. Writes the pending spot when `toNext` is set, otherwise the live target.
  */
 function lockMirrorSlime(e: Enemy, map: TileMap, warpFrom: Box, toNext: boolean): boolean {
   const cx = warpFrom.x + warpFrom.w / 2
   const cy = warpFrom.y + warpFrom.h / 2
-  const d = Math.hypot(cx - (e.x + e.w / 2), cy - (e.y + e.h / 2))
+  const refX = toNext ? e.slimeTargetX + e.w / 2 : e.x + e.w / 2
+  const refY = toNext ? e.slimeTargetY + e.h / 2 : e.y + e.h / 2
+  const d = Math.hypot(cx - refX, cy - refY)
   if (d > MIRROR_SLIME_RANGE) return false
   const landing = mirrorSlimeLanding(map, warpFrom, e.w)
   if (landing === null) return false
