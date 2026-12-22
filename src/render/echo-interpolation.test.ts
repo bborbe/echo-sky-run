@@ -147,7 +147,8 @@ describe('the Echo platform under a riding Pip', () => {
       }
     }
 
-    expect(checked).toBeGreaterThan(200)  })
+    expect(checked).toBeGreaterThan(200)
+  })
 
   it('moves between the two draws of one fixed step, as the rider does', () => {
     const painter = new WorldPainter()
@@ -173,5 +174,42 @@ describe('the Echo platform under a riding Pip', () => {
     }
 
     expect(moving).toBeGreaterThan(100)
+  })
+
+  it('draws a stopped Echo at its own box, never blending from a stale prevX', () => {
+    const painter = new WorldPainter()
+    const { ctx, draws } = makeContext()
+    // Ride the Echo, then stop it: the step must stamp prevX = x so the platform is drawn at x at
+    // every alpha. Left stale, prevX trails x and the platform oscillates under the painter.
+    const sim = createSim(MAP, undefined, RULES)
+    for (let frame = 0; frame < 60; frame++) {
+      stepSim(sim, {
+        left: false,
+        right: frame < 40,
+        jump: frame === 40 || (frame > 40 && frame < 52),
+        jumpPressed: frame === 40,
+        sprint: true,
+        echoPressed: frame === 46,
+      })
+    }
+    const echo = sim.field.echoes[0]
+    expect(echo).toBeDefined()
+    echo.vx = 0
+    stepSim(sim, {
+      left: false,
+      right: false,
+      jump: false,
+      jumpPressed: false,
+      sprint: false,
+      echoPressed: false,
+    })
+    expect(echo.prevX).toBe(echo.x)
+    for (const alpha of [0, 0.25, 0.5, 0.75, 1]) {
+      draws.length = 0
+      painter.draw(ctx, 320, 0, 0, stateFor(sim, sim.player.x, sim.player.y, alpha))
+      const platform = platformDraw(draws)
+      expect(platform, `alpha ${alpha}`).toBeDefined()
+      expect(platform?.x, `alpha ${alpha}`).toBe(Math.round(echo.x))
+    }
   })
 })

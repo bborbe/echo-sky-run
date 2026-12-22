@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../physics/tilemap.ts'
-import { createSim, stepSim } from './sim.ts'
+import { createSim, stepSim, type SimInput } from './sim.ts'
 import {
   applyForcesToPip,
   CONVEYOR_PIP_SPEED_PX_F,
@@ -9,6 +9,23 @@ import {
   WATER_PIP_FLOAT_PX_F,
   WIND_PIP_PX_F,
 } from './forces.ts'
+
+const STILL: SimInput = {
+  left: false,
+  right: false,
+  jump: false,
+  jumpPressed: false,
+  sprint: false,
+  echoPressed: false,
+}
+
+/** A two-row flooded shaft: the player box straddles both water rows. */
+const WATER_SHAFT = parseLevel([
+  '................',
+  'S~~~~~~~~~~~~~~F',
+  '~~~~~~~~~~~~~~~~',
+  '################',
+])
 
 const WIND_LEVEL = parseLevel(['................', 'SAAAAAAAAAAAAAAF', '################'])
 const WATER_LEVEL = parseLevel(['................', 'S~~~~~~~~~~~~~~F', '################'])
@@ -34,8 +51,43 @@ describe('forces on Pip', () => {
     const p = pip(32, 16)
     const result = applyForcesToPip(p, findForceZones(WATER_LEVEL), BARE, 1)
     expect(p.y).toBeCloseTo(16 - WATER_PIP_FLOAT_PX_F, 6)
-    expect(p.vy).toBe(-WATER_PIP_FLOAT_PX_F)
+    // The displacement is the whole float: vy is zeroed so the next step's own move cannot add to it.
+    expect(p.vy).toBe(0)
     expect(result.inWater).toBe(true)
+  })
+
+  it('floats a two-row flooded shaft at exactly the spec speed through the real step', () => {
+    const sim = createSim(WATER_SHAFT)
+    sim.player.x = 32
+    sim.player.y = 24
+    sim.player.vy = 0
+    sim.player.grounded = false
+    const before = sim.player.y
+    for (let i = 0; i < 10; i++) stepSim(sim, STILL)
+    expect(before - sim.player.y).toBeCloseTo(10 * WATER_PIP_FLOAT_PX_F, 6)
+  })
+
+  it('applies a stacked zone of one kind once per frame', () => {
+    const zones = findForceZones(WATER_SHAFT)
+    expect(zones.filter((z) => z.kind === 'water').length).toBe(2)
+    const p = pip(32, 24)
+    applyForcesToPip(p, zones, WATER_SHAFT, 1)
+    expect(p.y).toBeCloseTo(24 - WATER_PIP_FLOAT_PX_F, 6)
+
+    const windy = parseLevel(['AAAAAAAA', 'AAAAAAAA', '########'])
+    const w = pip(32, 10)
+    applyForcesToPip(w, findForceZones(windy), windy, 1)
+    expect(w.x).toBeCloseTo(32 + WIND_PIP_PX_F, 6)
+  })
+
+  it('cannot push him through a dynamic solid', () => {
+    const solid = [{ x: 44, y: 0, w: 16, h: 64 }]
+    const blocked = pip(32, 16)
+    applyForcesToPip(blocked, findForceZones(WIND_LEVEL), BARE, 1, solid)
+    expect(blocked.x).toBeCloseTo(32, 6)
+    const free = pip(32, 16)
+    applyForcesToPip(free, findForceZones(WIND_LEVEL), BARE, 1)
+    expect(free.x).toBeCloseTo(32 + WIND_PIP_PX_F, 6)
   })
 
   it('a conveyor carries him while he stands on it', () => {
