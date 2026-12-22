@@ -200,7 +200,7 @@ describe('multiple checkpoints', () => {
   })
 })
 
-/** One room, one flag on a ledge, with a passage under it: `C` claims at any height, `c` at its own. */
+/** One room, one flag on a ledge, with a passage under it: `C` claims at any height, `c` from its own floor up. */
 function ledgeRoom(flag: 'C' | 'c'): SimState {
   return createSim(
     parseLevel([
@@ -218,7 +218,7 @@ function ledgeRoom(flag: 'C' | 'c'): SimState {
   )
 }
 
-describe('a checkpoint that claims only at its own height', () => {
+describe('a checkpoint that claims only from its own floor up', () => {
   const FLAG = { x: 14 * TILE, y: 4 * TILE }
   const FLOOR = 5 * TILE
 
@@ -230,16 +230,16 @@ describe('a checkpoint that claims only at its own height', () => {
     return sim.respawn.x === FLAG.x && sim.respawn.y === FLAG.y
   }
 
-  it('is claimed by standing on its floor and by coming down past its pole', () => {
+  it('is claimed by standing on its floor and by flying over it at any height', () => {
     expect(claimsAt('c', FLOOR)).toBe(true)
     expect(claimsAt('c', FLOOR - TILE)).toBe(true)
     expect(claimsAt('c', FLOOR - 2.5 * TILE)).toBe(true)
+    expect(claimsAt('c', FLOOR - 4 * TILE)).toBe(true)
   })
 
-  it('is not claimed on the route underneath, nor from far above', () => {
+  it('is not claimed on the route underneath', () => {
     expect(claimsAt('c', 9 * TILE)).toBe(false)
     expect(claimsAt('c', FLOOR + TILE + 20)).toBe(false)
-    expect(claimsAt('c', FLOOR - 4 * TILE)).toBe(false)
   })
 
   it('stays claimable after Pip passed below it', () => {

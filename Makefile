@@ -102,7 +102,7 @@ solve: node_modules
 	npm run test:slow
 
 # Re-record a level's golden replay (`src/levels/level<id>.replay.ts`) from the autopilot's own input
-# stream on the enemy-free map. Run it after an intended physics or geometry change and review the
+# stream on the enemy-free map (1-1: from its scripted route). Run it after an intended physics or geometry change and review the
 # fixture diff. Usage: make record LEVEL=1-2
 record: node_modules
 	@test -n "$(LEVEL)" || { echo "usage: make record LEVEL=<id>  (e.g. LEVEL=1-2)"; exit 2; }

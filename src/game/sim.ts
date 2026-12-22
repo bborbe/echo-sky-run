@@ -390,20 +390,15 @@ function overlapsColumn(p: PlayerState, tile: { x: number }): boolean {
   return p.x + PLAYER_W > tile.x && p.x < tile.x + TILE
 }
 
-/** How tall a checkpoint flag is drawn (`CHECKPOINT_OPEN`, `src/render/art/props.ts`), base included. */
-const CHECKPOINT_FLAG_H = 3 * TILE
-
 /**
  * True when the player claims this checkpoint. A plain one claims on its column at any height. One
- * marked `atHeight` also needs his feet on the flag's floor or above it by less than the flag is tall:
- * a leap that comes down past the pole still claims it, a route underneath never does.
+ * marked `atHeight` also needs his feet on the flag's floor or anywhere above it: flying over it still
+ * claims it, however high, and a route underneath never does.
  */
 export function claimsCheckpoint(p: PlayerState, checkpoint: CheckpointCell): boolean {
   if (!overlapsColumn(p, checkpoint)) return false
   if (!checkpoint.atHeight) return true
-  const floor = checkpoint.y + TILE
-  const feet = p.y + p.h
-  return feet <= floor + EPS && feet > floor - CHECKPOINT_FLAG_H
+  return p.y + p.h <= checkpoint.y + TILE + EPS
 }
 
 /** True when the player's box overlaps the tile at (x, y). Allocation-free, for the fixed step. */

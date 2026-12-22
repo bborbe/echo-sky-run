@@ -49,8 +49,8 @@ describe('level 1-1 passes the level toolkit', () => {
     expect(pits[0].firstCol).toBe(PIT.fromCol)
     expect(pits[0].lastCol).toBe(PIT.toCol)
     // The pit is narrower than a flat sprint jump, so the generic width rule does not call it an
-    // Echo beat. A full-meter sprint jump can cross it as an accepted expert shortcut; the level's
-    // Echo beat is the windmill leap (`level1-1.test.ts`).
+    // Echo beat. A full-meter sprint jump can cross it as an accepted expert shortcut; a player
+    // who does not sprint needs the Echo here (`level1-1.no-sprint.test.ts`).
     expect(echoBeats(MAP)).toEqual([])
   })
 

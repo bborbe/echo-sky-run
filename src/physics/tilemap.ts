@@ -23,7 +23,7 @@ export const QUESTION = '?'
 /** The midpoint checkpoint flag. */
 export const CHECKPOINT = 'C'
 /**
- * A checkpoint that claims only when Pip touches the flag from its own floor or above, not from a
+ * A checkpoint that claims when Pip passes its column on its own floor or anywhere above it, not from a
  * route underneath. It looks the same as `C`. For a level that passes below a flag before it reaches
  * it (1-1 goes out under its roofs and comes home over them); every other level keeps `C`, which
  * claims at any height.
