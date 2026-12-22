@@ -83,6 +83,11 @@ export interface LevelMeta {
    */
   readonly echoMomentum?: boolean
   /**
+   * With `echoMomentum`: the run key picks the Echo's speed. Held at the press, the Echo keeps Pip's;
+   * not held, it moves at a walk at most. Absent leaves `echoMomentum` as it is.
+   */
+  readonly echoByRunKey?: boolean
+  /**
    * Opt the level into world 3's warp: holding the Echo key returns Pip to the newest live Echo and
    * consumes it. Absent (the default) keeps every world 1 and world 2 level exactly as recorded, so a
    * hold there is still just a held Echo key and their golden replays stay frame-exact.

@@ -40,6 +40,7 @@ interface TestRoomModule {
     readonly id: string
     readonly name: string
     readonly echoMomentum?: boolean
+    readonly echoByRunKey?: boolean
     readonly warp?: boolean
     readonly cargo?: readonly CargoSpec[]
     readonly artKit?: ArtKit
@@ -58,6 +59,8 @@ export interface TestRoomEntry {
    * reaches `LEVEL_CATALOGUE` — `simRulesFor` reads it from this entry to build the room's sim.
    */
   readonly echoMomentum?: boolean
+  /** The run key picks the Echo's speed, as `LevelMeta.echoByRunKey`. */
+  readonly echoByRunKey?: boolean
   /** World 3's warp, carried for the same reason as `echoMomentum` above. */
   readonly warp?: boolean
   /** The room's moving cargo, as `LevelMeta.cargo`. */
@@ -73,6 +76,7 @@ export const TEST_ROOMS: readonly TestRoomEntry[] = Object.values(modules)
     name: module.LEVEL_META.name,
     rows: module.LEVEL_ROWS,
     ...(module.LEVEL_META.echoMomentum === true ? { echoMomentum: true } : {}),
+    ...(module.LEVEL_META.echoByRunKey === true ? { echoByRunKey: true } : {}),
     ...(module.LEVEL_META.warp === true ? { warp: true } : {}),
     ...(module.LEVEL_META.cargo !== undefined ? { cargo: module.LEVEL_META.cargo } : {}),
     ...(module.LEVEL_META.artKit !== undefined ? { artKit: module.LEVEL_META.artKit } : {}),

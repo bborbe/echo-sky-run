@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
-import { RUN_MAX, TILE } from '../../physics/constants.ts'
+import { PLAYER_W, RUN_MAX, SPRINT_MAX, TILE, WALK_MAX } from '../../physics/constants.ts'
 import { NO_INPUT } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { cloneSim, stateKey } from '../../toolkit/reachability.ts'
@@ -37,6 +37,10 @@ interface Ride {
   readonly hopSprint?: boolean
   /** Frames to wait before the run-up. */
   readonly wait?: number
+  /** Keep right held after the Echo's press until he stands on it. */
+  readonly held?: boolean
+  /** Let go of jump on the frame before the Echo's press instead of holding it through. */
+  readonly jumpOff?: boolean
   /** Walk along the container he lands on and jump from its end. */
   readonly change?: boolean
 }
@@ -52,7 +56,7 @@ interface Outcome {
 }
 
 function start(col: number): SimState {
-  const sim = createSim(MAP, undefined, { momentumEcho: true, cargo: CARGO })
+  const sim = createSim(MAP, undefined, { momentumEcho: true, echoByRunKey: true, cargo: CARGO })
   sim.player.x = col * TILE
   sim.player.y = 11 * TILE - sim.player.h
   sim.respawn = { x: sim.player.x, y: sim.player.y }
@@ -84,7 +88,7 @@ function play(ride: Ride, sim: SimState = start(ride.fromCol)): Outcome {
     } else if (launch >= 0 && ride.echoAt === null) {
       input = { ...IDLE, right: true, sprint: ride.sprint, jump: true }
     } else if (launch >= 0 && t <= (ride.echoAt ?? 0)) {
-      input = { ...IDLE, right: true, sprint: ride.sprint, jump: true, echoPressed: t === ride.echoAt }
+      input = { ...IDLE, right: true, sprint: ride.sprint, jump: ride.jumpOff !== true || t < (ride.echoAt ?? 0), echoPressed: t === ride.echoAt }
     } else if (launch >= 0 && onContainer) {
       // Along the deck, and a jump when his toes are at its end.
       const c = sim.cargo.cargo[CONTAINER]
@@ -93,6 +97,8 @@ function play(ride: Ride, sim: SimState = start(ride.fromCol)): Outcome {
       input = { ...IDLE, right: true, sprint: ride.sprint, jump: lastHop >= 0 && f - lastHop < 16, jumpPressed: hop }
     } else if (launch >= 0 && t >= ride.hopAt) {
       input = { ...IDLE, right: true, sprint: ride.hopSprint ?? ride.sprint, jump: t < ride.hopAt + 28, jumpPressed: t === ride.hopAt }
+    } else if (launch >= 0 && ride.held === true && !p.grounded) {
+      input = { ...IDLE, right: true, sprint: ride.sprint }
     }
     stepSim(sim, input)
     trace.push(`${sim.player.x},${sim.player.y},${sim.cargo.cargo[SHIP].x}`)
@@ -144,8 +150,7 @@ describe('the needed crossings', () => {
 
   it('the two launches take off from one mark onto Echoes of clearly different speed', () => {
     expect(WALK.fromCol).toBe(SPRINT.takeOffCol)
-    expect(play(WALK).echoVx).toBeGreaterThan(1)
-    expect(play(WALK).echoVx).toBeLessThan(1.75)
+    expect(play(WALK).echoVx).toBe(WALK_MAX)
     expect(play(SPRINT).echoVx).toBe(3)
   })
 
@@ -164,13 +169,65 @@ describe('the needed crossings', () => {
   }
 
   it.each([
-    ['the walking launch', WALK, 'dock', 10, 40],
+    ['the walking launch', WALK, 'dock', 10, 35],
     ['the sprinting launch', SPRINT, 'dock', 20, 40],
     ['the change to the container', CHANGE, 'dock', 20, 40],
     ['the ship', CHASE, 'ship', 20, 25],
   ] as const)('%s leaves room to be early or late', (_name, ride, lands, echoWindow, hopWindow) => {
     expect(windowOf(ride, lands, 'echoAt')).toBeGreaterThanOrEqual(echoWindow)
     expect(windowOf(ride, lands, 'hopAt')).toBeGreaterThanOrEqual(hopWindow)
+  })
+
+  /** How many Echo presses in frames 1-60 after the jump cross in time, whichever hop suits them best. */
+  function pressesThatCross(ride: Ride, echoes: (vx: number) => boolean): number {
+    let count = 0
+    for (let echoAt = 1; echoAt <= 60; echoAt++) {
+      for (let hopAt = echoAt + 2; hopAt < 170; hopAt += 4) {
+        const outcome = play({ ...ride, echoAt, hopAt })
+        if (outcome.landed !== 'dock' || outcome.frames > LIMIT_F) continue
+        if (echoes(outcome.echoVx)) count += 1
+        break
+      }
+    }
+    return count
+  }
+
+  const STAND = { fromCol: RIDING_ROOM.launchMark } as const
+  const RUN_UP = { fromCol: 2, takeOffCol: RIDING_ROOM.launchMark } as const
+  const slow = (vx: number): boolean => vx > 0 && vx <= WALK_MAX
+  const moving = (vx: number): boolean => vx > 0
+  it.each([
+    ['slow, from a stand, right held', { ...STAND, sprint: false, held: true }, slow, 45],
+    ['slow, with a run-up, right held', { ...RUN_UP, sprint: false, held: true }, slow, 45],
+    ['slow, with a run-up, right let go', { ...RUN_UP, sprint: false }, slow, 20],
+    ['fast, from a stand, right held', { ...STAND, sprint: true, held: true }, moving, 45],
+    ['fast, with a run-up, right held', { ...RUN_UP, sprint: true, held: true }, moving, 45],
+    ['fast, with a run-up, right let go', { ...RUN_UP, sprint: true }, moving, 45],
+    // Jump still held as he lands on the Echo hops him off again at once, straight up when right is let
+    // go. From a stand that costs every press after the top of the jump; letting jump go gives them back.
+    ['slow, from a stand, right let go', { ...STAND, sprint: false }, slow, 14],
+    ['slow, from a stand, both let go', { ...STAND, sprint: false, jumpOff: true }, slow, 40],
+    ['fast, from a stand, right let go', { ...STAND, sprint: true }, moving, 30],
+    ['fast, from a stand, both let go', { ...STAND, sprint: true, jumpOff: true }, moving, 40],
+  ] as const)('the Echo press has room: %s', (name, keys, echoes, atLeast) => {
+    const count = pressesThatCross({ ...keys, echoAt: 0, hopAt: 0 }, echoes)
+    expect(count, name).toBeGreaterThanOrEqual(atLeast)
+  })
+
+  it('the container refills the Echo: he lands on it from one and launches the next', () => {
+    const { sim, landed } = play({ ...CHANGE, change: false })
+    expect(landed).toBe('container')
+    expect(sim.field.airCharges).toBe(1)
+    const before = sim.field.echoes.length
+    for (let f = 0; f < 20; f++) stepSim(sim, { ...IDLE, right: true, sprint: true })
+    for (let t = 0; t <= 12; t++) {
+      stepSim(sim, { ...IDLE, right: true, sprint: true, jump: true, jumpPressed: t === 0, echoPressed: t === 12 })
+    }
+    expect(sim.cargoRiding).toBe(-1)
+    expect(sim.field.echoes.length).toBe(before + 1)
+    // Only one: the charge is spent until he stands on something again.
+    stepSim(sim, { ...IDLE, echoPressed: true })
+    expect(sim.field.echoes.length).toBe(before + 1)
   })
 
   it('the change works whenever it is started: no wait for the container is needed', () => {
@@ -224,8 +281,10 @@ describe('the ship', () => {
   it('is never caught from a walking or a running Echo, however long he rides it', () => {
     const slow: readonly Ride[] = [
       { fromCol: 88.5, sprint: false, echoAt: 14, hopAt: 0 },
-      { fromCol: 88.5, sprint: false, echoAt: 18, hopAt: 0 },
-      // With a run-up the meter is full, so the last hop may even be a sprinting one.
+      // The run key keeps Pip's speed, but from a stand or a short run-up that is no sprint.
+      { fromCol: 88.5, sprint: true, echoAt: 18, hopAt: 0 },
+      { fromCol: 82, takeOffCol: 89, sprint: true, echoAt: 14, hopAt: 0 },
+      // With a full run-up the last hop may even be a sprinting one; the Echo without the key still walks.
       { fromCol: 72, takeOffCol: 89, sprint: false, hopSprint: true, echoAt: 14, hopAt: 0 },
       { fromCol: 72, takeOffCol: 89, sprint: false, hopSprint: true, echoAt: 24, hopAt: 0 },
     ]
@@ -248,6 +307,35 @@ describe('the ship', () => {
     expect(again.trace).toEqual(play(CHASE).trace)
     // From the respawn to the deck: the whole price of a miss.
     expect(again.trace.length).toBeLessThan(300)
+  })
+
+  it('sails on the frame Pip’s front passes the mark, not his back', () => {
+    const sim = start(84)
+    const mark = RIDING_ROOM.shipMark * TILE
+    for (let f = 0; f < 120 && ship(sim).x === berth; f++) {
+      const front = sim.player.x + PLAYER_W
+      stepSim(sim, { ...IDLE, right: true })
+      expect(ship(sim).x > berth, `front at ${front}`).toBe(front > mark)
+    }
+    expect(ship(sim).x).toBeGreaterThan(berth)
+  })
+
+  it('an Echo placed from her deck takes her speed, up to a sprint', () => {
+    const { sim } = play(CHASE)
+    for (let f = 0; f < 10; f++) stepSim(sim, IDLE)
+    // Standing on her: her own speed, once the run key lets the Echo keep it.
+    const standing = cloneSim(sim)
+    stepSim(standing, { ...IDLE, sprint: true, echoPressed: true })
+    expect(standing.field.echoes.at(-1)?.vx).toBe(2.375)
+    // Without the key it walks, whatever he stands on.
+    const walking = cloneSim(sim)
+    stepSim(walking, { ...IDLE, echoPressed: true })
+    expect(walking.field.echoes.at(-1)?.vx).toBe(WALK_MAX)
+    // Running along her: together that is far past a sprint.
+    for (let f = 0; f < 20; f++) stepSim(sim, { ...IDLE, right: true, sprint: true })
+    expect(sim.player.vx + 2.375).toBeGreaterThan(SPRINT_MAX + 1)
+    stepSim(sim, { ...IDLE, right: true, sprint: true, echoPressed: true })
+    expect(sim.field.echoes.at(-1)?.vx).toBe(SPRINT_MAX)
   })
 
   it('comes back to her berth when Pip walks back behind the mark', () => {

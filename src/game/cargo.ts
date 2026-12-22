@@ -3,9 +3,12 @@
 // place. What it does to Pip — carry, catch, and the speed he takes with him — is the sim's
 // (`rideCargo` and `boardCargo` in `sim.ts`).
 //
-// A ship is the one piece without a clock of its own: it sails while Pip is past its mark and comes
-// back to its berth while he is behind it, so every try meets the same departure without a reload.
+// A ship is the one piece without a clock of her own: she sails out while Pip is past her mark and sails
+// home while he is behind it. A death puts her back in her berth at once, so the next try meets the same
+// departure. If he only walks back, she needs as long to come home as she was out, and a try before she
+// is home meets her that much further ahead.
 
+import type { Enemy } from './enemies.ts'
 import type { Box } from '../physics/collision.ts'
 import { TILE } from '../physics/constants.ts'
 
@@ -14,13 +17,14 @@ export type CargoFinish = 'timber' | 'teal' | 'navy'
 
 /**
  * There and back along one axis: it waits `holdF` frames at the start, travels `tiles` (negative is
- * left or up) at `speed` px per frame, waits `holdF` again and comes back.
+ * left or up) at `speed` px per frame, waits `farHoldF` there (`holdF` when absent) and comes back.
  */
 export interface CargoPath {
   readonly axis: 'x' | 'y'
   readonly tiles: number
   readonly speed: number
   readonly holdF: number
+  readonly farHoldF?: number
   /** Frames the cycle is already into at load. */
   readonly phase?: number
 }
@@ -96,7 +100,7 @@ function travelF(path: CargoPath): number {
 
 /** Frames for one whole there-and-back, both waits included. */
 export function cargoPeriodF(path: CargoPath): number {
-  return 2 * (travelF(path) + path.holdF)
+  return 2 * travelF(path) + path.holdF + (path.farHoldF ?? path.holdF)
 }
 
 /** How far along its path the cargo is on `frame`, in px, signed. */
@@ -104,7 +108,7 @@ export function cargoOffset(path: CargoPath, frame: number): number {
   const travel = travelF(path)
   const period = cargoPeriodF(path)
   const t = (((frame + (path.phase ?? 0)) % period) + period) % period
-  const back = t - (2 * path.holdF + travel)
+  const back = t - (path.holdF + travel + (path.farHoldF ?? path.holdF))
   const run = back > 0 ? travel - back : Math.max(0, Math.min(travel, t - path.holdF))
   return Math.sign(path.tiles) * run * path.speed
 }
@@ -161,12 +165,13 @@ export function stepCargo(field: CargoField, frame: number, playerFront: number)
   }
 }
 
-/** Put every ship back in her berth at once: a death must not wait for her to sail home. */
-export function berthShips(field: CargoField): void {
-  for (const c of field.cargo) {
-    if (c.spec.look !== 'ship') continue
+/** Put every ship back in her berth at once, crew and all: a death must not wait for her to sail home. */
+export function berthShips(field: CargoField, enemies: readonly Enemy[]): void {
+  field.cargo.forEach((c, i) => {
+    if (c.spec.look !== 'ship') return
+    for (const e of enemies) if (e.home === i) e.x -= c.sailed
     c.sailed = 0
     c.x = c.spec.col * TILE
     c.prevX = c.x
-  }
+  })
 }

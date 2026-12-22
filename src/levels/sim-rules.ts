@@ -20,6 +20,7 @@ import { findTestRoom } from './test-rooms.ts'
 export function simRulesFor(levelId: string): SimRules {
   const level = findLevel(levelId)
   const echoMomentum = level?.echoMomentum ?? findTestRoom(levelId)?.echoMomentum ?? false
+  const echoByRunKey = level?.echoByRunKey ?? findTestRoom(levelId)?.echoByRunKey ?? false
   // World 3's warp, read the same way: the level or room that declares it is the one that gets it.
   const warp = level?.warp ?? findTestRoom(levelId)?.warp ?? false
   const cargo = level?.cargo ?? findTestRoom(levelId)?.cargo
@@ -36,6 +37,7 @@ export function simRulesFor(levelId: string): SimRules {
       : undefined
   return {
     ...(echoMomentum ? { momentumEcho: true } : {}),
+    ...(echoByRunKey ? { echoByRunKey: true } : {}),
     ...(warp ? { warp: true } : {}),
     ...(cargo !== undefined ? { cargo } : {}),
     ...(goggles !== undefined ? { echoBudget: goggles.maxEchoes, echoLifeF: goggles.lifeF } : {}),

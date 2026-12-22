@@ -17,7 +17,7 @@ describe.each([cargo, riding, rising])('$LEVEL_META.id', ({ LEVEL_META, LEVEL_RO
     if (resolved.kind === 'unknown') throw new Error('did not resolve')
     expect(resolved.kind).toBe('test')
     expect(resolved.rows).toEqual(LEVEL_ROWS)
-    expect(simRulesFor(LEVEL_META.id)).toEqual({ momentumEcho: true, cargo: CARGO })
+    expect(simRulesFor(LEVEL_META.id)).toEqual({ momentumEcho: true, echoByRunKey: true, cargo: CARGO })
   })
 
   it('makes nobody Super: every flag stands left of the middle', () => {

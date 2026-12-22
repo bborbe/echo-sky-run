@@ -1,9 +1,9 @@
 // Test room "RIDING ROOM" — riding a moving Echo, with nothing in it but what the rides need. Loaded
 // from `?level=test-riding`.
 //
-//   1. two launches: a bollard marks the take-off. From a stand beside it Pip jumps with the right key
-//      held and leaves a slow Echo; with a run-up and the run key he passes the same bollard at a
-//      sprint. Either Echo carries him over a gap no jump crosses.
+//   1. two launches: a bollard marks the take-off, from a stand beside it or with a run-up. The run key
+//      at the Echo's press picks its speed: without it the Echo walks, with it it is as fast as Pip.
+//      Either carries him over a gap no jump crosses.
 //   2. the change: a longer gap with a container going back and forth in its far half, out of a jump's
 //      reach. The Echo takes him to the container, the container's far end to the dock.
 //   3. the ship: she leaves her berth as Pip passes the flagpole. She is slower than a sprinting Echo
@@ -70,6 +70,7 @@ export const LEVEL_META = {
   id: 'test-riding',
   name: 'RIDING ROOM',
   echoMomentum: true,
+  echoByRunKey: true,
   cargo: CARGO,
   artKit: ART_KIT,
 } as const

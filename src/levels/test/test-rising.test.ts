@@ -1,73 +1,98 @@
 import { describe, expect, it } from 'vitest'
-import { createCargoField, type HungCargo } from '../../game/cargo.ts'
+import { cargoPeriodF, createCargoField, type HungCargo } from '../../game/cargo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
 import { overlapsSolid } from '../../physics/collision.ts'
-import { PLAYER_W, TILE } from '../../physics/constants.ts'
+import { PLAYER_W, TILE, WALK_MAX } from '../../physics/constants.ts'
 import { NO_INPUT } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
+import { cloneSim } from '../../toolkit/reachability.ts'
 import { CARGO, LEVEL_ROWS, RISING_ROOM } from './test-rising.level.ts'
 
 // The rising container, played through the real fixed step with key presses alone. A launch is timed
-// from the frame the container starts to lift, which is the cue a player sees.
+// from the frame the container lands in the yard, which is the cue a player sees.
 
 const IDLE: SimInput = { ...NO_INPUT, echoPressed: false }
 const MAP = parseLevel(LEVEL_ROWS)
 const DOCK_Y = RISING_ROOM.dockRow * TILE
-/** The container's cycle: 60 f down, 96 f up, 60 f up there, 96 f down. */
-const PERIOD_F = 312
-const LIFT_AT = 60
-/** Frames of run-up each pace needs before the take-off at the dock's end. */
-const RUN_UP_F = { walk: 0, run: 62, sprint: 86 } as const
-type Pace = keyof typeof RUN_UP_F
-
-function room(pace: Pace): SimState {
-  const sim = createSim(MAP, undefined, { momentumEcho: true, cargo: CARGO })
-  // Every pace takes off beside the bollard.
-  sim.player.x = { walk: RISING_ROOM.launchMark, run: 5.5, sprint: 1 }[pace] * TILE
-  sim.player.y = DOCK_Y - sim.player.h
-  return sim
-}
+/** Frames until the container next lands after its first lift: the cue. Its whole cycle, in frames. */
+const PERIOD_F = cargoPeriodF((CARGO[0] as HungCargo).path)
+/** How Pip comes to the bollard, and the frames of run-up that takes. */
+const RUN_UP_F = { stand: 0, 'run-up': 86, 'short run-up': 62 } as const
+const FROM_COL = { stand: RISING_ROOM.launchMark, 'run-up': 1, 'short run-up': 5.5 } as const
 
 interface Launch {
-  readonly pace: Pace
-  /** Frames after the lift starts, negative before it. */
+  readonly from: keyof typeof RUN_UP_F
+  /** The run key: held, the Echo is as fast as Pip; not held, it walks. */
+  readonly fast: boolean
+  /** Frames from the container's landing in the yard to the jump. */
   readonly after: number
   readonly echoAt: number
+  /** Right stays held until he stands on the Echo. */
+  readonly held?: boolean
+  /** Jump is let go before the Echo's press. */
+  readonly jumpOff?: boolean
+  /** Frame he sets off again to leave the Echo, counted from the jump, and whether he hops off it. */
+  readonly leaveAt: number
+  readonly hop?: boolean
 }
 
 interface Outcome {
-  readonly landed: 'dock' | 'yard'
+  readonly landed: 'dock' | 'yard' | 'echo'
   /** Frames from the launch's jump to the landing. */
   readonly frames: number
   readonly echoVx: number
 }
 
+function room(from: Launch['from']): SimState {
+  const sim = createSim(MAP, undefined, { momentumEcho: true, echoByRunKey: true, cargo: CARGO })
+  // Every way takes off beside the bollard.
+  sim.player.x = FROM_COL[from] * TILE
+  sim.player.y = DOCK_Y - sim.player.h
+  return sim
+}
+
 /** Play one launch until Pip stands on the far dock or in the yard, and check him on every frame. */
-function launch(sim: SimState, { pace, after, echoAt }: Launch): Outcome {
-  const wait = LIFT_AT + after - RUN_UP_F[pace]
-  // The next time the cycle comes round to the launch.
-  const from = sim.frames + ((((wait - sim.frames) % PERIOD_F) + PERIOD_F) % PERIOD_F)
-  const jump = from + RUN_UP_F[pace]
-  const run = { right: true, sprint: pace === 'sprint' }
+function launch(sim: SimState, ride: Launch): Outcome {
+  approach(sim, ride)
+  return fly(sim, ride)
+}
+
+/** Wait for the cue and run up, to the frame before the jump. */
+function approach(sim: SimState, { from, fast, after }: Pick<Launch, 'from' | 'fast' | 'after'>): void {
+  // The next landing whose launch, run-up included, is still ahead.
+  let jump = after
+  while (jump - RUN_UP_F[from] <= sim.frames) jump += PERIOD_F
+  while (sim.frames < jump) {
+    stepSim(sim, sim.frames >= jump - RUN_UP_F[from] ? { ...IDLE, right: true, sprint: fast } : IDLE)
+  }
+}
+
+/** The keys on frame `t` after the jump. */
+function keys(ride: Launch, t: number, grounded: boolean): SimInput {
+  const run = { ...IDLE, right: true, sprint: ride.fast }
+  if (t <= ride.echoAt) {
+    return { ...run, jump: ride.jumpOff !== true || t < ride.echoAt, jumpPressed: t === 0, echoPressed: t === ride.echoAt }
+  }
+  if (t >= ride.leaveAt) return { ...run, jump: ride.hop === true, jumpPressed: ride.hop === true && t === ride.leaveAt }
+  return ride.held === true && !grounded ? run : IDLE
+}
+
+/** The launch itself from frame `from` after the jump on, until he lands or frame `until`. */
+function fly(sim: SimState, ride: Launch, from = 0, until = 420): Outcome {
   let echoVx = 0
-  while (sim.frames < jump + 700) {
-    const t = sim.frames - jump
-    let input: SimInput = IDLE
-    if (t >= 0 && t <= echoAt) input = { ...IDLE, ...run, jump: true, jumpPressed: t === 0, echoPressed: t === echoAt }
-    // Once under and past it, off the Echo's front.
-    else if (t >= 125 || (t < 0 && sim.frames >= from)) input = { ...IDLE, ...run }
-    stepSim(sim, input)
-    if (t === echoAt) echoVx = sim.field.echoes[0]?.vx ?? 0
-    const p = sim.player
-    expect(sim.deaths).toBe(0)
-    expect(overlapsSolid({ x: p.x, y: p.y, w: PLAYER_W, h: p.h }, sim.map)).toBe(false)
+  const p = sim.player
+  for (let t = from; t < until; t++) {
+    stepSim(sim, keys(ride, t, p.grounded))
+    if (t === ride.echoAt) echoVx = sim.field.echoes[0]?.vx ?? 0
+    if (sim.deaths > 0) throw new Error('he died')
+    if (overlapsSolid({ x: p.x, y: p.y, w: PLAYER_W, h: p.h }, sim.map)) throw new Error('he is inside a wall')
     // Flying into the flag ends the run and freezes the sim.
     if (sim.goalReached) return { landed: 'dock', frames: t, echoVx }
     if (t < 4 || !p.grounded || p.onPlatform) continue
     if (p.y + p.h === RISING_ROOM.yardRow * TILE) return { landed: 'yard', frames: t, echoVx }
     if (p.x + PLAYER_W > RISING_ROOM.right[0] * TILE) return { landed: 'dock', frames: t, echoVx }
   }
-  throw new Error(`never came down: x=${sim.player.x} y=${sim.player.y}`)
+  return { landed: 'echo', frames: until, echoVx }
 }
 
 /** Walk to a spot and stand there. */
@@ -100,70 +125,125 @@ function climbBack(sim: SimState): void {
   expect(p.y + p.h).toBe(DOCK_Y)
 }
 
-const CUE: Launch = { pace: 'walk', after: 14, echoAt: 14 }
+/** On the cue: a jump a quarter of a second after the container lands, and an Echo without the run key. */
+const CUE: Launch = { from: 'stand', fast: false, after: 16, echoAt: 22, held: true, leaveAt: 137, hop: true }
+const LIMIT_F = 180
+
+/**
+ * The Echo presses, in frames after the jump, for which some way off the Echo reaches the dock within
+ * `limit` frames. Every press up to `lastPress` is tried with every `every`-th moment to leave.
+ */
+function pressesThatCross(
+  ride: Omit<Launch, 'echoAt' | 'leaveAt'>,
+  { limit = LIMIT_F, lastPress = 45, every = 4, echoes = (_vx: number): boolean => true } = {},
+): number[] {
+  const presses: number[] = []
+  const ready = room(ride.from)
+  approach(ready, ride)
+  for (let echoAt = 1; echoAt <= lastPress; echoAt++) {
+    // One ride with nobody leaving the Echo, and off it a branch for every moment he might.
+    const riding = cloneSim(ready)
+    const waiting: Launch = { ...ride, echoAt, leaveAt: Infinity }
+    if (fly(riding, waiting, 0, echoAt + 1).landed !== 'echo') continue
+    if (!echoes(riding.field.echoes[0]?.vx ?? 0)) continue
+    let at = echoAt + 1
+    let crosses = false
+    for (let leaveAt = echoAt + 2; leaveAt < limit && !crosses; leaveAt += every) {
+      const landed = fly(riding, waiting, at, leaveAt).landed
+      if (landed !== 'echo') {
+        crosses = landed === 'dock' && leaveAt <= limit
+        break
+      }
+      at = leaveAt
+      for (const hop of [false, true]) {
+        const outcome = fly(cloneSim(riding), { ...waiting, leaveAt, hop }, leaveAt)
+        crosses ||= outcome.landed === 'dock' && outcome.frames <= limit
+      }
+    }
+    if (crosses) presses.push(echoAt)
+  }
+  return presses
+}
 
 describe('the rising container', () => {
-  it('a slow Echo launched as it starts to lift carries Pip under it, within 180 frames', () => {
-    const sim = room('walk')
+  it('a slow Echo launched as it lands carries Pip under it once it lifts, within 180 frames', () => {
+    const sim = room('stand')
     const outcome = launch(sim, CUE)
     expect(outcome.landed).toBe('dock')
-    expect(outcome.echoVx).toBeGreaterThan(1)
-    expect(outcome.echoVx).toBeLessThan(1.5)
-    expect(outcome.frames).toBeLessThanOrEqual(180)
+    expect(outcome.echoVx).toBe(WALK_MAX)
+    expect(outcome.frames).toBeLessThanOrEqual(LIMIT_F)
   })
 
   it('leaves room to be early or late with either press', () => {
     for (const late of [-3, 0, 3]) {
       for (const echo of [-3, 0, 3]) {
-        const outcome = launch(room('walk'), { ...CUE, after: CUE.after + late, echoAt: CUE.echoAt + echo })
+        const outcome = launch(room('stand'), { ...CUE, after: CUE.after + late, echoAt: CUE.echoAt + echo })
         expect(outcome.landed, `launch ${late}, echo ${echo}`).toBe('dock')
       }
     }
-    // The launch's whole window with the Echo pressed on time.
-    const works = (after: number): boolean => launch(room('walk'), { ...CUE, after }).landed === 'dock'
-    let first = CUE.after
-    let last = CUE.after
-    while (first > -PERIOD_F && works(first - 1)) first -= 1
-    while (last < PERIOD_F && works(last + 1)) last += 1
-    expect(first).toBeLessThanOrEqual(0)
-    expect(last - first).toBeGreaterThanOrEqual(60)
+    // Off the Echo he may go at any time from here on; the dock stays in reach for as long as it lives.
+    let inTime = 0
+    for (let leaveAt = 129; leaveAt < 215; leaveAt++) {
+      const outcome = launch(room('stand'), { ...CUE, leaveAt })
+      expect(outcome.landed, `off at ${leaveAt}`).toBe('dock')
+      if (outcome.frames <= LIMIT_F) inTime += 1
+    }
+    expect(inTime).toBeGreaterThanOrEqual(10)
   })
 
-  it('too fast on the same cue fails: he meets its side and drops to the yard', () => {
-    for (const pace of ['run', 'sprint'] as const) {
-      const outcome = launch(room(pace), { ...CUE, pace })
-      expect(outcome.echoVx).toBeGreaterThan(2)
-      expect(outcome.landed, pace).toBe('yard')
+  it.each([
+    ['from a stand, right held', { from: 'stand', held: true }, 30],
+    ['from a stand, right let go', { from: 'stand' }, 20],
+    ['with a run-up, right held', { from: 'run-up', held: true }, 30],
+    ['with a run-up, right let go', { from: 'run-up' }, 30],
+  ] as const)('a slow Echo has room at the press: %s', (name, keys, atLeast) => {
+    const presses = pressesThatCross({ fast: false, after: CUE.after, ...keys })
+    expect(presses.length, `slow ${name}`).toBeGreaterThanOrEqual(atLeast)
+  })
+
+  it.each([
+    ['at a run', 'short run-up'],
+    ['at a sprint', 'run-up'],
+  ] as const)('too fast on the same cue fails %s, whenever the Echo is pressed and however he leaves it', (_name, from) => {
+    // Every press until he has fallen to the yard, and the whole life of the Echo to leave it in. Only
+    // Echoes that move faster than a walk count: once the container has stopped him he may still drop a
+    // standing one on the way down and climb out on that, which is a second try and not this ride.
+    const sweep = { limit: 420, lastPress: 60, every: 3, echoes: (vx: number): boolean => vx > WALK_MAX }
+    for (const held of [true, false]) {
+      expect(pressesThatCross({ from, fast: true, after: CUE.after, held }, sweep)).toEqual([])
     }
   })
 
   it('too early fails, and he climbs back and makes it on the next lift', () => {
-    const sim = room('walk')
-    expect(launch(sim, { ...CUE, after: -60 }).landed).toBe('yard')
+    const sim = room('stand')
+    expect(launch(sim, { ...CUE, after: -50 }).landed).toBe('yard')
     climbBack(sim)
     expect(launch(sim, CUE).landed).toBe('dock')
     expect(sim.deaths).toBe(0)
   })
 
   it('stops an Echo at its side while it is down', () => {
-    const sim = room('walk')
+    const sim = room('stand')
     const c = sim.cargo.cargo[0]
-    // Launched in the first frames of the rest at the bottom: the Echo arrives with the container down.
-    for (let t = -10; t < 90; t++) {
-      stepSim(sim, t < 0 ? IDLE : { ...IDLE, right: t <= 14, jump: t <= 14, jumpPressed: t === 0, echoPressed: t === 14 })
-      for (const echo of sim.field.echoes) expect(echo.x + echo.w).toBeLessThanOrEqual(c.x)
+    // Straight off the first rest in the yard, at a run: the Echo arrives with the container still low.
+    for (let t = 0; t < 90; t++) {
+      const x = c.x
+      const low = c.y + c.h
+      stepSim(sim, { ...IDLE, right: t <= 24, sprint: true, jump: t <= 24, jumpPressed: t === 1, echoPressed: t === 24 })
+      for (const echo of sim.field.echoes) if (low > echo.y) expect(echo.x + echo.w).toBeLessThanOrEqual(x)
     }
-    expect(sim.field.echoes[0].x + sim.field.echoes[0].w).toBe(c.x)
-    expect(sim.field.echoes[0].vx).toBe(0)
+    expect(sim.field.echoes).toHaveLength(1)
   })
 
   it('no launch at any moment, at any pace, kills or traps him', () => {
-    for (const pace of ['walk', 'run', 'sprint'] as const) {
-      for (let after = 0; after < PERIOD_F; after += 8) {
-        const sim = room(pace)
-        // The checks on every frame are inside `launch`.
-        const outcome = launch(sim, { pace, after, echoAt: 16 })
-        if (outcome.landed === 'yard') climbBack(sim)
+    for (const from of ['stand', 'short run-up', 'run-up'] as const) {
+      for (const fast of [false, true]) {
+        for (let after = 0; after < PERIOD_F; after += 9) {
+          const sim = room(from)
+          // The checks on every frame are inside `launch`.
+          const outcome = launch(sim, { from, fast, after, echoAt: 16, leaveAt: 125 })
+          if (outcome.landed === 'yard') climbBack(sim)
+        }
       }
     }
   })
@@ -174,26 +254,27 @@ describe('the rising container', () => {
   })
 
   it('comes down over a standing Pip without a crush, and lets him walk out', () => {
-    // Down to the yard's floor, over a Pip who stands under it.
-    const spec: HungCargo = { ...(CARGO[0] as HungCargo), row: 9, path: { axis: 'y', tiles: -4, speed: 1, holdF: 200 } }
-    const sim = createSim(MAP, undefined, { cargo: [spec] })
+    const sim = room('stand')
     const p = sim.player
-    p.x = 19.5 * TILE
-    p.y = RISING_ROOM.yardRow * TILE - p.h
     const c = sim.cargo.cargo[0]
-    // Walk aside, wait for it to go up, walk under it, wait for it to come down.
-    walkTo(sim, 23 * TILE)
-    for (let f = 0; f < 700 && !(c.y < c.prevY && c.y <= 6 * TILE); f++) stepSim(sim, IDLE)
+    const down = (RISING_ROOM.yardRow - 11) * TILE
+    p.x = 24 * TILE
+    p.y = RISING_ROOM.yardRow * TILE - p.h
+    // Wait for it to go up, walk under it, wait for it to come down.
+    for (let f = 0; f < 700 && !(c.y < c.prevY && c.y < -64); f++) stepSim(sim, IDLE)
     walkTo(sim, 19.6 * TILE)
-    for (let f = 0; f < 700 && c.y < 9 * TILE; f++) stepSim(sim, IDLE)
-    expect(p.y + p.h).toBeLessThanOrEqual(c.y + c.h)
+    for (let f = 0; f < 700 && c.y < down; f++) stepSim(sim, IDLE)
+    expect(p.y + p.h).toBe(c.y + c.h)
     expect(p.x + PLAYER_W > c.x && p.x < c.x + c.w).toBe(true)
     expect(sim.deaths).toBe(0)
-    for (let f = 0; f < 60; f++) stepSim(sim, { ...IDLE, right: true })
+    for (let f = 0; f < 34; f++) stepSim(sim, { ...IDLE, right: true })
+    expect(c.y).toBe(down)
     expect(p.x).toBeGreaterThan(c.x + c.w)
-    // From outside, the same body is a wall.
-    for (let f = 0; f < 120; f++) stepSim(sim, { ...IDLE, left: true })
-    expect(c.y).toBe(9 * TILE)
+    // From outside, the same body is a wall: he runs at it as it lands and stops at its side.
+    walkTo(sim, 24 * TILE)
+    for (let f = 0; f < 700 && !(c.y > c.prevY && c.y > down - 40); f++) stepSim(sim, IDLE)
+    for (let f = 0; f < 45; f++) stepSim(sim, { ...IDLE, left: true })
+    expect(c.y).toBe(down)
     expect(p.x).toBe(c.x + c.w)
   })
 })

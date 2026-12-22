@@ -74,7 +74,7 @@
 import { canPlaceEcho, ECHO_LIFE_F } from '../echo/echo.ts'
 import { cargoPeriodF, type CargoField } from '../game/cargo.ts'
 import { PISTON_CYCLE_F, WINDMILL_CYCLE_F } from '../game/props.ts'
-import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
 import { PLAYER_W, SPRINT_MAX } from '../physics/constants.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import { proveClimbSealed } from './climb-seal.ts'
@@ -153,6 +153,9 @@ export interface ReachResult {
   readonly stats: ReachStats
 }
 
+/** The rules a search can branch on. */
+export type SolverRules = Omit<SimRules, 'boss'>
+
 export interface ReachOptions {
   /** The level's rows, in `parseLevel` format. */
   readonly rows: readonly string[]
@@ -164,6 +167,11 @@ export interface ReachOptions {
    * ("on a map stripped of enemies and items only"). False searches the populated level.
    */
   readonly strip: boolean
+  /**
+   * The level's own rules (`simRulesFor`): its momentum Echo, its cargo and the rest. Absent plays a
+   * level that declares none. A boss is left out: its fight is shared state a cloned sim cannot branch.
+   */
+  readonly rules?: SolverRules
   readonly caps?: Partial<{ readonly maxStates: number; readonly maxFrames: number }>
   /**
    * Optional intermediate targets, solved in order. A level's Echo beat is often a route rather than a
@@ -224,7 +232,11 @@ function playerBox(sim: SimState): { x: number; y: number; w: number; h: number 
 export function stateKey(sim: SimState, includePropPhase = true): string {
   const p = sim.player
   const echoes = sim.field.echoes
-    .map((e) => `${lattice(e.x, 'echo.x')}:${lattice(e.y, 'echo.y')}:${e.life}`)
+    .map((e) => {
+      // A moving Echo's speed decides where it is next; a static one has none to key.
+      const vx = e.vx === undefined ? '' : `:${lattice(e.vx, 'echo.vx')}`
+      return `${lattice(e.x, 'echo.x')}:${lattice(e.y, 'echo.y')}:${e.life}${vx}`
+    })
     .join(';')
   const doors = sim.switches.doors.map((d) => (d.open ? '1' : '0')).join('')
   const enemies = sim.enemies.enemies
@@ -247,7 +259,7 @@ export function stateKey(sim: SimState, includePropPhase = true): string {
         )
       }
       const crab =
-        e.kind === 'crate-crab' ? `:${e.snap ?? 0}:${e.snapDir ?? 1}:${e.cooldown ?? 0}` : ''
+        e.kind === 'crate-crab' ? `:${e.snap ?? 0}:${e.snapDir ?? 1}:${e.cooldown ?? 0}:${e.home ?? ''}` : ''
       return (
         `${e.kind}:${lattice(e.x, 'enemy.x')}:${lattice(e.y, 'enemy.y')}:` +
         `${lattice(e.vx, 'enemy.vx')}:${lattice(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}`
@@ -387,8 +399,9 @@ export function replay(
   map: TileMap,
   inputs: readonly SimInput[],
   target: ReachTarget,
+  rules: SolverRules = {},
 ): { won: boolean; frames: number } {
-  const sim = createSim(map)
+  const sim = createSim(map, undefined, rules)
   let frames = 0
   for (const input of inputs) {
     if (reachedTarget(sim, target)) return { won: true, frames }
@@ -485,6 +498,11 @@ function footholdKey(sim: SimState): string {
     sim.field.airCharges,
     echoes,
     sim.switches.doors.map((d) => (d.open ? 1 : 0)).join(''),
+    // With moving cargo, standing still is progress: the same perch a moment later has another deck in
+    // reach. Without this a wait for the cargo would look like a perch already seen.
+    sim.cargo.cargo.length > 0
+      ? `${sim.cargoRiding}:${(sim.frames % cargoPhaseF(sim.cargo)) >> 4}:${sim.cargo.cargo.map((c) => q(c.sailed, 32)).join(',')}`
+      : '',
   ].join('|')
 }
 
@@ -829,10 +847,10 @@ export function solve(options: ReachOptions): ReachResult {
   const maxStates = options.caps?.maxStates ?? DEFAULT_MAX_STATES
   const maxFrames = options.caps?.maxFrames ?? defaultMaxFrames(map)
 
-  const probe = createSim(map)
-  // A prop-bearing level needs the finder's larger budget; a static one keeps the budget its current
+  const probe = createSim(map, undefined, options.rules)
+  // A level with props or cargo needs the finder's larger budget; a static one keeps the budget its current
   // completions are pinned to. See `PROP_ATTEMPT_CAP`.
-  const attemptCap = probe.props.props.length > 0 ? PROP_ATTEMPT_CAP : ATTEMPT_CAP
+  const attemptCap = probe.props.props.length + probe.cargo.cargo.length > 0 ? PROP_ATTEMPT_CAP : ATTEMPT_CAP
 
   // Engine 1: find a completion, optionally leg by leg through declared waypoints.
   let root = probe
@@ -852,7 +870,7 @@ export function solve(options: ReachOptions): ReachResult {
     : findPath(root, options.target, options.echo, maxStates, maxFrames, attemptCap)
   const inputs = path.inputs === null ? null : [...collected, ...path.inputs]
   if (inputs !== null) {
-    const check = replay(map, inputs, options.target)
+    const check = replay(map, inputs, options.target, options.rules)
     if (!check.won) {
       throw new Error(
         `reachability: the finder produced a completion the replay does not reproduce (${inputs.length} frames); ` +
@@ -875,7 +893,7 @@ export function solve(options: ReachOptions): ReachResult {
   if (exact.found && exact.inputs !== null) {
     // The exact search can find what the foothold finder missed. It records its own path, so the
     // verdict carries a completion the replay can reproduce — `reachable` is a proof from either engine.
-    const check = replay(map, exact.inputs, options.target)
+    const check = replay(map, exact.inputs, options.target, options.rules)
     if (!check.won) {
       throw new Error(
         `reachability: the exact search produced a completion the replay does not reproduce (${exact.inputs.length} frames); ` +

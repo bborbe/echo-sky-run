@@ -4,7 +4,7 @@ import { overlapsSolid } from '../physics/collision.ts'
 import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { cloneSim, stateKey } from '../toolkit/reachability.ts'
+import { cloneSim, replay, solve, stateKey } from '../toolkit/reachability.ts'
 import { cargoOffset, cargoPeriodF, createCargoField, type CargoPath, type CargoSpec } from './cargo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
 
@@ -29,7 +29,7 @@ function until(sim: SimState, done: () => boolean, input: () => Partial<SimInput
 }
 
 function yard(at?: { x: number; y: number }): SimState {
-  const sim = createSim(parseLevel(LEVEL_ROWS), undefined, { momentumEcho: true, cargo: CARGO })
+  const sim = createSim(parseLevel(LEVEL_ROWS), undefined, { momentumEcho: true, echoByRunKey: true, cargo: CARGO })
   if (at !== undefined) {
     sim.player.x = at.x
     sim.player.y = at.y
@@ -307,6 +307,249 @@ describe('a Crate-Crab on moving cargo', () => {
   })
 })
 
+/** A wide floor under open sky, `S` left and `F` right, for cargo declared by the test. */
+function plain(cols = 60, rows = 13): string[] {
+  return [...Array.from({ length: rows - 2 }, () => '.'.repeat(cols)), 'S' + '.'.repeat(cols - 2) + 'F', '#'.repeat(cols)]
+}
+
+function simOn(rows: readonly string[], cargo: readonly CargoSpec[], at?: { x: number; y: number }, rules = {}): SimState {
+  const sim = createSim(parseLevel(rows), undefined, { ...rules, cargo })
+  if (at !== undefined) {
+    sim.player.x = at.x
+    sim.player.y = at.y - sim.player.h
+  }
+  return sim
+}
+
+const deckOf = (col: number, row: number, cols: number, path: CargoPath): CargoSpec => ({ look: 'pallet', col, row, cols, rows: 1, path })
+const still: CargoPath = { axis: 'x', tiles: 1, speed: 0.25, holdF: 5000 }
+
+describe('where decks, tiles, Echoes and other decks meet', () => {
+  it('a deck that rises past his feet lifts him, and he rides it', () => {
+    // Standing on a slow lift, he falls slower than a fast one rises past him.
+    const sim = simOn(plain(), [deckOf(2, 9, 4, { axis: 'y', tiles: -5, speed: 4, holdF: 20 })], { x: 48, y: 9 * TILE - 30 })
+    // Let him fall just in time to meet it.
+    until(sim, () => sim.cargoRiding === 0, () => ({}), 40)
+    const c = sim.cargo.cargo[0]
+    until(sim, () => c.y !== c.prevY)
+    // A small hop, so the deck overtakes him in the air.
+    step(sim, { jump: true, jumpPressed: true })
+    until(sim, () => sim.player.grounded, () => ({}), 30)
+    expect(sim.cargoRiding).toBe(0)
+    expect(sim.player.y + sim.player.h).toBe(c.y)
+    expect(c.y).toBeLessThan(9 * TILE)
+  })
+
+  it('a deck that rises past him under a ceiling leaves him below it, not in it', () => {
+    const rows = plain()
+    // The ceiling's underside is 18 px above the deck's rest, so there is room for him but not for a lift.
+    rows[8] = '.'.repeat(4) + '#'.repeat(6) + '.'.repeat(50)
+    const deck = deckOf(4, 10.25, 5, { axis: 'y', tiles: -4, speed: 4, holdF: 30 })
+    for (let hopAt = 10; hopAt < 34; hopAt++) {
+      for (const hold of [1, 4]) {
+        const sim = simOn(rows, [deck], { x: 90, y: 10.25 * TILE })
+        for (let f = 0; f < 60; f++) {
+          step(sim, { jump: f >= hopAt && f < hopAt + hold, jumpPressed: f === hopAt })
+          const body = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }
+          expect(overlapsSolid(body, sim.map), `hop at ${hopAt}, frame ${f}`).toBe(false)
+        }
+      }
+    }
+  })
+
+  it('landing without steering on a fast deck, he moves exactly with it from the first frame', () => {
+    const sim = simOn(plain(), [deckOf(2, 8, 20, { axis: 'x', tiles: 20, speed: 2, holdF: 0 })], { x: 160, y: 60 })
+    until(sim, () => sim.cargoRiding === 0, () => ({}), 60)
+    const c = sim.cargo.cargo[0]
+    expect(c.x - c.prevX).toBe(2)
+    expect(sim.player.vx).toBe(0)
+    const offset = sim.player.x - c.x
+    for (let f = 0; f < 20; f++) {
+      step(sim)
+      expect(sim.player.x - c.x).toBe(offset)
+    }
+  })
+
+  it('where two decks meet on one level he stays with the one he rides', () => {
+    // He stands on the second one declared; the first passes level through it the other way.
+    const decks = [
+      deckOf(20, 8, 10, { axis: 'x', tiles: -18, speed: 1, holdF: 0 }),
+      deckOf(2, 8, 10, { axis: 'x', tiles: 18, speed: 1, holdF: 0 }),
+    ]
+    const sim = simOn(plain(), decks, { x: 90, y: 8 * TILE - 2 })
+    until(sim, () => sim.cargoRiding === 1)
+    const mine = sim.cargo.cargo[1]
+    const offset = sim.player.x - mine.x
+    for (let f = 0; f < 200; f++) {
+      step(sim)
+      expect(sim.cargoRiding).toBe(1)
+      expect(sim.player.x - mine.x).toBe(offset)
+    }
+  })
+
+  it('a lift going down sets him on another deck in its way', () => {
+    const lift = deckOf(5, 3, 3, { axis: 'y', tiles: 6, speed: 1, holdF: 20 })
+    const other = deckOf(4, 6, 5, still)
+    for (const cargo of [[lift, other], [other, lift]]) {
+      const sim = simOn(plain(), cargo, { x: 96, y: 3 * TILE })
+      until(sim, () => sim.cargoRiding === cargo.indexOf(lift))
+      for (let f = 0; f < 100; f++) step(sim)
+      expect(sim.cargoRiding).toBe(cargo.indexOf(other))
+      expect(sim.player.y + sim.player.h).toBe(6 * TILE)
+    }
+  })
+
+  it('a lift going down sets him on an Echo in its way', () => {
+    const sim = simOn(plain(), [deckOf(5, 7, 3, { axis: 'y', tiles: 4, speed: 1, holdF: 150 })], { x: 96, y: 12 * TILE })
+    until(sim, () => sim.player.grounded)
+    // Straight up from the floor, an Echo under the lift, and off it up through the deck.
+    for (let t = 0; t <= 14; t++) step(sim, { jump: t < 14, jumpPressed: t === 0, echoPressed: t === 14 })
+    const echo = sim.field.echoes[0]
+    until(sim, () => sim.player.onPlatform, () => ({}), 40)
+    step(sim, { jump: true, jumpPressed: true })
+    until(sim, () => sim.cargoRiding === 0, () => ({ jump: sim.player.vy < 0 }), 60)
+    expect(echo.y).toBeGreaterThan(sim.cargo.cargo[0].y)
+    until(sim, () => sim.cargoRiding < 0, () => ({}), 200)
+    expect(sim.cargo.cargo[0].y).toBeGreaterThan(echo.y)
+    expect(sim.player.y + sim.player.h).toBe(echo.y)
+    for (let f = 0; f < 10; f++) step(sim)
+    expect(sim.player.y + sim.player.h).toBe(echo.y)
+  })
+
+  it('a lift going up stops him under a solid container instead of pushing him into it', () => {
+    const lift = deckOf(5, 9, 3, { axis: 'y', tiles: -5, speed: 1, holdF: 20 })
+    const lid: CargoSpec = { look: 'container', col: 5, row: 4, cols: 3, rows: 2, solid: true, path: { axis: 'y', tiles: -1, speed: 0.25, holdF: 5000 } }
+    const sim = simOn(plain(), [lift, lid], { x: 96, y: 9 * TILE })
+    until(sim, () => sim.cargoRiding === 0)
+    let highest = Infinity
+    for (let f = 0; f < 90; f++) {
+      step(sim)
+      highest = Math.min(highest, sim.player.y)
+    }
+    expect(highest).toBe(6 * TILE)
+  })
+
+  it('the side of a solid deck that starts to rise stops him at its edge', () => {
+    // Level with the dock until it lifts; he runs at it just as it goes.
+    const rows = plain()
+    const lift: CargoSpec = { look: 'container', col: 10, row: 9, cols: 4, rows: 3, solid: true, path: { axis: 'y', tiles: -6, speed: 4, holdF: 60 } }
+    rows[9] = '#'.repeat(10) + '.'.repeat(50)
+    let blocked = 0
+    for (let start = 0; start < 60; start++) {
+      const sim = simOn(rows, [lift], { x: 100, y: 9 * TILE })
+      const c = sim.cargo.cargo[0]
+      for (let f = 0; f < 75; f++) {
+        step(sim, { right: f >= start })
+        const p = sim.player
+        const inside = p.x + PLAYER_W > c.x && p.x < c.x + c.w && p.y + p.h > c.y && p.y < c.y + c.h
+        expect(inside, `start ${start}, frame ${f}`).toBe(false)
+      }
+      if (sim.player.x + PLAYER_W === c.x) blocked += 1
+    }
+    expect(blocked).toBeGreaterThan(5)
+  })
+
+  it('two Echoes level under his feet carry him once', () => {
+    // Two Echoes placed from a deck, which refills the charge; they run on past its end, he follows.
+    const sim = simOn(plain(), [deckOf(4, 9, 8, { axis: 'x', tiles: 4, speed: 1, holdF: 100 })], { x: 150, y: 9 * TILE }, { momentumEcho: true })
+    const c = sim.cargo.cargo[0]
+    until(sim, () => c.x - c.prevX === 1)
+    step(sim, { echoPressed: true })
+    step(sim)
+    step(sim, { echoPressed: true })
+    expect(sim.field.echoes.map((e) => e.vx)).toEqual([1, 1])
+    until(sim, () => sim.cargoRiding < 0 && sim.player.onPlatform, () => ({ right: sim.field.echoes[0].x > c.x + c.w - 20 }))
+    until(sim, () => sim.player.vx === 0)
+    const echo = sim.field.echoes[0]
+    const offset = sim.player.x - echo.x
+    for (let f = 0; f < 20; f++) {
+      step(sim)
+      expect(sim.player.x - echo.x).toBe(offset)
+    }
+  })
+
+  it('a warp away from a deck leaves the deck’s ride behind', () => {
+    // The Echo hangs far left; the deck he stands on goes on rising after he has gone.
+    const sim = simOn(plain(), [deckOf(12, 10, 8, { axis: 'y', tiles: -4, speed: 1, holdF: 90 })], { x: 100, y: 11 * TILE }, { warp: true })
+    until(sim, () => sim.player.grounded)
+    for (let t = 0; t <= 14; t++) step(sim, { jump: true, jumpPressed: t === 0, echoPressed: t === 14 })
+    const echo = sim.field.echoes[0]
+    until(sim, () => sim.cargoRiding === 0, () => {
+      const jumpPressed = sim.player.x > 160 && sim.player.grounded
+      return { right: sim.player.x < 220, jump: jumpPressed || sim.player.vy < 0, jumpPressed }
+    })
+    const c = sim.cargo.cargo[0]
+    until(sim, () => c.y < c.prevY)
+    for (let held = 1; held <= 11; held++) step(sim, { echoHeldF: held })
+    expect(sim.cargoRiding).toBe(0)
+    step(sim, { echoHeldF: 12 })
+    expect(sim.field.echoes).toHaveLength(0)
+    expect(sim.cargoRiding).toBe(-1)
+    expect(Math.abs(sim.player.x - (echo.x + 10))).toBeLessThanOrEqual(0.5)
+    // Only his own first frame of falling, none of the deck's motion.
+    expect(sim.player.y + sim.player.h).toBeCloseTo(echo.y + 0.375, 5)
+  })
+})
+
+describe('a Crate-Crab’s home', () => {
+  const crabIn = (sim: SimState): SimState['enemies']['enemies'][number] => sim.enemies.enemies.find((e) => e.kind === 'crate-crab')!
+  function withCrab(col: number, row: number, rows: string[]): string[] {
+    rows[row] = rows[row].slice(0, col) + 'c' + rows[row].slice(col + 1)
+    return rows
+  }
+  /** Two docks with a gap in cols 14-45, their tops at row 11. */
+  function docks(): string[] {
+    const rows = plain(60, 12)
+    rows[11] = '#'.repeat(14) + '.'.repeat(32) + '#'.repeat(14)
+    return rows
+  }
+  const ship: CargoSpec = { look: 'ship', col: 16, row: 11, cols: 8, rows: 2, voyage: { tiles: 20, speed: 2.375, markCol: 10 } }
+
+  it.each([
+    ['level with the docks it calls at', 14, [deckOf(14, 11, 8, { axis: 'x', tiles: 24, speed: 0.5, holdF: 60 })]],
+    [
+      'level with another deck it meets',
+      16,
+      [deckOf(16, 11, 8, { axis: 'x', tiles: 4, speed: 0.5, holdF: 60 }), deckOf(26, 11, 8, { axis: 'x', tiles: -2, speed: 0.5, holdF: 60 })],
+    ],
+  ] as const)('is the deck it starts on: %s', (_name, deckCol, cargo) => {
+    const sim = simOn(withCrab(deckCol + 3, 10, docks()), cargo)
+    const crab = crabIn(sim)
+    const c = sim.cargo.cargo[0]
+    for (let f = 0; f < 3000; f++) {
+      step(sim)
+      expect(crab.x, `frame ${f}`).toBeGreaterThanOrEqual(c.x - 1)
+      expect(crab.x + crab.w, `frame ${f}`).toBeLessThanOrEqual(c.x + c.w + 1)
+      expect(crab.y + crab.h).toBe(c.y)
+    }
+  })
+
+  it('is the dock it starts on, when a deck comes level with that', () => {
+    const sim = simOn(withCrab(10, 10, docks()), [deckOf(14, 11, 8, still)])
+    const crab = crabIn(sim)
+    for (let f = 0; f < 3000; f++) {
+      step(sim)
+      expect(crab.x + crab.w, `frame ${f}`).toBeLessThanOrEqual(14 * TILE + 1)
+    }
+  })
+
+  it('goes back to the berth with its ship when Pip dies', () => {
+    const sim = simOn(withCrab(19, 10, docks()), [ship])
+    const crab = crabIn(sim)
+    const c = sim.cargo.cargo[0]
+    until(sim, () => c.x > 20 * TILE, () => ({ right: sim.player.x < 160 }))
+    const place = crab.x - c.x
+    until(sim, () => sim.deaths === 1, () => ({ right: true }))
+    expect(c.x).toBe(16 * TILE)
+    expect(crab.x).toBeGreaterThanOrEqual(c.x - 1)
+    expect(crab.x + crab.w).toBeLessThanOrEqual(c.x + c.w + 1)
+    expect(place).toBeGreaterThanOrEqual(-1)
+    for (let f = 0; f < 200; f++) step(sim)
+    expect(sim.enemies.enemies).toContain(crab)
+    expect(crab.y + crab.h).toBe(c.y)
+  })
+})
+
 describe('the solver’s view of cargo', () => {
   it('copies it: stepping a clone leaves the original where it was', () => {
     const sim = yard()
@@ -320,6 +563,49 @@ describe('the solver’s view of cargo', () => {
     // The two are the same run: stepped the same way, the original arrives in the same state.
     for (let f = 0; f < 30; f++) step(sim)
     expect(stateKey(sim)).toBe(stateKey(copy))
+  })
+
+  it('keys the cargo’s clock even while the cargo rests, on its own period', () => {
+    const sim = yard()
+    until(sim, () => sim.player.grounded)
+    const period = [SHUTTLE, LIFT, HOIST, CRAB_DECK].map(periodOf).reduce((a, b) => {
+      let n = a
+      while (n % b !== 0) n += a
+      return n
+    })
+    const later = cloneSim(sim)
+    later.frames += 1
+    expect(stateKey(later)).not.toBe(stateKey(sim))
+    later.frames = sim.frames + period
+    expect(stateKey(later)).toBe(stateKey(sim))
+  })
+
+  it('keys a moving Echo’s speed and a crab’s home', () => {
+    const sim = yard()
+    until(sim, () => sim.player.vx > 1, () => ({ right: true }))
+    step(sim, { right: true, jump: true, jumpPressed: true })
+    step(sim, { right: true, jump: true, echoPressed: true })
+    const slower = cloneSim(sim)
+    slower.field.echoes[0].vx = 1
+    expect(stateKey(slower)).not.toBe(stateKey(sim))
+    const crab = sim.enemies.enemies.findIndex((e) => e.kind === 'crate-crab')
+    const moved = cloneSim(sim)
+    expect(moved.enemies.enemies[crab].home).toBe(CRAB_DECK)
+    moved.enemies.enemies[crab].home = LIFT
+    expect(stateKey(moved)).not.toBe(stateKey(sim))
+  })
+
+  it('searches a level under its own rules: a gap only a shuttle crosses is reachable with it alone', () => {
+    const rows = plain(40, 12)
+    rows[11] = '#'.repeat(8) + '.'.repeat(24) + '#'.repeat(8)
+    const cargo = [deckOf(8, 11, 4, { axis: 'x', tiles: 20, speed: 2, holdF: 30 })]
+    const caps = { maxStates: 4000, maxFrames: 900 }
+    const options = { rows, target: { kind: 'goal' }, echo: false, strip: true, caps } as const
+    const found = solve({ ...options, rules: { cargo } })
+    expect(found.verdict).toBe('reachable')
+    expect(replay(parseLevel(rows), found.inputs ?? [], options.target, { cargo }).won).toBe(true)
+    expect(replay(parseLevel(rows), found.inputs ?? [], options.target).won).toBe(false)
+    expect(solve(options).verdict).not.toBe('reachable')
   })
 
   it('keys where the cargo is and whether Pip rides it, and encodes every frame of a ride', () => {

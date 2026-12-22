@@ -83,6 +83,7 @@ export const LEVEL_META = {
   id: 'test-cargo',
   name: 'CARGO YARD',
   echoMomentum: true,
+  echoByRunKey: true,
   cargo: CARGO,
   artKit: ART_KIT,
 } as const
