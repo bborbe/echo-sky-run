@@ -13,7 +13,7 @@
 // stands ten tiles or more over the valley (a jump plus an Echo climbs 8.2), so the way up is the mill.
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'C' checkpoint,
-// 'c' a checkpoint claimed from its own floor up, 'g' Gear-Goomba, '?' ? block, 'n' Nimbus, 'm' windmill, 'i' the Echo board.
+// 'f' a checkpoint claimed from its own floor up, 'g' Gear-Goomba, '?' ? block, 'n' Nimbus, 'm' windmill, 'i' the Echo board.
 import type { ArtKit } from './art-kit.ts'
 import { TILE } from '../physics/constants.ts'
 
@@ -121,7 +121,7 @@ function buildRows(): readonly string[] {
   // The roof-home checkpoint, just past the big leap: a small Pip knocked down on the run home
   // comes back on the roof, not at the foot of the mill. The way out passes right below it, so it is
   // the kind that claims from its own floor up, never from below.
-  g[4][ROOF_CHECKPOINT_COL] = 'c'
+  g[4][ROOF_CHECKPOINT_COL] = 'f'
   g[15][29] = 'g'
   g[5][77] = 'n'
 

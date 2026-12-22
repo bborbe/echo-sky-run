@@ -94,11 +94,11 @@ describe('the checkpoint-gap check', () => {
       reset: () => {},
     })
     const cols = (flag: string): number[][] => checkpointGaps(room(flag), right).gaps.map((gap) => [gap.fromCol, gap.toCol])
-    expect(cols('c')).toEqual([[1, 27]])
+    expect(cols('f')).toEqual([[1, 27]])
     expect(cols('C')).toEqual([[1, 14], [14, 27]])
     // The autopilot's route reads the flags the same way.
     expect(checkpointGaps(room('C')).gaps).toHaveLength(2)
-    expect(checkpointGaps(room('c')).gaps[0].pathPx).toBeGreaterThan(checkpointGaps(room('C')).gaps[0].pathPx)
+    expect(checkpointGaps(room('f')).gaps[0].pathPx).toBeGreaterThan(checkpointGaps(room('C')).gaps[0].pathPx)
   })
 
   it('does not count a flag at or behind the spawn column as a respawn point', () => {

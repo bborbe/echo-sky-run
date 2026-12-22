@@ -22,11 +22,15 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: level 1-2 is now The Millrace: one turn through a mill village around a big sluice, ending in a race under it while an Echo holds its switch. Its best time, section bests and medal start fresh. In a kit level an Echo door is now drawn as a sluice gate that runs up behind its lintel, with neighbouring doors joined into one leaf that creeps down in its Echo's last second, and its switch as a gear on a chain that lights up while it is held. A big sluice stands raised over the street and lights the way through. The kit also gains running water (flumes, falls, wheels), a mill a level can place as its landmark, cottages, house interiors, chalk undercrofts, cogs and small village props. Levels without the kit are unchanged.
 
-- feat: a checkpoint of the kind that is not claimed from below (`c`) is not claimed from the storey over its roof either. 1-2 uses it for its last two flags, whose columns the way crosses on other storeys.
+- feat: a checkpoint of the kind that is not claimed from below (`f`) is not claimed from the storey over its roof either. 1-2 uses it for its last two flags, whose columns the way crosses on other storeys.
 
 - chore: the old level 1-2 stays playable as the debug room `?level=test-old-1-2`. The room `?level=test-1-2-b` is gone; it is level 1-2 now.
 
 - fix: the tools play the level 1-2 that ships, on its own scripted route: `make rate`, `make record`, `make level-check`, the level map, the tile preview and `?autopilot=1`. The imperfect player refuses 1-2, which it cannot clear. Section splits count a crossing from the left only, so a level that starts right of a bound has no empty section.
+
+- feat: world 4's unfinished level 4-1 is catalogued but `unlisted`, so the tile view does not offer it while it is still being tested; `?level=4-1` still opens it.
+
+- feat: world 4's first level, 4-1 "Gale Crossing", and the Relic Coin pickup it needs. A `'c'` tile is a Relic Coin: the sim collects it on contact into `relicCoins.collected` (survived across a death), the renderer draws it and hides it once collected, and the autopilot's run reports `coinsCollected`. The level is a 65-tile chasm crossed only by riding a momentum Echo the wind accelerates (`combines: ['platform','momentum-carrier']`, `force: 'wind'`, `echoMomentum: true`); removing the momentum rule, the wind or the Echo placement each makes it un-clearable, asserted in `src/levels/world4.test.ts`. The toolkit now threads a level's own `SimRules` through the autopilot, checkpoint, jitter, level-check and reachability sims, learns the world 4 force, timed-door and Relic Coin tiles, and the autopilot rides a moving momentum Echo (holds still, releases jump before landing, jumps off onto solid ground). Three Relic Coins sit on the no-sprint casual ride line (`level4-1.coins.test.ts`: casual 3, fast 0). `make level-check LEVEL=4-1` passes and `make rate LEVEL=4-1` reads total 82, agent verdict meets-bar.
 
 ## v0.22.0
 

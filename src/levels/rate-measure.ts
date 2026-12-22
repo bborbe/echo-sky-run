@@ -179,7 +179,7 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
 
   let replay: Measurements['replay']
   if (inputs.replay !== undefined) {
-    const sim = createSim(parseLevel(inputs.replay.rows))
+    const sim = createSim(parseLevel(inputs.replay.rows), undefined, inputs.profile.rules)
     for (const input of inputs.replay.inputs) stepSim(sim, input)
     const r = inputs.replay
     const p = sim.player
