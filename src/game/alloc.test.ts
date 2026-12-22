@@ -6,6 +6,7 @@ import { moveBox } from '../physics/collision.ts'
 import { PLAYER_H, PLAYER_W } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput } from './sim.ts'
+import { createFistsField } from '../boss/fists-field.ts'
 
 /**
  * The zero-allocation budget, asserted structurally.
@@ -106,6 +107,25 @@ describe('the physics hot path reuses its scratch objects', () => {
     const list = field.mushrooms
     collectMushrooms(field, { x: 0, y: 0, w: PLAYER_W, h: PLAYER_H })
     expect(field.mushrooms).toBe(list)
+  })
+
+  it('a FISTS fight reuses its scratch boxes, its sprite objects and its sprite list', () => {
+    // The boss hook's own per-frame path, driven the way `stepSim` drives it: step, hits, strike,
+    // bump, status. Every object the hook hands back keeps its identity across 2000 frames.
+    const field = createFistsField()
+    const first = field.status().sprites
+    const firstBody = first?.[0]
+    const echoes = [] as const
+    const props = [] as const
+    for (let i = 0; i < 2000; i += 1) {
+      field.step(echoes, props)
+      field.hits(134, 178, PLAYER_W, 14, echoes, props)
+      field.strike(134, 178, PLAYER_W, 14, false, echoes, props)
+      field.bump?.(134, 178, PLAYER_W, 14, false, echoes, props)
+      const status = field.status()
+      expect(status.sprites).toBe(first)
+      expect(status.sprites?.[0]).toBe(firstBody)
+    }
   })
 
   it('a long run keeps every per-frame array and object identity stable', () => {
