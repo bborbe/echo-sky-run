@@ -10,6 +10,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: level 2-1 has open sky above its highest places, so the view follows Pip up: a sprint jump off the warehouse stack, and another one off an Echo left at its top, no longer carry him out of the picture. The way through the level is the same, frame for frame.
+
+- fix: the last ride of level 2-1 forgives more. The ship puts out a gangway of six planks, so a jump off the Echo reaches her sooner: from a running start there are at least 1.3 seconds for it, where it was as little as 0.6 and only just before the Echo faded.
+
+- fix: while Pip rides an Echo that moves, the view holds its height, as it does in the air, and settles once the Echo stops or he stands on something else. On the last ride of 2-1 the ringing buoys stay in the picture.
+
 - feat: beating the Clockwork Baron opens World 2: 2-1 unlocks in the level selection the way every cleared or skipped level opens the next, and a save in which he is already beaten finds it open.
 
 - feat: level 2-1, Running the Pier, World 2's first level: an Echo left at a run keeps moving and carries Pip over the water. He tries it over an empty dry dock, then over open water, and at the end he sprints off the pier and rides past six ringing buoys onto a ship. The run key picks the Echo's speed, and a painted board at the start shows both. Flags stand before the first water, before the beetle yard and before the last ride, and the yard's flag makes him Super. It has three Relic Coins, two mushrooms, a medal table and its own golden replay.

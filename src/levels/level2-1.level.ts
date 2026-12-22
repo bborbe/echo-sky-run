@@ -13,8 +13,10 @@
 // eight, room to land beside a beetle that is far off. The yard's flag is the one that makes Pip Super, so the
 // mushrooms stand where that helps no more: one on the dock before the stack, and one before the moment, for a
 // Pip the yard has hit.
-// The moment: he sprints off the pier and leaves his Echo with the run key held. It carries him over 33 tiles
-// of water past a row of buoys. Each rings one note higher than the last, and then he jumps aboard the ship.
+// The moment: he sprints off the pier and leaves his Echo with the run key held. It carries him past a
+// row of buoys, each one note higher than the last, to the ship's gangway: six planks that reach out over the
+// water to meet him. A sprinting Echo is there early; one left at a run is there about two seconds before it
+// fades, so he need not wait for its last moment (operator, 2026-12: "you have to jump in the last second").
 // What he fails: a slow Echo, or a jump off too early, ends in the shallows, which nobody sees from the pier.
 // He wades back to the planks and tries again.
 //
@@ -27,13 +29,28 @@
 import { TILE } from '../physics/constants.ts'
 import type { ArtKit } from './art-kit.ts'
 
+// The top eleven rows are open sky, for the picture: it stops at the map's top row and shows nine rows over
+// Pip's feet. So nine are free over every place he can stand, also over an Echo left at the top of a sprint jump
+// off the warehouse stack or the crate on the quay. The two posts and the outer walls go up through all of them:
+// a wall in the top row goes on above the map, and nobody gets over it.
 const ROWS: readonly string[] = [
+  '#...................................................................................................................#.......#...............................................................................................#',
+  '#...................................................................................................................#.......#...............................................................................................#',
+  '#...................................................................................................................#.......#...............................................................................................#',
+  '#...................................................................................................................#.......#...............................................................................................#',
+  '#...................................................................................................................#.......#...............................................................................................#',
+  '#...................................................................................................................#.......#...............................................................................................#',
+  '#...................................................................................................................#.......#...............................................................................................#',
+  '#...................................................................................................................#.......#...............................................................................................#',
+  '#...................................................................................................................#.......#...............................................................................................#',
+  '#...................................................................................................................#.......#...............................................................................................#',
+  '#...................................................................................................................#.......#...............................................................................................#',
   '#...................................................................................................................#.......#...............................................................................................#',
   '#...................................................................................................................#..c.w..#...............................................................................................#',
   '#...................................................................................................................#.......#......................c........................................................................#',
   '#...........................................................................................................................................................................................................................#',
   '#............................................................#...........................................................................................................................................................F..#',
-  '#...................................................##########.....................................................############...................................................................................###########',
+  '#...................................................##########.....................................................############.............................................................................======###########',
   '#...................................................##...................................................?.........############....................................?..............................................###########',
   '#...................................................##.............................................................############...................................................................................###########',
   '#...................................................##........###..............................................###################................................................................................###########',
@@ -48,10 +65,10 @@ const ROWS: readonly string[] = [
 ]
 
 /** The row the docks lie on, and the one the quay and the ship's deck do, five over it. */
-export const DOCK_ROW = 10
-export const HIGH_ROW = 5
+export const DOCK_ROW = 21
+export const HIGH_ROW = 16
 /** The lowest ground: the dry dock's floor and the shallows. */
-export const GROUND_ROW = 16
+export const GROUND_ROW = 27
 
 /**
  * The three rides. He leaves `edgeCol`, the last column of his bank, and has to come down on `landCol` or
@@ -65,7 +82,9 @@ export interface Crossing {
 }
 export const DRY_DOCK: Crossing = { edgeCol: 37, landCol: 52, landRow: HIGH_ROW, gap: 14 }
 export const FIRST_WATER: Crossing = { edgeCol: 86, landCol: 100, landRow: DOCK_ROW, gap: 13 }
-export const MOMENT: Crossing = { edgeCol: 176, landCol: 210, landRow: HIGH_ROW, gap: 33 }
+export const MOMENT: Crossing = { edgeCol: 176, landCol: 204, landRow: HIGH_ROW, gap: 27 }
+/** The ship's side. From `MOMENT.landCol` to it her gangway reaches out, planks he can also jump up through. */
+export const SHIP_COL = 210
 /** The bollard both speeds are tried from. */
 export const BOLLARD_COL = 14
 /** The bell buoys of the moment, by column. A fast rider passes one about every 27 frames. */
@@ -79,39 +98,48 @@ export const YARD = { planks: { fromCol: 132, toCol: 138 }, alone: { fromCol: 14
 export const POST_COLS: readonly number[] = [116, 124]
 
 /** Where the water meets the piles and carries the buoys, in px from the level's top. */
-const WATER_Y = 197
+const WATER_Y = 373
 const drop = (row: number): number => WATER_Y - (row + 1) * TILE
 
 const ART_KIT: ArtKit = {
   name: 'brasswater-harbour',
   board: 'ride',
-  basins: [{ fromCol: 38, toCol: 51, rimRow: 11, floorRow: GROUND_ROW }],
-  shallows: [{ fromCol: 177, toCol: 209, row: GROUND_ROW }],
-  hulls: [{ fromCol: 210, toCol: 220, fromRow: HIGH_ROW, toRow: GROUND_ROW }],
+  basins: [{ fromCol: 38, toCol: 51, rimRow: 22, floorRow: GROUND_ROW }],
+  shallows: [{ fromCol: 177, toCol: SHIP_COL - 1, row: GROUND_ROW }],
+  hulls: [{ fromCol: SHIP_COL, toCol: 220, fromRow: HIGH_ROW, toRow: GROUND_ROW }],
   buoys: { cols: BUOY_COLS, waterY: WATER_Y },
   cargo: [
     // The quay's edge, and the goods below it that pen the Gear-Goomba.
-    { fromCol: 61, toCol: 61, fromRow: 4, toRow: 4, finish: 'timber' },
-    { fromCol: 62, toCol: 64, fromRow: 8, toRow: 9, finish: 'teal' },
-    { fromCol: 67, toCol: 67, fromRow: 9, toRow: 9, finish: 'timber' },
-    { fromCol: 72, toCol: 72, fromRow: 9, toRow: 9, finish: 'timber' },
+    { fromCol: 61, toCol: 61, fromRow: 15, toRow: 15, finish: 'timber' },
+    { fromCol: 62, toCol: 64, fromRow: 19, toRow: 20, finish: 'teal' },
+    { fromCol: 67, toCol: 67, fromRow: 20, toRow: 20, finish: 'timber' },
+    { fromCol: 72, toCol: 72, fromRow: 20, toRow: 20, finish: 'timber' },
     // The warehouse stack.
-    { fromCol: 111, toCol: 114, fromRow: 8, toRow: 9, finish: 'timber' },
-    { fromCol: 115, toCol: 118, fromRow: 8, toRow: 9, finish: 'navy' },
-    { fromCol: 119, toCol: 122, fromRow: 8, toRow: 9, finish: 'teal' },
-    { fromCol: 123, toCol: 126, fromRow: 8, toRow: 9, finish: 'timber' },
-    { fromCol: 127, toCol: 129, fromRow: 8, toRow: 9, finish: 'navy' },
-    { fromCol: 115, toCol: 118, fromRow: 5, toRow: 7, finish: 'teal' },
-    { fromCol: 119, toCol: 122, fromRow: 5, toRow: 7, finish: 'timber' },
-    { fromCol: 123, toCol: 126, fromRow: 5, toRow: 7, finish: 'navy' },
-    { fromCol: 116, toCol: 116, fromRow: 0, toRow: 2, finish: 'timber' },
-    { fromCol: 124, toCol: 124, fromRow: 0, toRow: 2, finish: 'timber' },
+    { fromCol: 111, toCol: 114, fromRow: 19, toRow: 20, finish: 'timber' },
+    { fromCol: 115, toCol: 118, fromRow: 19, toRow: 20, finish: 'navy' },
+    { fromCol: 119, toCol: 122, fromRow: 19, toRow: 20, finish: 'teal' },
+    { fromCol: 123, toCol: 126, fromRow: 19, toRow: 20, finish: 'timber' },
+    { fromCol: 127, toCol: 129, fromRow: 19, toRow: 20, finish: 'navy' },
+    { fromCol: 115, toCol: 118, fromRow: 16, toRow: 18, finish: 'teal' },
+    { fromCol: 119, toCol: 122, fromRow: 16, toRow: 18, finish: 'timber' },
+    { fromCol: 123, toCol: 126, fromRow: 16, toRow: 18, finish: 'navy' },
+    { fromCol: 116, toCol: 116, fromRow: 11, toRow: 13, finish: 'timber' },
+    { fromCol: 124, toCol: 124, fromRow: 11, toRow: 13, finish: 'timber' },
+    // The posts go on out of the picture, crate on crate.
+    ...POST_COLS.flatMap((col) => [
+      { fromCol: col, toCol: col, fromRow: 0, toRow: 1, finish: 'navy' } as const,
+      { fromCol: col, toCol: col, fromRow: 2, toRow: 4, finish: 'timber' } as const,
+      { fromCol: col, toCol: col, fromRow: 5, toRow: 7, finish: 'teal' } as const,
+      { fromCol: col, toCol: col, fromRow: 8, toRow: 10, finish: 'navy' } as const,
+    ]),
     // The stack at the ship's stern, where the level ends.
-    { fromCol: 220, toCol: 220, fromRow: 0, toRow: 4, finish: 'teal' },
+    { fromCol: 220, toCol: 220, fromRow: 11, toRow: 15, finish: 'teal' },
+    { fromCol: 220, toCol: 220, fromRow: 6, toRow: 10, finish: 'timber' },
+    { fromCol: 220, toCol: 220, fromRow: 0, toRow: 5, finish: 'navy' },
     // The pens of the beetle yard.
-    { fromCol: 140, toCol: 141, fromRow: 9, toRow: 9, finish: 'timber' },
-    { fromCol: 149, toCol: 150, fromRow: 9, toRow: 9, finish: 'timber' },
-    { fromCol: 159, toCol: 159, fromRow: 9, toRow: 9, finish: 'timber' },
+    { fromCol: 140, toCol: 141, fromRow: 20, toRow: 20, finish: 'timber' },
+    { fromCol: 149, toCol: 150, fromRow: 20, toRow: 20, finish: 'timber' },
+    { fromCol: 159, toCol: 159, fromRow: 20, toRow: 20, finish: 'timber' },
   ],
   decor: [
     // The long pier.
@@ -140,7 +168,7 @@ const ART_KIT: ArtKit = {
     { kind: 'lamp', col: 103, floorRow: DOCK_ROW, height: 34 },
     { kind: 'rope', col: 105, floorRow: DOCK_ROW },
     { kind: 'flags', col: 106.6, floorRow: DOCK_ROW, tiles: 4, height: 38 },
-    { kind: 'rope', col: 127.6, floorRow: 8 },
+    { kind: 'rope', col: 127.6, floorRow: 19 },
     // The beetle yard.
     { kind: 'piles', col: 140, row: DOCK_ROW, tiles: 36 },
     { kind: 'lamp', col: 139.2, floorRow: DOCK_ROW, height: 34 },
@@ -164,7 +192,7 @@ export const LEVEL_2_1_SECTION_BOUNDS: readonly number[] = [
 ]
 
 /** The spot the tile view's thumbnail is framed on: the last buoys, and the ship's side beyond them. */
-export const LEVEL_2_1_HERO = { x: 206 * TILE, y: 8.5 * TILE } as const
+export const LEVEL_2_1_HERO = { x: 206 * TILE, y: 19.5 * TILE } as const
 
 /** Catalogue metadata: the level's id, the name the tile view draws and the set it is grouped under. */
 export const LEVEL_META = {

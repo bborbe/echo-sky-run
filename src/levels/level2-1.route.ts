@@ -149,8 +149,8 @@ export const LEVEL_2_1_FAST_ROUTE: readonly RouteWaypoint[] = sprinting([
   // The second Echo flies on over the bank, up to the warehouse stack.
   launch(FIRST_WATER),
   hop(104),
-  // Off the stack, over the whole beetle yard. Left at the top of the jump, the Echo would fly over the picture.
-  { dir: 'right', x: 126.6 * TILE, jump: true, echo: true, echoFrom: 3 * TILE, end: 'standing' },
+  // Off the stack, over the whole beetle yard. He leaves the Echo on the way down, two tiles over the stack.
+  { dir: 'right', x: 126.6 * TILE, jump: true, echo: true, echoFrom: 14 * TILE, end: 'standing' },
   hop(144),
   launch(MOMENT),
   hop(200),

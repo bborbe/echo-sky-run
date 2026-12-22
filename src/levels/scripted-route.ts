@@ -18,6 +18,7 @@ import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { Camera, logicalViewWidth } from '../render/camera.ts'
+import { viewSettles } from '../render/view-rest.ts'
 
 export type RouteDirection = 'left' | 'right' | 'none'
 
@@ -272,7 +273,7 @@ export function runScriptedRoute(route: readonly RouteWaypoint[], options: Scrip
 
   for (let frame = 0; frame < maxFrames; frame++) {
     const p = sim.player
-    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, p.grounded)
+    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo))
     const move = driver.input(sim)
     const input = options.sprint === true && frame > 0 ? { ...move, sprint: true } : move
     const wasGrounded = p.grounded
