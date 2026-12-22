@@ -36,13 +36,18 @@
  * reaches a foothold inside one of those devices' influence, the device might carry Pip past the
  * barrier, so the proof cannot rule the target out — it returns null and the search's `inconclusive`
  * stands. It also returns null whenever the target is inside the closure, and when the map has no
- * spawn. It never proves `reachable`; that stays the search's job.
+ * spawn. A checkpoint claims when Pip passes its column at any height, so a death can put him back
+ * at a flag he never stood on (a lift): every flag whose claim band is within reach of the closure
+ * is added as a respawn start (repeated until no new flag comes into reach), and the proof has to
+ * hold from there too; when a flag's landing foothold cannot be found, the proof refuses. It never
+ * proves `reachable`; that stays the search's job.
  */
 
 import { STOMP_BOUNCE } from '../game/enemies.ts'
 import { COYOTE_F, METER_MAX, PLAYER_H, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { createPlayer, stepPlayer } from '../physics/player.ts'
 import {
+  findCheckpoints,
   findPistonSpawns,
   findTile,
   findTiles,
@@ -270,13 +275,61 @@ export function proveClimbSealed(map: TileMap, target: ReachTarget): ClimbSealPr
 
   const { maxRisePx, hops } = bounds()
   const coyotePx = COYOTE_F * SPRINT_MAX
+  const reachPx = maxReach(hops) + coyotePx
   const reached = closure(map, start, hops, coyotePx)
+
+  // A checkpoint claims when Pip passes its column (at any height for a plain flag; within its
+  // height band for an at-height flag), so a death can respawn him at a flag he only passed (a
+  // lift). A flag is a lift risk only when it can be claimed without an Echo: its claim band must
+  // be within reach of the Echo-free closure. Add such flags' landing footholds one at a time until
+  // no new flag comes into reach, because a lift to one flag can bring another into reach.
+  const all = footholds(map)
+  const flags = findCheckpoints(map).map((c) => {
+    const col = Math.floor(c.x / TILE)
+    const flagRow = Math.floor(c.y / TILE)
+    const r0 = c.atHeight ? Math.floor(c.ceiling / TILE) : 0
+    const r1 = c.atHeight ? flagRow : map.rows - 1
+    const band = { x: col * TILE, y: r0 * TILE, w: TILE, h: (r1 - r0 + 1) * TILE }
+    let landing: Foothold | null = null
+    for (const f of all) {
+      if (f.col !== col || f.row <= flagRow) continue
+      if (landing === null || f.row < landing.row) landing = f
+    }
+    return { band, landing }
+  })
+  const added = new Set<number>()
+  let liftedExtra = false
+  for (;;) {
+    let grew = false
+    for (let i = 0; i < flags.length; i++) {
+      if (added.has(i)) continue
+      const flag = flags[i]
+      // A flag with no foothold below it lands wherever it falls: refuse to prove.
+      if (flag.landing === null) return null
+      let claimable = false
+      for (const f of reached.values()) {
+        if (touches(f, flag.band, maxRisePx, reachPx)) {
+          claimable = true
+          break
+        }
+      }
+      if (!claimable) continue
+      added.add(i)
+      grew = true
+      for (const [key, f] of closure(map, flag.landing, hops, coyotePx)) {
+        if (!reached.has(key)) {
+          reached.set(key, f)
+          liftedExtra = true
+        }
+      }
+    }
+    if (!grew) break
+  }
   if (deviceInReach(map, reached)) return null
 
   const box = targetBox(map, target)
   if (box === null) return null
 
-  const reachPx = maxReach(hops) + coyotePx
   for (const f of reached.values()) {
     if (touches(f, box, maxRisePx, reachPx)) return null
   }
@@ -290,7 +343,7 @@ export function proveClimbSealed(map: TileMap, target: ReachTarget): ClimbSealPr
     maxRisePx,
     footholdsReached: reached.size,
     reason:
-      `static proof: without an Echo the climb from the spawn closes at row ${barrierRow}, and the target ` +
+      `static proof: without an Echo the climb from the spawn${liftedExtra ? ' and every checkpoint a death could lift Pip to' : ''} closes at row ${barrierRow}, and the target ` +
       `at row ${targetRow} is above it — the strongest Echo-free hop gains ${maxRisePx.toFixed(1)} px ` +
       `(measured through stepPlayer), and no chain of such hops from the ${reached.size} reachable ` +
       'footholds spans the gap',

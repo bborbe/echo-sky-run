@@ -24,7 +24,7 @@
 
 import { createSim, type SimRules } from '../game/sim.ts'
 import { MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
-import { findTile, isSolid, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { findCheckpoints, findTile, isSolid, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
 import type { ReachTarget } from './reachability.ts'
 
 /**
@@ -87,8 +87,12 @@ function flood(map: TileMap, start: { col: number; row: number }, blocked: Set<s
 /**
  * Prove that `target` cannot be reached without the Echo, or return null when the proof does not apply.
  *
- * The proof applies only when the target's chamber is separated from the spawn by closed doors AND every
- * one of those doors is far enough from every switch that no single player box can span both.
+ * The proof applies only when the target's chamber is separated from the spawn by closed doors, AND
+ * every one of those doors is far enough from every switch that no single player box can span both,
+ * AND no checkpoint inside the chamber can be claimed from a cell the spawn's flood reaches outside
+ * it. A checkpoint claims when Pip passes its column at any height, so a death can put him back at a
+ * flag he never stood on (a lift); a flag the Echo-free flood can claim outside the chamber would
+ * lift him in, and the proof refuses.
  */
 export function proveDoorSealed(map: TileMap, target: ReachTarget, rules: SimRules): DoorSealProof | null {
   const sim = createSim(map, undefined, rules)
@@ -117,6 +121,24 @@ export function proveDoorSealed(map: TileMap, target: ReachTarget, rules: SimRul
   // door-sealed target and the proof says nothing.
   const fromTarget = flood(map, targetCells[0], blocked)
   if (fromTarget.has(`${spawnCell.col},${spawnCell.row}`)) return null
+
+  // A death can put Pip back at a checkpoint flag it passed (a lift). A flag inside the target's
+  // chamber is a way in only when it can be claimed from a cell outside the chamber that Pip can
+  // reach without an Echo (the spawn's flood, doors treated as walls): a plain flag claims on its
+  // column at any height, an at-height flag with the feet in (ceiling, flagRow + 1].
+  const fromSpawn = flood(map, spawnCell, blocked)
+  for (const c of findCheckpoints(map)) {
+    const col = Math.floor(c.x / TILE)
+    const flagRow = Math.floor(c.y / TILE)
+    if (!fromTarget.has(`${col},${flagRow}`)) continue
+    const r0 = c.atHeight ? Math.floor(c.ceiling / TILE) : 0
+    const r1 = c.atHeight ? flagRow : map.rows - 1
+    for (let r = r0; r <= r1; r++) {
+      if (isSolid(tileAt(map, col, r))) continue
+      const key = `${col},${r}`
+      if (!fromTarget.has(key) && fromSpawn.has(key)) return null
+    }
+  }
 
   // Which doors border the target's chamber? Those are the only ways in.
   const bordering = sim.switches.doors.filter((door) =>

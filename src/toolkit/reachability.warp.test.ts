@@ -15,14 +15,14 @@
 import { describe, expect, it } from 'vitest'
 import { placeEcho, WARP_HOLD_F } from '../echo/echo.ts'
 import { timedDoorOpen } from '../game/timed-door.ts'
-import { createSim, stepSim, type SimInput } from '../game/sim.ts'
+import { createSim, respawnPlayer, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { flagRules } from '../levels/level-rules.ts'
 import { LEVEL_META as BAT_META, LEVEL_ROWS as BAT_ROWS } from '../levels/test/test-glow-bat.level.ts'
 import { LEVEL_META as SLIME_META, LEVEL_ROWS as SLIME_ROWS } from '../levels/test/test-mirror-slime.level.ts'
 import { LEVEL_META as WARP_META, LEVEL_ROWS as WARP_ROWS } from '../levels/test/test-warp.level.ts'
 import { PLAYER_H, PLAYER_W } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { cloneSim, exactWarpActions, solve, stateKey, type ReachResult } from './reachability.ts'
+import { cloneSim, exactWarpActions, exhaust, solve, stateKey, survivingSignature, type ReachResult } from './reachability.ts'
 
 const GOAL = { kind: 'goal' } as const
 
@@ -132,8 +132,10 @@ describe('the solver warps on a level whose rules turn the warp on', () => {
       rules: {},
     })
     expect(result.verdict).toBe('inconclusive')
-    expect(result.cap).toBe('states')
-    expect(result.reason).toContain('states cap')
+    // The room's slime moves, so a dropped death carries surviving state: the cap named is the death
+    // (or the state cap when the search stops before that death) — never `unreachable`.
+    expect(['states', 'deaths']).toContain(result.cap)
+    expect(result.reason).toMatch(/states cap|death/)
     expect(result.inputs).toBeNull()
   })
 
@@ -149,8 +151,8 @@ describe('the solver warps on a level whose rules turn the warp on', () => {
       rules: { warp: true },
     })
     expect(result.verdict).toBe('inconclusive')
-    expect(result.cap).toBe('states')
-    expect(result.reason).toContain('states cap')
+    expect(['states', 'deaths']).toContain(result.cap)
+    expect(result.reason).toMatch(/states cap|death/)
   })
 
   it('never calls a capped search on a warp map unreachable: it names the cap instead', () => {
@@ -533,5 +535,89 @@ describe('the review fixes: deaths, moving walls, coins, and the exact search’
     const held = cloneSim(limitSim)
     held.restartHold = 5
     expect(stateKey(held)).not.toBe(stateKey(limitSim))
+  })
+
+  it('a death that lifts Pip to a flag he only passed is inconclusive, never unreachable (the reviewer’s flag room)', () => {
+    // The flag's column is open above the pit: holding right passes the flag nine rows below it, falls
+    // into the pit, restarts at the flag and walks to the goal on frame 47 with one death.
+    const FLAG_ROOM = ['######', '##CF.#', ...Array(8).fill('######'), '#S..##', '###.##'] as const
+    const sim = createSim(parseLevel(FLAG_ROOM), undefined, {})
+    for (let f = 0; f < 120 && !sim.goalReached; f++) stepSim(sim, { ...IDLE, right: true })
+    expect(sim.goalReached).toBe(true)
+    expect(sim.deaths).toBe(1)
+    expect(sim.frames).toBe(47)
+    for (const echo of [false, true]) {
+      const result = solve({ rows: FLAG_ROOM, target: GOAL, echo, strip: false, rules: {}, caps: { maxStates: 5000 } })
+      expect(result.verdict, `echo ${echo}`).toBe('inconclusive')
+      expect(result.cap, `echo ${echo}`).toBe('deaths')
+      expect(result.reason, `echo ${echo}`).toContain('checkpoint')
+      expect(result.reason, `echo ${echo}`).not.toContain('static proof')
+    }
+  })
+
+  it('the surviving state carries a slime that leapt onto its plate across a respawn (test-mirror-slime)', () => {
+    const rules = flagRules(SLIME_META)
+    const sim = createSim(parseLevel(SLIME_ROWS), undefined, rules)
+    const startSig = survivingSignature(sim)
+    // Warp off the plate so the plate slime leaps onto it and rests there, then respawn (a death).
+    expect(placeEcho(sim.field, { x: 540, y: 100, w: PLAYER_W, h: PLAYER_H }, sim.map)).toBe(true)
+    sim.player.x = 548
+    sim.player.y = 162
+    for (let i = 1; i <= WARP_HOLD_F; i++) stepSim(sim, { ...IDLE, echoPressed: i === 1, echoHeldF: i })
+    const slimes = sim.enemies.enemies.filter((e) => e.kind === 'mirror-slime')
+    const homes = slimes.map((e) => e.x)
+    for (let i = 0; i < 160; i++) {
+      stepSim(sim, IDLE)
+      if (slimes.some((e, k) => e.x !== homes[k] && e.slimeState === 'rest')) break
+    }
+    const moved = slimes.find((e, k) => e.x !== homes[k])
+    expect(moved, 'a slime leapt to a new resting spot').toBeDefined()
+    expect(moved!.slimeState).toBe('rest')
+    // A death puts Pip back at the start; the slime stays on the plate and the door stays open.
+    respawnPlayer(sim)
+    expect(survivingSignature(sim)).not.toBe(startSig)
+  })
+
+  it('the surviving state carries a Chaser-Bot with one hit left across a respawn', () => {
+    const rows = ['#########', '#.......#', '#S....rF#', '#########'] as const
+    const sim = createSim(parseLevel(rows), undefined, {})
+    const startSig = survivingSignature(sim)
+    const bot = sim.enemies.enemies.find((e) => e.kind === 'chaser-bot')!
+    expect(bot.hp).toBe(2)
+    // One stomp: the bot keeps the hit left after a death.
+    bot.hp = 1
+    respawnPlayer(sim)
+    expect(survivingSignature(sim)).not.toBe(startSig)
+  })
+
+  it('the exact search keeps the held count it gets back, so it can warp', () => {
+    // A pocket with an Echo already placed across the wall: the only way to the target is a hold to
+    // WARP_HOLD_F and the warp. The exact search is driven from this prepared state (TEST SEAM
+    // `exhaust`) so its own hold counting is what is exercised — a held count dropped to 0 after
+    // each frame can never warp.
+    const rows = ['#########', '#..#....#', '#..#....#', '#S.#...F#', '#########'] as const
+    const target = { kind: 'rect', x: 64, y: 16, w: 32, h: 48 } as const
+    const prepared = (warp: boolean): SimState => {
+      const sim = createSim(parseLevel(rows), undefined, { warp })
+      expect(placeEcho(sim.field, { x: 74, y: 42, w: PLAYER_W, h: PLAYER_H }, sim.map)).toBe(true)
+      return sim
+    }
+    const keyOf = (sim: SimState, heldF: number): string => stateKey(sim, true, heldF)
+    const found = exhaust(prepared(true), target, true, 20000, 3000, keyOf, true)
+    expect(found.found).toBe(true)
+    const replaySim = prepared(true)
+    let warps = 0
+    let wasFired = false
+    for (const input of found.inputs ?? []) {
+      stepSim(replaySim, input)
+      if (replaySim.warpFired && !wasFired) warps += 1
+      wasFired = replaySim.warpFired
+    }
+    expect(warps).toBe(1)
+    expect(replaySim.player.x).toBeGreaterThanOrEqual(target.x)
+    expect(replaySim.player.x).toBeLessThan(target.x + target.w)
+    // Without the warp rule the same prepared state cannot reach the target.
+    const without = exhaust(prepared(false), target, true, 4000, 3000, keyOf, false)
+    expect(without.found).toBe(false)
   })
 })

@@ -116,7 +116,7 @@ import { SAW_PERIOD_F } from '../game/forces.ts'
 import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
 import { TIMED_DOOR_PERIOD_F } from '../game/timed-door.ts'
 import type { Box } from '../physics/collision.ts'
-import { PLAYER_W, SPRINT_MAX } from '../physics/constants.ts'
+import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import { proveClimbSealed } from './climb-seal.ts'
 import { proveDoorSealed } from './door-seal.ts'
@@ -296,36 +296,170 @@ function playerBox(sim: SimState): { x: number; y: number; w: number; h: number 
 }
 
 /**
- * The state a death does NOT reset — everything `respawnPlayer` leaves as it is: Relic Coins already
- * taken (and the glow wells whose gates and light follow them), latched doors, emptied `?` blocks,
- * the secret switch, a carried shell, and the enemies still in the level with their lasting shape (a
- * stomped one is gone for good, a turtle turned shell stays one, a slime mid-leap keeps its timer).
- *
- * A death can be pruned only when this signature at the death equals the one at the respawn point: the
- * respawned state is then the checkpoint state again, which the path already stood on. When it
- * differs, the death carried a change back to the checkpoint, and the solver cannot claim the space
- * is closed — it answers `inconclusive`, never `unreachable`.
+ * The state a death can carry back to the respawn point: everything in the sim except the fields
+ * excluded below, each with its reason. It is a list of exclusions, not a list of fields to remember:
+ * a field added to the game later is compared by default, so a new lasting change makes a death count
+ * as important (inconclusive) instead of being silently dropped. A moved or stomped enemy, a slime
+ * that leapt onto a plate, a Chaser-Bot with one hit left, a taken Relic Coin, a latched door, an
+ * emptied block or a touched secret switch all make the death count.
+ */
+const SURVIVING_EXCLUDE: Readonly<Record<string, string>> = {
+  // Immutable level data: identical in every state of a run.
+  map: 'level tiles',
+  goal: 'level goal',
+  checkpoints: 'level flags',
+  superCheckpoint: 'midpoint flag',
+  sign: 'level sign',
+  hintStone: 'level hint',
+  secretSwitches: 'level secret switches',
+  roomRegions: 'level rooms',
+  forceZones: 'level force zones',
+  rules: 'level rules',
+  assists: 'level assists',
+  // Rebuilt at the top of every step, never read before it is rebuilt.
+  solidBoxes: 'per-frame scratch',
+  gateBoxes: 'per-frame scratch',
+  platforms: 'per-frame scratch',
+  supports: 'per-frame scratch',
+  warpSolids: 'per-frame scratch',
+  warpWalls: 'per-frame scratch',
+  pistonHeads: 'per-frame scratch',
+  treadScratch: 'per-frame scratch',
+  propScratch: 'per-frame scratch',
+  pistonHeadScratch: 'per-frame scratch',
+  stomped: 'per-frame render list',
+  // Per-frame flags reset at the top of every step.
+  forceHit: 'per-frame flag',
+  warpRefused: 'per-frame flag',
+  echoLimitRefused: 'per-frame flag',
+  echoLimitBlocked: 'per-frame flag',
+  pistonPinned: 'per-frame flag',
+  // Tally and display only: nothing reads them back into the step.
+  frames: 'time; the phases it drives are compared by framePhases',
+  deaths: 'tally',
+  lastDeath: 'tally',
+  score: 'tally',
+  roomRestarts: 'tally',
+  signSeen: 'display',
+  hintSeen: 'display',
+  // Reset by `respawnPlayer` to the same value in both states compared (the claim state and the
+  // post-respawn state).
+  player: 'respawnPlayer puts Pip at the respawn point; the lift check compares where that point is',
+  field: 'respawnPlayer builds a fresh Echo field',
+  powers: 'respawnPlayer builds a fresh power field',
+  nimbus: 'respawnPlayer throws Pip off and resets Nimbus',
+  invuln: 'respawnPlayer resets it',
+  power: 'respawnPlayer resets it to small',
+  combo: 'respawnPlayer resets it',
+  riding: 'respawnPlayer resets it',
+  cargoRiding: 'respawnPlayer resets it',
+  echoesLeft: 'respawnPlayer refills the room',
+  restartHold: 'respawnPlayer resets it',
+  timedDoors: 'a switch-started door is reset by respawnPlayer; a periodic door’s phase is in framePhases',
+  walls: 'a wall’s position is a pure function of the frame; its phase is in framePhases',
+}
+
+/** The top-level sim fields left out of `survivingSignature`, by name. */
+const SURVIVING_EXCLUDED = new Set(Object.keys(SURVIVING_EXCLUDE))
+
+/** The frame-driven phases `stateKey` compares — the cycles a death does not stop. */
+function framePhases(sim: SimState): string {
+  const parts: string[] = []
+  if (sim.props.props.length > 0 && sim.timedDoors.length === 0) parts.push(String(sim.frames % PROP_PHASE_F))
+  if (sim.timedDoors.length > 0) {
+    parts.push(String(sim.frames % (sim.props.props.length > 0 ? PROP_AND_DOOR_PHASE_F : TIMED_DOOR_PERIOD_F)))
+  }
+  if (sim.cargo.cargo.length > 0) parts.push(String(sim.frames % cargoPhaseF(sim.cargo)))
+  if (sim.forceZones.some((z) => z.kind === 'saw-blade')) parts.push(String(sim.frames % SAW_PERIOD_F))
+  if (sim.walls.length > 0) parts.push(String(sim.frames % MOVING_WALL_PERIOD_F))
+  return parts.join(',')
+}
+
+/** Serialise a value deterministically; the top-level sim skips the fields in `SURVIVING_EXCLUDE`. */
+function serializeSurviving(value: unknown, seen: Set<object>, top: boolean): string {
+  if (value === null) return 'null'
+  if (value === undefined) return 'undef'
+  const kind = typeof value
+  if (kind === 'number') return Object.is(value, -0) ? '-0' : String(value)
+  if (kind === 'boolean' || kind === 'string') return JSON.stringify(value)
+  if (kind === 'function') return 'fn'
+  if (kind !== 'object') return String(value)
+  if (Array.isArray(value)) return `[${value.map((v) => serializeSurviving(v, seen, false)).join(',')}]`
+  if (value instanceof Set) return `set(${[...value].map(String).sort().join(',')})`
+  if (value instanceof Map) {
+    return `map(${[...value.entries()]
+      .map(([k, v]) => `${String(k)}=>${serializeSurviving(v, seen, false)}`)
+      .sort()
+      .join(',')})`
+  }
+  const obj = value as Record<string, unknown>
+  if (seen.has(obj)) return 'cycle'
+  seen.add(obj)
+  const parts: string[] = []
+  for (const key of Object.keys(obj).sort()) {
+    if (top && SURVIVING_EXCLUDED.has(key)) continue
+    parts.push(`${key}=${serializeSurviving(obj[key], seen, false)}`)
+  }
+  seen.delete(obj)
+  return `{${parts.join(',')}}`
+}
+
+/**
+ * The surviving state of a sim, compared at the respawn point and after a death. Two states with the
+ * same signature survive a death alike; a difference means the death carried a lasting change back
+ * to the respawn point, so it cannot be pruned silently.
  */
 export function survivingSignature(sim: SimState): string {
-  const coins = sim.relicCoins.coins.map((c) => (c.collected ? '1' : '0')).join('')
-  const wells = sim.wells.map((w) => w.sinceF).join(',')
-  const latched = sim.switches.doors.map((d) => (d.latched ? '1' : '0')).join('')
-  const blocks = [...sim.usedBlocks].sort().join(',')
-  const enemies = sim.enemies.enemies
-    .map((e) => `${e.kind}:${e.baseX}:${e.baseY}:${e.w}:${e.h}:${e.mode}:${e.slimeState}:${e.slimeTimer}`)
-    .join(';')
-  return `${coins}|${wells}|${latched}|${blocks}|${sim.secretSwitchTouched ? 1 : 0}|${sim.enemies.carried !== null ? 1 : 0}|${enemies}`
+  return `${serializeSurviving(sim, new Set(), true)}|${framePhases(sim)}`
+}
+
+/**
+ * Where the respawn point stands relative to the path: the surviving signature there, and whether it
+ * was claimed by a lift — a checkpoint claims when Pip passes its column at any height, so a death
+ * after passing a flag below or above it puts him at a place this path never stood on.
+ */
+interface RespawnTrack {
+  x: number
+  y: number
+  sig: string
+  lifted: boolean
+}
+
+/** True when Pip's box overlaps the respawn cell itself (he stood at the checkpoint). */
+function overlapsRespawnCell(sim: SimState): boolean {
+  const p = sim.player
+  const r = sim.respawn
+  return p.x + PLAYER_W > r.x && p.x < r.x + TILE && p.y + p.h > r.y && p.y < r.y + TILE
+}
+
+/**
+ * Follow a respawn-point change (or a return to the respawn cell) along a path. On a step where Pip
+ * died he is standing on the respawn cell because `respawnPlayer` put him there, so that step must
+ * not count as having stood there: `died` keeps the lift flag as it was.
+ */
+function trackRespawn(sim: SimState, track: RespawnTrack, died = false): void {
+  if (sim.respawn.x !== track.x || sim.respawn.y !== track.y) {
+    track.x = sim.respawn.x
+    track.y = sim.respawn.y
+    track.sig = survivingSignature(sim)
+    track.lifted = !overlapsRespawnCell(sim)
+  } else if (!died && track.lifted && overlapsRespawnCell(sim)) {
+    track.lifted = false
+  }
 }
 
 /** What one search pass learns about the deaths it dropped. */
 interface SearchCtx {
-  /** True once a dropped death changed state that survives it (see `survivingSignature`). */
+  /** True once a dropped death carried surviving state different from the respawn point's. */
   deathMatters: boolean
+  /** True once a dropped death returned Pip to a checkpoint the path had only passed (a lift). */
+  liftMatters: boolean
 }
 
-/** Note a dropped death: did it carry surviving state different from the respawn point's? */
-function noteDeath(sim: SimState, respawnSig: string, ctx: SearchCtx): void {
-  if (survivingSignature(sim) !== respawnSig) ctx.deathMatters = true
+/** Note a dropped death: did it carry surviving state, or put Pip back at a lifted checkpoint? */
+function noteDeath(sim: SimState, track: RespawnTrack, ctx: SearchCtx): void {
+  if (track.lifted) ctx.liftMatters = true
+  if (survivingSignature(sim) !== track.sig) ctx.deathMatters = true
 }
 
 /**
@@ -836,26 +970,22 @@ function walkOutAll(
   sprint: boolean,
   target: ReachTarget,
   warp: boolean,
-  respawnSig: string,
+  track: RespawnTrack,
   ctx: SearchCtx,
 ): (Transition | null)[] {
   const results: (Transition | null)[] = RUN_FRAMES.map(() => null)
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
   const deathMark = sim.deaths
-  let respSig = respawnSig
-  let cpIndex = start.nextCheckpointIndex
   let next = 0
   for (let i = 0; i < MAX_TRANSITION_FRAMES && next < RUN_FRAMES.length; i++) {
     const input = warp ? inputOf(dir, false, false, sprint, false, 0) : inputOf(dir, false, false, sprint, false)
     inputs.push(input)
     stepSim(sim, input)
-    if (sim.nextCheckpointIndex !== cpIndex) {
-      cpIndex = sim.nextCheckpointIndex
-      respSig = survivingSignature(sim)
-    }
-    if (sim.deaths > deathMark) {
-      noteDeath(sim, respSig, ctx)
+    const died = sim.deaths > deathMark
+    trackRespawn(sim, track, died)
+    if (died) {
+      noteDeath(sim, track, ctx)
       break
     }
     const hit = reachedTarget(sim, target)
@@ -880,14 +1010,12 @@ function jumpOut(
   echoAt: number | null,
   target: ReachTarget,
   warp: boolean,
-  respawnSig: string,
+  track: RespawnTrack,
   ctx: SearchCtx,
 ): Transition | null {
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
   const deathMark = sim.deaths
-  let respSig = respawnSig
-  let cpIndex = start.nextCheckpointIndex
   for (let frame = 0; frame < MAX_TRANSITION_FRAMES; frame++) {
     const airborne = frame > 0
     const jump = airborne ? frame <= hold : hold > 0
@@ -899,17 +1027,15 @@ function jumpOut(
       : inputOf(dir, jump, jumpPressed, sprint, echoPressed)
     inputs.push(input)
     stepSim(sim, input)
-    if (sim.nextCheckpointIndex !== cpIndex) {
-      cpIndex = sim.nextCheckpointIndex
-      respSig = survivingSignature(sim)
-    }
+    const died = sim.deaths > deathMark
+    trackRespawn(sim, track, died)
     if (warp && echoPressed && sim.field.echoes.length === start.field.echoes.length) {
       // The placement was refused, so this jump is the no-Echo jump already generated — its inputs
       // differ only in a held frame that cannot reach the warp threshold. Stop rather than replay it.
       return null
     }
-    if (sim.deaths > deathMark) {
-      noteDeath(sim, respSig, ctx)
+    if (died) {
+      noteDeath(sim, track, ctx)
       return null
     }
     if (reachedTarget(sim, target)) return { inputs, state: sim }
@@ -937,26 +1063,22 @@ function holdWalkOut(
   preFrames: number,
   holdDir: number,
   target: ReachTarget,
-  respawnSig: string,
+  track: RespawnTrack,
   ctx: SearchCtx,
 ): Transition | null {
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
   const deathMark = sim.deaths
-  let respSig = respawnSig
-  let cpIndex = start.nextCheckpointIndex
   for (let frame = 0; frame < MAX_TRANSITION_FRAMES; frame++) {
     const hold = holdAt(frame, preFrames)
     const move = hold.down ? holdDir : dir
     const input = inputOf(move, false, false, sprint, hold.pressed, hold.heldF)
     inputs.push(input)
     stepSim(sim, input)
-    if (sim.nextCheckpointIndex !== cpIndex) {
-      cpIndex = sim.nextCheckpointIndex
-      respSig = survivingSignature(sim)
-    }
-    if (sim.deaths > deathMark) {
-      noteDeath(sim, respSig, ctx)
+    const died = sim.deaths > deathMark
+    trackRespawn(sim, track, died)
+    if (died) {
+      noteDeath(sim, track, ctx)
       return null
     }
     if (reachedTarget(sim, target)) return { inputs, state: sim }
@@ -980,26 +1102,22 @@ function holdJumpOut(
   jumpHold: number,
   holdStart: number,
   target: ReachTarget,
-  respawnSig: string,
+  track: RespawnTrack,
   ctx: SearchCtx,
 ): Transition | null {
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
   const deathMark = sim.deaths
-  let respSig = respawnSig
-  let cpIndex = start.nextCheckpointIndex
   for (let frame = 0; frame < MAX_TRANSITION_FRAMES; frame++) {
     const jump = frame === 0 ? jumpHold > 0 : frame <= jumpHold
     const hold = holdAt(frame, holdStart)
     const input = inputOf(dir, jump, frame === 0, sprint, hold.pressed, hold.heldF)
     inputs.push(input)
     stepSim(sim, input)
-    if (sim.nextCheckpointIndex !== cpIndex) {
-      cpIndex = sim.nextCheckpointIndex
-      respSig = survivingSignature(sim)
-    }
-    if (sim.deaths > deathMark) {
-      noteDeath(sim, respSig, ctx)
+    const died = sim.deaths > deathMark
+    trackRespawn(sim, track, died)
+    if (died) {
+      noteDeath(sim, track, ctx)
       return null
     }
     if (reachedTarget(sim, target)) return { inputs, state: sim }
@@ -1014,7 +1132,7 @@ function transitionsFrom(
   echoAllowed: boolean,
   target: ReachTarget,
   warp: boolean,
-  respawnSig: string,
+  respawnTrack: RespawnTrack,
   ctx: SearchCtx,
 ): Transition[] {
   const out: Transition[] = []
@@ -1024,7 +1142,7 @@ function transitionsFrom(
       // One walk per direction and sprint answers every RUN_FRAMES threshold: the transitions are the
       // same inputs and states as calling `walkOut` once per threshold, without stepping the prefix
       // again each time.
-      for (const walked of walkOutAll(start, dir, sprint, target, warp, respawnSig, ctx)) {
+      for (const walked of walkOutAll(start, dir, sprint, target, warp, { ...respawnTrack }, ctx)) {
         if (walked !== null) out.push(walked)
       }
     }
@@ -1040,7 +1158,7 @@ function transitionsFrom(
     for (const sprint of [false, true]) {
       for (const hold of JUMP_HOLDS) {
         for (const echoAt of echoFrames) {
-          const jumped = jumpOut(start, dir, sprint, hold, echoAt, target, warp, respawnSig, ctx)
+          const jumped = jumpOut(start, dir, sprint, hold, echoAt, target, warp, { ...respawnTrack }, ctx)
           if (jumped !== null) out.push(jumped)
         }
       }
@@ -1054,7 +1172,7 @@ function transitionsFrom(
       for (const sprint of [false, true]) {
         for (const preFrames of WALK_HOLD_STARTS) {
           for (const holdDir of DIRECTIONS) {
-            const held = holdWalkOut(start, dir, sprint, preFrames, holdDir, target, respawnSig, ctx)
+            const held = holdWalkOut(start, dir, sprint, preFrames, holdDir, target, { ...respawnTrack }, ctx)
             if (held !== null) out.push(held)
           }
         }
@@ -1064,7 +1182,7 @@ function transitionsFrom(
       for (const sprint of [false, true]) {
         for (const hold of JUMP_HOLDS) {
           for (const holdStart of JUMP_HOLD_STARTS) {
-            const held = holdJumpOut(start, dir, sprint, hold, holdStart, target, respawnSig, ctx)
+            const held = holdJumpOut(start, dir, sprint, hold, holdStart, target, { ...respawnTrack }, ctx)
             if (held !== null) out.push(held)
           }
         }
@@ -1079,8 +1197,10 @@ interface PathSearch {
   readonly visited: number
   readonly expanded: number
   readonly capped: boolean
-  /** True once a dropped death changed state that survives it (see `survivingSignature`). */
+  /** True once a dropped death carried surviving state different from the respawn point's. */
   readonly deathMatters: boolean
+  /** True once a dropped death returned Pip to a checkpoint the path had only passed (a lift). */
+  readonly liftMatters: boolean
 }
 
 /**
@@ -1204,19 +1324,20 @@ function findPathOrdered(
     readonly inputs: readonly SimInput[]
     readonly frames: number
     readonly priority: number
-    /** The surviving signature at the respawn point this path last stood on. */
-    readonly respawnSig: string
+    /** The respawn point this path last stood on, its surviving signature and whether it was lifted. */
+    readonly track: RespawnTrack
   }
 
+  const rootTrack: RespawnTrack = { x: root.respawn.x, y: root.respawn.y, sig: survivingSignature(root), lifted: false }
   const nodes: Node[] = [
-    { state: root, parent: -1, inputs: [], frames: 0, priority: priorityOf(root, 0), respawnSig: survivingSignature(root) },
+    { state: root, parent: -1, inputs: [], frames: 0, priority: priorityOf(root, 0), track: rootTrack },
   ]
   const visited = new Set<string>([footholdKey(root)])
   const heap = new Heap()
   heap.push(0, nodes[0].priority)
   let expanded = 0
   let capped = false
-  const ctx: SearchCtx = { deathMatters: false }
+  const ctx: SearchCtx = { deathMatters: false, liftMatters: false }
 
   const reconstruct = (index: number): SimInput[] => {
     const chain: SimInput[][] = []
@@ -1233,7 +1354,7 @@ function findPathOrdered(
     const node = nodes[index]
     expanded += 1
     if (node.frames >= maxFrames) continue
-    for (const transition of transitionsFrom(node.state, echoAllowed, target, warp, node.respawnSig, ctx)) {
+    for (const transition of transitionsFrom(node.state, echoAllowed, target, warp, node.track, ctx)) {
       const frames = node.frames + transition.inputs.length
       if (frames > maxFrames) continue
       if (reachedTarget(transition.state, target)) {
@@ -1243,6 +1364,7 @@ function findPathOrdered(
           expanded,
           capped: false,
           deathMatters: ctx.deathMatters,
+          liftMatters: ctx.liftMatters,
         }
       }
       const key = footholdKey(transition.state)
@@ -1250,24 +1372,29 @@ function findPathOrdered(
       visited.add(key)
       if (visited.size >= maxStates) {
         capped = true
-        return { inputs: null, visited: visited.size, expanded, capped, deathMatters: ctx.deathMatters }
+        return {
+          inputs: null,
+          visited: visited.size,
+          expanded,
+          capped,
+          deathMatters: ctx.deathMatters,
+          liftMatters: ctx.liftMatters,
+        }
       }
-      const respawnSig =
-        transition.state.nextCheckpointIndex !== node.state.nextCheckpointIndex
-          ? survivingSignature(transition.state)
-          : node.respawnSig
+      const track = { ...node.track }
+      trackRespawn(transition.state, track)
       nodes.push({
         state: transition.state,
         parent: index,
         inputs: transition.inputs,
         frames,
         priority: priorityOf(transition.state, frames),
-        respawnSig,
+        track,
       })
       heap.push(nodes.length - 1, nodes[nodes.length - 1].priority)
     }
   }
-  return { inputs: null, visited: visited.size, expanded, capped, deathMatters: ctx.deathMatters }
+  return { inputs: null, visited: visited.size, expanded, capped, deathMatters: ctx.deathMatters, liftMatters: ctx.liftMatters }
 }
 
 /** Try each ordering in turn; the first completion wins. */
@@ -1285,6 +1412,7 @@ function findPath(
   let visited = 0
   let expanded = 0
   let deathMatters = false
+  let liftMatters = false
   // A warp level tries the door-aware ordering between the two: the goal-distance dive and the
   // frame-order search each find routes the other misses, and the door beat is a third shape. A
   // short first round of each finds the easy route of any shape in a few thousand footholds; the
@@ -1310,10 +1438,16 @@ function findPath(
     visited = Math.max(visited, attempt.visited)
     expanded += attempt.expanded
     deathMatters = deathMatters || attempt.deathMatters
-    remaining -= attempt.visited
-    if (attempt.inputs !== null) return { inputs: attempt.inputs, visited, expanded, capped: false, deathMatters }
+    liftMatters = liftMatters || attempt.liftMatters
+    // Only a structured level shares one budget across its orderings. On a level without the warp
+    // (or a well, wall, switch-timed door or Echo limit) each ordering keeps the full cap, exactly as
+    // it always did — the old 1-2 beat needs its second ordering after the first has spent the cap.
+    if (structured) remaining -= attempt.visited
+    if (attempt.inputs !== null) {
+      return { inputs: attempt.inputs, visited, expanded, capped: false, deathMatters, liftMatters }
+    }
   }
-  return { inputs: null, visited, expanded, capped: true, deathMatters }
+  return { inputs: null, visited, expanded, capped: true, deathMatters, liftMatters }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1328,8 +1462,10 @@ interface ExactSearch {
   readonly expanded: number
   /** The completion's inputs, reconstructed from the search tree — null when nothing was found. */
   readonly inputs: readonly SimInput[] | null
-  /** True once a dropped death changed state that survives it (see `survivingSignature`). */
+  /** True once a dropped death carried surviving state different from the respawn point's. */
   readonly deathMatters: boolean
+  /** True once a dropped death returned Pip to a checkpoint the path had only passed (a lift). */
+  readonly liftMatters: boolean
 }
 
 /**
@@ -1400,8 +1536,12 @@ export function exactWarpActions(
  * The exact per-frame search. Best-first on the remaining horizontal distance, deduplicated on the
  * exact state key. It returns `found` only if it reached the target, and `capped` if a cap stopped it
  * before the space was exhausted.
+ *
+ * Exported as a TEST SEAM: a warp test starts it from a prepared state (an Echo already placed, Pip
+ * on the plate) so the exact search's own hold counting is exercised without waiting for the
+ * foothold finder's heuristics.
  */
-function exhaust(
+export function exhaust(
   root: SimState,
   target: ReachTarget,
   echoAllowed: boolean,
@@ -1422,11 +1562,12 @@ function exhaust(
     readonly input: SimInput | null
     /** Consecutive frames the Echo key was down before this state (0 when the key is up). */
     readonly held: number
-    /** The surviving signature at the respawn point this path last stood on. */
-    readonly respawnSig: string
+    /** The respawn point this path last stood on, its surviving signature and whether it was lifted. */
+    readonly track: RespawnTrack
   }
 
-  const nodes: Node[] = [{ sim: root, frames: 0, parent: -1, input: null, held: 0, respawnSig: survivingSignature(root) }]
+  const rootTrack: RespawnTrack = { x: root.respawn.x, y: root.respawn.y, sig: survivingSignature(root), lifted: false }
+  const nodes: Node[] = [{ sim: root, frames: 0, parent: -1, input: null, held: 0, track: rootTrack }]
   const visited = new Set<string>([keyOf(root, 0)])
   const heap = new Heap()
   heap.push(0, priorityOf(root))
@@ -1434,21 +1575,24 @@ function exhaust(
   let capped = false
   let cap: ReachCap | null = null
   let deathMatters = false
+  let liftMatters = false
 
   /** Step one action and queue the child unless its exact key was seen. */
   const visit = (sim: SimState, index: number, frames: number, input: SimInput, held: number): void => {
     const child = cloneSim(sim)
     stepSim(child, input)
-    const respawnSig =
-      child.nextCheckpointIndex !== sim.nextCheckpointIndex ? survivingSignature(child) : nodes[index].respawnSig
-    if (child.deaths > sim.deaths) {
-      if (survivingSignature(child) !== respawnSig) deathMatters = true
+    const track = { ...nodes[index].track }
+    const died = child.deaths > sim.deaths
+    trackRespawn(child, track, died)
+    if (died) {
+      if (track.lifted) liftMatters = true
+      if (survivingSignature(child) !== track.sig) deathMatters = true
       return
     }
     const key = keyOf(child, held)
     if (visited.has(key)) return
     visited.add(key)
-    nodes.push({ sim: child, frames: frames + 1, parent: index, input, held, respawnSig })
+    nodes.push({ sim: child, frames: frames + 1, parent: index, input, held, track })
     heap.push(nodes.length - 1, priorityOf(child))
   }
 
@@ -1470,6 +1614,7 @@ function exhaust(
         expanded,
         inputs: pathTo(nodes, index),
         deathMatters,
+        liftMatters,
       }
     }
     // The step cap prunes this branch; it never makes the run inconclusive (see ReachCap).
@@ -1494,7 +1639,7 @@ function exhaust(
       visit(sim, index, node.frames, action.input, action.held)
     }
   }
-  return { found: false, capped, cap, visited: visited.size, expanded, inputs: null, deathMatters }
+  return { found: false, capped, cap, visited: visited.size, expanded, inputs: null, deathMatters, liftMatters }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1551,7 +1696,7 @@ export function solve(options: ReachOptions): ReachResult {
     root = stepAll(root, leg.inputs)
   }
   const path = viaFailed
-    ? { inputs: null, visited: 0, expanded: 0, capped: false, deathMatters: false }
+    ? { inputs: null, visited: 0, expanded: 0, capped: false, deathMatters: false, liftMatters: false }
     : findPath(root, options.target, options.echo, maxStates, maxFrames, attemptCap, warp, structured)
   const inputs = path.inputs === null ? null : [...collected, ...path.inputs]
   if (inputs !== null) {
@@ -1600,18 +1745,23 @@ export function solve(options: ReachOptions): ReachResult {
     throw new Error('reachability: the exact search reported a completion but recorded no path')
   }
   // A death is pruned because it puts Pip back at a checkpoint he already stood on. When a dropped
-  // death carried state that survives it (a taken Relic Coin and its open well gate, a latched door,
-  // an emptied block, a dead enemy) back to the checkpoint, that argument fails: the space is not
-  // shown closed, so the answer is `inconclusive` naming the death — never `unreachable`. A static
-  // proof is different: it reads the map's geometry (a sealed Echo door, a climb no jump makes), not
-  // the pruned search, so it stands even then.
+  // death carried surviving state back to the checkpoint (a taken Relic Coin and its open well gate,
+  // a latched door, an emptied block, a moved or hit enemy, a slime on a plate), or put Pip back at
+  // a flag the path had only passed at another height (a lift), that argument fails: the space is
+  // not shown closed, so the answer is `inconclusive` naming the death — never `unreachable`. The
+  // exact search does not stop at such a death; it keeps looking, because a completion it finds is
+  // still replayed and a proof. A static proof is different: it reads the map's geometry (a sealed
+  // Echo door, a climb no jump makes) and allows for a lift itself — from the spawn and from every
+  // checkpoint whose claim band the Echo-free reach can touch (see door-seal and climb-seal).
+  const important = path.deathMatters || exact.deathMatters || path.liftMatters || exact.liftMatters
   const deaths = (): ReachResult => ({
     verdict: 'inconclusive',
     frames: null,
     inputs: null,
     cap: 'deaths',
     reason:
-      'a dropped death changed state that survives it (a Relic Coin, a glow well, a latched door, a used block or an enemy); ' +
+      'a dropped death carried state that survives the respawn (a Relic Coin, a glow well, a latched door, a used block, ' +
+      'an enemy moved or hit) or put Pip at a checkpoint it had only passed at another height; ' +
       'the search does not follow deaths, so no verdict is claimed',
     stats: { expanded: exact.expanded, visited: exact.visited, ms: Date.now() - startedAt, engine: 'exact' },
   })
@@ -1631,7 +1781,7 @@ export function solve(options: ReachOptions): ReachResult {
         }
       }
     }
-    if (path.deathMatters || exact.deathMatters) return deaths()
+    if (important) return deaths()
     return {
       verdict: 'inconclusive',
       frames: null,
@@ -1643,7 +1793,7 @@ export function solve(options: ReachOptions): ReachResult {
       stats: { expanded: exact.expanded, visited: exact.visited, ms: Date.now() - startedAt, engine: 'exact' },
     }
   }
-  if (path.deathMatters || exact.deathMatters) return deaths()
+  if (important) return deaths()
   return {
     verdict: 'unreachable',
     frames: null,
