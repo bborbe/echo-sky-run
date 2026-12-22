@@ -10,8 +10,6 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: the meadow art kit draws a rooftop town: tiled roofs, glasshouses, striped awnings, house fronts, a clock tower, washing dormers and drying lines, a board that shows the ruse, chevrons that light only while the guard is away, and Chaser-Bots whose eyes tell what they are after. All of it is opt-in per level.
-
 - feat: the meadow art kit draws the great red mill: a mill on the horizon, its bell in view, that grows as Pip walks up to it, red brick walls, the works inside (lift pits, axle, millstones, sack hoist), presses drawn as red toothed stamps that shake, blink and light their landing plate before they come down, sails that turn behind the building, a high gate whose leaf climbs the wall while light falls onto the lift, framed pictures of the Echo where one belongs, and a bell as the level's goal that swings when it is reached.
 
 - feat: level 1-4 is now The Red Mill: up through the inside of a great windmill to the bell on its balcony. Pip rides three piston lifts, steps under two presses while they go up, and rides through a gate his Echo holds open. Its best time, section bests and medal start fresh.
@@ -22,6 +20,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the tools play the level 1-4 that ships, on its own scripted route, and a second, sprinting route is its fast one. A scripted route can wait for a piston.
 
+- fix: the windmill no longer pushes Pip into a roof. A rising tread that caught him while he fell right under a ceiling lifted him into it, and in level 1-1 he could stick in the roof beside the wheel, sometimes for seconds. Such a tread now goes by, and he falls on.
+
+- feat: the meadow art kit draws a rooftop town: tiled roofs, glasshouses, striped awnings, house fronts, a clock tower, washing dormers and drying lines, a board that shows the ruse, chevrons that light only while the guard is away, and Chaser-Bots whose eyes tell what they are after. All of it is opt-in per level.
+
 - feat: level 1-3 is now Rooftop Ruse: over the roofs of a town in the morning. A Chaser-Bot guards the hatch into a walled court; an Echo in the cellar below draws it off, and Pip escapes over the awnings to the high roofs. Its best time, section bests and medal start fresh; the secret switch to 1-S is in an alcove off the court.
 
 - chore: the old level 1-3 stays playable as the debug room `?level=test-old-1-3`. The room `?level=test-1-3-a` is gone; it is level 1-3 now.
@@ -29,6 +31,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - fix: nobody gets over a wall that reaches the top of the picture any more. Such a wall ended there, so in Rooftop Ruse two Echoes took Pip over the clock tower, past the whole ruse, and one took him over the last wall and out of the level. It now goes on above the picture, in every level.
 
 - fix: the tools play the level 1-3 that ships, on its own scripted route, and a second, sprinting route is its fast one. The pit check no longer takes a roof over a hollow, walled house for a pit.
+
+## v0.25.1
 
 - test: the browser check on GitHub holds the game's own work per frame (update plus drawing calls) to the frame-time limit instead of the time between frames, which on a shared runner measures the runner and failed good builds. It still prints that time, and it proves that a slowed-down frame fails. The rule for the time between frames stays 18 ms in play and 16.8 ms in a menu and has its own command for the laptop, `make frame-check`.
 
