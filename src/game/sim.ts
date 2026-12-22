@@ -214,6 +214,20 @@ export interface BossHook {
     echoes: readonly BossEcho[],
     props: readonly Prop[],
   ): boolean
+  /**
+   * Asked only after `strike` returned false: a landing that was not a hit may still push Pip off
+   * (the FISTS CLANG and CLONK). Returns the velocity to give him, or null for nothing. Optional, so
+   * every boss without it behaves exactly as before and no recorded run changes.
+   */
+  bump?(
+    px: number,
+    py: number,
+    pw: number,
+    ph: number,
+    falling: boolean,
+    echoes: readonly BossEcho[],
+    props: readonly Prop[],
+  ): BossBump | null
   /** A read-only view of the fight, for the debug overlay and the browser check. */
   status(): BossStatus
   /**
@@ -226,6 +240,12 @@ export interface BossHook {
    * a boss that does not implement it is a boss whose phase can only be reached by playing.
    */
   setPhase?(index: number): void
+}
+
+/** The velocity a boss's `bump` gives Pip when a landing is pushed off instead of hurting him. */
+export interface BossBump {
+  readonly vx: number
+  readonly vy: number
 }
 
 /** One sprite a boss wants drawn this frame, in level px — the same shape the debug fixture uses. */
@@ -262,6 +282,12 @@ export interface BossStatus {
   readonly invulnFrames: number
   /** Which window the current attack is in, or null between attacks. */
   readonly window: 'windup' | 'active' | 'recovery' | null
+  /** FISTS: landings on the dark lamp. Absent on every other boss. */
+  readonly clangs?: number
+  /** FISTS: falls into the torso, head or hat. Absent on every other boss. */
+  readonly clonks?: number
+  /** FISTS: why the last clang or clonk happened, or null before the first. */
+  readonly lastBump?: 'lamp-dark' | 'body' | null
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */
@@ -1623,17 +1649,35 @@ export function stepSim(sim: SimState, input: SimInput): void {
       sim.props.props,
     )
     // A falling player on the weak point hurts the Baron, not himself — the bounce is the stomp's.
+    const falling = sim.player.vy > 0
     if (sim.boss.strike(
       sim.player.x,
       sim.player.y,
       PLAYER_W,
       sim.player.h,
-      sim.player.vy > 0,
+      falling,
       sim.field.echoes,
       sim.props.props,
     )) {
       sim.player.vy = -STOMP_BOUNCE
       sim.player.grounded = false
+    } else if (sim.boss.bump !== undefined) {
+      // A landing that was not a hit may still push Pip off (FISTS' CLANG and CLONK); it never
+      // hurts. A boss without `bump` takes no part in this branch at all.
+      const bump = sim.boss.bump(
+        sim.player.x,
+        sim.player.y,
+        PLAYER_W,
+        sim.player.h,
+        falling,
+        sim.field.echoes,
+        sim.props.props,
+      )
+      if (bump !== null) {
+        sim.player.vx = bump.vx
+        sim.player.vy = bump.vy
+        sim.player.grounded = false
+      }
     }
     // The ninth hit wins the fight: the level is complete on the boss's own defeat, not on a later
     // walk to the goal tile. Setting `goalReached` here hands the run to the finish path (and, for
