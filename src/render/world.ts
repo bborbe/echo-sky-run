@@ -11,6 +11,7 @@ import type { ArtKit, ChainRun, EchoSpot, GateGuide, GuardedWay, MeadowKit, Pris
 import { chaserTarget, overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
+import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
   pistonCycleT,
@@ -36,6 +37,7 @@ import {
   CHASER_BOT,
   CONVEYOR_LEFT,
   CONVEYOR_RIGHT,
+  CRATE_CRAB,
   DOOR,
   ECHO_SWITCH,
   GEAR_GOOMBA,
@@ -43,6 +45,7 @@ import {
   GOAL,
   GUST_WING,
   HINT_STONE,
+  HOOK_GULL,
   LATCHED_DOOR,
   MIRROR_SLIME,
   NIMBUS,
@@ -950,6 +953,8 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [SPIKE_BEETLE, 'enemy'],
   [GUST_WING, 'enemy'],
   [CHASER_BOT, 'enemy'],
+  [CRATE_CRAB, 'enemy'],
+  [HOOK_GULL, 'enemy'],
   [GLOW_BAT, 'enemy'],
   [MIRROR_SLIME, 'enemy'],
   [NIMBUS, 'nimbus'],
@@ -2199,6 +2204,35 @@ export class WorldPainter {
       img = this.frame('gust-wing-fly', Math.floor(tick / 8), facing)
     } else if (enemy.kind === 'chaser-bot') {
       img = this.frame('chaser-bot-walk', Math.floor(tick / 10), facing)
+    } else if (enemy.kind === 'crate-crab') {
+      // The frame's `facing` is 1 for the mask as drawn (facing left) and -1 for its mirror.
+      const snap = enemy.snap ?? 0
+      const dir = snap > 0 ? (enemy.snapDir ?? 1) : enemy.vx > 0 ? 1 : -1
+      const look: -1 | 1 = dir > 0 ? -1 : 1
+      if (snap > CRATE_CRAB_WINDUP_F) img = this.frame('crate-crab-snap', 0, look)
+      else if (snap > 0) img = this.frame('crate-crab-windup', Math.floor(tick / 5), look)
+      else img = this.frame('crate-crab-walk', Math.floor(tick / 10), look)
+      if (snap > CRATE_CRAB_WINDUP_F) {
+        // The extended claw sits on the live claw box: its arm starts 2 px inside the body and its
+        // pincer tip reaches exactly CRATE_CRAB_REACH_PX in front, so what is drawn is what hurts.
+        const claw = this.frame('crate-crab-claw', 0, look)
+        const dir = enemy.snapDir ?? 1
+        const cx = dir > 0 ? Math.round(enemy.x + enemy.w - 2) : Math.round(enemy.x - CRATE_CRAB_REACH_PX)
+        const cy = Math.round(enemy.y + 2)
+        ctx.drawImage(claw, cx, cy)
+      }
+    } else if (enemy.kind === 'hook-gull') {
+      const dive = enemy.dive ?? 0
+      const lock = enemy.lock ?? 0
+      // Flying home it looks where it flies; hovering or locked on, at its target.
+      const home = enemy.homeX ?? enemy.x
+      const targetX = lock === 0 && Math.abs(home - enemy.x) > 0.5 ? (home > enemy.x ? Infinity : -Infinity) : (enemy.targetX ?? enemy.x)
+      const dir = dive > 0 ? ((enemy.dx ?? 0) >= 0 ? 1 : -1) : targetX >= enemy.x + enemy.w / 2 ? 1 : -1
+      const look: -1 | 1 = dir > 0 ? -1 : 1
+      if (lock > 0 || dive > 0) this.drawLockLine(ctx, enemy)
+      if (dive > 0) img = this.frame('hook-gull-dive', 0, look)
+      else if (lock > 0) img = this.frame('hook-gull-lock', Math.floor(tick / 5), look)
+      else img = this.frame('hook-gull-fly', Math.floor(tick / 8), look)
     } else if (enemy.mode === 'walk') {
       img = this.frame('turtle-walk', Math.floor(tick / 10), facing)
     } else if (enemy.mode === 'sliding') {
@@ -2210,6 +2244,31 @@ export class WorldPainter {
     if (lit !== undefined) ctx.drawImage(this.rim(img, lit.rim), o.x - 1, o.y - 1)
     ctx.drawImage(img, o.x, o.y)
     if (prey !== null) this.drawBotMood(ctx, enemy, prey)
+  }
+
+  /**
+   * The Hook-Gull's lock-on sight: a dashed amber line from the bird to the point on the Echo's
+   * projected path it has committed to, with a small box on that point. It is drawn while the lock
+   * holds and through the dive, so the player can see which ghost is being aimed at before the bird
+   * moves — the ghost is the bait, and this is what makes that readable.
+   */
+  private drawLockLine(ctx: CanvasRenderingContext2D, enemy: Enemy): void {
+    const gx = Math.round(enemy.x + enemy.w / 2) + 0.5
+    const gy = Math.round(enemy.y + enemy.h / 2) + 0.5
+    const tx = Math.round(enemy.targetX ?? enemy.x) + 0.5
+    const ty = Math.round(enemy.targetY ?? enemy.y) + 0.5
+    ctx.save()
+    ctx.strokeStyle = this.palette.amber
+    ctx.globalAlpha = 0.9
+    ctx.lineWidth = 1
+    ctx.setLineDash([2, 2])
+    ctx.beginPath()
+    ctx.moveTo(gx, gy)
+    ctx.lineTo(tx, ty)
+    ctx.stroke()
+    ctx.setLineDash([])
+    ctx.strokeRect(tx - 3.5, ty - 3.5, 7, 7)
+    ctx.restore()
   }
 
   /** The light an enemy of a kit set in the dark gives off, behind everything else it is drawn with. */
