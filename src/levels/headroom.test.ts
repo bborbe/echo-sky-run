@@ -38,8 +38,8 @@ const KNOWN: ReadonlyMap<string, { readonly row: number; readonly why: string }>
   ['test-crate-crab', { row: 6, why: 'older room, one view tall: from its pallets a jump stays a row below the top edge, and only a sprint jump touches it' }],
   ['test-harbour', { row: 6, why: 'the kit’s showcase, one view tall: from its pallets a jump stays a row below the top edge, and only a sprint jump touches it' }],
   ['test-hook-gull', { row: 6, why: 'older room, one view tall: from its pallets a jump stays a row below the top edge, and only a sprint jump touches it' }],
-  ['test-cargo', { row: 4, why: 'older room, one view tall: row 4 is the hoist he rides under; his highest place is the quay at row 6' }],
-  ['test-rising', { row: -6.5, why: 'a roofed shed: the container is pulled up out of the map, and Pip stays under the roof' }],
+  ['test-cargo', { row: 4, why: 'older room, one view tall: its way leads over the quay at row 6, and he can also stand on the hoist at row 4' }],
+  ['test-rising', { row: -6.5, why: 'a roofed shed: its way leads under the roof while the container is pulled up out of the map; he can ride it up, seldom' }],
 ])
 
 const HARBOUR = [
