@@ -52,6 +52,9 @@ export const WORLD1_EVENTS = [
 /** The Clockwork Baron's own sounds (spec § 9): the hit, the telegraph and the collapse. */
 export const BARON_EVENTS = ['baron-hit', 'baron-telegraph', 'baron-defeat'] as const
 
+/** World 3's own sounds: the trip back to the ghost, and a glow well losing its coin. */
+export const WORLD3_EVENTS = ['warp', 'well-wake'] as const
+
 /** Brasswater Harbour's enemies: the Crate-Crab's snap and the Hook-Gull's dive. */
 export const HARBOUR_EVENTS = ['crate-crab-snap', 'hook-gull-dive'] as const
 
@@ -59,6 +62,7 @@ export type SoundEvent =
   | (typeof GAME_EVENTS)[number]
   | (typeof WORLD1_EVENTS)[number]
   | (typeof BARON_EVENTS)[number]
+  | (typeof WORLD3_EVENTS)[number]
   | (typeof HARBOUR_EVENTS)[number]
 
 /** Recipes for actions not in 1-1 yet. They are rendered and unit-tested now, and fire once built. */
@@ -100,6 +104,8 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'baron-hit': 'baron-hit',
   'baron-telegraph': 'baron-telegraph',
   'baron-defeat': 'baron-defeat',
+  warp: 'warp',
+  'well-wake': 'well-wake',
   'crate-crab-snap': 'crate-crab-snap',
   'hook-gull-dive': 'hook-gull-dive',
 }
@@ -281,6 +287,23 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'sine', at: 0.4, dur: 0.3, freq: hz(96), gain: 0.08, decay: 0.3, sustain: 0 },
     { wave: 'sine', at: 0.5, dur: 0.3, freq: hz(101), gain: 0.08, decay: 0.3, sustain: 0 },
   ],
+  // The trip back: a rush of air that rises for the ten frames Pip is under way, and the Echo's glass bell,
+  // a fifth fuller, on the frame he is seen to arrive.
+  warp: [
+    { wave: 'noise', at: 0, dur: 0.18, freq: 700, freqEnd: 5200, gain: 0.28, attack: 0.1, decay: 0.05, sustain: 0.8, release: 0.04, lowpass: 7000, seed: 31 },
+    { wave: 'triangle', at: 0, dur: 0.17, freq: hz(62), freqEnd: hz(86), gain: 0.2, attack: 0.02, sustain: 0.9, release: 0.02 },
+    { wave: 'sine', at: 0.167, dur: 0.5, freq: hz(86), gain: 0.28, attack: 0.002, decay: 0.5, sustain: 0 },
+    { wave: 'sine', at: 0.167, dur: 0.36, freq: hz(93), gain: 0.2, attack: 0.002, decay: 0.36, sustain: 0 },
+    { wave: 'sine', at: 0.167, dur: 0.12, freq: 150, freqEnd: 60, gain: 0.35, attack: 0.001, decay: 0.12, sustain: 0 },
+  ],
+  // The treasure is Pip's: three bright notes up, over a rumble that says the well has noticed.
+  'well-wake': [
+    chip(0, 79, 0.07, 0.2),
+    chip(0.07, 84, 0.07, 0.2),
+    chip(0.14, 91, 0.26, 0.2, { release: 0.14 }),
+    { wave: 'sine', at: 0.1, dur: 0.54, freq: 46, freqEnd: 74, gain: 0.42, attack: 0.15, sustain: 0.8, release: 0.12, vibratoRate: 9, vibratoDepth: 1 },
+    { wave: 'noise', at: 0.12, dur: 0.5, freq: 0, gain: 0.16, attack: 0.2, sustain: 0.7, release: 0.12, lowpass: 320, seed: 37 },
+  ],
   // UI: a rising pair to open, the same pair falling to close, and a tick for each step.
   'ui-open': [
     { wave: 'triangle', at: 0, dur: 0.04, freq: 660, gain: 0.22, release: 0.03 },
@@ -460,7 +483,7 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   'baron-hit',
   'baron-telegraph',
   'baron-defeat',
-  'crate-crab-snap',
-  'hook-gull-dive',
+  ...WORLD3_EVENTS,
+  ...HARBOUR_EVENTS,
   ...LATER_RECIPES,
 ]
