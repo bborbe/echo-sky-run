@@ -21,7 +21,7 @@ Use the Makefile targets; each installs dependencies first when `node_modules` i
 | `make test-all` | `npm run test:all` | Both tiers, fast + slow — run it before merging any physics change |
 | `make build` | `npm run build` | Typecheck (`tsc`) and production build |
 | `make e2e` | `npm run build` + `npm run e2e` | Build, serve it, and play level 1-1 in a muted headless browser. Also measures the p99 of the game's own work per frame and the input-to-frame latency, and checks the debug spawn URL. Needs the browser binary once: `npx playwright install chromium` |
-| `make frame-check [LEVEL=<id>]` | `vite build` + `npm run frame-check` | The frame-time rule on the operator's laptop: work per frame **and** time between frames, at the level's start (default 1-1), with music, in the pause menu and in the tile view (about 15 s after the build). A pass counts at any load; a failure above a load of one per core prints `NO RESULT` and is repeated. |
+| `make frame-check [LEVEL=<id>] [SCENES=<list>]` | `vite build` + `npm run frame-check` | The frame-time rule on the operator's laptop: work per frame **and** time between frames, at the level's start (default 1-1), with music, in the pause menu and in the tile view (about 15 s after the build). Uses the browser with the machine's graphics card, as the player does. Each scene has its own result: a pass counts at any load, a late frame above a load of one per core is `NO RESULT`, and `SCENES=pause,tiles` repeats those scenes alone. |
 | `make rate LEVEL=<id>` | `node src/levels/rate-cli.ts` | Score a level against the Platformer Level Rating Guide with no operator input (~30 s). `OUT=` writes the JSON scorecard, `BASELINE= TARGET=` prints `DECISION: KEEP`/`REVERT`. The headless improvement loop that drives it is `docs/improve-loop.md` |
 | `make shots` | `npm run build` + `npm run shots` | Build, serve it, and write `shots/1-1-960x540.png` and `shots/1-1-1920x1080.png` from the debug spawn URL (`shots/` is gitignored) |
 | `make fun` | `npm run fun` | Print the per-section fun table for all World 1 levels, then write the per-section review artifacts under `artifacts/sections/` — one autopilot screenshot strip (PNG) and a dead-time timeline per reached section. Runs at the end of `npm run build` (`make build`), so every build produces them; skips loudly when there is no browser (the browserless CI build jobs). |
@@ -113,7 +113,11 @@ That rule stays: run `make frame-check LEVEL=<id>` on the laptop before a new le
 one. A pass there counts at any load, because a busy machine can only make a frame later; a failure
 on a busy machine is no result and is repeated (operator, attention card
 `510422ee969a077811833cebd84a3af0`, 2026-12-22).
-No other budget has a second place.
+It draws with the graphics card, as the player's browser does; the browser job on GitHub has none and
+pays far more for a turned picture such as a mill's sails. Measured on 2026-12-22, own work p99 in the
+tile view: 14.7 of 16.8 ms on GitHub, 1.1 to 1.4 ms on the laptop. So little room is left on GitHub, and
+nearly all of it goes into the turning mills behind the tiles (`drawHorizonMill`, `drawNearMill`). If
+that check turns red, keep drawn copies of the turned sails. No other budget has a second place.
 
 **The allocation budget is enforced structurally, not by a heap measurement.** V8 optimises
 short-lived objects away and scavenges the rest between two `memoryUsage()` samples, so an
