@@ -11,20 +11,32 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - feat: moving cargo — a container or a hanging pallet that goes back and forth on a fixed path with a stop at each end, declared per level as `cargo` in `LEVEL_META`. Where it is depends only on the frame counter, so replays stay exact. It is a one-way top that carries a standing Pip, a jump or a step off it keeps its motion, a landing on it keeps his speed over the ground, and a moving Echo passes under it. The room `?level=test-cargo` shows a shuttle, a lift and a hoist to ride under.
+
 - feat: the riding room, `?level=test-riding` — a walking and a sprinting launch from one marked spot onto a moving Echo, the change from an Echo to a moving container, and a ship. A ship is cargo that sails while Pip is past her mark and returns to her berth when he goes back or dies; she is slower than a sprinting Echo and faster than a running one, so only a sprinting Echo catches her. Tests replay every crossing frame by frame and hold each to 180 frames.
+
 - feat: the rising container, `?level=test-rising` — a slow Echo launched as a container lands carries Pip under it just as it lifts clear; too early or too fast he meets its side and drops to a yard he can climb out of. A container that moves up and down can now be `solid`: its body stops Pip and an Echo from outside, and one that comes down over him passes over instead of crushing or holding him.
+
 - feat: the Crate-Crab patrols moving cargo — it rides a container, a lift or a ship with its own pace along the deck and stays on the deck or dock it started on, also where two meet on one level. `?level=test-cargo` gains a crab on a container.
+
 - feat: the run key picks a momentum Echo's speed in a level that declares `echoByRunKey` beside `echoMomentum`: held at the press, the Echo keeps Pip's speed; not held, it moves at a walk at most. The three cargo rooms use it; every other level is unchanged.
+
 - feat: standing on cargo or a ship refills the Echo charge while fewer than two Echoes are alive, so Pip can change from an Echo to a deck and launch the next one. An Echo placed from a deck takes the deck's speed plus his own, up to a sprint.
+
 - feat: the reachability solver searches levels with moving cargo: its state key holds where the cargo is in its cycle, how far a ship has sailed, which deck Pip rides and which deck a Crate-Crab lives on, and waiting for a deck counts as progress.
+
 - fix: a rising Pip who meets a ceiling tile and a solid box in the same step stops at the lower of the two instead of inside the tile; the same holds sideways.
+
 - feat: the Crate-Crab, a Brasswater Harbour enemy: a wide wooden barrel-lid crab (20×16 hitbox, wider than tall) with eye stalks, short legs and one big brass claw, patrolling its platform (tiles or the moving supports a later cargo platform will join). It winds up with the claw raised and open and eyes glowing amber, scuttling toward an Echo rider who passes close, then snaps with the claw shooting out about a tile along the live claw box; the rider escapes by leaving the Echo for another platform. It has its own art (`crate-crab-walk`, `crate-crab-windup`, `crate-crab-snap`, `crate-crab-claw`), a snap sound, the room `?level=test-crate-crab` and tests for the rider who stays and the rider who leaves.
+
 - feat: the Hook-Gull, a Brasswater Harbour enemy that hovers above, locks only on to a MOVING Echo (a standing Echo and Pip are ignored), shows the lock-on with raised wings, glowing eyes and an amber sight line to the Echo's projected path, then dives along that path — so a moving Echo is bait and a rider on it can be hit. It has its own art (`hook-gull-fly`, `hook-gull-lock`, `hook-gull-dive`), a dive sound, the momentum-Echo room `?level=test-hook-gull` and tests for the dive at a moving Echo, the hit on its rider and the ignored standing Echo.
+
 - feat: the Brasswater Harbour art kit, a second look opted into per level with `artKit` in `LEVEL_META`. It brings riveted timber docks on piles over open water, painted cargo crates, slung one-way pallets, a painted horizon (a giant moored airship, a striped lighthouse, harbour cranes, sun on the water) and dockside decoration (rope coils, bollards, cargo flags, lanterns). The room `?level=test-harbour` shows it on three screens. The meadow kit draws exactly as before.
 
 - fix: every tool that starts a run of a level now uses that level's own sim rules, as the game does. Ghost traces, medal ghosts, shared challenges, the still and live level previews, the level map and its trace, the fun rubric, the imperfect runner, the fuzz check, the respawn check, the door-seal proof and the training episode built a sim with none, so a level with a momentum Echo (2-S, 4-1) or the Echo Goggles (1-S) was checked, recorded or previewed under the wrong rules. Toolkit profiles and specs derive theirs from the level's `LEVEL_META` (`profileRules`, `src/levels/level-rules.ts`), and by type cannot hold a boss, because a boss is one running fight. The rules are now required in the profile, spec and option types and in every function that builds a sim for its caller, so leaving them out there does not compile; they stay optional in `createSim`, where `src/levels/level-rules.guard.test.ts` fails on a call outside the tests that passes none and on a new optional parameter typed as rules. Neither judges the rules that are passed. A test room now keeps every rule its `LEVEL_META` declares; `goggles` and `boss` were dropped.
 
 - fix: the reachability solver's exact state key holds a momentum Echo's speed and a saw blade's phase. Two states that differ only there have different futures but had one key, so the search could drop one of them and call a reachable target `unreachable`. The key of a level without a momentum Echo or a saw blade is unchanged.
+
+## v0.23.0
 
 - feat: world 4's unfinished level 4-1 is catalogued but `unlisted`, so the tile view does not offer it while it is still being tested; `?level=4-1` still opens it.
 
