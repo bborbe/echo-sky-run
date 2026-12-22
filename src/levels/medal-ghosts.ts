@@ -17,14 +17,14 @@ const IDLE: SimInput = {
 
 /**
  * The frame each tier's ghost aims at. `author` is the recording itself; the rest sit at the top of
- * their band (`author` ≤ 612, `gold` 613–816, `silver` 817–1020, `bronze` 1021–1224) so each lands
- * unambiguously in its own tier rather than a neighbour's.
+ * their band (`author` ≤ 1595, `gold` 1596–2126, `silver` 2127–2658, `bronze` 2659–3189) so each
+ * lands unambiguously in its own tier rather than a neighbour's.
  */
 export const MEDAL_GHOST_TARGETS: Readonly<Record<Medal, number>> = {
-  author: 431,
-  gold: 816,
-  silver: 1020,
-  bronze: 1224,
+  author: 1407,
+  gold: 2126,
+  silver: 2658,
+  bronze: 3189,
 }
 
 /**

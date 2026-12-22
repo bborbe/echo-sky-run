@@ -13,6 +13,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
 import { LEVEL_1_1_SPEC } from '../levels/level1-1.spec.ts'
 import { LEVEL_1_2_SPEC } from '../levels/level1-2.spec.ts'
 import { LEVEL_1_2_CEILING, LEVEL_1_2_LEDGE } from '../levels/level1-2.level.ts'
@@ -39,12 +40,12 @@ const WALLED_OFF_ROWS: readonly string[] = [
 
 describe('the solver drives the real simulation', () => {
   it('replays a found completion through stepSim to the goal', () => {
-    const result = solve({ rows: LEVEL_1_1_SPEC.rows, target: GOAL, echo: true, strip: true })
+    const result = solve({ rows: OLD_LEVEL_1_1_ROWS, target: GOAL, echo: true, strip: true })
     expect(result.verdict).toBe('reachable')
     expect(result.inputs).not.toBeNull()
 
     // Independent replay: a fresh sim, the emitted inputs, the real stepSim, and nothing else.
-    const map = parseLevel(stripEnemiesAndItems(LEVEL_1_1_SPEC.rows))
+    const map = parseLevel(stripEnemiesAndItems(OLD_LEVEL_1_1_ROWS))
     const sim = createSim(map)
     let frames = 0
     for (const input of result.inputs ?? []) {
@@ -53,6 +54,18 @@ describe('the solver drives the real simulation', () => {
     }
     expect(sim.goalReached).toBe(true)
     expect(frames).toBe(result.frames)
+  })
+
+  it('finds the accepted expert clear of 1-1 without the Echo, on a sprint, and replays it to the goal', () => {
+    const result = solve({ rows: LEVEL_1_1_SPEC.rows, target: GOAL, echo: false, strip: true })
+    expect(result.verdict).toBe('reachable')
+    const inputs = result.inputs ?? []
+    expect(inputs.some((input) => input.echoPressed)).toBe(false)
+    const map = parseLevel(stripEnemiesAndItems(LEVEL_1_1_SPEC.rows))
+    expect(replay(map, inputs, GOAL).won).toBe(true)
+    // Its own keys with the sprint let go do not get there. That no other run without a sprint does is
+    // `level1-1.no-sprint.slow.test.ts`.
+    expect(replay(map, inputs.map((input) => ({ ...input, sprint: false })), GOAL).won).toBe(false)
   })
 
   it('replays the 1-2 completion to the goal', () => {
@@ -93,8 +106,8 @@ describe('Echo necessity', () => {
     expect(replay(map, result.inputs ?? [], GOAL).won).toBe(true)
   })
 
-  it('records 1-1 without the Echo honestly — inconclusive, never a guessed unreachable', () => {
-    const result = solve({ rows: LEVEL_1_1_SPEC.rows, target: GOAL, echo: false, strip: true, caps: SMALL_CAP })
+  it('records the old 1-1 without the Echo honestly — inconclusive, never a guessed unreachable', () => {
+    const result = solve({ rows: OLD_LEVEL_1_1_ROWS, target: GOAL, echo: false, strip: true, caps: SMALL_CAP })
     expect(result.verdict).toBe('inconclusive')
     expect(result.cap).toBe('states')
     expect(result.reason).toContain('states cap')
@@ -111,7 +124,7 @@ describe('the three-valued contract', () => {
 
   it('reports a capped run as inconclusive and names the cap, never unreachable', () => {
     const result = solve({
-      rows: LEVEL_1_1_SPEC.rows,
+      rows: OLD_LEVEL_1_1_ROWS,
       target: GOAL,
       echo: false,
       strip: true,

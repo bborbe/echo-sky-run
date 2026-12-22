@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { medalFor, medalTimes } from '../game/medals.ts'
-import { LEVEL_1_1_MEDAL_TIMES } from './level1-1.times.ts'
+import { LEVEL_1_1_MEDAL_TIMES, LEVEL_1_1_CASUAL_FRAMES, LEVEL_1_1_AUTOPILOT_FRAMES } from './level1-1.times.ts'
 
 describe('medal thresholds', () => {
   it('derives the four thresholds from a base by the recorded formula (golden values)', () => {
@@ -21,35 +21,37 @@ describe('medal thresholds', () => {
     }
   })
 
-  it('stores 1-1 thresholds from the autopilot base and the measured factor', () => {
-    // 540 f × 1.889 × {0.6, 0.8, 1.0, 1.2} = {612, 816, 1020, 1224} f (10.2, 13.6, 17.0, 20.4 s).
-    expect(LEVEL_1_1_MEDAL_TIMES).toEqual({ author: 612, gold: 816, silver: 1020, bronze: 1224 })
+  it('stores 1-1 thresholds from the scripted route base and the measured factor', () => {
+    // 1407 f × 1.889 × {0.6, 0.8, 1.0, 1.2} = {1594.6, 2126.1, 2657.7, 3189.2} f
+    // (26.6, 35.4, 44.3, 53.2 s at 60 Hz).
+    expect(LEVEL_1_1_MEDAL_TIMES).toEqual({ author: 1595, gold: 2126, silver: 2658, bronze: 3189 })
+    expect(LEVEL_1_1_AUTOPILOT_FRAMES).toBe(1407)
   })
 
-  it('the operator fast-route clear (678 f) earns gold', () => {
-    // 0:11.3 at 60 Hz. It beats gold (816 f) and misses author (612 f), so it lands on gold — the
-    // sanity check the calibration task's SC4 asks for.
-    expect(LEVEL_1_1_MEDAL_TIMES.author).toBeLessThan(678)
-    expect(678).toBeLessThanOrEqual(LEVEL_1_1_MEDAL_TIMES.gold)
+  it('the recorded First Flight run (1598 f) earns gold, just past the author threshold', () => {
+    // The recorded casual run is 1598 f: 3 frames over the author threshold (1595), inside gold.
+    expect(LEVEL_1_1_CASUAL_FRAMES).toBe(1598)
+    expect(LEVEL_1_1_MEDAL_TIMES.author).toBeLessThan(LEVEL_1_1_CASUAL_FRAMES)
+    expect(LEVEL_1_1_CASUAL_FRAMES).toBeLessThanOrEqual(LEVEL_1_1_MEDAL_TIMES.gold)
   })
 })
 
 describe('the medal a clear earns', () => {
-  const times = { author: 612, gold: 816, silver: 1020, bronze: 1224 }
+  const times = { author: 1595, gold: 2126, silver: 2658, bronze: 3189 }
 
   it('awards the fastest threshold the clear reaches, with the threshold inclusive', () => {
-    expect(medalFor(612, times)).toBe('author')
-    expect(medalFor(613, times)).toBe('gold')
-    expect(medalFor(816, times)).toBe('gold')
-    expect(medalFor(817, times)).toBe('silver')
-    expect(medalFor(1020, times)).toBe('silver')
-    expect(medalFor(1021, times)).toBe('bronze')
-    expect(medalFor(1224, times)).toBe('bronze')
+    expect(medalFor(1595, times)).toBe('author')
+    expect(medalFor(1596, times)).toBe('gold')
+    expect(medalFor(2126, times)).toBe('gold')
+    expect(medalFor(2127, times)).toBe('silver')
+    expect(medalFor(2658, times)).toBe('silver')
+    expect(medalFor(2659, times)).toBe('bronze')
+    expect(medalFor(3189, times)).toBe('bronze')
   })
 
   it('awards nothing past bronze', () => {
-    expect(medalFor(1225, times)).toBeNull()
-    expect(medalFor(3000, times)).toBeNull()
+    expect(medalFor(3190, times)).toBeNull()
+    expect(medalFor(6000, times)).toBeNull()
   })
 
   it('maps the stored 1-1 thresholds onto the medals they name', () => {

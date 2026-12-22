@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createSim } from '../game/sim.ts'
-import { LEVEL_1_1_ROWS } from '../levels/level1-1.level.ts'
+import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { animation } from './art/catalogue.ts'
 import { worldStateOf } from './preview.ts'
 import { Renderer, type MenuView, type RenderState } from './renderer.ts'
 
-const MAP = parseLevel(LEVEL_1_1_ROWS.map((row) => row.replace(/[gt?]/g, '.')))
+const MAP = parseLevel(OLD_LEVEL_1_1_ROWS.map((row) => row.replace(/[gt?]/g, '.')))
 
 interface Draw {
   readonly img: { width: number; height: number }
@@ -25,6 +25,14 @@ function makeCanvas(): { canvas: HTMLCanvasElement; draws: Draw[] } {
       if (property === 'createLinearGradient' || property === 'createRadialGradient') {
         return (): typeof gradient => gradient
       }
+      if (property === 'createImageData' || property === 'getImageData') {
+        return (w: number, h: number): { data: Uint8ClampedArray; width: number; height: number } => ({
+          data: new Uint8ClampedArray(w * h * 4),
+          width: w,
+          height: h,
+        })
+      }
+      if (property === 'putImageData') return (): void => {}
       if (property === 'drawImage') {
         return (img: { width: number; height: number }, x: number, y: number): void => {
           draws.push({ img, x, y })

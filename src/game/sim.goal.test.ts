@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_1_1_ROWS } from '../levels/level1-1.level.ts'
+import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { findTile, GOAL, parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput } from './sim.ts'
@@ -10,7 +10,7 @@ const IDLE: SimInput = { ...NO_INPUT, echoPressed: false }
 // time did not stop". Touching the goal has to end the run: the tally shows the time it was touched,
 // and nothing after that frame changes it.
 
-const map = parseLevel(LEVEL_1_1_ROWS)
+const map = parseLevel(OLD_LEVEL_1_1_ROWS)
 
 /** Put Pip on the goal tile and run one step, so the run is finished. */
 function finishedRun() {

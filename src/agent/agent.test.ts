@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_1_1_ROWS } from '../levels/level1-1.level.ts'
+import { LEVEL_ROWS as LEVEL_1_1_ROWS } from '../levels/test/test-old-1-1.level.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { buildObservation, OBSERVATION_SIZE } from './observation.ts'

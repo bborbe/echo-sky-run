@@ -1,0 +1,26 @@
+/**
+ * Layout revisions: which version of its layout each level is on. A level not listed is on its first.
+ *
+ * Bump a level's number in the change that replaces its layout. Its best time and section bests then
+ * start empty, because a time set on another layout cannot be compared with one set on this. Times of
+ * an older revision stay in the save and still prove the level was cleared. Do not bump for a small
+ * edit: it takes every player's best time off the screen.
+ */
+export const LEVEL_REVISIONS: Readonly<Record<string, number>> = {
+  // First Flight replaced Meadow Ledge.
+  '1-1': 2,
+}
+
+/** Separates a level id from its revision in a save key. No level id contains it. */
+const REVISION_MARK = '@'
+
+/** The save key a level's times are stored under today: `1-2` on its first layout, `1-1@2` after. */
+export function timesKey(id: string): string {
+  const revision = LEVEL_REVISIONS[id] ?? 1
+  return revision > 1 ? `${id}${REVISION_MARK}${revision}` : id
+}
+
+/** True when `key` holds a whole-level time of `id` on any revision; section keys (`…#0`) do not. */
+export function isTimeOfLevel(key: string, id: string): boolean {
+  return key === id || (key.startsWith(`${id}${REVISION_MARK}`) && !key.includes('#'))
+}
