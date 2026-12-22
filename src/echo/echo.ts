@@ -159,6 +159,26 @@ export function isBlinking(e: Echo): boolean {
 export const WARP_HOLD_F = 12
 
 /**
+ * Counts the steps the Echo key has been down, from 1 on the step of the press and 0 while it is up.
+ * Only a press starts a count: a key still down when the level restarts counts for nothing until it is
+ * pressed again. `now` is the simulation's own frame count, so asking twice in a step changes nothing.
+ */
+export class EchoHold {
+  private downAt: number | null = null
+
+  frames(held: boolean, pressed: boolean, now: number): number {
+    if (!held) this.downAt = null
+    else if (pressed) this.downAt = now
+    return this.downAt === null ? 0 : now - this.downAt + 1
+  }
+
+  /** The simulation starts over, and its frame count with it. */
+  reset(): void {
+    this.downAt = null
+  }
+}
+
+/**
  * The Echo a warp would return to: the most recently placed live Echo, or null when none is alive.
  *
  * "Newest" is placement order, not proximity — `placeEcho` pushes and `tickEchoes` compacts in place,

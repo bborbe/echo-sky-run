@@ -97,9 +97,9 @@ export interface SimInput extends PlayerInput {
   /** The Echo key went down this frame. */
   readonly echoPressed: boolean
   /**
-   * Consecutive frames the Echo key has been held, 0 on the frame it is released. A press shorter than
-   * `WARP_HOLD_F` places an Echo; reaching the threshold warps (world 3 only). Absent means 0, so every
-   * caller that predates the warp is unchanged.
+   * Consecutive frames the Echo key has been held, 0 on the frame it is released. Reaching `WARP_HOLD_F`
+   * warps (world 3 only), unless this is the press that placed the Echo. Absent means 0, so every caller
+   * that predates the warp is unchanged.
    */
   readonly echoHeldF?: number
 }
@@ -287,6 +287,8 @@ export interface SimState {
   warpRefused: boolean
   /** Latched once a hold has warped, so one hold is one warp; cleared when the key comes up. */
   warpFired: boolean
+  /** The Echo key is still down from the press that placed an Echo: this hold never warps. */
+  placingHold: boolean
   enemies: EnemyField
   powers: PowerField
   /** Nimbus, the companion mount: where it is, whether Pip rides it, and its peck timer. */
@@ -553,6 +555,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     field: createEchoField(),
     warpRefused: false,
     warpFired: false,
+    placingHold: false,
     enemies,
     powers: createPowerField(),
     nimbus,
@@ -1026,7 +1029,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
 
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
   if (input.echoPressed) {
-    placeEcho(
+    // A press is a new hold: one that leaves an Echo is spent on it, any other may warp.
+    sim.warpFired = false
+    sim.placingHold = placeEcho(
       sim.field,
       playerBox(sim.player),
       map,
@@ -1066,8 +1071,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
     // Threshold-crossing, not an exact frame: a dropped frame must not skip the warp, and the latch
     // is what makes one hold one warp however long the key stays down.
     const heldF = input.echoHeldF ?? 0
-    if (heldF === 0) sim.warpFired = false
-    if (!sim.warpFired && heldF >= WARP_HOLD_F) {
+    if (heldF === 0) {
+      sim.warpFired = false
+      sim.placingHold = false
+    }
+    if (!sim.warpFired && !sim.placingHold && heldF >= WARP_HOLD_F) {
       sim.warpFired = true
       WARP_FROM.x = sim.player.x
       WARP_FROM.y = sim.player.y

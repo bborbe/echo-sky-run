@@ -12,7 +12,7 @@ export const TRIP_F = 10
 export const SHATTER_F = 14
 /** Frames the view takes to catch up with a warp: a little longer than Pip, so he leads it and never leaves it. */
 export const VIEW_CATCH_UP_F = 13
-/** A warp shorter than this is a key held a moment too long on placing: no trip, and nothing learned. */
+/** A warp shorter than this, from right beside the ghost, is no trip to be seen and nothing learned. */
 export const TRIP_MIN_PX = 40
 /** How fast a rope let go of falls slack again, in shares of its tension per frame. */
 const SLACKEN = 0.2
@@ -104,7 +104,7 @@ export class WarpFx {
       rope.life = target.life
     }
     const held = input.echoHeldF ?? 0
-    if (rope.on && held > 0 && !sim.warpFired) this.tension = Math.min(1, held / WARP_HOLD_F)
+    if (rope.on && held > 0 && !sim.warpFired && !sim.placingHold) this.tension = Math.min(1, held / WARP_HOLD_F)
     else this.tension = rope.on ? Math.max(0, this.tension - SLACKEN) : 0
     this.hintF = rope.on && this.trips === 0 ? this.hintF + 1 : 0
   }

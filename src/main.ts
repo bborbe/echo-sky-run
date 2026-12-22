@@ -13,7 +13,7 @@ import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { canWarp, echoLifeFor, placeEcho } from './echo/echo.ts'
+import { EchoHold, canWarp, echoLifeFor, placeEcho } from './echo/echo.ts'
 import { applyBaronHit, baronBodyBox, baronDefeated, baronPhase } from './boss/baron.ts'
 import type { BossField } from './boss/field.ts'
 import { createSim, stepSim, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
@@ -792,7 +792,7 @@ function resetGame(): void {
   // `held` survives a reset on purpose, so a still-held Echo key must not keep a hold start measured
   // against the old sim's clock: `sim.frames` restarts at 0 and the count would go negative, which
   // silently suppresses the warp for as long as the old frame count.
-  echoDownFrame = null
+  echoHold.reset()
   prevX = sim.player.x
   prevY = sim.player.y
   // `held` mirrors the physical keyboard, not the game, and is deliberately left alone: a key still
@@ -846,17 +846,10 @@ function readInput(): SimInput {
   return autopilot === null ? readKeys() : autopilot.input(sim)
 }
 
-/**
- * The frame the Echo key went down on, or null while it is up. World 3's warp is a hold, so the sim
- * needs the count and not just the edge; deriving it from `sim.frames` keeps it correct however many
- * times a frame reads the keys.
- */
-let echoDownFrame: number | null = null
+/** How long the Echo key has been down. World 3's warp is a hold, so the sim needs the count and not just the edge. */
+const echoHold = new EchoHold()
 
 function readKeys(): SimInput {
-  const echoHeld = isHeld(held, settings.bindings, 'echo')
-  if (!echoHeld) echoDownFrame = null
-  else if (echoDownFrame === null) echoDownFrame = sim.frames
   return {
     left: isHeld(held, settings.bindings, 'left'),
     right: isHeld(held, settings.bindings, 'right'),
@@ -864,7 +857,7 @@ function readKeys(): SimInput {
     jumpPressed: edge.jump,
     sprint: isHeld(held, settings.bindings, 'run'),
     echoPressed: edge.echo,
-    echoHeldF: echoHeld && echoDownFrame !== null ? sim.frames - echoDownFrame + 1 : 0,
+    echoHeldF: echoHold.frames(isHeld(held, settings.bindings, 'echo'), edge.echo, sim.frames),
   }
 }
 

@@ -199,11 +199,18 @@ describe('the trip back', () => {
     for (let f = 0; f <= 30; f++) expect(VIEW_H - CAMERA_MARGIN_Y - 288 * (tripShare(f) - viewShare(f))).toBeGreaterThan(80)
   })
 
-  it('does not count a key held too long on placing', () => {
-    const run = new Run().dropFor(0)
-    for (let i = 0; i < WARP_HOLD_F + 2; i++) run.step({}, true)
-    expect(run.sim.warpFired).toBe(true)
+  it('stays slack while the press that left the ghost is held, and so does the hint’s bar', () => {
+    const run = new Run().dropFor(1)
+    for (let i = 0; i < 60; i++) {
+      run.step({ right: true }, true)
+      expect(run.fx.tension).toBe(0)
+    }
+    expect(run.fx.rope.on).toBe(true)
     expect(run.fx.trips).toBe(0)
+    expect(run.draw().painter.warpHint()).not.toBeNull()
+    run.step()
+    for (let i = 0; i < 3; i++) run.step({}, true)
+    expect(run.fx.tension).toBeCloseTo(3 / WARP_HOLD_F)
   })
 
   it('sounds once on the warp, and a press with the rope up is no refusal', () => {
