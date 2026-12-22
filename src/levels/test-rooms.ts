@@ -19,7 +19,9 @@
  * `src/game/test-echo-gym.test.ts`. A change to the Echo must keep that room green.
  * `test-momentum-echo` is the world 2 momentum Echo's: the four rules (placement speed kept, the wall
  * stop, the carry, a short run to the goal) on one wide corridor, loaded for the goal's play gate 1.
- * It is the one room that declares `echoMomentum`, which `simRulesFor` reads into the sim.
+ * `test-hook-gull` also declares `echoMomentum`: the Hook-Gull only locks on to a moving Echo. Both
+ * are read into the sim by `simRulesFor`.
+ * `test-crate-crab` is the Crate-Crab's room: a crab on a timber quay beside an Echo-width gap.
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
  * `test-1-1` is the candidate for the rebuilt level 1-1: the kit on a whole level, there and back.

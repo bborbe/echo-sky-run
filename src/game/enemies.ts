@@ -50,7 +50,7 @@ export const CRATE_CRAB_SNAP_F = 10
 /** How far in front of its box the claw reaches on the snap. */
 export const CRATE_CRAB_REACH_PX = 20
 /** How close an Echo rider must pass for the crab to start its wind-up. */
-export const CRATE_CRAB_RANGE_PX = 44
+export const CRATE_CRAB_RANGE_PX = 30
 /** Frames between one snap ending and the next wind-up. */
 export const CRATE_CRAB_COOLDOWN_F = 30
 /** How close to the crab's own feet an Echo rider must be vertically for it to notice. */

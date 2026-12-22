@@ -415,10 +415,11 @@ export const NIMBUS_FLY: readonly Mask[] = [
 ]
 
 // ---- Brasswater Harbour's enemies ------------------------------------------------------------
-// Each is drawn 18×18 around its 16×16 hitbox and faces left; the atlas mirrors it for the right.
-// The Crate-Crab is a square timber crate with a steel pincer, so it never reads as the round brass
-// Gear-Goomba; the Hook-Gull is a white-headed seabird with a swept steel wing, apart from the
-// Gust-Wing's brass V.
+// Each faces left; the atlas mirrors it for the right. The Crate-Crab is a wide wooden barrel-lid
+// crab (23×18 around its 20×16 hitbox) with eye stalks, short legs and one big brass claw — its
+// extended claw is the separate 22×12 `CRATE_CRAB_CLAW` sprite — so it never reads as the round brass
+// Gear-Goomba. The Hook-Gull is a white-headed seabird with a swept steel wing (18×18 around its
+// 16×16 hitbox), apart from the Gust-Wing's brass V.
 
 export const CRATE_CRAB_KEYS: Keys = {
   o: 'outline',

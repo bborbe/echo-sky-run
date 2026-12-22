@@ -128,10 +128,50 @@ describe('Hook-Gull', () => {
   })
 
   it('ignores a standing Echo, and never aims at Pip when no Echo is moving', () => {
-    const outcome = run(false, false)
-    expect(outcome.maxLock).toBe(0)
-    expect(outcome.dived).toBe(false)
-    expect(outcome.deaths).toBe(0)
+    // The room runs with the momentum rule ON, and the Echo is placed standing still (Pip jumps
+    // straight up and lets go, so its placement speed is zero) well inside the gull's 140 px range.
+    const sim: SimState = createSim(parseLevel(LEVEL_ROWS), undefined, MOMENTUM)
+    const gull = (): SimState['enemies']['enemies'][number] =>
+      sim.enemies.enemies.find((e) => e.kind === 'hook-gull')!
+    let phase = 0
+    let maxLock = 0
+    let dived = false
+    let closest = Infinity
+    for (let f = 0; f < 360; f++) {
+      const p = sim.player
+      const g = gull()
+      let input: SimInput = IDLE
+      if (phase === 0) {
+        if (p.x < 250) input = { ...IDLE, right: true }
+        else phase = 1
+      } else if (phase === 1) {
+        if (Math.abs(p.vx) < 0.05) phase = 2
+      } else if (phase === 2) {
+        input = { ...IDLE, jump: true, jumpPressed: true }
+        phase = 3
+      } else if (phase === 3) {
+        input = { ...IDLE, jump: true }
+        if (p.y + p.h <= 115) {
+          input = { ...input, echoPressed: true }
+          phase = 4
+        }
+      }
+      stepSim(sim, input)
+      maxLock = Math.max(maxLock, g.lock ?? 0)
+      if ((g.dive ?? 0) > 0) dived = true
+      const e = sim.field.echoes[0]
+      if (e !== undefined) {
+        // The gull really could see it: the Echo's centre sits well inside HOOK_GULL_RANGE_PX.
+        const d = Math.hypot(e.x + e.w / 2 - (g.x + g.w / 2), e.y + e.h / 2 - (g.y + g.h / 2))
+        closest = Math.min(closest, d)
+        expect(e.vx).toBeUndefined()
+      }
+    }
+    expect(sim.field.echoes.length).toBeGreaterThan(0)
+    expect(closest).toBeLessThan(110)
+    expect(maxLock).toBe(0)
+    expect(dived).toBe(false)
+    expect(sim.deaths).toBe(0)
   })
 
   it('never dives at Pip alone', () => {

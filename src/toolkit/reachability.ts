@@ -222,16 +222,31 @@ export function stateKey(sim: SimState, includePropPhase = true): string {
     .join(';')
   const doors = sim.switches.doors.map((d) => (d.open ? '1' : '0')).join('')
   const enemies = sim.enemies.enemies
-    .map((e) =>
-      e.kind === 'gust-wing'
-        ? // A Gust-Wing's y is exactly `baseY + sin(age · 2π / PERIOD) · AMPLITUDE`, and both
-          // `age` and `baseY` are in the key, so y is derived and dropping it loses no information.
-          // Keying it directly would throw: the sine lands off the 1/160 lattice, which is what made
-          // every level carrying a wing unsolvable.
-          `${e.kind}:${lattice(e.x, 'enemy.x')}:${lattice(e.vx, 'enemy.vx')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}`
-        : `${e.kind}:${lattice(e.x, 'enemy.x')}:${lattice(e.y, 'enemy.y')}:` +
-          `${lattice(e.vx, 'enemy.vx')}:${lattice(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}`,
-    )
+    .map((e) => {
+      if (e.kind === 'gust-wing') {
+        // A Gust-Wing's y is exactly `baseY + sin(age · 2π / PERIOD) · AMPLITUDE`, and both
+        // `age` and `baseY` are in the key, so y is derived and dropping it loses no information.
+        // Keying it directly would throw: the sine lands off the 1/160 lattice, which is what made
+        // every level carrying a wing unsolvable.
+        return `${e.kind}:${lattice(e.x, 'enemy.x')}:${lattice(e.vx, 'enemy.vx')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}`
+      }
+      if (e.kind === 'hook-gull') {
+        // A Hook-Gull dives along a normalised vector, so its position and velocity leave the 1/160
+        // lattice mid-dive and `lattice()` would throw. Its whole attack state is keyed at 1/1000 px
+        // instead: the lock, the dive timer, the dive vector and the locked target.
+        const q = (v: number | undefined): number => Math.round((v ?? 0) * 1000)
+        return (
+          `${e.kind}:${q(e.x)}:${q(e.y)}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}:${q(e.homeX)}:` +
+          `${e.lock ?? 0}:${e.dive ?? 0}:${q(e.dx)}:${q(e.dy)}:${q(e.targetX)}:${q(e.targetY)}`
+        )
+      }
+      const crab =
+        e.kind === 'crate-crab' ? `:${e.snap ?? 0}:${e.snapDir ?? 1}:${e.cooldown ?? 0}` : ''
+      return (
+        `${e.kind}:${lattice(e.x, 'enemy.x')}:${lattice(e.y, 'enemy.y')}:` +
+        `${lattice(e.vx, 'enemy.vx')}:${lattice(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}`
+      )
+    })
     .join(';')
   const mushrooms = sim.powers.mushrooms
     .map((m) => `${lattice(m.x, 'mushroom.x')}:${lattice(m.y, 'mushroom.y')}:${lattice(m.vx, 'mushroom.vx')}`)
