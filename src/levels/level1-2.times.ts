@@ -10,7 +10,8 @@ export const LEVEL_1_2_AUTOPILOT_FRAMES = 1396
 
 /**
  * The recorded casual run: 1707 f at 60 Hz, no death, no sprint, four Echoes, a wait for the turtle and a
- * kick at it. It is frozen as the input stream `RUN` in `level1-2.test.ts`.
+ * kick at it. It is frozen as the input stream `RUN` in `level1-2.test.ts`. The level's builder recorded it;
+ * it is not a run of the operator's, so the rater is not given it as one.
  */
 export const LEVEL_1_2_CASUAL_FRAMES = 1707
 

@@ -318,6 +318,20 @@ describe('The Millrace', () => {
     })
   })
 
+  it('leaves him alone at every point he comes back to, however long he stands there', () => {
+    for (const n of [0, 1, 2, 3]) {
+      const sim = createSim(MAP)
+      for (const cp of sim.checkpoints.slice(0, n)) {
+        sim.player.x = cp.x
+        sim.player.y = cp.y + TILE - sim.player.h
+        stepSim(sim, IDLE)
+      }
+      const { power } = sim
+      for (let f = 0; f < 3600; f++) stepSim(sim, IDLE)
+      expect({ deaths: sim.deaths, power: sim.power }, `after flag ${n}`).toEqual({ deaths: 0, power })
+    }
+  })
+
   it('is one turn round the sluice: no floor is walked again once he has left it', () => {
     const last = new Map<string, number>()
     let f = 0

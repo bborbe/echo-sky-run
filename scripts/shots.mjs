@@ -38,9 +38,9 @@ const POSES = [
   { name: '1-1', query: '?level=1-1&x=880&y=322' },
   // The gallery's lip, over the pen with the first walker.
   { name: 'gear-goomba', query: '?level=1-1&x=418&y=226' },
-  // The Steam-Turtle in 1-2's pen, seen from the flag's step in front of it. The shell is made in the old
-  // layout, where the drop onto the turtle is timed.
-  { name: 'steam-turtle', query: '?level=1-2&x=474&y=418' },
+  // The Steam-Turtle in 1-2's pen, seen from the plank over it. The shell is made in the old layout, where
+  // the drop onto the turtle is timed.
+  { name: 'steam-turtle', query: '?level=1-2&x=610&y=370' },
   { name: 'shell', query: '?level=test-old-1-2&x=738&y=170', script: 'stomp' },
   // 1-2 from its first footstep: the shut sluice under the street with the flag behind it.
   { name: '1-2', query: '?level=1-2' },
