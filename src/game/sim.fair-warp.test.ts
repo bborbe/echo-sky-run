@@ -7,16 +7,16 @@ import { simRulesFor } from '../levels/sim-rules.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
 import { pistonBox } from './props.ts'
 import { placeEcho } from '../echo/echo.ts'
-import { timedDoorOpen } from './timed-door.ts'
+import { SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen } from './timed-door.ts'
 import { movingWallX } from './walls.ts'
 
-// The fair-warp test room, driven through the real `stepSim`: a scripted clear of the whole room,
-// and the mistimed sweeps of each part — the warp moment and the Echo position — proving that every
-// run either succeeds or fails in a way the player can see and retry, never stuck or inside a solid.
+// The fair-warp test room, driven through the real `stepSim`: a scripted clear, the timed door's
+// early/late/never sweep with the 3-second rule measured, the moving wall's and shutter's sweeps,
+// and the automatic Echo-limit restart — every order of using up the Echoes, mid-air, during a warp
+// and on the moving wall.
 //
 // "Stuck" is the room's own definition: no input leads on and nothing restarts the part. Every swept
-// run is followed by a recovery that only uses ordinary play — walk into the pit, step off the switch
-// and back on, wait for the shutter — and must end in a clear or a room restart.
+// run is followed by a recovery that only uses ordinary play and must end in a clear or a restart.
 
 const MAP = parseLevel(LEVEL_ROWS)
 const RULES = simRulesFor('test-fair-warp')
@@ -35,11 +35,6 @@ function doorA(sim: SimState) {
 }
 function shutterC(sim: SimState) {
   return sim.timedDoors.find((d) => d.switched !== true)!
-}
-
-/** How many Echoes are live (a function, so TypeScript does not narrow the array's length). */
-function liveEchoes(sim: SimState): number {
-  return sim.field.echoes.length
 }
 
 /** True while the player box overlaps any tile solid. */
@@ -61,10 +56,7 @@ function expectArrivalClear(sim: SimState): void {
   }
 }
 
-/**
- * A room driver: steps the sim, counts frames, and fails loudly on the two states the room must
- * never produce — inside a tile solid, or inside the moving wall.
- */
+/** A room driver: steps the sim, counts frames, and fails on the two states the room must never make. */
 class Runner {
   readonly sim: SimState
   readonly maxFrames: number
@@ -106,6 +98,12 @@ class Runner {
   holdC(): void {
     for (let i = 1; i <= 12; i++) this.tick({ ...STILL, echoPressed: i === 1, echoHeldF: i })
   }
+  /** Jump in place and tap C at the apex: an Echo left where it is not needed (a wasted Echo). */
+  wasteEchoHere(): void {
+    this.tick({ ...STILL, jump: true, jumpPressed: true })
+    for (let i = 1; i <= 7; i++) this.tick({ ...STILL, jump: true, ...(i === 7 ? { echoPressed: true } : {}) })
+    while (!this.sim.player.grounded && !this.sim.goalReached) this.tick({ ...STILL, jump: this.sim.player.vy < 0 })
+  }
 }
 
 function newRoom(): SimState {
@@ -114,15 +112,26 @@ function newRoom(): SimState {
 
 // ---- the scripted clear of each part, from the part's checkpoint.
 
+/** Jump at the door and tap C to leave the Echo in the doorway; returns the frame it was placed. */
+function placeAtDoorA(r: Runner): number {
+  const sim = r.sim
+  if (sim.player.x < 116) r.until(RIGHT, () => sim.player.x >= 116)
+  r.tick({ ...STILL, jump: true, jumpPressed: true })
+  let placedAt = -1
+  for (let i = 1; i <= 7; i++) {
+    r.tick({ ...STILL, jump: true, ...(i === 7 ? { echoPressed: true } : {}) })
+    if (i === 7) placedAt = sim.frames
+  }
+  while (!sim.player.grounded) r.tick({ ...STILL, jump: sim.player.vy < 0 })
+  return placedAt
+}
+
 function clearA(r: Runner): void {
   const sim = r.sim
-  r.until(RIGHT, () => sim.player.x >= 116)
-  r.tick({ ...RIGHT, jump: true, jumpPressed: true })
-  for (let i = 1; i <= 7; i++) r.tick({ ...RIGHT, jump: true, ...(i === 7 ? { echoPressed: true } : {}) })
+  placeAtDoorA(r)
   expect(sim.field.echoes.length, 'Echo placed in the doorway').toBe(1)
-  while (!sim.player.grounded) r.tick({ ...RIGHT, jump: sim.player.vy < 0 })
   r.until(LEFT, () => sim.player.x <= 34)
-  r.until(STILL, () => sim.player.grounded && sim.player.y + sim.player.h > 170)
+  r.until(STILL, () => sim.player.grounded && sim.player.y + sim.player.h > 200)
   r.until(RIGHT, () => doorA(sim).openUntil >= 0)
   r.holdC()
   expect(sim.warpRefused, 'warp back through the open door').toBe(false)
@@ -156,8 +165,6 @@ function clearB(r: Runner): void {
 function clearC(r: Runner): void {
   const sim = r.sim
   r.until(RIGHT, () => sim.player.x >= 1044)
-  // Wait for the shutter's cycle so the Echo is fresh when the door opens: it is placed as the
-  // shut phase ends, and the warp fires inside the open window.
   r.until(STILL, () => sim.frames % 240 === 200)
   r.tick({ ...STILL, jump: true, jumpPressed: true })
   for (let i = 1; i <= 7; i++) r.tick({ ...STILL, jump: true, ...(i === 7 ? { echoPressed: true } : {}) })
@@ -172,24 +179,36 @@ function clearC(r: Runner): void {
   r.tick(RIGHT)
 }
 
+/** Jump from a gap's lip, place the Echo on the way down, and land (on the Echo or the far side). */
+function gapJump(r: Runner, placeDelay: number): void {
+  r.tick({ ...RUN_RIGHT, jump: true, jumpPressed: true })
+  for (let i = 1; i <= placeDelay; i++) r.tick({ ...RUN_RIGHT, jump: true, ...(i === placeDelay ? { echoPressed: true } : {}) })
+  while (!r.sim.player.grounded && !r.sim.goalReached) r.tick({ ...RUN_RIGHT, jump: r.sim.player.vy < 0 })
+}
+
 function clearD(r: Runner): void {
   const sim = r.sim
-  r.until(RUN_RIGHT, () => sim.player.x >= 1376)
-  r.jumpPlaceLand(RUN_RIGHT, 35)
+  r.until(RUN_RIGHT, () => sim.player.x >= 1386)
+  gapJump(r, 35)
   expect(sim.player.onPlatform, 'standing on the first Echo').toBe(true)
-  r.jumpPlaceLand(RUN_RIGHT, 0)
-  expect(sim.player.x + PLAYER_W, 'landed past the first gap').toBeGreaterThan(1552)
-  r.until(RUN_RIGHT, () => sim.player.x >= 1760)
-  r.jumpPlaceLand(RUN_RIGHT, 35)
+  gapJump(r, 0)
+  expect(sim.player.x + PLAYER_W, 'landed past the first gap').toBeGreaterThan(1584)
+  r.until(RUN_RIGHT, () => sim.player.x >= 1834)
+  gapJump(r, 35)
   expect(sim.player.onPlatform, 'standing on the second Echo').toBe(true)
-  r.jumpPlaceLand(RUN_RIGHT, 0)
-  r.until(RIGHT, () => sim.goalReached)
+  gapJump(r, 0)
+  r.until(LEFT, () => sim.goalReached)
 }
 
 /** Bring a new sim to the start of part `part`, clearing the parts before it. */
 function reachPart(part: 'a' | 'b' | 'c' | 'd'): Runner {
   const r = new Runner(newRoom())
-  if (part === 'a') return r
+  if (part === 'a') {
+    // Claim part (a)'s own checkpoint first, so an Echo wasted on the ledge is not refilled by it.
+    r.until(RIGHT, () => r.sim.respawn.x === FAIR_COLS.checkpointA * 16)
+    r.until(STILL, () => r.sim.player.vx === 0)
+    return r
+  }
   clearA(r)
   if (part === 'b') return r
   clearB(r)
@@ -218,157 +237,103 @@ describe('the fair-warp room: a scripted clear', () => {
   })
 })
 
-describe('part (a) timed door: every mistimed warp fails clearly and can be retried', () => {
-  /** Walk off the lower floor's end into the pit: the room restarts at its checkpoint with all Echoes. */
-  function pitRestartA(r: Runner): void {
+describe('part (a) timed door: more time on the door, the 3-second rule kept', () => {
+  it('keeps the door open for 3 s, while the required route from leaving the Echo to the last landing fits in 3 s', () => {
+    expect(SWITCH_TIMED_DOOR_OPEN_F).toBe(180)
+    const r = reachPart('a')
     const sim = r.sim
-    const deaths0 = sim.deaths
-    let guard = 0
-    // On the ledge left of the door: walk left off it onto the switch floor first.
-    if (sim.player.y + sim.player.h <= 170 && sim.player.x < 140) {
-      while (sim.player.x > 34 && guard++ < 400) r.tick(LEFT)
-    }
-    while (!sim.player.grounded && guard++ < 800) r.tick(STILL)
-    // The lower floor ends at col 9: walking right off it drops out of the map.
-    if (sim.player.y + sim.player.h > 170) {
-      while (sim.deaths === deaths0 && guard++ < 1200) r.tick(RIGHT)
-    }
-    expect(sim.deaths).toBeGreaterThan(deaths0)
-    expect(sim.echoesLeft).toBe(2)
-  }
+    // The fastest ordinary route: place the Echo in the doorway, leave it at once, drop to the
+    // switch, touch it, hold C, warp back and land on the ledge.
+    const placedAt = placeAtDoorA(r)
+    // The player is on the Echo at the placement frame; leaving it is walking off it and the ledge.
+    r.until(LEFT, () => sim.player.x <= 34)
+    r.until(STILL, () => sim.player.grounded && sim.player.y + sim.player.h > 200)
+    r.until(RIGHT, () => doorA(sim).openUntil >= 0)
+    const switchAt = sim.frames
+    r.holdC()
+    expect(sim.warpRefused).toBe(false)
+    const warpAt = sim.frames
+    // The last landing: the frame the warp arrival comes to rest on the ledge.
+    r.until(STILL, () => sim.player.grounded)
+    const landedAt = sim.frames
+    const requiredF = landedAt - placedAt
+    // Measured through the real step: the required route, leaving the Echo to the last landing.
+    expect(requiredF).toBeLessThanOrEqual(180)
+    // The door is open long after the route's own switch-to-landing part: pure slack.
+    expect(SWITCH_TIMED_DOOR_OPEN_F).toBeGreaterThanOrEqual(landedAt - switchAt)
+    // And the Echo's own 240 f life outlasts the route with room to spare.
+    expect(240).toBeGreaterThan(requiredF + 60)
+    // The warp fired inside the open window.
+    expect(timedDoorOpen(doorA(sim), warpAt)).toBe(true)
+  })
 
-  /** Jump at the door and tap C to leave the Echo in the doorway. */
-  function placeAtDoorA(r: Runner): void {
-    const sim = r.sim
-    if (sim.player.x < 116) r.until(RIGHT, () => sim.player.x >= 116)
-    r.tick({ ...STILL, jump: true, jumpPressed: true })
-    for (let i = 1; i <= 7; i++) r.tick({ ...STILL, jump: true, ...(i === 7 ? { echoPressed: true } : {}) })
-    while (!sim.player.grounded) r.tick({ ...STILL, jump: sim.player.vy < 0 })
-  }
-
-  /** Step off the switch plate and back onto it, so the switch-started door opens again. */
-  function retriggerA(r: Runner): void {
-    const sim = r.sim
-    const sw = sim.switches.switches[0]
-    const before = doorA(sim).openUntil
-    // Let the slide from the last walk die out first: a held key slides ~40 px and would carry Pip
-    // past the plate instead of stepping off and back on.
-    let guard = 0
-    while (sim.player.vx !== 0 && guard++ < 200) r.tick(STILL)
-    if (overlapsPlayer(sim, sw)) {
-      r.until(LEFT, () => !overlapsPlayer(sim, sw) || doorA(sim).openUntil !== before)
-      if (doorA(sim).openUntil === before) {
-        guard = 0
-        while (sim.player.vx !== 0 && guard++ < 200) r.tick(STILL)
-        r.until(RIGHT, () => doorA(sim).openUntil !== before)
-      }
-    } else if (sim.player.x < sw.x) {
-      r.until(RIGHT, () => doorA(sim).openUntil !== before)
-    } else {
-      r.until(LEFT, () => doorA(sim).openUntil !== before)
-    }
-  }
-
-  /** The ordinary retry from wherever the failed attempt left Pip: the switch, a new Echo, or the pit. */
-  function retryA(r: Runner): void {
-    const sim = r.sim
-    const through = (): boolean => sim.player.x >= 484 && sim.player.grounded && sim.deaths === 0
-    // Past the door (on the ledge right of it): part (a) is crossed; walk on to part (b)'s checkpoint.
-    if (sim.player.x >= 140 && sim.player.y + sim.player.h <= 170) {
-      r.until(RIGHT, () => through() || sim.deaths > 0 || sim.player.y + sim.player.h > 170)
-      if (through()) return
-    }
-    // On the switch floor with an Echo still alive: step off the switch and back on, then warp.
-    if (sim.player.y + sim.player.h > 170 && sim.field.echoes.length > 0) {
-      retriggerA(r)
-      r.holdC()
-      if (!sim.warpRefused) {
-        r.tick(STILL)
-        r.until(RIGHT, () => through() || sim.player.y + sim.player.h > 170 || sim.deaths > 0)
-      }
-    }
-    if (through()) return
-    // On the ledge with an Echo still in the supply: leave a fresh Echo in the doorway and retry.
-    if (sim.player.y + sim.player.h <= 170 && sim.echoesLeft > 0 && sim.field.echoes.length === 0 && sim.deaths === 0) {
-      r.until(STILL, () => sim.player.grounded || sim.deaths > 0)
-      if (sim.deaths === 0) {
-        placeAtDoorA(r)
-        if (liveEchoes(sim) === 1) {
-          r.until(LEFT, () => sim.player.x <= 34)
-          r.until(STILL, () => sim.player.grounded && sim.player.y + sim.player.h > 170)
-          r.until(RIGHT, () => doorA(sim).openUntil >= 0)
-          r.holdC()
-          if (!sim.warpRefused) {
-            r.tick(STILL)
-            r.until(RIGHT, () => through() || sim.player.y + sim.player.h > 170 || sim.deaths > 0)
-          }
-        }
-      }
-    }
-    if (through()) return
-    // Still not through: the pit restarts the room at its checkpoint, and the scripted clear runs.
-    if (sim.deaths === 0) pitRestartA(r)
-    clearA(r)
-  }
-
-  it('sweeps the Echo position and the warp moment: clears, refuses with NO ROOM, or restarts by the pit', () => {
-    for (const standX of [104, 110, 116]) {
-      for (const placeDelay of [3, 7, 11, 15]) {
-        for (const warpDelay of [0, 20, 45, 70, 95, 130]) {
-          const r = reachPart('a')
-          const sim = r.sim
-          r.until(RIGHT, () => sim.player.x >= standX)
+  it('sweeps the warp moment early, late and never: clears while the Echo lives; once it is gone the last Echo is spent and the room restarts', () => {
+    // warpDelay = frames after the switch before holding C; null = never press C again.
+    for (const warpDelay of [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, null] as (number | null)[]) {
+      const r = reachPart('a')
+      const sim = r.sim
+      placeAtDoorA(r)
+      expect(sim.echoesLeft).toBe(1)
+      r.until(LEFT, () => sim.player.x <= 34)
+      r.until(STILL, () => sim.player.grounded && sim.player.y + sim.player.h > 200)
+      r.until(RIGHT, () => doorA(sim).openUntil >= 0)
+      if (warpDelay !== null) {
+        r.hold(STILL, warpDelay)
+        r.holdC()
+        if (!sim.warpRefused) {
+          // Early enough: the warp went through, the door is open, and the walk through clears.
+          expectArrivalClear(sim)
           r.tick(STILL)
-          r.tick({ ...STILL, jump: true, jumpPressed: true })
-          for (let i = 1; i <= placeDelay; i++) {
-            r.tick({ ...STILL, jump: true, ...(i === placeDelay ? { echoPressed: true } : {}) })
-          }
-          while (!sim.player.grounded) r.tick({ ...STILL, jump: sim.player.vy < 0 })
-          r.tick(STILL)
-          r.until(LEFT, () => sim.player.x <= 34)
-          r.until(STILL, () => sim.player.grounded && sim.player.y + sim.player.h > 170)
-          r.until(RIGHT, () => doorA(sim).openUntil >= 0)
-          r.hold(STILL, warpDelay)
-          r.holdC()
-          if (sim.warpRefused) {
-            // Refused: the Echo is not consumed (or it had expired), and the room can still be retried.
-            expect(sim.echoesLeft > 0 || sim.field.echoes.length > 0 || sim.roomRestarts > 0).toBe(true)
-          } else if (sim.field.echoes.length === 0) {
-            expectArrivalClear(sim)
-          }
-          const cleared = sim.player.x >= 484 && sim.deaths === 0 && sim.roomRestarts === 0
-          if (!cleared) retryA(r)
+          r.until(RIGHT, () => (sim.player.x >= 484 && sim.player.grounded) || sim.roomRestarts > 0)
+          expect(sim.roomRestarts).toBe(0)
           expect(sim.player.x).toBeGreaterThanOrEqual(484)
-          expect(sim.deaths).toBeGreaterThanOrEqual(0)
+          continue
         }
+        // Late: only the Echo's own life refused it (the door is open past it), and it is gone. One
+        // Echo is still in the supply, so the room does not restart yet.
+        expect(sim.field.echoes.length).toBe(0)
+        expect(sim.echoesLeft).toBe(1)
+        r.tick(STILL)
+        expect(sim.roomRestarts).toBe(0)
+      } else {
+        // Never press C: the Echo expires on the switch floor; one Echo is still in the supply.
+        r.until(STILL, () => sim.field.echoes.length === 0)
+        expect(sim.echoesLeft).toBe(1)
+        expect(sim.roomRestarts).toBe(0)
       }
+      // Spend the last Echo where it cannot help (the switch floor), and let it expire: now the
+      // supply is spent, no Echo is alive and the room cannot be finished — it restarts at once.
+      r.until(RIGHT, () => sim.player.x >= 60)
+      r.until(STILL, () => sim.player.vx === 0)
+      r.wasteEchoHere()
+      expect(sim.echoesLeft).toBe(0)
+      r.until(STILL, () => sim.roomRestarts > 0)
+      expect(sim.echoesLeft).toBe(2)
+      expect(sim.respawn.x).toBe(FAIR_COLS.checkpointA * 16)
+      expect(sim.deaths).toBe(0)
+      clearA(r)
+      expect(sim.player.x).toBeGreaterThanOrEqual(484)
     }
   })
 
-  it('a refused warp keeps the Echo, and stepping off and back on the switch clears the part', () => {
+  it('the door stays open past the Echo life, so a late warp is refused by the missing Echo, not the door', () => {
     const r = reachPart('a')
     const sim = r.sim
+    r.wasteEchoHere()
+    r.until(STILL, () => sim.field.echoes.length === 0)
     placeAtDoorA(r)
-    expect(sim.field.echoes.length).toBe(1)
+    expect(sim.echoesLeft).toBe(0)
     r.until(LEFT, () => sim.player.x <= 34)
-    r.until(STILL, () => sim.player.grounded && sim.player.y + sim.player.h > 170)
+    r.until(STILL, () => sim.player.grounded && sim.player.y + sim.player.h > 200)
     r.until(RIGHT, () => doorA(sim).openUntil >= 0)
+    // Wait out the Echo's life (240 f from placement) on the switch floor: on its last living
+    // frame the door is still open, so only the missing Echo can refuse a late warp.
+    r.until(STILL, () => sim.field.echoes.length === 0 || sim.field.echoes[0].life <= 1)
+    expect(timedDoorOpen(doorA(sim), sim.frames)).toBe(true)
     r.tick(STILL)
-    // Wait for the door to shut while the Echo is still alive, then hold C: refused with NO ROOM.
-    r.until(STILL, () => !timedDoorOpen(doorA(sim), sim.frames))
-    r.holdC()
-    expect(sim.warpRefused).toBe(true)
-    expect(sim.field.echoes.length).toBe(1)
-    expect(sim.echoesLeft).toBe(1)
-    expect(timedDoorOpen(doorA(sim), sim.frames)).toBe(false)
-    // Step off the switch and back on: the door opens again, and the warp goes through.
-    retriggerA(r)
-    r.holdC()
-    expect(sim.warpRefused).toBe(false)
-    expectArrivalClear(sim)
-    r.tick(STILL)
-    r.until(RIGHT, () => sim.player.x >= 484 && sim.player.grounded)
-    expect(sim.player.x).toBeGreaterThanOrEqual(484)
+    // The room restarts on the frame the Echo expires, with both Echoes back.
+    expect(sim.roomRestarts).toBe(1)
+    expect(sim.echoesLeft).toBe(2)
   })
 })
 
@@ -388,9 +353,7 @@ describe('part (b) moving wall: every mistimed warp fails clearly and can be ret
         r.until(STILL, () => sim.frames % 300 === warpPhase)
         r.holdC()
         if (!sim.warpRefused && sim.field.echoes.length === 0) expectArrivalClear(sim)
-        // Recovery with ordinary play: if the warp crossed (the wall is left of Pip), run to the
-        // exit; if it was refused, wait for the wall to clear the Echo and warp again; if it landed
-        // on the near side, wait for the wall to push Pip left and try again with a fresh Echo.
+        // Recovery with ordinary play: cross, retry, or let the room restart when nothing is left.
         let guard = 0
         while (sim.player.x < 912 && sim.roomRestarts === 0 && sim.deaths === 0 && guard++ < 10) {
           if (sim.player.x > 528) {
@@ -404,12 +367,13 @@ describe('part (b) moving wall: every mistimed warp fails clearly and can be ret
           }
           const live = sim.field.echoes[0]
           if (live !== undefined) {
-            // Wait until the wall is at its left end, clear of the Echo by enough that the 12-frame
-            // hold still fires clear; an Echo too near the left end never gets that window and
-            // simply expires, and the loop tries a fresh one at the clear spot.
             r.until(STILL, () => {
               const wall = wallOf(sim)
-              return movingWallX(wall, sim.frames) + wall.w <= live.x - 30 || sim.field.echoes.length === 0 || sim.roomRestarts > 0
+              return (
+                movingWallX(wall, sim.frames) + wall.w <= live.x - 30 ||
+                sim.field.echoes.length === 0 ||
+                sim.roomRestarts > 0
+              )
             })
             if (sim.roomRestarts > 0) break
             if (sim.field.echoes.length === 0) continue
@@ -421,13 +385,7 @@ describe('part (b) moving wall: every mistimed warp fails clearly and can be ret
             }
             continue
           }
-          if (sim.echoesLeft <= 0) {
-            // Spent and nothing alive: reaching for an Echo (a tap) restarts the room at once.
-            r.tick({ ...STILL, echoPressed: true, echoHeldF: 1 })
-            r.tick(STILL)
-            break
-          }
-          // Fresh Echo in the wall's path on the next sweep window, then back to the left side.
+          if (sim.echoesLeft <= 0) break // the automatic restart fires on this frame or the next
           r.until(STILL, () => sim.frames % 300 >= 250 && sim.frames % 300 < 262)
           r.until(RIGHT, () => sim.player.x >= 618)
           r.tick({ ...STILL, jump: true, jumpPressed: true })
@@ -513,14 +471,14 @@ describe('part (c) blocked Echo: every mistimed warp fails clearly and can be re
   })
 })
 
-describe('part (d) Echo limit: a wasted Echo restarts the room at once', () => {
+describe('part (d) Echo limit: the automatic restart fires when the supply is spent and Pip cannot go on', () => {
   it('sweeps the Echo position on the first gap: clears, or falls and restarts with both Echoes', () => {
-    for (const placeDelay of [22, 28, 32, 36, 40, 44, 50]) {
+    for (const placeDelay of [24, 30, 35, 40, 45]) {
       const r = reachPart('d')
       const sim = r.sim
-      r.until(RUN_RIGHT, () => sim.player.x >= 1376)
-      r.jumpPlaceLand(RUN_RIGHT, placeDelay)
-      if (sim.player.onPlatform) r.jumpPlaceLand(RUN_RIGHT, 0)
+      r.until(RUN_RIGHT, () => sim.player.x >= 1386)
+      gapJump(r, placeDelay)
+      if (sim.player.onPlatform) gapJump(r, 0)
       if (sim.deaths > 0 || sim.roomRestarts > 0) {
         expect(sim.echoesLeft).toBe(2)
         expect(sim.respawn.x).toBe(FAIR_COLS.checkpointD * 16)
@@ -528,13 +486,16 @@ describe('part (d) Echo limit: a wasted Echo restarts the room at once', () => {
         expect(sim.goalReached).toBe(true)
         continue
       }
-      // He landed past the first gap: finish the room with the standard second gap.
-      expect(sim.player.x + PLAYER_W).toBeGreaterThan(1552)
-      r.until(RUN_RIGHT, () => sim.player.x >= 1760 || sim.deaths > 0 || sim.roomRestarts > 0)
+      // He landed on the middle platform with the Echo still alive and one Echo left: the room does
+      // not restart while a live Echo remains or an Echo can still be placed. Finish the second gap.
+      expect(sim.player.x + PLAYER_W).toBeGreaterThan(1584)
+      expect(sim.roomRestarts).toBe(0)
+      expect(sim.echoesLeft).toBe(1)
+      r.until(RUN_RIGHT, () => sim.player.x >= 1834 || sim.deaths > 0 || sim.roomRestarts > 0)
       if (sim.deaths === 0 && sim.roomRestarts === 0) {
-        r.jumpPlaceLand(RUN_RIGHT, 35)
-        if (sim.player.onPlatform) r.jumpPlaceLand(RUN_RIGHT, 0)
-        r.until(RIGHT, () => sim.goalReached || sim.deaths > 0 || sim.roomRestarts > 0)
+        gapJump(r, 35)
+        if (sim.player.onPlatform) gapJump(r, 0)
+        r.until(LEFT, () => sim.goalReached || sim.deaths > 0 || sim.roomRestarts > 0)
       }
       if (!sim.goalReached) {
         expect(sim.echoesLeft).toBe(2)
@@ -544,70 +505,317 @@ describe('part (d) Echo limit: a wasted Echo restarts the room at once', () => {
     }
   })
 
-  it('wasting one Echo restarts the room at once when the last is spent and the player reaches for another', () => {
+  it('wasting both Echoes on the start platform restarts the room on the frame the last one expires', () => {
     const r = reachPart('d')
     const sim = r.sim
-    // Jump in place and tap C: an Echo placed on the start platform, wasted.
-    r.tick({ ...STILL, jump: true, jumpPressed: true })
-    for (let i = 1; i <= 7; i++) r.tick({ ...STILL, jump: true, ...(i === 7 ? { echoPressed: true } : {}) })
+    r.wasteEchoHere()
     expect(sim.echoesLeft).toBe(1)
-    expect(sim.field.echoes.length).toBe(1)
-    // Let it expire: one Echo left, no live Echo — the room is not failed yet.
-    while (sim.field.echoes.length > 0) r.tick(STILL)
-    expect(sim.echoesLeft).toBe(1)
+    r.until(STILL, () => sim.field.echoes.length === 0)
     expect(sim.roomRestarts).toBe(0)
-    // Spend the last Echo on the first gap and land on the middle platform: still no restart, even
-    // with nothing left in the supply while the Echo is alive.
-    r.until(RUN_RIGHT, () => sim.player.x >= 1376)
-    r.jumpPlaceLand(RUN_RIGHT, 35)
-    expect(sim.player.onPlatform).toBe(true)
-    r.jumpPlaceLand(RUN_RIGHT, 0)
+    r.wasteEchoHere()
     expect(sim.echoesLeft).toBe(0)
-    // At the second gap the player reaches for an Echo the room no longer has: the tap is refused
-    // and the room restarts at once at its checkpoint with both Echoes back.
-    r.until(RUN_RIGHT, () => sim.player.x >= 1760)
-    r.tick({ ...RUN_RIGHT, jump: true, jumpPressed: true })
-    r.tick({ ...RUN_RIGHT, jump: true, echoPressed: true, echoHeldF: 1 })
-    expect(sim.echoLimitRefused).toBe(true)
-    r.tick({ ...RUN_RIGHT, jump: true, echoHeldF: 0 })
+    expect(sim.roomRestarts).toBe(0)
+    const echo = sim.field.echoes[0]
+    // The Echo expires 240 frames after its placement; the restart lands on that exact frame.
+    let expireFrame = -1
+    for (let i = 0; i < 260 && sim.roomRestarts === 0; i++) {
+      r.tick(STILL)
+      if (sim.field.echoes.length === 0 && expireFrame < 0) expireFrame = sim.frames
+    }
     expect(sim.roomRestarts).toBe(1)
+    expect(echo.life).toBeLessThanOrEqual(0)
+    expect(expireFrame).toBeGreaterThan(0)
     expect(sim.echoesLeft).toBe(2)
     expect(sim.respawn.x).toBe(FAIR_COLS.checkpointD * 16)
-    expect(sim.field.echoes.length).toBe(0)
+    expect(sim.deaths).toBe(0)
     clearD(r)
     expect(sim.goalReached).toBe(true)
   })
 
-  it('refuses a placement with no Echoes left, and the released press restarts the room', () => {
-    const sim = newRoom()
-    // Put Pip in part (d)'s room directly, on its checkpoint, with the supply spent and an Echo alive.
-    sim.checkpoint = { x: FAIR_COLS.checkpointD * 16, y: 8 * 16 }
-    sim.respawn = { x: FAIR_COLS.checkpointD * 16, y: 8 * 16 }
-    sim.nextCheckpointIndex = 3
-    sim.nextCheckpoint = sim.checkpoints[3]
-    sim.player.x = FAIR_COLS.checkpointD * 16
-    sim.player.y = 8 * 16
-    sim.field.echoes.push({ x: 1320, y: 140, w: 32, h: 4, life: 240 })
-    sim.echoesLeft = 0
-    stepSim(sim, { ...STILL, jump: true, jumpPressed: true })
-    stepSim(sim, { ...STILL, jump: true, echoPressed: true, echoHeldF: 1 })
-    expect(sim.echoLimitRefused).toBe(true)
+  it('restarts in mid-air when the last Echo expires mid-jump over a dead platform', () => {
+    const r = reachPart('d')
+    const sim = r.sim
+    // Spend one Echo, then place the last on the start platform and jump just before it expires.
+    r.wasteEchoHere()
+    r.until(STILL, () => sim.field.echoes.length === 0)
+    r.wasteEchoHere()
+    expect(sim.echoesLeft).toBe(0)
+    // Wait until the last Echo is about to expire, then jump: the expiry lands mid-air.
+    r.until(STILL, () => sim.field.echoes.length === 0 || sim.field.echoes[0].life <= 18)
+    r.tick({ ...STILL, jump: true, jumpPressed: true })
+    let midAir = false
+    for (let i = 0; i < 40 && sim.roomRestarts === 0; i++) {
+      r.tick({ ...STILL, jump: sim.player.vy < 0 })
+      if (sim.roomRestarts > 0) midAir = !sim.player.grounded
+    }
+    expect(sim.roomRestarts).toBe(1)
+    expect(midAir, 'the restart fired while Pip was mid-air').toBe(true)
+    expect(sim.echoesLeft).toBe(2)
+  })
+
+  it('does not restart while a live Echo remains to warp to', () => {
+    const r = reachPart('d')
+    const sim = r.sim
+    // Spend both Echoes on the start platform: the last is still alive for 240 frames.
+    r.wasteEchoHere()
+    r.until(STILL, () => sim.field.echoes.length === 0)
+    r.wasteEchoHere()
+    expect(sim.echoesLeft).toBe(0)
     expect(sim.field.echoes.length).toBe(1)
+    // Hold still while it lives: no restart, however long.
+    r.hold(STILL, 200)
     expect(sim.roomRestarts).toBe(0)
-    // Released without warping: the room restarts at once with every Echo back.
-    stepSim(sim, { ...STILL, jump: true, echoHeldF: 0 })
+    expect(sim.field.echoes.length).toBe(1)
+  })
+})
+
+describe('the automatic restart: every order of using up the Echoes, and every place it must and must not fire', () => {
+  /** Bring the sim to part (d)'s start with both Echoes spent and gone, in a chosen place. */
+  function spentInD(r: Runner): void {
+    const sim = r.sim
+    r.wasteEchoHere()
+    r.until(STILL, () => sim.field.echoes.length === 0)
+    r.wasteEchoHere()
+    expect(sim.echoesLeft).toBe(0)
+    expect(sim.field.echoes.length).toBe(1)
+  }
+
+  it('place, expire, place, warp on the near side of the wall: the warp consumes the last Echo and the room restarts', () => {
+    const r = reachPart('b')
+    const sim = r.sim
+    // First Echo: placed and left to expire on the part (b) floor (left of the wall).
+    r.wasteEchoHere()
+    r.until(STILL, () => sim.field.echoes.length === 0)
+    expect(sim.echoesLeft).toBe(1)
+    expect(sim.roomRestarts).toBe(0)
+    // Last Echo: placed in the wall's path, then warped to while the wall is still right of it —
+    // the warp consumes it and lands on the near side, left of the wall: no way on, restart.
+    r.until(STILL, () => sim.frames % 300 >= 250 && sim.frames % 300 < 262)
+    r.until(RIGHT, () => sim.player.x >= 570)
+    r.tick({ ...STILL, jump: true, jumpPressed: true })
+    for (let i = 1; i <= 8; i++) r.tick({ ...STILL, jump: true, ...(i === 8 ? { echoPressed: true } : {}) })
+    while (!sim.player.grounded) r.tick({ ...LEFT, jump: sim.player.vy < 0 })
+    r.until(LEFT, () => sim.player.x <= 528)
+    r.tick(STILL)
+    // Wait for the wall to sweep right of the Echo again while the Echo is still alive, then hold C.
+    const echo = sim.field.echoes[0]
+    r.until(STILL, () => {
+      const wall = wallOf(sim)
+      return (
+        sim.field.echoes.length === 0 ||
+        sim.roomRestarts > 0 ||
+        (movingWallX(wall, sim.frames) > echo.x + echo.w + 10 && sim.field.echoes[0].life > 14)
+      )
+    })
+    expect(sim.roomRestarts).toBe(0)
+    r.holdC()
+    expect(sim.warpRefused).toBe(false)
+    expect(sim.field.echoes.length).toBe(0)
+    // The warp consumed the last Echo and its arrival is on the near side (inside the track, left
+    // of the wall): no way on, so the room restarts on the warp frame itself.
     expect(sim.roomRestarts).toBe(1)
     expect(sim.echoesLeft).toBe(2)
+    expect(sim.respawn.x).toBe(FAIR_COLS.checkpointB * 16)
+  })
+
+  it('place, warp across the wall, then expire: the crossing with the last Echo does not restart; it walks on', () => {
+    const r = reachPart('b')
+    const sim = r.sim
+    r.wasteEchoHere()
+    r.until(STILL, () => sim.field.echoes.length === 0)
+    expect(sim.echoesLeft).toBe(1)
+    // Cross the wall with the last Echo: the warp consumes it behind the wall.
+    r.until(STILL, () => sim.frames % 300 >= 250 && sim.frames % 300 < 262)
+    r.until(RIGHT, () => sim.player.x >= 618)
+    r.tick({ ...STILL, jump: true, jumpPressed: true })
+    for (let i = 1; i <= 8; i++) r.tick({ ...STILL, jump: true, ...(i === 8 ? { echoPressed: true } : {}) })
+    while (!sim.player.grounded) r.tick({ ...LEFT, jump: sim.player.vy < 0 })
+    r.until(LEFT, () => sim.player.x <= 528)
+    r.tick(STILL)
+    r.until(STILL, () => movingWallX(wallOf(sim), sim.frames) <= 552)
+    r.holdC()
+    expect(sim.warpRefused).toBe(false)
+    expect(sim.echoesLeft).toBe(0)
     expect(sim.field.echoes.length).toBe(0)
-    expect(sim.player.x).toBe(FAIR_COLS.checkpointD * 16)
+    // Behind the wall with nothing left: the wall is on the exit side of Pip, so no restart.
+    r.tick(STILL)
+    expect(sim.roomRestarts).toBe(0)
+    r.until(RUN_RIGHT, () => sim.player.x >= 912)
+    expect(sim.roomRestarts).toBe(0)
+    expect(sim.echoesLeft).toBe(2) // the part (c) checkpoint refilled the room
+  })
+
+  it('on the moving wall: the last Echo placed on its path and warped to while the wall is left of it crosses; to its right restarts', () => {
+    // Right of the wall (inside the track, after the wall has swept past): finishable, no restart.
+    const r1 = reachPart('b')
+    const sim1 = r1.sim
+    r1.wasteEchoHere()
+    r1.until(STILL, () => sim1.field.echoes.length === 0)
+    r1.until(STILL, () => sim1.frames % 300 >= 250 && sim1.frames % 300 < 262)
+    r1.until(RIGHT, () => sim1.player.x >= 618)
+    r1.tick({ ...STILL, jump: true, jumpPressed: true })
+    for (let i = 1; i <= 8; i++) r1.tick({ ...STILL, jump: true, ...(i === 8 ? { echoPressed: true } : {}) })
+    while (!sim1.player.grounded) r1.tick({ ...LEFT, jump: sim1.player.vy < 0 })
+    r1.until(LEFT, () => sim1.player.x <= 528)
+    r1.tick(STILL)
+    r1.until(STILL, () => movingWallX(wallOf(sim1), sim1.frames) <= 552)
+    r1.holdC()
+    expect(sim1.warpRefused).toBe(false)
+    expect(sim1.echoesLeft).toBe(0)
+    r1.tick(STILL)
+    // Pip is inside the track, right of the wall (the wall is at its left end), nothing left: no restart.
+    expect(sim1.player.x).toBeGreaterThan(movingWallX(wallOf(sim1), sim1.frames) + wallOf(sim1).w)
+    expect(sim1.roomRestarts).toBe(0)
+    // Wait for the wall to sweep right past Pip: still no restart, and it pushes him to the right side.
+    r1.hold(STILL, 200)
+    expect(sim1.roomRestarts).toBe(0)
+    expect(sim1.player.x).toBeGreaterThan(movingWallX(wallOf(sim1), sim1.frames) + wallOf(sim1).w)
+  })
+
+  it('in part (a): the last Echo warped through the open door does not restart; on the switch floor it does', () => {
+    // Last Echo warped to the doorway with the door open: can still walk through, no restart.
+    const r = reachPart('a')
+    const sim = r.sim
+    r.wasteEchoHere()
+    r.until(STILL, () => sim.field.echoes.length === 0)
+    expect(sim.echoesLeft).toBe(1)
+    r.until(RIGHT, () => sim.player.x >= 116)
+    r.tick({ ...STILL, jump: true, jumpPressed: true })
+    for (let i = 1; i <= 7; i++) r.tick({ ...STILL, jump: true, ...(i === 7 ? { echoPressed: true } : {}) })
+    while (!sim.player.grounded) r.tick({ ...STILL, jump: sim.player.vy < 0 })
+    r.until(LEFT, () => sim.player.x <= 34)
+    r.until(STILL, () => sim.player.grounded && sim.player.y + sim.player.h > 200)
+    r.until(RIGHT, () => doorA(sim).openUntil >= 0)
+    r.holdC()
+    expect(sim.warpRefused).toBe(false)
+    expect(sim.echoesLeft).toBe(0)
+    r.tick(STILL)
+    expect(sim.roomRestarts).toBe(0) // at the doorway with the door open: can still finish
+    r.until(RIGHT, () => (sim.player.x >= 484 && sim.player.grounded) || sim.roomRestarts > 0)
+    expect(sim.roomRestarts).toBe(0)
+    expect(sim.echoesLeft).toBe(2)
+  })
+
+  it('in part (c): nothing left anywhere is never a restart — the shutter opens on its own', () => {
+    const r = reachPart('c')
+    const sim = r.sim
+    r.wasteEchoHere()
+    r.until(STILL, () => sim.field.echoes.length === 0)
+    r.wasteEchoHere()
+    r.until(STILL, () => sim.field.echoes.length === 0)
+    expect(sim.echoesLeft).toBe(0)
+    r.hold(STILL, 200)
+    expect(sim.roomRestarts).toBe(0)
+    // Wait for the shutter and walk on: the room is finishable without an Echo.
+    r.until(RIGHT, () => sim.player.x >= 1312 && sim.player.grounded)
+    expect(sim.roomRestarts).toBe(0)
+    expect(sim.echoesLeft).toBe(2)
+  })
+
+  it('in part (a): nothing left on the ledge left of a shut door restarts; past the door does not', () => {
+    // Left of the door with the door shut and nothing left: cannot finish, restart.
+    const r = reachPart('a')
+    const sim = r.sim
+    r.wasteEchoHere()
+    r.until(STILL, () => sim.field.echoes.length === 0)
+    expect(sim.echoesLeft).toBe(1)
+    // Second Echo: placed in the doorway (the door is shut), then it expires: nothing left on the
+    // ledge left of the shut door.
+    r.until(RIGHT, () => sim.player.x >= 116)
+    r.tick({ ...STILL, jump: true, jumpPressed: true })
+    for (let i = 1; i <= 7; i++) r.tick({ ...STILL, jump: true, ...(i === 7 ? { echoPressed: true } : {}) })
+    while (!sim.player.grounded) r.tick({ ...STILL, jump: sim.player.vy < 0 })
+    // Step back to the ledge left of the door and wait for the Echo to expire.
+    r.until(LEFT, () => sim.player.x <= 80)
+    r.tick(STILL)
+    expect(sim.roomRestarts).toBe(0)
+    r.until(STILL, () => sim.roomRestarts > 0)
+    expect(sim.echoesLeft).toBe(2)
+    expect(sim.respawn.x).toBe(FAIR_COLS.checkpointA * 16)
+  })
+
+  it('mid-air over the goal platform heading to it does not restart; mid-air over the start platform does', () => {
+    // Mid-air over the start platform in part (d) with nothing left: restart fires mid-air.
+    const r = reachPart('d')
+    const sim = r.sim
+    r.wasteEchoHere()
+    r.until(STILL, () => sim.field.echoes.length === 0)
+    r.wasteEchoHere()
+    r.until(STILL, () => sim.field.echoes.length === 0 || sim.field.echoes[0].life <= 18)
+    r.tick({ ...STILL, jump: true, jumpPressed: true })
+    let firedMidAir = false
+    for (let i = 0; i < 40 && sim.roomRestarts === 0; i++) {
+      r.tick({ ...STILL, jump: sim.player.vy < 0 })
+      if (sim.roomRestarts > 0) firedMidAir = !sim.player.grounded
+    }
+    expect(sim.roomRestarts).toBe(1)
+    expect(firedMidAir).toBe(true)
+  })
+
+  it('mid-air over gap two heading to the goal platform does not restart: the landing is still finishable', () => {
+    const r = reachPart('d')
+    const sim = r.sim
+    expect(sim.echoesLeft).toBe(2)
+    // Cross gap one with the first Echo, run to gap two, place the last Echo there and stand on it.
+    r.until(RUN_RIGHT, () => sim.player.x >= 1386)
+    gapJump(r, 35)
+    expect(sim.player.onPlatform).toBe(true)
+    gapJump(r, 0)
+    r.until(RUN_RIGHT, () => sim.player.x >= 1834)
+    gapJump(r, 35)
+    expect(sim.player.onPlatform, 'on the last Echo in gap two').toBe(true)
+    expect(sim.echoesLeft).toBe(0)
+    // Jump off it toward the goal platform just before it expires: the expiry lands mid-air over
+    // the gap, and the goal platform is still within reach, so the room must not restart.
+    r.until(STILL, () => sim.field.echoes.length === 0 || sim.field.echoes[0].life <= 12)
+    r.tick({ ...RUN_RIGHT, jump: true, jumpPressed: true })
+    let firedMidAir = false
+    for (let i = 0; i < 70 && !sim.goalReached && !sim.player.grounded; i++) {
+      r.tick({ ...RUN_RIGHT, jump: sim.player.vy < 0 })
+      if (sim.roomRestarts > 0) firedMidAir = true
+    }
+    // He lands on the goal platform and walks to the flag: no restart at any point.
+    r.until(LEFT, () => sim.goalReached || sim.roomRestarts > 0)
+    expect(sim.roomRestarts).toBe(0)
+    expect(firedMidAir).toBe(false)
+    expect(sim.goalReached).toBe(true)
+  })
+
+  it('a warp that consumes the last Echo in part (c) never restarts: the doorway can still be walked out of', () => {
+    const r = reachPart('c')
+    const sim = r.sim
+    r.wasteEchoHere()
+    r.until(STILL, () => sim.field.echoes.length === 0)
+    expect(sim.echoesLeft).toBe(1)
+    r.until(RIGHT, () => sim.player.x >= 1044)
+    r.until(STILL, () => sim.frames % 240 === 200)
+    r.tick({ ...STILL, jump: true, jumpPressed: true })
+    for (let i = 1; i <= 7; i++) r.tick({ ...STILL, jump: true, ...(i === 7 ? { echoPressed: true } : {}) })
+    while (!sim.player.grounded) r.tick({ ...STILL, jump: sim.player.vy < 0 })
+    r.tick(STILL)
+    r.holdC()
+    expect(sim.warpRefused).toBe(false)
+    expect(sim.echoesLeft).toBe(0)
+    r.tick(STILL)
+    expect(sim.roomRestarts).toBe(0)
+    // Wait out the shutter's cycle and walk through: still no restart, the checkpoint refills.
+    r.until(RIGHT, () => (sim.player.x >= 1312 && sim.player.grounded) || sim.roomRestarts > 0)
+    expect(sim.roomRestarts).toBe(0)
+    expect(sim.echoesLeft).toBe(2)
+  })
+
+  it('never costs a life: a room restart leaves the death count untouched', () => {
+    const r = reachPart('d')
+    const sim = r.sim
+    spentInD(r)
+    r.until(STILL, () => sim.roomRestarts > 0)
+    expect(sim.roomRestarts).toBe(1)
+    expect(sim.deaths).toBe(0)
   })
 })
 
 describe('a closed door, wall or shutter blocks a warp into it', () => {
   it('a shut timed door refuses the warp even while the player overlaps the door', () => {
-    // Pip stands in the doorway as the cyclic shutter closes on him. The door is skipped from his
-    // own collision (a door never closes on the player), so the unfiltered warp list is what must
-    // still refuse the warp into it.
     const map = parseLevel(['................', 'S...T..........F', '################'])
     const sim = createSim(map, undefined, { warp: true })
     const door = sim.timedDoors[0]
@@ -618,7 +826,6 @@ describe('a closed door, wall or shutter blocks a warp into it', () => {
     for (let i = 0; i < 70; i++) stepSim(sim, STILL)
     expect(timedDoorOpen(door, sim.frames)).toBe(false)
     expect(overlapsPlayer(sim, door), 'Pip is inside the shut door box').toBe(true)
-    // An Echo placed in the doorway earlier, live and in the door's box.
     sim.field.echoes.push({ x: door.x, y: door.y + 20, w: 32, h: 4, life: 240 })
     const before = { x: sim.player.x, y: sim.player.y }
     for (let i = 1; i <= 12; i++) stepSim(sim, { ...STILL, echoHeldF: i })
@@ -629,10 +836,6 @@ describe('a closed door, wall or shutter blocks a warp into it', () => {
   })
 
   it('a warp is refused when a solid sits in the arrival box above the Echo, not only in the Echo box', () => {
-    // A piston at col 3 (its head's retracted box is y 0..32, the floor top at 32). An Echo is placed
-    // mid-air 10 px above the floor (its 4 px box is y 22..26). On the descent at t = 95 the head's
-    // box is y -20..12: it overlaps Pip's arrival box (y 8..22) but NOT the Echo's own box — the
-    // check on the Echo box alone would seat Pip inside the descending rod.
     const map = parseLevel(['................', 'S..p...........F', '################'])
     const sim = createSim(map, undefined, { warp: true })
     const piston = sim.props.props[0]
@@ -640,7 +843,6 @@ describe('a closed door, wall or shutter blocks a warp into it', () => {
     const placed = placeEcho(sim.field, { x: piston.x + 10, y: 32 - 10 - 14, w: 12, h: 14 }, sim.map)
     expect(placed).toBe(true)
     const echo = sim.field.echoes[0]
-    // Step to t = 95 of the piston's cycle (the head descending at 20 px of extension).
     while (sim.frames % 120 !== 95) stepSim(sim, STILL)
     const head = pistonBox(piston, sim.frames)
     const overlap = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>

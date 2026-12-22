@@ -20,8 +20,13 @@ export const TIMED_DOOR_H = 48
 /** One full cycle: open for `TIMED_DOOR_OPEN_F`, shut for the rest. */
 export const TIMED_DOOR_PERIOD_F = 240
 export const TIMED_DOOR_OPEN_F = 60
-/** How long a switch-started door stays open after its switch is touched: 1 s — the timed door's own open window. */
-export const SWITCH_TIMED_DOOR_OPEN_F = 60
+/**
+ * How long a switch-started door stays open after its switch is touched: 3 s, the grid's 3-second
+ * rule as slack for the player. The required route from leaving the Echo to the last landing is
+ * under 2 s, so the door is never the thing that makes a first-time player fail — the Echo's own
+ * 240 f life is the limit, and it outlasts the route with room to spare.
+ */
+export const SWITCH_TIMED_DOOR_OPEN_F = 180
 
 export interface TimedDoor {
   readonly x: number

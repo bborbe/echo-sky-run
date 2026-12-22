@@ -88,6 +88,7 @@ import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_
 import { applyForcesToEcho, applyForcesToPip, findForceZones, zoneOfKind, type ForceZone } from './forces.ts'
 import { createTimedDoor, fillTimedDoors, resetTimedDoor, SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from './timed-door.ts'
 import { createWalls, movingWallX, type MovingWall } from './walls.ts'
+import { canFinishWithoutEcho, createRoomRegions, exitIndexFor, type RoomRegions } from './room-restart.ts'
 import type { DeathCause } from './death-record.ts'
 
 export interface SimInput extends PlayerInput {
@@ -331,11 +332,11 @@ export interface SimState {
   /** Set on a frame an Echo placement was refused because the room's Echo supply is spent. */
   echoLimitRefused: boolean
   /**
-   * Latched on a limit-refused Echo press and cleared when the key comes up or the hold warps: a
-   * released press with the supply spent is the player reaching for an Echo the room no longer has,
-   * which restarts the room at once with all Echoes.
+   * The Echo-free finishable regions, one per room exit (checkpoints in x order, then the goal),
+   * built at load only when the level opts into `echoLimit`. The automatic room restart reads them
+   * to tell "no Echoes left and cannot go on" from "no Echoes left but still able to finish".
    */
-  limitPress: boolean
+  readonly roomRegions: RoomRegions | null
   /** Pistons and windmills, whose state is a pure function of the frame. */
   props: PropField
   /** World 4's force zones, read from the level's tiles at load. Empty on every shipped level. */
@@ -545,6 +546,21 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
   // (rating guide criterion 14) — and the power-up report reads this same column.
   const superCheckpoint = checkpoints.find((cell) => cell.x >= (map.cols * TILE) / 2) ?? null
 
+  // World 5's Echo limit: the Echo-free finishable regions per room exit, built once at load. Only
+  // a level that opts into the limit pays for them; every other level gets null and is untouched.
+  const timedDoors = [
+    ...findTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y, s.phase)),
+    ...findSwitchTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y, 0, true)),
+  ]
+  const walls = createWalls(map)
+  const roomRegions =
+    rules.echoLimit === undefined
+      ? null
+      : createRoomRegions(map, timedDoors, walls, [
+          ...checkpoints.map((c) => ({ x: c.x, kind: 'checkpoint' as const })),
+          { x: goal.x, kind: 'goal' as const },
+        ])
+
   return {
     map,
     goal,
@@ -580,14 +596,11 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
       .map(() => ({ x: 0, y: 0, w: 0, h: 0 })),
     pistonPinned: false,
     echoLimitRefused: false,
-    limitPress: false,
     props,
     forceZones: findForceZones(map),
-    timedDoors: [
-      ...findTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y, s.phase)),
-      ...findSwitchTimedDoorSpawns(map).map((s) => createTimedDoor(s.x, s.y, 0, true)),
-    ],
-    walls: createWalls(map),
+    timedDoors,
+    walls,
+    roomRegions,
     warpSolids: [],
     echoesLeft: rules.echoLimit ?? 0,
     roomRestarts: 0,
@@ -1124,7 +1137,6 @@ export function stepSim(sim: SimState, input: SimInput): void {
     const limited = sim.rules.echoLimit !== undefined
     if (limited && sim.echoesLeft <= 0) {
       sim.echoLimitRefused = true
-      sim.limitPress = true
     } else {
       const placed = placeEcho(
         sim.field,
@@ -1170,7 +1182,6 @@ export function stepSim(sim: SimState, input: SimInput): void {
     if (heldF === 0) sim.warpFired = false
     if (!sim.warpFired && heldF >= WARP_HOLD_F) {
       sim.warpFired = true
-      sim.limitPress = false
       const arrival = consumeWarp(sim.field, map, playerBox(sim.player).h, sim.warpSolids)
       if (arrival === null) {
         sim.warpRefused = true
@@ -1363,13 +1374,23 @@ export function stepSim(sim: SimState, input: SimInput): void {
 
   if (overlapsGoal(sim.player, sim.goal)) sim.goalReached = true
 
-  // A limited room restarts at once with all Echoes when the player reaches for an Echo the room no
-  // longer has: a limit-refused press that is released without becoming a warp. Reaching the next
-  // checkpoint already refilled the count above, and a warp that consumed the last Echo does not
-  // trip this — the player may still be walking out of the room.
-  if (sim.limitPress && heldF === 0 && !sim.goalReached && sim.echoesLeft <= 0) {
-    sim.limitPress = false
-    sim.roomRestarts += 1
-    respawnPlayer(sim)
+  // World 5's limited room restarts at once with all Echoes when the supply is spent, no Echo is
+  // alive to warp to, and Pip can no longer finish the room without an Echo. The finishability is
+  // the Echo-free reachability built at load (`src/game/room-restart.ts`), refined by the moving
+  // walls and the switch-started doors of this frame; a room whose exit is still reachable — or a
+  // moving wall he is already on the exit side of, or a door open and reachable before it shuts —
+  // never trips it. Reaching the next checkpoint already refilled the count above.
+  if (
+    sim.rules.echoLimit !== undefined &&
+    !sim.goalReached &&
+    sim.echoesLeft <= 0 &&
+    sim.field.echoes.length === 0 &&
+    sim.roomRegions !== null
+  ) {
+    const exitIndex = exitIndexFor(sim.roomRegions, sim)
+    if (!canFinishWithoutEcho(sim.roomRegions, sim, exitIndex)) {
+      sim.roomRestarts += 1
+      respawnPlayer(sim)
+    }
   }
 }

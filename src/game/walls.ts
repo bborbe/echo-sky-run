@@ -3,8 +3,8 @@
 // World 3's Prism Keeper crosses the arena behind a sweeping crystal wall, and 3-4 teaches that same
 // moving wall first. No existing obstacle is a horizontally sweeping wall (a piston is vertical, a
 // timed door stands still), so this is the smallest addition that works: a level writes a run of
-// `M` cells in one row and the wall (16 px wide, 80 px tall — taller than a jump's 66 px reach, so it
-// is never jumped over) sweeps from the run's right end to its left end and back.
+// `M` cells in one row and the wall (16 px wide, 96 px tall — taller than the 85 px apex of a held
+// sprint jump, so it is never jumped over) sweeps from the run's right end to its left end and back.
 //
 // Pure and DOM-free: the wall's position is a function of the frame, so the fixed step stays
 // deterministic and two runs of the same input see the same wall.
@@ -12,9 +12,9 @@
 import { TILE } from '../physics/constants.ts'
 import { MOVING_WALL, tileAt, type TileMap } from '../physics/tilemap.ts'
 
-/** The wall is one tile wide and five tiles tall: taller than a held jump (about 4.2 tiles). */
+/** The wall is one tile wide and six tiles tall (96 px): taller than a held sprint jump's 85 px apex. */
 export const MOVING_WALL_W = 16
-export const MOVING_WALL_H = 80
+export const MOVING_WALL_H = 96
 /** One sweep right → left → right: 5 s, so the wall moves about 1.3 px/f over a ten-tile track. */
 export const MOVING_WALL_PERIOD_F = 300
 
@@ -37,7 +37,7 @@ export interface MovingWall {
 
 /**
  * Read the level's moving-wall tracks: each run of `M` cells in a row is one track, and the wall
- * spans five tiles up from the run's row (feet-anchored like a door: the run's row is the wall's
+ * spans six tiles up from the run's row (feet-anchored like a door: the run's row is the wall's
  * bottom cell). Called once at level load.
  */
 export function createWalls(map: TileMap): MovingWall[] {
