@@ -904,23 +904,22 @@ describe('a warp never seats Pip in a piston head or a closed door, and a platfo
   }
   const playerBox = (sim: SimState): Box => ({ x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h })
 
-  it('refuses a warp onto an Echo above a rising piston: the head counts where it is about to be, not only in its solid half', () => {
+  it('takes Pip onto an Echo above a rising piston: the head comes up under his feet and carries him', () => {
     const map = parseLevel(['................', 'S..p...........F', '################'])
     const sim = createSim(map, undefined, { warp: true })
     const piston = sim.props.props[0]
     while (sim.frames % 120 !== 10) stepSim(sim, STILL)
     expect(pistonSolid(piston, sim.frames), 'the head is not solid on the rising half').toBe(false)
-    // The Echo sits above the head, within its stroke: the arrival box is clear of the head now.
     expect(placeEcho(sim.field, { x: piston.x + 10, y: piston.y - 44, w: 12, h: 14 }, sim.map)).toBe(true)
-    const echo = sim.field.echoes[0]
-    const arrival = { x: echo.x + 10, y: echo.y - 14, w: 12, h: 14 }
-    expect(overlap(pistonBox(piston, sim.frames), echo), 'the Echo box is clear of the head now').toBe(false)
-    expect(overlap(pistonBox(piston, sim.frames), arrival), 'the arrival box is clear of the head now').toBe(false)
     holdWarp(sim)
-    expect(sim.warpRefused, 'the head rises into the arrival box').toBe(true)
-    expect(warpReady(sim), 'no rope to it either').toBe(false)
-    expect(sim.field.echoes.length).toBe(1)
-    expect(overlap(playerBox(sim), { x: piston.x, y: piston.y - 48, w: 32, h: 80 }), 'Pip is not in the head travel').toBe(false)
+    expect(sim.warpRefused).toBe(false)
+    for (let i = 0; i < 120; i++) {
+      stepSim(sim, STILL)
+      const head = pistonBox(piston, sim.frames)
+      const sunk = playerBox(sim)
+      expect(overlap({ ...sunk, h: sunk.h - 0.05 }, head), `head through Pip ${i} frames after the warp`).toBe(false)
+    }
+    expect(sim.deaths).toBe(0)
   })
 
   it('accepts the same spot while the head is going down: it will not reach Pip before he can act', () => {
@@ -938,6 +937,79 @@ describe('a warp never seats Pip in a piston head or a closed door, and a platfo
       const sunk = playerBox(sim)
       expect(overlap({ ...sunk, h: sunk.h - 0.001 }, head), `head through Pip ${i} frames after the warp`).toBe(false)
     }
+  })
+
+  /** A 40-wide hall with one piston at col 20 (phase 0), optionally under a ceiling row over it. */
+  const rodHall = (ceilingRow = -1) =>
+    parseLevel(
+      Array.from({ length: 14 }, (_, r) => {
+        let line = ''
+        for (let c = 0; c < 40; c++) {
+          if (r >= 10 || c === 0 || c === 39 || (r === ceilingRow && c >= 17 && c <= 25)) line += '#'
+          else if (r === 9 && c === 3) line += 'S'
+          else if (r === 9 && c === 20) line += 'p'
+          else if (r === 9 && c === 36) line += 'F'
+          else line += '.'
+        }
+        return line
+      }),
+    )
+
+  /** Leave an Echo under Pip's feet at (x, feet), mid-air. */
+  const leaveEcho = (sim: SimState, x: number, feet: number): void => {
+    Object.assign(sim.player, { x, y: feet - sim.player.h, vx: 0, vy: 0, grounded: false, coyote: 0 })
+    sim.field.airCharges = 1
+    stepSim(sim, { ...STILL, echoPressed: true, echoHeldF: 1 })
+    stepSim(sim, STILL)
+  }
+
+  /** Stand Pip on the floor far left of the rod, wait, then hold C. */
+  const warpFromAfar = (sim: SimState, wait: number): void => {
+    const rod = sim.props.props[0]
+    Object.assign(sim.player, { x: rod.x - 140, y: 160 - sim.player.h, vx: 0, vy: 0, grounded: true })
+    for (let k = 0; k < wait; k++) stepSim(sim, STILL)
+    for (let i = 1; i <= 12; i++) stepSim(sim, { ...STILL, echoPressed: i === 1, echoHeldF: i })
+  }
+
+  it('refuses a warp into the real head while an older Echo holds it low, where the clock says it is higher', () => {
+    const sim = createSim(rodHall(), undefined, { warp: true })
+    const rod = sim.props.props[0]
+    sim.frames = 240
+    stepSim(sim, STILL)
+    stepSim(sim, STILL)
+    leaveEcho(sim, rod.x + 10, rod.y - 8)
+    leaveEcho(sim, rod.x - 10, rod.y + 24)
+    expect(sim.field.echoes.length).toBe(2)
+    warpFromAfar(sim, 33)
+    expect(sim.warpRefused, 'the held head is where the clock sweep does not look').toBe(true)
+    expect(sim.field.echoes.length).toBe(2)
+  })
+
+  it('takes Pip onto a head the Echo is holding, when there is room to ride it up', () => {
+    const sim = createSim(rodHall(), undefined, { warp: true })
+    const rod = sim.props.props[0]
+    sim.frames = 0
+    leaveEcho(sim, rod.x + 10, rod.y - 8)
+    warpFromAfar(sim, 2)
+    expect(sim.warpRefused, 'feet above the real head, open sky').toBe(false)
+    let lowest = 0
+    for (let i = 0; i < 120; i++) {
+      stepSim(sim, STILL)
+      const head = pistonBox(rod, sim.frames)
+      lowest = Math.max(lowest, sim.player.y + sim.player.h - head.y)
+    }
+    expect(sim.deaths).toBe(0)
+    expect(lowest, 'he never sank into the head').toBeLessThan(0.05)
+  })
+
+  it('refuses the same ride under a ceiling that leaves no room for it', () => {
+    const sim = createSim(rodHall(4), undefined, { warp: true })
+    const rod = sim.props.props[0]
+    sim.frames = 0
+    leaveEcho(sim, rod.x + 10, rod.y - 8)
+    warpFromAfar(sim, 2)
+    expect(sim.warpRefused, 'riding up would crush him').toBe(true)
+    expect(warpReady(sim), 'no rope to it either').toBe(false)
   })
 
   it('accepts a warp above the head full reach, and one whose platform only touches the piston column', () => {

@@ -1,4 +1,5 @@
 import {
+  type PistonHead,
   canWarp,
   consumeWarp,
   createEchoField,
@@ -391,8 +392,8 @@ export interface SimState {
    * arrival box is still checked against them, so he never lands inside one.
    */
   readonly warpWalls: Box[]
-  /** One per piston: what its head covers over the warp's lookahead. Refilled once per step. */
-  readonly pistonSweeps: Box[]
+  /** One per piston: its head as the warp sees it. Refilled once per step. */
+  readonly pistonHeads: PistonHead[]
   /** Echoes left in the current room. Only meaningful when `rules.echoLimit` is set. */
   echoesLeft: number
   /** Rooms restarted because the Echo supply ran out — the tally of failed limited rooms. */
@@ -663,7 +664,9 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     roomRegions,
     warpSolids: [],
     warpWalls: [],
-    pistonSweeps: props.props.filter((p) => p.kind === 'piston').map(() => ({ x: 0, y: 0, w: 0, h: 0 })),
+    pistonHeads: props.props
+      .filter((p) => p.kind === 'piston')
+      .map(() => ({ now: { x: 0, y: 0, w: 0, h: 0 }, sweep: { x: 0, y: 0, w: 0, h: 0 }, restTop: 0, stroke: 0 })),
     echoesLeft: rules.echoLimit ?? 0,
     roomRestarts: 0,
     relicCoins,
@@ -1118,13 +1121,19 @@ function fillWarpSolids(sim: SimState): void {
       walls.push(door)
     }
   }
-  // A piston head counts wherever it will be over the next `WARP_PISTON_LOOKAHEAD_F` frames, not only
-  // where it is in its solid half (`sim.pistonSweeps`, the warp's `heads`).
+  // The piston heads, as the warp's `heads`: where each really is right now, and where its clock
+  // takes it over the next `WARP_PISTON_LOOKAHEAD_F` frames.
   let piston = 0
   for (let i = 0; i < sim.props.props.length; i++) {
     const prop = sim.props.props[i]
     if (prop.kind !== 'piston') continue
-    pistonSweepBox(prop, sim.frames, WARP_PISTON_LOOKAHEAD_F, sim.pistonSweeps[piston++])
+    const head = sim.pistonHeads[piston++]
+    // Before this frame's move: that is where the head is when the warp puts Pip down, and
+    // `stepPistons`, which moves it next, takes a rider standing on it from there.
+    pistonBoxBefore(prop, sim.frames, head.now as BoxOut)
+    pistonSweepBox(prop, sim.frames, WARP_PISTON_LOOKAHEAD_F, head.sweep as BoxOut)
+    head.restTop = prop.y
+    head.stroke = prop.clearance ?? PISTON_EXTEND_PX
   }
   for (let i = 0; i < sim.walls.length; i++) out.push(sim.walls[i].box)
 }
@@ -1224,7 +1233,7 @@ function crushedByPiston(sim: SimState): boolean {
 export function warpReady(sim: SimState): boolean {
   // Every dynamic solid (`fillWarpSolids`), so the rope and the rule agree on a door the player's own
   // collision stepped aside for; the well gates keep their end-of-platform exemption.
-  return sim.rules.warp === true && canWarp(sim.field, sim.map, sim.warpSolids, sim.player.h, sim.warpWalls, sim.pistonSweeps)
+  return sim.rules.warp === true && canWarp(sim.field, sim.map, sim.warpSolids, sim.player.h, sim.warpWalls, sim.pistonHeads)
 }
 
 /**
@@ -1316,7 +1325,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
       WARP_FROM.y = sim.player.y
       WARP_FROM.w = PLAYER_W
       WARP_FROM.h = sim.player.h
-      const arrival = consumeWarp(sim.field, map, sim.player.h, sim.warpSolids, sim.warpWalls, sim.pistonSweeps)
+      const arrival = consumeWarp(sim.field, map, sim.player.h, sim.warpSolids, sim.warpWalls, sim.pistonHeads)
       if (arrival === null) {
         sim.warpRefused = true
       } else {
