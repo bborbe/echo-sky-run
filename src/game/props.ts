@@ -155,9 +155,10 @@ export function pistonExtension(p: Prop, frame: number): number {
  * Give the rod this frame's stop and reach. Called once per fixed step, before anything reads the box.
  *
  * An Echo placed in the stroke of a rod that is already out past it draws the head down to its underside
- * at `PISTON_DRAW_PX` and holds it there. When the holder goes, the reach climbs at the stroke's speed. The clock runs on meanwhile, so the head follows it by a
- * fixed distance on the rising half and is back on it where the descending clock comes down to meet it:
- * always within the same stroke, with no second correction and nothing for a respawn to reset.
+ * at `PISTON_DRAW_PX` and holds it there. When the holder goes, the reach climbs at the stroke's speed.
+ * The clock runs on meanwhile, so the head follows it by a fixed distance on the rising half and is back
+ * on it where the descending clock comes down to meet it: always within the same stroke, with no second
+ * correction and nothing for a respawn to reset.
  */
 export function stepPistonStop(
   p: Prop,
