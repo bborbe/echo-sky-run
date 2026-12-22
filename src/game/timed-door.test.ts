@@ -45,6 +45,13 @@ describe('the timed door cycle', () => {
     expect(timedDoorOpen(staggered, 0)).toBe(false)
     expect(timedDoorOpen(staggered, TIMED_DOOR_PERIOD_F - TIMED_DOOR_OPEN_F)).toBe(true)
   })
+
+  it('reads a staggered door from its phase tile', () => {
+    // The phase tiles follow the pistons' convention: each letter starts a quarter cycle later.
+    const map = parseLevel(['................', 'S...U..........F', '################'])
+    const sim = createSim(map)
+    expect(sim.timedDoors[0].phase).toBe(TIMED_DOOR_PERIOD_F / 4)
+  })
 })
 
 describe('a timed door in the engine', () => {

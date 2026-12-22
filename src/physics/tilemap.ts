@@ -1,5 +1,6 @@
 import { sizeOf, type EnemyKind } from '../game/enemies.ts'
 import { PISTON_CYCLE_F, PISTON_H, WINDMILL_H } from '../game/props.ts'
+import { TIMED_DOOR_PERIOD_F } from '../game/timed-door.ts'
 import { TILE } from './constants.ts'
 
 /** Level tiles are one character each, so a level is a list of equal-length strings. */
@@ -98,6 +99,21 @@ export const TIMED_DOOR = 'T'
  * square, collected once on contact and kept across a death. `c` is unused by every other tile.
  */
 export const RELIC_COIN = 'c'
+/**
+ * Timed door phase tiles, the same convention as the pistons: the plain `T` starts at phase 0 and
+ * each further tile starts a quarter of the door's cycle (`60` f) later, so a row can be staggered
+ * without a second level format. `U`, `V` and `W` are otherwise unused characters.
+ */
+export const TIMED_DOOR_PHASE_1 = 'U'
+export const TIMED_DOOR_PHASE_2 = 'V'
+export const TIMED_DOOR_PHASE_3 = 'W'
+/** Every timed door tile and the phase it starts, in the order `findTimedDoorSpawns` reads them. */
+export const TIMED_DOOR_PHASE_TILES: readonly (readonly [string, number])[] = [
+  [TIMED_DOOR, 0],
+  [TIMED_DOOR_PHASE_1, TIMED_DOOR_PERIOD_F / 4],
+  [TIMED_DOOR_PHASE_2, TIMED_DOOR_PERIOD_F / 2],
+  [TIMED_DOOR_PHASE_3, (TIMED_DOOR_PERIOD_F * 3) / 4],
+]
 
 export interface TileMap {
   readonly cols: number
@@ -272,10 +288,12 @@ export function findLatchedDoorSpawns(map: TileMap): { x: number; y: number }[] 
  * Where the level's timed doors stand. Same feet-anchored 3-tile box as `findDoorSpawns`; the
  * difference is the cycle `src/game/timed-door.ts` reads, not the geometry.
  */
-export function findTimedDoorSpawns(map: TileMap): { x: number; y: number }[] {
-  const spawns: { x: number; y: number }[] = []
-  for (const cell of findTiles(map, TIMED_DOOR)) {
-    spawns.push({ x: cell.x, y: cell.y + TILE - DOOR_TILES_H * TILE })
+export function findTimedDoorSpawns(map: TileMap): { x: number; y: number; phase: number }[] {
+  const spawns: { x: number; y: number; phase: number }[] = []
+  for (const [ch, phase] of TIMED_DOOR_PHASE_TILES) {
+    for (const cell of findTiles(map, ch)) {
+      spawns.push({ x: cell.x, y: cell.y + TILE - DOOR_TILES_H * TILE, phase })
+    }
   }
   return spawns
 }

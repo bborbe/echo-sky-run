@@ -42,8 +42,9 @@ export interface Echo {
    * `x` at the previous fixed step. The painter blends it into `x` by the same `alpha` it blends
    * Pip's own position by, so a moving Echo is drawn on the cadence he is. Without it the platform
    * snaps once per fixed step while the rider glides, and the two shimmer against each other on any
-   * display faster than the sim. Absent on a static Echo and on a fixture that predates the blend;
-   * the painter then draws at `x`, which is the same frame a still platform has anyway.
+   * display faster than the sim. `placeEcho` sets it and `stepSim` stamps it every frame before the
+   * movers run, so an Echo that does not move this frame has `prevX === x`; the optional type only
+   * covers a hand-built fixture, which the painter draws at `x`.
    */
   prevX?: number
   readonly w: number
