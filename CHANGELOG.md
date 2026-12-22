@@ -16,8 +16,6 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - chore: the old level 1-3 stays playable as the debug room `?level=test-old-1-3`. The room `?level=test-1-3-a` is gone; it is level 1-3 now.
 
-- fix: small Pip no longer falls out of Rooftop Ruse when he just runs on from the start. The cloth between the first two roofs ended under the next roof, with nothing below; a wall closes it.
-
 - fix: nobody gets over a wall that reaches the top of the picture any more. Such a wall ended there, so in Rooftop Ruse two Echoes took Pip over the clock tower, past the whole ruse, and one took him over the last wall and out of the level. It now goes on above the picture, in every level.
 
 - fix: the tools play the level 1-3 that ships, on its own scripted route, and a second, sprinting route is its fast one. The pit check no longer takes a roof over a hollow, walled house for a pit.

@@ -5,7 +5,7 @@
  * a non-`.level.ts` name, so it can never enter the catalogue, the map or the bundle's level list. It is the
  * one layout with a windmill to ride, three Echoes in a row and a view-high climb, so the tests of the
  * engine and the tools that were measured on it (the climb seal, check M, the checkpoint gaps, the assists,
- * the live preview, the browser's windmill ride) point here and keep their numbers, now that `?level=1-3` is
+ * the browser's windmill ride) point here and keep their numbers, now that `?level=1-3` is
  * Rooftop Ruse. `?level=test-old-1-3` loads it.
  */
 // Level 1-3 "Windmill Rise". Seven beats — base, wind lesson, first lift, bridge, mill balcony
