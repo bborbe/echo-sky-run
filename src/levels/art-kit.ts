@@ -52,14 +52,12 @@ export type Decor =
   | { readonly kind: 'chimney'; readonly col: number; readonly floorRow: number; readonly height: number }
   /**
    * The great mill's works. `pit` is the shaft under a lift's planks, `floorRow` its bottom; `press` the
-   * banded guides a press's head runs between; `axle` the upright shaft; `hoist` a sack on its rope.
+   * iron guides a press's stamp runs between; `axle` the upright shaft; `hoist` a sack on its rope.
    */
   | { readonly kind: 'pit' | 'press'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
   | { readonly kind: 'axle' | 'hoist'; readonly col: number; readonly floorRow: number; readonly height: number }
   | { readonly kind: 'millstones' | 'porch'; readonly col: number; readonly floorRow: number }
-  /** The Echo's own ring on a chalk plaque, its middle `height` px over the floor: here one belongs. */
-  | { readonly kind: 'echoring'; readonly col: number; readonly floorRow: number; readonly height: number }
-  /** The balcony: its balustrade, and the open cot the goal bell hangs in, `height` px to its beam. */
+  /** The balcony: its balustrade, and the open cot the goal bell hangs in, `height` px to its ridge. */
   | { readonly kind: 'railing'; readonly col: number; readonly floorRow: number; readonly tiles: number }
   | { readonly kind: 'belfry'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
   | ArchSpan
@@ -214,13 +212,36 @@ export interface MillApproach {
   readonly fromScale: number
   readonly toScale: number
   readonly over: number
+  /** Shows the bell in its cot at the mill's gallery: where the level ends. */
+  readonly bell?: boolean
   readonly wallCol: number
 }
 
-/** Marks that light up while a gate is held open: chevrons that climb over a lift, and point out through the gate. */
+/**
+ * A high gate beside a lift. While it is held its leaf stands over its lintel and the morning falls through
+ * it onto the lift's planks; chevrons ride up on the lift's head, and only while it rises.
+ */
 export interface GateGuide {
   readonly door: { readonly col: number; readonly row: number }
-  readonly marks: readonly { readonly col: number; readonly floorRow: number; readonly points: 'up' | 'right' }[]
+  /** The lift's left column and the row of its planks, and how far into the room the light reaches. */
+  readonly lift: { readonly col: number; readonly row: number }
+  readonly lightFromCol: number
+}
+
+/**
+ * A piston that comes down on whoever is under it. It is drawn as a stamp hanging from its frame, whose
+ * underside is at `frameRow`, and never as a lift: what is safe to stand on has the yellow head.
+ */
+export interface Stamp {
+  readonly col: number
+  readonly row: number
+  readonly frameRow: number
+}
+
+/** A framed picture of the Echo on a wall, its platform line at `row`: leave one here. */
+export interface EchoSpot {
+  readonly col: number
+  readonly row: number
 }
 
 export interface ArtKit {
@@ -248,6 +269,8 @@ export interface ArtKit {
   readonly struts?: readonly Strut[]
   readonly water?: readonly Watercourse[]
   readonly gateGuide?: GateGuide
+  readonly stamps?: readonly Stamp[]
+  readonly echoSpots?: readonly EchoSpot[]
   /** The goal is a bell instead of a flag: it hangs in the goal's cell, and swings once Pip has reached it. */
   readonly bell?: boolean
 }

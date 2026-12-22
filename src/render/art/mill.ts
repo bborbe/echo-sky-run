@@ -41,19 +41,13 @@ function drawPit(pen: TownPen, x: number, floor: number, w: number, h: number): 
   }
 }
 
-/** The guides of a press: two uprights banded in red, behind the head that runs between them. */
+/** The guides of a press: a worn iron plate on the wall between two rails. Quiet, so the stamp is not. */
 function drawPressGuides(pen: TownPen, x: number, floor: number, w: number, h: number): void {
   const top = floor - h
-  // The stretch of wall the head sweeps is worn bright, so its reach shows while it is down.
-  pen.rect(x, top, w, h, 'cellarLit')
-  for (let y = top + 6; y < floor - 4; y += 12) pen.rect(x + 4, y, w - 8, 1, 'cellar')
-  for (const px of [x - 6, x + w]) {
-    for (let j = 0; j < h; j++) {
-      const band = Math.floor((j + (px < x ? 0 : 6)) / 6) & 1
-      pen.rect(px, top + j, 6, 1, band ? 'chalk' : 'sail')
-      pen.dot(px + 5, top + j, band ? 'chalkShade' : 'sailShade')
-    }
-  }
+  pen.rect(x - 5, top, w + 10, h, 'cellarDeep')
+  pen.rect(x, top, w, h, 'cellarShade')
+  for (let y = top + 6; y < floor - 4; y += 12) for (const px of [x - 4, x + w + 2]) pen.rect(px, y, 2, 2, 'cellarLit')
+  for (const px of [x, x + w - 2]) pen.rect(px, top, 2, h, 'chalkDeep')
 }
 
 /** The mill's upright shaft: an oak axle, hooped, with a collar where it passes a floor. */
@@ -123,48 +117,36 @@ function drawRailing(pen: TownPen, x: number, floor: number, w: number): void {
   }
 }
 
-/** The Echo's own ring on a chalk plaque: here one belongs. The bell's cot and the second lift carry one each. */
-function drawRing(pen: TownPen, cx: number, cy: number): void {
-  for (let dy = -13; dy <= 13; dy++) {
-    for (let dx = -13; dx <= 13; dx++) {
-      const r = Math.hypot(dx, dy)
-      if (r > 13.4) continue
-      pen.dot(cx + dx, cy + dy, r > 12 ? 'waterShade' : (r > 7 && r < 10) || (Math.abs(dx) < 2.5 && Math.abs(dy) < 2.5) ? 'waterShade' : 'pane')
-    }
-  }
-}
-
 /**
- * The bell's own cot, standing open on the balcony: two slender legs, a beam, a red roof. `h` is the
- * height of its beam over the floor. The bell is not here: it is the goal, and it moves.
+ * The bell's own cot, standing open on the balcony: two slender legs under a low red gable, `h` px to its
+ * ridge. Low on purpose: whoever stands under it still sees its roof. The bell is not here: it is the
+ * goal, and it moves.
  */
 function drawBelfry(pen: TownPen, x: number, floor: number, w: number, h: number): void {
-  const beam = floor - h
+  const ridge = floor - h
   const mid = x + Math.round(w / 2)
+  const reach = Math.round(w / 2) + 10
+  const band = 8
   for (const px of [x, x + w - 6]) {
-    pen.rect(px, beam, 6, h, 'timber')
-    pen.rect(px, beam, 2, h, 'timberLit')
+    pen.rect(px, ridge + 26, 6, h - 26, 'timber')
+    pen.rect(px, ridge + 26, 2, h - 26, 'timberLit')
     pen.rect(px - 2, floor - 6, 10, 6, 'chalkShade')
     pen.rect(px - 2, floor - 6, 10, 1, 'chalk')
   }
-  // Braces under the beam, and none lower: the way in is open.
-  for (let k = 0; k < 14; k++) {
-    pen.rect(x + 6 + k, beam + 17 - k, 2, 3, 'timberLit')
-    pen.rect(x + w - 8 - k, beam + 17 - k, 2, 3, 'timberLit')
-  }
-  pen.rect(x - 5, beam, w + 10, 5, 'timber')
-  pen.rect(x - 5, beam, w + 10, 1, 'timberLit')
-  // The roof: steep courses, wide eaves, a brass ball.
-  const rise = Math.round(w * 0.42)
-  for (let j = 0; j < rise; j++) {
-    const half = Math.round((w / 2 + 9) * (1 - j / rise) ** 1.25) + 1
-    for (let i = -half; i <= half; i++) {
-      const course = j % 5 === 0 || (i + 200 + (Math.floor(j / 5) & 1) * 4) % 8 === 0
-      pen.dot(mid + i, beam - 1 - j, course ? 'sailShade' : i < -half * 0.2 ? 'sailLit' : 'sail')
+  for (let i = -reach; i <= reach; i++) {
+    const top = ridge + Math.round(Math.abs(i) * 0.6)
+    // The gable's boards, down to the tie beam: the bell stands out against them.
+    if (Math.abs(i) < w / 2) pen.rect(mid + i, top + band, 1, Math.max(0, ridge + 28 - top - band), (i + 200) % 8 === 0 ? 'ruinShade' : 'ruinLit')
+    for (let j = 0; j < band; j++) {
+      const course = j === 4 || (i + 200 + (j > 4 ? 4 : 0)) % 8 === 0
+      pen.dot(mid + i, top + j, j === band - 1 ? 'timberLit' : course ? 'sailShade' : i < 0 ? 'sailLit' : 'sail')
     }
   }
-  pen.rect(mid - 1, beam - rise - 7, 2, 7, 'timber')
-  pen.rect(mid - 2, beam - rise - 10, 4, 4, 'butter')
+  pen.rect(x, ridge + 28, w, 4, 'timber')
+  pen.rect(x, ridge + 28, w, 1, 'timberLit')
+  // The tie beam is open in the middle, where the bell swings.
+  for (let i = -17; i <= 17; i++) for (let j = 28; j < 32; j++) pen.dot(mid + i, ridge + j, 'ruinLit')
+  pen.rect(mid - 9, ridge + band, 18, 3, 'timber')
 }
 
 /** The mill's front door from outside: a chalk arch round the opening, and a lantern. */
@@ -188,7 +170,7 @@ function drawPorch(pen: TownPen, x: number, floor: number): void {
 
 export type MillDecor = Extract<
   Decor,
-  { kind: 'pit' | 'press' | 'axle' | 'millstones' | 'hoist' | 'railing' | 'belfry' | 'porch' | 'echoring' }
+  { kind: 'pit' | 'press' | 'axle' | 'millstones' | 'hoist' | 'railing' | 'belfry' | 'porch' }
 >
 
 export function drawMillDecor(pen: TownPen, d: MillDecor): void {
@@ -209,35 +191,33 @@ export function drawMillDecor(pen: TownPen, d: MillDecor): void {
       return drawRailing(pen, x, floor, Math.round(d.tiles * TILE))
     case 'belfry':
       return drawBelfry(pen, x, floor, Math.round(d.tiles * TILE), d.height)
-    case 'echoring':
-      return drawRing(pen, x, floor - d.height)
     case 'porch':
       return drawPorch(pen, x, floor)
   }
 }
 
 export function isMillDecor(d: Decor): d is MillDecor {
-  return ['pit', 'press', 'axle', 'millstones', 'hoist', 'railing', 'belfry', 'porch', 'echoring'].includes(d.kind)
+  return ['pit', 'press', 'axle', 'millstones', 'hoist', 'railing', 'belfry', 'porch'].includes(d.kind)
 }
 
 // ---------------------------------------------------------------------------------------------------
 // The bell
 // ---------------------------------------------------------------------------------------------------
 
-export const BELL_W = 30
-export const BELL_H = 28
+export const BELL_W = 28
+export const BELL_H = 22
 
 export type BellInk = 'edge' | 'brass' | 'lit' | 'dark'
 
 /** One pixel of the bell's body, or null outside it: a crown, a waist, a flared lip. */
 export function bellInk(x: number, y: number): BellInk | null {
   const half = (row: number): number =>
-    row < 0 || row >= BELL_H ? -1 : row < 3 ? 3 : row < 6 ? 5 + (row - 3) * 1.6 : row < 21 ? 9.5 + ((row - 6) / 15) ** 2 * 2.6 : Math.min(14.5, 12 + (row - 20) * 0.8)
+    row < 0 || row >= BELL_H ? -1 : row < 2 ? 3 : row < 5 ? 5 + (row - 2) * 1.5 : row < 17 ? 9 + ((row - 5) / 12) ** 2 * 2.4 : Math.min(13.5, 11.4 + (row - 16) * 0.8)
   const dx = x + 0.5 - BELL_W / 2
   if (Math.abs(dx) > half(y)) return null
   const rim = Math.abs(dx) > half(y) - 1.2 || Math.abs(dx) > half(y - 1) || y === BELL_H - 1
   if (rim) return 'edge'
-  if (y === 8 || y === 20) return 'dark'
+  if (y === 7 || y === 16) return 'dark'
   if (dx < -2 && dx > -half(y) + 3 && dx < -half(y) + 7) return 'lit'
   return dx > half(y) * 0.45 ? 'dark' : 'brass'
 }

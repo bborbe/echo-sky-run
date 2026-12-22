@@ -14,6 +14,7 @@ import {
   SAIL_TURN_F,
   SUN,
   paintMorning,
+  paintGalleryBell,
   paintNearTower,
   paintSails,
   type SceneLayer,
@@ -420,6 +421,13 @@ export class Background {
     ctx.rect(0, 0, wall, this.canvas.height)
     ctx.clip()
     ctx.drawImage(tower, x - (tower.width * s) / 2, hub - NEAR_MILL.head(full) * k * s, tower.width * s, tower.height * s)
+    if (a.bell === true) {
+      ctx.save()
+      ctx.translate(x, foot)
+      ctx.scale(scale * k, scale * k)
+      paintGalleryBell(ctx, 0.12 * Math.sin(frames / 40))
+      ctx.restore()
+    }
     this.drawSails(x, hub, (MILL.sailR + 2) * scale * k, frames)
     ctx.restore()
   }
