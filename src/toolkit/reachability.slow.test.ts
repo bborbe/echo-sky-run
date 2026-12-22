@@ -110,6 +110,13 @@ describe('the three-valued contract', () => {
     expect(result.reason).toContain('exhausted')
   })
 
+  it('reports the same walled-off goal unreachable with the warp rule on: a warp cannot cross a wall', () => {
+    const result = solve({ rows: WALLED_OFF_ROWS, target: GOAL, echo: true, strip: true, rules: { warp: true } })
+    expect(result.verdict).toBe('unreachable')
+    expect(result.stats.engine).toBe('exact')
+    expect(result.reason).toContain('exhausted')
+  })
+
   it('reports a capped run as inconclusive and names the cap, never unreachable', () => {
     const result = solve({
       rows: LEVEL_1_1_SPEC.rows,
