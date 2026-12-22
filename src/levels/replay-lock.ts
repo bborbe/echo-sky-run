@@ -1,5 +1,5 @@
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
-import { crossedBoundaries } from '../game/splits.ts'
+import { recordSplits } from '../game/splits.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 import type { RecordedFinish, RecordedSection } from './record.ts'
 
@@ -29,7 +29,7 @@ export function replayLocked(
   let fromX = sim.player.x
   for (const input of inputs) {
     stepSim(sim, input)
-    for (const index of crossedBoundaries(sectionBounds, fromX, sim.player.x)) crossed[index] ??= sim.frames
+    recordSplits(crossed, sectionBounds, fromX, sim.player.x, sim.frames)
     fromX = sim.player.x
   }
   return {

@@ -205,7 +205,8 @@ export const LEVEL_1_2_COLS = COLS
 /**
  * Where the level's sections end, in x pixels, each crossed from left to right on the way through the
  * cellars: past the first gate and down the shaft, through the cellar gate, and into the wheel pit. The
- * climb and the race are the last section. The run to the left at the start crosses none of them.
+ * climb and the race are the last section. The run to the left at the start crosses none of them;
+ * a step back there can cross the second one's x, which `recordSplits` ignores until the first is passed.
  */
 export const LEVEL_1_2_SECTION_BOUNDS: readonly number[] = [
   GATE.granary.toCol * TILE,
