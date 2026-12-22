@@ -6,7 +6,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { LEVEL_1_1_ROWS } from './level1-1.level.ts'
 import { LEVEL_1_1_REPLAY } from './level1-1.replay.ts'
 import { LEVEL_1_1_PROFILE, runLevel11Route } from './level1-1.route.ts'
-import { recordLevelRun, recordRun } from './record.ts'
+import { enemyFreeRows, recordLevelRun, recordRun } from './record.ts'
 import { decodeInputs } from './replay-format.ts'
 
 /** The same enemy-free map the recorder and the level's own tests use. */
@@ -38,6 +38,11 @@ describe('recording a level 1-1 run', () => {
       runLevel11Route({ rows, record }),
     )
     expect(recorded).toEqual(LEVEL_1_1_REPLAY)
+  })
+
+  it('strips every enemy tile, the Glow-Bat and the Mirror-Slime included, from the replay map', () => {
+    const rows = ['..S.gtbrwGM?..F', '##############']
+    expect(enemyFreeRows(rows)).toEqual(['..S...........F', '##############'])
   })
 
   it('derives the run from the inputs, not from the fixture', () => {
