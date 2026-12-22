@@ -4,14 +4,15 @@ import { JOINED_NETS, LEVEL_META, LEVEL_ROWS } from '../levels/test/test-harbour
 import { overlapsSolid } from '../physics/collision.ts'
 import { ACCEL, CLIMB_SPEED, JUMP_OFF_VX, PLAYER_W, RUN_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
-import { parseLevel, SAW_BLADE, WATER, WIND_RIGHT } from '../physics/tilemap.ts'
+import { NIMBUS, parseLevel, SAW_BLADE, WATER, WIND_RIGHT } from '../physics/tilemap.ts'
+import { WARP_HOLD_F } from '../echo/echo.ts'
 import { mulberry32 } from '../toolkit/fuzz.ts'
 import { cloneSim, stateKey } from '../toolkit/reachability.ts'
 import { DEFAULT_BINDINGS } from '../ui/bindings.ts'
 import { pressKey, readLevelInput, releaseKey, type KeyEdge } from '../ui/level-input.ts'
 import type { CargoSpec } from './cargo.ts'
 import { SAW_CUT_F, WATER_PIP_FLOAT_PX_F, WIND_PIP_PX_F } from './forces.ts'
-import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
+import { createSim, stepSim, type SimInput, type SimRules, type SimState } from './sim.ts'
 
 // Nets and moving cargo together, driven through the real fixed step with real inputs: no hand-set
 // velocity, no hand-set `climb`. A test may put Pip on another spot before the first step.
@@ -72,13 +73,13 @@ function room(at?: { col: number; feetRow: number }): SimState {
 const NET_COL = 10
 
 /** A net at column 10, rows 2 to 8, over a floor at row 12, with cargo and a few cells changed. */
-function netWith(cargo: readonly CargoSpec[], cells: readonly (readonly [number, number, string])[] = [], net = [2, 8]): SimState {
+function netWith(cargo: readonly CargoSpec[], cells: readonly (readonly [number, number, string])[] = [], net = [2, 8], more: SimRules = {}): SimState {
   const grid = Array.from({ length: 14 }, (_, row) => Array.from({ length: 30 }, (): string => (row >= 12 ? '#' : '.')))
   for (let row = net[0]; row <= net[1]; row++) grid[row][NET_COL] = 'R'
   grid[11][2] = 'S'
   grid[11][28] = 'F'
   for (const [col, row, ch] of cells) grid[row][col] = ch
-  return createSim(parseLevel(grid.map((r) => r.join(''))), undefined, { momentumEcho: true, cargo })
+  return createSim(parseLevel(grid.map((r) => r.join(''))), undefined, { momentumEcho: true, cargo, ...more })
 }
 
 /** Put Pip in front of the net with his feet at `y` and grab it: one frame with up, then he holds still. */
@@ -255,6 +256,89 @@ describe('leaving a net with the real keys, ArrowUp being up and jump at once', 
     until(sim, () => sim.cargo.cargo[0].x < sim.player.x - 8 && sim.cargo.cargo[0].x + 80 > sim.player.x + 24)
     until(sim, () => sim.cargoRiding === 0, () => ({ down: true, jump: true }), 40)
     expect(rise(sim, { down: true, jump: true })).toBe(0)
+  })
+})
+
+describe('what ends the letting go', () => {
+  it('a jump pressed in the air after a drop is a jump again: held, it jumps on where he lands', () => {
+    for (const again of [false, true]) {
+      const sim = netWith([shuttle(12, 9, 4)])
+      hang(sim, 5 * TILE)
+      const c = sim.cargo.cargo[0]
+      until(sim, () => c.x !== c.prevX && c.x < sim.player.x - 8 && c.x + c.w > sim.player.x + 48)
+      step(sim, { down: true, jump: true, jumpPressed: true })
+      step(sim, { jump: again, jumpPressed: again })
+      // Long enough that the press itself is no longer buffered when he lands.
+      let air = 0
+      until(sim, () => sim.cargoRiding === 0, () => (air++, { jump: true }), 60)
+      expect(air).toBeGreaterThan(8)
+      const from = feet(sim)
+      for (let f = 0; f < 6; f++) step(sim, { jump: true })
+      expect(from - feet(sim) > 8, `pressed again: ${again}`).toBe(again)
+    }
+  })
+
+  it('a warp does: what he lands on from the Echo is a landing like any other', () => {
+    const sim = netWith([shuttle(12, 9, 4)], [], [2, 8], { warp: true })
+    sim.field.echoes.push({ x: 13 * TILE, y: 7 * TILE, w: 32, h: 4, life: 240, maxLife: 240, vx: 0 })
+    hang(sim, 5 * TILE)
+    step(sim, { down: true, jump: true, jumpPressed: true, echoPressed: true, echoHeldF: 1 })
+    expect([sim.player.letGo, sim.field.echoes.length]).toEqual([true, 1])
+    for (let f = 2; f <= WARP_HOLD_F && sim.field.echoes.length > 0; f++) step(sim, { jump: true, echoHeldF: f })
+    expect([sim.field.echoes.length, sim.player.letGo]).toEqual([0, false])
+  })
+})
+
+describe('a hit that throws him off Nimbus and off the net', () => {
+  /** The deck's place in its cycle when he is thrown, so that some of the runs meet it. */
+  const PHASES = Array.from({ length: 27 }, (_, i) => i * 16)
+
+  function thrown(deckRow: number, tiles: number, phase: number, y: number, keys: Partial<SimInput>): SimState {
+    const deck = shuttle(tiles, deckRow, tiles > 0 ? 4 : 12)
+    if (deck.look === 'ship') throw new Error('a ship has no phase')
+    const sim = netWith([{ ...deck, path: { ...deck.path, phase } }], [[NET_COL, 5, SAW_BLADE], [26, 11, NIMBUS]], [2, 8])
+    sim.frames = SAW_CUT_F
+    hang(sim, y)
+    sim.nimbus.mounted = true
+    until(sim, () => !sim.nimbus.mounted, () => ({}), 200)
+    expect(sim.player.vy).toBeLessThan(0)
+    // The saw would cut him again at once; this is about the one hit.
+    sim.invuln = 90
+    step(sim, keys)
+    return sim
+  }
+
+  it('does not jump on the deck he falls on because ArrowUp is still held from the climb', () => {
+    const keys = { up: true, jump: true }
+    let landings = 0
+    for (const phase of PHASES) {
+      const sim = thrown(9, 12, phase, 5.5 * TILE, keys)
+      for (let f = 0; f < 90 && !sim.player.grounded; f++) step(sim, keys)
+      if (sim.cargoRiding !== 0) continue
+      landings++
+      const from = feet(sim)
+      for (let f = 0; f < 6; f++) step(sim, keys)
+      expect(feet(sim), `phase ${phase}`).toBe(from)
+    }
+    expect(landings).toBeGreaterThan(3)
+  })
+
+  it('lands at the bounce’s peak with his speed over the ground', () => {
+    let early = 0
+    for (const tiles of [12, -12]) {
+      for (const phase of PHASES) for (let y = 5 * TILE + 2; y < 5 * TILE + 13; y++) {
+        const sim = thrown(4, tiles, phase, y, {})
+        const c = sim.cargo.cargo[0]
+        for (let f = 0; f < 60 && !sim.player.grounded; f++) {
+          const [vx, vy, letGo] = [sim.player.vx, sim.player.vy, sim.player.letGo]
+          step(sim, { right: true })
+          if (sim.cargoRiding !== 0 || c.x === c.prevX) continue
+          if (letGo && vy >= 0 && vy <= CLIMB_SPEED) early++
+          expect(sim.player.vx + c.x - c.prevX, `from y ${y}, deck ${tiles}`).toBeCloseTo(Math.min(vx + ACCEL, RUN_MAX))
+        }
+      }
+    }
+    expect(early).toBeGreaterThan(3)
   })
 })
 
