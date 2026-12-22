@@ -10,7 +10,7 @@
 //   - solids carry a dark edge, decoration never does. That one difference is what tells a player what
 //     he can stand on, so no decoration colour is a terrain colour.
 
-import type { ArchSpan, Decor, MeadowKit, TileRegion } from '../../levels/art-kit.ts'
+import type { ArchSpan, ChainRun, Decor, MeadowKit, TileRegion, Watercourse, WaterWheel } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
 import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { hash, Pen as KitPen, type KitGrid } from './kit-grid.ts'
@@ -416,6 +416,261 @@ export function pinwheelHub(d: { readonly col: number; readonly floorRow: number
   return { x: Math.round(d.col * TILE), y: d.floorRow * TILE - d.height }
 }
 
+/** A cottage of the mill village, seen behind the street: plaster, timber frame, a pitched roof. */
+function drawCottage(pen: Pen, x0: number, floor: number, w: number, h: number, red: boolean): void {
+  const top = floor - h
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const y = top + j
+      const x = x0 + i
+      const footing = floor - y <= 9
+      if (footing) pen.dot(x, y, y % 5 === 0 || (x + (Math.floor(y / 5) & 1) * 5) % 10 === 0 ? 'ruinShade' : 'brick')
+      else pen.dot(x, y, i > w - 6 ? 'plasterShade' : hash(x >> 1, y >> 1) > 0.965 ? 'plasterShade' : 'plaster')
+    }
+  }
+  // The frame: posts, two rails and a brace in each outer bay.
+  const post = (x: number): void => {
+    pen.rect(x, top, 3, h - 9, 'timber')
+    pen.rect(x, top, 1, h - 9, 'timberLit')
+  }
+  const bays = Math.max(2, Math.round(w / 26))
+  for (let b = 0; b <= bays; b++) post(x0 + Math.round((b * (w - 3)) / bays))
+  const rail = floor - 9 - Math.round((h - 9) * 0.5)
+  pen.rect(x0, rail, w, 2, 'timber')
+  pen.rect(x0, top, w, 3, 'timber')
+  const bay = (w - 3) / bays
+  for (let b = 0; b < bays; b++) {
+    const bx = Math.round(x0 + b * bay) + 3
+    const bw = Math.round(bay) - 3
+    const mid = bx + Math.floor(bw / 2)
+    if (b === Math.floor(bays / 2)) {
+      // The door, arched, with a lit edge.
+      pen.rect(mid - 7, floor - 24, 14, 24, 'chalk')
+      pen.rect(mid - 5, floor - 22, 10, 22, 'sailShade')
+      pen.rect(mid - 5, floor - 22, 2, 22, 'sail')
+      pen.rect(mid + 2, floor - 11, 2, 2, 'butter')
+    } else {
+      const n = floor - 9 - rail - 2
+      for (let k = 0; k < n; k++) pen.rect(bx + Math.round((k * (bw - 2)) / n), rail + 2 + k, 2, 1, 'timberLit')
+    }
+    // A window over the rail, with shutters and a box of flowers.
+    const wy = top + 7
+    const wh = Math.max(8, rail - wy - 6)
+    pen.rect(mid - 5, wy - 1, 10, wh + 2, 'chalk')
+    pen.rect(mid - 4, wy, 8, wh, 'window')
+    pen.rect(mid - 1, wy, 1, wh, 'chalk')
+    pen.rect(mid - 8, wy, 3, wh, red ? 'slate' : 'sail')
+    pen.rect(mid + 5, wy, 3, wh, red ? 'slate' : 'sail')
+    pen.rect(mid - 5, wy + wh + 1, 10, 2, 'timber')
+    for (let k = 0; k < 5; k++) pen.rect(mid - 5 + k * 2, wy + wh - 1 + (k & 1), 2, 2, k % 2 ? 'stem' : 'poppy')
+  }
+  // The roof: courses of tiles between two raked edges, and a chimney.
+  const rise = Math.round(w * 0.42)
+  const eave = 6
+  pen.rect(x0 + w - 18, top - rise - 1, 8, rise, 'brick')
+  pen.rect(x0 + w - 18, top - rise - 1, 2, rise, 'brickShade')
+  pen.rect(x0 + w - 20, top - rise - 3, 12, 3, 'chalk')
+  for (let j = 0; j < rise; j++) {
+    const inset = Math.round((j * (w / 2 + eave - 10)) / rise)
+    const y = top - 1 - j
+    for (let x = x0 - eave + inset; x < x0 + w + eave - inset; x++) {
+      const course = j % 5 === 0 || (x + (Math.floor(j / 5) & 1) * 4) % 8 === 0
+      const lit = x < x0 + w * 0.4
+      pen.dot(x, y, red ? (course ? 'sailShade' : lit ? 'sailLit' : 'sail') : course ? 'chalkDeep' : 'slate')
+    }
+  }
+  pen.rect(x0 - eave, top - 1, w + eave * 2, 2, 'timberLit')
+}
+
+/** The inside of a house, cut open: a plastered back wall with its beams, or a cellar's vaulted stone. */
+function drawRoom(pen: Pen, x0: number, floor: number, w: number, h: number, style: 'plaster' | 'calm' | 'vault'): void {
+  const top = floor - h
+  if (style === 'calm') {
+    // Nothing on it but a skirting, a beam and a post at either end.
+    pen.rect(x0, top, w, h, 'limewash')
+    pen.rect(x0, floor - 8, w, 8, 'fence')
+    pen.rect(x0, floor - 9, w, 1, 'timberLit')
+    pen.rect(x0, top, w, 4, 'timber')
+    pen.rect(x0, top + 4, w, 1, 'timberLit')
+    for (const x of [x0, x0 + w - 4]) {
+      pen.rect(x, top, 4, h, 'timber')
+      pen.rect(x, top, 1, h, 'timberLit')
+    }
+    return
+  }
+  if (style === 'vault') {
+    // An undercroft cut into the chalk: tall open arches on slender piers, the valley behind them.
+    const span = 6 * TILE
+    const half = span / 2 - 9
+    const crown = h - 26
+    for (let i = 0; i < w; i++) {
+      const x = x0 + i
+      const inBay = ((x % span) + span) % span
+      const u = (inBay - span / 2 + 0.5) / half
+      const arch = Math.abs(u) < 1 ? crown - half + Math.sqrt(1 - u * u) * half : -1
+      for (let up = 1; up <= h; up++) {
+        const y = floor - up
+        if (up <= arch) {
+          // A low parapet closes the foot of the arch.
+          if (up <= 11) pen.dot(x, y, up >= 10 ? 'ruinLit' : (x + (up > 5 ? 6 : 0)) % 12 === 0 || up === 5 ? 'cellarShade' : 'cellarLit')
+          continue
+        }
+        const pier = arch < 0
+        const near = pier ? Math.min(inBay, span - inBay) : 99
+        if (arch > 0 && up <= arch + 4) pen.dot(x, y, u < 0 ? 'cellarShade' : 'ruinLit')
+        else if (pier && up < crown - half) pen.dot(x, y, y % 12 === 0 ? 'cellarShade' : near > 6 ? (inBay < span / 2 ? 'cellarShade' : 'ruinLit') : 'ruin')
+        else if (pier && up < crown - half + 5) pen.dot(x, y, 'cellarShade')
+        else {
+          const seam = y % 8 === 0 || (x + (Math.floor(y / 8) & 1) * 9) % 18 === 0
+          pen.dot(x, y, h - up < 5 ? 'cellarShade' : seam && hash(x >> 3, y >> 3) > 0.45 ? 'cellarLit' : 'ruin')
+        }
+      }
+    }
+    return
+  }
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const x = x0 + i
+      const y = top + j
+      const wains = floor - y <= 14
+      if (wains) pen.dot(x, y, x % 8 === 0 || floor - y === 14 ? 'timberLit' : 'fence')
+      else pen.dot(x, y, hash(x >> 2, y >> 2) > 0.95 ? 'fenceShade' : 'plaster')
+    }
+  }
+  pen.rect(x0, top, w, 4, 'timber')
+  pen.rect(x0, top + 4, w, 1, 'timberLit')
+  const bays = Math.max(1, Math.round(w / 56))
+  for (let b = 0; b <= bays; b++) {
+    const x = x0 + Math.round((b * (w - 4)) / bays)
+    pen.rect(x, top, 4, h, 'timber')
+    pen.rect(x, top, 1, h, 'timberLit')
+    for (let k = 0; k < 12; k++) {
+      if (b < bays) pen.rect(x + 4 + k, top + 15 - k, 2, 2, 'timber')
+      if (b > 0) pen.rect(x - 2 - k, top + 15 - k, 2, 2, 'timber')
+    }
+    if (b === bays || h < 60) continue
+    // A tall window per bay, open to the morning.
+    const mid = x + Math.round(w / bays / 2)
+    const wh = Math.min(34, h - 46)
+    const wy = top + 18
+    pen.rect(mid - 11, wy - 2, 23, wh + 4, 'timberLit')
+    for (let k = 0; k < wh; k++) for (let i = -9; i <= 9; i++) if (i !== 0 && k !== Math.floor(wh / 2)) pen.wipe(mid + i, wy + k)
+    pen.rect(mid - 13, wy + wh + 2, 27, 2, 'timber')
+  }
+}
+
+function drawBarrel(pen: Pen, x: number, floor: number): void {
+  for (let j = 0; j < 17; j++) {
+    const bulge = j < 3 || j > 13 ? 0 : 1
+    for (let i = -bulge; i < 12 + bulge; i++) {
+      const hoop = j === 3 || j === 13
+      pen.dot(x + i, floor - 1 - j, hoop ? 'chalkDeep' : i < 3 ? 'timberLit' : i % 4 === 3 ? 'brickShade' : 'timber')
+    }
+  }
+}
+
+function drawSack(pen: Pen, x: number, floor: number): void {
+  for (let j = 0; j < 13; j++) {
+    const half = j > 9 ? 3 : j > 7 ? 4 : 6
+    for (let i = -half; i <= half; i++) pen.dot(x + 6 + i, floor - 1 - j, i > half - 2 || j === 9 ? 'fenceShade' : 'fence')
+  }
+  pen.rect(x + 4, floor - 7, 5, 2, 'sail')
+}
+
+/** A finger post, taller than Pip twice over: the way on, without a word. */
+function drawSignpost(pen: Pen, x: number, floor: number, left: boolean): void {
+  pen.rect(x - 1, floor - 50, 4, 50, 'timber')
+  pen.rect(x - 1, floor - 50, 1, 50, 'timberLit')
+  const dir = left ? -1 : 1
+  const mid = floor - 38
+  for (let j = -9; j <= 9; j++) {
+    const tip = 9 - Math.abs(j)
+    for (let i = -15; i < 15 + tip; i++) pen.dot(x + 1 + dir * i, mid + j, Math.abs(j) === 9 || i === -15 ? 'timber' : 'chalk')
+  }
+  // The arrow on it: a shaft and a broad head.
+  for (let i = -11; i < 6; i++) pen.rect(x + 1 + dir * i, mid - 2, 1, 5, 'poppy')
+  for (let k = 0; k < 13; k++) pen.rect(x + 1 + dir * (18 - k), mid - Math.floor(k * 0.55), 1, 1 + 2 * Math.floor(k * 0.55), 'poppy')
+}
+
+/** The frame a sluice's leaf runs up in: two grooved posts and a windlass between them, all of it pale. */
+function drawWinch(pen: Pen, x: number, floor: number): void {
+  for (const px of [x - 28, x + 24]) {
+    pen.rect(px, floor - 58, 5, 58, 'timber')
+    pen.rect(px, floor - 58, 1, 58, 'timberLit')
+  }
+  pen.rect(x - 30, floor - 62, 61, 5, 'timber')
+  pen.rect(x - 30, floor - 62, 61, 1, 'timberLit')
+  for (let dy = -7; dy <= 7; dy++) {
+    for (let dx = -7; dx <= 7; dx++) {
+      const r = Math.hypot(dx, dy)
+      if (r < 7.4) pen.dot(x + dx, floor - 59 + dy, r < 2 ? 'timber' : r > 5 ? 'brick' : 'timberLit')
+    }
+  }
+}
+
+/** Every pixel step of a chain, corner to corner, in level pixels. */
+export function chainPath(chain: ChainRun): readonly (readonly [x: number, y: number])[] {
+  const path: (readonly [number, number])[] = []
+  const at = chain.points.map(([c, r]) => [Math.round(c * TILE), Math.round(r * TILE)] as const)
+  for (let i = 1; i < at.length; i++) {
+    const [x0, y0] = at[i - 1]
+    const [x1, y1] = at[i]
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))
+    for (let k = 0; k < n; k++) path.push([Math.round(x0 + ((x1 - x0) * k) / n), Math.round(y0 + ((y1 - y0) * k) / n)])
+  }
+  return path
+}
+
+/** The flume that feeds a water wheel: a timber trough with a lip of water along its top. */
+function drawFlume(pen: Pen, wheel: WaterWheel): void {
+  const x0 = Math.round(wheel.col * TILE) + 4
+  if (wheel.flumeTo === undefined) return
+  const x1 = Math.round(wheel.flumeTo * TILE)
+  const y = Math.round(wheel.row * TILE) - WHEEL_R - 9
+  pen.rect(x0, y + 1, x1 - x0, 3, 'water')
+  pen.rect(x0, y + 1, x1 - x0, 1, 'waterLit')
+  pen.rect(x0, y + 4, x1 - x0, 3, 'timber')
+  pen.rect(x0, y + 4, x1 - x0, 1, 'timberLit')
+  for (let x = x0 + 10; x < x1; x += 16) pen.rect(x, y, 2, 8, 'timber')
+}
+
+/** How deep a flume's trough is, in px. */
+const FLUME_H = 9
+
+/** A long flume: the water standing in small waves over a boarded trough, on corbels at the vault's piers. */
+function drawWatercourse(pen: Pen, d: Watercourse): void {
+  if (d.kind !== 'flume') return
+  const x0 = Math.round(d.col * TILE)
+  const w = Math.round(d.tiles * TILE)
+  const top = Math.round(d.row * TILE)
+  for (let i = 0; i < w; i++) {
+    const x = x0 + i
+    // Never a straight line: a flat rim would read as a ledge.
+    const wave = Math.round(1.2 + Math.sin(x / 5) + 0.7 * Math.sin(x / 2.3 + 1))
+    pen.rect(x, top - wave, 1, wave + 2, 'water')
+    pen.dot(x, top - wave, 'waterLit')
+    pen.rect(x, top + 2, 1, 1, 'timberLit')
+    pen.rect(x, top + 3, 1, FLUME_H - 3, 'timber')
+    if (hash(x >> 3, 33) > 0.5) pen.dot(x, top + 5, 'timberLit')
+    if (i % 16 < 2) pen.rect(x, top + 1, 1, FLUME_H, 'timberLit')
+    if (i % 80 === 40) pen.rect(x, top + FLUME_H, 1, 3 + Math.floor(hash(x, 3) * 6), 'water')
+    // A corbel on every pier of the undercroft.
+    const pier = x % (6 * TILE)
+    if (pier < 10 || pier > 6 * TILE - 11) pen.rect(x, top + FLUME_H + 1, 1, 7 - Math.floor((pier < 10 ? pier : 6 * TILE - pier) * 0.6), 'timber')
+  }
+}
+
+/** What holds a plank to its wall: a raking strut under it, `reach` px long, rising towards the plank's end. */
+function drawStrut(pen: Pen, x: number, top: number, reach: number, left: boolean): void {
+  const dir = left ? -1 : 1
+  for (let i = 0; i < reach; i++) {
+    const y = top + 5 + Math.round((reach - i) * 0.8)
+    pen.rect(x + dir * i, y, 1, 4, 'timber')
+    pen.dot(x + dir * i, y, 'timberLit')
+  }
+  pen.rect(left ? x - 3 : x, top + 5, 3, Math.round(reach * 0.8) + 6, 'timber')
+}
+
 function drawDecor(pen: Pen, d: Decor): void {
   if (d.kind === 'arch') {
     drawArch(pen, d)
@@ -435,6 +690,18 @@ function drawDecor(pen: Pen, d: Decor): void {
     drawFence(pen, x, floor, Math.round(d.tiles * TILE))
   } else if (d.kind === 'arcade') {
     drawArcade(pen, x, floor, Math.round(d.tiles * TILE), d.height)
+  } else if (d.kind === 'cottage') {
+    drawCottage(pen, x, floor, Math.round(d.tiles * TILE), d.height, d.roof === 'red')
+  } else if (d.kind === 'room') {
+    drawRoom(pen, x, floor, Math.round(d.tiles * TILE), d.height, d.style)
+  } else if (d.kind === 'barrels') {
+    for (let i = 0; i < d.count; i++) drawBarrel(pen, x + 2 + i * 15, floor)
+  } else if (d.kind === 'sacks') {
+    for (let i = 0; i < d.count; i++) drawSack(pen, x + i * 12, floor)
+  } else if (d.kind === 'signpost') {
+    drawSignpost(pen, x, floor, d.points === 'left')
+  } else if (d.kind === 'winch') {
+    drawWinch(pen, x, floor)
   } else {
     const hub = pinwheelHub(d)
     pen.rect(hub.x, hub.y, 1, d.height, 'fence')
@@ -446,6 +713,9 @@ function drawDecor(pen: Pen, d: Decor): void {
 export function meadowGrid(map: TileMap, kit: MeadowKit): MeadowGrid {
   const pen = new KitPen<MeadowInk>(map.cols * TILE, map.rows * TILE, INDEX)
   for (const d of kit.decor ?? []) drawDecor(pen, d)
+  for (const wheel of kit.wheels ?? []) drawFlume(pen, wheel)
+  for (const f of kit.struts ?? []) drawStrut(pen, Math.round(f.col * TILE), f.row * TILE, f.reach, f.towards === 'left')
+  for (const course of kit.water ?? []) drawWatercourse(pen, course)
   const air = airDistance(map)
   for (let row = 0; row < map.rows; row++) {
     for (let col = 0; col < map.cols; col++) {
@@ -487,4 +757,85 @@ export function pinwheelMask(step: number): readonly string[] {
 
 export function pinwheelColour(ch: string): string {
   return MEADOW_PAINT[PINWHEEL_KEYS[ch]]
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The water wheel
+// ---------------------------------------------------------------------------------------------------
+
+/** The wheel's reach to its bucket tips, its box, and the steps after which it looks the same again. */
+export const WHEEL_R = 46
+export const WHEEL_SIZE = WHEEL_R * 2 + 1
+export const WHEEL_FRAMES = 12
+const WHEEL_ARMS = 8
+const WHEEL_BUCKETS = 16
+
+/** One frame of the wheel: rim, arms and wet buckets, as decoration inks. It turns anticlockwise. */
+export function waterWheelInk(step: number, x: number, y: number): DecorInk | null {
+  const dx = x - WHEEL_R
+  const dy = y - WHEEL_R
+  const r = Math.hypot(dx, dy)
+  if (r > WHEEL_R + 0.4) return null
+  if (r < 3) return 'butter'
+  if (r < 6) return 'timber'
+  const arc = Math.PI * 2
+  const angle = Math.atan2(dy, dx) + (step / WHEEL_FRAMES) * (arc / WHEEL_ARMS)
+  // How far, in pixels, the point is from the nearest of `n` evenly spaced spokes.
+  const off = (n: number): number => {
+    const a = (((angle % (arc / n)) + arc / n) % (arc / n)) / (arc / n)
+    return Math.min(a, 1 - a) * (arc / n) * r
+  }
+  if (r > 35 && r <= 39) return dx + dy < 0 ? 'timberLit' : 'timber'
+  if (r > 39) return off(WHEEL_BUCKETS) < 1.8 ? 'timberLit' : r > 44 ? null : off(WHEEL_BUCKETS) < 4 ? 'water' : null
+  if (r > 20 && r < 23) return 'brick'
+  if (off(WHEEL_ARMS) < 1.7) return dx + dy < 0 ? 'timberLit' : 'timber'
+  return null
+}
+
+/** The mill's wooden cogs are drawn at this reach; a step is a sixth of a tooth. */
+export const COG_FRAMES = 6
+/** A tooth's width along the rim, in pixels: cogs of any size mesh because they share it. */
+const COG_TOOTH = 11
+
+/** One frame of a cog of reach `r`: a toothed rim, four arms, an iron hub. */
+export function cogInk(reach: number, step: number, x: number, y: number): DecorInk | null {
+  const dx = x - reach
+  const dy = y - reach
+  const r = Math.hypot(dx, dy)
+  if (r > reach) return null
+  if (r < 3) return 'butter'
+  if (r < 7) return 'chalkDeep'
+  const teeth = 4 * Math.round((Math.PI * 2 * reach) / COG_TOOTH / 4)
+  const turn = Math.atan2(dy, dx) / (Math.PI * 2) + step / COG_FRAMES / teeth
+  const tooth = ((turn * teeth) % 1 + 1) % 1
+  if (r > reach - 5) return tooth < 0.5 ? (dx + dy < 0 ? 'timberLit' : 'timber') : null
+  if (r > reach - 12) return r > reach - 6.5 || r < reach - 10.5 ? 'brickShade' : dx + dy < 0 ? 'timberLit' : 'timber'
+  // The arms stand still from step to step, so the eye follows the teeth; they are square to the frame.
+  if (Math.min(Math.abs(dx), Math.abs(dy)) < 2.5) return dx + dy < 0 ? 'timberLit' : 'timber'
+  return null
+}
+
+/** The height after which a fall repeats, so a scrolled strip meets itself. */
+export const FALL_PERIOD = 96
+
+/** One period of falling water, `w` px wide: a sheet of long threads, brightest in its middle. */
+export function waterfallGrid(w: number): MeadowGrid {
+  const pen = new KitPen<MeadowInk>(w, FALL_PERIOD, INDEX)
+  pen.rect(0, 0, w, FALL_PERIOD, 'water')
+  const thread = (i: number, ink: DecorInk, from: number, span: number): void => {
+    const x = from + Math.floor(hash(i, 51) * span)
+    const y = Math.floor(hash(i, 52) * FALL_PERIOD)
+    const len = 14 + Math.floor(hash(i, 53) * 40)
+    for (let j = 0; j < len; j++) pen.dot(x, (y + j) % FALL_PERIOD, ink)
+  }
+  for (let i = 0; i < w; i++) thread(i, 'waterShade', 1, w - 2)
+  for (let i = 100; i < 100 + w * 1.6; i++) thread(i, 'waterLit', 2, w - 4)
+  // Ragged edges: the sheet breaks up where it meets the air.
+  for (let y = 0; y < FALL_PERIOD; y++) {
+    for (const [x, side] of [[0, 1], [w - 1, 2]] as const) {
+      if (hash(y >> 3, side) > 0.55) pen.wipe(x, y)
+      else pen.dot(x, y, 'waterLit')
+    }
+  }
+  return pen.grid
 }

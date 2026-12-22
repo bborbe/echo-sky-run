@@ -4,6 +4,7 @@
 
 import { SKY, type SkyPalette } from './art/palette.ts'
 import type { ArtKit, ArtKitName, Horizon } from '../levels/art-kit.ts'
+import { TILE } from '../physics/constants.ts'
 import { VIEW_H } from './camera.ts'
 import { BOB_F, HARBOUR_LAYERS, HARBOUR_SUN, paintHarbourLight } from './harbour-scene.ts'
 import {
@@ -362,6 +363,7 @@ export class Background {
     const meadowKit = this.kit?.name === 'windmill-meadows' ? this.kit : undefined
     const horizon: Horizon | undefined = meadowKit?.horizon
     const millFactor = horizon?.millFactor
+    const landmark = horizon?.mill
     const sink = Math.max(0, height - VIEW_H - cameraY) * (this.kit?.horizon?.sink ?? 0) * k
     for (const { layer, canvas } of this.strips) {
       const shift = layer.name === 'land' ? (horizon?.shift ?? 0) : 0
@@ -372,12 +374,17 @@ export class Background {
       for (let x = -off; x < this.viewW * k; x += canvas.width) ctx.drawImage(canvas, x, y)
       if (layer.name === lightOver && this.light !== null) ctx.drawImage(this.light, 0, sink)
       // The great mill stands on its hill, unless the level brings it forward of the crest.
-      if (meadowKit !== undefined && layer.name === 'land' && millFactor === undefined) {
+      if (meadowKit !== undefined && layer.name === 'land' && millFactor === undefined && landmark === undefined) {
         for (let x = -off; x < this.viewW * k; x += canvas.width) this.drawHorizonMill(x, sink, frames)
       }
-      if (layer.name === 'crest' && millFactor !== undefined) {
+      if (layer.name === 'crest' && millFactor !== undefined && landmark === undefined) {
         this.drawHorizonMill(((horizon?.shift ?? 0) - cameraX * millFactor) * k, sink, frames)
       }
+    }
+    if (landmark !== undefined) {
+      const [x, y, foot] = [landmark.col, landmark.hubRow, landmark.footRow].map((t) => t * TILE)
+      const angle = 0.42 + (frames / SAIL_TURN_F) * Math.PI * 2
+      this.drawNearMill({ x, y, foot, angle }, cameraX, cameraY, (foot - y) / (MILL.base - MILL.hubY))
     }
     if (meadowKit !== undefined) for (const m of mills) this.drawNearMill(m, cameraX, cameraY)
     const glow = this.kit === undefined ? this.glow : this.kitGlow
@@ -388,14 +395,18 @@ export class Background {
     }
   }
 
-  /** A level's own mill at its place in the world: the tower, then the sails on the prop's own angle. */
-  private drawNearMill(m: NearMill, cameraX: number, cameraY: number): void {
+  /**
+   * A level's own mill at its place in the world: the tower, then the sails on the prop's own angle. The
+   * prop's sails are as long as its treads need; a landmark's are the horizon mill's, at `sailScale`.
+   */
+  private drawNearMill(m: NearMill, cameraX: number, cameraY: number, sailScale?: number): void {
     const ctx = this.ctx
     const k = BG_SCALE
     const cx = (m.x - cameraX) * k
     const cy = (m.y - cameraY) * k
-    const { nearSails } = meadowScenery()
-    const half = nearSails.width / 2
+    const { nearSails, sails } = meadowScenery()
+    const art = sailScale === undefined ? nearSails : sails
+    const half = (art.width / 2) * (sailScale ?? 1)
     if (cx + half < 0 || cx - half > this.viewW * k) return
     const hubH = m.foot - m.y
     let tower = this.towers.get(hubH)
@@ -410,7 +421,7 @@ export class Background {
     ctx.save()
     ctx.translate(cx, cy)
     ctx.rotate(m.angle)
-    ctx.drawImage(nearSails, -half, -half)
+    ctx.drawImage(art, -half, -half, half * 2, half * 2)
     ctx.restore()
   }
 

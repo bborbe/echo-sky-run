@@ -6,7 +6,7 @@ import { TILE } from '../../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { HAZE_TOP } from '../parallax.ts'
 import { MEADOW_LAYERS } from '../meadow-scene.ts'
-import { PINWHEEL_FRAMES, isDecorIndex, meadowColours, meadowGrid, pinwheelMask, type MeadowGrid } from './meadow.ts'
+import { COG_FRAMES, PINWHEEL_FRAMES, WHEEL_FRAMES, WHEEL_SIZE, cogInk, isDecorIndex, meadowColours, meadowGrid, pinwheelMask, waterWheelInk, type MeadowGrid } from './meadow.ts'
 import { INK, MEADOW_PAINT, MEADOW_TERRAIN, MEADOW_THEME, SKY, THEMES, paletteFor, skyFor } from './palette.ts'
 
 const MAP = parseLevel(LEVEL_ROWS)
@@ -117,6 +117,17 @@ describe('decoration never passes for a solid or a hazard', () => {
   it('turns the pinwheel: every step differs from the next', () => {
     for (let i = 0; i < PINWHEEL_FRAMES * 4; i++) expect(pinwheelMask(i)).not.toEqual(pinwheelMask(i + 1))
     expect(pinwheelMask(PINWHEEL_FRAMES * 4)).toEqual(pinwheelMask(0))
+  })
+
+  it('turns the water wheel and the cogs, and brings each round to where it began', () => {
+    const frame = (size: number, ink: (x: number, y: number) => string | null): string =>
+      Array.from({ length: size * size }, (_, i) => ink(i % size, Math.floor(i / size)) ?? '.').join()
+    const wheel = (step: number): string => frame(WHEEL_SIZE, (x, y) => waterWheelInk(step, x, y))
+    const cog = (step: number): string => frame(53, (x, y) => cogInk(26, step, x, y))
+    for (let i = 0; i < WHEEL_FRAMES; i++) expect(wheel(i)).not.toBe(wheel(i + 1))
+    for (let i = 0; i < COG_FRAMES; i++) expect(cog(i)).not.toBe(cog(i + 1))
+    expect(wheel(WHEEL_FRAMES)).toBe(wheel(0))
+    expect(cog(COG_FRAMES)).toBe(cog(0))
   })
 })
 
