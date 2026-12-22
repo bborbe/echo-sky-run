@@ -2,6 +2,7 @@ import type { SimInput } from '../game/sim.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 import { ALPHABET, decodeInputs, splitSegment } from './replay-format.ts'
+import { simRulesFor } from './sim-rules.ts'
 
 /**
  * A shared run: the level it was played on, the time it claims (in frames), and its recorded input
@@ -102,7 +103,7 @@ function declaredFrames(encoded: string): number {
  *
  * `map` is the map the link will actually be raced on, so the replay and the ghost see the same
  * level. `level` is the id the page resolved, so a link naming another level is refused rather than
- * silently raced on the wrong one.
+ * silently raced on the wrong one, and its declared rules are the ones the run is replayed under.
  *
  * A time-neutral input edit is deliberately not rejected: it replays to a run that genuinely achieves
  * the claimed time, so the link is not lying. What the check rejects is a claim the inputs do not
@@ -124,7 +125,7 @@ export function verifyChallenge(challenge: Challenge, map: TileMap, level: strin
     return { ok: false, reason: `inputs do not decode: ${(error as Error).message}` }
   }
 
-  const sim = createSim(map)
+  const sim = createSim(map, undefined, simRulesFor(level))
   for (const input of inputs) stepSim(sim, input)
   if (!sim.goalReached) return { ok: false, reason: 'the run never reaches the goal' }
   if (sim.frames !== challenge.frames) {

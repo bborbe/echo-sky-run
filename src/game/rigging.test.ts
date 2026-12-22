@@ -376,16 +376,16 @@ describe('rigging: the RIGGING DECK room', () => {
 
   it('solves the mirrored room too, and the height proof declines a map with rigging', () => {
     const mirrored = ROOM_ROWS.map((row) => [...row].reverse().join(''))
-    const result = solve({ rows: mirrored, target: { kind: 'goal' }, echo: false, strip: true })
+    const result = solve({ rows: mirrored, rules: {}, target: { kind: 'goal' }, echo: false, strip: true })
     expect(result.verdict).toBe('reachable')
     // A capped search must not fall back to the height proof on a rigging map and call it unreachable.
-    const capped = solve({ rows: mirrored, target: { kind: 'goal' }, echo: false, strip: true, caps: { maxStates: 3 } })
+    const capped = solve({ rows: mirrored, rules: {}, target: { kind: 'goal' }, echo: false, strip: true, caps: { maxStates: 3 } })
     expect(capped.verdict).not.toBe('unreachable')
     expect(proveClimbSealed(parseLevel(ROOM_ROWS), { kind: 'goal' })).toBeNull()
   })
 
   it('solves for the reachability solver without the Echo key', () => {
-    const result = solve({ rows: ROOM_ROWS, target: { kind: 'goal' }, echo: false, strip: true })
+    const result = solve({ rows: ROOM_ROWS, rules: {}, target: { kind: 'goal' }, echo: false, strip: true })
     expect(result.verdict).toBe('reachable')
     expect(result.inputs).not.toBeNull()
   })
@@ -404,7 +404,7 @@ describe('rigging: the RIGGING DECK room', () => {
       '.S......',
       '########',
     ]
-    const result = solve({ rows: TOWER, target: { kind: 'goal' }, echo: false, strip: true })
+    const result = solve({ rows: TOWER, rules: {}, target: { kind: 'goal' }, echo: false, strip: true })
     expect(result.verdict).toBe('reachable')
     expect(result.stats.engine).toBe('footholds')
   })

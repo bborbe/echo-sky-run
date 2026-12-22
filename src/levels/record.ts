@@ -72,8 +72,8 @@ export interface RecordedRun {
 export function recordRun(
   map: TileMap,
   inputs: readonly SimInput[],
-  sectionBounds: readonly number[] = [],
-  rules?: SimRules,
+  sectionBounds: readonly number[],
+  rules: SimRules,
 ): RecordedRun {
   const lock = replayLocked(map, inputs, sectionBounds, rules)
   return {

@@ -81,7 +81,7 @@ describe('agent policy plumbing', () => {
 
 describe('learned policy', () => {
   it('clears 1-1 from a cold start through the trainer episode (SC1)', () => {
-    const result = runEpisode(LEVEL_1_1_MODEL.params, MAP, CFG)
+    const result = runEpisode(LEVEL_1_1_MODEL.params, MAP, CFG, {})
     expect(result.won).toBe(true)
   })
 
@@ -95,8 +95,8 @@ describe('learned policy', () => {
   })
 
   it('is reproducible: two runs give the same clear', () => {
-    const a = runEpisode(LEVEL_1_1_MODEL.params, MAP, CFG)
-    const b = runEpisode(LEVEL_1_1_MODEL.params, MAP, CFG)
+    const a = runEpisode(LEVEL_1_1_MODEL.params, MAP, CFG, {})
+    const b = runEpisode(LEVEL_1_1_MODEL.params, MAP, CFG, {})
     expect(a.frames).toBe(b.frames)
     expect(a.reward).toBe(b.reward)
     expect(a.won).toBe(b.won)
@@ -109,7 +109,7 @@ describe('learned policy', () => {
     for (let trial = 0; trial < 8; trial++) {
       const params = new Float64Array(dim)
       for (let i = 0; i < dim; i++) params[i] = rng.gaussian()
-      if (runEpisode(params, MAP, CFG).won) randomClears += 1
+      if (runEpisode(params, MAP, CFG, {}).won) randomClears += 1
     }
     expect(randomClears).toBe(0)
   })

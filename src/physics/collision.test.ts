@@ -157,3 +157,24 @@ describe('overlap probe', () => {
     expect(overlapsSolid({ x: 0, y: 0, w: PLAYER_W, h: PLAYER_H }, WALL_AT_COL_4)).toBe(false)
   })
 })
+
+describe('a tile and a solid box met in the same sub-step', () => {
+  // A ceiling tile row 0 (underside y = 16), a wall at col 4 (x = 64) and at col 0 (right side x = 16).
+  const map = parseLevel(['#####', '#...#', '#...#', '#...#'])
+  const box = { x: 30, y: 16.5, w: 12, h: 14 }
+
+  it('stops a rising box at the lower of the two undersides', () => {
+    const lid = (bottom: number) => [{ x: 28, y: bottom - 20, w: 16, h: 20 }]
+    expect(moveBox(box, 0, -3, map, [], lid(15.75)).y).toBe(16)
+    expect(moveBox(box, 0, -3, map, [], lid(16.25)).y).toBe(16.25)
+  })
+
+  it('stops a sideways box at the nearer of the two sides', () => {
+    const right = { ...box, x: 51.5, y: 20 }
+    expect(moveBox(right, 3, 0, map, [], [{ x: 64.25, y: 20, w: 20, h: 14 }]).x).toBe(52)
+    expect(moveBox(right, 3, 0, map, [], [{ x: 63.75, y: 20, w: 20, h: 14 }]).x).toBe(51.75)
+    const left = { ...box, x: 16.5, y: 20 }
+    expect(moveBox(left, -3, 0, map, [], [{ x: -4.25, y: 20, w: 20, h: 14 }]).x).toBe(16)
+    expect(moveBox(left, -3, 0, map, [], [{ x: -3.75, y: 20, w: 20, h: 14 }]).x).toBe(16.25)
+  })
+})

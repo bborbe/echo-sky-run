@@ -20,7 +20,8 @@ import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { Camera, logicalViewWidth } from '../render/camera.ts'
-import { LEVEL_1_1_ROWS, LEVEL_1_1_SECTION_BOUNDS } from './level1-1.level.ts'
+import { LEVEL_1_1_ROWS, LEVEL_1_1_SECTION_BOUNDS, LEVEL_META } from './level1-1.level.ts'
+import { profileRules } from './level-rules.ts'
 
 export type RouteDirection = 'left' | 'right' | 'none'
 
@@ -69,6 +70,7 @@ export const LEVEL_1_1_PROFILE: LevelToolkitProfile = {
   rows: LEVEL_1_1_ROWS,
   echoAtX: null,
   sectionBounds: LEVEL_1_1_SECTION_BOUNDS,
+  rules: profileRules(LEVEL_META),
 }
 
 interface MutableInput { left: boolean; right: boolean; jump: boolean; jumpPressed: boolean; sprint: boolean; echoPressed: boolean }
@@ -236,7 +238,7 @@ export interface Level11RouteOptions {
 export function runLevel11Route(options: Level11RouteOptions = {}): AutopilotRun {
   const rows = options.rows ?? LEVEL_1_1_ROWS
   const map = parseLevel(rows)
-  const sim = createSim(map)
+  const sim = createSim(map, undefined, LEVEL_1_1_PROFILE.rules)
   const viewport = options.viewport ?? TOOLKIT_VIEWPORT
   const maxFrames = options.maxFrames ?? 4000
   const camera = new Camera()

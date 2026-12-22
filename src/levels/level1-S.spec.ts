@@ -11,7 +11,8 @@
  */
 
 import { TILE } from '../physics/constants.ts'
-import { LEVEL_1_S_GAP_A, LEVEL_1_S_GAP_B, LEVEL_1_S_GOAL_COL, LEVEL_ROWS } from './level1-S.level.ts'
+import { LEVEL_1_S_GAP_A, LEVEL_1_S_GAP_B, LEVEL_1_S_GOAL_COL, LEVEL_META, LEVEL_ROWS } from './level1-S.level.ts'
+import { profileRules } from './level-rules.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
 
 /** The landing past the first gap: the far side the first Echo bridge reaches. */
@@ -87,4 +88,5 @@ export const LEVEL_1_S_SPEC: LevelSpec = {
     'The level is a grey-box — the Relic Vault’s own art and music are a separate task, so the tiles are the stock world-1 set.',
   ],
   rows: LEVEL_ROWS,
+  rules: profileRules(LEVEL_META),
 }

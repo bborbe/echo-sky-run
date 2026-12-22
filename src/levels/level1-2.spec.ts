@@ -17,7 +17,9 @@ import {
   LEVEL_1_2_ROWS,
   LEVEL_1_2_SWITCH_COL,
   LEVEL_1_2_SWITCH_ROW,
+  LEVEL_META,
 } from './level1-2.level.ts'
+import { profileRules } from './level-rules.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
 
 /** The switch cell at the roof-capped top of the corridor — the first leg of the beat's route is a
@@ -78,4 +80,5 @@ export const LEVEL_1_2_SPEC: LevelSpec = {
     'The Echo must be placed MID-AIR over the switch: a placement while standing on the corridor floor is refused (the Echo box would sit inside the floor tile), so the switch cannot be held by a ground placement.',
   ],
   rows: LEVEL_1_2_ROWS,
+  rules: profileRules(LEVEL_META),
 }

@@ -9,8 +9,9 @@
 // preview is lock-agnostic too (it takes a level id, never a lock flag), so a dimmed tile still
 // previews.
 
-import { createSim, type SimState } from '../game/sim.ts'
+import { createSim, type SimRules, type SimState } from '../game/sim.ts'
 import { findLevel, type HeroSpot, type LevelEntry } from '../levels/catalogue.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
 import { TILE } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
@@ -43,16 +44,16 @@ export interface PreviewFrame {
  * and spawn rather than a hand-drawn image.
  */
 export function previewSource(level: LevelEntry): PreviewSource {
-  return { level, ...previewSourceForRows(level.rows) }
+  return { level, ...previewSourceForRows(level.rows, simRulesFor(level.id)) }
 }
 
 /**
  * The same opening state from tile rows alone, for a caller that has rows but no `LevelEntry` — the
  * `test-` rooms are not in the catalogue, and the whole-level map renders them from their rows.
  */
-export function previewSourceForRows(rows: readonly string[]): Omit<PreviewSource, 'level'> {
+export function previewSourceForRows(rows: readonly string[], rules: SimRules): Omit<PreviewSource, 'level'> {
   const map = parseLevel(rows)
-  const sim = createSim(map)
+  const sim = createSim(map, undefined, rules)
   const state: WorldState = {
     map,
     player: sim.player,
@@ -64,6 +65,7 @@ export function previewSourceForRows(rows: readonly string[]): Omit<PreviewSourc
     switches: sim.switches,
     nimbus: sim.nimbus,
     props: sim.props,
+    cargo: sim.cargo.cargo,
     relicCoins: sim.relicCoins,
     timedDoors: sim.timedDoors,
     frames: 0,
@@ -102,6 +104,7 @@ export function worldStateOf(sim: SimState, prevX: number, prevY: number): World
     switches: sim.switches,
     nimbus: sim.nimbus,
     props: sim.props,
+    cargo: sim.cargo.cargo,
     relicCoins: sim.relicCoins,
     timedDoors: sim.timedDoors,
     frames: sim.frames,

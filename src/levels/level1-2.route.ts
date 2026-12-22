@@ -18,7 +18,8 @@ import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import { runAutopilot } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import { TILE } from '../physics/constants.ts'
-import { LEVEL_1_2_ROWS, LEVEL_1_2_SECTION_BOUNDS } from './level1-2.level.ts'
+import { LEVEL_1_2_ROWS, LEVEL_1_2_SECTION_BOUNDS, LEVEL_META } from './level1-2.level.ts'
+import { profileRules } from './level-rules.ts'
 
 /**
  * The tile the route stops sprinting at: the shell lane's turtle stands on column 46, so the sprint
@@ -37,6 +38,7 @@ export const LEVEL_1_2_PROFILE: LevelToolkitProfile = {
   rows: LEVEL_1_2_ROWS,
   echoAtX: null,
   sectionBounds: LEVEL_1_2_SECTION_BOUNDS,
+  rules: profileRules(LEVEL_META),
 }
 
 /** Play 1-2 along the fast route through the real `stepSim`, exactly as the autopilot plays it. */
