@@ -16,6 +16,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the harbour art kit gains cargo signals: a lamp under a roof that lights up and rings while a piece of moving cargo stands at the far end of its path, with an arrow that says which way to go. A level names the piece and the place, and the signal reads the cargo's own clock.
 
+- fix: a boss level ends only when the boss is beaten (1-B and 2-B): touching the goal does nothing until the last hit.
+
 ## v0.35.0
 
 - fix: the tile view's live preview now uses the game's own camera, so the level behind the tiles no longer bobs up and down with every jump; on level 2-1's last ride the water and the buoys stay in the picture.

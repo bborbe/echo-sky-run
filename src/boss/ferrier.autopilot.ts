@@ -28,6 +28,8 @@ export interface FerrierAutopilotRun {
   readonly frames: number
   /** Every phase the run entered, in order — a test can read the progression off it. */
   readonly phases: readonly number[]
+  /** True when the real step set `goalReached` on the last hit: the level's only way to end. */
+  readonly goalReached: boolean
 }
 
 /**
@@ -183,5 +185,6 @@ export function runFerrierAutopilot(maxFrames = 12000, momentum = true): Ferrier
     damageTaken: status.damageTaken,
     frames,
     phases,
+    goalReached: sim.goalReached,
   }
 }

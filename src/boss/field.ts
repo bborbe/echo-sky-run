@@ -46,6 +46,7 @@ export function createBossField(): BossField {
     state,
     hazards,
     intro,
+    sealsGoal: true,
     step(echoes: readonly Box[], _props: readonly Prop[]): void {
       // Phase 2 opens with the teach: no attack runs until the jam has been shown.
       if (baronInIntro(state)) {
