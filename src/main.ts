@@ -16,6 +16,7 @@ import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { canWarp, echoLifeFor, placeEcho, warpTargetPoint } from './echo/echo.ts'
 import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
 import type { BossField } from './boss/field.ts'
+import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { createSim, stepSim, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
@@ -37,7 +38,7 @@ import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, nextLevelId, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
-import { bonusWorldUnlocked, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
+import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
@@ -54,7 +55,7 @@ import { focusedLevelId, worldStateOf } from './render/preview.ts'
 import { createPreviewRunner } from './game/preview-run.ts'
 import { autopilotPlanFor, levelRouteFor } from './levels/autopilot-routes.ts'
 import type { FixtureSprite } from './render/world.ts'
-import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordSecretExit, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
+import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, recordSectionBests, SAVE_KEY, sectionBests, storeSave, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
@@ -1284,18 +1285,16 @@ document.addEventListener('visibilitychange', () => {
   audio.setHidden(document.hidden)
 })
 
-/** Frame durations for the debug overlay's p99. A long stall is clamped: a tab switch is not a frame. */
-const frameTimes: number[] = []
-const FRAME_WINDOW = 120
-const FRAME_CLAMP_MS = 250
+/** The time between frames, for the debug overlay's p99, and the game's own work in each. */
+const frameGaps = new FrameWindow()
+const frameWork = new FrameWindow()
+/** Test seam: extra milliseconds every frame burns, so the browser check can prove it sees a slow one. */
+let slowFrameMs = 0
 
 function frameStats(frameMs: number, steps: number) {
-  frameTimes.push(Math.min(frameMs, FRAME_CLAMP_MS))
-  if (frameTimes.length > FRAME_WINDOW) frameTimes.shift()
-  const sorted = [...frameTimes].sort((a, b) => a - b)
-  const p99 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))] ?? 0
-  const mean = frameTimes.reduce((sum, ms) => sum + ms, 0) / Math.max(1, frameTimes.length)
-  return { fps: mean > 0 ? 1000 / mean : 0, frameMs, frameP99Ms: p99, steps }
+  frameGaps.push(frameMs)
+  const { meanMs, p99Ms } = frameGaps.summary()
+  return { fps: meanMs > 0 ? 1000 / meanMs : 0, frameMs, frameP99Ms: p99Ms, steps }
 }
 
 /**
@@ -1335,6 +1334,7 @@ function pushOverlay(stats: { fps: number; frameMs: number; frameP99Ms: number; 
 let last = performance.now()
 
 function frame(now: number): void {
+  const workStart = performance.now()
   const elapsed = (now - last) / 1000
   const frameMs = elapsed * 1000
   last = now
@@ -1416,7 +1416,7 @@ function frame(now: number): void {
   // return the same save once they have nothing to add, so a second touch — or the same touch on
   // later frames — is a no-op and writes nothing.
   if (sim.secretSwitchTouched) {
-    const next = unlockSecretLevel(recordSecretExit(save, currentLevel))
+    const next = unlockSecretLevel(recordFoundExit(save, currentLevel))
     if (next !== save) {
       save = next
       storeSave(storage(), save)
@@ -1501,6 +1501,12 @@ function frame(now: number): void {
   })
 
   pushOverlay(frameStats(frameMs, steps))
+
+  if (slowFrameMs > 0) {
+    const until = performance.now() + slowFrameMs
+    while (performance.now() < until);
+  }
+  frameWork.push(performance.now() - workStart)
 
   requestAnimationFrame(frame)
 }
@@ -1608,8 +1614,13 @@ interface EchoSkyRunTestApi {
   paused(): boolean
   /** True while `?freeze=1` holds the simulation — the screenshot tool's own still-frame check. */
   frozen(): boolean
-  /** Frame durations over the recent window — the browser check asserts the 18 ms p99 budget. */
-  frameTimings(): { samples: number; meanMs: number; p99Ms: number; maxMs: number }
+  /**
+   * The recent window: the time between frames, and under `work` the time the game itself spent in
+   * each. The browser check holds `work` to the budget, `make frame-check` both.
+   */
+  frameTimings(): FrameTimings
+  /** Make every frame burn this many extra milliseconds; `0` ends it. */
+  slowFrames(ms: number): void
   /**
    * Empty the frame-time window. A check that opens a screen after resuming a run otherwise measures
    * the resume's own stall: the window is 120 frames and a slow runner still carries the stall two
@@ -1990,18 +2001,12 @@ const api: EchoSkyRunTestApi = {
     menu: { open: screen !== 'level', row: menuItems()[selected]?.id ?? '' },
   }),
   resetFrameTimings: () => {
-    frameTimes.length = 0
+    frameGaps.reset()
+    frameWork.reset()
   },
-  frameTimings: () => {
-    const sorted = [...frameTimes].sort((a, b) => a - b)
-    const samples = sorted.length
-    const meanMs = frameTimes.reduce((sum, ms) => sum + ms, 0) / Math.max(1, samples)
-    return {
-      samples,
-      meanMs,
-      p99Ms: samples === 0 ? 0 : sorted[Math.min(samples - 1, Math.floor(samples * 0.99))],
-      maxMs: samples === 0 ? 0 : sorted[samples - 1],
-    }
+  frameTimings: () => ({ ...frameGaps.summary(), work: frameWork.summary() }),
+  slowFrames: (ms: number) => {
+    slowFrameMs = ms
   },
   levelMap: (id, rendererSha, levelRev, overlays, deaths) => {
     // The trace comes from the level's own toolkit profile — the sprint run the toolkit proves clears

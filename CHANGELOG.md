@@ -10,6 +10,28 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- test: the checks the rebuilt 1-1 and 1-2 had loosened hold again on the shipped levels: a sprinted fast route 40 to 50 % under the casual run, clears with every assist on, the flag that makes Pip Super, pinned section ends and goal flags, a time in every section, sky, flicker and Echo timer pixels, one tampered frame of held input, and 1-2's flat floors and ideas. `make rate` now knows 1-1's sprinted fast route, so its score goes from 67 to 74; the level is unchanged.
+
+- feat: the Crate-Crab, a Brasswater Harbour enemy: a wide wooden barrel-lid crab (20×16 hitbox, wider than tall) with eye stalks, short legs and one big brass claw, patrolling its platform (tiles or the moving supports a later cargo platform will join). It winds up with the claw raised and open and eyes glowing amber, scuttling toward an Echo rider who passes close, then snaps with the claw shooting out about a tile along the live claw box; the rider escapes by leaving the Echo for another platform. It has its own art (`crate-crab-walk`, `crate-crab-windup`, `crate-crab-snap`, `crate-crab-claw`), a snap sound, the room `?level=test-crate-crab` and tests for the rider who stays and the rider who leaves.
+
+- feat: the Hook-Gull, a Brasswater Harbour enemy that hovers above, locks only on to a MOVING Echo (a standing Echo and Pip are ignored), shows the lock-on with raised wings, glowing eyes and an amber sight line to the Echo's projected path, then dives along that path — so a moving Echo is bait and a rider on it can be hit. While it dives it cannot be stomped: any touch hurts; hovering or flying home it can be stomped. It has its own art (`hook-gull-fly`, `hook-gull-lock`, `hook-gull-dive`), a dive sound, the momentum-Echo room `?level=test-hook-gull` and tests for the dive at a moving Echo, the hit on its rider and the ignored standing Echo.
+
+## v0.27.0
+
+- feat: the meadow art kit draws the great red mill: a mill on the horizon, its bell in view, that grows as Pip walks up to it, red brick walls, the works inside (lift pits, axle, millstones, sack hoist), presses drawn as red toothed stamps that shake, blink and light their landing plate before they come down, sails that turn behind the building, a high gate whose leaf climbs the wall while light falls onto the lift, framed pictures of the Echo where one belongs, and a bell as the level's goal that swings when it is reached.
+
+- feat: level 1-4 is now The Red Mill: up through the inside of a great windmill to the bell on its balcony. Pip rides three piston lifts, steps under two presses while they go up, and rides through a gate his Echo holds open. Its best time, section bests and medal start fresh.
+
+- feat: 1-4 has a secret switch too, in the sack loft behind the beetle. It is a second way to 1-S, and a second secret exit of world 1: the map marks 1-3's and 1-4's apart, and the bonus world opens when both are found. An exit found in an older save still counts as 1-3's.
+
+- chore: the old level 1-4 stays playable as the debug room `?level=test-old-1-4`. The room `?level=test-1-4-a` is gone; it is level 1-4 now.
+
+- fix: the tools play the level 1-4 that ships, on its own scripted route, and a second, sprinting route is its fast one. A scripted route can wait for a piston.
+
+## v0.26.0
+
+- fix: the windmill no longer pushes Pip into a roof. A rising tread that caught him while he fell right under a ceiling lifted him into it, and in level 1-1 he could stick in the roof beside the wheel, sometimes for seconds. Such a tread now goes by, and he falls on.
+
 - feat: the meadow art kit draws a rooftop town: tiled roofs, glasshouses, striped awnings, house fronts, a clock tower, washing dormers and drying lines, a board that shows the ruse, chevrons that light only while the guard is away, and Chaser-Bots whose eyes tell what they are after. All of it is opt-in per level.
 
 - feat: level 1-3 is now Rooftop Ruse: over the roofs of a town in the morning. A Chaser-Bot guards the hatch into a walled court; an Echo in the cellar below draws it off, and Pip escapes over the awnings to the high roofs. Its best time, section bests and medal start fresh; the secret switch to 1-S is in an alcove off the court.
@@ -20,7 +42,13 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the tools play the level 1-3 that ships, on its own scripted route, and a second, sprinting route is its fast one. The pit check no longer takes a roof over a hollow, walled house for a pit.
 
-- test: the checks the rebuilt 1-1 and 1-2 had loosened hold again on the shipped levels: a sprinted fast route 40 to 50 % under the casual run, clears with every assist on, the flag that makes Pip Super, pinned section ends and goal flags, a time in every section, sky, flicker and Echo timer pixels, one tampered frame of held input, and 1-2's flat floors and ideas. `make rate` now knows 1-1's sprinted fast route, so its score goes from 67 to 74; the level is unchanged.
+## v0.25.1
+
+- test: the browser check on GitHub holds the game's own work per frame (update plus drawing calls) to the frame-time limit instead of the time between frames, which on a shared runner measures the runner and failed good builds. It still prints that time, and it proves that a slowed-down frame fails. The rule for the time between frames stays 18 ms in play and 16.8 ms in a menu and has its own command for the laptop, `make frame-check`.
+
+- test: `make frame-check` measures with the machine's graphics card, as the player's browser does, gives every scene its own result and repeats single scenes with `SCENES=`.
+
+- fix: the painted backgrounds of the art kits are stored without their empty margins. In a browser without a graphics card the full strips of the Windmill Meadows took so much memory that every frame was drawn on the spot: the tile view needed about 12 ms per frame and now needs under 1 ms. The picture looks the same.
 
 ## v0.25.0
 

@@ -20,6 +20,7 @@ import { OLD_LEVEL_1_3_SPEC } from '../levels/fixtures/old-level1-3.spec.ts'
 import { LEVEL_1_1_SPEC } from '../levels/level1-1.spec.ts'
 import { LEVEL_1_2_SPEC } from '../levels/level1-2.spec.ts'
 import { LEVEL_1_3_SPEC } from '../levels/level1-3.spec.ts'
+import { LEVEL_1_4_SPEC } from '../levels/level1-4.spec.ts'
 import { levelCheck } from './level-check.ts'
 
 function checkMOf(spec: Parameters<typeof levelCheck>[0]) {
@@ -105,6 +106,25 @@ describe('level-check 1-3, the shipped Rooftop Ruse', () => {
       // `level1-3.toolkit.test.ts`.
       'Echo timing margin (check M)': 'unverified',
     })
+    expect(report.ok).toBe(true)
+  })
+})
+
+describe('level-check 1-4, the shipped Red Mill', () => {
+  it('passes: finished by its own route, and sealed without the Echo', () => {
+    const report = levelCheck(LEVEL_1_4_SPEC)
+    const status = Object.fromEntries(report.lines.map((line) => [line.check, line.status]))
+    expect(status).toEqual({
+      structure: 'pass',
+      'reachable (goal, Echo)': 'pass',
+      'no-Echo goal (spec: unreachable)': 'pass',
+      // The search finds no way with an Echo inside its cap. The route above goes through the gate, and the
+      // time left on its Echoes is read in `level1-4.toolkit.test.ts`.
+      'beat "mill-gate" with Echo': 'unverified',
+      'beat "mill-gate" without Echo': 'pass',
+      'Echo timing margin (check M)': 'unverified',
+    })
+    expect(report.lines[1]!.detail).toContain('scripted route')
     expect(report.ok).toBe(true)
   })
 })

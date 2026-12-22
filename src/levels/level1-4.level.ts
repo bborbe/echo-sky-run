@@ -1,207 +1,273 @@
-// Level 1-4 "Piston Works". Built from the settled grey-box layout
-// ([[Design the Echo Sky Run 1-4 Piston Works Funnel and Grey-Box Pick]] § Grey-Box Layout, candidate A).
+// Level 1-4 "The Red Mill": up through the mill. The last level before the Clockwork Baron, whose second phase
+// is fought between two pistons and from their heads: here he learns what a piston does, how to ride it and when
+// to keep out from under it.
 //
-// A flat floor carries the toolkit autopilot's route and the decoy gauntlet at the spacing
-// `test-piston-trap` proves: a Chaser-Bot ahead, two piston columns whose waits let it close in, and a
-// gap where the Echo is placed to park it. The two intro pistons have no ceiling, so they cannot crush
-// (`crushedByPiston` needs solid within reach above Pip's head) — they are timing walls, solid only on
-// the retract half. Above the lead-in runs an open one-way deck: the no-fail decoy rehearsal, with the
-// lead-in Chaser-Bot on the floor beneath it (see `LEVEL_1_4_SHELF`).
+// What the player sees: a great red windmill beyond the fields, with a golden bell on its balcony. It grows
+// with every step, and the way leads in at its foot. Inside it is cut open like the village of 1-2: three storeys of gearing.
+// What he learns: the piston. The first one works under a trapdoor of planks and only ever lifts him.
+// Then two presses: red stamps with teeth that hang from a frame and come down on striped plates. He runs
+// under each while it goes up. The second lift takes him to where his Echo can take him the rest of the way up.
+// The moment: a blue gear, a lift, and a gate high up in the wall with the morning behind it. He leaves
+// an Echo on the gear, rides up and jumps out of the mill into the open air. A broad balcony, the
+// meadows far below, the bell tower before him. One more Echo under the bell, a spring, and it rings.
+// What he fails: the press costs a hit, with the flag three steps back. Everything else costs a climb.
 //
-// The back half reprises the level's one question — "can you leave your Echo where the Chaser-Bot will
-// chase it instead of you?" — as a floor gauntlet rather than a second decoy: a drop shelf puts a bot
-// on the runner's head, three open piston walls time the run, and two pits break the flat tail.
-// The Echo is spent once, in the intro; a second placement is toolkit work, so nothing past col 147
-// may depend on one.
+// Three rules of the engine shape the machinery:
+// - A piston's head is 32 px high and rises 48. One whose foot stands three tiles under a floor of planks
+//   never lifts its underside over that floor, so nobody can get beneath it: that is a LIFT, and it is
+//   harmless, and it has the yellow head. One that stands on the floor itself comes down on whoever is
+//   under it: that is a PRESS, drawn as a stamp (`stamps` in the art kit) so nobody takes it for a lift.
+// - Nothing but the level's own tiles stops a lifted rider: a lift would carry him into a shut gate.
+//   So the gate stands beside the lift's top, not over it.
+// - Checkpoints are claimed from left to right. The way winds, so the flags inside are `f`.
 //
-// The shelf IS in the autopilot's first jump arc, so the run is not the shelf-free one — measured:
-// 1615 f with the open shelf and the back-half gauntlet.
-//
-// One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'g' Gear-Goomba,
-// 't' Steam-Turtle, 'b' Spike-Beetle, '?' ? block, 'C' checkpoint, 'r' Chaser-Bot, 'p' piston.
-// Both edges are closed full height.
-
+// One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' the bell, 'f'/'C' checkpoint,
+// 't' Steam-Turtle, 'b' Spike-Beetle, '?' ? block, 'X' secret switch, 's' Echo switch, 'D' Echo door,
+// 'p' piston.
 import { TILE } from '../physics/constants.ts'
+import type { ArtKit } from './art-kit.ts'
 
-const COLS = 292
-const ROWS = 14
-/** The floor's top row. */
-const FLOOR_ROW = 11
-/** The one-way catwalk's row — four tiles above the floor. */
-const CATWALK_ROW = 7
-/** The lead-in shelf's row — above the floor lane, below the catwalk. */
-const SHELF_ROW = 8
+const COLS = 82
+const ROWS = 42
 
-function blank(): string[][] {
-  return Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
-}
-
-function fillSolid(grid: string[][], firstCol: number, lastCol: number, firstRow: number, lastRow: number): void {
-  for (let row = firstRow; row <= lastRow; row++) {
-    for (let col = firstCol; col <= lastCol; col++) grid[row][col] = '#'
-  }
-}
-
-function put(grid: string[][], col: number, row: number, ch: string): void {
-  grid[row][col] = ch
-}
-
-/** The decoy gauntlet on the floor: a bot ahead, two pistons, then the gap. */
-export const LEVEL_1_4_BOT_COL = 10
-export const LEVEL_1_4_PISTONS = [16, 28] as const
-export const LEVEL_1_4_GAP = { firstCol: 32, lastCol: 34 } as const
+/** The field, and the floor of the mill's ground storey. */
+export const GROUND_ROW = 37
+export const PRESS_ROW = 26
+export const GEAR_ROW = 17
+/** The mill, walls and all: two tiles of brick either side. */
+export const MILL = { fromCol: 34, toCol: 58 } as const
+/** The turtle's bed in the field. */
+export const PEN = { fromCol: 18, toCol: 26 } as const
+/** The lifts: two columns of planks, the head one tile under them at rest and two over them at the top. */
+export const LIFTS = {
+  first: { col: 52, row: GROUND_ROW },
+  second: { col: 38, row: PRESS_ROW },
+  last: { col: 55, row: GEAR_ROW },
+} as const
+/** What the first lift lifts him onto, five up. */
+export const BLOCK = { fromCol: 54, toCol: 56, row: 32 } as const
+/** The step the second lift and an Echo take him to, eight up. */
+export const STEP = { fromCol: 42, toCol: 43, row: 18 } as const
+/** The two presses, half a turn apart, with room to stand between them, and the frame five over the floor. */
+export const PRESS = { cols: [50, 45], frame: { fromCol: 44, toCol: 53, fromRow: 18, toRow: 20 } } as const
+/** The sack loft over the ground storey: the beetle's bed and the alcove behind it. */
+export const LOFT = { fromCol: 41, toCol: 50, row: 32, kerbs: [44, 48] } as const
 /**
- * The open shelf over the lead-in. The autopilot's first jump (forced by the spawn-pocket wall)
- * rises through it and comes down on it.
- *
- * The shelf is the level's no-fail decoy rehearsal: it runs out over the lead-in Chaser-Bot
- * (`LEVEL_1_4_BOT_COL`), which patrols the open floor beneath it. A player standing on the shelf is
- * above the bot's reach — a Chaser-Bot moves horizontally only and never climbs — so the deck is the
- * fail-free space. This replaces the lidded cage that used to sit up here: that read as an
- * unreachable enemy trapped in an alcove above the spawn (the operator's 2026-12-06 report). The bot
- * below is on the same open floor the rest of the level uses; it can walk the whole lead-in, it
- * simply cannot climb onto the deck.
- *
- * From the deck, a jump and an Echo mid-air drops the Echo below the player and nearer the bot than
- * the player is, so the bot turns and parks under it (the decoy). When the Echo expires the bot
- * targets Pip again. A missed placement costs nothing: the player lands back on the deck, the air
- * charge refills on solid ground, and the bot never reaches him.
- *
- * The deck's end sits two tiles past the bot so a player who walks off it lands beyond the bot's
- * resting spot rather than on top of it.
- *
- * A Gear-Goomba on the shelf was tried and dropped: it walks into the spawn jump, and the jitter
- * check dies at frame 41 with the jump 2 frames late.
+ * The gear, four over its floor. The ceiling stays low from there to a step before the lift: it keeps him
+ * from springing off the Echo on the gear straight to the gate. And the gate it lifts, five over the lift's
+ * planks.
  */
-// Measured-fun round 2026-12-09 (fixes the review's `firstChoice` entry): the shelf is extended from
-// col 12 to col 13, making it 13 tiles = 208 px ≥ the rubric's ½-screen (199 px), so it now counts as
-// an option-class route fork — the opening has a meaningful choice (shelf vs floor) from frame 0
-// instead of `firstChoice: none` at 3.72 s. The bot stays at col 10 so the no-Echo bypass still
-// catches Pip. The review's `trapped` entry is NOT fixed here: the lead-in bot moves only 3.8 px
-// because its Echo/Pip targets straddle it, and moving it to col 8/9 makes the bot move but lets the
-// no-Echo bypass clear the level; a patrol behaviour (engine) or a fast-route re-derivation is the
-// next round's design call. (Shelf 15 + bot 9 made the level PASS but broke the fast route; reverted.)
-export const LEVEL_1_4_SHELF = { firstCol: 1, lastCol: 13, row: SHELF_ROW } as const
-/** The first catwalk tier. The back half is a floor gauntlet, so the second tier is gone. */
-export const LEVEL_1_4_CATWALK = [{ firstCol: 56, lastCol: 96 }] as const
-/** The reward on the first catwalk's upper tier, so taking the high line pays. */
-export const LEVEL_1_4_CATWALK_REWARD_COL = 66
-/**
- * The back half's drop shelf: a one-way ledge with a Chaser-Bot on it. The bot reads as *above* Pip,
- * which `chaserBehind` excludes, so it never spends the Echo — it drops onto the runner's head instead.
- */
-export const LEVEL_1_4_DROP_SHELF = { firstCol: 139, lastCol: 144, row: SHELF_ROW } as const
-export const LEVEL_1_4_DROP_BOT_COL = 142
-/**
- * The back half's pistons. All three are open timing walls, like the intro pair: no ceiling, so they
- * cannot crush (`crushedByPiston` needs solid within reach above Pip's head) and they are solid only on
- * the retract half.
- *
- * A ceilinged crush corridor was tried and removed: the engine does not stop the stroke at terrain, so
- * the crush probe (48 px above Pip's head) sits inside the stroke and no ceiling row can both crush and
- * clear it. Measured on the merged piston engine: with a ceiling the autopilot waits forever (3000 f,
- * 0 deaths); with the wait disabled it dies in the corridor at frame 1228. Without ceilings it clears.
- */
-export const LEVEL_1_4_BACK_PISTONS = [178, 226, 269] as const
-/** The two back-half pits that break the flat tail. Both are three tiles, the intro gap's width. */
-export const LEVEL_1_4_BACK_PITS = [
-  { firstCol: 208, lastCol: 210 },
-  { firstCol: 247, lastCol: 249 },
-] as const
-/** The single checkpoint. The engine reads only the first `C` (`sim.ts:220`), so the layout's second
- * checkpoint at col 196 is not written — it would be inert until the engine supports more than one. */
-export const LEVEL_1_4_CHECKPOINT_COL = 146
-/** The one ? block: on the floor run before the checkpoint, three rows above the floor. */
-export const LEVEL_1_4_POWER_UP_COL = 124
-export const LEVEL_1_4_GOAL_COL = 288
-
-function buildRows(): readonly string[] {
-  const grid = blank()
-
-  // The flat floor, cut by the decoy gap and the two back-half pits.
-  fillSolid(grid, 0, COLS - 1, FLOOR_ROW, ROWS - 1)
-  for (const hole of [LEVEL_1_4_GAP, ...LEVEL_1_4_BACK_PITS]) {
-    for (let col = hole.firstCol; col <= hole.lastCol; col++) {
-      for (let row = FLOOR_ROW; row < ROWS; row++) grid[row][col] = '.'
-    }
-  }
-
-  // Both edges closed full height.
-  fillSolid(grid, 0, 0, 0, ROWS - 1)
-  fillSolid(grid, COLS - 1, COLS - 1, 0, ROWS - 1)
-
-  // A spawn pocket: a one-tile wall the bot cannot cross, so retreating left is safe, not a corner.
-  put(grid, 2, FLOOR_ROW - 1, '#')
-
-  // The decoy gauntlet on the floor.
-  put(grid, LEVEL_1_4_BOT_COL, FLOOR_ROW - 1, 'r')
-  for (const col of LEVEL_1_4_PISTONS) put(grid, col, FLOOR_ROW - 1, 'p')
-
-  // The open one-way shelf over the lead-in — the no-fail rehearsal deck over the floor bot.
-  for (let col = LEVEL_1_4_SHELF.firstCol; col <= LEVEL_1_4_SHELF.lastCol; col++) {
-    put(grid, col, LEVEL_1_4_SHELF.row, '=')
-  }
-
-  // The one-way catwalk tier, with a walker on it (overhead, not ahead).
-  for (const seg of LEVEL_1_4_CATWALK) {
-    for (let col = seg.firstCol; col <= seg.lastCol; col++) put(grid, col, CATWALK_ROW, '=')
-  }
-  put(grid, 76, CATWALK_ROW - 1, 'g')
-  // The first catwalk's reward: a ? block above its tier, so taking the high line pays. The floor has
-  // no reachable block between col 124 and the goal, which is what makes this a route choice.
-  put(grid, LEVEL_1_4_CATWALK_REWARD_COL, CATWALK_ROW - 3, '?')
-
-  // The pacing beat on the floor, clear of the catwalk edges so its jump is not blind.
-  put(grid, 110, FLOOR_ROW - 1, 'g')
-  // The ? sits before the checkpoint, where Pip may still be Small, so the Mushroom it drops is
-  // earned by the time the drop-shelf bot lands on him.
-  put(grid, LEVEL_1_4_POWER_UP_COL, 8, '?')
-
-  // The back half: the drop shelf and its bot, then the three open piston timing walls.
-  for (let col = LEVEL_1_4_DROP_SHELF.firstCol; col <= LEVEL_1_4_DROP_SHELF.lastCol; col++) {
-    put(grid, col, LEVEL_1_4_DROP_SHELF.row, '=')
-  }
-  put(grid, LEVEL_1_4_DROP_BOT_COL, LEVEL_1_4_DROP_SHELF.row - 1, 'r')
-  for (const col of LEVEL_1_4_BACK_PISTONS) put(grid, col, FLOOR_ROW - 1, 'p')
-
-  // The spawn, the checkpoint and the goal. No sign: ECHO_HINT re-teaches 1-1's placement, not the decoy.
-  put(grid, 1, FLOOR_ROW - 1, 'S')
-  put(grid, LEVEL_1_4_CHECKPOINT_COL, FLOOR_ROW - 1, 'C')
-  put(grid, LEVEL_1_4_GOAL_COL, FLOOR_ROW - 1, 'F')
-
-  return grid.map((row) => row.join(''))
-}
-
-/**
- * The x boundaries the results screen splits 1-4's run at, in pixels: the start of each beat after
- * the opening — the first gap, the catwalk, the checkpoint and each back pit. Derived from the
- * level's own named beats rather than typed again, so a re-cut beat moves its split with it.
- *
- * The first bound is the one the measured-fun round judged: S0 runs from the spawn to the first gap,
- * and its golden-replay checkpoint is what the approved section is locked by.
- */
-export const LEVEL_1_4_SECTION_BOUNDS: readonly number[] = [
-  LEVEL_1_4_GAP.firstCol * TILE,
-  LEVEL_1_4_CATWALK[0].firstCol * TILE,
-  LEVEL_1_4_CHECKPOINT_COL * TILE,
-  LEVEL_1_4_BACK_PITS[0].firstCol * TILE,
-  LEVEL_1_4_BACK_PITS[1].firstCol * TILE,
-]
-
-/** Catalogue metadata: id, name, set and the hero spot the tile view frames. */
-export const LEVEL_META = {
-  id: '1-4',
-  name: 'PISTON WORKS',
-  set: 'WORLD 1',
-  // Twist: the Echo as a decoy for Chaser-Bots — a known element used against expectation, per
-  // [[Platformer World Design Guide]] § World Structure.
-  role: 'twist',
-  hero: { x: 16 * TILE, y: SHELF_ROW * TILE },
-  sectionBounds: LEVEL_1_4_SECTION_BOUNDS,
+export const SWITCH = { col: 50, row: 13, ceilingTo: 53 } as const
+export const GATE = { fromCol: 57, toCol: 58, fromRow: 9, toRow: 11 } as const
+export const TERRACE = { fromCol: 59, toCol: 62, row: 12 } as const
+export const BALCONY = { fromCol: 63, toCol: 76, row: 15 } as const
+export const TOWER = { fromCol: 77, toCol: 81, topRow: 3 } as const
+/** The bell's cell. It rings from its bottom edge to two tiles over it. */
+export const BELL = { col: 74, row: 7 } as const
+export const FLAG = {
+  field: { col: 16, row: 34 },
+  hall: { col: 37, row: GROUND_ROW - 1 },
+  press: { col: 53, row: PRESS_ROW - 1 },
+  terrace: { col: 60, row: TERRACE.row - 1 },
 } as const
 
-/** The rows the catalogue loads. */
-export const LEVEL_ROWS: readonly string[] = buildRows()
+type Grid = string[][]
 
-/** The walked path length in pixels: the full width, which is what a runner traverses. */
-export const LEVEL_1_4_PATH_PX = COLS * TILE
+function buildRows(): readonly string[] {
+  const g: Grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
+  const fill = (c0: number, c1: number, r0: number, r1: number, ch = '#'): void => {
+    for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) g[row][col] = ch
+  }
+  const dig = (c0: number, c1: number, r0: number, r1: number): void => fill(c0, c1, r0, r1, '.')
+
+  // --- the fields
+  fill(0, 0, 0, ROWS - 1)
+  fill(1, COLS - 1, GROUND_ROW, ROWS - 1)
+  fill(8, 11, 36, 36)
+  fill(12, PEN.fromCol - 1, 35, 36)
+  // The kerb over the turtle's bed keeps the mushroom up here.
+  fill(PEN.fromCol - 1, PEN.fromCol - 1, 34, 34)
+  g[31][14] = '?'
+  fill(PEN.toCol + 1, 29, 36, 36)
+  fill(20, 22, 34, 34, '=')
+  g[GROUND_ROW - 1][24] = 't'
+
+  // --- the mill: one block of brick, dug out
+  fill(MILL.fromCol, MILL.toCol, 0, GROUND_ROW - 1)
+  const inside = { from: MILL.fromCol + 2, to: MILL.toCol - 2 }
+  dig(MILL.fromCol, MILL.fromCol + 1, 34, 36)
+
+  // Ground storey: the hall, the sack loft over it, the first lift and the way up from its block.
+  dig(inside.from, inside.to, PRESS_ROW + 1, GROUND_ROW - 1)
+  fill(LOFT.fromCol, LOFT.toCol, LOFT.row, LOFT.row)
+  for (const col of LOFT.kerbs) fill(col, col, LOFT.row - 1, LOFT.row - 1)
+  fill(LOFT.fromCol - 1, LOFT.fromCol - 1, LOFT.row - 2, LOFT.row)
+  g[LOFT.row - 1][46] = 'b'
+  g[LOFT.row - 1][LOFT.fromCol] = 'X'
+  fill(43, 46, GROUND_ROW - 1, GROUND_ROW - 1)
+  fill(BLOCK.fromCol, BLOCK.toCol, BLOCK.row, GROUND_ROW - 1)
+  fill(55, 56, 29, 29, '=')
+  fill(BLOCK.fromCol, BLOCK.toCol, PRESS_ROW, PRESS_ROW, '=')
+
+  // The press storey, right to left: the landing, the press in its frame, the second lift.
+  dig(inside.from, inside.to, GEAR_ROW + 1, PRESS_ROW - 1)
+  fill(PRESS.frame.fromCol, PRESS.frame.toCol, PRESS.frame.fromRow, PRESS.frame.toRow)
+  g[PRESS_ROW - 1][PRESS.cols[0]] = 'p'
+  g[PRESS_ROW - 1][PRESS.cols[1]] = 'q'
+
+  // The gear storey, left to right: up out of the shaft, the gear under its low ceiling, the lift, the gate.
+  dig(inside.from, inside.to, 11, GEAR_ROW - 1)
+  dig(SWITCH.ceilingTo + 1, inside.to, 9, 10)
+  dig(inside.from, STEP.fromCol - 1, GEAR_ROW, GEAR_ROW)
+  dig(STEP.fromCol, STEP.toCol, GEAR_ROW, GEAR_ROW)
+  fill(STEP.fromCol, STEP.toCol, STEP.row, STEP.row)
+  g[SWITCH.row][SWITCH.col] = 's'
+  dig(GATE.fromCol, GATE.toCol, GATE.fromRow, GATE.toRow)
+  for (let col = GATE.fromCol; col <= GATE.toCol; col++) g[GATE.toRow][col] = 'D'
+
+  // The attic with the sails' own gearing: seen from the balcony, never entered.
+  dig(inside.from, inside.to, 1, 6)
+
+  // The lifts, each in a pit of its own; the upper two hang in a box under their floor.
+  for (const { col, row } of Object.values(LIFTS)) {
+    if (row !== GROUND_ROW) fill(col - 1, Math.min(col + 2, MILL.toCol), row + 1, row + 3)
+    dig(col, col + 1, row + 1, row + 2)
+    fill(col, col + 1, row, row, '=')
+    g[row + 2][col] = 'p'
+  }
+
+  // --- the open air: the terrace before the gate, the balcony, the bell tower
+  fill(TERRACE.fromCol, TERRACE.toCol, TERRACE.row, BALCONY.row + 1)
+  fill(BALCONY.fromCol, BALCONY.toCol, BALCONY.row, BALCONY.row + 1)
+  fill(TOWER.fromCol, TOWER.toCol, TOWER.topRow, GROUND_ROW - 1)
+
+  g[GROUND_ROW - 1][3] = 'S'
+  g[BELL.row][BELL.col] = 'F'
+  g[FLAG.field.row][FLAG.field.col] = 'C'
+  g[FLAG.hall.row][FLAG.hall.col] = 'f'
+  g[FLAG.press.row][FLAG.press.col] = 'f'
+  g[FLAG.terrace.row][FLAG.terrace.col] = 'C'
+  return g.map((row) => row.join(''))
+}
+
+const ART_KIT: ArtKit = {
+  name: 'windmill-meadows',
+  horizon: {
+    shift: -215,
+    // Little of it: from the balcony the hills lie just over its rail.
+    sink: 0.05,
+    approach: { footRow: 37.4, fromCol: 19.8, toCol: 40.5, fromScale: 0.82, toScale: 2.3, over: 22, wallCol: MILL.fromCol, bell: true },
+    sails: { col: 46.5, row: 4, reach: 300 },
+  },
+  bell: true,
+  brick: [
+    { fromCol: 34, toCol: 35, fromRow: 0, toRow: 36 },
+    { fromCol: 57, toCol: 58, fromRow: 0, toRow: 36 },
+    { fromCol: 36, toCol: 56, fromRow: 0, toRow: 10 },
+    { fromCol: 36, toCol: 56, fromRow: 17, toRow: 17 },
+    { fromCol: 42, toCol: 43, fromRow: 18, toRow: 18 },
+    { fromCol: 54, toCol: 56, fromRow: 18, toRow: 20 },
+    { fromCol: 36, toCol: 56, fromRow: 26, toRow: 29 },
+  ],
+  stone: [
+    { fromCol: 0, toCol: 0, fromRow: 0, toRow: 30 },
+    { fromCol: 34, toCol: 81, fromRow: 0, toRow: 40 },
+  ],
+  roofs: [{ fromCol: 77, toCol: 81, fromRow: 3, toRow: 4, colour: 'red' }],
+  clocks: [{ col: 79.4, row: 7.6, reach: 20 }],
+  chains: [{ door: { col: 57, row: 11 }, points: [[50.5, 13], [50.5, 8.4], [58, 8.4], [58, 9]] }],
+  gateGuide: { door: { col: 57, row: 11 }, lift: { col: LIFTS.last.col, row: GEAR_ROW }, lightFromCol: 52 },
+  stamps: PRESS.cols.map((col) => ({ col, row: PRESS_ROW - 1, frameRow: PRESS.frame.toRow + 1 })),
+  echoSpots: [{ col: 39, row: 20.8 }, { col: 74.5, row: 11.2 }],
+  cogs: [
+    // The attic, seen from the balcony: the sails' own wheel and what it drives.
+    { col: 49.2, row: 4, reach: 40, turns: 'left' },
+    { col: 53.5, row: 4.6, reach: 30, turns: 'right' },
+    // The gear storey: the great spur wheel on the axle.
+    { col: 48, row: 13.6, reach: 34, turns: 'right' },
+    { col: 44.6, row: 14.6, reach: 22, turns: 'left' },
+    // Over the second lift, and over the first.
+    { col: 40.2, row: 14.2, reach: 26, turns: 'left' },
+    { col: 52.4, row: 30, reach: 26, turns: 'left' },
+  ],
+  decor: [
+    // Inside. Every storey has a back wall; the shaft of the second lift is one tall room.
+    { kind: 'room', col: 36, floorRow: 7, tiles: 21, height: 96, style: 'plaster' },
+    { kind: 'room', col: 42, floorRow: 17, tiles: 15, height: 128, style: 'calm' },
+    { kind: 'room', col: 42, floorRow: 26, tiles: 15, height: 144, style: 'plaster' },
+    { kind: 'room', col: 36, floorRow: 26, tiles: 6, height: 256, style: 'plaster' },
+    { kind: 'room', col: 36, floorRow: 37, tiles: 21, height: 176, style: 'plaster' },
+    { kind: 'axle', col: 48, floorRow: 37, height: 576 },
+    { kind: 'pit', col: 52, floorRow: 40, tiles: 2, height: 48 },
+    { kind: 'pit', col: 38, floorRow: 29, tiles: 2, height: 48 },
+    { kind: 'pit', col: 55, floorRow: 20, tiles: 2, height: 48 },
+    { kind: 'press', col: 50, floorRow: 26, tiles: 2, height: 80 },
+    { kind: 'press', col: 45, floorRow: 26, tiles: 2, height: 80 },
+    { kind: 'millstones', col: 43.5, floorRow: 36 },
+    { kind: 'hoist', col: 36.9, floorRow: 26, height: 240 },
+    { kind: 'sacks', col: 38.6, floorRow: 37, count: 3 },
+    { kind: 'barrels', col: 49, floorRow: 37, count: 2 },
+    { kind: 'sacks', col: 48, floorRow: 26, count: 1 },
+    { kind: 'sacks', col: 45.6, floorRow: 17, count: 2 },
+    { kind: 'barrels', col: 42.2, floorRow: 26, count: 1 },
+    { kind: 'sacks', col: 49, floorRow: 32, count: 1 },
+    // The fields.
+    { kind: 'poppies', col: 1.3, floorRow: 37, count: 2 },
+    { kind: 'poppies', col: 4.8, floorRow: 37, count: 4 },
+    { kind: 'fence', col: 8.4, floorRow: 36, tiles: 2.8 },
+    { kind: 'pinwheel', col: 12.5, floorRow: 35, height: 26 },
+    { kind: 'poppies', col: 15.4, floorRow: 35, count: 3 },
+    { kind: 'buttercups', col: 20, floorRow: 37, count: 3 },
+    { kind: 'poppies', col: 24.6, floorRow: 37, count: 2 },
+    { kind: 'signpost', col: 28.4, floorRow: 36, points: 'right' },
+    { kind: 'poppies', col: 30.2, floorRow: 37, count: 3 },
+    { kind: 'porch', col: 34, floorRow: 37 },
+    // The open air, and the meadow far below it.
+    { kind: 'arch', col: 59, tiles: 9, row: 16, rightFloor: 37 },
+    { kind: 'arch', col: 68, tiles: 9, row: 16, leftFloor: 37 },
+    { kind: 'poppies', col: 60, floorRow: 37, count: 5 },
+    { kind: 'planter', col: 61.2, floorRow: 12, tiles: 1.5 },
+    { kind: 'railing', col: 63.1, floorRow: 15, tiles: 8.3 },
+    { kind: 'belfry', col: 72.25, floorRow: 15, tiles: 4.5, height: 143 },
+  ],
+}
+
+/** Width of the level in tiles, asserted by the level's own test. */
+export const LEVEL_1_4_COLS = COLS
+
+/**
+ * Where the level's sections end, in x pixels and in play order: the mill's door, the block the first lift
+ * takes him onto, the gate. The storeys of the presses and the gear share one section: the way through them
+ * runs left and back right over the same columns, and a bound counts from the left only, so one between them
+ * would also count for a step back under the presses.
+ */
+export const LEVEL_1_4_SECTION_BOUNDS: readonly number[] = [
+  MILL.fromCol * TILE,
+  BLOCK.fromCol * TILE,
+  TERRACE.fromCol * TILE,
+]
+
+/** The spot the tile view's thumbnail is framed on: the gear, the lift under it and the gate high in the wall. */
+export const LEVEL_1_4_HERO = {
+  x: LIFTS.last.col * TILE,
+  y: SWITCH.row * TILE,
+} as const
+
+/** Catalogue metadata: the level's id, the name the tile view draws and the set it is grouped under. */
+export const LEVEL_META = {
+  id: '1-4',
+  name: 'THE RED MILL',
+  set: 'WORLD 1',
+  // Twist: the Echo as a step (1-1) and in a gear (1-2), now off and beside moving pistons.
+  role: 'twist',
+  hero: LEVEL_1_4_HERO,
+  sectionBounds: LEVEL_1_4_SECTION_BOUNDS,
+  // For a sign (`i`), of which the level has none: it teaches by framed pictures of the Echo. Without this
+  // line a sign put here would teach 1-1's platform.
+  hint: 'leave an Echo in the gear with C to hold the gate up — then ride the lift and jump through',
+  artKit: ART_KIT,
+} as const
+
+/** The rows the catalogue loads. Every level module exports this name, so the loader is uniform. */
+export const LEVEL_ROWS = buildRows()
+export const LEVEL_1_4_ROWS = LEVEL_ROWS

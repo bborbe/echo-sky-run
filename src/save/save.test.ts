@@ -285,13 +285,13 @@ describe('recording per-section bests', () => {
 })
 
 describe('a rebuilt level starts with fresh times', () => {
-  /** What a returning player has: the old 1-1 cleared in 7.4 s, 1-2 and 1-3 reached and 1-4 cleared in 31 s. */
+  /** What a returning player has: the old 1-1 cleared in 7.4 s, 1-2 and 1-3 reached and 1-S cleared in 31 s. */
   const OLD = {
     version: 5,
     bestSeconds: 7.4,
     unlockedLevels: ['1-1', '1-2', '1-3', '1-S'],
     relics: { '1-1': 2 },
-    bestTimes: { '1-1': 7.4, '1-1#0': 1.5, '1-1#1': 2, '1-4': 31, '1-4#0': 9 },
+    bestTimes: { '1-1': 7.4, '1-1#0': 1.5, '1-1#1': 2, '1-S': 31, '1-S#0': 9 },
     skipped: ['1-4'],
     baronDefeated: true,
     secretExits: { '1-3': 1 },
@@ -305,7 +305,7 @@ describe('a rebuilt level starts with fresh times', () => {
     const { save } = load(OLD)
     expect(bestTimeFor(save, '1-1')).toBeNull()
     expect(sectionBests(save, '1-1', 3)).toEqual([null, null, null])
-    expect(bestTimesFor(save, ['1-1', '1-2', '1-4'])).toEqual({ '1-4': 31 })
+    expect(bestTimesFor(save, ['1-1', '1-2', '1-S'])).toEqual({ '1-S': 31 })
     // Still cleared, still open, and nothing else on the save moved.
     expect(hasClearTime(save, '1-1')).toBe(true)
     expect(isUnlocked(save, '1-2')).toBe(true)
@@ -382,6 +382,20 @@ describe('a rebuilt level starts with fresh times', () => {
     expect(bestTimeFor(cleared, '1-3')).toBe(27)
     expect(cleared.bestTimes).toEqual({
       ...veteran.bestTimes, '1-3@2': 27, '1-3@2#0': 10, '1-3@2#1': 2, '1-3@2#2': 9, '1-3@2#3': 6,
+    })
+  })
+
+  it('starts 1-4 fresh too, and leaves the way to the Baron open for who cleared its old layout', () => {
+    const veteran = { ...OLD, unlockedLevels: [...OLD.unlockedLevels, '1-4', '1-B'], skipped: [], bestTimes: { ...OLD.bestTimes, '1-4': 40.2, '1-4#0': 5, '1-4#5': 8 } }
+    const { save } = load(veteran)
+    expect(bestTimeFor(save, '1-4')).toBeNull()
+    expect(sectionBests(save, '1-4', 4)).toEqual([null, null, null, null])
+    expect(hasClearTime(save, '1-4')).toBe(true)
+    expect(isUnlocked(save, '1-B')).toBe(true)
+    const cleared = recordSectionBests(recordLevelBest(save, '1-4', 28), '1-4', [5, 5, 12, 6])
+    expect(bestTimeFor(cleared, '1-4')).toBe(28)
+    expect(cleared.bestTimes).toEqual({
+      ...veteran.bestTimes, '1-4@2': 28, '1-4@2#0': 5, '1-4@2#1': 5, '1-4@2#2': 12, '1-4@2#3': 6,
     })
   })
 
