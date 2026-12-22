@@ -22,6 +22,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the tools play the level 1-3 that ships, on its own scripted route, and a second, sprinting route is its fast one. The pit check no longer takes a roof over a hollow, walled house for a pit.
 
+## v0.25.1
+
 - test: the browser check on GitHub holds the game's own work per frame (update plus drawing calls) to the frame-time limit instead of the time between frames, which on a shared runner measures the runner and failed good builds. It still prints that time, and it proves that a slowed-down frame fails. The rule for the time between frames stays 18 ms in play and 16.8 ms in a menu and has its own command for the laptop, `make frame-check`.
 
 - test: `make frame-check` measures with the machine's graphics card, as the player's browser does, gives every scene its own result and repeats single scenes with `SCENES=`.
