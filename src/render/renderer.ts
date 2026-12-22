@@ -11,6 +11,7 @@ import { SMALL_W, TILE } from '../physics/constants.ts'
 import { focusedLevelId, previewCamera, PreviewCache, type PreviewSource } from './preview.ts'
 import { WorldPainter, nearMills, type WorldState } from './world.ts'
 import { painterForLevel } from './painters.ts'
+import { clipRow, type RowBox } from '../ui/pointer.ts'
 import { isVolumeRow, rowOfIndex, scrollToRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
 import { layoutMap, MAP_DISC_H, type MapCounts, type MapNode, type MapNodeBox } from '../levels/map.ts'
 import type { WorldCompletion } from '../levels/completion.ts'
@@ -255,8 +256,10 @@ export class Renderer {
     this.background = new Background(sky)
     this.fit()
     // Bake every level's art at load, never inside a frame: a level's atlas is a full sprite bake,
-    // and doing it the first time the tile view shows that level costs a frame's budget.
-    for (const levelId of ['1-1', ...Object.keys(THEMES)]) this.painterFor(levelId)
+    // and doing it the first time the tile view shows that level costs a frame's budget. World 1's levels
+    // have one kit's colours, so all of them together are one bake (`painters.ts`).
+    const world1 = LEVEL_CATALOGUE.filter((level) => level.set === 'WORLD 1').map((level) => level.id)
+    for (const levelId of [...world1, ...Object.keys(THEMES)]) this.painterFor(levelId)
     // The kit's scenery too, once a shipped level uses it. A test room paints it on its first frame.
     for (const kit of new Set(LEVEL_CATALOGUE.flatMap((level) => level.artKit?.name ?? []))) preloadScenery(kit)
   }
@@ -496,6 +499,11 @@ export class Renderer {
     ctx.globalAlpha = previous
   }
 
+  /**
+   * Where the rows of the menu were drawn last, in the order of its items, and on which screen: what the mouse
+   * points at. Empty for a menu whose rows the mouse does not reach.
+   */
+  menuRows: { screen: GameScreen; rows: RowBox[] } = { screen: 'level', rows: [] }
   /** The overlay panel's box, for the browser check's text probe. Null when no overlay is up. */
   overlayBox: { x: number; y: number; w: number; h: number } | null = null
   /** The tile view's vertical scroll, kept between frames so a focused row already in view does not jump. */
@@ -547,6 +555,7 @@ export class Renderer {
    */
   private drawMenu(view: MenuView): void {
     this.tileRects.length = 0
+    this.menuRows = { screen: view.screen, rows: [] }
     this.endingArt.length = 0
     if (view.screen === 'tiles') {
       if (view.map) this.drawMap(view)
@@ -621,6 +630,8 @@ export class Renderer {
       } else {
         this.menuRow(item.label, selected, cx, cy)
       }
+      // The whole line answers to the mouse, as wide as the panel and without a gap to the next one.
+      this.menuRows.rows.push({ x: x + 1, y: cy - 2, w: w - 2, h: ROW_H })
       cy += ROW_H
     }
     cy += 8
@@ -707,6 +718,8 @@ export class Renderer {
       let tx = Math.round(cx - rowWidth / 2)
       for (const item of group.items) {
         this.tile(item, index === view.index, tx, cy + SET_HEADING_H)
+        const box = { x: tx, y: cy + SET_HEADING_H, w: TILE_W, h: TILE_H }
+        this.menuRows.rows.push(clipRow(box, { x: x + 1, y: rowsTop, w: w - 2, h: viewport }))
         index += 1
         tx += TILE_W + TILE_GAP
       }

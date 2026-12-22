@@ -5,7 +5,7 @@ import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { OLD_LEVEL_1_4_ROWS } from '../levels/fixtures/old-level1-4.ts'
 import { findTile, parseLevel, SPAWN } from '../physics/tilemap.ts'
 import { VIEW_H } from './camera.ts'
-import { focusedLevelId, heroCamera, heroCropRect, previewCamera, previewSource } from './preview.ts'
+import { focusedLevelId, heroCamera, heroCropRect, previewCamera, previewSource, worldStateOf } from './preview.ts'
 import { stillBackdrop } from './renderer.ts'
 
 /** A window wide enough to frame a level; the e2e measures the real one. */
@@ -47,6 +47,14 @@ describe('preview frames', () => {
     const plain = { ...one, id: 'test-old-1-4', rows: OLD_LEVEL_1_4_ROWS }
     expect(stillBackdrop('test-old-1-4', previewSource(plain))).toEqual({ mills: [], height: 0 })
     expect(stillBackdrop(null, null)).toEqual({ mills: [], height: 0 })
+  })
+
+  it('the running preview holds still with reduced motion on, as the game itself does', () => {
+    const { sim } = previewSource(LEVEL_CATALOGUE.find((level) => level.id === '1-3')!)
+    for (const on of [false, true]) expect(worldStateOf(sim, 0, 0, on).juice.reducedMotion).toBe(on)
+    // The shell hands it the player's setting; it has no other test than the browser.
+    const shell = readFileSync(fileURLToPath(new URL('../main.ts', import.meta.url)), 'utf8')
+    expect(shell).toMatch(/return worldStateOf\(run\.sim, run\.prevX, run\.prevY, settings\.reducedMotion\)/)
   })
 
   it('every catalogue level yields a frame — the catalogue is the only source', () => {
