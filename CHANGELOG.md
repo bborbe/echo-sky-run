@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the warp explains itself. A glowing rope hangs from Pip to his ghost instead of the dashed line, pulls tight while the Echo key is held and frays in the ghost's last second; the trip back is seen and heard (ten frames of after-images, a burst, the view following quickly), and the first rope in a room brings the hint `HOLD C: BACK TO YOUR GHOST` with the key's own name. Holding the key a moment too long while leaving a ghost no longer warps straight back and uses it up: only a new press, held for 12 frames, warps. A Pip who has grown since he left his ghost under a low roof arrives just low enough to fit instead of inside the rock. A finished run with the warp can be shared: its link carries how long the Echo key was held, and links of every other level stay as they are. No shipped level has the warp, so every level and replay is unchanged. New room `?level=test-warp-well`: three wells with a treasure to drop to, light that rises once it is taken, a gate it opens, and a slow way out.
+
 ## v0.28.1
 
 - chore: the browser check of the way from 1-4 into the Baron's arena waits for the results screen before it presses CONTINUE, and for the arena after it. On a slow machine it pressed too early and failed by chance.
@@ -17,8 +21,6 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - fix: a turtle's shell that is sliding when Pip dies is gone when he comes back. It never stops by itself, so between two walls it could run over the flag again and again and take a life each time. A shell at rest stays.
 
 ## v0.28.0
-
-- feat: the warp explains itself. A glowing rope hangs from Pip to his ghost instead of the dashed line, pulls tight while the Echo key is held and frays in the ghost's last second; the trip back is seen and heard (ten frames of after-images, a burst, the view following quickly), and the first rope in a room brings the hint `HOLD C: BACK TO YOUR GHOST` with the key's own name. Holding the key a moment too long while leaving a ghost no longer warps straight back and uses it up: only a new press, held for 12 frames, warps. A Pip who has grown since he left his ghost under a low roof arrives just low enough to fit instead of inside the rock. A finished run with the warp can be shared: its link carries how long the Echo key was held, and links of every other level stay as they are. No shipped level has the warp, so every level and replay is unchanged. New room `?level=test-warp-well`: three wells with a treasure to drop to, light that rises once it is taken, a gate it opens, and a slow way out.
 
 - feat: the Crate-Crab, a Brasswater Harbour enemy: a wide wooden barrel-lid crab (20×16 hitbox, wider than tall) with eye stalks, short legs and one big brass claw, patrolling its platform (tiles or the moving supports a later cargo platform will join). It winds up with the claw raised and open and eyes glowing amber, scuttling toward an Echo rider who passes close, then snaps with the claw shooting out about a tile along the live claw box; the rider escapes by leaving the Echo for another platform. It has its own art (`crate-crab-walk`, `crate-crab-windup`, `crate-crab-snap`, `crate-crab-claw`), a snap sound, the room `?level=test-crate-crab` and tests for the rider who stays and the rider who leaves.
 
