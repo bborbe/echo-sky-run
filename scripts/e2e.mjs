@@ -18,7 +18,8 @@ import { timesKey } from '../src/levels/revisions.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
 import { countWayChimes, holdsWayChimeRule, WAY_CHIME_RULE } from './way-chime.mjs'
 import {
-  holdsOtherReasonsRule, holdsWallSignRule, OTHER_REASONS_RULE, pressBesideWall, pressForOtherReasons, WALL_SIGN_RULE,
+  holdsOtherReasonsRule, holdsVaultSignRule, holdsWallSignRule, OTHER_REASONS_RULE, pressBesideWall, pressForOtherReasons,
+  pressTwiceInTheVault, VAULT_SIGN_RULE, WALL_SIGN_RULE,
 } from './wall-sign.mjs'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
@@ -3575,6 +3576,8 @@ try {
   check(holdsWallSignRule(besideWall), WALL_SIGN_RULE, JSON.stringify(besideWall))
   const otherReasons = await pressForOtherReasons(page, URL)
   check(holdsOtherReasonsRule(otherReasons), OTHER_REASONS_RULE, JSON.stringify(otherReasons))
+  const vaultSign = await pressTwiceInTheVault(page, URL)
+  check(holdsVaultSignRule(vaultSign), VAULT_SIGN_RULE, JSON.stringify(vaultSign))
 
   // ---- the windmill ride, on the old 1-3, driven deterministically ----------------------------
   // No shipped level has a windmill Pip must board and ride up. The old 1-3's route rises and then rides: the mill wall is twice a jump, and the windmill's treads are

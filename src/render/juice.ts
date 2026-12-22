@@ -432,11 +432,11 @@ export class Juice {
 
   /**
    * How the wall sign looks now. It knocks against the wall as it appears and fades at its end; with
-   * reduced motion it stands still. The result is shared; read it before the next call.
+   * reduced motion it stands still, shows once and is gone. The result is shared; read it before the next call.
    */
   wallSignLook(): WallSignLook {
     const age = WALL_SIGN_F - this.wallSignF
-    this.signLook.alpha = Math.min(1, this.wallSignF / WALL_SIGN_FADE_F)
+    this.signLook.alpha = this.reducedMotion ? 1 : Math.min(1, this.wallSignF / WALL_SIGN_FADE_F)
     this.signLook.knock = this.reducedMotion || age >= WALL_SIGN_KNOCK_F ? 0 : age % 4 < 2 ? 1 : -1
     return this.signLook
   }

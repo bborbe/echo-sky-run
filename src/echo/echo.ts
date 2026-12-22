@@ -103,8 +103,8 @@ export type EchoRefusal = 'charge' | 'one-echo' | 'ground' | 'wall'
  * The reason a placement from this player box would be refused, or null when it would be accepted. This
  * is the rule itself (`canPlaceEcho` asks it), so what the player is told cannot disagree with it.
  *
- * `grounded` only names the reason, it never decides: on the ground the Echo's box is always in the
- * floor, and "jump first" is the answer there rather than "there is a wall".
+ * `grounded` only names the reason, it never decides: on the ground the Echo's box is as a rule
+ * in the floor, and "jump first" is the answer there rather than "there is a wall".
  */
 export function echoRefusal(
   field: EchoField,

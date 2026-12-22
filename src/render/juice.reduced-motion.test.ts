@@ -104,10 +104,12 @@ describe('reduced motion keeps the wall sign still', () => {
     expect(looks(false).some((look) => look.knock !== 0)).toBe(true)
   })
 
-  it('never moves when the setting is on, and stays up and fades just as long', () => {
+  it('never moves or fades when the setting is on, and stays up just as long', () => {
     const still = looks(true)
     expect(still).toHaveLength(WALL_SIGN_F)
     expect(still.every((look) => look.knock === 0)).toBe(true)
-    expect(still.map((look) => look.alpha)).toEqual(looks(false).map((look) => look.alpha))
+    expect(still.every((look) => look.alpha === 1)).toBe(true)
+    expect(looks(false).some((look) => look.alpha < 1)).toBe(true)
+    expect(looks(false)).toHaveLength(WALL_SIGN_F)
   })
 })

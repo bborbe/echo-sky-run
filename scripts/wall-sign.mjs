@@ -105,6 +105,27 @@ export async function pressForOtherReasons(page, url) {
   })
 }
 
+/** In 1-S an Echo lives longer than elsewhere: a press beside its left wall, and a good one right after it. */
+export async function pressTwiceInTheVault(page, url) {
+  await page.goto(`${url}?level=1-S`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 60000 })
+  return page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    for (let i = 0; i < 60; i++) game.step({ left: true })
+    for (let i = 0; i < 6; i++) game.step({ jump: true, jumpPressed: i === 0, right: true, run: true })
+    game.step({ jump: true, right: true, run: true, echoPressed: true })
+    const refused = { sign: game.wallSign() !== null, echoes: game.state().echoes }
+    for (let i = 0; i < 14; i++) game.step({ jump: true, right: true, run: true })
+    const between = game.wallSign() !== null
+    game.step({ jump: true, right: true, run: true, echoPressed: true })
+    return { refused, between, placed: { sign: game.wallSign() !== null, echoes: game.state().echoes } }
+  })
+}
+
+export const VAULT_SIGN_RULE = 'in 1-S too the wall sign goes at once when the next press places an Echo'
+export const holdsVaultSignRule = (r) => r.refused.sign && r.refused.echoes === 0 && r.between && !r.placed.sign && r.placed.echoes === 1
+
 export const WALL_SIGN_RULE =
   'a real C key in the air beside a wall is refused: the sign is on the canvas on that frame, the refuse sound comes once, no Echo'
 export const holdsWallSignRule = (r) =>
@@ -123,10 +144,12 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
   const wall = await pressBesideWall(page, url, () => slowTo(Number(process.env.SLOW ?? 1)))
   await slowTo(1)
   const other = await pressForOtherReasons(page, url)
+  const vault = await pressTwiceInTheVault(page, url)
   await browser.close()
   const results = [
     [holdsWallSignRule(wall), WALL_SIGN_RULE, wall],
     [holdsOtherReasonsRule(other), OTHER_REASONS_RULE, other],
+    [holdsVaultSignRule(vault), VAULT_SIGN_RULE, vault],
   ]
   for (const [ok, rule, seen] of results) console.log(`${ok ? 'PASS' : 'FAIL'}  ${rule}: ${JSON.stringify(seen)}`)
   process.exit(results.every(([ok]) => ok) ? 0 : 1)

@@ -673,7 +673,9 @@ function advance(input: SimInput): void {
 
   stompFacts.length = 0
   for (const e of sim.stomped) stompFacts.push({ kind: e.kind, x: e.x, y: e.y, w: e.w, h: e.h })
-  const placed = sim.field.echoes.find((e) => e.life === echoLifeFor(sim.assists.longEcho) - 1) ?? null
+  // The life the step gave it, the level's own where it has one (1-S), less the step it has aged.
+  const newLife = (sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho)) - 1
+  const placed = sim.field.echoes.find((e) => e.life === newLife) ?? null
   let blockHit: { col: number; row: number } | null = null
   if (sim.usedBlocks.size > blocksBefore) {
     let last = ''
