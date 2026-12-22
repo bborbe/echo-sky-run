@@ -16,6 +16,7 @@ import {
   findGustWingSpawns,
   findNimbusSpawns,
   findPistonSpawns,
+  findRelicCoinSpawns,
   findSpikeBeetleSpawns,
   findSwitchSpawns,
   findWindmillSpawns,
@@ -138,6 +139,27 @@ describe('prop tiles', () => {
 
     expect(findPistonSpawns(bare)).toEqual([])
     expect(findWindmillSpawns(bare)).toEqual([])
+  })
+})
+
+describe('relic coin tiles', () => {
+  // A fixture row holding the coin character: one spawn at its cell.
+  const ONE_COIN = parseLevel(['..........', '...c......'])
+
+  it('finds the Relic Coin spawn at its cell', () => {
+    expect(findRelicCoinSpawns(ONE_COIN)).toEqual([{ x: 3 * TILE, y: 1 * TILE }])
+  })
+
+  it('finds every coin, on different rows too', () => {
+    const two = parseLevel(['..........', '...c......', '.......c..'])
+    expect(findRelicCoinSpawns(two)).toEqual([
+      { x: 3 * TILE, y: 1 * TILE },
+      { x: 7 * TILE, y: 2 * TILE },
+    ])
+  })
+
+  it('returns an empty list for a level without one', () => {
+    expect(findRelicCoinSpawns(parseLevel(['..........']))).toEqual([])
   })
 })
 
