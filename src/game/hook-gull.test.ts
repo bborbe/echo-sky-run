@@ -11,7 +11,9 @@ import {
   HOOK_GULL_LOCK_F,
   HOOK_GULL_RETURN_SPEED,
   HOOK_GULL_W,
+  hookGullMeetF,
   hookGullTarget,
+  overlaps,
   stepEnemies,
 } from './enemies.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
@@ -265,6 +267,43 @@ describe('Hook-Gull', () => {
       stepEnemies(field, pip, 0, map, [echo])
     }
     expect(gull.lock).toBe(HOOK_GULL_LOCK_F)
+  })
+
+  // The Echo moves first, then the gull, as in the sim's step.
+  it.each([
+    [1.25, 40, 110],
+    [1.25, -40, 110],
+    [-1.25, 40, 110],
+    [-1.25, -40, 110],
+    [2.25, 0, 100],
+    [2.25, -90, 90],
+    [-2.25, 0, 100],
+    [-2.25, 90, 90],
+    [2.25, 0, 70],
+    [-2.25, 0, 70],
+    [1.25, -100, 50],
+    [-1.25, 100, 50],
+  ])('touches the Echo in its dive: speed %f, from %i,%i off the gull', (vx, dx, dy) => {
+    const map = parseLevel([...Array.from({ length: 30 }, () => '.'.repeat(60)), `S${'.'.repeat(58)}F`, '#'.repeat(60)])
+    const field = createEnemyField()
+    const gull = createEnemy('hook-gull', 480, 64)
+    field.enemies.push(gull)
+    const pip = { x: 8, y: 466, w: 12, h: 14 }
+    // Placed so that it stands `dx`, `dy` off the gull when the warning ends.
+    const echo = { x: 488 + dx - 16 - vx * HOOK_GULL_LOCK_F, y: 72 + dy - 2, w: 32, h: 4, vx }
+    let touched = false
+    for (let f = 0; f < HOOK_GULL_LOCK_F + HOOK_GULL_DIVE_F && !touched; f++) {
+      echo.x += echo.vx
+      stepEnemies(field, pip, 0, map, [echo])
+      touched = (gull.dive ?? 0) > 0 && overlaps(gull, echo)
+    }
+    expect(touched).toBe(true)
+  })
+
+  it('has a way out for an Echo it can never catch', () => {
+    expect(hookGullMeetF(100, 0, 3)).toBeCloseTo(40)
+    expect(hookGullMeetF(-100, 0, 2.5)).toBeCloseTo(20)
+    expect(hookGullMeetF(100, 0, 1.25)).toBeCloseTo(80)
   })
 
   it('never dives at Pip alone', () => {

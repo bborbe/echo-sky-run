@@ -71,6 +71,8 @@ export const HOOK_GULL_RANGE_PX = 140
  * A little over the fastest Echo; a second Echo further away starts a new lock-on.
  */
 export const HOOK_GULL_SAME_ECHO_PX = 4
+/** How far behind the middle of its Echo the dive aims, in px. The gull still meets the Echo's box. */
+export const HOOK_GULL_AIM_BACK_PX = 8
 /** Longest dive, in frames, before the gull pulls up and returns to its hover. */
 export const HOOK_GULL_DIVE_F = 100
 /** How fast the gull flies back to its hover spot. */
@@ -887,6 +889,29 @@ export function hookGullTarget(e: Enemy, echoes: readonly EchoBox[]): EchoBox | 
 }
 
 /**
+ * Frames until a dive at HOOK_GULL_DIVE_SPEED meets a point that starts `dx`, `dy` away and moves at `vx`
+ * along x: the first positive root of `|(dx + vx·t, dy)| = speed·t`. A faster point that runs away is never
+ * met; the gull then aims where it will be after the time it would take to fly to where it is now.
+ */
+export function hookGullMeetF(dx: number, dy: number, vx: number): number {
+  const s = HOOK_GULL_DIVE_SPEED
+  const a = vx * vx - s * s
+  const b = 2 * dx * vx
+  const c = dx * dx + dy * dy
+  if (a === 0) {
+    if (b < 0) return -c / b
+  } else {
+    const disc = b * b - 4 * a * c
+    if (disc >= 0) {
+      // For a slower point this is the one positive root, for a faster one that closes in the earlier one.
+      const t = (-b - Math.sqrt(disc)) / (2 * a)
+      if (t >= 0) return t
+    }
+  }
+  return Math.sqrt(c) / s
+}
+
+/**
  * Advance a Hook-Gull one fixed step. It hovers at its home spot scanning for a moving Echo; on one
  * in range it holds a visible lock-on for `HOOK_GULL_LOCK_F` frames, then dives along the Echo's
  * projected path — the Echo's own `vx` carried forward by the time the dive takes — so the ghost is
@@ -930,11 +955,11 @@ function stepHookGull(e: Enemy, map: TileMap, echoes: readonly EchoBox[]): void 
   const gy = e.y + e.h / 2
   const ex = target.x + target.w / 2
   const ey = target.y + target.h / 2
-  // The Echo's projected point: where it will be when a dive at HOOK_GULL_DIVE_SPEED arrives. Two
-  // passes settle the intercept for a steady horizontal Echo.
-  let t = Math.hypot(ex - gx, ey - gy) / HOOK_GULL_DIVE_SPEED
-  t = Math.hypot(ex + evx * t - gx, ey - gy) / HOOK_GULL_DIVE_SPEED
-  e.targetX = ex + evx * t
+  // The meeting point of a dive and a steady horizontal Echo, taken a little behind the Echo's middle:
+  // a rider drifts to the back of his Echo, and a dive at the very middle passes in front of him. The
+  // Echoes move before the gull in a step, so on the dive's frame k the Echo has made k - 1 moves.
+  const aim = ex - evx - Math.sign(evx) * HOOK_GULL_AIM_BACK_PX
+  e.targetX = aim + evx * hookGullMeetF(aim - gx, ey - gy, evx)
   e.targetY = ey
   // Another Echo came nearer: the warning starts again, so nobody is dived at after another one's.
   const same = Math.hypot(target.x - (e.lockX ?? target.x), target.y - (e.lockY ?? target.y)) <= HOOK_GULL_SAME_ECHO_PX
