@@ -849,7 +849,8 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): number {
  *   same `moveBox` the player uses. Tiles still stop him, and so does an Echo's one-way top he is set
  *   down on; the treads are left out of the platform list, since the ridden one is at his feet. That
  *   is how the wheel sets him down: the tread sinks behind a ledge, and the ledge keeps him.
- * - **catch** — a tread that rose past the feet of a player who is not rising lifts him onto it.
+ * - **catch** — a tread that rose past the feet of a player who is not rising lifts him onto it, unless a
+ *   ceiling is in the way: then it passes him, or his head would be put into the ceiling.
  *
  * The treads then join the Echoes in `sim.platforms`, where the player's step treats them as any
  * other one-way top.
@@ -905,7 +906,10 @@ function rideTreads(sim: SimState): void {
       }
       const feet = p.y + p.h
       const over = p.x + PLAYER_W > now.x + EPS && p.x < now.x + now.w - EPS
-      if (over && p.vy >= 0 && feet <= TREAD_BEFORE.y + EPS && feet > now.y) p.y = now.y - p.h
+      if (!over || p.vy < 0 || feet > TREAD_BEFORE.y + EPS || feet <= now.y) continue
+      // Under a ceiling there is no room to be lifted: the tread goes by, and he falls on.
+      const lifted = moveBox(playerBox(p), 0, now.y - feet, sim.map, NO_BOXES, sim.solidBoxes)
+      if (!lifted.hitTop) p.y = now.y - p.h
     }
   }
 }
