@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CHASER_BOT_H,
   GEAR_GOOMBA_H,
+  GLOW_BAT_H,
   GUST_WING_H,
   SPIKE_BEETLE_H,
   STEAM_TURTLE_H,
@@ -11,6 +12,7 @@ import {
   findChaserBotSpawns,
   findDoorSpawns,
   findEnemySpawns,
+  findGlowBatSpawns,
   findGustWingSpawns,
   findNimbusSpawns,
   findPistonSpawns,
@@ -19,6 +21,7 @@ import {
   findWindmillSpawns,
   parseLevel,
 } from './tilemap.ts'
+import * as tilemap from './tilemap.ts'
 import { PISTON_H, WINDMILL_H } from '../game/props.ts'
 
 describe('level entities', () => {
@@ -76,6 +79,18 @@ describe('enemy tiles', () => {
     ])
   })
 
+  it('finds both Glow-Bat spawns, feet-anchored to their cell like every enemy', () => {
+    // Two bats at different columns and rows: a finder pinned to one fixture's literals fails the
+    // second position. The cell's bottom is the line each bat hangs from; the 16 px body fills the
+    // cell, so its top-left is the cell's top-left.
+    const BATS = parseLevel(['..........', '.G........', '....G.....'])
+    expect(findGlowBatSpawns(BATS)).toEqual([
+      { x: 1 * TILE, y: 1 * TILE + TILE - GLOW_BAT_H },
+      { x: 4 * TILE, y: 2 * TILE + TILE - GLOW_BAT_H },
+    ])
+    expect(findGlowBatSpawns(parseLevel(['..........']))).toEqual([])
+  })
+
   it('returns an empty list for a level without them', () => {
     const bare = parseLevel(['..........'])
 
@@ -126,8 +141,8 @@ describe('prop tiles', () => {
   })
 })
 
-describe('findEnemySpawns', () => {  // One of each of the five kinds on one row: g(0) t(2) b(4) w(6) r(8).
-  const LEVEL = parseLevel(['..........', 'g.t.b.w.r.', '..........'])
+describe('findEnemySpawns', () => {  // One of each of the six kinds on one row: g(0) t(2) b(4) w(6) r(8) G(10).
+  const LEVEL = parseLevel(['............', 'g.t.b.w.r.G.', '............'])
 
   it('returns the matching kind for every enemy character', () => {
     expect(findEnemySpawns(LEVEL)).toEqual([
@@ -136,10 +151,24 @@ describe('findEnemySpawns', () => {  // One of each of the five kinds on one row
       { kind: 'spike-beetle', x: 4 * TILE, y: 1 * TILE + TILE - SPIKE_BEETLE_H },
       { kind: 'gust-wing', x: 6 * TILE, y: 1 * TILE + TILE - GUST_WING_H },
       { kind: 'chaser-bot', x: 8 * TILE, y: 1 * TILE + TILE - CHASER_BOT_H },
+      { kind: 'glow-bat', x: 10 * TILE, y: 1 * TILE + TILE - GLOW_BAT_H },
     ])
   })
 
   it('returns nothing for a row without an enemy', () => {
     expect(findEnemySpawns(parseLevel(['..........']))).toEqual([])
+  })
+})
+
+describe('the tile alphabet', () => {
+  // Two levels in two branches once gave the same letter to a flag and to a coin. Git merged that
+  // without a conflict, and each tile then also acted as the other.
+  it('gives every tile its own letter', () => {
+    const exported: [string, unknown][] = Object.entries(tilemap)
+    const tiles = exported.filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length === 1)
+    expect(tiles.length).toBeGreaterThan(30)
+    const names = new Map<string, string[]>()
+    for (const [name, letter] of tiles) names.set(letter, [...(names.get(letter) ?? []), name])
+    expect([...names].filter(([, sharing]) => sharing.length > 1)).toEqual([])
   })
 })
