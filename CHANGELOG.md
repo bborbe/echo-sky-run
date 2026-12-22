@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: the page is published although GitHub lists the upload a moment late. The publish job looked for it once and failed; now it waits half a minute and tries a second time. A failed job can also be started again: each try has an upload name of its own.
+
 - feat: the meadow art kit draws the great red mill: a mill on the horizon, its bell in view, that grows as Pip walks up to it, red brick walls, the works inside (lift pits, axle, millstones, sack hoist), presses drawn as red toothed stamps that shake, blink and light their landing plate before they come down, sails that turn behind the building, a high gate whose leaf climbs the wall while light falls onto the lift, framed pictures of the Echo where one belongs, and a bell as the level's goal that swings when it is reached.
 
 - feat: level 1-4 is now The Red Mill: up through the inside of a great windmill to the bell on its balcony. Pip rides three piston lifts, steps under two presses while they go up, and rides through a gate his Echo holds open. Its best time, section bests and medal start fresh.

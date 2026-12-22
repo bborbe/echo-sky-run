@@ -95,7 +95,7 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -128,10 +128,26 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
+          # One name per attempt: a re-run keeps the first attempt's artifact, and deploy-pages refuses two of a name.
+          name: github-pages-${{ github.run_attempt }}
           path: site
+      # The artifact list can lag behind the upload by a second or more, and deploy-pages looks only once.
+      # So a failed deploy is tried again after a pause; only the second failure fails the job.
       - name: Deploy to GitHub Pages
         id: deployment
+        continue-on-error: true
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+      - name: Wait before the second try
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+      - name: Deploy to GitHub Pages, second try
+        id: retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
 
   comment:
     # Upserts the preview comment on every PR this run deployed (or failed to build), not only the
