@@ -58,12 +58,16 @@ export const WORLD3_EVENTS = ['warp', 'well-wake'] as const
 /** Brasswater Harbour's enemies: the Crate-Crab's snap and the Hook-Gull's dive. */
 export const HARBOUR_EVENTS = ['crate-crab-snap', 'hook-gull-dive'] as const
 
+/** A guarded way's own sound: the moment its chevrons light up. */
+export const WAY_EVENTS = ['way-clear'] as const
+
 export type SoundEvent =
   | (typeof GAME_EVENTS)[number]
   | (typeof WORLD1_EVENTS)[number]
   | (typeof BARON_EVENTS)[number]
   | (typeof WORLD3_EVENTS)[number]
   | (typeof HARBOUR_EVENTS)[number]
+  | (typeof WAY_EVENTS)[number]
 
 /** Recipes for actions not in 1-1 yet. They are rendered and unit-tested now, and fire once built. */
 export const LATER_RECIPES = ['spin', 'coin', 'switch'] as const
@@ -108,6 +112,7 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'well-wake': 'well-wake',
   'crate-crab-snap': 'crate-crab-snap',
   'hook-gull-dive': 'hook-gull-dive',
+  'way-clear': 'way-clear',
 }
 
 /** A brass note: two detuned saws through a low-pass that opens with the envelope. */
@@ -304,6 +309,13 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'sine', at: 0.1, dur: 0.54, freq: 46, freqEnd: 74, gain: 0.42, attack: 0.15, sustain: 0.8, release: 0.12, vibratoRate: 9, vibratoDepth: 1 },
     { wave: 'noise', at: 0.12, dur: 0.5, freq: 0, gain: 0.16, attack: 0.2, sustain: 0.7, release: 0.12, lowpass: 320, seed: 37 },
   ],
+  // "Now!": a little music box running up three steps, soft enough to hear once a try and not mind.
+  'way-clear': [
+    { wave: 'triangle', at: 0, dur: 0.12, freq: hz(76), gain: 0.34, attack: 0.003, decay: 0.12, sustain: 0 },
+    { wave: 'triangle', at: 0.09, dur: 0.12, freq: hz(80), gain: 0.34, attack: 0.003, decay: 0.12, sustain: 0 },
+    { wave: 'triangle', at: 0.18, dur: 0.34, freq: hz(83), gain: 0.36, attack: 0.003, decay: 0.34, sustain: 0 },
+    { wave: 'sine', at: 0.18, dur: 0.3, freq: hz(95), gain: 0.09, attack: 0.003, decay: 0.3, sustain: 0 },
+  ],
   // UI: a rising pair to open, the same pair falling to close, and a tick for each step.
   'ui-open': [
     { wave: 'triangle', at: 0, dur: 0.04, freq: 660, gain: 0.22, release: 0.03 },
@@ -485,5 +497,6 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   'baron-defeat',
   ...WORLD3_EVENTS,
   ...HARBOUR_EVENTS,
+  ...WAY_EVENTS,
   ...LATER_RECIPES,
 ]

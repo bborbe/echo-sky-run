@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: the hatch in 1-3 explains itself. Daylight and pale chevrons show that the planks under the bot are the way up; once the Echo has drawn the bot off, they turn red, a chime sounds once and the trail in the cellar runs back to the hatch. A small picture in the cellar shows the ruse. The tile preview now keeps the reduced motion setting too.
+
 - feat: the level selection, the pause menu and the results react to the mouse. Moving it over a level or a row selects it and one click takes it; a locked level can be selected but not started. A mouse that lies still never takes the selection from the keyboard or the gamepad.
 
 ## v0.31.0

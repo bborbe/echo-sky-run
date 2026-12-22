@@ -581,6 +581,8 @@ const fixtureSprites: readonly FixtureSprite[] = fixtureMode
 
 function newSim(): SimState {
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
+  const kit = artKitFor(currentLevel)
+  sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
   if (spawnPoint !== null) {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
@@ -1129,7 +1131,7 @@ function confirm(item: MenuItem | undefined): void {
 function previewWorld(): WorldState | null {
   const run = previewRunner.current()
   if (run === null) return null
-  return worldStateOf(run.sim, run.prevX, run.prevY)
+  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion)
 }
 
 /** The menu the renderer draws: the screen's rows, the selection, and the numbers it shows. */
