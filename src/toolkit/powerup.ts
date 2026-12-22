@@ -14,12 +14,10 @@
  * DOM-free.
  */
 
-import { tileAt, type TileMap } from '../physics/tilemap.ts'
+import { isCheckpoint, tileAt, type TileMap } from '../physics/tilemap.ts'
 
 /** The `?` tile that spawns a Mushroom. */
 const POWER_UP_TILE = '?'
-/** The checkpoint tile. Only the midpoint flag grants Super; see `superCheckpointColumn`. */
-const CHECKPOINT_TILE = 'C'
 /** Every tile that can take a Super Pip down to Small — the hazards a hit can come from. */
 const HAZARD_TILES = new Set(['g', 't', 'b', 'w', 'r'])
 
@@ -58,7 +56,7 @@ export function hazardColumns(map: TileMap): number[] {
 }
 
 /**
- * The column of the checkpoint that grants Super: the first `C` at or past the level's midpoint, or
+ * The column of the checkpoint that grants Super: the first flag at or past the level's midpoint, or
  * null when the level has none there. Earlier respawn points are pure respawns — the engine grants
  * Super only at the midpoint flag (`src/game/sim.ts`, `superCheckpoint`) — so a `?` after one is
  * still earned.
@@ -68,7 +66,7 @@ export function superCheckpointColumn(map: TileMap): number | null {
   for (let col = 0; col < map.cols; col++) {
     if (col < midpoint) continue
     for (let row = 0; row < map.rows; row++) {
-      if (tileAt(map, col, row) === CHECKPOINT_TILE) return col
+      if (isCheckpoint(tileAt(map, col, row))) return col
     }
   }
   return null

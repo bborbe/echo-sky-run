@@ -3,7 +3,10 @@
 // an Echo closes on the frame that Echo expires. Pure and DOM-free.
 
 import type { Box } from '../physics/collision.ts'
-import { overlaps } from './enemies.ts'
+import { overlaps, type Enemy } from './enemies.ts'
+
+/** The default enemy list for callers that pass none, so the hot path allocates nothing. */
+const NO_ENEMIES: readonly Enemy[] = []
 
 export const ECHO_SWITCH_W = 16
 export const ECHO_SWITCH_H = 16
@@ -52,15 +55,29 @@ export function createDoor(x: number, y: number, w = DOOR_W, h = DOOR_H, latches
 }
 
 /**
- * True when Pip or an Echo overlaps this switch. An Echo is a valid press because it is in the Echo
- * list until it expires; once `tickEchoes` drops it the press is gone.
+ * True when Pip, an Echo or a resting Mirror-Slime overlaps this switch. An Echo is a valid press
+ * because it is in the Echo list until it expires; once `tickEchoes` drops it the press is gone. A
+ * Mirror-Slime presses while it sits there — resting or announcing its leap — and not while it is
+ * mid-leap or squashed flat. No other enemy presses a switch, so every existing level behaves as
+ * before.
  *
  * One rule, shared by `stepSwitches` and the renderer's lit read, so the plate can never show
  * pressed while the door it holds was stepped from a different answer.
  */
-export function switchPressed(sw: EchoSwitch, player: Box, echoes: readonly Box[]): boolean {
+export function switchPressed(
+  sw: EchoSwitch,
+  player: Box,
+  echoes: readonly Box[],
+  enemies: readonly Enemy[] = NO_ENEMIES,
+): boolean {
   if (overlaps(player, sw)) return true
   for (let i = 0; i < echoes.length; i++) if (overlaps(echoes[i], sw)) return true
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]
+    if (e.kind !== 'mirror-slime') continue
+    if (e.slimeState === 'leap' || e.slimeState === 'squashed') continue
+    if (overlaps(e, sw)) return true
+  }
   return false
 }
 
@@ -75,7 +92,12 @@ export function switchPressed(sw: EchoSwitch, player: Box, echoes: readonly Box[
  * Distance is horizontal centre-to-centre. Ties go to the first switch in the level's order, which
  * is deterministic; a level with one switch and many doors (or the reverse) is unchanged.
  */
-export function stepSwitches(field: SwitchField, player: Box, echoes: readonly Box[]): void {
+export function stepSwitches(
+  field: SwitchField,
+  player: Box,
+  echoes: readonly Box[],
+  enemies: readonly Enemy[] = NO_ENEMIES,
+): void {
   for (let d = 0; d < field.doors.length; d++) {
     const door = field.doors[d]
     let nearest: EchoSwitch | null = null
@@ -88,7 +110,7 @@ export function stepSwitches(field: SwitchField, player: Box, echoes: readonly B
         nearest = sw
       }
     }
-    const pressed = nearest !== null && switchPressed(nearest, player, echoes)
+    const pressed = nearest !== null && switchPressed(nearest, player, echoes, enemies)
     if (door.latches) {
       // Occupancy latch with hysteresis: set once the player is fully past the door's right edge
       // while nothing presses the switch, cleared only once the player is fully clear of its left

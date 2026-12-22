@@ -3,14 +3,16 @@ import { createSim, stepSim } from '../game/sim.ts'
 import {
   CHASER_BOT,
   GEAR_GOOMBA,
+  GLOW_BAT,
   GUST_WING,
+  MIRROR_SLIME,
   parseLevel,
   QUESTION,
   SPIKE_BEETLE,
   STEAM_TURTLE,
   type TileMap,
 } from '../physics/tilemap.ts'
-import { runAutopilot } from '../toolkit/autopilot.ts'
+import { runAutopilot, type AutopilotRun } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import { decodeInputs, encodeInputs } from './replay-format.ts'
 import { replayLocked } from './replay-lock.ts'
@@ -81,7 +83,7 @@ export function recordRun(
 }
 
 /** The enemy and `?` tiles a recorded run strips, the same ones `level1-1.test.ts` strips. */
-const STRIPPED = new Set([GEAR_GOOMBA, STEAM_TURTLE, SPIKE_BEETLE, GUST_WING, CHASER_BOT, QUESTION])
+const STRIPPED = new Set([GEAR_GOOMBA, STEAM_TURTLE, SPIKE_BEETLE, GUST_WING, CHASER_BOT, GLOW_BAT, MIRROR_SLIME, QUESTION])
 
 /**
  * A level's rows with its enemies and `?` blocks removed — the map a golden replay is recorded on.
@@ -104,13 +106,19 @@ export function enemyFreeRows(rows: readonly string[]): string[] {
  * otherwise freeze a fixture that does not clear. That check is what makes the recorder safe for a
  * level it has never been run on.
  *
+ * `play` replaces the general autopilot for a level that has its own scripted route (1-1).
+ *
  * Throws when the autopilot cannot clear the enemy-free map: a level with no recorded clear has no
  * golden replay to freeze, and a fixture written from a losing run would pin a broken state.
  */
-export function recordLevelRun(profile: LevelToolkitProfile): RecordedRun {
+export function recordLevelRun(
+  profile: LevelToolkitProfile,
+  play: (rows: readonly string[], record: SimInput[]) => AutopilotRun = (rows, record) =>
+    runAutopilot({ ...profile, rows }, { record }),
+): RecordedRun {
   const rows = enemyFreeRows(profile.rows)
   const inputs: SimInput[] = []
-  const run = runAutopilot({ ...profile, rows }, { record: inputs })
+  const run = play(rows, inputs)
   if (!run.won || run.deaths > 0) {
     throw new Error(`level ${profile.id}: the autopilot does not clear the enemy-free map (won=${run.won}, deaths=${run.deaths})`)
   }
