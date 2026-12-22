@@ -7,9 +7,10 @@
 // boards, then the navy girder that carries them with its brass rivets, then timber sheet piling down
 // to a weeded foot. A dock one tile thick is boards and girder alone, with open water under it.
 
+import type { CargoSpec } from '../../game/cargo.ts'
 import type { ArtKit, CargoCrate, HarbourDecor, HarbourKit } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
-import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
+import { ONEWAY, QUESTION, isOneWay, isSolid, parseLevel, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { hash, Pen as KitPen, type KitGrid } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
 import { HARBOUR_PAINT, HARBOUR_TERRAIN, type Palette } from './palette.ts'
@@ -425,6 +426,65 @@ export function harbourGrid(map: TileMap, kit: HarbourKit): KitGrid {
     }
   }
   for (const r of cargo) drawCrate(pen, r)
+  return pen.grid
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Moving cargo
+// ---------------------------------------------------------------------------------------------------
+
+/** The height kept above a piece's deck: the sling and hook, or a ship's mast. */
+export const SLING_H = 34
+
+/**
+ * A lighter seen from the side: the dock's own boards for a deck, a riveted navy hull that runs in to
+ * the keel, foam at her waterline, and a mast with a code flag streaming aft.
+ */
+function drawShip(pen: Pen, w: number, h: number): void {
+  const deck = SLING_H
+  const mast = w - 34
+  pen.rect(mast, 2, 2, deck - 2, 'pileLit')
+  pen.rect(mast - 1, 0, 4, 2, 'gilt')
+  drawCodeFlag(pen, mast - 9, 2, 1)
+  drawBollard(pen, 10, deck)
+  for (let v = 0; v < h; v++) {
+    // The stern stands nearly upright; the bow rakes from the deck's own corner back to the keel.
+    const from = Math.floor(Math.max(0, v - BOARDS) / 4)
+    const to = w - 1 - Math.floor(Math.max(0, v - BOARDS) * 0.9)
+    for (let u = from; u <= to; u++) {
+      const edge = v === 0 || v === h - 1 || u === from || u === to
+      const ink = edge ? 'outline' : v < BOARDS ? board(u, v) : v < BOARDS + 9 ? girder(u, v - BOARDS, 9) : v === BOARDS + 9 ? 'rivetLit' : v === BOARDS + 10 ? 'rivet' : 'tealDark'
+      pen.dot(u, deck + v, ink)
+    }
+  }
+  pen.rect(0, deck + 24, w - 8, 1, 'foam')
+  pen.rect(3, deck + 26, w - 18, 1, 'waterLit')
+}
+
+/** One piece of moving cargo: a pallet or a container under its sling, or a ship with her mast. */
+export function cargoGrid(spec: CargoSpec): KitGrid {
+  const w = spec.cols * TILE
+  const h = spec.rows * TILE
+  const pen: Pen = new KitPen(w, SLING_H + h, INDEX)
+  const box: Pen = new KitPen(w, h, INDEX)
+  if (spec.look === 'ship') {
+    drawShip(pen, w, h)
+    return pen.grid
+  }
+  drawHoist(pen, 0, SLING_H, w)
+  if (spec.look === 'pallet') {
+    const boards = parseLevel([ONEWAY.repeat(spec.cols)])
+    for (let col = 0; col < spec.cols; col++) drawPallet(box, boards, col, 0)
+  } else {
+    // A tall load is a stack of crates about as high as they are wide.
+    const crates = Math.max(1, Math.round(spec.rows / spec.cols))
+    for (let i = 0; i < crates; i++) {
+      const fromRow = Math.round((spec.rows * i) / crates)
+      const toRow = Math.round((spec.rows * (i + 1)) / crates) - 1
+      drawCrate(box, { fromCol: 0, toCol: spec.cols - 1, fromRow, toRow, finish: spec.finish ?? 'timber' })
+    }
+  }
+  pen.grid.data.set(box.grid.data, SLING_H * w)
   return pen.grid
 }
 
