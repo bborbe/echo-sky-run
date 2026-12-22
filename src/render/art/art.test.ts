@@ -5,6 +5,10 @@ import {
   CHASER_BOT_W,
   GEAR_GOOMBA_H,
   GEAR_GOOMBA_W,
+  GLOW_BAT_H,
+  GLOW_BAT_W,
+  MIRROR_SLIME_H,
+  MIRROR_SLIME_W,
   GUST_WING_H,
   GUST_WING_W,
   SHELL_H,
@@ -50,6 +54,14 @@ const MOVING = new Set([
   'gust-wing-fly',
   'chaser-bot-walk',
   'nimbus-fly',
+  'glow-bat-hover',
+  'glow-bat-announce',
+  'glow-bat-dive',
+  'glow-bat-aura',
+  'mirror-slime-rest',
+  'mirror-slime-announce',
+  'mirror-slime-leap',
+  'mirror-slime-aura',
   'windmill-spin',
   'piston-legs',
   'piston-rotor',
@@ -152,6 +164,14 @@ describe('the sprite catalogue', () => {
       'gust-wing-fly',
       'chaser-bot-walk',
       'nimbus-fly',
+      'glow-bat-hover',
+      'glow-bat-announce',
+      'glow-bat-dive',
+      'glow-bat-recover',
+      'mirror-slime-rest',
+      'mirror-slime-announce',
+      'mirror-slime-leap',
+      'mirror-slime-squash',
       'echo-switch',
       'echo-door',
       'piston-head',
@@ -191,6 +211,8 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     ['spike-beetle-walk', SPIKE_BEETLE_W, SPIKE_BEETLE_H],
     ['gust-wing-fly', GUST_WING_W, GUST_WING_H],
     ['chaser-bot-walk', CHASER_BOT_W, CHASER_BOT_H],
+    ['glow-bat-hover', GLOW_BAT_W, GLOW_BAT_H],
+    ['mirror-slime-rest', MIRROR_SLIME_W, MIRROR_SLIME_H],
   ] as const
 
   it('keeps every hazard hitbox at 85–90 % of what is drawn, on each axis', () => {
@@ -216,6 +238,13 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     expect(drawn('spike-beetle-walk')).toEqual({ w: 18, h: 18 })
     expect(drawn('gust-wing-fly')).toEqual({ w: 18, h: 18 })
     expect(drawn('chaser-bot-walk')).toEqual({ w: 18, h: 18 })
+    expect(drawn('glow-bat-hover')).toEqual({ w: 18, h: 18 })
+    expect(drawn('glow-bat-announce')).toEqual({ w: 18, h: 18 })
+    expect(drawn('glow-bat-dive')).toEqual({ w: 18, h: 18 })
+    expect(drawn('glow-bat-recover')).toEqual({ w: 18, h: 18 })
+    expect(drawn('mirror-slime-rest')).toEqual({ w: 18, h: 18 })
+    expect(drawn('mirror-slime-announce')).toEqual({ w: 18, h: 18 })
+    expect(drawn('mirror-slime-leap')).toEqual({ w: 18, h: 18 })
     expect(drawn('piston-head')).toEqual({ w: 36, h: PISTON_H })
   })
 
