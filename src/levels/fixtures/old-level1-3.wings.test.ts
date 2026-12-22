@@ -20,22 +20,22 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { TILE } from '../physics/constants.ts'
-import { parseLevel, tileAt } from '../physics/tilemap.ts'
-import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
-import { runAutopilot } from '../toolkit/autopilot.ts'
-import { LEVEL_1_3_PROFILE, level13FastRouteSprintAt } from './level1-3.route.ts'
-import { LEVEL_1_3_SIDE_ROOM, LEVEL_ROWS } from './level1-3.level.ts'
+import { TILE } from '../../physics/constants.ts'
+import { parseLevel, tileAt } from '../../physics/tilemap.ts'
+import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
+import { runAutopilot } from '../../toolkit/autopilot.ts'
+import { OLD_LEVEL_1_3_PROFILE, oldLevel13FastRouteSprintAt } from './old-level1-3.route.ts'
+import { OLD_LEVEL_1_3_SIDE_ROOM, OLD_LEVEL_1_3_ROWS } from './old-level1-3.ts'
 
-const ROOM = LEVEL_1_3_SIDE_ROOM
-const MAP = parseLevel(LEVEL_ROWS)
+const ROOM = OLD_LEVEL_1_3_SIDE_ROOM
+const MAP = parseLevel(OLD_LEVEL_1_3_ROWS)
 /** The room's floor row — one below its last carved interior row. */
 const PIT_FLOOR_ROW = ROOM.lastRow + 1
 /** The far ledge's row band: the ledge top and the row a player standing on it occupies. */
 const LEDGE_ROW_BAND: readonly [number, number] = [ROOM.farLedgeRow - 1, ROOM.farLedgeRow]
 
 /** The level rows with the wing's tile deleted — R₂'s map. */
-const ROWS_WITHOUT_WING: readonly string[] = LEVEL_ROWS.map((row, r) =>
+const ROWS_WITHOUT_WING: readonly string[] = OLD_LEVEL_1_3_ROWS.map((row, r) =>
   r === ROOM.wingRow ? row.slice(0, ROOM.wingCol) + '.' + row.slice(ROOM.wingCol + 1) : row,
 )
 
@@ -84,7 +84,7 @@ function reachableLedgeColumns(rows: readonly string[]): Set<number> {
   return cols
 }
 
-describe('level 1-3 — the Gust-Wing changes a decision', () => {
+describe('the old level 1-3 — the Gust-Wing changes a decision', () => {
   it('builds the side room: a pit mouth, the wing inside, and a far ledge', () => {
     expect(tileAt(MAP, ROOM.entranceCol, ROOM.entranceRow)).toBe('.')
     expect(tileAt(MAP, ROOM.wingCol, ROOM.wingRow)).toBe('w')
@@ -95,10 +95,10 @@ describe('level 1-3 — the Gust-Wing changes a decision', () => {
   })
 
   it('leaves the main route untouched: the autopilot clears at the pinned frames', () => {
-    const profile = { ...LEVEL_1_3_PROFILE, rows: LEVEL_ROWS }
+    const profile = { ...OLD_LEVEL_1_3_PROFILE, rows: OLD_LEVEL_1_3_ROWS }
     const sprint = runAutopilot(profile, { sprint: true })
     const noSprint = runAutopilot(profile, { sprint: false })
-    const fast = runAutopilot(profile, { sprint: false, sprintPlan: level13FastRouteSprintAt })
+    const fast = runAutopilot(profile, { sprint: false, sprintPlan: oldLevel13FastRouteSprintAt })
     expect(sprint.won).toBe(true)
     expect(sprint.frames).toBe(2023)
     expect(noSprint.won).toBe(true)
@@ -108,7 +108,7 @@ describe('level 1-3 — the Gust-Wing changes a decision', () => {
   })
 
   it('R₁ contains the far-ledge column with the wing; R₂ lacks it without', { timeout: 60000 }, () => {
-    const r1 = reachableLedgeColumns(LEVEL_ROWS)
+    const r1 = reachableLedgeColumns(OLD_LEVEL_1_3_ROWS)
     const r2 = reachableLedgeColumns(ROWS_WITHOUT_WING)
     // The stored constant: with the wing, the far ledge's column is reachable at its row band.
     expect([...r1].sort((a, b) => a - b)).toContain(ROOM.farLedgeCol)

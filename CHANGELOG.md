@@ -10,7 +10,23 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- fix: the windmill no longer pushes Pip into a roof. A rising tread that caught him while he fell right under a ceiling lifted him into it, and in level 1-1 he could stick in the roof beside the wheel for up to half a second. Such a tread now goes by, and he falls on.
+- fix: the windmill no longer pushes Pip into a roof. A rising tread that caught him while he fell right under a ceiling lifted him into it, and in level 1-1 he could stick in the roof beside the wheel, sometimes for seconds. Such a tread now goes by, and he falls on.
+
+- feat: the meadow art kit draws a rooftop town: tiled roofs, glasshouses, striped awnings, house fronts, a clock tower, washing dormers and drying lines, a board that shows the ruse, chevrons that light only while the guard is away, and Chaser-Bots whose eyes tell what they are after. All of it is opt-in per level.
+
+- feat: level 1-3 is now Rooftop Ruse: over the roofs of a town in the morning. A Chaser-Bot guards the hatch into a walled court; an Echo in the cellar below draws it off, and Pip escapes over the awnings to the high roofs. Its best time, section bests and medal start fresh; the secret switch to 1-S is in an alcove off the court.
+
+- chore: the old level 1-3 stays playable as the debug room `?level=test-old-1-3`. The room `?level=test-1-3-a` is gone; it is level 1-3 now.
+
+- fix: nobody gets over a wall that reaches the top of the picture any more. Such a wall ended there, so in Rooftop Ruse two Echoes took Pip over the clock tower, past the whole ruse, and one took him over the last wall and out of the level. It now goes on above the picture, in every level.
+
+- fix: the tools play the level 1-3 that ships, on its own scripted route, and a second, sprinting route is its fast one. The pit check no longer takes a roof over a hollow, walled house for a pit.
+
+- test: the browser check on GitHub holds the game's own work per frame (update plus drawing calls) to the frame-time limit instead of the time between frames, which on a shared runner measures the runner and failed good builds. It still prints that time, and it proves that a slowed-down frame fails. The rule for the time between frames stays 18 ms in play and 16.8 ms in a menu and has its own command for the laptop, `make frame-check`.
+
+- test: `make frame-check` measures with the machine's graphics card, as the player's browser does, gives every scene its own result and repeats single scenes with `SCENES=`.
+
+- fix: the painted backgrounds of the art kits are stored without their empty margins. In a browser without a graphics card the full strips of the Windmill Meadows took so much memory that every frame was drawn on the spot: the tile view needed about 12 ms per frame and now needs under 1 ms. The picture looks the same.
 
 ## v0.25.0
 

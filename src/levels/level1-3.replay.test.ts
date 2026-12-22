@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { LEVEL_1_3_PROFILE } from './level1-3.route.ts'
-import { LEVEL_1_3_SECTION_BOUNDS, LEVEL_META } from './level1-3.level.ts'
-import { profileRules } from './level-rules.ts'
+import { LEVEL_1_3_PROFILE, runLevel13Route } from './level1-3.route.ts'
+import { LEVEL_1_3_SECTION_BOUNDS } from './level1-3.level.ts'
 import { LEVEL_1_3_REPLAY } from './level1-3.replay.ts'
 import { enemyFreeRows, recordLevelRun } from './record.ts'
 import { decodeInputs } from './replay-format.ts'
@@ -53,8 +52,8 @@ describe('golden replay of level 1-3', () => {
 
   it('fails when a single input frame is altered', () => {
     const inputs = decodeInputs(LEVEL_1_3_REPLAY.inputs)
-    // One frame only, the run's first jump press: the bot holds the jump key for most of the run, so
-    // an airborne frame absorbs a change — the press that starts a jump does not.
+    // One frame only, the run's first jump press: an airborne frame may absorb a change, the press that
+    // starts a jump does not.
     const press = inputs.findIndex((input) => input.jumpPressed)
     expect(press).toBeGreaterThanOrEqual(0)
     const altered = inputs.map((input, index) => (index === press ? { ...input, jumpPressed: false } : input))
@@ -73,9 +72,9 @@ describe('golden replay of level 1-3', () => {
   })
 
   it('is what the recorder emits — the fixture is regenerable, not hand-written', () => {
-    // The recorder plays the autopilot's own stream on the enemy-free map and re-derives the finish
-    // through `recordRun`, so this compares the fixture with a fresh recording of the same level.
-    expect(recordLevelRun(LEVEL_1_3_PROFILE)).toEqual(LEVEL_1_3_REPLAY)
+    // What `make record LEVEL=1-3` does: the scripted route's own stream on the enemy-free map, its finish
+    // re-derived through `recordRun`. So this compares the fixture with a fresh recording of the level.
+    expect(recordLevelRun(LEVEL_1_3_PROFILE, (rows, record) => runLevel13Route({ rows, record }))).toEqual(LEVEL_1_3_REPLAY)
   })
 
   it('crosses every declared section bound on the recorded frame — the per-section lock', () => {
@@ -85,7 +84,7 @@ describe('golden replay of level 1-3', () => {
       MAP,
       decodeInputs(LEVEL_1_3_REPLAY.inputs),
       LEVEL_1_3_SECTION_BOUNDS,
-      profileRules(LEVEL_META),
+      LEVEL_1_3_PROFILE.rules,
     )
     for (const section of lock.sections) {
       const recorded = LEVEL_1_3_REPLAY.sections[section.index]
