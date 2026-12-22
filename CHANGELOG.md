@@ -16,11 +16,15 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: layout A of the new 1-4, The Red Mill, as the test room `?level=test-1-4-a`. Pip climbs the inside of the mill on three piston lifts and past two presses, rides through a gate his Echo holds open to a balcony, and rings the bell from a second Echo. The real 1-4 is unchanged.
 
-- feat: layout A of the new 1-3, Rooftop Ruse, as the test room `?level=test-1-3-a`. A Chaser-Bot guards the hatch into a walled court; an Echo in the cellar below draws it off, and Pip escapes over the awnings. The real 1-3 is unchanged.
+- feat: level 1-3 is now Rooftop Ruse: over the roofs of a town in the morning. A Chaser-Bot guards the hatch into a walled court; an Echo in the cellar below draws it off, and Pip escapes over the awnings to the high roofs. Its best time, section bests and medal start fresh; the secret switch to 1-S is in an alcove off the court.
 
-- feat: level 1-1 is now First Flight, a there-and-back level: out through the valley, up behind the great mill, through its turning sails on an Echo, and home over the old aqueduct to a flag right above the start. The first roof after the leap has a checkpoint, so a fall on the run home does not repeat the mill. Landing on the roof or flying over the flag claims it; walking past below it on the way out does not count. Checkpoints in every other level but 1-2 still claim at any height.
+- chore: the old level 1-3 stays playable as the debug room `?level=test-old-1-3`. The room `?level=test-1-3-a` is gone; it is level 1-3 now.
 
-- feat: level 1-2 is now The Millrace: one turn through a mill village around a big sluice, ending in a race under it while an Echo holds its switch. Its best time, section bests and medal start fresh. In a kit level an Echo door is now drawn as a sluice gate that runs up behind its lintel, with neighbouring doors joined into one leaf that creeps down in its Echo's last second, and its switch as a gear on a chain that lights up while it is held. A big sluice stands raised over the street and lights the way through. The kit also gains running water (flumes, falls, wheels), a mill a level can place as its landmark, cottages, house interiors, chalk undercrofts, cogs and small village props. Levels without the kit are unchanged.
+- fix: small Pip no longer falls out of Rooftop Ruse when he just runs on from the start. The cloth between the first two roofs ended under the next roof, with nothing below; a wall closes it.
+
+- fix: the tools play the level 1-3 that ships, on its own scripted route, and a second, sprinting route is its fast one. The pit check no longer takes a roof over a hollow, walled house for a pit.
+
+- feat: level 1-2 is now The Millrace: one turn through a mill village around a big sluice, ending in a race under it while an Echo holds its switch. Its best time, section bests and medal start fresh. In a kit level an Echo door is now drawn as a sluice gate that runs up behind its lintel, with neighbouring doors joined into one leaf that creeps down in its Echo's last second, and its switch as a gear on a chain that lights up while it is held. A big sluice stands raised over the street and lights the way through; its three doors open and shut as one, so it never shuts Pip in. The kit also gains running water (flumes, falls, wheels), a mill a level can place as its landmark, cottages, house interiors, chalk undercrofts, cogs and small village props. Levels without the kit are unchanged.
 
 - feat: a checkpoint of the kind that is not claimed from below (`f`) is not claimed from the storey over its roof either. 1-2 uses it for its last two flags, whose columns the way crosses on other storeys.
 
@@ -28,7 +32,27 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the tools play the level 1-2 that ships, on its own scripted route: `make rate`, `make record`, `make level-check`, the level map, the tile preview and `?autopilot=1`. The imperfect player refuses 1-2, which it cannot clear. Section splits count a crossing from the left only, so a level that starts right of a bound has no empty section.
 
-- fix: a piston an Echo held down rises from where it was held once the Echo is gone. The head used to appear at its clock's extension on the next frame, up to `48` px higher and past a Pip above it, whether the Echo expired, a saw cut it or a warp used it up. It now climbs at the rod's own `0.8` px a step, carrying or catching him, squeezes him under a ceiling by the ordinary rule, and rejoins its clock where that comes down to meet it. An Echo placed below a head that is already out still jams the rod, but now draws the head down to it at `4` px a step, Pip's own falling speed, and presses nobody on the way. `Prop.reach` is the one new piece of state; the reachability solver keys it. New `src/game/piston-release.test.ts`.
+## v0.23.4
+
+- feat: world 4's unfinished levels (4-1, 4-S and 4-B) are catalogued but `unlisted`, so the tile view does not offer them while they are still being tested; `?level=<id>` still opens each one.
+
+- feat: world 4's set piece and boss. `4-S` "The Stormworks" is the set piece room — a wind gap crossed by a wind-carried jump, a flooded shaft floated up, a belt carrying an Echo over a pit and a saw row crossed in its retracted half — with a scripted autopilot that clears it and per-force negative controls (wind off, water off, conveyor off each fail; walking into the blade row is hit). `4-B` "The Stormwright's Rig" is the boss arena: three phases, six hits, four attacks — `gale-sweep` (wind, 24 f), `sluice-surge` (water, 30 f), `belt-drag` (conveyor, 36 f), `saw-row` (saw-blade, 18 f) — every telegraph at or above `STORMWRIGHT_TELEGRAPH_MIN_F = 18`, mirrored in `spec/world-4-boss.md` and asserted against the engine, and a scripted autopilot clears the fight with `damageTaken: 0`. `LevelMeta` gains `setPiece` and `bossId`; `simRulesFor` attaches the Stormwright field on `bossId: 'stormwright'`; the four world 4 force tiles are drawn by placeholder painters in `src/render/world.ts`; the `stormwright-hull` art entry is registered in `src/render/art/catalogue.ts`; `tile-grid.test.ts` and `sim-rules.test.ts` derive their expectations from the catalogue; `scripts/e2e.mjs` boots the 4-B boss fight and lists `4-B` and `4-S` in the tile view.
+
+- chore: the browser job in CI installs Chromium without system packages. The runner already has every library it needs; the extra fonts came from a mirror that took seven minutes twice, which ran the job into its 15-minute limit.
+
+- fix: 2-B, the Ferrier's arena, no longer draws World 1's Clockwork Baron. `bossViewOf` (`src/render/boss-view.ts`) gives the single-box `BossView` only to a boss without its own `sprites` list, so the Ferrier draws through its own sprites alone while the Baron is unchanged.
+
+- test: five long sweeps of 1-1 and the pistons are split per size or drop height, or report their faults in one `expect` at the end, so no single test comes near the 5 s limit on a busy machine. Every case, step and limit is the same.
+
+## v0.23.3
+
+- feat: the Brasswater Harbour art kit, a second look opted into per level with `artKit` in `LEVEL_META`. It brings riveted timber docks on piles over open water, painted cargo crates, slung one-way pallets, a painted horizon (a giant moored airship, a striped lighthouse, harbour cranes, sun on the water) and dockside decoration (rope coils, bollards, cargo flags, lanterns). The room `?level=test-harbour` shows it on three screens. The meadow kit draws exactly as before.
+
+- test: the piston release sweep over a head that sinks to an Echo makes one `expect` per case instead of three per step. It checks the same steps against the same limits in about a quarter of the time; on a GitHub runner it had passed the `5000` ms limit twice.
+
+## v0.23.2
+
+- feat: level 1-1 is now First Flight, a there-and-back level: out through the valley, up behind the great mill, through its turning sails on an Echo, and home over the old aqueduct to a flag right above the start. The first roof after the leap has a checkpoint, so a fall on the run home does not repeat the mill. Landing on the roof or flying over the flag claims it; walking past below it on the way out does not count. Checkpoints in every other level still claim at any height.
 
 - feat: a rebuilt level starts with a fresh best time, fresh section bests and so a fresh medal to earn. A time set on the old layout is no longer shown and cannot block a new one. It stays in the save, and a level cleared before still counts as cleared. The layout revisions are in `src/levels/revisions.ts`; 1-1 is the first level on revision 2.
 
@@ -37,6 +61,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - fix: the tools play the level 1-1 that ships. `make rate`, `make record` and the level map use its own route, `make shots` has new spots, and `make level-check` lists the full-sprint clear without an Echo as an accepted expert route. The imperfect player (`make imperfect`, `?imperfect=<seed>`) plays `test-old-1-1` by default and refuses 1-1, which it cannot clear.
 
 - fix: the still preview behind the tile menu shows a kit level's mill, so the picture no longer jumps when the live run takes over.
+
+- fix: a piston an Echo held down rises from where it was held once the Echo is gone. The head used to appear at its clock's extension on the next frame, up to `48` px higher and past a Pip above it, whether the Echo expired, a saw cut it or a warp used it up. It now climbs at the rod's own `0.8` px a step, carrying or catching him, squeezes him under a ceiling by the ordinary rule, and rejoins its clock where that comes down to meet it. An Echo placed below a head that is already out still jams the rod, but now draws the head down to it at `4` px a step, Pip's own falling speed, and presses nobody on the way. `Prop.reach` is the one new piece of state; the reachability solver keys it. New `src/game/piston-release.test.ts`.
 
 ## v0.23.1
 

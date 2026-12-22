@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_CATALOGUE } from '../../levels/catalogue.ts'
-import { artKitFor, type ArtKit } from '../../levels/art-kit.ts'
+import { artKitFor, type MeadowKit } from '../../levels/art-kit.ts'
 import { LEVEL_META, LEVEL_ROWS } from '../../levels/test/test-meadow.level.ts'
 import { TILE } from '../../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
@@ -10,7 +10,7 @@ import { COG_FRAMES, PINWHEEL_FRAMES, WHEEL_FRAMES, WHEEL_SIZE, cogInk, isDecorI
 import { INK, MEADOW_PAINT, MEADOW_TERRAIN, MEADOW_THEME, SKY, THEMES, paletteFor, skyFor } from './palette.ts'
 
 const MAP = parseLevel(LEVEL_ROWS)
-const KIT: ArtKit = LEVEL_META.artKit
+const KIT: MeadowKit = LEVEL_META.artKit
 const GRID = meadowGrid(MAP, KIT)
 const COLOURS = meadowColours(paletteFor('test-meadow'))
 

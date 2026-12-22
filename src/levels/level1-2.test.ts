@@ -272,6 +272,32 @@ describe('The Millrace', () => {
       expect(sim.goalReached).toBe(true)
     })
 
+    it('never shuts him in under the sluice, however late he starts the race', () => {
+      const sim = createSim(MAP)
+      sim.enemies.enemies.length = 0
+      const driver = createRouteDriver(LEVEL_1_2_ROUTE)
+      const held = (): boolean => sim.field.echoes.length > 0 && raceOpen(sim)
+      for (let f = 0; f < 4000 && !held(); f++) stepSim(sim, driver.input(sim))
+      expect(held()).toBe(true)
+      const outcomes = { through: 0, shutOut: 0, trapped: [] as string[] }
+      // He stands there one frame longer each time, then runs for it and keeps running.
+      for (let late = 0; late <= ECHO_LIFE_F + 10; late++) {
+        if (late >= ECHO_LIFE_F / 3) {
+          for (const sprint of [false, true]) {
+            const run = structuredClone(sim)
+            for (let f = 0; f < 240 && !run.goalReached; f++) stepSim(run, { ...IDLE, left: true, sprint })
+            if (run.goalReached) outcomes.through++
+            else if (run.player.x >= (GATE.race.toCol + 1) * TILE) outcomes.shutOut++
+            else outcomes.trapped.push(`${sprint ? 'sprint' : 'walk'} after ${late}`)
+          }
+        }
+        stepSim(sim, IDLE)
+      }
+      expect(outcomes.trapped).toEqual([])
+      expect(outcomes.through).toBeGreaterThan(20)
+      expect(outcomes.shutOut).toBeGreaterThan(20)
+    })
+
     /** Walk into the walkers from a respawn point without a jump until a life is gone. */
     function die(from: 'spawn' | 'cellar'): { frames: number; farthest: number; back: { col: number; floor: number }; hits: number } {
       const sim = createSim(MAP)

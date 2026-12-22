@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
-import { parseLevel } from '../../physics/tilemap.ts'
-import { searchWithoutEcho, type BotSearchResult } from './bot-search.ts'
-import { ALCOVE, AWNINGS, COURT, HATCH, LEVEL_ROWS, PASSAGE_ROW, PORCH, TOWER } from './test-1-3-a.level.ts'
+import { SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
+import { parseLevel } from '../physics/tilemap.ts'
+import { searchWithoutEcho, type BotSearchResult } from './test/bot-search.ts'
+import { ALCOVE, AWNINGS, COURT, HATCH, LEVEL_ROWS, PASSAGE_ROW, PORCH, TOWER } from './level1-3.level.ts'
 
 const MAP = parseLevel(LEVEL_ROWS)
 
@@ -17,7 +17,7 @@ function climb(rows: readonly string[], h: number, hold: number): BotSearchResul
 }
 
 // Up to a minute a search.
-describe('1-3 A: the court without the lure', () => {
+describe('1-3: the court without the lure', () => {
   for (const hold of [3, 4]) {
     it(`has no way up at a run for Super Pip, keys held ${hold} frames`, () => {
       expect(climb(LEVEL_ROWS, SUPER_H, hold)).toEqual({ found: false, exhausted: true, frames: 0 })

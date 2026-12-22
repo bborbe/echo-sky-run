@@ -5,7 +5,7 @@
  *
  * It is the rightward autopilot made human-shaped, so it cannot play a level that turns round: on 1-1 it
  * would run past the mill and never clear, and its report would describe the bot instead of the level.
- * It refuses there and on 1-2, and its default is the old 1-1, the layout the learned agent plays too.
+ * It refuses there, on 1-2 and on 1-3, whose way goes back for the hatch, and its default is the old 1-1, the layout the learned agent plays too.
  */
 import { resolveEchoPlacements } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
@@ -22,7 +22,7 @@ export function imperfectPlays(levelId: string): boolean {
 
 /** What to tell somebody who asks for a level it cannot play. */
 export function imperfectRefusal(levelId: string): string {
-  return `No imperfect player for ${levelId}: it only runs right, and this level turns round. Try ${IMPERFECT_DEFAULT_LEVEL}.`
+  return `No imperfect player for ${levelId}: it only runs right, and the way through this level turns round. Try ${IMPERFECT_DEFAULT_LEVEL}.`
 }
 
 /** The profile and section bounds a run is measured with, or undefined when there is no such run. */

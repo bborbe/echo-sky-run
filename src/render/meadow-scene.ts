@@ -11,19 +11,7 @@
 import { MEADOW_PAINT as P } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
 import { HAZE_TOP } from './parallax.ts'
-
-/** A strip's scroll and fade — the part of `Layer` the background needs to place it. */
-export interface SceneLayer {
-  readonly name: string
-  readonly factor: number
-  readonly width: number
-  readonly blur: number
-  readonly fadeFrom: number
-  readonly fadeTo: number
-  /** Extra leftward drift in logical px per simulated frame: clouds, and nothing else. */
-  readonly drift?: number
-  readonly paint: (c: CanvasRenderingContext2D) => void
-}
+import { blob, cumulus, poly, rect, ridge, rng, shade, type Ctx, type Ridge, type SceneLayer } from './scene-brush.ts'
 
 /** The great mill's place in the landmark strip: its foot, and the hub its sails turn on. */
 export const MILL = { x: 306, base: 168, hubY: 66, sailR: 60 } as const
@@ -31,50 +19,6 @@ export const MILL = { x: 306, base: 168, hubY: 66, sailR: 60 } as const
 export const SAIL_TURN_F = 900
 /** The sun, as a share of the view's width and a screen row. Morning: low and to the left. */
 export const SUN = { x: 0.3, y: 62 } as const
-
-type Ctx = CanvasRenderingContext2D
-
-function rng(seed: number): () => number {
-  let a = seed
-  return () => {
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-function poly(c: Ctx, colour: string | CanvasGradient, ...pts: readonly (readonly [number, number])[]): void {
-  c.fillStyle = colour
-  c.beginPath()
-  pts.forEach(([x, y], i) => (i === 0 ? c.moveTo(x, y) : c.lineTo(x, y)))
-  c.closePath()
-  c.fill()
-}
-
-function blob(c: Ctx, colour: string, x: number, y: number, rx: number, ry: number = rx): void {
-  c.fillStyle = colour
-  c.beginPath()
-  c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
-  c.fill()
-}
-
-function rect(c: Ctx, colour: string, x: number, y: number, w: number, h: number): void {
-  c.fillStyle = colour
-  c.fillRect(x, y, w, h)
-}
-
-function shade(c: Ctx, x0: number, y0: number, x1: number, y1: number, ...stops: readonly string[]): CanvasGradient {
-  const g = c.createLinearGradient(x0, y0, x1, y1)
-  stops.forEach((s, i) => g.addColorStop(i / Math.max(1, stops.length - 1), s))
-  return g
-}
-
-/** A ridge line that meets itself at the strip's seam: whole waves only. */
-type Ridge = (x: number) => number
-function ridge(width: number, base: number, ...waves: readonly (readonly [number, number, number])[]): Ridge {
-  return (x) => waves.reduce((y, [n, amp, phase]) => y + amp * Math.sin((x / width) * n * Math.PI * 2 + phase), base)
-}
 
 function hillPath(c: Ctx, width: number, top: Ridge): void {
   c.beginPath()
@@ -109,23 +53,6 @@ function hill(c: Ctx, width: number, top: Ridge, lit: string, body: string, low:
   c.beginPath()
   for (let x = 0; x <= width; x += 2) c.lineTo(x, top(x) + 0.8)
   c.stroke()
-  c.restore()
-}
-
-/** A cumulus bank: cool undersides, cream shoulders, white crowns, one flat base. */
-function cumulus(c: Ctx, x: number, y: number, s: number, seed: number): void {
-  const r = rng(seed)
-  const puffs = Array.from({ length: 9 }, (_, i) => {
-    const u = i / 8 - 0.5
-    return { x: x + u * 84 * s, y: y - (0.25 - u * u) * 46 * s * (0.7 + 0.6 * r()), r: (15 - 16 * Math.abs(u) + 5 * r()) * s }
-  })
-  c.save()
-  c.beginPath()
-  c.roundRect(x - 52 * s, y - 80 * s, 104 * s, 85 * s, 9 * s)
-  c.clip()
-  for (const p of puffs) blob(c, P.cloudShade, p.x + 1.5 * s, p.y + 5 * s, p.r)
-  for (const p of puffs) blob(c, P.cloudWarm, p.x - 0.5 * s, p.y, p.r * 0.94)
-  for (const p of puffs) blob(c, '#FFFFFF', p.x - 2.2 * s, p.y - 2.4 * s, p.r * 0.76)
   c.restore()
 }
 
@@ -403,12 +330,13 @@ const LAND_W = 1100
 const CREST_W = 780
 
 function paintClouds(c: Ctx): void {
-  cumulus(c, 120, 46, 0.85, 3)
-  cumulus(c, 196, 60, 0.5, 9)
-  cumulus(c, 400, 92, 0.7, 4)
-  cumulus(c, 470, 42, 1, 12)
-  cumulus(c, 640, 70, 0.6, 21)
-  cumulus(c, 770, 38, 0.9, 33)
+  const cloud = (x: number, y: number, s: number, seed: number): void => cumulus(c, x, y, s, seed, P.cloudShade, P.cloudWarm)
+  cloud(120, 46, 0.85, 3)
+  cloud(196, 60, 0.5, 9)
+  cloud(400, 92, 0.7, 4)
+  cloud(470, 42, 1, 12)
+  cloud(640, 70, 0.6, 21)
+  cloud(770, 38, 0.9, 33)
 }
 
 function paintRanges(c: Ctx): void {
