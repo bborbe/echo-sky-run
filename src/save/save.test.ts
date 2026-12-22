@@ -13,6 +13,7 @@ import {
   migrate,
   recordBaronDefeated,
   recordLevelBest,
+  recordRelics,
   recordSecretExit,
   recordSectionBests,
   relicsFor,
@@ -645,5 +646,35 @@ describe('the v4 → v5 migration and the secret-exit record', () => {
     const reloaded = loadSave(storage)
     expect(reloaded.secretExits).toEqual({ '1-3': 1 })
     expect(reloaded.baronDefeated).toBe(true)
+  })
+})
+
+describe('recording Relic Coins', () => {
+  it('raises a level’s count and never lowers it, returning the same save when nothing improves', () => {
+    const first = recordRelics(freshSave(), '4-1', 2)
+    expect(relicsFor(first, '4-1')).toBe(2)
+    expect(first.relics).toEqual({ '4-1': 2 })
+
+    // A replay that collects fewer leaves the stored count alone and writes nothing.
+    expect(recordRelics(first, '4-1', 1)).toBe(first)
+    expect(relicsFor(recordRelics(first, '4-1', 1), '4-1')).toBe(2)
+
+    // A better run raises it.
+    expect(relicsFor(recordRelics(first, '4-1', 3), '4-1')).toBe(3)
+    // Another level's count is untouched.
+    expect(relicsFor(recordRelics(first, '1-1', 1), '4-1')).toBe(2)
+  })
+
+  it('refuses an empty id or a count that could not come from a finished run', () => {
+    const save = freshSave()
+    expect(recordRelics(save, '', 2)).toBe(save)
+    expect(recordRelics(save, '4-1', Number.NaN)).toBe(save)
+    expect(recordRelics(save, '4-1', Number.POSITIVE_INFINITY)).toBe(save)
+  })
+
+  it('round-trips through storage and a reload', () => {
+    const storage = memoryStorage()
+    storeSave(storage, recordRelics(freshSave(), '4-1', 2))
+    expect(relicsFor(loadSave(storage), '4-1')).toBe(2)
   })
 })
