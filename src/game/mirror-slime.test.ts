@@ -18,6 +18,7 @@ import {
   type EnemyField,
 } from './enemies.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
+import { createTimedDoor, timedDoorOpen, TIMED_DOOR_PERIOD_F } from './timed-door.ts'
 import { createDoor, createSwitch, createSwitchField, stepSwitches } from './switches.ts'
 
 const IDLE: SimInput = { ...NO_INPUT, echoPressed: false }
@@ -816,4 +817,98 @@ describe('switch and gate with a Mirror-Slime', () => {
     stepSwitches(field, FAR, [{ x: 62, y: 32, w: 32, h: 4 }])
     expect(field.doors[0].open).toBe(true)
   })
+
+describe('Mirror-Slime with world 4 tiles', () => {
+  it('the landing search treats water, a saw and a timed door as air, and a conveyor as ground', () => {
+    // Row 10 holds water at col 5, a saw at col 8, a timed door at col 11 and a conveyor at cols 2-3;
+    // the floor is row 11.
+    const WORLD4 = parseLevel([
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..............',
+      '..>>..~..z..T.',
+      '##############',
+    ])
+    const air = (col: number) => ({ x: col * TILE + 2, y: 100, w: PLAYER_W, h: PLAYER_H })
+    // Water, a saw blade and a timed door are not surfaces: the slime lands on the floor beneath them.
+    for (const col of [5, 8, 11]) {
+      expect(mirrorSlimeLanding(WORLD4, air(col)), `col ${col}`).toEqual({
+        x: col * TILE + 2 + PLAYER_W / 2 - MIRROR_SLIME_W / 2,
+        y: 11 * TILE - MIRROR_SLIME_H,
+      })
+    }
+    // A conveyor is solid ground: the slime lands on the belt's top (row 10, y = 160).
+    expect(mirrorSlimeLanding(WORLD4, air(2))).toEqual({
+      x: 2 * TILE + 2 + PLAYER_W / 2 - MIRROR_SLIME_W / 2,
+      y: 10 * TILE - MIRROR_SLIME_H,
+    })
+  })
+
+  it('never presses or opens a timed door: a slime sitting in its box is ignored by it', () => {
+    // Floor row 11; slime at col 2; spawn at col 6; a timed door at col 7 (phase 0: open frames 0..59).
+    const ROOM = parseLevel([
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '..M...ST........F...',
+      '####################',
+    ])
+    const sim = createSim(ROOM, undefined, { warp: true })
+    expect(sim.switches.switches).toHaveLength(0)
+    expect(sim.switches.doors).toHaveLength(0)
+    const door = sim.timedDoors[0]
+    expect(door).toEqual(createTimedDoor(7 * TILE, 10 * TILE + TILE - 48, 0))
+    const slime = sim.enemies.enemies[0]
+    // Nudge Pip into the open timed door's cell while it is open, and come to rest there.
+    for (let i = 0; i < 80; i++) {
+      const p = sim.player
+      const input = { ...IDLE }
+      if (p.x < door.x + 1 && p.vx < 0.4) input.right = true
+      stepSim(sim, input)
+      if (p.x >= door.x + 1 && Math.abs(p.vx) < 0.05) break
+    }
+    expect(sim.player.x).toBeGreaterThanOrEqual(door.x + 1)
+    expect(sim.player.x + PLAYER_W).toBeLessThanOrEqual(door.x + door.w)
+    expect(timedDoorOpen(door, sim.frames)).toBe(true)
+    expect(slime.slimeState).toBe('rest')
+    // An Echo seeded to the right; holding C warps Pip from the timed door's cell to it, and the
+    // slime leaps to the spot Pip left — the timed door's own box.
+    sim.field.echoes.push({ x: 10 * TILE, y: 100, w: 32, h: 4, life: 240 })
+    for (let i = 1; i <= 12; i++) stepSim(sim, { ...IDLE, echoHeldF: i })
+    expect(sim.warpRefused).toBe(false)
+    expect(sim.field.echoes).toHaveLength(0)
+    for (let i = 0; i < MIRROR_SLIME_ANNOUNCE_F + MIRROR_SLIME_LEAP_F + 2; i++) stepSim(sim, IDLE)
+    expect(slime.slimeState).toBe('rest')
+    expect(slime.x).toBeGreaterThan(door.x - 1)
+    expect(slime.x + slime.w).toBeLessThan(door.x + door.w + 1)
+    expect(slime.x + slime.w).toBeGreaterThan(door.x)
+    // The timed door is untouched by the slime: the same object, its cycle purely the frame clock,
+    // and while it is shut it is solid to Pip even with the slime sitting inside its box.
+    expect(sim.timedDoors[0]).toBe(door)
+    for (let i = 0; i < TIMED_DOOR_PERIOD_F; i++) {
+      stepSim(sim, IDLE)
+      const open = timedDoorOpen(door, sim.frames)
+      expect(open, `frame ${sim.frames}`).toBe((sim.frames + door.phase) % TIMED_DOOR_PERIOD_F < 60)
+      const solid = sim.solidBoxes.some(
+        (b) => b.x === door.x && b.y === door.y && b.w === door.w && b.h === door.h,
+      )
+      expect(solid, `frame ${sim.frames}`).toBe(!open)
+    }
+    expect(slime.slimeState).toBe('rest')
+  })
+})
 })

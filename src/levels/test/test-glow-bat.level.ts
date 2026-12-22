@@ -3,9 +3,10 @@
 //
 // Two beats, left to right:
 //
-//   (a) WATCH — a bat hangs over the first stretch of floor. Run under it and place an Echo with a
-//       short press of C; the bat locks the Echo's spot, announces, dives to it and returns. Pip has
-//       already run on, so the dive is free to watch. Without an Echo in range the bat only hangs.
+//   (a) WATCH — a bat hangs over the first stretch of floor. Jump under it and tap C at the top of
+//       the jump to place an Echo mid-air (the game refuses an Echo at Pip's feet on the floor); the
+//       bat locks the Echo's spot, announces, dives to it and returns. Pip has already run on, so
+//       the dive is free to watch. Without an Echo in range the bat only hangs.
 //   (b) BAIT AND WAIT — steps climb to the high platform. Jump and tap C to place an Echo on the
 //       platform under the second bat, then walk back off the dive spot. The bat locks the Echo's
 //       spot the moment it is placed, announces, and flies a straight line to it. While it announces

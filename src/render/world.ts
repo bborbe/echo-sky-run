@@ -86,7 +86,7 @@ import {
 import { tileMask, tileShape } from './art/tiles.ts'
 import { bake, paint, type Baked } from './atlas.ts'
 import type { NearMill } from './background.ts'
-import { spriteOrigin } from './anchor.ts'
+import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
 
@@ -1121,7 +1121,7 @@ export class WorldPainter {
       else img = this.frame('mirror-slime-rest', Math.floor(tick / 12), 1)
       if (enemy.slimeState === 'announce' || enemy.slimeState === 'leap') {
         const aura = this.frame('mirror-slime-aura', Math.floor(tick / 4), 1)
-        const ao = spriteOrigin(enemy, aura.width, aura.height)
+        const ao = overlayOrigin(enemy, img.width, img.height, aura.width, aura.height)
         ctx.drawImage(aura, ao.x, ao.y)
       }
     } else if (enemy.kind === 'glow-bat') {
@@ -1135,7 +1135,7 @@ export class WorldPainter {
       // The announce and the dive carry a pulsing halo behind the sprite, so the telegraph reads.
       if (enemy.batState === 'announce' || enemy.batState === 'dive') {
         const aura = this.frame('glow-bat-aura', Math.floor(tick / 4), 1)
-        const ao = spriteOrigin(enemy, aura.width, aura.height)
+        const ao = overlayOrigin(enemy, img.width, img.height, aura.width, aura.height)
         ctx.drawImage(aura, ao.x, ao.y)
       }
     } else if (enemy.kind === 'gear-goomba') {
