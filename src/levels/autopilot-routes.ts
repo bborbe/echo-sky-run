@@ -18,6 +18,7 @@ import { createLevel12RouteDriver, level12RouteInputs, runLevel12Route } from '.
 import { LEVEL_1_3_ECHO_PLACEMENTS } from './level1-3.level.ts'
 import { LEVEL_1_S_ECHO_PLACEMENTS } from './level1-S.level.ts'
 import type { ScriptedRunOptions } from './scripted-route.ts'
+import { LEVEL_4_1_ECHO_PLACEMENTS } from './level4-1.level.ts'
 
 /** The Echo plan the live preview runs for `levelId`. Unknown levels place no Echo. */
 export function autopilotPlanFor(levelId: string): EchoPlan {
@@ -28,6 +29,8 @@ export function autopilotPlanFor(levelId: string): EchoPlan {
     // The vault places one Echo per gap; the driver holds sprint, so the sprint list is the route.
     case '1-S':
       return LEVEL_1_S_ECHO_PLACEMENTS.sprint
+    case '4-1':
+      return LEVEL_4_1_ECHO_PLACEMENTS.sprint
     default:
       return null
   }

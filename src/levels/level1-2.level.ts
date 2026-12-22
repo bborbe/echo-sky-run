@@ -17,11 +17,11 @@
 // A door answers the switch nearest to it by column, at any height, and checkpoints are claimed in order
 // from left to right. Both rules shape the plan: see SWITCH and GATE below, and the flags. The way crosses
 // the columns of the last two flags on other storeys: the street runs over the cellar's flag, and the
-// cellar under the loft's. Those two are `c`, claimed in their own room only. The first one is reached by
+// cellar under the loft's. Those two are `f`, claimed in their own room only. The first one is reached by
 // two ways, through the gate or down from the attic, and both have the gate behind them.
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'C' checkpoint,
-// 'c' a checkpoint claimed only from its own room, 'g' Gear-Goomba, 't' Steam-Turtle, 'n' Nimbus, 's' Echo switch, 'D' Echo door.
+// 'f' a checkpoint claimed only from its own room, 'g' Gear-Goomba, 't' Steam-Turtle, 'n' Nimbus, 's' Echo switch, 'D' Echo door.
 import type { ArtKit } from './art-kit.ts'
 import { TILE } from '../physics/constants.ts'
 
@@ -115,8 +115,8 @@ function buildRows(): readonly string[] {
   g[12][36] = 'S'
   g[16][27] = 'F'
   g[15][6] = 'C'
-  g[26][29] = 'c'
-  g[13][49] = 'c'
+  g[26][29] = 'f'
+  g[13][49] = 'f'
   g[12][28] = 'g'
   g[7][11] = 'n'
   // All walk at one pace, so they keep the half turn of the pen they start with: when the turtle comes to

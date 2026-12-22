@@ -200,8 +200,8 @@ describe('multiple checkpoints', () => {
   })
 })
 
-/** One room, one flag on a ledge, with a passage under it: `C` claims at any height, `c` from its own floor up. */
-function ledgeRoom(flag: 'C' | 'c'): SimState {
+/** One room, one flag on a ledge, with a passage under it: `C` claims at any height, `f` from its own floor up. */
+function ledgeRoom(flag: 'C' | 'f'): SimState {
   return createSim(
     parseLevel([
       '........................',
@@ -223,7 +223,7 @@ describe('a checkpoint that claims only from its own floor up', () => {
   const FLOOR = 5 * TILE
 
   /** Put Pip's feet at `feet` in the flag's column for one step and report whether that claimed it. */
-  function claimsAt(flag: 'C' | 'c', feet: number): boolean {
+  function claimsAt(flag: 'C' | 'f', feet: number): boolean {
     const sim = ledgeRoom(flag)
     placePlayer(sim, FLAG.x, feet - sim.player.h)
     stepSim(sim, IDLE)
@@ -231,19 +231,19 @@ describe('a checkpoint that claims only from its own floor up', () => {
   }
 
   it('is claimed by standing on its floor and by flying over it at any height', () => {
-    expect(claimsAt('c', FLOOR)).toBe(true)
-    expect(claimsAt('c', FLOOR - TILE)).toBe(true)
-    expect(claimsAt('c', FLOOR - 2.5 * TILE)).toBe(true)
-    expect(claimsAt('c', FLOOR - 4 * TILE)).toBe(true)
+    expect(claimsAt('f', FLOOR)).toBe(true)
+    expect(claimsAt('f', FLOOR - TILE)).toBe(true)
+    expect(claimsAt('f', FLOOR - 2.5 * TILE)).toBe(true)
+    expect(claimsAt('f', FLOOR - 4 * TILE)).toBe(true)
   })
 
   it('is not claimed on the route underneath', () => {
-    expect(claimsAt('c', 9 * TILE)).toBe(false)
-    expect(claimsAt('c', FLOOR + TILE + 20)).toBe(false)
+    expect(claimsAt('f', 9 * TILE)).toBe(false)
+    expect(claimsAt('f', FLOOR + TILE + 20)).toBe(false)
   })
 
   it('is not claimed from the storey over its room, and is claimed at any height inside it', () => {
-    const roofed = (flag: 'C' | 'c', feet: number): boolean => {
+    const roofed = (flag: 'C' | 'f', feet: number): boolean => {
       const sim = createSim(
         parseLevel([
           '........................',
@@ -261,13 +261,13 @@ describe('a checkpoint that claims only from its own floor up', () => {
       stepSim(sim, IDLE)
       return sim.respawn.x === FLAG.x
     }
-    expect(roofed('c', 3 * TILE)).toBe(false)
+    expect(roofed('f', 3 * TILE)).toBe(false)
     expect(roofed('C', 3 * TILE)).toBe(true)
-    for (const feet of [8 * TILE, 6 * TILE, 5 * TILE + 2]) expect(roofed('c', feet), `feet at ${feet}`).toBe(true)
+    for (const feet of [8 * TILE, 6 * TILE, 5 * TILE + 2]) expect(roofed('f', feet), `feet at ${feet}`).toBe(true)
   })
 
   it('stays claimable after Pip passed below it', () => {
-    const sim = ledgeRoom('c')
+    const sim = ledgeRoom('f')
     for (let f = 0; f < 300 && sim.player.x < 20 * TILE; f++) stepSim(sim, { ...IDLE, right: true })
     expect(sim.player.x).toBeGreaterThanOrEqual(20 * TILE)
     expect(sim.respawn.x).toBe(2 * TILE)
