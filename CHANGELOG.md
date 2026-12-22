@@ -10,15 +10,19 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: the level selection shows the level that plays behind it: its box is 80 % solid instead of opaque. The selected level has a thick echo-blue frame and an echo-blue label; a locked one keeps its grey rim and label inside the frame.
+
+- test: the checks the rebuilt 1-1 and 1-2 had loosened hold again on the shipped levels: a sprinted fast route 40 to 50 % under the casual run, clears with every assist on, the flag that makes Pip Super, pinned section ends and goal flags, a time in every section, sky, flicker and Echo timer pixels, one tampered frame of held input, and 1-2's flat floors and ideas. `make rate` now knows 1-1's sprinted fast route, so its score goes from 67 to 74; the level is unchanged.
+
+- test: more checks for the rebuilt world 1: the ways through 1-3 and 1-4 with every assist on, the medal times of the old 1-3 and 1-4 on their old layouts, a closed door over a windmill, the warning look of the great mill's presses, and a carried shell that stays in Pip's hands when he dies. The browser check waits for the results screen itself, not for a fixed time.
+
+## v0.28.1
+
 - chore: the browser check of the way from 1-4 into the Baron's arena waits for the results screen before it presses CONTINUE, and for the arena after it. On a slow machine it pressed too early and failed by chance.
 
 - fix: the page is published although GitHub lists the upload a moment late. The publish job looked for it once and failed; now, after a failure, it waits half a minute and tries a second time. A failed run can also be started again: each run attempt has an upload name of its own.
 
 - fix: a turtle's shell that is sliding when Pip dies is gone when he comes back. It never stops by itself, so between two walls it could run over the flag again and again and take a life each time. A shell at rest stays.
-
-- test: the checks the rebuilt 1-1 and 1-2 had loosened hold again on the shipped levels: a sprinted fast route 40 to 50 % under the casual run, clears with every assist on, the flag that makes Pip Super, pinned section ends and goal flags, a time in every section, sky, flicker and Echo timer pixels, one tampered frame of held input, and 1-2's flat floors and ideas. `make rate` now knows 1-1's sprinted fast route, so its score goes from 67 to 74; the level is unchanged.
-
-- test: more checks for the rebuilt world 1: the ways through 1-3 and 1-4 with every assist on, the medal times of the old 1-3 and 1-4 on their old layouts, a closed door over a windmill, the warning look of the great mill's presses, and a carried shell that stays in Pip's hands when he dies. The browser check waits for the results screen itself, not for a fixed time.
 
 ## v0.28.0
 
