@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
+import { OLD_LEVEL_1_4_ROWS } from '../levels/fixtures/old-level1-4.ts'
 import { findTile, parseLevel, SPAWN } from '../physics/tilemap.ts'
 import { VIEW_H } from './camera.ts'
 import { focusedLevelId, heroCamera, heroCropRect, previewCamera, previewSource } from './preview.ts'
+import { stillBackdrop } from './renderer.ts'
 
 /** A window wide enough to frame a level; the e2e measures the real one. */
 const VIEW_W = 768
@@ -35,6 +37,17 @@ describe('preview frames', () => {
       expect(camera.y).toBeLessThanOrEqual(source.map.rows * 16)
     })
   }
+
+  it('a kit level\'s still preview carries its own mill and height, as the live preview does', () => {
+    const one = LEVEL_CATALOGUE.find((level) => level.id === '1-1')!
+    const kit = stillBackdrop('1-1', previewSource(one))
+    expect(kit.mills.length).toBeGreaterThan(0)
+    expect(kit.height).toBe(one.rows.length * 16)
+    // The old 1-4, under its debug room's id, has no kit.
+    const plain = { ...one, id: 'test-old-1-4', rows: OLD_LEVEL_1_4_ROWS }
+    expect(stillBackdrop('test-old-1-4', previewSource(plain))).toEqual({ mills: [], height: 0 })
+    expect(stillBackdrop(null, null)).toEqual({ mills: [], height: 0 })
+  })
 
   it('every catalogue level yields a frame — the catalogue is the only source', () => {
     expect(LEVEL_CATALOGUE.length).toBeGreaterThan(0)

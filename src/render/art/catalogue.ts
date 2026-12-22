@@ -14,11 +14,34 @@ import { ENDING_CROWN, ENDING_KEYS, ENDING_STAR } from './ending.ts'
 import {
   CHASER_BOT_KEYS,
   CHASER_BOT_WALK,
+  CRATE_CRAB_CLAW,
+  CRATE_CRAB_KEYS,
+  CRATE_CRAB_SNAP,
+  CRATE_CRAB_WALK,
+  CRATE_CRAB_WINDUP,
   GOOMBA_KEYS,
   GOOMBA_SQUASH,
   GOOMBA_WALK,
+  GLOW_BAT_ANNOUNCE,
+  GLOW_BAT_AURA,
+  GLOW_BAT_AURA_KEYS,
+  GLOW_BAT_DIVE,
+  GLOW_BAT_HOVER,
+  GLOW_BAT_KEYS,
+  GLOW_BAT_RECOVER,
+  MIRROR_SLIME_ANNOUNCE,
+  MIRROR_SLIME_AURA,
+  MIRROR_SLIME_AURA_KEYS,
+  MIRROR_SLIME_KEYS,
+  MIRROR_SLIME_LEAP,
+  MIRROR_SLIME_REST,
+  MIRROR_SLIME_SQUASH,
   GUST_WING_FLY,
   GUST_WING_KEYS,
+  HOOK_GULL_DIVE,
+  HOOK_GULL_FLY,
+  HOOK_GULL_KEYS,
+  HOOK_GULL_LOCK,
   NIMBUS_FLY,
   NIMBUS_KEYS,
   SHELL_REST,
@@ -93,6 +116,7 @@ import {
 } from './props.ts'
 import { GROUND_FILL, GROUND_TOP, TILE_KEYS, tileMask } from './tiles.ts'
 import { DRIFT_POST, FERRIER_BELL, FERRIER_HATCH, FERRIER_HULL, WORLD2_KEYS } from './world2.ts'
+import { STORMWRIGHT_HULL, STORMWRIGHT_KEYS } from './stormwright.ts'
 
 /**
  * What the spec § 9 outline rule applies to. Characters and props get the 1 px sepia outline;
@@ -130,6 +154,8 @@ const DRAWN: readonly Animation[] = [
   ...pip('super', PIP_SUPER),
 
   { name: 'echo-platform', kind: 'echo', keys: ECHO_KEYS, frames: [ECHO_PLATFORM], moves: false },
+  // World 4's boss: the Stormwright's storm-rig hull, one held pose.
+  { name: 'stormwright-hull', kind: 'prop', keys: STORMWRIGHT_KEYS, frames: [STORMWRIGHT_HULL], moves: false },
   { name: 'echo-ghost', kind: 'echo', keys: ECHO_KEYS, frames: [ghostMask(PIP_SMALL.idle[0])], moves: false },
   { name: 'echo-fading', kind: 'echo', keys: ECHO_KEYS, frames: [ECHO_PLATFORM, ECHO_PLATFORM_FADING], moves: true },
   { name: 'echo-refused', kind: 'fx', keys: FIZZLE_KEYS, frames: FIZZLE, moves: true },
@@ -187,6 +213,30 @@ const DRAWN: readonly Animation[] = [
   { name: 'gust-wing-fly', kind: 'character', keys: GUST_WING_KEYS, frames: GUST_WING_FLY, moves: true },
   { name: 'chaser-bot-walk', kind: 'character', keys: CHASER_BOT_KEYS, frames: CHASER_BOT_WALK, moves: true },
   { name: 'nimbus-fly', kind: 'character', keys: NIMBUS_KEYS, frames: NIMBUS_FLY, moves: true },
+
+  // Brasswater Harbour's enemies: the Crate-Crab's patrol, wind-up and snap, and the Hook-Gull's
+  // flight, lock-on and dive.
+  { name: 'crate-crab-walk', kind: 'character', keys: CRATE_CRAB_KEYS, frames: CRATE_CRAB_WALK, moves: true },
+  { name: 'crate-crab-windup', kind: 'character', keys: CRATE_CRAB_KEYS, frames: CRATE_CRAB_WINDUP, moves: true },
+  { name: 'crate-crab-snap', kind: 'character', keys: CRATE_CRAB_KEYS, frames: [CRATE_CRAB_SNAP], moves: false },
+  // The claw at full reach, drawn at the live claw box while the snap is active.
+  { name: 'crate-crab-claw', kind: 'prop', keys: CRATE_CRAB_KEYS, frames: [CRATE_CRAB_CLAW], moves: false },
+  { name: 'hook-gull-fly', kind: 'character', keys: HOOK_GULL_KEYS, frames: HOOK_GULL_FLY, moves: true },
+  { name: 'hook-gull-lock', kind: 'character', keys: HOOK_GULL_KEYS, frames: HOOK_GULL_LOCK, moves: true },
+  { name: 'hook-gull-dive', kind: 'character', keys: HOOK_GULL_KEYS, frames: [HOOK_GULL_DIVE], moves: false },
+  // World 3's Glow-Bat: one pose per phase of its hover → announce → dive → recover loop.
+  { name: 'glow-bat-hover', kind: 'character', keys: GLOW_BAT_KEYS, frames: GLOW_BAT_HOVER, moves: true },
+  { name: 'glow-bat-announce', kind: 'character', keys: GLOW_BAT_KEYS, frames: GLOW_BAT_ANNOUNCE, moves: true },
+  { name: 'glow-bat-dive', kind: 'character', keys: GLOW_BAT_KEYS, frames: GLOW_BAT_DIVE, moves: true },
+  { name: 'glow-bat-recover', kind: 'character', keys: GLOW_BAT_KEYS, frames: [GLOW_BAT_RECOVER], moves: false },
+  { name: 'glow-bat-aura', kind: 'fx', keys: GLOW_BAT_AURA_KEYS, frames: GLOW_BAT_AURA, moves: true },
+
+  // World 3's Mirror-Slime: a slow wobble at rest, the announce pulse, the leap spin and the puddle.
+  { name: 'mirror-slime-rest', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: MIRROR_SLIME_REST, moves: true },
+  { name: 'mirror-slime-announce', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: MIRROR_SLIME_ANNOUNCE, moves: true },
+  { name: 'mirror-slime-leap', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: MIRROR_SLIME_LEAP, moves: true },
+  { name: 'mirror-slime-squash', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: [MIRROR_SLIME_SQUASH], moves: false },
+  { name: 'mirror-slime-aura', kind: 'fx', keys: MIRROR_SLIME_AURA_KEYS, frames: MIRROR_SLIME_AURA, moves: true },
 
   // World 1's Echo switch, door, pistons and windmills (spec § 4).
   { name: 'echo-switch', kind: 'prop', keys: ECHO_SWITCH_KEYS, frames: [ECHO_SWITCH], moves: false },

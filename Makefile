@@ -1,4 +1,4 @@
-.PHONY: install run test test-unit test-all lock build e2e shots solve level-check fun rate record train agent-verify agent-video imperfect imperfect-sweep imperfect-video review review-check play-card
+.PHONY: install run test test-unit test-all lock build e2e frame-check shots solve level-check fun rate record train agent-verify agent-video imperfect imperfect-sweep imperfect-video review review-check play-card
 
 node_modules: package.json package-lock.json
 	npm install
@@ -62,6 +62,15 @@ e2e: node_modules
 	echo "e2e preview on port $$port"; \
 	npx vite preview --port $$port --strictPort > /tmp/echo-e2e-preview-$$port.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:$$port/echo-sky-run/ && break; sleep 1; done; E2E_URL=http://localhost:$$port/echo-sky-run/ npm run e2e
 
+# The frame-time rule on the laptop: the time between frames as well as the game's own work. The
+# browser job on GitHub judges the work alone, because a shared runner makes the gaps itself.
+# `LEVEL=<id>` names the level to play (default 1-1), `SCENES=pause,tiles` repeats single scenes. It builds the page alone: the reports of
+# `npm run build` start browsers of their own and would make the laptop busy.
+frame-check: node_modules
+	npx vite build
+	@port=$$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'); \
+	npx vite preview --port $$port --strictPort > /tmp/echo-frame-check-$$port.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:$$port/echo-sky-run/ && break; sleep 1; done; E2E_URL=http://localhost:$$port/echo-sky-run/ LEVEL="$(LEVEL)" SCENES="$(SCENES)" npm run frame-check
+
 # Screenshots from the debug spawn URL at 960x540 and 1920x1080, written to shots/ (gitignored).
 shots: node_modules
 	npm run build
@@ -72,28 +81,29 @@ shots: node_modules
 # so the recording is of the shipped build. Needs the browser binary once: `npx playwright install chromium`.
 agent-video: node_modules
 	npm run build
-	@npx vite preview --port 4190 --strictPort > /tmp/echo-agent-preview.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:4190/echo-sky-run/ && break; sleep 1; done; AGENT_URL="http://localhost:4190/echo-sky-run/?agent=1&level=1-1&vol=0&debug=0" npm run agent-video
+	@npx vite preview --port 4190 --strictPort > /tmp/echo-agent-preview.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:4190/echo-sky-run/ && break; sleep 1; done; AGENT_URL="http://localhost:4190/echo-sky-run/?agent=1&level=test-old-1-1&vol=0&debug=0" npm run agent-video
 
 # The seeded imperfect player: the scripted autopilot made human-shaped on a fixed seed, so "where does
 # a player die, hesitate, retry" is agent-measurable evidence without a human play. Prints clears /
 # attempts, per-section times against the operator pace (MEDAL_FACTOR × the autopilot clear), deaths by
 # cause and location, and retries per section; `--save` writes each seed's input stream under
 # artifacts/imperfect/ for a browser replay. The small fixed seed set is what the fast tier runs; the
-# broader sweep is `make imperfect-sweep`, off the merge path. Usage: make imperfect [LEVEL=1-1] [SEED=2] [SEEDS=8]
+# broader sweep is `make imperfect-sweep`, off the merge path. Usage: make imperfect [LEVEL=test-old-1-1] [SEED=2] [SEEDS=8]
 imperfect: node_modules
-	node --experimental-strip-types src/toolkit/imperfect-cli.ts --level $(if $(LEVEL),$(LEVEL),1-1) $(if $(SEED),--seed $(SEED)) $(if $(SEEDS),--seeds $(SEEDS)) --save
+	node --experimental-strip-types src/toolkit/imperfect-cli.ts --level $(if $(LEVEL),$(LEVEL),test-old-1-1) $(if $(SEED),--seed $(SEED)) $(if $(SEEDS),--seeds $(SEEDS)) --save
 
-# The broader imperfect sweep — 64 seeds, off the merge path. Usage: make imperfect-sweep [LEVEL=1-1]
+# The broader imperfect sweep — 64 seeds, off the merge path. Usage: make imperfect-sweep [LEVEL=test-old-1-1]
 imperfect-sweep: node_modules
-	node --experimental-strip-types src/toolkit/imperfect-cli.ts --level $(if $(LEVEL),$(LEVEL),1-1) --sweep
+	node --experimental-strip-types src/toolkit/imperfect-cli.ts --level $(if $(LEVEL),$(LEVEL),test-old-1-1) --sweep
 
 # Record one imperfect run in a real browser through the ?imperfect=<seed> playback path, writing
 # artifacts/imperfect-<level>-<seed>.webm (gitignored). Needs the browser binary once:
-# `npx playwright install chromium`. Usage: make imperfect-video SEED=2 [LEVEL=1-1]
+# `npx playwright install chromium`. Usage: make imperfect-video SEED=2 [LEVEL=test-old-1-1]
 imperfect-video: node_modules
 	@test -n "$(SEED)" || { echo "usage: make imperfect-video SEED=<n>  (e.g. SEED=2)"; exit 2; }
+	@case "$(LEVEL)" in 1-1|1-2|1-3|1-4) echo "no imperfect player for $(LEVEL): it only runs right, and this level turns round"; exit 2;; esac
 	npm run build
-	@npx vite preview --port 4191 --strictPort > /tmp/echo-imperfect-preview.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:4191/echo-sky-run/ && break; sleep 1; done; AGENT_URL="http://localhost:4191/echo-sky-run/?imperfect=$(SEED)&level=$(if $(LEVEL),$(LEVEL),1-1)&vol=0&debug=0" AGENT_VIDEO=artifacts/imperfect-$(if $(LEVEL),$(LEVEL),1-1)-$(SEED).webm npm run agent-video
+	@npx vite preview --port 4191 --strictPort > /tmp/echo-imperfect-preview.log 2>&1 & pid=$$!; trap "kill $$pid 2>/dev/null" EXIT INT TERM; for i in $$(seq 1 30); do curl -sf -o /dev/null http://localhost:4191/echo-sky-run/ && break; sleep 1; done; AGENT_URL="http://localhost:4191/echo-sky-run/?imperfect=$(SEED)&level=$(if $(LEVEL),$(LEVEL),test-old-1-1)&vol=0&debug=0" AGENT_VIDEO=artifacts/imperfect-$(if $(LEVEL),$(LEVEL),test-old-1-1)-$(SEED).webm npm run agent-video
 
 # The reachability solver's own checks. Deliberately separate from `make test`: the solver is slow, and a
 # solver in the default suite gets deleted the first time it is slow. Runs the slow tier only.
@@ -101,7 +111,7 @@ solve: node_modules
 	npm run test:slow
 
 # Re-record a level's golden replay (`src/levels/level<id>.replay.ts`) from the autopilot's own input
-# stream on the enemy-free map. Run it after an intended physics or geometry change and review the
+# stream on the enemy-free map (1-1 to 1-4: from their scripted routes). Run it after an intended physics or geometry change and review the
 # fixture diff. Usage: make record LEVEL=1-2
 record: node_modules
 	@test -n "$(LEVEL)" || { echo "usage: make record LEVEL=<id>  (e.g. LEVEL=1-2)"; exit 2; }

@@ -20,13 +20,15 @@
 // unit-tested; only `renderLevelMap` touches a canvas.
 
 import { findLevel } from '../levels/catalogue.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
 import { findTestRoom } from '../levels/test-rooms.ts'
 import { TILE } from '../physics/constants.ts'
+import { isCheckpoint } from '../physics/tilemap.ts'
 import type { MapPoint, MapTrace } from '../toolkit/level-map-trace.ts'
 import { paletteFor } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
 import { painterForLevel } from './painters.ts'
-import { previewSourceForRows } from './preview.ts'
+import { previewSourceForRows, type PreviewSource } from './preview.ts'
 
 /** The map's native scale: one tile is exactly the 16 px it plays at. */
 export const MAP_TILE_PX = TILE
@@ -172,6 +174,12 @@ export function levelRowsFor(id: string): readonly string[] | null {
   return room === undefined ? null : room.rows
 }
 
+/** The opening state the map paints, under the level's own rules, or null for an unknown id. */
+export function levelMapSource(id: string): Omit<PreviewSource, 'level'> | null {
+  const rows = levelRowsFor(id)
+  return rows === null ? null : previewSourceForRows(rows, simRulesFor(id))
+}
+
 function canvasOf(width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement('canvas')
   canvas.width = width
@@ -255,7 +263,7 @@ function drawOverlays(
     ctx.lineWidth = 1
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
-        if (tiles[row]?.[col] !== 'C') continue
+        if (!isCheckpoint(tiles[row]?.[col] ?? '')) continue
         ctx.strokeRect(col * TILE - 1, row * TILE - 1, TILE + 2, TILE + 2)
       }
     }
@@ -335,10 +343,10 @@ export function renderLevelMap(
   levelRev: string,
   overlays: { readonly options?: MapOverlayOptions; readonly data?: MapOverlayData } = {},
 ): LevelMap | null {
-  const rows = levelRowsFor(id)
-  if (rows === null) return null
+  const source = levelMapSource(id)
+  if (source === null) return null
 
-  const { map, state } = previewSourceForRows(rows)
+  const { map, state } = source
   const palette = paletteFor(id)
   const painter = painterForLevel(id)
   const ink = { panel: palette.panel, cream: palette.cream }

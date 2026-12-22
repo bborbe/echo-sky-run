@@ -19,10 +19,25 @@ export const SPIKE_BEETLE = 'b'
 export const GUST_WING = 'w'
 /** A Chaser-Bot spawns in this cell, standing on the cell's floor. */
 export const CHASER_BOT = 'r'
+/** A Crate-Crab spawns in this cell, standing on the cell's floor. */
+export const CRATE_CRAB = 'x'
+/** A Hook-Gull hovers from this cell's floor anchor, flying its own lock-and-dive path. */
+export const HOOK_GULL = 'k'
+/** A Glow-Bat spawns in this cell, feet-anchored like every enemy: the cell's bottom edge is the line it hangs from. */
+export const GLOW_BAT = 'G'
+/** A Mirror-Slime rests on this cell's floor until a warp moves it. */
+export const MIRROR_SLIME = 'M'
 /** A ? block: solid until hit from below, then it releases its contents. */
 export const QUESTION = '?'
 /** The midpoint checkpoint flag. */
 export const CHECKPOINT = 'C'
+/**
+ * A checkpoint that claims when Pip passes its column on its own floor or anywhere above it, not from a
+ * route underneath, and under a roof not from the storey above it. It looks the same as `C`. For a level
+ * whose way crosses a flag's column on another storey (1-1 goes out under its roofs and comes home over
+ * them, 1-2 winds through four storeys); every other level keeps `C`, which claims at any height.
+ */
+export const CHECKPOINT_AT_HEIGHT = 'f'
 /** A tutorial sign. Walking past it shows its hint, once. */
 export const SIGN = 'i'
 /**
@@ -128,8 +143,16 @@ export function parseLevel(rows: readonly string[]): TileMap {
   return { cols, rows: rows.length, tiles: rows.map((r) => r.padEnd(cols, EMPTY)) }
 }
 
-/** The tile at a grid cell. Out-of-bounds reads are EMPTY: the world has open edges, not walls. */
+/**
+ * The tile at a grid cell. Outside the map is EMPTY: the world has open edges, not walls. The one exception
+ * is over a SOLID top tile: a wall drawn up to the map's top edge goes on above it, so nobody gets over it
+ * where the camera cannot follow. Only `#` does that; a ? block or a belt in the top row ends there.
+ *
+ * What draws a map still wants an edge on such a wall, so it looks at the row number before it asks for the
+ * cell above (`tiles.ts`, `harbour.ts` and `meadow.ts` in `src/render/art/`).
+ */
 export function tileAt(map: TileMap, col: number, row: number): string {
+  if (row < 0 && col >= 0 && col < map.cols && map.rows > 0) return map.tiles[0][col] === SOLID ? SOLID : EMPTY
   if (col < 0 || col >= map.cols || row < 0 || row >= map.rows) return EMPTY
   return map.tiles[row][col]
 }
@@ -167,6 +190,37 @@ export function findTiles(map: TileMap, ch: string): { x: number; y: number }[] 
   return found
 }
 
+/** A checkpoint tile of either kind. */
+export function isCheckpoint(ch: string): boolean {
+  return ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT
+}
+
+/** A respawn flag: its cell, and whether claiming it needs Pip at the flag's height. */
+export interface CheckpointCell {
+  readonly x: number
+  readonly y: number
+  readonly atHeight: boolean
+  /** The underside of the first solid tile over an `atHeight` flag, or -Infinity under the open sky. */
+  readonly ceiling: number
+}
+
+/** The underside of the first solid tile over a cell, or -Infinity when only sky is above it. */
+function ceilingOver(map: TileMap, cell: { readonly x: number; readonly y: number }): number {
+  const col = Math.floor(cell.x / TILE)
+  for (let row = Math.floor(cell.y / TILE) - 1; row >= 0; row--) {
+    if (isSolid(tileAt(map, col, row))) return (row + 1) * TILE
+  }
+  return Number.NEGATIVE_INFINITY
+}
+
+/** Every checkpoint of either kind, left to right: the order the engine claims them in. */
+export function findCheckpoints(map: TileMap): CheckpointCell[] {
+  return [
+    ...findTiles(map, CHECKPOINT).map((cell) => ({ ...cell, atHeight: false, ceiling: Number.NEGATIVE_INFINITY })),
+    ...findTiles(map, CHECKPOINT_AT_HEIGHT).map((cell) => ({ ...cell, atHeight: true, ceiling: ceilingOver(map, cell) })),
+  ].sort((a, b) => a.x - b.x)
+}
+
 /** The feet-anchored spawn cells of one enemy character, its height taken from `sizeOf(kind)`. */
 function findEnemyKindSpawns(map: TileMap, ch: string, kind: EnemyKind): { x: number; y: number }[] {
   const h = sizeOf(kind).h
@@ -189,6 +243,10 @@ export function findEnemySpawns(map: TileMap): { kind: EnemyKind; x: number; y: 
     [SPIKE_BEETLE, 'spike-beetle'],
     [GUST_WING, 'gust-wing'],
     [CHASER_BOT, 'chaser-bot'],
+    [CRATE_CRAB, 'crate-crab'],
+    [HOOK_GULL, 'hook-gull'],
+    [GLOW_BAT, 'glow-bat'],
+    [MIRROR_SLIME, 'mirror-slime'],
   ] as const) {
     for (const cell of findEnemyKindSpawns(map, ch, kind)) spawns.push({ kind, ...cell })
   }
@@ -208,6 +266,16 @@ export function findGustWingSpawns(map: TileMap): { x: number; y: number }[] {
 /** Where the level's Chaser-Bots stand, feet-anchored to their cell's floor. */
 export function findChaserBotSpawns(map: TileMap): { x: number; y: number }[] {
   return findEnemyKindSpawns(map, CHASER_BOT, 'chaser-bot')
+}
+
+/** Where the level's Glow-Bats hover from, feet-anchored to their cell's bottom like every enemy. */
+export function findGlowBatSpawns(map: TileMap): { x: number; y: number }[] {
+  return findEnemyKindSpawns(map, GLOW_BAT, 'glow-bat')
+}
+
+/** Where the level's Mirror-Slimes rest, feet-anchored to their cell's floor. */
+export function findMirrorSlimeSpawns(map: TileMap): { x: number; y: number }[] {
+  return findEnemyKindSpawns(map, MIRROR_SLIME, 'mirror-slime')
 }
 
 /** The feet-anchored spawn cells of one prop character, its height taken from the prop module. */

@@ -1,52 +1,81 @@
 /**
- * Level 1-2's fast route: the designed expert line, and the frame count it measures.
+ * Level 1-2's scripted route: The Millrace is one turn round its big sluice, left, down, right, up and
+ * left again, so the general rightward autopilot cannot play it. This is 1-2's own waypoint plan, driven
+ * by `scripted-route.ts` wherever the level needs an automatic clear.
  *
- * 1-2 has no recorded designer run, so the casual baseline is the autopilot's no-sprint clear
- * (2051 f — `level1-2.times.ts`), and the designer-equivalent the 40–50 % band is measured against is
- * that base scaled by `MEDAL_FACTOR` (3874 f). The route is a *route*, not "hold the sprint key": it
- * names one sprint window — the flat, enemy-free opening up to the first enemy, the turtle at column
- * 46 — and runs the rest (both pits, the checkpoint and every enemy cluster) at `RUN_MAX`. That plan clears
- * in 2053 f, 48.5 % below the designer-equivalent baseline, inside the 40–50 % band.
- *
- * Measured for context, not as the target: the no-sprint autopilot clears in 2051 f (47.1 % below)
- * and a bot that holds sprint from the first frame clears in 1645 f (57.5 % below). The held-sprint
- * clear sits below the band's lower edge; the band is the route's design target, not a claim about
- * the engine's fastest possible clear.
+ * It never sprints. It takes the plank walk over the pen, not the kick at the turtle, and it looks at no
+ * enemy, so where a walker stands decides whether a jump bounces off it: re-derive the waypoints after a
+ * change to the physics, an enemy or the layout.
  */
 
-import type { AutopilotRun } from '../toolkit/autopilot.ts'
-import { runAutopilot } from '../toolkit/autopilot.ts'
-import type { LevelToolkitProfile } from '../toolkit/level.ts'
+import type { SimInput } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
-import { LEVEL_1_2_ROWS, LEVEL_1_2_SECTION_BOUNDS } from './level1-2.level.ts'
+import type { AutopilotRun } from '../toolkit/autopilot.ts'
+import type { LevelToolkitProfile } from '../toolkit/level.ts'
+import { CELLAR_ROW, LEVEL_1_2_ROWS, LEVEL_1_2_SECTION_BOUNDS, LEVEL_META, SWITCH } from './level1-2.level.ts'
+import { profileRules } from './level-rules.ts'
+import {
+  createRouteDriver,
+  runScriptedRoute,
+  scriptedRouteInputs,
+  type RouteDriver,
+  type RouteWaypoint,
+  type ScriptedRunOptions,
+} from './scripted-route.ts'
 
-/**
- * The tile the route stops sprinting at: the shell lane's turtle stands on column 46, so the sprint
- * window ends on flat, enemy-free ground one tile before it.
- */
-export const LEVEL_1_2_FAST_ROUTE_SPRINT_UNTIL_TILE = 44
+/** The highest feet at which an Echo still stands in the gear at `row`. */
+const atGear = (row: number): number => row * TILE - 3
 
-/** The route's sprint plan: sprint the enemy-free opening, run the rest. */
-export function level12FastRouteSprintAt(x: number): boolean {
-  return x < LEVEL_1_2_FAST_ROUTE_SPRINT_UNTIL_TILE * TILE
-}
+export const LEVEL_1_2_ROUTE: readonly RouteWaypoint[] = [
+  // The street: over the walker's bed, off the end of it, and to a stand under the first gear.
+  { dir: 'left', x: 512, jump: true, end: 'grounded' },
+  { dir: 'left', x: 440, jump: true, end: 'grounded' },
+  { dir: 'left', x: 209.5, stop: true, end: 'stop' },
+  { dir: 'none', jump: true, echo: true, echoFrom: atGear(SWITCH.granary.row), end: 'standing' },
+  // Through the first gate, down the shaft, and up the cellar's steps to the second gear.
+  { dir: 'left', x: 31, stop: true, end: 'stop' },
+  { dir: 'right', x: 150, stop: true, end: 'stop' },
+  { dir: 'right', x: 150, jump: true, end: 'grounded' },
+  { dir: 'right', x: 211, jump: true, unlessPast: 224, end: 'grounded' },
+  { dir: 'right', x: 273.5, stop: true, end: 'stop' },
+  { dir: 'none', jump: true, echo: true, echoFrom: atGear(SWITCH.cellar.row), end: 'standing' },
+  // Under the second gate, over the pen by its planks, to the wheel pit.
+  { dir: 'right', x: 418, jump: true, end: 'grounded' },
+  { dir: 'right', x: 482, jump: true, end: 'grounded' },
+  { dir: 'right', x: 568, jump: true, unlessPast: 700, end: 'grounded' },
+  { dir: 'right', x: 830, stop: true, end: 'stop' },
+  // Up the pit: the first ledge off an Echo, the others by jumps.
+  { dir: 'none', jump: true, echo: true, echoFrom: atGear(CELLAR_ROW - 4), end: 'standing' },
+  { dir: 'right', x: 829, jump: true, end: 'grounded' },
+  { dir: 'left', x: 852, jump: true, end: 'grounded' },
+  { dir: 'right', x: 831, jump: true, end: 'grounded' },
+  { dir: 'left', x: 860, jump: true, landX: 770, end: 'grounded' },
+  // The race.
+  { dir: 'left', x: 738, stop: true, end: 'stop' },
+  { dir: 'none', jump: true, echo: true, echoFrom: atGear(SWITCH.race.row), end: 'standing' },
+  { dir: 'left', x: 440, end: 'goal' },
+]
 
-/** The toolkit profile the route and its test run. */
+/** The toolkit profile the route runs against: the level's own rows and declared section bounds. */
 export const LEVEL_1_2_PROFILE: LevelToolkitProfile = {
   id: '1-2',
   rows: LEVEL_1_2_ROWS,
   echoAtX: null,
   sectionBounds: LEVEL_1_2_SECTION_BOUNDS,
+  rules: profileRules(LEVEL_META),
 }
 
-/** Play 1-2 along the fast route through the real `stepSim`, exactly as the autopilot plays it. */
-export function runLevel12FastRoute(): AutopilotRun {
-  return runAutopilot(LEVEL_1_2_PROFILE, { sprintPlan: level12FastRouteSprintAt })
+/** A stateful driver for one route run: the preview, `?autopilot=1` and the tests all use this. */
+export function createLevel12RouteDriver(): RouteDriver {
+  return createRouteDriver(LEVEL_1_2_ROUTE)
 }
 
-/**
- * The route's measured clear, in frames. Pinned so a level or physics change that moves the line is
- * a failing test rather than a silent drift, and so the results screen's medal comparison has one
- * number to check against.
- */
-export const LEVEL_1_2_FAST_FRAMES = 1992
+/** Play 1-2 along the scripted route through the real `stepSim`, recording take-offs for the toolkit. */
+export function runLevel12Route(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
+  return runScriptedRoute(LEVEL_1_2_ROUTE, { rows: LEVEL_1_2_ROWS, rules: LEVEL_1_2_PROFILE.rules, ...options })
+}
+
+/** The route's per-frame input stream, recorded through the real step, for replays and the browser. */
+export function level12RouteInputs(rows: readonly string[] = LEVEL_1_2_ROWS): SimInput[] {
+  return scriptedRouteInputs(LEVEL_1_2_ROUTE, rows, LEVEL_1_2_PROFILE.rules)
+}

@@ -15,7 +15,7 @@ import { TILE, WALK_MAX } from '../../physics/constants.ts'
  * long-fall half of E, fuzz (K), and the walked-path length estimate. Run on the validated skeleton
  * so the parts of the scorecard that are already buildable carry real numbers.
  */
-const PROFILE: LevelToolkitProfile = { id: 'test-decoy-guard', rows: LEVEL_ROWS, echoAtX: null }
+const PROFILE: LevelToolkitProfile = { id: 'test-decoy-guard', rows: LEVEL_ROWS, echoAtX: null, rules: {} }
 const VIEW_W = logicalViewWidth(960, 540)
 const VIEW_H = 224
 const LEVEL_BOTTOM = LEVEL_ROWS.length * TILE
@@ -37,7 +37,7 @@ describe('1-4 skeleton: agent-side checks', () => {
   })
 
   it('fuzz finds no soft-locks, overlaps or throws', () => {
-    const findings = fuzzLevel(LEVEL_ROWS)
+    const findings = fuzzLevel(LEVEL_ROWS, { rulesFor: () => ({}) })
     console.log('fuzz findings', JSON.stringify(findings))
     expect(findings).toEqual([])
   })

@@ -3,10 +3,18 @@ import { ECHO_LIFE_F } from '../../echo/echo.ts'
 import {
   CHASER_BOT_H,
   CHASER_BOT_W,
+  CRATE_CRAB_H,
+  CRATE_CRAB_W,
   GEAR_GOOMBA_H,
   GEAR_GOOMBA_W,
+  GLOW_BAT_H,
+  GLOW_BAT_W,
+  MIRROR_SLIME_H,
+  MIRROR_SLIME_W,
   GUST_WING_H,
   GUST_WING_W,
+  HOOK_GULL_H,
+  HOOK_GULL_W,
   SHELL_H,
   SHELL_W,
   SPIKE_BEETLE_H,
@@ -49,7 +57,19 @@ const MOVING = new Set([
   'spike-beetle-walk',
   'gust-wing-fly',
   'chaser-bot-walk',
+  'crate-crab-walk',
+  'crate-crab-windup',
+  'hook-gull-fly',
+  'hook-gull-lock',
   'nimbus-fly',
+  'glow-bat-hover',
+  'glow-bat-announce',
+  'glow-bat-dive',
+  'glow-bat-aura',
+  'mirror-slime-rest',
+  'mirror-slime-announce',
+  'mirror-slime-leap',
+  'mirror-slime-aura',
   'windmill-spin',
   'piston-legs',
   'piston-rotor',
@@ -151,7 +171,22 @@ describe('the sprite catalogue', () => {
       'spike-beetle-walk',
       'gust-wing-fly',
       'chaser-bot-walk',
+      'crate-crab-walk',
+      'crate-crab-windup',
+      'crate-crab-snap',
+      'crate-crab-claw',
+      'hook-gull-fly',
+      'hook-gull-lock',
+      'hook-gull-dive',
       'nimbus-fly',
+      'glow-bat-hover',
+      'glow-bat-announce',
+      'glow-bat-dive',
+      'glow-bat-recover',
+      'mirror-slime-rest',
+      'mirror-slime-announce',
+      'mirror-slime-leap',
+      'mirror-slime-squash',
       'echo-switch',
       'echo-door',
       'piston-head',
@@ -191,6 +226,14 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     ['spike-beetle-walk', SPIKE_BEETLE_W, SPIKE_BEETLE_H],
     ['gust-wing-fly', GUST_WING_W, GUST_WING_H],
     ['chaser-bot-walk', CHASER_BOT_W, CHASER_BOT_H],
+    ['crate-crab-walk', CRATE_CRAB_W, CRATE_CRAB_H],
+    ['crate-crab-windup', CRATE_CRAB_W, CRATE_CRAB_H],
+    ['crate-crab-snap', CRATE_CRAB_W, CRATE_CRAB_H],
+    ['hook-gull-fly', HOOK_GULL_W, HOOK_GULL_H],
+    ['hook-gull-lock', HOOK_GULL_W, HOOK_GULL_H],
+    ['hook-gull-dive', HOOK_GULL_W, HOOK_GULL_H],
+    ['glow-bat-hover', GLOW_BAT_W, GLOW_BAT_H],
+    ['mirror-slime-rest', MIRROR_SLIME_W, MIRROR_SLIME_H],
   ] as const
 
   it('keeps every hazard hitbox at 85–90 % of what is drawn, on each axis', () => {
@@ -216,6 +259,20 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     expect(drawn('spike-beetle-walk')).toEqual({ w: 18, h: 18 })
     expect(drawn('gust-wing-fly')).toEqual({ w: 18, h: 18 })
     expect(drawn('chaser-bot-walk')).toEqual({ w: 18, h: 18 })
+    expect(drawn('crate-crab-walk')).toEqual({ w: 23, h: 18 })
+    expect(drawn('crate-crab-windup')).toEqual({ w: 23, h: 18 })
+    expect(drawn('crate-crab-snap')).toEqual({ w: 23, h: 18 })
+    expect(drawn('crate-crab-claw')).toEqual({ w: 22, h: 12 })
+    expect(drawn('hook-gull-fly')).toEqual({ w: 18, h: 18 })
+    expect(drawn('hook-gull-lock')).toEqual({ w: 18, h: 18 })
+    expect(drawn('hook-gull-dive')).toEqual({ w: 18, h: 18 })
+    expect(drawn('glow-bat-hover')).toEqual({ w: 18, h: 18 })
+    expect(drawn('glow-bat-announce')).toEqual({ w: 18, h: 18 })
+    expect(drawn('glow-bat-dive')).toEqual({ w: 18, h: 18 })
+    expect(drawn('glow-bat-recover')).toEqual({ w: 18, h: 18 })
+    expect(drawn('mirror-slime-rest')).toEqual({ w: 18, h: 18 })
+    expect(drawn('mirror-slime-announce')).toEqual({ w: 18, h: 18 })
+    expect(drawn('mirror-slime-leap')).toEqual({ w: 18, h: 18 })
     expect(drawn('piston-head')).toEqual({ w: 36, h: PISTON_H })
   })
 
@@ -395,6 +452,10 @@ describe('auto-tiling', () => {
     expect(tileShape(map, 1, 1)).toMatchObject({ left: true, right: false })
     expect(tileShape(map, 2, 1)).toMatchObject({ left: false, right: true })
     expect(tileShape(map, 4, 2)).toMatchObject({ top: true, left: true, right: true })
+  })
+
+  it('puts grass on a wall that reaches the top row, though nobody gets over it', () => {
+    expect(tileShape(parseLevel(['#.', '##']), 0, 0).top).toBe(true)
   })
 
   it('draws no underside at the bottom of the map', () => {

@@ -9,16 +9,17 @@
  *
  * A level is cleared when the save holds a best time for it, **or** when it was skipped with the
  * assist — operator decision 2026-12-11: a skipped level counts as cleared for the marker, while its
- * best-time entry stays empty. The set is a parameter so the predicate reads the catalogue's own
+ * best-time entry stays empty. A level cleared before its layout was rebuilt stays cleared, although
+ * it has no best time on the new layout yet. The set is a parameter so the predicate reads the catalogue's own
  * grouping, and a test can add a synthetic level and watch a total move without editing this file.
  */
 import { groupBySet, LEVEL_CATALOGUE, type LevelEntry } from './catalogue.ts'
 import { levelHasSecretExit, MAP_NODE_IDS, RELIC_SLOTS } from './map.ts'
-import { bestTimeFor, isSkipped, relicsFor, secretExitsFor, type Save } from '../save/save.ts'
+import { hasClearTime, isSkipped, recordSecretExit, relicsFor, secretExitsFor, type Save } from '../save/save.ts'
 
-/** True when `id` is cleared: a recorded best time, or a skip with the assist. */
+/** True when `id` is cleared: a clear time on any of its layouts, or a skip with the assist. */
 export function isLevelCleared(save: Save, id: string): boolean {
-  return bestTimeFor(save, id) !== null || isSkipped(save, id)
+  return hasClearTime(save, id) || isSkipped(save, id)
 }
 
 /**
@@ -42,8 +43,11 @@ function secretLevelOfSet(set: string, levels: readonly LevelEntry[]): LevelEntr
  * before this schema carries no record at all, and yet a player who unlocked the set's secret level
  * necessarily touched that set's switch — so an explicitly unlocked secret level, on a level that
  * carries a switch, is the same event seen from the other side. Reading only the record would show a
- * veteran's 100 % world as incomplete; reading only the unlock would ignore a level that gains a
- * second exit.
+ * veteran's 100 % world as incomplete.
+ *
+ * World 1 has two switches, 1-3's and 1-4's, and either opens 1-S. So the unlock speaks for one of them only:
+ * for the set's first, the only one there was when such saves were written, and only while the save records no
+ * exit in the set. With a record, the unlock came from there.
  *
  * The second shape reads `unlockedLevels` directly rather than through `isUnlocked`, and that
  * distinction is load-bearing: `isUnlocked` answers "may this be started", and an *untracked* save
@@ -54,7 +58,18 @@ export function secretExitFound(save: Save, level: LevelEntry, levels: readonly 
   if (secretExitsFor(save, level.id) > 0) return true
   if (!levelHasSecretExit(level)) return false
   const secret = secretLevelOfSet(level.set, levels)
-  return secret !== undefined && save.unlockedLevels?.includes(secret.id) === true
+  if (secret === undefined || save.unlockedLevels?.includes(secret.id) !== true) return false
+  const exits = levels.filter((other) => other.set === level.set && levelHasSecretExit(other))
+  return exits[0]?.id === level.id && exits.every((other) => secretExitsFor(save, other.id) === 0)
+}
+
+/**
+ * Record that `id`'s secret exit was found. An exit an older save only implies is written down first: the new
+ * record would otherwise be read as where the unlock came from, and the old find would vanish from the map.
+ */
+export function recordFoundExit(save: Save, id: string, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): Save {
+  const implied = levels.filter((level) => secretExitFound(save, level, levels))
+  return recordSecretExit(implied.reduce((next, level) => recordSecretExit(next, level.id), save), id)
 }
 
 /** A `found / total` pair, as the map header draws it. */

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { artKitFor } from '../levels/art-kit.ts'
-import { findLevel, LEVEL_CATALOGUE } from '../levels/catalogue.ts'
-import { TEST_ROOMS } from '../levels/test-rooms.ts'
+import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
+import { TEST_ROOMS, findTestRoom } from '../levels/test-rooms.ts'
 import {
   BARS,
   BOSS_BARS,
@@ -17,13 +16,22 @@ import {
   loopSamples,
   MELODY,
   MUSIC_PEAK,
+  MUSIC_SAMPLE_RATE,
+  PRISM_BARS,
+  PRISM_BEATS_PER_BAR,
+  PRISM_HARMONY,
+  PRISM_LOOP_SECONDS,
+  PRISM_MELODY,
+  prismVoices,
+  renderPrismMusic,
+  renderPrismPasses,
   MUSIC_TRACKS,
   musicTrackFor,
   renderBossMusic,
   renderEndingMusic,
-  renderLoopPasses,
   renderMusic,
   renderPasses,
+  renderLoopPasses,
   renderWorld2Music,
   scoreVoices,
   WORLD2_BARS,
@@ -90,9 +98,6 @@ describe('world 1 music', () => {
 describe('the boss theme and the track selection', () => {
   it('selects the boss track on the Baron level and the loop everywhere else', () => {
     expect(musicTrackFor('1-B')).toBe('boss')
-    // World 2's boss and set piece keep the world-1 loop they play today.
-    expect(musicTrackFor('2-B', artKitFor('2-B')?.name)).toBe('world-1')
-    expect(musicTrackFor('2-S', artKitFor('2-S')?.name)).toBe('world-1')
     for (const level of LEVEL_CATALOGUE) {
       if (level.id === '1-B') continue
       expect(musicTrackFor(level.id), level.id).toBe('world-1')
@@ -136,6 +141,70 @@ describe('the ending theme', () => {
     // The note pitches, in order, are not the boss's — a reused boss track under a new id fails.
     const notes = (v: readonly { freq: number }[]): string => v.map((x) => Math.round(x.freq)).join(',')
     expect(notes(ending)).not.toBe(notes(boss))
+  })
+})
+
+describe('world 3 music', () => {
+  const music = renderPrismMusic(RATE)
+  const loop = Math.round(PRISM_LOOP_SECONDS * RATE)
+
+  it('is a bar-complete loop of 51.2 s on an exact sample grid', () => {
+    expect(PRISM_LOOP_SECONDS).toBeCloseTo(51.2, 9)
+    expect(PRISM_BARS).toBeGreaterThanOrEqual(8)
+    expect(PRISM_MELODY).toHaveLength(PRISM_BARS)
+    for (const [i, bar] of PRISM_MELODY.entries()) {
+      expect(bar.reduce((sum, [, len]) => sum + len, 0), `bar ${i + 1}`).toBe(PRISM_BEATS_PER_BAR)
+    }
+    expect(PRISM_HARMONY).toHaveLength(PRISM_BARS)
+    for (const rate of [RATE, MUSIC_SAMPLE_RATE]) expect(Number.isInteger(PRISM_LOOP_SECONDS * rate), `at ${rate}`).toBe(true)
+  })
+
+  it('renders without clipping, and about as loud as the World 1 track', () => {
+    expect(music).toHaveLength(loop)
+    expect(peak(music)).toBeCloseTo(MUSIC_PEAK, 5)
+    expect(peak(music)).toBeLessThanOrEqual(1)
+    const own = rms(music, 0, music.length)
+    expect(own).toBeGreaterThanOrEqual(0.05)
+    const ratio = own / rms(renderMusic(RATE), 0, Math.round(LOOP_SECONDS * RATE))
+    expect(ratio).toBeGreaterThan(0.75)
+    expect(ratio).toBeLessThan(1.25)
+  })
+
+  it('wraps seamlessly, and the check catches a hard cut', () => {
+    const second = renderPrismPasses(prismVoices(), PRISM_LOOP_SECONDS, RATE, 2).subarray(loop, loop * 2)
+    const cut = renderPrismPasses(prismVoices(), PRISM_LOOP_SECONDS, RATE, 1).subarray(0, loop)
+    const scale = MUSIC_PEAK / peak(second)
+    const worst = (played: ArrayLike<number>, gain: number): number => {
+      let max = 0
+      for (let i = 0; i < loop; i++) max = Math.max(max, Math.abs(played[i] * gain - second[i] * scale))
+      return max
+    }
+    // `music` is what the game plays. It is the steady-state second pass, sample for sample, at the
+    // loop's own gain; a pass cut off at the loop point, its tail lost, is not.
+    expect(worst(music, 1)).toBeLessThanOrEqual(1e-6)
+    expect(worst(cut, scale)).toBeGreaterThan(0.002)
+  })
+
+  it('has no click at the loop point: the wrap step is no larger than an ordinary sample step', () => {
+    const seam = Math.abs(music[0] - music[music.length - 1])
+    let largestStep = 0
+    for (let i = 1; i < music.length; i++) largestStep = Math.max(largestStep, Math.abs(music[i] - music[i - 1]))
+    expect(seam).toBeLessThanOrEqual(0.01)
+    expect(seam).toBeLessThanOrEqual(largestStep)
+  })
+
+  it('is World 3’s one track: `world-3`, asked for by the two Prism Hollow rooms and by nothing else', () => {
+    expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-3'))).toEqual(['world-3'])
+    expect(findTestRoom('test-prism-hollow')?.music).toBe('world-3')
+    for (const room of TEST_ROOMS) {
+      expect(musicTrackFor(room.id, room.music) === 'world-3', room.id).toBe(['test-prism-hollow', 'test-warp-well'].includes(room.id))
+    }
+    expect(musicTrackFor('1-B')).toBe('boss')
+    expect(musicTrackFor('')).toBe('world-1')
+    for (const level of LEVEL_CATALOGUE) {
+      if (level.id === '1-B') continue
+      expect(musicTrackFor(level.id, level.music), level.id).not.toBe('world-3')
+    }
   })
 })
 
@@ -190,33 +259,12 @@ describe('world 2 music', () => {
     expect(notes(world2ScoreVoices())).not.toBe(notes(scoreVoices()))
   })
 
-  it('is selected by the Brasswater Harbour art kit, not by a level id or list entry', () => {
+  it('is asked for by every level and room drawn as the harbour, and by nothing else', () => {
     expect(MUSIC_TRACKS).toContain('world-2')
-    // The harbour room declares the kit and plays the harbour track — never World 1's.
-    expect(artKitFor('test-harbour')?.name).toBe('brasswater-harbour')
-    expect(musicTrackFor('test-harbour', artKitFor('test-harbour')?.name)).toBe('world-2')
-    expect(musicTrackFor('test-harbour', artKitFor('test-harbour')?.name)).not.toBe('world-1')
-    // A meadow room and a World 1 level never play the harbour track.
-    expect(artKitFor('test-meadow')?.name).toBe('windmill-meadows')
-    expect(musicTrackFor('test-meadow', artKitFor('test-meadow')?.name)).toBe('world-1')
-    expect(musicTrackFor('1-1', artKitFor('1-1')?.name)).not.toBe('world-2')
-    expect(musicTrackFor('1-1', artKitFor('1-1')?.name)).toBe('world-1')
-    // A future level with the harbour kit gets the harbour track with no list entry and no kit's name
-    // in the audio layer: only the kit name the caller passes decides.
-    expect(findLevel('future-harbour-level')).toBeUndefined()
-    expect(musicTrackFor('future-harbour-level', 'brasswater-harbour')).toBe('world-2')
-    // World 2's ordinary levels keep what they play today, and the Baron keeps the boss theme.
-    for (const id of ['2-1', '2-2', '2-3', '2-4']) {
-      expect(musicTrackFor(id, artKitFor(id)?.name), id).toBe('world-1')
-    }
-    expect(musicTrackFor('1-B', artKitFor('1-B')?.name)).toBe('boss')
-    for (const level of LEVEL_CATALOGUE) {
-      if (level.id === '1-B') continue
-      expect(musicTrackFor(level.id, level.artKit?.name), level.id).toBe('world-1')
-    }
-    for (const room of TEST_ROOMS) {
-      const want = room.artKit?.name === 'brasswater-harbour' ? 'world-2' : 'world-1'
-      expect(musicTrackFor(room.id, room.artKit?.name), room.id).toBe(want)
-    }
+    const all = [...LEVEL_CATALOGUE, ...TEST_ROOMS]
+    // The set piece and World 2's boss are drawn without the kit and keep the loop they play today.
+    for (const it of all) expect(it.music === 'world-2', it.id).toBe(it.artKit?.name === 'brasswater-harbour')
+    expect(all.filter((it) => it.music === 'world-2').map((it) => it.id)).toContain('test-harbour')
+    expect(musicTrackFor('test-harbour', findTestRoom('test-harbour')?.music)).toBe('world-2')
   })
 })

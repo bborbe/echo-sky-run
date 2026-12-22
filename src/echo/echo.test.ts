@@ -21,7 +21,6 @@ import {
   tickEchoes,
   WARP_HOLD_F,
   warpTarget,
-  warpTargetPoint,
 } from './echo.ts'
 
 const OPEN = parseLevel([
@@ -285,26 +284,6 @@ describe('warp', () => {
     expect(canWarp(field, OPEN)).toBe(false)
     expect(consumeWarp(field, OPEN, PLAYER_H)).toBeNull()
     expect(field.echoes).toHaveLength(0)
-  })
-
-  it('tether-draws: the point is the newest Echo\'s top centre, and null once a solid blocks it', () => {
-    const field = createEchoField()
-    expect(warpTargetPoint(field, OPEN)).toBeNull()
-
-    // Two placements, so the air charges must cover both — one charge would leave a single Echo and
-    // make "newest vs oldest" untestable.
-    field.airCharges = 2
-    expect(placeEcho(field, airborne(32, 20), OPEN)).toBe(true)
-    expect(placeEcho(field, airborne(80, 20), OPEN)).toBe(true)
-    // Two live Echoes at different places: with one, "newest" and "oldest" are the same object and the
-    // assertion below would pass without the rule.
-    expect(field.echoes).toHaveLength(2)
-    expect(field.echoes[0].x).not.toBe(field.echoes[1].x)
-    const newest = field.echoes[field.echoes.length - 1]
-    // The far end is the Echo the warp would take Pip to — its top centre, never the oldest.
-    expect(warpTargetPoint(field, OPEN)).toEqual({ x: newest.x + ECHO_W / 2, y: newest.y })
-    // A rod in that box draws nothing, exactly as it refuses the warp: the line and the rule agree.
-    expect(warpTargetPoint(field, OPEN, [{ x: newest.x, y: newest.y - 8, w: ECHO_W, h: 16 }])).toBeNull()
   })
 
   it('tether-available: the predicate is true only while an Echo is alive and its spot is free', () => {

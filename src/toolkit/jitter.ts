@@ -18,7 +18,7 @@ import { groundUnder } from '../physics/collision.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { autopilotDecision, resolveEchoPlacements } from './autopilot.ts'
-import { floorTop, profileMap, requireEchoAnswer, type LevelToolkitProfile } from './level.ts'
+import { findPits, profileMap, requireEchoAnswer, type LevelToolkitProfile, type ScriptedDriver } from './level.ts'
 
 /** Half the 6 f coyote and jump-buffer windows: the guide's jitter tolerance. */
 export const JITTER_F = 3
@@ -62,6 +62,7 @@ function isSafeFrame(
   player: { x: number; y: number; h: number; grounded: boolean },
   map: ReturnType<typeof profileMap>,
   enemies: readonly { x: number; dead: boolean; mode: string }[],
+  pits: ReadonlySet<number>,
 ): boolean {
   if (!player.grounded) return false
   const box = { x: player.x, y: player.y, w: PLAYER_W, h: player.h }
@@ -70,10 +71,9 @@ function isSafeFrame(
     if (enemy.dead || enemy.mode === 'carried') continue
     if (Math.abs(enemy.x - player.x) < SAFE_ENEMY_RADIUS_PX) return false
   }
-  const bottom = map.rows * TILE
   for (const ahead of [TILE, SAFE_PIT_LOOKAHEAD_PX]) {
     const col = Math.floor((player.x + PLAYER_W + ahead) / TILE)
-    if (floorTop(map, col) >= bottom) return false
+    if (col >= map.cols || pits.has(col)) return false
   }
   return true
 }
@@ -91,12 +91,20 @@ interface Drive {
  * rising edge, so a held trigger does not re-schedule the press every frame; a delayed press is
  * queued and fires once. `collectSafe` records the frames that pass `isSafeFrame`.
  */
-function drive(profile: LevelToolkitProfile, delayF: number, collectSafe: boolean, maxFrames: number): Drive {
+function drive(
+  profile: LevelToolkitProfile,
+  delayF: number,
+  collectSafe: boolean,
+  maxFrames: number,
+  driverFactory?: () => ScriptedDriver,
+  sprint = true,
+): Drive {
   requireEchoAnswer(profile)
   const map = profileMap(profile)
   const sim = createSim(map, undefined, profile.rules)
 
   const safeFrames: number[] = []
+  const pits = new Set(findPits(map).flatMap((pit) => Array.from({ length: pit.lastCol - pit.firstCol + 1 }, (_, i) => pit.firstCol + i)))
   let wasTrigger = false
   let pending = 0
   // The route sprints, so it offers the profile's sprint placements in order, exactly as
@@ -106,15 +114,22 @@ function drive(profile: LevelToolkitProfile, delayF: number, collectSafe: boolea
   let placementIndex = 0
   let echoUsed = false
   let firstJumpFrame: number | null = null
+  const scripted = driverFactory?.() ?? null
 
   for (let frame = 0; frame < maxFrames; frame++) {
-    const nextEchoAtX = placementIndex < placements.length ? placements[placementIndex] : null
-    const decision = autopilotDecision(sim, nextEchoAtX, echoUsed)
-    if (decision.echoReason === 'spot' && nextEchoAtX !== null) {
-      placementIndex += 1
-      echoUsed = placementIndex >= placements.length
+    let decision: { left: boolean; right: boolean; jump: boolean; jumpPressed: boolean; echoPressed: boolean }
+    if (scripted !== null) {
+      decision = scripted.input(sim)
     } else {
-      echoUsed = decision.echoUsed
+      const nextEchoAtX = placementIndex < placements.length ? placements[placementIndex] : null
+      const auto = autopilotDecision(sim, nextEchoAtX, echoUsed)
+      if (auto.echoReason === 'spot' && nextEchoAtX !== null) {
+        placementIndex += 1
+        echoUsed = placementIndex >= placements.length
+      } else {
+        echoUsed = auto.echoUsed
+      }
+      decision = auto
     }
 
     let jumpPressed = false
@@ -136,10 +151,10 @@ function drive(profile: LevelToolkitProfile, delayF: number, collectSafe: boolea
       right: decision.right,
       jump: decision.jump,
       jumpPressed,
-      sprint: true,
+      sprint,
       echoPressed: decision.echoPressed,
     })
-    if (collectSafe && isSafeFrame(sim.player, map, sim.enemies.enemies)) safeFrames.push(frame)
+    if (collectSafe && isSafeFrame(sim.player, map, sim.enemies.enemies, pits)) safeFrames.push(frame)
 
     if (sim.goalReached) {
       return { won: true, deaths: sim.deaths, frames: frame + 1, safeFrames, firstJumpFrame }
@@ -152,8 +167,13 @@ function drive(profile: LevelToolkitProfile, delayF: number, collectSafe: boolea
 }
 
 /** One jitter run: the route with every jump press `delayF` frames late. */
-export function runWithJumpDelay(profile: LevelToolkitProfile, delayF: number): JitterRun {
-  const run = drive(profile, delayF, false, 4000)
+export function runWithJumpDelay(
+  profile: LevelToolkitProfile,
+  delayF: number,
+  driverFactory?: () => ScriptedDriver,
+  sprint = true,
+): JitterRun {
+  const run = drive(profile, delayF, false, 4000, driverFactory, sprint)
   return {
     delayF,
     won: run.won,
@@ -171,9 +191,16 @@ export interface JitterReport {
   readonly perturbationReal: boolean
 }
 
-/** The whole jitter check over the guide's 0–3 frame delays. */
-export function jitterClear(profile: LevelToolkitProfile): JitterReport {
-  const runs = JUMP_DELAYS.map((delay) => runWithJumpDelay(profile, delay))
+/**
+ * The whole jitter check over the guide's 0–3 frame delays. It holds the sprint key; `sprint: false` plays
+ * a scripted route that never sprints at its own speed instead.
+ */
+export function jitterClear(
+  profile: LevelToolkitProfile,
+  driverFactory?: () => ScriptedDriver,
+  sprint = true,
+): JitterReport {
+  const runs = JUMP_DELAYS.map((delay) => runWithJumpDelay(profile, delay, driverFactory, sprint))
   const base = runs[0].firstJumpFrame
   return {
     runs,
@@ -202,8 +229,11 @@ export function safeSpotGaps(anchors: readonly number[]): SafeSpotGap[] {
 }
 
 /** The safe-spot spacing over the autopilot's route, or n/r when the route does not finish. */
-export function safeSpotReport(profile: LevelToolkitProfile): SafeSpotReport {
-  const run = drive(profile, 0, true, 4000)
+export function safeSpotReport(
+  profile: LevelToolkitProfile,
+  driverFactory?: () => ScriptedDriver,
+): SafeSpotReport {
+  const run = drive(profile, 0, true, 4000, driverFactory)
   if (!run.won) {
     return { applicable: false, gaps: [], longestSeconds: 0, passes: false }
   }

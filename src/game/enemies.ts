@@ -2,9 +2,9 @@
 // reads the DOM, a clock or a random source, so the level's own test and the browser drive the same
 // rules.
 
-import { moveBox, type Box } from '../physics/collision.ts'
+import { groundUnder, moveBox, overlapsSolid, type Box } from '../physics/collision.ts'
 import { EPS, GRAVITY_FALL, MAX_FALL, TILE } from '../physics/constants.ts'
-import type { TileMap } from '../physics/tilemap.ts'
+import { isOneWay, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 
 /** Gear-Goomba, Spike-Beetle, Gust-Wing and Chaser-Bot are one tile square. */
 export const GEAR_GOOMBA_W = 16
@@ -15,6 +15,15 @@ export const GUST_WING_W = 16
 export const GUST_WING_H = 16
 export const CHASER_BOT_W = 16
 export const CHASER_BOT_H = 16
+/** Crate-Crab is wider than tall — a barrel lid on short legs; Hook-Gull is one tile square. */
+export const CRATE_CRAB_W = 20
+export const CRATE_CRAB_H = 16
+export const HOOK_GULL_W = 16
+export const HOOK_GULL_H = 16
+export const GLOW_BAT_W = 16
+export const GLOW_BAT_H = 16
+export const MIRROR_SLIME_W = 16
+export const MIRROR_SLIME_H = 16
 /** Steam-Turtle is a tile wide and a tile and a half tall. */
 export const STEAM_TURTLE_W = 16
 export const STEAM_TURTLE_H = 24
@@ -36,8 +45,65 @@ export const CHASER_HP = 2
 /** A Gust-Wing's vertical path is a sine wave of this amplitude, one cycle per 2 s. */
 export const GUST_WING_AMPLITUDE = 24
 export const GUST_WING_PERIOD_F = 120
+/** A Crate-Crab patrols its platform at the walkers' half-pixel step. */
+export const CRATE_CRAB_SPEED = 0.5
+/** Wind-up frames a Crate-Crab holds its raised claws before the snap: 24 f = 0.4 s, a clear read. */
+export const CRATE_CRAB_WINDUP_F = 24
+/** Frames the snapped claw stays out after the wind-up. */
+export const CRATE_CRAB_SNAP_F = 10
+/** How far in front of its box the claw reaches on the snap. */
+export const CRATE_CRAB_REACH_PX = 20
+/** How close an Echo rider must pass for the crab to start its wind-up. */
+export const CRATE_CRAB_RANGE_PX = 30
+/** Frames between one snap ending and the next wind-up. */
+export const CRATE_CRAB_COOLDOWN_F = 30
+/** How close to the crab's own feet an Echo rider must be vertically for it to notice. */
+export const CRATE_CRAB_BAND_PX = 12
+
+/** A Hook-Gull dives at this speed once its lock-on completes. */
+export const HOOK_GULL_DIVE_SPEED = 2.5
+/** Frames the lock-on shows before the dive: 30 f = 0.5 s, the telegraph. */
+export const HOOK_GULL_LOCK_F = 30
+/** How far a moving Echo can be for the gull to lock on, in px. */
+export const HOOK_GULL_RANGE_PX = 140
+/**
+ * How far the Echo it is locked on to can move in one frame, in px, and still count as the same one.
+ * A little over the fastest Echo; a second Echo further away starts a new lock-on.
+ */
+export const HOOK_GULL_SAME_ECHO_PX = 4
+/** Longest dive, in frames, before the gull pulls up and returns to its hover. */
+export const HOOK_GULL_DIVE_F = 100
+/** How fast the gull flies back to its hover spot. */
+export const HOOK_GULL_RETURN_SPEED = 1.5
+
 /** A kicked shell slides at 3 px/f — six times its owner's walk, so it is a projectile, not a walker. */
 export const SHELL_SPEED = 3
+
+// ---- Glow-Bat (world 3) -------------------------------------------------------------------------
+// Every tuning value for the bat lives here, beside the other enemies' constants.
+/** Centre-to-centre reach from the bat to an Echo it will lock. */
+export const GLOW_BAT_RANGE = 96
+/** Frames the bat announces its dive — the glow and pose change, 45 f = 0.75 s to react. */
+export const GLOW_BAT_ANNOUNCE_F = 45
+/** Dive speed toward the locked spot, px/f. */
+export const GLOW_BAT_DIVE_SPEED = 3
+/** Frames the bat rests at the dive spot after the dive — the clear safe pause, 45 f = 0.75 s. */
+export const GLOW_BAT_RECOVER_F = 45
+/** Speed the bat flies back to its place after the pause, px/f. */
+export const GLOW_BAT_RETURN_SPEED = 2
+
+// ---- Mirror-Slime (world 3) ---------------------------------------------------------------------
+// Every tuning value for the slime lives here, beside the other enemies' constants.
+/** Centre-to-centre reach from the slime to the spot Pip warped away from that makes it leap. */
+export const MIRROR_SLIME_RANGE = 128
+/** Frames the slime announces its leap — the visible telegraph, 30 f = 0.5 s. */
+export const MIRROR_SLIME_ANNOUNCE_F = 30
+/** Frames the slime spends in the air on its leap, 36 f = 0.6 s. */
+export const MIRROR_SLIME_LEAP_F = 36
+/** Height of the leap's arc apex above the straight line between take-off and landing, px. */
+export const MIRROR_SLIME_ARC_PX = 28
+/** Frames a stomped slime stays squashed before it re-forms at its home spot, 180 f = 3 s. */
+export const MIRROR_SLIME_REFORM_F = 180
 
 /**
  * Feet inside this band below an enemy's top edge count as a stomp rather than a side hit. Without
@@ -65,6 +131,17 @@ export type EnemyKind =
   | 'spike-beetle'
   | 'gust-wing'
   | 'chaser-bot'
+  | 'crate-crab'
+  | 'hook-gull'
+  | 'glow-bat'
+  | 'mirror-slime'
+/** The Glow-Bat's loop: hover at its place, announce, dive at the locked spot, pause, return. */
+export type GlowBatState = 'hover' | 'announce' | 'dive' | 'recover' | 'return'
+/**
+ * The Mirror-Slime's loop: rest at its spot (wobbling), announce the leap, leap to the spot Pip
+ * warped away from, then rest there — or, stomped, squash for a while and re-form at its home.
+ */
+export type MirrorSlimeState = 'rest' | 'announce' | 'leap' | 'squashed'
 /**
  * `walk` is a live enemy, `shell` a stomped turtle at rest, `sliding` a shell kicked into motion, and
  * `carried` a shell in Pip's hands — which follows him and collides with nothing.
@@ -84,10 +161,72 @@ export interface Enemy {
   hp: number
   /** Frames alive — the Gust-Wing's sine path is a function of it. */
   age: number
-  /** Frames the player has been inside the wind-up range; resets to 0 once he is clear of it. */
+  /**
+   * Frames the player has been inside the wind-up range; resets to 0 once he is clear of it. A
+   * Glow-Bat also clears it on every announce and dive frame and while it flies home inside a wall,
+   * so a wind-up built while it hovered never carries into the pause or the way home.
+   */
   windup: number
-  /** The Gust-Wing's path centre; every other enemy ignores it. */
+  /** The Gust-Wing's path centre, the Glow-Bat's home top edge and the Hook-Gull's hover height; every other enemy ignores it. */
   baseY: number
+  /** The Glow-Bat's home left edge; every other enemy ignores it. */
+  baseX: number
+  /** The Glow-Bat's loop phase; every other enemy ignores it. */
+  batState: GlowBatState
+  /** Frames spent in the current Glow-Bat phase. */
+  batTimer: number
+  /**
+   * The locked dive spot as the bat's own centre: the Echo's top-centre column down to the first
+   * solid or one-way surface beneath it — where a Pip warping back to that Echo lands — so the bat
+   * flies a straight line from its place to that spot. Fixed when the announce starts, so a player
+   * can bait the dive and move away.
+   */
+  batTargetX: number
+  batTargetY: number
+  /** Every Echo box the bat has already locked, so each Echo draws exactly one dive. */
+  batEchoes: Box[]
+  /** The Mirror-Slime's loop phase; every other enemy ignores it. */
+  slimeState: MirrorSlimeState
+  /** Frames spent in the current Mirror-Slime phase. */
+  slimeTimer: number
+  /** The Mirror-Slime's take-off top-left, fixed when the leap begins. */
+  slimeFromX: number
+  slimeFromY: number
+  /** The Mirror-Slime's landing top-left, fixed when it starts to announce. */
+  slimeTargetX: number
+  slimeTargetY: number
+  /** A warp that arrived while the slime was mid-leap: taken as soon as it has landed. */
+  slimeNext: boolean
+  slimeNextX: number
+  slimeNextY: number
+  /**
+   * Crate-Crab: frames into its snap cycle. 0 is patrolling, 1..CRATE_CRAB_WINDUP_F is the visible
+   * wind-up, and the next CRATE_CRAB_SNAP_F frames are the live claw. Optional so a hand-built
+   * fixture of another kind need not carry it; `createEnemy` always sets it.
+   */
+  snap?: number
+  /** Crate-Crab: the side its current (or last) snap faces. */
+  snapDir?: -1 | 1
+  /** Crate-Crab: frames before it may wind up again. */
+  cooldown?: number
+  /**
+   * Hook-Gull: frames its lock-on has been held. 0 is scanning, 1..HOOK_GULL_LOCK_F is the lock-on
+   * telegraph, and it stays at HOOK_GULL_LOCK_F through the dive.
+   */
+  lock?: number
+  /** Hook-Gull: frames of dive left; 0 when it is hovering or returning. */
+  dive?: number
+  /** Hook-Gull: the dive's velocity, px/frame. */
+  dx?: number
+  dy?: number
+  /** Hook-Gull: where it hovers. */
+  homeX?: number
+  /** Hook-Gull: the projected point on the Echo's path it is locked on to. */
+  targetX?: number
+  targetY?: number
+  /** Hook-Gull: where the Echo it is locked on to was on the last frame of the lock-on. */
+  lockX?: number
+  lockY?: number
   /** Set the frame the enemy leaves play; the field drops it before returning. */
   dead: boolean
 }
@@ -96,6 +235,11 @@ export interface EnemyField {
   enemies: Enemy[]
   /** The shell Pip carries, or null. A reference, not an index: the list is filtered every frame. */
   carried: Enemy | null
+}
+
+/** An Echo as the enemies read it: its box, plus the horizontal speed a momentum Echo carries. */
+export interface EchoBox extends Box {
+  readonly vx?: number
 }
 
 /** What a frame of enemy movement did to Pip, so the caller can apply the player's own rules. */
@@ -113,7 +257,13 @@ export interface EnemyEvents {
 const STOMPED: Enemy[] = []
 const EVENTS: { stomped: Enemy[]; hit: boolean } = { stomped: STOMPED, hit: false }
 /** The default Echo list for callers that pass none, so the hot path allocates nothing. */
-const NO_ECHOES: readonly Box[] = []
+const NO_ECHOES: readonly EchoBox[] = []
+/** No moving supports: callers that pass none give the crab tiles alone to stand on. */
+const NO_SUPPORTS: readonly Box[] = []
+/** A scratch footing probe for the Crate-Crab's platform edge, filled per use. */
+const FOOT_PROBE = { x: 0, y: 0, w: 2, h: 0 }
+/** A scratch claw box for the Crate-Crab's snap, filled per use. */
+const SNAP_BOX = { x: 0, y: 0, w: CRATE_CRAB_REACH_PX, h: 14 }
 
 /** The hitbox of a live enemy of this kind. Exported so the tilemap can anchor each spawn by its feet. */
 export function sizeOf(kind: EnemyKind): { w: number; h: number } {
@@ -126,6 +276,14 @@ export function sizeOf(kind: EnemyKind): { w: number; h: number } {
       return { w: GUST_WING_W, h: GUST_WING_H }
     case 'chaser-bot':
       return { w: CHASER_BOT_W, h: CHASER_BOT_H }
+    case 'crate-crab':
+      return { w: CRATE_CRAB_W, h: CRATE_CRAB_H }
+    case 'hook-gull':
+      return { w: HOOK_GULL_W, h: HOOK_GULL_H }
+    case 'glow-bat':
+      return { w: GLOW_BAT_W, h: GLOW_BAT_H }
+    case 'mirror-slime':
+      return { w: MIRROR_SLIME_W, h: MIRROR_SLIME_H }
     default:
       return { w: GEAR_GOOMBA_W, h: GEAR_GOOMBA_H }
   }
@@ -137,6 +295,13 @@ function speedOf(kind: EnemyKind): number {
       return GUST_WING_SPEED
     case 'chaser-bot':
       return CHASER_SPEED
+    case 'crate-crab':
+      return CRATE_CRAB_SPEED
+    case 'hook-gull':
+    case 'glow-bat':
+    case 'mirror-slime':
+      // The gull and the bat hang in place until an Echo is in range; the slime rests until a warp moves it.
+      return 0
     default:
       return ENEMY_WALK_SPEED
   }
@@ -149,11 +314,13 @@ export function createEnemyField(): EnemyField {
 /** A live enemy of this kind, with its top-left at (x, y). It starts walking toward `dir`. */
 export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 = -1): Enemy {
   const { w, h } = sizeOf(kind)
+  const speed = speedOf(kind)
   return {
     kind,
     x,
     y,
-    vx: dir * speedOf(kind),
+    // A Hook-Gull hovers, a Glow-Bat hangs and a Mirror-Slime rests; every other kind starts moving toward `dir`.
+    vx: speed === 0 ? 0 : dir * speed,
     vy: 0,
     w,
     h,
@@ -162,6 +329,31 @@ export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 =
     age: 0,
     windup: 0,
     baseY: y,
+    snap: 0,
+    snapDir: dir,
+    cooldown: 0,
+    lock: 0,
+    dive: 0,
+    dx: 0,
+    dy: 0,
+    homeX: x,
+    targetX: x,
+    targetY: y,
+    baseX: x,
+    batState: 'hover',
+    batTimer: 0,
+    batTargetX: 0,
+    batTargetY: 0,
+    batEchoes: [],
+    slimeState: 'rest',
+    slimeTimer: 0,
+    slimeFromX: x,
+    slimeFromY: y,
+    slimeTargetX: x,
+    slimeTargetY: y,
+    slimeNext: false,
+    slimeNextX: x,
+    slimeNextY: y,
     dead: false,
   }
 }
@@ -206,9 +398,19 @@ export function landsOnTop(player: Box, playerVy: number, e: Enemy): boolean {
 /**
  * A stomp is a landing that defeats or flattens. A Spike-Beetle's back is spiked, so landing on it is
  * a side hit, never a stomp — `landsOnTop` is what the damage rule uses for that enemy instead.
+ * A Glow-Bat that is announcing or diving is unstompable: it is the attack, so any touch while it
+ * announces or dives hurts from any direction. In its pause and while it hovers or flies back in the
+ * open it follows the normal flyer convention (a fresh approach wind-up; see `stepEnemies`).
+ * A diving Hook-Gull is unstompable for the same reason; hovering, locked on or flying home it can
+ * be stomped.
  */
 export function stomps(player: Box, playerVy: number, e: Enemy): boolean {
   if (e.kind === 'spike-beetle') return false
+  if (e.kind === 'glow-bat' && (e.batState === 'announce' || e.batState === 'dive')) return false
+  if (e.kind === 'hook-gull' && (e.dive ?? 0) > 0) return false
+  // A squashed Mirror-Slime is a flat puddle: landing on it is not a stomp — no bounce, no score, and
+  // its re-form timer keeps running rather than restarting.
+  if (e.kind === 'mirror-slime' && e.slimeState === 'squashed') return false
   return landsOnTop(player, playerVy, e)
 }
 
@@ -216,7 +418,7 @@ export function stomps(player: Box, playerVy: number, e: Enemy): boolean {
  * The nearest of Pip and the Echoes within CHASER_RANGE, or null when both are out of reach. A
  * Chaser-Bot aims at the centre of the nearer box, which is what lets an Echo decoy it.
  */
-export function chaserTarget(e: Enemy, player: Box, echoes: readonly Box[]): Box | null {
+export function chaserTarget(e: Enemy, player: Box, echoes: readonly EchoBox[]): Box | null {
   const cx = e.x + e.w / 2
   const cy = e.y + e.h / 2
   let best: Box | null = null
@@ -238,6 +440,368 @@ export function chaserTarget(e: Enemy, player: Box, echoes: readonly Box[]): Box
   return best
 }
 
+/**
+ * The nearest Echo within `GLOW_BAT_RANGE` that the bat has not already dived at, or null. Distance
+ * is centre to centre; ties go to the later Echo in the list (the newer placement), deterministically.
+ * Only the Echo matters — Pip is never a target, so without an Echo in range the bat never dives.
+ * Every Echo the bat has locked is remembered, so two Echoes alive draw one dive each, never a loop.
+ */
+export function glowBatTarget(e: Enemy, echoes: readonly Box[]): Box | null {
+  const cx = e.x + e.w / 2
+  const cy = e.y + e.h / 2
+  let best: Box | null = null
+  let bestDist = GLOW_BAT_RANGE
+  for (let i = 0; i < echoes.length; i++) {
+    const b = echoes[i]
+    if (e.batEchoes.includes(b)) continue
+    const d = Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - cy)
+    if (d <= bestDist) {
+      best = b
+      bestDist = d
+    }
+  }
+  return best
+}
+
+/**
+ * The top edge of the first surface a falling player would land on at or below `fromY` under a box
+ * `w` wide centred on `cx` — a solid tile, or a one-way tile whose top is at or below `fromY` — or
+ * null when the column is open all the way down. One-way tiles count because a warping Pip lands on
+ * them, so the bat's dive spot and the slime's leap have to be where he would land; a one-way tile
+ * whose top is above `fromY` (an Echo just below a one-way floor) is under the spot, not beneath it,
+ * and does not catch a fall from there. Read once at lock, never per frame.
+ */
+export function surfaceBelow(map: TileMap, cx: number, w: number, fromY: number): number | null {
+  const c0 = Math.floor((cx - w / 2) / TILE)
+  const c1 = Math.floor((cx + w / 2 - EPS) / TILE)
+  for (let row = Math.floor(fromY / TILE); row < map.rows; row++) {
+    for (let col = c0; col <= c1; col++) {
+      const ch = tileAt(map, col, row)
+      if (isSolid(ch)) return row * TILE
+      if (isOneWay(ch) && row * TILE >= fromY) return row * TILE
+    }
+  }
+  return null
+}
+
+/**
+ * One frame of the Glow-Bat's loop. Pure state on the enemy, no clock and no random source:
+ *
+ *   hover    hangs at its home (baseX, baseY) until an Echo is in range. It then locks the Echo's
+ *            spot as the dive spot — the Echo's top-centre column down to the first solid or
+ *            one-way surface beneath it, where a Pip warping back to that Echo would land — fixed
+ *            from here on so a player can bait the dive and step away. The Echo is remembered, so
+ *            each Echo draws exactly one dive however many are alive.
+ *   announce GLOW_BAT_ANNOUNCE_F frames of telegraph at the home, the visible glow and pose change.
+ *            Touching the bat while it announces or dives always hurts; it cannot be stomped.
+ *   dive     flies a straight line at GLOW_BAT_DIVE_SPEED from its place to the locked spot;
+ *            terrain stops it early. Still unstompable: contact hurts from any direction.
+ *   recover  GLOW_BAT_RECOVER_F frames of clear pause at the spot; a stomp is allowed again and the
+ *            contact wind-up starts fresh (it was cleared on the dive's last frame).
+ *   return   flies home through terrain at GLOW_BAT_RETURN_SPEED, so a wall between the spot and
+ *            its place never traps it in `return`; while its box is inside a wall it can neither hurt
+ *            Pip nor be stomped, and any wind-up is cleared. Then it hovers again, ready for the
+ *            next Echo.
+ */
+export function stepGlowBat(e: Enemy, echoes: readonly Box[], map: TileMap): void {
+  switch (e.batState) {
+    case 'hover': {
+      e.vx = 0
+      e.vy = 0
+      // Forget locks whose Echo is gone, so the bat does not hold dead references forever.
+      let kept = 0
+      for (let i = 0; i < e.batEchoes.length; i++) {
+        const b = e.batEchoes[i]
+        if (echoes.includes(b)) e.batEchoes[kept++] = b
+      }
+      e.batEchoes.length = kept
+      const target = glowBatTarget(e, echoes)
+      if (target !== null) {
+        e.batEchoes.push(target)
+        const cx = target.x + target.w / 2
+        e.batTargetX = cx
+        // With no surface below the Echo, the bat dives to the Echo's own height.
+        e.batTargetY = (surfaceBelow(map, cx, e.w, target.y) ?? target.y) - e.h / 2
+        e.batState = 'announce'
+        e.batTimer = 0
+      }
+      return
+    }
+    case 'announce': {
+      e.batTimer += 1
+      if (e.batTimer >= GLOW_BAT_ANNOUNCE_F) {
+        e.batState = 'dive'
+        e.batTimer = 0
+      }
+      return
+    }
+    case 'dive': {
+      e.batTimer += 1
+      const dx = e.batTargetX - (e.x + e.w / 2)
+      const dy = e.batTargetY - (e.y + e.h / 2)
+      const dist = Math.hypot(dx, dy)
+      if (dist <= GLOW_BAT_DIVE_SPEED) {
+        e.x = e.batTargetX - e.w / 2
+        e.y = e.batTargetY - e.h / 2
+        e.vx = 0
+        e.vy = 0
+        e.batState = 'recover'
+        e.batTimer = 0
+        return
+      }
+      const stepX = (dx / dist) * GLOW_BAT_DIVE_SPEED
+      const stepY = (dy / dist) * GLOW_BAT_DIVE_SPEED
+      const moved = moveBox(enemyBox(e), stepX, stepY, map)
+      e.x = moved.x
+      e.y = moved.y
+      e.vx = stepX
+      e.vy = stepY
+      if (moved.hitLeft || moved.hitRight || moved.hitTop || moved.hitBottom) {
+        e.vx = 0
+        e.vy = 0
+        e.batState = 'recover'
+        e.batTimer = 0
+      }
+      return
+    }
+    case 'recover': {
+      e.batTimer += 1
+      e.vx = 0
+      e.vy = 0
+      if (e.batTimer >= GLOW_BAT_RECOVER_F) {
+        e.batState = 'return'
+        e.batTimer = 0
+      }
+      return
+    }
+    case 'return': {
+      e.batTimer += 1
+      const dx = e.baseX - e.x
+      const dy = e.baseY - e.y
+      const dist = Math.hypot(dx, dy)
+      if (dist <= GLOW_BAT_RETURN_SPEED) {
+        e.x = e.baseX
+        e.y = e.baseY
+        e.vx = 0
+        e.vy = 0
+        e.batState = 'hover'
+        e.batTimer = 0
+        return
+      }
+      // It flies home through terrain, so a wall between the spot and its place never traps it in
+      // `return`: it always gets back to its place and is ready again.
+      const stepX = (dx / dist) * GLOW_BAT_RETURN_SPEED
+      const stepY = (dy / dist) * GLOW_BAT_RETURN_SPEED
+      e.x += stepX
+      e.y += stepY
+      e.vx = stepX
+      e.vy = stepY
+      return
+    }
+  }
+}
+
+/**
+ * Where a Mirror-Slime leaping to the spot Pip warped away from lands, as its top-left. `from` is
+ * Pip's box at the warp (the spot he warped away from).
+ *
+ * The landing box is `w` wide (the slime's 16 px, which overhangs Pip's 12 px by 2 px a side) centred
+ * on the departure column, then shifted horizontally out of any wall that only the overhang touches:
+ * beside a wall it lands flush against the wall, and beside a block it lands on the floor below Pip
+ * rather than perched on the block's top. The surface is the first solid or one-way top at or below
+ * the departure's feet under the shifted box (the shared `surfaceBelow`), so a one-way floor counts
+ * as ground. Null when there is no ground below the departure, the box is pinched between walls on
+ * both sides, or the landing body would sit inside a wall. Read once at the warp.
+ */
+export function mirrorSlimeLanding(
+  map: TileMap,
+  from: Box,
+  w: number = MIRROR_SLIME_W,
+): { x: number; y: number } | null {
+  const h = MIRROR_SLIME_H
+  const cx = from.x + from.w / 2
+  const feetY = from.y + from.h
+  // The ground under Pip's own column: if there is none, there is nothing below him to land on.
+  const groundY = surfaceBelow(map, cx, from.w, feetY)
+  if (groundY === null) return null
+  const groundRow = Math.floor(groundY / TILE)
+  let x = cx - w / 2
+  // The rows beside Pip: from the top of the slime's body at the departure down to just above the
+  // ground under Pip. A solid or one-way tile there that overlaps the box but NOT Pip's own box is a
+  // wall or a ledge beside him, and the box is shifted out of it — beside a one-way ledge the slime
+  // lands on the floor below Pip, not on the ledge.
+  const topRow = Math.floor((feetY - h) / TILE)
+  const c0 = Math.floor(x / TILE)
+  const c1 = Math.floor((x + w - EPS) / TILE)
+  let shiftLeft = 0
+  let shiftRight = 0
+  for (let row = topRow; row < groundRow; row++) {
+    for (let col = c0; col <= c1; col++) {
+      const ch = tileAt(map, col, row)
+      if (!isSolid(ch) && !isOneWay(ch)) continue
+      const tileLeft = col * TILE
+      const tileRight = tileLeft + TILE
+      // Under Pip's own box: that is the ground below him, not a wall beside him.
+      if (tileRight > from.x + EPS && tileLeft < from.x + from.w - EPS) continue
+      if (tileLeft >= from.x + from.w - EPS) shiftLeft = Math.max(shiftLeft, x + w - tileLeft)
+      else shiftRight = Math.max(shiftRight, tileRight - x)
+    }
+  }
+  if (shiftLeft > 0 && shiftRight > 0) return null
+  x = shiftLeft > 0 ? x - shiftLeft : x + shiftRight
+  const surface = surfaceBelow(map, x + w / 2, w, feetY)
+  if (surface === null) return null
+  // The body occupies the tile row just above the surface (16 px tall): a solid tile there would
+  // bury the slime, so there is no landing.
+  const bodyRow = Math.floor((surface - EPS) / TILE)
+  const b0 = Math.floor(x / TILE)
+  const b1 = Math.floor((x + w - EPS) / TILE)
+  for (let col = b0; col <= b1; col++) {
+    if (isSolid(tileAt(map, col, bodyRow))) return null
+  }
+  return { x, y: surface - h }
+}
+
+/**
+ * A Mirror-Slime squashed by a stomp or a shell: flat and harmless until it re-forms at home. A
+ * slime already flat is left alone, so its re-form timer never restarts, and the wind-up it had
+ * built is cleared so the full warning applies again once it is whole.
+ */
+function squashMirrorSlime(e: Enemy): void {
+  if (e.slimeState === 'squashed') return
+  e.slimeState = 'squashed'
+  e.slimeTimer = 0
+  e.vx = 0
+  e.vy = 0
+  e.windup = 0
+}
+
+/**
+ * Lock the landing for the spot Pip just warped away from, if the slime can reach it: the departure
+ * spot must be within `MIRROR_SLIME_RANGE` of the slime's centre and have a landing. While the slime
+ * is leaping (`toNext`: a warp that arrived mid-leap) the range is measured from where it will land —
+ * its locked target — not from its mid-air position, so the check does not depend on which leap frame
+ * the warp fell on. Writes the pending spot when `toNext` is set, otherwise the live target.
+ */
+function lockMirrorSlime(e: Enemy, map: TileMap, warpFrom: Box, toNext: boolean): boolean {
+  const cx = warpFrom.x + warpFrom.w / 2
+  const cy = warpFrom.y + warpFrom.h / 2
+  const refX = toNext ? e.slimeTargetX + e.w / 2 : e.x + e.w / 2
+  const refY = toNext ? e.slimeTargetY + e.h / 2 : e.y + e.h / 2
+  const d = Math.hypot(cx - refX, cy - refY)
+  if (d > MIRROR_SLIME_RANGE) return false
+  const landing = mirrorSlimeLanding(map, warpFrom, e.w)
+  if (landing === null) return false
+  if (toNext) {
+    e.slimeNextX = landing.x
+    e.slimeNextY = landing.y
+    e.slimeNext = true
+  } else {
+    e.slimeTargetX = landing.x
+    e.slimeTargetY = landing.y
+  }
+  return true
+}
+
+/**
+ * One frame of the Mirror-Slime's loop. Pure state on the enemy, no clock and no random source:
+ *
+ *   rest      sits at its spot (wobbling, drawn by the renderer) until a warp moves Pip away from a
+ *             spot within MIRROR_SLIME_RANGE of the slime. It locks the landing — the departure's
+ *             column down to the ground below it — and starts to announce. A refused warp never
+ *             reaches here: `warpFrom` is null on that frame.
+ *   announce  MIRROR_SLIME_ANNOUNCE_F frames of visible telegraph, still sitting where it was. A
+ *             second warp during the announce replaces the spot and restarts the announce.
+ *   leap      follows a parabolic arc over MIRROR_SLIME_LEAP_F frames to the landing spot. A warp
+ *             during the leap is remembered (the newest wins); the slime finishes this leap, then
+ *             announces and leaps to the newest spot.
+ *   rest      lands and sits there until the next warp (a plate under it is pressed while it sits).
+ *   squashed  falls to the ground and lies flat there, harmless, for MIRROR_SLIME_REFORM_F frames,
+ *             then re-forms at its home spot with a fresh wind-up.
+ */
+export function stepMirrorSlime(e: Enemy, map: TileMap, warpFrom: Box | null): void {
+  switch (e.slimeState) {
+    case 'rest': {
+      e.vx = 0
+      e.vy = 0
+      if (warpFrom === null) return
+      if (!lockMirrorSlime(e, map, warpFrom, false)) return
+      e.slimeNext = false
+      e.slimeState = 'announce'
+      e.slimeTimer = 0
+      return
+    }
+    case 'announce': {
+      e.vx = 0
+      e.vy = 0
+      if (warpFrom !== null && lockMirrorSlime(e, map, warpFrom, false)) {
+        e.slimeNext = false
+        e.slimeTimer = 0
+        return
+      }
+      e.slimeTimer += 1
+      if (e.slimeTimer >= MIRROR_SLIME_ANNOUNCE_F) {
+        e.slimeFromX = e.x
+        e.slimeFromY = e.y
+        e.slimeState = 'leap'
+        e.slimeTimer = 0
+      }
+      return
+    }
+    case 'leap': {
+      // A warp during the leap is not lost: remember its spot (the newest wins) and take it after
+      // landing.
+      if (warpFrom !== null) lockMirrorSlime(e, map, warpFrom, true)
+      e.slimeTimer += 1
+      const t = Math.min(e.slimeTimer / MIRROR_SLIME_LEAP_F, 1)
+      const dx = e.slimeTargetX - e.slimeFromX
+      const dy = e.slimeTargetY - e.slimeFromY
+      e.x = e.slimeFromX + dx * t
+      // A parabola through take-off and landing, apex MIRROR_SLIME_ARC_PX above the straight line.
+      e.y = e.slimeFromY + dy * t - 4 * MIRROR_SLIME_ARC_PX * t * (1 - t)
+      e.vx = dx / MIRROR_SLIME_LEAP_F
+      e.vy = (dy - 4 * MIRROR_SLIME_ARC_PX * (1 - 2 * t)) / MIRROR_SLIME_LEAP_F
+      if (e.slimeTimer >= MIRROR_SLIME_LEAP_F) {
+        e.x = e.slimeTargetX
+        e.y = e.slimeTargetY
+        e.vx = 0
+        e.vy = 0
+        if (e.slimeNext) {
+          e.slimeNext = false
+          e.slimeTargetX = e.slimeNextX
+          e.slimeTargetY = e.slimeNextY
+          e.slimeState = 'announce'
+        } else {
+          e.slimeState = 'rest'
+        }
+        e.slimeTimer = 0
+      }
+      return
+    }
+    case 'squashed': {
+      e.vx = 0
+      // A slime stomped in mid-leap drops to the ground and lies flat there; one already on the
+      // ground stays put (the floor stops the step every frame).
+      e.vy = Math.min(e.vy + GRAVITY_FALL, MAX_FALL)
+      const moved = moveBox(enemyBox(e), 0, e.vy, map)
+      e.y = moved.y
+      if (moved.hitBottom || moved.hitTop) e.vy = 0
+      e.slimeTimer += 1
+      if (e.slimeTimer >= MIRROR_SLIME_REFORM_F) {
+        e.x = e.baseX
+        e.y = e.baseY
+        e.vx = 0
+        e.vy = 0
+        e.windup = 0
+        e.slimeNext = false
+        e.slimeState = 'rest'
+        e.slimeTimer = 0
+      }
+      return
+    }
+  }
+}
+
 /** Turn a stomped turtle into a resting shell, keeping its feet on the ground it already stood on. */
 function toShell(e: Enemy): void {
   e.y += e.h - SHELL_H
@@ -252,20 +816,155 @@ function shellProof(kind: EnemyKind): boolean {
   return kind === 'chaser-bot'
 }
 
+/** True when the player's feet rest on one of the Echo platforms — Pip is an Echo rider. */
+function ridesEcho(player: Box, echoes: readonly EchoBox[]): boolean {
+  const feet = player.y + player.h
+  for (let i = 0; i < echoes.length; i++) {
+    const b = echoes[i]
+    if (Math.abs(feet - b.y) > 1) continue
+    if (player.x + player.w > b.x + EPS && player.x < b.x + b.w - EPS) return true
+  }
+  return false
+}
+
+/**
+ * True when an Echo rider is passing close to the crab at its own platform level. Only an Echo rider
+ * triggers the snap: a Pip walking the platform is met by the ordinary contact wind-up instead.
+ */
+function crabSeesRider(e: Enemy, player: Box, echoes: readonly EchoBox[]): boolean {
+  if (!ridesEcho(player, echoes)) return false
+  const gap = Math.max(e.x - (player.x + player.w), player.x - (e.x + e.w), 0)
+  if (gap > CRATE_CRAB_RANGE_PX) return false
+  const feet = player.y + player.h
+  const crabFeet = e.y + e.h
+  return feet >= crabFeet - CRATE_CRAB_BAND_PX && feet <= crabFeet + 4
+}
+
+/** The Crate-Crab's live claw box: the reach in front of its facing side, at its own height. */
+function crabSnapBox(e: Enemy): Box {
+  SNAP_BOX.x = (e.snapDir ?? 1) > 0 ? e.x + e.w : e.x - CRATE_CRAB_REACH_PX
+  SNAP_BOX.y = e.y + 1
+  SNAP_BOX.h = e.h - 2
+  return SNAP_BOX
+}
+
+/**
+ * The nearest MOVING Echo the gull can lock on to, or null. A standing Echo — no `vx`, or a momentum
+ * Echo stopped by a wall — is never a target, and neither is Pip: the gull only ever aims at a ghost
+ * that is actually travelling.
+ */
+export function hookGullTarget(e: Enemy, echoes: readonly EchoBox[]): EchoBox | null {
+  const cx = e.x + e.w / 2
+  const cy = e.y + e.h / 2
+  let best: EchoBox | null = null
+  let bestDist = HOOK_GULL_RANGE_PX
+  for (let i = 0; i < echoes.length; i++) {
+    const b = echoes[i]
+    if ((b.vx ?? 0) === 0) continue
+    const d = Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - cy)
+    if (d <= bestDist) {
+      best = b
+      bestDist = d
+    }
+  }
+  return best
+}
+
+/**
+ * Advance a Hook-Gull one fixed step. It hovers at its home spot scanning for a moving Echo; on one
+ * in range it holds a visible lock-on for `HOOK_GULL_LOCK_F` frames, then dives along the Echo's
+ * projected path — the Echo's own `vx` carried forward by the time the dive takes — so the ghost is
+ * the bait. When the dive ends (its time runs out or it meets terrain) it flies back to its hover and
+ * scans again. It never aims at Pip; a hit on Pip happens only because he was riding the Echo it
+ * dived at.
+ */
+function stepHookGull(e: Enemy, map: TileMap, echoes: readonly EchoBox[]): void {
+  e.age += 1
+  const dive = e.dive ?? 0
+  if (dive > 0) {
+    e.dive = dive - 1
+    const moved = moveBox(enemyBox(e), e.dx ?? 0, e.dy ?? 0, map)
+    e.x = moved.x
+    e.y = moved.y
+    if (moved.hitLeft || moved.hitRight || moved.hitTop || moved.hitBottom) e.dive = 0
+    if ((e.dive ?? 0) === 0) e.lock = 0
+    return
+  }
+
+  const homeX = e.homeX ?? e.x
+  const backX = homeX - e.x
+  const backY = e.baseY - e.y
+  const backDist = Math.hypot(backX, backY)
+  if (backDist > 0.01) {
+    // Flying home after a dive: the lock is dropped, so a returning gull never dives again mid-flight.
+    e.lock = 0
+    const stepLen = Math.min(backDist, HOOK_GULL_RETURN_SPEED)
+    e.x += (backX / backDist) * stepLen
+    e.y += (backY / backDist) * stepLen
+    return
+  }
+
+  const target = hookGullTarget(e, echoes)
+  if (target === null) {
+    e.lock = 0
+    return
+  }
+  const evx = target.vx ?? 0
+  const gx = e.x + e.w / 2
+  const gy = e.y + e.h / 2
+  const ex = target.x + target.w / 2
+  const ey = target.y + target.h / 2
+  // The Echo's projected point: where it will be when a dive at HOOK_GULL_DIVE_SPEED arrives. Two
+  // passes settle the intercept for a steady horizontal Echo.
+  let t = Math.hypot(ex - gx, ey - gy) / HOOK_GULL_DIVE_SPEED
+  t = Math.hypot(ex + evx * t - gx, ey - gy) / HOOK_GULL_DIVE_SPEED
+  e.targetX = ex + evx * t
+  e.targetY = ey
+  // Another Echo came nearer: the warning starts again, so nobody is dived at after another one's.
+  const same = Math.hypot(target.x - (e.lockX ?? target.x), target.y - (e.lockY ?? target.y)) <= HOOK_GULL_SAME_ECHO_PX
+  const lock = same ? (e.lock ?? 0) : 0
+  e.lockX = target.x
+  e.lockY = target.y
+  if (lock < HOOK_GULL_LOCK_F) {
+    e.lock = lock + 1
+    return
+  }
+
+  // Lock-on complete: dive along the projected path.
+  const toX = e.targetX - gx
+  const toY = e.targetY - gy
+  const len = Math.hypot(toX, toY)
+  e.dive = HOOK_GULL_DIVE_F
+  e.dx = len > 0 ? (toX / len) * HOOK_GULL_DIVE_SPEED : 0
+  e.dy = len > 0 ? (toY / len) * HOOK_GULL_DIVE_SPEED : HOOK_GULL_DIVE_SPEED
+  const moved = moveBox(enemyBox(e), e.dx, e.dy, map)
+  e.x = moved.x
+  e.y = moved.y
+  if (moved.hitLeft || moved.hitRight || moved.hitTop || moved.hitBottom) {
+    e.dive = 0
+    e.lock = 0
+  }
+}
+
 /**
  * Advance every enemy one fixed step and resolve what each did to Pip. Mutates the field.
  *
  * A carried shell is pinned above Pip's head and touches nothing. A sliding shell kills the walkers
  * it runs into and reverses off a wall. A stomp flattens a Gear-Goomba, turns a Steam-Turtle into a
  * resting shell, defeats a Gust-Wing, and costs a Chaser-Bot one of its two hit points; a Spike-Beetle
- * is spiked on top, so landing on it is a side hit.
+ * is spiked on top, so landing on it is a side hit. A Mirror-Slime is squashed and re-forms at home.
+ *
+ * `warpFrom` is Pip's box on the frame a warp succeeded (the spot he warped away from), or null on
+ * every other frame — a refused warp passes null too, so only a real warp moves a slime.
  */
 export function stepEnemies(
   field: EnemyField,
   player: Box,
   playerVy: number,
   map: TileMap,
-  echoes: readonly Box[] = NO_ECHOES,
+  echoes: readonly EchoBox[] = NO_ECHOES,
+  warpFrom: Box | null = null,
+  supports: readonly Box[] = NO_SUPPORTS,
 ): EnemyEvents {
   // --- 1. move everything that moves on its own
   for (const e of field.enemies) {
@@ -274,6 +973,21 @@ export function stepEnemies(
       e.y = player.y - e.h
       e.vx = 0
       e.vy = 0
+      continue
+    }
+
+    // A Glow-Bat runs its own loop: no gravity, hovering, announcing, diving at a locked Echo spot,
+    // pausing and returning. It never targets Pip.
+    if (e.kind === 'glow-bat') {
+      e.age += 1
+      stepGlowBat(e, echoes, map)
+      continue
+    }
+
+    // A Mirror-Slime rests, leaps to the spot a warp left, rests there, or re-forms after a stomp.
+    if (e.kind === 'mirror-slime') {
+      e.age += 1
+      stepMirrorSlime(e, map, warpFrom)
       continue
     }
 
@@ -288,6 +1002,13 @@ export function stepEnemies(
       continue
     }
 
+    // A Hook-Gull hovers above, locks on to a moving Echo and dives at its projected path.
+    if (e.kind === 'hook-gull') {
+      stepHookGull(e, map, echoes)
+      if (e.x < -2 * TILE || e.x > map.cols * TILE + 2 * TILE) e.dead = true
+      continue
+    }
+
     e.age += 1
     // A Chaser-Bot steers at the nearest target this frame; with none in range it holds still.
     if (e.kind === 'chaser-bot') {
@@ -295,8 +1016,53 @@ export function stepEnemies(
       e.vx = target === null ? 0 : Math.sign(target.x + target.w / 2 - (e.x + e.w / 2)) * CHASER_SPEED
     }
 
+    // A Crate-Crab winds up when an Echo rider passes close, then snaps: the wind-up is a held,
+    // visible pose and the claw is live for the snap frames only. It patrols its platform and turns
+    // where the platform ends — the footing probe reads tiles and `supports`. A support is only
+    // footing: nothing carries the crab along with it, so a platform that moves sideways needs that
+    // carry as well.
+    if (e.kind === 'crate-crab') {
+      const cooldown = e.cooldown ?? 0
+      const snap = e.snap ?? 0
+      if (cooldown > 0) e.cooldown = cooldown - 1
+      if (snap > 0) {
+        const next = snap + 1
+        e.snap = next
+        if (next > CRATE_CRAB_WINDUP_F + CRATE_CRAB_SNAP_F) {
+          e.snap = 0
+          e.cooldown = CRATE_CRAB_COOLDOWN_F
+        }
+      } else if (cooldown === 0 && crabSeesRider(e, player, echoes)) {
+        e.snap = 1
+        e.snapDir = player.x + player.w / 2 >= e.x + e.w / 2 ? 1 : -1
+      }
+    }
+
+    // A crab's footing: patrolling it turns at the platform edge, and during a wind-up it scuttles
+    // toward the rider only while the platform still runs ahead of it — it never walks off.
+    let crabStep = 0
+    if (e.kind === 'crate-crab') {
+      const snap = e.snap ?? 0
+      const windingUp = snap > 0 && snap <= CRATE_CRAB_WINDUP_F
+      const dir = snap > 0 ? (e.snapDir ?? 1) : e.vx > 0 ? 1 : -1
+      if (snap === 0 || windingUp) {
+        FOOT_PROBE.x = dir > 0 ? e.x + e.w + 0.01 : e.x - 0.01
+        FOOT_PROBE.y = e.y
+        FOOT_PROBE.w = 0.01
+        FOOT_PROBE.h = e.h
+        const footing = groundUnder(FOOT_PROBE, map, supports) !== 'none'
+        if (snap === 0) {
+          if (e.vy === 0 && !footing) e.vx = -e.vx
+          crabStep = e.vx
+        } else if (footing) {
+          crabStep = dir * CRATE_CRAB_SPEED
+        }
+      }
+    }
+
     e.vy = Math.min(e.vy + GRAVITY_FALL, MAX_FALL)
-    const moved = moveBox(enemyBox(e), e.vx, e.vy, map)
+    const stepping = e.kind === 'crate-crab' ? crabStep : e.vx
+    const moved = moveBox(enemyBox(e), stepping, e.vy, map, e.kind === 'crate-crab' ? supports : NO_SUPPORTS)
     e.x = moved.x
     e.y = moved.y
 
@@ -321,7 +1087,10 @@ export function stepEnemies(
       if (other === shell || other.dead) continue
       if (other.mode === 'carried' || other.mode === 'sliding') continue
       if (shellProof(other.kind)) continue
-      if (overlaps(enemyBox(shell), enemyBox(other))) other.dead = true
+      if (!overlaps(enemyBox(shell), enemyBox(other))) continue
+      // A squashed slime re-forms at home instead of leaving the room uncompletable.
+      if (other.kind === 'mirror-slime') squashMirrorSlime(other)
+      else other.dead = true
     }
   }
 
@@ -332,9 +1101,25 @@ export function stepEnemies(
   for (const e of field.enemies) {
     if (e.dead || e.mode === 'carried') continue
 
+    // A Glow-Bat flying home through terrain can neither hurt Pip nor be stomped while its box is
+    // inside a wall: it is untouchable there, and once clear of the wall it is a normal flyer again.
+    // Any wind-up it carried into the wall is dropped, so it cannot come out swinging.
+    if (e.kind === 'glow-bat' && e.batState === 'return' && overlapsSolid(enemyBox(e), map)) {
+      e.windup = 0
+      continue
+    }
+
     if (stomps(player, playerVy, e)) {
       STOMPED.push(e)
-      if (e.kind === 'gear-goomba' || e.kind === 'gust-wing') e.dead = true
+      if (
+        e.kind === 'gear-goomba' ||
+        e.kind === 'gust-wing' ||
+        e.kind === 'crate-crab' ||
+        e.kind === 'hook-gull' ||
+        e.kind === 'glow-bat'
+      )
+        e.dead = true
+      else if (e.kind === 'mirror-slime') squashMirrorSlime(e)
       else if (e.kind === 'steam-turtle') toShell(e)
       else if (e.kind === 'chaser-bot') {
         e.hp -= 1
@@ -343,9 +1128,31 @@ export function stepEnemies(
       continue
     }
 
+    // A Glow-Bat announcing or diving is the attack itself: it cannot be stomped (see `stomps`) and
+    // touching it anywhere hurts at once, from any direction — the announce is the telegraph, so the
+    // contact needs no wind-up. Its wind-up is cleared on every announce and dive frame, so a wind-up
+    // built while it hovered never carries into the pause or the way home: those start a fresh one.
+    // In its pause, and while hovering or flying back in the open, it is a normal flyer: stompable
+    // on top, and a contact hurts only once the approach wind-up has filled.
+    if (e.kind === 'glow-bat' && (e.batState === 'announce' || e.batState === 'dive')) {
+      e.windup = 0
+      if (overlaps(player, enemyBox(e))) hit = true
+      continue
+    }
+
     // A resting shell is an object to pick up or kick, not a hazard — the caller handles it through
     // touchShell. Only a sliding shell hurts on contact.
     if (e.mode === 'shell') continue
+
+    // A Hook-Gull is harmless while it hovers and hurts only in its dive. The lock-on it showed for
+    // half a second is the telegraph, so a diving touch needs no further wind-up and hurts from any
+    // direction, a landing on its back included (see `stomps`).
+    if (e.kind === 'hook-gull') {
+      if ((e.dive ?? 0) > 0 && overlaps(player, enemyBox(e))) hit = true
+      continue
+    }
+    // A squashed Mirror-Slime is a flat puddle: harmless, and pressing nothing, until it re-forms.
+    if (e.kind === 'mirror-slime' && e.slimeState === 'squashed') continue
 
     // A spiked top is a hazard surface, not an attack: a landing on it hurts at once, because the
     // visible spikes are the telegraph. Every other contact waits out the wind-up.
@@ -362,6 +1169,9 @@ export function stepEnemies(
       e.windup = 0
     }
     if (e.windup >= WINDUP_F && overlaps(player, enemyBox(e))) hit = true
+    // The Crate-Crab's snap: the live claw box for the snap frames only. A rider who left the Echo
+    // for another platform is outside it, which is how the wind-up is dodged.
+    if (e.kind === 'crate-crab' && (e.snap ?? 0) > CRATE_CRAB_WINDUP_F && overlaps(player, crabSnapBox(e))) hit = true
   }
 
   // Compact in place rather than filtering: `filter` builds a new array every frame, and the

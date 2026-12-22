@@ -18,10 +18,9 @@
 import type { Enemy } from '../game/enemies.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
-import { tileAt } from '../physics/tilemap.ts'
+import { isCheckpoint, tileAt } from '../physics/tilemap.ts'
 import { logicalViewWidth } from '../render/camera.ts'
 import { runAutopilot } from './autopilot.ts'
-import type { SimRules } from '../game/sim.ts'
 import { findPits, profileMap, type LevelToolkitProfile, type Pit } from './level.ts'
 
 const FPS = 60
@@ -57,9 +56,11 @@ const ENEMY_LABEL: Readonly<Record<string, string>> = {
   b: 'spike-beetle',
   w: 'gust-wing',
   r: 'chaser-bot',
+  x: 'crate-crab',
+  k: 'hook-gull',
 }
 /** Tiles that count as live content for the route-fork rule. */
-const LIVE_CONTENT = new Set(['?', 'g', 't', 'b', 'w', 'r', 's', 'X', 'H', 'n'])
+const LIVE_CONTENT = new Set(['?', 'g', 't', 'b', 'w', 'r', 'x', 'k', 's', 'X', 'H', 'n'])
 const OPTION_TILE_LABEL: Readonly<Record<string, string>> = {
   X: 'secret-switch',
   H: 'hint-stone',
@@ -149,11 +150,6 @@ export interface FunInput {
   readonly declaredBounds?: readonly number[]
   /** The casual run's inputs. Omitted → the autopilot runs and records them. */
   readonly inputs?: readonly SimInput[]
-  /**
-   * The sim rules the level declares. Absent runs the shipped defaults, so every world 1 row is
-   * unchanged; a world 2 level passes `momentumEcho` so the measured run is the run a player gets.
-   */
-  readonly rules?: SimRules
 }
 
 /**
@@ -220,12 +216,12 @@ interface OpenBeat {
 function measure(input: FunInput): FunResult {
   const map = profileMap(input.profile)
   const widthPx = map.cols * TILE
-  const inputs = input.inputs ?? casualRunInputs(input.profile, input.rules)
+  const inputs = input.inputs ?? casualRunInputs(input.profile)
 
   // The replay must run the SAME rules the run was recorded under. Without this the recorded inputs
   // are played against world 1's static Echo, the player falls at the first momentum gap, and every
   // number below is measured on a run that is not the one the rubric claims to have measured.
-  const sim = createSim(map, undefined, input.rules)
+  const sim = createSim(map, undefined, input.profile.rules)
   const elements: Element[] = []
   for (const pit of findPits(map)) {
     elements.push({
@@ -383,13 +379,14 @@ function measure(input: FunInput): FunResult {
   const checkpoints: number[] = []
   for (let r = 0; r < map.rows; r++) {
     for (let c = 0; c < map.cols; c++) {
-      if (tileAt(map, c, r) === 'C') checkpoints.push(c)
+      if (isCheckpoint(tileAt(map, c, r))) checkpoints.push(c)
     }
   }
   const edges = sectionEdges(input.declaredBounds, findPits(map), checkpoints, widthPx)
   const entryFrame = (px: number): number => {
     if (px <= 0) return 0
-    for (let f = 0; f <= lastF; f++) if (frames[f].x >= px) return f
+    // A crossing from the left, as the game's own splits count it: 1-2 starts right of its first two bounds.
+    for (let f = 1; f <= lastF; f++) if (frames[f - 1].x < px && frames[f].x >= px) return f
     return lastF
   }
 
@@ -512,12 +509,9 @@ function measure(input: FunInput): FunResult {
  * artifact step replays exactly this run in the browser instead of recording a second one: two runs
  * would drift, and the strip's frames would no longer be the frames `noDecision` was measured on.
  */
-export function casualRunInputs(
-  profile: LevelToolkitProfile,
-  rules?: SimRules,
-): readonly SimInput[] {
+export function casualRunInputs(profile: LevelToolkitProfile): readonly SimInput[] {
   const recorded: SimInput[] = []
-  runAutopilot(profile, { sprint: false, record: recorded, ...(rules === undefined ? {} : { rules }) })
+  runAutopilot(profile, { sprint: false, record: recorded })
   return recorded
 }
 

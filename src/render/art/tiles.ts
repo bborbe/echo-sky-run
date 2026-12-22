@@ -93,7 +93,8 @@ export interface TileShape {
  * view and an underside there would read as a floating slab.
  */
 export function tileShape(map: TileMap, col: number, row: number): TileShape {
-  const open = (c: number, r: number): boolean => !isSolid(tileAt(map, c, r))
+  // A wall goes on above the top row for whoever runs into it, but it is drawn with its edge.
+  const open = (c: number, r: number): boolean => r < 0 || !isSolid(tileAt(map, c, r))
   return {
     top: open(col, row - 1),
     left: open(col - 1, row),
