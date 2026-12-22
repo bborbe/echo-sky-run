@@ -8,6 +8,7 @@
  * what the blind-jump check reads. One run, two checks, and no second driver to drift out of step.
  */
 
+import { canPlaceEcho, EchoHold, WARP_HOLD_F } from '../echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
 import type { Assists } from '../game/assists.ts'
 import { CHASER_RANGE, GUST_WING_AMPLITUDE, GUST_WING_H, type Enemy } from '../game/enemies.ts'
@@ -85,6 +86,13 @@ export interface AutopilotOptions {
    * same `stepSim`. Absent means nothing is recorded and the run allocates no array.
    */
   readonly record?: SimInput[]
+  /**
+   * World 3's warp: X spots where the run presses and holds the Echo key for `WARP_HOLD_F` frames to
+   * warp back to the newest live Echo. A hold starts at the first spot Pip has reached, once an Echo
+   * is alive and a press there would place nothing (a press that places an Echo never warps); one
+   * spot is spent per hold. Absent means the Echo key is never held.
+   */
+  readonly holdEchoAtX?: readonly number[]
   /** The sim rules the level declares — `momentumEcho` in particular. Absent runs the shipped defaults. */
   readonly rules?: SimRules
 }
@@ -338,6 +346,8 @@ export interface AutopilotDecision {
   readonly jump: boolean
   readonly jumpPressed: boolean
   readonly echoPressed: boolean
+  /** The Echo key is down this frame — a placement press frame counts, as the game counts it. */
+  readonly echoHeld: boolean
   /** Why the Echo was placed this step: a declared placement spot, a decoy, or not at all. */
   readonly echoReason: 'spot' | 'decoy' | null
   /** True once the Echo has been placed; the caller threads it back in on the next step. */
@@ -357,6 +367,53 @@ export interface AutopilotBehaviour {
   readonly decoy?: boolean
   /** Whether a piston on the path makes him wait. Both default to true. */
   readonly waitForPiston?: boolean
+  /**
+   * World 3's warp: true on the frames the Echo key is to be held down. The key goes down with a
+   * press on the first held frame and stays down while this stays true; the caller counts the frames
+   * (`EchoHold`) and supplies `echoHeldF`.
+   */
+  readonly holdEcho?: (sim: SimState) => boolean
+}
+
+/**
+ * The hold plan behind `holdEchoAtX`: one press-and-hold per X spot. A hold starts once Pip has
+ * reached the spot, an Echo is alive to return to, and the press cannot place a new one (a press
+ * that places an Echo never warps, however long it is held — the sim's own rule). It lasts
+ * `WARP_HOLD_F` frames, then the spot is spent.
+ */
+export interface EchoHoldPlan {
+  readonly hold: (sim: SimState) => boolean
+  readonly reset: () => void
+}
+
+export function createEchoHoldPlan(spots: readonly number[]): EchoHoldPlan {
+  let index = 0
+  let held = 0
+  return {
+    hold(sim: SimState): boolean {
+      if (held >= WARP_HOLD_F) {
+        index += 1
+        held = 0
+        return false
+      }
+      const x = spots[index]
+      if (x === undefined) return false
+      if (held === 0) {
+        const p = sim.player
+        if (p.x < x || sim.field.echoes.length === 0) return false
+        // A press that places an Echo is spent on the placement and never warps: wait until it cannot.
+        if (canPlaceEcho(sim.field, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }, sim.map, sim.rules.oneEcho === true)) {
+          return false
+        }
+      }
+      held += 1
+      return true
+    },
+    reset(): void {
+      index = 0
+      held = 0
+    },
+  }
 }
 
 /** True when a solid tile stands anywhere below `y` in the column under `x` — a deck, not a pit. */
@@ -374,6 +431,7 @@ export function autopilotDecision(
   echoAtX: number | null,
   echoUsed: boolean,
   behaviour: AutopilotBehaviour = {},
+  holding = false,
 ): AutopilotDecision {
   const p = sim.player
   const decoyAllowed = behaviour.decoy ?? true
@@ -408,6 +466,11 @@ export function autopilotDecision(
   const atSpot = echoAtX !== null && p.x >= echoAtX && mill === null && (above === null || atApexOverCrest)
   const decoy = decoyAllowed && chaserBehind(sim)
   const wantEcho = !echoUsed && !p.grounded && sim.field.airCharges > 0 && (atSpot || decoy)
+  // A hold is a press on its first frame (while the key was up) and the key down after it. It never
+  // places: the hold plan only starts one where a press cannot place.
+  const wantHold = behaviour.holdEcho !== undefined && behaviour.holdEcho(sim)
+  const echoPressed = wantHold ? !holding : wantEcho
+  const echoHeld = wantHold || wantEcho
   // A declared spot outranks the decoy: the placement list is the level's answer, and the decoy is a
   // fallback that must not consume a slot.
   const echoReason: 'spot' | 'decoy' | null = wantEcho ? (atSpot ? 'spot' : 'decoy') : null
@@ -423,17 +486,35 @@ export function autopilotDecision(
     const onEcho = p.onPlatform || (p.grounded && !overSolid)
     if (onEcho) {
       const steer = !p.grounded || overSolid
-      return { right: steer, left: false, jump: false, jumpPressed: false, echoPressed: false, echoReason: null, echoUsed }
+      return { right: steer, left: false, jump: false, jumpPressed: false, echoPressed: echoPressed, echoHeld, echoReason: null, echoUsed }
     }
     if (!p.grounded) {
       const atApex = echoAtX !== null && p.x >= echoAtX && p.vy >= 0
-      const place = !echoUsed && atApex && sim.field.airCharges > 0
-      return { right: !waiting, left: false, jump: false, jumpPressed: false, echoPressed: place, echoReason: place ? 'spot' : null, echoUsed: echoUsed || place }
+      const place = !echoUsed && atApex && sim.field.airCharges > 0 && !wantHold
+      return {
+        right: !waiting,
+        left: false,
+        jump: false,
+        jumpPressed: false,
+        echoPressed: wantHold ? echoPressed : place,
+        echoHeld: wantHold || place,
+        echoReason: place ? 'spot' : null,
+        echoUsed: echoUsed || place,
+      }
     }
   }
 
   const jump = (mill === null && !riding && !echoRide && !echoLanding) || p.vy < 0 || jumpPressed
-  return { right, left, jump, jumpPressed, echoPressed: wantEcho, echoReason, echoUsed: echoUsed || wantEcho }
+  return {
+    right,
+    left,
+    jump,
+    jumpPressed,
+    echoPressed,
+    echoHeld,
+    echoReason,
+    echoUsed: echoUsed || wantEcho,
+  }
 }
 
 /**
@@ -465,7 +546,14 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
   const sprint = options.sprint ?? true
   const echoPlacements = resolveEchoPlacements(profile, options, sprint)
   const sprintPlan = options.sprintPlan ?? null
-  const behaviour: AutopilotBehaviour = { decoy: options.decoy, waitForPiston: options.waitForPiston }
+  const holdPlan = createEchoHoldPlan(options.holdEchoAtX ?? [])
+  const behaviour: AutopilotBehaviour = {
+    decoy: options.decoy,
+    waitForPiston: options.waitForPiston,
+    holdEcho: holdPlan.hold,
+  }
+  const echoHold = new EchoHold()
+  let holding = false
 
   const camera = new Camera()
   camera.setViewWidth(logicalViewWidth(viewport.width, viewport.height))
@@ -496,9 +584,11 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
     camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, p.grounded)
 
     const nextEchoAtX = placementIndex < echoPlacements.length ? echoPlacements[placementIndex] : null
-    const decision = autopilotDecision(sim, nextEchoAtX, echoUsed, behaviour)
+    const decision = autopilotDecision(sim, nextEchoAtX, echoUsed, behaviour, holding)
     const jumpPressed = decision.jumpPressed
     const wantEcho = decision.echoPressed
+    const echoHeldF = echoHold.frames(decision.echoHeld, decision.echoPressed, sim.frames)
+    holding = decision.echoHeld
     if (decision.echoReason === 'spot' && nextEchoAtX !== null) {
       placedX.push(nextEchoAtX)
       placementIndex += 1
@@ -522,6 +612,7 @@ export function runAutopilot(profile: LevelToolkitProfile, options: AutopilotOpt
       jumpPressed,
       sprint: sprintPlan === null ? sprint : sprintPlan(p.x),
       echoPressed: wantEcho,
+      ...(echoHeldF > 0 || sim.rules.warp === true ? { echoHeldF } : {}),
     }
     options.record?.push(input)
     stepSim(sim, input)
