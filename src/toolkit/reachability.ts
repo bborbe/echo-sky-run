@@ -729,31 +729,36 @@ function holdAt(frame: number, start: number): { readonly down: boolean; readonl
 }
 
 /**
- * Walk `start` forward with `input` for `frames` frames, then keep going until the player is grounded
- * again, reaches the target, or dies. A run that walks off a ledge is a real transition — Pip falls and
- * lands lower down — so it must not be dropped just because the last commanded frame was airborne.
+ * The `walkOut` transitions for every `RUN_FRAMES` threshold at once, in that order. `walkOut` for a
+ * threshold `f` steps the same walk and returns at the first frame that is grounded at or after `f`
+ * (or reaches the target, or dies). Stepping the walk once and resolving each threshold at its frame
+ * produces the identical list.
  */
-function walkOut(
+function walkOutAll(
   start: SimState,
   dir: number,
   sprint: boolean,
-  frames: number,
   target: ReachTarget,
-  warp = false,
-): Transition | null {
+  warp: boolean,
+): (Transition | null)[] {
+  const results: (Transition | null)[] = RUN_FRAMES.map(() => null)
   const sim = cloneSim(start)
   const inputs: SimInput[] = []
   const deathMark = sim.deaths
-  for (let i = 0; i < MAX_TRANSITION_FRAMES; i++) {
+  let next = 0
+  for (let i = 0; i < MAX_TRANSITION_FRAMES && next < RUN_FRAMES.length; i++) {
     const input = warp ? inputOf(dir, false, false, sprint, false, 0) : inputOf(dir, false, false, sprint, false)
     inputs.push(input)
     stepSim(sim, input)
-    if (sim.deaths > deathMark) return null
-    if (reachedTarget(sim, target)) return { inputs, state: sim }
-    // The commanded walk has run; from here keep going only until he lands.
-    if (i + 1 >= frames && sim.player.grounded) return { inputs, state: sim }
+    if (sim.deaths > deathMark) break
+    const hit = reachedTarget(sim, target)
+    const grounded = sim.player.grounded
+    while (next < RUN_FRAMES.length && (hit || (i + 1 >= RUN_FRAMES[next]! && grounded))) {
+      results[next] = { inputs: inputs.slice(), state: cloneSim(sim) }
+      next += 1
+    }
   }
-  return null
+  return results
 }
 
 /**
@@ -868,8 +873,10 @@ function transitionsFrom(start: SimState, echoAllowed: boolean, target: ReachTar
 
   for (const dir of DIRECTIONS) {
     for (const sprint of [false, true]) {
-      for (const frames of RUN_FRAMES) {
-        const walked = walkOut(start, dir, sprint, frames, target, warp)
+      // One walk per direction and sprint answers every RUN_FRAMES threshold: the transitions are the
+      // same inputs and states as calling `walkOut` once per threshold, without stepping the prefix
+      // again each time.
+      for (const walked of walkOutAll(start, dir, sprint, target, warp)) {
         if (walked !== null) out.push(walked)
       }
     }
