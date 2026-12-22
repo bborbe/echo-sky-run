@@ -10,6 +10,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## v0.23.4
 
+- feat: world 4's unfinished levels (4-1, 4-S and 4-B) are catalogued but `unlisted`, so the tile view does not offer them while they are still being tested; `?level=<id>` still opens each one.
+
+- feat: world 4's set piece and boss. `4-S` "The Stormworks" is the set piece room — a wind gap crossed by a wind-carried jump, a flooded shaft floated up, a belt carrying an Echo over a pit and a saw row crossed in its retracted half — with a scripted autopilot that clears it and per-force negative controls (wind off, water off, conveyor off each fail; walking into the blade row is hit). `4-B` "The Stormwright's Rig" is the boss arena: three phases, six hits, four attacks — `gale-sweep` (wind, 24 f), `sluice-surge` (water, 30 f), `belt-drag` (conveyor, 36 f), `saw-row` (saw-blade, 18 f) — every telegraph at or above `STORMWRIGHT_TELEGRAPH_MIN_F = 18`, mirrored in `spec/world-4-boss.md` and asserted against the engine, and a scripted autopilot clears the fight with `damageTaken: 0`. `LevelMeta` gains `setPiece` and `bossId`; `simRulesFor` attaches the Stormwright field on `bossId: 'stormwright'`; the four world 4 force tiles are drawn by placeholder painters in `src/render/world.ts`; the `stormwright-hull` art entry is registered in `src/render/art/catalogue.ts`; `tile-grid.test.ts` and `sim-rules.test.ts` derive their expectations from the catalogue; `scripts/e2e.mjs` boots the 4-B boss fight and lists `4-B` and `4-S` in the tile view.
+
 - chore: the browser job in CI installs Chromium without system packages. The runner already has every library it needs; the extra fonts came from a mirror that took seven minutes twice, which ran the job into its 15-minute limit.
 
 ## v0.23.3

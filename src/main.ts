@@ -1454,7 +1454,7 @@ function frame(now: number): void {
   else previewStepper.advance(elapsed, () => previewRunner.step())
 
   // The Baron's body box comes from the arena table, so the drawn body and the weak point agree; a
-  // boss with its own sprite list (the Ferrier) gets no single-box view.
+  // boss with its own sprite list (the Ferrier, the Stormwright) gets no single-box view.
   const bossStatus = sim.boss === null ? null : sim.boss.status()
   const boss = bossViewOf(bossStatus)
 
