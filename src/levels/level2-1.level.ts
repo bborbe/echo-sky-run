@@ -7,8 +7,10 @@
 // to the quay. The dry dock under him is empty, so a miss costs a few seconds and the way back up the planks.
 // Then the same ride over the first open water, thirteen tiles, with the flag right at the launch: here a jump
 // off the Echo far too early costs a life, and nowhere else in the level does a ride.
-// Between the rides: a Gust-Wing between two posts beside a coin on the warehouse stack, and the beetle yard,
-// where a Spike-Beetle is first seen under planks, then jumped over alone, then told from a Gear-Goomba.
+// Between the rides: a Gust-Wing between two posts beside a coin on the warehouse stack, and then a flag and the
+// beetle yard, where a Spike-Beetle is first seen under planks, then jumped over alone, then told from a
+// Gear-Goomba. The crates between the pens are two tiles wide, room to stand and look, and the pens seven and
+// eight, room to land beside a beetle that is far off. The yard's flag is the one that makes Pip Super.
 // The moment: he sprints off the pier and leaves his Echo with the run key held. It carries him over 33 tiles
 // of water past a row of buoys. Each rings one note higher than the last, and then he jumps aboard the ship.
 // What he fails: a slow Echo, or a jump off too early, ends in the shallows, which nobody sees from the pier.
@@ -32,7 +34,7 @@ const ROWS: readonly string[] = [
   '#...................................................##.............................................................############........?...........................?..............................................###########',
   '#...................................................##.............................................................############...................................................................................###########',
   '#...................................................##........###..............................................###################................................................................................###########',
-  '#.S......i..........................................##........###..#..g.#C.....................................###################............#....b.#...b..g.#.C.................................................###########',
+  '#.S......i..........................................##........###..#..g.#C.....................................###################.C........##.....b.##..b..g..#C.................................................###########',
   '######################################..............##........#########################.............################################=======######################################.................................###########',
   '#....................................#..............##.............................................................................#....b..#....................................#.................................###########',
   '#....................................#..............##.............................................................................#########....................................#.................................###########',
@@ -65,10 +67,11 @@ export const MOMENT: Crossing = { edgeCol: 176, landCol: 210, landRow: HIGH_ROW,
 export const BOLLARD_COL = 14
 /** The bell buoys of the moment, by column. A fast rider passes one about every 27 frames. */
 export const BUOY_COLS: readonly number[] = [180, 185, 190, 195, 200, 205]
-/** The flags, each right at the launch of a hard ride. */
-export const FLAG_COLS: readonly number[] = [73, 160]
+/** The flags, each right before a hard spot: the first water, the beetle yard and the moment. */
+export const FLAG = { water: 73, yard: 131, moment: 160 } as const
+export const FLAG_COLS: readonly number[] = [FLAG.water, FLAG.yard, FLAG.moment]
 /** The beetle yard: the planks over the first beetle, and the two pens after them. */
-export const YARD = { planks: { fromCol: 132, toCol: 138 }, alone: { fromCol: 143, toCol: 148 }, pair: { fromCol: 150, toCol: 157 } } as const
+export const YARD = { planks: { fromCol: 132, toCol: 138 }, alone: { fromCol: 142, toCol: 148 }, pair: { fromCol: 151, toCol: 158 } } as const
 /** The Gust-Wing's two posts. */
 export const POST_COLS: readonly number[] = [116, 124]
 
@@ -103,9 +106,9 @@ const ART_KIT: ArtKit = {
     // The stack at the ship's stern, where the level ends.
     { fromCol: 220, toCol: 220, fromRow: 0, toRow: 4, finish: 'teal' },
     // The pens of the beetle yard.
-    { fromCol: 142, toCol: 142, fromRow: 9, toRow: 9, finish: 'timber' },
-    { fromCol: 149, toCol: 149, fromRow: 9, toRow: 9, finish: 'timber' },
-    { fromCol: 158, toCol: 158, fromRow: 9, toRow: 9, finish: 'timber' },
+    { fromCol: 140, toCol: 141, fromRow: 9, toRow: 9, finish: 'timber' },
+    { fromCol: 149, toCol: 150, fromRow: 9, toRow: 9, finish: 'timber' },
+    { fromCol: 159, toCol: 159, fromRow: 9, toRow: 9, finish: 'timber' },
   ],
   decor: [
     // The long pier.
@@ -134,10 +137,10 @@ const ART_KIT: ArtKit = {
     { kind: 'lamp', col: 103, floorRow: DOCK_ROW, height: 34 },
     { kind: 'rope', col: 105, floorRow: DOCK_ROW },
     { kind: 'flags', col: 106.6, floorRow: DOCK_ROW, tiles: 4, height: 38 },
-    { kind: 'rope', col: 130, floorRow: DOCK_ROW },
+    { kind: 'rope', col: 127.6, floorRow: 8 },
     // The beetle yard.
     { kind: 'piles', col: 140, row: DOCK_ROW, tiles: 36 },
-    { kind: 'lamp', col: 140.2, floorRow: DOCK_ROW, height: 34 },
+    { kind: 'lamp', col: 139.2, floorRow: DOCK_ROW, height: 34 },
     { kind: 'rope', col: 146, floorRow: DOCK_ROW },
     // The run-up, and her line of flags out to the launch.
     { kind: 'flags', col: 165.4, floorRow: DOCK_ROW, tiles: 6, height: 42 },
@@ -154,7 +157,7 @@ const ART_KIT: ArtKit = {
 export const LEVEL_2_1_SECTION_BOUNDS: readonly number[] = [
   DRY_DOCK.landCol * TILE,
   FIRST_WATER.landCol * TILE,
-  FLAG_COLS[1] * TILE,
+  FLAG.moment * TILE,
 ]
 
 /** The spot the tile view's thumbnail is framed on: the last buoys, and the ship's side beyond them. */

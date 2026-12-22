@@ -30,7 +30,7 @@ import { jitterClear, safeSpotReport } from '../toolkit/jitter.ts'
 import { echoBeats, findPits, profileMap } from '../toolkit/level.ts'
 import { sweepNoEcho } from '../toolkit/no-echo.ts'
 import { powerUpReport } from '../toolkit/powerup.ts'
-import { FIRST_WATER, FLAG_COLS, LEVEL_2_1_ROWS } from './level2-1.level.ts'
+import { FIRST_WATER, FLAG, FLAG_COLS, LEVEL_2_1_ROWS } from './level2-1.level.ts'
 import { createLevel21RouteDriver, LEVEL_2_1_PROFILE, runLevel21Route } from './level2-1.route.ts'
 
 const MAP = profileMap(LEVEL_2_1_PROFILE)
@@ -115,8 +115,8 @@ describe('level 2-1 passes the level toolkit', () => {
       expect(sim.respawn).toEqual({ x: cp.x, y: cp.y })
       expect(sim.respawn.x).not.toBe(spawn.x)
     }
-    // Only the second flag grants Super: it is the first at or past the level's middle.
-    expect(sim.superCheckpoint?.x).toBe(FLAG_COLS[1] * TILE)
+    // Only the yard's flag grants Super: it is the first at or past the level's middle.
+    expect(sim.superCheckpoint?.x).toBe(FLAG.yard * TILE)
     expect(sim.power).toBe('super')
   })
 
@@ -124,8 +124,8 @@ describe('level 2-1 passes the level toolkit', () => {
     const report = checkpointReport(LEVEL_2_1_PROFILE, createLevel21RouteDriver)
     expect(report.applicable).toBe(true)
     expect(report.passes, JSON.stringify(report)).toBe(true)
-    // Start to the first flag, to the last, to the goal.
-    expect(report.gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[2, 73], [73, 160], [160, 217]])
+    // Start to the first water, to the yard, to the moment, to the goal.
+    expect(report.gaps.map((gap) => [gap.fromCol, gap.toCol])).toEqual([[2, 73], [73, 131], [131, 160], [160, 217]])
     for (const gap of report.gaps) expect(gap.seconds).toBeLessThanOrEqual(45)
     expect(report.respawnToControlFrames).toBeLessThanOrEqual(18)
   })
@@ -154,10 +154,11 @@ describe('level 2-1 passes the level toolkit', () => {
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 
-  // The layout has two ? blocks. The one at the moment stands behind the flag that has just made him Super, so it
-  // gives nothing to whoever took the flag; the level grid asked for a mushroom there, and it stays.
-  it('gives its first mushroom to small Pip; the second comes after the flag that makes him Super (O)', () => {
+  // Both ? blocks stand behind the yard's flag, which makes Pip Super. The one before the moment gives his size
+  // back to a Pip the yard has hit, since the flag there does not. The one over the planks gives nothing to
+  // whoever walked through the flag; it helps one who jumped over it, or who comes back from the yard hit.
+  it('gives a mushroom to a Pip who was hit in the yard, right before the moment (O)', () => {
     const report = powerUpReport(MAP)
-    expect(report).toEqual({ earned: [135], marginal: [], dead: [163] })
+    expect(report).toEqual({ earned: [], marginal: [163], dead: [135] })
   })
 })

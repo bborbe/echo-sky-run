@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buoyNote, HarbourWatch } from '../game/harbour-watch.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
-import { METER_MAX, PLAYER_W, SPRINT_MAX, SUPER_H, TILE, WALK_MAX } from '../physics/constants.ts'
+import { METER_MAX, PLAYER_W, SMALL_H, SPRINT_MAX, SUPER_H, TILE, WALK_MAX } from '../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, RELIC_COIN, SPIKE_BEETLE, tileAt } from '../physics/tilemap.ts'
 import { harbourGrid, isHarbour, isHarbourDecorIndex } from '../render/art/harbour.ts'
 import { Camera, logicalViewWidth } from '../render/camera.ts'
@@ -14,6 +14,7 @@ import {
   DOCK_ROW,
   DRY_DOCK,
   FIRST_WATER,
+  FLAG,
   FLAG_COLS,
   GROUND_ROW,
   HIGH_ROW,
@@ -23,7 +24,8 @@ import {
   YARD,
   type Crossing,
 } from './level2-1.level.ts'
-import { LEVEL_2_1_COIN_ROUTE, LEVEL_2_1_FAST_ROUTE, LEVEL_2_1_MISS_ROUTE, LEVEL_2_1_PROFILE, LEVEL_2_1_ROUTE, LEVEL_2_1_SMALL_ROUTE } from './level2-1.route.ts'
+import { LEVEL_2_1_COIN_ROUTE, LEVEL_2_1_FAST_ROUTE, LEVEL_2_1_MISS_ROUTE, LEVEL_2_1_PROFILE, LEVEL_2_1_ROUTE, LEVEL_2_1_SMALL_ROUTE, LEVEL_2_1_YARD_ROUTE } from './level2-1.route.ts'
+import { enemyFreeRows } from './record.ts'
 import { createRouteDriver, type RouteWaypoint } from './scripted-route.ts'
 import { simRulesFor } from './sim-rules.ts'
 import { LEVEL_ROWS as ROOM_ROWS } from './test/test-2-1.level.ts'
@@ -112,11 +114,12 @@ describe('the layout of 2-1', () => {
     expect(ground(FIRST_WATER).some(Boolean)).toBe(false)
   })
 
-  it('puts a flag right before each of the two hard rides', () => {
+  it('puts a flag right before each hard spot: the first water, the beetle yard, the moment', () => {
     const sim = createSim(MAP, undefined, RULES)
     expect(sim.checkpoints.map((c) => c.x / TILE)).toEqual(FLAG_COLS)
-    expect(FIRST_WATER.edgeCol - FLAG_COLS[0]).toBeLessThan(16)
-    expect(MOMENT.edgeCol - FLAG_COLS[1]).toBeLessThan(18)
+    expect(FIRST_WATER.edgeCol - FLAG.water).toBeLessThan(16)
+    expect(YARD.planks.fromCol - FLAG.yard).toBe(1)
+    expect(MOMENT.edgeCol - FLAG.moment).toBeLessThan(18)
   })
 
   it('plays under the rules the operator accepted, and under no others', () => {
@@ -161,7 +164,7 @@ describe('the way through 2-1', () => {
     expect([sim.goalReached, sim.deaths]).toEqual([true, 0])
     const missed = rides.findIndex((r) => r.row === GROUND_ROW)
     expect(missed).toBeGreaterThan(0)
-    expect(rides[missed].from).toBeGreaterThan(FLAG_COLS[1])
+    expect(rides[missed].from).toBeGreaterThan(FLAG.moment)
     expect(rides[missed].to).toBeGreaterThan(MOMENT.edgeCol + 1)
     expect(rides[missed].speed).toBe(WALK_MAX)
     // The try after it is the same launch, and it lands.
@@ -266,11 +269,19 @@ describe('what a slow Echo costs', () => {
 })
 
 describe('the beetle yard', () => {
+  /** Standing past the first flag: flags are claimed in order, so a run that begins here has to have been there. */
+  const comeThisFar = (atCol: number, row: number): SimState => {
+    const sim = stand(FLAG.water, DOCK_ROW)
+    stepSim(sim, IDLE)
+    sim.player.x = atCol * TILE
+    sim.player.y = row * TILE - sim.player.h
+    return sim
+  }
   const beetles = (sim: SimState) => sim.enemies.enemies.filter((e) => e.kind === 'spike-beetle').sort((a, b) => a.x - b.x)
 
   it('keeps each beetle in its own pen', () => {
     expect(LEVEL_ROWS.join('').split(SPIKE_BEETLE)).toHaveLength(4)
-    const sim = stand(FLAG_COLS[0] + 3, DOCK_ROW)
+    const sim = stand(FLAG.water + 3, DOCK_ROW)
     const pens = [YARD.planks, YARD.alone, YARD.pair]
     for (let f = 0; f < 1200; f++) {
       stepSim(sim, IDLE)
@@ -285,6 +296,98 @@ describe('the beetle yard', () => {
     const sim = stand(135, DOCK_ROW)
     for (let f = 0; f < 900; f++) stepSim(sim, IDLE)
     expect([sim.deaths, feet(sim)]).toEqual([0, DOCK_ROW])
+  })
+
+  it('can be played on foot, with no Echo and no hit, as Super and as small Pip', () => {
+    // From the stack through the flag, and the same with the flag's gift taken away again.
+    for (const small of [false, true]) {
+      const sim = createSim(MAP, undefined, RULES)
+      const driver = createRouteDriver(LEVEL_2_1_YARD_ROUTE)
+      let echoesInYard = 0
+      let shrunk = false
+      for (let f = 0; f < 4000 && !sim.goalReached && sim.deaths === 0; f++) {
+        if (small && !shrunk && sim.power === 'super' && ashore(sim) && col(sim) > FLAG.yard + 2) {
+          sim.power = 'small'
+          sim.player.y += SUPER_H - SMALL_H
+          sim.player.h = SMALL_H
+          shrunk = true
+        }
+        const input = driver.input(sim)
+        stepSim(sim, input)
+        if (input.echoPressed && col(sim) > FLAG.yard && col(sim) < FLAG.moment) echoesInYard++
+        expect(sim.invuln, `hit at ${col(sim)}`).toBe(0)
+      }
+      expect([sim.goalReached, sim.deaths, echoesInYard, shrunk]).toEqual([true, 0, 0, small])
+    }
+  })
+
+  it('gives its flag, and Super with it, to everyone who walks off the warehouse stack', () => {
+    for (const from of [115.2, 118, 121, 124, 126, 127.2, 129]) {
+      for (const sprint of [false, true]) {
+        const sim = comeThisFar(from, from < 127 ? HIGH_ROW : 8)
+        for (let f = 0; f < 300 && col(sim) < FLAG.yard + 4; f++) stepSim(sim, { ...IDLE, right: true, sprint })
+        expect([sim.power, sim.respawn.x / TILE], `from ${from}, sprint ${sprint}`).toEqual(['super', FLAG.yard])
+      }
+    }
+  })
+
+  it('brings him back to its own flag after a death in the yard, where nothing can reach him', () => {
+    const sim = comeThisFar(128, 8)
+    // Walk on, over nothing and past nobody, until the yard has cost him the life.
+    for (let f = 0; f < 3000 && sim.deaths === 0; f++) stepSim(sim, { ...IDLE, right: true, jump: f % 60 < 30, jumpPressed: f % 60 === 0 })
+    expect([sim.deaths, sim.lastDeath]).toEqual([1, 'hazard'])
+    expect(sim.player.x).toBe(FLAG.yard * TILE)
+    // The flag makes him Super again on the spot, and he may stand there as long as he likes.
+    for (let f = 0; f < 1200; f++) {
+      stepSim(sim, IDLE)
+      expect(sim.invuln).toBe(0)
+    }
+    expect([sim.deaths, sim.power, sim.player.x]).toEqual([1, 'super', FLAG.yard * TILE])
+  })
+
+  it('has room to land: a beetle three tiles off when he jumps from a crate is not on him when he lands', () => {
+    const bare = parseLevel(enemyFreeRows(LEVEL_ROWS))
+    /** Jump off the crate before a pen: where the beetles were as he left it, and where he came down, or null for a hit. */
+    const jump = (clock: SimState, edge: number, hold: number): { beetles: number[]; landing: number | null } => {
+      const sim = cloneSim(clock)
+      sim.player.x = (edge - 2) * TILE
+      sim.player.y = (DOCK_ROW - 1) * TILE - sim.player.h
+      let left = -1
+      let seen: number[] = []
+      for (let f = 0; f < 200; f++) {
+        const press = left < 0 && sim.player.x >= edge * TILE - PLAYER_W
+        if (press) {
+          left = f
+          seen = beetles(sim).map((b) => (b.x + b.w / 2) / TILE)
+        }
+        stepSim(sim, { ...IDLE, right: true, jump: left >= 0 && f - left < hold, jumpPressed: press })
+        if (sim.deaths > 0 && sim.lastDeath === 'hazard') return { beetles: seen, landing: null }
+        if (left >= 0 && f - left > 2 && ashore(sim)) break
+      }
+      return { beetles: seen, landing: col(sim) }
+    }
+    for (const edge of [YARD.alone.fromCol, YARD.pair.fromCol]) {
+      for (const hold of [4, 12, 40]) {
+        const spot = jump(createSim(bare, undefined, RULES), edge, hold).landing!
+        const clock = createSim(MAP, undefined, RULES)
+        let far = 0
+        let near = 0
+        // Past the longest patrol, there and back.
+        for (let t = 0; t < 40; t++) {
+          for (let k = 0; k < 14; k++) stepSim(clock, IDLE)
+          const { beetles: seen, landing } = jump(clock, edge, hold)
+          if (seen.some((x) => Math.abs(x - spot) < 3)) {
+            if (landing === null) near++
+            continue
+          }
+          far++
+          // The Gear-Goomba of the second pen may still meet him; only a beetle is asked about here.
+          if (edge === YARD.alone.fromCol) expect(landing, `edge ${edge}, held ${hold}, try ${t}`).not.toBeNull()
+        }
+        expect(far, `edge ${edge}, held ${hold}: a moment to jump`).toBeGreaterThan(5)
+        expect(near, 'and jumping without looking is punished').toBeGreaterThan(0)
+      }
+    }
   })
 })
 
@@ -324,7 +427,7 @@ describe('the buoys of the moment', () => {
 
   it('point the way from the launch, where the ship is still out of the picture', () => {
     // The real camera at the smallest view, settled on Pip as he runs up to the edge.
-    const sim = stand(FLAG_COLS[1], DOCK_ROW)
+    const sim = stand(FLAG.moment, DOCK_ROW)
     const viewW = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
     const camera = new Camera()
     camera.setViewWidth(viewW)
