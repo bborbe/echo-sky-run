@@ -18,7 +18,7 @@ import { groundUnder } from '../physics/collision.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { autopilotDecision, resolveEchoPlacements } from './autopilot.ts'
-import { floorTop, profileMap, requireEchoAnswer, type LevelToolkitProfile, type ScriptedDriver } from './level.ts'
+import { findPits, profileMap, requireEchoAnswer, type LevelToolkitProfile, type ScriptedDriver } from './level.ts'
 
 /** Half the 6 f coyote and jump-buffer windows: the guide's jitter tolerance. */
 export const JITTER_F = 3
@@ -62,6 +62,7 @@ function isSafeFrame(
   player: { x: number; y: number; h: number; grounded: boolean },
   map: ReturnType<typeof profileMap>,
   enemies: readonly { x: number; dead: boolean; mode: string }[],
+  pits: ReadonlySet<number>,
 ): boolean {
   if (!player.grounded) return false
   const box = { x: player.x, y: player.y, w: PLAYER_W, h: player.h }
@@ -70,10 +71,9 @@ function isSafeFrame(
     if (enemy.dead || enemy.mode === 'carried') continue
     if (Math.abs(enemy.x - player.x) < SAFE_ENEMY_RADIUS_PX) return false
   }
-  const bottom = map.rows * TILE
   for (const ahead of [TILE, SAFE_PIT_LOOKAHEAD_PX]) {
     const col = Math.floor((player.x + PLAYER_W + ahead) / TILE)
-    if (floorTop(map, col) >= bottom) return false
+    if (col >= map.cols || pits.has(col)) return false
   }
   return true
 }
@@ -104,6 +104,7 @@ function drive(
   const sim = createSim(map, undefined, profile.rules)
 
   const safeFrames: number[] = []
+  const pits = new Set(findPits(map).flatMap((pit) => Array.from({ length: pit.lastCol - pit.firstCol + 1 }, (_, i) => pit.firstCol + i)))
   let wasTrigger = false
   let pending = 0
   // The route sprints, so it offers the profile's sprint placements in order, exactly as
@@ -153,7 +154,7 @@ function drive(
       sprint,
       echoPressed: decision.echoPressed,
     })
-    if (collectSafe && isSafeFrame(sim.player, map, sim.enemies.enemies)) safeFrames.push(frame)
+    if (collectSafe && isSafeFrame(sim.player, map, sim.enemies.enemies, pits)) safeFrames.push(frame)
 
     if (sim.goalReached) {
       return { won: true, deaths: sim.deaths, frames: frame + 1, safeFrames, firstJumpFrame }

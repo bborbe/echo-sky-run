@@ -1,499 +1,253 @@
-// Level 1-3 "Windmill Rise". Seven beats — base, wind lesson, first lift, bridge, mill balcony
-// (checkpoint), mill wall, summit + secret — over a 240-column climb of 55 tiles.
+// Level 1-3 "ROOFTOP RUSE": through the town, left to right.
 //
-// One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'g' Gear-Goomba,
-// 't' Steam-Turtle, 'b' Spike-Beetle, 'w' Gust-Wing, 'r' Chaser-Bot, '?' ? block, 'C' checkpoint,
-// 'i' sign, 'n' Nimbus, 's' Echo switch, 'D' Echo door (feet-anchored, three tiles tall), 'X' secret
-// switch, 'm' windmill.
+// What the player sees: a town of red roofs in the morning. On a roof stands a glasshouse with a
+// Chaser-Bot shut in behind its low wall. It comes running to the wall when Pip lands beside it.
+// What he learns there: the glasshouse is five up, so he leaves an Echo in front of it and springs onto
+// the glass. He walks on over its head, and the bot does not follow: its eyes are blue, and it stands
+// at the Echo. When that fades its eyes turn red, and it runs after him.
+// The moment: the only way on leads under the clock tower and up through a hatch into a walled
+// courtyard, and a second bot runs about in that court. It always stands right over Pip's head, so
+// whoever climbs through the hatch climbs into it. A trail on the cellar wall leads past the hatch to
+// a blue bay with a ring in it. He leaves his Echo there, the bot runs to it and stays, and only now do
+// red chevrons light up under the hatch. He slips back, up through it, out from under the porch and over
+// balcony and awnings to the high roofs, with the bot running below him.
+// What he fails: under the hatch the bot cannot come down to him, so he may try and think as long as he
+// likes. An Echo too near the hatch does not hold the bot, and then the chevrons stay dark. A climb into
+// the bot costs a hit, and the flag is on the square outside.
+// Then: a Gust-Wing in the dip between two high roofs, the court behind him, and the flag.
 //
-// The climb is built from a terrace list rather than 76 hand-written strings. Each beat owns one wide
-// landing (>= 6 columns, so it counts as a major landing) and the narrow three-column steps between
-// landings carry the rest of the height.
+// Why he comes from below: two stomps finish a Chaser-Bot, and it runs slower than Pip, so in a yard he
+// drops into he can jump on it or simply outrun it. From below he can do neither: it stands over the hatch
+// until the Echo draws it off. Two things keep that so. The cellar is short: from its far end the bot is
+// back over the hatch as soon as he is. And the porch over the hatch stops him from jumping on at once:
+// he has to step out from under it, towards the bot. The slow test searches for a way without an Echo.
 //
-// The level's question is where the Echo goes, and it asks it four times, each a new direction:
-//   - the first lift, UP: from the step at cols 84-86 (row 57) the landing (cols 90-93, row 51) is six
-//     tiles up, past any jump;
-//   - the bridge, ACROSS: a ten-column gap on the fork (cols 99-108) from row 49 to a far side
-//     three tiles higher, past every sprint jump;
-//   - the mill, OFF A MOVING PLATFORM: the windmill's treads carry Pip up the mill wall, but the rim
-//     (row 20) stands six and a half tiles above the wheel's crest — past a jump and a sprint jump —
-//     so he rides to the top of the wheel, jumps off the tread and places the Echo to reach it;
-//   - the secret niche, PRECISE: a one-tile slot seven tiles above the run-out, off the main path.
-// Jump, place the Echo in the air, land on it, jump again. Every main-path miss lands on a catch floor
-// a hop or two from the takeoff, so the price of a wrong placement is one more try, never a death.
-//
-// The level is 240 columns and 55 tiles of ascent because the toolkit's length check reads the walked
-// path, not the width: 140-160 columns measured 39-43 s, under the 60-90 s bar. The length is bought
-// with content-bearing terraces, not one flat corridor.
-
+// One character per tile: '.' empty, '#' solid, '=' one-way, 'S' spawn, 'F' goal, 'C' checkpoint, 'g'
+// Gear-Goomba, 'r' Chaser-Bot, 'w' Gust-Wing, '?' ? block, 'X' secret switch.
 import { TILE } from '../physics/constants.ts'
+import type { ArtKit } from './art-kit.ts'
 
-/** One flat run of the climb, then a riser of `rise` tiles to the next terrace. */
-export interface Terrace {
-  readonly cols: number
-  readonly rise: number
-}
+const COLS = 98
+const ROWS = 28
 
-/**
- * The climb: wide landings separated by three-column steps. The rises alternate so no three
- * consecutive height-deltas are identical. The fork is the widest landing (34 columns) because it
- * carries the lift's landing and the bridge; the mill wall's approach is the shortest (18) because the
- * windmill is what happens there.
- */
-const CLIMB: readonly Terrace[] = [
-  { cols: 26, rise: 4 }, // T0  base          0-25   @75
-  { cols: 3, rise: 3 }, //  T1  step         26-28   @71
-  { cols: 26, rise: 4 }, // T2  wind lesson  29-54   @68
-  { cols: 3, rise: 3 }, //  T3  step         55-57   @64
-  { cols: 26, rise: 4 }, // T4  first lift   58-83   @61
-  { cols: 3, rise: 8 }, //  T5  step         84-86   @57  <- the lift's takeoff
-  { cols: 22, rise: 3 }, // T6  fork         87-108  @49  <- the lift's landing, then the bridge
-  { cols: 15, rise: 4 }, // T7  far side    109-123  @46  <- the bridge's landing
-  { cols: 26, rise: 4 }, // T8  mill balcony 124-149 @42
-  { cols: 3, rise: 3 }, //  T9  step        150-152  @38
-  { cols: 18, rise: 15 }, // T10 mill wall  153-170  @35  <- the windmill, and the rim above it
-  { cols: 32, rise: 0 }, // T11 rim + summit 171-202 @20  <- the climb's top, flat into the run-out
-]
+/** The glasshouse, walls and all; the bot runs inside it. Its roof is five over the terrace. */
+export const GLASSHOUSE = { fromCol: 26, toCol: 35, roofRow: 13, floorRow: 18 } as const
+export const TERRACE_ROW = 18
+/** The square before the clock tower. */
+export const SQUARE_ROW = 22
+/** The way under the tower and on under the hatch, a step up from the square and three below the court. */
+export const PASSAGE_ROW = 21
+export const TOWER = { fromCol: 45, toCol: 48 } as const
+/** The courtyard, from wall to wall. Its floor is the ceiling of the way below. From `stepCol` on it lies a step higher: the bot stays off. */
+export const COURT = { fromCol: 49, toCol: 62, floorRow: 18, stepCol: 57 } as const
+/** The hatch: planks in the court's floor. */
+export const HATCH = { fromCol: 49, toCol: 50 } as const
+/** The cellar beyond the hatch, two deeper, as far as the bench at its end. */
+export const CELLAR = { fromCol: 51, toCol: 59, floorRow: 23, benchCol: 58 } as const
+/** The bay where the Echo goes, in tiles: Pip's middle anywhere in it, up to the bench. */
+export const BAY = { from: 54.75, to: 58 } as const
+/** The porch over the hatch, solid: he has to step out from under it before he can go up. */
+export const PORCH = { fromCol: 49, toCol: 50, row: 15 } as const
+/** Balcony and awnings over the court, left to right. */
+export const AWNINGS = [
+  { fromCol: 51, toCol: 53, row: 15 },
+  { fromCol: 56, toCol: 58, row: 14 },
+  { fromCol: 60, toCol: 62, row: 13 },
+] as const
+export const HIGH_ROW = 10
+/** The dip between the high roofs, the Gust-Wing's home. */
+export const DIP = { fromCol: 70, toCol: 84, floorRow: 14 } as const
+export const FLAG = { square: { col: 44, row: SQUARE_ROW - 1 }, roof: { col: 66, row: HIGH_ROW - 1 } } as const
+/** The alcove off the court with the secret switch, a step up: the bot stays out. */
+export const ALCOVE = { fromCol: 63, toCol: 65, floorRow: 17 } as const
 
-/** The terraces, in climb order — read by the variety test so its assertion is over the real list. */
-export const LEVEL_1_3_TERRACES: readonly Terrace[] = CLIMB
-
-/** A terrace's shape: its width and rise together. Two terraces with the same key are one shape. */
-export function terraceShape(terrace: Terrace): string {
-  return `${terrace.cols}x${terrace.rise}`
-}
-
-/** The run-out at the top: flat ground for the goal, the niche and the summit. */
-const RUN_OUT_COLS = 37
-
-/** Rows in the level. Row 75 is the bottom floor; the top terrace's floor is row 20 (75 − 55). */
-export const LEVEL_1_3_ROWS_TOTAL = 76
-/** The bottom floor's row — the terrace every other one is measured up from. */
-export const LEVEL_1_3_BOTTOM_ROW = 75
-
-/** The terrace layout flattened to one entry per column: the floor row under that column. */
-function floorRows(): number[] {
-  const rows: number[] = []
-  let row = LEVEL_1_3_BOTTOM_ROW
-  for (const terrace of CLIMB) {
-    for (let c = 0; c < terrace.cols; c++) rows.push(row)
-    row -= terrace.rise
-  }
-  for (let c = 0; c < RUN_OUT_COLS; c++) rows.push(row)
-  return rows
-}
-
-const FLOOR_ROWS = floorRows()
-/** The level's width in tiles, asserted by the level's own test. */
-export const LEVEL_1_3_COLS = FLOOR_ROWS.length
-
-/** One flat run of the climb, for the variety measures: its columns and its floor row. */
-export interface GroundRun {
-  readonly firstCol: number
-  readonly lastCol: number
-  readonly row: number
-}
-
-/** The climb as ground runs, one per terrace plus the run-out — read by the height-delta test. */
-export const LEVEL_1_3_GROUND: readonly GroundRun[] = (() => {
-  const runs: GroundRun[] = []
-  let first = 0
-  let row = LEVEL_1_3_BOTTOM_ROW
-  for (const terrace of CLIMB) {
-    runs.push({ firstCol: first, lastCol: first + terrace.cols - 1, row })
-    first += terrace.cols
-    row -= terrace.rise
-  }
-  runs.push({ firstCol: first, lastCol: first + RUN_OUT_COLS - 1, row })
-  return runs
-})()
-
-/** One beat: the stretch of columns it owns and the idea it teaches there. */
-export interface Segment {
-  readonly firstCol: number
-  readonly lastCol: number
-  readonly label: string
-}
-
-/**
- * The level's seven beats, in climb order, covering every column. One label per beat, so the
- * idea-count test reads seven distinct ideas rather than one shape repeated.
- */
-export const LEVEL_1_3_SEGMENTS: readonly Segment[] = [
-  { firstCol: 0, lastCol: 28, label: 'base' },
-  { firstCol: 29, lastCol: 57, label: 'wind-lesson' },
-  { firstCol: 58, lastCol: 93, label: 'first-lift' },
-  { firstCol: 94, lastCol: 123, label: 'bridge' },
-  { firstCol: 124, lastCol: 152, label: 'mill-balcony' },
-  { firstCol: 153, lastCol: 173, label: 'mill-wall' },
-  { firstCol: 174, lastCol: LEVEL_1_3_COLS - 1, label: 'summit-secret' },
-]
-
-/**
- * The x boundaries the results screen splits 1-3's run at, in pixels: the start of each beat after
- * the opening.
- */
-export const LEVEL_1_3_SECTION_BOUNDS: readonly number[] = LEVEL_1_3_SEGMENTS.slice(1).map(
-  (segment) => segment.firstCol * TILE,
-)
-
-/** A mutable grid the builder writes into, then freezes into rows. */
-function blankGrid(): string[][] {
-  return Array.from({ length: LEVEL_1_3_ROWS_TOTAL }, () => Array.from({ length: LEVEL_1_3_COLS }, () => '.'))
-}
-
-function fillSolid(grid: string[][], firstCol: number, lastCol: number, firstRow: number, lastRow: number): void {
-  for (let row = firstRow; row <= lastRow; row++) {
-    for (let col = firstCol; col <= lastCol; col++) grid[row][col] = '#'
-  }
-}
-
-function put(grid: string[][], col: number, row: number, ch: string): void {
-  grid[row][col] = ch
-}
-
-/** The column a terrace starts at, given its index in `CLIMB`. */
-export function terraceFirstCol(index: number): number {
-  return CLIMB.slice(0, index).reduce((n, t) => n + t.cols, 0)
-}
-
-/** The floor row of the terrace at `index`; `index === CLIMB.length` is the run-out. */
-export function terraceFloorRow(index: number): number {
-  return LEVEL_1_3_BOTTOM_ROW - CLIMB.slice(0, index).reduce((n, t) => n + t.rise, 0)
-}
-
-/**
- * The windmill's hub cell: three columns short of the rim's face, four and a half tiles up. The gap
- * between the crest and the rim is what lets the Echo be placed at the top of a dismount: an Echo is
- * ten pixels wider than Pip on each side, and one placed against a wall is refused.
- */
-export const LEVEL_1_3_MILL_COL = terraceFirstCol(11) - 3
-export const LEVEL_1_3_MILL_ROW = terraceFloorRow(10) - 5
-/**
- * The mill's Echo slot opens within the wheel's reach, six tiles short of the hub — past where the
- * hop onto the mill's terrace lands — and the dismount's apex places it.
- */
-export const LEVEL_1_3_MILL_ECHO_FROM_X = (LEVEL_1_3_MILL_COL - 6) * TILE
-
-/**
- * The rim's lip: a one-way ledge jutting two columns left from the rim, over the wheel's crest. A rider
- * who boarded on a tread's left edge dismounts that far from the rim's face, and without the lip his
- * Echo jump peaks above the rim but has fallen below it by the time he reaches the face.
- */
-export const LEVEL_1_3_RIM_LIP = { firstCol: terraceFirstCol(11) - 2, lastCol: terraceFirstCol(11) - 1, row: terraceFloorRow(11) } as const
-
-/** Where the spawn sits: the first terrace, two columns in. */
-export const LEVEL_1_3_SPAWN_COL = 2
-
-/** The run-out terrace's floor row — the top of the climb. */
-export const LEVEL_1_3_TOP_ROW = terraceFloorRow(CLIMB.length)
-
-/**
- * The first lift: the takeoff step (T5), the open gap the Echo is placed over, the catch floor a miss
- * lands on, and the landing the second jump reaches. The landing is seven tiles above the step — past
- * a jump's 4.2 tiles and a sprint jump's reach, inside an Echo double-jump's 8.4.
- */
-export const LEVEL_1_3_FIRST_LIFT = {
-  takeoffCol: terraceFirstCol(5),
-  takeoffRow: terraceFloorRow(5),
-  /** The gap: open air from the fork's height down to the catch floor. */
-  gapFirstCol: terraceFirstCol(6),
-  gapLastCol: terraceFirstCol(6) + 2,
-  /** The catch floor, four tiles below the step: a miss lands here, alive. */
-  catchRow: terraceFloorRow(5) + 4,
-  /** The return step against the takeoff step's face: two tiles up from the catch floor, two below the step. */
-  returnCol: terraceFirstCol(6),
-  returnRow: terraceFloorRow(5) + 2,
-  /** The landing: four columns, two tiles below the fork's floor, so it steps up into the fork. */
-  landingCol: terraceFirstCol(6) + 3,
-  landingLastCol: terraceFirstCol(6) + 6,
-  landingRow: terraceFloorRow(6) + 2,
-  /** Where the autopilot places its Echo: over the gap. Measured — x 1406 to 1416 clears at every speed. */
-  echoCol: terraceFirstCol(6) + 1,
-  echoOffsetPx: 4,
-} as const
-
-/** The x the autopilot's Echo is placed at on the first lift. */
-export const LEVEL_1_3_ECHO_X = LEVEL_1_3_FIRST_LIFT.echoCol * TILE + LEVEL_1_3_FIRST_LIFT.echoOffsetPx
-
-/**
- * The bridge: a ten-column gap across the fork to a far side three tiles higher. Measured over every
- * takeoff frame, coyote time included: a sprint jump clears nine and none clears ten, while a
- * runner's Echo double-jump clears it on presses 22 to 50 frames after the jump, from any takeoff
- * between 28 px before the edge and the end of coyote time. The far side is higher because a
- * sprinter's jump off the Echo then lands inside the view it was made from. A miss lands on a catch floor six tiles down — past a
- * sprint jump's 5.5-tile reach, so the far side cannot be jumped to from below — and two return steps
- * against the takeoff's face lead back up in two-tile hops.
- */
-const BRIDGE_GAP_COLS = 10
-
-export const LEVEL_1_3_BRIDGE = {
-  takeoffCol: terraceFirstCol(7) - BRIDGE_GAP_COLS - 1,
-  gapFirstCol: terraceFirstCol(7) - BRIDGE_GAP_COLS,
-  gapLastCol: terraceFirstCol(7) - 1,
-  row: terraceFloorRow(6),
-  catchRow: terraceFloorRow(6) + 6,
-  /** The return steps: the higher against the takeoff's face, the lower one column further in. */
-  upperStepCol: terraceFirstCol(7) - BRIDGE_GAP_COLS,
-  upperStepRow: terraceFloorRow(6) + 2,
-  lowerStepCol: terraceFirstCol(7) - BRIDGE_GAP_COLS + 1,
-  lowerStepRow: terraceFloorRow(6) + 4,
-  farCol: terraceFirstCol(7),
-  farRow: terraceFloorRow(7),
-} as const
-
-
-
-/**
- * Every Echo the main path needs, in the order the climb meets them — the first lift, the bridge, the
- * mill — for each speed the autopilot plays at. A sprinter covers more ground before the jump peaks,
- * so his bridge placement sits further on. The mill's slot is a threshold, not a spot: above a wheel
- * the autopilot places the Echo at the apex of its dismount (`autopilotDecision`).
- */
-export const LEVEL_1_3_ECHO_PLACEMENTS = {
-  noSprint: [LEVEL_1_3_ECHO_X, 1656, LEVEL_1_3_MILL_ECHO_FROM_X],
-  sprint: [LEVEL_1_3_ECHO_X, 1684, LEVEL_1_3_MILL_ECHO_FROM_X],
-} as const
-
-/**
- * The secret-switch niche. Its ledge is solid at `row`, its interior is the two rows above, and its
- * roof is solid above those — a two-tile-tall slot, because the checkpoint makes a Small Pip Super
- * (26 px tall) and a one-tile slot would shut him out of the secret for the rest of the run. The
- * ledge top is seven tiles above the run-out floor: three tiles above a walk jump's 4.2-tile reach,
- * and past the 6.4-tile stomp bounce.
- */
-export const LEVEL_1_3_NICHE = {
-  firstCol: LEVEL_1_3_COLS - 30,
-  lastCol: LEVEL_1_3_COLS - 20,
-  ledgeRow: LEVEL_1_3_TOP_ROW - 7,
-} as const
-
-/** The secret switch's column, three tiles in from the niche's mouth. */
-export const LEVEL_1_3_SECRET_COL = LEVEL_1_3_NICHE.firstCol + 3
-/** The secret switch's row — the niche's interior, one row above its ledge. */
-export const LEVEL_1_3_SECRET_ROW = LEVEL_1_3_NICHE.ledgeRow - 1
-
-/** The goal's column: the far end of the run-out. */
-export const LEVEL_1_3_GOAL_COL = LEVEL_1_3_COLS - 2
-
-/**
- * The checkpoint, on the mill balcony (T8) — the beat the consultation calls the rest and landmark.
- */
-export const LEVEL_1_3_CHECKPOINT_TERRACE = 8
-/**
- * Four columns into the balcony, on the safe side of its walker: the first flat ground after the
- * bridge, and the walked path's midpoint, so it is the flag that grants Super (the engine's rule is
- * the first checkpoint at or past the level's middle).
- */
-export const LEVEL_1_3_CHECKPOINT_COL = terraceFirstCol(LEVEL_1_3_CHECKPOINT_TERRACE) + 4
-
-/**
- * The two further respawn points the rating guide's checkpoint gap asks for. Its 5-anchor is no
- * stretch longer than 30 s between respawn points, and the balcony flag alone left the climb as two
- * ~40 s halves; one extra anchor inside either half cannot reach it, because the other half is still
- * 40 s. One on the lift approach and one on the summit rim give four respawn points and three gaps,
- * the longest 25.6 s est. on the walked route. Neither is at or past the midpoint, so neither takes
- * the Super grant away from the balcony flag.
- */
-export const LEVEL_1_3_LIFT_CHECKPOINT_COL = 69
-export const LEVEL_1_3_RIM_CHECKPOINT_COL = 175
-
-/** A Gust-Wing chamber: a walled room the climb passes through, with doorways at floor level. */
-interface Chamber {
-  readonly firstCol: number
-  readonly lastCol: number
-  readonly heightTiles: number
-}
-
-/**
- * The Gust-Wing chamber on the wind lesson (T2). One wing, caged by side walls with a two-tile
- * doorway at floor level, so it bounces between the walls instead of flying out of the level.
- */
-const CHAMBERS: readonly Chamber[] = [
-  { firstCol: terraceFirstCol(2) + 4, lastCol: terraceFirstCol(2) + 14, heightTiles: 12 },
-]
-
-/**
- * The Gust-Wing's side room, off the chamber's left doorway: a pit in the wind-lesson floor with the
- * wing inside it and a far ledge the wing's stomp bounce alone reaches.
- *
- * The pit's mouth is a hole in the walkway at `entranceCol` (col 31). The autopilot jumps it — its
- * `enemyAhead` sees the wing on x alone — so the main route and its frame counts are untouched (the
- * clears stay 2023 / 2218 / 2125). A player who does not jump drops in, and the far ledge, five tiles
- * above the pit floor (past a plain jump's ~4.2-tile peak and inside a stomp's ~7.5-tile reach), is
- * reachable only by stomping the wing mid-air. That is the decision this wing teaches: where Pip
- * takes off, not whether he waits. The pit is deep enough that a plain jump from its floor cannot
- * reach the ledge, so the wing is the only way up — a shallow catch shelf would make it walkable.
- * This is the side-room shape the operator approved on 2026-12-02.
- */
-export const LEVEL_1_3_SIDE_ROOM = {
-  firstCol: 30,
-  lastCol: 32,
-  firstRow: 69,
-  lastRow: 74,
-  entranceCol: 31,
-  entranceRow: 68,
-  wingCol: 31,
-  wingRow: 72,
-  farLedgeCol: 30,
-  farLedgeRow: 70,
-} as const
-
-/**
- * Where each beat's enemies stand, with the kerb that pens them: `[kerbCol, kerbRow, tile, columns]`.
- */
-const ENEMY_PENS: readonly (readonly [number, number, string, readonly number[]])[] = [
-  // base: one walker in the opening basin, far enough in that a late jump still clears it
-  [10, 74, 'g', [16]],
-  // wind lesson: one walker past the chamber
-  [36, 67, 'g', [45]],
-  // first-lift approach: one walker in the first half, penned on both sides, so the run-up to the
-  // lift's step is clear
-  [58, 60, 'g', [64]],
-  // fork: a turtle and a walker past the bridge, behind a kerb, so the landing is clear
-  [114, 45, 't', [117]],
-  [114, 45, 'g', [121]],
-  // mill balcony: one walker past the checkpoint
-  [134, 41, 'g', [139]],
-  // summit: one walker on the climb's top, penned on both sides, a breath after the mill's climax
-  [176, 19, 'g', [180]],
-]
-
-/** The right-hand kerbs that close a pen whose right side is not a wall: `[col, row]`. */
-const PEN_RIGHT_KERBS: readonly (readonly [number, number])[] = [
-  [70, 60],
-  [184, 19],
-]
+type Grid = string[][]
 
 function buildRows(): readonly string[] {
-  const grid = blankGrid()
-
-  // The terraces: solid from each column's floor row to the bottom.
-  for (let col = 0; col < LEVEL_1_3_COLS; col++) {
-    fillSolid(grid, col, col, FLOOR_ROWS[col], LEVEL_1_3_ROWS_TOTAL - 1)
+  const g: Grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
+  const fill = (c0: number, c1: number, r0: number, r1: number, ch = '#'): void => {
+    for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) g[row][col] = ch
   }
+  fill(0, 0, 0, ROWS - 1)
+  fill(COLS - 1, COLS - 1, 0, ROWS - 1)
 
-  // Both edges are closed full height: an open edge lets the player walk out of the world.
-  fillSolid(grid, 0, 0, 0, LEVEL_1_3_ROWS_TOTAL - 1)
-  fillSolid(grid, LEVEL_1_3_COLS - 1, LEVEL_1_3_COLS - 1, 0, LEVEL_1_3_ROWS_TOTAL - 1)
+  // --- the first roofs. The lane between them has an awning over it: a missed jump lands on cloth.
+  fill(1, 8, 18, 18)
+  fill(9, 11, 19, 19, '=')
+  fill(12, 19, 17, 17)
+  // The kerb, and the wall under it: without that one, small Pip walks off the cloth under the roof and falls
+  // out of the level.
+  fill(12, 12, 16, 18)
+  fill(19, 19, 16, 16)
+  g[13][16] = '?'
+  g[16][17] = 'g'
 
-  // The first lift: open the gap from the fork's height down to the catch floor, so the Echo has air
-  // to sit in and a miss has somewhere safe to land; stand the return step against the takeoff step;
-  // lower the landing one tile so it reads as a ledge and steps up into the fork.
-  const lift = LEVEL_1_3_FIRST_LIFT
-  for (let col = lift.gapFirstCol; col <= lift.gapLastCol; col++) {
-    for (let row = terraceFloorRow(6); row < lift.catchRow; row++) grid[row][col] = '.'
-  }
-  fillSolid(grid, lift.returnCol, lift.returnCol, lift.returnRow, lift.catchRow - 1)
-  for (let col = lift.landingCol; col <= lift.landingLastCol; col++) {
-    for (let row = terraceFloorRow(6); row < lift.landingRow; row++) put(grid, col, row, '.')
-  }
+  // --- the terrace and the glasshouse
+  const { fromCol: g0, toCol: g1, roofRow, floorRow } = GLASSHOUSE
+  fill(20, g0 - 1, TERRACE_ROW, TERRACE_ROW)
+  fill(g0, g1, roofRow, floorRow)
+  fill(g0 + 1, g1 - 1, roofRow + 1, floorRow - 1, '.')
+  // Far enough from the wall for a run up to it, near enough to see Pip at every spot that works.
+  g[floorRow - 1][g0 + 3] = 'r'
 
-  // The bridge: open the fork from its floor down to the catch floor, then stand the two return steps.
-  const bridge = LEVEL_1_3_BRIDGE
-  for (let col = bridge.gapFirstCol; col <= bridge.gapLastCol; col++) {
-    for (let row = bridge.row; row < bridge.catchRow; row++) grid[row][col] = '.'
-  }
-  fillSolid(grid, bridge.upperStepCol, bridge.upperStepCol, bridge.upperStepRow, bridge.catchRow - 1)
-  fillSolid(grid, bridge.lowerStepCol, bridge.lowerStepCol, bridge.lowerStepRow, bridge.catchRow - 1)
+  // --- down to the square
+  fill(g1, g1, floorRow, ROWS - 1)
+  fill(37, 39, 16, 16, '=')
+  fill(g1 + 1, TOWER.toCol, SQUARE_ROW, ROWS - 1)
 
-  // The Gust-Wing chamber: walls on both sides, a roof, and a two-tile doorway at floor level. The
-  // wing itself lives in the side room below (see `LEVEL_1_3_SIDE_ROOM`), not in this cage.
-  for (const chamber of CHAMBERS) {
-    const floor = FLOOR_ROWS[chamber.firstCol]
-    fillSolid(grid, chamber.firstCol, chamber.firstCol, floor - chamber.heightTiles, floor - 1)
-    fillSolid(grid, chamber.lastCol, chamber.lastCol, floor - chamber.heightTiles, floor - 1)
-    fillSolid(grid, chamber.firstCol, chamber.lastCol, floor - chamber.heightTiles, floor - chamber.heightTiles)
-    for (const col of [chamber.firstCol, chamber.lastCol]) {
-      for (let row = floor - 2; row <= floor - 1; row++) grid[row][col] = '.'
-    }
-  }
+  // --- the clock tower, higher than any jump, and the way under it
+  fill(TOWER.fromCol, TOWER.toCol, 0, COURT.floorRow - 1)
+  fill(TOWER.toCol, TOWER.toCol, COURT.floorRow, COURT.floorRow)
+  fill(TOWER.fromCol, HATCH.toCol, PASSAGE_ROW, PASSAGE_ROW)
 
-  // The Gust-Wing's side room: a pit off the chamber's left doorway, holding the wing and a far ledge.
-  const room = LEVEL_1_3_SIDE_ROOM
-  for (let col = room.firstCol; col <= room.lastCol; col++) {
-    for (let row = room.firstRow; row <= room.lastRow; row++) grid[row][col] = '.'
-  }
-  put(grid, room.entranceCol, room.entranceRow, '.')
-  put(grid, room.farLedgeCol, room.farLedgeRow, '#')
-  put(grid, room.wingCol, room.wingRow, 'w')
-  // The pit's right column has no bottom floor: a player who drops in and walks right runs out of the
-  // room and falls, which respawns him at the checkpoint instead of parking him in the bottom-right
-  // corner against the terrace wall — the spot the 10,000-session fuzz reported as a soft-lock. The
-  // wing and the far ledge are untouched, so the stomp route up to the ledge is unchanged, and the
-  // entrance column keeps its floor so the room is still entered and escaped the way it is drawn.
-  grid[LEVEL_1_3_ROWS_TOTAL - 1][room.lastCol] = '.'
+  // --- the court over its cellar
+  fill(COURT.fromCol, 69, COURT.floorRow, ROWS - 1)
+  fill(COURT.stepCol, COURT.toCol, ALCOVE.floorRow, ALCOVE.floorRow)
+  fill(HATCH.fromCol, HATCH.toCol, COURT.floorRow, COURT.floorRow, '=')
+  fill(HATCH.fromCol, HATCH.toCol, COURT.floorRow + 1, PASSAGE_ROW - 1, '.')
+  fill(CELLAR.fromCol, CELLAR.toCol, COURT.floorRow + 1, CELLAR.floorRow - 1, '.')
+  // The bench at the far end keeps him a step off the wall: an Echo is refused where it would touch one.
+  fill(CELLAR.benchCol, CELLAR.toCol, CELLAR.floorRow - 2, CELLAR.floorRow - 1)
+  g[COURT.floorRow - 1][HATCH.toCol] = 'r'
+  fill(PORCH.fromCol, PORCH.toCol, PORCH.row, PORCH.row)
+  for (const a of AWNINGS) fill(a.fromCol, a.toCol, a.row, a.row, '=')
 
-  // The secret-switch niche: a solid ledge, an open interior row, a solid roof.
-  const niche = LEVEL_1_3_NICHE
-  fillSolid(grid, niche.firstCol, niche.lastCol, niche.ledgeRow, niche.ledgeRow)
-  fillSolid(grid, niche.firstCol, niche.lastCol, niche.ledgeRow - 3, niche.ledgeRow - 3)
-  put(grid, LEVEL_1_3_SECRET_COL, LEVEL_1_3_SECRET_ROW, 'X')
+  // --- the high roofs
+  fill(COURT.toCol + 1, 69, HIGH_ROW, COURT.floorRow - 1)
+  fill(ALCOVE.fromCol, ALCOVE.toCol, ALCOVE.floorRow - 2, ALCOVE.floorRow - 1, '.')
+  g[ALCOVE.floorRow - 1][ALCOVE.toCol] = 'X'
+  fill(DIP.fromCol, DIP.toCol, DIP.floorRow, DIP.floorRow)
+  fill(82, DIP.toCol, 12, 12, '=')
+  g[11][80] = 'w'
+  fill(DIP.toCol + 1, DIP.toCol + 1, HIGH_ROW, ROWS - 1)
+  fill(DIP.toCol + 1, 90, HIGH_ROW, HIGH_ROW)
+  fill(90, COLS - 2, 8, 8)
+  fill(90, 90, 9, 9)
+  // The house between the court and the dip is hollow, like every other: a front, a roof, two walls.
+  fill(COURT.toCol + 2, 68, HIGH_ROW + 1, ALCOVE.floorRow - 4, '.')
 
-  // The beats' enemies, each penned on its terrace by a one-tile kerb at the terrace's left edge.
-  for (const [kerbCol, kerbRow, kind, cols] of ENEMY_PENS) {
-    fillSolid(grid, kerbCol, kerbCol, kerbRow, kerbRow)
-    for (const col of cols) put(grid, col, kerbRow, kind)
-  }
-  for (const [col, row] of PEN_RIGHT_KERBS) fillSolid(grid, col, col, row, row)
-
-  // The Gust-Wing's teaching encounter: one wing over the base's open floor, nine tiles up, where a
-  // running player passes under it and only a deliberate jump touches it. It is met before the side
-  // room's lethal pit wing, so the mechanic is introduced safely (rating guide criterion 6) and the
-  // side room is its develop use. `enemyAhead` ignores a wing whose band never enters Pip's body, so
-  // the autopilot's clears are untouched.
-  put(grid, 20, 66, 'w')
-
-  // The windmill is the mill wall's lift. The wall is eight tiles — twice a jump — and the wheel's
-  // four level treads carry the player up it: the low tread sweeps a half tile above the terrace, so
-  // boarding is a hop, the left side rises, and the crest crosses the top of the wall, where the
-  // tread sinks behind the ledge and sets the rider down. Nothing on the wheel hurts; a miss drops
-  // back to the terrace. The hub sits one column short of the wall, four and a half tiles up.
-  put(grid, LEVEL_1_3_MILL_COL, LEVEL_1_3_MILL_ROW, 'm')
-  for (let col = LEVEL_1_3_RIM_LIP.firstCol; col <= LEVEL_1_3_RIM_LIP.lastCol; col++) put(grid, col, LEVEL_1_3_RIM_LIP.row, '=')
-
-  // The spawn, the checkpoints and the goal. The balcony flag is the midpoint one (it grants Super);
-  // the lift approach and the summit rim are pure respawns that keep every walked gap under 30 s.
-  put(grid, LEVEL_1_3_SPAWN_COL, FLOOR_ROWS[LEVEL_1_3_SPAWN_COL] - 1, 'S')
-  put(grid, LEVEL_1_3_LIFT_CHECKPOINT_COL, FLOOR_ROWS[LEVEL_1_3_LIFT_CHECKPOINT_COL] - 1, 'C')
-  put(grid, LEVEL_1_3_CHECKPOINT_COL, FLOOR_ROWS[LEVEL_1_3_CHECKPOINT_COL] - 1, 'C')
-  put(grid, LEVEL_1_3_RIM_CHECKPOINT_COL, FLOOR_ROWS[LEVEL_1_3_RIM_CHECKPOINT_COL] - 1, 'C')
-  put(grid, LEVEL_1_3_GOAL_COL, FLOOR_ROWS[LEVEL_1_3_GOAL_COL] - 1, 'F')
-
-  return grid.map((row) => row.join(''))
+  g[17][3] = 'S'
+  g[7][94] = 'F'
+  g[FLAG.square.row][FLAG.square.col] = 'C'
+  g[FLAG.roof.row][FLAG.roof.col] = 'C'
+  return g.map((row) => row.join(''))
 }
 
-/** The rows the catalogue loads. Every level module exports this name, so the loader is uniform. */
-export const LEVEL_ROWS: readonly string[] = buildRows()
+const ART_KIT: ArtKit = {
+  name: 'windmill-meadows',
+  horizon: { shift: -60, sink: 0.18 },
+  roofs: [
+    { fromCol: 20, toCol: 25, fromRow: 18, toRow: 18, colour: 'red' },
+    { fromCol: 1, toCol: 8, fromRow: 18, toRow: 18, colour: 'red' },
+    { fromCol: 12, toCol: 19, fromRow: 17, toRow: 17, colour: 'slate' },
+    { fromCol: 63, toCol: 69, fromRow: 10, toRow: 10, colour: 'red' },
+    { fromCol: 70, toCol: 84, fromRow: 14, toRow: 14, colour: 'slate' },
+    { fromCol: 85, toCol: 89, fromRow: 10, toRow: 10, colour: 'red' },
+    { fromCol: 90, toCol: 96, fromRow: 8, toRow: 8, colour: 'red' },
+  ],
+  glass: [
+    { fromCol: 26, toCol: 35, fromRow: 13, toRow: 13 },
+    // Glass over a low wall of stone.
+    { fromCol: 26, toCol: 26, fromRow: 14, toRow: 16 },
+    { fromCol: 35, toCol: 35, fromRow: 14, toRow: 16 },
+  ],
+  stone: [
+    { fromCol: 0, toCol: 35, fromRow: 0, toRow: 27 },
+    { fromCol: 45, toCol: 61, fromRow: 0, toRow: 24 },
+    { fromCol: 62, toCol: 84, fromRow: 0, toRow: 18 },
+    { fromCol: 85, toCol: 97, fromRow: 0, toRow: 27 },
+  ],
+  awnings: [
+    { fromCol: 9, toCol: 11, row: 19, colour: 'blue' },
+    { fromCol: 37, toCol: 39, row: 16, colour: 'red' },
+    { fromCol: 56, toCol: 58, row: 14, colour: 'red' },
+    { fromCol: 60, toCol: 62, row: 13, colour: 'blue' },
+    { fromCol: 82, toCol: 84, row: 12, colour: 'blue' },
+  ],
+  struts: [{ col: 49, row: 15, reach: 34, towards: 'right' }],
+  clocks: [{ col: 47, row: 14.4, reach: 25 }],
+  ruseBoards: [{ col: 36.3, floorRow: 22 }],
+  guardedWay: { col: 50, clear: 4.4, marks: [{ col: 50, floorRow: 21 }, { col: 52.5, floorRow: 18 }] },
+  botMoods: true,
+  fronts: [
+    { col: 1, row: 19, tiles: 8, height: 144, wall: 'cream' },
+    { col: 12, row: 18, tiles: 8, height: 160, wall: 'rose' },
+    { col: 20, row: 19, tiles: 6, height: 144, wall: 'sky' },
+    { col: 26, row: 19, tiles: 9, height: 144, wall: 'mint' },
+    { col: 70, row: 15, tiles: 7, height: 208, wall: 'rose' },
+    { col: 77, row: 15, tiles: 8, height: 208, wall: 'cream' },
+    { col: 64, row: 11, tiles: 5, height: 48, wall: 'sky' },
+    { col: 86, row: 11, tiles: 4, height: 272, wall: 'mint' },
+    { col: 90, row: 9, tiles: 7, height: 304, wall: 'sky' },
+  ],
+  laundry: [{ col: 9, row: 22, tiles: 3 }],
+  decor: [
+    { kind: 'conservatory', col: 27, floorRow: 18, tiles: 8, height: 64 },
+    { kind: 'room', col: 45, floorRow: 21, tiles: 6, height: 48, style: 'calm' },
+    { kind: 'room', col: 51, floorRow: 23, tiles: 9, height: 64, style: 'calm' },
+    { kind: 'trail', col: 51.4, floorRow: 23, tiles: 3 },
+    { kind: 'echobay', col: BAY.from - 0.35, floorRow: 23, tiles: BAY.to - BAY.from + 0.35, height: 64 },
+    // The court: a house across it, and its garden a step up.
+    { kind: 'cottage', col: 51.6, floorRow: 18, tiles: 5, height: 56, roof: 'slate' },
+    { kind: 'barrels', col: 60.6, floorRow: 17, count: 1 },
+    { kind: 'planter', col: 57.3, floorRow: 17, tiles: 2.4 },
+    // The first roofs.
+    { kind: 'dormer', col: 5.6, floorRow: 18, roof: 'red' },
+    { kind: 'chimney', col: 8, floorRow: 18, height: 24 },
+    { kind: 'pinwheel', col: 1.5, floorRow: 18, height: 30 },
+    { kind: 'planter', col: 4, floorRow: 18, tiles: 1.2 },
+    { kind: 'dormer', col: 15.6, floorRow: 17, roof: 'slate' },
+    { kind: 'chimney', col: 13.4, floorRow: 17, height: 22 },
+    { kind: 'pinwheel', col: 20.5, floorRow: 18, height: 24 },
+    { kind: 'poppies', col: 43.4, floorRow: 22, count: 1 },
+    // The high roofs.
+    { kind: 'chimney', col: 63.6, floorRow: 10, height: 26 },
+    { kind: 'pinwheel', col: 68.6, floorRow: 10, height: 26 },
+    { kind: 'chimney', col: 71, floorRow: 14, height: 20 },
+    { kind: 'dryingline', col: 73.4, floorRow: 14, tiles: 5 },
+    { kind: 'planter', col: 80, floorRow: 14, tiles: 1.5 },
+    { kind: 'chimney', col: 85.4, floorRow: 10, height: 22 },
+    { kind: 'dormer', col: 87.2, floorRow: 10, roof: 'red' },
+    { kind: 'planter', col: 90.4, floorRow: 8, tiles: 1.4 },
+    { kind: 'poppies', col: 95.2, floorRow: 8, count: 1 },
+  ],
+}
+
+/** Width of the level in tiles, asserted by the level's own test. */
+export const LEVEL_1_3_COLS = COLS
 
 /**
- * The walked path length in pixels: every terrace's flat run plus every riser, which is what a
- * climbing player actually traverses. A spawn-to-goal horizontal delta would read ~0 for a tower.
+ * Where the level's sections end, in x pixels: behind the glasshouse, at the clock tower, and on the high
+ * roof over the court. The last one lies past the alcove, not at the court's wall: the alcove reaches three
+ * tiles in under that roof, and a look at the switch there must not end the court's section early.
  */
-export const LEVEL_1_3_PATH_PX: number = (() => {
-  let px = 0
-  for (const terrace of CLIMB) px += terrace.cols * TILE + terrace.rise * TILE
-  px += RUN_OUT_COLS * TILE
-  return px
-})()
+export const LEVEL_1_3_SECTION_BOUNDS: readonly number[] = [
+  (GLASSHOUSE.toCol + 1) * TILE,
+  TOWER.fromCol * TILE,
+  (ALCOVE.toCol + 1) * TILE,
+]
 
-/**
- * The spot the tile view's thumbnail is framed on: the secret-switch niche, so a tile shows the
- * level's own question rather than the patch of ground every level opens on.
- */
+/** The spot the tile view's thumbnail is framed on: the hatch, with the court's bot over it and the way below. */
 export const LEVEL_1_3_HERO = {
-  x: LEVEL_1_3_SECRET_COL * TILE,
-  y: LEVEL_1_3_NICHE.ledgeRow * TILE,
+  x: (HATCH.toCol + 1) * TILE,
+  y: COURT.floorRow * TILE,
 } as const
 
 /** Catalogue metadata: the level's id, the name the tile view draws and the set it is grouped under. */
 export const LEVEL_META = {
   id: '1-3',
-  name: 'WINDMILL RISE',
+  name: 'ROOFTOP RUSE',
   set: 'WORLD 1',
-  // Develop: the third Echo use — placement. 1-1 activates an Echo to cross, 1-2 holds a door with
-  // one, 1-3 asks where the mid-air platform goes.
+  // Develop: the world's third Echo use, an Echo a Chaser-Bot runs to, on top of 1-1's platform and 1-2's gear.
   role: 'develop',
   hero: LEVEL_1_3_HERO,
   sectionBounds: LEVEL_1_3_SECTION_BOUNDS,
+  // For a sign (`i`), of which the level has none: it teaches by the glasshouse. Without this line a sign
+  // put here would teach 1-1's platform.
+  hint: 'a red-eyed bot runs to the nearest of you two — leave an Echo with C, and slip past while it is there',
+  artKit: ART_KIT,
 } as const
+
+/** The rows the catalogue loads. Every level module exports this name, so the loader is uniform. */
+export const LEVEL_ROWS = buildRows()
+export const LEVEL_1_3_ROWS = LEVEL_ROWS
