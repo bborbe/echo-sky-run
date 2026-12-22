@@ -154,7 +154,7 @@ describe('level 1-3 passes the level toolkit', () => {
   })
 
   it('survives random input with no soft-lock, solid overlap or crash (K)', () => {
-    const findings = fuzzLevel(LEVEL_1_3_ROWS)
+    const findings = fuzzLevel(LEVEL_1_3_ROWS, { rulesFor: () => LEVEL_1_3_PROFILE.rules })
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 
@@ -188,7 +188,7 @@ describe('level 1-3 passes the level toolkit', () => {
   it('leaves time on every Echo of the route: at least a fifth of its life when its job is done (M)', () => {
     // The first Echo is a step, which `echoTimingMargin` reads. The second is the lure: its job is done when
     // he is off the court's floor and on the balcony, out of the bot's reach.
-    const steps = echoTimingMargin(MAP, level13RouteInputs())
+    const steps = echoTimingMargin(MAP, level13RouteInputs(), true, LEVEL_1_3_PROFILE.rules)
     expect(steps).toHaveLength(2)
     expect(steps[0]!.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
 

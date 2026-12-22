@@ -197,7 +197,7 @@ describe('level 1-2 passes the level toolkit', () => {
   })
 
   it('survives random input with no soft-lock, solid overlap or crash (K)', () => {
-    const findings = fuzzLevel(LEVEL_1_2_ROWS, { runs: 12, frames: 2400 })
+    const findings = fuzzLevel(LEVEL_1_2_ROWS, { runs: 12, frames: 2400, rulesFor: () => LEVEL_1_2_PROFILE.rules })
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 
@@ -223,7 +223,7 @@ describe('level 1-2 passes the level toolkit', () => {
     }
     for (const name of GATES) expect((passed[name] ?? 0) / ECHO_LIFE_F, name).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
 
-    const step = echoTimingMargin(MAP, level12RouteInputs())[2]!
+    const step = echoTimingMargin(MAP, level12RouteInputs(), true, LEVEL_1_2_PROFILE.rules)[2]!
     expect(step.x).toBeGreaterThan(48 * TILE)
     expect(step.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
   })

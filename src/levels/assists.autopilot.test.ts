@@ -16,8 +16,8 @@ const ALL_ASSISTS: Assists = { invincible: true, longEcho: true, recharge: true,
 
 /** The old layouts, which the rightward autopilot can play, under the names of their debug rooms. */
 const LEVELS: readonly LevelToolkitProfile[] = [
-  { id: 'test-old-1-1', rows: OLD_LEVEL_1_1_ROWS, echoAtX: OLD_LEVEL_1_1_ECHO_AT_X },
-  { id: 'test-old-1-2', rows: OLD_LEVEL_1_2_ROWS, echoAtX: null },
+  { id: 'test-old-1-1', rows: OLD_LEVEL_1_1_ROWS, echoAtX: OLD_LEVEL_1_1_ECHO_AT_X, rules: {} },
+  { id: 'test-old-1-2', rows: OLD_LEVEL_1_2_ROWS, echoAtX: null, rules: {} },
   { ...OLD_LEVEL_1_3_PROFILE, id: 'test-old-1-3' },
 ]
 

@@ -22,7 +22,7 @@
  * chamber without a door, then Pip certainly cannot.
  */
 
-import { createSim } from '../game/sim.ts'
+import { createSim, type SimRules } from '../game/sim.ts'
 import { MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
 import { findTile, isSolid, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
 import type { ReachTarget } from './reachability.ts'
@@ -90,8 +90,8 @@ function flood(map: TileMap, start: { col: number; row: number }, blocked: Set<s
  * The proof applies only when the target's chamber is separated from the spawn by closed doors AND every
  * one of those doors is far enough from every switch that no single player box can span both.
  */
-export function proveDoorSealed(map: TileMap, target: ReachTarget): DoorSealProof | null {
-  const sim = createSim(map)
+export function proveDoorSealed(map: TileMap, target: ReachTarget, rules: SimRules): DoorSealProof | null {
+  const sim = createSim(map, undefined, rules)
   if (sim.switches.doors.length === 0 || sim.switches.switches.length === 0) return null
 
   const blocked = new Set<string>()

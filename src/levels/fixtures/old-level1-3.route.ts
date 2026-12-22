@@ -44,6 +44,7 @@ export const OLD_LEVEL_1_3_PROFILE: LevelToolkitProfile = {
   echoAtX: OLD_LEVEL_1_3_ECHO_X,
   echoPlacements: OLD_LEVEL_1_3_ECHO_PLACEMENTS,
   sectionBounds: OLD_LEVEL_1_3_SECTION_BOUNDS,
+  rules: {},
 }
 
 /**

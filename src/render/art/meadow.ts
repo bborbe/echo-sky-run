@@ -119,7 +119,7 @@ function clodAt(x: number, y: number): Clod {
  * is measured this way rather than straight up, so a tall terrace and the low ground beside it share
  * one continuous body of earth instead of meeting at a vertical seam.
  */
-function airDistance(map: TileMap): Float32Array {
+export function airDistance(map: TileMap): Float32Array {
   const w = map.cols * TILE
   const h = map.rows * TILE
   const d = new Float32Array(w * h)

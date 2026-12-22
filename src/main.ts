@@ -35,7 +35,7 @@ import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } fro
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
-import { isTestRoomId } from './levels/test-rooms.ts'
+import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, nextLevelId, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
 import { bonusWorldUnlocked, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
@@ -349,7 +349,7 @@ const CHALLENGE_GHOST_LABEL = 'RIVAL'
  */
 const challengeVerdict = challenge === null ? null : verifyChallenge(challenge, map, currentLevel)
 const challengeGhost: GhostTrace | null =
-  challenge !== null && challengeVerdict?.ok === true ? buildGhostTrace(map, decodeInputs(challenge.inputs)) : null
+  challenge !== null && challengeVerdict?.ok === true ? buildGhostTrace(map, decodeInputs(challenge.inputs), simRulesFor(currentLevel)) : null
 if (challenge !== null && challengeVerdict?.ok !== true) {
   challengeParseError = challengeVerdict?.reason ?? 'invalid challenge'
 }
@@ -357,7 +357,7 @@ if (challenge !== null && challengeVerdict?.ok !== true) {
 /** The medal ghosts `?ghosts=` asks for. */
 function buildMedalGhostViews(): readonly GhostView[] | undefined {
   if (levelId !== '1-1' || requestedGhostTiers.length === 0) return undefined
-  const traces = buildMedalGhostTraces(map, decodeInputs(LEVEL_1_1_REPLAY.inputs))
+  const traces = buildMedalGhostTraces(map, decodeInputs(LEVEL_1_1_REPLAY.inputs), () => simRulesFor(currentLevel))
   const views: GhostView[] = []
   for (const tier of requestedGhostTiers) {
     const trace = traces.get(tier as Medal)
@@ -725,7 +725,7 @@ stepper.setSpeed(settings.speed)
  * Reconciled every frame, so a focus move cancels the run before it and a menu exit cancels the last
  * — the runner holds at most one run, which is what makes that guarantee structural.
  */
-const previewRunner = createPreviewRunner(autopilotPlanFor, (levelId) => levelRouteFor(levelId)?.driver())
+const previewRunner = createPreviewRunner(autopilotPlanFor, simRulesFor, (levelId) => levelRouteFor(levelId)?.driver())
 const previewStepper = new FixedStepper()
 let sim: SimState = newSim()
 let prevX = sim.player.x
@@ -1363,7 +1363,7 @@ function frame(now: number): void {
   // not after the flag. The ending screen carries its own track; every other screen keeps the
   // level's own music, and only a new run rewinds it.
   const musicOn = !controls.visible() && (screen === 'ending' || (!isHalted() && !sim.goalReached))
-  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : musicTrackFor(currentLevel))
+  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : musicTrackFor(currentLevel, findLevel(currentLevel)?.music ?? findTestRoom(currentLevel)?.music))
 
   // The sign's hint, once per run.
   if (sim.signSeen && !signShown) {

@@ -23,7 +23,7 @@ const START_COL = NICHE.firstCol - 8
 
 /** A player standing on the run-out floor, ready to run right and jump. */
 function runOutStart() {
-  const sim = createSim(parseLevel(OLD_LEVEL_1_3_ROWS))
+  const sim = createSim(parseLevel(OLD_LEVEL_1_3_ROWS), undefined, {})
   const p = sim.player
   p.h = 14
   p.x = START_COL * TILE + 2

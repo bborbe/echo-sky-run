@@ -47,6 +47,8 @@ export const OLD_LEVEL_1_1_PROFILE: LevelToolkitProfile = {
   rows: OLD_LEVEL_1_1_ROWS,
   echoAtX: OLD_LEVEL_1_1_ECHO_AT_X,
   sectionBounds: OLD_LEVEL_1_1_SECTION_BOUNDS,
+  // A retired layout with no `LEVEL_META` to read; it never declared a rule.
+  rules: {},
 }
 
 /** The far side of the old 13-tile Echo gap. */
@@ -80,4 +82,5 @@ export const OLD_LEVEL_1_1_SPEC: LevelSpec = {
   ],
   notes: ['The 3-tile gap at cols 28-30 is jumpable by design; only the 13-tile gap is the Echo beat.'],
   rows: OLD_LEVEL_1_1_ROWS,
+  rules: {},
 }

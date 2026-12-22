@@ -6,6 +6,7 @@ import { fuzzLevel } from '../toolkit/fuzz.ts'
 import { checkpointReport } from '../toolkit/checkpoints.ts'
 import { jitterClear } from '../toolkit/jitter.ts'
 import { LEVEL_1_S_PROFILE } from './level1-S.route.ts'
+import { simRulesFor } from './sim-rules.ts'
 import { logicalViewWidth } from '../render/camera.ts'
 import { TILE, WALK_MAX } from '../physics/constants.ts'
 
@@ -40,7 +41,7 @@ describe('level 1-S passes the level toolkit', () => {
   })
 
   it('fuzz finds no soft-locks, overlaps or throws', () => {
-    expect(fuzzLevel(LEVEL_ROWS)).toEqual([])
+    expect(fuzzLevel(LEVEL_ROWS, { rulesFor: () => simRulesFor('1-S') })).toEqual([])
   })
 
   it('has checkpoint gaps under 45 s and a fast respawn', () => {

@@ -7,7 +7,7 @@
 // live renderer and the preview cache share one painter and one set of baked art.
 
 import { ECHO_BLINK_F, ECHO_LIFE_F, type Echo } from '../echo/echo.ts'
-import type { ArtKit, ChainRun, GuardedWay, MeadowKit, WaterWheel } from '../levels/art-kit.ts'
+import type { ArtKit, ChainRun, GuardedWay, MeadowKit, PrismKit, WaterWheel } from '../levels/art-kit.ts'
 import { chaserTarget, overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
@@ -92,7 +92,8 @@ import {
   waterWheelInk,
   waterfallGrid,
 } from './art/meadow.ts'
-import { HARBOUR_PAINT, INK, MEADOW_PAINT, MEADOW_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { HARBOUR_PAINT, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, type InkName, type Palette } from './art/palette.ts'
+import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
   PISTON_DIAL_X,
@@ -770,6 +771,14 @@ const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
     keySide: HARBOUR_PAINT.navyLit,
     arrow: HARBOUR_PAINT.giltShade,
   },
+  'prism-hollow': {
+    post: PRISM_PAINT.chainShade,
+    postLit: PRISM_PAINT.chainLit,
+    face: PRISM_PAINT.stem,
+    seam: PRISM_PAINT.stemShade,
+    keySide: PRISM_PAINT.violet,
+    arrow: PRISM_PAINT.roseDeep,
+  },
 }
 
 /** The posts, planks and pictures of the Echo board; `key` is the button that leaves an Echo now. */
@@ -1114,7 +1123,25 @@ interface GateView {
 export function kitGrid(map: TileMap, kit: ArtKit, palette: Palette): { readonly grid: KitGrid; readonly colours: readonly string[] } {
   return isHarbour(kit)
     ? { grid: harbourGrid(map, kit), colours: harbourColours(palette) }
-    : { grid: meadowGrid(map, kit), colours: meadowColours(palette) }
+    : isPrism(kit)
+      ? { grid: prismGrid(map, kit), colours: prismColours(palette) }
+      : { grid: meadowGrid(map, kit), colours: meadowColours(palette) }
+}
+
+/** The glow round something that shines, as wide as `r` and fading to nothing at its rim. */
+function paintLight(light: PrismLight): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = light.r * 2
+  canvas.height = light.r * 2
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('no 2d context')
+  const glow = ctx.createRadialGradient(light.r, light.r, 1, light.r, light.r, light.r)
+  glow.addColorStop(0, `${light.colour}FF`)
+  glow.addColorStop(0.35, `${light.colour}66`)
+  glow.addColorStop(1, `${light.colour}00`)
+  ctx.fillStyle = glow
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  return canvas
 }
 
 export class WorldPainter {
@@ -1126,6 +1153,11 @@ export class WorldPainter {
   private pinwheels: readonly HTMLCanvasElement[] | null = null
   /** The harbour's flying cargo flag, one canvas per step of its ripple. Baked on first use. */
   private flags: readonly HTMLCanvasElement[] | null = null
+  /** The prism kit's rim light round an enemy, one per sprite frame and colour, and the glows behind it. */
+  private readonly rims = new Map<string, WeakMap<HTMLCanvasElement, HTMLCanvasElement>>()
+  private readonly enemyGlows = new Map<string, HTMLCanvasElement>()
+  /** The prism kit's lights, each with its painted glow. Baked on first use. */
+  private lights: readonly { readonly light: PrismLight; readonly glow: HTMLCanvasElement }[] | null = null
   private board: BoardArt | null = null
   private wheels: readonly HTMLCanvasElement[] | null = null
   private readonly chains: readonly (readonly (readonly [number, number])[])[]
@@ -1196,7 +1228,11 @@ export class WorldPainter {
       this.drawWheels(ctx, meadow, state, false)
       for (const view of gates) if (view.tall) this.drawRaisedLeaf(ctx, view)
     }
+    const kitFrames = juice.reducedMotion ? 0 : state.frames
+    // The prism's lamps shine on the cavern behind them, and then, more faintly, on the rock itself.
+    if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.5)
     this.drawLevel(ctx, state.map)
+    if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
     if (this.kit !== undefined) this.drawMovers(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
     if (meadow !== undefined) {
       this.drawWater(ctx, meadow, juice.reducedMotion ? 0 : state.frames)
@@ -1401,6 +1437,7 @@ export class WorldPainter {
       }
       return
     }
+    if (isPrism(kit)) return
     const half = (PINWHEEL_SIZE - 1) / 2
     for (const d of kit.decor ?? []) {
       if (d.kind !== 'pinwheel') continue
@@ -1682,6 +1719,27 @@ export class WorldPainter {
     if (w > TILE) ctx.drawImage(gearsFor(this.palette)[0], Math.round(x + w / 2 - GEAR_R), Math.round(y + h / 2 - GEAR_R))
   }
 
+  /** The prism's glowcaps, crystals and lamps, each breathing slowly at its own pace. */
+  private drawLights(
+    ctx: CanvasRenderingContext2D,
+    viewW: number,
+    camX: number,
+    kit: PrismKit,
+    frames: number,
+    alpha: number,
+    blend: GlobalCompositeOperation = 'source-over',
+  ): void {
+    this.lights ??= prismLights(kit).map((light) => ({ light, glow: paintLight(light) }))
+    ctx.globalCompositeOperation = blend
+    for (const { light, glow } of this.lights) {
+      if (light.x + light.r < camX || light.x - light.r > camX + viewW) continue
+      ctx.globalAlpha = alpha * (0.88 + 0.12 * Math.sin(frames / 48 + light.x))
+      ctx.drawImage(glow, light.x - light.r, light.y - light.r)
+    }
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-over'
+  }
+
   /**
    * The sign, the checkpoint, the goal, the Echo switch and its door: sprites standing on their cell.
    * `only` draws one kind of tile; a kit's windmills are drawn that way, ahead of the terrain.
@@ -1867,6 +1925,8 @@ export class WorldPainter {
       }
     }
     let img: HTMLCanvasElement
+    const lit = isPrism(this.kit) ? prismEnemyGlow(enemy, tick, this.palette) : undefined
+    if (lit !== undefined) this.drawEnemyGlow(ctx, lit)
     if (enemy.kind === 'mirror-slime') {
       // The pose is the slime's own phase: wobbling at rest, pulsing bright while it announces, the
       // spinning arc while it leaps, and the flat puddle while squashed. The announce and the leap
@@ -1910,8 +1970,35 @@ export class WorldPainter {
       img = this.frame('turtle-shell', 0, 1)
     }
     const o = spriteOrigin(enemy, img.width, img.height)
+    if (lit !== undefined) ctx.drawImage(this.rim(img, lit.rim), o.x - 1, o.y - 1)
     ctx.drawImage(img, o.x, o.y)
     if (prey !== null) this.drawBotMood(ctx, enemy, prey)
+  }
+
+  /** The light an enemy of a kit set in the dark gives off, behind everything else it is drawn with. */
+  private drawEnemyGlow(ctx: CanvasRenderingContext2D, light: PrismLight): void {
+    const key = `${light.colour}${light.r}`
+    let glow = this.enemyGlows.get(key)
+    if (glow === undefined) {
+      glow = paintLight(light)
+      this.enemyGlows.set(key, glow)
+    }
+    ctx.drawImage(glow, light.x - light.r, light.y - light.r)
+  }
+
+  /** A sprite frame's rim light, painted once. */
+  private rim(img: HTMLCanvasElement, colour: string): HTMLCanvasElement {
+    let cache = this.rims.get(colour)
+    if (cache === undefined) {
+      cache = new WeakMap()
+      this.rims.set(colour, cache)
+    }
+    let rim = cache.get(img)
+    if (rim === undefined) {
+      rim = paintRim(img, colour)
+      cache.set(img, rim)
+    }
+    return rim
   }
 
   private ghost(

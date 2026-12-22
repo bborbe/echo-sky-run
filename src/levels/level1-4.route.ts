@@ -26,7 +26,8 @@ import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import { runAutopilot } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import { TILE } from '../physics/constants.ts'
-import { LEVEL_ROWS } from './level1-4.level.ts'
+import { LEVEL_META, LEVEL_ROWS } from './level1-4.level.ts'
+import { profileRules } from './level-rules.ts'
 
 /**
  * The tile the casual baseline stops sprinting at. The sweep's slow plateau runs 21-27; 24 is its
@@ -55,6 +56,7 @@ export const LEVEL_1_4_PROFILE: LevelToolkitProfile = {
   id: '1-4',
   rows: LEVEL_ROWS,
   echoAtX: null,
+  rules: profileRules(LEVEL_META),
 }
 
 /** Play 1-4 along the casual baseline through the real `stepSim`. */

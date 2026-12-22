@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim } from '../game/sim.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { LEVEL_ROWS, LEVEL_1_4_SECTION_BOUNDS } from './level1-4.level.ts'
+import { LEVEL_ROWS, LEVEL_1_4_SECTION_BOUNDS, LEVEL_META } from './level1-4.level.ts'
+import { profileRules } from './level-rules.ts'
 import { LEVEL_1_4_REPLAY } from './level1-4.replay.ts'
 import { enemyFreeRows, recordLevelRun } from './record.ts'
 import { decodeInputs } from './replay-format.ts'
@@ -14,6 +15,7 @@ const PROFILE: LevelToolkitProfile = {
   rows: LEVEL_ROWS,
   echoAtX: null,
   sectionBounds: LEVEL_1_4_SECTION_BOUNDS,
+  rules: profileRules(LEVEL_META),
 }
 const MAP = parseLevel(enemyFreeRows(LEVEL_ROWS))
 
@@ -87,7 +89,7 @@ describe('golden replay of level 1-4', () => {
     // The section checkpoints are what let a divergence name the section it happened in rather than
     // only the level. Asserted per section, never as one array, so a failure names the section.
     // Section 0 is the one the measured-fun round approved: spawn to the first gap.
-    const lock = replayLocked(MAP, decodeInputs(LEVEL_1_4_REPLAY.inputs), LEVEL_1_4_SECTION_BOUNDS)
+    const lock = replayLocked(MAP, decodeInputs(LEVEL_1_4_REPLAY.inputs), LEVEL_1_4_SECTION_BOUNDS, profileRules(LEVEL_META))
     for (const section of lock.sections) {
       const recorded = LEVEL_1_4_REPLAY.sections[section.index]
       expect(

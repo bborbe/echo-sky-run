@@ -75,4 +75,5 @@ export const OLD_LEVEL_1_3_SPEC: LevelSpec = {
     'Difficulty is 1-2 plus one step: echoPlanning 2→3 is the only dimension that rises, per the World Design Guide’s consecutive-level rule.',
   ],
   rows: OLD_LEVEL_1_3_ROWS,
+  rules: {},
 }
