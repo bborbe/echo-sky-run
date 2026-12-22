@@ -9,7 +9,6 @@ import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 /** Levels without a slow check, and why. Take a level off this list when it gets its file. */
 const WITHOUT_SLOW_CHECK: Readonly<Record<string, string>> = {
   '1-B': 'a boss arena: no spec, the fight decides the clear',
-  '1-S': 'has a spec but no slow check yet; `level1-S.toolkit.test.ts` covers the route',
   '2-B': 'a boss arena: no spec, the fight decides the clear',
   '2-S': 'a set piece without a spec',
   '4-1': 'unlisted: world 4 is not open yet',

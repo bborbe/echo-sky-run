@@ -17,7 +17,8 @@ import { hash, Pen as KitPen, type KitGrid } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
 import { brickInk, drawMillDecor, isMillDecor } from './mill.ts'
 import { MEADOW_PAINT, MEADOW_TERRAIN, type InkName, type Palette } from './palette.ts'
-import { drawAwning, drawChimney, drawClock, drawConservatory, drawDormer, drawDryingLine, drawEchoBay, drawFront, drawLaundry, drawPlanter, drawTrail, glassInk, roofInk } from './town.ts'
+import { drawAwning, drawChimney, drawClock, drawConservatory, drawDormer, drawDryingLine, drawEchoBay, drawFront, drawLaundry, drawPlanter, glassInk, roofInk } from './town.ts'
+import { drawDial, drawRoundWindow, drawVaultDecor, isVaultDecor } from './vault.ts'
 
 const GROUND_INKS = [
   'outline',
@@ -696,6 +697,7 @@ function drawDecor(pen: Pen, d: Decor): void {
   }
   if (d.kind === 'conservatory') return drawConservatory(pen, d)
   if (isMillDecor(d)) return drawMillDecor(pen, d)
+  if (isVaultDecor(d)) return drawVaultDecor(pen, d)
   const x = Math.round(d.col * TILE)
   const floor = d.floorRow * TILE
   if (d.kind === 'chimney') return drawChimney(pen, x, floor, d.height)
@@ -703,7 +705,6 @@ function drawDecor(pen: Pen, d: Decor): void {
   if (d.kind === 'dryingline') return drawDryingLine(pen, x, floor, Math.round(d.tiles * TILE))
   if (d.kind === 'planter') return drawPlanter(pen, x, floor, Math.round(d.tiles * TILE))
   if (d.kind === 'echobay') return drawEchoBay(pen, x, floor, Math.round(d.tiles * TILE), d.height)
-  if (d.kind === 'trail') return drawTrail(pen, x, floor, Math.round(d.tiles * TILE))
   if (d.kind === 'poppies' || d.kind === 'buttercups') {
     let at = x + 2
     for (let i = 0; i < d.count; i++) {
@@ -741,6 +742,8 @@ export function meadowGrid(map: TileMap, kit: MeadowKit): MeadowGrid {
   for (const f of kit.fronts ?? []) drawFront(pen, f)
   for (const l of kit.laundry ?? []) drawLaundry(pen, l)
   for (const d of kit.decor ?? []) drawDecor(pen, d)
+  for (const w of kit.windows ?? []) drawRoundWindow(pen, w)
+  for (const d of kit.dials ?? []) drawDial(pen, d)
   for (const wheel of kit.wheels ?? []) drawFlume(pen, wheel)
   for (const f of kit.struts ?? []) drawStrut(pen, Math.round(f.col * TILE), f.row * TILE, f.reach, f.towards === 'left')
   for (const course of kit.water ?? []) drawWatercourse(pen, course)

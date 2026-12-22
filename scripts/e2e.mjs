@@ -16,6 +16,11 @@ import { level12FastRouteInputs } from '../src/levels/level1-2.route.ts'
 import { holdsLimit, MENU_FRAME_LIMIT, PLAY_FRAME_LIMIT } from '../src/game/frame-budget.ts'
 import { timesKey } from '../src/levels/revisions.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
+import { countWayChimes, holdsWayChimeRule, WAY_CHIME_RULE } from './way-chime.mjs'
+import {
+  holdsOtherReasonsRule, holdsSupplySignRule, holdsVaultSignRule, holdsWallSignRule, OTHER_REASONS_RULE, pressBesideWall,
+  pressForOtherReasons, pressTwiceInTheVault, pressWithoutSupply, SUPPLY_SIGN_RULE, VAULT_SIGN_RULE, WALL_SIGN_RULE,
+} from './wall-sign.mjs'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
 const SHOT_PATH = process.env.SHOT_PATH || '/tmp/echo-sky-run-1-1.png'
@@ -581,6 +586,162 @@ try {
   )
   check(solid.shades.join(' ') === '28,24,38,255', 'the box of the pause menu stays solid', JSON.stringify(solid))
   await lookPage.close()
+
+  // ---- the mouse in the menus ---------------------------------------------------------------
+  // Real mouse events, in a window whose picture is not scaled by a whole number.
+  const mousePage = await browser.newPage({ viewport: { width: 1111, height: 677 } })
+  await mousePage.addInitScript(() => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2', '2-B'] })))
+  await mousePage.addInitScript(() => addEventListener('pointermove', (e) => { if (e.isTrusted) window.__lastMove = { x: e.clientX, y: e.clientY, screenX: e.screenX, screenY: e.screenY } }, true))
+  await mousePage.goto(URL, { waitUntil: 'load' })
+  await mousePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  /** The menu as it is, a few drawn frames later, so that a late reaction would be seen. */
+  const menuNow = () =>
+    mousePage.evaluate(async () => {
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => requestAnimationFrame(resolve))
+      const api = window.__echoSkyRun
+      return { screen: api.screen(), index: api.menu()?.index ?? -1, item: api.menu()?.items[api.menu().index] ?? null, level: api.debug().fields.level }
+    })
+  /** Waits until the named screen is drawn, then gives the middle of the row with this text, in the window. */
+  const rowPoint = async (screen, label) => {
+    await mousePage.waitForFunction((name) => window.__echoSkyRun.screen() === name && window.__echoSkyRun.menuRows().screen === name, screen, { timeout: 10000 })
+    return mousePage.evaluate((text) => {
+      const api = window.__echoSkyRun
+      const canvas = document.querySelector('#game')
+      const row = api.menuRows().rows[api.menu().items.indexOf(text)]
+      return { x: ((row.x + row.w / 2) * innerWidth) / canvas.width, y: ((row.y + row.h / 2) * innerHeight) / canvas.height }
+    }, label)
+  }
+  const point = async (screen, label) => {
+    const at = await rowPoint(screen, label)
+    await mousePage.mouse.move(at.x, at.y)
+    return menuNow()
+  }
+
+  /**
+   * The move a browser sends although the mouse lies still, because the picture under it is a new one. `shift`
+   * moves the page under it, `travel` the mouse itself.
+   */
+  const stillMove = async (shift = 0, travel = 0) => {
+    await mousePage.evaluate(([dy, dx]) => {
+      const at = window.__lastMove
+      document.querySelector('#game').dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: at.x, clientY: at.y + dy, screenX: at.screenX + dx, screenY: at.screenY }),
+      )
+    }, [shift, travel])
+    return menuNow()
+  }
+
+  await mousePage.mouse.move(3, 3)
+  const soundBefore = await mousePage.evaluate(() => window.__echoSkyRun.audio().ready)
+  const overOpen = await point('tiles', '1-2')
+  const overLocked = await point('tiles', '1-3')
+  await mousePage.mouse.down()
+  await mousePage.mouse.up()
+  const lockedClick = await menuNow()
+  check(
+    overOpen.item === '1-2' && overLocked.item === '1-3' && lockedClick.screen === 'tiles' && lockedClick.item === '1-3',
+    'the mouse selects the level it points at, and a click on a locked one starts nothing',
+    JSON.stringify({ overOpen, overLocked, lockedClick }),
+  )
+  await mousePage.waitForFunction(() => window.__echoSkyRun.audio().ready, null, { timeout: 10000 }).catch(() => {})
+  const soundAfter = await mousePage.evaluate(() => window.__echoSkyRun.audio().ready)
+  check(!soundBefore && soundAfter, 'a click still unlocks the sound', JSON.stringify({ soundBefore, soundAfter }))
+
+  await mousePage.keyboard.press('ArrowRight')
+  const keyWins = [await menuNow(), await stillMove(), await stillMove(4)]
+  const movedAgain = await stillMove(0, 1)
+  check(
+    keyWins.every((now) => now.item === '1-4') && movedAgain.item === '1-3',
+    'a mouse that lies still does not take the selection from the keyboard, also when the page shifts under it',
+    JSON.stringify({ keyWins, movedAgain }),
+  )
+
+  // Pressed on one level, let go on another: that is no click on either.
+  const from = await rowPoint('tiles', '1-1')
+  const to = await rowPoint('tiles', '1-2')
+  const tileUnder = await rowPoint('tiles', '2-B')
+  await mousePage.mouse.move(from.x, from.y)
+  await mousePage.mouse.down()
+  await mousePage.mouse.move(to.x, to.y)
+  await mousePage.mouse.up()
+  const dragged = await menuNow()
+  await mousePage.mouse.click(to.x, to.y, { button: 'right' })
+  const rightClick = await menuNow()
+  check(
+    dragged.screen === 'tiles' && rightClick.screen === 'tiles',
+    'a press that ends on another level and a right click start nothing',
+    JSON.stringify({ dragged, rightClick }),
+  )
+
+  await mousePage.mouse.click(to.x, to.y)
+  const startedByMouse = await menuNow()
+  check(startedByMouse.screen === 'level' && startedByMouse.level === '1-2', 'one click starts the level', JSON.stringify(startedByMouse))
+  // A click in the level is nothing. The mouse then lies where SETTINGS will be, and the menu opens on RESUME.
+  await mousePage.mouse.click(to.x, to.y)
+  const inLevel = await menuNow()
+  await mousePage.keyboard.press('KeyP')
+  const settingsAt = await rowPoint('pause', 'SETTINGS')
+  await mousePage.keyboard.press('KeyP')
+  await mousePage.waitForFunction(() => window.__echoSkyRun.screen() === 'level')
+  await mousePage.mouse.move(settingsAt.x, settingsAt.y)
+  await mousePage.keyboard.press('KeyP')
+  await rowPoint('pause', 'SETTINGS')
+  const paused = await stillMove()
+  check(
+    inLevel.screen === 'level' && paused.screen === 'pause' && paused.index === 0,
+    'a click while the level plays does nothing, and the pause menu opens on its first row under a still mouse',
+    JSON.stringify({ inLevel, paused }),
+  )
+  await point('pause', 'RESTART')
+  const overSettings = await point('pause', 'SETTINGS')
+  const overResume = await point('pause', 'RESUME')
+  const resume = await rowPoint('pause', 'RESUME')
+  await mousePage.mouse.click(resume.x, resume.y)
+  const resumed = await menuNow()
+  check(
+    overSettings.item === 'SETTINGS' && overResume.item === 'RESUME' && resumed.screen === 'level',
+    'the mouse selects the rows of the pause menu, and a click takes the one it points at',
+    JSON.stringify({ overSettings, overResume, resumed }),
+  )
+
+  // QUIT lies over 2-B in the level selection it opens. A double click on it must not start 2-B.
+  await mousePage.keyboard.press('KeyP')
+  const quitAt = { x: tileUnder.x, y: (await rowPoint('pause', 'QUIT')).y }
+  await mousePage.mouse.move(quitAt.x, quitAt.y)
+  const overQuit = await menuNow()
+  await mousePage.mouse.down()
+  await mousePage.mouse.up()
+  await mousePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await mousePage.mouse.down({ clickCount: 2 })
+  await mousePage.mouse.up({ clickCount: 2 })
+  const quitTwice = await menuNow()
+  await mousePage.mouse.move(quitAt.x + 2, quitAt.y)
+  const under = await menuNow()
+  check(
+    overQuit.item === 'QUIT' && quitTwice.screen === 'tiles' && under.item === '2-B',
+    'a double click on QUIT opens the level selection and not the level under the mouse',
+    JSON.stringify({ overQuit, quitTwice, under }),
+  )
+
+  const again = await rowPoint('tiles', '1-2')
+  await mousePage.mouse.move(again.x, again.y)
+  await mousePage.mouse.click(again.x, again.y)
+  await mousePage.waitForFunction(() => window.__echoSkyRun.screen() === 'level')
+  await mousePage.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.reset()
+    for (const input of api.routeInputs()) if (api.step(input).goalReached) break
+  })
+  const overRetry = await point('results', 'RETRY')
+  const menuRow = await rowPoint('results', 'MENU')
+  await mousePage.mouse.click(menuRow.x, menuRow.y)
+  const backAtTiles = await menuNow()
+  check(
+    overRetry.item === 'RETRY' && backAtTiles.screen === 'tiles' && backAtTiles.item === '1-2',
+    'the mouse works on the results, and one click on MENU opens the level selection and nothing in it',
+    JSON.stringify({ overRetry, backAtTiles }),
+  )
+  await mousePage.close()
 
   // The 3 s budget covers the whole way in: page load, then the one press that hands over control.
   // The harness's own scaffolding (the checks above and the second page) is not part of the
@@ -3405,24 +3566,33 @@ try {
   )
 
   // ---- the real C key in the air still places, and raises no cue ----------------------------
-  await page.goto(`${URL}?level=test-old-1-2`, { waitUntil: 'load' })
+  // Pip stands where an Echo has room at every height of the jump: it is wider than he is, and further right a
+  // wall refuses it over part of the way up and down.
+  await page.goto(`${URL}?level=test-old-1-2&x=56&y=242`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await page.waitForFunction(() => window.__echoSkyRun.state().grounded, null, { timeout: 10000 })
-  // Walk clear of the left wall (the Echo box is wider than Pip and would clip it at any height),
-  // then jump and press C in the air.
-  await page.keyboard.down('ArrowRight')
-  await page.waitForFunction(() => window.__echoSkyRun.state().x >= 40, null, { timeout: 5000 })
-  await page.keyboard.up('ArrowRight')
-  await page.keyboard.down('Space')
-  await page.waitForFunction(() => !window.__echoSkyRun.state().grounded, null, { timeout: 5000 })
-  // Rise clear of the floor: a press taken while the feet are still in the floor tile is refused
-  // for the same grounded reason this check separates from.
-  await page.evaluate(async () => {
-    for (let i = 0; i < 12; i++) await new Promise((r) => requestAnimationFrame(r))
+  // Where Pip was when the key arrived. On a slow machine he can have landed by then, and that press proves
+  // nothing about the air, so he jumps again. A press that arrives in the air counts, whatever came of it.
+  await page.evaluate(() => {
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyC') window.__airborneAtC = !window.__echoSkyRun.state().grounded
+    }, true)
   })
-  const midAirBefore = await page.evaluate(() => ({ airborne: !window.__echoSkyRun.state().grounded }))
-  await page.keyboard.up('Space')
-  await page.keyboard.press('KeyC')
+  let midAirBefore = { airborne: false }
+  for (let jump = 0; jump < 5 && !midAirBefore.airborne; jump++) {
+    // The bubble of a press that came too late has to be gone before the next one is judged.
+    await page.waitForFunction(() => window.__echoSkyRun.state().grounded && window.__echoSkyRun.refusalCue()?.active !== true, null, { timeout: 10000 })
+    await page.keyboard.down('Space')
+    // Rise clear of the floor: a press taken while the feet are still in the floor tile is refused
+    // for the same grounded reason this check separates from.
+    // A machine so slow that it never sees Pip up there gets another jump.
+    const rising = await page.waitForFunction(() => window.__echoSkyRun.state().y < 230, null, { timeout: 2000 }).then(
+      () => true,
+      () => false,
+    )
+    if (rising) await page.keyboard.press('KeyC')
+    await page.keyboard.up('Space')
+    midAirBefore = await page.evaluate(() => ({ airborne: window.__airborneAtC === true }))
+  }
   const realPlaced = await page.evaluate(async () => {
     const api = window.__echoSkyRun
     const deadline = performance.now() + 5000
@@ -3441,6 +3611,16 @@ try {
     'a real C key in the air places an Echo and raises no refusal cue',
     JSON.stringify({ ...midAirBefore, ...realPlaced }),
   )
+
+  // ---- the real C key in the air beside a wall, which refuses the Echo --------------------------
+  const besideWall = await pressBesideWall(page, URL)
+  check(holdsWallSignRule(besideWall), WALL_SIGN_RULE, JSON.stringify(besideWall))
+  const otherReasons = await pressForOtherReasons(page, URL)
+  check(holdsOtherReasonsRule(otherReasons), OTHER_REASONS_RULE, JSON.stringify(otherReasons))
+  const vaultSign = await pressTwiceInTheVault(page, URL)
+  check(holdsVaultSignRule(vaultSign), VAULT_SIGN_RULE, JSON.stringify(vaultSign))
+  const supplySign = await pressWithoutSupply(page, URL)
+  check(holdsSupplySignRule(supplySign), SUPPLY_SIGN_RULE, JSON.stringify(supplySign))
 
   // ---- the windmill ride, on the old 1-3, driven deterministically ----------------------------
   // No shipped level has a windmill Pip must board and ride up. The old 1-3's route rises and then rides: the mill wall is twice a jump, and the windmill's treads are
@@ -3597,6 +3777,9 @@ try {
     "on 1-3 the lure's timer ring is drawn and halves as the Echo ages 120 of its 240 frames",
     JSON.stringify({ full: ringNew.ring, half: ringOld.ring }),
   )
+
+  const wayChimes = await countWayChimes(page, URL)
+  check(holdsWayChimeRule(wayChimes), WAY_CHIME_RULE, JSON.stringify(wayChimes))
 
   // Flicker, running: over the square, the ground's top row moves only with the camera, step by step.
   const runFlicker = async (query, row, fromCol, toCol) => {
@@ -3947,6 +4130,35 @@ try {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   const afterEnding = await page.evaluate(() => window.__echoSkyRun.screen())
   check(afterEnding === 'tiles', 'the ending returns to the map', JSON.stringify(afterEnding))
+
+  // ---- the Baron opens World 2 --------------------------------------------------------------------
+  // One save up to him: 2-1 is shut before the fight and open after it, also after a reload. Then an older save
+  // in which he is already beaten but 2-1 was never unlocked.
+  const TO_BARON = { version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B'], baronDefeated: false }
+  const openLevels = async (save) => {
+    if (save !== null) await page.evaluate((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), save)
+    await page.goto(URL, { waitUntil: 'load' })
+    await page.waitForFunction(() => window.__echoSkyRun?.menu() != null, null, { timeout: 15000 })
+    const menu = await page.evaluate(() => window.__echoSkyRun.menu())
+    return menu.items.filter((_, i) => !menu.locked[i])
+  }
+  const savedBefore = await page.evaluate(() => localStorage.getItem('echo-sky-run.v1'))
+  const beforeBaron = await openLevels(TO_BARON)
+  check(!beforeBaron.includes('2-1') && beforeBaron.includes('1-B'), 'World 2 is shut before the Baron falls', JSON.stringify(beforeBaron))
+  await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(async () => {
+    window.__echoSkyRun.hideControls()
+    window.__echoSkyRun.reset()
+    window.__echoSkyRun.winBoss()
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  })
+  const afterBaron = await openLevels(null)
+  check(afterBaron.includes('2-1'), 'beating the Baron opens 2-1, and a reload keeps it', JSON.stringify(afterBaron))
+  const oldWinner = await openLevels({ ...TO_BARON, baronDefeated: true })
+  check(oldWinner.includes('2-1'), 'a save in which the Baron is already beaten finds 2-1 open', JSON.stringify(oldWinner))
+  // The checks after this one go on with the save they had.
+  await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
 
   // ---- the old 1-4's no-fail decoy rehearsal: the deck over the lead-in Chaser-Bot ---------------
   // The rehearsal the removed cage used to carry, restored in a new form: the bot is on the OPEN

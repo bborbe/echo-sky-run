@@ -38,6 +38,14 @@ export const ECHO_REFUSED_F = 72
 export const ECHO_REFUSED_TEXT = 'JUMP THEN C'
 /** World 3's warp refused because something moved into the Echo's spot — not a missing Echo. */
 export const WARP_REFUSED_TEXT = 'NO ROOM'
+/** World 5's Echo limit: the room's supply is spent, so no Echo can be placed. */
+export const OUT_OF_ECHOES_TEXT = 'NO ECHOES'
+/** How long the wall sign stays up: a third of a second, long enough to see and too short to jump for. */
+export const WALL_SIGN_F = 20
+/** Frames at its end over which the wall sign fades. */
+const WALL_SIGN_FADE_F = 10
+/** Frames at its start in which the wall sign knocks against the wall. */
+const WALL_SIGN_KNOCK_F = 6
 export const BLOCK_BUMP_F = 8
 export const DUST_F = 16
 export const SPARK_F = 12
@@ -60,6 +68,18 @@ export interface Box {
 
 export interface StompFact extends Box {
   readonly kind: EnemyKind
+}
+
+/** Where an Echo refused by a wall would have stood, and which parts of it the wall is in the way of. */
+export interface EchoWallFact {
+  readonly box: Box
+  readonly parts: readonly Box[]
+}
+
+/** How the wall sign looks at one age: its opacity and its sideways knock in px. */
+export interface WallSignLook {
+  alpha: number
+  knock: number
 }
 
 /**
@@ -89,6 +109,13 @@ export interface StepFacts {
   readonly echoPlaced: Box | null
   /** The Echo key was pressed and no Echo appeared. */
   readonly echoRefused: boolean
+  /** The Echo key was pressed with the room's Echo supply spent (world 5's limit). */
+  readonly echoLimitRefused?: boolean
+  /**
+   * The Echo a wall refused this step: its box, and the parts of it that stick in the wall. Absent or
+   * null for every other refusal, and for none.
+   */
+  readonly echoWall?: EchoWallFact | null
   /**
    * The text of a refused warp, or null when none was refused this frame. Absent means none, so a
    * caller that predates the warp is unchanged.
@@ -185,6 +212,10 @@ export class Juice {
   refusedCue = 0
   /** The text the refusal bubble carries: the placement's instruction, or the warp's `NO ROOM`. */
   refusedText = ECHO_REFUSED_TEXT
+  /** The Echo a wall refused last. On screen while `wallSignF` is above 0. */
+  wallSign: EchoWallFact | null = null
+  /** Frames left on the wall sign. */
+  wallSignF = 0
   readonly effects: Effect[] = Array.from({ length: MAX_EFFECTS }, () => ({
     active: false,
     kind: 'spawn-ring' as EffectKind,
@@ -219,6 +250,7 @@ export class Juice {
   private random = lcg(0x5eed)
   private readonly scale = { sx: 1, sy: 1 }
   private readonly offset = { x: 0, y: 0 }
+  private readonly signLook: WallSignLook = { alpha: 0, knock: 0 }
 
   reset(): void {
     this.hitStop = 0
@@ -227,6 +259,7 @@ export class Juice {
     this.shakePeak = SHAKE_F
     this.refusedCue = 0
     this.refusedText = ECHO_REFUSED_TEXT
+    this.clearWallSign()
     this.squashTimer = 0
     this.skidTimer = 0
     this.wadeTimer = 0
@@ -273,6 +306,7 @@ export class Juice {
   tick(): void {
     if (this.shake > 0) this.shake -= 1
     if (this.refusedCue > 0) this.refusedCue -= 1
+    if (this.wallSignF > 0 && --this.wallSignF === 0) this.wallSign = null
     if (this.squashTimer > 0) this.squashTimer -= 1
     for (const e of this.effects) if (e.active) this.age(e)
     for (const p of this.particles) {
@@ -347,6 +381,7 @@ export class Juice {
       const e = this.spawn('death', f.deathBox.x + f.deathBox.w / 2, f.deathBox.y + f.deathBox.h, DEATH_HOLD_F)
       if (e) e.superForm = f.deathSuper
       this.ghosts.length = 0
+      this.clearWallSign()
     } else if (f.bigHit) {
       this.shake = SHAKE_F
       this.shakePeak = SHAKE_F
@@ -358,6 +393,8 @@ export class Juice {
     if (f.echoPlaced !== null) {
       const cx = f.echoPlaced.x + f.echoPlaced.w / 2
       const cy = f.echoPlaced.y
+      // The next press was good: nothing red may stay on the Echo he can stand on.
+      this.clearWallSign()
       this.spawn('spawn-ring', cx, cy, SPAWN_RING_F)
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + this.random() * 0.4
@@ -374,8 +411,21 @@ export class Juice {
       })
     }
 
-    if (f.echoRefused) {
+    // A wall in the way is shown where it is in the way, in place of the fizzle at his feet. A press just
+    // above the floor that he has landed from by now is told to jump instead, as every press down there is.
+    const walled = f.echoWall != null && !f.grounded && !f.died
+    if (walled) {
+      this.wallSign = f.echoWall ?? null
+      this.wallSignF = WALL_SIGN_F
+    }
+
+    if (f.echoLimitRefused === true) {
+      // A limited room's spent supply: the bubble says why, wherever Pip is, rather than "jump then C".
       this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
+      this.refusedCue = ECHO_REFUSED_F
+      this.refusedText = OUT_OF_ECHOES_TEXT
+    } else if (f.echoRefused) {
+      if (!walled) this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
       // Only a grounded refusal has "jump" as its fix. Pressing C mid-air with the charge spent is a
       // different refusal, and the jump cue would be wrong there, so the instruction is gated on it.
       if (f.grounded) {
@@ -402,6 +452,22 @@ export class Juice {
         e.row = f.blockHit.row
       }
     }
+  }
+
+  /**
+   * How the wall sign looks now. It knocks against the wall as it appears and fades at its end; with
+   * reduced motion it stands still, shows once and is gone. The result is shared; read it before the next call.
+   */
+  wallSignLook(): WallSignLook {
+    const age = WALL_SIGN_F - this.wallSignF
+    this.signLook.alpha = this.reducedMotion ? 1 : Math.min(1, this.wallSignF / WALL_SIGN_FADE_F)
+    this.signLook.knock = this.reducedMotion || age >= WALL_SIGN_KNOCK_F ? 0 : age % 4 < 2 ? 1 : -1
+    return this.signLook
+  }
+
+  private clearWallSign(): void {
+    this.wallSign = null
+    this.wallSignF = 0
   }
 
   /** The ground shakes: a glow well has woken. */

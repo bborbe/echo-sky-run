@@ -43,8 +43,6 @@ export type Decor =
   | { readonly kind: 'conservatory'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
   /** The bay an Echo belongs in, painted on an indoor wall: exactly as wide as the place that works, with the Echo's own ring in it. */
   | { readonly kind: 'echobay'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
-  /** Blue footprints of the way there: dots along a wall that end in an arrow, left to right. */
-  | { readonly kind: 'trail'; readonly col: number; readonly floorRow: number; readonly tiles: number }
   /** Roof life: a dormer window, a drying line on two poles, a box of flowers. */
   | { readonly kind: 'dormer'; readonly col: number; readonly floorRow: number; readonly roof: 'red' | 'slate' }
   | { readonly kind: 'dryingline'; readonly col: number; readonly floorRow: number; readonly tiles: number }
@@ -60,6 +58,22 @@ export type Decor =
   /** The balcony: its balustrade, and the open cot the goal bell hangs in, `height` px to its ridge. */
   | { readonly kind: 'railing'; readonly col: number; readonly floorRow: number; readonly tiles: number }
   | { readonly kind: 'belfry'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /** The clock room at the top of a tower: pale dressed stone under an oak roof, plain where a fight goes on. */
+  | { readonly kind: 'clockroom'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /**
+   * A closed stretch of the `vault` room: its bays, with a plain wall in every arch. `bay` is their width in
+   * tiles, six like the open room's unless a great arch is to frame something.
+   */
+  | { readonly kind: 'blindvault'; readonly bay?: number; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  /**
+   * The stump of an arch that once crossed a gap `span` tiles wide: its pier on the last solid tile, `col`,
+   * and its first stones over the drop. `height` reaches the top of the view, so it offers no top of its own.
+   */
+  | { readonly kind: 'brokenarch'; readonly col: number; readonly floorRow: number; readonly span: number; readonly height: number; readonly breaks: 'left' | 'right' }
+  /** A relic under a glass on a plinth; `col` is its middle. */
+  | { readonly kind: 'relic'; readonly col: number; readonly floorRow: number; readonly relic: 'amphora' | 'hourglass' | 'mill' | 'mask' }
+  /** The vault's landmarks: its makers' goggles carved in the wall, `height` px over the floor, and a brass orrery. */
+  | { readonly kind: 'crest' | 'orrery'; readonly col: number; readonly floorRow: number; readonly height: number }
   | ArchSpan
 
 /**
@@ -108,6 +122,20 @@ export interface Clock {
   readonly reach: number
 }
 
+/** A round window in a back wall, open to the painted sky: its centre in tiles, its reach in px. */
+export interface RoundWindow {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+}
+
+/** A clock on an indoor wall, in the pale colours of decoration. Its long hand steps once a second. */
+export interface Dial {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+}
+
 /** A painted board that shows the ruse in two pictures: a Chaser-Bot runs to the Echo, then Pip goes up through the hatch. */
 export interface RuseBoard {
   readonly col: number
@@ -115,14 +143,31 @@ export interface RuseBoard {
 }
 
 /**
- * A way up that a Chaser-Bot guards. Its red chevrons light only while an Echo holds the bot at least
- * `clear` tiles from `col`, the middle of the hatch: before that there is nothing to follow.
+ * A way up that a Chaser-Bot guards. It counts as clear only while an Echo holds the bot at least `clear`
+ * tiles from `col`, the middle of the hatch (`guarded-way.ts`). Until then the hatch shows that it is the
+ * way, in pale marks, and a blue trail leads past it to where the Echo goes. While it is clear the marks
+ * are red and climb, and the trail runs back.
  */
 export interface GuardedWay {
   readonly col: number
   readonly clear: number
-  /** Where the chevrons stand: their middle, and the floor under them. */
-  readonly marks: readonly { readonly col: number; readonly floorRow: number }[]
+  /** The planks in the ceiling at `row`, and the floor under them that the daylight falls on. */
+  readonly hatch: { readonly fromCol: number; readonly toCol: number; readonly row: number; readonly floorRow: number }
+  /**
+   * Columns of chevrons: their middle, the floor they rise from, how high they go, and the row of the
+   * planks they pass behind. One with `onlyClear` is the next step, not there before the way is clear.
+   */
+  readonly marks: readonly {
+    readonly col: number
+    readonly floorRow: number
+    readonly topRow: number
+    readonly plankRow: number
+    readonly onlyClear?: boolean
+  }[]
+  /** The trail along the wall from the hatch to the place for the Echo. */
+  readonly trail: { readonly col: number; readonly floorRow: number; readonly tiles: number }
+  /** The small picture on the wall: Pip goes up through the planks while the bot stands over the Echo. */
+  readonly picture: { readonly col: number; readonly row: number }
 }
 
 /** What holds a plank to its wall: a raking strut from the wall at `col`, `reach` px long, under the plank at `row`. */
@@ -209,6 +254,10 @@ export interface Horizon {
    * the high places then look out over the land instead of into blank haze. 0 when absent.
    */
   readonly sink?: number
+  /** How far the hills stand higher on screen, in px: a place high up looks out over the land. */
+  readonly rise?: number
+  /** The land falls away under the level: below the hills a deep valley runs down into pale mist. */
+  readonly chasm?: boolean
   /**
    * The great mill as a landmark of the level itself: its hub and the ground it stands on, in tiles. It
    * then stands there and nowhere else, so a level can frame it, and the hills carry none.
@@ -279,6 +328,8 @@ export interface MeadowKit {
   readonly fronts?: readonly HouseFront[]
   readonly laundry?: readonly Laundry[]
   readonly clocks?: readonly Clock[]
+  readonly windows?: readonly RoundWindow[]
+  readonly dials?: readonly Dial[]
   readonly ruseBoards?: readonly RuseBoard[]
   readonly guardedWay?: GuardedWay
   /** Chaser-Bots show what they are after: red eyes and a `!` for Pip, blue eyes and a ring for an Echo. */

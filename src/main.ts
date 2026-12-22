@@ -14,8 +14,10 @@ import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { EchoHold, echoLifeFor, placeEcho } from './echo/echo.ts'
+import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
 import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
+import { timedDoorOpen } from './game/timed-door.ts'
+import { movingWallX } from './game/walls.ts'
 import type { BossField } from './boss/field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { createSim, stepSim, warpReady, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
@@ -38,7 +40,7 @@ import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
-import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, nextLevelId, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
+import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
 import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
@@ -79,6 +81,7 @@ import {
   type Action,
   keyName,
 } from './ui/bindings.ts'
+import { mouseWorksOn, rowAt, toPicture, type RowBox } from './ui/pointer.ts'
 import {
   activate,
   backTarget,
@@ -242,6 +245,12 @@ const bootStorage = storage()
 let save: Save = loadSave(bootStorage)
 if (bootStorage !== null && bootStorage.getItem(SAVE_KEY) == null) {
   save = freshSave()
+  storeSave(bootStorage, save)
+}
+// A player who beat the Baron before he opened World 2 finds it open.
+const earned = openEarnedWorlds(save)
+if (earned !== save) {
+  save = earned
   storeSave(bootStorage, save)
 }
 
@@ -587,6 +596,8 @@ function newHarbourWatch(): HarbourWatch | null {
 
 function newSim(): SimState {
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
+  const kit = artKitFor(currentLevel)
+  sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
   if (spawnPoint !== null) {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
@@ -639,6 +650,7 @@ function advance(input: SimInput): void {
   const prevVy = before.vy
   const deathBox = { x: before.x, y: before.y, w: PLAYER_W, h: before.h }
   const deathsBefore = sim.deaths
+  const roomRestartsBefore = sim.roomRestarts
   const powerBefore = sim.power
   const blocksBefore = sim.usedBlocks.size
   const framesBefore = sim.frames
@@ -651,6 +663,11 @@ function advance(input: SimInput): void {
   // Captured before the step: `before` is the live player object, which stepSim mutates in place.
   const fromX = sim.player.x
   const roped = warpFx.rope.on
+  // Asked before the step too, of the same state the placement is judged on.
+  const refusal = input.echoPressed && !roped
+    ? echoRefusal(sim.field, deathBox, map, sim.rules.oneEcho === true, wasGrounded)
+    : null
+  const echoWall = refusal === 'wall' ? { box: echoBoxAt(deathBox), parts: echoWallParts(deathBox, map) } : null
   sounds.before(sim, input)
   stepSim(sim, input)
   for (const sound of sounds.after(sim, input)) audio.play(sound)
@@ -677,7 +694,9 @@ function advance(input: SimInput): void {
 
   stompFacts.length = 0
   for (const e of sim.stomped) stompFacts.push({ kind: e.kind, x: e.x, y: e.y, w: e.w, h: e.h })
-  const placed = sim.field.echoes.find((e) => e.life === echoLifeFor(sim.assists.longEcho) - 1) ?? null
+  // The life the step gave it, the level's own where it has one (1-S), less the step it has aged.
+  const newLife = (sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho)) - 1
+  const placed = sim.field.echoes.find((e) => e.life === newLife) ?? null
   let blockHit: { col: number; row: number } | null = null
   if (sim.usedBlocks.size > blocksBefore) {
     let last = ''
@@ -686,6 +705,9 @@ function advance(input: SimInput): void {
     blockHit = { col, row }
   }
   const died = sim.deaths > deathsBefore
+  // A limited room that ran out of Echoes restarts at once; say so, so the restart reads as a rule
+  // rather than a glitch.
+  if (sim.roomRestarts > roomRestartsBefore) showToast('NOT ENOUGH ECHOES - ROOM RESTARTED', 2500)
   // The recorder reads the box captured *before* the step: `respawnPlayer` moves Pip to the
   // checkpoint in place, so `sim.player` after the step is the respawn point, not the death site.
   if (died && deathRecorder !== null) {
@@ -712,8 +734,12 @@ function advance(input: SimInput): void {
     bigHit: !died && powerBefore === 'super' && sim.power === 'small',
     baronHit,
     echoPlaced: placed,
-    // While the rope is up, the key is a hold that has begun, not a placement that failed.
-    echoRefused: input.echoPressed && placed === null && !roped,
+    // While the rope is up, the key is a hold that has begun, not a placement that failed; a
+    // limited room's blocked press with a live Echo is the start of a hold too.
+    echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked,
+    echoLimitRefused: sim.echoLimitRefused,
+    // With the room's supply spent no spot would do, so the wall is not to blame.
+    echoWall: sim.echoLimitBlocked ? null : echoWall,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.
     warpRefusedText: sim.warpRefused
@@ -1058,7 +1084,7 @@ function applySettingRow(id: MenuItem['id']): boolean {
  * across a reload.
  */
 function skipLevel(): void {
-  const successor = nextLevelId(currentLevel)
+  const successor = openedBy(currentLevel)
   let next = markSkipped(save, currentLevel)
   if (successor !== null) next = unlockLevel(next, successor)
   if (next !== save) {
@@ -1143,7 +1169,7 @@ function confirm(item: MenuItem | undefined): void {
 function previewWorld(): WorldState | null {
   const run = previewRunner.current()
   if (run === null) return null
-  return worldStateOf(run.sim, run.prevX, run.prevY)
+  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion)
 }
 
 /** The menu the renderer draws: the screen's rows, the selection, and the numbers it shows. */
@@ -1274,9 +1300,54 @@ window.addEventListener('keyup', (event) => {
   held.delete(event.code)
 })
 
+/** Where the mouse was last seen on the screen. Null until its first event, which selects nothing. */
+let mouseAt: { x: number; y: number } | null = null
+/** The menu row the mouse button went down on. A click counts only when it comes up on that row again. */
+let mousePress: { screen: GameScreen; index: number } | null = null
+
+/** The menu row under the mouse, or -1: only on the menus it works on, and only as they were drawn last. */
+function rowUnderMouse(event: PointerEvent | MouseEvent): number {
+  if (!mouseWorksOn(screen) || controls.visible() || !canvas || event.target !== canvas) return -1
+  if (renderer.menuRows.screen !== screen) return -1
+  const { x, y } = toPicture(event.clientX, event.clientY, canvas.getBoundingClientRect(), canvas.width, canvas.height)
+  return rowAt(renderer.menuRows.rows, x, y)
+}
+
+/** Select a row with the mouse. */
+function selectRow(index: number): void {
+  if (index === selected) return
+  selected = index
+  audio.play('ui-tick')
+}
+
+// A mouse that lies still never takes the selection from the keyboard or the gamepad. A browser also sends a
+// move when only the picture under the mouse has changed, so the position itself has to be a new one: the one on
+// the screen, because the page can also shift under a still mouse, into fullscreen for example.
+window.addEventListener('pointermove', (event) => {
+  if (event.pointerType !== 'mouse') return
+  const moved = mouseAt !== null && (mouseAt.x !== event.screenX || mouseAt.y !== event.screenY)
+  mouseAt = { x: event.screenX, y: event.screenY }
+  if (!moved) return
+  const index = rowUnderMouse(event)
+  if (index !== -1) selectRow(index)
+})
+
 // A click is a gesture too: a player who clicks the page before pressing a key hears the game.
 window.addEventListener('pointerdown', (event) => {
   if (event.isTrusted) audio.unlock()
+  const index = event.pointerType === 'mouse' && event.button === 0 ? rowUnderMouse(event) : -1
+  mousePress = index === -1 ? null : { screen, index }
+})
+
+// The click is the last event of a press, so nothing of it is left for the screen it opens. The second click of a
+// double click is nothing: the first may have opened a menu with a row of its own under the mouse.
+window.addEventListener('click', (event) => {
+  const press = mousePress
+  mousePress = null
+  const index = rowUnderMouse(event)
+  if (event.detail > 1 || press === null || press.screen !== screen || press.index !== index) return
+  selectRow(index)
+  confirm(menuItems()[index])
 })
 
 // A key still physically down when the tab loses focus never delivers keyup, so the player would
@@ -1482,6 +1553,10 @@ function frame(now: number): void {
     echoes: sim.field.echoes,
     warp: warpFx,
     wells: sim.wells,
+    echoesLeft: sim.rules.echoLimit !== undefined ? sim.echoesLeft : undefined,
+    echoLimit: sim.rules.echoLimit,
+    timedDoors: sim.timedDoors,
+    walls: sim.walls,
     enemies: sim.enemies.enemies,
     mushrooms: sim.powers.mushrooms,
     switches: sim.switches,
@@ -1489,7 +1564,6 @@ function frame(now: number): void {
     props: sim.props,
     cargo: sim.cargo.cargo,
     relicCoins: sim.relicCoins,
-    timedDoors: sim.timedDoors,
     frames: sim.frames,
     ghosts: ghostViews,
     usedBlocks: sim.usedBlocks,
@@ -1556,6 +1630,10 @@ function snapshot() {
     score: sim.score,
     frames: sim.frames,
     deaths: sim.deaths,
+    /** World 5's Echo limit: Echoes left in this room, the room's limit, and rooms restarted spent. */
+    echoesLeft: sim.rules.echoLimit !== undefined ? sim.echoesLeft : null,
+    echoLimit: sim.rules.echoLimit ?? null,
+    roomRestarts: sim.roomRestarts,
     signSeen: sim.signSeen,
     goalReached: sim.goalReached,
     /** Relic Coins collected this run, so the browser check can compare them with the save. */
@@ -1581,6 +1659,8 @@ interface EchoSkyRunTestApi {
   reset(): void
   /** The screen that is up. Only `level` steps the simulation. */
   screen(): GameScreen
+  /** Where the rows of the menu were drawn last, in the picture's pixels, and on which screen. */
+  menuRows(): { screen: GameScreen; rows: readonly RowBox[] }
   /** The menu on screen: its rows, the selected index, and which tile rows are locked. Null while the level plays. */
   menu(): { screen: GameScreen; index: number; items: string[]; locked: boolean[] } | null
   /** The still preview the tile view is showing: its focused level and whether a frame is cached. */
@@ -1676,6 +1756,10 @@ interface EchoSkyRunTestApi {
   layers(): { name: string; above: number; below: number }[]
   /** The level's tile rows, for the seam and gap probes. */
   tiles(): readonly string[]
+  /** The timed doors this frame: their boxes, whether open, and whether a switch starts them. */
+  timedDoors(): { x: number; y: number; open: boolean; switched: boolean }[]
+  /** The moving walls this frame: their left edge, their track and their box. */
+  walls(): { x: number; minX: number; maxX: number; y: number; w: number; h: number }[]
   /** The overlay panel (tally or pause) on the play canvas, or null when none is up. */
   overlayBox(): { x: number; y: number; w: number; h: number } | null
   /** The inks the overlay panel may contain: panel, rim and the font's colours. */
@@ -1713,6 +1797,8 @@ interface EchoSkyRunTestApi {
    * up. The browser check proves a grounded press raises it and a mid-air press does not.
    */
   refusalCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
+  /** The sign of an Echo a wall refused: where the Echo would have stood and the parts in the wall. Null when none is up. */
+  wallSign(): { left: number; box: { x: number; y: number; w: number; h: number }; parts: { x: number; y: number; w: number; h: number }[] } | null
   /** World 3: true while a warp is available. The rope is drawn on exactly this predicate. */
   tetherVisible(): boolean
   /** The warp as it looks now: the rope, how tight it is, the trip's age (-1 when none) and the hint. */
@@ -1810,6 +1896,7 @@ const api: EchoSkyRunTestApi = {
     }
   },
   tileBoxes: () => renderer.tileBoxes(),
+  menuRows: () => renderer.menuRows,
   openScreen(name) {
     resetGame()
     screen = name
@@ -1946,6 +2033,10 @@ const api: EchoSkyRunTestApi = {
   },
   layers: () => renderer.layerCoverage(),
   tiles: () => map.tiles,
+  timedDoors: () =>
+    sim.timedDoors.map((d) => ({ x: d.x, y: d.y, open: timedDoorOpen(d, sim.frames), switched: d.switched === true })),
+  walls: () =>
+    sim.walls.map((w) => ({ x: movingWallX(w, sim.frames), minX: w.minX, maxX: w.maxX, y: w.y, w: w.w, h: w.h })),
   overlayBox: () => renderer.overlayBox,
   overlayInks: () => [INK.panel, INK.brass, INK.brassLight, INK.cream, INK.echo],
   overlayLines: () => [...renderer.overlayLines],
@@ -2015,6 +2106,10 @@ const api: EchoSkyRunTestApi = {
     }
     return cue === null ? null : { ...cue, active: false }
   },
+  wallSign: () =>
+    juice.wallSign === null
+      ? null
+      : { left: juice.wallSignF, box: { ...juice.wallSign.box }, parts: juice.wallSign.parts.map((part) => ({ ...part })) },
   /**
    * World 3: true while a warp is available. The rope is drawn on exactly this predicate, so what
    * the player sees and what the rule allows cannot disagree.
