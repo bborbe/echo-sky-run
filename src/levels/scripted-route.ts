@@ -215,6 +215,8 @@ export interface ScriptedRunOptions {
   readonly maxFrames?: number
   readonly viewport?: { readonly width: number; readonly height: number }
   readonly record?: SimInput[]
+  /** Hold the sprint key from the first move on: a fast route's pace. The route's own waypoints never press it. */
+  readonly sprint?: boolean
 }
 
 /** Play a scripted route through the real `stepSim`, recording take-offs for the toolkit. */
@@ -244,7 +246,8 @@ export function runScriptedRoute(route: readonly RouteWaypoint[], options: Scrip
   for (let frame = 0; frame < maxFrames; frame++) {
     const p = sim.player
     camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, p.grounded)
-    const input = driver.input(sim)
+    const move = driver.input(sim)
+    const input = options.sprint === true && frame > 0 ? { ...move, sprint: true } : move
     const wasGrounded = p.grounded
     const takeoffX = p.x
     const takeoffY = p.y
@@ -282,8 +285,8 @@ export function runScriptedRoute(route: readonly RouteWaypoint[], options: Scrip
 }
 
 /** A route's per-frame input stream on `rows`, recorded through the real step. */
-export function scriptedRouteInputs(route: readonly RouteWaypoint[], rows: readonly string[]): SimInput[] {
+export function scriptedRouteInputs(route: readonly RouteWaypoint[], rows: readonly string[], sprint = false): SimInput[] {
   const inputs: SimInput[] = []
-  runScriptedRoute(route, { rows, record: inputs })
+  runScriptedRoute(route, { rows, record: inputs, sprint })
   return inputs
 }

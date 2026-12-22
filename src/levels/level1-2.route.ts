@@ -77,3 +77,42 @@ export function runLevel12Route(options: Partial<ScriptedRunOptions> = {}): Auto
 export function level12RouteInputs(rows: readonly string[] = LEVEL_1_2_ROWS): SimInput[] {
   return scriptedRouteInputs(LEVEL_1_2_ROUTE, rows)
 }
+
+/**
+ * The fast route: the same turn round the sluice at a full sprint. It leaves the Echo in each gear on the
+ * run instead of from a stand, and takes the wheel pit's first ledge off the last step behind the pen,
+ * so it needs three Echoes, not four. It does not take the way through the attic, which skips the first gate.
+ */
+export const LEVEL_1_2_FAST_ROUTE: readonly RouteWaypoint[] = [
+  { dir: 'left', x: 574, jump: true, end: 'grounded' },
+  { dir: 'left', x: 487, jump: true, end: 'grounded' },
+  // Off the street's ledge past the first gear, and through the gate into the shaft.
+  { dir: 'left', x: 268, jump: true, echo: true, echoFrom: atGear(SWITCH.granary.row), end: 'standing' },
+  { dir: 'left', x: 31, stop: true, end: 'stop' },
+  // From the shaft's last ledge straight to the second gear: he flies on, so the Echo is left late.
+  { dir: 'right', x: 119, jump: true, echo: true, echoFrom: SWITCH.cellar.row * TILE + 9, end: 'standing' },
+  { dir: 'right', x: 409, jump: true, end: 'grounded' },
+  { dir: 'right', x: 547, jump: true, end: 'grounded' },
+  { dir: 'right', x: 703, jump: true, end: 'grounded' },
+  // Up the pit.
+  { dir: 'right', x: 856, stop: true, end: 'stop' },
+  { dir: 'left', x: 852, jump: true, end: 'grounded' },
+  { dir: 'right', x: 831, jump: true, end: 'grounded' },
+  { dir: 'left', x: 860, jump: true, landX: 800, end: 'grounded' },
+  // The race, already running.
+  { dir: 'left', x: 805, jump: true, echo: true, echoFrom: atGear(SWITCH.race.row), end: 'standing' },
+  { dir: 'left', x: 430, end: 'goal' },
+]
+
+/** The fast route's clear, in frames. A measurement of its own: no medal time is derived from it. */
+export const LEVEL_1_2_FAST_FRAMES = 973
+
+/** Play 1-2's fast route on the populated level. */
+export function runLevel12FastRoute(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
+  return runScriptedRoute(LEVEL_1_2_FAST_ROUTE, { rows: LEVEL_1_2_ROWS, sprint: true, ...options })
+}
+
+/** The fast route's per-frame input stream, for the tests and the browser check. */
+export function level12FastRouteInputs(): SimInput[] {
+  return scriptedRouteInputs(LEVEL_1_2_FAST_ROUTE, LEVEL_1_2_ROWS, true)
+}

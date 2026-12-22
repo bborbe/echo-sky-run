@@ -13,6 +13,7 @@
 import type { AutopilotRun } from '../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 import type { SimInput } from '../game/sim.ts'
+import { TILE } from '../physics/constants.ts'
 import { LEVEL_1_1_ROWS, LEVEL_1_1_SECTION_BOUNDS } from './level1-1.level.ts'
 import {
   createRouteDriver,
@@ -73,9 +74,38 @@ export function level11RouteInputs(rows: readonly string[] = LEVEL_1_1_ROWS): Si
 /** The route's no-sprint clear — 1-1's automatic-clear reference, in frames. */
 export const LEVEL_1_1_ROUTE_FRAMES = 1407
 
-/** Compatibility name used by the rating inputs and the fast-route test. */
-export function runLevel11FastRoute(): AutopilotRun {
-  return runLevel11Route()
+/**
+ * The fast route: a full sprint from the first step, and another way through the level than the route
+ * above. The sprint clears the plank and the pit without an Echo and goes up to the launch ledge from the
+ * grass on its near side, not round behind the mill. Only the leap through the sails takes an Echo.
+ */
+export const LEVEL_1_1_FAST_ROUTE: readonly RouteWaypoint[] = [
+  { dir: 'right', x: 39, jump: true, end: 'grounded' },
+  { dir: 'right', x: 138, jump: true, end: 'grounded' },
+  // Off the terrace onto the plank, over the gallery, and across the pit.
+  { dir: 'right', x: 238, jump: true, end: 'grounded' },
+  { dir: 'right', x: 418, jump: true, end: 'grounded' },
+  { dir: 'right', x: 619, jump: true, end: 'grounded' },
+  // Under the mill, up on the grass and on up to the ledge.
+  { dir: 'right', x: 862, jump: true, end: 'grounded' },
+  { dir: 'right', x: 910, jump: true, end: 'grounded' },
+  { dir: 'right', x: 1021, jump: true, end: 'grounded' },
+  { dir: 'left', x: 1087, jump: true, echo: true, echoFrom: 7 * TILE, end: 'grounded' },
+  // Home over the pens. No jump off the first roof: from there a sprint jump leaves the top of the level.
+  { dir: 'left', x: 580, jump: true, end: 'grounded' },
+  { dir: 'left', x: 406, jump: true, end: 'grounded' },
+  { dir: 'left', x: 40, end: 'goal' },
+]
+
+/** The fast route's clear, in frames. A measurement of its own: no medal time is derived from it. */
+export const LEVEL_1_1_FAST_FRAMES = 808
+
+/** Play 1-1's fast route on the populated level. */
+export function runLevel11FastRoute(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
+  return runScriptedRoute(LEVEL_1_1_FAST_ROUTE, { rows: LEVEL_1_1_ROWS, sprint: true, ...options })
 }
 
-export const LEVEL_1_1_FAST_FRAMES = LEVEL_1_1_ROUTE_FRAMES
+/** The fast route's per-frame input stream, for the tests and the browser check. */
+export function level11FastRouteInputs(): SimInput[] {
+  return scriptedRouteInputs(LEVEL_1_1_FAST_ROUTE, LEVEL_1_1_ROWS, true)
+}

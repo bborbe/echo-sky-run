@@ -1,10 +1,10 @@
 /**
- * Level 1-1's scripted route, measured through the real `stepSim`.
+ * Level 1-1's fast route, measured through the real `stepSim`.
  *
- * First Flight turns round at the mill, so its route is the level's own waypoint plan rather than
- * the general rightward autopilot. The route must clear the populated level with no death, hold the
- * collision invariants on every frame, add no blind landing, and beat the recorded casual run
- * (`RUN` in `level1-1.test.ts`, 1598 f) while earning the author medal.
+ * It is a run of its own: a full sprint that takes another way than the walking route the medal times are
+ * derived from. It must clear the populated level with no death, hold the collision invariants on every
+ * frame, add no blind landing, be 40-50 % faster than the recorded casual run (`RUN` in
+ * `level1-1.test.ts`, 1598 f), and earn the author medal.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -12,16 +12,16 @@ import { TOOLKIT_VIEWPORT } from '../toolkit/autopilot.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { MEDAL_FACTOR } from '../game/medals.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
-import { isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { CHECKPOINT, GOAL, isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { logicalViewWidth } from '../render/camera.ts'
 import { blindJumps } from '../toolkit/blind-jump.ts'
-import { LEVEL_1_1_ROWS, LEVEL_1_1_SECTION_BOUNDS } from './level1-1.level.ts'
+import { LEVEL_1_1_ROWS, LEVEL_1_1_SECTION_BOUNDS, PIT } from './level1-1.level.ts'
 import {
   LEVEL_1_1_AUTOPILOT_FRAMES,
   LEVEL_1_1_CASUAL_FRAMES,
   LEVEL_1_1_MEDAL_TIMES,
 } from './level1-1.times.ts'
-import { createLevel11RouteDriver, LEVEL_1_1_FAST_FRAMES, runLevel11FastRoute } from './level1-1.route.ts'
+import { LEVEL_1_1_FAST_FRAMES, level11FastRouteInputs, runLevel11FastRoute, runLevel11Route } from './level1-1.route.ts'
 
 const MAP = parseLevel(LEVEL_1_1_ROWS)
 const VIEW_W = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
@@ -46,23 +46,26 @@ function inWorld(map: TileMap, box: { x: number; y: number; w: number; h: number
 }
 
 describe('level 1-1 fast route', () => {
-  it('clears on the populated level with no deaths and three Echoes', () => {
+  it('clears on the populated level with no deaths and one Echo, the leap through the sails', () => {
     const run = runLevel11FastRoute()
 
     expect(run.won).toBe(true)
     expect(run.died).toBe(false)
     expect(run.deaths).toBe(0)
-    expect(run.echoesPlaced).toBe(3)
+    expect(run.echoesPlaced).toBe(1)
+    expect(run.echoPlacementsX[0]! / TILE).toBeGreaterThan(65)
     expect(run.frames).toBe(LEVEL_1_1_FAST_FRAMES)
   })
 
-  it('clears faster than the recorded casual run', () => {
+  it('clears 40–50 % below the recorded casual run, and well below the route the medals come from', () => {
     const run = runLevel11FastRoute()
+    const ratio = run.frames / LEVEL_1_1_CASUAL_FRAMES
 
-    // The scripted route (1407 f) is shorter than the recorded First Flight run (1598 f); the old
-    // 40–50 % designer-band expectation belonged to the retired layout and is not re-invented.
-    expect(run.frames).toBeLessThan(LEVEL_1_1_CASUAL_FRAMES)
-    expect(LEVEL_1_1_FAST_FRAMES).toBe(LEVEL_1_1_AUTOPILOT_FRAMES)
+    // 40 % faster is 0.60 of the casual time; 50 % faster is 0.50. Both edges inclusive.
+    expect(ratio).toBeGreaterThanOrEqual(0.5)
+    expect(ratio).toBeLessThanOrEqual(0.6)
+    // The medal base is another run: were the two ever one again, the medal check below could not fail.
+    expect(run.frames).toBeLessThan(0.75 * runLevel11Route().frames)
   })
 
   it('is fast enough to earn the author medal, so the route and the medal table agree', () => {
@@ -72,18 +75,17 @@ describe('level 1-1 fast route', () => {
 
   it('holds the collision invariants on every frame', () => {
     const sim = createSim(MAP)
-    const driver = createLevel11RouteDriver()
+    const bad: string[] = []
     let frames = 0
 
-    for (let frame = 0; frame < 4000; frame++) {
-      stepSim(sim, driver.input(sim))
+    for (const input of level11FastRouteInputs()) {
+      stepSim(sim, input)
       const box = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }
-      expect(inWorld(MAP, box)).toBe(true)
-      expect(overlapsSolid(MAP, box)).toBe(false)
+      if (!inWorld(MAP, box) || overlapsSolid(MAP, box)) bad.push(`frame ${frames} at ${box.x},${box.y}`)
       frames += 1
-      if (sim.goalReached || sim.deaths > 0) break
     }
 
+    expect(bad).toEqual([])
     expect(sim.goalReached).toBe(true)
     expect(sim.deaths).toBe(0)
     expect(frames).toBe(LEVEL_1_1_FAST_FRAMES)
@@ -97,8 +99,22 @@ describe('level 1-1 fast route', () => {
   it('splits at the level own beats, in order', () => {
     expect(LEVEL_1_1_SECTION_BOUNDS.length).toBe(3)
     expect([...LEVEL_1_1_SECTION_BOUNDS].sort((a, b) => a - b)).toEqual([...LEVEL_1_1_SECTION_BOUNDS])
+    // The plank's near end, the pit's lip, and the valley flag under the mill.
     expect(tileAt(MAP, 23, 15)).toBe('=')
+    expect(tileAt(MAP, 22, 15)).toBe('.')
     expect(LEVEL_1_1_SECTION_BOUNDS[0]).toBe(23 * TILE)
+    expect(isSolid(tileAt(MAP, 38, 20))).toBe(true)
+    expect(isSolid(tileAt(MAP, 39, 20))).toBe(false)
+    expect(PIT.fromCol).toBe(39)
+    expect(LEVEL_1_1_SECTION_BOUNDS[1]).toBe(39 * TILE)
+    expect(tileAt(MAP, 56, 20)).toBe(CHECKPOINT)
+    expect(LEVEL_1_1_SECTION_BOUNDS[2]).toBe(56 * TILE)
+  })
+
+  it('has its one goal flag on the balcony over the start', () => {
+    const flags = LEVEL_1_1_ROWS.flatMap((row, r) => [...row].flatMap((ch, c) => (ch === GOAL ? [[c, r]] : [])))
+    expect(flags).toEqual([[3, 13]])
+    expect(isSolid(tileAt(MAP, 3, 14))).toBe(true)
   })
 
   it('keeps the recorded medal factor the source of the thresholds', () => {
