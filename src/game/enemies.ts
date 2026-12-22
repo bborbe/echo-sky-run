@@ -15,9 +15,11 @@ export const GUST_WING_W = 16
 export const GUST_WING_H = 16
 export const CHASER_BOT_W = 16
 export const CHASER_BOT_H = 16
-/** Crate-Crab is wider than tall — a barrel lid on short legs. */
+/** Crate-Crab is wider than tall — a barrel lid on short legs; Hook-Gull is one tile square. */
 export const CRATE_CRAB_W = 20
 export const CRATE_CRAB_H = 16
+export const HOOK_GULL_W = 16
+export const HOOK_GULL_H = 16
 /** Steam-Turtle is a tile wide and a tile and a half tall. */
 export const STEAM_TURTLE_W = 16
 export const STEAM_TURTLE_H = 24
@@ -54,6 +56,17 @@ export const CRATE_CRAB_COOLDOWN_F = 30
 /** How close to the crab's own feet an Echo rider must be vertically for it to notice. */
 export const CRATE_CRAB_BAND_PX = 12
 
+/** A Hook-Gull dives at this speed once its lock-on completes. */
+export const HOOK_GULL_DIVE_SPEED = 2.5
+/** Frames the lock-on shows before the dive: 30 f = 0.5 s, the telegraph. */
+export const HOOK_GULL_LOCK_F = 30
+/** How far a moving Echo can be for the gull to lock on, in px. */
+export const HOOK_GULL_RANGE_PX = 140
+/** Longest dive, in frames, before the gull pulls up and returns to its hover. */
+export const HOOK_GULL_DIVE_F = 100
+/** How fast the gull flies back to its hover spot. */
+export const HOOK_GULL_RETURN_SPEED = 1.5
+
 /** A kicked shell slides at 3 px/f — six times its owner's walk, so it is a projectile, not a walker. */
 export const SHELL_SPEED = 3
 
@@ -84,6 +97,7 @@ export type EnemyKind =
   | 'gust-wing'
   | 'chaser-bot'
   | 'crate-crab'
+  | 'hook-gull'
 /**
  * `walk` is a live enemy, `shell` a stomped turtle at rest, `sliding` a shell kicked into motion, and
  * `carried` a shell in Pip's hands — which follows him and collides with nothing.
@@ -105,7 +119,7 @@ export interface Enemy {
   age: number
   /** Frames the player has been inside the wind-up range; resets to 0 once he is clear of it. */
   windup: number
-  /** The Gust-Wing's path centre; every other enemy ignores it. */
+  /** The Gust-Wing's path centre and the Hook-Gull's hover height; every other enemy ignores it. */
   baseY: number
   /**
    * Crate-Crab: frames into its snap cycle. 0 is patrolling, 1..CRATE_CRAB_WINDUP_F is the visible
@@ -117,6 +131,21 @@ export interface Enemy {
   snapDir?: -1 | 1
   /** Crate-Crab: frames before it may wind up again. */
   cooldown?: number
+  /**
+   * Hook-Gull: frames its lock-on has been held. 0 is scanning, 1..HOOK_GULL_LOCK_F is the lock-on
+   * telegraph, and it stays at HOOK_GULL_LOCK_F through the dive.
+   */
+  lock?: number
+  /** Hook-Gull: frames of dive left; 0 when it is hovering or returning. */
+  dive?: number
+  /** Hook-Gull: the dive's velocity, px/frame. */
+  dx?: number
+  dy?: number
+  /** Hook-Gull: where it hovers. */
+  homeX?: number
+  /** Hook-Gull: the projected point on the Echo's path it is locked on to. */
+  targetX?: number
+  targetY?: number
   /** Set the frame the enemy leaves play; the field drops it before returning. */
   dead: boolean
 }
@@ -168,6 +197,8 @@ export function sizeOf(kind: EnemyKind): { w: number; h: number } {
       return { w: CHASER_BOT_W, h: CHASER_BOT_H }
     case 'crate-crab':
       return { w: CRATE_CRAB_W, h: CRATE_CRAB_H }
+    case 'hook-gull':
+      return { w: HOOK_GULL_W, h: HOOK_GULL_H }
     default:
       return { w: GEAR_GOOMBA_W, h: GEAR_GOOMBA_H }
   }
@@ -181,6 +212,8 @@ function speedOf(kind: EnemyKind): number {
       return CHASER_SPEED
     case 'crate-crab':
       return CRATE_CRAB_SPEED
+    case 'hook-gull':
+      return 0
     default:
       return ENEMY_WALK_SPEED
   }
@@ -210,6 +243,13 @@ export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 =
     snap: 0,
     snapDir: dir,
     cooldown: 0,
+    lock: 0,
+    dive: 0,
+    dx: 0,
+    dy: 0,
+    homeX: x,
+    targetX: x,
+    targetY: y,
     dead: false,
   }
 }
@@ -333,6 +373,100 @@ function crabSnapBox(e: Enemy): Box {
 }
 
 /**
+ * The nearest MOVING Echo the gull can lock on to, or null. A standing Echo — no `vx`, or a momentum
+ * Echo stopped by a wall — is never a target, and neither is Pip: the gull only ever aims at a ghost
+ * that is actually travelling.
+ */
+export function hookGullTarget(e: Enemy, echoes: readonly EchoBox[]): EchoBox | null {
+  const cx = e.x + e.w / 2
+  const cy = e.y + e.h / 2
+  let best: EchoBox | null = null
+  let bestDist = HOOK_GULL_RANGE_PX
+  for (let i = 0; i < echoes.length; i++) {
+    const b = echoes[i]
+    if ((b.vx ?? 0) === 0) continue
+    const d = Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - cy)
+    if (d <= bestDist) {
+      best = b
+      bestDist = d
+    }
+  }
+  return best
+}
+
+/**
+ * Advance a Hook-Gull one fixed step. It hovers at its home spot scanning for a moving Echo; on one
+ * in range it holds a visible lock-on for `HOOK_GULL_LOCK_F` frames, then dives along the Echo's
+ * projected path — the Echo's own `vx` carried forward by the time the dive takes — so the ghost is
+ * the bait. When the dive ends (its time runs out or it meets terrain) it flies back to its hover and
+ * scans again. It never aims at Pip; a hit on Pip happens only because he was riding the Echo it
+ * dived at.
+ */
+function stepHookGull(e: Enemy, map: TileMap, echoes: readonly EchoBox[]): void {
+  e.age += 1
+  const dive = e.dive ?? 0
+  if (dive > 0) {
+    e.dive = dive - 1
+    const moved = moveBox(enemyBox(e), e.dx ?? 0, e.dy ?? 0, map)
+    e.x = moved.x
+    e.y = moved.y
+    if (moved.hitLeft || moved.hitRight || moved.hitTop || moved.hitBottom) e.dive = 0
+    if ((e.dive ?? 0) === 0) e.lock = 0
+    return
+  }
+
+  const homeX = e.homeX ?? e.x
+  const backX = homeX - e.x
+  const backY = e.baseY - e.y
+  const backDist = Math.hypot(backX, backY)
+  if (backDist > 0.01) {
+    // Flying home after a dive: the lock is dropped, so a returning gull never dives again mid-flight.
+    e.lock = 0
+    const stepLen = Math.min(backDist, HOOK_GULL_RETURN_SPEED)
+    e.x += (backX / backDist) * stepLen
+    e.y += (backY / backDist) * stepLen
+    return
+  }
+
+  const target = hookGullTarget(e, echoes)
+  if (target === null) {
+    e.lock = 0
+    return
+  }
+  const evx = target.vx ?? 0
+  const gx = e.x + e.w / 2
+  const gy = e.y + e.h / 2
+  const ex = target.x + target.w / 2
+  const ey = target.y + target.h / 2
+  // The Echo's projected point: where it will be when a dive at HOOK_GULL_DIVE_SPEED arrives. Two
+  // passes settle the intercept for a steady horizontal Echo.
+  let t = Math.hypot(ex - gx, ey - gy) / HOOK_GULL_DIVE_SPEED
+  t = Math.hypot(ex + evx * t - gx, ey - gy) / HOOK_GULL_DIVE_SPEED
+  e.targetX = ex + evx * t
+  e.targetY = ey
+  const lock = e.lock ?? 0
+  if (lock < HOOK_GULL_LOCK_F) {
+    e.lock = lock + 1
+    return
+  }
+
+  // Lock-on complete: dive along the projected path.
+  const toX = e.targetX - gx
+  const toY = e.targetY - gy
+  const len = Math.hypot(toX, toY)
+  e.dive = HOOK_GULL_DIVE_F
+  e.dx = len > 0 ? (toX / len) * HOOK_GULL_DIVE_SPEED : 0
+  e.dy = len > 0 ? (toY / len) * HOOK_GULL_DIVE_SPEED : HOOK_GULL_DIVE_SPEED
+  const moved = moveBox(enemyBox(e), e.dx, e.dy, map)
+  e.x = moved.x
+  e.y = moved.y
+  if (moved.hitLeft || moved.hitRight || moved.hitTop || moved.hitBottom) {
+    e.dive = 0
+    e.lock = 0
+  }
+}
+
+/**
  * Advance every enemy one fixed step and resolve what each did to Pip. Mutates the field.
  *
  * A carried shell is pinned above Pip's head and touches nothing. A sliding shell kills the walkers
@@ -365,6 +499,13 @@ export function stepEnemies(
       e.x = flown.x
       if (flown.hitLeft || flown.hitRight) e.vx = -e.vx
       e.y = e.baseY + Math.sin((e.age * 2 * Math.PI) / GUST_WING_PERIOD_F) * GUST_WING_AMPLITUDE
+      if (e.x < -2 * TILE || e.x > map.cols * TILE + 2 * TILE) e.dead = true
+      continue
+    }
+
+    // A Hook-Gull hovers above, locks on to a moving Echo and dives at its projected path.
+    if (e.kind === 'hook-gull') {
+      stepHookGull(e, map, echoes)
       if (e.x < -2 * TILE || e.x > map.cols * TILE + 2 * TILE) e.dead = true
       continue
     }
@@ -459,7 +600,13 @@ export function stepEnemies(
 
     if (stomps(player, playerVy, e)) {
       STOMPED.push(e)
-      if (e.kind === 'gear-goomba' || e.kind === 'gust-wing' || e.kind === 'crate-crab') e.dead = true
+      if (
+        e.kind === 'gear-goomba' ||
+        e.kind === 'gust-wing' ||
+        e.kind === 'crate-crab' ||
+        e.kind === 'hook-gull'
+      )
+        e.dead = true
       else if (e.kind === 'steam-turtle') toShell(e)
       else if (e.kind === 'chaser-bot') {
         e.hp -= 1
@@ -471,6 +618,13 @@ export function stepEnemies(
     // A resting shell is an object to pick up or kick, not a hazard — the caller handles it through
     // touchShell. Only a sliding shell hurts on contact.
     if (e.mode === 'shell') continue
+
+    // A Hook-Gull is harmless while it hovers and hurts only in its dive. The lock-on it showed for
+    // half a second is the telegraph, so a diving touch needs no further wind-up.
+    if (e.kind === 'hook-gull') {
+      if ((e.dive ?? 0) > 0 && overlaps(player, enemyBox(e))) hit = true
+      continue
+    }
 
     // A spiked top is a hazard surface, not an attack: a landing on it hurts at once, because the
     // visible spikes are the telegraph. Every other contact waits out the wind-up.

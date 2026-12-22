@@ -416,8 +416,9 @@ export const NIMBUS_FLY: readonly Mask[] = [
 
 // ---- Brasswater Harbour's enemies ------------------------------------------------------------
 // Each is drawn 18×18 around its 16×16 hitbox and faces left; the atlas mirrors it for the right.
-// The Crate-Crab is a wide wooden barrel-lid crab with one brass claw, so it never reads as the round
-// brass Gear-Goomba.
+// The Crate-Crab is a square timber crate with a steel pincer, so it never reads as the round brass
+// Gear-Goomba; the Hook-Gull is a white-headed seabird with a swept steel wing, apart from the
+// Gust-Wing's brass V.
 
 export const CRATE_CRAB_KEYS: Keys = {
   o: 'outline',
@@ -559,4 +560,124 @@ export const CRATE_CRAB_CLAW: Mask = [
   'BBBBBBBBBBB...........',
   'bbbbbbbbbbb...........',
   '......................',
+]
+
+export const HOOK_GULL_KEYS: Keys = {
+  o: 'outline',
+  w: 'white',
+  W: 'cream',
+  s: 'steel',
+  S: 'steelLight',
+  a: 'amber',
+  c: 'copper',
+}
+
+/** Hook-Gull in flight: a white-headed seabird with a swept steel wing, wings high then low. 18×18, faces left. */
+export const HOOK_GULL_FLY: readonly Mask[] = [
+  [
+    '.........SSS......',
+    '........SSSSS.....',
+    '.......SSSSSSS....',
+    '......SSSSSSSSS...',
+    '.....SSSSSSSSSS...',
+    '...wwwwSSSSSSSSS..',
+    '..wwwwwwSSSSSSSSS.',
+    'aawwwwwwSSSSSSSSSS',
+    'aawwwwwwSSSSSSSSS.',
+    '.awwwwwSSSSSSSSS..',
+    '..wwwwWWSSSSSSS...',
+    '...wwwWWSSSSSS....',
+    '....wwWWSSSS......',
+    '.....wWWSSS.......',
+    '......wWWs........',
+    '......c.c.........',
+    '.....cc.cc........',
+    '....cc...cc.......',
+  ],
+  [
+    '..................',
+    '..................',
+    '...wwww...........',
+    '..wwwwww..........',
+    'aawwwwww....SS....',
+    'aawwwwww...SSSS...',
+    '.awwwwww..SSSSSS..',
+    '..wwwwWW..SSSSSSSS',
+    '...wwwWWSSSSSSSSSS',
+    '....wwWWSSSSSSSSSS',
+    '.....wWWSSSSSSSSS.',
+    '......wWWSSSSSS...',
+    '.......wWSSSSS....',
+    '........wWSSS.....',
+    '.......c.ws.......',
+    '......cc..c.......',
+    '.....cc...cc......',
+    '....cc.....cc.....',
+  ],
+]
+
+/** Hook-Gull locked on: wings raised high and eyes glowing amber, the visible tell before the dive. */
+export const HOOK_GULL_LOCK: readonly Mask[] = [
+  [
+    '....SSS...........',
+    '...SSSSS..........',
+    '..SSSSSSS.........',
+    '.SSSSSSSS.........',
+    '.SSSSSSSSS........',
+    '..wwwwSSSSSSS.....',
+    '.wwwwwwSSSSSSS....',
+    '.waawwwSSSSSSSSSS.',
+    '.waawwwSSSSSSSSSSS',
+    'aawwwwwSSSSSSSSSSS',
+    '.awwwwWWSSSSSSS...',
+    '..wwwWWSSSSSS.....',
+    '...wwWWSSSS.......',
+    '....wWWSSS........',
+    '.....wWWs.........',
+    '.....c.c..........',
+    '....cc.cc.........',
+    '...cc...cc........',
+  ],
+  [
+    '.....SSS..........',
+    '....SSSSS.........',
+    '...SSSSSSS........',
+    '..SSSSSSSS........',
+    '..SSSSSSSSS.......',
+    '..wwwwSSSSSSS.....',
+    '.wwwwwwSSSSSSS....',
+    '.waawwwSSSSSSSSSS.',
+    '.waawwwSSSSSSSSSSS',
+    'aawwwwwSSSSSSSSSSS',
+    '.awwwwWWSSSSSSS...',
+    '..wwwWWSSSSSS.....',
+    '...wwWWSSSS.......',
+    '....wWWSSS........',
+    '.....wWWs.........',
+    '.....c.c..........',
+    '....cc.cc.........',
+    '...cc...cc........',
+  ],
+]
+
+/** Hook-Gull mid-dive: wings folded to a dart, beak and talons thrust forward. Held for the dive. */
+export const HOOK_GULL_DIVE: Mask = [
+  '..........SSS.....',
+  '.........SSSSS....',
+  '........SSSSSSS...',
+  '.......SSSSSSSS...',
+  '......SSSSSSSSS...',
+  '.....SSSSSSSSSS...',
+  '....SSSSSSSSSSS...',
+  '...SSSSSSSSSSSSSSS',
+  '..wwwSSSSSSSSSSSSS',
+  '.wwwwwwSSSSSSSSSSS',
+  'aawwwwwSSSSSSSS...',
+  '.aawwwWWSSSSSS....',
+  '..cwwWWSSSSS......',
+  '.cc.wWWSSSS.......',
+  'cc...wWWs.........',
+  '......ww..........',
+  '.....c..c.........',
+  '....cc..cc........',
 ]

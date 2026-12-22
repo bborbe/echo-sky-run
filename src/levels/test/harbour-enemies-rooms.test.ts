@@ -3,13 +3,15 @@ import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { resolveLevel } from '../resolve.ts'
 import { findTestRoom } from '../test-rooms.ts'
 import { LEVEL_META as CRAB_META, LEVEL_ROWS as CRAB_ROWS } from './test-crate-crab.level.ts'
+import { LEVEL_META as GULL_META, LEVEL_ROWS as GULL_ROWS } from './test-hook-gull.level.ts'
 
-// The harbour enemy test rooms: each resolves from its own debug id, wears the Brasswater Harbour
+// The two harbour enemy rooms: each resolves from its own debug id, wears the Brasswater Harbour
 // kit, is about one to two screens wide, and places the enemy it is named for. Their kits follow
 // the same planting rules as the harbour showcase's.
 
 const ROOMS = [
   { id: 'test-crate-crab', meta: CRAB_META, rows: CRAB_ROWS, enemy: 'c', momentum: false },
+  { id: 'test-hook-gull', meta: GULL_META, rows: GULL_ROWS, enemy: 'k', momentum: true },
 ] as const
 
 describe('the harbour enemy test rooms', () => {

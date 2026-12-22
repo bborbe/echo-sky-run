@@ -9,6 +9,8 @@ import {
   GEAR_GOOMBA_W,
   GUST_WING_H,
   GUST_WING_W,
+  HOOK_GULL_H,
+  HOOK_GULL_W,
   SHELL_H,
   SHELL_W,
   SPIKE_BEETLE_H,
@@ -53,6 +55,8 @@ const MOVING = new Set([
   'chaser-bot-walk',
   'crate-crab-walk',
   'crate-crab-windup',
+  'hook-gull-fly',
+  'hook-gull-lock',
   'nimbus-fly',
   'windmill-spin',
   'piston-legs',
@@ -159,6 +163,9 @@ describe('the sprite catalogue', () => {
       'crate-crab-windup',
       'crate-crab-snap',
       'crate-crab-claw',
+      'hook-gull-fly',
+      'hook-gull-lock',
+      'hook-gull-dive',
       'nimbus-fly',
       'echo-switch',
       'echo-door',
@@ -202,6 +209,9 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     ['crate-crab-walk', CRATE_CRAB_W, CRATE_CRAB_H],
     ['crate-crab-windup', CRATE_CRAB_W, CRATE_CRAB_H],
     ['crate-crab-snap', CRATE_CRAB_W, CRATE_CRAB_H],
+    ['hook-gull-fly', HOOK_GULL_W, HOOK_GULL_H],
+    ['hook-gull-lock', HOOK_GULL_W, HOOK_GULL_H],
+    ['hook-gull-dive', HOOK_GULL_W, HOOK_GULL_H],
   ] as const
 
   it('keeps every hazard hitbox at 85–90 % of what is drawn, on each axis', () => {
@@ -231,6 +241,9 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     expect(drawn('crate-crab-windup')).toEqual({ w: 23, h: 18 })
     expect(drawn('crate-crab-snap')).toEqual({ w: 23, h: 18 })
     expect(drawn('crate-crab-claw')).toEqual({ w: 22, h: 12 })
+    expect(drawn('hook-gull-fly')).toEqual({ w: 18, h: 18 })
+    expect(drawn('hook-gull-lock')).toEqual({ w: 18, h: 18 })
+    expect(drawn('hook-gull-dive')).toEqual({ w: 18, h: 18 })
     expect(drawn('piston-head')).toEqual({ w: 36, h: PISTON_H })
   })
 

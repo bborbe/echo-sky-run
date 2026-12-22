@@ -58,9 +58,10 @@ const ENEMY_LABEL: Readonly<Record<string, string>> = {
   w: 'gust-wing',
   r: 'chaser-bot',
   c: 'crate-crab',
+  k: 'hook-gull',
 }
 /** Tiles that count as live content for the route-fork rule. */
-const LIVE_CONTENT = new Set(['?', 'g', 't', 'b', 'w', 'r', 'c', 's', 'X', 'H', 'n'])
+const LIVE_CONTENT = new Set(['?', 'g', 't', 'b', 'w', 'r', 'c', 'k', 's', 'X', 'H', 'n'])
 const OPTION_TILE_LABEL: Readonly<Record<string, string>> = {
   X: 'secret-switch',
   H: 'hint-stone',

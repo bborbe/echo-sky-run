@@ -5,7 +5,7 @@
  * The step path is under a zero-allocation budget, so the watcher keeps scalars between `before` and
  * `after` and writes into one reused event list.
  */
-import { CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
+import { CRATE_CRAB_WINDUP_F, HOOK_GULL_DIVE_F } from '../game/enemies.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
 import type { SimInput, SimState } from '../game/sim.ts'
 import { switchPressed } from '../game/switches.ts'
@@ -178,14 +178,19 @@ export class SoundWatcher {
     // The Echo switch and its door used to be silent: both recipes existed and nothing fired them.
     // A press speaks once, and a door speaks on either transition (open or close) — one voice per
     // frame, so two doors changing together still arrive as one cue.
-    // The Crate-Crab speaks on the frame its snap starts (the first live-claw frame, after the
-    // wind-up). One voice per frame, like the pistons: a row of crabs snapping together arrives once.
+    // The harbour enemies speak on the frame their attack starts: the Crate-Crab's snap (the first
+    // live-claw frame, after the wind-up) and the Hook-Gull's dive (the frame it leaves its lock-on).
+    // One voice per frame, like the pistons: a row of crabs snapping together still arrives once.
     let snapped = false
+    let dived = false
     for (let i = 0; i < sim.enemies.enemies.length; i++) {
       const e = sim.enemies.enemies[i]
       if (!snapped && e.kind === 'crate-crab' && e.snap === CRATE_CRAB_WINDUP_F + 1) {
         snapped = true
         out.push('crate-crab-snap')
+      } else if (!dived && e.kind === 'hook-gull' && e.dive === HOOK_GULL_DIVE_F) {
+        dived = true
+        out.push('hook-gull-dive')
       }
     }
 

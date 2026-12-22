@@ -38,6 +38,7 @@ import {
   GOAL,
   GUST_WING,
   HINT_STONE,
+  HOOK_GULL,
   LATCHED_DOOR,
   NIMBUS,
   PISTON,
@@ -748,6 +749,7 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [GUST_WING, 'enemy'],
   [CHASER_BOT, 'enemy'],
   [CRATE_CRAB, 'enemy'],
+  [HOOK_GULL, 'enemy'],
   [NIMBUS, 'nimbus'],
 ])
 
@@ -1192,6 +1194,16 @@ export class WorldPainter {
         const cy = Math.round(enemy.y + 2)
         ctx.drawImage(claw, cx, cy)
       }
+    } else if (enemy.kind === 'hook-gull') {
+      const dive = enemy.dive ?? 0
+      const lock = enemy.lock ?? 0
+      const targetX = enemy.targetX ?? enemy.x
+      const dir = dive > 0 ? ((enemy.dx ?? 0) >= 0 ? 1 : -1) : targetX >= enemy.x + enemy.w / 2 ? 1 : -1
+      const look: -1 | 1 = dir > 0 ? -1 : 1
+      if (lock > 0 || dive > 0) this.drawLockLine(ctx, enemy)
+      if (dive > 0) img = this.frame('hook-gull-dive', 0, look)
+      else if (lock > 0) img = this.frame('hook-gull-lock', Math.floor(tick / 5), look)
+      else img = this.frame('hook-gull-fly', Math.floor(tick / 8), look)
     } else if (enemy.mode === 'walk') {
       img = this.frame('turtle-walk', Math.floor(tick / 10), facing)
     } else if (enemy.mode === 'sliding') {
@@ -1201,6 +1213,31 @@ export class WorldPainter {
     }
     const o = spriteOrigin(enemy, img.width, img.height)
     ctx.drawImage(img, o.x, o.y)
+  }
+
+  /**
+   * The Hook-Gull's lock-on sight: a dashed amber line from the bird to the point on the Echo's
+   * projected path it has committed to, with a small box on that point. It is drawn while the lock
+   * holds and through the dive, so the player can see which ghost is being aimed at before the bird
+   * moves — the ghost is the bait, and this is what makes that readable.
+   */
+  private drawLockLine(ctx: CanvasRenderingContext2D, enemy: Enemy): void {
+    const gx = Math.round(enemy.x + enemy.w / 2) + 0.5
+    const gy = Math.round(enemy.y + enemy.h / 2) + 0.5
+    const tx = Math.round(enemy.targetX ?? enemy.x) + 0.5
+    const ty = Math.round(enemy.targetY ?? enemy.y) + 0.5
+    ctx.save()
+    ctx.strokeStyle = this.palette.amber
+    ctx.globalAlpha = 0.9
+    ctx.lineWidth = 1
+    ctx.setLineDash([2, 2])
+    ctx.beginPath()
+    ctx.moveTo(gx, gy)
+    ctx.lineTo(tx, ty)
+    ctx.stroke()
+    ctx.setLineDash([])
+    ctx.strokeRect(tx - 3.5, ty - 3.5, 7, 7)
+    ctx.restore()
   }
 
   private ghost(

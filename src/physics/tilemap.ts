@@ -20,6 +20,8 @@ export const GUST_WING = 'w'
 export const CHASER_BOT = 'r'
 /** A Crate-Crab spawns in this cell, standing on the cell's floor. */
 export const CRATE_CRAB = 'c'
+/** A Hook-Gull hovers from this cell's floor anchor, flying its own lock-and-dive path. */
+export const HOOK_GULL = 'k'
 /** A ? block: solid until hit from below, then it releases its contents. */
 export const QUESTION = '?'
 /** The midpoint checkpoint flag. */
@@ -151,6 +153,7 @@ export function findEnemySpawns(map: TileMap): { kind: EnemyKind; x: number; y: 
     [GUST_WING, 'gust-wing'],
     [CHASER_BOT, 'chaser-bot'],
     [CRATE_CRAB, 'crate-crab'],
+    [HOOK_GULL, 'hook-gull'],
   ] as const) {
     for (const cell of findEnemyKindSpawns(map, ch, kind)) spawns.push({ kind, ...cell })
   }

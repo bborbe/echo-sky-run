@@ -5,6 +5,7 @@ import {
   CRATE_CRAB,
   GEAR_GOOMBA,
   GUST_WING,
+  HOOK_GULL,
   parseLevel,
   QUESTION,
   SPIKE_BEETLE,
@@ -81,7 +82,7 @@ export function recordRun(
 }
 
 /** The enemy and `?` tiles a recorded run strips, the same ones `level1-1.test.ts` strips. */
-const STRIPPED = new Set([GEAR_GOOMBA, STEAM_TURTLE, SPIKE_BEETLE, GUST_WING, CHASER_BOT, CRATE_CRAB, QUESTION])
+const STRIPPED = new Set([GEAR_GOOMBA, STEAM_TURTLE, SPIKE_BEETLE, GUST_WING, CHASER_BOT, CRATE_CRAB, HOOK_GULL, QUESTION])
 
 /**
  * A level's rows with its enemies and `?` blocks removed — the map a golden replay is recorded on.

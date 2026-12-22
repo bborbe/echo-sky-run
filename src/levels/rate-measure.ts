@@ -17,6 +17,7 @@ import {
   findTiles,
   GEAR_GOOMBA,
   GUST_WING,
+  HOOK_GULL,
   isSolid,
   ONEWAY,
   parseLevel,
@@ -53,6 +54,7 @@ const HITBOX_CHECKED: ReadonlyMap<string, string> = new Map([
   [GUST_WING, 'gust-wing'],
   [CHASER_BOT, 'chaser-bot'],
   [CRATE_CRAB, 'crate-crab'],
+  [HOOK_GULL, 'hook-gull'],
   [PISTON, 'piston'],
 ])
 
@@ -62,6 +64,7 @@ const UNMODELLED_BY_L: ReadonlyMap<string, string> = new Map([
   [GUST_WING, 'gust-wing'],
   [CHASER_BOT, 'chaser-bot'],
   [CRATE_CRAB, 'crate-crab'],
+  [HOOK_GULL, 'hook-gull'],
   [PISTON, 'piston'],
 ])
 
