@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { NO_INPUT } from '../physics/player.ts'
 import { GRAVITY_FALL, MAX_FALL, PLAYER_H, PLAYER_W } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { ECHO_W, WARP_HOLD_F, placeEcho } from '../echo/echo.ts'
-import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
+import { ECHO_W, EchoHold, WARP_HOLD_F, placeEcho } from '../echo/echo.ts'
+import { createSim, respawnPlayer, stepSim, type SimInput, type SimState } from './sim.ts'
 
 // World 3's warp, driven through the real step function: the hold threshold, the arrival, the
 // refusal, and the opt-in that keeps worlds 1 and 2 exactly as they were recorded.
@@ -136,5 +136,96 @@ describe('warp in the sim', () => {
     // The momentum Echo really did travel, so the two arrivals cannot be the same point by luck.
     expect(Math.abs(moving.player.x - arrivalX)).toBeLessThanOrEqual(1)
     expect(Math.abs(arrivalX - staticX)).toBeGreaterThan(1)
+  })
+})
+
+describe('the press that leaves a ghost never warps', () => {
+  /** Jump and leave a ghost with a press that stays down for `frames` steps, then report where Pip is. */
+  function placeAndHold(sim: SimState, frames: number): void {
+    settle(sim)
+    for (let i = 0; i < 12; i++) stepSim(sim, { ...IDLE, right: true, jump: true, jumpPressed: i === 0 })
+    for (let i = 1; i <= frames; i++) stepSim(sim, { ...IDLE, right: true, echoPressed: i === 1, echoHeldF: i })
+  }
+  const warping = (rules = {}): SimState => createSim(MAP, undefined, { warp: true, ...rules })
+
+  it('held for 60 frames, it keeps the ghost and moves nobody', () => {
+    const sim = warping()
+    const free = createSim(MAP)
+    placeAndHold(sim, 60)
+    placeAndHold(free, 60)
+    expect(sim.field.echoes).toHaveLength(1)
+    expect(sim.warpFired).toBe(false)
+    expect(sim.warpRefused).toBe(false)
+    // The same presses in a room without the warp put Pip in the same place.
+    expect(sim.player).toEqual(free.player)
+  })
+
+  it('let go, pressed again and held for the threshold, it warps on that frame and not before', () => {
+    const sim = warping()
+    placeAndHold(sim, 60)
+    const ghost = { ...sim.field.echoes[0] }
+    releaseEchoKey(sim)
+    for (let i = 1; i < WARP_HOLD_F; i++) stepSim(sim, { ...IDLE, echoPressed: i === 1, echoHeldF: i })
+    expect(sim.field.echoes).toHaveLength(1)
+    stepSim(sim, { ...IDLE, echoHeldF: WARP_HOLD_F })
+    expect(sim.field.echoes).toHaveLength(0)
+    expect(sim.player.x).toBe(ghost.x + (ECHO_W - PLAYER_W) / 2)
+  })
+
+  it('a new press counts even when the release fell between two steps', () => {
+    const sim = warping({ oneEcho: true })
+    placeAndHold(sim, 30)
+    for (let i = 1; i <= WARP_HOLD_F; i++) stepSim(sim, { ...IDLE, echoPressed: i === 1, echoHeldF: i })
+    expect(sim.field.echoes).toHaveLength(0)
+  })
+
+  it('a press that could place nothing still warps: on the ground, and in the air under the one-ghost rule', () => {
+    for (const air of [false, true]) {
+      const sim = warping({ oneEcho: true })
+      seedEcho(sim, 200, 20)
+      settle(sim)
+      if (air) for (let i = 0; i < 8; i++) stepSim(sim, { ...IDLE, jump: true, jumpPressed: i === 0 })
+      expect(sim.player.grounded).toBe(!air)
+      for (let i = 1; i <= WARP_HOLD_F; i++) stepSim(sim, { ...IDLE, jump: air, echoPressed: i === 1, echoHeldF: i })
+      expect(sim.warpRefused, `air ${air}`).toBe(false)
+      expect(sim.field.echoes, `air ${air}`).toHaveLength(0)
+    }
+  })
+
+  it('stays spent through a death while the key is down, and the next press works', () => {
+    const sim = warping()
+    placeAndHold(sim, 6)
+    respawnPlayer(sim)
+    for (let i = 7; i <= 60; i++) stepSim(sim, { ...IDLE, echoHeldF: i })
+    expect(sim.warpFired).toBe(false)
+    expect(sim.warpRefused).toBe(false)
+    releaseEchoKey(sim)
+    seedEcho(sim, 200, 20)
+    for (let i = 1; i <= WARP_HOLD_F; i++) stepSim(sim, { ...IDLE, echoPressed: i === 1, echoHeldF: i })
+    expect(sim.field.echoes).toHaveLength(0)
+  })
+})
+
+describe('counting the hold', () => {
+  it('starts at 1 on a press, counts steps and is 0 once the key is up', () => {
+    const hold = new EchoHold()
+    expect(hold.frames(false, false, 5)).toBe(0)
+    expect([10, 11, 12].map((now) => hold.frames(true, now === 10, now))).toEqual([1, 2, 3])
+    expect(hold.frames(false, false, 13)).toBe(0)
+    expect(hold.frames(true, true, 14)).toBe(1)
+  })
+
+  it('restarts on a new press whose release was never seen', () => {
+    const hold = new EchoHold()
+    for (let now = 0; now < 30; now++) hold.frames(true, now === 0, now)
+    expect(hold.frames(true, true, 30)).toBe(1)
+  })
+
+  it('after a level reset a key still down counts for nothing, never below zero, until it is pressed again', () => {
+    const hold = new EchoHold()
+    hold.frames(true, true, 500)
+    hold.reset()
+    for (let now = 0; now < 40; now++) expect(hold.frames(true, false, now)).toBe(0)
+    expect(hold.frames(true, true, 40)).toBe(1)
   })
 })

@@ -4268,7 +4268,7 @@ try {
 
   // ---- world 3's warp, played in the room at ?level=test-warp -------------------------------
   // The five rules from the game description, driven through real key events against the production
-  // build: the tether's availability, a hold that warps, the Echo consumed, the arrival, and the
+  // build: the rope's availability, a hold that warps, the Echo consumed, the arrival, and the
   // refusal with no Echo alive. The unit suites pin the arithmetic; this proves the room is playable
   // and the accessors are wired in the shipped bundle.
   await page.goto(`${URL}?level=test-warp`, { waitUntil: 'load' })
@@ -4278,7 +4278,7 @@ try {
 
   check(
     (await page.evaluate(() => window.__echoSkyRun.tetherVisible())) === false,
-    'the warp room starts with no tether — no Echo is alive',
+    'the warp room starts with no rope — no Echo is alive',
   )
 
   // Run and jump, then a short press of the Echo key: a placement, not a warp.
@@ -4292,11 +4292,17 @@ try {
   await page.keyboard.up('KeyC')
   await page.waitForTimeout(60)
 
+  // Where the Echo itself stands, not where Pip has run on to by the time this is read: he arrives
+  // centred on its 32 px platform, 10 px in from its left edge.
   const warpPlacedAt = await page.evaluate(() => ({
-    x: window.__echoSkyRun.state().x,
+    x: (window.__echoSkyRun.elements().find((e) => e.name === 'echo-platform')?.x ?? Number.NaN) + 10,
     tether: window.__echoSkyRun.tetherVisible(),
   }))
-  check(warpPlacedAt.tether === true, 'placing an Echo raises the tether', JSON.stringify(warpPlacedAt))
+  check(warpPlacedAt.tether === true, 'placing an Echo raises the rope', JSON.stringify(warpPlacedAt))
+  check(
+    (await page.evaluate(() => window.__echoSkyRun.warp().hint)) === 'HOLD C: BACK TO YOUR GHOST',
+    'the first rope brings the hint with the key it needs',
+  )
 
   // Run on so the warp has somewhere to come back from, then hold the Echo key past the threshold.
   await page.waitForTimeout(320)
@@ -4311,9 +4317,9 @@ try {
     const s = window.__echoSkyRun.state()
     return { x: s.x, vx: s.vx, vy: s.vy, tether: window.__echoSkyRun.tetherVisible() }
   })
-  check(warpArrived.tether === false, 'the warp consumes the Echo — the tether is gone', JSON.stringify(warpArrived))
+  check(warpArrived.tether === false, 'the warp consumes the Echo — the rope is gone', JSON.stringify(warpArrived))
   check(
-    Math.abs(warpArrived.x - warpPlacedAt.x) <= 12 && Math.abs(warpRanTo - warpPlacedAt.x) > 4,
+    Math.abs(warpArrived.x - warpPlacedAt.x) <= 1 && Math.abs(warpRanTo - warpPlacedAt.x) > 4,
     'the hold warps Pip back to the Echo, not forward',
     `placed=${warpPlacedAt.x} ran=${warpRanTo} warped=${warpArrived.x}`,
   )
@@ -4352,6 +4358,36 @@ try {
     warpCueState.x === warpRestAt.x && warpCueState.y === warpRestAt.y,
     'a refused warp leaves Pip exactly where he was',
     `before=${JSON.stringify(warpRestAt)} after=${JSON.stringify({ x: warpCueState.x, y: warpCueState.y })}`,
+  )
+
+  // The press that leaves an Echo never warps, however long it is held; and a press on the ground while
+  // that Echo is alive is the start of a hold, so it does not answer `JUMP THEN C`.
+  await page.evaluate(() => window.__echoSkyRun.reset())
+  await page.waitForTimeout(300)
+  await page.keyboard.down('ArrowRight')
+  await page.keyboard.down('ArrowUp')
+  await page.waitForTimeout(150)
+  await page.keyboard.down('KeyC')
+  await page.waitForTimeout(700)
+  await page.keyboard.up('ArrowUp')
+  await page.keyboard.up('ArrowRight')
+  const placingHeld = await page.evaluate(() => ({ ...window.__echoSkyRun.warp(), echoes: window.__echoSkyRun.state().echoes }))
+  await page.keyboard.up('KeyC')
+  check(
+    placingHeld.echoes === 1 && placingHeld.rope === true && placingHeld.tension === 0 && placingHeld.trip === -1,
+    'the press that leaves an Echo does not warp when held, and its rope stays slack',
+    JSON.stringify(placingHeld),
+  )
+  await page.waitForFunction(() => window.__echoSkyRun.state().grounded, null, { timeout: 2000 })
+  const tapped = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    const s = api.step({ echoPressed: true, echoHeldF: 1 })
+    return { grounded: s.grounded, echoes: s.echoes, refusedCue: api.juice().refusedCue }
+  })
+  check(
+    tapped.grounded && tapped.echoes === 1 && tapped.refusedCue === 0,
+    'a grounded press with an Echo alive raises no refusal',
+    JSON.stringify(tapped),
   )
 
   // Beat (d): a rod's solid body around the Echo's box refuses the warp with `NO ROOM`, and Pip does

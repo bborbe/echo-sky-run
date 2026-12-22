@@ -355,10 +355,10 @@ describe('the Glow-Bat test room', () => {
   }
 
   it('sweep of the warp frame, announce through pause: hurt during announce and dive, never hurt from the pause on', () => {
-    // The hold can start on the frame the Echo is placed (a held key places the Echo on its first
-    // frame), so the earliest warp arrival is 11 frames after placement; the Echo's 240-frame life
-    // allows arrivals up to frame 239, and this half sweeps 11..120.
-    const rows = sweep(11, 120)
+    // The press that places the Echo never warps, so a hold can start one frame after it at the
+    // earliest and arrive 12 frames after placement; the Echo's 240-frame life allows arrivals up to
+    // frame 239, and this half sweeps 12..120.
+    const rows = sweep(12, 120)
     // The pause starts on the first arrival the bat greets in `recover`.
     const pauseStart = rows.find((r) => r.state === 'recover')?.arrival
     expect(pauseStart).toBeDefined()
