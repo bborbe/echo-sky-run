@@ -50,6 +50,18 @@ export type Decor =
   | { readonly kind: 'dryingline'; readonly col: number; readonly floorRow: number; readonly tiles: number }
   | { readonly kind: 'planter'; readonly col: number; readonly floorRow: number; readonly tiles: number }
   | { readonly kind: 'chimney'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /**
+   * The great mill's works. `pit` is the shaft under a lift's planks, `floorRow` its bottom; `press` the
+   * banded guides a press's head runs between; `axle` the upright shaft; `hoist` a sack on its rope.
+   */
+  | { readonly kind: 'pit' | 'press'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
+  | { readonly kind: 'axle' | 'hoist'; readonly col: number; readonly floorRow: number; readonly height: number }
+  | { readonly kind: 'millstones' | 'porch'; readonly col: number; readonly floorRow: number }
+  /** The Echo's own ring on a chalk plaque, its middle `height` px over the floor: here one belongs. */
+  | { readonly kind: 'echoring'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /** The balcony: its balustrade, and the open cot the goal bell hangs in, `height` px to its beam. */
+  | { readonly kind: 'railing'; readonly col: number; readonly floorRow: number; readonly tiles: number }
+  | { readonly kind: 'belfry'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
   | ArchSpan
 
 /**
@@ -184,6 +196,31 @@ export interface Horizon {
    * then stands there and nowhere else, so a level can frame it, and the hills carry none.
    */
   readonly mill?: { readonly col: number; readonly hubRow: number; readonly footRow: number }
+  /** A mill the level walks up to and into: the hills carry none. */
+  readonly approach?: MillApproach
+  /** The sails of a building that is the mill itself, turning behind it: their hub in tiles, their reach in px. */
+  readonly sails?: { readonly col: number; readonly row: number; readonly reach: number }
+}
+
+/**
+ * The great mill seen from the fields before it. It stands at `fromCol` as large as the horizon's own
+ * times `fromScale`, and while the camera travels the first `over` tiles it moves to `toCol` and grows to
+ * `toScale`. From `wallCol` on the building itself stands in front of it, and it is not painted.
+ */
+export interface MillApproach {
+  readonly footRow: number
+  readonly fromCol: number
+  readonly toCol: number
+  readonly fromScale: number
+  readonly toScale: number
+  readonly over: number
+  readonly wallCol: number
+}
+
+/** Marks that light up while a gate is held open: chevrons that climb over a lift, and point out through the gate. */
+export interface GateGuide {
+  readonly door: { readonly col: number; readonly row: number }
+  readonly marks: readonly { readonly col: number; readonly floorRow: number; readonly points: 'up' | 'right' }[]
 }
 
 export interface ArtKit {
@@ -191,6 +228,8 @@ export interface ArtKit {
   readonly horizon?: Horizon
   /** Solid tiles built of mill stone rather than earth: staircases, landings, walls. */
   readonly stone?: readonly TileRegion[]
+  /** Solid tiles of the great mill's red brick. They win over `stone`. */
+  readonly brick?: readonly TileRegion[]
   /** Solid tiles drawn as roofs, and as a glasshouse's panes. They win over `stone`. */
   readonly roofs?: readonly RoofRegion[]
   readonly glass?: readonly TileRegion[]
@@ -208,6 +247,9 @@ export interface ArtKit {
   readonly cogs?: readonly Cog[]
   readonly struts?: readonly Strut[]
   readonly water?: readonly Watercourse[]
+  readonly gateGuide?: GateGuide
+  /** The goal is a bell instead of a flag: it hangs in the goal's cell, and swings once Pip has reached it. */
+  readonly bell?: boolean
 }
 
 /** The kit a level or test room declares, or undefined for the original look. */

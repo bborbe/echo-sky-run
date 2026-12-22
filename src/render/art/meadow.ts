@@ -14,6 +14,7 @@ import type { ArchSpan, ArtKit, ChainRun, Decor, TileRegion, Watercourse, WaterW
 import { TILE } from '../../physics/constants.ts'
 import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { CLEAR } from './mask.ts'
+import { brickInk, drawMillDecor, isMillDecor } from './mill.ts'
 import { MEADOW_PAINT, MEADOW_TERRAIN, type InkName, type Palette } from './palette.ts'
 import { drawAwning, drawChimney, drawClock, drawConservatory, drawDormer, drawDryingLine, drawEchoBay, drawFront, drawLaundry, drawPlanter, drawTrail, glassInk, roofInk } from './town.ts'
 
@@ -233,7 +234,8 @@ function drawSolidCell(
   const upRight = !up && !right && open(col + 1, row - 1)
   const roof = kit.roofs?.find((r) => inRegion([r], col, row))
   const isGlass = inRegion(kit.glass ?? [], col, row)
-  const isStone = inRegion(kit.stone ?? [], col, row)
+  const isBrick = inRegion(kit.brick ?? [], col, row)
+  const isStone = !isBrick && inRegion(kit.stone ?? [], col, row)
 
   for (let ly = 0; ly < TILE; ly++) {
     for (let lx = 0; lx < TILE; lx++) {
@@ -256,6 +258,13 @@ function drawSolidCell(
       if (roof !== undefined || isGlass) {
         const rim = (up && ly === 0) || side === 0 || bottom === 0 || (up && side + ly === 2)
         pen.dot(x, y, rim ? 'outline' : roof !== undefined ? roofInk(x, y - roof.fromRow * TILE, roof.colour) : glassInk(x, y))
+        continue
+      }
+
+      if (isBrick) {
+        const rim = (up && ly === 0) || side === 0 || bottom === 0 || (up && side + ly === 2)
+        // A course of pale coping where he walks: the floor stands out from the wall.
+        pen.dot(x, y, rim ? 'outline' : up && ly <= 3 ? (ly === 3 ? 'stoneShade' : x % 16 === 15 ? 'mortar' : 'stoneLit') : brickInk(x, y))
         continue
       }
 
@@ -299,7 +308,7 @@ function drawSolidCell(
       else pen.dot(x, y, soil(x, y, air[y * map.cols * TILE + x]))
     }
   }
-  if (up && !isStone && !isGlass && roof === undefined) drawBlades(pen, col, row, left, right)
+  if (up && !isStone && !isBrick && !isGlass && roof === undefined) drawBlades(pen, col, row, left, right)
 }
 
 /** Grass blades standing over the lip: two or three pixels, never enough to change the surface read. */
@@ -718,6 +727,7 @@ function drawDecor(pen: Pen, d: Decor): void {
     return
   }
   if (d.kind === 'conservatory') return drawConservatory(pen, d)
+  if (isMillDecor(d)) return drawMillDecor(pen, d)
   const x = Math.round(d.col * TILE)
   const floor = d.floorRow * TILE
   if (d.kind === 'chimney') return drawChimney(pen, x, floor, d.height)

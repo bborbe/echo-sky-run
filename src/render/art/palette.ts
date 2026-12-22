@@ -370,6 +370,11 @@ export const MEADOW_TERRAIN = {
   clothRed: '#D94A40',
   clothBlue: '#4C7CC8',
   clothCream: '#FFF0D0',
+  // The great mill's red brick.
+  mill: '#BC5B47',
+  millLit: '#CC705A',
+  millShade: '#A94E3C',
+  millJoint: '#9A4435',
 } as const
 
 /** The theme a level draws with: its art kit's when it declares one, else its own, else none. */
