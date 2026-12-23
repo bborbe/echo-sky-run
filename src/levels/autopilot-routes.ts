@@ -20,6 +20,7 @@ import { createLevel14RouteDriver, level14RouteInputs, runLevel14Route } from '.
 import { createLevel21RouteDriver, level21RouteInputs, runLevel21Route } from './level2-1.route.ts'
 import { createLevel22RouteDriver, level22RouteInputs, runLevel22Route } from './level2-2.route.ts'
 import { createLevel23RouteDriver, level23RouteInputs, runLevel23Route } from './level2-3.route.ts'
+import { createLevel24RouteDriver, level24RouteInputs, runLevel24Route } from './level2-4.route.ts'
 import { LEVEL_1_S_ECHO_PLACEMENTS } from './level1-S.level.ts'
 import type { ScriptedRunOptions } from './scripted-route.ts'
 import { LEVEL_4_1_ECHO_PLACEMENTS } from './level4-1.level.ts'
@@ -44,7 +45,7 @@ export interface LevelRoute {
   readonly inputs: () => readonly SimInput[]
 }
 
-/** The levels the rightward autopilot cannot play: their way turns round, or, on 2-1 and 2-2, rides a moving Echo, or, on 2-3, climbs nets. */
+/** The levels the rightward autopilot cannot play: their way turns round, or, on 2-1 and 2-2, rides a moving Echo, or, on 2-3, climbs nets, or, on 2-4, rides Echoes onto ships. */
 const ROUTES: Readonly<Record<string, LevelRoute>> = {
   '1-1': { driver: createLevel11RouteDriver, run: runLevel11Route, inputs: () => level11RouteInputs() },
   '1-2': { driver: createLevel12RouteDriver, run: runLevel12Route, inputs: () => level12RouteInputs() },
@@ -53,6 +54,7 @@ const ROUTES: Readonly<Record<string, LevelRoute>> = {
   '2-1': { driver: createLevel21RouteDriver, run: runLevel21Route, inputs: () => level21RouteInputs() },
   '2-2': { driver: createLevel22RouteDriver, run: runLevel22Route, inputs: () => level22RouteInputs() },
   '2-3': { driver: createLevel23RouteDriver, run: runLevel23Route, inputs: () => level23RouteInputs() },
+  '2-4': { driver: createLevel24RouteDriver, run: runLevel24Route, inputs: () => level24RouteInputs() },
 }
 
 /** The scripted route `levelId` is played by, or undefined when the autopilot plays it. */

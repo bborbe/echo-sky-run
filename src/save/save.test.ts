@@ -410,6 +410,7 @@ describe('unlock state', () => {
   it('leaves every level open on a save that has not tracked unlocks', () => {
     expect(isUnlocked(EMPTY_SAVE, '1-1')).toBe(true)
     expect(isUnlocked({ version: SAVE_VERSION, bestSeconds: null }, '2-3')).toBe(true)
+    expect(isUnlocked({ version: SAVE_VERSION, bestSeconds: null }, '2-4')).toBe(true)
   })
 
   it('narrows to exactly the ids a stored list holds', () => {
