@@ -226,7 +226,7 @@ export interface ReachOptions {
 }
 
 /** Every character a level uses for an enemy or a collectible: stripped for the geometry search. */
-const ENEMY_AND_ITEM_TILES = /[gtbwrxk?n]/g
+const ENEMY_AND_ITEM_TILES = /[gtbwrxky?n]/g
 
 /** The level rows with enemies and items removed — the criterion-1 map. A gull in front of a net leaves the net. */
 export function stripEnemiesAndItems(rows: readonly string[]): readonly string[] {
@@ -565,9 +565,12 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
       }
       const crab =
         e.kind === 'crate-crab' ? `:${e.snap ?? 0}:${e.snapDir ?? 1}:${e.cooldown ?? 0}:${e.home ?? ''}` : ''
+      // A Royal Beetle's spikes change its box and its rule; the phase and its shake timer decide both.
+      const royal =
+        e.kind === 'royal-beetle' ? `:${e.royalState ?? 'walk'}:${e.royalTimer ?? 0}:${e.h}` : ''
       return (
         `${e.kind}:${L(e.x, 'enemy.x')}:${L(e.y, 'enemy.y')}:` +
-        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}`
+        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}${royal}`
       )
     })
     .join(';')

@@ -979,6 +979,33 @@ function fillSolidCargo(sim: SimState, box: Box, out: Box[]): void {
   }
 }
 
+/**
+ * One scratch box per raised Royal Beetle, built on demand and reused, so filling `solidBoxes` allocates
+ * nothing. The boxes are read inside the step only, like the prop and door boxes beside them.
+ */
+const BEETLE_SOLIDS: { x: number; y: number; w: number; h: number }[] = []
+
+/** Append the box of every raised Royal Beetle to `out`. */
+function fillBeetleSolids(sim: SimState, out: Box[]): void {
+  const enemies = sim.enemies.enemies
+  let n = 0
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]
+    if (e.kind !== 'royal-beetle' || e.dead || (e.royalState ?? 'walk') !== 'spiked') continue
+    let box = BEETLE_SOLIDS[n]
+    if (box === undefined) {
+      box = { x: 0, y: 0, w: 0, h: 0 }
+      BEETLE_SOLIDS[n] = box
+    }
+    box.x = e.x
+    box.y = e.y
+    box.w = e.w
+    box.h = e.h
+    out.push(box)
+    n += 1
+  }
+}
+
 /** The solid cargo in one Echo's way, refilled per Echo. */
 const ECHO_SOLIDS: Box[] = []
 
@@ -1769,6 +1796,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // Pip's own share of the solid cargo goes in after the Echoes have moved: which piece blocks depends on
   // whose box is asked, and `stepEchoForces` has asked for each Echo.
   fillSolidCargo(sim, playerBox(sim.player), sim.solidBoxes)
+  // A raised Royal Beetle is solid to Pip, so nobody walks through it; the box moves with it.
+  fillBeetleSolids(sim, sim.solidBoxes)
 
   // World 3's warp resolves in the input phase, after the placement and the frame's solids are
   // filled, and before the step: the arrival frame begins at the Echo's box with zero velocity, and
@@ -1881,6 +1910,10 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // so a Mirror-Slime can leap to the spot a warp this frame left.
   // The moving platforms go in as the crabs' supports — windmill treads, piston heads and cargo —
   // never the Echoes (a placed ghost is not ground) and never a hard-coded row.
+  // A Royal Beetle's spikes come up when the room's last lamp goes out — the moment the Echo is left,
+  // not when it fades — and stay up while the supply is empty. A room without a limit never raises them.
+  const roomLimit = currentRoomEchoLimit(sim)
+  const lampsOut = roomLimit !== undefined && sim.echoesLeft <= 0
   const events = stepEnemies(
     sim.enemies,
     playerBox(sim.player),
@@ -1891,6 +1924,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     sim.supports,
     sim.cargo.cargo,
     sim.rules.gullGuards === true,
+    lampsOut,
   )
   sim.stomped = events.stomped
   // A guarding gull throws him down whatever else happens, so no jump and no hit carries him past it.

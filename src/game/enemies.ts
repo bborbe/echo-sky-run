@@ -24,6 +24,11 @@ export const GLOW_BAT_W = 16
 export const GLOW_BAT_H = 16
 export const MIRROR_SLIME_W = 16
 export const MIRROR_SLIME_H = 16
+/** A Royal Beetle is one tile square while its spikes are folded; raised, the spikes add the height below. */
+export const ROYAL_BEETLE_W = 16
+export const ROYAL_BEETLE_H = 16
+export const ROYAL_BEETLE_SPIKES_PX = 20
+export const ROYAL_BEETLE_RAISED_H = ROYAL_BEETLE_H + ROYAL_BEETLE_SPIKES_PX
 /** Steam-Turtle is a tile wide and a tile and a half tall. */
 export const STEAM_TURTLE_W = 16
 export const STEAM_TURTLE_H = 24
@@ -35,6 +40,10 @@ export const SHELL_H = 16
 export const ENEMY_WALK_SPEED = 0.5
 /** A Spike-Beetle walks at the same half-pixel step as a Gear-Goomba. */
 export const SPIKE_BEETLE_SPEED = 0.5
+/** A Royal Beetle patrols at the walkers' half-pixel step, turns at walls and at the end of its floor. */
+export const ROYAL_BEETLE_SPEED = 0.5
+/** Frames a Royal Beetle shakes with its spikes still folded before they push out, 18 f = 0.3 s. */
+export const ROYAL_BEETLE_SHAKE_F = 18
 /** A Gust-Wing flies at one pixel per frame. */
 export const GUST_WING_SPEED = 1
 /** A Chaser-Bot closes at 1.25 px/f and locks on within 96 px. */
@@ -137,6 +146,9 @@ export type EnemyKind =
   | 'hook-gull'
   | 'glow-bat'
   | 'mirror-slime'
+  | 'royal-beetle'
+/** The Royal Beetle's phase: walking while a lamp burns, shaking when the last goes out, spikes up. */
+export type RoyalBeetleState = 'walk' | 'shake' | 'spiked'
 /** The Glow-Bat's loop: hover at its place, announce, dive at the locked spot, pause, return. */
 export type GlowBatState = 'hover' | 'announce' | 'dive' | 'recover' | 'return'
 /**
@@ -234,6 +246,14 @@ export interface Enemy {
   /** Hook-Gull: where the Echo it is locked on to was on the last frame of the lock-on. */
   lockX?: number
   lockY?: number
+  /**
+   * Royal Beetle: its phase against the room's Echo lamps. `walk` while a lamp burns (or in a room
+   * without a limit), `shake` for ROYAL_BEETLE_SHAKE_F frames once the last lamp goes out, then
+   * `spiked` until the lamps are lit again. Every other enemy ignores it.
+   */
+  royalState?: RoyalBeetleState
+  /** Royal Beetle: frames spent shaking in the current `shake` phase. */
+  royalTimer?: number
   /** Set the frame the enemy leaves play; the field drops it before returning. */
   dead: boolean
 }
@@ -311,6 +331,8 @@ export function sizeOf(kind: EnemyKind): { w: number; h: number } {
       return { w: GLOW_BAT_W, h: GLOW_BAT_H }
     case 'mirror-slime':
       return { w: MIRROR_SLIME_W, h: MIRROR_SLIME_H }
+    case 'royal-beetle':
+      return { w: ROYAL_BEETLE_W, h: ROYAL_BEETLE_H }
     default:
       return { w: GEAR_GOOMBA_W, h: GEAR_GOOMBA_H }
   }
@@ -324,6 +346,8 @@ function speedOf(kind: EnemyKind): number {
       return CHASER_SPEED
     case 'crate-crab':
       return CRATE_CRAB_SPEED
+    case 'royal-beetle':
+      return ROYAL_BEETLE_SPEED
     case 'hook-gull':
     case 'glow-bat':
     case 'mirror-slime':
@@ -381,6 +405,8 @@ export function createEnemy(kind: EnemyKind, x: number, y: number, dir: -1 | 1 =
     slimeNext: false,
     slimeNextX: x,
     slimeNextY: y,
+    royalState: 'walk',
+    royalTimer: 0,
     dead: false,
   }
 }
@@ -441,6 +467,9 @@ export function landsOnTop(player: Box, playerVy: number, e: Enemy): boolean {
  */
 export function stomps(player: Box, playerVy: number, e: Enemy, gullGuards = false): boolean {
   if (e.kind === 'spike-beetle') return false
+  // A raised Royal Beetle hurts from every side at once: nothing lands on it. While it shakes a
+  // landing only bounces Pip off (it is not killed), and walking it is an ordinary walker.
+  if (e.kind === 'royal-beetle') return (e.royalState ?? 'walk') !== 'spiked' && landsOnTop(player, playerVy, e)
   if (e.kind === 'glow-bat' && (e.batState === 'announce' || e.batState === 'dive')) return false
   if (e.kind === 'hook-gull' && ((e.dive ?? 0) > 0 || (gullGuards && gullAtHome(e)))) return false
   // A squashed Mirror-Slime is a flat puddle: landing on it is not a stomp — no bounce, no score, and
@@ -1046,6 +1075,69 @@ function stepHookGull(e: Enemy, map: TileMap, echoes: readonly EchoBox[]): void 
   }
 }
 
+/** A Royal Beetle's box with its spikes raised, filled in place per probe. */
+const RAISED_BOX = { x: 0, y: 0, w: ROYAL_BEETLE_W, h: ROYAL_BEETLE_RAISED_H }
+/** A raised Royal Beetle's touch box, 1 px over its body so standing flush against it counts as touching. */
+const SPIKED_TOUCH = { x: 0, y: 0, w: 0, h: 0 }
+
+/**
+ * One frame of a Royal Beetle: walks at ROYAL_BEETLE_SPEED and turns at walls and where its floor ends,
+ * so it never walks off. While a lamp burns it is an ordinary walker. When the room's last lamp goes
+ * out it stops for ROYAL_BEETLE_SHAKE_F frames (a landing then only bounces Pip off), and the spikes
+ * push out: 20 px taller, hurting from every side at once and solid to Pip, walking on. They fold
+ * again only when a lamp burns. The spikes wait while Pip is still inside the raised box.
+ */
+function stepRoyalBeetle(e: Enemy, player: Box, map: TileMap, lampsOut: boolean): void {
+  const state = e.royalState ?? 'walk'
+  if (!lampsOut) {
+    if (state !== 'walk') {
+      e.royalState = 'walk'
+      e.royalTimer = 0
+      e.h = ROYAL_BEETLE_H
+      e.y += ROYAL_BEETLE_SPIKES_PX
+    }
+  } else if (state === 'walk') {
+    e.royalState = 'shake'
+    e.royalTimer = 0
+  } else if (state === 'shake') {
+    if ((e.royalTimer ?? 0) < ROYAL_BEETLE_SHAKE_F) e.royalTimer = (e.royalTimer ?? 0) + 1
+    if ((e.royalTimer ?? 0) >= ROYAL_BEETLE_SHAKE_F) {
+      RAISED_BOX.x = e.x
+      RAISED_BOX.y = e.y - ROYAL_BEETLE_SPIKES_PX
+      if (!overlaps(player, RAISED_BOX)) {
+        e.royalState = 'spiked'
+        e.h = ROYAL_BEETLE_RAISED_H
+        e.y -= ROYAL_BEETLE_SPIKES_PX
+      }
+    }
+  }
+  if (e.royalState === 'shake') return
+  if (e.vy === 0) {
+    // Turn at the end of its floor, as the Crate-Crab does: it never walks off.
+    const ahead = e.vx > 0 ? e.x + e.w + 0.01 : e.x - 0.01
+    if (!isSolid(tileAt(map, Math.floor(ahead / TILE), Math.floor((e.y + e.h) / TILE)))) e.vx = -e.vx
+  }
+  if (e.royalState === 'spiked') {
+    // Raised, it turns away from Pip as from a wall: the solid body never walks over him.
+    const nextX = e.x + e.vx
+    if (
+      nextX + e.w > player.x + EPS &&
+      nextX < player.x + player.w - EPS &&
+      e.y + e.h > player.y + EPS &&
+      e.y < player.y + player.h - EPS
+    ) {
+      e.vx = -e.vx
+    }
+  }
+  e.vy = Math.min(e.vy + GRAVITY_FALL, MAX_FALL)
+  const moved = moveBox(enemyBox(e), e.vx, e.vy, map)
+  e.x = moved.x
+  e.y = moved.y
+  if (moved.hitLeft || moved.hitRight) e.vx = -Math.sign(e.vx) * ROYAL_BEETLE_SPEED
+  if (moved.hitTop || moved.hitBottom) e.vy = 0
+  if (e.y > map.rows * TILE) e.dead = true
+}
+
 /**
  * Advance every enemy one fixed step and resolve what each did to Pip. Mutates the field.
  *
@@ -1067,6 +1159,7 @@ export function stepEnemies(
   supports: readonly Box[] = NO_SUPPORTS,
   decks: readonly Box[] = NO_SUPPORTS,
   gullGuards = false,
+  lampsOut = false,
 ): EnemyEvents {
   // --- 1. move everything that moves on its own
   for (const e of field.enemies) {
@@ -1108,6 +1201,13 @@ export function stepEnemies(
     if (e.kind === 'hook-gull') {
       stepHookGull(e, map, echoes)
       if (e.x < -2 * TILE || e.x > map.cols * TILE + 2 * TILE) e.dead = true
+      continue
+    }
+
+    // A Royal Beetle is an ordinary walker while a lamp burns; when the room's last lamp goes out it
+    // shakes, then raises its spikes.
+    if (e.kind === 'royal-beetle') {
+      stepRoyalBeetle(e, player, map, lampsOut)
       continue
     }
 
@@ -1223,6 +1323,10 @@ export function stepEnemies(
       )
         e.dead = true
       else if (e.kind === 'mirror-slime') squashMirrorSlime(e)
+      else if (e.kind === 'royal-beetle') {
+        // A landing while it shakes only bounces Pip off: it neither dies nor hurts from above.
+        if ((e.royalState ?? 'walk') === 'walk') e.dead = true
+      }
       else if (e.kind === 'steam-turtle') toShell(e)
       else if (e.kind === 'chaser-bot') {
         e.hp -= 1
@@ -1261,6 +1365,18 @@ export function stepEnemies(
     }
     // A squashed Mirror-Slime is a flat puddle: harmless, and pressing nothing, until it re-forms.
     if (e.kind === 'mirror-slime' && e.slimeState === 'squashed') continue
+
+    // A raised Royal Beetle hurts from every side at once, the spikes themselves the telegraph, and
+    // is solid to Pip (the sim adds its box to the frame's solids). Walking or shaking, its sides hurt
+    // after the ordinary wind-up below.
+    if (e.kind === 'royal-beetle' && (e.royalState ?? 'walk') === 'spiked') {
+      SPIKED_TOUCH.x = e.x - 1
+      SPIKED_TOUCH.y = e.y - 1
+      SPIKED_TOUCH.w = e.w + 2
+      SPIKED_TOUCH.h = e.h + 2
+      if (overlaps(player, SPIKED_TOUCH)) hit = true
+      continue
+    }
 
     // A spiked top is a hazard surface, not an attack: a landing on it hurts at once, because the
     // visible spikes are the telegraph. Every other contact waits out the wind-up.

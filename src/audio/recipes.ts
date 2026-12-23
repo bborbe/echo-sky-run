@@ -98,6 +98,9 @@ export const HARBOUR_EVENTS = ['crate-crab-snap', 'hook-gull-dive', 'buoy', 'spl
 /** A guarded way's own sound: the moment its chevrons light up. */
 export const WAY_EVENTS = ['way-clear'] as const
 
+/** World 5's own sounds: the Royal Beetle's spikes pushing out with a click. */
+export const WORLD5_EVENTS = ['royal-beetle-spikes'] as const
+
 export type SoundEvent =
   | (typeof GAME_EVENTS)[number]
   | (typeof WORLD1_EVENTS)[number]
@@ -108,6 +111,7 @@ export type SoundEvent =
   | (typeof CLOCK_EVENTS)[number]
   | (typeof HARBOUR_EVENTS)[number]
   | (typeof WAY_EVENTS)[number]
+  | (typeof WORLD5_EVENTS)[number]
 
 /** Recipes for actions not in 1-1 yet. They are rendered and unit-tested now, and fire once built. */
 export const LATER_RECIPES = ['spin', 'coin', 'switch'] as const
@@ -180,6 +184,7 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   buoy: 'buoy',
   splash: 'splash',
   'way-clear': 'way-clear',
+  'royal-beetle-spikes': 'royal-beetle-spikes',
 }
 
 /** A brass note: two detuned saws through a low-pass that opens with the envelope. */
@@ -731,6 +736,13 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'sine', at: 0, dur: 0.3, freq: hz(79) * 2.4, gain: 0.13, attack: 0.001, decay: 0.3, sustain: 0 },
     { wave: 'sine', at: 0, dur: 0.12, freq: hz(79) * 4.5, gain: 0.08, attack: 0.001, decay: 0.12, sustain: 0 },
   ],
+  // The Royal Beetle's spikes pushing out: a hard metal click of steel teeth locking, one sharp tick
+  // and a short falling ring under it.
+  'royal-beetle-spikes': [
+    { wave: 'square', at: 0, dur: 0.03, freq: 1900, freqEnd: 900, gain: 0.3, duty: 0.2, decay: 0.03, sustain: 0, lowpass: 5200 },
+    { wave: 'noise', at: 0, dur: 0.05, freq: 3200, freqEnd: 1400, gain: 0.34, decay: 0.05, sustain: 0, lowpass: 5000, seed: 151 },
+    { wave: 'sine', at: 0.02, dur: 0.1, freq: 520, freqEnd: 300, gain: 0.22, attack: 0.002, decay: 0.1, sustain: 0 },
+  ],
   // A landing in the shallows: a slap, the water falling back, and a round plop under it.
   splash: [
     { wave: 'noise', at: 0, dur: 0.07, freq: 0, gain: 0.34, attack: 0.002, decay: 0.07, sustain: 0, lowpass: 3600, seed: 131 },
@@ -759,5 +771,6 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   ...CLOCK_EVENTS,
   ...HARBOUR_EVENTS,
   ...WAY_EVENTS,
+  ...WORLD5_EVENTS,
   ...LATER_RECIPES,
 ]

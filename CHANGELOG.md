@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: the Royal Beetle (`y`): a walker that turns at walls and floor ends while a lamp burns, then stops and shakes for 18 frames when the room's last lamp goes out and pushes out 20 px of dark spikes with a click — hurting from every side at once, solid to Pip so nobody walks through it, and folding again when the lamps relight (restart, death, next flag). Three unmistakable looks (walk, shake, spiked) and its own synthesised sound.
 - feat: per-room Echo supply (`echoRooms`): a level declares one entry per room with its Echo count (or none), the sign's picture, the sign's tile and its won places. The room restarts after the grace only with its supply spent, no Echo alive, and Pip grounded outside a won place, with everything back as after a death; the corner shows lamps instead of a count, a spent lamp flashes, and a restart relights them in sequence. The test room `test-echo-rooms` shows three rooms, and the level tool checks each limited room's won and other standing places.
 - feat: wind, water and conveyor belts carry a standing Pip on an Echo by exactly the distance it moved, stopping the Echo with him when his way is blocked and never moving him twice by the same force in one frame.
 

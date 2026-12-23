@@ -32,6 +32,8 @@ export const HOOK_GULL_ON_NET = 'Y'
 export const GLOW_BAT = 'G'
 /** A Mirror-Slime rests on this cell's floor until a warp moves it. */
 export const MIRROR_SLIME = 'M'
+/** A Royal Beetle patrols this cell's floor: an ordinary walker while a lamp burns, spiked when none does. */
+export const ROYAL_BEETLE = 'y'
 /** A ? block: solid until hit from below, then it releases its contents. */
 export const QUESTION = '?'
 /** The midpoint checkpoint flag. */
@@ -281,6 +283,7 @@ export function findEnemySpawns(map: TileMap): { kind: EnemyKind; x: number; y: 
     [HOOK_GULL_ON_NET, 'hook-gull'],
     [GLOW_BAT, 'glow-bat'],
     [MIRROR_SLIME, 'mirror-slime'],
+    [ROYAL_BEETLE, 'royal-beetle'],
   ] as const) {
     for (const cell of findEnemyKindSpawns(map, ch, kind)) spawns.push({ kind, ...cell })
   }
@@ -310,6 +313,11 @@ export function findGlowBatSpawns(map: TileMap): { x: number; y: number }[] {
 /** Where the level's Mirror-Slimes rest, feet-anchored to their cell's floor. */
 export function findMirrorSlimeSpawns(map: TileMap): { x: number; y: number }[] {
   return findEnemyKindSpawns(map, MIRROR_SLIME, 'mirror-slime')
+}
+
+/** Where the level's Royal Beetles patrol, feet-anchored to their cell's floor. */
+export function findRoyalBeetleSpawns(map: TileMap): { x: number; y: number }[] {
+  return findEnemyKindSpawns(map, ROYAL_BEETLE, 'royal-beetle')
 }
 
 /** The feet-anchored spawn cells of one prop character, its height taken from the prop module. */

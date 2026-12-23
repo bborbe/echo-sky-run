@@ -58,6 +58,7 @@ import {
   HOOK_GULL_ON_NET,
   LATCHED_DOOR,
   MIRROR_SLIME,
+  ROYAL_BEETLE,
   MOVING_WALL,
   NIMBUS,
   PISTON,
@@ -1379,6 +1380,7 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [HOOK_GULL_ON_NET, 'enemy'],
   [GLOW_BAT, 'enemy'],
   [MIRROR_SLIME, 'enemy'],
+  [ROYAL_BEETLE, 'enemy'],
   [NIMBUS, 'nimbus'],
 ])
 
@@ -3561,6 +3563,12 @@ export class WorldPainter {
         const ao = overlayOrigin(enemy, img.width, img.height, aura.width, aura.height)
         ctx.drawImage(aura, ao.x, ao.y)
       }
+    } else if (enemy.kind === 'royal-beetle') {
+      // Three unmistakable states: walking, shaking (the last lamp just went out), spikes up.
+      const state = enemy.royalState ?? 'walk'
+      if (state === 'spiked') img = this.frame('royal-beetle-spiked', 0, facing)
+      else if (state === 'shake') img = this.frame('royal-beetle-shake', Math.floor(tick / 3), facing)
+      else img = this.frame('royal-beetle-walk', Math.floor(tick / 10), facing)
     } else if (enemy.kind === 'gear-goomba') {
       img = this.frame('goomba-walk', Math.floor(tick / 10), facing)
     } else if (enemy.kind === 'spike-beetle') {

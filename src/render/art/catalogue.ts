@@ -28,6 +28,10 @@ import {
   MIRROR_SLIME_LEAP,
   MIRROR_SLIME_REST,
   MIRROR_SLIME_SQUASH,
+  ROYAL_BEETLE_KEYS,
+  ROYAL_BEETLE_SHAKE,
+  ROYAL_BEETLE_SPIKED,
+  ROYAL_BEETLE_WALK,
   GUST_WING_FLY,
   GUST_WING_KEYS,
   HOOK_GULL_DIVE,
@@ -315,6 +319,11 @@ const DRAWN: readonly Animation[] = [
   { name: 'mirror-slime-leap', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: MIRROR_SLIME_LEAP, moves: true },
   { name: 'mirror-slime-squash', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: [MIRROR_SLIME_SQUASH], moves: false },
   { name: 'mirror-slime-aura', kind: 'fx', keys: MIRROR_SLIME_AURA_KEYS, frames: MIRROR_SLIME_AURA, moves: true },
+
+  // World 5's Royal Beetle: walking while a lamp burns, shaking as the last goes out, spikes up.
+  { name: 'royal-beetle-walk', kind: 'character', keys: ROYAL_BEETLE_KEYS, frames: ROYAL_BEETLE_WALK, moves: true },
+  { name: 'royal-beetle-shake', kind: 'character', keys: ROYAL_BEETLE_KEYS, frames: ROYAL_BEETLE_SHAKE, moves: true },
+  { name: 'royal-beetle-spiked', kind: 'character', keys: ROYAL_BEETLE_KEYS, frames: [ROYAL_BEETLE_SPIKED], moves: false },
 
   // World 1's Echo switch, door, pistons and windmills (spec § 4).
   { name: 'echo-switch', kind: 'prop', keys: ECHO_SWITCH_KEYS, frames: [ECHO_SWITCH], moves: false },
