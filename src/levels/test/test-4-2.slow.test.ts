@@ -9,7 +9,8 @@ import { hunt, type Hunt } from './test-4-2-search.ts'
 
 // What must not be possible in level 4-2's grey room, tried by a search over key presses with a full
 // sprint. A search that finds nothing is no proof, so each step has its control: with all he may use, the
-// same search gets there.
+// same search gets there. Proven is one thing only, that the level cannot be finished without an Echo: by the
+// map, in `level4-2.test.ts`.
 
 const STEPS = 400_000
 const past = (col: number) => (sim: SimState): boolean => sim.player.x > col * TILE
@@ -48,7 +49,9 @@ describe('4-2 cannot be cheated', () => {
   })
 
   it('step 6: not without an Echo', () => {
-    expect(found({ from: [122, STREAM], cols: [116, 141], echoes: 0, goal: standsBy(BRINK.far, STREAM) })).toBe(false)
+    const room = { from: [122, STREAM], cols: [116, 141], goal: standsBy(BRINK.far, STREAM) } as const
+    expect(found({ ...room, echoes: 0 })).toBe(false)
+    expect(found(room)).toBe(true)
   })
 
   // An Echo left while he falls is a step to jump out from: the game's own first move. It must not be the easy way.

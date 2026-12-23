@@ -1,9 +1,7 @@
 /** The full level check of 4-2. Slow by design: it runs the level's space to the spec's cap. */
 import { describe, expect, it } from 'vitest'
-import { runLevel42Route, level42RouteInputs, LEVEL_4_2_PROFILE } from '../levels/level4-2.route.ts'
 import { LEVEL_4_2_SPEC } from '../levels/level4-2.spec.ts'
-import { ECHO_MARGIN_FLOOR, echoTimingMargin, levelCheck } from './level-check.ts'
-import { profileMap } from './level.ts'
+import { levelCheck } from './level-check.ts'
 
 const MARGIN = 'Echo timing margin (check M)'
 
@@ -18,18 +16,13 @@ describe('level-check 4-2, The Spillway', () => {
       'reachable (goal, Echo)': 'pass',
       'no-Echo goal (spec: unreachable)': 'unverified',
       ...Object.fromEntries(LEVEL_4_2_SPEC.beats.flatMap(({ id }) => [[`beat "${id}" with Echo`, id === 'first-wall' ? 'pass' : 'unverified'], [`beat "${id}" without Echo`, 'unverified']])),
-      // Wrong about flowing water: the stream carries the search's plain Echo on, so its path stays on it until it is
-      // gone, and that Echo then counts as one that ran out. For a momentum Echo the check knows this and measures the
-      // level's own route instead (`echoMarginLine`); for an Echo a force moves it does not yet.
+      // It says nothing about the level, and the water has no part in it. On its way to the first wall the search leaves
+      // a spare Echo in the air over the dry bank, at column 22.7, four tiles before the stream. That one never moves,
+      // he hops on it until it is gone, and it counts as an Echo that ran out: 0 %. The Echo he gets up the wall from,
+      // at column 39.7, has 93 % left. The Echoes of the level's own route are measured in `level4-2.toolkit.test.ts` (M).
       [MARGIN]: 'fail',
     })
-    expect(report.lines.find((line) => line.check === MARGIN)?.detail).toContain('beat first-wall, 2 Echoes')
-  })
-
-  it('has the margin on its own route: a fifth of its life is left on every Echo', () => {
-    expect(runLevel42Route().won).toBe(true)
-    const own = echoTimingMargin(profileMap(LEVEL_4_2_PROFILE), level42RouteInputs(), true, LEVEL_4_2_PROFILE.rules)
-    expect(own).toHaveLength(5)
-    for (const step of own) expect(step.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
+    // The spare one and the one he uses: if this changes, the reason above is another one.
+    expect(report.lines.find((line) => line.check === MARGIN)?.detail).toMatch(/beat first-wall, 2 Echoes: f313→f673 0%, f657→f673 93%/)
   })
 })

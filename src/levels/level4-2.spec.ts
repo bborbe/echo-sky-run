@@ -43,6 +43,7 @@ export const LEVEL_4_2_SPEC: LevelSpec = {
     'Known gap: the grating is also reached from an Echo left in the air, without the stream.',
     'Known gap: an Echo left while falling into the pit is a step to jump out from. Measured over the presses of a second: 0.3 of 100 at a walk, 10 of 100 with a sprint.',
     `Known gap: a perfect sprinter swims past the last eel, leaves the Echo at column ${LAST.eel} or behind it, and is back at the gate in time. A walker is not.`,
+    'Echo timing margin (check M) reads FAIL, and with it the result: the search wastes a spare Echo in the air over the dry bank, before the first stream, and that one runs out. The one it uses has 93% left. On the level’s own careful route the least is 28%, at the last gate (`level4-2.toolkit.test.ts`, M).',
     'The eels and the fan run on the level’s own clock. A mistake costs seconds: every stream but the last eel’s carries him back to a bank.',
   ],
   // Every frame of a wait for an eel or the fan is a state of its own, so no search gets to an end here at any cap that

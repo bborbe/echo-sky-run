@@ -3,7 +3,7 @@ import { EEL_PERIOD_F, EEL_REACH_TILES } from '../game/forces.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { echoHoldsSwitch, switchOf } from '../game/switches.ts'
 import { TILE } from '../physics/constants.ts'
-import { parseLevel } from '../physics/tilemap.ts'
+import { findTile, isSolid, parseLevel, SPAWN, tileAt } from '../physics/tilemap.ts'
 import { findLevel, tileGroups } from './catalogue.ts'
 import { EEL_1, EEL_2, FLAG_COLS, GATES, LAST, LEVEL_4_2_ROWS, LEVEL_META, STREAM } from './level4-2.level.ts'
 import { LEVEL_4_2_COIN_ROUTE, LEVEL_4_2_PROFILE, LEVEL_4_2_ROUTE, runLevel42FastRoute, runLevel42Route } from './level4-2.route.ts'
@@ -104,6 +104,43 @@ describe('level 4-2, The Spillway', () => {
       }
     }
     expect([...opened]).toEqual([...GATES])
+  })
+
+  // A proof by the map, not a search. A gate is open while something is on its switch or while he is in it, so without
+  // an Echo he has to come from the switch into the gate within one frame.
+  it('cannot be finished without an Echo: the first gate shuts its whole column, and he is far from it on its switch', () => {
+    const map = parseLevel(LEVEL_4_2_ROWS)
+    const { switches: field, enemies } = createSim(map, undefined, LEVEL_4_2_PROFILE.rules)
+    const gate = field.doors[0]
+    const [col, top] = [gate.x / TILE, gate.y / TILE]
+    const inGate = (c: number, r: number): boolean => c === col && r >= top && r < top + gate.h / TILE
+    expect([col, gate.w, gate.latches]).toEqual([GATES[0], TILE, false])
+    // Only he or an Echo can press the switch.
+    expect(enemies.enemies.map((e) => e.kind)).not.toContain('mirror-slime')
+    // From over the picture down to the floor: a wall but for the gate.
+    for (let row = -1; row < map.rows; row++) expect(isSolid(tileAt(map, col, row)), `row ${row}`).toBe(!inGate(col, row))
+
+    /** The fewest tiles from a cell to every cell he could get to if he could fly. */
+    const ways = (from: readonly [number, number], open: boolean): Map<string, number> => {
+      const far = new Map([[from.join(), 0]])
+      const next = [from]
+      for (const [c, r] of next) {
+        for (const [x, y] of [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]] as const) {
+          if (y < -1 || y >= map.rows || far.has(`${x},${y}`) || isSolid(tileAt(map, x, y)) || (!open && inGate(x, y))) continue
+          far.set(`${x},${y}`, far.get(`${c},${r}`)! + 1)
+          next.push([x, y])
+        }
+      }
+      return far
+    }
+    const spawn = findTile(map, SPAWN)!
+    const cells = [...ways([spawn.x / TILE, spawn.y / TILE], false).keys()].map((at) => Number(at.split(',')[0]))
+    expect(Math.max(...cells)).toBe(col - 1)
+    const sw = switchOf(field, gate)!
+    const fromSwitch = ways([sw.x / TILE, sw.y / TILE], true)
+    const tiles = Math.min(...[0, 1, 2].map((r) => fromSwitch.get(`${col},${top + r}`)!))
+    // Around the floor between them: over 160 px, where one frame moves him a few.
+    expect(tiles).toBeGreaterThan(10)
   })
 
   it('destroys an Echo that is sent into the shock, and lets him try again from the bank', () => {

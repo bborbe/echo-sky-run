@@ -8,14 +8,15 @@
  *   E. no jump on the critical path lands outside the view it was made from
  *   H. the critical path clears with every jump up to 3 frames late, with a safe spot every ≤ 20 s
  *   K. random input finds no soft-lock, no solid overlap and no crash
- *   M. at least a fifth of each Echo's life is left when its job is done
+ *   M. at least a fifth of each Echo's life is left when its job is done; for one on a switch, when he is through the gate
  *   O. the level has no ? block, so no mushroom is wasted
  *
  * What must not be possible is searched on the same map in `test/test-4-2.slow.test.ts`.
  */
 
 import { describe, expect, it } from 'vitest'
-import { createSim, stepSim } from '../game/sim.ts'
+import { ECHO_LIFE_F } from '../echo/echo.ts'
+import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { findTile, SPAWN, tileAt } from '../physics/tilemap.ts'
 import { logicalViewWidth, VIEW_H } from '../render/camera.ts'
@@ -36,6 +37,26 @@ const IDLE = { left: false, right: false, jump: false, jumpPressed: false, sprin
 
 /** 960×540 is the smallest viewport an agent drives, so it is the worst case for a blind landing. */
 const VIEW_W = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
+
+/**
+ * How long each Echo of a run was needed, in frames. `echoTimingMargin` ends at his first landing, which for the two on
+ * a switch is before they are even there: those are needed until he is out of the gate they hold.
+ */
+function neededFor(inputs: readonly SimInput[]): number[] {
+  const sim = createSim(MAP, undefined, LEVEL_4_2_PROFILE.rules)
+  const { doors } = sim.switches
+  const through = doors.map(() => Infinity)
+  inputs.forEach((input, f) => {
+    stepSim(sim, input)
+    doors.forEach((door, n) => {
+      if (sim.player.x > door.x + door.w) through[n] = Math.min(through[n], f + 1)
+    })
+  })
+  const steps = echoTimingMargin(MAP, inputs, true, LEVEL_4_2_PROFILE.rules)
+  expect(steps.map((step) => step.heldSwitch)).toEqual([false, true, false, false, true])
+  let gate = 0
+  return steps.map((step) => (step.heldSwitch ? through[gate++] : step.endFrame) - step.placeFrame)
+}
 
 describe('level 4-2 passes the level toolkit', () => {
   it('is cleared by the scripted route on the populated level, with no deaths', () => {
@@ -124,14 +145,16 @@ describe('level 4-2 passes the level toolkit', () => {
     for (const row of [GROUND, DECK, LOFT - 1, STREAM, WALK]) expect(stood.has(row), `row ${row} of ${[...stood].join()}`).toBe(true)
   })
 
-  it('leaves time on every Echo: a fifth of its life on the careful route, a quarter on the fast one (M)', () => {
-    const careful = echoTimingMargin(MAP, level42RouteInputs(), true, LEVEL_4_2_PROFILE.rules)
-    expect(careful).toHaveLength(5)
-    for (const step of careful) expect(step.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
-    const fast = echoTimingMargin(MAP, scriptedRouteInputs(LEVEL_4_2_FAST_ROUTE, LEVEL_4_2_ROWS, LEVEL_4_2_PROFILE.rules), true, LEVEL_4_2_PROFILE.rules)
-    expect(fast).toHaveLength(5)
-    // The 3-second rule: from leaving a needed Echo to the landing after it.
-    for (const step of fast) expect(step.endFrame - step.placeFrame).toBeLessThanOrEqual(180)
+  it('leaves over a fifth of its life on every Echo, on the careful route and on the fast one (M)', () => {
+    const left = (frames: number): number => 1 - frames / ECHO_LIFE_F
+    const careful = neededFor(level42RouteInputs())
+    const fast = neededFor(scriptedRouteInputs(LEVEL_4_2_FAST_ROUTE, LEVEL_4_2_ROWS, LEVEL_4_2_PROFILE.rules))
+    for (const frames of [...careful, ...fast]) expect(left(frames)).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
+    // What the spec's notes say: the least is at the last gate.
+    expect(Math.min(...careful.map(left))).toBe(left(careful[4]))
+    expect(Math.round(100 * left(careful[4]))).toBe(28)
+    // The 3-second rule: from leaving a needed Echo to the end of its job.
+    for (const frames of fast) expect(frames).toBeLessThanOrEqual(180)
   })
 
   it('has no ? block, so no mushroom is dead (O)', () => {
