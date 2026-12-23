@@ -4,6 +4,7 @@ import {
   CONVEYOR_ECHO_ACCEL_PX_F2,
   CONVEYOR_ECHO_SPEED_PX_F,
   CONVEYOR_PIP_SPEED_PX_F,
+  CONVEYOR_PULL_PX,
   EEL_ANNOUNCE_F,
   EEL_CALM_F,
   EEL_DAMAGE,
@@ -23,6 +24,7 @@ import {
   SAW_CUT_F,
   SAW_DAMAGE,
   SAW_PERIOD_F,
+  SAW_WARN_F,
   UPDRAFT_ECHO_RISE_PX_F,
   UPDRAFT_PIP_PX_F,
   WATER_ECHO_FLOAT_PX_F,
@@ -124,11 +126,18 @@ describe("the spec's force table matches the engine constants", () => {
     ])
   })
 
-  it('saw blade: damage, cycle, cutting window', () => {
+  it('saw blade: damage, cycle, out, in, warning', () => {
     expect(specValues(specRow('Saw blade'))).toEqual([
       String(SAW_DAMAGE),
       String(SAW_PERIOD_F),
       String(SAW_CUT_F),
+      String(SAW_PERIOD_F - SAW_CUT_F - SAW_WARN_F),
+      String(SAW_WARN_F),
     ])
+  })
+
+  it("the belt's pull: how far above it an Echo may hang", () => {
+    const line = SPEC.split('\n').find((l) => l.startsWith("**The belt's pull**"))
+    expect(line).toContain(`up to four tiles (\`${CONVEYOR_PULL_PX}\` px) above it`)
   })
 })
