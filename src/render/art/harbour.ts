@@ -13,6 +13,7 @@ import { TILE } from '../../physics/constants.ts'
 import { ECHO_SWITCH, ONEWAY, QUESTION, isOneWay, isRigging, isSolid, parseLevel, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { SHIP_FIT, drawLaunchTop, drawSteamerTop } from './departure.ts'
 import { drawAloft, drawCrane, drawDavit, drawSheerlegs, paintSail } from './harbour-ship.ts'
+import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W } from './font.ts'
 import { hash, Pen as KitPen, type KitGrid, edgeColOf, NO_PAD, type Pad } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
 import { HARBOUR_PAINT, HARBOUR_TERRAIN, INK, type Palette } from './palette.ts'
@@ -194,6 +195,39 @@ const FINISHES: Readonly<Record<CargoCrate['finish'], Finish>> = {
   timber: { face: 'crate', lit: 'crateLit', dark: 'crateDark' },
   teal: { face: 'teal', lit: 'tealLit', dark: 'tealDark' },
   navy: { face: 'girder', lit: 'girderLit', dark: 'girderDark' },
+}
+
+/**
+ * The ferry line's own container, the one that carries Pip over: cream boards in a navy frame with brass
+ * corners, and an arrow on its side that says which way it goes: over to him, or, on the tall load, up.
+ */
+function drawFerryContainer(pen: Pen, w: number, h: number): void {
+  const mid = Math.floor(h / 2)
+  const tip = Math.floor(w / 2) + 20
+  const tall = h > w
+  for (let v = 0; v < h; v++) {
+    for (let u = 0; u < w; u++) {
+      const side = Math.min(u, w - 1 - u)
+      const end = Math.min(v, h - 1 - v)
+      const rim = Math.min(side, end)
+      if (side + end === 0) continue
+      const off = Math.abs(v + 0.5 - mid)
+      // The arrow's head, and the shaft behind it.
+      const head = u <= tip && u > tip - 14 && off < (tip - u) * 0.72 + 0.6
+      const shaft = u <= tip - 14 && u > tip - 40 && off < 3
+      // The tall one is the load that is lifted: arrow heads up its side, and a joint half way.
+      const wing = Math.abs(u + 0.5 - w / 2)
+      const up = tall && wing < 13 && ((v - Math.floor(wing) + h) % 24) < 7 && v > 12 && v < h - 10
+      let ink: HarbourInk
+      if (rim === 0) ink = 'outline'
+      else if (side <= 6 && end <= 6) ink = side === 6 || end === 6 ? 'girderDark' : side === 3 && end === 3 ? 'seam' : v < mid && end <= 2 ? 'rivetLit' : 'rivet'
+      else if (rim <= 4) ink = v === 1 ? 'girderLit' : rim === 4 ? 'girderDark' : 'girder'
+      else if (tall && (v === mid || v === mid + 1)) ink = v === mid ? 'girderLit' : 'girderDark'
+      else if (tall ? up : head || shaft) ink = v < mid - 1 ? 'girderLit' : 'girder'
+      else ink = (u - 5) % 8 === 7 ? 'board' : v === 5 || v === 6 ? 'board' : 'boardLit'
+      pen.dot(u, v, ink)
+    }
+  }
 }
 
 /**
@@ -889,6 +923,27 @@ function drawWinch(pen: Pen, map: TileMap, house: WinchHouse, s: WinchHouse['sha
   }
 }
 
+/** The painted board on a house's wall: cream letters on navy in a brass frame, as high as the windows. */
+function drawHouseSign(pen: Pen, sign: { readonly col: number; readonly text: string }, foot: number): void {
+  const scale = 2
+  const step = (GLYPH_W + GLYPH_GAP) * scale
+  const w = sign.text.length * step + 12
+  const h = GLYPH_H * scale + 10
+  const x = sign.col * TILE
+  const y = foot - WINDOW_V - WINDOW_H - 3
+  pen.rect(x, y, w, h, 'girderDark')
+  pen.rect(x + 1, y + 1, w - 2, h - 2, 'rivet')
+  pen.rect(x + 1, y + 1, w - 2, 1, 'rivetLit')
+  pen.rect(x + 3, y + 3, w - 6, h - 6, 'girder')
+  ;[...sign.text].forEach((letter, i) => {
+    ;(FONT[letter] ?? []).forEach((row, v) => {
+      ;[...row].forEach((ch, u) => {
+        if (ch === '#') pen.rect(x + 7 + i * step + u * scale, y + 5 + v * scale, scale, scale, 'boardLit')
+      })
+    })
+  })
+}
+
 /** A winch house: its solid cells drawn as the shed, and the winch and rope in each open shaft. */
 function drawWinchHouse(pen: Pen, map: TileMap, house: WinchHouse): void {
   for (let row = house.fromRow; row <= house.toRow; row++) {
@@ -905,6 +960,7 @@ function drawWinchHouse(pen: Pen, map: TileMap, house: WinchHouse): void {
     }
   }
   for (const s of house.shafts) drawWinch(pen, map, house, s)
+  if (house.sign !== undefined) drawHouseSign(pen, house.sign, (house.toRow + 1) * TILE)
 }
 
 /** The hatch where a lift rests: a dark well with a brass rim, iron guides and a dark top edge like the dock's. */
@@ -1080,7 +1136,8 @@ export function cargoGrid(spec: CargoSpec, build?: ShipBuild): KitGrid {
   if (spec.look === 'pallet') {
     const boards = parseLevel([ONEWAY.repeat(spec.cols)])
     for (let col = 0; col < spec.cols; col++) drawPallet(box, boards, col, 0)
-  } else {
+  } else if (spec.finish === 'ferry') drawFerryContainer(box, w, h)
+  else {
     // A tall load is a stack of crates about as high as they are wide.
     const crates = Math.max(1, Math.round(spec.rows / spec.cols))
     for (let i = 0; i < crates; i++) {

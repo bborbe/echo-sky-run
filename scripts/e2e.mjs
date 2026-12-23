@@ -4304,6 +4304,84 @@ try {
   const afterEnding = await page.evaluate(() => window.__echoSkyRun.screen())
   check(afterEnding === 'tiles', 'the ending returns to the map', JSON.stringify(afterEnding))
 
+  // ---- the Ferrier's room (2-B) boots with a live fight -----------------------------------------
+  // Read through the same `boss()` accessor as the Baron's arena: the fight the level declares is the
+  // one the sim carries, and it advances with the fixed step from round 1.
+  await page.goto(`${URL}?level=2-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const ferryBoot = await page.evaluate(() => window.__echoSkyRun.boss())
+  check(
+    ferryBoot !== null && (ferryBoot.sprites ?? []).some((sprite) => sprite.name === 'ferry-hull'),
+    '2-B boots a live Ferrier boss',
+    JSON.stringify(ferryBoot),
+  )
+  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance === false, null, { timeout: 10000 })
+  const ferryAdvance = await page.evaluate(async () => {
+    const before = window.__echoSkyRun.boss()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const after = window.__echoSkyRun.boss()
+    return { before, after }
+  })
+  check(
+    ferryAdvance.after.frames > ferryAdvance.before.frames,
+    'the Ferrier advances with the fixed step',
+    JSON.stringify(ferryAdvance),
+  )
+  check(
+    ferryAdvance.after.phase === 0,
+    'the Ferrier fight starts in round 1',
+    JSON.stringify(ferryAdvance.after),
+  )
+
+  // ---- beating the Ferrier ends on the results screen, never World 1's ending -------------------
+  // The fight is won through the real step with the scripted player; the ferry's own ending plays,
+  // a key skips it, and the finish transition lands on the results panel with its three exits.
+  // The save has not beaten the Baron, and beating the Ferrier must not write that he is.
+  const savedBeforeFerry = await page.evaluate(() => {
+    const old = localStorage.getItem('echo-sky-run.v1')
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '2-B'], baronDefeated: false }))
+    return old
+  })
+  await page.goto(`${URL}?level=2-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const ferryWin = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.hideControls()
+    game.reset()
+    return { won: game.winBoss() }
+  })
+  check(ferryWin.won === true, 'the Ferrier fight can be won', JSON.stringify(ferryWin))
+  await page.keyboard.press('Space')
+  const ferryResults = await page
+    .waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 10000 })
+    .then(() => true, () => false)
+  const ferryScreen = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    menu: window.__echoSkyRun.menu(),
+    lines: window.__echoSkyRun.overlayLines(),
+  }))
+  check(
+    ferryResults && ferryScreen.screen === 'results' && !ferryScreen.lines.includes('THE END'),
+    "beating the Ferrier shows the results screen, not World 1's ending",
+    JSON.stringify({ screen: ferryScreen.screen, menu: ferryScreen.menu, lines: ferryScreen.lines }),
+  )
+  const ferrySave = await page.evaluate((old) => {
+    const now = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
+    if (old === null) localStorage.removeItem('echo-sky-run.v1')
+    else localStorage.setItem('echo-sky-run.v1', old)
+    return now
+  }, savedBeforeFerry)
+  check(
+    ferrySave?.baronDefeated === false && ferrySave.unlockedLevels.includes('3-1') && Object.keys(ferrySave.bestTimes ?? {}).some((key) => key.startsWith('2-B')),
+    'beating the Ferrier saves his time, opens 3-1 and does not count as beating the Baron',
+    JSON.stringify(ferrySave),
+  )
+  check(
+    JSON.stringify(ferryScreen.menu?.items) === JSON.stringify(['RETRY', 'SHARE', 'MENU']),
+    'the Ferrier results screen keeps its three exits',
+    JSON.stringify(ferryScreen.menu),
+  )
+
   // ---- the Baron opens World 2 --------------------------------------------------------------------
   // One save up to him: 2-1 is shut before the fight and open after it (the sixth hit), also after a
   // reload. Then an older save in which the Baron is already beaten but 2-1 was never unlocked.
@@ -4327,17 +4405,19 @@ try {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
   })
   const afterBaron = await openLevels(null)
-  check(afterBaron.includes('2-1') && afterBaron.includes('3-1') && afterBaron.includes('4-1'), 'beating the Baron opens 2-1, 3-1 and 4-1, and a reload keeps them', JSON.stringify(afterBaron))
+  check(afterBaron.includes('2-1') && !afterBaron.includes('3-1') && afterBaron.includes('4-1'), 'beating the Baron opens 2-1 and 4-1 and not World 3, and a reload keeps them', JSON.stringify(afterBaron))
   const oldWinner = await openLevels({ ...TO_BARON, baronDefeated: true })
-  check(oldWinner.includes('2-1') && oldWinner.includes('3-1') && oldWinner.includes('4-1'), 'a save in which the Baron is already beaten finds 2-1, 3-1 and 4-1 open', JSON.stringify(oldWinner))
+  check(oldWinner.includes('2-1') && !oldWinner.includes('3-1') && oldWinner.includes('4-1'), 'a save in which the Baron is already beaten finds 2-1 and 4-1 open', JSON.stringify(oldWinner))
   const skipper = await openLevels({ ...TO_BARON, skipped: ['1-B'] })
-  check(skipper.includes('2-1') && skipper.includes('3-1') && skipper.includes('4-1'), 'a save in which the Baron was skipped finds 2-1, 3-1 and 4-1 open', JSON.stringify(skipper))
+  check(skipper.includes('2-1') && !skipper.includes('3-1') && skipper.includes('4-1'), 'a save in which the Baron was skipped finds 2-1 and 4-1 open', JSON.stringify(skipper))
   // A time of Gale Crossing, the level that was 4-1 before and was reached by link only: 4-1 is open for it.
   const galePlayer = await openLevels({ ...TO_BARON, relics: { '4-1': 3 }, bestTimes: { '4-1': 7.1 } })
   check(galePlayer.includes('4-1') && !galePlayer.includes('2-1'), 'a save with a time of Gale Crossing finds 4-1 open', JSON.stringify(galePlayer))
   // 2-2 finished before 2-3 existed: 2-3 is open on load, and only 2-3.
   const before23 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '2-2'], bestTimes: { '2-2': 70 }, baronDefeated: true })
   check(before23.includes('2-3') && !before23.includes('2-B'), 'a save that finished 2-2 before 2-3 existed finds 2-3 open', JSON.stringify(before23))
+  const had31 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '3-1'], baronDefeated: true })
+  check(had31.includes('3-1'), 'a save that already has 3-1 keeps it', JSON.stringify(had31))
   // The checks after this one go on with the save they had.
   await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
 
