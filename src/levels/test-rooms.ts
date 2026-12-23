@@ -50,7 +50,8 @@
  * `test-ferrier` is level 2-B's room, the Ferrier's three rounds: ride a container, glide on a slow Echo,
  * chase on a fast one.
  * `test-2-4` is level 2-4's layout, plain: World 2's exam, from a departing tender to a fast Echo, a container and the last ship.
- * `test-4-1` is level 4-1's layout, plain: updrafts that lift an Echo with Pip on it, and a fan that reverses.
+ * `test-4-1` is level 4-1's layout: updrafts that lift an Echo with Pip on it, and a fan that reverses. It wears the
+ * Tempest Works kit, whose halls it shows; `test-tempest-roof` shows the same kit outside, on the roofs.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
 import type { MusicTrack } from '../audio/score.ts'

@@ -24,6 +24,7 @@ import {
 import { HAZE_TOP, layers, parallaxOffset, skyStops, type Layer, type Shape } from './parallax.ts'
 import { FALL_FRAMES, PRISM_BARE_SHORE, PRISM_FALLS, PRISM_LAYERS, paintFallStreaks, paintPrismLight, type Fall } from './prism-scene.ts'
 import type { SceneLayer } from './scene-brush.ts'
+import { MOON_LAYER, ROOF_LAYER, TEMPEST_CHUTES, TEMPEST_LAYERS, drawTempestLive, paintTempestChute, paintTempestLight } from './tempest-scene.ts'
 
 /** The painted canvas's resolution per logical pixel: soft art needs no more. */
 export const BG_SCALE = 3
@@ -186,14 +187,20 @@ interface KitScene {
   readonly lightOver: string
   readonly lightTo: number
   /** Falling water: streaks run down each of these, on the named strip. */
-  readonly falls?: { readonly over: string; readonly runs: readonly Fall[] }
+  readonly falls?: { readonly over: string; readonly runs: readonly Fall[]; readonly streaks: (c: CanvasRenderingContext2D, fall: Fall) => void }
+  /** What moves by itself on the named strip, drawn over each copy of it in the strip's own pixels. */
+  readonly live?: (c: CanvasRenderingContext2D, layer: string, frames: number) => void
 }
 /** Exported for the test that holds each kit to its own scene. */
 export const KIT_SCENES: Readonly<Record<ArtKitName, KitScene>> = {
   'windmill-meadows': { layers: MEADOW_LAYERS, sun: SUN, light: paintMorning, lightOver: 'ranges', lightTo: HAZE_TOP },
   'brasswater-harbour': { layers: HARBOUR_LAYERS, sun: HARBOUR_SUN, light: paintHarbourLight, lightOver: 'sea', lightTo: VIEW_H },
   'prism-hollow': {
-    layers: PRISM_LAYERS, light: paintPrismLight, lightOver: 'bridge', lightTo: HAZE_TOP, falls: { over: 'falls', runs: PRISM_FALLS },
+    layers: PRISM_LAYERS, light: paintPrismLight, lightOver: 'bridge', lightTo: HAZE_TOP, falls: { over: 'falls', runs: PRISM_FALLS, streaks: paintFallStreaks },
+  },
+  'tempest-works': {
+    layers: TEMPEST_LAYERS, light: paintTempestLight, lightOver: 'far', lightTo: HAZE_TOP,
+    falls: { over: 'works', runs: TEMPEST_CHUTES, streaks: paintTempestChute }, live: drawTempestLive,
   },
 }
 
@@ -215,6 +222,7 @@ function stripsOf(kit: ArtKitName): readonly Strip[] {
 let bareShore: readonly Strip[] | null = null
 function kitStripsFor(kit: ArtKit): readonly Strip[] {
   const strips = stripsOf(kit.name)
+  if (kit.name === 'tempest-works' && kit.setting !== 'roof') return strips.filter((strip) => strip.layer.name !== ROOF_LAYER)
   if (kit.name !== 'prism-hollow' || kit.bareShore !== true) return strips
   if (bareShore === null) {
     const { canvas, y } = paintSceneLayer(PRISM_BARE_SHORE)
@@ -225,12 +233,12 @@ function kitStripsFor(kit: ArtKit): readonly Strip[] {
 
 /** One fall's streaks, twice its height so it can slide down by a whole height and start again. */
 const fallStreaks = new Map<Fall, HTMLCanvasElement>()
-function streaksOf(fall: Fall): HTMLCanvasElement {
+function streaksOf(fall: Fall, paint: (c: CanvasRenderingContext2D, fall: Fall) => void): HTMLCanvasElement {
   let canvas = fallStreaks.get(fall)
   if (canvas === undefined) {
     const [c, ctx] = makeCanvas(fall.w * BG_SCALE, (fall.bottom - fall.top) * 2 * BG_SCALE)
     ctx.scale(BG_SCALE, BG_SCALE)
-    paintFallStreaks(ctx, fall)
+    paint(ctx, fall)
     fallStreaks.set(fall, c)
     canvas = c
   }
@@ -562,6 +570,7 @@ export class Background {
     if (sky) ctx.drawImage(sky, 0, 0)
     const lightOver = this.kit === undefined ? '' : KIT_SCENES[this.kit.name].lightOver
     const falls = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name].falls
+    const live = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name].live
     const meadowKit = this.kit?.name === 'windmill-meadows' ? this.kit : undefined
     const horizon: Horizon | undefined = meadowKit?.horizon
     const openSea = this.kit?.name === 'brasswater-harbour' && this.kit.horizon?.openSea === true
@@ -575,7 +584,7 @@ export class Background {
       const off =
         parallaxOffset(cameraX + (frames * (layer.drift ?? 0) - shift) / layer.factor, layer.factor, layer.width) * k
       const bob = (layer.bob ?? 0) * Math.sin((frames / BOB_F) * Math.PI * 2) * k
-      const y = (layer.name === 'clouds' ? 0 : sink + bob) + top
+      const y = (layer.name === 'clouds' || layer.name === MOON_LAYER ? 0 : sink + bob) + top
       if (openSea && layer.once !== undefined) {
         // Once, from the level's start on, and only as far as the strip's own pictures go.
         const x = -cameraX * layer.factor * k
@@ -586,7 +595,16 @@ export class Background {
       for (let x = -off; x < this.viewW * k; x += canvas.width) ctx.drawImage(canvas, x, y)
       if (layer.name === falls?.over) {
         for (const fall of falls.runs) {
-          for (let x = -off; x < this.viewW * k; x += canvas.width) this.drawFall(fall, x, sink, frames)
+          for (let x = -off; x < this.viewW * k; x += canvas.width) this.drawFall(fall, x, sink, frames, falls.streaks)
+        }
+      }
+      if (live !== undefined) {
+        for (let x = -off; x < this.viewW * k; x += canvas.width) {
+          ctx.save()
+          ctx.translate(x, sink)
+          ctx.scale(k, k)
+          live(ctx, layer.name, frames)
+          ctx.restore()
         }
       }
       if (layer.name === lightOver && light !== null) ctx.drawImage(light, 0, sink)
@@ -619,11 +637,11 @@ export class Background {
   }
 
   /** The moving part of a fall on a strip whose left edge is at `x`: a window on its sliding streaks. */
-  private drawFall(fall: Fall, x: number, sink: number, frames: number): void {
+  private drawFall(fall: Fall, x: number, sink: number, frames: number, paint: (c: CanvasRenderingContext2D, fall: Fall) => void): void {
     const k = BG_SCALE
     const left = x + fall.x * k
     if (left > this.viewW * k || left + fall.w * k < 0) return
-    const canvas = streaksOf(fall)
+    const canvas = streaksOf(fall, paint)
     const h = canvas.height / 2
     const slide = ((frames % FALL_FRAMES) / FALL_FRAMES) * h
     this.ctx.drawImage(canvas, 0, h - slide, canvas.width, h, left, fall.top * k + sink, canvas.width, h)

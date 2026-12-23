@@ -123,7 +123,7 @@ import {
   waterfallGrid,
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
-import { DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, PRISM_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -137,6 +137,7 @@ import {
   PISTON_ROTOR_SWEEP_X,
   WINDMILL_SPIN_FRAMES,
 } from './art/props.ts'
+import { isTempest, tempestColours, tempestGrid } from './art/tempest.ts'
 import { tileMask, tileShape } from './art/tiles.ts'
 import { bake, paint, type Baked } from './atlas.ts'
 import type { NearMill } from './background.ts'
@@ -147,6 +148,7 @@ import { drawDoorWires } from './door-wire.ts'
 import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
+import { TempestArt, drawRiseBoard, drawTempestForce } from './tempest-draw.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
 
@@ -1105,6 +1107,14 @@ const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
     keySide: PRISM_PAINT.violet,
     arrow: PRISM_PAINT.roseDeep,
   },
+  'tempest-works': {
+    post: TEMPEST_TERRAIN.glassFrame,
+    postLit: TEMPEST_TERRAIN.trimLit,
+    face: TEMPEST_PAINT.dial,
+    seam: TEMPEST_PAINT.stack,
+    keySide: TEMPEST_TERRAIN.trim,
+    arrow: TEMPEST_PAINT.lampDeep,
+  },
 }
 
 /** The posts, planks and pictures of the Echo board; `key` is the button that leaves an Echo now. */
@@ -1915,7 +1925,9 @@ export function kitGrid(
     ? { grid: harbourGrid(map, kit, pad), colours: harbourColours(palette) }
     : isPrism(kit)
       ? { grid: prismGrid(map, kit, pad), colours: prismColours(palette) }
-      : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
+      : isTempest(kit)
+        ? { grid: tempestGrid(map, kit, pad), colours: tempestColours(palette) }
+        : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
 }
 
 /** The glow round something that shines, as wide as `r` and fading to nothing at its rim. */
@@ -2069,6 +2081,10 @@ export class WorldPainter {
   private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
   /** What a Prism Hollow room's own kit adds to the shared look; null in every other kit. */
   private readonly room: RoomArt | null
+  /** The level's row of pixels at the top of the view this frame. */
+  private viewTop = 0
+  /** The moving parts of a Tempest Works level; null in every other kit. */
+  private readonly tempest: TempestArt | null
 
   constructor(palette: Palette = INK, kit?: ArtKit, sprites: Sprites = bakeSprites(palette)) {
     this.palette = palette
@@ -2081,6 +2097,7 @@ export class WorldPainter {
     this.waterline = piles?.kind === 'piles' ? (piles.row + 1) * TILE + (piles.drop ?? PILE_WATERLINE) + 2 : null
     this.ferry = { frame: this.frameLookup, palette, clock: null, tick: 0, dusk: 0, pipX: 0, pipY: 0, top: 0 }
     this.room = isPrism(kit) ? new RoomArt(kit, palette, this.frameLookup) : null
+    this.tempest = isTempest(kit) ? new TempestArt(kit, palette) : null
   }
 
   /**
@@ -2090,6 +2107,7 @@ export class WorldPainter {
    */
   draw(ctx: CanvasRenderingContext2D, viewW: number, camX: number, camY: number, state: WorldState): void {
     const juice = state.juice
+    this.viewTop = Math.floor(camY)
     // Draw between the last two fixed steps, so a display faster than 60 Hz does not judder.
     const px = state.prevX + (state.player.x - state.prevX) * state.alpha
     const py = state.prevY + (state.player.y - state.prevY) * state.alpha
@@ -2128,6 +2146,7 @@ export class WorldPainter {
     this.drawCargo(ctx, camY, state, true)
     this.drawBossSprites(ctx, camY, state, true)
     this.drawLevel(ctx, state.map, viewW, camX)
+    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion)
     if (state.timedDoors !== undefined && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
     if (isHarbour(this.kit)) {
@@ -2688,7 +2707,7 @@ export class WorldPainter {
       }
       return
     }
-    if (isPrism(kit)) return
+    if (isPrism(kit) || isTempest(kit)) return
     const half = (PINWHEEL_SIZE - 1) / 2
     for (const d of kit.decor ?? []) {
       if (d.kind !== 'pinwheel') continue
@@ -3521,6 +3540,7 @@ export class WorldPainter {
         if (ch === MOVING_WALL && slabs) continue
         if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, state, state.juice.reducedMotion) === true) continue
         if (ch === GOAL && state.hideGoal === true) continue
+        if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames, this.viewTop)) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)
           continue
@@ -3614,6 +3634,10 @@ export class WorldPainter {
     if (kit.name === 'prism-hollow' && kit.board === 'door' && this.room !== null) {
       const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
       this.room.drawBoard(ctx, cell.x, cell.floor, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
+      return
+    }
+    if (isTempest(kit)) {
+      drawRiseBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, state.juice.reducedMotion ? null : state.frames, BOARD_PAINTS[kit.name])
       return
     }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
@@ -3938,7 +3962,7 @@ export class WorldPainter {
       }
     }
     let img: HTMLCanvasElement
-    const lit = isPrism(this.kit) ? prismEnemyGlow(enemy, tick, this.palette) : undefined
+    const lit = isPrism(this.kit) ? prismEnemyGlow(enemy, tick, this.palette) : this.tempest?.enemyLight(enemy)
     if (lit !== undefined) this.drawEnemyGlow(ctx, lit)
     if (enemy.kind === 'mirror-slime') {
       // The pose is the slime's own phase: wobbling at rest, pulsing bright while it announces, the
@@ -4400,6 +4424,7 @@ export class WorldPainter {
     const gx = x + Math.round((echo.w - ghost.width) / 2)
     const gy = y - ghost.height + 1
 
+    this.tempest?.drawHalo(ctx, x + echo.w / 2, y - 8)
     ctx.globalAlpha = hidden ? 0.25 : blinking ? 0.5 : 0.75
     ctx.drawImage(ghost, gx, gy)
     ctx.globalAlpha = hidden ? 0.45 : 1
@@ -4407,7 +4432,9 @@ export class WorldPainter {
     ctx.globalAlpha = 1
 
     const ring = this.rings[litSegments(echo.life)]
-    ctx.drawImage(ring, x + Math.round((echo.w - RING_SIZE) / 2), gy - RING_SIZE - 1)
+    const ringX = x + Math.round((echo.w - RING_SIZE) / 2)
+    this.tempest?.drawRingPlate(ctx, ringX + (RING_SIZE - 1) / 2, gy - RING_SIZE - 1 + (RING_SIZE - 1) / 2, (RING_SIZE - 1) / 2 + 1)
+    ctx.drawImage(ring, ringX, gy - RING_SIZE - 1)
   }
 
   private drawEffects(ctx: CanvasRenderingContext2D, camY: number, juice: Juice): void {
