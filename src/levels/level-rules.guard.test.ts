@@ -179,11 +179,26 @@ describe('a profile or spec agrees with its level’s LEVEL_META', () => {
   })
 })
 
-it('no catalogue level declares glow wells until the reachability solver knows them', () => {
-  // This fails on purpose for the first level with a well (3-1). `src/toolkit/reachability.ts` neither
-  // copies a well per branch (`cloneSim`) nor keys it (`stateKey`), so it could call such a level
-  // finishable or not and be wrong without an error. Teach it both, then delete this test.
-  expect(LEVEL_CATALOGUE.filter((level) => level.wells !== undefined).map((level) => level.id)).toEqual([])
+/**
+ * Levels with glow wells and no warp: the solver keys a well's state only on a warp level.
+ */
+function wellsWithoutWarp(
+  levels: readonly { readonly id: string; readonly warp?: boolean; readonly wells?: readonly unknown[] }[],
+): string[] {
+  return levels.filter((level) => level.wells !== undefined && level.warp !== true).map((level) => level.id)
+}
+
+it('no catalogue level declares glow wells without the warp rule', () => {
+  expect(wellsWithoutWarp(LEVEL_CATALOGUE)).toEqual([])
+})
+
+it('the glow-well guard still fails for a level with wells and no warp', () => {
+  const well = [{ coin: { col: 0, row: 0 }, gate: { col: 1, row: 0 } }]
+  // A positive control: the guard flags a level with wells and no warp…
+  expect(wellsWithoutWarp([{ id: 'test-no-warp-well', wells: well }])).toEqual(['test-no-warp-well'])
+  // …and lets one with the warp through.
+  expect(wellsWithoutWarp([{ id: 'test-warp-well', warp: true, wells: well }])).toEqual([])
+  expect(wellsWithoutWarp([{ id: 'plain' }])).toEqual([])
 })
 
 describe('a test room keeps every rule it declares', () => {
@@ -194,7 +209,10 @@ describe('a test room keeps every rule it declares', () => {
     expect(rooms.length).toBeGreaterThan(10)
     for (const { LEVEL_META } of rooms) {
       expect(findTestRoom(LEVEL_META.id), LEVEL_META.id).toMatchObject(LEVEL_META)
-      expect(simRulesFor(LEVEL_META.id), LEVEL_META.id).toEqual(flagRules(LEVEL_META))
+      // A boss is state, not a flag: it is a fresh hook on the sim rules, never a `flagRules` entry.
+      const { boss, ...flags } = simRulesFor(LEVEL_META.id)
+      expect(flagRules(LEVEL_META), LEVEL_META.id).toEqual(flags)
+      expect(boss !== undefined, LEVEL_META.id).toBe(LEVEL_META.boss === true)
     }
   })
 

@@ -119,6 +119,7 @@ export function worldStateOf(sim: SimState, prevX: number, prevY: number, reduce
     invuln: sim.invuln,
     checkpointClaimed: false,
     respawnX: sim.respawn.x,
+    hideGoal: sim.boss?.hidesGoal === true,
     // A background run has no animator of its own: a moving Pip runs, a still one idles, and the
     // frame counter drives the cycle so the walk does not freeze mid-stride.
     pose: sim.player.vx === 0 ? 'idle' : 'run',

@@ -174,3 +174,9 @@ export function echoHoldsSwitch(field: SwitchField, echoes: readonly Box[]): boo
   }
   return false
 }
+
+/** True when this one Echo is pressing one of the level's switches. */
+export function echoPressesSwitch(field: SwitchField, echo: Box): boolean {
+  for (let s = 0; s < field.switches.length; s++) if (overlaps(echo, field.switches[s])) return true
+  return false
+}

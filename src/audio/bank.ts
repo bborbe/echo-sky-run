@@ -7,6 +7,7 @@ import {
   MUSIC_SAMPLE_RATE,
   renderBossMusic,
   renderEndingMusic,
+  renderHeavyLiftingMusic,
   renderMusic,
   renderPrismMusic,
   renderWorld2Music,
@@ -40,6 +41,7 @@ export type ExtraMusicTrack = Exclude<MusicTrack, 'world-1' | 'boss' | 'ending'>
  */
 export const EXTRA_TRACKS: Readonly<Record<ExtraMusicTrack, () => Float32Array>> = {
   'world-2': () => renderWorld2Music(),
+  'heavy-lifting': () => renderHeavyLiftingMusic(),
   'world-3': () => renderPrismMusic(),
 }
 

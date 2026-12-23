@@ -1,40 +1,45 @@
 /**
  * A static proof that a target sealed behind an Echo door cannot be reached without an Echo.
  *
- * The search cannot answer this one: without an Echo the exact state space of a 300-tile level is still
- * far past any cap (measured: 1,500,000 states inside a 400-frame horizon, not exhausted), so the honest
- * search verdict is `inconclusive`. But the question has a geometric answer that needs no search:
- *
- *   - an Echo door is solid unless a switch is pressed (the engine's own rule in `stepSwitches`);
- *   - without an Echo, the only thing that can press a switch is Pip himself;
- *   - the door's open state is read from the frame BEFORE the player moves, so to walk through it he
- *     must have been within one frame's travel of the switch on the previous frame;
- *   - a single player box cannot be at the switch and at the door at once.
- *
- * So if the switch sits further from the door than one player box plus one frame of movement can span,
- * no input sequence can carry him through. This is a proof about the level's geometry and the engine's
- * constants — it does not simulate, and it re-implements no physics. It only ever proves `unreachable`;
- * when it cannot, it says nothing and the search's `inconclusive` stands.
- *
- * The reachability half of the proof (is the target even behind a door?) is a tile flood fill. The fill
- * treats one-way platforms as passable and closed doors as solid, so it OVER-approximates where Pip can
- * go. Over-approximating is the safe direction: if even the generous fill cannot leave the target's
- * chamber without a door, then Pip certainly cannot.
+ * The search cannot answer this one: without an Echo the exact state space of a 300-tile level is far
+ * past any cap. The proof floods the map with the generous Pip of `climb-seal.ts` without gravity: he
+ * goes anywhere that is not solid, over the top of the map too, and claims every checkpoint whose
+ * column he touches. Every door is open except those that could seal the target: a group of touching
+ * doors stays shut only while no switch is within a player box plus a frame of any of them, no death
+ * or spawn puts him inside it, and — for a latched door, which is open to a Pip on its right — he
+ * reaches neither the cells right of it nor, with anything further right in reach, the cell over or
+ * under it. Groups that fail are opened and the flood runs again until nothing changes.
  */
 
 import { createSim, type SimRules } from '../game/sim.ts'
 import { MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
-import { findTile, isSolid, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { findCheckpoints, findTile, SPAWN, type TileMap } from '../physics/tilemap.ts'
+import { cellKey, cellsOf, covered, flood, targetCells } from './climb-seal.ts'
 import type { ReachTarget } from './reachability.ts'
 
 /**
- * The distance a switch and a door must exceed, horizontally and vertically, to be provably unreachable.
- * Both bounds are read from the engine's own constants rather than copied: a hard-coded speed would
- * silently stop matching a retuned `SPRINT_MAX` and turn this proof into a false `unreachable`, which is
- * the one output this tool must never produce.
+ * The distance a switch and a door must exceed, horizontally or vertically, so that no player box can
+ * span both, read from the engine's own constants.
  */
 const HORIZONTAL_GAP_LIMIT = PLAYER_W + SPRINT_MAX
 const VERTICAL_GAP_LIMIT = PLAYER_H + MAX_FALL
+
+/**
+ * What else this proof covers, because without gravity only a door matters. None of these presses or
+ * holds a switch (`switchPressed` takes the Mirror-Slime alone), opens a door, changes a solid tile or
+ * carries Pip through one; a hit only shrinks or kills him. The Mirror-Slime `M` is left out.
+ */
+const DOOR_ALSO = [
+  'g', // gear-goomba: walks and turns at walls
+  't', // steam-turtle: its shell slides or is carried, and only kills enemies
+  'b', // spike-beetle: walks, unstompable
+  'w', // gust-wing: flies its own path
+  'r', // chaser-bot: walks towards Pip or an Echo; a stomp only costs it a hit point
+  'x', // crate-crab: walks its platform and snaps
+  'k', // hook-gull: dives at moving Echoes
+  'G', // glow-bat: dives at Echoes, flies home through terrain without taking anything along
+  'n', // Nimbus, not an enemy: a mount that slows the fall and pecks enemies, with Pip's collision
+].join('')
 
 export interface DoorSealProof {
   /** The closest switch to the door that seals the target, in pixels. */
@@ -43,109 +48,72 @@ export interface DoorSealProof {
   readonly reason: string
 }
 
-/** The gap between two boxes on one axis: 0 when they overlap. */
-function axisGap(aMin: number, aMax: number, bMin: number, bMax: number): number {
-  if (aMax < bMin) return bMin - aMax
-  if (bMax < aMin) return aMin - bMax
-  return 0
+interface Box {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
 }
 
-/** The grid cells a box covers. */
-function cellsOf(box: { x: number; y: number; w: number; h: number }): { col: number; row: number }[] {
-  const cells: { col: number; row: number }[] = []
-  const c0 = Math.floor(box.x / TILE)
-  const c1 = Math.floor((box.x + box.w - 1e-9) / TILE)
-  const r0 = Math.floor(box.y / TILE)
-  const r1 = Math.floor((box.y + box.h - 1e-9) / TILE)
-  for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) cells.push({ col, row })
-  return cells
-}
-
-/**
- * Flood the free space from `start`, treating solids and closed doors as walls. Returns the set of cells
- * reached. The fill is 4-connected on the tile grid: an over-approximation of the player's movement. It takes
- * in one row over the map, because only a wall of `#` goes on up there (`tileAt`); anything else can be crossed.
- */
-function flood(map: TileMap, start: { col: number; row: number }, blocked: Set<string>): Set<string> {
-  const seen = new Set<string>()
-  const stack = [start]
-  while (stack.length > 0) {
-    const cell = stack.pop() as { col: number; row: number }
-    if (cell.col < 0 || cell.col >= map.cols || cell.row < -1 || cell.row >= map.rows) continue
-    const key = `${cell.col},${cell.row}`
-    if (seen.has(key) || blocked.has(key)) continue
-    if (isSolid(tileAt(map, cell.col, cell.row))) continue
-    seen.add(key)
-    stack.push({ col: cell.col + 1, row: cell.row })
-    stack.push({ col: cell.col - 1, row: cell.row })
-    stack.push({ col: cell.col, row: cell.row + 1 })
-    stack.push({ col: cell.col, row: cell.row - 1 })
-  }
-  return seen
-}
-
-/**
- * Prove that `target` cannot be reached without the Echo, or return null when the proof does not apply.
- *
- * The proof applies only when the target's chamber is separated from the spawn by closed doors AND every
- * one of those doors is far enough from every switch that no single player box can span both.
- */
-export function proveDoorSealed(map: TileMap, target: ReachTarget, rules: SimRules): DoorSealProof | null {
-  const sim = createSim(map, undefined, rules)
-  if (sim.switches.doors.length === 0 || sim.switches.switches.length === 0) return null
-
-  const blocked = new Set<string>()
-  for (const door of sim.switches.doors) {
-    for (const cell of cellsOf(door)) blocked.add(`${cell.col},${cell.row}`)
-  }
-
-  // A free cell inside the target, to start the fill from.
-  const box =
-    target.kind === 'goal'
-      ? { x: sim.goal.x, y: sim.goal.y, w: TILE, h: TILE }
-      : { x: target.x, y: target.y, w: target.w, h: target.h }
-  const targetCells = cellsOf(box).filter(
-    (cell) => !blocked.has(`${cell.col},${cell.row}`) && !isSolid(tileAt(map, cell.col, cell.row)),
-  )
-  if (targetCells.length === 0) return null
-
-  const spawn = findTile(map, SPAWN)
-  if (spawn === null) return null
-  const spawnCell = { col: Math.floor(spawn.x / TILE), row: Math.floor(spawn.y / TILE) }
-
-  // Is the target reachable from the spawn once the doors are treated as walls? If so, this is not a
-  // door-sealed target and the proof says nothing.
-  const fromTarget = flood(map, targetCells[0], blocked)
-  if (fromTarget.has(`${spawnCell.col},${spawnCell.row}`)) return null
-
-  // Which doors border the target's chamber? Those are the only ways in.
-  const bordering = sim.switches.doors.filter((door) =>
-    cellsOf(door).some((cell) => fromTarget.has(`${cell.col},${cell.row}`) || fromTarget.has(`${cell.col + 1},${cell.row}`) || fromTarget.has(`${cell.col - 1},${cell.row}`) || fromTarget.has(`${cell.col},${cell.row + 1}`) || fromTarget.has(`${cell.col},${cell.row - 1}`)),
-  )
-  if (bordering.length === 0) return null
-
-  let closest = Number.POSITIVE_INFINITY
-  for (const door of bordering) {
-    for (const sw of sim.switches.switches) {
-      const dx = axisGap(door.x, door.x + door.w, sw.x, sw.x + sw.w)
-      const dy = axisGap(door.y, door.y + door.h, sw.y, sw.y + sw.h)
-      // Provably impossible when the pair is farther apart than one player box plus one frame of travel.
-      if (dx > HORIZONTAL_GAP_LIMIT || dy > VERTICAL_GAP_LIMIT) {
-        const distance = Math.hypot(dx, dy)
-        if (distance < closest) closest = distance
-      }
-    }
-  }
-  if (!Number.isFinite(closest)) return null
-
-  const door = bordering[0]
+/** The gap between two boxes on each axis: 0 when they overlap on it. */
+function gap(a: Box, b: Box): { dx: number; dy: number } {
   return {
-    switchDistancePx: Math.round(closest),
-    door: { x: door.x, y: door.y, w: door.w, h: door.h },
-    reason:
-      `static proof: the target is sealed behind a door (${door.w}×${door.h} at ${door.x},${door.y}) whose nearest ` +
-      `switch is ${Math.round(closest)} px away; a door opens only while pressed (a latched door opens ` +
-      `only to a player already past it) and a single player box (${PLAYER_W}×${PLAYER_H}) plus one frame ` +
-      `of travel cannot span both, so no Echo-free input reaches it`,
+    dx: Math.max(0, b.x - a.x - a.w, a.x - b.x - b.w),
+    dy: Math.max(0, b.y - a.y - a.h, a.y - b.y - b.h),
+  }
+}
+
+export function proveDoorSealed(map: TileMap, target: ReachTarget, rules: SimRules): DoorSealProof | null {
+  if (!covered(map, rules, DOOR_ALSO)) return null
+  const { doors, switches } = createSim(map, undefined, rules).switches
+  const spawn = findTile(map, SPAWN)
+  const cells = targetCells(map, target)
+  if (doors.length === 0 || switches.length === 0 || spawn === null || cells.length === 0) return null
+
+  // Touching doors open as one gate.
+  const groups: (typeof doors)[number][][] = []
+  for (const door of doors) {
+    const beside = groups.filter((group) => group.some((other) => gap(door, other).dx === 0 && gap(door, other).dy === 0))
+    for (const group of beside) groups.splice(groups.indexOf(group), 1)
+    groups.push([door, ...beside.flat()])
+  }
+
+  const starts = new Set([spawn, ...findCheckpoints(map)].map((at) => cellKey(at.x / TILE, at.y / TILE)))
+  const cellsIn = (group: (typeof doors)[number][]): string[] => group.flatMap(cellsOf).map((c) => cellKey(c.col, c.row))
+  let shut = groups.filter(
+    (group) =>
+      !cellsIn(group).some((key) => starts.has(key)) &&
+      !group.some((door) =>
+        switches.some((sw) => gap(door, sw).dx <= HORIZONTAL_GAP_LIMIT && gap(door, sw).dy <= VERTICAL_GAP_LIMIT),
+      ),
+  )
+  for (;;) {
+    const reached = flood(map, Infinity, new Set(shut.flatMap(cellsIn)))
+    const rightmost = Math.max(...[...reached].map((key) => Number(key.split(',')[0])))
+    const openFromRight = (door: (typeof doors)[number]): boolean => {
+      const own = cellsOf(door)
+      const col = door.x / TILE
+      const rows = own.map((cell) => cell.row)
+      const overOrUnder = [Math.min(...rows) - 1, Math.max(...rows) + 1].some((row) => reached.has(cellKey(col, row)))
+      return own.some((cell) => reached.has(cellKey(col + 1, cell.row))) || (overOrUnder && rightmost > col)
+    }
+    const still = shut.filter((group) => !group.some((door) => door.latches && openFromRight(door)))
+    if (still.length < shut.length) {
+      shut = still
+      continue
+    }
+    if (cells.some((cell) => reached.has(cellKey(cell.col, cell.row)))) return null
+    // Name a shut door Pip can walk up to; with none, it is not a door that seals the target.
+    const door = shut.flat().find((d) => cellsOf(d).some((c) => reached.has(cellKey(c.col - 1, c.row)) || reached.has(cellKey(c.col + 1, c.row))))
+    if (door === undefined) return null
+    const distance = Math.round(Math.min(...switches.map((sw) => Math.hypot(gap(door, sw).dx, gap(door, sw).dy))))
+    return {
+      switchDistancePx: distance,
+      door: { x: door.x, y: door.y, w: door.w, h: door.h },
+      reason:
+        `static proof: the target is sealed behind a door (${door.w}×${door.h} at ${door.x},${door.y}) whose nearest ` +
+        `switch is ${distance} px away, more than a player box (${PLAYER_W}×${PLAYER_H}) plus a frame of travel spans, ` +
+        `so no Echo-free input reaches it`,
+    }
   }
 }

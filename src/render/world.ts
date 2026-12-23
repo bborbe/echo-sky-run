@@ -14,6 +14,7 @@ import { chaserTarget, overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Cargo, CargoSpec } from '../game/cargo.ts'
+import { signalLitF } from '../game/harbour-watch.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
@@ -87,8 +88,8 @@ import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
-import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, isHarbour } from './art/harbour.ts'
-import type { KitGrid } from './art/kit-grid.ts'
+import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour } from './art/harbour.ts'
+import { hash, type KitGrid } from './art/kit-grid.ts'
 import { BELL_H, BELL_W, bellInk, stampLook } from './art/mill.ts'
 import {
   PINWHEEL_FRAMES,
@@ -109,7 +110,7 @@ import {
   waterfallGrid,
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
-import { HARBOUR_PAINT, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, PRISM_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, PRISM_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -274,6 +275,16 @@ export interface WorldState {
    * measures, and it lets a boss draw more than one sprite (the Ferrier's hull, hatch and bell).
    */
   readonly bossSprites?: readonly FixtureSprite[]
+  /**
+   * True while the FISTS entrance plays: his name goes up on a ribbon over the top of the view. The
+   * ribbon is drawn in view space, not world space, so it stays whole at 4:3.
+   */
+  readonly fistsEntrance?: boolean
+  /**
+   * True when the level's goal flag must not be drawn (FISTS: the goal tile sits in the sky and its
+   * pole would hang half in view at the ceiling). The tile still exists; only the drawing is hidden.
+   */
+  readonly hideGoal?: boolean
 }
 
 /** One sprite the fixture scene draws at a fixed world position, its box matching the baked frame. */
@@ -283,6 +294,13 @@ export interface FixtureSprite {
   readonly y: number
   readonly w: number
   readonly h: number
+  /** Frame index into the animation, 0 when absent. */
+  readonly frame?: number
+  /** True to draw the frame mirrored. */
+  readonly flip?: boolean
+  /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
+  readonly ax?: number
+  readonly ay?: number
 }
 
 /** Draw-ready frames for every animation, both facings. */
@@ -989,6 +1007,18 @@ interface RuseArt {
   readonly pip: HTMLCanvasElement
 }
 const RUSE_W = 116
+/** A cargo signal's lamp: its radius, how far it hangs under the roof, its rays' reach, and its colour when lit. */
+const SIGNAL_R = 10
+const SIGNAL_DROP = 26
+const SIGNAL_RAY_R = 24
+/** How far the arrow beside a lamp reaches from its middle, so culling keeps the whole arrow in view. */
+const SIGNAL_ARROW_REACH = 56
+const SIGNAL_GO = '#5CF08A'
+/** The brass bell beside a signal's lamp: how far left it hangs, how long it swings, and its profile. */
+const SIGNAL_BELL_AT = 16
+const SIGNAL_BELL_F = 42
+const SIGNAL_BELL_ROWS: readonly (readonly [number, number])[] = [[0, 1], [1, 2], [2, 2], [3, 3], [4, 3], [5, 4]]
+
 /** How long a rung buoy rocks and sends rings out, and how far they go. */
 const BUOY_RING_F = 54
 const BUOY_RING_R = 34
@@ -1249,6 +1279,44 @@ const DRAW_KIT_GEAR: PropPainter = (ctx, cell, _frame, state, palette = INK) => 
   ctx.drawImage(img, sw.x + sw.w / 2 - GEAR_R, sw.y + sw.h / 2 - GEAR_R)
 }
 
+/** The harbour switch's two plates, baked once: the idle brass plate and the lit one. */
+const HARBOUR_SWITCHES: { idle?: HTMLCanvasElement; lit?: HTMLCanvasElement } = {}
+
+function harbourSwitchPlate(lit: boolean): HTMLCanvasElement {
+  const key = lit ? 'lit' : 'idle'
+  HARBOUR_SWITCHES[key] ??= paintKitMask(harbourSwitchMask(lit), harbourSwitchColour)
+  return HARBOUR_SWITCHES[key] as HTMLCanvasElement
+}
+
+/**
+ * The harbour's Echo switch: a brass plate with a big Echo-blue button on a brass-capped post, in the
+ * same footprint as the other kits' switch so the box Pip and an Echo press is the one drawn. Pressed it
+ * sinks by `SWITCH_SINK_PX` and its button lights, with an Echo glow behind it, so the press reads on
+ * the same frame as the door opens.
+ */
+const DRAW_HARBOUR_SWITCH: PropPainter = (ctx, cell, _frame, state) => {
+  const sw = switchAt(state, cell.x, cell.floor - TILE)
+  if (sw === undefined) return
+  const pressed = switchPressed(sw, pressBox(state.player), state.echoes, state.enemies)
+  const img = harbourSwitchPlate(pressed)
+  const x = Math.round(sw.x + sw.w / 2 - SWITCH_PLATE_W / 2)
+  const y = cell.floor - SWITCH_PLATE_H
+  if (!pressed) {
+    ctx.globalAlpha = 0.94
+    ctx.drawImage(img, x, y)
+    ctx.globalAlpha = 1
+    return
+  }
+  ctx.globalAlpha = 0.32
+  ctx.fillStyle = INK.echo
+  ctx.beginPath()
+  ctx.arc(cell.x + TILE / 2, y + SWITCH_PLATE_H / 2, 15, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.globalAlpha = 1
+  const sunk = img.height - SWITCH_SINK_PX
+  ctx.drawImage(img, 0, 0, img.width, sunk, x, y + SWITCH_SINK_PX, img.width, sunk)
+}
+
 /** The bell's body, painted once per palette. */
 const BELLS = new WeakMap<Palette, HTMLCanvasElement>()
 
@@ -1433,7 +1501,10 @@ export class WorldPainter {
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     this.drawLevel(ctx, state.map)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
-    if (isHarbour(this.kit)) this.drawBuoys(ctx, viewW, camX, this.kit, state)
+    if (isHarbour(this.kit)) {
+      this.drawBuoys(ctx, viewW, camX, this.kit, state)
+      this.drawSignals(ctx, viewW, camX, this.kit, state)
+    }
     if (this.kit !== undefined) this.drawMovers(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
     if (meadow !== undefined) {
       this.drawWater(ctx, meadow, juice.reducedMotion ? 0 : state.frames)
@@ -1468,6 +1539,8 @@ export class WorldPainter {
     this.drawEffects(ctx, camY, juice)
     if (!juice.dying()) this.drawRunGhosts(ctx, state)
     if (!juice.dying() && state.warp?.travelling() !== true) this.drawPlayer(ctx, px, py, state)
+    // The curtain of spray falls in front of whoever glides through it: after Pip, before the particles.
+    if (isHarbour(this.kit)) this.drawSpray(ctx, viewW, camX, this.kit, state)
     if (state.wells !== undefined) {
       for (const well of state.wells) {
         drawWellLight(ctx, well, this.palette, kitFrames, true)
@@ -1480,6 +1553,7 @@ export class WorldPainter {
     this.drawWallSign(ctx, juice)
     // Last, so the cue reads over Pip, the effects and the particles rather than behind them.
     this.drawRefusalCue(ctx, px, py, state, viewW, camX, camY)
+    this.drawFistsRibbon(ctx, state, viewW, camX, camY)
     ctx.restore()
     // Screen space, so the badges stay put while the camera scrolls.
     if (state.goggles === true) this.drawGogglesBadge(ctx)
@@ -1834,27 +1908,211 @@ export class WorldPainter {
     }
   }
 
-  /** The low water over the sand, in front of whoever wades in it: he stands in it, not on it. */
+  /**
+   * The cargo signals: a round lamp on a short rod under the roof, a dark pane until its piece of cargo has
+   * arrived. Lit it is larger, pale green with a white heart, and throws rays, so it does not rest on colour alone.
+   */
+  private drawSignals(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: HarbourKit, state: WorldState): void {
+    for (const signal of kit.signals ?? []) {
+      const cx = Math.round(signal.col * TILE)
+      const span = signal.points === undefined ? SIGNAL_RAY_R : SIGNAL_ARROW_REACH
+      if (cx + span < camX || cx - span > camX + viewW || state.cargo === undefined) continue
+      const lit = signalLitF(signal, state.cargo, state.frames)
+      const top = (signal.row + 1) * TILE
+      const cy = top + SIGNAL_DROP
+      const disc = (r: number, colour: string): void => {
+        ctx.fillStyle = colour
+        ctx.beginPath()
+        ctx.arc(cx, cy, r, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.fillStyle = HARBOUR_TERRAIN.girderDark
+      ctx.fillRect(cx - 1, top, 3, SIGNAL_DROP)
+      this.drawSignalBell(ctx, cx - SIGNAL_BELL_AT, top, lit, state)
+      if (signal.points !== undefined) this.drawSignalArrow(ctx, cx, cy, signal.points === 'right' ? 1 : -1, lit >= 0)
+      if (lit < 0) {
+        disc(SIGNAL_R, HARBOUR_TERRAIN.girderDark)
+        disc(SIGNAL_R - 2, HARBOUR_TERRAIN.girder)
+        continue
+      }
+      ctx.globalAlpha = 0.35
+      disc(SIGNAL_R + 9, SIGNAL_GO)
+      ctx.globalAlpha = 1
+      ctx.strokeStyle = SIGNAL_GO
+      ctx.lineWidth = 3
+      const reach = state.juice.reducedMotion ? SIGNAL_RAY_R : Math.min(SIGNAL_RAY_R, SIGNAL_R + 6 + 2 * lit)
+      ctx.beginPath()
+      for (let i = 0; i < 8; i++) {
+        const [dx, dy] = [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)]
+        ctx.moveTo(cx + dx * (SIGNAL_R + 4), cy + dy * (SIGNAL_R + 4))
+        ctx.lineTo(cx + dx * reach, cy + dy * reach)
+      }
+      ctx.stroke()
+      disc(SIGNAL_R + 2, HARBOUR_TERRAIN.girderDark)
+      disc(SIGNAL_R, SIGNAL_GO)
+      disc(SIGNAL_R - 5, HARBOUR_PAINT.flagWhite)
+    }
+  }
+
+  /**
+   * The brass bell that hangs beside a signal's lamp: it swings and sends its rings out as the lamp lights,
+   * so the moment the lift stands is heard as well as seen. It rocks a hair in the wind while dark.
+   */
+  private drawSignalBell(ctx: CanvasRenderingContext2D, x: number, top: number, lit: number, state: WorldState): void {
+    const still = state.juice.reducedMotion
+    const age = lit < 0 ? Infinity : lit
+    const swing = still ? 0 : lit < 0 ? 0.03 * Math.sin(state.frames / 34) : age < SIGNAL_BELL_F ? 0.55 * Math.cos(age / 3.2) * Math.exp(-age / 14) : 0
+    ctx.fillStyle = HARBOUR_TERRAIN.girderDark
+    ctx.fillRect(x - 1, top, 3, 8)
+    ctx.save()
+    ctx.translate(x, top + 8)
+    if (!still) ctx.rotate(swing)
+    const rows = SIGNAL_BELL_ROWS
+    for (const [dy, half] of rows) {
+      ctx.fillStyle = HARBOUR_TERRAIN.girderDark
+      ctx.fillRect(-half - 1, dy, half * 2 + 3, 1)
+    }
+    for (const [dy, half] of rows) {
+      ctx.fillStyle = dy <= 1 ? HARBOUR_PAINT.giltLit : HARBOUR_PAINT.gilt
+      ctx.fillRect(-half, dy, half * 2 + 1, 1)
+    }
+    ctx.fillStyle = HARBOUR_PAINT.giltShade
+    ctx.fillRect(-1, 6, 3, 2)
+    ctx.fillStyle = HARBOUR_TERRAIN.girderDark
+    ctx.fillRect(-1, 8, 3, 2)
+    ctx.fillStyle = HARBOUR_PAINT.giltShade
+    ctx.fillRect(-1, 8, 2, 1)
+    ctx.restore()
+    if (lit < 0 || age >= SIGNAL_BELL_F || still) return
+    ctx.strokeStyle = HARBOUR_PAINT.giltLit
+    ctx.lineWidth = 2
+    for (const lead of [0, 10]) {
+      const at = age - lead
+      if (at < 0) continue
+      ctx.globalAlpha = Math.max(0, 0.85 * (1 - at / SIGNAL_BELL_F))
+      ctx.beginPath()
+      ctx.arc(x, top + 14, 6 + (at / SIGNAL_BELL_F) * 16, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** The arrow beside a signal's lamp: a plain solid shape, dark with a pale core, or lit. */
+  private drawSignalArrow(ctx: CanvasRenderingContext2D, cx: number, cy: number, dir: 1 | -1, lit: boolean): void {
+    const arrow = (grow: number, colour: string): void => {
+      ctx.fillStyle = colour
+      ctx.beginPath()
+      for (const [x, y] of [[-grow, -3 - grow], [11, -3 - grow], [11, -9 - grow], [22 + grow * 1.5, 0], [11, 9 + grow], [11, 3 + grow], [-grow, 3 + grow]]) {
+        ctx.lineTo(cx + dir * (SIGNAL_RAY_R + 4 + x), cy + y)
+      }
+      ctx.closePath()
+      ctx.fill()
+    }
+    arrow(2, HARBOUR_TERRAIN.girderDark)
+    arrow(0, lit ? SIGNAL_GO : HARBOUR_PAINT.canvas)
+  }
+
+  /** The low water over the sand and the low dock, in front of whoever wades in it: he stands in it, not on it. */
   private drawLowWater(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: HarbourKit, frames: number): void {
-    for (const s of kit.shallows ?? []) {
-      const left = Math.max(s.fromCol * TILE, Math.floor(camX))
-      const right = Math.min((s.toCol + 1) * TILE, Math.ceil(camX + viewW))
-      if (right <= left) continue
-      const top = s.row * TILE - LOW_WATER_PX
-      ctx.globalAlpha = 0.55
-      ctx.fillStyle = HARBOUR_PAINT.water
-      ctx.fillRect(left, top + 1, right - left, LOW_WATER_PX + 1)
-      ctx.globalAlpha = 0.9
-      ctx.fillStyle = HARBOUR_PAINT.waterLit
-      ctx.fillRect(left, top, right - left, 1)
-      // Little crests that run in over the sand.
-      ctx.fillStyle = HARBOUR_PAINT.foam
-      const first = Math.floor((left - frames / 3) / 38) - 1
-      for (let i = first; i * 38 + frames / 3 < right; i++) {
-        const x = Math.round(i * 38 + frames / 3)
-        const from = Math.max(left, x)
-        const to = Math.min(right, x + 13 + (Math.abs(i * 7) % 9))
-        if (to > from) ctx.fillRect(from, top - (i % 2 === 0 ? 0 : 1), to - from, 1)
+    for (const s of kit.shallows ?? []) this.drawWaterStrip(ctx, s, viewW, camX, frames)
+    for (const s of kit.lowDock ?? []) this.drawWaterStrip(ctx, s, viewW, camX, frames)
+  }
+
+  /** One strip of low water, its lit edge and its foam crests running in. */
+  private drawWaterStrip(ctx: CanvasRenderingContext2D, s: { readonly fromCol: number; readonly toCol: number; readonly row: number }, viewW: number, camX: number, frames: number): void {
+    const left = Math.max(s.fromCol * TILE, Math.floor(camX))
+    const right = Math.min((s.toCol + 1) * TILE, Math.ceil(camX + viewW))
+    if (right <= left) return
+    const top = s.row * TILE - LOW_WATER_PX
+    ctx.globalAlpha = 0.55
+    ctx.fillStyle = HARBOUR_PAINT.water
+    ctx.fillRect(left, top + 1, right - left, LOW_WATER_PX + 1)
+    ctx.globalAlpha = 0.9
+    ctx.fillStyle = HARBOUR_PAINT.waterLit
+    ctx.fillRect(left, top, right - left, 1)
+    // Little crests that run in over the sand.
+    ctx.fillStyle = HARBOUR_PAINT.foam
+    const first = Math.floor((left - frames / 3) / 38) - 1
+    for (let i = first; i * 38 + frames / 3 < right; i++) {
+      const x = Math.round(i * 38 + frames / 3)
+      const from = Math.max(left, x)
+      const to = Math.min(right, x + 13 + (Math.abs(i * 7) % 9))
+      if (to > from) ctx.fillRect(from, top - (i % 2 === 0 ? 0 : 1), to - from, 1)
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /**
+   * The curtain of spray under a lifted container: water pours off its underside down to the dock, foams
+   * where it lands, and splashes round Pip when he glides through it. Art only: the sim never reads it.
+   */
+  private drawSpray(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: HarbourKit, state: WorldState): void {
+    if (kit.sprays === undefined || state.cargo === undefined) return
+    const still = state.juice.reducedMotion
+    const frames = still ? 0 : state.frames
+    const alpha = state.cargoAlpha ?? state.alpha
+    const P = HARBOUR_PAINT
+    for (const spray of kit.sprays) {
+      const c = state.cargo[spray.cargo]
+      if (c === undefined || c.spec.look === 'ship') continue
+      const x0 = Math.round(c.prevX + (c.x - c.prevX) * alpha)
+      const x1 = x0 + c.w
+      if (x1 < camX - 8 || x0 > camX + viewW + 8) continue
+      const bottom = Math.round(c.prevY + (c.y - c.prevY) * alpha) + c.h
+      const floor = (c.spec.row + c.spec.rows) * TILE
+      const fall = floor - bottom
+      if (fall <= 0) continue
+      // The sheet of falling water, so the gap reads as one curtain and not as separate drops.
+      ctx.globalAlpha = 0.3
+      ctx.fillStyle = P.water
+      ctx.fillRect(x0, bottom, c.w, fall)
+      ctx.globalAlpha = 0.7
+      for (let x = x0; x < x1; x++) {
+        const speed = 2 + (((x % 3) + 3) % 3)
+        const len = 10 + Math.floor(hash(x, 7) * 14)
+        const gap = 5 + Math.floor(hash(x, 11) * 8)
+        const span = len + gap
+        const phase = Math.floor(hash(x, 3) * span)
+        const offset = (((phase + frames * speed) % span) + span) % span
+        ctx.fillStyle = x % 3 === 0 ? P.waterLit : x % 3 === 1 ? P.foam : P.waterPale
+        for (let y = bottom + offset; y < floor; y += span) {
+          ctx.fillRect(x, Math.round(y), 1, Math.min(len, Math.round(floor - y)))
+        }
+      }
+      // The lip the water spills over, and the foam where it lands on the dock.
+      ctx.globalAlpha = 1
+      ctx.fillStyle = P.foam
+      ctx.fillRect(x0, bottom, c.w, 2)
+      ctx.fillStyle = P.waterLit
+      ctx.fillRect(x0, bottom + 2, c.w, 1)
+      ctx.fillStyle = P.foam
+      ctx.fillRect(x0 - 3, floor - 2, c.w + 6, 2)
+      ctx.fillStyle = P.waterLit
+      ctx.fillRect(x0 - 1, floor - 4, c.w + 2, 1)
+      for (let x = x0 - 4; x < x1 + 4; x++) {
+        const crest = Math.floor(hash(x, 23) * 9)
+        if ((x + frames) % crest === 0) {
+          ctx.fillStyle = P.foam
+          ctx.fillRect(x, floor - 4, 2, 1)
+        }
+      }
+      // The splash round Pip as he passes through it.
+      const p = state.player
+      if (p.x + PLAYER_W > x0 && p.x < x1 && p.y + p.h > bottom && p.y < floor) {
+        const cx = Math.round(p.x + PLAYER_W / 2)
+        const cy = Math.round(p.y + p.h / 2)
+        ctx.fillStyle = P.foam
+        for (let i = 0; i < 10; i++) {
+          const a = i * 0.63 + frames * 0.09
+          const r = 7 + ((frames * 2 + i * 5) % 13)
+          ctx.fillRect(cx + Math.round(Math.cos(a) * r), cy + Math.round(Math.sin(a) * r * 0.8) - 4, 2, 2)
+        }
+        ctx.fillStyle = P.waterLit
+        for (let i = 0; i < 6; i++) {
+          const a = i * 1.05 - frames * 0.12
+          const r = 5 + ((frames * 3 + i * 7) % 11)
+          ctx.fillRect(cx + Math.round(Math.cos(a) * r), cy + Math.round(Math.sin(a) * r * 0.7), 1, 2)
+        }
       }
       ctx.globalAlpha = 1
     }
@@ -2338,6 +2596,7 @@ export class WorldPainter {
           this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state, this.kit)
           continue
         }
+        if (ch === GOAL && state.hideGoal === true) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)
           continue
@@ -2348,7 +2607,14 @@ export class WorldPainter {
           this.drawStamp(ctx, stamp, state)
           continue
         }
-        const paint = meadow && ch === WINDMILL ? DRAW_KIT_WINDMILL : meadow && ch === ECHO_SWITCH ? DRAW_KIT_GEAR : PROP_TILES.get(ch)
+        const paint =
+          meadow && ch === WINDMILL
+            ? DRAW_KIT_WINDMILL
+            : meadow && ch === ECHO_SWITCH
+              ? DRAW_KIT_GEAR
+              : isHarbour(this.kit) && ch === ECHO_SWITCH
+                ? DRAW_HARBOUR_SWITCH
+                : PROP_TILES.get(ch)
         if (paint === undefined) continue
         paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state, this.palette)
       }
@@ -2525,12 +2791,85 @@ export class WorldPainter {
     ctx.drawImage(img, o.x, o.y)
   }
 
-  /** The boss's own sprite list, drawn where it says it is. Held poses, so the frame index is moot. */
+  /**
+   * The boss's own sprite list, drawn where it says it is. A FISTS chain arm is painted from its two
+   * ends (the shoulder anchor and the fist), and the lamp's glow is a soft halo behind the lamp.
+   */
   private drawBossSprites(ctx: CanvasRenderingContext2D, state: WorldState): void {
     if (state.bossSprites === undefined) return
     for (const s of state.bossSprites) {
-      ctx.drawImage(this.frame(s.name, 0, 1), Math.round(s.x), Math.round(s.y))
+      if (s.name === 'fists-chain-left' || s.name === 'fists-chain-right') {
+        this.drawFistsChain(ctx, s)
+        continue
+      }
+      if (s.name === 'fists-lamp-glow') {
+        this.drawFistsGlow(ctx, s)
+        continue
+      }
+      ctx.drawImage(this.frame(s.name, s.frame ?? 0, s.flip === true ? -1 : 1), Math.round(s.x), Math.round(s.y))
     }
+  }
+
+  /**
+   * A FISTS chain arm: round steel links from the shoulder anchor (`ax`, `ay`) to the middle of the
+   * fist's box, so the arm joins the two in every position. Pixel beads, on the grid.
+   */
+  private drawFistsChain(ctx: CanvasRenderingContext2D, s: FixtureSprite): void {
+    const ax = s.ax ?? s.x + s.w / 2
+    const ay = s.ay ?? s.y + s.h / 2
+    const bx = s.x + s.w / 2
+    const by = s.y + s.h / 2
+    const dx = bx - ax
+    const dy = by - ay
+    const len = Math.sqrt(dx * dx + dy * dy)
+    const links = Math.max(2, Math.round(len / 4))
+    const p = this.palette
+    for (let i = 0; i <= links; i += 1) {
+      const t = i / links
+      const px = Math.round(ax + dx * t)
+      const py = Math.round(ay + dy * t)
+      ctx.fillStyle = p.outline
+      ctx.fillRect(px - 3, py - 2, 6, 4)
+      ctx.fillRect(px - 2, py - 3, 4, 6)
+      ctx.fillStyle = p.steel
+      ctx.fillRect(px - 2, py - 2, 4, 4)
+      ctx.fillStyle = p.steelLight
+      ctx.fillRect(px - 2, py - 2, 2, 2)
+      ctx.fillStyle = p.steelDeep
+      ctx.fillRect(px + 1, py + 1, 2, 1)
+    }
+  }
+
+  /** The lit lamp's halo: two soft rings of brass light behind the lamp, still under reduced motion. */
+  private drawFistsGlow(ctx: CanvasRenderingContext2D, s: FixtureSprite): void {
+    const cx = s.x + s.w / 2
+    const cy = s.y + s.h / 2
+    ctx.fillStyle = this.palette.brassLight
+    ctx.globalAlpha = 0.22
+    ctx.beginPath()
+    ctx.arc(cx, cy, 15, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.globalAlpha = 0.34
+    ctx.beginPath()
+    ctx.arc(cx, cy, 10, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.globalAlpha = 1
+  }
+
+  /** The FISTS entrance ribbon and the skip mark, in view space over the top of the picture. */
+  private drawFistsRibbon(
+    ctx: CanvasRenderingContext2D,
+    state: WorldState,
+    viewW: number,
+    camX: number,
+    camY: number,
+  ): void {
+    if (state.fistsEntrance !== true) return
+    const img = this.frame('fists-ribbon', 0, 1)
+    ctx.drawImage(img, Math.round(camX + (viewW - img.width) / 2), Math.round(camY + 4))
+    const skip = this.frame('fists-skip', 0, 1)
+    const sx = Math.round(camX + viewW - skip.width - 6)
+    ctx.drawImage(skip, sx, Math.round(viewW >= 310 ? camY + 6 : camY + 34))
   }
 
   /** The `?fixture=world1-new` scene: one of every new sprite, drawn at its fixed spot. */

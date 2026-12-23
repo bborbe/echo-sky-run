@@ -14,6 +14,7 @@ import type { AutopilotRun, Takeoff } from '../toolkit/autopilot.ts'
 import type { ProfileRules } from '../toolkit/level.ts'
 import { TOOLKIT_VIEWPORT } from '../toolkit/autopilot.ts'
 import type { Assists } from '../game/assists.ts'
+import { EchoHold, WARP_HOLD_F } from '../echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
@@ -53,16 +54,34 @@ export interface RouteWaypoint {
   /** Hold the sprint key through this move. */
   readonly sprint?: boolean
   /**
-   * When the move is over. `bounced`: he has sprung off the Echo he just left. `standing`: he lets the
-   * jump go as he leaves the Echo and stands on it; the next move starts from there.
+   * Press the Echo key and hold it for `WARP_HOLD_F` frames: the hold world 3's warp needs. A press
+   * that places an Echo never warps however long it is held; a press that can place nothing (on the
+   * ground, or with an Echo alive under the one-Echo rule) warps on the 12th held frame. Use it as a
+   * standing move (`dir: 'none'`, `end: 'held'`) or after a `stop`.
    */
-  readonly end: 'grounded' | 'stop' | 'bounced' | 'standing' | 'goal'
+  readonly echoHold?: boolean
+  /**
+   * When the move is over. `bounced`: he has sprung off the Echo he just left. `standing`: he lets the
+   * jump go as he leaves the Echo and stands on it; the next move starts from there. `cargo`: he has
+   * come down on a piece of moving cargo; `platform`: he has come down on any platform, an Echo or
+   * cargo (`grounded` never fires there, it asks for no platform).
+   */
+  readonly end: 'grounded' | 'stop' | 'bounced' | 'standing' | 'cargo' | 'platform' | 'goal' | 'held'
 }
 
-interface MutableInput { left: boolean; right: boolean; jump: boolean; jumpPressed: boolean; sprint: boolean; echoPressed: boolean }
+interface MutableInput {
+  left: boolean
+  right: boolean
+  jump: boolean
+  jumpPressed: boolean
+  sprint: boolean
+  echoPressed: boolean
+  /** The Echo key stays down this frame (the driver turns it into `echoHeldF`). */
+  echoHeld: boolean
+}
 
 function noInput(): MutableInput {
-  return { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+  return { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false, echoHeld: false }
 }
 
 /** The braking acceleration the player can apply in one frame. */
@@ -79,6 +98,8 @@ interface DriverState {
   airFrames: number
   released: boolean
   frames: number
+  /** Frames the Echo key has been held in this move's `echoHold` action. */
+  holdF: number
 }
 
 function freshState(): DriverState {
@@ -92,6 +113,7 @@ function freshState(): DriverState {
     airFrames: 0,
     released: false,
     frames: 0,
+    holdF: 0,
   }
 }
 
@@ -121,7 +143,7 @@ function nextWaypoint(st: DriverState): void {
 }
 
 /** The route's decision for one step, with the driver's state threaded through. */
-function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverState): SimInput {
+function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverState): MutableInput {
   const p = sim.player
   const frame = st.frames
   st.frames += 1
@@ -169,6 +191,13 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
   if (wp.landX !== undefined) settle(p, wp.landX, input)
   else if (wp.dir === 'left') input.left = true
   else if (wp.dir === 'right') input.right = true
+  if (wp.echoHold) {
+    // A press on the first held frame, then the key stays down: one counter for the hold, the
+    // driver's `EchoHold`, turns this into `echoHeldF`.
+    input.echoHeld = true
+    input.echoPressed = st.holdF === 0
+    st.holdF += 1
+  }
   if (wp.jump) {
     if (!st.jumpStarted) {
       if (p.grounded) {
@@ -199,7 +228,10 @@ function routeStep(route: readonly RouteWaypoint[], sim: SimState, st: DriverSta
   else if (wp.end === 'bounced') done = st.onPlatSeen && !p.onPlatform && !p.grounded
   else if (wp.end === 'standing') done = st.echoDone
   else if (wp.end === 'grounded') done = st.jumpStarted && st.airFrames > 1 && p.grounded && !p.onPlatform
+  else if (wp.end === 'cargo') done = st.jumpStarted && st.airFrames > 1 && p.grounded && sim.cargoRiding >= 0
+  else if (wp.end === 'platform') done = st.jumpStarted && st.airFrames > 1 && p.grounded && p.onPlatform
   else if (wp.end === 'stop') done = Math.abs(p.x - (wp.x ?? p.x)) <= 0.6 && Math.abs(p.vx) < 0.1
+  else if (wp.end === 'held') done = st.holdF >= WARP_HOLD_F
   if (done) nextWaypoint(st)
   return input
 }
@@ -215,15 +247,28 @@ export interface RouteDriver {
 export function createRouteDriver(route: readonly RouteWaypoint[]): RouteDriver {
   let st = freshState()
   let echoes = 0
+  const hold = new EchoHold()
   return {
     input(sim: SimState): SimInput {
-      const input = routeStep(route, sim, st)
-      if (input.echoPressed) echoes += 1
-      return input
+      const step = routeStep(route, sim, st)
+      const echoHeldF = hold.frames(step.echoHeld, step.echoPressed, sim.frames)
+      if (step.echoPressed) echoes += 1
+      const input: SimInput = {
+        left: step.left,
+        right: step.right,
+        jump: step.jump,
+        jumpPressed: step.jumpPressed,
+        sprint: step.sprint,
+        echoPressed: step.echoPressed,
+      }
+      // A level without the warp keeps the inputs it always produced; a warp level always carries the
+      // count, as the game's own keyboard input does.
+      return sim.rules.warp === true ? { ...input, echoHeldF } : input
     },
     reset(): void {
       st = freshState()
       echoes = 0
+      hold.reset()
     },
     get echoPlaced(): boolean {
       return st.echoDone
