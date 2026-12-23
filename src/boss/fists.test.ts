@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  advanceFists,
   clampRingX,
   createFistsState,
   FISTS_ANNOUNCE_F,
@@ -54,6 +53,9 @@ import {
   respawnFists,
   stepFists,
   type FistsState,
+  setFistsRound,
+  stepFistsRound,
+  type BossEchoRef,
 } from './fists.ts'
 
 const P_W = 12
@@ -124,7 +126,7 @@ describe('the geometry and numbers of round 1', () => {
     expect(FISTS_BACK_F).toBe(26)
     expect(FISTS_ATTACK_F).toBe(134)
     expect(FISTS_CYCLE_F).toBe(200)
-    expect(FISTS_FIRST_ANNOUNCE_F).toBe(120)
+    expect(FISTS_FIRST_ANNOUNCE_F).toBe(260)
     expect(FISTS_HINT_AFTER_F).toBe(90)
   })
 })
@@ -155,7 +157,7 @@ describe('the lamp band', () => {
 })
 
 describe('a hit on the lamp', () => {
-  it('needs no Echo at all, takes a hit, and darkens the lamp for 90 frames', () => {
+  it('needs no Echo at all, takes a hit, darkens the lamp for 90 frames, and the second hit ends round 1', () => {
     const state = createFistsState()
     const { px, py } = boxAt(192, 93)
     expect(fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)).toBe(true)
@@ -166,18 +168,22 @@ describe('a hit on the lamp', () => {
     // Dark: the same landing is not a hit.
     expect(fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)).toBe(false)
     expect(state.hitsLanded).toBe(1)
-    // 90 frames later the lamp is lit again, and the second hit ends the round.
+    // 90 frames later the lamp is lit again, and the second hit ends round 1: round 2 starts with its
+    // two hits and the harmless change between rounds.
     for (let i = 0; i < FISTS_LAMP_DARK_F - 1; i += 1) stepFists(state, 140)
     expect(fistsLampLit(state)).toBe(false)
     stepFists(state, 140)
     expect(fistsLampLit(state)).toBe(true)
     expect(fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)).toBe(true)
-    expect(state.hp).toBe(0)
     expect(state.hitsLanded).toBe(2)
-    expect(fistsDefeated(state)).toBe(true)
-    // A third hit is refused once the round is over.
-    stepFists(state, 140)
+    expect(state.round).toBe(2)
+    expect(state.hp).toBe(2)
+    expect(state.stage).toBe('between')
+    expect(fistsDefeated(state)).toBe(false)
+    // No hit in the change between rounds: the lamp is dark and the same landing clangs.
+    expect(fistsLampLit(state)).toBe(false)
     expect(fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)).toBe(false)
+    expect(state.hitsLanded).toBe(2)
   })
 
   it('refuses a rising player', () => {
@@ -269,10 +275,10 @@ describe('CLANG and CLONK', () => {
 })
 
 describe('the cycle', () => {
-  it('waits 120 frames before the first announcement, then runs 54, 8, 6, 40, 26', () => {
+  it('waits 260 frames before the first announcement, then runs 54, 8, 6, 40, 26', () => {
     const state = createFistsState()
-    const run = runLengths(phaseRun(state, 380, 140))
-    expect(run[0]).toEqual({ phase: 'rest', length: 120 })
+    const run = runLengths(phaseRun(state, 520, 140))
+    expect(run[0]).toEqual({ phase: 'rest', length: 260 })
     expect(run[1]).toEqual({ phase: 'announce', length: 54 })
     expect(run[2]).toEqual({ phase: 'slam', length: 8 })
     expect(run[3]).toEqual({ phase: 'floor', length: 6 })
@@ -294,7 +300,7 @@ describe('the cycle', () => {
     const state = createFistsState()
     const rings: number[] = []
     let announceFrames = 0
-    for (let i = 0; i < 300; i += 1) {
+    for (let i = 0; i < 440; i += 1) {
       // Pip walks right across the left half during the first announcement.
       const middle = 80 + (i % 24)
       stepFists(state, middle)
@@ -359,10 +365,10 @@ describe('the two fists', () => {
 describe('the harmful fist', () => {
   it('hurts only during the 8 slam frames and the 6 on the floor, and only inside its box', () => {
     const state = createFistsState()
-    const phases = phaseRun(state, 300, 140)
+    const phases = phaseRun(state, 440, 140)
     // Walk the cycle again and inspect the box every frame.
     const state2 = createFistsState()
-    for (let i = 0; i < 300; i += 1) {
+    for (let i = 0; i < 440; i += 1) {
       stepFists(state2, 140)
       const phase = fistsPhase(state2)
       const harmful = fistsHarmfulBox(state2, BOX)
@@ -421,8 +427,8 @@ describe('the dashed Echo', () => {
     const seen: string[] = []
     let before = Number.NaN
     let phaseBefore = ''
-    // The first cycle (254 frames, the longer rest) and the two after it.
-    for (let i = 0; i < 254 + 2 * FISTS_CYCLE_F; i += 1) {
+    // The first cycle (394 frames, the longer rest) and the two after it.
+    for (let i = 0; i < 394 + 2 * FISTS_CYCLE_F; i += 1) {
       stepFists(state, 140)
       const now = fistsSlamIn(state)
       const phase = fistsPhase(state)
@@ -439,10 +445,10 @@ describe('the dashed Echo', () => {
   it('brings the fist home without a leap on the last frame of the first cycle', () => {
     const state = createFistsState()
     let before = Number.NaN
-    for (let i = 1; i <= 260; i += 1) {
+    for (let i = 1; i <= 400; i += 1) {
       stepFists(state, 60)
       fistsFistBox(state, -1, BOX)
-      if (i > 230) expect(Math.abs(BOX.x - before), `frame ${i}`).toBeLessThan(5)
+      if (i > 370) expect(Math.abs(BOX.x - before), `frame ${i}`).toBeLessThan(5)
       before = BOX.x
     }
   })
@@ -470,7 +476,7 @@ describe('the dashed Echo', () => {
 })
 
 describe('death and respawn', () => {
-  it('restores the two hits, keeps the counters, lights the lamp and waits 120 frames again', () => {
+  it('restores the two hits, keeps the counters, lights the lamp and waits 260 frames again', () => {
     const state = createFistsState()
     const { px, py } = boxAt(192, 93)
     expect(fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)).toBe(true)
@@ -481,7 +487,7 @@ describe('death and respawn', () => {
     expect(state.hitsLanded).toBe(1)
     expect(fistsLampLit(state)).toBe(true)
     expect(fistsDefeated(state)).toBe(false)
-    // The first announcement after the death starts 120 frames later, no sooner.
+    // The first announcement after the death starts 260 frames later, no sooner.
     let steps = 0
     while (fistsPhase(state) !== 'announce') {
       stepFists(state, 140)
@@ -491,12 +497,30 @@ describe('death and respawn', () => {
     expect(steps).toBe(FISTS_FIRST_ANNOUNCE_F + 1)
   })
 
-  it('does nothing once the round is over', () => {
+  it('does nothing once the sixth hit has ended the fight', () => {
     const state = createFistsState()
+    // Round 1's two hits.
     const { px, py } = boxAt(192, 93)
     fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)
     for (let i = 0; i < 90; i += 1) stepFists(state, 140)
     fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)
+    expect(state.round).toBe(2)
+    // Round 2's two hits: each opening is stuck with the lamp lit at the standard place.
+    state.stage = 'stuck'
+    state.stuckSide = -1
+    expect(fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)).toBe(true)
+    state.stage = 'stuck'
+    expect(fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)).toBe(true)
+    expect(state.round).toBe(3)
+    expect(fistsDefeated(state)).toBe(false)
+    // Round 3's two hits: each opening is lying flat, the lamp 53 down to 45 over the floor.
+    const lying = boxAt(192, 142)
+    state.stage = 'lying'
+    expect(fistsStrike(state, lying.px, lying.py, P_W, P_H, true, Number.NaN)).toBe(true)
+    expect(fistsDefeated(state)).toBe(false)
+    state.stage = 'lying'
+    expect(fistsStrike(state, lying.px, lying.py, P_W, P_H, true, Number.NaN)).toBe(true)
+    expect(state.hitsLanded).toBe(6)
     expect(fistsDefeated(state)).toBe(true)
     respawnFists(state)
     expect(state.hp).toBe(0)
@@ -516,11 +540,27 @@ describe('the step allocates nothing', () => {
     expect(b).toBe(FISTS_BUMP_LEFT)
   })
 
-  it('never rebuilds the state object', () => {
-    const state = createFistsState()
-    const stateRef = state
-    for (let i = 0; i < 2000; i += 1) advanceFists(state)
-    expect(state).toBe(stateRef)
-    expect(fistsDefeated(state)).toBe(false)
+  it('keeps its state in place: no new field and no new object in it, whatever happens in a round', () => {
+    for (const index of [0, 1, 2]) {
+      const state = createFistsState()
+      setFistsRound(state, index)
+      const fields = Object.keys(state).join()
+      const echoes: BossEchoRef[] = []
+      const own = new Set<unknown>([null])
+      const stages = new Set<string>()
+      for (let i = 0; i < 2000; i += 1) {
+        if (echoes.length === 0 && i % 300 === 130) {
+          echoes.push({ x: 124, y: 128, w: 32, h: 4 })
+          own.add(echoes[0])
+        }
+        stepFistsRound(state, echoes, 60)
+        stages.add(state.stage)
+        expect(Object.keys(state).join()).toBe(fields)
+        // The only objects it may hold are the Echoes the sim gave it.
+        for (const value of Object.values(state)) if (typeof value === 'object') expect(own.has(value)).toBe(true)
+      }
+      if (index > 0) expect(stages.size).toBeGreaterThanOrEqual(5)
+      expect(fistsDefeated(state)).toBe(false)
+    }
   })
 })
