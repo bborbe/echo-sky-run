@@ -2,7 +2,7 @@
 // hit. It plays the level's own rows under the level's own rules through the real `stepSim`.
 
 import { parseLevel } from '../physics/tilemap.ts'
-import { createSim, stepSim, type SimInput, type SimRules } from '../game/sim.ts'
+import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 
 /**
@@ -28,19 +28,9 @@ const NO_INPUT: SimInput = {
   echoPressed: false,
 }
 
-/**
- * True when the run ends the level before the boss is beaten. `sealed` overrides the boss's seal.
- * `makeRules` builds the level's rules; it defaults to the level's own, and a test of a fight that no
- * longer ships on its id passes its own.
- */
-export function endsEarly(
-  levelId: string,
-  rows: readonly string[],
-  sealed: boolean,
-  run: GoalRun,
-  makeRules: () => SimRules = () => simRulesFor(levelId),
-): boolean {
-  const sim = createSim(parseLevel(rows), undefined, makeRules())
+/** True when the run ends the level before the boss is beaten. `sealed` overrides the boss's seal. */
+export function endsEarly(levelId: string, rows: readonly string[], sealed: boolean, run: GoalRun): boolean {
+  const sim = createSim(parseLevel(rows), undefined, simRulesFor(levelId))
   if (sim.boss === null) throw new Error(`${levelId} has no boss`)
   const boss = Object.assign(sim.boss, { sealsGoal: sealed })
   const { jumpAt, hold, sprint, echoAt } = run
@@ -61,17 +51,12 @@ export function endsEarly(
  * Every run for the goal, with and without sprint: never jumping, one jump at every second frame,
  * and jumps off Echoes.
  */
-export function earlyEnds(
-  levelId: string,
-  rows: readonly string[],
-  sealed: boolean,
-  makeRules?: () => SimRules,
-): { tries: number; ends: number } {
+export function earlyEnds(levelId: string, rows: readonly string[], sealed: boolean): { tries: number; ends: number } {
   let tries = 0
   let ends = 0
   const attempt = (run: GoalRun): void => {
     tries += 1
-    if (endsEarly(levelId, rows, sealed, run, makeRules)) ends += 1
+    if (endsEarly(levelId, rows, sealed, run)) ends += 1
   }
   for (const sprint of [false, true]) {
     attempt({ jumpAt: -1, hold: 0, sprint, echoAt: null })

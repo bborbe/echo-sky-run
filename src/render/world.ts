@@ -173,19 +173,6 @@ const GOGGLES_BADGE_Y = 4
 const ECHO_BADGE_X = 4
 const ECHO_BADGE_Y = 4
 
-/** The live boss, in level coordinates: its phase, its body box and the pose to draw. */
-export interface BossView {
-  readonly phase: number
-  readonly x: number
-  readonly y: number
-  readonly w: number
-  readonly h: number
-  /** True while a hit's invulnerability runs: the flash pose. */
-  readonly hit: boolean
-  /** True while the current attack recovers: the slumped pose. */
-  readonly recovering: boolean
-}
-
 export interface WorldState {
   readonly map: TileMap
   readonly player: PlayerState
@@ -222,8 +209,6 @@ export interface WorldState {
   readonly timedDoors?: readonly TimedDoor[]
   /** Moving walls, drawn at the frame's position along their tracks. */
   readonly walls?: readonly MovingWall[]
-  /** The Clockwork Baron while its fight is live, or undefined on a level with no boss. */
-  readonly boss?: BossView
   readonly checkpointClaimed: boolean
   /** The last claimed respawn point's x — every flag at or left of it draws claimed, and a flag
    * further right stays open until it is reached. */
@@ -282,9 +267,9 @@ export interface WorldState {
    */
   readonly fixture?: readonly FixtureSprite[]
   /**
-   * The boss's own sprite list this frame, in level px (`BossStatus.sprites`). Distinct from `boss`,
-   * which is the single drawn box the Baron's renderer uses; this list is what the readability check
-   * measures, and it lets a boss draw more than one sprite (the Ferrier's hull, hatch and bell).
+   * The boss's own sprite list this frame, in level px (`BossStatus.sprites`). This list is what the
+   * readability check measures, and it lets a boss draw more than one sprite (the Ferrier's hull,
+   * hatch and bell, the FISTS board and body).
    */
   readonly bossSprites?: readonly FixtureSprite[]
   /**
@@ -1680,7 +1665,6 @@ export class WorldPainter {
    */
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   /** The boss animation drawn last frame, for the browser check and the render tests. */
-  private bossSprite: string | null = null
   /** The tier last drawn, and the "SUPER" cue at the midpoint flag: the sim frame it began on, -1 when none is up. */
   private lastPower: PowerTier = 'small'
   private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
@@ -1759,8 +1743,6 @@ export class WorldPainter {
     }
     this.drawProps(ctx, viewW, camX, state)
     this.drawCargo(ctx, camY, state)
-    this.bossSprite = null
-    if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
     if (state.wells !== undefined) {
       for (const well of state.wells) {
         drawTreasure(ctx, well, this.palette, kitFrames)
@@ -1820,7 +1802,7 @@ export class WorldPainter {
 
   /**
    * The Echo Goggles badge: the level's own grant, drawn top-left while it is active. A level that
-   * grants no goggles draws nothing here — 1-1 to 1-4 and the Baron arena stay HUD-free.
+   * grants no goggles draws nothing here — 1-1 to 1-4 and 1-B stay HUD-free.
    */
   private drawGogglesBadge(ctx: CanvasRenderingContext2D): void {
     const baked = this.atlas.get('echo-goggles')
@@ -3037,23 +3019,6 @@ export class WorldPainter {
         ctx.drawImage(img, col * TILE, row * TILE - lift)
       }
     }
-  }
-
-  /**
-   * The Clockwork Baron. Its pose is the fight's own state: the phase sprite while it attacks, the
-   * flash while a hit's invulnerability runs, and the slump while an attack recovers.
-   */
-  private drawBoss(ctx: CanvasRenderingContext2D, boss: BossView, tick: number): void {
-    const name = boss.hit ? 'baron-hit' : boss.recovering ? 'baron-recovery' : `baron-phase-${boss.phase + 1}`
-    const img = this.frame(name, Math.floor(tick / 8) % 2, 1)
-    const o = spriteOrigin(boss, img.width, img.height)
-    ctx.drawImage(img, o.x, o.y)
-    this.bossSprite = name
-  }
-
-  /** The boss animation drawn last frame, or null when the level has no live boss. */
-  bossAnimation(): string | null {
-    return this.bossSprite
   }
 
   private drawMushroom(ctx: CanvasRenderingContext2D, m: Mushroom): void {

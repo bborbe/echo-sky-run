@@ -183,14 +183,15 @@ export interface BossEcho extends Box {
 }
 
 /**
- * A boss's hook into the fixed step. Implemented by `src/boss/field.ts` over the Clockwork Baron and
- * by `src/boss/ferrier-field.ts` over the Ferrier; the sim only ever calls these verbs, plus `status`
- * for a reader that needs to see the fight.
+ * A boss's hook into the fixed step. Implemented by `src/boss/fists-field.ts` over the Clockwork
+ * Baron, `src/boss/ferrier-field.ts` over the Ferrier and `src/boss/stormwright-field.ts` over the
+ * Stormwright; the sim only ever calls these verbs, plus `status` for a reader that needs to see the
+ * fight.
  */
 export interface BossHook {
   /**
    * Advance the fight one fixed step. The live Echoes are passed because a boss may read them — the
-   * Clockwork Baron's phase-2 intro holds a piston with one.
+   * FISTS fight catches one in the clap and trips the charge on one.
    */
   step(echoes: readonly BossEcho[], props: readonly Prop[]): void
   /** True when a live hazard is touching the player box. Also records the contact on the boss. */

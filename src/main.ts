@@ -35,7 +35,6 @@ import { buildGhostTrace, type GhostTrace } from './game/ghost.ts'
 import { challengeFromSearch, challengeOfRun, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
-import { bossViewOf } from './render/boss-view.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
 import { artKitFor } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
@@ -1667,10 +1666,9 @@ function frame(now: number): void {
   if (previewLevel === null) previewStepper.reset()
   else previewStepper.advance(elapsed, () => previewRunner.step())
 
-  // The Baron's body box comes from the arena table, so the drawn body and the weak point agree; a
-  // boss with its own sprite list (the Ferrier, the Stormwright) gets no single-box view.
+  // Every boss draws through its own sprite list (`bossSprites`); the status also carries the
+  // entrance and the hidden goal the shell reads below.
   const bossStatus = sim.boss === null ? null : sim.boss.status()
-  const boss = bossViewOf(bossStatus)
 
   renderer.draw({
     level: currentLevel,
@@ -1711,7 +1709,6 @@ function frame(now: number): void {
     superCheckpoint: sim.superCheckpoint,
     // The vault's own grant: 1-S carries `goggles` on its metadata, every other level does not.
     goggles: findLevel(currentLevel)?.goggles !== undefined,
-    boss,
     pose: animator.pose,
     poseFrame: animator.frame,
     facing: animator.facing,

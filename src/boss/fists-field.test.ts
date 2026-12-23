@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../physics/tilemap.ts'
+import { TILE } from '../physics/constants.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { LEVEL_ROWS } from '../levels/test/test-fists.level.ts'
@@ -716,6 +717,15 @@ describe('1-B carries the FISTS boss', () => {
 
   it('keeps its own times under the new revision and still counts the old fight’s time as a clear', () => {
     expect(timesKey(LEVEL_BARON_ID)).toBe('1-B@2')
+  })
+
+  it('has one checkpoint at col 2, before the fight, so a death returns to the arena and not the map', () => {
+    const { sim } = baronSim()
+    expect(BARON_ROWS.join('').split('C')).toHaveLength(2)
+    expect(BARON_ROWS[11].indexOf('C')).toBe(2)
+    expect(sim.checkpoints).toHaveLength(1)
+    expect(sim.checkpoints[0]!.x).toBe(2 * TILE)
+    expect(sim.checkpoints[0]!.x).toBeLessThan(FISTS_CENTER_X)
   })
 })
 

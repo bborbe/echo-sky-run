@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { BARON_PHASES } from '../boss/baron.ts'
 import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { PISTON_EXTEND_PX, pistonCycleT } from '../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
@@ -728,8 +727,7 @@ describe('The Red Mill', () => {
     })
   })
 
-  it('teaches the piston before the Baron’s second phase needs it: nobody gets to the gear but under both presses, and the clean run rides all three lifts', () => {
-    expect(BARON_PHASES[1]!.weakPoint).toBe('piston-jam')
+  it('teaches the press: nobody gets to the gear but under both presses, and the clean run rides all three lifts', () => {
     const ridden = new Set<number>()
     const watch = (sim: SimState): void => {
       const lift = Object.values(LIFTS).find(({ col: at }) => col(sim) > at && col(sim) < at + 2)
