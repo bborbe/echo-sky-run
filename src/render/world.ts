@@ -33,7 +33,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
-import { FAN_BLOW_F, FAN_STILL_F, fanDirection, fanTravel, eelPhase, eelStretchCells, flowDirection } from '../game/forces.ts'
+import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, SAW_CUT_F, SAW_PERIOD_F, fanDirection, fanTravel, eelPhase, eelStretchCells, flowDirection } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -520,8 +520,8 @@ const DRAW_RELIC_COIN: PropPainter = (ctx, cell, _frame, state, palette = INK) =
  * World 4's force tiles, drawn as the wind, water, belt and blade the sim reads: a wind cell shows
  * travelling streaks in its direction, a water cell a translucent fill, flowing water that fill with
  * arrows that travel with its current, a Spark-Eel its stretch and a long body with eyes, a conveyor
- * a solid belt with moving ticks, and a saw blade a rotating disc. Art beyond this placeholder is
- * world 4's art task.
+ * a solid belt with travelling arrowheads, and a saw blade a slit or a turning disc. Art beyond this
+ * placeholder is world 4's art task.
  */
 const DRAW_WIND: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
   ctx.globalAlpha = 0.55
@@ -611,14 +611,48 @@ function paintEelTint(ctx: CanvasRenderingContext2D, cell: PropCell, state: Worl
   ctx.globalAlpha = 1
 }
 
-const DRAW_CONVEYOR: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
+/**
+ * From one arrowhead to the next, in px. A spot on the belt so lights up 2.9 times a second at the belt's speed,
+ * never more than three times, and even a belt one tile long always shows a part of one.
+ */
+const BELT_ARROW_GAP = 21
+/** An arrowhead's half height, and the length of its arms along the belt. */
+const BELT_ARROW_H = 4
+const BELT_ARROW_ARM = 3
+
+/**
+ * A belt: arrowheads that point the way it runs and travel with it, a pixel for every pixel it carries Pip.
+ * They belong to the world, not to the cell, so they run on over the edges of the tiles. With reduced motion
+ * each tile holds one, standing still.
+ */
+function drawBelt(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette, dir: 1 | -1): void {
+  const top = cell.floor - TILE
   ctx.fillStyle = palette.steelDeep
-  ctx.fillRect(cell.x, cell.floor - TILE, TILE, TILE)
+  ctx.fillRect(cell.x, top, TILE, TILE)
   ctx.fillStyle = palette.steelPale
-  const phase = (cell.x / TILE + cell.wave) % 4
-  for (let i = 0; i < 2; i++) {
-    ctx.fillRect(cell.x + ((phase + i * 4) % TILE), cell.floor - TILE + 6, 3, 4)
+  const still = state.juice.reducedMotion
+  const gap = still ? TILE : BELT_ARROW_GAP
+  const travel = still ? 0 : dir * CONVEYOR_PIP_SPEED_PX_F * state.frames
+  // Seven pixels in the middle of sixteen; the odd one lies behind the arrow.
+  const first = still ? (dir === 1 ? 5 : 4) : 0
+  for (let px = 0; px < TILE; px++) {
+    // How far this column of pixels is behind an arrow's tail, along the world.
+    const at = ((((cell.x + px - first - travel) % gap) + gap) % gap)
+    const along = dir === 1 ? at : BELT_ARROW_H + BELT_ARROW_ARM - 1 - at
+    for (let row = -BELT_ARROW_H; row <= BELT_ARROW_H; row++) {
+      // The tip is furthest along in the middle row; the arms fall back from it.
+      const arm = along - (BELT_ARROW_H - Math.abs(row))
+      if (arm >= 0 && arm < BELT_ARROW_ARM) ctx.fillRect(cell.x + px, top + TILE / 2 + row, 1, 1)
+    }
   }
+}
+
+const DRAW_CONVEYOR_RIGHT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawBelt(ctx, cell, state, palette, 1)
+}
+
+const DRAW_CONVEYOR_LEFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawBelt(ctx, cell, state, palette, -1)
 }
 
 /** A lane of air holds one streak every two tiles. */
@@ -704,20 +738,91 @@ const DRAW_FAN_LEFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => 
   drawFanStreaks(ctx, cell, state, palette, -1)
 }
 
+/** From one spark of a belt's pull to the next up its lane: at a pixel a frame a spot lights up 2.5 times a second. */
+const PULL_SPARK_GAP = 24
+
+/**
+ * The belt's pull: a band of warm light from the belt up to the Echo it carries, with sparks rising in it. The
+ * wind is pale streaks that lie along the way they blow; this stands upright, glows and hangs on one Echo. The
+ * simulation says where it runs (`Echo.pullY`), so it shows exactly while an Echo is pulled. With reduced
+ * motion the sparks stand still.
+ */
+export function drawBeltPull(ctx: CanvasRenderingContext2D, echo: Echo, state: WorldState, palette: Palette): void {
+  if (echo.pullY === undefined || echo.pullFrom === undefined || echo.pullTo === undefined) return
+  const prevX = echo.prevX ?? echo.x
+  const slide = Math.round(prevX + (echo.x - prevX) * state.alpha) - Math.round(echo.x)
+  const left = Math.round(Math.max(echo.pullFrom, echo.x)) + slide
+  const right = Math.round(Math.min(echo.pullTo, echo.x + echo.w)) + slide
+  const top = Math.round(echo.y + echo.h)
+  const height = echo.pullY - top
+  if (right <= left || height <= 0) return
+  ctx.fillStyle = palette.amber
+  ctx.globalAlpha = 0.2
+  ctx.fillRect(left, top, right - left, height)
+  ctx.globalAlpha = 0.85
+  const rise = state.juice.reducedMotion ? 0 : state.frames
+  for (let lane = 0; left + 2 + lane * 7 + 2 <= right; lane++) {
+    // Up from the belt, each lane a third of the way behind the one beside it.
+    const first = (rise + (lane % 3) * (PULL_SPARK_GAP / 3)) % PULL_SPARK_GAP
+    for (let up = first; up + 2 <= height; up += PULL_SPARK_GAP) ctx.fillRect(left + 2 + lane * 7, echo.pullY - up - 2, 2, 2)
+  }
+  ctx.globalAlpha = 1
+}
+
+/** How long a saw announces its cut: the lamp is on and the tips of its teeth show. */
+export const SAW_WARN_F = 20
+
+/** What a saw shows on `frame`: out exactly while it cuts (`sawCutting`; every blade of a level runs on one clock). */
+export function sawLook(frame: number): 'out' | 'in' | 'warning' {
+  const t = ((frame % SAW_PERIOD_F) + SAW_PERIOD_F) % SAW_PERIOD_F
+  if (t < SAW_CUT_F) return 'out'
+  return t < SAW_PERIOD_F - SAW_WARN_F ? 'in' : 'warning'
+}
+
+/**
+ * One cell of a saw. Gone in, it is a dark slit and a lamp that is off. Before it cuts, the lamp lights up and
+ * the tips of the teeth show. Cutting, the whole blade is out, with a bright edge, turning. A tall saw is a
+ * column of these cells: the slit and the blade run through, and the lamp sits at the top.
+ */
 const DRAW_SAW_BLADE: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  const top = cell.floor - TILE
   const cx = cell.x + TILE / 2
-  const cy = cell.floor - TILE / 2
-  const r = 7
+  const cy = top + TILE / 2
+  const look = sawLook(state.frames)
   ctx.fillStyle = palette.steelDeep
-  ctx.fillRect(cx - r, cy - r, r * 2, r * 2)
-  ctx.fillStyle = palette.steelPale
-  ctx.fillRect(cx - r + 2, cy - r + 2, r * 2 - 4, r * 2 - 4)
-  // A tooth that turns with the fixed-step frame, so the blade reads as spinning.
-  const tooth = (state.frames % 90) / 90
-  const tx = cx + Math.cos(tooth * Math.PI * 2) * 5
-  const ty = cy + Math.sin(tooth * Math.PI * 2) * 5
+  ctx.fillRect(cx - 2, top, 4, TILE)
   ctx.fillStyle = palette.outline
-  ctx.fillRect(Math.round(tx) - 1, Math.round(ty) - 1, 3, 3)
+  ctx.fillRect(cx - 1, top, 2, TILE)
+  if (look === 'warning') {
+    // Pale tips on a dark edge, so they show against a bright sky as well.
+    for (let y = 1; y < TILE; y += 5) {
+      ctx.fillRect(cx - 5, top + y, 10, 4)
+      ctx.fillStyle = palette.steelPale
+      ctx.fillRect(cx - 4, top + y + 1, 2, 2)
+      ctx.fillRect(cx + 2, top + y + 1, 2, 2)
+      ctx.fillStyle = palette.outline
+    }
+  }
+  if (look === 'out') {
+    // A round plate as wide as the cell, which is what cuts: a bright rim, a dark face.
+    ctx.fillStyle = palette.steelPale
+    ctx.fillRect(cx - 8, cy - 4, 16, 8)
+    ctx.fillRect(cx - 6, cy - 6, 12, 12)
+    ctx.fillRect(cx - 4, cy - 8, 8, 16)
+    ctx.fillStyle = palette.steelDeep
+    ctx.fillRect(cx - 6, cy - 3, 12, 6)
+    ctx.fillRect(cx - 4, cy - 5, 8, 10)
+    // Four notches in the rim, one turn in one cycle: no spot of it flickers.
+    const turn = state.juice.reducedMotion ? 0.4 : (state.frames / SAW_PERIOD_F) * Math.PI * 2
+    ctx.fillStyle = palette.outline
+    for (let i = 0; i < 4; i++) {
+      const at = turn + (i * Math.PI) / 2
+      ctx.fillRect(Math.round(cx + Math.cos(at) * 6) - 1, Math.round(cy + Math.sin(at) * 6) - 1, 3, 3)
+    }
+  }
+  if (tileAt(state.map, Math.floor(cell.x / TILE), Math.floor(top / TILE) - 1) === SAW_BLADE) return
+  ctx.fillStyle = look === 'in' ? palette.brassDark : palette.amber
+  ctx.fillRect(cx - 2, top + (look === 'out' ? 6 : 1), 4, 4)
 }
 
 /**
@@ -1530,8 +1635,8 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [FLOW_RIGHT, DRAW_FLOW_RIGHT],
   [FLOW_LEFT, DRAW_FLOW_LEFT],
   [SPARK_EEL, DRAW_SPARK_EEL],
-  [CONVEYOR_RIGHT, DRAW_CONVEYOR],
-  [CONVEYOR_LEFT, DRAW_CONVEYOR],
+  [CONVEYOR_RIGHT, DRAW_CONVEYOR_RIGHT],
+  [CONVEYOR_LEFT, DRAW_CONVEYOR_LEFT],
   [SAW_BLADE, DRAW_SAW_BLADE],
   [UPDRAFT, DRAW_UPDRAFT],
   [FAN_RIGHT, DRAW_FAN_RIGHT],
@@ -2056,7 +2161,10 @@ export class WorldPainter {
       this.room?.drawCrash(ctx, enemy, state, juice.reducedMotion)
     }
     this.drawNimbus(ctx, state)
-    if (!juice.dying()) for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
+    if (!juice.dying()) {
+      for (const echo of state.echoes) drawBeltPull(ctx, echo, state, this.palette)
+      for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
+    }
     this.drawAims(ctx, state)
     if (!juice.dying() && state.warp !== undefined) this.drawWarp(ctx, px, py, state, state.warp)
     this.drawEffects(ctx, camY, juice)

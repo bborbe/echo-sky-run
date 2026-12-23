@@ -22,6 +22,8 @@ import {
   WATER,
   WIND_LEFT,
   WIND_RIGHT,
+  isOneWay,
+  isSolid,
   tileAt,
   type TileMap,
 } from '../physics/tilemap.ts'
@@ -63,6 +65,8 @@ export const CONVEYOR_PIP_SPEED_PX_F = 1
 export const CONVEYOR_ECHO_SPEED_PX_F = 1
 /** A conveyor accelerates a momentum Echo by this much, px/f². */
 export const CONVEYOR_ECHO_ACCEL_PX_F2 = 1
+/** A belt also pulls an Echo that hangs up to this far above it, px: four tiles. */
+export const CONVEYOR_PULL_PX = 64
 /** A saw blade's contact is one hit, the same as an enemy's. */
 export const SAW_DAMAGE = 1
 /** One blade cycle: cutting for `SAW_CUT_F` frames, retracted for the rest. */
@@ -398,6 +402,77 @@ function oppositeFlowOnPip(box: Box, zones: readonly ForceZone[], dir: 1 | -1): 
   return false
 }
 
+/** How far an Echo may lie off a belt's or a stream's top and still touch it, px. */
+const TOUCH_PX = 0.5
+
+/** The free stretch the last `beltActs` found between the belt and the Echo, for the picture. */
+const PULL = { from: 0, to: 0 }
+
+/** True when a solid tile or a one-way top in this column cuts the line from `bottom` down to `beltY`. */
+function columnBlocked(map: TileMap, col: number, bottom: number, beltY: number): boolean {
+  for (let row = Math.floor(bottom / TILE); row * TILE < beltY - EPS; row++) {
+    const ch = tileAt(map, col, row)
+    if (isSolid(ch) || (isOneWay(ch) && row * TILE >= bottom - EPS)) return true
+  }
+  return false
+}
+
+/** The right end of whatever box cuts the line at `x`, or `x` itself when none does. */
+function pastBlockers(x: number, bottom: number, beltY: number, blockers: readonly Box[]): number {
+  for (let i = 0; i < blockers.length; i++) {
+    const b = blockers[i]
+    if (b.x <= x + EPS && b.x + b.w > x + EPS && b.y < beltY - EPS && b.y + b.h > bottom + EPS) return b.x + b.w
+  }
+  return x
+}
+
+/**
+ * True when this belt acts on the Echo: it lies on it, or it hangs up to `CONVEYOR_PULL_PX` above it and at
+ * least one part of it has a free line straight down to the belt. Solid tiles and one-way tops cut the line,
+ * and so do `blockers`: the frame's shut doors, pistons, treads and cargo. The free stretch, from its first to
+ * its last free pixel, is left in `PULL`.
+ */
+function beltActs(echo: Echo, z: ForceZone, map: TileMap, blockers: readonly Box[]): boolean {
+  const bottom = echo.y + echo.h
+  const gap = z.y - bottom
+  if (gap < -TOUCH_PX || gap > CONVEYOR_PULL_PX + EPS) return false
+  const left = Math.max(echo.x, z.x)
+  const right = Math.min(echo.x + echo.w, z.x + z.w)
+  if (right - left <= EPS) return false
+  if (gap <= TOUCH_PX) return true
+  let free = false
+  let x = left
+  while (x < right - EPS) {
+    const col = Math.floor((x + EPS) / TILE)
+    const next = Math.min(right, (col + 1) * TILE)
+    const past = columnBlocked(map, col, bottom, z.y) ? next : pastBlockers(x, bottom, z.y, blockers)
+    if (past > x) {
+      x = past
+      continue
+    }
+    // Free here, up to the next column or the next box that cuts in.
+    let end = next
+    for (let i = 0; i < blockers.length; i++) {
+      const b = blockers[i]
+      if (b.x > x && b.x < end && b.y < z.y - EPS && b.y + b.h > bottom + EPS) end = b.x
+    }
+    if (!free) PULL.from = x
+    PULL.to = end
+    free = true
+    x = end
+  }
+  return free
+}
+
+/** True when a belt the other way acts on the same Echo this frame: the two cancel out. */
+function oppositeBeltOnEcho(echo: Echo, zones: readonly ForceZone[], dir: 1 | -1, map: TileMap, blockers: readonly Box[]): boolean {
+  for (let i = 0; i < zones.length; i++) {
+    const o = zones[i]
+    if (o.kind === 'conveyor' && o.dir !== dir && beltActs(echo, o, map, blockers)) return true
+  }
+  return false
+}
+
 /** How close Pip's feet must be to an Echo's top to count as standing on it — the sim's RIDE_EPS. */
 const RIDE_EPS = 0.01
 
@@ -607,6 +682,9 @@ function catchRisingPip(
  * momentum Echo's speed. A zone is one row of tiles, so an Echo spanning two rows overlaps two zones
  * of the same kind; each kind applies at most once a frame.
  *
+ * A belt acts on an Echo that lies on it and on one that hangs up to four tiles above it with a free line
+ * between (`beltActs`); `blockers` are the boxes besides the tiles that cut that line, the `solids` when absent.
+ *
  * Returns true when a saw blade destroyed the Echo this frame; the caller drops it from the field.
  */
 export function applyForcesToEcho(
@@ -616,8 +694,10 @@ export function applyForcesToEcho(
   frame: number,
   solids: readonly Box[] = NO_BOXES,
   ride?: ForceRider,
+  blockers: readonly Box[] = solids,
 ): boolean {
   let applied = 0
+  if (echo.pullY !== undefined) echo.pullY = undefined
   // Still and flowing water side by side are one float: the float counts at most once a frame.
   let floated = false
   for (let i = 0; i < zones.length; i++) {
@@ -628,11 +708,8 @@ export function applyForcesToEcho(
     // A belt carries what stands on it, so a touching Echo counts: its box ends exactly at the
     // belt's top and never overlaps it. Flowing water's current also moves an Echo that lies on
     // its surface, and an eel's stretch reaches one lying on its water.
-    const onSurface =
-      (z.kind === 'conveyor' || z.kind === 'flowing-water') &&
-      Math.abs(echo.y + echo.h - z.y) <= 0.5 &&
-      echo.x + echo.w > z.x + EPS &&
-      echo.x < z.x + z.w - EPS
+    // A belt also pulls one that hangs above it.
+    const onSurface = z.kind === 'conveyor' ? beltActs(echo, z, map, blockers) : z.kind === 'flowing-water' && flowOnEcho(echo, z)
     const inEel = z.kind === 'spark-eel' && eelStrikes(z, echo, true)
     if (!onSurface && !inEel && !overlapsBox(echo, z)) continue
     applied |= bit
@@ -642,11 +719,21 @@ export function applyForcesToEcho(
           if (moveEcho(echo, WIND_ECHO_DRIFT_PX_F * z.dir, 0, map, solids, ride)) carried = bit
         } else echo.vx += WIND_ECHO_ACCEL_PX_F2 * z.dir
         break
-      case 'conveyor':
+      case 'conveyor': {
+        const { from, to } = PULL
+        const gap = z.y - echo.y - echo.h
+        // A right and a left belt acting on the same Echo cancel out, as opposite currents do.
+        if (oppositeBeltOnEcho(echo, zones, z.dir, map, blockers)) break
+        if (gap > TOUCH_PX) {
+          echo.pullY = z.y
+          echo.pullFrom = from
+          echo.pullTo = to
+        }
         if (echo.vx === undefined) {
           if (moveEcho(echo, CONVEYOR_ECHO_SPEED_PX_F * z.dir, 0, map, solids, ride)) carried = bit
         } else echo.vx += CONVEYOR_ECHO_ACCEL_PX_F2 * z.dir
         break
+      }
       case 'water':
         // The float is still water's, once a frame: a flowing-water zone beside it does not add another.
         // Where a flowing-water zone also overlaps this Echo, that zone does the float instead, so

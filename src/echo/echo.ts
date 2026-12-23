@@ -70,6 +70,14 @@ export interface Echo {
    * hits a wall.
    */
   vx?: number
+  /**
+   * The top of the belt that pulls this Echo from below this frame, and the free stretch it pulls through, in
+   * px. Set and cleared by the force pass (`applyForcesToEcho`) for the picture alone; the simulation never
+   * reads them. Absent on every level without a belt.
+   */
+  pullY?: number
+  pullFrom?: number
+  pullTo?: number
 }
 
 export interface EchoField {
