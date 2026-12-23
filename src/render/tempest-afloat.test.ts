@@ -111,7 +111,7 @@ describe('the drawn picture', () => {
 })
 
 describe('the splash', () => {
-  const facts = (afloat: boolean, prevVy: number): StepFacts => ({
+  const facts = (afloat: number | null, prevVy: number): StepFacts => ({
     inputDir: 0, grounded: false, wasGrounded: false, prevVy, vx: 0, vy: 0, player: { x: 0, y: 0, w: 12, h: 14 }, stomps: [], died: false,
     deathBox: { x: 0, y: 0, w: 0, h: 0 }, deathSuper: false, bigHit: false, baronHit: false, echoPlaced: null, echoRefused: false, blockHit: null,
     pose: 'idle', poseFrame: 0, facing: 1, superForm: false, afloat,
@@ -120,14 +120,14 @@ describe('the splash', () => {
 
   it('comes once, as he falls in, and is small when he only slides in', () => {
     const juice = new Juice()
-    juice.observe(facts(false, 4))
+    juice.observe(facts(null, 4))
     expect(drops(juice)).toBe(0)
-    juice.observe(facts(true, 4))
+    juice.observe(facts(14, 4))
     const big = drops(juice)
-    juice.observe(facts(true, 0))
+    juice.observe(facts(14, 0))
     expect(drops(juice)).toBe(big)
     const gentle = new Juice()
-    gentle.observe(facts(true, 0))
+    gentle.observe(facts(14, 0))
     expect(drops(gentle)).toBeGreaterThan(0)
     expect(drops(gentle)).toBeLessThan(big)
   })
