@@ -10,8 +10,8 @@ describe('level-check 2-3, the shipped Hook and Sail', () => {
     expect(status, JSON.stringify(report.lines, null, 1)).toEqual({
       structure: 'pass',
       'reachable (goal, Echo)': 'pass',
-      // Not found, and not proved: both searches stop at the cap. The no-Echo sweep over the sea is in
-      // `level2-3.toolkit.test.ts`, the search with the gulls in place in `test/test-2-3.slow.test.ts`.
+      // Not found, and not proved: both searches stop at the cap. The sweep of every launch off the quay, which
+      // catches the rigging when it hangs nearer, is in `level2-3.toolkit.test.ts`, the search with the gulls in place in `test/test-2-3.slow.test.ts`.
       'no-Echo goal (spec: unreachable)': 'unverified',
       'beat "the-moment" with Echo': 'pass',
       'beat "the-moment" without Echo': 'unverified',

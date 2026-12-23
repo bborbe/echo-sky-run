@@ -19,7 +19,7 @@
 import { describe, expect, it } from 'vitest'
 import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { createSim, stepSim } from '../game/sim.ts'
-import { TILE } from '../physics/constants.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { findTile, isRigging, SPAWN, tileAt } from '../physics/tilemap.ts'
 import { logicalViewWidth, VIEW_H } from '../render/camera.ts'
 import { TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
@@ -32,7 +32,7 @@ import { ECHO_MARGIN_FLOOR, echoMarginLine, echoTimingMargin } from '../toolkit/
 import { sweepNoEcho } from '../toolkit/no-echo.ts'
 import { powerUpReport } from '../toolkit/powerup.ts'
 import { stripEnemiesAndItems } from '../toolkit/reachability.ts'
-import { FLAG, FLAG_COLS, HATCH, HOP, LEVEL_2_3_ROWS, MOMENT, QUAY_ROW } from './level2-3.level.ts'
+import { BOT, FLAG, FLAG_COLS, HATCH, HOP, LEVEL_2_3_ROWS, MOMENT, QUAY_ROW, SHIP, SHIP_ROW } from './level2-3.level.ts'
 import {
   createLevel23RouteDriver, LEVEL_2_3_PROFILE, LEVEL_2_3_ROUTE, level23RouteInputs, runLevel23FastRoute, runLevel23Route,
 } from './level2-3.route.ts'
@@ -57,9 +57,30 @@ describe('level 2-3 passes the level toolkit', () => {
     expect(findPits(MAP).map((pit) => [pit.firstCol, pit.lastCol])).toEqual([[MOMENT.quayEnd, 172]])
     const beats = echoBeats(MAP)
     expect(beats).toHaveLength(1)
+    // Launched from the top of the quay and the end of its plank, with Up held: the rigging counts when it is caught.
     const sweep = sweepNoEcho(MAP, beats[0]!)
     expect(sweep.attempts).toBeGreaterThan(100)
     expect(sweep.clears).toEqual([])
+  })
+
+  it('has a no-Echo sweep that sees the rigging: hung nearer to the quay it is caught, up to fourteen tiles away', () => {
+    const { from, to } = MOMENT.rigging
+    const clears = (gap: number): number => {
+      const at = MOMENT.quayEnd + 1 + gap
+      const rows = LEVEL_2_3_ROWS.map((row) => {
+        const net = row.slice(from, to + 1)
+        if (net !== 'R'.repeat(to - from + 1)) return row
+        const bare = row.slice(0, from) + '.'.repeat(net.length) + row.slice(to + 1)
+        return bare.slice(0, at) + net + bare.slice(at + net.length)
+      })
+      const map = profileMap({ ...LEVEL_2_3_PROFILE, rows })
+      // The last tiles before the edge are enough: the longest flights start there. The test above sweeps them all.
+      return sweepNoEcho(map, echoBeats(map)[0]!, 48).clears.length
+    }
+    expect(clears(2)).toBeGreaterThan(500)
+    expect(clears(14)).toBeGreaterThan(0)
+    // The shipped distance, by the same way of moving it.
+    expect(clears(from - MOMENT.quayEnd - 1)).toBe(0)
   })
 
   it('keeps every jump on the critical path inside the view it was made from, the leaps off the nets too', () => {
@@ -148,9 +169,29 @@ describe('level 2-3 passes the level toolkit', () => {
     expect(safe.passes, JSON.stringify([safe.longestSeconds])).toBe(true)
   })
 
-  it('survives random input with no soft-lock, solid overlap or crash (K)', () => {
-    const findings = fuzzLevel(LEVEL_2_3_ROWS, { rulesFor: () => LEVEL_2_3_PROFILE.rules })
+  it('survives random input with no soft-lock, solid overlap or crash, on its nets, its quay and its ship (K)', () => {
+    // A random player does not cross the sea, so the runs start from every flag and from the rigging as well.
+    const nets = new Set<number>()
+    let quayF = 0
+    let shipF = 0
+    const findings = fuzzLevel(LEVEL_2_3_ROWS, {
+      runs: 32,
+      spots: [{ col: 153, row: 20 }],
+      rulesFor: () => LEVEL_2_3_PROFILE.rules,
+      watch: ({ player: p }) => {
+        const col = Math.floor((p.x + PLAYER_W / 2) / TILE)
+        if (p.climb) nets.add(col)
+        if (!p.grounded) return
+        if (p.y + p.h === QUAY_ROW * TILE && col >= HOP.quayFromCol) quayF += 1
+        if (p.y + p.h === SHIP_ROW * TILE && col >= SHIP.fromCol) shipF += 1
+      },
+    })
     expect(findings, JSON.stringify(findings)).toEqual([])
+    for (const col of [11, 24, 37, HATCH.netFromCol, HATCH.col, BOT.netCol, ...HOP.nets.map((net) => net.col), 153]) {
+      expect(nets.has(col), `the net at ${col}, of ${[...nets].join()}`).toBe(true)
+    }
+    expect(quayF).toBeGreaterThan(300)
+    expect(shipF).toBeGreaterThan(0)
   })
 
   it('leaves time on every Echo of the route: at least a fifth of its life when its job is done (M)', () => {

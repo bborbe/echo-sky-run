@@ -3,7 +3,7 @@ import { overlaps } from '../game/enemies.ts'
 import { HarbourWatch } from '../game/harbour-watch.ts'
 import { createSim, stepSim, type SimState } from '../game/sim.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
-import { parseLevel, RELIC_COIN } from '../physics/tilemap.ts'
+import { isSolid, parseLevel, RELIC_COIN, tileAt } from '../physics/tilemap.ts'
 import type { HarbourKit } from './art-kit.ts'
 import { LEVEL_CATALOGUE } from './catalogue.ts'
 import {
@@ -92,8 +92,8 @@ describe('the layout of 2-3', () => {
     expect([MAP.cols, MAP.rows]).toEqual([174, 76])
     expect(simRulesFor('2-3')).toEqual({ momentumEcho: true, echoByRunKey: true, gullGuards: true, cargo: CARGO })
     const count = (ch: string): number => LEVEL_ROWS.join('').split(ch).length - 1
-    expect([...'SFHcC?rkYn'].map((ch) => [ch, count(ch)])).toEqual([
-      ['S', 1], ['F', 1], ['H', 1], ['c', 3], ['C', 5], ['?', 1], ['r', 1], ['k', 1], ['Y', 1], ['n', 1],
+    expect([...'SFHcCf?rkYn'].map((ch) => [ch, count(ch)])).toEqual([
+      ['S', 1], ['F', 1], ['H', 1], ['c', 3], ['C', 4], ['f', 1], ['?', 1], ['r', 1], ['k', 1], ['Y', 1], ['n', 1],
     ])
     expect(LEVEL_META.music).toBe('world-2')
   })
@@ -325,6 +325,31 @@ describe('no dead ends: a missed step leads back without a restart', () => {
     run.until(() => sim.player.climb, { right: true, up: true }, 400)
     run.until(() => sim.deaths > 0, { right: true, up: true }, 400)
     expect([sim.deaths, sim.respawn.x]).toEqual([1, FLAG.hatch * TILE])
+  })
+
+  it('meets the gull of the hatch after a walk under the bot’s flag, and still comes back to the flag on the dock', () => {
+    const run = reach((sim) => sim.player.grounded && feet(sim) === GULL_DOCK_ROW * TILE && sim.player.x > FLAG.hatch * TILE)
+    const { sim } = run
+    const p = sim.player
+    // Past the hatch on the gull's dock, a hop now and then, until he is beyond the column of the flag overhead.
+    let f = 0
+    run.until(() => p.x > (FLAG.bot + 1) * TILE, () => ({ right: true, jump: f % 60 < 20, jumpPressed: f++ % 60 === 0 }), 600)
+    expect(p.x).toBeGreaterThan((FLAG.bot + 1) * TILE)
+    expect(feet(sim)).toBeGreaterThan(BOT_DECK_ROW * TILE)
+    expect(sim.respawn.x).toBe(FLAG.hatch * TILE)
+    run.until(() => p.x < (HATCH.netToCol + 0.2) * TILE, { left: true }, 600)
+    run.until(() => sim.deaths > 0, () => (p.climb ? { right: true, up: true } : { left: p.x > (HATCH.netToCol + 0.2) * TILE, up: true }), 900)
+    expect([sim.deaths, sim.respawn.x]).toEqual([1, FLAG.hatch * TILE])
+    // From the deck it claims as before.
+    expect(reach((s) => s.respawn.x === FLAG.bot * TILE).sim.player.grounded).toBe(true)
+  })
+
+  it('has no other flag with a way under it: solid ground from the flag to the map’s last row', () => {
+    for (const cell of createSim(MAP, undefined, RULES).checkpoints) {
+      let open = 0
+      for (let row = cell.y / TILE + 1; row < MAP.rows; row++) if (!isSolid(tileAt(MAP, cell.x / TILE, row))) open += 1
+      expect(open > 0, `flag at ${cell.x / TILE}`).toBe(cell.atHeight)
+    }
   })
 
   it('misses the container, falls to the dock and climbs the same net again', () => {

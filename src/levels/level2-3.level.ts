@@ -18,7 +18,8 @@
 // there is no side of the gull to pass on. Both gulls hover seven rows over the floor he jumps from, so that he
 // sees them.
 //
-// One character per tile: '.' empty, '#' solid, '=' one-way plank, 'R' rope net, 'S' spawn, 'F' goal, 'C' checkpoint, 'H' hint
+// One character per tile: '.' empty, '#' solid, '=' one-way plank, 'R' rope net, 'S' spawn, 'F' goal, 'C' checkpoint, 'f' checkpoint that
+// a way underneath does not claim, 'H' hint
 // stone, '?' block, 'c' Relic Coin, 'r' Chaser-Bot, 'k' Hook-Gull, 'Y' Hook-Gull in front of a net (a net cell
 // too), 'n' Nimbus.
 import type { CargoSpec } from '../game/cargo.ts'
@@ -120,7 +121,8 @@ function buildRows(): readonly string[] {
   put('?', 41, GULL_DOCK_ROW - 4)
   put('C', FLAG.hatch, GULL_DOCK_ROW - 1)
   put('Y', HATCH.col, HATCH.gullRow)
-  put('C', FLAG.bot, BOT_DECK_ROW - 1)
+  // The gull's dock runs on under this one: it claims on the deck only, or he would come back past the gull.
+  put('f', FLAG.bot, BOT_DECK_ROW - 1)
   put('r', BOT.col, BOT_DECK_ROW - 1)
   put('C', FLAG.nets, NET_DECK_ROW - 1)
   put('c', 53, BOT_DECK_ROW - 1)

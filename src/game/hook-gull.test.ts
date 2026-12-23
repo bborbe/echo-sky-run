@@ -230,6 +230,22 @@ describe('Hook-Gull', () => {
     expect(stepEnemies(field, flying, 0, map, [], null, [], [], true).hit).toBe(false)
   })
 
+  it('is harmless while it hovers in a level without the rule, and hurts in one with it, through the whole step', () => {
+    const rows = [...Array.from({ length: 7 }, (_, i) => (i === 5 ? '....k.....' : '..........')), 'S........F', '##########']
+    const meet = (rules: { readonly gullGuards?: boolean }) => {
+      const sim = createSim(parseLevel(rows), undefined, rules)
+      const gull = sim.enemies.enemies[0]!
+      sim.player.x = gull.x + 2
+      sim.player.y = gull.y + 6
+      stepSim(sim, IDLE)
+      return { deaths: sim.deaths, fall: sim.player.vy, touching: overlaps({ x: sim.player.x, y: sim.player.y, w: 12, h: 14 }, gull) }
+    }
+    const plain = meet({})
+    expect([plain.deaths, plain.touching]).toEqual([0, true])
+    expect(plain.fall).toBeLessThan(1)
+    expect(meet({ gullGuards: true }).deaths).toBe(1)
+  })
+
   it('ends its dive on the ground, drops the lock and flies home without diving again', () => {
     const { field, gull, map } = openAir()
     const home = [gull.x, gull.y]

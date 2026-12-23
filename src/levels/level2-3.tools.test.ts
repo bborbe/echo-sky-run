@@ -27,6 +27,23 @@ describe('the tools on 2-3', () => {
     expect(measured.replay?.matches).toBe(true)
   })
 
+  it('knows the gull in front of a net: the rater names it, and the fun table reads it like any other gull', () => {
+    const inputs = findRatingInputs('2-3')!
+    // Without the gull over the sea, the one at the hatch is the only one left.
+    const rows = inputs.profile.rows.map((row) => row.replace('k', '.'))
+    const measured = measureLevel({ ...inputs, profile: { ...inputs.profile, rows }, replay: undefined }, { solver: false })
+    expect(measured.hazards.present).toEqual(['chaser-bot', 'hook-gull'])
+    expect(measured.encounters.unmodelled).toEqual(['chaser-bot', 'hook-gull'])
+
+    const plank = (gull: string) => {
+      const sky = '.'.repeat(30)
+      const map = [sky, sky, sky, `${'.'.repeat(12)}${gull}${'.'.repeat(17)}`, sky, `${'.'.repeat(11)}===${'.'.repeat(16)}`, sky, `S${'.'.repeat(28)}F`, '#'.repeat(30)]
+      const walk = Array.from({ length: 260 }, () => ({ left: false, right: true, jump: false, jumpPressed: false, sprint: false, echoPressed: false }))
+      return measureFun({ id: 'plank', profile: { id: 'plank', rows: map, echoAtX: null, rules: {} }, inputs: walk })
+    }
+    expect(plank('Y')).toEqual(plank('k'))
+  })
+
   it('draws the route on the level map: through the hatch, past the bot, over the sea and up to the ship', () => {
     const trace = sprintTrace(LEVEL.profile, LEVEL.inputs)
     expect(trace.path).toHaveLength(LEVEL_2_3_AUTOPILOT_FRAMES)
