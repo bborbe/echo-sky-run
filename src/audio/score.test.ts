@@ -218,21 +218,22 @@ describe('world 3 music', () => {
     expect(seam).toBeLessThanOrEqual(largestStep)
   })
 
-  it('is World 3’s one track: `world-3`, asked for by the Prism Hollow rooms and 3-1, 3-2 and 3-3, and by nothing else', () => {
+  it('is World 3’s one track: `world-3`, asked for by the Prism Hollow rooms and 3-1 to 3-4, and by nothing else', () => {
     expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-3'))).toEqual(['world-3'])
     expect(findTestRoom('test-prism-hollow')?.music).toBe('world-3')
     for (const room of TEST_ROOMS) {
-      expect(musicTrackFor(room.id, room.music) === 'world-3', room.id).toBe(['test-closing-time', 'test-leave-a-light', 'test-prism-hollow', 'test-reflections', 'test-warp-well'].includes(room.id))
+      expect(musicTrackFor(room.id, room.music) === 'world-3', room.id).toBe(['test-cathedral', 'test-closing-time', 'test-leave-a-light', 'test-prism-hollow', 'test-reflections', 'test-warp-well'].includes(room.id))
     }
     expect(musicTrackFor('1-B')).toBe('boss')
     expect(musicTrackFor('')).toBe('world-1')
     for (const level of LEVEL_CATALOGUE) {
-      expect(musicTrackFor(level.id, level.music) === 'world-3', level.id).toBe(['3-1', '3-2', '3-3'].includes(level.id))
+      expect(musicTrackFor(level.id, level.music) === 'world-3', level.id).toBe(['3-1', '3-2', '3-3', '3-4'].includes(level.id))
     }
-    // Shipped 3-1, 3-2 and 3-3 play the same track as their rooms.
+    // Shipped 3-1 to 3-4 play the same track as their rooms.
     expect(musicTrackFor('3-1', findLevel('3-1')?.music)).toBe(musicTrackFor('test-leave-a-light', findTestRoom('test-leave-a-light')?.music))
     expect(musicTrackFor('3-2', findLevel('3-2')?.music)).toBe(musicTrackFor('test-closing-time', findTestRoom('test-closing-time')?.music))
     expect(musicTrackFor('3-3', findLevel('3-3')?.music)).toBe(musicTrackFor('test-reflections', findTestRoom('test-reflections')?.music))
+    expect(musicTrackFor('3-4', findLevel('3-4')?.music)).toBe(musicTrackFor('test-cathedral', findTestRoom('test-cathedral')?.music))
   })
 })
 
