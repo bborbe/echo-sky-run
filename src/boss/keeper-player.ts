@@ -15,8 +15,15 @@
 // Two ways to leave the round 1 ghost: the proof player jumps where it stands (`placeInPlace`, like
 // the paper model's player); the recovery player runs to a safe spot first, for a fight a random run
 // left in any state.
+//
+// Round 3, as the plan describes it: leave a ghost in front of the wall, run left ahead of the wall,
+// jump at the dial to ring the shutter open, hold the Echo key once the wall has passed the ghost,
+// and after the reaction jump onto the dome before the shutter snaps shut. From any other state the
+// same rules recover: behind the wall it waits for the wall to fall and grows again, or leaves the
+// ghost from behind the stopped wall, and always rings the dial late enough that the warp can fire
+// after the wall has passed the ghost.
 
-import { keeperStopWallX, type KeeperPhase } from './keeper.ts'
+import { keeperStopWallX, KEEPER_DIAL_X, KEEPER_DIAL_Y, KEEPER_DIAL_W, KEEPER_DIAL_H, KEEPER_R3_STOP_WALL_X, type KeeperPhase } from './keeper.ts'
 
 export interface KeeperView {
   /** Pip's box and velocity. */
@@ -44,8 +51,10 @@ export interface KeeperView {
   readonly shardsUp: boolean
   readonly strikeAnnounce: boolean
   readonly hits: number
-  /** The round the fight is in: 1 the wall, 2 the cage. */
-  readonly round: 1 | 2
+  /** The round the fight is in: 1 the wall, 2 the cage, 3 the clock. */
+  readonly round: 1 | 2 | 3
+  /** Round 3: frames the shutter over the dome stays open, 0 while it is shut. */
+  readonly shutterLeft?: number
   /** Round 2: the ring's middle, whether it is drawn, and whether it is faded. */
   readonly ringX: number
   readonly ringOn: boolean
@@ -143,6 +152,14 @@ export class KeeperPlayer {
   private r2WarpFrame = -1
   private r2ClosedFrame = -1
   private r2StuckAt = -1
+  // --- round 3
+  private r3Jump = -1
+  private r3GhostX = -1
+  private r3Hold = 0
+  private r3HoldWait = 0
+  private r3WarpFrame = -1
+  private r3TouchAt = -1
+  private r3LastRound = 0
 
   readonly react: number
   /** The proof player jumps where it stands, like the paper model; the recovery player runs to a spot first. */
@@ -177,6 +194,191 @@ export class KeeperPlayer {
     this.r2WarpFrame = -1
     this.r2ClosedFrame = -1
     this.r2StuckAt = -1
+  }
+
+  private resetRound3(): void {
+    this.r3Jump = -1
+    this.r3GhostX = -1
+    this.r3Hold = 0
+    this.r3HoldWait = 0
+    this.r3WarpFrame = -1
+    this.r3TouchAt = -1
+  }
+
+  /**
+   * Frames until the wall has passed the ghost at middle `g`, as the round 3 rules will move it: now
+   * when it already has, the pull and the throw when the wall still stands beside the Keeper, and
+   * the melt, the growth and the pull when the wall has fallen. Infinity when the wall has stopped
+   * and never passed it (a ghost in the corner), and when there is no ghost.
+   */
+  private r3PassIn(v: KeeperView, g: number): number {
+    if (g < 0) return Infinity
+    if (v.wallOn) {
+      if (v.wallX + WALL_W <= g - 16) return 0
+      if (v.wallX <= KEEPER_R3_STOP_WALL_X + 0.001) return Infinity
+      const wait = v.phase === 'clock-throw' ? 0 : v.phase === 'clock-announce' ? 45 : 45
+      return wait + Math.max(0, v.wallX - (g - 32)) / 1.2
+    }
+    // Fallen: it grows again in front of the Keeper, is pulled 45 f, then thrown.
+    return 20 + 45 + Math.max(0, 296 - (g - 32)) / 1.2
+  }
+
+  /** The dial's middle, and whether Pip's box is on it. */
+  private r3OnDial(v: KeeperView): boolean {
+    return (
+      v.px + v.pw > KEEPER_DIAL_X + 1e-9 &&
+      v.px < KEEPER_DIAL_X + KEEPER_DIAL_W - 1e-9 &&
+      v.py + v.ph > KEEPER_DIAL_Y + 1e-9 &&
+      v.py < KEEPER_DIAL_Y + KEEPER_DIAL_H - 1e-9
+    )
+  }
+
+  /** Jump at the dial: hold the jump while rising, at the dial's middle. */
+  private r3DialJumpKeys(v: KeeperView): KeeperKeys {
+    const mid = v.px + v.pw / 2
+    const dialMid = KEEPER_DIAL_X + KEEPER_DIAL_W / 2
+    if (Math.abs(mid - dialMid) > 10) {
+      const move = steer(v.px, v.pw, v.vx, dialMid)
+      return keys({ ...move, sprint: true })
+    }
+    if (v.grounded) {
+      if (Math.abs(v.vx) > 1.2) return keys({ left: v.vx > 0, right: v.vx < 0 })
+      return keys({ jump: true, jumpPressed: true })
+    }
+    if (v.vy < 0) return keys({ jump: true })
+    return NO_KEYS
+  }
+
+  /** Round 3: the clock. */
+  private nextRound3(v: KeeperView): KeeperKeys {
+    if (v.phase === 'done') return NO_KEYS
+    const mid = v.px + v.pw / 2
+    const onDial = this.r3OnDial(v)
+    // Ghost tracking: adopt whatever ghost is alive; forget it when it is used up or expires.
+    if (v.echoes > 0) {
+      if (this.r3GhostX < 0) this.r3GhostX = v.echoX
+    } else {
+      this.r3GhostX = -1
+    }
+    if (onDial) {
+      if (this.r3TouchAt < 0) this.r3TouchAt = v.frames
+    } else if (!v.domeLit) {
+      this.r3TouchAt = -1
+    }
+
+    // After a warp: the reaction, then straight for the dome.
+    if (this.r3WarpFrame >= 0) {
+      if (v.domeLit) {
+        if (v.frames >= this.r3WarpFrame + this.react) return this.strikeDome(v)
+        return NO_KEYS
+      }
+      // The shutter closed before the landing: the try is over.
+      this.r3WarpFrame = -1
+      this.r3TouchAt = -1
+    }
+
+    // Holding the Echo key for the warp (12 frames).
+    if (this.r3Hold > 0) {
+      if (v.echoes === 0) {
+        this.r3WarpFrame = v.frames
+        this.r3Hold = 0
+        this.r3TouchAt = -1
+        return NO_KEYS
+      }
+      if (this.r3Hold < 12) {
+        this.r3Hold += 1
+        return keys({ echoHeld: true })
+      }
+      // Refused: release and try again when the wall has passed the ghost.
+      this.r3Hold = 0
+      this.r3HoldWait = v.frames + 4
+      return NO_KEYS
+    }
+
+    // The jump that leaves the ghost.
+    if (this.r3Jump >= 0) {
+      this.r3Jump += 1
+      const press = this.r3Jump === this.echoAirF
+      if (press) this.r3GhostX = mid
+      const hold = this.r3Jump <= this.echoAirF
+      if (this.r3Jump > this.echoAirF + 24) this.r3Jump = -1
+      return keys({ jump: hold, jumpPressed: this.r3Jump === 1, echoPressed: press, echoHeld: press })
+    }
+
+    const wallOn = v.wallOn
+    const inFront = !wallOn || v.px + v.pw <= v.wallX + 0.001
+    const wallAtStop = wallOn && v.wallX <= KEEPER_R3_STOP_WALL_X + 0.001
+    const g = this.r3GhostX
+    const usableGhost = g >= 144 && g <= 280
+    const passIn = this.r3PassIn(v, g)
+    // The dial is rung only late enough that the warp, after the reaction, can fire once the wall has
+    // passed the ghost: touch >= pass - react - 12 (hold) - 12 (the jump up to the dial).
+    const touchOk = passIn < Infinity && v.frames >= passIn - this.react - 24
+    const holdDue = v.frames >= this.r3TouchAt + this.react && v.frames >= this.r3HoldWait && passIn <= 12
+
+    // --- the shutter is open
+    if (v.domeLit) {
+      if (this.r3TouchAt >= 0) {
+        if (usableGhost && holdDue) {
+          this.r3Hold = 1
+          return keys({ echoHeld: true, echoPressed: true })
+        }
+        // Wait in the corner (shards are off once the dial has rung), or hop if something else threatens.
+        return this.r3Wait(v)
+      }
+      // Not rung yet by us: go and ring it when the timing is right.
+      if (usableGhost && touchOk) return this.r3DialJumpKeys(v)
+      return this.r3Wait(v)
+    }
+
+    // --- the shutter is shut
+    // The corner with the shards coming and no ring: hop them, or ring the dial when allowed.
+    if (!usableGhost) {
+      // A ghost that cannot be used (in the corner, or gone): with one still alive only its own
+      // expiry frees the Echo key, so wait it out.
+      if (v.echoes > 0) return this.r3Wait(v)
+      // Leave one where the wall will pass it, if the spot can be reached: in front of the wall
+      // right of the spot, or behind the wall left of it (once the wall has stopped short of it).
+      const target = mid >= 165 && mid <= 255 ? mid : 210
+      const reachable = !wallOn || (inFront && v.wallX >= target + 16) || (!inFront && v.wallX + 16 <= target)
+      if (!reachable) return this.r3Wait(v)
+      if (!v.grounded) return NO_KEYS
+      if (Math.abs(mid - target) > 4) {
+        const move = steer(v.px, v.pw, v.vx, target)
+        return keys({ ...move, sprint: true })
+      }
+      if (Math.abs(v.vx) > 0.5) return NO_KEYS
+      // Jump in place and leave the ghost at the top of the jump.
+      this.r3Jump = 0
+      return keys({ jump: true, jumpPressed: true })
+    }
+    // A ghost the wall can pass is alive: ring the dial if on the dial's side and the timing is right.
+    if (inFront) {
+      if (touchOk) return this.r3DialJumpKeys(v)
+      return this.r3Wait(v)
+    }
+    // Behind the wall: get in front of it. The wall falls and grows again in front of the Keeper; the
+    // moment it has fallen, run left through where it stood into the corner.
+    if (!wallOn) {
+      const move = steer(v.px, v.pw, v.vx, 60)
+      return keys({ ...move, sprint: true })
+    }
+    if (wallAtStop) return this.r3Wait(v)
+    // The wall still stands at the Keeper (or is on its way): behind it, wait for it to stop.
+    return this.r3Wait(v)
+  }
+
+  /** Waiting in round 3: stand still, and hop the corner shards when the claw is up or they stand. */
+  private r3Wait(v: KeeperView): KeeperKeys {
+    const mid = v.px + v.pw / 2
+    const corner = KEEPER_R3_STOP_WALL_X
+    const inCorner = mid < corner
+    if (inCorner && (v.strikeAnnounce || v.shardsUp)) {
+      if (v.grounded) return keys({ jump: true, jumpPressed: true })
+      if (v.vy < 0) return keys({ jump: true })
+    }
+    if (!v.grounded && v.vy < 0) return keys({ jump: true })
+    return NO_KEYS
   }
 
   private strikeDome(v: KeeperView): KeeperKeys {
@@ -285,6 +487,11 @@ export class KeeperPlayer {
     }
     const prev = this.lastPhase
     this.lastPhase = v.phase
+    if (v.round !== this.r3LastRound) {
+      this.r3LastRound = v.round
+      if (v.round === 3) this.resetRound3()
+    }
+    if (v.round === 3) return this.nextRound3(v)
     if (v.round === 2) {
       if (v.phase === 'cage-wait' && prev !== 'cage-wait') this.resetRound2()
       return this.nextRound2(v)

@@ -5,7 +5,7 @@ import { heightOf } from '../game/power.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { LEVEL_ROWS } from '../levels/test/test-keeper.level.ts'
-import { keeperDomeCenterX, keeperDomeLit, keeperShardsUp, keeperStrikeAnnounce } from './keeper.ts'
+import { keeperDomeCenterX, keeperDomeLit, keeperShardsUp, keeperShutterLeft, keeperStrikeAnnounce } from './keeper.ts'
 import type { KeeperField } from './keeper-field.ts'
 import { KeeperPlayer, type KeeperView } from './keeper-player.ts'
 
@@ -41,6 +41,7 @@ function viewOf(sim: SimState, field: KeeperField): KeeperView {
     strikeAnnounce: keeperStrikeAnnounce(s),
     hits: s.hitsLanded,
     round: s.round,
+    shutterLeft: keeperShutterLeft(s),
     ringX: s.ringX,
     ringOn: s.ringOn,
     ringFade: s.ringFade,
@@ -61,7 +62,7 @@ function rng(seed: number): () => number {
 }
 
 describe('never stuck', () => {
-  it('after 1,000 runs with random keys the scripted player still wins the fight from there', () => {
+  it('after 1,000 runs with random keys (round 1, 2 or 3) the scripted player still wins the fight from there', () => {
     const rnd = rng(0xc0ffee)
     let wins = 0
     const fails: string[] = []
@@ -73,9 +74,10 @@ describe('never stuck', () => {
       const x0 = 16 + rnd() * 268
       sim.player = createPlayer(x0, 192 - h, h)
       sim.power = tier
-      // Half the runs are left in round 1, half are started in round 2 (`?phase=2`).
-      const round2 = k % 2 === 1
-      if (round2) field.setPhase?.(1)
+      // The runs are left in round 1, started in round 2 (`?phase=2`) or started in round 3 (`?phase=3`).
+      const which = k % 3
+      if (which === 1) field.setPhase?.(1)
+      if (which === 2) field.setPhase?.(2)
       const frames = 20 + Math.floor(rnd() * 380)
       let inp = { left: false, right: false, jump: false, sprint: false }
       let heldF = 0
@@ -100,7 +102,7 @@ describe('never stuck', () => {
       // Hand over to the scripted player, which has never seen this state before.
       const player = new KeeperPlayer(36, false)
       let hf = 0
-      for (let i = 0; i < 4000 && !sim.goalReached; i++) {
+      for (let i = 0; i < 6000 && !sim.goalReached; i++) {
         const keys = player.next(viewOf(sim, field))
         hf = keys.echoHeld ? hf + 1 : 0
         const input: SimInput = {
@@ -115,7 +117,7 @@ describe('never stuck', () => {
         stepSim(sim, input)
       }
       if (sim.goalReached) wins += 1
-      else fails.push(`${k}: x${x0.toFixed(0)} ${tier} r${round2 ? 2 : 1} after ${frames} f: ${field.state.phase} hp${field.state.hp} hits${field.state.hitsLanded} deaths${sim.deaths}`)
+      else fails.push(`${k}: x${x0.toFixed(0)} ${tier} start round ${which + 1} after ${frames} f: ${field.state.phase} round ${field.state.round} hp${field.state.hp} hits${field.state.hitsLanded} deaths${sim.deaths}`)
     }
     console.log(`recovery: ${wins}/1000 won the fight after the random run`)
     expect(fails).toEqual([])

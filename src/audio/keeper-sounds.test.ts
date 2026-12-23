@@ -3,11 +3,11 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { LEVEL_ROWS } from '../levels/test/test-keeper.level.ts'
-import { keeperDomeCenterX, KEEPER_BODY_TOP_Y, KEEPER_DOME_Y, KEEPER_FLOOR_Y } from '../boss/keeper.ts'
+import { keeperDomeCenterX, keeperDomeLit, keeperShutterLeft, KEEPER_BODY_TOP_Y, KEEPER_DOME_Y, KEEPER_FLOOR_Y } from '../boss/keeper.ts'
 import type { KeeperField } from '../boss/keeper-field.ts'
 import { KeeperPlayer, type KeeperView } from '../boss/keeper-player.ts'
 import { SoundWatcher } from './events.ts'
-import { BARON_EVENTS, FISTS_EVENTS, type SoundEvent } from './recipes.ts'
+import { BARON_EVENTS, CLOCK_EVENTS, FISTS_EVENTS, WORLD1_EVENTS, type SoundEvent } from './recipes.ts'
 
 // The Prism Keeper sounds with the sounds the game already has: the hit, the clang on the dark dome,
 // the clonk on his head, arms or armour, and the Baron's wall boom for the knock on his wall. Nothing
@@ -35,11 +35,12 @@ function viewOf(sim: SimState, field: KeeperField): KeeperView {
     wallX: s.wallX,
     wallOn: s.wallOn,
     domeX: keeperDomeCenterX(s),
-    domeLit: s.phase !== 'turn' && s.phase !== 'done',
+    domeLit: keeperDomeLit(s),
     shardsUp: s.phase === 'search' && s.strikeFrame >= 75 && s.strikeFrame < 83,
     strikeAnnounce: s.phase === 'search' && s.strikeFrame >= 0 && s.strikeFrame < 75,
     hits: s.hitsLanded,
     round: s.round,
+    shutterLeft: keeperShutterLeft(s),
     ringX: s.ringX,
     ringOn: s.ringOn,
     ringFade: s.ringFade,
@@ -59,13 +60,13 @@ function makeSim(tier: 'small' | 'super' = 'small', x0 = 176) {
 }
 
 describe('the Prism Keeper’s sounds', () => {
-  it('a scripted fight: four hits, the round 2 cues once per event, and every sound one the game already had', () => {
+  it('a scripted fight: six hits, the round 2 and 3 cues once per event, and every sound one the game already had', () => {
     const { sim, field } = makeSim('small', 176)
     const watcher = new SoundWatcher()
     const player = new KeeperPlayer(36, true)
     const heard: SoundEvent[] = []
     let held = 0
-    for (let i = 0; i < 2500 && !sim.goalReached; i++) {
+    for (let i = 0; i < 5000 && !sim.goalReached; i++) {
       const k = player.next(viewOf(sim, field))
       held = k.echoHeld ? held + 1 : 0
       const input: SimInput = { ...k, echoHeldF: held }
@@ -74,25 +75,30 @@ describe('the Prism Keeper’s sounds', () => {
       heard.push(...watcher.after(sim, input))
     }
     expect(sim.goalReached).toBe(true)
-    expect(field.state.hitsLanded).toBe(4)
-    expect(heard.filter((e) => e === 'fists-hit')).toHaveLength(4)
+    expect(field.state.hitsLanded).toBe(6)
+    expect(heard.filter((e) => e === 'fists-hit')).toHaveLength(6)
     const count = (e: SoundEvent): number => heard.filter((x) => x === e).length
     // Each wrong landing and knock sounds once per counter; a clang may come from the hit's throw
     // dropping Pip back on the dark dome.
     expect(count('fists-clang')).toBe(field.state.clangs)
     expect(count('fists-clonk')).toBe(field.state.clonks)
-    expect(count('fists-wall')).toBe(field.state.knocks)
+    expect(count('fists-wall')).toBe(field.state.knocks + field.state.wallStops)
     expect(count('fists-stuck')).toBe(0)
     // Round 2's cage, in the sounds the game already has: the ring's telegraph, the walls' step, the
     // hammer's wind-up, the hammer stuck (slam) and the change into round 2 — once per event.
-    expect(count('baron-telegraph')).toBe(field.state.ringsStarted)
+    expect(count('baron-telegraph')).toBe(field.state.ringsStarted + field.state.clockAnnounces)
     expect(count('fists-step')).toBe(field.state.cagesStarted)
     expect(count('fists-fist-up')).toBe(field.state.hammersStarted)
     expect(count('fists-slam')).toBe(field.state.stucks + field.state.bursts)
     expect(count('fists-change')).toBe(field.state.roundsStarted)
     expect(count('baron-telegraph')).toBeGreaterThanOrEqual(2)
+    // Round 3's clock, once per event: the dial rung a door opening, the shutter closing the timed
+    // door's own shut.
+    expect(count('echo-door')).toBe(field.state.dialRings)
+    expect(count('door-shut')).toBe(field.state.shutterCloses)
+    expect(field.state.dialRings).toBeGreaterThanOrEqual(2)
     // Every sound he made is one the game already had, and nothing new was added.
-    const existing = new Set<string>([...FISTS_EVENTS, ...BARON_EVENTS])
+    const existing = new Set<string>([...FISTS_EVENTS, ...BARON_EVENTS, ...WORLD1_EVENTS, ...CLOCK_EVENTS])
     const keeperSounds: SoundEvent[] = [
       'fists-hit',
       'fists-clang',
@@ -104,6 +110,8 @@ describe('the Prism Keeper’s sounds', () => {
       'fists-slam',
       'fists-stuck',
       'fists-change',
+      'echo-door',
+      'door-shut',
     ]
     for (const e of keeperSounds) expect(existing.has(e), e).toBe(true)
     const onlyHis = heard.filter((e) => keeperSounds.includes(e))

@@ -26,6 +26,7 @@ import { GLYPH_GAP, GLYPH_W, textWidth } from './art/font.ts'
 import { PRISM_PAINT, PRISM_TERRAIN, type Palette } from './art/palette.ts'
 import { WIRE_LIFT_PX } from './door-wire.ts'
 import { fade } from './prism-scene.ts'
+import type { KeeperClockView } from '../game/sim.ts'
 import type { BoardArt, BoardPaint, FrameLookup, WorldState } from './world.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -135,11 +136,27 @@ const DIAL_BEADS = 12
 const DIAL_X = Array.from({ length: DIAL_BEADS }, (_, i) => Math.round(Math.sin(((i + 0.5) / DIAL_BEADS) * Math.PI * 2) * DIAL_R))
 const DIAL_Y = Array.from({ length: DIAL_BEADS }, (_, i) => -Math.round(Math.cos(((i + 0.5) / DIAL_BEADS) * Math.PI * 2) * DIAL_R))
 
-function drawClockSwitch(ctx: Ctx, sw: EchoSwitch, left: number, frame: FrameLookup, frames: number, still: boolean, palette: Palette): void {
-  const cx = sw.x + sw.w / 2
-  const cy = sw.y + sw.h / 2
+/**
+ * The dial round a clock switch (3-2), or the Keeper's own dial in round 3: twelve beads from the top,
+ * the switch's face lit while its clock runs, and at rest a slow gleam — this is a thing to touch.
+ */
+export function drawClockDial(
+  ctx: Ctx,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  left: number,
+  total: number,
+  frame: FrameLookup,
+  frames: number,
+  still: boolean,
+  palette: Palette,
+): void {
+  const cx = x + w / 2
+  const cy = y + h / 2
   const running = left > 0
-  const lit = blinkOff(left, still) ? 0 : Math.ceil((left * DIAL_BEADS) / SWITCH_TIMED_DOOR_OPEN_F)
+  const lit = blinkOff(left, still) ? 0 : Math.ceil((left * DIAL_BEADS) / total)
   for (let i = 0; i < DIAL_BEADS; i++) {
     // They go out from the top round to the right, as a hand would pass them.
     const on = running && i >= DIAL_BEADS - lit
@@ -148,14 +165,18 @@ function drawClockSwitch(ctx: Ctx, sw: EchoSwitch, left: number, frame: FrameLoo
     ctx.fillStyle = on ? (alarm(left) ? palette.refuse : palette.echoRim) : palette.brassDark
     ctx.fillRect(cx + DIAL_X[i] - 1, cy + DIAL_Y[i] - 1, 2, 2)
   }
-  ctx.drawImage(frame(running ? 'clock-switch-lit' : 'clock-switch', 0, 1), sw.x, sw.y)
+  ctx.drawImage(frame(running ? 'clock-switch-lit' : 'clock-switch', 0, 1), x, y)
   if (running) return
   // At rest a slow gleam goes over it: this is a thing to touch.
   ctx.globalAlpha = 0.12 + (still ? 0 : 0.12 * Math.sin(frames / 20))
   ctx.fillStyle = palette.brassLight
-  ctx.fillRect(sw.x - 1, sw.y + 2, sw.w + 2, sw.h - 4)
-  ctx.fillRect(sw.x + 2, sw.y - 1, sw.w - 4, sw.h + 2)
+  ctx.fillRect(x - 1, y + 2, w + 2, h - 4)
+  ctx.fillRect(x + 2, y - 1, w - 4, h + 2)
   ctx.globalAlpha = 1
+}
+
+function drawClockSwitch(ctx: Ctx, sw: EchoSwitch, left: number, frame: FrameLookup, frames: number, still: boolean, palette: Palette): void {
+  drawClockDial(ctx, sw.x, sw.y, sw.w, sw.h, left, SWITCH_TIMED_DOOR_OPEN_F, frame, frames, still, palette)
 }
 
 /** Px between two studs of a wire. */
@@ -180,6 +201,53 @@ function wireRun(ctx: Ctx, view: View, upright: boolean, across: number, from: n
   for (let s = Math.ceil(a / STUD_PX) * STUD_PX; s <= b; s += STUD_PX) ctx.fillRect((upright ? across : s) - 2, (upright ? s : across) - 2, 4, 4)
 }
 
+/** A wire from (x0, y0) to (x1, y1): level first, then upright to the far end. */
+export interface ClockWire {
+  readonly x0: number
+  readonly y0: number
+  readonly x1: number
+  readonly y1: number
+}
+
+/** The wire's length along its level run and then its upright one. */
+export function clockWireLength(w: ClockWire): number {
+  return Math.abs(w.x1 - w.x0) + Math.abs(w.y1 - w.y0)
+}
+
+/**
+ * One clock wire: the dark casing always, then the lit core for `litPx` px from (x0, y0) along the
+ * level run and then up or down the upright one, with the spark at its head.
+ */
+export function drawClockWire(
+  ctx: Ctx,
+  view: View,
+  w: ClockWire,
+  litPx: number,
+  ink: string,
+  still: boolean,
+  frames: number,
+  palette: Palette,
+): void {
+  const { x0, y0, x1, y1 } = w
+  if (!onScreen(view, Math.min(x0, x1) - 4, Math.min(y0, y1) - 4, Math.abs(x1 - x0) + 8, Math.abs(y1 - y0) + 8)) return
+  wireRun(ctx, view, false, y0, x0, x1, palette.brassDark, palette.outline)
+  wireRun(ctx, view, true, x1, y0, y1, palette.brassDark, palette.outline)
+  const total = clockWireLength(w)
+  const burns = Math.max(0, Math.min(total, litPx))
+  if (burns <= 0) return
+  const level = Math.abs(x1 - x0)
+  const inDoorRun = Math.min(level, burns)
+  const fx = x0 + Math.sign(x1 - x0) * inDoorRun
+  const fy = y0 + Math.sign(y1 - y0) * Math.max(0, burns - level)
+  wireRun(ctx, view, false, y0, x0, fx, ink, palette.outline)
+  if (burns > level) wireRun(ctx, view, true, x1, y0, fy, ink, palette.outline)
+  // The spark it burns down with.
+  ctx.fillStyle = palette.white
+  const r = still ? 3 : 3 + (Math.floor(frames / 3) % 2)
+  ctx.fillRect(Math.round(fx) - r, Math.round(fy) - 1, 2 * r, 2)
+  ctx.fillRect(Math.round(fx) - 1, Math.round(fy) - r, 2, 2 * r)
+}
+
 /**
  * The wire from every switch-started door to its switch, the plain wire's own path. While the clock runs its
  * light burns away from the switch towards the door, and is gone when the door shuts.
@@ -192,29 +260,46 @@ function drawClockWires(ctx: Ctx, view: View, state: WorldState, still: boolean,
     if (door.switched !== true) continue
     const sw = switchOf(state.switches, door)
     if (sw === null) continue
-    const x0 = door.x + door.w / 2
-    const x1 = sw.x + sw.w / 2
-    const y0 = door.y + door.h - WIRE_LIFT_PX
-    const y1 = sw.y + sw.h / 2
-    if (!onScreen(view, Math.min(x0, x1) - 4, Math.min(y0, y1) - 4, Math.abs(x1 - x0) + 8, Math.abs(y1 - y0) + 8)) continue
-    wireRun(ctx, view, false, y0, x0, x1, palette.brassDark, palette.outline)
-    wireRun(ctx, view, true, x1, y0, y1, palette.brassDark, palette.outline)
+    const wire: ClockWire = {
+      x0: door.x + door.w / 2,
+      y0: door.y + door.h - WIRE_LIFT_PX,
+      x1: sw.x + sw.w / 2,
+      y1: sw.y + sw.h / 2,
+    }
     const left = doorTimeLeft(door, state.frames)
-    if (left <= 0) continue
-    const level = Math.abs(x1 - x0)
-    const burns = ((level + Math.abs(y1 - y0)) * left) / SWITCH_TIMED_DOOR_OPEN_F
-    const inDoorRun = Math.min(level, burns)
-    const ink = alarm(left) ? palette.refuse : palette.echoRim
-    const fx = x0 + Math.sign(x1 - x0) * inDoorRun
-    const fy = y0 + Math.sign(y1 - y0) * Math.max(0, burns - level)
-    wireRun(ctx, view, false, y0, x0, fx, ink, palette.outline)
-    if (burns > level) wireRun(ctx, view, true, x1, y0, fy, ink, palette.outline)
-    // The spark it burns down with.
-    ctx.fillStyle = palette.white
-    const r = still ? 3 : 3 + (Math.floor(state.frames / 3) % 2)
-    ctx.fillRect(Math.round(fx) - r, Math.round(fy) - 1, 2 * r, 2)
-    ctx.fillRect(Math.round(fx) - 1, Math.round(fy) - r, 2, 2 * r)
+    if (left <= 0) {
+      drawClockWire(ctx, view, wire, 0, palette.brassDark, still, state.frames, palette)
+      continue
+    }
+    const burns = (clockWireLength(wire) * left) / SWITCH_TIMED_DOOR_OPEN_F
+    drawClockWire(ctx, view, wire, burns, alarm(left) ? palette.refuse : palette.echoRim, still, state.frames, palette)
   }
+}
+
+/**
+ * The Prism Keeper's round 3 clock: the wire from the shutter to the dial, and the dial. While the
+ * shutter is open the light burns along the wire as 3-2's does; when the shutter first closes, a light
+ * runs the other way, from the dome to the dial, so the dial is seen before it is needed.
+ */
+export function drawKeeperClock(
+  ctx: Ctx,
+  view: View,
+  k: KeeperClockView,
+  frame: FrameLookup,
+  frames: number,
+  still: boolean,
+  palette: Palette,
+): void {
+  const wire: ClockWire = k.wire
+  const total = clockWireLength(wire)
+  if (k.left > 0) {
+    drawClockWire(ctx, view, wire, (total * k.left) / k.total, alarm(k.left) ? palette.refuse : palette.echoRim, still, frames, palette)
+  } else if (k.pulse >= 0) {
+    drawClockWire(ctx, view, wire, total * Math.max(0, Math.min(1, k.pulse)), palette.echoRim, still, frames, palette)
+  } else {
+    drawClockWire(ctx, view, wire, 0, palette.echoRim, still, frames, palette)
+  }
+  drawClockDial(ctx, k.dial.x, k.dial.y, k.dial.w, k.dial.h, k.left, k.total, frame, frames, still, palette)
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -711,8 +796,12 @@ export class RoomArt {
     }
   }
 
-  /** The doors' wires; false when this room keeps the plain ones. */
+  /** The doors' wires; false when this room keeps the plain ones. A boss's own clock (the Keeper's round 3) draws here too. */
   drawWires(ctx: Ctx, state: WorldState, still: boolean): boolean {
+    if (state.keeperClock !== undefined) {
+      drawKeeperClock(ctx, this.view, state.keeperClock, this.frame, state.frames, still, this.palette)
+      return true
+    }
     if (this.kit.clockDoors !== true) return false
     drawClockWires(ctx, this.view, state, still, this.palette)
     return true

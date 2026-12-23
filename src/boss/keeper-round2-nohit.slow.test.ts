@@ -75,6 +75,8 @@ describe('round 2 without a warp: no hit on the stuck dome', () => {
           else hitsWithoutWarp += 1
           if (!allowWarp) noWarpHits += 1
           lastHit = sim.frames
+          // Round 2's two hits (3 and 4): the second starts round 3, which is not this test's question.
+          if (field.state.hitsLanded >= 4) break
         }
       }
       if (allowWarp) warpRuns += 1

@@ -14,6 +14,7 @@ import {
   keeperCageLeftX,
   keeperCageRightX,
   keeperDefeated,
+  keeperDialBox,
   keeperDomeCenterX,
   keeperDomeLit,
   keeperBeckoning,
@@ -24,19 +25,40 @@ import {
   keeperBump,
   keeperCorner,
   keeperShardsUp,
+  keeperShutterLamps,
+  keeperShutterLeft,
+  keeperShutterOpen,
   keeperStrike,
   keeperStrikeAnnounce,
   keeperStrikeThrow,
   resetKeeperState,
   respawnKeeper,
   startKeeperRound2,
+  startKeeperRound3,
   stepKeeper,
   KEEPER_BODY_H,
   KEEPER_BODY_TOP_Y,
   KEEPER_BODY_W,
   KEEPER_CAGE_RISE_F,
+  KEEPER_DIAL_H,
+  KEEPER_DIAL_W,
+  KEEPER_DIAL_X,
+  KEEPER_DIAL_Y,
   KEEPER_DOME_HALF_W,
   KEEPER_DOME_Y,
+  KEEPER_ENDING_BOW_F,
+  KEEPER_ENDING_CRACK_F,
+  KEEPER_ENDING_EXIT_F,
+  KEEPER_ENDING_F,
+  KEEPER_ENDING_FALL_EVERY_F,
+  KEEPER_ENDING_FALL_F,
+  KEEPER_ENDING_LIGHT_F,
+  KEEPER_ENDING_MOLE_F,
+  KEEPER_ENDING_PIECES,
+  KEEPER_EXIT_H,
+  KEEPER_EXIT_W,
+  KEEPER_EXIT_X,
+  KEEPER_EXIT_Y,
   KEEPER_FLOOR_Y,
   KEEPER_HAMMER_H,
   KEEPER_HAMMER_W,
@@ -45,11 +67,17 @@ import {
   KEEPER_MUSHROOM_H,
   KEEPER_MUSHROOM_W,
   KEEPER_MUSHROOM_X,
+  KEEPER_ROOM_LEFT,
+  KEEPER_ROOM_RIGHT,
   KEEPER_SHARD_H,
+  KEEPER_SHUTTER_LAMPS,
+  KEEPER_SHUTTER_OPEN_F,
   KEEPER_STUCK_F,
   KEEPER_WALL_H,
   KEEPER_WALL_TOP_Y,
   KEEPER_WALL_W,
+  KEEPER_WIRE_PULSE_F,
+  KEEPER_WIRE_Y,
   type KeeperState,
 } from './keeper.ts'
 import { put, type MutableSprite } from './fists-sprites.ts'
@@ -65,6 +93,25 @@ export const KEEPER_LAMP_Y = 70
 export const KEEPER_LAMP_GAP = 16
 /** The rose glow on the corner floor while the claw is raised. */
 export const KEEPER_GLOW_H = 4
+/** Round 3's light: a strip as tall as the cave, 12 px wide, sweeping from the left rock to the right. */
+export const KEEPER_LIGHT_W = 12
+export const KEEPER_LIGHT_H = 128
+/** One piece of armour falling off at the end: 12 x 10. */
+export const KEEPER_ARMOR_W = 12
+export const KEEPER_ARMOR_H = 10
+/** Where each armour piece starts on his body, relative to his left edge and his top. */
+export const KEEPER_ARMOR_DX: readonly number[] = [6, 20, 34, 46, 10, 26, 40, 48]
+export const KEEPER_ARMOR_DY: readonly number[] = [12, 26, 40, 54, 62, 74, 34, 68]
+/** The small mole's drawn size, no bigger than Pip, and where he stands. */
+export const KEEPER_MOLE_W = 12
+export const KEEPER_MOLE_H = 14
+export const KEEPER_MOLE_DX = 24
+/** The bubble that shows the dial after a clang on the shut dome, and where it sits above his head. */
+export const KEEPER_BUBBLE_W = 28
+export const KEEPER_BUBBLE_H = 24
+/** One lamp on the shutter, 4 x 3. */
+export const KEEPER_SHUTTER_LAMP_W = 4
+export const KEEPER_SHUTTER_LAMP_H = 3
 /** The ring's drawn size: the cage's outer width, 8 px tall on the floor. */
 export const KEEPER_RING_W = 80
 export const KEEPER_RING_H = 8
@@ -125,6 +172,14 @@ export function keeperBodyFrame(state: KeeperState, reducedMotion = false): numb
       return 4
     case 'recover':
       return state.recoverFrame < 18 ? 4 : 5
+    case 'clock-announce':
+      return 0
+    case 'clock-throw':
+      return 1
+    case 'clock-watch':
+      return keeperStrikeAnnounce(state) ? 3 : 2
+    case 'clock-reset':
+      return state.lookingBack ? 6 : 5
     case 'done':
       return 4
   }
@@ -169,8 +224,10 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
   let lastFeetY = copy === null ? Number.NaN : copy.lastFeetY
   // The player's reduced-motion setting: the beckon keeps one still frame while it is on.
   let reducedMotion = false
-  // The sprite pool is fixed: wall, ring, two cage walls, hammer, mushroom, body, dome, arrow, two lamps, glow, shards.
-  const pool: MutableSprite[] = Array.from({ length: 14 }, () => ({ name: '', x: 0, y: 0, w: 0, h: 0 }))
+  // The sprite pool is fixed: wall, ring, two cage walls, hammer, mushroom, body, dome, arrow, two lamps,
+  // glow, shards, the shutter, the dial bubble, the exit, and the end scene's cracked dome, light and
+  // eight armour pieces with the small mole.
+  const pool: MutableSprite[] = Array.from({ length: 34 }, () => ({ name: '', x: 0, y: 0, w: 0, h: 0 }))
   const visible: MutableSprite[] = []
 
   function syncWall(grew: -1 | 0 | 1, prevX: number): void {
@@ -205,8 +262,13 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
 
   function writeSprites(): readonly BossSprite[] {
     let n = 0
-    if (state.wallOn && state.round === 1) {
+    if (state.wallOn && (state.round === 1 || state.round === 3)) {
       n = put(pool, n, 'keeper-wall', state.wallX, KEEPER_WALL_TOP_Y, KEEPER_WALL_W, KEEPER_WALL_H)
+    }
+    const ending = state.phase === 'done' && state.endingFrame >= 0 ? state.endingFrame : -1
+    if (state.round === 3 && ending < 0) {
+      // The exit is sealed until the end: a brass seal over the goal flag's cell.
+      n = put(pool, n, 'keeper-exit-seal', KEEPER_EXIT_X, KEEPER_EXIT_Y, KEEPER_EXIT_W, KEEPER_EXIT_H)
     }
     if (state.ringOn) {
       n = put(pool, n, 'keeper-ring', state.ringX - KEEPER_RING_W / 2, KEEPER_FLOOR_Y - KEEPER_RING_H, KEEPER_RING_W, KEEPER_RING_H)
@@ -234,12 +296,82 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     } else {
       n = put(pool, n, 'keeper-mushroom', KEEPER_MUSHROOM_X - KEEPER_MUSHROOM_W / 2, KEEPER_FLOOR_Y - KEEPER_MUSHROOM_H, KEEPER_MUSHROOM_W, KEEPER_MUSHROOM_H)
     }
-    n = put(pool, n, 'keeper-body', state.bodyX, KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_BODY_H, keeperBodyFrame(state, reducedMotion), state.dir < 0)
     const domeX = keeperDomeCenterX(state) - KEEPER_DOME_HALF_W
-    n = put(pool, n, keeperDomeLit(state) ? 'keeper-dome-lit' : 'keeper-dome-dark', domeX, KEEPER_DOME_Y, KEEPER_DOME_W, KEEPER_DOME_H)
-    if (keeperDomeLit(state)) {
-      // The Baron's own red arrow, pointing down at the one place to hit him.
-      n = put(pool, n, 'fists-arrow', keeperDomeCenterX(state) - 3.5, KEEPER_DOME_Y - 13, 7, 5)
+    if (ending >= 0) {
+      // The end, in plain shapes: the dome cracks, light runs from left to right, the armour falls off
+      // piece by piece, a small mole stands, bows and pushes the exit open. The body first, as in the
+      // fight, so the cracked dome and the falling armour are seen in front of it.
+      if (ending < KEEPER_ENDING_MOLE_F) {
+        n = put(pool, n, 'keeper-body', state.bodyX, KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_BODY_H, 4, state.dir < 0)
+      }
+      if (ending < KEEPER_ENDING_CRACK_F + KEEPER_ENDING_LIGHT_F) {
+        n = put(pool, n, 'keeper-dome-cracked', domeX, KEEPER_DOME_Y, KEEPER_DOME_W, KEEPER_DOME_H)
+      }
+      if (ending >= KEEPER_ENDING_CRACK_F && ending < KEEPER_ENDING_CRACK_F + KEEPER_ENDING_LIGHT_F) {
+        const p = (ending - KEEPER_ENDING_CRACK_F) / KEEPER_ENDING_LIGHT_F
+        const lx = Math.round(KEEPER_ROOM_LEFT + (KEEPER_ROOM_RIGHT - KEEPER_ROOM_LEFT - KEEPER_LIGHT_W) * p)
+        n = put(pool, n, 'keeper-light', lx, KEEPER_WALL_TOP_Y, KEEPER_LIGHT_W, KEEPER_LIGHT_H)
+      }
+      for (let i = 0; i < KEEPER_ENDING_PIECES; i += 1) {
+        const start = KEEPER_ENDING_FALL_F + i * KEEPER_ENDING_FALL_EVERY_F
+        if (ending < start) continue
+        const t = ending - start
+        const y0 = KEEPER_BODY_TOP_Y + KEEPER_ARMOR_DY[i]
+        const y = Math.min(KEEPER_FLOOR_Y - KEEPER_ARMOR_H, y0 + 0.25 * t * t)
+        n = put(pool, n, 'keeper-armor', state.bodyX + KEEPER_ARMOR_DX[i], Math.round(y), KEEPER_ARMOR_W, KEEPER_ARMOR_H)
+      }
+      if (ending >= KEEPER_ENDING_MOLE_F) {
+        const pushing = ending >= KEEPER_ENDING_EXIT_F
+        const frame = ending >= KEEPER_ENDING_BOW_F && ending < KEEPER_ENDING_EXIT_F ? 'keeper-mole-bow' : 'keeper-mole'
+        const mx = state.bodyX + KEEPER_MOLE_DX + (pushing ? 4 : 0)
+        n = put(pool, n, frame, mx, KEEPER_FLOOR_Y - KEEPER_MOLE_H, KEEPER_MOLE_W, KEEPER_MOLE_H)
+      }
+      n = put(
+        pool,
+        n,
+        ending < KEEPER_ENDING_EXIT_F ? 'keeper-exit-seal' : 'keeper-exit-open',
+        KEEPER_EXIT_X,
+        KEEPER_EXIT_Y,
+        KEEPER_EXIT_W,
+        KEEPER_EXIT_H,
+      )
+    } else {
+      n = put(pool, n, 'keeper-body', state.bodyX, KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_BODY_H, keeperBodyFrame(state, reducedMotion), state.dir < 0)
+      n = put(pool, n, keeperDomeLit(state) ? 'keeper-dome-lit' : 'keeper-dome-dark', domeX, KEEPER_DOME_Y, KEEPER_DOME_W, KEEPER_DOME_H)
+      if (keeperDomeLit(state)) {
+        // The Baron's own red arrow, pointing down at the one place to hit him.
+        n = put(pool, n, 'fists-arrow', keeperDomeCenterX(state) - 3.5, KEEPER_DOME_Y - 13, 7, 5)
+      }
+      if (state.round === 3 && state.phase !== 'done' && !keeperShutterOpen(state)) {
+        // The brass shutter pulled over the dome: closed, the dome is covered and cannot be hit.
+        n = put(pool, n, 'keeper-shutter', domeX, KEEPER_DOME_Y, KEEPER_DOME_W, KEEPER_DOME_H)
+      }
+      if (state.round === 3 && state.phase !== 'done') {
+        // One lamp on the shutter for each second it stays open, going out from the left.
+        const lit = keeperShutterLamps(state)
+        for (let i = 0; i < KEEPER_SHUTTER_LAMPS; i += 1) {
+          n = put(
+            pool,
+            n,
+            i < lit ? 'keeper-shutter-lamp-lit' : 'keeper-shutter-lamp-dark',
+            domeX + 4 + i * 8,
+            KEEPER_DOME_Y + 2,
+            KEEPER_SHUTTER_LAMP_W,
+            KEEPER_SHUTTER_LAMP_H,
+          )
+        }
+      }
+      if (state.round === 3 && state.dialBubble > 0) {
+        n = put(
+          pool,
+          n,
+          'keeper-bubble-dial',
+          state.bodyX + KEEPER_BODY_W / 2 - KEEPER_BUBBLE_W / 2,
+          KEEPER_BODY_TOP_Y - KEEPER_BUBBLE_H - 2,
+          KEEPER_BUBBLE_W,
+          KEEPER_BUBBLE_H,
+        )
+      }
     }
     for (let i = 0; i < KEEPER_HITS_PER_ROUND; i += 1) {
       n = put(
@@ -254,11 +386,12 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     }
     const corner = keeperCorner(state)
     const cornerW = corner.x1 - corner.x0
+    const wide = state.round === 3
     if (keeperStrikeAnnounce(state)) {
-      n = put(pool, n, 'keeper-corner-glow', corner.x0, KEEPER_FLOOR_Y - KEEPER_GLOW_H, cornerW, KEEPER_GLOW_H)
+      n = put(pool, n, wide ? 'keeper-corner-glow-wide' : 'keeper-corner-glow', corner.x0, KEEPER_FLOOR_Y - KEEPER_GLOW_H, cornerW, KEEPER_GLOW_H)
     }
     if (keeperShardsUp(state)) {
-      n = put(pool, n, 'keeper-shards', corner.x0, KEEPER_FLOOR_Y - KEEPER_SHARD_H, cornerW, KEEPER_SHARD_H)
+      n = put(pool, n, wide ? 'keeper-shards-wide' : 'keeper-shards', corner.x0, KEEPER_FLOOR_Y - KEEPER_SHARD_H, cornerW, KEEPER_SHARD_H)
     }
     for (let i = 0; i < n; i += 1) visible[i] = pool[i]
     visible.length = n
@@ -300,6 +433,30 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       bursts: state.bursts,
       scratches: state.scratches,
       rounds: state.roundsStarted,
+      dialRings: state.dialRings,
+      clockAnnounces: state.clockAnnounces,
+      wallStops: state.wallStops,
+      shutterCloses: state.shutterCloses,
+      endingFrame: state.endingFrame,
+      endingKind: 'keeper',
+      keeperClock:
+        state.round === 3 && state.phase !== 'done'
+          ? {
+              dial: keeperDialBox(),
+              left: keeperShutterLeft(state),
+              total: KEEPER_SHUTTER_OPEN_F,
+              wire: {
+                x0: keeperDomeCenterX(state),
+                y0: KEEPER_WIRE_Y,
+                x1: KEEPER_DIAL_X + KEEPER_DIAL_W / 2,
+                y1: KEEPER_DIAL_Y + KEEPER_DIAL_H / 2,
+              },
+              pulse: state.wirePulse >= 0 ? state.wirePulse / KEEPER_WIRE_PULSE_F : -1,
+              shutter: { x: keeperDomeCenterX(state) - KEEPER_DOME_HALF_W, y: KEEPER_DOME_Y, w: KEEPER_DOME_W, h: KEEPER_DOME_H },
+              lamps: keeperShutterLamps(state),
+              shut: !keeperShutterOpen(state),
+            }
+          : undefined,
     }
   }
 
@@ -347,11 +504,21 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
     setPhase(index: number): void {
       if (index <= 0) resetKeeperState(state)
       else if (index === 1) startKeeperRound2(state)
+      else if (index === 2) startKeeperRound3(state)
       else return
       prevFeetY = Number.NaN
       lastFeetY = Number.NaN
       syncWall(0, state.wallX)
       syncCage()
+    },
+    beginEnding(): void {
+      if (state.phase !== 'done' || state.endingFrame >= 0) return
+      state.endingFrame = 0
+    },
+    stepEnding(skip = false): boolean {
+      if (state.endingFrame < 0) return false
+      state.endingFrame = Math.max(state.endingFrame + 1, skip ? KEEPER_ENDING_BOW_F : 0)
+      return state.endingFrame < KEEPER_ENDING_F
     },
     status,
     defeated(): boolean {
@@ -365,3 +532,13 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
 
 /** The length of the stuck opening the drawing and tests read. */
 export const KEEPER_STUCK_OPEN_F = KEEPER_STUCK_F
+
+/** The end scene's sounds, at the frames they happen; all of them the game's existing ones. */
+export function keeperEndingCue(frame: number): 'fists-slam' | 'fists-lamp-on' | 'fists-step' | 'goal' | null {
+  if (frame === 1) return 'fists-slam'
+  if (frame === KEEPER_ENDING_CRACK_F) return 'fists-lamp-on'
+  if (frame === KEEPER_ENDING_FALL_F) return 'fists-step'
+  if (frame === KEEPER_ENDING_MOLE_F) return 'fists-step'
+  if (frame === KEEPER_ENDING_EXIT_F) return 'goal'
+  return null
+}

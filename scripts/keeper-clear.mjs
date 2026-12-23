@@ -1,7 +1,12 @@
-// The Prism Keeper's two rounds cleared in the browser with real keys, on a paused clock, with the
-// time, and the stills of the fight: round 1 in /tmp/world-3-keeper-shots/ and round 2 in
-// /tmp/world-3-keeper-shots/round2/ (ring, cage closed, hammer up, warp out, stuck with the dome
-// lit, hit, cage on nothing, Pip hit, mushroom).
+// The Prism Keeper's three rounds and the end cleared in the browser with real keys, on a paused
+// clock, with the time, and the stills of the fight: round 1 in /tmp/world-3-keeper-shots/, round 2 in
+// /tmp/world-3-keeper-shots/round2/ (ring, cage closed, hammer up, warp out, stuck with the dome lit,
+// hit, cage on nothing, Pip hit, mushroom) and round 3 with the end in
+// /tmp/world-3-keeper-shots/round3/ (shutter shut with the wire's first light, wall thrown, dial rung
+// with the shutter open and its lamps, warped behind the wall, hit, the clock reset, dome cracked,
+// light running, armour falling, the small mole, the bow, the exit open). The results screen must wait
+// for the end scene: the level stays on screen through the bow and the open exit, and only then does
+// the results screen come.
 //
 //   node --experimental-strip-types scripts/keeper-clear.mjs
 //
@@ -18,8 +23,10 @@ import { KeeperPlayer } from '../src/boss/keeper-player.ts'
 
 const OUT_DIR = '/tmp/world-3-keeper-shots'
 const R2_DIR = `${OUT_DIR}/round2`
+const R3_DIR = `${OUT_DIR}/round3`
 mkdirSync(OUT_DIR, { recursive: true })
 mkdirSync(R2_DIR, { recursive: true })
+mkdirSync(R3_DIR, { recursive: true })
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -118,6 +125,12 @@ async function read() {
       ringX: ring !== undefined ? ring.x + ring.w / 2 : 0,
       ringOn: ring !== undefined,
       ringFade: ring?.alpha !== undefined && ring.alpha < 1,
+      shutterShut: b.keeperClock?.shut ?? false,
+      shutterLeft: b.keeperClock?.left ?? 0,
+      pulse: b.keeperClock?.pulse ?? -1,
+      lamps: b.keeperClock?.lamps ?? 0,
+      endingFrame: b.endingFrame ?? -1,
+      screen: g.screen(),
       cageOn: cage.length > 0,
       cageH: cage.length > 0 ? cage[0].h : 0,
       hammerY: hammer?.y ?? -1,
@@ -145,6 +158,10 @@ async function shot(dir, name) {
 }
 
 const ROUND1_PHASES = new Set(['push-announce', 'push', 'search', 'back', 'turn', 'interlude'])
+const ROUND2_PHASES = new Set([
+  'cage-wait', 'ring-follow', 'ring-fade', 'ring-stay', 'cage-rise', 'hammer-up', 'hammer-down',
+  'stuck', 'scratch', 'burst', 'recover',
+])
 function viewOf(r, placedFrame, ghostX) {
   const s = r.state
   return {
@@ -168,7 +185,8 @@ function viewOf(r, placedFrame, ghostX) {
     shardsUp: r.shardsUp,
     strikeAnnounce: r.strikeAnnounce,
     hits: r.hits,
-    round: ROUND1_PHASES.has(r.phase) ? 1 : 2,
+    round: ROUND1_PHASES.has(r.phase) ? 1 : ROUND2_PHASES.has(r.phase) ? 2 : 3,
+    shutterLeft: r.shutterLeft,
     ringX: r.ringX,
     ringOn: r.ringOn,
     ringFade: r.ringFade,
@@ -194,7 +212,8 @@ let clearFrames = -1
 let steps = 0
 let stuckAt = -1
 let impactAt = -1
-for (let i = 0; i < 2600 && !r.state.goalReached; i++) {
+let hitR3At = -1
+for (let i = 0; i < 6000 && !r.state.goalReached; i++) {
   const s = r.state
   const keys = player.next(viewOf(r, placedFrame, ghostX))
   if (keys.echoPressed) {
@@ -286,6 +305,36 @@ for (let i = 0; i < 2600 && !r.state.goalReached; i++) {
     await shot(R2_DIR, 'round2-hit')
   }
   if (r.phase === 'cage-wait') stuckAt = -1
+  // Round 3's stills, in /tmp/world-3-keeper-shots/round3/.
+  if (r.phase === 'clock-announce' && r.pulse >= 0 && r.pulse > 0.2 && r.pulse < 0.8 && !shots.has('wire-first-light')) {
+    shots.add('wire-first-light')
+    await shot(R3_DIR, 'wire-first-light')
+  }
+  if (r.phase === 'clock-throw' && r.wallOn && r.wallX < 250 && r.wallX > 150 && !shots.has('wall-thrown')) {
+    shots.add('wall-thrown')
+    await shot(R3_DIR, 'wall-thrown')
+  }
+  // The dial rung: the shutter open with its lamps, the ghost still alive, before the warp.
+  if (r.shutterLeft >= 230 && r.state.echoes > 0 && r.lamps >= 4 && !shots.has('dial-rung')) {
+    shots.add('dial-rung')
+    await shot(R3_DIR, 'dial-rung')
+  }
+  // Warped back behind the wall while the shutter is still open.
+  if (r.shutterLeft > 0 && r.shutterLeft < 200 && r.state.echoes === 0 && r.phase === 'clock-watch' && !shots.has('behind-wall')) {
+    shots.add('behind-wall')
+    await shot(R3_DIR, 'behind-wall')
+  }
+  // The hit on the dome (the first hit of round 3).
+  if (r.hits > prevHits && r.hits === 5 && !shots.has('hit-round3')) {
+    shots.add('hit-round3')
+    hitR3At = r.state.frames
+    await shot(R3_DIR, 'hit-round3')
+  }
+  // The wall fallen after that hit, growing again in front of the Keeper.
+  if (hitR3At >= 0 && r.phase === 'clock-reset' && r.wallOn === false && r.state.frames > hitR3At + 2 && !shots.has('clock-reset')) {
+    shots.add('clock-reset')
+    await shot(R3_DIR, 'clock-reset')
+  }
   prevHits = r.hits
   prevPhase = r.phase
   if (r.state.goalReached) clearFrames = r.state.frames
@@ -293,6 +342,49 @@ for (let i = 0; i < 2600 && !r.state.goalReached; i++) {
 await applyKeys({ left: false, right: false, jump: false, sprint: false, echoHeld: false })
 const clear = { goal: r.state.goalReached, frames: clearFrames, seconds: clearFrames / 60, hits: r.hits, deaths: r.state.deaths, power: r.state.power }
 console.log('browser clear:', JSON.stringify(clear), 'stills:', [...shots].join(','), 'steps:', steps)
+
+// ---- the end: the level stays on screen through the bow and the open exit; the results come after.
+{
+  let lastLevelEndingFrame = -1
+  let resultsAt = -1
+  let resultsEndingFrame = -1
+  for (let i = 0; i < 400 && resultsAt < 0; i++) {
+    await page.clock.runFor(16)
+    const st = await read()
+    const f = st.endingFrame
+    if (st.screen === 'level') {
+      lastLevelEndingFrame = Math.max(lastLevelEndingFrame, f)
+      if (f >= 2 && f < 16 && !shots.has('end-cracked')) {
+        shots.add('end-cracked')
+        await shot(R3_DIR, 'end-cracked')
+      }
+      if (f >= 40 && f < 70 && !shots.has('end-light')) {
+        shots.add('end-light')
+        await shot(R3_DIR, 'end-light')
+      }
+      if (f >= 90 && f < 115 && !shots.has('end-armour')) {
+        shots.add('end-armour')
+        await shot(R3_DIR, 'end-armour')
+      }
+      if (f >= 128 && f < 148 && !shots.has('end-mole')) {
+        shots.add('end-mole')
+        await shot(R3_DIR, 'end-mole')
+      }
+      if (f >= 160 && f < 188 && !shots.has('end-bow')) {
+        shots.add('end-bow')
+        await shot(R3_DIR, 'end-bow')
+      }
+      if (f >= 200 && !shots.has('end-exit-open')) {
+        shots.add('end-exit-open')
+        await shot(R3_DIR, 'end-exit-open')
+      }
+    } else if (st.screen === 'results') {
+      resultsAt = i
+      resultsEndingFrame = f
+    }
+  }
+  console.log('browser end:', JSON.stringify({ lastLevelEndingFrame, resultsAt, resultsEndingFrame, goalAt: clearFrames }))
+}
 
 /** The scripted round-2 approach in the browser, with the KeeperPlayer's own keys, up to the locked ring. */
 async function round2Approach(onStep) {

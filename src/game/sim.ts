@@ -324,6 +324,24 @@ export interface BossWall {
   grew: -1 | 0 | 1
 }
 
+/** KEEPER: round 3's dial, shutter and wire as the drawing reads them. */
+export interface KeeperClockView {
+  readonly dial: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+  /** Frames the shutter stays open from now, 0 while it is shut. */
+  readonly left: number
+  /** The full time it stays open after a touch. */
+  readonly total: number
+  /** The wire from the shutter's middle (x0, y0) to the dial's middle (x1, y1). */
+  readonly wire: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }
+  /** Progress (0..1) of the light that runs from the dome to the dial when the shutter first closes, or -1. */
+  readonly pulse: number
+  /** The shutter's box over the dome. */
+  readonly shutter: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+  /** Lamps lit on the shutter: one for each second it stays open. */
+  readonly lamps: number
+  readonly shut: boolean
+}
+
 /** The velocity a boss's `bump` gives Pip when a landing is pushed off instead of hurting him. */
 export interface BossBump {
   readonly vx: number
@@ -396,6 +414,15 @@ export interface BossStatus {
   readonly knocks?: number
   /** KEEPER: waiting in round 2 with no ghost out for a while: the bubble shows the ghost sign. */
   readonly ghostHint?: boolean
+  /** KEEPER: round 3's dial, shutter and wire, for the drawing. Absent on every other boss. */
+  readonly keeperClock?: KeeperClockView
+  /** KEEPER: round 3's events, each counted once: dial rung, pull, wall stopped, shutter closed. */
+  readonly dialRings?: number
+  readonly clockAnnounces?: number
+  readonly wallStops?: number
+  readonly shutterCloses?: number
+  /** The style of the clear ending a boss with `stepEnding` plays: FISTS when absent. */
+  readonly endingKind?: 'fists' | 'keeper'
   /** KEEPER: each round-2 event counted once, for the sounds that follow them. */
   readonly rings?: number
   readonly cages?: number

@@ -161,6 +161,10 @@ export class SoundWatcher {
   private keeperBursts = 0
   private keeperScratches = 0
   private keeperRounds = 0
+  private keeperDialRings = 0
+  private keeperClockAnnounces = 0
+  private keeperWallStops = 0
+  private keeperShutterCloses = 0
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
   before(sim: SimState, input: SimInput): void {
@@ -216,6 +220,10 @@ export class SoundWatcher {
       this.keeperBursts = boss.bursts ?? 0
       this.keeperScratches = boss.scratches ?? 0
       this.keeperRounds = boss.rounds ?? 0
+      this.keeperDialRings = boss.dialRings ?? 0
+      this.keeperClockAnnounces = boss.clockAnnounces ?? 0
+      this.keeperWallStops = boss.wallStops ?? 0
+      this.keeperShutterCloses = boss.shutterCloses ?? 0
     }
   }
 
@@ -413,6 +421,13 @@ export class SoundWatcher {
       if (boss.bursts !== undefined && boss.bursts > this.keeperBursts) out.push('fists-slam')
       if (boss.scratches !== undefined && boss.scratches > this.keeperScratches) out.push('fists-stuck')
       if (boss.rounds !== undefined && boss.rounds > this.keeperRounds) out.push('fists-change')
+      // Round 3's clock, in the sounds the game already has: the pull of the wall the Baron's
+      // telegraph, the wall stopping his wall boom, the dial ringing a door opening, the shutter
+      // closing the timed door's own shut.
+      if (boss.dialRings !== undefined && boss.dialRings > this.keeperDialRings) out.push('echo-door')
+      if (boss.clockAnnounces !== undefined && boss.clockAnnounces > this.keeperClockAnnounces) out.push('baron-telegraph')
+      if (boss.wallStops !== undefined && boss.wallStops > this.keeperWallStops) out.push('fists-wall')
+      if (boss.shutterCloses !== undefined && boss.shutterCloses > this.keeperShutterCloses) out.push('door-shut')
     }
 
     // FISTS has its own fanfare, later: when his works go off in the fall (`fistsFallCue`).

@@ -25,6 +25,7 @@ import {
   KEEPER_MUSHROOM_X,
   KEEPER_STUCK_F,
   KEEPER_RING_GHOST_FAR,
+  keeperShutterLeft,
 } from './keeper.ts'
 import type { KeeperField } from './keeper-field.ts'
 import { KeeperPlayer, type KeeperKeys, type KeeperView } from './keeper-player.ts'
@@ -67,6 +68,7 @@ function viewOf(sim: SimState, field: KeeperField): KeeperView {
     strikeAnnounce: keeperStrikeAnnounce(s),
     hits: s.hitsLanded,
     round: s.round,
+    shutterLeft: keeperShutterLeft(s),
     ringX: s.ringX,
     ringOn: s.ringOn,
     ringFade: s.ringFade,
@@ -121,15 +123,21 @@ describe('starting at round 2: the ?phase=2 link of the test room', () => {
     expect(field.state.hitsLanded).toBe(0)
   })
 
-  it('the scripted player clears round 2 from the ?phase=2 start, two hits, then the goal shows', () => {
+  it('the scripted player clears round 2 from the ?phase=2 start: two hits start round 3, whose two hits end the fight', () => {
     const { sim, field } = makeSim('small', 254, true)
     const driver = new Driver(sim, field)
     const player = new KeeperPlayer(36, true)
-    for (let i = 0; i < 1500 && !sim.goalReached; i++) driver.play(player)
+    let round3At = -1
+    for (let i = 0; i < 3000 && !sim.goalReached; i++) {
+      driver.play(player)
+      if (round3At < 0 && field.state.round === 3) round3At = sim.frames
+      // Before round 3's second hit the goal is sealed.
+      if (field.state.round === 3 && field.state.hitsLanded < 6) expect(sim.goalReached).toBe(false)
+    }
+    expect(round3At).toBeGreaterThan(0)
     expect(sim.goalReached).toBe(true)
-    expect(field.state.hitsLanded).toBe(4)
+    expect(field.state.hitsLanded).toBe(6)
     expect(sim.deaths).toBe(0)
-    // Before the second hit of round 2 the goal was sealed.
     expect(field.state.phase).toBe('done')
   })
 })
@@ -497,11 +505,11 @@ describe('every death restarts the round he died in', () => {
     expect(field.state.hp).toBe(2)
     expect(field.state.hitsLanded).toBe(2)
     expect(field.state.wallOn).toBe(false)
-    // Round 1 is not replayed: the scripted player wins from here with round 2's two hits.
+    // Round 1 is not replayed: the scripted player wins from here with round 2's two hits and round 3's.
     const player = new KeeperPlayer(36, true)
-    for (let i = 0; i < 1500 && !sim.goalReached; i++) driver.play(player)
+    for (let i = 0; i < 3000 && !sim.goalReached; i++) driver.play(player)
     expect(sim.goalReached).toBe(true)
-    expect(field.state.hitsLanded).toBe(4)
+    expect(field.state.hitsLanded).toBe(6)
   })
 
   it('hammer hit as Super in round 2: drops to Small, the cage bursts, the round starts again', () => {

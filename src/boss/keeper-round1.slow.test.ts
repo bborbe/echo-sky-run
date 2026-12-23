@@ -11,9 +11,11 @@ import {
   keeperDomeCenterX,
   keeperDomeLit,
   keeperShardsUp,
+  keeperShutterLeft,
   keeperStrikeAnnounce,
   KEEPER_DOME_Y,
   KEEPER_FLOOR_Y,
+  KEEPER_SHUTTER_OPEN_F,
   KEEPER_WALL_W,
 } from './keeper.ts'
 import type { KeeperField } from './keeper-field.ts'
@@ -54,6 +56,7 @@ function viewOf(sim: SimState, field: KeeperField): KeeperView {
     strikeAnnounce: keeperStrikeAnnounce(s),
     hits: s.hitsLanded,
     round: s.round,
+    shutterLeft: keeperShutterLeft(s),
     ringX: s.ringX,
     ringOn: s.ringOn,
     ringFade: s.ringFade,
@@ -98,13 +101,16 @@ interface Outcome {
   win: boolean
   frames: number
   deaths: number
+  hits: number
   round1Warp: number[]
   round1Dome: number[]
   round2Warp: number[]
   round2Dome: number[]
+  round3Warp: number[]
+  round3Shutter: number[]
 }
 
-/** Play the whole fight (round 1, the interlude, round 2) with the scripted player from `x0`. */
+/** Play the whole fight (round 1, the interlude, round 2, round 3) with the scripted player from `x0`. */
 function scriptedFight(x0: number, tier: 'small' | 'super', react: number): Outcome {
   const { sim, field } = makeSim(tier, x0)
   const driver = new Driver(sim, field)
@@ -118,15 +124,21 @@ function scriptedFight(x0: number, tier: 'small' | 'super', react: number): Outc
   let round2Placement = -1
   let stuckAt = -1
   let hitBefore = 0
+  let r3Placement = -1
+  let r3Touch = -1
+  let prevDial = 0
   const round1Warp: number[] = []
   const round1Dome: number[] = []
   const round2Warp: number[] = []
   const round2Dome: number[] = []
-  for (let i = 0; i < 4000 && !sim.goalReached; i++) {
+  const round3Warp: number[] = []
+  const round3Shutter: number[] = []
+  for (let i = 0; i < 6000 && !sim.goalReached; i++) {
     const hitsBefore = field.state.hitsLanded
     const echoesBefore = sim.field.echoes.length
     driver.play(player)
     const s = field.state
+    const hitNo = s.hitsLanded > hitsBefore ? s.hitsLanded : 0
     if (s.round === 1) {
       if (s.phase === 'search' && lastPhase === 'push') searchStart = sim.frames
       if (sim.field.echoes.length > echoesBefore) placement = sim.frames
@@ -135,12 +147,12 @@ function scriptedFight(x0: number, tier: 'small' | 'super', react: number): Outc
         const expiry = placement >= 0 ? placement + 240 : Infinity
         round1Warp.push(Math.min(shardsAt, expiry) - sim.frames)
       }
-      if (s.hitsLanded > hitsBefore) {
+      if (hitNo >= 1 && hitNo <= 2) {
         const openingEnd = (searchStart >= 0 ? searchStart : sim.frames) + 180
         round1Dome.push(openingEnd - sim.frames)
       }
       if (s.phase === 'turn' || s.phase === 'interlude') searchStart = -1
-    } else {
+    } else if (s.round === 2) {
       if (sim.field.echoes.length > echoesBefore) round2Placement = sim.frames
       if (wallsUpAt < 0 && s.phase === 'hammer-up') {
         wallsUpAt = sim.frames
@@ -151,7 +163,7 @@ function scriptedFight(x0: number, tier: 'small' | 'super', react: number): Outc
         round2Warp.push(lim - sim.frames)
       }
       if (s.phase === 'stuck' && stuckAt < 0) stuckAt = sim.frames
-      if (s.hitsLanded > hitsBefore) {
+      if (hitNo >= 3 && hitNo <= 4) {
         // The opening runs 240 f from the blow (the stuck frame).
         round2Dome.push((stuckAt > 0 ? stuckAt : sim.frames) + 240 - sim.frames)
         stuckAt = -1
@@ -161,13 +173,27 @@ function scriptedFight(x0: number, tier: 'small' | 'super', react: number): Outc
         impactAt = -1
         stuckAt = -1
       }
+    } else {
+      // Round 3: the plan's own spare clocks — the warp before the shutter shuts or the ghost runs
+      // out, and the hit before the shutter shuts.
+      if (sim.field.echoes.length > echoesBefore) r3Placement = sim.frames
+      if (s.dialRings > prevDial) {
+        r3Touch = sim.frames
+        prevDial = s.dialRings
+      }
+      if (sim.warpFired && !warpFiredBefore && !sim.warpRefused) {
+        round3Warp.push(Math.min(r3Placement + 240, r3Touch + KEEPER_SHUTTER_OPEN_F) - sim.frames)
+      }
+      if (hitNo >= 5) round3Shutter.push(r3Touch + KEEPER_SHUTTER_OPEN_F - sim.frames)
     }
     warpFiredBefore = sim.warpFired
     hitBefore = s.hitsLanded
     lastPhase = s.phase
   }
-  void hitBefore
-  return { win: sim.goalReached, frames: sim.frames, deaths: sim.deaths, round1Warp, round1Dome, round2Warp, round2Dome }
+  return {
+    win: sim.goalReached, frames: sim.frames, deaths: sim.deaths, hits: field.state.hitsLanded,
+    round1Warp, round1Dome, round2Warp, round2Dome, round3Warp, round3Shutter,
+  }
 }
 
 const stat = (a: number[]): string => {
@@ -176,8 +202,8 @@ const stat = (a: number[]): string => {
   return `min ${s[0]} median ${s[s.length >> 1]} max ${s[s.length - 1]} (n ${s.length})`
 }
 
-describe('the scripted player clears round 1 and round 2', () => {
-  it('as Small and as Super, with 0.6 s and 1 s of reaction, from at least 100 start places', () => {
+describe('the scripted player clears the whole fight: round 1, the interlude, round 2 and round 3', () => {
+  it('as Small and as Super, with 0.6 s and 1 s of reaction, from at least 100 start places, all six hits in one go', () => {
     const starts: number[] = []
     for (let x0 = 163; x0 <= 284; x0 += 1) starts.push(x0)
     expect(starts.length).toBeGreaterThanOrEqual(100)
@@ -187,20 +213,26 @@ describe('the scripted player clears round 1 and round 2', () => {
         const r1d: number[] = []
         const r2w: number[] = []
         const r2d: number[] = []
+        const r3w: number[] = []
+        const r3s: number[] = []
         let wins = 0
         let deaths = 0
         for (const x0 of starts) {
           const o = scriptedFight(x0, tier, react)
           if (o.win) wins += 1
           deaths += o.deaths
+          expect(o.hits, `x0 ${x0}`).toBe(6)
           r1w.push(...o.round1Warp)
           r1d.push(...o.round1Dome)
           r2w.push(...o.round2Warp)
           r2d.push(...o.round2Dome)
+          r3w.push(...o.round3Warp)
+          r3s.push(...o.round3Shutter)
         }
         console.log(
-          `keeper ${tier} react ${react} (${react / 60} s): ${wins}/${starts.length} start places won the fight, deaths ${deaths}; ` +
-            `round 1 warp ${stat(r1w)} | dome ${stat(r1d)} || round 2 warp ${stat(r2w)} | dome ${stat(r2d)}`,
+          `keeper whole fight ${tier} react ${react} (${react / 60} s): ${wins}/${starts.length} start places won all six hits, deaths ${deaths}; ` +
+            `round 1 warp ${stat(r1w)} | dome ${stat(r1d)} || round 2 warp ${stat(r2w)} | dome ${stat(r2d)} || ` +
+            `round 3 warp ${stat(r3w)} | shutter ${stat(r3s)}`,
         )
         expect(wins, `${tier} react ${react}`).toBe(starts.length)
         expect(deaths).toBe(0)
@@ -208,6 +240,8 @@ describe('the scripted player clears round 1 and round 2', () => {
         expect(Math.min(...r1d)).toBeGreaterThan(0)
         expect(Math.min(...r2w)).toBeGreaterThan(0)
         expect(Math.min(...r2d)).toBeGreaterThan(0)
+        expect(Math.min(...r3w)).toBeGreaterThan(0)
+        expect(Math.min(...r3s)).toBeGreaterThan(0)
       }
     }
   }, 1_800_000)

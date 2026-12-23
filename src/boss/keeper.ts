@@ -1,4 +1,5 @@
-// The Prism Keeper: round 1 "The wall. Get behind him" and round 2 "The cage. You are the bait".
+// The Prism Keeper: round 1 "The wall. Get behind him", round 2 "The cage. You are the bait", round 3
+// "The clock. First the dial, then back", and the end.
 // Pure rules only — no DOM, no clock, no randomness, nothing allocated per step — so the same frame
 // number always yields the same fight.
 //
@@ -151,6 +152,60 @@ export const KEEPER_RING_GHOST_FAR = KEEPER_CAGE_HALF + KEEPER_WALL_W + KEEPER_E
 /** Where the stuck dome sits, from the ring's middle, on the side towards the room's middle. */
 export const KEEPER_STUCK_DOME_DX = 82
 
+// --- round 3: the clock. He pulls a brass shutter over the dome, stands at the right end and throws
+// the wall to the left; it stops 6 tiles (96 px) before the left rock. Pip touches the clock dial to
+// open the shutter for 240 frames (4 s, one lamp for each second) and warps back behind the wall.
+/** The corner the thrown wall leaves: six tiles between the left rock and the wall's face. */
+export const KEEPER_R3_POCKET_PX = 96
+/** Where the thrown wall stops: its left edge, 96 px from the left rock. */
+export const KEEPER_R3_STOP_WALL_X = KEEPER_ROOM_LEFT + KEEPER_R3_POCKET_PX
+/** He pulls the wall back this long before he throws it. */
+export const KEEPER_THROW_ANNOUNCE_F = 45
+/** The shutter over the dome stays open this long after Pip's touch: 4 s. */
+export const KEEPER_SHUTTER_OPEN_F = 240
+/** One lamp on the shutter for each second it stays open. */
+export const KEEPER_SHUTTER_LAMPS = 4
+/** The clock dial: x 72-88, 48 to 64 px above the floor. */
+export const KEEPER_DIAL_X = 72
+export const KEEPER_DIAL_Y = KEEPER_FLOOR_Y - 64
+export const KEEPER_DIAL_W = 16
+export const KEEPER_DIAL_H = 16
+/** The wire from the shutter (the dome's middle) left to the dial's middle. */
+export const KEEPER_WIRE_Y = KEEPER_DOME_Y + 8
+/** When the shutter first closes, a light runs along the wire from the dome to the dial this long. */
+export const KEEPER_WIRE_PULSE_F = 40
+/** The hit's throw in round 3: over the Keeper's head to the left, past where the wall grows. */
+export const KEEPER_R3_THROW_VX = 4.5
+export const KEEPER_R3_THROW_VY = 3.0
+/** The wall falls and grows again in front of the Keeper: melted this long, grown at his side, then the next pull. */
+export const KEEPER_CLOCK_MELT_F = KEEPER_TURN_GROW_F
+export const KEEPER_CLOCK_RESET_F = KEEPER_TURN_F
+/** Frames the bubble that shows the dial stays up after a clang on the shut dome. */
+export const KEEPER_DIAL_BUBBLE_F = 90
+/** Where the exit stands in the room (column 22 of the 24-column arena), and its drawn size. */
+export const KEEPER_EXIT_X = 22 * 16
+export const KEEPER_EXIT_Y = KEEPER_FLOOR_Y - 45
+export const KEEPER_EXIT_W = 16
+export const KEEPER_EXIT_H = 45
+
+// --- the end, in plain shapes and short: the last hit, the dome cracks, light runs from left to right,
+// the armour falls off piece by piece, a small mole, he bows, the exit opens.
+/** Frames into the end scene before the light runs: the dome cracks. */
+export const KEEPER_ENDING_CRACK_F = 18
+/** The light sweeps the cave from left to right this long. */
+export const KEEPER_ENDING_LIGHT_F = 70
+/** The armour's pieces start falling here, one every `KEEPER_ENDING_FALL_EVERY_F`. */
+export const KEEPER_ENDING_FALL_F = 40
+export const KEEPER_ENDING_FALL_EVERY_F = 6
+export const KEEPER_ENDING_PIECES = 8
+/** The armour is all off and the small mole stands here. */
+export const KEEPER_ENDING_MOLE_F = 120
+/** He bows, then pushes the exit open. */
+export const KEEPER_ENDING_BOW_F = 150
+export const KEEPER_ENDING_EXIT_F = 190
+/** The end scene's whole length; the results wait for it. */
+export const KEEPER_ENDING_F = 230
+
 /** Float tolerance for edge comparisons, the physics' own. */
 const EPS = 1e-9
 
@@ -175,6 +230,10 @@ export type KeeperPhase =
   | 'scratch'
   | 'burst'
   | 'recover'
+  | 'clock-announce'
+  | 'clock-throw'
+  | 'clock-watch'
+  | 'clock-reset'
   | 'done'
 
 /** An Echo as the fight reads it: where its platform is. */
@@ -185,8 +244,8 @@ export interface KeeperEcho {
 }
 
 export interface KeeperState {
-  /** The round he is in: 1 the wall, 2 the cage. The interlude still counts as round 1's end. */
-  round: 1 | 2
+  /** The round he is in: 1 the wall, 2 the cage, 3 the clock. The interlude still counts as round 1's end. */
+  round: 1 | 2 | 3
   phase: KeeperPhase
   phaseFrame: number
   /** The way he faces and pushes: -1 left, +1 right. */
@@ -259,6 +318,17 @@ export interface KeeperState {
   recoverFrame: number
   /** Frames in cage-wait with no ghost out: after 1.5 s he beckons for one. */
   waitFrame: number
+  // --- round 3: the shutter, the dial and the wire.
+  /** The frame the shutter snaps shut on: open while `frames < shutterUntil`, 0 while shut. */
+  shutterUntil: number
+  /** True while the dial can ring: Pip was not touching it last frame. */
+  dialArmed: boolean
+  /** Frames into the light that runs from the dome to the dial when the shutter first closes, or -1. */
+  wirePulse: number
+  /** Frames left on the bubble that shows the dial after a clang on the shut dome. */
+  dialBubble: number
+  /** The end scene: frames since the last hit began it, or -1. */
+  endingFrame: number
   // --- cues for the drawing and the sounds: each counts up once per event.
   roundsStarted: number
   ringsStarted: number
@@ -268,6 +338,11 @@ export interface KeeperState {
   bursts: number
   scratches: number
   hitsTaken: number
+  /** Round 3: the dial rung (shutter openings), pulls, wall stops and shutter closes, each counted once. */
+  dialRings: number
+  clockAnnounces: number
+  wallStops: number
+  shutterCloses: number
 }
 
 /** The box of the wall at the end of a sweep: the far rock minus the three-tile corner. */
@@ -285,16 +360,48 @@ export function keeperDomeCenterX(state: KeeperState): number {
   return state.dir < 0 ? state.bodyX + KEEPER_BODY_W - KEEPER_DOME_BACK_PX : state.bodyX + KEEPER_DOME_BACK_PX
 }
 
-/** The dome is lit in round 1 until a hit turns him, and in round 2 only while the hammer is stuck. */
+/** True while the brass shutter over the dome is open (round 3): the dome is lit and a landing is a hit. */
+export function keeperShutterOpen(state: KeeperState): boolean {
+  return state.round === 3 && state.phase !== 'done' && state.frames < state.shutterUntil
+}
+
+/** Frames the shutter stays open, 0 while it is shut. */
+export function keeperShutterLeft(state: KeeperState): number {
+  if (state.round !== 3 || state.phase === 'done') return 0
+  return Math.max(0, state.shutterUntil - state.frames)
+}
+
+/** Lamps lit on the shutter: one for each second it stays open. */
+export function keeperShutterLamps(state: KeeperState): number {
+  const left = keeperShutterLeft(state)
+  if (left <= 0) return 0
+  return Math.min(KEEPER_SHUTTER_LAMPS, Math.ceil((left * KEEPER_SHUTTER_LAMPS) / KEEPER_SHUTTER_OPEN_F))
+}
+
+/** The dial's box: 16 x 16 at x 72, y 128 (48 to 64 px above the floor). */
+export function keeperDialBox(): { x: number; y: number; w: number; h: number } {
+  return { x: KEEPER_DIAL_X, y: KEEPER_DIAL_Y, w: KEEPER_DIAL_W, h: KEEPER_DIAL_H }
+}
+
+/** True when Pip's box overlaps the dial: his touch. A ghost on it does nothing. */
+export function keeperPipOnDial(px: number, py: number, pw: number, ph: number): boolean {
+  const d = keeperDialBox()
+  return px + pw > d.x + EPS && px < d.x + d.w - EPS && py + ph > d.y + EPS && py < d.y + d.h - EPS
+}
+
+/** The dome is lit in round 1 until a hit turns him, in round 2 only while the hammer is stuck, and in
+ * round 3 only while the shutter is open. */
 export function keeperDomeLit(state: KeeperState): boolean {
   if (state.phase === 'turn' || state.phase === 'recover' || state.phase === 'done') return false
   if (state.phase === 'interlude') return false
   if (state.round === 2) return state.phase === 'stuck'
+  if (state.round === 3) return keeperShutterOpen(state)
   return true
 }
 
 /** The corner the wall left: between the far rock and the wall's face. */
 export function keeperCorner(state: KeeperState): { x0: number; x1: number } {
+  if (state.round === 3) return { x0: KEEPER_ROOM_LEFT, x1: KEEPER_R3_STOP_WALL_X }
   if (state.dir < 0) return { x0: KEEPER_ROOM_LEFT, x1: keeperStopWallX(-1) }
   return { x0: keeperStopWallX(1) + KEEPER_WALL_W, x1: KEEPER_ROOM_RIGHT }
 }
@@ -305,19 +412,16 @@ export function keeperShardBox(state: KeeperState): { x: number; y: number; w: n
   return { x: corner.x0, y: KEEPER_FLOOR_Y - KEEPER_SHARD_H, w: corner.x1 - corner.x0, h: KEEPER_SHARD_H }
 }
 
-/** True while the shards stand on the corner's floor. */
+/** True while the shards stand on the corner's floor: round 1's search, and round 3's watch of the corner. */
 export function keeperShardsUp(state: KeeperState): boolean {
-  return (
-    state.round === 1 &&
-    state.phase === 'search' &&
-    state.strikeFrame >= KEEPER_SHARD_ANNOUNCE_F &&
-    state.strikeFrame < KEEPER_SHARD_ANNOUNCE_F + KEEPER_SHARD_UP_F
-  )
+  const looking = (state.round === 1 && state.phase === 'search') || (state.round === 3 && state.phase === 'clock-watch')
+  return looking && state.strikeFrame >= KEEPER_SHARD_ANNOUNCE_F && state.strikeFrame < KEEPER_SHARD_ANNOUNCE_F + KEEPER_SHARD_UP_F
 }
 
 /** True while the claw is up and the corner floor glows rose, before the shards come. */
 export function keeperStrikeAnnounce(state: KeeperState): boolean {
-  return state.round === 1 && state.phase === 'search' && state.strikeFrame >= 0 && state.strikeFrame < KEEPER_SHARD_ANNOUNCE_F
+  const looking = (state.round === 1 && state.phase === 'search') || (state.round === 3 && state.phase === 'clock-watch')
+  return looking && state.strikeFrame >= 0 && state.strikeFrame < KEEPER_SHARD_ANNOUNCE_F
 }
 
 /** True while the hit pose is up: the first frames after a hit, while he turns. */
@@ -429,6 +533,11 @@ function freshState(): KeeperState {
     burstFrame: 0,
     recoverFrame: 0,
     waitFrame: 0,
+    shutterUntil: 0,
+    dialArmed: true,
+    wirePulse: -1,
+    dialBubble: 0,
+    endingFrame: -1,
     roundsStarted: 0,
     ringsStarted: 0,
     cagesStarted: 0,
@@ -437,6 +546,10 @@ function freshState(): KeeperState {
     bursts: 0,
     scratches: 0,
     hitsTaken: 0,
+    dialRings: 0,
+    clockAnnounces: 0,
+    wallStops: 0,
+    shutterCloses: 0,
   }
 }
 
@@ -523,6 +636,81 @@ export function keeperGhostHint(state: KeeperState): boolean {
 export function keeperBeckonFrame(state: KeeperState, reducedMotion: boolean): number {
   if (reducedMotion) return 11
   return 11 + (Math.floor((state.waitFrame - KEEPER_BECKON_AFTER_F) / 24) % 2)
+}
+
+/** Put the fight in round 3 from its start (the `?phase=3` link, and round 2's second hit). */
+export function startKeeperRound3(state: KeeperState): void {
+  clearRound2(state)
+  state.round = 3
+  state.hp = KEEPER_HITS_PER_ROUND
+  state.hitsLanded = KEEPER_HITS_PER_ROUND * 2
+  state.phase = 'clock-announce'
+  state.phaseFrame = 0
+  state.bodyX = KEEPER_HOME_BODY_X
+  state.dir = -1
+  state.wallX = KEEPER_HOME_BODY_X - KEEPER_WALL_W
+  state.startBodyX = state.bodyX
+  state.startWallX = state.wallX
+  state.wallOn = true
+  state.wallGrew = 0
+  state.searchFrame = 0
+  state.strikeFrame = -1
+  state.knocked = false
+  state.lookingBack = false
+  state.shutterUntil = 0
+  state.dialArmed = true
+  state.wirePulse = 0
+  state.dialBubble = 0
+  state.endingFrame = -1
+  state.mushroomFlat = true
+  state.clockAnnounces += 1
+  state.roundsStarted += 1
+}
+
+/** The wall falls and grows again in front of the Keeper: the retry after a miss, a clang or a shut shutter. */
+function beginClockReset(state: KeeperState): void {
+  state.phase = 'clock-reset'
+  state.phaseFrame = 0
+  state.wallOn = false
+  state.wallGrew = 0
+  state.strikeFrame = -1
+  state.lookingBack = false
+  state.searchFrame = 0
+}
+
+/** Round 3's look into the corner: the claw goes up only if the dial has not rung. */
+function lookInCornerClock(state: KeeperState, px: number, pw: number): void {
+  if (state.strikeFrame >= 0) return
+  if (keeperShutterOpen(state)) return
+  if (!keeperPipInCorner(state, px, pw)) return
+  state.strikeFrame = 0
+}
+
+/** One step of round 3's clock: the wire's first light, the dial, and the shutter snapping shut. */
+function stepClock(state: KeeperState, px: number, py: number, pw: number, ph: number): void {
+  if (state.wirePulse >= 0) {
+    state.wirePulse += 1
+    if (state.wirePulse >= KEEPER_WIRE_PULSE_F) state.wirePulse = -1
+  }
+  if (state.dialBubble > 0) state.dialBubble -= 1
+  const on = keeperPipOnDial(px, py, pw, ph)
+  // Pip's touch opens the shutter for 240 frames, but only while the wall stands between the dial and
+  // the Keeper: so the wall is always between the two as long as the shutter is open. A ghost on the
+  // dial does nothing — only Pip's box is read.
+  if (on && state.dialArmed && state.wallOn && state.phase !== 'done') {
+    state.dialArmed = false
+    state.shutterUntil = state.frames + KEEPER_SHUTTER_OPEN_F
+    state.dialRings += 1
+    // The dial rung: the claw comes down, the shards do not come.
+    state.strikeFrame = -1
+  } else if (!on) {
+    state.dialArmed = true
+  }
+  if (state.shutterUntil > 0 && state.frames >= state.shutterUntil) {
+    state.shutterUntil = 0
+    state.shutterCloses += 1
+    if (state.phase === 'clock-watch') beginClockReset(state)
+  }
 }
 
 /** True when Pip's middle is in the corner the wall left. */
@@ -872,6 +1060,68 @@ export function stepKeeper(
     stepCage(state, px, py, pw, ph, echoes)
     return
   }
+  if (state.round === 3) {
+    if (state.phase !== 'done') stepClock(state, px, py, pw, ph)
+    switch (state.phase) {
+      case 'clock-announce': {
+        state.phaseFrame += 1
+        if (state.phaseFrame >= KEEPER_THROW_ANNOUNCE_F) {
+          state.phase = 'clock-throw'
+          state.phaseFrame = 0
+        }
+        break
+      }
+      case 'clock-throw': {
+        state.phaseFrame += 1
+        state.wallX = Math.max(KEEPER_R3_STOP_WALL_X, state.wallX - KEEPER_WALL_SPEED)
+        if (state.wallX === KEEPER_R3_STOP_WALL_X) {
+          state.phase = 'clock-watch'
+          state.phaseFrame = 0
+          state.searchFrame = 0
+          state.strikeFrame = -1
+          state.knocked = false
+          state.wallStops += 1
+          lookInCornerClock(state, px, pw)
+        }
+        break
+      }
+      case 'clock-watch': {
+        state.phaseFrame += 1
+        state.searchFrame += 1
+        if (state.strikeFrame >= 0) state.strikeFrame += 1
+        if (!keeperShutterOpen(state)) lookInCornerClock(state, px, pw)
+        const strikeDone = state.strikeFrame < 0 || state.strikeFrame >= KEEPER_SHARD_ANNOUNCE_F + KEEPER_SHARD_UP_F
+        // As long as the shutter is open the wall stands where it stopped; when it shuts with no hit,
+        // or the search is over, the wall falls and grows again in front of the Keeper.
+        if (!keeperShutterOpen(state) && state.searchFrame >= KEEPER_SEARCH_F && strikeDone) beginClockReset(state)
+        break
+      }
+      case 'clock-reset': {
+        state.phaseFrame += 1
+        if (!state.wallOn) {
+          state.lookingBack = !keeperPipInFront(state, px, pw)
+          if (state.phaseFrame >= KEEPER_CLOCK_MELT_F && keeperPipInFront(state, px, pw)) {
+            state.wallX = keeperWallBeside(state.bodyX, state.dir)
+            state.startWallX = state.wallX
+            state.wallOn = true
+            state.wallGrew = -1
+            state.lookingBack = false
+          }
+        }
+        if (state.wallOn && state.phaseFrame >= KEEPER_CLOCK_RESET_F) {
+          state.phase = 'clock-announce'
+          state.phaseFrame = 0
+          state.clockAnnounces += 1
+        }
+        break
+      }
+      case 'done':
+        break
+      default:
+        break
+    }
+    return
+  }
   switch (state.phase) {
     case 'push-announce': {
       state.phaseFrame += 1
@@ -1031,26 +1281,48 @@ export function keeperStrike(
     }
     return true
   }
-  // Round 2: only the stuck opening is lit.
-  clearRound2(state)
-  state.ringOn = false
+  if (state.round === 2) {
+    // Round 2: only the stuck opening is lit. Two hits end it and round 3 begins.
+    clearRound2(state)
+    state.ringOn = false
+    if (state.hp <= 0) {
+      startKeeperRound3(state)
+    } else {
+      state.phase = 'recover'
+      state.phaseFrame = 0
+      state.recoverFrame = 0
+    }
+    return true
+  }
+  // Round 3: only the open shutter is lit. The hit snaps the shutter shut; the wall falls and grows
+  // again in front of the Keeper, and the hit throws Pip over his head to the left, in front of it.
+  state.shutterUntil = 0
+  state.shutterCloses += 1
+  state.dialBubble = 0
   if (state.hp <= 0) {
     state.phase = 'done'
     state.phaseFrame = 0
     state.wallOn = false
+    state.wallGrew = 0
     state.lookingBack = false
+    state.strikeFrame = -1
+    state.endingFrame = -1
   } else {
-    state.phase = 'recover'
-    state.phaseFrame = 0
-    state.recoverFrame = 0
+    beginClockReset(state)
   }
   return true
 }
 
-/** The throw a hit gives Pip: in round 1 towards the side he turns to, over his head; none in round 2. */
+/** The throw a hit gives Pip: in round 1 towards the side he turns to, over his head; none in round 2;
+ * in round 3 over his head to the left, in front of where the wall grows. */
 export function keeperStrikeThrow(state: KeeperState): { readonly vx: number; readonly vy: number } | null {
-  if (state.round !== 1 || state.phase !== 'turn' || state.phaseFrame !== 0) return null
-  return { vx: state.dir * KEEPER_THROW_VX, vy: KEEPER_THROW_VY }
+  if (state.round === 1 && state.phase === 'turn' && state.phaseFrame === 0) {
+    return { vx: state.dir * KEEPER_THROW_VX, vy: KEEPER_THROW_VY }
+  }
+  if (state.round === 3 && state.phase === 'clock-reset' && state.phaseFrame === 0) {
+    return { vx: -KEEPER_R3_THROW_VX, vy: -KEEPER_R3_THROW_VY }
+  }
+  return null
 }
 
 const KEEPER_BUMP_LEFT = { vx: -KEEPER_BUMP_VX, vy: KEEPER_BUMP_VY }
@@ -1076,6 +1348,16 @@ export function keeperBump(
     if (keeperDomeLit(state)) return null
     state.clangs += 1
     state.lastBump = 'lamp-dark'
+    if (state.round === 3) {
+      // A clang on the shut dome: the bubble shows the dial, and the wall falls and grows again in
+      // front of the Keeper. Pushed off towards the room's middle, away from the rock at his back.
+      state.dialBubble = KEEPER_DIAL_BUBBLE_F
+      if (state.phase === 'clock-watch' || state.phase === 'clock-announce' || state.phase === 'clock-throw') {
+        beginClockReset(state)
+      }
+      state.bumpCooldown = KEEPER_BUMP_COOLDOWN_F
+      return KEEPER_BUMP_LEFT
+    }
   } else {
     state.clonks += 1
     state.lastBump = 'body'
@@ -1115,6 +1397,31 @@ export function respawnKeeper(state: KeeperState): void {
     homeBody(state)
     return
   }
+  if (state.round === 3) {
+    clearRound2(state)
+    state.hp = KEEPER_HITS_PER_ROUND
+    state.hitsLanded = KEEPER_HITS_PER_ROUND * 2
+    state.phase = 'clock-announce'
+    state.phaseFrame = 0
+    state.bodyX = KEEPER_HOME_BODY_X
+    state.dir = -1
+    state.wallX = KEEPER_HOME_BODY_X - KEEPER_WALL_W
+    state.startBodyX = state.bodyX
+    state.startWallX = state.wallX
+    state.wallOn = true
+    state.wallGrew = 0
+    state.searchFrame = 0
+    state.strikeFrame = -1
+    state.knocked = false
+    state.lookingBack = false
+    state.shutterUntil = 0
+    state.dialArmed = true
+    state.wirePulse = -1
+    state.dialBubble = 0
+    state.endingFrame = -1
+    state.clockAnnounces += 1
+    return
+  }
   state.phase = 'push-announce'
   state.wallOn = true
   if (state.hp >= KEEPER_HITS_PER_ROUND) {
@@ -1131,7 +1438,7 @@ export function respawnKeeper(state: KeeperState): void {
   }
 }
 
-/** The last hit of round 2 wins the fight; round 1 alone does not. */
+/** The last hit of round 3 wins the fight; an earlier round alone does not. */
 export function keeperDefeated(state: KeeperState): boolean {
   return state.phase === 'done'
 }

@@ -140,6 +140,19 @@ import {
   KEEPER_MUSHROOM_FLAT,
   KEEPER_RING,
   KEEPER_SHARDS,
+  KEEPER_SHARDS_WIDE,
+  KEEPER_CORNER_GLOW_WIDE,
+  KEEPER_SHUTTER,
+  KEEPER_SHUTTER_LAMP_LIT,
+  KEEPER_SHUTTER_LAMP_DARK,
+  KEEPER_BUBBLE_DIAL,
+  KEEPER_DOME_CRACKED,
+  KEEPER_LIGHT,
+  KEEPER_ARMOR,
+  KEEPER_MOLE,
+  KEEPER_MOLE_BOW,
+  KEEPER_EXIT_SEAL,
+  KEEPER_EXIT_OPEN,
   KEEPER_WALL,
 } from './keeper.ts'
 import {
@@ -430,6 +443,22 @@ const DRAWN: readonly Animation[] = [
   { name: 'keeper-hammer', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_HAMMER], moves: false },
   { name: 'keeper-mushroom', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_MUSHROOM], moves: false },
   { name: 'keeper-mushroom-flat', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_MUSHROOM_FLAT], moves: false },
+  // Round 3's clock and the end, in plain shapes only: the brass shutter over the dome, the wider
+  // corner's shards and glow, the dial's bubble, the cracked dome, the light, the falling armour
+  // pieces, the small mole and the exit's seal and open doorway.
+  { name: 'keeper-shutter', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_SHUTTER], moves: false },
+  { name: 'keeper-shutter-lamp-lit', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_SHUTTER_LAMP_LIT], moves: false },
+  { name: 'keeper-shutter-lamp-dark', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_SHUTTER_LAMP_DARK], moves: false },
+  { name: 'keeper-shards-wide', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_SHARDS_WIDE], moves: false },
+  { name: 'keeper-corner-glow-wide', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_CORNER_GLOW_WIDE], moves: false },
+  { name: 'keeper-bubble-dial', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_BUBBLE_DIAL], moves: false },
+  { name: 'keeper-dome-cracked', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_DOME_CRACKED], moves: false },
+  { name: 'keeper-light', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_LIGHT], moves: false },
+  { name: 'keeper-armor', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_ARMOR], moves: false },
+  { name: 'keeper-mole', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_MOLE], moves: false },
+  { name: 'keeper-mole-bow', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_MOLE_BOW], moves: false },
+  { name: 'keeper-exit-seal', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_EXIT_SEAL], moves: false },
+  { name: 'keeper-exit-open', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_EXIT_OPEN], moves: false },
   // The ending's own art (the 100 % marker's reward screen): a brass crown and a bright star.
   { name: 'ending-crown', kind: 'prop', keys: ENDING_KEYS, frames: [ENDING_CROWN], moves: false },
   { name: 'ending-star', kind: 'prop', keys: ENDING_KEYS, frames: [ENDING_STAR], moves: false },

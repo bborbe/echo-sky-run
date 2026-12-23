@@ -363,10 +363,10 @@ export const KEEPER_LAMP_DARK: Mask = (() => {
   return mask(g)
 })()
 
-/** The shards on the corner floor: 48 x 16, the exact box that hurts. */
-export const KEEPER_SHARDS: Mask = (() => {
-  const g = blank(48, 16)
-  for (let i = 0; i < 6; i++) {
+/** The shards on the corner floor: 48 x 16 in round 1, 96 x 16 in round 3's wider corner, the exact box that hurts. */
+function shardsMask(w: number): Mask {
+  const g = blank(w, 16)
+  for (let i = 0; i < Math.floor(w / 8); i++) {
     const x = 2 + i * 8
     rect(g, x + 2, 0, x + 5, 3, 'r')
     rect(g, x + 1, 4, x + 6, 9, 'R')
@@ -375,16 +375,178 @@ export const KEEPER_SHARDS: Mask = (() => {
     rect(g, x + 2, 1, x + 3, 2, 'w')
   }
   return mask(g)
-})()
+}
+export const KEEPER_SHARDS: Mask = shardsMask(48)
+export const KEEPER_SHARDS_WIDE: Mask = shardsMask(96)
 
-/** The rose glow on the corner floor while the claw is raised: 48 x 4. */
-export const KEEPER_CORNER_GLOW: Mask = (() => {
-  const g = blank(48, 4)
-  for (let x = 0; x < 48; x++) {
+/** The rose glow on the corner floor while the claw is raised: 48 x 4 in round 1, 96 x 4 in round 3. */
+function glowMask(w: number): Mask {
+  const g = blank(w, 4)
+  for (let x = 0; x < w; x++) {
     g[0][x] = x % 4 < 2 ? 'r' : 'R'
     g[1][x] = x % 4 < 2 ? 'R' : 'r'
     g[2][x] = 'R'
     g[3][x] = 'R'
+  }
+  return mask(g)
+}
+export const KEEPER_CORNER_GLOW: Mask = glowMask(48)
+export const KEEPER_CORNER_GLOW_WIDE: Mask = glowMask(96)
+
+// --- round 3 and the end, in plain shapes only (no painted art, no new sounds).
+/** The brass shutter over the dome: 36 x 16, the dome's own box, slat over slat like 3-2's door. */
+export const KEEPER_SHUTTER: Mask = (() => {
+  const g = blank(36, 16)
+  rect(g, 0, 0, 35, 15, 'b')
+  for (let y = 1; y < 15; y++) {
+    for (let x = 1; x < 35; x++) g[y][x] = y % 4 === 0 ? 'y' : y % 4 === 3 ? 'B' : 'b'
+  }
+  rect(g, 0, 0, 35, 0, 'B')
+  rect(g, 0, 15, 35, 15, 'B')
+  rect(g, 0, 0, 0, 15, 'B')
+  rect(g, 35, 0, 35, 15, 'B')
+  rect(g, 16, 0, 19, 15, 'B')
+  rect(g, 17, 1, 18, 14, 'y')
+  return mask(g)
+})()
+
+/** One lamp on the shutter, 4 x 3: a lit one for each second the shutter stays open, and its dark socket. */
+export const KEEPER_SHUTTER_LAMP_LIT: Mask = ['oabb', 'ayyw', 'oBbo'] as const
+export const KEEPER_SHUTTER_LAMP_DARK: Mask = ['oBbo', 'oBbo', 'oooo'] as const
+
+/** The dome cracked by the last hit: the dark dome with a dark crack running through it. */
+export const KEEPER_DOME_CRACKED: Mask = (() => {
+  const g = blank(36, 16)
+  const base = KEEPER_DOME_DARK
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 36; x++) g[y][x] = base[y][x]
+  const crack: readonly [number, number][] = [
+    [17, 0], [18, 1], [16, 2], [17, 3], [15, 4], [16, 5], [18, 6], [19, 7], [17, 8], [16, 9], [14, 10], [15, 11], [13, 12], [14, 13], [12, 14], [13, 15],
+    [19, 4], [20, 5], [21, 6], [22, 7],
+    [15, 7], [14, 8], [13, 9],
+  ]
+  for (const [x, y] of crack) g[y][x] = 'o'
+  return mask(g)
+})()
+
+/** The light that runs from left to right: a band as tall as the cave, 12 px wide, in every colour of the rainbow. */
+export const KEEPER_LIGHT: Mask = (() => {
+  const g = blank(12, 128)
+  const inks = ['R', 'R', 'a', 'a', 'y', 'w', 'w', 'E', 'E', 'v', 'v', 'V']
+  for (let y = 0; y < 128; y++) {
+    for (let x = 0; x < 12; x++) g[y][x] = inks[x]
+  }
+  return mask(g)
+})()
+
+/** One piece of his armour falling off: 12 x 10 of steel. */
+export const KEEPER_ARMOR: Mask = (() => {
+  const g = blank(12, 10)
+  rect(g, 0, 0, 11, 9, 's')
+  rect(g, 1, 1, 10, 1, 'l')
+  rect(g, 1, 2, 2, 8, 'l')
+  rect(g, 0, 9, 11, 9, 'd')
+  rect(g, 0, 0, 11, 0, 'o')
+  rect(g, 0, 0, 0, 9, 'o')
+  rect(g, 11, 0, 11, 9, 'o')
+  rect(g, 5, 3, 6, 7, 'd')
+  return mask(g)
+})()
+
+/** The small mole, 12 x 14, no bigger than Pip: a dark hunched body, a pink snout, his brass glasses. */
+export const KEEPER_MOLE: Mask = (() => {
+  const g = blank(12, 14)
+  rect(g, 1, 5, 10, 13, 's')
+  rect(g, 2, 6, 9, 12, 'l')
+  rect(g, 2, 11, 10, 13, 'd')
+  rect(g, 0, 9, 2, 13, 'd')
+  rect(g, 7, 8, 11, 12, 'R')
+  rect(g, 9, 9, 11, 11, 'r')
+  rect(g, 3, 3, 8, 7, 's')
+  rect(g, 4, 4, 5, 5, 'y')
+  rect(g, 6, 4, 7, 5, 'y')
+  rect(g, 4, 4, 4, 4, 'w')
+  rect(g, 6, 4, 6, 4, 'w')
+  rect(g, 2, 2, 9, 2, 'd')
+  return mask(g)
+})()
+
+/** The small mole bowing: 12 x 14, bent forward, his head low and his back up. */
+export const KEEPER_MOLE_BOW: Mask = (() => {
+  const g = blank(12, 14)
+  rect(g, 1, 7, 10, 13, 's')
+  rect(g, 2, 8, 8, 12, 'l')
+  rect(g, 2, 11, 10, 13, 'd')
+  rect(g, 0, 10, 2, 13, 'd')
+  rect(g, 6, 10, 11, 13, 'R')
+  rect(g, 8, 11, 11, 12, 'r')
+  rect(g, 7, 7, 11, 11, 's')
+  rect(g, 8, 8, 9, 9, 'y')
+  rect(g, 10, 8, 11, 9, 'y')
+  return mask(g)
+})()
+
+/** The exit sealed until the end: a brass bar 16 x 45 over the goal flag's cell, slats like the shutter. */
+export const KEEPER_EXIT_SEAL: Mask = (() => {
+  const g = blank(16, 45)
+  for (let y = 0; y < 45; y++) {
+    for (let x = 0; x < 16; x++) {
+      const edge = x === 0 || x === 15 || y === 0 || y === 44
+      g[y][x] = edge ? 'o' : y % 6 === 1 ? 'y' : y % 6 === 5 ? 'B' : 'b'
+    }
+  }
+  rect(g, 3, 18, 12, 26, 'o')
+  rect(g, 4, 19, 11, 25, 'B')
+  rect(g, 7, 21, 8, 23, 'y')
+  return mask(g)
+})()
+
+/** The exit open: the same 16 x 45 doorway, lit from inside. */
+export const KEEPER_EXIT_OPEN: Mask = (() => {
+  const g = blank(16, 45)
+  for (let y = 0; y < 45; y++) {
+    for (let x = 0; x < 16; x++) {
+      const edge = x === 0 || x === 15 || y === 0 || y === 44
+      const inner = x === 1 || x === 14 || y === 1 || y === 43
+      g[y][x] = edge ? 'o' : inner ? 'y' : x >= 4 && x <= 11 && y >= 10 && y <= 34 ? 'w' : x >= 2 && x <= 13 && y >= 4 && y <= 40 ? 'e' : 'E'
+    }
+  }
+  return mask(g)
+})()
+
+/** The bubble that shows the dial after a clang on the shut dome: 28 x 24, white with a dark edge, the dial inside. */
+export const KEEPER_BUBBLE_DIAL: Mask = (() => {
+  const g = blank(28, 24)
+  for (let y = 0; y < 18; y++) {
+    for (let x = 2; x < 26; x++) {
+      const corner = (y === 0 || y === 17) && (x === 2 || x === 3 || x === 24 || x === 25)
+      const edge = y === 0 || y === 17 || x === 2 || x === 25
+      if (corner) continue
+      g[y][x] = edge ? 'o' : 'w'
+    }
+  }
+  // The tail, down to the left towards his head.
+  rect(g, 5, 18, 8, 19, 'w')
+  rect(g, 5, 18, 5, 19, 'o')
+  rect(g, 8, 18, 8, 19, 'o')
+  rect(g, 4, 20, 7, 21, 'w')
+  rect(g, 4, 20, 4, 21, 'o')
+  rect(g, 7, 20, 7, 21, 'o')
+  rect(g, 4, 22, 5, 22, 'o')
+  // The dial: a brass-rimmed face with beads and a hand, as on the switch.
+  const cx = 14
+  const cy = 9
+  for (let y = 0; y < 18; y++) {
+    for (let x = 2; x < 26; x++) {
+      const dx = x - cx
+      const dy = y - cy
+      const r = Math.hypot(dx, dy)
+      if (r > 6.6) continue
+      if (r > 5.2) g[y][x] = 'b'
+      else if (r > 4.4) g[y][x] = 'o'
+      else if (Math.abs(dx) < 1 && dy <= 0.5 && dy > -3.6) g[y][x] = 'o'
+      else if (Math.abs(dy) < 1 && dx >= 0 && dx < 3) g[y][x] = 'o'
+      else g[y][x] = r < 3.2 ? 'E' : 'c'
+    }
   }
   return mask(g)
 })()

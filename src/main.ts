@@ -16,6 +16,7 @@ import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
+import { keeperEndingCue } from './boss/keeper-field.ts'
 import { FISTS_ENTRANCE_LAND_F } from './boss/fists-entrance.ts'
 import { createFistsWinner, fistsFallCue, fistsWinner } from './boss/fists-fall.ts'
 import { timedDoorOpen } from './game/timed-door.ts'
@@ -717,6 +718,8 @@ let fistsEndingDone = false
 let fistsFallSkipped = false
 /** What Pip does while the Baron falls: he steps aside, looks on and cheers. */
 const fistsPip = createFistsWinner()
+/** What Pip does through the Keeper's end scene: nothing, he comes down from the last jump where he is. */
+const KEEPER_ENDING_INPUT = { left: false, right: false, jump: false, jumpPressed: false, sprint: false } as const
 
 /**
  * One fixed step of the game plus everything drawn off it: the pose, then the juice. The frame loop
@@ -744,14 +747,24 @@ function advance(input: SimInput): void {
     fistsFallSkipped = false
     const fall = sim.boss.status()
     const fallFrame = fall.endingFrame ?? -1
+    const pip = sim.player
+    prevX = pip.x
+    prevY = pip.y
+    if (fall.endingKind === 'keeper') {
+      // The Keeper's end in plain shapes: Pip comes down from the winning jump and stands; the boss
+      // draws the whole scene and its few sounds are the game's existing ones.
+      const cue = keeperEndingCue(fallFrame)
+      if (cue !== null) audio.play(cue)
+      stepPlayer(pip, KEEPER_ENDING_INPUT, map)
+      animator.update({ vx: pip.vx, vy: pip.vy, grounded: pip.grounded, inputDir: 0, climbing: false, cheering: false })
+      juice.tick()
+      return
+    }
     const bossX = fall.bossX ?? sim.player.x
     const cue = fistsFallCue(fallFrame)
     if (cue !== null) audio.play(cue)
     if (cue === 'fists-win') juice.fistsBurst(bossX, FISTS_FLOOR_Y)
     // The run is over, but Pip still comes down from the winning jump, and he has something to cheer about.
-    const pip = sim.player
-    prevX = pip.x
-    prevY = pip.y
     fistsWinner(fallFrame, bossX, pip.x + PLAYER_W / 2, pip.vx, pip.grounded, settings.reducedMotion, fistsPip)
     stepPlayer(pip, fistsPip.input, map)
     animator.update({ vx: pip.vx, vy: pip.vy, grounded: pip.grounded, inputDir: fistsPip.look, climbing: false, cheering: fistsPip.cheers })
@@ -1701,6 +1714,7 @@ function frame(now: number): void {
     echoesLeft: sim.rules.echoLimit !== undefined ? sim.echoesLeft : undefined,
     echoLimit: sim.rules.echoLimit,
     timedDoors: sim.timedDoors,
+    keeperClock: bossStatus?.keeperClock,
     walls: sim.walls,
     enemies: sim.enemies.enemies,
     mushrooms: sim.powers.mushrooms,

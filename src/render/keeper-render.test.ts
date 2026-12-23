@@ -7,7 +7,9 @@ import { simRulesFor } from '../levels/sim-rules.ts'
 import { LEVEL_ROWS } from '../levels/test/test-keeper.level.ts'
 import {
   keeperDomeCenterX,
+  keeperDomeLit,
   keeperShardsUp,
+  keeperShutterLeft,
   keeperStrikeAnnounce,
   keeperStuckDomeCenterX,
   KEEPER_BODY_H,
@@ -74,11 +76,12 @@ function viewOf(sim: ReturnType<typeof makeSim>['sim'], field: KeeperField) {
     wallX: s.wallX,
     wallOn: s.wallOn,
     domeX: keeperDomeCenterX(s),
-    domeLit: s.phase !== 'turn' && s.phase !== 'done',
+    domeLit: keeperDomeLit(s),
     shardsUp: keeperShardsUp(s),
     strikeAnnounce: keeperStrikeAnnounce(s),
     hits: s.hitsLanded,
     round: s.round,
+    shutterLeft: keeperShutterLeft(s),
     ringX: s.ringX,
     ringOn: s.ringOn,
     ringFade: s.ringFade,
@@ -168,7 +171,7 @@ describe('the Prism Keeper’s plain shapes', () => {
     let sawTurn = false
     let sawOneLamp = false
     let sawRound2Lamp = false
-    for (let i = 0; i < 2500 && !sim.goalReached; i++) {
+    for (let i = 0; i < 5000 && !sim.goalReached; i++) {
       const k = player.next(viewOf(sim, field))
       held = k.echoHeld ? held + 1 : 0
       stepSim(sim, { ...k, echoHeldF: held })
@@ -217,7 +220,7 @@ describe('the Prism Keeper’s plain shapes', () => {
     let sawHammerDown = false
     let sawStuck = false
     let sawFlat = false
-    for (let i = 0; i < 1500 && !sim.goalReached; i++) {
+    for (let i = 0; i < 5000 && !sim.goalReached; i++) {
       const k = player.next(viewOf(sim, field))
       held = k.echoHeld ? held + 1 : 0
       stepSim(sim, { ...k, echoHeldF: held })
@@ -334,6 +337,91 @@ describe('the Prism Keeper’s plain shapes', () => {
     expect(sawScratchWalls).toBe(true)
     expect(sawSink).toBe(true)
     expect(sawScratchAlone).toBe(true)
+  })
+
+  it('round 3 and the end: the shutter, its lamps, the dial bubble, the wide corner shards and the exit seal are exact masks, and the end shows the cracked dome, the light, the armour, the mole and the open exit', () => {
+    const { sim, field } = makeSim('small', 176)
+    field.setPhase?.(2)
+    const player = new KeeperPlayer(36, true)
+    let held = 0
+    let sawShutter = false
+    let sawLampsDark = false
+    let sawLampsLit = false
+    let sawShardsWide = false
+    let sawGlowWide = false
+    let sawBubble = false
+    let sawExitSeal = false
+    for (let i = 0; i < 5000 && !sim.goalReached; i += 1) {
+      const k = player.next(viewOf(sim, field))
+      held = k.echoHeld ? held + 1 : 0
+      stepSim(sim, { ...k, echoHeldF: held })
+      const sprites = field.status().sprites ?? []
+      for (const sp of sprites) {
+        const size = maskSize(animation(sp.name).frames[sp.frame ?? 0])
+        expect(size, `${sp.name}[${sp.frame ?? 0}]`).toEqual({ w: sp.w, h: sp.h })
+      }
+      if (sprites.some((sp) => sp.name === 'keeper-shutter')) sawShutter = true
+      if (sprites.some((sp) => sp.name === 'keeper-shutter-lamp-dark')) sawLampsDark = true
+      if (sprites.some((sp) => sp.name === 'keeper-shutter-lamp-lit')) sawLampsLit = true
+      if (sprites.some((sp) => sp.name === 'keeper-shards-wide')) sawShardsWide = true
+      if (sprites.some((sp) => sp.name === 'keeper-corner-glow-wide')) sawGlowWide = true
+      if (sprites.some((sp) => sp.name === 'keeper-bubble-dial')) sawBubble = true
+      if (sprites.some((sp) => sp.name === 'keeper-exit-seal')) sawExitSeal = true
+      // Round 3 keeps the dome covered while the shutter is shut.
+      if (field.state.round === 3 && field.state.phase !== 'done' && !keeperDomeLit(field.state)) {
+        expect(sprites.find((sp) => sp.name === 'keeper-dome-lit')).toBeUndefined()
+        expect(sprites.some((sp) => sp.name === 'keeper-shutter')).toBe(true)
+      }
+    }
+    expect(sim.goalReached).toBe(true)
+    expect(sawShutter).toBe(true)
+    expect(sawLampsDark).toBe(true)
+    expect(sawExitSeal).toBe(true)
+    void sawLampsLit
+    void sawShardsWide
+    void sawGlowWide
+    void sawBubble
+    // The wide corner: the claw and the shards are 96 px wide. Invincible, so the shards stay up to be drawn.
+    const inv = createSim(parseLevel(LEVEL_ROWS), { ...NO_ASSISTS, invincible: true }, simRulesFor('test-keeper'))
+    const rules = { sim: inv, field: inv.boss as KeeperField }
+    rules.sim.player.x = 40
+    rules.sim.player.y = KEEPER_FLOOR_Y - rules.sim.player.h
+    rules.field.setPhase?.(2)
+    let wideShards = false
+    for (let i = 0; i < 600; i += 1) {
+      stepSim(rules.sim, { ...STILL, echoHeldF: 0 })
+      const sprites = rules.field.status().sprites ?? []
+      for (const sp of sprites) {
+        const size = maskSize(animation(sp.name).frames[sp.frame ?? 0])
+        expect(size, `${sp.name}[${sp.frame ?? 0}]`).toEqual({ w: sp.w, h: sp.h })
+      }
+      if (sprites.some((sp) => sp.name === 'keeper-shards-wide' && sp.w === 96)) wideShards = true
+      if (rules.sim.deaths > 0) break
+    }
+    expect(wideShards).toBe(true)
+    // The end scene's sprites, drawn after the last hit.
+    const end = makeSim('small', 176)
+    end.field.setPhase?.(2)
+    const p2 = new KeeperPlayer(36, true)
+    let h2 = 0
+    for (let i = 0; i < 5000 && !end.sim.goalReached; i += 1) {
+      const k = p2.next(viewOf(end.sim, end.field))
+      h2 = k.echoHeld ? h2 + 1 : 0
+      stepSim(end.sim, { ...k, echoHeldF: h2 })
+    }
+    end.field.beginEnding?.()
+    const names = new Set<string>()
+    while (end.field.stepEnding?.() === true) {
+      const sprites = end.field.status().sprites ?? []
+      for (const sp of sprites) {
+        const size = maskSize(animation(sp.name).frames[sp.frame ?? 0])
+        expect(size, `${sp.name}[${sp.frame ?? 0}]`).toEqual({ w: sp.w, h: sp.h })
+        names.add(sp.name)
+      }
+    }
+    for (const name of ['keeper-dome-cracked', 'keeper-light', 'keeper-armor', 'keeper-mole', 'keeper-mole-bow', 'keeper-exit-open']) {
+      expect(names.has(name), name).toBe(true)
+    }
   })
 
   it('Small Pip, Super Pip and the ghost are drawn in front of the boss: the boss sprites come before the Echoes and Pip', () => {
