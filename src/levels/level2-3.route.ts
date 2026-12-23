@@ -263,7 +263,7 @@ export const LEVEL_2_3_FAST_ROUTE: readonly RouteWaypoint[] = [
 ]
 
 /** The fast route's measured clear, in frames. */
-export const LEVEL_2_3_FAST_FRAMES = 2115
+export const LEVEL_2_3_FAST_FRAMES = 2112
 
 /** The toolkit profile the route runs against: the level's own rows and declared section bounds. */
 export const LEVEL_2_3_PROFILE: LevelToolkitProfile = {

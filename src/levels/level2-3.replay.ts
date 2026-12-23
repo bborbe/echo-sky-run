@@ -6,7 +6,7 @@
 
 export const LEVEL_2_3_REPLAY = {
   /** Per-frame input, RLE-encoded as `<count>x<code>` runs. */
-  inputs: '1x0,57x1,23xw,1x0,1x1,90x01,37x1,23xw,1x0,71x1,43xw,23x1,3xw,1x0,1x1,90x01,287x0,3x1,184x0,41x11,51x01,114x1,9xw,1x1,20xw,3x1,1x0,1x1,1x7,23x3,1xh,126x11,21x1,23xw,1x1,1xw,1x1,1xw,1x0,1x1,23x0,103x1,1x7,29x3,24x1,25xw,1x0,1x1,1xC,23xy,1xM,54x1,10xw,1x1,19xw,3x1,1x0,1x1,14x0,30x1,38xw,16x1,2xw,1x1,1x0,1x1,20x11,67x01,17x1,5xw,1x1,11xw,1x1,1x0,1x1,1x7,29x3,17x1,2xw,48x11,12x01,1x71,3x31,21x11,44x01,1xC1,15xy1,85x01,1x7,29x3,38x1,21xw,118x1,23xw,1x0,1x1,1x7,23x3,1xh,71x0,1x71,29x31,32x11,260x01,177x1',
+  inputs: '1x0,57x1,23xw,1x0,1x1,90x01,37x1,23xw,1x0,71x1,43xw,23x1,3xw,1x0,1x1,90x01,287x0,3x1,184x0,41x11,51x01,114x1,9xw,1x1,20xw,3x1,1x0,1x1,1x7,23x3,1xh,129x11,21x1,23xw,1x1,1xw,1x1,1xw,1x0,1x1,20x0,103x1,1x7,29x3,24x1,25xw,1x0,1x1,1xC,23xy,1xM,54x1,10xw,1x1,19xw,3x1,1x0,1x1,14x0,30x1,38xw,16x1,2xw,1x1,1x0,1x1,20x11,67x01,17x1,5xw,1x1,11xw,1x1,1x0,1x1,1x7,29x3,17x1,2xw,48x11,12x01,1x71,3x31,21x11,44x01,1xC1,15xy1,85x01,1x7,29x3,38x1,21xw,118x1,23xw,1x0,1x1,1x7,23x3,1xh,71x0,1x71,29x31,32x11,260x01,177x1',
   /** Frames the recorded run took to touch the flag. */
   frames: 3036,
   /** The exact state on the frame the flag was touched — a physics change must move all of it. */
@@ -20,7 +20,7 @@ export const LEVEL_2_3_REPLAY = {
   },
   /** The frame each declared section bound was crossed at — the per-section checkpoints. */
   sections: [
-    { index: 0, bound: 1008, frame: 1367 },
+    { index: 0, bound: 1008, frame: 1370 },
     { index: 1, bound: 1504, frame: 1960 },
     { index: 2, bound: 1968, frame: 2354 },
   ],

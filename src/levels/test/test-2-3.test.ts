@@ -13,7 +13,7 @@ import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import {
   BOT_LURE, HATCH_LURE, HOPS, IDLE, MAP, MOMENT_LURE, RULES, Run, Watched, approach, beat1, beat2, beat3, beat4, beat5, beat6, feet,
-  hopTo, leapKeys, mid, standingAt, HOP_DIRS,
+  hopTo, leapKeys, lure, mid, standingAt, HOP_DIRS,
 } from './test-2-3-player.ts'
 import { COIN_RUN, SMALL_RUN } from './test-2-3.runs.ts'
 import {
@@ -165,28 +165,25 @@ describe('the windows', () => {
     expect(tried().clean).toBe(false)
   })
 
-  // KNOWN GAP, left as it is: the layout is accepted. With the usual lure, the Echo 22 frames after the jump, the gull
-  // hits big Pip on his way to the net. He gets through clean only with the Echo 12 to 19 or 35 to 45 frames after the
-  // jump. The hit costs him his size, not his life: he falls to the dock, small, and can try again. The `?` block that
-  // makes him big stands right before this beat.
-  it('beat 3: big Pip is hit on the usual lure, and clean only with an earlier or a much later Echo (known gap)', () => {
-    const big = (echoAt: number): Run => {
-      const run = before(3)
-      run.sim.power = 'super'
-      run.sim.player.y -= 26 - run.sim.player.h
-      run.sim.player.h = 26
+  // KNOWN GAP: from a standstill big Pip has the same room as small Pip, out of a run he has less. When he jumps at the
+  // take-off spot or later, the gull hits him on his way to the net. The hit costs him his size, not his life: he falls
+  // to the dock, small, and can try again. The `?` block that makes him big stands right before this beat.
+  it('beat 3: big Pip is clean from a standstill, and hit when he jumps late out of a run (known gap)', () => {
+    const big = (keys: Partial<typeof HATCH_LURE>): Run => {
+      const run = grown(before(3))
       try {
-        beat3(run, { ...HATCH_LURE, echoAt })
+        beat3(run, { ...HATCH_LURE, ...keys })
       } catch {
         // Thrown down: he never got through.
       }
       return run
     }
-    for (const echoAt of [12, 19, 35, 45]) expect([big(echoAt).hurtF, big(echoAt).sim.power], `Echo at ${echoAt}`).toEqual([0, 'super'])
-    for (const echoAt of [20, HATCH_LURE.echoAt, 34]) {
-      const run = big(echoAt)
-      expect(run.hurtF, `Echo at ${echoAt}`).toBeGreaterThan(0)
-      expect([run.sim.deaths, run.sim.power], `Echo at ${echoAt}`).toEqual([0, 'small'])
+    for (const echoAt of around(HATCH_LURE.echoAt)) expect([big({ echoAt }).hurtF, big({ echoAt }).sim.power], `Echo at ${echoAt}`).toEqual([0, 'super'])
+    expect([big({ running: -10 }).hurtF, big({ running: -10 }).sim.power]).toEqual([0, 'super'])
+    for (const running of [2, 10]) {
+      const run = big({ running })
+      expect(run.hurtF, `${running} frames late`).toBeGreaterThan(0)
+      expect([run.sim.deaths, run.sim.power], `${running} frames late`).toEqual([0, 'small'])
     }
   })
 
@@ -210,6 +207,50 @@ describe('the windows', () => {
     expect(p.climb).toBe(true)
     expect(p.x).toBeGreaterThan(MOMENT.rigging.from * TILE - 12)
     expect([run.sim.deaths, run.hurtF]).toEqual([0, 0])
+  })
+})
+
+/** Make him big where he stands. */
+function grown(run: Run): Run {
+  run.sim.power = 'super'
+  run.sim.player.y -= 26 - run.sim.player.h
+  run.sim.player.h = 26
+  return run
+}
+
+// Cold play, 2026-12-23: Up held seven pixels left of the shaft did nothing, and the gull came back and hit.
+describe('the way into the shaft', () => {
+  /**
+   * Lure the gull, cross the strip until his left edge is at `x`, stand still there for `wait` frames, then hold Up,
+   * with Right or alone. True when he is over the gull's place without a hit, before it is back.
+   */
+  function enters(x: number, wait: number, big: boolean, right: boolean): boolean {
+    const run = big ? grown(before(3)) : before(3)
+    const p = run.sim.player
+    approach(run, HATCH_LURE)
+    lure(run, 'right', HATCH_LURE)
+    run.must('along the strip', () => p.climb && p.x >= x, { right: true, up: true }, 300)
+    expect(p.x).toBeLessThan(x + 2)
+    run.wait(wait)
+    run.until(() => overHatch(run) || run.hurtF > 0 || run.sim.deaths > 0, { up: true, right }, 300)
+    return overHatch(run) && run.hurtF === 0 && run.sim.deaths === 0
+  }
+  const SHAFT = HATCH.col * TILE
+
+  it.each([11, 7, 4, 1])('draws small Pip in on Up alone from %i px left of it, up to 80 frames after he got there', (short) => {
+    for (const wait of [0, 40, 80]) expect(enters(SHAFT - short, wait, false, false), `after ${wait} frames`).toBe(true)
+  })
+
+  it('does not wait for ever: the gull comes back', () => {
+    expect(enters(SHAFT - 7, 120, false, false)).toBe(false)
+  })
+
+  // Big Pip fills the row of the strip as well, so the strip holds him where he is.
+  it('takes big Pip in from the left with Up and Right, and not with Up alone (known gap)', () => {
+    for (const wait of [0, 60]) {
+      expect(enters(SHAFT - 7, wait, true, true), `after ${wait} frames`).toBe(true)
+      expect(enters(SHAFT - 7, wait, true, false), `after ${wait} frames`).toBe(false)
+    }
   })
 })
 
@@ -408,9 +449,9 @@ describe('the room above him', () => {
     for (const [col, row] of places) {
       expect(row, `${col},${row}`).toBeGreaterThanOrEqual(9)
       // Under the deck of beat 3 there are seven: it reaches down to the gull, which has to be in the picture.
-      const under = row === GULL_DOCK_ROW || (row === HATCH.gullRow && col >= HATCH.netFromCol && col <= HATCH.col)
+      const under = row === GULL_DOCK_ROW || (row === HATCH.stripRow && col >= HATCH.netFromCol && col <= HATCH.col)
       const free = under && col >= HATCH.fromCol && col <= HATCH.toCol ? 7 : 9
-      for (let up = 1; up <= (row === HATCH.gullRow && under ? 0 : free); up++) {
+      for (let up = 1; up <= (row === HATCH.stripRow && under ? 1 : free); up++) {
         expect(solid(col, row - up) && tileAt(MAP, col, row - up) !== '?', `over ${col},${row}`).toBe(false)
       }
     }
@@ -480,11 +521,12 @@ describe('its look', () => {
   const DECOR = KIT.decor ?? []
   const solid = (col: number, row: number): boolean => isSolid(tileAt(MAP, col, row))
 
-  // The operator accepted this layout ("Good: build the level from it"). Art and sound leave it as it is. The one
-  // change since: the bot's flag is an `f`, which the dock under it does not claim.
+  // The operator accepted this layout ("Good: build the level from it"). Art and sound leave it as it is. The
+  // changes since: the bot's flag is an `f`, which the dock under it does not claim, and the net at the hatch hangs
+  // one column further left with its strip a row lower, so that Up alone finds the hatch.
   it('leaves the accepted layout and its cargo as they were', () => {
     const digest = createHash('sha256').update(JSON.stringify([LEVEL_ROWS, CARGO])).digest('hex').slice(0, 16)
-    expect(digest).toBe('7297d50b2e598d9a')
+    expect(digest).toBe('b0d8c527d6ba0187')
   })
 
   it('draws crates only on solid tiles, plants what stands and holds piles to a deck', () => {
@@ -509,6 +551,10 @@ describe('its look', () => {
       if (d.kind === 'davit') held.add(`${Math.floor(d.col + d.reach / TILE)},${d.netRow}`)
       if (d.kind === 'sheerlegs') held.add(`${d.col},${d.floorRow}`)
       if (d.kind === 'crane') for (const [col, row] of d.falls) held.add(`${col},${row}`)
+    }
+    // Short ropes straight down from the underside of a deck.
+    for (const a of KIT.aloft ?? []) {
+      if (a.kind === 'stay' && a.from[0] === a.to[0] && solid(Math.floor(a.from[0]), a.from[1] - 1) && Number.isInteger(a.to[1])) held.add(`${Math.floor(a.to[0])},${a.to[1]}`)
     }
     const deck = (col: number, row: number): boolean => solid(col, row - 1) || [-1, 1].some((side) => solid(col + side, row) && !solid(col + side, row - 1))
     let tops = 0

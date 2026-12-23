@@ -1014,6 +1014,11 @@ const PLUNGE_F = 48
 const PLUNGE_TONGUES: readonly (readonly [dx: number, tall: number, w: number])[] = [[-15, 17, 6], [-7, 27, 7], [1, 36, 8], [8, 25, 7], [15, 15, 6]]
 /** How near Pip comes before a gull that guards its place shows its sign, in px: the reach of a jump and a ride. */
 export const GULL_WARN_PX = 15 * TILE
+/** The Hook-Gull's sight, in px: its line without the dark edge, the box on what it aims at, and the room round the bird. */
+export const AIM_LINE_PX = 2
+export const AIM_BOX_PX = 12
+const AIM_CLEAR_PX = 10
+const AIM_DASH: readonly number[] = [4, 3]
 
 /** The warp board's size: three beats across, the same height as the Echo board. */
 export const WARP_BOARD_W = 124
@@ -1704,6 +1709,7 @@ export class WorldPainter {
     for (const enemy of state.enemies) this.drawEnemy(ctx, enemy, state)
     this.drawNimbus(ctx, state)
     if (!juice.dying()) for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
+    this.drawAims(ctx, state)
     if (!juice.dying() && state.warp !== undefined) this.drawWarp(ctx, px, py, state, state.warp)
     this.drawEffects(ctx, camY, juice)
     if (!juice.dying()) this.drawRunGhosts(ctx, state)
@@ -3253,7 +3259,6 @@ export class WorldPainter {
       const dir = dive > 0 ? ((enemy.dx ?? 0) >= 0 ? 1 : -1) : targetX >= enemy.x + enemy.w / 2 ? 1 : -1
       const look: -1 | 1 = dir > 0 ? -1 : 1
       seaLine = gullSeaLine(isHarbour(this.kit) ? this.kit.gullSea : undefined, enemy)
-      if ((lock > 0 || dive > 0) && enemy.y + enemy.h <= seaLine) this.drawLockLine(ctx, enemy)
       if (state.gullGuards === true && lock === 0 && gullAtHome(enemy)) {
         const p = state.player
         warns = Math.hypot(p.x + PLAYER_W / 2 - enemy.x - enemy.w / 2, p.y + p.h / 2 - enemy.y - enemy.h / 2) <= GULL_WARN_PX
@@ -3309,27 +3314,40 @@ export class WorldPainter {
 
   /**
    * The Hook-Gull's lock-on sight: a dashed amber line from the bird to the point on the Echo's
-   * projected path it has committed to, with a small box on that point. It is drawn while the lock
-   * holds and through the dive, so the player can see which ghost is being aimed at before the bird
-   * moves — the ghost is the bait, and this is what makes that readable.
+   * projected path it has committed to, with a box on that point. It is drawn while the lock holds and
+   * through the dive, so the player can see which ghost is being aimed at before the bird moves — the
+   * ghost is the bait, and this is what makes that readable. It lies over the ghost and on a dark edge
+   * of its own: at the first bird the line is short, and what is behind it is pale rope and pale sky.
    */
-  private drawLockLine(ctx: CanvasRenderingContext2D, enemy: Enemy): void {
-    const gx = Math.round(enemy.x + enemy.w / 2) + 0.5
-    const gy = Math.round(enemy.y + enemy.h / 2) + 0.5
-    const tx = Math.round(enemy.targetX ?? enemy.x) + 0.5
-    const ty = Math.round(enemy.targetY ?? enemy.y) + 0.5
-    ctx.save()
-    ctx.strokeStyle = this.palette.amber
-    ctx.globalAlpha = 0.9
-    ctx.lineWidth = 1
-    ctx.setLineDash([2, 2])
-    ctx.beginPath()
-    ctx.moveTo(gx, gy)
-    ctx.lineTo(tx, ty)
-    ctx.stroke()
-    ctx.setLineDash([])
-    ctx.strokeRect(tx - 3.5, ty - 3.5, 7, 7)
-    ctx.restore()
+  private drawAims(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    for (const enemy of state.enemies) {
+      if (enemy.kind !== 'hook-gull' || enemy.dead || ((enemy.lock ?? 0) === 0 && (enemy.dive ?? 0) === 0)) continue
+      // Once it is in the water there is nothing left to aim at.
+      if (enemy.y + enemy.h > gullSeaLine(isHarbour(this.kit) ? this.kit.gullSea : undefined, enemy)) continue
+      const gx = Math.round(enemy.x + enemy.w / 2)
+      const gy = Math.round(enemy.y + enemy.h / 2)
+      const tx = Math.round(enemy.targetX ?? enemy.x)
+      const ty = Math.round(enemy.targetY ?? enemy.y)
+      const far = Math.hypot(tx - gx, ty - gy)
+      ctx.save()
+      // The line runs from the bird's edge to the box's, over neither.
+      const [from, to] = [AIM_CLEAR_PX, far - AIM_BOX_PX / 2]
+      const passes = [[this.palette.outline, AIM_LINE_PX + 2, []], [this.palette.amber, AIM_LINE_PX, AIM_DASH]] as const
+      for (const [colour, width, dash] of passes) {
+        ctx.strokeStyle = colour
+        ctx.lineWidth = width
+        if (to > from) {
+          ctx.setLineDash([...dash])
+          ctx.beginPath()
+          ctx.moveTo(gx + ((tx - gx) * from) / far, gy + ((ty - gy) * from) / far)
+          ctx.lineTo(gx + ((tx - gx) * to) / far, gy + ((ty - gy) * to) / far)
+          ctx.stroke()
+          ctx.setLineDash([])
+        }
+        ctx.strokeRect(tx - AIM_BOX_PX / 2, ty - AIM_BOX_PX / 2, AIM_BOX_PX, AIM_BOX_PX)
+      }
+      ctx.restore()
+    }
   }
 
   /** The light an enemy of a kit set in the dark gives off, behind everything else it is drawn with. */

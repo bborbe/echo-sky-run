@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Enemy } from '../game/enemies.ts'
 import { createSim, type SimState } from '../game/sim.ts'
 import { profileRules } from '../levels/level-rules.ts'
-import { HATCH_LURE, MOMENT_LURE } from '../levels/test/test-2-3-player.ts'
+import { Run, approach, beat1, beat2, HATCH_LURE, lure, MOMENT_LURE } from '../levels/test/test-2-3-player.ts'
 import { BOT, GULL_DOCK_ROW, HATCH, LEVEL_META, LEVEL_ROWS, MOMENT, QUAY_ROW } from '../levels/test/test-2-3.level.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { worldStateOf } from './preview.ts'
-import { WorldPainter, type WorldState } from './world.ts'
+import { AIM_BOX_PX, AIM_LINE_PX, WorldPainter, type WorldState } from './world.ts'
 
 // A hovering Hook-Gull hurts only under `gullGuards`, so its warning may be seen only there.
 
@@ -96,5 +96,72 @@ describe('a gull that guards its place', () => {
     expect(signs(sim, gull)).toEqual([])
     gull.dive = 40
     expect(signs(sim, gull)).toEqual([])
+  })
+})
+
+describe('the sight of a gull that aims at a ghost', () => {
+  interface Mark {
+    readonly what: 'strokeRect' | 'stroke' | 'image'
+    readonly colour: string
+    readonly width: number
+    readonly at: readonly number[]
+  }
+
+  /** Everything stroked and every picture laid down, in order. */
+  function marks(sim: SimState): Mark[] {
+    const seen: Mark[] = []
+    const plain = makeContext()
+    const ctx = new Proxy(plain as unknown as Record<string, unknown>, {
+      get(object, property) {
+        const note = (what: Mark['what']) => (...at: unknown[]): void => {
+          seen.push({ what, colour: String(object.strokeStyle), width: Number(object.lineWidth), at: at.filter((v): v is number => typeof v === 'number') })
+        }
+        if (property === 'strokeRect' || property === 'stroke') return note(property)
+        if (property === 'drawImage') return note('image')
+        return object[property as string]
+      },
+      set(object, property, value) {
+        object[property as string] = value
+        return true
+      },
+    }) as unknown as CanvasRenderingContext2D
+    new WorldPainter(undefined, LEVEL_META.artKit).draw(ctx, 480, 0, 0, worldStateOf(sim, sim.player.x, sim.player.y))
+    return seen
+  }
+
+  /** The first gull with its lock-on half done, as the real run brings it there. */
+  function aiming(): SimState {
+    const run = new Run()
+    beat1(run)
+    beat2(run)
+    approach(run, HATCH_LURE)
+    lure(run, 'right', HATCH_LURE)
+    run.must('the lock-on', () => run.sim.enemies.enemies.some((e) => (e.lock ?? 0) === 15), { right: true, up: true }, 60)
+    return run.sim
+  }
+
+  it('boxes the spot on a dark edge, in a line of two pixels, and over the ghost', () => {
+    const sim = aiming()
+    const gull = sim.enemies.enemies.find((e) => (e.lock ?? 0) > 0)!
+    const seen = marks(sim)
+    const boxes = seen.filter((m) => m.what === 'strokeRect' && m.at[2] === AIM_BOX_PX)
+    expect(boxes.map((m) => m.width)).toEqual([AIM_LINE_PX + 2, AIM_LINE_PX])
+    expect(new Set(boxes.map((m) => m.colour)).size).toBe(2)
+    for (const box of boxes) {
+      expect(box.at[0]! + AIM_BOX_PX / 2).toBe(Math.round(gull.targetX!))
+      expect(box.at[1]! + AIM_BOX_PX / 2).toBe(Math.round(gull.targetY!))
+    }
+    expect(seen.filter((m) => m.what === 'stroke' && m.width >= AIM_LINE_PX).length).toBeGreaterThanOrEqual(2)
+    // The ghost's own pictures are all laid down before it.
+    const echo = sim.field.echoes[0]!
+    const ghost = seen.findIndex((m) => m.what === 'image' && Math.abs(m.at[0]! - echo.x) < 24 && Math.abs(m.at[1]! - echo.y) < 40)
+    expect(ghost).toBeGreaterThan(0)
+    expect(seen.indexOf(boxes[0]!)).toBeGreaterThan(ghost)
+  })
+
+  it('is gone while the gull hovers', () => {
+    const sim = aiming()
+    for (const enemy of sim.enemies.enemies) enemy.lock = 0
+    expect(marks(sim).filter((m) => m.what === 'strokeRect' && m.at[2] === AIM_BOX_PX)).toEqual([])
   })
 })

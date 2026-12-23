@@ -38,7 +38,7 @@ export const QUAY_ROW = 33
 export const SHIP_ROW = 12
 
 /** Beat 3: the hatch, its net and the gull in its mouth, under a deck that reaches down to them. */
-export const HATCH = { netFromCol: 56, netToCol: 57, col: 60, gullRow: GULL_DOCK_ROW - 7, fromCol: 50, toCol: 80 } as const
+export const HATCH = { netFromCol: 55, netToCol: 56, col: 60, stripRow: GULL_DOCK_ROW - 6, gullRow: GULL_DOCK_ROW - 7, fromCol: 50, toCol: 80 } as const
 /** Beat 4: the bot, the lift at the deck's end and the net over it. */
 export const BOT = { col: 80, liftCol: 86, netCol: 90 } as const
 /**
@@ -100,10 +100,12 @@ function buildRows(): readonly string[] {
   fill(11, 11, STACK_ROW, DOCK_ROW - 1, 'R')
   fill(24, 24, STACK_ROW, DOCK_ROW - 1, 'R')
   fill(37, 37, GULL_DOCK_ROW, STACK_ROW + 2, 'R')
-  // The net hangs left of the hatch, with a strip under the deck that leads across to it: whoever climbs is two
-  // tiles clear of the gull's place, which its dive does not reach before it is below him.
-  fill(HATCH.netFromCol, HATCH.netToCol, HATCH.gullRow, GULL_DOCK_ROW - 1, 'R')
-  fill(HATCH.netToCol + 1, HATCH.col - 1, HATCH.gullRow, HATCH.gullRow, 'R')
+  // The net hangs left of the hatch, with a strip that leads across to it: whoever climbs is three tiles clear of
+  // the gull's place, which its dive does not reach before it is below him. The strip hangs a row under the deck, and
+  // only the hatch's own net goes on up from there: so whoever holds Up with a corner of him under the hatch is
+  // drawn into it. With the strip against the deck he had to be under it to four pixels.
+  fill(HATCH.netFromCol, HATCH.netToCol, HATCH.stripRow, GULL_DOCK_ROW - 1, 'R')
+  fill(HATCH.netToCol + 1, HATCH.col, HATCH.stripRow, HATCH.stripRow, 'R')
   fill(HATCH.col, HATCH.col, BOT_DECK_ROW, HATCH.gullRow - 1, 'R')
   fill(BOT.netCol, BOT.netCol, NET_DECK_ROW, NET_DECK_ROW + 4, 'R')
   for (const net of HOP.nets) fill(net.col, net.col, net.top, net.bottom, 'R')
@@ -168,6 +170,10 @@ const ART_KIT: ArtKit = {
     { kind: 'spar', from: [142.6, MOMENT.gullRow + 0.4], to: [150.2, MOMENT.gullRow + 1] },
     { kind: 'stay', from: [130.6, QUAY_ROW - 0.6], to: [142.6, MOMENT.gullRow + 0.6], sag: 14 },
     { kind: 'nest', at: [MOMENT.gullCol + 0.5, MOMENT.gullRow + 0.75] },
+    // What the strip at the hatch hangs from: short ropes under the deck.
+    { kind: 'stay', from: [HATCH.netFromCol + 0.5, HATCH.gullRow], to: [HATCH.netFromCol + 0.5, HATCH.stripRow] },
+    { kind: 'stay', from: [HATCH.netToCol + 0.5, HATCH.gullRow], to: [HATCH.netToCol + 0.5, HATCH.stripRow] },
+    { kind: 'stay', from: [HATCH.col - 1.5, HATCH.gullRow], to: [HATCH.col - 1.5, HATCH.stripRow] },
     { kind: 'nest', at: [HATCH.col + 1.8, HATCH.gullRow + 0.8], under: HATCH.gullRow - 1 },
   ],
   sails: [
