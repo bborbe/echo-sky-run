@@ -57,6 +57,16 @@ function takenWells(sim: SimState): number {
   return taken
 }
 
+/** The sound a stage of FISTS begins with. Both fists going up for the clap sound as one does in round 1. */
+const FISTS_STAGE_SOUND: Readonly<Record<string, SoundEvent | undefined>> = {
+  'clap-announce': 'fists-fist-up',
+  'clap-after': 'fists-clap',
+  pull: 'fists-stuck',
+  loose: 'fists-loose',
+  lying: 'fists-trip',
+  crash: 'fists-wall',
+}
+
 export class SoundWatcher {
   /** The events of the last step, in a fixed order. Reused: valid until the next `after`. */
   readonly events: SoundEvent[] = []
@@ -98,6 +108,8 @@ export class SoundWatcher {
   private fistsPhase: string | null = null
   private fistsLampLit = false
   private fistsHp = 0
+  private fistsRound = 0
+  private fistsSteps = 0
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
   before(sim: SimState, input: SimInput): void {
@@ -140,6 +152,8 @@ export class SoundWatcher {
       this.fistsPhase = boss.telegraph
       this.fistsLampLit = boss.lampLit === true
       this.fistsHp = boss.hp
+      this.fistsRound = boss.phase
+      this.fistsSteps = boss.steps ?? 0
     }
   }
 
@@ -271,6 +285,14 @@ export class SoundWatcher {
         if (boss.telegraph === 'announce' && this.fistsPhase !== 'announce') out.push('fists-fist-up')
         if (boss.telegraph === 'slam' && this.fistsPhase !== 'slam') out.push('fists-slam')
         if (!this.fistsLampLit && boss.lampLit === true && this.fistsHp > 0) out.push('fists-lamp-on')
+        // Rounds 2 and 3: each stage speaks as it begins, and he is heard running up before he runs.
+        if (boss.telegraph !== this.fistsPhase) {
+          const cue = FISTS_STAGE_SOUND[boss.telegraph ?? '']
+          if (cue !== undefined) out.push(cue)
+        }
+        if ((boss.steps ?? 0) > this.fistsSteps) out.push('fists-step')
+        // The hit that ends a round winds him up for the next one; the last one is the fall's.
+        if (boss.phase > this.fistsRound && !sim.boss.defeated()) out.push('fists-change')
       }
     }
 
