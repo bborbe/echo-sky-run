@@ -1040,7 +1040,6 @@ try {
       )
     },
     [SHIPPED_TILES.length + TEST_TILE_COUNT - 1],
-    null,
     { timeout: 5000 },
   )
   const sixAtEnd = await sixPage.evaluate(() => {
@@ -1081,7 +1080,6 @@ try {
       )
     },
     [SHIPPED_TILES.length + TEST_TILE_COUNT - 1],
-    null,
     { timeout: 5000 },
   )
   const sixBackAtTop = await sixPage.evaluate(() => ({
