@@ -2,6 +2,7 @@
  * The rendered sounds: every effect recipe and the music loop as sample buffers. Pure, so the render
  * worker builds it off the main thread and a test can build it in node.
  */
+import { renderDepartureMusic } from './departure-score.ts'
 import { RECIPE_IDS, RECIPES, type RecipeId } from './recipes.ts'
 import {
   MUSIC_SAMPLE_RATE,
@@ -44,6 +45,7 @@ export type ExtraMusicTrack = Exclude<MusicTrack, 'world-1' | 'boss' | 'ending'>
 export const EXTRA_TRACKS: Readonly<Record<ExtraMusicTrack, () => Float32Array>> = {
   'world-2': () => renderWorld2Music(),
   'heavy-lifting': () => renderHeavyLiftingMusic(),
+  'last-departure': () => renderDepartureMusic(),
   'world-3': () => renderPrismMusic(),
   ferrier: () => renderFerrierMusic(),
   'ferrier-chase': () => renderFerrierChaseMusic(),

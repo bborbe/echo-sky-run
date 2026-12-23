@@ -474,6 +474,8 @@ export type HarbourDecor =
    * water is `drop` px under the dock, a dock's own height over it when absent; a high quay says more.
    */
   | { readonly kind: 'piles'; readonly col: number; readonly row: number; readonly tiles: number; readonly drop?: number }
+  /** The boarded pit under a lift's planks, `floorRow` its bottom and `height` px deep. */
+  | { readonly kind: 'liftpit'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
   /** A ship's mast on her deck, `height` px tall: a yard with its furled sail, and shrouds down to the deck. */
   | { readonly kind: 'mast'; readonly col: number; readonly floorRow: number; readonly height: number }
   /** A ship's wheelhouse, standing on her deck. */
@@ -515,7 +517,7 @@ export interface Shallows {
  */
 export interface WinchHouse extends TileRegion {
   readonly shafts: readonly { readonly fromCol: number; readonly toCol: number }[]
-  /** The first column of each lit window, for a house that has its own; and a painted board on its wall. */
+  /** The columns its lit windows start at; the yard's own when absent; and a painted board on its wall. */
   readonly windows?: readonly number[]
   readonly sign?: { readonly col: number; readonly text: string }
 }
@@ -572,6 +574,29 @@ export interface CargoSignal {
   readonly afterF?: number
 }
 
+/** How a ship is built: a steam launch, or the great steamer that is the last to leave. */
+export type ShipBuild = 'launch' | 'steamer'
+
+/**
+ * A ship that casts off as Pip leaps. She is drawn with steam up, and shows it before he does: near her mark her
+ * stern lamp flashes, her whistle blows and the steam comes thick. She looks on and changes nothing.
+ */
+export interface Departure {
+  /** The ship, as her place in the level's `cargo`. */
+  readonly cargo: number
+  readonly build: ShipBuild
+  /** What her mooring line is fast to. It is gone as soon as she sails. */
+  readonly moor?: TilePoint
+}
+
+/** A painted board without a word: the ship leaves as Pip leaps, and a fast Echo brings him over her deck. */
+export interface DepartureBoard {
+  readonly col: number
+  readonly floorRow: number
+  /** How far its lower edge stands off the floor, in px: as low as every board when absent, or clear over a flag. */
+  readonly post?: number
+}
+
 /** A painted board about luring a Hook-Gull; `col` is its left edge in tiles. */
 export interface LureBoard {
   readonly col: number
@@ -581,10 +606,17 @@ export interface LureBoard {
 /** Brasswater Harbour's look: riveted docks over open turquoise water, an airship at its mooring. */
 export interface HarbourKit {
   readonly name: 'brasswater-harbour'
-  readonly horizon?: Pick<Horizon, 'sink'>
+  /** `openSea`: the painted harbour stands there once. Past its last quay lies open water. */
+  readonly horizon?: Pick<Horizon, 'sink'> & { readonly openSea?: boolean }
+  /** The hour. Absent is the harbour's bright day; `afternoon` has a warmer, lower light in the sky. */
+  readonly light?: 'afternoon'
   readonly cargo?: readonly CargoCrate[]
   /** Solid tiles drawn as a ship's side, her deck at the top. */
   readonly hulls?: readonly TileRegion[]
+  /** Solid tiles drawn as a breakwater of dressed stone, weeded at the waterline. */
+  readonly moles?: readonly TileRegion[]
+  /** Solid tiles that hang down from above, drawn as an iron beam with a banded buffer: an Echo stops at one. */
+  readonly beams?: readonly TileRegion[]
   readonly shallows?: readonly Shallows[]
   /** Solid ground at `row` drawn as a low dock at low tide: wet boards under a shallow film of water in front of Pip. */
   readonly lowDock?: readonly Shallows[]
@@ -603,6 +635,9 @@ export interface HarbourKit {
   readonly board?: 'ride'
   /** Boards that show what a Hook-Gull goes for: a ghost that flies, and not one that stands. No tile, no text, no rule. */
   readonly lureBoards?: readonly LureBoard[]
+  /** The ships that leave as he leaps, and the boards that show how to catch one. */
+  readonly departures?: readonly Departure[]
+  readonly departureBoards?: readonly DepartureBoard[]
   /** An airship over the level: what hangs in the air, and her sails behind it. */
   readonly aloft?: readonly Aloft[]
   readonly sails?: readonly Sail[]

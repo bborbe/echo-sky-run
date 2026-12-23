@@ -40,6 +40,8 @@
  * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from
  * it to cargo, and a ship only a sprinting Echo catches.
  * `test-rising` is the rising container's: a slow Echo passes under it just as it lifts clear.
+ * `test-current` is world 4's flowing water and Spark-Eel: a stream right to an Echo switch and its
+ * door, a stream with one eel, and a stream left with a pier in the middle.
  * `test-harbour-joined` is where nets and cargo meet: deck to net, net to deck, a lift beside a net and an
  * Echo ride to a net.
  * `test-2-1` is level 2-1's layout, plain: the pier, the dry dock, the first open water and the long ride.
@@ -47,6 +49,7 @@
  * `test-2-3` is level 2-3's layout, plain: nets, a guarding Hook-Gull lured by a moving Echo, and the airship.
  * `test-ferrier` is level 2-B's room, the Ferrier's three rounds: ride a container, glide on a slow Echo,
  * chase on a fast one.
+ * `test-2-4` is level 2-4's layout, plain: World 2's exam, from a departing tender to a fast Echo, a container and the last ship.
  * `test-4-1` is level 4-1's layout, plain: updrafts that lift an Echo with Pip on it, and a fan that reverses.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
