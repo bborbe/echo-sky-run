@@ -10,7 +10,6 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: a tall Echo switch: two `s` tiles directly above each other are one switch, 16 x 32 px, drawn as two stacked plates.
 - feat: in a level that declares `echoRooms` the whole ghost presses a switch: the plank and the body standing on it, as wide as Pip and as tall as Pip was when he left it (14 or 26 px). Every other level keeps the plank alone.
 - feat: test room `test-5-1` "BORROWED TIME", level 5-1's plain room (layout A "Four lamps"): four steps in one map, each its own room with one Echo, a sign that is read before the room begins and its won place — the ledge, the bait switch and 13-tile pit, the tunnel with a Royal Beetle, the gallery with the tall switch and the hatch — with three Relic Coins, the midpoint flag growing Pip before step 3, and a caged Royal Beetle in step 1. Its proofs run through `stepSim`: the scripted clear, the no-Echo and wasted-Echo cases, the raised beetle's search and `checkEchoRooms`.
 - feat: three Echo doors side by side in a floor draw as one 48 x 48 hatch, shut and open.

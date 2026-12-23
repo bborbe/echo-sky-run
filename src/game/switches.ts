@@ -52,8 +52,8 @@ export function createSwitchField(): SwitchField {
   return { switches: [], doors: [] }
 }
 
-export function createSwitch(x: number, y: number, w = ECHO_SWITCH_W, h = ECHO_SWITCH_H): EchoSwitch {
-  return { x, y, w, h }
+export function createSwitch(x: number, y: number): EchoSwitch {
+  return { x, y, w: ECHO_SWITCH_W, h: ECHO_SWITCH_H }
 }
 
 export function createDoor(x: number, y: number, w = DOOR_W, h = DOOR_H, latches = false): Door {
