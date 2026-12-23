@@ -25,7 +25,11 @@ export interface EchoRoomRule {
   readonly echoes: number | null
   /** The picture on the room's sign for what the Echo does here. */
   readonly picture: EchoPicture
-  /** The tile the room's sign stands on. */
+  /**
+   * The tile the room's sign stands on (bottom on the ground). Put it two tiles before the checkpoint
+   * that begins the room (or, for the first room, within the first screen), so the sign is read
+   * before the room begins.
+   */
   readonly sign: { readonly col: number; readonly row: number }
   /** Tile boxes where the room counts as won: with no Echoes left the room never restarts there. */
   readonly won: readonly EchoTileBox[]

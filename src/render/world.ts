@@ -8,7 +8,7 @@
 
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
-import { ECHO_LAMP_FLASH_F, ECHO_LAMP_RELIGHT_F, lampsLitWhileRelighting, type EchoRoomRule } from '../game/echo-rooms.ts'
+import { ECHO_LAMP_RELIGHT_F, lampsLitWhileRelighting, type EchoRoomRule } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, Stamp, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, gullAtHome, overlaps, type Enemy } from '../game/enemies.ts'
@@ -1901,91 +1901,168 @@ export class WorldPainter {
     }
   }
 
-  /** Lamp geometry: a 5 px lamp with a 2 px gap, used by the room signs and the corner lamps alike. */
-  private static readonly LAMP = 5
-  private static readonly LAMP_GAP = 2
+  /** A ghost of Pip in the corner and on the signs: 11 x 10 logical px, 3 px apart. */
+  private static readonly GHOST_W = 11
+  private static readonly GHOST_H = 10
+  private static readonly GHOST_GAP = 3
+  /** The corner plate's distance from the screen edge and its padding around the ghosts. */
+  private static readonly PLATE_X = 6
+  private static readonly PLATE_Y = 6
+  private static readonly PLATE_PAD = 3
 
   /**
-   * One Echo lamp. Lit is a filled square with a dark edge; dark is a hollow square, so lit and dark
-   * differ by fill as well as colour. A flashing lamp (the one just spent) is a filled red square with
-   * an outer ring, blinking for its short flash.
+   * Pip's head with ears as a little ghost, in the Echo's light blue: `o` outline (the eyes too), `e`
+   * fill, `r` the bright rim. The same shape filled or as a dashed outline says "one Echo left" or
+   * "spent" without relying on colour.
    */
-  private drawEchoLamp(ctx: CanvasRenderingContext2D, x: number, y: number, lit: boolean, flashF: number): void {
-    const s = WorldPainter.LAMP
-    if (flashF > 0) {
-      // Blink on the flash's own countdown (sim frames), so a frozen frame is reproducible.
-      const age = ECHO_LAMP_FLASH_F - flashF
-      const blink = Math.floor(age / 4) % 2 === 0
-      ctx.fillStyle = this.palette.outline
-      ctx.fillRect(x - 1, y - 1, s + 2, s + 2)
-      ctx.fillStyle = blink ? this.palette.white : this.palette.refuse
-      ctx.fillRect(x, y, s, s)
-      return
-    }
-    if (lit) {
-      ctx.fillStyle = this.palette.outline
-      ctx.fillRect(x, y, s, s)
-      ctx.fillStyle = this.palette.cream
-      ctx.fillRect(x + 1, y + 1, s - 2, s - 2)
-    } else {
-      ctx.fillStyle = this.palette.panel
-      ctx.fillRect(x, y, s, s)
-      ctx.fillStyle = this.palette.brassDark
-      ctx.fillRect(x, y, s, 1)
-      ctx.fillRect(x, y + s - 1, s, 1)
-      ctx.fillRect(x, y, 1, s)
-      ctx.fillRect(x + s - 1, y, 1, s)
+  private static readonly ECHO_GHOST: readonly string[] = [
+    '..oo...oo..',
+    '.orre.orre.',
+    '.oeeeeeeeo.',
+    'oeeeeeeeeeo',
+    'oreeeeeeeeo',
+    'oeooeeeooeo',
+    'oeooeeeooeo',
+    'oeeeeeeeeeo',
+    '.oeeeeeeeo.',
+    '..ooooooo..',
+  ]
+
+  /**
+   * One Echo ghost. `full` is filled in the Echo's light blue with dark eyes; `spent` is only the
+   * dashed outline of the same shape, no fill; `flash` is the white flash of a ghost just spent.
+   */
+  private drawEchoGhost(ctx: CanvasRenderingContext2D, x: number, y: number, look: 'full' | 'spent' | 'flash'): void {
+    const mask = WorldPainter.ECHO_GHOST
+    const solid = (col: number, row: number): boolean =>
+      row >= 0 && row < mask.length && col >= 0 && col < mask[row]!.length && mask[row]![col] !== '.'
+    for (let row = 0; row < mask.length; row++) {
+      const line = mask[row]!
+      for (let col = 0; col < line.length; col++) {
+        const ch = line[col]!
+        if (ch === '.') continue
+        if (look === 'flash') {
+          ctx.fillStyle = this.palette.white
+          ctx.fillRect(x + col, y + row, 1, 1)
+          continue
+        }
+        if (look === 'spent') {
+          const edge = !solid(col - 1, row) || !solid(col + 1, row) || !solid(col, row - 1) || !solid(col, row + 1)
+          if (!edge || (col + row) % 2 !== 0) continue
+          ctx.fillStyle = this.palette.echoDeep
+          ctx.fillRect(x + col, y + row, 1, 1)
+          continue
+        }
+        ctx.fillStyle = ch === 'o' ? this.palette.echoEdge : ch === 'r' ? this.palette.echoRim : this.palette.echo
+        ctx.fillRect(x + col, y + row, 1, 1)
+      }
     }
   }
 
-  /** The small picture of what the Echo does in a room, drawn in cream pixels on the sign's panel. */
+  /** Mini Pip, 6 x 7 px, standing: ears, orange head, brass goggles and a cream muzzle. */
+  private drawMiniPip(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => {
+      ctx.fillStyle = this.palette[ink]
+      ctx.fillRect(x + px, y + py, w, h)
+    }
+    rect('outline', 0, 1, 6, 6)
+    rect('outline', 0, 0, 2, 2)
+    rect('outline', 4, 0, 2, 2)
+    rect('fur', 1, 2, 4, 4)
+    rect('fur', 0, 1, 1, 1)
+    rect('fur', 5, 1, 1, 1)
+    rect('brass', 1, 3, 4, 1)
+    rect('lens', 2, 3, 1, 1)
+    rect('lens', 4, 3, 1, 1)
+    rect('cream', 2, 5, 2, 1)
+  }
+
+  /** The Echo's blue platform, 12 x 3 px, with a bright top rim. */
+  private drawMiniPlatform(ctx: CanvasRenderingContext2D, x: number, y: number, w = 12): void {
+    ctx.fillStyle = this.palette.echoEdge
+    ctx.fillRect(x, y, w, 3)
+    ctx.fillStyle = this.palette.echo
+    ctx.fillRect(x + 1, y, w - 2, 2)
+    ctx.fillStyle = this.palette.echoRim
+    ctx.fillRect(x + 1, y, w - 2, 1)
+  }
+
+  /**
+   * What the Echo does in a room, as a 24 x 10 picture on the sign's board:
+   *   stands — the blue platform with Pip standing on it;
+   *   moves  — the platform with two speed lines and an arrowhead to the right;
+   *   warps  — Pip, a dotted curve, the platform;
+   *   rises  — the platform with two arrowheads up.
+   */
   private drawEchoPicture(ctx: CanvasRenderingContext2D, x: number, y: number, picture: EchoRoomRule['picture']): void {
-    ctx.fillStyle = this.palette.cream
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => {
+      ctx.fillStyle = this.palette[ink]
+      ctx.fillRect(x + px, y + py, w, h)
+    }
     if (picture === 'stands') {
-      // An upright ghost, feet on the ground.
-      ctx.fillRect(x + 3, y + 1, 3, 5)
-      ctx.fillRect(x + 2, y + 6, 5, 1)
+      this.drawMiniPlatform(ctx, x + 6, y + 7)
+      this.drawMiniPip(ctx, x + 9, y + 1)
     } else if (picture === 'moves') {
-      // A ghost with two motion ticks trailing behind it.
-      ctx.fillRect(x + 5, y + 2, 3, 5)
-      ctx.fillRect(x + 4, y + 7, 5, 1)
-      ctx.fillRect(x + 0, y + 3, 3, 1)
-      ctx.fillRect(x + 1, y + 5, 3, 1)
+      this.drawMiniPlatform(ctx, x + 3, y + 7, 10)
+      // Two speed lines trailing behind, and a clear arrowhead pointing right.
+      rect('echoRim', 0, 3, 4, 1)
+      rect('echoRim', 0, 6, 5, 1)
+      rect('echoRim', 15, 2, 2, 7)
+      rect('echoRim', 15, 3, 3, 5)
+      rect('echoRim', 15, 4, 4, 3)
+      rect('echoRim', 15, 5, 6, 1)
     } else if (picture === 'warps') {
-      // A ring with a centre dot: a place to return to.
-      ctx.fillRect(x + 2, y + 1, 4, 1)
-      ctx.fillRect(x + 2, y + 6, 4, 1)
-      ctx.fillRect(x + 1, y + 2, 1, 4)
-      ctx.fillRect(x + 6, y + 2, 1, 4)
-      ctx.fillRect(x + 4, y + 4, 2, 2)
+      this.drawMiniPip(ctx, x + 1, y + 1)
+      this.drawMiniPlatform(ctx, x + 12, y + 7)
+      // The dotted curve from Pip back to the platform.
+      for (const [px, py] of [[8, 1], [9, 2], [10, 3], [11, 4], [12, 5], [11, 6], [9, 7]] as const) rect('echoRim', px, py, 1, 1)
     } else {
-      // An upward arrow: rises.
-      ctx.fillRect(x + 4, y + 0, 1, 2)
-      ctx.fillRect(x + 3, y + 2, 3, 1)
-      ctx.fillRect(x + 2, y + 3, 5, 1)
-      ctx.fillRect(x + 4, y + 4, 1, 4)
+      this.drawMiniPlatform(ctx, x + 6, y + 8, 12)
+      // Two clear arrowheads up, standing on the platform.
+      for (const px of [9, 15]) {
+        rect('echoRim', px, 0, 1, 1)
+        rect('echoRim', px - 1, 1, 3, 1)
+        rect('echoRim', px - 2, 2, 5, 1)
+        rect('echoRim', px, 3, 1, 5)
+      }
     }
   }
 
-  /** One room's sign: one lamp per Echo (lit), and the picture of what the Echo does there. No words. */
+  /**
+   * One room's sign: a board on a post, bottom on the ground, about 44 x 28 px plus its post. On top
+   * one ghost per Echo of the room (filled; none in a room without a limit), below the picture of
+   * what the Echo does there. No words. The board widens for more than three ghosts.
+   */
   private drawEchoSign(ctx: CanvasRenderingContext2D, room: EchoRoomRule): void {
-    if (room.echoes === null || room.echoes <= 0) return
-    const s = WorldPainter.LAMP
-    const gap = WorldPainter.LAMP_GAP
-    const w = 4 + 8 + 3 + room.echoes * (s + gap) - gap + 4
-    const h = 15
-    const left = Math.round(room.sign.col * TILE + TILE / 2 - w / 2)
-    const bottom = (room.sign.row + 1) * TILE
-    const top = bottom - h
+    const ghosts = room.echoes ?? 0
+    const ghostW = WorldPainter.GHOST_W
+    const gap = WorldPainter.GHOST_GAP
+    const rowW = ghosts > 0 ? ghosts * ghostW + (ghosts - 1) * gap : 0
+    const boardW = Math.max(44, rowW + 8)
+    const boardH = 28
+    const postH = 6
+    const left = Math.round(room.sign.col * TILE + TILE / 2 - boardW / 2)
+    const ground = (room.sign.row + 1) * TILE
+    const bottom = ground - postH
+    const top = bottom - boardH
+    // The post, bottom on the ground, and the board on top of it.
     ctx.fillStyle = this.palette.outline
-    ctx.fillRect(left, top, w, h)
+    ctx.fillRect(left + Math.floor(boardW / 2) - 2, bottom, 4, postH)
     ctx.fillStyle = this.palette.brass
-    ctx.fillRect(left + 1, top + 1, w - 2, h - 2)
+    ctx.fillRect(left + Math.floor(boardW / 2) - 1, bottom, 2, postH)
+    ctx.fillStyle = this.palette.outline
+    ctx.fillRect(left, top, boardW, boardH)
+    ctx.fillStyle = this.palette.brass
+    ctx.fillRect(left + 1, top + 1, boardW - 2, boardH - 2)
     ctx.fillStyle = this.palette.panel
-    ctx.fillRect(left + 2, top + 2, w - 4, h - 4)
-    this.drawEchoPicture(ctx, left + 5, top + 4, room.picture)
-    for (let i = 0; i < room.echoes; i++) {
-      this.drawEchoLamp(ctx, left + 16 + i * (s + gap), top + 5, true, 0)
+    ctx.fillRect(left + 2, top + 2, boardW - 4, boardH - 4)
+    // The ghosts on top, centred; the picture below them (centred when the room has no ghosts).
+    if (ghosts > 0) {
+      const gx = left + Math.round((boardW - rowW) / 2)
+      for (let i = 0; i < ghosts; i++) this.drawEchoGhost(ctx, gx + i * (ghostW + gap), top + 3, 'full')
+      this.drawEchoPicture(ctx, left + Math.round((boardW - 24) / 2), top + 15, room.picture)
+    } else {
+      this.drawEchoPicture(ctx, left + Math.round((boardW - 24) / 2), top + 9, room.picture)
     }
   }
 
@@ -1997,9 +2074,10 @@ export class WorldPainter {
   }
 
   /**
-   * World 5's per-room Echo lamps in the corner: lit for each Echo left, dark for each spent, so an
-   * empty supply still shows its dark lamps. A lamp that goes out flashes; after a room restart the
-   * lamps light up one after the other within `ECHO_LAMP_RELIGHT_F` frames.
+   * World 5's per-room Echo supply in the corner: one ghost per Echo of the room, filled for each
+   * Echo left and a dashed outline for each one spent, on a dark plate 6 px from the screen edge with
+   * 3 px of padding. A ghost that is spent flashes white for its 20 frames and then turns into the
+   * outline; after a room restart the ghosts fill again one after the other within 30 frames.
    */
   private drawEchoRoomLamps(
     ctx: CanvasRenderingContext2D,
@@ -2008,20 +2086,24 @@ export class WorldPainter {
     flashF: number,
     relightF: number,
   ): void {
-    const s = WorldPainter.LAMP
-    const gap = WorldPainter.LAMP_GAP
-    const w = 6 + limit * (s + gap) - gap
-    const h = s + 6
-    ctx.fillStyle = this.palette.brass
-    ctx.fillRect(ECHO_BADGE_X, ECHO_BADGE_Y, w, h)
+    const ghostW = WorldPainter.GHOST_W
+    const gap = WorldPainter.GHOST_GAP
+    const pad = WorldPainter.PLATE_PAD
+    const px = WorldPainter.PLATE_X
+    const py = WorldPainter.PLATE_Y
+    const w = pad * 2 + limit * ghostW + Math.max(0, limit - 1) * gap
+    const h = pad * 2 + WorldPainter.GHOST_H
+    ctx.fillStyle = this.palette.outline
+    ctx.fillRect(px - 1, py - 1, w + 2, h + 2)
     ctx.fillStyle = this.palette.panel
-    ctx.fillRect(ECHO_BADGE_X + 1, ECHO_BADGE_Y + 1, w - 2, h - 2)
+    ctx.fillRect(px, py, w, h)
     const lit = relightF >= 0 && relightF < ECHO_LAMP_RELIGHT_F ? lampsLitWhileRelighting(limit, relightF) : left
     for (let i = 0; i < limit; i++) {
-      const x = ECHO_BADGE_X + 4 + i * (s + gap)
-      const y = ECHO_BADGE_Y + 4
-      const lampFlash = relightF < 0 && flashF > 0 && i === left ? flashF : 0
-      this.drawEchoLamp(ctx, x, y, i < lit, lampFlash)
+      const gx = px + pad + i * (ghostW + gap)
+      const gy = py + pad
+      if (i < lit) this.drawEchoGhost(ctx, gx, gy, 'full')
+      else if (relightF < 0 && flashF > 0 && i === left) this.drawEchoGhost(ctx, gx, gy, 'flash')
+      else this.drawEchoGhost(ctx, gx, gy, 'spent')
     }
   }
 

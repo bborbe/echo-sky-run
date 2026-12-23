@@ -47,7 +47,8 @@ export const ECHO_ROOMS_COLS = {
   goal: 60,
   signA: 5,
   signB: 18,
-  signC: 38,
+  // Two tiles before the checkpoint that begins room 2, so the sign is read before the room begins.
+  signC: 33,
 } as const
 
 function buildRows(): readonly string[] {
