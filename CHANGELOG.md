@@ -14,6 +14,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the first plain room of level 3-1 "Leave a Light" is playable at `?level=test-leave-a-light`, unlisted. A glow well's treasure can be a glow seed placed by coordinates (its gate stays open once taken), and a test room can declare its own sign text.
 
+## v0.37.0
+
 - feat: level 2-2, Heavy Lifting: the accepted room `?level=test-2-2` as a shipped level, in the Brasswater Harbour look and on the `heavy-lifting` track. It has its own medal table (author 2347, gold 3130, silver 3912, bronze 4694 frames), a golden replay, and four scripted routes — the careful clear, all three Relic Coins in one run, a missed moment recovered, and the fast line that earns the author medal. The toolkit's check M reads the step Echoes of a momentum level's own route and names its switch-holder, which is timed at the gate; the jitter and safe-spot checks can play a scripted route that presses the run key itself (`sprint: 'route'`), which a level with a slow Echo at its moment needs.
 
 - feat: level 2-2 has its own music, `heavy-lifting`: the harbour tune on the same instruments, only slower (82 beats a minute instead of 96). The test room `?level=test-2-2` plays it; 2-1 and the other harbour rooms keep their track.
