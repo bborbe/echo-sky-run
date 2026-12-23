@@ -149,6 +149,8 @@ export function overEcho(run: Run): Keys {
   const ghost = run.sim.field.echoes.at(-1)
   if (ghost === undefined) return {}
   const off = ghost.x + ghost.w / 2 - (p.x + PLAYER_W / 2)
+  // On it, letting go is what stops him: the Echo carries him and grips. Then he edges back to its middle.
+  if (p.grounded) return Math.abs(p.vx) > 0.2 ? {} : { right: off > 6, left: off < -6 }
   const drift = (ghost.vx ?? 0) - p.vx
   return { right: off + drift * 8 > 2, left: off + drift * 8 < -2, sprint: true }
 }
@@ -274,7 +276,7 @@ export const CATCH: Launch = { runFrom: mid(121), jumpAt: PRACTICE.dockEnd * TIL
 export function boardShip(run: Run, ship: number): void {
   const p = run.sim.player
   const deck = run.sim.cargo.cargo[ship]
-  run.must('at her stern', () => p.x > deck.x - TILE, {}, 240)
+  run.must('at her stern', () => p.x > deck.x - TILE - 4, {}, 240)
   // Off the front of the Echo, and steering for the middle of her deck.
   run.must('aboard', () => riding(run, ship), () => {
     const off = deck.x + deck.w / 2 - p.x - p.vx * 12
@@ -307,6 +309,13 @@ export const DEPARTURE: Moment = {
   on: { runFrom: BOX_FAR + 10, jumpAt: BOX_FAR + (MOMENT.boxCols - 1) * TILE + 8, echoAt: 20, fast: true },
 }
 
+/** From anywhere on the mole onto the container. */
+export function hopAboard(run: Run): void {
+  run.walkTo(mid(MOMENT.mole.to))
+  run.hop('onto the container', { right: true }, 8)
+  if (!riding(run, CARGO_INDEX.box)) throw new Error('not on the container')
+}
+
 /** The first half: out to the container, and with it to the far end. */
 export function toBox(run: Run, keys: Launch = DEPARTURE.out, { coin = false }: Options = {}): void {
   const { sim } = run
@@ -320,8 +329,10 @@ export function toBox(run: Run, keys: Launch = DEPARTURE.out, { coin = false }: 
     run.hop('the coin', () => ({ right: p.vx < speed }))
     if (!coinTaken(run, COIN_COLS.channel)) throw new Error('no coin over the channel')
   }
-  run.must('near the container', () => p.x > box.x - 5 * TILE, {}, 240)
-  run.must('on the container', () => riding(run, CARGO_INDEX.box), { right: true }, 90)
+  run.must('near the mole', () => p.x > (MOMENT.mole.from - 4) * TILE, {}, 240)
+  // Off the front of the Echo and down onto the mole; then on foot under the beam to its end.
+  run.must('on the mole', () => p.grounded && feet(sim) === DOCK_ROW * TILE, () => ({ right: p.grounded || p.x < mid(MOMENT.mole.from + 1) }), 240)
+  hopAboard(run)
   run.must('out over the channel', () => box.x === BOX_FAR, {}, 400)
 }
 
@@ -367,7 +378,7 @@ export interface Try {
   readonly jumpAt: number
   /** Frames after the jump for the Echo; for a standing one, when he starts to brake. */
   readonly echoAt: number
-  /** Frames on the Echo before he jumps off it, or `step`: he steps off its front once he is over `deck`. */
+  /** Frames on the Echo before he jumps off it, or `step`: he steps off its front a tile and a half before `deck`, and comes down on it. */
   readonly leave: number | 'step'
 }
 
@@ -402,7 +413,7 @@ export function attempt(run: Run, { echo, sprint, jumpAt, echoAt, leave }: Try, 
       run.step({ right: true, sprint: true, jump: g < 30, jumpPressed: g++ === 0 })
       continue
     }
-    off ||= onF >= 0 && leave === 'step' && p.grounded && p.x > deck.x
+    off ||= onF >= 0 && leave === 'step' && p.grounded && p.x > deck.x - 1.5 * TILE
     run.step(off ? { right: p.x < deck.x + deck.w - 30, sprint: true } : overEcho(run))
   }
   return null
@@ -449,4 +460,54 @@ export function attemptStanding(run: Run, edge: number, { before, brakeAt, again
   run.until(() => lost() || p.x >= ghost.x + ghost.w - 6 || !p.grounded, { right: true, sprint: true }, 60)
   let f = 0
   return run.until(() => lost() || there(sim), () => ({ right: true, sprint: true, jump: f < 30, jumpPressed: f++ === 0 }), 140) && !lost()
+}
+
+/** Two hundred tries by a player who is roughly right and never exact, the same two hundred each time. */
+export const CARELESS_TRIES = 200
+
+/** One of them, told apart by its number. */
+export interface Careless {
+  /** Px before the edge at which he jumps. */
+  readonly before: number
+  readonly echoAt: number
+  /** How far past (before, when negative) the near edge of the landing place he has to be to start walking off the Echo; he waits for it, or `stays` until it fades. */
+  readonly offAt: number
+  /** Frames the jump key stays down after the Echo's press. */
+  readonly heldF: number
+}
+
+export function carelessTries(): Careless[] {
+  let s = 7
+  const next = (): number => (s = (s * 48271) % 2147483647) / 2147483647
+  return Array.from({ length: CARELESS_TRIES }, () => ({ before: 4 + next() * 50, echoAt: Math.round(6 + next() * 26), offAt: -90 + next() * 110, heldF: Math.round(next() * 40) }))
+}
+
+export interface CarelessWay {
+  readonly sprint: boolean
+  /** He lets go of the jump key late, by the try's own number of frames, instead of with the Echo. */
+  readonly holds?: boolean
+  /** He never walks off: he stands until the Echo is gone. */
+  readonly stays?: boolean
+}
+
+/** Play one careless try. True when he gets there alive. */
+export function attemptCareless(run: Run, edge: number, t: Careless, way: CarelessWay, { deck, there }: Aim): boolean {
+  const { sim } = run
+  const p = sim.player
+  const deaths = sim.deaths
+  run.until(() => p.x >= edge - t.before, { right: true, sprint: way.sprint }, 300)
+  for (let f = 0; f <= t.echoAt; f++) {
+    run.step({ right: true, sprint: way.sprint || f === t.echoAt, jump: true, jumpPressed: f === 0, echoPressed: f === t.echoAt })
+  }
+  let off = false
+  let on = false
+  for (let f = 0; f < 420; f++) {
+    if (there(sim)) return true
+    if (sim.deaths > deaths || p.y > (DOCK_ROW + 3) * TILE) return false
+    on ||= p.grounded
+    off ||= way.stays !== true && on && p.grounded && p.x > deck.x + t.offAt
+    const jump = way.holds === true && f < t.heldF
+    run.step(off ? { right: p.x < deck.x + deck.w - 30, sprint: true } : { ...overEcho(run), jump })
+  }
+  return false
 }

@@ -9,7 +9,7 @@ import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import {
   BEATS, CATCH, DEPARTURE, FERRY, MAP, MESSENGER, Run, beat2, beat4, beat5, beat6, climbOut, feet, launch, mid, missAndReturn, returnToDock, standingAt, toBox,
-  boardShip, type Keys,
+  boardShip, hopAboard, type Keys,
 } from './test-2-4-player.ts'
 import { COIN_RUN, SMALL_RUN } from './test-2-4.runs.ts'
 import {
@@ -58,11 +58,11 @@ describe('test-2-4', () => {
     if (resolved.kind === 'unknown') throw new Error('did not resolve')
     expect(resolved.kind).toBe('test')
     expect(resolved.rows).toEqual(LEVEL_ROWS)
-    expect([MAP.cols, MAP.rows]).toEqual([304, 39])
+    expect([MAP.cols, MAP.rows]).toEqual([306, 39])
     expect(simRulesFor('test-2-4')).toEqual({ momentumEcho: true, echoByRunKey: true, cargo: CARGO })
     const count = (ch: string): number => LEVEL_ROWS.join('').split(ch).length - 1
-    expect([...'SFicC?pbxsDkr'].map((ch) => [ch, count(ch)])).toEqual([
-      ['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 6], ['?', 1], ['p', 1], ['b', 2], ['x', 1], ['s', 1], ['D', 1], ['k', 0], ['r', 0],
+    expect([...'SFicC?pbxsDkrH'].map((ch) => [ch, count(ch)])).toEqual([
+      ['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 6], ['?', 1], ['p', 1], ['b', 2], ['x', 1], ['s', 1], ['D', 1], ['k', 0], ['r', 0], ['H', 1],
     ])
     expect(LEVEL_META.artKit.name).toBe('brasswater-harbour')
   })
@@ -200,7 +200,7 @@ describe('the moment', () => {
     expect(run.sim.player.x).toBeLessThan(MOMENT.boxCol * TILE)
     const { cargo } = run.sim.cargo
     expect([cargo[CARGO_INDEX.box].x, cargo[CARGO_INDEX.ship].sailed]).toEqual([MOMENT.boxCol * TILE, 0])
-    run.hop('onto the container', { right: true }, 8)
+    hopAboard(run)
     run.must('out over the channel', () => cargo[CARGO_INDEX.box].x === (MOMENT.boxCol + MOMENT.boxTiles) * TILE, {}, 400)
     launch(run, DEPARTURE.on)
     boardShip(run, CARGO_INDEX.ship)
@@ -215,6 +215,37 @@ describe('the moment', () => {
     expect(run.sim.player.x).toBeLessThan(MOMENT.pierEnd * TILE)
     beat6(run)
     expect(run.sim.cargoRiding).toBe(CARGO_INDEX.ship)
+  })
+
+  // The jump key still down as he comes down on the Echo jumps once more: the rule every level shares. It is not
+  // this room's to change, so this only says what happens: with the key let go, he stands.
+  it.each([
+    [0, true],
+    [30, false],
+  ])('leaves him standing on the last Echo when he lets go of jump, and hops him off it when he does not (held %i frames more)', (held, stands) => {
+    const run = before(6)
+    toBox(run)
+    const p = run.sim.player
+    run.must('the take-off', () => p.x >= DEPARTURE.on.jumpAt, { right: true })
+    for (let f = 0; f <= 20; f++) run.step({ right: true, sprint: true, jump: true, jumpPressed: f === 0, echoPressed: f === 20 })
+    let landed = -1
+    let left = -1
+    for (let f = 0; f < 60; f++) {
+      run.step({ jump: f < held })
+      if (landed < 0 && p.grounded) landed = f
+      if (landed >= 0 && left < 0 && !p.grounded) left = f
+    }
+    expect(landed).toBeGreaterThanOrEqual(0)
+    expect(left).toBe(stands ? -1 : landed + 1)
+  })
+
+  it('shows its hint as he drops off the stopped Echo onto the mole', () => {
+    const run = before(6)
+    launch(run, DEPARTURE.out)
+    expect(run.sim.hintSeen).toBe(false)
+    run.until(() => run.sim.hintSeen, {}, 300)
+    expect([run.sim.hintSeen, run.sim.deaths]).toEqual([true, 0])
+    expect(LEVEL_META.hint).toContain('stand still')
   })
 
   it('puts the ship farther from the container than any earlier landing place, and moves both under him', () => {
@@ -337,8 +368,8 @@ describe('what he sees', () => {
       }
     }
     for (const c of CARGO) places.push([Math.floor(c.col), c.row])
-    // Two roofs, both inside the picture: the warehouse with its eave, and the dock over the shallows.
-    const roofed = (col: number, row: number): boolean => row > DOCK_ROW || (col >= GATE.eaveFrom && col <= GATE.wallTo)
+    // Roofs, all inside the picture: the warehouse with its eave, the dock over the shallows, and the two beams.
+    const roofed = (col: number, row: number): boolean => row > DOCK_ROW || (col >= GATE.eaveFrom && col <= GATE.wallTo) || col === MOMENT.moleBeam || col === MOMENT.quayBeam
     for (const [col, row] of places) {
       expect(row, `${col},${row}`).toBeGreaterThanOrEqual(9)
       if (roofed(col, row)) continue
@@ -368,8 +399,7 @@ describe('what he sees', () => {
 
   it('shows a buoy ahead from the container’s left end, where a player who only hopped onto it stands', () => {
     const run = standingAt(mid(MOMENT.mole.to), DOCK_ROW)
-    run.hop('onto the container', { right: true }, 8)
-    expect(run.sim.cargoRiding).toBe(CARGO_INDEX.box)
+    hopAboard(run)
     run.wait(400)
     const col = LEVEL_META.artKit.name === 'brasswater-harbour' ? LEVEL_META.artKit.buoys?.cols.find((c) => c > MOMENT.boxCol + MOMENT.boxTiles) : undefined
     expect(run.sim.player.x).toBeLessThan((MOMENT.boxCol + MOMENT.boxTiles + 4) * TILE)
@@ -387,18 +417,18 @@ describe('what he sees', () => {
     shows(goods, 38, YARD_ROW - 1, 1)
   })
 
-  it('shows the mole for three quarters of a second before a fast rider steps off for it', () => {
+  it('shows the mole and its flag for a second before a fast rider is over it, where the beam stops him', () => {
     const run = before(6)
     let seen = -1
-    let stepped = -1
+    let over = -1
     const step = run.step.bind(run)
     run.step = (keys: Keys = {}): void => {
       step(keys)
-      if (seen < 0 && run.camera.x + run.camera.width >= (MOMENT.mole.to + 1) * TILE) seen = run.keys.length
-      if (seen >= 0 && stepped < 0 && keys.right === true && run.sim.player.grounded) stepped = run.keys.length
+      if (seen < 0 && run.camera.x + run.camera.width >= (MOMENT.mole.from + 2) * TILE) seen = run.keys.length
+      if (over < 0 && run.sim.player.x >= MOMENT.mole.from * TILE) over = run.keys.length
     }
     toBox(run)
     expect(seen).toBeGreaterThan(0)
-    expect(stepped - seen).toBeGreaterThanOrEqual(45)
+    expect(over - seen).toBeGreaterThanOrEqual(60)
   })
 })

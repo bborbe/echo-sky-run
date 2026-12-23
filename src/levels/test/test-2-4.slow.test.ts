@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { SimState } from '../../game/sim.ts'
 import { TILE } from '../../physics/constants.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
-import { Run, attempt, attemptStanding, feet, mid, standingAt, type Aim, type StandingTry, type Try } from './test-2-4-player.ts'
+import {
+  CARELESS_TRIES, Run, attempt, attemptCareless, attemptStanding, carelessTries, feet, mid, standingAt, type Aim, type StandingTry, type Try,
+} from './test-2-4-player.ts'
 import { CARGO_INDEX, DOCK_ROW, MOMENT, PRACTICE } from './test-2-4.level.ts'
 
 // The two departures of level 2-4, swept: which launches catch a ship, and which never do. Every sweep is a
@@ -117,7 +119,8 @@ describe.each(SPOTS)('%s', (_name, from, edge, ship) => {
     else expect(caught / tries).toBeLessThan(0.02)
   })
 
-  it('is caught by every fast Echo he steps off over her deck, in 180 frames after a jump within a tile of the edge', () => {
+  // Whoever waits until he is right over her takes up to 210 frames at a run; the Echo lives for 240.
+  it('is caught by every fast Echo he steps off just before her stern, in 180 frames after a jump within a tile of the edge', () => {
     for (const full of [false, true]) {
       for (const tall of [false, true]) {
         const { caught } = sweep(from({ full, tall }), edge, (s) => aboard(s, ship), 'fast', ['step'])
@@ -146,6 +149,47 @@ describe('the way out over the channel', () => {
     const base = standingAt(mid(184), DOCK_ROW, { full: true })
     for (const echo of ['slow', 'fast'] as const) {
       expect(sweep(base, PIER_EDGE, (s) => aboard(s, CARGO_INDEX.ship), echo).caught, echo).toEqual([])
+    }
+  })
+})
+
+// Two hundred launches a player gets roughly right: a jump up to three and a half tiles before the edge, the Echo
+// anywhere on the way up or down. Whoever then lets go and stands still arrives every time.
+describe('a careless player', () => {
+  const TRIES = carelessTries()
+  type Way = readonly [name: string, from: (o: Parameters<typeof standingAt>[2]) => Run, edge: number, aim: (sim: SimState) => Aim]
+  const WAYS: readonly Way[] = [
+    ['the mole, from the pier', (o: Parameters<typeof standingAt>[2]) => standingAt(mid(184), DOCK_ROW, o), PIER_EDGE, () => MOLE],
+    ['the ship, from the container', onBox, BOX_EDGE, (sim: SimState) => aboard(sim, CARGO_INDEX.ship)],
+  ]
+  const passed = (way: Way, sprint: boolean, o: { tall: boolean; full: boolean }, more: { holds?: boolean; stays?: boolean }): number => {
+    const [, from, edge, aim] = way
+    const base = from(o)
+    return TRIES.filter((t) => {
+      const run = new Run(cloneSim(base.sim))
+      return attemptCareless(run, edge, t, { sprint, ...more }, aim(run.sim))
+    }).length
+  }
+  const KINDS = [false, true].flatMap((sprint) => [{ tall: false, full: false }, { tall: false, full: true }, { tall: true, full: true }].map((o) => [sprint, o] as const))
+
+  it.each(WAYS)('reaches %s every time when he stands still on the Echo until it is gone', (...way) => {
+    for (const [sprint, o] of KINDS) expect(passed(way, sprint, o, { stays: true }), `${sprint} ${JSON.stringify(o)}`).toBe(CARELESS_TRIES)
+  })
+
+  it.each(WAYS)('reaches %s four times in five even when he walks off up to five tiles early', (...way) => {
+    for (const [sprint, o] of KINDS) {
+      const n = passed(way, sprint, o, {})
+      process.stdout.write(`${way[0]}: walks off, sprint ${sprint} ${JSON.stringify(o)}: ${n}\n`)
+      expect(n).toBeGreaterThanOrEqual(CARELESS_TRIES * 0.8)
+    }
+  })
+
+  // Weaker, and known: the jump key held into the landing hops him off the Echo once more.
+  it.each(WAYS)('reaches %s two times in three with the jump key let go late as well', (...way) => {
+    for (const [sprint, o] of KINDS) {
+      const n = passed(way, sprint, o, { holds: true })
+      process.stdout.write(`${way[0]}: holds jump, sprint ${sprint} ${JSON.stringify(o)}: ${n}\n`)
+      expect(n).toBeGreaterThanOrEqual(CARELESS_TRIES * 0.66)
     }
   })
 })
