@@ -117,6 +117,8 @@ function buildRows(): readonly string[] {
   fill(LIFT.belt, LIFT.ledge, LIFT.run, LIFT.run, '>')
   fill(LIFT.from - 1, LIFT.belt + 1, LEDGE - 4, LIFT.top - 1, 'E')
   room(LIFT.ledge, LIFT.down, LEDGE - 6, LEDGE)
+  // Who runs into the saw does not lose the ride: his flag stands where he lands.
+  put('f', LIFT.ledge, LEDGE - 1)
   fill(LIFT.saw, LIFT.sawEnd, LEDGE - 1, LEDGE - 1, 'z')
 
   // Step 4: two steps down to a stream. The wall over it lets him pass on his Echo and swimming. Who comes without one

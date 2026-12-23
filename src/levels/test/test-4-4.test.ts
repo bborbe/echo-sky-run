@@ -7,7 +7,7 @@ import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { logicalViewWidth } from '../../render/camera.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
-import { BELT, BLOCK_ROW, FLOOD, FLOOR, FOOT, GALLERY, GATE, HALL, LEVEL_ROWS, LIFT, LOCH, PIT, POOL, RIM, SHAFT, STEPS, STREAM, TUBE } from './test-4-4.level.ts'
+import { BELT, BLOCK_ROW, FLOOD, FLOOR, FOOT, GALLERY, GATE, HALL, LEDGE, LEVEL_ROWS, LIFT, LOCH, PIT, POOL, RIM, SHAFT, STEPS, STREAM, TUBE } from './test-4-4.level.ts'
 import { MAP, Pilot, RULES, allPlaces, belt, fan, flood, lift, loch, out, outOfPit, playOn, playRoom, shaft, stair, standing, stream, works } from './test-4-4-player.ts'
 
 // Level 4-4's room, played through the real fixed step. What must not be possible is in `test-4-4.slow.test.ts`.
@@ -35,7 +35,7 @@ describe('test-4-4', () => {
     expect(resolved.rows).toEqual(LEVEL_ROWS)
     expect(simRulesFor('test-4-4')).toEqual({})
     const count = (ch: string): number => LEVEL_ROWS.join('').split(ch).length - 1
-    expect([...'SFicCfrsDTZ?'].map((ch) => `${ch}${count(ch)}`).join(' ')).toBe('S1 F1 i1 c3 C4 f1 r0 s1 D1 T1 Z2 ?0')
+    expect([...'SFicCfrsDTZ?'].map((ch) => `${ch}${count(ch)}`).join(' ')).toBe('S1 F1 i1 c3 C4 f2 r0 s1 D1 T1 Z2 ?0')
     expect(findSaws(MAP).map(({ side, fault }) => [side, fault])).toEqual([['floor', null], ['right', null]])
   })
 
@@ -149,6 +149,19 @@ describe('the steps', () => {
         expect(p.row).toBe(FLOOR)
         expect(p.sim.frames - from).toBeLessThan(200)
       }
+    }
+  })
+
+  it('step 3: the ride ends at a flag, so who runs into the saw comes back on the ledge', () => {
+    for (const tall of [false, true]) {
+      const p = standing(29, FLOOR, tall)
+      lift(p)
+      expect(p.sim.respawn.x).toBe(LIFT.ledge * TILE)
+      const before = p.sim.deaths
+      for (let f = 0; f < 600 && p.sim.deaths === before; f++) p.step(p.steer(LIFT.saw + 0.6))
+      p.wait(240)
+      if (!tall) expect(p.sim.deaths).toBe(1)
+      expect([p.row, p.col < LIFT.saw]).toEqual([LEDGE, p.sim.deaths > 0])
     }
   })
 
