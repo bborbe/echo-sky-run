@@ -14,6 +14,7 @@ import type { EnemyLight } from './art/prism.ts'
 import { SHADE_H } from './art/tempest.ts'
 import { VIEW_H } from './camera.ts'
 import { Afloat } from './tempest-afloat.ts'
+import { drawStorm, inStorm, stormAt } from './tempest-storm.ts'
 import { TempestFlags } from './tempest-flag.ts'
 import { TempestMachines } from './tempest-machines.ts'
 import type { BoardArt, BoardPaint, PropCell } from './world.ts'
@@ -201,14 +202,21 @@ export class TempestArt {
   private readonly glows = new Map<string, HTMLCanvasElement>()
   private beam: HTMLCanvasElement | null = null
   private cone: HTMLCanvasElement | null = null
+  /** The storm of the moment: the frame Pip entered its stretch, how many storms there have been, and whether he was in it last frame. */
+  private stormFrom: number | null = null
+  private stormN = 0
+  private wasInStorm = false
 
   constructor(kit: TempestKit, palette: Palette) {
     this.kit = kit
     this.palette = palette
   }
 
-  /** All of it that lies behind Pip, the enemies and the air. `frames` drives the scenery and stands still under reduced motion. */
-  draw(ctx: Ctx, map: TileMap, viewW: number, camX: number, clock: number, still: boolean): void {
+  /**
+   * All of it that lies behind Pip, the enemies and the air. `frames` drives the scenery and stands still under reduced
+   * motion. With `pipX` and `viewTop` given, the storm of the moment (`kit.storm`) strikes when Pip enters its stretch.
+   */
+  draw(ctx: Ctx, map: TileMap, viewW: number, camX: number, clock: number, still: boolean, pipX?: number, viewTop?: number): void {
     const frames = still ? 0 : clock
     const seen = (x: number, reach: number): boolean => x + reach >= camX && x - reach <= camX + viewW
     this.drawLight(ctx, map, seen, frames)
@@ -239,6 +247,20 @@ export class TempestArt {
       ctx.drawImage(art[((step % WHEEL_STEPS) + WHEEL_STEPS) % WHEEL_STEPS], x - w.reach, Math.round(w.row * TILE) - w.reach)
     }
     for (const s of this.kit.signals ?? []) if (seen(s.col * TILE, SIGNAL_W)) this.drawSignal(ctx, s, clock, still)
+    // The storm of the moment: scenery, and under reduced motion it stays calm.
+    if (this.kit.storm !== undefined && pipX !== undefined && viewTop !== undefined) {
+      const inside = inStorm(this.kit, pipX)
+      if (inside && !this.wasInStorm) {
+        this.stormFrom = clock
+        this.stormN += 1
+      }
+      if (!inside) this.stormFrom = null
+      this.wasInStorm = inside
+      if (!still && this.stormFrom !== null) {
+        const storm = stormAt(clock - this.stormFrom, this.stormN)
+        if (storm !== null) drawStorm(ctx, storm, this.kit, camX, viewW, viewTop, map.rows * TILE)
+      }
+    }
   }
 
   /** The halo behind an Echo: a hall's back wall hides the one on the painted canvas. */

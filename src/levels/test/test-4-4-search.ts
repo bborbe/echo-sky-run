@@ -70,7 +70,6 @@ export function hunt({ from, cols, goal, echoes = Infinity, without = '', shut =
     const at = random() < 0.5 ? random() : 1 - random() * random()
     const node = pool[Math.min(pool.length - 1, Math.floor(at * pool.length))]
     const sim = cloneSim(node.sim)
-    const { power } = sim
     let left = node.left
     tries: for (let move = 0; move < 4; move++) {
       const way = random()
@@ -86,7 +85,8 @@ export function hunt({ from, cols, goal, echoes = Infinity, without = '', shut =
         done += 1
         if (echoPressed && charge > 0) left -= 1
         const p = sim.player
-        if (sim.deaths > 0 || sim.power !== power || p.x < cols[0] * TILE || p.x > cols[1] * TILE) break tries
+        // A hit is not a reason to give up: Super Pip who takes one goes on small, and a way through at the price of a hit counts.
+        if (sim.deaths > 0 || p.x < cols[0] * TILE || p.x > cols[1] * TILE) break tries
         if (foul?.(sim) === true) break tries
         if (goal(sim)) return sim
       }

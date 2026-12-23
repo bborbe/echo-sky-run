@@ -10,7 +10,7 @@ import { runLevel44CoinRoute, runLevel44FastRoute, runLevel44Route } from './lev
 import { relicsKey, timesKey } from './revisions.ts'
 import { showsSignText } from './sign-text.ts'
 import { simRulesFor } from './sim-rules.ts'
-import { BLOCK_ROW, FLOOD, LEVEL_META as ROOM_META, LEVEL_ROWS as ROOM_ROWS, RIM, STEPS } from './test/test-4-4.level.ts'
+import { BLOCK_ROW, CANOPY, FLOOD, LEVEL_META as ROOM_META, LEVEL_ROWS as ROOM_ROWS, RIM, STEPS } from './test/test-4-4.level.ts'
 
 const MAP = parseLevel(LEVEL_4_4_ROWS)
 const IDLE = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
@@ -24,7 +24,7 @@ describe('level 4-4, Eye of the Storm', () => {
     expect(roomKit).toEqual(levelKit)
     // The one addition is the storm of the moment, over the flood.
     expect(storm).toBeUndefined()
-    expect(levelStorm).toEqual({ fromCol: FLOOD.from, toCol: FLOOD.end })
+    expect(levelStorm).toEqual({ fromCol: FLOOD.from, toCol: FLOOD.end, row: CANOPY })
     expect([LEVEL_META.artKit.name, LEVEL_META.artKit.board, LEVEL_META.music]).toEqual(['tempest-works', undefined, 'world-4'])
     expect(simRulesFor('4-4')).toEqual({})
     expect(simRulesFor('4-4')).toEqual(simRulesFor('test-4-4'))

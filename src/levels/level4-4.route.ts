@@ -79,6 +79,9 @@ export class Level44Player {
   /** He holds the jump key: before he can press it again he lets go of it for a frame. */
   private held = false
   private deaths = 0
+  private halted = false
+  /** Why the route stopped, when it did. */
+  failure: string | null = null
   echoesPlaced = 0
 
   constructor(options: Level44Options = {}) {
@@ -86,15 +89,22 @@ export class Level44Player {
     this.coins = options.coins === true
   }
 
-  /** The input for the next fixed step. */
+  /** The input for the next fixed step. A route that can go no further stops here and asks for nothing more. */
   input(sim: SimState): SimInput {
+    if (this.halted) return IDLE
     if (sim.deaths !== this.deaths) {
       this.deaths = sim.deaths
       this.script = null
     }
-    if (this.script === null) this.script = this.play(sim)
-    const next = this.script.next()
-    return next.done === true ? IDLE : next.value
+    try {
+      if (this.script === null) this.script = this.play(sim)
+      const next = this.script.next()
+      return next.done === true ? IDLE : next.value
+    } catch (error) {
+      this.halted = true
+      this.failure = error instanceof Error ? error.message : String(error)
+      return IDLE
+    }
   }
 
   /** One frame with these keys; the same press rule as the room's player: a held jump key swallows the press. */

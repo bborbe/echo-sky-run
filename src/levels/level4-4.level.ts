@@ -21,7 +21,7 @@
 // with reduced motion it stays calm.
 import { TILE } from '../physics/constants.ts'
 import type { TempestKit } from './art-kit.ts'
-import { FLOOD, LEVEL_META as ROOM_META, LEVEL_ROWS as ROOM_ROWS, RIM } from './test/test-4-4.level.ts'
+import { CANOPY, FLOOD, LEVEL_META as ROOM_META, LEVEL_ROWS as ROOM_ROWS, RIM } from './test/test-4-4.level.ts'
 
 /** The rows the catalogue loads: the room's own rows, never copied. */
 export const LEVEL_ROWS: readonly string[] = ROOM_ROWS
@@ -38,11 +38,11 @@ export const LEVEL_4_4_HERO = { x: (FLOOD.from + 2) * TILE, y: RIM * TILE } as c
 
 /**
  * The room's look, with the storm of the moment: while he rides the flood, between these columns, lightning lights
- * the whole works. Everything else is the accepted room's own kit.
+ * the whole works, its bolt landing on the roof over the flood. Everything else is the accepted room's own kit.
  */
 const ART_KIT: TempestKit = {
   ...ROOM_META.artKit,
-  storm: { fromCol: FLOOD.from, toCol: FLOOD.end },
+  storm: { fromCol: FLOOD.from, toCol: FLOOD.end, row: CANOPY },
 }
 
 /**
