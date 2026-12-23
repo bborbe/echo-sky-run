@@ -158,3 +158,23 @@ describe('holding A gives the full held jump height', () => {
     expect(padHeld).toBeGreaterThan(padTap + 5)
   })
 })
+
+describe('a key during a boss entrance', () => {
+  const ENTRANCE: KeyRouteState = { ...IN_LEVEL, entrance: true }
+
+  it('skips it, whatever key it is', () => {
+    for (const code of ['Space', 'KeyC', 'KeyH', 'KeyQ', 'Escape', 'ArrowLeft']) {
+      expect(routeKeyDown(ENTRANCE, code), code).toEqual({ kind: 'skip-entrance' })
+    }
+  })
+
+  it('goes to the open controls card first, and only the next one skips', () => {
+    expect(routeKeyDown({ ...ENTRANCE, controlsVisible: true }, 'Space')).toEqual({ kind: 'dismiss-controls' })
+    expect(routeKeyDown({ ...ENTRANCE, controlsVisible: false }, 'Space')).toEqual({ kind: 'skip-entrance' })
+  })
+
+  it('goes to a waiting rebind row and to a menu before the entrance', () => {
+    expect(routeKeyDown({ ...ENTRANCE, capturing: true }, 'KeyQ')).toEqual({ kind: 'capture', code: 'KeyQ' })
+    expect(routeKeyDown({ ...ENTRANCE, screen: 'pause' }, 'Space')).toEqual({ kind: 'menu', code: 'Space' })
+  })
+})
