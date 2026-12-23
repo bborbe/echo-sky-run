@@ -5,7 +5,7 @@ import { echoHoldsSwitch, switchOf } from '../game/switches.ts'
 import { TILE } from '../physics/constants.ts'
 import { findTile, isSolid, parseLevel, SPAWN, tileAt } from '../physics/tilemap.ts'
 import { findLevel, tileGroups } from './catalogue.ts'
-import { EEL_1, EEL_2, FLAG_COLS, GATES, LAST, LEVEL_4_2_ROWS, LEVEL_META, STREAM } from './level4-2.level.ts'
+import { EEL_1, EEL_2, FIRST, FLAG_COLS, GATES, LAST, LEVEL_4_2_ROWS, LEVEL_META, SIGN_COL, STREAM } from './level4-2.level.ts'
 import { LEVEL_4_2_COIN_ROUTE, LEVEL_4_2_PROFILE, LEVEL_4_2_ROUTE, runLevel42FastRoute, runLevel42Route } from './level4-2.route.ts'
 import { relicsKey, timesKey } from './revisions.ts'
 import { createRouteDriver, runScriptedRoute } from './scripted-route.ts'
@@ -42,6 +42,11 @@ describe('level 4-2, The Spillway', () => {
   it('says at its sign what the picture cannot: he leaves the ghost while he swims', () => {
     expect(showsSignText('4-2')).toBe(true)
     expect(LEVEL_META.hint).toContain('stream carries your ghost')
+  })
+
+  it('takes that line down as he swims off, and not while he reads it on the bank or at its edge', () => {
+    const doneAt = (col: number): boolean => signLineDone(LEVEL_META, col * TILE, [])
+    expect([SIGN_COL, FIRST.from, FIRST.from + 2, FIRST.from + 3].map(doneAt)).toEqual([false, false, false, true])
   })
 
   it('takes that line down when the ghost lies in the first stream, and not for one that hangs over it', () => {
