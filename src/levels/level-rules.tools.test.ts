@@ -1,5 +1,5 @@
 /**
- * The tools really play a level under its own rules: each one is run on a level that has a rule, 4-1 and
+ * The tools really play a level under its own rules: each one is run on a level that has a rule, 2-2 and
  * 2-S (the momentum Echo) or 1-S (the Echo Goggles), and its result must be the one only the rule gives.
  */
 
@@ -23,14 +23,14 @@ import { runImperfect, traceInputs } from '../toolkit/imperfect.ts'
 import { echoTimingMargin } from '../toolkit/level-check.ts'
 import { sprintTrace } from '../toolkit/level-map-trace.ts'
 import { solve } from '../toolkit/reachability.ts'
-import { autopilotPlanFor } from './autopilot-routes.ts'
+import { autopilotPlanFor, levelRouteFor } from './autopilot-routes.ts'
 import { findLevel, LEVEL_CATALOGUE, type LevelEntry } from './catalogue.ts'
 import { verifyChallenge } from './challenge.ts'
 import { createLevel11RouteDriver, LEVEL_1_1_PROFILE } from './level1-1.route.ts'
 import { LEVEL_1_S_PROFILE } from './level1-S.route.ts'
+import { LEVEL_2_2_REPLAY } from './level2-2.replay.ts'
+import { LEVEL_2_2_PROFILE } from './level2-2.route.ts'
 import { LEVEL_2_S_PROFILE } from './level2-S.route.ts'
-import { LEVEL_4_1_REPLAY } from './level4-1.replay.ts'
-import { LEVEL_4_1_PROFILE } from './level4-1.route.ts'
 import { buildMedalGhostTraces } from './medal-ghosts.ts'
 import { measureLevel } from './rate-measure.ts'
 import { RATING_INPUTS } from './rating-inputs.ts'
@@ -56,9 +56,9 @@ function level(id: string): LevelEntry {
   return found
 }
 
-/** 4-1's recorded clear: it crosses the chasm on a momentum Echo, so a static Echo drops it. */
-const MAP_4_1 = parseLevel(enemyFreeRows(level('4-1').rows))
-const INPUTS_4_1 = decodeInputs(LEVEL_4_1_REPLAY.inputs)
+/** 2-2's recorded clear: it glides under the great stack on a momentum Echo, so a static Echo drops it. */
+const MAP_2_2 = parseLevel(enemyFreeRows(level('2-2').rows))
+const INPUTS_2_2 = decodeInputs(LEVEL_2_2_REPLAY.inputs)
 
 /** Rules that count the sims built from them: `createSim` reads `boss` once per sim. */
 function counted(): { readonly rules: SimRules & { readonly boss?: never }; readonly sims: () => number } {
@@ -76,31 +76,31 @@ function counted(): { readonly rules: SimRules & { readonly boss?: never }; read
 
 describe('a recorded run replays under its level’s rules', () => {
   it('ghost', () => {
-    const last = buildGhostTrace(MAP_4_1, INPUTS_4_1, simRulesFor('4-1')).frames.at(-1)
-    expect(last).toMatchObject({ x: LEVEL_4_1_REPLAY.finish.x, y: LEVEL_4_1_REPLAY.finish.y })
-    expect(buildGhostTrace(MAP_4_1, INPUTS_4_1, {}).frames.at(-1)?.x).not.toBe(LEVEL_4_1_REPLAY.finish.x)
+    const last = buildGhostTrace(MAP_2_2, INPUTS_2_2, simRulesFor('2-2')).frames.at(-1)
+    expect(last).toMatchObject({ x: LEVEL_2_2_REPLAY.finish.x, y: LEVEL_2_2_REPLAY.finish.y })
+    expect(buildGhostTrace(MAP_2_2, INPUTS_2_2, {}).frames.at(-1)?.x).not.toBe(LEVEL_2_2_REPLAY.finish.x)
   })
 
   it('shared challenge', () => {
-    const challenge = { level: '4-1', frames: LEVEL_4_1_REPLAY.frames, inputs: LEVEL_4_1_REPLAY.inputs }
-    expect(verifyChallenge(challenge, MAP_4_1, '4-1')).toEqual({ ok: true })
+    const challenge = { level: '2-2', frames: LEVEL_2_2_REPLAY.frames, inputs: LEVEL_2_2_REPLAY.inputs }
+    expect(verifyChallenge(challenge, MAP_2_2, '2-2')).toEqual({ ok: true })
   })
 
   it('medal ghosts, each with rules of its own', () => {
     const built: SimRules[] = []
-    const traces = buildMedalGhostTraces(MAP_4_1, INPUTS_4_1, () => {
-      const rules = simRulesFor('4-1')
+    const traces = buildMedalGhostTraces(MAP_2_2, INPUTS_2_2, () => {
+      const rules = simRulesFor('2-2')
       built.push(rules)
       return rules
     })
     // Four tiers, each one a stretch run and a trace run.
     expect(new Set(built).size).toBe(8)
-    expect(traces).not.toEqual(buildMedalGhostTraces(MAP_4_1, INPUTS_4_1, () => ({})))
+    expect(traces).not.toEqual(buildMedalGhostTraces(MAP_2_2, INPUTS_2_2, () => ({})))
   })
 
   it('imperfect runner’s trace', () => {
-    expect(traceInputs(LEVEL_4_1_PROFILE, INPUTS_4_1, []).won).toBe(true)
-    expect(traceInputs({ ...LEVEL_4_1_PROFILE, rules: {} }, INPUTS_4_1, []).won).toBe(false)
+    expect(traceInputs(LEVEL_2_2_PROFILE, INPUTS_2_2, []).won).toBe(true)
+    expect(traceInputs({ ...LEVEL_2_2_PROFILE, rules: {} }, INPUTS_2_2, []).won).toBe(false)
   })
 })
 
@@ -118,12 +118,12 @@ describe('a scripted run plays under its level’s rules', () => {
   })
 
   it('imperfect runner', () => {
-    const own = runImperfect(LEVEL_4_1_PROFILE, { seed: 1 })
+    const own = runImperfect(LEVEL_2_2_PROFILE, { seed: 1 })
     const recorded: SimInput[] = []
-    runImperfect(LEVEL_4_1_PROFILE, { seed: 1, record: recorded })
+    runImperfect(LEVEL_2_2_PROFILE, { seed: 1, record: recorded })
     // The run it reports is the run its inputs give under the level's rules, and not under none.
-    expect(traceInputs(LEVEL_4_1_PROFILE, recorded, []).won).toBe(own.won)
-    expect(runImperfect({ ...LEVEL_4_1_PROFILE, rules: {} }, { seed: 1 }).inputHash).not.toBe(own.inputHash)
+    expect(traceInputs(LEVEL_2_2_PROFILE, recorded, []).won).toBe(own.won)
+    expect(runImperfect({ ...LEVEL_2_2_PROFILE, rules: {} }, { seed: 1 }).inputHash).not.toBe(own.inputHash)
   })
 
   it('Echo timing margin: the Echo Goggles’ 360 f life is the budget', () => {
@@ -141,13 +141,20 @@ describe('a scripted run plays under its level’s rules', () => {
 describe('a preview shows the level under its rules', () => {
   it('still: the opening sim carries every level’s own rules', () => {
     expect(previewSource(level('1-S')).sim.rules).toEqual({ echoBudget: 2, echoLifeF: 360 })
-    expect(previewSource(level('4-1')).sim.rules).toEqual({ momentumEcho: true })
+    // The boss-less rules 2-2 declares: the momentum Echo, the run key's say in its speed, and its cargo.
+    expect(LEVEL_2_2_PROFILE.rules).toMatchObject({ momentumEcho: true, echoByRunKey: true })
+    expect(previewSource(level('2-2')).sim.rules).toEqual(LEVEL_2_2_PROFILE.rules)
   })
 
-  it('live: 4-1’s preview crosses the chasm', () => {
-    const runner = createPreviewRunner(autopilotPlanFor, simRulesFor)
-    runner.focus(level('4-1'))
-    for (let i = 0; i < 1000 && !runner.finished(); i++) runner.step()
+  it('live: 2-2’s preview glides under the great stack, and does not without the rules', () => {
+    const plain = createPreviewRunner(autopilotPlanFor, (id) => ({ ...simRulesFor(id), momentumEcho: false }), (id) => levelRouteFor(id)?.driver())
+    plain.focus(level('2-2'))
+    for (let i = 0; i < 4000 && !plain.finished(); i++) plain.step()
+    expect(plain.finished()).toBe(false)
+
+    const runner = createPreviewRunner(autopilotPlanFor, simRulesFor, (id) => levelRouteFor(id)?.driver())
+    runner.focus(level('2-2'))
+    for (let i = 0; i < 4000 && !runner.finished(); i++) runner.step()
     expect(runner.finished()).toBe(true)
     expect(runner.current()!.sim.deaths).toBe(0)
   })
@@ -229,7 +236,7 @@ describe('the rules reach the sims a tool builds inside', () => {
 
   it('level rating: the fuzz check gets the profile’s rules', () => {
     vi.mocked(fuzzLevel).mockReturnValueOnce([])
-    measureLevel(RATING_INPUTS.find((r) => r.id === '4-1')!, { solver: false })
-    expect(vi.mocked(fuzzLevel).mock.lastCall?.[1].rulesFor()).toEqual({ momentumEcho: true })
+    measureLevel(RATING_INPUTS.find((r) => r.id === '2-2')!, { solver: false })
+    expect(vi.mocked(fuzzLevel).mock.lastCall?.[1].rulesFor()).toEqual(LEVEL_2_2_PROFILE.rules)
   })
 })
