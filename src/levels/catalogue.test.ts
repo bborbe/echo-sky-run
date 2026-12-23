@@ -213,12 +213,14 @@ describe('the level catalogue', () => {
     expect(clearOutcome('4-1', withoutBoss)).toBe('results')
   })
 
-  it('does not call 3-2 the end of World 3 while its path still has unbuilt levels', () => {
-    // Clearing 3-2 must show the normal results screen (time, medal, RETRY, SHARE), never the ending.
+  it('does not call 3-2 or 3-3 the end of World 3 while its path still has unbuilt levels', () => {
+    // Clearing 3-2 or 3-3 must show the normal results screen (time, medal, RETRY, SHARE), never the ending.
     expect(isLastLevelOfWorld('3-2')).toBe(false)
     expect(isLastLevelOfWorld('3-1')).toBe(false)
+    expect(isLastLevelOfWorld('3-3')).toBe(false)
     expect(clearOutcome('3-2')).toBe('results')
     expect(clearOutcome('3-1')).toBe('results')
+    expect(clearOutcome('3-3')).toBe('results')
     // Worlds 1 and 2 still end on their exams.
     expect(clearOutcome('1-B')).toBe('ending')
     expect(clearOutcome('2-B')).toBe('ending')
