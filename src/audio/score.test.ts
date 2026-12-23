@@ -222,7 +222,7 @@ describe('world 3 music', () => {
     expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-3'))).toEqual(['world-3'])
     expect(findTestRoom('test-prism-hollow')?.music).toBe('world-3')
     for (const room of TEST_ROOMS) {
-      expect(musicTrackFor(room.id, room.music) === 'world-3', room.id).toBe(['test-closing-time', 'test-leave-a-light', 'test-prism-hollow', 'test-warp-well'].includes(room.id))
+      expect(musicTrackFor(room.id, room.music) === 'world-3', room.id).toBe(['test-closing-time', 'test-leave-a-light', 'test-prism-hollow', 'test-reflections', 'test-warp-well'].includes(room.id))
     }
     expect(musicTrackFor('1-B')).toBe('boss')
     expect(musicTrackFor('')).toBe('world-1')
@@ -467,5 +467,7 @@ describe('world 4 music', () => {
     for (const it of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) {
       if (musicTrackFor(it.id, it.music) === 'world-4') expect(it.id).toMatch(/^(test-)?4-[1-4]$/)
     }
+    // Shipped 4-1 plays the same track as its room.
+    expect(musicTrackFor('4-1', findLevel('4-1')?.music)).toBe(musicTrackFor('test-4-1', findTestRoom('test-4-1')?.music))
   })
 })
