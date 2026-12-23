@@ -15,7 +15,22 @@
  */
 
 import { STOMP_BOUNCE } from '../game/enemies.ts'
-import { CONVEYOR_PIP_SPEED_PX_F, FAN_PIP_PX_F, UPDRAFT_PIP_PX_F, WATER_PIP_FLOAT_PX_F, WIND_PIP_PX_F } from '../game/forces.ts'
+import {
+  CONVEYOR_ECHO_SPEED_PX_F,
+  CONVEYOR_PIP_SPEED_PX_F,
+  FAN_ECHO_DRIFT_PX_F,
+  FAN_PIP_PX_F,
+  FLOW_ECHO_DRIFT_PX_F,
+  FLOW_ECHO_FLOAT_PX_F,
+  FLOW_PIP_FLOAT_PX_F,
+  FLOW_PIP_PUSH_PX_F,
+  UPDRAFT_ECHO_RISE_PX_F,
+  UPDRAFT_PIP_PX_F,
+  WATER_ECHO_FLOAT_PX_F,
+  WATER_PIP_FLOAT_PX_F,
+  WIND_ECHO_DRIFT_PX_F,
+  WIND_PIP_PX_F,
+} from '../game/forces.ts'
 import { PISTON_STEP_PX, WINDMILL_CYCLE_F, WINDMILL_RADIUS } from '../game/props.ts'
 import { createSim, type SimRules } from '../game/sim.ts'
 import { CORNER_CORRECTION_PX, JUMP_V_SPRINT, PLAYER_H, PLAYER_W, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
@@ -33,7 +48,17 @@ const TREAD_SPEED_PX_F = (WINDMILL_RADIUS * 2 * Math.PI) / WINDMILL_CYCLE_F
  * The fastest Pip can rise in one frame: a sprint jump, or the stomp bounce (a little slower) and the
  * two lifts, plus the rods and treads that carry him.
  */
-const RISE_PX_F = Math.max(JUMP_V_SPRINT, STOMP_BOUNCE) + UPDRAFT_PIP_PX_F + WATER_PIP_FLOAT_PX_F + PISTON_STEP_PX + TREAD_SPEED_PX_F
+const RISE_PX_F = Math.max(JUMP_V_SPRINT, STOMP_BOUNCE) + UPDRAFT_PIP_PX_F + Math.max(WATER_PIP_FLOAT_PX_F, FLOW_PIP_FLOAT_PX_F) + PISTON_STEP_PX + TREAD_SPEED_PX_F
+
+/**
+ * The fastest an Echo that carries a standing Pip moves in one frame, sideways and up: a static Echo
+ * is displaced by the force directly (`moveEcho`), and the rider travels by exactly that distance. The
+ * currents and a fan or a belt move it `1` px/f; an updraft raises it `1` px/f. Pip on a jumping
+ * frame also takes the Echo's sideways drift on top of his own sprint, which the horizontal sum below
+ * covers by adding both.
+ */
+const ECHO_CARRY_H_PX_F = Math.max(WIND_ECHO_DRIFT_PX_F, CONVEYOR_ECHO_SPEED_PX_F, FAN_ECHO_DRIFT_PX_F, FLOW_ECHO_DRIFT_PX_F)
+const ECHO_CARRY_V_PX_F = Math.max(UPDRAFT_ECHO_RISE_PX_F, WATER_ECHO_FLOAT_PX_F, FLOW_ECHO_FLOAT_PX_F)
 
 /**
  * The distance a switch and a door must exceed, horizontally or vertically, so that no player box can
@@ -42,13 +67,16 @@ const RISE_PX_F = Math.max(JUMP_V_SPRINT, STOMP_BOUNCE) + UPDRAFT_PIP_PX_F + WAT
  * reachable only if one frame of travel plus a player box bridges it. Horizontal: the box is
  * `PLAYER_W` wide and a frame moves him at most `SPRINT_MAX` (his own step), `CORNER_CORRECTION_PX`
  * (the corner slip of a rising jump), `TREAD_SPEED_PX_F` (a windmill tread's carry),
- * `CONVEYOR_PIP_SPEED_PX_F` (a belt), `WIND_PIP_PX_F` and `FAN_PIP_PX_F` (wind and fan). Vertical: the
- * tallest box is `SUPER_H` and a frame rises at most `RISE_PX_F` (a sprint jump plus updraft, water
- * float, piston rod and tread carry; a stomp bounce is lower). Falling is slower than a jump, so it is
- * covered by the same bound.
+ * `CONVEYOR_PIP_SPEED_PX_F` (a belt), `WIND_PIP_PX_F` and `FAN_PIP_PX_F` (wind and fan),
+ * `FLOW_PIP_PUSH_PX_F` (a flowing current) and `ECHO_CARRY_H_PX_F` (an Echo carrying him). Vertical:
+ * the tallest box is `SUPER_H` and a frame rises at most `RISE_PX_F` (a sprint jump plus updraft,
+ * water or flowing-water float, piston rod and tread carry; a stomp bounce is lower) and
+ * `ECHO_CARRY_V_PX_F` (an Echo carrying him up). Falling is slower than a jump, so it is covered by
+ * the same bound.
  */
-export const HORIZONTAL_GAP_LIMIT = PLAYER_W + SPRINT_MAX + CORNER_CORRECTION_PX + TREAD_SPEED_PX_F + CONVEYOR_PIP_SPEED_PX_F + WIND_PIP_PX_F + FAN_PIP_PX_F
-export const VERTICAL_GAP_LIMIT = SUPER_H + RISE_PX_F
+export const HORIZONTAL_GAP_LIMIT =
+  PLAYER_W + SPRINT_MAX + CORNER_CORRECTION_PX + TREAD_SPEED_PX_F + CONVEYOR_PIP_SPEED_PX_F + WIND_PIP_PX_F + FAN_PIP_PX_F + FLOW_PIP_PUSH_PX_F + ECHO_CARRY_H_PX_F
+export const VERTICAL_GAP_LIMIT = SUPER_H + RISE_PX_F + ECHO_CARRY_V_PX_F
 
 /**
  * What else this proof covers, because without gravity only a door matters. None of these presses or
