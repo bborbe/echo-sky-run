@@ -18,6 +18,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: the reachability check follows the current warp rules and knows the state World 3 adds: latched doors, switch-started timed doors, moving walls, glow wells, the Echo limit, and `cloneSim` copies them per branch. On a warp or state-bearing level the foothold finder tries three orderings (goal distance, door/coin-aware, frames) within one 64,000-foothold budget, and the walk is stepped once per direction and sprint. `test-mirror-slime` goes from inconclusive to reachable, and the exact state key handles the Glow-Bat's dive and the Mirror-Slime's leap without throwing.
 
+- fix: Pip no longer dies again and again where he comes back: after a death, every enemy within six tiles of the respawn point goes back to where it started. Before, a Chaser-Bot that had walked to a flag took a life on every frame with no key pressed.
 - perf: World 2's and World 3's music renders only when a level that plays it is highlighted or started, and every sound is held in memory once instead of twice. A level whose music is still rendering is silent until it arrives.
 
 ## v0.35.1
