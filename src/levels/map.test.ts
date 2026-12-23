@@ -634,7 +634,7 @@ describe('the world 2 map area', () => {
     }
   })
 
-  it('draws all of world 2 open now that its last level module ships, and the boss is reached by clearing 2-4', () => {
+  it('draws all of world 2 open now that its last level module ships', () => {
     const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD2_NODE_IDS), id), undefined, WORLD2_AREA)
     expect(nodes.map((n) => [n.id, n.state])).toEqual([
       ['2-1', 'open'],
@@ -676,7 +676,7 @@ describe('the world 2 map area', () => {
     expect(isUnlocked(completeLevel(saveWith(['2-1', '2-2']), '2-2', 42.3), '2-3')).toBe(true)
   })
 
-  it('unlocks 2-4 when 2-3 is cleared, and 2-4 is the last level of the path, before the boss', () => {
+  it('unlocks 2-4 when 2-3 is cleared, and 2-4 is the last level of the path', () => {
     expect(isUnlocked(completeLevel(saveWith(['2-1', '2-2']), '2-2', 42.3), '2-4')).toBe(false)
     expect(isUnlocked(completeLevel(saveWith(['2-1', '2-2', '2-3']), '2-3', 42.3), '2-4')).toBe(true)
     expect(nextLevelId('2-4')).toBeNull()

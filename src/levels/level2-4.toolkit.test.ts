@@ -17,7 +17,6 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { findTile, SPAWN, tileAt } from '../physics/tilemap.ts'
@@ -175,29 +174,29 @@ describe('level 2-4 passes the level toolkit', () => {
     expect(quayF.n).toBeGreaterThan(30)
   })
 
-  // A FINDING, not a pass, and the check is not loosened: `echoTimingMargin` ends a placement's sequence on
-  // the level's own ground (a tile or a net), and a ship's deck is a platform, so the tender's Echo and the
-  // last departure's Echo are read to the pier and the quay instead — 313 and 364 frames after placement,
-  // more than the 240 f Echo life. 2-3's moment Echo ends its sequence in the ship's rigging, a net, and read
-  // 20–60 %. The Echoes that end on ground read 34 % and 59 %.
-  it('leaves time on the Echoes that end on ground, and reads none on the two that carry Pip onto a ship (M)', () => {
+  // The tender's and the last departure's Echoes carry him onto a ship, which is where their job ends.
+  it('leaves time on every Echo that carries him, over ground and onto a ship (M)', () => {
     const line = echoMarginLine(LEVEL_2_4_SPEC, [])
-    expect(line.status, line.detail).toBe('fail')
+    expect(line.status, line.detail).toBe('pass')
     expect(line.detail).toContain('4 Echoes')
     // The measure runs on the enemy-free map, as check M does, and drops the messenger's Echo, which holds the switch.
-    const stripped = profileMap({ ...LEVEL_2_4_PROFILE, rows: stripEnemiesAndItems(LEVEL_2_4_ROWS) })
-    const steps = echoTimingMargin(stripped, level24RouteInputs(stripEnemiesAndItems(LEVEL_2_4_ROWS)), true, LEVEL_2_4_PROFILE.rules)
-      .filter((step) => !step.heldSwitch)
+    const rows = stripEnemiesAndItems(LEVEL_2_4_ROWS)
+    const inputs = level24RouteInputs(rows)
+    const map = profileMap({ ...LEVEL_2_4_PROFILE, rows })
+    const steps = echoTimingMargin(map, inputs, true, LEVEL_2_4_PROFILE.rules).filter((step) => !step.heldSwitch)
     expect(steps).toHaveLength(4)
-    // The ferry (to the far goods) and the way out (to the mole) end on ground, with a fifth of life left.
-    expect(steps[0]!.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
-    expect(steps[2]!.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
-    expect(steps[2]!.margin).toBeLessThan(0.7)
-    // The tender and the last departure end on a ship's deck, a platform, so the measure runs on to the pier and the quay.
-    expect(steps[1]!.margin).toBe(0)
-    expect(steps[3]!.margin).toBe(0)
-    // And each Echo's own job, read in the level's tests, is done within 180 frames of its press.
-    expect(ECHO_LIFE_F).toBe(240)
+    for (const step of steps) {
+      expect(step.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
+      expect(step.margin).toBeLessThan(0.7)
+    }
+    // What he stands on when each sequence ends: a ship for the second and the last, and never a container's deck.
+    const sim = createSim(map, undefined, LEVEL_2_4_PROFILE.rules)
+    const under: string[] = []
+    inputs.forEach((input, f) => {
+      stepSim(sim, input)
+      if (steps.some((step) => step.endFrame === f + 1)) under.push(sim.cargoRiding >= 0 ? sim.cargo!.cargo[sim.cargoRiding]!.spec.look : 'ground')
+    })
+    expect(under).toEqual(['ground', 'ship', 'ground', 'ship'])
   })
 
   it('has a margin check that fails a route which does not reach the goal', () => {

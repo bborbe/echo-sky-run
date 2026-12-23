@@ -4,7 +4,7 @@ import { LEVEL_2_4_SPEC } from '../levels/level2-4.spec.ts'
 import { levelCheck } from './level-check.ts'
 
 describe('level-check 2-4, the shipped Last Departure', () => {
-  it('passes every line but the Echo timing margin, which reads none on the two Echoes that land on a ship', () => {
+  it('fails no line; what no search decides within its cap reads unverified', () => {
     const report = levelCheck(LEVEL_2_4_SPEC)
     const status = Object.fromEntries(report.lines.map((line) => [line.check, line.status]))
     expect(status, JSON.stringify(report.lines, null, 1)).toEqual({
@@ -20,14 +20,9 @@ describe('level-check 2-4, the shipped Last Departure', () => {
       'beat "the-way-out" without Echo': 'unverified',
       'beat "the-last-departure" with Echo': 'unverified',
       'beat "the-last-departure" without Echo': 'unverified',
-      // A FINDING, and the check is not loosened: the tender's Echo and the last departure's Echo end their
-      // sequence on a ship's deck, which check M counts as a platform, so it reads them to the pier and the
-      // quay — 313 and 364 frames after placement — and finds no life left. 2-3's moment Echo ends in the
-      // ship's rigging, a net, which counts as ground, and read 20–60 %. The Echoes here that end on ground
-      // read 34 % and 59 %. See `level2-4.toolkit.test.ts`.
-      'Echo timing margin (check M)': 'fail',
+      'Echo timing margin (check M)': 'pass',
     })
     expect(report.lines[1]!.detail).toContain('scripted route')
-    expect(report.ok).toBe(false)
+    expect(report.ok).toBe(true)
   })
 })
