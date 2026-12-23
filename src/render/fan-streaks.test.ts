@@ -139,7 +139,9 @@ describe('the fan streaks say where the air goes', () => {
     const blowing = heads(fanAt(80))[0].strength
     for (const [still, way] of [[90, 1], [210, -1]] as const) {
       const first = fanAt(still)
-      for (let y = 16; y < 32; y++) for (let x = LEFT; x < RIGHT; x++) expect(fanAt(still + 14)(x, y)).toBe(first(x, y))
+      const later = fanAt(still + 14)
+      for (let y = 16; y < 32; y++) for (let x = LEFT; x < RIGHT; x++) expect(later(x, y)).toBe(first(x, y))
+      const { strength: dimmed } = heads(first)[0]
       for (const head of heads(first)) {
         expect(head.way).toBe(way)
         expect(head.strength).toBeLessThan(blowing / 2)
@@ -147,7 +149,7 @@ describe('the fan streaks say where the air goes', () => {
       for (const frame of [still + 15, still + 29]) {
         for (const head of heads(fanAt(frame))) {
           expect(head.way, `frame ${frame}`).toBe(-way)
-          expect(head.strength).toBeGreaterThan(heads(first)[0].strength)
+          expect(head.strength).toBeGreaterThan(dimmed)
           expect(head.strength).toBeLessThan(blowing)
         }
       }
