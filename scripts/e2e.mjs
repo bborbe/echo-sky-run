@@ -755,6 +755,16 @@ try {
       return { x: ((row.x + row.w / 2) * innerWidth) / canvas.width, y: ((row.y + row.h / 2) * innerHeight) / canvas.height }
     }, label)
   }
+  /** The row's horizontal span and middle height, in the window: for a point that lies over two rows. */
+  const rowSpan = async (screen, label) => {
+    await mousePage.waitForFunction((name) => window.__echoSkyRun.screen() === name && window.__echoSkyRun.menuRows().screen === name, screen, { timeout: 10000 })
+    return mousePage.evaluate((text) => {
+      const api = window.__echoSkyRun
+      const canvas = document.querySelector('#game')
+      const row = api.menuRows().rows[api.menu().items.indexOf(text)]
+      return { x0: (row.x * innerWidth) / canvas.width, x1: ((row.x + row.w) * innerWidth) / canvas.width, y: ((row.y + row.h / 2) * innerHeight) / canvas.height }
+    }, label)
+  }
   const point = async (screen, label) => {
     const at = await rowPoint(screen, label)
     await mousePage.mouse.move(at.x, at.y)
@@ -803,7 +813,7 @@ try {
   // Pressed on one level, let go on another: that is no click on either.
   const from = await rowPoint('tiles', '1-1')
   const to = await rowPoint('tiles', '1-2')
-  const tileUnder = await rowPoint('tiles', '2-B')
+  const tileSpan = await rowSpan('tiles', '2-B')
   await mousePage.mouse.move(from.x, from.y)
   await mousePage.mouse.down()
   await mousePage.mouse.move(to.x, to.y)
@@ -849,8 +859,11 @@ try {
   )
 
   // QUIT lies over 2-B in the level selection it opens. A double click on it must not start 2-B.
+  // The menus share one grid: with a level more than ten the two rows still overlap in x, and the
+  // middle of their shared span lies over both.
   await mousePage.keyboard.press('KeyP')
-  const quitAt = { x: tileUnder.x, y: (await rowPoint('pause', 'QUIT')).y }
+  const quitSpan = await rowSpan('pause', 'QUIT')
+  const quitAt = { x: (Math.max(tileSpan.x0, quitSpan.x0) + Math.min(tileSpan.x1, quitSpan.x1)) / 2, y: quitSpan.y }
   await mousePage.mouse.move(quitAt.x, quitAt.y)
   const overQuit = await menuNow()
   await mousePage.mouse.down()
