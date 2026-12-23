@@ -2993,7 +2993,7 @@ export class WorldPainter {
           continue
         }
         if (ch === MOVING_WALL && slabs) continue
-        if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, wave, state, state.juice.reducedMotion) === true) continue
+        if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, state, state.juice.reducedMotion) === true) continue
         if (ch === GOAL && state.hideGoal === true) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)

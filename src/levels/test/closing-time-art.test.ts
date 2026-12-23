@@ -615,7 +615,7 @@ describe('the rest of the room', () => {
   })
 
   it('leaves clear air between the second flag and the step over it, which hangs from chains', () => {
-    const flag = named(look(room(), C.checkpoint4, 4), 'checkpoint-open').filter((b) => b.x === C.checkpoint4 * TILE)
+    const flag = named(look(room(), C.checkpoint4, 4), 'cave-flag-open').filter((b) => b.x === C.checkpoint4 * TILE)
     const step = (FLOOR_ROW - 3) * TILE + 6
     expect(Math.min(...flag.map((b) => b.y)) - step).toBeGreaterThanOrEqual(10)
     expect(Math.max(...flag.map((b) => b.y + b.h))).toBe(FLOOR)
@@ -624,12 +624,12 @@ describe('the rest of the room', () => {
     expect(slings).toContain(`${C.ledgeFace - 2},${FLOOR_ROW - 5}`)
   })
 
-  it('changes that flag when it is claimed, as every flag does', () => {
+  it('changes that flag when it is claimed', () => {
     const sim = room()
     sim.checkpoint = sim.checkpoints[1]
-    const flags = (over: Partial<WorldState>): string[] => look(sim, C.checkpoint4, 4, over).blits.filter((b) => b.name.startsWith('checkpoint-') && b.x === C.checkpoint4 * TILE).map((b) => b.name)
-    expect(new Set(flags({ checkpointClaimed: true, respawnX: 0 }))).toEqual(new Set(['checkpoint-open']))
-    expect(new Set(flags({ checkpointClaimed: true, respawnX: C.checkpoint4 * TILE }))).toEqual(new Set(['checkpoint-claimed']))
+    const flags = (over: Partial<WorldState>): string[] => look(sim, C.checkpoint4, 4, over).blits.filter((b) => b.name.startsWith('cave-flag-') && b.x === C.checkpoint4 * TILE).map((b) => b.name)
+    expect(new Set(flags({ checkpointClaimed: true, respawnX: 0 }))).toEqual(new Set(['cave-flag-open']))
+    expect(new Set(flags({ checkpointClaimed: true, respawnX: C.checkpoint4 * TILE }))).toEqual(new Set(['cave-flag-claimed']))
   })
 
   it('stands every piece of decoration on solid ground in open air, and grows no glowcaps', () => {
@@ -666,14 +666,14 @@ describe('the rest of the room', () => {
     }
   })
 
-  it('ages by the run’s own frame count, not by the tick the flags wave to', () => {
+  it('ages by the run’s own frame count, not by the tick the goal flag waves to', () => {
     // The last door's clock runs in one of the two rooms and rests in the other.
     const resting = room()
     resting.frames = 1000
-    // Flags wave, and enemies beat their wings, by `tick`, one step in ten to a wave, here as in every level. Ticks
+    // The goal flag waves, and enemies beat their wings, by `tick`, one step in ten to a wave, here as in every level. Ticks
     // 1 and 11 lie in two waves, so whatever else hung on it would show. The board's key and the gems are looked at too.
     const at = (sim: SimState, col: number, tick: number): Seen => look(sim, col, 0, { tick, enemies: [] })
-    const flag = (b: Blit): boolean => b.name === 'checkpoint-open' || b.name === 'goal-flag'
+    const flag = (b: Blit): boolean => b.name === 'goal-flag'
     const rest = (seen: Seen): Seen => ({ dabs: seen.dabs, blits: seen.blits.filter((b) => !flag(b)) })
     for (const sim of [clockAt(2, 30), resting]) {
       for (const col of [10, 34, 100, 108, 123]) {
@@ -683,7 +683,7 @@ describe('the rest of the room', () => {
         expect(rest(at(sim, col, 1)), `col ${col}`).not.toEqual(now)
       }
     }
-    // The flags are the known positive: between the same two ticks they do change.
+    // The goal flag is the known positive: between the same two ticks it does change.
     const waves = (tick: number): unknown[] => at(resting, 123, tick).blits.filter(flag).map((b) => b.img)
     expect(waves(1).length).toBeGreaterThan(0)
     expect(waves(1).some((img, k) => img !== waves(11)[k])).toBe(true)

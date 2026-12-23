@@ -266,7 +266,7 @@ export interface PrismKit {
   readonly batCrash?: boolean
   /** Relic Coins drawn as cut gems. Absent: plain squares. */
   readonly gemCoins?: boolean
-  /** How tall the checkpoint flags stand, in px, where a step hangs right over one. Absent: their full three tiles. */
+  /** How tall the checkpoint flags stand, in px, at least 30, where a step hangs right over one. Absent: their full three tiles. */
   readonly flagPx?: number
   /** Panes of thick crystal set into one side of a basalt wall. */
   readonly crystalPanes?: readonly CrystalPane[]
