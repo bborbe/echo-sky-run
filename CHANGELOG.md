@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.40.1
 
 - feat: World 4 has its look, Tempest Works: tiled halls at night with the storm in tall windows, warm lamps and lit panes, seen in the room of 4-1 (`?level=test-4-1`), and the same night outside on wet roofs in the unlisted showcase `?level=test-tempest-roof`. The wind's arrows, a signal box and the fan's wheel show the next turn of a fan before it comes, and the board at the start shows the ride on the wind as a picture
 - feat: World 4, Tempest Works, has its own music, "Thunder Shift": a swung work stomp led by the low brass, with a hammer on the beat and horns that answer, 60 seconds without a break. Until World 4's levels are finished only the test room `?level=test-4-1` plays it; no other level sounds different.
