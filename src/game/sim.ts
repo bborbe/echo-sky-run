@@ -1787,9 +1787,12 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // A jump off it is not, however slowly he falls past its peak, and nor is the bounce off a fleeing Nimbus.
   const thrown = sim.nimbus.nimbus !== null && sim.nimbus.nimbus.flee > 0
   const offNet = sim.player.climb || (sim.player.letGo && !thrown && preStepVy >= 0 && preStepVy <= CLIMB_SPEED)
-  // Water suspends gravity: the buoyancy below is then the whole of Pip's vertical motion. Read
-  // before the step, so the frame he enters water is already floated.
-  const inWater = zoneOfKind(playerBox(sim.player), sim.forceZones, 'water') !== null
+  // Water suspends gravity: the buoyancy below is then the whole of Pip's vertical motion. Flowing
+  // water is still water with a current, so it suspends gravity too. Read before the step, so the
+  // frame he enters water is already floated.
+  const inWater =
+    zoneOfKind(playerBox(sim.player), sim.forceZones, 'water') !== null ||
+    zoneOfKind(playerBox(sim.player), sim.forceZones, 'flowing-water') !== null
   const fallCap = inWater ? 0 : glideFall(sim.nimbus, input.jump, MAX_FALL)
   stepPlayer(sim.player, input, map, sim.platforms, fallCap, sim.solidBoxes)
   // A jump from a fan-driven Echo takes the drift when Pip was slower than it, and keeps his own

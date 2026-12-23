@@ -307,6 +307,14 @@ export interface ScriptedRunOptions {
 
 /** Play a scripted route through the real `stepSim`, recording take-offs for the toolkit. */
 export function runScriptedRoute(route: readonly RouteWaypoint[], options: ScriptedRunOptions): AutopilotRun {
+  return runWithDriver(createRouteDriver(route), options)
+}
+
+/**
+ * Play a route given as a driver through the real `stepSim`, recording take-offs for the toolkit. A level
+ * whose route is its own scripted player (3-1 and 3-2) wraps that player as a driver and comes through here.
+ */
+export function runWithDriver(driver: { input(sim: SimState): SimInput }, options: ScriptedRunOptions): AutopilotRun {
   const map = parseLevel(options.rows)
   const sim = createSim(map, options.assists, options.rules)
   const viewport = options.viewport ?? TOOLKIT_VIEWPORT
@@ -315,7 +323,6 @@ export function runScriptedRoute(route: readonly RouteWaypoint[], options: Scrip
   camera.setViewWidth(logicalViewWidth(viewport.width, viewport.height))
   const worldW = map.cols * TILE
   const worldH = map.rows * TILE
-  const driver = createRouteDriver(route)
 
   const takeoffs: Takeoff[] = []
   const placedX: number[] = []
@@ -375,5 +382,12 @@ export function runScriptedRoute(route: readonly RouteWaypoint[], options: Scrip
 export function scriptedRouteInputs(route: readonly RouteWaypoint[], rows: readonly string[], rules: ProfileRules, sprint = false): SimInput[] {
   const inputs: SimInput[] = []
   runScriptedRoute(route, { rows, rules, record: inputs, sprint })
+  return inputs
+}
+
+/** A driver route's per-frame input stream on `rows`, recorded through the real step. */
+export function driverRouteInputs(driver: { input(sim: SimState): SimInput }, rows: readonly string[], rules: ProfileRules): SimInput[] {
+  const inputs: SimInput[] = []
+  runWithDriver(driver, { rows, rules, record: inputs })
   return inputs
 }

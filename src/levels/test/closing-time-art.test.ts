@@ -725,11 +725,15 @@ describe('only a room that asks gets any of it', () => {
   // 3-3 asks for a few of the same things; its own test holds the list.
   const SHARED: Readonly<Record<string, readonly (keyof PrismKit)[]>> = { 'test-reflections': ['gemCoins', 'bareShore'] }
 
-  it('is asked for by this room, and in part by 3-3, of all levels and test rooms', () => {
+  it('is asked for by this room and by shipped 3-2, in part by 3-3, and by nothing else of all levels and test rooms', () => {
     const asks: (keyof PrismKit)[] = ['clockDoors', 'slabWalls', 'batCrash', 'gemCoins', 'flagPx', 'crystalPanes', 'shafts', 'greatClock', 'bareShore']
     expect(LEVEL_CATALOGUE.length).toBeGreaterThan(5)
     expect(others.some(([id]) => id === 'test-leave-a-light')).toBe(true)
+    // Shipped 3-2 is the room as a level: the same kit, every ask of it.
+    const shipped = LEVEL_CATALOGUE.find((level) => level.id === '3-2')?.artKit as PrismKit | undefined
+    expect(shipped).toEqual(KIT)
     for (const [id, kit] of others) {
+      if (id === '3-2') continue
       for (const ask of asks) if (SHARED[id]?.includes(ask) !== true) expect((kit as PrismKit | undefined)?.[ask], `${id} ${ask}`).toBeUndefined()
       expect((kit as PrismKit | undefined)?.board, `${id} board`).not.toBe('door')
     }
@@ -741,7 +745,9 @@ describe('only a room that asks gets any of it', () => {
     const plain =
       'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
       'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
-    for (const [id, kit] of [...others, ['a level without a kit', undefined] as const]) if (id !== 'test-reflections') expect(signLineStyle(kit), id).toBe(plain)
+    for (const [id, kit] of [...others.filter(([id]) => id !== '3-2' && id !== 'test-reflections'), ['a level without a kit', undefined] as const]) expect(signLineStyle(kit), id).toBe(plain)
+    // Shipped 3-2 says it as the caption of its board, exactly as the room does.
+    expect(signLineStyle(LEVEL_CATALOGUE.find((level) => level.id === '3-2')?.artKit)).toBe(signLineStyle(KIT))
     // The last word on each property is the one that counts.
     const last = new Map(signLineStyle(KIT).split(';').map((p) => p.split(':') as [string, string]))
     expect(Object.fromEntries(last)).toMatchObject({ 'font-size': '18px', bottom: 'auto', top: '0', left: '0', transform: 'none', color: PRISM_PAINT.amberLit })
