@@ -4,8 +4,10 @@
 // One ferry lies in three berths, one per round. Pip stomps the lamp on her boiler; the burst blows him to
 // the next pier while she steams past behind the wall. Her deck is the same in every round, in px from the
 // stern: the first 64 are where he arrives and nothing ever reaches them, then comes the danger lane, then
-// the boiler with the lamp, then the wheelhouse. Falling into either of those is a CLONK. Neither a CLONK
-// nor a CLANG (the lamp while it is dark) ever hurts: he is pushed back towards the stern.
+// the boiler with the lamp, then the wheelhouse. Every landing on top of the boiler counts, the lamp only
+// says when. Their sides are plain walls: whoever runs against one stops there and is thrown nowhere. A
+// landing on the wheelhouse's roof is a CLONK, one on a dark lamp a CLANG: neither hurts, both push him back
+// towards the stern, off the roof onto the boiler.
 
 import type { BoxOut } from '../game/props.ts'
 import { TILE } from '../physics/constants.ts'
@@ -38,8 +40,10 @@ export const FERRY_HOUSE_H = 72
 export const FERRY_LAMP_PX = 168
 export const FERRY_LAMP_W = 12
 export const FERRY_LAMP_H = 8
-/** Pip's middle may be this far from the lamp's for a landing to count. */
+/** Over the lamp, with Pip's middle this near to its own, a landing counts from the lamp's top; beside it from the boiler's. */
 export const FERRY_LAMP_HALF_W = 20
+/** How far his feet may be under the boiler’s top and still look to be on it. The lowest hop stays under that: it takes a stomp. */
+export const FERRY_LEDGE_PX = 5
 /**
  * Frames she lies in a berth before the lamp lights. Nobody can be on her that soon, so a CLANG is there for
  * the unforeseen: a landing on a dark lamp never falls through her.
@@ -90,6 +94,8 @@ export const FERRY_BARREL_SPEED = 1.5
 export const FERRY_BARREL_WARN_F = 42
 export const FERRY_BARREL_ROLL_F = 43
 export const FERRY_BARREL_REST_F = 70
+/** It comes up at the foot of the boiler and rolls off: whoever stands there against the wall is left alone. */
+export const FERRY_BARREL_MILD_F = 9
 const BARREL_F = FERRY_BARREL_WARN_F + FERRY_BARREL_ROLL_F + FERRY_BARREL_REST_F
 
 export type FerryAttack = 'crate' | 'barrel'
@@ -245,17 +251,20 @@ function overlaps(px: number, py: number, pw: number, ph: number, x: number, y: 
 /** True when a falling crate or a rolling barrel touches Pip this frame; it counts on `damageTaken`. */
 export function ferryHitsPlayer(s: FerryState, px: number, py: number, pw: number, ph: number, scratch: BoxOut): boolean {
   if (ferryPhase(s) !== 'live') return false
+  if (ferryAttack(s) === 'barrel' && s.attackF < FERRY_BARREL_WARN_F + FERRY_BARREL_MILD_F) return false
   if (!(ferryAttack(s) === 'crate' ? ferryCrateBox(s, scratch) : ferryBarrelBox(s, scratch))) return false
   if (!overlaps(px, py, pw, ph, scratch.x, scratch.y, scratch.w, scratch.h)) return false
   s.damageTaken += 1
   return true
 }
 
-/** True when a falling Pip's feet cross the lamp's 8 px with his middle within 20 px of its own. */
+/** True when a falling Pip comes down on the top of the boiler, wherever on it: on the lamp or beside it. */
 export function ferryLampBand(s: FerryState, px: number, py: number, pw: number, ph: number, falling: boolean, prevFeet: number): boolean {
-  if (!falling || Math.abs(px + pw / 2 - (s.x + FERRY_LAMP_PX)) > FERRY_LAMP_HALF_W) return false
-  const bottom = FERRY_DECK_Y - FERRY_BOILER_H
-  const top = bottom - FERRY_LAMP_H
+  const left = s.x + FERRY_BOILER_PX
+  if (!falling || px + pw <= left || px >= left + FERRY_BOILER_W) return false
+  const onLamp = Math.abs(px + pw / 2 - (s.x + FERRY_LAMP_PX)) <= FERRY_LAMP_HALF_W
+  const top = FERRY_DECK_Y - FERRY_BOILER_H - (onLamp ? FERRY_LAMP_H : 0)
+  const bottom = FERRY_DECK_Y - FERRY_BOILER_H + FERRY_LEDGE_PX
   const feet = py + ph
   return (feet >= top && feet <= bottom) || (prevFeet <= bottom && feet >= top)
 }
@@ -277,6 +286,21 @@ export function ferryStrike(s: FerryState, px: number, py: number, pw: number, p
   return true
 }
 
+/**
+ * The walls of the boiler and the wheelhouse, written into `boiler` and `house`. Neither has a top: a landing
+ * there is the lamp's or a CLONK.
+ */
+export function ferryWalls(s: FerryState, boiler: BoxOut, house: BoxOut): void {
+  boiler.x = s.x + FERRY_BOILER_PX
+  boiler.y = FERRY_DECK_Y - FERRY_BOILER_H + FERRY_LEDGE_PX
+  boiler.w = FERRY_BOILER_W
+  boiler.h = FERRY_BOILER_H - FERRY_LEDGE_PX
+  house.x = s.x + FERRY_HOUSE_PX
+  house.y = FERRY_DECK_Y - FERRY_HOUSE_H
+  house.w = FERRY_HOUSE_W
+  house.h = FERRY_HOUSE_H
+}
+
 /** A push as the sim applies it. */
 export interface FerryPush {
   vx: number
@@ -284,9 +308,9 @@ export interface FerryPush {
 }
 
 /**
- * A CLANG or a CLONK: at most one in `FERRY_BUMP_COOLDOWN_F` frames, written into `out`. He bumps into the boiler and the
- * wheelhouse falling and on foot; a jump goes up past them, so one from right before the boiler still
- * reaches the lamp. On foot his speed counts from the deck, in the air from the water.
+ * A CLANG or a CLONK: at most one in `FERRY_BUMP_COOLDOWN_F` frames, written into `out`. He gets into the
+ * wheelhouse through its roof, for the walls stop him everywhere else. On foot his speed counts from the deck,
+ * in the air from the water.
  */
 export function ferryBump(
   s: FerryState, px: number, py: number, pw: number, ph: number, falling: boolean, prevFeet: number, out: FerryPush,

@@ -121,6 +121,57 @@ describe('waiting', () => {
   })
 })
 
+describe('the boiler', () => {
+  /** Run from the stern and jump at a deck px; what the first jump comes to. */
+  function jumpAt(round: 0 | 2, at: number, hold: number, sprint: boolean): { hit: boolean; back: number; clonks: number } {
+    const sim = ferrierSim(round, { x: berthX(round) + 20 })
+    const deck = (): number => sim.player.x - ferryOf(sim).x
+    const before = Math.max(round, 0)
+    let jumped = -1
+    for (let f = 0; f < 300; f++) {
+      if (fightOf(sim).attackF < 0) fightOf(sim).waitF = 99
+      if (jumped < 0 && f > 5 && deck() >= at) jumped = f
+      step(sim, { right: true, sprint, jump: jumped >= 0 && f - jumped < hold, jumpPressed: f === jumped })
+      if (fightOf(sim).round > before) return { hit: true, back: deck(), clonks: fightOf(sim).clonks }
+      if (jumped >= 0 && f > jumped + 3 && sim.player.grounded) break
+    }
+    return { hit: false, back: deck(), clonks: fightOf(sim).clonks }
+  }
+
+  it('takes every jump that gets as high as its top, from half the deck, and pushes nobody', () => {
+    for (const round of [0, 2] as const) {
+      for (const sprint of [false, true]) {
+        for (let at = 100; at <= 131; at++) {
+          const { hit, clonks } = jumpAt(round, at, 24, sprint)
+          expect([hit, clonks], `round ${round + 1}, jump at ${at}`).toEqual([true, 0])
+        }
+      }
+    }
+  })
+
+  it('needs a stomp from above: a hop too low for it, and any run against it, ends at its foot', () => {
+    for (const round of [0, 2] as const) {
+      for (let at = 100; at <= 131; at += 3) {
+        const { hit, back, clonks } = jumpAt(round, at, 1, false)
+        expect([hit, clonks]).toEqual([false, 0])
+        // Never back under the crate, which comes down on px 72 to 120.
+        expect(back).toBeGreaterThanOrEqual(100)
+      }
+    }
+  })
+
+  it('is a safe wall: whoever leans on it through every attack of a round is neither moved nor hurt', () => {
+    for (const round of [0, 1, 2] as const) {
+      const sim = ferrierSim(round, { x: berthX(round) + 125 })
+      for (let f = 0; f < 700; f++) {
+        step(sim, { right: true })
+        if (f > 60) expect(sim.player.x - ferryOf(sim).x, `round ${round + 1}, frame ${f}`).toBe(132)
+      }
+      expect([sim.deaths, fightOf(sim).damageTaken, fightOf(sim).clonks]).toEqual([0, 0, 0])
+    }
+  })
+})
+
 describe('the ferry in the chase', () => {
   it('casts off when he jumps, is slower than a running Echo on every frame, and comes home when he turns back', () => {
     const won = cross({ round: 2, echo: 'fast', sprint: true, full: false, tall: false, late: 4, hold: 40, echoAt: 26, hopAt: 40, steer: true })
@@ -271,6 +322,21 @@ describe('the field', () => {
     expect(stateKey(other)).not.toBe(before)
     for (const input of inputs.slice(250)) stepSim(sim, input)
     expect(sim.goalReached).toBe(true)
+  })
+
+  it('ties her up in round 3 with a line that never lies as high as a deck, and only until she casts off', () => {
+    const line = (sim: SimState) => sim.boss?.status().sprites?.find((s) => s.name === 'ferry-line')
+    for (const round of [0, 1, 2] as const) {
+      const sim = ferrierSim(round)
+      step(sim)
+      expect(line(sim) !== undefined).toBe(round === 2)
+      if (round < 2) continue
+      expect(line(sim)?.y).toBeGreaterThan(FERRY_DECK_Y)
+      ferryOf(sim).sailed = 2
+      sim.player.x = 2060
+      step(sim)
+      expect(line(sim)).toBeUndefined()
+    }
   })
 
   it('says what is thrown on its first frame, and allocates no new list per frame', () => {

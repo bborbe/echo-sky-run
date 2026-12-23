@@ -243,6 +243,8 @@ export interface BossHook {
    * his Echoes and his mount are gone (the ferry's steam flight). Null leaves the step as it is.
    */
   steer?(cargo: CargoField, player: PlayerState): BossCarry | null
+  /** Add the boss's solid parts that block Pip where he is this frame to his solids: a wall is a wall, not a push. */
+  solidsFor?(player: PlayerState, out: Box[]): void
   /** A fight of its own for a copied sim, in the same state. A boss without it is shared by the copies. */
   copy?(): BossHook
   /** What of the fight decides the next steps, for the solver's state key. */
@@ -1659,6 +1661,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // Pip's own share of the solid cargo goes in after the Echoes have moved: which piece blocks depends on
   // whose box is asked, and `stepEchoForces` has asked for each Echo.
   fillSolidCargo(sim, playerBox(sim.player), sim.solidBoxes)
+  sim.boss?.solidsFor?.(sim.player, sim.solidBoxes)
 
   // World 3's warp resolves in the input phase, after the placement and the frame's solids are
   // filled, and before the step: the arrival frame begins at the Echo's box with zero velocity, and

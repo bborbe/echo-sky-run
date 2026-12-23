@@ -5,6 +5,7 @@
 import { sendShip, type Cargo, type CargoField } from '../game/cargo.ts'
 import type { BossBump, BossCarry, BossEcho, BossHook, BossSprite, BossStatus } from '../game/sim.ts'
 import type { BoxOut, Prop } from '../game/props.ts'
+import type { Box } from '../physics/collision.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
 import {
@@ -41,6 +42,7 @@ import {
   ferryLampLit,
   ferryPhase,
   ferryStrike,
+  ferryWalls,
   respawnFerry,
   type FerryState,
 } from './ferry.ts'
@@ -63,7 +65,7 @@ interface MutableSprite {
   ay?: number
 }
 
-/** Where round 3's mooring line is made fast: the bollard at the end of the last pier. */
+/** Where round 3's mooring line is made fast: the bollard at the end of the last pier, and a ring in her hull. */
 const BOLLARD_X = 126.5 * TILE
 
 /** Frames the crate takes to come down to where it hangs, and the barrel to come up out of its hatch. */
@@ -100,6 +102,7 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
   const push = { vx: 0, vy: 0 }
   const hazard: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
   const drawn: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
+  const walls: readonly [BoxOut, BoxOut] = [{ x: 0, y: 0, w: 0, h: 0 }, { x: 0, y: 0, w: 0, h: 0 }]
   const pool: MutableSprite[] = Array.from({ length: 20 }, () => ({ name: '', x: 0, y: 0, w: 0, h: 0 }))
   const visible: MutableSprite[] = []
 
@@ -137,6 +140,20 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
         state.mooredF = ferry.passing ? 0 : state.mooredF + 1
       }
       advanceFerry(state)
+    },
+    solidsFor(player: PlayerState, out: Box[]): void {
+      if (ferry === null || ferry.passing || ferryDefeated(state)) return
+      // Where she is on this very frame: the cargo has moved, the fight not yet.
+      const at = state.x
+      state.x = ferry.x
+      ferryWalls(state, walls[0], walls[1])
+      state.x = at
+      for (const wall of walls) {
+        const feet = player.y + player.h
+        const inside = player.x + PLAYER_W > wall.x && player.x < wall.x + wall.w && player.y < wall.y + wall.h
+        // Over it he comes down on its top, and whoever is in it must get out: no wall to either.
+        if (feet > wall.y && !inside) out.push(wall)
+      }
     },
     hits(px: number, py: number, pw: number, ph: number): boolean {
       feetBefore = feetNow
@@ -217,9 +234,10 @@ function writeSprites(s: FerryState, passing: boolean, pool: MutableSprite[], vi
   const lampX = s.x + FERRY_LAMP_PX
   const lampY = FERRY_DECK_Y - FERRY_BOILER_H - FERRY_LAMP_H
 
-  // Moored for the last time: the line leads the eye from the pier to a ferry that may lie just out of the picture.
+  // Moored for the last time: the line says that she is tied up, and that she lies there, just out of the picture.
+  // It hangs slack into the water, always under the deck's height, so that nobody takes it for a way.
   if (s.round === FERRY_ROUNDS - 1 && !passing && s.x === FERRY_BERTH_COLS[s.round] * TILE) {
-    put('ferry-line', s.x + 13, FERRY_DECK_Y - 6, 0, 0)
+    put('ferry-line', s.x + 3, FERRY_DECK_Y + 13, 0, 0)
     const line = visible[n - 1]
     line.ax = BOLLARD_X
     line.ay = FERRY_DECK_Y - 8

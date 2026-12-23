@@ -1,8 +1,13 @@
 // The grey pictures of the ferry fight: plain boxes in the harbour's inks for her boiler, her wheelhouse
 // and what she throws, until her art is drawn. A dark edge marks everything that touches Pip.
 
+import { TILE } from '../physics/constants.ts'
 import type { Palette } from './art/palette.ts'
 import type { FixtureSprite } from './world.ts'
+
+/** How deep the mooring line hangs, and how much of that is over the water. */
+const LINE_SAG_PX = 26
+const LINE_DRY_PX = 13
 
 /** Paint one `ferry-*` sprite of the boss's list with its left edge at `x`. */
 export function drawFerryBox(ctx: CanvasRenderingContext2D, s: FixtureSprite, x: number, p: Palette): void {
@@ -37,11 +42,25 @@ export function drawFerryBox(ctx: CanvasRenderingContext2D, s: FixtureSprite, x:
       return
     case 'ferry-line': {
       const [ax, ay] = [s.ax ?? x, s.ay ?? y]
-      for (let px = ax; px <= x; px += 1) {
-        const t = (px - ax) / (x - ax)
-        // It sags a little over the water.
-        fill(Math.round(px), Math.round(ay + (y - ay) * t + 56 * t * (1 - t)), 1, 2, p.outline)
+      // Two turns round the bollard, along the boards, and down over the pier's edge.
+      const edge = Math.ceil(ax / TILE) * TILE + TILE
+      const rope = (px: number, py: number, w: number, h: number): void => {
+        fill(px, py, w, h, p.brassLight)
+        fill(px, py + h, w, 1, p.refuse)
       }
+      rope(ax + 3, ay + 1, 9, 1)
+      rope(ax + 3, ay + 4, 9, 1)
+      fill(edge, ay + 7, 2, y - ay - 7, p.brassLight)
+      rope(ax + 11, ay + 6, edge - ax - 9, 1)
+      // Slack from there to the ring in her hull; what hangs in the water is seen through it.
+      for (let px = edge; px <= x; px += 1) {
+        const t = (px - edge) / (x - edge)
+        const py = Math.round(y + LINE_SAG_PX * 4 * t * (1 - t))
+        ctx.globalAlpha = py > y + LINE_DRY_PX ? 0.35 : 1
+        rope(px, py, 1, 1)
+      }
+      ctx.globalAlpha = 1
+      box(x - 3, y - 3, 6, 6, p.brassLight)
       return
     }
     case 'ferry-hatch':

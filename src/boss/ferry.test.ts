@@ -24,11 +24,19 @@ const bump = (s: FerryState, left: number, feet: number, falling: boolean, befor
   ferryBump(s, s.x + left, feet - SMALL_H, PLAYER_W, SMALL_H, falling, before, push)
 
 describe('the lamp', () => {
-  it('counts a falling Pip within 20 px of its middle, also one that skips its height in a frame', () => {
-    expect(strike(moored(), FERRY_LAMP_PX - 20)).toBe(true)
-    expect(strike(moored(), FERRY_LAMP_PX + 20)).toBe(true)
-    expect(strike(moored(), FERRY_LAMP_PX - 21)).toBe(false)
-    expect(strike(moored(), FERRY_LAMP_PX + 21)).toBe(false)
+  it('counts every landing on the boiler: over the lamp from its top, beside it from the boiler’s own', () => {
+    const [left, right] = [FERRY_BOILER_PX - PLAYER_W / 2, FERRY_BOILER_PX + 48 + PLAYER_W / 2]
+    const top = FERRY_DECK_Y - FERRY_BOILER_H
+    for (const middle of [FERRY_LAMP_PX - 20, FERRY_LAMP_PX + 20]) expect(strike(moored(), middle)).toBe(true)
+    for (const middle of [FERRY_LAMP_PX - 21, FERRY_LAMP_PX + 21]) expect(strike(moored(), middle)).toBe(false)
+    // One pixel of him over the edge is enough, and feet that look on top although they are a little under it.
+    for (const middle of [left + 1, right - 1]) {
+      expect(strike(moored(), middle, top)).toBe(true)
+      expect(strike(moored(), middle, top + 5, true, top + 3)).toBe(true)
+      expect(strike(moored(), middle, top + 6, true, top + 6)).toBe(false)
+      expect(strike(moored(), middle, top, false)).toBe(false)
+    }
+    for (const middle of [left, right]) expect(strike(moored(), middle, top)).toBe(false)
     expect(strike(moored(), FERRY_LAMP_PX, LAMP_TOP, false)).toBe(false)
     expect(strike(moored(), FERRY_LAMP_PX, LAMP_TOP - 1)).toBe(false)
     expect(strike(moored(), FERRY_LAMP_PX, LAMP_TOP + 20, true, LAMP_TOP - 1)).toBe(true)
@@ -140,6 +148,8 @@ describe('the attacks', () => {
     while (ferryPhase(s) !== 'live') advanceFerry(s)
     for (let f = 0; f < 43; f++) {
       expect(hurts(s, 100, 16)).toBe(false)
+      // At the foot of the boiler, against its wall, it comes up beside him and rolls away.
+      expect(hurts(s, FERRY_BOILER_PX - PLAYER_W)).toBe(false)
       advanceFerry(s)
     }
   })
