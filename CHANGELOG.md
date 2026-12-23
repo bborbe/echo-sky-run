@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: the shared level checks know World 4's forces — flowing water (`}` `{`) and the Spark-Eel (`Z`) are known tiles, the exact state key carries the fan's and the eel's 240-frame clocks (only on levels with them), the climb seal refuses wind/water/flowing water/updraft/fan/Spark-Eel maps, the door seal counts flowing water's push and an Echo carrying Pip, the no-Echo sweep tries several phases of every clock on the map, lets a Super Pip survive one hit and lets a water lift run long, a fan's still time is not a safe spot, and the foothold key takes the force clocks in 16-frame steps and keys the saw and the timed door.
 - feat: level 3-3, Reflections, as a shipped level: the accepted room `?level=test-reflections` with its own rows, Mirror-Slimes, plates and gates, Chaser-Bot, look and sound, in the Prism Hollow kit on the `world-3` track. It opens when 3-2 is beaten or skipped, and clearing it shows the results screen with its time and medal, not the ending, while 3-4 is not built. It has its own medal table (author 2776, gold 3701, silver 4626, bronze 5551 frames), a golden replay, and two scripted routes made from the room's own player, the careful clear and the fast line. The level check passes: its goal line is settled by replaying the scripted route, and its no-Echo goal, both beats and Echo margin read unverified (inconclusive), never a pass.
 
 ## v0.43.0
