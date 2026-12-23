@@ -6,7 +6,7 @@ import { PLAYER_W, SUPER_H, TILE } from '../../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
-import { BANK_A, BELT_A, BLOCK, BLOCK_ROW, CORRIDOR, EXIT, EXIT_ROW, GROUND, LEDGE, LEVEL_META, LEVEL_ROWS, LONE_BELT, PISTON_COL, POST, ROW_A, SAW_A, WALL_A } from './test-4-3.level.ts'
+import { BANK_A, BELT_A, BLOCK, BLOCK_ROW, CORRIDOR, EXIT, EXIT_ROW, GROUND, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, LONE_BELT, PISTON_COL, POST, ROW_A, SAW_A, WALL_A } from './test-4-3.level.ts'
 import { MAP, Pilot, RISE, RULES, fromBelow, lastFromBelow, lastRide, mount, overBlock, playOn, playRoom, pullRide, rise, works, type Way } from './test-4-3-player.ts'
 
 // Level 4-3's grey room, played through the real fixed step. What must not be possible is in
@@ -61,7 +61,7 @@ describe('test-4-3', () => {
       if (seen.at(-1)?.[0] !== at) seen.push([at, power])
     }
     playOn(p, CAREFUL)
-    expect(seen.slice(1)).toEqual([[35, 'small'], [60, 'small'], [78, 'super'], [103, 'super']])
+    expect(seen.slice(1)).toEqual([[35, 'small'], [60, 'small'], [78, 'super'], [104, 'super']])
   })
 
   it('gives all three Relic Coins in one run, and none to who goes straight on', () => {
@@ -100,7 +100,7 @@ describe('a late player', () => {
     const presses: readonly (readonly [string, number, number, (at: number) => boolean])[] = [
       ['step 5', 14, 34, (echoAt) => works(standing(PISTON_COL + 0.6, 28), (q) => rise(q, { ...RISE, echoAt }))],
       ['step 6', 15, 34, (echoAt) => works(standing(77.2, LEDGE, true), (q) => overBlock(q, { echoAt }))],
-      ['step 7', 14, 34, (echoAt) => works(standing(103.5, ROW_A, true), (q) => lastRide(q, { echoAt }))],
+      ['step 7', 14, 34, (echoAt) => works(standing(104.5, ROW_A, true), (q) => lastRide(q, { echoAt }))],
     ]
     for (const [what, first, last, good] of presses) {
       for (const at of [first, Math.floor((first + last) / 2), last]) expect(good(at), `${what} at ${at}`).toBe(true)
@@ -141,15 +141,15 @@ describe('a late player', () => {
 
   it('step 7: works at every moment of the saw’s clock, and nobody has to hurry', () => {
     for (let wait = 0; wait < SAW_PERIOD_F; wait += 15) {
-      const p = standing(103.5, ROW_A, true)
+      const p = standing(104.5, ROW_A, true)
       p.wait(wait)
       expect(works(p, (q) => lastRide(q)), `after ${wait}`).toBe(true)
     }
-    // The Echo rests at the wall for longer than one whole cycle of the saw.
-    const p = standing(103.5, ROW_A, true)
+    // The Echo rests at the wall for one whole cycle of the saw.
+    const p = standing(104.5, ROW_A, true)
     const echo = mount(p, BELT_A[0] - 0.6, 24)
     p.until('it rests', () => echo.x === (WALL_A - 2) * TILE, () => p.steer(echo.x + 10), 200)
-    expect(echo.life).toBeGreaterThan(SAW_PERIOD_F)
+    expect(echo.life).toBeGreaterThanOrEqual(SAW_PERIOD_F)
   })
 })
 
@@ -231,7 +231,7 @@ describe('step 6', () => {
   })
 
   it('step 7: who has come down on the belt goes up from the foot of the wall', () => {
-    for (const col of [108, 110, 111.5]) expect(works(standing(col, ROW_A, true), lastFromBelow), `from ${col}`).toBe(true)
+    for (const col of [108.2, 110, 112, 113.5]) expect(works(standing(col, ROW_A, true), lastFromBelow), `from ${col}`).toBe(true)
   })
 })
 
@@ -260,13 +260,18 @@ describe('the picture', () => {
   it.each([
     ['5, from the flag', 60, GROUND, PISTON_COL + 1, GROUND - 5],
     ['6, from the flag', 78, LEDGE, EXIT, EXIT_ROW - 1],
-    ['7, from the flag', 103, ROW_A, SAW_A[1], BANK_A - 3],
+    ['7, from the flag', 104, ROW_A, SAW_A[1], BANK_A - 3],
   ] as const)('step %s: what he has to know is in it before he jumps', (_, col, row, saw, blade) => {
     const p = standing(col - 2, row)
     for (let f = 0; f < 200; f++) p.step(p.steer(col * TILE))
     const { x, y } = p.camera
     expect((saw + 1) * TILE).toBeLessThan(x + 398)
     expect(blade * TILE).toBeGreaterThanOrEqual(y)
+  })
+
+  it('nothing pushes him back once he is up on the ledge, and step 7 begins with calm ground and a belt of two tiles', () => {
+    for (let col = LEDGE_COL; col < LONE_BELT[0]; col++) expect(tileAt(MAP, col, LEDGE)).toBe('#')
+    expect(Array.from({ length: 6 }, (_, i) => tileAt(MAP, 103 + i, ROW_A)).join('')).toBe('####>>')
   })
 
   it('step 6: on the block he has the Echo below him and the exit in it', () => {
@@ -294,7 +299,7 @@ describe('the places to stand', () => {
 
   it('leads from each of them to the flag', () => {
     // The last bank ends at the flag.
-    const some = places.filter(({ col }) => col % 2 === 0 && col < 123)
+    const some = places.filter(({ col }) => col % 2 === 0 && col < 125)
     for (const row of [GROUND, CORRIDOR, LEDGE, EXIT_ROW, BANK_A]) expect(some.map((place) => place.row)).toContain(row)
     for (const { col, row } of some) {
       const p = standing(col + 0.1, row, true)

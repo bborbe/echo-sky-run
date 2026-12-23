@@ -6,8 +6,8 @@
 //   2. a belt that runs against him, up to a ledge.
 //   3. one saw in the floor of a low corridor, the first of the level: wait, and walk through while it is in.
 //   4. calm ground with a flag, from where he watches the piston at work.
-//   5. a piston and an Echo together: neither alone reaches the ledge. The floor before the piston and the
-//      ledge's first tiles are belts that run back. The second coin hangs on the piston's other side.
+//   5. a piston and an Echo together: neither alone reaches the ledge. The floor before the piston is a belt that runs
+//      back; on the ledge nothing pushes him. The second coin hangs on the piston's other side.
 //   6. he jumps an obstacle, and his Echo slides on through it. A post stands on the belt and a block hangs over it, with
 //      a slit between them that only the Echo fits through. He rides up to it on his Echo, hops onto the block and goes
 //      through the window over it. Meanwhile the Echo comes out in the open on the other side and rests where the belt
@@ -32,7 +32,7 @@
 import type { CargoSpec } from '../../game/cargo.ts'
 import type { HallWindow, TempestKit } from '../art-kit.ts'
 
-const COLS = 129
+const COLS = 131
 const ROWS = 34
 /** The floor of steps 1, 2, 4 and 5. */
 export const GROUND = 30
@@ -55,9 +55,9 @@ export const EXIT = 88
 export const EXIT_ROW = LEDGE - 7
 /** Step 7: the floor, the belt's plates with the pit below them, the wall at the end of the ride and the saw on its top. */
 export const ROW_A = LEDGE
-export const BELT_A = [106, 110] as const
-export const HOLES_A = [107, 109] as const
-export const WALL_A = 113
+export const BELT_A = [107, 112] as const
+export const HOLES_A = [109, 111] as const
+export const WALL_A = 115
 export const BANK_A = ROW_A - 6
 export const SAW_A = [WALL_A, WALL_A + 1] as const
 
@@ -99,7 +99,6 @@ function buildRows(): readonly string[] {
   // It hangs free: from a shelf there a sprint would reach the ledge without an Echo.
   put('c', 66, GROUND - 9)
   fill(LEDGE_COL, EXIT + 3, LEDGE, ROWS - 1)
-  fill(LEDGE_COL, LEDGE_COL + 2, LEDGE, LEDGE, '<')
   // A lip he jumps up through: the ledge begins a tile before its wall, so an Echo has room there.
   put('=', LEDGE_COL - 1, LEDGE)
   put('C', 78, LEDGE - 1)
@@ -114,13 +113,13 @@ function buildRows(): readonly string[] {
 
   // Step 7: calm ground below the exit, longer than a sprinter's jump off it, with the flag where belt, wall and saw are all in the picture.
   fill(EXIT + 4, WALL_A - 1, ROW_A, ROWS - 1)
-  put('C', 103, ROW_A - 1)
+  put('C', 104, ROW_A - 1)
   fill(HOLES_A[0], HOLES_A[1], ROW_A, ROWS - 1, '.')
   fill(BELT_A[0], BELT_A[1], ROW_A, ROW_A, '>')
   for (const col of HOLES_A) put('.', col, ROW_A)
   fill(WALL_A, COLS - 2, BANK_A, ROWS - 1)
   fill(SAW_A[0], SAW_A[1], BANK_A - 2, BANK_A - 1, 'z')
-  put('F', 123, BANK_A - 1)
+  put('F', 125, BANK_A - 1)
   return grid.map((row) => row.join(''))
 }
 
@@ -145,7 +144,7 @@ const ART_KIT: TempestKit = {
     {
       fromCol: 1, toCol: COLS - 2, fromRow: 0, toRow: ROWS - 1,
       pit: { fromCol: HOLES_A[0], toCol: HOLES_A[1], fromRow: ROW_A, toRow: ROWS - 1 },
-      posts: [10.6, 21.6, 52.6, 72.6, 93.6, 111.6],
+      posts: [10.6, 21.6, 52.6, 72.6, 93.6, 113.6],
       windows: [
         ...arches([3, 13.6, 24.4], 19, 5.4, 8.4),
         ...arches([54.6], 17, 5.4, 9.4),
@@ -153,7 +152,7 @@ const ART_KIT: TempestKit = {
         ...arches([75], 7.6, 4.8, 8),
         ...arches([87.4], 0.6, 4.4, 5.4),
         ...arches([98.4], 5.4, 5.6, 9.6),
-        ...arches([118], 2.4, 5.4, 8),
+        ...arches([120], 2.4, 5.4, 8),
       ],
     },
   ],
@@ -162,7 +161,7 @@ const ART_KIT: TempestKit = {
     { kind: 'walllamp', col: 21.6, row: 23 },
     { kind: 'gauge', col: 56.6, floorRow: GROUND, height: 24 },
     { kind: 'walllamp', col: 93.6, row: 12.4 },
-    { kind: 'gauge', col: 120.4, floorRow: BANK_A, height: 24 },
+    { kind: 'gauge', col: 122.4, floorRow: BANK_A, height: 24 },
   ],
 }
 

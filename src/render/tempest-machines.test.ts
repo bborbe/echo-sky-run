@@ -155,6 +155,18 @@ describe('the belt', () => {
     expect(signs(RIGHT, 9, true)).toEqual(signs(RIGHT, 48, true))
   })
 
+  it('shows a whole chevron on a belt of one tile on every frame', () => {
+    for (const [ch, side] of [['>', 1], ['<', -1]] as const) {
+      const sim = simOf(['S.........', '..........', `###${ch}######`])
+      for (let f = 0; f < 60; f++) {
+        const box = cut(look(sim, f), 3 * TILE, 2 * TILE + 3, TILE, 9)
+        const first = (row: number): number => box[row].indexOf(T.panel)
+        expect(box.map((row) => row.filter((hex) => hex === T.panel).length), `${ch} on ${f}`).toEqual(Array(9).fill(3))
+        expect(Math.sign(first(4) - first(0))).toBe(side)
+      }
+    }
+  })
+
   it('has the bright line of a floor on top, all along', () => {
     const px = look(simOf(RIGHT), 3)
     for (let x = 0; x < 160; x++) expect(px.at(x, 2 * TILE)).toBe(T.lip)
@@ -333,6 +345,17 @@ describe('a lift', () => {
       expect([Math.max(...rows), rows.length]).toEqual([up, 6])
     }
     expect(new Set(cut(look(sim, 0), lift.x, floor, 32, 3).flat())).toEqual(new Set([T.hazard, T.hazardDark]))
+  })
+
+  it('glows below its head from a third of a second before it turns until it is down, and not while it goes up', () => {
+    const sim = simOf(['..........', 'S.........', '..........', '..........', '...p......', '##########'])
+    const [lift] = sim.props.props
+    const floor = lift.y + lift.h
+    const glows = (f: number): boolean => look(sim, f).at(lift.x, floor - 1) !== '#280028'
+    const lit = Array.from({ length: 120 }, (_, f) => glows(f))
+    // In the first frames the head is so low that its teeth are all one sees there.
+    expect([lit.indexOf(true, 5), lit.lastIndexOf(true) >= 117, lit.slice(40, 118).every(Boolean)]).toEqual([40, true, true])
+    expect(flashes(sim, [lift.x, floor - 48, 32, 48], 240)).toBeLessThanOrEqual(3)
   })
 })
 

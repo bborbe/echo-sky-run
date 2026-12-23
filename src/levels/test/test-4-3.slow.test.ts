@@ -13,7 +13,7 @@ import { hunt } from './test-4-3-search.ts'
 const STEPS = 1_000_000
 const STEP_5 = { from: [66, GROUND], cols: [58, 81], goal: [LEDGE_COL - 1, LEDGE] } as const
 const STEP_6 = { from: [77.2, LEDGE], cols: [74, 93], goal: [EXIT, EXIT_ROW] } as const
-const STEP_7 = { from: [101, ROW_A], cols: [92, 123], goal: [WALL_A, BANK_A] } as const
+const STEP_7 = { from: [101, ROW_A], cols: [92, 125], goal: [WALL_A, BANK_A] } as const
 
 describe('4-3 cannot be cheated', () => {
   // Two Echoes, one above the other, do reach the ledge without the piston: he goes back to the floor for a
@@ -63,7 +63,7 @@ describe('a late player, frame by frame', () => {
       'step 5, the jump': widest(119, (call) => works(head(), (q) => rise(q, { ...RISE, call }))),
       'step 6, the Echo': widest(46, (echoAt) => works(standing(77.2, LEDGE, tall), (q) => overBlock(q, { echoAt }))),
       'step 6, the hop onto the block': widest(200, (wait) => works(standing(77.2, LEDGE, true), (q) => overBlock(q, { wait }))),
-      'step 7, the Echo': widest(46, (echoAt) => works(standing(103.5, ROW_A, tall), (q) => lastRide(q, { echoAt }))),
+      'step 7, the Echo': widest(46, (echoAt) => works(standing(104.5, ROW_A, tall), (q) => lastRide(q, { echoAt }))),
     }
     for (const [what, wide] of Object.entries(windows)) expect(wide, what).toBeGreaterThanOrEqual(20)
     expect(windows).toMatchObject({ 'step 5, the Echo': 30, 'step 5, the jump': 71, 'step 6, the Echo': 20 })
