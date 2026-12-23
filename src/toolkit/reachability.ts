@@ -579,9 +579,12 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
       }
       const crab =
         e.kind === 'crate-crab' ? `:${e.snap ?? 0}:${e.snapDir ?? 1}:${e.cooldown ?? 0}:${e.home ?? ''}` : ''
+      // A shell Pip has just kicked or thrown cannot hurt him until it is clear of him, so a state with
+      // that flag set has a different future from one without it; an unset flag adds nothing to the key.
+      const own = e.kind === 'steam-turtle' && e.ownThrow === true ? ':own' : ''
       return (
         `${e.kind}:${L(e.x, 'enemy.x')}:${L(e.y, 'enemy.y')}:` +
-        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}`
+        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}${own}`
       )
     })
     .join(';')
