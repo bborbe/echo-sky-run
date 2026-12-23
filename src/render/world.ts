@@ -10,11 +10,11 @@ import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/ec
 import type { GlowWell } from '../game/glow-well.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, Stamp, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
-import { chaserTarget, overlaps, type Enemy } from '../game/enemies.ts'
+import { chaserTarget, gullAtHome, overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Cargo, CargoSpec } from '../game/cargo.ts'
-import { signalLitF } from '../game/harbour-watch.ts'
+import { gullSeaLine, signalLitF, type GullPlunge } from '../game/harbour-watch.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
@@ -88,7 +88,8 @@ import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
-import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour } from './art/harbour.ts'
+import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
+import { SAIL_FRAMES } from './art/harbour-ship.ts'
 import { hash, type KitGrid } from './art/kit-grid.ts'
 import { BELL_H, BELL_W, bellInk, stampLook } from './art/mill.ts'
 import {
@@ -263,6 +264,10 @@ export interface WorldState {
   readonly runKey?: string
   /** The frame each of the level's bell buoys last rang on, -1 for a silent one. Absent: none has rung. */
   readonly buoysRungAt?: readonly number[]
+  /** The rule that a Hook-Gull hovering at its place hurts (`SimRules.gullGuards`): it then shows that it does. */
+  readonly gullGuards?: boolean
+  /** Where the harbour's gull last dived into the sea. Absent: it has not. */
+  readonly gullPlunge?: GullPlunge
   /**
    * Test-only: extra catalogue sprites drawn at fixed spots. The `?fixture=world1-new` scene fills it
    * with one of every new world-1 sprite, so the screenshot review and readability check can measure
@@ -994,6 +999,14 @@ function drawRideBoard(
   }
 }
 
+/** Frames a sail holds one step of the wind. */
+const SAIL_PACE_F = 8
+/** Frames the splash of a gull's plunge lasts, and the crown it throws up: each tongue's place, height and width. */
+const PLUNGE_F = 48
+const PLUNGE_TONGUES: readonly (readonly [dx: number, tall: number, w: number])[] = [[-15, 17, 6], [-7, 27, 7], [1, 36, 8], [8, 25, 7], [15, 15, 6]]
+/** How near Pip comes before a gull that guards its place shows its sign, in px: the reach of a jump and a ride. */
+export const GULL_WARN_PX = 15 * TILE
+
 /** A Chaser-Bot's eyes and its sign: red for Pip, the Echo's blue for an Echo. */
 const BOT_ANGER = '#FF4A3D'
 const ECHO_BLUE = '#46C8F5'
@@ -1420,6 +1433,8 @@ export class WorldPainter {
   private board: BoardArt | null = null
   /** The harbour's bell buoy, its lamp dark. Baked on first use. */
   private buoy: HTMLCanvasElement | null = null
+  /** The harbour's sails, each with one canvas per step of the wind. Baked on first use. */
+  private sails: readonly { readonly frames: readonly HTMLCanvasElement[]; readonly x: number; readonly y: number }[] | null = null
   /** All that is ever painted of the kit's guarded way, measured on first use. */
   private wayBox: WayBounds | null = null
   /** Each piece of moving cargo with its sling, baked on first use. */
@@ -1499,6 +1514,7 @@ export class WorldPainter {
     // The prism's lamps shine on the cavern behind them, and then, more faintly, on the rock itself.
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.5)
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
+    if (isHarbour(this.kit)) this.drawSails(ctx, viewW, camX, camY, this.kit, kitFrames)
     this.drawLevel(ctx, state.map)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
     if (isHarbour(this.kit)) {
@@ -1540,6 +1556,7 @@ export class WorldPainter {
     if (!juice.dying()) this.drawRunGhosts(ctx, state)
     if (!juice.dying() && state.warp?.travelling() !== true) this.drawPlayer(ctx, px, py, state)
     // The curtain of spray falls in front of whoever glides through it: after Pip, before the particles.
+    if (isHarbour(this.kit)) this.drawPlunge(ctx, state)
     if (isHarbour(this.kit)) this.drawSpray(ctx, viewW, camX, this.kit, state)
     if (state.wells !== undefined) {
       for (const well of state.wells) {
@@ -2116,6 +2133,85 @@ export class WorldPainter {
       }
       ctx.globalAlpha = 1
     }
+  }
+
+  /** The airship's sails, behind the level: the nets hang in front of them. Each fills at its own time. */
+  private drawSails(ctx: CanvasRenderingContext2D, viewW: number, camX: number, camY: number, kit: HarbourKit, frames: number): void {
+    if (kit.sails === undefined) return
+    this.sails ??= kit.sails.map((sail) => {
+      const steps = Array.from({ length: SAIL_FRAMES }, (_, i) => sailGrid(sail, i))
+      const baked = steps.map(({ grid }) => {
+        const canvas = document.createElement('canvas')
+        canvas.width = grid.w
+        canvas.height = grid.h
+        const sctx = canvas.getContext('2d')
+        if (!sctx) throw new Error('no 2d context')
+        this.putGrid(sctx, grid, harbourColours(this.palette))
+        return canvas
+      })
+      return { frames: baked, x: steps[0].x, y: steps[0].y }
+    })
+    for (const [i, sail] of this.sails.entries()) {
+      const img = sail.frames[(Math.floor(frames / SAIL_PACE_F) + i * 5) % SAIL_FRAMES]
+      if (sail.x + img.width < camX || sail.x > camX + viewW || sail.y + img.height < camY || sail.y > camY + VIEW_H) continue
+      ctx.drawImage(img, sail.x, sail.y)
+    }
+  }
+
+  /**
+   * A gull going into the sea: a crown of water thrown up where it went in, drops falling back, and rings that
+   * run out over the surface. The rings lie flat, so the place reads as water and not as a wall.
+   */
+  private drawPlunge(ctx: CanvasRenderingContext2D, state: WorldState): void {
+    const plunge = state.gullPlunge
+    if (plunge === undefined) return
+    const age = state.frames - plunge.frame
+    if (age < 0 || age >= PLUNGE_F) return
+    const P = HARBOUR_PAINT
+    const x = Math.round(plunge.x)
+    const y = Math.round(plunge.y)
+    const still = state.juice.reducedMotion
+    ctx.lineWidth = 2
+    for (const lead of still ? [0] : [0, 10, 20]) {
+      const at = still ? PLUNGE_F / 3 : age - lead
+      if (at < 0) continue
+      const reach = 8 + (at / PLUNGE_F) * 30
+      ctx.globalAlpha = Math.max(0, 0.95 * (1 - (still ? age : at) / PLUNGE_F))
+      ctx.strokeStyle = lead === 10 ? P.waterLit : P.foam
+      ctx.beginPath()
+      ctx.ellipse(x, y + 2, reach, reach * 0.24, 0, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    if (!still) {
+      // The crown: tongues of water that thin out and curl away from the middle, up fast and down slowly.
+      const rise = age < 7 ? age / 7 : Math.max(0, 1 - (age - 7) / 20)
+      ctx.globalAlpha = 0.95
+      for (const [dx, tall, w] of PLUNGE_TONGUES) {
+        const h = Math.round(tall * rise)
+        for (let k = 0; k < h; k++) {
+          const up = k / tall
+          const half = Math.max(0.5, (w / 2) * (1 - (k / h) ** 1.6))
+          const at = x + dx * (0.45 + 1.1 * up * up)
+          ctx.fillStyle = P.waterLit
+          ctx.fillRect(Math.round(at - half) - 1, y - k, Math.round(half * 2) + 2, 1)
+          ctx.fillStyle = P.foam
+          ctx.fillRect(Math.round(at - half), y - k, Math.max(1, Math.round(half * 2)), 1)
+        }
+      }
+      ctx.fillStyle = P.foam
+      if (rise > 0) ctx.fillRect(x - 13, y - 1, 26, 3)
+      // Drops thrown out of it, each on its own arc.
+      for (let i = 0; i < 14; i++) {
+        const vx = (hash(i, 61) - 0.5) * 2.6
+        const vy = -1.9 - hash(i, 67) * 1.6
+        const dy = vy * age + 0.075 * age * age
+        if (dy > 0) continue
+        const size = i % 3 === 0 ? 3 : 2
+        ctx.fillStyle = i % 4 === 1 ? P.waterLit : P.foam
+        ctx.fillRect(Math.round(x + vx * age), Math.round(y + dy), size, size)
+      }
+    }
+    ctx.globalAlpha = 1
   }
 
   /** Move the kit's machinery to this frame: the gates' leaves, and the wheel, which a held gate speeds up. */
@@ -2719,11 +2815,7 @@ export class WorldPainter {
     for (const eye of [4, 12]) ctx.fillRect(x + eye, y + 3, 2, 2)
     const cx = x + 9
     if (prey === 'pip') {
-      ctx.fillStyle = this.palette.outline
-      ctx.fillRect(cx - 2, y - 12, 4, 11)
-      ctx.fillStyle = BOT_ANGER
-      ctx.fillRect(cx - 1, y - 11, 2, 5)
-      ctx.fillRect(cx - 1, y - 4, 2, 2)
+      this.drawAlarm(ctx, cx, y - 2)
       return
     }
     for (let dy = -5; dy <= 5; dy++) {
@@ -2885,6 +2977,8 @@ export class WorldPainter {
     const tick = state.tick
     let facing: -1 | 1 = enemy.vx > 0 ? -1 : 1
     let prey: 'pip' | 'echo' | null = null
+    let warns = false
+    let seaLine = Infinity
     if (enemy.kind === 'chaser-bot' && this.kit?.name === 'windmill-meadows' && this.kit.botMoods === true) {
       const target = chaserTarget(enemy, pressBox(state.player), state.echoes)
       if (target !== null) {
@@ -2957,8 +3051,13 @@ export class WorldPainter {
       const targetX = lock === 0 && Math.abs(home - enemy.x) > 0.5 ? (home > enemy.x ? Infinity : -Infinity) : (enemy.targetX ?? enemy.x)
       const dir = dive > 0 ? ((enemy.dx ?? 0) >= 0 ? 1 : -1) : targetX >= enemy.x + enemy.w / 2 ? 1 : -1
       const look: -1 | 1 = dir > 0 ? -1 : 1
-      if (lock > 0 || dive > 0) this.drawLockLine(ctx, enemy)
-      if (dive > 0) img = this.frame('hook-gull-dive', 0, look)
+      seaLine = gullSeaLine(isHarbour(this.kit) ? this.kit.gullSea : undefined, enemy)
+      if ((lock > 0 || dive > 0) && enemy.y + enemy.h <= seaLine) this.drawLockLine(ctx, enemy)
+      if (state.gullGuards === true && lock === 0 && gullAtHome(enemy)) {
+        const p = state.player
+        warns = Math.hypot(p.x + PLAYER_W / 2 - enemy.x - enemy.w / 2, p.y + p.h / 2 - enemy.y - enemy.h / 2) <= GULL_WARN_PX
+        img = this.frame('hook-gull-guard', Math.floor(tick / (warns ? 6 : 12)), 1)
+      } else if (dive > 0) img = this.frame('hook-gull-dive', 0, look)
       else if (lock > 0) img = this.frame('hook-gull-lock', Math.floor(tick / 5), look)
       else img = this.frame('hook-gull-fly', Math.floor(tick / 8), look)
     } else if (enemy.mode === 'walk') {
@@ -2970,8 +3069,36 @@ export class WorldPainter {
     }
     const o = spriteOrigin(enemy, img.width, img.height)
     if (lit !== undefined) ctx.drawImage(this.rim(img, lit.rim), o.x - 1, o.y - 1)
-    ctx.drawImage(img, o.x, o.y)
+    if (o.y + img.height > seaLine) this.drawInSea(ctx, img, o.x, o.y, Math.round(seaLine), tick)
+    else ctx.drawImage(img, o.x, o.y)
     if (prey !== null) this.drawBotMood(ctx, enemy, prey)
+    if (warns) this.drawAlarm(ctx, Math.round(enemy.x) + enemy.w / 2, Math.round(enemy.y) - 3)
+  }
+
+  /** A gull partly or wholly in the water: whole above the line, a pale shape under it, foam where it breaks the surface. */
+  private drawInSea(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, x: number, y: number, line: number, tick: number): void {
+    const over = Math.max(0, Math.min(img.height, line - y))
+    if (over > 0) ctx.drawImage(img, 0, 0, img.width, over, x, y, img.width, over)
+    if (over < img.height) {
+      ctx.globalAlpha = 0.16
+      ctx.drawImage(img, 0, over, img.width, img.height - over, x, y + over, img.width, img.height - over)
+      ctx.globalAlpha = 1
+    }
+    if (over === 0) return
+    ctx.fillStyle = HARBOUR_PAINT.foam
+    const wash = Math.floor(tick / 6) % 2
+    ctx.fillRect(x - 3 - wash, line - 1, img.width + 6 + wash * 2, 2)
+    ctx.fillStyle = HARBOUR_PAINT.waterLit
+    ctx.fillRect(x, line + 1, img.width, 1)
+  }
+
+  /** The red `!` of something that is about to hurt him, its foot at `foot`. */
+  private drawAlarm(ctx: CanvasRenderingContext2D, cx: number, foot: number): void {
+    ctx.fillStyle = this.palette.outline
+    ctx.fillRect(cx - 2, foot - 10, 4, 11)
+    ctx.fillStyle = BOT_ANGER
+    ctx.fillRect(cx - 1, foot - 9, 2, 5)
+    ctx.fillRect(cx - 1, foot - 2, 2, 2)
   }
 
   /**

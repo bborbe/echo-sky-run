@@ -1,10 +1,13 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { overlaps } from '../../game/enemies.ts'
+import { HarbourWatch, gullSeaLine } from '../../game/harbour-watch.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
 import { TILE } from '../../physics/constants.ts'
 import { isOneWay, isRigging, isSolid, tileAt } from '../../physics/tilemap.ts'
 import { VIEW_H } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
+import type { HarbourKit } from '../art-kit.ts'
 import { decodeInputs } from '../replay-format.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
@@ -443,5 +446,146 @@ describe('the room above him', () => {
     expect(nimbus.y).toBeLessThan(SHIP_ROW * TILE)
     expect(MOMENT.rigging.to).toBeLessThan(SHIP.fromCol)
     expect(BOT.col).toBeLessThan(SHIP.fromCol)
+  })
+})
+
+describe('its look', () => {
+  const KIT: HarbourKit = LEVEL_META.artKit as HarbourKit
+  const DECOR = KIT.decor ?? []
+  const solid = (col: number, row: number): boolean => isSolid(tileAt(MAP, col, row))
+
+  // The operator accepted this layout ("Good: build the level from it"). Art and sound leave it as it is.
+  it('leaves the accepted layout and its cargo as they were', () => {
+    const digest = createHash('sha256').update(JSON.stringify([LEVEL_ROWS, CARGO])).digest('hex').slice(0, 16)
+    expect(digest).toBe('a56a3a32fb11d53d')
+  })
+
+  it('draws crates only on solid tiles, plants what stands and holds piles to a deck', () => {
+    for (const r of KIT.cargo ?? []) {
+      for (let row = r.fromRow; row <= r.toRow; row++) for (let col = r.fromCol; col <= r.toCol; col++) expect(solid(col, row), `crate ${col},${row}`).toBe(true)
+    }
+    for (const d of DECOR) {
+      // The pennants hang from the boom, and the sheer-legs stand astride their hatch.
+      if (d.kind === 'flags' && d.col < SHIP.fromCol) continue
+      const row = 'row' in d ? d.row : d.floorRow
+      const cols = d.kind === 'sheerlegs' ? [d.col - 1, d.col + 1] : 'tiles' in d ? [d.col, d.col + (d.tiles ?? 1) - 1] : [d.col]
+      for (const col of cols) {
+        expect(solid(Math.floor(col), row), `${d.kind} at ${col}`).toBe(true)
+        if (d.kind !== 'piles') expect(solid(Math.floor(col), row - 1), `${d.kind} at ${col} is buried`).toBe(false)
+      }
+    }
+  })
+
+  it('hangs every net from something: a deck over or beside its top, or what is drawn to hold it', () => {
+    const held = new Set<string>()
+    for (const d of DECOR) {
+      if (d.kind === 'davit') held.add(`${Math.floor(d.col + d.reach / TILE)},${d.netRow}`)
+      if (d.kind === 'sheerlegs') held.add(`${d.col},${d.floorRow}`)
+      if (d.kind === 'crane') for (const [col, row] of d.falls) held.add(`${col},${row}`)
+    }
+    const deck = (col: number, row: number): boolean => solid(col, row - 1) || [-1, 1].some((side) => solid(col + side, row) && !solid(col + side, row - 1))
+    let tops = 0
+    const used = new Set<string>()
+    for (let row = 1; row < MAP.rows; row++) {
+      for (let col = 1; col < MAP.cols - 1; col++) {
+        if (!isRigging(tileAt(MAP, col, row)) || isRigging(tileAt(MAP, col, row - 1))) continue
+        tops += 1
+        // A wide net hangs as one, from any column of it that does.
+        let [from, to] = [col, col]
+        while (isRigging(tileAt(MAP, from - 1, row))) from -= 1
+        while (isRigging(tileAt(MAP, to + 1, row))) to += 1
+        const cols = Array.from({ length: to - from + 1 }, (_, i) => from + i)
+        for (const c of cols) if (held.has(`${c},${row}`)) used.add(`${c},${row}`)
+        expect(cols.some((c) => deck(c, row) || held.has(`${c},${row}`)), `the net at ${col},${row} hangs in the air`).toBe(true)
+      }
+    }
+    expect(tops).toBeGreaterThan(10)
+    // And nothing holds a net that is not there.
+    expect([...held].filter((k) => !used.has(k))).toEqual([])
+    for (const net of HOP.nets) expect(held.has(`${net.col},${net.top}`), `net at ${net.col}`).toBe(true)
+  })
+
+  it('puts a nest at each gull’s place, within a tile and a half of it', () => {
+    const nests = (KIT.aloft ?? []).flatMap((a) => (a.kind === 'nest' ? [a.at] : []))
+    expect(nests).toHaveLength(2)
+    for (const [col, row] of [[HATCH.col, HATCH.gullRow], [MOMENT.gullCol, MOMENT.gullRow]]) {
+      const near = nests.filter(([c, r]) => Math.abs(c - col - 0.5) <= 1.5 && r > row && r <= row + 1)
+      expect(near, `nest at ${col},${row}`).toHaveLength(1)
+    }
+    const under = KIT.aloft?.find((a) => a.kind === 'nest' && a.under !== undefined)
+    if (under?.kind !== 'nest' || under.under === undefined) throw new Error('no nest under the deck')
+    expect(solid(Math.floor(under.at[0]), under.under)).toBe(true)
+    expect(solid(Math.floor(under.at[0]), under.under + 1)).toBe(false)
+  })
+})
+
+describe('the plunge into the sea', () => {
+  const KIT: HarbourKit = LEVEL_META.artKit as HarbourKit
+  const SEA = KIT.gullSea!
+  interface Plunge {
+    readonly frame: number
+    readonly x: number
+    readonly y: number
+  }
+
+  /** Watch a run as the game does, and note every plunge. */
+  function watching(run: Run, each?: (watch: HarbourWatch) => void): Plunge[] {
+    const watch = new HarbourWatch(KIT, run.sim)
+    const seen: Plunge[] = []
+    const step = run.step.bind(run)
+    run.step = (keys = {}): void => {
+      step(keys)
+      watch.step(run.sim)
+      if (watch.plunged) seen.push(watch.plunge!)
+      each?.(watch)
+    }
+    return seen
+  }
+
+  it('comes once in a run to the goal, at the moment, and changes nothing about the run', () => {
+    const keys = decodeInputs(SMALL_RUN)
+    const run = new Run()
+    const seen = watching(run)
+    for (const input of keys) run.step(input)
+    const plain = replay(keys)
+    expect(seen).toHaveLength(1)
+    expect(seen[0].y).toBe(SEA.waterY)
+    const told = ({ sim }: Run): unknown => [sim.frames, sim.player.x, sim.player.y, sim.enemies.enemies.map((e) => [e.x, e.y, e.dive, e.lock])]
+    expect(told(run)).toEqual(told(plain))
+  })
+
+  it.each([45, 66, 87])('is in the picture, after the gull has passed the ghost: a leap %i frames after the Echo', (leaveAt) => {
+    const run = before(6)
+    const gull = run.sim.enemies.enemies.find((e) => e.homeX === MOMENT.gullCol * TILE)!
+    let through = -1
+    let shown = false
+    const seen = watching(run, (watch) => {
+      if ((gull.dive ?? 0) > 0 && run.sim.field.echoes.some((e) => overlaps(gull, e))) through = run.sim.frames
+      if (watch.plunged) shown = watch.plunge!.x > run.camera.x + 4 && watch.plunge!.y < run.camera.y + VIEW_H - 8
+    })
+    beat6(run, { ...MOMENT_LURE, leaveAt })
+    expect(seen).toHaveLength(1)
+    expect(through).toBeGreaterThan(0)
+    expect(seen[0].frame).toBeGreaterThan(through)
+    expect(shown).toBe(true)
+  })
+
+  it('does not come at the hatch, where the gull dives to the dock', () => {
+    const run = before(3)
+    const seen = watching(run)
+    beat3(run)
+    expect(seen).toEqual([])
+  })
+
+  it('has open sea in all its columns, and a line under the place the gull aims at however low the Echo flies', () => {
+    for (let col = SEA.fromCol + 1; col < MOMENT.rigging.from; col++) {
+      for (let row = QUAY_ROW - 2; row < MAP.rows; row++) expect(isSolid(tileAt(MAP, col, row)), `${col},${row}`).toBe(false)
+    }
+    const gull = before(6).sim.enemies.enemies.find((e) => e.homeX === MOMENT.gullCol * TILE)!
+    expect(gullSeaLine(SEA, gull)).toBe(SEA.waterY)
+    const low = SEA.waterY + 20
+    expect(gullSeaLine(SEA, { ...gull, targetY: low })).toBeGreaterThan(low + gull.h / 2)
+    expect(gullSeaLine(SEA, { ...gull, x: HATCH.col * TILE })).toBe(Infinity)
+    expect(gullSeaLine(undefined, gull)).toBe(Infinity)
   })
 })

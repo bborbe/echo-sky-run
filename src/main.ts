@@ -710,6 +710,8 @@ function advance(input: SimInput): void {
     // The curtain of spray: the water lets go as the container lifts, and splashes as Pip passes through it.
     if (harbour?.poured === true) audio.play('splash', -4)
     if (harbour?.sprayed === true) audio.play('splash')
+    // A gull that dived past the ghost goes into the sea: deeper than Pip's own splash.
+    if (harbour?.plunged === true) audio.play('splash', -5)
   }
   // A landed Baron hit: its clang, and the juice the facts below carry. FISTS raises its own bright
   // hit cue through the sound watcher, so the Baron's is skipped for a boss that owns its hit sound.
@@ -1648,6 +1650,8 @@ function frame(now: number): void {
     echoKey: controls.isPad() ? padButtonName('echo') : keyName(settings.bindings.echo[0]),
     runKey: controls.isPad() ? padButtonName('run') : keyName(settings.bindings.run[0]),
     buoysRungAt: harbour?.rungAt,
+    gullPlunge: harbour?.plunge ?? undefined,
+    gullGuards: sim.rules.gullGuards,
     fixture: fixtureSprites,
     bossSprites: sim.boss?.status().sprites ?? [],
     fistsEntrance: bossStatus?.entrance === true,

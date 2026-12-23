@@ -40,6 +40,7 @@ import {
   GUST_WING_KEYS,
   HOOK_GULL_DIVE,
   HOOK_GULL_FLY,
+  HOOK_GULL_GUARD,
   HOOK_GULL_KEYS,
   HOOK_GULL_LOCK,
   NIMBUS_FLY,
@@ -248,6 +249,7 @@ const DRAWN: readonly Animation[] = [
   { name: 'crate-crab-claw', kind: 'prop', keys: CRATE_CRAB_KEYS, frames: [CRATE_CRAB_CLAW], moves: false },
   { name: 'hook-gull-fly', kind: 'character', keys: HOOK_GULL_KEYS, frames: HOOK_GULL_FLY, moves: true },
   { name: 'hook-gull-lock', kind: 'character', keys: HOOK_GULL_KEYS, frames: HOOK_GULL_LOCK, moves: true },
+  { name: 'hook-gull-guard', kind: 'character', keys: HOOK_GULL_KEYS, frames: HOOK_GULL_GUARD, moves: true },
   { name: 'hook-gull-dive', kind: 'character', keys: HOOK_GULL_KEYS, frames: [HOOK_GULL_DIVE], moves: false },
   // World 3's Glow-Bat: one pose per phase of its hover → announce → dive → recover loop.
   { name: 'glow-bat-hover', kind: 'character', keys: GLOW_BAT_KEYS, frames: GLOW_BAT_HOVER, moves: true },

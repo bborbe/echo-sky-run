@@ -24,6 +24,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: test room `test-2-3` "HOOK AND SAIL", the plain layout of level 2-3, with an opt-in rule for a Hook-Gull that guards its hover place (`gullGuards`) and a test room's own hint-stone line; the Hook-Gull now meets a fast Echo instead of passing behind it.
 
+- feat: the art of the 2-3 room `?level=test-2-3`, in the Brasswater Harbour look: an airship with a gas bag, a keel and big sails that fill in the wind behind and beside her rigging, a boom with the gull's nest that shows from the quay, and a crane, davits and sheer-legs that the loose nets hang from. A Hook-Gull that guards its place now shows it: wings spread, red eyes and a red `!` as Pip comes near, only where the rule is on. In the moment the gull sinks into the sea with a splash, with the existing splash sound. Art and sound only: layout, timing and collision are unchanged.
+
 ## v0.36.0
 
 - feat: the Clockwork Baron's FISTS round 1 in the test room `?level=test-fists`: drawn with entrance, hits plate, wall board and bubbles, with sound, and with the dashed Echo; level 1-B itself is unchanged.
