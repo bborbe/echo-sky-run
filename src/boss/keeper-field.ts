@@ -8,6 +8,7 @@
 
 import type { BossEcho, BossHook, BossSprite, BossStatus, BossWall } from '../game/sim.ts'
 import type { Prop } from '../game/props.ts'
+import type { PlayerInput } from '../physics/player.ts'
 import {
   createKeeperState,
   keeperCageHeight,
@@ -55,6 +56,7 @@ import {
   KEEPER_ENDING_LIGHT_F,
   KEEPER_ENDING_MOLE_F,
   KEEPER_ENDING_PIECES,
+  KEEPER_ENDING_STEP_F,
   KEEPER_EXIT_H,
   KEEPER_EXIT_W,
   KEEPER_EXIT_X,
@@ -532,6 +534,16 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
 
 /** The length of the stuck opening the drawing and tests read. */
 export const KEEPER_STUCK_OPEN_F = KEEPER_STUCK_F
+
+/**
+ * What Pip does during the Keeper's ending: when the dome cracks he walks left for
+ * `KEEPER_ENDING_STEP_F` frames, landing clear of the spot where the small mole appears, then stands.
+ * The ending only — the fight never reads it.
+ */
+export function keeperEndingInput(frame: number): PlayerInput {
+  const left = frame >= KEEPER_ENDING_CRACK_F && frame < KEEPER_ENDING_CRACK_F + KEEPER_ENDING_STEP_F
+  return { left, right: false, jump: false, jumpPressed: false, sprint: false }
+}
 
 /** The end scene's sounds, at the frames they happen; all of them the game's existing ones. */
 export function keeperEndingCue(frame: number): 'fists-slam' | 'fists-lamp-on' | 'fists-step' | 'goal' | null {

@@ -16,7 +16,7 @@ import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
-import { keeperEndingCue } from './boss/keeper-field.ts'
+import { keeperEndingCue, keeperEndingInput } from './boss/keeper-field.ts'
 import { FISTS_ENTRANCE_LAND_F } from './boss/fists-entrance.ts'
 import { FERRY_DECK_Y } from './boss/ferry.ts'
 import { FERRY_AGROUND_F } from './boss/ferry-show.ts'
@@ -729,8 +729,6 @@ let fistsEndingDone = false
 let fistsFallSkipped = false
 /** What Pip does while the Baron falls: he steps aside, looks on and cheers. */
 const fistsPip = createFistsWinner()
-/** What Pip does through the Keeper's end scene: nothing, he comes down from the last jump where he is. */
-const KEEPER_ENDING_INPUT = { left: false, right: false, jump: false, jumpPressed: false, sprint: false } as const
 
 /** The ferry's ending has Pip in its hands: the last burst throws him to the stern, and there he cheers. */
 function carryThroughEnding(boss: BossHook): void {
@@ -783,7 +781,7 @@ function advance(input: SimInput): void {
       // draws the whole scene and its few sounds are the game's existing ones.
       const cue = keeperEndingCue(fallFrame)
       if (cue !== null) audio.play(cue)
-      stepPlayer(pip, KEEPER_ENDING_INPUT, map)
+      stepPlayer(pip, keeperEndingInput(fallFrame), map)
       animator.update({ vx: pip.vx, vy: pip.vy, grounded: pip.grounded, inputDir: 0, climbing: false, cheering: false })
       juice.tick()
       return

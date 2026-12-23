@@ -192,6 +192,8 @@ export const KEEPER_EXIT_H = 45
 // the armour falls off piece by piece, a small mole, he bows, the exit opens.
 /** Frames into the end scene before the light runs: the dome cracks. */
 export const KEEPER_ENDING_CRACK_F = 18
+/** Frames Pip walks left from the crack, so he stands clear of the small mole's spot beside the exit. */
+export const KEEPER_ENDING_STEP_F = 20
 /** The light sweeps the cave from left to right this long. */
 export const KEEPER_ENDING_LIGHT_F = 70
 /** The armour's pieces start falling here, one every `KEEPER_ENDING_FALL_EVERY_F`. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../physics/tilemap.ts'
-import { createPlayer } from '../physics/player.ts'
+import { createPlayer, stepPlayer } from '../physics/player.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import { heightOf } from '../game/power.ts'
 import { createSim, stepSim, type SimState } from '../game/sim.ts'
@@ -44,7 +44,7 @@ import {
   KEEPER_WALL_W,
   type KeeperState,
 } from './keeper.ts'
-import { keeperEndingCue, keeperBodyFrame, type KeeperField } from './keeper-field.ts'
+import { keeperEndingCue, keeperEndingInput, keeperBodyFrame, KEEPER_MOLE_DX, KEEPER_MOLE_W, type KeeperField } from './keeper-field.ts'
 import { KeeperPlayer, type KeeperKeys, type KeeperView } from './keeper-player.ts'
 import { animation } from '../render/art/catalogue.ts'
 import { maskSize } from '../render/art/mask.ts'
@@ -585,6 +585,41 @@ describe('the end: in plain shapes and short, the results wait for it', () => {
     expect(cues).toEqual(['fists-slam', 'fists-lamp-on', 'fists-step', 'fists-step', 'goal'])
     // stepEnding is done: the results screen comes now.
     expect(field.stepEnding?.()).toBe(false)
+  })
+
+  it('Pip stands clear of the small mole from the moment the armour is off until the exit opens', () => {
+    const { sim, field } = makeSim('small', 176, true)
+    const driver = new Driver(sim, field)
+    const player = new KeeperPlayer(36, true)
+    for (let i = 0; i < 4000 && !sim.goalReached; i += 1) driver.play(player)
+    expect(sim.goalReached).toBe(true)
+    const map = parseLevel(LEVEL_ROWS)
+    field.beginEnding?.()
+    let armourOffAt = -1
+    let checked = 0
+    while (field.stepEnding?.() === true) {
+      const f = field.status().endingFrame ?? -1
+      stepPlayer(sim.player, keeperEndingInput(f), map)
+      const sprites = field.status().sprites ?? []
+      const armourOnFloor = sprites.filter((sp) => sp.name === 'keeper-armor' && sp.y === KEEPER_FLOOR_Y - 10).length === 8
+      if (armourOnFloor && armourOffAt < 0) armourOffAt = f
+      const mole = sprites.find((sp) => sp.name === 'keeper-mole' || sp.name === 'keeper-mole-bow')
+      if (mole !== undefined) expect(mole.x).toBe(field.state.bodyX + KEEPER_MOLE_DX + (f >= KEEPER_ENDING_EXIT_F ? 4 : 0))
+      const moleX = mole?.x ?? field.state.bodyX + KEEPER_MOLE_DX
+      if (armourOffAt >= 0 && f < KEEPER_ENDING_EXIT_F) {
+        // Both stand on the floor, Pip to the left of the mole with a clear gap between their boxes.
+        expect(sim.player.grounded, `frame ${f}`).toBe(true)
+        expect(moleX - (sim.player.x + PLAYER_W), `frame ${f}`).toBeGreaterThanOrEqual(8)
+        expect(sim.player.x + PLAYER_W).toBeLessThanOrEqual(moleX - 8)
+        checked += 1
+      }
+    }
+    // The armour is off well before the mole appears, and every frame from then to the exit is clear.
+    expect(armourOffAt).toBeGreaterThan(0)
+    expect(armourOffAt).toBeLessThan(KEEPER_ENDING_MOLE_F)
+    expect(checked).toBe(KEEPER_ENDING_EXIT_F - armourOffAt)
+    expect(field.state.bodyX + KEEPER_MOLE_DX - (sim.player.x + PLAYER_W)).toBeGreaterThanOrEqual(8)
+    expect(KEEPER_MOLE_W).toBeGreaterThan(0)
   })
 
   it('a skip shortens the end scene to the bow and the exit, never past them', () => {
