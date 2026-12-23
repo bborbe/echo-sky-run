@@ -649,7 +649,7 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
       : []),
     // A boss that can say what state its fight is in.
     ...(sim.boss?.key !== undefined ? [sim.boss.key()] : []),
-    // A saw blade cuts for half of its own cycle, read from the frame like a prop's. The part is there
+    // A saw blade cuts for a quarter of its own cycle, read from the frame like a prop's. The part is there
     // only on a level with a blade, so every other level keeps the key it had.
     ...(includePropPhase && sim.forceZones.some((z) => z.kind === 'saw-blade') ? [sim.frames % SAW_PERIOD_F] : []),
     // A fan's blow direction and a Spark-Eel's phase are pure functions of the frame on their own

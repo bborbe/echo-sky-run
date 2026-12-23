@@ -159,6 +159,20 @@ const POSES = [
   { name: '4-1-hall', query: '?level=4-1&x=1180&y=562' },
   { name: '4-1-ledge', query: '?level=4-1&x=1500&y=354' },
   { name: '4-1-shaft', query: '?level=4-1&x=2170&y=322' },
+  // 4-2's: the spawn, the board at the first stream, the pool with its switch and gate, the grating over the eel, the
+  // bank before the pit with its fan, and the last stream.
+  { name: '4-2', query: '?level=4-2' },
+  { name: '4-2-stream', query: '?level=4-2&x=352&y=402' },
+  { name: '4-2-pool', query: '?level=4-2&x=1000&y=354' },
+  { name: '4-2-eel', query: '?level=4-2&x=1520&y=290' },
+  { name: '4-2-pit', query: '?level=4-2&x=1990&y=338' },
+  { name: '4-2-last', query: '?level=4-2&x=2400&y=290' },
+  // 4-3's: the spawn with its board, the saw's corridor, the lift, the slit with its block, and the last belt over the pit.
+  { name: '4-3', query: '?level=4-3' },
+  { name: '4-3-saw', query: '?level=4-3&x=600&y=418' },
+  { name: '4-3-lift', query: '?level=4-3&x=960&y=466' },
+  { name: '4-3-slit', query: '?level=4-3&x=1248&y=290' },
+  { name: '4-3-pit', query: '?level=4-3&x=1664&y=290' },
   // The old 1-4's own palette: the furnace-amber sky and the charcoal ground from the spawn.
   { name: 'old-1-4', query: '?level=test-old-1-4' },
 

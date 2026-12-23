@@ -327,7 +327,8 @@ describe('a hit that throws him off Nimbus and off the net', () => {
   it('lands at the bounce’s peak with his speed over the ground', () => {
     let early = 0
     for (const tiles of [12, -12]) {
-      for (const phase of PHASES) for (let y = 5 * TILE + 2; y < 5 * TILE + 13; y++) {
+      // Two pixels into the blade's cell are its tolerance: from the third on it cuts.
+      for (const phase of PHASES) for (let y = 5 * TILE + 3; y < 5 * TILE + 13; y++) {
         const sim = thrown(4, tiles, phase, y, {})
         const c = sim.cargo.cargo[0]
         for (let f = 0; f < 60 && !sim.player.grounded; f++) {
