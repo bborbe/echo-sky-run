@@ -137,6 +137,10 @@ export const SIGN_TEXT = 'LEAVE YOUR GHOST BEFORE THE DROP'
 const ART_KIT: PrismKit = {
   name: 'prism-hollow',
   board: 'warp',
+  // Step 2's shallow well glows warm amber, and steps 2 and 5 show the light climbing back to the rim.
+  warmWells: [WELLS[1].gate.col],
+  wakeWells: [WELLS[1].gate.col, WELLS[3].gate.col],
+  superSign: true,
   decor: [
     // The walk up to the first pit and the pit itself.
     { kind: 'glowcaps', col: 15.4, floorRow: 4, count: 3, height: 18 },

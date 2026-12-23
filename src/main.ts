@@ -599,8 +599,15 @@ function newHarbourWatch(): HarbourWatch | null {
   return kit?.name === 'brasswater-harbour' ? new HarbourWatch(kit, sim) : null
 }
 
+/** The gate columns of the wells whose room asks for the climbing-light cue after a warp back. */
+function wakeGateColsFor(levelId: string): readonly number[] {
+  const kit = artKitFor(levelId)
+  return kit?.name === 'prism-hollow' ? (kit.wakeWells ?? []) : []
+}
+
 function newSim(): SimState {
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
+  warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
   const kit = artKitFor(currentLevel)
   sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
   if (spawnPoint !== null) {
@@ -866,6 +873,7 @@ function resetGame(): void {
   animator.reset()
   juice.reset()
   warpFx.reset()
+  warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
 }
 
 /**

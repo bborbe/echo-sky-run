@@ -32,13 +32,11 @@ export interface WellLook {
 }
 
 /**
- * A well's look. A seed's beam is the mint of its own picture; a coin's is gold. The shallow well's
- * light is warm amber and the deep well's rose, so a player knows which well he is in from the glow
- * alone — depth in rows, not a rule: the shallowest lit well warms, the deepest burns rose.
+ * A well's look. A seed's beam is the mint of its own picture; a coin's is gold. The light is rose by
+ * default, as every room before 3-1 draws it; a room asks for the warm amber light in a named well
+ * through its kit (`warmWells`), so no older room's look changes.
  */
-export function wellLook(well: GlowWell, palette: Palette): WellLook {
-  const light = well.spec.light
-  const warm = light !== undefined && light.floorRow <= 20
+export function wellLook(well: GlowWell, palette: Palette, warm = false): WellLook {
   const seed = well.seed
   return {
     seed,
@@ -74,9 +72,9 @@ export function paintGlowSeed(ctx: CanvasRenderingContext2D, palette: Palette, x
 }
 
 /** The gold standing in the well, brightest at the treasure, and the motes that rise out of the hole. */
-export function drawWellGold(ctx: CanvasRenderingContext2D, well: GlowWell, holeX: number, holeW: number, topY: number, floorY: number, frames: number, palette: Palette): void {
+export function drawWellGold(ctx: CanvasRenderingContext2D, well: GlowWell, holeX: number, holeW: number, topY: number, floorY: number, frames: number, palette: Palette, warm = false): void {
   if (well.coin.collected) return
-  const look = wellLook(well, palette)
+  const look = wellLook(well, palette, warm)
   const reach = floorY - topY
   ctx.fillStyle = look.beam
   ctx.globalCompositeOperation = 'lighter'
@@ -268,10 +266,10 @@ export function drawWellGate(ctx: CanvasRenderingContext2D, well: GlowWell, pale
  * The flood. Before it rises the floor swells and spits sparks; then a bright rim climbs. `front` is the
  * pass over Pip: thin, so he is still seen inside the last of it.
  */
-export function drawWellLight(ctx: CanvasRenderingContext2D, well: GlowWell, palette: Palette, frames: number, front: boolean): void {
+export function drawWellLight(ctx: CanvasRenderingContext2D, well: GlowWell, palette: Palette, frames: number, front: boolean, warm = false): void {
   const light = well.spec.light
   if (light === undefined || well.sinceF < 0) return
-  const look = wellLook(well, palette)
+  const look = wellLook(well, palette, warm)
   const x = light.firstCol * TILE
   const w = (light.lastCol + 1 - light.firstCol) * TILE
   const floor = light.floorRow * TILE
@@ -379,10 +377,11 @@ export function drawWellWake(
   rimY: number,
   ghostX: number,
   ghostY: number,
+  warm = false,
 ): void {
   const light = well.spec.light
   if (light === undefined || !wakeActive(age)) return
-  const look = wellLook(well, palette)
+  const look = wellLook(well, palette, warm)
   const rimRow = Math.floor(rimY / TILE)
   const floorY = light.floorRow * TILE
   const front = wakeFrontY(age, rimY)

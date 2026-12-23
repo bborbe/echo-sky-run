@@ -29,11 +29,13 @@ export function warpHintText(key: string): string {
  * light fills; the ghost stands over the chamber it is returning to, so its own well is the one whose
  * light span holds that x.
  */
-function litWellNear(sim: SimState, x: number): number {
+function litWellNear(sim: SimState, x: number, wakeGateCols: readonly number[]): number {
+  if (wakeGateCols.length === 0) return -1
   for (let i = 0; i < sim.wells.length; i++) {
     const well = sim.wells[i]
     const light = well.spec.light
     if (light === undefined || !well.coin.collected || well.sinceF < 0) continue
+    if (!wakeGateCols.includes(Math.round(well.gate.x / TILE))) continue
     if (x >= light.firstCol * TILE - 2 * TILE && x <= (light.lastCol + 1) * TILE + 2 * TILE) return i
   }
   return -1
@@ -63,6 +65,11 @@ export class WarpFx {
   readonly trip = { age: -1, fromX: 0, fromY: 0, toX: 0, toY: 0, life: 0, pose: 'jump' as PipPose, facing: 1 as -1 | 1, superForm: false, well: -1 }
   /** How many warps were long enough to be a trip. The view reads it to notice a new one. */
   trips = 0
+  /**
+   * Gate columns of the wells whose room asks for the climbing-light cue after a warp back (the
+   * level's kit names them). Empty on every other room: no trip records a well and no cue plays.
+   */
+  wakeGateCols: readonly number[] = []
   /** Frames the hint has been up, 0 while it is not. It never comes back after a trip. */
   hintF = 0
   private fired = false
@@ -97,7 +104,9 @@ export class WarpFx {
   /** Read one fixed step that has just run. `fromX`, `fromY` is Pip's top-left before it. */
   step(sim: SimState, input: SimInput, fromX: number, fromY: number, pose: PipPose, facing: -1 | 1): void {
     const { rope, trip } = this
-    if (trip.age >= 0 && ++trip.age > Math.max(TRIP_F + SHATTER_F, VIEW_CATCH_UP_F, WAKE_END_F)) trip.age = -1
+    // The trip lives its base length unless this warp carries the climbing-light cue.
+    const cue = trip.well >= 0 ? WAKE_END_F : 0
+    if (trip.age >= 0 && ++trip.age > Math.max(TRIP_F + SHATTER_F, VIEW_CATCH_UP_F, cue)) trip.age = -1
 
     if (sim.deaths !== this.deaths) {
       this.deaths = sim.deaths
@@ -114,7 +123,7 @@ export class WarpFx {
         trip.pose = pose
         trip.facing = facing
         trip.superForm = sim.power === 'super'
-        trip.well = litWellNear(sim, rope.x)
+        trip.well = litWellNear(sim, rope.x, this.wakeGateCols)
         this.trips += 1
       }
     }

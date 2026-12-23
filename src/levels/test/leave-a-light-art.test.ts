@@ -9,9 +9,9 @@ import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { animation } from '../../render/art/catalogue.ts'
 import { GLYPH_H, textWidth } from '../../render/art/font.ts'
 import { PRISM_PAINT, paletteFor } from '../../render/art/palette.ts'
-import { prismEnemyGlow } from '../../render/art/prism.ts'
+import { prismEnemyGlow, prismSuperSign, prismWakeWell, prismWarmWell } from '../../render/art/prism.ts'
 import { VIEW_H } from '../../render/camera.ts'
-import { boxHitsSign, grewSuperAtFlag, WARP_BOARD_H, WARP_BOARD_W } from '../../render/world.ts'
+import { BOARD_W, boxHitsSign, grewSuperAtFlag, WARP_BOARD_H, WARP_BOARD_W } from '../../render/world.ts'
 import { TRIP_F, WarpFx, warpHintText } from '../../render/warp-fx.ts'
 import {
   WAKE_CLIMB_F,
@@ -31,6 +31,8 @@ import type { SoundEvent } from '../../audio/recipes.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { CELLS, LEVEL_META, LEVEL_ROWS } from './test-leave-a-light.level.ts'
 import { LeaveALightPlayer } from './leave-a-light-player.ts'
+import { WellPlayer } from './warp-well-player.ts'
+import { LEVEL_META as WARP_WELL_META, LEVEL_ROWS as WARP_WELL_ROWS } from './test-warp-well.level.ts'
 
 const ID = 'test-leave-a-light'
 const MAP = parseLevel(LEVEL_ROWS)
@@ -138,16 +140,21 @@ describe('the glow seed looks like the lock on its gate', () => {
   })
 
   it('tells the wells apart by light and beam: a seed is mint, a coin is gold, the shallow light warm and the deep rose', () => {
-    const looks = wells.map((w) => wellLook(w, PALETTE))
+    const warm = (w: (typeof wells)[number]): boolean => prismWarmWell(LEVEL_META.artKit, Math.round(w.gate.x / TILE))
+    const looks = wells.map((w) => wellLook(w, PALETTE, warm(w)))
     expect(looks.map((l) => l.seed)).toEqual([false, true, true, false])
     expect(looks[1].beam).toBe(looks[2].beam)
     expect(looks[1].beam).not.toBe(looks[0].beam)
     expect(looks[0].beam).toBe(looks[3].beam)
-    // Step 2's slow light is warm amber; step 5's deep light is rose.
+    // Only step 2 is asked to warm; step 5 is the base rose, and step 2 without the kit's ask is rose too.
+    expect(warm(wells[1])).toBe(true)
+    expect(warm(wells[3])).toBe(false)
     expect(looks[1].lightBody).toBe(PRISM_PAINT.amber)
     expect(looks[3].lightBody).toBe(PRISM_PAINT.rose)
     expect(looks[1].lightBody).not.toBe(looks[3].lightBody)
     expect(looks[1].lightBright).toBe(PRISM_PAINT.amberLit)
+    expect(wellLook(wells[1], PALETTE).lightBody).toBe(PRISM_PAINT.rose)
+    expect(wellLook(wells[1], PALETTE).lightBright).toBe(PALETTE.glowRose)
     expect(Object.values(PRISM_PAINT)).toContain(looks[1].lightBody)
     expect(Object.values(PRISM_PAINT)).toContain(looks[3].lightBody)
   })
@@ -179,6 +186,7 @@ describe('the light is seen climbing after a quick warp', () => {
   it('remembers the lit well under the ghost when a warp fires', () => {
     const sim = room()
     const fx = new WarpFx()
+    fx.wakeGateCols = LEVEL_META.artKit.wakeWells ?? []
     const player = new LeaveALightPlayer({ warp: true, reactF: 18 })
     const wellsAtWarp: number[] = []
     let warpsSeen = 0
@@ -230,11 +238,90 @@ describe('the signs of the two moments', () => {
     const x = Math.round(px + PLAYER_W / 2 - w / 2)
     const above = { x, y: Math.round(py - h - 14), w, h }
     const below = { x, y: Math.round(py + 14 + 6), w, h }
-    expect(boxHitsSign(MAP, above)).toBe(true)
-    expect(boxHitsSign(MAP, below)).toBe(false)
+    expect(boxHitsSign(MAP, above, WARP_BOARD_W)).toBe(true)
+    expect(boxHitsSign(MAP, below, WARP_BOARD_W)).toBe(false)
     // The board itself fits inside one tile's column and the row above the floor.
     expect(WARP_BOARD_W).toBeGreaterThan(TILE * 3)
     expect(WARP_BOARD_H).toBeLessThanOrEqual(TILE * 4)
+  })
+
+  it('judges the box against the board the kit draws: 124 px for the warp board, 74 px for the Echo board', () => {
+    // The warp board is centred on the sign tile's column; a box just outside the 74 px Echo board
+    // does not cover it, though it would fall inside the wider warp board.
+    const sign = { col: 37, row: 3 }
+    const cx = sign.col * TILE + TILE / 2
+    const box = { x: cx - BOARD_W / 2 - 14, y: 30, w: 10, h: 14 }
+    expect(boxHitsSign(MAP, box, BOARD_W)).toBe(false)
+    expect(boxHitsSign(MAP, box, WARP_BOARD_W)).toBe(true)
+    // The same on the old warp-well room's Echo board: its box is not moved earlier than the board reaches.
+    const old = parseLevel(WARP_WELL_ROWS)
+    const ocx = 8 * TILE + TILE / 2
+    const beside = { x: ocx - BOARD_W / 2 - 14, y: 110, w: 10, h: 14 }
+    expect(boxHitsSign(old, beside, BOARD_W)).toBe(false)
+    expect(boxHitsSign(old, beside, WARP_BOARD_W)).toBe(true)
+    const on = { x: ocx - 20, y: 110, w: 40, h: 14 }
+    expect(boxHitsSign(old, on, BOARD_W)).toBe(true)
+  })
+
+  it('shows the SUPER sign only in the room that asks for it', () => {
+    expect(prismSuperSign(LEVEL_META.artKit)).toBe(true)
+    expect(prismSuperSign(WARP_WELL_META.artKit)).toBe(false)
+    expect(prismSuperSign({ name: 'prism-hollow' })).toBe(false)
+    expect(prismSuperSign(undefined)).toBe(false)
+  })
+})
+
+describe('the old warp-well room looks as before', () => {
+  const OLD_ID = 'test-warp-well'
+  const oldRoom = (): SimState => createSim(parseLevel(WARP_WELL_ROWS), NO_ASSISTS, simRulesFor(OLD_ID))
+
+  it('keeps its lights rose: no warm well is asked for by its kit or by no kit at all', () => {
+    const sim = oldRoom()
+    const lit = sim.wells.filter((w) => w.spec.light !== undefined)
+    expect(lit.length).toBe(2)
+    for (const well of lit) {
+      expect(prismWarmWell(WARP_WELL_META.artKit, Math.round(well.gate.x / TILE))).toBe(false)
+      expect(prismWarmWell(undefined, Math.round(well.gate.x / TILE))).toBe(false)
+      const look = wellLook(well, paletteFor(OLD_ID))
+      expect(look.lightBody).toBe(PRISM_PAINT.rose)
+      expect(look.lightBright).toBe(paletteFor(OLD_ID).glowRose)
+    }
+    // The 3-1 kit's ask is its own: its two named wells warm only there.
+    expect(LEVEL_META.artKit.warmWells).toEqual([CELLS[1].last + 6])
+    expect(prismWarmWell(LEVEL_META.artKit, CELLS[1].last + 6)).toBe(true)
+    expect(prismWarmWell(WARP_WELL_META.artKit, CELLS[1].last + 6)).toBe(false)
+  })
+
+  it('plays no wake cue after its warps, because its kit asks for none', () => {
+    expect(WARP_WELL_META.artKit.wakeWells).toBeUndefined()
+    expect(prismWakeWell(WARP_WELL_META.artKit, 32)).toBe(false)
+    expect(prismWakeWell(undefined, 70)).toBe(false)
+    expect(LEVEL_META.artKit.wakeWells).toEqual([CELLS[1].last + 6, CELLS[3].last + 6])
+    // Control: the probe can see a wake well when one is asked for.
+    const play = (wakeGateCols: readonly number[]): number[] => {
+      const sim = oldRoom()
+      const fx = new WarpFx()
+      fx.wakeGateCols = wakeGateCols
+      const player = new WellPlayer({ warp: true })
+      const recorded: number[] = []
+      for (let f = 0; f < 60 * 60 && !sim.goalReached; f++) {
+        const { x, y } = sim.player
+        const input = player.input(sim)
+        stepSim(sim, input)
+        fx.step(sim, input, x, y, 'idle', 1)
+        if (fx.trip.age === 0) recorded.push(fx.trip.well)
+      }
+      expect(sim.goalReached).toBe(true)
+      return recorded
+    }
+    const oldWells = play([])
+    expect(oldWells.length).toBeGreaterThanOrEqual(3)
+    expect(oldWells.every((w) => w === -1)).toBe(true)
+    // With the two lit gate columns named, the same run records both lit wells.
+    const litCols = oldRoom()
+      .wells.filter((w) => w.spec.light !== undefined)
+      .map((w) => Math.round(w.gate.x / TILE))
+    expect(play(litCols).filter((w) => w >= 0).length).toBeGreaterThanOrEqual(2)
   })
 })
 

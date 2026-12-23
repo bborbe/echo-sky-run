@@ -108,7 +108,7 @@ import {
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
 import { HARBOUR_PAINT, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, PRISM_TERRAIN, type InkName, type Palette } from './art/palette.ts'
-import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, type PrismLight } from './art/prism.ts'
+import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
   PISTON_DIAL_X,
@@ -798,7 +798,7 @@ const DRAW_KIT_WINDMILL: PropPainter = (ctx, cell, _frame, state, palette = INK)
 /** The key the board names when the shell gives none: the default binding. */
 const DEFAULT_ECHO_KEY = 'C'
 /** The board's size, and how far its lower edge stands off the ground on its posts. */
-const BOARD_W = 74
+export const BOARD_W = 74
 const BOARD_H = 54
 const BOARD_POST = 9
 
@@ -980,16 +980,20 @@ function drawRideBoard(
 export const WARP_BOARD_W = 124
 export const WARP_BOARD_H = 54
 
-/** True when `box` would cover the painted board of any sign tile in the map. */
-export function boxHitsSign(map: TileMap, box: { x: number; y: number; w: number; h: number }): boolean {
-  const first = Math.max(0, Math.floor((box.x - WARP_BOARD_W) / TILE))
-  const last = Math.min(map.cols - 1, Math.floor((box.x + box.w + WARP_BOARD_W) / TILE))
+/**
+ * True when `box` would cover the painted board of any sign tile in the map. `boardW` is the width
+ * of the board the kit actually draws — 74 for the shared Echo board, 124 for the warp board — so a
+ * box is judged against the picture that is really there.
+ */
+export function boxHitsSign(map: TileMap, box: { x: number; y: number; w: number; h: number }, boardW: number): boolean {
+  const first = Math.max(0, Math.floor((box.x - boardW) / TILE))
+  const last = Math.min(map.cols - 1, Math.floor((box.x + box.w + boardW) / TILE))
   for (let row = 0; row < map.rows; row++) {
     for (let col = first; col <= last; col++) {
       if (tileAt(map, col, row) !== SIGN) continue
-      const bx = col * TILE + TILE / 2 - WARP_BOARD_W / 2
+      const bx = col * TILE + TILE / 2 - boardW / 2
       const by = (row + 1) * TILE - BOARD_POST - WARP_BOARD_H
-      if (box.x < bx + WARP_BOARD_W && box.x + box.w > bx && box.y < by + WARP_BOARD_H + BOARD_POST && box.y + box.h > by) return true
+      if (box.x < bx + boardW && box.x + box.w > bx && box.y < by + WARP_BOARD_H + BOARD_POST && box.y + box.h > by) return true
     }
   }
   return false
@@ -1544,7 +1548,7 @@ export class WorldPainter {
     const px = state.prevX + (state.player.x - state.prevX) * state.alpha
     const py = state.prevY + (state.player.y - state.prevY) * state.alpha
     // The midpoint flag makes Pip Super: notice the growth as it happens, for a short sign at the flag.
-    if (grewSuperAtFlag(this.lastPower, state)) {
+    if (prismSuperSign(this.kit) && grewSuperAtFlag(this.lastPower, state)) {
       this.grow.age = 0
       this.grow.x = Math.round(px + PLAYER_W / 2)
       this.grow.y = Math.round(py)
@@ -1609,7 +1613,7 @@ export class WorldPainter {
     if (!juice.dying() && state.warp?.travelling() !== true) this.drawPlayer(ctx, px, py, state)
     if (state.wells !== undefined) {
       for (const well of state.wells) {
-        drawWellLight(ctx, well, this.palette, kitFrames, true)
+        drawWellLight(ctx, well, this.palette, kitFrames, true, this.warmWell(well))
         drawCoinFlight(ctx, well, this.palette)
       }
     }
@@ -2890,6 +2894,11 @@ export class WorldPainter {
     ctx.globalAlpha = 1
   }
 
+  /** True when this room's kit asks for the warm amber light in this well (see `PrismKit.warmWells`). */
+  private warmWell(well: GlowWell): boolean {
+    return prismWarmWell(this.kit, Math.round(well.gate.x / TILE))
+  }
+
   /** What of a glow well stands behind the rock: the gold in its hole, and the flood. */
   private drawWellsBehind(ctx: CanvasRenderingContext2D, wells: readonly GlowWell[], frames: number): void {
     for (const well of wells) {
@@ -2904,8 +2913,8 @@ export class WorldPainter {
       }
       ctx.globalAlpha = 1
       // The hole is the four tiles before the gate, under the path's floor.
-      drawWellGold(ctx, well, gate.x - 4 * TILE, 4 * TILE, gate.y + gate.h, floor, frames, this.palette)
-      drawWellLight(ctx, well, this.palette, frames, false)
+      drawWellGold(ctx, well, gate.x - 4 * TILE, 4 * TILE, gate.y + gate.h, floor, frames, this.palette, this.warmWell(well))
+      drawWellLight(ctx, well, this.palette, frames, false, this.warmWell(well))
     }
   }
 
@@ -2932,9 +2941,10 @@ export class WorldPainter {
     spent.life = trip.life
     // The well's light climbs visibly back to the rim behind Pip, then spills up the ghost's line: a
     // picture cue, so a quick warp still shows what the light did behind him.
-    if (trip.well >= 0 && state.wells !== undefined && state.wells[trip.well] !== undefined) {
+    const woke = trip.well >= 0 && state.wells !== undefined ? state.wells[trip.well] : undefined
+    if (woke !== undefined && prismWakeWell(this.kit, Math.round(woke.gate.x / TILE))) {
       const age = trip.age + state.alpha
-      if (wakeActive(age)) drawWellWake(ctx, state.wells[trip.well], this.palette, state.map, age, trip.toY, trip.toX, trip.toY)
+      if (wakeActive(age)) drawWellWake(ctx, state.wells![trip.well], this.palette, state.map, age, trip.toY, trip.toX, trip.toY, this.warmWell(woke))
     }
     if (!warp.travelling()) {
       this.drawShatter(ctx, trip.toX, trip.toY, trip.age - TRIP_F)
@@ -3040,7 +3050,8 @@ export class WorldPainter {
     box.y = Math.max(Math.round(camY + 2), Math.round(py - box.h - 14))
     // The painted board at a sign is the lesson itself: a box over Pip's head would hide it, so it
     // drops under his feet instead whenever it would cover a board.
-    if (boxHitsSign(state.map, box)) {
+    const boardW = this.kit?.name === 'prism-hollow' && this.kit.board === 'warp' ? WARP_BOARD_W : BOARD_W
+    if (boxHitsSign(state.map, box, boardW)) {
       box.y = Math.min(Math.round(camY + VIEW_H - box.h - 2), Math.round(py + state.player.h + 6))
     }
     ctx.globalAlpha = Math.min(1, up / 6)
