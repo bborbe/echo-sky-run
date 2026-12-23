@@ -748,15 +748,15 @@ describe('the world 3 map area', () => {
     expect(WORLD3_AREA.heading).toBe('WORLD 3')
   })
 
-  it('draws 3-1 and 3-2 open and 3-3 and 3-4 NOT BUILT YET while no other 3-n level module ships', () => {
+  it('draws 3-1 to 3-3 open and 3-4 NOT BUILT YET while no other 3-n level module ships', () => {
     const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD3_NODE_IDS), id), undefined, WORLD3_AREA)
     expect(nodes.map((n) => [n.id, n.state])).toEqual([
       ['3-1', 'open'],
       ['3-2', 'open'],
-      ['3-3', 'unbuilt'],
+      ['3-3', 'open'],
       ['3-4', 'unbuilt'],
     ])
-    expect(nodes.filter((n) => n.state === 'unbuilt').map(mapLabel)).toEqual(['NOT BUILT YET', 'NOT BUILT YET'])
+    expect(nodes.filter((n) => n.state === 'unbuilt').map(mapLabel)).toEqual(['NOT BUILT YET'])
   })
 
   it('locks all of world 3 on a save that holds none of it', () => {
@@ -773,6 +773,9 @@ describe('the world 3 map area', () => {
     const after = completeLevel(saveWith(['3-1']), '3-1', 42.3)
     expect(isUnlocked(after, '3-2')).toBe(true)
     expect(isUnlocked(after, '3-3')).toBe(false)
+    const after32 = completeLevel(saveWith(['3-1', '3-2']), '3-2', 42.3)
+    expect(isUnlocked(after32, '3-3')).toBe(true)
+    expect(isUnlocked(after32, '3-4')).toBe(false)
   })
 
   it('lays world 3 out on its own four spots, with three connectors and no overlap', () => {
