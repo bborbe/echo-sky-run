@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- chore: new browser tab icon — Pip's own face from the Small idle head in `src/render/art/pip.ts` (ears, orange fur, brass goggles with light-blue lenses), at whole pixels on a 16×16 grid: `public/favicon.svg`, a 2× `public/favicon-32.png` fallback and a 180 px `public/apple-touch-icon.png` on the game's sky blue (`SKY.top`), with a 1 px cream rim so the ears stay readable on a dark tab; `scripts/favicon.mjs` builds all three from the mask and palette
+
 ## v0.45.0
 
 - feat: the room of level 4-4 "Eye of the Storm" is playable at `?level=test-4-4`, unlisted, in the Tempest Works look: World 4's forces in pairs — a ride past a saw, a belt before a timed door, one Echo handed from updraft to wind to belt, a stream that carries Pip into an updraft, an Echo sent past the eel to the switch while Pip races back to the gate, and a ride down the flood.
