@@ -46,16 +46,25 @@ describe('the room of 3-3 Reflections', () => {
     expect(sim.enemies.enemies.map((e) => e.kind).sort()).toEqual(['chaser-bot', 'mirror-slime', 'mirror-slime', 'mirror-slime', 'mirror-slime'])
     expect(sim.switches.switches).toHaveLength(2)
     expect(sim.wells.map((w) => w.seed)).toEqual([true])
-    expect(LEVEL_ROWS.join('')).not.toMatch(/[^.#=SFCciMrsD]/)
+    expect(LEVEL_ROWS.join('')).not.toMatch(/[^.#=SFCfciMrD]/)
     // Each gate answers its own plate.
     const pairs = [...sim.switches.doors].sort((a, b) => a.x - b.x).map((d) => [d.x / TILE, switchOf(sim.switches, d)!.x / TILE])
-    expect(pairs).toEqual([[C.gate4.col, C.shaft4], [C.gate5.col, C.plate5.col]])
+    expect(pairs).toEqual([[C.gate3.col, C.plate3.col], [C.gate5.col, C.plate5.col]])
   })
 
-  it('has flags before steps 3, 4 and 5, and only the one before step 4 makes Pip Super', () => {
+  it('has a flag before each step from 2 to 5, and only the last one makes Pip Super', () => {
     const sim = room()
-    expect(sim.checkpoints.map((c) => c.x / TILE)).toEqual([43, 69, 87])
-    expect(sim.superCheckpoint?.x).toBe(69 * TILE)
+    expect(sim.checkpoints.map((c) => c.x / TILE)).toEqual([26, 43, 52, 77])
+    expect(sim.superCheckpoint?.x).toBe(77 * TILE)
+    // The third lies under step 3's bridge: whoever is still up there has not reached it.
+    const bridge = room()
+    Object.assign(bridge.player, { x: 43 * TILE, y: C.slabRow * TILE - bridge.player.h, grounded: true })
+    for (let i = 0; i < 2; i++) stepSim(bridge, STILL)
+    bridge.nextCheckpointIndex = 2
+    bridge.nextCheckpoint = bridge.checkpoints[2]
+    Object.assign(bridge.player, { x: 52 * TILE + 2, y: C.slabRow * TILE - bridge.player.h, grounded: true })
+    stepSim(bridge, STILL)
+    expect(bridge.nextCheckpointIndex).toBe(2)
   })
 
   // A coin and a gate on the same screen can be taken for switch and door.
@@ -72,7 +81,7 @@ describe('the room of 3-3 Reflections', () => {
   })
 
   it.each([
-    ['Super after the middle flag', true],
+    ['Super after the last flag', true],
     ['Small all the way', false],
   ])('is cleared with 0.6 s to react, no sprint and no death, %s', (_, grows) => {
     const sim = room()
@@ -93,7 +102,7 @@ describe('the room of 3-3 Reflections', () => {
   })
 
   it('gives up each coin: the first two to a jump off a ghost, the last to a plain one', () => {
-    for (const [col, floor, ghost] of [[39, C.slabRow, true], [57, C.yardFloor, true], [110, C.slabs5[3], false]] as const) {
+    for (const [col, floor, ghost] of [[40, C.slabRow, true], [68, C.wallTop4, true], [100, C.slabs5[3], false]] as const) {
       for (const use of ghost ? [true, false] : [false]) {
         const sim = room()
         sim.enemies.enemies.length = 0
@@ -134,40 +143,51 @@ describe('step by step', () => {
     expect(sim.player.x).toBeLessThan(C.pitFirst * TILE)
   })
 
-  it('3: the Chaser-Bot goes to the back of the yard, under the ghost, while he runs', () => {
+  it('3: the slime alive holds the gate open all the way round; flat, it lets it shut for three seconds', () => {
+    const gateOf = (sim: SimState) => sim.switches.doors.find((d) => d.x === C.gate3.col * TILE)!
+    const sim = room()
+    const player = new ReflectionsPlayer()
+    const slime = sim.enemies.enemies.find((e) => e.x === C.slime3 * TILE && e.y < C.slabRow * TILE)!
+    stepSim(sim, STILL)
+    for (let f = 0; f < 60 * 40 && player.step !== 'step4'; f++) {
+      stepSim(sim, player.input(sim))
+      expect(slime.slimeState).toBe('rest')
+      expect(gateOf(sim).open).toBe(true)
+    }
+    expect(player.step).toBe('step4')
+
+    const again = room()
+    const flat = again.enemies.enemies.find((e) => e.x === C.slime3 * TILE && e.y < C.slabRow * TILE)!
+    // Down on it from the ceiling, and on to the right.
+    Object.assign(again.player, { x: C.slime3 * TILE + 2, y: 11 * TILE + 2, grounded: false })
+    let shut = 0
+    let flatAt = 0
+    for (let f = 0; f < 400 && (flatAt === 0 || flat.slimeState === 'squashed'); f++) {
+      stepSim(again, { ...STILL, right: flatAt > 0 && again.player.x < (C.bridgeLast + 0.5) * TILE })
+      if (flatAt === 0 && flat.slimeState === 'squashed') flatAt = again.frames
+      if (!gateOf(again).open) shut++
+    }
+    expect(shut).toBeGreaterThan(120)
+    expect(again.deaths).toBe(0)
+    expect(gateOf(again).open).toBe(true)
+  })
+
+  it('4: the Chaser-Bot stays over the ghost while he goes up at the other end, and cannot follow him over the wall', () => {
     const sim = room()
     const player = new ReflectionsPlayer()
     const bot = sim.enemies.enemies.find((e) => e.kind === 'chaser-bot')!
-    let atDrop = 0
-    for (let f = 0; f < 60 * 40 && player.step !== 'step4'; f++) {
+    let atRise = 0
+    for (let f = 0; f < 60 * 60 && player.step !== 'step5'; f++) {
       stepSim(sim, player.input(sim))
-      if (atDrop === 0 && player.step === 'step3' && sim.player.y > C.slabRow * TILE) atDrop = bot.x
+      if (atRise === 0 && player.step === 'step4' && sim.player.x > C.block4 * TILE && sim.player.y < C.slabRow4 * TILE) atRise = bot.x
     }
+    expect(player.step).toBe('step5')
     expect(sim.deaths).toBe(0)
     expect(bot.hp).toBe(2)
-    expect(atDrop).toBeGreaterThan(0)
-    expect(atDrop).toBeLessThan((C.yardFirst + 4) * TILE)
-  })
-
-  it('4: the gate stands open until the slime is flat, is shut for three seconds, and opens as it comes back', () => {
-    const sim = room()
-    const player = new ReflectionsPlayer()
-    const gate = sim.switches.doors.find((d) => d.x === C.gate4.col * TILE)!
-    const slime = sim.enemies.enemies.find((e) => e.x === C.shaft4 * TILE)!
-    let flatAt = 0
-    let openAt = 0
-    stepSim(sim, STILL)
-    expect(gate.open).toBe(true)
-    for (let f = 0; f < 60 * 60 && openAt === 0; f++) {
-      stepSim(sim, player.input(sim))
-      if (flatAt === 0 && slime.slimeState === 'squashed') flatAt = sim.frames
-      if (flatAt > 0 && slime.slimeState === 'rest' && gate.open) openAt = sim.frames
-      // Past the plate and not yet through: shut for as long as the slime is flat.
-      if (slime.slimeState === 'squashed' && sim.player.x > (C.shaft4 + 1) * TILE) expect(gate.open).toBe(false)
-    }
-    expect(openAt - flatAt).toBe(180)
-    expect(sim.deaths).toBe(0)
-    expect(sim.invuln).toBe(0)
+    expect(atRise).toBeGreaterThan(0)
+    expect(atRise).toBeLessThan((C.bayFirst + 3) * TILE)
+    for (let f = 0; f < 600; f++) stepSim(sim, STILL)
+    expect(bot.x).toBeLessThan(C.wall4 * TILE)
   })
 
   it('5: the slime holds the gate for as long as he likes', () => {

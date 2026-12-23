@@ -129,6 +129,7 @@ import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
+import { drawPlates } from './plate-draw.ts'
 import { drawRope } from './rope.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
@@ -2766,10 +2767,7 @@ export class WorldPainter {
     }
     if (only !== undefined) return
     // A switch placed by its cell (`SimRules.plates`) has no `s` tile for the loop above to find.
-    for (const sw of state.switches.switches) {
-      if (tileAt(map, sw.x / TILE, sw.y / TILE) === ECHO_SWITCH) continue
-      DRAW_ECHO_SWITCH(ctx, { x: sw.x, floor: sw.y + sw.h, wave }, this.frameLookup, state, this.palette)
-    }
+    drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies), this.palette)
   }
 
   /**

@@ -1,11 +1,14 @@
-// A switch placed by its cell (`SimRules.plates`): one switch, drawn once, and nothing at all without the rule.
+// A switch placed by its cell (`SimRules.plates`): one switch, drawn once as a flat plate as wide as what it presses
+// with, and nothing at all without the rule.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../game/assists.ts'
 import { createSim, stepSim, type SimRules, type SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
+import { INK } from './art/palette.ts'
 import { Juice } from './juice.ts'
+import { drawPlates, PLATE_DOWN_PX, PLATE_UP_PX, PLATE_WIRE_DIM } from './plate-draw.ts'
 import { WorldPainter } from './world.ts'
 
 const ROWS = ['....................', '....................', '....................', '....................', '.S....s..M.....D..F.', '####################']
@@ -63,10 +66,44 @@ describe('a switch placed by its cell', () => {
     }
   })
 
-  it('is drawn once, as an `s` is', () => {
-    const s = sim({ plates: [{ col: 9, row: 4 }, { col: 6, row: 4 }] })
-    expect(drawnAt(s, 6)).toBe(drawnAt(sim(), 6))
-    expect(drawnAt(s, 6)).toBe(1)
-    expect(drawnAt(s, 9)).toBe(1)
+  it('presses over all its tiles, and one that covers an `s` is not a second switch', () => {
+    const s = sim({ plates: [{ col: 8, row: 4, tiles: 3 }] })
+    expect(s.switches.switches[1]).toMatchObject({ x: 8 * TILE, w: 3 * TILE })
+    expect(cells(sim({ plates: [{ col: 5, row: 4, tiles: 3 }] }))).toEqual([6])
+  })
+
+  it('leaves the picture of an `s` alone, also when it names the same cell', () => {
+    expect(drawnAt(sim({ plates: [{ col: 6, row: 4 }] }), 6)).toBe(1)
+    expect(drawnAt(sim(), 6)).toBe(1)
+    // Its own is no sprite.
+    expect(drawnAt(sim({ plates: [{ col: 9, row: 4 }] }), 9)).toBe(0)
+  })
+
+  /** Every filled box the plates of `s` draw. */
+  function boxes(s: SimState, pressed: boolean): { x: number; y: number; w: number; h: number; alpha: number }[] {
+    const out: { x: number; y: number; w: number; h: number; alpha: number }[] = []
+    const ctx = { fillStyle: '', globalAlpha: 1, fillRect(x: number, y: number, w: number, h: number): void { out.push({ x, y, w, h, alpha: this.globalAlpha }) } }
+    drawPlates(ctx as unknown as CanvasRenderingContext2D, s.switches, () => pressed, INK)
+    return out
+  }
+
+  it('is drawn once, from end to end of what it presses with, lower under a weight', () => {
+    const s = sim({ plates: [{ col: 8, row: 4, tiles: 3 }, { col: 8, row: 4, tiles: 3 }] })
+    for (const [pressed, h] of [[false, PLATE_UP_PX], [true, PLATE_DOWN_PX]] as const) {
+      const drawn = boxes(s, pressed)
+      expect(drawn).toHaveLength(3)
+      expect(drawn[0]).toMatchObject({ x: 8 * TILE, w: 3 * TILE, y: 5 * TILE - h - 1 })
+    }
+    expect(boxes(sim(), true)).toEqual([])
+  })
+
+  it('has a wire to a gate right under it, dim until it is pressed, and none to one elsewhere', () => {
+    const rows = ['.S....M......F.', '#########.#####', '....#####.#####', '....#####.#####', '....#####.#####', '....#####D#####', '###############']
+    const s = createSim(parseLevel(rows), NO_ASSISTS, { plates: [{ col: 8, row: 0, tiles: 3 }] })
+    const gate = s.switches.doors[0]
+    const wire = (pressed: boolean) => boxes(s, pressed).filter((b) => b.x > gate.x && b.w < TILE)
+    expect(wire(false).map((b) => [b.y, b.y + b.h, b.alpha])).toEqual([[TILE, gate.y, PLATE_WIRE_DIM], [TILE, gate.y, PLATE_WIRE_DIM]])
+    expect(wire(true).every((b) => b.alpha === 1)).toBe(true)
+    expect(boxes(sim({ plates: [{ col: 9, row: 4 }] }), true)).toHaveLength(3)
   })
 })

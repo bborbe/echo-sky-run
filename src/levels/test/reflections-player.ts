@@ -12,9 +12,10 @@ const C = REFLECTIONS
 export interface ReflectionsOptions {
   /** Frames he needs to react: from standing on the spot, or from seeing a change, to the next key. */
   readonly reactF?: number
-  /** Where he leaves the ghost of steps 1, 2 and 5, as the column of his left edge. */
+  /** Where he leaves the ghost of steps 1, 2, 4 and 5, as the column of his left edge. */
   readonly ghost1?: number
   readonly ghost2?: number
+  readonly ghost4?: number
   readonly ghost5?: number
   /** Frame into the hop at which he leaves it, and how long he holds the jump. */
   readonly tapF?: number
@@ -47,6 +48,7 @@ export class ReflectionsPlayer {
   private readonly reactF: number
   private readonly ghost1: number
   private readonly ghost2: number
+  private readonly ghost4: number
   private readonly ghost5: number
   private readonly tapF: number
   private readonly hopF: number
@@ -69,6 +71,8 @@ export class ReflectionsPlayer {
   private hunted: Enemy | null = null
   private runAt: Enemy | null = null
   private missed = 0
+  private back3 = false
+  private lead = false
   private warpKeyF = 0
 
   step: ReflectionsStep = 'step1'
@@ -79,9 +83,10 @@ export class ReflectionsPlayer {
 
   constructor(options: ReflectionsOptions = {}) {
     this.reactF = options.reactF ?? 36
-    this.ghost1 = options.ghost1 ?? C.pitFirst - 2.2
+    this.ghost1 = options.ghost1 ?? C.pitFirst - 3
     this.ghost2 = options.ghost2 ?? C.neck - 3
-    this.ghost5 = options.ghost5 ?? 102
+    this.ghost4 = options.ghost4 ?? C.bayFirst + 0.5
+    this.ghost5 = options.ghost5 ?? C.rim5.col + 2
     this.tapF = options.tapF ?? 7
     this.hopF = options.hopF ?? 8
     this.look = options.look ?? true
@@ -91,8 +96,11 @@ export class ReflectionsPlayer {
     const p = sim.player
     const cx = p.x + PLAYER_W / 2
     this.airF = p.grounded ? 0 : this.airF + 1
-    if (p.grounded) this.leftAt = p.y + p.h
-    this.step = this.stepAt(cx)
+    if (p.grounded) {
+      this.leftAt = p.y + p.h
+      this.hopping = false
+    }
+    this.step = this.stepAt(cx, p.y + p.h)
     this.enteredAt[this.step] ??= sim.frames
     this.record(sim, cx)
 
@@ -120,11 +128,11 @@ export class ReflectionsPlayer {
     }
   }
 
-  private stepAt(cx: number): ReflectionsStep {
+  private stepAt(cx: number, feet: number): ReflectionsStep {
     if (cx < (C.gate1.col + 1) * TILE) return 'step1'
-    if (cx < C.pocketEnd * TILE) return 'step2'
-    if (cx < C.yardWall * TILE) return 'step3'
-    if (cx < (C.gate4.col + 1) * TILE) return 'step4'
+    if (cx < (C.roomLast + 1) * TILE) return 'step2'
+    if (cx < (C.downLast + 1) * TILE && feet <= (C.floor3 + 1) * TILE) return 'step3'
+    if (cx < C.entry5 * TILE) return 'step4'
     return 'step5'
   }
 
@@ -237,8 +245,9 @@ export class ReflectionsPlayer {
       this.runAt = null
       return Math.abs(sx - p.x) < 3 ? {} : toward
     }
-    // Not back through the gate of step 4 for a run-up: there he would be about something else.
-    const inStep5 = (x: number): number => (this.step === 'step5' && slime.x > (C.gate4.col + 1) * TILE ? Math.max(x, (C.gate4.col + 1) * TILE) : x)
+    // Not out of step 5 for a run-up: there he would be about something else.
+    const onGateFloor = Math.abs(p.y + p.h - C.gateFloor5 * TILE) < 1
+    const inStep5 = (x: number): number => (this.step !== 'step5' ? x : Math.max(C.entry5 * TILE, onGateFloor ? Math.min(x, C.shaft5 * TILE - PLAYER_W - 2) : x))
     if (p.h <= SMALL_H) return this.stand(sim, inStep5(sx - dir * 34), 3) ?? { ...toward, jump: 2 }
     // Super Pip's head meets a low roof at once, and a standing hop is over before it gets him there: he runs.
     const gap = Math.abs(sx - p.x) - (slime.w + PLAYER_W) / 2
@@ -352,47 +361,89 @@ export class ReflectionsPlayer {
 
   private step3(sim: SimState, cx: number, feet: number): Action {
     const p = sim.player
-    const bot = sim.enemies.enemies.find((e) => e.kind === 'chaser-bot')
-    const onLedge = feet <= C.slabRow * TILE + 1 && cx < (C.ledgeLast + 1) * TILE + 6
-    if (onLedge) {
-      const back = (C.yardFirst + 1.5) * TILE
-      if (bot === undefined) return RIGHT
-      const ghost = sim.field.echoes[0]
-      if (ghost !== undefined) {
-        // He waits by the ghost until the bot is under it: from then on the ghost is the nearer of the two.
-        const drawn = Math.abs(bot.x + bot.w / 2 - (ghost.x + ghost.w / 2)) < 20
-        return drawn || ghost.life < 100 || cx > (C.yardFirst + 4) * TILE ? RIGHT : {}
-      }
-      if (cx > (C.yardFirst + 4) * TILE && this.times.step3 !== undefined) return RIGHT
-      return this.leaveGhost(sim, back)
+    const slime = sim.enemies.enemies.find((e) => e.baseX === C.slime3 * TILE && e.kind === 'mirror-slime')!
+    const gate = sim.switches.doors.find((d) => d.x === C.gate3.col * TILE)!
+    const past = cx < C.gate3.col * TILE
+    const onTop = feet <= C.slabRow * TILE + 1
+    const onPlate = slime.slimeState === 'rest' && slime.x + 16 > C.plate3.col * TILE && slime.x < (C.plate3.col + 3) * TILE && slime.y < C.slabRow * TILE
+    const ghost = sim.field.echoes[0]
+    // The slime is whole and somewhere else: he lands on it if it lies up here, or leaves his ghost on the plate for it.
+    const held = ghost !== undefined && ghost.x < (C.plate3.col + 3) * TILE && ghost.x + 32 > C.plate3.col * TILE && ghost.y < C.slabRow * TILE && ghost.y > (C.slabRow - 1) * TILE - 4
+    const missing = slime.slimeState === 'rest' && !onPlate && !held
+    if (missing && onTop) {
+      if (cx > (C.bridgeLast + 0.8) * TILE) return LEFT
+      if (Math.abs(slime.y + slime.h - C.slabRow * TILE) < 2) return this.goAt(sim, slime)
+      if (ghost !== undefined) return {}
+      if (!p.grounded) return { echo: Math.abs(p.x - C.slime3 * TILE) < 24 && this.airF >= 2 && feet > C.slabRow * TILE - 18 && feet < C.slabRow * TILE - 5 }
+      return this.stand(sim, C.slime3 * TILE + 2) ?? { jump: 2 }
     }
-    if (!p.grounded) return RIGHT
-    if (bot !== undefined && feet > bot.y && Math.abs(bot.x + 8 - cx) < 40 && bot.x + 8 > cx - 8) return { ...RIGHT, jump: 22 }
-    if (cx > (C.yardWall - 3) * TILE) return { ...RIGHT, jump: 24 }
-    return RIGHT
+    if (onTop) {
+      if (cx >= (C.bridgeLast + 1) * TILE) return p.grounded ? RIGHT : {}
+      const resting = slime.slimeState === 'rest' && slime.y < C.slabRow * TILE
+      const gap = slime.x - (p.x + PLAYER_W)
+      if (resting && p.grounded && gap > -4 && gap < 60) {
+        // Over it, not on it: from a run, a tile and a half before it.
+        if (this.back3) {
+          if (gap > 50) this.back3 = false
+          return LEFT
+        }
+        if (gap < 26) {
+          if (p.vx > 1.6) return { ...RIGHT, jump: 26 }
+          this.back3 = true
+          return LEFT
+        }
+      }
+      if (gap > 60) this.back3 = false
+      return RIGHT
+    }
+    if (past) return feet > C.floor3 * TILE - 2 && p.grounded ? LEFT : { left: cx > (C.hole3First + 1.5) * TILE }
+    // Below, on this side of the gate, or in its open doorway: down on it. A shut gate over it he has to open first.
+    if (slime.slimeState === 'rest' && slime.y > C.slabRow * TILE && slime.y < C.floor3 * TILE && slime.x > (C.gate3.col + (gate.open ? -1 : 0.9)) * TILE) return this.goAt(sim, slime)
+    if (gate.open) return LEFT
+    // Shut: he waits a tile clear of where the slime comes back, or goes up again to see to it.
+    if (!missing) return this.stand(sim, (C.bridgeLast + 0.5) * TILE, 3) ?? {}
+    const slab = (C.downLast + 0.5) * TILE - PLAYER_W
+    if (!p.grounded) return feet > C.slabRow * TILE - 6 ? {} : LEFT
+    return this.stand(sim, slab, 4) ?? { jump: 28 }
   }
 
   private step4(sim: SimState, cx: number, feet: number): Action {
     const p = sim.player
-    const slime = sim.enemies.enemies.find((e) => e.baseX === C.shaft4 * TILE)!
-    const gate = sim.switches.doors.find((d) => d.x === C.gate4.col * TILE)!
-    if (feet <= C.top4 * TILE + 1 || (feet < (C.top4 + 2) * TILE && cx < (C.shaft4 + 1) * TILE)) return RIGHT
-    const guest = sim.enemies.enemies.find((e) => e.kind === 'mirror-slime' && e !== slime && e.slimeState === 'rest' && e.y > C.top4 * TILE && e.x > C.shaft4 * TILE && e.x < (C.gate4.col + 1) * TILE)
-    if (guest !== undefined) return this.goAt(sim, guest)
-    const home = slime.x === slime.baseX && slime.y === slime.baseY && slime.slimeState === 'rest'
-    if (home) {
-      if (cx < (C.shaft4 + 1) * TILE + 2) return RIGHT
-      return gate.open && this.reacted() ? RIGHT : (this.stand(sim, (C.shaft4 + 3) * TILE, 3) ?? {})
-    }
+    const bot = sim.enemies.enemies.find((e) => e.kind === 'chaser-bot')
     const ghost = sim.field.echoes[0]
-    if (ghost !== undefined && gate.open && ghost.x < (C.shaft4 + 1) * TILE) return RIGHT
-    if (slime.slimeState === 'squashed') return this.stand(sim, (C.shaft4 + 3) * TILE, 3) ?? {}
-    if (slime.slimeState !== 'rest') return {}
-    if (slime.y > C.top4 * TILE && slime.x < C.gate4.col * TILE && slime.x > (C.shaft4 + 1) * TILE) return this.goAt(sim, slime)
-    // It is out of reach: a ghost on the plate holds the gate for as long as it takes to walk through.
-    if (ghost !== undefined) return {}
-    if (!p.grounded) return { echo: this.airF >= 2 && feet < C.floor4 * TILE - 5 && feet > C.floor4 * TILE - 18 }
-    return this.stand(sim, (C.shaft4 + 1) * TILE + 2, 2) ?? { jump: 2 }
+    // Up on the lane: away to the right, over the end wall.
+    if (feet <= C.slabRow4 * TILE + 1 && cx > C.bayFirst * TILE) {
+      if (p.grounded && cx > (C.wall4 - 2) * TILE && feet > C.wallTop4 * TILE + 1) return { ...RIGHT, jump: 22 }
+      return RIGHT
+    }
+    const block = (C.block4 + 1) * TILE - PLAYER_W / 2
+    const onBlock = feet <= C.blockTop4 * TILE + 1 && cx > C.block4 * TILE - 8
+    const up = (): Action => {
+      // Not from the ghost: that jump would take him up to the bot.
+      if (!onBlock) return p.grounded && !p.onPlatform && cx > (C.block4 - 2) * TILE ? { ...RIGHT, jump: 12 } : RIGHT
+      return this.stand(sim, block, 6) ?? { jump: 28 }
+    }
+    // A slime he has lured down here goes home first.
+    const guest = sim.enemies.enemies.find((e) => e.kind === 'mirror-slime' && e.slimeState === 'rest' && e.y > C.slabRow4 * TILE && e.y < C.floor4 * TILE && e.x > (C.bayFirst - 5) * TILE && e.x < (C.bayLast + 1) * TILE)
+    if (guest !== undefined && !onBlock) return this.goAt(sim, guest)
+    if (bot === undefined) return up()
+    const x = this.ghost4 * TILE
+    if (ghost === undefined || ghost.x > (C.block4 - 3) * TILE) {
+      if (!p.grounded) return this.leaveGhost(sim, x)
+      // The bot keeps over him once he is near enough: he goes under it, and it comes along to where he wants it.
+      const off = bot.x + bot.w / 2 - cx
+      if (off > 44) this.lead = false
+      else if (off < 20) this.lead = true
+      if (!this.lead) return off > 0 && cx > (C.block4 - 1.2) * TILE ? LEFT : off > 0 ? RIGHT : LEFT
+      const there = this.stand(sim, x)
+      if (there !== null) return there
+      return (Math.abs(off) < 16 || bot.x < (C.bayFirst + 0.2) * TILE) && this.reacted() ? this.leaveGhost(sim, x) : {}
+    }
+    // Too little of the ghost left for the way: back for another.
+    if (ghost.life < 60 && !onBlock) return LEFT
+    const clear = Math.abs(bot.x + bot.w / 2 - cx) > 40
+    if (onBlock && !clear) return this.stand(sim, block, 6) ?? {}
+    return up()
   }
 
   private step5(sim: SimState, cx: number, feet: number): Action {
@@ -400,7 +451,7 @@ export class ReflectionsPlayer {
     const slime = sim.enemies.enemies.find((e) => e.baseX === C.slime5 * TILE)!
     const gate = sim.switches.doors.find((d) => d.x === C.gate5.col * TILE)!
     const ghost = sim.field.echoes[0]
-    const slimeOnPlate = slime.slimeState === 'rest' && slime.x + 16 > C.plate5.col * TILE && slime.x < (C.plate5.col + 1) * TILE && slime.y > (C.floor4 - 2) * TILE
+    const slimeOnPlate = slime.slimeState === 'rest' && slime.x + 16 > C.plate5.col * TILE && slime.x < (C.plate5.col + 1) * TILE && slime.y > (C.floor5 - 2) * TILE
     if (feet > C.gateFloor5 * TILE && cx > C.gate5.col * TILE - 2) return RIGHT
 
     // A slime lies on the gate's floor, where he comes down from the lower gallery: straight down, not onto its side.
@@ -411,6 +462,9 @@ export class ReflectionsPlayer {
       const fetch = this.fetch(sim, slime, cx, feet)
       if (fetch !== null) return fetch
     }
+
+    // It is on its way to him: he waits to see where it comes down.
+    if (ghost === undefined && !gate.open && (slime.slimeState === 'announce' || slime.slimeState === 'leap') && feet >= C.floor5 * TILE) return {}
 
     const inChamber = feet > (C.gateFloor5 + 1) * TILE && cx < (C.slime5 + 2) * TILE
     if (inChamber) {
@@ -457,7 +511,7 @@ export class ReflectionsPlayer {
 
   /** True when a warp off step 5's plate brings this slime. */
   private hearsPlate(slime: Enemy): boolean {
-    return Math.hypot(slime.x + 8 - (C.plate5.col + 0.5) * TILE, slime.y + 8 - (C.floor4 * TILE - 10)) < MIRROR_SLIME_RANGE - 8
+    return Math.hypot(slime.x + 8 - (C.plate5.col + 0.5) * TILE, slime.y + 8 - (C.floor5 * TILE - 10)) < MIRROR_SLIME_RANGE - 8
   }
 
   /**
@@ -478,6 +532,11 @@ export class ReflectionsPlayer {
     if (ghost !== undefined && ((above && near) || overIt)) {
       const from = ghost.x + 10 + (above || sx > ghost.x + 16 ? 24 : -24)
       return this.stand(sim, from, 3) ?? (this.reacted() ? this.warp() : {})
+    }
+    // Back over the wall he came down from: he warps right under it.
+    if (sx < C.entry5 * TILE && (feet >= C.floor5 * TILE || this.hopping) && cx < C.rim5.col * TILE) {
+      if (ghost === undefined || ghost.x > (C.entry5 + 5) * TILE) return this.leaveGhost(sim, (C.entry5 + 2.5) * TILE)
+      return this.stand(sim, C.entry5 * TILE + 3, 3) ?? (this.reacted() ? this.warp() : {})
     }
     // In the shaft before the gate: down on it.
     if (Math.abs(sx - (C.shaft5 + 0.5) * TILE) < 8 && slime.y > C.gateFloor5 * TILE && cx > C.rim5.col * TILE && feet > C.lowerGallery * TILE) return RIGHT

@@ -41,7 +41,7 @@ export function highestInHole(query: HoleQuery): HoleResult {
   const map = parseLevel(query.rows ?? LEVEL_ROWS)
   const h = query.height
   const ghost = { x: query.right - ECHO_W, y: query.top, w: ECHO_W, h: ECHO_H }
-  const floorY = C.floor4 * TILE
+  const floorY = C.floor5 * TILE
   const holeX = C.hole5 * TILE
   const field = createEnemyField()
   const slime = createEnemy('mirror-slime', C.slime5 * TILE, floorY - TILE)
