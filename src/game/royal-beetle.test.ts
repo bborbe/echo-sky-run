@@ -113,6 +113,12 @@ describe('a Royal Beetle in a room without a limit', () => {
     }
   })
 
+  it('its side hurts while a lamp burns: walking into it costs small Pip a life', () => {
+    const sim = simOf(flatMap(4), null)
+    for (let i = 0; i < 200 && sim.deaths === 0; i++) stepSim(sim, RIGHT)
+    expect(sim.deaths, 'the side hit kills small Pip').toBe(1)
+  })
+
   it('is killed by a stomp while a lamp burns', () => {
     const sim = simOf(flatMap(4), null)
     const b = beetle(sim)!
