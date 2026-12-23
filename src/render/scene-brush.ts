@@ -13,6 +13,8 @@ export interface SceneLayer {
   readonly drift?: number
   /** How far the strip rides up and down, in logical px: something afloat or aloft, and nothing else. */
   readonly bob?: number
+  /** Where the strip is not repeated, how far its own pictures go, in px: past them it is empty. */
+  readonly once?: number
   readonly paint: (c: CanvasRenderingContext2D) => void
 }
 

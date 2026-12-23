@@ -477,6 +477,14 @@ export const HARBOUR_THEME: LevelTheme = {
   },
 }
 
+/** The harbour's sky late in the afternoon: the sun is lower and warmer, and it is not evening yet. */
+export const HARBOUR_AFTERNOON_SKY: Partial<SkyPalette> = {
+  top: '#5AA9C4',
+  mid: '#C4DDD0',
+  horizon: '#FFCF8C',
+  sunGlow: '#FFCE82',
+}
+
 /** The harbour's scenery paint, under the same rule as `MEADOW_PAINT`: light enough for the Echo's edge. */
 export const HARBOUR_PAINT = {
   cloudShade: '#A8D8E0',
@@ -548,6 +556,9 @@ export const HARBOUR_TERRAIN = {
   teal: '#2E8F94',
   tealLit: '#62C2BC',
   tealDark: '#1D6470',
+  stone: '#9A938E',
+  stoneLit: '#DDD3C2',
+  stoneShade: '#77717A',
 } as const
 
 /**
@@ -702,7 +713,9 @@ export function skyFor(levelId: string): SkyPalette {
   if (theme === undefined) return SKY
   let sky = SKIES.get(levelId)
   if (sky === undefined) {
-    sky = { ...SKY, ...theme.sky }
+    const kit = artKitFor(levelId)
+    const late = kit?.name === 'brasswater-harbour' && kit.light === 'afternoon'
+    sky = { ...SKY, ...theme.sky, ...(late ? HARBOUR_AFTERNOON_SKY : {}) }
     SKIES.set(levelId, sky)
   }
   return sky
