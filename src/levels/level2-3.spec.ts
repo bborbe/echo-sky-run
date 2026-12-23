@@ -46,6 +46,8 @@ export const LEVEL_2_3_SPEC: LevelSpec = {
     `The long leap from the third net falls ${QUAY_ROW - HOP.nets[2].top} rows, and at the net's top the picture ends just under the quay: its floor shows, the five rows below it do not.`,
     'The sea costs a life, and the last flag stands on the quay before it. The gull knocks a rider who stays on his Echo into it.',
   ],
+  // Nets, two clocks and 76 rows: at the default cap one search without an Echo ran for more than twenty minutes.
+  maxStates: 20_000,
   route: () => level23RouteInputs(stripEnemiesAndItems(LEVEL_2_3_ROWS)),
   rows: LEVEL_2_3_ROWS,
   rules: profileRules(LEVEL_META),

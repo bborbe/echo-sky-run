@@ -328,7 +328,10 @@ export function echoMarginLine(spec: LevelSpec, completions: readonly Completion
 }
 
 /** Build the full report for one level. */
-export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number; readonly maxFrames?: number }): LevelCheckReport {
+export function levelCheck(
+  spec: LevelSpec,
+  caps: { readonly maxStates?: number; readonly maxFrames?: number } = { maxStates: spec.maxStates },
+): LevelCheckReport {
   const lines: CheckLine[] = [structureLine(spec)]
 
   const goal: ReachTarget = { kind: 'goal' }

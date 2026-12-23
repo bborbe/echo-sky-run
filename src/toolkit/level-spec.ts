@@ -108,6 +108,11 @@ export interface LevelSpec {
    * In a level with a momentum Echo check M reads its margins too, so it places only the Echoes the level asks for.
    */
   readonly route?: () => readonly SimInput[]
+  /**
+   * How many states each search of the check may visit, on a level whose space is so large that the default runs
+   * for half an hour and still decides nothing. A search that stops here reads `unverified`, never a pass.
+   */
+  readonly maxStates?: number
   /** The level's tile rows, so the checker needs nothing but the spec. */
   readonly rows: readonly string[]
   /**
