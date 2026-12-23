@@ -5,7 +5,8 @@
 // like little doors and the rim of the blade shivering between them. OUT is the whole blade, bright teeth and all, as
 // wide as its cells.
 
-import { SAW_CUT_F, SAW_PERIOD_F } from '../game/forces.ts'
+import { SAW_CUT_F, SAW_PERIOD_F, sawState, type SawState } from '../game/forces.ts'
+import { TILE } from '../physics/constants.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 import { INK, TEMPEST_PAINT as P, TEMPEST_TERRAIN as T, TEMPEST_THEME, type Palette } from './art/palette.ts'
 import { findSaws, type Saw } from './saw-blade.ts'
@@ -28,34 +29,27 @@ export interface SawInks {
 }
 
 export const TEMPEST_SAW: SawInks = {
-  outline: { ...INK, ...TEMPEST_THEME.ink }.outline, tooth: T.lip, face: T.trim, faceDark: T.trimDark, hole: T.hole,
+  outline: { ...INK, ...TEMPEST_THEME.ink }.outline, tooth: T.lip, face: T.panelDark, faceDark: T.trimDark, hole: T.hole,
   warn: T.hazard, warnLit: P.lampLit, lampOff: T.bodyDeep, lid: P.pipe, lidEdge: T.trimLit,
 }
 export const plainSaw = (ink: Palette): SawInks => ({
-  outline: ink.outline, tooth: ink.white, face: ink.steelMid, faceDark: ink.steel, hole: ink.steelDeep,
+  outline: ink.outline, tooth: ink.white, face: ink.steelPale, faceDark: ink.steel, hole: ink.steelDeep,
   warn: ink.amber, warnLit: ink.brassLight, lampOff: ink.brassDark, lid: ink.steelMid, lidEdge: ink.steelPale,
 })
 
 /** How deep a slot lies in its surface. */
 export const SLOT_DEPTH = 5
 /** How far the open lids and the rim of the blade reach out while it warns. */
-export const WARN_REACH = 5
-/** One tooth takes the place of the next in this many frames, so no spot lights up more than three times a second. */
+export const WARN_REACH = 6
+/** One tooth takes the place of the next in this many frames, so no spot lights up more than three times a second; on a small blade, where the shiver of the warning lies under the teeth, it takes longer. */
 const TOOTH_F = 24
-const TOOTH_PX = 11
+const SMALL_TOOTH_F = 40
+const TOOTH_PX = 13
 /** A turning blade shows a new picture this often, and a shivering one moves this often. */
 const TURN_F = 2
 const SHIVER_F = 12
 /** Teeth to one hole in the face. */
 const HOLE_TEETH = 2
-
-export type SawState = 'out' | 'in' | 'warning'
-const SAW_WARN_F = 45
-/** The state of the saws on `frame`. */
-export function sawState(frame: number): SawState {
-  const t = ((frame % SAW_PERIOD_F) + SAW_PERIOD_F) % SAW_PERIOD_F
-  return t < SAW_CUT_F ? 'out' : t < SAW_PERIOD_F - SAW_WARN_F ? 'in' : 'warning'
-}
 
 /** Which of its pictures a saw shows. */
 function sawFrame(frame: number, still: boolean): { readonly state: SawState; readonly step: number } {
@@ -144,11 +138,12 @@ function paintSaw(saw: Saw, state: SawState, step: number, inks: SawInks, put: P
       box(saw.long / 2 - 3, 0, 6, Math.ceil(saw.mid), inks.outline)
       box(saw.long / 2 - 2, 0, 4, Math.ceil(saw.mid), inks.faceDark)
     }
-    paintBlade(saw, saw.mid, saw.out, (step * TURN_F) / TOOTH_F, inks, false, put)
+    paintBlade(saw, saw.mid, saw.out, (step * TURN_F) / (saw.r < TILE ? SMALL_TOOTH_F : TOOTH_F), inks, false, put)
   }
   if (state === 'warning') {
     const reach = WARN_REACH - 1 - step
-    paintBlade(saw, reach - saw.r, reach, 0, inks, true, put)
+    // Turned so that a tooth's tip is the highest point of the rim.
+    paintBlade(saw, reach - saw.r, reach, 0.9, inks, true, put)
     // The lids stand up at either end of the slot.
     for (const end of [0, saw.long - 3]) {
       box(end, 0, 3, WARN_REACH, inks.outline)
@@ -174,34 +169,35 @@ function paintSlot(long: number, state: SawState, inks: SawInks, box: Box): void
 
 /**
  * The blade with its middle `mid` px over the surface, turned on by `turn` teeth: what of it lies in the open, up to
- * `top`. Each tooth rises slowly and breaks off, with a dark gap behind it. While it warns only its rim is in sight, and
- * that is orange, not bright.
+ * `top`. A plate of pale steel with hooked teeth: each rises slowly and breaks off, and the gap before it is dark. While
+ * it warns only its rim is in sight, and that is orange, not bright.
  */
 function paintBlade(saw: Saw, mid: number, top: number, turn: number, inks: SawInks, warns: boolean, put: Put): void {
   const { r, long } = saw
   const holes = Math.max(3, Math.round((2 * Math.PI * r) / TOOTH_PX / HOLE_TEETH))
   const teeth = holes * HOLE_TEETH
-  const gap = Math.min(5, r * 0.35)
-  const ring = r - Math.min(8, r * 0.55)
-  const hub = Math.max(2.4, r * 0.24)
+  const deep = warns ? 2.5 : Math.min(6, r * 0.3)
+  const hub = Math.max(2.5, r * 0.2)
+  const groove = r * 0.6
   for (let up = 0; up < top; up++) {
     for (let along = 0; along < long; along++) {
       const [dx, dy] = [along + 0.5 - long / 2, up + 0.5 - mid]
       const d = Math.hypot(dx, dy)
       const at = (Math.atan2(dx, dy) / (2 * Math.PI)) * teeth - turn
-      // 0 at a tooth's tip, 1 where the next one begins. The edge falls by a pixel on the way: that stays within the tolerance.
+      // 0 at a tooth's tip, 1 where the next one begins.
       const back = 1 - (((at % 1) + 1) % 1)
-      if (d > r - 0.3 - back * 1.1) continue
+      // The dark of the gaps belongs to the blade: all that hurts is drawn.
+      if (d > r - 0.3) continue
+      const steel = r - 0.6 - back * deep
       const spoke = (((at / HOLE_TEETH) % 1) + 1) % 1
       put(
         along, up,
-        back > 0.68 && d > r - gap + (1 - back) * 4 ? inks.outline
-        : d > ring ? (warns ? inks.warn : inks.tooth)
-        : d > ring - 1.5 ? inks.outline
+        d > steel ? inks.outline
+        : warns ? inks.warn
+        : d > r - deep - 2 ? inks.tooth
         : d < hub - 1.2 ? inks.warn
         : d < hub ? inks.outline
-        : spoke > 0.45 && d > hub + 2 && d < ring - 3.5 ? inks.hole
-        : d > ring - 3 ? inks.faceDark
+        : r >= TILE && Math.abs(d - groove) < 1.6 && spoke > 0.3 ? inks.hole
         : inks.face,
       )
     }
