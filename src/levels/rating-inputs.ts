@@ -66,6 +66,10 @@ import { LEVEL_META as META_3_3, LEVEL_3_3_ROWS } from './level3-3.level.ts'
 import { createLevel33RouteDriver, LEVEL_3_3_PROFILE, runLevel33FastRoute, runLevel33Route } from './level3-3.route.ts'
 import { LEVEL_3_3_REPLAY } from './level3-3.replay.ts'
 import { LEVEL_3_3_SPEC } from './level3-3.spec.ts'
+import { LEVEL_META as META_3_4, LEVEL_3_4_ROWS } from './level3-4.level.ts'
+import { createLevel34RouteDriver, LEVEL_3_4_PROFILE, runLevel34FastRoute, runLevel34Route } from './level3-4.route.ts'
+import { LEVEL_3_4_REPLAY } from './level3-4.replay.ts'
+import { LEVEL_3_4_SPEC } from './level3-4.spec.ts'
 
 import { LEVEL_META as META_1_S } from './level1-S.level.ts'
 import { LEVEL_1_S_PROFILE, runLevel1SCasual, runLevel1SFastRoute } from './level1-S.route.ts'
@@ -384,6 +388,27 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       deaths: LEVEL_3_3_REPLAY.finish.deaths,
     },
     fastRoute: runLevel33FastRoute,
+  },
+  {
+    id: '3-4',
+    name: META_3_4.name,
+    role: META_3_4.role,
+    profile: LEVEL_3_4_PROFILE,
+    route: { run: runLevel34Route, driver: createLevel34RouteDriver, sprint: 'route' },
+    spec: LEVEL_3_4_SPEC,
+    replay: {
+      // 3-4's route clears the enemy-free map the recorder uses by default, so its replay is recorded there.
+      rows: enemyFreeRows(LEVEL_3_4_ROWS),
+      inputs: decodeInputs(LEVEL_3_4_REPLAY.inputs),
+      frames: LEVEL_3_4_REPLAY.frames,
+      finishX: LEVEL_3_4_REPLAY.finish.x,
+      finishY: LEVEL_3_4_REPLAY.finish.y,
+      finishVx: LEVEL_3_4_REPLAY.finish.vx,
+      finishVy: LEVEL_3_4_REPLAY.finish.vy,
+      score: LEVEL_3_4_REPLAY.finish.score,
+      deaths: LEVEL_3_4_REPLAY.finish.deaths,
+    },
+    fastRoute: runLevel34FastRoute,
   },
   {
     id: '4-1',
