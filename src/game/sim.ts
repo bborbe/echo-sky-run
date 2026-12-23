@@ -990,6 +990,7 @@ const RIDER: ForceRider = {
   dx: 0,
   carriedKinds: 0,
   jumpDx: 0,
+  jumpCarrier: null,
   jumpVx: 0,
 }
 
@@ -1041,6 +1042,7 @@ function stepEchoForces(sim: SimState, jumping: boolean, jumpHeld: boolean): voi
   RIDER.dx = 0
   RIDER.carriedKinds = 0
   RIDER.jumpDx = 0
+  RIDER.jumpCarrier = null
   RIDER.jumpVx = 0
   let pipSolids: readonly Box[] = sim.solidBoxes
   if (sim.cargo.cargo.length > 0) {
