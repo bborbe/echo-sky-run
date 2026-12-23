@@ -10,11 +10,11 @@ const AIRS = [14, 22] as const
 
 describe('the scripted player in the real room', () => {
   it('wins round 1 in 64 of 64 runs at each height and reaction: four places, eight clock moments, two cast heights, small and big', () => {
-    // Recorded 2026-12-23, 64 runs per row:
-    //   h14 react 36 f (0.6 s): won 64, first try 64, frames min 710 med 812 max 892, tries 2..2, waits 24..249
-    //   h14 react 60 f (1.0 s): won 64, first try 43, frames min 779 med 908 max 2338, tries 2..5, waits 50..351
-    //   h26 react 36 f:          won 64, first try 64, frames min 710 med 812 max 892, tries 2..2, waits 24..249
-    //   h26 react 60 f:          won 64, first try 44, frames min 779 med 908 max 2338, tries 2..5, waits 50..351
+    // Recorded 2026-12-24 with the generator's body-overlap landing, 64 runs per row:
+    //   h14 react 36 f (0.6 s): won 64, first try 64, frames min 710 med 812 max 891, tries 2..2, waits 24..237
+    //   h14 react 60 f (1.0 s): won 64, first try 44, frames min 779 med 907 max 3248, tries 2..8, waits 50..342
+    //   h26 react 36 f:          won 64, first try 64, frames min 710 med 812 max 892, tries 2..2, waits 24..237
+    //   h26 react 60 f:          won 64, first try 45, frames min 779 med 907 max 3248, tries 2..8, waits 50..339
     for (const h of [14, 26]) {
       for (const react of [36, 60]) {
         let won = 0
@@ -38,10 +38,10 @@ describe('the scripted player in the real room', () => {
   }, 120000)
 
   it('takes the bad side — far from the grate, casting into the wrong wind — and still wins, never stuck', () => {
-    // Recorded 2026-12-23, 16 runs per row (eight clock moments, two cast heights):
-    //   far left (x 40) aiming right, h14 react 36: won 16/16, slowest 1218 f; react 60: won 16/16, slowest 2297 f
-    //   far left aiming right, h26: 16/16, slowest 1218 f / 2297 f
-    //   far right (x 344) aiming left, h14: 16/16, slowest 1250 f / 3432 f; h26: 16/16, slowest 1249 f / 2829 f
+    // Recorded 2026-12-24, 16 runs per row (eight clock moments, two cast heights):
+    //   far left (x 40) aiming right, h14 react 36: won 16/16, slowest 1218 f; react 60: won 16/16, slowest 2227 f
+    //   far left aiming right, h26: 16/16, slowest 1218 f / 2077 f
+    //   far right (x 344) aiming left, h14: 16/16, slowest 1250 f / 3432 f; h26: 16/16, slowest 1249 f / 2830 f
     for (const [x, target] of [[40, 1], [344, 0]] as const) {
       for (const h of [14, 26]) {
         for (const react of [36, 60]) {
@@ -65,7 +65,7 @@ describe('the scripted player in the real room', () => {
   }, 120000)
 
   it('casts at the late moment — the last frames the lid can still be reached — and still wins, never stuck', () => {
-    // Recorded 2026-12-23, 64 runs per row: won 64/64 at every height and reaction, slowest 1105 f
+    // Recorded 2026-12-24, 64 runs per row: won 64/64 at every height and reaction, slowest 1108 f
     // (react 36) and 1218 f (react 60), stuck 0.
     for (const h of [14, 26]) {
       for (const react of [36, 60]) {
@@ -101,7 +101,8 @@ describe('random keys: a search, not a proof', () => {
   }, 120000)
 
   it('with Echoes: 500 runs of 15 s, the hits are counted — a sample, not a proof', () => {
-    // Recorded 2026-12-23, seed 4242: one hit 91, round won 3, highest feet 194 px.
+    // Recorded 2026-12-24 with the body-overlap landing, seed 4242: one hit 114, round won 8, highest feet 194 px
+    // (before the repair: one hit 91, round won 3).
     const r = randomOx({ runs: 500, echo: true, seed: 4242 })
     expect(r.runs).toBe(500)
     expect(r.oneHit).toBeGreaterThan(0)

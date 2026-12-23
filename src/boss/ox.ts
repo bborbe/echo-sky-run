@@ -22,7 +22,7 @@ export const OX_MIDDLE_X = 192
 export const OX_GEN_X = [88, 296] as const
 /** The generators' top edge: 146 px above the floor. */
 export const OX_GEN_TOP_Y = 62
-/** Half the landing band around a generator's middle, px. */
+/** Half the drawn generator's width, px: the body is 36 px wide, centred on its middle. */
 export const OX_GEN_REACH = 18
 /** The roof at the picture's top edge: from above the picture down to y 0. */
 export const OX_ROOF = { x: 0, y: -40, w: OX_ROOM_W, h: 40 } as const
@@ -152,14 +152,15 @@ export function advanceOx(s: OxState): void {
 
 /**
  * The generator a falling Pip is landing on this frame, 0 left, 1 right, -1 for none. He must be
- * falling, his feet must cross the generator's top this frame, and his middle must be within
- * `OX_GEN_REACH` of its own.
+ * falling, his feet must cross the generator's top this frame, and his body must overlap the drawn
+ * generator at all: his middle within half the generator's width plus half his own width of its
+ * middle. The drawn body is the promise the landing keeps; one pixel outside falls past.
  */
 export function oxLandingSide(px: number, pw: number, feet: number, prevFeet: number, falling: boolean): number {
   if (!falling || !(prevFeet <= OX_GEN_TOP_Y + OX_LAND_SLOP) || feet < OX_GEN_TOP_Y) return -1
   const middle = px + pw / 2
   for (let side = 0; side < OX_GEN_X.length; side++) {
-    if (Math.abs(middle - OX_GEN_X[side]) <= OX_GEN_REACH) return side
+    if (Math.abs(middle - OX_GEN_X[side]) <= OX_GEN_REACH + pw / 2) return side
   }
   return -1
 }
@@ -196,26 +197,18 @@ export function oxBump(
 }
 
 /**
- * A death restarts only the round, never the fight: the hit already earned stays, and with it the
- * generator it darkened; the clang count stays. The clock goes back to the start of the round (wind
- * right), where Pip comes back — on the grate, the room's spawn.
+ * A death restarts only the round, as at the Baron: the round's own hits are taken back, so both
+ * generators are lit again and the round's lamps go out; the clang count stays. The clock goes back
+ * to the start of the round (wind right), where Pip comes back — on the grate, the room's spawn.
  */
 export function respawnOx(s: OxState): void {
+  s.hits = 0
+  s.lit[0] = true
+  s.lit[1] = true
   s.frames = 0
   s.hitAge = -1
   s.clangAge = -1
   s.lastBump = null
-}
-
-/** A manual restart (R) does what a death does: the round's earned hits and dark side carry over. */
-export function carryOxRound(to: OxState, from: OxState): void {
-  // A fight already won starts over from the top: nothing of it carries.
-  if (oxDefeated(from)) return
-  to.hits = from.hits
-  to.lit[0] = from.lit[0]
-  to.lit[1] = from.lit[1]
-  to.clangs = from.clangs
-  respawnOx(to)
 }
 
 // --- What the picture reads ------------------------------------------------------------------------
@@ -228,9 +221,9 @@ export interface OxView {
   /** The lamps lit in the floor under the grate: one per hit so far. */
   readonly lamps: number
   readonly lit: readonly [boolean, boolean]
-  /** Each lid is open this frame. */
+  /** Each lid is up and drawn open this frame: the wind opens it, and never on a side that is dark. */
   readonly open: readonly [boolean, boolean]
-  /** The warm glow shows this frame (steady under the wind, flickering as it coasts). */
+  /** The warm glow shows this frame (steady under the wind, flickering as it coasts; never on a dark side). */
   readonly glow: readonly [boolean, boolean]
   /** The red arrow shows this frame: open and lit. */
   readonly arrow: readonly [boolean, boolean]
@@ -248,8 +241,10 @@ export interface OxView {
 
 /** The view of the fight at this frame. */
 export function oxView(s: OxState): OxView {
-  const open: [boolean, boolean] = [oxLidOpen(s.frames, 0), oxLidOpen(s.frames, 1)]
-  const glow: [boolean, boolean] = [oxLidGlow(s.frames, 0), oxLidGlow(s.frames, 1)]
+  // A side that has been hit this round is dark: its lid stays down, with no glow and no arrow,
+  // until the round ends, whatever the wind does.
+  const open: [boolean, boolean] = [s.lit[0] && oxLidOpen(s.frames, 0), s.lit[1] && oxLidOpen(s.frames, 1)]
+  const glow: [boolean, boolean] = [s.lit[0] && oxLidGlow(s.frames, 0), s.lit[1] && oxLidGlow(s.frames, 1)]
   return {
     frames: s.frames,
     hits: s.hits,
@@ -257,7 +252,7 @@ export function oxView(s: OxState): OxView {
     lit: [s.lit[0], s.lit[1]],
     open,
     glow,
-    arrow: [open[0] && s.lit[0], open[1] && s.lit[1]],
+    arrow: [open[0], open[1]],
     lever: oxLever(s.frames),
     wind: oxWind(s.frames),
     hitAge: s.hitAge,

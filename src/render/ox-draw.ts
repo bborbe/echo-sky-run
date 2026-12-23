@@ -26,6 +26,10 @@ const HORN_DARK = '#B7A47A'
 const BRASS = '#B8892E'
 const BRASS_LIGHT = '#E8C45A'
 const BRASS_DARK = '#6E4E18'
+const TOP_LINE = '#FFF3B8'
+const DARK_BODY = '#3A3A36'
+const DARK_TOP = '#8E8A7A'
+const SMOKE = '#B9B6AE'
 const GLOW = '#FFD27A'
 const ARROW = '#E03A2A'
 const LEVER = '#8A93A0'
@@ -45,31 +49,56 @@ function tri(ctx: CanvasRenderingContext2D, ink: string, x0: number, y0: number,
   ctx.fill()
 }
 
+/** The wisp of smoke over a dark generator: three grey puffs that drift up and fade. */
+function smoke(ctx: CanvasRenderingContext2D, x: number, top: number, frame: number): void {
+  for (let i = 0; i < 3; i++) {
+    const age = (frame + i * 9) % 27
+    const rise = Math.floor(age / 3)
+    ctx.fillStyle = SMOKE
+    ctx.globalAlpha = 0.75 * (1 - age / 27)
+    ctx.fillRect(x - 2 + ((i * 5 + age) % 7) - 3, top - 16 - rise, 4, 3)
+    ctx.fillRect(x + 1 + ((i * 5 + age) % 7) - 3, top - 14 - rise, 3, 3)
+    ctx.globalAlpha = 1
+  }
+}
+
 /** One generator on a horn tip, with its lid, its glow and its red arrow. `side` 0 left, 1 right. */
 function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side: number): void {
   const x = OX_GEN_X[side]
   const left = x - OX_GEN_REACH
   const top = OX_GEN_TOP_Y
-  // The brass body sits on the horn tip: 36 wide, 12 high, top at y 62.
+  const lit = view.lit[side]
+  const open = view.open[side]
+  // The lid: folded up behind the body when open (a narrow upright plate, never a floor to land on),
+  // lying down along the back edge when shut. A dark generator keeps its lid down.
+  if (open) {
+    ctx.fillStyle = BRASS
+    ctx.fillRect(x - 3, top - 15, 6, 15)
+    ctx.fillStyle = BRASS_DARK
+    ctx.fillRect(x - 1, top - 14, 2, 13)
+  } else {
+    ctx.fillStyle = BRASS_DARK
+    ctx.fillRect(left + 2, top - 4, OX_GEN_REACH * 2 - 4, 3)
+  }
+  // The brass body sits on the horn tip: 36 wide, 12 high, top at y 62. Dark and unlit once hit.
   ctx.fillStyle = BRASS_DARK
   ctx.fillRect(left, top, OX_GEN_REACH * 2, 12)
-  ctx.fillStyle = BRASS
-  ctx.fillRect(left + 1, top + 1, OX_GEN_REACH * 2 - 2, 9)
-  ctx.fillStyle = BRASS_LIGHT
-  ctx.fillRect(left + 4, top + 2, OX_GEN_REACH * 2 - 8, 2)
-  // The lid: shut it lies on the top; open it stands up and back.
-  const open = view.open[side]
-  ctx.fillStyle = open ? BRASS_LIGHT : BRASS
-  ctx.fillRect(left, open ? top - 13 : top - 5, OX_GEN_REACH * 2, 5)
-  ctx.fillStyle = BRASS_DARK
-  ctx.fillRect(left, open ? top - 9 : top - 1, OX_GEN_REACH * 2, 1)
-  // The warm glow while it is open (steady under the wind, flickering as it coasts).
+  ctx.fillStyle = lit ? BRASS : DARK_BODY
+  ctx.fillRect(left + 1, top + 2, OX_GEN_REACH * 2 - 2, 9)
+  // The top edge at y 62 is the brightest, clearest line: the surface a landing keeps.
+  ctx.fillStyle = lit ? TOP_LINE : DARK_TOP
+  ctx.fillRect(left, top, OX_GEN_REACH * 2, 2)
+  if (lit) {
+    ctx.fillStyle = BRASS_LIGHT
+    ctx.fillRect(left + 4, top + 3, OX_GEN_REACH * 2 - 8, 1)
+  }
+  // The warm glow while it is open (steady under the wind, flickering as it coasts): never wider than the body.
   if (view.glow[side]) {
     ctx.fillStyle = GLOW
     ctx.globalAlpha = 0.38
-    ctx.fillRect(left - 6, top - 22, OX_GEN_REACH * 2 + 12, 34)
+    ctx.fillRect(left, top - 16, OX_GEN_REACH * 2, 26)
     ctx.globalAlpha = 0.7
-    ctx.fillRect(x - 8, top - 12, 16, 10)
+    ctx.fillRect(x - 8, top - 8, 16, 8)
     ctx.globalAlpha = 1
   }
   // The red arrow above it, pointing down: only while the generator is open and lit.
@@ -78,6 +107,8 @@ function drawGenerator(ctx: CanvasRenderingContext2D, view: OxView, side: number
     ctx.fillRect(x - 2, top - 30, 4, 8)
     tri(ctx, ARROW, x - 6, top - 23, x + 6, top - 23, x, top - 16)
   }
+  // Dark for the round: a wisp of smoke, so it reads as done at a glance.
+  if (!lit) smoke(ctx, x, top, view.frames)
 }
 
 /** The six lamps in the floor under the grate; the first `view.lamps` are lit. */

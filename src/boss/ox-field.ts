@@ -13,7 +13,6 @@ import type { FanClock } from '../game/forces.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import {
   advanceOx,
-  carryOxRound,
   createOxState,
   OX_BLOW_F,
   OX_CYCLE_F,
@@ -88,14 +87,6 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       // The clock starts the round over at 0 (wind right) without touching the sim's own frame count.
       clock.offset = wrap(clock.offset - state.frames)
       respawnOx(state)
-      feetBefore = Number.NaN
-      feetNow = Number.NaN
-    },
-    carryRound(fromBoss: BossHook): void {
-      const other = fromBoss as OxField
-      if (other === undefined || other.state === undefined) return
-      carryOxRound(state, other.state)
-      clock.offset = 0
       feetBefore = Number.NaN
       feetNow = Number.NaN
     },

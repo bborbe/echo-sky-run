@@ -1036,12 +1036,8 @@ const edge: KeyEdge = { jump: false, echo: false }
 let renderAlpha: number | null = null
 
 function resetGame(): void {
-  const bossBefore = sim.boss
   map = parseLevel(rowsFor(currentLevel) ?? [])
   sim = newSim()
-  // A boss that restarts only the round on R (the Stormwright's wind): the round's earned hits and
-  // dark side carry over, exactly as a death leaves them.
-  if (bossBefore !== null && sim.boss !== null) sim.boss.carryRound?.(bossBefore)
   harbour = newHarbourWatch()
   // `held` survives a reset on purpose, so a still-held Echo key must not keep a hold start measured
   // against the old sim's clock: `sim.frames` restarts at 0 and the count would go negative, which

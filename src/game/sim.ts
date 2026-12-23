@@ -236,12 +236,6 @@ export interface BossHook {
   /** Restore the current phase after a death, without replaying the entrance or an intro. */
   respawn(): void
   /**
-   * A manual restart (R) in a room whose boss restarts only the round: the fresh sim's boss takes
-   * over what the round had earned (the Stormwright's hits, dark generator and clock at its start),
-   * the same state a death leaves. Optional, so every other boss restarts from the top as before.
-   */
-  carryRound?(from: BossHook): void
-  /**
    * The player landed on the phase's weak point this frame, so the boss takes a hit. Returns true
    * only when damage actually landed (not while invulnerable, not from a ground-bound player), so the
    * caller can bounce him off the boss exactly when it counted.

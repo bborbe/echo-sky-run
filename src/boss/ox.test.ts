@@ -1,9 +1,8 @@
 // The Stormwright's wind fight, round 1: the clock, the lids, the lever, the hits and clangs, the
-// death and the manual restart, the arena's solids, and that picture and rule agree at every frame.
+// death, the arena's solids, the generator's look, and that picture and rule agree at every frame.
 
 import { describe, expect, it } from 'vitest'
-import { createSim, respawnPlayer, stepSim, type SimInput } from '../game/sim.ts'
-import { simRulesFor } from '../levels/sim-rules.ts'
+import { respawnPlayer, stepSim, type SimInput } from '../game/sim.ts'
 import { findTestRoom } from '../levels/test-rooms.ts'
 import { fanDirection, fanTravel } from '../game/forces.ts'
 import { parseLevel } from '../physics/tilemap.ts'
@@ -333,6 +332,88 @@ describe('landing on a generator', () => {
     expect(oxStrike(state, OX_GEN_X[1] + 20, 62 - 14, 12, 14, true, 56)).toBe(false)
     expect(state.hits).toBe(0)
   })
+
+  it('lands anywhere the body overlaps the drawn generator: at each drawn edge, small and big, both sides; one px outside falls past', () => {
+    // The drawn body is 36 wide (half 18); Pip is 12 wide (half 6). Edge = his middle 24 px from the generator's.
+    for (const side of [0, 1] as const) {
+      for (const h of [14, 26]) {
+        for (const edge of [-1, 1] as const) {
+          const middle = OX_GEN_X[side] + edge * 24
+          const px = middle - 6
+          const open = createOxState()
+          open.frames = 10
+          expect(oxStrike(open, px, 62 - h, 12, h, true, 56), `hit side ${side} h${h} edge ${edge}`).toBe(true)
+          expect(open.hits).toBe(1)
+          // One pixel outside the drawn edge: no landing at all — he falls past.
+          const out = createOxState()
+          out.frames = 10
+          const outPx = px + edge
+          expect(oxStrike(out, outPx, 62 - h, 12, h, true, 56), `outside side ${side} h${h} edge ${edge}`).toBe(false)
+          const push = { vx: 0, vy: 0 }
+          expect(oxBump(out, outPx, 62 - h, 12, h, true, 56, push), `outside bump side ${side} h${h} edge ${edge}`).toBe(false)
+          expect(out.hits).toBe(0)
+          expect(out.clangs).toBe(0)
+        }
+      }
+    }
+  })
+
+  it('a dark side looks done at every frame: lid down, no glow, no arrow, smoke — clearly unlike a shut one', () => {
+    for (let f = 0; f < OX_CYCLE_F; f++) {
+      const state = createOxState()
+      state.frames = f
+      state.lit = [true, false]
+      state.hits = 1
+      const view = oxView(state)
+      expect(view.open[1], `frame ${f}`).toBe(false)
+      expect(view.glow[1], `frame ${f}`).toBe(false)
+      expect(view.arrow[1], `frame ${f}`).toBe(false)
+    }
+    // Drawn: the dark side has no glow colour and no arrow, has smoke, and no upright lid; a merely shut
+    // lit side has none of the smoke.
+    const drawn = (lit: [boolean, boolean], frame: number): { inks: string[]; lidUp: boolean; smoke: boolean } => {
+      const state = createOxState()
+      state.frames = frame
+      state.lit = lit
+      const rects: { x: number; y: number; w: number; h: number; ink: string }[] = []
+      const ctx = {
+        fillStyle: '',
+        globalAlpha: 1,
+        fillRect(x: number, y: number, w: number, h: number) {
+          rects.push({ x, y, w, h, ink: String((this as unknown as { fillStyle: string }).fillStyle) })
+        },
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        closePath() {},
+        fill() {},
+      } as unknown as CanvasRenderingContext2D
+      drawOx(ctx, oxView(state), 192, 194)
+      const nearRight = rects.filter((r) => r.x >= OX_GEN_X[1] - 20 && r.x <= OX_GEN_X[1] + 20)
+      return {
+        inks: nearRight.map((r) => r.ink),
+        // The upright open lid is a 6-wide plate above the body.
+        lidUp: nearRight.some((r) => r.w === 6 && r.h === 15 && r.y < 62),
+        smoke: nearRight.some((r) => r.ink === '#B9B6AE'),
+      }
+    }
+    // Frame 10: wind right, right side would be open; make it dark.
+    const dark = drawn([true, false], 10)
+    expect(dark.inks).not.toContain('#FFD27A')
+    expect(dark.inks).not.toContain('#E03A2A')
+    expect(dark.lidUp).toBe(false)
+    expect(dark.smoke).toBe(true)
+    // A shut but lit right side at frame 200 (wind left): lid down too, but no smoke.
+    const shut = drawn([true, true], 200)
+    expect(shut.lidUp).toBe(false)
+    expect(shut.smoke).toBe(false)
+    // An open lit side: upright lid, glow and arrow, no smoke.
+    const open = drawn([true, true], 10)
+    expect(open.lidUp).toBe(true)
+    expect(open.inks).toContain('#FFD27A')
+    expect(open.inks).toContain('#E03A2A')
+    expect(open.smoke).toBe(false)
+  })
 })
 
 describe('the scripted player (the full grids are in ox-search.slow.test.ts)', () => {
@@ -359,7 +440,7 @@ describe('the scripted player (the full grids are in ox-search.slow.test.ts)', (
 })
 
 describe('a death with one hit already earned', () => {
-  it('keeps the hit and the dark side, puts him back on the grate, and starts the clock at wind right', () => {
+  it('takes the round’s hit back: both generators lit again, its lamp off, back on the grate, clock at wind right', () => {
     const sim = oxSim({ x: 150, h: 14, clock: 60 })
     const boss = oxField(sim)
     const state = boss.state
@@ -395,10 +476,14 @@ describe('a death with one hit already earned', () => {
     expect(state.lit).toEqual([false, true])
     expect(t).toBeGreaterThan(0)
 
-    // A death in round 1 (nothing hurts there, so the death is forced) restarts only the round.
+    // A death in round 1 (nothing hurts there, so the death is forced) restarts only the round, as at
+    // the Baron: the round's hit is taken back, both generators are lit again, its lamp goes out.
+    const clangsBefore = state.clangs
     respawnPlayer(sim)
-    expect(state.hits).toBe(1)
-    expect(state.lit).toEqual([false, true])
+    expect(state.hits).toBe(0)
+    expect(state.lit).toEqual([true, true])
+    expect(boss.status().ox?.lamps).toBe(0)
+    expect(state.clangs).toBe(clangsBefore)
     expect(state.frames).toBe(0)
     expect(boss.status().ox?.frames).toBe(0)
     // Back on the grate: the spawn, whose middle is the grate's.
@@ -419,70 +504,4 @@ describe('a death with one hit already earned', () => {
     expect(sim.player.x + PLAYER_W / 2).toBe(OX_SPAWN_X)
   })
 
-  it('a manual restart (R) does the same: the fresh sim carries the earned hit, dark side and clock start', () => {
-    // A sim with one hit earned on the right generator (clock 210, from beside the grate on the right).
-    const oldSim = oxSim({ x: 234, h: 14, clock: 210 })
-    const oldBoss = oxField(oldSim)
-    const oldState = oldBoss.state
-    let t = 0
-    const step = (inp: Partial<SimInput>): void => {
-      stepSim(oldSim, { ...IDLE, ...inp })
-      t += 1
-    }
-    const mid = (): number => oldSim.player.x + PLAYER_W / 2
-    const feet = (): number => oldSim.player.y + oldSim.player.h
-    const toward = (x: number): Partial<SimInput> => {
-      const d = x - mid()
-      const want = d - (oldSim.player.vx * Math.abs(oldSim.player.vx)) / (2 * 0.09)
-      return Math.abs(want) > 3 ? { left: want < 0, right: want > 0 } : {}
-    }
-    for (let i = 0; i < 14; i++) step({ jump: true, jumpPressed: i === 0, ...(Math.abs(mid() - OX_MIDDLE_X) < 60 ? toward(OX_MIDDLE_X) : {}) })
-    step({ echoPressed: true })
-    for (let i = 0; i < 20 && !oldSim.player.onPlatform; i++) step({})
-    for (let i = 0; i < 240; i++) {
-      if (Math.abs(OX_GEN_X[1] - mid()) < 40 && feet() < 97 && oxLidOpen(oldState.frames, 1)) {
-        for (let k = 0; k < 70; k++) {
-          step({ jump: k < 28, jumpPressed: k === 0, ...toward(OX_GEN_X[1]) })
-          if (oldState.hits > 0) break
-          if (k > 5 && oldSim.player.grounded) break
-        }
-        break
-      }
-      step({})
-      if (!oldSim.player.onPlatform) break
-    }
-    expect(oldState.hits).toBe(1)
-    expect(oldState.lit).toEqual([true, false])
-    expect(oldState.clangs).toBe(0)
-
-    // R: main.ts's resetGame builds a fresh sim of the same room and hands the round over.
-    const fresh = createSim(MAP, { recharge: false, invincible: false, longEcho: false, skip: false }, simRulesFor('test-stormwright'))
-    const freshBoss = oxField(fresh)
-    expect(freshBoss.carryRound).toBeDefined()
-    freshBoss.carryRound?.(oldBoss)
-    const s = freshBoss.state
-    expect(s.hits).toBe(1)
-    expect(s.lit).toEqual([true, false])
-    expect(s.frames).toBe(0)
-    expect(freshBoss.fanClock?.offset ?? 0).toBe(0)
-    expect(fresh.player.x + PLAYER_W / 2).toBe(OX_SPAWN_X)
-    expect(fresh.player.y + fresh.player.h).toBeGreaterThanOrEqual(OX_FLOOR_Y - 2)
-    // Same as the death: the next step blows right at frame 1, and he stands on the grate.
-    stepSim(fresh, IDLE)
-    expect(s.frames).toBe(1)
-    expect(fanDirection(fresh.frames, 1, freshBoss.fanClock!)).toBe(1)
-    expect(freshBoss.status().ox?.open).toEqual([true, true])
-    for (let i = 0; i < 12; i++) stepSim(fresh, IDLE)
-    expect(fresh.player.grounded).toBe(true)
-    expect(fresh.player.y + fresh.player.h).toBe(OX_FLOOR_Y)
-    expect(fresh.player.x + PLAYER_W / 2).toBe(OX_SPAWN_X)
-
-    // A won fight does not carry: R after the win starts the room from the top.
-    oldState.hits = OX_HITS_TO_WIN
-    const afterWin = createSim(MAP, { recharge: false, invincible: false, longEcho: false, skip: false }, simRulesFor('test-stormwright'))
-    const afterBoss = oxField(afterWin)
-    afterBoss.carryRound?.(oldBoss)
-    expect(afterBoss.state.hits).toBe(0)
-    expect(afterBoss.state.lit).toEqual([true, true])
-  })
 })
