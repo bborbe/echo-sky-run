@@ -236,6 +236,11 @@ export type PrismDecor =
 export interface PrismKit {
   readonly name: 'prism-hollow'
   readonly horizon?: Pick<Horizon, 'sink'>
+  /**
+   * What the board at the level's `i` teaches. Absent is the Echo lesson every kit shares; `warp` is
+   * the drop and return: leave the ghost at the rim, drop into the well, and come back up to it.
+   */
+  readonly board?: 'warp'
   readonly decor?: readonly PrismDecor[]
 }
 

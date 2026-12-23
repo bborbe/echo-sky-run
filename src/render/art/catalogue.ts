@@ -46,6 +46,8 @@ import {
   NIMBUS_KEYS,
   SHELL_REST,
   SHELL_SPIN,
+  SPIKE_BEETLE_CROWN,
+  SPIKE_BEETLE_CROWN_KEYS,
   SPIKE_BEETLE_KEYS,
   SPIKE_BEETLE_WALK,
   TURTLE_KEYS,
@@ -98,6 +100,7 @@ import {
   timerRingMask,
 } from './fx.ts'
 import { outlined, type Keys, type Mask } from './mask.ts'
+import { GLOW_SEED, GLOW_SEED_KEYS } from './seed.ts'
 import { PIP_KEYS, PIP_SMALL, PIP_SUPER, type PipFrames, type PipPose } from './pip.ts'
 import {
   BLOCK_KEYS,
@@ -210,6 +213,10 @@ const DRAWN: readonly Animation[] = [
 
   // World 1's new enemies and Nimbus (spec § 4).
   { name: 'spike-beetle-walk', kind: 'character', keys: SPIKE_BEETLE_KEYS, frames: SPIKE_BEETLE_WALK, moves: true },
+  // Prism Hollow's warning crown over a Spike-Beetle: its top is thorns, not a landing.
+  { name: 'spike-beetle-crown', kind: 'prop', keys: SPIKE_BEETLE_CROWN_KEYS, frames: [SPIKE_BEETLE_CROWN], moves: false },
+  // World 3's glow seed: a well treasure of its own, and the picture on the lock of its gate.
+  { name: 'glow-seed', kind: 'prop', keys: GLOW_SEED_KEYS, frames: [GLOW_SEED], moves: false },
   { name: 'gust-wing-fly', kind: 'character', keys: GUST_WING_KEYS, frames: GUST_WING_FLY, moves: true },
   { name: 'chaser-bot-walk', kind: 'character', keys: CHASER_BOT_KEYS, frames: CHASER_BOT_WALK, moves: true },
   { name: 'nimbus-fly', kind: 'character', keys: NIMBUS_KEYS, frames: NIMBUS_FLY, moves: true },

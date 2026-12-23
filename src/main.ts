@@ -1586,6 +1586,7 @@ function frame(now: number): void {
     checkpointClaimed:
       sim.checkpoint !== null && sim.respawn.x === sim.checkpoint.x && sim.respawn.y === sim.checkpoint.y,
     respawnX: sim.respawn.x,
+    superCheckpoint: sim.superCheckpoint,
     // The vault's own grant: 1-S carries `goggles` on its metadata, every other level does not.
     goggles: findLevel(currentLevel)?.goggles !== undefined,
     boss,

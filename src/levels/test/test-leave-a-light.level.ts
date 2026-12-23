@@ -126,8 +126,93 @@ export const WELLS: readonly GlowWellSpec[] = [
  */
 export const SIGN_TEXT = 'LEAVE YOUR GHOST BEFORE THE DROP'
 
+/**
+ * The cave's own look for this room. Each well is a different place: the shallow well (step 2) is warm —
+ * rose lamps and glowcaps around a mouth that glows amber when its light wakes; the deeper well (step 4)
+ * is cold and bare of light — cyan and violet crystals down a long slung chimney and round the bottom
+ * detour; and the deep well (step 5) is the moment — rose lamps, a fan of rose and violet crystals,
+ * glowcaps and slung slabs, lit rose when the light wakes. The board at the sign teaches the drop and
+ * the return.
+ */
 const ART_KIT: PrismKit = {
   name: 'prism-hollow',
+  board: 'warp',
+  decor: [
+    // The walk up to the first pit and the pit itself.
+    { kind: 'glowcaps', col: 15.4, floorRow: 4, count: 3, height: 18 },
+    { kind: 'crystals', col: 21, floorRow: 4, height: 20, tint: 'violet' },
+    { kind: 'glowcaps', col: 29.5, floorRow: 4, count: 2, height: 14 },
+    { kind: 'chain', col: 20, row: 0, length: 34, lamp: 'cyan' },
+    { kind: 'chain', col: 33, row: 0, length: 20 },
+    { kind: 'chain', col: 44, row: 0, length: 22, lamp: 'cyan' },
+    { kind: 'sling', col: 42, row: 10, tiles: 3 },
+    { kind: 'sling', col: 42, row: 13, tiles: 3 },
+    { kind: 'crystals', col: 43, floorRow: 15, height: 12, tint: 'cyan' },
+    { kind: 'glowcaps', col: 49, floorRow: 15, count: 2, height: 10 },
+
+    // Step 2, the shallow well: warm rose lamps, glowcaps, a slung chimney.
+    { kind: 'sling', col: 58, row: 13, tiles: 3 },
+    { kind: 'sling', col: 58, row: 16, tiles: 3 },
+    { kind: 'glowcaps', col: 59.2, floorRow: 19, count: 3, height: 16 },
+    { kind: 'glowcaps', col: 67.5, floorRow: 19, count: 2, height: 12 },
+    { kind: 'chain', col: 67, row: 7, length: 12, lamp: 'rose' },
+    { kind: 'chain', col: 61, row: 1, length: 32, lamp: 'rose' },
+    { kind: 'glowcaps', col: 66.2, floorRow: 7, count: 2, height: 12 },
+    { kind: 'crystals', col: 71.6, floorRow: 7, height: 12, tint: 'rose' },
+
+    // Step 3, the Spike-Beetle beds: the wide floor, the slung coin ledge and two hanging lamps.
+    { kind: 'crystals', col: 75, floorRow: 10, height: 16, tint: 'cyan' },
+    { kind: 'glowcaps', col: 82, floorRow: 10, count: 3, height: 14 },
+    { kind: 'glowcaps', col: 97, floorRow: 10, count: 3, height: 18 },
+    { kind: 'crystals', col: 102, floorRow: 10, height: 20, tint: 'violet' },
+    { kind: 'sling', col: 90, row: 3, tiles: 3 },
+    { kind: 'chain', col: 85, row: 0, length: 30, lamp: 'cyan' },
+    { kind: 'chain', col: 99, row: 0, length: 20, lamp: 'violet' },
+
+    // Step 4, the deeper well: cold cyan and violet, every slab slung, crystals along the bottom detour.
+    { kind: 'sling', col: 105, row: 10, tiles: 3 },
+    { kind: 'sling', col: 105, row: 12, tiles: 3 },
+    { kind: 'sling', col: 105, row: 15, tiles: 3 },
+    { kind: 'sling', col: 110, row: 18, tiles: 3 },
+    { kind: 'sling', col: 110, row: 20, tiles: 3 },
+    { kind: 'sling', col: 92, row: 25, tiles: 3 },
+    { kind: 'crystals', col: 96, floorRow: 28, height: 22, tint: 'cyan' },
+    { kind: 'crystals', col: 101, floorRow: 28, height: 26, tint: 'violet' },
+    { kind: 'glowcaps', col: 106, floorRow: 28, count: 3, height: 18 },
+    { kind: 'crystals', col: 114, floorRow: 28, height: 18, tint: 'cyan' },
+    { kind: 'chain', col: 116, row: 7, length: 26, lamp: 'cyan' },
+    { kind: 'chain', col: 115, row: 7, length: 14, lamp: 'violet' },
+    { kind: 'crystals', col: 115, floorRow: 7, height: 14, tint: 'cyan' },
+    { kind: 'crystals', col: 121, floorRow: 7, height: 16, tint: 'violet' },
+    { kind: 'chain', col: 108, row: 1, length: 30, lamp: 'cyan' },
+    { kind: 'chain', col: 112, row: 1, length: 16, lamp: 'violet' },
+
+    // Step 5, the deep well and its moment: rose lamps, a fan of crystals, glowcaps, every slab slung.
+    { kind: 'sling', col: 129, row: 13, tiles: 3 },
+    { kind: 'sling', col: 129, row: 16, tiles: 3 },
+    { kind: 'sling', col: 129, row: 19, tiles: 3 },
+    { kind: 'sling', col: 129, row: 22, tiles: 3 },
+    { kind: 'sling', col: 129, row: 25, tiles: 3 },
+    { kind: 'sling', col: 129, row: 28, tiles: 3 },
+    { kind: 'crystals', col: 126, floorRow: 30, height: 34, tint: 'rose' },
+    { kind: 'crystals', col: 130, floorRow: 30, height: 28, tint: 'violet' },
+    { kind: 'crystals', col: 133, floorRow: 30, height: 38, tint: 'rose' },
+    { kind: 'glowcaps', col: 125, floorRow: 30, count: 3, height: 16 },
+    { kind: 'glowcaps', col: 136.5, floorRow: 30, count: 4, height: 22 },
+    { kind: 'chain', col: 135, row: 7, length: 40, lamp: 'rose' },
+    { kind: 'chain', col: 136, row: 7, length: 24, lamp: 'violet' },
+    { kind: 'chain', col: 134, row: 7, length: 18, lamp: 'rose' },
+    { kind: 'chain', col: 127, row: 1, length: 36, lamp: 'rose' },
+    { kind: 'chain', col: 129, row: 1, length: 22, lamp: 'violet' },
+    { kind: 'crystals', col: 134, floorRow: 7, height: 16, tint: 'rose' },
+    { kind: 'crystals', col: 139.4, floorRow: 7, height: 18, tint: 'violet' },
+    { kind: 'glowcaps', col: 135.2, floorRow: 7, count: 2, height: 12 },
+
+    // The last run to the flag.
+    { kind: 'glowcaps', col: 144, floorRow: 10, count: 3, height: 18 },
+    { kind: 'crystals', col: 149, floorRow: 10, height: 20, tint: 'rose' },
+    { kind: 'chain', col: 147, row: 1, length: 28, lamp: 'rose' },
+  ],
 }
 
 /** The room's id and name, its rules, its sign text, and the dark cave look and music of World 3. */
