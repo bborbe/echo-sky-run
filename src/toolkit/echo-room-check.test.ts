@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../physics/tilemap.ts'
-import { findTestRoom } from '../levels/test-rooms.ts'
-import { simRulesFor } from '../levels/sim-rules.ts'
 import { createSim } from '../game/sim.ts'
 import type { EchoRoomRule } from '../game/echo-rooms.ts'
-import { cloneSim, stateKey } from './reachability.ts'
+import { cloneSim, footholdKey, stateKey } from './reachability.ts'
 import { checkEchoRooms } from './echo-room-check.ts'
 import type { ProfileRules } from './level.ts'
 
@@ -33,6 +31,17 @@ describe('the reachability state keys the per-room Echo count', () => {
     const same = cloneSim(a)
     expect(stateKey(same)).toBe(stateKey(a))
   })
+
+  it('keys the foothold finder on the room too', () => {
+    const rows = ['##########', '#........#', '#........#', '#S...C..F#', '##########', '##########']
+    const rules: ProfileRules = { echoRooms: [room(1, []), room(1, [])] }
+    const a = createSim(parseLevel(rows), undefined, rules)
+    a.echoesLeft = 1
+    const b = cloneSim(a)
+    b.echoRoom = 1
+    expect(footholdKey(b)).not.toBe(footholdKey(a))
+    expect(footholdKey(cloneSim(a))).toBe(footholdKey(a))
+  })
 })
 
 describe('the per-room Echo check', () => {
@@ -58,10 +67,11 @@ describe('the per-room Echo check', () => {
     expect(report.rooms[0]!.verdict).toBe('pass')
     expect(report.rooms[0]!.spots.some((s) => s.won && s.verdict === 'reachable')).toBe(true)
     expect(report.rooms[0]!.spots.some((s) => !s.won && s.verdict === 'unreachable')).toBe(true)
+    // Every place, won or not, is asked with a supply of 0, as in the game.
+    expect(report.rooms[0]!.spots.every((s) => s.supply === 0)).toBe(true)
   })
 
   it('fails when a won place cannot reach the exit without an Echo', () => {
-    // The won box covers the sealed near pocket instead of the exit side.
     // Both sides are won, so the only failure is the sealed near pocket's won place.
     const report = checkEchoRooms(
       { rows: SEALED, rules: SEALED_RULES([{ col: 0, row: 0, cols: 3, rows: 5 }, ...FAR_WON]) },
@@ -81,18 +91,30 @@ describe('the per-room Echo check', () => {
     expect(report.rooms[0]!.spots.some((s) => !s.won && s.verdict === 'reachable')).toBe(true)
   })
 
-  it('reports "no answer within the limit" as inconclusive, never as a pass', () => {
-    const meta = findTestRoom('test-echo-rooms')!
-    const report = checkEchoRooms(
-      { rows: meta.rows, rules: simRulesFor('test-echo-rooms') as ProfileRules },
-      { caps: { maxStates: 200, maxFrames: 200 } },
-    )
-    // Room 0's whole room is won and its exit is reachable; room 1's far side is won, but the near
-    // side's no-Echo answer is not settled within the cap.
-    expect(report.rooms[0]!.verdict).toBe('pass')
-    expect(report.rooms[1]!.verdict).toBe('inconclusive')
+  it('reports "no answer within the limit" for a solver cap, never as a pass', () => {
+    const rows = ['##########', '#........#', '#........#', '#S...C..F#', '##########', '##########']
+    const rules = { echoRooms: [room(1, [{ col: 6, row: 0, cols: 3, rows: 5 }]), room(null, [])] }
+    const report = checkEchoRooms({ rows, rules }, { caps: { maxStates: 5 } })
     expect(report.verdict).toBe('inconclusive')
     expect(report.reason).toMatch(/^no answer within the limit:/)
-    expect(report.rooms[1]!.spots.some((s) => !s.won && s.verdict === 'inconclusive')).toBe(true)
+  })
+
+  it('reports inconclusive when no room was checked', () => {
+    const rows = ['##########', '#........#', '#........#', '#S...C..F#', '##########', '##########']
+    const rules = { echoRooms: [room(1, []), room(null, [])] }
+    expect(checkEchoRooms({ rows, rules }, { caps: { maxStates: 100 }, rooms: [99] }).verdict).toBe('inconclusive')
+    const allNull = { echoRooms: [room(null, []), room(null, [])] }
+    expect(checkEchoRooms({ rows, rules: allNull }).verdict).toBe('inconclusive')
+  })
+
+  it('answers inconclusive when the room holds places to stand on that are not tiles', () => {
+    const g = ['....................', '....................', '....................', '....................', '....................', '.S............C...F.', '###..........#######', '###..........#######', '....................']
+    const cargo = [{ look: 'pallet' as const, col: 3, row: 6, cols: 10, rows: 1, path: { axis: 'x' as const, tiles: 0, speed: 1, holdF: 100000 } }]
+    const report = checkEchoRooms({
+      rows: g,
+      rules: { cargo, echoRooms: [room(1, [{ col: 0, row: 0, cols: 3, rows: 9 }]), room(null, [])] } as ProfileRules,
+    })
+    expect(report.verdict).toBe('inconclusive')
+    expect(report.reason).toMatch(/not tiles/)
   })
 })

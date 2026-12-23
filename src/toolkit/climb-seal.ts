@@ -97,6 +97,20 @@ export function cellsOf(box: { x: number; y: number; w: number; h: number }): Ce
  * target wholly inside solid tiles: nobody gets in there, so "sealed" would say nothing about the Echo.
  */
 export function targetCells(map: TileMap, target: ReachTarget): Cell[] {
+  if (target.kind === 'claim') {
+    const flag = findCheckpoints(map)[target.room]
+    if (flag === undefined) return []
+    const col = Math.floor(flag.x / TILE)
+    // The cells Pip's body can occupy while claiming: the whole column for a plain flag, and the
+    // claim band (from the ceiling above down to the flag's own floor) for an at-height flag.
+    const top = flag.atHeight ? Math.max(0, Math.floor(flag.ceiling / TILE)) : 0
+    const bottom = flag.atHeight ? Math.min(map.rows - 1, Math.floor(flag.y / TILE)) : map.rows - 1
+    const cells: Cell[] = []
+    for (let row = top; row <= bottom; row++) {
+      if (!isSolid(tileAt(map, col, row))) cells.push({ col, row })
+    }
+    return cells
+  }
   const goal = findTile(map, GOAL)
   if (target.kind === 'goal' && goal === null) return []
   const box = target.kind === 'goal' ? { x: goal!.x, y: goal!.y - 2 * TILE, w: TILE, h: 3 * TILE } : target
@@ -130,6 +144,7 @@ export function flood(
   climb: number,
   shut: ReadonlySet<string> = new Set(),
   extraStarts: readonly Cell[] = [],
+  includeSpawn = true,
 ): Set<string> {
   const doors = new Set<string>()
   for (const ch of 'Dd') {
@@ -162,7 +177,7 @@ export function flood(
   const start = (at: { x: number; y: number }): void => enter(at.x / TILE, at.y / TILE, climb)
 
   const spawn = findTile(map, SPAWN)
-  if (spawn !== null) start(spawn)
+  if (includeSpawn && spawn !== null) start(spawn)
   for (const cell of extraStarts) enter(cell.col, cell.row, climb)
   const unclaimed = new Set(findCheckpoints(map))
   while (stack.length > 0) {
@@ -202,7 +217,9 @@ export interface ClimbSealProof {
 export function proveClimbSealed(map: TileMap, target: ReachTarget, rules: SimRules, from?: Cell): ClimbSealProof | null {
   const cells = targetCells(map, target)
   if (!covered(map, rules) || findTile(map, SPAWN) === null || cells.length === 0) return null
-  const reached = flood(map, CLIMB_TILES, new Set(), from === undefined ? [] : [from])
+  // Started from a particular standing spot, the flood starts there alone: the spawn's own way
+  // through the room says nothing about what is reachable from this spot.
+  const reached = flood(map, CLIMB_TILES, new Set(), from === undefined ? [] : [from], from === undefined)
   if (cells.some((cell) => reached.has(cellKey(cell.col, cell.row)))) return null
   const barrierRow = Math.min(...[...reached].map((key) => Number(key.split(',')[1])))
   return {
