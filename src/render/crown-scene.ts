@@ -90,20 +90,55 @@ export function bank(c: Ctx, width: number, seed: number, rows: readonly (readon
 }
 
 function paintSea(c: Ctx): void {
-  bank(c, SEA_W, 31, [[128, 11, 26], [138, 13, 22]], [P.cloudRim, P.cloudLit, P.cloud, P.cloudShade])
+  bank(c, SEA_W, 31, [[127, 10, 34], [134, 12, 30], [144, 14, 26]], [P.cloudRim, P.cloudLit, P.cloud, P.cloudShade])
 }
 function paintNear(c: Ctx): void {
-  bank(c, NEAR_W, 12, [[151, 14, 26], [165, 15, 24]], [P.cloudLit, P.cloud, P.cloudShade, P.cloudDeep])
+  bank(c, NEAR_W, 12, [[152, 14, 32], [164, 15, 30]], [P.cloudLit, P.cloud, P.cloudShade, P.cloudDeep])
 }
 
-/** A far island: a flat top, and rock that ends in a point. */
-function isle(c: Ctx, x: number, y: number, w: number): void {
-  poly(c, P.isle, [x - w, y], [x + w, y], [x + w * 0.62, y + w * 0.34], [x + w * 0.2, y + w * 0.5], [x - w * 0.06, y + w * 0.86], [x - w * 0.36, y + w * 0.46], [x - w * 0.74, y + w * 0.28])
-  poly(c, P.isleShade, [x + w * 0.1, y], [x + w, y], [x + w * 0.62, y + w * 0.34], [x + w * 0.2, y + w * 0.5], [x - w * 0.06, y + w * 0.86])
-  rect(c, P.isleLit, x - w, y - 1.6, w * 2, 2.2)
+type Sort = 'bare' | 'mill' | 'light' | 'crystal' | 'works'
+const TOPS: Readonly<Record<Sort, string>> = { bare: P.isleLit, mill: P.meadow, light: P.shore, crystal: P.crystal, works: P.worksLit }
+/** A far island: a flat top, rock that ends in a point, and on four of them a piece of a world Pip has come through. */
+function isle(c: Ctx, sort: Sort, x: number, y: number, w: number): void {
+  const s = w / 24
+  const p = (u: number, v: number): readonly [number, number] => [x + u * s, y - v * s]
+  const box = (ink: string, u: number, v: number, wide: number, high: number): void => rect(c, ink, x + u * s, y - v * s, wide * s, high * s)
+  poly(c, P.isle, p(-24, 0), p(24, 0), p(18, -5), p(13, -9), p(5, -12), p(-1, -21), p(-7, -13), p(-14, -10), p(-19, -5))
+  poly(c, P.isleShade, p(3, 0), p(24, 0), p(18, -5), p(13, -9), p(5, -12), p(-1, -21), p(1, -9))
+  if (sort === 'mill') {
+    poly(c, P.wall, p(-5, 0), p(-3.4, 15), p(3.4, 15), p(5, 0))
+    poly(c, P.shore, p(1, 0), p(0.8, 15), p(3.4, 15), p(5, 0))
+    poly(c, P.isleShade, p(-4.4, 15), p(0, 20), p(4.4, 15))
+    for (let i = 0; i < 4; i++) {
+      const a = 0.5 + (i * Math.PI) / 2
+      const [u, v] = [Math.cos(a), Math.sin(a)]
+      poly(c, P.sail, p(u * 2, 14 + v * 2), p(u * 14 - v * 1.8, 14 + v * 14 + u * 1.8), p(u * 14 + v * 1.8, 14 + v * 14 - u * 1.8))
+    }
+  } else if (sort === 'light') {
+    poly(c, P.wall, p(-3.6, 0), p(-2.4, 19), p(2.4, 19), p(3.6, 0))
+    for (const v of [6, 14]) box(P.sail, -3, v, 6, 3)
+    box(P.lamp, -2.2, 23, 4.4, 4)
+    poly(c, P.isleShade, p(-3.4, 23), p(0, 27), p(3.4, 23))
+  } else if (sort === 'crystal') {
+    for (const [u, v, half] of [[-9, 11, 3], [8, 13, 3], [0, 21, 4]] as const) {
+      poly(c, P.crystal, p(u - half, 0), p(u - half, v * 0.7), p(u, v), p(u + half, v * 0.7), p(u + half, 0))
+      poly(c, P.crystalLit, p(u - half, 0), p(u - half, v * 0.7), p(u, v), p(u, 0))
+    }
+  } else if (sort === 'works') {
+    for (const [u, v, half] of [[-9, 13, 4.4], [5, 21, 5]] as const) {
+      poly(c, P.works, p(u - half, 0), p(u - half * 0.6, v), p(u + half * 0.6, v), p(u + half, 0))
+      poly(c, P.worksLit, p(u - half, 0), p(u - half * 0.6, v), p(u - half * 0.1, v), p(u - half * 0.3, 0))
+      box(P.lamp, u - 0.6, v * 0.6, 2, 2.6)
+    }
+    for (const [u, v, r] of [[7, 25, 3], [12, 28, 4], [19, 30, 3]] as const) blob(c, P.barShade, ...p(u, v), r * s)
+  }
+  box(TOPS[sort], -24.6, 1, 49.2, 2)
 }
+const ISLES: readonly (readonly [Sort, number, number, number])[] = [
+  ['mill', 74, 60, 24], ['bare', 156, 36, 12], ['light', 418, 66, 22], ['bare', 492, 100, 15], ['crystal', 640, 48, 22], ['bare', 728, 92, 13], ['works', 880, 62, 24], ['bare', 976, 104, 16], ['bare', 1040, 34, 12],
+]
 function paintIsles(c: Ctx): void {
-  for (const [x, y, w] of [[60, 66, 25], [152, 38, 15], [380, 52, 20], [505, 92, 17], [640, 44, 24], [770, 80, 18], [905, 56, 22], [1020, 96, 15]] as const) isle(c, x, y, w)
+  for (const [sort, x, y, w] of ISLES) isle(c, sort, x, y, w)
 }
 
 /** Sunlight lying in the haze. */

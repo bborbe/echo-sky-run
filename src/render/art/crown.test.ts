@@ -7,7 +7,9 @@ import { TEST_ROOMS, findTestRoom } from '../../levels/test-rooms.ts'
 import { TILE } from '../../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { BLINK, RIM, rimOf } from '../crown-draw.ts'
+import { CROWN_LAYERS, drawCrownLive } from '../crown-scene.ts'
 import { Juice } from '../juice.ts'
+import { HAZE_TOP } from '../parallax.ts'
 import { Pixels, installPixelCanvas } from '../pixel-canvas.ts'
 import { WorldPainter, bakeSprites, kitGrid, type WorldState } from '../world.ts'
 import { BOARD_H, isCrown } from './crown.ts'
@@ -55,6 +57,39 @@ describe('the Echo before the evening sky', () => {
     expect(rows[RIM.length - 1][Math.floor(middle)]).toBeGreaterThanOrEqual(RIM[1])
     for (const row of [rows[0], rows[rows.length - 1]]) for (const alpha of row) expect(alpha ?? 0).toBeLessThanOrEqual(RIM[RIM.length - 1])
     for (let i = 1; i < RIM.length; i++) expect(RIM[i]).toBeLessThan(RIM[i - 1])
+  })
+})
+
+/** The widest view the game shows on a 21:9 screen, and a level longer than any planned. */
+const WIDEST = 523
+const TILES = 200
+/** The strips a player would know again: a second palace or island is a repeat, a second cloud is not. */
+const KNOWN_AGAIN = ['sun', 'isles'] as const
+
+describe('the sky over the Crown', () => {
+  it('shows no landmark twice in a level of 200 tiles', () => {
+    for (const name of KNOWN_AGAIN) {
+      const layer = CROWN_LAYERS.find((l) => l.name === name)!
+      expect(layer.drift ?? 0, name).toBe(0)
+      expect(layer.width, name).toBeGreaterThanOrEqual(TILES * TILE * layer.factor + WIDEST)
+    }
+  })
+
+  it('leaves a pit empty: every strip is gone at the haze line', () => {
+    for (const layer of CROWN_LAYERS) expect(layer.fadeTo, layer.name).toBeLessThanOrEqual(HAZE_TOP)
+  })
+
+  it('moves nothing but clouds and rays', () => {
+    const calls = (name: string, frames: number): string => {
+      const seen: string[] = []
+      const own: Record<string, unknown> = {}
+      drawCrownLive(new Proxy(own, { get: (o, k) => (k in o ? o[k as string] : (...a: number[]) => void seen.push(`${String(k)} ${a.map((v) => v.toFixed(2)).join()}`)), set: (o, k, v) => ((o[k as string] = v), true) }) as unknown as CanvasRenderingContext2D, name, frames)
+      return seen.join(' ')
+    }
+    // The rays keep their places, and only breathe.
+    expect(calls('sun', 0)).toBe(calls('sun', 500))
+    expect(calls('sun', 0)).toContain('lineTo')
+    for (const { name } of CROWN_LAYERS) if (name !== 'sun') expect(calls(name, 500), name).toBe('')
   })
 })
 
