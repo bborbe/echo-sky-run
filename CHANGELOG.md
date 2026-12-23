@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.41.0
 
 - feat: level 4-1, Updraft, opens World 4 as a finished level, by link only (`?level=4-1`): the accepted room in the Tempest Works look with "Thunder Shift", its own medal table (author 3531, gold 4709, silver 5886, bronze 7063 frames), a golden replay, a careful, a fast and an all-coins route, and Nimbus on a kerb at the foot of the last shaft. It replaces Gale Crossing: times and Relic Coins stored for that level stay in the save and do not count for this one. Where a force moves an Echo, its ghost keeps the pose, the side and the size of the Pip who left it.
 
