@@ -19,6 +19,8 @@ export function isCaption(kit: ArtKit | undefined): boolean {
  * lay on the hole it sends the player down, and at the top on the board itself.
  */
 export function signLineStyle(kit: ArtKit | undefined): string {
+  // Green on the dark was hard to read before the night outside the works.
+  if (kit?.name === 'tempest-works') return `${BASE};font-size:16px;color:#fff3d0;border:1px solid #f0a050`
   if (!isCaption(kit)) return BASE
   return `${BASE};font-size:18px;bottom:auto;left:0;top:0;transform:none;white-space:nowrap;color:${PRISM_PAINT.amberLit};border:1px solid ${PRISM_PAINT.amber}`
 }

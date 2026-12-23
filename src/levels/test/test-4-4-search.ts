@@ -40,8 +40,7 @@ interface Node {
 
 /** The run that got there, or null after `steps` fixed steps. */
 export function hunt({ from, cols, goal, echoes = Infinity, without = '', shut = false, foul, tall = false, run = true, clock = false, steps, seed: first = 12345 }: Hunt): SimState | null {
-  // The enemies stay out: they would only stop him.
-  const gone = new Set(['r', 'w', ...without])
+  const gone = new Set(without)
   // A door is written in its lowest tile and three tiles tall.
   const isDoor = (col: number, row: number): boolean => [0, 1, 2].some((below) => 'TUVW'.includes(LEVEL_ROWS[row + below]?.[col] ?? '.'))
   const map = parseLevel(LEVEL_ROWS.map((line, row) => [...line].map((ch, col) => (shut && isDoor(col, row) ? '#' : gone.has(ch) ? '.' : ch)).join('')))

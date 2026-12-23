@@ -82,8 +82,6 @@ describe('no dead end', () => {
     const places = allPlaces()
     expect(places.length).toBeGreaterThan(200)
     for (const { col, row, water } of places) {
-      // Right beside the bot he may lose a life.
-      if (row === FLOOR && col > 35 && col < 41) continue
       for (const tall of [false, true]) {
         const p = standing(col + 0.1, water ? row + 0.2 : row, tall)
         playOn(p, { run: false, coins: false })

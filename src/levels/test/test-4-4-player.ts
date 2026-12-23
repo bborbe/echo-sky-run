@@ -11,7 +11,7 @@ import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
-import { BELT, BLOCK_ROW, FLOOD, FLOOR, GALLERY, GATE, HALL, LEVEL_META, LEVEL_ROWS, OPEN_SKY, PIT, RIM, SHAFT, STAIR, STEPS, STREAM, TUBE, YARD } from './test-4-4.level.ts'
+import { BELT, BLOCK_ROW, FLOOD, FLOOR, GALLERY, GATE, HALL, LEVEL_META, LEVEL_ROWS, OPEN_SKY, PIT, POOL, RIM, SHAFT, STAIR, STEPS, STREAM, TUBE } from './test-4-4.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
 export const RULES: SimRules = profileRules(LEVEL_META)
@@ -183,26 +183,6 @@ export function belt(p: Pilot, { from = BELT.end - 0.8 }: { from?: number } = {}
 }
 const doorOpen = (p: Pilot): boolean => timedDoorOpen(p.sim.timedDoors[0], p.sim.frames)
 
-/** Step 3: over the kerb, over the bot, and out. */
-export function yard(p: Pilot): void {
-  if (p.col < YARD.in) {
-    p.walkTo(YARD.in - 1.4)
-    p.jump(YARD.in + 2, { hold: 10 })
-  }
-  whenClear(p, 'the yard', (q) => {
-    const { deaths } = q.sim
-    for (let t = 0; t < 300 && q.col < YARD.out - 1.6; t++) {
-      const bot = q.sim.enemies.enemies.find((e) => e.kind === 'chaser-bot' && !e.dead)
-      const ahead = bot === undefined ? Infinity : bot.x - q.sim.player.x
-      if (ahead > 0 && ahead < 44) q.jump(YARD.out, { hold: 14 })
-      else q.step({ right: true, sprint: q.run })
-      if (q.sim.deaths > deaths) throw new Error('yard: he died')
-    }
-    q.jump(YARD.out + 2, { hold: 10 })
-    if (q.col < YARD.out) throw new Error('yard: not out')
-  })
-}
-
 /** Step 4: out on the fan, and off at the far ledge. */
 export interface Glide {
   readonly call?: number
@@ -213,7 +193,7 @@ export interface Glide {
   readonly coin?: boolean
   readonly coinAt?: number
 }
-export function fan(p: Pilot, { call = 215, echoAt = 24, hold = 14, off = PIT.end - 2.4, coin = false, coinAt = 3.2 }: Glide = {}): void {
+export function fan(p: Pilot, { call = 215, echoAt = 24, hold = 14, off = PIT.end - 2.4, coin = false, coinAt = 2.8 }: Glide = {}): void {
   p.walkTo(PIT.from - 1.5)
   clock(p, 'the fan', FAN_PERIOD_F, call)
   p.pass(PIT.from - 0.6)
@@ -234,15 +214,11 @@ export function fan(p: Pilot, { call = 215, echoAt = 24, hold = 14, off = PIT.en
   p.echoDone()
 }
 
-/** Out of the pit again: onto its two steps, and up to the bank. */
+/** Out of the pit again: onto its step, and up to the bank. */
 export function outOfPit(p: Pilot): void {
   p.until('the pit’s floor', () => p.onSolid)
   if (p.row === PIT.floor) {
-    p.walkTo(PIT.from + 3.4)
-    p.jump(PIT.from + 1, { hold: 30 })
-  }
-  if (p.row === PIT.floor - 3) {
-    p.walkTo(PIT.from + 1.2)
+    p.walkTo(PIT.from + 2.4)
     p.jump(PIT.from + 0.1, { hold: 30 })
   }
   p.jump(PIT.from - 1.5, { hold: 30 })
@@ -257,33 +233,26 @@ export interface Race {
   readonly late?: number
 }
 export function stream(p: Pilot, { call = 0, at = STREAM.from + 1, late = 0 }: Race = {}): void {
-  if (p.row <= GALLERY) p.until('down', () => p.onSolid && p.row === FLOOR, () => ({ right: p.col < STREAM.edge + 0.3 }), 300)
+  // From the gallery he drops down; from the way in he goes up the two steps.
+  p.until('the bank', () => p.onSolid && p.row === POOL && p.col > STREAM.edge, () => ({ right: p.col < STREAM.edge + 1.4, jump: p.row > POOL && p.col > STREAM.edge - 0.9, jumpPressed: p.onSolid && p.row > POOL && p.col > STREAM.edge - 0.9 }), 400)
   p.walkTo(STREAM.from - 0.9)
   clock(p, 'the eel', EEL_PERIOD_F, call)
-  p.until('the stream', () => p.col >= at && p.row >= FLOOR - 0.03, () => p.steer(at + 0.1), 200)
+  p.until('the stream', () => p.col >= at && p.row >= POOL - 0.03, () => p.steer(at + 0.1), 200)
   p.echo()
   p.until('his Echo', () => p.sim.player.grounded, () => ({}), 30)
   p.wait(late)
   const t0 = p.sim.frames
-  // Off the Echo to the bank, or into the water before it; and up onto the gallery from there.
-  p.until('the bank', () => p.sim.frames > t0 + 4 && p.onSolid, () => ({ left: p.col > STREAM.edge + 0.6, sprint: p.run, jump: p.sim.frames < t0 + 14, jumpPressed: p.sim.frames === t0 }), 300)
-  // Too far, and he is below the gallery: out again first.
-  if (p.col < STREAM.edge + 0.05) p.walkTo(STREAM.edge + 0.4)
-  // From further out he jumps in under way.
-  const wide = p.col > STREAM.edge + 0.9
-  const t1 = p.sim.frames
-  p.until('the gallery', () => p.onSolid && p.row <= GALLERY, () => ({ ...(wide || p.row < GALLERY + 0.2 ? { left: true } : p.steer(STREAM.edge + 0.15)), jump: p.sim.frames < t1 + 30, jumpPressed: p.sim.frames === t1 }), 90)
-  p.until('the gate', () => p.col < GATE - 0.8, () => ({ left: true, sprint: p.run }), 120)
+  // Off the Echo to the bank, or into the water before it; and with a second jump onto the gallery.
+  p.until('the bank', () => p.sim.frames > t0 + 4 && p.onSolid, () => ({ left: true, sprint: p.run, jump: p.sim.frames < t0 + 14, jumpPressed: p.sim.frames === t0 }), 300)
+  p.until('the gallery', () => p.onSolid && p.row <= GALLERY, () => ({ left: true, sprint: p.run, jump: true, jumpPressed: p.onSolid }), 200)
+  p.until('the gate', () => p.col < GATE - 0.8, () => ({ left: true, sprint: p.run }), 200)
   p.echoDone()
 }
 
 /** Behind the gate: up the step and into the hall. */
 export function stair(p: Pilot): void {
-  if (p.row === GALLERY) p.jump(STAIR.end - 1.2, { hold: 24 })
-  p.walkTo(STAIR.from + 1.2)
-  p.pass(STAIR.end - 0.7)
-  p.jump(STAIR.hall + 0.8, { hold: 30 })
-  if (p.row > HALL) throw new Error('stair: not in the hall')
+  // Straight up through both boards, and off to the right.
+  p.until('the hall', () => p.onSolid && p.row <= HALL, () => ({ right: p.row <= HALL + 1 && p.col < STAIR.hall + 0.6, jump: true, jumpPressed: p.onSolid }), 300)
 }
 
 /** Step 6's coin: up from an Echo. */
@@ -301,8 +270,8 @@ export function out(p: Pilot): void {
     p.jump(STEPS.from + 0.8, { hold: 30 })
   }
   if (p.row === HALL - 3) p.jump(STEPS.second + 0.8, { hold: 30 })
-  if (p.row === HALL - 6) p.walkTo(STEPS.second + 0.8)
-  p.jump(STEPS.rim + 0.8, { hold: 30 })
+  if (p.row > RIM) p.jump(STEPS.rim + 0.8, { hold: 30 })
+  p.pass(STEPS.rim + 0.8)
   if (p.row > RIM) throw new Error('out: not on the rim')
 }
 
@@ -359,18 +328,19 @@ export function playOn(p: Pilot, { run, coins }: Way, log: (what: string, p: Pil
   log('1 shaft', p)
   if (p.col < BELT.door) belt(p)
   log('2 belt', p)
-  if (p.col < YARD.out) yard(p)
-  log('3 yard', p)
+  if (p.col < PIT.from - 3 && p.row === FLOOR) p.pass(PIT.from - 3)
+  log('3 hall', p)
   // On the gallery's side of the gate, or on the step behind it.
   const behind = p.col < GATE - 0.7 && p.col > STAIR.from - 0.1 && p.row <= GALLERY
   if (p.row > FLOOR && p.col < PIT.end) outOfPit(p)
   if (p.col < PIT.end - 0.7 && !behind) fan(p, coins ? { coin: true } : {})
   log('4 fan', p)
-  if (p.row > HALL && !behind) {
+  const below = p.row > HALL && p.col < STREAM.end
+  if (below && !behind) {
     if (p.col >= STREAM.from) p.until('the bank', () => p.onSolid && p.col < STREAM.from, () => ({ left: true }), 400)
     stream(p)
   }
-  if (p.row > HALL) stair(p)
+  if (below) stair(p)
   log('5 stream', p)
   if (coins && p.col < 76) hallCoin(p)
   log('6 hall', p)
@@ -422,7 +392,7 @@ export function allPlaces(): Place[] {
       const free = !isSolid(tileAt(MAP, col, row - 1)) && !isSolid(tileAt(MAP, col, row - 2))
       // Not inside a shut door.
       const inDoor = doors.some((door) => door.col === col && row > door.row - 3 && row <= door.row + 1)
-      if (free && !inDoor && (water || isSolid(ch))) places.push({ col, row, water })
+      if (free && !inDoor && (water || isSolid(ch) || ch === '=')) places.push({ col, row, water })
     }
   }
   return places
