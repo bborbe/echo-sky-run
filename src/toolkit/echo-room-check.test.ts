@@ -107,7 +107,7 @@ describe('the per-room Echo check', () => {
         { caps: { maxStates: 100 } },
       )
       expect(report.verdict, ch).toBe('inconclusive')
-      expect(report.reason, ch).toMatch(/not tiles/)
+      expect(report.reason, ch).toMatch(/not a tile/)
     }
   })
 
@@ -119,6 +119,33 @@ describe('the per-room Echo check', () => {
     expect(checkEchoRooms({ rows, rules: allNull }).verdict).toBe('inconclusive')
   })
 
+  it('judges the room on its own: a door in another room does not stop this one', () => {
+    // Room 0 ends at the checkpoint in col 5; the door at col 7 is in room 1.
+    const rows = ['##########', '#........#', '#........#', '#S...C.DF#', '##########']
+    const report = checkEchoRooms(
+      { rows, rules: { echoRooms: [room(1, [{ col: 0, row: 0, cols: 5, rows: 5 }]), room(null, [])] } },
+      { caps: { maxStates: 1000, maxFrames: 100 } },
+    )
+    expect(report.rooms[0]!.verdict).toBe('pass')
+  })
+
+  it('asks the top of a shut door as a standing place, with room above it', () => {
+    const rows = ['########', '#..#....#', '#..#....#', '#..#....#', '#SF#D...#', '########']
+    const report = checkEchoRooms(
+      { rows, rules: { echoRooms: [room(1, [{ col: 0, row: 4, cols: 3, rows: 1 }])] } },
+      { caps: { maxStates: 1000, maxFrames: 100 } },
+    )
+    expect(report.rooms[0]!.verdict).toBe('pass')
+    expect(report.rooms[0]!.spots.some((s) => s.col === 4 && s.row === 2 && !s.won)).toBe(true)
+  })
+
+  it('stays inconclusive for a timed door, naming it', () => {
+    const rows = ['#########', '#S..T..F#', '#########']
+    const report = checkEchoRooms({ rows, rules: { echoRooms: [room(1, [{ col: 0, row: 0, cols: 2, rows: 3 }])] } })
+    expect(report.verdict).toBe('inconclusive')
+    expect(report.reason).toMatch(/timed door at col 4, row 1 can be open without an Echo/)
+  })
+
   it('answers inconclusive when the room holds places to stand on that are not tiles', () => {
     const g = ['....................', '....................', '....................', '....................', '....................', '.S............C...F.', '###..........#######', '###..........#######', '....................']
     const cargo = [{ look: 'pallet' as const, col: 3, row: 6, cols: 10, rows: 1, path: { axis: 'x' as const, tiles: 0, speed: 1, holdF: 100000 } }]
@@ -127,6 +154,6 @@ describe('the per-room Echo check', () => {
       rules: { cargo, echoRooms: [room(1, [{ col: 0, row: 0, cols: 3, rows: 9 }]), room(null, [])] } as ProfileRules,
     })
     expect(report.verdict).toBe('inconclusive')
-    expect(report.reason).toMatch(/not tiles/)
+    expect(report.reason).toMatch(/not a tile/)
   })
 })

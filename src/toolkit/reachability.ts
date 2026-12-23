@@ -1801,7 +1801,8 @@ export function solve(options: ReachOptions): ReachResult {
     const proof =
       options.start === undefined
         ? (proveDoorSealed(map, options.target, options.rules) ?? proveClimbSealed(map, options.target, options.rules))
-        : proveClimbSealed(map, options.target, options.rules, startCell)
+        : (proveDoorSealed(map, options.target, options.rules, startCell) ??
+          proveClimbSealed(map, options.target, options.rules, startCell))
     if (proof !== null) {
       return {
         verdict: 'unreachable',
