@@ -1256,6 +1256,32 @@ try {
   )
   await spacePage.close()
 
+  // The same for a selected tile that is still locked: Space brings it back into view and starts nothing.
+  const lockedTilePage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await lockedTilePage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
+  await lockedTilePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await lockedTilePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await lockedTilePage.keyboard.press('ArrowRight')
+  await lockedTilePage.waitForFunction(() => window.__echoSkyRun.menu().index === 1, null, { timeout: 5000 })
+  await lockedTilePage.mouse.move(480, 500)
+  await lockedTilePage.mouse.wheel(0, 2000)
+  await lockedTilePage.waitForFunction(() => !window.__echoSkyRun.tileScroll().selectedVisible, null, { timeout: 5000 })
+  await lockedTilePage.keyboard.press('Space')
+  await lockedTilePage.waitForTimeout(300)
+  await lockedTilePage.keyboard.press('Space')
+  await lockedTilePage.waitForTimeout(300)
+  const lockedTileAfter = await lockedTilePage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    index: window.__echoSkyRun.menu().index,
+    scroll: window.__echoSkyRun.tileScroll(),
+  }))
+  check(
+    lockedTileAfter.screen === 'tiles' && lockedTileAfter.index === 1 && lockedTileAfter.scroll.selectedVisible,
+    'Space with a locked tile out of view brings it back and never starts it',
+    JSON.stringify(lockedTileAfter),
+  )
+  await lockedTilePage.close()
+
   // Pointing at a half-visible tile selects it without moving the list, so a click starts exactly
   // the tile under the mouse; the hidden part of a clipped tile is not a hit area.
   const halfPage = await browser.newPage({ viewport: { width: 960, height: 540 } })

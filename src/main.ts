@@ -1351,14 +1351,15 @@ function shareRun(): void {
 }
 
 function confirm(item: MenuItem | undefined): void {
-  if (item === undefined || !canActivate(item)) return
-  // A selected tile scrolled out of view comes back into view on the first press, and starts
-  // nothing; the next press starts it.
+  if (item === undefined) return
+  // A selected tile scrolled out of view comes back into view on the first press, locked or not,
+  // and starts nothing; the next press starts it when it is open.
   if (screen === 'tiles' && !mapMode && !focusedTileVisible()) {
     followTileSelection()
     audio.play('ui-tick')
     return
   }
+  if (!canActivate(item)) return
   // SHARE acts on the finished run without leaving the results screen; `activate` below is for rows
   // that change the screen.
   if (item.id === 'share') {

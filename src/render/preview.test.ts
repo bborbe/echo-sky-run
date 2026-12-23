@@ -195,7 +195,7 @@ describe("the live preview's camera", () => {
     expect(moved).toBeGreaterThan(0)
   })
 
-  it('holds Pip in the free band and the buoys in the picture on the last ride of 2-1', () => {
+  it('holds Pip in the free band and the columns of the buoys in the picture on the last ride of 2-1', () => {
     const map = parseLevel(LEVEL_ROWS)
     const sim = createSim(map, undefined, LEVEL_2_1_PROFILE.rules)
     const driver = createRouteDriver(LEVEL_2_1_ROUTE)
