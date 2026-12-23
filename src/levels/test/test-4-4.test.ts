@@ -1,13 +1,31 @@
 import { describe, expect, it } from 'vitest'
-import { createSim } from '../../game/sim.ts'
+import { EEL_PERIOD_F, FAN_PERIOD_F, SAW_PERIOD_F } from '../../game/forces.ts'
 import { findSaws } from '../../game/saw-blade.ts'
+import { createSim } from '../../game/sim.ts'
+import { TILE } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
+import { logicalViewWidth } from '../../render/camera.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
-import { LEVEL_ROWS } from './test-4-4.level.ts'
-import { MAP, Pilot, RULES, playOn, playRoom } from './test-4-4-player.ts'
+import { BELT, BLOCK_ROW, CANOPY, FLOOD, FLOOR, FOOT, GALLERY, GATE, HALL, LEVEL_ROWS, PIT, RIM, ROOF_SHAFT, SHAFT, STREAM, TUBE } from './test-4-4.level.ts'
+import { MAP, Pilot, RULES, allPlaces, belt, fan, flood, outOfPit, playOn, playRoom, roof, shaft, standing, stream, works } from './test-4-4-player.ts'
 
-// Level 4-4's room, played through the real fixed step.
+// Level 4-4's room, played through the real fixed step. What must not be possible is in `test-4-4.slow.test.ts`.
+
+/** The 3-second rule: from leaving a needed Echo to the last landing, or to the gate. */
+const LIMIT_F = 180
+const BOTH = [['small', false], ['Super', true]] as const
+
+/** How many neighbouring values from `from` up to `to` work. */
+function widest(from: number, to: number, step: number, good: (n: number) => boolean): number {
+  let best = 0
+  let now = 0
+  for (let n = from; n < to; n += step) {
+    now = good(n) ? now + step : 0
+    best = Math.max(best, now)
+  }
+  return best
+}
 
 describe('test-4-4', () => {
   it('loads from its debug id, with a plain Echo and nothing in the rules', () => {
@@ -27,6 +45,7 @@ describe('test-4-4', () => {
       expect([p.sim.goalReached, p.sim.deaths, p.outOfPicture, p.sim.relicCoins.collected]).toEqual([true, 0, 0, coins ? 3 : 0])
       expect(p.sim.frames / 60).toBeGreaterThan(35)
       expect(p.sim.frames / 60).toBeLessThan(45)
+      if (!coins) for (const { done } of p.echoes) expect(done).toBeLessThanOrEqual(LIMIT_F)
     }
   })
 
@@ -34,5 +53,145 @@ describe('test-4-4', () => {
     const p = new Pilot(false, createSim(parseLevel(LEVEL_ROWS.map((row) => row.replace(/[Cf]/g, '.'))), undefined, RULES))
     playOn(p, { run: false, coins: false })
     expect([p.sim.goalReached, p.sim.deaths, p.sim.power]).toEqual([true, 0, 'small'])
+  })
+})
+
+describe.each(BOTH)('a late player, %s', (_, tall) => {
+  it('step 1: more than half of the saw’s clock to start, and half a second for the press', () => {
+    const at = (call: number, echoAt = 22): boolean => works(standing(5, FOOT, tall), (p) => shaft(p, { call: call % SAW_PERIOD_F, echoAt }))
+    expect(widest(90, 90 + SAW_PERIOD_F, 4, (call) => at(call))).toBeGreaterThanOrEqual(92)
+    expect(widest(0, 41, 1, (echoAt) => at(50, echoAt))).toBeGreaterThanOrEqual(30)
+  })
+
+  it('step 4: 100 frames of every 240 to start, 30 for the press, and he may jump off four tiles before the ledge', () => {
+    const at = (call: number, echoAt = 24, off = PIT.end - 2.4): boolean => works(standing(47.5, FLOOR, tall), (p) => fan(p, { call: call % FAN_PERIOD_F, echoAt, off }))
+    expect(widest(120, 360, 6, (call) => at(call))).toBeGreaterThanOrEqual(100)
+    expect(widest(6, 45, 1, (echoAt) => at(215, echoAt))).toBeGreaterThanOrEqual(30)
+    for (const before of [5, 4, 3, 2]) expect(at(215, 24, PIT.end - before + 0.2), `${before} tiles before it`).toBe(true)
+  })
+
+  it('step 5: 95 frames of every 240 for the Echo; the gate is open for 1.8 s once he is there, and for 1.2 s after a second lost', () => {
+    const at = (call: number, late = 0): boolean => works(standing(62, FLOOR, tall), (p) => stream(p, { call: call % EEL_PERIOD_F, late }))
+    expect(widest(150, 340, 5, (call) => at(call))).toBeGreaterThanOrEqual(95)
+    for (const [late, spare] of [[0, 105], [60, 70]] as const) {
+      const p = standing(62, FLOOR, tall)
+      stream(p, { late })
+      expect(p.sim.field.echoes[0].life, `${late} late`).toBeGreaterThanOrEqual(spare)
+    }
+  })
+
+  it('step 7: any press works in the roof’s shaft, 130 frames of every 240 at the flood, and half a second to step down from the block', () => {
+    expect(widest(2, 41, 3, (echoAt) => works(standing(91, HALL, tall), (p) => roof(p, { echoAt })))).toBeGreaterThanOrEqual(39)
+    const ride = (how: Parameters<typeof flood>[1]): boolean => works(standing(100.5, RIM, tall), (p) => flood(p, how))
+    expect(widest(120, 330, 5, (call) => ride({ call: call % EEL_PERIOD_F }))).toBeGreaterThanOrEqual(130)
+    expect(widest(0, 48, 2, (out) => ride({ out }))).toBeGreaterThanOrEqual(30)
+    // From right after the shock on, with a second lost at the block.
+    for (const late of [0, 30, 50]) expect(ride({ late }), `${late} late`).toBe(true)
+  })
+})
+
+describe('the steps', () => {
+  it('step 1: while the saw is out it cuts the Echo and never him, wherever he runs in; he drops back to the floor', () => {
+    let cut = 0
+    for (const tall of [false, true]) {
+      for (const stop of [13.8, 14.1, 14.3]) {
+        for (let call = 120; call < 180; call += 12) {
+          const p = standing(5, FOOT, tall)
+          if (works(p, (q) => shaft(q, { call, at: stop }))) continue
+          cut += 1
+          p.wait(150)
+          expect([p.sim.deaths, p.sim.power, p.onSolid, p.row]).toEqual([0, tall ? 'super' : 'small', true, FOOT + 1])
+        }
+      }
+    }
+    expect(cut).toBeGreaterThan(15)
+  })
+
+  it('step 2: he can wait at the door, which hurts nobody and lets him through when it opens', () => {
+    const p = standing(SHAFT.end + 2, FLOOR)
+    for (let f = 0; f < 200; f++) p.step({ right: true })
+    p.until('it is shut', () => p.sim.frames % 240 === 100, () => ({ right: true }))
+    expect(p.sim.deaths).toBe(0)
+    const q = standing(BELT.from + 1, FLOOR)
+    q.until('it is shut', () => q.sim.frames % 240 === 100, () => ({ right: true }))
+    expect(q.col).toBeGreaterThan(BELT.door - 1)
+    q.wait(150)
+    expect([q.sim.deaths, q.col < BELT.from]).toEqual([0, true])
+    belt(q)
+    expect(q.sim.deaths).toBe(0)
+  })
+
+  it('step 4: a fall costs nothing but the way up the steps', () => {
+    for (const tall of [false, true]) {
+      for (const col of [PIT.from + 1.5, PIT.from + 4, PIT.end - 1]) {
+        const p = standing(col, FLOOR + 1, tall)
+        const from = p.sim.frames
+        outOfPit(p)
+        expect([p.row, p.sim.deaths]).toEqual([FLOOR, 0])
+        expect(p.sim.frames - from).toBeLessThan(360)
+      }
+    }
+  })
+
+  it('step 5: from where he leaves the Echo he sees the switch and the gate', () => {
+    const p = standing(STREAM.edge + 0.5, FLOOR)
+    p.until('the stream', () => p.col > STREAM.from + 1, () => ({ right: true }))
+    p.echo()
+    p.wait(20)
+    const { x, y } = p.camera
+    expect(GATE * TILE).toBeGreaterThan(x)
+    expect(STREAM.end * TILE).toBeLessThan(x + logicalViewWidth(1920, 1080))
+    expect((GALLERY - 3) * TILE).toBeGreaterThan(y)
+  })
+
+  it('step 5: who swims below the hall does not claim its flag', () => {
+    const p = standing(STREAM.end - 1.5, FLOOR)
+    p.wait(30)
+    expect(p.sim.respawn.x).toBeLessThan(STREAM.from * TILE)
+  })
+
+  it('step 7: at the block his Echo waits below him, slides on as he hops, and who falls into the leap floats up at the rim again', () => {
+    for (const tall of [false, true]) {
+      const p = standing(FLOOD.from + 0.6, RIM + 0.1, tall)
+      p.echo()
+      for (let f = 0; f < 60; f++) p.step({ right: true })
+      const { echoCol } = p
+      for (let f = 0; f < 40; f++) p.step({ right: true })
+      expect([p.echoCol, p.sim.player.onPlatform]).toEqual([echoCol, true])
+      p.jump(FLOOD.block + 1, { hold: 16 })
+      expect(p.row).toBe(BLOCK_ROW)
+      expect(p.echoCol).toBeGreaterThan(echoCol + 1)
+      const q = standing(FLOOD.end + 1, RIM, tall)
+      q.until('the rim', () => q.onSolid && q.row <= RIM, () => (q.row < RIM + 0.8 ? { left: true } : q.steer(TUBE.from + 0.6)), 700)
+      expect([q.col < TUBE.from, q.sim.deaths]).toEqual([true, 0])
+    }
+  })
+
+  it('step 7: from the flood he sees the flag before he leaves the Echo', () => {
+    const p = standing(TUBE.from - 1, RIM)
+    p.until('the water', () => p.col > FLOOD.from, () => ({ right: true }))
+    p.wait(20)
+    expect((FLOOD.far + 2) * TILE).toBeLessThan(p.camera.x + logicalViewWidth(1920, 1080))
+  })
+})
+
+describe('the places to stand', () => {
+  const places = allPlaces()
+
+  it('leaves at least nine free rows over each of them', () => {
+    expect(Math.min(...places.filter(({ water }) => !water).map(({ row }) => row))).toBe(CANOPY)
+    expect(CANOPY).toBeGreaterThanOrEqual(9)
+    expect(ROOF_SHAFT.end).toBeLessThan(TUBE.from)
+  })
+
+  // Every one of them is tried in the slow file.
+  it('leads from a sample of them, and from inside every water, to the flag', () => {
+    const some = places.filter(({ col, row }) => (col * 3 + row) % 9 === 0 && !(row === FLOOR && col > 32 && col < 44))
+    expect(some.filter(({ water }) => water).length).toBeGreaterThan(5)
+    for (const { col, row, water } of some) {
+      const p = standing(col + 0.1, water ? row + 0.2 : row, col % 2 === 0)
+      playOn(p, { run: false, coins: false })
+      expect([p.sim.goalReached, p.sim.deaths], `from ${col},${row}`).toEqual([true, 0])
+    }
   })
 })
