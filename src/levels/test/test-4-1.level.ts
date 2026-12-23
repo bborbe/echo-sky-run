@@ -1,0 +1,93 @@
+// Test room "UPDRAFT" — the plain layout of level 4-1. Loaded from `?level=test-4-1`.
+//
+// One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'c' Relic Coin, 't' Steam-Turtle,
+// '^' updraft.
+
+const COLS = 152
+const ROWS = 40
+/** The ground of steps 1 to 3. */
+export const GROUND = 36
+/** Step 3's two ledges. */
+export const LEFT_LEDGE = GROUND - 7
+export const RIGHT_LEDGE = GROUND - 16
+/** Steps 4 and 5: the fan's ground, the row its air crosses the gap in, and the far bank. */
+export const FAN_GROUND = 30
+export const FAN_ROW = FAN_GROUND - 7
+export const FAR_BANK = FAN_GROUND - 13
+/** Step 7: the foot of the tall shaft and its top. */
+export const SHAFT_FOOT = 21
+export const SHAFT_TOP = SHAFT_FOOT - 11
+
+function buildRows(): readonly string[] {
+  const grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
+  const fill = (fromCol: number, toCol: number, fromRow: number, toRow = fromRow, ch = '#'): void => {
+    for (let row = fromRow; row <= toRow; row++) for (let col = fromCol; col <= toCol; col++) grid[row][col] = ch
+  }
+  const put = (ch: string, col: number, row: number): void => {
+    grid[row][col] = ch
+  }
+  fill(0, 0, 0, ROWS - 1)
+  fill(COLS - 1, COLS - 1, 0, ROWS - 1)
+  fill(1, 54, GROUND, ROWS - 1)
+  put('S', 3, GROUND - 1)
+
+  // Step 1: a low updraft, a slab beside its top, and stairs to the slab from the other side.
+  fill(10, 12, GROUND - 6, GROUND - 1, '^')
+  fill(14, 19, GROUND - 5)
+  put('c', 18, GROUND - 6)
+  fill(22, 24, GROUND - 2, GROUND - 1)
+
+  // Step 2: open ground and a turtle.
+  put('t', 35, GROUND - 1)
+
+  // Step 3: in under the left ledge, up beside it, step off left, up again over the ledge, off to the right.
+  // The wind reaches into the way in and fills the ledge, so no Echo hangs still where a jump would use it.
+  fill(42, 42, 0, GROUND - 4)
+  fill(43, 47, LEFT_LEDGE, GROUND - 4)
+  fill(45, 47, GROUND - 3, GROUND - 1, '^')
+  fill(48, 50, LEFT_LEDGE - 1, GROUND - 1, '^')
+  fill(43, 47, RIGHT_LEDGE - 2, LEFT_LEDGE - 1, '^')
+  fill(48, 50, RIGHT_LEDGE, LEFT_LEDGE - 4)
+  fill(51, 54, RIGHT_LEDGE, GROUND)
+  put('C', 39, GROUND - 1)
+
+  // Down again, three steps.
+  fill(55, 58, 23, ROWS - 1)
+  fill(59, 62, 26, ROWS - 1)
+  fill(63, 97, FAN_GROUND, ROWS - 1)
+
+  // Step 4: a fan over solid ground.
+  fill(70, 82, FAN_GROUND - 5, FAN_GROUND - 1, 'E')
+
+  // Step 5: up to the fan's air, across the gap with it, and up again on the far side.
+  put('C', 90, FAN_GROUND - 1)
+  fill(95, 97, FAN_ROW + 1, FAN_GROUND - 1, '^')
+  fill(91, 100, FAN_ROW - 1, FAN_ROW, 'E')
+  fill(101, 103, FAR_BANK - 2, FAN_ROW, '^')
+  fill(104, 125, FAR_BANK, ROWS - 1)
+
+  // Step 6: a Gust-Wing over a calm stretch.
+  put('C', 107, FAR_BANK - 1)
+  put('w', 116, FAR_BANK - 2)
+
+  // Step 7: down and in under the wall, then the tall shaft with its windows.
+  fill(122, 125, FAR_BANK, SHAFT_FOOT - 1, '.')
+  fill(120, 121, FAR_BANK + 2, SHAFT_FOOT - 1)
+  fill(122, COLS - 2, SHAFT_FOOT, ROWS - 1)
+  fill(126, 129, 0, SHAFT_FOOT - 4)
+  put('C', 124, SHAFT_FOOT - 1)
+  fill(127, 129, SHAFT_FOOT - 3, SHAFT_FOOT - 1, '^')
+  fill(130, 133, SHAFT_TOP - 2, SHAFT_FOOT - 1, '^')
+  fill(134, COLS - 2, SHAFT_TOP, SHAFT_FOOT)
+  put('F', 145, SHAFT_TOP - 1)
+  return grid.map((row) => row.join(''))
+}
+
+/** The rows the test-room loader reads. */
+export const LEVEL_ROWS = buildRows()
+
+/** The room's id and name. A plain static Echo: World 4 is about the wind that moves it. */
+export const LEVEL_META = {
+  id: 'test-4-1',
+  name: 'UPDRAFT',
+} as const

@@ -40,6 +40,7 @@
  * Echo ride to a net.
  * `test-2-1` is level 2-1's layout, plain: the pier, the dry dock, the first open water and the long ride.
  * `test-2-2` is level 2-2's layout, plain: lifts, cargo to ride and to walk under, and a slow Echo under a rising stack.
+ * `test-4-1` is level 4-1's layout, plain: updrafts that lift an Echo with Pip on it, and a fan that reverses.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
 import type { MusicTrack } from '../audio/score.ts'
