@@ -8,7 +8,7 @@ import { MOVING_WALL_PERIOD_F, movingWallX } from '../../game/walls.ts'
 import { ECHO_W } from '../../echo/echo.ts'
 import { ACCEL, CORNER_CORRECTION_PX, METER_MAX, PLAYER_W, SMALL_H, SPRINT_MAX, SUPER_H, TILE } from '../../physics/constants.ts'
 import { NO_INPUT } from '../../physics/player.ts'
-import { parseLevel } from '../../physics/tilemap.ts'
+import { parseLevel, RELIC_COIN } from '../../physics/tilemap.ts'
 import { LEVEL_CATALOGUE } from '../catalogue.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
@@ -69,6 +69,11 @@ describe('the room of 3-4 Shattered Cathedral', () => {
     expect(sim.timedDoors.map((d) => d.switched)).toEqual([true])
     expect(sim.props.props.map((p) => p.kind)).toEqual(['piston', 'piston'])
     expect(LEVEL_ROWS.join('')).not.toMatch(/[^.#=SFCcGMKsjpq]/)
+  })
+
+  it('names the three Relic Coins where the rows place them', () => {
+    const fromRows = LEVEL_ROWS.flatMap((row, r) => [...row].flatMap((ch, c) => (ch === RELIC_COIN ? [`${c},${r}`] : [])))
+    expect(C.coins.map((coin) => `${coin.col},${coin.row}`).sort()).toEqual(fromRows.sort())
   })
 
   it.each([18, 36, 60])('is cleared without a sprint or a death with %i frames to react', (reactF) => {

@@ -6,7 +6,9 @@
  * The careful route (`runLevel33Route`, `createLevel33RouteDriver`) leaves a ghost before every step that
  * asks for one, with 0.6 s to react before the Echo key goes down; it is the clear the medals, the preview
  * and the tools read. The fast route (`runLevel33FastRoute`, `createLevel33FastRouteDriver`) is the same
- * careful clear with no pause to react.
+ * careful clear with no pause to react. The coin route (`runLevel33CoinRoute`) takes all three Relic Coins
+ * in one run: a ghost-jump over the bridge's left end, one in step 4's shaft, and a plain jump on step 5's
+ * upper gallery.
  */
 import type { AutopilotDriver } from '../autopilot-driver.ts'
 import type { SimInput } from '../game/sim.ts'
@@ -23,6 +25,8 @@ const CAREFUL: ReflectionsOptions = {}
 const FAST: ReflectionsOptions = { reactF: 0 }
 /** The fast route's measured clear, in frames. */
 export const LEVEL_3_3_FAST_FRAMES = 2197
+/** All three Relic Coins in one run. */
+const COINS: ReflectionsOptions = { coins: true }
 
 /** A fresh driver for one run of the room's player with `options`. */
 function reflectionsDriver(options: ReflectionsOptions): AutopilotDriver {
@@ -70,6 +74,11 @@ export function createLevel33FastRouteDriver(): AutopilotDriver {
 /** Play 3-3 along the careful route through the real `stepSim`, recording take-offs for the toolkit. */
 export function runLevel33Route(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
   return runWithDriver(reflectionsDriver(CAREFUL), { rows: LEVEL_3_3_ROWS, rules: LEVEL_3_3_PROFILE.rules, ...options })
+}
+
+/** Play 3-3's coin route on the populated level. */
+export function runLevel33CoinRoute(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
+  return runWithDriver(reflectionsDriver(COINS), { rows: LEVEL_3_3_ROWS, rules: LEVEL_3_3_PROFILE.rules, ...options })
 }
 
 /** Play 3-3 along the expert's line. */

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim } from '../game/sim.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
-import { isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
+import { isSolid, parseLevel, RELIC_COIN, tileAt } from '../physics/tilemap.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { LEVEL_META, LEVEL_ROWS } from './level3-3.level.ts'
 import { LEVEL_3_3_SPEC } from './level3-3.spec.ts'
-import { LEVEL_3_3_PROFILE, level33RouteInputs, runLevel33FastRoute, runLevel33Route } from './level3-3.route.ts'
+import { LEVEL_3_3_PROFILE, level33RouteInputs, runLevel33CoinRoute, runLevel33FastRoute, runLevel33Route } from './level3-3.route.ts'
 import { resolveLevel } from './resolve.ts'
 import { simRulesFor } from './sim-rules.ts'
 import { LEVEL_META as ROOM_META, LEVEL_ROWS as ROOM_ROWS, REFLECTIONS, SIGN_TEXT } from './test/test-reflections.level.ts'
@@ -120,6 +120,13 @@ describe('the way through 3-3', () => {
         expect(sim.relicCoins.collected, `coin ${col}, ghost ${use}`).toBe(use || !ghost ? 1 : 0)
       }
     }
+  })
+
+  it('lets one run take all three coins', () => {
+    expect(LEVEL_ROWS.join('').split(RELIC_COIN)).toHaveLength(4)
+    const run = runLevel33CoinRoute()
+    console.log('3-3 coin route', JSON.stringify({ frames: run.frames, ghosts: run.echoesPlaced }))
+    expect([run.won, run.died, run.deaths, run.coinsCollected, run.frames, run.echoesPlaced]).toEqual([true, false, 0, 3, 2799, 6])
   })
 
   it('clears on the fast line, faster than the careful one', () => {
