@@ -13,6 +13,7 @@ import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
+import { WORLD_PATHS } from './world-paths.ts'
 
 /**
  * The one spot a level is known by — its set piece, in world pixels. The tile view crops its
@@ -201,12 +202,16 @@ export function levelSet(id: string, levels: readonly LevelEntry[] = LEVEL_CATAL
 
 /**
  * True when `id` is the last level of its own set in the catalogue — the level whose clear finishes
- * that world. The results screen reads it to give a world's last level a different outcome.
+ * that world. The results screen reads it to give a world's last level the ending and a world-clear
+ * heading; every other clear keeps the normal results screen.
  *
- * Derived from `groupBySet`, never a hardcoded id: 1-3 is the last built level of `WORLD 1` today,
- * and 1-4 takes over the moment its module exists, with no edit here. The catalogue is the right
- * source where the world path is not: `WORLD1_PATH` lists unbuilt 1-4, so keying on it would keep
- * 1-3 reading as unfinished until 1-4 ships — exactly the complaint this predicate answers.
+ * A world ends on its EXAM when it has one (1-B, 2-B), whatever sorts last in the set: world 2's set
+ * piece `2-S` sorts after `2-B`, so an id-order read fired the ending on the wrong level. A world with
+ * no exam ends on the last level of its own path (`WORLD_PATHS`), and only once that whole path is
+ * built: while 3-3 and 3-4 are still placeholders, 3-2 is the last level that exists but not the end
+ * of the world, so clearing it shows the normal results screen. Once 3-4 ships with no boss, the path
+ * is whole and 3-4 becomes World 3's last level — its clear takes the ending, as 1-B's does. A
+ * synthetic `levels` list that does not hold a world's whole path keeps the last-linear-level rule.
  *
  * A `secret` level never counts, because a world ends on its last linear level: the secret branch
  * (`1-S`) is a side door, and clearing it must not read as finishing the world.
@@ -216,12 +221,26 @@ export function isLastLevelOfWorld(id: string, levels: readonly LevelEntry[] = L
   if (set === undefined) return false
   const group = groupBySet(levels).find((entry) => entry.set === set)
   const linear = group?.levels.filter((level) => level.role !== 'secret') ?? []
-  // A world ends on its EXAM, not on whatever sorts last: world 2's set piece is `2-S`, which sorts
-  // after the boss `2-B`, so an id-order read made the twist level the world's finish and the exam a
-  // mid-world level — the results screen and the ending fired on the wrong levels.
+  // A world ends on its EXAM, not on whatever sorts last (see above).
   const exam = linear.find((level) => level.role === 'exam')
   if (exam !== undefined) return exam.id === id
+  const path = WORLD_PATHS[set]
+  if (path !== undefined && path.every((pathId) => findLevel(pathId, levels) !== undefined)) {
+    return path[path.length - 1] === id
+  }
+  if (path !== undefined && path.some((pathId) => findLevel(pathId, levels) !== undefined)) {
+    // The world's path still has unbuilt levels: there is no last level yet.
+    return false
+  }
   return linear.length > 0 && linear[linear.length - 1].id === id
+}
+
+/** What a clear opens: the normal results screen, or the ending when the level finishes its world. */
+export type ClearOutcome = 'results' | 'ending'
+
+/** The screen a clear of `levelId` opens: the ending for a world's last level, the results screen otherwise. */
+export function clearOutcome(levelId: string, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): ClearOutcome {
+  return isLastLevelOfWorld(levelId, levels) ? 'ending' : 'results'
 }
 
 /** One set's levels, in catalogue order. */

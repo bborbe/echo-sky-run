@@ -8,6 +8,7 @@ import {
   LEVEL_ROLES,
   findLevel,
   groupBySet,
+  clearOutcome,
   isLastLevelOfWorld,
   levelSet,
   tileIndexFor,
@@ -127,15 +128,18 @@ describe('the level catalogue', () => {
     expect(isLastLevelOfWorld('1-4', FIXTURE_WITH_1_4)).toBe(true)
   })
 
-  // A secret branch is a side door, not the end of the world: clearing 1-S must never read as
-  // finishing WORLD 1, even when it is the last entry in the set.
+  // A secret branch is a side door, not the end of the world: clearing a secret level must never
+  // read as finishing its world, even when it is the last entry in the set. (A set with no declared
+  // path keeps the last-linear-level rule; World 1's own path ends on 1-B, its exam.)
   it('never lets a secret level end a world', () => {
     const withSecret: readonly LevelEntry[] = [
-      ...FIXTURE,
-      { id: '1-S', name: 'SECRET LEDGE', set: 'WORLD 1', role: 'secret', hero: { x: 8, y: 16 }, rows: ['#S#'] },
+      { id: '9-1', name: 'FIRST LEDGE', set: 'WORLD 9', role: 'intro', hero: { x: 8, y: 16 }, rows: ['#S#'] },
+      { id: '9-2', name: 'SECOND LEDGE', set: 'WORLD 9', role: 'develop', hero: { x: 8, y: 16 }, rows: ['#S#'] },
+      { id: '9-S', name: 'SECRET LEDGE', set: 'WORLD 9', role: 'secret', hero: { x: 8, y: 16 }, rows: ['#S#'] },
     ]
-    expect(isLastLevelOfWorld('1-S', withSecret)).toBe(false)
-    expect(isLastLevelOfWorld('1-2', withSecret)).toBe(true)
+    expect(isLastLevelOfWorld('9-S', withSecret)).toBe(false)
+    expect(isLastLevelOfWorld('9-2', withSecret)).toBe(true)
+    expect(isLastLevelOfWorld('9-1', withSecret)).toBe(false)
   })
 
   it('restores the focus to the tile that was started', () => {
@@ -198,5 +202,30 @@ describe('the level catalogue', () => {
     expect(hint).toContain('gear')
     // 1-1 declares none, so its sign keeps the shared platform hint.
     expect(findLevel('1-1')?.hint).toBeUndefined()
+  })
+
+  it('does not call 3-2 the end of World 3 while its path still has unbuilt levels', () => {
+    // Clearing 3-2 must show the normal results screen (time, medal, RETRY, SHARE), never the ending.
+    expect(isLastLevelOfWorld('3-2')).toBe(false)
+    expect(isLastLevelOfWorld('3-1')).toBe(false)
+    expect(clearOutcome('3-2')).toBe('results')
+    expect(clearOutcome('3-1')).toBe('results')
+    // Worlds 1 and 2 still end on their exams.
+    expect(clearOutcome('1-B')).toBe('ending')
+    expect(clearOutcome('2-B')).toBe('ending')
+    expect(clearOutcome('2-4')).toBe('results')
+    const entry = (id: string, role: LevelEntry['role']): LevelEntry => ({
+      id, name: id, set: 'WORLD 3', role, hero: { x: 8, y: 16 }, rows: ['#S#'],
+    })
+    // A path with an unbuilt level has no last level yet: 3-3 built but 3-4 not is still unfinished.
+    const partial = [entry('3-1', 'intro'), entry('3-2', 'develop'), entry('3-3', 'twist')]
+    expect(isLastLevelOfWorld('3-3', partial)).toBe(false)
+    // Once the whole path is built and there is no boss, the path's last level is the world's last:
+    // 3-4 takes the ending (and its world-clear heading) the moment it ships, with no edit here.
+    const full = [...partial, entry('3-4', 'develop')]
+    expect(isLastLevelOfWorld('3-4', full)).toBe(true)
+    expect(clearOutcome('3-4', full)).toBe('ending')
+    expect(isLastLevelOfWorld('3-2', full)).toBe(false)
+    expect(isLastLevelOfWorld('3-3', full)).toBe(false)
   })
 })

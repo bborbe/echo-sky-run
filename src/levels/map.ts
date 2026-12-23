@@ -12,6 +12,7 @@
  */
 import { LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
+import { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH } from './world-paths.ts'
 import { hasClearTime, isBaronDefeated, isSkipped, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
 import { findTiles, parseLevel, SECRET_SWITCH } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
@@ -59,8 +60,8 @@ const WORLD3_SPOTS: readonly MapSpot[] = [
   { fx: 0.2, fy: 0.19 },
 ]
 
-/** World 1's path, in play order. The map shows these nodes whether or not each one is built. */
-export const WORLD1_PATH: readonly string[] = ['1-1', '1-2', '1-3', '1-4', LEVEL_BARON_ID]
+/** The paths live in `world-paths.ts`, so the catalogue can read them without importing the map. */
+export { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH }
 
 /**
  * The secret level's id. It is a branch off 1-3, reached only through that level's secret switch, so
@@ -68,12 +69,6 @@ export const WORLD1_PATH: readonly string[] = ['1-1', '1-2', '1-3', '1-4', LEVEL
  * walk onto it, which is what keeps the switch the only producer of its unlock.
  */
 export const SECRET_LEVEL_ID = '1-S'
-
-/** World 2's path, in play order — the momentum world's four levels. */
-export const WORLD2_PATH: readonly string[] = ['2-1', '2-2', '2-3', '2-4']
-
-/** World 3's path, in play order — Prism Hollow's four levels. */
-export const WORLD3_PATH: readonly string[] = ['3-1', '3-2', '3-3', '3-4']
 
 /**
  * The nodes World 1's map draws: the linear path, then the secret branch. The branch is appended
@@ -265,7 +260,7 @@ export function continueLevel(id: string, unlocked: (levelId: string) => boolean
  * CONTINUE into another world.
  *
  * TEMPORARY: World 3's first level opens on the Baron exactly as World 2's does. This moves to World 2's
- * boss once he exists.
+ * boss once 2-B can be reached.
  */
 export function openedBy(id: string): readonly string[] {
   if (id === LEVEL_BARON_ID) return [WORLD2_PATH[0], WORLD3_PATH[0]]

@@ -150,10 +150,17 @@ export class ClosingTimePlayer {
     dir: -1 | 0 | 1,
     { heldF = 30, steerFrom = 0, tapAt = -1 } = {},
   ): Generator<SimInput, void, void> {
+    // A key still held from the last jump is not a new press: let it up for one frame first.
+    if (this.jumpWasDown) yield this.frame(sim, {})
+    // Landed means grounded again after having left the ground: a press taken a frame or two late still
+    // leaves Pip standing on the first frames, and that is not a landing. A jump that has not left the
+    // ground by frame 4 never will (a ceiling right above him), so it is over too.
+    let left = false
     for (let f = 0; f < 200; f++) {
       const steer = f >= steerFrom ? dir : 0
       yield this.frame(sim, { jump: f < heldF, left: steer < 0, right: steer > 0, echo: f === tapAt })
-      if (f > 1 && sim.player.grounded) return
+      if (!sim.player.grounded) left = true
+      else if (left || f >= 4) return
     }
   }
 
@@ -185,11 +192,15 @@ export class ClosingTimePlayer {
     yield* this.stopAt(sim, this.lookGhost * TILE)
     yield* this.jump(sim, 0, { tapAt: this.lookTap })
     for (let f = 0; f < this.lookDelay; f++) yield this.frame(sim, {})
-    // Up beside the ledge, and onto its edge once his feet are over it.
-    for (let f = 0; f < 200 && !(f > 1 && p().grounded); f++) {
+    // Up beside the ledge, and onto its edge once his feet are over it. Landed means grounded again after
+    // having left the ground: a jump press taken a frame or two late still starts on the ground.
+    let left = false
+    for (let f = 0; f < 200; f++) {
       const aim = feet() <= C.lookLedgeRow * TILE ? edge - TILE : edge + 1
       const rest = p().x + (p().vx * Math.abs(p().vx)) / (2 * ACCEL)
       yield this.frame(sim, { jump: f < 30, left: rest > aim + 1, right: rest < aim - 1 })
+      if (!p().grounded) left = true
+      else if (left) break
     }
     // At least one frame with the jump key up, or the next press is none.
     for (let f = 0; f <= this.lookDelay; f++) yield this.frame(sim, {})

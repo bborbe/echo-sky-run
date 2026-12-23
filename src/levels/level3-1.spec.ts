@@ -33,16 +33,16 @@ export const LEVEL_3_1_SPEC: LevelSpec = {
   structure: { cols: LEVEL_3_1_ROWS[0].length, rows: LEVEL_3_1_ROWS.length },
   goalNeedsEcho: true,
   beats: [
-    { id: 'the-step', description: 'the walk along the rim, six rows above the spawn', target: bank(CELLS[0].first - 2, FLOOR_ROW - 7) },
+    { id: 'the-step', description: 'the walk along the rim, six rows above the spawn', target: bank(CELLS[0].first - 2, FLOOR_ROW - 6) },
     {
       id: 'the-shallow-well',
       description: `the glow seed in the shallow well at col ${WELLS[1].seed?.col}, back up to the ghost under the rim`,
-      target: bank(CELLS[1].pathEnd + 1, FLOOR_ROW - 1),
+      target: bank(CELLS[1].pathEnd + 1, FLOOR_ROW, 4),
     },
     {
       id: 'the-deep-well',
       description: `the Relic Coin in the deep well at col ${WELLS[3].coin?.col}, back up to the ghost under the rim`,
-      target: bank(CELLS[3].pathEnd + 1, FLOOR_ROW - 1),
+      target: bank(CELLS[3].pathEnd + 1, FLOOR_ROW),
     },
   ],
   forbiddenSolutions: [],
@@ -51,6 +51,9 @@ export const LEVEL_3_1_SPEC: LevelSpec = {
     'Every gate stays open once its coin or glow seed is taken.',
     'The warp saves about 10 s in step 4.',
   ],
+  // Four wells, the light and the warp: at the default 300 000-state cap one search ran past ten minutes.
+  // 20 000 bounds each search: a beat the search cannot finish reads unverified (inconclusive), never a proof.
+  maxStates: 20_000,
   route: () => level31RouteInputs(stripEnemiesAndItems(LEVEL_3_1_ROWS)),
   rows: LEVEL_3_1_ROWS,
   rules: profileRules(LEVEL_META),

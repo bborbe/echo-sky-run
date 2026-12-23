@@ -40,7 +40,7 @@ import { artKitFor, type TileRegion } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
 import { VIEW_H } from './render/camera.ts'
 import { doorBoardBox } from './render/closing-draw.ts'
-import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
+import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
@@ -1663,7 +1663,7 @@ function frame(now: number): void {
   const fistsEndingRunning =
     sim.boss !== null && sim.boss.stepEnding !== undefined && fistsEndingStarted && !fistsEndingDone
   if (sim.goalReached && screen === 'level' && !fistsEndingRunning) {
-    show(isLastLevelOfWorld(currentLevel) ? 'ending' : 'results')
+    show(clearOutcome(currentLevel))
     if (loopAutopilot) scheduleLoopRestart()
   }
 

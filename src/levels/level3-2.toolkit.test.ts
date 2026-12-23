@@ -25,11 +25,11 @@ import { checkpointReport } from '../toolkit/checkpoints.ts'
 import { fuzzLevel } from '../toolkit/fuzz.ts'
 import { jitterClear, safeSpotReport } from '../toolkit/jitter.ts'
 import { echoBeats, findPits, profileMap } from '../toolkit/level.ts'
-import { ECHO_MARGIN_FLOOR, echoMarginLine, echoTimingMargin } from '../toolkit/level-check.ts'
+import { ECHO_MARGIN_FLOOR, echoTimingMargin } from '../toolkit/level-check.ts'
+import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { powerUpReport } from '../toolkit/powerup.ts'
 import { LEVEL_3_2_ROWS } from './level3-2.level.ts'
 import { createLevel32RouteDriver, LEVEL_3_2_PROFILE, level32RouteInputs, runLevel32Route } from './level3-2.route.ts'
-import { LEVEL_3_2_SPEC } from './level3-2.spec.ts'
 
 const MAP = profileMap(LEVEL_3_2_PROFILE)
 const VIEW_W = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
@@ -67,13 +67,11 @@ describe('level 3-2 passes the level toolkit', () => {
     expect(report.respawnToControlFrames).toBeLessThanOrEqual(18)
   })
 
-  // A finding, recorded as it is: the room's own player is timed to the frame, so a jump pressed two or
-  // three frames late moves its script off its marks. Delays 0 and 1 clear; 2 and 3 do not.
-  it('reports the jitter check (H) as failed: the room player is frame-timed, not tolerant of late jumps', () => {
+  it('clears with every jump up to 3 frames late (H)', () => {
     const jitter = jitterClear(LEVEL_3_2_PROFILE, createLevel32RouteDriver, 'route')
     expect(jitter.perturbationReal).toBe(true)
-    expect(jitter.runs.slice(0, 2)).toMatchObject([{ delayF: 0, won: true }, { delayF: 1, won: true }])
-    expect(jitter.passes, JSON.stringify(jitter.runs)).toBe(false)
+    expect(jitter.passes, JSON.stringify(jitter.runs)).toBe(true)
+    expect(jitter.runs.map((run) => [run.delayF, run.won])).toEqual([[0, true], [1, true], [2, true], [3, true]])
   })
 
   it('keeps a safe spot every ≤ 20 s (H)', () => {
@@ -87,11 +85,23 @@ describe('level 3-2 passes the level toolkit', () => {
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 
-  it('leaves time on every Echo of the route: at least a fifth of its life when its job is done (M)', () => {
-    // The level-check line is unverified here (no solver completion): recorded as it is, never as a pass.
-    const line = echoMarginLine(LEVEL_3_2_SPEC, [])
-    expect(line.status, line.detail).toBe('unverified')
-    const steps = echoTimingMargin(MAP, level32RouteInputs(), true, LEVEL_3_2_PROFILE.rules)
+  it('leaves at least a fifth of the Echo\'s life at every warp, and at the end of each step Echo\'s job (M)', () => {
+    const inputs = level32RouteInputs()
+    // A warp ghost's job ends at the warp, not at the hop that left it: read its life on the frame before
+    // `warpFired`, while the ghost is still alive and about to be used up.
+    const sim = createSim(MAP, undefined, LEVEL_3_2_PROFILE.rules)
+    const atWarp: number[] = []
+    let prevFired = false
+    for (const input of inputs) {
+      const lifeBefore = sim.field.echoes.at(-1)?.life ?? 0
+      stepSim(sim, input)
+      if (sim.warpFired && !prevFired) atWarp.push(lifeBefore / ECHO_LIFE_F)
+      prevFired = sim.warpFired
+    }
+    expect(atWarp).toHaveLength(3)
+    for (const left of atWarp) expect(left).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
+    // The two Echoes that are steps (the look's and the bat's bait) still have a fifth left when he lands.
+    const steps = echoTimingMargin(MAP, inputs, true, LEVEL_3_2_PROFILE.rules)
     expect(steps).toHaveLength(5)
     for (const step of steps) expect(step.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
   })

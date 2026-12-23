@@ -22,8 +22,7 @@ describe('the tools on 3-1', () => {
     expect(measured.checkpoints.applicable).toBe(true)
     expect(measured.checkpoints.gapSeconds).toHaveLength(4)
     expect(measured.safeSpots.applicable).toBe(true)
-    // The jitter check is a recorded failure: the room player is timed to the frame (see the toolkit test).
-    expect(measured.jitter).toEqual({ passes: false, perturbationReal: true })
+    expect(measured.jitter).toEqual({ passes: true, perturbationReal: true })
     expect(measured.replay?.matches).toBe(true)
   })
 

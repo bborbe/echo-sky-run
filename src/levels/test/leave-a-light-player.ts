@@ -91,6 +91,9 @@ export class LeaveALightPlayer {
   private jumpingCell = -1
   private climbWaitF = 0
   private warpWasFired = false
+  private hopLeftGround = false
+  private holdWaitF = 0
+  private jumpingLeft = false
 
   /** How many warps this run has fired. */
   warps = 0
@@ -144,11 +147,26 @@ export class LeaveALightPlayer {
       action = this.cell(sim, i, cx, feet)
     }
 
-    if (action.wantJump === true && p.grounded && this.holdF <= 0) this.holdF = action.holdFrames ?? 28
+    const justSet = action.wantJump === true && p.grounded && this.holdF <= 0
+    if (justSet) {
+      this.holdF = action.holdFrames ?? 28
+      this.holdWaitF = 0
+    }
     const jump = this.holdF > 0
     const jumpPressed = jump && !this.jumpWasDown
     this.jumpWasDown = jump
-    if (this.holdF > 0) this.holdF -= 1
+    if (this.holdF > 0) {
+      // The hold is counted from the frame the jump starts: a press taken a frame or two late leaves Pip
+      // on the ground with the key already down, and that must not eat into the hold. A jump that never
+      // starts (a ceiling right above him) lets go after 8 frames.
+      if (justSet || !p.grounded) {
+        this.holdF -= 1
+        this.holdWaitF = 0
+      } else if (++this.holdWaitF > 8) {
+        this.holdF -= 1
+        this.holdWaitF = 0
+      }
+    }
 
     const echo = action.echo === true
     const echoPressed = echo && !this.echoWasDown
@@ -222,12 +240,16 @@ export class LeaveALightPlayer {
     if (this.step3Phase === 'approach') {
       if (grounded && feet >= 159 && p.x >= BED_KERB_COL * TILE - PLAYER_W - 1 && Math.abs(p.vx) <= 0.1) {
         this.step3Phase = 'hop'
+        this.hopLeftGround = false
         return { right: true, wantJump: true, holdFrames: 2 }
       }
       return { right: true }
     }
     if (this.step3Phase === 'hop') {
-      if (grounded) {
+      // Landed means grounded again after having left the ground: a press taken a frame or two late is
+      // still standing on the first frames, and that is not a landing.
+      if (!grounded) this.hopLeftGround = true
+      if (grounded && this.hopLeftGround) {
         this.step3Phase = 'kerb59'
         return {}
       }
@@ -335,7 +357,10 @@ export class LeaveALightPlayer {
           return { right: true }
         }
         if (this.airF === this.tapF) return { right: true, echo: true }
-        if (p.grounded) this.jumpingCell = -1
+        // Landed means grounded again after having left the ground: a hop press taken a frame or two late
+        // still leaves him standing on the first frame, and cancelling the hop there loses the Echo.
+        if (!p.grounded) this.jumpingLeft = true
+        else if (this.jumpingLeft) this.jumpingCell = -1
         return { right: true }
       }
       if (sim.field.echoes.length > 0) {
@@ -344,6 +369,7 @@ export class LeaveALightPlayer {
       }
       if (p.grounded && cx >= threshold) {
         this.jumpingCell = i
+        this.jumpingLeft = false
         // A short hop: the ghost stays under the path, and he comes down in the chamber before the roof.
         return { right: true, wantJump: true, holdFrames: CHAMBER_HOP_F }
       }

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim } from '../game/sim.ts'
-import { TILE } from '../physics/constants.ts'
-import { parseLevel, RELIC_COIN, tileAt } from '../physics/tilemap.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
+import { isSolid, parseLevel, RELIC_COIN, tileAt } from '../physics/tilemap.ts'
 import { LEVEL_META, LEVEL_ROWS } from './level3-2.level.ts'
-import { LEVEL_3_2_PROFILE, runLevel32CoinRoute, runLevel32FastRoute, runLevel32Route } from './level3-2.route.ts'
+import { LEVEL_3_2_SPEC } from './level3-2.spec.ts'
+import { LEVEL_3_2_PROFILE, level32RouteInputs, runLevel32CoinRoute, runLevel32FastRoute, runLevel32Route } from './level3-2.route.ts'
 import { resolveLevel } from './resolve.ts'
 import { simRulesFor } from './sim-rules.ts'
 import { CLOSING, LEVEL_META as ROOM_META, LEVEL_ROWS as ROOM_ROWS, SIGN_TEXT } from './test/test-closing-time.level.ts'
@@ -58,7 +59,7 @@ describe('the layout of 3-2', () => {
 describe('the way through 3-2', () => {
   it('is cleared with no sprint and no death, with 0.6 s to react, ghost to warp within 3 s', () => {
     const run = runLevel32Route()
-    expect([run.won, run.died, run.deaths, run.frames, run.echoesPlaced, run.coinsCollected]).toEqual([true, false, 0, 2140, 5, 1])
+    expect([run.won, run.died, run.deaths, run.frames, run.echoesPlaced, run.coinsCollected]).toEqual([true, false, 0, 2138, 5, 1])
   })
 
   it('is cleared with a full second to react: the wall refuses the first warp, and the next ghost gets him across', () => {
@@ -79,13 +80,13 @@ describe('the way through 3-2', () => {
   it('lets one run take all three coins', () => {
     expect(LEVEL_ROWS.join('').split(RELIC_COIN)).toHaveLength(4)
     const run = runLevel32CoinRoute()
-    expect([run.won, run.deaths, run.coinsCollected, run.frames]).toEqual([true, 0, 3, 2799])
+    expect([run.won, run.deaths, run.coinsCollected, run.frames]).toEqual([true, 0, 3, 2797])
   })
 
   it('clears on the fast line, faster than the careful one', () => {
     const fast = runLevel32FastRoute()
     const careful = runLevel32Route()
-    expect([fast.won, fast.deaths, fast.frames]).toEqual([true, 0, 2068])
+    expect([fast.won, fast.deaths, fast.frames]).toEqual([true, 0, 2066])
     expect(fast.frames).toBeLessThan(careful.frames)
   })
 
@@ -105,5 +106,33 @@ describe('its look', () => {
   it('leaves the first look ledge out of reach from the floor, and the bat behind a one-tile wall', () => {
     expect((14 - CLOSING.lookLedgeRow) * TILE).toBeGreaterThan(88)
     expect(tileAt(MAP, CLOSING.lookWall, 14 - 4)).toBe('#')
+  })
+})
+
+describe('the beats of the level check', () => {
+  const beats = LEVEL_3_2_SPEC.beats.map((beat) => ({ id: beat.id, target: beat.target }))
+  it('names every beat with a free target, and the level\'s own route touches each one', () => {
+    expect(beats.length).toBeGreaterThan(0)
+    const inputs = level32RouteInputs()
+    for (const { id, target } of beats) {
+      if (target.kind !== 'rect') throw new Error(`beat ${id} is not a rect`)
+      // No solid tile inside the target: a standing Pip can be there.
+      const firstCol = Math.floor(target.x / TILE)
+      const lastCol = Math.floor((target.x + target.w - 0.001) / TILE)
+      const firstRow = Math.floor(target.y / TILE)
+      const lastRow = Math.floor((target.y + target.h - 0.001) / TILE)
+      for (let row = firstRow; row <= lastRow; row++) {
+        for (let col = firstCol; col <= lastCol; col++) expect(isSolid(tileAt(MAP, col, row)), `${id} solid at ${col},${row}`).toBe(false)
+      }
+      // The route's own run passes through it.
+      const sim = createSim(MAP, undefined, RULES)
+      let touched = false
+      for (const input of inputs) {
+        stepSim(sim, input)
+        const p = sim.player
+        if (p.x < target.x + target.w && p.x + PLAYER_W > target.x && p.y < target.y + target.h && p.y + p.h > target.y) { touched = true; break }
+      }
+      expect(touched, `the route never touches beat ${id}`).toBe(true)
+    }
   })
 })

@@ -3,11 +3,12 @@
  * them, so the general rightward autopilot cannot play it: its routes are the room's own scripted player
  * (`test/closing-time-player.ts`), wrapped as drivers.
  *
- * `LEVEL_3_2_ROUTE` is the careful one: a warp back at every door and the wall, with 0.6 s to react before
- * the Echo key goes down. It is the clear the medals, the preview and the tools read.
- * `LEVEL_3_2_COIN_ROUTE` takes all three Relic Coins in one run: down the hole and up the stairs for the
- * pocket's coin on the way to door 2, the coin in the wall's path, and the one on the shelf past the wall.
- * `LEVEL_3_2_FAST_ROUTE` is the same careful clear with no pause to react.
+ * The careful route (`runLevel32Route`, `createLevel32RouteDriver`) warps back at every door and the
+ * wall, with 0.6 s to react before the Echo key goes down; it is the clear the medals, the preview and the
+ * tools read. The coin route (`runLevel32CoinRoute`) takes all three Relic Coins in one run: down the hole
+ * and up the stairs for the pocket's coin on the way to door 2, the coin in the wall's path, and the one
+ * on the shelf past the wall. The fast route (`runLevel32FastRoute`, `createLevel32FastRouteDriver`) is
+ * the same careful clear with no pause to react.
  */
 import type { AutopilotDriver } from '../autopilot-driver.ts'
 import type { SimInput } from '../game/sim.ts'
@@ -23,7 +24,7 @@ const CAREFUL: ClosingTimeOptions = {}
 /** The expert's line: the same clear with no pause to react. */
 const FAST: ClosingTimeOptions = { reactF: 0 }
 /** The fast route's measured clear, in frames. */
-export const LEVEL_3_2_FAST_FRAMES = 2068
+export const LEVEL_3_2_FAST_FRAMES = 2066
 /** All three Relic Coins in one run. */
 const COINS: ClosingTimeOptions = { coins: true }
 
@@ -65,6 +66,11 @@ export function createLevel32RouteDriver(): AutopilotDriver {
   return closingTimeDriver(CAREFUL)
 }
 
+/** A stateful driver for one fast run. */
+export function createLevel32FastRouteDriver(): AutopilotDriver {
+  return closingTimeDriver(FAST)
+}
+
 /** Play 3-2 along the careful route through the real `stepSim`, recording take-offs for the toolkit. */
 export function runLevel32Route(options: Partial<ScriptedRunOptions> = {}): AutopilotRun {
   return runWithDriver(closingTimeDriver(CAREFUL), { rows: LEVEL_3_2_ROWS, rules: LEVEL_3_2_PROFILE.rules, ...options })
@@ -83,9 +89,4 @@ export function runLevel32FastRoute(options: Partial<ScriptedRunOptions> = {}): 
 /** The careful route's per-frame input stream, recorded through the real step, for replays and the browser. */
 export function level32RouteInputs(rows: readonly string[] = LEVEL_3_2_ROWS): SimInput[] {
   return driverRouteInputs(closingTimeDriver(CAREFUL), rows, LEVEL_3_2_PROFILE.rules)
-}
-
-/** The fast route's per-frame input stream, for the tests and the browser check. */
-export function level32FastRouteInputs(rows: readonly string[] = LEVEL_3_2_ROWS): SimInput[] {
-  return driverRouteInputs(closingTimeDriver(FAST), rows, LEVEL_3_2_PROFILE.rules)
 }

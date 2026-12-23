@@ -7,7 +7,7 @@ import { MEDAL_FACTOR } from '../game/medals.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { GOAL, findTile, isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { LEVEL_3_1_SECTION_BOUNDS, LEVEL_3_1_ROWS } from './level3-1.level.ts'
-import { LEVEL_3_1_FAST_FRAMES, LEVEL_3_1_PROFILE, createLevel31RouteDriver, runLevel31FastRoute, runLevel31Route } from './level3-1.route.ts'
+import { LEVEL_3_1_FAST_FRAMES, LEVEL_3_1_PROFILE, createLevel31FastRouteDriver, runLevel31FastRoute, runLevel31Route } from './level3-1.route.ts'
 import { LEVEL_3_1_AUTOPILOT_FRAMES, LEVEL_3_1_MEDAL_TIMES } from './level3-1.times.ts'
 
 const MAP = parseLevel(LEVEL_3_1_ROWS)
@@ -48,7 +48,7 @@ describe('level 3-1 fast route', () => {
 
   it('holds the collision invariants on every frame', () => {
     const sim = createSim(MAP, undefined, LEVEL_3_1_PROFILE.rules)
-    const driver = createLevel31RouteDriver()
+    const driver = createLevel31FastRouteDriver()
     let frames = 0
     let hits = 0
     for (let frame = 0; frame < 4000; frame++) {
@@ -63,7 +63,7 @@ describe('level 3-1 fast route', () => {
     expect(sim.goalReached).toBe(true)
     expect(sim.deaths).toBe(0)
     expect(hits).toBe(0)
-    expect(frames).toBe(LEVEL_3_1_AUTOPILOT_FRAMES)
+    expect(frames).toBe(LEVEL_3_1_FAST_FRAMES)
   })
 
   it('pins the sections and the flags: the walk, the four wells and the beetle stretch', () => {

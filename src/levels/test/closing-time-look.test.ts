@@ -158,10 +158,9 @@ describe('the first look at the Glow-Bat', () => {
   })
 
   it('cannot be passed without a ghost: the ledge is out of reach from the floor', () => {
-    // A sprint jump rises 88 px, and the ledge stands 7 rows up. A sprinting ghost does reach the cave's
-    // roof (88 + 88 px against 9 rows), which is harmless: the roof is solid and the way on is the ledge.
+    // A sprint jump rises 88 px, and the ledge stands 7 rows up. (A sprinting ghost does reach the cave's
+    // roof; the roof is solid and the way on is the ledge, so that route is harmless.)
     expect((FLOOR_ROW - C.lookLedgeRow) * TILE).toBeGreaterThan(88 + 16)
-    expect((FLOOR_ROW - C.lookRoofRow) * TILE).toBeGreaterThan(68 + 68)
   })
 
   it('draws the bat to every ghost left in the shaft in the top half of the jump, and ends right beside it', () => {

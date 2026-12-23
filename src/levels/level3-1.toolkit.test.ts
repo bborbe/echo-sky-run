@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { createSim } from '../game/sim.ts'
+import { createSim, stepSim } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { findTile, SPAWN, tileAt } from '../physics/tilemap.ts'
 import { logicalViewWidth, VIEW_H } from '../render/camera.ts'
@@ -25,11 +25,11 @@ import { checkpointReport } from '../toolkit/checkpoints.ts'
 import { fuzzLevel } from '../toolkit/fuzz.ts'
 import { jitterClear, safeSpotReport } from '../toolkit/jitter.ts'
 import { echoBeats, findPits, profileMap } from '../toolkit/level.ts'
-import { ECHO_MARGIN_FLOOR, echoMarginLine, echoTimingMargin } from '../toolkit/level-check.ts'
+import { ECHO_MARGIN_FLOOR, echoTimingMargin } from '../toolkit/level-check.ts'
+import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { powerUpReport } from '../toolkit/powerup.ts'
 import { LEVEL_3_1_ROWS } from './level3-1.level.ts'
 import { createLevel31RouteDriver, LEVEL_3_1_PROFILE, level31RouteInputs, runLevel31Route } from './level3-1.route.ts'
-import { LEVEL_3_1_SPEC } from './level3-1.spec.ts'
 
 const MAP = profileMap(LEVEL_3_1_PROFILE)
 const VIEW_W = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
@@ -67,13 +67,11 @@ describe('level 3-1 passes the level toolkit', () => {
     expect(report.respawnToControlFrames).toBeLessThanOrEqual(18)
   })
 
-  // A finding, recorded as it is: the room's own player is timed to the frame, so a jump pressed late
-  // moves its script off its marks. Delay 0 clears; the delayed runs do not.
-  it('reports the jitter check (H) as failed: the room player is frame-timed, not tolerant of late jumps', () => {
+  it('clears with every jump up to 3 frames late (H)', () => {
     const jitter = jitterClear(LEVEL_3_1_PROFILE, createLevel31RouteDriver, 'route')
     expect(jitter.perturbationReal).toBe(true)
-    expect(jitter.runs[0]).toMatchObject({ delayF: 0, won: true, deaths: 0 })
-    expect(jitter.passes, JSON.stringify(jitter.runs)).toBe(false)
+    expect(jitter.passes, JSON.stringify(jitter.runs)).toBe(true)
+    expect(jitter.runs.map((run) => [run.delayF, run.won])).toEqual([[0, true], [1, true], [2, true], [3, true]])
   })
 
   it('keeps a safe spot every ≤ 20 s (H)', () => {
@@ -87,11 +85,23 @@ describe('level 3-1 passes the level toolkit', () => {
     expect(findings, JSON.stringify(findings)).toEqual([])
   })
 
-  it('leaves time on every Echo of the route: at least a fifth of its life when its job is done (M)', () => {
-    // The level-check line is unverified here (no solver completion): recorded as it is, never as a pass.
-    const line = echoMarginLine(LEVEL_3_1_SPEC, [])
-    expect(line.status, line.detail).toBe('unverified')
-    const steps = echoTimingMargin(MAP, level31RouteInputs(), true, LEVEL_3_1_PROFILE.rules)
+  it('leaves at least a fifth of the Echo\'s life at every warp, and at the end of each step Echo\'s job (M)', () => {
+    const inputs = level31RouteInputs()
+    // A warp ghost's job ends at the warp, not at the hop that left it: read its life on the frame before
+    // `warpFired`, while the ghost is still alive and about to be used up.
+    const sim = createSim(MAP, undefined, LEVEL_3_1_PROFILE.rules)
+    const atWarp: number[] = []
+    let prevFired = false
+    for (const input of inputs) {
+      const lifeBefore = sim.field.echoes.at(-1)?.life ?? 0
+      stepSim(sim, input)
+      if (sim.warpFired && !prevFired) atWarp.push(lifeBefore / ECHO_LIFE_F)
+      prevFired = sim.warpFired
+    }
+    expect(atWarp).toHaveLength(4)
+    for (const left of atWarp) expect(left).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
+    // The two step Echoes (the first step and the beetle bed) still have a fifth left when he lands.
+    const steps = echoTimingMargin(MAP, inputs, true, LEVEL_3_1_PROFILE.rules)
     expect(steps).toHaveLength(6)
     for (const step of steps) expect(step.margin).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
   })
@@ -110,7 +120,7 @@ describe('level 3-1 passes the level toolkit', () => {
     for (const cp of sim.checkpoints) {
       sim.player.x = cp.x
       sim.player.y = cp.y + TILE - sim.player.h
-      stepSimSafe(sim, IDLE)
+      stepSim(sim, IDLE)
       expect(sim.respawn).toEqual({ x: cp.x, y: cp.y })
       expect(sim.respawn.x).not.toBe(spawn.x)
     }
@@ -121,5 +131,3 @@ describe('level 3-1 passes the level toolkit', () => {
   })
 })
 
-import { stepSim } from '../game/sim.ts'
-const stepSimSafe = stepSim

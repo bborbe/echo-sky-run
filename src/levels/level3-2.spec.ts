@@ -36,7 +36,7 @@ export const LEVEL_3_2_SPEC: LevelSpec = {
     {
       id: 'door-2',
       description: `through door 2 at col ${CLOSING.door2}, the ghost left beside it and the switch down the hole`,
-      target: bank(CLOSING.door2 + 2, FLOOR_ROW - 1),
+      target: bank(CLOSING.door2 + 2, FLOOR_ROW),
     },
     {
       id: 'the-first-look',
@@ -45,8 +45,8 @@ export const LEVEL_3_2_SPEC: LevelSpec = {
     },
     {
       id: 'the-bat',
-      description: `past the Glow-Bat's wall at col ${CLOSING.wallFirst + 17}`,
-      target: bank(CLOSING.wallFirst + 18, FLOOR_ROW - 1),
+      description: `the tunnel behind the Glow-Bat's wall, at col ${CLOSING.downFirst}`,
+      target: bank(CLOSING.downFirst, FLOOR_ROW),
     },
     {
       id: 'the-wall',
@@ -56,7 +56,7 @@ export const LEVEL_3_2_SPEC: LevelSpec = {
     {
       id: 'door-5',
       description: `through door 5 at col ${CLOSING.door5}, the switch over the bottomless drop`,
-      target: bank(CLOSING.door5 + 2, FLOOR_ROW - 1),
+      target: bank(CLOSING.door5 + 2, FLOOR_ROW),
     },
   ],
   forbiddenSolutions: [],

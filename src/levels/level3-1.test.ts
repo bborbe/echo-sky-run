@@ -3,6 +3,7 @@ import { createSim, stepSim } from '../game/sim.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { isSolid, parseLevel, RELIC_COIN, tileAt } from '../physics/tilemap.ts'
 import { LEVEL_META, LEVEL_ROWS } from './level3-1.level.ts'
+import { LEVEL_3_1_SPEC } from './level3-1.spec.ts'
 import { LEVEL_3_1_PROFILE, level31RouteInputs, runLevel31CoinRoute, runLevel31FastRoute, runLevel31Route } from './level3-1.route.ts'
 import { resolveLevel } from './resolve.ts'
 import { runWithDriver } from './scripted-route.ts'
@@ -136,5 +137,33 @@ describe('its look', () => {
     expect(PLAYER_W).toBeLessThan(TILE)
     expect(LEVEL_ROWS[2][91]).toBe('c')
     expect(LEVEL_ROWS[3][90]).toBe('=')
+  })
+})
+
+describe('the beats of the level check', () => {
+  const beats = LEVEL_3_1_SPEC.beats.map((beat) => ({ id: beat.id, target: beat.target }))
+  it('names every beat with a free target, and the level\'s own route touches each one', () => {
+    expect(beats.length).toBeGreaterThan(0)
+    const inputs = level31RouteInputs()
+    for (const { id, target } of beats) {
+      if (target.kind !== 'rect') throw new Error(`beat ${id} is not a rect`)
+      // No solid tile inside the target: a standing Pip can be there.
+      const firstCol = Math.floor(target.x / TILE)
+      const lastCol = Math.floor((target.x + target.w - 0.001) / TILE)
+      const firstRow = Math.floor(target.y / TILE)
+      const lastRow = Math.floor((target.y + target.h - 0.001) / TILE)
+      for (let row = firstRow; row <= lastRow; row++) {
+        for (let col = firstCol; col <= lastCol; col++) expect(isSolid(tileAt(MAP, col, row)), `${id} solid at ${col},${row}`).toBe(false)
+      }
+      // The route's own run passes through it.
+      const sim = createSim(MAP, undefined, RULES)
+      let touched = false
+      for (const input of inputs) {
+        stepSim(sim, input)
+        const p = sim.player
+        if (p.x < target.x + target.w && p.x + PLAYER_W > target.x && p.y < target.y + target.h && p.y + p.h > target.y) { touched = true; break }
+      }
+      expect(touched, `the route never touches beat ${id}`).toBe(true)
+    }
   })
 })
