@@ -95,9 +95,15 @@ function sawOn(map: TileMap, col: number, row: number, cols: number, rows: numbe
   return { side, x, y, w, h, long, out, r, mid, cx, cy, fault }
 }
 
-/** True when a box touches the part of a blade that hurts: its circle, less the tolerance. Whether it is out is the clock's to say. */
+/** True when a box touches the part of a blade that hurts: its circle inside its cells, less the tolerance. Whether it is out is the clock's to say. */
 export function sawTouches(saw: Saw, box: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }): boolean {
-  const dx = Math.max(box.x - saw.cx, 0, saw.cx - box.x - box.w)
-  const dy = Math.max(box.y - saw.cy, 0, saw.cy - box.y - box.h)
+  // Only what is inside the cells counts: below its surface the circle goes on, but no blade is there.
+  const left = Math.max(box.x, saw.x)
+  const right = Math.min(box.x + box.w, saw.x + saw.w)
+  const top = Math.max(box.y, saw.y)
+  const foot = Math.min(box.y + box.h, saw.y + saw.h)
+  if (right <= left || foot <= top) return false
+  const dx = Math.max(left - saw.cx, 0, saw.cx - right)
+  const dy = Math.max(top - saw.cy, 0, saw.cy - foot)
   return Math.hypot(dx, dy) < saw.r - SAW_GRACE_PX
 }

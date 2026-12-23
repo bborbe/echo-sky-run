@@ -51,4 +51,17 @@ describe('what a blade touches', () => {
     // In the empty corner of its cells.
     expect(pip(s.x - 6, s.y + 6)).toBe(false)
   })
+
+  it('ends at its surface: below a thin floor, over a thin ceiling and behind a thin wall nothing hurts', () => {
+    // A flat blade is part of a big circle whose middle lies deep below the floor.
+    const [flat] = sawsOf(['...........', '...zzz.....', '###########', '...........', '...........'])
+    expect([flat.side, flat.fault, flat.mid < 0]).toEqual(['floor', null, true])
+    const floor = flat.y + flat.h
+    for (let under = 0; under < 40; under++) expect(sawTouches(flat, { x: flat.cx - 6, y: floor + TILE + under, w: 12, h: 16 }), `${under} px below`).toBe(false)
+    expect(sawTouches(flat, { x: flat.cx - 6, y: floor - 16, w: 12, h: 16 })).toBe(true)
+    const [hanging] = sawsOf(['...........', '###########', '...zzz.....', '...........'])
+    expect([hanging.side, sawTouches(hanging, { x: hanging.cx - 6, y: hanging.y - TILE - 16, w: 12, h: 16 })]).toEqual(['ceiling', false])
+    const [beside] = sawsOf(['....#......', '....#z.....', '....#z.....', '....#z.....', '....#......'])
+    expect([beside.side, sawTouches(beside, { x: beside.x - TILE - 12, y: beside.cy - 8, w: 12, h: 16 })]).toEqual(['left', false])
+  })
 })
