@@ -232,6 +232,42 @@ function bridgeRoom(): TileMap {
   return parseLevel([row0.join(''), row1.join(''), row2.join(''), row3.join('')])
 }
 
+describe('an Echo that carries Pip in the water', () => {
+  it('moves him once, by its own float and drift, not a second time by the water', () => {
+    // A stream two tiles deep, so an Echo placed at his feet is still in the water for a while.
+    const deep = parseLevel([
+      '............................',
+      '.S........................F.',
+      '....}}}}}}}}}}}}}}}}}}}}....',
+      '....}}}}}}}}}}}}}}}}}}}}....',
+      '############################',
+    ])
+    const sim = createSim(deep, NO_ASSISTS)
+    const p = sim.player
+    // Pip in the water with no speed of his own, then an Echo placed at his feet by the real input.
+    p.x = 6 * 16
+    p.y = 40
+    p.vx = 0
+    p.vy = 0
+    p.grounded = false
+    stepSim(sim, { ...IDLE, echoPressed: true })
+    const echo = sim.field.echoes[0]
+    expect(echo).toBeDefined()
+    const offset = p.x - echo.x
+    let framesInWater = 0
+    for (let f = 0; f < 40; f++) {
+      const inWater = echo.y + echo.h > 32 + 0.01
+      if (inWater) framesInWater += 1
+      expect(p.y + p.h, `frame ${f} feet on top`).toBeCloseTo(echo.y, 6)
+      expect(p.x - echo.x, `frame ${f} offset`).toBeCloseTo(offset, 6)
+      stepSim(sim, IDLE)
+    }
+    // The Echo was still under the surface (overlapping the water) for many frames, and Pip rode it
+    // exactly: the current neither pushed nor floated him a second time.
+    expect(framesInWater).toBeGreaterThan(10)
+  })
+})
+
 describe('a low bridge stops Pip and then the Echo', () => {
   it('Pip walks into the bridge and both stop under its edge', () => {
     const BRIDGE = bridgeRoom()

@@ -6,6 +6,8 @@ import {
   FLOW_ECHO_ACCEL_PX_F2,
   FLOW_ECHO_DRIFT_PX_F,
   FLOW_ECHO_FLOAT_PX_F,
+  FLOW_PIP_FLOAT_PX_F,
+  FLOW_PIP_PUSH_PX_F,
   warpLanding,
 } from './forces.ts'
 import { createSim, stepSim, type SimInput } from './sim.ts'
@@ -52,32 +54,41 @@ function run(sim: ReturnType<typeof createSim>, frames: number): void {
 
 const N = 10
 
+/** The spec's flowing-water numbers, written out: the engine constants must equal them. */
+describe('flowing water numbers against the spec', () => {
+  it('holds the spec numbers', () => {
+    expect([FLOW_PIP_FLOAT_PX_F, FLOW_PIP_PUSH_PX_F, FLOW_ECHO_FLOAT_PX_F, FLOW_ECHO_DRIFT_PX_F, FLOW_ECHO_ACCEL_PX_F2]).toEqual([
+      0.5, 0.5, 0.5, 1, 0.09375,
+    ])
+  })
+})
+
 describe('flowing water numbers: an Echo without speed', () => {
   it('in the water flowing right: floats up at the spec speed and drifts right with the current', () => {
     const sim = simWithEcho(RIGHT_WATER, { x: 32, y: 40 })
     run(sim, N)
-    expect(sim.field.echoes[0].x).toBeCloseTo(32 + N * FLOW_ECHO_DRIFT_PX_F, 6)
-    expect(sim.field.echoes[0].y).toBeCloseTo(40 - N * FLOW_ECHO_FLOAT_PX_F, 6)
+    expect(sim.field.echoes[0].x).toBeCloseTo(32 + N * 1, 6)
+    expect(sim.field.echoes[0].y).toBeCloseTo(40 - N * 0.5, 6)
   })
 
   it('in the water flowing left: drifts left with the current', () => {
     const sim = simWithEcho(LEFT_WATER, { x: 96, y: 40 })
     run(sim, N)
-    expect(sim.field.echoes[0].x).toBeCloseTo(96 - N * FLOW_ECHO_DRIFT_PX_F, 6)
-    expect(sim.field.echoes[0].y).toBeCloseTo(40 - N * FLOW_ECHO_FLOAT_PX_F, 6)
+    expect(sim.field.echoes[0].x).toBeCloseTo(96 - N * 1, 6)
+    expect(sim.field.echoes[0].y).toBeCloseTo(40 - N * 0.5, 6)
   })
 
   it('on the surface flowing right: drifts right, and the float does not lift it off the water', () => {
     const sim = simWithEcho(RIGHT_WATER, { x: 32, y: 16 - ECHO_H })
     run(sim, N)
-    expect(sim.field.echoes[0].x).toBeCloseTo(32 + N * FLOW_ECHO_DRIFT_PX_F, 6)
+    expect(sim.field.echoes[0].x).toBeCloseTo(32 + N * 1, 6)
     expect(sim.field.echoes[0].y).toBe(16 - ECHO_H)
   })
 
   it('on the surface flowing left: drifts left', () => {
     const sim = simWithEcho(LEFT_WATER, { x: 96, y: 16 - ECHO_H })
     run(sim, N)
-    expect(sim.field.echoes[0].x).toBeCloseTo(96 - N * FLOW_ECHO_DRIFT_PX_F, 6)
+    expect(sim.field.echoes[0].x).toBeCloseTo(96 - N * 1, 6)
     expect(sim.field.echoes[0].y).toBe(16 - ECHO_H)
   })
 
@@ -85,20 +96,20 @@ describe('flowing water numbers: an Echo without speed', () => {
     const deep = simWithEcho(RIGHT_WATER, { x: 32, y: 40 })
     run(deep, N)
     expect(warpLanding(deep.field.echoes[0])).toEqual({
-      x: 32 + N * FLOW_ECHO_DRIFT_PX_F,
-      y: 40 - N * FLOW_ECHO_FLOAT_PX_F,
+      x: 32 + N * 1,
+      y: 40 - N * 0.5,
     })
     const surface = simWithEcho(LEFT_WATER, { x: 96, y: 16 - ECHO_H })
     run(surface, N)
-    expect(warpLanding(surface.field.echoes[0])).toEqual({ x: 96 - N * FLOW_ECHO_DRIFT_PX_F, y: 16 - ECHO_H })
+    expect(warpLanding(surface.field.echoes[0])).toEqual({ x: 96 - N * 1, y: 16 - ECHO_H })
   })
 
   it('still and flowing water side by side: the float counts once a frame, the current still moves it', () => {
     // The Echo spans the still water (col 1) and the flowing water (col 2 on).
     const sim = simWithEcho(MIXED, { x: 16, y: 20 })
     run(sim, 1)
-    expect(sim.field.echoes[0].y).toBeCloseTo(20 - FLOW_ECHO_FLOAT_PX_F, 6)
-    expect(sim.field.echoes[0].x).toBeCloseTo(16 + FLOW_ECHO_DRIFT_PX_F, 6)
+    expect(sim.field.echoes[0].y).toBeCloseTo(20 - 0.5, 6)
+    expect(sim.field.echoes[0].x).toBeCloseTo(16 + 1, 6)
   })
 })
 
@@ -106,28 +117,28 @@ describe('flowing water numbers: an Echo with its own speed', () => {
   it('in the water: floats up at the spec speed and gains the spec acceleration', () => {
     const sim = simWithEcho(RIGHT_WATER, { x: 32, y: 40, vx: 0 }, true)
     run(sim, 4)
-    expect(sim.field.echoes[0].vx).toBeCloseTo(4 * FLOW_ECHO_ACCEL_PX_F2, 6)
-    expect(sim.field.echoes[0].y).toBeCloseTo(40 - 4 * FLOW_ECHO_FLOAT_PX_F, 6)
+    expect(sim.field.echoes[0].vx).toBeCloseTo(4 * 0.09375, 6)
+    expect(sim.field.echoes[0].y).toBeCloseTo(40 - 4 * 0.5, 6)
   })
 
   it('on the surface flowing right: gains the acceleration, does not float', () => {
     const sim = simWithEcho(RIGHT_WATER, { x: 32, y: 16 - ECHO_H, vx: 0 }, true)
     run(sim, 4)
-    expect(sim.field.echoes[0].vx).toBeCloseTo(4 * FLOW_ECHO_ACCEL_PX_F2, 6)
+    expect(sim.field.echoes[0].vx).toBeCloseTo(4 * 0.09375, 6)
     expect(sim.field.echoes[0].y).toBe(16 - ECHO_H)
   })
 
   it('on the surface flowing left: accelerates left', () => {
     const sim = simWithEcho(LEFT_WATER, { x: 96, y: 16 - ECHO_H, vx: 0 }, true)
     run(sim, 4)
-    expect(sim.field.echoes[0].vx).toBeCloseTo(-4 * FLOW_ECHO_ACCEL_PX_F2, 6)
+    expect(sim.field.echoes[0].vx).toBeCloseTo(-4 * 0.09375, 6)
   })
 
   it('as a warp destination: the landing moves with the accelerated Echo', () => {
     const sim = simWithEcho(RIGHT_WATER, { x: 32, y: 16 - ECHO_H, vx: 0 }, true)
     run(sim, 4)
     // Each frame adds 0.09375 and then moves by the new speed: 0.09375 * (1 + 2 + 3 + 4).
-    const moved = 32 + FLOW_ECHO_ACCEL_PX_F2 * 10
+    const moved = 32 + 0.09375 * 10
     expect(warpLanding(sim.field.echoes[0])).toEqual({ x: moved, y: 16 - ECHO_H })
   })
 })
