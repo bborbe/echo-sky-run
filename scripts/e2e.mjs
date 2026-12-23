@@ -1069,6 +1069,7 @@ try {
     JSON.stringify({ sixAtEnd, sixEndSigns }),
   )
   for (let i = 0; i < SIX_ROWS - 1; i++) await sixPage.keyboard.press('ArrowUp')
+  await sixPage.keyboard.press('ArrowLeft')
   await sixPage.waitForFunction(
     ([last]) => {
       const api = window.__echoSkyRun
