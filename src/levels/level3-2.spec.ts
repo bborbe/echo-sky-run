@@ -65,6 +65,10 @@ export const LEVEL_3_2_SPEC: LevelSpec = {
     'The moving wall cannot be passed without the warp: `closing-time-wall.ts`.',
     'The first look at the Glow-Bat: the ledge is out of reach from the floor, and the bat cannot reach Pip.',
   ],
+  // Twelve searches (the goal and five beats, each with and without the Echo): at the default 300 000-state
+  // cap one search ran past ten minutes. 20 000 bounds each search: a beat the search cannot finish reads
+  // unverified (inconclusive), never a proof.
+  maxStates: 20_000,
   route: () => level32RouteInputs(stripEnemiesAndItems(LEVEL_3_2_ROWS)),
   rows: LEVEL_3_2_ROWS,
   rules: profileRules(LEVEL_META),
