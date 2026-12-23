@@ -62,8 +62,9 @@ describe('the per-room Echo check', () => {
 
   it('fails when a won place cannot reach the exit without an Echo', () => {
     // The won box covers the sealed near pocket instead of the exit side.
+    // Both sides are won, so the only failure is the sealed near pocket's won place.
     const report = checkEchoRooms(
-      { rows: SEALED, rules: SEALED_RULES([{ col: 0, row: 0, cols: 3, rows: 5 }]) },
+      { rows: SEALED, rules: SEALED_RULES([{ col: 0, row: 0, cols: 3, rows: 5 }, ...FAR_WON]) },
       { caps: { maxStates: 2000 } },
     )
     expect(report.verdict).toBe('fail')
