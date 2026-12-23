@@ -1,5 +1,6 @@
 // The long half of the proofs of `test-reflections`: step 2's tunnel from places close together, and with states told
-// apart twice as finely, more random tries at step 4's guard, and step 5's open shaft for both sizes and ghosts at every height that still touch the plate.
+// apart twice as finely, and with one slime only; more random tries at step 4's guard, with and without its pillar, and
+// at the known way with every length a little off; and step 5's open shaft for both sizes and ghosts at every height that still touch the plate.
 import { describe, expect, it } from 'vitest'
 import { ECHO_W } from '../../echo/echo.ts'
 import { SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'

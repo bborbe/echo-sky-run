@@ -432,7 +432,7 @@ describe('the lamplit place for the ghost', () => {
     expect(lamp).toBeDefined()
   })
 
-  it('is the only one: nothing amber stands on the floor of the shaft, where a ghost is refused', () => {
+  it('is the only one: nothing amber stands on the floor of the shaft, where a ghost is refused or keeps the guard over it', () => {
     expect(KIT.ghostSpots).toHaveLength(1)
     const inShaft = KIT.decor!.filter((d) => d.kind === 'crystals' && d.floorRow === C.floor4 && d.col >= C.shaft4 && d.col < C.out4)
     expect(inShaft).toEqual([])
