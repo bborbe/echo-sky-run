@@ -530,13 +530,63 @@ const DRAW_WIND: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
   ctx.globalAlpha = 1
 }
 
-const DRAW_WATER: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
+const DRAW_WATER: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
   ctx.globalAlpha = 0.4
   ctx.fillStyle = palette.echo
   ctx.fillRect(cell.x, cell.floor - TILE, TILE, TILE)
   ctx.globalAlpha = 1
   ctx.fillStyle = palette.echoRim
   ctx.fillRect(cell.x, cell.floor - TILE, TILE, 1)
+  paintEelTint(ctx, cell, state, palette)
+}
+
+/** Frames one announcement blink lasts: lit for half, dimmed for half — three blinks a second. */
+const EEL_BLINK_F = 20
+
+/** True when this cell is one of a Spark-Eel's stretch cells. */
+function inEelStretch(map: TileMap, col: number, row: number): boolean {
+  for (let r = 0; r < map.rows; r++) {
+    for (let c = 0; c < map.cols; c++) {
+      if (tileAt(map, c, r) !== SPARK_EEL) continue
+      const cells = eelStretchCells(map, c, r)
+      for (let i = 0; i < cells.length; i++) {
+        if (cells[i].x === col * TILE && cells[i].y === row * TILE) return true
+      }
+    }
+  }
+  return false
+}
+
+/**
+ * A Spark-Eel's stretch over this cell, painted on the cell's own water tile so the water tiles to
+ * the eel's right cannot cover it: dark in the calm, a blinking warning amber in the announcement
+ * (one blink of `EEL_BLINK_F` frames, so at most three a second, and steady with reduced motion) and
+ * bright white-blue in the shock.
+ */
+function paintEelTint(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette): void {
+  const col = Math.floor(cell.x / TILE)
+  const row = Math.floor((cell.floor - 1) / TILE)
+  if (!inEelStretch(state.map, col, row)) return
+  const top = cell.floor - TILE
+  const phase = eelPhase(state.frames)
+  if (phase === 'shock') {
+    ctx.globalAlpha = 0.8
+    ctx.fillStyle = palette.white
+    ctx.fillRect(cell.x, top, TILE, TILE)
+    ctx.globalAlpha = 0.5
+    ctx.fillStyle = palette.echo
+    ctx.fillRect(cell.x, top, TILE, TILE)
+  } else if (phase === 'announcement') {
+    const lit = state.juice?.reducedMotion === true || state.frames % EEL_BLINK_F < EEL_BLINK_F / 2
+    ctx.globalAlpha = lit ? 0.6 : 0.25
+    ctx.fillStyle = palette.amber
+    ctx.fillRect(cell.x, top, TILE, TILE)
+  } else {
+    ctx.globalAlpha = 0.4
+    ctx.fillStyle = palette.steelDeep
+    ctx.fillRect(cell.x, top, TILE, TILE)
+  }
+  ctx.globalAlpha = 1
 }
 
 const DRAW_CONVEYOR: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
@@ -662,6 +712,7 @@ function drawCurrentArrows(ctx: CanvasRenderingContext2D, cell: PropCell, state:
     }
   }
   ctx.globalAlpha = 1
+  paintEelTint(ctx, cell, state, palette)
 }
 
 const DRAW_FLOW_RIGHT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
@@ -673,39 +724,17 @@ const DRAW_FLOW_LEFT: PropPainter = (ctx, cell, _frame, state, palette = INK) =>
 }
 
 /**
- * A Spark-Eel and its stretch: the water from two tiles before it to two tiles behind it, at the
- * full depth of the stream, tinted dark in the calm, flickering in the announcement and bright
- * white-blue in the shock — the same `eelPhase` the sim reads. The eel itself is a long body with
- * eyes, its head toward the way the stream flows.
+ * A Spark-Eel and its stretch. The stretch itself is painted by each water cell's own painter (see
+ * `paintEelTint`), so the water tiles to the eel's right cannot cover its tint; this painter draws
+ * the eel's own cell as flowing water with the tint over it, then the eel: a long dark body with a
+ * head and two eyes, facing the current.
  */
 const DRAW_SPARK_EEL: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
   const col = Math.floor(cell.x / TILE)
-  const row = Math.floor((cell.floor - 1) / TILE)
-  const phase = eelPhase(state.frames)
-  const cells = eelStretchCells(state.map, col, row)
-  for (let i = 0; i < cells.length; i++) {
-    const c = cells[i]
-    if (phase === 'shock') {
-      ctx.globalAlpha = 0.8
-      ctx.fillStyle = palette.white
-      ctx.fillRect(c.x, c.y, c.w, c.h)
-      ctx.globalAlpha = 0.5
-      ctx.fillStyle = palette.echo
-      ctx.fillRect(c.x, c.y, c.w, c.h)
-    } else if (phase === 'announcement') {
-      // A steady flicker: two frames lit, two dimmed, so the announcement reads as a warning.
-      ctx.globalAlpha = state.frames % 4 < 2 ? 0.55 : 0.2
-      ctx.fillStyle = palette.echo
-      ctx.fillRect(c.x, c.y, c.w, c.h)
-    } else {
-      ctx.globalAlpha = 0.4
-      ctx.fillStyle = palette.steelDeep
-      ctx.fillRect(c.x, c.y, c.w, c.h)
-    }
-  }
-  ctx.globalAlpha = 1
-  // The eel: a long dark body with a pale belly and a head with two eyes, facing the current.
-  const dir = flowDirection(state.map, col, row)
+  const dir = flowDirection(state.map, col, Math.floor((cell.floor - 1) / TILE))
+  drawCurrentArrows(ctx, cell, state, palette, dir)
+  // The eel's own cell is water of the stretch: its tint lies over the water, under the eel.
+  paintEelTint(ctx, cell, state, palette)
   const cy = cell.floor - TILE / 2
   const left = dir > 0 ? cell.x + 1 : cell.x + TILE - 15
   ctx.fillStyle = palette.outline
