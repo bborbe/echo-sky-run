@@ -6,7 +6,7 @@
 // landing, a plate or a gate the run's frame on which it was seen to change (`Changes`).
 import { MIRROR_SLIME_ANNOUNCE_F, MIRROR_SLIME_ARC_PX, MIRROR_SLIME_LEAP_F, MIRROR_SLIME_REFORM_F, chaserTarget, type Enemy } from '../game/enemies.ts'
 import { switchOf, switchPressed, type Door, type EchoSwitch } from '../game/switches.ts'
-import type { ChainRun, PrismAir } from '../levels/art-kit.ts'
+import type { ChainRun, GhostSpot, PrismAir } from '../levels/art-kit.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { isOneWay, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import {
@@ -547,6 +547,40 @@ export { pressedNow as weighedDown }
 // ---------------------------------------------------------------------------------------------------
 // Light and dark in the air
 // ---------------------------------------------------------------------------------------------------
+
+/** The lamp's light over a spot for a ghost: a cone that ends in a sharp edge on both sides. */
+export function bakeSpot(spot: GhostSpot): BakedAir {
+  const canvas = document.createElement('canvas')
+  const x = Math.round(spot.fromCol * TILE)
+  const w = (canvas.width = Math.round(spot.toCol * TILE) - x)
+  const h = (canvas.height = spot.rows * TILE)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('no 2d context')
+  for (let y = 0; y < h; y++) {
+    const inset = Math.round((w / 2) * 0.7 * (1 - y / h))
+    ctx.fillStyle = PRISM_PAINT.amber
+    ctx.globalAlpha = 0.16 + 0.34 * (y / h) ** 2
+    ctx.fillRect(inset, y, w - 2 * inset, 1)
+    ctx.globalAlpha = 0.3
+    ctx.fillRect(inset, y, 1, 1)
+    ctx.fillRect(w - inset - 1, y, 1, 1)
+  }
+  return { x, y: spot.floorRow * TILE - h, w, h, art: canvas }
+}
+
+/** The floor of such a spot: a lit edge with studs, as long as the stretch that is good. */
+export function drawSpotFloor(ctx: Ctx, view: Rect, spot: GhostSpot): void {
+  const x = Math.round(spot.fromCol * TILE)
+  const w = Math.round(spot.toCol * TILE) - x
+  const y = spot.floorRow * TILE
+  if (!seen(view, x, y, w, 5)) return
+  ctx.fillStyle = PRISM_PAINT.amber
+  ctx.fillRect(x, y + 1, w, 4)
+  ctx.fillStyle = PRISM_PAINT.amberLit
+  ctx.fillRect(x, y, w, 1)
+  ctx.fillStyle = PRISM_PAINT.amberDeep
+  for (let i = 0; i < 3; i++) ctx.fillRect(x + Math.round((i * (w - 2)) / 2), y + 2, 2, 2)
+}
 
 export interface BakedAir {
   readonly x: number

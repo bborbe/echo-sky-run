@@ -28,9 +28,11 @@ import { WIRE_LIFT_PX } from './door-wire.ts'
 import { fade } from './prism-scene.ts'
 import {
   bakeAir,
+  bakeSpot,
   Changes,
   drawGuard,
   drawSlime,
+  drawSpotFloor,
   drawWeightGate,
   drawWeightPlate,
   drawWeightWire,
@@ -686,7 +688,7 @@ export class RoomArt {
   private bake(map: TileMap): void {
     this.baked = true
     this.shafts = (this.kit.shafts ?? []).map(bakeShaft)
-    this.airs = (this.kit.airs ?? []).map(bakeAir)
+    this.airs = [...(this.kit.airs ?? []).map(bakeAir), ...(this.kit.ghostSpots ?? []).map(bakeSpot)]
     if (this.kit.greatClock !== undefined) this.clock = bakeClock(this.kit.greatClock, map)
     if (this.kit.weightGates === true) this.plateGlow = paintGlow(PRISM_PAINT.cyanLit, PRISM_PAINT.cyan, PLATE_GLOW_R)
     if (this.kit.gemCoins === true) this.gemGlow = paintGlow(PRISM_PAINT.amberLit, PRISM_PAINT.amber, GEM_GLOW_R)
@@ -762,6 +764,7 @@ export class RoomArt {
 
   /** Plates that lie on the floor and the wires from them; false when this room keeps the plain ones. */
   drawPlates(ctx: Ctx, state: WorldState, still: boolean): boolean {
+    for (const spot of this.kit.ghostSpots ?? []) drawSpotFloor(ctx, this.view, spot)
     if (this.kit.weightGates !== true) return false
     for (const door of state.switches.doors) {
       const sw = gateSwitch(state, door)

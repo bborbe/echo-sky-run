@@ -298,11 +298,21 @@ export interface PrismKit {
   readonly weightGates?: boolean
   /** The ways of the wires from a plate to a gate that does not stand right under it, as corner points in tiles. */
   readonly plateWires?: readonly ChainRun[]
+  /** Stretches of floor under a lamp, where a ghost is worth leaving: a cone of light and a studded edge. */
+  readonly ghostSpots?: readonly GhostSpot[]
   /** Light or dark standing in a run of open tiles. */
   readonly airs?: readonly PrismAir[]
   /** True to leave the giant glowcaps off the painted shore: near a high ledge they pass for something to bounce on. */
   readonly bareShore?: boolean
   readonly decor?: readonly PrismDecor[]
+}
+
+/** A lamplit stretch of floor, its ends in tiles (fractions allowed), and how many rows high its light stands. */
+export interface GhostSpot {
+  readonly fromCol: number
+  readonly toCol: number
+  readonly floorRow: number
+  readonly rows: number
 }
 
 /**

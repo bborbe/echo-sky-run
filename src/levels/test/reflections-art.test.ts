@@ -9,7 +9,7 @@ import { createSim, stepSim, type SimState } from '../../game/sim.ts'
 import { PLAYER_W, SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { LIVE_SLIME, SLIME_H, SLIME_SHAPES, SLIME_W, slimeEyes } from '../../render/art/reflections.ts'
-import { paletteFor } from '../../render/art/palette.ts'
+import { paletteFor, PRISM_PAINT } from '../../render/art/palette.ts'
 import { VIEW_H } from '../../render/camera.ts'
 import { captionBoardBox } from '../../render/closing-draw.ts'
 import { Juice } from '../../render/juice.ts'
@@ -394,6 +394,56 @@ describe('the reach of the guard from below', () => {
   })
 })
 
+describe('the lamplit place for the ghost', () => {
+  const [spot] = KIT.ghostSpots!
+  const from = Math.round(spot.fromCol * TILE)
+  const to = Math.round(spot.toCol * TILE)
+  /** He leaves his ghost with his middle at `middle`, `tapF` frames into his hop. Past the guard, unhurt? */
+  function past(middle: number, tapF: number): boolean {
+    const sim = room()
+    Object.assign(sim.player, { x: 53 * TILE, y: C.floor4 * TILE - SMALL_H, grounded: true })
+    const pl = new ReflectionsPlayer({ ghost4: (middle - PLAYER_W / 2) / TILE, tapF, hopF: tapF })
+    let left = false
+    for (let f = 0; f < 700 && sim.deaths === 0 && pl.step !== 'step5'; f++) {
+      stepSim(sim, pl.input(sim))
+      left ||= sim.field.echoes.some((e) => Math.abs(e.x + e.w / 2 - middle) < 3 && e.y < spot.floorRow * TILE)
+    }
+    return left && pl.step === 'step5' && sim.deaths === 0
+  }
+  const TAPS = [2, 4, 7, 10, 13, 16, 20]
+
+  it('is good all over: from end to end the sim takes the ghost and he gets past the guard, however he taps', () => {
+    expect(to - from).toBeGreaterThanOrEqual(PLAYER_W + 8)
+    for (let middle = from; middle <= to; middle += 2) for (const tapF of TAPS) expect(past(middle, tapF), `${middle} tap ${tapF}`).toBe(true)
+  })
+
+  it('and ends where that ends: half a tile further left some taps fail, and the ledge is over on the right', () => {
+    expect(TAPS.every((tapF) => past(from - TILE / 2, tapF))).toBe(false)
+    expect(isSolid(tileAt(MAP, Math.floor((to - 1) / TILE), spot.floorRow))).toBe(true)
+    expect(isSolid(tileAt(MAP, Math.floor(to / TILE), spot.floorRow))).toBe(false)
+  })
+
+  it('is drawn on just that floor, with its light over it and a lamp above', () => {
+    const seen = look(room(), 58, 12)
+    const edge = seen.dabs.filter((d) => d.ink === PRISM_PAINT.amberLit && d.y === spot.floorRow * TILE && d.h === 1)
+    expect(edge.map((d) => [d.x, d.x + d.w])).toEqual([[from, to]])
+    expect(seen.blits.some((b) => b.x === from && b.w === to - from && b.y + b.h === spot.floorRow * TILE)).toBe(true)
+    const lamp = KIT.decor!.find((d) => d.kind === 'chain' && d.lamp === 'amber' && d.col * TILE > from && d.col * TILE < to)
+    expect(lamp).toBeDefined()
+  })
+
+  it('is the only one: nothing amber stands on the floor of the shaft, where a ghost is refused', () => {
+    expect(KIT.ghostSpots).toHaveLength(1)
+    const inShaft = KIT.decor!.filter((d) => d.kind === 'crystals' && d.floorRow === C.floor4 && d.col >= C.shaft4 && d.col < C.out4)
+    expect(inShaft).toEqual([])
+    // Refused: over the right half of the shaft's floor the ghost would be in the rock.
+    const sim = room()
+    Object.assign(sim.player, { x: (C.shaft4 + 1.5) * TILE - PLAYER_W / 2, y: C.floor4 * TILE - SMALL_H - 8, grounded: false })
+    stepSim(sim, { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: true })
+    expect(sim.field.echoes).toEqual([])
+  })
+})
+
 describe('plates, wires and gates', () => {
   const GATE = { x: C.gate5.col * TILE, y: (C.gate5.row + 1) * TILE - 48 }
   /** The room with step 5's plate free, or Pip on it, and its gate to match. */
@@ -576,7 +626,7 @@ describe('the room', () => {
   })
 
   it('is asked for by this room alone, of all levels and test rooms', () => {
-    const asks: (keyof PrismKit)[] = ['liveSlimes', 'guards', 'weightGates', 'plateWires', 'airs', 'caption', 'leapBoards']
+    const asks: (keyof PrismKit)[] = ['liveSlimes', 'guards', 'weightGates', 'plateWires', 'airs', 'ghostSpots', 'caption', 'leapBoards']
     const others: readonly (readonly [string, ArtKit | undefined])[] = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((e) => e.id !== ID).map((e) => [e.id, e.artKit])
     expect(others.length).toBeGreaterThan(20)
     for (const [id, kit] of others) for (const ask of asks) expect((kit as PrismKit | undefined)?.[ask], `${id} ${ask}`).toBeUndefined()
