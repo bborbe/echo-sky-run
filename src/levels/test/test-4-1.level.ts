@@ -12,8 +12,9 @@
 //   5. the same over a gap, the one place where a fall costs a life. It starts over solid ground, and the fan
 //      can be watched from there.
 //   6. a Gust-Wing over a calm stretch, under a gate that keeps it there.
-//   7. the tall shaft: eleven tiles on one Echo, past two windows, then a few steps to the flag. The lower
-//      window holds the third coin.
+//   7. the tall shaft: its foot is wide and has a ceiling with one opening, so the Echo has to be left below
+//      it. Then eleven tiles on one Echo, past two windows, and a few steps to the flag. The tall window holds
+//      the third coin.
 //
 // Why steps 4 and 5 have the two updrafts: a fan carries an Echo 90 px at most, and a full sprint with two jumps
 // beats a walker with two jumps by about as much, so no width of a plain gap lets a walker over on the fan
@@ -44,6 +45,8 @@ export const HALL_BANK = GROUND - 13
 /** Step 7: the foot of the tall shaft and its top. */
 export const SHAFT_FOOT = 21
 export const SHAFT_TOP = SHAFT_FOOT - 11
+/** The sill of the window with the coin. */
+export const WINDOW_SILL = SHAFT_FOOT - 7
 
 function buildRows(): readonly string[] {
   const grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
@@ -122,15 +125,21 @@ function buildRows(): readonly string[] {
   fill(122, 125, FAR_BANK, SHAFT_FOOT - 1, '.')
   fill(120, 121, FAR_BANK + 2, SHAFT_FOOT - 1)
   fill(122, COLS - 2, SHAFT_FOOT, ROWS - 1)
-  fill(126, 129, 0, SHAFT_FOOT - 4)
   put('C', 124, SHAFT_FOOT - 1)
+  // A wide foot under a ceiling with one opening in its middle: the Echo has to be left below the opening.
+  fill(126, 129, 0, SHAFT_FOOT - 4)
+  fill(130, 133, 0, SHAFT_FOOT - 6)
+  fill(138, COLS - 2, SHAFT_TOP, SHAFT_FOOT - 6)
+  fill(142, COLS - 2, SHAFT_FOOT - 5, SHAFT_FOOT - 1)
   fill(127, 129, SHAFT_FOOT - 3, SHAFT_FOOT - 1, '^')
-  fill(130, 133, SHAFT_TOP - 2, SHAFT_FOOT - 1, '^')
-  // Two windows in the left wall, both out of reach from the foot. The lower one holds a coin.
-  for (const sill of [SHAFT_FOOT - 6, SHAFT_FOOT - 9]) fill(128, 129, sill - 2, sill - 1, '.')
-  put('c', 128, SHAFT_FOOT - 7)
-  fill(134, COLS - 2, SHAFT_TOP, SHAFT_FOOT)
-  put('F', 145, SHAFT_TOP - 1)
+  fill(130, 141, SHAFT_FOOT - 5, SHAFT_FOOT - 1, '^')
+  fill(134, 137, SHAFT_TOP - 2, SHAFT_FOOT - 6, '^')
+  fill(140, 141, SHAFT_FOOT - 1)
+  // Two windows in the left wall. The tall one holds a coin; its sill is out of a jump's reach from the foot.
+  fill(131, 133, WINDOW_SILL - 4, WINDOW_SILL - 1, '.')
+  put('c', 131, WINDOW_SILL - 1)
+  fill(132, 133, SHAFT_TOP - 4, SHAFT_TOP - 2, '.')
+  put('F', 146, SHAFT_TOP - 1)
   return grid.map((row) => row.join(''))
 }
 

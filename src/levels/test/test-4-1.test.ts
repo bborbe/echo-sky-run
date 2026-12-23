@@ -6,7 +6,7 @@ import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
-import { FAN_GROUND, FAR_BANK, GROUND, HALL_BANK, LEFT_LEDGE, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP } from './test-4-1.level.ts'
+import { FAN_GROUND, FAR_BANK, GROUND, HALL_BANK, LEFT_LEDGE, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
 import { FAN_CALL, GAP, HALL, LIFTS, MAP, Pilot, RULES, cross, lift, playOn, playRoom, type Lift, type Way } from './test-4-1-player.ts'
 
 // Level 4-1's grey room, played through the real fixed step. What must not be possible is in
@@ -170,9 +170,47 @@ describe('getting on and off', () => {
   it.each([
     ['the right wall of the tower’s foot', 49, GROUND, 'right'],
     ['the left wall of its ledge', 45, LEFT_LEDGE, 'left'],
+    ['the right wall of the tall shaft’s foot', 137, SHAFT_FOOT, 'right'],
   ] as const)('leaves an Echo room for a player who leans on %s', (_, col, row, way) => {
-    for (let echoAt = 5; echoAt <= 44; echoAt++) expect(pressAt(col, row, way, echoAt, false), `let go, press at ${echoAt}`).toBe(true)
+    for (let echoAt = 5; echoAt <= 36; echoAt++) expect(pressAt(col, row, way, echoAt, false), `let go, press at ${echoAt}`).toBe(true)
     for (let echoAt = 5; echoAt <= 24; echoAt++) expect(pressAt(col, row, way, echoAt, true), `held, press at ${echoAt}`).toBe(true)
+  })
+
+  /** Leave an Echo at the foot of the tall shaft. */
+  function inShaft(col: number, tall = false): Pilot {
+    const p = standing(col, SHAFT_FOOT, tall)
+    p.jump(col, { hold: 20, echoAt: 16 })
+    return p
+  }
+
+  it('step 7: only an Echo left below the opening goes up; any other stops under the ceiling, and he tries again', () => {
+    for (const tall of [false, true]) {
+      for (const col of [134.7, 135.2, 135.6, 136, 136.5]) {
+        const p = inShaft(col, tall)
+        p.rideTo(SHAFT_TOP - 1)
+      }
+      for (const col of [130.8, 132, 133, 134, 137, 138, 139.2]) {
+        const p = inShaft(col, tall)
+        p.wait(100)
+        expect(p.feet, `from ${col}`).toBeGreaterThan((SHAFT_FOOT - 6) * TILE)
+        p.wait(200)
+        playOn(p, { ...CAREFUL, direct: true })
+        expect([p.sim.goalReached, p.sim.deaths]).toEqual([true, 0])
+      }
+    }
+  })
+
+  it('step 7: who holds left while the window goes by is in it, from more than a second of the ride', () => {
+    for (const col of [134.8, 135.6, 136.4]) {
+      const p = inShaft(col)
+      let good = 0
+      for (; p.feet > (SHAFT_TOP - 1) * TILE; p.step()) {
+        const q = new Pilot(false, cloneSim(p.sim))
+        for (let f = 0; f < 120 && !q.onSolid; f++) q.step({ left: true })
+        if (q.feet === WINDOW_SILL * TILE) good += 1
+      }
+      expect(good, `from ${col}`).toBeGreaterThanOrEqual(60)
+    }
   })
 
   it('step 1: a step to the right is enough to reach the slab, wherever in the wind he left the Echo', () => {
@@ -196,14 +234,15 @@ describe('the places to stand', () => {
   }
 
   it('leaves at least nine free rows over each of them', () => {
-    expect(Math.min(...places.map(({ row }) => row))).toBe(SHAFT_TOP)
-    expect(SHAFT_TOP).toBeGreaterThanOrEqual(9)
+    // The upper window of the shaft is the highest.
+    expect(Math.min(...places.map(({ row }) => row))).toBe(SHAFT_TOP - 1)
+    expect(SHAFT_TOP - 1).toBeGreaterThanOrEqual(9)
   })
 
   it('leads from each of them to the flag', () => {
     const some = places.filter(({ col }) => col % 3 === 0)
     // Every floor is among them: the slab, the ledges, the steps down, the far bank and the windows.
-    for (const row of [GROUND, GROUND - 5, LEFT_LEDGE, RIGHT_LEDGE, HALL_BANK, FAN_GROUND, FAR_BANK, SHAFT_FOOT, SHAFT_TOP, SHAFT_FOOT - 6, SHAFT_FOOT - 9]) {
+    for (const row of [GROUND, GROUND - 5, LEFT_LEDGE, RIGHT_LEDGE, HALL_BANK, FAN_GROUND, FAR_BANK, SHAFT_FOOT, SHAFT_TOP, SHAFT_TOP - 1, WINDOW_SILL]) {
       expect(some.map((place) => place.row)).toContain(row)
     }
     for (const { col, row } of some) {
@@ -214,7 +253,7 @@ describe('the places to stand', () => {
   })
 
   it('catches a fall in the shafts of steps 3 and 7 on the floor below', () => {
-    for (const [col, row, floor] of [[49, LEFT_LEDGE - 1, GROUND], [45, RIGHT_LEDGE - 2, LEFT_LEDGE], [131, SHAFT_TOP - 2, SHAFT_FOOT]] as const) {
+    for (const [col, row, floor] of [[49, LEFT_LEDGE - 1, GROUND], [45, RIGHT_LEDGE - 2, LEFT_LEDGE], [135, SHAFT_TOP - 2, SHAFT_FOOT]] as const) {
       const p = standing(col, row)
       p.wait(200)
       expect([p.feet, p.sim.deaths]).toEqual([floor * TILE, 0])

@@ -10,7 +10,7 @@ import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
 import { FAN_PERIOD_F } from '../../game/forces.ts'
-import { FAN_ROW, FAR_BANK, GROUND, HALL_AIR, HALL_BANK, LEFT_LEDGE, LEVEL_META, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP } from './test-4-1.level.ts'
+import { FAN_ROW, FAR_BANK, GROUND, HALL_AIR, HALL_BANK, LEFT_LEDGE, LEVEL_META, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
 export const RULES: SimRules = profileRules(LEVEL_META)
@@ -143,7 +143,7 @@ export const LIFTS = {
   first: { col: 11.5, hold: 20, echoAt: 14, offRow: GROUND - 5.5, toCol: 16.5, hop: false },
   lower: { col: 49, hold: 20, echoAt: 16, offRow: LEFT_LEDGE - 0.5, toCol: 46, hop: false },
   upper: { col: 45.6, hold: 30, echoAt: 16, offRow: RIGHT_LEDGE - 0.5, toCol: 49, hop: false },
-  shaft: { col: 131.6, hold: 20, echoAt: 16, offRow: SHAFT_TOP - 0.5, toCol: 135, hop: false },
+  shaft: { col: 135.6, hold: 20, echoAt: 16, offRow: SHAFT_TOP - 0.5, toCol: 139, hop: false },
 } as const satisfies Record<string, Lift>
 
 /** Jump, leave the Echo, ride it, get off. */
@@ -274,15 +274,16 @@ export function playOn(p: Pilot, { run, coins, direct, hop }: Way): void {
   }
   if (ahead(98)) cross(p, GAP, { hop })
   if (ahead(122)) pastWing(p)
-  if (ahead(134) && coins) {
-    lift(p, { ...LIFTS.shaft, offRow: SHAFT_FOOT - 6.5, toCol: 128.2 })
+  const below = ahead(138) || p.feet > SHAFT_TOP * TILE
+  if (below && coins) {
+    lift(p, { ...LIFTS.shaft, offRow: WINDOW_SILL + 0.5, toCol: 131.5 })
     // Out of the window with a step, and a fresh Echo as he falls.
-    p.pass(130.8)
+    p.pass(134.8)
     p.step({ echoPressed: true })
     p.until('the Echo', () => p.sim.player.grounded)
     p.rideTo(LIFTS.shaft.offRow)
     p.stepTo(LIFTS.shaft.toCol)
-  } else if (ahead(134)) lift(p, LIFTS.shaft)
+  } else if (below) lift(p, LIFTS.shaft)
   const past = p.sim.player.x > 146 * TILE
   p.until('the flag', () => p.sim.goalReached, () => ({ right: !past, left: past, sprint: run }), 300)
 }
