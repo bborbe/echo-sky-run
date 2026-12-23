@@ -11,6 +11,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - feat: the plain room of level 4-3 "Assembly Required" is playable at `?level=test-4-3`, unlisted: conveyor belts and saw blades, an Echo sent through a slot on the belt, and a ride on the wind over a bed of blades.
+- feat: a saw shows whether it cuts: a dark slit with its lamp off while it is in, an orange lamp and the tips of its teeth for the last 20 frames before the cut, the whole turning blade while it cuts. Belts show moving arrowheads in the direction and at the speed they run; with reduced motion the arrowheads stand still.
+- fix: a level added behind one you had already finished is open when the game loads, so a save with 2-2 finished before 2-3 existed no longer has to win 2-2 again
+
+## v0.40.0
+
+- fix: the static no-Echo proofs (climb seal and door seal) now refuse the cases where the real sim reaches the target: a door reaching above the map that Pip jumps over; Pip growing or a piston lifting him into a shut door from under it, and growing down into it from over it; a flag claimed a frame under the bottom row; a second jump from a one-way top (one tile more climb); a switch within a belt, wind, fan, windmill-tread, corner-slip or Super-jump reach of its door; and no proof on a map with two pistons within 2 columns and 7 rows. A second jump off a windmill tread or a piston head is a known gap and stays uncovered.
 
 - test: the browser check of how soon Pip answers after a death counts game steps on a controlled clock, so a slow machine no longer turns it red; its limit of 18 steps stays
 - feat: wind, water and conveyor belts carry a standing Pip on an Echo by exactly the distance it moved, stopping the Echo with him when his way is blocked and never moving him twice by the same force in one frame.
