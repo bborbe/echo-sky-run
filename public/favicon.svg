@@ -75,5 +75,8 @@
   <rect x="8" y="12" width="4" height="1" fill="#FFF3E2"/>
   <rect x="12" y="12" width="3" height="1" fill="#2A1E14"/>
   <rect x="15" y="12" width="1" height="1" fill="#FFF3E2"/>
-  <rect x="3" y="13" width="12" height="1" fill="#FFF3E2"/>
+  <rect x="3" y="13" width="1" height="1" fill="#FFF3E2"/>
+  <rect x="4" y="13" width="8" height="1" fill="#2A1E14"/>
+  <rect x="12" y="13" width="3" height="1" fill="#FFF3E2"/>
+  <rect x="4" y="14" width="8" height="1" fill="#FFF3E2"/>
 </svg>

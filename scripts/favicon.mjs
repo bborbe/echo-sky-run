@@ -27,6 +27,11 @@ head.slice(1, 11).forEach((row, y) =>
   }),
 )
 
+// In the game his body closes the head from below; alone, the chin needs its own outline.
+head[10].split('').forEach((ch, x) => {
+  if (ch !== '.' && keys[ch] !== 'outline') grid[TOP + 10][x] = ink[keys.o]
+})
+
 // Light rim under the outline: on a dark tab (#202124) the sepia outline #2A1E14 vanishes, so the
 // ears lose their edge. A 1 px cream ring in the empty border of the 16 grid stays invisible on a
 // light tab and keeps the silhouette readable on a dark one. The apple-touch-icon sits on SKY.top

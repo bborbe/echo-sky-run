@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- chore: new browser tab icon — Pip's own face from the Small idle head in `src/render/art/pip.ts` (ears, orange fur, brass goggles with light-blue lenses), at whole pixels on a 16×16 grid: `public/favicon.svg`, a 2× `public/favicon-32.png` fallback and a 180 px `public/apple-touch-icon.png` on the game's sky blue (`SKY.top`), with a 1 px cream rim so the ears stay readable on a dark tab; `scripts/favicon.mjs` builds all three from the mask and palette
+- chore: new browser tab icon — Pip's own face from the Small idle head in `src/render/art/pip.ts` (ears, orange fur, brass goggles with light-blue lenses), at whole pixels on a 16×16 grid: `public/favicon.svg`, a 2× `public/favicon-32.png` fallback and a 180 px `public/apple-touch-icon.png` on the game's sky blue (`SKY.top`), with a 1 px cream rim so the ears stay readable on a dark tab and an outline under the chin, where the game has his body; `scripts/favicon.mjs` builds all three from the mask and palette
 
 ## v0.45.0
 
