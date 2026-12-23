@@ -150,6 +150,7 @@ import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
 import { TempestArt, drawRiseBoard, drawTempestForce } from './tempest-draw.ts'
+import { drawStreamBoard } from './stream-board.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
 
@@ -3588,6 +3589,11 @@ export class WorldPainter {
     if (kit.name === 'prism-hollow' && kit.board === 'door' && this.room !== null) {
       const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
       this.room.drawBoard(ctx, cell.x, cell.floor, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
+      return
+    }
+    if (isTempest(kit) && kit.board === 'stream') {
+      const walk = [0, 1].map((i) => this.frame('pip-small-run', i, 1))
+      drawStreamBoard(ctx, cell, this.board, walk, state.echoKey ?? DEFAULT_ECHO_KEY, state.juice.reducedMotion ? null : state.frames, BOARD_PAINTS[kit.name])
       return
     }
     if (isTempest(kit)) {
