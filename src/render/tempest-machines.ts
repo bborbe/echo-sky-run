@@ -1,14 +1,12 @@
-// The machines of Tempest Works: water and its Spark-Eel, belts and their pull, saws, switches, gates and timed doors.
+// The machines of Tempest Works: water and its Spark-Eel, belts, saws, switches, gates and timed doors.
 //
 // Everything a machine does it says beforehand, and it says it by shape first: what flows carries curls of foam that
-// lean its way, what runs wears chevrons of a road sign, what pulls stands upright as a stack of bows, and only the
-// wind has arrows. A row of lamps always means the same: it fills up until something happens. Orange warns, white is
+// lean its way, what runs wears chevrons of a road sign, and only the wind has arrows. A row of lamps always means the same: it fills up until something happens. Orange warns, white is
 // electric.
 //
 // It all reads the simulation's own clocks (`forces.ts`, `switches.ts`, `timed-door.ts`) and changes nothing. What
 // stands still is painted once for a map; what moves is a few pictures laid over it.
 
-import type { Echo } from '../echo/echo.ts'
 import type { Cargo } from '../game/cargo.ts'
 import { CONVEYOR_PIP_SPEED_PX_F, EEL_CALM_F, EEL_PERIOD_F, FLOW_ECHO_DRIFT_PX_F, eelPhase, eelStretchCells, flowDirection, type EelPhase } from '../game/forces.ts'
 import { switchOf, switchPressed, type Door, type EchoSwitch } from '../game/switches.ts'
@@ -27,6 +25,9 @@ type Ctx = CanvasRenderingContext2D
 
 /** The dark edge of everything here, the kit's own. The Echo's inks are the same in every world. */
 const OUTLINE = { ...INK, ...TEMPEST_THEME.ink }.outline
+
+/** The light of a belt's pull (`belt-pull.ts`). */
+export const TEMPEST_PULL = P.lampLit
 
 /** The tiles this file draws, so the painter leaves them out of its own pass. */
 export const MACHINE_TILES: ReadonlySet<string> = new Set([
@@ -615,41 +616,8 @@ export class TempestMachines {
   }
 
   // -------------------------------------------------------------------------------------------------
-  // The belt's pull, and plates that hang still
+  // Plates that hang still
   // -------------------------------------------------------------------------------------------------
-
-  /**
-   * The belt's pull: bows of warm light that climb from the belt to the Echo it carries, between two fine lines. Wind
-   * is loose arrows that lie along their way; this is one upright stack on one Echo, and it has no point. The
-   * simulation says where it runs (`Echo.pullY`), so it shows exactly while an Echo is pulled, over a free line alone.
-   */
-  drawPull(ctx: Ctx, echo: Echo, state: WorldState): void {
-    if (echo.pullY === undefined || echo.pullFrom === undefined || echo.pullTo === undefined) return
-    const prevX = echo.prevX ?? echo.x
-    const slide = Math.round(prevX + (echo.x - prevX) * state.alpha) - Math.round(echo.x)
-    const left = Math.round(Math.max(echo.pullFrom, echo.x)) + slide
-    const right = Math.round(Math.min(echo.pullTo, echo.x + echo.w)) + slide
-    const top = Math.round(echo.y + echo.h)
-    const [w, h] = [right - left, echo.pullY - top]
-    if (w <= 0 || h <= 0) return
-    ctx.globalAlpha = 0.22
-    rect(ctx, P.lampLit, left, top, w, h)
-    ctx.globalAlpha = 1
-    for (const x of [left, right - 1]) for (let y = top; y < echo.pullY; y += 4) rect(ctx, P.lampLit, x, y, 1, Math.min(2, echo.pullY - y))
-    const rise = state.juice.reducedMotion ? 0 : state.frames
-    const mid = (w - 1) / 2
-    for (let up = rise % PULL_GAP; up < h + BOW; up += PULL_GAP) {
-      for (let i = 1; i < w - 1; i++) {
-        // A bow: its middle is ahead, its ends hang back.
-        const y = echo.pullY - 2 - up + Math.round((((i - mid) / Math.max(1, mid)) ** 2) * BOW)
-        for (const [ink, dy, thick] of [[T.hole, 2, 1], [P.lampLit, 0, 2]] as const) {
-          const from = Math.max(top, y + dy)
-          const to = Math.min(echo.pullY, y + dy + thick)
-          if (to > from) rect(ctx, ink, left + i, from, 1, to - from)
-        }
-      }
-    }
-  }
 
   /** A plate or a block on its cable, in the works' own steel: what one can stand on has the floor's bright line. */
   drawCargo(ctx: Ctx, cargo: Cargo, alpha: number, camY: number): void {
@@ -681,9 +649,6 @@ export class TempestMachines {
 
 /** The width of a door's jamb. */
 const JAMB = 4
-/** From one bow of the pull to the next, and how far a bow's ends hang back. */
-const PULL_GAP = 24
-const BOW = 5
 /** How far a shutter has lifted when its door opens. */
 const SHUTTER_LIFT = 6
 /** Pictures of its sway while it dozes; it holds still otherwise. */

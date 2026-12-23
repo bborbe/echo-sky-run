@@ -1,14 +1,10 @@
 // A belt's arrowheads are how the player reads which way it runs. They are checked against the simulation.
-// The saw has its own file, `saw-picture.test.ts`.
+// The saw and the belt's pull have files of their own, `saw-picture.test.ts` and `belt-pull.test.ts`.
 
-import { beforeAll, describe, expect, it } from 'vitest'
-import type { Echo } from '../echo/echo.ts'
-import { createSim, stepSim } from '../game/sim.ts'
-import { NO_INPUT } from '../physics/player.ts'
+import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../physics/tilemap.ts'
 import { INK } from './art/palette.ts'
-import { Juice } from './juice.ts'
-import { PROP_TILES, WorldPainter, drawBeltPull, type WorldState } from './world.ts'
+import { PROP_TILES, type WorldState } from './world.ts'
 
 const TILE = 16
 /** A belt each way: seven tiles, and one alone. */
@@ -70,101 +66,6 @@ describe('the belt', () => {
       // One tile alone, between two gaps, never goes blank.
       expect(strip([8], f).join('')).toContain('#')
     }
-  })
-})
-
-describe("the belt's pull", () => {
-  const ECHO: Echo = { x: 40, y: 20, prevX: 40, prevY: 20, w: 32, h: 4, life: 200 }
-  const PULLED: Echo = { ...ECHO, pullY: 72, pullFrom: 40, pullTo: 64 }
-
-  interface Rect {
-    readonly x: number
-    readonly y: number
-    readonly w: number
-    readonly h: number
-  }
-
-  /** Every rectangle of the band, the glow first. */
-  function band(echo: Echo, frames: number, reducedMotion = false): Rect[] {
-    const rects: Rect[] = []
-    const target: Record<string, unknown> = {
-      globalAlpha: 1,
-      fillRect: (x: number, y: number, w: number, h: number): void => {
-        rects.push({ x, y, w, h })
-      },
-    }
-    drawBeltPull(target as unknown as CanvasRenderingContext2D, echo, { frames, alpha: 1, juice: { reducedMotion } } as unknown as WorldState, INK)
-    expect(target.globalAlpha).toBe(1)
-    return rects
-  }
-
-  it('is a band from the belt up to the Echo, over the free stretch, and nothing without a pull', () => {
-    expect(band(ECHO, 7)).toEqual([])
-    for (let f = 0; f < 60; f++) {
-      const [glow, ...sparks] = band(PULLED, f)
-      expect(glow).toEqual({ x: 40, y: 24, w: 24, h: 48 })
-      expect(sparks.length).toBeGreaterThan(2)
-      for (const { x, y, w, h } of sparks) expect(x >= 40 && x + w <= 64 && y >= 24 && y + h <= 72).toBe(true)
-    }
-  })
-
-  describe('in the whole picture', () => {
-    /** Every filled rectangle, with its ink. */
-    type Fill = readonly [x: number, y: number, w: number, h: number, ink: string]
-
-    function context(): { ctx: CanvasRenderingContext2D; fills: Fill[] } {
-      const fills: Fill[] = []
-      const target: Record<string, unknown> = {
-        fillStyle: '',
-        fillRect: (x: number, y: number, w: number, h: number): void => {
-          fills.push([x, y, w, h, String(target.fillStyle)])
-        },
-      }
-      const ctx = new Proxy(target, { get: (o, key) => (key in o ? o[key as string] : (): void => {}) })
-      return { ctx: ctx as unknown as CanvasRenderingContext2D, fills }
-    }
-
-    beforeAll(() => {
-      ;(globalThis as unknown as { document: unknown }).document = {
-        createElement: () => ({ width: 0, height: 0, getContext: () => context().ctx }),
-      }
-    })
-
-    it('is drawn under an Echo a real step pulls, and gone when the belt is', () => {
-      const painter = new WorldPainter()
-      for (const belt of [true, false]) {
-        const sim = createSim(parseLevel(['................', '................', 'S..............F', belt ? '>>>>>>>>>>>>>>>>' : '################']))
-        sim.field.echoes.push({ x: 80, y: 4, prevX: 80, prevY: 4, w: 32, h: 4, life: 200 })
-        stepSim(sim, { ...NO_INPUT, echoPressed: false })
-        const { ctx, fills } = context()
-        painter.draw(ctx, 256, 0, 0, {
-          map: sim.map, player: sim.player, prevX: sim.player.x, prevY: sim.player.y, echoes: sim.field.echoes,
-          enemies: [], mushrooms: [], switches: sim.switches, nimbus: sim.nimbus, props: sim.props, frames: sim.frames,
-          usedBlocks: sim.usedBlocks, tick: sim.frames, alpha: 1, power: sim.power, invuln: 0, checkpointClaimed: false,
-          respawnX: 0, pose: 'idle', poseFrame: 0, facing: 1, juice: new Juice(),
-        })
-        const bands = fills.filter(([x, y, , h, ink]) => ink === INK.amber && x >= 80 && y === 8 && h === 40)
-        expect(bands).toHaveLength(belt ? 1 : 0)
-      }
-    })
-  })
-
-  it('sends its sparks upward and holds them still with reduced motion', () => {
-    const next = band(PULLED, 1).slice(1)
-    const sparks = band(PULLED, 0).slice(1)
-    // Every spark is a pixel higher on the next frame, but for the ones that have arrived.
-    const risen = sparks.filter((a) => next.some((b) => b.x === a.x && b.y === a.y - 1))
-    const arrived = sparks.filter((a) => a.y === 24)
-    expect(risen).toHaveLength(sparks.length - arrived.length)
-    expect(band(PULLED, 0, true)).toEqual(band(PULLED, 33, true))
-  })
-
-  it('lights no spot up more than three times a second', () => {
-    const lit = (f: number): boolean => band(PULLED, f).slice(1).some(({ x, y, w, h }) => x <= 42 && 42 < x + w && y <= 50 && 50 < y + h)
-    let ons = 0
-    for (let f = 1; f <= 600; f++) if (lit(f) && !lit(f - 1)) ons += 1
-    expect(ons).toBeGreaterThan(0)
-    expect(ons / 10).toBeLessThanOrEqual(3)
   })
 })
 

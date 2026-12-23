@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../game/assists.ts'
 import { SAW_CUT_F, SAW_PERIOD_F, SAW_WARN_F, applyForcesToPip, findForceZones, sawState } from '../game/forces.ts'
 import { createSim, stepSim } from '../game/sim.ts'
+import { LEVEL_META } from '../levels/test/test-tempest.level.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
@@ -143,10 +144,8 @@ describe.each(STYLES)('the saw in %s', { timeout: 60_000 }, (_, inks) => {
     const covers = (x: number, y: number, w: number, h: number, deep: number): boolean =>
       drawn.some((p) => p.x + 1 > x + deep && p.x < x + w - deep && p.y + 1 > y + deep && p.y < y + h - deep)
     const wrong: string[] = []
-    for (let y = saw.y - 16; y <= saw.y + saw.h + 2; y++) {
-      for (let x = saw.x - 14; x <= saw.x + saw.w + 2; x++) {
-        // Only where he can be: in front of the surface, not in it.
-        if (saw.side === 'floor' ? y + 14 > saw.y + saw.h : saw.side === 'ceiling' ? y < saw.y : saw.side === 'left' ? x < saw.x : x + PLAYER_W > saw.x + saw.w) continue
+    for (let y = saw.y - 34; y <= saw.y + saw.h + 34; y++) {
+      for (let x = saw.x - 34; x <= saw.x + saw.w + 34; x++) {
         const { hit } = applyForcesToPip({ x, y, vx: 0, vy: 0, h: 14, grounded: false }, zones, map, OUT)
         if (hit && !covers(x, y, PLAYER_W, 14, 0)) wrong.push(`${x},${y} hit by nothing`)
         // Two pixels of tolerance, and one for the grid of pixels.
@@ -248,7 +247,7 @@ it('has the same shapes in both styles', () => {
   }
 })
 
-it('is in the picture of a plain level', () => {
+it.each([['a plain level', undefined], ['a Tempest Works level', LEVEL_META.artKit]] as const)('is in the whole picture of %s', (_, kit) => {
   const sim = createSim(parseLevel(BIG))
   const [saw] = findSaws(sim.map)
   const drawn: number[][] = []
@@ -262,11 +261,12 @@ it('is in the picture of a plain level', () => {
   ;(globalThis as unknown as { document: unknown }).document = {
     createElement: () => {
       const px = new Pixels()
-      const own = { fillStyle: '', fillRect: (): void => {} }
+      const image = (w: number, h: number): unknown => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) })
+      const own = { fillStyle: '', fillRect: (): void => {}, createImageData: image, getImageData: (_x: number, _y: number, w: number, h: number): unknown => image(w, h) }
       return { px, set width(v: number) { px.w = v }, get width() { return px.w }, set height(v: number) { px.h = v }, get height() { return px.h }, getContext: () => new Proxy(own, { get: (o, key) => (key in o ? o[key as 'fillStyle'] : (): void => {}) }) }
     },
   }
-  new WorldPainter().draw(ctx, 96, 0, 0, {
+  new WorldPainter(INK, kit).draw(ctx, 96, 0, 0, {
     map: sim.map, player: sim.player, prevX: sim.player.x, prevY: sim.player.y, echoes: [], enemies: [], mushrooms: [], switches: sim.switches,
     nimbus: sim.nimbus, props: sim.props, frames: OUT, usedBlocks: sim.usedBlocks, tick: OUT, alpha: 1, power: sim.power, invuln: 0,
     checkpointClaimed: false, respawnX: 0, pose: 'idle', poseFrame: 0, facing: 1, juice: new Juice(),

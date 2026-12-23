@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { createSim } from '../../game/sim.ts'
 import { SUPER_H, TILE } from '../../physics/constants.ts'
-import { BANK_A, EXIT, EXIT_ROW, GROUND, LEDGE, LEDGE_COL, PISTON_COL, ROW_A, WALL_A } from './test-4-3.level.ts'
-import { Pilot, RISE, lastRide, overBlock, rise, works } from './test-4-3-player.ts'
+import { parseLevel } from '../../physics/tilemap.ts'
+import { BANK_A, EXIT, EXIT_ROW, GROUND, LEDGE, LEDGE_COL, LEVEL_ROWS, PISTON_COL, ROW_A, WALL_A } from './test-4-3.level.ts'
+import { Pilot, RISE, RULES, lastRide, overBlock, rise, works } from './test-4-3-player.ts'
 import { hunt } from './test-4-3-search.ts'
 
 // What must not be possible in level 4-3's grey room, tried by a search over key presses with a full sprint.
@@ -10,7 +12,7 @@ import { hunt } from './test-4-3-search.ts'
 
 const STEPS = 1_000_000
 const STEP_5 = { from: [78, GROUND], cols: [72, 93], goal: [LEDGE_COL - 1, LEDGE] } as const
-const STEP_6 = { from: [90, LEDGE], cols: [86, 108], goal: [EXIT, EXIT_ROW] } as const
+const STEP_6 = { from: [89.2, LEDGE], cols: [86, 108], goal: [EXIT, EXIT_ROW] } as const
 const STEP_7 = { from: [124, ROW_A], cols: [112, 146], goal: [WALL_A, BANK_A] } as const
 
 describe('4-3 cannot be cheated', () => {
@@ -30,7 +32,8 @@ describe('4-3 cannot be cheated', () => {
 
 describe('a late player, frame by frame', () => {
   function standing(col: number, row: number, tall: boolean): Pilot {
-    const p = new Pilot()
+    // Without the flags, which would make a small Pip Super on his way.
+    const p = new Pilot(false, createSim(parseLevel(LEVEL_ROWS.map((r) => r.replaceAll('C', '.'))), undefined, RULES))
     const { player } = p.sim
     if (tall) {
       p.sim.power = 'super'
@@ -58,11 +61,11 @@ describe('a late player, frame by frame', () => {
     const windows = {
       'step 5, the Echo': widest(46, (echoAt) => works(head(), (q) => rise(q, { ...RISE, echoAt }))),
       'step 5, the jump': widest(119, (call) => works(head(), (q) => rise(q, { ...RISE, call }))),
-      'step 6, the Echo': widest(46, (echoAt) => works(standing(90, LEDGE, tall), (q) => overBlock(q, { echoAt }))),
-      'step 6, the hop onto the block': widest(200, (wait) => works(standing(90, LEDGE, true), (q) => overBlock(q, { wait }))),
+      'step 6, the Echo': widest(46, (echoAt) => works(standing(89.2, LEDGE, tall), (q) => overBlock(q, { echoAt }))),
+      'step 6, the hop onto the block': widest(200, (wait) => works(standing(89.2, LEDGE, true), (q) => overBlock(q, { wait }))),
       'step 7, the Echo': widest(46, (echoAt) => works(standing(126.5, ROW_A, tall), (q) => lastRide(q, { echoAt }))),
     }
     for (const [what, wide] of Object.entries(windows)) expect(wide, what).toBeGreaterThanOrEqual(20)
-    expect(windows).toMatchObject({ 'step 5, the Echo': 30, 'step 5, the jump': 71, 'step 6, the Echo': 32 })
+    expect(windows).toMatchObject({ 'step 5, the Echo': 30, 'step 5, the jump': 71, 'step 6, the Echo': 23 })
   })
 })

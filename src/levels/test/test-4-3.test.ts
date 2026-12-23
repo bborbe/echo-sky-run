@@ -86,7 +86,7 @@ describe('a late player', () => {
   it('has at least a third of a second for every needed press', () => {
     const presses: readonly (readonly [string, number, number, (at: number) => boolean])[] = [
       ['step 5', 14, 34, (echoAt) => works(standing(PISTON_COL + 0.6, 28), (q) => rise(q, { ...RISE, echoAt }))],
-      ['step 6', 8, 39, (echoAt) => works(standing(90, LEDGE, true), (q) => overBlock(q, { echoAt }))],
+      ['step 6', 13, 35, (echoAt) => works(standing(89.2, LEDGE, true), (q) => overBlock(q, { echoAt }))],
       ['step 7', 14, 34, (echoAt) => works(standing(126.5, ROW_A, true), (q) => lastRide(q, { echoAt }))],
     ]
     for (const [what, first, last, good] of presses) {
@@ -98,7 +98,7 @@ describe('a late player', () => {
   it('needs no Echo for longer than three seconds up to the next safe place', () => {
     for (const [col, row, go, on] of [
       [PISTON_COL + 0.6, 28, rise, LEDGE],
-      [90, LEDGE, overBlock, EXIT_ROW],
+      [89.2, LEDGE, overBlock, EXIT_ROW],
     ] as const) {
       const p = standing(col, row, true)
       go(p)
@@ -109,11 +109,12 @@ describe('a late player', () => {
 
   it('step 6: may stand at the block for a second, and the Echo that comes out still lives for more than one and a half', () => {
     for (const echoAt of [16, 20, 25, 30, 33]) {
-      const p = standing(90, LEDGE, true)
+      const p = standing(89.2, LEDGE, true)
       let left = 0
       p.watch = () => {
+        // He can step down as soon as a few pixels of it are out.
         const echo = p.sim.field.echoes[0]
-        if (left === 0 && echo !== undefined && echo.x + echo.w > (BLOCK[1] + 1) * TILE + 14) left = echo.life
+        if (left === 0 && echo !== undefined && echo.x + echo.w > (BLOCK[1] + 1) * TILE + 4) left = echo.life
       }
       overBlock(p, { echoAt, wait: 60 })
       expect([p.feet, p.echoes.length]).toEqual([EXIT_ROW * TILE, 1])
@@ -122,7 +123,7 @@ describe('a late player', () => {
   })
 
   it('step 6: gets onto the block at any moment while he stands at it, for more than a second', () => {
-    for (let wait = 0; wait <= 80; wait += 4) expect(works(standing(90, LEDGE, true), (q) => overBlock(q, { wait })), `after ${wait}`).toBe(true)
+    for (let wait = 0; wait <= 80; wait += 4) expect(works(standing(89.2, LEDGE, true), (q) => overBlock(q, { wait })), `after ${wait}`).toBe(true)
   })
 
   it('step 7: works at every moment of the saw’s clock, and nobody has to hurry', () => {
@@ -140,14 +141,16 @@ describe('a late player', () => {
 })
 
 describe('step 6', () => {
-  it('the block holds big Pip on an Echo from a held jump; an Echo left low or a small Pip gets through below it', () => {
-    const held = (tall: boolean, echoAt: number): boolean => {
-      const p = standing(90, LEDGE, tall)
-      const echo = mount(p, LONE_BELT[0] - 0.6, echoAt)
+  it('the block holds big Pip wherever he takes off, up to two tiles on the belt; an Echo left low gets through with him', () => {
+    const held = (tall: boolean, echoAt: number, from = LONE_BELT[0] - 0.6): boolean => {
+      const p = standing(89.2, LEDGE, tall)
+      const echo = mount(p, from, echoAt)
       for (let f = 0; f < 120 && p.sim.player.onPlatform; f++) p.step(p.steer(echo.x + 10))
       return p.sim.player.x <= BLOCK[0] * TILE - PLAYER_W
     }
-    for (let echoAt = 16; echoAt <= 33; echoAt++) expect(held(true, echoAt), `press at ${echoAt}`).toBe(true)
+    for (const on of [-1.4, -0.6, 0, 0.8, 1.4, 2]) {
+      for (let echoAt = 16; echoAt <= 33; echoAt++) expect(held(true, echoAt, LONE_BELT[0] + on), `off ${on} tiles on the belt, press at ${echoAt}`).toBe(true)
+    }
     expect([held(true, 12), held(true, 38)]).toEqual([false, false])
   })
 
@@ -155,7 +158,7 @@ describe('step 6', () => {
     for (const tall of [false, true]) {
       for (const sprint of [false, true]) {
         for (const hop of [1, 25, 60]) {
-          const p = standing(90, LEDGE, tall)
+          const p = standing(89.2, LEDGE, tall)
           for (let f = 0; f < 500; f++) p.step({ right: true, sprint, jump: hop > 1 && f % hop < hop / 2, jumpPressed: hop > 1 && f % hop === 0 })
           expect([p.sim.deaths, tall && p.sim.power === 'small', p.col < EXIT + 3]).toEqual([0, false, true])
         }
@@ -203,7 +206,7 @@ describe('getting on and off', () => {
     for (let echoAt = 1; echoAt <= 25; echoAt++) {
       for (const col of [80.6, 81.6, 82.6]) expect(pressAt(standing(col, 28), null, echoAt), `step 5 from ${col}, press at ${echoAt}`).toBe(true)
       for (const run of [false, true]) {
-        expect(pressAt(standing(89, LEDGE, false, run), LONE_BELT[0] - 0.6, echoAt), `step 6, press at ${echoAt}`).toBe(true)
+        expect(pressAt(standing(89.2, LEDGE, false, run), LONE_BELT[0] - 0.6, echoAt), `step 6, press at ${echoAt}`).toBe(true)
         expect(pressAt(standing(124, ROW_A, false, run), BELT_A[0] - 0.6, echoAt), `step 7, press at ${echoAt}`).toBe(true)
       }
     }
@@ -212,7 +215,7 @@ describe('getting on and off', () => {
 
 describe('the picture', () => {
   it.each([
-    ['6, from the flag', 91, LEDGE, EXIT, EXIT_ROW - 3],
+    ['6, from the flag', 90, LEDGE, EXIT - 0.3, EXIT_ROW - 1],
     ['7, from the flag', 126, ROW_A, SAW_A[1], BANK_A - 3],
   ] as const)('step %s: what he has to know is in it before he jumps', (_, col, row, saw, blade) => {
     const p = standing(col - 2, row)

@@ -4,7 +4,6 @@
 // all this drawing uses.
 
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { Echo } from '../echo/echo.ts'
 import { EEL_CALM_F, EEL_PERIOD_F, SAW_CUT_F, SAW_PERIOD_F, eelPhase, findForceZones } from '../game/forces.ts'
 import { createSim, stepSim, type SimState } from '../game/sim.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, TIMED_DOOR_OPEN_F, TIMED_DOOR_PERIOD_F, timedDoorOpen } from '../game/timed-door.ts'
@@ -229,49 +228,6 @@ describe('the belt', () => {
   it('has the bright line of a floor on top, all along', () => {
     const px = look(simOf(RIGHT), 3)
     for (let x = 0; x < 160; x++) expect(px.at(x, 2 * TILE)).toBe(T.lip)
-  })
-})
-
-describe('the belt’s pull', () => {
-  const ECHO: Echo = { x: 40, y: 20, prevX: 40, prevY: 20, w: 32, h: 4, life: 200 }
-  const PULLED: Echo = { ...ECHO, pullY: 72, pullFrom: 40, pullTo: 64 }
-  const band = (echo: Echo, frame: number, still = false): Pixels => {
-    const px = new Pixels(120, 100)
-    art.machines.drawPull(px.ctx as unknown as CanvasRenderingContext2D, echo, { frames: frame, alpha: 1, juice: { reducedMotion: still } } as unknown as WorldState)
-    return px
-  }
-  const NONE = `#${BACK.map((v) => v.toString(16).padStart(2, '0')).join('')}`.toUpperCase()
-
-  it('fills the free stretch from the belt to the Echo and not a pixel more, and is not there without a pull', () => {
-    expect(band(ECHO, 5).calls).toBe(0)
-    for (let f = 0; f < 48; f += 5) {
-      const px = band(PULLED, f)
-      for (let y = 0; y < 100; y++) for (let x = 0; x < 120; x++) expect(px.at(x, y) !== NONE, `${x},${y} on ${f}`).toBe(x >= 40 && x < 64 && y >= 24 && y < 72)
-    }
-  })
-
-  it('stands where the simulation pulls: beside a post that cuts the line, never across it', () => {
-    // The belt's row is full; a solid post stands on it under the Echo's left half.
-    const sim = simOf(['S.........', '..........', '..........', '...#......', '>>>>>>>>>>'])
-    const echo: Echo = { x: 3 * TILE, y: 2 * TILE, prevX: 3 * TILE, prevY: 2 * TILE, w: 32, h: 4, life: 200 }
-    sim.field.echoes.push(echo)
-    stepSim(sim, { ...NO_INPUT, echoPressed: false })
-    expect(echo.pullY).toBe(4 * TILE)
-    const px = new Pixels(160, 5 * TILE)
-    art.machines.drawPull(px.ctx as unknown as CanvasRenderingContext2D, echo, stateOf(sim, 9, false))
-    const row = 3 * TILE + 8
-    const drawn = Array.from({ length: 160 }, (_, x) => x).filter((x) => px.at(x, row) !== NONE)
-    expect(drawn.length).toBeGreaterThan(8)
-    expect(drawn[0]).toBeGreaterThanOrEqual(4 * TILE)
-  })
-
-  it('is no arrow: the same from both sides, in bows that climb', () => {
-    const px = band(PULLED, 11)
-    for (const row of cut(px, 40, 24, 24, 48)) expect([...row].reverse()).toEqual(row)
-    const bows = (f: number): number[] => cut(band(PULLED, f), 52, 24, 1, 48).flatMap(([hex], y) => (hex === P.lampLit ? [y] : []))
-    expect(bows(12)).toEqual(bows(11).map((y) => y - 1).filter((y) => y >= 0))
-    expect(bows(3).length).toBeGreaterThan(1)
-    expect(cut(band(PULLED, 3, true), 40, 24, 24, 48)).toEqual(cut(band(PULLED, 40, true), 40, 24, 24, 48))
   })
 })
 
