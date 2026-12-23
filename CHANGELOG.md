@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: World 5's music, "Loose Springs": a clockwork piece in D major with a bouncing bass and a sneaking tune. All four earlier worlds answer in its rests with a few notes of their own. It is registered as the `world-5` track, on the same loudness as World 4's; no level plays it yet.
+- feat: World 5's music, "Loose Springs": a clockwork piece in D major with a bouncing bass and a sneaking tune. Each of the four earlier worlds answers it once with a few notes of its own. It is registered as the `world-5` track, on the same loudness as World 4's; no level plays it yet.
 
 ## v0.45.0
 

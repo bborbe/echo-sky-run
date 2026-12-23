@@ -3,8 +3,8 @@
  * bouncing bass and a sneaking tune of its own.
  *
  * Bass and drums drive, as in World 4's "Thunder Shift", with about as many bass notes and chord changes a second.
- * The clock ticks quietly on the beat and never between. The four earlier worlds answer in the tune's rests: the
- * opening notes of each, in the rhythm of the piece. Long notes stay below 1.5 kHz, where the Echo's sounds begin.
+ * The clock ticks quietly on the beat and never between. The four earlier worlds each answer the tune once, partly
+ * over it: their opening notes, in the rhythm of the piece. Long notes stay below 1.5 kHz, where the Echo's sounds begin.
  */
 import { hz } from './recipes.ts'
 import {

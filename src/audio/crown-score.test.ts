@@ -47,7 +47,7 @@ describe('World 5’s music: Loose Springs', () => {
       const starts = new Set(voices.map((v) => +(v.at / beat).toFixed(6)))
       for (let bar = 0; bar < version.bars; bar++) {
         expect(starts.has(bar * version.beatsPerBar), `${name}, bar ${bar + 1}`).toBe(true)
-        expect([...starts].filter((at) => at >= bar * version.beatsPerBar && at < (bar + 1) * version.beatsPerBar).length, `${name}, bar ${bar + 1}`).toBeGreaterThanOrEqual(name === 'bass' && bar !== 15 ? 2 : 1)
+        expect([...starts].filter((at) => at >= bar * version.beatsPerBar && at < (bar + 1) * version.beatsPerBar).length, `${name}, bar ${bar + 1}`).toBeGreaterThanOrEqual(name === 'bass' ? 2 : 1)
       }
     }
   })
