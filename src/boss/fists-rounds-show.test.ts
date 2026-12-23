@@ -369,9 +369,9 @@ describe('board, plate and bubble follow the round', () => {
 })
 
 describe('a bubble from before a hit', () => {
-  it('is gone with the hit, also when that ends the round', () => {
+  it.each([['a first hit', 0, 1], ['the hit that ends the round', 1, 2]])('is gone with %s', (_name, hitsBefore, roundAfter) => {
     const { sim, field } = room(1)
-    hit(sim, field)
+    for (let n = 0; n < hitsBefore; n += 1) hit(sim, field)
     hold(sim, 40, () => fistsLampLit(field.state))
     fall(sim, FISTS_CENTER_X, 100 + 24)
     stepSim(sim, NO_INPUT)
@@ -379,7 +379,7 @@ describe('a bubble from before a hit', () => {
     hold(sim, 40, () => field.state.bumpCooldown === 0)
     expect(find(field, 'fists-bubble-clonk')).toBeDefined()
     hit(sim, field)
-    expect(field.state.round).toBe(2)
+    expect(field.state.round).toBe(roundAfter)
     for (let i = 0; i < 100; i += 1) {
       expect(sprites(field).filter((s) => s.name.startsWith('fists-bubble')), `frame ${i}`).toEqual([])
       put(sim, 40)
