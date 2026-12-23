@@ -100,6 +100,17 @@ import {
   timerRingMask,
 } from './fx.ts'
 import { outlined, type Keys, type Mask } from './mask.ts'
+import {
+  CLOCK_DOOR_FRAME,
+  CLOCK_DOOR_LEAF,
+  CLOCK_DOOR_SEAL,
+  CLOCK_KEYS,
+  CLOCK_SWITCH,
+  CLOCK_SWITCH_LIT,
+  RELIC_GEM,
+  TRACK_KEYS,
+  TRACK_STOP,
+} from './closing.ts'
 import { GLOW_SEED, GLOW_SEED_KEYS } from './seed.ts'
 import { PIP_KEYS, PIP_SMALL, PIP_SUPER, type PipFrames, type PipPose } from './pip.ts'
 import {
@@ -245,6 +256,15 @@ const DRAWN: readonly Animation[] = [
   { name: 'spike-beetle-crown', kind: 'prop', keys: SPIKE_BEETLE_CROWN_KEYS, frames: [SPIKE_BEETLE_CROWN], moves: false },
   // World 3's glow seed: a well treasure of its own, and the picture on the lock of its gate.
   { name: 'glow-seed', kind: 'prop', keys: GLOW_SEED_KEYS, frames: [GLOW_SEED], moves: false },
+  // World 3's clock doors: the switch dark and lit, the door's frame, one leaf and its seal; the stop where a
+  // sweeping slab turns; and the Relic Coin as a gem.
+  { name: 'clock-switch', kind: 'prop', keys: CLOCK_KEYS, frames: [CLOCK_SWITCH], moves: false },
+  { name: 'clock-switch-lit', kind: 'prop', keys: CLOCK_KEYS, frames: [CLOCK_SWITCH_LIT], moves: false },
+  { name: 'clock-door-frame', kind: 'prop', keys: CLOCK_KEYS, frames: [CLOCK_DOOR_FRAME], moves: false },
+  { name: 'clock-door-leaf', kind: 'prop', keys: CLOCK_KEYS, frames: [CLOCK_DOOR_LEAF], moves: false },
+  { name: 'clock-door-seal', kind: 'fx', keys: CLOCK_KEYS, frames: [CLOCK_DOOR_SEAL], moves: false },
+  { name: 'track-stop', kind: 'prop', keys: TRACK_KEYS, frames: [TRACK_STOP], moves: false },
+  { name: 'relic-gem', kind: 'prop', keys: CLOCK_KEYS, frames: [RELIC_GEM], moves: false },
   { name: 'gust-wing-fly', kind: 'character', keys: GUST_WING_KEYS, frames: GUST_WING_FLY, moves: true },
   { name: 'chaser-bot-walk', kind: 'character', keys: CHASER_BOT_KEYS, frames: CHASER_BOT_WALK, moves: true },
   { name: 'nimbus-fly', kind: 'character', keys: NIMBUS_KEYS, frames: NIMBUS_FLY, moves: true },

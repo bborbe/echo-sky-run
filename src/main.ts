@@ -5,7 +5,7 @@ import { createAutopilotDriver } from './autopilot-driver.ts'
 import { createImperfectDriver } from './toolkit/imperfect.ts'
 import { IMPERFECT_DEFAULT_LEVEL, imperfectPlacementsFor, imperfectPlays, imperfectRefusal } from './levels/imperfect-levels.ts'
 import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.ts'
-import { SoundWatcher } from './audio/events.ts'
+import { roomSoundsOf, SoundWatcher } from './audio/events.ts'
 import { HarbourWatch, SIGNAL_NOTE } from './game/harbour-watch.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { musicTrackFor, type MusicTrack } from './audio/score.ts'
@@ -55,7 +55,7 @@ import { PipAnimator } from './render/pose.ts'
 import { renderLevelMap, type MapOverlayOptions } from './render/level-map.ts'
 import { sprintTrace } from './toolkit/level-map-trace.ts'
 import { FUN_LEVELS } from './levels/fun-levels.ts'
-import { INK, paletteFor, skyFor } from './render/art/palette.ts'
+import { INK, paletteFor, PRISM_PAINT, skyFor } from './render/art/palette.ts'
 import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } from './render/renderer.ts'
 import type { WorldState } from './render/world.ts'
 import { focusedLevelId, worldStateOf } from './render/preview.ts'
@@ -454,6 +454,16 @@ function showSignHint(): void {
   el.style.cssText =
     'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
     'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
+  // A room in the dark whose board is about doors says its line larger, in the clocks' own brass, and over the
+  // board: at the bottom it lay on the hole it sends the player down.
+  const kit = artKitFor(currentLevel)
+  if (kit?.name === 'prism-hollow' && kit.board === 'door') {
+    el.style.fontSize = '18px'
+    el.style.bottom = 'auto'
+    el.style.top = '20px'
+    el.style.color = PRISM_PAINT.amberLit
+    el.style.border = `1px solid ${PRISM_PAINT.amber}`
+  }
   document.body.append(el)
   signHintEl = el
   setTimeout(() => el.remove(), 6000)
@@ -627,6 +637,7 @@ function newSim(): SimState {
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
   const kit = artKitFor(currentLevel)
   sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
+  sounds.room = roomSoundsOf(kit)
   if (spawnPoint !== null) {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y

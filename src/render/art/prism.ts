@@ -5,7 +5,7 @@
 // kit is drawn in that colour. Below the line the rock is darker than the cavern behind it, so the
 // ground reads as a silhouette even with the colours taken away.
 
-import type { ArtKit, CrystalTint, PrismDecor, PrismKit } from '../../levels/art-kit.ts'
+import type { ArtKit, CrystalTint, PrismDecor, PrismKit, TileRegion } from '../../levels/art-kit.ts'
 import type { Enemy } from '../../game/enemies.ts'
 import { TILE } from '../../physics/constants.ts'
 import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
@@ -173,6 +173,34 @@ function drawBasaltCell(pen: Pen, map: TileMap, col: number, row: number, air: F
     }
   }
 }
+
+/**
+ * One solid cell of crystal in the rock's own plates: the colours of the one-way slabs, so it is plainly
+ * something solid, whole where the basalt round it is cracked, with the rock's edges where it meets the air.
+ */
+function drawCrystalCell(pen: Pen, map: TileMap, col: number, row: number): void {
+  const open = (c: number, r: number): boolean => c >= 0 && c < map.cols && r >= 0 && r < map.rows && !isSolid(tileAt(map, c, r))
+  const [left, right, up, down] = [open(col - 1, row), open(col + 1, row), open(col, row - 1), open(col, row + 1)]
+  for (let ly = 0; ly < TILE; ly++) {
+    for (let lx = 0; lx < TILE; lx++) {
+      const x = col * TILE + lx
+      const y = row * TILE + ly
+      if (up && ly === 0) pen.dot(x, y, 'lip')
+      else if ((left && lx === 0) || (right && lx === TILE - 1) || (down && ly === TILE - 1)) pen.dot(x, y, 'outline')
+      else if (left && lx === 1) pen.dot(x, y, 'slabLit')
+      else if (right && lx === TILE - 2) pen.dot(x, y, 'crustDark')
+      else {
+        const plate = plateAt(x * 1.7, y * 1.15)
+        const face = hash(Math.floor((x + y * 0.55) / 9), Math.floor(plate.id * 97))
+        if (plate.seam < 1.3) pen.dot(x, y, 'basaltLit')
+        else if (plate.seam < 2.6) pen.dot(x, y, 'slabLit')
+        else pen.dot(x, y, face > 0.8 ? 'crust' : face > 0.34 ? 'slab' : 'crustDark')
+      }
+    }
+  }
+}
+const inRegion = (r: TileRegion, col: number, row: number): boolean => col >= r.fromCol && col <= r.toCol && row >= r.fromRow && row <= r.toRow
+
 /** How far a broken column end may hang below the rock it belongs to. */
 export const DRIP = 4
 
@@ -326,7 +354,8 @@ export function prismGrid(map: TileMap, kit: PrismKit): KitGrid {
     for (let col = 0; col < map.cols; col++) {
       const ch = tileAt(map, col, row)
       if (ch === QUESTION) continue
-      if (isSolid(ch)) drawBasaltCell(pen, map, col, row, air)
+      if (isSolid(ch) && kit.crystalRock?.some((r) => inRegion(r, col, row)) === true) drawCrystalCell(pen, map, col, row)
+      else if (isSolid(ch)) drawBasaltCell(pen, map, col, row, air)
       else if (isOneWay(ch)) drawSlab(pen, map, col, row)
     }
   }

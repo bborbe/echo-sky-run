@@ -238,9 +238,10 @@ export interface PrismKit {
   readonly horizon?: Pick<Horizon, 'sink'>
   /**
    * What the board at the level's `i` teaches. Absent is the Echo lesson every kit shares; `warp` is
-   * the drop and return: leave the ghost at the rim, drop into the well, and come back up to it.
+   * the drop and return: leave the ghost at the rim, drop into the well, and come back up to it; `door` is
+   * the ghost left at a shut door, the switch touched far from it, and the way back through the open one.
    */
-  readonly board?: 'warp'
+  readonly board?: 'warp' | 'door'
   /**
    * Gate columns of this room's glow wells whose slow light is warm amber instead of the base rose.
    * Absent: every lit well keeps the base rose look, as every older room draws it.
@@ -253,7 +254,42 @@ export interface PrismKit {
   readonly wakeWells?: readonly number[]
   /** Show the short `SUPER` sign when the midpoint flag makes Pip Super. Absent: no sign. */
   readonly superSign?: boolean
+  /**
+   * Switch-started doors drawn as shutters with a clock: lamps in the lintel, a dial round the switch, and a
+   * light on the wire that runs out towards the door. Their opening, ticking and shutting is heard. Absent: a
+   * plain bar, its plain wire, and no sound.
+   */
+  readonly clockDoors?: boolean
+  /** Moving walls drawn as a slab of cut crystal on a rail, with a thud where it turns. Absent: the plain bar. */
+  readonly slabWalls?: boolean
+  /** A Glow-Bat that flies into rock is seen and heard to crash. Absent: it just stops. */
+  readonly batCrash?: boolean
+  /** Relic Coins drawn as cut gems. Absent: plain squares. */
+  readonly gemCoins?: boolean
+  /** How tall the checkpoint flags stand, in px, where a step hangs right over one. Absent: their full three tiles. */
+  readonly flagPx?: number
+  /** Solid tiles of thick cut crystal rather than basalt. */
+  readonly crystalRock?: readonly TileRegion[]
+  /** Holes in the floor whose end shows from above. */
+  readonly shafts?: readonly PrismShaft[]
+  /** A great clock hanging over the door in column `door`: its crystals burn down while that door's clock runs. */
+  readonly greatClock?: GreatClock
+  /** True to leave the giant glowcaps off the painted shore: near a high ledge they pass for something to bounce on. */
+  readonly bareShore?: boolean
   readonly decor?: readonly PrismDecor[]
+}
+
+/** A hole in the floor, its open tiles: `lit` has ground under it and light coming up, `void` has none. */
+export interface PrismShaft extends TileRegion {
+  readonly end: 'lit' | 'void'
+}
+
+/** The great clock: its hub in tiles, its reach in px, and its door's column. It hangs from the rock above it. */
+export interface GreatClock {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+  readonly door: number
 }
 
 /** How a level stands in front of the shared horizon. */

@@ -27,6 +27,8 @@
 // him against rock and passes through him), a tunnel no taller than the wall (8 rows), and a flat floor
 // with no dip under the track.
 
+import type { PrismKit } from '../art-kit.ts'
+
 /** The columns the first look takes: everything from step 3 on stands this much further right. */
 const LOOK_COLS = 17
 const COLS = 120 + LOOK_COLS
@@ -193,13 +195,93 @@ function buildRows(): readonly string[] {
   return grid.map((row) => row.join(''))
 }
 
+/**
+ * The cave's look for this room. Brass is what runs on a clock: doors, switches and the wires between them.
+ * Cut crystal in the slabs' own violet is what is solid: the sweeping wall, and the thin wall the first bat
+ * flies into. The light says where the way is: cyan at the start, amber out of the hole that has ground under
+ * it and none out of the drop that has not, and rose from the ledge on towards the last door, where the great
+ * clock hangs. No glowcaps anywhere: beside a high ledge they pass for something to bounce on.
+ */
+const ART_KIT: PrismKit = {
+  name: 'prism-hollow',
+  board: 'door',
+  superSign: true,
+  clockDoors: true,
+  slabWalls: true,
+  batCrash: true,
+  gemCoins: true,
+  bareShore: true,
+  // The step over the second flag hangs clear of it.
+  flagPx: 30,
+  crystalRock: [{ fromCol: CLOSING.lookWall, toCol: CLOSING.lookWall, fromRow: CLOSING.lookRoofRow, toRow: FLOOR_ROW + 1 }],
+  shafts: [
+    { fromCol: CLOSING.chute2, toCol: CLOSING.chute2, fromRow: FLOOR_ROW, toRow: CLOSING.lower2Row - 1, end: 'lit' },
+    { fromCol: CLOSING.dropFirst, toCol: CLOSING.dropLast, fromRow: FLOOR_ROW, toRow: ROWS - 1, end: 'void' },
+  ],
+  greatClock: { col: CLOSING.door5 - 2.8, row: FLOOR_ROW - 5.8, reach: 44, door: CLOSING.door5 },
+  decor: [
+    // Step 1: cool and plain, so the brass is the only warm thing in it.
+    { kind: 'sling', col: 7, row: 11, tiles: 3 },
+    { kind: 'chain', col: 4, row: 7, length: 12, lamp: 'cyan' },
+    { kind: 'chain', col: 12, row: 7, length: 8, lamp: 'cyan' },
+    { kind: 'crystals', col: 1.8, floorRow: 14, height: 18, tint: 'cyan' },
+    { kind: 'crystals', col: 11, floorRow: 14, height: 14, tint: 'violet' },
+    { kind: 'crystals', col: 16.5, floorRow: 14, height: 14, tint: 'cyan' },
+
+    // Step 2: the walkway, the stairs back up, the passage under the hole.
+    { kind: 'chain', col: 25, row: 4, length: 6, lamp: 'cyan' },
+    { kind: 'crystals', col: 27.5, floorRow: 8, height: 13, tint: 'violet' },
+    { kind: 'sling', col: 20, row: 8, tiles: 3 },
+    { kind: 'sling', col: 20, row: 11, tiles: 3 },
+    { kind: 'sling', col: 20, row: 14, tiles: 3 },
+    { kind: 'sling', col: 20, row: 17, tiles: 3 },
+    { kind: 'sling', col: 20, row: 20, tiles: 3 },
+    { kind: 'sling', col: 38, row: 8, tiles: 2 },
+    { kind: 'chain', col: 42, row: 4, length: 10, lamp: 'violet' },
+    { kind: 'crystals', col: 25, floorRow: 23, height: 13, tint: 'cyan' },
+    { kind: 'crystals', col: 31, floorRow: 23, height: 11, tint: 'violet' },
+
+    // The first look: a dim shaft, and the bat's cave lit behind its crystal wall.
+    { kind: 'crystals', col: 46, floorRow: 14, height: 12, tint: 'cyan' },
+    { kind: 'chain', col: 49, row: 7, length: 8, lamp: 'cyan' },
+    { kind: 'crystals', col: 55.5, floorRow: 19, height: 26, tint: 'violet' },
+    { kind: 'crystals', col: 59.5, floorRow: 19, height: 38, tint: 'cyan' },
+    { kind: 'crystals', col: 63.5, floorRow: 19, height: 18, tint: 'violet' },
+    { kind: 'chain', col: 60, row: 5, length: 22, lamp: 'violet' },
+
+    // Step 3: the bat's stretch.
+    { kind: 'crystals', col: 68.5, floorRow: 14, height: 16, tint: 'cyan' },
+    { kind: 'chain', col: 70, row: 3, length: 24, lamp: 'cyan' },
+    { kind: 'crystals', col: 74.5, floorRow: 14, height: 13, tint: 'violet' },
+    { kind: 'crystals', col: 82, floorRow: 14, height: 11, tint: 'cyan' },
+
+    // Step 4: every step up hangs from its chains. Nothing grows in the slab's way.
+    { kind: 'sling', col: 86, row: 11, tiles: 1 },
+    { kind: 'sling', col: 87, row: 9, tiles: 2 },
+    { kind: 'crystals', col: 90, floorRow: 7, height: 12, tint: 'cyan' },
+    { kind: 'sling', col: 110, row: 4, tiles: 1 },
+    { kind: 'crystals', col: 107.5, floorRow: 7, height: 16, tint: 'violet' },
+
+    // Step 5: rose light, brighter the nearer the last door.
+    { kind: 'crystals', col: 113, floorRow: 7, height: 20, tint: 'rose' },
+    { kind: 'chain', col: 115, row: 0, length: 26, lamp: 'rose' },
+    { kind: 'crystals', col: 117.5, floorRow: 7, height: 14, tint: 'violet' },
+    { kind: 'chain', col: 119.5, row: 7, length: 16, lamp: 'rose' },
+    { kind: 'crystals', col: 120.8, floorRow: 14, height: 18, tint: 'rose' },
+    { kind: 'crystals', col: 128.6, floorRow: 14, height: 18, tint: 'rose' },
+    { kind: 'chain', col: 130.5, row: 7, length: 12, lamp: 'rose' },
+    { kind: 'crystals', col: 131, floorRow: 14, height: 26, tint: 'violet' },
+    { kind: 'crystals', col: 135, floorRow: 14, height: 20, tint: 'rose' },
+  ],
+}
+
 /** The room's id and name, its rules, its sign text, and the dark cave look and music of World 3. */
 export const LEVEL_META = {
   id: 'test-closing-time',
   name: 'CLOSING TIME',
   warp: true,
   oneEcho: true,
-  artKit: { name: 'prism-hollow' },
+  artKit: ART_KIT,
   music: 'world-3',
   hint: SIGN_TEXT,
   // Door 2 is what the line is about: through it, the text goes (at the Glow-Bat the ghost is bait).
