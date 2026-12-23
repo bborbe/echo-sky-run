@@ -317,6 +317,30 @@ export function tileGroups(unlocked: (levelId: string) => boolean = () => true):
     .filter((group) => group.items.length > 0)
 }
 
+/**
+ * Test-only rows for the tile view's scrolling check, reached only through `?tileRows=<n>`: the
+ * worlds that do not exist in the shipped game yet (World 5 and the hidden bonus world). Their tiles
+ * carry the first shipped level's id, so each one previews and starts a real level; nothing here
+ * adds a catalogue entry or touches the shipped list. `extra` is how many more rows the check wants.
+ */
+const TEST_TILE_ROWS: readonly { readonly set: string; readonly labels: readonly string[] }[] = [
+  { set: 'WORLD 5', labels: ['5-1', '5-2', '5-3'] },
+  { set: 'BONUS WORLD', labels: ['B-1', 'B-2'] },
+]
+
+export function testTileGroups(extra: number, unlocked: (levelId: string) => boolean = () => true): readonly TileGroup[] {
+  if (extra <= 0) return []
+  return TEST_TILE_ROWS.slice(0, Math.min(extra, TEST_TILE_ROWS.length)).map((row) => ({
+    set: row.set,
+    items: row.labels.map((label) => ({
+      id: 'level' as const,
+      label,
+      level: '1-1',
+      ...(unlocked('1-1') ? {} : { locked: true }),
+    })),
+  }))
+}
+
 /** The index of `levelId` in `items`, or 0 when it is absent — the focus to restore on return. */
 export function tileIndexFor(items: readonly MenuItem[], levelId: string | null): number {
   const index = levelId === null ? -1 : items.findIndex((item) => item.level === levelId)
