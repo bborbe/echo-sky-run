@@ -127,8 +127,11 @@ jobs:
       # named after their content, which a deploy used to remove: the game stayed blank. So the root's files of
       # the last hour stay, at most ten versions of them. `assets/versions.json` on the live site says which;
       # this job reads only the public site and needs no right for it. Previews keep nothing.
-      # No old file is worth a failed deploy: whatever cannot be read is left out with a warning.
+      # No old file is worth a failed or late deploy: whatever cannot be read is left out with a warning, and
+      # after two minutes the deploy goes on with what is there. So the list is written before the downloads.
       - name: Keep the files of the last hour
+        timeout-minutes: 2
+        continue-on-error: true
         env:
           LIVE: https://bborbe.github.io/echo-sky-run
         run: |
@@ -141,11 +144,11 @@ jobs:
             [.[] | .files |= map(select(type == "string" and test("^[A-Za-z0-9_-][A-Za-z0-9_.-]*$")))
              | select(.files != $mine) | .until //= $now | select(.until > $now - 3600)]
             | sort_by(-.until) | .[:10]' <<<"$old") || { echo "::warning::the list of old versions is broken"; old='[]'; }
+          jq -c --argjson mine "$mine" '{versions: ([{until: null, files: $mine}] + .)}' <<<"$old" > site/assets/versions.json
           for f in $(jq -r '[.[].files[]] | unique | .[]' <<<"$old"); do
             [ -e "site/assets/$f" ] && continue
             curl -fsS --max-time 30 -o "old-file" "$LIVE/assets/$f" && mv old-file "site/assets/$f" || echo "::warning::old file $f is gone"
           done
-          jq -c --argjson mine "$mine" '{versions: ([{until: null, files: $mine}] + .)}' <<<"$old" > site/assets/versions.json
           jq . site/assets/versions.json
           du -sh site/assets
       - name: Setup Pages
