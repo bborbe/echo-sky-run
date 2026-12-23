@@ -10,6 +10,14 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: level 2-3, Hook and Sail: the accepted room `?level=test-2-3` as a shipped level, with nets to climb, two Hook-Gulls that guard their place (in this level only) and the airship's sails. It has its own medal table (author 3441, gold 4588, silver 5735, bronze 6882 frames), a golden replay, and four scripted routes: the careful clear, all three Relic Coins in one run, a missed moment recovered, and the fast line that earns the author medal. A scripted route can hold Up and wait for any condition, the blind-jump check sees leaps off nets, check M ends an Echo's job at a net too, and taking a gull out of a map leaves the net behind it.
+
+- feat: the line and the box a Hook-Gull aims with are thicker, have a dark edge and lie over the ghost, so they show in front of nets and a pale sky as well. In 2-3 the net at the first gull hangs so that Up alone finds the shaft, for big Pip too, and a painted board before it shows what the gull goes for: a ghost that flies, not one that stands.
+
+- feat: test room `test-2-3` "HOOK AND SAIL", the plain layout of level 2-3, with an opt-in rule for a Hook-Gull that guards its hover place (`gullGuards`) and a test room's own hint-stone line; the Hook-Gull now meets a fast Echo instead of passing behind it.
+
+- feat: the art of the 2-3 room `?level=test-2-3`, in the Brasswater Harbour look: an airship with a gas bag, a keel and big sails that fill in the wind behind and beside her rigging, a boom with the gull's nest that shows from the quay, and a crane, davits and sheer-legs that the loose nets hang from. A Hook-Gull that guards its place now shows it: wings spread and red eyes, only where the rule is on. Any Hook-Gull shows a red `!` once it aims at a ghost. In the moment the gull sinks into the sea with a splash, with the existing splash sound.
+
 - feat: a claimed checkpoint flag in World 3's cave is told from an unclaimed one at a glance, by its shape as well as its colour: unclaimed, a dull cloth hangs limp on the pole; claimed, a broad green and cream one flies from its top, moved by the run's own frames and still with reduced motion. The other worlds' flags and the goal flag are unchanged.
 
 - feat: the Clockwork Baron's FISTS fight in the test room `?level=test-fists` has all three rounds: the clap that sticks to an Echo, the charge that trips over one, with their own signs, hints and sounds, and the fall after the sixth hit; level 1-B itself is unchanged.

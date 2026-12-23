@@ -62,6 +62,7 @@ const MOVING = new Set([
   'crate-crab-windup',
   'hook-gull-fly',
   'hook-gull-lock',
+  'hook-gull-guard',
   'nimbus-fly',
   'glow-bat-hover',
   'glow-bat-announce',
@@ -182,6 +183,7 @@ describe('the sprite catalogue', () => {
       'crate-crab-claw',
       'hook-gull-fly',
       'hook-gull-lock',
+      'hook-gull-guard',
       'hook-gull-dive',
       'nimbus-fly',
       'glow-bat-hover',
@@ -236,6 +238,7 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     ['crate-crab-snap', CRATE_CRAB_W, CRATE_CRAB_H],
     ['hook-gull-fly', HOOK_GULL_W, HOOK_GULL_H],
     ['hook-gull-lock', HOOK_GULL_W, HOOK_GULL_H],
+    ['hook-gull-guard', HOOK_GULL_W, HOOK_GULL_H],
     ['hook-gull-dive', HOOK_GULL_W, HOOK_GULL_H],
     ['glow-bat-hover', GLOW_BAT_W, GLOW_BAT_H],
     ['mirror-slime-rest', MIRROR_SLIME_W, MIRROR_SLIME_H],
@@ -270,6 +273,7 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     expect(drawn('crate-crab-claw')).toEqual({ w: 22, h: 12 })
     expect(drawn('hook-gull-fly')).toEqual({ w: 18, h: 18 })
     expect(drawn('hook-gull-lock')).toEqual({ w: 18, h: 18 })
+    expect(drawn('hook-gull-guard')).toEqual({ w: 18, h: 18 })
     expect(drawn('hook-gull-dive')).toEqual({ w: 18, h: 18 })
     expect(drawn('glow-bat-hover')).toEqual({ w: 18, h: 18 })
     expect(drawn('glow-bat-announce')).toEqual({ w: 18, h: 18 })
