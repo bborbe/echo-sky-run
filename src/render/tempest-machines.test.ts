@@ -25,7 +25,13 @@ class Pixels {
   private h = 0
   private data = new Float32Array(0)
   calls = 0
+  private dx = 0
+  private dy = 0
   readonly ctx: Record<string, unknown> = {
+    translate: (x: number, y: number): void => {
+      this.dx += x
+      this.dy += y
+    },
     fillStyle: '#000000',
     globalAlpha: 1,
     fillRect: (x: number, y: number, w: number, h: number): void => {
@@ -55,7 +61,8 @@ class Pixels {
   }
   get wide(): number { return this.w }
   get high(): number { return this.h }
-  private blend(x: number, y: number, r: number, g: number, b: number, a: number): void {
+  private blend(ax: number, ay: number, r: number, g: number, b: number, a: number): void {
+    const [x, y] = [ax + this.dx, ay + this.dy]
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return
     const at = (y * this.w + x) * 4
     const under = this.data[at + 3]
@@ -445,6 +452,23 @@ describe('the showcase room', () => {
       if (cam > 0) most = Math.max(most, px.calls)
     }
     expect(most).toBeLessThan(160)
+  })
+
+  it('paints all its pictures when the room starts, and none in the middle of play', () => {
+    const sim = createSim(MAP, undefined, {})
+    look(sim, 0)
+    const doc = (globalThis as unknown as { document: { createElement: () => unknown } }).document
+    const create = doc.createElement
+    let made = 0
+    doc.createElement = () => {
+      made++
+      return create()
+    }
+    for (let f = 1; f < EEL_PERIOD_F * 2; f += 7) look(sim, f)
+    for (const door of sim.timedDoors) if (door.switched === true) door.openUntil = 900
+    sim.switches.doors[0].open = true
+    look(sim, 800)
+    expect(made).toBe(0)
   })
 
   it('can be walked to the flag by small Pip with one Echo, in half a minute without a stop to look', () => {

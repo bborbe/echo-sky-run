@@ -245,9 +245,16 @@ const BELT_MARK = ['###......', '.###.....', '..###....', '...###...', '....###.
 const EEL_W = 40
 const EEL_H = 22
 
+/** The part of a map's machines that never moves, cut to what is painted; `x`/`y` is where its corner lies in the level. */
+interface StillPicture {
+  readonly canvas: HTMLCanvasElement
+  readonly x: number
+  readonly y: number
+}
+
 /** The machines of a Tempest Works level. One for each painter; what it paints for a map is kept with the map. */
 export class TempestMachines {
-  private readonly maps = new WeakMap<TileMap, { readonly found: MachineMap; readonly picture: HTMLCanvasElement | null }>()
+  private readonly maps = new WeakMap<TileMap, { readonly found: MachineMap; readonly picture: StillPicture | null }>()
   private readonly strips = new Map<string, HTMLCanvasElement>()
   private readonly pictures = new Map<string, HTMLCanvasElement>()
 
@@ -259,17 +266,18 @@ export class TempestMachines {
     if (kept === undefined) {
       const found = findMachines(map)
       kept = { found, picture: this.paintStill(map, found) }
+      this.paintAhead(found, state)
       this.maps.set(map, kept)
     }
     const { found, picture } = kept
     const seen = (x: number, y: number, w: number, h: number): boolean => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H
     if (picture !== null) {
       // The part of it that is in view, and a pixel more for a camera between two.
-      const sx = Math.max(0, Math.floor(camX))
-      const sy = Math.max(0, Math.floor(camY))
-      const w = Math.min(picture.width - sx, Math.ceil(viewW) + 1)
-      const h = Math.min(picture.height - sy, VIEW_H + 1)
-      if (w > 0 && h > 0) ctx.drawImage(picture, sx, sy, w, h, sx, sy, w, h)
+      const x = Math.max(picture.x, Math.floor(camX))
+      const y = Math.max(picture.y, Math.floor(camY))
+      const w = Math.min(picture.x + picture.canvas.width, Math.floor(camX) + Math.ceil(viewW) + 1) - x
+      const h = Math.min(picture.y + picture.canvas.height, Math.floor(camY) + VIEW_H + 1) - y
+      if (w > 0 && h > 0) ctx.drawImage(picture.canvas, x - picture.x, y - picture.y, w, h, x, y, w, h)
     }
     const moved = still ? 0 : frames
     for (const run of found.still) if (run.surface === true) this.slide(ctx, 'still-wave', WAVE_GAP, 3, run, 0, 0, viewW, camX, camY)
@@ -297,10 +305,34 @@ export class TempestMachines {
   // The part that never moves
   // -------------------------------------------------------------------------------------------------
 
-  /** Pools, belts, slots and the posts of an eel's stretch, as large as the map. Null when it has none of them. */
-  private paintStill(map: TileMap, found: MachineMap): HTMLCanvasElement | null {
-    if (found.still.length + found.flow.length + found.belts.length + found.saws.length === 0) return null
-    const [canvas, ctx] = canvasOf(map.cols * TILE, map.rows * TILE)
+  /** Paint every picture this map's machines can need, so that none is painted in the middle of play. */
+  private paintAhead(found: MachineMap, state: WorldState): void {
+    for (const eel of found.eels) {
+      for (const phase of ['calm', 'announcement', 'shock'] as const) {
+        if (phase !== 'calm') this.chargePicture(phase)
+        for (let sway = 0; sway < (phase === 'calm' ? EEL_FRAMES : 1); sway++) this.eelPicture(phase, eel.dir, sway)
+      }
+    }
+    if (found.saws.length > 0) {
+      this.sawPicture('warning', 0)
+      for (let step = 0; step < SAW_STEPS; step++) this.sawPicture('out', step)
+    }
+    for (let i = 0; i < Math.min(PAIR_SIGNS.length, state.switches.switches.length); i++) for (const held of [false, true]) this.platePicture(i, held)
+    if ((state.timedDoors ?? []).length > 0) this.shutterFoot(TILE - 2 * JAMB)
+    for (const run of found.marked) this.strip(run.dir > 0 ? 'flow-right' : 'flow-left', FLOW_GAP, 7)
+    for (const run of found.flow) if (run.surface === true) this.strip(run.dir > 0 ? 'wave-right' : 'wave-left', WAVE_GAP, 3)
+    if (found.still.some((run) => run.surface === true)) this.strip('still-wave', WAVE_GAP, 3)
+    for (const run of found.belts) this.strip(run.dir > 0 ? 'belt-right' : 'belt-left', BELT_GAP, 9)
+  }
+
+  /** Pools, belts, slots and the posts of an eel's stretch. Null when a map has none of them. */
+  private paintStill(map: TileMap, found: MachineMap): StillPicture | null {
+    const runs = [...found.still, ...found.flow, ...found.belts, ...found.saws.map((s) => ({ row: s.row, fromCol: s.col, toCol: s.col }))]
+    if (runs.length === 0) return null
+    const [left, top] = [Math.min(...runs.map((r) => r.fromCol)) * TILE, Math.min(...runs.map((r) => r.row)) * TILE]
+    const [right, foot] = [(Math.max(...runs.map((r) => r.toCol)) + 1) * TILE, (Math.max(...runs.map((r) => r.row)) + 1) * TILE]
+    const [canvas, ctx] = canvasOf(right - left, foot - top)
+    ctx.translate(-left, -top)
     for (const run of [...found.still, ...found.flow]) {
       const [x, y, w] = [run.fromCol * TILE, run.row * TILE, (run.toCol - run.fromCol + 1) * TILE]
       ctx.globalAlpha = 0.9
@@ -316,7 +348,7 @@ export class TempestMachines {
     for (const eel of found.eels) this.paintStretch(ctx, eel)
     for (const run of found.belts) this.paintBelt(ctx, run)
     for (const s of found.saws) this.paintSlot(ctx, map, s.col, s.row)
-    return canvas
+    return { canvas, x: left, y: top }
   }
 
   /** A belt's frame: a black band between two drums, steel and rollers under it. Its top is a floor, so it has the floor's bright line. */
@@ -606,9 +638,7 @@ export class TempestMachines {
         rect(ctx, T.panelDark, x + JAMB, y + j, w - 2 * JAMB, 2)
         rect(ctx, T.trimDark, x + JAMB, y + j + 2, w - 2 * JAMB, 1)
       }
-      ctx.drawImage(this.picture('shutter foot', w - 2 * JAMB, 5, (c) => {
-        for (let i = 0; i < w - 2 * JAMB; i++) for (let j = 0; j < 5; j++) rect(c, Math.floor((i + j) / 3) % 2 === 0 ? T.hazard : T.hazardDark, i, j, 1, 1)
-      }), x + JAMB, y + h - 6)
+      ctx.drawImage(this.shutterFoot(w - 2 * JAMB), x + JAMB, y + h - 6)
     }
     const step = (h - 4) / DOOR_LAMPS
     for (let i = 0; i < DOOR_LAMPS; i++) {
@@ -633,8 +663,18 @@ export class TempestMachines {
   }
 
   private drawPlate(ctx: Ctx, sign: number, x: number, y: number, held: boolean): void {
-    const n = sign % PAIR_SIGNS.length
-    ctx.drawImage(this.picture(`plate ${n} ${held}`, PLATE, PLATE, (c) => paintPlate(c, n, held)), x, y)
+    ctx.drawImage(this.platePicture(sign % PAIR_SIGNS.length, held), x, y)
+  }
+
+  private platePicture(sign: number, held: boolean): HTMLCanvasElement {
+    return this.picture(`plate ${sign} ${held}`, PLATE, PLATE, (c) => paintPlate(c, sign, held))
+  }
+
+  /** The striped foot of a shutter. */
+  private shutterFoot(w: number): HTMLCanvasElement {
+    return this.picture('shutter foot', w, 5, (c) => {
+      for (let i = 0; i < w; i++) for (let j = 0; j < 5; j++) rect(c, Math.floor((i + j) / 3) % 2 === 0 ? T.hazard : T.hazardDark, i, j, 1, 1)
+    })
   }
 
   private drawJambs(ctx: Ctx, x: number, y: number, w: number, h: number): void {
@@ -717,6 +757,7 @@ const BOW = 5
 const SAW_TEETH = 8
 /** Pictures from one tooth's place to the next one's. */
 const SAW_STEPS = 6
+/** Pictures of its sway while it dozes; it holds still otherwise. */
 const EEL_FRAMES = 4
 /** The charged water repeats over this many tiles. */
 const CHARGE_TILES = 4
@@ -769,7 +810,7 @@ function paintEel(ctx: Ctx, phase: EelPhase, dir: 1 | -1, sway: number): void {
       const head = Math.hypot(x - headX, y - midY) <= headR
       const under = y > (head ? midY + 2 : back(x) + 0.8)
       const stripe = !head && Math.floor(x / 4) % 2 === 0
-      dot(phase === 'shock' ? (stripe ? T.hole : P.waterLit) : under ? P.eelBelly : stripe ? P.eelDark : P.eel, x, y)
+      dot(phase === 'shock' ? (stripe ? T.hole : P.eel) : under ? P.eelBelly : stripe ? P.eelDark : P.eel, x, y)
     }
   }
   if (phase === 'shock') for (let y = 1; y < EEL_H - 1; y++) for (let x = 0; x < EEL_W; x++) if (Math.hypot(x - headX, y - midY) <= headR) dot(P.eel, x, y)
