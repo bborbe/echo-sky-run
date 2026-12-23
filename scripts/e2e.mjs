@@ -752,7 +752,8 @@ try {
       const api = window.__echoSkyRun
       const canvas = document.querySelector('#game')
       const row = api.menuRows().rows[api.menu().items.indexOf(text)]
-      return { x: ((row.x + row.w / 2) * innerWidth) / canvas.width, y: ((row.y + row.h / 2) * innerHeight) / canvas.height }
+      const toY = innerHeight / canvas.height
+      return { x: ((row.x + row.w / 2) * innerWidth) / canvas.width, y: (row.y + row.h / 2) * toY, top: row.y * toY, bottom: (row.y + row.h) * toY }
     }, label)
   }
   const point = async (screen, label) => {
@@ -848,9 +849,11 @@ try {
     JSON.stringify({ overSettings, overResume, resumed }),
   )
 
-  // QUIT lies over 2-B in the level selection it opens. A double click on it must not start 2-B.
+  // QUIT lies partly over 2-B in the level selection it opens. A double click where the two overlap must not
+  // start 2-B.
   await mousePage.keyboard.press('KeyP')
-  const quitAt = { x: tileUnder.x, y: (await rowPoint('pause', 'QUIT')).y }
+  const quitRow = await rowPoint('pause', 'QUIT')
+  const quitAt = { x: tileUnder.x, y: (Math.max(quitRow.top, tileUnder.top) + Math.min(quitRow.bottom, tileUnder.bottom)) / 2 }
   await mousePage.mouse.move(quitAt.x, quitAt.y)
   const overQuit = await menuNow()
   await mousePage.mouse.down()
