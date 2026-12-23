@@ -148,6 +148,11 @@ export interface SimRules {
   /** The level's glow wells (`glow-well.ts`). Absent on every shipped level. */
   readonly wells?: readonly GlowWellSpec[]
   /**
+   * Echo switches placed by cell instead of by an `s` tile, for a switch that shares its cell with something
+   * else: a Mirror-Slime whose home is the plate. Each works exactly like an `s`. Absent on every shipped level.
+   */
+  readonly plates?: readonly { readonly col: number; readonly row: number }[]
+  /**
    * World 5's Echo limit per room: how many Echoes may be placed in one room. A room is the stretch
    * between two checkpoints (or the level start and the first, or the last and the goal); passing a
    * checkpoint starts the next room with the full count again. When the count is spent and no Echo is
@@ -653,6 +658,11 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
   const switches = createSwitchField()
   for (const spawnPoint of findSwitchSpawns(map)) {
     switches.switches.push(createSwitch(spawnPoint.x, spawnPoint.y))
+  }
+  for (const cell of rules.plates ?? []) {
+    // An `s` in the same cell is that switch already, and so is the same cell named twice.
+    if (switches.switches.some((sw) => sw.x === cell.col * TILE && sw.y === cell.row * TILE)) continue
+    switches.switches.push(createSwitch(cell.col * TILE, cell.row * TILE))
   }
   for (const spawnPoint of findDoorSpawns(map)) {
     switches.doors.push(createDoor(spawnPoint.x, spawnPoint.y))

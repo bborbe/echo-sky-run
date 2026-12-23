@@ -12,7 +12,7 @@ import type { ProfileRules } from '../toolkit/level.ts'
 /** The fields of a level's or test room's metadata that change how its sim runs. */
 export type RuleMeta = Pick<
   LevelMeta,
-  'id' | 'echoMomentum' | 'echoByRunKey' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'echoLimit' | 'goggles' | 'boss' | 'bossId'
+  'id' | 'echoMomentum' | 'echoByRunKey' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'plates' | 'echoLimit' | 'goggles' | 'boss' | 'bossId'
 >
 /** Every declared rule except the boss: the values a level can hand to any number of runs. */
 export function flagRules(meta: RuleMeta): ProfileRules {
@@ -29,6 +29,8 @@ export function flagRules(meta: RuleMeta): ProfileRules {
     // One Echo at a time, and World 3's glow wells.
     ...(meta.oneEcho === true ? { oneEcho: true } : {}),
     ...(meta.wells !== undefined ? { wells: meta.wells } : {}),
+    // Switches placed by cell, under something that has the cell's letter.
+    ...(meta.plates !== undefined ? { plates: meta.plates } : {}),
     // World 5's Echo limit per room.
     ...(meta.echoLimit !== undefined ? { echoLimit: meta.echoLimit } : {}),
     // The Echo Goggles ride on the level's own metadata, never on an id branch: a level that declares

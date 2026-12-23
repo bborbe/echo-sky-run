@@ -2764,6 +2764,12 @@ export class WorldPainter {
         paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state, this.palette)
       }
     }
+    if (only !== undefined) return
+    // A switch placed by its cell (`SimRules.plates`) has no `s` tile for the loop above to find.
+    for (const sw of state.switches.switches) {
+      if (tileAt(map, sw.x / TILE, sw.y / TILE) === ECHO_SWITCH) continue
+      DRAW_ECHO_SWITCH(ctx, { x: sw.x, floor: sw.y + sw.h, wave }, this.frameLookup, state, this.palette)
+    }
   }
 
   /**
