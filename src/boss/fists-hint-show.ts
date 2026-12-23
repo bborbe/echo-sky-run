@@ -3,10 +3,12 @@
 
 import type { BoxOut } from '../game/props.ts'
 import type { BossEcho } from '../game/sim.ts'
+import { RUN_MAX } from '../physics/constants.ts'
 import {
   clampClapX,
   FISTS_CENTER_X,
   FISTS_CHARGE_H,
+  FISTS_CHARGE_SPEED,
   FISTS_CHARGE_W,
   FISTS_CLAP_HALF_W,
   FISTS_CRASH_F,
@@ -293,17 +295,27 @@ export function fistsFleeWay(state: FistsState, mid: number, feet: number): -1 |
     const outside: -1 | 1 = state.targetX < FISTS_CENTER_X ? -1 : 1
     return off * outside < -INWARD_PX ? (outside < 0 ? 1 : -1) : outside
   }
-  if (state.stage === 'charge-announce' && state.chargeDir !== 0) {
+  const running = state.stage === 'charge'
+  // On his way to an Echo there is still time for a Pip who is running ahead of him.
+  if ((state.stage === 'charge-announce' || (running && state.targetEcho !== null)) && state.chargeDir !== 0) {
     const dir = state.chargeDir
+    if (running && (mid - state.bossX) * dir <= 0) return 0
     if ((mid - FISTS_CENTER_X) * dir <= -(FISTS_CHARGE_W / 2 + PIP_REACH_PX)) return 0
     const back: -1 | 1 = dir < 0 ? 1 : -1
     if (state.targetEcho === null) return back
     // Above his lowered head, or behind the Echo he will trip on.
     if (FISTS_FLOOR_Y - feet > FISTS_CHARGE_H + 4) return 0
     const echoX = state.targetEcho.x + state.targetEcho.w / 2
-    if ((mid - echoX) * dir >= BEYOND_ECHO_PX) return 0
+    // With the Echo close to him his first step hurts beyond it as well, so there Pip has to be clear of that too.
+    const beyond = Math.max((echoX - FISTS_CENTER_X) * dir + BEYOND_ECHO_PX, FISTS_CHARGE_W / 2 + FISTS_CHARGE_SPEED + PIP_REACH_PX)
+    const ahead = (mid - FISTS_CENTER_X) * dir
+    if (ahead >= beyond) return 0
     const wall = dir < 0 ? FISTS_ROOM_LEFT : FISTS_ROOM_RIGHT
-    return Math.abs(wall - echoX) >= BEYOND_ROOM_PX ? dir : back
+    if (Math.abs(wall - echoX) < BEYOND_ROOM_PX) return back
+    if (running) return dir
+    // The quicker way: behind the Echo, or behind his own back. To the Echo Pip has longer, until he gets there.
+    const longer = Math.max(0, beyond - FISTS_CHARGE_W) * (RUN_MAX / FISTS_CHARGE_SPEED)
+    return ahead + FISTS_CHARGE_W / 2 + PIP_REACH_PX < beyond - ahead - longer ? back : dir
   }
   return 0
 }

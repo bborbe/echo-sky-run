@@ -274,7 +274,6 @@ describe('the way out it shows is one', () => {
     for (let echoAt = 32; echoAt <= 352; echoAt += 8) {
       const { sim, field } = room(3, 192, true)
       hold(sim, 192, () => field.state.frames > 100)
-      if (Math.abs(echoAt - FISTS_CENTER_X) < 40) continue
       leaveEcho(sim, echoAt, 60)
       put(sim, echoAt)
       for (let i = 0; i < 25; i += 1) stepSim(sim, NO_INPUT)
@@ -287,6 +286,46 @@ describe('the way out it shows is one', () => {
       expect(fistsLampLit(field.state)).toBe(true)
     }
     expect(fled).toBeGreaterThan(100)
+  })
+
+  it.each([0, 25])('round 3: from anywhere on the floor, wherever the Echo is, %i frames late', (late) => {
+    const hurt: string[] = []
+    let tries = 0
+    for (let echoAt = 32; echoAt <= 352; echoAt += 16) {
+      for (let middle = 22; middle <= 362; middle += 10) {
+        const { sim, field } = room(3, middle, true)
+        leaveEcho(sim, echoAt, 60)
+        for (let i = 0; i < 160 && !fistsLampLit(field.state); i += 1) {
+          const way = i < late ? 0 : fistsFleeWay(field.state, sim.player.x + 6, sim.player.y + sim.player.h)
+          stepSim(sim, { ...NO_INPUT, left: way < 0, right: way > 0 })
+        }
+        expect(fistsLampLit(field.state)).toBe(true)
+        tries += 1
+        if (field.state.damageTaken > 0) hurt.push(`Echo ${echoAt}, Pip ${middle}`)
+      }
+    }
+    expect(tries).toBe(21 * 35)
+    expect(hurt).toEqual([])
+  }, 30_000)
+
+  it.each([-1, 1] as const)('round 3, side %i: a low Echo left beside his middle does not end with no key and a hit', (side) => {
+    for (const [off, steer] of [[22, 18], [16, 12]] as const) {
+      const start = FISTS_CENTER_X + side * off
+      const { sim, field } = room(3, start, true)
+      hold(sim, start, () => hints(field).length > 0)
+      const before = field.state.damageTaken
+      let told = 0
+      for (let i = 0; i < 260 && !fistsLampLit(field.state); i += 1) {
+        // A short hop towards him, the Echo on the way up; from then on only the lit way.
+        const out = i > 30 && caps(field).includes(side < 0 ? 'left*' : 'right*')
+        if (out) told += 1
+        const to = i < steer ? -side : out ? side : 0
+        stepSim(sim, { ...NO_INPUT, jump: i < 12, jumpPressed: i === 0, echoPressed: i === 8, left: to < 0, right: to > 0 })
+      }
+      expect(fistsLampLit(field.state)).toBe(true)
+      expect(told, `from ${start}`).toBeGreaterThan(0)
+      expect(field.state.damageTaken, `from ${start}`).toBe(before)
+    }
   })
 
   it('invites nobody onto a mark that is struck before he can have left the Echo', () => {

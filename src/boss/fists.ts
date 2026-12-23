@@ -742,7 +742,6 @@ export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoR
       if (state.stageFrame >= FISTS_OPEN_ANNOUNCE_F) {
         state.stage = 'charge'
         state.stageFrame = 0
-        state.targetEcho = null
       }
       break
     case 'charge': {
@@ -784,6 +783,7 @@ export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoR
       }
       break
     }
+          state.targetEcho = null
     case 'crash':
       if (state.stageFrame >= FISTS_CRASH_F) {
         state.stage = 'getup'
