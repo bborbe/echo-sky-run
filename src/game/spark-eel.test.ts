@@ -148,6 +148,32 @@ describe('the Spark-Eel stretch', () => {
     expect(sim.forceHit).toBe(true)
   })
 
+  it('takes every run of the next column that connects: a ledge under water does not leave the water beside the eel safe', () => {
+    // The eel's column (col 6) is three rows deep (rows 1..3); the next column (col 7) has a ledge
+    // at row 2, splitting its water into a run above the ledge and one below it, level with the eel.
+    const map = parseLevel([
+      '.S..........F...',
+      '...}}}}}}.......',
+      '...}}}}#}}......',
+      '...}}}Z}}.......',
+      '################',
+    ])
+    const cells = eelStretchCells(map, 6, 3)
+    expect(cells).toContainEqual({ x: 7 * 16, y: 16, w: 16, h: 16 }) // above the ledge
+    expect(cells).toContainEqual({ x: 7 * 16, y: 48, w: 16, h: 16 }) // below the ledge, level with the eel
+    // Pip in the water below the ledge is hit by the shock.
+    const sim = createSim(map, NO_ASSISTS)
+    sim.frames = EEL_CALM_F + EEL_ANNOUNCE_F - 1
+    sim.player.x = 7 * 16
+    sim.player.y = 48
+    sim.player.vx = 0
+    sim.player.vy = 0
+    sim.player.grounded = false
+    stepSim(sim, STILL)
+    expect(eelPhase(sim.frames)).toBe('shock')
+    expect(sim.forceHit).toBe(true)
+  })
+
   it('an eel tile is flowing water in the direction of its neighbour in the row', () => {
     const right = findForceZones(ROOM).filter((z) => z.kind === 'flowing-water' && z.w === 16)
     expect(right.some((z) => z.x === EEL_COL * 16 && z.y === 16 && z.dir === 1)).toBe(true)

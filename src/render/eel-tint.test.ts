@@ -7,7 +7,7 @@ import { createSim } from '../game/sim.ts'
 import { FLOW_RIGHT, SPARK_EEL, parseLevel } from '../physics/tilemap.ts'
 import { INK } from './art/palette.ts'
 import { Juice } from './juice.ts'
-import { PROP_TILES, type WorldState } from './world.ts'
+import { PROP_TILES, eelStretchComputations, eelStretchIndex, resetEelStretchIndex, type WorldState } from './world.ts'
 
 interface Dab {
   readonly x: number
@@ -143,15 +143,43 @@ describe('the Spark-Eel stretch tint', () => {
     expect(steady.ink).not.toBe(shock.ink)
   })
 
-  it('the eel tile itself paints its water and the tint under the body', () => {
+  it('the eel tile itself paints its water and the tint once, under the body', () => {
     const sim = createSim(MAP)
     const paint = PROP_TILES.get(SPARK_EEL)!
     const { ctx, dabs } = makeContext()
     paint(ctx, { x: EEL_COL * 16, floor: 2 * 16, wave: 0 }, () => ({ width: 0, height: 0 }) as HTMLCanvasElement, stateAt(sim, 160))
-    expect(dabs.some((d) => d.ink === INK.amber && d.x === EEL_COL * 16 && d.w === 16 && d.h === 16)).toBe(true)
+    const tints = dabs.filter((d) => d.ink === INK.amber && d.x === EEL_COL * 16 && d.w === 16 && d.h === 16)
+    expect(tints).toHaveLength(1)
     // The body is drawn over the tint: its dark outline comes after the amber.
     const tintIndex = dabs.findIndex((d) => d.ink === INK.amber && d.x === EEL_COL * 16)
     const bodyIndex = dabs.findIndex((d, i) => i > tintIndex && d.ink === INK.outline)
     expect(bodyIndex).toBeGreaterThan(tintIndex)
+  })
+
+  it('works the stretch out once per map, and a level without an eel costs one empty index', () => {
+    resetEelStretchIndex()
+    const sim = createSim(MAP)
+    const paint = PROP_TILES.get(FLOW_RIGHT)!
+    for (let f = 100; f < 110; f++) {
+      for (let col = 2; col < 15; col++) {
+        const { ctx } = makeContext()
+        paint(ctx, { x: col * 16, floor: 2 * 16, wave: 0 }, () => ({ width: 0, height: 0 }) as HTMLCanvasElement, stateAt(sim, f))
+      }
+    }
+    // 13 water cells x 10 frames: still one computation for the map.
+    expect(eelStretchComputations).toBe(1)
+    expect(eelStretchIndex(sim.map)).toBe(eelStretchIndex(sim.map))
+
+    resetEelStretchIndex()
+    const noEel = parseLevel(['.S' + '.'.repeat(17) + 'F', '..' + '}'.repeat(14) + '....', '####################'])
+    const bare = createSim(noEel)
+    for (let f = 100; f < 110; f++) {
+      for (let col = 2; col < 14; col++) {
+        const { ctx } = makeContext()
+        paint(ctx, { x: col * 16, floor: 2 * 16, wave: 0 }, () => ({ width: 0, height: 0 }) as HTMLCanvasElement, stateAt(bare, f))
+      }
+    }
+    expect(eelStretchComputations).toBe(1)
+    expect(eelStretchIndex(noEel).size).toBe(0)
   })
 })
