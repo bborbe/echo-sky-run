@@ -140,17 +140,19 @@ describe('the way through 2-2', () => {
   })
 
   it('keeps the 180 frames on the fast route too', () => {
-    const { sim, watcher, parts } = play(LEVEL_2_2_FAST_ROUTE)
+    const { sim, watcher, parts, gateF } = play(LEVEL_2_2_FAST_ROUTE)
     expect([sim.goalReached, sim.deaths, sim.power]).toEqual([true, 0, 'small'])
     expect(watcher.outOfPicture).toBe(0)
+    expect(gateF).toBeLessThanOrEqual(RIDE_LIMIT_F)
     for (const part of parts.filter((p) => p.fromCol > 105)) expect(part.echoToSolid).toBeLessThanOrEqual(RIDE_LIMIT_F)
   })
 
   it('lets one run take all three coins', () => {
     expect(LEVEL_ROWS.join('').split(RELIC_COIN)).toHaveLength(4)
-    const { sim, watcher } = play(LEVEL_2_2_COIN_ROUTE)
+    const { sim, watcher, gateF } = play(LEVEL_2_2_COIN_ROUTE)
     expect([sim.goalReached, sim.deaths, sim.relicCoins.collected]).toEqual([true, 0, 3])
     expect(watcher.outOfPicture).toBe(0)
+    expect(gateF).toBeLessThanOrEqual(RIDE_LIMIT_F)
   })
 
   it('forgives a missed moment: a fast Echo stops at the stack, he drops to the dock, walks back and the next try lands', () => {
