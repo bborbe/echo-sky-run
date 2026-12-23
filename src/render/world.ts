@@ -33,7 +33,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
-import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, SAW_CUT_F, SAW_PERIOD_F, fanDirection, fanTravel, eelPhase, eelStretchCells, flowDirection } from '../game/forces.ts'
+import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, SAW_CUT_F, SAW_PERIOD_F, fanDirection, fanTravel, findForceZones, eelPhase, eelStretchCells, flowDirection } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -660,6 +660,17 @@ const DRAW_CONVEYOR_RIGHT: PropPainter = (ctx, cell, _frame, state, palette = IN
 
 const DRAW_CONVEYOR_LEFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
   drawBelt(ctx, cell, state, palette, -1)
+}
+
+/** Whether a map has any of World 4's forces, asked once per map. */
+const MAPS_WITH_FORCES = new WeakMap<TileMap, boolean>()
+function hasForces(map: TileMap): boolean {
+  let known = MAPS_WITH_FORCES.get(map)
+  if (known === undefined) {
+    known = findForceZones(map).length > 0
+    MAPS_WITH_FORCES.set(map, known)
+  }
+  return known
 }
 
 /** A lane of air holds one streak every two tiles. */
@@ -4469,6 +4480,8 @@ export class WorldPainter {
     const y = Math.round(ey)
 
     let g = state.juice.ghosts.find((gh) => gh.x === echo.x && gh.y === echo.y)
+    // Where a force moves the Echoes, the picture goes with its Echo.
+    if (hasForces(state.map)) g = state.juice.ghosts.findLast((gh) => gh.echo === echo) ?? g
     if (g === undefined) g = { x: echo.x, y: echo.y, pose: 'idle', frame: 0, facing: 1, superForm: false }
     const flash = !state.juice.reducedMotion && echo.life > (echo.maxLife ?? ECHO_LIFE_F) - 6
     const ghost = this.ghost(g.pose, g.frame, g.facing, g.superForm, flash)

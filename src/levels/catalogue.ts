@@ -161,9 +161,10 @@ export interface LevelMeta {
    */
   readonly music?: MusicTrack
   /**
-   * World 4's combination rule: the earlier Echo uses this level combines, at least two, named from
-   * the `EchoUse` vocabulary (`src/toolkit/level-spec.ts`, excluding `'forces'`). `src/levels/world4.test.ts`
-   * asserts the count and that the level does not clear when a named property is removed.
+   * World 4's combination rule: the earlier Echo uses this level builds on, named from the `EchoUse`
+   * vocabulary (`src/toolkit/level-spec.ts`, excluding `'forces'`). `src/levels/world4.test.ts` asserts
+   * that neither of the level's scripted routes clears it when a named use, or one of its `forces`, is
+   * taken away. That is not a proof that nobody can: the spec's notes name the rare shortcuts.
    */
   readonly combines?: readonly EchoUse[]
   /**
@@ -171,8 +172,8 @@ export interface LevelMeta {
    * still be opened by link (`?level=4-1`) for testing. Absent (the default) lists the level as usual.
    */
   readonly unlisted?: boolean
-  /** The one world 4 force this level places (`src/game/forces.ts` `ForceKind`). */
-  readonly force?: ForceKind
+  /** The world 4 forces this level places (`src/game/forces.ts` `ForceKind`): exactly the ones on its map. */
+  readonly forces?: readonly ForceKind[]
 }
 
 export interface LevelEntry extends LevelMeta {
