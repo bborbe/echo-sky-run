@@ -28,6 +28,8 @@
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c' Relic Coin,
 // '>' and '<' belts, 'z' saw blade, 'r' Chaser-Bot, 'p' piston, '=' a board to jump up through.
 
+import type { HallWindow, TempestKit } from '../art-kit.ts'
+
 const COLS = 152
 const ROWS = 34
 /** The floor of steps 1, 2, 4 and 5. */
@@ -125,9 +127,45 @@ function buildRows(): readonly string[] {
 /** The rows the test-room loader reads. */
 export const LEVEL_ROWS = buildRows()
 
-/** The room's id and name, and its sign. */
+/** Tall arched windows: their left edges, and the row, width and height they share. */
+const arches = (cols: readonly number[], row: number, tiles: number, height: number): readonly HallWindow[] =>
+  cols.map((col) => ({ col, row, tiles, height, arch: true }))
+
+/** The halls of the works. Behind the block of step 6 and the saws the wall stays plain, so that nothing there looks like a part of them. */
+const ART_KIT: TempestKit = {
+  name: 'tempest-works',
+  horizon: { sink: 0.1 },
+  halls: [
+    {
+      fromCol: 1, toCol: COLS - 2, fromRow: 0, toRow: ROWS - 1,
+      pit: { fromCol: HOLES_A[0], toCol: HOLES_A[1], fromRow: ROW_A, toRow: ROWS - 1 },
+      posts: [10.6, 21.6, 52.6, 62.6, 72.6, 116.6, 127.6],
+      windows: [
+        ...arches([3, 13.6, 24.4], 19, 5.4, 8.4),
+        ...arches([54.6, 64.6], 19, 5.4, 8.4),
+        ...arches([74.6], 9, 5.4, 11),
+        ...arches([87.6], 7.6, 4.8, 8),
+        ...arches([107.4], 5.6, 5, 8.6),
+        ...arches([119.4], 9.4, 5.6, 9.6),
+        ...arches([141], 5.4, 5.4, 8),
+      ],
+    },
+  ],
+  decor: [
+    { kind: 'walllamp', col: 10.6, row: 23 },
+    { kind: 'walllamp', col: 21.6, row: 23 },
+    { kind: 'walllamp', col: 62.6, row: 23 },
+    { kind: 'gauge', col: 73.4, floorRow: GROUND, height: 24 },
+    { kind: 'walllamp', col: 116.6, row: 15.4 },
+    { kind: 'gauge', col: 143.4, floorRow: BANK_A, height: 24 },
+  ],
+}
+
+/** The room's id, name, sign, look and music. */
 export const LEVEL_META = {
   id: 'test-4-3',
   name: 'ASSEMBLY REQUIRED',
   hint: 'JUMP OVER THE BELT AND LEAVE AN ECHO: THE BELT TAKES IT ALONG, AND YOU ON IT',
+  artKit: ART_KIT,
+  music: 'world-4',
 } as const
