@@ -8,7 +8,7 @@
 // and the pose are the rules' state, never a second clock.
 
 import type { OxView } from '../boss/ox.ts'
-import { OX_FLOOR_Y, OX_GEN_REACH, OX_GEN_TOP_Y, OX_GEN_X, OX_LAMPS, OX_MIDDLE_X } from '../boss/ox.ts'
+import { OX_BLADE_BOXES, OX_BLADE_H, OX_FLOOR_Y, OX_GEN_REACH, OX_GEN_TOP_Y, OX_GEN_X, OX_LAMPS, OX_MIDDLE_X } from '../boss/ox.ts'
 
 const BODY = '#1E566A'
 const BODY_DARK = '#153F4F'
@@ -30,6 +30,9 @@ const TOP_LINE = '#FFF3B8'
 const DARK_BODY = '#3A3A36'
 const DARK_TOP = '#8E8A7A'
 const SMOKE = '#B9B6AE'
+const BLADE = '#AEB6BF'
+const BLADE_DARK = '#5E6670'
+const WARN = '#FFB052'
 const GLOW = '#FFD27A'
 const ARROW = '#E03A2A'
 const LEVER = '#8A93A0'
@@ -224,4 +227,28 @@ export function drawOx(ctx: CanvasRenderingContext2D, view: OxView, pipX: number
   // --- the two generators on the horn tips, in front of the horns
   drawGenerator(ctx, view, 0)
   drawGenerator(ctx, view, 1)
+
+  // --- round 2's blades at the belt ends: out 45 f (teeth up), warning 45 f (an amber strip on the floor)
+  if (view.blade !== null && view.blade !== 'in') {
+    const top = OX_FLOOR_Y - OX_BLADE_H
+    for (let i = 0; i < OX_BLADE_BOXES.length; i++) {
+      const [a, b] = OX_BLADE_BOXES[i]
+      if (view.blade === 'warning') {
+        ctx.fillStyle = WARN
+        ctx.fillRect(a + 2, OX_FLOOR_Y - 3, b - a - 4, 3)
+        for (let x = a + 4; x < b - 4; x += 6) ctx.fillRect(x, OX_FLOOR_Y - 6, 2, 3)
+        continue
+      }
+      // The blade: a toothed bar standing 14 px over the floor, its teeth pointing up.
+      ctx.fillStyle = BLADE_DARK
+      ctx.fillRect(a, OX_FLOOR_Y - 6, b - a, 6)
+      ctx.fillStyle = BLADE
+      ctx.fillRect(a + 1, OX_FLOOR_Y - 9, b - a - 2, 4)
+      for (let x = a + 2; x < b - 4; x += 8) {
+        tri(ctx, BLADE, x, OX_FLOOR_Y - 8, x + 4, top, x + 8, OX_FLOOR_Y - 8)
+      }
+      ctx.fillStyle = BLADE_DARK
+      ctx.fillRect(Math.floor((a + b) / 2) - 3, OX_FLOOR_Y - 8, 6, 6)
+    }
+  }
 }

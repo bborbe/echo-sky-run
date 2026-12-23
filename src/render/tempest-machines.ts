@@ -301,8 +301,12 @@ export class TempestMachines {
     for (const run of found.flow) if (run.surface === true) this.slide(ctx, run.dir > 0 ? 'wave-right' : 'wave-left', CREST_GAP, FLOW_WAVE.length, run, -1, run.dir * flown, viewW, camX, camY)
     for (const eel of found.eels) this.drawEel(ctx, eel, state, seen)
     for (const run of found.belts) {
-      const name = run.dir > 0 ? 'belt-right' : 'belt-left'
-      if (run.fromCol < run.toCol) this.slide(ctx, name, BELT_GAP, 9, run, 3, run.dir * CONVEYOR_PIP_SPEED_PX_F * moved, viewW, camX, camY)
+      // A boss may turn the belts round (the Stormwright's round 2) or stop them: the chevrons show
+      // its direction, and stand still while it has them stopped.
+      const dir = state.beltsOut === true ? (-run.dir as 1 | -1) : run.dir
+      const name = dir > 0 ? 'belt-right' : 'belt-left'
+      const travel = state.beltsStopped === true ? 0 : dir * CONVEYOR_PIP_SPEED_PX_F * moved
+      if (run.fromCol < run.toCol) this.slide(ctx, name, BELT_GAP, 9, run, 3, travel, viewW, camX, camY)
       // One tile alone would be dark between two chevrons: it wears one that stays.
       else if (seen(run.fromCol * TILE, run.row * TILE, TILE, TILE)) ctx.drawImage(this.strip(name, BELT_GAP, 9), 0, 0, 9, 9, run.fromCol * TILE + 4, run.row * TILE + 3, 9, 9)
     }

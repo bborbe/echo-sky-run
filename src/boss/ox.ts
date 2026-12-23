@@ -8,7 +8,7 @@
 // open, lit generator is a hit; on a shut or dark one a clang and a push towards the middle, unhurt.
 // Two hits win round 1 — and, for now, the fight.
 
-import { fanDirection, type FanClock } from '../game/forces.ts'
+import { SAW_CUT_F, SAW_WARN_F, fanDirection, sawState, type FanClock } from '../game/forces.ts'
 
 // --- The arena, in level px ------------------------------------------------------------------------
 
@@ -100,6 +100,30 @@ export function oxLidGlow(frame: number, side: number): boolean {
   return Math.floor(cycleAt(frame) / 4) % 2 === 0
 }
 
+// --- Round 2: the floor, he turns the belts round -------------------------------------------------
+
+/** The belts stop for this long at the start of round 2: the announcement, while the arrows flip. */
+export const OX_BELT_STOP_F = 60
+/** The two blades' boxes at the belt ends, px from the wall: x 16-48 and 336-368. */
+export const OX_BLADE_BOXES = [[16, 48], [336, 368]] as const
+/** A blade is this tall above the floor; a jump clears it. */
+export const OX_BLADE_H = 14
+/** A blade's edge forgives this many px, as the model's did. */
+export const OX_BLADE_INSET = 2
+/** One blade cycle, as every saw in the game: 45 f out, 90 in, 45 warning. */
+export const OX_BLADE_PERIOD_F = 180
+/**
+ * The round's frame at which the first blade comes out: 239. The belts start running outwards at
+ * frame 60; a player carried to the wall end (x 16) who reacts 1 s (60 f) later walks back to the
+ * still strip (x 144) against the belt by frame 239 — measured through the real step (119 f of
+ * walking after the reaction). So the first blade may come out at 239 and no sooner.
+ */
+export const OX_FIRST_BLADE_F = 239
+/** In round 2 a hit and a clang both throw Pip this fast towards the middle, px/f. */
+export const OX_THROW_VX = 3
+/** The clang's upward push in round 2. */
+export const OX_THROW_VY = -2
+
 // --- The fight -------------------------------------------------------------------------------------
 
 /** Hits that win the round. */
@@ -136,6 +160,8 @@ export interface OxState {
   paintSpeed: number
   /** How far the drawn streaks have travelled, px. */
   paintTravel: number
+  /** Frames since the round started (round 2's belts: stopped for the first `OX_BELT_STOP_F`). */
+  beltF: number
 }
 
 export function createOxState(): OxState {
@@ -150,6 +176,7 @@ export function createOxState(): OxState {
     clangAge: -1,
     paintSpeed: 0,
     paintTravel: 0,
+    beltF: 0,
   }
 }
 
@@ -177,6 +204,58 @@ export function advanceOx(s: OxState): void {
   const delta = Math.max(-OX_PAINT_RAMP, Math.min(OX_PAINT_RAMP, target - s.paintSpeed))
   s.paintSpeed += delta
   s.paintTravel += s.paintSpeed
+  if (s.round === 2) s.beltF += 1
+}
+
+/**
+ * Round 2: the belts stand still for the round's first `OX_BELT_STOP_F` frames (1 to 60, the same
+ * numbering as the sim's own frames). `n` is the round frame; the view reads `beltF`, and the force
+ * pass reads the frame of the step it is in (`beltF + 1`, because the step advances the counter after).
+ */
+export function oxBeltsStoppedAt(s: OxState, n: number): boolean {
+  return s.round === 2 && n <= OX_BELT_STOP_F
+}
+
+/** Round 2: once the stop is over the belts run outwards, away from the grate. */
+export function oxBeltsOutAt(s: OxState, n: number): boolean {
+  return s.round === 2 && n > OX_BELT_STOP_F
+}
+
+/** The way a belt of the room runs on round frame `n`: its tile's own, or the other way in round 2. */
+export function oxBeltDirAt(s: OxState, zoneDir: 1 | -1, n: number): 1 | -1 {
+  if (!oxBeltsOutAt(s, n)) return zoneDir
+  return zoneDir === 1 ? -1 : 1
+}
+
+/** The view's belt state at the round's frame `beltF`. */
+export function oxBeltsStopped(s: OxState): boolean {
+  return oxBeltsStoppedAt(s, s.beltF)
+}
+
+/** The view's belt state at the round's frame `beltF`. */
+export function oxBeltsOut(s: OxState): boolean {
+  return oxBeltsOutAt(s, s.beltF)
+}
+
+/**
+ * Round 2's blades: 45 f out, 90 in, 45 warning, on the game's saw clock; absent in the other rounds.
+ * The cycle is anchored on `OX_FIRST_BLADE_F`: before it the blades are in, with no warning yet.
+ */
+export function oxBladeState(s: OxState): 'out' | 'in' | 'warning' | null {
+  if (s.round !== 2 || oxDefeated(s)) return null
+  if (s.beltF < OX_FIRST_BLADE_F - (OX_BLADE_PERIOD_F - SAW_CUT_F - SAW_WARN_F)) return 'in'
+  return sawState(s.beltF - OX_FIRST_BLADE_F)
+}
+
+/** True when an out blade touches Pip this frame: his body over a blade's box, low over the floor. */
+export function oxBladeHits(s: OxState, px: number, py: number, pw: number, ph: number): boolean {
+  if (oxBladeState(s) !== 'out') return false
+  if (py + ph <= OX_FLOOR_Y - OX_BLADE_H) return false
+  for (let i = 0; i < OX_BLADE_BOXES.length; i++) {
+    const [a, b] = OX_BLADE_BOXES[i]
+    if (px + pw > a + OX_BLADE_INSET && px < b - OX_BLADE_INSET) return true
+  }
+  return false
 }
 
 /**
@@ -208,6 +287,7 @@ export function oxStartRound(s: OxState, round: OxRound): void {
   s.lastBump = null
   s.paintSpeed = 0
   s.paintTravel = 0
+  s.beltF = 0
 }
 
 /**
@@ -251,8 +331,11 @@ export function oxBump(
   s.clangs += 1
   s.clangAge = 0
   s.lastBump = s.lit[side] ? 'shut' : 'dark'
-  out.vx = px + pw / 2 < OX_MIDDLE_X ? OX_BUMP_VX : -OX_BUMP_VX
-  out.vy = OX_BUMP_VY
+  // Round 2 throws him towards the middle hard, so that no landing leaves him less than 1 s
+  // before a blade; the other rounds only nudge him off the generator.
+  const vx = s.round === 2 ? OX_THROW_VX : OX_BUMP_VX
+  out.vx = px + pw / 2 < OX_MIDDLE_X ? vx : -vx
+  out.vy = s.round === 2 ? OX_THROW_VY : OX_BUMP_VY
   return true
 }
 
@@ -271,6 +354,7 @@ export function respawnOx(s: OxState): void {
   s.lastBump = null
   s.paintSpeed = 0
   s.paintTravel = 0
+  s.beltF = 0
 }
 
 // --- What the picture reads ------------------------------------------------------------------------
@@ -308,6 +392,12 @@ export interface OxView {
   readonly lever: number
   /** The way the air goes this frame: +1 right, -1 left, 0 still. */
   readonly wind: -1 | 0 | 1
+  /** Round 2: the belts stand still (the first 60 f). */
+  readonly beltsStopped: boolean
+  /** Round 2: the belts run outwards, away from the grate. */
+  readonly beltsOut: boolean
+  /** Round 2's blades this frame, or null in the other rounds. */
+  readonly blade: 'out' | 'in' | 'warning' | null
   /** Frames since the last hit, -1 when there is no hit pose. */
   readonly hitAge: number
   readonly clangAge: number
@@ -344,6 +434,9 @@ export function oxView(s: OxState): OxView {
     arrow: [open[0], open[1]],
     lever: oxLever(s.frames),
     wind: oxWind(s.frames),
+    beltsStopped: oxBeltsStopped(s),
+    beltsOut: oxBeltsOut(s),
+    blade: oxBladeState(s),
     hitAge: s.hitAge,
     clangAge: s.clangAge,
     lastBump: s.lastBump,

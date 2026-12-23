@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { respawnPlayer, stepSim, type SimInput } from '../game/sim.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
 import { findTestRoom } from '../levels/test-rooms.ts'
 import { fanDirection, fanTravel } from '../game/forces.ts'
 import { parseLevel } from '../physics/tilemap.ts'
@@ -10,10 +11,13 @@ import { PLAYER_W } from '../physics/constants.ts'
 import { drawOx, drawOxLamps } from '../render/ox-draw.ts'
 import { fanLook, fanSays } from '../render/tempest-draw.ts'
 import {
+  OX_BELT_STOP_F,
   OX_BLOW_F,
   OX_CYCLE_F,
+  OX_FIRST_BLADE_F,
   OX_FAN_CLOCK,
   OX_FLOOR_Y,
+  OX_GEN_TOP_Y,
   OX_GEN_X,
   OX_HALF_F,
   OX_HITS_TO_WIN,
@@ -24,6 +28,9 @@ import {
   OX_STILL_F,
   advanceOx,
   createOxState,
+  oxBeltsOutAt,
+  oxBeltsStoppedAt,
+  oxBeltDirAt,
   oxCastTurn,
   oxLastWind,
   oxLever,
@@ -442,6 +449,46 @@ describe('the scripted player (the full grids are in ox-search.slow.test.ts)', (
   })
 })
 
+describe('the round 2 scripted player and picture (full grid in ox-search.slow.test.ts)', () => {
+  it('wins round 2 from the belt beside the grate, without a death', () => {
+    const r = playOx({ x: 64, h: 14, clock: 0, air: 14, react: 36, round: 2 })
+    expect(r.won).toBe(true)
+    expect(r.deaths).toBe(0)
+    expect(r.stuck).toBe(false)
+  })
+
+  it('draws the blades at the belt ends only while out or warning, and nothing in the other rounds', () => {
+    const inks = (round: 1 | 2 | 3, beltF: number): string[] => {
+      const state = createOxState()
+      state.round = round
+      state.beltF = beltF
+      const rects: string[] = []
+      const ctx = {
+        fillStyle: '',
+        globalAlpha: 1,
+        fillRect() {
+          rects.push(String((this as unknown as { fillStyle: string }).fillStyle))
+        },
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        closePath() {},
+        fill() {},
+      } as unknown as CanvasRenderingContext2D
+      drawOx(ctx, oxView(state), 192, 194)
+      return rects
+    }
+    // Round 2: frame 239 out, 160 in, 220 warning.
+    expect(inks(2, OX_FIRST_BLADE_F)).toContain('#AEB6BF')
+    expect(inks(2, 160)).not.toContain('#AEB6BF')
+    expect(inks(2, 220)).toContain('#FFB052')
+    expect(inks(2, 160)).not.toContain('#FFB052')
+    // Rounds 1 and 3: never a blade.
+    expect(inks(1, OX_FIRST_BLADE_F)).not.toContain('#AEB6BF')
+    expect(inks(3, OX_FIRST_BLADE_F)).not.toContain('#AEB6BF')
+  })
+})
+
 describe('a death with one hit already earned', () => {
   it('takes the round’s hit back: both generators lit again, its lamp off, back on the grate, clock at wind right', () => {
     const sim = oxSim({ x: 150, h: 14, clock: 60 })
@@ -644,6 +691,198 @@ describe('round 3: the duel, start with the wrong wind', () => {
       expect(state.frames).toBe(frames)
       expect(boss.status().ox?.wind, `frame ${i}`).toBe(oxWind(frames))
       expect(boss.fanClock?.offset).toBe(offset)
+    }
+  })
+})
+
+describe('the ox acts by himself in every round', () => {
+  it('20 s without any Echo: the wind turns at least four times and the lids open on both sides in turn, in every round', () => {
+    for (const round of [1, 2, 3] as const) {
+      const sim = oxSim({ keepSpawn: true, round })
+      const boss = oxField(sim)
+      const transitions: number[] = []
+      let prevOpen: [boolean, boolean] = [false, false]
+      let prevWind = 0
+      let turns = 0
+      let bladesOut = 0
+      let beltStoppedFrames = 0
+      let beltOutFrames = 0
+      for (let f = 0; f < 1200; f++) {
+        stepSim(sim, IDLE)
+        const ox = boss.status().ox!
+        if (ox.wind !== 0 && ox.wind !== prevWind) {
+          if (prevWind !== 0) turns += 1
+          prevWind = ox.wind
+        }
+        for (const side of [0, 1]) if (ox.open[side] && !prevOpen[side]) transitions.push(side)
+        prevOpen = [ox.open[0], ox.open[1]]
+        if (round === 2) {
+          if (ox.blade === 'out') bladesOut += 1
+          if (ox.beltsStopped) beltStoppedFrames += 1
+          if (ox.beltsOut) beltOutFrames += 1
+        }
+      }
+      expect(turns, `round ${round} wind turns`).toBeGreaterThanOrEqual(4)
+      // Both lids open, in turn: each side at least four times, and no side twice running.
+      expect(transitions.filter((s) => s === 0).length, `round ${round} left lid`).toBeGreaterThanOrEqual(4)
+      expect(transitions.filter((s) => s === 1).length, `round ${round} right lid`).toBeGreaterThanOrEqual(4)
+      for (let i = 1; i < transitions.length; i++) expect(transitions[i], `round ${round} lid ${i}`).not.toBe(transitions[i - 1])
+      if (round === 2) {
+        // The belts and blades run by themselves too: 60 f stopped, then outwards; the blades cycle.
+        expect(beltStoppedFrames).toBe(60)
+        expect(beltOutFrames).toBe(1140)
+        expect(bladesOut).toBeGreaterThanOrEqual(4 * 45)
+      }
+    }
+  })
+})
+
+describe('round 2: the floor, he turns the belts round', () => {
+  it('the belt turn and the blades exist only in this room: no other level carries the boss control', () => {
+    expect(simRulesFor('test-stormwright').boss?.forceControl).toBeDefined()
+    for (const id of ['4-1', '4-2', '4-3', 'test-4-1', 'test-4-3', 'test-tempest']) expect(simRulesFor(id).boss, id).toBeUndefined()
+  })
+
+  it('belts: stopped for the first 60 f, then outwards; in the other rounds always inwards and never stopped', () => {
+    for (let n = 0; n < 400; n++) {
+      const s = createOxState()
+      s.round = 2
+      expect(oxBeltsStoppedAt(s, n), `stopped ${n}`).toBe(n <= OX_BELT_STOP_F)
+      expect(oxBeltsOutAt(s, n), `out ${n}`).toBe(n > OX_BELT_STOP_F)
+      expect(oxBeltDirAt(s, 1, n), `dir ${n}`).toBe(n > OX_BELT_STOP_F ? -1 : 1)
+      expect(oxBeltDirAt(s, -1, n), `dir ${n}`).toBe(n > OX_BELT_STOP_F ? 1 : -1)
+    }
+    for (const round of [1, 3] as const) {
+      const s = createOxState()
+      s.round = round
+      s.beltF = 200
+      expect(oxBeltsStoppedAt(s, 200)).toBe(false)
+      expect(oxBeltsOutAt(s, 200)).toBe(false)
+      expect(oxBeltDirAt(s, 1, 200)).toBe(1)
+      expect(oxBeltDirAt(s, -1, 200)).toBe(-1)
+    }
+  })
+
+  it('in the real room the belts carry nothing for 60 f, then carry outward — and inward in round 1', () => {
+    // Round 2: Pip standing on the left belt at x 100.
+    const r2 = oxSim({ x: 106, h: 14, clock: 0, round: 2 })
+    const p2 = r2.player
+    p2.x = 100
+    for (let i = 0; i < 60; i++) stepSim(r2, IDLE)
+    expect(p2.x, 'stopped for 60 f').toBe(100)
+    for (let i = 0; i < 40; i++) stepSim(r2, IDLE)
+    expect(p2.x, 'carried outward after the stop').toBeLessThan(100)
+    // Round 1: the same place carries him inward (right).
+    const r1 = oxSim({ x: 106, h: 14, clock: 0, round: 1 })
+    const p1 = r1.player
+    p1.x = 100
+    for (let i = 0; i < 40; i++) stepSim(r1, IDLE)
+    expect(p1.x, 'carried inward in round 1').toBeGreaterThan(100)
+  })
+
+  it('the first blade comes out at frame 239: after 60 f stop, 60 f reaction and 119 f to walk back from the wall end', () => {
+    expect(OX_FIRST_BLADE_F).toBe(OX_BELT_STOP_F + 60 + 119)
+    // The blade states by frame, in the real room with no input.
+    const sim = oxSim({ keepSpawn: true, round: 2 })
+    const boss = oxField(sim)
+    let firstOut = -1
+    let firstWarning = -1
+    for (let f = 1; f <= 400; f++) {
+      stepSim(sim, IDLE)
+      const b = boss.status().ox?.blade
+      if (b === 'warning' && firstWarning < 0) firstWarning = f
+      if (b === 'out' && firstOut < 0) firstOut = f
+    }
+    expect(firstOut).toBe(OX_FIRST_BLADE_F)
+    expect(firstWarning).toBe(OX_FIRST_BLADE_F - 45)
+  })
+
+  it('the first blade leaves time to walk back: from the wall end, 1 s of reaction, the belt outward — he is safe on the strip', () => {
+    for (const [x0, dir] of [[16, 'right'], [368 - 12, 'left']] as const) {
+      const sim = oxSim({ keepSpawn: true, round: 2 })
+      const boss = oxField(sim)
+      // Stand him at the wall end of the belt.
+      sim.player.x = x0
+      sim.player.y = OX_FLOOR_Y - 14
+      sim.player.grounded = true
+      // 60 f of stop, then 1 s of reaction with no key.
+      for (let f = 1; f <= OX_BELT_STOP_F + 60; f++) stepSim(sim, IDLE)
+      expect(sim.deaths, `${dir} before walking`).toBe(0)
+      let safeAt = -1
+      for (let f = OX_BELT_STOP_F + 61; f <= OX_FIRST_BLADE_F; f++) {
+        stepSim(sim, dir === 'right' ? { ...IDLE, right: true } : { ...IDLE, left: true })
+        const px = sim.player.x
+        const onStrip = dir === 'right' ? px >= 144 : px + 12 <= 240
+        if (onStrip && sim.player.grounded && safeAt < 0) safeAt = f
+      }
+      expect(sim.deaths, `${dir} walked back`).toBe(0)
+      expect(safeAt, `${dir} safe frame`).toBeLessThanOrEqual(OX_FIRST_BLADE_F)
+      // The blade is out now, and he is far from it.
+      expect(boss.status().ox?.blade).toBe('out')
+    }
+  })
+
+  it('an out blade hurts in round 2 and not in the other rounds; a jump clears it', () => {
+    const sim = oxSim({ keepSpawn: true, round: 2 })
+    // Walk into the left blade's box and wait for the blade.
+    for (let f = 1; f <= 260 && sim.deaths === 0; f++) stepSim(sim, { ...IDLE, left: true })
+    expect(sim.deaths).toBeGreaterThan(0)
+    // Round 1: the same place, no blade ever.
+    const r1 = oxSim({ keepSpawn: true, round: 1 })
+    for (let f = 1; f <= 400; f++) stepSim(r1, { ...IDLE, left: true })
+    expect(r1.deaths).toBe(0)
+  })
+
+  it('every hit and every clang in round 2 throws him towards the middle: from every landing place, both sides, small and big, at least 1 s before the blade', () => {
+    for (const side of [0, 1] as const) {
+      for (const h of [14, 26]) {
+        // Every landing place on the generator's drawn width: middle from genX - 24 to genX + 24.
+        for (let middle = OX_GEN_X[side] - 24; middle <= OX_GEN_X[side] + 24; middle += 1) {
+          for (const kind of ['hit', 'clang'] as const) {
+            // Right side: hit with the wind right (clock 10); clang with the wind left (clock 200).
+            // Left side: hit with the wind left (clock 200); clang with the wind right (clock 10).
+            // The left lid is also open in the first 45 f (its coast from the cycle before), so the
+            // left shut side is at clock 100, not 10.
+            const clock = kind === 'hit' ? (side === 1 ? 10 : 200) : side === 1 ? 200 : 100
+            const sim = oxSim({ x: middle, h, clock, round: 2 })
+            const boss = oxField(sim)
+            const st = boss.state
+            // Put him just above the generator, falling.
+            sim.player.x = middle - 6
+            sim.player.y = OX_GEN_TOP_Y - h - 6
+            sim.player.vx = 0
+            sim.player.vy = 1
+            sim.player.grounded = false
+            let landedGen = -1
+            for (let f = 0; f < 30; f++) {
+              stepSim(sim, IDLE)
+              if (kind === 'hit' ? st.hits > 0 : st.clangs > 0) {
+                landedGen = f
+                break
+              }
+            }
+            expect(landedGen, `side ${side} h${h} middle ${middle} ${kind}`).toBeGreaterThanOrEqual(0)
+            // No key: the throw carries him to the floor; count from the landing to his body first
+            // reaching the blade's box (the belt carries him outward at 1 px/f).
+            let landed = -1
+            let contact = -1
+            for (let f = 1; f <= 400; f++) {
+              stepSim(sim, IDLE)
+              const px = sim.player.x
+              const inBlade = side === 0 ? px < 48 - 2 : px + PLAYER_W > 336 + 2
+              if (landed < 0 && sim.player.grounded && sim.player.y + sim.player.h === OX_FLOOR_Y) landed = f
+              if (landed >= 0 && contact < 0 && inBlade) contact = f
+              if (sim.deaths > 0) {
+                contact = f
+                break
+              }
+            }
+            expect(landed, `side ${side} h${h} middle ${middle} ${kind} landed`).toBeGreaterThan(0)
+            // Thrown towards the middle: the hit's or clang's own push, before any key.
+            if (contact >= 0) expect(contact - landed, `side ${side} h${h} middle ${middle} ${kind}: ${contact - landed} f before the blade`).toBeGreaterThanOrEqual(60)
+          }
+        }
+      }
     }
   })
 })

@@ -9,12 +9,17 @@
 
 import type { BossBump, BossEcho, BossHook, BossStatus } from '../game/sim.ts'
 import type { Box } from '../physics/collision.ts'
-import type { FanClock } from '../game/forces.ts'
+import type { FanClock, ForceControl, ForceZone } from '../game/forces.ts'
+import { STOMP_BOUNCE } from '../game/enemies.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import {
   advanceOx,
   createOxState,
   OX_BLOW_F,
+  oxBeltsStoppedAt,
+  oxBeltDirAt,
+  oxBladeHits,
+  OX_THROW_VX,
   OX_CYCLE_F,
   OX_FLOOR_Y,
   OX_GEN_X,
@@ -61,6 +66,13 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
   let feetBefore = Number.NaN
   const push = { vx: 0, vy: 0 }
   const roof: Box = { x: OX_ROOF.x, y: OX_ROOF.y, w: OX_ROOF.w, h: OX_ROOF.h }
+  // Round 2: the belts of this room read the fight's own state — stopped for 60 f, then outwards.
+  // Absent in every other room, so no other level's belts change.
+  const belts: ForceControl = {
+    // The force pass runs before this step's `advanceOx`, so the step's own round frame is beltF + 1.
+    beltDir: (z: ForceZone): 1 | -1 | undefined => (state.round === 2 ? oxBeltDirAt(state, z.dir, state.beltF + 1) : undefined),
+    beltStopped: (): boolean => oxBeltsStoppedAt(state, state.beltF + 1),
+  }
   /** The Echoes alive last step, so a new one — a cast — is told from an old one that expired. */
   const seenEchoes: BossEcho[] = []
   let seenCount = 0
@@ -68,6 +80,7 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
   return {
     state,
     fanClock: clock,
+    forceControl: belts,
     sealsGoal: true,
     step(echoes: readonly BossEcho[]): void {
       advanceOx(state)
@@ -95,14 +108,22 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       feetBefore = Number.NaN
       feetNow = Number.NaN
     },
-    hits(px: number, py: number, _pw: number, ph: number): boolean {
+    hits(px: number, py: number, pw: number, ph: number): boolean {
       feetBefore = feetNow
       feetNow = py + ph
-      void px
-      return false
+      // Nothing hurts in rounds 1 and 3; in round 2 an out blade does.
+      return oxBladeHits(state, px, py, pw, ph)
     },
     strike(px: number, py: number, pw: number, ph: number, falling: boolean): boolean {
       return oxStrike(state, px, py, pw, ph, falling, feetBefore)
+    },
+    strikeBump(px: number, pw: number): BossBump | null {
+      // Round 2: a hit throws him towards the middle, as a clang does, so no landing leaves him
+      // less than 1 s before a blade. The other rounds keep the plain stomp bounce.
+      if (state.round !== 2) return null
+      push.vx = px + pw / 2 < OX_MIDDLE_X ? OX_THROW_VX : -OX_THROW_VX
+      push.vy = -STOMP_BOUNCE
+      return push
     },
     bump(px: number, py: number, pw: number, ph: number, falling: boolean): BossBump | null {
       return oxBump(state, px, py, pw, ph, falling, feetBefore, push) ? push : null
@@ -128,7 +149,7 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
     },
     key(): string {
       const s = state
-      return [s.round, s.hits, s.lit[0] ? 1 : 0, s.lit[1] ? 1 : 0, s.clangs, s.frames, clock.offset].join(':')
+      return [s.round, s.hits, s.lit[0] ? 1 : 0, s.lit[1] ? 1 : 0, s.clangs, s.frames, s.beltF, clock.offset].join(':')
     },
     status(): BossStatus {
       const hit = state.hitAge === 0

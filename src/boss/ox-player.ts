@@ -100,6 +100,9 @@ export interface OxPlayResult {
   readonly stuck: boolean
   /** The frame the winning hit landed, -1 when the round was not won. */
   readonly winFrame: number
+  /** Deaths during the run and the frame of each. */
+  readonly deaths: number
+  readonly deathFrames: readonly number[]
   readonly waits: readonly number[]
 }
 
@@ -128,6 +131,8 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
   let tries = 0
   let stuck = false
   let winFrame = -1
+  const deathFrames: number[] = []
+  let deathsSeen = 0
   const waits: number[] = []
   const mid = (): number => sim.player.x + PLAYER_W / 2
   const feet = (): number => sim.player.y + sim.player.h
@@ -137,6 +142,10 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
     options.record?.push(input)
     t += 1
     if (winFrame < 0 && state.hits >= OX_HITS_TO_WIN) winFrame = t
+    if (sim.deaths > deathsSeen) {
+      deathsSeen = sim.deaths
+      deathFrames.push(t)
+    }
   }
   const toward = (x: number): Partial<SimInput> => {
     const d = x - mid()
@@ -168,7 +177,9 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
   while (state.hits < OX_HITS_TO_WIN && t < limit) {
     const side = state.hits === 0 ? -1 : state.lit[0] ? 0 : 1
     const aim: -1 | 0 | 1 = side >= 0 ? side : wrongCast ? target : -1
-    const home = mid() < OX_MIDDLE_X ? OX_MIDDLE_X - 42 : OX_MIDDLE_X + 42
+    // Round 2: the grate and the strip beside it are the safe place, so he waits closer to the grate.
+    const near = round === 2 ? 22 : 42
+    const home = mid() < OX_MIDDLE_X ? OX_MIDDLE_X - near : OX_MIDDLE_X + near
     let seen = -1
     const t0 = t
     // Reaction jitter, as the model's: 36 or 60 frames, ±12.
@@ -218,7 +229,7 @@ export function playOx(options: OxPlayOptions): OxPlayResult {
     }
     for (let i = 0; i < 90 && !sim.player.grounded; i++) step(toward(mid() < OX_MIDDLE_X ? 140 : 244))
   }
-  return { sim, won: state.hits >= OX_HITS_TO_WIN, hits: state.hits, frames: t, tries, stuck, winFrame, waits }
+  return { sim, won: state.hits >= OX_HITS_TO_WIN, hits: state.hits, frames: t, tries, stuck, winFrame, deaths: sim.deaths, deathFrames, waits }
 }
 
 // --- Random keys: a search, not a proof ------------------------------------------------------------

@@ -1836,6 +1836,8 @@ function frame(now: number): void {
     relicCoins: sim.relicCoins,
     frames: sim.frames,
     fanClock: bossStatus?.fanClock,
+    beltsOut: bossStatus?.ox?.beltsOut,
+    beltsStopped: bossStatus?.ox?.beltsStopped,
     ox: bossStatus?.ox,
     ghosts: ghostViews,
     usedBlocks: sim.usedBlocks,

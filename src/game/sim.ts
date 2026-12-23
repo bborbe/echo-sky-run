@@ -104,6 +104,7 @@ import {
   momentumForceKinds,
   zoneOfKind,
   type FanClock,
+  type ForceControl,
   type ForceRider,
   type ForceZone,
 } from './forces.ts'
@@ -329,6 +330,17 @@ export interface BossHook {
    * every fan on the level clock, `FAN_CLOCK`, exactly as before.
    */
   readonly fanClock?: FanClock
+  /**
+   * What the boss changes about the level's forces this frame (the Stormwright's round 2 belts that
+   * turn round and stop). Absent on every other boss, so no level's forces change.
+   */
+  readonly forceControl?: ForceControl
+  /**
+   * Asked right after `strike` returned true: the velocity the hit gives Pip instead of the plain
+   * stomp bounce (the Stormwright throws him towards the middle in round 2). Optional, so every boss
+   * without it keeps the bounce.
+   */
+  strikeBump?(px: number, py: number, pw: number, ph: number): BossBump | null
   /** A line in level px that the view keeps in the picture however high Pip jumps: the ferry's deck. */
   readonly keepsInView?: number
 }
@@ -1166,7 +1178,7 @@ function stepEchoForces(sim: SimState, jumping: boolean, jumpHeld: boolean): voi
       fillSolidCargo(sim, echo, ECHO_SOLIDS)
       solids = ECHO_SOLIDS
     }
-    if (!applyForcesToEcho(echo, zones, sim.map, sim.frames, solids, RIDER, blockers, sim.boss?.fanClock ?? FAN_CLOCK)) echoes[live++] = echo
+    if (!applyForcesToEcho(echo, zones, sim.map, sim.frames, solids, RIDER, blockers, sim.boss?.fanClock ?? FAN_CLOCK, sim.boss?.forceControl)) echoes[live++] = echo
   }
   echoes.length = live
   FORCE_CARRIER = RIDER.carrier
@@ -1253,7 +1265,7 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): number {
     if (hasForces) carriedBy += dx
     else carriedBy = dx
     carrier = e
-    if (hasForces) carriedKinds |= momentumForceKinds(e, sim.forceZones)
+    if (hasForces) carriedKinds |= momentumForceKinds(e, sim.forceZones, sim.boss?.forceControl)
   }
   FORCE_CARRIED_KINDS = carriedKinds
   return carriedBy
@@ -1972,6 +1984,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     onEcho,
     FORCE_CARRIED_KINDS,
     sim.boss?.fanClock ?? FAN_CLOCK,
+    sim.boss?.forceControl,
   ).hit
   sim.riding = treadUnderfoot(sim)
   // After the forces, so where they left him decides: wind that pushes him past a deck's end or water that
@@ -2065,7 +2078,15 @@ export function stepSim(sim: SimState, input: SimInput): void {
       sim.field.echoes,
       sim.props.props,
     )) {
-      sim.player.vy = -STOMP_BOUNCE
+      // A hit may give Pip its own velocity (the Stormwright's throw towards the middle); otherwise
+      // it is the plain stomp bounce.
+      const throwBump = sim.boss.strikeBump?.(sim.player.x, sim.player.y, PLAYER_W, sim.player.h)
+      if (throwBump !== null && throwBump !== undefined) {
+        sim.player.vx = throwBump.vx
+        sim.player.vy = throwBump.vy
+      } else {
+        sim.player.vy = -STOMP_BOUNCE
+      }
       sim.player.grounded = false
     } else if (sim.boss.bump !== undefined) {
       // A landing that was not a hit may still push Pip off (FISTS' CLANG and CLONK); it never

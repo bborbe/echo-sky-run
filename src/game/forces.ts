@@ -107,6 +107,27 @@ export interface FanClock {
 /** Every level's clock: 90 f one way, 30 still, 90 the other way, 30 still. */
 export const FAN_CLOCK: FanClock = { blowF: FAN_BLOW_F, stillF: FAN_STILL_F }
 
+/**
+ * What a boss changes about the level's forces this frame (the Stormwright's round 2: the belts that
+ * turn round and stop). Absent everywhere else, so no other level's forces change at all.
+ */
+export interface ForceControl {
+  /** The direction a conveyor zone runs this frame, or undefined for its own tile's. */
+  beltDir?(zone: ForceZone): 1 | -1 | undefined
+  /** True when a conveyor zone is stopped this frame: it carries and pulls nothing. */
+  beltStopped?(zone: ForceZone): boolean
+}
+
+/** The way a belt runs this frame: the boss's own direction when it sets one. */
+function beltWay(z: ForceZone, control: ForceControl | undefined): 1 | -1 {
+  return control?.beltDir?.(z) ?? z.dir
+}
+
+/** True while a belt stands still this frame. */
+function beltStopped(z: ForceZone, control: ForceControl | undefined): boolean {
+  return control?.beltStopped?.(z) === true
+}
+
 /** The frame's place in the clock's cycle, 0 to its period, with the clock's own offset applied. */
 export function fanCycleAt(frame: number, clock: FanClock): number {
   const period = 2 * (clock.blowF + clock.stillF)
@@ -525,10 +546,10 @@ function beltActs(echo: Echo, z: ForceZone, map: TileMap, blockers: readonly Box
 }
 
 /** True when a belt the other way acts on the same Echo this frame: the two cancel out. */
-function oppositeBeltOnEcho(echo: Echo, zones: readonly ForceZone[], dir: 1 | -1, map: TileMap, blockers: readonly Box[]): boolean {
+function oppositeBeltOnEcho(echo: Echo, zones: readonly ForceZone[], dir: 1 | -1, map: TileMap, blockers: readonly Box[], control?: ForceControl): boolean {
   for (let i = 0; i < zones.length; i++) {
     const o = zones[i]
-    if (o.kind === 'conveyor' && o.dir !== dir && beltActs(echo, o, map, blockers)) return true
+    if (o.kind === 'conveyor' && !beltStopped(o, control) && beltWay(o, control) !== dir && beltActs(echo, o, map, blockers)) return true
   }
   return false
 }
@@ -756,6 +777,7 @@ export function applyForcesToEcho(
   ride?: ForceRider,
   blockers: readonly Box[] = solids,
   clock: FanClock = FAN_CLOCK,
+  control?: ForceControl,
 ): boolean {
   let applied = 0
   if (echo.pullY !== undefined) echo.pullY = undefined
@@ -770,7 +792,7 @@ export function applyForcesToEcho(
     // belt's top and never overlaps it. Flowing water's current also moves an Echo that lies on
     // its surface, and an eel's stretch reaches one lying on its water.
     // A belt also pulls one that hangs above it.
-    const onSurface = z.kind === 'conveyor' ? beltActs(echo, z, map, blockers) : z.kind === 'flowing-water' && flowOnEcho(echo, z)
+    const onSurface = z.kind === 'conveyor' ? !beltStopped(z, control) && beltActs(echo, z, map, blockers) : z.kind === 'flowing-water' && flowOnEcho(echo, z)
     const inEel = z.kind === 'spark-eel' && eelStrikes(z, echo, true)
     if (!onSurface && !inEel && !inZone(echo, z)) continue
     applied |= bit
@@ -781,18 +803,21 @@ export function applyForcesToEcho(
         } else echo.vx += WIND_ECHO_ACCEL_PX_F2 * z.dir
         break
       case 'conveyor': {
+        // A belt the boss has stopped this frame carries and pulls nothing (round 2's flip).
+        if (beltStopped(z, control)) break
+        const dir = beltWay(z, control)
         const { from, to } = PULL
         const gap = z.y - echo.y - echo.h
         // A right and a left belt acting on the same Echo cancel out, as opposite currents do.
-        if (oppositeBeltOnEcho(echo, zones, z.dir, map, blockers)) break
+        if (oppositeBeltOnEcho(echo, zones, dir, map, blockers, control)) break
         if (gap > TOUCH_PX) {
           echo.pullY = z.y
           echo.pullFrom = from
           echo.pullTo = to
         }
         if (echo.vx === undefined) {
-          if (moveEcho(echo, CONVEYOR_ECHO_SPEED_PX_F * z.dir, 0, map, solids, ride)) carried = bit
-        } else echo.vx += CONVEYOR_ECHO_ACCEL_PX_F2 * z.dir
+          if (moveEcho(echo, CONVEYOR_ECHO_SPEED_PX_F * dir, 0, map, solids, ride)) carried = bit
+        } else echo.vx += CONVEYOR_ECHO_ACCEL_PX_F2 * dir
         break
       }
       case 'water':
@@ -851,11 +876,12 @@ export function applyForcesToEcho(
  * — so this is how the sim learns which kind carried Pip when that Echo takes him along. A belt that pulls it
  * from below counts like one it lies on: `pullY`, set by this frame's force pass, says so.
  */
-export function momentumForceKinds(echo: Echo, zones: readonly ForceZone[]): number {
+export function momentumForceKinds(echo: Echo, zones: readonly ForceZone[], control?: ForceControl): number {
   let mask = echo.pullY === undefined ? 0 : kindBit('conveyor')
   for (let i = 0; i < zones.length; i++) {
     const z = zones[i]
     if (z.kind !== 'wind' && z.kind !== 'conveyor' && z.kind !== 'flowing-water') continue
+    if (z.kind === 'conveyor' && beltStopped(z, control)) continue
     const onSurface =
       (z.kind === 'conveyor' || z.kind === 'flowing-water') &&
       Math.abs(echo.y + echo.h - z.y) <= 0.5 &&
@@ -914,6 +940,7 @@ export function applyForcesToPip(
   onEcho = false,
   carriedKinds = 0,
   clock: FanClock = FAN_CLOCK,
+  control?: ForceControl,
 ): PipForceResult {
   let hit = false
   let inWater = false
@@ -933,6 +960,7 @@ export function applyForcesToPip(
     // A belt carries only a player standing on its top, whose box never overlaps the solid belt.
     const onBelt =
       z.kind === 'conveyor' &&
+      !beltStopped(z, control) &&
       p.grounded &&
       Math.abs(p.y + p.h - z.y) <= 0.01 &&
       p.x + PLAYER_W > z.x + EPS &&
@@ -988,7 +1016,7 @@ export function applyForcesToPip(
       }
       case 'conveyor': {
         if (!onBelt || (carriedKinds & bit) !== 0) break
-        const moved = moveBox(PIP_BOX, CONVEYOR_PIP_SPEED_PX_F * z.dir, 0, map, NO_BOXES, solids)
+        const moved = moveBox(PIP_BOX, CONVEYOR_PIP_SPEED_PX_F * beltWay(z, control), 0, map, NO_BOXES, solids)
         p.x = moved.x
         p.y = moved.y
         break

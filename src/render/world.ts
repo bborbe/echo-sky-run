@@ -259,6 +259,10 @@ export interface WorldState {
   readonly frames: number
   /** The room's fan clock when a boss owns one (the Stormwright's wind); absent is the level clock, `FAN_CLOCK`. */
   readonly fanClock?: FanClock
+  /** True when the boss runs the room's belts outwards this frame (the Stormwright's round 2). */
+  readonly beltsOut?: boolean
+  /** True when the boss has the room's belts stopped this frame. */
+  readonly beltsStopped?: boolean
   /** The Stormwright's wind fight in plain shapes: generators, lids, lever, lamps and face. Absent on every other room. */
   readonly ox?: OxView
   /** The level's moving cargo, as the sim holds it. */

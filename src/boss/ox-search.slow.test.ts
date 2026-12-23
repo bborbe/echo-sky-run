@@ -120,6 +120,40 @@ describe('round 3: the duel, start with the wrong wind', () => {
   }, 120000)
 })
 
+describe('round 2: the floor, he turns the belts round', () => {
+  it('wins round 2 in 64 of 64 runs at each height and reaction, never dying to a blade', () => {
+    // Start places off the blades' boxes (x 16-48, 336-368): 64, 100, 240, 300. Recorded 2026-12-24,
+    // 64 runs per row (the winning hit's frame):
+    //   h14 react 36 f (0.6 s): won 64, first try 64, deaths 0, hit frames min 628 med 728 max 823, tries 2..2, waits 36..240
+    //   h14 react 60 f (1.0 s): won 64, first try 64, deaths 0, hit frames min 673 med 777 max 873, tries 2..2, waits 51..245
+    //   h26 react 36 f:          won 64, first try 64, deaths 0, hit frames min 628 med 728 max 823, tries 2..2, waits 36..240
+    //   h26 react 60 f:          won 64, first try 64, deaths 0, hit frames min 674 med 777 max 872, tries 2..2, waits 51..245
+    for (const h of [14, 26]) {
+      for (const react of [36, 60]) {
+        let won = 0
+        let n = 0
+        let stuck = 0
+        let dead = 0
+        for (const x of [64, 100, 240, 300]) {
+          for (const clock of MOMENTS) {
+            for (const air of AIRS) {
+              n += 1
+              const r = playOx({ x, h, clock, air, react, round: 2, rnd: seeded(4242 + n) })
+              if (r.won) won += 1
+              if (r.stuck) stuck += 1
+              if (r.deaths > 0) dead += 1
+            }
+          }
+        }
+        expect(n).toBe(64)
+        expect(won, `h${h} react ${react}`).toBe(64)
+        expect(stuck, `h${h} react ${react}`).toBe(0)
+        expect(dead, `h${h} react ${react}`).toBe(0)
+      }
+    }
+  }, 120000)
+})
+
 describe('random keys: a search, not a proof', () => {
   it('without an Echo: 1,500 runs of 15 s, no hit, never above 93 px', () => {
     // Recorded 2026-12-23, seed 4242: one hit 0, round won 0, highest feet 93 px.
