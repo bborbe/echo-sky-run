@@ -145,6 +145,7 @@ import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
 import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
+import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
 import { drawPlates } from './plate-draw.ts'
 import { drawDoorWires } from './door-wire.ts'
 import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
@@ -2173,6 +2174,7 @@ export class WorldPainter {
     if (isPrism(this.kit)) {
       this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
       this.drawLeapBoards(ctx, viewW, camX, this.kit.leapBoards, state)
+      this.drawPassBoards(ctx, viewW, camX, this.kit.cathedral?.passBoards, state)
     }
     if (isHarbour(this.kit)) {
       this.drawBuoys(ctx, viewW, camX, this.kit, state)
@@ -2213,6 +2215,7 @@ export class WorldPainter {
     if (state.dusk !== undefined && state.dusk > 0) this.drawDuskLight(ctx, viewW, camX, camY, state.dusk)
     this.drawFixture(ctx, state)
     for (const mushroom of state.mushrooms) this.drawMushroom(ctx, mushroom)
+    this.room?.drawUnderEnemies(ctx, state, juice.reducedMotion)
     for (const enemy of state.enemies) {
       this.drawEnemy(ctx, enemy, state)
       this.room?.drawCrash(ctx, enemy, state, juice.reducedMotion)
@@ -3685,8 +3688,27 @@ export class WorldPainter {
   /** The leap boards, painted from the sprites of the room itself. */
   private drawLeapBoards(ctx: CanvasRenderingContext2D, viewW: number, camX: number, boards: readonly LeapBoardSpec[] | undefined, state: WorldState): void {
     if (boards === undefined) return
+    const art = this.slimeBoardArt()
+    const frame = state.juice.reducedMotion ? null : state.frames
+    for (const spec of boards) {
+      const x = spec.col * TILE
+      if (x < camX + viewW && x + LEAP_BOARD_W > camX) drawLeapBoard(ctx, spec, art, state.echoKey ?? DEFAULT_ECHO_KEY, frame)
+    }
+  }
+
+  /** The pass boards, from the same sprites. */
+  private drawPassBoards(ctx: CanvasRenderingContext2D, viewW: number, camX: number, boards: readonly PassBoardSpec[] | undefined, state: WorldState): void {
+    if (boards === undefined) return
+    const frame = state.juice.reducedMotion ? null : state.frames
+    for (const spec of boards) {
+      const x = spec.col * TILE
+      if (x < camX + viewW && x + PASS_BOARD_W > camX) drawPassBoard(ctx, spec, this.slimeBoardArt(), state.echoKey ?? DEFAULT_ECHO_KEY, frame)
+    }
+  }
+
+  private slimeBoardArt(): LeapBoardArt {
     const live = isPrism(this.kit) && this.kit.liveSlimes === true
-    this.leapBoard ??= {
+    return (this.leapBoard ??= {
       walk: this.frame('pip-small-run', 0, -1),
       stand: this.frame('pip-small-idle', 0, 1),
       ghost: this.ghost('jump', 0, 1, false, false),
@@ -3694,12 +3716,7 @@ export class WorldPainter {
       slime: this.frame(live ? 'live-slime-board' : 'mirror-slime-rest', 0, 1),
       leap: this.frame(live ? 'live-slime-board-leap' : 'mirror-slime-leap', 0, 1),
       glyph: (ch) => this.glyph(ch, 'outline'),
-    }
-    const frame = state.juice.reducedMotion ? null : state.frames
-    for (const spec of boards) {
-      const x = spec.col * TILE
-      if (x < camX + viewW && x + LEAP_BOARD_W > camX) drawLeapBoard(ctx, spec, this.leapBoard, state.echoKey ?? DEFAULT_ECHO_KEY, frame)
-    }
+    })
   }
 
   /** The kit's boards about luring a gull, painted from the very sprites they are about. */
