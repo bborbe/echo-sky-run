@@ -10,6 +10,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: World 4, Tempest Works, has its own music, "Thunder Shift": a swung work stomp led by the low brass, with a hammer on the beat and horns that answer, 60 seconds without a break. Until World 4's levels are finished only the test room `?level=test-4-1` plays it; no other level sounds different.
+- feat: test room `?level=test-4-1`, the plain layout of level 4-1, Updraft, before any art: a first updraft over solid ground, a tower with two rides, a hall that is crossed on the fan between two updrafts, a pit where the fan carries the Echo out and, when it turns, back to a ledge above the start, and one long ride up a tall shaft past a window; scripted players clear it careful, fast and with all three Relic Coins. The streaks of updrafts and fans are arrows now, with a fading tail and a dark line that shows them on pale ground: they point where the air goes, hang dimmed while a fan is still, and turn round just before it blows the other way.
+- fix: right after a deploy the game no longer stays blank in a browser that still shows the old page; the site keeps the files of the last hour
+- fix: a level added behind one you had already finished is open when the game loads, so a save with 2-2 finished before 2-3 existed no longer has to win 2-2 again
 - feat: test room `test-cathedral` "SHATTERED CATHEDRAL", the plain layout of level 3-4: two pistons up a tower, one warp that passes a moving wall and pulls a Mirror-Slime out of the way, one ghost for two Glow-Bats, and the cathedral's door, with a scripted player and tests of what each step needs. The tower can also be climbed without its pistons, by a practised player with a full meter and a jump right after a warp.
 
 ## v0.40.0
