@@ -12,6 +12,7 @@
  */
 import { LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
+import { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH } from './world-paths.ts'
 import { hasClearTime, isBaronDefeated, isSkipped, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
 import { findTiles, parseLevel, SECRET_SWITCH } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
@@ -51,8 +52,16 @@ const WORLD2_SPOTS: readonly MapSpot[] = [
   { fx: 0.2, fy: 0.19 },
 ]
 
-/** World 1's path, in play order. The map shows these nodes whether or not each one is built. */
-export const WORLD1_PATH: readonly string[] = ['1-1', '1-2', '1-3', '1-4', LEVEL_BARON_ID]
+/** World 3's four spots: the same climb as World 2's, with no branch node. */
+const WORLD3_SPOTS: readonly MapSpot[] = [
+  { fx: 0.2, fy: 0.8 },
+  { fx: 0.63, fy: 0.62 },
+  { fx: 0.63, fy: 0.38 },
+  { fx: 0.2, fy: 0.19 },
+]
+
+/** The paths live in `world-paths.ts`, so the catalogue can read them without importing the map. */
+export { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH }
 
 /**
  * The secret level's id. It is a branch off 1-3, reached only through that level's secret switch, so
@@ -60,9 +69,6 @@ export const WORLD1_PATH: readonly string[] = ['1-1', '1-2', '1-3', '1-4', LEVEL
  * walk onto it, which is what keeps the switch the only producer of its unlock.
  */
 export const SECRET_LEVEL_ID = '1-S'
-
-/** World 2's path, in play order — the momentum world's four levels. */
-export const WORLD2_PATH: readonly string[] = ['2-1', '2-2', '2-3', '2-4']
 
 /**
  * The nodes World 1's map draws: the linear path, then the secret branch. The branch is appended
@@ -77,6 +83,9 @@ export const MAP_NODE_IDS: readonly string[] = [...WORLD1_PATH, SECRET_LEVEL_ID]
  * what keeps the drawn set and the walkable set from drifting apart.
  */
 export const WORLD2_NODE_IDS: readonly string[] = [...WORLD2_PATH]
+
+/** The nodes World 3's map draws: its linear path alone, with no branch level. */
+export const WORLD3_NODE_IDS: readonly string[] = [...WORLD3_PATH]
 
 /**
  * One world's map area: the path its nodes follow, the nodes drawn, where each one sits and how the
@@ -125,8 +134,18 @@ export const WORLD2_AREA: MapArea = {
   edges: WORLD2_PATH.slice(0, -1).map((id, i) => [id, WORLD2_PATH[i + 1]] as const),
 }
 
+/** World 3's area: Prism Hollow's four levels, in a straight climb with no branch. */
+export const WORLD3_AREA: MapArea = {
+  world: '3',
+  heading: 'WORLD 3',
+  path: WORLD3_PATH,
+  nodeIds: WORLD3_NODE_IDS,
+  spots: WORLD3_SPOTS,
+  edges: WORLD3_PATH.slice(0, -1).map((id, i) => [id, WORLD3_PATH[i + 1]] as const),
+}
+
 /** Every map area, in world-select order. The world-select screen lists exactly this. */
-export const MAP_AREAS: readonly MapArea[] = [WORLD1_AREA, WORLD2_AREA]
+export const MAP_AREAS: readonly MapArea[] = [WORLD1_AREA, WORLD2_AREA, WORLD3_AREA]
 
 /** The area whose drawn nodes hold `id`, or undefined for an id no area draws. */
 export function areaForLevel(id: string, areas: readonly MapArea[] = MAP_AREAS): MapArea | undefined {
@@ -234,23 +253,31 @@ export function continueLevel(id: string, unlocked: (levelId: string) => boolean
 }
 
 /**
- * The level that opens once `id` is cleared or skipped: the next one on its own path, and after the Clockwork
- * Baron the first of World 2. Null when nothing follows.
+ * The levels that open once `id` is cleared or skipped: the next one on its own path, and after the
+ * Clockwork Baron the first level of World 2 and World 3. Empty when nothing follows.
  *
  * This is not `nextLevelId`: that ends with the world, so the Baron still leads to the ending and never to a
  * CONTINUE into another world.
+ *
+ * TEMPORARY: World 3's first level opens on the Baron exactly as World 2's does. This moves to World 2's
+ * boss once 2-B can be reached.
  */
-export function openedBy(id: string): string | null {
-  return id === LEVEL_BARON_ID ? WORLD2_PATH[0] : nextLevelId(id)
+export function openedBy(id: string): readonly string[] {
+  if (id === LEVEL_BARON_ID) return [WORLD2_PATH[0], WORLD3_PATH[0]]
+  const next = nextLevelId(id)
+  return next === null ? [] : [next]
 }
 
 /**
- * A save from before the Baron opened World 2, brought up to date: with him beaten or skipped, 2-1 is open.
- * Returns the same object when there is nothing to add, so a caller can skip the write.
+ * A save from before the Baron opened World 2 and World 3, brought up to date: with him beaten or
+ * skipped, 2-1 and 3-1 are open. Returns the same object when there is nothing to add, so a caller
+ * can skip the write.
  */
 export function openEarnedWorlds(save: Save): Save {
   const past = isBaronDefeated(save) || hasClearTime(save, LEVEL_BARON_ID) || isSkipped(save, LEVEL_BARON_ID)
-  return past ? unlockLevel(save, WORLD2_PATH[0]) : save
+  if (!past) return save
+  const withWorld2 = unlockLevel(save, WORLD2_PATH[0])
+  return unlockLevel(withWorld2, WORLD3_PATH[0])
 }
 
 /**
@@ -259,9 +286,9 @@ export function openEarnedWorlds(save: Save): Save {
  * what it writes is what a reload reads back.
  */
 export function completeLevel(save: Save, levelId: string, seconds: number): Save {
-  const withBest = recordLevelBest(save, levelId, seconds)
-  const after = openedBy(levelId)
-  return after === null ? withBest : unlockLevel(withBest, after)
+  let next = recordLevelBest(save, levelId, seconds)
+  for (const id of openedBy(levelId)) next = unlockLevel(next, id)
+  return next
 }
 
 /**
