@@ -228,14 +228,14 @@ function endsWithoutBeatingHim(rows: readonly string[], sealed: boolean, jumpAt:
 }
 
 /** Every run for the goal in `rows`: never jumping, one jump at each frame, and jumps off Echoes. */
-function earlyEnds(rows: readonly string[], sealed: boolean): { tries: number; ends: number } {
+function earlyEnds(rows: readonly string[], sealed: boolean, paces: readonly boolean[] = [false, true]): { tries: number; ends: number } {
   let tries = 0
   let ends = 0
   const attempt = (jumpAt: number, hold: number, sprint: boolean, echoAt: number | null): void => {
     tries += 1
     if (endsWithoutBeatingHim(rows, sealed, jumpAt, hold, sprint, echoAt)) ends += 1
   }
-  for (const sprint of [false, true]) {
+  for (const sprint of paces) {
     attempt(-1, 0, sprint, null)
     for (let jumpAt = 0; jumpAt < 120; jumpAt += 2) {
       for (const hold of [8, 45]) attempt(jumpAt, hold, sprint, null)
@@ -252,17 +252,24 @@ const FLOOR_GOAL_ROWS = LEVEL_ROWS.map((row, r) => {
 })
 
 describe('the level ends only after the last hit', () => {
-  it('no run for the goal ends it, by running, by one jump at any time, or over Echoes', () => {
+  // One test for each room and pace, 1,204 runs in all: together they are too long for one test on a busy machine.
+  it.each([
+    { where: 'at the ceiling', rows: LEVEL_ROWS, pace: 'walking', sprint: false },
+    { where: 'at the ceiling', rows: LEVEL_ROWS, pace: 'sprinting', sprint: true },
+    { where: 'on the floor', rows: FLOOR_GOAL_ROWS, pace: 'walking', sprint: false },
+    { where: 'on the floor', rows: FLOOR_GOAL_ROWS, pace: 'sprinting', sprint: true },
+  ])('no run for a goal $where ends it, $pace, with one jump at any time, or over Echoes', ({ rows, sprint }) => {
     expect(fistsSim().field.sealsGoal).toBe(true)
-    for (const rows of [LEVEL_ROWS, FLOOR_GOAL_ROWS]) {
-      const result = earlyEnds(rows, true)
-      expect(result.tries).toBe(602)
-      expect(result.ends).toBe(0)
-    }
+    const result = earlyEnds(rows, true, [sprint])
+    expect(result.tries).toBe(301)
+    expect(result.ends).toBe(0)
   })
 
-  it('positive control: without the seal the same runs do end it, on the floor and off an Echo at the ceiling', () => {
+  it('positive control: without the seal the same runs do end it on the floor', () => {
     expect(earlyEnds(FLOOR_GOAL_ROWS, false).ends).toBeGreaterThan(100)
+  })
+
+  it('positive control: without the seal the same runs do end it off an Echo at the ceiling', () => {
     expect(earlyEnds(LEVEL_ROWS, false).ends).toBeGreaterThan(0)
   })
 })

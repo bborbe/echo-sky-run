@@ -107,6 +107,9 @@ function leapInput(out: MoveInput, first: boolean, mid: number, lampX: number): 
   out.left = mid - lampX > FISTS_MOVE_STEER_PX
 }
 
+/** The six moves every room shows, once the first room has stepped them. */
+let recorded: Readonly<Record<'left' | 'right' | 'baitLeft' | 'baitRight' | 'climbLeft' | 'climbRight', FistsPath>> | null = null
+
 /** Steps the hint's paths. One per room: its player, its Echo and its input are reused for every path. */
 export class FistsMoves {
   /** The whole move from the mark, left and right of him. */
@@ -135,12 +138,21 @@ export class FistsMoves {
   }
 
   constructor() {
-    this.left = this.record(-1)
-    this.right = this.record(1)
-    this.baitLeft = this.recordBait(-1)
-    this.baitRight = this.recordBait(1)
-    this.climbLeft = this.recordClimb(-1)
-    this.climbRight = this.recordClimb(1)
+    // The six moves are the same in every room and never written again: stepped once, then shared.
+    recorded ??= {
+      left: this.record(-1),
+      right: this.record(1),
+      baitLeft: this.recordBait(-1),
+      baitRight: this.recordBait(1),
+      climbLeft: this.recordClimb(-1),
+      climbRight: this.recordClimb(1),
+    }
+    this.left = recorded.left
+    this.right = recorded.right
+    this.baitLeft = recorded.baitLeft
+    this.baitRight = recorded.baitRight
+    this.climbLeft = recorded.climbLeft
+    this.climbRight = recorded.climbRight
   }
 
   /** The recorded move on a side of him. */
