@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.42.0
 
 - feat: beating or skipping the Ferrier opens World 3, no longer the Clockwork Baron; a save that already has 3-1 keeps it. Only the Baron plays the ending and is saved as beaten; the bosses of later worlds show the results screen, which names the finished world
 - feat: moving cargo: a ship can have several berths and sail the first stretches of her way at speeds of their own, and a lift can be called by a mark Pip passes. Every level so far plays frame for frame as before.
