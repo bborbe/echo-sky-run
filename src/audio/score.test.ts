@@ -317,7 +317,12 @@ describe('level 2-2’s music', () => {
   })
 
   it('does not clip and is about as loud as world 2’s track', () => {
+    // The round-off keeps the track under the ceiling; it must also reach it, or the limiter never
+    // engaged and the track would be quiet (the tautology this replaces passed either way).
+    const world2 = peak(renderWorld2Music(RATE))
     expect(peak(music)).toBeLessThanOrEqual(MUSIC_PEAK)
+    expect(peak(music)).toBeGreaterThan(MUSIC_PEAK * 0.9)
+    expect(peak(music) / world2).toBeGreaterThan(0.9)
     const ratio = rms(music) / rms(renderWorld2Music(RATE))
     expect(ratio).toBeGreaterThan(0.85)
     expect(ratio).toBeLessThan(1.15)

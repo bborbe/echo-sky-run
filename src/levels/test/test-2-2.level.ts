@@ -1,5 +1,6 @@
-// Test room "HEAVY LIFTING" — the layout of level 2-2, plain, before any art is made for it. Loaded from
-// `?level=test-2-2`.
+// Test room "HEAVY LIFTING" — the layout of level 2-2 in the Brasswater Harbour look: the winch house over
+// the yard, a hatch where each lift rests, the low dock at low tide, the curtain of spray off the great
+// stack, and the harbour's own Echo switch. Loaded from `?level=test-2-2`.
 //
 // Everything lies on one low dock, and every new step begins with a lift that brings Pip up:
 //
@@ -200,6 +201,32 @@ const ART_KIT: ArtKit = {
     { cargo: CARGO_INDEX.practiceLift, col: 121.5, row: ROOF_ROW, points: 'right' },
     { cargo: CARGO_INDEX.lift, col: 154.5, row: ROOF_ROW, points: 'right' },
   ],
+  // The winch house over the yard: the shed the two stacks are lifted through, with a shaft for each.
+  winchHouses: [
+    {
+      fromCol: 105,
+      toCol: MOMENT.farDock.from,
+      fromRow: 0,
+      toRow: ROOF_ROW,
+      shafts: [
+        { fromCol: 110, toCol: 112 },
+        { fromCol: MOMENT.shaft.from, toCol: MOMENT.shaft.to },
+      ],
+    },
+  ],
+  // A hatch in the dock where each lift rests, so the lift is seen sitting in the floor.
+  hatches: [
+    { fromCol: 13, toCol: 16, row: DOCK_ROW },
+    { fromCol: 117, toCol: 120, row: DOCK_ROW },
+    { fromCol: MOMENT.lift.col, toCol: MOMENT.lift.col + MOMENT.lift.cols - 1, row: DOCK_ROW },
+  ],
+  // The yard's ground is a low dock at low tide: under the winch house, and on to the goal.
+  lowDock: [
+    { fromCol: 105, toCol: MOMENT.farDock.from - 1, row: DOCK_ROW },
+    { fromCol: 177, toCol: COLS - 2, row: DOCK_ROW },
+  ],
+  // Water pours off the great stack's underside as it is lifted, and splashes as Pip glides through.
+  sprays: [{ cargo: CARGO_INDEX.stack }],
   decor: [
     { kind: 'piles', col: 1, row: DOCK_ROW, tiles: 51 },
     { kind: 'lamp', col: 4, floorRow: DOCK_ROW, height: 34 },

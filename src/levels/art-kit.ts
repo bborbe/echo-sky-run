@@ -383,6 +383,33 @@ export interface Shallows {
   readonly row: number
 }
 
+/**
+ * A winch house: solid tiles drawn as a timber shed, with one open hoist shaft through it for each
+ * entry of `shafts` (the columns the map leaves empty), where a container is lifted up out of the yard.
+ * The bottom of the box is the shed's eave, so from the yard the player sees the roof's edge and the
+ * wall and winch behind it, never a wall of crates.
+ */
+export interface WinchHouse extends TileRegion {
+  readonly shafts: readonly { readonly fromCol: number; readonly toCol: number }[]
+}
+
+/** The hatch in a dock where a lift rests: an opening in the dock's own row, so the lift can be seen in it. */
+export interface Hatch {
+  readonly fromCol: number
+  readonly toCol: number
+  readonly row: number
+}
+
+/**
+ * A piece of moving cargo that pours water: a solid container hoisted out of the harbour, off whose
+ * underside a curtain of spray falls while it is lifted, and which splashes when Pip passes through it.
+ * Scenery with a sound (`src/game/harbour-watch.ts`): no run ever changes because of one.
+ */
+export interface CargoSpray {
+  /** The piece, as its place in the level's `cargo`. */
+  readonly cargo: number
+}
+
 /** A dry dock lying empty: solid ground at `floorRow` drawn as wet stone, and its stepped wall behind, up to `rimRow`. */
 export interface Basin {
   readonly fromCol: number
@@ -426,9 +453,16 @@ export interface HarbourKit {
   /** Solid tiles drawn as a ship's side, her deck at the top. */
   readonly hulls?: readonly TileRegion[]
   readonly shallows?: readonly Shallows[]
+  /** Solid ground at `row` drawn as a low dock at low tide: wet boards under a shallow film of water in front of Pip. */
+  readonly lowDock?: readonly Shallows[]
   readonly basins?: readonly Basin[]
   readonly buoys?: BuoyLine
   readonly signals?: readonly CargoSignal[]
+  /** The shed over the yard, drawn as a building, and the hatches where its lifts rest. */
+  readonly winchHouses?: readonly WinchHouse[]
+  readonly hatches?: readonly Hatch[]
+  /** Containers hoisted out of the water: the curtain of spray under one, and its splash as Pip passes. */
+  readonly sprays?: readonly CargoSpray[]
   /**
    * What the board at the level's `i` teaches. Absent is the Echo lesson every kit shares; `ride` is the
    * run key's: two riders start together, and the one whose Echo was left with the run key held gets far.

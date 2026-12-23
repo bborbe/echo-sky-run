@@ -6,8 +6,10 @@ import { PRACTICE, SLOW_RIDE, THE_MOMENT, jumpOffTime, pressesThrough, sprintsTh
 
 const range = (from: number, to: number, step = 1): number[] => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step)
 
-describe.each(['lift', 'dock'] as const)('an Echo left at a full sprint, run up on the %s', (from) => {
-  it('never crosses, on any press of the Echo, waiting on the stopped Echo included', () => {
+// One launch per sweep, from a fresh lift (waits: [0]) — not a second launch after the stack was
+// already called by a first leave, which this sweep does not cover.
+describe.each(['lift', 'dock'] as const)('an Echo left at a full sprint from a fresh lift (waits 0), run up on the %s', (from) => {
+  it('never crosses, on any press of the Echo from a fresh lift, waiting on the stopped Echo included', () => {
     const { through, tried } = sprintsThrough({ from, waits: [0], presses: range(1, 52), every: 2 })
     expect(tried).toBeGreaterThan(50)
     expect(through).toEqual([])

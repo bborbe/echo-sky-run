@@ -3,7 +3,7 @@
 // shallows. It only looks. The simulation does not know the buoys and signals exist, so a run with them is the
 // run without them, frame for frame.
 
-import type { BuoyLine, CargoSignal, Shallows } from '../levels/art-kit.ts'
+import type { BuoyLine, CargoSignal, CargoSpray, Shallows } from '../levels/art-kit.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { cargoFarF, type Cargo } from './cargo.ts'
 import type { SimState } from './sim.ts'
@@ -30,8 +30,10 @@ export const SIGNAL_NOTE = 12
 /** How many frames a signal has been lit on `frame`, 0 as it lights up; -1 while it is dark. */
 export function signalLitF(signal: CargoSignal, cargo: readonly Cargo[], frame: number): number {
   const c = cargo[signal.cargo]
+  // A signal with no piece behind it, or one on a ship, has no clock: it stays dark rather than
+  // throwing from the per-frame draw path.
+  if (c === undefined || c.spec.look === 'ship') return -1
   const spec = c.spec
-  if (spec.look === 'ship') throw new Error('harbour: a ship has no clock for a signal')
   // A called piece lights from its own state: a rider-called one while Pip stands on it at its far end.
   if (spec.calls !== undefined) return c.callFarF < 0 ? -1 : Math.max(-1, c.callFarF - (signal.afterF ?? 0))
   return Math.max(-1, cargoFarF(spec.path, frame) - (signal.afterF ?? 0))
@@ -41,6 +43,7 @@ export interface HarbourParts {
   readonly buoys?: BuoyLine
   readonly signals?: readonly CargoSignal[]
   readonly shallows?: readonly Shallows[]
+  readonly sprays?: readonly CargoSpray[]
 }
 
 export class HarbourWatch {
@@ -54,10 +57,16 @@ export class HarbourWatch {
   wading = false
   /** He came down into the water on this step. */
   splashed = false
+  /** He stepped into the curtain of spray under a lifted container on this step. */
+  sprayed = false
+  /** A sprayed container started up off its berth on this step, the water pouring off its underside. */
+  poured = false
 
   private readonly at: readonly number[]
   private readonly shallows: readonly Shallows[]
   private readonly signals: readonly CargoSignal[]
+  private readonly sprays: readonly CargoSpray[]
+  private readonly inSpray: boolean[]
   private rings = 0
   private deaths: number
   private pipX: number
@@ -68,6 +77,8 @@ export class HarbourWatch {
     this.at = (parts.buoys?.cols ?? []).map((col) => (col + 0.5) * TILE)
     this.shallows = parts.shallows ?? []
     this.signals = parts.signals ?? []
+    this.sprays = parts.sprays ?? []
+    this.inSpray = this.sprays.map(() => false)
     this.rungAt = this.at.map(() => -1)
     this.deaths = sim.deaths
     this.pipX = sim.player.x + PLAYER_W / 2
@@ -95,6 +106,21 @@ export class HarbourWatch {
     this.signalled = false
     for (const s of this.signals) {
       if (Math.abs(s.col * TILE - x) <= SIGNAL_EARSHOT_PX && signalLitF(s, sim.cargo.cargo, sim.frames) === 0) this.signalled = true
+    }
+
+    this.poured = false
+    this.sprayed = false
+    for (let i = 0; i < this.sprays.length; i++) {
+      const c = sim.cargo.cargo[this.sprays[i].cargo]
+      if (c === undefined || c.spec.look === 'ship') continue
+      const home = c.spec.row * TILE
+      if (c.prevY === home && c.y !== home) this.poured = true
+      const bottom = c.y + c.h
+      const floor = (c.spec.row + c.spec.rows) * TILE
+      const inside =
+        c.y !== home && bottom < floor && p.x + PLAYER_W > c.x && p.x < c.x + c.w && p.y + p.h > bottom && p.y < floor
+      if (inside && !this.inSpray[i]) this.sprayed = true
+      this.inSpray[i] = inside
     }
 
     this.wading = false

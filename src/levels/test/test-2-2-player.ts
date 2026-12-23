@@ -170,7 +170,10 @@ export interface Sweep {
   readonly cargo?: readonly CargoSpec[]
 }
 
-/** Every way a sprint with an Echo left at that speed gets to the far dock, as `wait/press/leave`; and how many were tried. */
+/**
+ * Every way a sprint with an Echo left at that speed gets to the far dock from a fresh lift (one launch per
+ * `waits` entry), as `wait/press/leave`; and how many were tried.
+ */
 export function sprintsThrough({ from, waits, presses, every, cargo }: Sweep): { through: string[]; tried: number } {
   const through: string[] = []
   let tried = 0

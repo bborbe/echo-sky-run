@@ -111,6 +111,10 @@ describe('the calls of the moment', () => {
     }
   })
 
+  it('pins the moment’s clock at the measured frames', () => {
+    expect(CLOCK).toEqual({ liftSpeed: 4, returnAfterF: 60, stackAfterF: 22, stackStands: 120, stackSpeed: 4 })
+  })
+
   it('starts the stack stackAfterF frames after he leaves the lift at its far end', () => {
     const sim = onRaisedLift(CARGO_INDEX.lift)
     const live = sim.cargo.cargo[CARGO_INDEX.stack]
@@ -188,6 +192,35 @@ describe('the calls of the moment', () => {
     }
   })
 
+  it('pours a curtain of spray off the stack as it rises, and splashes once as Pip glides through it', () => {
+    const sim = onRaisedLift(CARGO_INDEX.lift)
+    const watch = new HarbourWatch(LEVEL_META.artKit, sim)
+    let poured = 0
+    let sprayed = 0
+    let raisedWhenSprayed = false
+    const tick = (input: SimInput): void => {
+      stepSim(sim, input)
+      watch.step(sim)
+      if (watch.poured) poured += 1
+      if (watch.sprayed) {
+        sprayed += 1
+        raisedWhenSprayed = sim.cargo.cargo[CARGO_INDEX.stack].y === farY(stack)
+      }
+    }
+    for (let t = 0; t <= SLOW_RIDE.echoAt; t++) {
+      tick({ ...IDLE, right: true, jump: t < SLOW_RIDE.echoAt, jumpPressed: t === 0, echoPressed: t === SLOW_RIDE.echoAt })
+    }
+    for (let t = SLOW_RIDE.echoAt + 1; t < 400 && !onFarDock(sim); t++) {
+      const off = t >= SLOW_RIDE.hopAt
+      tick({ ...IDLE, right: off, jump: off && t < SLOW_RIDE.hopAt + 40, jumpPressed: t === SLOW_RIDE.hopAt })
+    }
+    expect(onFarDock(sim)).toBe(true)
+    expect(sim.deaths).toBe(0)
+    expect(poured).toBe(1)
+    expect(sprayed).toBe(1)
+    expect(raisedWhenSprayed).toBe(true)
+  })
+
   it('gives him time to jump off the Echo: a slow and a fast practice ride and the moment', () => {
     for (const [crossing, run] of [[PRACTICE, false], [PRACTICE, true], [THE_MOMENT, false]] as const) {
       const { frames, beforeEnd, holes } = jumpOffTime(crossing, { after: 0, runUp: 0, short: 0, echoAt: 19, run, tall: false })
@@ -197,7 +230,9 @@ describe('the calls of the moment', () => {
     }
   })
 
-  it('lets no Echo left at a sprint through, waiting on it included', () => {
+  // Only a launch from a fresh lift (waits 0) is swept here; a second launch after the stack was already
+  // called by a first leave is not, so the name says exactly this sweep.
+  it('lets no Echo left at a sprint through from a fresh lift, waiting on it included', () => {
     for (const from of ['lift', 'dock'] as const) {
       const { through, tried } = sprintsThrough({ from, waits: [0], presses: range(4, 44, 8), every: 8 })
       expect(tried).toBeGreaterThan(5)
@@ -390,5 +425,35 @@ describe('its look', () => {
       expect(s.col).toBeGreaterThan(lift.col)
       expect(s.col).toBeLessThanOrEqual(lift.col + lift.cols + 1)
     }
+  })
+
+  it('builds the winch house over the yard with a shaft for each stack, and a hatch under each lift', () => {
+    const kit = LEVEL_META.artKit
+    expect(kit.winchHouses).toHaveLength(1)
+    const house = kit.winchHouses![0]
+    expect([house.fromCol, house.toCol, house.fromRow, house.toRow]).toEqual([105, MOMENT.farDock.from, 0, SKY_ROWS + 15])
+    expect(house.shafts).toEqual([{ fromCol: 110, toCol: 112 }, { fromCol: MOMENT.shaft.from, toCol: MOMENT.shaft.to }])
+    for (const s of house.shafts) {
+      for (let row = house.fromRow; row <= house.toRow; row++) {
+        for (let col = s.fromCol; col <= s.toCol; col++) expect(isSolid(tileAt(MAP, col, row))).toBe(false)
+      }
+    }
+    const lifts = CARGO.filter((c): c is HungCargo => c.look === 'pallet' && c.path.axis === 'y' && c.path.tiles < 0)
+    expect((kit.hatches ?? []).map((h) => [h.fromCol, h.toCol, h.row])).toEqual(lifts.map((l) => [l.col, l.col + l.cols - 1, DOCK_ROW]))
+  })
+
+  it('draws the yard’s low dock under the winch house and on to the goal, and pours spray off the great stack', () => {
+    const kit = LEVEL_META.artKit
+    expect(kit.lowDock).toEqual([
+      { fromCol: 105, toCol: MOMENT.farDock.from - 1, row: DOCK_ROW },
+      { fromCol: 177, toCol: 193, row: DOCK_ROW },
+    ])
+    for (const s of kit.lowDock ?? []) {
+      for (let col = s.fromCol; col <= s.toCol; col++) expect(isSolid(tileAt(MAP, col, s.row))).toBe(true)
+    }
+    expect(kit.sprays).toEqual([{ cargo: CARGO_INDEX.stack }])
+    const piece = CARGO[CARGO_INDEX.stack] as HungCargo
+    expect(piece.solid).toBe(true)
+    expect(piece.path.axis).toBe('y')
   })
 })
