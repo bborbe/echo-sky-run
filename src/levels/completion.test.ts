@@ -27,9 +27,9 @@ function completeSave(levels: readonly LevelEntry[] = LEVEL_CATALOGUE): Save {
 
 /** A synthetic level in a set the catalogue does not carry — SC4's new world. */
 const SYNTHETIC: LevelEntry = {
-  id: '3-1',
+  id: '9-1',
   name: 'Synthetic Ridge',
-  set: 'WORLD 3',
+  set: 'WORLD 9',
   role: 'intro',
   hero: { x: 0, y: 0 },
   rows: ['#...#', '#.S.#', '#####'],
@@ -149,7 +149,7 @@ describe('worldCompletion', () => {
     // The coin denominator moves n/N → n/(N+1): one more level's worth of slots.
     const total = (worlds: ReturnType<typeof worldCompletion>) => worlds.reduce((n, w) => n + w.relics.total, 0)
     expect(total(after)).toBe(total(before) + RELIC_SLOTS)
-    expect(after.find((world) => world.set === 'WORLD 3')?.relics.total).toBe(RELIC_SLOTS)
+    expect(after.find((world) => world.set === 'WORLD 9')?.relics.total).toBe(RELIC_SLOTS)
   })
 })
 
