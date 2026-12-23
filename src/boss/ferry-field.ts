@@ -208,7 +208,10 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
     },
     key(): string {
       const s = state
-      return [s.round, Math.min(s.mooredF, FERRY_LAMP_ON_F), s.aboard ? 1 : 0, s.waitF, s.attack, s.attackF, s.bumpCooldown, s.flightF, s.flightX, s.flightFeet].join(':')
+      return [
+        s.round, Math.min(s.mooredF, FERRY_LAMP_ON_F), s.aboard ? 1 : 0, s.cameAboard ? 1 : 0, s.armed ? 1 : 0, s.waitF, s.attack, s.attackF, s.bumpCooldown,
+        s.flightF, s.flightX, s.flightFeet,
+      ].join(':')
     },
     status(): BossStatus {
       const phase = ferryPhase(state)

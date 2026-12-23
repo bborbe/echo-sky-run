@@ -50,6 +50,11 @@ describe('his boiler', () => {
     expect(ferryBoiler(state({ round: FERRY_ROUNDS, mooredF: 0 }))).toBe('burst')
   })
 
+  it('in the chase is shut, its lamp dark, until one whole attack has passed since he came aboard', () => {
+    expect(ferryBoiler(state({ round: 2, mooredF: 100 }))).toBe('shut')
+    expect(ferryBoiler(state({ round: 2, mooredF: 100, armed: true }))).toBe('open')
+  })
+
   it('has its own frame each, and is flat and full width at the top while it is whole', () => {
     expect(FERRY_BOILER_LOOKS.map((look) => FERRY_BOILER_FRAME[look])).toEqual([0, 1, 2, 3])
     for (const look of ['shut', 'open'] as const) {

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { FerryField } from '../../boss/ferry-field.ts'
-import { stepSim } from '../../game/sim.ts'
-import { carefulPlayer, cross, crossings, ferrierSim, IDLE, takeOffs, type EchoKind } from './test-ferrier.runs.ts'
+import { FERRY_BARREL_WARN_F, FERRY_CRATE_WARN_F, ferryAttack } from '../../boss/ferry.ts'
+import { stepSim, type SimState } from '../../game/sim.ts'
+import { cloneSim } from '../../toolkit/reachability.ts'
+import { arriveAt, carefulFrom, carefulPlayer, cross, crossings, ferrierSim, IDLE, takeOffs, type Crossing, type EchoKind } from './test-ferrier.runs.ts'
 
 // The whole sweeps of the Ferrier's two crossings, on the room's own map.
 
@@ -37,6 +39,65 @@ describe('round 3, the chase', () => {
   ] as const)('works for a fast Echo within 180 frames: %s', (_name, base, least) => {
     const good = takeOffs({ round: 2, echo: 'fast', ...base }).filter((t) => t.windowF >= 8)
     expect(good.length).toBeGreaterThanOrEqual(least)
+  })
+})
+
+describe('round 3, from every arrival a fast Echo can give', () => {
+  const HOPS = [0, 2, 6, 14, 24, 36, 48, 60, 72, 84, 96, 108, 120, 135, 150, 170, 190] as const
+  function* arrivals(): Generator<Crossing> {
+    for (const tall of [false, true]) for (const late of [0, 4, 8]) for (const hold of [8, 16, 40]) for (const echoAt of [8, 14, 20, 26, 32, 38, 44]) for (const hopAt of HOPS) for (const steer of [false, true]) {
+      yield { round: 2, echo: 'fast', sprint: true, full: false, tall, late, hold, echoAt, hopAt, steer }
+    }
+  }
+  /** What a player who does nothing after arriving gets. */
+  function idle(sim: SimState): { won: boolean; died: boolean; fair: boolean } {
+    let warnStart = -1
+    let warnKind: string | null = null
+    let hurtWarn = -1
+    let hurtKind: string | null = null
+    for (let f = 0; f < 420; f++) {
+      const before = (sim.boss as FerryField).state.damageTaken
+      stepSim(sim, IDLE)
+      const s = (sim.boss as FerryField).state
+      if (s.attackF === 0) {
+        warnStart = sim.frames
+        warnKind = ferryAttack(s)
+      }
+      if (s.damageTaken > before && hurtWarn < 0) {
+        hurtWarn = warnStart < 0 ? -1 : sim.frames - warnStart
+        hurtKind = warnKind
+      }
+      if (sim.deaths > 0) break
+      if (s.hitsLanded > 2) break
+    }
+    const s = (sim.boss as FerryField).state
+    const need = hurtKind === 'barrel' ? FERRY_BARREL_WARN_F : FERRY_CRATE_WARN_F
+    return { won: s.hitsLanded > 2, died: sim.deaths > 0, fair: hurtWarn >= need && sim.lastDeath === 'hazard' }
+  }
+
+  it('one who does nothing is hit fairly after the full warning or safe, never wins; a careful player survives and wins', () => {
+    let n = 0
+    let safe = 0
+    let died = 0
+    for (const p of arrivals()) {
+      const a = arriveAt(p)
+      if (a === null) continue
+      n += 1
+      const name = `${JSON.stringify(p)} at frame ${a.frame}`
+      const rest = idle(cloneSim(a.sim))
+      expect(rest.won, `idle win ${name}`).toBe(false)
+      if (rest.died) {
+        died += 1
+        expect(rest.fair, `unfair ${name}`).toBe(true)
+      } else safe += 1
+      const sim = a.sim
+      const play = carefulFrom(sim)
+      for (let f = 0; f < 1500 && !sim.goalReached && sim.deaths === 0; f++) stepSim(sim, play())
+      expect([sim.goalReached, sim.deaths], `careful ${name}`).toEqual([true, 0])
+    }
+    expect(n).toBeGreaterThan(1000)
+    expect(safe).toBeGreaterThan(100)
+    expect(died).toBeGreaterThan(100)
   })
 })
 

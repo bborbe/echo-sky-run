@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { createFerryField, type FerryField } from './ferry-field.ts'
-import { FERRY_BERTH_COLS, FERRY_CRATE_WARN_F, FERRY_DECK_Y, FERRY_FLAG_COLS, FERRY_FLIGHT_F, FERRY_LAMP_PX, FERRY_WALL_COLS, ferryAttack, ferryCrateBox, ferryPhase } from './ferry.ts'
+import {
+  FERRY_BARREL_WARN_F, FERRY_BERTH_COLS, FERRY_CAST_OFF_PX, FERRY_CRATE_CRASH_F, FERRY_CRATE_FALL_F, FERRY_CRATE_WARN_F, FERRY_DECK_Y, FERRY_FIRST_F, FERRY_FLAG_COLS,
+  FERRY_FLIGHT_F, FERRY_LAMP_PX,
+  FERRY_WALL_COLS, ferryAttack, ferryCrateBox, ferryLampLit, ferryPhase,
+} from './ferry.ts'
 import { FERRY_CRATE_LANDS_F } from './ferry-show.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { CARGO_INDEX, FERRIER_ROOM, LEVEL_META, LEVEL_ROWS } from '../levels/test/test-ferrier.level.ts'
-import { carefulPlayer, cross, FERRIER_MAP, ferrierSim, IDLE, playRoom, takeOffs } from '../levels/test/test-ferrier.runs.ts'
+import { arriveAt, carefulFrom, carefulPlayer, cross, FERRIER_MAP, ferrierSim, IDLE, playRoom, takeOffs, type Crossing } from '../levels/test/test-ferrier.runs.ts'
 import { PLAYER_W, RUN_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { Camera, VIEW_H } from '../render/camera.ts'
 import { viewSettles } from '../render/view-rest.ts'
@@ -186,9 +190,15 @@ describe('the boiler', () => {
     const before = Math.max(round, 0)
     let jumped = -1
     for (let f = 0; f < 300; f++) {
-      if (fightOf(sim).attackF < 0) fightOf(sim).waitF = 99
-      if (jumped < 0 && f > 5 && deck() >= at) jumped = f
-      step(sim, { right: true, sprint, jump: jumped >= 0 && f - jumped < hold, jumpPressed: f === jumped })
+      // In the chase the lamp is dark until one whole attack has passed: wait it out at the stern, where
+      // nothing reaches, before the jump is tried on the lit lamp.
+      const dark = round === 2 && !fightOf(sim).armed
+      if (!dark && fightOf(sim).attackF < 0) fightOf(sim).waitF = 99
+      if (dark) step(sim, { ...IDLE, left: deck() > 22, right: deck() < 18 })
+      else {
+        if (jumped < 0 && f > 5 && deck() >= at) jumped = f
+        step(sim, { right: true, sprint, jump: jumped >= 0 && f - jumped < hold, jumpPressed: f === jumped })
+      }
       if (fightOf(sim).round > before) return { hit: true, back: deck(), clonks: fightOf(sim).clonks }
       if (jumped >= 0 && f > jumped + 3 && sim.player.grounded) break
     }
@@ -305,6 +315,139 @@ describe('a frozen still before the first step', () => {
     expect([st.dusk, st.hp]).toEqual([1, 1])
     expect(ferryOf(sim).x).toBe(berthX(2))
     expect(st.sprites?.some((s) => s.name === 'ferry-hull' && s.x === berthX(2))).toBe(true)
+  })
+})
+
+describe('the chase’s lamp', () => {
+  it('starts the first attack at once when he comes aboard in her cast-off, and keeps the usual wait once she has sailed past it', () => {
+    const early = ferrierSim(2, { x: berthX(2) + 20 })
+    while (!fightOf(early).cameAboard) step(early)
+    expect([fightOf(early).cameAboard, fightOf(early).attackF, ferryPhase(fightOf(early))]).toEqual([true, 0, 'warn'])
+    // A fast Echo rides her deck to her boiler and drops him there late: the first warning waits its 30 frames.
+    const late = arriveAt({ round: 2, echo: 'fast', sprint: true, full: false, tall: false, late: 0, hold: 16, echoAt: 8, hopAt: 36, steer: false })
+    expect(late).not.toBeNull()
+    const sim = late!.sim
+    let f = 0
+    while (!fightOf(sim).cameAboard && f < 400) {
+      step(sim, IDLE)
+      f += 1
+    }
+    expect(ferryOf(sim).sailed).toBeGreaterThanOrEqual(FERRY_CAST_OFF_PX)
+    expect(fightOf(sim).attackF).toBe(-1)
+    // The boarding frame is the first of the usual 30: the warning starts on the 30th.
+    for (let i = 1; i < FERRY_FIRST_F - 1; i++) {
+      step(sim, IDLE)
+      expect(fightOf(sim).attackF, `frame ${i}`).toBe(-1)
+    }
+    step(sim, IDLE)
+    expect([fightOf(sim).attackF, ferryPhase(fightOf(sim))]).toEqual([0, 'warn'])
+  })
+
+  it('keeps the lamp dark until the first attack’s danger is over, then lights it and its chevron', () => {
+    const sim = ferrierSim(2, { x: berthX(2) + 20 })
+    const names = (): string[] => (sim.boss?.status().sprites ?? []).map((s) => s.name)
+    while (!fightOf(sim).cameAboard) step(sim, IDLE)
+    let dark = 0
+    while (ferryPhase(fightOf(sim)) === 'warn' || ferryPhase(fightOf(sim)) === 'live') {
+      expect(ferryLampLit(fightOf(sim)), `frame ${sim.frames}`).toBe(false)
+      expect(names()).toEqual(expect.arrayContaining(['fists-lamp-dark']))
+      expect(names()).not.toContain('fists-arrow')
+      expect(names()).not.toContain('fists-lamp-lit')
+      dark += 1
+      step(sim, IDLE)
+    }
+    expect(dark).toBe(FERRY_CRATE_WARN_F + FERRY_CRATE_FALL_F + FERRY_CRATE_CRASH_F)
+    expect(ferryLampLit(fightOf(sim))).toBe(true)
+    expect(names()).toEqual(expect.arrayContaining(['fists-lamp-lit', 'fists-arrow']))
+    expect(names()).not.toContain('fists-lamp-dark')
+  })
+
+  it('keys and copies the lamp readiness and the fact he came aboard', () => {
+    const sim = ferrierSim(2, { x: berthX(2) + 20 })
+    while (!fightOf(sim).cameAboard) step(sim)
+    expect([fightOf(sim).cameAboard, fightOf(sim).armed, fightOf(sim).attackF]).toEqual([true, false, 0])
+    const copy = cloneSim(sim)
+    expect(stateKey(copy)).toBe(stateKey(sim))
+    fightOf(copy).armed = true
+    expect(stateKey(copy)).not.toBe(stateKey(sim))
+    fightOf(copy).armed = false
+    fightOf(copy).cameAboard = false
+    expect(stateKey(copy)).not.toBe(stateKey(sim))
+    // The copy fights on alone to the win.
+    const alone = cloneSim(sim)
+    const player = carefulPlayer(alone)
+    for (let f = 0; f < 900 && !alone.goalReached; f++) stepSim(alone, player())
+    expect([alone.goalReached, alone.deaths, fightOf(alone).damageTaken]).toEqual([true, 0, 0])
+  })
+
+  it('after a death starts the rule again: the lamp is dark until a whole attack in the new try', () => {
+    const sim = ferrierSim(2, { x: berthX(2) + 20 })
+    for (let f = 0; f < 400 && !ferryLampLit(fightOf(sim)); f++) step(sim, IDLE)
+    expect(fightOf(sim).armed).toBe(true)
+    sim.player.x = ferryOf(sim).x - 40
+    sim.cargoRiding = -1
+    sim.player.y = 999
+    step(sim)
+    expect([sim.deaths, fightOf(sim).round, fightOf(sim).armed, fightOf(sim).cameAboard]).toEqual([1, 2, false, false])
+  })
+})
+
+describe('the chase from every arrival a fast Echo can give', () => {
+  // The leave moment (late, hopAt), the jump height (hold) and Pip's size, in a short sweep; the whole one is slow.
+  const SHORT: Crossing[] = []
+  for (const tall of [false, true]) for (const late of [0, 8]) for (const hold of [16, 40]) for (const echoAt of [14, 38]) for (const hopAt of [0, 120, 190]) {
+    SHORT.push({ round: 2, echo: 'fast', sprint: true, full: false, tall, late, hold, echoAt, hopAt, steer: false })
+  }
+
+  it('one who does nothing after arriving is hit fairly after the full warning or safe, and never wins by it', () => {
+    let arrivals = 0
+    for (const p of SHORT) {
+      const a = arriveAt(p)
+      if (a === null) continue
+      arrivals += 1
+      const sim = a.sim
+      const name = `${JSON.stringify(p)} at frame ${a.frame}`
+      let warnStart = -1
+      let warnKind: string | null = null
+      let hurtWarn = -1
+      let hurtKind: string | null = null
+      let died = false
+      for (let f = 0; f < 420; f++) {
+        const before = fightOf(sim).damageTaken
+        step(sim, IDLE)
+        const s = fightOf(sim)
+        if (s.attackF === 0) {
+          warnStart = sim.frames
+          warnKind = ferryAttack(s)
+        }
+        if (s.damageTaken > before && hurtWarn < 0) {
+          hurtWarn = warnStart < 0 ? -1 : sim.frames - warnStart
+          hurtKind = warnKind
+        }
+        if (sim.deaths > 0) {
+          died = true
+          break
+        }
+        if (s.hitsLanded > 2) break
+      }
+      expect(fightOf(sim).hitsLanded, name).toBe(2)
+      if (died) {
+        expect(hurtWarn, name).toBeGreaterThanOrEqual(hurtKind === 'barrel' ? FERRY_BARREL_WARN_F : FERRY_CRATE_WARN_F)
+        expect(sim.lastDeath, name).toBe('hazard')
+      }
+    }
+    expect(arrivals).toBeGreaterThan(15)
+  })
+
+  it('a careful player from any arrival survives and still wins', () => {
+    for (const p of SHORT) {
+      const a = arriveAt(p)
+      if (a === null) continue
+      const sim = a.sim
+      const play = carefulFrom(sim)
+      for (let f = 0; f < 1500 && !sim.goalReached && sim.deaths === 0; f++) stepSim(sim, play())
+      expect([sim.goalReached, sim.deaths], `${JSON.stringify(p)} at frame ${a.frame}`).toEqual([true, 0])
+    }
   })
 })
 

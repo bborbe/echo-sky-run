@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { PLAYER_W, SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
 import {
   advanceFerry, createFerryState, FERRY_ATTACKS, FERRY_BARREL_WARN_F, FERRY_BOILER_H, FERRY_BOILER_PX, FERRY_BUMP_COOLDOWN_F, FERRY_BUMP_VX,
-  FERRY_BUMP_VY, FERRY_CRATE_WARN_F, FERRY_DECK_Y, FERRY_FIRST_F, FERRY_FLAG_COLS, FERRY_FLIGHT_F, FERRY_HOUSE_H, FERRY_HOUSE_PX, FERRY_LAMP_H,
+  FERRY_BUMP_VY, FERRY_CAST_OFF_PX, FERRY_CRATE_CRASH_F, FERRY_CRATE_FALL_F, FERRY_CRATE_WARN_F, FERRY_DECK_Y, FERRY_FIRST_F, FERRY_FLAG_COLS, FERRY_FLIGHT_F,
+  FERRY_HOUSE_H, FERRY_HOUSE_PX, FERRY_LAMP_H,
   FERRY_LAMP_PX, FERRY_SAFE_PX, FERRY_TELEGRAPH_MIN_F, ferryAttack, ferryBump, ferryDefeated, ferryFlightAt, ferryHitsPlayer, ferryLampLit,
   ferryPhase, ferryStrike, respawnFerry, type FerryState,
 } from './ferry.ts'
@@ -46,6 +47,8 @@ describe('the lamp', () => {
     const s = moored()
     for (const round of [1, 2, 3]) {
       s.mooredF = 100
+      // In the chase the lamp counts only after a whole attack since he came aboard.
+      if (round === 3) s.armed = true
       expect(strike(s, FERRY_LAMP_PX)).toBe(true)
       expect([s.round, s.hitsLanded, ferryDefeated(s), s.flightF]).toEqual([round, round, round === 3, round === 3 ? -1 : 0])
       // Neither a second hit nor a push while the steam has him.
@@ -167,6 +170,76 @@ describe('the attacks', () => {
     const waiting = Object.assign(moored(0), { aboard: false })
     for (let f = 0; f < 600; f++) advanceFerry(waiting)
     expect(ferryAttack(waiting)).toBe(null)
+  })
+})
+
+describe('the chase’s lamp', () => {
+  const BERTH = 139 * 16
+  /** Pip on her deck in round 3, out of every attack's reach, `sailed` px out of her berth. */
+  const aboard = (sailed: number, extra: Partial<FerryState> = {}): FerryState =>
+    Object.assign(createFerryState(), { round: 2, hitsLanded: 2, x: BERTH + sailed, mooredF: 100, aboard: true, ...extra })
+
+  it('stays dark until one whole attack has passed since he came aboard, and lights when its danger is over', () => {
+    const s = aboard(300)
+    expect(ferryLampLit(s)).toBe(false)
+    while (ferryPhase(s) !== 'warn') advanceFerry(s)
+    expect(ferryLampLit(s)).toBe(false)
+    let n = 0
+    while (ferryPhase(s) === 'warn' || ferryPhase(s) === 'live') {
+      advanceFerry(s)
+      n += 1
+    }
+    expect(n).toBe(FERRY_CRATE_WARN_F + FERRY_CRATE_FALL_F + FERRY_CRATE_CRASH_F)
+    expect(ferryLampLit(s)).toBe(true)
+    expect(strike(s, FERRY_LAMP_PX)).toBe(true)
+  })
+
+  it('clangs on the dark lamp and counts nothing, hurting nobody', () => {
+    const s = aboard(300)
+    expect(strike(s, FERRY_LAMP_PX)).toBe(false)
+    expect(bump(s, FERRY_LAMP_PX - 6, LAMP_TOP, true)).toBe(true)
+    expect([s.clangs, s.clonks, s.lastBump, s.round, s.hitsLanded, s.damageTaken]).toEqual([1, 0, 'lamp-dark', 2, 2, 0])
+  })
+
+  it('starts the first attack at once for an early boarding, and keeps the usual wait for a late one', () => {
+    const early = aboard(FERRY_CAST_OFF_PX - 1, { dx: 0.5 })
+    advanceFerry(early)
+    expect([early.cameAboard, early.attack, early.attackF, ferryPhase(early)]).toEqual([true, 0, 0, 'warn'])
+    let warn = 0
+    while (ferryPhase(early) === 'warn') {
+      advanceFerry(early)
+      warn += 1
+    }
+    expect(warn).toBe(FERRY_CRATE_WARN_F)
+    for (const sailed of [FERRY_CAST_OFF_PX, 300]) {
+      const late = aboard(sailed, { dx: 1.5 })
+      for (let f = 1; f < FERRY_FIRST_F; f++) {
+        advanceFerry(late)
+        expect(late.attackF, `sailed ${sailed}, frame ${f}`).toBe(-1)
+      }
+      advanceFerry(late)
+      expect([late.cameAboard, late.attackF, ferryPhase(late)]).toEqual([true, 0, 'warn'])
+    }
+  })
+
+  it('is only in the chase: rounds 1 and 2 stay lit and never start at once', () => {
+    for (const round of [0, 1]) {
+      const s = Object.assign(createFerryState(), { round, hitsLanded: round, x: 1000, mooredF: 100, dx: 2, aboard: true })
+      advanceFerry(s)
+      expect([s.cameAboard, s.armed, s.attackF, ferryLampLit(s)]).toEqual([false, false, -1, true])
+    }
+  })
+
+  it('starts again after a death', () => {
+    const s = aboard(FERRY_CAST_OFF_PX - 1, { dx: 0.5 })
+    while (!ferryLampLit(s)) advanceFerry(s)
+    expect([s.armed, s.cameAboard]).toEqual([true, true])
+    respawnFerry(s)
+    expect([s.armed, s.cameAboard, s.round, s.hitsLanded]).toEqual([false, false, 2, 2])
+    Object.assign(s, { x: BERTH + 300, mooredF: 100, aboard: true, dx: 0 })
+    expect(ferryLampLit(s)).toBe(false)
+    for (let f = 0; f < FERRY_FIRST_F; f++) advanceFerry(s)
+    expect([s.attackF, ferryLampLit(s)]).toEqual([0, false])
   })
 })
 

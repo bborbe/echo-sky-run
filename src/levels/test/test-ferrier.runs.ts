@@ -2,9 +2,9 @@
 // pier's edge, jump, leave an Echo, ride it, hop off. The player aims as a person does: he steers over the
 // middle of his Echo and holds the way he wants to go.
 
-import { createFerryField } from '../../boss/ferry-field.ts'
+import { createFerryField, type FerryField } from '../../boss/ferry-field.ts'
 import { carefulPlayer } from '../../boss/ferry.autopilot.ts'
-import { FERRY_DECK_Y, FERRY_FLAG_COLS } from '../../boss/ferry.ts'
+import { FERRY_DECK_Y, FERRY_FLAG_COLS, FERRY_LAMP_PX, ferryLampLit } from '../../boss/ferry.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
 import { PLAYER_W, SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
@@ -127,6 +127,108 @@ export function cross(p: Crossing, limit = 700, each?: (sim: SimState) => void, 
     }
   }
   return null
+}
+
+export interface Arrival {
+  readonly sim: SimState
+  /** He is on an Echo over her deck, not yet on the deck itself. */
+  readonly onEcho: boolean
+  readonly frame: number
+}
+
+/**
+ * Try one round-3 crossing; the fight at the first frame Pip is on the ferry: standing on her deck, or
+ * grounded on an Echo over it (which is how a fast Echo can carry him to her boiler). Null when the
+ * crossing never comes to her or he dies on the way.
+ */
+export function arriveAt(p: Crossing, limit = 600): Arrival | null {
+  const edge = (FERRIER_ROOM.pierC[1] + 1) * TILE
+  const x = p.runUp !== undefined ? edge - p.runUp * TILE : (FERRY_FLAG_COLS[p.round] + 1) * TILE + 1
+  const sim = ferrierSim(p.round, { tall: p.tall, standing: p.echo === 'standing', longEcho: p.longEcho, x })
+  if (p.full) sim.player.meter = 112
+  let mark = -1
+  let launch = -1
+  let pressed = -1
+  let landed = -1
+  const ship = (): (typeof sim.cargo.cargo)[number] => sim.cargo.cargo[CARGO_INDEX.ferry]
+  for (let f = 0; f < limit; f++) {
+    const q = sim.player
+    const echo = sim.field.echoes.at(-1)
+    let right = f >= 3
+    let left = false
+    let sprint = p.sprint
+    let jump = false
+    let jumpPressed = false
+    let echoPressed = false
+    if (launch < 0) {
+      if (mark < 0 && q.x + PLAYER_W >= edge - 6) mark = f
+      if (mark >= 0 && f >= mark + p.late) {
+        launch = f
+        jump = jumpPressed = true
+      }
+    } else if (landed < 0) {
+      const t = f - launch
+      jump = t < p.hold
+      if (p.echo !== 'none' && t === p.echoAt) {
+        echoPressed = true
+        sprint = p.echo === 'fast'
+        pressed = f
+      } else if (pressed >= 0 && echo !== undefined) {
+        const off = echo.x + 16 - (q.x + 6) + ((echo.vx ?? 0) - q.vx) * 8
+        right = off > 2
+        left = off < -2
+        jump = false
+      }
+    } else {
+      const u = f - landed
+      if (u < p.hopAt && echo !== undefined) {
+        const off = echo.x + 16 - (q.x + 6) - q.vx * 8
+        right = off > 2
+        left = off < -2
+        if (p.steer && u > p.hopAt - 12) {
+          right = true
+          left = false
+        }
+      } else {
+        right = true
+        jump = u < p.hopAt + 30
+        jumpPressed = u === p.hopAt
+      }
+    }
+    stepSim(sim, { left, right, sprint, jump, jumpPressed, echoPressed })
+    if (sim.deaths > 0) return null
+    if (launch >= 0 && f > launch + 2) {
+      const her = ship()
+      const middle = sim.player.x + PLAYER_W / 2
+      const over = !her.passing && middle > her.x && middle < her.x + her.w && Math.abs(sim.player.y + sim.player.h - FERRY_DECK_Y) < 120
+      if (sim.cargoRiding === CARGO_INDEX.ferry || (over && sim.player.grounded)) {
+        return { sim, onEcho: sim.cargoRiding !== CARGO_INDEX.ferry, frame: sim.frames }
+      }
+      if (landed < 0 && sim.player.grounded && pressed >= 0) landed = f
+    }
+  }
+  return null
+}
+
+/**
+ * A careful player from the moment he is on her: off an Echo and back to the stern, where nothing reaches,
+ * until the lamp is lit; then the run and the jump onto it. In the chase the lamp lights only once one
+ * whole attack has passed.
+ */
+export function carefulFrom(sim: SimState): () => SimInput {
+  return () => {
+    const p = sim.player
+    const fight = sim.boss as FerryField
+    const deck = p.x - fight.state.x
+    const riding = sim.cargoRiding === CARGO_INDEX.ferry
+    if (!ferryLampLit(fight.state)) {
+      if (riding) return { ...IDLE, left: deck > 26, right: deck < 22, sprint: deck > 26 }
+      // On an Echo or in the air over her: walk off it onto her deck.
+      return { ...IDLE, right: true }
+    }
+    if (riding) return { ...IDLE, right: true, jump: deck > 100, jumpPressed: deck > 100 }
+    return { ...IDLE, right: deck < FERRY_LAMP_PX - 6, left: deck > FERRY_LAMP_PX - 2, jump: p.vy < 0 }
+  }
 }
 
 const HOPS = [0, 2, 6, 14, 24, 36, 48, 60, 72, 84, 96, 108, 120, 135, 150, 170, 190] as const

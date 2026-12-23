@@ -3,9 +3,9 @@ import { SoundWatcher } from '../audio/events.ts'
 import { EVENT_RECIPE, RECIPES, type SoundEvent } from '../audio/recipes.ts'
 import { soundLength } from '../audio/synth.ts'
 import { stepSim, type SimState } from '../game/sim.ts'
-import { ferrierSim, IDLE, playRoom } from '../levels/test/test-ferrier.runs.ts'
+import { arriveAt, ferrierSim, IDLE, playRoom } from '../levels/test/test-ferrier.runs.ts'
 import type { FerryField } from './ferry-field.ts'
-import { FERRY_BARREL_WARN_F, FERRY_BERTH_COLS, FERRY_CRATE_WARN_F, FERRY_DECK_Y, FERRY_LAMP_PX, ferryPhase } from './ferry.ts'
+import { FERRY_BARREL_WARN_F, FERRY_BERTH_COLS, FERRY_CRATE_WARN_F, FERRY_DECK_Y, FERRY_FIRST_F, FERRY_LAMP_PX, ferryPhase } from './ferry.ts'
 import { FERRY_AGROUND_F, FERRY_CRATE_LANDS_F, FERRY_ENTRANCE_F, FERRY_TOOT_F } from './ferry-show.ts'
 
 const bossOf = (sim: SimState): FerryField => sim.boss as FerryField
@@ -107,6 +107,52 @@ describe('the steam flight', () => {
     }
     expect(carried).toBeGreaterThan(60)
     expect(heard).not.toContain('echo-refuse')
+  })
+})
+
+describe('the chase’s dark lamp', () => {
+  it('clangs when a fast Echo carries Pip to her boiler before any attack, and the round goes on', () => {
+    const a = arriveAt({ round: 2, echo: 'fast', sprint: true, full: false, tall: false, late: 0, hold: 16, echoAt: 8, hopAt: 60, steer: false })
+    expect(a).not.toBeNull()
+    const sim = a!.sim
+    const ears = new SoundWatcher()
+    const heard: SoundEvent[] = []
+    for (let f = 0; f < 200 && sim.deaths === 0 && bossOf(sim).state.hitsLanded === 2; f++) {
+      ears.before(sim, IDLE)
+      stepSim(sim, IDLE)
+      for (const e of ears.after(sim, IDLE)) heard.push(e)
+    }
+    expect(bossOf(sim).state.clangs).toBeGreaterThan(0)
+    expect(heard.filter((e) => e === 'fists-clang')).toHaveLength(bossOf(sim).state.clangs)
+    expect(heard).not.toContain('ferry-burst')
+    expect(heard).not.toContain('fists-hit')
+    expect(bossOf(sim).state.round).toBe(2)
+    expect(heard).toContain('ferry-crate-warn')
+  })
+
+  it('warns at once on the first frame aboard for an early boarding, and after the usual wait for a late one', () => {
+    const early = ferrierSim(2, { x: FERRY_BERTH_COLS[2] * 16 + 20 })
+    let earlyWarn = -1
+    let earlyBoard = -1
+    for (let f = 0; f < 40 && earlyWarn < 0; f++) {
+      stepSim(early, IDLE)
+      const s = bossOf(early).state
+      if (earlyBoard < 0 && s.cameAboard) earlyBoard = early.frames
+      if (s.attackF === 0) earlyWarn = early.frames
+    }
+    expect([earlyBoard > 0, earlyWarn]).toEqual([true, earlyBoard])
+    const a = arriveAt({ round: 2, echo: 'fast', sprint: true, full: false, tall: false, late: 0, hold: 16, echoAt: 8, hopAt: 36, steer: false })
+    expect(a).not.toBeNull()
+    const sim = a!.sim
+    let board = -1
+    let warn = -1
+    for (let f = 0; f < 500 && warn < 0 && sim.deaths === 0; f++) {
+      stepSim(sim, IDLE)
+      const s = bossOf(sim).state
+      if (board < 0 && s.cameAboard) board = sim.frames
+      if (s.attackF === 0) warn = sim.frames
+    }
+    expect([board > 0, warn - board]).toEqual([true, FERRY_FIRST_F - 1])
   })
 })
 

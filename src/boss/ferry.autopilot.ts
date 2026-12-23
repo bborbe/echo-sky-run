@@ -5,7 +5,7 @@
 // slow Echo, ride it over the lifted load and jump on the lamp. Round 3: the same with the run key
 // held for a fast Echo, which catches her as she casts off.
 
-import { FERRY_LAMP_PX, ferryPhase } from './ferry.ts'
+import { FERRY_LAMP_PX, ferryLampLit, ferryPhase } from './ferry.ts'
 import type { FerryField } from './ferry-field.ts'
 import type { SimInput, SimState } from '../game/sim.ts'
 import { CARGO_INDEX, FERRIER_ROOM } from '../levels/level2-B.level.ts'
@@ -46,7 +46,8 @@ export function carefulPlayer(sim: SimState): () => SimInput {
       m.launch = -1
       const phase = ferryPhase(fight.state)
       if (!m.go) {
-        m.go = phase === 'wreck' || (phase === 'rest' && fight.state.attackF > 0)
+        // In the chase he goes once the lamp is lit: after one whole attack, at the end of its danger.
+        m.go = round === 2 ? ferryLampLit(fight.state) : phase === 'wreck' || (phase === 'rest' && fight.state.attackF > 0)
         return act(m.go ? { right: true } : towards(24 - deck - p.vx * 12))
       }
       return act({ right: true, jump: deck > 100, jumpPressed: deck > 100 })

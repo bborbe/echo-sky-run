@@ -29,6 +29,8 @@ export const FERRY_ROUNDS = 3
 /** Round 3's way out: off with a puff, a cough over the next stretch, and on. Px sailed. */
 export const FERRY_PUFF_PX = 208
 export const FERRY_COUGH_PX = 32
+/** How far her cast-off runs: a puff and a cough. Catching her within it is an early start. */
+export const FERRY_CAST_OFF_PX = FERRY_PUFF_PX + FERRY_COUGH_PX
 
 // --- Her deck, in px from the stern ----------------------------------------------------------------
 
@@ -128,6 +130,9 @@ export interface FerryState {
   aboard: boolean
   /** Frames until the next warning may start. */
   waitF: number
+  /** Round 3: Pip has stood on her deck in this try; and a whole attack has passed since, so the lamp counts. */
+  cameAboard: boolean
+  armed: boolean
   /** Which attack of the round's list, and its frame; -1 between attacks. */
   attack: number
   attackF: number
@@ -152,6 +157,8 @@ export function createFerryState(): FerryState {
     mooredF: 0,
     aboard: false,
     waitF: FERRY_FIRST_F,
+    cameAboard: false,
+    armed: false,
     attack: 0,
     attackF: -1,
     bumpCooldown: 0,
@@ -166,7 +173,10 @@ export function ferryDefeated(s: FerryState): boolean {
 }
 
 export function ferryLampLit(s: FerryState): boolean {
-  return !ferryDefeated(s) && s.mooredF >= FERRY_LAMP_ON_F
+  if (ferryDefeated(s) || s.mooredF < FERRY_LAMP_ON_F) return false
+  // In the chase the lamp waits for one whole attack since Pip came aboard in this try: until then it is
+  // dark, as it already is before she moors, and a landing on it only clangs.
+  return s.round !== FERRY_ROUNDS - 1 || s.armed
 }
 
 /** The attack that is under way, or null between attacks. */
@@ -192,9 +202,19 @@ export function advanceFerry(s: FerryState): void {
   s.frames += 1
   if (s.bumpCooldown > 0) s.bumpCooldown -= 1
   if (ferryDefeated(s) || s.flightF >= 0) return
+  const chase = s.round === FERRY_ROUNDS - 1
+  if (chase && s.aboard && !s.cameAboard) {
+    s.cameAboard = true
+    // Catching her early, still in her cast-off's puff and cough, starts the first attack at once with its
+    // full warning. A later boarding keeps the usual wait.
+    const out = s.x - FERRY_BERTH_COLS[FERRY_ROUNDS - 1] * TILE
+    if (s.dx > 0 && out < FERRY_CAST_OFF_PX && s.attackF < 0) s.waitF = 1
+  }
   const kind = ferryAttack(s)
   if (kind !== null) {
     s.attackF += 1
+    const dangerEnd = kind === 'crate' ? FERRY_CRATE_WARN_F + FERRY_CRATE_FALL_F + FERRY_CRATE_CRASH_F : FERRY_BARREL_WARN_F + FERRY_BARREL_ROLL_F
+    if (chase && s.cameAboard && s.attackF === dangerEnd) s.armed = true
     if (s.attackF < (kind === 'crate' ? CRATE_F : BARREL_F)) return
     // Its rest is over: the next one warns at once if he is still aboard.
     s.attack = (s.attack + 1) % FERRY_ATTACKS[s.round].length
@@ -213,6 +233,8 @@ export function advanceFerry(s: FerryState): void {
 function calm(s: FerryState): void {
   s.aboard = false
   s.waitF = FERRY_FIRST_F
+  s.cameAboard = false
+  s.armed = false
   s.attack = 0
   s.attackF = -1
   s.bumpCooldown = 0
