@@ -8,7 +8,9 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.44.0
+
+- test: 3-3 and 3-4 each have an all-coins scripted route through the real `stepSim`, made from the rooms' own players (a new `coins` option; the careful and fast clears press exactly as before): 3-3 takes all three in 2799 frames on 6 ghosts, 3-4 in 1994 frames on 3, no deaths; the rooms' coin cells are checked against their rows
 
 - feat: the room of level 4-4 "Eye of the Storm" is playable at `?level=test-4-4`, unlisted, in the Tempest Works look: World 4's forces in pairs — a ride past a saw, a belt before a timed door, one Echo handed from updraft to wind to belt, a stream that carries Pip into an updraft, a glide on the fan, an Echo sent past the eel to the switch while Pip races back to the gate, and a ride down the flood.
 - feat: level 4-2, The Spillway, behind 4-1 in the level list: the accepted room `?level=test-4-2` in the Tempest Works look with "Thunder Shift", its own medal times, routes and replay, and a board at the start that shows the ghost going down the stream to the switch while Pip runs along the bank
