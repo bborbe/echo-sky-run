@@ -2171,7 +2171,10 @@ export function stepSim(sim: SimState, input: SimInput): void {
     // Floating in water counts like standing: he cannot jump out of a basin and never becomes grounded.
     // The water probe reaches 2 px below his feet, because he bobs a fraction above the surface.
     const water = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h + 2 }
-    const standing = sim.player.grounded || zoneOfKind(water, sim.forceZones, 'water') !== null
+    const standing =
+      sim.player.grounded ||
+      zoneOfKind(water, sim.forceZones, 'water') !== null ||
+      zoneOfKind(water, sim.forceZones, 'flowing-water') !== null
     if (
       limited &&
       !sim.goalReached &&

@@ -476,6 +476,41 @@ describe('the rules the review found missing', () => {
     expect(sim.deaths).toBe(0)
   })
 
+  it('restarts when Pip drifts in a flowing current, after the same grace', () => {
+    const rows = [
+      '....................',
+      '....................',
+      '....................',
+      '.S..........C.....F.',
+      '#####......#########',
+      '#####......#########',
+      '#####......#########',
+      '#####......#########',
+      '#####......#########',
+      '#####......#########',
+      '#####......#########',
+      '#####}}}}}}#########',
+      '#####}}}}}}#########',
+      '####################',
+    ]
+    const map = parseLevel(rows)
+    const sim = createSim(map, undefined, { echoRooms: [room(1), room(null)] })
+    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
+    placeEchoMidAir(sim)
+    expect(sim.echoesLeft).toBe(0)
+    let guard = 0
+    while (sim.player.y < 160 && guard++ < 400) stepSim(sim, { ...STILL, right: true })
+    expect(sim.player.y, 'Pip fell into the flowing water').toBeGreaterThanOrEqual(160)
+    expect(sim.player.grounded).toBe(false)
+    guard = 0
+    while (sim.field.echoes.length > 0 && guard++ < 400) stepSim(sim, STILL)
+    expect(sim.field.echoes.length).toBe(0)
+    expect(sim.player.grounded, 'still floating, never grounded').toBe(false)
+    for (let i = 0; i <= RESTART_GRACE_F + 2 && sim.roomRestarts === 0; i++) stepSim(sim, STILL)
+    expect(sim.roomRestarts).toBe(1)
+    expect(sim.deaths).toBe(0)
+  })
+
   it('judges a won place by Pip lowest 14 px, so a grown head in a box above him does not count', () => {
     // Walk to the midpoint flag (col 10 of 20), which makes him grown; room 1's won box covers the
     // rows above his head, not the rows his lowest 14 px occupy.
@@ -528,7 +563,7 @@ describe('the rules the review found missing', () => {
 describe('a debug start and the fuzz spots start in the right room', () => {
   it('picks the room and its supply from the column', () => {
     const meta = findTestRoom('test-echo-rooms')!
-    const rooms = meta.echoRooms
+    const rooms = meta.echoRooms!
     const checkpoints = [{ x: 16 * TILE }, { x: 35 * TILE }]
     expect(echoRoomAtColumn(rooms, checkpoints, 2 * TILE)).toBe(0)
     expect(roomEchoSupply(rooms, echoRoomAtColumn(rooms, checkpoints, 2 * TILE))).toBe(1)

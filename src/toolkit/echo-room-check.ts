@@ -82,7 +82,7 @@ interface Spot {
 }
 
 /** Tiles and cargo that give Pip a place to stand on that is not a tile this check asks about. */
-const NON_TILE_STANDING_TILES = 'mpPqQDd'
+const NON_TILE_STANDING_TILES = 'mpPqQDd~{}Z'
 
 function hasNonTileStanding(map: TileMap, rules: ProfileRules): boolean {
   if ((rules.cargo ?? []).length > 0) return true
@@ -186,7 +186,7 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
         room,
         verdict: 'inconclusive',
         spots: [],
-        reason: 'the room holds places to stand on that are not tiles (cargo, treads, piston heads, door tops) and the check does not ask about them',
+        reason: 'the room holds places to stand on that are not tiles (cargo, treads, piston heads, door tops, water and current) and the check does not ask about them',
       })
       continue
     }
