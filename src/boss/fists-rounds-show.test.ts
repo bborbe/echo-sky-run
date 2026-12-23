@@ -596,6 +596,22 @@ describe('reduced motion in rounds 2 and 3', () => {
       let stagePlaces = new Set<string>()
       const check = (): void => {
         const state = field.state
+  it('he does not bounce after the trip, as he does without it', () => {
+    for (const reduced of [false, true]) {
+      const { sim, field } = room(3)
+      field.setReducedMotion(reduced)
+      open(sim, field, 140, 340)
+      const heights = new Set<number>()
+      for (let i = 0; i < 20; i += 1) {
+        heights.add(find(field, 'fists-body')?.y ?? Number.NaN)
+        stepSim(sim, NO_INPUT)
+        put(sim, 340)
+      }
+      if (reduced) expect([...heights]).toEqual([FISTS_FLOOR_Y - 95])
+      else expect(heights.size).toBeGreaterThan(3)
+    }
+  })
+
         for (const s of sprites(field)) seen.add(s.name)
         expect(find(field, 'fists-body')?.x).toBe(state.bossX - 28)
         const key = find(field, 'fists-key')?.frame

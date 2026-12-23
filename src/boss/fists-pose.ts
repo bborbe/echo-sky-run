@@ -52,7 +52,7 @@ export const FISTS_RUNNING_OUT_F = 60
 export const FISTS_CROUCH_F = 12
 /** Frames he stays pressed against the wall he ran into before he shakes himself. */
 export const FISTS_PRESSED_F = 6
-/** How far over the floor he is drawn on the first frames after he tripped: he falls and bounces once. */
+/** How far over the floor he is drawn on the first frames after he tripped: he falls and bounces once. Not under reduced motion. */
 export const FISTS_TRIP_DY = [-10, -7, -3, 0, -2, -3, -2, 0] as const
 /** Getting up: frames he still lies there after a hit, and the frame he stands from. */
 export const FISTS_RISE_LIE_F = 6
@@ -189,7 +189,7 @@ export function fistsPose(state: FistsState, phase: FistsPhase, show: PoseShow, 
   } else if (state.round === 3 && phase === 'lying') {
     const kick = !reducedMotion && f >= FISTS_OPEN_CLOCK_F - FISTS_RUNNING_OUT_F && (f >> 2) % 2 === 0
     lie(out, state.hp <= 0 || hit ? FISTS_POSE.lyingHit : FISTS_POSE.lying, kick ? 3 : 2)
-    if (f < FISTS_TRIP_DY.length) out.dy = FISTS_TRIP_DY[f]
+    if (!reducedMotion && f < FISTS_TRIP_DY.length) out.dy = FISTS_TRIP_DY[f]
   } else if (state.round === 3 && phase === 'getup') {
     if (show.riseAge >= 0 && show.riseAge < FISTS_RISE_LIE_F && hit) lie(out, FISTS_POSE.lyingHit, 2)
     else if (show.riseAge >= 0 && show.riseAge < FISTS_RISE_STAND_F) crouch(out, FISTS_POSE.crouchDazed)
