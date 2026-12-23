@@ -6,13 +6,14 @@
  * placeholder — drawn "not built yet", never startable. The map is the level-select, so this module
  * owns the node order and the lock/unbuilt decision; the renderer only draws what it decides.
  *
- * A world is a `MapArea`: world 1 with its secret branch, world 2 with its four linear levels. The
+ * A world is a `MapArea`: world 1 with its secret branch, world 2 with its four levels and the Ferrier. The
  * areas are what the world-select screen lists and what a map draw picks between, so adding a world
  * is adding an area rather than growing a single path.
  */
 import { LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
+import { LEVEL_2_B_ID } from './level2-B.level.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
-import { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH } from './world-paths.ts'
+import { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH } from './world-paths.ts'
 import { hasClearTime, isBaronDefeated, isSkipped, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
 import { findTiles, parseLevel, SECRET_SWITCH } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
@@ -42,14 +43,16 @@ const WORLD1_SPOTS: readonly MapSpot[] = [
 ]
 
 /**
- * World 2's four spots: the same climb, with the branch corner left empty because world 2 has no
- * branch level — its secret exit is a door inside a level, not a node on the map.
+ * World 2's spots: the same climb as world 1's, with the branch corner left empty because world 2 has
+ * no branch level — its secret exit is a door inside a level, not a node on the map. The fifth is the
+ * Ferrier's berth, on the left below 2-3 as 1-B sits below 1-3.
  */
 const WORLD2_SPOTS: readonly MapSpot[] = [
   { fx: 0.2, fy: 0.8 },
   { fx: 0.63, fy: 0.62 },
   { fx: 0.63, fy: 0.38 },
   { fx: 0.2, fy: 0.19 },
+  { fx: 0.2, fy: 0.49 },
 ]
 
 /** World 3's four spots: the same climb as World 2's, with no branch node. */
@@ -60,8 +63,16 @@ const WORLD3_SPOTS: readonly MapSpot[] = [
   { fx: 0.2, fy: 0.19 },
 ]
 
+/** World 4's four spots: the same climb again, with no branch node. */
+const WORLD4_SPOTS: readonly MapSpot[] = [
+  { fx: 0.2, fy: 0.8 },
+  { fx: 0.63, fy: 0.62 },
+  { fx: 0.63, fy: 0.38 },
+  { fx: 0.2, fy: 0.19 },
+]
+
 /** The paths live in `world-paths.ts`, so the catalogue can read them without importing the map. */
-export { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH }
+export { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH }
 
 /**
  * The secret level's id. It is a branch off 1-3, reached only through that level's secret switch, so
@@ -86,6 +97,9 @@ export const WORLD2_NODE_IDS: readonly string[] = [...WORLD2_PATH]
 
 /** The nodes World 3's map draws: its linear path alone, with no branch level. */
 export const WORLD3_NODE_IDS: readonly string[] = [...WORLD3_PATH]
+
+/** The nodes World 4's map draws: its linear path alone. `4-S` and `4-B` are unlisted and on no path. */
+export const WORLD4_NODE_IDS: readonly string[] = [...WORLD4_PATH]
 
 /**
  * One world's map area: the path its nodes follow, the nodes drawn, where each one sits and how the
@@ -124,7 +138,7 @@ export const WORLD1_AREA: MapArea = {
   ],
 }
 
-/** World 2's area: the momentum world's four levels, in a straight climb with no branch. */
+/** World 2's area: the momentum world's levels, in a straight climb with no branch. */
 export const WORLD2_AREA: MapArea = {
   world: '2',
   heading: 'WORLD 2',
@@ -144,8 +158,18 @@ export const WORLD3_AREA: MapArea = {
   edges: WORLD3_PATH.slice(0, -1).map((id, i) => [id, WORLD3_PATH[i + 1]] as const),
 }
 
+/** World 4's area: Tempest Works' four levels, in a straight climb with no branch. */
+export const WORLD4_AREA: MapArea = {
+  world: '4',
+  heading: 'WORLD 4',
+  path: WORLD4_PATH,
+  nodeIds: WORLD4_NODE_IDS,
+  spots: WORLD4_SPOTS,
+  edges: WORLD4_PATH.slice(0, -1).map((id, i) => [id, WORLD4_PATH[i + 1]] as const),
+}
+
 /** Every map area, in world-select order. The world-select screen lists exactly this. */
-export const MAP_AREAS: readonly MapArea[] = [WORLD1_AREA, WORLD2_AREA, WORLD3_AREA]
+export const MAP_AREAS: readonly MapArea[] = [WORLD1_AREA, WORLD2_AREA, WORLD3_AREA, WORLD4_AREA]
 
 /** The area whose drawn nodes hold `id`, or undefined for an id no area draws. */
 export function areaForLevel(id: string, areas: readonly MapArea[] = MAP_AREAS): MapArea | undefined {
@@ -253,31 +277,32 @@ export function continueLevel(id: string, unlocked: (levelId: string) => boolean
 }
 
 /**
- * The levels that open once `id` is cleared or skipped: the next one on its own path, and after the
- * Clockwork Baron the first level of World 2 and World 3. Empty when nothing follows.
+ * The levels that open once `id` is cleared or skipped: the next one on its own path, and after a world's
+ * boss the first level of the next world: the Baron opens World 2, the Ferrier World 3. Empty when nothing
+ * follows.
  *
  * This is not `nextLevelId`: that ends with the world, so the Baron still leads to the ending and never to a
  * CONTINUE into another world.
  *
- * TEMPORARY: World 3's first level opens on the Baron exactly as World 2's does. This moves to World 2's
- * boss once 2-B can be reached.
+ * TEMPORARY: World 4's first level opens on the Baron as well. It moves to World 3's boss, the Prism Keeper,
+ * once he can be reached.
  */
 export function openedBy(id: string): readonly string[] {
-  if (id === LEVEL_BARON_ID) return [WORLD2_PATH[0], WORLD3_PATH[0]]
+  if (id === LEVEL_BARON_ID) return [WORLD2_PATH[0], WORLD4_PATH[0]]
+  if (id === LEVEL_2_B_ID) return [WORLD3_PATH[0]]
   const next = nextLevelId(id)
   return next === null ? [] : [next]
 }
 
 /**
- * A save from before the Baron opened World 2 and World 3, brought up to date: with him beaten or
- * skipped, 2-1 and 3-1 are open. Returns the same object when there is nothing to add, so a caller
- * can skip the write.
+ * A save from before the Baron opened World 2 and World 4, brought up to date: with him beaten or skipped,
+ * 2-1 and 4-1 are open. For a while he opened 3-1 too; a save that got it then keeps it, because nothing
+ * ever closes a level. Returns the same object when there is nothing to add, so a caller can skip the write.
  */
 export function openEarnedWorlds(save: Save): Save {
   const past = isBaronDefeated(save) || hasClearTime(save, LEVEL_BARON_ID) || isSkipped(save, LEVEL_BARON_ID)
   if (!past) return save
-  const withWorld2 = unlockLevel(save, WORLD2_PATH[0])
-  return unlockLevel(withWorld2, WORLD3_PATH[0])
+  return openedBy(LEVEL_BARON_ID).reduce(unlockLevel, save)
 }
 
 /**

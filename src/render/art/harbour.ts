@@ -8,10 +8,12 @@
 // to a weeded foot. A dock one tile thick is boards and girder alone, with open water under it.
 
 import type { CargoSpec } from '../../game/cargo.ts'
-import type { ArtKit, Basin, CargoCrate, Hatch, HarbourDecor, HarbourKit, Sail, Shallows, TileRegion, WinchHouse } from '../../levels/art-kit.ts'
+import type { ArtKit, Basin, CargoCrate, Hatch, HarbourDecor, HarbourKit, Sail, Shallows, ShipBuild, TileRegion, WinchHouse } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
 import { ECHO_SWITCH, ONEWAY, QUESTION, isOneWay, isRigging, isSolid, parseLevel, tileAt, type TileMap } from '../../physics/tilemap.ts'
+import { SHIP_FIT, drawLaunchTop, drawSteamerTop } from './departure.ts'
 import { drawAloft, drawCrane, drawDavit, drawSheerlegs, paintSail } from './harbour-ship.ts'
+import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W } from './font.ts'
 import { hash, Pen as KitPen, type KitGrid, edgeColOf, NO_PAD, type Pad } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
 import { HARBOUR_PAINT, HARBOUR_TERRAIN, INK, type Palette } from './palette.ts'
@@ -20,6 +22,8 @@ type TerrainInk = keyof typeof HARBOUR_TERRAIN
 export type DecorInk = keyof typeof HARBOUR_PAINT
 type HarbourInk = 'outline' | TerrainInk | DecorInk
 type Pen = KitPen<HarbourInk>
+/** What a file beside this one draws with. */
+export type HarbourPen = Pick<Pen, 'dot' | 'rect'>
 
 const TERRAIN_INKS = Object.keys(HARBOUR_TERRAIN) as TerrainInk[]
 const INKS: readonly HarbourInk[] = ['outline', ...TERRAIN_INKS, ...(Object.keys(HARBOUR_PAINT) as DecorInk[])]
@@ -194,6 +198,39 @@ const FINISHES: Readonly<Record<CargoCrate['finish'], Finish>> = {
 }
 
 /**
+ * The ferry line's own container, the one that carries Pip over: cream boards in a navy frame with brass
+ * corners, and an arrow on its side that says which way it goes: over to him, or, on the tall load, up.
+ */
+function drawFerryContainer(pen: Pen, w: number, h: number): void {
+  const mid = Math.floor(h / 2)
+  const tip = Math.floor(w / 2) + 20
+  const tall = h > w
+  for (let v = 0; v < h; v++) {
+    for (let u = 0; u < w; u++) {
+      const side = Math.min(u, w - 1 - u)
+      const end = Math.min(v, h - 1 - v)
+      const rim = Math.min(side, end)
+      if (side + end === 0) continue
+      const off = Math.abs(v + 0.5 - mid)
+      // The arrow's head, and the shaft behind it.
+      const head = u <= tip && u > tip - 14 && off < (tip - u) * 0.72 + 0.6
+      const shaft = u <= tip - 14 && u > tip - 40 && off < 3
+      // The tall one is the load that is lifted: arrow heads up its side, and a joint half way.
+      const wing = Math.abs(u + 0.5 - w / 2)
+      const up = tall && wing < 13 && ((v - Math.floor(wing) + h) % 24) < 7 && v > 12 && v < h - 10
+      let ink: HarbourInk
+      if (rim === 0) ink = 'outline'
+      else if (side <= 6 && end <= 6) ink = side === 6 || end === 6 ? 'girderDark' : side === 3 && end === 3 ? 'seam' : v < mid && end <= 2 ? 'rivetLit' : 'rivet'
+      else if (rim <= 4) ink = v === 1 ? 'girderLit' : rim === 4 ? 'girderDark' : 'girder'
+      else if (tall && (v === mid || v === mid + 1)) ink = v === mid ? 'girderLit' : 'girderDark'
+      else if (tall ? up : head || shaft) ink = v < mid - 1 ? 'girderLit' : 'girder'
+      else ink = (u - 5) % 8 === 7 ? 'board' : v === 5 || v === 6 ? 'board' : 'boardLit'
+      pen.dot(u, v, ink)
+    }
+  }
+}
+
+/**
  * One great crate: a framed box of boards with a cross brace, brass at its corners. A corner is cut only
  * where the crate really ends in open air (`solid` answers by tile): against a dock or another crate a cut
  * corner would be a hole with sky in it.
@@ -316,6 +353,82 @@ function drawHull(pen: Pen, map: TileMap, r: TileRegion): void {
       else {
         const weed = 5 + Math.floor(hash(Math.floor((x0 + u) / 5), 91) * 12)
         ink = fromFoot < weed ? 'weed' : v % PLATE_H === 0 || seam === 0 ? 'tealDark' : v % PLATE_H === 1 ? 'tealLit' : 'teal'
+      }
+      pen.dot(x0 + u, y0 + v, ink)
+    }
+  }
+}
+
+/** Where the water stands on a breakwater, in px under its top: the dock's own height over the sea. */
+const MOLE_WATER = TILE + 21
+const MOLE_COURSE = 13
+
+/** A breakwater: a pale worn coping to walk on, and under it courses of dressed stone, dark and weeded below the waterline. */
+function drawMole(pen: Pen, r: TileRegion): void {
+  const x0 = r.fromCol * TILE
+  const y0 = r.fromRow * TILE
+  const w = (r.toCol - r.fromCol + 1) * TILE
+  const h = (r.toRow - r.fromRow + 1) * TILE
+  for (let v = 0; v < h; v++) {
+    for (let u = 0; u < w; u++) {
+      const side = Math.min(u, w - 1 - u)
+      if (side + v === 0) continue
+      let ink: HarbourInk
+      if (side === 0 || v === 0 || v === h - 1) ink = 'outline'
+      else if (v < BOARDS + 1) {
+        const joint = (u + 9) % 32 === 0
+        ink = v === BOARDS ? 'seam' : joint ? 'stoneShade' : v === BOARDS - 1 ? 'stone' : 'stoneLit'
+      } else {
+        const course = Math.floor((v - BOARDS - 1) / MOLE_COURSE)
+        const lv = (v - BOARDS - 1) % MOLE_COURSE
+        const along = u + (course % 2) * 15
+        const lu = along % 30
+        const tone = hash(Math.floor(along / 30), course + 57)
+        const weed = MOLE_WATER - 4 + Math.floor(hash(u >> 1, 83) * 9)
+        if (v >= weed && v < MOLE_WATER + 10) ink = v === weed ? 'tealDark' : 'weed'
+        else if (lv === MOLE_COURSE - 1 || lu === 0) ink = 'seam'
+        else if (v > MOLE_WATER) ink = tone > 0.7 ? 'stone' : 'stoneShade'
+        else if (lv === 0 || lu === 1) ink = 'stoneLit'
+        else if (lv === MOLE_COURSE - 2) ink = 'stoneShade'
+        else ink = hash(u >> 1, (v >> 1) + 5) > (tone < 0.3 ? 0.8 : 0.97) ? 'stoneShade' : 'stone'
+      }
+      pen.dot(x0 + u, y0 + v, ink)
+    }
+  }
+}
+
+/** The buffer at a hanging beam's foot: how long it is, how wide its bands are, and the brass shoe under it. */
+const BUFFER_H = 76
+const BUFFER_BAND = 9
+const BUFFER_SHOE = 6
+
+/** A beam that hangs from above: riveted iron with a cross brace on it, and at its foot a banded buffer that says it is hard. */
+function drawBeam(pen: Pen, r: TileRegion): void {
+  const x0 = r.fromCol * TILE
+  const y0 = r.fromRow * TILE
+  const w = (r.toCol - r.fromCol + 1) * TILE
+  const h = (r.toRow - r.fromRow + 1) * TILE
+  for (let v = 0; v < h; v++) {
+    for (let u = 0; u < w; u++) {
+      const side = Math.min(u, w - 1 - u)
+      const low = h - 1 - v
+      if (side + low === 0) continue
+      let ink: HarbourInk
+      if (side === 0 || low === 0) ink = 'outline'
+      else if (low < BUFFER_SHOE) ink = low === BUFFER_SHOE - 1 ? 'rivetLit' : u > w - 4 ? 'crateDark' : 'rivet'
+      else if (low < BUFFER_H) {
+        const band = Math.floor((low - BUFFER_SHOE) / BUFFER_BAND)
+        const edge = (low - BUFFER_SHOE) % BUFFER_BAND === 0
+        if (low === BUFFER_H - 1) ink = 'rivetLit'
+        else if (low === BUFFER_H - 2) ink = 'rivet'
+        else if (edge) ink = 'girderDark'
+        else ink = band % 2 === 0 ? (u === 1 ? 'boardLit' : u > w - 4 ? 'boardShade' : 'boardLit') : u === 1 ? 'girderLit' : u > w - 4 ? 'girderDark' : 'girder'
+      } else {
+        const lv = v % 24
+        const brace = Math.min(Math.abs(lv - ((u - 3) * 24) / (w - 6)), Math.abs(24 - lv - ((u - 3) * 24) / (w - 6)))
+        if (side === 1) ink = u === 1 ? 'girderLit' : 'girderDark'
+        else if (side === 2) ink = v % 8 === 3 ? 'rivetLit' : 'girder'
+        else ink = brace < 1.3 ? 'girderLit' : 'girderDark'
       }
       pen.dot(x0 + u, y0 + v, ink)
     }
@@ -629,6 +742,17 @@ function drawWheelhouse(pen: Pen, x: number, floor: number, w: number, h: number
   pen.rect(x + w - 10, floor - h - 11, 6, 3, 'giltLit')
 }
 
+/** The pit a lift stands in: boards in the dark, with an iron guide down either side. */
+function drawLiftPit(pen: Pen, x: number, floor: number, w: number, h: number): void {
+  pen.rect(x, floor - h, w, h, 'pileShade')
+  for (let u = 5; u < w; u += 7) pen.rect(x + u, floor - h, 1, h, 'woodShade')
+  for (let v = 9; v < h; v += 11) pen.rect(x, floor - h + v, w, 1, 'woodShade')
+  for (const u of [1, w - 4]) {
+    pen.rect(x + u, floor - h, 3, h, 'iron')
+    pen.rect(x + u, floor - h, 1, h, 'ironLit')
+  }
+}
+
 function drawDecor(pen: Pen, map: TileMap, d: HarbourDecor): void {
   const x = Math.round(d.col * TILE)
   if (d.kind === 'piles') return drawPiles(pen, map, x, (d.row + 1) * TILE, Math.round(d.tiles * TILE), d.drop ?? PILE_WATERLINE)
@@ -639,6 +763,7 @@ function drawDecor(pen: Pen, map: TileMap, d: HarbourDecor): void {
   else if (d.kind === 'lamp') drawLamp(pen, x, floor, d.height)
   else if (d.kind === 'flagpole') drawPole(pen, x, floor, d.height)
   else if (d.kind === 'mast') drawMast(pen, x, floor, d.height)
+  else if (d.kind === 'liftpit') drawLiftPit(pen, x, floor, Math.round(d.tiles * TILE), d.height)
   else if (d.kind === 'davit') drawDavit(pen, d)
   else if (d.kind === 'sheerlegs') drawSheerlegs(pen, d)
   else if (d.kind === 'crane') drawCrane(pen, d)
@@ -728,11 +853,11 @@ function winchInk(gx: number, gy: number, house: WinchHouse, map: TileMap): Harb
     return hash(Math.floor((gx + course * 5) / 10), course + 11) > 0.5 ? 'teal' : 'tealLit'
   }
   if (v < EAVE) return 'girderDark'
-  for (const wc of WINDOW_COLS) {
+  for (const wc of house.windows ?? WINDOW_COLS) {
     const wx = wc * TILE
     if (gx >= wx - 1 && gx <= wx + WINDOW_W && v === WINDOW_V - 1) return gx === wx - 1 || gx === wx + WINDOW_W ? 'girderDark' : 'rivetLit'
   }
-  for (const wc of WINDOW_COLS) {
+  for (const wc of house.windows ?? WINDOW_COLS) {
     const wx = wc * TILE
     if (gx < wx || gx >= wx + WINDOW_W) continue
     const wv = v - WINDOW_V
@@ -798,6 +923,27 @@ function drawWinch(pen: Pen, map: TileMap, house: WinchHouse, s: WinchHouse['sha
   }
 }
 
+/** The painted board on a house's wall: cream letters on navy in a brass frame, as high as the windows. */
+function drawHouseSign(pen: Pen, sign: { readonly col: number; readonly text: string }, foot: number): void {
+  const scale = 2
+  const step = (GLYPH_W + GLYPH_GAP) * scale
+  const w = sign.text.length * step + 12
+  const h = GLYPH_H * scale + 10
+  const x = sign.col * TILE
+  const y = foot - WINDOW_V - WINDOW_H - 3
+  pen.rect(x, y, w, h, 'girderDark')
+  pen.rect(x + 1, y + 1, w - 2, h - 2, 'rivet')
+  pen.rect(x + 1, y + 1, w - 2, 1, 'rivetLit')
+  pen.rect(x + 3, y + 3, w - 6, h - 6, 'girder')
+  ;[...sign.text].forEach((letter, i) => {
+    ;(FONT[letter] ?? []).forEach((row, v) => {
+      ;[...row].forEach((ch, u) => {
+        if (ch === '#') pen.rect(x + 7 + i * step + u * scale, y + 5 + v * scale, scale, scale, 'boardLit')
+      })
+    })
+  })
+}
+
 /** A winch house: its solid cells drawn as the shed, and the winch and rope in each open shaft. */
 function drawWinchHouse(pen: Pen, map: TileMap, house: WinchHouse): void {
   for (let row = house.fromRow; row <= house.toRow; row++) {
@@ -814,6 +960,7 @@ function drawWinchHouse(pen: Pen, map: TileMap, house: WinchHouse): void {
     }
   }
   for (const s of house.shafts) drawWinch(pen, map, house, s)
+  if (house.sign !== undefined) drawHouseSign(pen, house.sign, (house.toRow + 1) * TILE)
 }
 
 /** The hatch where a lift rests: a dark well with a brass rim, iron guides and a dark top edge like the dock's. */
@@ -867,6 +1014,8 @@ export function harbourGrid(map: TileMap, kit: HarbourKit, pad: Pad = NO_PAD): K
   const regions: readonly TileRegion[] = [
     ...cargo,
     ...hulls,
+    ...(kit.moles ?? []),
+    ...(kit.beams ?? []),
     ...(kit.shallows ?? []).map((s) => ({ fromCol: s.fromCol, toCol: s.toCol, fromRow: s.row, toRow: s.row })),
     ...(kit.basins ?? []).map((b) => ({ fromCol: b.fromCol, toCol: b.toCol, fromRow: b.floorRow, toRow: b.floorRow })),
     ...houses,
@@ -899,6 +1048,8 @@ export function harbourGrid(map: TileMap, kit: HarbourKit, pad: Pad = NO_PAD): K
     }
   }
   for (const r of hulls) drawHull(pen, map, r)
+  for (const r of kit.moles ?? []) drawMole(pen, r)
+  for (const r of kit.beams ?? []) drawBeam(pen, r)
   for (const s of kit.shallows ?? []) drawShallows(pen, s)
   for (const b of kit.basins ?? []) drawBasinFloor(pen, b)
   for (const r of cargo) drawCrate(pen, r, (col, row) => isSolid(tileAt(map, col, row)))
@@ -937,8 +1088,42 @@ function drawShip(pen: Pen, w: number, h: number): void {
   pen.rect(3, deck + 26, w - 18, 1, 'waterLit')
 }
 
+/**
+ * A ship with steam up, `SHIP_FIT` px of her over the deck. The launch is the lighter's hull with a boiler on it.
+ * The steamer has her own: plated navy sides with lit portholes over a turquoise bottom, and a brass prow.
+ */
+function steamshipGrid(w: number, h: number, build: ShipBuild): KitGrid {
+  const deck = SHIP_FIT[build].over
+  const pen: Pen = new KitPen(w, deck + h, INDEX)
+  if (build === 'launch') {
+    const hull: Pen = new KitPen(w, SLING_H + h, INDEX)
+    drawShip(hull, w, h)
+    pen.grid.data.set(hull.grid.data, (deck - SLING_H) * w)
+    drawLaunchTop(pen, deck)
+    return pen.grid
+  }
+  drawSteamerTop(pen, deck, w)
+  for (let v = 0; v < h; v++) {
+    const from = Math.floor(Math.max(0, v - BOARDS) / 5)
+    const to = w - 1 - Math.floor(Math.max(0, v - BOARDS) * 0.8)
+    for (let u = from; u <= to; u++) {
+      const port = Math.hypot(((u + 6) % 17) - 8, v - 14)
+      let ink: HarbourInk
+      if (v === 0 || v === h - 1 || u === from || u === to) ink = 'outline'
+      else if (v < BOARDS) ink = board(u, v)
+      else if (to - u < 7 && v < 20) ink = to - u === 6 ? 'girderDark' : v < 12 ? 'rivetLit' : 'rivet'
+      else if (v < 21) ink = u > 10 && u < w - 34 && port < 4.4 ? (port < 2.7 ? 'rivetLit' : port < 3.6 ? 'rivet' : 'girderDark') : v === BOARDS ? 'girderLit' : u % 34 === 0 ? 'girderDark' : 'girder'
+      else if (v < 24) ink = v === 23 ? 'boardShade' : 'boardLit'
+      else ink = v === 24 ? 'tealLit' : u % 34 === 0 ? 'tealDark' : 'teal'
+      pen.dot(u, deck + v, ink)
+    }
+  }
+  return pen.grid
+}
+
 /** One piece of moving cargo: a pallet or a container under its sling, or a ship with her mast. */
-export function cargoGrid(spec: CargoSpec): KitGrid {
+export function cargoGrid(spec: CargoSpec, build?: ShipBuild): KitGrid {
+  if (build !== undefined && spec.look === 'ship') return steamshipGrid(spec.cols * TILE, spec.rows * TILE, build)
   const w = spec.cols * TILE
   const h = spec.rows * TILE
   const pen: Pen = new KitPen(w, SLING_H + h, INDEX)
@@ -951,7 +1136,8 @@ export function cargoGrid(spec: CargoSpec): KitGrid {
   if (spec.look === 'pallet') {
     const boards = parseLevel([ONEWAY.repeat(spec.cols)])
     for (let col = 0; col < spec.cols; col++) drawPallet(box, boards, col, 0)
-  } else {
+  } else if (spec.finish === 'ferry') drawFerryContainer(box, w, h)
+  else {
     // A tall load is a stack of crates about as high as they are wide.
     const crates = Math.max(1, Math.round(spec.rows / spec.cols))
     for (let i = 0; i < crates; i++) {

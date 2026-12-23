@@ -274,6 +274,14 @@ export class Renderer {
     return this.viewW
   }
 
+  /**
+   * A new run and a respawn drop the shift over to the boss at once, so the view starts from Pip's plain
+   * framing. Only the shift: the view's height glides on, or every restart would jump.
+   */
+  resetCameraShift(): void {
+    this.camera.resetShift()
+  }
+
   /** Opaque pixels per parallax layer above and below the haze line — the browser check's layer probe. */
   layerCoverage(): { name: string; above: number; below: number }[] {
     return this.background.layerCoverage()
@@ -365,12 +373,18 @@ export class Renderer {
         state.player.vx,
         viewSettles(state.player, state.echoes, state.cargo),
         dt,
+        state.keepY,
+        state.keepRight,
       )
     }
     const shake = juice.shakeOffset()
     const warpAge = warp === undefined || warp.trip.age < 0 ? VIEW_CATCH_UP_F : warp.trip.age + state.alpha
     const caught = viewShare(warpAge)
-    const camX = Math.round(view.x + (this.camera.x - view.x) * caught) - shake.x
+    // A boss who shows himself far from Pip has the view for his entrance, and gives it back.
+    const share = state.viewShare ?? 0
+    const there = Math.max(0, Math.min((state.viewAt ?? 0) - this.viewW / 2, state.map.cols * TILE - this.viewW))
+    const homeX = share > 0 ? this.camera.x + (there - this.camera.x) * share : this.camera.x
+    const camX = Math.round(view.x + (homeX - view.x) * caught) - shake.x
     const camY = Math.round(view.y + (this.camera.y - view.y) * caught) - shake.y
     this.lastCam = { x: camX, y: camY }
 
@@ -385,6 +399,7 @@ export class Renderer {
       juice.reducedMotion ? 0 : state.frames,
       this.nearMills(state.level, state),
       state.map.rows * TILE,
+      state.dusk ?? 0,
     )
     this.painterFor(state.level).draw(this.ctx, this.viewW, camX, camY, state)
 
@@ -697,7 +712,8 @@ export class Renderer {
     const rowHeights = groups.map(() => SET_HEADING_H + TILE_ROW_H)
     const naturalH =
       PANEL_PAD_TOP + 10 + 4 + rowHeights.reduce((sum, n) => sum + n, 0) + 8 + 7 + PANEL_PAD_BOTTOM
-    const h = Math.min(VIEW_H - 16, naturalH)
+    // Four worlds just fit with two pixels of air at the edges; one more and the rows scroll.
+    const h = Math.min(VIEW_H - 4, naturalH)
     const x = Math.round((this.viewW - w) / 2)
     const y = Math.round((VIEW_H - h) / 2)
     this.panel(x, y, w, h, TILES_BOX_ALPHA)

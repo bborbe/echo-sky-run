@@ -79,6 +79,25 @@ export const FISTS_EVENTS = [
   'fists-win',
 ] as const
 
+/**
+ * The Ferrier, World 2's ferry: his whistle in the entrance. The crate on its chain and its landing, the hatch
+ * rattling and the barrel rolling. The boiler bursting under a stomp, and more softly under the last one, which
+ * leaves the win its fanfare. Casting off in round 3. The ending: the sandbank, the cap, the white flag.
+ */
+export const FERRY_EVENTS = [
+  'ferry-toot',
+  'ferry-crate-warn',
+  'ferry-crate-crash',
+  'ferry-barrel-warn',
+  'ferry-barrel-roll',
+  'ferry-burst',
+  'ferry-beaten',
+  'ferry-cast-off',
+  'ferry-aground',
+  'ferry-cap',
+  'ferry-flag',
+] as const
+
 /** World 3's own sounds: the trip back to the ghost, and a glow well losing its coin. */
 export const WORLD3_EVENTS = ['warp', 'well-wake'] as const
 
@@ -92,6 +111,16 @@ export const SEED_EVENTS = ['seed-taken', 'seed-gate'] as const
  */
 export const CLOCK_EVENTS = ['clock-tick', 'clock-last', 'door-shut', 'bat-crash', 'slab-turn'] as const
 
+/**
+ * 3-3's creatures and gates, in a room whose kit asks for them (`PrismKit`): a Mirror-Slime's warning, leap and
+ * landing, a plate going down and coming up, and the gate it holds opening and shutting. The plate's low note and
+ * the opening gate's chord above it are one sound when they come together.
+ */
+export const REFLECTION_EVENTS = ['slime-warn', 'slime-leap', 'slime-land', 'plate-down', 'plate-up', 'gate-open', 'gate-shut'] as const
+
+/** 3-4: its bats set off, set out for home and are back; the wall has gone over the ghost; the last door opens, and the sun comes up. */
+export const CATHEDRAL_EVENTS = ['bats-leave', 'bats-wake', 'bats-home', 'slab-pass', 'sun-door', 'sun-rise'] as const
+
 /** Brasswater Harbour: the Crate-Crab's snap, the Hook-Gull's dive, a bell buoy, and a landing in the shallows. */
 export const HARBOUR_EVENTS = ['crate-crab-snap', 'hook-gull-dive', 'buoy', 'splash'] as const
 
@@ -103,9 +132,12 @@ export type SoundEvent =
   | (typeof WORLD1_EVENTS)[number]
   | (typeof BARON_EVENTS)[number]
   | (typeof FISTS_EVENTS)[number]
+  | (typeof FERRY_EVENTS)[number]
   | (typeof WORLD3_EVENTS)[number]
   | (typeof SEED_EVENTS)[number]
   | (typeof CLOCK_EVENTS)[number]
+  | (typeof REFLECTION_EVENTS)[number]
+  | (typeof CATHEDRAL_EVENTS)[number]
   | (typeof HARBOUR_EVENTS)[number]
   | (typeof WAY_EVENTS)[number]
 
@@ -166,6 +198,17 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'fists-drop': 'fists-drop',
   'fists-hat-fall': 'fists-hat-fall',
   'fists-win': 'fists-win',
+  'ferry-toot': 'ferry-toot',
+  'ferry-crate-warn': 'ferry-crate-warn',
+  'ferry-crate-crash': 'ferry-crate-crash',
+  'ferry-barrel-warn': 'ferry-barrel-warn',
+  'ferry-barrel-roll': 'ferry-barrel-roll',
+  'ferry-burst': 'ferry-burst',
+  'ferry-beaten': 'ferry-beaten',
+  'ferry-cast-off': 'ferry-cast-off',
+  'ferry-aground': 'ferry-aground',
+  'ferry-cap': 'ferry-cap',
+  'ferry-flag': 'ferry-flag',
   warp: 'warp',
   'well-wake': 'well-wake',
   'seed-taken': 'seed-taken',
@@ -175,6 +218,19 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'door-shut': 'door-shut',
   'bat-crash': 'bat-crash',
   'slab-turn': 'slab-turn',
+  'slime-warn': 'slime-warn',
+  'slime-leap': 'slime-leap',
+  'slime-land': 'slime-land',
+  'plate-down': 'plate-down',
+  'plate-up': 'plate-up',
+  'gate-open': 'gate-open',
+  'gate-shut': 'gate-shut',
+  'bats-leave': 'bats-leave',
+  'bats-wake': 'bats-wake',
+  'bats-home': 'bats-home',
+  'slab-pass': 'slab-pass',
+  'sun-door': 'sun-door',
+  'sun-rise': 'sun-rise',
   'crate-crab-snap': 'crate-crab-snap',
   'hook-gull-dive': 'hook-gull-dive',
   buoy: 'buoy',
@@ -422,6 +478,46 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'sine', at: 0, dur: 0.34, freq: 78, freqEnd: 40, gain: 0.5, attack: 0.003, decay: 0.34, sustain: 0 },
     { wave: 'noise', at: 0.03, dur: 0.36, freq: 0, gain: 0.2, attack: 0.05, decay: 0.3, sustain: 0, lowpass: 520, seed: 89 },
     { wave: 'square', at: 0, dur: 0.03, freq: 260, freqEnd: 180, gain: 0.14, attack: 0.001, decay: 0.03, sustain: 0, lowpass: 1500 },
+  ],
+  // A slime about to leap: a wet wobble that climbs, for as long as it crouches.
+  'slime-warn': [
+    { wave: 'triangle', at: 0, dur: 0.46, freq: 190, freqEnd: 520, gain: 0.4, attack: 0.03, decay: 0.1, sustain: 0.8, release: 0.08, vibratoRate: 15, vibratoDepth: 2.4 },
+    { wave: 'sine', at: 0.1, dur: 0.34, freq: 95, freqEnd: 240, gain: 0.26, attack: 0.05, sustain: 0.7, release: 0.08 },
+  ],
+  // Off it goes: a rubbery twang and the air after it.
+  'slime-leap': [
+    { wave: 'triangle', at: 0, dur: 0.22, freq: 300, freqEnd: 940, gain: 0.42, attack: 0.002, decay: 0.2, sustain: 0.1, release: 0.05 },
+    { wave: 'noise', at: 0.02, dur: 0.28, freq: 900, freqEnd: 3200, gain: 0.16, attack: 0.05, decay: 0.2, sustain: 0.1, release: 0.05, lowpass: 5200, seed: 211 },
+  ],
+  // Down again: a soft heavy slap that gives way.
+  'slime-land': [
+    { wave: 'sine', at: 0, dur: 0.2, freq: 210, freqEnd: 62, gain: 0.55, attack: 0.002, decay: 0.2, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.1, freq: 0, gain: 0.3, attack: 0.002, decay: 0.1, sustain: 0, lowpass: 1300, seed: 223 },
+    { wave: 'triangle', at: 0.06, dur: 0.14, freq: 150, freqEnd: 330, gain: 0.18, attack: 0.02, decay: 0.12, sustain: 0 },
+  ],
+  // A plate goes down: a steel catch, and a low G that stays a moment.
+  'plate-down': [
+    { wave: 'square', at: 0, dur: 0.03, freq: 520, freqEnd: 300, gain: 0.22, duty: 0.3, attack: 0.001, decay: 0.03, sustain: 0, lowpass: 3000 },
+    { wave: 'sine', at: 0.01, dur: 0.5, freq: hz(55), gain: 0.42, attack: 0.004, decay: 0.5, sustain: 0 },
+    { wave: 'triangle', at: 0.01, dur: 0.3, freq: hz(67), gain: 0.14, attack: 0.004, decay: 0.3, sustain: 0 },
+  ],
+  // It comes up: the catch again, lighter, and its spring.
+  'plate-up': [
+    { wave: 'square', at: 0, dur: 0.025, freq: 760, freqEnd: 980, gain: 0.2, duty: 0.3, attack: 0.001, decay: 0.025, sustain: 0, lowpass: 4200 },
+    { wave: 'triangle', at: 0.015, dur: 0.12, freq: 240, freqEnd: 420, gain: 0.28, attack: 0.003, decay: 0.12, sustain: 0 },
+  ],
+  // The gate it holds slides open: B and D over the plate's G, a chord with the light in it.
+  'gate-open': [
+    { wave: 'noise', at: 0, dur: 0.12, freq: 1400, freqEnd: 3600, gain: 0.16, attack: 0.02, decay: 0.1, sustain: 0, lowpass: 6000, seed: 227 },
+    { wave: 'sine', at: 0.03, dur: 0.6, freq: hz(83), gain: 0.26, attack: 0.004, decay: 0.6, sustain: 0 },
+    { wave: 'sine', at: 0.09, dur: 0.56, freq: hz(86), gain: 0.24, attack: 0.004, decay: 0.56, sustain: 0 },
+    { wave: 'sine', at: 0.15, dur: 0.5, freq: hz(91), gain: 0.18, attack: 0.004, decay: 0.5, sustain: 0 },
+  ],
+  // It falls shut: two steel leaves and the frame round them, duller than the brass ones.
+  'gate-shut': [
+    { wave: 'square', at: 0, dur: 0.1, freq: 210, freqEnd: 120, gain: 0.3, duty: 0.45, attack: 0.001, decay: 0.1, sustain: 0, lowpass: 1100 },
+    { wave: 'sine', at: 0, dur: 0.3, freq: 92, freqEnd: 50, gain: 0.48, attack: 0.002, decay: 0.3, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.06, freq: 0, gain: 0.24, attack: 0.001, decay: 0.06, sustain: 0, lowpass: 2200, seed: 229 },
   ],
   // "Now!": a little music box running up three steps, soft enough to hear once a try and not mind.
   'way-clear': [
@@ -710,6 +806,118 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'square', at: 0.34, dur: 0.02, freq: 980, gain: 0.14, decay: 0.02, sustain: 0, lowpass: 4000 },
   ],
 
+  // --- 3-4, the cathedral
+  // The bats set off: two wings of leather and a rush of air that falls with them.
+  'bats-leave': [
+    { wave: 'noise', at: 0, dur: 0.05, freq: 0, gain: 0.32, attack: 0.004, decay: 0.045, sustain: 0, lowpass: 1500, seed: 211 },
+    { wave: 'noise', at: 0.08, dur: 0.3, freq: 2600, freqEnd: 700, gain: 0.3, attack: 0.05, decay: 0.1, sustain: 0.5, release: 0.12, highpass: 300, lowpass: 3000, seed: 223 },
+    { wave: 'triangle', at: 0.06, dur: 0.24, freq: 1250, freqEnd: 420, gain: 0.16, attack: 0.02, decay: 0.2, sustain: 0 },
+  ],
+  // They set out for home: two thin calls that rise, the second higher.
+  'bats-wake': [
+    { wave: 'triangle', at: 0, dur: 0.08, freq: 1500, freqEnd: 2100, gain: 0.26, attack: 0.004, decay: 0.08, sustain: 0 },
+    { wave: 'triangle', at: 0.13, dur: 0.1, freq: 1900, freqEnd: 2900, gain: 0.3, attack: 0.004, decay: 0.1, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.22, freq: 0, gain: 0.1, attack: 0.02, decay: 0.2, sustain: 0, highpass: 1200, lowpass: 4200, seed: 227 },
+  ],
+  // They are back in their place: claws on stone, and the wings fold.
+  'bats-home': [
+    { wave: 'square', at: 0, dur: 0.02, freq: 820, gain: 0.16, decay: 0.02, sustain: 0, lowpass: 2600 },
+    { wave: 'square', at: 0.045, dur: 0.02, freq: 690, gain: 0.16, decay: 0.02, sustain: 0, lowpass: 2600 },
+    { wave: 'noise', at: 0.05, dur: 0.12, freq: 0, gain: 0.34, attack: 0.01, decay: 0.11, sustain: 0, lowpass: 900, seed: 229 },
+  ],
+  // The wall has gone over the ghost: a glassy fifth that opens upwards.
+  'slab-pass': [
+    { wave: 'sine', at: 0, dur: 0.16, freq: hz(76), gain: 0.24, attack: 0.004, decay: 0.16, sustain: 0 },
+    { wave: 'sine', at: 0.08, dur: 0.34, freq: hz(83), gain: 0.26, attack: 0.004, decay: 0.34, sustain: 0 },
+  ],
+  // The last door opens: a low organ fifth swells up under the grind of the shutters.
+  'sun-door': [
+    { wave: 'saw', at: 0, dur: 0.62, freq: hz(41), gain: 0.2, attack: 0.06, decay: 0.08, sustain: 0.85, release: 0.14, lowpass: 900, lowpassEnv: 1600, detune: 6 },
+    { wave: 'saw', at: 0.05, dur: 0.57, freq: hz(48), gain: 0.16, attack: 0.08, decay: 0.08, sustain: 0.85, release: 0.14, lowpass: 1100, lowpassEnv: 1800, detune: 6 },
+    { wave: 'noise', at: 0, dur: 0.26, freq: 0, gain: 0.2, attack: 0.01, decay: 0.25, sustain: 0, lowpass: 700, seed: 233 },
+  ],
+  // The sun comes up: the same fifth as a full, bright chord, with glass ringing over it.
+  'sun-rise': [
+    { wave: 'saw', at: 0, dur: 0.6, freq: hz(53), gain: 0.13, attack: 0.02, decay: 0.1, sustain: 0.8, release: 0.18, lowpass: 1800, lowpassEnv: 3200, detune: 6 },
+    { wave: 'saw', at: 0, dur: 0.6, freq: hz(60), gain: 0.13, attack: 0.02, decay: 0.1, sustain: 0.8, release: 0.18, lowpass: 2000, lowpassEnv: 3200, detune: 6 },
+    { wave: 'saw', at: 0.03, dur: 0.57, freq: hz(69), gain: 0.12, attack: 0.02, decay: 0.1, sustain: 0.8, release: 0.18, lowpass: 2400, lowpassEnv: 3600, detune: 6 },
+    { wave: 'sine', at: 0.08, dur: 0.4, freq: hz(89), gain: 0.12, attack: 0.002, decay: 0.4, sustain: 0 },
+    { wave: 'sine', at: 0.17, dur: 0.4, freq: hz(93), gain: 0.11, attack: 0.002, decay: 0.4, sustain: 0 },
+    { wave: 'sine', at: 0.26, dur: 0.4, freq: hz(96), gain: 0.1, attack: 0.002, decay: 0.4, sustain: 0 },
+  ],
+  // --- the Ferrier, a steam ferry with a captain's face
+  // TOOT: a three-note steam whistle on G, the harbour track's key, with the breath of the steam in it.
+  'ferry-toot': [
+    { wave: 'square', at: 0, dur: 0.46, freq: hz(54), freqEnd: hz(55), gain: 0.156, duty: 0.4, attack: 0.04, decay: 0.05, sustain: 0.9, release: 0.1, lowpass: 1500, vibratoRate: 6, vibratoDepth: 0.12 },
+    { wave: 'square', at: 0, dur: 0.46, freq: hz(61), freqEnd: hz(62), gain: 0.125, duty: 0.4, attack: 0.04, decay: 0.05, sustain: 0.9, release: 0.1, lowpass: 1900, vibratoRate: 6, vibratoDepth: 0.12 },
+    { wave: 'triangle', at: 0.01, dur: 0.45, freq: hz(70), freqEnd: hz(71), gain: 0.14, attack: 0.04, sustain: 0.9, release: 0.1 },
+    { wave: 'noise', at: 0, dur: 0.48, freq: 0, gain: 0.07, attack: 0.02, decay: 0.1, sustain: 0.6, release: 0.12, highpass: 1800, lowpass: 7000, seed: 211 },
+  ],
+  // The crate comes down on its chain: links ticking faster and higher, over a creak that climbs. All of it is
+  // heard before the crate lets go.
+  'ferry-crate-warn': [
+    { wave: 'saw', at: 0, dur: 0.66, freq: 150, freqEnd: 390, gain: 0.15, attack: 0.04, decay: 0.05, sustain: 0.8, release: 0.05, lowpass: 1500, vibratoRate: 11, vibratoDepth: 0.7 },
+    ...[0, 0.16, 0.3, 0.42, 0.52, 0.6, 0.67].map(
+      (at, i): Voice => ({ wave: 'square', at, dur: 0.035, freq: 880 * 1.09 ** i, freqEnd: 760 * 1.09 ** i, gain: 0.26, duty: 0.3, attack: 0.001, decay: 0.035, sustain: 0, lowpass: 4600 }),
+    ),
+  ],
+  // It lands: the deck booms and the boards split.
+  'ferry-crate-crash': [
+    { wave: 'sine', at: 0, dur: 0.3, freq: 150, freqEnd: 40, gain: 0.5, attack: 0.001, decay: 0.3, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.14, freq: 0, gain: 0.34, attack: 0.001, decay: 0.14, sustain: 0, lowpass: 2600, seed: 223 },
+    { wave: 'triangle', at: 0.05, dur: 0.06, freq: 520, freqEnd: 380, gain: 0.24, attack: 0.001, decay: 0.06, sustain: 0 },
+    { wave: 'triangle', at: 0.13, dur: 0.05, freq: 660, freqEnd: 470, gain: 0.18, attack: 0.001, decay: 0.05, sustain: 0 },
+    { wave: 'triangle', at: 0.22, dur: 0.05, freq: 430, freqEnd: 320, gain: 0.13, attack: 0.001, decay: 0.05, sustain: 0 },
+  ],
+  // Something wants out of the hatch: three double knocks on hollow wood, each pair higher than the last.
+  'ferry-barrel-warn': [0, 0.11, 0.25, 0.36, 0.5, 0.6].flatMap((at, i): readonly Voice[] => [
+    { wave: 'triangle', at, dur: 0.08, freq: 250 * 1.2 ** Math.floor(i / 2), freqEnd: 190 * 1.2 ** Math.floor(i / 2), gain: 0.46, attack: 0.001, decay: 0.08, sustain: 0 },
+    { wave: 'square', at, dur: 0.025, freq: 1300 + 160 * i, gain: 0.13, duty: 0.3, attack: 0.001, decay: 0.025, sustain: 0, lowpass: 5000 },
+  ]),
+  // The barrel rolls along the deck: a wooden rumble that turns over, and ends in the other hatch.
+  'ferry-barrel-roll': [
+    { wave: 'noise', at: 0, dur: 0.66, freq: 0, gain: 0.5, attack: 0.02, decay: 0.05, sustain: 0.85, release: 0.05, lowpass: 480, tremoloRate: 12, tremoloDepth: 0.8, seed: 227 },
+    { wave: 'triangle', at: 0, dur: 0.66, freq: 128, freqEnd: 98, gain: 0.32, attack: 0.02, sustain: 0.85, release: 0.05, tremoloRate: 12, tremoloDepth: 0.7 },
+    { wave: 'triangle', at: 0.68, dur: 0.08, freq: 210, freqEnd: 110, gain: 0.34, attack: 0.001, decay: 0.08, sustain: 0 },
+  ],
+  // The boiler bursts: a pop, the steam rushing out, and the captain's "HO-OH!" up and down again.
+  'ferry-burst': [
+    { wave: 'sine', at: 0, dur: 0.14, freq: 420, freqEnd: 70, gain: 0.48, attack: 0.001, decay: 0.14, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.6, freq: 0, gain: 0.3, attack: 0.004, decay: 0.45, sustain: 0.15, release: 0.15, highpass: 1500, lowpass: 8000, seed: 229 },
+    { wave: 'saw', at: 0.06, dur: 0.14, freq: 190, freqEnd: 330, gain: 0.3, attack: 0.015, sustain: 0.9, release: 0.03, lowpass: 1000, detune: 14 },
+    { wave: 'saw', at: 0.23, dur: 0.36, freq: 350, freqEnd: 150, gain: 0.3, attack: 0.015, decay: 0.1, sustain: 0.75, release: 0.08, lowpass: 1000, detune: 14, vibratoRate: 13, vibratoDepth: 0.8 },
+  ],
+  // The last burst: the pressure is gone. Low and short, because the fanfare starts on the same frame.
+  'ferry-beaten': [
+    { wave: 'sine', at: 0, dur: 0.16, freq: 180, freqEnd: 50, gain: 0.24, attack: 0.001, decay: 0.16, sustain: 0 },
+    { wave: 'saw', at: 0.04, dur: 0.34, freq: 170, freqEnd: 72, gain: 0.104, attack: 0.02, decay: 0.1, sustain: 0.6, release: 0.08, lowpass: 420, vibratoRate: 9, vibratoDepth: 0.8 },
+  ],
+  // Casting off: the mooring line snaps loose, and the engine takes the strain in three heavy puffs.
+  'ferry-cast-off': [
+    { wave: 'triangle', at: 0, dur: 0.24, freq: 590, freqEnd: 165, gain: 0.38, attack: 0.001, decay: 0.24, sustain: 0, vibratoRate: 34, vibratoDepth: 1.5 },
+    ...[0.18, 0.4, 0.58].flatMap((at, i): readonly Voice[] => [
+      { wave: 'noise', at, dur: 0.14, freq: 0, gain: 0.32, attack: 0.012, decay: 0.13, sustain: 0, highpass: 300, lowpass: 1900, seed: 233 + i },
+      { wave: 'sine', at, dur: 0.13, freq: 116, freqEnd: 64, gain: 0.4, attack: 0.003, decay: 0.13, sustain: 0 },
+    ]),
+  ],
+  // The three of the ending lie under the fanfare's last chord. The keel grinds onto the sand and she sits.
+  'ferry-aground': [
+    { wave: 'noise', at: 0, dur: 0.5, freq: 0, gain: 0.18, attack: 0.03, decay: 0.45, sustain: 0, lowpass: 420, seed: 239 },
+    { wave: 'sine', at: 0.03, dur: 0.34, freq: 88, freqEnd: 42, gain: 0.204, attack: 0.004, decay: 0.34, sustain: 0 },
+  ],
+  // The cap drops over his eyes: a soft plop.
+  'ferry-cap': [
+    { wave: 'triangle', at: 0, dur: 0.12, freq: 360, freqEnd: 150, gain: 0.195, attack: 0.004, decay: 0.12, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.06, freq: 0, gain: 0.09, attack: 0.004, decay: 0.06, sustain: 0, lowpass: 900, seed: 241 },
+  ],
+  // The white flag goes up: the pulley squeaks twice and the cloth flaps out.
+  'ferry-flag': [
+    { wave: 'sine', at: 0, dur: 0.07, freq: 1150, freqEnd: 1480, gain: 0.112, attack: 0.01, decay: 0.03, sustain: 0.7 },
+    { wave: 'sine', at: 0.12, dur: 0.07, freq: 1300, freqEnd: 1680, gain: 0.112, attack: 0.01, decay: 0.03, sustain: 0.7 },
+    { wave: 'noise', at: 0.24, dur: 0.05, freq: 0, gain: 0.16, attack: 0.006, decay: 0.05, sustain: 0, highpass: 400, lowpass: 2600, seed: 251 },
+    { wave: 'noise', at: 0.33, dur: 0.06, freq: 0, gain: 0.128, attack: 0.006, decay: 0.06, sustain: 0, highpass: 400, lowpass: 2200, seed: 257 },
+  ],
+
   // --- Brasswater Harbour's enemies
   // The Crate-Crab's snap: a timber clack as the crate lurches, then the steel pincer closing in two
   // quick falling clicks.
@@ -754,9 +962,12 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   'baron-telegraph',
   'baron-defeat',
   ...FISTS_EVENTS,
+  ...FERRY_EVENTS,
   ...WORLD3_EVENTS,
   ...SEED_EVENTS,
   ...CLOCK_EVENTS,
+  ...REFLECTION_EVENTS,
+  ...CATHEDRAL_EVENTS,
   ...HARBOUR_EVENTS,
   ...WAY_EVENTS,
   ...LATER_RECIPES,

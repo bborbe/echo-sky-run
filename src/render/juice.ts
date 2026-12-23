@@ -107,10 +107,12 @@ export interface StepFacts {
   readonly bigHit: boolean
   /** A hit landed on a boss this step. */
   readonly baronHit: boolean
-  /** The Echo platform placed this step, or null. */
+  /** The Echo platform placed this step, the live one, or null. */
   readonly echoPlaced: Box | null
   /** The Echo key was pressed and no Echo appeared. */
   readonly echoRefused: boolean
+  /** He held on to a rope net when the key was pressed: no Echo there either, and jumping off is the fix. */
+  readonly onNet?: boolean
   /** The Echo key was pressed with the room's Echo supply spent (world 5's limit). */
   readonly echoLimitRefused?: boolean
   /**
@@ -134,6 +136,8 @@ export interface StepFacts {
   readonly superForm: boolean
   /** Pip stands in the shallows: a landing splashes and a step kicks up drops. Absent means dry ground. */
   readonly wading?: boolean
+  /** Pip floats in water that is drawn as such: falling in splashes. Absent means there is none. */
+  readonly afloat?: boolean
 }
 
 /**
@@ -175,6 +179,8 @@ export interface Particle {
 
 /** The ghost an Echo shows: Pip's pose at the moment it was placed. */
 export interface Ghost {
+  /** The Echo itself. A force moves it, and its place no longer says whose picture this is. */
+  readonly echo?: Box
   readonly x: number
   readonly y: number
   readonly pose: PipPose
@@ -252,6 +258,7 @@ export class Juice {
   private squashKind: 'stretch' | 'squash' = 'squash'
   private skidTimer = 0
   private wadeTimer = 0
+  private wasAfloat = false
   private random = lcg(0x5eed)
   private readonly scale = { sx: 1, sy: 1 }
   private readonly offset = { x: 0, y: 0 }
@@ -268,6 +275,7 @@ export class Juice {
     this.squashTimer = 0
     this.skidTimer = 0
     this.wadeTimer = 0
+    this.wasAfloat = false
     this.random = lcg(0x5eed)
     for (const e of this.effects) e.active = false
     for (const p of this.particles) p.active = false
@@ -404,6 +412,9 @@ export class Juice {
       }
     }
 
+    if (f.afloat === true && !this.wasAfloat && !f.died) this.splash(feetX, feetY, f.prevVy > DUST_LANDING_VY ? 12 : 4)
+    this.wasAfloat = f.afloat === true
+
     if (f.wading === true && f.wasGrounded && Math.abs(f.vx) > SKID_SPEED) {
       if (this.wadeTimer % WADE_F === 0) this.splash(feetX - Math.sign(f.vx) * 5, feetY, 3)
       this.wadeTimer += 1
@@ -463,6 +474,7 @@ export class Juice {
       }
       if (this.ghosts.length >= MAX_GHOSTS) this.ghosts.shift()
       this.ghosts.push({
+        echo: f.echoPlaced,
         x: f.echoPlaced.x,
         y: f.echoPlaced.y,
         pose: f.pose,
@@ -487,9 +499,9 @@ export class Juice {
       this.refusedText = OUT_OF_ECHOES_TEXT
     } else if (f.echoRefused) {
       if (!walled) this.spawn('fizzle', feetX, feetY - 6, FIZZLE_F)
-      // Only a grounded refusal has "jump" as its fix. Pressing C mid-air with the charge spent is a
+      // Only a refusal on the ground or on a net has "jump" as its fix. Pressing C mid-air with the charge spent is a
       // different refusal, and the jump cue would be wrong there, so the instruction is gated on it.
-      if (f.grounded) {
+      if (f.grounded || f.onNet === true) {
         this.refusedCue = ECHO_REFUSED_F
         // The placement's own words: a warp refusal may have left `NO ROOM` in here, and a grounded
         // press must never show that.

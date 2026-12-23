@@ -114,6 +114,15 @@ const POSES = [
   { name: '2-3-nets', query: '?level=2-3&x=1616&y=610' },
   { name: '2-3-moment', query: '?level=2-3&x=2128&y=514' },
   { name: '2-3-ship', query: '?level=2-3&x=2560&y=178' },
+  // 2-4's: the spawn with the lift and the net, the ferry over the beetles' yard, the water and its container,
+  // the ledge and the gate, the tender at the dock's end, the mole and the container on its crane, the quay.
+  { name: '2-4', query: '?level=2-4' },
+  { name: '2-4-yard', query: '?level=2-4&x=700&y=226' },
+  { name: '2-4-water', query: '?level=2-4&x=1050&y=400' },
+  { name: '2-4-gate', query: '?level=2-4&x=1480&y=400' },
+  { name: '2-4-practice', query: '?level=2-4&x=2080&y=400' },
+  { name: '2-4-moment', query: '?level=2-4&x=3400&y=400' },
+  { name: '2-4-quay', query: '?level=2-4&x=4900&y=400' },
   // 3-1's readability judgements: the spawn under the first step, the sign over the pit, the shallow well with its
   // light, the beetle stretch and its coin ledge, and the deep well.
   { name: '3-1', query: '?level=3-1' },
@@ -128,16 +137,40 @@ const POSES = [
   { name: '3-2-look', query: '?level=3-2&x=800&y=112' },
   { name: '3-2-bat', query: '?level=3-2&x=1232&y=112' },
   { name: '3-2-wall', query: '?level=3-2&x=1568&y=48' },
+  // 3-3's readability judgements: the spawn and the first pit, the slimes' tunnel, the bridge and its plate,
+  // the guard's lane and shaft, the plate at the bottom, and gate 5 up on the right.
+  { name: '3-3', query: '?level=3-3' },
+  { name: '3-3-pit', query: '?level=3-3&x=240&y=176' },
+  { name: '3-3-tunnel', query: '?level=3-3&x=560&y=192' },
+  { name: '3-3-bridge', query: '?level=3-3&x=720&y=192' },
+  { name: '3-3-guard', query: '?level=3-3&x=912&y=256' },
+  { name: '3-3-plate', query: '?level=3-3&x=1328&y=336' },
+  { name: '3-3-gate', query: '?level=3-3&x=1504&y=288' },
+  // 3-4's readability judgements: the spawn and the first piston, the lane with its wall, the two bats' room,
+  // the hall over the hole and the last door.
+  { name: '3-4', query: '?level=3-4' },
+  { name: '3-4-tower', query: '?level=3-4&x=144&y=466' },
+  { name: '3-4-lane', query: '?level=3-4&x=384&y=386' },
+  { name: '3-4-bats', query: '?level=3-4&x=640&y=386' },
+  { name: '3-4-door', query: '?level=3-4&x=1152&y=450' },
+  // 4-1's: the spawn with the board and the first updraft, the hall with its fan, the ledge over the pit, and the
+  // tall shaft from its foot.
+  { name: '4-1', query: '?level=4-1' },
+  { name: '4-1-hall', query: '?level=4-1&x=1180&y=562' },
+  { name: '4-1-ledge', query: '?level=4-1&x=1500&y=354' },
+  { name: '4-1-shaft', query: '?level=4-1&x=2170&y=322' },
   // The old 1-4's own palette: the furnace-amber sky and the charcoal ground from the spawn.
   { name: 'old-1-4', query: '?level=test-old-1-4' },
 
-  // World 2's art, on the fixture scene that draws it: the Ferrier's hull, its hatch and bell, and the
-  // Drift Relay's marker post. The readability check measures exactly the elements `elements()` reports,
-  // so this pose is what puts the world-2 sprites into readability.json before the build places them.
-  { name: 'world2-boss', query: '?level=1-1&fixture=world2' },
-  // The live arena: Pip spawned over the pit and frozen, so the camera frames the Ferrier where the
-  // fight puts it. This is the pose that proves the boss is DRAWN, not merely registered.
-  { name: '2-B', query: '?level=2-B&x=460&y=120' },
+  // World 2's art, on the fixture scene that draws it: the Drift Relay's marker post. The readability
+  // check measures exactly the elements `elements()` reports, so this pose is what puts the world-2
+  // sprite into readability.json before the build places it.
+  { name: 'world2-art', query: '?level=1-1&fixture=world2' },
+  // The Ferrier's room, one capture per round: the quay and her first berth, the hall and the load,
+  // and the last round in its golden evening.
+  { name: '2-B', query: '?level=2-B&x=80&y=306' },
+  { name: '2-B-round-2', query: '?level=2-B&x=914&y=306' },
+  { name: '2-B-round-3', query: '?level=2-B&x=1810&y=306' },
   // The Relic Vault: the secret level's amethyst palette, with the Echo Goggles badge top-left.
   { name: '1-S', query: '?level=1-S' },
   // The Clockwork Baron (FISTS), one capture per round, driven by the `?phase=` debug key rather than

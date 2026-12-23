@@ -426,7 +426,7 @@ describe('the Prism Keeper’s plain shapes', () => {
 
   it('Small Pip, Super Pip and the ghost are drawn in front of the boss: the boss sprites come before the Echoes and Pip', () => {
     const src = readFileSync(new URL('./world.ts', import.meta.url), 'utf8')
-    const boss = src.indexOf('this.drawBossSprites(ctx, state)')
+    const boss = src.indexOf('this.drawBossSprites(ctx, camY, state, false)')
     const echoes = src.indexOf('this.drawEcho(ctx, echo, state)')
     const player = src.indexOf('this.drawPlayer(ctx, px, py, state)')
     expect(boss).toBeGreaterThan(0)

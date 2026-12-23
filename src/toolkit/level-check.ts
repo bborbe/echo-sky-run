@@ -30,6 +30,8 @@ import {
   FAN_LEFT,
   FAN_RIGHT,
   findTile,
+  FLOW_LEFT,
+  FLOW_RIGHT,
   GEAR_GOOMBA,
   GOAL,
   GUST_WING,
@@ -55,6 +57,7 @@ import {
   SIGN,
   SOLID,
   SPAWN,
+  SPARK_EEL,
   SPIKE_BEETLE,
   STEAM_TURTLE,
   SWITCH_TIMED_DOOR,
@@ -129,6 +132,9 @@ export const KNOWN_TILES: ReadonlySet<string> = new Set<string>([
   UPDRAFT,
   FAN_RIGHT,
   FAN_LEFT,
+  FLOW_RIGHT,
+  FLOW_LEFT,
+  SPARK_EEL,
   TIMED_DOOR,
   RELIC_COIN,
   // World 3's Glow-Bat, Mirror-Slime, switch-started door and sweeping slab wall.
@@ -185,7 +191,8 @@ export interface EchoPlacement {
  *   65 → 135, 71 %).
  * - A **goal** completion runs past many sequences. There each placement's sequence ends at the first
  *   frame after it on which Pip stands on the level's own ground (a tile or a solid, not an Echo or a
- *   prop's one-way top) or holds one of its nets: from that frame the level carries him and the Echo's remaining life is slack.
+ *   prop's one-way top), holds one of its nets, or stands on a ship's deck: from that frame the level carries him and the
+ *   Echo's remaining life is slack. A container's deck does not count: it is a step on the way, and he leaves it again.
  *   Measuring every placement to the goal flag instead is what made 1-3 read 0 %, because its first
  *   placement is long expired by the end of a 1703-frame run.
  * - A goal completion that places **one** Echo has one sequence — the run itself — so its reading stays
@@ -229,7 +236,8 @@ export function echoTimingMargin(
       placements.push({ placeFrame: frame, x: echo.x, y: echo.y, firstLanding: -1, heldSwitch: echoPressesSwitch(sim.switches, echo) })
     }
     const player = sim.player
-    const onOwnGround = (player.grounded && !player.onPlatform) || player.climb
+    const onShip = sim.cargoRiding >= 0 && sim.cargo?.cargo[sim.cargoRiding]?.spec.look === 'ship'
+    const onOwnGround = (player.grounded && !player.onPlatform) || player.climb || onShip
     if (onOwnGround && !echoHoldsSwitch(sim.switches, sim.field.echoes)) {
       for (const placement of placements) {
         if (placement.firstLanding < 0 && frame > placement.placeFrame) placement.firstLanding = frame

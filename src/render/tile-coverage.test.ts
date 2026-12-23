@@ -153,6 +153,31 @@ describe('the level tile alphabet', () => {
     expect(cells[HOOK_GULL_ON_NET]).toBe(1)
   })
 
+  it('draws the net on every rope cell of 2-4, the lift\'s net on the goods\' face', () => {
+    const level = LEVEL_CATALOGUE.find((entry) => entry.id === '2-4')!
+    if (!isHarbour(level.artKit)) throw new Error('2-4 does not declare the harbour kit')
+    const map = parseLevel(level.rows)
+    const grid = harbourGrid(map, level.artKit)
+    const bare = harbourGrid(parseLevel(level.rows.map((row) => row.replace(/[RY]/g, EMPTY))), level.artKit)
+    let cells = 0
+    for (let row = 0; row < map.rows; row++) {
+      for (let col = 0; col < map.cols; col++) {
+        const ch = tileAt(map, col, row)
+        if (ch !== RIGGING) continue
+        cells += 1
+        let net = 0
+        for (let y = row * TILE; y < (row + 1) * TILE; y++) {
+          for (let x = col * TILE; x < (col + 1) * TILE; x++) {
+            const at = y * grid.w + x
+            if (grid.data[at] !== 0 && grid.data[at] !== bare.data[at]) net += 1
+          }
+        }
+        expect(net, `'${ch}' at ${col},${row}`).toBeGreaterThan(20)
+      }
+    }
+    expect(cells).toBe(10)
+  })
+
   it('names a net in a level without the harbour kit, where nothing draws it', () => {
     const rows = ['..S..R..F', '#########']
     const harbour = LEVEL_CATALOGUE.find((entry) => entry.id === '2-3')!.artKit
@@ -184,7 +209,7 @@ describe('the level tile alphabet', () => {
 
   it('names the level and the character when a level carries an unhandled tile', () => {
     // Known-positive control: the same check, on a level that does carry one, must fire and name it.
-    expect(uncoveredTiles([{ id: '9-9', rows: ['..S..Z..F', '#########'] }])).toEqual(["9-9 uses 'Z'"])
+    expect(uncoveredTiles([{ id: '9-9', rows: ['..S..L..F', '#########'] }])).toEqual(["9-9 uses 'L'"])
   })
 
   it('covers the Echo switch, the Echo door, Nimbus and the level props by name, not by accident', () => {

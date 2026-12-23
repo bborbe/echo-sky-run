@@ -8,14 +8,15 @@
 import { CRATE_CRAB_WINDUP_F, glowBatCrashed, HOOK_GULL_DIVE_F } from '../game/enemies.ts'
 import { COIN_FLIES_F } from '../game/glow-well.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
-import { warpReady, type SimInput, type SimState } from '../game/sim.ts'
+import { warpReady, type BossStatus, type SimInput, type SimState } from '../game/sim.ts'
 import { switchPressed } from '../game/switches.ts'
 import type { Echo } from '../echo/echo.ts'
-import { SWITCH_TIMED_DOOR_OPEN_F } from '../game/timed-door.ts'
+import { SWITCH_TIMED_DOOR_OPEN_F, type TimedDoor } from '../game/timed-door.ts'
 import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
-import type { ArtKit, GuardedWay } from '../levels/art-kit.ts'
+import type { ArtKit, CathedralArt, GuardedWay } from '../levels/art-kit.ts'
+import { BATS_WARN_F, pastDoor, shutterFollow, wallOver, wallPassed, windowFreeF } from '../levels/cathedral-cues.ts'
 import { wayHolder } from '../levels/guarded-way.ts'
-import { PLAYER_W } from '../physics/constants.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
 import type { SoundEvent } from './recipes.ts'
 
 /** Falling faster than this when Pip lands is a landing worth hearing; a step down is not. */
@@ -28,11 +29,14 @@ export const LAND_MIN_VY = 1.5
  */
 export const PISTON_EARSHOT_PX = 240
 
-/** What of a room is heard only because its kit asks for it: the clocks of its doors, its slabs, a bat's crash. */
+/** What of a room is heard only because its kit asks for it: its doors' clocks, slabs, a bat's crash, slimes, weight gates. */
 export interface RoomSounds {
   readonly clockDoors?: boolean
   readonly slabWalls?: boolean
   readonly batCrash?: boolean
+  readonly liveSlimes?: boolean
+  readonly weightGates?: boolean
+  readonly cathedral?: CathedralArt
 }
 const NO_ROOM_SOUNDS: RoomSounds = {}
 
@@ -61,6 +65,13 @@ function pressedSwitches(sim: SimState): number {
     if (switchPressed(sim.switches.switches[i], SWITCH_BOX, sim.field.echoes, sim.enemies.enemies)) pressed += 1
   }
   return pressed
+}
+
+/** How many Mirror-Slimes are in this part of their loop. */
+function slimesIn(sim: SimState, part: 'leap' | 'squashed'): number {
+  let n = 0
+  for (let i = 0; i < sim.enemies.enemies.length; i++) if (sim.enemies.enemies[i].kind === 'mirror-slime' && sim.enemies.enemies[i].slimeState === part) n += 1
+  return n
 }
 
 /** How many doors are open right now. */
@@ -103,6 +114,12 @@ function openSeedGates(sim: SimState): number {
   return open
 }
 
+/** The ghost a moving wall stands over right now. */
+function echoUnderWall(sim: SimState): Echo | null {
+  for (let i = 0; i < sim.walls.length; i++) for (let k = 0; k < sim.field.echoes.length; k++) if (wallOver(sim.walls[i], sim.field.echoes[k])) return sim.field.echoes[k]
+  return null
+}
+
 export class SoundWatcher {
   /** The events of the last step, in a fixed order. Reused: valid until the next `after`. */
   readonly events: SoundEvent[] = []
@@ -133,12 +150,22 @@ export class SoundWatcher {
   private pressed = 0
   /** Doors open before the step. */
   private open = 0
+  /** Mirror-Slimes in the air and lying flat before the step. */
+  private flying = 0
+  private flat = 0
   /** A warp was on offer before the step, one hold has already warped, and what the wells had taken. */
   private warpReady = false
   private warpFired = false
   private taken = 0
   private seeds = 0
   private seedGates = 0
+  /** The cathedral before the step: how long its bats are still away, how far Pip is past the door, and the ghost under the wall. */
+  private batsFree = 0
+  private past = 0
+  private walled: Echo | null = null
+  /** The doors that have had their sunrise, and those that have come together behind him. */
+  private readonly risen = new WeakSet<TimedDoor>()
+  private readonly met = new WeakSet<TimedDoor>()
   /** The Echo that held the guarded way clear before the step, and the Echoes that have had their chime. */
   private holder: Echo | null = null
   private readonly rung = new WeakSet<Echo>()
@@ -195,12 +222,19 @@ export class SoundWatcher {
     this.echoes = sim.field.echoes.length
     this.pressed = pressedSwitches(sim)
     this.open = openDoors(sim)
+    this.flying = slimesIn(sim, 'leap')
+    this.flat = slimesIn(sim, 'squashed')
     this.warpReady = warpReady(sim)
     this.warpFired = sim.warpFired
     this.taken = takenCoins(sim)
     this.seeds = takenSeeds(sim)
     this.seedGates = openSeedGates(sim)
     this.holder = this.wayHeld(sim)
+    if (this.room.cathedral !== undefined) {
+      this.batsFree = windowFreeF(this.room.cathedral.batWindow, sim.enemies.enemies)
+      this.past = pastDoor(this.room.cathedral.sunDoor, p.x)
+      this.walled = echoUnderWall(sim)
+    }
     if (sim.boss !== null) {
       const boss = sim.boss.status()
       this.fistsHits = boss.hitsLanded
@@ -236,10 +270,29 @@ export class SoundWatcher {
         const door = sim.timedDoors[i]
         if (door.switched !== true) continue
         const left = door.openUntil - sim.frames
-        const sound = left === SWITCH_TIMED_DOOR_OPEN_F ? 'echo-door'
-          : CLOCK_TICKS.includes(left) ? 'clock-tick' : CLOCK_LAST.includes(left) ? 'clock-last' : left === 0 ? 'door-shut' : null
+        // Opened again: its shutters can meet behind him once more.
+        if (left === SWITCH_TIMED_DOOR_OPEN_F) this.met.delete(door)
+        const sound = left === SWITCH_TIMED_DOOR_OPEN_F ? (room.cathedral === undefined ? 'echo-door' : 'sun-door')
+          : CLOCK_TICKS.includes(left) ? 'clock-tick' : CLOCK_LAST.includes(left) ? 'clock-last' : left === 0 && !this.met.has(door) ? 'door-shut' : null
         if (sound !== null && !out.includes(sound)) out.push(sound)
       }
+    }
+    if (room.cathedral !== undefined) this.cathedralSounds(sim, room.cathedral, died, out)
+    if (room.liveSlimes === true) {
+      let warns = false
+      let leaps = false
+      const flying = slimesIn(sim, 'leap')
+      for (let i = 0; i < sim.enemies.enemies.length; i++) {
+        const e = sim.enemies.enemies[i]
+        // The first frame of its warning and of its leap; several at once are one voice.
+        if (e.kind !== 'mirror-slime' || e.slimeTimer !== 0) continue
+        if (e.slimeState === 'announce') warns = true
+        else if (e.slimeState === 'leap') leaps = true
+      }
+      if (warns) out.push('slime-warn')
+      if (leaps) out.push('slime-leap')
+      // One that is out of the air and not flat has landed; a death only sends it home.
+      else if (!died && flying < this.flying && slimesIn(sim, 'squashed') <= this.flat) out.push('slime-land')
     }
     const px = sim.player.x + PLAYER_W / 2
     if (room.batCrash === true) {
@@ -257,8 +310,43 @@ export class SoundWatcher {
         const t = (sim.frames + wall.phase) % MOVING_WALL_PERIOD_F
         if (t !== 0 && t !== MOVING_WALL_PERIOD_F / 2) continue
         if (Math.abs((t === 0 ? wall.maxX : wall.minX) + wall.w / 2 - px) > PISTON_EARSHOT_PX) continue
+        // In the cathedral it is heard by whoever has to get past it, and not on and on by whoever is past it already.
+        if (room.cathedral !== undefined && (px < wall.minX - 5 * TILE || px > wall.maxX + 3 * TILE)) continue
         out.push('slab-turn')
         break
+      }
+    }
+  }
+
+  /** The bats as one voice, the wall that lets go of the ghost, and the sun behind the door. */
+  private cathedralSounds(sim: SimState, spec: CathedralArt, died: boolean, out: SoundEvent[]): void {
+    if (died) return
+    const px = sim.player.x + PLAYER_W / 2
+    for (let i = 0; i < sim.enemies.enemies.length; i++) {
+      const e = sim.enemies.enemies[i]
+      if (e.kind !== 'glow-bat' || e.dead || e.batState !== 'dive' || e.batTimer !== 0 || Math.abs(e.x + e.w / 2 - px) > PISTON_EARSHOT_PX) continue
+      out.push('bats-leave')
+      break
+    }
+    const free = windowFreeF(spec.batWindow, sim.enemies.enemies)
+    if (Math.abs(spec.batWindow.col * TILE - px) <= PISTON_EARSHOT_PX && this.batsFree > 0) {
+      if (free <= BATS_WARN_F && this.batsFree > BATS_WARN_F) out.push('bats-wake')
+      else if (free === 0) out.push('bats-home')
+    }
+    const echo = this.walled
+    if (echo !== null && sim.field.echoes.includes(echo) && sim.walls.some((wall) => wallPassed(wall, echo)) && echoUnderWall(sim) !== echo) out.push('slab-pass')
+    const past = pastDoor(spec.sunDoor, sim.player.x)
+    if (past < 0) return
+    for (let i = 0; i < sim.timedDoors.length; i++) {
+      const door = sim.timedDoors[i]
+      if (door.x !== spec.sunDoor.col * TILE) continue
+      if (this.past < 0 && !this.risen.has(door)) {
+        this.risen.add(door)
+        out.push('sun-rise')
+      }
+      if (shutterFollow(past) === 1 && shutterFollow(this.past) < 1 && door.openUntil > sim.frames && !this.met.has(door)) {
+        this.met.add(door)
+        out.push('door-shut')
       }
     }
   }
@@ -266,6 +354,23 @@ export class SoundWatcher {
   /** The very condition the red chevrons are lit by, but for a guard that is gone: nobody lured it. */
   private wayHeld(sim: SimState): Echo | null {
     return this.way === undefined ? null : wayHolder(this.way, sim.enemies.enemies, sim.field.echoes, sim.player)
+  }
+
+  /** The fist going up, the slam, the lamp coming back on, and the stages of rounds 2 and 3. */
+  private fistsStages(sim: SimState, boss: BossStatus, out: SoundEvent[]): void {
+    if (boss.telegraph === 'announce' && this.fistsPhase !== 'announce') out.push('fists-fist-up')
+    if (boss.telegraph === 'slam' && this.fistsPhase !== 'slam') out.push('fists-slam')
+    if (!this.fistsLampLit && boss.lampLit === true && this.fistsHp > 0) out.push('fists-lamp-on')
+    // Rounds 2 and 3: each stage speaks as it begins, and he is heard running up before he runs.
+    if (boss.telegraph !== this.fistsPhase) {
+      const cue = FISTS_STAGE_SOUND[boss.telegraph ?? '']
+      if (cue !== undefined) out.push(cue)
+    }
+    // Both fists going up for the clap sound as one does in round 1, again when a new Echo starts it over.
+    if ((boss.claps ?? 0) > this.fistsClaps) out.push('fists-fist-up')
+    if ((boss.steps ?? 0) > this.fistsSteps) out.push('fists-step')
+    // The hit that ends a round winds him up for the next one; the last one is the fall's.
+    if (boss.phase > this.fistsRound && sim.boss?.defeated() !== true) out.push('fists-change')
   }
 
   /** The sounds the step raised. Call it right after `stepSim`, with the same input. */
@@ -293,7 +398,10 @@ export class SoundWatcher {
       // only ever matched a 240 f Echo, so with the 360 f assist an accepted placement played the
       // refusal cue. Counting before/after is right for every lifetime the game can place.
       // With a warp on offer the press is the start of a hold, not a refused placement.
-      if (input.echoPressed) {
+      // While the boss carries Pip (the ferry's steam flight) no key counts, so the Echo key neither
+      // places nor refuses.
+      const carried = sim.boss !== null && sim.boss.status().carrying === true
+      if (input.echoPressed && !carried) {
         if (sim.field.echoes.length > this.echoes) out.push('echo-place')
         else if (!this.warpReady) out.push('echo-refuse')
       }
@@ -374,8 +482,17 @@ export class SoundWatcher {
     // The Echo switch and its door used to be silent: both recipes existed and nothing fired them.
     // A press speaks once, and a door speaks on either transition (open or close) — one voice per
     // frame, so two doors changing together still arrive as one cue.
-    if (pressedSwitches(sim) > this.pressed) out.push('echo-switch')
-    if (openDoors(sim) !== this.open) out.push('echo-door')
+    // A room with weight gates has its own word for each: a plate down or up, a gate open or shut.
+    const pressed = pressedSwitches(sim)
+    const open = openDoors(sim)
+    if (this.room.weightGates === true) {
+      if (pressed !== this.pressed) out.push(pressed > this.pressed ? 'plate-down' : 'plate-up')
+      // A gate that a slime at home holds opens on the run's first frame, somewhere far off: that is no news.
+      if (open !== this.open && sim.frames > 1) out.push(open > this.open ? 'gate-open' : 'gate-shut')
+    } else {
+      if (pressed > this.pressed) out.push('echo-switch')
+      if (open !== this.open) out.push('echo-door')
+    }
 
     this.roomSounds(sim, died, out)
 
@@ -391,22 +508,13 @@ export class SoundWatcher {
     if (sim.boss !== null) {
       const boss = sim.boss.status()
       if (boss.clangs !== undefined) {
-        if (boss.hitsLanded > this.fistsHits) out.push('fists-hit')
+        if (boss.cue === undefined && boss.hitsLanded > this.fistsHits) out.push('fists-hit')
         if (boss.clangs > this.fistsClangs) out.push('fists-clang')
         if ((boss.clonks ?? 0) > this.fistsClonks) out.push('fists-clonk')
-        if (boss.telegraph === 'announce' && this.fistsPhase !== 'announce') out.push('fists-fist-up')
-        if (boss.telegraph === 'slam' && this.fistsPhase !== 'slam') out.push('fists-slam')
-        if (!this.fistsLampLit && boss.lampLit === true && this.fistsHp > 0) out.push('fists-lamp-on')
-        // Rounds 2 and 3: each stage speaks as it begins, and he is heard running up before he runs.
-        if (boss.telegraph !== this.fistsPhase) {
-          const cue = FISTS_STAGE_SOUND[boss.telegraph ?? '']
-          if (cue !== undefined) out.push(cue)
-        }
-        // Both fists going up for the clap sound as one does in round 1, again when a new Echo starts it over.
-        if ((boss.claps ?? 0) > this.fistsClaps) out.push('fists-fist-up')
-        if ((boss.steps ?? 0) > this.fistsSteps) out.push('fists-step')
-        // The hit that ends a round winds him up for the next one; the last one is the fall's.
-        if (boss.phase > this.fistsRound && !sim.boss.defeated()) out.push('fists-change')
+        // A boss that names its own sound has said it all; a landing in the wrong place sounds the same on every one.
+        if (boss.cue !== undefined) {
+          if (boss.cue !== null) out.push(boss.cue)
+        } else this.fistsStages(sim, boss, out)
       }
       // The Prism Keeper's knock on his wall: the first push's free warning, in the Baron's own wall boom.
       if (boss.knocks !== undefined && boss.knocks > this.keeperKnocks) out.push('fists-wall')
@@ -431,7 +539,7 @@ export class SoundWatcher {
     }
 
     // FISTS has its own fanfare, later: when his works go off in the fall (`fistsFallCue`).
-    if (!this.goal && sim.goalReached && sim.boss?.beginEnding === undefined) out.push('goal')
+    if (!this.goal && sim.goalReached && (sim.boss?.beginEnding === undefined || sim.boss.status().bossX === undefined)) out.push('goal')
     return out
   }
 }

@@ -13,6 +13,7 @@ import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
+import type { PlateSpec } from '../game/switches.ts'
 import { WORLD_PATHS } from './world-paths.ts'
 
 /**
@@ -54,12 +55,12 @@ export interface EchoGoggles {
 
 /**
  * Which boss a level's `boss: true` attaches. A boss level must name one — there is no default fight;
- * `fists` is World 1's Clockwork Baron, `ferrier` World 2's and `stormwright` World 4's.
+ * `fists` is World 1's Clockwork Baron, `ferry` World 2's Ferrier and `stormwright` World 4's.
  */
-export type BossId = 'ferrier' | 'stormwright' | 'fists' | 'keeper'
+export type BossId = 'fists' | 'ferry' | 'stormwright' | 'keeper'
 
 /** Every boss a level may declare, in the order the worlds introduce them. Read by the catalogue test. */
-export const BOSS_IDS: readonly BossId[] = ['fists', 'ferrier', 'stormwright', 'keeper']
+export const BOSS_IDS: readonly BossId[] = ['fists', 'ferry', 'stormwright', 'keeper']
 
 export interface LevelMeta {
   readonly id: string
@@ -119,6 +120,8 @@ export interface LevelMeta {
   readonly oneEcho?: boolean
   /** The level's glow wells (`SimRules.wells`, `src/game/glow-well.ts`). */
   readonly wells?: readonly GlowWellSpec[]
+  /** Echo switches that share their cell with something else (`SimRules.plates`). */
+  readonly plates?: readonly PlateSpec[]
   /**
    * World 5's Echo limit per room: how many Echoes may be placed between two checkpoints. A limited
    * room restarts at once with all Echoes when its supply is spent and no Echo is alive. Absent keeps
@@ -158,9 +161,10 @@ export interface LevelMeta {
    */
   readonly music?: MusicTrack
   /**
-   * World 4's combination rule: the earlier Echo uses this level combines, at least two, named from
-   * the `EchoUse` vocabulary (`src/toolkit/level-spec.ts`, excluding `'forces'`). `src/levels/world4.test.ts`
-   * asserts the count and that the level does not clear when a named property is removed.
+   * World 4's combination rule: the earlier Echo uses this level builds on, named from the `EchoUse`
+   * vocabulary (`src/toolkit/level-spec.ts`, excluding `'forces'`). `src/levels/world4.test.ts` asserts
+   * that neither of the level's scripted routes clears it when a named use, or one of its `forces`, is
+   * taken away. That is not a proof that nobody can: the spec's notes name the rare shortcuts.
    */
   readonly combines?: readonly EchoUse[]
   /**
@@ -168,8 +172,8 @@ export interface LevelMeta {
    * still be opened by link (`?level=4-1`) for testing. Absent (the default) lists the level as usual.
    */
   readonly unlisted?: boolean
-  /** The one world 4 force this level places (`src/game/forces.ts` `ForceKind`). */
-  readonly force?: ForceKind
+  /** The world 4 forces this level places (`src/game/forces.ts` `ForceKind`): exactly the ones on its map. */
+  readonly forces?: readonly ForceKind[]
 }
 
 export interface LevelEntry extends LevelMeta {
@@ -208,9 +212,8 @@ export function levelSet(id: string, levels: readonly LevelEntry[] = LEVEL_CATAL
  * A world ends on its EXAM when it has one (1-B, 2-B), whatever sorts last in the set: world 2's set
  * piece `2-S` sorts after `2-B`, so an id-order read fired the ending on the wrong level. A world with
  * no exam ends on the last level of its own path (`WORLD_PATHS`), and only once that whole path is
- * built: while 3-3 and 3-4 are still placeholders, 3-2 is the last level that exists but not the end
- * of the world, so clearing it shows the normal results screen. Once 3-4 ships with no boss, the path
- * is whole and 3-4 becomes World 3's last level. A `levels` list that holds none of a world's path, or a
+ * built: a level that is only the last one built so far does not end its world. World 3's path is whole
+ * with 3-4, so 3-4 is its last level until its boss is there. A `levels` list that holds none of a world's path, or a
  * world without a declared path, keeps the last-linear-level rule.
  *
  * A `secret` level never counts, because a world ends on its last linear level: the secret branch
@@ -239,11 +242,11 @@ export function isLastLevelOfWorld(id: string, levels: readonly LevelEntry[] = L
 export type ClearOutcome = 'results' | 'ending'
 
 /**
- * The screen a clear of `levelId` opens: the ending for the boss that finishes a world, the results screen
- * otherwise. A plain level that is its world's last one keeps its results, with the time and the medal.
+ * The screen a clear of `levelId` opens: the ending is World 1's own finale, for the Clockwork Baron. Every
+ * other level keeps its results, with the time and the medal; the last one of a world names the world there.
  */
 export function clearOutcome(levelId: string, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): ClearOutcome {
-  return isLastLevelOfWorld(levelId, levels) && findLevel(levelId, levels)?.role === 'exam' ? 'ending' : 'results'
+  return levelSet(levelId, levels) === 'WORLD 1' && isLastLevelOfWorld(levelId, levels) ? 'ending' : 'results'
 }
 
 /** One set's levels, in catalogue order. */

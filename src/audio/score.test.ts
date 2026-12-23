@@ -54,6 +54,18 @@ import {
   WORLD2_MELODY,
   world2ScoreVoices,
 } from './score.ts'
+import {
+  DEPARTURE_BARS,
+  DEPARTURE_BPM,
+  DEPARTURE_EIGHTHS_PER_BAR,
+  DEPARTURE_FAREWELL,
+  DEPARTURE_HARMONY,
+  DEPARTURE_LEVEL,
+  DEPARTURE_LOOP_SECONDS,
+  DEPARTURE_MELODY,
+  departureScoreVoices,
+  renderDepartureMusic,
+} from './departure-score.ts'
 import { peak, rms, type Voice } from './synth.ts'
 
 // A low rate keeps the two-pass render quick; the fold is exact at any rate where a pass is a whole
@@ -206,20 +218,22 @@ describe('world 3 music', () => {
     expect(seam).toBeLessThanOrEqual(largestStep)
   })
 
-  it('is World 3’s one track: `world-3`, asked for by the Prism Hollow rooms and 3-1 and 3-2, and by nothing else', () => {
+  it('is World 3’s one track: `world-3`, asked for by the Prism Hollow rooms and 3-1 to 3-4, and by nothing else', () => {
     expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-3'))).toEqual(['world-3'])
     expect(findTestRoom('test-prism-hollow')?.music).toBe('world-3')
     for (const room of TEST_ROOMS) {
-      expect(musicTrackFor(room.id, room.music) === 'world-3', room.id).toBe(['test-closing-time', 'test-keeper', 'test-leave-a-light', 'test-prism-hollow', 'test-warp-well'].includes(room.id))
+      expect(musicTrackFor(room.id, room.music) === 'world-3', room.id).toBe(['test-cathedral', 'test-closing-time', 'test-keeper', 'test-leave-a-light', 'test-prism-hollow', 'test-reflections', 'test-warp-well'].includes(room.id))
     }
     expect(musicTrackFor('1-B')).toBe('boss')
     expect(musicTrackFor('')).toBe('world-1')
     for (const level of LEVEL_CATALOGUE) {
-      expect(musicTrackFor(level.id, level.music) === 'world-3', level.id).toBe(['3-1', '3-2'].includes(level.id))
+      expect(musicTrackFor(level.id, level.music) === 'world-3', level.id).toBe(['3-1', '3-2', '3-3', '3-4'].includes(level.id))
     }
-    // Shipped 3-1 and 3-2 play the same track as their rooms.
+    // Shipped 3-1 to 3-4 play the same track as their rooms.
     expect(musicTrackFor('3-1', findLevel('3-1')?.music)).toBe(musicTrackFor('test-leave-a-light', findTestRoom('test-leave-a-light')?.music))
     expect(musicTrackFor('3-2', findLevel('3-2')?.music)).toBe(musicTrackFor('test-closing-time', findTestRoom('test-closing-time')?.music))
+    expect(musicTrackFor('3-3', findLevel('3-3')?.music)).toBe(musicTrackFor('test-reflections', findTestRoom('test-reflections')?.music))
+    expect(musicTrackFor('3-4', findLevel('3-4')?.music)).toBe(musicTrackFor('test-cathedral', findTestRoom('test-cathedral')?.music))
   })
 })
 
@@ -269,19 +283,22 @@ describe('world 2 music', () => {
     expect(notes(world2ScoreVoices())).not.toBe(notes(scoreVoices()))
   })
 
-  it('is asked for by every level and room drawn as the harbour, and by nothing else', () => {
+  it('is asked for by every level and room drawn as the harbour but the Ferrier’s, and by nothing else', () => {
     expect(MUSIC_TRACKS).toContain('world-2')
     const all = [...LEVEL_CATALOGUE, ...TEST_ROOMS]
     // The set piece and World 2's boss are drawn without the kit and keep the loop they play today.
     // 2-2 and its room play the same tune slower, under its own name.
     const slower = (id: string): boolean => id === '2-2' || id === 'test-2-2'
-    for (const it of all) expect(it.music === 'world-2', it.id).toBe(it.artKit?.name === 'brasswater-harbour' && !slower(it.id))
+    // The Ferrier's room and its test room have a boss piece made from it; 2-4 and its room have a piece of their own.
+    const boss = (id: string): boolean => id === '2-B' || id === 'test-ferrier'
+    const departure = (id: string): boolean => id === '2-4' || id === 'test-2-4'
+    for (const it of all) expect(it.music === 'world-2', it.id).toBe(it.artKit?.name === 'brasswater-harbour' && !slower(it.id) && !boss(it.id) && !departure(it.id))
     // Named one by one, so that no level or room can end up on a boss's or the ending's track either.
     const byKit: Readonly<Record<string, string>> = { 'brasswater-harbour': 'world-2', 'prism-hollow': 'world-3' }
     for (const it of all) {
       // World 4 has its music before its art; which ids may ask for it is held by World 4's own test below.
       const noKit = it.music === 'world-4' ? 'world-4' : 'world-1'
-      const own = slower(it.id) ? 'heavy-lifting' : (byKit[it.artKit?.name ?? ''] ?? noKit)
+      const own = slower(it.id) ? 'heavy-lifting' : boss(it.id) ? 'ferrier' : departure(it.id) ? 'last-departure' : (byKit[it.artKit?.name ?? ''] ?? noKit)
       expect(musicTrackFor(it.id, it.music), it.id).toBe(it.id === '1-B' ? 'boss' : own)
     }
     expect(all.filter((it) => it.music === 'world-2').map((it) => it.id)).toContain('test-harbour')
@@ -349,6 +366,64 @@ describe('level 2-2’s music', () => {
   })
 })
 
+describe('level 2-4’s music', () => {
+  const music = renderDepartureMusic(RATE)
+  const loop = Math.round(DEPARTURE_LOOP_SECONDS * RATE)
+
+  it('is a 40-bar 6/8 loop of 46 s, and the melody and harmony fill every bar exactly', () => {
+    expect(DEPARTURE_LOOP_SECONDS).toBeCloseTo((40 * 2 * 60) / 104, 9)
+    expect(DEPARTURE_MELODY).toHaveLength(DEPARTURE_BARS)
+    for (const [i, bar] of DEPARTURE_MELODY.entries()) {
+      expect(bar.reduce((sum, [, len]) => sum + len, 0), `bar ${i + 1}`).toBe(DEPARTURE_EIGHTHS_PER_BAR)
+    }
+    expect(DEPARTURE_HARMONY).toHaveLength(DEPARTURE_BARS)
+    expect(music).toHaveLength(loop)
+  })
+
+  it('is the harbour’s tune, a little faster, around a farewell of its own', () => {
+    expect(DEPARTURE_BPM).toBeGreaterThan(WORLD2_BPM)
+    // Slower than every boss: the Baron's 140, and the 128 of the Ferrier that follows this level.
+    expect(DEPARTURE_BPM).toBeLessThan(128)
+    const { from, to } = DEPARTURE_FAREWELL
+    expect(DEPARTURE_MELODY.slice(0, from)).toEqual(WORLD2_MELODY.slice(0, from))
+    expect(DEPARTURE_MELODY.slice(to, DEPARTURE_BARS - 1)).toEqual(WORLD2_MELODY.slice(from, WORLD2_BARS - 1))
+    const harbour = new Set(WORLD2_MELODY.map((bar) => JSON.stringify(bar)))
+    for (const bar of [...DEPARTURE_MELODY.slice(from, to), DEPARTURE_MELODY[DEPARTURE_BARS - 1]]) {
+      expect(harbour.has(JSON.stringify(bar)), JSON.stringify(bar)).toBe(false)
+    }
+  })
+
+  it('wraps seamlessly, and the check catches a hard cut', () => {
+    const passes = (n: number) => renderLoopPasses(departureScoreVoices(), DEPARTURE_LOOP_SECONDS, RATE, n)
+    const second = passes(2).subarray(loop, loop * 2)
+    const raw = passes(1).subarray(0, loop)
+    const worst = (played: (i: number) => number): number => {
+      let max = 0
+      for (let i = 0; i < loop; i++) max = Math.max(max, Math.abs(played(i) - roundOff(second[i] * DEPARTURE_LEVEL)))
+      return max
+    }
+    expect(worst((i) => music[i])).toBeLessThanOrEqual(1e-6)
+    expect(worst((i) => roundOff(raw[i] * DEPARTURE_LEVEL))).toBeGreaterThan(0.002)
+  })
+
+  it('does not clip, plays in every bar, and is about as loud as world 2’s track', () => {
+    expect(peak(music)).toBeLessThanOrEqual(MUSIC_PEAK)
+    for (let bar = 0; bar < DEPARTURE_BARS; bar++) {
+      const [start, end] = [bar, bar + 1].map((b) => Math.round((b * loop) / DEPARTURE_BARS))
+      expect(rms(music, start, end), `bar ${bar + 1}`).toBeGreaterThanOrEqual(0.05)
+    }
+    const ratio = rms(music) / rms(renderWorld2Music(RATE))
+    expect(ratio).toBeGreaterThan(0.9)
+    expect(ratio).toBeLessThan(1.1)
+  })
+
+  it('is played by level 2-4 and its room, and by no other level or room', () => {
+    expect(MUSIC_TRACKS).toContain('last-departure')
+    const asking = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((it) => musicTrackFor(it.id, it.music) === 'last-departure')
+    expect(asking.map((it) => it.id)).toEqual(['2-4', 'test-2-4'])
+  })
+})
+
 describe('world 4 music', () => {
   const music = renderThunderShiftMusic(RATE)
   const loop = Math.round(THUNDER_LOOP_SECONDS * RATE)
@@ -393,7 +468,9 @@ describe('world 4 music', () => {
     expect(findTestRoom('test-4-1')?.music).toBe('world-4')
     // A level gets it with `music: 'world-4'` in its `LEVEL_META`, as in the other worlds.
     for (const it of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) {
-      if (musicTrackFor(it.id, it.music) === 'world-4') expect(it.id).toMatch(/^(test-)?4-[1-4]$/)
+      if (musicTrackFor(it.id, it.music) === 'world-4') expect(it.id).toMatch(/^((test-)?4-[1-4]|test-tempest)$/)
     }
+    // Shipped 4-1 plays the same track as its room.
+    expect(musicTrackFor('4-1', findLevel('4-1')?.music)).toBe(musicTrackFor('test-4-1', findTestRoom('test-4-1')?.music))
   })
 })
