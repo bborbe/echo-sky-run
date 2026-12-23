@@ -102,6 +102,52 @@ describe('the Spark-Eel stretch', () => {
     ])
   })
 
+  it('stops at the first column without connected water: nothing behind a wall is electric', () => {
+    // A one-tile wall on each side of the eel, with water behind both walls.
+    const map = parseLevel([
+      '................',
+      '...}}}#Z#}}}....',
+      '################',
+    ])
+    const cells = eelStretchCells(map, 7, 1)
+    expect(cells).toEqual([{ x: 7 * 16, y: 16, w: 16, h: 16 }])
+    // An Echo in the water behind either wall is outside the stretch.
+    const zone = findForceZones(map).find((z) => z.kind === 'spark-eel') as ForceZone
+    for (const col of [3, 4, 5, 9, 10, 11]) {
+      expect(eelStrikes(zone, { x: col * 16, y: 12, w: ECHO_W, h: ECHO_H }, true), `col ${col}`).toBe(false)
+    }
+    expect(eelStrikes(zone, { x: 7 * 16, y: 12, w: ECHO_W, h: ECHO_H }, true)).toBe(true)
+  })
+
+  it('follows each column over its own full depth in a stepped bed, also above the eel row', () => {
+    // The eel sits at the bottom of a deep pocket (col 5, rows 1..3); the stream above is one row
+    // deep (row 1) across cols 2..8.
+    const map = parseLevel([
+      '.S..........F.',
+      '..}}}}}}}}}}..',
+      '..###}###.....',
+      '..###Z###.....',
+      '##############',
+    ])
+    const cells = eelStretchCells(map, 5, 3)
+    // Five columns (3..7): the eel's own column over rows 1..3, the others over row 1 only.
+    expect(cells).toHaveLength(3 + 4)
+    for (const r of [1, 2, 3]) expect(cells).toContainEqual({ x: 5 * 16, y: r * 16, w: 16, h: 16 })
+    for (const c of [3, 4, 6, 7]) expect(cells).toContainEqual({ x: c * 16, y: 16, w: 16, h: 16 })
+    expect(cells.some((c) => c.y !== 16 && c.x !== 5 * 16)).toBe(false)
+    // The shallow water above the eel's row is electric: a shock hits Pip in it at col 3.
+    const sim = createSim(map, NO_ASSISTS)
+    sim.frames = EEL_CALM_F + EEL_ANNOUNCE_F - 1
+    sim.player.x = 3 * 16
+    sim.player.y = 16
+    sim.player.vx = 0
+    sim.player.vy = 0
+    sim.player.grounded = false
+    stepSim(sim, STILL)
+    expect(eelPhase(sim.frames)).toBe('shock')
+    expect(sim.forceHit).toBe(true)
+  })
+
   it('an eel tile is flowing water in the direction of its neighbour in the row', () => {
     const right = findForceZones(ROOM).filter((z) => z.kind === 'flowing-water' && z.w === 16)
     expect(right.some((z) => z.x === EEL_COL * 16 && z.y === 16 && z.dir === 1)).toBe(true)
@@ -184,6 +230,47 @@ describe('Pip and the Spark-Eel shock', () => {
     sim.player.grounded = false
     stepSim(sim, STILL)
     expect(eelPhase(sim.frames)).toBe('calm')
+    expect(sim.forceHit).toBe(false)
+    expect(sim.deaths).toBe(0)
+  })
+
+  it('during the announcement: in the water is safe, not a hit early', () => {
+    const sim = createSim(ROOM, NO_ASSISTS)
+    sim.frames = EEL_CALM_F - 1 // the next frame is the first announcement frame
+    sim.player.x = 11 * 16
+    sim.player.y = 20
+    sim.player.vx = 0
+    sim.player.vy = 0
+    sim.player.grounded = false
+    stepSim(sim, STILL)
+    expect(eelPhase(sim.frames)).toBe('announcement')
+    expect(sim.forceHit).toBe(false)
+    expect(sim.deaths).toBe(0)
+  })
+
+  it('only touching the water surface (standing on a pier at the surface): safe in a shock', () => {
+    // A pier tile in the surface row beside the eel's stretch water, with Pip at its edge: his feet
+    // are at the water's top, so he only touches the surface and is not in the water.
+    const COLS = 30
+    const row0 = Array.from({ length: COLS }, () => '.')
+    row0[1] = 'S'
+    row0[COLS - 2] = 'F'
+    const row1: string[] = Array.from({ length: COLS }, (_, c) => (c >= 2 && c <= 26 ? '}' : '#'))
+    row1[11] = '#' // the pier tile, in the surface row
+    row1[12] = 'Z'
+    const row2 = Array.from({ length: COLS }, (_, c) => (c >= 2 && c <= 26 ? '}' : '#'))
+    const pier = parseLevel([row0.join(''), row1.join(''), row2.join(''), '#'.repeat(COLS)])
+    const sim = createSim(pier, NO_ASSISTS)
+    sim.frames = EEL_CALM_F + EEL_ANNOUNCE_F - 1
+    sim.player.x = 11 * 16 - 6
+    sim.player.y = 16 - sim.player.h
+    sim.player.vx = 0
+    sim.player.vy = 0
+    sim.player.grounded = false
+    stepSim(sim, STILL)
+    expect(eelPhase(sim.frames)).toBe('shock')
+    expect(sim.player.grounded).toBe(true)
+    expect(sim.player.y + sim.player.h).toBe(16)
     expect(sim.forceHit).toBe(false)
     expect(sim.deaths).toBe(0)
   })

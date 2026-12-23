@@ -143,6 +143,73 @@ describe('flowing water numbers: an Echo with its own speed', () => {
   })
 })
 
+/** A stream whose right-flowing water meets left-flowing water: `}` cols 2..7, `{` cols 8..14. */
+const OPPOSITE = parseLevel(['................', '.S}}}}}}{{{{{{{F', '################'])
+/** Flowing water then still water in one row: `}` cols 2..7, `~` cols 8..14. */
+const FLOW_THEN_STILL = parseLevel(['................', '.S}}}}}}~~~~~~~F', '################'])
+/** Still water then flowing water in one row: `~` col 2, `}` cols 3..14. */
+const STILL_THEN_FLOW = parseLevel(['................', '.S~}}}}}}}}}}}}F', '################'])
+
+describe('opposite currents cancel out', () => {
+  it('an Echo touching a right and a left current lies still, and still floats up', () => {
+    // The Echo straddles the boundary at x = 128: it touches both currents.
+    const sim = simWithEcho(OPPOSITE, { x: 112, y: 20 })
+    for (let f = 0; f < 10; f++) {
+      stepSim(sim, STILL)
+      expect(sim.field.echoes[0].x, `frame ${f}`).toBe(112)
+    }
+    // The float stays: it rose 0.5 a frame while in the water.
+    expect(sim.field.echoes[0].y).toBeCloseTo(20 - 10 * 0.5, 6)
+  })
+
+  it('on the surface between the two currents: lies still, no shake', () => {
+    const sim = simWithEcho(OPPOSITE, { x: 112, y: 16 - ECHO_H })
+    for (let f = 0; f < 30; f++) {
+      stepSim(sim, STILL)
+      expect(sim.field.echoes[0].x, `frame ${f}`).toBe(112)
+      expect(sim.field.echoes[0].y, `frame ${f}`).toBe(16 - ECHO_H)
+    }
+  })
+
+  it('a momentum Echo between the two currents gains no speed', () => {
+    const sim = simWithEcho(OPPOSITE, { x: 112, y: 16 - ECHO_H, vx: 0 }, true)
+    run(sim, 10)
+    expect(sim.field.echoes[0].vx).toBe(0)
+    expect(sim.field.echoes[0].x).toBe(112)
+  })
+
+  it('Pip between the two currents is not pushed, and still floats up', () => {
+    const sim = createSim(OPPOSITE, NO_ASSISTS)
+    const p = sim.player
+    p.x = 122
+    p.y = 18
+    p.vx = 0
+    p.vy = 0
+    p.grounded = false
+    for (let f = 0; f < 10; f++) {
+      stepSim(sim, STILL)
+      expect(p.x, `frame ${f}`).toBe(122)
+    }
+    expect(p.y).toBeCloseTo(18 - 10 * 0.5, 6)
+  })
+})
+
+describe('the float counts once beside still water, in either order', () => {
+  it('flowing water then still water: the still water does not float the Echo a second time', () => {
+    const sim = simWithEcho(FLOW_THEN_STILL, { x: 112, y: 20 })
+    run(sim, 1)
+    expect(sim.field.echoes[0].y).toBeCloseTo(20 - 0.5, 6)
+    expect(sim.field.echoes[0].x).toBeCloseTo(112 + 1, 6)
+  })
+
+  it('still water then flowing water: the flowing water does not float the Echo a second time', () => {
+    const sim = simWithEcho(STILL_THEN_FLOW, { x: 32, y: 20 })
+    run(sim, 1)
+    expect(sim.field.echoes[0].y).toBeCloseTo(20 - 0.5, 6)
+    expect(sim.field.echoes[0].x).toBeCloseTo(32 + 1, 6)
+  })
+})
+
 /** A stream flowing right, solid banks: cols 2..15 the water, a wall at col 16 reaching the surface row. */
 const SWITCH_ROOM = parseLevel([
   '...............s#...',
