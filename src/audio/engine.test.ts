@@ -1,0 +1,333 @@
+/**
+ * The engine's memory and render order, against a fake AudioContext and a fake render worker. The bank
+ * is mocked with tiny sounds: what is counted here is who renders and who holds, not what it sounds like.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderEffects, renderMusicBank } from './bank.ts'
+import { AudioEngine, type BankMessage, type RenderRequest } from './engine.ts'
+import { renderPrismMusic, renderWorld2Music } from './score.ts'
+
+vi.mock('./bank.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./bank.ts')>()
+  return {
+    ...real,
+    renderEffects: vi.fn(() => ({ sampleRate: 32000, effects: { jump: new Float32Array([1]) } })),
+    renderMusicBank: vi.fn(() => ({
+      sampleRate: 32000,
+      music: new Float32Array([2]),
+      boss: new Float32Array([3]),
+      ending: new Float32Array([4]),
+    })),
+  }
+})
+vi.mock('./score.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./score.ts')>()),
+  renderWorld2Music: vi.fn(() => new Float32Array([5])),
+  renderPrismMusic: vi.fn(() => new Float32Array([6])),
+}))
+
+class FakeBuffer {
+  private readonly data: Float32Array
+  readonly duration: number
+  constructor(length: number, sampleRate: number) {
+    this.data = new Float32Array(length)
+    this.duration = length / sampleRate
+  }
+  getChannelData(): Float32Array {
+    return this.data
+  }
+}
+
+class FakeParam {
+  value = 0
+  cancelScheduledValues(): void {}
+  setValueAtTime(): void {}
+  linearRampToValueAtTime(): void {}
+}
+
+class FakeSource {
+  buffer: FakeBuffer | null = null
+  loop = false
+  onended: (() => void) | null = null
+  readonly playbackRate = new FakeParam()
+  startedAt: { offset: number } | null = null
+  stopped = false
+  connect(): void {}
+  start(_when?: number, offset = 0): void {
+    this.startedAt = { offset }
+  }
+  stop(): void {
+    this.stopped = true
+  }
+}
+
+class FakeContext {
+  static last: FakeContext
+  state = 'running'
+  currentTime = 0
+  readonly destination = {}
+  readonly buffers: FakeBuffer[] = []
+  readonly sources: FakeSource[] = []
+  constructor() {
+    FakeContext.last = this
+  }
+  private node() {
+    return { gain: new FakeParam(), threshold: new FakeParam(), ratio: new FakeParam(), fftSize: 0, connect() {} }
+  }
+  createGain() {
+    return this.node()
+  }
+  createAnalyser() {
+    return this.node()
+  }
+  createDynamicsCompressor() {
+    return this.node()
+  }
+  createBuffer(_channels: number, length: number, sampleRate: number): FakeBuffer {
+    const buffer = new FakeBuffer(length, sampleRate)
+    this.buffers.push(buffer)
+    return buffer
+  }
+  createBufferSource(): FakeSource {
+    const source = new FakeSource()
+    this.sources.push(source)
+    return source
+  }
+  resume(): Promise<void> {
+    return Promise.resolve()
+  }
+  suspend(): Promise<void> {
+    return Promise.resolve()
+  }
+  /** The first sample of every looping source still playing: which track is heard. */
+  loops(): number[] {
+    return this.sources.filter((s) => s.loop && !s.stopped).map((s) => s.buffer!.getChannelData()[0])
+  }
+}
+
+class FakeWorker {
+  readonly sent: RenderRequest[] = []
+  onmessage: ((event: { data: BankMessage }) => void) | null = null
+  postMessage(request: RenderRequest): void {
+    this.sent.push(request)
+  }
+  reply(data: BankMessage): void {
+    this.onmessage!({ data })
+  }
+}
+
+const startup = (worker: FakeWorker): void => {
+  worker.reply({ kind: 'effects', bank: renderEffects() })
+  worker.reply({ kind: 'music', bank: renderMusicBank() })
+}
+
+const track = (name: 'world-2' | 'world-3', first: number): BankMessage => ({
+  kind: 'music-track',
+  track: name,
+  samples: new Float32Array([first]),
+})
+
+function engine(worker: FakeWorker | null): AudioEngine {
+  return new AudioEngine({
+    volumes: { music: 1, effects: 1 },
+    muted: false,
+    log: true,
+    worker: worker === null ? null : () => worker as unknown as Worker,
+    now: () => 0,
+  })
+}
+
+/** The first sample of every sample array the engine itself holds, outside any AudioBuffer. */
+function heldSamples(root: object): number[] {
+  const found: number[] = []
+  const walk = (value: unknown): void => {
+    if (value instanceof Float32Array) found.push(value[0])
+    else if (value instanceof Map) value.forEach(walk)
+    else if (value !== null && typeof value === 'object') {
+      if (value instanceof FakeBuffer || value instanceof FakeContext || value instanceof FakeWorker) return
+      Object.values(value).forEach(walk)
+    }
+  }
+  walk(root)
+  return found.sort()
+}
+
+beforeEach(() => {
+  vi.stubGlobal('AudioContext', FakeContext)
+  vi.clearAllMocks()
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+describe('one copy of every sound', () => {
+  it('keeps samples that arrive before the unlock, then converts each once and drops it', () => {
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    audio.requestTrack('world-2')
+    startup(worker)
+    worker.reply(track('world-2', 5))
+    expect(audio.ready).toBe(true)
+    expect(heldSamples(audio)).toEqual([1, 2, 3, 4, 5])
+
+    audio.unlock()
+    audio.unlock()
+    expect(heldSamples(audio)).toEqual([])
+    expect(audio.ready).toBe(true)
+    expect(FakeContext.last.buffers.map((b) => b.getChannelData()[0]).sort()).toEqual([1, 2, 3, 4, 5])
+  })
+
+  it('drops samples that arrive after the unlock at once, and keeps playing from the buffers', () => {
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    audio.unlock()
+    startup(worker)
+    audio.requestTrack('world-3')
+    worker.reply(track('world-3', 6))
+    expect(heldSamples(audio)).toEqual([])
+    expect(audio.ready).toBe(true)
+    expect(FakeContext.last.buffers).toHaveLength(5)
+    audio.setMusic(true, 'boss')
+    expect(FakeContext.last.loops()).toEqual([3])
+    audio.play('jump')
+    expect(audio.log).toMatchObject([{ event: 'jump', played: true }])
+  })
+})
+
+describe('tracks on demand', () => {
+  it('asks the worker once per extra track, never for a bank track, also before the unlock', () => {
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    expect(worker.sent).toEqual([{ kind: 'startup' }])
+    for (const name of ['world-1', 'boss', 'ending', 'world-2', 'world-2'] as const) audio.requestTrack(name)
+    startup(worker)
+    worker.reply(track('world-2', 5))
+    audio.unlock()
+    audio.requestTrack('world-2')
+    expect(worker.sent).toEqual([{ kind: 'startup' }, { kind: 'render-track', track: 'world-2' }])
+  })
+
+  it('is silent until the track arrives, not the previous world, and starts it from the top', () => {
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    audio.unlock()
+    startup(worker)
+    audio.setMusic(true, 'world-1')
+    FakeContext.last.currentTime = 0.00001
+    audio.requestTrack('world-2')
+    audio.setMusic(true, 'world-2')
+    expect(FakeContext.last.loops()).toEqual([])
+    expect(audio.musicTime()).toBe(0)
+
+    FakeContext.last.currentTime = 3
+    worker.reply(track('world-2', 5))
+    audio.setMusic(true, 'world-2')
+    expect(FakeContext.last.loops()).toEqual([5])
+    expect(FakeContext.last.sources.at(-1)!.startedAt).toEqual({ offset: 0 })
+    expect(audio.tracksStarted).toEqual(['world-1', 'world-2'])
+  })
+
+  it('starts from the top after a pause and a hidden tab while the track is pending', () => {
+    vi.useFakeTimers()
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    audio.unlock()
+    startup(worker)
+    audio.setMusic(true, 'world-1')
+    FakeContext.last.currentTime = 0.00001
+    audio.requestTrack('world-2')
+    audio.setMusic(true, 'world-2')
+    expect(FakeContext.last.loops()).toEqual([])
+    audio.setMusic(false, 'world-2')
+    audio.setHidden(true)
+    audio.setMusic(true, 'world-2')
+    worker.reply(track('world-2', 5))
+    audio.setMusic(true, 'world-2')
+    expect(FakeContext.last.loops()).toEqual([])
+    audio.setHidden(false)
+    audio.setMusic(true, 'world-2')
+    expect(FakeContext.last.sources.at(-1)!.startedAt).toEqual({ offset: 0 })
+    expect(FakeContext.last.loops()).toEqual([5])
+  })
+
+  it('never starts a late track on a level that does not want it', () => {
+    const worker = new FakeWorker()
+    const audio = engine(worker)
+    audio.unlock()
+    startup(worker)
+    audio.requestTrack('world-2')
+    audio.setMusic(true, 'world-1')
+    audio.setMusic(true, 'world-2')
+    expect(FakeContext.last.loops()).toEqual([])
+    audio.setMusic(true, 'world-1')
+    worker.reply(track('world-2', 5))
+    audio.setMusic(true, 'world-1')
+    expect(FakeContext.last.loops()).toEqual([2])
+    expect(audio.tracksStarted).toEqual(['world-1', 'world-1'])
+  })
+})
+
+describe('the main-thread fallback', () => {
+  const extraRenders = () => [renderWorld2Music, renderPrismMusic]
+
+  it('renders only the startup sounds at load', () => {
+    vi.useFakeTimers()
+    const audio = engine(null)
+    vi.runAllTimers()
+    expect(audio.ready).toBe(true)
+    for (const render of extraRenders()) expect(render).not.toHaveBeenCalled()
+  })
+
+  it('renders a track asked for during startup after the music bank, once, in a timeout', () => {
+    vi.useFakeTimers()
+    const audio = engine(null)
+    audio.requestTrack('world-2')
+    audio.requestTrack('world-2')
+    expect(renderWorld2Music).not.toHaveBeenCalled()
+    vi.runAllTimers()
+    expect(renderWorld2Music).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(renderMusicBank).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(renderWorld2Music).mock.invocationCallOrder[0],
+    )
+    expect(renderPrismMusic).not.toHaveBeenCalled()
+
+    audio.requestTrack('world-3')
+    expect(renderPrismMusic).not.toHaveBeenCalled()
+    vi.runAllTimers()
+    expect(renderPrismMusic).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes over when the worker cannot be built', () => {
+    vi.useFakeTimers()
+    const audio = new AudioEngine({
+      volumes: { music: 1, effects: 1 },
+      muted: false,
+      log: false,
+      worker: () => {
+        throw new Error('no worker')
+      },
+      now: () => 0,
+    })
+    vi.runAllTimers()
+    expect(audio.ready).toBe(true)
+    for (const render of extraRenders()) expect(render).not.toHaveBeenCalled()
+  })
+})
+
+describe('the render worker', () => {
+  it('renders nothing extra at startup, and a track only when asked', async () => {
+    const posted: string[] = []
+    const scope = {
+      postMessage: (m: BankMessage) => posted.push(m.kind === 'music-track' ? m.track : m.kind),
+      onmessage: null as ((event: { data: RenderRequest }) => void) | null,
+    }
+    vi.stubGlobal('self', scope)
+    await import('./render.worker.ts')
+    scope.onmessage!({ data: { kind: 'startup' } })
+    expect(posted).toEqual(['effects', 'music'])
+    for (const render of [renderWorld2Music, renderPrismMusic]) expect(render).not.toHaveBeenCalled()
+    scope.onmessage!({ data: { kind: 'render-track', track: 'world-3' } })
+    expect(posted).toEqual(['effects', 'music', 'world-3'])
+  })
+})

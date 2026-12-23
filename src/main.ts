@@ -6,9 +6,9 @@ import { createImperfectDriver } from './toolkit/imperfect.ts'
 import { IMPERFECT_DEFAULT_LEVEL, imperfectPlacementsFor, imperfectPlays, imperfectRefusal } from './levels/imperfect-levels.ts'
 import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.ts'
 import { SoundWatcher } from './audio/events.ts'
-import { HarbourWatch } from './game/harbour-watch.ts'
+import { HarbourWatch, SIGNAL_NOTE } from './game/harbour-watch.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
-import { musicTrackFor } from './audio/score.ts'
+import { musicTrackFor, type MusicTrack } from './audio/score.ts'
 import { nudgeVolume, type Volumes } from './audio/settings.ts'
 import { BUILD_LABEL } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, spawnQuery } from './debug/overlay.ts'
@@ -16,6 +16,8 @@ import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
 import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
+import { FISTS_CENTER_X, FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y, FISTS_LAMP_Y } from './boss/fists.ts'
+import { FISTS_ENTRANCE_LAND_F } from './boss/fists-entrance.ts'
 import { timedDoorOpen } from './game/timed-door.ts'
 import { movingWallX } from './game/walls.ts'
 import type { BossField } from './boss/field.ts'
@@ -39,6 +41,7 @@ import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } fro
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
+import { showsSignText } from './levels/sign-text.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
 import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
@@ -63,7 +66,7 @@ import { freshSave, isUnlocked, loadSave, markSkipped, recordBaronDefeated, reco
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
 import { padButtonName } from './ui/gamepad.ts'
-import { mountGamepad } from './ui/gamepad-shell.ts'
+import { isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
 import {
   defaultSettings,
   loadSettings,
@@ -71,16 +74,9 @@ import {
   SPEEDS,
   type Settings,
 } from './settings/settings.ts'
-import {
-  actionForCode,
-  allCodes,
-  backCodes,
-  isHeld,
-  nextAction,
-  rebind,
-  type Action,
-  keyName,
-} from './ui/bindings.ts'
+import { backCodes, isHeld, nextAction, rebind, type Action, keyName } from './ui/bindings.ts'
+import { pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
+import { isLevelKey, routeKeyDown } from './ui/key-route.ts'
 import { mouseWorksOn, rowAt, toPicture, type RowBox } from './ui/pointer.ts'
 import {
   activate,
@@ -208,6 +204,8 @@ let screen: GameScreen = endingEntry ? 'ending' : debugEntry ? 'level' : 'tiles'
 const mapMode = params.get('map') === '1'
 /** The selected row on the current menu screen. */
 let selected = 0
+/** The tile screen's row whose music was last asked for. */
+let askedRow = -1
 
 /** The camera's look-ahead: `?lead=<px>` dials it, `CAMERA_LEAD_X` when the URL names none. */
 const lead = readLead(location.search)
@@ -611,8 +609,22 @@ function newHarbourWatch(): HarbourWatch | null {
   return kit?.name === 'brasswater-harbour' ? new HarbourWatch(kit, sim) : null
 }
 
+/** The gate columns of the wells whose room asks for the climbing-light cue after a warp back. */
+function wakeGateColsFor(levelId: string): readonly number[] {
+  const kit = artKitFor(levelId)
+  return kit?.name === 'prism-hollow' ? (kit.wakeWells ?? []) : []
+}
+
+/** The music a level or test room plays. */
+function trackOfLevel(id: string): MusicTrack {
+  return musicTrackFor(id, findLevel(id)?.music ?? findTestRoom(id)?.music)
+}
+
+/** Every run is built here, whatever route starts it, so this is where its level's music is asked for. */
 function newSim(): SimState {
+  audio.requestTrack(trackOfLevel(currentLevel))
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
+  warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
   const kit = artKitFor(currentLevel)
   sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
   if (spawnPoint !== null) {
@@ -653,17 +665,42 @@ let heldSteps = 0
 
 /** What a step did, rebuilt every step for the juice. The stomp list is reused. */
 const stompFacts: StompFact[] = []
+/** FISTS: the short clear ending has begun, and it has finished. Reset with the run. */
+let fistsEndingStarted = false
+let fistsEndingDone = false
 
 /**
  * One fixed step of the game plus everything drawn off it: the pose, then the juice. The frame loop
  * and the browser check's seam both come through here, so a seam-driven run shows the same effects.
  */
 function advance(input: SimInput): void {
+  // FISTS: while the entrance plays the fight is held. Any key skips it; after that the fight starts.
+  if (sim.boss !== null) {
+    const entrance = sim.boss.status()
+    if (entrance.entrance === true) {
+      const skip = input.left || input.right || input.jump || input.jumpPressed || input.sprint || input.echoPressed
+      if ((entrance.entranceFrame ?? 0) === 0) audio.play('fists-entrance')
+      sim.boss.entranceStep?.(skip)
+      const after = sim.boss.status()
+      if (!skip && after.entrance === true && after.entranceFrame === FISTS_ENTRANCE_LAND_F) {
+        juice.fistsLand(FISTS_FIST_LEFT_X + FISTS_FIST_W / 2, FISTS_FIST_RIGHT_X + FISTS_FIST_W / 2, FISTS_FLOOR_Y)
+      }
+      worldHeld = true
+      return
+    }
+  }
+  // FISTS: the short clear ending after the winning hit, before the results screen.
+  if (sim.goalReached && fistsEndingStarted && sim.boss !== null && sim.boss.stepEnding !== undefined) {
+    if (!sim.boss.stepEnding()) fistsEndingDone = true
+    juice.tick()
+    return
+  }
   // Record the input this step consumes, so a finished run can be replayed and shared. A step after
   // the flag does nothing, so it is not recorded.
   if (!sim.goalReached) runInputs.push(input)
   const before = sim.player
   const wasGrounded = before.grounded
+  const wasClimbing = before.climb
   const prevVy = before.vy
   const deathBox = { x: before.x, y: before.y, w: PLAYER_W, h: before.h }
   const deathsBefore = sim.deaths
@@ -671,8 +708,10 @@ function advance(input: SimInput): void {
   const powerBefore = sim.power
   const blocksBefore = sim.usedBlocks.size
   const framesBefore = sim.frames
-  // The Baron's hit count is the only read that tells a landed hit from a refused one.
-  const bossHitsBefore = sim.boss === null ? 0 : sim.boss.status().hitsLanded
+  // The Baron's hit count is the only read that tells a landed hit from a refused one; the status
+  // before the step also carries what the FISTS juice compares against.
+  const bossBefore = sim.boss === null ? null : sim.boss.status()
+  const bossHitsBefore = bossBefore === null ? 0 : bossBefore.hitsLanded
 
   prevX = before.x
   prevY = before.y
@@ -691,11 +730,26 @@ function advance(input: SimInput): void {
   if (sim.frames !== framesBefore) {
     harbour?.step(sim)
     if (harbour !== null && harbour.rang !== null) audio.play('buoy', harbour.rang)
+    if (harbour?.signalled === true) audio.play('buoy', SIGNAL_NOTE)
     if (harbour?.splashed === true) audio.play('splash')
+    // The curtain of spray: the water lets go as the container lifts, and splashes as Pip passes through it.
+    if (harbour?.poured === true) audio.play('splash', -4)
+    if (harbour?.sprayed === true) audio.play('splash')
   }
-  // A landed Baron hit: its clang, and the juice the facts below carry.
-  const baronHit = sim.boss !== null && baronHitThisStep(bossHitsBefore, sim.boss.status().hitsLanded)
-  if (baronHit) audio.play('baron-hit')
+  // A landed Baron hit: its clang, and the juice the facts below carry. FISTS raises its own bright
+  // hit cue through the sound watcher, so the Baron's is skipped for a boss that owns its hit sound.
+  const bossAfter = sim.boss === null ? null : sim.boss.status()
+  const baronHit = sim.boss !== null && baronHitThisStep(bossHitsBefore, bossAfter === null ? 0 : bossAfter.hitsLanded)
+  if (baronHit && bossAfter?.ownHitSound !== true) audio.play('baron-hit')
+  if (bossAfter !== null && bossBefore !== null && bossAfter.clangs !== undefined) {
+    if (bossAfter.clangs > (bossBefore.clangs ?? 0)) juice.fistsClang(FISTS_CENTER_X, FISTS_LAMP_Y)
+    if ((bossAfter.clonks ?? 0) > (bossBefore.clonks ?? 0)) juice.fistsClonk(FISTS_CENTER_X, FISTS_FLOOR_Y - 60)
+    if (bossAfter.telegraph === 'slam' && bossBefore.telegraph !== 'slam') {
+      let ringX = FISTS_CENTER_X
+      for (const s of bossAfter.sprites ?? []) if (s.name === 'fists-ring') ringX = s.x + s.w / 2
+      juice.fistsSlam(ringX, FISTS_FLOOR_Y)
+    }
+  }
 
   // Record the section splits this step crossed. Both the frame loop and the browser check's seam
   // come through here, so a seam-driven run splits the same way a played one does.
@@ -703,7 +757,7 @@ function advance(input: SimInput): void {
 
   const p = sim.player
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
-  animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, finished: sim.goalReached })
+  animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, climbing: p.climb, finished: sim.goalReached })
   juice.tick()
   if (sim.frames !== framesBefore) warpFx.step(sim, input, prevX, prevY, animator.pose, animator.facing)
   // A finished run does not step; there is nothing for the juice to read.
@@ -755,8 +809,8 @@ function advance(input: SimInput): void {
     // limited room's blocked press with a live Echo is the start of a hold too.
     echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked,
     echoLimitRefused: sim.echoLimitRefused,
-    // With the room's supply spent no spot would do, so the wall is not to blame.
-    echoWall: sim.echoLimitBlocked ? null : echoWall,
+    // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
+    echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.
     warpRefusedText: sim.warpRefused
@@ -774,6 +828,12 @@ function advance(input: SimInput): void {
   juice.observe(facts)
   for (const well of sim.wells) if (well.sinceF === 0 && well.spec.light !== undefined) juice.rumble()
   if (warpFx.arrived()) juice.warpArrival(warpFx.trip.toX, warpFx.trip.toY)
+  // FISTS: the winning hit starts the short clear ending; the results screen waits for it.
+  if (sim.goalReached && !fistsEndingStarted && sim.boss !== null && sim.boss.beginEnding !== undefined) {
+    fistsEndingStarted = true
+    sim.boss.beginEnding()
+    audio.play('fists-defeat')
+  }
 }
 
 /** A finished run's results, captured at the flag so the results screen can draw it. */
@@ -830,16 +890,9 @@ let tick = 0
 let recorded = false
 
 const held = new Set<string>()
-const edge = { jump: false, echo: false }
+const edge: KeyEdge = { jump: false, echo: false }
 /** Set while a test-seam step is driving; null means the renderer uses the stepper's own alpha. */
 let renderAlpha: number | null = null
-
-// Only the game's own keys are captured. A modified key is never a game key: Ctrl+R must reload the
-// page rather than reset the run, and preventDefault on every keydown would swallow it. The set is
-// the bindings table's, so a rebind changes which keys the handler claims without another edit here.
-function isGameKey(code: string): boolean {
-  return allCodes(settings.bindings).has(code)
-}
 
 function resetGame(): void {
   map = parseLevel(rowsFor(currentLevel) ?? [])
@@ -857,9 +910,12 @@ function resetGame(): void {
   // handler ignores repeats.
   edge.jump = false
   edge.echo = false
+  edge.jumpShared = false
   tick = 0
   recorded = false
   signShown = false
+  fistsEndingStarted = false
+  fistsEndingDone = false
   sectionBounds = sectionBoundsFor(currentLevel)
   sectionSplits = sectionBounds.map(() => null)
   runSummary = null
@@ -878,6 +934,8 @@ function resetGame(): void {
   animator.reset()
   juice.reset()
   warpFx.reset()
+  warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
+  if (sim.boss !== null) sim.boss.setReducedMotion?.(settings.reducedMotion)
 }
 
 /**
@@ -907,12 +965,7 @@ const echoHold = new EchoHold()
 
 function readKeys(): SimInput {
   return {
-    left: isHeld(held, settings.bindings, 'left'),
-    right: isHeld(held, settings.bindings, 'right'),
-    jump: isHeld(held, settings.bindings, 'jump'),
-    jumpPressed: edge.jump,
-    sprint: isHeld(held, settings.bindings, 'run'),
-    echoPressed: edge.echo,
+    ...readLevelInput(held, settings.bindings, edge, sim.player.climb),
     echoHeldF: echoHold.frames(isHeld(held, settings.bindings, 'echo'), edge.echo, sim.frames),
   }
 }
@@ -1018,6 +1071,7 @@ function applySettings(next: Settings): void {
   volumes = next.volumes
   stepper.setSpeed(next.speed)
   juice.reducedMotion = next.reducedMotion
+  if (sim.boss !== null) sim.boss.setReducedMotion?.(next.reducedMotion)
   // The assists are read by the simulation every step; the live sim takes them immediately so a
   // change made in the pause menu applies to the run in progress.
   sim.assists = next.assists
@@ -1231,90 +1285,92 @@ window.addEventListener('keydown', (event) => {
   // raises plays. A pad's synthetic key is not a gesture and cannot unlock.
   if (event.isTrusted) audio.unlock()
 
-  // Any key dismisses the card, and the press that dismisses it is not also a game input — otherwise
-  // reading the controls costs the player a jump.
-  if (controls.visible()) {
+  // FISTS: any key skips the entrance. The press is spent on the skip, so it does not also move Pip;
+  // a level key held through the skip is held from then on (no press edge), so it works at once.
+  if (screen === 'level' && sim.boss !== null && sim.boss.status().entrance === true) {
     event.preventDefault()
-    controls.hide()
-    audio.play('ui-close')
+    sim.boss.entranceStep?.(true)
+    if (isLevelKey(settings.bindings, event.code)) held.add(event.code)
     return
   }
 
-  // A rebind row is waiting: the next press becomes that action's key and is not also a game input.
-  if (capturing) {
-    event.preventDefault()
-    capturing = false
-    applySettings({ ...settings, bindings: rebind(settings.bindings, rebindAction, [event.code]) })
-    audio.play('ui-tick')
-    return
+  // What one keydown does is the pure `routeKeyDown` decision; this listener only performs it.
+  const route = routeKeyDown(
+    {
+      screen,
+      controlsVisible: controls.visible(),
+      capturing,
+      bindings: settings.bindings,
+      deathRecorder: deathRecorder !== null,
+    },
+    event.code,
+    {
+      repeat: event.repeat,
+      dedicatedJump: isPadJumpEvent(event),
+      escapeLeavesFullscreen:
+        event.code === 'Escape' && escapeLeavesFullscreen(document.fullscreenElement !== null, performance.now()),
+    },
+  )
+
+  switch (route.kind) {
+    case 'dismiss-controls':
+      event.preventDefault()
+      controls.hide()
+      audio.play('ui-close')
+      return
+    case 'capture':
+      event.preventDefault()
+      capturing = false
+      applySettings({ ...settings, bindings: rebind(settings.bindings, rebindAction, [route.code]) })
+      audio.play('ui-tick')
+      return
+    case 'controls':
+      event.preventDefault()
+      controls.show()
+      audio.play('ui-open')
+      return
+    case 'fullscreen':
+      event.preventDefault()
+      toggleFullscreen()
+      return
+    case 'export-deaths':
+      event.preventDefault()
+      exportDeaths()
+      return
+    case 'menu':
+      // The debug overlay owns the backtick and O; it sees menu keys and level keys alike.
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      menuKey(route.code)
+      return
+    case 'pause':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      releaseAll()
+      show('pause')
+      return
+    case 'reset':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      resetGame()
+      return
+    case 'repeat':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      return
+    case 'ignore':
+      overlay.onKeyDown(event)
+      return
+    case 'game':
+      overlay.onKeyDown(event)
+      event.preventDefault()
+      pressKey(held, edge, settings.bindings, route.code, route.dedicatedJump)
+      return
   }
-
-  if (event.code === 'KeyH') {
-    event.preventDefault()
-    controls.show()
-    audio.play('ui-open')
-    return
-  }
-
-  if (event.code === 'KeyF') {
-    event.preventDefault()
-    toggleFullscreen()
-    return
-  }
-
-  // E exports the recorded deaths. Only bound when `?record=1` asked for a recorder, so a normal
-  // playthrough never has a key that writes a file.
-  if (event.code === 'KeyE' && deathRecorder !== null) {
-    event.preventDefault()
-    exportDeaths()
-    return
-  }
-
-  // Esc leaves fullscreen natively. Swallowing that same keydown as a pause would make one press
-  // do two things, so a press inside the exit grace window is left to the browser.
-  if (event.code === 'Escape' && escapeLeavesFullscreen(document.fullscreenElement !== null, performance.now())) {
-    return
-  }
-
-  // The debug overlay owns the backtick and O. P is the spec's pause key whether the overlay is on
-  // screen or not — it used to be split by visibility, which with the overlay on by default in the
-  // dev build would have left the play gates with no pause at all.
-  overlay.onKeyDown(event)
-
-  // A menu screen owns every key: a stray press on the title must not start a run, and one on the
-  // pause must not move Pip. The three that work everywhere — H, F and dismissing the controls card
-  // — are handled above this point.
-  if (screen !== 'level') {
-    event.preventDefault()
-    menuKey(event.code)
-    return
-  }
-
-  if (settings.bindings.pause.includes(event.code)) {
-    event.preventDefault()
-    releaseAll()
-    show('pause')
-    return
-  }
-
-  // R restarts the run; it is a fixed key, not a bindable action.
-  if (event.code === 'KeyR') {
-    event.preventDefault()
-    resetGame()
-    return
-  }
-
-  if (!isGameKey(event.code)) return
-  event.preventDefault()
-  if (event.repeat) return
-  const action = actionForCode(settings.bindings, event.code)
-  if (action === 'jump') edge.jump = true
-  if (action === 'echo') edge.echo = true
-  held.add(event.code)
 })
 
 window.addEventListener('keyup', (event) => {
-  held.delete(event.code)
+  releaseKey(held, event.code)
 })
 
 /** Where the mouse was last seen on the screen. Null until its first event, which selects nothing. */
@@ -1373,6 +1429,7 @@ function releaseAll(): void {
   held.clear()
   edge.jump = false
   edge.echo = false
+  edge.jumpShared = false
 }
 window.addEventListener('blur', releaseAll)
 document.addEventListener('visibilitychange', () => {
@@ -1460,6 +1517,7 @@ function frame(now: number): void {
       // An edge is consumed by the first fixed step that sees it.
       edge.jump = false
       edge.echo = false
+      edge.jumpShared = false
       tick += 1
     })
   }
@@ -1468,14 +1526,19 @@ function frame(now: number): void {
   // not after the flag. The ending screen carries its own track; every other screen keeps the
   // level's own music, and only a new run rewinds it.
   const musicOn = !controls.visible() && (screen === 'ending' || (!isHalted() && !sim.goalReached))
-  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : musicTrackFor(currentLevel, findLevel(currentLevel)?.music ?? findTestRoom(currentLevel)?.music))
+  audio.setMusic(musicOn, screen === 'ending' ? 'ending' : trackOfLevel(currentLevel))
+  // A newly highlighted level's music is asked for before it starts. The row changes rarely, so most
+  // frames stop at the comparison.
+  if (screen === 'tiles' && selected !== askedRow) {
+    askedRow = selected
+    const level = menuItems()[selected]?.level
+    if (level !== undefined) audio.requestTrack(trackOfLevel(level))
+  }
 
   // The sign's hint, once per run.
   if (sim.signSeen && !signShown) {
     signShown = true
-    // A kit level's sign is a painted board that carries the lesson itself, so it needs no line of text —
-    // unless the level or test room declares its own hint, which the board cannot carry.
-    if (artKitFor(currentLevel) === undefined || levelHint() !== undefined) showSignHint()
+    if (showsSignText(currentLevel)) showSignHint()
   }
   updateSignHint(sim)
   // The hint stone's line, up while Pip is near it.
@@ -1538,7 +1601,9 @@ function frame(now: number): void {
   // The flag hands the run to the results screen, which carries the time and the best time. A
   // world's last level hands it to the ending instead, which returns to the map. A looping run
   // (`?loop=1`) restarts from there; the default one-shot run stays on the screen.
-  if (sim.goalReached && screen === 'level') {
+  const fistsEndingRunning =
+    sim.boss !== null && sim.boss.stepEnding !== undefined && fistsEndingStarted && !fistsEndingDone
+  if (sim.goalReached && screen === 'level' && !fistsEndingRunning) {
     show(isLastLevelOfWorld(currentLevel) ? 'ending' : 'results')
     if (loopAutopilot) scheduleLoopRestart()
   }
@@ -1599,6 +1664,7 @@ function frame(now: number): void {
     checkpointClaimed:
       sim.checkpoint !== null && sim.respawn.x === sim.checkpoint.x && sim.respawn.y === sim.checkpoint.y,
     respawnX: sim.respawn.x,
+    superCheckpoint: sim.superCheckpoint,
     // The vault's own grant: 1-S carries `goggles` on its metadata, every other level does not.
     goggles: findLevel(currentLevel)?.goggles !== undefined,
     boss,
@@ -1611,6 +1677,8 @@ function frame(now: number): void {
     buoysRungAt: harbour?.rungAt,
     fixture: fixtureSprites,
     bossSprites: sim.boss?.status().sprites ?? [],
+    fistsEntrance: bossStatus?.entrance === true,
+    hideGoal: sim.boss?.hidesGoal === true,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it
     // brings the screen back unchanged.

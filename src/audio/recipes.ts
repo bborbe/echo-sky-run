@@ -52,8 +52,23 @@ export const WORLD1_EVENTS = [
 /** The Clockwork Baron's own sounds (spec § 9): the hit, the telegraph and the collapse. */
 export const BARON_EVENTS = ['baron-hit', 'baron-telegraph', 'baron-defeat'] as const
 
+/** The Clockwork Baron's FISTS (round 1): the hit, the two wrong landings, the fist, the lamp, the entrance and the wind-down. */
+export const FISTS_EVENTS = [
+  'fists-hit',
+  'fists-clang',
+  'fists-clonk',
+  'fists-fist-up',
+  'fists-slam',
+  'fists-lamp-on',
+  'fists-entrance',
+  'fists-defeat',
+] as const
+
 /** World 3's own sounds: the trip back to the ghost, and a glow well losing its coin. */
 export const WORLD3_EVENTS = ['warp', 'well-wake'] as const
+
+/** A glow seed's own two sounds: its taking, and the gate that wears its picture opening for it. */
+export const SEED_EVENTS = ['seed-taken', 'seed-gate'] as const
 
 /** Brasswater Harbour: the Crate-Crab's snap, the Hook-Gull's dive, a bell buoy, and a landing in the shallows. */
 export const HARBOUR_EVENTS = ['crate-crab-snap', 'hook-gull-dive', 'buoy', 'splash'] as const
@@ -65,7 +80,9 @@ export type SoundEvent =
   | (typeof GAME_EVENTS)[number]
   | (typeof WORLD1_EVENTS)[number]
   | (typeof BARON_EVENTS)[number]
+  | (typeof FISTS_EVENTS)[number]
   | (typeof WORLD3_EVENTS)[number]
+  | (typeof SEED_EVENTS)[number]
   | (typeof HARBOUR_EVENTS)[number]
   | (typeof WAY_EVENTS)[number]
 
@@ -108,8 +125,18 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'baron-hit': 'baron-hit',
   'baron-telegraph': 'baron-telegraph',
   'baron-defeat': 'baron-defeat',
+  'fists-hit': 'fists-hit',
+  'fists-clang': 'fists-clang',
+  'fists-clonk': 'fists-clonk',
+  'fists-fist-up': 'fists-fist-up',
+  'fists-slam': 'fists-slam',
+  'fists-lamp-on': 'fists-lamp-on',
+  'fists-entrance': 'fists-entrance',
+  'fists-defeat': 'fists-defeat',
   warp: 'warp',
   'well-wake': 'well-wake',
+  'seed-taken': 'seed-taken',
+  'seed-gate': 'seed-gate',
   'crate-crab-snap': 'crate-crab-snap',
   'hook-gull-dive': 'hook-gull-dive',
   buoy: 'buoy',
@@ -311,6 +338,23 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'sine', at: 0.1, dur: 0.54, freq: 46, freqEnd: 74, gain: 0.42, attack: 0.15, sustain: 0.8, release: 0.12, vibratoRate: 9, vibratoDepth: 1 },
     { wave: 'noise', at: 0.12, dur: 0.5, freq: 0, gain: 0.16, attack: 0.2, sustain: 0.7, release: 0.12, lowpass: 320, seed: 37 },
   ],
+  // A glow seed taken: a sprout's three soft notes rising a fifth, a leafy shimmer over them — glassy
+  // and green, never the gold chip of a Relic Coin and never the well's low rumble.
+  'seed-taken': [
+    { wave: 'triangle', at: 0, dur: 0.12, freq: hz(74), gain: 0.34, attack: 0.004, decay: 0.1, sustain: 0.25, release: 0.05 },
+    { wave: 'triangle', at: 0.07, dur: 0.14, freq: hz(81), gain: 0.32, attack: 0.004, decay: 0.12, sustain: 0.25, release: 0.06 },
+    { wave: 'triangle', at: 0.15, dur: 0.3, freq: hz(88), gain: 0.34, attack: 0.004, decay: 0.28, sustain: 0, release: 0.12 },
+    { wave: 'sine', at: 0.15, dur: 0.28, freq: hz(100), gain: 0.12, attack: 0.003, decay: 0.28, sustain: 0 },
+    { wave: 'noise', at: 0.02, dur: 0.3, freq: 4200, freqEnd: 6400, gain: 0.14, attack: 0.05, decay: 0.2, sustain: 0.1, release: 0.08, lowpass: 7000, seed: 61 },
+  ],
+  // The seed's gate opens: the crystal lock clicks and a bright two-note glass bell climbs with it.
+  'seed-gate': [
+    { wave: 'square', at: 0, dur: 0.03, freq: 1500, freqEnd: 1100, gain: 0.24, duty: 0.3, decay: 0.03, sustain: 0, lowpass: 5000 },
+    { wave: 'sine', at: 0.04, dur: 0.5, freq: hz(84), gain: 0.3, attack: 0.003, decay: 0.5, sustain: 0 },
+    { wave: 'sine', at: 0.04, dur: 0.4, freq: hz(91), gain: 0.2, attack: 0.003, decay: 0.4, sustain: 0 },
+    { wave: 'triangle', at: 0.04, dur: 0.34, freq: hz(72), freqEnd: hz(84), gain: 0.24, attack: 0.02, sustain: 0.5, release: 0.1 },
+    { wave: 'sine', at: 0.12, dur: 0.18, freq: hz(96), gain: 0.12, attack: 0.002, decay: 0.18, sustain: 0 },
+  ],
   // "Now!": a little music box running up three steps, soft enough to hear once a try and not mind.
   'way-clear': [
     { wave: 'triangle', at: 0, dur: 0.12, freq: hz(76), gain: 0.34, attack: 0.003, decay: 0.12, sustain: 0 },
@@ -468,6 +512,57 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'triangle', at: 0.2, dur: 0.45, freq: hz(62), freqEnd: hz(38), gain: 0.14, decay: 0.2, sustain: 0.4, release: 0.12 },
   ],
 
+  // --- FISTS, round 1 of the new Clockwork Baron
+  // The hit: a bright two-note ding on the lamp — glass and brass, clearly a reward.
+  'fists-hit': [
+    { wave: 'sine', at: 0, dur: 0.34, freq: hz(88), gain: 0.32, attack: 0.001, decay: 0.32, sustain: 0 },
+    { wave: 'sine', at: 0, dur: 0.22, freq: hz(95), gain: 0.2, attack: 0.001, decay: 0.22, sustain: 0 },
+    { wave: 'triangle', at: 0, dur: 0.12, freq: hz(100), gain: 0.14, attack: 0.001, decay: 0.12, sustain: 0 },
+  ],
+  // The CLANG on the dark lamp: a struck steel ring — a noisy strike and two beating metal partials.
+  'fists-clang': [
+    { wave: 'noise', at: 0, dur: 0.07, freq: 3200, gain: 0.34, attack: 0.001, decay: 0.07, sustain: 0, highpass: 1200, lowpass: 7000, seed: 151 },
+    { wave: 'saw', at: 0, dur: 0.44, freq: 1180, freqEnd: 1120, gain: 0.22, attack: 0.001, decay: 0.3, sustain: 0.2, release: 0.08, lowpass: 5200, vibratoRate: 31, vibratoDepth: 0.4 },
+    { wave: 'square', at: 0.004, dur: 0.3, freq: 2360, freqEnd: 2240, gain: 0.12, attack: 0.001, decay: 0.22, sustain: 0.1, release: 0.06, lowpass: 6000 },
+  ],
+  // The CLONK on the coat, head or hat: a dull low thud with a little cloth.
+  'fists-clonk': [
+    { wave: 'sine', at: 0, dur: 0.15, freq: 96, freqEnd: 42, gain: 0.52, attack: 0.001, decay: 0.15, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.05, freq: 0, gain: 0.2, attack: 0.002, decay: 0.05, sustain: 0, lowpass: 420, seed: 157 },
+  ],
+  // The fist winding up: a rising brass creak and the air of the chain.
+  'fists-fist-up': [
+    { wave: 'saw', at: 0, dur: 0.36, freq: 130, freqEnd: 430, gain: 0.2, attack: 0.03, decay: 0.06, sustain: 0.7, release: 0.06, lowpass: 1500, vibratoRate: 13, vibratoDepth: 0.8 },
+    { wave: 'noise', at: 0, dur: 0.34, freq: 600, freqEnd: 2600, gain: 0.14, attack: 0.12, decay: 0.06, sustain: 0.6, release: 0.05, lowpass: 4200, seed: 163 },
+  ],
+  // The slam: a heavy landing — a low drop, a crack of dust and a brass knock.
+  'fists-slam': [
+    { wave: 'sine', at: 0, dur: 0.22, freq: 118, freqEnd: 34, gain: 0.56, attack: 0.001, decay: 0.22, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.09, freq: 0, gain: 0.28, attack: 0.001, decay: 0.09, sustain: 0, lowpass: 1100, seed: 167 },
+    { wave: 'triangle', at: 0.005, dur: 0.16, freq: 72, freqEnd: 48, gain: 0.24, attack: 0.001, decay: 0.16, sustain: 0 },
+  ],
+  // The lamp comes back on: a small glass tick and a clear fifth up.
+  'fists-lamp-on': [
+    { wave: 'sine', at: 0, dur: 0.24, freq: hz(96), gain: 0.26, attack: 0.002, decay: 0.24, sustain: 0 },
+    { wave: 'sine', at: 0.02, dur: 0.18, freq: hz(103), gain: 0.16, attack: 0.002, decay: 0.18, sustain: 0 },
+    { wave: 'square', at: 0, dur: 0.03, freq: 2200, gain: 0.1, decay: 0.03, sustain: 0, lowpass: 5000 },
+  ],
+  // The entrance: a falling whistle into a stamp, then a short brass chord for his name.
+  'fists-entrance': [
+    { wave: 'square', at: 0, dur: 0.2, freq: 980, freqEnd: 180, gain: 0.2, duty: 0.3, attack: 0.01, decay: 0.04, sustain: 0.8, release: 0.02, lowpass: 3200 },
+    { wave: 'sine', at: 0.2, dur: 0.16, freq: 112, freqEnd: 38, gain: 0.52, attack: 0.001, decay: 0.16, sustain: 0 },
+    { wave: 'noise', at: 0.2, dur: 0.1, freq: 0, gain: 0.26, attack: 0.001, decay: 0.1, sustain: 0, lowpass: 900, seed: 173 },
+    { wave: 'saw', at: 0.3, dur: 0.34, freq: hz(57), gain: 0.2, attack: 0.01, decay: 0.06, sustain: 0.75, release: 0.08, lowpass: 1100, lowpassEnv: 2400, detune: 7 },
+    { wave: 'saw', at: 0.3, dur: 0.34, freq: hz(64), gain: 0.16, attack: 0.01, decay: 0.06, sustain: 0.75, release: 0.08, lowpass: 1100, lowpassEnv: 2400, detune: 7 },
+  ],
+  // The wind-down: the spring runs out — slowing ticks and a pitch sinking to a stop.
+  'fists-defeat': [
+    { wave: 'saw', at: 0, dur: 0.62, freq: 300, freqEnd: 46, gain: 0.22, attack: 0.02, decay: 0.1, sustain: 0.7, release: 0.08, lowpass: 1400, vibratoRate: 7, vibratoDepth: 1.2 },
+    { wave: 'square', at: 0.04, dur: 0.03, freq: 900, gain: 0.16, decay: 0.03, sustain: 0, lowpass: 3000 },
+    { wave: 'square', at: 0.22, dur: 0.03, freq: 780, gain: 0.16, decay: 0.03, sustain: 0, lowpass: 3000 },
+    { wave: 'square', at: 0.44, dur: 0.03, freq: 620, gain: 0.14, decay: 0.03, sustain: 0, lowpass: 3000 },
+  ],
+
   // --- Brasswater Harbour's enemies
   // The Crate-Crab's snap: a timber clack as the crate lurches, then the steel pincer closing in two
   // quick falling clicks.
@@ -511,7 +606,9 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   'baron-hit',
   'baron-telegraph',
   'baron-defeat',
+  ...FISTS_EVENTS,
   ...WORLD3_EVENTS,
+  ...SEED_EVENTS,
   ...HARBOUR_EVENTS,
   ...WAY_EVENTS,
   ...LATER_RECIPES,

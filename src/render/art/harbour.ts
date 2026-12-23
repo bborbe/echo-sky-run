@@ -8,12 +8,12 @@
 // to a weeded foot. A dock one tile thick is boards and girder alone, with open water under it.
 
 import type { CargoSpec } from '../../game/cargo.ts'
-import type { ArtKit, Basin, CargoCrate, HarbourDecor, HarbourKit, Shallows, TileRegion } from '../../levels/art-kit.ts'
+import type { ArtKit, Basin, CargoCrate, Hatch, HarbourDecor, HarbourKit, Shallows, TileRegion, WinchHouse } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
-import { ONEWAY, QUESTION, isOneWay, isSolid, parseLevel, tileAt, type TileMap } from '../../physics/tilemap.ts'
+import { ECHO_SWITCH, ONEWAY, QUESTION, isOneWay, isRigging, isSolid, parseLevel, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { hash, Pen as KitPen, type KitGrid } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
-import { HARBOUR_PAINT, HARBOUR_TERRAIN, type Palette } from './palette.ts'
+import { HARBOUR_PAINT, HARBOUR_TERRAIN, INK, type Palette } from './palette.ts'
 
 type TerrainInk = keyof typeof HARBOUR_TERRAIN
 type DecorInk = keyof typeof HARBOUR_PAINT
@@ -110,8 +110,19 @@ function strapInk(u: number, y: number): HarbourInk {
 /** Whether a solid cell is drawn as something else than dock: a crate, a ship's side, a sea or basin floor. */
 type Taken = (col: number, row: number) => boolean
 
+/** A low dock's boards at low tide: dark and wet, with a band of weed where the water lies. */
+function wetBoard(x: number, depth: number): HarbourInk {
+  if (depth === 0) return 'outline'
+  const plank = Math.floor(x / 10)
+  if (x === plank * 10 + Math.floor(hash(plank, 5) * 3)) return 'seam'
+  if (depth === 1) return hash(x >> 1, 5) > 0.5 ? 'weed' : 'boardShade'
+  if (depth === BOARDS - 1) return 'seam'
+  if (depth === 2 && hash(plank, 29) > 0.6) return 'weed'
+  return hash(plank, 17) > 0.6 ? 'board' : 'boardShade'
+}
+
 /** One solid cell of dock: every pixel by its depth below the surface of its own column. */
-function drawDockCell(pen: Pen, map: TileMap, col: number, row: number, taken: Taken): void {
+function drawDockCell(pen: Pen, map: TileMap, col: number, row: number, taken: Taken, wet = false): void {
   const dock = (c: number, r: number): boolean => {
     // A wall goes on above the top row without end (`tileAt`); a dock is drawn with its surface there.
     if (r < 0) return false
@@ -151,7 +162,7 @@ function drawDockCell(pen: Pen, map: TileMap, col: number, row: number, taken: T
       if (edge || fromFoot === 0) pen.dot(x, y, 'outline')
       // A brass shoe caps the open end of a dock.
       else if (side <= 3 && depth > 0 && depth < BOARDS) pen.dot(x, y, depth === 1 ? 'rivetLit' : side === 3 ? 'seam' : 'rivet')
-      else if (depth < BOARDS) pen.dot(x, y, board(x, depth))
+      else if (depth < BOARDS) pen.dot(x, y, wet ? wetBoard(x, depth) : board(x, depth))
       else if (depth < GIRDER) pen.dot(x, y, girder(x, depth - BOARDS, GIRDER - BOARDS))
       else {
         const waler = (depth - WALER) % 48
@@ -386,6 +397,39 @@ function drawPallet(pen: Pen, map: TileMap, col: number, row: number): void {
   }
 }
 
+
+/**
+ * A rope-net rigging tile: a diamond mesh of hemp between the net's side ropes, lashed to an iron
+ * spar across its top. Drawn from global pixels so the mesh runs on across tiles, with the side ropes
+ * only on the net's own outer edges so a wide net reads as one piece. It uses the dockside rope inks
+ * (never a solid's) and stays sparse, so Pip's silhouette reads clearly in front of it.
+ */
+function drawRigging(pen: Pen, map: TileMap, col: number, row: number): void {
+  const x0 = col * TILE
+  const y0 = row * TILE
+  const leftOpen = !isRigging(tileAt(map, col - 1, row))
+  const rightOpen = !isRigging(tileAt(map, col + 1, row))
+  const topOpen = !isRigging(tileAt(map, col, row - 1))
+  for (let v = 0; v < TILE; v++) {
+    for (let u = 0; u < TILE; u++) {
+      const gx = x0 + u
+      const gy = y0 + v
+      if (topOpen && v < 2) {
+        pen.dot(gx, gy, v === 0 ? 'ironLit' : 'iron')
+        continue
+      }
+      if ((leftOpen && u < 2) || (rightOpen && u >= TILE - 2)) {
+        const edge = leftOpen && u < 2 ? u : TILE - 1 - u
+        pen.dot(gx, gy, edge === 0 ? 'hemp' : 'hempShade')
+        continue
+      }
+      const a = (gx + gy) % 8
+      const b = (gx - gy + 8000) % 8
+      if (a === 0 || b === 0) pen.dot(gx, gy, a === 0 && b === 0 ? 'hempShade' : 'hemp')
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------
 // Dockside decoration
 // ---------------------------------------------------------------------------------------------------
@@ -607,26 +651,244 @@ function drawDecor(pen: Pen, map: TileMap, d: HarbourDecor): void {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------
+// The winch house, the lift hatches and the low dock
+// ---------------------------------------------------------------------------------------------------
+
+/** The shed's eave, counted up from the bottom of its box: gutter, a course of shingles, its shadow. */
+const EAVE_GUTTER = 4
+const EAVE_SHINGLES = 10
+const EAVE_SHADOW = 1
+const EAVE = EAVE_GUTTER + EAVE_SHINGLES + EAVE_SHADOW
+/** A clapboard on the wall, and the spacing of the iron posts that carry it. */
+const CLAPBOARD = 6
+const HOUSE_POST = 8
+/** The lit windows along the wall: their box, and the first column each starts at. */
+const WINDOW_W = 22
+const WINDOW_H = 18
+const WINDOW_V = 36
+const WINDOW_COLS: readonly number[] = [106, 114, 122, 130, 138, 146, 154, 164]
+
+/** True for a cell of one of the house's open shafts. */
+function inShaft(house: WinchHouse, col: number, row: number): boolean {
+  return row >= house.fromRow && row <= house.toRow && house.shafts.some((s) => col >= s.fromCol && col <= s.toCol)
+}
+
+/**
+ * One pixel of a winch house's wall: the eave with its riveted gutter and turquoise shingles at the bottom,
+ * clapboards and iron posts above, lit windows, and iron guides down either side of each shaft.
+ */
+function winchInk(gx: number, gy: number, house: WinchHouse, map: TileMap): HarbourInk {
+  const x0 = house.fromCol * TILE
+  const y0 = house.fromRow * TILE
+  const y1 = (house.toRow + 1) * TILE
+  const col = Math.floor(gx / TILE)
+  const row = Math.floor(gy / TILE)
+  const lx = gx - col * TILE
+  const v = y1 - 1 - gy
+  const open = (c: number, r: number): boolean => r < 0 || r >= map.rows || c < 0 || c >= map.cols || !isSolid(tileAt(map, c, r))
+  // Its own dark edge: the top, the eave, and every side that faces open air or a shaft.
+  if (gy === y0 || gy === y1 - 1) return 'outline'
+  if (lx === 0 && open(col - 1, row)) return 'outline'
+  if (lx === TILE - 1 && open(col + 1, row)) return 'outline'
+  for (const s of house.shafts) {
+    if (row < house.fromRow || row > house.toRow) continue
+    if (col === s.fromCol - 1 && lx >= TILE - 5) {
+      const u = lx - (TILE - 5)
+      if (u === 1) return 'girderLit'
+      if (u === 2) return gy % 12 === 5 ? 'rivetLit' : 'girder'
+      if (u === 3) return gy % 12 === 5 ? 'rivet' : 'girder'
+      return 'girderDark'
+    }
+    if (col === s.toCol + 1 && lx <= 4) {
+      if (lx === 3) return 'girderLit'
+      if (lx === 2) return gy % 12 === 5 ? 'rivetLit' : 'girder'
+      if (lx === 1) return gy % 12 === 5 ? 'rivet' : 'girder'
+      return 'girderDark'
+    }
+  }
+  if (v < EAVE_GUTTER) {
+    if (v === 1) return 'girderLit'
+    if (v === 2) return gx % 12 === 4 || gx % 12 === 5 ? 'rivet' : 'girder'
+    return 'girderDark'
+  }
+  if (v < EAVE_GUTTER + EAVE_SHINGLES) {
+    const sv = v - EAVE_GUTTER
+    const course = Math.floor(sv / 5)
+    const lv = sv % 5
+    const sx = (((gx + course * 5) % 10) + 10) % 10
+    if (sx === 0) return 'tealDark'
+    if (lv === 0) return 'tealLit'
+    if (lv === 4) return 'tealDark'
+    return hash(Math.floor((gx + course * 5) / 10), course + 11) > 0.5 ? 'teal' : 'tealLit'
+  }
+  if (v < EAVE) return 'girderDark'
+  for (const wc of WINDOW_COLS) {
+    const wx = wc * TILE
+    if (gx >= wx - 1 && gx <= wx + WINDOW_W && v === WINDOW_V - 1) return gx === wx - 1 || gx === wx + WINDOW_W ? 'girderDark' : 'rivetLit'
+  }
+  for (const wc of WINDOW_COLS) {
+    const wx = wc * TILE
+    if (gx < wx || gx >= wx + WINDOW_W) continue
+    const wv = v - WINDOW_V
+    if (wv < 0 || wv >= WINDOW_H) continue
+    const u = gx - wx
+    if (u === 0 || u === WINDOW_W - 1 || wv === 0 || wv === WINDOW_H - 1) return 'girderDark'
+    if (u === 1 || u === WINDOW_W - 2 || wv === 1 || wv === WINDOW_H - 2) return wv === 1 ? 'girderLit' : 'girder'
+    if (u === 10 || u === 11 || wv === 8 || wv === 9) return 'girderDark'
+    if (u + wv < 14) return 'rivetLit'
+    if (u > WINDOW_W - 6 && wv > WINDOW_H - 6) return 'crate'
+    return 'crateLit'
+  }
+  const post = (((gx - x0) % (HOUSE_POST * TILE)) + HOUSE_POST * TILE) % (HOUSE_POST * TILE)
+  if (post < 6) {
+    if (post === 0 || post === 5) return 'girderDark'
+    if (post === 1) return 'girderLit'
+    const rv = gy % 14
+    if ((post === 3 || post === 4) && (rv === 5 || rv === 6)) return post === 3 && rv === 5 ? 'rivetLit' : 'rivet'
+    return 'girder'
+  }
+  const cv = (v - EAVE) % CLAPBOARD
+  if (cv === 0) return 'crateDark'
+  if (cv === 1) return 'crateLit'
+  if (cv === CLAPBOARD - 1) return 'crateDark'
+  // Butt joints, every 20 px and staggered by the board, and a lighter board every other 10 px, so no
+  // 24 px square of wall is one flat tone.
+  if ((gx + (Math.floor(v / CLAPBOARD) % 2) * 10) % 20 === 0) return 'crateDark'
+  return (Math.floor(gx / 10) + Math.floor(v / CLAPBOARD)) % 2 === 0 ? 'crateLit' : 'crate'
+}
+
+/** The winch at the top of a shaft: a brass spoked drum on an iron axle, and its rope down to the load. */
+function drawWinch(pen: Pen, map: TileMap, house: WinchHouse, s: WinchHouse['shafts'][number]): void {
+  const xs0 = s.fromCol * TILE
+  const xs1 = (s.toCol + 1) * TILE
+  const y1 = (house.toRow + 1) * TILE
+  const cx = Math.round((xs0 + xs1) / 2)
+  const cy = y1 - 84
+  const r = 11
+  const dot = (gx: number, gy: number, ink: DecorInk): void => {
+    const col = Math.floor(gx / TILE)
+    const row = Math.floor(gy / TILE)
+    if (col < s.fromCol || col > s.toCol || row < house.fromRow || row > house.toRow) return
+    if (isSolid(tileAt(map, col, row))) return
+    pen.dot(gx, gy, ink)
+  }
+  for (let x = xs0; x < xs1; x++) {
+    dot(x, cy - 1, 'ironLit')
+    dot(x, cy, 'iron')
+    dot(x, cy + 1, 'iron')
+  }
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const d = Math.hypot(dx + 0.5, dy + 0.5)
+      if (d > r) continue
+      const lit = dx + dy < 0
+      if (d > r - 2.4) dot(cx + dx, cy + dy, lit ? 'giltLit' : 'giltShade')
+      else if (d < 3.4) dot(cx + dx, cy + dy, d < 1.6 ? 'giltLit' : 'gilt')
+      else if (Math.abs(dx + 0.5) < 1.3 || Math.abs(dy + 0.5) < 1.3) dot(cx + dx, cy + dy, lit ? 'ironLit' : 'iron')
+    }
+  }
+  for (let y = cy + r; y < y1; y++) {
+    for (let u = -1; u <= 1; u++) dot(cx + u, y, (y + u + 30) % 3 === 0 ? 'hempShade' : 'hemp')
+  }
+}
+
+/** A winch house: its solid cells drawn as the shed, and the winch and rope in each open shaft. */
+function drawWinchHouse(pen: Pen, map: TileMap, house: WinchHouse): void {
+  for (let row = house.fromRow; row <= house.toRow; row++) {
+    for (let col = house.fromCol; col <= house.toCol; col++) {
+      if (isSolid(tileAt(map, col, row)) && !inShaft(house, col, row)) {
+        for (let ly = 0; ly < TILE; ly++) {
+          for (let lx = 0; lx < TILE; lx++) {
+            const gx = col * TILE + lx
+            const gy = row * TILE + ly
+            pen.dot(gx, gy, winchInk(gx, gy, house, map))
+          }
+        }
+      }
+    }
+  }
+  for (const s of house.shafts) drawWinch(pen, map, house, s)
+}
+
+/** The hatch where a lift rests: a dark well with a brass rim, iron guides and a dark top edge like the dock's. */
+function drawHatchCell(pen: Pen, h: Hatch, col: number, row: number): void {
+  const x0 = h.fromCol * TILE
+  const x1 = (h.toCol + 1) * TILE
+  for (let ly = 0; ly < TILE; ly++) {
+    for (let lx = 0; lx < TILE; lx++) {
+      const x = col * TILE + lx
+      const y = row * TILE + ly
+      const end = Math.min(x - x0, x1 - 1 - x)
+      const rail = lx === 0 || lx === TILE - 1
+      let ink: HarbourInk
+      if (ly === 0 || ly === TILE - 1) ink = 'outline'
+      else if (end <= 2) ink = ly === 1 ? 'rivetLit' : end === 0 ? 'girderDark' : end === 1 ? 'girderLit' : 'girder'
+      else if (ly <= 2) ink = ly === 1 ? 'rivetLit' : 'rivet'
+      else if (rail) ink = lx === 0 ? 'girderLit' : 'girderDark'
+      else ink = (ly + x) % 7 === 0 ? 'girder' : 'girderDark'
+      pen.dot(x, y, ink)
+    }
+  }
+}
+
+/** The pedestal under a floating Echo switch: a brass-capped iron post from the plate down to the dock. */
+function drawSwitchPost(pen: Pen, map: TileMap, col: number, row: number): void {
+  const top = (row + 1) * TILE
+  let ground = row + 1
+  while (ground < map.rows && ground - row <= 6 && !isSolid(tileAt(map, col, ground))) ground++
+  if (ground >= map.rows || ground - row > 6 || !isSolid(tileAt(map, col, ground))) return
+  const floor = ground * TILE
+  if (floor <= top) return
+  const cx = col * TILE + TILE / 2
+  pen.rect(cx - 3, top, 6, floor - top, 'iron')
+  pen.rect(cx - 3, top, 2, floor - top, 'ironLit')
+  pen.rect(cx + 2, top, 1, floor - top, 'woodShade')
+  pen.rect(cx - 4, top, 8, 2, 'gilt')
+  pen.rect(cx - 4, top, 8, 1, 'giltLit')
+  pen.rect(cx - 7, floor - 4, 14, 4, 'iron')
+  pen.rect(cx - 7, floor - 4, 14, 1, 'ironLit')
+  pen.rect(cx - 5, floor - 3, 10, 2, 'giltShade')
+}
+
 /** The level's whole static play layer: decoration first, so a solid's own edge is always on top. */
 export function harbourGrid(map: TileMap, kit: HarbourKit): KitGrid {
   const pen: Pen = new KitPen(map.cols * TILE, map.rows * TILE, INDEX)
   const cargo = kit.cargo ?? []
   const hulls = kit.hulls ?? []
+  const houses = kit.winchHouses ?? []
+  const hatches = kit.hatches ?? []
+  const low = kit.lowDock ?? []
   const regions: readonly TileRegion[] = [
     ...cargo,
     ...hulls,
     ...(kit.shallows ?? []).map((s) => ({ fromCol: s.fromCol, toCol: s.toCol, fromRow: s.row, toRow: s.row })),
     ...(kit.basins ?? []).map((b) => ({ fromCol: b.fromCol, toCol: b.toCol, fromRow: b.floorRow, toRow: b.floorRow })),
+    ...houses,
   ]
   const taken: Taken = (col, row) => regions.some((r) => col >= r.fromCol && col <= r.toCol && row >= r.fromRow && row <= r.toRow)
+  const hatchAt = (col: number, row: number): Hatch | undefined => hatches.find((h) => h.row === row && col >= h.fromCol && col <= h.toCol)
+  const wetAt = (col: number, row: number): boolean => low.some((s) => s.row === row && col >= s.fromCol && col <= s.toCol)
   for (const b of kit.basins ?? []) drawBasinWall(pen, b)
   for (const d of kit.decor ?? []) drawDecor(pen, map, d)
   for (let row = 0; row < map.rows; row++) {
     for (let col = 0; col < map.cols; col++) {
       const ch = tileAt(map, col, row)
+      if (ch === ECHO_SWITCH) drawSwitchPost(pen, map, col, row)
+    }
+  }
+  for (const h of houses) drawWinchHouse(pen, map, h)
+  for (let row = 0; row < map.rows; row++) {
+    for (let col = 0; col < map.cols; col++) {
+      const ch = tileAt(map, col, row)
       if (ch === QUESTION) continue
       if (isOneWay(ch)) drawPallet(pen, map, col, row)
-      else if (isSolid(ch) && !taken(col, row)) drawDockCell(pen, map, col, row, taken)
+      else if (isRigging(ch)) drawRigging(pen, map, col, row)
+      else if (isSolid(ch) && !taken(col, row)) {
+        const hatch = hatchAt(col, row)
+        if (hatch !== undefined) drawHatchCell(pen, hatch, col, row)
+        else drawDockCell(pen, map, col, row, taken, wetAt(col, row))
+      }
     }
   }
   for (const r of hulls) drawHull(pen, map, r)
@@ -789,4 +1051,65 @@ export function flagMask(step: number): readonly string[] {
 
 export function flagColour(ch: string): string {
   return HARBOUR_PAINT[FLAG_KEYS[ch]]
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The harbour's Echo switch
+// ---------------------------------------------------------------------------------------------------
+
+/** The switch plate's box: wider than its tile so the plate and its Echo button read at a glance. */
+export const SWITCH_PLATE_W = 22
+export const SWITCH_PLATE_H = 14
+const SWITCH_COLOURS: Readonly<Record<string, string>> = {
+  o: INK.outline,
+  g: HARBOUR_PAINT.gilt,
+  G: HARBOUR_PAINT.giltLit,
+  s: HARBOUR_PAINT.giltShade,
+  d: HARBOUR_TERRAIN.girderDark,
+  e: INK.echo,
+  E: INK.echoRim,
+  w: INK.white,
+}
+
+/**
+ * The harbour's Echo switch: a brass plate with four bolts and a big Echo-blue button in its middle, in a
+ * dark edge. `lit` is the pressed state: the button burns white-hot and the rim goes to the Echo's bright edge.
+ */
+export function harbourSwitchMask(lit: boolean): readonly string[] {
+  const rows = Array.from({ length: SWITCH_PLATE_H }, () => Array.from({ length: SWITCH_PLATE_W }, () => CLEAR))
+  const put = (x: number, y: number, ch: string): void => {
+    if (x >= 0 && x < SWITCH_PLATE_W && y >= 0 && y < SWITCH_PLATE_H) rows[y][x] = ch
+  }
+  const cx = (SWITCH_PLATE_W - 1) / 2
+  const cy = (SWITCH_PLATE_H - 1) / 2
+  for (let y = 0; y < SWITCH_PLATE_H; y++) {
+    for (let x = 0; x < SWITCH_PLATE_W; x++) {
+      const corner = (x === 1 || x === SWITCH_PLATE_W - 2) && (y === 1 || y === SWITCH_PLATE_H - 2)
+      const plate = x >= 1 && x <= SWITCH_PLATE_W - 2 && y >= 1 && y <= SWITCH_PLATE_H - 2 && !corner
+      if (!plate) continue
+      const edge = x === 1 || x === SWITCH_PLATE_W - 2 || y === 1 || y === SWITCH_PLATE_H - 2
+      if (edge) {
+        put(x, y, 'o')
+        continue
+      }
+      const d = Math.hypot(x - cx, y - cy)
+      if (d < 5.4) {
+        if (d > 4.3) put(x, y, 'd')
+        else if (d > 3.0) put(x, y, lit ? 'E' : 'e')
+        else put(x, y, lit ? 'w' : 'e')
+        if (!lit && d < 2.2 && x <= cx && y <= cy) put(x, y, 'E')
+        continue
+      }
+      const bolt = (x === 3 || x === SWITCH_PLATE_W - 4) && (y === 3 || y === SWITCH_PLATE_H - 4)
+      if (bolt) put(x, y, lit ? 'G' : 's')
+      else if (y === 2) put(x, y, 'G')
+      else if (y === SWITCH_PLATE_H - 3) put(x, y, 's')
+      else put(x, y, 'g')
+    }
+  }
+  return rows.map((row) => row.join(''))
+}
+
+export function harbourSwitchColour(ch: string): string {
+  return SWITCH_COLOURS[ch]
 }

@@ -13,7 +13,7 @@ import {
 } from '../echo/echo.ts'
 import { NO_ASSISTS, type Assists } from './assists.ts'
 import { groundUnder, moveBox, overlapsSolid, type Box } from '../physics/collision.ts'
-import { EPS, MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
+import { CLIMB_SPEED, EPS, MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import { createPlayer, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
 import {
   findCheckpoints,
@@ -44,6 +44,7 @@ import {
   dropShell,
   enemyBox,
   ON_LAND,
+  sendEnemiesHome,
   type Enemy,
   STOMP_BOUNCE,
   stepEnemies,
@@ -214,6 +215,20 @@ export interface BossHook {
     echoes: readonly BossEcho[],
     props: readonly Prop[],
   ): boolean
+  /**
+   * Asked only after `strike` returned false: a landing that was not a hit may still push Pip off
+   * (the FISTS CLANG and CLONK). Returns the velocity to give him, or null for nothing. Optional, so
+   * every boss without it behaves exactly as before and no recorded run changes.
+   */
+  bump?(
+    px: number,
+    py: number,
+    pw: number,
+    ph: number,
+    falling: boolean,
+    echoes: readonly BossEcho[],
+    props: readonly Prop[],
+  ): BossBump | null
   /** A read-only view of the fight, for the debug overlay and the browser check. */
   status(): BossStatus
   /**
@@ -222,10 +237,37 @@ export interface BossHook {
    */
   defeated(): boolean
   /**
+   * True when the goal tile does nothing until `defeated()`: the level ends on the last hit and on
+   * nothing else. A boss without it leaves the goal tile open, as before.
+   */
+  readonly sealsGoal?: boolean
+  /**
    * Jump the fight to a phase, for the debug capture (`?phase=`). The fixed step never calls it, so
    * a boss that does not implement it is a boss whose phase can only be reached by playing.
    */
   setPhase?(index: number): void
+  /**
+   * FISTS: the shell holds the fight while the entrance plays and advances it with this verb, one
+   * call per fixed step. `skip` ends it at once (any key). A boss without it has no entrance.
+   */
+  entranceStep?(skip: boolean): void
+  /** FISTS: start the short clear ending after the winning hit. */
+  beginEnding?(): void
+  /** FISTS: advance the clear ending one fixed step; true while it still shows. */
+  stepEnding?(): boolean
+  /** FISTS: the player's reduced-motion setting — no tremble, no turning key. */
+  setReducedMotion?(on: boolean): void
+  /**
+   * True when the level's goal flag must not be drawn (FISTS: the goal tile sits in the sky and the
+   * pole would hang half in view at the ceiling). The drawing only; the tile still exists.
+   */
+  readonly hidesGoal?: boolean
+}
+
+/** The velocity a boss's `bump` gives Pip when a landing is pushed off instead of hurting him. */
+export interface BossBump {
+  readonly vx: number
+  readonly vy: number
 }
 
 /** One sprite a boss wants drawn this frame, in level px — the same shape the debug fixture uses. */
@@ -236,6 +278,13 @@ export interface BossSprite {
   readonly y: number
   readonly w: number
   readonly h: number
+  /** Frame index into the animation, 0 when absent. */
+  readonly frame?: number
+  /** True to draw the frame mirrored (the FISTS right fist and its thumb). */
+  readonly flip?: boolean
+  /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
+  readonly ax?: number
+  readonly ay?: number
 }
 
 /**
@@ -262,6 +311,20 @@ export interface BossStatus {
   readonly invulnFrames: number
   /** Which window the current attack is in, or null between attacks. */
   readonly window: 'windup' | 'active' | 'recovery' | null
+  /** FISTS: landings on the dark lamp. Absent on every other boss. */
+  readonly clangs?: number
+  /** FISTS: falls into the torso, head or hat. Absent on every other boss. */
+  readonly clonks?: number
+  /** FISTS: why the last clang or clonk happened, or null before the first. */
+  readonly lastBump?: 'lamp-dark' | 'body' | null
+  /** FISTS: the entrance is still playing; the shell holds the fight until it ends. */
+  readonly entrance?: boolean
+  /** FISTS: frames into the entrance, 0 while it has not started or after it ended. */
+  readonly entranceFrame?: number
+  /** FISTS: frames into the clear ending, -1 when it is not playing. */
+  readonly endingFrame?: number
+  /** True when the boss raises its own hit cue (FISTS); the shell then skips the Baron's `baron-hit`. */
+  readonly ownHitSound?: boolean
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */
@@ -740,6 +803,9 @@ export function respawnPlayer(sim: SimState): void {
   // A shell in motion never stops by itself. Between two walls it would run through the place he comes back to
   // again and again, and take a life each time.
   for (const e of sim.enemies.enemies) if (e.mode === 'sliding') e.dead = true
+  // Nothing may stand on the place he comes back to: enemies near it go back to where they started.
+  const p = sim.player
+  sendEnemiesHome(sim.enemies, p.x + PLAYER_W / 2, p.y + p.h / 2, sim.cargo.cargo)
   // A boss keeps the phase the fight reached: dying in phase 2 returns three hits still to land in
   // phase 2, and the jam intro is not replayed.
   if (sim.boss !== null) sim.boss.respawn()
@@ -1049,7 +1115,7 @@ function treadUnderfoot(sim: SimState): number {
  * carry and catch `rideTreads` gives a windmill's tread, for the same reasons. A tile still stops
  * him; the deck then slides on under him, or up past him, so cargo never crushes.
  */
-function rideCargo(sim: SimState): void {
+function rideCargo(sim: SimState, climbsDown: boolean): void {
   const p = sim.player
   const cargo = sim.cargo.cargo
   const feetBefore = p.y + p.h
@@ -1066,7 +1132,9 @@ function rideCargo(sim: SimState): void {
   }
   // Then the decks he crossed this frame: one that rose past his feet, or one his own deck sank past.
   // The lift goes through `moveBox`, so a ceiling stops it and the deck goes on up through him.
-  if (p.vy < 0) return
+  // Pip on a net is held by the net: a deck goes up past him and leaves him where he is. Only when he climbs
+  // down is the deck that crosses his feet the floor he steps onto.
+  if (p.vy < 0 || (p.climb && !climbsDown)) return
   for (let i = 0; i < cargo.length; i++) {
     const c = cargo[i]
     if (i === sim.cargoRiding) continue
@@ -1124,14 +1192,17 @@ function cargoUnderfoot(sim: SimState): number {
  * `echoDx` is how far an Echo carried him this frame, for a walk straight from it onto the deck. A
  * landing he does not steer is already stopped dead by the player's own step, which on a moving deck
  * means he moves exactly with it.
+ *
+ * A net has no speed to hand over. Grabbing one drops the deck's speed, and a step from one onto a deck
+ * starts at rest on that deck, so it carries him at once.
  */
-function boardCargo(sim: SimState, wasGrounded: boolean, echoDx: number): void {
+function boardCargo(sim: SimState, wasGrounded: boolean, offNet: boolean, echoDx: number): void {
   const before = sim.cargoRiding
   const now = cargoUnderfoot(sim)
   if (now === before) return
   sim.cargoRiding = now
   const p = sim.player
-  if (!wasGrounded && p.vx === 0) return
+  if (p.climb || offNet || (!wasGrounded && p.vx === 0)) return
   const cargo = sim.cargo.cargo
   if (before >= 0) p.vx += cargo[before].x - cargo[before].prevX
   else if (now >= 0) p.vx += echoDx
@@ -1448,7 +1519,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
     // A press is a new hold: one that leaves an Echo is spent on it, any other may warp.
     sim.warpFired = false
     const limited = sim.rules.echoLimit !== undefined
-    if (limited && sim.echoesLeft <= 0) {
+    if (sim.player.climb) {
+      // While holding on to rigging nothing is placed and the charge is kept, so a climber never strands a
+      // ghost platform across the net or wastes the one air charge by accident.
+      sim.placingHold = false
+    } else if (limited && sim.echoesLeft <= 0) {
       // Out of Echoes: the press cannot place. With an Echo still alive the press may be the start
       // of a warp hold, so nothing is shown; with none alive the bubble says NO ECHOES.
       sim.echoLimitBlocked = true
@@ -1468,7 +1543,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     }
   }
 
-  stepCargo(sim.cargo, sim.frames, sim.player.x + PLAYER_W)
+  stepCargo(sim.cargo, sim.frames, sim.player.x + PLAYER_W, sim.player)
   // Where each rod stops this frame: the terrain above it, narrowed by any Echo in its stroke.
   updatePistonStops(sim)
 
@@ -1531,6 +1606,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.player.grounded = false
         // He left the deck he stood on, so nothing may carry him from the place he arrives at.
         sim.cargoRiding = -1
+        sim.player.climb = false
+        sim.player.climbLock = false
+        sim.player.letGo = false
       }
     }
   }
@@ -1539,13 +1617,17 @@ export function stepSim(sim: SimState, input: SimInput): void {
   const echoDx = stepMomentumEchoes(sim, input.jumpPressed)
   // The windmill treads move to this frame and take Pip with them, before his own step.
   rideTreads(sim)
-  rideCargo(sim)
+  rideCargo(sim, input.down === true && input.up !== true)
   // The rods move to this frame too, carrying or lifting Pip — and pinning him if they cannot.
   stepPistons(sim)
 
   // Nimbus's glide caps the fall at 1 px/f before the move, so the cap holds on the frame it is set.
   const preStepVy = sim.player.vy
   const wasGrounded = sim.player.grounded
+  // Off a net's last rung he drops up to one climbing step before he lands, and that is still the step off.
+  // A jump off it is not, however slowly he falls past its peak, and nor is the bounce off a fleeing Nimbus.
+  const thrown = sim.nimbus.nimbus !== null && sim.nimbus.nimbus.flee > 0
+  const offNet = sim.player.climb || (sim.player.letGo && !thrown && preStepVy >= 0 && preStepVy <= CLIMB_SPEED)
   // Water suspends gravity: the buoyancy below is then the whole of Pip's vertical motion. Read
   // before the step, so the frame he enters water is already floated.
   const inWater = zoneOfKind(playerBox(sim.player), sim.forceZones, 'water') !== null
@@ -1557,7 +1639,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.riding = treadUnderfoot(sim)
   // After the forces, so where they left him decides: wind that pushes him past a deck's end or water that
   // lifts him off it takes him from the deck this frame, with the deck's speed.
-  boardCargo(sim, wasGrounded, echoDx)
+  boardCargo(sim, wasGrounded, offNet, echoDx)
   hitBlocks(sim)
   collectRelicCoins(sim.relicCoins, playerBox(sim.player))
   collectGlowSeeds(sim.wells, playerBox(sim.player))
@@ -1624,17 +1706,35 @@ export function stepSim(sim: SimState, input: SimInput): void {
       sim.props.props,
     )
     // A falling player on the weak point hurts the Baron, not himself — the bounce is the stomp's.
+    const falling = sim.player.vy > 0
     if (sim.boss.strike(
       sim.player.x,
       sim.player.y,
       PLAYER_W,
       sim.player.h,
-      sim.player.vy > 0,
+      falling,
       sim.field.echoes,
       sim.props.props,
     )) {
       sim.player.vy = -STOMP_BOUNCE
       sim.player.grounded = false
+    } else if (sim.boss.bump !== undefined) {
+      // A landing that was not a hit may still push Pip off (FISTS' CLANG and CLONK); it never
+      // hurts. A boss without `bump` takes no part in this branch at all.
+      const bump = sim.boss.bump(
+        sim.player.x,
+        sim.player.y,
+        PLAYER_W,
+        sim.player.h,
+        falling,
+        sim.field.echoes,
+        sim.props.props,
+      )
+      if (bump !== null) {
+        sim.player.vx = bump.vx
+        sim.player.vy = bump.vy
+        sim.player.grounded = false
+      }
     }
     // The ninth hit wins the fight: the level is complete on the boss's own defeat, not on a later
     // walk to the goal tile. Setting `goalReached` here hands the run to the finish path (and, for
@@ -1652,6 +1752,13 @@ export function stepSim(sim: SimState, input: SimInput): void {
       throwOff(sim.nimbus)
       sim.player.vy = -STOMP_BOUNCE
       sim.player.grounded = false
+      // Thrown off the mount mid-climb: he lets go of the net too, so the bounce is not cancelled
+      // by the climb step and he cannot re-grab until he is clear of it.
+      if (sim.player.climb) {
+        sim.player.climb = false
+        sim.player.climbLock = true
+        sim.player.letGo = true
+      }
     } else {
       const hit = applyHit(sim.power)
       if (hit.died) {
@@ -1661,6 +1768,12 @@ export function stepSim(sim: SimState, input: SimInput): void {
       } else {
         setTier(sim, hit.tier)
         sim.invuln = INVULN_F
+        // A hit knocks him off the net: he falls and cannot re-grab until he is clear of it.
+        if (sim.player.climb) {
+          sim.player.climb = false
+          sim.player.climbLock = true
+          sim.player.letGo = true
+        }
       }
     }
   }
@@ -1736,7 +1849,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
     }
   }
 
-  if (overlapsGoal(sim.player, sim.goal)) sim.goalReached = true
+  const goalSealed = sim.boss !== null && sim.boss.sealsGoal === true && !sim.boss.defeated()
+  if (!goalSealed && overlapsGoal(sim.player, sim.goal)) sim.goalReached = true
 
   // World 5's limited room restarts at once with all Echoes when the supply is spent, no Echo is
   // alive to warp to, and Pip can no longer finish the room without an Echo. The finishability is

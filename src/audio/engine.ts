@@ -9,13 +9,21 @@
  * The analysers sit before the volume gains, so the browser check reads what is played whatever the
  * sliders or `?vol=0` say. The compressor keeps rapid repeats from clipping.
  */
-import { renderEffects, renderMusicBank, type EffectBank, type MusicBank } from './bank.ts'
+import {
+  EXTRA_TRACKS,
+  isExtraTrack,
+  renderEffects,
+  renderMusicBank,
+  type EffectBank,
+  type ExtraMusicTrack,
+  type MusicBank,
+} from './bank.ts'
 import { EVENT_RECIPE, type RecipeId, type SoundEvent } from './recipes.ts'
-import { MUSIC_SAMPLE_RATE, renderPrismMusic, renderWorld2Music, type MusicTrack } from './score.ts'
+import { MUSIC_SAMPLE_RATE, type MusicTrack } from './score.ts'
 import type { VolumeRow, Volumes } from './settings.ts'
 
-/** A track rendered and delivered on its own, after the music bank. */
-export type ExtraMusicTrack = 'world-2' | 'world-3'
+/** What the engine asks of the render worker: the startup sounds once, then single tracks as levels need them. */
+export type RenderRequest = { kind: 'startup' } | { kind: 'render-track'; track: ExtraMusicTrack }
 
 export type BankMessage =
   | { kind: 'effects'; bank: EffectBank }
@@ -60,14 +68,19 @@ export class AudioEngine {
   private musicAnalyser: AnalyserNode | null = null
   private musicGain: GainNode | null = null
 
+  /** Rendered samples waiting for the context. Each is dropped as soon as its AudioBuffer exists. */
   private effectBank: EffectBank | null = null
   private musicBank: MusicBank | null = null
+  private effectsRendered = false
+  private musicRendered = false
   private readonly effectBuffers = new Map<RecipeId, AudioBuffer>()
   private musicBuffer: AudioBuffer | null = null
   private bossBuffer: AudioBuffer | null = null
   private endingBuffer: AudioBuffer | null = null
   private readonly trackSamples = new Map<ExtraMusicTrack, Float32Array>()
   private readonly trackBuffers = new Map<ExtraMusicTrack, AudioBuffer>()
+  private readonly requestedTracks = new Set<ExtraMusicTrack>()
+  private worker: Worker | null = null
   /** The track and buffer currently playing, so a level change can switch the loop. */
   private activeTrack: MusicTrack = 'world-1'
   private activeBuffer: AudioBuffer | null = null
@@ -108,7 +121,7 @@ export class AudioEngine {
 
   /** Both banks rendered. */
   get ready(): boolean {
-    return this.effectBank !== null && this.musicBank !== null
+    return this.effectsRendered && this.musicRendered
   }
 
   volumes(): Volumes {
@@ -174,6 +187,18 @@ export class AudioEngine {
   }
 
   /**
+   * A level that plays `track` is selected or starting: render it, once. The bank's tracks are already on
+   * their way. Works before the unlock; until the track arrives its level is silent.
+   */
+  requestTrack(track: MusicTrack): void {
+    if (!isExtraTrack(track) || this.requestedTracks.has(track)) return
+    this.requestedTracks.add(track)
+    if (this.worker !== null) this.post({ kind: 'render-track', track })
+    // Without a worker the startup renders come first: a request made before they are done waits for them.
+    else if (this.musicRendered) this.renderTrackLater(track)
+  }
+
+  /**
    * Whether the music should be sounding: called every frame with the game's state, it acts only on a
    * change. Stopping keeps the position, so a resume picks up where the pause left it.
    */
@@ -188,15 +213,17 @@ export class AudioEngine {
           : track === 'world-1'
             ? this.musicBuffer
             : (this.trackBuffers.get(track) ?? null)
-    // The track changed: stop the old loop and start the new one from the top. The offset resets even
-    // when the old loop has already stopped — a level's music stops at the flag, then the ending
-    // starts — so the new track never begins at the previous track's saved position.
-    if (on && track !== this.activeTrack && wanted !== null) {
+    // The track changed: stop the old loop and start the new one from the top, or stay silent until it
+    // has arrived. The offset resets even when the old loop has already stopped — a level's music stops
+    // at the flag, then the ending starts — so the new track never begins at the previous track's saved
+    // position.
+    if (on && track !== this.activeTrack) {
       if (this.musicSource !== null) {
         this.musicSource.stop(ctx.currentTime)
         this.musicSource = null
       }
       this.musicOffset = 0
+      this.activeTrack = track
     }
     if (on && this.musicSource === null && wanted !== null && !this.hidden) {
       const src = ctx.createBufferSource()
@@ -211,7 +238,6 @@ export class AudioEngine {
       this.musicSource = src
       this.musicStartedAt = t - this.musicOffset
       this.activeBuffer = wanted
-      this.activeTrack = track
       if (this.log !== null) this.tracksStarted.push(track)
     } else if (!on && this.musicSource !== null) {
       const t = ctx.currentTime
@@ -326,31 +352,36 @@ export class AudioEngine {
     }
   }
 
+  /** Turn every waiting set of samples into AudioBuffers and drop the samples: one copy of each sound. */
   private buildBuffers(): void {
     const ctx = this.ctx
     if (ctx === null) return
-    if (this.effectBank !== null && this.effectBuffers.size === 0) {
+    if (this.effectBank !== null) {
       const { sampleRate, effects } = this.effectBank
       for (const id of Object.keys(effects) as RecipeId[]) {
         this.effectBuffers.set(id, toBuffer(ctx, effects[id], sampleRate))
       }
+      this.effectBank = null
     }
-    if (this.musicBank !== null && this.musicBuffer === null) {
+    if (this.musicBank !== null) {
       this.musicBuffer = toBuffer(ctx, this.musicBank.music, this.musicBank.sampleRate)
       this.bossBuffer = toBuffer(ctx, this.musicBank.boss, this.musicBank.sampleRate)
       this.endingBuffer = toBuffer(ctx, this.musicBank.ending, this.musicBank.sampleRate)
+      this.musicBank = null
     }
-    // The loops of World 2 and World 3 arrive after the other tracks, so they never delay world 1's first sound.
     for (const [track, samples] of this.trackSamples) {
-      if (!this.trackBuffers.has(track)) this.trackBuffers.set(track, toBuffer(ctx, samples, MUSIC_SAMPLE_RATE))
+      this.trackBuffers.set(track, toBuffer(ctx, samples, MUSIC_SAMPLE_RATE))
+      this.trackSamples.delete(track)
     }
   }
 
   private receive(message: BankMessage): void {
     if (message.kind === 'effects') {
       this.effectBank = message.bank
+      this.effectsRendered = true
     } else if (message.kind === 'music') {
       this.musicBank = message.bank
+      this.musicRendered = true
     } else {
       this.trackSamples.set(message.track, message.samples)
       this.buildBuffers()
@@ -362,28 +393,31 @@ export class AudioEngine {
 
   /** Start the render: in the worker when there is one, else on the main thread after load. */
   private render(makeWorker: (() => Worker) | null): void {
-    let worker: Worker | null = null
     try {
-      worker = makeWorker === null ? null : makeWorker()
+      this.worker = makeWorker === null ? null : makeWorker()
     } catch {
-      worker = null
+      this.worker = null
     }
-    if (worker !== null) {
-      worker.onmessage = (e: MessageEvent<BankMessage>) => this.receive(e.data)
-      worker.postMessage('render')
+    if (this.worker !== null) {
+      this.worker.onmessage = (e: MessageEvent<BankMessage>) => this.receive(e.data)
+      this.post({ kind: 'startup' })
       return
     }
     setTimeout(() => {
       this.receive({ kind: 'effects', bank: renderEffects() })
-      setTimeout(() => this.receive({ kind: 'music', bank: renderMusicBank() }), 0)
-      // The other worlds render after the frame that starts world 1, so they never delay the first sound.
       setTimeout(() => {
-        this.receive({ kind: 'music-track', track: 'world-2', samples: renderWorld2Music() })
-      }, 500)
-      setTimeout(() => {
-        this.receive({ kind: 'music-track', track: 'world-3', samples: renderPrismMusic() })
-      }, 1000)
+        this.receive({ kind: 'music', bank: renderMusicBank() })
+        for (const track of this.requestedTracks) this.renderTrackLater(track)
+      }, 0)
     }, 0)
+  }
+
+  private post(request: RenderRequest): void {
+    this.worker!.postMessage(request)
+  }
+
+  private renderTrackLater(track: ExtraMusicTrack): void {
+    setTimeout(() => this.receive({ kind: 'music-track', track, samples: EXTRA_TRACKS[track]() }), 0)
   }
 }
 

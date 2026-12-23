@@ -3,7 +3,16 @@
  * worker builds it off the main thread and a test can build it in node.
  */
 import { RECIPE_IDS, RECIPES, type RecipeId } from './recipes.ts'
-import { MUSIC_SAMPLE_RATE, renderBossMusic, renderEndingMusic, renderMusic } from './score.ts'
+import {
+  MUSIC_SAMPLE_RATE,
+  renderBossMusic,
+  renderEndingMusic,
+  renderHeavyLiftingMusic,
+  renderMusic,
+  renderPrismMusic,
+  renderWorld2Music,
+  type MusicTrack,
+} from './score.ts'
 import { renderSound } from './synth.ts'
 
 export const EFFECT_SAMPLE_RATE = 32000
@@ -21,6 +30,23 @@ export interface MusicBank {
   readonly boss: Float32Array
   /** The ending theme, played on the ending screen after the Baron's ninth hit. */
   readonly ending: Float32Array
+}
+
+/** A track outside the music bank: rendered and delivered on its own, only when a level asks for it. */
+export type ExtraMusicTrack = Exclude<MusicTrack, 'world-1' | 'boss' | 'ending'>
+
+/**
+ * Every on-demand track and the function that renders it, at `MUSIC_SAMPLE_RATE`. The render worker and
+ * the engine's main-thread fallback both read this table, so a further track is one entry here.
+ */
+export const EXTRA_TRACKS: Readonly<Record<ExtraMusicTrack, () => Float32Array>> = {
+  'world-2': () => renderWorld2Music(),
+  'heavy-lifting': () => renderHeavyLiftingMusic(),
+  'world-3': () => renderPrismMusic(),
+}
+
+export function isExtraTrack(track: MusicTrack): track is ExtraMusicTrack {
+  return Object.hasOwn(EXTRA_TRACKS, track)
 }
 
 export function renderEffects(sampleRate = EFFECT_SAMPLE_RATE): EffectBank {

@@ -224,13 +224,15 @@ function jumpOff(map: typeof MAP, c: Crossing, runUp: number, early: number, ech
 
 // Operator, 2026-12, on the moment: "the ghost disappears before we reach the other side, so you have to jump in
 // the last second". From a full sprint there was time; from a running start, as after a miss, there was not.
+// The 75 frames below hold for the starts tested here, where the shortest is 78 frames (1.3 s) — not for every
+// start: a jump 3 to 5 tiles early with an Echo left early leaves as little as 57 frames (0.95 s).
 describe('the time to jump off an Echo', () => {
   /** A running start, not a sprint: from close to the edge, up to four tiles early, the Echo early or late. */
   const starts = [4, 6].flatMap((runUp) => [0, 1, 2, 4].flatMap((early) => [16, 26, 36].map((echo) => [runUp, early, echo] as const))).filter(([runUp, early]) => early < runUp - 1)
   const times = (map: typeof MAP, c: Crossing) =>
     starts.flatMap(([runUp, early, echo]) => (['small', 'super'] as const).map((tier) => ({ at: `run-up ${runUp}, ${early} early, Echo at ${echo}, ${tier}`, ...jumpOff(map, c, runUp, early, echo, tier) })))
 
-  it('is over a second at the moment for every running start, and begins that long before the Echo is gone', () => {
+  it('is at least 75 frames (78 measured) for the starts tested here, not every start, and begins that long before the Echo is gone', () => {
     const all = times(MAP, MOMENT)
     expect(all.some((t) => t.speed < SPRINT_MAX), 'some are no sprint').toBe(true)
     for (const t of all) {

@@ -173,8 +173,8 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
   const unsafe = respawns.filter((r) => near(r, 0, RESPAWN_RUN_UP_TILES)).map((r) => r.col)
   const danger = respawns.filter((r) => near(r, -1, 1)).map((r) => r.col)
 
-  const jitter = jitterClear(profile, route?.driver)
-  const spots = safeSpotReport(profile, route?.driver)
+  const jitter = jitterClear(profile, route?.driver, route?.sprint ?? true)
+  const spots = safeSpotReport(profile, route?.driver, route?.sprint ?? true)
   const fuzz = fuzzLevel(profile.rows, { rulesFor: () => profile.rules })
 
   const encounters = encounterList(map)

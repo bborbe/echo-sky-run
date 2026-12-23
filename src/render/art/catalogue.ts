@@ -46,6 +46,8 @@ import {
   NIMBUS_KEYS,
   SHELL_REST,
   SHELL_SPIN,
+  SPIKE_BEETLE_CROWN,
+  SPIKE_BEETLE_CROWN_KEYS,
   SPIKE_BEETLE_KEYS,
   SPIKE_BEETLE_WALK,
   TURTLE_KEYS,
@@ -98,6 +100,7 @@ import {
   timerRingMask,
 } from './fx.ts'
 import { outlined, type Keys, type Mask } from './mask.ts'
+import { GLOW_SEED, GLOW_SEED_KEYS } from './seed.ts'
 import { PIP_KEYS, PIP_SMALL, PIP_SUPER, type PipFrames, type PipPose } from './pip.ts'
 import {
   BLOCK_KEYS,
@@ -117,6 +120,31 @@ import {
 import { GROUND_FILL, GROUND_TOP, TILE_KEYS, tileMask } from './tiles.ts'
 import { DRIFT_POST, FERRIER_BELL, FERRIER_HATCH, FERRIER_HULL, WORLD2_KEYS } from './world2.ts'
 import { STORMWRIGHT_HULL, STORMWRIGHT_KEYS } from './stormwright.ts'
+import {
+  FISTS_ARROW,
+  FISTS_FIST,
+  FISTS_HAT,
+  FISTS_HAT_SQUASHED,
+  FISTS_HINT,
+  FISTS_KEY,
+  FISTS_KEYS,
+  FISTS_LAMP_DARK,
+  FISTS_LAMP_LIT,
+  FISTS_RING,
+  FISTS_STARS,
+  fistsBody,
+} from './fists.ts'
+import {
+  FISTS_BOARD,
+  FISTS_BUBBLE_CLANG,
+  FISTS_BUBBLE_CLONK,
+  FISTS_HINT_ECHO,
+  FISTS_PIP_ON,
+  FISTS_PLATE,
+  FISTS_RIBBON,
+  FISTS_ROOM_KEYS,
+  FISTS_SKIP,
+} from './fists-room.ts'
 
 /**
  * What the spec § 9 outline rule applies to. Characters and props get the 1 px sepia outline;
@@ -133,8 +161,8 @@ export interface Animation {
   readonly moves: boolean
 }
 
-const PIP_MOVING: ReadonlySet<PipPose> = new Set(['idle', 'run', 'sprint', 'death'])
-const PIP_POSES: readonly PipPose[] = ['idle', 'run', 'sprint', 'jump', 'fall', 'land', 'skid', 'death']
+const PIP_MOVING: ReadonlySet<PipPose> = new Set(['idle', 'run', 'sprint', 'death', 'climb'])
+const PIP_POSES: readonly PipPose[] = ['idle', 'run', 'sprint', 'jump', 'fall', 'land', 'skid', 'death', 'climb']
 
 function pip(form: string, frames: PipFrames): Animation[] {
   return PIP_POSES.map((pose) => ({
@@ -210,6 +238,10 @@ const DRAWN: readonly Animation[] = [
 
   // World 1's new enemies and Nimbus (spec § 4).
   { name: 'spike-beetle-walk', kind: 'character', keys: SPIKE_BEETLE_KEYS, frames: SPIKE_BEETLE_WALK, moves: true },
+  // Prism Hollow's warning crown over a Spike-Beetle: its top is thorns, not a landing.
+  { name: 'spike-beetle-crown', kind: 'prop', keys: SPIKE_BEETLE_CROWN_KEYS, frames: [SPIKE_BEETLE_CROWN], moves: false },
+  // World 3's glow seed: a well treasure of its own, and the picture on the lock of its gate.
+  { name: 'glow-seed', kind: 'prop', keys: GLOW_SEED_KEYS, frames: [GLOW_SEED], moves: false },
   { name: 'gust-wing-fly', kind: 'character', keys: GUST_WING_KEYS, frames: GUST_WING_FLY, moves: true },
   { name: 'chaser-bot-walk', kind: 'character', keys: CHASER_BOT_KEYS, frames: CHASER_BOT_WALK, moves: true },
   { name: 'nimbus-fly', kind: 'character', keys: NIMBUS_KEYS, frames: NIMBUS_FLY, moves: true },
@@ -274,6 +306,27 @@ const DRAWN: readonly Animation[] = [
   { name: 'ferrier-hull', kind: 'prop', keys: WORLD2_KEYS, frames: [FERRIER_HULL], moves: false },
   { name: 'ferrier-hatch', kind: 'prop', keys: WORLD2_KEYS, frames: [FERRIER_HATCH], moves: false },
   { name: 'ferrier-bell', kind: 'prop', keys: WORLD2_KEYS, frames: [FERRIER_BELL], moves: false },
+  // The new Clockwork Baron's round 1 (FISTS): drawn through BossStatus.sprites.
+  // Three faces on one animation: frame 0 normal, 1 attacking (brows down), 2 hit (crosses).
+  { name: 'fists-body', kind: 'prop', keys: FISTS_KEYS, frames: [fistsBody('normal'), fistsBody('attack'), fistsBody('hit')], moves: true },
+  { name: 'fists-hat', kind: 'prop', keys: FISTS_KEYS, frames: [FISTS_HAT], moves: false },
+  { name: 'fists-hat-squashed', kind: 'prop', keys: FISTS_KEYS, frames: [FISTS_HAT_SQUASHED], moves: false },
+  { name: 'fists-lamp-lit', kind: 'prop', keys: FISTS_KEYS, frames: [FISTS_LAMP_LIT], moves: false },
+  { name: 'fists-lamp-dark', kind: 'prop', keys: FISTS_KEYS, frames: [FISTS_LAMP_DARK], moves: false },
+  { name: 'fists-arrow', kind: 'fx', keys: FISTS_KEYS, frames: [FISTS_ARROW], moves: false },
+  { name: 'fists-fist', kind: 'prop', keys: FISTS_KEYS, frames: [FISTS_FIST], moves: false },
+  { name: 'fists-key', kind: 'prop', keys: FISTS_KEYS, frames: FISTS_KEY, moves: true },
+  { name: 'fists-stars', kind: 'fx', keys: FISTS_KEYS, frames: [FISTS_STARS], moves: false },
+  { name: 'fists-ring', kind: 'fx', keys: FISTS_KEYS, frames: [FISTS_RING], moves: false },
+  { name: 'fists-hint', kind: 'fx', keys: FISTS_KEYS, frames: [FISTS_HINT], moves: false },
+  { name: 'fists-hint-echo', kind: 'fx', keys: ECHO_KEYS, frames: [FISTS_HINT_ECHO], moves: false },
+  { name: 'fists-plate', kind: 'prop', keys: FISTS_ROOM_KEYS, frames: [FISTS_PLATE], moves: false },
+  { name: 'fists-pip-on', kind: 'prop', keys: FISTS_ROOM_KEYS, frames: [FISTS_PIP_ON], moves: false },
+  { name: 'fists-board', kind: 'prop', keys: FISTS_ROOM_KEYS, frames: [FISTS_BOARD], moves: false },
+  { name: 'fists-bubble-clonk', kind: 'fx', keys: FISTS_ROOM_KEYS, frames: [FISTS_BUBBLE_CLONK], moves: false },
+  { name: 'fists-bubble-clang', kind: 'fx', keys: FISTS_ROOM_KEYS, frames: [FISTS_BUBBLE_CLANG], moves: false },
+  { name: 'fists-ribbon', kind: 'prop', keys: FISTS_ROOM_KEYS, frames: [FISTS_RIBBON], moves: false },
+  { name: 'fists-skip', kind: 'fx', keys: FISTS_ROOM_KEYS, frames: [FISTS_SKIP], moves: false },
   { name: 'setpiece-drift-post', kind: 'prop', keys: WORLD2_KEYS, frames: [DRIFT_POST], moves: false },
   // The ending's own art (the 100 % marker's reward screen): a brass crown and a bright star.
   { name: 'ending-crown', kind: 'prop', keys: ENDING_KEYS, frames: [ENDING_CROWN], moves: false },

@@ -6,6 +6,7 @@
  * `after` and writes into one reused event list.
  */
 import { CRATE_CRAB_WINDUP_F, HOOK_GULL_DIVE_F } from '../game/enemies.ts'
+import { COIN_FLIES_F } from '../game/glow-well.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
 import { warpReady, type SimInput, type SimState } from '../game/sim.ts'
 import { switchPressed } from '../game/switches.ts'
@@ -50,11 +51,28 @@ function openDoors(sim: SimState): number {
   return open
 }
 
-/** How many glow wells have lost their coin. */
-function takenWells(sim: SimState): number {
+/** How many glow wells with a Relic Coin have lost it. */
+function takenCoins(sim: SimState): number {
   let taken = 0
-  for (let i = 0; i < sim.wells.length; i++) if (sim.wells[i].coin.collected) taken += 1
+  for (let i = 0; i < sim.wells.length; i++) if (!sim.wells[i].seed && sim.wells[i].coin.collected) taken += 1
   return taken
+}
+
+/** How many glow seeds have been taken. */
+function takenSeeds(sim: SimState): number {
+  let taken = 0
+  for (let i = 0; i < sim.wells.length; i++) if (sim.wells[i].seed && sim.wells[i].coin.collected) taken += 1
+  return taken
+}
+
+/** How many seed gates have opened: the seed has flown into its lock and the crystal starts to slide. */
+function openSeedGates(sim: SimState): number {
+  let open = 0
+  for (let i = 0; i < sim.wells.length; i++) {
+    const well = sim.wells[i]
+    if (well.seed && well.coin.collected && well.sinceF >= COIN_FLIES_F) open += 1
+  }
+  return open
 }
 
 export class SoundWatcher {
@@ -66,6 +84,7 @@ export class SoundWatcher {
 
   private frames = 0
   private jumpFires = false
+  private wasClimbing = false
   private wasGrounded = false
   private prevVy = 0
   private deaths = 0
@@ -83,13 +102,22 @@ export class SoundWatcher {
   private pressed = 0
   /** Doors open before the step. */
   private open = 0
-  /** A warp was on offer before the step, one hold has already warped, and glow wells whose coin is taken. */
+  /** A warp was on offer before the step, one hold has already warped, and what the wells had taken. */
   private warpReady = false
   private warpFired = false
   private taken = 0
+  private seeds = 0
+  private seedGates = 0
   /** The Echo that held the guarded way clear before the step, and the Echoes that have had their chime. */
   private holder: Echo | null = null
   private readonly rung = new WeakSet<Echo>()
+  /** The FISTS fight before the step: its counters, phase and lamp, to hear what the step changed. */
+  private fistsHits = 0
+  private fistsClangs = 0
+  private fistsClonks = 0
+  private fistsPhase: string | null = null
+  private fistsLampDark = 0
+  private fistsHp = 0
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
   before(sim: SimState, input: SimInput): void {
@@ -98,6 +126,7 @@ export class SoundWatcher {
     // The jump rule of `stepPlayer`: a press (new or buffered) fires on the ground or in coyote time.
     // Grounded and coyote are read before the step, exactly where the physics reads them.
     this.jumpFires = (input.jumpPressed || p.jumpBuffer > 0) && (p.grounded || p.coyote > 0)
+    this.wasClimbing = p.climb
     this.wasGrounded = p.grounded
     this.prevVy = p.vy
     this.deaths = sim.deaths
@@ -121,8 +150,19 @@ export class SoundWatcher {
     this.open = openDoors(sim)
     this.warpReady = warpReady(sim)
     this.warpFired = sim.warpFired
-    this.taken = takenWells(sim)
+    this.taken = takenCoins(sim)
+    this.seeds = takenSeeds(sim)
+    this.seedGates = openSeedGates(sim)
     this.holder = this.wayHeld(sim)
+    if (sim.boss !== null) {
+      const boss = sim.boss.status()
+      this.fistsHits = boss.hitsLanded
+      this.fistsClangs = boss.clangs ?? 0
+      this.fistsClonks = boss.clonks ?? 0
+      this.fistsPhase = boss.telegraph
+      this.fistsLampDark = boss.invulnFrames
+      this.fistsHp = boss.hp
+    }
   }
 
   /** The very condition the red chevrons are lit by, but for a guard that is gone: nobody lured it. */
@@ -143,7 +183,12 @@ export class SoundWatcher {
     if (died) {
       out.push('death')
     } else {
-      if (this.jumpFires) out.push('jump')
+      // A grab from the ground is not a jump (the shared ArrowUp press armed the ground rule), and a
+      // real jump off the net has no ground under it — so the jump cue follows the actual launch:
+      // a ground jump that did not end in a grab, or a jump off the rigging (never the down+jump drop).
+      const grabbed = !this.wasClimbing && p.climb
+      const jumpedOff = this.wasClimbing && !p.climb && input.jumpPressed && input.down !== true && p.vy < 0
+      if ((this.jumpFires && !grabbed) || jumpedOff) out.push('jump')
       if (!this.wasGrounded && p.grounded && this.prevVy >= LAND_MIN_VY) out.push('land')
 
       // Placement is a count delta, never a life value. The old read (`life === ECHO_LIFE_F − 1`)
@@ -155,7 +200,11 @@ export class SoundWatcher {
         else if (!this.warpReady) out.push('echo-refuse')
       }
       if (sim.warpFired && !this.warpFired && !sim.warpRefused) out.push('warp')
-      if (takenWells(sim) > this.taken) out.push('well-wake')
+      // A Relic Coin wakes its well with the low rumble; a glow seed has its own sprouting chime,
+      // and its gate speaks when it opens for the seed's picture.
+      if (takenCoins(sim) > this.taken) out.push('well-wake')
+      if (takenSeeds(sim) > this.seeds) out.push('seed-taken')
+      if (openSeedGates(sim) > this.seedGates) out.push('seed-gate')
       if (this.expiring > 0) out.push('echo-expire')
       if (this.power === 'super' && sim.power === 'small') out.push('power-down')
     }
@@ -235,6 +284,20 @@ export class SoundWatcher {
     if (this.holder === null && holder !== null && !this.rung.has(holder)) {
       this.rung.add(holder)
       out.push('way-clear')
+    }
+
+    // FISTS: the hit, the two wrong landings, the fist going up, the slam and the lamp coming back
+    // on. Each reads its own counter or phase transition, so a hit never sounds like a clang.
+    if (sim.boss !== null) {
+      const boss = sim.boss.status()
+      if (boss.clangs !== undefined) {
+        if (boss.hitsLanded > this.fistsHits) out.push('fists-hit')
+        if (boss.clangs > this.fistsClangs) out.push('fists-clang')
+        if ((boss.clonks ?? 0) > this.fistsClonks) out.push('fists-clonk')
+        if (boss.telegraph === 'announce' && this.fistsPhase !== 'announce') out.push('fists-fist-up')
+        if (boss.telegraph === 'slam' && this.fistsPhase !== 'slam') out.push('fists-slam')
+        if (this.fistsLampDark > 0 && boss.invulnFrames === 0 && boss.hp > 0 && this.fistsHp > 0) out.push('fists-lamp-on')
+      }
     }
 
     if (!this.goal && sim.goalReached) out.push('goal')

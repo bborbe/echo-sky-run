@@ -20,6 +20,8 @@ describe('the default bindings', () => {
       left: ['ArrowLeft', 'KeyA'],
       right: ['ArrowRight', 'KeyD'],
       jump: ['Space', 'ArrowUp', 'KeyW'],
+      up: ['ArrowUp', 'KeyW'],
+      down: ['ArrowDown', 'KeyS'],
       spin: ['KeyX'],
       run: ['ShiftLeft', 'ShiftRight'],
       echo: ['KeyC'],
@@ -42,6 +44,9 @@ describe('resolving a press to an action', () => {
 
   it('maps a code back to its action', () => {
     expect(actionForCode(DEFAULT_BINDINGS, 'KeyC')).toBe('echo')
+    // ArrowUp is both jump and up: the jump press edge still wins the code, as it always did.
+    expect(actionForCode(DEFAULT_BINDINGS, 'ArrowUp')).toBe('jump')
+    expect(actionForCode(DEFAULT_BINDINGS, 'ArrowDown')).toBe('down')
     expect(actionForCode(DEFAULT_BINDINGS, 'Escape')).toBe('pause')
     expect(actionForCode(DEFAULT_BINDINGS, 'KeyQ')).toBeNull()
   })
@@ -75,6 +80,35 @@ describe('rebinding', () => {
     expect(bindingsEqual(DEFAULT_BINDINGS, DEFAULT_BINDINGS)).toBe(true)
   })
 
+  it('takes the rebound code out of up and down, except that up may share jump', () => {
+    // Jump on S must not leave S on down (a down press would otherwise drop off the net too).
+    const jumpS = rebind(DEFAULT_BINDINGS, 'jump', ['KeyS'])
+    expect(jumpS.down).toEqual(['ArrowDown'])
+    expect(jumpS.up).toEqual(['ArrowUp', 'KeyW'])
+    // Run on W must not leave W on up (holding run would grab a net).
+    const runW = rebind(DEFAULT_BINDINGS, 'run', ['KeyW'])
+    expect(runW.up).toEqual(['ArrowUp'])
+    expect(runW.down).toEqual(['ArrowDown', 'KeyS'])
+    // Up may share jump's keys: binding up to Space leaves jump alone.
+    const upSpace = rebind(DEFAULT_BINDINGS, 'up', ['Space'])
+    expect(upSpace.jump).toEqual(DEFAULT_BINDINGS.jump)
+    expect(upSpace.down).toEqual(['ArrowDown', 'KeyS'])
+    // Down on Space takes it out of up; jump keeps Space.
+    const downSpace = rebind(DEFAULT_BINDINGS, 'down', ['Space'])
+    expect(downSpace.up).toEqual(['ArrowUp', 'KeyW'])
+    expect(downSpace.jump).toEqual(DEFAULT_BINDINGS.jump)
+    // And the rule survives a save/reload: the stored table sanitizes to the same keys, no default
+    // sneaking back in on the action the code was taken from.
+    for (const [bound, expected] of [
+      [jumpS, { down: ['ArrowDown'], up: ['ArrowUp', 'KeyW'] }],
+      [runW, { down: ['ArrowDown', 'KeyS'], up: ['ArrowUp'] }],
+    ] as const) {
+      const reloaded = sanitizeBindings(JSON.parse(JSON.stringify(bound)))
+      expect(reloaded.down).toEqual(expected.down)
+      expect(reloaded.up).toEqual(expected.up)
+    }
+  })
+
   it('cycles through every action and wraps, so the rebind row reaches them all', () => {
     let action = ACTIONS[0]
     const seen = new Set<string>()
@@ -99,6 +133,24 @@ describe('sanitizing stored bindings', () => {
     expect(sanitizeBindings(null)).toEqual(DEFAULT_BINDINGS)
     expect(sanitizeBindings('loud')).toEqual(DEFAULT_BINDINGS)
     expect(sanitizeBindings({})).toEqual(DEFAULT_BINDINGS)
+  })
+
+  it('gives older saved settings up/down defaults only for keys no other action uses', () => {
+    const older = Object.fromEntries(Object.entries(DEFAULT_BINDINGS).filter(([a]) => a !== 'up' && a !== 'down'))
+    // Jump using a vertical key: down never takes a key jump is using; up may share jump's keys.
+    const jumpKeyS = sanitizeBindings({ ...older, jump: ['KeyS'] })
+    expect(jumpKeyS.down).toEqual(['ArrowDown'])
+    expect(jumpKeyS.up).toEqual(['ArrowUp', 'KeyW'])
+    const jumpArrowDown = sanitizeBindings({ ...older, jump: ['ArrowDown'] })
+    expect(jumpArrowDown.down).toEqual(['KeyS'])
+    // Another action on an up key: up drops that key and keeps the rest.
+    expect(sanitizeBindings({ ...older, run: ['KeyW'] }).up).toEqual(['ArrowUp'])
+    expect(sanitizeBindings({ ...older, echo: ['KeyS'] }).down).toEqual(['ArrowDown'])
+    expect(sanitizeBindings({ ...older, left: ['ArrowUp'] }).up).toEqual(['KeyW'])
+    // A table that already stores up/down keeps exactly what it stored.
+    const stored = sanitizeBindings({ ...older, up: ['KeyU'], down: ['KeyJ'] })
+    expect(stored.up).toEqual(['KeyU'])
+    expect(stored.down).toEqual(['KeyJ'])
   })
 
   it('collects every bound code for the game-key gate', () => {

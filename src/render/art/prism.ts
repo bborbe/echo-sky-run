@@ -40,6 +40,21 @@ export function isPrism(kit: ArtKit | undefined): kit is PrismKit {
   return kit?.name === 'prism-hollow'
 }
 
+/** True when this room asks for the warm amber light in the well whose gate stands at `gateCol`. */
+export function prismWarmWell(kit: ArtKit | undefined, gateCol: number): boolean {
+  return isPrism(kit) && (kit.warmWells?.includes(gateCol) ?? false)
+}
+
+/** True when this room asks for the climbing-light cue in the well whose gate stands at `gateCol`. */
+export function prismWakeWell(kit: ArtKit | undefined, gateCol: number): boolean {
+  return isPrism(kit) && (kit.wakeWells?.includes(gateCol) ?? false)
+}
+
+/** True when this room asks for the `SUPER` sign at the midpoint flag. */
+export function prismSuperSign(kit: ArtKit | undefined): boolean {
+  return isPrism(kit) && kit.superSign === true
+}
+
 // ---------------------------------------------------------------------------------------------------
 // Basalt
 // ---------------------------------------------------------------------------------------------------
@@ -355,6 +370,8 @@ export interface EnemyLight extends PrismLight {
 export function prismEnemyGlow(enemy: Enemy, tick: number, palette: Palette): EnemyLight {
   const x = Math.round(enemy.x + enemy.w / 2)
   const y = Math.round(enemy.y + enemy.h / 2)
+  // A Spike-Beetle carries the cave's warning colour: its thorns are not a place to land.
+  if (enemy.kind === 'spike-beetle') return { x, y, r: 26, colour: PRISM_PAINT.cap, rim: PRISM_PAINT.roseLit }
   if (!isAlert(enemy)) return { x, y, r: 24, colour: PRISM_PAINT.violetLit, rim: PRISM_PAINT.violetLit }
   const beat = Math.floor(tick / 4) % 4
   return { x, y, r: 36 + 4 * (beat === 3 ? 1 : beat), colour: palette.glowRose, rim: beat % 2 === 0 ? palette.white : palette.roseLight }

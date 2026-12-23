@@ -180,10 +180,7 @@ describe('a profile or spec agrees with its level’s LEVEL_META', () => {
 })
 
 /**
- * A level that declares glow wells without the warp rule. A well's light and gate are part of World
- * 3's warp design (the well room is a warp room), and the reachability solver keys the wells' state
- * only on a warp level — so a well on a level without the warp would be a level the check could get
- * wrong without an error.
+ * Levels with glow wells and no warp: the solver keys a well's state only on a warp level.
  */
 function wellsWithoutWarp(
   levels: readonly { readonly id: string; readonly warp?: boolean; readonly wells?: readonly unknown[] }[],
@@ -212,7 +209,10 @@ describe('a test room keeps every rule it declares', () => {
     expect(rooms.length).toBeGreaterThan(10)
     for (const { LEVEL_META } of rooms) {
       expect(findTestRoom(LEVEL_META.id), LEVEL_META.id).toMatchObject(LEVEL_META)
-      expect(simRulesFor(LEVEL_META.id), LEVEL_META.id).toEqual(flagRules(LEVEL_META))
+      // A boss is state, not a flag: it is a fresh hook on the sim rules, never a `flagRules` entry.
+      const { boss, ...flags } = simRulesFor(LEVEL_META.id)
+      expect(flagRules(LEVEL_META), LEVEL_META.id).toEqual(flags)
+      expect(boss !== undefined, LEVEL_META.id).toBe(LEVEL_META.boss === true)
     }
   })
 
