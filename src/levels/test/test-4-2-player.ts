@@ -221,13 +221,13 @@ export function brink(p: Pilot, { call = 135, at = BRINK.from + 1.4 }: { call?: 
   p.walkTo(BRINK.from - 1.5)
   p.until('the fan', () => p.sim.frames % FAN_PERIOD_F === call)
   p.float(at, STREAM)
-  p.until('the far bank', () => p.onSolid, () => ({ right: p.col > BRINK.far - 1.5 }), 240)
+  p.until('the far bank', () => p.onSolid, () => ({ right: p.col > BRINK.far - 2.2 }), 240)
   if (p.row > STREAM) throw new Error('he fell into the pit')
   p.echoDone()
 }
 
 /** Step 7: the Echo in right after the shock, off it onto the walk, along above it and through the gate. */
-export function race(p: Pilot, { call = 0, at = LAST.from + 0.8, late = 0 }: { call?: number; at?: number; late?: number } = {}): void {
+export function race(p: Pilot, { call = 0, at = LAST.walk - 3, late = 0 }: { call?: number; at?: number; late?: number } = {}): void {
   p.walkTo(LAST.from - 1.5)
   eelClock(p, call)
   p.float(at, STREAM)
@@ -244,7 +244,7 @@ export function race(p: Pilot, { call = 0, at = LAST.from + 0.8, late = 0 }: { c
 export function rideIn(p: Pilot): void {
   p.walkTo(LAST.from - 1.5)
   eelClock(p, 0)
-  p.float(LAST.from + 0.8, STREAM)
+  p.float(LAST.walk - 3, STREAM)
   const { relicCoins } = p.sim
   const before = relicCoins.collected
   p.until('the coin', () => relicCoins.collected > before, () => p.steer((p.sim.field.echoes.at(-1)?.x ?? 0) / TILE + 0.9), 240)
@@ -260,37 +260,71 @@ export function playRoom(way: Way): Pilot {
   return p
 }
 
-/** From wherever he stands to the flag: every step that still lies ahead of him, in order. */
+/** Swim or walk left to the bank before a stream, from its water or from the walk over it. */
+function backTo(p: Pilot, bank: number): void {
+  p.until(`the bank at ${bank}`, () => p.onSolid && p.col < bank, () => ({ left: true }), 900)
+}
+
+/** Out of the pit of step 6: back under the bank with its stream, and up. */
+function outOfPit(p: Pilot): void {
+  p.until('the bank over the pit', () => p.onSolid && p.row <= STREAM, () => ({ left: true }), 900)
+  p.pass(BRINK.from - 2)
+}
+
+/** Out onto the end of the first stream's roof, for the second coin, and out of the stream again. */
+function overRoof(p: Pilot): void {
+  p.walkTo(42.5)
+  p.until('the edge', () => p.col <= FIRST.end - 0.4, () => ({ left: true }))
+  p.jump(33, 40)
+  p.pass(30.5)
+  p.pass(36.2)
+  p.float(37, GROUND)
+  p.jump(FIRST.end + 1, 30)
+}
+
+/** From wherever he stands or swims to the flag: every step that still lies ahead of him, in order. */
 export function playOn(p: Pilot, { run, coins }: Way, log: (what: string, p: Pilot) => void = () => {}): void {
   if (p.col < 19.5) dive(p, coins)
   log('1 dive', p)
-  if (p.col < FIRST.end - 0.5) rideOut(p)
-  if (coins) {
-    p.walkTo(42.5)
-    p.until('the edge', () => p.col <= FIRST.end - 0.4, () => ({ left: true }))
-    p.jump(33, 40)
-    p.pass(30.5)
-    p.pass(35)
-    p.until('the first stream', () => p.row >= GROUND, () => ({ right: p.col < 37 }))
-    p.echo()
-    p.jump(FIRST.end + 1, 30)
+  if (p.col < FIRST.end - 0.5 || p.row > DECK && p.col < FIRST.end + 1) {
+    if (p.col >= FIRST.from) {
+      if (p.row <= GROUND - 5) p.pass(36.2)
+      backTo(p, FIRST.from)
+    }
+    rideOut(p)
+    if (coins) overRoof(p)
   }
   log('2 stream', p)
-  if (p.col < 56) overCrab(p)
+  if (p.col < 57) overCrab(p)
   log('3 crab', p)
-  if (p.col < GATES[0]) pool(p)
+  if (p.col < GATES[0]) {
+    if (p.col >= POOL.from - 1) backTo(p, POOL.from)
+    pool(p)
+  }
   log('4 pool', p)
-  if (p.col < EEL_1.walk) grating(p)
+  const onGrating = p.col > EEL_1.walk - 1 && p.row <= WALK
+  if (p.col < EEL_1.end && !onGrating) {
+    if (p.col >= EEL_1.from) backTo(p, EEL_1.from)
+    grating(p)
+  }
   log('5a grating', p)
-  if (p.col < EEL_2.from) p.pass(EEL_1.end + 2)
-  if (p.col < EEL_2.end) swim(p)
+  if (p.col < EEL_1.end + 2) p.pass(EEL_1.end + 2)
+  if (p.col < EEL_2.end) {
+    if (p.col >= EEL_2.from) backTo(p, EEL_2.from)
+    swim(p)
+  }
   log('5b swim', p)
-  if (p.col < BRINK.far - 0.6) brink(p)
+  if (p.col < BRINK.far - 0.7) {
+    if (p.row > STREAM + 0.1) outOfPit(p)
+    if (p.col >= BRINK.from) backTo(p, BRINK.from)
+    brink(p)
+  }
   log('6 brink', p)
   if (p.col < GATES[1]) {
+    if (p.col >= LAST.from) backTo(p, LAST.from)
     if (coins) rideIn(p)
     race(p)
   }
   log('7 race', p)
-  p.until('the flag', () => p.sim.goalReached, () => ({ right: true, sprint: run }), 300)
+  p.until('the flag', () => p.sim.goalReached, () => ({ right: p.col < 161, left: p.col > 161, sprint: run }), 300)
 }

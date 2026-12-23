@@ -1,4 +1,37 @@
-const COLS = 167
+// Test room "THE SPILLWAY" — the plain layout of level 4-2. In 4-1 the wind moved the Echo; here the water
+// does, and it takes the Echo to places Pip cannot get to. Loaded from `?level=test-4-2`.
+//
+//   1. down a shaft and in under a wall: the water beyond lifts him to the far bank. A Relic Coin lies in a
+//      niche on the way up. Nothing can hurt.
+//   2. the first stream, under a low roof, with a wall at its end. Who floats cannot jump, so he leaves an
+//      Echo in the water, rides it out from under the roof and jumps onto the wall. From up there the second
+//      coin, on the end of the roof, is one jump back.
+//   3. a Crate-Crab between two posts, on dry ground.
+//   4. a pool under a walk. The stream takes the Echo in under the walk and an updraft lifts it into a pocket
+//      with the switch. He goes back, up over a block, and along the walk to the gate. Nothing can hurt.
+//   5. a stream with a grating over it that only a jump from an Echo in the water reaches. The Echo drifts on
+//      below him into the first eel's water, where a shock destroys it. Then through the second eel's water
+//      himself, in under a wall, against the current: who stops is carried back to the bank he came from.
+//   6. the stream ends over a pit. An Echo hovers at the brink as long as the fan blows against it, and when the
+//      fan turns it takes the Echo across, with him on it. The pit's own stream carries him back under the bank.
+//   7. the long stream: he waits for the shock, leaves the Echo, jumps from it onto the walk and goes along
+//      above it while it slips past the eel. In the pocket at the end are the switch and the third coin, which
+//      only a rider gets. The gate stands beside it, and behind the gate the flag.
+//
+// Why the switches lie in a pocket: Pip swims faster than the stream, so a switch at its end would be his. The
+// updraft lifts an Echo three rows out of the water, and a floating Pip, who cannot jump, ends below it.
+//
+// Why the last stream is seven tiles wide before its walk: with less he could swim past the eel, leave the
+// Echo under the switch, swim back and still be at the gate in time. Now only a perfect sprinter can.
+//
+// Why the pit is eight wide: an Echo left while falling into it is a step to jump out from. Without a sprint
+// that is too short.
+//
+// One character per tile: '.' empty, '#' solid, '=' grating, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c'
+// Relic Coin, 'x' Crate-Crab, '~' still water, '}' and '{' water that flows right and left, 'Z' Spark-Eel, '^'
+// updraft, 'E' fan that starts to the right, 's' Echo switch, 'D' its gate.
+
+const COLS = 165
 const ROWS = 34
 /** Steps 1 and 2: the ground, level with the water. */
 export const GROUND = 26
@@ -13,14 +46,15 @@ export const WALK = STREAM - 3
 /** The top row of the water in the pit of step 6. */
 export const PIT_WATER = STREAM + 6
 
-/** Where each stream begins and the first column behind it. */
+/** Each stream's first column and the first one behind it, its eel's column, and where the walk over it begins. */
 export const FIRST = { from: 27, end: 41 } as const
 export const POOL = { from: 64, end: 71, walk: 66 } as const
-export const EEL_1 = { from: 84, end: 102, eel: 99, walk: 91 } as const
+export const EEL_1 = { from: 84, end: 102, eel: 97, walk: 91 } as const
 export const EEL_2 = { from: 108, end: 116, eel: 112 } as const
-export const BRINK = { from: 125, end: 130, far: 137 } as const
-export const LAST = { from: 145, end: 156, eel: 152, walk: 149 } as const
-export const GATES = [73, 159] as const
+export const BRINK = { from: 124, end: 129, far: 137 } as const
+export const LAST = { from: 142, end: 156, eel: 152, walk: 149 } as const
+/** The gates' columns. */
+export const GATES = [71, 156] as const
 
 function buildRows(): readonly string[] {
   const grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
@@ -44,10 +78,10 @@ function buildRows(): readonly string[] {
   fill(1, FIRST.end, GROUND, ROWS - 1)
   put('S', 3, GROUND - 1)
   fill(12, 16, 0, GROUND + 2)
-  fill(9, 16, GROUND + 3, GROUND + 3, '.')
+  fill(9, 16, GROUND + 3, GROUND + 4, '.')
   fill(9, 12, GROUND, GROUND + 2, '.')
-  fill(9, 20, GROUND + 4, GROUND + 4, '~')
-  fill(16, 20, GROUND, GROUND + 3, '~')
+  fill(9, 20, GROUND + 5, GROUND + 5, '~')
+  fill(16, 20, GROUND, GROUND + 4, '~')
   fill(14, 16, GROUND, GROUND + 1, '~')
   put('c', 14, GROUND)
 
@@ -58,6 +92,8 @@ function buildRows(): readonly string[] {
   fill(27, 36, GROUND - 6, GROUND - 5)
   put('c', 30, GROUND - 7)
   fill(FIRST.end, POOL.from, DECK, ROWS - 1)
+  // The water goes on one tile under the wall, so an Echo left by who leans on it has room.
+  fill(FIRST.end, FIRST.end + 1, GROUND, GROUND + 1, '}')
 
   // Step 3: a Crate-Crab between two posts.
   put('C', 42, DECK - 1)
@@ -83,7 +119,8 @@ function buildRows(): readonly string[] {
   fill(EEL_1.from, EEL_1.end, STREAM, STREAM + 1, '}')
   put('Z', EEL_1.eel, STREAM + 1)
   fill(EEL_1.walk, EEL_1.end, WALK, WALK, '=')
-  fill(EEL_1.end, EEL_1.end + 2, WALK, STREAM)
+  fill(EEL_1.end, EEL_1.end + 2, WALK, STREAM - 1)
+  fill(EEL_1.end, EEL_1.end + 1, STREAM, STREAM + 1, '}')
   fill(EEL_2.from, EEL_2.end, STREAM, STREAM + 1, '{')
   put('Z', EEL_2.eel, STREAM + 1)
   fill(EEL_2.from - 1, EEL_2.end + 1, 0, STREAM - 3)
@@ -99,6 +136,7 @@ function buildRows(): readonly string[] {
   fill(120, BRINK.end, PIT_WATER - 2, PIT_WATER - 1, '.')
   fill(120, BRINK.far, PIT_WATER, PIT_WATER + 1, '{')
   fill(118, 120, STREAM, PIT_WATER + 1, '~')
+  fill(119, 120, PIT_WATER - 2, PIT_WATER + 1, '{')
 
   // Step 7: the long stream under the walk, the eel, the switch and the gate.
   fill(BRINK.far, COLS, STREAM, ROWS - 1)
@@ -112,14 +150,16 @@ function buildRows(): readonly string[] {
   put('c', LAST.end - 3, WALK)
   fill(GATES[1], GATES[1] + 1, 0, WALK - 5)
   put('D', GATES[1], WALK - 2)
-  put('F', 163, WALK - 2)
+  put('F', 161, WALK - 2)
   return grid.map((row) => row.join(''))
 }
 
 /** The rows the test-room loader reads. */
 export const LEVEL_ROWS = buildRows()
 
+/** The room's id and name, and its sign's line. A plain static Echo: World 4 is about what moves it. */
 export const LEVEL_META = {
   id: 'test-4-2',
   name: 'THE SPILLWAY',
+  hint: 'you float, and cannot jump — leave an Echo with C in the water, and it carries you',
 } as const
