@@ -45,10 +45,10 @@ const DOORS = [
   { col: CLOSING.door5, row: FLOOR_ROW - 1 },
 ]
 
-export function footBound(query: BoundQuery, rows: readonly string[] = LEVEL_ROWS): Bound {
+export function footBound(query: BoundQuery, rows: readonly string[] = LEVEL_ROWS, doors: readonly { readonly col: number; readonly row: number }[] = DOORS): Bound {
   const cols = rows[0].length
   const rock = (c: number, r: number): boolean => c < 0 || r < 0 || c >= cols || rows[r]?.[c] === '#'
-  const others = DOORS.filter((d) => d.col !== query.door.col)
+  const others = doors.filter((d) => d.col !== query.door.col)
   const free = (x: number, y: number, w: number, h: number): boolean => {
     if (y + h > rows.length * TILE) return false
     for (let c = Math.floor(x / TILE); c <= Math.floor((x + w - 0.001) / TILE); c++) {

@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: test room `test-cathedral` "SHATTERED CATHEDRAL", the plain layout of level 3-4: two pistons up a tower, one warp that passes a moving wall and pulls a Mirror-Slime out of the way, one ghost for two Glow-Bats, and the cathedral's door, with a scripted player and the proofs that no step is passed without its idea.
+
 - feat: level 2-3, Hook and Sail: the accepted room `?level=test-2-3` as a shipped level, with nets to climb, two Hook-Gulls that guard their place (in this level only) and the airship's sails. It has its own medal table (author 3441, gold 4588, silver 5735, bronze 6882 frames), a golden replay, and four scripted routes: the careful clear, all three Relic Coins in one run, a missed moment recovered, and the fast line that earns the author medal. A scripted route can hold Up and wait for any condition, the blind-jump check sees leaps off nets, check M ends an Echo's job at a net too, and taking a gull out of a map leaves the net behind it.
 
 - feat: the line and the box a Hook-Gull aims with are thicker, have a dark edge and lie over the ghost, so they show in front of nets and a pale sky as well. In 2-3 the net at the first gull hangs so that Up alone finds the shaft, for big Pip too, and a painted board before it shows what the gull goes for: a ghost that flies, not one that stands.

@@ -722,12 +722,15 @@ describe('only a room that asks gets any of it', () => {
   /** Every other level and test room, by its id. */
   const others: readonly (readonly [string, ArtKit | undefined])[] = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((e) => e.id !== ID).map((e) => [e.id, e.artKit])
 
-  it('is asked for by this room alone, of all levels and test rooms', () => {
+  // 3-4's room asks for the machines it shares with this one, as they are: shutters, wall, gems and lit holes.
+  const SHARED: Readonly<Record<string, readonly string[]>> = { 'test-cathedral': ['clockDoors', 'slabWalls', 'gemCoins', 'shafts'] }
+
+  it('is asked for by this room, and by 3-4 what the two share, of all levels and test rooms', () => {
     const asks: (keyof PrismKit)[] = ['clockDoors', 'slabWalls', 'batCrash', 'gemCoins', 'flagPx', 'crystalPanes', 'shafts', 'greatClock', 'bareShore']
     expect(LEVEL_CATALOGUE.length).toBeGreaterThan(5)
     expect(others.some(([id]) => id === 'test-leave-a-light')).toBe(true)
     for (const [id, kit] of others) {
-      for (const ask of asks) expect((kit as PrismKit | undefined)?.[ask], `${id} ${ask}`).toBeUndefined()
+      for (const ask of asks) if (SHARED[id]?.includes(ask) !== true) expect((kit as PrismKit | undefined)?.[ask], `${id} ${ask}`).toBeUndefined()
       expect((kit as PrismKit | undefined)?.board, `${id} board`).not.toBe('door')
     }
     for (const ask of asks) expect(KIT[ask], ask).toBeDefined()
