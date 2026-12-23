@@ -143,6 +143,29 @@ describe("the belt's pull", () => {
       expect(drift(sim, hang(sim, 12 * TILE, 56), 5)).toBe(0)
     })
 
+    it('a windmill’s tread and a moving wall stop it, another Echo does not', () => {
+      // Two tiles cut off all of the Echo but its last eleven pixels, and what moves below cuts those now and then.
+      const most = { '11,7': '#', '12,7': '#' }
+      for (const [name, put] of [['mill', { '13,4': 'm' }], ['wall', { '12,8': 'j', '13,8': 'j', '14,8': 'j', '15,8': 'j' }]] as const) {
+        const sim = room(LONG, { ...most, ...put })
+        const x = 13 * TILE + 11 - ECHO_W
+        const echo = hang(sim, x, 40)
+        echo.life = 400
+        let stopped = 0
+        for (let f = 0; f < 300; f++) {
+          echo.x = x
+          stepSim(sim, IDLE)
+          if (echo.pullY === undefined) stopped += 1
+        }
+        expect(stopped, name).toBeGreaterThan(0)
+        expect(stopped, name).toBeLessThan(300)
+      }
+      const sim = room(LONG)
+      const upper = hang(sim, 12 * TILE, 56)
+      hang(sim, 12 * TILE, 20)
+      expect(drift(sim, upper)).toBe(PULLED)
+    })
+
     it('an upper belt pulls, and the one below it is behind it', () => {
       const sim = room('<'.repeat(20), Object.fromEntries([11, 12, 13, 14, 15].map((col) => [`${col},7`, '>'])))
       expect(drift(sim, hang(sim, 12 * TILE, 40), 10)).toBe(10)
