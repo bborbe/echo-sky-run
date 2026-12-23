@@ -26,14 +26,18 @@ import {
   FISTS_HINT_CLEAR_F,
   FISTS_HINT_OFFSET,
   FISTS_HINT_W,
+  FISTS_HITS_PER_ROUND,
   FISTS_HITS_TOTAL,
   FISTS_REST_F,
+  FISTS_RING_STAY_F,
+  FISTS_OPEN_ANNOUNCE_F,
+  FISTS_OPEN_CLOCK_F,
+  FISTS_STUCK_FIST_Y,
   FISTS_LAMP_H,
   FISTS_LAMP_W,
   FISTS_LAMP_X,
   FISTS_LAMP_Y,
   FISTS_LYING_BODY_TOP_Y,
-  FISTS_LYING_LAMP_TOP_Y,
   FISTS_RISE_F,
   FISTS_CHARGE_W,
   FISTS_CLAP_HALF_W,
@@ -51,6 +55,7 @@ import {
   fistsHintSpotX,
   fistsHitsPlayer,
   fistsLampLit,
+  fistsNearFistX,
   fistsPhase,
   fistsSlamIn,
   fistsSolidTop,
@@ -62,22 +67,41 @@ import {
   setFistsRound,
   showRound1Fists,
   type FistsBumpReason,
+  type FistsPhase,
   type FistsState,
 } from './fists.ts'
 import { fistsEntranceDone, fistsEntranceDropDy } from './fists-entrance.ts'
+import { createFistsFall, fistsFall, fistsFallSkip, FISTS_ENDING_F, type FistsFall } from './fists-fall.ts'
 import { FistsMoves, type FistsPath } from './fists-hint.ts'
+import {
+  createFistsPose,
+  fistsPose,
+  fistsShoulders,
+  FISTS_CHANGE_F,
+  FISTS_CHANGE_FRAME_F,
+  FISTS_CHANGE_FRAME_FROM,
+  FISTS_CHANGE_STEAM_F,
+  FISTS_PRESSED_F,
+  FISTS_RUN_STEP_F,
+  FISTS_RUNNING_OUT_F,
+  FISTS_STAMP_F,
+  FISTS_TAIL_DX,
+  FISTS_TAIL_H,
+  FISTS_TAIL_W,
+  FISTS_TRAIL_FAR_PX,
+  FISTS_TRAIL_FAR_UP,
+  FISTS_TRAIL_NEAR_PX,
+  FISTS_TRAIL_NEAR_UP,
+  type FistsPose,
+} from './fists-pose.ts'
 
 /** Frames the hit pose lasts: the crossed eyes, the squashed hat and the stars. */
 export const FISTS_HIT_POSE_F = 18
 /** Frames the speech bubble stays up after a CLANG or a CLONK. */
 export const FISTS_BUBBLE_F = 90
-/** Frames the clear ending plays after the winning hit, before the results screen. */
-export const FISTS_ENDING_F = 100
 /** Frames per quarter turn of the wind-up key while the fight runs. */
 export const FISTS_KEY_TURN_F = 6
 export { FISTS_RISE_F }
-/** Frames the key slows to a stop over during the ending. */
-export const FISTS_ENDING_KEY_STOP_F = 60
 
 // --- Where the room's pictures stand, in level px (the room's middle is x 192, the floor y 192) ---
 export const FISTS_HAT_X = FISTS_CENTER_X - 20
@@ -113,8 +137,8 @@ export const FISTS_PLATE_X = FISTS_CENTER_X - 62
 export const FISTS_PLATE_Y = FISTS_FLOOR_Y + 9
 export const FISTS_PLATE_W = 124
 export const FISTS_PLATE_H = 17
-/** The board on the wall right of him: 115 × 82, its feet on the floor line. */
-export const FISTS_BOARD_X = FISTS_CENTER_X + 50
+/** The board on the wall right of him: 115 × 82, its feet on the floor line, clear of his resting fist. */
+export const FISTS_BOARD_X = FISTS_CENTER_X + 60
 export const FISTS_BOARD_Y = FISTS_FLOOR_Y - 82
 export const FISTS_BOARD_W = 115
 export const FISTS_BOARD_H = 82
@@ -159,11 +183,34 @@ const ECHO_CLEAR_F = 60
 /** The dashed Echo's ghost above its platform: 18 × 18, centred on the hint's 32-wide platform. */
 export const FISTS_HINT_ECHO_W = 18
 export const FISTS_HINT_ECHO_H = 18
-/** The six lamp slots on the plate (two per round), plate-local x, and their y on the plate. */
+/** The lamps on the plate, two for each round: where a round's pair and its frame start, plate-local. */
 export const FISTS_PIP_W = 9
 export const FISTS_PIP_H = 9
 export const FISTS_PIP_Y = FISTS_PLATE_Y + 3
-const PIP_SLOT_X = [31, 46, 65, 79, 98, 112] as const
+const FISTS_PAIR_X = [25, 58, 91] as const
+const FISTS_SLOT_DX = [5, 17] as const
+const FISTS_PLATE_FRAME_W = 31
+// --- What rounds 2 and 3 add ---
+const FISTS_ARROW_BIG_W = 11
+const FISTS_ARROW_ONE_H = 7
+const FISTS_ARROW_TWO_H = 13
+const FISTS_AWAY_W = 15
+const FISTS_AWAY_H = 9
+/** With less floor than this between the clap's middle and a wall there is no way out on that side. */
+export const FISTS_AWAY_ROOM_PX = 84
+const FISTS_SPEED_W = 26
+const FISTS_SPEED_H = 22
+const FISTS_STEAM_W = 18
+const FISTS_STEAM_H = 14
+const FISTS_STEAM_Y = FISTS_FLOOR_Y - 66
+const FISTS_BANG_W = 48
+const FISTS_BANG_H = 36
+/** Frames a bang is up. */
+const FISTS_BANG_F = 8
+const FISTS_STAR_S = 9
+/** The stars over a lying head, and the parts of the ring over a caught Echo: they go out with the opening. */
+const STARS = 4
+const OPENING_PARTS = 8
 
 export interface FistsField extends BossHook {
   readonly state: FistsState
@@ -199,6 +246,93 @@ interface Show {
   bumpSide: -1 | 1
   /** The wind-up key's accumulated turn, in frames. */
   keyTurn: number
+  /** Frames since the hit that began this round; -1 once the change has been shown. */
+  changeAge: number
+  /** Frames since he began to get up from lying; -1 when he does not. */
+  riseAge: number
+  /** The stage of the step before, to see it change. */
+  lastStage: FistsPhase
+  /** The stamps and steps he has made: a sound and dust for each. */
+  steps: number
+  /** Pip stands on the near fist: the way up is found. */
+  onFist: boolean
+  /** Round 3: the corners of the drawn fists, which trail behind him while he runs. */
+  leftX: number
+  leftY: number
+  rightX: number
+  rightY: number
+}
+
+/** The most a drawn fist of round 3 moves in a frame, on either axis. */
+const SHOWN_FIST_SPEED = 14
+
+function glide(from: number, to: number): number {
+  return Math.max(from - SHOWN_FIST_SPEED, Math.min(from + SHOWN_FIST_SPEED, to))
+}
+
+/** The presentation's own step, after the rules' one. */
+function stepShow(state: FistsState, show: Show): void {
+  const stage = state.stage
+  const f = state.stageFrame
+  if (show.changeAge >= 0) show.changeAge = show.changeAge + 1 >= FISTS_CHANGE_F ? -1 : show.changeAge + 1
+  if (stage === 'getup' && show.lastStage === 'lying') show.riseAge = 0
+  else if (stage === 'getup' && show.riseAge >= 0) show.riseAge += 1
+  else show.riseAge = -1
+  if (state.round === 3) {
+    if (stage === 'charge-announce') {
+      for (const at of FISTS_STAMP_F) if (f === at) show.steps += 1
+    } else if (stage === 'charge' && f % FISTS_RUN_STEP_F === 1) show.steps += 1
+    // Running, the arms trail behind him and swing; the rules have no fist there that touches anybody.
+    if (stage === 'charge' || (stage === 'crash' && f < FISTS_PRESSED_F)) {
+      const back = -state.chargeDir
+      const swing = Math.floor(f / FISTS_RUN_STEP_F) % 2 === 0 ? 4 : -4
+      const near = state.bossX + back * (FISTS_TRAIL_NEAR_PX + swing) - FISTS_FIST_W / 2
+      const far = state.bossX + back * (FISTS_TRAIL_FAR_PX - swing) - FISTS_FIST_W / 2
+      const leftNear = back > 0
+      show.leftX = glide(show.leftX, leftNear ? near : far)
+      show.leftY = glide(show.leftY, FISTS_FLOOR_Y - (leftNear ? FISTS_TRAIL_NEAR_UP : FISTS_TRAIL_FAR_UP))
+      show.rightX = glide(show.rightX, leftNear ? far : near)
+      show.rightY = glide(show.rightY, FISTS_FLOOR_Y - (leftNear ? FISTS_TRAIL_FAR_UP : FISTS_TRAIL_NEAR_UP))
+    } else {
+      show.leftX = glide(show.leftX, fistInRoom(state, -1))
+      show.leftY = glide(show.leftY, state.leftY)
+      show.rightX = glide(show.rightX, fistInRoom(state, 1))
+      show.rightY = glide(show.rightY, state.rightY)
+    }
+  } else {
+    show.leftX = state.leftX
+    show.leftY = state.leftY
+    show.rightX = state.rightX
+    show.rightY = state.rightY
+  }
+  show.lastStage = stage
+}
+
+/**
+ * Where a fist of round 3 is drawn: on its rule place beside him, or, with a wall there, drawn in from the
+ * wall as far as his face allows while he lies.
+ */
+function fistInRoom(state: FistsState, side: -1 | 1): number {
+  const x = side < 0 ? state.leftX : state.rightX
+  const face = state.stage === 'lying' ? FISTS_FIST_W + FISTS_HAT_W / 2 : 0
+  if (side < 0) return Math.max(x, Math.min(FISTS_ROOM_LEFT, state.bossX - face))
+  return Math.min(x, Math.max(FISTS_ROOM_RIGHT, state.bossX + face) - FISTS_FIST_W)
+}
+
+/** True while Pip stands on round 2's near fist. */
+function onNearFist(state: FistsState, mid: number, feet: number): boolean {
+  if (state.round !== 2 || state.stage !== 'stuck' || state.stuckSide === 0) return false
+  const x = fistsNearFistX(state.stuckSide)
+  return Math.abs(feet - FISTS_STUCK_FIST_Y) < 1 && mid > x - 6 && mid < x + FISTS_FIST_W + 6
+}
+
+/**
+ * The bubble for the wrong landing that just happened: the clock for every one while the lamp is dark
+ * from a hit, also from the one that began this round; else the reason the rules give.
+ */
+function bubbleFor(state: FistsState): FistsBumpReason | null {
+  const fromHit = state.hp < FISTS_HITS_PER_ROUND || state.stage === 'between' || state.echoHold > 0
+  return state.lampDark > 0 && fromHit ? 'lamp-dark' : state.lastBump
 }
 
 /**
@@ -315,20 +449,23 @@ export function createFistsField(): FistsField {
   // Last frame's feet, for the lamp band: a fast fall cannot skip it.
   let prevFeetY = Number.NaN
   let lastFeetY = Number.NaN
-  let reducedMotion = false
   // The presentation timers. The entrance opens with the field, so it plays once per visit; a
   // death's respawn closes it for good.
-  const show: Show = { entranceFrame: 0, endingFrame: -1, hitAge: -1, bumpAge: -1, bumpKind: null, bumpSide: -1, keyTurn: 0 }
+  const show: Show = {
+    entranceFrame: 0, endingFrame: -1, hitAge: -1, bumpAge: -1, bumpKind: null, bumpSide: -1, keyTurn: 0,
+    changeAge: -1, riseAge: -1, lastStage: state.stage, steps: 0, onFist: false,
+    leftX: state.leftX, leftY: state.leftY, rightX: state.rightX, rightY: state.rightY,
+  }
   // The hint's paths are stepped once here, by Pip's own physics; its state is mutated in place.
   const moves = new FistsMoves()
   const hint: Hint = {
     stage: 'off', clock: 0, side: -1, onMark: false, onEcho: false,
     height: 0, falling: false, echoX: Number.NaN, echoY: 0, usable: false,
   }
-  // The sprite pool is fixed: board, plate, the lit pips, the two chains, body, hat, glow, lamp,
-  // arrow, key, the two fists, ring, the hint with its dots, stars, bubble. `visible` holds the same
-  // objects in order with its length set to the count shown this frame, so neither list is rebuilt.
-  const sprites: MutableSprite[] = Array.from({ length: 72 }, () => ({
+  // The sprite pool is fixed: the room, him, his effects, the marks, the hint with its dots and the
+  // bubble. `visible` holds the same objects in order with its length set to the count shown this frame,
+  // so neither list is rebuilt.
+  const sprites: MutableSprite[] = Array.from({ length: 96 }, () => ({
     name: '',
     x: 0,
     y: 0,
@@ -336,6 +473,28 @@ export function createFistsField(): FistsField {
     h: 0,
   }))
   const visible: MutableSprite[] = []
+  const stage: Stage = {
+    show, hint, moves, pose: createFistsPose(), fall: createFistsFall(), sprites, visible, scratch: spriteScratch, reducedMotion: false,
+  }
+
+  /** The show starts clean in a round: after a death, and for a capture of it. */
+  function resetShow(): void {
+    show.entranceFrame = -1
+    show.endingFrame = -1
+    show.hitAge = -1
+    show.bumpAge = -1
+    show.bumpKind = null
+    show.changeAge = -1
+    show.riseAge = -1
+    show.lastStage = state.stage
+    show.onFist = false
+    show.leftX = state.leftX
+    show.leftY = state.leftY
+    show.rightX = state.rightX
+    show.rightY = state.rightY
+    hint.stage = 'off'
+    hint.onMark = false
+  }
 
   const field: FistsField = {
     state,
@@ -344,11 +503,13 @@ export function createFistsField(): FistsField {
     step(echoes: readonly BossEcho[], _props: readonly Prop[]): void {
       advanceFists(state)
       if (state.round !== 1) advanceFistsRounds(state, echoes)
+      stepShow(state, show)
       if (show.entranceFrame >= 0) {
         show.entranceFrame += 1
         if (fistsEntranceDone(show.entranceFrame)) show.entranceFrame = -1
       } else if (state.hp > 0 && show.endingFrame < 0) {
-        show.keyTurn += 1
+        // Wound up again for the next round, the key flies round.
+        show.keyTurn += show.changeAge >= 0 ? 4 : 1
       }
       if (show.hitAge >= 0) {
         show.hitAge += 1
@@ -371,15 +532,16 @@ export function createFistsField(): FistsField {
     beginEnding(): void {
       if (show.endingFrame >= 0) return
       show.endingFrame = 0
-      show.hitAge = -1
       show.bumpAge = -1
     },
-    stepEnding(): boolean {
+    stepEnding(skip = false): boolean {
       if (show.endingFrame < 0) return false
-      show.endingFrame += 1
-      if (show.endingFrame <= FISTS_ENDING_KEY_STOP_F) {
-        show.keyTurn += Math.max(0, 1 - show.endingFrame / FISTS_ENDING_KEY_STOP_F)
+      show.endingFrame = Math.max(show.endingFrame + 1, skip ? fistsFallSkip(show.endingFrame) : 0)
+      if (show.hitAge >= 0) {
+        show.hitAge += 1
+        if (show.hitAge >= FISTS_HIT_POSE_F) show.hitAge = -1
       }
+      show.keyTurn += stage.fall.key
       return show.endingFrame < FISTS_ENDING_F
     },
     hits(
@@ -397,6 +559,7 @@ export function createFistsField(): FistsField {
       showRound1Fists(state)
       prevFeetY = lastFeetY
       lastFeetY = py + ph
+      show.onFist = onNearFist(state, px + pw / 2, py + ph)
       stepHint(hint, moves, state, px + pw / 2, py + ph, echoes)
       return fistsHitsPlayer(state, px, py, pw, ph, hazardScratch)
     },
@@ -405,13 +568,7 @@ export function createFistsField(): FistsField {
       prevFeetY = Number.NaN
       lastFeetY = Number.NaN
       // After a death the fight starts at once: no entrance, no ending, no pose left over.
-      show.entranceFrame = -1
-      show.endingFrame = -1
-      show.hitAge = -1
-      show.bumpAge = -1
-      show.bumpKind = null
-      hint.stage = 'off'
-      hint.onMark = false
+      resetShow()
     },
     solidTops(out: Box[]): void {
       if (fistsSolidTop(state, topScratch)) out.push(topScratch)
@@ -421,13 +578,7 @@ export function createFistsField(): FistsField {
       prevFeetY = Number.NaN
       lastFeetY = Number.NaN
       // A capture of a round starts at once: no entrance, no ending, no pose left over.
-      show.entranceFrame = -1
-      show.endingFrame = -1
-      show.hitAge = -1
-      show.bumpAge = -1
-      show.bumpKind = null
-      hint.stage = 'off'
-      hint.onMark = false
+      resetShow()
     },
     strike(
       px: number,
@@ -447,6 +598,7 @@ export function createFistsField(): FistsField {
         if (state.round !== roundBefore) {
           state.staleEcho = echoes.length > 0 ? echoes[echoes.length - 1] : null
           state.seenEcho = null
+          show.changeAge = 0
         }
         show.hitAge = 0
         // `hits` ran before the lamp went dark, so this step's hint is out of date.
@@ -467,7 +619,7 @@ export function createFistsField(): FistsField {
       const bump = fistsBump(state, px, py, pw, ph, falling, prevFeetY)
       if (bump !== null) {
         show.bumpAge = 0
-        show.bumpKind = state.lastBump
+        show.bumpKind = bubbleFor(state)
         show.bumpSide = state.pipSide
       }
       return bump
@@ -487,7 +639,7 @@ export function createFistsField(): FistsField {
         intro: false,
         invulnFrames: state.lampDark,
         window: windup ? 'windup' : active ? 'active' : idle ? null : 'recovery',
-        sprites: writeSprites(state, show, hint, moves, reducedMotion, sprites, visible, spriteScratch),
+        sprites: writeSprites(state, stage),
         clangs: state.clangs,
         clonks: state.clonks,
         lastBump: state.lastBump,
@@ -496,13 +648,15 @@ export function createFistsField(): FistsField {
         endingFrame: show.endingFrame,
         ownHitSound: true,
         lampLit: fistsLampLit(state),
+        bossX: state.bossX,
+        steps: show.steps,
       }
     },
     defeated(): boolean {
       return fistsDefeated(state)
     },
     setReducedMotion(on: boolean): void {
-      reducedMotion = on
+      stage.reducedMotion = on
     },
   }
   return field
@@ -522,258 +676,307 @@ function take(pool: MutableSprite[], n: number): MutableSprite {
   return s
 }
 
+/** What `writeSprites` works with beyond the rules' state: one object, built with the field. */
+interface Stage {
+  readonly show: Show
+  readonly hint: Hint
+  readonly moves: FistsMoves
+  readonly pose: FistsPose
+  readonly fall: FistsFall
+  readonly sprites: MutableSprite[]
+  readonly visible: MutableSprite[]
+  readonly scratch: BoxOut
+  reducedMotion: boolean
+}
+
+/** The board, the plate with a lamp for every hit still to win, and the frame around this round's pair. */
+function writeRoom(state: FistsState, show: Show, reducedMotion: boolean, sprites: MutableSprite[], n: number): number {
+  const board = state.round === 1 ? 'fists-board' : state.round === 2 ? 'fists-board-2' : 'fists-board-3'
+  n = put(sprites, n, board, FISTS_BOARD_X, FISTS_BOARD_Y, FISTS_BOARD_W, FISTS_BOARD_H)
+  n = put(sprites, n, 'fists-plate', FISTS_PLATE_X, FISTS_PLATE_Y, FISTS_PLATE_W, FISTS_PLATE_H)
+  for (let i = 0; i < FISTS_HITS_TOTAL; i += 1) {
+    const round = Math.floor(i / FISTS_HITS_PER_ROUND) + 1
+    const landed = round < state.round || (round === state.round && (i % FISTS_HITS_PER_ROUND) < FISTS_HITS_PER_ROUND - state.hp)
+    if (landed) continue
+    const x = FISTS_PLATE_X + FISTS_PAIR_X[round - 1] + FISTS_SLOT_DX[i % FISTS_HITS_PER_ROUND]
+    n = put(sprites, n, 'fists-pip-on', x, FISTS_PIP_Y, FISTS_PIP_W, FISTS_PIP_H)
+  }
+  // The frame moves on to the next pair while he changes.
+  let pairX: number = FISTS_PAIR_X[state.round - 1]
+  if (show.changeAge >= 0 && show.changeAge < FISTS_CHANGE_FRAME_FROM + FISTS_CHANGE_FRAME_F && state.round > 1) {
+    const from = FISTS_PAIR_X[state.round - 2]
+    const t = Math.max(0, show.changeAge - FISTS_CHANGE_FRAME_FROM) / FISTS_CHANGE_FRAME_F
+    pairX = reducedMotion ? (t > 0 ? pairX : from) : Math.round(from + (pairX - from) * t)
+  }
+  return put(sprites, n, 'fists-plate-frame', FISTS_PLATE_X + pairX, FISTS_PLATE_Y, FISTS_PLATE_FRAME_W, FISTS_PLATE_H)
+}
+
+/** A chain arm from the shoulder at `ax`, `ay` to the middle of the box at `x`, `y`. */
+function putChain(
+  sprites: MutableSprite[], n: number, name: string, x: number, y: number, w: number, h: number, ax: number, ay: number,
+): number {
+  const next = put(sprites, n, name, x, y, w, h)
+  sprites[n].ax = ax
+  sprites[n].ay = ay
+  return next
+}
+
+/** The floor where it is about to hurt: the slam's ring, the clap's zone with the ways out of it, the charge's way. */
+function writeMarks(state: FistsState, phase: FistsPhase, reducedMotion: boolean, sprites: MutableSprite[], n: number): number {
+  if (state.round === 1 && phase !== 'rest') {
+    return put(sprites, n, 'fists-ring', state.ringX - FISTS_RING_W / 2, FISTS_RING_Y, FISTS_RING_W, FISTS_RING_H)
+  }
+  if (state.round === 2 && (phase === 'clap-announce' || phase === 'clap-close' || phase === 'clap-after')) {
+    // The fists close from both sides: the floor under their whole way is one mark, in three pieces.
+    n = put(sprites, n, 'fists-ring', state.targetX - FISTS_RING_W / 2, FISTS_RING_Y, FISTS_RING_W, FISTS_RING_H, 1)
+    for (let side = -1; side <= 1; side += 2) {
+      const x = stripeX(state.targetX + side * (FISTS_CLAP_HALF_W - FISTS_RING_W / 2) - FISTS_RING_W / 2)
+      n = put(sprites, n, 'fists-ring', x, FISTS_RING_Y, FISTS_RING_W, FISTS_RING_H, 2, side > 0)
+    }
+    if (phase !== 'clap-announce') return n
+    // The ways out. Towards a near wall there is none: he would stand in the clap with his back to it.
+    const slide = reducedMotion ? 0 : (state.stageFrame >> 3) % 3 * 2
+    for (let side = -1; side <= 1; side += 2) {
+      const room = side < 0 ? state.targetX - FISTS_ROOM_LEFT : FISTS_ROOM_RIGHT - state.targetX
+      if (room < FISTS_AWAY_ROOM_PX) continue
+      const x = state.targetX + side * (FISTS_CLAP_HALF_W + 3 + FISTS_AWAY_W / 2 + slide) - FISTS_AWAY_W / 2
+      n = put(sprites, n, 'fists-away', x, FISTS_MARK_Y, FISTS_AWAY_W, FISTS_AWAY_H, undefined, side > 0)
+    }
+    return n
+  }
+  if (state.round === 3 && (phase === 'charge-announce' || phase === 'charge')) {
+    // Arrow heads along his way: from his own back, where his first step still hurts, to the wall.
+    const back = FISTS_CENTER_X - (state.chargeDir * FISTS_CHARGE_W) / 2
+    const way = state.chargeDir < 0 ? back - FISTS_ROOM_LEFT : FISTS_ROOM_RIGHT - back
+    for (let d = way - FISTS_RING_W; d > -FISTS_RING_W; d -= FISTS_RING_W) {
+      // Laid from the wall, so that the odd piece lies under his own feet.
+      const from = Math.max(0, d)
+      const x = state.chargeDir < 0 ? back - from - FISTS_RING_W : back + from
+      n = put(sprites, n, 'fists-ring', x, FISTS_RING_Y, FISTS_RING_W, FISTS_RING_H, 3, state.chargeDir > 0)
+    }
+  }
+  return n
+}
+
 /**
  * What FISTS draws this frame, written into the fixed sprite objects and the list's length set to
  * the count. Every box is the rule box of `fists.ts` where one exists (body, lamp, fists, ring,
  * hint), so the drawing and the fight cannot disagree.
  */
-function writeSprites(
-  state: FistsState,
-  show: Show,
-  hint: Hint,
-  moves: FistsMoves,
-  reducedMotion: boolean,
-  sprites: MutableSprite[],
-  visible: MutableSprite[],
-  scratch: BoxOut,
-): readonly BossSprite[] {
+function writeSprites(state: FistsState, stage: Stage): readonly BossSprite[] {
+  const { show, hint, moves, pose, fall, sprites, visible, scratch, reducedMotion } = stage
   let n = 0
   const entrance = show.entranceFrame >= 0
   const ending = show.endingFrame >= 0
-  const dy = entrance ? fistsEntranceDropDy(show.entranceFrame) : 0
   const phase = fistsPhase(state)
+  const f = state.stageFrame
   const lit = !ending && state.hp > 0 && fistsLampLit(state)
-  // His middle x and how far down he is drawn lying flat in round 3.
-  const dx = state.bossX - FISTS_CENTER_X
-  const lying = state.round === 3 && state.stage === 'lying'
-  const drop = lying ? FISTS_LYING_BODY_TOP_Y - FISTS_BODY_Y : 0
-  // The announced fist rises over the first frames of the announcement and then trembles in place
-  // (the tremble is motion, so reduced motion keeps it still). The harmful box starts only at the
-  // slam, from the up position the rise has reached. Round 1 only.
-  const restF = state.cycle === 0 ? FISTS_FIRST_ANNOUNCE_F : FISTS_REST_F
-  const announceAt = state.cycleFrameNow - restF
-  let trembleX = 0
-  if (state.round === 1 && state.hp > 0 && !ending && !entrance && phase === 'announce' && announceAt >= 0) {
-    if (announceAt >= FISTS_RISE_F && !reducedMotion) trembleX = announceAt % 4 < 2 ? 1 : -1
+  fistsPose(state, phase, show, reducedMotion, pose)
+  if (ending) {
+    fistsFall(show.endingFrame, fall)
+    pose.frame = fall.frame
+    pose.headDx = 0
+    pose.headDy = fall.headDy
+    pose.tail = fall.tail
+    pose.dx = 0
+    pose.dy = 0
+    pose.low = fall.tail >= 0 ? 'lying' : 'no'
+    pose.flip = pose.low === 'lying' && pose.facing > 0
+    pose.hat = true
+    fistsShoulders(pose)
+  }
+  const middle = state.bossX + pose.dx
+  const dy = (entrance ? fistsEntranceDropDy(show.entranceFrame) : 0) + pose.dy
+  const low = pose.low !== 'no'
+  // The way his back points when he is down: his coat, his legs and the key are on that side.
+  const behind = -pose.facing
+
+  // What is about to come down or apart trembles in place (motion, so reduced motion keeps it still).
+  let tremble = 0
+  if (!reducedMotion && !entrance && !ending && state.hp > 0) {
+    const announceAt = state.cycleFrameNow - (state.cycle === 0 ? FISTS_FIRST_ANNOUNCE_F : FISTS_REST_F)
+    const up = state.round === 1 && phase === 'announce' && announceAt >= FISTS_RISE_F
+    const aimed = phase === 'clap-announce' && f >= FISTS_OPEN_ANNOUNCE_F - FISTS_RING_STAY_F
+    const opening = (phase === 'stuck' || phase === 'lying') && f >= FISTS_OPEN_CLOCK_F - FISTS_RUNNING_OUT_F
+    if (up) tremble = announceAt % 4 < 2 ? 1 : -1
+    else if (aimed || opening) tremble = f % 4 < 2 ? 1 : -1
   }
 
-  // The room's fixed pictures: the board on the wall and the plate on the floor, shown once he has
-  // landed. The six lamp slots on the plate light with the hits landed, two per round.
-  if (!entrance) {
-    const board = take(sprites, n++)
-    board.name = 'fists-board'
-    board.x = FISTS_BOARD_X
-    board.y = FISTS_BOARD_Y
-    board.w = FISTS_BOARD_W
-    board.h = FISTS_BOARD_H
-    const plate = take(sprites, n++)
-    plate.name = 'fists-plate'
-    plate.x = FISTS_PLATE_X
-    plate.y = FISTS_PLATE_Y
-    plate.w = FISTS_PLATE_W
-    plate.h = FISTS_PLATE_H
-    const litPips = state.hitsLanded > FISTS_HITS_TOTAL ? FISTS_HITS_TOTAL : state.hitsLanded
-    for (let i = 0; i < litPips; i += 1) {
-      const pip = take(sprites, n++)
-      pip.name = 'fists-pip-on'
-      pip.x = FISTS_PLATE_X + PIP_SLOT_X[i]
-      pip.y = FISTS_PIP_Y
-      pip.w = FISTS_PIP_W
-      pip.h = FISTS_PIP_H
+  // The room's fixed pictures, shown once he has landed.
+  if (!entrance) n = writeRoom(state, show, reducedMotion, sprites, n)
+
+  // The two fists wherever their round has them.
+  fistsShownBox(state, -1, scratch)
+  let leftX = scratch.x + (state.round !== 1 || state.announceSide === -1 ? tremble : 0)
+  let leftY = scratch.y + dy
+  fistsShownBox(state, 1, scratch)
+  let rightX = scratch.x + (state.round !== 1 || state.announceSide === 1 ? tremble : 0)
+  let rightY = scratch.y + dy
+  if (state.round === 3) {
+    leftX = show.leftX + tremble
+    leftY = show.leftY
+    rightX = show.rightX + tremble
+    rightY = show.rightY
+  }
+  if (ending) {
+    leftY -= fall.fistsUp
+    rightY -= fall.fistsUp
+  }
+
+  // His coat and legs behind him, and the key on his back, when he is down on the floor.
+  if (low) {
+    const tailX = behind > 0 ? middle + FISTS_TAIL_DX : middle - FISTS_TAIL_DX - FISTS_TAIL_W
+    n = put(sprites, n, 'fists-key', middle + behind * 30 - FISTS_KEY_W / 2, FISTS_FLOOR_Y - (pose.low === 'ram' ? 66 : 62) + dy, FISTS_KEY_W, FISTS_KEY_H, 3)
+    n = put(sprites, n, 'fists-tail', tailX, FISTS_FLOOR_Y - FISTS_TAIL_H + dy, FISTS_TAIL_W, FISTS_TAIL_H, pose.tail, behind < 0)
+  }
+
+  // The chain arms run shoulder to fist in every position, behind the body and the fist. In the fall
+  // they end in the empty sleeves.
+  const shoulderY = FISTS_FLOOR_Y - pose.shoulderUp + dy
+  const leftAx = middle + (pose.low === 'ram' ? behind : -1) * pose.shoulderDx
+  const rightAx = middle + (pose.low === 'ram' ? behind : 1) * pose.shoulderDx
+  if (ending && !fall.armed) {
+    n = putChain(sprites, n, 'fists-chain-left', leftAx + fall.leftX, shoulderY + fall.leftY, 0, 0, leftAx, shoulderY)
+    n = putChain(sprites, n, 'fists-chain-right', rightAx + fall.rightX, shoulderY + fall.rightY, 0, 0, rightAx, shoulderY)
+  } else {
+    n = putChain(sprites, n, 'fists-chain-left', leftX, leftY, FISTS_FIST_W, FISTS_FIST_H, leftAx, shoulderY)
+    n = putChain(sprites, n, 'fists-chain-right', rightX, rightY, FISTS_FIST_W, FISTS_FIST_H, rightAx, shoulderY)
+  }
+
+  n = put(sprites, n, 'fists-body', FISTS_BODY_X - FISTS_CENTER_X + middle, FISTS_BODY_Y + dy, FISTS_BODY_W, FISTS_BODY_H, pose.frame, pose.flip)
+
+  // The hat, squashed on a hit, and the lamp on it: lit with a glow and a red arrow above it, or dark.
+  // Where he runs with the hat in front, both are part of the body's picture. The lamp is where the rules
+  // have it from the frame he trips on, while the rest of him still falls towards it.
+  const headX = middle + pose.headDx - FISTS_CENTER_X
+  if (pose.hat) {
+    const squashed = show.hitAge >= 0
+    n = put(sprites, n, squashed ? 'fists-hat-squashed' : 'fists-hat', FISTS_HAT_X + headX, FISTS_HAT_Y + dy + pose.headDy, FISTS_HAT_W, FISTS_HAT_H)
+    const lampY = FISTS_LAMP_Y + pose.headDy + (pose.low === 'lying' ? 0 : dy)
+    if (lit) n = put(sprites, n, 'fists-lamp-glow', FISTS_GLOW_X + headX, lampY - 8, FISTS_GLOW_W, FISTS_GLOW_H)
+    n = put(sprites, n, lit ? 'fists-lamp-lit' : 'fists-lamp-dark', FISTS_LAMP_X + headX, lampY, FISTS_LAMP_W, FISTS_LAMP_H)
+    if (lit && state.round === 1) {
+      n = put(sprites, n, 'fists-arrow', FISTS_ARROW_X + headX, lampY - 13, FISTS_ARROW_W, FISTS_ARROW_H)
+    } else if (lit) {
+      n = put(sprites, n, 'fists-arrow-two', middle + pose.headDx - FISTS_ARROW_BIG_W / 2, lampY - 22, FISTS_ARROW_BIG_W, FISTS_ARROW_TWO_H)
     }
   }
 
-  // The two fists wherever their round has them; the right one drops away in the ending.
-  fistsShownBox(state, -1, scratch)
-  const leftX = scratch.x + (state.announceSide === -1 ? trembleX : 0)
-  const leftY = scratch.y + dy
-  fistsShownBox(state, 1, scratch)
-  const rightX = scratch.x + (state.announceSide === 1 ? trembleX : 0)
-  let rightY = scratch.y + dy
-  if (ending) {
-    const t = Math.max(0, show.endingFrame - 4)
-    rightY = scratch.y + Math.min(70, Math.round(0.12 * t * t))
+  // The wind-up key at his side, turning while he stands.
+  if (!low) {
+    const turn = reducedMotion ? 0 : Math.floor(show.keyTurn / FISTS_KEY_TURN_F) & 3
+    n = put(sprites, n, 'fists-key', FISTS_KEY_X - FISTS_CENTER_X + middle, FISTS_KEY_Y + dy + Math.round(pose.headDy * 0.7), FISTS_KEY_W, FISTS_KEY_H, turn)
   }
-
-  // The chain arms run shoulder to fist in every position, behind the body and the fist. In the
-  // ending the right arm is gone with its fist.
-  const shoulderY = FISTS_SHOULDER_Y + dy + (lying ? 24 : 0)
-  const chainLeft = take(sprites, n++)
-  chainLeft.name = 'fists-chain-left'
-  chainLeft.x = leftX
-  chainLeft.y = leftY
-  chainLeft.w = FISTS_FIST_W
-  chainLeft.h = FISTS_FIST_H
-  chainLeft.ax = FISTS_SHOULDER_LEFT_X + dx
-  chainLeft.ay = shoulderY
-  if (!ending) {
-    const chainRight = take(sprites, n++)
-    chainRight.name = 'fists-chain-right'
-    chainRight.x = rightX
-    chainRight.y = rightY
-    chainRight.w = FISTS_FIST_W
-    chainRight.h = FISTS_FIST_H
-    chainRight.ax = FISTS_SHOULDER_RIGHT_X + dx
-    chainRight.ay = shoulderY
-  }
-
-  // Body: the hit face when hit or in the ending, the attacking face while a fist, clap or charge
-  // is on its way.
-  const body = take(sprites, n++)
-  const attacking =
-    state.hp > 0 &&
-    (phase === 'announce' || phase === 'slam' || phase === 'floor' ||
-      phase === 'clap-announce' || phase === 'clap-close' || phase === 'clap-after' ||
-      phase === 'charge-announce' || phase === 'charge')
-  body.name = 'fists-body'
-  // Frame 0 normal, 1 attacking, 2 hit (crosses).
-  body.frame = ending || show.hitAge >= 0 ? 2 : attacking ? 1 : 0
-  body.x = FISTS_BODY_X + dx
-  body.y = FISTS_BODY_Y + dy + drop
-  body.w = FISTS_BODY_W
-  body.h = FISTS_BODY_H
-
-  // The hat, squashed on a hit and as he winds down.
-  const hat = take(sprites, n++)
-  hat.name = ending ? (show.endingFrame >= 20 ? 'fists-hat-squashed' : 'fists-hat') : show.hitAge >= 0 ? 'fists-hat-squashed' : 'fists-hat'
-  hat.x = FISTS_HAT_X + dx
-  hat.y = FISTS_HAT_Y + dy + drop
-  hat.w = FISTS_HAT_W
-  hat.h = FISTS_HAT_H
-
-  // The lamp: lit with a glow and the red arrow above it, or dark. Lying flat it is 53 over the floor.
-  const lampY = (lying ? FISTS_LYING_LAMP_TOP_Y : FISTS_LAMP_Y) + dy
-  if (lit) {
-    const glow = take(sprites, n++)
-    glow.name = 'fists-lamp-glow'
-    glow.x = FISTS_GLOW_X + dx
-    glow.y = lampY - 8
-    glow.w = FISTS_GLOW_W
-    glow.h = FISTS_GLOW_H
-  }
-  const lamp = take(sprites, n++)
-  lamp.name = lit ? 'fists-lamp-lit' : 'fists-lamp-dark'
-  lamp.x = FISTS_LAMP_X + dx
-  lamp.y = lampY
-  lamp.w = FISTS_LAMP_W
-  lamp.h = FISTS_LAMP_H
-  if (lit) {
-    const arrow = take(sprites, n++)
-    arrow.name = 'fists-arrow'
-    arrow.x = FISTS_ARROW_X + dx
-    arrow.y = lampY - 13
-    arrow.w = FISTS_ARROW_W
-    arrow.h = FISTS_ARROW_H
-  }
-
-  // The turning wind-up key: slower and stopped in the ending.
-  const key = take(sprites, n++)
-  key.name = 'fists-key'
-  key.frame = reducedMotion ? 0 : Math.floor(show.keyTurn / FISTS_KEY_TURN_F) & 3
-  key.x = FISTS_KEY_X + dx
-  key.y = FISTS_KEY_Y + dy + drop
-  key.w = FISTS_KEY_W
-  key.h = FISTS_KEY_H
 
   // The fists themselves, the right one mirrored so both thumbs face him.
-  const left = take(sprites, n++)
-  left.name = 'fists-fist'
-  left.x = leftX
-  left.y = leftY
-  left.w = FISTS_FIST_W
-  left.h = FISTS_FIST_H
-  const right = take(sprites, n++)
-  right.name = 'fists-fist'
-  right.x = rightX
-  right.y = rightY
-  right.w = FISTS_FIST_W
-  right.h = FISTS_FIST_H
-  right.flip = true
+  n = put(sprites, n, 'fists-fist', leftX, leftY, FISTS_FIST_W, FISTS_FIST_H)
+  n = put(sprites, n, 'fists-fist', rightX, rightY, FISTS_FIST_W, FISTS_FIST_H, undefined, true)
+  if (entrance) return shown(sprites, visible, n)
 
-  // The caught Echo, held between the two fists from the catch until the opening ends, so it is there
-  // as long as the near fist is a step (placeholder shapes).
-  if (!entrance && !ending && state.round === 2 && state.echoCaught !== null) {
-    const echoX = (leftX + FISTS_FIST_W + rightX) / 2 - FISTS_CAUGHT_ECHO_W / 2
-    const echoY = state.stage === 'clap-after' ? state.echoCaught.y : leftY
-    const platform = take(sprites, n++)
-    platform.name = 'echo-platform'
-    platform.x = echoX
-    platform.y = echoY
-    platform.w = FISTS_CAUGHT_ECHO_W
-    platform.h = FISTS_CAUGHT_ECHO_H
-    const ghost = take(sprites, n++)
-    ghost.name = 'echo-ghost'
-    ghost.x = echoX + FISTS_CAUGHT_ECHO_W / 2 - 9
-    ghost.y = echoY - 18
-    ghost.w = 18
-    ghost.h = 18
-  }
-  if (!entrance && !ending && hint.stage !== 'off') n = writeHint(state, hint, moves, reducedMotion, sprites, n, scratch)
-  // The ring on the floor (round 1's slam, round 2's clap) or round 3's stripes along his way, shown
-  // while an attack is under way: over the hint, which never hides it.
-  if (state.hp > 0 && !entrance && !ending) {
-    if (state.round === 1 && phase !== 'rest') {
-      const ring = take(sprites, n++)
-      ring.name = 'fists-ring'
-      ring.x = state.ringX - FISTS_RING_W / 2
-      ring.y = FISTS_RING_Y
-      ring.w = FISTS_RING_W
-      ring.h = FISTS_RING_H
-    } else if (state.round === 2 && (phase === 'clap-announce' || phase === 'clap-close' || phase === 'clap-after')) {
-      const ring = take(sprites, n++)
-      ring.name = 'fists-ring'
-      ring.x = state.targetX - FISTS_RING_W / 2
-      ring.y = FISTS_RING_Y
-      ring.w = FISTS_RING_W
-      ring.h = FISTS_RING_H
-      // The fists close from both sides: the floor under their whole way is marked too.
-      for (let side = -1; side <= 1; side += 2) {
-        const mark = take(sprites, n++)
-        mark.name = 'fists-ring'
-        mark.x = stripeX(state.targetX + side * (FISTS_CLAP_HALF_W - FISTS_RING_W / 2) - FISTS_RING_W / 2)
-        mark.y = FISTS_RING_Y
-        mark.w = FISTS_RING_W
-        mark.h = FISTS_RING_H
-      }
-    } else if (state.round === 3 && (phase === 'charge-announce' || phase === 'charge')) {
-      // Stripes along his way: from his own back, where his first step still hurts, to the wall.
-      const back = FISTS_CENTER_X - (state.chargeDir * FISTS_CHARGE_W) / 2
-      const way = state.chargeDir < 0 ? back - FISTS_ROOM_LEFT : FISTS_ROOM_RIGHT - back
-      for (let d = 0; d < way; d += FISTS_RING_W) {
-        const x = stripeX(state.chargeDir < 0 ? back - d - FISTS_RING_W : back + d)
-        const stripe = take(sprites, n++)
-        stripe.name = 'fists-ring'
-        stripe.x = x
-        stripe.y = FISTS_RING_Y
-        stripe.w = FISTS_RING_W
-        stripe.h = FISTS_RING_H
+  if (!ending) {
+    // The caught Echo, held between the two fists from the catch until the opening ends, so it is there
+    // as long as the near fist is a step, with a ring over it that runs out with the opening.
+    if (state.round === 2 && state.echoCaught !== null) {
+      const echoX = (leftX + FISTS_FIST_W + rightX) / 2 - FISTS_CAUGHT_ECHO_W / 2
+      const echoY = state.stage === 'clap-after' ? state.echoCaught.y : leftY
+      n = put(sprites, n, 'echo-platform', echoX, echoY, FISTS_CAUGHT_ECHO_W, FISTS_CAUGHT_ECHO_H)
+      n = put(sprites, n, 'echo-ghost', echoX + FISTS_CAUGHT_ECHO_W / 2 - 9, echoY - 17, 18, 18)
+      if (phase === 'stuck') {
+        const left = Math.ceil(((FISTS_OPEN_CLOCK_F - f) / FISTS_OPEN_CLOCK_F) * OPENING_PARTS)
+        n = put(sprites, n, 'echo-timer-ring', echoX + FISTS_CAUGHT_ECHO_W / 2 - 6, echoY - 31, 13, 13, left)
+        // The near fist is the way up, until he stands on it.
+        if (!show.onFist && state.stuckSide !== 0) {
+          const x = fistsNearFistX(state.stuckSide) + (FISTS_FIST_W - FISTS_ARROW_BIG_W) / 2
+          n = put(sprites, n, 'fists-arrow-one', x, FISTS_STUCK_FIST_Y - 12, FISTS_ARROW_BIG_W, FISTS_ARROW_ONE_H)
+        }
       }
     }
+    n = writeEffects(state, phase, show, pose, leftX, leftY, rightX, reducedMotion, sprites, n)
+    if (hint.stage !== 'off') n = writeHint(state, hint, moves, reducedMotion, sprites, n, scratch)
+    // The floor's marks lie over the hint, which never hides them.
+    if (state.hp > 0) n = writeMarks(state, phase, reducedMotion, sprites, n)
   }
   // Stars around the hat while the hit pose is up.
-  if (state.hp > 0 && !ending && show.hitAge >= 0) {
-    const stars = take(sprites, n++)
-    stars.name = 'fists-stars'
-    stars.x = FISTS_STARS_X + dx
-    stars.y = FISTS_STARS_Y + drop
-    stars.w = FISTS_STARS_W
-    stars.h = FISTS_STARS_H
+  if (show.hitAge >= 0 && (state.hp > 0 || ending)) {
+    n = put(sprites, n, 'fists-stars', FISTS_STARS_X - FISTS_CENTER_X + middle, FISTS_STARS_Y + pose.headDy, FISTS_STARS_W, FISTS_STARS_H)
   }
-  // The bubble after a wrong landing: a clock for a dark lamp, an Echo otherwise.
+  // The bubble after a wrong landing: a clock for a dark lamp, else what this round is missing.
   if (state.hp > 0 && !ending && show.bumpAge >= 0) {
-    const bubble = take(sprites, n++)
-    bubble.name = show.bumpKind === 'lamp-dark' ? 'fists-bubble-clang' : 'fists-bubble-clonk'
-    bubble.x = show.bumpSide < 0 ? FISTS_BUBBLE_X + dx : 2 * state.bossX - FISTS_BUBBLE_X - FISTS_BUBBLE_W
-    bubble.flip = show.bumpSide > 0 ? true : undefined
-    bubble.y = FISTS_BUBBLE_Y
-    bubble.w = FISTS_BUBBLE_W
-    bubble.h = FISTS_BUBBLE_H
+    const x = show.bumpSide < 0 ? FISTS_BUBBLE_X - FISTS_CENTER_X + state.bossX : FISTS_CENTER_X + state.bossX - FISTS_BUBBLE_X - FISTS_BUBBLE_W
+    n = put(sprites, n, BUBBLES[show.bumpKind ?? 'body'], x, FISTS_BUBBLE_Y, FISTS_BUBBLE_W, FISTS_BUBBLE_H, undefined, show.bumpSide > 0)
   }
-  // The visible list holds the same objects in order, its length the count shown this frame: the
-  // list object keeps its identity, so no per-frame array is built.
+  return shown(sprites, visible, n)
+}
+
+const BUBBLES: Readonly<Record<FistsBumpReason, string>> = {
+  'lamp-dark': 'fists-bubble-clang',
+  body: 'fists-bubble-clonk',
+  'clap-echo': 'fists-bubble-clap',
+  'charge-echo': 'fists-bubble-charge',
+}
+
+/**
+ * The visible list holds the same objects in order, its length the count shown this frame: the list
+ * object keeps its identity, so no per-frame array is built.
+ */
+function shown(sprites: MutableSprite[], visible: MutableSprite[], n: number): readonly BossSprite[] {
   for (let i = 0; i < n; i += 1) visible[i] = sprites[i]
   visible.length = n
   return visible as readonly BossSprite[]
+}
+
+/** Steam, streaks, bangs and the stars over a dazed head. */
+function writeEffects(
+  state: FistsState, phase: FistsPhase, show: Show, pose: FistsPose, leftX: number, leftY: number, rightX: number,
+  reducedMotion: boolean, sprites: MutableSprite[], n: number,
+): number {
+  const f = state.stageFrame
+  // Between two rounds he boils: steam from both sides of his collar.
+  if (show.changeAge >= FISTS_CHANGE_STEAM_F) {
+    const puff = reducedMotion ? 2 : Math.floor((show.changeAge - FISTS_CHANGE_STEAM_F) / 6) % 4
+    if (puff < 3) {
+      n = put(sprites, n, 'fists-steam', state.bossX - 18 - FISTS_STEAM_W, FISTS_STEAM_Y, FISTS_STEAM_W, FISTS_STEAM_H, puff)
+      n = put(sprites, n, 'fists-steam', state.bossX + 18, FISTS_STEAM_Y, FISTS_STEAM_W, FISTS_STEAM_H, puff, true)
+    }
+  }
+  if (phase === 'clap-close') {
+    const y = leftY + (FISTS_FIST_H - FISTS_SPEED_H) / 2
+    const from = leftX - FISTS_SPEED_W - 2
+    const to = rightX + FISTS_FIST_W + 2
+    // Not across his own face.
+    if (clearOfBody(state, from)) n = put(sprites, n, 'fists-speed', from, y, FISTS_SPEED_W, FISTS_SPEED_H)
+    if (clearOfBody(state, to)) n = put(sprites, n, 'fists-speed', to, y, FISTS_SPEED_W, FISTS_SPEED_H, undefined, true)
+  }
+  // Fist on fist, and the Echo that bursts when they come loose.
+  if (phase === 'clap-after' || (phase === 'loose' && f < FISTS_BANG_F)) {
+    n = putBang(sprites, n, (leftX + FISTS_FIST_W + rightX) / 2, leftY + FISTS_FIST_H / 2)
+  }
+  if (phase === 'charge' && !reducedMotion) {
+    const x = state.bossX - state.chargeDir * 122 - FISTS_SPEED_W / 2
+    n = put(sprites, n, 'fists-speed', x + (f % 4 < 2 ? 3 : 0), FISTS_FLOOR_Y - 34, FISTS_SPEED_W, FISTS_SPEED_H, undefined, state.chargeDir > 0)
+  }
+  // The hat against the wall, or into the Echo.
+  if ((phase === 'crash' || phase === 'lying') && f < FISTS_BANG_F) {
+    n = putBang(sprites, n, state.bossX + pose.facing * (FISTS_CHARGE_W / 2), FISTS_FLOOR_Y - 20)
+  }
+  // The stars over him go out one after the other, as the opening does.
+  if (phase === 'lying' || (phase === 'crash' && f >= FISTS_BANG_F) || phase === 'miss') {
+    const count = phase === 'lying' ? Math.ceil(((FISTS_OPEN_CLOCK_F - f) / FISTS_OPEN_CLOCK_F) * STARS) : 2
+    const y = phase === 'lying' ? FISTS_LYING_BODY_TOP_Y + 10 : FISTS_HAT_Y + FISTS_HAT_H - 4
+    for (let i = 0; i < count; i += 1) {
+      const a = ((i / STARS) + (reducedMotion ? 0.06 : f / 100)) * Math.PI * 2
+      n = put(sprites, n, 'fists-star', state.bossX + Math.cos(a) * 33 - 4, y + Math.sin(a) * 6 - 4, FISTS_STAR_S, FISTS_STAR_S)
+    }
+  }
+  return n
+}
+
+function clearOfBody(state: FistsState, x: number): boolean {
+  return x + FISTS_SPEED_W <= state.bossX - FISTS_BODY_W / 2 || x >= state.bossX + FISTS_BODY_W / 2
+}
+
+function putBang(sprites: MutableSprite[], n: number, x: number, y: number): number {
+  return put(sprites, n, 'fists-bang', x - FISTS_BANG_W / 2, y - FISTS_BANG_H / 2, FISTS_BANG_W, FISTS_BANG_H)
 }
 
 /** A mark's x on the floor, moved in from the wall it would reach into. */

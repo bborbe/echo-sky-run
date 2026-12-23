@@ -2869,20 +2869,10 @@ export class WorldPainter {
     const dy = by - ay
     const len = Math.sqrt(dx * dx + dy * dy)
     const links = Math.max(2, Math.round(len / 4))
-    const p = this.palette
+    const link = this.frame('fists-link', 0, 1)
     for (let i = 0; i <= links; i += 1) {
       const t = i / links
-      const px = Math.round(ax + dx * t)
-      const py = Math.round(ay + dy * t)
-      ctx.fillStyle = p.outline
-      ctx.fillRect(px - 3, py - 2, 6, 4)
-      ctx.fillRect(px - 2, py - 3, 4, 6)
-      ctx.fillStyle = p.steel
-      ctx.fillRect(px - 2, py - 2, 4, 4)
-      ctx.fillStyle = p.steelLight
-      ctx.fillRect(px - 2, py - 2, 2, 2)
-      ctx.fillStyle = p.steelDeep
-      ctx.fillRect(px + 1, py + 1, 2, 1)
+      ctx.drawImage(link, Math.round(ax + dx * t) - 3, Math.round(ay + dy * t) - 3)
     }
   }
 

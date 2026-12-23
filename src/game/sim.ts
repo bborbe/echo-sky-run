@@ -261,8 +261,8 @@ export interface BossHook {
   entranceStep?(skip: boolean): void
   /** FISTS: start the short clear ending after the winning hit. */
   beginEnding?(): void
-  /** FISTS: advance the clear ending one fixed step; true while it still shows. */
-  stepEnding?(): boolean
+  /** FISTS: advance the clear ending one fixed step; true while it still shows. `skip` shortens it (a new key). */
+  stepEnding?(skip?: boolean): boolean
   /** FISTS: the player's reduced-motion setting — no tremble, no turning key. */
   setReducedMotion?(on: boolean): void
   /**
@@ -333,6 +333,9 @@ export interface BossStatus {
   readonly endingFrame?: number
   /** FISTS: the lamp is lit, so a landing on it is a hit. Absent on every other boss. */
   readonly lampLit?: boolean
+  /** FISTS: his middle x, which round 3 moves, and the stamps and steps he has made so far. */
+  readonly bossX?: number
+  readonly steps?: number
   /** True when the boss raises its own hit cue (FISTS); the shell then skips the Baron's `baron-hit`. */
   readonly ownHitSound?: boolean
 }
