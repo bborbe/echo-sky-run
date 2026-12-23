@@ -99,7 +99,7 @@ export class Pilot {
 
   /** Walk to the column (his left edge) and stand there. */
   walkTo(col: number, limit = 1500): void {
-    this.until(`walk to ${col}`, () => Math.abs(this.sim.player.x - col * TILE) <= 3 && this.sim.player.vx === 0 && this.sim.player.grounded, () => this.steer(col), limit)
+    this.until(`walk to ${col}`, () => Math.abs(this.sim.player.x - col * TILE) <= 3 && this.sim.player.vx === 0 && this.sim.player.grounded, () => ({ ...this.steer(col), sprint: this.run }), limit)
   }
 
   /** Go right, or left, until his left edge has passed the column. */

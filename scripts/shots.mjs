@@ -173,6 +173,12 @@ const POSES = [
   { name: '4-3-lift', query: '?level=4-3&x=960&y=466' },
   { name: '4-3-slit', query: '?level=4-3&x=1248&y=290' },
   { name: '4-3-pit', query: '?level=4-3&x=1664&y=290' },
+  // 4-4's: the spawn with its board, the saw's shaft, the chimney's lift, the stream's switch, and the flood with the storm.
+  { name: '4-4', query: '?level=4-4' },
+  { name: '4-4-shaft', query: '?level=4-4&x=120&y=560' },
+  { name: '4-4-lift', query: '?level=4-4&x=440&y=330' },
+  { name: '4-4-stream', query: '?level=4-4&x=1320&y=360' },
+  { name: '4-4-flood', query: '?level=4-4&x=1880&y=160' },
   // The old 1-4's own palette: the furnace-amber sky and the charcoal ground from the spawn.
   { name: 'old-1-4', query: '?level=test-old-1-4' },
 

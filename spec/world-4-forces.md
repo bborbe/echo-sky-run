@@ -3,9 +3,9 @@
 The world 4 section of [[Echo Sky Run Game Description]] (vault), kept in the repo so the engine's
 force constants can be asserted against the same numbers a level author reads.
 `src/game/forces-spec.test.ts` parses the table below; the vault page is canonical and carries the
-identical four rows.
+identical seven rows.
 
-Four forces act on Pip and on a live Echo. Every number is per frame at the fixed 60 Hz step
+Seven forces act on Pip and on a live Echo. Every number is per frame at the fixed 60 Hz step
 (logical px, from the game description § 5 Physics).
 
 | Force | Pip | Echo |
