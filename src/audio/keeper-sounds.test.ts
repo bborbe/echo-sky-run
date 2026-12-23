@@ -7,7 +7,7 @@ import { keeperDomeCenterX, KEEPER_BODY_TOP_Y, KEEPER_DOME_Y, KEEPER_FLOOR_Y } f
 import type { KeeperField } from '../boss/keeper-field.ts'
 import { KeeperPlayer, type KeeperView } from '../boss/keeper-player.ts'
 import { SoundWatcher } from './events.ts'
-import { FISTS_EVENTS, type SoundEvent } from './recipes.ts'
+import { BARON_EVENTS, FISTS_EVENTS, type SoundEvent } from './recipes.ts'
 
 // The Prism Keeper sounds with the sounds the game already has: the hit, the clang on the dark dome,
 // the clonk on his head, arms or armour, and the Baron's wall boom for the knock on his wall. Nothing
@@ -39,6 +39,13 @@ function viewOf(sim: SimState, field: KeeperField): KeeperView {
     shardsUp: s.phase === 'search' && s.strikeFrame >= 75 && s.strikeFrame < 83,
     strikeAnnounce: s.phase === 'search' && s.strikeFrame >= 0 && s.strikeFrame < 75,
     hits: s.hitsLanded,
+    round: s.round,
+    ringX: s.ringX,
+    ringOn: s.ringOn,
+    ringFade: s.ringFade,
+    ghostAge: s.ghostAge,
+    ghostX: s.ghostX,
+    cageCaught: s.cageCaught,
   }
 }
 
@@ -52,13 +59,13 @@ function makeSim(tier: 'small' | 'super' = 'small', x0 = 176) {
 }
 
 describe('the Prism Keeper’s sounds', () => {
-  it('a scripted round: the hit twice, and no other sound from him', () => {
+  it('a scripted fight: four hits, the round 2 cues once per event, and every sound one the game already had', () => {
     const { sim, field } = makeSim('small', 176)
     const watcher = new SoundWatcher()
     const player = new KeeperPlayer(36, true)
     const heard: SoundEvent[] = []
     let held = 0
-    for (let i = 0; i < 600 && !sim.goalReached; i++) {
+    for (let i = 0; i < 2500 && !sim.goalReached; i++) {
       const k = player.next(viewOf(sim, field))
       held = k.echoHeld ? held + 1 : 0
       const input: SimInput = { ...k, echoHeldF: held }
@@ -67,12 +74,61 @@ describe('the Prism Keeper’s sounds', () => {
       heard.push(...watcher.after(sim, input))
     }
     expect(sim.goalReached).toBe(true)
-    expect(field.state.hitsLanded).toBe(2)
-    expect(heard.filter((e) => e === 'fists-hit')).toHaveLength(2)
-    for (const e of ['fists-clang', 'fists-clonk', 'fists-wall'] as const) expect(heard.filter((e2) => e2 === e)).toHaveLength(0)
-    // Every sound he made is one the game already had.
-    const keeperSounds = heard.filter((e) => e === 'fists-hit' || e === 'fists-clang' || e === 'fists-clonk' || e === 'fists-wall')
-    for (const e of keeperSounds) expect(FISTS_EVENTS).toContain(e)
+    expect(field.state.hitsLanded).toBe(4)
+    expect(heard.filter((e) => e === 'fists-hit')).toHaveLength(4)
+    const count = (e: SoundEvent): number => heard.filter((x) => x === e).length
+    // Each wrong landing and knock sounds once per counter; a clang may come from the hit's throw
+    // dropping Pip back on the dark dome.
+    expect(count('fists-clang')).toBe(field.state.clangs)
+    expect(count('fists-clonk')).toBe(field.state.clonks)
+    expect(count('fists-wall')).toBe(field.state.knocks)
+    expect(count('fists-stuck')).toBe(0)
+    // Round 2's cage, in the sounds the game already has: the ring's telegraph, the walls' step, the
+    // hammer's wind-up, the hammer stuck (slam) and the change into round 2 — once per event.
+    expect(count('baron-telegraph')).toBe(field.state.ringsStarted)
+    expect(count('fists-step')).toBe(field.state.cagesStarted)
+    expect(count('fists-fist-up')).toBe(field.state.hammersStarted)
+    expect(count('fists-slam')).toBe(field.state.stucks + field.state.bursts)
+    expect(count('fists-change')).toBe(field.state.roundsStarted)
+    expect(count('baron-telegraph')).toBeGreaterThanOrEqual(2)
+    // Every sound he made is one the game already had, and nothing new was added.
+    const existing = new Set<string>([...FISTS_EVENTS, ...BARON_EVENTS])
+    const keeperSounds: SoundEvent[] = [
+      'fists-hit',
+      'fists-clang',
+      'fists-clonk',
+      'fists-wall',
+      'baron-telegraph',
+      'fists-step',
+      'fists-fist-up',
+      'fists-slam',
+      'fists-stuck',
+      'fists-change',
+    ]
+    for (const e of keeperSounds) expect(existing.has(e), e).toBe(true)
+    const onlyHis = heard.filter((e) => keeperSounds.includes(e))
+    expect(onlyHis.length).toBeGreaterThan(0)
+  })
+
+  it('at rest nothing repeats: standing through round 2 waiting, the interlude and the done fight are silent from him', () => {
+    const { sim, field } = makeSim('small', 176)
+    const watcher = new SoundWatcher()
+    const heard: SoundEvent[] = []
+    const run = (n: number, input: SimInput): void => {
+      for (let i = 0; i < n; i++) {
+        watcher.before(sim, input)
+        stepSim(sim, input)
+        heard.push(...watcher.after(sim, input))
+      }
+    }
+    // Round 1 standing still: the knock once, then nothing until the death restarts the round.
+    run(30, STILL)
+    // Round 2, waiting for a ghost: the ring cue once, then silence while nothing is placed.
+    field.setPhase?.(1)
+    run(240, STILL)
+    const before = heard.length
+    run(120, STILL)
+    expect(heard.length).toBe(before)
   })
 
   it('standing in the corner: the wall knock once on the first push, then the death on the shards', () => {

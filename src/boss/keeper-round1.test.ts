@@ -11,6 +11,7 @@ import { KEEPER_GOAL_COL, KEEPER_ROOM_COLS, KEEPER_ROOM_ROWS, KEEPER_SPAWN_COL, 
 import {
   keeperDomeCenterX,
   keeperDomeLit,
+  KEEPER_DOME_Y,
   keeperShardsUp,
   keeperStrikeAnnounce,
   KEEPER_FLOOR_Y,
@@ -53,6 +54,13 @@ function viewOf(sim: SimState, field: KeeperField): KeeperView {
     shardsUp: keeperShardsUp(s),
     strikeAnnounce: keeperStrikeAnnounce(s),
     hits: s.hitsLanded,
+    round: s.round,
+    ringX: s.ringX,
+    ringOn: s.ringOn,
+    ringFade: s.ringFade,
+    ghostAge: s.ghostAge,
+    ghostX: s.ghostX,
+    cageCaught: s.cageCaught,
   }
 }
 
@@ -93,6 +101,8 @@ interface Outcome {
   deaths: number
   warpSpares: number[]
   domeSpares: number[]
+  /** Successful warps after the first hit and before the second. */
+  warpsAfterFirstHit: number
 }
 
 /** Play round 1 with the scripted player from `x0`, and measure the spare times of every warp and dome hit. */
@@ -106,10 +116,12 @@ function scriptedRound(x0: number, tier: 'small' | 'super', react: number): Outc
   let warpFiredBefore = false
   const warpSpares: number[] = []
   const domeSpares: number[] = []
-  for (let i = 0; i < 1500 && !sim.goalReached; i++) {
+  let warpsAfterFirstHit = 0
+  for (let i = 0; i < 1500 && field.state.hitsLanded < 2; i++) {
     const hitsBefore = field.state.hitsLanded
     const echoesBefore = sim.field.echoes.length
     driver.play(player)
+    if (sim.warpFired && !warpFiredBefore && !sim.warpRefused && field.state.hitsLanded === 1) warpsAfterFirstHit += 1
     const s = field.state
     if (s.phase === 'search' && lastPhase === 'push') searchStart = sim.frames
     if (sim.field.echoes.length > echoesBefore) placement = sim.frames
@@ -128,7 +140,7 @@ function scriptedRound(x0: number, tier: 'small' | 'super', react: number): Outc
     if (s.phase === 'turn' || s.phase === 'done') searchStart = -1
     if (s.phase !== lastPhase) lastPhase = s.phase
   }
-  return { win: sim.goalReached, frames: sim.frames, deaths: sim.deaths, warpSpares, domeSpares }
+  return { win: field.state.hitsLanded >= 2, frames: sim.frames, deaths: sim.deaths, warpSpares, domeSpares, warpsAfterFirstHit }
 }
 
 /** True while Pip's box overlaps the Keeper's wall box (the wall is on). */
@@ -401,5 +413,77 @@ describe('the second hit', () => {
     const o = scriptedRound(176, 'small', 36)
     expect(o.win).toBe(true)
     expect(o.deaths).toBe(0)
+    // Every hit costs a warp: the second one needed one made after the first.
+    expect(o.warpsAfterFirstHit).toBeGreaterThanOrEqual(1)
+  })
+
+  it('a hit throws Pip over his head to the far side of where the wall grows, without harm, and control is back quickly', () => {
+    const { sim, field } = makeSim('small', 176)
+    const driver = new Driver(sim, field)
+    const player = new KeeperPlayer(36, true)
+    for (let i = 0; i < 600 && field.state.hitsLanded === 0; i++) driver.play(player)
+    expect(field.state.hitsLanded).toBe(1)
+    const s = field.state
+    expect(s.phase).toBe('turn')
+    // Thrown towards the side he turns to (dir after the turn), over his head.
+    expect(sim.player.vx).toBeGreaterThan(0)
+    expect(sim.player.vy).toBeLessThan(0)
+    expect(s.dir).toBe(1)
+    expect(sim.deaths).toBe(0)
+    expect(sim.power).toBe('small')
+    // Control is back quickly: holding against the throw turns him round within half a second.
+    const vx0 = sim.player.vx
+    let reversedAt = -1
+    for (let i = 0; i < 40 && reversedAt < 0; i++) {
+      driver.step({ left: true, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false, echoHeld: false })
+      if (sim.player.vx < 0 && vx0 > 0) reversedAt = i
+    }
+    expect(reversedAt).toBeGreaterThanOrEqual(0)
+    expect(reversedAt).toBeLessThanOrEqual(30)
+    expect(sim.deaths).toBe(0)
+    expect(field.state.hitsLanded).toBe(1)
+  })
+
+  it('Pip behind him during the turn: he waits, looks back over his shoulder, the dome stays dark, and Pip walks through him', () => {
+    const { sim, field } = makeSim('small', 176)
+    const driver = new Driver(sim, field)
+    const player = new KeeperPlayer(36, true)
+    const still = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false, echoHeld: false }
+    for (let i = 0; i < 600 && field.state.hitsLanded === 0; i++) driver.play(player)
+    expect(field.state.hitsLanded).toBe(1)
+    const s = field.state
+    // Behind him: on his back side, clear of the place the wall will grow (dir +1: body .. body+56, wall at body+56).
+    const wx = s.bodyX + 56
+    sim.player.x = s.bodyX - 30
+    sim.player.y = KEEPER_FLOOR_Y - sim.player.h
+    sim.player.vx = 0
+    sim.player.vy = 0
+    for (let i = 0; i < 90; i++) {
+      driver.step(still)
+      expect(field.state.phase).toBe('turn')
+      expect(field.state.wallOn).toBe(false)
+      expect(field.state.lookingBack).toBe(true)
+      expect(keeperDomeLit(field.state)).toBe(false)
+      expect(sim.deaths).toBe(0)
+    }
+    // A landing on the dark dome is only a clang.
+    sim.player.x = s.bodyX + 14 - 6
+    sim.player.y = KEEPER_DOME_Y - 30
+    sim.player.vy = 0
+    sim.player.grounded = false
+    for (let i = 0; i < 24; i++) driver.step(still)
+    expect(field.state.hitsLanded).toBe(1)
+    expect(field.state.clangs).toBeGreaterThanOrEqual(1)
+    // Walk right through him to the far side of where the wall will stand: the wall grows there at once.
+    sim.player.x = s.bodyX - 30
+    sim.player.y = KEEPER_FLOOR_Y - sim.player.h
+    sim.player.vx = 0
+    sim.player.vy = 0
+    for (let i = 0; i < 120 && field.state.wallOn === false; i++) driver.step({ ...still, right: true })
+    expect(field.state.wallOn).toBe(true)
+    expect(field.state.wallX).toBe(wx)
+    expect(sim.player.x).toBeGreaterThanOrEqual(wx + KEEPER_WALL_W)
+    expect(sim.deaths).toBe(0)
+    expect(field.state.hitsLanded).toBe(1)
   })
 })

@@ -293,12 +293,23 @@ export interface BossHook {
    * before the warp and before Pip's own step, so neither ends up inside it. Optional, so every boss
    * without one and every recorded run is unchanged.
    */
-  stepWall?(px: number, py: number, pw: number, ph: number): void
+  stepWall?(px: number, py: number, pw: number, ph: number, echoes?: readonly BossEcho[]): void
   /**
    * The wall the boss moves himself this frame, or absent. It is pushed and solid to Pip exactly as a
    * level's moving wall is, and refused to the warp.
    */
   readonly wall?: BossWall
+  /**
+   * More walls the boss moves himself this frame (the Prism Keeper's two cage walls). Each is stepped
+   * and refused to the warp exactly as `wall` is. Optional, so no other boss changes.
+   */
+  readonly walls?: readonly BossWall[]
+  /**
+   * Asked right after `strike` returned true: the velocity the hit gives Pip instead of the plain
+   * stomp bounce (the Prism Keeper's throw over his head). Optional, so every boss without it keeps
+   * the bounce.
+   */
+  strikeBump?(px: number, py: number, pw: number, ph: number): BossBump | null
 }
 
 /** A wall a boss moves himself: the same shape a level's moving wall has, for the same push. */
@@ -383,6 +394,14 @@ export interface BossStatus {
   readonly claps?: number
   /** KEEPER: knocks on his wall — the first push's free warning that Pip stood in the corner. */
   readonly knocks?: number
+  /** KEEPER: each round-2 event counted once, for the sounds that follow them. */
+  readonly rings?: number
+  readonly cages?: number
+  readonly hammers?: number
+  readonly stucks?: number
+  readonly bursts?: number
+  readonly scratches?: number
+  readonly rounds?: number
   /** True when the boss raises its own hit cue (FISTS); the shell then skips the Baron's `baron-hit`. */
   readonly ownHitSound?: boolean
 }
@@ -1515,9 +1534,13 @@ function stepMovingWalls(sim: SimState): void {
   }
   // A boss that moves a wall himself: its wall is the same solid, in the same place in the step.
   if (sim.boss === null || sim.boss.stepWall === undefined) return
-  sim.boss.stepWall(p.x, p.y, PLAYER_W, p.h)
+  sim.boss.stepWall(p.x, p.y, PLAYER_W, p.h, sim.field.echoes)
   const bossWall = sim.boss.wall
   if (bossWall !== undefined) stepBossWall(sim, bossWall)
+  const bossWalls = sim.boss.walls
+  if (bossWalls !== undefined) {
+    for (let i = 0; i < bossWalls.length; i++) stepBossWall(sim, bossWalls[i])
+  }
 }
 
 /**
@@ -1597,6 +1620,10 @@ function fillWarpSolids(sim: SimState): void {
   // The wall a boss moves himself, always refused to the warp, also while it is not solid to Pip.
   const bossWall = sim.boss === null ? undefined : sim.boss.wall
   if (bossWall !== undefined) out.push(bossWall.box)
+  const bossWalls = sim.boss === null ? undefined : sim.boss.walls
+  if (bossWalls !== undefined) {
+    for (let i = 0; i < bossWalls.length; i++) out.push(bossWalls[i].box)
+  }
 }
 
 /**
@@ -1959,7 +1986,13 @@ export function stepSim(sim: SimState, input: SimInput): void {
       sim.field.echoes,
       sim.props.props,
     )) {
-      sim.player.vy = -STOMP_BOUNCE
+      const throwBump = sim.boss.strikeBump?.(sim.player.x, sim.player.y, PLAYER_W, sim.player.h)
+      if (throwBump !== null && throwBump !== undefined) {
+        sim.player.vx = throwBump.vx
+        sim.player.vy = throwBump.vy
+      } else {
+        sim.player.vy = -STOMP_BOUNCE
+      }
       sim.player.grounded = false
     } else if (sim.boss.bump !== undefined) {
       // A landing that was not a hit may still push Pip off (FISTS' CLANG and CLONK); it never

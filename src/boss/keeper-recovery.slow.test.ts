@@ -40,6 +40,13 @@ function viewOf(sim: SimState, field: KeeperField): KeeperView {
     shardsUp: keeperShardsUp(s),
     strikeAnnounce: keeperStrikeAnnounce(s),
     hits: s.hitsLanded,
+    round: s.round,
+    ringX: s.ringX,
+    ringOn: s.ringOn,
+    ringFade: s.ringFade,
+    ghostAge: s.ghostAge,
+    ghostX: s.ghostX,
+    cageCaught: s.cageCaught,
   }
 }
 
@@ -54,7 +61,7 @@ function rng(seed: number): () => number {
 }
 
 describe('never stuck', () => {
-  it('after 1,000 runs with random keys the scripted player still wins round 1 from there', () => {
+  it('after 1,000 runs with random keys the scripted player still wins the fight from there', () => {
     const rnd = rng(0xc0ffee)
     let wins = 0
     const fails: string[] = []
@@ -66,6 +73,9 @@ describe('never stuck', () => {
       const x0 = 16 + rnd() * 268
       sim.player = createPlayer(x0, 192 - h, h)
       sim.power = tier
+      // Half the runs are left in round 1, half are started in round 2 (`?phase=2`).
+      const round2 = k % 2 === 1
+      if (round2) field.setPhase?.(1)
       const frames = 20 + Math.floor(rnd() * 380)
       let inp = { left: false, right: false, jump: false, sprint: false }
       let heldF = 0
@@ -90,7 +100,7 @@ describe('never stuck', () => {
       // Hand over to the scripted player, which has never seen this state before.
       const player = new KeeperPlayer(36, false)
       let hf = 0
-      for (let i = 0; i < 2000 && !sim.goalReached; i++) {
+      for (let i = 0; i < 4000 && !sim.goalReached; i++) {
         const keys = player.next(viewOf(sim, field))
         hf = keys.echoHeld ? hf + 1 : 0
         const input: SimInput = {
@@ -105,10 +115,10 @@ describe('never stuck', () => {
         stepSim(sim, input)
       }
       if (sim.goalReached) wins += 1
-      else fails.push(`${k}: x${x0.toFixed(0)} ${tier} after ${frames} f: ${field.state.phase} hp${field.state.hp} hits${field.state.hitsLanded} deaths${sim.deaths}`)
+      else fails.push(`${k}: x${x0.toFixed(0)} ${tier} r${round2 ? 2 : 1} after ${frames} f: ${field.state.phase} hp${field.state.hp} hits${field.state.hitsLanded} deaths${sim.deaths}`)
     }
-    console.log(`recovery: ${wins}/1000 won round 1 after the random run`)
+    console.log(`recovery: ${wins}/1000 won the fight after the random run`)
     expect(fails).toEqual([])
     expect(wins).toBe(1000)
-  }, 300000)
+  }, 900000)
 })

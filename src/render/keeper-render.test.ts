@@ -1,18 +1,41 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { NO_ASSISTS } from '../game/assists.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { LEVEL_ROWS } from '../levels/test/test-keeper.level.ts'
-import { keeperDomeCenterX, keeperShardsUp, keeperStrikeAnnounce, KEEPER_BODY_H, KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_DOME_HALF_W, KEEPER_DOME_Y, KEEPER_FLOOR_Y, KEEPER_SHARD_H, KEEPER_WALL_H, KEEPER_WALL_TOP_Y, KEEPER_WALL_W } from '../boss/keeper.ts'
-import { keeperBodyFrame, type KeeperField } from '../boss/keeper-field.ts'
+import {
+  keeperDomeCenterX,
+  keeperShardsUp,
+  keeperStrikeAnnounce,
+  keeperStuckDomeCenterX,
+  KEEPER_BODY_H,
+  KEEPER_BODY_TOP_Y,
+  KEEPER_BODY_W,
+  KEEPER_CAGE_RISE_F,
+  KEEPER_DOME_HALF_W,
+  KEEPER_DOME_Y,
+  KEEPER_FLOOR_Y,
+  KEEPER_HAMMER_DOWN_Y,
+  KEEPER_HAMMER_H,
+  KEEPER_HAMMER_W,
+  KEEPER_MUSHROOM_X,
+  KEEPER_SHARD_H,
+  KEEPER_WALL_H,
+  KEEPER_WALL_TOP_Y,
+  KEEPER_WALL_W,
+} from '../boss/keeper.ts'
+import { keeperBodyFrame, KEEPER_CAGE_WALL_H, type KeeperField } from '../boss/keeper-field.ts'
 import { KeeperPlayer } from '../boss/keeper-player.ts'
 import { animation } from './art/catalogue.ts'
+import { KEEPER_BODY } from './art/keeper.ts'
 import { maskSize } from './art/mask.ts'
 
-// The Prism Keeper in plain shapes: every sprite is the size of the hit box it stands for, the poses
-// are all six the plan names, the dome is his back with the Baron's red arrow, and the two lamps show
-// the hits left. The drawing is read through the same `status().sprites` the renderer draws.
+// The Prism Keeper in plain shapes, both rounds: every sprite is the size of the hit box it stands
+// for, the poses are the plan's, the dome is his back with the Baron's red arrow, the two lamps show
+// the hits left, the crown sits on his head in every pose, and round 2's ring, cage walls, hammer
+// and mushroom are exact. The drawing is read through the same `status().sprites` the renderer draws.
 
 const STILL = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false, echoHeld: false }
 
@@ -29,8 +52,42 @@ function sprite(field: KeeperField, name: string) {
   return field.status().sprites?.find((s) => s.name === name)
 }
 
+function viewOf(sim: ReturnType<typeof makeSim>['sim'], field: KeeperField) {
+  const s = field.state
+  const echoes = sim.field.echoes
+  return {
+    px: sim.player.x,
+    py: sim.player.y,
+    pw: 12,
+    ph: sim.player.h,
+    vx: sim.player.vx,
+    vy: sim.player.vy,
+    grounded: sim.player.grounded,
+    frames: sim.frames,
+    echoes: echoes.length,
+    echoX: echoes.length > 0 ? echoes[echoes.length - 1].x + 16 : -1,
+    phase: s.phase,
+    dir: s.dir,
+    bodyX: s.bodyX,
+    wallX: s.wallX,
+    wallOn: s.wallOn,
+    domeX: keeperDomeCenterX(s),
+    domeLit: s.phase !== 'turn' && s.phase !== 'done',
+    shardsUp: keeperShardsUp(s),
+    strikeAnnounce: keeperStrikeAnnounce(s),
+    hits: s.hitsLanded,
+    round: s.round,
+    ringX: s.ringX,
+    ringOn: s.ringOn,
+    ringFade: s.ringFade,
+    ghostAge: s.ghostAge,
+    ghostX: s.ghostX,
+    cageCaught: s.cageCaught,
+  }
+}
+
 describe('the Prism Keeper’s plain shapes', () => {
-  it('draws his body, dome, arrow, wall and two lamps the exact size of their boxes', () => {
+  it('draws his body, dome, arrow, wall, lamps and the glowing mushroom the exact size of their boxes', () => {
     const { field } = makeSim()
     const sprites = field.status().sprites ?? []
     const body = sprite(field, 'keeper-body')
@@ -43,6 +100,8 @@ describe('the Prism Keeper’s plain shapes', () => {
     expect(sprite(field, 'keeper-wall')).toMatchObject({ x: field.state.wallX, y: KEEPER_WALL_TOP_Y, w: KEEPER_WALL_W, h: KEEPER_WALL_H })
     expect(sprites.filter((s) => s.name === 'keeper-lamp-lit')).toHaveLength(2)
     expect(sprite(field, 'keeper-lamp-dark')).toBeUndefined()
+    // The glowing mushroom is in the arena from the start, where the interlude will cage it.
+    expect(sprite(field, 'keeper-mushroom')).toMatchObject({ x: KEEPER_MUSHROOM_X - 8, y: KEEPER_FLOOR_Y - 16, w: 16, h: 16 })
     // Every drawn sprite is exactly its mask: the renderer draws the mask at its own size.
     for (const s of sprites) {
       const size = maskSize(animation(s.name).frames[s.frame ?? 0])
@@ -50,41 +109,39 @@ describe('the Prism Keeper’s plain shapes', () => {
     }
   })
 
-  it('shows all six poses over a round: announcing, pushing, searching, claw raised, hit, turning', () => {
-    // A scripted round shows announce, push, search, hit and turn; standing in the corner on the
-    // second push shows the claw raised.
+  it('the crystal crown sits on his head in every pose', () => {
+    for (let f = 0; f < KEEPER_BODY.length; f += 1) {
+      const mask = KEEPER_BODY[f]
+      const cells: { x: number; y: number }[] = []
+      for (let y = 0; y < mask.length; y += 1) {
+        for (let x = 0; x < mask[y].length; x += 1) {
+          if (mask[y][x] === 'v' || mask[y][x] === 'V') cells.push({ x, y })
+        }
+      }
+      expect(cells.length, `pose ${f}`).toBeGreaterThan(0)
+      const bottom = Math.max(...cells.map((c) => c.y))
+      const xs = cells.filter((c) => c.y === bottom).map((c) => c.x)
+      const minX = Math.min(...xs)
+      const maxX = Math.max(...xs)
+      // Directly under the crown's bottom row is the head (steel 's' or its lit top 'l'), all across it.
+      for (let x = minX; x <= maxX; x += 1) {
+        expect(['s', 'l'], `pose ${f} crown pixel ${x},${bottom}`).toContain(mask[bottom + 1]?.[x])
+      }
+    }
+  })
+
+  it('shows round 1’s poses over a round: announcing, pushing, searching, claw raised, hit, turning, looking back, and watching into the interlude', () => {
     const seen = new Set<number>()
     const { sim, field } = makeSim('small', 176)
     const player = new KeeperPlayer(36, true)
     let held = 0
-    for (let i = 0; i < 600 && !sim.goalReached; i++) {
-      const k = player.next({
-        px: sim.player.x,
-        py: sim.player.y,
-        pw: 12,
-        ph: sim.player.h,
-        vx: sim.player.vx,
-        vy: sim.player.vy,
-        grounded: sim.player.grounded,
-        frames: sim.frames,
-        echoes: sim.field.echoes.length,
-        echoX: sim.field.echoes.length > 0 ? sim.field.echoes[sim.field.echoes.length - 1].x + 16 : -1,
-        phase: field.state.phase,
-        dir: field.state.dir,
-        bodyX: field.state.bodyX,
-        wallX: field.state.wallX,
-        wallOn: field.state.wallOn,
-        domeX: keeperDomeCenterX(field.state),
-        domeLit: field.state.phase !== 'turn' && field.state.phase !== 'done',
-        shardsUp: keeperShardsUp(field.state),
-        strikeAnnounce: keeperStrikeAnnounce(field.state),
-        hits: field.state.hitsLanded,
-      })
+    for (let i = 0; i < 900 && field.state.hitsLanded < 2; i++) {
+      const k = player.next(viewOf(sim, field))
       held = k.echoHeld ? held + 1 : 0
       stepSim(sim, { ...k, echoHeldF: held })
       seen.add(keeperBodyFrame(field.state))
     }
-    expect([...seen].sort()).toEqual([0, 1, 2, 4, 5])
+    expect([...seen].sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
 
     // The claw raised: the first push's knock has no claw, the second push's shards do. Invincible,
     // so the shards stay up to be drawn instead of the hit restarting the round in the same step.
@@ -108,29 +165,9 @@ describe('the Prism Keeper’s plain shapes', () => {
     let held = 0
     let sawTurn = false
     let sawOneLamp = false
-    for (let i = 0; i < 600 && !sim.goalReached; i++) {
-      const k = player.next({
-        px: sim.player.x,
-        py: sim.player.y,
-        pw: 12,
-        ph: sim.player.h,
-        vx: sim.player.vx,
-        vy: sim.player.vy,
-        grounded: sim.player.grounded,
-        frames: sim.frames,
-        echoes: sim.field.echoes.length,
-        echoX: sim.field.echoes.length > 0 ? sim.field.echoes[sim.field.echoes.length - 1].x + 16 : -1,
-        phase: field.state.phase,
-        dir: field.state.dir,
-        bodyX: field.state.bodyX,
-        wallX: field.state.wallX,
-        wallOn: field.state.wallOn,
-        domeX: keeperDomeCenterX(field.state),
-        domeLit: field.state.phase !== 'turn' && field.state.phase !== 'done',
-        shardsUp: keeperShardsUp(field.state),
-        strikeAnnounce: keeperStrikeAnnounce(field.state),
-        hits: field.state.hitsLanded,
-      })
+    let sawRound2Lamp = false
+    for (let i = 0; i < 2500 && !sim.goalReached; i++) {
+      const k = player.next(viewOf(sim, field))
       held = k.echoHeld ? held + 1 : 0
       stepSim(sim, { ...k, echoHeldF: held })
       const sprites = field.status().sprites ?? []
@@ -141,18 +178,104 @@ describe('the Prism Keeper’s plain shapes', () => {
         if (!field.state.wallOn) expect(sprites.find((s) => s.name === 'keeper-wall')).toBeUndefined()
         else expect(sprites.find((s) => s.name === 'keeper-wall')).toMatchObject({ x: field.state.bodyX + KEEPER_BODY_W, y: KEEPER_WALL_TOP_Y })
       }
-      if (field.state.hitsLanded === 1 && field.state.hp === 1) {
+      if (field.state.round === 1 && field.state.hitsLanded === 1 && field.state.hp === 1) {
         sawOneLamp = true
         expect(sprites.filter((s) => s.name === 'keeper-lamp-lit')).toHaveLength(1)
         expect(sprites.filter((s) => s.name === 'keeper-lamp-dark')).toHaveLength(1)
       }
+      if (field.state.round === 2 && field.state.hitsLanded === 3) {
+        sawRound2Lamp = true
+        expect(sprites.filter((s) => s.name === 'keeper-lamp-lit')).toHaveLength(1)
+      }
+      // Round 2 keeps the dome dark and covered except while the hammer is stuck.
+      if (field.state.round === 2 && field.state.phase !== 'stuck' && field.state.phase !== 'recover') {
+        expect(sprites.find((s) => s.name === 'keeper-dome-lit'), field.state.phase).toBeUndefined()
+      }
     }
     expect(sawTurn).toBe(true)
     expect(sawOneLamp).toBe(true)
+    expect(sawRound2Lamp).toBe(true)
     expect(sim.goalReached).toBe(true)
     const last = field.status().sprites ?? []
     expect(last.filter((s) => s.name === 'keeper-lamp-lit')).toHaveLength(0)
     expect(last.find((s) => s.name === 'keeper-wall')).toBeUndefined()
     expect(last.find((s) => s.name === 'keeper-dome-dark')).toBeDefined()
+  })
+
+  it('round 2’s ring, cage walls, hammer and flattened mushroom are the exact sizes of their boxes, and the stuck dome is lit', () => {
+    const { sim, field } = makeSim('small', 254)
+    field.setPhase?.(1)
+    const player = new KeeperPlayer(36, true)
+    let held = 0
+    const seen = new Set<number>()
+    let sawRing = false
+    let sawRise = false
+    let sawCageUp = false
+    let sawHammerUp = false
+    let sawHammerDown = false
+    let sawStuck = false
+    let sawFlat = false
+    for (let i = 0; i < 1500 && !sim.goalReached; i++) {
+      const k = player.next(viewOf(sim, field))
+      held = k.echoHeld ? held + 1 : 0
+      stepSim(sim, { ...k, echoHeldF: held })
+      const s = field.state
+      const sprites = field.status().sprites ?? []
+      for (const sp of sprites) {
+        const size = maskSize(animation(sp.name).frames[sp.frame ?? 0])
+        expect(size, `${sp.name}[${sp.frame ?? 0}]`).toEqual({ w: sp.w, h: sp.h })
+      }
+      if (s.round === 2) seen.add(keeperBodyFrame(s))
+      const ring = sprites.find((sp) => sp.name === 'keeper-ring')
+      if (ring !== undefined) {
+        sawRing = true
+        expect(ring).toMatchObject({ x: s.ringX - 40, y: KEEPER_FLOOR_Y - 8, w: 80, h: 8 })
+        if (s.ringFade) expect(ring.alpha).toBeLessThan(1)
+      }
+      const walls = sprites.filter((sp) => sp.name.startsWith('keeper-cage-wall'))
+      if (walls.length > 0) {
+        expect(walls).toHaveLength(2)
+        expect(walls[0].h).toBeLessThanOrEqual(KEEPER_WALL_H)
+        expect(walls[0].y).toBe(KEEPER_FLOOR_Y - walls[0].h)
+        expect(walls[1].x - (walls[0].x + KEEPER_WALL_W)).toBe(48)
+        if (walls[0].h < KEEPER_WALL_H) sawRise = true
+        else sawCageUp = true
+      }
+      const hammer = sprites.find((sp) => sp.name === 'keeper-hammer')
+      if (hammer !== undefined) {
+        expect(hammer).toMatchObject({ w: KEEPER_HAMMER_W, h: KEEPER_HAMMER_H })
+        if (hammer.y <= KEEPER_WALL_TOP_Y) sawHammerUp = true
+        if (hammer.y >= KEEPER_HAMMER_DOWN_Y) sawHammerDown = true
+      }
+      if (sprites.some((sp) => sp.name === 'keeper-mushroom-flat')) sawFlat = true
+      if (s.phase === 'stuck') {
+        sawStuck = true
+        const dome = sprites.find((sp) => sp.name === 'keeper-dome-lit')
+        expect(dome).toMatchObject({ x: keeperStuckDomeCenterX(s) - KEEPER_DOME_HALF_W, y: KEEPER_DOME_Y })
+        expect(sprites.find((sp) => sp.name === 'fists-arrow')).toBeDefined()
+      }
+    }
+    expect(sim.goalReached).toBe(true)
+    expect(sawRing).toBe(true)
+    expect(sawRise).toBe(true)
+    expect(sawCageUp).toBe(true)
+    expect(sawHammerUp).toBe(true)
+    expect(sawHammerDown).toBe(true)
+    expect(sawStuck).toBe(true)
+    expect(sawFlat).toBe(true)
+    // The poses of round 2: watching, glasses flashing, hanging over the hammer, hit, turning.
+    for (const pose of [7, 8, 9, 4]) expect(seen.has(pose), `pose ${pose}`).toBe(true)
+    // Every rising step's mask is exactly the box height.
+    expect(KEEPER_CAGE_WALL_H).toHaveLength(KEEPER_CAGE_RISE_F)
+  })
+
+  it('Small Pip, Super Pip and the ghost are drawn in front of the boss: the boss sprites come before the Echoes and Pip', () => {
+    const src = readFileSync(new URL('./world.ts', import.meta.url), 'utf8')
+    const boss = src.indexOf('this.drawBossSprites(ctx, state)')
+    const echoes = src.indexOf('this.drawEcho(ctx, echo, state)')
+    const player = src.indexOf('this.drawPlayer(ctx, px, py, state)')
+    expect(boss).toBeGreaterThan(0)
+    expect(echoes).toBeGreaterThan(boss)
+    expect(player).toBeGreaterThan(echoes)
   })
 })

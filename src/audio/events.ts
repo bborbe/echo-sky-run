@@ -152,8 +152,15 @@ export class SoundWatcher {
   private fistsRound = 0
   private fistsSteps = 0
   private fistsClaps = 0
-  /** The Prism Keeper's knocks on his wall before the step. */
+  /** The Prism Keeper's knocks on his wall before the step, and round 2's events counted once each. */
   private keeperKnocks = 0
+  private keeperRings = 0
+  private keeperCages = 0
+  private keeperHammers = 0
+  private keeperStucks = 0
+  private keeperBursts = 0
+  private keeperScratches = 0
+  private keeperRounds = 0
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
   before(sim: SimState, input: SimInput): void {
@@ -202,6 +209,13 @@ export class SoundWatcher {
       this.fistsSteps = boss.steps ?? 0
       this.fistsClaps = boss.claps ?? 0
       this.keeperKnocks = boss.knocks ?? 0
+      this.keeperRings = boss.rings ?? 0
+      this.keeperCages = boss.cages ?? 0
+      this.keeperHammers = boss.hammers ?? 0
+      this.keeperStucks = boss.stucks ?? 0
+      this.keeperBursts = boss.bursts ?? 0
+      this.keeperScratches = boss.scratches ?? 0
+      this.keeperRounds = boss.rounds ?? 0
     }
   }
 
@@ -388,6 +402,17 @@ export class SoundWatcher {
       }
       // The Prism Keeper's knock on his wall: the first push's free warning, in the Baron's own wall boom.
       if (boss.knocks !== undefined && boss.knocks > this.keeperKnocks) out.push('fists-wall')
+      // Round 2's cage, in the sounds the game already has, each once per event it follows: the ring
+      // appearing is the Baron's telegraph, the walls coming up a heavy step, the hammer raised the
+      // wind-up creak, the hammer landing (stuck, or on Pip) the slam, his head scratch the squeak,
+      // and the next round the round change.
+      if (boss.rings !== undefined && boss.rings > this.keeperRings) out.push('baron-telegraph')
+      if (boss.cages !== undefined && boss.cages > this.keeperCages) out.push('fists-step')
+      if (boss.hammers !== undefined && boss.hammers > this.keeperHammers) out.push('fists-fist-up')
+      if (boss.stucks !== undefined && boss.stucks > this.keeperStucks) out.push('fists-slam')
+      if (boss.bursts !== undefined && boss.bursts > this.keeperBursts) out.push('fists-slam')
+      if (boss.scratches !== undefined && boss.scratches > this.keeperScratches) out.push('fists-stuck')
+      if (boss.rounds !== undefined && boss.rounds > this.keeperRounds) out.push('fists-change')
     }
 
     // FISTS has its own fanfare, later: when his works go off in the fall (`fistsFallCue`).

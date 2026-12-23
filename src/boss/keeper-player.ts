@@ -1,15 +1,22 @@
-// A scripted player for the Prism Keeper's round 1, in real keys. Pure and DOM-free: the same
+// A scripted player for the Prism Keeper's two rounds, in real keys. Pure and DOM-free: the same
 // controller drives the simulation in the tests and the keyboard in the browser check.
 //
-// It plays the plan's round 1 the way the plan describes it: jump, leave a ghost in the wall's path,
-// back into the corner, wait until the wall has passed the ghost, hold the Echo key to warp back
-// behind him, and jump on the dome. If it is already on the dome's side of the wall and the dome is
-// lit (after the turn), it goes straight for the dome. Reaction is a delay in frames after the wall
-// clears the ghost and after a warp, as in the paper model.
+// Round 1, as the plan describes it: jump, leave a ghost in the wall's path, back into the corner,
+// wait until the wall has passed the ghost, hold the Echo key to warp back behind him, and jump on
+// the dome. If it is already on the dome's side of the wall and the dome is lit (after the turn), it
+// goes straight for the dome. Reaction is a delay in frames after the wall clears the ghost and after
+// a warp, as in the paper model.
 //
-// Two ways to leave the ghost: the proof player jumps where it stands (`placeInPlace`, like the
-// paper model's player); the recovery player runs to a safe spot first, for a fight a random run
+// Round 2, as the model's player: walk into the middle band, jump in place and leave a ghost at the
+// top of the jump, react, walk away from the ghost until the ring locks, stand still and let the cage
+// close, hold the Echo key the reaction delay after the walls are up (the warp fires on its twelfth
+// frame), then react after the blow and run to the stuck dome and jump on it.
+//
+// Two ways to leave the round 1 ghost: the proof player jumps where it stands (`placeInPlace`, like
+// the paper model's player); the recovery player runs to a safe spot first, for a fight a random run
 // left in any state.
+
+import { keeperStopWallX, type KeeperPhase } from './keeper.ts'
 
 export interface KeeperView {
   /** Pip's box and velocity. */
@@ -27,7 +34,7 @@ export interface KeeperView {
   /** The middle of the newest live Echo, or -1 when none. */
   readonly echoX: number
   /** The Keeper, as his rules expose him. */
-  readonly phase: 'push-announce' | 'push' | 'search' | 'back' | 'turn' | 'done'
+  readonly phase: KeeperPhase
   readonly dir: -1 | 1
   readonly bodyX: number
   readonly wallX: number
@@ -37,6 +44,18 @@ export interface KeeperView {
   readonly shardsUp: boolean
   readonly strikeAnnounce: boolean
   readonly hits: number
+  /** The round the fight is in: 1 the wall, 2 the cage. */
+  readonly round: 1 | 2
+  /** Round 2: the ring's middle, whether it is drawn, and whether it is faded. */
+  readonly ringX: number
+  readonly ringOn: boolean
+  readonly ringFade: boolean
+  /** Round 2: frames since the ring's ghost was left. */
+  readonly ghostAge: number
+  /** Round 2: the ring's ghost middle, or -1 when none. */
+  readonly ghostX: number
+  /** Round 2: Pip was inside when the cage closed. */
+  readonly cageCaught: boolean
 }
 
 export interface KeeperKeys {
@@ -57,6 +76,9 @@ const WALL_W = 16
 const POCKET = 48
 /** The frames after take-off at which the ghost is left: the top of the standing jump. */
 export const KEEPER_ECHO_AIR_F = 22
+/** Round 2: the band of ghost middles the scripted player leaves a ghost in, so the ring can lock. */
+export const KEEPER_GHOST_BAND_LO = 112
+export const KEEPER_GHOST_BAND_HI = 272
 
 const NO_KEYS: KeeperKeys = {
   left: false,
@@ -102,7 +124,7 @@ function wallPassedGhost(v: KeeperView, g: number): boolean {
 export class KeeperPlayer {
   private lastHits = -1
   private lastDir = 0 as -1 | 0 | 1
-  private lastPhase: KeeperView['phase'] | '' = ''
+  private lastPhase: KeeperPhase | '' = ''
   private placed = false
   private ghostX = -1
   private jumpFrame = -1
@@ -113,6 +135,14 @@ export class KeeperPlayer {
   private announceAt = -1
   private holdingJump = false
   private jumpStartedAt = -1
+  // --- round 2
+  private r2Jump = -1
+  private r2GhostX = -1
+  private r2WalkDir = 1 as -1 | 1
+  private r2Hold = 0
+  private r2WarpFrame = -1
+  private r2ClosedFrame = -1
+  private r2StuckAt = -1
 
   readonly react: number
   /** The proof player jumps where it stands, like the paper model; the recovery player runs to a spot first. */
@@ -139,24 +169,112 @@ export class KeeperPlayer {
     this.jumpStartedAt = -1
   }
 
+  private resetRound2(): void {
+    this.r2Jump = -1
+    this.r2GhostX = -1
+    this.r2WalkDir = 1
+    this.r2Hold = 0
+    this.r2WarpFrame = -1
+    this.r2ClosedFrame = -1
+    this.r2StuckAt = -1
+  }
+
   private strikeDome(v: KeeperView): KeeperKeys {
+    // The paper model's strike: jump when a full held jump lands on the spot, braking in time to
+    // arrive over it, and steer over the spot in the air.
+    if (this.holdingJump && v.grounded && v.frames > this.jumpStartedAt + 2) this.holdingJump = false
     const center = v.px + v.pw / 2
     const d = v.domeX - center
-    const move = steer(v.px, v.pw, v.vx, v.domeX)
-    const jumpNow = v.grounded && Math.abs(d) <= 26 && !this.holdingJump
+    const jumpNow = v.grounded && !this.holdingJump && Math.abs(d) <= Math.max(30, Math.abs(v.vx) * 30)
     if (jumpNow) {
       this.holdingJump = true
       this.jumpStartedAt = v.frames
     }
-    const hold = this.holdingJump && v.vy < 0
-    if (this.holdingJump && v.grounded && v.frames > this.jumpStartedAt + 2) this.holdingJump = false
+    const want = d - (v.vx * Math.abs(v.vx)) / (2 * ACCEL)
+    const go = Math.abs(want) > 3
     return keys({
-      left: jumpNow ? false : move.left,
-      right: jumpNow ? false : move.right,
-      jump: jumpNow || hold,
+      left: go && want < 0,
+      right: go && want > 0,
+      jump: jumpNow || this.holdingJump,
       jumpPressed: jumpNow,
       sprint: true,
     })
+  }
+
+  /** Round 2: the cage. */
+  private nextRound2(v: KeeperView): KeeperKeys {
+    if (v.phase === 'done' || v.phase === 'recover') return NO_KEYS
+    if (v.phase === 'cage-wait') {
+      if (v.echoes > 0) return NO_KEYS
+      if (this.r2Jump >= 0) {
+        this.r2Jump += 1
+        const press = this.r2Jump === this.echoAirF
+        if (press) {
+          this.r2GhostX = v.px + v.pw / 2
+          // Walk away from the room's middle: the stuck dome opens on the side of the room's middle,
+          // which is the ghost's side once he has warped back to it.
+          this.r2WalkDir = this.r2GhostX < 192 ? -1 : 1
+        }
+        const hold = this.r2Jump <= this.echoAirF
+        return keys({ jump: hold, jumpPressed: false, echoPressed: press, echoHeld: press })
+      }
+      if (!v.grounded) return NO_KEYS
+      const mid = v.px + v.pw / 2
+      if (mid < KEEPER_GHOST_BAND_LO - 4) {
+        return keys({ ...steer(v.px, v.pw, v.vx, KEEPER_GHOST_BAND_LO), sprint: true })
+      }
+      if (mid > KEEPER_GHOST_BAND_HI + 4) {
+        return keys({ ...steer(v.px, v.pw, v.vx, KEEPER_GHOST_BAND_HI), sprint: true })
+      }
+      if (Math.abs(v.vx) > 0.5) return NO_KEYS
+      this.r2Jump = 0
+      return keys({ jump: true, jumpPressed: true })
+    }
+    if (v.phase === 'ring-follow' || v.phase === 'ring-fade') {
+      // Wait out the reaction, then walk away from the ghost until the ring locks.
+      const k = v.ghostAge + 1
+      if (k >= this.react && this.r2GhostX >= 0) {
+        return keys({ left: this.r2WalkDir < 0, right: this.r2WalkDir > 0, sprint: true })
+      }
+      return NO_KEYS
+    }
+    if (v.phase === 'ring-stay' || v.phase === 'cage-rise') {
+      // Brake and come back to the middle of the ring: the cage closes around him there.
+      const mid = v.px + v.pw / 2
+      if (Math.abs(mid - v.ringX) > 4) {
+        const move = steer(v.px, v.pw, v.vx, v.ringX)
+        return keys({ ...move, sprint: false })
+      }
+      return NO_KEYS
+    }
+    if (v.phase === 'hammer-up') {
+      if (this.r2ClosedFrame < 0) this.r2ClosedFrame = v.frames
+      if (this.r2WarpFrame >= 0) return NO_KEYS
+      if (this.r2Hold > 0) {
+        if (v.echoes === 0) {
+          this.r2WarpFrame = v.frames
+          this.r2Hold = 0
+          return NO_KEYS
+        }
+        if (this.r2Hold < 12) {
+          this.r2Hold += 1
+          return keys({ echoHeld: true })
+        }
+        this.r2Hold = 0
+        return keys({ echoHeld: false })
+      }
+      if (v.frames >= this.r2ClosedFrame + this.react) {
+        this.r2Hold = 1
+        return keys({ echoHeld: true })
+      }
+      return NO_KEYS
+    }
+    if (v.phase === 'stuck') {
+      if (this.r2StuckAt < 0) this.r2StuckAt = v.frames
+      if (v.frames < this.r2StuckAt + this.react) return NO_KEYS
+      return this.strikeDome(v)
+    }
+    return NO_KEYS
   }
 
   next(v: KeeperView): KeeperKeys {
@@ -165,7 +283,13 @@ export class KeeperPlayer {
       this.lastHits = v.hits
       this.lastDir = v.dir
     }
+    const prev = this.lastPhase
     this.lastPhase = v.phase
+    if (v.round === 2) {
+      if (v.phase === 'cage-wait' && prev !== 'cage-wait') this.resetRound2()
+      return this.nextRound2(v)
+    }
+    if (v.phase === 'interlude') return NO_KEYS
     if (v.strikeAnnounce && this.announceAt < 0) this.announceAt = v.frames
     if (!v.strikeAnnounce) this.announceAt = -1
 
@@ -181,7 +305,7 @@ export class KeeperPlayer {
       this.ghostX = v.echoX
     }
 
-    if (v.phase === 'turn' || v.phase === 'done' || v.phase === 'back') {
+    if (v.phase === 'turn' || v.phase === 'back') {
       this.holdingJump = false
       return NO_KEYS
     }
@@ -212,6 +336,10 @@ export class KeeperPlayer {
       if (!this.placed) return this.placeGhost(v)
       return this.warpOrWait(v)
     }
+    if (v.phase === 'search' && this.placed && v.echoes > 0 && this.ghostX >= 0 && wallPassedGhost(v, this.ghostX)) {
+      // The wall passed the ghost as it stopped: the warp is still to come.
+      return this.warpOrWait(v)
+    }
 
     // search, in front of the wall: stay in the corner and hop the shards if they come.
     return this.surviveCorner(v)
@@ -235,16 +363,23 @@ export class KeeperPlayer {
     if (this.placeInPlace) {
       // Jump where he stands and leave the ghost there, as the paper model's player does.
       if (!v.grounded) return NO_KEYS
-      if (wallReachFrames(v, center) > 40) {
+      // The wall has to pass the ghost before it stops, so the ghost must be left where the wall
+      // still comes to it: its middle inside the stop by 16 px (dir +1) or 32 px (dir -1).
+      const passable = v.dir > 0 ? center <= keeperStopWallX(1) - 16 : center >= keeperStopWallX(-1) + 32
+      if (wallReachFrames(v, center) > 14 && passable) {
         if (Math.abs(v.vx) <= 0.5) {
           this.jumpFrame = 0
           return keys({ jump: true, jumpPressed: true })
         }
         return NO_KEYS
       }
-      // Too close to the wall to leave it here: run for the corner.
-      const move = steer(v.px, v.pw, v.vx, keeperCornerTargetX(v.dir))
-      return keys({ ...move, sprint: true })
+      // Too close to the wall to leave it here (the hit threw him in front of it): run for the ghost
+      // target while there is still time to leave the ghost there; else stay safe and try next push.
+      if (Math.abs(target - center) > 6 && wallReachFrames(v, target) > 14) {
+        const move = steer(v.px, v.pw, v.vx, target)
+        return keys({ ...move, sprint: true })
+      }
+      return this.surviveCorner(v)
     }
     // The recovery player: run to the safe spot if there is time to reach it and leave the ghost.
     const reach = wallReachFrames(v, target)

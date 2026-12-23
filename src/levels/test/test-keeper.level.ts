@@ -4,8 +4,10 @@
 // sides (cols 0 and 23). World 3's warp and one Echo at a time, as in 3-1, the Prism Hollow kit and
 // the `world-3` music. The fight itself is `src/boss/keeper.ts`, named by the room's own `bossId`.
 //
-// Round 1 only: the wall. Two hits end it and the room shows its goal (the goal flag on the floor at
-// the far right is sealed until then).
+// Two rounds: 1, the wall, then (after the interlude that flattens a glowing mushroom) 2, the cage.
+// Two hits end each round; the goal flag on the floor at the far right stays sealed until round 2 is
+// won. `?level=test-keeper&phase=2` starts at round 2 (the boss's `setPhase(1)`, as the other bosses
+// take `?phase=`).
 
 import type { PrismKit } from '../art-kit.ts'
 

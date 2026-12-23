@@ -1,5 +1,7 @@
-// The Prism Keeper's round 1 cleared in the browser with real keys, on a paused clock, with its time,
-// and the eight stills of the fight in /tmp/world-3-keeper-shots/.
+// The Prism Keeper's two rounds cleared in the browser with real keys, on a paused clock, with the
+// time, and the stills of the fight: round 1 in /tmp/world-3-keeper-shots/ and round 2 in
+// /tmp/world-3-keeper-shots/round2/ (ring, cage closed, hammer up, warp out, stuck with the dome
+// lit, hit, cage on nothing, Pip hit, mushroom).
 //
 //   node --experimental-strip-types scripts/keeper-clear.mjs
 //
@@ -15,7 +17,9 @@ import { chromium } from 'playwright'
 import { KeeperPlayer } from '../src/boss/keeper-player.ts'
 
 const OUT_DIR = '/tmp/world-3-keeper-shots'
+const R2_DIR = `${OUT_DIR}/round2`
 mkdirSync(OUT_DIR, { recursive: true })
+mkdirSync(R2_DIR, { recursive: true })
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -47,13 +51,17 @@ for (let i = 0; i < 60; i++) {
 const browser = await chromium.launch({ args: ['--mute-audio'] })
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
 await page.clock.install({ time: 0 })
-await page.goto(`${URL}?level=test-keeper&vol=0`, { waitUntil: 'load' })
-await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 30000 })
-await page.clock.pauseAt(60000)
-await page.evaluate(() => {
-  window.__echoSkyRun.hideControls()
-  window.__echoSkyRun.resume()
-})
+
+async function openRoom(query) {
+  await page.clock.install({ time: 0 })
+  await page.goto(`${URL}?level=test-keeper&vol=0${query}`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 30000 })
+  await page.clock.pauseAt(60000)
+  await page.evaluate(() => {
+    window.__echoSkyRun.hideControls()
+    window.__echoSkyRun.resume()
+  })
+}
 
 const CODES = { left: 'ArrowLeft', right: 'ArrowRight', jump: 'Space', sprint: 'ShiftLeft', echo: 'KeyC' }
 const held = new Set()
@@ -87,6 +95,11 @@ async function read() {
     const domeLit = find('keeper-dome-lit')
     const domeDark = find('keeper-dome-dark')
     const dome = domeLit ?? domeDark
+    const ring = find('keeper-ring')
+    const cage = sp.filter((x) => x.name.startsWith('keeper-cage-wall'))
+    const hammer = find('keeper-hammer')
+    const mushroom = find('keeper-mushroom')
+    const mushroomFlat = find('keeper-mushroom-flat')
     return {
       state: s,
       phase: b.telegraph,
@@ -94,12 +107,23 @@ async function read() {
       hp: b.hp,
       bossX: b.bossX,
       dir: body?.flip ? -1 : 1,
+      bodyFrame: body?.frame ?? 0,
       wallOn: wall !== undefined,
       wallX: wall?.x ?? 0,
       domeX: dome !== undefined ? dome.x + dome.w / 2 : 0,
       domeLit: domeLit !== undefined,
+      arrow: find('fists-arrow') !== undefined,
       shardsUp: find('keeper-shards') !== undefined,
       strikeAnnounce: find('keeper-corner-glow') !== undefined,
+      ringX: ring !== undefined ? ring.x + ring.w / 2 : 0,
+      ringOn: ring !== undefined,
+      ringFade: ring?.alpha !== undefined && ring.alpha < 1,
+      cageOn: cage.length > 0,
+      cageH: cage.length > 0 ? cage[0].h : 0,
+      hammerY: hammer?.y ?? -1,
+      hammerOn: hammer !== undefined,
+      mushroomFlat: mushroomFlat !== undefined,
+      mushroom: mushroom !== undefined,
     }
   })
 }
@@ -116,25 +140,14 @@ async function nextStep(frames) {
   return read()
 }
 
-async function shot(name) {
-  await page.screenshot({ path: `${OUT_DIR}/${name}.png` })
+async function shot(dir, name) {
+  await page.screenshot({ path: `${dir}/${name}.png` })
 }
 
-// ---- the scripted clear with real keys ----
-const player = new KeeperPlayer(36, true)
-const shots = new Set()
-let ghostX = -1
-let r = await read()
-let prevHits = 0
-let prevPhase = ''
-let searchStart = -1
-let hitFrame = -1
-let behindFrame = -1
-let clearFrames = -1
-let steps = 0
-for (let i = 0; i < 1400 && !r.state.goalReached; i++) {
+const ROUND1_PHASES = new Set(['push-announce', 'push', 'search', 'back', 'turn', 'interlude'])
+function viewOf(r, placedFrame, ghostX) {
   const s = r.state
-  const view = {
+  return {
     px: s.x,
     py: s.y,
     pw: 12,
@@ -144,7 +157,7 @@ for (let i = 0; i < 1400 && !r.state.goalReached; i++) {
     grounded: s.grounded,
     frames: s.frames,
     echoes: s.echoes,
-    echoX: -1,
+    echoX: s.echoes > 0 ? ghostX : -1,
     phase: r.phase,
     dir: r.dir,
     bodyX: r.bossX,
@@ -155,50 +168,124 @@ for (let i = 0; i < 1400 && !r.state.goalReached; i++) {
     shardsUp: r.shardsUp,
     strikeAnnounce: r.strikeAnnounce,
     hits: r.hits,
+    round: ROUND1_PHASES.has(r.phase) ? 1 : 2,
+    ringX: r.ringX,
+    ringOn: r.ringOn,
+    ringFade: r.ringFade,
+    ghostAge: placedFrame >= 0 ? s.frames - placedFrame : 0,
+    ghostX,
+    cageCaught: false,
   }
-  const keys = player.next(view)
-  if (keys.echoPressed) ghostX = s.x + 6
+}
+
+// ---- the scripted clear of both rounds with real keys ----
+await openRoom('')
+const player = new KeeperPlayer(36, true)
+const shots = new Set()
+let ghostX = -1
+let placedFrame = -1
+let r = await read()
+let prevHits = 0
+let prevPhase = ''
+let searchStart = -1
+let hitFrame = -1
+let behindFrame = -1
+let clearFrames = -1
+let steps = 0
+let stuckAt = -1
+let impactAt = -1
+for (let i = 0; i < 2600 && !r.state.goalReached; i++) {
+  const s = r.state
+  const keys = player.next(viewOf(r, placedFrame, ghostX))
+  if (keys.echoPressed) {
+    ghostX = s.x + 6
+    placedFrame = s.frames + 1
+  } else if (s.echoes === 0) {
+    ghostX = -1
+    placedFrame = -1
+  }
   await applyKeys(keys)
   const before = s.frames
   r = await nextStep(before)
   steps += 1
   if (r.state.frames === before) continue
-  // The stills of the clear.
+  if (process.env.KEEPER_TRACE && r.phase !== prevPhase) {
+    console.log(`f${r.state.frames} ${prevPhase}->${r.phase} x=${r.state.x.toFixed(1)} echoes=${r.state.echoes} placed=${placedFrame} ringX=${r.ringX} cageH=${r.cageH} hammerY=${r.hammerY} hits=${r.hits} hp=${r.hp}`)
+  }
+  // Round 1's stills.
   if (r.phase === 'push-announce' && !shots.has('announce') && r.state.frames > 20) {
     shots.add('announce')
-    await shot('announce')
+    await shot(OUT_DIR, 'announce')
   }
   if (r.phase === 'push' && r.wallOn && r.state.frames > 100 && !shots.has('push')) {
     shots.add('push')
-    await shot('push')
+    await shot(OUT_DIR, 'push')
   }
   if (ghostX > 0 && r.state.echoes > 0 && r.wallX < ghostX + 16 && r.wallX + 16 > ghostX - 16 && !shots.has('wall-over-ghost')) {
     shots.add('wall-over-ghost')
-    await shot('wall-over-ghost')
+    await shot(OUT_DIR, 'wall-over-ghost')
   }
   if (r.phase === 'push' && r.wallOn && r.dir < 0 && r.state.x > r.wallX + 16 && behindFrame < 0 && r.hits === 0) {
     behindFrame = r.state.frames
     if (!shots.has('behind-him')) {
       shots.add('behind-him')
-      await shot('behind-him')
+      await shot(OUT_DIR, 'behind-him')
     }
   }
   if (r.hits > prevHits) {
     hitFrame = r.state.frames
-    if (!shots.has('hit')) {
+    if (r.hits === 1 && !shots.has('hit')) {
       shots.add('hit')
-      await shot('hit')
+      await shot(OUT_DIR, 'hit')
     }
   }
   if (r.phase === 'turn' && hitFrame >= 0 && r.state.frames === hitFrame + 8 && !shots.has('turn')) {
     shots.add('turn')
-    await shot('turn')
+    await shot(OUT_DIR, 'turn')
   }
   if (r.phase === 'search' && prevPhase === 'push') searchStart = r.state.frames
   if (r.phase === 'search' && searchStart >= 0 && r.state.frames === searchStart + 30 && !shots.has('search')) {
     shots.add('search')
-    await shot('search')
+    await shot(OUT_DIR, 'search')
   }
+  // Round 2's stills, in /tmp/world-3-keeper-shots/round2/.
+  if (r.phase === 'interlude' && r.cageOn && r.hammerOn && r.hammerY < 130 && !shots.has('mushroom')) {
+    shots.add('mushroom')
+    await shot(R2_DIR, 'mushroom')
+  }
+  if (r.phase === 'ring-follow' && r.ringOn && r.state.frames - placedFrame > 60 && !shots.has('ring')) {
+    shots.add('ring')
+    await shot(R2_DIR, 'ring')
+  }
+  if (r.phase === 'hammer-up' && r.cageH >= 128 && r.state.frames - placedFrame < 200 && !shots.has('cage-closed')) {
+    shots.add('cage-closed')
+    await shot(R2_DIR, 'cage-closed')
+  }
+  if (r.phase === 'hammer-up' && r.hammerOn && r.hammerY <= 70 && !shots.has('hammer-up')) {
+    shots.add('hammer-up')
+    await shot(R2_DIR, 'hammer-up')
+  }
+  if (r.phase === 'stuck' || (r.phase === 'hammer-up' && r.state.echoes === 0 && r.ringOn && shots.has('hammer-up') && !shots.has('warp-out'))) {
+    if (r.phase === 'hammer-up' && !shots.has('warp-out')) {
+      shots.add('warp-out')
+      await shot(R2_DIR, 'warp-out')
+    }
+  }
+  if (r.phase === 'stuck') {
+    if (stuckAt < 0) {
+      stuckAt = r.state.frames
+      impactAt = stuckAt
+    }
+    if (!shots.has('stuck-dome-lit') && r.domeLit && r.arrow) {
+      shots.add('stuck-dome-lit')
+      await shot(R2_DIR, 'stuck-dome-lit')
+    }
+  }
+  if (stuckAt >= 0 && r.hits === 3 && !shots.has('round2-hit')) {
+    shots.add('round2-hit')
+    await shot(R2_DIR, 'round2-hit')
+  }
+  if (r.phase === 'cage-wait') stuckAt = -1
   prevHits = r.hits
   prevPhase = r.phase
   if (r.state.goalReached) clearFrames = r.state.frames
@@ -207,34 +294,69 @@ await applyKeys({ left: false, right: false, jump: false, sprint: false, echoHel
 const clear = { goal: r.state.goalReached, frames: clearFrames, seconds: clearFrames / 60, hits: r.hits, deaths: r.state.deaths, power: r.state.power }
 console.log('browser clear:', JSON.stringify(clear), 'stills:', [...shots].join(','), 'steps:', steps)
 
-// ---- the shards: a second run where Pip stands still in the corner ----
-await page.clock.install({ time: 0 })
-await page.goto(`${URL}?level=test-keeper&vol=0`, { waitUntil: 'load' })
-await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 30000 })
-await page.clock.pauseAt(60000)
-await page.evaluate(() => {
-  window.__echoSkyRun.hideControls()
-  window.__echoSkyRun.resume()
-})
-let sr = await read()
-let shardFrame = -1
-let clawAt = -1
-let jumping = false
-for (let i = 0; i < 1200 && shardFrame < 0; i++) {
-  const before = sr.state.frames
-  // Hop the shards the way a player does: jump while the claw is up, shortly before they stand.
-  if (sr.strikeAnnounce && clawAt < 0) clawAt = sr.state.frames
-  if (!sr.strikeAnnounce) clawAt = -1
-  const jump = clawAt >= 0 && sr.state.frames - clawAt >= 55 && sr.state.frames - clawAt < 95
-  await applyKeys({ left: false, right: false, jump, sprint: false, echoHeld: false })
-  if (jump) jumping = true
-  sr = await nextStep(before)
-  if (sr.shardsUp && shardFrame < 0) {
-    shardFrame = sr.state.frames
-    await shot('shards')
+/** The scripted round-2 approach in the browser, with the KeeperPlayer's own keys, up to the locked ring. */
+async function round2Approach(onStep) {
+  const p = new KeeperPlayer(36, true)
+  let gx = -1
+  let placed = -1
+  let rr = await read()
+  for (let i = 0; i < 500; i++) {
+    const s = rr.state
+    const keys = p.next(viewOf(rr, placed, gx))
+    if (keys.echoPressed) {
+      gx = s.x + 6
+      placed = s.frames + 1
+    } else if (s.echoes === 0) {
+      gx = -1
+      placed = -1
+    }
+    await applyKeys(keys)
+    const before = s.frames
+    rr = await nextStep(before)
+    if (await onStep(rr)) break
   }
+  return rr
 }
-console.log('shards still at frame', shardFrame, 'deaths', sr.state.deaths, 'jumped', jumping)
+
+// ---- a cage closed on nothing: the ring locks around Pip, he runs out, he scratches his head ----
+await openRoom('&phase=2')
+{
+  const rr = await round2Approach(async (st) => st.phase === 'ring-stay')
+  const ring = rr.ringX
+  let shotDone = false
+  for (let i = 0; i < 200 && !shotDone; i++) {
+    const dir = rr.state.x + 6 < ring ? -1 : 1
+    const moving = rr.phase === 'ring-stay' || rr.phase === 'cage-rise'
+    await applyKeys({ left: moving && dir < 0, right: moving && dir > 0, jump: false, sprint: moving, echoHeld: false })
+    const before = rr.state.frames
+    const st = await nextStep(before)
+    if (st.phase === 'scratch' && st.cageOn) {
+      await shot(R2_DIR, 'cage-on-nothing')
+      shotDone = true
+      console.log('cage on nothing: scratch at frame', st.state.frames)
+    }
+  }
+  if (!shotDone) console.log('cage on nothing: no scratch shot, ended at', rr.phase)
+}
+
+// ---- Pip hit: he stays in the ring and the hammer falls on him ----
+await openRoom('&phase=2')
+{
+  const rr = await round2Approach(async (st) => st.phase === 'ring-stay')
+  let shotDone = false
+  for (let i = 0; i < 200 && !shotDone; i++) {
+    await applyKeys({ left: false, right: false, jump: false, sprint: false, echoHeld: false })
+    const before = rr.state.frames
+    const st = await nextStep(before)
+    if (st.phase === 'hammer-down' && st.hammerY >= 150) {
+      await shot(R2_DIR, 'pip-hit')
+      shotDone = true
+      console.log('pip hit: hammer down at frame', st.state.frames)
+    }
+    if (st.state.deaths > 0) break
+  }
+  if (!shotDone) console.log('pip hit: no shot, ended at', rr.phase)
+}
 
 await browser.close()
 server.kill('SIGTERM')

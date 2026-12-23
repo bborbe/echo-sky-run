@@ -127,12 +127,18 @@ import { DRIFT_POST, FERRIER_BELL, FERRIER_HATCH, FERRIER_HULL, WORLD2_KEYS } fr
 import { STORMWRIGHT_HULL, STORMWRIGHT_KEYS } from './stormwright.ts'
 import {
   KEEPER_BODY,
+  KEEPER_CAGE_WALLS,
+  KEEPER_CAGE_WALL_NAMES,
   KEEPER_CORNER_GLOW,
   KEEPER_DOME_DARK,
   KEEPER_DOME_LIT,
+  KEEPER_HAMMER,
   KEEPER_KEYS,
   KEEPER_LAMP_DARK,
   KEEPER_LAMP_LIT,
+  KEEPER_MUSHROOM,
+  KEEPER_MUSHROOM_FLAT,
+  KEEPER_RING,
   KEEPER_SHARDS,
   KEEPER_WALL,
 } from './keeper.ts'
@@ -411,6 +417,19 @@ const DRAWN: readonly Animation[] = [
   { name: 'keeper-lamp-dark', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_LAMP_DARK], moves: false },
   { name: 'keeper-shards', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_SHARDS], moves: false },
   { name: 'keeper-corner-glow', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_CORNER_GLOW], moves: false },
+  // Round 2's cage in plain shapes: the ring on the floor, the two walls at each rising step, the
+  // hammer head, and the glowing mushroom the interlude flattens.
+  { name: 'keeper-ring', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_RING], moves: false },
+  ...KEEPER_CAGE_WALLS.map((mask, i) => ({
+    name: KEEPER_CAGE_WALL_NAMES[i],
+    kind: 'prop' as const,
+    keys: KEEPER_KEYS,
+    frames: [mask],
+    moves: false,
+  })),
+  { name: 'keeper-hammer', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_HAMMER], moves: false },
+  { name: 'keeper-mushroom', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_MUSHROOM], moves: false },
+  { name: 'keeper-mushroom-flat', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_MUSHROOM_FLAT], moves: false },
   // The ending's own art (the 100 % marker's reward screen): a brass crown and a bright star.
   { name: 'ending-crown', kind: 'prop', keys: ENDING_KEYS, frames: [ENDING_CROWN], moves: false },
   { name: 'ending-star', kind: 'prop', keys: ENDING_KEYS, frames: [ENDING_STAR], moves: false },

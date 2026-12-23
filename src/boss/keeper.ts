@@ -1,31 +1,52 @@
-// The Prism Keeper, round 1: "The wall. Get behind him." Pure rules only — no DOM, no clock, no
-// randomness, nothing allocated per step — so the same frame number always yields the same fight.
+// The Prism Keeper: round 1 "The wall. Get behind him" and round 2 "The cage. You are the bait".
+// Pure rules only — no DOM, no clock, no randomness, nothing allocated per step — so the same frame
+// number always yields the same fight.
 //
-// He leans on a crystal wall that reaches from the floor to the ceiling and pushes it across the cave
-// at 1.2 px a frame, stopping three tiles (48 px) short of the far rock. He starts at one end with his
-// back to the rock; the wall is on his front, and his glowing dome sits on his low back. The push is
-// announced for 45 frames (he plants both feet and leans in). When the wall stops he searches the
-// corner it left for 180 frames, nose to the wall. If Pip is in that corner he raises his claw (75 f)
-// and crystal shards stand on the corner's floor for 8 frames, 16 px high; the very first push of the
-// round knocks on the wall instead, so the first mistake costs nothing. After a miss he backs off to
-// the start of the sweep and comes again. After a hit he turns, the wall melts and grows on his other
-// side, and he pushes the other way at once. Two hits end round 1.
+// Round 1: he leans on a crystal wall that reaches from the floor to the ceiling and pushes it across
+// the cave at 1.2 px a frame, stopping three tiles (48 px) short of the far rock. He starts at one end
+// with his back to the rock; the wall is on his front, and his glowing dome sits on his low back. The
+// push is announced for 45 frames (he plants both feet and leans in). When the wall stops he searches
+// the corner it left for 180 frames, nose to the wall. If Pip is in that corner he raises his claw
+// (75 f) and crystal shards stand on the corner's floor for 8 frames, 16 px high; the very first push
+// of the round knocks on the wall instead, so the first mistake costs nothing. After a miss he backs
+// off to the start of the sweep and comes again. After a hit he turns, the wall melts and grows on his
+// other side, and he pushes the other way at once. A hit throws Pip over his head towards the side he
+// turns to, far enough that the wall grows between the two; the wall grows only while Pip is in front
+// of where it will stand, so a Pip who stays behind him is looked at over his shoulder and the dome
+// stays dark until he has walked round. Every hit therefore costs a warp.
 //
 // The dome is the only place that hurts him: its top is 53 px above the floor, 18 px each side of a
-// point 14 px in from his back edge. A landing there while it is lit is a hit; while it is dark (after
-// a hit, until the next push begins) it is a CLANG. A landing on his head, arms or armour — the front
-// of his top, 88 px above the floor — is a CLONK: it never hurts, and throws Pip off to the side he
-// came from. He is not solid from the side and hurts nobody by touch; only the shards hurt.
+// point 14 px in from his back edge. A landing there while it is lit is a hit; while it is dark it is
+// a CLANG. A landing on his head, arms or armour is a CLONK: it never hurts, and throws Pip off to the
+// side he came from. He is not solid from the side and hurts nobody by touch; only the shards hurt.
+//
+// Between the rounds he cages one of the glowing mushrooms in the arena and flattens it with the
+// hammer, so the player sees ring, cage and hammer before it is his turn. Nothing hurts there and no
+// hit is possible.
+//
+// Round 2: after a ghost is left the ring follows Pip for 40 frames (starting 40 frames after the
+// ghost), then stays 46 frames where it locked, two crystal walls rise in 12 frames around it to the
+// ceiling (48 px between them), the hammer goes up over 92 frames with his glasses flashing, and falls
+// in 8 frames. An empty cage that was closed around Pip (he warped out): the hammer is stuck, he hangs
+// over it with his back up, and the dome is lit for 240 frames. Pip still in the cage: the hammer hits
+// him, the cage bursts and the dome stays covered. A cage that closed on nothing: he scratches his head
+// and tries again after 60 frames. A warp before the walls are up starts the ring again and needs a new
+// ghost. A ghost too close to the ring makes the ring fade until they are apart or the ghost is gone.
+// The dome is dark all through round 2 until the hammer is stuck. Two hits end round 2 and the fight.
 
 /** The floor's top edge. */
 export const KEEPER_FLOOR_Y = 192
 /** The inner faces of the two rocks (cols 0 and 23 of the 24-column arena). */
 export const KEEPER_ROOM_LEFT = 16
 export const KEEPER_ROOM_RIGHT = 368
+/** The room's middle, where the stuck opening picks its side. */
+export const KEEPER_ROOM_MIDDLE = (KEEPER_ROOM_LEFT + KEEPER_ROOM_RIGHT) / 2
 /** His body: 56 wide, 88 high, standing on the floor. */
 export const KEEPER_BODY_W = 56
 export const KEEPER_BODY_H = 88
 export const KEEPER_BODY_TOP_Y = KEEPER_FLOOR_Y - KEEPER_BODY_H
+/** Where he stands between the cage cycles and during the interlude. */
+export const KEEPER_HOME_BODY_X = KEEPER_ROOM_RIGHT - KEEPER_BODY_W
 /** The crystal wall: 16 x 128, floor to ceiling, moving 1.2 px a frame. */
 export const KEEPER_WALL_W = 16
 export const KEEPER_WALL_H = 128
@@ -47,11 +68,14 @@ export const KEEPER_DOME_TOP_PX = 53
 export const KEEPER_DOME_Y = KEEPER_FLOOR_Y - KEEPER_DOME_TOP_PX
 export const KEEPER_DOME_BACK_PX = 14
 export const KEEPER_DOME_HALF_W = 18
-/** Two hits end round 1. */
+/** Two hits end a round. */
 export const KEEPER_HITS_PER_ROUND = 2
 /** After a hit he turns: the wall melts, then grows on his other side, then he pushes. */
 export const KEEPER_TURN_F = 40
 export const KEEPER_TURN_GROW_F = 20
+/** The hit's throw: the wrong-landing bump's own, towards the side he turns to, over his head. */
+export const KEEPER_THROW_VX = 2.25
+export const KEEPER_THROW_VY = -2.5
 /** How fast he backs off to the start of the sweep after a miss. */
 export const KEEPER_BACK_SPEED = 3
 /** The push a wrong landing gives Pip — the Baron's own, so it reads the same. */
@@ -59,15 +83,100 @@ export const KEEPER_BUMP_VX = 2.25
 export const KEEPER_BUMP_VY = -2.5
 export const KEEPER_BUMP_COOLDOWN_F = 20
 
+// --- between the rounds: he cages a glowing mushroom and flattens it. Same clocks as the real cage.
+/** Where the glowing mushroom stands on the floor, its middle. */
+export const KEEPER_MUSHROOM_X = 192
+export const KEEPER_MUSHROOM_W = 16
+export const KEEPER_MUSHROOM_H = 16
+export const KEEPER_MUSHROOM_FLAT_H = 8
+/** The interlude's clock: ring 46, walls rise 12, hammer up 92, hammer down 8, a pause of 30. */
+export const KEEPER_INTERLUDE_RING_F = 46
+export const KEEPER_INTERLUDE_UP_AT = KEEPER_INTERLUDE_RING_F + 12
+export const KEEPER_INTERLUDE_DOWN_AT = KEEPER_INTERLUDE_UP_AT + 92
+export const KEEPER_INTERLUDE_FLAT_AT = KEEPER_INTERLUDE_DOWN_AT + 8
+export const KEEPER_INTERLUDE_END = KEEPER_INTERLUDE_FLAT_AT + 30
+
+// --- round 2: the cage.
+/** Frames after the ghost is left before the ring appears. */
+export const KEEPER_RING_WAIT_F = 40
+/** The ring follows Pip this long. */
+export const KEEPER_RING_FOLLOW_F = 40
+/** Extra follow frames while the ghost is still too close to lock the ring. */
+export const KEEPER_RING_GRACE_F = 30
+/** Once locked the ring stays this long. */
+export const KEEPER_RING_STAY_F = 46
+/** The two cage walls rise from the floor to the ceiling this fast. */
+export const KEEPER_CAGE_RISE_F = 12
+/** Half the gap between the two walls: they stand 48 px apart. */
+export const KEEPER_CAGE_HALF = 24
+/** The hammer goes up this long, then falls this fast. */
+export const KEEPER_HAMMER_UP_F = 92
+export const KEEPER_HAMMER_DOWN_F = 8
+/** From the walls up to the blow. */
+export const KEEPER_HAMMER_SWING_F = KEEPER_HAMMER_UP_F + KEEPER_HAMMER_DOWN_F
+/** The hammer's head: as wide as the gap between the walls, 24 px tall. */
+export const KEEPER_HAMMER_W = KEEPER_CAGE_HALF * 2
+export const KEEPER_HAMMER_H = 24
+export const KEEPER_HAMMER_UP_Y = KEEPER_WALL_TOP_Y
+export const KEEPER_HAMMER_DOWN_Y = KEEPER_FLOOR_Y - KEEPER_HAMMER_H
+/** The dome is lit this long after the hammer is stuck in the empty cage. */
+export const KEEPER_STUCK_F = 240
+/** A cage that closed on nothing: he scratches his head this long, then tries again. */
+export const KEEPER_SCRATCH_F = 60
+/** The cage bursts after the hammer hit, then the round starts again. */
+export const KEEPER_BURST_F = 24
+/** After a hit in round 2 he pulls back this long before the next cage. */
+export const KEEPER_RECOVER_F = 40
+/** The ring's middle stays this far from the rocks, so its cage walls fit inside the room. */
+export const KEEPER_RING_MIN = KEEPER_ROOM_LEFT + KEEPER_CAGE_HALF + KEEPER_WALL_W
+export const KEEPER_RING_MAX = KEEPER_ROOM_RIGHT - KEEPER_CAGE_HALF - KEEPER_WALL_W
+/**
+ * The ghost's middle must be at least this far from the ring's middle to lock the ring: its 32 px
+ * platform then ends exactly where the cage wall begins (24 + 16 + 16), so the walls never cover the
+ * ghost — a warp out is never refused by a wall grown over its platform. Closer than this, ghost and
+ * Pip are too close: the ring fades and he waits.
+ */
+export const KEEPER_ECHO_HALF_W = 16
+export const KEEPER_RING_GHOST_FAR = KEEPER_CAGE_HALF + KEEPER_WALL_W + KEEPER_ECHO_HALF_W
+/** Where the stuck dome sits, from the ring's middle, on the side towards the room's middle. */
+export const KEEPER_STUCK_DOME_DX = 82
+
 /** Float tolerance for edge comparisons, the physics' own. */
 const EPS = 1e-9
 
 /** What a wrong landing was: the dark dome, or his head, arms or armour. */
 export type KeeperBumpReason = 'lamp-dark' | 'body'
 
-export type KeeperPhase = 'push-announce' | 'push' | 'search' | 'back' | 'turn' | 'done'
+export type KeeperPhase =
+  | 'push-announce'
+  | 'push'
+  | 'search'
+  | 'back'
+  | 'turn'
+  | 'interlude'
+  | 'cage-wait'
+  | 'ring-follow'
+  | 'ring-fade'
+  | 'ring-stay'
+  | 'cage-rise'
+  | 'hammer-up'
+  | 'hammer-down'
+  | 'stuck'
+  | 'scratch'
+  | 'burst'
+  | 'recover'
+  | 'done'
+
+/** An Echo as the fight reads it: where its platform is. */
+export interface KeeperEcho {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+}
 
 export interface KeeperState {
+  /** The round he is in: 1 the wall, 2 the cage. The interlude still counts as round 1's end. */
+  round: 1 | 2
   phase: KeeperPhase
   phaseFrame: number
   /** The way he faces and pushes: -1 left, +1 right. */
@@ -80,6 +189,8 @@ export interface KeeperState {
   wallOn: boolean
   /** Nonzero on the frame the wall grows into place: the side Pip is pushed out to. */
   wallGrew: -1 | 0 | 1
+  /** He waits in the turn for Pip to come round in front of where the wall will stand, looking back. */
+  lookingBack: boolean
   /** Where this sweep began: where he backs off to after a miss, and where the wall stands then. */
   startBodyX: number
   startWallX: number
@@ -91,8 +202,9 @@ export interface KeeperState {
   knocked: boolean
   /** Pushes begun: the first push of the round is number 1 and has no shards. */
   pushes: number
-  /** Hits still to land in round 1. */
+  /** Hits still to land in this round. */
   hp: number
+  /** Hits landed over the whole fight: round 1's two, then round 2's. */
   hitsLanded: number
   clangs: number
   clonks: number
@@ -100,6 +212,50 @@ export interface KeeperState {
   bumpCooldown: number
   frames: number
   lastBump: KeeperBumpReason | null
+  // --- the interlude and round 2: the ring, the cage and the hammer.
+  /** Frames into the interlude. */
+  interludeFrame: number
+  /** The mushroom has been flattened. */
+  mushroomFlat: boolean
+  /** The ring's middle: where the cage closes. */
+  ringX: number
+  ringOn: boolean
+  ringFade: boolean
+  ringFrame: number
+  /** The ghost the ring is built around: its middle and y, and frames since it was left. */
+  ghostX: number
+  ghostY: number
+  ghostAge: number
+  /** The two cage walls are up (or rising). */
+  cageOn: boolean
+  /** The walls' height this frame: 0..128. */
+  cageH: number
+  /** The rise step 0..12 the walls are on. */
+  cageRise: number
+  /** The side each rising wall pushes Pip out to: +1 the left wall, -1 the right wall, 0 not rising. */
+  cageGrewL: -1 | 0 | 1
+  cageGrewR: -1 | 0 | 1
+  /** Pip was inside the cage when the walls came up. */
+  cageCaught: boolean
+  /** The cage walls have been checked for who they closed on. */
+  caughtChecked: boolean
+  /** The hammer head's top edge this frame. */
+  hammerY: number
+  hammerFrame: number
+  hammerStuck: boolean
+  stuckFrame: number
+  scratchFrame: number
+  burstFrame: number
+  recoverFrame: number
+  // --- cues for the drawing and the sounds: each counts up once per event.
+  roundsStarted: number
+  ringsStarted: number
+  cagesStarted: number
+  hammersStarted: number
+  stucks: number
+  bursts: number
+  scratches: number
+  hitsTaken: number
 }
 
 /** The box of the wall at the end of a sweep: the far rock minus the three-tile corner. */
@@ -117,9 +273,12 @@ export function keeperDomeCenterX(state: KeeperState): number {
   return state.dir < 0 ? state.bodyX + KEEPER_BODY_W - KEEPER_DOME_BACK_PX : state.bodyX + KEEPER_DOME_BACK_PX
 }
 
-/** The dome is lit from the start and again once the next push begins; dark from a hit until then. */
+/** The dome is lit in round 1 until a hit turns him, and in round 2 only while the hammer is stuck. */
 export function keeperDomeLit(state: KeeperState): boolean {
-  return state.phase !== 'turn' && state.phase !== 'done'
+  if (state.phase === 'turn' || state.phase === 'recover' || state.phase === 'done') return false
+  if (state.phase === 'interlude') return false
+  if (state.round === 2) return state.phase === 'stuck'
+  return true
 }
 
 /** The corner the wall left: between the far rock and the wall's face. */
@@ -137,6 +296,7 @@ export function keeperShardBox(state: KeeperState): { x: number; y: number; w: n
 /** True while the shards stand on the corner's floor. */
 export function keeperShardsUp(state: KeeperState): boolean {
   return (
+    state.round === 1 &&
     state.phase === 'search' &&
     state.strikeFrame >= KEEPER_SHARD_ANNOUNCE_F &&
     state.strikeFrame < KEEPER_SHARD_ANNOUNCE_F + KEEPER_SHARD_UP_F
@@ -145,7 +305,7 @@ export function keeperShardsUp(state: KeeperState): boolean {
 
 /** True while the claw is up and the corner floor glows rose, before the shards come. */
 export function keeperStrikeAnnounce(state: KeeperState): boolean {
-  return state.phase === 'search' && state.strikeFrame >= 0 && state.strikeFrame < KEEPER_SHARD_ANNOUNCE_F
+  return state.round === 1 && state.phase === 'search' && state.strikeFrame >= 0 && state.strikeFrame < KEEPER_SHARD_ANNOUNCE_F
 }
 
 /** True while the hit pose is up: the first frames after a hit, while he turns. */
@@ -153,10 +313,64 @@ export function keeperHitPose(state: KeeperState): boolean {
   return state.phase === 'turn' && state.phaseFrame < 18
 }
 
-export function createKeeperState(): KeeperState {
-  const bodyX = KEEPER_ROOM_RIGHT - KEEPER_BODY_W
+/** True when Pip stands in front of where the wall will grow, on the far side of its place. */
+export function keeperPipInFront(state: KeeperState, px: number, pw: number): boolean {
+  const wx = keeperWallBeside(state.bodyX, state.dir)
+  return state.dir > 0 ? px >= wx + KEEPER_WALL_W : px + pw <= wx
+}
+
+/** The left edge of the left cage wall. */
+export function keeperCageLeftX(ringX: number): number {
+  return ringX - KEEPER_CAGE_HALF - KEEPER_WALL_W
+}
+
+/** The left edge of the right cage wall. */
+export function keeperCageRightX(ringX: number): number {
+  return ringX + KEEPER_CAGE_HALF
+}
+
+/** The box between the two cage walls: the hammer's strike and the cage's inside. */
+export function keeperCageInner(state: KeeperState): { x: number; y: number; w: number; h: number } {
+  return {
+    x: state.ringX - KEEPER_CAGE_HALF,
+    y: KEEPER_WALL_TOP_Y,
+    w: KEEPER_CAGE_HALF * 2,
+    h: KEEPER_WALL_H,
+  }
+}
+
+/** True when Pip's box overlaps the inside of the cage (between the two walls, floor to ceiling). */
+export function keeperPipInCage(state: KeeperState, px: number, py: number, pw: number, ph: number): boolean {
+  const box = keeperCageInner(state)
+  return px + pw > box.x + EPS && px < box.x + box.w - EPS && py + ph > box.y + EPS && py < box.y + box.h - EPS
+}
+
+/** The height of the cage walls after `rise` of the 12 rising frames. */
+export function keeperCageHeight(rise: number): number {
+  const step = Math.max(0, Math.min(KEEPER_CAGE_RISE_F, rise))
+  return Math.round((KEEPER_WALL_H * step) / KEEPER_CAGE_RISE_F)
+}
+
+/** Which side of the cage the stuck opening is on: +1 towards the right, -1 towards the left. */
+export function keeperStuckSide(ringX: number): -1 | 1 {
+  return ringX < KEEPER_ROOM_MIDDLE ? 1 : -1
+}
+
+/** Where the stuck dome's middle is: 82 px from the ring's middle, towards the room's middle. */
+export function keeperStuckDomeCenterX(state: KeeperState): number {
+  return state.ringX + keeperStuckSide(state.ringX) * KEEPER_STUCK_DOME_DX
+}
+
+/** The middle of the ghost the ring is built around, or -1 when there is none. */
+export function keeperGhostMiddle(state: KeeperState): number {
+  return state.ghostX
+}
+
+function freshState(): KeeperState {
+  const bodyX = KEEPER_HOME_BODY_X
   const wallX = bodyX - KEEPER_WALL_W
   return {
+    round: 1,
     phase: 'push-announce',
     phaseFrame: 0,
     dir: -1,
@@ -164,6 +378,7 @@ export function createKeeperState(): KeeperState {
     wallX,
     wallOn: true,
     wallGrew: 0,
+    lookingBack: false,
     startBodyX: bodyX,
     startWallX: wallX,
     searchFrame: 0,
@@ -178,7 +393,93 @@ export function createKeeperState(): KeeperState {
     bumpCooldown: 0,
     frames: 0,
     lastBump: null,
+    interludeFrame: 0,
+    mushroomFlat: false,
+    ringX: KEEPER_MUSHROOM_X,
+    ringOn: false,
+    ringFade: false,
+    ringFrame: 0,
+    ghostX: -1,
+    ghostY: 0,
+    ghostAge: 0,
+    cageOn: false,
+    cageH: 0,
+    cageRise: 0,
+    cageGrewL: 0,
+    cageGrewR: 0,
+    cageCaught: false,
+    caughtChecked: false,
+    hammerY: KEEPER_HAMMER_DOWN_Y,
+    hammerFrame: 0,
+    hammerStuck: false,
+    stuckFrame: 0,
+    scratchFrame: 0,
+    burstFrame: 0,
+    recoverFrame: 0,
+    roundsStarted: 0,
+    ringsStarted: 0,
+    cagesStarted: 0,
+    hammersStarted: 0,
+    stucks: 0,
+    bursts: 0,
+    scratches: 0,
+    hitsTaken: 0,
   }
+}
+
+export function createKeeperState(): KeeperState {
+  return freshState()
+}
+
+/** Start the fight over in round 1, as a fresh state. */
+export function resetKeeperState(state: KeeperState): void {
+  Object.assign(state, freshState())
+}
+
+/** Clear the cage and the ring: the fight waits for a ghost to build the next ring around. */
+function clearRound2(state: KeeperState): void {
+  state.ringOn = false
+  state.ringFade = false
+  state.ringFrame = 0
+  state.ghostX = -1
+  state.ghostY = 0
+  state.ghostAge = 0
+  state.cageOn = false
+  state.cageH = 0
+  state.cageRise = 0
+  state.cageGrewL = 0
+  state.cageGrewR = 0
+  state.cageCaught = false
+  state.caughtChecked = false
+  state.hammerY = KEEPER_HAMMER_DOWN_Y
+  state.hammerFrame = 0
+  state.hammerStuck = false
+  state.stuckFrame = 0
+  state.scratchFrame = 0
+  state.burstFrame = 0
+  state.recoverFrame = 0
+}
+
+function homeBody(state: KeeperState): void {
+  state.bodyX = KEEPER_HOME_BODY_X
+  state.dir = -1
+  state.wallOn = false
+  state.wallGrew = 0
+  state.lookingBack = false
+}
+
+/** Put the fight in round 2 from its start (the `?phase=2` link of the test room). */
+export function startKeeperRound2(state: KeeperState): void {
+  clearRound2(state)
+  state.round = 2
+  state.hp = KEEPER_HITS_PER_ROUND
+  state.hitsLanded = KEEPER_HITS_PER_ROUND
+  state.phase = 'cage-wait'
+  state.phaseFrame = 0
+  state.lookingBack = false
+  homeBody(state)
+  state.mushroomFlat = true
+  state.roundsStarted = 1
 }
 
 /** True when Pip's middle is in the corner the wall left. */
@@ -195,6 +496,7 @@ function beginPush(state: KeeperState): void {
   state.searchFrame = 0
   state.strikeFrame = -1
   state.knocked = false
+  state.lookingBack = false
 }
 
 /** If Pip is in the corner: the first push knocks on the wall, any other raises the claw. */
@@ -211,17 +513,306 @@ function lookInCorner(state: KeeperState, px: number, pw: number): void {
   state.strikeFrame = 0
 }
 
+function clampRing(mid: number): number {
+  return Math.min(KEEPER_RING_MAX, Math.max(KEEPER_RING_MIN, mid))
+}
+
+/** True while the ghost the ring was built around is still live. */
+function ghostAlive(state: KeeperState, echoes: readonly KeeperEcho[]): boolean {
+  if (state.ghostX < 0) return false
+  for (let i = 0; i < echoes.length; i += 1) {
+    const e = echoes[i]
+    if (Math.abs(e.x + 16 - state.ghostX) < 0.01 && Math.abs(e.y - state.ghostY) < 0.01) return true
+  }
+  return false
+}
+
+/** A warp before the walls are up, or a ghost run out: the ring starts again and needs a new ghost. */
+function ringAgain(state: KeeperState): void {
+  clearRound2(state)
+  state.phase = 'cage-wait'
+  state.phaseFrame = 0
+}
+
+/** One step of the interlude: the mushroom, the ring, the cage and the hammer, and nothing hurts. */
+function stepInterlude(state: KeeperState): void {
+  const f = state.interludeFrame
+  state.ringX = KEEPER_MUSHROOM_X
+  state.ringOn = f < KEEPER_INTERLUDE_RING_F
+  state.ringFade = false
+  state.cageOn = f >= KEEPER_INTERLUDE_RING_F
+  if (f < KEEPER_INTERLUDE_UP_AT) {
+    state.cageRise = Math.max(0, Math.min(KEEPER_CAGE_RISE_F, f - KEEPER_INTERLUDE_RING_F + 1))
+    state.cageH = keeperCageHeight(state.cageRise)
+    state.hammerY = KEEPER_HAMMER_DOWN_Y
+  } else if (f < KEEPER_INTERLUDE_DOWN_AT) {
+    state.cageRise = KEEPER_CAGE_RISE_F
+    state.cageH = KEEPER_WALL_H
+    state.hammerY = KEEPER_HAMMER_DOWN_Y - ((KEEPER_HAMMER_DOWN_Y - KEEPER_HAMMER_UP_Y) * (f - KEEPER_INTERLUDE_UP_AT + 1)) / KEEPER_HAMMER_UP_F
+  } else if (f < KEEPER_INTERLUDE_FLAT_AT) {
+    state.cageRise = KEEPER_CAGE_RISE_F
+    state.cageH = KEEPER_WALL_H
+    state.hammerY = KEEPER_HAMMER_UP_Y + ((KEEPER_HAMMER_DOWN_Y - KEEPER_HAMMER_UP_Y) * (f - KEEPER_INTERLUDE_DOWN_AT + 1)) / KEEPER_HAMMER_DOWN_F
+  } else {
+    state.cageRise = KEEPER_CAGE_RISE_F
+    state.cageH = KEEPER_WALL_H
+    state.hammerY = KEEPER_HAMMER_DOWN_Y
+    state.mushroomFlat = true
+    state.hammerStuck = true
+  }
+  state.interludeFrame += 1
+  if (state.interludeFrame >= KEEPER_INTERLUDE_END) {
+    // Round 2 begins: the cage is cleared, he stands home again, and waits for a ghost.
+    clearRound2(state)
+    state.round = 2
+    state.hp = KEEPER_HITS_PER_ROUND
+    state.phase = 'cage-wait'
+    state.phaseFrame = 0
+    homeBody(state)
+    state.roundsStarted += 1
+  }
+}
+
+/** One step of round 2's cage cycle. */
+function stepCage(state: KeeperState, px: number, py: number, pw: number, ph: number, echoes: readonly KeeperEcho[]): void {
+  const mid = px + pw / 2
+  switch (state.phase) {
+    case 'cage-wait': {
+      if (echoes.length > 0) {
+        const newest = echoes[echoes.length - 1]
+        state.ghostX = newest.x + 16
+        state.ghostY = newest.y
+        state.ghostAge = 0
+        state.ringOn = false
+        state.ringFade = false
+        state.ringFrame = 0
+        state.phase = 'ring-follow'
+        state.phaseFrame = 0
+      }
+      break
+    }
+    case 'ring-follow': {
+      if (!ghostAlive(state, echoes)) {
+        ringAgain(state)
+        break
+      }
+      state.ghostAge += 1
+      if (state.ghostAge < KEEPER_RING_WAIT_F) break
+      if (!state.ringOn) state.ringsStarted += 1
+      state.ringOn = true
+      state.ringX = clampRing(mid)
+      if (state.ghostAge >= KEEPER_RING_WAIT_F + KEEPER_RING_FOLLOW_F) {
+        if (Math.abs(state.ringX - state.ghostX) >= KEEPER_RING_GHOST_FAR) {
+          // The ring locks where it is and stays. He steps to the far end of the cave, clear of the
+          // cage that will close, facing it.
+          state.phase = 'ring-stay'
+          state.phaseFrame = 0
+          state.ringFrame = 0
+          if (state.ringX >= KEEPER_ROOM_MIDDLE) {
+            state.bodyX = KEEPER_ROOM_LEFT
+            state.dir = 1
+          } else {
+            state.bodyX = KEEPER_HOME_BODY_X
+            state.dir = -1
+          }
+        } else if (state.ghostAge >= KEEPER_RING_WAIT_F + KEEPER_RING_FOLLOW_F + KEEPER_RING_GRACE_F) {
+          // Ghost and Pip too close: the ring fades and he waits until they are apart or the ghost is gone.
+          state.phase = 'ring-fade'
+          state.phaseFrame = 0
+          state.ringFade = true
+        }
+      }
+      break
+    }
+    case 'ring-fade': {
+      if (!ghostAlive(state, echoes)) {
+        ringAgain(state)
+        break
+      }
+      state.ghostAge += 1
+      if (Math.abs(mid - state.ghostX) >= KEEPER_RING_GHOST_FAR) {
+        // Apart again: the ring starts over.
+        state.phase = 'ring-follow'
+        state.phaseFrame = 0
+        state.ringFade = false
+        state.ringOn = true
+        state.ghostAge = KEEPER_RING_WAIT_F
+        state.ringX = clampRing(mid)
+      }
+      break
+    }
+    case 'ring-stay': {
+      if (!ghostAlive(state, echoes)) {
+        ringAgain(state)
+        break
+      }
+      state.ringFrame += 1
+      if (state.ringFrame >= KEEPER_RING_STAY_F) {
+        state.phase = 'cage-rise'
+        state.phaseFrame = 0
+        state.cageOn = true
+        state.cageRise = 0
+        state.cageH = 0
+        state.cageCaught = false
+        state.caughtChecked = false
+        state.cagesStarted += 1
+      }
+      break
+    }
+    case 'cage-rise': {
+      if (!ghostAlive(state, echoes)) {
+        ringAgain(state)
+        break
+      }
+      state.cageRise += 1
+      state.cageH = keeperCageHeight(state.cageRise)
+      state.cageGrewL = 1
+      state.cageGrewR = -1
+      if (state.cageRise >= KEEPER_CAGE_RISE_F) {
+        state.cageH = KEEPER_WALL_H
+        // The walls are up: whoever is between them is caught. Checked here, in the wall phase of the
+        // frame the walls reach the ceiling, before that frame's warp and Pip's own step.
+        state.cageCaught = keeperPipInCage(state, px, py, pw, ph)
+        state.caughtChecked = true
+        state.phase = 'hammer-up'
+        state.phaseFrame = 0
+        state.hammerFrame = 0
+        state.hammerY = KEEPER_HAMMER_DOWN_Y
+        state.hammersStarted += 1
+      }
+      break
+    }
+    case 'hammer-up': {
+      state.hammerFrame += 1
+      if (state.hammerFrame >= KEEPER_HAMMER_UP_F) {
+        state.hammerY = KEEPER_HAMMER_UP_Y
+        if (!state.cageCaught && !keeperPipInCage(state, px, py, pw, ph)) {
+          // The cage closed on nothing: he does not strike, he scratches his head and tries again.
+          state.phase = 'scratch'
+          state.phaseFrame = 0
+          state.scratchFrame = 0
+          state.scratches += 1
+          break
+        }
+        state.phase = 'hammer-down'
+        state.phaseFrame = 0
+        state.hammerFrame = 0
+      } else {
+        state.hammerY = KEEPER_HAMMER_DOWN_Y - ((KEEPER_HAMMER_DOWN_Y - KEEPER_HAMMER_UP_Y) * state.hammerFrame) / KEEPER_HAMMER_UP_F
+      }
+      break
+    }
+    case 'hammer-down': {
+      state.hammerFrame += 1
+      if (state.hammerFrame < KEEPER_HAMMER_DOWN_F) {
+        state.hammerY = KEEPER_HAMMER_UP_Y + ((KEEPER_HAMMER_DOWN_Y - KEEPER_HAMMER_UP_Y) * state.hammerFrame) / KEEPER_HAMMER_DOWN_F
+        break
+      }
+      state.hammerY = KEEPER_HAMMER_DOWN_Y
+      if (keeperPipInCage(state, px, py, pw, ph)) {
+        // Pip still in the cage: the hammer hits him and the cage bursts. The dome stays covered.
+        state.phase = 'burst'
+        state.phaseFrame = 0
+        state.burstFrame = 0
+        state.bursts += 1
+        state.cageOn = false
+        state.cageH = 0
+        state.cageRise = 0
+        state.hammerStuck = false
+      } else if (state.cageCaught) {
+        // The cage was closed around Pip and he warped out: the hammer is stuck in the crystal, he hangs
+        // over it with his back up, and the dome is lit for 240 frames.
+        state.phase = 'stuck'
+        state.phaseFrame = 0
+        state.stuckFrame = 0
+        state.stuckFrame = 0
+        state.hammerStuck = true
+        state.stucks += 1
+        const side = keeperStuckSide(state.ringX)
+        state.dir = side > 0 ? -1 : 1
+        state.bodyX = side > 0 ? state.ringX + KEEPER_CAGE_HALF + KEEPER_WALL_W : state.ringX - KEEPER_STUCK_DOME_DX - KEEPER_DOME_BACK_PX
+        state.wallOn = false
+        state.wallGrew = 0
+      } else {
+        state.phase = 'scratch'
+        state.phaseFrame = 0
+        state.scratchFrame = 0
+        state.scratches += 1
+      }
+      break
+    }
+    case 'stuck': {
+      state.stuckFrame += 1
+      if (state.stuckFrame >= KEEPER_STUCK_F) {
+        // The opening closes: he pulls himself up and waits for the next ghost.
+        clearRound2(state)
+        homeBody(state)
+        state.phase = 'cage-wait'
+        state.phaseFrame = 0
+      }
+      break
+    }
+    case 'scratch': {
+      state.scratchFrame += 1
+      if (state.scratchFrame >= KEEPER_SCRATCH_F) {
+        clearRound2(state)
+        homeBody(state)
+        state.phase = 'cage-wait'
+        state.phaseFrame = 0
+      }
+      break
+    }
+    case 'burst': {
+      state.burstFrame += 1
+      if (state.burstFrame >= KEEPER_BURST_F) {
+        clearRound2(state)
+        homeBody(state)
+        state.phase = 'cage-wait'
+        state.phaseFrame = 0
+      }
+      break
+    }
+    case 'recover': {
+      state.recoverFrame += 1
+      if (state.recoverFrame >= KEEPER_RECOVER_F) {
+        clearRound2(state)
+        homeBody(state)
+        state.phase = 'cage-wait'
+        state.phaseFrame = 0
+      }
+      break
+    }
+    default:
+      break
+  }
+}
+
 /**
  * One fixed step of the fight, in the wall phase: before the warp and before Pip's own step, so the
  * wall this step puts down is the wall both of them see. `px, py, pw, ph` is Pip's box as it stands
- * at the top of the step.
+ * at the top of the step; `echoes` are the live Echoes this frame.
  */
-export function stepKeeper(state: KeeperState, px: number, py: number, pw: number, ph: number): void {
-  void py
-  void ph
+export function stepKeeper(
+  state: KeeperState,
+  px: number,
+  py: number,
+  pw: number,
+  ph: number,
+  echoes: readonly KeeperEcho[] = [],
+): void {
   state.frames += 1
   state.wallGrew = 0
+  state.cageGrewL = 0
+  state.cageGrewR = 0
   if (state.bumpCooldown > 0) state.bumpCooldown -= 1
+  if (state.phase === 'interlude') {
+    stepInterlude(state)
+    return
+  }
+  if (state.round === 2) {
+    stepCage(state, px, py, pw, ph, echoes)
+    return
+  }
   switch (state.phase) {
     case 'push-announce': {
       state.phaseFrame += 1
@@ -273,17 +864,24 @@ export function stepKeeper(state: KeeperState, px: number, py: number, pw: numbe
     }
     case 'turn': {
       state.phaseFrame += 1
-      if (state.phaseFrame === KEEPER_TURN_GROW_F) {
-        state.wallX = keeperWallBeside(state.bodyX, state.dir)
-        state.startBodyX = state.bodyX
-        state.startWallX = state.wallX
-        state.wallOn = true
-        state.wallGrew = state.dir
+      if (!state.wallOn) {
+        // He waits for Pip to come round in front of where the wall will stand, looking back at him.
+        state.lookingBack = true
+        if (state.phaseFrame >= KEEPER_TURN_GROW_F && keeperPipInFront(state, px, pw)) {
+          state.wallX = keeperWallBeside(state.bodyX, state.dir)
+          state.startBodyX = state.bodyX
+          state.startWallX = state.wallX
+          state.wallOn = true
+          state.wallGrew = state.dir
+          state.lookingBack = false
+        }
       }
-      if (state.phaseFrame >= KEEPER_TURN_F) beginPush(state)
+      if (state.wallOn && state.phaseFrame >= KEEPER_TURN_F) beginPush(state)
       break
     }
     case 'done':
+      break
+    default:
       break
   }
 }
@@ -325,7 +923,7 @@ export function keeperBodyLanding(
   return prevFeetY <= KEEPER_BODY_TOP_Y && feet >= KEEPER_BODY_TOP_Y
 }
 
-/** A landing on the dome while it is lit: one hit. Two end round 1. */
+/** A landing on the dome while it is lit: one hit. Two end a round. */
 export function keeperStrike(
   state: KeeperState,
   px: number,
@@ -340,20 +938,60 @@ export function keeperStrike(
   if (!keeperDomeLanding(state, px, py, pw, ph, falling, prevFeetY)) return false
   state.hp -= 1
   state.hitsLanded += 1
+  state.hitsTaken += 1
+  if (state.round === 1) {
+    if (state.hp <= 0) {
+      // Round 1 is done: between the rounds he cages a glowing mushroom and flattens it.
+      state.phase = 'interlude'
+      state.phaseFrame = 0
+      state.interludeFrame = 0
+      state.wallOn = false
+      state.wallGrew = 0
+      state.strikeFrame = -1
+      state.lookingBack = false
+      state.dir = -1
+      state.bodyX = KEEPER_HOME_BODY_X
+      state.mushroomFlat = false
+      state.ringX = KEEPER_MUSHROOM_X
+      state.ringOn = false
+      state.ringFade = false
+      state.cageOn = false
+      state.cageH = 0
+      state.cageRise = 0
+      state.hammerY = KEEPER_HAMMER_DOWN_Y
+      state.hammerStuck = false
+    } else {
+      // He turns round where he stands; the wall melts now and grows on his other side once Pip is in
+      // front of its place. The hit itself throws Pip off towards the side he turns to.
+      state.phase = 'turn'
+      state.phaseFrame = 0
+      state.dir = state.dir < 0 ? 1 : -1
+      state.wallOn = false
+      state.strikeFrame = -1
+      state.lookingBack = false
+    }
+    return true
+  }
+  // Round 2: only the stuck opening is lit.
+  clearRound2(state)
+  state.ringOn = false
   if (state.hp <= 0) {
     state.phase = 'done'
     state.phaseFrame = 0
     state.wallOn = false
-    state.strikeFrame = -1
+    state.lookingBack = false
   } else {
-    // He turns round where he stands; the wall melts now and grows on his other side in the turn.
-    state.phase = 'turn'
+    state.phase = 'recover'
     state.phaseFrame = 0
-    state.dir = state.dir < 0 ? 1 : -1
-    state.wallOn = false
-    state.strikeFrame = -1
+    state.recoverFrame = 0
   }
   return true
+}
+
+/** The throw a hit gives Pip: in round 1 towards the side he turns to, over his head; none in round 2. */
+export function keeperStrikeThrow(state: KeeperState): { readonly vx: number; readonly vy: number } | null {
+  if (state.round !== 1 || state.phase !== 'turn' || state.phaseFrame !== 0) return null
+  return { vx: state.dir * KEEPER_THROW_VX, vy: KEEPER_THROW_VY }
 }
 
 const KEEPER_BUMP_LEFT = { vx: -KEEPER_BUMP_VX, vy: KEEPER_BUMP_VY }
@@ -369,7 +1007,7 @@ export function keeperBump(
   falling: boolean,
   prevFeetY: number,
 ): { readonly vx: number; readonly vy: number } | null {
-  if (state.hp <= 0) return null
+  if (state.hp <= 0 || state.phase === 'done') return null
   if (!falling || state.bumpCooldown > 0) return null
   const dome = keeperDomeLanding(state, px, py, pw, ph, falling, prevFeetY)
   const body = !dome && keeperBodyLanding(state, px, py, pw, ph, falling, prevFeetY)
@@ -389,8 +1027,9 @@ export function keeperBump(
   return middle < center ? KEEPER_BUMP_LEFT : KEEPER_BUMP_RIGHT
 }
 
-/** The shards, the only thing that hurts: true while they stand on Pip's box. */
+/** The shards and the hammer are the only things that hurt. */
 export function keeperHitsPlayer(state: KeeperState, px: number, py: number, pw: number, ph: number): boolean {
+  if (state.round === 2 && state.phase === 'burst' && state.burstFrame === 0) return true
   if (!keeperShardsUp(state)) return false
   const box = keeperShardBox(state)
   return (
@@ -398,7 +1037,7 @@ export function keeperHitsPlayer(state: KeeperState, px: number, py: number, pw:
   )
 }
 
-/** A death restarts the round's current sweep: the hits already landed stay, the entrance does not replay. */
+/** A death restarts the round he died in, never the fight: round 1's sweep, or round 2 from its start. */
 export function respawnKeeper(state: KeeperState): void {
   state.bumpCooldown = 0
   state.lastBump = null
@@ -407,6 +1046,16 @@ export function respawnKeeper(state: KeeperState): void {
   state.searchFrame = 0
   state.strikeFrame = -1
   state.knocked = false
+  state.lookingBack = false
+  if (state.round === 2) {
+    clearRound2(state)
+    state.hp = KEEPER_HITS_PER_ROUND
+    state.hitsLanded = KEEPER_HITS_PER_ROUND
+    state.phase = 'cage-wait'
+    state.phaseFrame = 0
+    homeBody(state)
+    return
+  }
   state.phase = 'push-announce'
   state.wallOn = true
   if (state.hp >= KEEPER_HITS_PER_ROUND) {
@@ -423,6 +1072,7 @@ export function respawnKeeper(state: KeeperState): void {
   }
 }
 
+/** The last hit of round 2 wins the fight; round 1 alone does not. */
 export function keeperDefeated(state: KeeperState): boolean {
-  return state.hp <= 0
+  return state.phase === 'done'
 }
