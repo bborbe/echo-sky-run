@@ -14,6 +14,7 @@ Four forces act on Pip and on a live Echo. Every number is per frame at the fixe
 | Updraft | in the air, lifted `0.25` px/f against his own fall; on the ground, nothing | every Echo rises `1` px/f and takes a standing Pip with it |
 | Fan | in the air or on the ground, pushed `0.25` px/f the way it blows; standing on an Echo, nothing | a static Echo drifts `1` px/f; a momentum Echo gains `0.09375` px/f² |
 | Water | floats up `0.5` px/f (30 px/s), gravity suspended | floats up `0.5` px/f |
+| Flowing water | floats up `0.5` px/f as in still water and is pushed `0.5` px/f with the current; standing on an Echo that carries him, nothing | floats up `0.5` px/f; a static Echo drifts `1` px/f with the current, a momentum Echo gains `0.09375` px/f² |
 | Conveyor | carried `1` px/f (60 px/s) while standing on it | carried `1` px/f; a momentum Echo gains `1` px/f² |
 | Saw blade | `1` hit on contact while cutting (half of the `90`-frame cycle, so `45` cutting frames) | destroyed on contact while cutting |
 
@@ -27,6 +28,11 @@ phase, so a row of them can be staggered. Nothing else differs from an Echo door
 - **Updraft:** the Echo is light and Pip is heavy. Wind alone never lifts him; he needs the Echo. At `1` px/f an Echo rises 180 px, about 11 tiles, in the 3 seconds a needed Echo may take. Above the updraft it stops and stays.
 - **Fan:** one cycle is `240` frames: `90` one way, `30` still, `90` the other way, `30` still. The still time is the announcement of the turn. A fan starts either to the right or to the left; all fans of a level run on the same clock.
 - **Riding:** an Echo moved by any force takes a standing Pip along, up and sideways, by exactly the distance it moved. If a ceiling, wall or shut door stops Pip, the force stops moving the Echo under him too: he is never squeezed, pushed through or dropped. An Echo's own speed is not stopped by that. Standing on an Echo that carries him, wind and belt do not push Pip as well. A jump from a rising Echo is an ordinary jump. A jump from an Echo a fan moves takes the drift along if Pip stands or walks slower than it; otherwise he keeps his own speed.
+
+**Flowing water and the Spark-Eel** (added 2026-12-23 for 4-2 The Spillway; first numbers, to be judged in the plain room).
+
+- **Flowing water:** still water with a current, one direction per tile. The current also moves an Echo that lies on its surface. At `1` px/f an Echo gets 11 tiles far in 3 seconds, and Pip, who walks 1.25 px/f, keeps up with it on the bank. An Echo that reaches a wall or a switch at the end of the stream stays there.
+- **Spark-Eel:** lives in one place of a stream and never leaves it. It electrifies the water from two tiles before it to two tiles behind it, five tiles in all, at the full depth of the stream. Its clock has `240` frames: `150` calm, `45` announcement, `45` shock; all eels of a level run on the same clock. A shock destroys an Echo in or on that water and costs Pip `1` hit if he is in it. In the calm and the announcement together an Echo passes the whole stretch with about 80 frames to spare. It cannot be stomped.
 
 **The warp destination.** A live Echo is also a warp destination (world 3). A force moves the Echo,
 so it moves the warp destination with it. The warp input, the Echo's consumption on warp and the

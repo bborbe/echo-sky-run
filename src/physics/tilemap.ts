@@ -101,13 +101,21 @@ export const RIGGING = 'R'
 
 /**
  * World 4's force tiles. A zone is a run of one character in a row: wind pushes along `dir`, water
- * floats up, a conveyor is a solid belt that carries what stands on it, a saw blade cuts for half its
- * cycle, an updraft lifts every Echo and an airborne Pip, and a fan blows along its cycle (`E` starts
- * to the right, `e` to the left). None but a conveyor is solid. `src/game/forces.ts` reads them.
+ * floats up, flowing water (`}` right, `{` left) floats up and carries along its current, a conveyor
+ * is a solid belt that carries what stands on it, a saw blade cuts for half its cycle, an updraft
+ * lifts every Echo and an airborne Pip, a fan blows along its cycle (`E` starts to the right, `e` to
+ * the left), and a Spark-Eel (`Z`) shocks the stream around it on its own clock. None but a conveyor
+ * is solid. `src/game/forces.ts` reads them.
  */
 export const WIND_RIGHT = 'A'
 export const WIND_LEFT = 'B'
 export const WATER = '~'
+/** Flowing water: still water with a current that flows right. */
+export const FLOW_RIGHT = '}'
+/** Flowing water: still water with a current that flows left. */
+export const FLOW_LEFT = '{'
+/** A Spark-Eel: a hazard in a stream. Its own cell is flowing water in the direction of its neighbour. */
+export const SPARK_EEL = 'Z'
 export const CONVEYOR_RIGHT = '>'
 export const CONVEYOR_LEFT = '<'
 export const SAW_BLADE = 'z'

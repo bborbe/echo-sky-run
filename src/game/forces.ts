@@ -14,7 +14,10 @@ import {
   CONVEYOR_RIGHT,
   FAN_LEFT,
   FAN_RIGHT,
+  FLOW_LEFT,
+  FLOW_RIGHT,
   SAW_BLADE,
+  SPARK_EEL,
   UPDRAFT,
   WATER,
   WIND_LEFT,
@@ -23,7 +26,7 @@ import {
   type TileMap,
 } from '../physics/tilemap.ts'
 
-export type ForceKind = 'wind' | 'water' | 'conveyor' | 'saw-blade' | 'updraft' | 'fan'
+export type ForceKind = 'wind' | 'water' | 'flowing-water' | 'conveyor' | 'saw-blade' | 'updraft' | 'fan' | 'spark-eel'
 
 /** Wind pushes Pip this far along the wind, px/f. */
 export const WIND_PIP_PX_F = 0.25
@@ -35,6 +38,25 @@ export const WIND_ECHO_ACCEL_PX_F2 = 0.09375
 export const WATER_PIP_FLOAT_PX_F = 0.5
 /** Water floats an Echo up at this speed, px/f. */
 export const WATER_ECHO_FLOAT_PX_F = 0.5
+/** Flowing water floats Pip up at this speed, px/f, as still water does. */
+export const FLOW_PIP_FLOAT_PX_F = 0.5
+/** Flowing water pushes Pip with the current at this speed, px/f. */
+export const FLOW_PIP_PUSH_PX_F = 0.5
+/** Flowing water floats an Echo up at this speed, px/f, as still water does. */
+export const FLOW_ECHO_FLOAT_PX_F = 0.5
+/** Flowing water drifts a static Echo with the current at this speed, px/f. */
+export const FLOW_ECHO_DRIFT_PX_F = 1
+/** Flowing water accelerates a momentum Echo with the current by this much, px/f². */
+export const FLOW_ECHO_ACCEL_PX_F2 = 0.09375
+/** A Spark-Eel's shock is one hit, the same as an enemy's. */
+export const EEL_DAMAGE = 1
+/** One Spark-Eel cycle: calm, then the announcement, then the shock. */
+export const EEL_PERIOD_F = 240
+export const EEL_CALM_F = 150
+export const EEL_ANNOUNCE_F = 45
+export const EEL_SHOCK_F = 45
+/** A Spark-Eel's stretch reaches this many tiles either side of it. */
+export const EEL_REACH_TILES = 2
 /** A conveyor carries Pip at this speed, px/f. */
 export const CONVEYOR_PIP_SPEED_PX_F = 1
 /** A conveyor carries a static Echo at this speed, px/f. */
@@ -88,6 +110,66 @@ export function fanTravel(frame: number, dir: 1 | -1): number {
   return 0
 }
 
+/** A Spark-Eel's clock: what its stretch is doing on `frame` (the simulation's own frame count). */
+export type EelPhase = 'calm' | 'announcement' | 'shock'
+
+/**
+ * Which part of its cycle a Spark-Eel is in on `frame`: calm for the first `EEL_CALM_F` frames,
+ * then the announcement, then the shock. The sim, the picture and later tools all read this one
+ * function, so what is drawn cannot disagree with what hurts. All eels of a level run on the same clock.
+ */
+export function eelPhase(frame: number): EelPhase {
+  const t = (((frame % EEL_PERIOD_F) + EEL_PERIOD_F) % EEL_PERIOD_F)
+  if (t < EEL_CALM_F) return 'calm'
+  if (t < EEL_CALM_F + EEL_ANNOUNCE_F) return 'announcement'
+  return 'shock'
+}
+
+/** True for a water cell of any kind: still, flowing, or an eel's own cell. */
+function isWater(ch: string): boolean {
+  return ch === WATER || ch === FLOW_RIGHT || ch === FLOW_LEFT || ch === SPARK_EEL
+}
+
+/**
+ * Which way the stream at a cell flows: `}` is right (+1), `{` is left (-1). An eel's own cell (`Z`)
+ * takes the direction of its neighbour in the row — left first, then right, across any eels beside
+ * it — and a cell with no flow neighbour reads right.
+ */
+export function flowDirection(map: TileMap, col: number, row: number): 1 | -1 {
+  for (let c = col - 1; c >= 0; c--) {
+    const ch = tileAt(map, c, row)
+    if (ch === FLOW_RIGHT) return 1
+    if (ch === FLOW_LEFT) return -1
+    if (ch !== SPARK_EEL) break
+  }
+  for (let c = col + 1; c < map.cols; c++) {
+    const ch = tileAt(map, c, row)
+    if (ch === FLOW_RIGHT) return 1
+    if (ch === FLOW_LEFT) return -1
+    if (ch !== SPARK_EEL) break
+  }
+  return 1
+}
+
+/**
+ * A Spark-Eel's stretch: the water from `EEL_REACH_TILES` tiles before it to the same number behind
+ * it — `EEL_REACH_TILES * 2 + 1` columns in all — at the full depth of the stream, and never beyond
+ * the water. Each column is the vertical run of water cells through the eel's row; a column with no
+ * water there (a bank) contributes nothing.
+ */
+export function eelStretchCells(map: TileMap, col: number, row: number): Box[] {
+  const cells: Box[] = []
+  for (let c = col - EEL_REACH_TILES; c <= col + EEL_REACH_TILES; c++) {
+    if (!isWater(tileAt(map, c, row))) continue
+    let top = row
+    while (isWater(tileAt(map, c, top - 1))) top -= 1
+    let bottom = row
+    while (isWater(tileAt(map, c, bottom + 1))) bottom += 1
+    for (let r = top; r <= bottom; r++) cells.push({ x: c * TILE, y: r * TILE, w: TILE, h: TILE })
+  }
+  return cells
+}
+
 /** A rectangular field of one force, built from the level's tiles once at load. */
 export interface ForceZone {
   readonly kind: ForceKind
@@ -95,10 +177,12 @@ export interface ForceZone {
   readonly y: number
   readonly w: number
   readonly h: number
-  /** +1 right, -1 left. Wind and conveyors read it; water and a blade do not. */
+  /** +1 right, -1 left. Wind, flowing water and conveyors read it; still water and a blade do not. */
   readonly dir: 1 | -1
   /** A fixed per-zone phase in frames, so a row of blades or belts can be staggered. */
   readonly phase: number
+  /** A Spark-Eel's stretch, as its water cells in level px. Absent on every other zone. */
+  readonly stretch?: readonly Box[]
 }
 
 export interface ForceField {
@@ -110,6 +194,8 @@ const CHARS: readonly (readonly [string, ForceKind, 1 | -1])[] = [
   [WIND_RIGHT, 'wind', 1],
   [WIND_LEFT, 'wind', -1],
   [WATER, 'water', 1],
+  [FLOW_RIGHT, 'flowing-water', 1],
+  [FLOW_LEFT, 'flowing-water', -1],
   [CONVEYOR_RIGHT, 'conveyor', 1],
   [CONVEYOR_LEFT, 'conveyor', -1],
   [SAW_BLADE, 'saw-blade', 1],
@@ -120,7 +206,9 @@ const CHARS: readonly (readonly [string, ForceKind, 1 | -1])[] = [
 
 /**
  * Read the level's force zones. Each row's run of one force character becomes one zone, so a flooded
- * room is one zone per row rather than one per tile. Called once at level load, never per frame.
+ * room is one zone per row rather than one per tile. A Spark-Eel (`Z`) is one zone of its own cell,
+ * which is flowing water in the direction of its neighbour in the row, plus its hazard zone whose
+ * stretch is the water around it. Called once at level load, never per frame.
  */
 export function findForceZones(map: TileMap): ForceZone[] {
   const zones: ForceZone[] = []
@@ -128,6 +216,15 @@ export function findForceZones(map: TileMap): ForceZone[] {
     let col = 0
     while (col < map.cols) {
       const ch = tileAt(map, col, row)
+      if (ch === SPARK_EEL) {
+        const dir = flowDirection(map, col, row)
+        const cell = { x: col * TILE, y: row * TILE, w: TILE, h: TILE }
+        // Its own cell is flowing water too, then the hazard on the stretch around it.
+        zones.push({ kind: 'flowing-water', dir, phase: 0, ...cell })
+        zones.push({ kind: 'spark-eel', dir, phase: 0, ...cell, stretch: eelStretchCells(map, col, row) })
+        col += 1
+        continue
+      }
       const spec = CHARS.find(([c]) => c === ch)
       if (spec === undefined) {
         col += 1
@@ -173,6 +270,10 @@ function kindBit(kind: ForceKind): number {
       return 16
     case 'fan':
       return 32
+    case 'flowing-water':
+      return 64
+    case 'spark-eel':
+      return 128
   }
 }
 
@@ -189,6 +290,22 @@ export function zoneOfKind(box: Box, zones: readonly ForceZone[], kind: ForceKin
 export function sawCutting(zone: ForceZone, frame: number): boolean {
   const t = (((frame + zone.phase) % SAW_PERIOD_F) + SAW_PERIOD_F) % SAW_PERIOD_F
   return t < SAW_CUT_F
+}
+
+/**
+ * True when a Spark-Eel's stretch holds this box: it overlaps one of the stretch's water cells, or —
+ * with `onSurface`, for an Echo — lies on the water's surface there, its underside touching a cell's
+ * top. A box on the bank, on a bridge above or in the air over the water touches no cell.
+ */
+export function eelStrikes(zone: ForceZone, box: Box, onSurface: boolean): boolean {
+  const cells = zone.stretch
+  if (cells === undefined) return false
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i]
+    if (overlapsBox(box, c)) return true
+    if (onSurface && Math.abs(box.y + box.h - c.y) <= 0.5 && box.x + box.w > c.x + EPS && box.x < c.x + c.w - EPS) return true
+  }
+  return false
 }
 
 /** How close Pip's feet must be to an Echo's top to count as standing on it — the sim's RIDE_EPS. */
@@ -408,19 +525,23 @@ export function applyForcesToEcho(
   ride?: ForceRider,
 ): boolean {
   let applied = 0
+  // Still and flowing water side by side are one float: the float counts at most once a frame.
+  let floated = false
   for (let i = 0; i < zones.length; i++) {
     let carried = 0
     const z = zones[i]
     const bit = kindBit(z.kind)
     if ((applied & bit) !== 0) continue
     // A belt carries what stands on it, so a touching Echo counts: its box ends exactly at the
-    // belt's top and never overlaps it.
-    const onBelt =
-      z.kind === 'conveyor' &&
+    // belt's top and never overlaps it. Flowing water's current also moves an Echo that lies on
+    // its surface, and an eel's stretch reaches one lying on its water.
+    const onSurface =
+      (z.kind === 'conveyor' || z.kind === 'flowing-water') &&
       Math.abs(echo.y + echo.h - z.y) <= 0.5 &&
       echo.x + echo.w > z.x + EPS &&
       echo.x < z.x + z.w - EPS
-    if (!onBelt && !overlapsBox(echo, z)) continue
+    const inEel = z.kind === 'spark-eel' && eelStrikes(z, echo, true)
+    if (!onSurface && !inEel && !overlapsBox(echo, z)) continue
     applied |= bit
     switch (z.kind) {
       case 'wind':
@@ -434,8 +555,25 @@ export function applyForcesToEcho(
         } else echo.vx += CONVEYOR_ECHO_ACCEL_PX_F2 * z.dir
         break
       case 'water':
-        if (moveEcho(echo, 0, -WATER_ECHO_FLOAT_PX_F, map, solids, ride)) carried = bit
+        // The float is still water's, once a frame: a flowing-water zone beside it does not add another.
+        if (!floated) {
+          if (moveEcho(echo, 0, -WATER_ECHO_FLOAT_PX_F, map, solids, ride)) carried = bit
+          floated = true
+        }
         break
+      case 'flowing-water': {
+        // Floats as still water does while in the water; the current carries it even when it lies on
+        // the surface and only touches the water with its underside. A momentum Echo is accelerated
+        // instead, by the spec's 0.09375 px/f².
+        if (!floated && overlapsBox(echo, z)) {
+          if (moveEcho(echo, 0, -FLOW_ECHO_FLOAT_PX_F, map, solids, ride)) carried = bit
+          floated = true
+        }
+        if (echo.vx === undefined) {
+          if (moveEcho(echo, FLOW_ECHO_DRIFT_PX_F * z.dir, 0, map, solids, ride)) carried = bit
+        } else echo.vx += FLOW_ECHO_ACCEL_PX_F2 * z.dir
+        break
+      }
       case 'saw-blade':
         if (sawCutting(z, frame)) return true
         break
@@ -450,6 +588,10 @@ export function applyForcesToEcho(
         } else echo.vx += FAN_ECHO_ACCEL_PX_F2 * d
         break
       }
+      case 'spark-eel':
+        // The stretch destroys an Echo in its water or lying on it while the shock runs.
+        if (eelPhase(frame) === 'shock') return true
+        break
     }
     if (carried !== 0 && ride !== undefined) ride.carriedKinds |= carried
   }
@@ -465,13 +607,13 @@ export function momentumForceKinds(echo: Echo, zones: readonly ForceZone[]): num
   let mask = 0
   for (let i = 0; i < zones.length; i++) {
     const z = zones[i]
-    if (z.kind !== 'wind' && z.kind !== 'conveyor') continue
-    const onBelt =
-      z.kind === 'conveyor' &&
+    if (z.kind !== 'wind' && z.kind !== 'conveyor' && z.kind !== 'flowing-water') continue
+    const onSurface =
+      (z.kind === 'conveyor' || z.kind === 'flowing-water') &&
       Math.abs(echo.y + echo.h - z.y) <= 0.5 &&
       echo.x + echo.w > z.x + EPS &&
       echo.x < z.x + z.w - EPS
-    if (!onBelt && !overlapsBox(echo, z)) continue
+    if (!onSurface && !overlapsBox(echo, z)) continue
     mask |= kindBit(z.kind)
   }
   return mask
@@ -524,6 +666,11 @@ export function applyForcesToPip(
   let hit = false
   let inWater = false
   let applied = 0
+  // Still and flowing water side by side are one float: the float counts at most once a frame.
+  let floated = false
+  // An Echo that carried him in either kind of water takes him along by the riding rule, and then
+  // neither the float nor the current moves him a second time.
+  const waterKinds = kindBit('water') | kindBit('flowing-water')
   for (let i = 0; i < zones.length; i++) {
     const z = zones[i]
     const bit = kindBit(z.kind)
@@ -538,7 +685,8 @@ export function applyForcesToPip(
       Math.abs(p.y + p.h - z.y) <= 0.01 &&
       p.x + PLAYER_W > z.x + EPS &&
       p.x < z.x + z.w - EPS
-    if (!onBelt && !overlapsBox(PIP_BOX, z)) continue
+    const inEel = z.kind === 'spark-eel' && eelStrikes(z, PIP_BOX, false)
+    if (!onBelt && !inEel && !overlapsBox(PIP_BOX, z)) continue
     applied |= bit
     switch (z.kind) {
       case 'wind': {
@@ -550,14 +698,31 @@ export function applyForcesToPip(
       }
       case 'water': {
         inWater = true
-        if ((carriedKinds & bit) === 0) {
+        if ((carriedKinds & waterKinds) === 0 && !floated) {
           const moved = moveBox(PIP_BOX, 0, -WATER_PIP_FLOAT_PX_F, map, NO_BOXES, solids)
           p.x = moved.x
           p.y = moved.y
+          floated = true
         }
         // The displacement above (or the Echo's own float that carried him) is the whole float;
         // zeroing vy keeps the next step's own move from adding to it, and the caller's fall cap
         // holds gravity off while he is in water.
+        p.vy = 0
+        break
+      }
+      case 'flowing-water': {
+        inWater = true
+        if ((carriedKinds & waterKinds) === 0) {
+          if (!floated) {
+            const up = moveBox(PIP_BOX, 0, -FLOW_PIP_FLOAT_PX_F, map, NO_BOXES, solids)
+            PIP_BOX.x = up.x
+            PIP_BOX.y = up.y
+            floated = true
+          }
+          const pushed = moveBox(PIP_BOX, FLOW_PIP_PUSH_PX_F * z.dir, 0, map, NO_BOXES, solids)
+          p.x = pushed.x
+          p.y = pushed.y
+        }
         p.vy = 0
         break
       }
@@ -570,6 +735,9 @@ export function applyForcesToPip(
       }
       case 'saw-blade':
         if (sawCutting(z, frame)) hit = true
+        break
+      case 'spark-eel':
+        if (eelPhase(frame) === 'shock') hit = true
         break
       case 'updraft': {
         // Heavy Pip: an updraft lifts him only while he is in the air, against his own fall. On the
