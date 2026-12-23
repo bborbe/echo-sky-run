@@ -190,7 +190,7 @@ export const LOOSE_SPRINGS: CrownVersion = {
     { world: 3, bar: 9, step: 0, shift: -7, rhythm: [8, 4, 8, 4, 8, 4, 12] },
     { world: 2, bar: 15, step: 0, shift: -5, rhythm: [8, 4, 12, 8, 4, 12] },
   ],
-  level: 1.03,
+  level: 0.94,
   parts: springParts,
 }
 
@@ -203,8 +203,8 @@ function springParts(): CrownParts {
   const perRow = 2 * CROWN_STEPS_PER_BEAT
 
   const toy: Play = (at, dur, midi) => {
-    clarinet(tune, at, dur, midi, 0.14)
-    pluck(tune, at, midi, 0.12, 0.22)
+    clarinet(tune, at, dur, midi, 0.2)
+    pluck(tune, at, midi, 0.17, 0.22)
   }
   playTune(melody, 0, 16, perRow, step, 0.72, toy)
   playTune(melody, 16, 24, perRow, step, 0.94, (at, dur, midi) => {
