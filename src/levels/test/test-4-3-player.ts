@@ -10,7 +10,7 @@ import { parseLevel } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
-import { BANK_A, BANK_B, BED_A, BED_B, GROUND, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, PISTON_COL, SHAFT, SHAFT_TOP, SHELF, SLOT_BELT, WALL_A, WALL_B } from './test-4-3.level.ts'
+import { BANK_A, BANK_B, BED_A, BED_B, CORRIDOR, GROUND, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, PISTON_COL, SHAFT, SHAFT_TOP, SLOT_BELT, WALL_A, WALL_B } from './test-4-3.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
 export const RULES: SimRules = profileRules(LEVEL_META)
@@ -113,7 +113,8 @@ export class Pilot {
 
   /** Watch until the way ahead is clear, then go: `go` is first tried on a copy, and may cost neither a hit nor a life. */
   whenClear(what: string, go: (q: Pilot) => void, limit = 900, keys: () => Partial<SimInput> = () => ({})): void {
-    const clear = (): boolean => works(new Pilot(this.run, cloneSim(this.sim)), go)
+    // He looks every third frame: often enough, and a third of the work.
+    const clear = (): boolean => this.sim.frames % 3 === 0 && works(new Pilot(this.run, cloneSim(this.sim)), go)
     this.until(what, clear, keys, limit)
     go(this)
   }
@@ -149,8 +150,8 @@ export function firstCoin(p: Pilot, echoAt = 24): void {
 
 /** Steps 1 and 2: an Echo from the plate, ridden to the hatch or not, then over the chamber. */
 export function belts(p: Pilot, { ride, coin }: { ride: boolean; coin: boolean }): void {
-  p.pass(5.4)
-  p.jump(7.4, { hold: 20 })
+  p.walkTo(4.6)
+  p.jump(6.8, { hold: 20 })
   if (ride) {
     p.walkTo(10.6)
     p.step({ echoPressed: true })
@@ -225,20 +226,25 @@ export function rise(p: Pilot, { call, echoAt }: Rise = RISE): void {
   if (p.feet !== LEDGE * TILE) throw new Error('rise: not on the ledge')
 }
 
-export function shelfCoin(p: Pilot): void {
+/** Step 5's coin: off the head to the other side, down, and up on the head again. */
+export function secondCoin(p: Pilot): void {
   p.walkTo(PISTON_COL - 0.3)
   p.until('the head', () => p.sim.frames % PISTON_PERIOD_F === 54)
-  p.jump(PISTON_COL - 3.5, { hold: 40 })
-  if (p.feet !== SHELF * TILE) throw new Error('shelf: missed')
-  p.walkTo(PISTON_COL - 4.6)
-  p.pass(PISTON_COL - 2)
-  p.until('back on the head', () => p.onSolid)
-  p.walkTo(PISTON_COL + 0.6)
+  p.jump(PISTON_COL - 2.8, { hold: 40 })
+  onPiston(p)
 }
 
 /** Step 6: an Echo from the plate, down and under the belt, and up the shaft over the Echo. */
 export function throughSlot(p: Pilot, { press = 0, late = 0 }: { press?: number; late?: number } = {}): void {
-  p.pass(104.4)
+  if (p.col < 104) p.pass(104.4)
+  else {
+    // From under the belt, back over the step.
+    if (p.col > 107 && p.feet === LEDGE * TILE) {
+      p.walkTo(108.4)
+      p.jump(104, { hold: 30 })
+    }
+    p.walkTo(104.4)
+  }
   p.jump(106.4, { hold: 20 })
   p.jump(110, { hold: 40 })
   p.walkTo(110)
@@ -273,6 +279,7 @@ export interface Ride {
 
 /** Step 7a: an Echo over the blades, and up. */
 export function rowA(p: Pilot, { fromCol = BED_A[0] - 1.5, echoAt = 24 } = {}): void {
+  if (p.col > fromCol) p.walkTo(WALL_A - 12.5)
   p.pass(fromCol)
   p.jump(WALL_A - 2.6, { hold: 40, echoAt })
   if (p.onSolid) throw new Error('row a: he missed his Echo')
@@ -308,11 +315,12 @@ export interface Way {
 export function playOn(p: Pilot, { coins, direct }: Way): void {
   const ahead = (col: number): boolean => p.col < col
   if (ahead(8)) belts(p, { ride: !direct, coin: coins })
+  if (ahead(43.5)) p.until('the corridor', () => p.onSolid && p.feet === CORRIDOR * TILE && p.col > 43.5, jumping(p, { right: true }))
   if (ahead(54)) oneSaw(p)
   if (ahead(84)) pastBot(p)
   if (ahead(LEDGE_COL)) {
     onPiston(p)
-    if (coins) shelfCoin(p)
+    if (coins) secondCoin(p)
     rise(p)
   }
   if (ahead(SHAFT + 0.8)) throughSlot(p)

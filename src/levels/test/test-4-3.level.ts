@@ -8,7 +8,7 @@
 //   3. one saw in a low corridor: wait, and walk through while it is in.
 //   4. a Chaser-Bot on a wide floor.
 //   5. a piston and an Echo together: neither alone reaches the ledge. The floor before the piston and the
-//      ledge's first tiles are belts that run back. The second coin lies on a shelf on the other side.
+//      ledge's first tiles are belts that run back. The second coin hangs on the piston's other side.
 //   6. a slot under a wall: the belt takes his Echo through it, he walks underneath. It comes to rest across a
 //      shaft one tile wide, where he cannot leave one himself, and is his step up and out.
 //   7. the saw rows. Both end at a wall no jump gets up, with a tall blade on its edge.
@@ -27,7 +27,7 @@
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c' Relic Coin,
 // '>' and '<' belts, 'z' saw blade, 'r' Chaser-Bot, 'p' piston, 'E' fan that starts to the right,
-// '=' a lip to jump up through.
+// '=' a board to jump up through.
 import type { CargoSpec } from '../../game/cargo.ts'
 
 const COLS = 175
@@ -41,11 +41,10 @@ export const CHAMBER_SAW = [29, 30] as const
 /** Step 3: the corridor's floor and its saw. */
 export const CORRIDOR = GROUND - 3
 export const CORRIDOR_SAW = [54, 55] as const
-/** Step 5: the piston's left column, the wall behind it and the ledge on its top; the shelf with the coin. */
+/** Step 5: the piston's left column, the wall behind it and the ledge on its top. */
 export const PISTON_COL = 93
 export const LEDGE_COL = 98
 export const LEDGE = GROUND - 11
-export const SHELF = GROUND - 8
 /** Step 6: the belt's row over the ledge, the wall with the slot, the shaft behind it, and the floor above. */
 export const SLOT_BELT = LEDGE - 3
 export const SLOT = [111, 112] as const
@@ -76,8 +75,10 @@ function buildRows(): readonly string[] {
   // Step 1: a step up, the plate behind it, and the belt with three dips.
   fill(1, 97, GROUND, ROWS - 1)
   put('S', 3, GROUND - 1)
-  put('i', 5, GROUND - 1)
-  fill(7, 8, GROUND - 1)
+  put('i', 4, GROUND - 1)
+  // Only a thin board beside the plate: an Echo left at the plate's end would stick in a block there.
+  fill(6, 7, GROUND - 1)
+  put('=', 8, GROUND - 1)
   fill(9, 32, GROUND, GROUND, '>')
   for (const col of [14, 16, 18]) fill(col, col, GROUND, GROUND + 1, '.')
   put('c', 21, GROUND - 8)
@@ -98,11 +99,11 @@ function buildRows(): readonly string[] {
   put('r', 75, GROUND - 1)
   fill(84, 84, GROUND - 1)
 
-  // Step 5: the piston before the wall, and the shelf on its other side.
+  // Step 5: the piston before the wall, and a coin on its other side.
   fill(86, 91, GROUND, GROUND, '<')
   put('p', PISTON_COL, GROUND - 1)
-  fill(88, 90, SHELF)
-  put('c', 88, SHELF - 1)
+  // It hangs free: from a shelf there a sprint would reach the ledge without an Echo.
+  put('c', 90, GROUND - 9)
   fill(LEDGE_COL, SHAFT, LEDGE, ROWS - 1)
   fill(LEDGE_COL, LEDGE_COL + 2, LEDGE, LEDGE, '<')
   // A lip he jumps up through: the ledge begins a tile before its wall, so an Echo has room there.
@@ -135,7 +136,8 @@ function buildRows(): readonly string[] {
   fill(BED_B[0], BED_B[1], BANK_A + 2, ROWS - 1)
   fill(BED_B[0], BED_B[1], BANK_A + 2, BANK_A + 2, '<')
   fill(BED_B[0], BED_B[1], BANK_A, BANK_A + 1, 'z')
-  fill(152, 160, BANK_A - 6, BANK_A - 1, 'E')
+  // The fan's air ends before the ride does: there the Echo comes to rest, and is not blown back.
+  fill(152, 159, BANK_A - 6, BANK_A - 1, 'E')
   fill(WALL_B, COLS - 2, BANK_B, ROWS - 1)
   fill(WALL_B, WALL_B, BANK_B - 5, BANK_B - 1, 'z')
   put('c', 158, BANK_A - 8)
