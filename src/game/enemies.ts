@@ -242,6 +242,13 @@ export interface EnemyField {
   carried: Enemy | null
 }
 
+/** A deck as `sendEnemiesHome` reads it: where it is now, and the column it started in. */
+export interface DeckPlace {
+  readonly x: number
+  readonly y: number
+  readonly spec: { readonly col: number }
+}
+
 /** An Echo as the enemies read it: its box, plus the horizontal speed a momentum Echo carries. */
 export interface EchoBox extends Box {
   readonly vx?: number
@@ -428,6 +435,31 @@ export function stomps(player: Box, playerVy: number, e: Enemy): boolean {
   // its re-form timer keeps running rather than restarting.
   if (e.kind === 'mirror-slime' && e.slimeState === 'squashed') return false
   return landsOnTop(player, playerVy, e)
+}
+
+/** How close to the respawn point an enemy counts as standing on it: as far as a Chaser-Bot notices Pip. */
+export const RESPAWN_CLEAR_PX = CHASER_RANGE
+
+/**
+ * Send every enemy close to a respawn point back to where it started, as it started. An enemy that followed
+ * Pip to a flag, or walked there, would otherwise take a life again as he appears, over and over, with no key
+ * pressed. One further away is left as it is. `(x, y)` is the middle of the Pip who appears; `decks` is the
+ * moving cargo, for a crab that lives on a deck. A resting or carried shell hurts nobody and stays.
+ *
+ * Its hit points are kept, so a stomp is not undone. An enemy whose own start is close to the flag goes there
+ * too, and comes to him from there as it does when the level begins.
+ */
+export function sendEnemiesHome(field: EnemyField, x: number, y: number, decks: readonly DeckPlace[] = []): void {
+  for (const e of field.enemies) {
+    if (e.mode !== 'walk') continue
+    if (Math.hypot(e.x + e.w / 2 - x, e.y + e.h / 2 - y) > RESPAWN_CLEAR_PX) continue
+    Object.assign(e, createEnemy(e.kind, e.baseX, e.baseY), { hp: e.hp })
+    const deck = e.home === undefined || e.home === ON_LAND ? undefined : decks[e.home]
+    // Its start is a place on its deck, wherever that deck has moved to since.
+    if (deck === undefined) continue
+    e.x += deck.x - deck.spec.col * TILE
+    e.y = deck.y - e.h
+  }
 }
 
 /**
