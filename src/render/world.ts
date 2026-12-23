@@ -543,18 +543,38 @@ const DRAW_WATER: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
 /** Frames one announcement blink lasts: lit for half, dimmed for half — three blinks a second. */
 const EEL_BLINK_F = 20
 
-/** True when this cell is one of a Spark-Eel's stretch cells. */
-function inEelStretch(map: TileMap, col: number, row: number): boolean {
+/**
+ * Every Spark-Eel's stretch on a map, as `col * 65536 + row` keys, worked out once per map: the water
+ * painters look a cell up in every frame, and a level without an eel costs a miss on an empty set.
+ */
+let EEL_STRETCH = new WeakMap<TileMap, ReadonlySet<number>>()
+/** How many times a map's stretch index has been worked out — a test counts it, never times it. */
+export let eelStretchComputations = 0
+/** Drop the stretch index and its count, for tests. */
+export function resetEelStretchIndex(): void {
+  EEL_STRETCH = new WeakMap<TileMap, ReadonlySet<number>>()
+  eelStretchComputations = 0
+}
+/** The stretch cells of every Spark-Eel on this map, as `col * 65536 + row` keys. */
+export function eelStretchIndex(map: TileMap): ReadonlySet<number> {
+  const cached = EEL_STRETCH.get(map)
+  if (cached !== undefined) return cached
+  const index = new Set<number>()
   for (let r = 0; r < map.rows; r++) {
     for (let c = 0; c < map.cols; c++) {
       if (tileAt(map, c, r) !== SPARK_EEL) continue
       const cells = eelStretchCells(map, c, r)
-      for (let i = 0; i < cells.length; i++) {
-        if (cells[i].x === col * TILE && cells[i].y === row * TILE) return true
-      }
+      for (let i = 0; i < cells.length; i++) index.add((cells[i].x / TILE) * 65536 + cells[i].y / TILE)
     }
   }
-  return false
+  eelStretchComputations += 1
+  EEL_STRETCH.set(map, index)
+  return index
+}
+
+/** True when this cell is one of a Spark-Eel's stretch cells. */
+function inEelStretch(map: TileMap, col: number, row: number): boolean {
+  return eelStretchIndex(map).has(col * 65536 + row)
 }
 
 /**
@@ -732,9 +752,9 @@ const DRAW_FLOW_LEFT: PropPainter = (ctx, cell, _frame, state, palette = INK) =>
 const DRAW_SPARK_EEL: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
   const col = Math.floor(cell.x / TILE)
   const dir = flowDirection(state.map, col, Math.floor((cell.floor - 1) / TILE))
+  // The eel's own cell is flowing water of the stretch: drawCurrentArrows paints its water and its
+  // tint (once), and the body goes over them.
   drawCurrentArrows(ctx, cell, state, palette, dir)
-  // The eel's own cell is water of the stretch: its tint lies over the water, under the eel.
-  paintEelTint(ctx, cell, state, palette)
   const cy = cell.floor - TILE / 2
   const left = dir > 0 ? cell.x + 1 : cell.x + TILE - 15
   ctx.fillStyle = palette.outline

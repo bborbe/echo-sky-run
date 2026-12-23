@@ -12,6 +12,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: test room `test-4-2` "THE SPILLWAY", the plain layout of level 4-2: streams that carry an Echo to a switch Pip cannot reach, two Spark-Eels, and a stream that ends over a pit where the fan takes over
 - feat: World 4's flowing water (`}` right, `{` left) and the Spark-Eel (`Z`): an Echo floats 0.5 px/f and drifts 1 px/f with the current (a momentum Echo gains 0.09375 px/f²), also lying on the surface; Pip floats and is pushed 0.5 px/f; the eel runs a 240-frame clock (150 calm, 45 announcement, 45 shock) and shocks the water two tiles before and behind it at the stream's depth, destroying an Echo there or lying on it and costing Pip one hit; drawn as current arrows and a long eel with eyes, with the plain test room `?level=test-current`.
+- fix: right after a deploy the game no longer stays blank in a browser that still shows the old page; the site keeps the files of the last hour
 - fix: a level added behind one you had already finished is open when the game loads, so a save with 2-2 finished before 2-3 existed no longer has to win 2-2 again
 
 ## v0.40.0

@@ -192,6 +192,38 @@ describe('opposite currents cancel out', () => {
     }
     expect(p.y).toBeCloseTo(18 - 10 * 0.5, 6)
   })
+
+  it('Pip floating alone at the surface where the currents meet lies still, no tremble', () => {
+    // His box dips 0.25 px into the water at the boundary: the float lifts him out of one current,
+    // so the opposite pair must be found before the float.
+    const sim = createSim(OPPOSITE, NO_ASSISTS)
+    const p = sim.player
+    p.x = 122
+    p.y = 16 - p.h + 0.25
+    p.vx = 0
+    p.vy = 0
+    p.grounded = false
+    for (let f = 0; f < 30; f++) {
+      stepSim(sim, STILL)
+      expect(p.x, `frame ${f}`).toBe(122)
+    }
+  })
+
+  it('Pip floating alone at the surface where the currents part does not drift off', () => {
+    // Left-flowing water on the left, right-flowing on the right: the currents point away.
+    const parting = parseLevel(['................', '.S{{{{{{}}}}}}}F', '################'])
+    const sim = createSim(parting, NO_ASSISTS)
+    const p = sim.player
+    p.x = 122
+    p.y = 16 - p.h + 0.25
+    p.vx = 0
+    p.vy = 0
+    p.grounded = false
+    for (let f = 0; f < 30; f++) {
+      stepSim(sim, STILL)
+      expect(p.x, `frame ${f}`).toBe(122)
+    }
+  })
 })
 
 describe('the float counts once beside still water, in either order', () => {
