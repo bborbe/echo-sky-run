@@ -144,13 +144,13 @@ describe.each([['small', false], ['Super', true]] as const)('a late player, %s',
     }
   })
 
-  it('step 6: from the pool he gets over without a key but the last hop, from 150 frames before the fan turns his way to 25 after', () => {
-    // Frame 0 is the first one it blows towards the far bank.
+  it('step 6: from the pool he gets over without a key but the last hop, whenever he leaves the Echo but for a quarter of a second', () => {
+    // Frame 0 is the first one it blows towards the ledge. An Echo left early waits at the brink; one left 25 to 35 frames
+    // after the turn comes too short, and has gone before the next.
     for (const into of [0.8, 1.6]) {
-      for (let at = -150; at <= 25; at += 5) expect(stands(at, into), `${into} in, at ${at}`).toBe(true)
+      for (let at = -200; at <= 20; at += 5) expect(stands(at, into), `${into} in, at ${at}`).toBe(true)
     }
-    // Later than that he is blown back to the brink, over the stream.
-    for (let at = 45; at <= 65; at += 10) expect(stands(at, 0.8), `at ${at}`).toBe(false)
+    for (const at of [25, 30, 35]) expect(stands(at, 0.8), `at ${at}`).toBe(false)
   })
 
   it('step 7: may set out on any of 110 frames in a row of the eel’s clock, from before the shock is over', () => {

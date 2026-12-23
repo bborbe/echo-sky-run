@@ -6,7 +6,7 @@
  */
 
 import { TILE } from '../physics/constants.ts'
-import { BRINK, DECK, EEL_1, FIRST, GATES, LAST, LEDGE, LEVEL_4_2_ROWS, LEVEL_META, LOFT, STREAM, WALK } from './level4-2.level.ts'
+import { BRINK, DECK, EEL_1, FIRST, GATES, LAST, LEDGE, LEVEL_4_2_ROWS, LEVEL_META, LOFT, WALK } from './level4-2.level.ts'
 import { level42RouteInputs } from './level4-2.route.ts'
 import { profileRules } from './level-rules.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
