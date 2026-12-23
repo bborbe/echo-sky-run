@@ -89,6 +89,10 @@ export const FISTS_OPEN_ANNOUNCE_F = 75
  * 180 frames a player who left the clap on the far side of him could not get back in time.
  */
 export const FISTS_OPEN_CLOCK_F = 240
+/** It waits at most this much longer for a Pip who is in the air on his way to the lamp. */
+export const FISTS_OPEN_WAIT_F = 60
+/** Round 3: a jump from the floor this near the lying Baron's middle is one to his lamp. */
+export const FISTS_LYING_JUMP_PX = 110
 /** Round 2: frames the two fists close on the target; harmful on all of them. */
 export const FISTS_CLAP_CLOSE_F = 8
 /** Round 2: frames the closed fists stay on the target, still harmful. */
@@ -341,6 +345,10 @@ export interface FistsState {
   crashHarm: boolean
   /** Frames left in which a fresh Echo is not noticed, after the change between rounds. */
   echoHold: number
+  /** Pip has jumped from the near fist, or from the floor beside the lying Baron, and is in the air since. */
+  onHisWay: boolean
+  /** His feet on the latest step, NaN before the first. */
+  lastFeet: number
   /** The corner of the left and the right fist as they move step by step: in round 1 the picture only. */
   leftX: number
   leftY: number
@@ -395,6 +403,8 @@ export function createFistsState(): FistsState {
     chargeDir: 0,
     crashHarm: false,
     echoHold: 0,
+    onHisWay: false,
+    lastFeet: Number.NaN,
     leftX: FISTS_FIST_LEFT_X,
     leftY: FISTS_FIST_REST_Y,
     rightX: FISTS_FIST_RIGHT_X,
@@ -646,6 +656,12 @@ function busy(stage: FistsPhase): boolean {
   )
 }
 
+/** The opening's clock has run out, and nobody is on his way to the lamp, or the wait for him is over too. */
+function openingOver(state: FistsState): boolean {
+  if (state.stageFrame < FISTS_OPEN_CLOCK_F) return false
+  return !state.onHisWay || state.stageFrame >= FISTS_OPEN_CLOCK_F + FISTS_OPEN_WAIT_F
+}
+
 /**
  * Advance rounds 2 and 3 one frame with the live Echoes known: pick the target, notice a fresh
  * Echo, run the clap or the charge, the openings and the harmless stages. Allocates nothing.
@@ -726,7 +742,7 @@ export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoR
       }
       break
     case 'stuck':
-      if (state.stageFrame >= FISTS_OPEN_CLOCK_F) {
+      if (openingOver(state)) {
         state.stage = 'loose'
         state.stageFrame = 0
         state.echoCaught = null
@@ -791,7 +807,7 @@ export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoR
       }
       break
     case 'lying':
-      if (state.stageFrame >= FISTS_OPEN_CLOCK_F) {
+      if (openingOver(state)) {
         state.stage = 'getup'
         state.stageFrame = 0
         state.echoCaught = null
@@ -823,6 +839,35 @@ export function observeFistsRounds(state: FistsState, pipMiddleX: number): void 
   if (state.stage === 'clap-announce' && state.targetEcho === null && state.stageFrame < FISTS_RING_FOLLOW_F) {
     state.targetX = clampClapX(pipMiddleX)
   }
+}
+
+/**
+ * During an opening: see whether Pip has just jumped for the lamp, and whether he is still in the air. He is
+ * down again on the floor, on the near fist, or where his feet rest on an Echo.
+ */
+export function observeFistsJump(state: FistsState, pipMiddleX: number, feet: number, echoes: readonly BossEchoRef[]): void {
+  const before = state.lastFeet
+  state.lastFeet = feet
+  if (state.round === 1 || (state.stage !== 'stuck' && state.stage !== 'lying')) {
+    state.onHisWay = false
+    return
+  }
+  if (feet >= FISTS_FLOOR_Y || fistsOnNearFist(state, pipMiddleX, feet)) state.onHisWay = false
+  else if (state.onHisWay) {
+    for (let i = 0; i < echoes.length; i += 1) if (feet === before && fistsOnEcho(echoes[i], pipMiddleX, feet, 0)) state.onHisWay = false
+  } else if (feet < before) {
+    state.onHisWay =
+      state.stage === 'stuck'
+        ? fistsOnNearFist(state, pipMiddleX, before)
+        : before >= FISTS_FLOOR_Y && Math.abs(pipMiddleX - state.bossX) <= FISTS_LYING_JUMP_PX
+  }
+}
+
+/** True while Pip stands on round 2's near fist. */
+export function fistsOnNearFist(state: FistsState, pipMiddleX: number, feet: number): boolean {
+  if (state.round !== 2 || state.stage !== 'stuck' || state.stuckSide === 0) return false
+  const x = fistsNearFistX(state.stuckSide)
+  return Math.abs(feet - FISTS_STUCK_FIST_Y) < 1 && pipMiddleX > x - 6 && pipMiddleX < x + FISTS_FIST_W + 6
 }
 
 /** One full frame of rounds 2 and 3 with the Echoes and Pip's middle known (for the unit tests). */
@@ -896,6 +941,7 @@ export function setFistsRound(state: FistsState, index: number): void {
   state.chargeDir = 0
   state.crashHarm = false
   state.echoHold = 0
+  state.onHisWay = false
   settleFists(state)
 }
 
@@ -935,6 +981,7 @@ export function respawnFists(state: FistsState): void {
   state.cycleFrameNow = -1
   state.crashHarm = false
   state.echoHold = 0
+  state.onHisWay = false
   settleFists(state)
 }
 
@@ -1082,6 +1129,7 @@ function bumpPush(state: FistsState, kind: 'lamp' | 'body', px: number, pw: numb
   if (kind === 'lamp') state.clangs += 1
   else state.clonks += 1
   state.lastBump = bumpReason(state, kind)
+  state.onHisWay = false
   state.bumpCooldown = FISTS_BUMP_COOLDOWN_F
   const middle = px + pw / 2
   // During the clap away from the ring, never back into it, and over its middle on in his own way; else

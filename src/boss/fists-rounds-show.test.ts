@@ -386,6 +386,30 @@ describe('an opening shows that it runs out', () => {
   })
 })
 
+describe('the lamp in the last second of an opening', () => {
+  it.each([[2, false], [2, true], [3, false], [3, true]] as const)('round %i, reduced motion %s: it flickers, or goes low once', (round, reduced) => {
+    const { sim, field } = room(round)
+    field.setReducedMotion(reduced)
+    open(sim, field)
+    const looks: string[] = []
+    for (let i = 0; i < FISTS_OPEN_CLOCK_F; i += 1) {
+      const lamp = find(field, 'fists-lamp-lit') as BossSprite
+      const glow = find(field, 'fists-lamp-glow') !== undefined
+      expect(glow).toBe(lamp.frame === 0)
+      looks.push(glow ? 'lit' : 'low')
+      // It is a hit all the time, so the arrow over it stays.
+      expect(find(field, 'fists-arrow-two')).toBeDefined()
+      stepSim(sim, NO_INPUT)
+      put(sim, 340)
+    }
+    const from = FISTS_OPEN_CLOCK_F - FISTS_RUNNING_OUT_F
+    expect(new Set(looks.slice(0, from))).toEqual(new Set(['lit']))
+    const changes = looks.filter((look, i) => i > 0 && look !== looks[i - 1]).length
+    if (reduced) expect(changes).toBe(1)
+    else expect(changes).toBeGreaterThanOrEqual(6)
+  })
+})
+
 describe('he changes between two rounds', () => {
   it('angry, steaming, the key flying round, and calm again before he attacks', () => {
     const { sim, field } = room(1)

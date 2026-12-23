@@ -51,10 +51,12 @@ import {
   fistsHitsPlayer,
   fistsLampLit,
   fistsNearFistX,
+  fistsOnNearFist,
   fistsPhase,
   fistsSolidTop,
   fistsStrike,
   observeFists,
+  observeFistsJump,
   observeFistsRounds,
   respawnFists,
   setFistsRound,
@@ -264,13 +266,6 @@ function fistInRoom(state: FistsState, side: -1 | 1, x: number): number {
   return Math.min(x, Math.max(FISTS_ROOM_RIGHT, state.bossX + face) - FISTS_FIST_W)
 }
 
-/** True while Pip stands on round 2's near fist. */
-function onNearFist(state: FistsState, mid: number, feet: number): boolean {
-  if (state.round !== 2 || state.stage !== 'stuck' || state.stuckSide === 0) return false
-  const x = fistsNearFistX(state.stuckSide)
-  return Math.abs(feet - FISTS_STUCK_FIST_Y) < 1 && mid > x - 6 && mid < x + FISTS_FIST_W + 6
-}
-
 /**
  * The bubble for the wrong landing that just happened: the clock for every one while the lamp is dark
  * from a hit, also from the one that began this round; else the reason the rules give.
@@ -406,7 +401,8 @@ export function createFistsField(): FistsField {
       showRound1Fists(state)
       prevFeetY = lastFeetY
       lastFeetY = py + ph
-      show.onFist = onNearFist(state, px + pw / 2, py + ph)
+      observeFistsJump(state, px + pw / 2, py + ph, echoes)
+      show.onFist = fistsOnNearFist(state, px + pw / 2, py + ph)
       stepHint(hint, moves, state, px + pw / 2, py + ph, echoes)
       return fistsHitsPlayer(state, px, py, pw, ph, hazardScratch, echoes)
     },
@@ -630,12 +626,12 @@ function writeSprites(state: FistsState, stage: Stage): readonly BossSprite[] {
   const behind = -pose.facing
 
   // What is about to come down or apart trembles in place (motion, so reduced motion keeps it still).
+  const opening = !ending && (phase === 'stuck' || phase === 'lying') && f >= FISTS_OPEN_CLOCK_F - FISTS_RUNNING_OUT_F
   let tremble = 0
   if (!reducedMotion && !entrance && !ending && state.hp > 0) {
     const announceAt = state.cycleFrameNow - (state.cycle === 0 ? FISTS_FIRST_ANNOUNCE_F : FISTS_REST_F)
     const up = state.round === 1 && phase === 'announce' && announceAt >= FISTS_RISE_F
     const aimed = phase === 'clap-announce' && f >= FISTS_OPEN_ANNOUNCE_F - FISTS_RING_STAY_F
-    const opening = (phase === 'stuck' || phase === 'lying') && f >= FISTS_OPEN_CLOCK_F - FISTS_RUNNING_OUT_F
     if (up) tremble = announceAt % 4 < 2 ? 1 : -1
     else if (aimed || opening) tremble = f % 4 < 2 ? 1 : -1
   }
@@ -691,8 +687,10 @@ function writeSprites(state: FistsState, stage: Stage): readonly BossSprite[] {
   if (pose.hat) {
     n = put(sprites, n, hat, FISTS_HAT_X + headX, FISTS_HAT_Y + dy + pose.headDy, FISTS_HAT_W, FISTS_HAT_H)
     const lampY = FISTS_LAMP_Y + pose.headDy + (pose.low === 'lying' ? 0 : dy)
-    if (lit) n = put(sprites, n, 'fists-lamp-glow', FISTS_GLOW_X + headX, lampY - 8, FISTS_GLOW_W, FISTS_GLOW_H)
-    n = put(sprites, n, lit ? 'fists-lamp-lit' : 'fists-lamp-dark', FISTS_LAMP_X + headX, lampY, FISTS_LAMP_W, FISTS_LAMP_H)
+    // In its last second the lamp flickers; under reduced motion it goes low once and stays so.
+    const goesOut = lit && opening && (reducedMotion || (f >> 3) % 2 === 0)
+    if (lit && !goesOut) n = put(sprites, n, 'fists-lamp-glow', FISTS_GLOW_X + headX, lampY - 8, FISTS_GLOW_W, FISTS_GLOW_H)
+    n = put(sprites, n, lit ? 'fists-lamp-lit' : 'fists-lamp-dark', FISTS_LAMP_X + headX, lampY, FISTS_LAMP_W, FISTS_LAMP_H, lit ? (goesOut ? 1 : 0) : undefined)
     if (lit && state.round === 1) {
       n = put(sprites, n, 'fists-arrow', FISTS_ARROW_X + headX, lampY - 13, FISTS_ARROW_W, FISTS_ARROW_H)
     } else if (lit) {
@@ -725,7 +723,7 @@ function writeSprites(state: FistsState, stage: Stage): readonly BossSprite[] {
       n = put(sprites, n, 'echo-platform', echoX, echoY, FISTS_CAUGHT_ECHO_W, FISTS_CAUGHT_ECHO_H)
       n = put(sprites, n, 'echo-ghost', echoX + FISTS_CAUGHT_ECHO_W / 2 - 9, echoY - 17, 18, 18)
       if (phase === 'stuck') {
-        const left = Math.ceil(((FISTS_OPEN_CLOCK_F - f) / FISTS_OPEN_CLOCK_F) * OPENING_PARTS)
+        const left = openingLeft(f, OPENING_PARTS)
         n = put(sprites, n, 'echo-timer-ring', echoX + FISTS_CAUGHT_ECHO_W / 2 - 6, echoY - 31, 13, 13, left)
         // The near fist is the way up, until he stands on it.
         if (!show.onFist && state.stuckSide !== 0) {
@@ -805,7 +803,7 @@ function writeEffects(
   }
   // The stars over him go out one after the other, as the opening does.
   if (phase === 'lying' || (phase === 'crash' && f >= FISTS_BANG_F) || phase === 'miss') {
-    const count = phase === 'lying' ? Math.ceil(((FISTS_OPEN_CLOCK_F - f) / FISTS_OPEN_CLOCK_F) * STARS) : 2
+    const count = phase === 'lying' ? openingLeft(f, STARS) : 2
     const y = phase === 'lying' ? FISTS_LYING_BODY_TOP_Y + 10 : FISTS_HAT_Y + FISTS_HAT_H - 4
     for (let i = 0; i < count; i += 1) {
       const a = ((i / STARS) + (reducedMotion ? 0.06 : f / 100)) * Math.PI * 2
@@ -813,6 +811,11 @@ function writeEffects(
     }
   }
   return n
+}
+
+/** How many of `parts` are left on frame `f` of an opening. The last one stays while it waits for Pip. */
+function openingLeft(f: number, parts: number): number {
+  return Math.max(1, Math.ceil(((FISTS_OPEN_CLOCK_F - f) / FISTS_OPEN_CLOCK_F) * parts))
 }
 
 function clearOfBody(state: FistsState, x: number): boolean {

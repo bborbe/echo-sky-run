@@ -26,6 +26,7 @@ import {
   FISTS_LYING_LAMP_TOP_Y,
   FISTS_OPEN_ANNOUNCE_F,
   FISTS_OPEN_CLOCK_F,
+  FISTS_OPEN_WAIT_F,
   FISTS_REST_F,
   FISTS_ROOM_LEFT,
   FISTS_ROOM_RIGHT,
@@ -241,6 +242,88 @@ describe('the announcement and the opening clock', () => {
       stepSim(sim, NO_INPUT)
       expect(state.hitsLanded).toBe(before + 1)
     }
+  })
+})
+
+describe('an opening waits for a Pip on his way to the lamp', () => {
+  /** Open him and let the clock run to `at` with Pip on the near fist, or on the floor `off` px beside the lying lamp. */
+  function readyAt(round: 2 | 3, at: number, off = 55): { sim: SimState; state: FistsState; stage: string } {
+    const { sim, field } = room(round - 1)
+    const state = field.state
+    const stage = round === 2 ? 'stuck' : 'lying'
+    placeEcho(sim, 140, 64)
+    waitHeld(sim, 340, () => state.stage === stage)
+    const middle = round === 2 ? FISTS_CENTER_X - 46 : state.bossX + off
+    const feet = round === 2 ? FISTS_STUCK_FIST_Y : FISTS_FLOOR_Y
+    while (state.stageFrame < at) {
+      put(sim, middle, feet)
+      stepSim(sim, NO_INPUT)
+    }
+    put(sim, middle, feet)
+    return { sim, state, stage }
+  }
+
+  it.each([2, 3] as const)('round %i: a jump in its very last frame still lands on a lit lamp; without one it ends on time', (round) => {
+    const { sim, state, stage } = readyAt(round, FISTS_OPEN_CLOCK_F - 2)
+    const before = state.hitsLanded
+    for (let i = 0; i < 80 && state.hitsLanded === before; i += 1) {
+      const to = state.bossX - sim.player.x - 6
+      stepSim(sim, { ...NO_INPUT, jump: true, jumpPressed: i === 0, left: to < -10, right: to > 10 })
+    }
+    expect(state.hitsLanded).toBe(before + 1)
+
+    const other = readyAt(round, FISTS_OPEN_CLOCK_F - 2)
+    stepSim(other.sim, NO_INPUT)
+    expect(other.state.stage).toBe(stage)
+    stepSim(other.sim, NO_INPUT)
+    expect(other.state.stage).not.toBe(stage)
+  })
+
+  it.each([2, 3] as const)('round %i: it ends when he comes down beside the lamp, and for certain after 60 frames', (round) => {
+    const down = readyAt(round, FISTS_OPEN_CLOCK_F - 10, 80)
+    let end = -1
+    let landed = -1
+    for (let i = 0; i < 120 && end < 0; i += 1) {
+      stepSim(down.sim, { ...NO_INPUT, jump: i < 20, jumpPressed: i === 0 })
+      if (landed < 0 && i > 3 && down.sim.player.grounded) landed = i
+      if (down.state.stage !== down.stage) end = i
+    }
+    expect(landed).toBeGreaterThan(10)
+    expect(end).toBe(landed + 1)
+
+    // Somebody who never comes down: held in the air by the test.
+    const up = readyAt(round, FISTS_OPEN_CLOCK_F - 10)
+    let over = -1
+    for (let i = 0; i < 120 && over < 0; i += 1) {
+      stepSim(up.sim, { ...NO_INPUT, jump: true, jumpPressed: i === 0 })
+      if (i > 5) {
+        up.sim.player.y = 40
+        up.sim.player.vy = 0
+      }
+      if (up.state.stage !== up.stage) over = i
+    }
+    expect(over).toBe(10 + FISTS_OPEN_WAIT_F - 1)
+  })
+
+  it('only a jump for the lamp counts: not one far from the lying Baron, not one off the floor in round 2, not one he is knocked out of', () => {
+    const ends = (round: 2 | 3, off: number, knock: boolean): boolean => {
+      const { sim, state, stage } = readyAt(round, FISTS_OPEN_CLOCK_F - 10, off)
+      if (round === 2) put(sim, 40)
+      for (let i = 0; i < 12; i += 1) {
+        stepSim(sim, { ...NO_INPUT, jump: true, jumpPressed: i === 0 })
+        if (knock && i === 5) {
+          put(sim, state.bossX + 25, 150)
+          sim.player.vy = 1
+          sim.player.grounded = false
+        }
+      }
+      expect(sim.player.grounded).toBe(false)
+      return state.stage !== stage
+    }
+    expect(ends(3, 55, false)).toBe(false)
+    expect(ends(3, 130, false)).toBe(true)
+    expect(ends(2, 0, false)).toBe(true)
+    expect(ends(3, 55, true)).toBe(true)
   })
 })
 

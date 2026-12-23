@@ -305,6 +305,9 @@ export const FISTS_LAMP_LIT: Mask = (() => {
   return mask(g)
 })()
 
+/** The lamp low, going out: the same dome in amber, without the glint. */
+export const FISTS_LAMP_LOW: Mask = FISTS_LAMP_LIT.map((row) => row.replace(/[wa]/g, 'n').replace(/y/g, 'd').replace(/b/g, 'N'))
+
 /** The lamp, dark: 12 × 8, a cold steel dome. */
 export const FISTS_LAMP_DARK: Mask = (() => {
   const g = blank(12, 8)
