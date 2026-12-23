@@ -804,6 +804,11 @@ export interface TempestKit {
   readonly board?: 'stream' | 'belt'
   /** Boards that show how to ride an Echo over a pit in the wind: the left edge in tiles, and the floor their posts stand on. */
   readonly rides?: readonly { readonly col: number; readonly floorRow: number }[]
+  /**
+   * The storm of the moment: while Pip is between these columns, lightning lights the whole works. Scenery only,
+   * and under reduced motion there is none.
+   */
+  readonly storm?: { readonly fromCol: number; readonly toCol: number }
   readonly decor?: readonly TempestDecor[]
 }
 
