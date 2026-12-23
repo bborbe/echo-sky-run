@@ -1259,11 +1259,9 @@ try {
   // Pointing at a half-visible tile selects it without moving the list, so a click starts exactly
   // the tile under the mouse; the hidden part of a clipped tile is not a hit area.
   const halfPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await halfPage.addInitScript(() =>
-    localStorage.setItem(
-      'echo-sky-run.v1',
-      JSON.stringify({ unlockedLevels: [SHIPPED_TILES[0], SHIPPED_TILES[1], SHIPPED_TILES[2]] }),
-    ),
+  await halfPage.addInitScript(
+    (levels) => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: levels })),
+    [SHIPPED_TILES[0], SHIPPED_TILES[1], SHIPPED_TILES[2]],
   )
   await halfPage.goto(URL, { waitUntil: 'load' })
   await halfPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
@@ -1431,8 +1429,9 @@ try {
 
   // Coming back from a level scrolls its tile into view, even the last row's 4-1.
   const returnPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await returnPage.addInitScript(() =>
-    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: [FIRST_TILE, LAST_TILE] })),
+  await returnPage.addInitScript(
+    (levels) => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: levels })),
+    [FIRST_TILE, LAST_TILE],
   )
   await returnPage.goto(URL, { waitUntil: 'load' })
   await returnPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
@@ -1483,8 +1482,9 @@ try {
   }))
   await freshWhere.close()
   const newestWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
-  await newestWhere.addInitScript(() =>
-    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: [FIRST_TILE, SHIPPED_TILES[Math.floor(SHIPPED_TILES.length / 2)], LAST_TILE] })),
+  await newestWhere.addInitScript(
+    (levels) => localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: levels })),
+    [FIRST_TILE, SHIPPED_TILES[Math.floor(SHIPPED_TILES.length / 2)], LAST_TILE],
   )
   await newestWhere.goto(URL, { waitUntil: 'load' })
   await newestWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
