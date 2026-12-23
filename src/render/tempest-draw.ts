@@ -7,7 +7,7 @@
 import { FAN_BLOW_F, FAN_STILL_F, fanDirection, fanTravel } from '../game/forces.ts'
 import type { FanSignal, TempestKit } from '../levels/art-kit.ts'
 import { TILE } from '../physics/constants.ts'
-import { FAN_LEFT, FAN_RIGHT, UPDRAFT, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { FAN_LEFT, FAN_RIGHT, UPDRAFT, WIND_LEFT, WIND_RIGHT, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { GLYPH_GAP, GLYPH_W, textWidth } from './art/font.ts'
 import { TEMPEST_PAINT as P, TEMPEST_TERRAIN as T, type Palette } from './art/palette.ts'
 import type { EnemyLight } from './art/prism.ts'
@@ -80,6 +80,9 @@ const AIR_PERIOD = 3 * TILE
 const LANE_SHIFT = 25
 const LINE_SHIFT = 19
 const AIR_LANES = [4, 12] as const
+/** A steady draught's arrows: how fast they go, in px a frame, and how strong they are beside a fan's. */
+const DRAUGHT_PACE = 0.5
+const DRAUGHT_STRENGTH = 0.45
 
 /** The share of one lane's streaks that lies in this cell, so a streak runs on over a field's cells and never out of it. */
 function drawStreak(ctx: Ctx, cell: PropCell, upright: boolean, lane: number, tip: number, dir: 1 | -1, strength: number, ink: string): void {
@@ -111,12 +114,21 @@ function drawStreak(ctx: Ctx, cell: PropCell, upright: boolean, lane: number, ti
  * forces are machines and are drawn before this pass (`tempest-machines.ts`). Air above or below the view is not painted, when `viewTop`, the level's row of pixels at the view's top, is given.
  */
 export function drawTempestForce(ctx: Ctx, ch: string, cell: PropCell, frames: number, viewTop?: number): boolean {
-  if (ch !== UPDRAFT && ch !== FAN_RIGHT && ch !== FAN_LEFT) return false
+  const draught = ch === WIND_LEFT || ch === WIND_RIGHT
+  if (ch !== UPDRAFT && ch !== FAN_RIGHT && ch !== FAN_LEFT && !draught) return false
   if (viewTop !== undefined && (cell.floor <= viewTop || cell.floor - TILE >= viewTop + VIEW_H)) return true
   if (ch === UPDRAFT) {
     haze(ctx, cell, 1)
     const col = Math.floor(cell.x / TILE)
     AIR_LANES.forEach((lane, i) => drawStreak(ctx, cell, true, lane, col * LINE_SHIFT + i * LANE_SHIFT - frames, -1, 1, AIR_INK))
+    return true
+  }
+  if (draught) {
+    // A draught never turns and pushes a quarter as hard as a fan: the same arrows, slow and faint.
+    const way = ch === WIND_RIGHT ? 1 : -1
+    haze(ctx, cell, 0.5)
+    const line = Math.floor(cell.floor / TILE)
+    drawStreak(ctx, cell, false, AIR_LANES[0], line * LINE_SHIFT + way * Math.floor(frames * DRAUGHT_PACE), way, DRAUGHT_STRENGTH, AIR_INK)
     return true
   }
   const dir = ch === FAN_RIGHT ? 1 : -1

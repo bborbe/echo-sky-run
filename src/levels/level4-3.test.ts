@@ -5,7 +5,7 @@ import { findSaws } from '../game/saw-blade.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { METER_MAX, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
-import { findLevel } from './catalogue.ts'
+import { findLevel, tileGroups } from './catalogue.ts'
 import { FLAG_COLS, LEVEL_4_3_ROWS, LEVEL_META } from './level4-3.level.ts'
 import { LEVEL_4_3_COIN_ROUTE, LEVEL_4_3_PROFILE, LEVEL_4_3_ROUTE, runLevel43FastRoute, runLevel43Route } from './level4-3.route.ts'
 import { relicsKey, timesKey } from './revisions.ts'
@@ -32,9 +32,10 @@ describe('level 4-3, Assembly Required', () => {
     expect(simRulesFor('4-3')).toEqual(simRulesFor('test-4-3'))
   })
 
-  it('is in the catalogue under World 4', () => {
+  it('is in the catalogue under World 4, and on the level list behind 4-2', () => {
     const level = findLevel('4-3')!
     expect([level.name, level.set, level.role]).toEqual(['ASSEMBLY REQUIRED', 'WORLD 4', 'twist'])
+    expect(tileGroups().find((group) => group.set === 'WORLD 4')?.items.map((item) => item.level)).toEqual(['4-1', '4-2', '4-3'])
     expect(level.rows).toEqual(LEVEL_4_3_ROWS)
     const count = (ch: string): number => LEVEL_4_3_ROWS.join('').split(ch).length - 1
     expect([...'SFicCprn?'].map((ch) => [ch, count(ch)])).toEqual([['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 4], ['p', 1], ['r', 0], ['n', 0], ['?', 0]])

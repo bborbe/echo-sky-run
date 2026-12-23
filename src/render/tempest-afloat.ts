@@ -14,9 +14,12 @@ interface Box {
   readonly h: number
 }
 
-/** How far under the surface's row the feet of who floats are drawn, and an Echo's underside. */
+/**
+ * How far under the surface's row the feet of who floats are drawn, and an Echo's underside. An Echo is a step: who
+ * jumps off it must see how much room there is over his head, so it and its rider are drawn where they are, but for a px.
+ */
 export const PIP_SINK = 7
-export const ECHO_SINK = 3
+export const ECHO_SINK = 1
 /** The bright line of the water lies this far under the top of its tile (`tempest-machines.ts`). */
 export const SKIN = 2
 /** How thick the water lies over what is under it: thin enough for his outline. */
@@ -63,6 +66,20 @@ export function sinkOf(map: TileMap, box: Box, most: number): number {
   return Math.max(0, Math.round(sink))
 }
 
+/**
+ * How much of the water's wash lies over a box, 0 to 1. In the deep he is bright, for there he has to be seen; the wash
+ * comes on over the last tile up to the surface, and as he swims out from under a ceiling, never at once.
+ */
+function washOf(map: TileMap, box: Box): number {
+  const line = surfaceAt(map, box)
+  if (line === null) return 0
+  let open = 0
+  for (let col = Math.floor(box.x / TILE); col * TILE < box.x + box.w; col++) {
+    if (openWater(map, col, line / TILE)) open += Math.min(box.x + box.w, (col + 1) * TILE) - Math.max(box.x, col * TILE)
+  }
+  return Math.min(1, Math.max(0, 1 - (box.y - line) / TILE)) * (open / box.w)
+}
+
 /** Draws what floats. One for each painter: it keeps a single scratch picture. */
 export class Afloat {
   /** Made with the first swimmer. */
@@ -79,16 +96,16 @@ export class Afloat {
   }
 
   /**
-   * A sprite at (x, y), `w` by `h`, with the water washed over what is under `line`: only over the sprite itself, so a
-   * charged stretch around him stays as bright as it is.
+   * A sprite at (x, y), `w` by `h`, with the water washed over what is under `line`, as much as `box`, where he is,
+   * asks for: only over the sprite itself, so a charged stretch around him stays as bright as it is.
    */
-  drawWashed(ctx: Ctx, img: HTMLCanvasElement, x: number, y: number, w: number, h: number, line: number): void {
+  drawWashed(ctx: Ctx, img: HTMLCanvasElement, x: number, y: number, w: number, h: number, line: number, map: TileMap, box: Box): void {
     const { canvas, ctx: s } = this.pad()
     s.globalCompositeOperation = 'source-over'
     s.clearRect(0, 0, 64, 64)
     s.drawImage(img, 0, 0, w, h)
     s.globalCompositeOperation = 'source-atop'
-    s.globalAlpha = WASH
+    s.globalAlpha = WASH * washOf(map, box)
     s.fillStyle = P.pool
     s.fillRect(0, Math.max(0, line + SKIN - y), w, h)
     s.globalAlpha = 1
@@ -98,7 +115,8 @@ export class Afloat {
   /**
    * The water's line in front of what cuts it, from `left` to `right`, and the rings it sends out to both sides; ahead
    * of who swims, a small wave. `clock` 0 holds the rings still. Only where there is water, never on the bank. In front
-   * of an Echo the line is duller, so that its platform stays the brightest thing there.
+   * of an Echo the line is duller, so that its platform stays the brightest thing there; the water comes up to its
+   * underside, and foam laps over both ends of its lower edge.
    */
   drawLap(ctx: Ctx, map: TileMap, line: number, left: number, right: number, vx: number, clock: number, raft = false): void {
     const row = line / TILE
@@ -108,6 +126,11 @@ export class Afloat {
     }
     ctx.fillStyle = raft ? P.waterDeep : P.waterLit
     dash(left - 1, 0, right - left + 2)
+    if (raft) {
+      dash(left, -1, right - left)
+      ctx.fillStyle = P.foam
+      for (const x of [left - 1, right - 5]) dash(x, -2, 6)
+    }
     ctx.fillStyle = P.waterLit
     // A ring goes out four px and starts again: a spot of it lights up once in 48 frames.
     const out = Math.floor(clock / 12) % 4

@@ -134,8 +134,8 @@ export interface StepFacts {
   readonly superForm: boolean
   /** Pip stands in the shallows: a landing splashes and a step kicks up drops. Absent means dry ground. */
   readonly wading?: boolean
-  /** Pip floats in water that is drawn as such: falling in splashes. Absent means there is none. */
-  readonly afloat?: boolean
+  /** The top of the water Pip is at, in level px, where water is drawn as such: coming through it splashes. Absent or null means there is none. */
+  readonly afloat?: number | null
 }
 
 /**
@@ -256,6 +256,7 @@ export class Juice {
   private squashKind: 'stretch' | 'squash' = 'squash'
   private skidTimer = 0
   private wadeTimer = 0
+  /** Pip has come through the surface he is at, from above or from below. */
   private wasAfloat = false
   private random = lcg(0x5eed)
   private readonly scale = { sx: 1, sy: 1 }
@@ -410,8 +411,13 @@ export class Juice {
       }
     }
 
-    if (f.afloat === true && !this.wasAfloat && !f.died) this.splash(feetX, feetY, f.prevVy > DUST_LANDING_VY ? 12 : 4)
-    this.wasAfloat = f.afloat === true
+    // At the surface, not at his feet: who comes up from below splashes as his head breaks it.
+    const surface = f.afloat ?? null
+    if (surface === null) this.wasAfloat = false
+    else if (!this.wasAfloat && f.player.y < surface) {
+      if (!f.died) this.splash(feetX, surface, f.prevVy > DUST_LANDING_VY ? 12 : 4)
+      this.wasAfloat = true
+    }
 
     if (f.wading === true && f.wasGrounded && Math.abs(f.vx) > SKID_SPEED) {
       if (this.wadeTimer % WADE_F === 0) this.splash(feetX - Math.sign(f.vx) * 5, feetY, 3)
