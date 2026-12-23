@@ -13,6 +13,7 @@ import { TEMPEST_PAINT as P, TEMPEST_TERRAIN as T, type Palette } from './art/pa
 import type { EnemyLight } from './art/prism.ts'
 import { SHADE_H } from './art/tempest.ts'
 import { VIEW_H } from './camera.ts'
+import { TempestMachines } from './tempest-machines.ts'
 import type { BoardArt, BoardPaint, PropCell } from './world.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -104,9 +105,8 @@ function drawStreak(ctx: Ctx, cell: PropCell, upright: boolean, lane: number, ti
 }
 
 /**
- * One cell of the world's forces. False when this look has no drawing of its own for the tile, and the caller draws
- * it as every plain room does: so far that is all but the air. Water, belts, saws and doors get theirs here. Air
- * above or below the view is not painted, when `viewTop`, the level's row of pixels at the view's top, is given.
+ * One cell of moving air. False when the tile is none, and the caller draws it as every plain room does; the other
+ * forces are machines and are drawn before this pass (`tempest-machines.ts`). Air above or below the view is not painted, when `viewTop`, the level's row of pixels at the view's top, is given.
  */
 export function drawTempestForce(ctx: Ctx, ch: string, cell: PropCell, frames: number, viewTop?: number): boolean {
   if (ch !== UPDRAFT && ch !== FAN_RIGHT && ch !== FAN_LEFT) return false
@@ -175,6 +175,8 @@ const CONE_H = 104
 
 /** What the look draws over its baked grid. One for each painter of a Tempest Works level. */
 export class TempestArt {
+  /** Water, belts, saws, switches and doors. */
+  readonly machines = new TempestMachines()
   private readonly kit: TempestKit
   private readonly palette: Palette
   private readonly wheels = new Map<number, readonly HTMLCanvasElement[]>()
