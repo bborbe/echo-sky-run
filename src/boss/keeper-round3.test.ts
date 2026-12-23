@@ -3,7 +3,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { createPlayer } from '../physics/player.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import { heightOf } from '../game/power.ts'
-import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { createSim, stepSim, type SimState } from '../game/sim.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { LEVEL_ROWS } from '../levels/test/test-keeper.level.ts'
 import {
@@ -42,7 +42,6 @@ import {
   KEEPER_SHUTTER_OPEN_F,
   KEEPER_THROW_ANNOUNCE_F,
   KEEPER_WALL_W,
-  KEEPER_WIRE_PULSE_F,
   type KeeperState,
 } from './keeper.ts'
 import { keeperEndingCue, keeperBodyFrame, type KeeperField } from './keeper-field.ts'
@@ -118,7 +117,6 @@ describe('starting at round 3: the ?phase=3 link of the test room', () => {
     expect(s.dir).toBe(-1)
     expect(s.wallX).toBe(296)
     expect(s.wallOn).toBe(true)
-    expect(s.domeLit).toBeUndefined()
     expect(keeperDomeLit(s)).toBe(false)
     expect(keeperShutterOpen(s)).toBe(false)
     expect(s.wirePulse).toBe(0)
@@ -359,6 +357,36 @@ describe('round 3 in the rules: the clock', () => {
     // The scripted player wins from here: round 3's two hits only.
     const player = new KeeperPlayer(36, true)
     for (let i = 0; i < 4000 && !sim.goalReached; i += 1) driver.play(player)
+    expect(sim.goalReached).toBe(true)
+    expect(field.state.hitsLanded).toBe(6)
+    expect(sim.deaths).toBe(1)
+  })
+
+  it('a death in round 3 after the first hit restarts round 3: both hits again, the hit not kept, rounds 1 and 2 not replayed', () => {
+    const { sim, field } = makeSim('small', 176, true)
+    const driver = new Driver(sim, field)
+    const player = new KeeperPlayer(36, true)
+    for (let i = 0; i < 4000 && field.state.hitsLanded < 5; i += 1) driver.play(player)
+    expect(field.state.hitsLanded).toBe(5)
+    expect(field.state.hp).toBe(1)
+    // Pip in the corner, away from the dial: the wall is thrown, stops at 112, the claw goes up and the
+    // shards kill him.
+    sim.player.x = 40
+    sim.player.y = KEEPER_FLOOR_Y - sim.player.h
+    sim.player.vx = 0
+    sim.player.vy = 0
+    for (let i = 0; i < 1500 && sim.deaths === 0; i += 1) driver.step(STILL)
+    expect(sim.deaths).toBe(1)
+    expect(field.state.round).toBe(3)
+    expect(field.state.hp).toBe(2)
+    expect(field.state.hitsLanded).toBe(4)
+    expect(field.state.phase).toBe('clock-announce')
+    expect(field.state.wallX).toBe(296)
+    expect(field.state.wallOn).toBe(true)
+    expect(keeperDomeLit(field.state)).toBe(false)
+    // The scripted player wins from here: round 3's two hits again, six in all.
+    const again = new KeeperPlayer(36, true)
+    for (let i = 0; i < 6000 && !sim.goalReached; i += 1) driver.play(again)
     expect(sim.goalReached).toBe(true)
     expect(field.state.hitsLanded).toBe(6)
     expect(sim.deaths).toBe(1)

@@ -123,7 +123,6 @@ function scriptedFight(x0: number, tier: 'small' | 'super', react: number): Outc
   let impactAt = -1
   let round2Placement = -1
   let stuckAt = -1
-  let hitBefore = 0
   let r3Placement = -1
   let r3Touch = -1
   let prevDial = 0
@@ -187,7 +186,6 @@ function scriptedFight(x0: number, tier: 'small' | 'super', react: number): Outc
       if (hitNo >= 5) round3Shutter.push(r3Touch + KEEPER_SHUTTER_OPEN_F - sim.frames)
     }
     warpFiredBefore = sim.warpFired
-    hitBefore = s.hitsLanded
     lastPhase = s.phase
   }
   return {
