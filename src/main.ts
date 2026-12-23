@@ -1279,7 +1279,7 @@ function confirm(item: MenuItem | undefined): void {
 function previewWorld(): WorldState | null {
   const run = previewRunner.current()
   if (run === null) return null
-  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion)
+  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion, run.hideGoal)
 }
 
 /** The menu the renderer draws: the screen's rows, the selection, and the numbers it shows. */

@@ -700,7 +700,7 @@ describe('1-B carries the FISTS boss', () => {
     expect(isUnlocked(openEarnedWorlds(won), '2-1')).toBe(true)
   })
 
-  it('plays its entrance once per visit, from 1-4 and from the map, and never after a death', () => {
+  it('plays its entrance once per visit and never after a death', () => {
     for (const visit of [baronSim(), baronSim()]) {
       expect(visit.field.status().entrance).toBe(true)
       visit.field.respawn()

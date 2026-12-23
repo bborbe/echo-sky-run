@@ -203,7 +203,7 @@ export interface BossHook {
     echoes?: readonly BossEcho[],
     props?: readonly Prop[],
   ): boolean
-  /** Restore the current phase after a death, without replaying the intro. */
+  /** Restore the current phase after a death, without replaying the entrance or an intro. */
   respawn(): void
   /**
    * The player landed on the phase's weak point this frame, so the boss takes a hit. Returns true
@@ -313,7 +313,7 @@ export interface BossStatus {
   readonly frames: number
   readonly hitsLanded: number
   readonly damageTaken: number
-  /** True while the phase-2 jam intro is still open. */
+  /** True while a boss's intro stage is still open; false on every boss that has none. */
   readonly intro: boolean
   /**
    * The sprites the boss draws this frame, or absent when it draws nothing. The boss owns what it
@@ -827,8 +827,8 @@ export function respawnPlayer(sim: SimState): void {
   // Nothing may stand on the place he comes back to: enemies near it go back to where they started.
   const p = sim.player
   sendEnemiesHome(sim.enemies, p.x + PLAYER_W / 2, p.y + p.h / 2, sim.cargo.cargo)
-  // A boss keeps the phase the fight reached: dying in phase 2 returns three hits still to land in
-  // phase 2, and the jam intro is not replayed.
+  // A boss keeps the round the fight reached: dying in round 2 returns its two hits still to land,
+  // and the entrance is not replayed.
   if (sim.boss !== null) sim.boss.respawn()
 }
 
@@ -1869,9 +1869,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.player.grounded = false
       }
     }
-    // The ninth hit wins the fight: the level is complete on the boss's own defeat, not on a later
-    // walk to the goal tile. Setting `goalReached` here hands the run to the finish path (and, for
-    // the Baron, the ending) exactly as a flag touch does for every other level.
+    // The last hit wins the fight: the level is complete on the boss's own defeat, not on a later
+    // walk to the goal tile. Setting `goalReached` here hands the run to the finish path (and, on
+    // 1-B, the ending) exactly as a flag touch does for every other level.
     if (sim.boss.defeated()) sim.goalReached = true
   }
 

@@ -92,7 +92,7 @@ import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './a
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
 import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour } from './art/harbour.ts'
-import { hash, type KitGrid } from './art/kit-grid.ts'
+import { hash, NO_PAD, type KitGrid, type Pad } from './art/kit-grid.ts'
 import { BELL_H, BELL_W, bellInk, stampLook } from './art/mill.ts'
 import {
   PINWHEEL_FRAMES,
@@ -1527,12 +1527,17 @@ interface GateView {
  * A kit level's whole static play layer and the colours of its grid. The one place a kit's name picks
  * its tiles, and exported so the harbour's test can prove no meadow tile comes out of it.
  */
-export function kitGrid(map: TileMap, kit: ArtKit, palette: Palette): { readonly grid: KitGrid; readonly colours: readonly string[] } {
+export function kitGrid(
+  map: TileMap,
+  kit: ArtKit,
+  palette: Palette,
+  pad: Pad = NO_PAD,
+): { readonly grid: KitGrid; readonly colours: readonly string[] } {
   return isHarbour(kit)
-    ? { grid: harbourGrid(map, kit), colours: harbourColours(palette) }
+    ? { grid: harbourGrid(map, kit, pad), colours: harbourColours(palette) }
     : isPrism(kit)
-      ? { grid: prismGrid(map, kit), colours: prismColours(palette) }
-      : { grid: meadowGrid(map, kit), colours: meadowColours(palette) }
+      ? { grid: prismGrid(map, kit, pad), colours: prismColours(palette) }
+      : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
 }
 
 /** The glow round something that shines, as wide as `r` and fading to nothing at its rim. */
@@ -1584,27 +1589,30 @@ export function grewSuperAtFlag(
   return p.x + PLAYER_W > tile.x && p.x < tile.x + TILE && p.y + p.h > tile.y && p.y < tile.y + TILE
 }
 
-/** One column the view shows outside the map, and the edge column it repeats. */
-export interface EdgeColumn {
-  /** The map column whose pixels are copied: the first or the last column of the map. */
-  readonly srcCol: number
-  /** The world column it is drawn at. */
-  readonly dstCol: number
+/**
+ * How many columns of the room's own material are baked beside each edge for a view `viewW` wide: a
+ * room narrower than the view gets enough to fill it from either edge, plus one for the screen shake.
+ * A room at least as wide as the view gets none — the camera keeps the view inside the map — so a
+ * wide level is drawn exactly as before, its own shake and all.
+ */
+export function widePad(map: TileMap, viewW: number): number {
+  if (map.cols === 0 || map.cols * TILE >= viewW) return 0
+  return Math.ceil(viewW / TILE) - map.cols + 1
 }
 
-/**
- * The map columns the view shows that lie outside the map, left to right, each repeating the room's
- * nearest edge column. A level at least as wide as the view shows none — the camera clamps the view
- * inside the map — so every column it draws is its own and the picture is unchanged to the pixel.
- */
-export function edgeColumns(map: TileMap, viewW: number, camX: number): EdgeColumn[] {
-  if (map.cols === 0) return []
-  const out: EdgeColumn[] = []
-  const first = Math.floor(camX / TILE)
-  const last = Math.ceil((camX + viewW) / TILE) - 1
-  for (let col = first; col < 0; col++) out.push({ srcCol: 0, dstCol: col })
-  for (let col = Math.max(first, map.cols); col <= last; col++) out.push({ srcCol: map.cols - 1, dstCol: col })
-  return out
+/** The map with `pad` columns on each side, each copying the edge column's tiles. */
+function extendMap(map: TileMap, pad: number): TileMap {
+  return {
+    cols: map.cols + pad * 2,
+    rows: map.rows,
+    tiles: map.tiles.map((row) => row[0]!.repeat(pad) + row + row[map.cols - 1]!.repeat(pad)),
+  }
+}
+
+/** A level's baked play layer and the pad baked beside it on each side. */
+interface BakedLevel {
+  readonly canvas: HTMLCanvasElement
+  readonly pad: number
 }
 
 export class WorldPainter {
@@ -1650,7 +1658,7 @@ export class WorldPainter {
    * The static tiles of each map, baked once. A WeakMap, so a reset's discarded map is collected
    * rather than accumulating a canvas per restart, while a preview's cached map keeps its bake.
    */
-  private readonly levels = new WeakMap<TileMap, HTMLCanvasElement>()
+  private readonly levels = new WeakMap<TileMap, BakedLevel>()
   /**
    * The prop painters' route to the art, bound once. A module-level table cannot hold `this`, so the
    * lookup is passed in — and it is a field rather than a per-frame closure so a frame allocates
@@ -1664,7 +1672,6 @@ export class WorldPainter {
    * browser check reads it to prove the cue reached the canvas at a known place.
    */
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
-  /** The boss animation drawn last frame, for the browser check and the render tests. */
   /** The tier last drawn, and the "SUPER" cue at the midpoint flag: the sim frame it began on, -1 when none is up. */
   private lastPower: PowerTier = 'small'
   private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
@@ -1950,73 +1957,75 @@ export class WorldPainter {
   }
 
   /**
-   * Bake the level's static tiles once: every solid cell, auto-tiled by its open sides. Columns the
-   * view shows beyond either edge of the map repeat the room's edge column (`edgeColumns`), so a room
-   * narrower than the view — 1-B and 4-B are 24 columns, 384 px — shows its own wall and floor out to
-   * the view's edge rather than the painted backdrop with no room under it. A level wider than the
-   * view shows no column outside the map and is drawn exactly as before.
+   * Bake the level's static tiles once: every solid cell, auto-tiled by its open sides. A room
+   * narrower than the view (`widePad`) bakes extra columns of its own edge material on both sides,
+   * through the same tile painter, so its wall and floor run on to the view's edge — masonry, not a
+   * repeated strip — rather than the painted backdrop with no room under it. A level at least as
+   * wide as the view bakes no extra column and is drawn exactly as before. Nothing inside the room
+   * changes: the room's own columns are painted at their own coordinates.
    */
-  private drawLevel(ctx: CanvasRenderingContext2D, map: TileMap, viewW: number, camX: number): void {
-    let canvas = this.levels.get(map)
-    if (canvas === undefined) {
-      canvas = document.createElement('canvas')
-      canvas.width = map.cols * TILE
-      canvas.height = map.rows * TILE
-      const lctx = canvas.getContext('2d')
-      if (!lctx) throw new Error('no 2d context')
-      if (this.kit !== undefined) {
-        this.paintKit(lctx, map, this.kit)
-        this.levels.set(map, canvas)
-        ctx.drawImage(canvas, 0, 0)
-        this.repeatEdgeColumns(ctx, canvas, map, viewW, camX)
-        return
-      }
-      const cache = new Map<string, HTMLCanvasElement>()
-      for (let row = 0; row < map.rows; row++) {
-        for (let col = 0; col < map.cols; col++) {
-          const ch = tileAt(map, col, row)
-          if (ch === QUESTION) continue
-          if (isSolid(ch)) {
-            const shape = tileShape(map, col, row)
-            const key = JSON.stringify(shape)
-            let img = cache.get(key)
-            if (!img) {
-              img = paint(tileMask(shape), animation('tile-top').keys, this.palette)
-              cache.set(key, img)
-            }
-            lctx.drawImage(img, col * TILE, row * TILE)
-          } else if (isOneWay(ch)) {
-            lctx.fillStyle = this.palette.outline
-            lctx.fillRect(col * TILE, row * TILE, TILE, 5)
-            lctx.fillStyle = this.palette.brass
-            lctx.fillRect(col * TILE, row * TILE + 1, TILE, 3)
+  private drawLevel(ctx: CanvasRenderingContext2D, map: TileMap, viewW: number, _camX: number): void {
+    const pad = widePad(map, viewW)
+    let baked = this.levels.get(map)
+    if (baked === undefined || baked.pad < pad) {
+      baked = { canvas: this.bakeLevel(map, pad), pad }
+      this.levels.set(map, baked)
+    }
+    ctx.drawImage(baked.canvas, -baked.pad * TILE, 0)
+  }
+
+  /** Bake a level's play layer: the room, and for a narrow room the pad columns beside it. */
+  private bakeLevel(map: TileMap, pad: number): HTMLCanvasElement {
+    const canvas = document.createElement('canvas')
+    canvas.width = (map.cols + pad * 2) * TILE
+    canvas.height = map.rows * TILE
+    const lctx = canvas.getContext('2d')
+    if (!lctx) throw new Error('no 2d context')
+    if (this.kit !== undefined) {
+      const { grid, colours } = kitGrid(map, this.kit, this.palette, { left: pad, right: pad })
+      this.putGrid(lctx, grid, colours)
+      return canvas
+    }
+    const cache = new Map<string, HTMLCanvasElement>()
+    this.paintPlainTiles(lctx, map, pad * TILE, 0, map.cols, cache)
+    if (pad > 0) {
+      const extended = extendMap(map, pad)
+      this.paintPlainTiles(lctx, extended, 0, 0, pad, cache)
+      this.paintPlainTiles(lctx, extended, 0, pad + map.cols, pad * 2 + map.cols, cache)
+    }
+    return canvas
+  }
+
+  /** Paint the solid and one-way cells of columns [first, last) of `map`, at `offsetX` plus their column. */
+  private paintPlainTiles(
+    ctx: CanvasRenderingContext2D,
+    map: TileMap,
+    offsetX: number,
+    first: number,
+    last: number,
+    cache: Map<string, HTMLCanvasElement>,
+  ): void {
+    for (let row = 0; row < map.rows; row++) {
+      for (let col = first; col < last; col++) {
+        const ch = tileAt(map, col, row)
+        if (ch === QUESTION) continue
+        if (isSolid(ch)) {
+          const shape = tileShape(map, col, row)
+          const key = JSON.stringify(shape)
+          let img = cache.get(key)
+          if (!img) {
+            img = paint(tileMask(shape), animation('tile-top').keys, this.palette)
+            cache.set(key, img)
           }
+          ctx.drawImage(img, offsetX + col * TILE, row * TILE)
+        } else if (isOneWay(ch)) {
+          ctx.fillStyle = this.palette.outline
+          ctx.fillRect(offsetX + col * TILE, row * TILE, TILE, 5)
+          ctx.fillStyle = this.palette.brass
+          ctx.fillRect(offsetX + col * TILE, row * TILE + 1, TILE, 3)
         }
       }
-      this.levels.set(map, canvas)
     }
-    ctx.drawImage(canvas, 0, 0)
-    this.repeatEdgeColumns(ctx, canvas, map, viewW, camX)
-  }
-
-  /** Paint the columns outside the map that the view shows, each the map's own edge column. */
-  private repeatEdgeColumns(
-    ctx: CanvasRenderingContext2D,
-    canvas: HTMLCanvasElement,
-    map: TileMap,
-    viewW: number,
-    camX: number,
-  ): void {
-    const h = map.rows * TILE
-    for (const { srcCol, dstCol } of edgeColumns(map, viewW, camX)) {
-      ctx.drawImage(canvas, srcCol * TILE, 0, TILE, h, dstCol * TILE, 0, TILE, h)
-    }
-  }
-
-  /** Bake a kit level's ground and decoration: one colour lookup per pixel, once per map. */
-  private paintKit(ctx: CanvasRenderingContext2D, map: TileMap, kit: ArtKit): void {
-    const { grid, colours } = kitGrid(map, kit, this.palette)
-    this.putGrid(ctx, grid, colours)
   }
 
   /**
@@ -2052,12 +2061,14 @@ export class WorldPainter {
    * the net's cells in these columns, down to `bottom`, once more from the baked level.
    */
   private drawNetsOver(ctx: CanvasRenderingContext2D, map: TileMap, left: number, right: number, bottom: number): void {
-    const level = this.levels.get(map)
-    if (level === undefined) return
+    const baked = this.levels.get(map)
+    if (baked === undefined) return
+    const level = baked.canvas
+    const off = baked.pad * TILE
     for (let row = 0; row < map.rows && row * TILE < bottom; row++) {
       for (let col = Math.floor(left / TILE); col * TILE < right; col++) {
         if (!isRigging(tileAt(map, col, row))) continue
-        ctx.drawImage(level, col * TILE, row * TILE, TILE, TILE, col * TILE, row * TILE, TILE, TILE)
+        ctx.drawImage(level, off + col * TILE, row * TILE, TILE, TILE, col * TILE, row * TILE, TILE, TILE)
       }
     }
   }

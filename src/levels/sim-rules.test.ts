@@ -79,7 +79,7 @@ describe('simRulesFor', () => {
     // 1-B is FISTS, 2-B the Ferrier, 4-B the Stormwright.
     expect(simRulesFor('1-B').boss?.status().ownHitSound).toBe(true)
     expect(simRulesFor('2-B').boss?.status().sprites?.[0]?.name).toBe('ferrier-hull')
-    expect(simRulesFor('4-B').boss?.status().ownHitSound).not.toBe(true)
+    expect(simRulesFor('4-B').boss?.status().sprites?.[0]?.name).toBe('stormwright-hull')
     expect(() => createBossFor({ id: 'test-unnamed', boss: true })).toThrow(/boss: true but names no bossId/)
     expect(createBossFor({ id: 'test-none' })).toBeUndefined()
   })
