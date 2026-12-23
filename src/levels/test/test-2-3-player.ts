@@ -22,6 +22,9 @@ export type Keys = Partial<SimInput>
 /** The x that puts his box in the middle of a column. */
 export const mid = (col: number): number => col * TILE + (TILE - PLAYER_W) / 2
 export const feet = ({ player: p }: SimState): number => p.y + p.h
+/** He is in the hatch, over the gull's place. The notch beside it is as high, and is not in it. */
+export const inHatch = (sim: SimState): boolean =>
+  feet(sim) <= HATCH.gullRow * TILE && (feet(sim) <= BOT_DECK_ROW * TILE || sim.player.x + PLAYER_W > HATCH.col * TILE)
 
 /** A run: the sim, the camera that follows it, and every key of every frame. */
 export class Run {
@@ -182,7 +185,8 @@ export function lure(run: Run, dir: 'left' | 'right', { echoAt, bait = true }: P
   for (let f = 0; f <= echoAt; f++) run.step({ [dir]: true, jump: true, jumpPressed: f === 0, echoPressed: bait && f === echoAt })
 }
 
-export const HATCH_LURE: Lure = { from: mid(54) - 20, echoAt: 22 }
+/** A tile further left than before the net at the hatch moved a tile left (2026-12-23). */
+export const HATCH_LURE: Lure = { from: mid(53) - 20, echoAt: 22 }
 
 /** Stand at the take-off, or come running and be at the frame of the jump press. */
 export function approach(run: Run, { from, running }: Lure): void {

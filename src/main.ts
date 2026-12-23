@@ -41,6 +41,7 @@ import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } fro
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
+import { showsSignText } from './levels/sign-text.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
 import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
@@ -434,6 +435,11 @@ let signShown = false
 /** The hint stone's popup, kept between frames so it can follow Pip instead of timing out. */
 let hintEl: HTMLDivElement | null = null
 
+/** The running level's own sign text: a shipped level's, or a test room's; undefined when it declares none. */
+function levelHint(): string | undefined {
+  return findLevel(currentLevel)?.hint ?? findTestRoom(currentLevel)?.hint
+}
+
 /**
  * The sign's hint. It sits over the level rather than pausing it: the player is about to attempt the
  * gap, and a modal at that moment is a worse interruption than a line at the bottom of the screen.
@@ -442,7 +448,7 @@ function showSignHint(): void {
   const el = document.createElement('div')
   el.id = 'echo-hint'
   // The level's own lesson when it declares one; 1-1's platform hint otherwise.
-  el.textContent = findLevel(currentLevel)?.hint ?? ECHO_HINT
+  el.textContent = levelHint() ?? ECHO_HINT
   el.style.cssText =
     'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
     'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
@@ -476,7 +482,7 @@ function updateHintStone(sim: SimState): void {
       'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10;max-width:80vw'
     document.body.append(hintEl)
   }
-  hintEl.textContent = (findLevel(currentLevel) ?? findTestRoom(currentLevel))?.hint ?? ECHO_HINT
+  hintEl.textContent = levelHint() ?? ECHO_HINT
 }
 
 /** A transient line at the bottom of the screen: the share link's fate, or a rejected challenge. */
@@ -591,6 +597,12 @@ function newHarbourWatch(): HarbourWatch | null {
   return kit?.name === 'brasswater-harbour' ? new HarbourWatch(kit, sim) : null
 }
 
+/** The gate columns of the wells whose room asks for the climbing-light cue after a warp back. */
+function wakeGateColsFor(levelId: string): readonly number[] {
+  const kit = artKitFor(levelId)
+  return kit?.name === 'prism-hollow' ? (kit.wakeWells ?? []) : []
+}
+
 /** The music a level or test room plays. */
 function trackOfLevel(id: string): MusicTrack {
   return musicTrackFor(id, findLevel(id)?.music ?? findTestRoom(id)?.music)
@@ -600,6 +612,7 @@ function trackOfLevel(id: string): MusicTrack {
 function newSim(): SimState {
   audio.requestTrack(trackOfLevel(currentLevel))
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
+  warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
   const kit = artKitFor(currentLevel)
   sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
   if (spawnPoint !== null) {
@@ -623,6 +636,7 @@ function newSim(): SimState {
   if (phaseParam !== null && next.boss !== null && next.boss.setPhase !== undefined) {
     next.boss.setPhase(Number.parseInt(phaseParam, 10) - 1)
   }
+  next.boss?.setReducedMotion?.(settings.reducedMotion)
   return next
 }
 
@@ -911,7 +925,7 @@ function resetGame(): void {
   animator.reset()
   juice.reset()
   warpFx.reset()
-  if (sim.boss !== null) sim.boss.setReducedMotion?.(settings.reducedMotion)
+  warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
 }
 
 /**
@@ -1261,15 +1275,6 @@ window.addEventListener('keydown', (event) => {
   // raises plays. A pad's synthetic key is not a gesture and cannot unlock.
   if (event.isTrusted) audio.unlock()
 
-  // FISTS: any key skips the entrance. The press is spent on the skip, so it does not also move Pip;
-  // a level key held through the skip is held from then on (no press edge), so it works at once.
-  if (screen === 'level' && sim.boss !== null && sim.boss.status().entrance === true) {
-    event.preventDefault()
-    sim.boss.entranceStep?.(true)
-    if (isLevelKey(settings.bindings, event.code)) held.add(event.code)
-    return
-  }
-
   // What one keydown does is the pure `routeKeyDown` decision; this listener only performs it.
   const route = routeKeyDown(
     {
@@ -1278,6 +1283,7 @@ window.addEventListener('keydown', (event) => {
       capturing,
       bindings: settings.bindings,
       deathRecorder: deathRecorder !== null,
+      entrance: sim.boss !== null && sim.boss.status().entrance === true,
     },
     event.code,
     {
@@ -1299,6 +1305,13 @@ window.addEventListener('keydown', (event) => {
       capturing = false
       applySettings({ ...settings, bindings: rebind(settings.bindings, rebindAction, [route.code]) })
       audio.play('ui-tick')
+      return
+    case 'skip-entrance':
+      // The press is spent on the skip, so it does not also move Pip; a level key held through the skip
+      // is held from then on (no press edge), so it works at once.
+      event.preventDefault()
+      sim.boss?.entranceStep?.(true)
+      if (isLevelKey(settings.bindings, event.code)) held.add(event.code)
       return
     case 'controls':
       event.preventDefault()
@@ -1514,8 +1527,7 @@ function frame(now: number): void {
   // The sign's hint, once per run.
   if (sim.signSeen && !signShown) {
     signShown = true
-    // A kit level's sign is a painted board that carries the lesson itself, so it needs no line of text.
-    if (artKitFor(currentLevel) === undefined) showSignHint()
+    if (showsSignText(currentLevel)) showSignHint()
   }
   // The hint stone's line, up while Pip is near it.
   updateHintStone(sim)
@@ -1640,6 +1652,7 @@ function frame(now: number): void {
     checkpointClaimed:
       sim.checkpoint !== null && sim.respawn.x === sim.checkpoint.x && sim.respawn.y === sim.checkpoint.y,
     respawnX: sim.respawn.x,
+    superCheckpoint: sim.superCheckpoint,
     // The vault's own grant: 1-S carries `goggles` on its metadata, every other level does not.
     goggles: findLevel(currentLevel)?.goggles !== undefined,
     boss,
@@ -1649,6 +1662,10 @@ function frame(now: number): void {
     juice,
     echoKey: controls.isPad() ? padButtonName('echo') : keyName(settings.bindings.echo[0]),
     runKey: controls.isPad() ? padButtonName('run') : keyName(settings.bindings.run[0]),
+    jumpKey: controls.isPad() ? padButtonName('jump') : keyName(settings.bindings.jump[0]),
+    // A pad's stick and D-pad have no name the picture font can write; the way itself is the key.
+    leftKey: controls.isPad() ? '<' : keyName(settings.bindings.left[0]),
+    rightKey: controls.isPad() ? '>' : keyName(settings.bindings.right[0]),
     buoysRungAt: harbour?.rungAt,
     gullPlunge: harbour?.plunge ?? undefined,
     gullGuards: sim.rules.gullGuards,

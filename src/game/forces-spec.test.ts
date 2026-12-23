@@ -4,9 +4,17 @@ import {
   CONVEYOR_ECHO_ACCEL_PX_F2,
   CONVEYOR_ECHO_SPEED_PX_F,
   CONVEYOR_PIP_SPEED_PX_F,
+  FAN_BLOW_F,
+  FAN_ECHO_ACCEL_PX_F2,
+  FAN_ECHO_DRIFT_PX_F,
+  FAN_PERIOD_F,
+  FAN_PIP_PX_F,
+  FAN_STILL_F,
   SAW_CUT_F,
   SAW_DAMAGE,
   SAW_PERIOD_F,
+  UPDRAFT_ECHO_RISE_PX_F,
+  UPDRAFT_PIP_PX_F,
   WATER_ECHO_FLOAT_PX_F,
   WATER_PIP_FLOAT_PX_F,
   WIND_ECHO_ACCEL_PX_F2,
@@ -39,6 +47,33 @@ describe("the spec's force table matches the engine constants", () => {
       String(WIND_PIP_PX_F),
       String(WIND_ECHO_DRIFT_PX_F),
       String(WIND_ECHO_ACCEL_PX_F2),
+    ])
+  })
+
+  it('updraft: Pip lift, Echo rise', () => {
+    expect(specValues(specRow('Updraft'))).toEqual([
+      String(UPDRAFT_PIP_PX_F),
+      String(UPDRAFT_ECHO_RISE_PX_F),
+    ])
+  })
+
+  it('fan: Pip push, static drift, momentum acceleration', () => {
+    expect(specValues(specRow('Fan'))).toEqual([
+      String(FAN_PIP_PX_F),
+      String(FAN_ECHO_DRIFT_PX_F),
+      String(FAN_ECHO_ACCEL_PX_F2),
+    ])
+  })
+
+  it('fan cycle: period, blow time, still time', () => {
+    const line = SPEC.split('\n').find((l) => l.startsWith('- **Fan:**'))
+    if (line === undefined) throw new Error('spec has no Fan paragraph')
+    expect(specValues(line)).toEqual([
+      String(FAN_PERIOD_F),
+      String(FAN_BLOW_F),
+      String(FAN_STILL_F),
+      String(FAN_BLOW_F),
+      String(FAN_STILL_F),
     ])
   })
 

@@ -300,12 +300,12 @@ export const FISTS_RING: Mask = [
   '....RRRRRRRRRRRRRRRRRRRRRRRR....',
 ]
 
-/** The dashed Echo's platform: 32 × 4, a dashed cyan line (the rule box of the hint). */
+/** The dashed Echo's platform: 32 × 4, cyan dashes with a dark edge (the rule box of the hint). */
 export const FISTS_HINT: Mask = [
-  'EE..rrrrrrrrrrrrrrrrrrrrrrrr..EE',
-  'ee..rrrrrrrrrrrrrrrrrrrrrrrr..ee',
-  'ee..rrrrrrrrrrrrrrrrrrrrrrrr..ee',
-  'EE..rrrrrrrrrrrrrrrrrrrrrrrr..EE',
+  'EEEEEE..EEEEEE....EEEEEE..EEEEEE',
+  'EeeeeE..EeeeeE....EeeeeE..EeeeeE',
+  'EeeeeE..EeeeeE....EeeeeE..EeeeeE',
+  'EEEEEE..EEEEEE....EEEEEE..EEEEEE',
 ]
 
 /** The wind-up key, 32 × 32 with its pivot at the centre, as four quarter turns. Frame 0 points right. */

@@ -6,6 +6,9 @@ import { createSim, stepSim, type SimInput } from './sim.ts'
 import {
   CONVEYOR_ECHO_ACCEL_PX_F2,
   CONVEYOR_ECHO_SPEED_PX_F,
+  FAN_ECHO_ACCEL_PX_F2,
+  FAN_ECHO_DRIFT_PX_F,
+  UPDRAFT_ECHO_RISE_PX_F,
   WATER_ECHO_FLOAT_PX_F,
   WIND_ECHO_ACCEL_PX_F2,
   WIND_ECHO_DRIFT_PX_F,
@@ -29,6 +32,8 @@ const WIND_LEVEL = parseLevel(['................', 'SAAAAAAAAAAAAAAF', '########
 const WATER_LEVEL = parseLevel(['................', 'S~~~~~~~~~~~~~~F', '################'])
 const CONVEYOR_LEVEL = parseLevel(['................', 'S..............F', '>>>>>>>>>>>>>>>>'])
 const SAW_LEVEL = parseLevel(['................', 'SzzzzzzzzzzzzzzF', '################'])
+const UPDRAFT_LEVEL = parseLevel(['................', 'S^^^^^^^^^^^^^^F', '################'])
+const FAN_LEVEL = parseLevel(['................', 'SEEEEEEEEEEEEEEF', '################'])
 
 /** A sim with one live Echo injected into the field the step reads. */
 function simWithEcho(
@@ -46,7 +51,7 @@ function run(sim: ReturnType<typeof createSim>, frames: number): void {
 }
 
 /**
- * The matrix: one case per force × Echo state — twelve in all. The three states are the ones the
+ * The matrix: one case per force × Echo state — eighteen in all. The three states are the ones the
  * worlds teach: a static Echo (world 1), a momentum Echo (world 2) and a warp-destination Echo
  * (world 3, whose warp input is that task's; here the Echo's post-force position is the destination).
  *
@@ -81,6 +86,55 @@ const CASES: readonly Case[] = [
       const sim = simWithEcho(WIND_LEVEL, { x: 32, y: 16 })
       run(sim, 10)
       expect(warpLanding(sim.field.echoes[0])).toEqual({ x: 32 + 10 * WIND_ECHO_DRIFT_PX_F, y: 16 })
+    },
+  },
+  {
+    name: 'updraft / static: rises at the spec speed',
+    check: () => {
+      const sim = simWithEcho(UPDRAFT_LEVEL, { x: 32, y: 16 })
+      run(sim, 4)
+      expect(sim.field.echoes[0].y).toBeCloseTo(16 - 4 * UPDRAFT_ECHO_RISE_PX_F, 6)
+    },
+  },
+  {
+    name: 'updraft / momentum: rises at the same speed and keeps its own speed',
+    check: () => {
+      const sim = simWithEcho(UPDRAFT_LEVEL, { x: 32, y: 16, vx: 0 }, true)
+      run(sim, 4)
+      expect(sim.field.echoes[0].y).toBeCloseTo(16 - 4 * UPDRAFT_ECHO_RISE_PX_F, 6)
+      expect(sim.field.echoes[0].vx).toBe(0)
+    },
+  },
+  {
+    name: 'updraft / warp-destination: moves with the rising Echo',
+    check: () => {
+      const sim = simWithEcho(UPDRAFT_LEVEL, { x: 32, y: 16 })
+      run(sim, 4)
+      expect(warpLanding(sim.field.echoes[0])).toEqual({ x: 32, y: 16 - 4 * UPDRAFT_ECHO_RISE_PX_F })
+    },
+  },
+  {
+    name: 'fan / static: drifts at the spec speed',
+    check: () => {
+      const sim = simWithEcho(FAN_LEVEL, { x: 32, y: 16 })
+      run(sim, 4)
+      expect(sim.field.echoes[0].x).toBeCloseTo(32 + 4 * FAN_ECHO_DRIFT_PX_F, 6)
+    },
+  },
+  {
+    name: 'fan / momentum: accelerates instead of displacing',
+    check: () => {
+      const sim = simWithEcho(FAN_LEVEL, { x: 32, y: 16, vx: 0 }, true)
+      run(sim, 4)
+      expect(sim.field.echoes[0].vx).toBeCloseTo(4 * FAN_ECHO_ACCEL_PX_F2, 6)
+    },
+  },
+  {
+    name: 'fan / warp-destination: moves with the drifted Echo',
+    check: () => {
+      const sim = simWithEcho(FAN_LEVEL, { x: 32, y: 16 })
+      run(sim, 4)
+      expect(warpLanding(sim.field.echoes[0])).toEqual({ x: 32 + 4 * FAN_ECHO_DRIFT_PX_F, y: 16 })
     },
   },
   {
@@ -159,8 +213,8 @@ const CASES: readonly Case[] = [
   },
 ]
 
-if (CASES.length !== 12) {
-  throw new Error(`the force × Echo matrix must hold 12 cases, has ${CASES.length}`)
+if (CASES.length !== 18) {
+  throw new Error(`the force × Echo matrix must hold 18 cases, has ${CASES.length}`)
 }
 
 describe('forces on a live Echo — one case per force × state', () => {

@@ -18,7 +18,8 @@
 // it cannot be stomped. In beat 3 the guarded way is one column wide with the gull in it, so there is no side
 // of the gull to pass on. Both gulls hover seven rows over the floor he jumps from, so that he sees them.
 //
-// One character per tile: '.' empty, '#' solid, '=' one-way plank, 'R' rope net, 'S' spawn, 'F' goal, 'C' checkpoint, 'H' hint
+// One character per tile: '.' empty, '#' solid, '=' one-way plank, 'R' rope net, 'S' spawn, 'F' goal, 'C' checkpoint, 'f' checkpoint that
+// a way underneath does not claim, 'H' hint
 // stone, '?' block, 'c' Relic Coin, 'r' Chaser-Bot, 'k' Hook-Gull, 'Y' Hook-Gull in front of a net (a net cell
 // too), 'n' Nimbus.
 import type { CargoSpec } from '../../game/cargo.ts'
@@ -37,7 +38,7 @@ export const QUAY_ROW = 33
 export const SHIP_ROW = 12
 
 /** Beat 3: the hatch, its net and the gull in its mouth, under a deck that reaches down to them. */
-export const HATCH = { netFromCol: 56, netToCol: 57, col: 60, gullRow: GULL_DOCK_ROW - 7, fromCol: 50, toCol: 80 } as const
+export const HATCH = { netFromCol: 55, netToCol: 56, col: 60, stripRow: GULL_DOCK_ROW - 6, gullRow: GULL_DOCK_ROW - 7, fromCol: 50, toCol: 80 } as const
 /** Beat 4: the bot, the lift at the deck's end and the net over it. */
 export const BOT = { col: 80, liftCol: 86, netCol: 90 } as const
 /**
@@ -84,6 +85,9 @@ function buildRows(): readonly string[] {
   fill(38, HATCH.toCol, GULL_DOCK_ROW, ROWS - 1)
   fill(HATCH.fromCol, HATCH.toCol, BOT_DECK_ROW, HATCH.gullRow - 1)
   fill(HATCH.toCol, HATCH.toCol, BOT_DECK_ROW, GULL_DOCK_ROW - 1)
+  // A notch in the deck's underside left of the hatch: big Pip is taller than the row under the deck, and only with
+  // his head in it are his feet above the strip, so that Up alone draws him into the hatch as well.
+  fill(HATCH.col - 1, HATCH.col - 1, HATCH.gullRow - 1, HATCH.gullRow - 1, '.')
   // 4. The deck runs on to the lift, and under the net.
   fill(HATCH.toCol + 1, BOT.netCol, BOT_DECK_ROW, ROWS - 1)
   // 5. The goods the lift leads up to, and the ledge under the nets.
@@ -99,10 +103,12 @@ function buildRows(): readonly string[] {
   fill(11, 11, STACK_ROW, DOCK_ROW - 1, 'R')
   fill(24, 24, STACK_ROW, DOCK_ROW - 1, 'R')
   fill(37, 37, GULL_DOCK_ROW, STACK_ROW + 2, 'R')
-  // The net hangs left of the hatch, with a strip under the deck that leads across to it: whoever climbs is two
-  // tiles clear of the gull's place, which its dive does not reach before it is below him.
-  fill(HATCH.netFromCol, HATCH.netToCol, HATCH.gullRow, GULL_DOCK_ROW - 1, 'R')
-  fill(HATCH.netToCol + 1, HATCH.col - 1, HATCH.gullRow, HATCH.gullRow, 'R')
+  // The net hangs left of the hatch, with a strip that leads across to it: whoever climbs is three tiles clear of
+  // the gull's place, which its dive does not reach before it is below him. The strip hangs a row under the deck, and
+  // only the hatch's own net goes on up from there: so whoever holds Up with a corner of him under the hatch is
+  // drawn into it. With the strip against the deck he had to be under it to four pixels.
+  fill(HATCH.netFromCol, HATCH.netToCol, HATCH.stripRow, GULL_DOCK_ROW - 1, 'R')
+  fill(HATCH.netToCol + 1, HATCH.col, HATCH.stripRow, HATCH.stripRow, 'R')
   fill(HATCH.col, HATCH.col, BOT_DECK_ROW, HATCH.gullRow - 1, 'R')
   fill(BOT.netCol, BOT.netCol, NET_DECK_ROW, NET_DECK_ROW + 4, 'R')
   for (const net of HOP.nets) fill(net.col, net.col, net.top, net.bottom, 'R')
@@ -115,7 +121,8 @@ function buildRows(): readonly string[] {
   put('?', 41, GULL_DOCK_ROW - 4)
   put('C', 45, GULL_DOCK_ROW - 1)
   put('Y', HATCH.col, HATCH.gullRow)
-  put('C', 63, BOT_DECK_ROW - 1)
+  // The gull's dock runs on under this one: it claims on the deck only, or he would come back past the gull.
+  put('f', 63, BOT_DECK_ROW - 1)
   put('r', BOT.col, BOT_DECK_ROW - 1)
   put('C', 94, NET_DECK_ROW - 1)
   put('c', 53, BOT_DECK_ROW - 1)
@@ -166,6 +173,10 @@ const ART_KIT: ArtKit = {
     { kind: 'spar', from: [142.6, MOMENT.gullRow + 0.4], to: [150.2, MOMENT.gullRow + 1] },
     { kind: 'stay', from: [130.6, QUAY_ROW - 0.6], to: [142.6, MOMENT.gullRow + 0.6], sag: 14 },
     { kind: 'nest', at: [MOMENT.gullCol + 0.5, MOMENT.gullRow + 0.75] },
+    // What the strip at the hatch hangs from: short ropes under the deck.
+    { kind: 'stay', from: [HATCH.netFromCol + 0.5, HATCH.gullRow], to: [HATCH.netFromCol + 0.5, HATCH.stripRow] },
+    { kind: 'stay', from: [HATCH.netToCol + 0.5, HATCH.gullRow], to: [HATCH.netToCol + 0.5, HATCH.stripRow] },
+    { kind: 'stay', from: [HATCH.col - 1.5, HATCH.gullRow], to: [HATCH.col - 1.5, HATCH.stripRow] },
     { kind: 'nest', at: [HATCH.col + 1.8, HATCH.gullRow + 0.8], under: HATCH.gullRow - 1 },
   ],
   sails: [
@@ -173,6 +184,8 @@ const ART_KIT: ArtKit = {
     { head: [[MOMENT.rigging.from + 0.3, SHIP_ROW + 0.3], [MOMENT.rigging.to + 0.7, SHIP_ROW + 0.3]], foot: [[MOMENT.rigging.from - 0.2, 25.6], [MOMENT.rigging.to + 0.4, 26]], belly: 14, cloth: 'blue' },
     { head: [[158.2, 17.7], [162.6, 17.7]], foot: [[157.8, 26], [163, 25.4]], belly: 16, cloth: 'cream' },
   ],
+  // Between the flag and the first gull: it goes for a ghost that flies, and lets one that stands alone.
+  lureBoards: [{ col: 46.25, floorRow: GULL_DOCK_ROW }],
   gullSea: { fromCol: MOMENT.quayEnd, toCol: MOMENT.rigging.from, waterY: (QUAY_ROW - 2) * 16 },
   decor: [
     { kind: 'piles', col: 1, row: DOCK_ROW, tiles: 37 },
@@ -190,7 +203,7 @@ const ART_KIT: ArtKit = {
     // The ledge stands on piles, with a lamp: ground to land on.
     { kind: 'piles', col: HOP.nets[0].col, row: HOP.ledgeRow, tiles: HOP.quayFromCol - HOP.nets[0].col },
     { kind: 'lamp', col: 113, floorRow: HOP.ledgeRow, height: 34 },
-    { kind: 'rope', col: 48, floorRow: GULL_DOCK_ROW },
+    { kind: 'rope', col: 43, floorRow: GULL_DOCK_ROW },
     { kind: 'lamp', col: 66, floorRow: GULL_DOCK_ROW, height: 34 },
     { kind: 'bollard', col: 77, floorRow: GULL_DOCK_ROW },
     { kind: 'rope', col: 82, floorRow: BOT_DECK_ROW },

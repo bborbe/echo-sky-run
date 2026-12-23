@@ -27,6 +27,8 @@ import {
   DOOR,
   ECHO_SWITCH,
   EMPTY,
+  FAN_LEFT,
+  FAN_RIGHT,
   findTile,
   GEAR_GOOMBA,
   GOAL,
@@ -42,6 +44,7 @@ import {
   PISTON_PHASE_2,
   QUESTION,
   RELIC_COIN,
+  RIGGING,
   SAW_BLADE,
   SECRET_SWITCH,
   SIGN,
@@ -51,6 +54,7 @@ import {
   STEAM_TURTLE,
   tileAt,
   TIMED_DOOR,
+  UPDRAFT,
   WATER,
   WIND_LEFT,
   WIND_RIGHT,
@@ -95,6 +99,7 @@ export const KNOWN_TILES: ReadonlySet<string> = new Set<string>([
   CRATE_CRAB,
   HOOK_GULL,
   HOOK_GULL_ON_NET,
+  RIGGING,
   QUESTION,
   CHECKPOINT,
   CHECKPOINT_AT_HEIGHT,
@@ -115,6 +120,9 @@ export const KNOWN_TILES: ReadonlySet<string> = new Set<string>([
   CONVEYOR_RIGHT,
   CONVEYOR_LEFT,
   SAW_BLADE,
+  UPDRAFT,
+  FAN_RIGHT,
+  FAN_LEFT,
   TIMED_DOOR,
   RELIC_COIN,
 ])
@@ -164,7 +172,7 @@ export interface EchoPlacement {
  *   65 → 135, 71 %).
  * - A **goal** completion runs past many sequences. There each placement's sequence ends at the first
  *   frame after it on which Pip stands on the level's own ground (a tile or a solid, not an Echo or a
- *   prop's one-way top): from that frame the level carries him and the Echo's remaining life is slack.
+ *   prop's one-way top) or holds one of its nets: from that frame the level carries him and the Echo's remaining life is slack.
  *   Measuring every placement to the goal flag instead is what made 1-3 read 0 %, because its first
  *   placement is long expired by the end of a 1703-frame run.
  * - A goal completion that places **one** Echo has one sequence — the run itself — so its reading stays
@@ -208,7 +216,7 @@ export function echoTimingMargin(
       placements.push({ placeFrame: frame, x: echo.x, y: echo.y, firstLanding: -1, heldSwitch: echoPressesSwitch(sim.switches, echo) })
     }
     const player = sim.player
-    const onOwnGround = player.grounded && !player.onPlatform
+    const onOwnGround = (player.grounded && !player.onPlatform) || player.climb
     if (onOwnGround && !echoHoldsSwitch(sim.switches, sim.field.echoes)) {
       for (const placement of placements) {
         if (placement.firstLanding < 0 && frame > placement.placeFrame) placement.firstLanding = frame
@@ -326,7 +334,10 @@ export function echoMarginLine(spec: LevelSpec, completions: readonly Completion
 }
 
 /** Build the full report for one level. */
-export function levelCheck(spec: LevelSpec, caps?: { readonly maxStates?: number; readonly maxFrames?: number }): LevelCheckReport {
+export function levelCheck(
+  spec: LevelSpec,
+  caps: { readonly maxStates?: number; readonly maxFrames?: number } = { maxStates: spec.maxStates },
+): LevelCheckReport {
   const lines: CheckLine[] = [structureLine(spec)]
 
   const goal: ReachTarget = { kind: 'goal' }

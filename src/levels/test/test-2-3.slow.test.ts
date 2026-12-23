@@ -3,7 +3,7 @@ import type { SimState } from '../../game/sim.ts'
 import { PLAYER_W, TILE } from '../../physics/constants.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import {
-  HATCH_LURE, HOPS, MOMENT_LURE, RULES, Run, Watched, beat1, beat2, beat3, beat4, beat5, beat6, feet, hopTo, mid,
+  HATCH_LURE, HOPS, MOMENT_LURE, RULES, Run, Watched, beat1, beat2, beat3, beat4, beat5, beat6, feet, hopTo, inHatch, mid,
 } from './test-2-3-player.ts'
 import { searchWayRound, type Search } from './test-2-3-search.ts'
 import { BOT_DECK_ROW, GULL_DOCK_ROW, HATCH, HOP, MOMENT, QUAY_ROW } from './test-2-3.level.ts'
@@ -30,7 +30,7 @@ function before(n: number): Run {
 }
 
 describe('every frame of the windows', () => {
-  const overHatch = (r: Run): boolean => feet(r.sim) <= HATCH.gullRow * TILE
+  const overHatch = (r: Run): boolean => inHatch(r.sim)
   const caught = (r: Run): boolean => r.sim.player.climb
   it.each([
     ['beat 3, the Echo', 3, span(HATCH_LURE.echoAt), (r: Run, v: number) => beat3(r, { ...HATCH_LURE, echoAt: v }), overHatch],
@@ -83,7 +83,7 @@ describe('no way round without a moving Echo', () => {
     ['beat 3, the hatch', {
       x: mid(50), row: GULL_DOCK_ROW, cols: [38, HATCH.toCol],
       // On the deck above, or in the hatch over the gull.
-      past: (s) => (s.player.grounded && feet(s) <= BOT_DECK_ROW * TILE) || (Math.abs(s.player.x - mid(HATCH.col)) < TILE && feet(s) <= HATCH.gullRow * TILE),
+      past: (s) => (s.player.grounded && feet(s) <= BOT_DECK_ROW * TILE) || inHatch(s),
     }],
     ['beat 6, the moment', { x: mid(128), row: QUAY_ROW, cols: [119, 158], past: (s) => s.player.climb && s.player.x > MOMENT.rigging.from * TILE - PLAYER_W }],
   ]

@@ -4,7 +4,9 @@
 
 import { ECHO_BLINK_F, WARP_HOLD_F, warpTarget } from '../echo/echo.ts'
 import { warpReady, type SimInput, type SimState } from '../game/sim.ts'
+import { TILE } from '../physics/constants.ts'
 import type { PipPose } from './art/pip.ts'
+import { WAKE_END_F } from './well-draw.ts'
 
 /** Frames Pip is seen travelling back. The simulation has him there from the first of them. */
 export const TRIP_F = 10
@@ -22,6 +24,23 @@ export function warpHintText(key: string): string {
   return `HOLD ${key}: BACK TO YOUR GHOST`
 }
 
+/**
+ * The glow well whose light has woken under the ghost at `x`, or -1. A lit well owns the columns its
+ * light fills; the ghost stands over the chamber it is returning to, so its own well is the one whose
+ * light span holds that x.
+ */
+function litWellNear(sim: SimState, x: number, wakeGateCols: readonly number[]): number {
+  if (wakeGateCols.length === 0) return -1
+  for (let i = 0; i < sim.wells.length; i++) {
+    const well = sim.wells[i]
+    const light = well.spec.light
+    if (light === undefined || !well.coin.collected || well.sinceF < 0) continue
+    if (!wakeGateCols.includes(Math.round(well.gate.x / TILE))) continue
+    if (x >= light.firstCol * TILE - 2 * TILE && x <= (light.lastCol + 1) * TILE + 2 * TILE) return i
+  }
+  return -1
+}
+
 /** How far along the trip Pip is at `age` frames: quick off the mark, soft at the end. */
 export function tripShare(age: number): number {
   const t = Math.max(0, Math.min(1, age / TRIP_F))
@@ -35,13 +54,22 @@ export function viewShare(age: number): number {
 
 export class WarpFx {
   /** The rope: where it is tied, on the frames there is something to go back to. */
-  readonly rope = { on: false, x: 0, y: 0, life: 0 }
+  readonly rope = { on: false, x: 0, y: 0, prevX: 0, prevY: 0, life: 0 }
   /** 0 slack to 1 tight. It is full on the frame the warp fires. */
   tension = 0
-  /** The last warp: where from, the platform it went to, and its age in frames; -1 when it is over. */
-  readonly trip = { age: -1, fromX: 0, fromY: 0, toX: 0, toY: 0, life: 0, pose: 'jump' as PipPose, facing: 1 as -1 | 1, superForm: false }
+  /**
+   * The last warp: where from, the platform it went to, and its age in frames; -1 when it is over.
+   * `well` is the lit glow well whose light has woken near the ghost, or -1: the painter shows that
+   * light climbing the shaft for a moment after the trip, so a quick warp still shows what it did.
+   */
+  readonly trip = { age: -1, fromX: 0, fromY: 0, toX: 0, toY: 0, life: 0, pose: 'jump' as PipPose, facing: 1 as -1 | 1, superForm: false, well: -1 }
   /** How many warps were long enough to be a trip. The view reads it to notice a new one. */
   trips = 0
+  /**
+   * Gate columns of the wells whose room asks for the climbing-light cue after a warp back (the
+   * level's kit names them). Empty on every other room: no trip records a well and no cue plays.
+   */
+  wakeGateCols: readonly number[] = []
   /** Frames the hint has been up, 0 while it is not. It never comes back after a trip. */
   hintF = 0
   private fired = false
@@ -51,6 +79,7 @@ export class WarpFx {
     this.rope.on = false
     this.tension = 0
     this.trip.age = -1
+    this.trip.well = -1
     this.trips = 0
     this.hintF = 0
     this.fired = false
@@ -75,11 +104,14 @@ export class WarpFx {
   /** Read one fixed step that has just run. `fromX`, `fromY` is Pip's top-left before it. */
   step(sim: SimState, input: SimInput, fromX: number, fromY: number, pose: PipPose, facing: -1 | 1): void {
     const { rope, trip } = this
-    if (trip.age >= 0 && ++trip.age > Math.max(TRIP_F + SHATTER_F, VIEW_CATCH_UP_F)) trip.age = -1
+    // The trip lives its base length unless this warp carries the climbing-light cue.
+    const cue = trip.well >= 0 ? WAKE_END_F : 0
+    if (trip.age >= 0 && ++trip.age > Math.max(TRIP_F + SHATTER_F, VIEW_CATCH_UP_F, cue)) trip.age = -1
 
     if (sim.deaths !== this.deaths) {
       this.deaths = sim.deaths
       trip.age = -1
+      trip.well = -1
     } else if (sim.warpFired && !this.fired && !sim.warpRefused && rope.on) {
       if (Math.hypot(sim.player.x - fromX, sim.player.y - fromY) >= TRIP_MIN_PX) {
         trip.age = 0
@@ -91,6 +123,7 @@ export class WarpFx {
         trip.pose = pose
         trip.facing = facing
         trip.superForm = sim.power === 'super'
+        trip.well = litWellNear(sim, rope.x, this.wakeGateCols)
         this.trips += 1
       }
     }
@@ -101,6 +134,8 @@ export class WarpFx {
     if (target !== null) {
       rope.x = target.x + target.w / 2
       rope.y = target.y
+      rope.prevX = (target.prevX ?? target.x) + target.w / 2
+      rope.prevY = target.prevY ?? target.y
       rope.life = target.life
     }
     const held = input.echoHeldF ?? 0

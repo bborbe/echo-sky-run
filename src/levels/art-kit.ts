@@ -236,6 +236,23 @@ export type PrismDecor =
 export interface PrismKit {
   readonly name: 'prism-hollow'
   readonly horizon?: Pick<Horizon, 'sink'>
+  /**
+   * What the board at the level's `i` teaches. Absent is the Echo lesson every kit shares; `warp` is
+   * the drop and return: leave the ghost at the rim, drop into the well, and come back up to it.
+   */
+  readonly board?: 'warp'
+  /**
+   * Gate columns of this room's glow wells whose slow light is warm amber instead of the base rose.
+   * Absent: every lit well keeps the base rose look, as every older room draws it.
+   */
+  readonly warmWells?: readonly number[]
+  /**
+   * Gate columns of this room's glow wells that show the light climbing back to the rim after a warp.
+   * Absent: no wake cue, as every older room draws it.
+   */
+  readonly wakeWells?: readonly number[]
+  /** Show the short `SUPER` sign when the midpoint flag makes Pip Super. Absent: no sign. */
+  readonly superSign?: boolean
   readonly decor?: readonly PrismDecor[]
 }
 
@@ -502,6 +519,12 @@ export interface CargoSignal {
   readonly afterF?: number
 }
 
+/** A painted board about luring a Hook-Gull; `col` is its left edge in tiles. */
+export interface LureBoard {
+  readonly col: number
+  readonly floorRow: number
+}
+
 /** Brasswater Harbour's look: riveted docks over open turquoise water, an airship at its mooring. */
 export interface HarbourKit {
   readonly name: 'brasswater-harbour'
@@ -525,6 +548,8 @@ export interface HarbourKit {
    * run key's: two riders start together, and the one whose Echo was left with the run key held gets far.
    */
   readonly board?: 'ride'
+  /** Boards that show what a Hook-Gull goes for: a ghost that flies, and not one that stands. No tile, no text, no rule. */
+  readonly lureBoards?: readonly LureBoard[]
   /** An airship over the level: what hangs in the air, and her sails behind it. */
   readonly aloft?: readonly Aloft[]
   readonly sails?: readonly Sail[]

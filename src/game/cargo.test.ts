@@ -1028,7 +1028,7 @@ describe('a piece called by leaving a rider-called one', () => {
     expect(moved).toBe(false)
   })
 
-  it('ignores calls while it is away and answers one again once home', () => {
+  it('stays up when it is called again up there, and answers a call again once home', () => {
     const stack = makeStack(10, 400)
     const sim = simOn(plain(), [lift, stack], { x: 5 * TILE + 20, y: 12 * TILE })
     until(sim, () => sim.cargo.cargo[0].y === 8 * TILE && sim.cargoRiding === 0)
