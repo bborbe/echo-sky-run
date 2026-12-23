@@ -25,8 +25,11 @@ describe('4-3 cannot be cheated', () => {
 
   it('step 6: not without an Echo that went through the slot, however many others he leaves', () => {
     expect(hunt({ ...STEP_6, echoes: 0, steps: STEPS })).toBeNull()
-    expect(hunt({ ...STEP_6, offBelt: SLOT_BELT, steps: STEPS })).toBeNull()
-    expect(hunt({ ...STEP_6, steps: STEPS })).not.toBeNull()
+    // The way through the slot is long for a search without a plan, so it gets three starts.
+    for (const start of [1, 2, 3]) {
+      expect(hunt({ ...STEP_6, offBelt: SLOT_BELT, start, steps: STEPS })).toBeNull()
+      expect(hunt({ ...STEP_6, start, steps: STEPS })).not.toBeNull()
+    }
   })
 
   // Even with every blade out of the room.
@@ -78,7 +81,7 @@ describe('a late player, frame by frame', () => {
         "step 6, after the press": 109,
         "step 7a, from a tile and a half": 22,
         "step 7b, the Echo": 32,
-        "step 7b, the start": 88,
+        "step 7b, the start": 86,
       }
     `)
   })

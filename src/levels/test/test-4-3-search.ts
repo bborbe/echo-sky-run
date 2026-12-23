@@ -23,6 +23,8 @@ export interface Hunt {
   /** Give up a try as soon as an Echo lies on a belt's top, this row. */
   readonly offBelt?: number
   readonly steps: number
+  /** Another search over the same room. */
+  readonly start?: number
 }
 
 interface Node {
@@ -31,7 +33,7 @@ interface Node {
 }
 
 /** The frames he needed, or null after `steps` fixed steps. */
-export function hunt({ from, cols, goal, echoes = Infinity, without = '', offBelt, steps }: Hunt): number | null {
+export function hunt({ from, cols, goal, echoes = Infinity, without = '', offBelt, steps, start: first = 12345 }: Hunt): number | null {
   // The bot stays out: it would only stop him.
   const rows = LEVEL_ROWS.map((row) => [...row].map((ch) => (`r${without}`.includes(ch) ? '.' : ch)).join(''))
   const clock = rows.some((row) => row.includes('p')) && cols[0] < 98 ? 120 : rows.some((row) => row.slice(cols[0], cols[1]).includes('E')) ? 240 : 1
@@ -42,7 +44,7 @@ export function hunt({ from, cols, goal, echoes = Infinity, without = '', offBel
     const at = Math.floor((sim.frames % clock) / 12)
     return [Math.floor(p.x / 6), Math.floor(p.y / 6), Math.round(p.vx * 1.5), Math.sign(Math.round(p.vy / 2)), p.grounded, sim.field.airCharges, left, echo, at].join()
   }
-  let seed = 12345
+  let seed = first
   const random = (): number => {
     seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff
     return seed / 0x7fffffff
