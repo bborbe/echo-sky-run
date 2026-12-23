@@ -37,6 +37,7 @@ import type { GhostView } from './render/world.ts'
 import { bossViewOf } from './render/boss-view.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
 import { artKitFor } from './levels/art-kit.ts'
+import { signLineStyle } from './ui/sign-line.ts'
 import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
@@ -55,7 +56,7 @@ import { PipAnimator } from './render/pose.ts'
 import { renderLevelMap, type MapOverlayOptions } from './render/level-map.ts'
 import { sprintTrace } from './toolkit/level-map-trace.ts'
 import { FUN_LEVELS } from './levels/fun-levels.ts'
-import { INK, paletteFor, PRISM_PAINT, skyFor } from './render/art/palette.ts'
+import { INK, paletteFor, skyFor } from './render/art/palette.ts'
 import { Renderer, PALETTE, type MenuView, type SectionLine, type TileRect } from './render/renderer.ts'
 import type { WorldState } from './render/world.ts'
 import { focusedLevelId, worldStateOf } from './render/preview.ts'
@@ -451,19 +452,7 @@ function showSignHint(): void {
   el.id = 'echo-hint'
   // The level's own lesson when it declares one; 1-1's platform hint otherwise.
   el.textContent = levelHint() ?? ECHO_HINT
-  el.style.cssText =
-    'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
-    'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
-  // A room in the dark whose board is about doors says its line larger, in the clocks' own brass, and over the
-  // board: at the bottom it lay on the hole it sends the player down.
-  const kit = artKitFor(currentLevel)
-  if (kit?.name === 'prism-hollow' && kit.board === 'door') {
-    el.style.fontSize = '18px'
-    el.style.bottom = 'auto'
-    el.style.top = '20px'
-    el.style.color = PRISM_PAINT.amberLit
-    el.style.border = `1px solid ${PRISM_PAINT.amber}`
-  }
+  el.style.cssText = signLineStyle(artKitFor(currentLevel))
   document.body.append(el)
   signHintEl = el
   setTimeout(() => el.remove(), 6000)

@@ -1660,7 +1660,7 @@ export class WorldPainter {
     this.room?.drawBehind(ctx, state, juice.reducedMotion)
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     this.drawLevel(ctx, state.map)
-    if (state.timedDoors !== undefined && this.room?.drawWires(ctx, state) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
+    if (state.timedDoors !== undefined && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
     if (isHarbour(this.kit)) {
       this.drawBuoys(ctx, viewW, camX, this.kit, state)

@@ -11,6 +11,7 @@ import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../g
 import { warpReady, type SimInput, type SimState } from '../game/sim.ts'
 import { switchPressed } from '../game/switches.ts'
 import type { Echo } from '../echo/echo.ts'
+import { SWITCH_TIMED_DOOR_OPEN_F } from '../game/timed-door.ts'
 import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
 import type { ArtKit, GuardedWay } from '../levels/art-kit.ts'
 import { wayHolder } from '../levels/guarded-way.ts'
@@ -93,13 +94,6 @@ function openSeedGates(sim: SimState): number {
   return open
 }
 
-/** The latest frame any switch-started door shuts on; -1 while none has been started. */
-function latestShut(sim: SimState): number {
-  let until = -1
-  for (let i = 0; i < sim.timedDoors.length; i++) if (sim.timedDoors[i].switched === true) until = Math.max(until, sim.timedDoors[i].openUntil)
-  return until
-}
-
 export class SoundWatcher {
   /** The events of the last step, in a fixed order. Reused: valid until the next `after`. */
   readonly events: SoundEvent[] = []
@@ -130,8 +124,6 @@ export class SoundWatcher {
   private pressed = 0
   /** Doors open before the step. */
   private open = 0
-  /** The latest frame any switch-started door shuts on, before the step. */
-  private doorsUntil = -1
   /** A warp was on offer before the step, one hold has already warped, and what the wells had taken. */
   private warpReady = false
   private warpFired = false
@@ -178,7 +170,6 @@ export class SoundWatcher {
     this.echoes = sim.field.echoes.length
     this.pressed = pressedSwitches(sim)
     this.open = openDoors(sim)
-    this.doorsUntil = latestShut(sim)
     this.warpReady = warpReady(sim)
     this.warpFired = sim.warpFired
     this.taken = takenCoins(sim)
@@ -200,12 +191,15 @@ export class SoundWatcher {
   private roomSounds(sim: SimState, died: boolean, out: SoundEvent[]): void {
     const { room } = this
     if (room.clockDoors === true && !died) {
-      const until = latestShut(sim)
-      const left = until - sim.frames
-      if (until > this.doorsUntil) out.push('echo-door')
-      else if (CLOCK_TICKS.includes(left)) out.push('clock-tick')
-      else if (CLOCK_LAST.includes(left)) out.push('clock-last')
-      else if (left === 0 && until > 0) out.push('door-shut')
+      // Each door by its own clock. The step that touches a switch leaves that clock at its full time.
+      for (let i = 0; i < sim.timedDoors.length; i++) {
+        const door = sim.timedDoors[i]
+        if (door.switched !== true) continue
+        const left = door.openUntil - sim.frames
+        const sound = left === SWITCH_TIMED_DOOR_OPEN_F ? 'echo-door'
+          : CLOCK_TICKS.includes(left) ? 'clock-tick' : CLOCK_LAST.includes(left) ? 'clock-last' : left === 0 ? 'door-shut' : null
+        if (sound !== null && !out.includes(sound)) out.push(sound)
+      }
     }
     const px = sim.player.x + PLAYER_W / 2
     if (room.batCrash === true) {

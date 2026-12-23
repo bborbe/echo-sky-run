@@ -18,8 +18,7 @@ import {
   DOOR_LEAF_W,
   DOOR_LINTEL_H,
   GREAT_PETALS,
-  greatClockInk,
-  greatPetalInk,
+  greatClockPixel,
   slabColour,
   slabInk,
 } from './art/closing.ts'
@@ -71,9 +70,9 @@ export function doorLeafPx(left: number): number {
   return left >= DOOR_LAST_F ? 0 : Math.min(DOOR_LEAF_W - 2, 1 + Math.floor(((DOOR_LAST_F - left) / DOOR_LAST_F) * (DOOR_LEAF_W - 2)))
 }
 
-/** Red in the last stretch, on and off by turns. */
+/** Red in the last stretch, on and off by turns; a steady red for a player who has switched motion off. */
 const alarm = (left: number): boolean => left > 0 && left < DOOR_LAST_F
-const blinkOff = (left: number): boolean => alarm(left) && left % 8 < 3
+const blinkOff = (left: number, still: boolean): boolean => !still && alarm(left) && left % 8 < 3
 
 /** The first door that `sw` starts, by the simulation's own pairing. */
 function doorOf(state: WorldState, sw: EchoSwitch): TimedDoor | undefined {
@@ -91,7 +90,7 @@ function drawClockDoor(ctx: Ctx, door: TimedDoor, frame: FrameLookup, frames: nu
   if (left > 0) {
     // An open door is a lit doorway: the light is what a shut one never has.
     ctx.fillStyle = alarm(left) ? palette.glowRose : palette.glowCyan
-    ctx.globalAlpha = blinkOff(left) ? 0.25 : 0.5
+    ctx.globalAlpha = blinkOff(left, still) ? 0.25 : 0.5
     ctx.fillRect(x + DOOR_JAMB_W, top, gap, h - DOOR_LINTEL_H)
     const since = SWITCH_TIMED_DOOR_OPEN_F - left
     if (since < DOOR_FLASH_F && !still) {
@@ -112,7 +111,7 @@ function drawClockDoor(ctx: Ctx, door: TimedDoor, frame: FrameLookup, frames: nu
   if (left === 0) ctx.drawImage(frame('clock-door-seal', 0, 1), x + 3, y + 21)
   ctx.drawImage(frame('clock-door-frame', 0, 1), x, y)
   // One lamp a second, the last to go out on the side the player goes to.
-  const lit = blinkOff(left) ? 0 : Math.ceil((left * 3) / SWITCH_TIMED_DOOR_OPEN_F)
+  const lit = blinkOff(left, still) ? 0 : Math.ceil((left * 3) / SWITCH_TIMED_DOOR_OPEN_F)
   ctx.fillStyle = alarm(left) ? palette.refuse : palette.echoRim
   for (let i = 3 - lit; i < 3; i++) ctx.fillRect(x + 3 + i * 4, y + 3, 2, 4)
   // Shut again: dust off the threshold. A door that never opened has nothing to shake off.
@@ -136,11 +135,11 @@ const DIAL_BEADS = 12
 const DIAL_X = Array.from({ length: DIAL_BEADS }, (_, i) => Math.round(Math.sin(((i + 0.5) / DIAL_BEADS) * Math.PI * 2) * DIAL_R))
 const DIAL_Y = Array.from({ length: DIAL_BEADS }, (_, i) => -Math.round(Math.cos(((i + 0.5) / DIAL_BEADS) * Math.PI * 2) * DIAL_R))
 
-function drawClockSwitch(ctx: Ctx, sw: EchoSwitch, left: number, frame: FrameLookup, frames: number, palette: Palette): void {
+function drawClockSwitch(ctx: Ctx, sw: EchoSwitch, left: number, frame: FrameLookup, frames: number, still: boolean, palette: Palette): void {
   const cx = sw.x + sw.w / 2
   const cy = sw.y + sw.h / 2
   const running = left > 0
-  const lit = blinkOff(left) ? 0 : Math.ceil((left * DIAL_BEADS) / SWITCH_TIMED_DOOR_OPEN_F)
+  const lit = blinkOff(left, still) ? 0 : Math.ceil((left * DIAL_BEADS) / SWITCH_TIMED_DOOR_OPEN_F)
   for (let i = 0; i < DIAL_BEADS; i++) {
     // They go out from the top round to the right, as a hand would pass them.
     const on = running && i >= DIAL_BEADS - lit
@@ -152,7 +151,7 @@ function drawClockSwitch(ctx: Ctx, sw: EchoSwitch, left: number, frame: FrameLoo
   ctx.drawImage(frame(running ? 'clock-switch-lit' : 'clock-switch', 0, 1), sw.x, sw.y)
   if (running) return
   // At rest a slow gleam goes over it: this is a thing to touch.
-  ctx.globalAlpha = 0.12 + 0.12 * Math.sin(frames / 20)
+  ctx.globalAlpha = 0.12 + (still ? 0 : 0.12 * Math.sin(frames / 20))
   ctx.fillStyle = palette.brassLight
   ctx.fillRect(sw.x - 1, sw.y + 2, sw.w + 2, sw.h - 4)
   ctx.fillRect(sw.x + 2, sw.y - 1, sw.w - 4, sw.h + 2)
@@ -185,7 +184,7 @@ function wireRun(ctx: Ctx, view: View, upright: boolean, across: number, from: n
  * The wire from every switch-started door to its switch, the plain wire's own path. While the clock runs its
  * light burns away from the switch towards the door, and is gone when the door shuts.
  */
-function drawClockWires(ctx: Ctx, view: View, state: WorldState, palette: Palette): void {
+function drawClockWires(ctx: Ctx, view: View, state: WorldState, still: boolean, palette: Palette): void {
   const doors = state.timedDoors
   if (doors === undefined) return
   for (let i = 0; i < doors.length; i++) {
@@ -212,7 +211,7 @@ function drawClockWires(ctx: Ctx, view: View, state: WorldState, palette: Palett
     if (burns > level) wireRun(ctx, view, true, x1, y0, fy, ink, palette.outline)
     // The spark it burns down with.
     ctx.fillStyle = palette.white
-    const r = 3 + (Math.floor(state.frames / 3) % 2)
+    const r = still ? 3 : 3 + (Math.floor(state.frames / 3) % 2)
     ctx.fillRect(Math.round(fx) - r, Math.round(fy) - 1, 2 * r, 2)
     ctx.fillRect(Math.round(fx) - 1, Math.round(fy) - r, 2, 2 * r)
   }
@@ -404,7 +403,6 @@ function paintGlow(heart: string, rim: string, r: number): HTMLCanvasElement {
 const GEM_GLOW_R = 18
 
 interface BakedClock {
-  readonly spec: GreatClock
   readonly cx: number
   readonly cy: number
   /** Each chain's x and the y of the rock it hangs from. */
@@ -427,38 +425,44 @@ function bakeClock(spec: GreatClock, map: TileMap): BakedClock {
     while (row > 0 && !isSolid(tileAt(map, Math.floor(x / TILE), row - 1))) row--
     return { x, top: row * TILE }
   })
+  // One pass over the face: the clock at rest, and for each crystal its burning pixels and the box round them.
   const size = 2 * R + 1
-  const paint = (x0: number, y0: number, w: number, h: number, ink: (dx: number, dy: number) => keyof typeof PRISM_PAINT | null): HTMLCanvasElement => {
-    const { canvas, ctx } = makeCanvas(w, h)
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const name = ink(x0 + x, y0 + y)
-        if (name === null) continue
-        ctx.fillStyle = PRISM_PAINT[name]
-        ctx.fillRect(x, y, 1, 1)
-      }
+  const { canvas: rest, ctx } = makeCanvas(size, size)
+  const face = ctx.createImageData(size, size)
+  const burning = Array.from({ length: GREAT_PETALS }, () => ({ l: R, t: R, r: -R, b: -R, dots: [] as { readonly x: number; readonly y: number; readonly hex: string }[] }))
+  for (let y = -R; y <= R; y++) {
+    for (let x = -R; x <= R; x++) {
+      const pixel = greatClockPixel(x, y, R)
+      if (pixel === null) continue
+      setPixel(face, x + R, y + R, PRISM_PAINT[pixel.rest])
+      if (pixel.petal < 0) continue
+      const p = burning[pixel.petal]
+      p.l = Math.min(p.l, x)
+      p.t = Math.min(p.t, y)
+      p.r = Math.max(p.r, x)
+      p.b = Math.max(p.b, y)
+      p.dots.push({ x, y, hex: PRISM_PAINT[pixel.lit] })
     }
-    return canvas
   }
-  const petals = Array.from({ length: GREAT_PETALS }, (_, i) => {
-    let [l, t, r, b] = [R, R, -R, -R]
-    for (let y = -R; y <= R; y++) {
-      for (let x = -R; x <= R; x++) {
-        if (greatPetalInk(i, x, y, R) === null) continue
-        ;[l, t, r, b] = [Math.min(l, x), Math.min(t, y), Math.max(r, x), Math.max(b, y)]
-      }
-    }
-    return { x: l, y: t, art: paint(l, t, r - l + 1, b - t + 1, (dx, dy) => greatPetalInk(i, dx, dy, R)) }
+  ctx.putImageData(face, 0, 0)
+  const petals = burning.map((p) => {
+    const { canvas: art, ctx: pctx } = makeCanvas(p.r - p.l + 1, p.b - p.t + 1)
+    const image = pctx.createImageData(art.width, art.height)
+    for (const dot of p.dots) setPixel(image, dot.x - p.l, dot.y - p.t, dot.hex)
+    pctx.putImageData(image, 0, 0)
+    return { art, x: p.l, y: p.t }
   })
-  return {
-    spec,
-    cx,
-    cy,
-    chains,
-    rest: paint(-R, -R, size, size, (dx, dy) => greatClockInk(dx, dy, R)),
-    petals,
-    glow: paintGlow(PRISM_PAINT.roseLit, PRISM_PAINT.rose, 2 * R),
-  }
+  return { cx, cy, chains, rest, petals, glow: paintGlow(PRISM_PAINT.roseLit, PRISM_PAINT.rose, 2 * R) }
+}
+
+/** One opaque pixel of an image, `#rrggbb`. */
+function setPixel(image: ImageData, x: number, y: number, hex: string): void {
+  const n = parseInt(hex.slice(1), 16)
+  const at = (y * image.width + x) * 4
+  image.data[at] = n >> 16
+  image.data[at + 1] = (n >> 8) & 255
+  image.data[at + 2] = n & 255
+  image.data[at + 3] = 255
 }
 
 /** Frames a crash is seen for, and its first flash. Its age is the bat's own pause. */
@@ -590,12 +594,13 @@ function paintDoorBoard(art: BoardArt, frame: FrameLookup, key: string, pressed:
 // The room
 // ---------------------------------------------------------------------------------------------------
 
-/** What one room's kit asks for, its art baked on first sight. One for each painter. */
+/** What one room's kit asks for. One for each painter. */
 export class RoomArt {
   private readonly kit: PrismKit
   private readonly palette: Palette
   private readonly frame: FrameLookup
-  private shafts: readonly BakedShaft[] | null = null
+  private baked = false
+  private shafts: readonly BakedShaft[] = []
   private clock: BakedClock | null = null
   private gemGlow: HTMLCanvasElement | null = null
   private readonly slabs = new Map<number, HTMLCanvasElement>()
@@ -617,26 +622,30 @@ export class RoomArt {
     this.view.h = h
   }
 
-  /** What stands behind the rock: the holes and the great clock. */
-  drawBehind(ctx: Ctx, state: WorldState, still: boolean): void {
-    if (this.kit.shafts !== undefined) {
-      this.shafts ??= this.kit.shafts.map(bakeShaft)
-      for (const s of this.shafts) {
-        if (!onScreen(this.view, s.x, s.y, s.w, s.h)) continue
-        ctx.drawImage(s.art, s.x, s.y)
-        if (!still) drawShaftMotes(ctx, s, state.frames)
-      }
-    }
-    if (this.kit.greatClock !== undefined) this.drawGreatClock(ctx, state, still, this.kit.greatClock)
+  /** The big pictures, painted with the level itself on its first frame: painted on sight, they cost a frame of the run. */
+  private bake(map: TileMap): void {
+    this.baked = true
+    this.shafts = (this.kit.shafts ?? []).map(bakeShaft)
+    if (this.kit.greatClock !== undefined) this.clock = bakeClock(this.kit.greatClock, map)
+    if (this.kit.gemCoins === true) this.gemGlow = paintGlow(PRISM_PAINT.amberLit, PRISM_PAINT.amber, GEM_GLOW_R)
   }
 
-  private drawGreatClock(ctx: Ctx, state: WorldState, still: boolean, spec: GreatClock): void {
+  /** What stands behind the rock: the holes and the great clock. */
+  drawBehind(ctx: Ctx, state: WorldState, still: boolean): void {
+    if (!this.baked) this.bake(state.map)
+    for (const s of this.shafts) {
+      if (!onScreen(this.view, s.x, s.y, s.w, s.h)) continue
+      ctx.drawImage(s.art, s.x, s.y)
+      if (!still) drawShaftMotes(ctx, s, state.frames)
+    }
+    if (this.kit.greatClock !== undefined && this.clock !== null) this.drawGreatClock(ctx, state, still, this.kit.greatClock, this.clock)
+  }
+
+  private drawGreatClock(ctx: Ctx, state: WorldState, still: boolean, spec: GreatClock, c: BakedClock): void {
     const cx = spec.col * TILE
     const cy = spec.row * TILE
     const reach = 2 * spec.reach
     if (!onScreen(this.view, cx - reach, cy - reach, 2 * reach, 2 * reach)) return
-    this.clock ??= bakeClock(spec, state.map)
-    const c = this.clock
     let left = 0
     for (const door of state.timedDoors ?? []) if (door.x === spec.door * TILE) left = doorTimeLeft(door, state.frames)
     const breath = still ? 0.5 : 0.5 + 0.5 * Math.sin(state.frames / 45)
@@ -657,7 +666,7 @@ export class RoomArt {
     for (let i = 0; i < GREAT_PETALS; i++) {
       // At rest every crystal glimmers; running, they burn, and go out one by one round the dial.
       const on = i >= GREAT_PETALS - lit
-      if (left > 0 && (!on || blinkOff(left))) continue
+      if (left > 0 && (!on || blinkOff(left, still))) continue
       ctx.globalAlpha = left > 0 ? 1 : 0.2 + 0.18 * (still ? 0.5 : 0.5 + 0.5 * Math.sin(state.frames / 45 - (i * Math.PI) / 6))
       const p = c.petals[i]
       ctx.drawImage(p.art, c.cx + p.x, c.cy + p.y)
@@ -673,9 +682,9 @@ export class RoomArt {
   }
 
   /** The doors' wires; false when this room keeps the plain ones. */
-  drawWires(ctx: Ctx, state: WorldState): boolean {
+  drawWires(ctx: Ctx, state: WorldState, still: boolean): boolean {
     if (this.kit.clockDoors !== true) return false
-    drawClockWires(ctx, this.view, state, this.palette)
+    drawClockWires(ctx, this.view, state, still, this.palette)
     return true
   }
 
@@ -694,7 +703,7 @@ export class RoomArt {
       for (const sw of state.switches.switches) {
         if (sw.x !== x || sw.y + sw.h !== floor) continue
         const door = doorOf(state, sw)
-        drawClockSwitch(ctx, sw, door === undefined ? 0 : doorTimeLeft(door, state.frames), this.frame, still ? 0 : state.frames, palette)
+        drawClockSwitch(ctx, sw, door === undefined ? 0 : doorTimeLeft(door, state.frames), this.frame, state.frames, still, palette)
       }
       return true
     }
@@ -719,9 +728,8 @@ export class RoomArt {
 
   private drawGem(ctx: Ctx, cx: number, cy: number, frames: number): void {
     const y = cy + Math.round(Math.sin(frames / 18) * 1.5)
-    this.gemGlow ??= paintGlow(PRISM_PAINT.amberLit, PRISM_PAINT.amber, GEM_GLOW_R)
     ctx.globalAlpha = 0.5 + 0.1 * Math.sin(frames / 30)
-    ctx.drawImage(this.gemGlow, cx - GEM_GLOW_R, y - GEM_GLOW_R)
+    if (this.gemGlow !== null) ctx.drawImage(this.gemGlow, cx - GEM_GLOW_R, y - GEM_GLOW_R)
     ctx.globalAlpha = 1
     const gem = this.frame('relic-gem', 0, 1)
     ctx.drawImage(gem, cx - gem.width / 2, y - gem.height / 2)

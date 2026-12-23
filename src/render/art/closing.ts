@@ -142,39 +142,39 @@ export function slabColour(ink: SlabInk, palette: Palette): string {
 export const GREAT_PETALS = 12
 type ClockInk = 'chain' | 'chainLit' | 'chainShade' | 'violet' | 'violetDeep' | 'violetLit' | 'rose' | 'roseLit' | 'roseDeep' | 'heart' | 'gill' | 'rockNear' | 'amber'
 
-/** The crystal pixel (dx, dy) from the hub lies in, and how it is turned to the light: 0 lit, 1 middle, 2 shade. */
-function petalAt(dx: number, dy: number, reach: number): { readonly i: number; readonly face: 0 | 1 | 2 } | null {
-  const r = Math.hypot(dx, dy)
-  const turn = Math.atan2(dx, -dy) / (Math.PI * 2) + 1
-  const i = Math.round(turn * GREAT_PETALS) % GREAT_PETALS
-  const mid = (i / GREAT_PETALS) * Math.PI * 2
-  const along = dx * Math.sin(mid) - dy * Math.cos(mid)
-  const across = dx * Math.cos(mid) + dy * Math.sin(mid)
-  const u = (along - reach * 0.32) / (reach * 0.54)
-  if (u < 0 || u > 1 || r > reach * 0.88) return null
-  const half = (u < 0.62 ? 0.055 + 0.085 * (u / 0.62) : 0.14 * ((1 - u) / 0.38)) * reach
-  if (Math.abs(across) > half) return null
-  return { i, face: across < -half * 0.2 ? 0 : across < half * 0.35 ? 1 : 2 }
+/** One pixel of the clock: its colour at rest and, inside a crystal, which one it is and its colour while that burns. */
+export interface GreatClockPixel {
+  readonly rest: ClockInk
+  /** The crystal's number, clockwise from the top, or -1 outside them all. */
+  readonly petal: number
+  readonly lit: ClockInk
 }
 
-/** One pixel of the clock at rest: iron rim, hour marks, dark crystals. Null where the cavern shows through. */
-export function greatClockInk(dx: number, dy: number, reach: number): ClockInk | null {
+const PETAL_REST = ['violet', 'roseDeep', 'violetDeep'] as const
+const PETAL_LIT = ['heart', 'roseLit', 'rose'] as const
+const iron = (rest: ClockInk): GreatClockPixel => ({ rest, petal: -1, lit: rest })
+
+/** The pixel (dx, dy) from the hub: iron rim with its hour marks, crystals, hub. Null where the cavern shows through. */
+export function greatClockPixel(dx: number, dy: number, reach: number): GreatClockPixel | null {
   const r = Math.hypot(dx, dy)
   if (r > reach) return null
-  const turn = ((Math.atan2(dx, -dy) / (Math.PI * 2)) * GREAT_PETALS + 2 * GREAT_PETALS) % 1
-  const mark = Math.min(turn, 1 - turn) * ((r * Math.PI * 2) / GREAT_PETALS)
+  const turn = (Math.atan2(dx, -dy) / (Math.PI * 2)) * GREAT_PETALS + GREAT_PETALS
   if (r > reach - 5) {
-    if (r > reach - 1 || r < reach - 4) return 'rockNear'
-    return mark < 1.6 ? 'gill' : dx + dy < 0 ? 'chainLit' : r > reach - 2.5 ? 'chainShade' : 'chain'
+    if (r > reach - 1 || r < reach - 4) return iron('rockNear')
+    const mark = Math.min(turn % 1, 1 - (turn % 1)) * ((r * Math.PI * 2) / GREAT_PETALS)
+    return iron(mark < 1.6 ? 'gill' : dx + dy < 0 ? 'chainLit' : r > reach - 2.5 ? 'chainShade' : 'chain')
   }
-  const petal = petalAt(dx, dy, reach)
-  if (petal !== null) return (['violet', 'roseDeep', 'violetDeep'] as const)[petal.face]
-  if (r < reach * 0.26) return r > reach * 0.26 - 1.5 ? 'rockNear' : r > reach * 0.2 ? 'chain' : r > reach * 0.12 ? 'violetDeep' : 'rose'
+  // Each crystal stands on its own hour: how far out along it the pixel lies, and how far to its side.
+  const petal = Math.round(turn) % GREAT_PETALS
+  const mid = (petal / GREAT_PETALS) * Math.PI * 2
+  const across = dx * Math.cos(mid) + dy * Math.sin(mid)
+  const u = (dx * Math.sin(mid) - dy * Math.cos(mid) - reach * 0.32) / (reach * 0.54)
+  if (u >= 0 && u <= 1 && r <= reach * 0.88) {
+    const half = (u < 0.62 ? 0.055 + 0.085 * (u / 0.62) : 0.14 * ((1 - u) / 0.38)) * reach
+    // Its left face is turned to the light, its right one away from it.
+    const face = across < -half * 0.2 ? 0 : across < half * 0.35 ? 1 : 2
+    if (Math.abs(across) <= half) return { rest: PETAL_REST[face], petal, lit: PETAL_LIT[face] }
+  }
+  if (r < reach * 0.26) return iron(r > reach * 0.26 - 1.5 ? 'rockNear' : r > reach * 0.2 ? 'chain' : r > reach * 0.12 ? 'violetDeep' : 'rose')
   return null
-}
-
-/** One pixel of crystal `i` while it burns, or null outside it. */
-export function greatPetalInk(i: number, dx: number, dy: number, reach: number): ClockInk | null {
-  const petal = petalAt(dx, dy, reach)
-  return petal === null || petal.i !== i ? null : (['heart', 'roseLit', 'rose'] as const)[petal.face]
 }

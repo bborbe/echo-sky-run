@@ -2,13 +2,14 @@
 // watcher raises. One painter for the whole file: baking the room is the slow part.
 import { beforeAll, describe, expect, it } from 'vitest'
 import { CLOCK_LAST, CLOCK_TICKS, roomSoundsOf, SoundWatcher } from '../../audio/events.ts'
-import type { SoundEvent } from '../../audio/recipes.ts'
+import { CLOCK_EVENTS, type SoundEvent } from '../../audio/recipes.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { glowBatCrashed } from '../../game/enemies.ts'
 import { createSim, stepSim, type SimState } from '../../game/sim.ts'
-import { SWITCH_TIMED_DOOR_OPEN_F } from '../../game/timed-door.ts'
+import { SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen } from '../../game/timed-door.ts'
 import { MOVING_WALL_PERIOD_F, movingWallX } from '../../game/walls.ts'
-import { TILE } from '../../physics/constants.ts'
+import { PLAYER_W, TILE } from '../../physics/constants.ts'
+import { NO_INPUT } from '../../physics/player.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { slabInk } from '../../render/art/closing.ts'
 import { paletteFor, PRISM_PAINT, PRISM_TERRAIN } from '../../render/art/palette.ts'
@@ -17,7 +18,9 @@ import { CRASH_F, DOOR_BOARD_W, DOOR_LAST_F, SLAB_TURN_F, tunnelTop } from '../.
 import { Juice } from '../../render/juice.ts'
 import { WarpFx } from '../../render/warp-fx.ts'
 import { bakeSprites, WorldPainter, type Sprites, type WorldState } from '../../render/world.ts'
-import type { PrismKit } from '../art-kit.ts'
+import { signLineStyle } from '../../ui/sign-line.ts'
+import type { ArtKit, PrismKit } from '../art-kit.ts'
+import { LEVEL_CATALOGUE } from '../catalogue.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { TEST_ROOMS } from '../test-rooms.ts'
 import { ClosingTimePlayer } from './closing-time-player.ts'
@@ -31,7 +34,7 @@ const FLOOR = FLOOR_ROW * TILE
 const VIEW_W = 398
 
 interface Dab { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly ink: string; readonly alpha: number }
-interface Blit { readonly img: { width: number; height: number }; readonly name: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+interface Blit { readonly img: { width: number; height: number }; readonly name: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly alpha: number }
 interface Seen { readonly dabs: Dab[]; readonly blits: Blit[] }
 
 const names = new Map<unknown, string>()
@@ -46,7 +49,7 @@ function recorder(): { ctx: CanvasRenderingContext2D; seen: Seen } {
     },
     drawImage: (img: { width: number; height: number }, ...a: number[]): void => {
       const [x, y, w, h] = a.length > 4 ? a.slice(4) : [a[0], a[1], img.width, img.height]
-      seen.blits.push({ img, name: names.get(img) ?? '', x, y, w, h })
+      seen.blits.push({ img, name: names.get(img) ?? '', x, y, w, h, alpha: Number(target.globalAlpha) })
     },
     createLinearGradient: () => gradient, createRadialGradient: () => gradient, createImageData: pixels,
   }
@@ -56,15 +59,26 @@ function recorder(): { ctx: CanvasRenderingContext2D; seen: Seen } {
 
 let sprites: Sprites
 let painter: WorldPainter
+/** Canvases made so far, and how many of them the first sight of the slab and of the great clock made. */
+let canvases = 0
+let madeOnSight = -1
 beforeAll(() => {
   ;(globalThis as unknown as { document: unknown }).document = {
-    createElement: () => ({ width: 0, height: 0, getContext: () => recorder().ctx }),
+    createElement: () => {
+      canvases++
+      return { width: 0, height: 0, getContext: () => recorder().ctx }
+    },
   }
   sprites = bakeSprites(PALETTE)
   for (const [name, baked] of sprites.atlas) for (const img of [...baked.right, ...baked.left]) names.set(img, name)
   painter = new WorldPainter(PALETTE, KIT, sprites)
   look(room(), 12, 0)
-})
+  // Measured before any test has looked anywhere else.
+  const loaded = canvases
+  for (const col of [100, 123]) look(room(), col, 0, { enemies: [] })
+  madeOnSight = canvases - loaded
+  // Baking the room takes about two seconds, and a busy machine can hold it up for many more.
+}, 30_000)
 
 const room = (): SimState => createSim(MAP, NO_ASSISTS, simRulesFor(ID))
 function stateOf(sim: SimState, over: Partial<WorldState> = {}): WorldState {
@@ -131,6 +145,25 @@ describe('a door with a clock', () => {
     }
     expect(widths).toEqual([...widths].sort((a, b) => a - b))
     expect(widths.at(-1)).toBeGreaterThan(widths[0])
+  })
+
+  it('is drawn shut on the very step that stops him, and open on the last that lets him in', () => {
+    const drawnShut = (seen: Seen): boolean => named(seen, 'clock-door-seal').length === 1 && leaves(seen).every((w) => w === 5)
+    const seenShut: boolean[] = []
+    for (const left of [2, 1, 0, -1]) {
+      // One real step, Pip running against the door, that ends with `left` frames on its clock.
+      const sim = clockAt(0, left + 1)
+      Object.assign(sim.player, { x: DOOR.x - PLAYER_W, y: FLOOR - sim.player.h, vx: 2, grounded: true })
+      stepSim(sim, { ...NO_INPUT, right: true, echoPressed: false })
+      const letIn = sim.player.x + PLAYER_W > DOOR.x + 0.01
+      expect(sim.timedDoors[0].openUntil - sim.frames).toBe(left)
+      const seen = look(sim, 10, 2)
+      expect(drawnShut(seen), `${left} left`).toBe(!letIn)
+      expect(doorway(seen).length > 0, `${left} left`).toBe(letIn)
+      expect(timedDoorOpen(sim.timedDoors[0], sim.frames), `${left} left`).toBe(letIn)
+      seenShut.push(drawnShut(seen))
+    }
+    expect(seenShut).toEqual([false, false, true, true])
   })
 
   it('shakes dust off as it shuts, and a restart leaves none', () => {
@@ -284,6 +317,11 @@ describe('the great clock over the last door', () => {
     expect(burning(-1)).toBe(12)
   })
 
+  it('is painted with the level, not on the frame of the run that first sees it', () => {
+    expect(burning(180)).toBe(12)
+    expect(madeOnSight).toBe(0)
+  })
+
   it('hangs in the open gallery, from rock', () => {
     // The links of its two chains, by column: each starts right under solid rock.
     const links = look(room(), 123, 0).dabs.filter((d) => d.w === 2 && d.h === 4 && d.ink === PRISM_PAINT.chain && d.y < box.y)
@@ -297,25 +335,66 @@ describe('the great clock over the last door', () => {
   })
 })
 
+describe('with motion switched off', () => {
+  const still = new Juice()
+  still.reducedMotion = true
+  const clock = KIT.greatClock!
+  /** What tells the time in the last stretch of door `i`'s clock, seen from `col`: one line for each frame. */
+  const signs = (i: number, col: number, row: number, juice: Juice): Set<string> => {
+    const out = new Set<string>()
+    // Within one lamp, one bead and one crystal, so that nothing but a blink can change them.
+    for (let left = 15; left > 1; left--) {
+      const { dabs, blits } = look(clockAt(i, left), col, row, { juice, enemies: [] })
+      // The door's lamp and the switch's bead; the wire's own light runs along the floor and does move.
+      const red = dabs.filter((d) => d.ink === PALETTE.refuse && Math.max(d.w, d.h) <= 4 && d.y < FLOOR - 10).map((d) => `${d.x},${d.y}`)
+      const doorway = dabs.filter((d) => d.ink === PALETTE.glowRose && d.w === 10).map((d) => d.alpha)
+      const spark = dabs.filter((d) => d.ink === PALETTE.white && Math.min(d.w, d.h) === 2).map((d) => Math.max(d.w, d.h))
+      const crystals = blits.filter((b) => b.name === '' && b.w < clock.reach && Math.hypot(b.x + b.w / 2 - clock.col * TILE, b.y + b.h / 2 - clock.row * TILE) < clock.reach).length
+      out.add(JSON.stringify({ red, doorway, spark, crystals }))
+    }
+    return out
+  }
+
+  it('holds the red of the last stretch steady at the door, the switch, the wire and the great clock', () => {
+    for (const [i, col, row] of [[0, 10, 2], [2, 123, 3]] as const) {
+      const steady = signs(i, col, row, still)
+      expect(steady.size, `door ${i}: ${[...steady].join(' ')}`).toBe(1)
+      const [line] = steady
+      expect(JSON.parse(line)).toMatchObject({ doorway: [0.5], spark: [6, 6], crystals: i === 2 ? 1 : 0 })
+      expect(JSON.parse(line).red.length).toBeGreaterThan(0)
+      // With motion on, the very same frames blink.
+      expect(signs(i, col, row, new Juice()).size).toBeGreaterThan(1)
+    }
+  })
+})
+
 describe('a whole clear, seen and heard', () => {
   const heard: { event: SoundEvent; frame: number }[] = []
   let crash: { sim: SimState; seen: Seen } | null = null
   let diving: Seen | null = null
   const starts: number[] = []
+  /** The same run heard by watchers whose room asks for less: for nothing, or for one of the three alone. */
+  const PARTS = [roomSoundsOf({ name: 'prism-hollow' }), { clockDoors: true }, { slabWalls: true }, { batCrash: true }]
+  const others = PARTS.map(() => new SoundWatcher())
+  const partly = PARTS.map(() => new Set<SoundEvent>())
+  const OWN = new Set<SoundEvent>([...CLOCK_EVENTS, 'echo-door'])
   const starsOf = (seen: Seen, x: number): number => seen.dabs.filter((d) => d.ink === PALETTE.brassLight && d.w === 2 && d.h === 2 && Math.abs(d.x - x) < 24).length
 
   beforeAll(() => {
     const sim = room()
     const ears = new SoundWatcher()
     ears.room = roomSoundsOf(KIT)
+    for (const [i, only] of PARTS.entries()) others[i].room = only
     const player = new ClosingTimePlayer()
     const bat = sim.enemies.enemies.find((e) => e.baseX === C.lookBat * TILE)!
     let until = -1
     while (!sim.goalReached && sim.frames < 3600) {
       const input = player.input(sim)
       ears.before(sim, input)
+      for (const other of others) other.before(sim, input)
       stepSim(sim, input)
       for (const event of ears.after(sim, input)) heard.push({ event, frame: sim.frames })
+      for (const [i, other] of others.entries()) for (const event of other.after(sim, input)) if (OWN.has(event)) partly[i].add(event)
       const shut = Math.max(...sim.timedDoors.map((d) => d.openUntil))
       if (shut > until) starts.push(sim.frames)
       until = shut
@@ -323,7 +402,7 @@ describe('a whole clear, seen and heard', () => {
       if (crash === null && glowBatCrashed(bat) && bat.batTimer === 3) crash = { sim: { ...sim, enemies: { ...sim.enemies, enemies: [{ ...bat }] } }, seen: look(sim, 54, 5) }
     }
     expect(sim.goalReached).toBe(true)
-  })
+  }, 30_000)
   const framesOf = (event: SoundEvent): number[] => heard.filter((h) => h.event === event).map((h) => h.frame)
 
   it('shows the first bat crash into the crystal wall, which lights up and holds', () => {
@@ -378,6 +457,27 @@ describe('a whole clear, seen and heard', () => {
       expect(during('clock-last')).toEqual([...CLOCK_LAST])
       expect(during('door-shut')).toEqual([0])
     }
+  })
+
+  it('is silent about all of it in a room whose kit does not ask, and says only what is asked for', () => {
+    expect([...OWN].every((event) => framesOf(event).length > 0)).toBe(true)
+    expect(partly.map((events) => [...events].sort())).toEqual([[], ['clock-last', 'clock-tick', 'door-shut', 'echo-door'], ['slab-turn'], ['bat-crash']])
+  })
+
+  it('gives each door its own clock when two run at once', () => {
+    const sim = room()
+    const ears = new SoundWatcher()
+    ears.room = roomSoundsOf(KIT)
+    const input = { ...NO_INPUT, echoPressed: false }
+    sim.timedDoors[0].openUntil = sim.frames + 25
+    sim.timedDoors[1].openUntil = sim.frames + 100
+    const said: string[] = []
+    for (let f = 1; f <= 100; f++) {
+      ears.before(sim, input)
+      stepSim(sim, input)
+      for (const event of ears.after(sim, input)) if (OWN.has(event)) said.push(`${f} ${event}`)
+    }
+    expect(said).toEqual(['5 clock-last', '10 clock-tick', '15 clock-last', '25 door-shut', '40 clock-tick', '55 clock-tick', '70 clock-last', '80 clock-last', '90 clock-last', '100 door-shut'])
   })
 
   it('hears the slab turn only while Pip is near it', () => {
@@ -445,17 +545,27 @@ describe('the rest of the room', () => {
     }
   })
 
-  it('ages by the run’s own steps, so a pause holds it and a faster screen shows the same', () => {
-    // A door running out under the great clock, and the slab. Enemies beat by the screen's own count, as everywhere.
-    const sim = clockAt(2, 30)
-    const at = (col: number, tick: number): Seen => look(sim, col, 3, { tick, enemies: [] })
-    for (const col of [100, 123]) {
-      const now = at(col, 1)
-      expect(at(col, 9)).toEqual(now)
-      // The step after it is another picture, so the comparison can tell.
-      sim.frames += 1
-      expect(at(col, 9)).not.toEqual(now)
+  it('ages by the run’s own frame count, not by the tick the flags wave to', () => {
+    // The last door's clock runs in one of the two rooms and rests in the other.
+    const resting = room()
+    resting.frames = 1000
+    // Flags wave, and enemies beat their wings, by `tick`, one step in ten to a wave, here as in every level. Ticks
+    // 1 and 11 lie in two waves, so whatever else hung on it would show. The board's key and the gems are looked at too.
+    const at = (sim: SimState, col: number, tick: number): Seen => look(sim, col, 0, { tick, enemies: [] })
+    const flag = (b: Blit): boolean => b.name === 'checkpoint-open' || b.name === 'goal-flag'
+    const rest = (seen: Seen): Seen => ({ dabs: seen.dabs, blits: seen.blits.filter((b) => !flag(b)) })
+    for (const sim of [clockAt(2, 30), resting]) {
+      for (const col of [10, 34, 100, 108, 123]) {
+        const now = rest(at(sim, col, 1))
+        expect(rest(at(sim, col, 11)), `col ${col}`).toEqual(now)
+        sim.frames += 1
+        expect(rest(at(sim, col, 1)), `col ${col}`).not.toEqual(now)
+      }
     }
+    // The flags are the known positive: between the same two ticks they do change.
+    const waves = (tick: number): unknown[] => at(resting, 123, tick).blits.filter(flag).map((b) => b.img)
+    expect(waves(1).length).toBeGreaterThan(0)
+    expect(waves(1).some((img, k) => img !== waves(11)[k])).toBe(true)
   })
 
   it('draws nothing of a place that is off the screen', () => {
@@ -488,13 +598,28 @@ describe('only a room that asks gets any of it', () => {
     expect(named(seen, 'echo-switch')).toHaveLength(1)
   })
 
-  it('is asked for by this room alone', () => {
+  /** Every other level and test room, by its id. */
+  const others: readonly (readonly [string, ArtKit | undefined])[] = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((e) => e.id !== ID).map((e) => [e.id, e.artKit])
+
+  it('is asked for by this room alone, of all levels and test rooms', () => {
     const asks: (keyof PrismKit)[] = ['clockDoors', 'slabWalls', 'batCrash', 'gemCoins', 'flagPx', 'crystalRock', 'shafts', 'greatClock', 'bareShore']
-    for (const entry of TEST_ROOMS) {
-      const kit = entry.artKit
-      if (entry.id === ID || kit?.name !== 'prism-hollow') continue
-      for (const ask of asks) expect(kit[ask], `${entry.id} ${ask}`).toBeUndefined()
+    expect(LEVEL_CATALOGUE.length).toBeGreaterThan(5)
+    expect(others.some(([id]) => id === 'test-leave-a-light')).toBe(true)
+    for (const [id, kit] of others) {
+      for (const ask of asks) expect((kit as PrismKit | undefined)?.[ask], `${id} ${ask}`).toBeUndefined()
+      expect((kit as PrismKit | undefined)?.board, `${id} board`).not.toBe('door')
     }
-    expect(roomSoundsOf(undefined)).toEqual({})
+    for (const ask of asks) expect(KIT[ask], ask).toBeDefined()
+    expect(KIT.board).toBe('door')
+  })
+
+  it('says its sign line large and at the top, and every other level says it as before', () => {
+    const plain =
+      'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
+      'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
+    for (const [id, kit] of [...others, ['a level without a kit', undefined] as const]) expect(signLineStyle(kit), id).toBe(plain)
+    // The last word on each property is the one that counts.
+    const last = new Map(signLineStyle(KIT).split(';').map((p) => p.split(':') as [string, string]))
+    expect(Object.fromEntries(last)).toMatchObject({ 'font-size': '18px', bottom: 'auto', top: '20px', color: PRISM_PAINT.amberLit })
   })
 })
