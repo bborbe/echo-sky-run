@@ -8,7 +8,8 @@
 //      coin, on the end of the roof, is one jump back.
 //   3. a Crate-Crab between two posts, on dry ground.
 //   4. a pool under a walk. The stream takes the Echo in under the walk and an updraft lifts it into a pocket
-//      with the switch. He goes back, up over a block, and along the walk to the gate. Nothing can hurt.
+//      with the switch. He hops back onto a ledge, from there up onto the walk and along to the gate. Nothing
+//      can hurt.
 //   5. a stream with a grating over it that only a jump from an Echo in the water reaches. The Echo drifts on
 //      below him into the first eel's water, where a shock destroys it. Then through the second eel's water
 //      himself, in under a wall, against the current: who stops is carried back to the bank he came from.
@@ -27,7 +28,7 @@
 // Why the pit is eight wide: an Echo left while falling into it is a step to jump out from. Without a sprint
 // that is too short.
 //
-// One character per tile: '.' empty, '#' solid, '=' grating, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c'
+// One character per tile: '.' empty, '#' solid, '=' grating or ledge, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c'
 // Relic Coin, 'x' Crate-Crab, '~' still water, '}' and '{' water that flows right and left, 'Z' Spark-Eel, '^'
 // updraft, 'E' fan that starts to the right, 's' Echo switch, 'D' its gate.
 
@@ -48,7 +49,7 @@ export const PIT_WATER = STREAM + 6
 
 /** Each stream's first column and the first one behind it, its eel's column, and where the walk over it begins. */
 export const FIRST = { from: 27, end: 41 } as const
-export const POOL = { from: 64, end: 71, walk: 66 } as const
+export const POOL = { from: 64, end: 71, walk: 67 } as const
 export const EEL_1 = { from: 84, end: 102, eel: 97, walk: 91 } as const
 export const EEL_2 = { from: 108, end: 116, eel: 112 } as const
 export const BRINK = { from: 124, end: 129, far: 137 } as const
@@ -102,7 +103,7 @@ function buildRows(): readonly string[] {
   put('x', 52, DECK - 1)
 
   // Step 4: a pool under the walk. The Echo goes in under it, he goes back and up.
-  fill(61, 63, DECK - 3, DECK - 1)
+  fill(61, POOL.from + 1, DECK - 2, DECK - 2, '=')
   fill(POOL.from, POOL.end, DECK, DECK + 1, '}')
   fill(POOL.from, POOL.end, DECK + 2, ROWS - 1)
   fill(POOL.walk, POOL.end, LOFT)

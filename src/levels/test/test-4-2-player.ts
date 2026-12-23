@@ -116,6 +116,16 @@ export class Pilot {
     throw new Error(`jump to ${col}: never landed`)
   }
 
+  /** Jump off an Echo towards `col`, until he stands on something or is in the water again. */
+  jumpOff(col: number, surface: number): void {
+    const { player } = this.sim
+    for (let t = 0; t < 90; t++) {
+      this.step({ ...this.steer(col), sprint: this.run, jump: t < 30, jumpPressed: t === 0 })
+      if (t > 3 && (player.grounded || this.row >= surface)) return
+    }
+    throw new Error(`off to ${col}: never down`)
+  }
+
   /** Press the Echo key; the Echo must appear. */
   echo(keys: Partial<SimInput> = {}): void {
     const before = this.echoes.length
@@ -176,21 +186,21 @@ export function overCrab(p: Pilot): void {
   })
 }
 
-/** Step 4: an Echo into the pool, back over the block and up onto the walk, through the gate. */
+/** Step 4: an Echo into the pool, back onto the ledge, up onto the walk and through the gate. */
 export function pool(p: Pilot, { at = POOL.from + 0.8, late = 0 }: { at?: number; late?: number } = {}): void {
-  if (p.col < 61) {
-    p.walkTo(59)
-    p.jump(61.6, 30)
-  }
   p.float(at, DECK)
-  p.jump(61.7, 30)
-  if (p.row > DECK - 3) p.jump(61.7, 30)
-  if (p.row > DECK - 3) throw new Error('not on the block')
+  // Off the Echo to the left, against its drift: onto the ledge, or into the water and up from the bank.
+  p.jumpOff(63, DECK)
+  if (p.row > DECK - 2) {
+    backTo(p, POOL.from)
+    p.jump(63, 30)
+  }
+  if (p.row > DECK - 2) throw new Error('not on the ledge')
   p.until('the turn', () => p.sim.player.vx >= 0, () => ({ right: true }), 40)
   p.wait(late)
   p.jump(POOL.walk + 1.6, 30)
   if (p.row > LOFT) throw new Error('not on the walk')
-  p.jump(POOL.end - 1, 12)
+  if (p.row > LOFT - 1) p.jump(POOL.end - 1, 12)
   p.pass(GATES[0] + 1, 300)
   p.echoDone()
 }
@@ -217,7 +227,7 @@ export function swim(p: Pilot, { call = 2 }: { call?: number } = {}): void {
 }
 
 /** Step 6: an Echo in the short stream, and the fan takes it over the pit. */
-export function brink(p: Pilot, { call = 135, at = BRINK.from + 1.4 }: { call?: number; at?: number } = {}): void {
+export function brink(p: Pilot, { call = 145, at = BRINK.from + 1.4 }: { call?: number; at?: number } = {}): void {
   p.walkTo(BRINK.from - 1.5)
   p.until('the fan', () => p.sim.frames % FAN_PERIOD_F === call)
   p.float(at, STREAM)
