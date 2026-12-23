@@ -151,6 +151,7 @@ import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
 import { TempestArt, drawRiseBoard, drawTempestForce } from './tempest-draw.ts'
+import { ECHO_SINK, PIP_SINK, sinkOf, surfaceAt } from './tempest-afloat.ts'
 import { MACHINE_TILES } from './tempest-machines.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
@@ -4469,7 +4470,9 @@ export class WorldPainter {
     // snapping a pixel per step.
     const prevEchoY = echo.prevY ?? echo.y
     const ey = prevEchoY + (echo.y - prevEchoY) * state.alpha
-    const y = Math.round(ey)
+    const box = { x: ex, y: ey, w: echo.w, h: echo.h }
+    const line = this.tempest === null ? null : surfaceAt(state.map, box)
+    const y = Math.round(ey) + (line === null ? 0 : sinkOf(state.map, box, ECHO_SINK))
 
     let g = state.juice.ghosts.find((gh) => gh.x === echo.x && gh.y === echo.y)
     // Where a force moves the Echoes, the picture goes with its Echo.
@@ -4486,6 +4489,9 @@ export class WorldPainter {
     ctx.globalAlpha = hidden ? 0.45 : 1
     ctx.drawImage(this.frame(hidden ? 'echo-fading' : 'echo-platform', hidden ? 1 : 0, 1), x, y)
     ctx.globalAlpha = 1
+    if (this.tempest !== null && line !== null && y + echo.h > line) {
+      this.tempest.afloat.drawLap(ctx, state.map, line, x, x + Math.round(echo.w), 0, state.juice.reducedMotion ? 0 : state.frames, true)
+    }
 
     const ring = this.rings[litSegments(echo.life)]
     const ringX = x + Math.round((echo.w - RING_SIZE) / 2)
@@ -4529,7 +4535,28 @@ export class WorldPainter {
     const w = Math.round(img.width * sx)
     const h = Math.round(img.height * sy)
     const o = spriteOrigin({ x: px, y: py, w: SMALL_W, h: state.player.h }, w, h)
+    if (this.tempest !== null && this.drawSwimmer(ctx, this.tempest, img, o, w, h, px, py, state)) return
     ctx.drawImage(img, o.x, o.y, w, h)
+  }
+
+  /** Pip in Tempest Works' water, or on an Echo that lies in it: drawn as deep as he sits. False when he is on dry ground. */
+  private drawSwimmer(ctx: CanvasRenderingContext2D, tempest: TempestArt, img: HTMLCanvasElement, o: { readonly x: number; readonly y: number }, w: number, h: number, px: number, py: number, state: WorldState): boolean {
+    const { player, map } = state
+    const raft = state.echoes.find((e) => player.grounded && Math.abs(player.y + player.h - e.y) < 0.6 && player.x + SMALL_W > e.x && player.x < e.x + e.w)
+    if (raft !== undefined) {
+      // He goes down with it, or there would be air under his feet.
+      const down = sinkOf(map, raft, ECHO_SINK)
+      ctx.drawImage(img, o.x, o.y + down, w, h)
+      return true
+    }
+    const box = { x: px, y: py, w: SMALL_W, h: player.h }
+    const line = surfaceAt(map, box)
+    if (line === null) return false
+    const down = sinkOf(map, box, PIP_SINK)
+    if (py + player.h + down <= line) return false
+    tempest.afloat.drawWashed(ctx, img, o.x, o.y + down, w, h, line)
+    if (o.y + down < line) tempest.afloat.drawLap(ctx, map, line, Math.round(px), Math.round(px) + SMALL_W, player.vx, state.juice.reducedMotion ? 0 : state.frames)
+    return true
   }
 
   private drawParticles(ctx: CanvasRenderingContext2D, juice: Juice): void {
