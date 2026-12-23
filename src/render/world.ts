@@ -1949,7 +1949,7 @@ export class WorldPainter {
 
   /**
    * Pip's head with ears as a little ghost, in the Echo's light blue: `o` outline (the eyes too), `e`
-   * fill, `r` the bright rim. The same shape filled or as a dashed outline says "one Echo left" or
+   * fill, `r` the bright rim. The same shape filled or as an outline says "one Echo left" or
    * "spent" without relying on colour.
    */
   private static readonly ECHO_GHOST: readonly string[] = [
@@ -1967,7 +1967,7 @@ export class WorldPainter {
 
   /**
    * One Echo ghost. `full` is filled in the Echo's light blue with dark eyes; `spent` is only the
-   * dashed outline of the same shape, no fill; `flash` is the white flash of a ghost just spent.
+   * closed outline of the same shape, no fill; `flash` is the white flash of a ghost just spent.
    */
   private drawEchoGhost(ctx: CanvasRenderingContext2D, x: number, y: number, look: 'full' | 'spent' | 'flash'): void {
     const mask = WorldPainter.ECHO_GHOST
@@ -1985,7 +1985,7 @@ export class WorldPainter {
         }
         if (look === 'spent') {
           const edge = !solid(col - 1, row) || !solid(col + 1, row) || !solid(col, row - 1) || !solid(col, row + 1)
-          if (!edge || (col + row) % 2 !== 0) continue
+          if (!edge) continue
           ctx.fillStyle = this.palette.echoDeep
           ctx.fillRect(x + col, y + row, 1, 1)
           continue
@@ -2112,7 +2112,7 @@ export class WorldPainter {
 
   /**
    * World 5's per-room Echo supply in the corner: one ghost per Echo of the room, filled for each
-   * Echo left and a dashed outline for each one spent, on a dark plate 6 px from the screen edge with
+   * Echo left and an outline for each one spent, on a dark plate 6 px from the screen edge with
    * 3 px of padding. A ghost that is spent flashes white for its 20 frames and then turns into the
    * outline; after a room restart the ghosts fill again one after the other within 30 frames.
    */
