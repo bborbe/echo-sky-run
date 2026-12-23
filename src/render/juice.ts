@@ -134,6 +134,8 @@ export interface StepFacts {
   readonly superForm: boolean
   /** Pip stands in the shallows: a landing splashes and a step kicks up drops. Absent means dry ground. */
   readonly wading?: boolean
+  /** Pip floats in water that is drawn as such: falling in splashes. Absent means there is none. */
+  readonly afloat?: boolean
 }
 
 /**
@@ -254,6 +256,7 @@ export class Juice {
   private squashKind: 'stretch' | 'squash' = 'squash'
   private skidTimer = 0
   private wadeTimer = 0
+  private wasAfloat = false
   private random = lcg(0x5eed)
   private readonly scale = { sx: 1, sy: 1 }
   private readonly offset = { x: 0, y: 0 }
@@ -270,6 +273,7 @@ export class Juice {
     this.squashTimer = 0
     this.skidTimer = 0
     this.wadeTimer = 0
+    this.wasAfloat = false
     this.random = lcg(0x5eed)
     for (const e of this.effects) e.active = false
     for (const p of this.particles) p.active = false
@@ -405,6 +409,9 @@ export class Juice {
         this.dust(feetX + 2, feetY - 6, 0.6)
       }
     }
+
+    if (f.afloat === true && !this.wasAfloat && !f.died) this.splash(feetX, feetY, f.prevVy > DUST_LANDING_VY ? 12 : 4)
+    this.wasAfloat = f.afloat === true
 
     if (f.wading === true && f.wasGrounded && Math.abs(f.vx) > SKID_SPEED) {
       if (this.wadeTimer % WADE_F === 0) this.splash(feetX - Math.sign(f.vx) * 5, feetY, 3)
