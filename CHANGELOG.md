@@ -11,6 +11,11 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - feat: the level selection scrolls for any number of rows. It shows only as many rows at once as leave a band at the bottom free for Pip in the preview level, so the list no longer covers him; the band's row count comes from the layout, not a guess. The list follows the keyboard or gamepad selection, the mouse wheel scrolls it without moving the page, and echo-blue pixel signs flank the first visible world name and sit centred between the last visible row and the hint, clear of text and tiles. The list opens on the newest open level the save names (the first tile for an old save without the list), scrolled into view with its preview playing. Hover and click hit the tile drawn where it is while scrolled and never a tile scrolled out of view; only the rows and tiles inside the window are drawn and only a tile in view runs its live preview. `?tileRows=6` is a test-only address parameter that adds the not-yet-shipped World 5 and bonus-world rows; the shipped list is unchanged.
+- fix: a Steam-Turtle stomped into a shell drops its contact wind-up, so kicking, carrying or throwing the shell no longer hurts Pip with the wind-up the turtle built while it walked; a sliding shell that comes back at Pip still hurts as before
+
+## v0.44.0
+
+- test: 3-3 and 3-4 each have an all-coins scripted route through the real `stepSim`, made from the rooms' own players (a new `coins` option; the careful and fast clears press exactly as before): 3-3 takes all three in 2799 frames on 6 ghosts, 3-4 in 1994 frames on 3, no deaths; the rooms' coin cells are checked against their rows
 
 - feat: level 4-2, The Spillway, behind 4-1 in the level list: the accepted room `?level=test-4-2` in the Tempest Works look with "Thunder Shift", its own medal times, routes and replay, and a board at the start that shows the ghost going down the stream to the switch while Pip runs along the bank
 - feat: test room `test-4-2` "THE SPILLWAY", the plain layout of level 4-2: streams that carry an Echo to a switch Pip cannot reach, three Spark-Eels, and a pool before a pit where the fan carries an Echo left in the air

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim } from '../game/sim.ts'
 import { METER_MAX, PLAYER_W, SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
-import { isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
+import { isSolid, parseLevel, RELIC_COIN, tileAt } from '../physics/tilemap.ts'
 import { roomSoundsOf } from '../audio/events.ts'
 import { artKitFor } from './art-kit.ts'
 import { LEVEL_META, LEVEL_ROWS } from './level3-4.level.ts'
 import { LEVEL_3_4_SPEC } from './level3-4.spec.ts'
-import { LEVEL_3_4_PROFILE, level34RouteInputs, runLevel34FastRoute, runLevel34Route } from './level3-4.route.ts'
+import { LEVEL_3_4_PROFILE, level34RouteInputs, runLevel34CoinRoute, runLevel34FastRoute, runLevel34Route } from './level3-4.route.ts'
 import { resolveLevel } from './resolve.ts'
 import { simRulesFor } from './sim-rules.ts'
 import { LEVEL_META as ROOM_META, LEVEL_ROWS as ROOM_ROWS, CATHEDRAL as C } from './test/test-cathedral.level.ts'
@@ -100,6 +100,13 @@ describe('the way through 3-4', () => {
     Object.assign(sim, { superCheckpoint: null })
     const { sim: done } = play({}, sim)
     expect([done.goalReached, done.power, done.deaths]).toEqual([true, 'small', 0])
+  })
+
+  it('lets one run take all three coins', () => {
+    expect(LEVEL_ROWS.join('').split(RELIC_COIN)).toHaveLength(4)
+    const run = runLevel34CoinRoute()
+    console.log('3-4 coin route', JSON.stringify({ frames: run.frames, ghosts: run.echoesPlaced }))
+    expect([run.won, run.died, run.deaths, run.coinsCollected, run.frames, run.echoesPlaced]).toEqual([true, false, 0, 3, 1994, 3])
   })
 
   it('clears on the fast line, faster than the careful one', () => {
