@@ -3,7 +3,7 @@ import { ECHO_H, ECHO_W } from '../echo/echo.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import { NO_ASSISTS } from './assists.ts'
-import { FLOW_PIP_FLOAT_PX_F, FLOW_PIP_PUSH_PX_F } from './forces.ts'
+import { FLOW_PIP_FLOAT_PX_F, FLOW_PIP_PUSH_PX_F, findForceZones, momentumForceKinds } from './forces.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
 
 const IDLE: SimInput = { ...NO_INPUT, echoPressed: false }
@@ -251,6 +251,90 @@ describe('two level Echoes in the stream', () => {
     stepSim(sim, { ...IDLE, jump: true, jumpPressed: true })
     // One Echo's drift (1 px/f), not both (2).
     expect(p.vx).toBeCloseTo(1, 6)
+  })
+})
+
+/** A stream two tiles deep (rows 2 and 3), for the frames while an Echo is still under the surface. */
+function deepRoom(): TileMap {
+  const COLS = 28
+  const row0 = Array.from({ length: COLS }, () => '.')
+  row0[1] = 'S'
+  row0[COLS - 2] = 'F'
+  const row1 = Array.from({ length: COLS }, () => '.')
+  const row2 = Array.from({ length: COLS }, (_, c) => (c >= 4 && c <= 24 ? '}' : '.'))
+  const row3 = Array.from({ length: COLS }, (_, c) => (c >= 4 && c <= 24 ? '}' : '.'))
+  const floor = Array.from({ length: COLS }, () => '#')
+  return parseLevel([row0.join(''), row1.join(''), row2.join(''), row3.join(''), floor.join('')])
+}
+
+describe('a jump from an Echo still floating up in the stream', () => {
+  it('takes the current drift along, as from one lying on the surface', () => {
+    const sim = createSim(deepRoom(), NO_ASSISTS)
+    const p = sim.player
+    p.x = 6 * 16
+    p.y = 40
+    p.vx = 0
+    p.vy = 0
+    p.grounded = false
+    stepSim(sim, { ...IDLE, echoPressed: true })
+    const echo = sim.field.echoes[0]
+    expect(echo).toBeDefined()
+    // The Echo is still under the surface, floating up.
+    expect(echo.y + echo.h).toBeGreaterThan(32 + 1)
+    expect(p.grounded).toBe(true)
+    expect(p.y + p.h).toBeCloseTo(echo.y, 6)
+    stepSim(sim, { ...IDLE, jump: true, jumpPressed: true })
+    // One Echo's drift (1 px/f), as on the surface.
+    expect(p.vx).toBeCloseTo(1, 6)
+  })
+})
+
+describe('still water beside flowing water and a carried Pip', () => {
+  it('still water does not float or push a Pip whom flowing water already carried', () => {
+    const COLS = 28
+    const row0 = Array.from({ length: COLS }, () => '.')
+    row0[1] = 'S'
+    row0[COLS - 2] = 'F'
+    const row1 = Array.from({ length: COLS }, () => '.')
+    const row2: string[] = Array.from({ length: COLS }, (_, c) => (c >= 4 && c <= 24 ? '}' : '.'))
+    row2[4] = '~'
+    const row3 = Array.from({ length: COLS }, (_, c) => (c >= 4 && c <= 24 ? '}' : '.'))
+    const floor = Array.from({ length: COLS }, () => '#')
+    const room = parseLevel([row0.join(''), row1.join(''), row2.join(''), row3.join(''), floor.join('')])
+    const sim = createSim(room, NO_ASSISTS)
+    const p = sim.player
+    // His box straddles the still water (col 4) and the flowing water (col 5 on), in the water.
+    p.x = 74
+    p.y = 40
+    p.vx = 0
+    p.vy = 0
+    p.grounded = false
+    stepSim(sim, { ...IDLE, echoPressed: true })
+    const echo = sim.field.echoes[0]
+    expect(echo).toBeDefined()
+    const offset = p.x - echo.x
+    for (let f = 0; f < 10; f++) {
+      expect(p.y + p.h, `frame ${f} feet on top`).toBeCloseTo(echo.y, 6)
+      expect(p.x - echo.x, `frame ${f} offset`).toBeCloseTo(offset, 6)
+      stepSim(sim, IDLE)
+    }
+  })
+})
+
+describe('momentumForceKinds with flowing water', () => {
+  it('names flowing water for a momentum Echo in or on the stream, and nothing outside it', () => {
+    const stream = parseLevel([
+      '................',
+      'S}}}}}}}}}}}}}}F',
+      '}}}}}}}}}}}}}}}}',
+      '}}}}}}}}}}}}}}}}',
+      '################',
+    ])
+    const zones = findForceZones(stream)
+    const echo = (y: number) => ({ x: 32, y, w: ECHO_W, h: ECHO_H, life: 240, vx: 0 })
+    expect(momentumForceKinds(echo(40), zones), 'in the water').toBeGreaterThan(0)
+    expect(momentumForceKinds(echo(16 - ECHO_H), zones), 'on the surface').toBeGreaterThan(0)
+    expect(momentumForceKinds(echo(16 - ECHO_H - 40), zones), 'above the water').toBe(0)
   })
 })
 
