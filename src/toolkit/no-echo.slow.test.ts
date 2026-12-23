@@ -59,7 +59,9 @@ describe('the no-Echo sweep tries the clocks and the water', () => {
   it('finds a crossing past a saw-blade curtain that cuts on frame 0', () => {
     for (const gap of [6, 8]) {
       const map = parseLevel(sawRoom(gap, 5, 5))
-      expect(sweepNoEcho(map, findPits(map)[0]!).clears.length, `gap ${gap}`).toBeGreaterThan(0)
+      const clears = sweepNoEcho(map, findPits(map)[0]!).clears
+      expect(clears.some((c) => c.tier === 'small'), `gap ${gap} small`).toBe(true)
+      expect(clears.some((c) => c.tier === 'super'), `gap ${gap} super`).toBe(true)
     }
   })
 

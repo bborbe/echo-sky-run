@@ -17,8 +17,6 @@
 import { STOMP_BOUNCE } from '../game/enemies.ts'
 import { applyForcesToPip, EEL_PERIOD_F, FAN_PERIOD_F, findForceZones, SAW_PERIOD_F, zoneOfKind, type ForceZone } from '../game/forces.ts'
 import { INVULN_F, type PowerTier } from '../game/power.ts'
-import { PISTON_CYCLE_F } from '../game/props.ts'
-import { TIMED_DOOR_PERIOD_F } from '../game/timed-door.ts'
 import {
   JUMP_V,
   JUMP_V_SPRINT,
@@ -30,7 +28,7 @@ import {
   WALK_MAX,
 } from '../physics/constants.ts'
 import { createPlayer, stepPlayer } from '../physics/player.ts'
-import { isOneWay, isRigging, isSolid, tileAt, TIMED_DOOR, type TileMap } from '../physics/tilemap.ts'
+import { isOneWay, isRigging, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { floorTop, maxJumpReach, tierHeight, type Pit } from './level.ts'
 
 /** How the player left the ground. */
@@ -65,22 +63,23 @@ const TIERS: readonly PowerTier[] = ['small', 'super']
 const MAX_FLIGHT_F = 200
 /** A water column floats a rider up 0.5 px/f, so a tall shaft takes far longer than a jump: a clear upper bound. */
 const MAX_WATER_FLIGHT_F = 1200
-/** How many phases of each clock on the map the sweep starts a flight on. */
+/** How many phases of each clock the sweep starts a flight on. */
 const CLOCK_PHASES = 8
+/** A flight that has not moved more than this in `STILL_FLIGHT_F` frames is over (a Pip bobbing on water). */
+const STILL_FLIGHT_F = 90
 
 /**
- * The frame offsets the sweep starts flights at: several phases of every clock the map carries (a fan,
- * a Spark-Eel, a saw blade, a piston, a timed door), so a crossing that waits for a blade to retract
- * or a fan to turn is tried. A map with none starts every flight at frame 0, as it always did.
+ * The frame offsets the sweep starts flights at: several phases of every clock the flight reads — a
+ * fan's direction, a Spark-Eel's shock, a saw blade's cut, all functions of the frame in
+ * `applyForcesToPip` — so a crossing that waits for a blade to retract or a fan to turn is tried. A
+ * map with none starts every flight at frame 0, as it always did. Pistons and timed doors are not
+ * modelled in a flight (the sweep steps the map tiles only), so their phase would change nothing.
  */
-function phaseOffsets(map: TileMap, zones: readonly ForceZone[]): number[] {
+function phaseOffsets(zones: readonly ForceZone[]): number[] {
   const periods: number[] = []
   if (zones.some((z) => z.kind === 'fan')) periods.push(FAN_PERIOD_F)
   if (zones.some((z) => z.kind === 'spark-eel')) periods.push(EEL_PERIOD_F)
   if (zones.some((z) => z.kind === 'saw-blade')) periods.push(SAW_PERIOD_F)
-  const cells = map.tiles.join('')
-  if (/[pPqQ]/.test(cells)) periods.push(PISTON_CYCLE_F)
-  if (cells.includes(TIMED_DOOR)) periods.push(TIMED_DOOR_PERIOD_F)
   if (periods.length === 0) return [0]
   const offsets = new Set<number>()
   for (const period of periods) for (let k = 0; k < CLOCK_PHASES; k++) offsets.add(Math.floor((k * period) / CLOCK_PHASES))
@@ -146,6 +145,9 @@ function crosses(
   player.grounded = launch.kind === 'ground' && launch.vy === 0
   let superAlive = launch.tier === 'super'
   let invuln = 0
+  let anchorX = player.x
+  let anchorY = player.y
+  let still = 0
 
   const input = { left: false, right: true, jump: true, jumpPressed: false, sprint: true, up }
   for (let i = 0; i < maxFlight; i++) {
@@ -169,6 +171,15 @@ function crosses(
     if (player.climb) return player.x + PLAYER_W > lipX
     // Standing on solid ground past the pit's far lip: the pit has been crossed.
     if (player.grounded && player.x + PLAYER_W > farLeft) return true
+    // A flight that has stopped making progress is over: a Pip bobbing on still water, or one held
+    // against a wall. A water shaft or a current keeps him moving, so its flight runs on.
+    if (Math.abs(player.x - anchorX) <= 1 && Math.abs(player.y - anchorY) <= 2) still += 1
+    else {
+      anchorX = player.x
+      anchorY = player.y
+      still = 0
+    }
+    if (still >= STILL_FLIGHT_F) return false
   }
   return false
 }
@@ -193,7 +204,7 @@ export function sweepNoEcho(map: TileMap, pit: Pit, reachPx: number = maxJumpRea
   const heldByWater = zones.some((z) => z.kind === 'water' || z.kind === 'flowing-water' || z.kind === 'spark-eel')
   const lost = heldByWater ? map.rows * TILE : lowestHold(map, lipCol)
   const maxFlight = heldByWater ? MAX_WATER_FLIGHT_F : MAX_FLIGHT_F
-  const phases = phaseOffsets(map, zones)
+  const phases = phaseOffsets(zones)
 
   for (let x = fromX; x <= lipX - PLAYER_W; x++) {
     for (const tier of TIERS) {
