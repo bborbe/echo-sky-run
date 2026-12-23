@@ -82,7 +82,7 @@
  */
 
 import { canPlaceEcho, ECHO_LIFE_F, WARP_HOLD_F } from '../echo/echo.ts'
-import { cargoPeriodF, type CargoField } from '../game/cargo.ts'
+import { cargoPeriodF, isCalledCargo, type CargoField } from '../game/cargo.ts'
 import { MIRROR_SLIME_LEAP_F } from '../game/enemies.ts'
 import { PISTON_CYCLE_F, WINDMILL_CYCLE_F } from '../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
@@ -267,9 +267,42 @@ function hasRigging(map: TileMap): boolean {
   return rigged
 }
 
-/** The joint period of every path the cargo runs on, in frames: the cargo's `PROP_PHASE_F`. A ship has none. */
+/**
+ * The joint period of every clock-driven path the cargo runs on, in frames: the cargo's `PROP_PHASE_F`.
+ * A ship has none, and neither has a piece driven by `calls`: its state is keyed on its own.
+ */
 function cargoPhaseF(field: CargoField): number {
-  return field.cargo.reduce((period, c) => c.spec.look === 'ship' ? period : lcm(period, cargoPeriodF(c.spec.path)), 1)
+  return field.cargo.reduce((period, c) => c.spec.look === 'ship' || isCalledCargo(c) ? period : lcm(period, cargoPeriodF(c.spec.path)), 1)
+}
+
+/** True when any piece is moved by its calls rather than the frame clock. */
+function hasCalledCargo(field: CargoField): boolean {
+  for (let i = 0; i < field.cargo.length; i++) if (isCalledCargo(field.cargo[i])) return true
+  return false
+}
+
+/** The state of every called piece, exact, for the solver's state key; empty when none is called. */
+function calledCargoKey(field: CargoField): string {
+  if (!hasCalledCargo(field)) return ''
+  return field.cargo
+    .map((c) =>
+      isCalledCargo(c)
+        ? `${lattice(c.x, 'cargo.x')}:${lattice(c.y, 'cargo.y')}:${c.callState}:${c.callOffF}:${c.callLeftFarF}:${c.callFarF}`
+        : '',
+    )
+    .join(';')
+}
+
+/** The same, coarser, for the foothold finder's key. */
+function calledCargoFootholdKey(field: CargoField): string {
+  if (!hasCalledCargo(field)) return ''
+  return field.cargo
+    .map((c) =>
+      isCalledCargo(c)
+        ? `${Math.round(c.x / FOOTHOLD_POS_PX)}:${Math.round(c.y / FOOTHOLD_POS_PX)}:${c.callState}:${c.callOffF}:${c.callLeftFarF}:${c.callFarF}`
+        : '',
+    )
+    .join(';')
 }
 
 /** The player's box, built fresh for a probe — never held across a step. */
@@ -586,7 +619,10 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
     // Where the cargo is follows from the frame too, on its own period, and a ship from how far she has
     // sailed; which piece Pip rides decides what his `vx` is measured from. Only on a level with cargo.
     ...(sim.cargo.cargo.length > 0
-      ? [`${sim.frames % cargoPhaseF(sim.cargo)}:${sim.cargoRiding}:${sim.cargo.cargo.map((c) => L(c.sailed, 'ship.sailed')).join(',')}`]
+      ? [
+          `${sim.frames % cargoPhaseF(sim.cargo)}:${sim.cargoRiding}:${sim.cargo.cargo.map((c) => L(c.sailed, 'ship.sailed')).join(',')}` +
+            (hasCalledCargo(sim.cargo) ? `:${calledCargoKey(sim.cargo)}` : ''),
+        ]
       : []),
     // A saw blade cuts for half of its own cycle, read from the frame like a prop's. The part is there
     // only on a level with a blade, so every other level keeps the key it had.
@@ -908,7 +944,10 @@ function footholdKey(sim: SimState): string {
     // With moving cargo, standing still is progress: the same perch a moment later has another deck in
     // reach. Without this a wait for the cargo would look like a perch already seen.
     ...(sim.cargo.cargo.length > 0
-      ? [`${sim.cargoRiding}:${(sim.frames % cargoPhaseF(sim.cargo)) >> 4}:${sim.cargo.cargo.map((c) => q(c.sailed, 32)).join(',')}`]
+      ? [
+          `${sim.cargoRiding}:${(sim.frames % cargoPhaseF(sim.cargo)) >> 4}:${sim.cargo.cargo.map((c) => q(c.sailed, 32)).join(',')}` +
+            (hasCalledCargo(sim.cargo) ? `:${calledCargoFootholdKey(sim.cargo)}` : ''),
+        ]
       : []),
     ...(stateful ? [enemies, timedDoorPhase, latched, coins, wells, switchDoors, wallsPhase, limit] : []),
   ].join('|')

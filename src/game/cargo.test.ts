@@ -6,9 +6,14 @@ import { PLAYER_W, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel, WATER, WIND_RIGHT } from '../physics/tilemap.ts'
 import { cloneSim, replay, solve, stateKey } from '../toolkit/reachability.ts'
-import { cargoOffset, cargoPeriodF, createCargoField, type CargoPath, type CargoSpec } from './cargo.ts'
+import { cargoOffset, cargoPeriodF, createCargoField, isCalledCargo, stepCargo, type CargoPath, type CargoSpec, type HungCargo } from './cargo.ts'
 import { WIND_ECHO_DRIFT_PX_F, WIND_PIP_PX_F } from './forces.ts'
+import { createPlayer } from '../physics/player.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
+import { CARGO as CARGO_ROOM } from '../levels/test/test-cargo.level.ts'
+import { CARGO as RIDING_ROOM } from '../levels/test/test-riding.level.ts'
+import { CARGO as RISING_ROOM } from '../levels/test/test-rising.level.ts'
+import { CARGO as MOMENT_ROOM } from '../levels/test/test-2-2.level.ts'
 
 // Moving cargo, driven through the real fixed step with real inputs: no hand-set velocity, no hand-set
 // `grounded`. A test may put Pip on another spot of the room before the first step, which is what the
@@ -28,6 +33,17 @@ function until(sim: SimState, done: () => boolean, input: () => Partial<SimInput
     step(sim, input())
   }
   throw new Error(`not reached in ${limit} frames: x=${sim.player.x} y=${sim.player.y} frame=${sim.frames}`)
+}
+
+/** Walk to `x` and stand there. */
+function walkToX(sim: SimState, x: number, limit = 900): void {
+  for (let f = 0; f < limit; f++) {
+    const p = sim.player
+    if (Math.abs(p.x - x) <= 2 && p.vx === 0 && p.grounded) return
+    const ahead = x - p.x - (p.vx * Math.abs(p.vx)) / 0.125
+    step(sim, { right: ahead > 1.5, left: ahead < -1.5 })
+  }
+  throw new Error(`never came to ${x}: x=${sim.player.x}`)
 }
 
 function yard(at?: { x: number; y: number }): SimState {
@@ -766,6 +782,392 @@ describe('the solver’s view of cargo', () => {
     for (let f = 0; f < 400; f++) {
       step(sim, { right: f % 40 < 20, left: f % 40 >= 20, jump: f % 90 < 20, jumpPressed: f % 90 === 0 })
       expect(() => stateKey(sim)).not.toThrow()
+    }
+  })
+})
+
+
+describe('pieces without calls move as before', () => {
+  const rooms: readonly (readonly [string, readonly CargoSpec[]])[] = [
+    ['test-cargo', CARGO_ROOM],
+    ['test-riding', RIDING_ROOM],
+    ['test-rising', RISING_ROOM],
+    ['test-2-2', MOMENT_ROOM],
+  ]
+
+  it('matches cargoOffset frame for frame across every cargo room', () => {
+    const nobody = createPlayer(-9999, 0, 14)
+    let checked = 0
+    for (const [name, specs] of rooms) {
+      for (const spec of specs) {
+        if (spec.look === 'ship' || spec.calls !== undefined) continue
+        const field = createCargoField([spec])
+        const c = field.cargo[0]
+        const period = cargoPeriodF(spec.path)
+        let prevX = c.x
+        let prevY = c.y
+        for (let frame = 1; frame <= period * 2 + 7; frame++) {
+          stepCargo(field, frame, 0, nobody)
+          const off = cargoOffset(spec.path, frame)
+          expect(c.x, `${name} frame ${frame}`).toBe(spec.col * TILE + (spec.path.axis === 'x' ? off : 0))
+          expect(c.y, `${name} frame ${frame}`).toBe(spec.row * TILE + (spec.path.axis === 'y' ? off : 0))
+          expect(c.prevX).toBe(prevX)
+          expect(c.prevY).toBe(prevY)
+          prevX = c.x
+          prevY = c.y
+          checked += 1
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(5000)
+  })
+
+  it('sails a ship out and home as before', () => {
+    const ship = RIDING_ROOM.find((c) => c.look === 'ship')!
+    if (ship.look !== 'ship') throw new Error('no ship')
+    const field = createCargoField([ship])
+    const c = field.cargo[0]
+    const nobody = createPlayer(-9999, 0, 14)
+    for (let frame = 1; frame <= 300; frame++) {
+      stepCargo(field, frame, 9999, nobody)
+      expect(c.sailed).toBe(Math.min(ship.voyage.tiles * TILE, frame * ship.voyage.speed))
+      expect(c.x).toBe(ship.col * TILE + c.sailed)
+    }
+    for (let frame = 301; frame <= 500; frame++) {
+      stepCargo(field, frame, 0, nobody)
+      expect(c.sailed).toBe(Math.max(0, Math.min(ship.voyage.tiles * TILE, 300 * ship.voyage.speed) - (frame - 300) * ship.voyage.speed))
+    }
+  })
+})
+
+describe('a piece called by its rider', () => {
+  const lift: CargoSpec = {
+    look: 'pallet',
+    col: 5,
+    row: 12,
+    cols: 4,
+    rows: 1,
+    path: { axis: 'y', tiles: -4, speed: 4, holdF: 0 },
+    calls: { by: 'rider', returnAfterF: 30 },
+  }
+  const home = 12 * TILE
+  const top = 8 * TILE
+
+  it('rests until Pip stands on it, carries him to the far end and stays while he stands', () => {
+    const away = simOn(plain(), [lift], { x: 30 * TILE, y: home })
+    for (let f = 0; f < 120; f++) step(away)
+    expect(away.cargo.cargo[0].y).toBe(home)
+    expect(away.cargo.cargo[0].callState).toBe(0)
+
+    const sim = simOn(plain(), [lift], { x: 5 * TILE + 20, y: home })
+    until(sim, () => sim.cargoRiding === 0, () => ({}), 30)
+    const c = sim.cargo.cargo[0]
+    for (let f = 0; f < 60; f++) {
+      step(sim)
+      expect(sim.player.y + sim.player.h).toBe(c.y)
+    }
+    expect(c.y).toBe(top)
+    expect(c.callState).toBe(2)
+    expect(c.callFarF).toBeGreaterThan(30)
+  })
+
+  it('comes home returnAfterF frames after he leaves and waits again', () => {
+    const sim = simOn(plain(), [lift], { x: 5 * TILE + 20, y: home })
+    until(sim, () => sim.cargo.cargo[0].y === top && sim.cargoRiding === 0)
+    const c = sim.cargo.cargo[0]
+    for (let f = 0; f < 80 && c.callOffF < 0; f++) step(sim, { right: true })
+    expect(c.callOffF).toBe(0)
+    for (let f = 0; f < 29; f++) {
+      step(sim)
+      expect(c.y).toBe(top)
+      expect(c.callOffF).toBe(f + 1)
+    }
+    step(sim)
+    expect(c.callOffF).toBe(30)
+    expect(c.y).toBe(top + 4)
+    until(sim, () => c.y === home, () => ({}), 30)
+    expect(c.callState).toBe(0)
+    for (let f = 0; f < 40; f++) {
+      step(sim)
+      expect(c.y).toBe(home)
+    }
+  })
+
+  it('turns round when he steps on again while it is returning', () => {
+    const slow: CargoSpec = {
+      look: 'pallet',
+      col: 5,
+      row: 12,
+      cols: 4,
+      rows: 1,
+      path: { axis: 'y', tiles: -2, speed: 1, holdF: 0 },
+      calls: { by: 'rider', returnAfterF: 5 },
+    }
+    let found = false
+    for (const hold of [1, 4, 8, 12, 16, 20]) {
+      const sim = simOn(plain(), [slow], { x: 5 * TILE + 20, y: home })
+      until(sim, () => sim.cargo.cargo[0].y === 10 * TILE && sim.cargoRiding === 0)
+      const c = sim.cargo.cargo[0]
+      for (let t = 0; t < 160; t++) {
+        step(sim, { jump: t < hold, jumpPressed: t === 0 })
+        if (t > 8 && c.callState === 3 && sim.cargoRiding === 0) {
+          // it is on its way down; keep stepping until he lands on it again
+          for (let k = 0; k < 80; k++) {
+            step(sim)
+            if (sim.cargoRiding === 0) {
+              const y = c.y
+              for (let j = 0; j < 30; j++) {
+                step(sim)
+                if (c.callState !== 3 && c.callState !== 0) {
+                  expect(c.callState).toBe(1)
+                  expect(c.y).toBeLessThan(y)
+                  found = true
+                  break
+                }
+              }
+              break
+            }
+          }
+          break
+        }
+      }
+      if (found) break
+    }
+    expect(found).toBe(true)
+  })
+})
+
+describe('a piece called by leaving a rider-called one', () => {
+  const lift: CargoSpec = {
+    look: 'pallet',
+    col: 5,
+    row: 12,
+    cols: 4,
+    rows: 1,
+    path: { axis: 'y', tiles: -4, speed: 4, holdF: 0 },
+    calls: { by: 'rider', returnAfterF: 60 },
+  }
+  const makeStack = (afterF: number, farHoldF = 20, solid = false): HungCargo => ({
+    look: 'container',
+    col: 20,
+    row: 8,
+    cols: 2,
+    rows: 4,
+    solid,
+    path: { axis: 'y', tiles: -4, speed: 4, holdF: 0, farHoldF },
+    calls: { by: 'leaving', cargo: 0, afterF },
+  })
+  const home = 8 * TILE
+  const far = 4 * TILE
+
+  it('starts afterF frames after he leaves the lift at its far end, stays farHoldF and comes home', () => {
+    const stack = makeStack(15)
+    const sim = simOn(plain(), [lift, stack], { x: 5 * TILE + 20, y: 12 * TILE })
+    until(sim, () => sim.cargo.cargo[0].y === 8 * TILE && sim.cargoRiding === 0)
+    const c0 = sim.cargo.cargo[0]
+    const c1 = sim.cargo.cargo[1]
+    for (let f = 0; f < 100 && c0.callOffF < 0; f++) step(sim, { right: true })
+    expect(c0.callOffF).toBe(0)
+    const leftFrame = sim.frames
+    let firstMove = -1
+    for (let f = 0; f < 200; f++) {
+      if (firstMove < 0 && c1.y !== home) firstMove = sim.frames
+      if (f === 14) expect(c1.y).toBe(home)
+      step(sim)
+    }
+    expect(firstMove - leftFrame).toBe(15)
+    expect(c1.y).toBe(home)
+    expect(c1.callState).toBe(0)
+  })
+
+  it('starts out for Pip on the floor behind it when it lets out, and for nobody beside those columns or without the rule', () => {
+    const plainStack = makeStack(5)
+    const opens = (stack: HungCargo, col: number): boolean => {
+      const sim = simOn(plain(), [lift, stack], { x: col * TILE, y: 12 * TILE })
+      let moved = false
+      for (let f = 0; f < 60; f++) {
+        step(sim)
+        if (sim.cargo.cargo[1].y !== home) moved = true
+      }
+      return moved
+    }
+    const lets: HungCargo = { ...plainStack, calls: { by: 'leaving', cargo: 0, afterF: 5, letsOut: { fromCol: 23, toCol: 24 } } }
+    expect([opens(lets, 23.5), opens(lets, 27), opens(lets, 17), opens(plainStack, 23.5)]).toEqual([true, false, false, false])
+  })
+
+  it('holds the far end farHoldF frames and then waits for the next call', () => {
+    const stack = makeStack(5, 20)
+    const sim = simOn(plain(), [lift, stack], { x: 5 * TILE + 20, y: 12 * TILE })
+    until(sim, () => sim.cargo.cargo[0].y === 8 * TILE && sim.cargoRiding === 0)
+    const c1 = sim.cargo.cargo[1]
+    for (let f = 0; f < 100 && sim.cargo.cargo[0].callOffF < 0; f++) step(sim, { right: true })
+    let farFrames = 0
+    let sawFar = false
+    for (let f = 0; f < 200; f++) {
+      step(sim)
+      if (c1.y === far) {
+        farFrames += 1
+        sawFar = true
+      } else if (sawFar && c1.y === home) break
+    }
+    expect(farFrames).toBe(20)
+    expect(c1.y).toBe(home)
+    expect(c1.callState).toBe(0)
+  })
+
+  it('does not open for a hop that lands back before afterF', () => {
+    const stack = makeStack(45)
+    const sim = simOn(plain(), [lift, stack], { x: 5 * TILE + 20, y: 12 * TILE })
+    until(sim, () => sim.cargo.cargo[0].y === 8 * TILE && sim.cargoRiding === 0)
+    const c1 = sim.cargo.cargo[1]
+    let moved = false
+    for (let t = 0; t < 300; t++) {
+      step(sim, { jump: t < 12, jumpPressed: t === 0 })
+      if (c1.y !== home) moved = true
+    }
+    expect(moved).toBe(false)
+  })
+
+  it('ignores calls while it is away and answers one again once home', () => {
+    const stack = makeStack(10, 400)
+    const sim = simOn(plain(), [lift, stack], { x: 5 * TILE + 20, y: 12 * TILE })
+    until(sim, () => sim.cargo.cargo[0].y === 8 * TILE && sim.cargoRiding === 0)
+    const c0 = sim.cargo.cargo[0]
+    const c1 = sim.cargo.cargo[1]
+    for (let f = 0; f < 100 && c0.callOffF < 0; f++) step(sim, { right: true })
+    until(sim, () => c1.callState === 2, () => ({}), 80)
+    const farY0 = c1.y
+    expect(farY0).toBe(far)
+    // Go back onto the lift while the stack is still away, and leave it again.
+    until(sim, () => c0.y === 12 * TILE && c0.callState === 0, () => ({}), 200)
+    walkToX(sim, 5 * TILE + 20)
+    until(sim, () => c0.y === 8 * TILE && sim.cargoRiding === 0, () => ({}), 100)
+    for (let f = 0; f < 100 && c0.callOffF < 0; f++) step(sim, { right: true })
+    let restarted = false
+    for (let f = 0; f < 80; f++) {
+      step(sim)
+      if (c1.y !== farY0) restarted = true
+    }
+    expect(c1.callState).toBe(2)
+    expect(restarted).toBe(false)
+    // Once it is home again, a call starts it once more.
+    until(sim, () => c1.callState === 0 && c1.y === home, () => ({}), 600)
+    until(sim, () => c0.y === 12 * TILE, () => ({}), 100)
+    walkToX(sim, 5 * TILE + 20)
+    until(sim, () => c0.y === 8 * TILE && sim.cargoRiding === 0, () => ({}), 100)
+    for (let f = 0; f < 100 && c0.callOffF < 0; f++) step(sim, { right: true })
+    until(sim, () => c1.y < home, () => ({}), 60)
+  })
+})
+
+describe('called cargo in the simulation', () => {
+  const lift: CargoSpec = {
+    look: 'pallet',
+    col: 5,
+    row: 12,
+    cols: 4,
+    rows: 1,
+    path: { axis: 'y', tiles: -4, speed: 4, holdF: 0 },
+    calls: { by: 'rider', returnAfterF: 60 },
+  }
+
+  it('copies its state, keys it, and does not lengthen the clock period', () => {
+    const clock: CargoSpec = { look: 'pallet', col: 20, row: 12, cols: 4, rows: 1, path: { axis: 'x', tiles: -2, speed: 0.5, holdF: 10 } }
+    const sim = simOn(plain(), [lift, clock], { x: 40 * TILE, y: 12 * TILE })
+    until(sim, () => sim.player.grounded)
+    for (let f = 0; f < 3; f++) step(sim)
+    const a = cloneSim(sim)
+    const b = cloneSim(sim)
+    b.frames += 148 // one period of the clock piece
+    expect(stateKey(b)).toBe(stateKey(a))
+    expect(isCalledCargo(a.cargo.cargo[0])).toBe(true)
+    expect(isCalledCargo(a.cargo.cargo[1])).toBe(false)
+    // A changed call state is a different state.
+    const changed = cloneSim(a)
+    changed.cargo.cargo[0].callState = 1
+    expect(stateKey(changed)).not.toBe(stateKey(a))
+    // A clone carries the call fields and steps apart from its original.
+    const raised = simOn(plain(), [lift], { x: 5 * TILE + 20, y: 12 * TILE })
+    until(raised, () => raised.cargo.cargo[0].y === 8 * TILE && raised.cargoRiding === 0)
+    const copy = cloneSim(raised)
+    expect(copy.cargo.cargo[0].callState).toBe(2)
+    expect(copy.cargo.cargo[0].callFarF).toBe(raised.cargo.cargo[0].callFarF)
+    for (let f = 0; f < 20; f++) step(copy, { right: true })
+    expect(raised.cargo.cargo[0].callState).toBe(2)
+    expect(raised.cargo.cargo[0].y).toBe(8 * TILE)
+  })
+
+  it('puts a called piece back at its start when Pip dies', () => {
+    const rows = Array.from({ length: 13 }, () => '.'.repeat(30))
+    rows[11] = '.S' + '.'.repeat(26) + 'F.'
+    rows[12] = '#'.repeat(10) + '.'.repeat(9) + '#'.repeat(11)
+    const pitLift: CargoSpec = {
+      look: 'pallet',
+      col: 10,
+      row: 12,
+      cols: 4,
+      rows: 1,
+      path: { axis: 'y', tiles: -4, speed: 4, holdF: 0 },
+      calls: { by: 'rider', returnAfterF: 60 },
+    }
+    const sim = createSim(parseLevel(rows), undefined, { cargo: [pitLift] })
+    const c = sim.cargo.cargo[0]
+    until(sim, () => sim.player.grounded)
+    walkToX(sim, 11 * TILE)
+    until(sim, () => c.y === 8 * TILE && sim.cargoRiding === 0, () => ({}), 100)
+    expect(c.y).toBe(8 * TILE)
+    for (let f = 0; f < 300 && sim.deaths === 0; f++) step(sim, { right: true })
+    expect(sim.deaths).toBe(1)
+    expect([c.x, c.y, c.prevX, c.prevY]).toEqual([10 * TILE, 12 * TILE, 10 * TILE, 12 * TILE])
+    expect([c.callState, c.callOffF, c.callLeftFarF, c.callFarF]).toEqual([0, -1, -1, -1])
+  })
+
+  it('lets a solid called piece come down over Pip without crushing or moving him', () => {
+    const stack: HungCargo = {
+      look: 'container',
+      col: 20,
+      row: 8,
+      cols: 2,
+      rows: 4,
+      solid: true,
+      path: { axis: 'y', tiles: -4, speed: 4, holdF: 0, farHoldF: 220 },
+      calls: { by: 'leaving', cargo: 0, afterF: 10 },
+    }
+    const sim = simOn(plain(), [lift, stack], { x: 5 * TILE + 20, y: 12 * TILE })
+    until(sim, () => sim.cargo.cargo[0].y === 8 * TILE && sim.cargoRiding === 0)
+    for (let f = 0; f < 100 && sim.cargo.cargo[0].callOffF < 0; f++) step(sim, { right: true })
+    const c1 = sim.cargo.cargo[1]
+    until(sim, () => c1.y === 4 * TILE, () => ({}), 120)
+    // Walk under the raised stack and stand there while it comes down.
+    walkToX(sim, 20 * TILE + 16)
+    until(sim, () => c1.y === 8 * TILE, () => ({}), 400)
+    expect(sim.deaths).toBe(0)
+    expect(sim.player.y + sim.player.h).toBe(12 * TILE)
+    expect(overlapsSolid({ x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h }, sim.map)).toBe(false)
+  })
+
+  it('carries an Echo placed on a moving called deck with the deck', () => {
+    const deck: CargoSpec = {
+      look: 'pallet',
+      col: 2,
+      row: 9,
+      cols: 4,
+      rows: 1,
+      path: { axis: 'x', tiles: 4, speed: 1, holdF: 0 },
+      calls: { by: 'rider', returnAfterF: 60 },
+    }
+    const sim = simOn(plain(), [deck], { x: 2 * TILE + 20, y: 9 * TILE }, { momentumEcho: true })
+    until(sim, () => sim.cargoRiding === 0, () => ({}), 30)
+    const c = sim.cargo.cargo[0]
+    until(sim, () => c.x > 2 * TILE + 2, () => ({}), 30)
+    step(sim, { echoPressed: true })
+    expect(sim.field.echoes).toHaveLength(1)
+    const echo = sim.field.echoes[0]
+    expect(echo.vx).toBe(c.x - c.prevX)
+    const dx = echo.x - c.x
+    for (let f = 0; f < 20; f++) {
+      step(sim)
+      expect(echo.x - c.x).toBe(dx)
     }
   })
 })

@@ -20,6 +20,13 @@ import { createSim, stepSim } from '../game/sim.ts'
 import { autopilotDecision, resolveEchoPlacements } from './autopilot.ts'
 import { findPits, profileMap, requireEchoAnswer, type LevelToolkitProfile, type ScriptedDriver } from './level.ts'
 
+/**
+ * Whether the run holds the sprint key: `true` or `false` forces it on every frame, and `'route'` lets
+ * a scripted route press it itself — a route that holds the key for some jumps and lets it go for
+ * others (2-2's slow Echoes) can be played no other way.
+ */
+export type SprintMode = boolean | 'route'
+
 /** Half the 6 f coyote and jump-buffer windows: the guide's jitter tolerance. */
 export const JITTER_F = 3
 /** The delays the clear must survive: 0 through `JITTER_F` frames late. */
@@ -97,7 +104,7 @@ function drive(
   collectSafe: boolean,
   maxFrames: number,
   driverFactory?: () => ScriptedDriver,
-  sprint = true,
+  sprint: SprintMode = true,
 ): Drive {
   requireEchoAnswer(profile)
   const map = profileMap(profile)
@@ -117,7 +124,7 @@ function drive(
   const scripted = driverFactory?.() ?? null
 
   for (let frame = 0; frame < maxFrames; frame++) {
-    let decision: { left: boolean; right: boolean; jump: boolean; jumpPressed: boolean; echoPressed: boolean }
+    let decision: { left: boolean; right: boolean; jump: boolean; jumpPressed: boolean; echoPressed: boolean; sprint?: boolean }
     if (scripted !== null) {
       decision = scripted.input(sim)
     } else {
@@ -151,7 +158,7 @@ function drive(
       right: decision.right,
       jump: decision.jump,
       jumpPressed,
-      sprint,
+      sprint: sprint === 'route' ? decision.sprint === true : sprint,
       echoPressed: decision.echoPressed,
     })
     if (collectSafe && isSafeFrame(sim.player, map, sim.enemies.enemies, pits)) safeFrames.push(frame)
@@ -171,7 +178,7 @@ export function runWithJumpDelay(
   profile: LevelToolkitProfile,
   delayF: number,
   driverFactory?: () => ScriptedDriver,
-  sprint = true,
+  sprint: SprintMode = true,
 ): JitterRun {
   const run = drive(profile, delayF, false, 4000, driverFactory, sprint)
   return {
@@ -193,12 +200,13 @@ export interface JitterReport {
 
 /**
  * The whole jitter check over the guide's 0–3 frame delays. It holds the sprint key; `sprint: false` plays
- * a scripted route that never sprints at its own speed instead.
+ * a scripted route that never sprints at its own speed instead, and `sprint: 'route'` plays a scripted
+ * route that presses the key itself.
  */
 export function jitterClear(
   profile: LevelToolkitProfile,
   driverFactory?: () => ScriptedDriver,
-  sprint = true,
+  sprint: SprintMode = true,
 ): JitterReport {
   const runs = JUMP_DELAYS.map((delay) => runWithJumpDelay(profile, delay, driverFactory, sprint))
   const base = runs[0].firstJumpFrame
@@ -232,8 +240,9 @@ export function safeSpotGaps(anchors: readonly number[]): SafeSpotGap[] {
 export function safeSpotReport(
   profile: LevelToolkitProfile,
   driverFactory?: () => ScriptedDriver,
+  sprint: SprintMode = true,
 ): SafeSpotReport {
-  const run = drive(profile, 0, true, 4000, driverFactory)
+  const run = drive(profile, 0, true, 4000, driverFactory, sprint)
   if (!run.won) {
     return { applicable: false, gaps: [], longestSeconds: 0, passes: false }
   }

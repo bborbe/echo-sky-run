@@ -383,6 +383,33 @@ export interface Shallows {
   readonly row: number
 }
 
+/**
+ * A winch house: solid tiles drawn as a timber shed, with one open hoist shaft through it for each
+ * entry of `shafts` (the columns the map leaves empty), where a container is lifted up out of the yard.
+ * The bottom of the box is the shed's eave, so from the yard the player sees the roof's edge and the
+ * wall and winch behind it, never a wall of crates.
+ */
+export interface WinchHouse extends TileRegion {
+  readonly shafts: readonly { readonly fromCol: number; readonly toCol: number }[]
+}
+
+/** The hatch in a dock where a lift rests: an opening in the dock's own row, so the lift can be seen in it. */
+export interface Hatch {
+  readonly fromCol: number
+  readonly toCol: number
+  readonly row: number
+}
+
+/**
+ * A piece of moving cargo that pours water: a solid container hoisted out of the harbour, off whose
+ * underside a curtain of spray falls while it is lifted, and which splashes when Pip passes through it.
+ * Scenery with a sound (`src/game/harbour-watch.ts`): no run ever changes because of one.
+ */
+export interface CargoSpray {
+  /** The piece, as its place in the level's `cargo`. */
+  readonly cargo: number
+}
+
 /** A dry dock lying empty: solid ground at `floorRow` drawn as wet stone, and its stepped wall behind, up to `rimRow`. */
 export interface Basin {
   readonly fromCol: number
@@ -401,6 +428,23 @@ export interface BuoyLine {
   readonly waterY: number
 }
 
+/**
+ * A signal that says "now": a lamp under a roof that lights up, and rings, while a piece of moving cargo
+ * stands at the far end of its path. It goes out as the piece sets off again. Like the buoys it is scenery
+ * with a sound: it reads the cargo's clock and changes nothing.
+ */
+export interface CargoSignal {
+  /** The piece it speaks for, as its place in the level's `cargo`. A ship has no clock and no signal. */
+  readonly cargo: number
+  /** The lamp's middle, in tiles, and the last solid row above it. */
+  readonly col: number
+  readonly row: number
+  /** An arrow beside the lamp that says which way to go. It is there all the time and lights up with the lamp. */
+  readonly points?: 'left' | 'right'
+  /** Frames after the arrival at which it lights up; 0 when absent. */
+  readonly afterF?: number
+}
+
 /** Brasswater Harbour's look: riveted docks over open turquoise water, an airship at its mooring. */
 export interface HarbourKit {
   readonly name: 'brasswater-harbour'
@@ -409,8 +453,16 @@ export interface HarbourKit {
   /** Solid tiles drawn as a ship's side, her deck at the top. */
   readonly hulls?: readonly TileRegion[]
   readonly shallows?: readonly Shallows[]
+  /** Solid ground at `row` drawn as a low dock at low tide: wet boards under a shallow film of water in front of Pip. */
+  readonly lowDock?: readonly Shallows[]
   readonly basins?: readonly Basin[]
   readonly buoys?: BuoyLine
+  readonly signals?: readonly CargoSignal[]
+  /** The shed over the yard, drawn as a building, and the hatches where its lifts rest. */
+  readonly winchHouses?: readonly WinchHouse[]
+  readonly hatches?: readonly Hatch[]
+  /** Containers hoisted out of the water: the curtain of spray under one, and its splash as Pip passes. */
+  readonly sprays?: readonly CargoSpray[]
   /**
    * What the board at the level's `i` teaches. Absent is the Echo lesson every kit shares; `ride` is the
    * run key's: two riders start together, and the one whose Echo was left with the run key held gets far.
