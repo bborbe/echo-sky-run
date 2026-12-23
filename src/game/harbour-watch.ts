@@ -1,11 +1,12 @@
 // What Brasswater Harbour hears and shows of a run, read off the simulation after each fixed step: which
-// bell buoy Pip or his Echo has just passed, which cargo signal has just lit up, and whether he stands in the
-// shallows. It only looks. The simulation does not know the buoys and signals exist, so a run with them is the
+// bell buoy Pip or his Echo has just passed, which cargo signal has just lit up, whether he stands in the
+// shallows, and where a gull's dive has gone into the sea. It only looks. The simulation does not know the buoys and signals exist, so a run with them is the
 // run without them, frame for frame.
 
-import type { BuoyLine, CargoSignal, CargoSpray, Shallows } from '../levels/art-kit.ts'
+import type { BuoyLine, CargoSignal, CargoSpray, GullSea, Shallows } from '../levels/art-kit.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { cargoFarF, type Cargo } from './cargo.ts'
+import type { Enemy } from './enemies.ts'
 import type { SimState } from './sim.ts'
 
 /** The notes of a buoy row, in semitones over its first bell: one higher each time, in the harbour track's own key. */
@@ -39,11 +40,34 @@ export function signalLitF(signal: CargoSignal, cargo: readonly Cargo[], frame: 
   return Math.max(-1, cargoFarF(spec.path, frame) - (signal.afterF ?? 0))
 }
 
+/** How far under the Echo a gull aims at the water lies at least, in px: it never sinks before it has passed the ghost. */
+const SEA_UNDER_TARGET_PX = 14
+
+/**
+ * The height at which a gull meets the sea, in px under the level's top; `Infinity` where there is none under it. An
+ * Echo that glides lower than `waterY` has the water under it all the same, so a gull that can still hurt its rider
+ * is always drawn whole.
+ */
+export function gullSeaLine(sea: GullSea | undefined, gull: Enemy): number {
+  if (sea === undefined || gull.kind !== 'hook-gull') return Infinity
+  const col = Math.floor((gull.x + gull.w / 2) / TILE)
+  if (col < sea.fromCol || col > sea.toCol) return Infinity
+  return Math.max(sea.waterY, (gull.targetY ?? -Infinity) + SEA_UNDER_TARGET_PX)
+}
+
+/** Where and when a gull went into the sea. */
+export interface GullPlunge {
+  readonly x: number
+  readonly y: number
+  readonly frame: number
+}
+
 export interface HarbourParts {
   readonly buoys?: BuoyLine
   readonly signals?: readonly CargoSignal[]
   readonly shallows?: readonly Shallows[]
   readonly sprays?: readonly CargoSpray[]
+  readonly gullSea?: GullSea
 }
 
 export class HarbourWatch {
@@ -61,12 +85,19 @@ export class HarbourWatch {
   sprayed = false
   /** A sprayed container started up off its berth on this step, the water pouring off its underside. */
   poured = false
+  /** A diving gull went into the sea on this step. */
+  plunged = false
+  /** The last such plunge, or null before the first. */
+  plunge: GullPlunge | null = null
 
   private readonly at: readonly number[]
   private readonly shallows: readonly Shallows[]
   private readonly signals: readonly CargoSignal[]
   private readonly sprays: readonly CargoSpray[]
   private readonly inSpray: boolean[]
+  private readonly sea: GullSea | undefined
+  /** Whether each enemy, by its place in the sim's list, was in the sea on the step before. */
+  private readonly inSea: boolean[] = []
   private rings = 0
   private deaths: number
   private pipX: number
@@ -78,6 +109,7 @@ export class HarbourWatch {
     this.shallows = parts.shallows ?? []
     this.signals = parts.signals ?? []
     this.sprays = parts.sprays ?? []
+    this.sea = parts.gullSea
     this.inSpray = this.sprays.map(() => false)
     this.rungAt = this.at.map(() => -1)
     this.deaths = sim.deaths
@@ -121,6 +153,21 @@ export class HarbourWatch {
         c.y !== home && bottom < floor && p.x + PLAYER_W > c.x && p.x < c.x + c.w && p.y + p.h > bottom && p.y < floor
       if (inside && !this.inSpray[i]) this.sprayed = true
       this.inSpray[i] = inside
+    }
+
+    this.plunged = false
+    if (this.sea !== undefined) {
+      const enemies = sim.enemies.enemies
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i]
+        const line = gullSeaLine(this.sea, e)
+        const under = !e.dead && e.y + e.h > line
+        if (under && this.inSea[i] !== true && (e.dive ?? 0) > 0) {
+          this.plunged = true
+          this.plunge = { x: e.x + e.w / 2, y: line, frame: sim.frames }
+        }
+        this.inSea[i] = under
+      }
     }
 
     this.wading = false

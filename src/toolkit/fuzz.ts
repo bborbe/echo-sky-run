@@ -17,9 +17,9 @@
  */
 
 import { moveBox, overlapsSolid } from '../physics/collision.ts'
-import { PLAYER_W } from '../physics/constants.ts'
-import { createSim, stepSim, type SimInput, type SimRules } from '../game/sim.ts'
-import { parseLevel, type TileMap } from '../physics/tilemap.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
+import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
+import { isRigging, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 
 /** Runs and length. Sixteen runs of 40 s reaches the late stretch on a lucky line. */
 export const FUZZ_RUNS = 16
@@ -41,6 +41,14 @@ export interface FuzzOptions {
    * need sixteen.
    */
   readonly rulesFor: () => SimRules
+  /**
+   * Spread the runs over the level: the first begins at the start, the next at the first flag, and so on through
+   * the flags and then these spots (a column, and the row his feet are at), with every flag claimed. For a level
+   * a random player does not get far into. Absent begins every run at the start.
+   */
+  readonly spots?: readonly { readonly col: number; readonly row: number }[]
+  /** Sees the sim after every step: how a test reads where the runs got to. */
+  readonly watch?: (sim: SimState) => void
 }
 
 export type FuzzKind = 'inside-solid' | 'frozen' | 'threw'
@@ -80,6 +88,31 @@ export function randomInput(rand: () => number): SimInput {
   }
 }
 
+/** A random input for a map with nets: Up and Down draw after the six keys, Up more often, or he never gets up one. */
+export function randomClimbInput(rand: () => number): SimInput {
+  return { ...randomInput(rand), up: rand() < 0.6, down: rand() < 0.15 }
+}
+
+/** True when the map holds a rope net. */
+function hasNet(map: TileMap): boolean {
+  for (let row = 0; row < map.rows; row++) for (let col = 0; col < map.cols; col++) if (isRigging(tileAt(map, col, row))) return true
+  return false
+}
+
+/** Put Pip at place `n` of the start, the flags and `spots`, with the flags up to it claimed. */
+function beginAt(sim: SimState, n: number, spots: NonNullable<FuzzOptions['spots']>): void {
+  if (n === 0) return
+  const spot = spots[n - 1 - sim.checkpoints.length]
+  const flag = sim.checkpoints[Math.min(n, sim.checkpoints.length) - 1]
+  sim.player.x = spot === undefined ? flag!.x : spot.col * TILE + (TILE - PLAYER_W) / 2
+  sim.player.y = (spot === undefined ? flag!.y + TILE : spot.row * TILE) - sim.player.h
+  if (flag === undefined) return
+  sim.respawn = { x: flag.x, y: flag.y }
+  sim.checkpoint = flag
+  sim.nextCheckpointIndex = Math.min(n, sim.checkpoints.length - 1)
+  sim.nextCheckpoint = sim.checkpoints[sim.nextCheckpointIndex] ?? null
+}
+
 /**
  * True when the player cannot move more than `FROZEN_SLACK_PX` in either horizontal direction.
  *
@@ -108,12 +141,14 @@ export function fuzzLevel(rows: readonly string[], options: FuzzOptions): FuzzFi
   const runs = options.runs ?? FUZZ_RUNS
   const frames = options.frames ?? FUZZ_FRAMES
   const map = parseLevel(rows)
+  // Only a map with a net draws Up and Down, so every other level keeps the random stream it always had.
+  const nextInput = hasNet(map) ? randomClimbInput : randomInput
   const findings: FuzzFinding[] = []
 
   for (let run = 0; run < runs; run++) {
     const seed = 0x13 + run * 7919
     const rand = mulberry32(seed)
-    let input = randomInput(rand)
+    let input = nextInput(rand)
     let framesSinceChange = 0
     // The window's anchor: the spot Pip has to leave to prove he is not stuck.
     let anchorX = Number.NaN
@@ -122,15 +157,18 @@ export function fuzzLevel(rows: readonly string[], options: FuzzOptions): FuzzFi
 
     try {
       const sim = createSim(map, undefined, options.rulesFor())
+      const { spots } = options
+      if (spots !== undefined) beginAt(sim, run % (1 + sim.checkpoints.length + spots.length), spots)
       for (let frame = 0; frame < frames; frame++) {
         // Hold an input for a stretch, then pick a new one: frame-by-frame noise is not a player.
         if (framesSinceChange >= 8 + Math.floor(rand() * 12)) {
-          input = randomInput(rand)
+          input = nextInput(rand)
           framesSinceChange = 0
         }
         framesSinceChange += 1
 
         stepSim(sim, input)
+        options.watch?.(sim)
 
         const p = sim.player
         if (overlapsSolid({ x: p.x, y: p.y, w: PLAYER_W, h: p.h }, map)) {

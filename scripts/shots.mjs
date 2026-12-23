@@ -105,6 +105,15 @@ const POSES = [
   { name: '2-2-yard', query: '?level=2-2&x=1760&y=592' },
   { name: '2-2-moment', query: '?level=2-2&x=2432&y=528' },
   { name: '2-2-far-dock', query: '?level=2-2&x=2656&y=416' },
+  // 2-3's: the spawn with the first net, the container, the gull in its hatch, the bot's deck, the zigzag, the quay
+  // with the gull over the sea, and the ship.
+  { name: '2-3', query: '?level=2-3' },
+  { name: '2-3-container', query: '?level=2-3&x=400&y=1026' },
+  { name: '2-3-hatch', query: '?level=2-3&x=846&y=962' },
+  { name: '2-3-bot', query: '?level=2-3&x=1200&y=786' },
+  { name: '2-3-nets', query: '?level=2-3&x=1616&y=610' },
+  { name: '2-3-moment', query: '?level=2-3&x=2128&y=514' },
+  { name: '2-3-ship', query: '?level=2-3&x=2560&y=178' },
   // The old 1-4's own palette: the furnace-amber sky and the charcoal ground from the spawn.
   { name: 'old-1-4', query: '?level=test-old-1-4' },
 

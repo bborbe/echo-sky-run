@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PLAYER_W } from '../physics/constants.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { findPits, maxJumpReach } from './level.ts'
 import { sweepNoEcho } from './no-echo.ts'
@@ -48,5 +48,21 @@ describe('the no-Echo bypass sweep', () => {
     // the three moving speeds.
     const perColumn = 2 * (4 * 3 + 3 * 3)
     expect(sweep.attempts).toBe(columns * perColumn)
+  })
+
+  it('launches from the top of a bank that rises over the spawn’s row, and from the plank at its end', () => {
+    const pit = { firstCol: 14, lastCol: 26, widthPx: 13 * TILE }
+    const at = (net: number): readonly string[] =>
+      Array.from({ length: 14 }, (_, row) =>
+        Array.from({ length: 40 }, (_, col) => {
+          if (row >= 6 && ((col >= 8 && col < 14) || col > 26)) return '#'
+          if (row === 6 && col === 14) return '='
+          if (row === 13 && col < 8) return '#'
+          if (row === 12 && col === 2) return 'S'
+          return col === net && row >= 2 && row <= 7 ? 'R' : '.'
+        }).join(''))
+    // Twelve tiles of air behind the plank: too far for a jump, and near enough to catch a net on the way.
+    expect(sweepNoEcho(parseLevel(at(-1)), pit, 40).clears).toEqual([])
+    expect(sweepNoEcho(parseLevel(at(18)), pit, 40).clears.length).toBeGreaterThan(0)
   })
 })
