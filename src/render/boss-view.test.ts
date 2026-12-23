@@ -76,10 +76,18 @@ describe('the single-box boss view is only for a boss without its own sprites', 
     expect(painter.bossAnimation()).toBeNull()
   })
 
-  it('still draws the Clockwork Baron in 1-B', () => {
+  it('draws the Clockwork Baron box for a boss status without sprites of its own', () => {
+    const view = bossViewOf({
+      phase: 0, hp: 3, telegraph: null, frames: 0, hitsLanded: 0, damageTaken: 0, intro: false, invulnFrames: 0, window: null,
+    })
+    expect(view).toBeDefined()
+    expect(view?.y).toBe(160)
+  })
+
+  it('draws 1-B through the FISTS boss sprites, with no single-box view', () => {
     const { painter, drawn } = bossFrame(BARON_ROWS, '1-B')
-    expect(painter.bossAnimation()).toBe('baron-phase-1')
-    expect(drawn).toContain('baron-phase-1')
+    expect(painter.bossAnimation()).toBeNull()
+    expect(drawn.filter((name) => name.startsWith('baron-'))).toEqual([])
   })
 
   it('has no view for a level with no boss', () => {

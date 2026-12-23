@@ -7,6 +7,7 @@ import { simRulesFor } from './sim-rules.ts'
 import { LEVEL_ROWS as WELL_ROWS } from './test/test-warp-well.level.ts'
 import { WellPlayer } from './test/warp-well-player.ts'
 import { LEVEL_1_1_ROWS } from './level1-1.level.ts'
+import { LEVEL_ROWS as BARON_ROWS } from './levelBaron.level.ts'
 import { OLD_LEVEL_1_1_ROWS } from './fixtures/old-level1-1.ts'
 import { LEVEL_1_1_REPLAY } from './level1-1.replay.ts'
 import { decodeInputs, encodeInputs } from './replay-format.ts'
@@ -131,6 +132,18 @@ describe('challenge verification', () => {
     const altered = encodeInputs(inputs.map((input, index) => (index === 0 ? { ...input, left: true, right: true } : input)))
     expect(altered.startsWith('1xx')).toBe(true)
     expect(verifyChallenge({ ...RUN, inputs: altered }, MAP, '1-1')).not.toMatchObject({ reason: 'inputs are malformed' })
+  })
+})
+
+describe('a link from the old Baron fight', () => {
+  it('fails politely on the new 1-B: the old run never reaches its sealed goal', () => {
+    const map = parseLevel(BARON_ROWS)
+    const inputs: SimInput[] = Array.from({ length: 200 }, () => ({
+      left: false, right: true, jump: false, jumpPressed: false, sprint: false, echoPressed: false,
+    }))
+    const link: Challenge = { level: '1-B', frames: 200, inputs: encodeInputs(inputs, false) }
+    const verdict = verifyChallenge(link, map, '1-B')
+    expect(verdict).toEqual({ ok: false, reason: 'the run never reaches the goal' })
   })
 })
 

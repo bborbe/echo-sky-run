@@ -8,7 +8,7 @@
 
 import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
-import { LEVEL_ROWS } from '../levels/levelBaron.level.ts'
+import { OLD_BARON_ROWS } from './baron-room.ts'
 import { PISTON_EXTEND_PX, PISTON_H, PISTON_W, type BoxOut } from '../game/props.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import {
@@ -37,7 +37,7 @@ export interface BaronAutopilotRun {
 /** A sim on the arena level with a boss attached, the way `simRulesFor('1-B')` builds one. */
 export function createBaronSim(): { sim: SimState; field: BossField } {
   const field = createBossField()
-  const sim = createSim(parseLevel(LEVEL_ROWS), undefined, { boss: field })
+  const sim = createSim(parseLevel(OLD_BARON_ROWS), undefined, { boss: field })
   return { sim, field }
 }
 

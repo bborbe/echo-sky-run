@@ -109,18 +109,38 @@ function safeTarget(mid: number, ringX: number): number {
   return target
 }
 
-/** Run the fight with the scripted player. Deterministic: the same run twice gives the same result. */
-export function runFistsAutopilot(maxFrames = 12000): FistsAutopilotRun {
-  const { sim, field } = createFistsSim()
+/**
+ * The scripted player as one input per frame, for a sim the caller owns — the fight in the browser
+ * shell as well as the test. Deterministic: the same fight gives the same inputs.
+ */
+export interface FistsAutopilot {
+  /** The next frame's input, or NO_INPUT once the fight is won or the frame cap is reached. */
+  next(): SimInput
+  /** Frames of input handed out so far. */
+  readonly frames: number
+  /** True once the fight is won or the frame cap is reached. */
+  readonly done: boolean
+}
+
+/** A scripted player over the live `sim` and its FISTS `field`. */
+export function createFistsAutopilot(sim: SimState, field: FistsField, maxFrames = 12000): FistsAutopilot {
   const state: FistsState = field.state
   let activeRound = 1
   let mode: Mode = 'approach'
   let step = 0
-  let firstHitFrame = -1
-  const hitFrames: number[] = []
-  let goalAtHits = -1
   let frames = 0
+  let lastHits = state.hitsLanded
+  function next(): SimInput {
   while (frames < maxFrames && state.hp > 0) {
+    if (state.hitsLanded > lastHits) {
+      lastHits = state.hitsLanded
+      if (state.hp > 0) {
+        if (state.round === 1) mode = 'dodge'
+        else if (state.round === 2) mode = 'r2-idle'
+        else mode = 'r3-idle'
+        step = 0
+      }
+    }
     if (state.round !== activeRound) {
       activeRound = state.round
       mode = state.round === 2 ? 'r2-idle' : 'r3-idle'
@@ -316,26 +336,44 @@ export function runFistsAutopilot(maxFrames = 12000): FistsAutopilotRun {
         }
       }
     }
-    const beforeHits = state.hitsLanded
-    stepSim(sim, input)
     frames += 1
+    return input
+  }
+  return NO_INPUT
+  }
+  return {
+    next,
+    get frames(): number {
+      return frames
+    },
+    get done(): boolean {
+      return frames >= maxFrames || state.hp <= 0
+    },
+  }
+}
+
+/** Run the fight with the scripted player. Deterministic: the same run twice gives the same result. */
+export function runFistsAutopilot(maxFrames = 12000): FistsAutopilotRun {
+  const { sim, field } = createFistsSim()
+  const state: FistsState = field.state
+  const autopilot = createFistsAutopilot(sim, field, maxFrames)
+  let firstHitFrame = -1
+  const hitFrames: number[] = []
+  let goalAtHits = -1
+  while (!autopilot.done) {
+    const beforeHits = state.hitsLanded
+    stepSim(sim, autopilot.next())
     if (goalAtHits < 0 && sim.goalReached) goalAtHits = state.hitsLanded
     if (state.hitsLanded > beforeHits) {
       if (firstHitFrame < 0) firstHitFrame = sim.frames
       hitFrames.push(sim.frames)
-      if (state.hp > 0) {
-        if (state.round === 1) mode = 'dodge'
-        else if (state.round === 2) mode = 'r2-idle'
-        else mode = 'r3-idle'
-        step = 0
-      }
     }
   }
   return {
     won: state.round === 3 && state.hp <= 0,
     hits: state.hitsLanded,
     damageTaken: state.damageTaken,
-    frames,
+    frames: autopilot.frames,
     firstHitFrame,
     hitFrames,
     goalReached: sim.goalReached,

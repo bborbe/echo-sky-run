@@ -15,13 +15,13 @@ import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, 
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
-import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
 import { FISTS_ENTRANCE_LAND_F } from './boss/fists-entrance.ts'
 import { createFistsWinner, fistsFallCue, fistsWinner } from './boss/fists-fall.ts'
 import { timedDoorOpen } from './game/timed-door.ts'
 import { movingWallX } from './game/walls.ts'
-import type { BossField } from './boss/field.ts'
+import { createFistsAutopilot } from './boss/fists.autopilot.ts'
+import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { createSim, stepSim, warpReady, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
@@ -1827,8 +1827,8 @@ interface EchoSkyRunTestApi {
    */
   boss(): BossStatus | null
   /**
-   * Land the Baron's nine hits through the real hit path and mirror the finish transition, so a
-   * check can assert the ending the game shows without playing the fight frame by frame.
+   * Play the fight to its last hit with the scripted player through the real step, so a check can
+   * assert the ending the game shows without playing the fight frame by frame.
    */
   winBoss(): boolean
   /**
@@ -2065,25 +2065,18 @@ const api: EchoSkyRunTestApi = {
   state: snapshot,
   boss: () => (sim.boss === null ? null : sim.boss.status()),
   /**
-   * Land the Baron's nine hits through the real hit path, then mirror the frame loop's finish
-   * transition. A test seam: the browser check cannot play the fight frame by frame, so it jumps the
-   * fight to its end and asserts the ending the finish path shows.
+   * Win the FISTS fight through the real step with the scripted player, skipping the entrance. The
+   * sixth hit sets `goalReached` in the step and `advance` starts the short clear ending; the frame
+   * loop then plays his fall and shows the ending. A test seam: the browser check cannot play the
+   * fight frame by frame.
    */
   winBoss: () => {
-    const field = sim.boss as BossField | null
-    if (field === null) return false
-    let guard = 0
-    while (!baronDefeated(field.state) && guard < 30) {
-      const phase = baronPhase(field.state)
-      if (phase === null) break
-      field.state.invulnFrames = 0
-      applyBaronHit(field.state, phase.echoUse)
-      guard += 1
-    }
-    if (!baronDefeated(field.state)) return false
-    sim.goalReached = true
-    if (screen === 'level') show(isLastLevelOfWorld(currentLevel) ? 'ending' : 'results')
-    return true
+    const field = sim.boss as FistsField | null
+    if (field === null || field.beginEnding === undefined) return false
+    field.entranceStep?.(true)
+    const autopilot = createFistsAutopilot(sim, field)
+    while (!autopilot.done && !sim.goalReached) advance(autopilot.next())
+    return sim.goalReached && field.defeated()
   },
   doors: () =>
     sim.switches.doors.map((door) => ({
