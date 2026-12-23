@@ -22,6 +22,9 @@ export type Keys = Partial<SimInput>
 /** The x that puts his box in the middle of a column. */
 export const mid = (col: number): number => col * TILE + (TILE - PLAYER_W) / 2
 export const feet = ({ player: p }: SimState): number => p.y + p.h
+/** He is in the hatch, over the gull's place. The notch beside it is as high, and is not in it. */
+export const inHatch = (sim: SimState): boolean =>
+  feet(sim) <= HATCH.gullRow * TILE && (feet(sim) <= BOT_DECK_ROW * TILE || sim.player.x + PLAYER_W > HATCH.col * TILE)
 
 /** A run: the sim, the camera that follows it, and every key of every frame. */
 export class Run {

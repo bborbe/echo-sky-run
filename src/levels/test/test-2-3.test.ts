@@ -13,7 +13,7 @@ import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import {
   BOT_LURE, HATCH_LURE, HOPS, IDLE, MAP, MOMENT_LURE, RULES, Run, Watched, approach, beat1, beat2, beat3, beat4, beat5, beat6, feet,
-  hopTo, leapKeys, lure, mid, standingAt, HOP_DIRS,
+  hopTo, inHatch, leapKeys, lure, mid, standingAt, HOP_DIRS,
 } from './test-2-3-player.ts'
 import { COIN_RUN, SMALL_RUN } from './test-2-3.runs.ts'
 import {
@@ -64,7 +64,7 @@ function attempt(n: number, beat: (run: Run) => void, past: (run: Run) => boolea
   return { clean: run.hurtF === 0 && run.sim.deaths === deaths, pastF: watched.pastF }
 }
 
-const overHatch = (run: Run): boolean => feet(run.sim) <= HATCH.gullRow * TILE
+const overHatch = (run: Run): boolean => inHatch(run.sim)
 /** In the rigging. */
 const caught = (run: Run): boolean => run.sim.player.climb
 /** The bot is three tiles away behind him, running after the ghost. */

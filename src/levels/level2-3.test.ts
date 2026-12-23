@@ -15,7 +15,7 @@ import { resolveLevel } from './resolve.ts'
 import { createRouteDriver, type RouteWaypoint } from './scripted-route.ts'
 import { simRulesFor } from './sim-rules.ts'
 import { CARGO as ROOM_CARGO, LEVEL_META as ROOM_META, LEVEL_ROWS as ROOM_ROWS } from './test/test-2-3.level.ts'
-import { IDLE, RULES as ROOM_RULES, Run, feet, mid, standingAt } from './test/test-2-3-player.ts'
+import { IDLE, RULES as ROOM_RULES, Run, feet, inHatch, mid, standingAt } from './test/test-2-3-player.ts'
 
 // The room's own tests (`test/test-2-3.test.ts`) hold every window, leap and look of this layout. Here are the
 // shipped level's routes, and the first test ties the two maps together.
@@ -30,7 +30,7 @@ const ONE_ECHO_LIMIT_F = 180
 /** When the job of each lure is done, in the order of the level. */
 const JOBS: Readonly<Record<'hatch' | 'bot' | 'moment', (sim: SimState) => boolean>> = {
   // Over the gull's place, in the hatch.
-  hatch: (sim) => feet(sim) <= HATCH.gullRow * TILE,
+  hatch: inHatch,
   // On the lift, three rows up and out of the bot's reach.
   bot: (sim) => sim.cargoRiding === CARGO_INDEX.lift && feet(sim) <= (BOT_DECK_ROW - 3) * TILE,
   // In the rigging.

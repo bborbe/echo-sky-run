@@ -39,6 +39,7 @@ import {
 import { LEVEL_2_3_SPEC } from './level2-3.spec.ts'
 import { enemyFreeRows } from './record.ts'
 import { createRouteDriver, runScriptedRoute, type RouteWaypoint } from './scripted-route.ts'
+import { inHatch } from './test/test-2-3-player.ts'
 
 const MAP = profileMap(LEVEL_2_3_PROFILE)
 const IDLE = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
@@ -214,7 +215,7 @@ describe('level 2-3 passes the level toolkit', () => {
       if (input.echoPressed) echoes += 1
       const feet = sim.player.y + sim.player.h
       const life = sim.field.echoes.at(-1)?.life ?? 0
-      if (echoes === 1 && left.length === 0 && feet <= HATCH.gullRow * TILE) left.push(life)
+      if (echoes === 1 && left.length === 0 && inHatch(sim)) left.push(life)
       if (echoes === 2 && left.length === 1 && sim.cargoRiding === 1 && feet <= 47 * TILE) left.push(life)
     }
     expect(left).toHaveLength(2)
