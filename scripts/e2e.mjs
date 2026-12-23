@@ -379,17 +379,30 @@ try {
     for (let i = 0; i < data.length; i += 4) {
       if (data[i + 3] === 255) seen.add(`${data[i]},${data[i + 1]},${data[i + 2]}`)
     }
-    const rgb = (hex) => {
+    const channels = (hex) => {
       const n = parseInt(hex.slice(1), 16)
-      return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
     }
+    const rgb = (hex) => channels(hex).join(',')
     const p = api.palette
+    // With four worlds the panel lies over Pip as soon as he has walked a few pixels, within a tenth of a second.
+    // So he is also looked for through it, where he starts: the panel's ink (`INK.panel`) at `TILES_BOX_ALPHA`.
+    const panel = channels('#1C1826')
+    const under = channels(p.pip).map((v, c) => v * 0.2 + panel[c] * 0.8)
+    let pipUnderPanel = 0
+    for (let y = game.height >> 1; y < game.height; y++) {
+      for (let x = 0; x < game.width / 4; x++) {
+        const i = (y * game.width + x) * 4
+        if (under.every((v, c) => Math.abs(data[i + c] - v) <= 1.01)) pipUnderPanel++
+      }
+    }
     return {
       level: api.preview().level,
       ready: api.preview().ready,
       frames: api.state().frames,
       ground: seen.has(rgb(p.ground)),
-      player: seen.has(rgb(p.pip)),
+      player: seen.has(rgb(p.pip)) || pipUnderPanel >= 8,
+      pipUnderPanel,
     }
   })
   check(preview.level === '1-1', 'the tile view previews its focused level', JSON.stringify({ level: preview.level }))
