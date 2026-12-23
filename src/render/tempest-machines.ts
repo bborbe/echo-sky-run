@@ -74,6 +74,8 @@ interface Eel {
 export interface MachineMap {
   readonly still: readonly Run[]
   readonly flow: readonly Run[]
+  /** The flowing water that shows its marks: all but an eel's stretch, which has enough to say of its own. */
+  readonly marked: readonly Run[]
   readonly belts: readonly Run[]
   readonly saws: readonly { readonly col: number; readonly row: number; readonly top: boolean }[]
   readonly eels: readonly Eel[]
@@ -132,7 +134,19 @@ export function findMachines(map: TileMap): MachineMap {
       col = end
     }
   }
-  return { still, flow, belts, saws, eels }
+  const charged = new Set(eels.flatMap((eel) => eel.cells.map((c) => (c.y / TILE) * map.cols + c.x / TILE)))
+  const marked = flow.flatMap((run): Run[] => {
+    const parts: Run[] = []
+    for (let col = run.fromCol; col <= run.toCol; ) {
+      const dark = charged.has(run.row * map.cols + col)
+      let end = col + 1
+      while (end <= run.toCol && charged.has(run.row * map.cols + end) === dark) end++
+      if (!dark) parts.push({ ...run, fromCol: col, toCol: end - 1 })
+      col = end
+    }
+    return parts
+  })
+  return { still, flow, marked, belts, saws, eels }
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -146,9 +160,10 @@ export const PAIR_SIGNS: readonly (readonly string[])[] = [
   ['##...##', '###.###', '.#####.', '..###..', '.#####.', '###.###', '##...##'],
   ['#######', '#######', '##...##', '##...##', '##...##', '#######', '#######'],
 ]
-/** The plate a sign is shown on, its upper left corner at (x, y): cream with a dark sign, Echo blue while it is held. */
+/** The plate a sign is shown on: cream with a dark sign, Echo blue while it is held. */
 const PLATE = 11
-function drawPlate(ctx: Ctx, sign: number, x: number, y: number, held: boolean): void {
+function paintPlate(ctx: Ctx, sign: number, held: boolean): void {
+  const [x, y] = [0, 0]
   rect(ctx, OUTLINE, x, y, PLATE, PLATE)
   rect(ctx, held ? INK.echo : T.panel, x + 1, y + 1, PLATE - 2, PLATE - 2)
   paintMask(ctx, PAIR_SIGNS[sign % PAIR_SIGNS.length], { '#': T.hole }, x + 2, y + 2)
@@ -209,15 +224,15 @@ const WAVE_GAP = 32
 /** How long a sliding picture is, over its period: longer runs take a second one. */
 const STRIP = 512
 
-/** Two chevrons of foam and the wake they draw, for a current to the right. */
+/** Two chevrons of foam and the wake they draw, for a current to the right. A row of it has three marks at most, so no spot blinks faster than three times a second. */
 const FLOW_MARK = [
-  '................##....##....',
-  '.................##....##...',
-  '..................##....##..',
-  '.####..######......##....##.',
-  '..................##....##..',
-  '.................##....##...',
-  '................##....##....',
+  '................###....###....',
+  '.................###....###...',
+  '..................###....###..',
+  '.############......###....###.',
+  '..................###....###..',
+  '.................###....###...',
+  '................###....###....',
 ]
 /** A wave that breaks to the right: a long back, a steep front with its lip over it. */
 const FLOW_WAVE = ['.................#####..........', '............###########.........', '################################']
@@ -258,17 +273,15 @@ export class TempestMachines {
     }
     const moved = still ? 0 : frames
     for (const run of found.still) if (run.surface === true) this.slide(ctx, 'still-wave', WAVE_GAP, 3, run, 0, 0, viewW, camX, camY)
-    for (const run of found.flow) {
-      const travel = run.dir * FLOW_ECHO_DRIFT_PX_F * moved
-      this.slide(ctx, run.dir > 0 ? 'flow-right' : 'flow-left', FLOW_GAP, 7, run, 6, travel + run.row * 25, viewW, camX, camY)
-      if (run.surface === true) this.slide(ctx, run.dir > 0 ? 'wave-right' : 'wave-left', WAVE_GAP, 3, run, 0, travel, viewW, camX, camY)
-    }
+    const flown = FLOW_ECHO_DRIFT_PX_F * moved
+    for (const run of found.marked) this.slide(ctx, run.dir > 0 ? 'flow-right' : 'flow-left', FLOW_GAP, 7, run, 6, run.dir * flown + run.row * 25, viewW, camX, camY)
+    for (const run of found.flow) if (run.surface === true) this.slide(ctx, run.dir > 0 ? 'wave-right' : 'wave-left', WAVE_GAP, 3, run, 0, run.dir * flown, viewW, camX, camY)
     for (const eel of found.eels) this.drawEel(ctx, eel, state, seen)
     for (const run of found.belts) this.slide(ctx, run.dir > 0 ? 'belt-right' : 'belt-left', BELT_GAP, 9, run, 3, run.dir * CONVEYOR_PIP_SPEED_PX_F * moved, viewW, camX, camY)
     const saw = sawSays(frames)
     if (saw !== 'in') {
-      // One turn from tooth to tooth in 24 frames, so no spot of the rim changes more than three times a second.
-      const step = saw === 'warning' ? 0 : still ? 0 : Math.floor(frames / 4) % SAW_STEPS
+      // From tooth to tooth in 36 frames, so with its coming and going no spot changes more than three times a second.
+      const step = saw === 'warning' || still ? 0 : Math.floor(frames / 6) % SAW_STEPS
       for (const s of found.saws) {
         const [x, y] = [s.col * TILE, s.row * TILE]
         if (!seen(x - 1, y - 1, TILE + 2, TILE + 2)) continue
@@ -330,10 +343,10 @@ export class TempestMachines {
     rect(ctx, P.pipe, x + 5, y, 6, TILE)
     rect(ctx, P.pipeDark, x + 11, y, 1, TILE)
     rect(ctx, T.hole, x + 7, y, 2, TILE)
-    for (const [end, at] of [[saw(row - 1), y], [saw(row + 1), y + TILE - 3]] as const) {
+    for (const [end, at] of [[saw(row - 1), y], [saw(row + 1), y + TILE - 4]] as const) {
       if (end) continue
-      rect(ctx, OUTLINE, x + 2, at, 12, 3)
-      for (let i = 0; i < 10; i++) if (Math.floor(i / 2) % 2 === 0) rect(ctx, T.hazard, x + 3 + i, at + 1, 1, 1)
+      rect(ctx, OUTLINE, x + 1, at, 14, 4)
+      for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) if (Math.floor((i + j) / 2) % 2 === 0) rect(ctx, T.hazard, x + 2 + i, at + 1 + j, 1, 1)
     }
     if (!saw(row - 1)) {
       rect(ctx, OUTLINE, x + 4, y + 3, 8, 6)
@@ -362,8 +375,8 @@ export class TempestMachines {
     if (strip === undefined) {
       const [canvas, ctx] = canvasOf(STRIP + gap, h)
       const [mask, ink]: readonly [readonly string[], string] =
-        name === 'flow-right' ? [FLOW_MARK, P.water]
-        : name === 'flow-left' ? [mirror(FLOW_MARK), P.water]
+        name === 'flow-right' ? [FLOW_MARK, P.foam]
+        : name === 'flow-left' ? [mirror(FLOW_MARK), P.foam]
         : name === 'wave-right' ? [FLOW_WAVE, P.waterLit]
         : name === 'wave-left' ? [mirror(FLOW_WAVE), P.waterLit]
         : name === 'still-wave' ? [STILL_WAVE, P.waterLit]
@@ -404,7 +417,11 @@ export class TempestMachines {
     if (phase !== 'calm') {
       ctx.globalAlpha = phase === 'shock' ? 1 : bright ? 0.9 : 0.35
       const picture = this.chargePicture(phase)
-      for (const c of eel.cells) ctx.drawImage(picture, ((c.x / TILE) % CHARGE_TILES) * TILE, ((c.y / TILE) % 2) * TILE, TILE, TILE, c.x, c.y, TILE, TILE)
+      for (const c of eel.cells) {
+        // Under the water's skin, not over it.
+        const skin = c.y === top || tileAt(state.map, c.x / TILE, c.y / TILE - 1) === '.' ? 3 : 0
+        ctx.drawImage(picture, ((c.x / TILE) % CHARGE_TILES) * TILE, ((c.y / TILE) % 2) * TILE + skin, TILE, TILE - skin, c.x, c.y + skin, TILE, TILE - skin)
+      }
       ctx.globalAlpha = 1
     }
     for (const post of postsOf(eel)) {
@@ -413,7 +430,7 @@ export class TempestMachines {
       for (let i = 0; i < n; i++) rect(ctx, i >= lit ? T.bodyDeep : phase === 'shock' ? '#FFFFFF' : phase === 'announcement' || i === n - 1 ? T.hazard : T.glass, post.x + 1, post.y + post.h - 4 - i * 4, POST_W - 2, 3)
     }
     // It lives in the middle of its stretch, and hangs there against the current. It never leaves the water.
-    const sway = phase === 'shock' || still ? 0 : Math.floor(state.frames / 14) % EEL_FRAMES
+    const sway = phase !== 'calm' || still ? 0 : Math.floor(state.frames / 20) % EEL_FRAMES
     const picture = this.eelPicture(phase, eel.dir, sway)
     const x = eel.col * TILE + TILE / 2 - EEL_W / 2
     const y = eel.row * TILE + TILE / 2 - EEL_H / 2
@@ -503,9 +520,15 @@ export class TempestMachines {
     return picture
   }
 
-  /** The lamp over a saw: orange from the first of its warning to the last of its cut. */
+  /** A saw's lamp: orange from the first of its warning to the last of its cut, then in the hub of its topmost blade. */
   private drawSawLamp(ctx: Ctx, col: number, row: number, look: 'out' | 'warning'): void {
-    const [x, y] = [col * TILE + 5, row * TILE + (look === 'out' ? 6 : 4)]
+    if (look === 'out') {
+      const [cx, cy] = [col * TILE + 8, row * TILE + 8]
+      for (const [dy, half] of [[-3, 1], [-2, 2], [-1, 3], [0, 3], [1, 2], [2, 1]]) rect(ctx, T.hazard, cx - half, cy + dy, half * 2, 1)
+      rect(ctx, P.lampLit, cx - 1, cy - 2, 2, 1)
+      return
+    }
+    const [x, y] = [col * TILE + 5, row * TILE + 4]
     rect(ctx, OUTLINE, x - 1, y - 1, 8, 6)
     rect(ctx, T.hazard, x, y, 6, 4)
     rect(ctx, P.lampLit, x + 1, y + 1, 2, 1)
@@ -532,14 +555,16 @@ export class TempestMachines {
     rect(ctx, T.trim, sw.x + 2, foot - 5, 12, 3)
     rect(ctx, T.trimDark, sw.x + 2, foot - 2, 12, 1)
     const up = held ? 2 : 6
-    rect(ctx, OUTLINE, sw.x + 2, foot - 7 - up, 12, up + 1)
+    rect(ctx, OUTLINE, sw.x + 3, foot - 7 - up, 10, 1)
+    rect(ctx, OUTLINE, sw.x + 2, foot - 6 - up, 12, up)
     rect(ctx, held ? INK.echoRim : INK.echo, sw.x + 3, foot - 6 - up, 10, up)
+    if (!held) rect(ctx, INK.echoRim, sw.x + 4, foot - 6 - up, 5, 1)
     if (!held) rect(ctx, INK.echoDeep, sw.x + 3, foot - 8, 10, 1)
     // The sign hangs where Pip or an Echo on the button does not cover it, when there is room.
     const col = Math.floor(sw.x / TILE)
     const row = Math.floor(sw.y / TILE)
     const free = [1, 2].every((k) => row - k >= 0 && !isSolid(tileAt(state.map, col, row - k)))
-    drawPlate(ctx, sign, sw.x + 3, free ? sw.y - 26 : sw.y - PLATE + 2, held)
+    this.drawPlate(ctx, sign, sw.x + 3, free ? sw.y - 26 : sw.y - PLATE + 2, held)
   }
 
   /** The gate of a switch: upright bars with the switch's sign on them. Open, the bars are gone into the lintel and the way is free. */
@@ -549,7 +574,7 @@ export class TempestMachines {
     if (door.open) {
       rect(ctx, OUTLINE, x + JAMB, y, w - 2 * JAMB, 5)
       for (let i = JAMB + 1; i < w - JAMB; i += 3) rect(ctx, T.trimLit, x + i, y, 1, 4)
-      drawPlate(ctx, sign, x + 3, y, true)
+      this.drawPlate(ctx, sign, x + 3, y, true)
       return
     }
     rect(ctx, T.hole, x + JAMB, y, w - 2 * JAMB, h)
@@ -561,7 +586,7 @@ export class TempestMachines {
       rect(ctx, OUTLINE, x + JAMB, y + at - 1, w - 2 * JAMB, 5)
       rect(ctx, T.trim, x + JAMB, y + at, w - 2 * JAMB, 3)
     }
-    drawPlate(ctx, sign, x + 3, y + 18, false)
+    this.drawPlate(ctx, sign, x + 3, y + 18, false)
   }
 
   /**
@@ -581,7 +606,9 @@ export class TempestMachines {
         rect(ctx, T.panelDark, x + JAMB, y + j, w - 2 * JAMB, 2)
         rect(ctx, T.trimDark, x + JAMB, y + j + 2, w - 2 * JAMB, 1)
       }
-      for (let i = 0; i < w - 2 * JAMB; i++) for (let j = 0; j < 5; j++) rect(ctx, Math.floor((i + j) / 3) % 2 === 0 ? T.hazard : T.hazardDark, x + JAMB + i, y + h - 6 + j, 1, 1)
+      ctx.drawImage(this.picture('shutter foot', w - 2 * JAMB, 5, (c) => {
+        for (let i = 0; i < w - 2 * JAMB; i++) for (let j = 0; j < 5; j++) rect(c, Math.floor((i + j) / 3) % 2 === 0 ? T.hazard : T.hazardDark, i, j, 1, 1)
+      }), x + JAMB, y + h - 6)
     }
     const step = (h - 4) / DOOR_LAMPS
     for (let i = 0; i < DOOR_LAMPS; i++) {
@@ -590,7 +617,24 @@ export class TempestMachines {
       const at = Math.round(y + h - 3 - (i + 1) * step) + 2
       for (const side of [x + 1, x + w - JAMB + 1]) rect(ctx, ink, side, at, JAMB - 2, Math.floor(step) - 2)
     }
-    if (door.switched === true) drawPlate(ctx, signOf(state, door), x + 3, open ? y : y + 18, open)
+    if (door.switched === true) this.drawPlate(ctx, signOf(state, door), x + 3, open ? y : y + 18, open)
+  }
+
+  /** A small picture that is painted once and kept. */
+  private picture(key: string, w: number, h: number, paint: (ctx: Ctx) => void): HTMLCanvasElement {
+    let picture = this.pictures.get(key)
+    if (picture === undefined) {
+      const [canvas, ctx] = canvasOf(w, h)
+      paint(ctx)
+      picture = canvas
+      this.pictures.set(key, picture)
+    }
+    return picture
+  }
+
+  private drawPlate(ctx: Ctx, sign: number, x: number, y: number, held: boolean): void {
+    const n = sign % PAIR_SIGNS.length
+    ctx.drawImage(this.picture(`plate ${n} ${held}`, PLATE, PLATE, (c) => paintPlate(c, n, held)), x, y)
   }
 
   private drawJambs(ctx: Ctx, x: number, y: number, w: number, h: number): void {
@@ -730,23 +774,23 @@ function paintEel(ctx: Ctx, phase: EelPhase, dir: 1 | -1, sway: number): void {
   }
   if (phase === 'shock') for (let y = 1; y < EEL_H - 1; y++) for (let x = 0; x < EEL_W; x++) if (Math.hypot(x - headX, y - midY) <= headR) dot(P.eel, x, y)
   // The face, two eyes side by side: they are what one looks at.
-  const eyes = phase === 'announcement' ? 4 : 3
-  for (const ex of [headX - eyes, headX + 2]) {
-    if (phase === 'shock') {
-      // Pressed shut: > <
-      const inward = ex < headX ? 1 : -1
-      for (let k = 0; k < 3; k++) dot(T.hole, ex + (inward > 0 ? k : 2 - k), midY - 4 + k, 1, 1)
-      for (let k = 0; k < 2; k++) dot(T.hole, ex + (inward > 0 ? k : 2 - k), midY - k, 1, 1)
-      continue
-    }
-    dot(OUTLINE, ex - 1, midY - 5, eyes + 2, eyes + 2)
-    dot('#FFFFFF', ex, midY - 4, eyes, eyes)
+  for (const ex of [headX - 5, headX + 1]) {
     if (phase === 'calm') {
-      dot(P.eelDark, ex, midY - 4, eyes, 1)
-      dot(T.hole, ex + 1, midY - 3, 2, 2)
-    } else dot(T.hole, ex + 1, midY - 3, 2, 2)
+      // Shut, and quite content.
+      for (const [k, dy] of [[0, -2], [1, -1], [2, -1], [3, -2]]) dot(T.hole, ex + k, midY + dy)
+    } else if (phase === 'announcement') {
+      dot(OUTLINE, ex, midY - 6, 4, 6)
+      dot(OUTLINE, ex - 1, midY - 5, 6, 4)
+      dot('#FFFFFF', ex, midY - 5, 4, 4)
+      dot(T.hole, ex + 1, midY - 4, 2, 2)
+    } else {
+      // Pressed shut: > <
+      for (const [k, dy] of [[0, -4], [1, -3], [2, -2], [1, -1], [0, 0]]) dot(T.hole, ex + (ex < headX ? k : 3 - k), midY + dy, 1, 1)
+    }
   }
-  if (phase === 'calm') dot(T.hole, headX - 1, midY + 3, 4, 1)
+  if (phase === 'calm') {
+    for (const [k, dy] of [[0, 2], [1, 3], [2, 3], [3, 2]]) dot(T.hole, headX - 2 + k, midY + dy)
+  }
   else if (phase === 'announcement') {
     // Cheeks full of air, and a very small mouth.
     dot(P.lamp, headX - 6, midY + 2, 3, 2)

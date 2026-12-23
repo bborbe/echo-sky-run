@@ -393,7 +393,7 @@ describe('world 4 music', () => {
     expect(findTestRoom('test-4-1')?.music).toBe('world-4')
     // A level gets it with `music: 'world-4'` in its `LEVEL_META`, as in the other worlds.
     for (const it of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) {
-      if (musicTrackFor(it.id, it.music) === 'world-4') expect(it.id).toMatch(/^(test-)?4-[1-4]$/)
+      if (musicTrackFor(it.id, it.music) === 'world-4') expect(it.id).toMatch(/^((test-)?4-[1-4]|test-tempest)$/)
     }
   })
 })
