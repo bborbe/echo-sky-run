@@ -431,8 +431,8 @@ export const HARBOUR_LAYERS: readonly SceneLayer[] = [
   { name: 'clouds', factor: 0.03, width: CLOUD_W, blur: 0.5, ...DRY, drift: 0.02, paint: paintClouds },
   { name: 'coast', factor: 0.06, width: COAST_W, blur: 0.7, ...DRY, paint: paintCoast },
   { name: 'sea', factor: 0.1, width: SEA_W, blur: 0.3, ...WET, paint: paintSea },
-  { name: 'airship', factor: 0.24, width: SHIP_W, blur: 0.3, ...DRY, bob: 1.6, paint: paintAirship },
-  { name: 'lighthouse', factor: 0.27, width: LIGHT_W, blur: 0.35, ...DRY, paint: paintLighthouse },
-  { name: 'quay', factor: 0.32, width: QUAY_W, blur: 0.35, ...DRY, paint: paintQuay },
+  { name: 'airship', factor: 0.24, width: SHIP_W, blur: 0.3, ...DRY, bob: 1.6, once: 1000, paint: paintAirship },
+  { name: 'lighthouse', factor: 0.27, width: LIGHT_W, blur: 0.35, ...DRY, once: LIGHT_W, paint: paintLighthouse },
+  { name: 'quay', factor: 0.32, width: QUAY_W, blur: 0.35, ...DRY, once: 1030, paint: paintQuay },
   { name: 'swell', factor: 0.62, width: SWELL_W, blur: 0.3, ...WET, bob: 0.8, paint: paintSwell },
 ]
