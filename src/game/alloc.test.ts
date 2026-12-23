@@ -159,6 +159,34 @@ describe('the physics hot path reuses its scratch objects', () => {
     expect(leaps).toBeGreaterThan(1000)
   })
 
+  it('a FISTS fight in rounds 2 and 3 reuses its scratch boxes, its sprite objects and its sprite list', () => {
+    // The Echo-driven rounds: the clap's caught Echo, the near fist's solid top, the charge's stripes
+    // and the lying lamp all run through the same pool and the same visible list.
+    const field = createFistsField()
+    field.entranceStep?.(true)
+    const first = field.status().sprites
+    const firstBoard = first?.[0]
+    const echoes: { x: number; y: number; w: number; h: number; life: number }[] = []
+    const props = [] as const
+    for (const index of [1, 2]) {
+      field.setPhase?.(index)
+      for (let i = 0; i < 1500; i += 1) {
+        const stage = field.state.stage
+        if (echoes.length === 0 && field.state.echoHold === 0 && (stage === 'cover' || stage === 'ready')) {
+          echoes.push({ x: 124, y: 128, w: 32, h: 4, life: 240 })
+        }
+        field.step(echoes, props)
+        field.hits(134, 178, PLAYER_W, 14, echoes, props)
+        field.strike(134, 178, PLAYER_W, 14, false, echoes, props)
+        field.bump?.(134, 178, PLAYER_W, 14, false, echoes, props)
+        const status = field.status()
+        expect(status.sprites).toBe(first)
+        expect(status.sprites?.[0]).toBe(firstBoard)
+      }
+      echoes.length = 0
+    }
+  })
+
   it('a long run keeps every per-frame array and object identity stable', () => {
     const sim = createSim(MAP)
     // One Echo in the air, so its list is live during the run rather than trivially empty.

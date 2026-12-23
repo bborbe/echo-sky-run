@@ -5,13 +5,15 @@
  * The step path is under a zero-allocation budget, so the watcher keeps scalars between `before` and
  * `after` and writes into one reused event list.
  */
-import { CRATE_CRAB_WINDUP_F, HOOK_GULL_DIVE_F } from '../game/enemies.ts'
+import { CRATE_CRAB_WINDUP_F, glowBatCrashed, HOOK_GULL_DIVE_F } from '../game/enemies.ts'
 import { COIN_FLIES_F } from '../game/glow-well.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
 import { warpReady, type SimInput, type SimState } from '../game/sim.ts'
 import { switchPressed } from '../game/switches.ts'
 import type { Echo } from '../echo/echo.ts'
-import type { GuardedWay } from '../levels/art-kit.ts'
+import { SWITCH_TIMED_DOOR_OPEN_F } from '../game/timed-door.ts'
+import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
+import type { ArtKit, GuardedWay } from '../levels/art-kit.ts'
 import { wayHolder } from '../levels/guarded-way.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import type { SoundEvent } from './recipes.ts'
@@ -25,6 +27,23 @@ export const LAND_MIN_VY = 1.5
  * engine cuts a retriggered recipe instead of stacking it.
  */
 export const PISTON_EARSHOT_PX = 240
+
+/** What of a room is heard only because its kit asks for it: the clocks of its doors, its slabs, a bat's crash. */
+export interface RoomSounds {
+  readonly clockDoors?: boolean
+  readonly slabWalls?: boolean
+  readonly batCrash?: boolean
+}
+const NO_ROOM_SOUNDS: RoomSounds = {}
+
+/** The sounds a level's kit asks for. */
+export function roomSoundsOf(kit: ArtKit | undefined): RoomSounds {
+  return kit?.name === 'prism-hollow' ? kit : NO_ROOM_SOUNDS
+}
+
+/** Frames left on a door's clock at which it ticks, and at which its last half second strikes. */
+export const CLOCK_TICKS: readonly number[] = [150, 120, 90, 60, 45]
+export const CLOCK_LAST: readonly number[] = [30, 20, 10]
 
 /**
  * A scratch box for the switch read, so the fixed step stays allocation-free. Every caller consumes it
@@ -58,6 +77,15 @@ function takenCoins(sim: SimState): number {
   return taken
 }
 
+/** The sound a stage of FISTS begins with. */
+const FISTS_STAGE_SOUND: Readonly<Record<string, SoundEvent | undefined>> = {
+  'clap-after': 'fists-clap',
+  pull: 'fists-stuck',
+  loose: 'fists-loose',
+  lying: 'fists-trip',
+  crash: 'fists-wall',
+}
+
 /** How many glow seeds have been taken. */
 function takenSeeds(sim: SimState): number {
   let taken = 0
@@ -81,6 +109,9 @@ export class SoundWatcher {
 
   /** The level's guarded way, or undefined where it has none. The shell sets it with each new run. */
   way: GuardedWay | undefined = undefined
+
+  /** What this room's kit wants heard. The shell sets it with each new run. */
+  room: RoomSounds = NO_ROOM_SOUNDS
 
   private frames = 0
   private jumpFires = false
@@ -116,8 +147,11 @@ export class SoundWatcher {
   private fistsClangs = 0
   private fistsClonks = 0
   private fistsPhase: string | null = null
-  private fistsLampDark = 0
+  private fistsLampLit = false
   private fistsHp = 0
+  private fistsRound = 0
+  private fistsSteps = 0
+  private fistsClaps = 0
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
   before(sim: SimState, input: SimInput): void {
@@ -160,8 +194,47 @@ export class SoundWatcher {
       this.fistsClangs = boss.clangs ?? 0
       this.fistsClonks = boss.clonks ?? 0
       this.fistsPhase = boss.telegraph
-      this.fistsLampDark = boss.invulnFrames
+      this.fistsLampLit = boss.lampLit === true
       this.fistsHp = boss.hp
+      this.fistsRound = boss.phase
+      this.fistsSteps = boss.steps ?? 0
+      this.fistsClaps = boss.claps ?? 0
+    }
+  }
+
+  /** The clocks, the slab and the crash of a room whose kit asks for them. One voice each a step. */
+  private roomSounds(sim: SimState, died: boolean, out: SoundEvent[]): void {
+    const { room } = this
+    if (room.clockDoors === true && !died) {
+      // Each door by its own clock. The step that touches a switch leaves that clock at its full time.
+      for (let i = 0; i < sim.timedDoors.length; i++) {
+        const door = sim.timedDoors[i]
+        if (door.switched !== true) continue
+        const left = door.openUntil - sim.frames
+        const sound = left === SWITCH_TIMED_DOOR_OPEN_F ? 'echo-door'
+          : CLOCK_TICKS.includes(left) ? 'clock-tick' : CLOCK_LAST.includes(left) ? 'clock-last' : left === 0 ? 'door-shut' : null
+        if (sound !== null && !out.includes(sound)) out.push(sound)
+      }
+    }
+    const px = sim.player.x + PLAYER_W / 2
+    if (room.batCrash === true) {
+      for (let i = 0; i < sim.enemies.enemies.length; i++) {
+        const e = sim.enemies.enemies[i]
+        // The first frame of its pause.
+        if (!glowBatCrashed(e) || e.batTimer !== 0 || Math.abs(e.x + e.w / 2 - px) > PISTON_EARSHOT_PX) continue
+        out.push('bat-crash')
+        break
+      }
+    }
+    if (room.slabWalls === true) {
+      for (let i = 0; i < sim.walls.length; i++) {
+        const wall = sim.walls[i]
+        const t = (sim.frames + wall.phase) % MOVING_WALL_PERIOD_F
+        if (t !== 0 && t !== MOVING_WALL_PERIOD_F / 2) continue
+        if (Math.abs((t === 0 ? wall.maxX : wall.minX) + wall.w / 2 - px) > PISTON_EARSHOT_PX) continue
+        out.push('slab-turn')
+        break
+      }
     }
   }
 
@@ -279,6 +352,8 @@ export class SoundWatcher {
     if (pressedSwitches(sim) > this.pressed) out.push('echo-switch')
     if (openDoors(sim) !== this.open) out.push('echo-door')
 
+    this.roomSounds(sim, died, out)
+
     // Once for each Echo: the bot may turn after Pip and come back to the same one.
     const holder = this.wayHeld(sim)
     if (this.holder === null && holder !== null && !this.rung.has(holder)) {
@@ -296,11 +371,22 @@ export class SoundWatcher {
         if ((boss.clonks ?? 0) > this.fistsClonks) out.push('fists-clonk')
         if (boss.telegraph === 'announce' && this.fistsPhase !== 'announce') out.push('fists-fist-up')
         if (boss.telegraph === 'slam' && this.fistsPhase !== 'slam') out.push('fists-slam')
-        if (this.fistsLampDark > 0 && boss.invulnFrames === 0 && boss.hp > 0 && this.fistsHp > 0) out.push('fists-lamp-on')
+        if (!this.fistsLampLit && boss.lampLit === true && this.fistsHp > 0) out.push('fists-lamp-on')
+        // Rounds 2 and 3: each stage speaks as it begins, and he is heard running up before he runs.
+        if (boss.telegraph !== this.fistsPhase) {
+          const cue = FISTS_STAGE_SOUND[boss.telegraph ?? '']
+          if (cue !== undefined) out.push(cue)
+        }
+        // Both fists going up for the clap sound as one does in round 1, again when a new Echo starts it over.
+        if ((boss.claps ?? 0) > this.fistsClaps) out.push('fists-fist-up')
+        if ((boss.steps ?? 0) > this.fistsSteps) out.push('fists-step')
+        // The hit that ends a round winds him up for the next one; the last one is the fall's.
+        if (boss.phase > this.fistsRound && !sim.boss.defeated()) out.push('fists-change')
       }
     }
 
-    if (!this.goal && sim.goalReached) out.push('goal')
+    // FISTS has its own fanfare, later: when his works go off in the fall (`fistsFallCue`).
+    if (!this.goal && sim.goalReached && sim.boss?.beginEnding === undefined) out.push('goal')
     return out
   }
 }

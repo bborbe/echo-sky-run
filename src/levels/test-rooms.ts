@@ -33,6 +33,8 @@
  * `warp`, `oneEcho` and its glow wells.
  * `test-leave-a-light` is level 3-1's plain room, "Leave a Light": four wells, two of them with glow seeds,
  * and its own sign text. It declares `warp`, `oneEcho` and its glow wells.
+ * `test-closing-time` is level 3-2's plain room, "Closing Time": three switch-started doors, the warp at two
+ * of them, a Glow-Bat, and a moving wall only the warp gets past. It declares `warp` and `oneEcho`.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
  * `test-cargo` is the moving cargo's: a shuttle, a lift, and a hoist an Echo rides under.
  * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from
@@ -47,7 +49,7 @@
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
 import type { MusicTrack } from '../audio/score.ts'
-import type { ArtKit } from './art-kit.ts'
+import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'
 
 export const TEST_ROOM_PREFIX = 'test-'
@@ -64,6 +66,10 @@ interface TestRoomMeta extends RuleMeta {
    * its `i` sign.
    */
   readonly hint?: string
+  /** A column: the sign's text is taken down as soon as Pip is this far, instead of after its 6 s. */
+  readonly hintGoneAtCol?: number
+  /** Tiles: the sign's text is taken down as soon as a ghost stands in them, because then it is done. */
+  readonly hintGoneAtGhost?: TileRegion
 }
 
 export interface TestRoomModule {

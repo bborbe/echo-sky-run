@@ -202,7 +202,7 @@ describe('world 3 music', () => {
     expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-3'))).toEqual(['world-3'])
     expect(findTestRoom('test-prism-hollow')?.music).toBe('world-3')
     for (const room of TEST_ROOMS) {
-      expect(musicTrackFor(room.id, room.music) === 'world-3', room.id).toBe(['test-leave-a-light', 'test-prism-hollow', 'test-warp-well'].includes(room.id))
+      expect(musicTrackFor(room.id, room.music) === 'world-3', room.id).toBe(['test-closing-time', 'test-leave-a-light', 'test-prism-hollow', 'test-warp-well'].includes(room.id))
     }
     expect(musicTrackFor('1-B')).toBe('boss')
     expect(musicTrackFor('')).toBe('world-1')
