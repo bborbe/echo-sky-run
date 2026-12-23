@@ -1182,14 +1182,14 @@ function applySettingRow(id: MenuItem['id']): boolean {
  * across a reload.
  */
 function skipLevel(): void {
-  const successor = openedBy(currentLevel)
+  const successors = openedBy(currentLevel)
   let next = markSkipped(save, currentLevel)
-  if (successor !== null) next = unlockLevel(next, successor)
+  for (const successor of successors) next = unlockLevel(next, successor)
   if (next !== save) {
     save = next
     storeSave(storage(), save)
   }
-  focusedLevel = successor ?? currentLevel
+  focusedLevel = successors[0] ?? currentLevel
   audio.play('ui-close')
   show('tiles')
 }
