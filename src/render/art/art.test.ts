@@ -47,6 +47,7 @@ const MOVING = new Set([
   'qblock-full',
   'checkpoint-open',
   'checkpoint-claimed',
+  'cave-flag-claimed',
   'goal-flag',
   'echo-fading',
   'echo-refused',

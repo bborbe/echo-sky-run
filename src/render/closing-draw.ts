@@ -11,7 +11,7 @@ import { SWITCH_TIMED_DOOR_OPEN_F, type TimedDoor } from '../game/timed-door.ts'
 import { MOVING_WALL_PERIOD_F, movingWallX, type MovingWall } from '../game/walls.ts'
 import type { GreatClock, PrismKit, PrismShaft } from '../levels/art-kit.ts'
 import { TILE } from '../physics/constants.ts'
-import { CHECKPOINT, ECHO_SWITCH, RELIC_COIN, SWITCH_TIMED_DOOR, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, ECHO_SWITCH, RELIC_COIN, SWITCH_TIMED_DOOR, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import {
   DOOR_JAMB_W,
   DOOR_LEAF_H,
@@ -620,6 +620,10 @@ function paintDoorBoard(art: BoardArt, frame: FrameLookup, key: string, pressed:
 // The room
 // ---------------------------------------------------------------------------------------------------
 
+/** Frames one step of a claimed flag's wave lasts, and the px of its foot, which every length of pole keeps. */
+const FLAG_WAVE_F = 8
+const FLAG_FOOT = 6
+
 /** What one room's kit asks for. One for each painter. */
 export class RoomArt {
   private readonly kit: PrismKit
@@ -715,7 +719,7 @@ export class RoomArt {
   }
 
   /** One prop tile standing on `floor` in the room's own look; false when the room has none for it. */
-  drawProp(ctx: Ctx, ch: string, x: number, floor: number, wave: number, state: WorldState, still: boolean): boolean {
+  drawProp(ctx: Ctx, ch: string, x: number, floor: number, state: WorldState, still: boolean): boolean {
     const { kit, palette, view } = this
     if (kit.clockDoors === true && ch === SWITCH_TIMED_DOOR) {
       if (!onScreen(view, x - 16, floor - 48, 48, 48)) return true
@@ -739,14 +743,14 @@ export class RoomArt {
       this.drawGem(ctx, x + TILE / 2, floor - TILE / 2, still ? 0 : state.frames)
       return true
     }
-    if (kit.flagPx !== undefined && ch === CHECKPOINT) {
-      if (!onScreen(view, x, floor - kit.flagPx, TILE, kit.flagPx)) return true
+    if (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT) {
       const claimed = state.checkpointClaimed && x <= state.respawnX
-      const img = this.frame(claimed ? 'checkpoint-claimed' : 'checkpoint-open', wave, 1)
-      // The pennant and the foot as they are, the pole between them shorter.
-      const foot = 6
-      ctx.drawImage(img, 0, 0, img.width, kit.flagPx - foot, x, floor - kit.flagPx, img.width, kit.flagPx - foot)
-      ctx.drawImage(img, 0, img.height - foot, img.width, foot, x, floor - foot, img.width, foot)
+      const img = this.frame(claimed ? 'cave-flag-claimed' : 'cave-flag-open', claimed && !still ? Math.floor(state.frames / FLAG_WAVE_F) : 0, 1)
+      const tall = kit.flagPx ?? img.height
+      if (!onScreen(view, x, floor - tall, img.width, tall)) return true
+      // Knob, cloth and foot as they are, and as much of the pole between them as the flag is tall.
+      ctx.drawImage(img, 0, 0, img.width, tall - FLAG_FOOT, x, floor - tall, img.width, tall - FLAG_FOOT)
+      ctx.drawImage(img, 0, img.height - FLAG_FOOT, img.width, FLAG_FOOT, x, floor - FLAG_FOOT, img.width, FLAG_FOOT)
       return true
     }
     return false
