@@ -38,7 +38,7 @@ if (PART !== null && !(Number.isInteger(PART) && PART >= 1 && PART <= PARTS)) {
   console.log(`FAIL  E2E_PART must be 1 to ${PARTS}, not "${process.env.E2E_PART}"`)
   process.exit(1)
 }
-const runs = (part) => PART === null || PART === part
+const inPart = (part) => PART === null || PART === part
 
 // The meadow kit's sky, one colour per screen row, from the game's own palette. The palette reads the level
 // catalogue through Vite's `import.meta.glob`, so Vite has to load it.
@@ -275,7 +275,7 @@ const flightSeams = async (query) => {
   })
 }
 
-// Flicker, running: over the square, the ground's top row moves only with the camera, step by step.
+// Flicker, running: the ground's top row, between two columns of a level, moves only with the camera, step by step.
 const runFlicker = async (query, row, fromCol, toCol) => {
   await openFrozen(query)
   return page.evaluate(async ({ row, fromCol, toCol }) => {
@@ -325,7 +325,7 @@ const runFlicker = async (query, row, fromCol, toCol) => {
 
 try {
   // The parts are not indented, so that a branch which adds a check still merges cleanly.
-  if (runs(1)) {
+  if (inPart(1)) {
   const response = await page.goto(URL, { waitUntil: 'load' })
   check(response?.status() === 200, 'page returns 200', `status=${response?.status()}`)
 
@@ -2737,7 +2737,7 @@ try {
 
   }
 
-  if (runs(2)) {
+  if (inPart(2)) {
   // ---- sound (spec § 9 Sound, goal SC3) ------------------------------------------------------
   // Every page below loads with ?audiolog=1. The traces are pooled across pages: the union must hold
   // all 17 events 1-1 can raise, each started on the effects bus (played: true) with its own recipe.
@@ -3877,7 +3877,7 @@ try {
 
   }
 
-  if (runs(3)) {
+  if (inPart(3)) {
   // ---- level 1-S, the secret vault, driven deterministically ----------------------------------
   // Two Echo gaps, thirteen tiles each, past a sprint jump's reach: the level is a chain of Echo
   // bridges. The driver holds the sprint and offers the sprint placements in order, exactly as
