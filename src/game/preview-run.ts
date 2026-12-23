@@ -24,6 +24,8 @@ export interface PreviewRun {
   /** The player position one step back, so the renderer can interpolate as it does for the game. */
   prevX: number
   prevY: number
+  /** True when the level's boss hides the goal pole (1-B): the preview has no boss, so it reads it here. */
+  readonly hideGoal: boolean
 }
 
 export interface PreviewRunner {
@@ -51,9 +53,11 @@ export interface PreviewRunner {
  * declares. A level with no plan runs with the Echo unplaced.
  *
  * `rulesFor` gives a level's own sim rules (`simRulesFor`); it is passed in so `src/game` does not import
- * the level modules. The preview takes every rule but the boss, because the autopilot cannot fight. That
- * is what lets 1-B's preview run to the goal tile. 2-B's preview does not finish with or without its
- * boss: the autopilot has no Echo plan for that level.
+ * the level modules. The preview takes every rule but the boss, because the autopilot cannot fight, so
+ * a level with a boss plays its room without the fight: 1-B's preview walks the arena and never reaches
+ * the sealed goal, and 2-B's never finishes either (the autopilot has no Echo plan for it). What the
+ * boss did carry is read off the rules before the boss is dropped: `hideGoal` keeps the goal pole out
+ * of the preview on a level whose boss hides it.
  */
 export function createPreviewRunner(
   planFor: (levelId: string) => EchoPlan,
@@ -81,7 +85,8 @@ export function createPreviewRunner(
       if (run !== null && run.levelId === level.id) return
       cancel()
       const map = parseLevel(level.rows)
-      const sim = createSim(map, undefined, { ...rulesFor(level.id), boss: undefined })
+      const rules = rulesFor(level.id)
+      const sim = createSim(map, undefined, { ...rules, boss: undefined })
       run = {
         levelId: level.id,
         map,
@@ -89,6 +94,7 @@ export function createPreviewRunner(
         driver: driverFor?.(level.id) ?? createAutopilotDriver(planFor(level.id)),
         prevX: sim.player.x,
         prevY: sim.player.y,
+        hideGoal: rules.boss?.hidesGoal === true,
       }
       done = false
       started += 1

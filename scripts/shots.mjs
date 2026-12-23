@@ -135,8 +135,8 @@ const POSES = [
   { name: '2-B', query: '?level=2-B&x=460&y=120' },
   // The Relic Vault: the secret level's amethyst palette, with the Echo Goggles badge top-left.
   { name: '1-S', query: '?level=1-S' },
-  // The Clockwork Baron, one capture per phase, driven by the `?phase=` debug key rather than by
-  // playing the fight to each phase.
+  // The Clockwork Baron (FISTS), one capture per round, driven by the `?phase=` debug key rather than
+  // by playing the fight to each round.
   { name: '1-B-phase-1', query: '?level=1-B&phase=1' },
   { name: '1-B-phase-2', query: '?level=1-B&phase=2' },
   { name: '1-B-phase-3', query: '?level=1-B&phase=3' },

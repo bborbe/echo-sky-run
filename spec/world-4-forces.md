@@ -26,7 +26,7 @@ phase, so a row of them can be staggered. Nothing else differs from an Echo door
 
 - **Updraft:** the Echo is light and Pip is heavy. Wind alone never lifts him; he needs the Echo. At `1` px/f an Echo rises 180 px, about 11 tiles, in the 3 seconds a needed Echo may take. Above the updraft it stops and stays.
 - **Fan:** one cycle is `240` frames: `90` one way, `30` still, `90` the other way, `30` still. The still time is the announcement of the turn. A fan starts either to the right or to the left; all fans of a level run on the same clock.
-- **Riding:** an Echo moved by any force takes a standing Pip along, up and sideways, by exactly the distance it moved. If a ceiling, wall or shut door stops Pip, the force stops moving the Echo under him too: he is never squeezed, pushed through or dropped. An Echo's own speed is not stopped by that. A jump from a rising Echo is an ordinary jump. A jump from an Echo a fan moves takes the drift along if Pip stands or walks slower than it; otherwise he keeps his own speed.
+- **Riding:** an Echo moved by any force takes a standing Pip along, up and sideways, by exactly the distance it moved. If a ceiling, wall or shut door stops Pip, the force stops moving the Echo under him too: he is never squeezed, pushed through or dropped. An Echo's own speed is not stopped by that. Standing on an Echo that carries him, wind and belt do not push Pip as well. A jump from a rising Echo is an ordinary jump. A jump from an Echo a fan moves takes the drift along if Pip stands or walks slower than it; otherwise he keeps his own speed.
 
 **The warp destination.** A live Echo is also a warp destination (world 3). A force moves the Echo,
 so it moves the warp destination with it. The warp input, the Echo's consumption on warp and the

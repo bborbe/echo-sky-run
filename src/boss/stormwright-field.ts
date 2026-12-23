@@ -1,4 +1,4 @@
-// The bridge between the Stormwright and the level sim, the sibling of `field.ts` (the Baron's).
+// The bridge between the Stormwright and the level sim, the sibling of `fists-field.ts`.
 //
 // `sim.ts` knows only `BossHook`; this file owns the Stormwright state and hazard buffer and decides
 // which of them the step advances.
@@ -89,8 +89,8 @@ export function createStormwrightField(): StormwrightField {
         intro: false,
         invulnFrames: state.invulnFrames,
         window: stormwrightAttackWindow(state),
-        // The Stormwright draws its own hull sprite at the weak point (never the Baron's single-box
-        // fallback): the renderer places these boxes, so the art and the fight cannot disagree.
+        // The Stormwright draws its own hull sprite at the weak point: the renderer places these
+        // boxes, so the art and the fight cannot disagree.
         sprites: stormwrightDefeated(state) ? noSprites : sprites,
       }
     },

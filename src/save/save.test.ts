@@ -400,6 +400,16 @@ describe('a rebuilt level starts with fresh times', () => {
     })
   })
 
+  it('starts 1-B fresh under its new fight, keeping the old fight’s time as proof of the clear', () => {
+    const veteran = { ...OLD, unlockedLevels: [...OLD.unlockedLevels, '1-B'], skipped: [], bestTimes: { ...OLD.bestTimes, '1-B': 55.5 } }
+    const { save } = load(veteran)
+    expect(bestTimeFor(save, '1-B')).toBeNull()
+    expect(hasClearTime(save, '1-B')).toBe(true)
+    const cleared = recordLevelBest(save, '1-B', 61.2)
+    expect(bestTimeFor(cleared, '1-B')).toBe(61.2)
+    expect(cleared.bestTimes).toEqual({ ...veteran.bestTimes, '1-B@2': 61.2 })
+  })
+
   it('does not take a section best, or another level, for a clear', () => {
     const save = { version: SAVE_VERSION, bestSeconds: null, bestTimes: { '1-1#0': 2, '1-1@2#0': 2, '1-10': 9 } }
     expect(hasClearTime(save, '1-1')).toBe(false)
@@ -614,6 +624,18 @@ describe('the v4 → v5 migration and the secret-exit record', () => {
     expect(loaded.skipped).toEqual(['1-4'])
     expect(loaded.baronDefeated).toBe(true)
     expect(loaded.secretExits).toEqual({})
+  })
+
+  it('ignores unknown and old fields instead of failing to load', () => {
+    const old = JSON.stringify({
+      version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-B'], baronDefeated: true,
+      relics: {}, bestTimes: { '1-B': 55.5 }, skipped: [], secretExits: {},
+      baronPhase: 2, pistonJam: true, nineHits: 9, someRemovedFight: { hits: 9 },
+    })
+    const loaded = loadSave(memoryStorage({ [SAVE_KEY]: old }))
+    expect(loaded.baronDefeated).toBe(true)
+    expect(loaded.bestTimes).toEqual({ '1-B': 55.5 })
+    expect(hasClearTime(loaded, '1-B')).toBe(true)
   })
 
   it('writes the secret-exit record and reads it back', () => {

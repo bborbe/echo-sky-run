@@ -170,7 +170,7 @@ describe('the test rooms', () => {
     }
   })
 
-  it('resolves the FISTS room from its debug id: the 1-B arena without pistons, the FISTS boss', () => {
+  it('resolves the FISTS room from its debug id: the 1-B arena, the FISTS boss', () => {
     const room = findTestRoom('test-fists')
     expect(room).toBeDefined()
     const resolution = resolveLevel('test-fists')

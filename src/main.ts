@@ -15,13 +15,13 @@ import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, 
 import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
-import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
 import { FISTS_ENTRANCE_LAND_F } from './boss/fists-entrance.ts'
 import { createFistsWinner, fistsFallCue, fistsWinner } from './boss/fists-fall.ts'
 import { timedDoorOpen } from './game/timed-door.ts'
 import { movingWallX } from './game/walls.ts'
-import type { BossField } from './boss/field.ts'
+import { createFistsAutopilot } from './boss/fists.autopilot.ts'
+import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { createSim, stepSim, warpReady, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
@@ -35,7 +35,6 @@ import { buildGhostTrace, type GhostTrace } from './game/ghost.ts'
 import { challengeFromSearch, challengeOfRun, challengeQuery, verifyChallenge, type Challenge } from './levels/challenge.ts'
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
-import { bossViewOf } from './render/boss-view.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
 import { artKitFor } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
@@ -48,6 +47,7 @@ import { simRulesFor } from './levels/sim-rules.ts'
 import { showsSignText } from './levels/sign-text.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
+import { openBehindFinished } from './levels/open-finished.ts'
 import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
@@ -251,8 +251,9 @@ if (bootStorage !== null && bootStorage.getItem(SAVE_KEY) == null) {
   save = freshSave()
   storeSave(bootStorage, save)
 }
-// A player who beat the Baron before he opened World 2 finds it open.
-const earned = openEarnedWorlds(save)
+// A player who beat the Baron before he opened World 2 finds it open, and a level added behind one they
+// had already finished is open too.
+const earned = openBehindFinished(openEarnedWorlds(save))
 if (earned !== save) {
   save = earned
   storeSave(bootStorage, save)
@@ -1282,7 +1283,7 @@ function confirm(item: MenuItem | undefined): void {
 function previewWorld(): WorldState | null {
   const run = previewRunner.current()
   if (run === null) return null
-  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion)
+  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion, run.hideGoal)
 }
 
 /** The menu the renderer draws: the screen's rows, the selection, and the numbers it shows. */
@@ -1669,10 +1670,9 @@ function frame(now: number): void {
   if (previewLevel === null) previewStepper.reset()
   else previewStepper.advance(elapsed, () => previewRunner.step())
 
-  // The Baron's body box comes from the arena table, so the drawn body and the weak point agree; a
-  // boss with its own sprite list (the Ferrier, the Stormwright) gets no single-box view.
+  // Every boss draws through its own sprite list (`bossSprites`); the status also carries the
+  // entrance and the hidden goal the shell reads below.
   const bossStatus = sim.boss === null ? null : sim.boss.status()
-  const boss = bossViewOf(bossStatus)
 
   renderer.draw({
     level: currentLevel,
@@ -1713,7 +1713,6 @@ function frame(now: number): void {
     superCheckpoint: sim.superCheckpoint,
     // The vault's own grant: 1-S carries `goggles` on its metadata, every other level does not.
     goggles: findLevel(currentLevel)?.goggles !== undefined,
-    boss,
     pose: animator.pose,
     poseFrame: animator.frame,
     facing: animator.facing,
@@ -1831,8 +1830,8 @@ interface EchoSkyRunTestApi {
    */
   boss(): BossStatus | null
   /**
-   * Land the Baron's nine hits through the real hit path and mirror the finish transition, so a
-   * check can assert the ending the game shows without playing the fight frame by frame.
+   * Play the fight to its last hit with the scripted player through the real step, so a check can
+   * assert the ending the game shows without playing the fight frame by frame.
    */
   winBoss(): boolean
   /**
@@ -2069,25 +2068,18 @@ const api: EchoSkyRunTestApi = {
   state: snapshot,
   boss: () => (sim.boss === null ? null : sim.boss.status()),
   /**
-   * Land the Baron's nine hits through the real hit path, then mirror the frame loop's finish
-   * transition. A test seam: the browser check cannot play the fight frame by frame, so it jumps the
-   * fight to its end and asserts the ending the finish path shows.
+   * Win the FISTS fight through the real step with the scripted player, skipping the entrance. The
+   * sixth hit sets `goalReached` in the step and `advance` starts the short clear ending; the frame
+   * loop then plays his fall and shows the ending. A test seam: the browser check cannot play the
+   * fight frame by frame.
    */
   winBoss: () => {
-    const field = sim.boss as BossField | null
-    if (field === null) return false
-    let guard = 0
-    while (!baronDefeated(field.state) && guard < 30) {
-      const phase = baronPhase(field.state)
-      if (phase === null) break
-      field.state.invulnFrames = 0
-      applyBaronHit(field.state, phase.echoUse)
-      guard += 1
-    }
-    if (!baronDefeated(field.state)) return false
-    sim.goalReached = true
-    if (screen === 'level') show(isLastLevelOfWorld(currentLevel) ? 'ending' : 'results')
-    return true
+    const field = sim.boss as FistsField | null
+    if (field === null || field.beginEnding === undefined) return false
+    field.entranceStep?.(true)
+    const autopilot = createFistsAutopilot(sim, field)
+    while (!autopilot.done && !sim.goalReached) advance(autopilot.next())
+    return sim.goalReached && field.defeated()
   },
   doors: () =>
     sim.switches.doors.map((door) => ({

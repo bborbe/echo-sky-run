@@ -16,6 +16,17 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: test room `?level=test-2-4` "LAST DEPARTURE", the plain layout of level 2-4: a piston lift to a net, an Echo ferry over Spike-Beetles, a crab's container, an Echo sent ahead to a gate's switch, a tender that casts off as Pip leaps, and the last departure, a fast Echo to a container and a second one after the ship. Two beams stop the Echo over the mole and before the quay, so that whoever lets go and stands still arrives. The beam over the mole stands over its left part and the mole is wider, so the drop has room to stop on both sides and a full jump from the mole's open right part to the container is free; the container, the ship and the quay stand further right to match.
 
+- fix: right after a deploy the game no longer stays blank in a browser that still shows the old page; the site keeps the files of the last hour
+- fix: a level added behind one you had already finished is open when the game loads, so a save with 2-2 finished before 2-3 existed no longer has to win 2-2 again
+
+## v0.40.0
+
+- fix: the static no-Echo proofs (climb seal and door seal) now refuse the cases where the real sim reaches the target: a door reaching above the map that Pip jumps over; Pip growing or a piston lifting him into a shut door from under it, and growing down into it from over it; a flag claimed a frame under the bottom row; a second jump from a one-way top (one tile more climb); a switch within a belt, wind, fan, windmill-tread, corner-slip or Super-jump reach of its door; and no proof on a map with two pistons within 2 columns and 7 rows. A second jump off a windmill tread or a piston head is a known gap and stays uncovered.
+
+- test: the browser check of how soon Pip answers after a death counts game steps on a controlled clock, so a slow machine no longer turns it red; its limit of 18 steps stays
+- feat: wind, water and conveyor belts carry a standing Pip on an Echo by exactly the distance it moved, stopping the Echo with him when his way is blocked and never moving him twice by the same force in one frame.
+
+- feat: the Clockwork Baron's FISTS fight (three rounds, six hits) replaces the old boss in 1-B, with the goal sealed in the ceiling until the last hit, its own time key `1-B@2`, the old fight, its drawing and its tests removed, and a room narrower than the window repeating its own wall out to the view edge.
 - feat: level 2-3, Hook and Sail: the accepted room `?level=test-2-3` as a shipped level, with nets to climb, two Hook-Gulls that guard their place (in this level only) and the airship's sails. It has its own medal table (author 3441, gold 4588, silver 5735, bronze 6882 frames), a golden replay, and four scripted routes: the careful clear, all three Relic Coins in one run, a missed moment recovered, and the fast line that earns the author medal. A scripted route can hold Up and wait for any condition, the blind-jump check sees leaps off nets, check M ends an Echo's job at a net too, and taking a gull out of a map leaves the net behind it.
 
 - feat: the line and the box a Hook-Gull aims with are thicker, have a dark edge and lie over the ghost, so they show in front of nets and a pale sky as well. In 2-3 the net at the first gull hangs so that Up alone finds the shaft, for big Pip too, and a painted board before it shows what the gull goes for: a ghost that flies, not one that stands.
