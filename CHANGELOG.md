@@ -10,7 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: the plain room of level 4-3 "Assembly Required" is playable at `?level=test-4-3`, unlisted: conveyor belts and saw blades, an Echo sent through a slot on the belt, and a ride on the wind over a bed of blades.
+- feat: the plain room of level 4-3 "Assembly Required" is playable at `?level=test-4-3`, unlisted: conveyor belts and saw blades, an Echo sent through a slot on the belt, and a ride on the belt's pull over beds of blades, with a hop over each saw.
+- feat: World 4's belts also pull an Echo that hangs up to four tiles above them, with Pip on it, at the belt's speed: only with a free line between, never past the belt's end, and two opposite belts cancel out. A glowing band with rising sparks shows it. Levels without a belt play exactly as before.
 - feat: a saw shows whether it cuts: a dark slit with its lamp off while it is in, an orange lamp and the tips of its teeth for the last 20 frames before the cut, the whole turning blade while it cuts. Belts show moving arrowheads in the direction and at the speed they run; with reduced motion the arrowheads stand still.
 - feat: World 4's flowing water (`}` right, `{` left) and the Spark-Eel (`Z`): an Echo floats 0.5 px/f and drifts 1 px/f with the current (a momentum Echo gains 0.09375 px/f²), also lying on the surface; Pip floats and is pushed 0.5 px/f; the eel runs a 240-frame clock (150 calm, 45 announcement, 45 shock) and shocks the water two tiles before and behind it at the stream's depth, destroying an Echo there or lying on it and costing Pip one hit; drawn as current arrows and a long eel with eyes, with the plain test room `?level=test-current`.
 

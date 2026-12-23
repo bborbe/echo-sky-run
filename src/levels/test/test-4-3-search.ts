@@ -20,9 +20,11 @@ export interface Hunt {
   readonly echoes?: number
   /** Tiles taken out of the room. */
   readonly without?: string
-  /** Give up a try as soon as an Echo lies on a belt's top, this row. */
-  readonly offBelt?: number
+  /** Give up a try as soon as an Echo is past this column, close over the belt of this row: it goes through the slot. */
+  readonly noSlot?: readonly [col: number, row: number]
   readonly steps: number
+  /** He never sprints. */
+  readonly walks?: boolean
   /** Another search over the same room. */
   readonly start?: number
 }
@@ -33,10 +35,12 @@ interface Node {
 }
 
 /** The frames he needed, or null after `steps` fixed steps. */
-export function hunt({ from, cols, goal, echoes = Infinity, without = '', offBelt, steps, start: first = 12345 }: Hunt): number | null {
+export function hunt({ from, cols, goal, echoes = Infinity, without = '', noSlot, steps, walks = false, start: first = 12345 }: Hunt): number | null {
   // The bot stays out: it would only stop him.
   const rows = LEVEL_ROWS.map((row) => [...row].map((ch) => (`r${without}`.includes(ch) ? '.' : ch)).join(''))
-  const clock = rows.some((row) => row.includes('p')) && cols[0] < 98 ? 120 : rows.some((row) => row.slice(cols[0], cols[1]).includes('E')) ? 240 : 1
+  // The clock that counts in this stretch: the piston's, or the saws'.
+  const near = rows.map((row) => row.slice(cols[0], cols[1])).join('')
+  const clock = near.includes('p') ? 120 : near.includes('z') ? 90 : 1
   const key = ({ sim, left }: Node): string => {
     const p = sim.player
     const e = sim.field.echoes.at(-1)
@@ -52,7 +56,7 @@ export function hunt({ from, cols, goal, echoes = Infinity, without = '', offBel
   const start = createSim(parseLevel(rows), undefined, RULES)
   start.player.x = from[0] * TILE
   start.player.y = from[1] * TILE - start.player.h
-  start.player.meter = METER_MAX
+  if (!walks) start.player.meter = METER_MAX
   const pool: Node[] = [{ sim: start, left: echoes }]
   const seen = new Set([key(pool[0])])
   for (let done = 0; done < steps; ) {
@@ -62,7 +66,7 @@ export function hunt({ from, cols, goal, echoes = Infinity, without = '', offBel
     let left = node.left
     tries: for (let move = 0; move < 4; move++) {
       const way = random()
-      const keys = { right: way < 0.45, left: way >= 0.45 && way < 0.85, sprint: random() < 0.8 }
+      const keys = { right: way < 0.45, left: way >= 0.45 && way < 0.85, sprint: random() < 0.8 && !walks }
       const jump = random() < 0.5
       const press = random() < 0.35 && left > 0
       const frames = 1 + Math.floor(random() * 18)
@@ -75,7 +79,7 @@ export function hunt({ from, cols, goal, echoes = Infinity, without = '', offBel
         if (echoPressed && sim.field.echoes.length > alive) left -= 1
         const p = sim.player
         if (sim.deaths > 0 || p.x < cols[0] * TILE || p.x > cols[1] * TILE) break tries
-        if (offBelt !== undefined && sim.field.echoes.some((e) => Math.abs(e.y + e.h - offBelt * TILE) <= 0.5)) break tries
+        if (noSlot !== undefined && sim.field.echoes.some((e) => e.x + e.w > noSlot[0] * TILE && Math.abs(e.y + e.h - noSlot[1] * TILE) <= TILE / 2)) break tries
         if (p.x > goal[0] * TILE - 12 && p.grounded && !p.onPlatform && p.y + p.h === goal[1] * TILE) return sim.frames
       }
       const next: Node = { sim: cloneSim(sim), left }

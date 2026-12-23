@@ -1,36 +1,42 @@
 // Test room "ASSEMBLY REQUIRED" — the plain layout of level 4-3. New in it are only the conveyor belt and the
 // saw blade. Loaded from `?level=test-4-3`.
 //
-//   1. a belt. A hanging plate beside its start holds Pip still; an Echo left from it lies on the belt and
-//      travels off with him, over three dips. The first coin hangs over the belt, out of a jump's reach.
-//   2. the belt goes on under a hatch into a glass chamber with a saw. Pip has to stay outside; his Echo goes
-//      in and is cut. The way on leads over the chamber's roof, down to a belt that runs against him.
+//   1. a belt over three dips. An Echo left in the air above it is pulled along, with Pip on it. Nothing can hurt.
+//      The first coin hangs over the ride, out of a jump's reach.
+//   2. a hanging plate beside a hatch: an Echo left from it lies on the belt, goes in under the hatch and is cut
+//      by the saw behind it. Pip has to stay outside. The way on leads over the chamber's roof, down to a belt
+//      that runs against him.
 //   3. one saw in a low corridor: wait, and walk through while it is in.
 //   4. a Chaser-Bot on a wide floor.
 //   5. a piston and an Echo together: neither alone reaches the ledge. The floor before the piston and the
 //      ledge's first tiles are belts that run back. The second coin hangs on the piston's other side.
 //   6. a slot under a wall: the belt takes his Echo through it, he walks underneath. It comes to rest across a
 //      shaft one tile wide, where he cannot leave one himself, and is his step up and out.
-//   7. the saw rows. Both end at a wall no jump gets up, with a tall blade on its edge.
-//      a) a belt runs into a bed of blades. Pip leaves his Echo in the air over them. It stays where it is; he
-//         waits on it until the tall blade is in, and hops up.
-//      b) the bed is twice as wide. He rides the Echo over it on the fan, and hops the tall blade from its top.
-//         The third coin hangs over the middle of the ride: a hop, and down on the travelling Echo.
+//   7. the saw rows. The belt pulls his Echo over a bed of blades where nobody walks.
+//      a) one saw: the ride ends at a wall no jump gets up, with a tall blade on its edge. He waits on the Echo
+//         until the blade is in, and hops up.
+//      b) two saws on one Echo. The first blade begins a tile above the Echo, which slides under it; he hops the
+//         blade and lands on a board behind it, as high as the blade. A post at the board's end holds him if he keeps running. The Echo
+//         comes out below, he hops over the post onto it, and off it over the second, tall blade to the flag.
+//         Who misses it leaves a fresh Echo in the air over the board and gets across from there. The third coin
+//         hangs high over the board, for a jump while he waits there; small he needs the post for it.
 //
-// Why Pip never needs to ride an Echo on a belt: a belt takes an Echo along only while the Echo lies on it, and
-// then Pip stands four pixels higher than on the belt itself. Whatever he can hop from there he can hop on foot,
-// too. An Echo also needs 47 frames to pass a blade one tile wide and the blade is in for 45, so no Echo comes
-// through a saw. What gets him over a saw row is an Echo in the air; only a fan moves that one.
+// The rule behind it is the belt's pull (`spec/world-4-forces.md`): a belt carries an Echo that hangs up to four
+// tiles above it. An Echo that lies on a belt lifts Pip four pixels only, and needs 47 frames to pass a blade that
+// is in for 45. So in 7 it hangs, and the blades it has to pass begin above it.
 //
-// The plate and the hatch are cargo that stands still, because an Echo lands on a belt only if Pip's feet are
-// four pixels above it. Out of a jump that is a single frame. From the plate it is every press.
+// The bank before 7b lies a tile lower than its belt. A jump from it leaves the Echo at most 48 pixels over the
+// belt, a tile below the first blade; from the belt's own height it would touch the blade at the top of the jump.
+//
+// The plates, the hatch and the wall over the slot are cargo that stands still. An Echo fits through the hatch and
+// the slot only if it lies on the belt, and it does if Pip's feet are four pixels above it: out of a jump that is
+// a single frame, from a plate it is every press.
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c' Relic Coin,
-// '>' and '<' belts, 'z' saw blade, 'r' Chaser-Bot, 'p' piston, 'E' fan that starts to the right,
-// '=' a board to jump up through.
+// '>' and '<' belts, 'z' saw blade, 'r' Chaser-Bot, 'p' piston, '=' a board to jump up through.
 import type { CargoSpec } from '../../game/cargo.ts'
 
-const COLS = 175
+const COLS = 184
 const ROWS = 34
 /** The floor of steps 1, 2, 4 and 5. */
 export const GROUND = 30
@@ -50,16 +56,22 @@ export const SLOT_BELT = LEDGE - 3
 export const SLOT = [111, 112] as const
 export const SHAFT = 113
 export const SHAFT_TOP = LEDGE - 7
-/** Step 7: the floor of the first row, and the banks at the end of both. */
+/** Step 7: the floor of the first row, and the bank at its end. */
 export const ROW_A = 22
 export const BANK_A = ROW_A - 6
-export const BANK_B = BANK_A - 6
 /** The first bed of blades, and the column of the wall behind it. */
-export const BED_A = [141, 145] as const
+export const BED_A = [138, 145] as const
 export const WALL_A = 146
-/** The second bed, below the bank, and its wall. */
-export const BED_B = [154, 163] as const
-export const WALL_B = 164
+/** The second row: its belt, which is the last bank's floor too, its bed, its two saws, the board and the last bank. */
+export const ROW_B = BANK_A - 1
+export const BELT_B = [154, 171] as const
+export const BED_B = [156, 171] as const
+export const SAWS_B = [160, 171] as const
+export const BOARD = [161, 164] as const
+export const BOARD_ROW = ROW_B - 5
+/** The last bank stands a tile over the belt, so that he sees its floor from the board. */
+export const LAST_BANK = 172
+export const LAST_ROW = ROW_B - 1
 
 function buildRows(): readonly string[] {
   const grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
@@ -72,16 +84,13 @@ function buildRows(): readonly string[] {
   fill(0, 0, 0, ROWS - 1)
   fill(COLS - 1, COLS - 1, 0, ROWS - 1)
 
-  // Step 1: a step up, the plate behind it, and the belt with three dips.
+  // Step 1: a belt with three dips.
   fill(1, 97, GROUND, ROWS - 1)
   put('S', 3, GROUND - 1)
-  put('i', 4, GROUND - 1)
-  // Only a thin board beside the plate: an Echo left at the plate's end would stick in a block there.
-  fill(6, 7, GROUND - 1)
-  put('=', 8, GROUND - 1)
+  put('i', 5, GROUND - 1)
   fill(9, 32, GROUND, GROUND, '>')
-  for (const col of [14, 16, 18]) fill(col, col, GROUND, GROUND + 1, '.')
-  put('c', 21, GROUND - 8)
+  for (const col of [12, 14, 16]) fill(col, col, GROUND, GROUND + 1, '.')
+  put('c', 16, GROUND - 8)
 
   // Step 2: the chamber. Its hatch is cargo.
   fill(HATCH_COL, 33, CHAMBER_ROOF)
@@ -131,25 +140,28 @@ function buildRows(): readonly string[] {
   fill(WALL_A, 153, BANK_A, ROWS - 1)
   fill(WALL_A, WALL_A, BANK_A - 5, BANK_A - 1, 'z')
 
-  // Step 7b: the wide bed, with a belt under it that runs back to the bank.
+  // Step 7b: the belt a tile above the bank, the bed, the first saw with its board and post, and the second saw.
   put('C', 149, BANK_A - 1)
-  fill(BED_B[0], BED_B[1], BANK_A + 2, ROWS - 1)
-  fill(BED_B[0], BED_B[1], BANK_A + 2, BANK_A + 2, '<')
-  fill(BED_B[0], BED_B[1], BANK_A, BANK_A + 1, 'z')
-  // The fan's air ends before the ride does: there the Echo comes to rest, and is not blown back.
-  fill(152, 159, BANK_A - 6, BANK_A - 1, 'E')
-  fill(WALL_B, COLS - 2, BANK_B, ROWS - 1)
-  fill(WALL_B, WALL_B, BANK_B - 5, BANK_B - 1, 'z')
-  put('c', 158, BANK_A - 8)
-  put('F', 170, BANK_B - 1)
+  fill(BELT_B[0], COLS - 2, ROW_B, ROWS - 1)
+  fill(BELT_B[0], BELT_B[1], ROW_B, ROW_B, '>')
+  fill(BED_B[0], BED_B[1], ROW_B - 1, ROW_B - 1, 'z')
+  // The board is as high as the blade's top, five tiles over the belt: whoever steps into the bed while the blades
+  // are in jumps four, and does not get up there.
+  put('z', SAWS_B[0], BOARD_ROW)
+  fill(BOARD[0], BOARD[1], BOARD_ROW, BOARD_ROW, '=')
+  put('#', BOARD[1], BOARD_ROW - 1)
+  put('c', BOARD[1] - 1, BOARD_ROW - 6)
+  fill(SAWS_B[1], SAWS_B[1], ROW_B - 5, ROW_B - 1, 'z')
+  fill(LAST_BANK, COLS - 2, LAST_ROW)
+  put('F', 180, LAST_ROW - 1)
   return grid.map((row) => row.join(''))
 }
 
 /** The rows the test-room loader reads. */
 export const LEVEL_ROWS = buildRows()
 
-/** The plates of steps 1 and 6: their tops are an Echo's height over the belt. */
-export const PLATE = { col: 9, cols: 3, row: GROUND - 0.25 } as const
+/** The plates of steps 2 and 6: their tops are an Echo's height over the belt. */
+export const PLATE = { col: 21, cols: 2, row: GROUND - 0.25 } as const
 export const SLOT_PLATE = { col: 110, cols: 1, row: SLOT_BELT - 0.25 } as const
 const STILL = { axis: 'y', tiles: 0, speed: 1, holdF: 60 } as const
 const CARGO: readonly CargoSpec[] = [
@@ -160,10 +172,10 @@ const CARGO: readonly CargoSpec[] = [
   { look: 'container', solid: true, col: SLOT[0], row: SLOT_BELT - 1.5, cols: 2, rows: 1, path: STILL },
 ]
 
-/** The room's id and name, its two pieces of standing cargo and its sign. */
+/** The room's id and name, its standing cargo and its sign. */
 export const LEVEL_META = {
   id: 'test-4-3',
   name: 'ASSEMBLY REQUIRED',
   cargo: CARGO,
-  hint: 'STAND ON THE PLATE AND LEAVE AN ECHO: THE BELT TAKES IT ALONG',
+  hint: 'JUMP OVER THE BELT AND LEAVE AN ECHO: THE BELT TAKES IT ALONG, AND YOU ON IT',
 } as const

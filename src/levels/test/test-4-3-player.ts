@@ -2,7 +2,7 @@
  * Scripted players for `test-4-3`. They play the room through the real fixed step with key presses alone, and
  * the camera follows them, so a head out of the picture is seen.
  */
-import { FAN_PERIOD_F, SAW_CUT_F, SAW_PERIOD_F } from '../../game/forces.ts'
+import type { Echo } from '../../echo/echo.ts'
 import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../../game/sim.ts'
 import { PLAYER_W, TILE } from '../../physics/constants.ts'
 import { NO_INPUT } from '../../physics/player.ts'
@@ -10,7 +10,7 @@ import { parseLevel } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
-import { BANK_A, BANK_B, BED_A, BED_B, CORRIDOR, GROUND, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, PISTON_COL, SHAFT, SHAFT_TOP, SLOT_BELT, WALL_A, WALL_B } from './test-4-3.level.ts'
+import { BANK_A, BED_A, BELT_B, BOARD, BOARD_ROW, CORRIDOR, GROUND, LAST_BANK, LAST_ROW, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, PISTON_COL, PLATE, SHAFT, SHAFT_TOP, SLOT_BELT, WALL_A } from './test-4-3.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
 export const RULES: SimRules = profileRules(LEVEL_META)
@@ -83,6 +83,8 @@ export class Pilot {
   /** The keys that bring him to rest at `x`, braking in time. */
   steer(x: number): Partial<SimInput> {
     const p = this.sim.player
+    // On an Echo letting go is the brake.
+    if (p.onPlatform && Math.abs(p.vx) > 0.3) return {}
     const grip = p.onPlatform ? 3 : 0.125
     const ahead = x - p.x - (p.vx * Math.abs(p.vx)) / grip
     return { right: ahead > 1.5, left: ahead < -1.5 }
@@ -131,39 +133,48 @@ export function works(q: Pilot, go: (q: Pilot) => void): boolean {
   return q.sim.deaths === deaths && q.sim.power === power
 }
 
-/** Frames until the blades are next in; 0 when they have just gone in. */
-export const sawT = (p: Pilot): number => p.sim.frames % SAW_PERIOD_F
-export const sawIn = (p: Pilot): boolean => sawT(p) >= SAW_CUT_F
-
 /** Go right on foot until the column, hopping nothing. */
 function landOn(p: Pilot, what: string, row: number, limit = 300): void {
   p.until(what, () => p.onSolid && p.feet === row * TILE, () => ({ right: true, sprint: p.run }), limit)
 }
 
-/** Step 1's coin: an Echo in the air over the belt, and a second jump from it. */
-export function firstCoin(p: Pilot, echoAt = 24): void {
-  p.pass(20.2)
-  p.jump(21, { hold: 40, echoAt })
-  if (p.onSolid) throw new Error('coin: he missed his Echo')
-  p.jump(21, { hold: 40 })
+/** Leave an Echo over a belt: run up to `from`, jump, press `echoAt` frames later, letting go of jump, and brake on it. */
+export function mount(p: Pilot, from: number, echoAt: number): Echo {
+  p.pass(from)
+  for (let t = 0; t < 120; t++) {
+    const echo = p.echoes.length > 0 && t > echoAt ? p.sim.field.echoes.at(-1) : undefined
+    p.step({ ...(echo === undefined ? { right: true } : p.steer(echo.x + 10)), sprint: p.run && t < echoAt, jump: t < echoAt, jumpPressed: t === 0, echoPressed: t === echoAt })
+    if (t > 3 && p.sim.player.grounded) break
+  }
+  const echo = p.sim.field.echoes.at(-1)
+  if (echo === undefined || !p.sim.player.onPlatform) throw new Error(`mount at ${from}: he missed his Echo`)
+  return echo
 }
 
-/** Steps 1 and 2: an Echo from the plate, ridden to the hatch or not, then over the chamber. */
-export function belts(p: Pilot, { ride, coin }: { ride: boolean; coin: boolean }): void {
-  p.walkTo(4.6)
-  p.jump(6.8, { hold: 20 })
-  if (ride) {
-    p.walkTo(10.6)
-    p.step({ echoPressed: true })
-    p.until('the ride', () => p.col > 20.3, () => {
-      const echo = p.sim.field.echoes[0]
-      return echo === undefined ? {} : p.steer(echo.x + 10)
-    })
-  } else {
-    p.pass(12.6)
-    p.jump(20, { hold: 40 })
+/** Step 1: a ride on the pull over the dips, with a hop to the coin, and off before the plate. */
+export function pullRide(p: Pilot, { coin = false, echoAt = 20 } = {}): void {
+  const echo = mount(p, 8.4, echoAt)
+  if (coin) {
+    p.until('the coin', () => p.col > 14.4, () => p.steer(echo.x + 10))
+    for (let t = 0; t < 4 || !p.sim.player.grounded; t++) p.step({ ...p.steer(echo.x + 10), jump: t < 40, jumpPressed: t === 0 })
   }
-  if (coin) firstCoin(p)
+  p.until('the ride', () => p.col > 18.4, () => (p.sim.player.onPlatform ? p.steer(echo.x + 10) : { right: true }))
+}
+
+/** Steps 1 and 2: over the dips, an Echo into the saw or not, then over the chamber. */
+export function belts(p: Pilot, { ride, coin }: { ride: boolean; coin: boolean }): void {
+  if (ride || coin) pullRide(p, { coin })
+  else {
+    p.pass(10.6)
+    p.jump(18, { hold: 40 })
+  }
+  if (ride) {
+    p.until('the belt', () => p.onSolid, () => p.steer(20 * TILE))
+    p.jump(21.4, { hold: 12 })
+    p.until('the plate', () => p.sim.player.vx === 0 && p.feet === PLATE.row * TILE)
+    p.step({ echoPressed: true })
+    p.until('the cut', () => p.sim.field.echoes.length === 0, () => p.steer(21.4 * TILE), 260)
+  }
   p.pass(21.8)
   p.until('the roof', () => p.onSolid && p.feet === (GROUND - 3) * TILE, jumping(p, { right: true }))
   p.pass(33.6)
@@ -271,37 +282,71 @@ function hopUp(p: Pilot, wallCol: number, bank: number, keys?: () => Partial<Sim
   }, 240, keys)
 }
 
-/** A ride on the fan: `call` is the frame of its clock at which he sets off, `echoAt` the press after his jump. */
-export interface Ride {
-  readonly call: number
-  readonly echoAt: number
+/** Step 7a: an Echo over the blades, a ride to the wall, and up. */
+export function rowA(p: Pilot, { fromCol = BED_A[0] - 1.9, echoAt = 20 } = {}): void {
+  if (p.col > fromCol) p.walkTo(ROW_A_START)
+  const echo = mount(p, fromCol, echoAt)
+  hopUp(p, WALL_A, BANK_A, () => p.steer(echo.x + 10))
+}
+const ROW_A_START = 133.5
+
+/** Hold still on the Echo `echo` where it takes him, until `go` works out; what is tried must cost nothing. */
+function rideUntil(p: Pilot, what: string, echo: Echo, go: (q: Pilot) => void): void {
+  p.whenClear(what, go, 240, () => p.steer(echo.x + 10))
 }
 
-/** Step 7a: an Echo over the blades, and up. */
-export function rowA(p: Pilot, { fromCol = BED_A[0] - 1.5, echoAt = 24 } = {}): void {
-  if (p.col > fromCol) p.walkTo(WALL_A - 12.5)
-  p.pass(fromCol)
-  p.jump(WALL_A - 2.6, { hold: 40, echoAt })
-  if (p.onSolid) throw new Error('row a: he missed his Echo')
-  hopUp(p, WALL_A, BANK_A)
-}
-
-/** Step 7b: the ride over the wide bed, and up. */
-export const ROW_RIDE: Ride = { call: 170, echoAt: 24 }
-
-export function rowB(p: Pilot, { call, echoAt }: Ride = ROW_RIDE, coin = false): void {
-  p.walkTo(BED_B[0] - 2.5)
-  p.until('the fan', () => p.sim.frames % FAN_PERIOD_F === call)
-  p.pass(BED_B[0] - 0.5)
-  p.jump(BED_B[0] + 2, { hold: 40, echoAt })
-  if (p.onSolid) throw new Error('row b: he missed his Echo')
-  if (coin) {
-    // A hop as the coin comes over him, and down on the travelling Echo.
-    const echo = p.sim.field.echoes.at(-1)!
-    p.until('the coin', () => p.col > 156.9)
-    for (let t = 0; t < 4 || !p.sim.player.grounded; t++) p.step({ ...p.steer(echo.x + 10), jump: true, jumpPressed: t === 0 })
+/** Step 7b's first hop: over the blade, holding right as far as the board, or all the way into the post. */
+export function overFirst(p: Pilot, held = false): void {
+  for (let t = 0; t < 120; t++) {
+    p.step({ right: held || p.col < BOARD[0], jump: t < 40, jumpPressed: t === 0 })
+    if (t > 3 && p.sim.player.grounded) break
   }
-  hopUp(p, WALL_B, BANK_B)
+  for (let f = 0; f < 15; f++) p.step({ right: held })
+  if (!p.onSolid || p.feet !== BOARD_ROW * TILE) throw new Error('row b: not on the board')
+}
+
+/** Over the post and down on the Echo that has come out below. */
+export function downAgain(p: Pilot, held = false): void {
+  const echo = p.sim.field.echoes[0]
+  if (echo === undefined) throw new Error('row b: the Echo is gone')
+  for (let t = 0; t < 90; t++) {
+    p.step({ right: held || p.sim.player.x < Math.max((BOARD[1] + 1) * TILE - 2, echo.x + 4), left: !held && p.sim.player.x > Math.max((BOARD[1] + 1) * TILE, echo.x + 20), jump: t < 8, jumpPressed: t === 0 })
+    if (p.sim.player.onPlatform && p.feet > BOARD_ROW * TILE) break
+  }
+  p.wait(4)
+  if (!p.sim.player.onPlatform) throw new Error('row b: not on the Echo again')
+}
+
+/** Off the Echo over the tall blade to the last bank. */
+export function overLast(p: Pilot): void {
+  for (let t = 0; t < 120; t++) {
+    p.step({ right: true, sprint: p.run, jump: t < 40, jumpPressed: t === 0 })
+    if (t > 3 && p.sim.player.grounded) break
+  }
+  if (!p.onSolid || p.feet !== LAST_ROW * TILE || p.col < LAST_BANK - 0.75) throw new Error('row b: not across')
+}
+
+/** To the post, where he watches the Echo go by below. */
+const atPost = (p: Pilot): Partial<SimInput> => p.steer((BOARD[1] - 1) * TILE)
+
+/** Step 7b: both saws on one Echo. */
+export function rowB(p: Pilot, { echoAt = 20, held = false, coin = false } = {}): void {
+  if (p.col > BELT_B[0] - 0.9) p.walkTo(BELT_B[0] - 4)
+  const echo = mount(p, BELT_B[0] - 0.9, echoAt)
+  rideUntil(p, 'the first saw', echo, (q) => overFirst(q, held))
+  if (coin) {
+    if (p.sim.power === 'small') p.jump(BOARD[1] + 0.1, { hold: 12 })
+    p.jump(BOARD[1] - 1, { hold: 40 })
+  }
+  p.whenClear('the Echo below', (q) => downAgain(q, held), 240, () => atPost(p))
+  rideUntil(p, 'the second saw', echo, overLast)
+}
+
+/** Who has missed the Echo leaves a fresh one in the air over the board and gets across from it. */
+export function rowBAgain(p: Pilot, echoAt = 20): void {
+  if (p.col > BOARD[0] + 0.4) p.walkTo(BOARD[0] + 0.2)
+  const echo = mount(p, BOARD[0] + 0.3, echoAt)
+  rideUntil(p, 'the second saw', echo, overLast)
 }
 
 export interface Way {
@@ -325,7 +370,8 @@ export function playOn(p: Pilot, { coins, direct }: Way): void {
   }
   if (ahead(SHAFT + 0.8)) throughSlot(p)
   if (ahead(WALL_A)) rowA(p)
-  if (ahead(WALL_B)) rowB(p, ROW_RIDE, coins)
+  if (ahead(BOARD[0] - 0.75)) rowB(p, { coin: coins })
+  else if (ahead(LAST_BANK - 0.75)) rowBAgain(p)
   p.until('the flag', () => p.sim.goalReached, () => ({ right: true, sprint: p.run }), 300)
 }
 
