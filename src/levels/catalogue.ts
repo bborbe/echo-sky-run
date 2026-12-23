@@ -13,6 +13,7 @@ import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
+import type { PlateSpec } from '../game/switches.ts'
 import { WORLD_PATHS } from './world-paths.ts'
 
 /**
@@ -119,6 +120,8 @@ export interface LevelMeta {
   readonly oneEcho?: boolean
   /** The level's glow wells (`SimRules.wells`, `src/game/glow-well.ts`). */
   readonly wells?: readonly GlowWellSpec[]
+  /** Echo switches that share their cell with something else (`SimRules.plates`). */
+  readonly plates?: readonly PlateSpec[]
   /**
    * World 5's Echo limit per room: how many Echoes may be placed between two checkpoints. A limited
    * room restarts at once with all Echoes when its supply is spent and no Echo is alive. Absent keeps
