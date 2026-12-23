@@ -140,12 +140,17 @@ export function worldStateOf(
   }
 }
 
-/** The camera that frames a level's opening state — its spawn, clamped to the level's bounds. */
+/**
+ * The camera that frames a level's opening state — its spawn horizontally, clamped to the level's
+ * bounds, and vertically on Pip in the free band below the tile list, exactly as the live preview
+ * frames him, so the still and the live run sit in the same place and the picture does not jump
+ * when one takes over from the other.
+ */
 export function previewCamera(map: TileMap, player: PlayerState, viewW: number): { x: number; y: number } {
   const camera = new Camera()
   camera.setViewWidth(viewW)
   camera.update(player.x, player.y, player.h, map.cols * TILE, map.rows * TILE)
-  return { x: Math.round(camera.x), y: Math.round(camera.y) }
+  return { x: Math.round(camera.x), y: Math.round(player.y + player.h / 2 - tilePreviewBandCenter()) }
 }
 
 /** A move of Pip this far in one frame is a respawn, not a step: he runs at most 3 px a frame. */
@@ -155,8 +160,8 @@ const PREVIEW_RESPAWN_PX = 4 * TILE
  * The live preview's camera: ONE `Camera` carried from frame to frame behind the tile view, moving
  * horizontally as the game's own camera does — with Pip's speed, whether the view settles under
  * him (`viewSettles`) and the frame's time — and framed vertically so Pip stays in the free band
- * below the tile list. A fresh camera per frame would drop the look-ahead and bob the view with
- * every jump.
+ * below the tile list. A fresh camera per frame would drop the look-ahead. Because the vertical
+ * framing follows Pip's centre, the preview moves up and down with his jumps.
  *
  * It starts anew when the focused level changes, when the preview's run starts over, when Pip jumps
  * far across the level (a respawn), and after the tile view was closed and opened again (`close`).

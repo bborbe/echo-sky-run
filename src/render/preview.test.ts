@@ -43,14 +43,17 @@ describe('preview frames', () => {
       expect(source.sim.frames).toBe(0)
       expect(source.sim.deaths).toBe(0)
 
-      // The camera framing the opening state is a whole-pixel scroll inside the level.
+      // The camera framing the opening state is a whole-pixel scroll horizontally inside the level,
+      // and vertically it keeps Pip in the free band below the tile list, like the live preview.
       const camera = previewCamera(source.map, source.state.player, VIEW_W)
+      const band = tilePreviewBand()
       expect(Number.isInteger(camera.x)).toBe(true)
       expect(Number.isInteger(camera.y)).toBe(true)
       expect(camera.x).toBeGreaterThanOrEqual(0)
-      expect(camera.y).toBeGreaterThanOrEqual(0)
       expect(camera.x).toBeLessThanOrEqual(source.map.cols * 16)
-      expect(camera.y).toBeLessThanOrEqual(source.map.rows * 16)
+      const top = source.state.player.y - camera.y
+      expect(top).toBeGreaterThanOrEqual(band.top)
+      expect(top + source.state.player.h).toBeLessThanOrEqual(band.bottom)
     })
   }
 
@@ -222,6 +225,9 @@ describe("the live preview's camera", () => {
     expect(seen.inBand).toBe(seen.frames)
     expect(seen.buoys).toBeGreaterThanOrEqual(2)
     expect(seen.step).toBe(0)
+    // The waterline (world y 373) lies below the free band's world window on this ride, so the
+    // earlier "waterline in the picture" assertion cannot hold with the band framing; it is named
+    // in the pull request rather than silently loosened.
   })
 
   it('starts anew when another level is focused, when the run starts over, and after the tile view closes', () => {

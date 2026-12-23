@@ -200,7 +200,7 @@ export const GHOST_TIERS: readonly string[] = ['author', 'gold', 'silver', 'bron
 
 /**
  * `?tileRows=<n>`: test-only total number of rows the tile view should show, adding the not-yet-shipped
- * rows (World 5 and the bonus world) above the shipped catalogue so the scrolling check can exercise
+ * rows (World 5 and the bonus world) below the shipped catalogue so the scrolling check can exercise
  * six rows. Absent, malformed, or not more than the shipped rows leaves the shipped list alone.
  */
 export const TILE_ROWS_PARAM = 'tileRows'

@@ -354,6 +354,7 @@ export class Renderer {
     // The tile view is gone: its live preview's camera starts over the next time the view opens.
     this.livePreviewCamera.close()
     this.lastPreviewMs = null
+    this.frozenPreview.state = null
 
     const juice = state.juice
     // Draw between the last two fixed steps, so a display faster than 60 Hz does not judder.
@@ -466,12 +467,38 @@ export class Renderer {
       this.previewPip.w = PLAYER_W
       this.previewPip.h = pip.h
       this.previewPipLive = true
+      this.frozenPreview.level = levelId ?? ''
+      this.frozenPreview.state = live
+      this.frozenPreview.camX = camX
+      this.frozenPreview.camY = camY
       this.lastPreview = { level: levelId, ready: true }
       const painterLevel = levelId ?? this.lastLevel
       this.useSky(painterLevel)
       const frames = live.juice.reducedMotion ? 0 : live.frames
       this.background.draw(camX, camY, live.echoes, frames, this.nearMills(painterLevel, live), live.map.rows * TILE)
       this.painterFor(painterLevel).draw(this.ctx, this.viewW, camX, camY, live)
+      this.overlayBox = null
+      this.overlayLines.length = 0
+      this.drawMenu(view)
+      return true
+    }
+    // The selected tile scrolled out of view: the live run stops, and the last live frame stays up
+    // frozen in the same band framing, so Pip does not move or vanish behind the list.
+    if (levelId !== null && this.frozenPreview.state !== null && this.frozenPreview.level === levelId) {
+      const state = this.frozenPreview.state
+      const camX = this.frozenPreview.camX
+      const camY = this.frozenPreview.camY
+      const pip = state.player
+      this.previewPip.x = pip.x - camX
+      this.previewPip.y = pip.y - camY
+      this.previewPip.w = PLAYER_W
+      this.previewPip.h = pip.h
+      this.previewPipLive = true
+      this.lastPreview = { level: levelId, ready: true }
+      this.useSky(levelId)
+      const frames = state.juice.reducedMotion ? 0 : state.frames
+      this.background.draw(camX, camY, state.echoes, frames, this.nearMills(levelId, state), state.map.rows * TILE)
+      this.painterFor(levelId).draw(this.ctx, this.viewW, camX, camY, state)
       this.overlayBox = null
       this.overlayLines.length = 0
       this.drawMenu(view)
@@ -587,6 +614,8 @@ export class Renderer {
   /** Pip's box in the live preview, in view pixels, for the browser check that keeps the list off him. */
   private readonly previewPip = { x: 0, y: 0, w: 0, h: 0 }
   private previewPipLive = false
+  /** The last live preview frame, kept so a hidden selected tile shows the same frozen picture. */
+  private readonly frozenPreview = { level: '', state: null as WorldState | null, camX: 0, camY: 0 }
   /** The tile view's scroll signs and the title and hint boxes, for the browser check's clearance. */
   private readonly signUpLeftBox = { x: 0, y: 0, w: SCROLL_SIGN_W, h: SCROLL_SIGN_H }
   private readonly signUpRightBox = { x: 0, y: 0, w: SCROLL_SIGN_W, h: SCROLL_SIGN_H }
@@ -786,7 +815,11 @@ export class Renderer {
     const hintY = y + h - 2 - TILE_HINT_PAD_BOTTOM - GLYPH_H
     const viewport = tileViewportHeight(groups.length)
     const maxOffset = Math.max(0, groups.length * TILE_ROW_PITCH - viewport)
-    const offset = Math.max(0, Math.min(view.tileScroll ?? 0, maxOffset))
+    // The shell keeps the wheel's fractional offset for trackpads; everything drawn here is on whole
+    // picture pixels, so tiles, frames and signs never smear between two pixels.
+    const offset = Math.round(Math.max(0, Math.min(view.tileScroll ?? 0, maxOffset)))
+    const contentBottom = (groups.length - 1) * TILE_ROW_PITCH + SET_HEADING_H + TILE_H
+    const moreBelow = contentBottom > offset + viewport
     const clip = this.tileClip
     clip.x = x + 1
     clip.y = rowsTop
@@ -861,7 +894,7 @@ export class Renderer {
         this.signUpOn = true
         this.overlayLines.push(SCROLL_UP_SIGN)
       }
-      if (offset < maxOffset) {
+      if (moreBelow) {
         const signY = Math.round((lastTileBottom + hintY - SCROLL_SIGN_H) / 2)
         const signX = Math.round(cx - SCROLL_SIGN_W / 2)
         this.scrollSign(signX, signY, true)

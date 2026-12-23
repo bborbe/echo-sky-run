@@ -102,7 +102,6 @@ import {
   rowOfIndex,
   scrollToUniformRow,
   scrollUniformBy,
-  uniformRowVisible,
   type FocusDirection,
   type GameScreen,
   type MenuItem,
@@ -1353,6 +1352,13 @@ function shareRun(): void {
 
 function confirm(item: MenuItem | undefined): void {
   if (item === undefined || !canActivate(item)) return
+  // A selected tile scrolled out of view comes back into view on the first press, and starts
+  // nothing; the next press starts it.
+  if (screen === 'tiles' && !mapMode && !focusedTileVisible()) {
+    followTileSelection()
+    audio.play('ui-tick')
+    return
+  }
   // SHARE acts on the finished run without leaving the results screen; `activate` below is for rows
   // that change the screen.
   if (item.id === 'share') {
@@ -1540,11 +1546,14 @@ function rowUnderMouse(event: PointerEvent | MouseEvent): number {
   return rowAt(renderer.menuRows.rows, x, y)
 }
 
-/** Select a row with the mouse. */
+/**
+ * Select a row with the mouse. Pointing at a partly visible tile leaves the list where it is, so the
+ * tile stays under the mouse and a click starts it; keyboard and gamepad moves still scroll the row
+ * fully into view.
+ */
 function selectRow(index: number): void {
   if (index === selected) return
   selected = index
-  if (screen === 'tiles') followTileSelection()
   audio.play('ui-tick')
 }
 
@@ -1553,6 +1562,7 @@ function selectRow(index: number): void {
 window.addEventListener(
   'wheel',
   (event) => {
+    if (event.ctrlKey || event.metaKey) return
     if (screen !== 'tiles' || controls.visible()) return
     event.preventDefault()
     if (mapMode) return
@@ -2204,7 +2214,7 @@ const api: EchoSkyRunTestApi = {
       rows: rows.length,
       pitch: TILE_ROW_PITCH,
       selectedRow,
-      selectedVisible: uniformRowVisible(rows.length, TILE_ROW_PITCH, selectedRow, viewport, tileScroll),
+      selectedVisible: tileRowInView(selectedRow, viewport, tileScroll),
     }
   },
   menuRows: () => renderer.menuRows,

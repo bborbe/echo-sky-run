@@ -230,50 +230,11 @@ export function moveFocus(rows: readonly number[], index: number, dir: FocusDire
 }
 
 /**
- * The vertical scroll offset (pixels) that keeps row `index` inside a `viewport` tall window.
- * `rows` are the row heights in drawing order, not tile counts; `current` is the offset already
- * applied, so a row already in view does not make the panel jump. The offset stays between 0 and the
- * point where the content's end meets the viewport's bottom.
+ * The vertical scroll offset (pixels) that keeps row `index` inside a `viewport` tall window, for
+ * a list of uniform rows without building a heights array every frame. `current` is the offset
+ * already applied, so a row already in view does not make the panel jump; the offset stays between
+ * 0 and the point where the content's end meets the viewport's bottom.
  */
-export function scrollToRow(rows: readonly number[], index: number, viewport: number, current = 0): number {
-  const total = rows.reduce((sum, n) => sum + n, 0)
-  if (rows.length === 0 || viewport <= 0 || total <= viewport) return 0
-  const row = Math.max(0, Math.min(index, rows.length - 1))
-  const top = rowStart(rows, row)
-  const bottom = top + rows[row]
-  const max = total - viewport
-  let offset = Math.max(0, Math.min(current, max))
-  if (top < offset) offset = top
-  else if (bottom > offset + viewport) offset = bottom - viewport
-  return Math.max(0, Math.min(offset, max))
-}
-
-/** The furthest the content can scroll: its end meeting the viewport's bottom, never negative. */
-export function maxScroll(rows: readonly number[], viewport: number): number {
-  if (rows.length === 0 || viewport <= 0) return 0
-  let total = 0
-  for (const height of rows) total += height
-  return Math.max(0, total - viewport)
-}
-
-/**
- * The scroll offset after a wheel or drag of `delta` pixels: the same clamping as `scrollToRow`,
- * but the selection is not consulted — the list moves where the player asks it to. A delta that
- * would leave the content stops at the top or bottom edge.
- */
-export function scrollByRows(rows: readonly number[], viewport: number, current: number, delta: number): number {
-  const max = maxScroll(rows, viewport)
-  return Math.max(0, Math.min(current + delta, max))
-}
-
-/** True when row `index` has any pixel inside the viewport at `offset`. */
-export function rowVisible(rows: readonly number[], index: number, viewport: number, offset: number): boolean {
-  if (index < 0 || index >= rows.length || viewport <= 0) return false
-  const top = rowStart(rows, index)
-  return top + rows[index] > offset && top < offset + viewport
-}
-
-/** `scrollToRow` for a list of uniform rows, without building an array every frame. */
 export function scrollToUniformRow(count: number, pitch: number, index: number, viewport: number, current = 0): number {
   if (count <= 0 || pitch <= 0 || viewport <= 0) return 0
   const total = count * pitch
@@ -288,19 +249,17 @@ export function scrollToUniformRow(count: number, pitch: number, index: number, 
   return Math.max(0, Math.min(offset, max))
 }
 
-/** `scrollByRows` for uniform rows, without allocating a heights array on a wheel event. */
+/**
+ * The scroll offset after a wheel or drag of `delta` pixels: the selection is not consulted — the
+ * list moves where the player asks it to, and a delta that would leave the content stops at the top
+ * or bottom edge. The fraction is kept for trackpads; the renderer rounds it where it draws.
+ */
 export function scrollUniformBy(count: number, pitch: number, viewport: number, current: number, delta: number): number {
   if (count <= 0 || pitch <= 0 || viewport <= 0) return 0
   const max = Math.max(0, count * pitch - viewport)
   return Math.max(0, Math.min(current + delta, max))
 }
 
-/** `rowVisible` for uniform rows, without allocating a heights array every frame. */
-export function uniformRowVisible(count: number, pitch: number, index: number, viewport: number, offset: number): boolean {
-  if (index < 0 || index >= count || pitch <= 0 || viewport <= 0) return false
-  const top = index * pitch
-  return top + pitch > offset && top < offset + viewport
-}
 
 /** True when the row is one of the settings screen's volume sliders. */
 export function isVolumeRow(item: MenuItem | undefined): boolean {

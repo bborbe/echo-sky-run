@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { missingGlyphs } from '../render/art/font.ts'
-import { tileRowInView, tilePanelHeight, tilePreviewBand, tileVisibleRows, tileViewportHeight } from '../render/menu-layout.ts'
+import { TILE_ROW_PITCH, tilePanelHeight, tilePreviewBand, tileRowInView, tileVisibleRows, tileViewportHeight } from '../render/menu-layout.ts'
 import {
   activate,
   backTarget,
@@ -10,15 +10,10 @@ import {
   MENUS,
   moveFocus,
   moveSelection,
-  maxScroll,
   rowOfIndex,
-  rowVisible,
-  scrollByRows,
-  scrollToRow,
   scrollToUniformRow,
   scrollUniformBy,
   settingsRows,
-  uniformRowVisible,
   type GameScreen,
   type MenuItem,
 } from './screens.ts'
@@ -239,88 +234,55 @@ describe('tile focus', () => {
 })
 
 describe('tile scroll', () => {
-  const ROWS = [34, 34, 34, 34, 34]
+  // The real tile viewport: three rows of 43 px at a pitch of 43 px.
+  const PITCH = TILE_ROW_PITCH
+  const VIEWPORT = tileViewportHeight(6)
+  const max = (count: number): number => Math.max(0, count * PITCH - VIEWPORT)
 
-  it('does not scroll when the content fits the viewport', () => {
-    expect(scrollToRow(ROWS, 4, 200)).toBe(0)
-  })
-
-  it('scrolls a focused row into view from below', () => {
-    // Row 3 spans 102..136; a 100 px window from the top shows 0..100, so it scrolls to 36.
-    expect(scrollToRow(ROWS, 3, 100)).toBe(36)
-  })
-
-  it('keeps an already-visible row where it is', () => {
-    expect(scrollToRow(ROWS, 3, 100, 36)).toBe(36)
-  })
-
-  it('clamps at the end of the content', () => {
-    expect(scrollToRow(ROWS, 4, 100, 36)).toBe(70) // 170 content − 100 viewport
-  })
-
-  it('does nothing on an empty grid or a zero viewport', () => {
-    expect(scrollToRow([], 0, 100)).toBe(0)
-    expect(scrollToRow(ROWS, 0, 0)).toBe(0)
+  it('uses the real window and pitch of the tile view', () => {
+    expect(PITCH).toBe(43)
+    expect(VIEWPORT).toBe(129)
+    expect(max(4)).toBe(43)
+    expect(max(6)).toBe(129)
   })
 
   it('follows the selection from one to six rows, and clamps at both ends', () => {
-    const PITCH = 43
-    const VIEWPORT = 173 // the six-row tile viewport: four rows and a sliver
     for (let count = 1; count <= 6; count++) {
-      const rows = Array.from({ length: count }, () => PITCH)
-      const max = maxScroll(rows, VIEWPORT)
-      // Top: row 0 is already in view at offset 0.
-      expect(scrollToRow(rows, 0, VIEWPORT, 0)).toBe(0)
+      const limit = max(count)
       expect(scrollToUniformRow(count, PITCH, 0, VIEWPORT, 0)).toBe(0)
-      // Every row is reachable and ends fully inside the viewport, clamped to the content's end.
       for (let row = 0; row < count; row++) {
-        const offset = scrollToRow(rows, row, VIEWPORT, 0)
+        const offset = scrollToUniformRow(count, PITCH, row, VIEWPORT, 0)
         expect(offset).toBeGreaterThanOrEqual(0)
-        expect(offset).toBeLessThanOrEqual(max)
-        expect(rowVisible(rows, row, VIEWPORT, offset)).toBe(true)
+        expect(offset).toBeLessThanOrEqual(limit)
         const top = row * PITCH
         if (top + PITCH <= VIEWPORT) expect(offset).toBe(0)
-        else expect(offset).toBe(Math.min(top + PITCH - VIEWPORT, max))
-        expect(scrollToUniformRow(count, PITCH, row, VIEWPORT, 0)).toBe(offset)
-        expect(uniformRowVisible(count, PITCH, row, VIEWPORT, offset)).toBe(true)
+        else expect(offset).toBe(Math.min(top + PITCH - VIEWPORT, limit))
       }
-      // Bottom: the last row scrolls to the end and no further.
-      expect(scrollToRow(rows, count - 1, VIEWPORT, 0)).toBe(max)
-      expect(scrollToRow(rows, count - 1, VIEWPORT, max + 100)).toBe(max)
-      expect(scrollToUniformRow(count, PITCH, count - 1, VIEWPORT, 0)).toBe(max)
+      expect(scrollToUniformRow(count, PITCH, count - 1, VIEWPORT, 0)).toBe(limit)
+      expect(scrollToUniformRow(count, PITCH, count - 1, VIEWPORT, limit + 100)).toBe(limit)
     }
   })
 
-  it('scrolls with the wheel between the top and bottom limits', () => {
-    const rows = [43, 43, 43, 43, 43, 43]
-    const viewport = 173
-    const max = maxScroll(rows, viewport)
-    expect(max).toBe(85)
-    expect(scrollByRows(rows, viewport, 0, -20)).toBe(0)
-    expect(scrollByRows(rows, viewport, 0, 30)).toBe(30)
-    expect(scrollByRows(rows, viewport, 30, 1000)).toBe(max)
-    expect(scrollByRows(rows, viewport, max, 10)).toBe(max)
-    expect(scrollByRows([43, 43, 43, 43], viewport, 0, 100)).toBe(0)
-    expect(scrollUniformBy(6, 43, viewport, 0, 30)).toBe(30)
-    expect(scrollUniformBy(6, 43, viewport, 30, 1000)).toBe(max)
-    expect(scrollUniformBy(4, 43, viewport, 0, 100)).toBe(0)
+  it('scrolls with the wheel between the top and bottom limits and keeps the fraction', () => {
+    expect(scrollUniformBy(6, PITCH, VIEWPORT, 0, -20)).toBe(0)
+    expect(scrollUniformBy(6, PITCH, VIEWPORT, 0, 30)).toBe(30)
+    expect(scrollUniformBy(6, PITCH, VIEWPORT, 30, 1000)).toBe(max(6))
+    expect(scrollUniformBy(6, PITCH, VIEWPORT, max(6), 10)).toBe(max(6))
+    expect(scrollUniformBy(4, PITCH, VIEWPORT, 0, 100)).toBe(max(4))
+    // A trackpad's small delta keeps its fraction for the next event; drawing rounds it.
+    expect(scrollUniformBy(6, PITCH, VIEWPORT, 0, 3.4)).toBeCloseTo(3.4)
+    expect(scrollUniformBy(6, PITCH, VIEWPORT, 3.4, 2.2)).toBeCloseTo(5.6)
   })
 
-  it('reports whether a row is in view while scrolled', () => {
-    const rows = [43, 43, 43, 43, 43, 43]
-    // Row 4 starts at 172 with a 1 px heading sliver in a 173 px window, so the row is in view but
-    // its tiles are not — the live preview only plays when the tiles themselves are on screen.
-    expect(rowVisible(rows, 0, 173, 0)).toBe(true)
-    expect(rowVisible(rows, 4, 173, 0)).toBe(true)
-    expect(tileRowInView(4, 173, 0)).toBe(false)
-    expect(tileRowInView(3, 173, 0)).toBe(true)
-    expect(tileRowInView(4, 173, 42)).toBe(true)
-    expect(rowVisible(rows, 4, 173, 85)).toBe(true)
-    expect(rowVisible(rows, 0, 173, 85)).toBe(false)
-    expect(tileRowInView(0, 173, 85)).toBe(false)
-    expect(uniformRowVisible(6, 43, 5, 173, 85)).toBe(true)
-    expect(uniformRowVisible(6, 43, 0, 173, 85)).toBe(false)
-    expect(uniformRowVisible(6, 43, -1, 173, 0)).toBe(false)
+  it('reports whether a row\'s tiles are in view while scrolled', () => {
+    expect(tileRowInView(0, VIEWPORT, 0)).toBe(true)
+    expect(tileRowInView(2, VIEWPORT, 0)).toBe(true)
+    expect(tileRowInView(3, VIEWPORT, 0)).toBe(false)
+    expect(tileRowInView(3, VIEWPORT, 43)).toBe(true)
+    expect(tileRowInView(0, VIEWPORT, 43)).toBe(false)
+    expect(tileRowInView(5, VIEWPORT, 129)).toBe(true)
+    expect(tileRowInView(0, VIEWPORT, 129)).toBe(false)
+    expect(tileRowInView(-1, VIEWPORT, 0)).toBe(false)
   })
 })
 
