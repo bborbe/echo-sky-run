@@ -435,11 +435,16 @@ const DRAW_HINT_STONE: PropPainter = (ctx, cell, frame) => {
   ctx.drawImage(mark, cell.x, cell.floor - stone.height - mark.height)
 }
 
+/**
+ * Per flag, not one shared bit: with several respawn points, claiming the early one must not make
+ * the midpoint flag look armed before it can respawn Pip.
+ */
+function flagClaimed(state: WorldState, x: number): boolean {
+  return state.checkpointClaimed && x <= state.respawnX
+}
+
 const DRAW_CHECKPOINT: PropPainter = (ctx, cell, frame, state) => {
-  // Per flag, not one shared bit: with several respawn points, claiming the early one must not make
-  // the midpoint flag look armed before it can respawn Pip.
-  const claimed = state.checkpointClaimed && cell.x <= state.respawnX
-  const img = frame(claimed ? 'checkpoint-claimed' : 'checkpoint-open', cell.wave, 1)
+  const img = frame(flagClaimed(state, cell.x) ? 'checkpoint-claimed' : 'checkpoint-open', cell.wave, 1)
   ctx.drawImage(img, cell.x, cell.floor - img.height)
 }
 
@@ -3566,6 +3571,10 @@ export class WorldPainter {
         if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, state, state.juice.reducedMotion) === true) continue
         if (ch === GOAL && state.hideGoal === true) continue
         if (isTempest(this.kit) && MACHINE_TILES.has(ch)) continue
+        if (this.tempest !== null && (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT)) {
+          this.tempest.flags.draw(ctx, col * TILE, (row + 1) * TILE, flagClaimed(state, col * TILE), state.juice.reducedMotion ? 0 : state.frames)
+          continue
+        }
         if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames, this.viewTop)) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)

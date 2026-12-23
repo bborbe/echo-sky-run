@@ -14,6 +14,7 @@ import type { EnemyLight } from './art/prism.ts'
 import { SHADE_H } from './art/tempest.ts'
 import { VIEW_H } from './camera.ts'
 import { Afloat } from './tempest-afloat.ts'
+import { TempestFlags } from './tempest-flag.ts'
 import { TempestMachines } from './tempest-machines.ts'
 import type { BoardArt, BoardPaint, PropCell } from './world.ts'
 
@@ -180,6 +181,8 @@ export class TempestArt {
   readonly machines = new TempestMachines()
   /** Pip and the Echoes in the water. */
   readonly afloat = new Afloat()
+  /** The checkpoints' flags. */
+  readonly flags = new TempestFlags()
   private readonly kit: TempestKit
   private readonly palette: Palette
   private readonly wheels = new Map<number, readonly HTMLCanvasElement[]>()
