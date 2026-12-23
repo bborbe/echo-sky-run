@@ -45,6 +45,8 @@ import {
   dropShell,
   enemyBox,
   ON_LAND,
+  resetRoyalChasers,
+  royalChaserFloor,
   sendEnemiesHome,
   type Enemy,
   STOMP_BOUNCE,
@@ -807,6 +809,18 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
 
   // The respawn points, in level order: sorted by x, the claim order the player experiences.
   const checkpoints = findCheckpoints(map)
+  // The Royal Chasers' floors (level 5-2 § 5 rule 2) and the room that holds each start cell
+  // (rule 3), found once at load: a run of solid tiles up to the first wall, edge or one-tile step,
+  // and the number of flags at or left of the start.
+  for (const e of enemies.enemies) {
+    if (e.kind !== 'royal-chaser') continue
+    const floor = royalChaserFloor(map, e.x, e.y, e.w, e.h)
+    e.chaserFloorLeft = floor.left
+    e.chaserFloorRight = floor.right
+    let passed = 0
+    for (const flag of checkpoints) if (flag.x <= e.baseX + PLAYER_W) passed += 1
+    e.chaserRoom = Math.min(passed, checkpoints.length)
+  }
   // World 5's per-room Echo rules: one entry per room, which is one more than the checkpoints. A
   // list of the wrong length is a level declaration error, not a silent default.
   if (rules.echoLimit !== undefined && rules.echoRooms !== undefined) {
@@ -998,6 +1012,8 @@ export function respawnPlayer(sim: SimState): void {
   // Nothing may stand on the place he comes back to: enemies near it go back to where they started.
   const p = sim.player
   sendEnemiesHome(sim.enemies, p.x + PLAYER_W / 2, p.y + p.h / 2, sim.cargo.cargo)
+  // Every Royal Chaser is back at his start at once, after Pip, standing for 30 frames (5-2 § 5 rule 8).
+  resetRoyalChasers(sim.enemies)
   // A boss keeps the round the fight reached: dying in round 2 returns its two hits still to land,
   // and the entrance is not replayed.
   if (sim.boss !== null) sim.boss.respawn()
@@ -2177,6 +2193,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     sim.cargo.cargo,
     sim.rules.gullGuards === true,
     lampsOut,
+    sim.echoRoom,
   )
   sim.stomped = events.stomped
   // A guarding gull throws him down whatever else happens, so no jump and no hit carries him past it.
@@ -2266,12 +2283,19 @@ export function stepSim(sim: SimState, input: SimInput): void {
     if (sim.boss.defeated()) sim.goalReached = true
   }
 
+  // --- the Royal Chaser's catch (5-2 § 5 rule 6): touching him at any side restarts the room at its
+  // flag, counted like a death — small or grown, and during the frames of invincibility too. It is not
+  // damage, so neither the tier nor the invincibility window nor the assist can swallow it.
   // --- damage: a hit while mounted throws Pip off Nimbus (no damage to Pip); otherwise Super drops
   // to Small and Small is death. Invincibility swallows both. A crushing piston joins the enemy hit on
   // this same path.
   // The invincibility assist short-circuits the whole damage path: no death, no respawn, no tier
   // drop. The hit-invincibility window below is a different thing — it is what the build shipped.
-  if (!sim.assists.invincible && sim.invuln === 0 && (events.hit || crushedByPiston(sim) || bossHit || sim.forceHit)) {
+  if (events.caught) {
+    sim.lastDeath = 'hazard'
+    sim.deaths += 1
+    respawnPlayer(sim)
+  } else if (!sim.assists.invincible && sim.invuln === 0 && (events.hit || crushedByPiston(sim) || bossHit || sim.forceHit)) {
     if (sim.nimbus.mounted) {
       throwOff(sim.nimbus)
       sim.player.vy = -STOMP_BOUNCE

@@ -11,7 +11,7 @@ import type { GlowWell } from '../game/glow-well.ts'
 import { ECHO_LAMP_RELIGHT_F, lampBox, lampsLitWhileRelighting, type EchoRoomRule } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
-import { chaserTarget, gullAtHome, overlaps, type Enemy } from '../game/enemies.ts'
+import { chaserTarget, gullAtHome, overlaps, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Cargo, CargoSpec } from '../game/cargo.ts'
@@ -62,6 +62,7 @@ import {
   LATCHED_DOOR,
   MIRROR_SLIME,
   ROYAL_BEETLE,
+  ROYAL_CHASER,
   MOVING_WALL,
   NIMBUS,
   PISTON,
@@ -1769,6 +1770,7 @@ export const ENTITY_TILES: ReadonlyMap<string, 'player' | 'enemy' | 'nimbus'> = 
   [GLOW_BAT, 'enemy'],
   [MIRROR_SLIME, 'enemy'],
   [ROYAL_BEETLE, 'enemy'],
+  [ROYAL_CHASER, 'enemy'],
   [NIMBUS, 'nimbus'],
 ])
 
@@ -4475,6 +4477,21 @@ export class WorldPainter {
       if (state === 'spiked') img = this.frame('royal-beetle-spiked', 0, facing)
       else if (state === 'shake') img = this.frame('royal-beetle-shake', Math.floor(tick / 3), facing)
       else img = this.frame('royal-beetle-walk', Math.floor(tick / 10), facing)
+    } else if (enemy.kind === 'royal-chaser') {
+      // The Crown look's own names: stand, roll, turn, reach, lookUp, with the eyes on Pip or on the
+      // ghost. A turn goes through the front over ROYAL_CHASER_TURN_F frames; every other pose faces
+      // the side his prey is on.
+      const look = enemy.chaserLook ?? 'stand'
+      const prey = enemy.chaserPrey === 'ghost' ? 'ghost-' : ''
+      const dir = enemy.chaserDir ?? -1
+      if (look === 'turn') {
+        const index = Math.min(2, Math.floor(((enemy.chaserTimer ?? 0) * 3) / ROYAL_CHASER_TURN_F))
+        img = this.frame(`royal-chaser-${prey}turn`, index, dir > 0 ? 1 : -1)
+      } else if (look === 'roll') {
+        img = this.frame(`royal-chaser-${prey}roll`, Math.floor(tick / 6), dir > 0 ? -1 : 1)
+      } else {
+        img = this.frame(`royal-chaser-${prey}${look}`, 0, dir > 0 ? -1 : 1)
+      }
     } else if (enemy.kind === 'gear-goomba') {
       img = this.frame('goomba-walk', Math.floor(tick / 10), facing)
     } else if (enemy.kind === 'spike-beetle') {

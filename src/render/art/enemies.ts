@@ -2,7 +2,7 @@
 // them for the right. Sprites are drawn 18 px wide around 16 px hitboxes and stand on the hitbox
 // floor (spec § 4 Hitbox and Sprite Sizes).
 
-import type { Keys, Mask } from './mask.ts'
+import { outlined, type Keys, type Mask } from './mask.ts'
 
 export const GOOMBA_KEYS: Keys = {
   o: 'outline',
@@ -1399,3 +1399,187 @@ export const ROYAL_BEETLE_SPIKED: Mask = [
   '.ooo.ooo..ooo.ooo.',
 ]
 
+
+// ---- World 5's Royal Chaser (level 5-2 § 5) -----------------------------------------------------
+// A plain look for the crowned helmet: 18 x 40 around a 16 x 36 box, feet on the box's floor. The
+// eyes are the one thing that says who he is after: two amber eyes on Pip, a cyan visor band on the
+// ghost. A turn has three frames (left, front, right) the renderer spreads over the 18 frames he
+// stands and turns.
+export const ROYAL_CHASER_KEYS: Keys = {
+  o: 'outline',
+  b: 'brass',
+  c: 'brassDark',
+  h: 'brassLight',
+  w: 'white',
+  s: 'steelDeep',
+  S: 'steelMid',
+  e: 'amber',
+  g: 'echo',
+}
+
+/** One plain Royal Chaser frame. `view` is the way the mask is drawn (the atlas mirrors the right). */
+function chaserPlain(o: {
+  readonly eyes: 'pip' | 'ghost'
+  readonly step: 0 | 1
+  readonly view: 'left' | 'front' | 'right'
+  readonly arm: 'down' | 'reach' | 'up'
+  readonly lean: 0 | 1 | 2
+}): Mask {
+  const W = 18
+  const H = 40
+  const g: string[][] = Array.from({ length: H }, () => Array.from({ length: W }, () => '.'))
+  const put = (x: number, y: number, ch: string): void => {
+    if (x >= 0 && x < W && y >= 0 && y < H) g[y][x] = ch
+  }
+  const rect = (x: number, y: number, w: number, h: number, ch: string): void => {
+    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) put(xx, yy, ch)
+  }
+  const foot = H - 1
+  const lean = (y: number): number => (y > 26 ? 0 : y > 14 ? Math.min(o.lean, 1) : o.lean)
+  // Three rollers on the floor's edge: the turn of the hub reads the step.
+  for (const cx of [3, 9, 15]) {
+    for (let y = foot - 4; y <= foot; y++) {
+      for (let x = Math.floor(cx - 3.2); x <= Math.ceil(cx + 3.2); x++) {
+        const d = Math.hypot(x - cx, y - (foot - 2))
+        if (d > 3.2) continue
+        put(x, y, d < 1.2 ? 'w' : 's')
+      }
+    }
+    put(cx + (o.step === 0 ? -1 : 1), foot - 2, 'h')
+  }
+  // The base: two brass steps, a stud over each roller.
+  rect(1, foot - 8, 16, 4, 'b')
+  rect(1, foot - 8, 16, 1, 'h')
+  rect(1, foot - 5, 16, 1, 'c')
+  for (const x of [2, 8, 14]) rect(x, foot - 7, 2, 2, 'w')
+  rect(2, foot - 10, 14, 2, 'b')
+  rect(2, foot - 10, 8, 1, 'h')
+  rect(10, foot - 9, 6, 1, 'c')
+  // The body: a fluted column that widens to the base.
+  for (let y = 15; y <= foot - 11; y++) {
+    const dx = lean(y)
+    const half = 4 + Math.floor((y - 15) / 6)
+    for (let x = 9 - half - dx; x <= 9 + half - dx; x++) {
+      const u = x - (9 - dx)
+      put(x, y, Math.abs(u) >= half ? (u < 0 ? 'c' : 'b') : u < 0 ? 'h' : u === 2 && y % 3 === 0 ? 'c' : 'b')
+    }
+  }
+  // The clock in his chest, at five minutes to twelve.
+  const cx = 9 + lean(21)
+  for (let y = 18; y <= 24; y++) {
+    for (let x = cx - 3; x <= cx + 3; x++) {
+      const d = Math.hypot(x - cx, y - 21)
+      if (d < 2.2) put(x, y, 'w')
+      else if (d < 3.2) put(x, y, y < 21 ? 'h' : 'c')
+    }
+  }
+  put(cx, 20, 's')
+  put(cx, 21, 's')
+  put(cx + 1, 21, 's')
+  // The collar.
+  const cd = lean(14)
+  for (let x = 4; x <= 14; x++) put(x + cd, 14, x % 2 === 0 ? 'h' : 'b')
+  // The helmet: a barrel with a dark slit; front is the middle of a turn.
+  const hd = lean(8) + (o.arm === 'up' ? -1 : 0)
+  if (o.view === 'front') {
+    for (let y = 3; y <= 13; y++) {
+      const half = y === 3 ? 3 : y === 4 ? 4 : 5
+      for (let x = 9 - half; x <= 9 + half; x++) {
+        const u = x - 9
+        put(x + hd, y, y <= 4 ? 'h' : Math.abs(u) >= half ? (u < 0 ? 'c' : 'b') : u < 0 ? 'h' : 'b')
+      }
+    }
+    rect(4 + hd, 7, 10, 3, 's')
+    rect(4 + hd, 7, 10, 1, 'S')
+    if (o.eyes === 'pip') {
+      rect(6 + hd, 8, 2, 2, 'e')
+      rect(10 + hd, 8, 2, 2, 'e')
+    } else rect(5 + hd, 8, 8, 2, 'g')
+    for (const x of [5, 9, 13]) rect(x + hd - 1, 0, 2, 3, 'h')
+    rect(4 + hd, 3, 10, 1, 'b')
+    if (o.arm === 'down') {
+      rect(1 + hd, 16, 3, 6, 'h')
+      rect(1 + hd, 22, 3, 2, 'b')
+      rect(14 + hd, 16, 3, 6, 'h')
+      rect(14 + hd, 22, 3, 2, 'b')
+    } else if (o.arm === 'up') {
+      rect(1 + hd, 8, 3, 8, 'h')
+      rect(14 + hd, 8, 3, 8, 'h')
+      rect(1 + hd, 5, 3, 3, 'b')
+      rect(14 + hd, 5, 3, 3, 'b')
+    } else {
+      rect(13 + hd, 16, 4, 3, 'h')
+      rect(16 + hd, 15, 2, 5, 'b')
+    }
+  } else {
+    const faceRight = o.view === 'right'
+    for (let y = 3; y <= 13; y++) {
+      const half = y === 3 ? 3 : y === 4 ? 4 : 5
+      for (let x = 9 - half; x <= 9 + half; x++) {
+        put(x + hd, y, y <= 4 ? 'h' : x < 9 - half + 2 ? 'c' : x > 9 + half - 2 ? 'b' : y % 2 === 0 ? 'h' : 'b')
+      }
+    }
+    const sx = faceRight ? 7 : 3
+    rect(sx + hd, 7, 8, 3, 's')
+    rect(sx + hd, 7, 8, 1, 'S')
+    if (o.eyes === 'pip') {
+      if (faceRight) {
+        rect(11 + hd, 8, 2, 2, 'e')
+        rect(8 + hd, 8, 2, 2, 'e')
+      } else {
+        rect(5 + hd, 8, 2, 2, 'e')
+        rect(8 + hd, 8, 2, 2, 'e')
+      }
+    } else if (faceRight) rect(8 + hd, 8, 6, 2, 'g')
+    else rect(4 + hd, 8, 6, 2, 'g')
+    for (const x of [5, 9, 13]) rect(x + hd - 1, 0, 2, 3, 'h')
+    rect(4 + hd, 3, 10, 1, 'b')
+    const ax = faceRight ? 13 : 2
+    if (o.arm === 'down') {
+      rect(ax + hd, 16, 3, 6, 'h')
+      rect(ax + hd, 22, 3, 2, 'b')
+    } else if (o.arm === 'reach') {
+      rect(ax + hd, 16, 4, 3, 'h')
+      rect((faceRight ? 17 : 1) + hd, 15, 1, 5, 'b')
+    } else {
+      rect(ax + hd, 8, 3, 8, 'h')
+      rect(ax + hd, 5, 3, 3, 'b')
+    }
+  }
+  return outlined(g.map((row) => row.join('')))
+}
+
+/** Royal Chaser standing, eyes on Pip. */
+export const ROYAL_CHASER_STAND: Mask = chaserPlain({ eyes: 'pip', step: 0, view: 'left', arm: 'down', lean: 0 })
+/** Royal Chaser rolling after Pip: two frames, the body leaning into the roll. */
+export const ROYAL_CHASER_ROLL: readonly Mask[] = [
+  chaserPlain({ eyes: 'pip', step: 0, view: 'left', arm: 'down', lean: 0 }),
+  chaserPlain({ eyes: 'pip', step: 1, view: 'left', arm: 'down', lean: 1 }),
+]
+/** Royal Chaser turning: left, front, right — three frames across the 18 frames he stands and turns. */
+export const ROYAL_CHASER_TURN: readonly Mask[] = [
+  chaserPlain({ eyes: 'pip', step: 0, view: 'left', arm: 'down', lean: 0 }),
+  chaserPlain({ eyes: 'pip', step: 0, view: 'front', arm: 'down', lean: 0 }),
+  chaserPlain({ eyes: 'pip', step: 0, view: 'right', arm: 'down', lean: 0 }),
+]
+/** Royal Chaser standing at his prey's column, reaching for him. */
+export const ROYAL_CHASER_REACH: Mask = chaserPlain({ eyes: 'pip', step: 0, view: 'left', arm: 'reach', lean: 0 })
+/** Royal Chaser looking up at prey over his head, both hands raised. */
+export const ROYAL_CHASER_LOOKUP: Mask = chaserPlain({ eyes: 'pip', step: 0, view: 'front', arm: 'up', lean: 0 })
+/** Royal Chaser standing, the cyan visor band on the ghost. */
+export const ROYAL_CHASER_GHOST_STAND: Mask = chaserPlain({ eyes: 'ghost', step: 0, view: 'left', arm: 'down', lean: 0 })
+/** Royal Chaser rolling after the ghost: two frames, the visor on the ghost. */
+export const ROYAL_CHASER_GHOST_ROLL: readonly Mask[] = [
+  chaserPlain({ eyes: 'ghost', step: 0, view: 'left', arm: 'down', lean: 0 }),
+  chaserPlain({ eyes: 'ghost', step: 1, view: 'left', arm: 'down', lean: 1 }),
+]
+/** Royal Chaser turning on the ghost: left, front, right. */
+export const ROYAL_CHASER_GHOST_TURN: readonly Mask[] = [
+  chaserPlain({ eyes: 'ghost', step: 0, view: 'left', arm: 'down', lean: 0 }),
+  chaserPlain({ eyes: 'ghost', step: 0, view: 'front', arm: 'down', lean: 0 }),
+  chaserPlain({ eyes: 'ghost', step: 0, view: 'right', arm: 'down', lean: 0 }),
+]
+/** Royal Chaser reaching for the ghost. */
+export const ROYAL_CHASER_GHOST_REACH: Mask = chaserPlain({ eyes: 'ghost', step: 0, view: 'left', arm: 'reach', lean: 0 })
+/** Royal Chaser looking up at the ghost, both hands raised. */
+export const ROYAL_CHASER_GHOST_LOOKUP: Mask = chaserPlain({ eyes: 'ghost', step: 0, view: 'front', arm: 'up', lean: 0 })

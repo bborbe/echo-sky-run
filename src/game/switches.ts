@@ -105,6 +105,12 @@ export function switchPressed(
   }
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
+    // A Royal Chaser presses a plate only while he stands still on it (level 5-2 § 5 rule 9): with
+    // his run over the plate he would open the gate for 10 frames and let whoever waits slip in.
+    if (e.kind === 'royal-chaser') {
+      if ((e.chaserWay ?? 0) === 0 && overlaps(e, sw)) return true
+      continue
+    }
     if (e.kind !== 'mirror-slime') continue
     if (e.slimeState === 'leap' || e.slimeState === 'squashed') continue
     if (overlaps(e, sw)) return true

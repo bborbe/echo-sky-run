@@ -228,7 +228,7 @@ export interface ReachOptions {
 }
 
 /** Every character a level uses for an enemy or a collectible: stripped for the geometry search. */
-const ENEMY_AND_ITEM_TILES = /[gtbwrxky?n]/g
+const ENEMY_AND_ITEM_TILES = /[gtbwrxkyu?n]/g
 
 /** The level rows with enemies and items removed — the criterion-1 map. A gull in front of a net leaves the net. */
 export function stripEnemiesAndItems(rows: readonly string[]): readonly string[] {
@@ -592,9 +592,15 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
       // A Royal Beetle's spikes change its box and its rule; the phase and its shake timer decide both.
       const royal =
         e.kind === 'royal-beetle' ? `:${e.royalState ?? 'walk'}:${e.royalTimer ?? 0}:${e.h}` : ''
+      // A Royal Chaser's state, turn/stand timer, prey and step decide whether he moves and presses a
+      // plate, so they are keyed beside the beetle's phase.
+      const chaser =
+        e.kind === 'royal-chaser'
+          ? `:${e.chaserState ?? 'home'}:${e.chaserTimer ?? 0}:${e.chaserPrey ?? 'pip'}:${e.chaserWay ?? 0}:${e.chaserDir ?? -1}`
+          : ''
       return (
         `${e.kind}:${L(e.x, 'enemy.x')}:${L(e.y, 'enemy.y')}:` +
-        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}${royal}`
+        `${L(e.vx, 'enemy.vx')}:${L(e.vy, 'enemy.vy')}:${e.mode}:${e.hp}:${e.age}:${e.windup}:${e.baseY}${crab}${royal}${chaser}`
       )
     })
     .join(';')
