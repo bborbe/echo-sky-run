@@ -11,7 +11,7 @@ import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
-import { BELT, DROP, FLOOD, FLOOR, GATE, HALL, LEVEL_META, LEVEL_ROWS, LOFT, LOW, PIT, RIM, ROOF_SHAFT, SHAFT, STREAM, TUBE, YARD } from './test-4-4.level.ts'
+import { BELT, BLOCK_ROW, FLOOD, FLOOR, GATE, HALL, LEVEL_META, LEVEL_ROWS, PIT, RIM, ROOF_SHAFT, SHAFT, STREAM, TUBE, YARD } from './test-4-4.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
 export const RULES: SimRules = profileRules(LEVEL_META)
@@ -152,79 +152,67 @@ export function whenClear(p: Pilot, what: string, go: (q: Pilot) => void, keys: 
 const clock = (p: Pilot, what: string, period: number, call: number, keys?: () => Partial<SimInput>): void =>
   p.until(what, () => p.sim.frames % period === call, keys)
 
-/** Step 1: an Echo in the shaft, up past the blades on its right end, and off at the top. */
+/** Step 1: an Echo in the shaft, up past the saw, and off at the top. */
 export interface Rise {
   /** The frame of the saw's clock at which he jumps. */
   readonly call?: number
   readonly echoAt?: number
-  /** Where he jumps, and where he stands on the Echo as it passes the blades. */
   readonly at?: number
-  readonly lean?: number
-  /** Off into the pocket for the coin, and up on a second Echo. */
+  /** Off to the left first, for the coin. */
   readonly coin?: boolean
 }
-export function shaft(p: Pilot, { call = 84, echoAt = 20, at = 16.1, lean = 28, coin = false }: Rise = {}): void {
+export function shaft(p: Pilot, { call = 50, echoAt = 22, at = SHAFT.from + 1.2, coin = false }: Rise = {}): void {
   p.walkTo(at)
   clock(p, 'the saw', SAW_PERIOD_F, call)
   p.jump(at, { hold: 30, echoAt })
   if (p.onSolid) throw new Error('shaft: he missed his Echo')
+  p.until('the ledge', () => p.row <= FLOOR, () => p.steer(p.echoCol + 0.6), 240)
   if (coin) {
-    p.until('the pocket', () => p.row <= SHAFT.saw - 1, () => p.steer(Math.min(p.echoCol + lean / TILE, SHAFT.end - 1.1)), 240)
-    p.jump(11.4, { hold: 12 })
-    if (!p.onSolid || p.col > SHAFT.from) throw new Error('shaft: not in the pocket')
-    p.echoDone()
-    p.walkTo(10.4)
-    p.pass(12.3)
-    p.jump(15.6, { hold: 20, echoAt: 18 })
-    if (p.onSolid) throw new Error('shaft: he missed his second Echo')
-  }
-  p.until('near the ledge', () => p.row <= LOFT + 1.5, () => p.steer(Math.min(p.echoCol + lean / TILE, SHAFT.end - 1.1)), 240)
-  p.jump(SHAFT.end + 0.8, { hold: 14 })
-  p.until('the ledge', () => p.onSolid, () => ({ right: true }), 30)
+    p.jump(SHAFT.from - 2.4, { hold: 10 })
+    p.pass(SHAFT.from - 2.6)
+    p.pass(SHAFT.from - 1.5)
+    p.jump(SHAFT.end + 1, { hold: 24 })
+  } else p.jump(SHAFT.end + 1, { hold: 10 })
+  if (!p.onSolid || p.col < SHAFT.end - 0.7) throw new Error('shaft: not on the ledge')
   p.echoDone()
 }
 
-/** Step 2: down onto the belt, against it until the door is about to open, and through. */
-export function belt(p: Pilot, { call = 230, hold = 20, from = BELT.from }: { call?: number; hold?: number; from?: number } = {}): void {
-  if (p.col < BELT.first + 1) {
-    p.walkTo(BELT.first - 1.2)
-    p.until('the first door', () => timedDoorOpen(p.sim.timedDoors.find((d) => d.x === BELT.first * TILE)!, p.sim.frames))
+/** Step 2: against the belt to the door, and through when it opens. */
+export function belt(p: Pilot, { from = BELT.end - 0.8 }: { from?: number } = {}): void {
+  p.until('the door', () => p.col >= BELT.door + 1, () => ({ right: p.col < from || doorOpen(p) || p.col > BELT.end - 0.7 }), 500)
+}
+const doorOpen = (p: Pilot): boolean => timedDoorOpen(p.sim.timedDoors[0], p.sim.frames)
+
+/** Step 3: over the kerb, over the bot, and out. */
+export function yard(p: Pilot): void {
+  if (p.col < YARD.in) {
+    p.walkTo(YARD.in - 1.4)
+    p.jump(YARD.in + 2, { hold: 10 })
   }
-  p.until('the belt', () => p.onSolid && p.row === LOW, () => ({ right: p.col < BELT.from + 0.3, left: p.col > BELT.from + 0.8 }), 300)
-  clock(p, 'the door', 240, call, () => p.steer(from))
-  p.pass(BELT.end - 0.5, 60)
-  p.jump(BELT.door + 2.5, { hold })
-  if (p.col < BELT.door) throw new Error('belt: not through the door')
+  whenClear(p, 'the yard', (q) => {
+    const { deaths } = q.sim
+    for (let t = 0; t < 300 && q.col < YARD.out - 1.6; t++) {
+      const bot = q.sim.enemies.enemies.find((e) => e.kind === 'chaser-bot' && !e.dead)
+      const ahead = bot === undefined ? Infinity : bot.x - q.sim.player.x
+      if (ahead > 0 && ahead < 44) q.jump(YARD.out, { hold: 14 })
+      else q.step({ right: true, sprint: q.run })
+      if (q.sim.deaths > deaths) throw new Error('yard: he died')
+    }
+    q.jump(YARD.out + 2, { hold: 10 })
+    if (q.col < YARD.out) throw new Error('yard: not out')
+  })
 }
 
-/** Step 3: over the kerb, an Echo for the bot, and over it while the belt takes the Echo away. */
-export function yard(p: Pilot, { decoy = true }: { decoy?: boolean } = {}): void {
-  if (p.col < YARD.in - 1.6) p.walkTo(YARD.in - 1.6)
-  whenClear(p, 'the yard', (q) => yardGo(q, decoy))
+/** Step 4: out on the fan, and off at the far ledge. */
+export interface Glide {
+  readonly call?: number
+  readonly echoAt?: number
+  readonly hold?: number
+  /** He jumps off as soon as he is this far. */
+  readonly off?: number
+  readonly coin?: boolean
 }
-
-export function yardGo(q: Pilot, decoy: boolean): void {
-  const { deaths } = q.sim
-  if (q.col < YARD.in + 1) q.jump(YARD.in + 2, { hold: 12 })
-  if (decoy && q.col < YARD.in + 3) {
-    q.pass(YARD.in + 3)
-    q.jump(YARD.in + 6, { hold: 16, echoAt: 16 })
-  }
-  if (q.sim.player.onPlatform) q.jump(q.col + 5, { hold: 10 })
-  for (let t = 0; t < 600 && q.col < YARD.out - 1.8; t++) {
-    const bot = q.sim.enemies.enemies.find((e) => e.kind === 'chaser-bot' && !e.dead)
-    const ahead = bot === undefined ? Infinity : bot.x - q.sim.player.x
-    if (ahead > 0 && ahead < 44) q.jump(YARD.out, { hold: 10 })
-    else q.step({ right: true, sprint: q.run })
-    if (q.sim.deaths > deaths) throw new Error('yard: he died')
-  }
-  q.jump(YARD.end, { hold: 10 })
-  if (q.row < FLOOR - 0.5) q.pass(YARD.out + 1.1, 60)
-  if (q.col < YARD.out) throw new Error('yard: not out')
-}
-
-/** Step 4: out on the fan, and through the door at its far end. */
-export function fan(p: Pilot, { call = 200, echoAt = 26, hold = 14, off = 85, coin = false, under = 5.2 }: { call?: number; echoAt?: number; hold?: number; off?: number; coin?: boolean; under?: number } = {}): void {
+export function fan(p: Pilot, { call = 215, echoAt = 24, hold = 14, off = PIT.end - 2.2, coin = false }: Glide = {}): void {
   p.walkTo(PIT.from - 1.5)
   clock(p, 'the fan', FAN_PERIOD_F, call)
   p.pass(PIT.from - 0.6)
@@ -233,87 +221,114 @@ export function fan(p: Pilot, { call = 200, echoAt = 26, hold = 14, off = 85, co
   if (coin) {
     const { relicCoins } = p.sim
     const before = relicCoins.collected
-    p.until('under the coin', () => p.col > PIT.end - under, () => p.steer(p.echoCol + 1.2), 200)
+    p.until('under the coin', () => p.col > PIT.from + 2.2, () => p.steer(p.echoCol + 0.6), 200)
     const t0 = p.sim.frames
-    p.until('the coin', () => p.sim.frames > t0 + 4 && p.sim.player.grounded, () => ({ ...p.steer(p.echoCol + 0.8), jump: p.sim.frames < t0 + 14, jumpPressed: p.sim.frames === t0 }), 60)
+    // Up, and down on the Echo again, which has gone on meanwhile.
+    p.until('the hop', () => p.sim.frames > t0 + 4 && p.sim.player.grounded, () => ({ ...p.steer(p.echoCol + 0.6), jump: p.sim.frames < t0 + 24, jumpPressed: p.sim.frames === t0 }), 80)
     if (relicCoins.collected === before) throw new Error('fan: he missed the coin')
   }
-  p.until('the end of the ride', () => p.sim.frames % FAN_PERIOD_F >= off && p.sim.frames % FAN_PERIOD_F < 120, () => p.steer(p.echoCol + 1.2), 240)
-  // Close under the roof a jump ends on the Echo again, a step further on.
+  p.until('the ride', () => p.col >= off, () => p.steer(p.echoCol + 1.2), 240)
   for (let n = 0; n < 4 && !p.onSolid; n++) p.jump(PIT.end + 1.5)
-  if (!p.onSolid || p.col < PIT.end) throw new Error('fan: not through the door')
+  if (p.row > FLOOR || p.col < PIT.end - 0.7) throw new Error('fan: not over')
   p.echoDone()
 }
 
-/** Step 5: the Echo into the stream, back into the tube, up and through the gate. */
-export function stream(p: Pilot, { call = 0, at = STREAM.from + 1.1, late = 0, jump = true }: { call?: number; at?: number; late?: number; jump?: boolean } = {}): void {
-  if (p.col > TUBE.from - 0.7 && p.col < TUBE.end) {
-    p.until('up the tube', () => p.onSolid && p.row <= HALL, () => (p.row < HALL + 1.2 ? { left: true } : p.steer(TUBE.from + 0.6)), 300)
+/** Out of the pit again: onto its two steps, and up to the bank. */
+export function outOfPit(p: Pilot): void {
+  p.until('the pit’s floor', () => p.onSolid)
+  if (p.row === PIT.floor) {
+    p.walkTo(PIT.from + 3.4)
+    p.jump(PIT.from + 1, { hold: 30 })
   }
-  if (p.row <= HALL && p.col < TUBE.end + 1) {
-    // Up here too early: left over the block and down the hole.
-    p.until('the drop', () => p.row > HALL + 1 && p.col < TUBE.from, () => ({ left: p.col > DROP + 0.2, right: p.col < DROP, jump: p.row <= HALL, jumpPressed: p.onSolid }), 600)
-    p.until('the bank', () => p.onSolid)
+  if (p.row === PIT.floor - 3) {
+    p.walkTo(PIT.from + 1.2)
+    p.jump(PIT.from + 0.1, { hold: 30 })
   }
-  if (p.col < TUBE.end) {
-    p.until('through the tube', () => p.onSolid && p.col > TUBE.end - 0.1 && p.row === FLOOR, () => ({ right: p.col < TUBE.end + 0.2 }), 300)
-  }
-  p.walkTo(STREAM.from - 1)
+  p.jump(PIT.from - 1.5, { hold: 30 })
+  if (p.row > FLOOR) throw new Error('pit: not out')
+}
+
+/** Step 5: the Echo into the stream, back onto the step, up and through the gate. */
+export interface Race {
+  readonly call?: number
+  readonly at?: number
+  /** Frames he hesitates on the Echo. */
+  readonly late?: number
+}
+export function stream(p: Pilot, { call = 0, at = STREAM.from + 1, late = 0 }: Race = {}): void {
+  if (p.row <= FLOOR - 0.5 || p.col < STREAM.step) p.until('the bank', () => p.col > STREAM.step + 1.4 && p.onSolid && p.row === FLOOR, () => ({ right: p.col < STREAM.from - 0.8, left: p.col > STREAM.from - 0.6, jump: true, jumpPressed: p.onSolid && p.col < STREAM.step }), 300)
+  p.walkTo(STREAM.from - 0.9)
   clock(p, 'the eel', EEL_PERIOD_F, call)
   p.until('the stream', () => p.col >= at && p.row >= FLOOR - 0.03, () => p.steer(at + 0.1), 200)
   p.echo()
   p.until('his Echo', () => p.sim.player.grounded, () => ({}), 30)
-  p.jump(STREAM.from - 1.4, { hold: 14 })
-  p.until('the bank', () => p.onSolid, () => ({ left: true }), 200)
-  p.wait(late)
-  // A jump into the tube's side saves half of the way up.
-  p.until('the bank’s end', () => p.col < TUBE.end + 1.2, () => ({ left: true }), 60)
-  const t0 = p.sim.frames
-  p.until('the tube', () => p.col < TUBE.end - 0.3, () => ({ left: true, jump, jumpPressed: jump && p.sim.frames === t0 }), 90)
-  p.until('up the tube', () => p.row <= HALL, () => (p.row < HALL + 1.2 ? { right: true } : p.steer(TUBE.from + 0.8)), 300)
-  p.pass(GATE + 1.1, 90)
+  for (let f = 0; f < late; f++) p.step(p.steer(STREAM.from + 0.6))
+  if (p.sim.player.grounded) p.jump(STREAM.step + 1.1, { hold: 24 })
+  if (p.row > FLOOR - 2) {
+    p.until('the bank', () => p.onSolid, () => ({ left: true }), 200)
+    p.jump(STREAM.step + 1, { hold: 24 })
+  }
+  if (p.row > FLOOR - 2) throw new Error('stream: not on the step')
+  p.jump(STREAM.from + 0.5, { hold: 24 })
+  if (p.row > HALL) throw new Error('stream: not on the gallery')
+  p.pass(GATE + 1.1, 120)
   p.echoDone()
 }
 
 /** Step 6's coin: up from an Echo. */
 export function hallCoin(p: Pilot): void {
-  p.walkTo(102.6)
-  p.jump(103, { hold: 40, echoAt: 24 })
-  p.jump(103.2, { hold: 40 })
-  p.until('the floor', () => p.onSolid, () => p.steer(105))
+  p.walkTo(78.6)
+  p.jump(79, { hold: 30, echoAt: 20 })
+  p.jump(79.2, { hold: 40 })
+  p.until('the floor', () => p.onSolid, () => p.steer(81))
 }
 
 /** Step 7, first half: up through the roof and onto the rim. */
-export function roof(p: Pilot, { at = 112.6, echoAt = 20 }: { at?: number; echoAt?: number } = {}): void {
+export function roof(p: Pilot, { at = ROOF_SHAFT.from + 1.6, echoAt = 20 }: { at?: number; echoAt?: number } = {}): void {
   p.walkTo(at)
   p.jump(at, { hold: 30, echoAt })
   if (p.onSolid) throw new Error('roof: he missed his Echo')
-  p.until('near the rim', () => p.row <= RIM + 2, () => ({}), 240)
-  p.jump(ROOF_SHAFT.end + 1.5, { hold: 20 })
+  p.until('near the rim', () => p.row <= RIM + 1.5, () => ({}), 240)
+  p.jump(ROOF_SHAFT.end + 1, { hold: 20 })
   if (!p.onSolid || p.row > RIM) throw new Error('roof: not on the rim')
   p.echoDone()
 }
 
-/** Step 7, second half: an Echo into the flood, over the bar, past the eel, and off at the brink. */
-export function flood(p: Pilot, { call = 220, at = FLOOD.from + 1.2, hop = 8, off = FLOOD.end - 0.2, late = 0 }: { call?: number; at?: number; hop?: number; off?: number; late?: number } = {}): void {
-  p.walkTo(FLOOD.from - 1.5)
+/** Step 7, second half: an Echo into the flood, over the block, past the eel, and off at the brink. */
+export interface Ride {
+  readonly call?: number
+  readonly at?: number
+  readonly hold?: number
+  /** Frames he stands still at the block. */
+  readonly late?: number
+  /** How far the Echo's front is out behind the block, in px, when he steps down. */
+  readonly out?: number
+  readonly off?: number
+}
+export function flood(p: Pilot, { call = 230, at = FLOOD.from + 0.8, hold = 16, late = 0, out = 22, off = FLOOD.end - 1 }: Ride = {}): void {
+  p.walkTo(FLOOD.from - 1)
   clock(p, 'the eel', EEL_PERIOD_F, call)
   p.until('the flood', () => p.col >= at && p.row >= RIM - 0.03, () => p.steer(at + 0.1), 200)
   p.echo()
   p.until('his Echo', () => p.sim.player.grounded, () => ({}), 30)
-  p.until('the bar', () => p.sim.player.x + PLAYER_W >= FLOOD.bar * TILE, () => p.steer(p.echoCol + 0.9), 90)
-  p.wait(late)
-  const t0 = p.sim.frames
-  p.until('over the bar', () => p.sim.frames > t0 + 4 && p.sim.player.grounded, () => {
-    const t = p.sim.frames - t0
-    const over = p.col > FLOOD.bar + 0.3
-    return { ...(over ? p.steer(p.echoCol + 0.8) : { right: true }), jump: t < hop, jumpPressed: t === 0 }
-  }, 90)
+  p.until('the block', () => p.sim.player.x + PLAYER_W >= FLOOD.block * TILE - 0.01, () => ({ right: true }), 90)
+  for (let f = 0; f < late; f++) p.step({ right: true })
+  const [echo] = p.sim.field.echoes.slice(-1)
+  p.jump(FLOOD.block + 1, { hold })
+  if (p.row !== BLOCK_ROW) throw new Error('flood: not on the block')
+  p.until('the Echo', () => echo.x + echo.w >= FLOOD.blockEnd * TILE + out, () => p.steer(FLOOD.blockEnd - 0.6), 120)
+  p.until('down again', () => p.row > BLOCK_ROW + 1 && p.sim.player.grounded, () => ({ right: p.col < FLOOD.blockEnd + 0.02 }), 60)
   if (!p.sim.player.onPlatform) throw new Error('flood: he missed his Echo')
   p.until('the brink', () => p.col >= off, () => p.steer(p.echoCol + 1.2), 200)
   p.jump(FLOOD.far + 1, { hold: 40 })
-  if (!p.onSolid || p.col < FLOOD.far - 1) throw new Error('flood: not on the far bank')
+  if (!p.onSolid || p.row > RIM || p.col < FLOOD.far - 1) throw new Error('flood: not on the far bank')
   p.echoDone()
+}
+
+/** Back below the flood, and up at the rim. */
+export function underFlood(p: Pilot): void {
+  if (p.col >= FLOOD.from && p.row < RIM + 3) p.until('the bank', () => p.onSolid, () => ({ left: true }), 200)
+  p.until('the rim', () => p.onSolid && p.row <= RIM, () => (p.row < RIM + 0.8 ? { right: true } : p.steer(TUBE.from + 0.6)), 900)
 }
 
 export interface Way {
@@ -323,20 +338,24 @@ export interface Way {
 
 /** From wherever he stands or swims to the flag: every step that still lies ahead of him, in order. */
 export function playOn(p: Pilot, { run, coins }: Way, log: (what: string, p: Pilot) => void = () => {}): void {
-  if (p.col < SHAFT.end && p.row > LOFT) {
-    if (p.row <= SHAFT.saw) {
-      whenClear(p, 'the blades', (q) => q.until('the foot', () => q.onSolid && q.row > SHAFT.saw, () => q.steer(SHAFT.end - 1.2), 400))
-    }
-    shaft(p, { coin: coins })
+  if (p.col < SHAFT.end - 0.7 && p.row > FLOOR) shaft(p, { coin: coins })
+  else if (p.col < SHAFT.from) {
+    p.walkTo(SHAFT.from - 2.6)
+    p.pass(SHAFT.from - 1.5)
+    p.jump(SHAFT.end + 1, { hold: 24 })
   }
   log('1 shaft', p)
-  if (p.col < BELT.door - 0.8) belt(p)
+  if (p.col < BELT.door) belt(p)
   log('2 belt', p)
-  if (p.col < YARD.out) yard(p, { decoy: !run })
+  if (p.col < YARD.out) yard(p)
   log('3 yard', p)
-  if (p.col < PIT.end - 0.8) fan(p, coins ? { coin: true, echoAt: 22 } : {})
+  if (p.row > FLOOR && p.col < PIT.end) outOfPit(p)
+  if (p.col < PIT.end - 0.7) fan(p, coins ? { coin: true } : {})
   log('4 fan', p)
-  if (p.col < GATE + 1 || (p.col < STREAM.end && p.row > HALL)) stream(p)
+  if (p.col < GATE + 1 || (p.col < STREAM.end && p.row > HALL)) {
+    if (p.col >= STREAM.from && p.row > HALL) p.until('the bank', () => p.onSolid && p.col < STREAM.from, () => ({ left: true }), 400)
+    stream(p)
+  }
   log('5 stream', p)
   if (p.col < ROOF_SHAFT.from - 4) {
     if (coins) hallCoin(p)
@@ -347,11 +366,13 @@ export function playOn(p: Pilot, { run, coins }: Way, log: (what: string, p: Pil
     p.pass(ROOF_SHAFT.from - 0.7)
     p.jump(ROOF_SHAFT.end + 1)
   }
-  if (p.col < ROOF_SHAFT.end - 0.8 && p.row > RIM) roof(p)
+  if (p.col < ROOF_SHAFT.end - 0.7 && p.row > RIM) roof(p)
   log('7a roof', p)
+  if (p.row > BLOCK_ROW && p.col > FLOOD.block && p.col < FLOOD.end) p.until('the brink', () => p.row > RIM + 3, () => ({ right: true }), 300)
+  if (p.row > RIM + 0.4 && p.col > ROOF_SHAFT.end) underFlood(p)
   if (p.col < FLOOD.far - 0.8) flood(p)
   log('7b flood', p)
-  p.until('the flag', () => p.sim.goalReached, () => ({ right: p.col < FLOOD.far + 1.5, left: p.col > FLOOD.far + 2.5, sprint: run }), 300)
+  p.until('the flag', () => p.sim.goalReached, () => ({ right: p.col < FLOOD.far + 2, left: p.col > FLOOD.far + 2.6, sprint: run }), 300)
 }
 
 /** The whole room from start to flag. */
@@ -383,11 +404,11 @@ export interface Place {
 
 export function allPlaces(): Place[] {
   const places: Place[] = []
-  const doors = LEVEL_ROWS.flatMap((line, row) => [...line].flatMap((ch, col) => ('TUWD'.includes(ch) ? [{ col, row }] : [])))
+  const doors = LEVEL_ROWS.flatMap((line, row) => [...line].flatMap((ch, col) => ('TD'.includes(ch) ? [{ col, row }] : [])))
   for (let row = 2; row < MAP.rows; row++) {
     for (let col = 1; col < MAP.cols - 1; col++) {
       const ch = tileAt(MAP, col, row)
-      const water = '~}Z'.includes(ch)
+      const water = '~}{Z'.includes(ch)
       const free = !isSolid(tileAt(MAP, col, row - 1)) && !isSolid(tileAt(MAP, col, row - 2))
       // Not inside a shut door.
       const inDoor = doors.some((door) => door.col === col && row > door.row - 3 && row <= door.row + 1)
