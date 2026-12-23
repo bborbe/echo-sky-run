@@ -13,6 +13,7 @@ import type { ArtKit } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
+import type { EchoRoomRule } from '../game/echo-rooms.ts'
 
 /**
  * The one spot a level is known by — its set piece, in world pixels. The tile view crops its
@@ -114,6 +115,15 @@ export interface LevelMeta {
    * every other level exactly as it was.
    */
   readonly echoLimit?: number
+  /**
+   * World 5's Echo supply per room: one entry per room in level order (level start to the first
+   * checkpoint, checkpoint to checkpoint, last checkpoint to the goal). Each entry gives the room's
+   * Echo count (or null for no limit), its sign's picture, the tile the sign stands on and the tile
+   * boxes where the room counts as won. The list must have one entry per room — a level with `n`
+   * checkpoints declares `n + 1` entries — and fails loudly at load when it does not. A level must
+   * not declare both `echoLimit` and `echoRooms`.
+   */
+  readonly echoRooms?: readonly EchoRoomRule[]
   /**
    * The Echo Goggles this level grants — a raised Echo budget and a longer lifetime. Absent keeps
    * every other level on the shipped one-Echo-at-a-time, 240 f rules, so the mechanic stays scoped to

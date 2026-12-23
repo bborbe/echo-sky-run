@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: per-room Echo supply (`echoRooms`): a level declares one entry per room with its Echo count (or none), the sign's picture, the sign's tile and its won places. The room restarts after the grace only with its supply spent, no Echo alive, and Pip grounded outside a won place, with everything back as after a death; the corner shows lamps instead of a count, a spent lamp flashes, and a restart relights them in sequence. The test room `test-echo-rooms` shows three rooms, and the level tool checks each limited room's won and other standing places.
 - feat: wind, water and conveyor belts carry a standing Pip on an Echo by exactly the distance it moved, stopping the Echo with him when his way is blocked and never moving him twice by the same force in one frame.
 
 - feat: the Clockwork Baron's FISTS fight (three rounds, six hits) replaces the old boss in 1-B, with the goal sealed in the ceiling until the last hit, its own time key `1-B@2`, the old fight, its drawing and its tests removed, and a room narrower than the window repeating its own wall out to the view edge.

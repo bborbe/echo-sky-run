@@ -1,0 +1,74 @@
+// World 5's Echo supply per room: a level declares one entry per room (level start to the first
+// checkpoint, checkpoint to checkpoint, last checkpoint to the goal). Each entry says how many Echoes
+// the room allows (or none), what picture its sign shows, where the sign stands, and the tile boxes
+// where the room counts as won.
+//
+// Pure and DOM-free: the sim reads these rules, the renderer draws the sign and the lamps, and the
+// toolkit checks the rooms against the level's geometry.
+
+import { PLAYER_W, TILE } from '../physics/constants.ts'
+
+/** What the room's sign pictures the Echo doing. A picture only: the level's own rules decide behaviour. */
+export type EchoPicture = 'stands' | 'moves' | 'warps' | 'rises'
+
+/** A box of tiles: its top-left cell and its size in tiles. */
+export interface EchoTileBox {
+  readonly col: number
+  readonly row: number
+  readonly cols: number
+  readonly rows: number
+}
+
+/** One room's Echo rule. */
+export interface EchoRoomRule {
+  /** Echoes the room allows, or null for a room without a limit. */
+  readonly echoes: number | null
+  /** The picture on the room's sign for what the Echo does here. */
+  readonly picture: EchoPicture
+  /** The tile the room's sign stands on. */
+  readonly sign: { readonly col: number; readonly row: number }
+  /** Tile boxes where the room counts as won: with no Echoes left the room never restarts there. */
+  readonly won: readonly EchoTileBox[]
+}
+
+/** True when a player's box occupies any tile of `box` (the tile under his feet counts). */
+export function inTileBox(box: EchoTileBox, x: number, y: number, h: number): boolean {
+  const c0 = Math.floor(x / TILE)
+  const c1 = Math.floor((x + PLAYER_W - 0.01) / TILE)
+  const r0 = Math.floor(y / TILE)
+  // The tile under his feet counts: standing on a floor inside a box is standing in the box.
+  const r1 = Math.floor((y + h + 0.01) / TILE)
+  return c1 >= box.col && c0 < box.col + box.cols && r1 >= box.row && r0 < box.row + box.rows
+}
+
+/** True when Pip stands in one of the room's won places. */
+export function inWonPlace(room: EchoRoomRule, x: number, y: number, h: number): boolean {
+  for (let i = 0; i < room.won.length; i++) if (inTileBox(room.won[i], x, y, h)) return true
+  return false
+}
+
+/** The Echo limit of room `index`, or undefined for a room without one (and for any other rule set). */
+export function roomEchoLimit(rooms: readonly EchoRoomRule[] | undefined, index: number): number | undefined {
+  const room = rooms?.[index]
+  return room === undefined || room.echoes === null ? undefined : room.echoes
+}
+
+/** The room's supply as the sim stores it: its limit, or 0 for a room without one. */
+export function roomEchoSupply(rooms: readonly EchoRoomRule[] | undefined, index: number): number {
+  return roomEchoLimit(rooms, index) ?? 0
+}
+
+/** Frames the just-spent lamp stays lit as a flash. */
+export const ECHO_LAMP_FLASH_F = 20
+/** Frames the room restart's lamps take to light up again, one after the other. */
+export const ECHO_LAMP_RELIGHT_F = 30
+
+/**
+ * How many lamps are lit `relightF` frames after a room restart: they light one after the other and
+ * all are lit by frame `ECHO_LAMP_RELIGHT_F`.
+ */
+export function lampsLitWhileRelighting(limit: number, relightF: number): number {
+  if (relightF < 0 || relightF >= ECHO_LAMP_RELIGHT_F) return limit
+  if (relightF <= 0) return 0
+  return Math.min(limit, Math.ceil((relightF * limit) / ECHO_LAMP_RELIGHT_F))
+}

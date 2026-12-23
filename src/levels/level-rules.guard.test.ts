@@ -229,6 +229,9 @@ describe('a test room keeps every rule it declares', () => {
       oneEcho: true,
       wells: [{ coin: { col: 0, row: 0 }, gate: { col: 1, row: 0 } }],
       echoLimit: 2,
+      echoRooms: [
+        { echoes: 1, picture: 'stands', sign: { col: 0, row: 0 }, won: [{ col: 0, row: 0, cols: 1, rows: 1 }] },
+      ],
       goggles: { maxEchoes: 2, lifeF: 360 },
       boss: true,
       bossId: 'ferrier',

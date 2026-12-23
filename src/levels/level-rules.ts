@@ -12,10 +12,13 @@ import type { ProfileRules } from '../toolkit/level.ts'
 /** The fields of a level's or test room's metadata that change how its sim runs. */
 export type RuleMeta = Pick<
   LevelMeta,
-  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'echoLimit' | 'goggles' | 'boss' | 'bossId'
+  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'echoLimit' | 'echoRooms' | 'goggles' | 'boss' | 'bossId'
 >
 /** Every declared rule except the boss: the values a level can hand to any number of runs. */
 export function flagRules(meta: RuleMeta): ProfileRules {
+  if (meta.echoLimit !== undefined && meta.echoRooms !== undefined) {
+    throw new Error(`level ${meta.id} declares both echoLimit and echoRooms; declare echoRooms alone`)
+  }
   return {
     // The world 2 momentum Echo.
     ...(meta.echoMomentum === true ? { momentumEcho: true } : {}),
@@ -33,6 +36,8 @@ export function flagRules(meta: RuleMeta): ProfileRules {
     ...(meta.wells !== undefined ? { wells: meta.wells } : {}),
     // World 5's Echo limit per room.
     ...(meta.echoLimit !== undefined ? { echoLimit: meta.echoLimit } : {}),
+    // World 5's Echo supply per room, with its signs and won places.
+    ...(meta.echoRooms !== undefined ? { echoRooms: meta.echoRooms } : {}),
     // The Echo Goggles ride on the level's own metadata, never on an id branch: a level that declares
     // them is the level that gets them, and every other level keeps the shipped rules.
     ...(meta.goggles !== undefined ? { echoBudget: meta.goggles.maxEchoes, echoLifeF: meta.goggles.lifeF } : {}),
