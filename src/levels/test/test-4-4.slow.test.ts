@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { overlaps } from '../../game/enemies.ts'
 import type { SimState } from '../../game/sim.ts'
-import { TILE } from '../../physics/constants.ts'
-import { BELT, FLOOD, FLOOR, FOOT, GALLERY, GATE, HALL, PIT, RIM, ROOF_SHAFT, SHAFT, STAIR } from './test-4-4.level.ts'
+import { METER_MAX, TILE } from '../../physics/constants.ts'
+import { BELT, BLOCK_ROW, FLOOD, FLOOR, FOOT, GALLERY, GATE, PIT, RIM, SHAFT, STAIR } from './test-4-4.level.ts'
 import { allPlaces, playOn, standing } from './test-4-4-player.ts'
 import { hunt, type Hunt } from './test-4-4-search.ts'
 
@@ -16,14 +16,17 @@ const standsBy = (col: number, row: number) => ({ player: p }: SimState): boolea
 const found = (h: Omit<Hunt, 'steps' | 'tall' | 'seed'>, steps = STEPS): boolean =>
   [false, true].some((tall) => [1, 2].some((seed) => hunt({ ...h, tall, seed, steps }) !== null))
 
-const behindGate = ({ player: p }: SimState): boolean => p.x < (GATE - 0.8) * TILE && p.x >= STAIR.from * TILE && p.y + p.h <= GALLERY * TILE && p.y > HALL * TILE
-const AT_STREAM = { from: [63.5, FLOOR], cols: [62, 95], clock: true, goal: behindGate } as const
-const ON_RIM = { from: [101.5, RIM], cols: [92, 126], clock: true, goal: standsBy(FLOOD.far, RIM) } as const
+/** Between the gate and the step, or on the step. */
+const behindGate = ({ player: p }: SimState): boolean => p.x < (GATE - 0.8) * TILE && (p.x >= STAIR.end * TILE ? p.y + p.h <= GALLERY * TILE : p.x >= STAIR.from * TILE && p.y + p.h <= (GALLERY - 2) * TILE)
+const AT_STREAM = { from: [64.5, FLOOR], cols: [50.5, 80], clock: true, goal: behindGate } as const
+const ON_RIM = { from: [92.8, RIM], cols: [90.5, 115], clock: true, goal: standsBy(FLOOD.far, RIM) } as const
 
 describe('4-4 cannot be cheated', () => {
   it('steps 1 and 4: not without an Echo', () => {
     expect(found({ from: [5, FOOT], cols: [0, 20], echoes: 0, goal: standsBy(SHAFT.end, FLOOR) })).toBe(false)
-    expect(found({ from: [47, FLOOR], cols: [44.5, 63], echoes: 0, clock: true, goal: standsBy(PIT.end, FLOOR) })).toBe(false)
+    // Out of the pit a sprint from its upper step, with the wind at his back, does get over. From the bank none does.
+    const down = ({ player: p }: SimState): boolean => p.y + p.h > (FLOOR + 2.5) * TILE
+    expect(found({ from: [47, FLOOR], cols: [44.5, 63], echoes: 0, clock: true, foul: down, goal: standsBy(PIT.end, FLOOR) })).toBe(false)
   }, 400_000)
 
   it('step 2: not through the door while it is shut', () => {
@@ -37,12 +40,41 @@ describe('4-4 cannot be cheated', () => {
     expect(found(AT_STREAM, 4 * STEPS)).toBe(true)
   }, 400_000)
 
-  it('step 7: not on foot, and not with one Echo for the roof and the flood together', () => {
-    expect(found({ ...ON_RIM, from: [91, HALL], cols: [88, 126], echoes: 0, goal: standsBy(ROOF_SHAFT.end, RIM) })).toBe(false)
+  it('step 7: not on foot', () => {
     expect(found({ ...ON_RIM, echoes: 0 })).toBe(false)
-    expect(found({ ...ON_RIM, from: [91, HALL], cols: [88, 126], echoes: 1 }, 2 * STEPS)).toBe(false)
     expect(found(ON_RIM, 4 * STEPS)).toBe(true)
   }, 400_000)
+
+  // From the block and from the rim he has a fresh Echo. In the air it is no way to the flag, whenever he presses.
+  it('step 7: not without an Echo that has lain on the water past the eel', () => {
+    const ridden = ({ field }: SimState): boolean => field.echoes.some((e) => e.y > RIM * TILE - 5 && e.x + e.w > (FLOOD.eel + 1) * TILE)
+    expect(found({ ...ON_RIM, foul: ridden }, 4 * STEPS)).toBe(false)
+  }, 400_000)
+
+  it('step 7: no press from the block, walking or sprinting off it, with any jump, leads to the flag', () => {
+    for (const run of [false, true]) {
+      for (const tall of [false, true]) {
+        for (const jump of [false, true]) {
+          for (const lip of [99.1, 99.6, 99.95]) {
+            for (let press = 0; press < 40; press++) {
+              for (const pause of [0, 4, 10]) {
+                const p = standing(FLOOD.block + 0.1, BLOCK_ROW, tall, run)
+                if (run) p.sim.player.meter = METER_MAX
+                p.until('the edge', () => p.col >= lip, () => ({ right: true, sprint: run }), 60)
+                for (let t = 0; t < press; t++) p.step({ right: true, sprint: run, jump, jumpPressed: jump && t === 0 })
+                // In the water it would be a ride past the eel, on a fresh Echo.
+                if (p.row >= RIM - 0.4) break
+                p.step({ right: true, sprint: run, jump, echoPressed: true })
+                p.wait(pause)
+                for (let t = 0; t < 120 && p.row < RIM + 1; t++) p.step({ right: true, sprint: run, jump: t % 40 < 30, jumpPressed: t % 40 === 0 })
+                expect(p.onSolid && p.col > FLOOD.end, `press ${press} from ${lip}`).toBe(false)
+              }
+            }
+          }
+        }
+      }
+    }
+  }, 100_000)
 })
 
 describe('no dead end', () => {

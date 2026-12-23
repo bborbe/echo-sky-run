@@ -11,7 +11,7 @@ import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
-import { BELT, BLOCK_ROW, CANOPY, FLOOD, FLOOR, GALLERY, GATE, HALL, LEVEL_META, LEVEL_ROWS, PIT, RIM, ROOF_SHAFT, SHAFT, STAIR, STREAM, TUBE, YARD } from './test-4-4.level.ts'
+import { BELT, BLOCK_ROW, FLOOD, FLOOR, GALLERY, GATE, HALL, LEVEL_META, LEVEL_ROWS, OPEN_SKY, PIT, RIM, SHAFT, STAIR, STEPS, STREAM, TUBE, YARD } from './test-4-4.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
 export const RULES: SimRules = profileRules(LEVEL_META)
@@ -213,7 +213,7 @@ export interface Glide {
   readonly coin?: boolean
   readonly coinAt?: number
 }
-export function fan(p: Pilot, { call = 215, echoAt = 24, hold = 14, off = PIT.end - 2.4, coin = false, coinAt = 4.2 }: Glide = {}): void {
+export function fan(p: Pilot, { call = 215, echoAt = 24, hold = 14, off = PIT.end - 2.4, coin = false, coinAt = 3.2 }: Glide = {}): void {
   p.walkTo(PIT.from - 1.5)
   clock(p, 'the fan', FAN_PERIOD_F, call)
   p.pass(PIT.from - 0.6)
@@ -257,8 +257,8 @@ export interface Race {
   readonly late?: number
 }
 export function stream(p: Pilot, { call = 0, at = STREAM.from + 1, late = 0 }: Race = {}): void {
-  if (p.row <= GALLERY) p.until('down', () => p.onSolid && p.row === FLOOR, () => ({ right: p.col < STREAM.edge + 0.1 }), 300)
-  p.walkTo(STREAM.edge + 0.9)
+  if (p.row <= GALLERY) p.until('down', () => p.onSolid && p.row === FLOOR, () => ({ right: p.col < STREAM.edge + 0.3 }), 300)
+  p.walkTo(STREAM.from - 0.9)
   clock(p, 'the eel', EEL_PERIOD_F, call)
   p.until('the stream', () => p.col >= at && p.row >= FLOOR - 0.03, () => p.steer(at + 0.1), 200)
   p.echo()
@@ -269,43 +269,44 @@ export function stream(p: Pilot, { call = 0, at = STREAM.from + 1, late = 0 }: R
   p.until('the bank', () => p.sim.frames > t0 + 4 && p.onSolid, () => ({ left: p.col > STREAM.edge + 0.6, sprint: p.run, jump: p.sim.frames < t0 + 14, jumpPressed: p.sim.frames === t0 }), 300)
   // Too far, and he is below the gallery: out again first.
   if (p.col < STREAM.edge + 0.05) p.walkTo(STREAM.edge + 0.4)
+  // From further out he jumps in under way.
+  const wide = p.col > STREAM.edge + 0.9
   const t1 = p.sim.frames
-  p.until('the gallery', () => p.onSolid && p.row <= GALLERY, () => ({ ...(p.row < GALLERY + 0.2 ? { left: true } : p.steer(STREAM.edge + 0.15)), jump: p.sim.frames < t1 + 30, jumpPressed: p.sim.frames === t1 }), 90)
+  p.until('the gallery', () => p.onSolid && p.row <= GALLERY, () => ({ ...(wide || p.row < GALLERY + 0.2 ? { left: true } : p.steer(STREAM.edge + 0.15)), jump: p.sim.frames < t1 + 30, jumpPressed: p.sim.frames === t1 }), 90)
   p.until('the gate', () => p.col < GATE - 0.8, () => ({ left: true, sprint: p.run }), 120)
   p.echoDone()
 }
 
 /** Behind the gate: up the step and into the hall. */
 export function stair(p: Pilot): void {
-  if (p.row === GALLERY) {
-    p.walkTo(STAIR.end + 0.4)
-    p.jump(STAIR.from + 0.8, { hold: 24 })
-  }
-  p.walkTo(STAIR.from + 0.8)
-  p.jump(STAIR.hall + 0.6, { hold: 24 })
+  if (p.row === GALLERY) p.jump(STAIR.end - 1.2, { hold: 24 })
+  p.walkTo(STAIR.from + 1.2)
+  p.pass(STAIR.end - 0.7)
+  p.jump(STAIR.hall + 0.8, { hold: 30 })
   if (p.row > HALL) throw new Error('stair: not in the hall')
 }
 
 /** Step 6's coin: up from an Echo. */
 export function hallCoin(p: Pilot): void {
-  p.walkTo(85.6)
-  p.jump(86, { hold: 30, echoAt: 20 })
-  p.jump(86.2, { hold: 40 })
-  p.until('the floor', () => p.onSolid, () => p.steer(88))
+  p.walkTo(76.6)
+  p.jump(77, { hold: 30, echoAt: 20 })
+  p.jump(77.2, { hold: 40 })
+  p.until('the floor', () => p.onSolid, () => p.steer(79))
 }
 
-/** Step 7, first half: up through the roof and onto the rim. */
-export function roof(p: Pilot, { at = ROOF_SHAFT.from + 1.6, echoAt = 20 }: { at?: number; echoAt?: number } = {}): void {
-  p.walkTo(at)
-  p.jump(at, { hold: 30, echoAt })
-  if (p.onSolid) throw new Error('roof: he missed his Echo')
-  p.until('near the rim', () => p.sim.player.grounded && p.row <= RIM + 1.5, () => ({}), 240)
-  p.jump(ROOF_SHAFT.end + 1, { hold: 12 })
-  if (!p.onSolid || p.row > RIM) throw new Error('roof: not on the rim')
-  p.echoDone()
+/** Step 7: up the stairs and out to the rim. */
+export function out(p: Pilot): void {
+  if (p.row === HALL) {
+    p.walkTo(STEPS.from - 1.8)
+    p.jump(STEPS.from + 0.8, { hold: 30 })
+  }
+  if (p.row === HALL - 3) p.jump(STEPS.second + 0.8, { hold: 30 })
+  if (p.row === HALL - 6) p.walkTo(STEPS.second + 0.8)
+  p.jump(STEPS.rim + 0.8, { hold: 30 })
+  if (p.row > RIM) throw new Error('out: not on the rim')
 }
 
-/** Step 7, second half: an Echo into the flood, over the block, past the eel, and off at the brink. */
+/** Step 7: an Echo into the flood, over the block, past the eel, and off at the brink. */
 export interface Ride {
   readonly call?: number
   readonly at?: number
@@ -316,7 +317,7 @@ export interface Ride {
   readonly out?: number
   readonly off?: number
 }
-export function flood(p: Pilot, { call = 230, at = FLOOD.from + 0.8, hold = 16, late = 0, out = 22, off = FLOOD.end - 1 }: Ride = {}): void {
+export function flood(p: Pilot, { call = 230, at = FLOOD.from + 0.8, hold = 16, late = 0, out = 22, off = OPEN_SKY + 0.1 }: Ride = {}): void {
   p.walkTo(TUBE.from - 1)
   clock(p, 'the eel', EEL_PERIOD_F, call)
   p.until('the flood', () => p.col >= at && p.row >= RIM - 0.03, () => p.steer(at + 0.1), 200)
@@ -325,7 +326,7 @@ export function flood(p: Pilot, { call = 230, at = FLOOD.from + 0.8, hold = 16, 
   p.until('the block', () => p.sim.player.x + PLAYER_W >= FLOOD.block * TILE - 0.01, () => ({ right: true }), 90)
   for (let f = 0; f < late; f++) p.step({ right: true })
   const [echo] = p.sim.field.echoes.slice(-1)
-  p.jump(FLOOD.block + 1, { hold })
+  p.jump(FLOOD.block + 0.3, { hold })
   if (p.row !== BLOCK_ROW) throw new Error('flood: not on the block')
   p.until('the Echo', () => echo.x + echo.w >= FLOOD.blockEnd * TILE + out, () => p.steer(FLOOD.blockEnd - 0.6), 120)
   p.until('down again', () => p.row > BLOCK_ROW + 1 && p.sim.player.grounded, () => ({ right: p.col < FLOOD.blockEnd + 0.02 }), 60)
@@ -360,25 +361,23 @@ export function playOn(p: Pilot, { run, coins }: Way, log: (what: string, p: Pil
   log('2 belt', p)
   if (p.col < YARD.out) yard(p)
   log('3 yard', p)
-  if (p.row > FLOOR && p.col < PIT.end) outOfPit(p)
-  if (p.col < PIT.end - 0.7) fan(p, coins ? { coin: true } : {})
-  log('4 fan', p)
+  // On the gallery's side of the gate, or on the step behind it.
   const behind = p.col < GATE - 0.7 && p.col > STAIR.from - 0.1 && p.row <= GALLERY
+  if (p.row > FLOOR && p.col < PIT.end) outOfPit(p)
+  if (p.col < PIT.end - 0.7 && !behind) fan(p, coins ? { coin: true } : {})
+  log('4 fan', p)
   if (p.row > HALL && !behind) {
     if (p.col >= STREAM.from) p.until('the bank', () => p.onSolid && p.col < STREAM.from, () => ({ left: true }), 400)
     stream(p)
   }
   if (p.row > HALL) stair(p)
   log('5 stream', p)
-  if (p.col < ROOF_SHAFT.from - 4) {
-    if (coins) hallCoin(p)
-    p.pass(ROOF_SHAFT.from - 4)
-  }
+  if (coins && p.col < 76) hallCoin(p)
   log('6 hall', p)
-  // On top of the canopy: on to the flood, and back to the rim.
-  if (p.row <= CANOPY && p.col > ROOF_SHAFT.end) p.until('down from the canopy', () => p.row > RIM - 0.1, () => ({ right: p.col < FLOOD.block - 0.9 || p.row <= BLOCK_ROW }), 300)
-  if (p.col < ROOF_SHAFT.end - 0.7 && p.row > RIM) roof(p)
-  log('7a roof', p)
+  if (p.col < STEPS.rim - 0.7) out(p)
+  log('7a out', p)
+  // On top of the roof: over it, and down at the brink.
+  if (p.row <= RIM - 3 && p.col < FLOOD.end) p.until('down from the roof', () => p.row > RIM, () => ({ right: p.col < FLOOD.end + 1, jump: p.col < FLOOD.from, jumpPressed: p.onSolid && p.col < FLOOD.from }), 500)
   if (p.row > BLOCK_ROW && p.col > FLOOD.block && p.col < FLOOD.end) p.until('the brink', () => p.row > RIM + 3, () => ({ right: true }), 300)
   if (p.col > TUBE.from - 0.7 && p.col < FLOOD.far && p.row > BLOCK_ROW) underFlood(p)
   if (p.col < FLOOD.far - 0.8) flood(p)

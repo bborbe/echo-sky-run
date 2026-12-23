@@ -8,12 +8,13 @@
 //   3. a Chaser-Bot on a wide floor: one jump, and a breath.
 //   4. the fan carries the Echo over a pit under a roof. Who falls climbs out again on the steps at its near side. The
 //      second coin hangs over the ride.
-//   5. stream, eel, switch and gate, all in one picture: the Echo goes off alone to the right, past the eel to the
-//      switch, and he races back to the left, up onto the gallery he came in under, and through the gate.
-//   6. a quiet hall with the third coin.
-//   7. up through the roof on one Echo, and down the flood on a second one. A block at the height of his body stops
-//      him; he hops onto it while the Echo slides on below, steps down on it again, rides past the eel and leaps from
-//      the brink to the flag. Who falls there is carried back under the flood and floats up at the rim.
+//   5. stream, eel, switch and gate, all in the picture from the flag on, with a pipe from the switch to the gate: the
+//      Echo goes off alone to the right, under a wall and past the eel to the switch, and he races back to the left, up
+//      onto the gallery he came in under, and through the gate.
+//   6. a quiet hall with the third coin, and stairs out to the rim.
+//   7. down the flood on an Echo. A block at the height of his body stops him; he hops onto it while the Echo slides on
+//      below, steps down on it again, rides past the eel under a low roof and leaps from the brink to the flag. Who
+//      falls there is carried back under the flood and floats up at the rim.
 //
 // The saw reaches 14 pixels out of the wall. The kerb beside it stops who runs in, and there his Echo sticks out far
 // enough to be cut and he himself does not.
@@ -22,7 +23,9 @@
 // four tiles before the ledge over it all the same.
 //
 // Why the rim has a canopy, and still water between it and the flood: from the rim nobody jumps onto the block, so he
-// needs the Echo; and a floating Pip cannot jump. From the block a second Echo in the air is another way to the flag.
+// needs the Echo; and a floating Pip cannot jump. Why the roof goes on over the block and comes down over the eel: he
+// has a fresh Echo on the block, and with it he would jump to the flag past the ride. In the water behind the block a
+// fresh Echo still carries him; nothing in the game takes it from who stands on the ground.
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'f' one that counts only at its
 // own height, 'i' sign, 'c' Relic Coin, '^' updraft, 'z' saw blade, '<' belt, 'T' timed door, 'r' Chaser-Bot, 'E' fan
@@ -30,30 +33,33 @@
 // switch, 'D' its gate.
 import type { HallWindow, TempestKit } from '../art-kit.ts'
 
-const COLS = 128
-const ROWS = 40
+const COLS = 117
+const ROWS = 43
 /** Step 1: the room's floor. The shaft's is a step lower. */
-export const FOOT = 37
+export const FOOT = 40
 /** Steps 2 to 5: every floor up to the stream, and the stream's surface. */
-export const FLOOR = 27
+export const FLOOR = 30
 /** Step 5: the gallery with the gate, back over his way in. Step 6: the hall over it. */
 export const GALLERY = FLOOR - 3
-export const HALL = 20
+export const HALL = 23
 /** Step 7: the roof, the rim, the flood's surface and the bank with the flag. */
-export const RIM = 12
+export const RIM = 15
 
 /** Each step's first column and the first one behind it, with what stands in between. */
-export const SHAFT = { from: 13, end: 16, sawTop: 29, sawFoot: 31 } as const
+export const SHAFT = { from: 13, end: 16, sawTop: 32, sawFoot: 34 } as const
 export const BELT = { from: 22, end: 27, door: 27 } as const
 export const YARD = { in: 32, bot: 38, out: 44 } as const
 export const PIT = { from: 51, end: 60, floor: FLOOR + 9 } as const
-export const STREAM = { edge: 72, from: 74, eel: 79, end: 84 } as const
-export const GATE = 70
-/** The room behind the gate, its step, and where the hall's floor begins over it. */
-export const STAIR = { from: 64, end: 66, hall: 67 } as const
-export const ROOF_SHAFT = { from: 96, end: 100 } as const
-export const TUBE = { from: 105, end: 107 } as const
-export const FLOOD = { from: 107, block: 109, blockEnd: 111, eel: 114, end: 116, far: 121 } as const
+export const STREAM = { edge: 66, from: 69, wall: 72, eel: 74, button: 77, end: 79 } as const
+export const GATE = 64
+/** The room behind the gate: its floor, its step, and where the hall's floor begins over it. */
+export const STAIR = { from: 58, end: 62, hall: GATE } as const
+/** The stairs from the hall out to the rim. */
+export const STEPS = { from: 84, second: 87, rim: 90 } as const
+export const TUBE = { from: 95, end: 97 } as const
+export const FLOOD = { from: 97, block: 99, blockEnd: 100, eel: 103, end: 105, far: 110 } as const
+/** The roof over the flood ends here: from this column on he can leap. */
+export const OPEN_SKY = 105
 /** The canopy over the rim: below it he cannot jump onto the block. */
 export const CANOPY = RIM - 3
 /** The top of the block over the flood. */
@@ -97,43 +103,47 @@ function buildRows(): readonly string[] {
   put('r', YARD.bot, FLOOR - 1)
 
   // Step 4: a pit under a roof, crossed on the fan, with steps up its near side.
-  room(48, STAIR.from, FLOOR - 4, FLOOR)
+  room(48, PIT.end + 1, FLOOR - 4, FLOOR)
   fill(PIT.from, PIT.end, FLOOR - 4, PIT.floor - 1, '.')
   fill(PIT.from, PIT.end, FLOOR - 4, FLOOR + 3, 'E')
   fill(PIT.from, PIT.from + 2, PIT.floor - 3, PIT.floor - 1)
   fill(PIT.from, PIT.from + 1, PIT.floor - 6, PIT.floor - 4)
-  room(PIT.from + 4, PIT.from + 7, FLOOR - 6, FLOOR - 4)
-  put('c', PIT.from + 5, FLOOR - 6)
+  room(PIT.from + 3, PIT.from + 6, FLOOR - 6, FLOOR - 4)
+  put('c', PIT.from + 4, FLOOR - 6)
 
-  // Step 5: in below the gallery to the stream. The gate stands on the gallery, the switch at the stream's end.
-  room(STAIR.from, STREAM.edge, GALLERY + 1, FLOOR)
+  // Step 5: in below the gallery to the stream. The gate stands on the gallery, the switch at the stream's end, behind
+  // a wall that stops him one tile over the water: the flag in the low way in has made him Super.
+  room(PIT.end + 1, STREAM.edge, GALLERY + 1, FLOOR)
   put('C', 62, FLOOR - 1)
   room(STREAM.edge, STREAM.end, HALL + 1, FLOOR)
+  fill(STREAM.wall, STREAM.wall + 1, HALL + 1, FLOOR - 2)
   fill(STREAM.from, STREAM.end, FLOOR, FLOOR + 1, '}')
   put('Z', STREAM.eel, FLOOR + 1)
-  put('s', STREAM.end - 1, FLOOR - 1)
-  room(STAIR.from, STREAM.edge, HALL + 1, GALLERY)
+  put('s', STREAM.button, FLOOR - 1)
+  room(STAIR.end, STREAM.edge, HALL + 1, GALLERY)
   put('D', GATE, GALLERY - 1)
-  // Behind the gate a step, and up into the hall.
-  fill(STAIR.from, STAIR.end, GALLERY - 2, GALLERY - 1)
 
-  // Step 6: the quiet hall. Its flag must not be claimed by who swims below it.
-  room(STAIR.from, ROOF_SHAFT.from - 2, HALL - 6, HALL)
-  fill(STAIR.from, STAIR.hall, HALL, HALL, '.')
-  put('f', 78, HALL - 1)
-  put('c', 86, HALL - 6)
+  // Step 6: behind the gate one wide step, and up into the quiet hall. Its flag must not be claimed by who is below it.
+  room(STAIR.from, STEPS.from, HALL - 6, HALL)
+  fill(STAIR.from, STAIR.hall, HALL, GALLERY - 3, '.')
+  fill(STAIR.end, STAIR.hall, GALLERY - 2, GALLERY - 1, '.')
+  put('f', 70, HALL - 1)
+  put('c', 77, HALL - 6)
 
-  // Step 7: up through the roof and onto the rim.
-  room(ROOF_SHAFT.from - 2, ROOF_SHAFT.from, HALL - 3, HALL)
-  fill(ROOF_SHAFT.from, ROOF_SHAFT.end, RIM, HALL - 1, '^')
-  fill(ROOF_SHAFT.from - 1, ROOF_SHAFT.from, HALL - 3, HALL - 1, '^')
-  put('#', ROOF_SHAFT.end - 1, HALL - 1)
-  room(ROOF_SHAFT.end + 2, COLS - 1, 0, CANOPY)
-  room(ROOF_SHAFT.from, ROOF_SHAFT.end + 2, CANOPY - 1, RIM)
-  room(ROOF_SHAFT.end + 2, COLS - 1, CANOPY + 1, RIM)
+  // Step 7: stairs out to the rim, below its canopy.
+  room(STEPS.from, STEPS.second, RIM - 4, HALL - 3)
+  room(STEPS.second, STEPS.rim, RIM - 4, HALL - 6)
+  room(STEPS.rim, STEPS.rim + 2, RIM - 4, RIM)
+  room(STEPS.rim + 3, COLS - 1, 0, CANOPY)
+  room(STEPS.rim + 2, COLS - 1, CANOPY + 1, RIM)
+  put('C', 92, RIM - 1)
+  // The flood, the block over it, and the leap. The roof goes up over the block and is low over the eel.
   fill(FLOOD.block - 1, COLS - 1, CANOPY, CANOPY, '.')
-  put('C', 101, RIM - 1)
-  // The flood, the block over it, and the leap.
+  fill(FLOOD.from, FLOOD.from + 1, RIM - 6, CANOPY)
+  fill(FLOOD.from, FLOOD.blockEnd + 1, RIM - 6)
+  fill(FLOOD.blockEnd, FLOOD.blockEnd + 2, RIM - 5)
+  fill(FLOOD.blockEnd + 2, FLOOD.blockEnd + 3, RIM - 5, RIM - 3)
+  fill(FLOOD.blockEnd + 2, OPEN_SKY, RIM - 3)
   fill(FLOOD.from, FLOOD.end, RIM, RIM + 1, '}')
   put('Z', FLOOD.eel, RIM + 1)
   fill(FLOOD.block, FLOOD.blockEnd, BLOCK_ROW)
@@ -159,31 +169,33 @@ const ART_KIT: TempestKit = {
   horizon: { sink: 0.1 },
   halls: [
     {
-      fromCol: 1, toCol: 63, fromRow: 16, toRow: ROWS - 1,
+      fromCol: 1, toCol: STAIR.from - 1, fromRow: 19, toRow: ROWS - 1,
       posts: [10, 30.6, 47],
       windows: [
-        ...arches([2, 6.4], 33, 2.6, 3.4),
-        ...arches([32.6, 39.4], 20, 5, 6),
-        ...arches([54, 57.4], 30.6, 2.2, 4),
+        ...arches([2, 6.4], 36, 2.6, 3.4),
+        ...arches([32.6, 39.4], 23, 5, 6),
+        ...arches([54, 57.4], 33.6, 2.2, 4),
       ],
     },
     {
-      fromCol: 64, toCol: ROOF_SHAFT.end - 1, fromRow: RIM, toRow: FLOOR + 1,
+      fromCol: STAIR.from, toCol: STEPS.from - 1, fromRow: 16, toRow: FLOOR + 1,
       windows: [
-        ...arches([70, 80, 89], 14.4, 3.4, 4.8),
-        ...arches([74.6, 79.4], 21.6, 2.6, 3.4),
+        ...arches([59, 66, 72, 79], 17.4, 3.4, 4.8),
+        ...arches([72.6], 25.2, 2.4, 3.2),
       ],
     },
-    { fromCol: ROOF_SHAFT.from, toCol: ROOF_SHAFT.end + 1, fromRow: CANOPY - 1, toRow: RIM - 1 },
+    { fromCol: STEPS.from, toCol: STEPS.rim + 1, fromRow: RIM - 4, toRow: HALL - 1 },
     { fromCol: TUBE.from, toCol: FLOOD.end - 1, fromRow: RIM + 2, toRow: RIM + 6 },
   ],
-  wheels: [{ col: 56, row: 28.8, reach: 22 }],
-  signals: [{ col: 48.9, row: 24.4 }],
+  wheels: [{ col: 56, row: 31.8, reach: 22 }],
+  signals: [{ col: 48.9, row: 27.4 }],
   decor: [
-    { kind: 'walllamp', col: 10, row: 33.6 },
-    { kind: 'walllamp', col: 30.6, row: 23 },
-    { kind: 'walllamp', col: 47, row: 23 },
-    { kind: 'gauge', col: 92.4, floorRow: HALL, height: 24 },
+    { kind: 'walllamp', col: 10, row: 36.6 },
+    { kind: 'walllamp', col: 30.6, row: 26 },
+    { kind: 'walllamp', col: 47, row: 26 },
+    // The line from the switch to its gate.
+    { kind: 'pipe', points: [[STREAM.button + 0.5, FLOOR - 1.4], [STREAM.button + 0.5, HALL + 1.6], [GATE + 0.5, HALL + 1.6], [GATE + 0.5, HALL + 2]] },
+    { kind: 'gauge', col: 82.4, floorRow: HALL, height: 24 },
   ],
 }
 
