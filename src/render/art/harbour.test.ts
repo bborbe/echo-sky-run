@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import type { CargoSpec } from '../../game/cargo.ts'
+import type { CargoSpec, HungCargo } from '../../game/cargo.ts'
 import { artKitFor, type HarbourDecor, type HarbourKit, type MeadowKit } from '../../levels/art-kit.ts'
 import { LEVEL_META, LEVEL_ROWS } from '../../levels/test/test-harbour.level.ts'
+import { CARGO as ROOM_CARGO, DOCK_ROW as ROOM_DOCK, LEVEL_META as ROOM_META, LEVEL_ROWS as ROOM_ROWS } from '../../levels/test/test-2-2.level.ts'
 import { LEVEL_ROWS as RIGGING_ROWS } from '../../levels/test/test-rigging.level.ts'
 import { TILE } from '../../physics/constants.ts'
-import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
+import { ECHO_SWITCH, QUESTION, isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { VIEW_H } from '../camera.ts'
 import { HARBOUR_LAYERS, WATER_LAYERS, paintHarbourLight } from '../harbour-scene.ts'
 import { HAZE_TOP } from '../parallax.ts'
 import { kitGrid, laneAt } from '../world.ts'
-import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, SLING_H, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, isHarbour, isHarbourDecorIndex } from './harbour.ts'
+import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, isHarbourDecorIndex } from './harbour.ts'
 import type { KitGrid } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
 import {
@@ -454,5 +455,144 @@ describe('the harbour horizon', () => {
       else expect(layer.fadeTo, layer.name).toBeLessThanOrEqual(HAZE_TOP)
     }
     expect(HARBOUR_LAYERS.filter((l) => WATER_LAYERS.includes(l.name))).toHaveLength(WATER_LAYERS.length)
+  })
+})
+
+describe('the winch house, the hatches and the low dock of test-2-2', () => {
+  // The room's own map and kit: the shed over the yard, a hatch under each lift, the low dock at low tide.
+  const ROOM_MAP = parseLevel(ROOM_ROWS)
+  const ROOM_KIT = ROOM_META.artKit as HarbourKit
+  const ROOM_GRID = harbourGrid(ROOM_MAP, ROOM_KIT)
+  const ROOM_COLOURS = harbourColours(paletteFor('test-2-2'))
+  const roomAt = (x: number, y: number): number => ROOM_GRID.data[y * ROOM_GRID.w + x]
+  const roomCell = (col: number, row: number): string =>
+    Array.from({ length: TILE }, (_, y) => ROOM_GRID.data.slice((row * TILE + y) * ROOM_GRID.w + col * TILE, (row * TILE + y) * ROOM_GRID.w + (col + 1) * TILE).join()).join('|')
+
+  it('draws the shed as a building: every solid cell filled but its outer corner, no decoration ink inside one, a dark top edge', () => {
+    for (let row = 0; row < ROOM_MAP.rows; row++) {
+      for (let col = 0; col < ROOM_MAP.cols; col++) {
+        if (tileAt(ROOM_MAP, col, row) === QUESTION) continue
+        const solid = isSolid(tileAt(ROOM_MAP, col, row))
+        let holes = 0
+        for (let ly = 0; ly < TILE; ly++) {
+          for (let lx = 0; lx < TILE; lx++) {
+            const x = col * TILE + lx
+            const y = row * TILE + ly
+            const v = roomAt(x, y)
+            if (v === 0) {
+              if (solid) holes++
+              continue
+            }
+            if (solid) expect(isHarbourDecorIndex(v), `decoration inside a solid at ${x},${y}`).toBe(false)
+            else expect(isHarbourDecorIndex(v), `dock in open air at ${x},${y}`).toBe(true)
+          }
+        }
+        if (solid) expect(holes, `holes in cell ${col},${row}`).toBeLessThanOrEqual(2)
+        // The top of every standable surface is the dark edge, the hatches and the low dock included.
+        if (!solid || (row > 0 && isSolid(tileAt(ROOM_MAP, col, row - 1)))) continue
+        for (let lx = 0; lx < TILE; lx++) {
+          const v = roomAt(col * TILE + lx, row * TILE)
+          if (v === 0) continue
+          expect(luminance(ROOM_COLOURS[v]), `surface at ${col},${row}`).toBeLessThan(0.09)
+        }
+      }
+    }
+  })
+
+  it('leaves no blank patch of the shed’s wall', () => {
+    let patches = 0
+    for (let y = 0; y + 24 <= ROOM_GRID.h; y += 8) {
+      for (let x = 0; x + 24 <= ROOM_GRID.w; x += 8) {
+        const corners = [[0, 0], [23, 0], [0, 23], [23, 23]]
+        const inHouse = corners.every(([i, j]) => {
+          const col = Math.floor((x + i) / TILE)
+          const row = Math.floor((y + j) / TILE)
+          return (ROOM_KIT.winchHouses ?? []).some((h) => col >= h.fromCol && col <= h.toCol && row >= h.fromRow && row <= h.toRow) && isSolid(tileAt(ROOM_MAP, col, row))
+        })
+        if (!inHouse) continue
+        patches++
+        const tones = new Set<number>()
+        for (let j = 0; j < 24; j++) for (let i = 0; i < 24; i++) tones.add(roomAt(x + i, y + j))
+        expect(tones.size, `patch at ${x},${y}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+    expect(patches).toBeGreaterThan(20)
+  })
+
+  it('opens a shaft through the shed for each stack, with its winch and rope drawn in the opening', () => {
+    for (const house of ROOM_KIT.winchHouses ?? []) {
+      expect(house.shafts.length).toBe(2)
+      for (const s of house.shafts) {
+        let drawn = 0
+        for (let row = house.fromRow; row <= house.toRow; row++) {
+          for (let col = s.fromCol; col <= s.toCol; col++) {
+            expect(isSolid(tileAt(ROOM_MAP, col, row)), `shaft ${col},${row} is solid`).toBe(false)
+            for (let ly = 0; ly < TILE; ly++) for (let lx = 0; lx < TILE; lx++) if (isHarbourDecorIndex(roomAt(col * TILE + lx, row * TILE + ly))) drawn++
+          }
+        }
+        expect(drawn, `winch in shaft ${s.fromCol}`).toBeGreaterThan(150)
+      }
+    }
+  })
+
+  it('puts a hatch in the dock under every lift, and only there', () => {
+    const plain = harbourGrid(ROOM_MAP, { ...ROOM_KIT, hatches: [] })
+    const plainCell = (col: number, row: number): string =>
+      Array.from({ length: TILE }, (_, y) => plain.data.slice((row * TILE + y) * plain.w + col * TILE, (row * TILE + y) * plain.w + (col + 1) * TILE).join()).join('|')
+    const lifts = ROOM_CARGO.filter((c): c is HungCargo => c.look === 'pallet' && c.path.axis === 'y' && c.path.tiles < 0)
+    expect(lifts.length).toBe(3)
+    for (const lift of lifts) {
+      const hatch = (ROOM_KIT.hatches ?? []).find((h) => h.fromCol === lift.col && h.row === ROOM_DOCK)
+      expect(hatch, `hatch under the lift at ${lift.col}`).toBeDefined()
+      expect([hatch?.fromCol, hatch?.toCol]).toEqual([lift.col, lift.col + lift.cols - 1])
+      for (let col = hatch!.fromCol; col <= hatch!.toCol; col++) {
+        expect(isSolid(tileAt(ROOM_MAP, col, hatch!.row))).toBe(true)
+        expect(roomCell(col, hatch!.row), `hatch at ${col}`).not.toBe(plainCell(col, hatch!.row))
+      }
+    }
+  })
+
+  it('draws the low dock wet under the low water, and leaves the rest of the dock dry', () => {
+    const plain = harbourGrid(ROOM_MAP, { ...ROOM_KIT, lowDock: [] })
+    const wet = (col: number, row: number): boolean => (ROOM_KIT.lowDock ?? []).some((s) => s.row === row && col >= s.fromCol && col <= s.toCol)
+    for (const s of ROOM_KIT.lowDock ?? []) {
+      expect(s.row).toBe(ROOM_DOCK)
+      for (let col = s.fromCol; col <= s.toCol; col++) expect(isSolid(tileAt(ROOM_MAP, col, s.row)), `low dock at ${col}`).toBe(true)
+    }
+    for (let col = 1; col < ROOM_MAP.cols - 1; col++) {
+      if (!isSolid(tileAt(ROOM_MAP, col, ROOM_DOCK))) continue
+      // A hatch is its own drawing, cut into the low dock where a lift rests.
+      if ((ROOM_KIT.hatches ?? []).some((h) => h.row === ROOM_DOCK && col >= h.fromCol && col <= h.toCol)) continue
+      const a = Array.from({ length: TILE }, (_, y) => ROOM_GRID.data.slice((ROOM_DOCK * TILE + y) * ROOM_GRID.w + col * TILE, (ROOM_DOCK * TILE + y) * ROOM_GRID.w + (col + 1) * TILE).join()).join('|')
+      const b = Array.from({ length: TILE }, (_, y) => plain.data.slice((ROOM_DOCK * TILE + y) * plain.w + col * TILE, (ROOM_DOCK * TILE + y) * plain.w + (col + 1) * TILE).join()).join('|')
+      expect(a !== b, `dock at ${col}`).toBe(wet(col, ROOM_DOCK))
+    }
+  })
+
+  it('stands the floating Echo switch on a post down to the dock', () => {
+    expect(tileAt(ROOM_MAP, 91, ROOM_DOCK - 3)).toBe(ECHO_SWITCH)
+    for (const row of [ROOM_DOCK - 2, ROOM_DOCK - 1]) {
+      let drawn = 0
+      for (let ly = 0; ly < TILE; ly++) for (let lx = 0; lx < TILE; lx++) if (isHarbourDecorIndex(roomAt(91 * TILE + lx, row * TILE + ly))) drawn++
+      expect(drawn, `post at row ${row}`).toBeGreaterThan(20)
+    }
+  })
+})
+
+describe('the harbour Echo switch', () => {
+  it('is a brass plate with a big Echo-blue button, dark-edged, and its pressed plate lights', () => {
+    const idle = harbourSwitchMask(false)
+    const lit = harbourSwitchMask(true)
+    expect(idle).toHaveLength(SWITCH_PLATE_H)
+    for (const row of idle) expect(row).toHaveLength(SWITCH_PLATE_W)
+    const count = (mask: readonly string[], keys: string): number => mask.join('').split('').filter((ch) => keys.includes(ch)).length
+    expect(count(idle, 'gGs')).toBeGreaterThan(60)
+    expect(count(idle, 'eE')).toBeGreaterThan(30)
+    expect(count(idle, 'o')).toBeGreaterThan(40)
+    expect(count(lit, 'w')).toBeGreaterThan(count(idle, 'w'))
+    expect(lit).not.toEqual(idle)
+    // Every ink is one of the harbour's own, and none of them is the old steel grey.
+    for (const ch of new Set(idle.join('').replaceAll(CLEAR, ''))) expect(harbourSwitchColour(ch), ch).toMatch(/^#[0-9A-F]{6}$/i)
+    expect(harbourSwitchColour('e')).toBe(INK.echo)
   })
 })
