@@ -69,7 +69,7 @@ describe('preview frames', () => {
     for (const on of [false, true]) expect(worldStateOf(sim, 0, 0, on).juice.reducedMotion).toBe(on)
     // The shell hands it the player's setting; it has no other test than the browser.
     const shell = readFileSync(fileURLToPath(new URL('../main.ts', import.meta.url)), 'utf8')
-    expect(shell).toMatch(/return worldStateOf\(run\.sim, run\.prevX, run\.prevY, settings\.reducedMotion\)/)
+    expect(shell).toMatch(/return worldStateOf\(run\.sim, run\.prevX, run\.prevY, settings\.reducedMotion, run\.hideGoal\)/)
   })
 
   it('every catalogue level yields a frame — the catalogue is the only source', () => {
@@ -144,6 +144,15 @@ describe('preview frames', () => {
     expect(crop.y).toBeGreaterThanOrEqual(0)
     expect(crop.x + crop.w).toBeLessThanOrEqual(VIEW_W)
     expect(crop.y + crop.h).toBeLessThanOrEqual(VIEW_H)
+  })
+})
+
+describe('the still hides the goal of a level whose boss hides it', () => {
+  it('1-B draws no goal pole; 2-B and 4-B keep theirs, as in the game', () => {
+    const byId = (id: string) => LEVEL_CATALOGUE.find((level) => level.id === id)!
+    expect(previewSource(byId('1-B')).state.hideGoal).toBe(true)
+    expect(previewSource(byId('2-B')).state.hideGoal).toBe(false)
+    expect(previewSource(byId('4-B')).state.hideGoal).toBe(false)
   })
 })
 

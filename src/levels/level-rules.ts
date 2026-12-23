@@ -12,7 +12,7 @@ import type { ProfileRules } from '../toolkit/level.ts'
 /** The fields of a level's or test room's metadata that change how its sim runs. */
 export type RuleMeta = Pick<
   LevelMeta,
-  'id' | 'echoMomentum' | 'echoByRunKey' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'plates' | 'echoLimit' | 'goggles' | 'boss' | 'bossId'
+  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'plates' | 'echoLimit' | 'goggles' | 'boss' | 'bossId'
 >
 /** Every declared rule except the boss: the values a level can hand to any number of runs. */
 export function flagRules(meta: RuleMeta): ProfileRules {
@@ -21,6 +21,8 @@ export function flagRules(meta: RuleMeta): ProfileRules {
     ...(meta.echoMomentum === true ? { momentumEcho: true } : {}),
     // The run key picks that Echo's speed.
     ...(meta.echoByRunKey === true ? { echoByRunKey: true } : {}),
+    // The hovering Hook-Gull that hurts.
+    ...(meta.gullGuards === true ? { gullGuards: true } : {}),
     // Moving cargo: only what the level declares. Every sim builds its own moving pieces from it
     // (`createCargoField`) and never writes to it, so any number of runs can share it.
     ...(meta.cargo !== undefined ? { cargo: meta.cargo } : {}),

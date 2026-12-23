@@ -67,6 +67,7 @@ export function previewSourceForRows(rows: readonly string[], rules: SimRules): 
     nimbus: sim.nimbus,
     props: sim.props,
     cargo: sim.cargo.cargo,
+    gullGuards: sim.rules.gullGuards,
     relicCoins: sim.relicCoins,
     timedDoors: sim.timedDoors,
     frames: 0,
@@ -77,6 +78,8 @@ export function previewSourceForRows(rows: readonly string[], rules: SimRules): 
     invuln: 0,
     checkpointClaimed: false,
     respawnX: 0,
+    // The still carries the level's boss, so its own goal hide applies; the preview has no fight.
+    hideGoal: rules.boss?.hidesGoal === true,
     pose: 'idle',
     poseFrame: 0,
     facing: 1,
@@ -94,7 +97,13 @@ export function previewSourceForRows(rows: readonly string[], rules: SimRules): 
  * blends between them exactly as it does for the player's own run. `reducedMotion` is the player's setting:
  * the tiles keep it as the game does.
  */
-export function worldStateOf(sim: SimState, prevX: number, prevY: number, reducedMotion = false): WorldState {
+export function worldStateOf(
+  sim: SimState,
+  prevX: number,
+  prevY: number,
+  reducedMotion = false,
+  hideGoal = sim.boss?.hidesGoal === true,
+): WorldState {
   const juice = new Juice()
   juice.reducedMotion = reducedMotion
   return {
@@ -109,6 +118,7 @@ export function worldStateOf(sim: SimState, prevX: number, prevY: number, reduce
     nimbus: sim.nimbus,
     props: sim.props,
     cargo: sim.cargo.cargo,
+    gullGuards: sim.rules.gullGuards,
     relicCoins: sim.relicCoins,
     timedDoors: sim.timedDoors,
     frames: sim.frames,
@@ -119,7 +129,7 @@ export function worldStateOf(sim: SimState, prevX: number, prevY: number, reduce
     invuln: sim.invuln,
     checkpointClaimed: false,
     respawnX: sim.respawn.x,
-    hideGoal: sim.boss?.hidesGoal === true,
+    hideGoal,
     // A background run has no animator of its own: a moving Pip runs, a still one idles, and the
     // frame counter drives the cycle so the walk does not freeze mid-stride.
     pose: sim.player.vx === 0 ? 'idle' : 'run',

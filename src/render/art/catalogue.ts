@@ -2,14 +2,6 @@
 // and the `?sheet=1` contact sheet draws it, so a sprite that is not listed here is neither checked
 // nor shown.
 
-import {
-  BARON_HIT,
-  BARON_KEYS,
-  BARON_PHASE_1,
-  BARON_PHASE_2,
-  BARON_PHASE_3,
-  BARON_RECOVERY,
-} from './baron.ts'
 import { ENDING_CROWN, ENDING_KEYS, ENDING_STAR } from './ending.ts'
 import {
   CHASER_BOT_KEYS,
@@ -40,6 +32,7 @@ import {
   GUST_WING_KEYS,
   HOOK_GULL_DIVE,
   HOOK_GULL_FLY,
+  HOOK_GULL_GUARD,
   HOOK_GULL_KEYS,
   HOOK_GULL_LOCK,
   NIMBUS_FLY,
@@ -320,6 +313,7 @@ const DRAWN: readonly Animation[] = [
   { name: 'crate-crab-claw', kind: 'prop', keys: CRATE_CRAB_KEYS, frames: [CRATE_CRAB_CLAW], moves: false },
   { name: 'hook-gull-fly', kind: 'character', keys: HOOK_GULL_KEYS, frames: HOOK_GULL_FLY, moves: true },
   { name: 'hook-gull-lock', kind: 'character', keys: HOOK_GULL_KEYS, frames: HOOK_GULL_LOCK, moves: true },
+  { name: 'hook-gull-guard', kind: 'character', keys: HOOK_GULL_KEYS, frames: HOOK_GULL_GUARD, moves: true },
   { name: 'hook-gull-dive', kind: 'character', keys: HOOK_GULL_KEYS, frames: [HOOK_GULL_DIVE], moves: false },
   // World 3's Glow-Bat: one pose per phase of its hover → announce → dive → recover loop.
   { name: 'glow-bat-hover', kind: 'character', keys: GLOW_BAT_KEYS, frames: GLOW_BAT_HOVER, moves: true },
@@ -354,12 +348,6 @@ const DRAWN: readonly Animation[] = [
   { name: 'echo-switch', kind: 'prop', keys: ECHO_SWITCH_KEYS, frames: [ECHO_SWITCH], moves: false },
   // The secret level's grant, drawn as the HUD badge while the goggles are active.
   { name: 'echo-goggles', kind: 'prop', keys: ECHO_GOGGLES_KEYS, frames: ECHO_GOGGLES, moves: true },
-  // The Clockwork Baron: one sprite per fight phase, plus the hit flash and the recovery slump.
-  { name: 'baron-phase-1', kind: 'prop', keys: BARON_KEYS, frames: BARON_PHASE_1, moves: true },
-  { name: 'baron-phase-2', kind: 'prop', keys: BARON_KEYS, frames: BARON_PHASE_2, moves: true },
-  { name: 'baron-phase-3', kind: 'prop', keys: BARON_KEYS, frames: BARON_PHASE_3, moves: true },
-  { name: 'baron-hit', kind: 'prop', keys: BARON_KEYS, frames: BARON_HIT, moves: true },
-  { name: 'baron-recovery', kind: 'prop', keys: BARON_KEYS, frames: BARON_RECOVERY, moves: true },
   { name: 'secret-switch', kind: 'prop', keys: SECRET_SWITCH_KEYS, frames: [SECRET_SWITCH], moves: false },
   { name: 'echo-door', kind: 'prop', keys: ECHO_DOOR_KEYS, frames: [ECHO_DOOR], moves: false },
   // The piston is a scissor lift: a gauge head on legs, standing on a shoe — or, in the air, on rotors.

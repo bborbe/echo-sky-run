@@ -19,6 +19,7 @@ const HAZARDS = [
   'crate-crab-claw',
   'hook-gull-fly',
   'hook-gull-lock',
+  'hook-gull-guard',
   'hook-gull-dive',
   'glow-bat-hover',
   'mirror-slime-rest',

@@ -91,7 +91,7 @@ import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
 import { TIMED_DOOR_PERIOD_F } from '../game/timed-door.ts'
 import type { Box } from '../physics/collision.ts'
 import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
-import { isRigging, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { HOOK_GULL_ON_NET, isRigging, parseLevel, RIGGING, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { proveClimbSealed } from './climb-seal.ts'
 import { proveDoorSealed } from './door-seal.ts'
 import type { ProfileRules } from './level.ts'
@@ -222,9 +222,9 @@ export interface ReachOptions {
 /** Every character a level uses for an enemy or a collectible: stripped for the geometry search. */
 const ENEMY_AND_ITEM_TILES = /[gtbwrxk?n]/g
 
-/** The level rows with enemies and items removed — the criterion-1 map. */
+/** The level rows with enemies and items removed — the criterion-1 map. A gull in front of a net leaves the net. */
 export function stripEnemiesAndItems(rows: readonly string[]): readonly string[] {
-  return rows.map((row) => row.replace(ENEMY_AND_ITEM_TILES, '.'))
+  return rows.map((row) => row.replace(ENEMY_AND_ITEM_TILES, '.').replaceAll(HOOK_GULL_ON_NET, RIGGING))
 }
 
 /**

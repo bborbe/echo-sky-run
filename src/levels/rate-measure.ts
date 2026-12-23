@@ -17,6 +17,7 @@ import {
   GEAR_GOOMBA,
   GUST_WING,
   HOOK_GULL,
+  HOOK_GULL_ON_NET,
   isSolid,
   ONEWAY,
   parseLevel,
@@ -54,6 +55,7 @@ const HITBOX_CHECKED: ReadonlyMap<string, string> = new Map([
   [CHASER_BOT, 'chaser-bot'],
   [CRATE_CRAB, 'crate-crab'],
   [HOOK_GULL, 'hook-gull'],
+  [HOOK_GULL_ON_NET, 'hook-gull'],
   [PISTON, 'piston'],
 ])
 
@@ -64,6 +66,7 @@ const UNMODELLED_BY_L: ReadonlyMap<string, string> = new Map([
   [CHASER_BOT, 'chaser-bot'],
   [CRATE_CRAB, 'crate-crab'],
   [HOOK_GULL, 'hook-gull'],
+  [HOOK_GULL_ON_NET, 'hook-gull'],
   [PISTON, 'piston'],
 ])
 
@@ -71,6 +74,11 @@ function tileKinds(map: TileMap): Set<string> {
   const kinds = new Set<string>()
   for (let row = 0; row < map.rows; row++) for (let col = 0; col < map.cols; col++) kinds.add(tileAt(map, col, row))
   return kinds
+}
+
+/** The names a map's tiles stand for, each once: a gull has a tile of its own in front of a net. */
+function namesOn(names: ReadonlyMap<string, string>, kinds: ReadonlySet<string>): string[] {
+  return [...new Set([...names].filter(([tile]) => kinds.has(tile)).map(([, name]) => name))]
 }
 
 function pitColumns(map: TileMap): Set<number> {
@@ -261,11 +269,11 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
     safeSpots: { applicable: spots.applicable, longestSeconds: spots.longestSeconds },
     encounters: {
       lethalBeforeSafe: firstLethalBeforeSafe(encounters).length,
-      unmodelled: [...UNMODELLED_BY_L].filter(([tile]) => kinds.has(tile)).map(([, name]) => name),
+      unmodelled: namesOn(UNMODELLED_BY_L, kinds),
       echo: echo.map((e) => e.safe),
     },
     hazards: {
-      present: [...HITBOX_CHECKED].filter(([tile]) => kinds.has(tile)).map(([, name]) => name),
+      present: namesOn(HITBOX_CHECKED, kinds),
       unchecked: [],
       windupF: WINDUP_F,
     },

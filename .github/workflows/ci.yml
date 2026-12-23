@@ -3,9 +3,15 @@ name: CI
 # Runs the fast test tier and the production build on every PR and every master merge commit, off the
 # deploy path: pages.yml does not test, so a merge reaches the live site in about a minute. The slow
 # tier runs in release.yml (v* tags) and nightly.yml (master).
+#
+# A branch is tested through its pull request only, a draft is enough: with a push run as well, every commit
+# ran twice. The pull request run is the stricter one, it tests the branch merged with master.
+# So a pull request that conflicts with master gets no run until master is merged into it.
 on:
   pull_request:
   push:
+    branches: [master]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
