@@ -45,9 +45,13 @@ export function inTileBox(box: EchoTileBox, x: number, y: number, h: number): bo
   return c1 >= box.col && c0 < box.col + box.cols && r1 >= box.row && r0 < box.row + box.rows
 }
 
-/** True when Pip stands in one of the room's won places. */
+/**
+ * True when Pip stands in one of the room's won places. Only his lowest 14 px count, whatever his
+ * height: a grown Pip's head reaching into a won box above him does not put him in it.
+ */
 export function inWonPlace(room: EchoRoomRule, x: number, y: number, h: number): boolean {
-  for (let i = 0; i < room.won.length; i++) if (inTileBox(room.won[i], x, y, h)) return true
+  const top = y + h - 14
+  for (let i = 0; i < room.won.length; i++) if (inTileBox(room.won[i], x, top, 14)) return true
   return false
 }
 
@@ -60,6 +64,20 @@ export function roomEchoLimit(rooms: readonly EchoRoomRule[] | undefined, index:
 /** The room's supply as the sim stores it: its limit, or 0 for a room without one. */
 export function roomEchoSupply(rooms: readonly EchoRoomRule[] | undefined, index: number): number {
   return roomEchoLimit(rooms, index) ?? 0
+}
+
+/**
+ * The room a debug start at `x` belongs to: every checkpoint flag at or left of `x` counts as passed.
+ * Used by the debug spawn URL so a start in a later room plays by that room's rule.
+ */
+export function echoRoomAtColumn(
+  rooms: readonly EchoRoomRule[],
+  checkpoints: readonly { readonly x: number }[],
+  x: number,
+): number {
+  let passed = 0
+  for (const flag of checkpoints) if (flag.x <= x + PLAYER_W) passed += 1
+  return Math.min(passed, rooms.length - 1)
 }
 
 /** Frames the just-spent lamp stays lit as a flash. */

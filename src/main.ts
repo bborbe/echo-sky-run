@@ -24,7 +24,7 @@ import { createFistsAutopilot } from './boss/fists.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { createSim, stepSim, warpReady, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
-import { roomEchoLimit } from './game/echo-rooms.ts'
+import { echoRoomAtColumn, roomEchoLimit, roomEchoSupply } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
@@ -662,6 +662,15 @@ function newSim(): SimState {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
     next.respawn = { x: spawnPoint.x, y: spawnPoint.y }
+    // A debug start in a later room plays by that room's Echo supply: every flag at or left of the
+    // spawn counts as passed, and the room and its supply follow it.
+    if (next.rules.echoRooms !== undefined) {
+      next.echoRoom = echoRoomAtColumn(next.rules.echoRooms, next.checkpoints, spawnPoint.x)
+      next.echoesLeft = roomEchoSupply(next.rules.echoRooms, next.echoRoom)
+      next.nextCheckpointIndex = Math.min(next.echoRoom, next.checkpoints.length - 1)
+      next.nextCheckpoint = next.checkpoints[next.nextCheckpointIndex] ?? null
+      next.checkpoint = next.echoRoom > 0 ? (next.checkpoints[next.echoRoom - 1] ?? null) : (next.checkpoints[0] ?? null)
+    }
   }
   if (echoSpot !== null) {
     // A box whose feet are at the spot: placeEcho puts the platform's top exactly there.

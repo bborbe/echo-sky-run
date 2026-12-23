@@ -11,10 +11,13 @@ import { simRulesFor } from '../levels/sim-rules.ts'
 import {
   ECHO_LAMP_FLASH_F,
   ECHO_LAMP_RELIGHT_F,
+  echoRoomAtColumn,
   lampsLitWhileRelighting,
+  roomEchoSupply,
   type EchoRoomRule,
   type EchoTileBox,
 } from './echo-rooms.ts'
+import { fuzzLevel } from '../toolkit/fuzz.ts'
 import { createSim, RESTART_GRACE_F, stepSim, type SimInput, type SimState } from './sim.ts'
 
 const STILL: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
@@ -402,5 +405,154 @@ describe('the lamp animation state', () => {
     stepSim(sim, STILL)
     expect(sim.echoRelightF).toBe(ECHO_LAMP_RELIGHT_F)
     expect(lampsLitWhileRelighting(2, sim.echoRelightF)).toBe(2)
+  })
+})
+
+describe('the rules the review found missing', () => {
+  it('holds the restart for exactly RESTART_GRACE_F frames', () => {
+    const { map } = flatMap({ width: 40 })
+    const sim = createSim(map, undefined, { echoRooms: [room(1)] })
+    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
+    placeEchoMidAir(sim)
+    untilNoEchoes(sim)
+    // Let him fall off the Echo that just faded, then start counting from the first grounded frame.
+    let guard = 0
+    while (sim.player.grounded && guard++ < 100) stepSim(sim, STILL)
+    while (sim.restartHold === 0 && guard++ < 300) stepSim(sim, STILL)
+    expect(sim.restartHold).toBe(1)
+    expect(sim.roomRestarts).toBe(0)
+    for (let i = 1; i < RESTART_GRACE_F - 1; i++) {
+      stepSim(sim, STILL)
+      expect(sim.roomRestarts, `no restart before frame ${RESTART_GRACE_F}`).toBe(0)
+    }
+    stepSim(sim, STILL)
+    expect(sim.roomRestarts).toBe(1)
+  })
+
+  it('counts the tile under Pip feet as part of a won place', () => {
+    const { map } = flatMap({ width: 20 })
+    // The won box is the floor row alone: standing on it is standing in it.
+    const sim = createSim(map, undefined, { echoRooms: [room(1, [{ col: 0, row: 8, cols: 20, rows: 1 }])] })
+    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
+    placeEchoMidAir(sim)
+    untilNoEchoes(sim)
+    for (let i = 0; i < RESTART_GRACE_F + 40; i++) stepSim(sim, STILL)
+    expect(sim.roomRestarts).toBe(0)
+    expect(sim.restartHold).toBe(0)
+  })
+
+  it('restarts when Pip floats in water, after the same grace', () => {
+    const rows = [
+      '....................',
+      '....................',
+      '....................',
+      '.S..........C.....F.',
+      '#####......#########',
+      '#####......#########',
+      '#####......#########',
+      '#####......#########',
+      '#####......#########',
+      '#####......#########',
+      '#####......#########',
+      '#####~~~~~~#########',
+      '#####~~~~~~#########',
+      '####################',
+    ]
+    const map = parseLevel(rows)
+    const sim = createSim(map, undefined, { echoRooms: [room(1), room(null)] })
+    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
+    placeEchoMidAir(sim)
+    expect(sim.echoesLeft).toBe(0)
+    let guard = 0
+    while (sim.player.y < 160 && guard++ < 400) stepSim(sim, { ...STILL, right: true })
+    expect(sim.player.y, 'Pip fell into the water').toBeGreaterThanOrEqual(160)
+    expect(sim.player.grounded).toBe(false)
+    guard = 0
+    while (sim.field.echoes.length > 0 && guard++ < 400) stepSim(sim, STILL)
+    expect(sim.field.echoes.length).toBe(0)
+    expect(sim.player.grounded, 'still floating, never grounded').toBe(false)
+    for (let i = 0; i <= RESTART_GRACE_F + 2 && sim.roomRestarts === 0; i++) stepSim(sim, STILL)
+    expect(sim.roomRestarts).toBe(1)
+    expect(sim.deaths).toBe(0)
+  })
+
+  it('judges a won place by Pip lowest 14 px, so a grown head in a box above him does not count', () => {
+    // Walk to the midpoint flag (col 10 of 20), which makes him grown; room 1's won box covers the
+    // rows above his head, not the rows his lowest 14 px occupy.
+    const rows = [
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '.S........C.......F.',
+      '####################',
+    ]
+    const map = parseLevel(rows)
+    const sim = createSim(map, undefined, {
+      echoRooms: [room(null, allWon(20, 8)), room(1, [{ col: 0, row: 0, cols: 20, rows: 6 }])],
+    })
+    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
+    let guard = 0
+    while (sim.echoRoom === 0 && guard++ < 300) stepSim(sim, { ...STILL, right: true, sprint: true })
+    expect(sim.echoRoom).toBe(1)
+    expect(sim.power, 'grown at the midpoint flag').toBe('super')
+    placeEchoMidAir(sim)
+    expect(sim.echoesLeft).toBe(0)
+    untilNoEchoes(sim)
+    guard = 0
+    while (!sim.player.grounded && guard++ < 100) stepSim(sim, STILL)
+    for (let i = 0; i <= RESTART_GRACE_F + 60 && sim.roomRestarts === 0; i++) stepSim(sim, STILL)
+    expect(sim.roomRestarts).toBe(1)
+    expect(sim.deaths).toBe(0)
+  })
+
+  it('refuses bad numbers and bad won boxes when the sim is built', () => {
+    const { map } = flatMap({ width: 20 })
+    for (const echoes of [0, -1, 1.5, Number.NaN]) {
+      expect(() => createSim(map, undefined, { echoRooms: [room(echoes)] }), String(echoes)).toThrow(/echoes must be null or a whole number of at least 1/)
+    }
+    for (const won of [
+      [{ col: 99, row: 0, cols: 1, rows: 1 }],
+      [{ col: 0, row: 0, cols: 0, rows: 1 }],
+      [{ col: 0, row: 0, cols: 1, rows: 0 }],
+      [{ col: 15, row: 0, cols: 10, rows: 1 }],
+      [{ col: 0, row: 9, cols: 1, rows: 2 }],
+    ]) {
+      expect(() => createSim(map, undefined, { echoRooms: [room(1, won)] }), JSON.stringify(won)).toThrow(/won box must be a non-empty whole-tile box on the map/)
+    }
+  })
+})
+
+describe('a debug start and the fuzz spots start in the right room', () => {
+  it('picks the room and its supply from the column', () => {
+    const meta = findTestRoom('test-echo-rooms')!
+    const rooms = meta.echoRooms
+    const checkpoints = [{ x: 16 * TILE }, { x: 35 * TILE }]
+    expect(echoRoomAtColumn(rooms, checkpoints, 2 * TILE)).toBe(0)
+    expect(roomEchoSupply(rooms, echoRoomAtColumn(rooms, checkpoints, 2 * TILE))).toBe(1)
+    expect(echoRoomAtColumn(rooms, checkpoints, 20 * TILE)).toBe(1)
+    expect(roomEchoSupply(rooms, echoRoomAtColumn(rooms, checkpoints, 20 * TILE))).toBe(1)
+    expect(echoRoomAtColumn(rooms, checkpoints, 40 * TILE)).toBe(2)
+    expect(roomEchoSupply(rooms, echoRoomAtColumn(rooms, checkpoints, 40 * TILE))).toBe(0)
+  })
+
+  it('fuzz beginAt sets the room and its supply with the flags it claims', () => {
+    const meta = findTestRoom('test-echo-rooms')!
+    const seen: string[] = []
+    const findings = fuzzLevel(meta.rows, {
+      runs: 4,
+      frames: 1,
+      rulesFor: () => simRulesFor('test-echo-rooms'),
+      spots: [{ col: 5, row: 11 }],
+      watch: (sim) => {
+        if (sim.frames === 1) seen.push(`${sim.echoRoom}:${sim.echoesLeft}`)
+      },
+    })
+    expect(findings).toEqual([])
+    // run 0: start (room 0, 1 Echo); run 1: first flag (room 1, 1 Echo); run 2: second flag (room 2,
+    // no limit); run 3: the spot, with both flags claimed (room 2, no limit).
+    expect(seen).toEqual(['0:1', '1:1', '2:0', '2:0'])
   })
 })

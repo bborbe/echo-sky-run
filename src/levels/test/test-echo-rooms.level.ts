@@ -3,8 +3,9 @@
 //
 //   (0) cols 1..15, level start to the first checkpoint: ONE Echo, and the whole room is a won place,
 //       so a spent supply never restarts it.
-//   (1) cols 17..34, first checkpoint to the second: ONE Echo and an 8-tile gap whose far floor is 6
-//       tiles (96 px) higher, above the 85 px sprint-jump apex. The far platform is the room's won
+//   (1) cols 17..34, first checkpoint to the second: ONE Echo and an 8-tile gap whose far floor is 7
+//       tiles (112 px) higher, above the 85 px sprint-jump apex (and one tile above the static
+//       no-Echo proof's six-tile climb). The far platform is the room's won
 //       place: with no Echoes left Pip standing before the gap restarts the room after the grace,
 //       while one who reached the far side never restarts.
 //   (2) cols 36..62, second checkpoint to the goal: NO limit. Nothing is counted, refused or shown.
@@ -17,8 +18,8 @@ const ROWS = 14
 /** The left rooms' floor top row and the row Pip stands in on it. */
 const FLOOR_ROW = 12
 const WALK_ROW = FLOOR_ROW - 1
-/** The far platform's top row (6 tiles = 96 px above the left floor) and its walk row. */
-const HIGH_ROW = FLOOR_ROW - 6
+/** The far platform's top row (7 tiles = 112 px above the left floor) and its walk row. */
+const HIGH_ROW = FLOOR_ROW - 7
 const HIGH_WALK_ROW = HIGH_ROW - 1
 
 function blank(): string[][] {

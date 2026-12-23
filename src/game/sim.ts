@@ -750,6 +750,31 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
         `echoRooms: ${rules.echoRooms.length} room entries declared, but the level has ${rooms} rooms (${checkpoints.length} checkpoints)`,
       )
     }
+    for (let i = 0; i < rules.echoRooms.length; i++) {
+      const room = rules.echoRooms[i]
+      if (room.echoes !== null && (!Number.isInteger(room.echoes) || room.echoes < 1)) {
+        throw new Error(`echoRooms[${i}]: echoes must be null or a whole number of at least 1, got ${String(room.echoes)}`)
+      }
+      for (let b = 0; b < room.won.length; b++) {
+        const box = room.won[b]
+        if (
+          !Number.isInteger(box.col) ||
+          !Number.isInteger(box.row) ||
+          !Number.isInteger(box.cols) ||
+          !Number.isInteger(box.rows) ||
+          box.col < 0 ||
+          box.row < 0 ||
+          box.cols < 1 ||
+          box.rows < 1 ||
+          box.col + box.cols > map.cols ||
+          box.row + box.rows > map.rows
+        ) {
+          throw new Error(
+            `echoRooms[${i}].won[${b}]: a won box must be a non-empty whole-tile box on the map (${map.cols}x${map.rows}), got col ${box.col}, row ${box.row}, cols ${box.cols}, rows ${box.rows}`,
+          )
+        }
+      }
+    }
   }
   // The midpoint flag is the one that grants Super: the first checkpoint at or past the middle of the
   // level. Earlier respawn points are pure respawns, so a `?` block after one still grants a Mushroom
@@ -2140,13 +2165,16 @@ export function stepSim(sim: SimState, input: SimInput): void {
     // In a won place, in the air, hanging in a net, or with Echoes still left it never restarts.
     const room = sim.rules.echoRooms[sim.echoRoom]
     const limited = room !== undefined && room.echoes !== null
+    // Floating in water counts like standing: he cannot jump out of a basin and never becomes grounded.
+    // The water probe reaches 2 px below his feet, because he bobs a fraction above the surface.
+    const water = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h + 2 }
+    const standing = sim.player.grounded || zoneOfKind(water, sim.forceZones, 'water') !== null
     if (
       limited &&
       !sim.goalReached &&
       sim.echoesLeft <= 0 &&
       sim.field.echoes.length === 0 &&
-      sim.player.grounded &&
-      !sim.player.climb &&
+      standing &&
       !inWonPlace(room, sim.player.x, sim.player.y, sim.player.h)
     ) {
       sim.restartHold += 1
