@@ -4,7 +4,7 @@
  */
 import { FAN_PERIOD_F, SAW_CUT_F, SAW_PERIOD_F } from '../../game/forces.ts'
 import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../../game/sim.ts'
-import { TILE } from '../../physics/constants.ts'
+import { PLAYER_W, TILE } from '../../physics/constants.ts'
 import { NO_INPUT } from '../../physics/player.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
@@ -209,9 +209,9 @@ export const RISE: Rise = { call: 58, echoAt: 22 }
 const PISTON_PERIOD_F = 120
 
 export function onPiston(p: Pilot): void {
-  if (p.col < 92) {
-    p.pass(91.4)
-    p.until('the piston is low', () => p.sim.frames % PISTON_PERIOD_F > 100 || p.sim.frames % PISTON_PERIOD_F < 4, () => ({ right: p.col < 91.6, left: p.col > 92 }))
+  if (p.col < PISTON_COL - 2) {
+    p.pass(PISTON_COL - 2.6)
+    p.until('the piston is low', () => p.sim.frames % PISTON_PERIOD_F > 100 || p.sim.frames % PISTON_PERIOD_F < 4, () => ({ right: p.col < PISTON_COL - 2.4, left: p.col > PISTON_COL - 2 }))
   }
   p.jump(PISTON_COL + 0.6, { hold: 40 })
   p.until('stand on the head', () => p.sim.player.vx === 0)
@@ -228,30 +228,30 @@ export function rise(p: Pilot, { call, echoAt }: Rise = RISE): void {
 export function shelfCoin(p: Pilot): void {
   p.walkTo(PISTON_COL - 0.3)
   p.until('the head', () => p.sim.frames % PISTON_PERIOD_F === 54)
-  p.jump(90.5, { hold: 40 })
+  p.jump(PISTON_COL - 3.5, { hold: 40 })
   if (p.feet !== SHELF * TILE) throw new Error('shelf: missed')
-  p.walkTo(89.4)
-  p.pass(92)
+  p.walkTo(PISTON_COL - 4.6)
+  p.pass(PISTON_COL - 2)
   p.until('back on the head', () => p.onSolid)
   p.walkTo(PISTON_COL + 0.6)
 }
 
 /** Step 6: an Echo from the plate, down and under the belt, and up the shaft over the Echo. */
 export function throughSlot(p: Pilot, { press = 0, late = 0 }: { press?: number; late?: number } = {}): void {
-  p.pass(103.4)
-  p.jump(105.4, { hold: 20 })
-  p.jump(109.6, { hold: 40 })
-  p.walkTo(109.5)
+  p.pass(104.4)
+  p.jump(106.4, { hold: 20 })
+  p.jump(110, { hold: 40 })
+  p.walkTo(110)
   p.wait(press)
   p.step({ echoPressed: true })
   p.wait(late)
   p.until('off the plate', () => p.feet > SLOT_BELT * TILE + 2, () => ({ left: true }))
-  p.until('below', () => p.onSolid && p.feet === LEDGE * TILE, () => p.steer(107.9 * TILE))
-  p.walkTo(SHAFT[0] + 0.4)
-  p.until('the Echo', () => p.sim.field.echoes.some((e) => e.x === SHAFT[0] * TILE), () => ({}), 120)
-  p.jump(p.col, { hold: 40 })
+  // Right again all the way: under the belt, to the shaft's far wall, and up along it.
+  p.until('the far wall', () => p.onSolid && p.sim.player.x === (SHAFT + 1) * TILE - PLAYER_W, () => ({ right: true }))
+  p.until('the Echo', () => p.sim.field.echoes.some((e) => e.x === (SHAFT - 1) * TILE), () => ({ right: true }), 120)
+  p.jump(SHAFT + 3, { hold: 40 })
   if (!p.sim.player.onPlatform) throw new Error('slot: not on the Echo')
-  p.jump(SHAFT[1] + 3, { hold: 40 })
+  p.jump(SHAFT + 3, { hold: 40 })
   if (p.feet !== SHAFT_TOP * TILE) throw new Error('slot: not out')
 }
 
@@ -261,7 +261,7 @@ function hopUp(p: Pilot, wallCol: number, bank: number, keys?: () => Partial<Sim
     if (!q.sim.player.onPlatform) throw new Error('not on the Echo')
     q.jump(wallCol + 3, { hold: 40 })
     if (!q.onSolid || q.feet !== bank * TILE) throw new Error('not on the bank')
-    q.pass(wallCol + 1.2, 60)
+    if (q.col < wallCol + 1.2) q.pass(wallCol + 1.2, 60)
   }, 240, keys)
 }
 
@@ -282,12 +282,18 @@ export function rowA(p: Pilot, { fromCol = BED_A[0] - 1.5, echoAt = 24 } = {}): 
 /** Step 7b: the ride over the wide bed, and up. */
 export const ROW_RIDE: Ride = { call: 170, echoAt: 24 }
 
-export function rowB(p: Pilot, { call, echoAt }: Ride = ROW_RIDE): void {
+export function rowB(p: Pilot, { call, echoAt }: Ride = ROW_RIDE, coin = false): void {
   p.walkTo(BED_B[0] - 2.5)
   p.until('the fan', () => p.sim.frames % FAN_PERIOD_F === call)
   p.pass(BED_B[0] - 0.5)
   p.jump(BED_B[0] + 2, { hold: 40, echoAt })
   if (p.onSolid) throw new Error('row b: he missed his Echo')
+  if (coin) {
+    // A hop as the coin comes over him, and down on the travelling Echo.
+    const echo = p.sim.field.echoes.at(-1)!
+    p.until('the coin', () => p.col > 156.9)
+    for (let t = 0; t < 4 || !p.sim.player.grounded; t++) p.step({ ...p.steer(echo.x + 10), jump: true, jumpPressed: t === 0 })
+  }
   hopUp(p, WALL_B, BANK_B)
 }
 
@@ -309,9 +315,9 @@ export function playOn(p: Pilot, { coins, direct }: Way): void {
     if (coins) shelfCoin(p)
     rise(p)
   }
-  if (ahead(SHAFT[1] + 0.5)) throughSlot(p)
+  if (ahead(SHAFT + 0.8)) throughSlot(p)
   if (ahead(WALL_A)) rowA(p)
-  if (ahead(WALL_B)) rowB(p)
+  if (ahead(WALL_B)) rowB(p, ROW_RIDE, coins)
   p.until('the flag', () => p.sim.goalReached, () => ({ right: true, sprint: p.run }), 300)
 }
 

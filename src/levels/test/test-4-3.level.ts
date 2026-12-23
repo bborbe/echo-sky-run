@@ -9,13 +9,13 @@
 //   4. a Chaser-Bot on a wide floor.
 //   5. a piston and an Echo together: neither alone reaches the ledge. The floor before the piston and the
 //      ledge's first tiles are belts that run back. The second coin lies on a shelf on the other side.
-//   6. a slot under a wall: the belt takes his Echo through it, he walks underneath. It comes to rest across the
-//      top of a shaft, two tiles wide, where he cannot leave one himself, and is his step up and out.
+//   6. a slot under a wall: the belt takes his Echo through it, he walks underneath. It comes to rest across a
+//      shaft one tile wide, where he cannot leave one himself, and is his step up and out.
 //   7. the saw rows. Both end at a wall no jump gets up, with a tall blade on its edge.
 //      a) a belt runs into a bed of blades. Pip leaves his Echo in the air over them. It stays where it is; he
 //         waits on it until the tall blade is in, and hops up.
 //      b) the bed is twice as wide. He rides the Echo over it on the fan, and hops the tall blade from its top.
-//         The third coin hangs over the end of the ride.
+//         The third coin hangs over the middle of the ride: a hop, and down on the travelling Echo.
 //
 // Why Pip never needs to ride an Echo on a belt: a belt takes an Echo along only while the Echo lies on it, and
 // then Pip stands four pixels higher than on the belt itself. Whatever he can hop from there he can hop on foot,
@@ -26,10 +26,11 @@
 // four pixels above it. Out of a jump that is a single frame. From the plate it is every press.
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c' Relic Coin,
-// '>' and '<' belts, 'z' saw blade, 'r' Chaser-Bot, 'p' piston, 'E' fan that starts to the right.
+// '>' and '<' belts, 'z' saw blade, 'r' Chaser-Bot, 'p' piston, 'E' fan that starts to the right,
+// '=' a lip to jump up through.
 import type { CargoSpec } from '../../game/cargo.ts'
 
-const COLS = 176
+const COLS = 175
 const ROWS = 34
 /** The floor of steps 1, 2, 4 and 5. */
 export const GROUND = 30
@@ -41,14 +42,14 @@ export const CHAMBER_SAW = [29, 30] as const
 export const CORRIDOR = GROUND - 3
 export const CORRIDOR_SAW = [54, 55] as const
 /** Step 5: the piston's left column, the wall behind it and the ledge on its top; the shelf with the coin. */
-export const PISTON_COL = 94
+export const PISTON_COL = 93
 export const LEDGE_COL = 98
 export const LEDGE = GROUND - 11
 export const SHELF = GROUND - 8
 /** Step 6: the belt's row over the ledge, the wall with the slot, the shaft behind it, and the floor above. */
 export const SLOT_BELT = LEDGE - 3
 export const SLOT = [111, 112] as const
-export const SHAFT = [113, 114] as const
+export const SHAFT = 113
 export const SHAFT_TOP = LEDGE - 7
 /** Step 7: the floor of the first row, and the banks at the end of both. */
 export const ROW_A = 22
@@ -58,8 +59,8 @@ export const BANK_B = BANK_A - 6
 export const BED_A = [141, 145] as const
 export const WALL_A = 146
 /** The second bed, below the bank, and its wall. */
-export const BED_B = [154, 164] as const
-export const WALL_B = 165
+export const BED_B = [154, 163] as const
+export const WALL_B = 164
 
 function buildRows(): readonly string[] {
   const grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'))
@@ -98,26 +99,29 @@ function buildRows(): readonly string[] {
   fill(84, 84, GROUND - 1)
 
   // Step 5: the piston before the wall, and the shelf on its other side.
-  fill(87, 92, GROUND, GROUND, '<')
+  fill(86, 91, GROUND, GROUND, '<')
   put('p', PISTON_COL, GROUND - 1)
-  fill(89, 91, SHELF)
-  put('c', 89, SHELF - 1)
-  fill(LEDGE_COL, SHAFT[1], LEDGE, ROWS - 1)
+  fill(88, 90, SHELF)
+  put('c', 88, SHELF - 1)
+  fill(LEDGE_COL, SHAFT, LEDGE, ROWS - 1)
   fill(LEDGE_COL, LEDGE_COL + 2, LEDGE, LEDGE, '<')
+  // A lip he jumps up through: the ledge begins a tile before its wall, so an Echo has room there.
+  put('=', LEDGE_COL - 1, LEDGE)
   put('C', 102, LEDGE - 1)
 
   // Step 6: a step up to the plate, the belt under the wall, the shaft and the floor at its top.
-  fill(105, 106, LEDGE - 1)
-  fill(109, SLOT[1], SLOT_BELT, SLOT_BELT, '>')
+  fill(106, 107, LEDGE - 1)
+  fill(110, SLOT[0], SLOT_BELT, SLOT_BELT, '>')
+  put('#', SLOT[1], SLOT_BELT)
   fill(SLOT[0], SLOT[1], 0, SLOT_BELT - 2)
-  fill(SHAFT[1] + 1, 118, SHAFT_TOP, ROWS - 1)
+  fill(SHAFT + 1, 117, SHAFT_TOP, ROWS - 1)
 
   // Down again on belts, with nothing in the way.
   for (let i = 0; i < 4; i++) {
-    fill(119 + 3 * i, 121 + 3 * i, SHAFT_TOP + 2 + 2 * i, ROWS - 1)
-    fill(119 + 3 * i, 121 + 3 * i, SHAFT_TOP + 2 + 2 * i, SHAFT_TOP + 2 + 2 * i, '>')
+    fill(118 + 3 * i, 120 + 3 * i, SHAFT_TOP + 2 + 2 * i, ROWS - 1)
+    fill(118 + 3 * i, 120 + 3 * i, SHAFT_TOP + 2 + 2 * i, SHAFT_TOP + 2 + 2 * i, '>')
   }
-  fill(131, 145, ROW_A, ROWS - 1)
+  fill(130, 145, ROW_A, ROWS - 1)
 
   // Step 7a: the belt into the blades, and the wall with the tall one.
   put('C', 133, ROW_A - 1)
@@ -131,11 +135,11 @@ function buildRows(): readonly string[] {
   fill(BED_B[0], BED_B[1], BANK_A + 2, ROWS - 1)
   fill(BED_B[0], BED_B[1], BANK_A + 2, BANK_A + 2, '<')
   fill(BED_B[0], BED_B[1], BANK_A, BANK_A + 1, 'z')
-  fill(152, 161, BANK_A - 6, BANK_A - 1, 'E')
+  fill(152, 160, BANK_A - 6, BANK_A - 1, 'E')
   fill(WALL_B, COLS - 2, BANK_B, ROWS - 1)
   fill(WALL_B, WALL_B, BANK_B - 5, BANK_B - 1, 'z')
-  put('c', 162, BANK_A - 9)
-  put('F', 171, BANK_B - 1)
+  put('c', 158, BANK_A - 8)
+  put('F', 170, BANK_B - 1)
   return grid.map((row) => row.join(''))
 }
 
@@ -144,7 +148,7 @@ export const LEVEL_ROWS = buildRows()
 
 /** The plates of steps 1 and 6: their tops are an Echo's height over the belt. */
 export const PLATE = { col: 9, cols: 3, row: GROUND - 0.25 } as const
-export const SLOT_PLATE = { col: 109, cols: 2, row: SLOT_BELT - 0.25 } as const
+export const SLOT_PLATE = { col: 110, cols: 1, row: SLOT_BELT - 0.25 } as const
 const STILL = { axis: 'y', tiles: 0, speed: 1, holdF: 60 } as const
 const CARGO: readonly CargoSpec[] = [
   { look: 'pallet', ...PLATE, rows: 1, path: STILL },
