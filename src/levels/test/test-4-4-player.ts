@@ -112,11 +112,11 @@ export class Pilot {
    * Jump and steer towards `col` in the air, holding jump for `hold` frames, with an Echo `echoAt` frames
    * after the jump. Ends as he stands on something, or floats.
    */
-  jump(col: number, { hold = 40, echoAt = -1 }: { hold?: number; echoAt?: number } = {}): void {
+  jump(col: number, { hold = 40, echoAt = -1, over = () => col }: { hold?: number; echoAt?: number; over?: () => number } = {}): void {
     const { deaths } = this.sim
     if (this.held) this.step(this.steer(col))
     for (let t = 0; t < 400; t++) {
-      this.step({ ...this.steer(col), sprint: this.run, jump: t < hold, jumpPressed: t === 0, echoPressed: t === echoAt })
+      this.step({ ...this.steer(over()), sprint: this.run, jump: t < hold, jumpPressed: t === 0, echoPressed: t === echoAt })
       if (this.sim.deaths > deaths) throw new Error(`jump to ${col}: he died`)
       if (t > 3 && this.sim.player.grounded) return
     }
@@ -244,7 +244,7 @@ function fromBelt(p: Pilot, off: number): void {
 /** On the ledge: over the saw once it is in. */
 export function overSaw(p: Pilot): void {
   if (p.col < LIFT.saw) {
-    p.walkTo(LIFT.ledge + 0.6)
+    p.walkTo(LIFT.saw - 1.6)
     whenClear(p, 'the saw', (q) => q.jump(LIFT.sawEnd + 0.6, { hold: 14 }))
   }
 }
@@ -274,34 +274,43 @@ export function loch(p: Pilot, { at = LOCH.from + 0.9, off = -1 }: Loch = {}): v
   p.echoDone()
 }
 
-/** Step 5: out on the fan, and off at the far ledge. */
+/** Step 5: off the bank with a run, the Echo in the air, over on the fan, and off to the ledge. */
 export interface Glide {
+  /** The frame of the fan's clock at which he starts to run. */
   readonly call?: number
-  readonly echoAt?: number
+  /** Where his toes are as he jumps, in tiles from the edge. */
+  readonly edge?: number
+  /** Frames from the jump to the Echo; he holds the jump key until then. */
   readonly hold?: number
-  /** He jumps off as soon as he is this far. */
-  readonly off?: number
   readonly coin?: boolean
-  readonly coinAt?: number
 }
-export function fan(p: Pilot, { call = 215, echoAt = 24, hold = 14, off = PIT.end - 2.4, coin = false, coinAt = 2.8 }: Glide = {}): void {
-  p.walkTo(PIT.from - 1.5)
+export function fan(p: Pilot, { call = 200, edge = -0.4, hold = 28, coin = false }: Glide = {}): void {
+  p.walkTo(PIT.from - 4.5)
   clock(p, 'the fan', FAN_PERIOD_F, call)
-  p.pass(PIT.from - 0.6)
-  p.jump(PIT.from + 4, { hold, echoAt })
+  p.until('the edge', () => p.col + 0.75 >= PIT.from + edge, () => ({ right: true, sprint: p.run }), 200)
+  for (let t = 0; t < hold; t++) p.step({ right: true, sprint: p.run, jump: true, jumpPressed: t === 0 })
+  p.echo()
+  p.until('his Echo', () => p.sim.player.grounded, () => ({}), 60)
   if (p.onSolid) throw new Error('fan: he missed his Echo')
+  const [echo] = p.sim.field.echoes.slice(-1)
   if (coin) {
     const { relicCoins } = p.sim
     const before = relicCoins.collected
-    p.until('under the coin', () => p.col > PIT.from + coinAt, () => p.steer(p.echoCol + 0.6), 200)
-    const t0 = p.sim.frames
+    p.until('under the coin', () => p.col > PIT.from + 5.2, () => p.steer(p.echoCol + 0.6), 200)
     // Up, and down on the Echo again, which has gone on meanwhile.
-    p.until('the hop', () => p.sim.frames > t0 + 4 && p.sim.player.grounded, () => ({ ...p.steer(p.echoCol + 0.6), jump: p.sim.frames < t0 + 24, jumpPressed: p.sim.frames === t0 }), 80)
+    p.jump(p.col, { hold: 30, over: () => p.echoCol + 0.6 })
     if (relicCoins.collected === before) throw new Error('fan: he missed the coin')
   }
-  p.until('the ride', () => p.col >= off, () => p.steer(p.echoCol + 1.2), 240)
-  for (let n = 0; n < 4 && !p.onSolid; n++) p.jump(PIT.end + 1.5)
-  if (p.row > FLOOR || p.col < PIT.end - 0.7) throw new Error('fan: not over')
+  // Off when the ledge is near, or the wind is over.
+  const off = (): boolean => {
+    const f = p.sim.frames % FAN_PERIOD_F
+    return echo.x + echo.w >= (PIT.end - 2.5) * TILE || echo.life < 36 || (f >= 74 && f < 120)
+  }
+  // He rides at its back, for a run over it into the last jump.
+  p.until('the ride', off, () => p.steer(p.echoCol + 0.1), 240)
+  p.until('its front', () => p.sim.player.x >= echo.x + 22 || !p.sim.player.grounded, () => ({ right: true, sprint: p.run }), 40)
+  p.jump(PIT.end + 0.6, { hold: 30 })
+  if (!p.onSolid || p.row > PIT.ledge) throw new Error('fan: not over')
   p.echoDone()
 }
 
@@ -309,8 +318,8 @@ export function fan(p: Pilot, { call = 215, echoAt = 24, hold = 14, off = PIT.en
 export function outOfPit(p: Pilot): void {
   p.until('the pit’s floor', () => p.onSolid)
   if (p.row === PIT.floor) {
-    p.walkTo(PIT.from + 2.4)
-    p.jump(PIT.from + 0.1, { hold: 30 })
+    p.walkTo(PIT.from + 2.6)
+    p.jump(PIT.from + 1, { hold: 30 })
   }
   p.jump(PIT.from - 1.5, { hold: 30 })
   if (p.row > FLOOR) throw new Error('pit: not out')
@@ -348,10 +357,10 @@ export function stair(p: Pilot): void {
 
 /** Step 7's coin: up from an Echo. */
 export function hallCoin(p: Pilot): void {
-  p.walkTo(101.6)
-  p.jump(102, { hold: 30, echoAt: 20 })
-  p.jump(102.2, { hold: 40 })
-  p.until('the floor', () => p.onSolid, () => p.steer(104))
+  p.walkTo(111.6)
+  p.jump(112, { hold: 30, echoAt: 20 })
+  p.jump(112.2, { hold: 40 })
+  p.until('the floor', () => p.onSolid, () => p.steer(114))
 }
 
 /** Step 8: up the stairs and out to the rim. */
@@ -433,7 +442,7 @@ export function playOn(p: Pilot, { run, coins }: Way, log: (what: string, p: Pil
   // On the gallery's side of the gate, or on the step behind it.
   const behind = p.col < GATE - 0.7 && p.col > STAIR.from - 0.1 && p.row <= GALLERY
   if (p.row > FLOOR && p.col < PIT.end) outOfPit(p)
-  if (p.col < PIT.end - 0.7 && !behind) fan(p, coins ? { coin: true, call: 190, echoAt: 19 } : {})
+  if (p.col < PIT.end - 0.7 && !behind) fan(p, { coin: coins })
   log('5 fan', p)
   const below = p.row > HALL && p.col < STREAM.end
   if (below && !behind) {
@@ -442,7 +451,7 @@ export function playOn(p: Pilot, { run, coins }: Way, log: (what: string, p: Pil
   }
   if (below) stair(p)
   log('6 stream', p)
-  if (coins && p.col < 101) hallCoin(p)
+  if (coins && p.col < 111) hallCoin(p)
   log('7 hall', p)
   if (p.col < STEPS.rim - 0.7) out(p)
   log('8a out', p)

@@ -18,15 +18,14 @@ const found = (h: Omit<Hunt, 'steps' | 'tall' | 'seed'>, steps = STEPS): boolean
 
 /** Between the gate and the step, or on the step. */
 const behindGate = ({ player: p }: SimState): boolean => p.x < (GATE - 0.8) * TILE && (p.x >= STAIR.end * TILE ? p.y + p.h <= GALLERY * TILE : p.x >= STAIR.from * TILE && p.y + p.h <= (GALLERY - 2) * TILE)
-const AT_STREAM = { from: [89.5, FLOOR], cols: [75.5, 105], clock: true, goal: behindGate } as const
-const ON_RIM = { from: [117.8, RIM], cols: [115.5, 140], clock: true, goal: standsBy(FLOOD.far, RIM) } as const
+const AT_STREAM = { from: [99.5, FLOOR], cols: [88.5, 115], clock: true, goal: behindGate } as const
+const ON_RIM = { from: [127.8, RIM], cols: [125.5, 150], clock: true, goal: standsBy(FLOOD.far, RIM) } as const
 
 describe('4-4 cannot be cheated', () => {
   it('steps 1 and 5: not without an Echo', () => {
     expect(found({ from: [5, FOOT], cols: [0, 20], echoes: 0, goal: standsBy(SHAFT.end, FLOOR) })).toBe(false)
-    // Out of the pit a sprint from its upper step, with the wind at his back, does get over. From the bank none does.
-    const down = ({ player: p }: SimState): boolean => p.y + p.h > (FLOOR + 2.5) * TILE
-    expect(found({ from: [73, FLOOR], cols: [71, 88], echoes: 0, clock: true, foul: down, goal: standsBy(PIT.end, FLOOR) })).toBe(false)
+    // Neither from the bank nor from the pit's floor or its step.
+    expect(found({ from: [LOCH.end + 1, FLOOR], cols: [LOCH.end, PIT.wall], echoes: 0, clock: true, goal: standsBy(PIT.end, PIT.ledge) })).toBe(false)
   }, 400_000)
 
   it('steps 3 and 4: not without an Echo', () => {
@@ -60,7 +59,7 @@ describe('4-4 cannot be cheated', () => {
     for (const run of [false, true]) {
       for (const tall of [false, true]) {
         for (const jump of [false, true]) {
-          for (const lip of [124.1, 124.6, 124.95]) {
+          for (const lip of [134.1, 134.6, 134.95]) {
             for (let press = 0; press < 40; press++) {
               for (const pause of [0, 4, 10]) {
                 const p = standing(FLOOD.block + 0.1, BLOCK_ROW, tall, run)

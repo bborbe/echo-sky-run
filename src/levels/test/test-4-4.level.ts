@@ -10,8 +10,8 @@
 //      wall for the next, and leaves a second Echo. Who falls walks back below the wall to the updraft.
 //   4. two steps down to a stream: it takes him and his Echo under a wall, and the updraft behind it lifts both out of
 //      the water, up to the next bank. Who swims through leaves his Echo from the two dry tiles there.
-//   5. the fan carries the Echo over a pit under a roof. Who falls climbs out again on the step at its near side. The
-//      second coin hangs over the ride.
+//   5. the fan carries the Echo over a pit in a high hall. Who falls climbs back to the bank over a step. The second
+//      coin hangs over the ride.
 //   6. stream, eel, switch and gate, all in the picture from the flag on, with a pipe from the switch to the gate: the
 //      Echo goes off alone to the right, under a wall and past the eel to the switch, and he races back to the left, onto
 //      the gallery he came in under, and through the gate.
@@ -23,8 +23,10 @@
 // The saw reaches 14 pixels out of the wall. The kerb beside it stops who runs in, and there his Echo sticks out far
 // enough to be cut and he himself does not.
 //
-// Why the pit of step 5 is nine wide: with less a sprint gets over it without an Echo. The ride takes who jumps off up to
-// four tiles before the ledge over it all the same.
+// Why step 5 has no roof, and a ledge two tiles high on its far side: he leaves the Echo in the air as everywhere, and
+// jumps on from up there, so whatever hung over him would cut the one jump or the other. The pit is eleven wide: with
+// less a sprint with the wind at his back gets over it without an Echo. From its floor two jumps lead back to the bank he
+// came from, and none to the far side.
 //
 // Why the rim has a canopy, and still water between it and the flood: from the rim nobody jumps onto the block, so he
 // needs the Echo; and a floating Pip cannot jump. Why the roof goes on over the block and comes down over the eel: he
@@ -37,7 +39,7 @@
 // switch, 'D' its gate.
 import type { HallWindow, TempestKit } from '../art-kit.ts'
 
-const COLS = 142
+const COLS = 152
 const ROWS = 43
 /** Step 1: the room's floor. The shaft's is a step lower. */
 export const FOOT = 40
@@ -54,21 +56,21 @@ export const RIM = 15
 export const SHAFT = { from: 13, end: 16, sawTop: 32, sawFoot: 34 } as const
 export const BELT = { from: 22, end: 27, door: 27 } as const
 /** Step 3: up the chimney, over the gap on the wind, along the belt to the ledge. `top` is where the updraft ends, `foot` the top of the chimney's wall and `run` the belt's, each six rows over where he could jump from, `low` the floor below it all. */
-export const LIFT = { from: 33, top: 23, wall: 36, gap: 37, belt: 39, foot: FLOOR - 6, run: FLOOR - 4, ledge: 43, saw: 45, sawEnd: 47, down: 51, low: FLOOR + 3 } as const
+export const LIFT = { from: 33, top: 23, wall: 36, gap: 37, belt: 39, foot: FLOOR - 6, run: FLOOR - 4, ledge: 43, saw: 48, sawEnd: 50, down: 53, low: FLOOR + 3 } as const
 export const LEDGE = 20
 /** Step 4: the stairs down, the bank, the stream, the wall over it, and the updraft that lifts out of it up to the next bank. */
-export const LOCH = { second: 54, bank: 57, from: 62, wall: 64, lift: 67, beach: 68, end: 70, level: 36 } as const
-export const PIT = { from: 76, end: 85, floor: FLOOR + 6 } as const
-export const STREAM = { edge: 91, from: 94, wall: 97, eel: 99, button: 102, end: 104 } as const
-export const GATE = 89
+export const LOCH = { second: 55, bank: 57, from: 62, wall: 64, lift: 67, beach: 68, end: 70, level: 36 } as const
+export const PIT = { from: 76, end: 87, floor: FLOOR + 6, ledge: FLOOR - 2, wall: 92 } as const
+export const STREAM = { edge: 101, from: 104, wall: 107, eel: 109, button: 112, end: 114 } as const
+export const GATE = 99
 /** The room behind the gate: its floor, its step, and where the hall's floor begins over it. */
-export const STAIR = { from: 83, end: 87, hall: GATE } as const
+export const STAIR = { from: 93, end: 97, hall: GATE } as const
 /** The stairs from the hall out to the rim. */
-export const STEPS = { from: 109, second: 112, rim: 115 } as const
-export const TUBE = { from: 120, end: 122 } as const
-export const FLOOD = { from: 122, block: 124, blockEnd: 125, eel: 128, end: 130, far: 135 } as const
+export const STEPS = { from: 119, second: 122, rim: 125 } as const
+export const TUBE = { from: 130, end: 132 } as const
+export const FLOOD = { from: 132, block: 134, blockEnd: 135, eel: 138, end: 140, far: 145 } as const
 /** The roof over the flood ends here: from this column on he can leap. */
-export const OPEN_SKY = 130
+export const OPEN_SKY = 140
 /** The canopy over the rim: below it he cannot jump onto the block. */
 export const CANOPY = RIM - 3
 /** The top of the block over the flood. */
@@ -128,26 +130,24 @@ function buildRows(): readonly string[] {
   room(LOCH.bank, LOCH.from, LOCH.level - 8, LOCH.level)
   put('C', LOCH.bank + 2, LOCH.level - 1)
   room(LOCH.from, LOCH.lift, LOCH.level - 8, LOCH.level)
-  room(LOCH.wall + 1, 73, FLOOR - 7, FLOOR)
+  room(LOCH.wall + 1, LOCH.end, FLOOR - 7, FLOOR)
   room(LOCH.wall + 1, LOCH.end, FLOOR, LOCH.level)
   fill(LOCH.wall, LOCH.wall + 1, LOCH.level - 8, LOCH.level - 3)
   fill(LOCH.from, LOCH.beach, LOCH.level, LOCH.level + 1, '}')
   fill(LOCH.lift, LOCH.end, FLOOR, LOCH.level - 1, '^')
 
-  // Step 5: a pit under a roof, crossed on the fan, with steps up its near side.
-  room(73, PIT.end + 1, FLOOR - 4, FLOOR)
-  fill(PIT.from, PIT.end, FLOOR - 4, PIT.floor - 1, '.')
-  fill(PIT.from, PIT.end, FLOOR - 4, FLOOR + 3, 'E')
-  fill(PIT.from, PIT.from + 1, PIT.floor - 3, PIT.floor - 1)
-  // Lower over the first tiles, or a sprint with the wind at his back gets over without an Echo.
-  fill(PIT.from, PIT.from + 3, FLOOR - 4)
-  room(PIT.from + 3, PIT.from + 6, FLOOR - 6, FLOOR - 4)
-  put('c', PIT.from + 4, FLOOR - 6)
+  // Step 5: a pit in a high hall, crossed on the fan, with steps up its near side.
+  room(LOCH.end, PIT.wall, HALL - 6, FLOOR)
+  fill(PIT.from, PIT.end, FLOOR, PIT.floor - 1, '.')
+  fill(PIT.from, PIT.end, FLOOR - 6, FLOOR - 1, 'E')
+  fill(PIT.from, PIT.from + 2, PIT.floor - 3, PIT.floor - 1)
+  fill(PIT.end, PIT.end + 2, PIT.ledge, FLOOR - 1)
+  put('c', PIT.from + 6, FLOOR - 9)
 
   // Step 6: in below the gallery, and two low steps up to the stream. The gate stands on the gallery, the switch at the
   // stream's end, behind a wall that stops him one tile over the water: the flag in the low way in has made him Super.
-  room(PIT.end + 1, STREAM.edge, GALLERY + 1, FLOOR)
-  put('C', 87, FLOOR - 1)
+  room(PIT.wall, STREAM.edge, GALLERY + 1, FLOOR)
+  put('C', 97, FLOOR - 1)
   room(STREAM.edge, STREAM.edge + 1, HALL + 1, FLOOR - 1)
   room(STREAM.edge + 1, STREAM.end, HALL + 1, POOL)
   fill(STREAM.wall, STREAM.wall + 1, HALL + 1, POOL - 2)
@@ -166,8 +166,8 @@ function buildRows(): readonly string[] {
   fill(STAIR.end, STAIR.hall, GALLERY - 2, GALLERY - 1, '.')
   fill(STAIR.end, STAIR.hall, GALLERY - 2, GALLERY - 2, '=')
   fill(STAIR.end - 2, STAIR.hall, HALL + 1, HALL + 1, '=')
-  put('f', 95, HALL - 1)
-  put('c', 102, HALL - 6)
+  put('f', 105, HALL - 1)
+  put('c', 112, HALL - 6)
 
   // Step 8: stairs out to the rim, below its canopy.
   room(STEPS.from, STEPS.second, RIM - 6, HALL - 3)
@@ -175,7 +175,7 @@ function buildRows(): readonly string[] {
   room(STEPS.rim, STEPS.rim + 2, RIM - 6, RIM)
   room(STEPS.rim + 3, COLS - 1, 0, CANOPY)
   room(STEPS.rim + 2, COLS - 1, CANOPY + 1, RIM)
-  put('C', 117, RIM - 1)
+  put('C', 127, RIM - 1)
   // The flood, the block over it, and the leap. The roof goes up over the block and is low over the eel.
   fill(FLOOD.block - 1, COLS - 1, CANOPY, CANOPY, '.')
   fill(FLOOD.from, FLOOD.from + 1, RIM - 6, CANOPY)
@@ -208,27 +208,27 @@ const ART_KIT: TempestKit = {
   horizon: { sink: 0.1 },
   halls: [
     {
-      fromCol: 1, toCol: PIT.end - 1, fromRow: 14, toRow: ROWS - 1,
+      fromCol: 1, toCol: PIT.wall - 1, fromRow: 14, toRow: ROWS - 1,
       posts: [10, 60.6],
       windows: [
         ...arches([2, 6.4], 36, 2.6, 3.4),
         ...arches([37.4, 46.6], 14.6, 3.4, 4.8),
-        ...arches([52.4], 17.4, 3.4, 5),
+        ...arches([53.3], 17.4, 3.4, 5),
         ...arches([57.6], 29.6, 2.4, 3.4),
-        ...arches([80], 31.9, 2.2, 3.4),
+        ...arches([71.4, 77.4, 83.4], 15.4, 3.4, 4.8),
       ],
     },
     {
-      fromCol: PIT.end, toCol: STEPS.from - 1, fromRow: 14, toRow: FLOOR + 1,
+      fromCol: PIT.wall, toCol: STEPS.from - 1, fromRow: 14, toRow: FLOOR + 1,
       windows: [
-        ...arches([86.4, 92.4, 98, 104], 15.4, 3.4, 4.8),
-        ...arches([98.4], 23.8, 2.4, 3.2),
+        ...arches([96.4, 102.4, 108, 114], 15.4, 3.4, 4.8),
+        ...arches([108.4], 23.8, 2.4, 3.2),
       ],
     },
     { fromCol: STEPS.from, toCol: STEPS.rim + 1, fromRow: RIM - 6, toRow: HALL - 1 },
     { fromCol: TUBE.from, toCol: FLOOD.end - 1, fromRow: RIM + 2, toRow: RIM + 6 },
   ],
-  wheels: [{ col: 34.5, row: 16, reach: 22 }, { col: 81.6, row: 29, reach: 22 }],
+  wheels: [{ col: 34.5, row: 16, reach: 22 }, { col: 82, row: 24, reach: 22 }],
   signals: [{ col: 29.6, row: 24.4 }, { col: 72.9, row: 27.4 }],
   decor: [
     { kind: 'walllamp', col: 10, row: 36.6 },
@@ -236,7 +236,7 @@ const ART_KIT: TempestKit = {
     { kind: 'walllamp', col: 60.6, row: 32.6 },
     // The line from the switch to its gate.
     { kind: 'pipe', points: [[STREAM.button + 0.5, POOL - 1.4], [STREAM.button + 0.5, HALL + 1.6], [GATE + 0.5, HALL + 1.6], [GATE + 0.5, HALL + 2]] },
-    { kind: 'gauge', col: 107.4, floorRow: HALL, height: 24 },
+    { kind: 'gauge', col: 117.4, floorRow: HALL, height: 24 },
   ],
 }
 
@@ -246,6 +246,8 @@ export const LEVEL_META = {
   name: 'EYE OF THE STORM',
   hint: 'THE SAW CUTS YOUR ECHO: WAIT UNTIL IT IS IN',
   hintGoneAtCol: SHAFT.end,
+  // Gone as his Echo is up with the saw: the line lay over it.
+  hintGoneAtGhost: { fromCol: SHAFT.from - 1, toCol: SHAFT.end, fromRow: FLOOR, toRow: SHAFT.sawFoot + 2 },
   artKit: ART_KIT,
   music: 'world-4',
 } as const
