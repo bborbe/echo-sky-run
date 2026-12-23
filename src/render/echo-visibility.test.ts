@@ -23,8 +23,8 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-/** The one sky an edge of dark glass cannot stand out against. */
-const DARK_KIT = 'kit prism-hollow'
+/** The skies an edge of dark glass cannot stand out against: there the glass itself has to, by the same limit. */
+const DARK_KITS: readonly string[] = ['kit prism-hollow', 'kit tempest-works']
 
 describe('Echo visibility', () => {
   // Play gate 2: "the ghost platforms are strange ... i can no see them". The Echo was pale blue on
@@ -44,17 +44,17 @@ describe('Echo visibility', () => {
   it('draws an edge that stands out against every level sky', () => {
     // A theme changes the painted background, so the Echo's dark edge must hold against each
     // level's own sky, not only the base one. The Echo keeps one cyan across every level.
-    for (const { id, sky } of allPalettes().filter((p) => p.id !== DARK_KIT)) {
+    for (const { id, sky } of allPalettes().filter((p) => !DARK_KITS.includes(p.id))) {
       for (const colour of Object.values(sky)) {
         expect(contrast(PALETTE.echoOutline, colour), `${id} ${colour}`).toBeGreaterThanOrEqual(3)
       }
     }
   })
 
-  it('draws glass that glows against the dark sky of Prism Hollow', () => {
-    // Prism Hollow is a cavern: a dark edge is lost on it, so the Echo's own cyan has to carry it.
-    const dark = allPalettes().filter((p) => p.id === DARK_KIT)
-    expect(dark).toHaveLength(1)
+  it('draws glass that glows against the dark skies of Prism Hollow and of Tempest Works', () => {
+    // A cavern and World 4's night: a dark edge is lost on them, so the Echo's own cyan has to carry it.
+    const dark = allPalettes().filter((p) => DARK_KITS.includes(p.id))
+    expect(dark).toHaveLength(DARK_KITS.length)
     for (const { id, sky } of dark) {
       for (const colour of Object.values(sky)) {
         expect(contrast(PALETTE.echoFill, colour), `${id} ${colour}`).toBeGreaterThanOrEqual(3)
