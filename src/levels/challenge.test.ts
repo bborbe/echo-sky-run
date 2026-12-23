@@ -135,14 +135,19 @@ describe('challenge verification', () => {
   })
 })
 
+/**
+ * The share link of a winning run of the OLD Baron fight on the old 1-B, recorded with the old
+ * autopilot on master 90daa37: nine hits, the goal reached on frame 1521. It is the link text a
+ * player would have shared, not a frame list.
+ */
+const OLD_BARON_LINK = '1-B~1521~3xh,19x1,1x5,1xj,24x3,20x1,1x5,5x3,10x1,1x0,1x4,6x2,19xy,11xw,7xy,12x2,5x3,11x1,1x5,3x3,22x2,20x0,24x2,33x0,1x4,2x2,1xi,22x2,24xy,7xw,2x0,64x1,1x5,1x3,1x2,1x6,26x2,11x0,1xg,70xw,2x0,64x1,1x5,1x3,1x2,1xy,52xw,1xA,2xy,2x2,21x3,4x1,1xh,1x5,24x3,1x2,4x0,24x3,21x1,2x0,23xw,1xA,25xy,20xw,1xA,19xy,6x2,2x0,8x1,1x5,49x3,8x1,21xw,1xM,62xw,1xA,1xy,2x2,22x3,4x1,1xh,1x5,25x3,4x1,24x3,25x1,2x0,19xw,1xA,25xy,5xw,1xA,25xy,13xw,8x0,1x1,1x5,25x3,10x1,12x0,1xw,24x3,22x1,2x0,2xw,1xA,9xy,1xO,15xy,11xw,1xA,25xy,21xw,24x3,26x1,1x5,9x3,16xy,20xw,1xA,3xy,8xw,1xA,1xy,5xw,1xA,7xy,8x2,10x3,15x1'
+
 describe('a link from the old Baron fight', () => {
-  it('fails politely on the new 1-B: the old run never reaches its sealed goal', () => {
-    const map = parseLevel(BARON_ROWS)
-    const inputs: SimInput[] = Array.from({ length: 200 }, () => ({
-      left: false, right: true, jump: false, jumpPressed: false, sprint: false, echoPressed: false,
-    }))
-    const link: Challenge = { level: '1-B', frames: 200, inputs: encodeInputs(inputs, false) }
-    const verdict = verifyChallenge(link, map, '1-B')
+  it('fails politely on the new 1-B: the old winning run never reaches the sealed goal', () => {
+    const challenge = decodeChallenge(OLD_BARON_LINK)
+    expect(challenge.level).toBe('1-B')
+    expect(challenge.frames).toBe(1521)
+    const verdict = verifyChallenge(challenge, parseLevel(BARON_ROWS), '1-B')
     expect(verdict).toEqual({ ok: false, reason: 'the run never reaches the goal' })
   })
 })
