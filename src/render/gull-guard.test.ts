@@ -51,6 +51,10 @@ beforeEach(() => {
 
 const MAP = parseLevel(LEVEL_ROWS)
 
+/** One painter for the file: each new one paints the whole level first, which takes a second on a slow machine. */
+let shared: WorldPainter | undefined
+const painter = (): WorldPainter => (shared ??= new WorldPainter(undefined, LEVEL_META.artKit))
+
 /** The room with Pip standing at `x` on `row`, and the gull whose place is at `col`. */
 function standing(x: number, row: number, col: number): { sim: SimState; gull: Enemy } {
   const sim = createSim(MAP, undefined, profileRules(LEVEL_META))
@@ -62,7 +66,7 @@ function standing(x: number, row: number, col: number): { sim: SimState; gull: E
 /** Where a red sign is painted over this gull. */
 function signs(sim: SimState, gull: Enemy, over: Partial<WorldState> = {}): Fill[] {
   const fills: Fill[] = []
-  new WorldPainter(undefined, LEVEL_META.artKit).draw(makeContext(fills), 480, 0, 0, { ...worldStateOf(sim, sim.player.x, sim.player.y), ...over })
+  painter().draw(makeContext(fills), 480, 0, 0, { ...worldStateOf(sim, sim.player.x, sim.player.y), ...over })
   return fills.filter((f) => f.colour === ALARM && Math.abs(f.x - gull.x - gull.w / 2) <= 2)
 }
 
@@ -163,13 +167,14 @@ describe('the sight of a gull that aims at a ghost', () => {
         return true
       },
     }) as unknown as CanvasRenderingContext2D
-    new WorldPainter(undefined, LEVEL_META.artKit).draw(ctx, 480, 0, 0, worldStateOf(sim, sim.player.x, sim.player.y))
+    painter().draw(ctx, 480, 0, 0, worldStateOf(sim, sim.player.x, sim.player.y))
     return seen
   }
 
   /** The first gull with its lock-on half done, as the real run brings it there. */
   function aiming(): SimState {
-    const run = new Run()
+    // The painter keeps what it painted per map, so this run plays on the same one.
+    const run = new Run(createSim(MAP, undefined, profileRules(LEVEL_META)))
     beat1(run)
     beat2(run)
     approach(run, HATCH_LURE)
