@@ -1,5 +1,7 @@
-// Test room "FISTS": round 1 of the new Clockwork Baron, in the arena of levelBaron.level.ts without
-// the two pistons. Placeholder fight only — the artwork, sound and feel come later.
+// Test room "FISTS": the three rounds of the new Clockwork Baron, in the arena of levelBaron.level.ts
+// without the two pistons. Rules in src/boss/fists.ts (round 1 the slam, round 2 the clap, round 3
+// the charge), its entrance, pictures and fall in fists-field.ts, fists-pose.ts and fists-fall.ts, and the hints that teach
+// each round in fists-hint.ts and fists-hint-show.ts. `?phase=2` and `?phase=3` start in those rounds (setPhase).
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint.
 //
@@ -9,7 +11,7 @@
 // FISTS never hits a walking Pip, so the same floor-level goal would end this room at frame 155 by
 // holding right. Like 2-B and 4-B, the goal therefore sits in the sky at the same column. A jump off
 // an Echo by the right wall still touches it there, so FISTS also seals it (`sealsGoal`): the level
-// ends on the second hit and on nothing else.
+// ends on the sixth hit and on nothing else.
 
 import { TILE } from '../../physics/constants.ts'
 import type { ArtKit } from '../art-kit.ts'
@@ -50,7 +52,7 @@ function buildRows(): readonly string[] {
   // The checkpoint before the arena, then the spawn at the room's mouth.
   put(grid, LEVEL_FISTS_CHECKPOINT_COL, FLOOR_ROW - 1, 'C')
   put(grid, LEVEL_FISTS_SPAWN_COL, FLOOR_ROW - 1, 'S')
-  // `createSim` needs a goal tile; FISTS seals it, the fight ends on the second hit.
+  // `createSim` needs a goal tile; FISTS seals it, the fight ends on the sixth hit.
   put(grid, LEVEL_FISTS_GOAL_COL, 0, 'F')
 
   return grid.map((row) => row.join(''))

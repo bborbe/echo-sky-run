@@ -128,6 +128,65 @@ describe('the physics hot path reuses its scratch objects', () => {
     }
   })
 
+  it('a FISTS fight with a live Echo shows the way from it with the same objects', () => {
+    const field = createFistsField()
+    field.entranceStep?.(true)
+    const list = field.status().sprites
+    const pool: unknown[] = []
+    let leaps = 0
+    // Pip stands on the Echo he left; every 240 frames a new one takes its place, a little further out.
+    const echo = { x: 124, y: 128, w: 32, h: 4, life: 240 }
+    const echoes = [echo]
+    const props = [] as const
+    for (let i = 0; i < 2000; i += 1) {
+      echo.life -= 1
+      if (echo.life === 0) {
+        echo.life = 240
+        echo.x -= 1
+      }
+      field.step(echoes, props)
+      field.hits(echo.x + 10, echo.y - 14, PLAYER_W, 14, echoes, props)
+      field.strike(echo.x + 10, echo.y - 14, PLAYER_W, 14, false, echoes, props)
+      const sprites = field.status().sprites ?? []
+      expect(sprites).toBe(list)
+      for (let n = 0; n < sprites.length; n += 1) {
+        pool[n] ??= sprites[n]
+        expect(sprites[n]).toBe(pool[n])
+      }
+      if (sprites.some((s) => s.name === 'fists-cap-leap' && s.frame === 1)) leaps += 1
+    }
+    // The way from his own Echo really was what it drew.
+    expect(leaps).toBeGreaterThan(1000)
+  })
+
+  it('a FISTS fight in rounds 2 and 3 reuses its scratch boxes, its sprite objects and its sprite list', () => {
+    // The Echo-driven rounds: the clap's caught Echo, the near fist's solid top, the charge's stripes
+    // and the lying lamp all run through the same pool and the same visible list.
+    const field = createFistsField()
+    field.entranceStep?.(true)
+    const first = field.status().sprites
+    const firstBoard = first?.[0]
+    const echoes: { x: number; y: number; w: number; h: number; life: number }[] = []
+    const props = [] as const
+    for (const index of [1, 2]) {
+      field.setPhase?.(index)
+      for (let i = 0; i < 1500; i += 1) {
+        const stage = field.state.stage
+        if (echoes.length === 0 && field.state.echoHold === 0 && (stage === 'cover' || stage === 'ready')) {
+          echoes.push({ x: 124, y: 128, w: 32, h: 4, life: 240 })
+        }
+        field.step(echoes, props)
+        field.hits(134, 178, PLAYER_W, 14, echoes, props)
+        field.strike(134, 178, PLAYER_W, 14, false, echoes, props)
+        field.bump?.(134, 178, PLAYER_W, 14, false, echoes, props)
+        const status = field.status()
+        expect(status.sprites).toBe(first)
+        expect(status.sprites?.[0]).toBe(firstBoard)
+      }
+      echoes.length = 0
+    }
+  })
+
   it('a long run keeps every per-frame array and object identity stable', () => {
     const sim = createSim(MAP)
     // One Echo in the air, so its list is live during the run rather than trivially empty.

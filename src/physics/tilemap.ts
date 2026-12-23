@@ -101,8 +101,9 @@ export const RIGGING = 'R'
 
 /**
  * World 4's force tiles. A zone is a run of one character in a row: wind pushes along `dir`, water
- * floats up, a conveyor is a solid belt that carries what stands on it, and a saw blade cuts for half
- * its cycle. `src/game/forces.ts` reads them; no shipped level places one yet.
+ * floats up, a conveyor is a solid belt that carries what stands on it, a saw blade cuts for half its
+ * cycle, an updraft lifts every Echo and an airborne Pip, and a fan blows along its cycle (`E` starts
+ * to the right, `e` to the left). None but a conveyor is solid. `src/game/forces.ts` reads them.
  */
 export const WIND_RIGHT = 'A'
 export const WIND_LEFT = 'B'
@@ -110,6 +111,11 @@ export const WATER = '~'
 export const CONVEYOR_RIGHT = '>'
 export const CONVEYOR_LEFT = '<'
 export const SAW_BLADE = 'z'
+export const UPDRAFT = '^'
+/** A fan that starts blowing to the right. */
+export const FAN_RIGHT = 'E'
+/** A fan that starts blowing to the left — the same clock, mirrored. */
+export const FAN_LEFT = 'e'
 /**
  * A timed door's bottom tile, feet-anchored like an Echo door: it is three tiles tall, so it reaches
  * two tiles above the cell it is written in. `src/game/timed-door.ts` owns its cycle.

@@ -33,6 +33,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
+import { fanDirection, fanTravel } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -45,6 +46,8 @@ import {
   CRATE_CRAB,
   DOOR,
   ECHO_SWITCH,
+  FAN_LEFT,
+  FAN_RIGHT,
   GEAR_GOOMBA,
   GLOW_BAT,
   GOAL,
@@ -72,6 +75,7 @@ import {
   TIMED_DOOR_PHASE_1,
   TIMED_DOOR_PHASE_2,
   TIMED_DOOR_PHASE_3,
+  UPDRAFT,
   WATER,
   WIND_LEFT,
   WIND_RIGHT,
@@ -131,6 +135,9 @@ import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
 import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
 import { drawPlates } from './plate-draw.ts'
+import { drawDoorWires } from './door-wire.ts'
+import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
+import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
@@ -264,6 +271,10 @@ export interface WorldState {
   readonly echoKey?: string
   /** The same for the run key; the harbour's ride board shows it beside the Echo's. */
   readonly runKey?: string
+  /** The same for jump, left and right; the FISTS hint shows them. */
+  readonly jumpKey?: string
+  readonly leftKey?: string
+  readonly rightKey?: string
   /** The frame each of the level's bell buoys last rang on, -1 for a silent one. Absent: none has rung. */
   readonly buoysRungAt?: readonly number[]
   /**
@@ -304,6 +315,8 @@ export interface FixtureSprite {
   /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
   readonly ax?: number
   readonly ay?: number
+  /** How opaque it is drawn, 1 when absent. */
+  readonly alpha?: number
 }
 
 /** Draw-ready frames for every animation, both facings. */
@@ -472,22 +485,15 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
 
 /**
  * A moving wall: drawn once per track, from its first `j` cell, on the 16×128 box the collision uses
- * at this frame. The other cells of the track draw nothing, so the run of `j` is only the track.
+ * at this frame, with a post at each end of the track. The other cells of the track draw nothing.
  */
-const DRAW_MOVING_WALL: PropPainter = (ctx, cell, _frame, state, palette) => {
+const DRAW_MOVING_WALL: PropPainter = (ctx, cell, _frame, state) => {
   const walls = state.walls
   if (walls === undefined) return
   for (const wall of walls) {
     if (wall.minX !== cell.x || wall.y + wall.h !== cell.floor) continue
-    const x = Math.round(movingWallX(wall, state.frames))
-    ctx.fillStyle = palette?.outline ?? INK.outline
-    ctx.fillRect(x, wall.y, wall.w, wall.h)
-    ctx.fillStyle = palette?.earth ?? INK.earth
-    ctx.fillRect(x + 1, wall.y + 1, wall.w - 2, wall.h - 2)
-    ctx.fillStyle = palette?.earthDark ?? INK.earthDark
-    ctx.fillRect(x + 1, wall.y + wall.h - 8, wall.w - 2, 7)
-    ctx.fillStyle = palette?.grassLit ?? INK.grassLit
-    ctx.fillRect(x + 1, wall.y + 1, wall.w - 2, 3)
+    drawWallPosts(ctx, wall)
+    drawCrystalWall(ctx, wall, Math.round(movingWallX(wall, state.frames)))
   }
 }
 
@@ -547,6 +553,52 @@ const DRAW_CONVEYOR: PropPainter = (ctx, cell, _frame, _state, palette = INK) =>
   for (let i = 0; i < 2; i++) {
     ctx.fillRect(cell.x + ((phase + i * 4) % TILE), cell.floor - TILE + 6, 3, 4)
   }
+}
+
+/**
+ * An updraft: plain streaks rising through the cell, one pixel a frame, so the air visibly moves up.
+ * No art kit — just the air's motion.
+ */
+const DRAW_UPDRAFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  const top = cell.floor - TILE
+  const col = Math.floor(cell.x / TILE)
+  ctx.globalAlpha = 0.55
+  ctx.fillStyle = palette.cream
+  for (let i = 0; i < 3; i++) {
+    const x = cell.x + 3 + i * 5
+    const base = (i * 5 + col * 3) % TILE
+    const y = top + ((((base - state.frames) % TILE) + TILE) % TILE)
+    ctx.fillRect(x, y, 1, 4)
+  }
+  ctx.globalAlpha = 1
+}
+
+/**
+ * A fan: horizontal streaks that travel with the air (`fanTravel`) and hang still in the fan's still
+ * time, dimmed there so the pause reads as a pause. `E` starts to the right, `e` to the left.
+ */
+function drawFanStreaks(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette, dir: 1 | -1): void {
+  const blowing = fanDirection(state.frames, dir) !== 0
+  const travel = fanTravel(state.frames, dir)
+  ctx.globalAlpha = blowing ? 0.55 : 0.3
+  ctx.fillStyle = palette.cream
+  for (let i = 0; i < 2; i++) {
+    const row = cell.floor - TILE + 4 + i * 6
+    // The phase belongs to the world, not to the cell: every tile draws the same offset, so the
+    // streaks run on smoothly across the whole fan field instead of jumping at each tile edge.
+    const base = i * 7
+    const x = cell.x + ((((base + travel) % TILE) + TILE) % TILE)
+    ctx.fillRect(x, row, 6, 1)
+  }
+  ctx.globalAlpha = 1
+}
+
+const DRAW_FAN_RIGHT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawFanStreaks(ctx, cell, state, palette, 1)
+}
+
+const DRAW_FAN_LEFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawFanStreaks(ctx, cell, state, palette, -1)
 }
 
 const DRAW_SAW_BLADE: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
@@ -818,6 +870,8 @@ const DRAW_KIT_WINDMILL: PropPainter = (ctx, cell, _frame, state, palette = INK)
 
 /** The key the board names when the shell gives none: the default binding. */
 const DEFAULT_ECHO_KEY = 'C'
+/** The jump key's name when the shell gives none: the default binding. */
+const DEFAULT_JUMP_KEY = 'SPACE'
 /** The board's size, and how far its lower edge stands off the ground on its posts. */
 export const BOARD_W = 74
 const BOARD_H = 54
@@ -833,7 +887,7 @@ export interface BoardArt {
 }
 
 /** The board's own paint, from the kit it stands in. */
-interface BoardPaint {
+export interface BoardPaint {
   readonly post: string
   readonly postLit: string
   readonly face: string
@@ -1018,6 +1072,14 @@ export function boxHitsSign(map: TileMap, box: { x: number; y: number; w: number
     }
   }
   return false
+}
+
+/** The right edge of the last sign's board that stands at or left of `x` plus its own width. */
+function signBoardRight(map: TileMap, x: number, boardW: number): number {
+  for (let col = Math.min(map.cols - 1, Math.floor((x + boardW) / TILE)); col >= 0; col--) {
+    for (let row = 0; row < map.rows; row++) if (tileAt(map, col, row) === SIGN) return col * TILE + TILE / 2 + boardW / 2
+  }
+  return x
 }
 
 /**
@@ -1212,6 +1274,9 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [CONVEYOR_RIGHT, DRAW_CONVEYOR],
   [CONVEYOR_LEFT, DRAW_CONVEYOR],
   [SAW_BLADE, DRAW_SAW_BLADE],
+  [UPDRAFT, DRAW_UPDRAFT],
+  [FAN_RIGHT, DRAW_FAN_RIGHT],
+  [FAN_LEFT, DRAW_FAN_LEFT],
   [TIMED_DOOR, DRAW_TIMED_DOOR],
   // The phase tiles are the same door on a different clock; K is the switch-started door.
   [TIMED_DOOR_PHASE_1, DRAW_TIMED_DOOR],
@@ -1596,9 +1661,11 @@ export class WorldPainter {
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   /** The boss animation drawn last frame, for the browser check and the render tests. */
   private bossSprite: string | null = null
-  /** The tier last drawn, and the "SUPER" cue at the midpoint flag: its age in frames, -1 when done. */
+  /** The tier last drawn, and the "SUPER" cue at the midpoint flag: the sim frame it began on, -1 when none is up. */
   private lastPower: PowerTier = 'small'
-  private readonly grow = { age: -1, x: 0, y: 0 }
+  private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
+  /** What a Prism Hollow room's own kit adds to the shared look; null in every other kit. */
+  private readonly room: RoomArt | null
 
   constructor(palette: Palette = INK, kit?: ArtKit, sprites: Sprites = bakeSprites(palette)) {
     this.palette = palette
@@ -1607,6 +1674,7 @@ export class WorldPainter {
     this.atlas = sprites.atlas
     this.rings = sprites.rings
     this.spawnRings = sprites.spawnRings
+    this.room = isPrism(kit) ? new RoomArt(kit, palette, this.frameLookup) : null
   }
 
   /**
@@ -1621,13 +1689,14 @@ export class WorldPainter {
     const py = state.prevY + (state.player.y - state.prevY) * state.alpha
     // The midpoint flag makes Pip Super: notice the growth as it happens, for a short sign at the flag.
     if (prismSuperSign(this.kit) && grewSuperAtFlag(this.lastPower, state)) {
-      this.grow.age = 0
+      this.grow.from = state.frames
       this.grow.x = Math.round(px + PLAYER_W / 2)
       this.grow.y = Math.round(py)
-    } else if (this.grow.age >= 0) {
-      this.grow.age += 1
-      if (this.grow.age > SUPER_GROW_F) this.grow.age = -1
     }
+    // Its age is the simulation's, not the screen's: the same second at any refresh rate, held by a pause,
+    // and dropped by a restart, which sets the frame count back.
+    this.grow.age = this.grow.from < 0 ? -1 : state.frames - this.grow.from
+    if (this.grow.age < 0 || this.grow.age > SUPER_GROW_F) this.grow.from = this.grow.age = -1
     this.lastPower = state.power
 
     ctx.clearRect(0, 0, viewW, VIEW_H)
@@ -1645,8 +1714,11 @@ export class WorldPainter {
     const kitFrames = juice.reducedMotion ? 0 : state.frames
     // The prism's lamps shine on the cavern behind them, and then, more faintly, on the rock itself.
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.5)
+    this.room?.look(camX, camY, viewW, VIEW_H)
+    this.room?.drawBehind(ctx, state, juice.reducedMotion)
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     this.drawLevel(ctx, state.map)
+    if (state.timedDoors !== undefined && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
     if (isPrism(this.kit)) {
       this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
       this.drawLeapBoards(ctx, viewW, camX, this.kit.leapBoards, state)
@@ -1682,7 +1754,10 @@ export class WorldPainter {
     this.drawBossSprites(ctx, state)
     this.drawFixture(ctx, state)
     for (const mushroom of state.mushrooms) this.drawMushroom(ctx, mushroom)
-    for (const enemy of state.enemies) this.drawEnemy(ctx, enemy, state)
+    for (const enemy of state.enemies) {
+      this.drawEnemy(ctx, enemy, state)
+      this.room?.drawCrash(ctx, enemy, state, juice.reducedMotion)
+    }
     this.drawNimbus(ctx, state)
     if (!juice.dying()) for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
     if (!juice.dying() && state.warp !== undefined) this.drawWarp(ctx, px, py, state, state.warp)
@@ -2739,6 +2814,7 @@ export class WorldPainter {
     // Only the meadow paints its mills on the horizon; every other level keeps the clockwork wheel.
     const kit = this.kit?.name === 'windmill-meadows' ? this.kit : undefined
     const meadow = kit !== undefined
+    const slabs = only === undefined && this.room?.drawWalls(ctx, state, state.juice.reducedMotion) === true
     for (let row = 0; row < map.rows; row++) {
       for (let col = first; col <= last; col++) {
         const ch = tileAt(map, col, row)
@@ -2747,6 +2823,8 @@ export class WorldPainter {
           this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state, this.kit)
           continue
         }
+        if (ch === MOVING_WALL && slabs) continue
+        if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, state, state.juice.reducedMotion) === true) continue
         if (ch === GOAL && state.hideGoal === true) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)
@@ -2773,6 +2851,14 @@ export class WorldPainter {
     if (only !== undefined) return
     // A switch placed by its cell (`SimRules.plates`) has no `s` tile for the loop above to find.
     drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies), this.palette)
+    if (slabs || state.walls === undefined) return
+    // A wall travels further from its first cell than the margin above, so one whose cell is out of view is
+    // still drawn.
+    for (const wall of state.walls) {
+      const col = wall.minX / TILE
+      if (col >= first && col <= last) continue
+      DRAW_MOVING_WALL(ctx, { x: wall.minX, floor: wall.y + wall.h, wave }, this.frameLookup, state, this.palette)
+    }
   }
 
   /**
@@ -2831,6 +2917,11 @@ export class WorldPainter {
     if (kit.name === 'prism-hollow' && kit.board === 'warp') {
       const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
       drawWarpBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name], this.palette)
+      return
+    }
+    if (kit.name === 'prism-hollow' && kit.board === 'door' && this.room !== null) {
+      const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
+      this.room.drawBoard(ctx, cell.x, cell.floor, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
       return
     }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
@@ -2984,8 +3075,66 @@ export class WorldPainter {
         this.drawFistsGlow(ctx, s)
         continue
       }
+      if (s.name === 'fists-hint-card') {
+        // Pale, and the room still shows through it.
+        ctx.globalAlpha = 0.7
+        ctx.fillStyle = this.palette.cream
+        ctx.fillRect(Math.round(s.x) + 1, Math.round(s.y), s.w - 2, s.h)
+        ctx.fillRect(Math.round(s.x), Math.round(s.y) + 1, s.w, s.h - 2)
+        ctx.globalAlpha = 1
+        continue
+      }
+      if (s.name === 'fists-cap-jump') {
+        this.drawFistsCap(ctx, state.jumpKey ?? DEFAULT_JUMP_KEY, s, s.x)
+        continue
+      }
+      if (s.name === 'fists-cap-echo') {
+        this.drawFistsCap(ctx, state.echoKey ?? DEFAULT_ECHO_KEY, s, s.x)
+        continue
+      }
+      if (s.name === 'fists-cap-left' || s.name === 'fists-cap-right') {
+        const way = s.name === 'fists-cap-left' ? (state.leftKey ?? '<') : (state.rightKey ?? '>')
+        this.drawFistsCap(ctx, way, s, s.x)
+        continue
+      }
+      if (s.name === 'fists-cap-leap') {
+        // Jump and, at the same time, towards him: two caps side by side, the way to him the nearer one.
+        const way = s.flip === true ? (state.leftKey ?? '<') : (state.rightKey ?? '>')
+        this.drawFistsCap(ctx, state.jumpKey ?? DEFAULT_JUMP_KEY, s, this.drawFistsCap(ctx, way, s, s.x))
+        continue
+      }
+      if (s.alpha !== undefined) ctx.globalAlpha = s.alpha
       ctx.drawImage(this.frame(s.name, s.frame ?? 0, s.flip === true ? -1 : 1), Math.round(s.x), Math.round(s.y))
+      if (s.alpha !== undefined) ctx.globalAlpha = 1
     }
+  }
+
+  /**
+   * A key of the FISTS hint, as the Echo board draws its own: from `x` away from him, as wide as its name.
+   * Frame 1 is the key that is due: pressed down on a yellow face. Frame 0 is grey, frame 2 plain.
+   * Returns where the next cap beside it starts.
+   */
+  private drawFistsCap(ctx: CanvasRenderingContext2D, key: string, s: FixtureSprite, x: number): number {
+    const p = this.palette
+    const w = Math.max(17, textWidth(key) + 8)
+    const kx = Math.round(s.flip === true ? x : x - w)
+    const due = s.frame === 1
+    const floor = Math.round(s.y) + s.h
+    const ky = floor - 17 + (due ? 2 : 0)
+    // Opaque in every state: over the board and the window a see-through cap cannot be read.
+    const back = s.frame === 0
+    ctx.fillStyle = back ? p.steel : p.outline
+    ctx.fillRect(kx, ky, w, floor - ky)
+    ctx.fillStyle = due ? p.brassLight : back ? p.steelLight : p.white
+    ctx.fillRect(kx + 1, ky + 1, w - 2, 12)
+    ctx.fillStyle = due ? p.brass : back ? p.steel : p.echoDeep
+    ctx.fillRect(kx + 1, ky + 13, w - 2, floor - ky - 14)
+    let gx = kx + Math.floor((w - textWidth(key)) / 2)
+    for (const ch of key) {
+      ctx.drawImage(this.glyph(ch, back ? 'steelDeep' : 'outline'), gx, ky + 4)
+      gx += GLYPH_W + GLYPH_GAP
+    }
+    return s.flip === true ? kx + w + 2 : kx - 2
   }
 
   /**
@@ -3001,20 +3150,10 @@ export class WorldPainter {
     const dy = by - ay
     const len = Math.sqrt(dx * dx + dy * dy)
     const links = Math.max(2, Math.round(len / 4))
-    const p = this.palette
+    const link = this.frame('fists-link', 0, 1)
     for (let i = 0; i <= links; i += 1) {
       const t = i / links
-      const px = Math.round(ax + dx * t)
-      const py = Math.round(ay + dy * t)
-      ctx.fillStyle = p.outline
-      ctx.fillRect(px - 3, py - 2, 6, 4)
-      ctx.fillRect(px - 2, py - 3, 4, 6)
-      ctx.fillStyle = p.steel
-      ctx.fillRect(px - 2, py - 2, 4, 4)
-      ctx.fillStyle = p.steelLight
-      ctx.fillRect(px - 2, py - 2, 2, 2)
-      ctx.fillStyle = p.steelDeep
-      ctx.fillRect(px + 1, py + 1, 2, 1)
+      ctx.drawImage(link, Math.round(ax + dx * t) - 3, Math.round(ay + dy * t) - 3)
     }
   }
 
@@ -3316,7 +3455,12 @@ export class WorldPainter {
     if (rope.on) {
       look.tension = warp.tension
       look.life = rope.life
-      drawRope(ctx, this.palette, px + PLAYER_W / 2, py + half, rope.x, rope.y, look)
+      // The rope ends at the Echo's drawn spot, blended exactly as `drawEcho` blends it, or it comes
+      // loose from a rising or drifting platform. At rest prevX and prevY equal x and y, so nothing
+      // moves.
+      const ropeX = rope.prevX + (rope.x - rope.prevX) * state.alpha
+      const ropeY = rope.prevY + (rope.y - rope.prevY) * state.alpha
+      drawRope(ctx, this.palette, px + PLAYER_W / 2, py + half, ropeX, ropeY, look)
     }
     if (trip.age < 0) return
     const spent = this.spentEcho
@@ -3432,10 +3576,15 @@ export class WorldPainter {
     }
     box.x = Math.max(Math.round(camX + 2), Math.min(Math.round(px + PLAYER_W / 2 - box.w / 2), Math.round(camX + viewW - box.w - 2)))
     box.y = Math.max(Math.round(camY + 2), Math.round(py - box.h - 14))
-    // The painted board at a sign is the lesson itself: a box over Pip's head would hide it, so it
-    // drops under his feet instead whenever it would cover a board.
-    const boardW = this.kit?.name === 'prism-hollow' && this.kit.board === 'warp' ? WARP_BOARD_W : BOARD_W
-    if (boxHitsSign(state.map, box, boardW)) {
+    const board = this.kit?.name === 'prism-hollow' ? this.kit.board : undefined
+    const boardW = board === 'door' ? DOOR_BOARD_W : WARP_BOARD_W
+    // Right of the door board lie a doorway and a hole to keep clear as well, so there the box moves aside first.
+    if (board === 'door' && boxHitsSign(state.map, box, boardW)) {
+      box.x = Math.min(Math.max(box.x, signBoardRight(state.map, box.x, boardW) + 2), Math.round(camX + viewW - box.w - 2))
+    }
+    // The board is the lesson itself: a box over Pip's head would hide it, so the box drops under his feet
+    // instead whenever it would cover that board. Every other room keeps the box over his head.
+    if (board !== undefined && boxHitsSign(state.map, box, boardW)) {
       box.y = Math.min(Math.round(camY + VIEW_H - box.h - 2), Math.round(py + state.player.h + 6))
     }
     // A leap board hangs at Pip's own height, so there the box goes to its side.
@@ -3469,7 +3618,11 @@ export class WorldPainter {
     const prevEchoX = echo.prevX ?? echo.x
     const ex = prevEchoX + (echo.x - prevEchoX) * state.alpha
     const x = Math.round(ex)
-    const y = Math.round(echo.y)
+    // The same blend vertically, so a rising Echo is drawn on its rider's cadence rather than
+    // snapping a pixel per step.
+    const prevEchoY = echo.prevY ?? echo.y
+    const ey = prevEchoY + (echo.y - prevEchoY) * state.alpha
+    const y = Math.round(ey)
 
     let g = state.juice.ghosts.find((gh) => gh.x === echo.x && gh.y === echo.y)
     if (g === undefined) g = { x: echo.x, y: echo.y, pose: 'idle', frame: 0, facing: 1, superForm: false }

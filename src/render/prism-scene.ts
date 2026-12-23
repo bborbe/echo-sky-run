@@ -343,9 +343,14 @@ function paintBridge(c: Ctx): void {
   bridge(c, 640, 84, 800, 96, 11, 0.85, CYAN, VIOLET)
 }
 
+const shoreTop = ridge(SHORE_W, 166, [3, 7, 1.1], [7, 4, 0.3])
+/** The shore as a room asks for it whose player would take the giant glowcaps for something to bounce on. */
+function paintBareShore(c: Ctx): void {
+  columns(c, 0, SHORE_W, shoreTop, 10, P.rockRim, P.rockNear, P.rockNear, 71)
+}
 function paintShore(c: Ctx): void {
-  const top = ridge(SHORE_W, 166, [3, 7, 1.1], [7, 4, 0.3])
-  columns(c, 0, SHORE_W, top, 10, P.rockRim, P.rockNear, P.rockNear, 71)
+  const top = shoreTop
+  paintBareShore(c)
   for (const [x, s] of [[262, 0.72], [284, 0.46], [470, 0.85], [495, 0.5], [660, 0.6], [830, 0.8], [806, 0.5]] as const) giantCap(c, x, top(x) + 4, s)
 }
 
@@ -378,3 +383,5 @@ export const PRISM_LAYERS: readonly SceneLayer[] = [
   { name: 'shore', factor: 0.5, width: SHORE_W, blur: 0.5, ...DRY, paint: paintShore },
   { name: 'roof', factor: 0.62, width: ROOF_W, blur: 0.7, ...DRY, paint: paintRoof },
 ]
+/** The shore strip without its giant glowcaps: `PrismKit.bareShore`. */
+export const PRISM_BARE_SHORE: SceneLayer = { name: 'shore', factor: 0.5, width: SHORE_W, blur: 0.5, ...DRY, paint: paintBareShore }

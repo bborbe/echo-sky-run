@@ -96,7 +96,7 @@ export function switchPressed(
 }
 
 /** The switch a door answers: the nearest, measured horizontally from centre to centre. */
-export function switchOf(field: SwitchField, door: Door): EchoSwitch | null {
+export function switchOf(field: SwitchField, door: Pick<Door, 'x' | 'w'>): EchoSwitch | null {
   let nearest: EchoSwitch | null = null
   let best = Number.POSITIVE_INFINITY
   for (let s = 0; s < field.switches.length; s++) {

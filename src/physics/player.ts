@@ -377,6 +377,21 @@ function stepRigging(
 }
 
 /**
+ * True when the jump condition holds this step: a press this frame, or one still held in the jump
+ * buffer, while he stands on the ground or is inside the coyote window (and never while he is already
+ * climbing, `s.climb`). It reads the state before the step, so it does not see the net: with up and
+ * jump pressed together in front of rigging he grabs the net and does not jump, though this says
+ * true. `stepPlayer` uses it for the jump itself after its own rigging step, and the force pass asks
+ * it before the step, so the two agree on the frame he really jumps (a press remembered in the buffer
+ * fires a frame or more after the key went down).
+ */
+export function jumpsThisFrame(s: PlayerState, input: PlayerInput): boolean {
+  if (s.climb) return false
+  if (s.jumpBuffer <= 0 && !input.jumpPressed) return false
+  return s.grounded || s.coyote > 0
+}
+
+/**
  * Advance the player one fixed step. Mutates and returns `state`; the simulation is a plain fold over
  * this function, which is what makes it deterministic for identical input sequences.
  *
@@ -435,7 +450,7 @@ export function stepPlayer(
   }
 
   // --- jump: a buffered press fires on the ground or inside the coyote window
-  if (s.jumpBuffer > 0 && (s.grounded || s.coyote > 0)) {
+  if (jumpsThisFrame(s, input)) {
     s.vy = -(sprinting ? JUMP_V_SPRINT : JUMP_V)
     s.grounded = false
     s.coyote = 0

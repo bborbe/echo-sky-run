@@ -158,3 +158,56 @@ describe('holding A gives the full held jump height', () => {
     expect(padHeld).toBeGreaterThan(padTap + 5)
   })
 })
+
+describe('a key during a boss entrance', () => {
+  const ENTRANCE: KeyRouteState = { ...IN_LEVEL, entrance: true }
+
+  it('skips it, whatever key it is', () => {
+    for (const code of ['Space', 'KeyC', 'KeyH', 'KeyQ', 'Escape', 'ArrowLeft']) {
+      expect(routeKeyDown(ENTRANCE, code), code).toEqual({ kind: 'skip-entrance' })
+    }
+  })
+
+  it('goes to the open controls card first, and only the next one skips', () => {
+    expect(routeKeyDown({ ...ENTRANCE, controlsVisible: true }, 'Space')).toEqual({ kind: 'dismiss-controls' })
+    expect(routeKeyDown({ ...ENTRANCE, controlsVisible: false }, 'Space')).toEqual({ kind: 'skip-entrance' })
+  })
+
+  it('is not skipped by the repeats of a key still held, only by a fresh press', () => {
+    // Space closes the card and stays down: the browser goes on sending it.
+    expect(routeKeyDown({ ...ENTRANCE, controlsVisible: true }, 'Space')).toEqual({ kind: 'dismiss-controls' })
+    for (const code of ['Space', 'KeyQ', 'KeyH']) {
+      expect(routeKeyDown(ENTRANCE, code, { repeat: true }), code).toEqual({ kind: 'repeat' })
+    }
+    expect(routeKeyDown(ENTRANCE, 'ArrowRight', { repeat: false })).toEqual({ kind: 'skip-entrance' })
+  })
+
+  it('goes to a waiting rebind row and to a menu before the entrance', () => {
+    expect(routeKeyDown({ ...ENTRANCE, capturing: true }, 'KeyQ')).toEqual({ kind: 'capture', code: 'KeyQ' })
+    expect(routeKeyDown({ ...ENTRANCE, screen: 'pause' }, 'Space')).toEqual({ kind: 'menu', code: 'Space' })
+  })
+})
+
+describe('a key while a beaten boss falls', () => {
+  const FALL: KeyRouteState = { ...IN_LEVEL, fall: true }
+
+  it('shortens the fall, whatever key it is, and only as a fresh press', () => {
+    for (const code of ['Space', 'KeyC', 'KeyQ', 'KeyR', 'Escape', 'ArrowLeft']) {
+      expect(routeKeyDown(FALL, code), code).toEqual({ kind: 'skip-fall' })
+    }
+    // Still held from the winning jump.
+    expect(routeKeyDown(FALL, 'Space', { repeat: true })).toEqual({ kind: 'repeat' })
+    // Without a fall the same key is Pip's again.
+    expect(routeKeyDown(IN_LEVEL, 'Space').kind).toBe('game')
+  })
+})
+
+describe('Escape that leaves fullscreen', () => {
+  it('does nothing else: it skips no entrance and shortens no fall', () => {
+    const leaving = { escapeLeavesFullscreen: true }
+    expect(routeKeyDown({ ...IN_LEVEL, entrance: true }, 'Escape', leaving)).toEqual({ kind: 'ignore' })
+    expect(routeKeyDown({ ...IN_LEVEL, fall: true }, 'Escape', leaving)).toEqual({ kind: 'ignore' })
+    // Not in fullscreen the same key does skip.
+    expect(routeKeyDown({ ...IN_LEVEL, entrance: true }, 'Escape')).toEqual({ kind: 'skip-entrance' })
+  })
+})

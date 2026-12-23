@@ -11,6 +11,8 @@ Four forces act on Pip and on a live Echo. Every number is per frame at the fixe
 | Force | Pip | Echo |
 |---|---|---|
 | Wind | pushed `0.25` px/f along the wind (15 px/s) | a static Echo drifts `0.25` px/f; a momentum Echo gains `0.09375` px/f² |
+| Updraft | in the air, lifted `0.25` px/f against his own fall; on the ground, nothing | every Echo rises `1` px/f and takes a standing Pip with it |
+| Fan | in the air or on the ground, pushed `0.25` px/f the way it blows; standing on an Echo, nothing | a static Echo drifts `1` px/f; a momentum Echo gains `0.09375` px/f² |
 | Water | floats up `0.5` px/f (30 px/s), gravity suspended | floats up `0.5` px/f |
 | Conveyor | carried `1` px/f (60 px/s) while standing on it | carried `1` px/f; a momentum Echo gains `1` px/f² |
 | Saw blade | `1` hit on contact while cutting (half of the `90`-frame cycle, so `45` cutting frames) | destroyed on contact while cutting |
@@ -19,6 +21,12 @@ Four forces act on Pip and on a live Echo. Every number is per frame at the fixe
 `240` frames: open for the first `60` frames, shut for the remaining `180`. It carries a per-door
 phase, so a row of them can be staggered. Nothing else differs from an Echo door — it is the same
 16×48 box, and a shut one blocks from every side.
+
+**Updraft and fan** (added 2026-12-23 for 4-1 Updraft and the Stormwright; first numbers, to be judged in the plain room).
+
+- **Updraft:** the Echo is light and Pip is heavy. Wind alone never lifts him; he needs the Echo. At `1` px/f an Echo rises 180 px, about 11 tiles, in the 3 seconds a needed Echo may take. Above the updraft it stops and stays.
+- **Fan:** one cycle is `240` frames: `90` one way, `30` still, `90` the other way, `30` still. The still time is the announcement of the turn. A fan starts either to the right or to the left; all fans of a level run on the same clock.
+- **Riding:** an Echo moved by any force takes a standing Pip along, up and sideways, by exactly the distance it moved. If a ceiling, wall or shut door stops Pip, the force stops moving the Echo under him too: he is never squeezed, pushed through or dropped. An Echo's own speed is not stopped by that. A jump from a rising Echo is an ordinary jump. A jump from an Echo a fan moves takes the drift along if Pip stands or walks slower than it; otherwise he keeps his own speed.
 
 **The warp destination.** A live Echo is also a warp destination (world 3). A force moves the Echo,
 so it moves the warp destination with it. The warp input, the Echo's consumption on warp and the
