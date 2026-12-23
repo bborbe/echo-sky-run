@@ -649,6 +649,18 @@ export function stepGlowBat(e: Enemy, echoes: readonly Box[], map: TileMap): voi
   }
 }
 
+/** How far short of its aim a dive must end to have been stopped by the rock, in px. */
+const GLOW_BAT_SHORT_PX = 8
+
+/**
+ * True through the pause of a Glow-Bat that flew into rock. A dive that got where it was going ends on its aim.
+ * Only the picture and the sound of it ask; no rule does.
+ */
+export function glowBatCrashed(e: Enemy): boolean {
+  if (e.kind !== 'glow-bat' || e.batState !== 'recover' || e.dead) return false
+  return Math.hypot(e.batTargetX - (e.x + e.w / 2), e.batTargetY - (e.y + e.h / 2)) > GLOW_BAT_SHORT_PX
+}
+
 /**
  * Where a Mirror-Slime leaping to the spot Pip warped away from lands, as its top-left. `from` is
  * Pip's box at the warp (the spot he warped away from).

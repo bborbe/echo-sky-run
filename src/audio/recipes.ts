@@ -70,6 +70,13 @@ export const WORLD3_EVENTS = ['warp', 'well-wake'] as const
 /** A glow seed's own two sounds: its taking, and the gate that wears its picture opening for it. */
 export const SEED_EVENTS = ['seed-taken', 'seed-gate'] as const
 
+/**
+ * World 3's clocks, in a room whose kit asks for them (`PrismKit`): a switch door's clock and its last half
+ * second, the door shutting, a Glow-Bat flying into rock, and a sweeping slab turning at its stop. A door that
+ * opens plays the `echo-door` every door has.
+ */
+export const CLOCK_EVENTS = ['clock-tick', 'clock-last', 'door-shut', 'bat-crash', 'slab-turn'] as const
+
 /** Brasswater Harbour: the Crate-Crab's snap, the Hook-Gull's dive, a bell buoy, and a landing in the shallows. */
 export const HARBOUR_EVENTS = ['crate-crab-snap', 'hook-gull-dive', 'buoy', 'splash'] as const
 
@@ -83,6 +90,7 @@ export type SoundEvent =
   | (typeof FISTS_EVENTS)[number]
   | (typeof WORLD3_EVENTS)[number]
   | (typeof SEED_EVENTS)[number]
+  | (typeof CLOCK_EVENTS)[number]
   | (typeof HARBOUR_EVENTS)[number]
   | (typeof WAY_EVENTS)[number]
 
@@ -137,6 +145,11 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'well-wake': 'well-wake',
   'seed-taken': 'seed-taken',
   'seed-gate': 'seed-gate',
+  'clock-tick': 'clock-tick',
+  'clock-last': 'clock-last',
+  'door-shut': 'door-shut',
+  'bat-crash': 'bat-crash',
+  'slab-turn': 'slab-turn',
   'crate-crab-snap': 'crate-crab-snap',
   'hook-gull-dive': 'hook-gull-dive',
   buoy: 'buoy',
@@ -354,6 +367,36 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'sine', at: 0.04, dur: 0.4, freq: hz(91), gain: 0.2, attack: 0.003, decay: 0.4, sustain: 0 },
     { wave: 'triangle', at: 0.04, dur: 0.34, freq: hz(72), freqEnd: hz(84), gain: 0.24, attack: 0.02, sustain: 0.5, release: 0.1 },
     { wave: 'sine', at: 0.12, dur: 0.18, freq: hz(96), gain: 0.12, attack: 0.002, decay: 0.18, sustain: 0 },
+  ],
+  // A door's clock: a wooden tock with a small brass ring in it, twice a second.
+  'clock-tick': [
+    { wave: 'triangle', at: 0, dur: 0.06, freq: 1050, freqEnd: 820, gain: 0.42, attack: 0.001, decay: 0.06, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.012, freq: 0, gain: 0.2, attack: 0.001, decay: 0.012, sustain: 0, lowpass: 3200, seed: 71 },
+    { wave: 'sine', at: 0.004, dur: 0.05, freq: 2100, gain: 0.08, attack: 0.001, decay: 0.05, sustain: 0 },
+  ],
+  // The last of its time: the same clock struck on the bell, high and short.
+  'clock-last': [
+    { wave: 'square', at: 0, dur: 0.09, freq: hz(93), gain: 0.2, duty: 0.3, attack: 0.001, decay: 0.09, sustain: 0, lowpass: 6000 },
+    { wave: 'sine', at: 0, dur: 0.11, freq: hz(100), gain: 0.18, attack: 0.001, decay: 0.11, sustain: 0 },
+  ],
+  // The shutter's leaves meet: a brass clap, the seal's click, and the weight behind them.
+  'door-shut': [
+    { wave: 'noise', at: 0, dur: 0.05, freq: 2600, freqEnd: 900, gain: 0.32, attack: 0.001, decay: 0.05, sustain: 0, lowpass: 5200, seed: 73 },
+    { wave: 'square', at: 0, dur: 0.16, freq: 330, freqEnd: 165, gain: 0.24, duty: 0.4, attack: 0.001, decay: 0.16, sustain: 0, lowpass: 1800 },
+    { wave: 'sine', at: 0.01, dur: 0.26, freq: 120, freqEnd: 62, gain: 0.46, attack: 0.002, decay: 0.26, sustain: 0 },
+  ],
+  // A Glow-Bat flies into crystal: the wall rings, the bat squeaks.
+  'bat-crash': [
+    { wave: 'noise', at: 0, dur: 0.08, freq: 3800, freqEnd: 1200, gain: 0.34, attack: 0.001, decay: 0.08, sustain: 0, lowpass: 7000, seed: 79 },
+    { wave: 'sine', at: 0, dur: 0.42, freq: hz(76), gain: 0.24, attack: 0.001, decay: 0.42, sustain: 0 },
+    { wave: 'sine', at: 0, dur: 0.3, freq: hz(76) * 2.7, gain: 0.12, attack: 0.001, decay: 0.3, sustain: 0 },
+    { wave: 'saw', at: 0.07, dur: 0.2, freq: 1500, freqEnd: 620, gain: 0.14, attack: 0.01, decay: 0.2, sustain: 0, vibratoRate: 26, vibratoDepth: 1.4, lowpass: 4200 },
+  ],
+  // Tons of crystal come to rest against the stop and set off again: a low knock and a grind.
+  'slab-turn': [
+    { wave: 'sine', at: 0, dur: 0.34, freq: 78, freqEnd: 40, gain: 0.5, attack: 0.003, decay: 0.34, sustain: 0 },
+    { wave: 'noise', at: 0.03, dur: 0.36, freq: 0, gain: 0.2, attack: 0.05, decay: 0.3, sustain: 0, lowpass: 520, seed: 89 },
+    { wave: 'square', at: 0, dur: 0.03, freq: 260, freqEnd: 180, gain: 0.14, attack: 0.001, decay: 0.03, sustain: 0, lowpass: 1500 },
   ],
   // "Now!": a little music box running up three steps, soft enough to hear once a try and not mind.
   'way-clear': [
@@ -609,6 +652,7 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   ...FISTS_EVENTS,
   ...WORLD3_EVENTS,
   ...SEED_EVENTS,
+  ...CLOCK_EVENTS,
   ...HARBOUR_EVENTS,
   ...WAY_EVENTS,
   ...LATER_RECIPES,
