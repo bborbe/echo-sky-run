@@ -56,7 +56,8 @@ export const MOMENT = {
  * The moment's calls, in frames. The lift waits for Pip and stays up while he stands on it. The stack
  * starts `stackAfterF` frames after he has left the lift at its far end. Measured: at 45 only a jump from a
  * standstill got a slow Echo through, at 16 a fast one with a run-up slips in; 22 lets the slow one through
- * from every jump and no fast one that had a run-up. A hop on the lift opens the stack as well.
+ * from every jump and no fast one that had a run-up. That is for a fresh lift:
+ * a hop on it opens the stack as well, and then a fast Echo can get through too.
  */
 export const CLOCK = {
   /** The lift's way up. */

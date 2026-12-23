@@ -128,6 +128,37 @@ describe('the physics hot path reuses its scratch objects', () => {
     }
   })
 
+  it('a FISTS fight with a live Echo shows the way from it with the same objects', () => {
+    const field = createFistsField()
+    field.entranceStep?.(true)
+    const list = field.status().sprites
+    const pool: unknown[] = []
+    let leaps = 0
+    // Pip stands on the Echo he left; every 240 frames a new one takes its place, a little further out.
+    const echo = { x: 124, y: 128, w: 32, h: 4, life: 240 }
+    const echoes = [echo]
+    const props = [] as const
+    for (let i = 0; i < 2000; i += 1) {
+      echo.life -= 1
+      if (echo.life === 0) {
+        echo.life = 240
+        echo.x -= 1
+      }
+      field.step(echoes, props)
+      field.hits(echo.x + 10, echo.y - 14, PLAYER_W, 14, echoes, props)
+      field.strike(echo.x + 10, echo.y - 14, PLAYER_W, 14, false, echoes, props)
+      const sprites = field.status().sprites ?? []
+      expect(sprites).toBe(list)
+      for (let n = 0; n < sprites.length; n += 1) {
+        pool[n] ??= sprites[n]
+        expect(sprites[n]).toBe(pool[n])
+      }
+      if (sprites.some((s) => s.name === 'fists-cap-leap' && s.frame === 1)) leaps += 1
+    }
+    // The way from his own Echo really was what it drew.
+    expect(leaps).toBeGreaterThan(1000)
+  })
+
   it('a long run keeps every per-frame array and object identity stable', () => {
     const sim = createSim(MAP)
     // One Echo in the air, so its list is live during the run rather than trivially empty.

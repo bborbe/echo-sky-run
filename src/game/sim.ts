@@ -101,7 +101,7 @@ import { createTimedDoor, fillTimedDoors, resetTimedDoor, SWITCH_TIMED_DOOR_OPEN
 import { createWalls, movingWallX, type MovingWall } from './walls.ts'
 import { canClimbOut, canFinishWithoutEcho, createRoomRegions, exitIndexFor, type RoomRegions } from './room-restart.ts'
 import { collectRelicCoins, createRelicCoinField, type RelicCoinField } from './relic-coins.ts'
-import { createGlowWells, fillWellGates, lightHurts, stepGlowWells, type GlowWell, type GlowWellSpec } from './glow-well.ts'
+import { collectGlowSeeds, createGlowWells, fillWellGates, lightHurts, stepGlowWells, type GlowWell, type GlowWellSpec } from './glow-well.ts'
 import type { DeathCause } from './death-record.ts'
 
 export interface SimInput extends PlayerInput {
@@ -178,6 +178,8 @@ export interface SimRules {
  */
 export interface BossEcho extends Box {
   readonly vx?: number
+  /** Frames of life left, as the live Echo carries it. */
+  readonly life?: number
 }
 
 /**
@@ -1752,6 +1754,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   boardCargo(sim, wasGrounded, offNet, echoDx)
   hitBlocks(sim)
   collectRelicCoins(sim.relicCoins, playerBox(sim.player))
+  collectGlowSeeds(sim.wells, playerBox(sim.player))
   stepGlowWells(sim.wells)
   if (lightHurts(sim.wells, playerBox(sim.player))) sim.forceHit = true
 

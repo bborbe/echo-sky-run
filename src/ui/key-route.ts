@@ -4,7 +4,7 @@
  * that matters — a press that dismisses the controls card, confirms a menu, starts a level or resumes
  * from pause is never ALSO a game press — is a unit test rather than something to eyeball.
  *
- * The order is the shell's original: the controls card, a waiting rebind row, H / F / E, the
+ * The order: the controls card, a waiting rebind row, a boss's entrance to skip, H / F / E, the
  * fullscreen escape, then the menu for any non-level screen, then pause, R, and the level's own keys.
  */
 import type { Bindings } from './bindings.ts'
@@ -15,6 +15,7 @@ import type { GameScreen } from './screens.ts'
 export type KeyRoute =
   | { readonly kind: 'dismiss-controls' }
   | { readonly kind: 'capture'; readonly code: string }
+  | { readonly kind: 'skip-entrance' }
   | { readonly kind: 'controls' }
   | { readonly kind: 'fullscreen' }
   | { readonly kind: 'export-deaths' }
@@ -31,6 +32,8 @@ export interface KeyRouteState {
   readonly capturing: boolean
   readonly bindings: Bindings
   readonly deathRecorder: boolean
+  /** A boss's entrance is playing (FISTS): any key skips it, once nothing lies over the level. */
+  readonly entrance?: boolean
 }
 
 export interface KeyRouteOptions {
@@ -54,6 +57,11 @@ export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRou
   if (state.controlsVisible) return { kind: 'dismiss-controls' }
   // A rebind row is waiting: the next press becomes that action's key and is not also a game input.
   if (state.capturing) return { kind: 'capture', code }
+  // After the card and the rebind row, so a key meant for them does not skip what plays behind them.
+  // Only a fresh press skips: the key that closed the card may still be down and repeating.
+  if (state.screen === 'level' && state.entrance === true) {
+    return options.repeat === true ? { kind: 'repeat' } : { kind: 'skip-entrance' }
+  }
   if (code === 'KeyH') return { kind: 'controls' }
   if (code === 'KeyF') return { kind: 'fullscreen' }
   // E exports the recorded deaths, only when `?record=1` asked for a recorder.

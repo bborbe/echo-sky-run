@@ -286,6 +286,10 @@ export const PRISM_PAINT = {
   gill: '#FFD9A8',
   stem: '#B7A8DC',
   stemShade: '#7768A8',
+  // The shallow well's warm light: amber, apart from the rose of the deep well and the mint of a seed.
+  amber: '#F5A742',
+  amberLit: '#FFDF9E',
+  amberDeep: '#7E4A1E',
 } as const
 
 /** Fractured basalt. `lip` is the one bright line in the kit's terrain: it marks what Pip can stand on. */

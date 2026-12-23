@@ -6,6 +6,7 @@
  * `after` and writes into one reused event list.
  */
 import { CRATE_CRAB_WINDUP_F, HOOK_GULL_DIVE_F } from '../game/enemies.ts'
+import { COIN_FLIES_F } from '../game/glow-well.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
 import { warpReady, type SimInput, type SimState } from '../game/sim.ts'
 import { switchPressed } from '../game/switches.ts'
@@ -50,11 +51,28 @@ function openDoors(sim: SimState): number {
   return open
 }
 
-/** How many glow wells have lost their coin. */
-function takenWells(sim: SimState): number {
+/** How many glow wells with a Relic Coin have lost it. */
+function takenCoins(sim: SimState): number {
   let taken = 0
-  for (let i = 0; i < sim.wells.length; i++) if (sim.wells[i].coin.collected) taken += 1
+  for (let i = 0; i < sim.wells.length; i++) if (!sim.wells[i].seed && sim.wells[i].coin.collected) taken += 1
   return taken
+}
+
+/** How many glow seeds have been taken. */
+function takenSeeds(sim: SimState): number {
+  let taken = 0
+  for (let i = 0; i < sim.wells.length; i++) if (sim.wells[i].seed && sim.wells[i].coin.collected) taken += 1
+  return taken
+}
+
+/** How many seed gates have opened: the seed has flown into its lock and the crystal starts to slide. */
+function openSeedGates(sim: SimState): number {
+  let open = 0
+  for (let i = 0; i < sim.wells.length; i++) {
+    const well = sim.wells[i]
+    if (well.seed && well.coin.collected && well.sinceF >= COIN_FLIES_F) open += 1
+  }
+  return open
 }
 
 export class SoundWatcher {
@@ -84,10 +102,12 @@ export class SoundWatcher {
   private pressed = 0
   /** Doors open before the step. */
   private open = 0
-  /** A warp was on offer before the step, one hold has already warped, and glow wells whose coin is taken. */
+  /** A warp was on offer before the step, one hold has already warped, and what the wells had taken. */
   private warpReady = false
   private warpFired = false
   private taken = 0
+  private seeds = 0
+  private seedGates = 0
   /** The Echo that held the guarded way clear before the step, and the Echoes that have had their chime. */
   private holder: Echo | null = null
   private readonly rung = new WeakSet<Echo>()
@@ -130,7 +150,9 @@ export class SoundWatcher {
     this.open = openDoors(sim)
     this.warpReady = warpReady(sim)
     this.warpFired = sim.warpFired
-    this.taken = takenWells(sim)
+    this.taken = takenCoins(sim)
+    this.seeds = takenSeeds(sim)
+    this.seedGates = openSeedGates(sim)
     this.holder = this.wayHeld(sim)
     if (sim.boss !== null) {
       const boss = sim.boss.status()
@@ -178,7 +200,11 @@ export class SoundWatcher {
         else if (!this.warpReady) out.push('echo-refuse')
       }
       if (sim.warpFired && !this.warpFired && !sim.warpRefused) out.push('warp')
-      if (takenWells(sim) > this.taken) out.push('well-wake')
+      // A Relic Coin wakes its well with the low rumble; a glow seed has its own sprouting chime,
+      // and its gate speaks when it opens for the seed's picture.
+      if (takenCoins(sim) > this.taken) out.push('well-wake')
+      if (takenSeeds(sim) > this.seeds) out.push('seed-taken')
+      if (openSeedGates(sim) > this.seedGates) out.push('seed-gate')
       if (this.expiring > 0) out.push('echo-expire')
       if (this.power === 'super' && sim.power === 'small') out.push('power-down')
     }

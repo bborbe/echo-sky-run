@@ -27,12 +27,12 @@ Inputs: a level id `L` (`1-1` … `1-4`) and the vault task whose `# Progress` t
 ## 0. Set up
 
 ```bash
-cd ~/Documents/workspaces/echo-sky-run
+cd $HOME/code/echo-sky-run
 git worktree add ../echo-sky-run-improve-<L> -b feat/improve-<L> master
 ```
 
 Run every later command from `../echo-sky-run-improve-<L>`. Reuse the worktree across turns. Remove it
-when the level stops: `git -C ~/Documents/workspaces/echo-sky-run worktree remove ../echo-sky-run-improve-<L>`.
+when the level stops: `git -C $HOME/code/echo-sky-run worktree remove ../echo-sky-run-improve-<L>`.
 
 ## 1. Measure
 
@@ -89,13 +89,13 @@ The rater keeps the change only when the total did not drop, no gate fell to 0, 
   git add -A src/levels && git commit -m "<hypothesis> — criterion <n> <before> → <after>, total <before> → <after>"
   git merge --no-edit master          # pick up other levels' merged turns; resolve here, never on master
   make test                           # in this worktree — must exit 0 again on the merged state
-  git -C ~/Documents/workspaces/echo-sky-run merge --no-ff feat/improve-<L> -m "Merge branch 'feat/improve-<L>': <one line>"
+  git -C $HOME/code/echo-sky-run merge --no-ff feat/improve-<L> -m "Merge branch 'feat/improve-<L>': <one line>"
   ```
   **Parallel workers (one per level) share the main checkout**, so never run `make test` there — the
   re-test above, in your own worktree on the merged state, is the master gate. If the final merge fails
   with `index.lock` or `Your local changes … would be overwritten`, another worker is mid-merge: wait
   30 s and retry the same merge, at most 5 times, then stop (§ 5) and report it. If `master` moved between
-  the re-test and the merge (`git -C ~/Documents/workspaces/echo-sky-run rev-parse master` differs from
+  the re-test and the merge (`git -C $HOME/code/echo-sky-run rev-parse master` differs from
   the one you merged), repeat the `git merge master` + `make test` pair first. Then record the turn.
 - **REVERT** → `git -C ../echo-sky-run-improve-<L> checkout -- src` and record the turn as a finding.
   Return to § 2 with a *different* change for the same constraint. After **three** reverts on one
