@@ -173,8 +173,9 @@ describe('what must stand out does, in both looks', () => {
   })
 
   it('keeps the Echo’s edge visible by day, and its glass by night', () => {
-    const day = [...Object.values(skyFor('test-4-1-storm')), STORM_PAINT.stack, STORM_PAINT.stackDeep, STORM_PAINT.cloudDeep, STORM_PAINT.wall, STORM_PAINT.frameDark]
-    for (const hex of day) expect(contrast(INK.echoEdge, hex), hex).toBeGreaterThanOrEqual(2.5)
+    for (const hex of [...Object.values(skyFor('test-4-1-storm')), ...Object.values(STORM_PAINT)]) expect(contrast(INK.echoEdge, hex), hex).toBeGreaterThanOrEqual(3)
+    // By night the bright things in the windows, moon and foam, leave the edge; everything else leaves the glass.
+    for (const hex of Object.values(NIGHT_PAINT)) expect(Math.max(contrast(INK.echo, hex), contrast(INK.echoEdge, hex)), hex).toBeGreaterThanOrEqual(3)
     for (const hex of [NIGHT_PAINT.wall, NIGHT_PAINT.wallLit, NIGHT_PAINT.wallDark, NIGHT_PAINT.stack, skyFor('test-4-1-night').top]) expect(contrast(INK.echo, hex), hex).toBeGreaterThanOrEqual(4.5)
   })
 
