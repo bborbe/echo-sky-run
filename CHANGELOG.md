@@ -8,11 +8,14 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## v0.41.0
+## Unreleased
 
 - feat: level 4-1, Updraft, opens World 4 as a finished level, by link only (`?level=4-1`): the accepted room in the Tempest Works look with "Thunder Shift", its own medal table (author 3531, gold 4709, silver 5886, bronze 7063 frames), a golden replay, a careful, a fast and an all-coins route, and Nimbus on a kerb at the foot of the last shaft. It replaces Gale Crossing: times and Relic Coins stored for that level stay in the save and do not count for this one. Where a force moves an Echo, its ghost keeps the pose, the side and the size of the Pip who left it.
 
 - feat: World 4 has its look, Tempest Works: tiled halls at night with the storm in tall windows, warm lamps and lit panes, seen in the room of 4-1 (`?level=test-4-1`), and the same night outside on wet roofs in the unlisted showcase `?level=test-tempest-roof`. The wind's arrows, a signal box and the fan's wheel show the next turn of a fan before it comes, and the board at the start shows the ride on the wind as a picture
+
+## v0.41.0
+
 - feat: World 4's flowing water (`}` right, `{` left) and the Spark-Eel (`Z`): an Echo floats 0.5 px/f and drifts 1 px/f with the current (a momentum Echo gains 0.09375 px/f²), also lying on the surface; Pip floats and is pushed 0.5 px/f; the eel runs a 240-frame clock (150 calm, 45 announcement, 45 shock) and shocks the water two tiles before and behind it at the stream's depth, destroying an Echo there or lying on it and costing Pip one hit; drawn as current arrows and a long eel with eyes, with the plain test room `?level=test-current`.
 
 - feat: level 3-2, Closing Time, as a shipped level: the accepted room `?level=test-closing-time` with its own rows, doors, bats, wall, look and sound, in the Prism Hollow kit on the `world-3` track. It has its own medal table (author 2423, gold 3231, silver 4038, bronze 4846 frames), a golden replay, and three scripted routes made from the room's own player — the careful clear (2138 f), all three Relic Coins in one run (2797 f), and the fast line with no pause to react (2066 f). Its sign shows the same line of text as the room's, and goes at the same column or ghost. Every warp fires with at least 36% of the Echo's life left, and the toolkit's jitter check passes at 0 to 3 frames late. The room's foot bound gives no time to rising or falling and keeps a 10-frame margin, the ghost search proves it looked at thousands of states, and the first look's test no longer claims the cave roof is out of reach from a sprinting ghost.
