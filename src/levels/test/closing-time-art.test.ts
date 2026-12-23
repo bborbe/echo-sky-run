@@ -723,7 +723,7 @@ describe('only a room that asks gets any of it', () => {
   const others: readonly (readonly [string, ArtKit | undefined])[] = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((e) => e.id !== ID).map((e) => [e.id, e.artKit])
 
   // 3-3 asks for a few of the same things; its own test holds the list.
-  const SHARED: Readonly<Record<string, readonly (keyof PrismKit)[]>> = { 'test-reflections': ['gemCoins', 'bareShore'] }
+  const SHARED: Readonly<Record<string, readonly (keyof PrismKit)[]>> = { 'test-reflections': ['gemCoins', 'bareShore'], '3-3': ['gemCoins', 'bareShore'] }
 
   it('is asked for by this room and by shipped 3-2, in part by 3-3, and by nothing else of all levels and test rooms', () => {
     const asks: (keyof PrismKit)[] = ['clockDoors', 'slabWalls', 'batCrash', 'gemCoins', 'flagPx', 'crystalPanes', 'shafts', 'greatClock', 'bareShore']
@@ -745,7 +745,7 @@ describe('only a room that asks gets any of it', () => {
     const plain =
       'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
       'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
-    for (const [id, kit] of [...others.filter(([id]) => id !== '3-2' && id !== 'test-reflections'), ['a level without a kit', undefined] as const]) expect(signLineStyle(kit), id).toBe(plain)
+    for (const [id, kit] of [...others.filter(([id]) => id !== '3-2' && id !== 'test-reflections' && id !== '3-3'), ['a level without a kit', undefined] as const]) expect(signLineStyle(kit), id).toBe(plain)
     // Shipped 3-2 says it as the caption of its board, exactly as the room does.
     expect(signLineStyle(LEVEL_CATALOGUE.find((level) => level.id === '3-2')?.artKit)).toBe(signLineStyle(KIT))
     // The last word on each property is the one that counts.

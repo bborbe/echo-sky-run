@@ -137,6 +137,15 @@ const POSES = [
   { name: '3-2-look', query: '?level=3-2&x=800&y=112' },
   { name: '3-2-bat', query: '?level=3-2&x=1232&y=112' },
   { name: '3-2-wall', query: '?level=3-2&x=1568&y=48' },
+  // 3-3's readability judgements: the spawn and the first pit, the slimes' tunnel, the bridge and its plate,
+  // the guard's lane and shaft, the plate at the bottom, and gate 5 up on the right.
+  { name: '3-3', query: '?level=3-3' },
+  { name: '3-3-pit', query: '?level=3-3&x=240&y=176' },
+  { name: '3-3-tunnel', query: '?level=3-3&x=560&y=192' },
+  { name: '3-3-bridge', query: '?level=3-3&x=720&y=192' },
+  { name: '3-3-guard', query: '?level=3-3&x=912&y=256' },
+  { name: '3-3-plate', query: '?level=3-3&x=1328&y=336' },
+  { name: '3-3-gate', query: '?level=3-3&x=1504&y=288' },
   // 4-1's: the spawn with the board and the first updraft, the hall with its fan, the ledge over the pit, and the
   // tall shaft from its foot.
   { name: '4-1', query: '?level=4-1' },
