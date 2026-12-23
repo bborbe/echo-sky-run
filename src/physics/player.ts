@@ -234,6 +234,14 @@ function riggingSpan(x: number, y: number, h: number, map: TileMap): boolean {
 }
 
 /**
+ * True while he holds on to a net's last rung: his feet are at its top and up climbs no further. There a
+ * press of a key that is both up and jump can only mean the jump (`readLevelInput`).
+ */
+export function atRiggingTop(s: PlayerState, map: TileMap): boolean {
+  return s.climb && riggingSpan(s.x, s.y, s.h, map) && s.y + s.h <= SPAN.topY + EPS
+}
+
+/**
  * The rigging state machine for one fixed step.
  *
  * Returns 0 when Pip is not on rigging and the normal step should run as always; 1 when the frame was

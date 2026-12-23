@@ -51,8 +51,8 @@ export const FERRY_LAMP_HALF_W = 20
 /** How far his feet may be under the boiler’s top and still look to be on it. The lowest hop stays under that: it takes a stomp. */
 export const FERRY_LEDGE_PX = 5
 /**
- * Frames she lies in a berth before the lamp lights. Nobody can be on her that soon, so a CLANG is there for
- * the unforeseen: a landing on a dark lamp never falls through her.
+ * Frames she lies in a berth before the lamp lights. Nobody can be on her that soon; what a player can land on
+ * is the lamp that is dark in the chase until one whole attack has passed (`armed`).
  */
 export const FERRY_LAMP_ON_F = 12
 

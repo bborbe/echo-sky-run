@@ -6,7 +6,7 @@
  * placeholder — drawn "not built yet", never startable. The map is the level-select, so this module
  * owns the node order and the lock/unbuilt decision; the renderer only draws what it decides.
  *
- * A world is a `MapArea`: world 1 with its secret branch, world 2 with its four linear levels. The
+ * A world is a `MapArea`: world 1 with its secret branch, world 2 with its four levels and the Ferrier. The
  * areas are what the world-select screen lists and what a map draw picks between, so adding a world
  * is adding an area rather than growing a single path.
  */
@@ -276,7 +276,6 @@ export function continueLevel(id: string, unlocked: (levelId: string) => boolean
   return next !== undefined && unlocked(next) ? next : undefined
 }
 
-/**
 /**
  * The levels that open once `id` is cleared or skipped: the next one on its own path, and after a world's
  * boss the first level of the next world: the Baron opens World 2, the Ferrier World 3. Empty when nothing
