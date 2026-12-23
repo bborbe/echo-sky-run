@@ -719,27 +719,10 @@ const DRAW_SAW_BLADE: PropPainter = (ctx, cell, _frame, state, palette = INK) =>
 }
 
 /**
- * The flowing water's current arrows: the shape of the 4-1 room's wind streaks — an arrow head, a
- * short body and a tail that fades — in a painter of their own so the two branches do not meet. Each
- * piece is `[from, to, halfWidth, alpha]`, measured back from the arrow's tip in px.
- */
-const CURRENT_ARROW = [
-  [0, 1, 0, 1],
-  [1, 2, 1, 1],
-  [2, 3, 2, 1],
-  [3, 6, 0, 1],
-  [6, 9, 0, 0.6],
-  [9, 13, 0, 0.3],
-] as const
-/** World px between one arrow's tip and the next. */
-const CURRENT_ARROW_PERIOD = 24
-/** The two lanes the arrows run in, measured down from the top of the cell. */
-const CURRENT_LANES = [4, 11] as const
-
-/**
- * Flowing water: the still water's translucent fill and rim, with arrows that travel with the
- * current — one px a frame, the current's own 1 px/f — pointing the way the water flows. The phase
- * belongs to the world, not to the cell, so the arrows run on across the stream's tiles.
+ * Flowing water: the still water's translucent fill and rim, with the wind's own air-streak arrows
+ * (`drawAirStreak`) travelling with the current — one px a frame, the current's own 1 px/f — pointing
+ * the way the water flows. The phase belongs to the row and the lane, so the arrows run on across the
+ * stream's tiles.
  */
 function drawCurrentArrows(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette, dir: 1 | -1): void {
   const top = cell.floor - TILE
@@ -749,26 +732,11 @@ function drawCurrentArrows(ctx: CanvasRenderingContext2D, cell: PropCell, state:
   ctx.globalAlpha = 1
   ctx.fillStyle = palette.echoRim
   ctx.fillRect(cell.x, top, TILE, 1)
-  ctx.fillStyle = palette.echoRim
+  const row = Math.floor(cell.floor / TILE)
   const travel = dir * state.frames
-  // The first arrow whose tip can reach this cell; its neighbours cover the cell's edges.
-  const first = Math.floor((cell.x - travel) / CURRENT_ARROW_PERIOD) * CURRENT_ARROW_PERIOD + travel
-  for (let i = 0; i < CURRENT_LANES.length; i++) {
-    const across = top + CURRENT_LANES[i]
-    for (let k = -1; k <= 1; k++) {
-      const tip = first + k * CURRENT_ARROW_PERIOD
-      for (const [from, to, side, alpha] of CURRENT_ARROW) {
-        const a = dir > 0 ? tip - to : tip + from
-        const b = dir > 0 ? tip - from : tip + to
-        const x0 = Math.max(cell.x, a)
-        const x1 = Math.min(cell.x + TILE, b)
-        if (x1 <= x0) continue
-        ctx.globalAlpha = alpha
-        ctx.fillRect(x0, across - side, x1 - x0, 2 * side + 1)
-      }
-    }
+  for (let i = 0; i < AIR_LANES.length; i++) {
+    drawAirStreak(ctx, cell, false, AIR_LANES[i], row * 13 + i * 19 + travel, dir, 0.9, palette)
   }
-  ctx.globalAlpha = 1
   paintEelTint(ctx, cell, state, palette)
 }
 

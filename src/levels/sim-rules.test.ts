@@ -64,7 +64,10 @@ describe('simRulesFor', () => {
         // A fresh hook per call: a fight is state, and a retry must start from phase 1.
         expect(simRulesFor(level.id).boss, level.id).not.toBe(rules.boss)
       }
-      if (level.goggles === undefined && level.echoMomentum !== true && level.boss !== true) {
+      expect(rules.warp === true, `${level.id} warp`).toBe(level.warp === true)
+      expect(rules.oneEcho === true, `${level.id} one Echo`).toBe(level.oneEcho === true)
+      expect(rules.wells, `${level.id} wells`).toEqual(level.wells)
+      if (level.goggles === undefined && level.echoMomentum !== true && level.boss !== true && level.warp !== true && level.oneEcho !== true && level.wells === undefined) {
         expect(rules, level.id).toEqual({})
       }
     }
