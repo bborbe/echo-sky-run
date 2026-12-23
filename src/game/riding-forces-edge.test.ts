@@ -166,6 +166,7 @@ function rider(
     caught: null,
     standingOn: null,
     dx: 0,
+    carriedKinds: 0,
     jumpDx: 0,
     jumpVx: 0,
   }

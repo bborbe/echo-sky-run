@@ -221,6 +221,8 @@ export interface ForceRider {
   standingOn: Echo | null
   /** Total horizontal distance forces carried Pip this frame. */
   dx: number
+  /** Bitmask of force kinds that carried Pip this frame (see `kindBit`). */
+  carriedKinds: number
   /** On the jump frame, the horizontal drift a sideways force offers (0 when none). */
   jumpDx: number
   /** Pip's own horizontal speed before the jump frame's own step, for that drift rule. */
@@ -242,6 +244,8 @@ const CARRY_BOX = { x: 0, y: 0, w: PLAYER_W, h: 0 }
  * move carries nobody and touches nothing. A rising Echo that would pass through the feet of a Pip
  * not yet standing on it catches him instead (`catchRisingPip`), and in the jump frame stops at his
  * feet when a ceiling leaves him no room above.
+ *
+ * Returns true when this move carried Pip along with the Echo.
  */
 function moveEcho(
   echo: Echo,
@@ -250,8 +254,8 @@ function moveEcho(
   map: TileMap,
   solids: readonly Box[],
   ride?: ForceRider,
-): void {
-  if (dx === 0 && dy === 0) return
+): boolean {
+  if (dx === 0 && dy === 0) return false
   const beforeX = echo.x
   const beforeY = echo.y
   const p = ride?.p
@@ -281,14 +285,14 @@ function moveEcho(
       // The Echo still rises into him on the jump frame. With a ceiling above there is no room to be
       // lifted, so it stops at his feet rather than passing through them.
       if (moved.y < beforeY) catchRisingPip(echo, beforeY, ride, p, map, true)
-      return
+      return false
     }
     const echoMoved = moveBox(echo, dx, dy, map, NO_BOXES, solids)
     const eDx = echoMoved.x - beforeX
     const eDy = echoMoved.y - beforeY
     if (eDx === 0 && eDy === 0) {
       if (echo.vx !== undefined && (echoMoved.hitLeft || echoMoved.hitRight)) echo.vx = 0
-      return
+      return false
     }
     // How far Pip can go with the Echo's displacement: his blocker stops the Echo with him.
     CARRY_BOX.x = p.x
@@ -308,16 +312,20 @@ function moveEcho(
       p.y += fDy
       ride.carrier = echo
       ride.dx += fDx
+      return true
     }
-    return
+    return false
   }
   const moved = moveBox(echo, dx, dy, map, NO_BOXES, solids)
   echo.x = moved.x
   echo.y = moved.y
   if (echo.vx !== undefined && (moved.hitLeft || moved.hitRight)) echo.vx = 0
   if (moved.y < beforeY && ride !== undefined && p !== undefined) {
+    const wasCaught = ride.caught === echo
     catchRisingPip(echo, beforeY, ride, p, map, ride.jumping)
+    return !wasCaught && ride.caught === echo
   }
+  return false
 }
 
 /**
@@ -394,6 +402,7 @@ export function applyForcesToEcho(
 ): boolean {
   let applied = 0
   for (let i = 0; i < zones.length; i++) {
+    let carried = 0
     const z = zones[i]
     const bit = kindBit(z.kind)
     if ((applied & bit) !== 0) continue
@@ -407,36 +416,58 @@ export function applyForcesToEcho(
     if (!onBelt && !overlapsBox(echo, z)) continue
     applied |= bit
     switch (z.kind) {
-      // The old forces (wind, water, belts) keep their shipped behaviour and do not carry Pip: a
-      // test of the shipped cargo yard changed when they did (`cargo.test.ts`, the wind-blown Echo
-      // against a container), so only the updraft and the fan ride.
       case 'wind':
-        if (echo.vx === undefined) moveEcho(echo, WIND_ECHO_DRIFT_PX_F * z.dir, 0, map, solids)
-        else echo.vx += WIND_ECHO_ACCEL_PX_F2 * z.dir
+        if (echo.vx === undefined) {
+          if (moveEcho(echo, WIND_ECHO_DRIFT_PX_F * z.dir, 0, map, solids, ride)) carried = bit
+        } else echo.vx += WIND_ECHO_ACCEL_PX_F2 * z.dir
         break
       case 'conveyor':
-        if (echo.vx === undefined) moveEcho(echo, CONVEYOR_ECHO_SPEED_PX_F * z.dir, 0, map, solids)
-        else echo.vx += CONVEYOR_ECHO_ACCEL_PX_F2 * z.dir
+        if (echo.vx === undefined) {
+          if (moveEcho(echo, CONVEYOR_ECHO_SPEED_PX_F * z.dir, 0, map, solids, ride)) carried = bit
+        } else echo.vx += CONVEYOR_ECHO_ACCEL_PX_F2 * z.dir
         break
       case 'water':
-        moveEcho(echo, 0, -WATER_ECHO_FLOAT_PX_F, map, solids)
+        if (moveEcho(echo, 0, -WATER_ECHO_FLOAT_PX_F, map, solids, ride)) carried = bit
         break
       case 'saw-blade':
         if (sawCutting(z, frame)) return true
         break
       case 'updraft':
-        moveEcho(echo, 0, -UPDRAFT_ECHO_RISE_PX_F, map, solids, ride)
+        if (moveEcho(echo, 0, -UPDRAFT_ECHO_RISE_PX_F, map, solids, ride)) carried = bit
         break
       case 'fan': {
         const d = fanDirection(frame, z.dir)
         if (d === 0) break
-        if (echo.vx === undefined) moveEcho(echo, FAN_ECHO_DRIFT_PX_F * d, 0, map, solids, ride)
-        else echo.vx += FAN_ECHO_ACCEL_PX_F2 * d
+        if (echo.vx === undefined) {
+          if (moveEcho(echo, FAN_ECHO_DRIFT_PX_F * d, 0, map, solids, ride)) carried = bit
+        } else echo.vx += FAN_ECHO_ACCEL_PX_F2 * d
         break
       }
     }
+    if (carried !== 0 && ride !== undefined) ride.carriedKinds |= carried
   }
   return false
+}
+
+/**
+ * The force kinds that act on a momentum Echo this frame, as a `kindBit` mask. A momentum Echo is not
+ * displaced by wind or a belt — its speed is changed and `stepMomentumEchoes` moves it — so this is how
+ * the sim learns which kind carried Pip when that Echo takes him along.
+ */
+export function momentumForceKinds(echo: Echo, zones: readonly ForceZone[]): number {
+  let mask = 0
+  for (let i = 0; i < zones.length; i++) {
+    const z = zones[i]
+    if (z.kind !== 'wind' && z.kind !== 'conveyor') continue
+    const onBelt =
+      z.kind === 'conveyor' &&
+      Math.abs(echo.y + echo.h - z.y) <= 0.5 &&
+      echo.x + echo.w > z.x + EPS &&
+      echo.x < z.x + z.w - EPS
+    if (!onBelt && !overlapsBox(echo, z)) continue
+    mask |= kindBit(z.kind)
+  }
+  return mask
 }
 
 /** The player box the force pass moves. Reused, so the fixed step allocates nothing. */
@@ -469,6 +500,10 @@ export function warpLanding(echo: { readonly x: number; readonly y: number }): {
  *
  * The water lift is the whole of his vertical motion there: the caller suspends gravity in water and
  * this pass zeroes `vy`, so the 0.5 px/f displacement is not doubled by the next step's own move.
+ *
+ * `carriedKinds` is the mask of force kinds that already carried him on an Echo this frame (see
+ * `ForceRider.carriedKinds`): that same kind does not move him a second time. On an Echo no force
+ * moved, it is 0 and he is pushed as before.
  */
 export function applyForcesToPip(
   p: { x: number; y: number; vx: number; vy: number; h: number; grounded: boolean; climb?: boolean },
@@ -477,6 +512,7 @@ export function applyForcesToPip(
   frame: number,
   solids: readonly Box[] = NO_BOXES,
   onEcho = false,
+  carriedKinds = 0,
 ): PipForceResult {
   let hit = false
   let inWater = false
@@ -499,6 +535,7 @@ export function applyForcesToPip(
     applied |= bit
     switch (z.kind) {
       case 'wind': {
+        if ((carriedKinds & bit) !== 0) break
         const moved = moveBox(PIP_BOX, WIND_PIP_PX_F * z.dir, 0, map, NO_BOXES, solids)
         p.x = moved.x
         p.y = moved.y
@@ -506,16 +543,19 @@ export function applyForcesToPip(
       }
       case 'water': {
         inWater = true
-        const moved = moveBox(PIP_BOX, 0, -WATER_PIP_FLOAT_PX_F, map, NO_BOXES, solids)
-        p.x = moved.x
-        p.y = moved.y
-        // The displacement above is the whole float; zeroing vy keeps the next step's own move from
-        // adding to it, and the caller's fall cap holds gravity off while he is in water.
+        if ((carriedKinds & bit) === 0) {
+          const moved = moveBox(PIP_BOX, 0, -WATER_PIP_FLOAT_PX_F, map, NO_BOXES, solids)
+          p.x = moved.x
+          p.y = moved.y
+        }
+        // The displacement above (or the Echo's own float that carried him) is the whole float;
+        // zeroing vy keeps the next step's own move from adding to it, and the caller's fall cap
+        // holds gravity off while he is in water.
         p.vy = 0
         break
       }
       case 'conveyor': {
-        if (!onBelt) break
+        if (!onBelt || (carriedKinds & bit) !== 0) break
         const moved = moveBox(PIP_BOX, CONVEYOR_PIP_SPEED_PX_F * z.dir, 0, map, NO_BOXES, solids)
         p.x = moved.x
         p.y = moved.y
