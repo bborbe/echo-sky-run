@@ -14,6 +14,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the first plain room of level 3-1 "Leave a Light" is playable at `?level=test-leave-a-light`, unlisted. A glow well's treasure can be a glow seed placed by coordinates (its gate stays open once taken), and a test room can declare its own sign text.
 
+- docs: use the new echo-sky-run checkout path in the improve-loop doc
+
 ## v0.38.0
 
 - feat: the test room `?level=test-fists` shows a newcomer the first hit on the Clockwork Baron: where to stand, which key is due and the way onto the lamp; level 1-B itself is unchanged.
