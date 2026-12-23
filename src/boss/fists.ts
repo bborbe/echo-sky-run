@@ -8,12 +8,12 @@
 //
 // Round 2 (the clap): one fist lies over the hat and covers the lamp. He claps at the newest Echo
 // left after the round began (or at Pip when there is none), both fists closing on it after a
-// 75-frame announcement. An Echo caught between the fists opens him for 180 frames: the lamp is lit
+// 75-frame announcement. An Echo caught between the fists opens him for 240 frames: the lamp is lit
 // and the near fist is a step. A miss opens nothing and he shakes himself.
 //
 // Round 3 (the charge): he lowers his head and charges along the floor at the newest Echo or at Pip,
 // from the side with room, after 75 frames of stripes on the floor. An Echo anywhere in his way
-// trips him; he falls flat, the lamp lit 53 px over the floor, for 180 frames. Without one he runs
+// trips him; he falls flat, the lamp lit 53 px over the floor, for 240 frames. Without one he runs
 // into the wall and shakes himself.
 //
 // In rounds 2 and 3 the lamp is dark or covered until an Echo has opened him. A wrong landing never
@@ -84,12 +84,26 @@ export const FISTS_HITS_TOTAL = FISTS_ROUNDS * FISTS_HITS_PER_ROUND
 
 /** The announcement from the Echo press (or from the idle start) to the first harmful frame. */
 export const FISTS_OPEN_ANNOUNCE_F = 75
-/** An opening lasts its own clock: 180 frames, not the Echo's 240. */
-export const FISTS_OPEN_CLOCK_F = 180
+/**
+ * An opening lasts its own clock, counted from when the lamp lights, whatever becomes of the Echo. With
+ * 180 frames a player who left the clap on the far side of him could not get back in time.
+ */
+export const FISTS_OPEN_CLOCK_F = 240
 /** Round 2: frames the two fists close on the target; harmful on all of them. */
 export const FISTS_CLAP_CLOSE_F = 8
 /** Round 2: frames the closed fists stay on the target, still harmful. */
 export const FISTS_CLAP_AFTER_F = 6
+/** Round 2: harmless frames in which the closed fists pull the caught Echo to its place, then the lamp lights. */
+export const FISTS_PULL_F = 12
+/** Rounds 2 and 3: the fists never move further than this in a frame, on either axis. */
+export const FISTS_FIST_SPEED = 12
+/**
+ * Round 2: an Echo this far from the clap's middle is still between the closed fists, which cover 32 px
+ * to either side. It is what the clamp of the target near a wall costs at most.
+ */
+export const FISTS_CLAP_CATCH_PX = 16
+/** Round 2: how far to either side of its middle the fists reach while they close: the floor marked for it. */
+export const FISTS_CLAP_HALF_W = 48
 /** Round 2: frames the fists take to come loose after an opening, harmless. */
 export const FISTS_LOOSE_F = 20
 /** Frames he shakes himself after a miss. */
@@ -100,6 +114,12 @@ export const FISTS_BETWEEN_F = 30
 export const FISTS_ROUND_REST_F = 60
 /** No attack for at least 120 frames after the change between two rounds. */
 export const FISTS_ROUND_CHANGE_REST_F = 120
+/**
+ * Frames after the change between two rounds in which a new Echo is not noticed. With the 75 announced
+ * frames nothing hurts for 165. It has to stay under 100: an Echo left right after the last hit lives 240
+ * frames, and he needs 30 for the change, 75 to announce and up to 33 to charge to a wall.
+ */
+export const FISTS_ECHO_HOLD_F = 90
 /** Round 3: how fast he charges along the floor, in px per frame. */
 export const FISTS_CHARGE_SPEED = 4
 /** Round 3: the charge's harmful box, his lowered body on the floor. */
@@ -108,8 +128,8 @@ export const FISTS_CHARGE_H = 40
 /** Round 3: frames he shakes at the wall after a charge that hit nothing. */
 export const FISTS_CRASH_F = 30
 /** Round 3: how fast he walks back to the middle. */
-export const FISTS_WALK_SPEED = 2
-/** Round 2: the reach of the clap's target middle; beyond it the fists cannot close on an Echo. */
+export const FISTS_WALK_SPEED = 3
+/** Round 2: the reach of the clap's target middle, so that both closed fists stay clear of the walls' inside. */
 export const FISTS_CLAP_REACH_LEFT = 48
 export const FISTS_CLAP_REACH_RIGHT = 336
 /** Round 2: the near fist's middle is this far from his middle, its top this high over the floor. */
@@ -139,6 +159,8 @@ export const FISTS_ECHO_H = 4
 export const FISTS_BUMP_VY = -2.5
 /** Horizontal speed of the push off, away from his middle. */
 export const FISTS_BUMP_VX = 2.25
+/** Round 2: this near the ring's middle a push during the clap sends Pip on the way he is going. */
+export const FISTS_PUSH_ON_PX = 8
 /** At most one push off in this many frames. */
 export const FISTS_BUMP_COOLDOWN_F = 20
 
@@ -168,6 +190,8 @@ export const FISTS_FIST_LEFT_X = FISTS_CENTER_X - FISTS_FIST_REST_OFFSET - FISTS
 export const FISTS_FIST_RIGHT_X = FISTS_CENTER_X + FISTS_FIST_REST_OFFSET - FISTS_FIST_W / 2
 /** How high a fist rises before the slam. */
 export const FISTS_FIST_UP_PX = 96
+/** Frames the announced fist takes to get from its resting spot to its up position, in the picture. */
+export const FISTS_RISE_F = 12
 
 /** Rest before an announcement. The first announcement waits `FISTS_FIRST_ANNOUNCE_F` instead. */
 export const FISTS_REST_F = 66
@@ -202,7 +226,6 @@ export const FISTS_STUCK_NEAR_X_RIGHT = FISTS_CENTER_X + FISTS_NEAR_FIST_OFFSET 
 export const FISTS_STUCK_FAR_X_LEFT = FISTS_STUCK_NEAR_X_LEFT - 2 * FISTS_FIST_W
 export const FISTS_STUCK_FAR_X_RIGHT = FISTS_STUCK_NEAR_X_RIGHT + 2 * FISTS_FIST_W
 export const FISTS_CAUGHT_ECHO_X_LEFT = FISTS_STUCK_NEAR_X_LEFT - FISTS_CAUGHT_ECHO_W
-export const FISTS_CAUGHT_ECHO_X_RIGHT = FISTS_STUCK_NEAR_X_RIGHT + FISTS_CAUGHT_ECHO_W
 /** Round 2: the fist over the hat, covering the lamp. */
 export const FISTS_COVER_X = FISTS_CENTER_X - FISTS_FIST_W / 2
 
@@ -231,7 +254,7 @@ export const FISTS_HINT_CLEAR_F = 85
 
 export type FistsPhase =
   | 'rest' | 'announce' | 'slam' | 'floor' | 'lie' | 'back'
-  | 'cover' | 'clap-announce' | 'clap-close' | 'clap-after' | 'stuck' | 'loose' | 'miss'
+  | 'cover' | 'clap-announce' | 'clap-close' | 'clap-after' | 'pull' | 'stuck' | 'loose' | 'miss'
   | 'ready' | 'charge-announce' | 'charge' | 'crash' | 'lying' | 'getup'
   | 'between'
 
@@ -274,6 +297,8 @@ export interface FistsState {
   ringX: number
   /** The last side Pip was seen on; breaks the tie when he is exactly on the middle. */
   pipSide: -1 | 1
+  /** The way Pip last moved, -1 left or +1 right: it decides a push right over the ring's middle. */
+  pipWay: -1 | 1
   /** The last Pip middle seen (the position the next step starts from). */
   lastMiddle: number
   /** Rounds 2 and 3: the stage the round's own machine is in. */
@@ -303,8 +328,13 @@ export interface FistsState {
   chargeDir: -1 | 0 | 1
   /** Round 3: the frame he crashes into an Echo is still his charge box, harmful for that frame. */
   crashHarm: boolean
-  /** Frames left in which a fresh Echo is not noticed (the 120 after the change between rounds). */
+  /** Frames left in which a fresh Echo is not noticed, after the change between rounds. */
   echoHold: number
+  /** The corner of the left and the right fist as they move step by step: in round 1 the picture only. */
+  leftX: number
+  leftY: number
+  rightX: number
+  rightY: number
 }
 
 /** The Echo box as the rules hold it: an object reference, never copied. */
@@ -335,6 +365,7 @@ export function createFistsState(): FistsState {
     announceSide: 0,
     ringX: FISTS_CENTER_X,
     pipSide: -1,
+    pipWay: 1,
     lastMiddle: FISTS_CENTER_X,
     stage: 'cover',
     stageFrame: 0,
@@ -351,6 +382,10 @@ export function createFistsState(): FistsState {
     chargeDir: 0,
     crashHarm: false,
     echoHold: 0,
+    leftX: FISTS_FIST_LEFT_X,
+    leftY: FISTS_FIST_REST_Y,
+    rightX: FISTS_FIST_RIGHT_X,
+    rightY: FISTS_FIST_REST_Y,
   }
 }
 
@@ -469,6 +504,8 @@ export function advanceFists(state: FistsState): void {
 export function observeFists(state: FistsState, pipMiddleX: number): void {
   if (pipMiddleX < FISTS_CENTER_X) state.pipSide = -1
   else if (pipMiddleX > FISTS_CENTER_X) state.pipSide = 1
+  if (pipMiddleX < state.lastMiddle) state.pipWay = -1
+  else if (pipMiddleX > state.lastMiddle) state.pipWay = 1
   state.lastMiddle = pipMiddleX
   if (state.hp <= 0 || state.round !== 1) return
   const a = state.cycleFrameNow - restFramesFor(state)
@@ -591,6 +628,14 @@ export function fistsChargeBox(state: FistsState, out: BoxOut): boolean {
   return true
 }
 
+/** True in the stages he finishes before he turns to a new Echo. */
+function busy(stage: FistsPhase): boolean {
+  return (
+    stage === 'between' || stage === 'clap-close' || stage === 'clap-after' || stage === 'pull' || stage === 'stuck' ||
+    stage === 'charge' || stage === 'crash' || stage === 'lying' || stage === 'getup'
+  )
+}
+
 /**
  * Advance rounds 2 and 3 one frame with the live Echoes known: pick the target, notice a fresh
  * Echo, run the clap or the charge, the openings and the harmless stages. Allocates nothing.
@@ -598,16 +643,13 @@ export function fistsChargeBox(state: FistsState, out: BoxOut): boolean {
 export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoRef[]): void {
   if (state.round === 1 || state.hp <= 0) return
   const newest = newestFreshEcho(state, echoes)
-  const opening = state.stage === 'stuck' || state.stage === 'lying'
-  const between = state.stage === 'between'
-  // A fresh Echo is noticed once: he turns from whatever he was doing (unless it is an opening or
-  // the change between rounds, where nothing may attack yet) and goes for it, 75 frames announced.
-  if (newest !== state.seenEcho) {
-    if (newest !== null && !opening && !between && state.echoHold === 0) {
+  // A fresh Echo is noticed once: he turns to it while he stands free or still announces, and goes for
+  // it, 75 frames announced. Busy with anything else he finishes that first, and turns to it afterwards.
+  if (newest !== state.seenEcho && !busy(state.stage)) {
+    if (newest === null) state.seenEcho = null
+    else if (state.echoHold === 0) {
       if (state.round === 2) startClapAtEcho(state, newest)
       else startChargeAtEcho(state, newest)
-    } else if (newest === null && !opening && !between) {
-      state.seenEcho = null
     }
   }
   switch (state.stage) {
@@ -616,7 +658,7 @@ export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoR
         state.stage = state.round === 2 ? 'cover' : 'ready'
         state.stageFrame = 0
         state.roundRest = FISTS_ROUND_CHANGE_REST_F
-        state.echoHold = FISTS_ROUND_CHANGE_REST_F
+        state.echoHold = FISTS_ECHO_HOLD_F
       }
       break
     case 'cover':
@@ -641,7 +683,7 @@ export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoR
         const caught =
           target !== null &&
           echoAliveIn(echoes, target) &&
-          Math.abs(echoMiddleX(target) - state.targetX) <= 1
+          Math.abs(echoMiddleX(target) - state.targetX) <= FISTS_CLAP_CATCH_PX
         if (caught && target !== null) {
           removeEcho(echoes, target)
           state.seenEcho = newestFreshEcho(state, echoes)
@@ -658,7 +700,7 @@ export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoR
     case 'clap-after':
       if (state.stageFrame >= FISTS_CLAP_AFTER_F) {
         if (state.echoCaught !== null) {
-          state.stage = 'stuck'
+          state.stage = 'pull'
           state.stageFrame = 0
         } else {
           state.stage = 'miss'
@@ -667,12 +709,17 @@ export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoR
         state.targetEcho = null
       }
       break
+    case 'pull':
+      if (state.stageFrame >= FISTS_PULL_F) {
+        state.stage = 'stuck'
+        state.stageFrame = 0
+      }
+      break
     case 'stuck':
       if (state.stageFrame >= FISTS_OPEN_CLOCK_F) {
         state.stage = 'loose'
         state.stageFrame = 0
         state.echoCaught = null
-        state.stuckSide = 0
       }
       break
     case 'loose':
@@ -764,6 +811,7 @@ export function advanceFistsRounds(state: FistsState, echoes: readonly BossEchoR
     default:
       break
   }
+  moveFists(state)
 }
 
 /**
@@ -848,6 +896,7 @@ export function setFistsRound(state: FistsState, index: number): void {
   state.chargeDir = 0
   state.crashHarm = false
   state.echoHold = 0
+  settleFists(state)
 }
 
 /**
@@ -868,6 +917,7 @@ export function respawnFists(state: FistsState): void {
     state.sinceHit = 0
     state.announceSide = 0
     state.ringX = clampRingX(state, state.lastMiddle)
+    settleFists(state)
     return
   }
   state.stage = state.round === 2 ? 'cover' : 'ready'
@@ -885,6 +935,7 @@ export function respawnFists(state: FistsState): void {
   state.cycleFrameNow = -1
   state.crashHarm = false
   state.echoHold = 0
+  settleFists(state)
 }
 
 /** Axis-aligned overlap, the same test the engine's collision uses. */
@@ -957,6 +1008,10 @@ function fistsBodyOverlapNow(state: FistsState, px: number, py: number, pw: numb
     const x = state.bossX - FISTS_TORSO_W / 2
     return overlaps(px, py, pw, ph, x, FISTS_LYING_BODY_TOP_Y, FISTS_TORSO_W, FISTS_FLOOR_Y - FISTS_LYING_BODY_TOP_Y)
   }
+  // Charging he is no higher than his lowered head: a jump over it meets nothing.
+  if (state.stage === 'charge') {
+    return overlaps(px, py, pw, ph, state.bossX - FISTS_CHARGE_W / 2, FISTS_FLOOR_Y - FISTS_CHARGE_H, FISTS_CHARGE_W, FISTS_CHARGE_H)
+  }
   const tx = state.bossX - FISTS_TORSO_W / 2
   if (overlaps(px, py, pw, ph, tx, FISTS_TORSO_Y, FISTS_TORSO_W, FISTS_TORSO_H)) return true
   const hx = state.bossX - FISTS_HEAD_W / 2
@@ -1003,10 +1058,13 @@ export function fistsStrike(
   return true
 }
 
-/** Why a wrong landing happened: the clock while dark after a hit, else the round's missing step. */
+/**
+ * Why a wrong landing happened: the clock for the moment the lamp is dark after a hit, else the round's
+ * missing step. In rounds 2 and 3 waiting never opens him, so the clock must not stay up.
+ */
 function bumpReason(state: FistsState, kind: 'lamp' | 'body'): FistsBumpReason {
   if (state.round === 1) return kind === 'lamp' ? 'lamp-dark' : 'body'
-  if (state.hp < FISTS_HITS_PER_ROUND && !fistsLampLit(state)) return 'lamp-dark'
+  if (state.hp < FISTS_HITS_PER_ROUND && state.lampDark > 0) return 'lamp-dark'
   return state.round === 2 ? 'clap-echo' : 'charge-echo'
 }
 
@@ -1017,8 +1075,12 @@ function bumpPush(state: FistsState, kind: 'lamp' | 'body', px: number, pw: numb
   state.lastBump = bumpReason(state, kind)
   state.bumpCooldown = FISTS_BUMP_COOLDOWN_F
   const middle = px + pw / 2
-  const cx = state.round === 1 ? FISTS_CENTER_X : state.bossX
-  const side = middle < cx ? -1 : middle > cx ? 1 : state.pipSide
+  // During the clap away from the ring, never back into it, and over its middle on in his own way; else
+  // away from him.
+  const clap = state.round === 2 && (state.stage === 'clap-announce' || state.stage === 'clap-close' || state.stage === 'clap-after')
+  const cx = state.round === 1 ? FISTS_CENTER_X : clap ? state.targetX : state.bossX
+  const side =
+    clap && Math.abs(middle - cx) <= FISTS_PUSH_ON_PX ? state.pipWay : middle < cx ? -1 : middle > cx ? 1 : state.pipSide
   return side < 0 ? FISTS_BUMP_LEFT : FISTS_BUMP_RIGHT
 }
 
@@ -1054,7 +1116,8 @@ export function fistsBump(
   if (state.round === 2) {
     // The fist over the hat clangs, from the side too.
     if (state.stage === 'cover' || state.stage === 'miss' || state.stage === 'between') {
-      if (overlaps(px, py, pw, ph, FISTS_COVER_X, FISTS_COVER_Y, FISTS_FIST_W, FISTS_FIST_H)) {
+      fistsFistBox(state, -1, BUMP_FIST_BOX)
+      if (overlaps(px, py, pw, ph, BUMP_FIST_BOX.x, BUMP_FIST_BOX.y, BUMP_FIST_BOX.w, BUMP_FIST_BOX.h)) {
         return bumpPush(state, 'lamp', px, pw)
       }
     }
@@ -1066,9 +1129,9 @@ export function fistsBump(
           return bumpPush(state, 'body', px, pw)
         }
       }
-    } else if (state.stage === 'loose') {
-      // Coming loose without hurting a Pip who stands on one.
-    } else if (state.stage === 'clap-announce' || state.stage === 'clap-close' || state.stage === 'clap-after') {
+    } else if (state.stage === 'clap-close' || state.stage === 'clap-after') {
+      // Only the closing fists push. On their way to the ring, pulling and coming loose they do not:
+      // Pip may be leaving the ring, or stand on one.
       fistsFistBox(state, -1, BUMP_FIST_BOX)
       if (overlaps(px, py, pw, ph, BUMP_FIST_BOX.x, BUMP_FIST_BOX.y, BUMP_FIST_BOX.w, BUMP_FIST_BOX.h)) {
         return bumpPush(state, 'body', px, pw)
@@ -1078,7 +1141,8 @@ export function fistsBump(
         return bumpPush(state, 'body', px, pw)
       }
     }
-  } else {
+  } else if (state.stage !== 'charge') {
+    // Running, his fists trail along: whoever cleared the head lands behind it without a push.
     fistsFistBox(state, -1, BUMP_FIST_BOX)
     if (overlaps(px, py, pw, ph, BUMP_FIST_BOX.x, BUMP_FIST_BOX.y, BUMP_FIST_BOX.w, BUMP_FIST_BOX.h)) {
       return bumpPush(state, 'body', px, pw)
@@ -1216,76 +1280,115 @@ export function fistsNearFistX(side: -1 | 1): number {
 export function fistsFarFistX(side: -1 | 1): number {
   return side < 0 ? FISTS_STUCK_FAR_X_LEFT : FISTS_STUCK_FAR_X_RIGHT
 }
-/** The caught Echo's x on `side`. */
-export function fistsCaughtEchoX(side: -1 | 1): number {
-  return side < 0 ? FISTS_CAUGHT_ECHO_X_LEFT : FISTS_CAUGHT_ECHO_X_RIGHT
-}
 
-/** Round 2's two fists this frame, written into `out`. */
-function round2FistBox(state: FistsState, side: -1 | 1, out: BoxOut): void {
-  out.w = FISTS_FIST_W
-  out.h = FISTS_FIST_H
-  const idleX = side < 0 ? FISTS_COVER_X : FISTS_FIST_RIGHT_X
-  const idleY = side < 0 ? FISTS_COVER_Y : FISTS_FIST_REST_Y
+/** Where round 2's fist belongs in the current stage, written into `out`. The left fist stays the left one. */
+function round2FistGoal(state: FistsState, side: -1 | 1, out: BoxOut): void {
   const stage = state.stage
-  if (stage === 'cover' || stage === 'miss' || stage === 'between') {
-    out.x = idleX
-    out.y = idleY
-    return
-  }
-  if (stage === 'loose') {
-    const stuckSide = state.stuckSide === 0 ? 1 : state.stuckSide
-    const fromX = side < 0 ? fistsFarFistX(stuckSide) : fistsNearFistX(stuckSide)
-    const t = Math.min(1, state.stageFrame / FISTS_LOOSE_F)
-    out.x = fromX + (idleX - fromX) * t
-    out.y = FISTS_STUCK_FIST_Y + (idleY - FISTS_STUCK_FIST_Y) * t
-    return
-  }
-  if (stage === 'stuck') {
-    const stuckSide = state.stuckSide === 0 ? 1 : state.stuckSide
-    out.x = side < 0 ? fistsFarFistX(stuckSide) : fistsNearFistX(stuckSide)
+  if (stage === 'clap-announce') {
+    out.x = side < 0 ? state.targetX - FISTS_CLAP_HALF_W : state.targetX + FISTS_CLAP_HALF_W - FISTS_FIST_W
+    out.y = state.targetY - FISTS_FIST_H / 2
+  } else if (stage === 'clap-close') {
+    const t = (Math.min(FISTS_CLAP_CLOSE_F - 1, state.stageFrame) + 1) / FISTS_CLAP_CLOSE_F
+    out.x = side < 0 ? state.targetX - 48 + 16 * t : state.targetX + 16 - 16 * t
+    out.y = state.targetY - FISTS_FIST_H / 2
+  } else if (stage === 'clap-after') {
+    out.x = side < 0 ? state.targetX - FISTS_FIST_W : state.targetX
+    out.y = state.targetY - FISTS_FIST_H / 2
+  } else if ((stage === 'pull' || stage === 'stuck') && state.stuckSide !== 0) {
+    out.x = side === state.stuckSide ? fistsFarFistX(state.stuckSide) : fistsNearFistX(state.stuckSide)
     out.y = FISTS_STUCK_FIST_Y
-    return
+  } else {
+    out.x = side < 0 ? FISTS_COVER_X : FISTS_FIST_RIGHT_X
+    out.y = side < 0 ? FISTS_COVER_Y : FISTS_FIST_REST_Y
   }
-  if (stage === 'clap-announce' || stage === 'clap-close' || stage === 'clap-after') {
-    const y = state.targetY - FISTS_FIST_H / 2
-    if (stage === 'clap-announce') {
-      out.x = side < 0 ? state.targetX - 48 : state.targetX + 16
-    } else if (stage === 'clap-close') {
-      const t = (Math.min(FISTS_CLAP_CLOSE_F - 1, state.stageFrame) + 1) / FISTS_CLAP_CLOSE_F
-      out.x = side < 0 ? state.targetX - 48 + 16 * t : state.targetX + 16 - 16 * t
-    } else {
-      out.x = side < 0 ? state.targetX - 32 : state.targetX
-    }
-    out.y = y
-    return
-  }
-  out.x = idleX
-  out.y = idleY
 }
 
-/** Round 3's two fists this frame, written into `out`: resting beside him wherever he is. */
-function round3FistBox(state: FistsState, side: -1 | 1, out: BoxOut): void {
-  out.w = FISTS_FIST_W
-  out.h = FISTS_FIST_H
-  out.x = state.bossX + side * FISTS_FIST_REST_OFFSET - FISTS_FIST_W / 2
-  out.y = FISTS_FIST_REST_Y
+/** Where the fist belongs in rounds 2 and 3; round 3's rest beside him wherever he is. */
+function fistGoal(state: FistsState, side: -1 | 1, out: BoxOut): void {
+  if (state.round === 2) round2FistGoal(state, side, out)
+  else {
+    out.x = state.bossX + side * FISTS_FIST_REST_OFFSET - FISTS_FIST_W / 2
+    out.y = FISTS_FIST_REST_Y
+  }
+}
+
+/** Shared scratch box for the fists' moves: never allocated per step. */
+const GOAL_BOX: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
+
+/** `from` moved towards `to` by one frame of a fist's way. */
+function towards(from: number, to: number): number {
+  if (to > from + FISTS_FIST_SPEED) return from + FISTS_FIST_SPEED
+  if (to < from - FISTS_FIST_SPEED) return from - FISTS_FIST_SPEED
+  return to
+}
+
+/** Rounds 2 and 3: move both fists on towards where the stage wants them. */
+function moveFists(state: FistsState): void {
+  fistGoal(state, -1, GOAL_BOX)
+  state.leftX = towards(state.leftX, GOAL_BOX.x)
+  state.leftY = towards(state.leftY, GOAL_BOX.y)
+  fistGoal(state, 1, GOAL_BOX)
+  state.rightX = towards(state.rightX, GOAL_BOX.x)
+  state.rightY = towards(state.rightY, GOAL_BOX.y)
+}
+
+/** Put both fists where they belong at once: a round that starts fresh, by `?phase=` or after a death. */
+function settleFists(state: FistsState): void {
+  if (state.round === 1) {
+    showRound1Fists(state)
+    return
+  }
+  fistGoal(state, -1, GOAL_BOX)
+  state.leftX = GOAL_BOX.x
+  state.leftY = GOAL_BOX.y
+  fistGoal(state, 1, GOAL_BOX)
+  state.rightX = GOAL_BOX.x
+  state.rightY = GOAL_BOX.y
+}
+
+/**
+ * Round 1: move the shown fists on by one step, after the ring has been placed. The rule box is over the
+ * ring from the announcement's first frame, and the ring crosses his middle in one frame when Pip does;
+ * the picture rises over `FISTS_RISE_F` frames and follows at `FISTS_FIST_SPEED`. When the fist comes
+ * down it is the box.
+ */
+export function showRound1Fists(state: FistsState): void {
+  if (state.round !== 1) return
+  const a = attackFrameOf(state)
+  const announced = a >= 0 && a < FISTS_ANNOUNCE_F
+  const t = Math.min(1, (a + 1) / FISTS_RISE_F)
+  const rise = announced ? Math.round(FISTS_FIST_UP_PX * (1 - t * t)) : 0
+  fistsFistBox(state, -1, GOAL_BOX)
+  state.leftX = announced ? towards(state.leftX, GOAL_BOX.x) : GOAL_BOX.x
+  state.leftY = GOAL_BOX.y + (state.announceSide === -1 ? rise : 0)
+  fistsFistBox(state, 1, GOAL_BOX)
+  state.rightX = announced ? towards(state.rightX, GOAL_BOX.x) : GOAL_BOX.x
+  state.rightY = GOAL_BOX.y + (state.announceSide === 1 ? rise : 0)
+}
+
+/** The fist as it is drawn: in round 1 on its way to the rule box, elsewhere the box itself. */
+export function fistsShownBox(state: FistsState, side: -1 | 1, out: BoxOut): void {
+  fistsFistBox(state, side, out)
+  if (state.round !== 1) return
+  out.x = side < 0 ? state.leftX : state.rightX
+  out.y = side < 0 ? state.leftY : state.rightY
 }
 
 /**
  * A fist's box this frame, written into `out` in place. `side` is -1 for the left fist, +1 for the
  * right one. In round 1 the attacking fist is up during the announcement, descends over the slam
  * frames, lies on the ring through the harmful and harmless frames, and returns to its resting spot
- * over the back frames; the other fist rests. Round 2's fists go to the clap's target, close on it
- * and stay stuck around the caught Echo, or come loose; round 3's rest beside him.
+ * over the back frames; the other fist rests. In rounds 2 and 3 they move at most `FISTS_FIST_SPEED` a
+ * frame to where the stage wants them (`fistGoal`).
  */
 export function fistsFistBox(state: FistsState, side: -1 | 1, out: BoxOut): void {
-  if (state.round === 2) {
-    round2FistBox(state, side, out)
-    return
-  }
-  if (state.round === 3) {
-    round3FistBox(state, side, out)
+  if (state.round !== 1) {
+    out.x = side < 0 ? state.leftX : state.rightX
+    out.y = side < 0 ? state.leftY : state.rightY
+    out.w = FISTS_FIST_W
+    out.h = FISTS_FIST_H
+    // The clap's own frames are exact: they are the ones that hurt.
+    if (state.stage === 'clap-close' || state.stage === 'clap-after') fistGoal(state, side, out)
     return
   }
   const restX = side < 0 ? FISTS_FIST_LEFT_X : FISTS_FIST_RIGHT_X

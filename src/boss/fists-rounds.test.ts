@@ -18,8 +18,6 @@ import {
   FISTS_CENTER_X,
   FISTS_CLAP_AFTER_F,
   FISTS_CLAP_CLOSE_F,
-  FISTS_CLAP_REACH_LEFT,
-  FISTS_CLAP_REACH_RIGHT,
   FISTS_FLOOR_Y,
   FISTS_HITS_PER_ROUND,
   FISTS_HITS_TOTAL,
@@ -759,6 +757,8 @@ describe('the Echo placement matrix: heights from the floor to the top of a full
     { name: 'center', middle: 192 },
     { name: 'wall-left', middle: 32 },
     { name: 'wall-right', middle: 352 },
+    { name: 'by-wall-left', middle: 40 },
+    { name: 'by-wall-right', middle: 344 },
   ]
 
   it('round 3: he opens every time', () => {
@@ -780,11 +780,11 @@ describe('the Echo placement matrix: heights from the floor to the top of a full
         if (!opened) misses.push(`${place.name}@${height}`)
       }
     }
-    expect(tries).toBe(35)
+    expect(tries).toBe(45)
     expect(misses).toEqual([])
   })
 
-  it('round 2: he opens wherever the fists can reach; the walls are out of reach', () => {
+  it('round 2: he opens every time, also with the Echo right at a wall', () => {
     const misses: string[] = []
     let tries = 0
     for (const place of PLACES) {
@@ -800,11 +800,10 @@ describe('the Echo placement matrix: heights from the floor to the top of a full
           put(sim, pipMiddle)
           if (opening(field)) opened = true
         }
-        const reachable = place.middle >= FISTS_CLAP_REACH_LEFT && place.middle <= FISTS_CLAP_REACH_RIGHT
-        if (opened !== reachable) misses.push(`${place.name}@${height}`)
+        if (!opened) misses.push(`${place.name}@${height}`)
       }
     }
-    expect(tries).toBe(35)
+    expect(tries).toBe(45)
     expect(misses).toEqual([])
   })
 })
@@ -870,8 +869,32 @@ describe('the sweeps: without an Echo no hit, with one Echo many', () => {
   const PRESSES = [10, 18, 26, 34]
   const HOLDS = [20, 35, 45]
 
-  /** Jump, leave an Echo at `press` (when `withEcho`), then try to open him and hit the lamp. */
-  function round2Try(side: -1 | 1, offset: number, press: number, hold: number, withEcho: boolean): boolean {
+  /**
+   * The same try without an Echo, kept up: he jumps at the lamp again and again until the round's first
+   * attack is over and he stands free once more. Pip cannot be hurt here, so no try ends before that.
+   */
+  function hitsWithoutEcho(round: 2 | 3, side: -1 | 1, offset: number, press: number, hold: number): boolean {
+    const { sim, field } = room(round - 1, true)
+    const state = field.state
+    const before = state.hitsLanded
+    put(sim, FISTS_CENTER_X + side * offset)
+    let attacked = false
+    let jumpAt = press
+    for (let i = 0; i < 500; i += 1) {
+      const p = sim.player
+      if (p.grounded && i > jumpAt + 3) jumpAt = i + press
+      const toHim = state.bossX - p.x - 6
+      const inAir = i >= jumpAt
+      stepSim(sim, { ...NO_INPUT, left: inAir && toHim < -2, right: inAir && toHim > 2, jump: inAir && i < jumpAt + hold, jumpPressed: i === jumpAt })
+      if (state.hitsLanded > before) return true
+      if (state.stage === 'miss' || state.stage === 'crash') attacked = true
+      if (attacked && (state.stage === 'cover' || state.stage === 'ready')) return false
+    }
+    throw new Error('no attack came')
+  }
+
+  /** Jump, leave an Echo at `press`, then try to open him and hit the lamp. */
+  function round2Try(side: -1 | 1, offset: number, press: number, hold: number): boolean {
     const { sim, field } = room(1)
     const state = field.state
     const mid = FISTS_CENTER_X + side * offset
@@ -879,12 +902,11 @@ describe('the sweeps: without an Echo no hit, with one Echo many', () => {
     let pressed = false
     for (let i = 0; i < 80; i += 1) {
       const p = sim.player
-      const echoPressed = withEcho && !pressed && i === press
+      const echoPressed = !pressed && i === press
       if (echoPressed) pressed = true
       stepSim(sim, { ...NO_INPUT, jump: i < hold, jumpPressed: i === 0, echoPressed })
       if (p.grounded && i > 3) break
     }
-    if (!withEcho) return state.hitsLanded > 2
     // Leave the Echo and the clap's way: walk to the wall on the Echo's side.
     const safeX = side < 0 ? 40 : 316
     for (let i = 0; i < 260 && state.stage !== 'stuck' && state.stage !== 'miss' && state.stage !== 'loose'; i += 1) {
@@ -910,7 +932,7 @@ describe('the sweeps: without an Echo no hit, with one Echo many', () => {
     return state.hitsLanded > before
   }
 
-  function round3Try(side: -1 | 1, offset: number, press: number, hold: number, withEcho: boolean): boolean {
+  function round3Try(side: -1 | 1, offset: number, press: number, hold: number): boolean {
     const { sim, field } = room(2)
     const state = field.state
     const mid = FISTS_CENTER_X + side * offset
@@ -918,12 +940,11 @@ describe('the sweeps: without an Echo no hit, with one Echo many', () => {
     let pressed = false
     for (let i = 0; i < 80; i += 1) {
       const p = sim.player
-      const echoPressed = withEcho && !pressed && i === press
+      const echoPressed = !pressed && i === press
       if (echoPressed) pressed = true
       stepSim(sim, { ...NO_INPUT, jump: i < hold, jumpPressed: i === 0, echoPressed })
       if (p.grounded && i > 3) break
     }
-    if (!withEcho) return state.hitsLanded > 4
     // Wait on the Echo (or the floor) for the charge to trip.
     for (let i = 0; i < 260 && state.stage !== 'lying' && state.stage !== 'crash'; i += 1) stepSim(sim, NO_INPUT)
     if (state.stage !== 'lying') return state.hitsLanded > 4
@@ -948,7 +969,9 @@ describe('the sweeps: without an Echo no hit, with one Echo many', () => {
         for (const press of PRESSES) {
           for (const hold of HOLDS) {
             tries += 1
-            const hit = round === 2 ? round2Try(side, offset, press, hold, withEcho) : round3Try(side, offset, press, hold, withEcho)
+            const hit = !withEcho
+              ? hitsWithoutEcho(round, side, offset, press, hold)
+              : round === 2 ? round2Try(side, offset, press, hold) : round3Try(side, offset, press, hold)
             if (hit) hits += 1
           }
         }
@@ -965,8 +988,10 @@ describe('the sweeps: without an Echo no hit, with one Echo many', () => {
     expect(none.hits).toBe(0)
     expect(one.tries).toBe(none.tries)
     expect(one.hits).toBeGreaterThan(30)
-  })
+  }, 30_000)
 
+  // 96 of the 144 tries with an Echo land. The other 48 die: they stay on an Echo that hangs too low, inside
+  // his lowered head (all 36 with the press on frame 10, and 12 of the 36 with the press on frame 34).
   it('round 3: 144 tries without an Echo land zero hits; the same sweep with one Echo lands many', () => {
     const none = sweep(3, false)
     const one = sweep(3, true)
@@ -975,7 +1000,7 @@ describe('the sweeps: without an Echo no hit, with one Echo many', () => {
     expect(none.hits).toBe(0)
     expect(one.tries).toBe(none.tries)
     expect(one.hits).toBeGreaterThan(30)
-  })
+  }, 30_000)
 })
 
 describe('no soft lock', () => {
@@ -1267,7 +1292,7 @@ describe('the goal stays sealed until the sixth hit', () => {
       expect(endsEarly(index, true), `round ${index + 1} sealed`).toBe(0)
       expect(endsEarly(index, false), `round ${index + 1} unsealed`).toBeGreaterThan(0)
     }
-  })
+  }, 30_000)
 })
 
 describe('the round 1 hint belongs to round 1 only', () => {

@@ -18,13 +18,11 @@ import {
   FISTS_BODY_Y,
   FISTS_CAUGHT_ECHO_H,
   FISTS_CAUGHT_ECHO_W,
-  FISTS_CAUGHT_ECHO_Y,
   FISTS_CENTER_X,
   FISTS_FIST_H,
   FISTS_FIST_W,
   FISTS_FLOOR_Y,
   FISTS_FIRST_ANNOUNCE_F,
-  FISTS_FIST_UP_PX,
   FISTS_HINT_CLEAR_F,
   FISTS_HINT_OFFSET,
   FISTS_HINT_W,
@@ -36,15 +34,17 @@ import {
   FISTS_LAMP_Y,
   FISTS_LYING_BODY_TOP_Y,
   FISTS_LYING_LAMP_TOP_Y,
+  FISTS_RISE_F,
+  FISTS_CHARGE_W,
+  FISTS_CLAP_HALF_W,
   FISTS_RING_H,
   FISTS_RING_W,
   FISTS_RING_Y,
   FISTS_ROOM_LEFT,
   FISTS_ROOM_RIGHT,
   fistsBump,
-  fistsCaughtEchoX,
   fistsDefeated,
-  fistsFistBox,
+  fistsShownBox,
   fistsHintBox,
   fistsHintDue,
   fistsHintShown,
@@ -60,6 +60,7 @@ import {
   observeFistsRounds,
   respawnFists,
   setFistsRound,
+  showRound1Fists,
   type FistsBumpReason,
   type FistsState,
 } from './fists.ts'
@@ -74,8 +75,7 @@ export const FISTS_BUBBLE_F = 90
 export const FISTS_ENDING_F = 100
 /** Frames per quarter turn of the wind-up key while the fight runs. */
 export const FISTS_KEY_TURN_F = 6
-/** Frames the announced fist takes to rise from its resting spot to its up position. */
-export const FISTS_RISE_F = 12
+export { FISTS_RISE_F }
 /** Frames the key slows to a stop over during the ending. */
 export const FISTS_ENDING_KEY_STOP_F = 60
 
@@ -394,6 +394,7 @@ export function createFistsField(): FistsField {
       // feet for the lamp band are shifted one frame back for `strike` and `bump`.
       observeFists(state, px + pw / 2)
       observeFistsRounds(state, px + pw / 2)
+      showRound1Fists(state)
       prevFeetY = lastFeetY
       lastFeetY = py + ph
       stepHint(hint, moves, state, px + pw / 2, py + ph, echoes)
@@ -551,15 +552,9 @@ function writeSprites(
   // slam, from the up position the rise has reached. Round 1 only.
   const restF = state.cycle === 0 ? FISTS_FIRST_ANNOUNCE_F : FISTS_REST_F
   const announceAt = state.cycleFrameNow - restF
-  let riseDy = 0
   let trembleX = 0
   if (state.round === 1 && state.hp > 0 && !ending && !entrance && phase === 'announce' && announceAt >= 0) {
-    if (announceAt < FISTS_RISE_F) {
-      const t = (announceAt + 1) / FISTS_RISE_F
-      riseDy = Math.round(FISTS_FIST_UP_PX * (1 - t * t))
-    } else if (!reducedMotion) {
-      trembleX = announceAt % 4 < 2 ? 1 : -1
-    }
+    if (announceAt >= FISTS_RISE_F && !reducedMotion) trembleX = announceAt % 4 < 2 ? 1 : -1
   }
 
   // The room's fixed pictures: the board on the wall and the plate on the floor, shown once he has
@@ -589,12 +584,12 @@ function writeSprites(
   }
 
   // The two fists wherever their round has them; the right one drops away in the ending.
-  fistsFistBox(state, -1, scratch)
+  fistsShownBox(state, -1, scratch)
   const leftX = scratch.x + (state.announceSide === -1 ? trembleX : 0)
-  const leftY = scratch.y + dy + (state.announceSide === -1 ? riseDy : 0)
-  fistsFistBox(state, 1, scratch)
+  const leftY = scratch.y + dy
+  fistsShownBox(state, 1, scratch)
   const rightX = scratch.x + (state.announceSide === 1 ? trembleX : 0)
-  let rightY = scratch.y + dy + (state.announceSide === 1 ? riseDy : 0)
+  let rightY = scratch.y + dy
   if (ending) {
     const t = Math.max(0, show.endingFrame - 4)
     rightY = scratch.y + Math.min(70, Math.round(0.12 * t * t))
@@ -695,19 +690,21 @@ function writeSprites(
   right.h = FISTS_FIST_H
   right.flip = true
 
-  // The caught Echo, held between the two fists while round 2's opening lasts (placeholder shapes).
-  if (!entrance && !ending && state.round === 2 && state.stage === 'stuck' && state.stuckSide !== 0) {
-    const echoX = fistsCaughtEchoX(state.stuckSide)
+  // The caught Echo, held between the two fists from the catch until the opening ends, so it is there
+  // as long as the near fist is a step (placeholder shapes).
+  if (!entrance && !ending && state.round === 2 && state.echoCaught !== null) {
+    const echoX = (leftX + FISTS_FIST_W + rightX) / 2 - FISTS_CAUGHT_ECHO_W / 2
+    const echoY = state.stage === 'clap-after' ? state.echoCaught.y : leftY
     const platform = take(sprites, n++)
     platform.name = 'echo-platform'
     platform.x = echoX
-    platform.y = FISTS_CAUGHT_ECHO_Y
+    platform.y = echoY
     platform.w = FISTS_CAUGHT_ECHO_W
     platform.h = FISTS_CAUGHT_ECHO_H
     const ghost = take(sprites, n++)
     ghost.name = 'echo-ghost'
     ghost.x = echoX + FISTS_CAUGHT_ECHO_W / 2 - 9
-    ghost.y = FISTS_CAUGHT_ECHO_Y - 18
+    ghost.y = echoY - 18
     ghost.w = 18
     ghost.h = 18
   }
@@ -729,11 +726,21 @@ function writeSprites(
       ring.y = FISTS_RING_Y
       ring.w = FISTS_RING_W
       ring.h = FISTS_RING_H
+      // The fists close from both sides: the floor under their whole way is marked too.
+      for (let side = -1; side <= 1; side += 2) {
+        const mark = take(sprites, n++)
+        mark.name = 'fists-ring'
+        mark.x = stripeX(state.targetX + side * (FISTS_CLAP_HALF_W - FISTS_RING_W / 2) - FISTS_RING_W / 2)
+        mark.y = FISTS_RING_Y
+        mark.w = FISTS_RING_W
+        mark.h = FISTS_RING_H
+      }
     } else if (state.round === 3 && (phase === 'charge-announce' || phase === 'charge')) {
-      // Stripes along his way: from his middle to the wall on the side he charges.
-      const from = state.chargeDir < 0 ? FISTS_ROOM_LEFT : FISTS_CENTER_X
-      const to = state.chargeDir < 0 ? FISTS_CENTER_X : FISTS_ROOM_RIGHT
-      for (let x = from; x < to; x += FISTS_RING_W) {
+      // Stripes along his way: from his own back, where his first step still hurts, to the wall.
+      const back = FISTS_CENTER_X - (state.chargeDir * FISTS_CHARGE_W) / 2
+      const way = state.chargeDir < 0 ? back - FISTS_ROOM_LEFT : FISTS_ROOM_RIGHT - back
+      for (let d = 0; d < way; d += FISTS_RING_W) {
+        const x = stripeX(state.chargeDir < 0 ? back - d - FISTS_RING_W : back + d)
         const stripe = take(sprites, n++)
         stripe.name = 'fists-ring'
         stripe.x = x
@@ -767,6 +774,11 @@ function writeSprites(
   for (let i = 0; i < n; i += 1) visible[i] = sprites[i]
   visible.length = n
   return visible as readonly BossSprite[]
+}
+
+/** A mark's x on the floor, moved in from the wall it would reach into. */
+function stripeX(x: number): number {
+  return Math.max(FISTS_ROOM_LEFT, Math.min(FISTS_ROOM_RIGHT - FISTS_RING_W, x))
 }
 
 /** Place one of the hint's sprites. */
