@@ -1,6 +1,7 @@
-// The first look before step 3 of Closing Time: the way on is a ledge out of reach, so Pip leaves his ghost in
-// the shaft beside it as a step. A Glow-Bat in the cave behind the shaft's right wall dives at that ghost and
-// crashes against the wall, one tile beside it, while Pip stands on the ledge on the other side.
+// The first look before step 3 of Closing Time: the way on is a ledge out of reach from the floor, so Pip
+// leaves his ghost in the shaft beside it as a step. A Glow-Bat in the cave behind the shaft's right wall
+// dives at that ghost and crashes against the wall, one tile beside it, while Pip stands on the ledge on the
+// other side. (A sprinting ghost can also reach the cave's roof; the roof is solid and the way on is the ledge.)
 //
 // "It cannot reach Pip" is a sweep: every place Pip's box can be, every ghost he could leave from one, and the
 // bat in every part of its loop when that ghost appears. How it looks is measured too: how many of the useful
@@ -156,10 +157,10 @@ describe('the first look at the Glow-Bat', () => {
     expect(dives).toBeGreaterThan(40)
   })
 
-  it('cannot be passed without a ghost: the ledge is out of reach from the floor, and the roof from the ghost', () => {
-    // A sprint jump rises 88 px, a jump from a standing ghost 68 px, and a ghost hangs up to 68 px high.
+  it('cannot be passed without a ghost: the ledge is out of reach from the floor', () => {
+    // A sprint jump rises 88 px, and the ledge stands 7 rows up. (A sprinting ghost does reach the cave's
+    // roof; the roof is solid and the way on is the ledge, so that route is harmless.)
     expect((FLOOR_ROW - C.lookLedgeRow) * TILE).toBeGreaterThan(88 + 16)
-    expect((FLOOR_ROW - C.lookRoofRow) * TILE).toBeGreaterThan(68 + 68)
   })
 
   it('draws the bat to every ghost left in the shaft in the top half of the jump, and ends right beside it', () => {

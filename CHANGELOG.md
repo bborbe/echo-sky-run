@@ -8,6 +8,14 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: level 3-2, Closing Time, as a shipped level: the accepted room `?level=test-closing-time` with its own rows, doors, bats, wall, look and sound, in the Prism Hollow kit on the `world-3` track. It has its own medal table (author 2423, gold 3231, silver 4038, bronze 4846 frames), a golden replay, and three scripted routes made from the room's own player — the careful clear (2138 f), all three Relic Coins in one run (2797 f), and the fast line with no pause to react (2066 f). Its sign shows the same line of text as the room's, and goes at the same column or ghost. Every warp fires with at least 36% of the Echo's life left, and the toolkit's jitter check passes at 0 to 3 frames late. The room's foot bound gives no time to rising or falling and keeps a 10-frame margin, the ghost search proves it looked at thousands of states, and the first look's test no longer claims the cave roof is out of reach from a sprinting ghost.
+
+- feat: level 3-1, Leave a Light, as a shipped level: the accepted room `?level=test-leave-a-light` with its own rows, wells, look and sound, in the Prism Hollow kit on the `world-3` track. It has its own medal table (author 2175, gold 2900, silver 3625, bronze 4350 frames), a golden replay, and three scripted routes made from the room's own player — the careful clear (1919 f), all three Relic Coins in one run (2184 f), and the fast line with no pause to react (1775 f). Its sign shows the same line of text as the room's. Every warp fires with at least 30% of the Echo's life left, and the toolkit's jitter check passes at 0 to 3 frames late.
+
+- feat: World 3 is in the level list: `WORLD3_PATH` / `WORLD3_AREA` (3-1 to 3-4) join `MAP_AREAS` in `map.ts`, though `?map=1` still draws World 1 only, as it does for World 2. 3-1 opens when the Clockwork Baron is beaten or skipped, alongside 2-1, on new clears and on old saves through `openEarnedWorlds`; `openedBy` now returns every level a clear opens. A world whose path still has unbuilt levels has no last level yet, so clearing 3-2 shows the normal results screen, not the ending; once 3-4 ships with no boss it becomes World 3's last level and takes the ending.
+
 ## v0.40.1
 
 - feat: World 4, Tempest Works, has its own music, "Thunder Shift": a swung work stomp led by the low brass, with a hammer on the beat and horns that answer, 60 seconds without a break. Until World 4's levels are finished only the test room `?level=test-4-1` plays it; no other level sounds different.
