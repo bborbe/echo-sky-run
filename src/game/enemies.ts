@@ -170,10 +170,12 @@ export interface Enemy {
    */
   windup: number
   /**
-   * A shell Pip has just kicked or thrown has not yet been clear of him: it starts overlapping him, so
-   * it cannot hurt him until it has once been free of him. Cleared on the first frame it does not
-   * overlap him; from then on it hurts exactly as any other sliding shell. Optional so a hand-built
-   * fixture of another kind need not carry it; `createEnemy` always sets it.
+   * A shell Pip has just kicked or thrown has not yet been clear of him sideways: it starts over him,
+   * so it cannot hurt him until its x range has once left his, whatever the height. A gap above his
+   * head is not clearance — falling Pip outruns the shell and it drops back into him. Cleared on the
+   * first frame the two x ranges do not overlap; from then on it hurts exactly as any other sliding
+   * shell. Optional so a hand-built fixture of another kind need not carry it; `createEnemy` always
+   * sets it.
    */
   ownThrow?: boolean
   /** The Gust-Wing's path centre, the Glow-Bat's home top edge and the Hook-Gull's hover height; every other enemy ignores it. */
@@ -1258,10 +1260,17 @@ export function stepEnemies(
     // touchShell. Only a sliding shell hurts on contact.
     if (e.mode === 'shell') continue
 
-    // A shell Pip has just kicked or thrown cannot hurt him until it has once been clear of him: it
-    // starts inside him and would otherwise fill its wind-up while still overlapping. The first frame
-    // it does not touch him drops the flag, and from then on it hurts exactly as any other shell.
-    if (e.mode === 'sliding' && e.ownThrow === true && !overlaps(player, enemyBox(e))) e.ownThrow = false
+    // A shell Pip has just kicked or thrown cannot hurt him until it has once been clear of him
+    // sideways: it starts over him and would otherwise fill its wind-up while still on him. A gap
+    // above his head is not clearance — a falling Pip outruns the shell and it drops back into him —
+    // so only its x range leaving his drops the flag, and from then on it hurts exactly as any other
+    // shell.
+    if (
+      e.mode === 'sliding' &&
+      e.ownThrow === true &&
+      (player.x + player.w <= e.x + EPS || player.x >= e.x + e.w - EPS)
+    )
+      e.ownThrow = false
 
     // A Hook-Gull is harmless while it hovers and hurts only in its dive. The lock-on it showed for
     // half a second is the telegraph, so a diving touch needs no further wind-up and hurts from any
