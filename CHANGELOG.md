@@ -8,13 +8,16 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## v0.38.0
+## Unreleased
 
 - feat: the 3-1 test room `?level=test-leave-a-light` gets its Prism Hollow artwork and sound: a glow seed has its own mint picture and its own two sounds (`seed-taken`, `seed-gate`), and the lock on its gate wears the same picture; the sign board shows leaving the ghost, the drop and the return, and the warp hint moves below Pip when it would cover the board; the three wells are told apart by light colour (warm amber, rose), beam colour, slung slabs and decoration; a Spike-Beetle in the cave wears a crown of thorns and a rose glow; Pip growing Super at the midpoint flag shows a short `SUPER` sign; and after a warp back from a lit well the light is seen climbing the shaft to the rim.
 
 - feat: the first plain room of level 3-1 "Leave a Light" is playable at `?level=test-leave-a-light`, unlisted. A glow well's treasure can be a glow seed placed by coordinates (its gate stays open once taken), and a test room can declare its own sign text.
 
 - docs: use the new echo-sky-run checkout path in the improve-loop doc
+
+## v0.38.0
+
 - feat: the test room `?level=test-fists` shows a newcomer the first hit on the Clockwork Baron: where to stand, which key is due and the way onto the lamp; level 1-B itself is unchanged.
 - fix: a key that closes the controls card no longer also skips the Baron's entrance in the test room.
 - fix: in 2-2 the great stack of containers opens again when Pip leaves the raised lift a second time while it is still up or coming down. Before, that second launch was not noticed, and a well-timed ride ended at the closing stack.
