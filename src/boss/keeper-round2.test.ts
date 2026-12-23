@@ -323,7 +323,7 @@ describe('getting out of the ring on foot', () => {
 })
 
 describe('ghost inside the ring', () => {
-  it('the ring fades and he waits; apart again, the ring starts over; the ghost gone, he waits for a new one', () => {
+  it('the ring fades and he waits; apart again, the old ghost is too old and he waits for a new one; a new ghost starts the ring again', () => {
     const { sim, field } = makeSim('small', 192, true)
     const driver = new Driver(sim, field)
     // Jump in place and leave the ghost right where Pip stands, then stand still beside it.
@@ -343,9 +343,33 @@ describe('ghost inside the ring', () => {
     expect(sawRing).toBe(true)
     expect(fadedAt).toBeGreaterThan(0)
     expect(field.state.phase).toBe('ring-fade')
-    // Walk apart: the ring starts over and can lock.
-    for (let i = 0; i < 60 && field.state.phase !== 'ring-follow'; i++) driver.step({ ...STILL, right: true, sprint: true })
+    // Walk apart: the ghost is past 40 f, too old to outlive the normal cage clock (200 f left at
+    // the ring's start), so the ring does not start on it; he waits for a new ghost.
+    for (let i = 0; i < 60 && field.state.phase !== 'cage-wait'; i++) driver.step({ ...STILL, right: true, sprint: true })
+    expect(field.state.phase).toBe('cage-wait')
+    expect(field.state.ringOn).toBe(false)
+    expect(field.state.ringFade).toBe(false)
+    // The old ghost lingers: no ring, no cage, no hammer.
+    for (let i = 0; i < 30; i++) {
+      driver.step(STILL)
+      expect(field.state.cageOn).toBe(false)
+      expect(field.state.ringOn).toBe(false)
+    }
+    // The old ghost gone: still waiting. A new ghost starts the ring again and can lock.
+    for (let i = 0; i < 300 && sim.field.echoes.length > 0; i++) driver.step(STILL)
+    expect(sim.field.echoes).toHaveLength(0)
+    expect(field.state.phase).toBe('cage-wait')
+    driver.step({ ...STILL, jump: true, jumpPressed: true })
+    for (let i = 0; i < 21; i++) driver.step({ ...STILL, jump: true })
+    driver.step({ ...STILL, jump: true, echoPressed: true, echoHeld: true })
+    expect(sim.field.echoes).toHaveLength(1)
     expect(field.state.phase).toBe('ring-follow')
+    let locked = false
+    for (let i = 0; i < 120 && !locked; i++) {
+      driver.step({ ...STILL, left: true, sprint: true })
+      if (field.state.phase === 'ring-stay') locked = true
+    }
+    expect(locked).toBe(true)
     expect(field.state.ringFade).toBe(false)
     // If the ghost is gone instead, he waits for a new one: no cage, no hammer.
     const second = makeSim('small', 192, true)

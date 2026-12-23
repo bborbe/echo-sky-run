@@ -11,10 +11,12 @@ import { KEEPER_GOAL_COL, KEEPER_ROOM_COLS, KEEPER_ROOM_ROWS, KEEPER_SPAWN_COL, 
 import {
   keeperDomeCenterX,
   keeperDomeLit,
+  KEEPER_BODY_W,
   KEEPER_DOME_Y,
   keeperShardsUp,
   keeperStrikeAnnounce,
   KEEPER_FLOOR_Y,
+  KEEPER_ROOM_RIGHT,
   KEEPER_WALL_W,
 } from './keeper.ts'
 import type { KeeperField } from './keeper-field.ts'
@@ -249,6 +251,7 @@ describe('the wall', () => {
     expect(sim.field.echoes).toHaveLength(0)
     expect(sim.player.x).toBeGreaterThanOrEqual(field.state.wallX + KEEPER_WALL_W)
   })
+
 })
 
 describe('too early, too late, no ghost, ghost above or under the dome', () => {
@@ -485,6 +488,88 @@ describe('the second hit', () => {
     expect(sim.player.x).toBeGreaterThanOrEqual(wx + KEEPER_WALL_W)
     expect(sim.deaths).toBe(0)
     expect(field.state.hitsLanded).toBe(1)
+  })
+})
+
+describe('round 1: a death after a first hit in the middle of a push starts again at the right end', () => {
+  const still = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false, echoHeld: false }
+
+  /** Land round 1's first hit from a ghost left at middle `g` (warp `extra` frames after the wall passed it), then stand still until the shards kill Pip. */
+  function hitThenDie(g: number, extra: number): { sim: SimState; field: KeeperField; driver: Driver } {
+    const { sim, field } = makeSim('small', g - 6)
+    const driver = new Driver(sim, field)
+    driver.step({ ...still, jump: true, jumpPressed: true })
+    for (let i = 0; i < 21; i++) driver.step({ ...still, jump: true })
+    driver.step({ ...still, jump: true, echoPressed: true, echoHeld: true })
+    let passedAt = -1
+    for (let i = 0; i < 400; i++) {
+      if (field.state.wallX + KEEPER_WALL_W <= g - 16) {
+        if (passedAt < 0) passedAt = sim.frames
+        if (sim.frames >= passedAt + extra) break
+      }
+      driver.step(still)
+    }
+    for (let i = 0; i < 12; i++) driver.step({ ...still, echoPressed: i === 0, echoHeld: true })
+    expect(sim.warpFired && !sim.warpRefused).toBe(true)
+    // Land on the dome.
+    let holding = false
+    let jumpAt = -1
+    for (let i = 0; i < 200 && field.state.hitsLanded === 0; i++) {
+      const d = keeperDomeCenterX(field.state) - (sim.player.x + 6)
+      if (holding && sim.player.grounded && sim.frames > jumpAt + 2) holding = false
+      const jumpNow = sim.player.grounded && !holding && Math.abs(d) <= Math.max(30, Math.abs(sim.player.vx) * 30)
+      if (jumpNow) {
+        holding = true
+        jumpAt = sim.frames
+      }
+      const want = d - (sim.player.vx * Math.abs(sim.player.vx)) / (2 * 0.09375)
+      const go = Math.abs(want) > 3
+      driver.step({ ...still, left: go && want < 0, right: go && want > 0, jump: jumpNow || holding, jumpPressed: jumpNow, sprint: true })
+    }
+    expect(field.state.hitsLanded).toBe(1)
+    expect(field.state.hp).toBe(1)
+    // Stand still: the next push carries Pip into the right corner and the shards kill him there.
+    for (let i = 0; i < 1200 && sim.deaths === 0; i++) driver.step(still)
+    expect(sim.deaths).toBe(1)
+    return { sim, field, driver }
+  }
+
+  it('the reviewer’s two cases (ghost at 200 and ghost at 170, 10 f later): he starts a new push at the right end facing left, Pip is not inside the wall, the earned hit is kept', () => {
+    for (const c of [{ g: 200, extra: 0 }, { g: 170, extra: 10 }]) {
+      const { sim, field, driver } = hitThenDie(c.g, c.extra)
+      const s = field.state
+      expect(s.round).toBe(1)
+      expect(s.phase).toBe('push-announce')
+      expect(s.dir).toBe(-1)
+      expect(s.bodyX).toBe(KEEPER_ROOM_RIGHT - KEEPER_BODY_W)
+      expect(s.wallX).toBe(s.bodyX - KEEPER_WALL_W)
+      expect(s.startBodyX).toBe(s.bodyX)
+      expect(s.startWallX).toBe(s.wallX)
+      expect(s.wallOn).toBe(true)
+      expect(s.hp).toBe(1)
+      expect(s.hitsLanded).toBe(1)
+      expect(s.pushes).toBeGreaterThanOrEqual(2)
+      // Pip is back at the spawn, in front of the wall and never inside it.
+      expect(insideWall(sim, field), `g ${c.g}`).toBe(false)
+      expect(sim.player.x + PLAYER_W).toBeLessThanOrEqual(s.wallX)
+      // The dome is on the far side of the wall: the next hit needs a new warp.
+      expect(keeperDomeCenterX(s)).toBeGreaterThanOrEqual(s.wallX + KEEPER_WALL_W)
+      // The scripted player lands the second hit with a warp made after the death, never inside the wall.
+      const player = new KeeperPlayer(36, true)
+      let warpedAfter = 0
+      let warpBefore = false
+      let inside = false
+      for (let i = 0; i < 1500 && field.state.hitsLanded < 2; i++) {
+        driver.play(player)
+        if (sim.warpFired && !warpBefore && !sim.warpRefused) warpedAfter += 1
+        warpBefore = sim.warpFired
+        if (insideWall(sim, field)) inside = true
+      }
+      expect(field.state.hitsLanded).toBe(2)
+      expect(sim.deaths).toBe(1)
+      expect(inside).toBe(false)
+      expect(warpedAfter).toBeGreaterThanOrEqual(1)
+    }
   })
 })
 

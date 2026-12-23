@@ -7,7 +7,7 @@
 // wide as the gap between the walls; the glowing mushroom is 16 x 16 and 16 x 8 when flattened. No
 // artwork beyond that. His crystal crown sits on his head in every pose.
 
-import { KEEPER_CAGE_RISE_F, keeperCageHeight } from '../../boss/keeper.ts'
+import { KEEPER_CAGE_RISE_F, KEEPER_CAGE_STUMP_H, keeperCageHeight } from '../../boss/keeper.ts'
 import type { Keys, Mask } from './mask.ts'
 
 export const KEEPER_KEYS: Keys = {
@@ -267,6 +267,19 @@ export const KEEPER_WALL: Mask = crystalBar(128)
 export const KEEPER_CAGE_WALLS: readonly Mask[] = Array.from({ length: KEEPER_CAGE_RISE_F }, (_, i) =>
   crystalBar(keeperCageHeight(i + 1)),
 )
+
+/** The cage wall broken by the hammer in the empty cage: a low stump 16 x 8, flat enough to walk over. */
+export const KEEPER_CAGE_STUMP: Mask = (() => {
+  const g = blank(16, KEEPER_CAGE_STUMP_H)
+  rect(g, 0, 4, 15, KEEPER_CAGE_STUMP_H - 1, 'D')
+  rect(g, 1, 3, 14, KEEPER_CAGE_STUMP_H - 1, 'e')
+  rect(g, 1, 5, 14, KEEPER_CAGE_STUMP_H - 1, 'E')
+  rect(g, 3, 1, 6, 3, 'E')
+  rect(g, 9, 2, 12, 3, 'E')
+  rect(g, 7, 2, 8, 4, 'v')
+  rect(g, 4, 0, 5, 0, 'v')
+  return mask(g)
+})()
 
 /** One animation per rising step, each a single frame: the catalogue keeps one size per animation. */
 export const KEEPER_CAGE_WALL_NAMES: readonly string[] = Array.from(

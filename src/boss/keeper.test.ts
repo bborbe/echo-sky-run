@@ -324,7 +324,7 @@ describe('a death restarts the round he died in, never the fight, and an earned 
     expect(s.pushes).toBe(0)
   })
 
-  it('round 1 after the first hit: the sweep he turned to, his one hit still landed', () => {
+  it('round 1 after the first hit: a new push from his start at the right end, facing left, the earned hit kept', () => {
     const s = createKeeperState()
     steps(s, KEEPER_PUSH_ANNOUNCE_F + 60)
     expect(domeLanding(s)).toBe(true)
@@ -333,13 +333,13 @@ describe('a death restarts the round he died in, never the fight, and an earned 
     steps(s, KEEPER_TURN_F - 21)
     expect(s.phase).toBe('push')
     expect(s.dir).toBe(1)
-    const startBody = s.startBodyX
-    const startWall = s.startWallX
     respawnKeeper(s)
     expect(s.phase).toBe('push-announce')
-    expect(s.dir).toBe(1)
-    expect(s.bodyX).toBe(startBody)
-    expect(s.wallX).toBe(startWall)
+    expect(s.dir).toBe(-1)
+    expect(s.bodyX).toBe(KEEPER_ROOM_RIGHT - KEEPER_BODY_W)
+    expect(s.wallX).toBe(s.bodyX - KEEPER_WALL_W)
+    expect(s.startBodyX).toBe(s.bodyX)
+    expect(s.startWallX).toBe(s.wallX)
     expect(s.wallOn).toBe(true)
     expect(s.hp).toBe(1)
     expect(s.hitsLanded).toBe(1)
@@ -617,7 +617,7 @@ describe('round 2: the cage', () => {
     expect(t.phase).toBe('cage-wait')
   })
 
-  it('ghost and Pip too close: the ring fades and he waits until they are apart', () => {
+  it('ghost and Pip too close: the ring fades and he waits; apart again, a ghost too old for the full clock waits for a new one', () => {
     const s = createKeeperState()
     startKeeperRound2(s)
     // Pip stands at the ghost's own middle: the ring follows him but cannot lock (ghost too close).
@@ -632,14 +632,66 @@ describe('round 2: the cage', () => {
     for (let i = 0; i < 30; i += 1) stepKeeper(s, near.px, near.py, near.pw, near.ph, GHOST_192)
     expect(s.phase).toBe('ring-fade')
     expect(s.cageOn).toBe(false)
-    // Apart: the ring starts over.
+    // Apart: the ghost is past 40 f old, so it would not outlive the normal clock (hammer at 238,
+    // ghost gone at 240). The ring does not start; he waits for a new ghost, as he does without one.
+    expect(s.ghostAge).toBeGreaterThan(KEEPER_RING_WAIT_F)
     stepKeeper(s, 260, 178, 12, 14, GHOST_192)
-    expect(s.phase).toBe('ring-follow')
+    expect(s.phase).toBe('cage-wait')
     expect(s.ringFade).toBe(false)
-    // The ghost gone: he waits for a new one.
+    expect(s.ringOn).toBe(false)
+    // The old ghost lingers: still waiting, no ring, no cage, no hammer.
+    for (let i = 0; i < 30; i += 1) {
+      stepKeeper(s, 260, 178, 12, 14, GHOST_192)
+      expect(s.phase).toBe('cage-wait')
+      expect(s.ringOn).toBe(false)
+      expect(s.cageOn).toBe(false)
+    }
+    // The old ghost gone: still waiting.
     stepKeeper(s, 260, 178, 12, 14, [])
     expect(s.phase).toBe('cage-wait')
+    // A new ghost: the ring starts at once and follows.
+    stepKeeper(s, 260, 178, 12, 14, GHOST_192)
+    expect(s.phase).toBe('ring-follow')
+    expect(s.ghostAge).toBe(0)
+  })
+
+  it('a long-life ghost past 40 f still runs the ring when it has 200 f or more left, at its real age', () => {
+    const s = createKeeperState()
+    startKeeperRound2(s)
+    const near = { px: 186, py: 178, pw: 12, ph: 14 }
+    // A 360 f Echo: the fade comes at ghostAge 110 with 250 f still left (>= the normal 200).
+    const long = [{ x: 176, y: 129, w: 32, life: 250 }]
+    for (let i = 0; i < KEEPER_RING_WAIT_F + KEEPER_RING_FOLLOW_F + KEEPER_RING_GRACE_F + 40; i += 1) {
+      stepKeeper(s, near.px, near.py, near.pw, near.ph, long)
+    }
+    expect(s.phase).toBe('ring-fade')
+    expect(s.ghostAge).toBeGreaterThan(KEEPER_RING_WAIT_F)
+    // Apart again: the ring starts with the ghost's real age kept, not reset to 40, and the blow
+    // lands while the ghost is still alive.
+    stepKeeper(s, 260, 178, 12, 14, long)
+    expect(s.phase).toBe('ring-follow')
+    expect(s.ringFade).toBe(false)
+    expect(s.ghostAge).toBeGreaterThan(KEEPER_RING_WAIT_F + KEEPER_RING_FOLLOW_F)
+    let life = 250
+    let blowAt = -1
+    for (let i = 0; i < 400 && phaseOf(s) !== 'burst'; i += 1) {
+      life -= 1
+      stepKeeper(s, 260, 178, 12, 14, [{ x: 176, y: 129, w: 32, life }])
+      if (phaseOf(s) === 'burst' && blowAt < 0) blowAt = life
+    }
+    expect(s.phase).toBe('burst')
+    expect(blowAt).toBeGreaterThan(0)
+  })
+
+  it('a ghost already too old when the ring would appear waits for a new ghost', () => {
+    const s = createKeeperState()
+    startKeeperRound2(s)
+    const away = { px: 260, py: 178, pw: 12, ph: 14 }
+    // Adopted at ghostAge 0 with only 150 f left: at ghostAge 40 it cannot outlive the normal clock.
+    for (let i = 0; i < KEEPER_RING_WAIT_F + 3; i += 1) stepKeeper(s, away.px, away.py, away.pw, away.ph, [{ x: 176, y: 129, w: 32, life: 150 - i }])
+    expect(s.phase).toBe('cage-wait')
     expect(s.ringOn).toBe(false)
+    expect(s.cageOn).toBe(false)
   })
 
   it('a warp before the walls are up: the ring starts again and needs a new ghost', () => {

@@ -140,6 +140,7 @@ import { DRIFT_POST, WORLD2_KEYS } from './world2.ts'
 import { STORMWRIGHT_HULL, STORMWRIGHT_KEYS } from './stormwright.ts'
 import {
   KEEPER_BODY,
+  KEEPER_CAGE_STUMP,
   KEEPER_CAGE_WALLS,
   KEEPER_CAGE_WALL_NAMES,
   KEEPER_CORNER_GLOW,
@@ -514,6 +515,7 @@ const DRAWN: readonly Animation[] = [
     frames: [mask],
     moves: false,
   })),
+  { name: 'keeper-cage-stump', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_CAGE_STUMP], moves: false },
   { name: 'keeper-hammer', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_HAMMER], moves: false },
   { name: 'keeper-mushroom', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_MUSHROOM], moves: false },
   { name: 'keeper-mushroom-flat', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_MUSHROOM_FLAT], moves: false },
