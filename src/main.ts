@@ -5,7 +5,7 @@ import { createAutopilotDriver } from './autopilot-driver.ts'
 import { createImperfectDriver } from './toolkit/imperfect.ts'
 import { IMPERFECT_DEFAULT_LEVEL, imperfectPlacementsFor, imperfectPlays, imperfectRefusal } from './levels/imperfect-levels.ts'
 import { autopilotDecision, type AutopilotDecision } from './toolkit/autopilot.ts'
-import { SoundWatcher } from './audio/events.ts'
+import { roomSoundsOf, SoundWatcher } from './audio/events.ts'
 import { HarbourWatch, SIGNAL_NOTE } from './game/harbour-watch.ts'
 import { WORLD1_EVENTS } from './audio/recipes.ts'
 import { musicTrackFor, type MusicTrack } from './audio/score.ts'
@@ -16,8 +16,9 @@ import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
 import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
-import { FISTS_CENTER_X, FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y, FISTS_LAMP_Y } from './boss/fists.ts'
+import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
 import { FISTS_ENTRANCE_LAND_F } from './boss/fists-entrance.ts'
+import { createFistsWinner, fistsFallCue, fistsWinner } from './boss/fists-fall.ts'
 import { timedDoorOpen } from './game/timed-door.ts'
 import { movingWallX } from './game/walls.ts'
 import type { BossField } from './boss/field.ts'
@@ -37,6 +38,9 @@ import type { GhostView } from './render/world.ts'
 import { bossViewOf } from './render/boss-view.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
 import { artKitFor } from './levels/art-kit.ts'
+import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
+import { VIEW_H } from './render/camera.ts'
+import { doorBoardBox } from './render/closing-draw.ts'
 import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
@@ -47,7 +51,9 @@ import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHa
 import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
+import { stepPlayer } from './physics/player.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
+import { fistsJuice } from './render/fists-juice.ts'
 import { ECHO_REFUSED_TEXT, Juice, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
 import { WarpFx } from './render/warp-fx.ts'
 import { skyColourAt } from './render/parallax.ts'
@@ -432,6 +438,10 @@ const gamepad = mountGamepad(navigator, {
 
 /** Set once the sign's hint has been shown for this run, so walking past twice does not repeat it. */
 let signShown = false
+/** The sign's line while it is up, for a room that takes it down early (`hintGoneAtCol`). */
+let signHintEl: HTMLDivElement | null = null
+/** That line hangs under its board, so it belongs to this run of the level and goes with it. */
+let signHintIsCaption = false
 /** The hint stone's popup, kept between frames so it can follow Pip instead of timing out. */
 let hintEl: HTMLDivElement | null = null
 
@@ -449,11 +459,41 @@ function showSignHint(): void {
   el.id = 'echo-hint'
   // The level's own lesson when it declares one; 1-1's platform hint otherwise.
   el.textContent = levelHint() ?? ECHO_HINT
-  el.style.cssText =
-    'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
-    'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
+  el.style.cssText = signLineStyle(artKitFor(currentLevel))
   document.body.append(el)
+  signHintEl = el
+  signHintIsCaption = isCaption(artKitFor(currentLevel))
   setTimeout(() => el.remove(), 6000)
+}
+
+/** Take the sign's line down once Pip has reached the column the room names; every other level keeps its 6 s. */
+function updateSignHint(sim: SimState): void {
+  if (signHintEl === null) return
+  if (!signLineDone(findTestRoom(currentLevel), sim.player.x, sim.field.echoes)) return
+  signHintEl.remove()
+  signHintEl = null
+}
+
+/** A caption has no board left to hang under once the level starts over. Every other level's line keeps its 6 s. */
+function dropSignCaption(): void {
+  if (!signHintIsCaption) return
+  signHintEl?.remove()
+  signHintEl = null
+  signHintIsCaption = false
+}
+
+/** Keep a caption under its board on the frame just drawn, and off a menu. Every other level's line stands still. */
+function placeSignHint(sim: SimState): void {
+  if (signHintEl === null || sim.sign === null || !signHintIsCaption) return
+  signHintEl.style.visibility = isPaused() ? 'hidden' : 'visible'
+  const at = captionAt(
+    doorBoardBox(sim.sign.x, sim.sign.y + TILE),
+    { x: renderer.drawnCameraX, y: renderer.drawnCameraY },
+    { w: signHintEl.offsetWidth, h: signHintEl.offsetHeight },
+    { w: window.innerWidth, h: window.innerHeight },
+    VIEW_H,
+  )
+  signHintEl.style.transform = `translate(${at.x}px,${at.y}px)`
 }
 
 /**
@@ -615,6 +655,7 @@ function newSim(): SimState {
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
   const kit = artKitFor(currentLevel)
   sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
+  sounds.room = roomSoundsOf(kit)
   if (spawnPoint !== null) {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
@@ -657,6 +698,10 @@ const stompFacts: StompFact[] = []
 /** FISTS: the short clear ending has begun, and it has finished. Reset with the run. */
 let fistsEndingStarted = false
 let fistsEndingDone = false
+/** FISTS: a key was pressed while he falls; the next step shortens the fall. */
+let fistsFallSkipped = false
+/** What Pip does while the Baron falls: he steps aside, looks on and cheers. */
+const fistsPip = createFistsWinner()
 
 /**
  * One fixed step of the game plus everything drawn off it: the pose, then the juice. The frame loop
@@ -680,7 +725,21 @@ function advance(input: SimInput): void {
   }
   // FISTS: the short clear ending after the winning hit, before the results screen.
   if (sim.goalReached && fistsEndingStarted && sim.boss !== null && sim.boss.stepEnding !== undefined) {
-    if (!sim.boss.stepEnding()) fistsEndingDone = true
+    if (!sim.boss.stepEnding(fistsFallSkipped)) fistsEndingDone = true
+    fistsFallSkipped = false
+    const fall = sim.boss.status()
+    const fallFrame = fall.endingFrame ?? -1
+    const bossX = fall.bossX ?? sim.player.x
+    const cue = fistsFallCue(fallFrame)
+    if (cue !== null) audio.play(cue)
+    if (cue === 'fists-win') juice.fistsBurst(bossX, FISTS_FLOOR_Y)
+    // The run is over, but Pip still comes down from the winning jump, and he has something to cheer about.
+    const pip = sim.player
+    prevX = pip.x
+    prevY = pip.y
+    fistsWinner(fallFrame, bossX, pip.x + PLAYER_W / 2, pip.vx, pip.grounded, settings.reducedMotion, fistsPip)
+    stepPlayer(pip, fistsPip.input, map)
+    animator.update({ vx: pip.vx, vy: pip.vy, grounded: pip.grounded, inputDir: fistsPip.look, climbing: false, cheering: fistsPip.cheers })
     juice.tick()
     return
   }
@@ -730,15 +789,7 @@ function advance(input: SimInput): void {
   const bossAfter = sim.boss === null ? null : sim.boss.status()
   const baronHit = sim.boss !== null && baronHitThisStep(bossHitsBefore, bossAfter === null ? 0 : bossAfter.hitsLanded)
   if (baronHit && bossAfter?.ownHitSound !== true) audio.play('baron-hit')
-  if (bossAfter !== null && bossBefore !== null && bossAfter.clangs !== undefined) {
-    if (bossAfter.clangs > (bossBefore.clangs ?? 0)) juice.fistsClang(FISTS_CENTER_X, FISTS_LAMP_Y)
-    if ((bossAfter.clonks ?? 0) > (bossBefore.clonks ?? 0)) juice.fistsClonk(FISTS_CENTER_X, FISTS_FLOOR_Y - 60)
-    if (bossAfter.telegraph === 'slam' && bossBefore.telegraph !== 'slam') {
-      let ringX = FISTS_CENTER_X
-      for (const s of bossAfter.sprites ?? []) if (s.name === 'fists-ring') ringX = s.x + s.w / 2
-      juice.fistsSlam(ringX, FISTS_FLOOR_Y)
-    }
-  }
+  if (bossAfter !== null && bossBefore !== null) fistsJuice(juice, bossBefore, bossAfter)
 
   // Record the section splits this step crossed. Both the frame loop and the browser check's seam
   // come through here, so a seam-driven run splits the same way a played one does.
@@ -821,7 +872,6 @@ function advance(input: SimInput): void {
   if (sim.goalReached && !fistsEndingStarted && sim.boss !== null && sim.boss.beginEnding !== undefined) {
     fistsEndingStarted = true
     sim.boss.beginEnding()
-    audio.play('fists-defeat')
   }
 }
 
@@ -903,8 +953,10 @@ function resetGame(): void {
   tick = 0
   recorded = false
   signShown = false
+  dropSignCaption()
   fistsEndingStarted = false
   fistsEndingDone = false
+  fistsFallSkipped = false
   sectionBounds = sectionBoundsFor(currentLevel)
   sectionSplits = sectionBounds.map(() => null)
   runSummary = null
@@ -1282,6 +1334,7 @@ window.addEventListener('keydown', (event) => {
       bindings: settings.bindings,
       deathRecorder: deathRecorder !== null,
       entrance: sim.boss !== null && sim.boss.status().entrance === true,
+      fall: sim.goalReached && fistsEndingStarted && !fistsEndingDone,
     },
     event.code,
     {
@@ -1310,6 +1363,10 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault()
       sim.boss?.entranceStep?.(true)
       if (isLevelKey(settings.bindings, event.code)) held.add(event.code)
+      return
+    case 'skip-fall':
+      event.preventDefault()
+      fistsFallSkipped = true
       return
     case 'controls':
       event.preventDefault()
@@ -1527,6 +1584,7 @@ function frame(now: number): void {
     signShown = true
     if (showsSignText(currentLevel)) showSignHint()
   }
+  updateSignHint(sim)
   // The hint stone's line, up while Pip is near it.
   updateHintStone(sim)
 
@@ -1675,6 +1733,7 @@ function frame(now: number): void {
     menu: controls.visible() ? null : menuView(),
     preview: previewWorld(),
   })
+  placeSignHint(sim)
 
   pushOverlay(frameStats(frameMs, steps))
 

@@ -5,6 +5,7 @@
 //
 //   E2E_URL   page to drive (default: the local `vite preview` build)
 //   SHOT_PATH where to write the screenshot (default: /tmp/echo-sky-run-1-1.png)
+//   E2E_PART  run one of the three parts only: 1, 2 or 3 (default: all of them)
 //
 // The browser is launched muted: audio on the operator's speakers is a defect, not noise.
 
@@ -27,6 +28,17 @@ const SHOT_PATH = process.env.SHOT_PATH || '/tmp/echo-sky-run-1-1.png'
 // The save keys the current layouts' best times are stored under.
 const BEST_1_1 = timesKey('1-1')
 const BEST_1_3 = timesKey('1-3')
+
+// The check runs in PARTS parts, each about a third of the time, so CI can run them side by side. E2E_PART
+// picks one; without it, all of them run in one go. A part starts with a fresh browser and an empty save, so
+// it may use only what is declared above the `try`, never what an earlier part declared or left on the page.
+const PARTS = 3
+const PART = process.env.E2E_PART ? Number(process.env.E2E_PART) : null
+if (PART !== null && !(Number.isInteger(PART) && PART >= 1 && PART <= PARTS)) {
+  console.log(`FAIL  E2E_PART must be 1 to ${PARTS}, not "${process.env.E2E_PART}"`)
+  process.exit(1)
+}
+const inPart = (part) => PART === null || PART === part
 
 // The meadow kit's sky, one colour per screen row, from the game's own palette. The palette reads the level
 // catalogue through Vite's `import.meta.glob`, so Vite has to load it.
@@ -181,7 +193,139 @@ function stripProblems(shot) {
   return problems
 }
 
+// One clear through the seam. `idleFrames` stands still at the spawn first, which adds exactly that
+// many frames to the timer — how the slow clear lands above a threshold without touching the level.
+// `inputs` plays another run than the level's own route.
+const clearLevel = (idleFrames, inputs = null) =>
+  page.evaluate(
+    ({ idleFrames, inputs: given }) => {
+      const game = window.__echoSkyRun
+      game.reset()
+      for (let i = 0; i < idleFrames; i++) game.step({})
+      let echoesPlaced = 0
+      let previousEchoes = game.state().echoes
+      const inputs = given ?? game.routeInputs()
+      for (let i = 0; i < inputs.length; i++) {
+        const next = game.step(inputs[i])
+        if (next.echoes > previousEchoes) echoesPlaced += 1
+        previousEchoes = next.echoes
+        if (next.goalReached) return { won: true, frames: next.frames, echoesPlaced }
+        if (next.deaths > 0) return { won: false, died: true, frames: next.frames }
+      }
+      return { won: false, timedOut: true }
+    },
+    { idleFrames, inputs },
+  )
+
+// A section line reads `S1 0:12.3 -4.5`: its time, then the delta against the stored best. Every section of
+// a played run takes time, so a 0.0 in the first place is a section the run was never seen to cross.
+const everySectionTimed = (lines) => lines.length === 4 && lines.every((line) => /^S\d \d+:\d\d\.\d /.test(line) && !/ 0:00\.0 /.test(line))
+const everySectionGained = (lines) => everySectionTimed(lines) && lines.every((line) => /\s-\d+\.\d$/.test(line) && !line.endsWith(' -0.0'))
+
+const readResults = () =>
+  page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    lines: window.__echoSkyRun.overlayLines(),
+    results: window.__echoSkyRun.results(),
+  }))
+
+const openFrozen = async (query) => {
+  await page.goto(`${URL}${query}&freeze=1`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.evaluate(() => window.__echoSkyRun.hideControls())
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+}
+
+// The seam rule on a level that ships: taller than the screen, so screen row = world row - cameraY,
+// and drawn with the meadow kit. That kit rounds each outer corner of the ground by exactly three
+// pixels (`drawSolidCell` in src/render/art/meadow.ts); those are the only ones let through here, and
+// only where both sides of the corner are open. Every other pixel of a solid tile must be opaque.
+const flightSeams = async (query) => {
+  await openFrozen(query)
+  return page.evaluate(() => {
+    const api = window.__echoSkyRun
+    const game = document.querySelector('#game')
+    const { data } = game.getContext('2d').getImageData(0, 0, game.width, game.height)
+    const camX = api.cameraX()
+    const camY = api.cameraY()
+    const tiles = api.tiles()
+    const open = (c, r) => tiles[r]?.[c] !== undefined && tiles[r][c] !== '#' && tiles[r][c] !== '?'
+    let holes = 0
+    let checked = 0
+    let rounded = 0
+    for (let row = 0; row < tiles.length; row++) {
+      for (let col = 0; col < tiles[row].length; col++) {
+        if (tiles[row][col] !== '#') continue
+        for (let ly = 0; ly < 16; ly++) {
+          for (let lx = 0; lx < 16; lx++) {
+            const x = col * 16 + lx - camX
+            const y = row * 16 + ly - camY
+            if (x < 0 || y < 0 || x >= game.width || y >= game.height) continue
+            checked++
+            if (data[(y * game.width + x) * 4 + 3] === 255) continue
+            const dx = Math.min(open(col - 1, row) ? lx : 16, open(col + 1, row) ? 15 - lx : 16)
+            const dy = Math.min(open(col, row - 1) ? ly : 16, open(col, row + 1) ? 15 - ly : 16)
+            if (dx + dy < 2) rounded++
+            else holes++
+          }
+        }
+      }
+    }
+    return { camY, holes, checked, rounded }
+  })
+}
+
+// Flicker, running: the ground's top row, between two columns of a level, moves only with the camera, step by step.
+const runFlicker = async (query, row, fromCol, toCol) => {
+  await openFrozen(query)
+  return page.evaluate(async ({ row, fromCol, toCol }) => {
+    const api = window.__echoSkyRun
+    const game = document.querySelector('#game')
+    const ctx = game.getContext('2d')
+    let prev = null
+    let moved = 0
+    let compared = 0
+    let mismatched = 0
+    for (let i = 0; i < 45; i++) {
+      api.step({ right: true })
+      api.hold()
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      const cam = { x: api.drawnCameraX(), y: api.drawnCameraY() }
+      const { data } = ctx.getImageData(0, 0, game.width, game.height)
+      if (prev !== null) {
+        if (cam.x !== prev.cam.x) moved++
+        // One world row between two columns: the ground's own top row.
+        let best = Infinity
+        for (const slip of [-1, 0, 1]) {
+          let bad = 0
+          let n = 0
+          for (let wy = row * 16; wy < (row + 1) * 16; wy++) {
+            for (let wx = fromCol * 16 + 4; wx < (toCol + 1) * 16 - 4; wx++) {
+              const ax = wx - prev.cam.x
+              const bx = wx - cam.x - slip
+              const ay = wy - prev.cam.y
+              const by = wy - cam.y
+              if (Math.min(ax, bx, ay, by) < 0 || Math.max(ax, bx) >= game.width || Math.max(ay, by) >= game.height) continue
+              n++
+              const a = (ay * game.width + ax) * 4
+              const b = (by * game.width + bx) * 4
+              for (let c = 0; c < 4; c++) if (prev.data[a + c] !== data[b + c]) { bad++; break }
+            }
+          }
+          if (slip === 0) compared += n
+          best = Math.min(best, bad)
+        }
+        mismatched += best
+      }
+      prev = { cam, data }
+    }
+    return { moved, compared, mismatched }
+  }, { row, fromCol, toCol })
+}
+
 try {
+  // The parts are not indented, so that a branch which adds a check still merges cleanly.
+  if (inPart(1)) {
   const response = await page.goto(URL, { waitUntil: 'load' })
   check(response?.status() === 200, 'page returns 200', `status=${response?.status()}`)
 
@@ -1148,42 +1292,6 @@ try {
     if (frames <= thresholds.bronze) return 'BRONZE'
     return null
   }
-
-  // One clear through the seam. `idleFrames` stands still at the spawn first, which adds exactly that
-  // many frames to the timer — how the slow clear lands above a threshold without touching the level.
-  // `inputs` plays another run than the level's own route.
-  const clearLevel = (idleFrames, inputs = null) =>
-    page.evaluate(
-      ({ idleFrames, inputs: given }) => {
-        const game = window.__echoSkyRun
-        game.reset()
-        for (let i = 0; i < idleFrames; i++) game.step({})
-        let echoesPlaced = 0
-        let previousEchoes = game.state().echoes
-        const inputs = given ?? game.routeInputs()
-        for (let i = 0; i < inputs.length; i++) {
-          const next = game.step(inputs[i])
-          if (next.echoes > previousEchoes) echoesPlaced += 1
-          previousEchoes = next.echoes
-          if (next.goalReached) return { won: true, frames: next.frames, echoesPlaced }
-          if (next.deaths > 0) return { won: false, died: true, frames: next.frames }
-        }
-        return { won: false, timedOut: true }
-      },
-      { idleFrames, inputs },
-    )
-
-  // A section line reads `S1 0:12.3 -4.5`: its time, then the delta against the stored best. Every section of
-  // a played run takes time, so a 0.0 in the first place is a section the run was never seen to cross.
-  const everySectionTimed = (lines) => lines.length === 4 && lines.every((line) => /^S\d \d+:\d\d\.\d /.test(line) && !/ 0:00\.0 /.test(line))
-  const everySectionGained = (lines) => everySectionTimed(lines) && lines.every((line) => /\s-\d+\.\d$/.test(line) && !line.endsWith(' -0.0'))
-
-  const readResults = () =>
-    page.evaluate(() => ({
-      screen: window.__echoSkyRun.screen(),
-      lines: window.__echoSkyRun.overlayLines(),
-      results: window.__echoSkyRun.results(),
-    }))
 
   const slowRun = await clearLevel(400)
   await resultsOpen(page)
@@ -2227,13 +2335,6 @@ try {
   // ---- style C: what goal SC2 lists as defects, and that the juice is actually wired ----------
   // Every probe reads the real canvases. The play canvas is logical pixels (viewW × 224); the
   // painted #sky canvas is BG_SCALE (3) times that.
-  const openFrozen = async (query) => {
-    await page.goto(`${URL}${query}&freeze=1`, { waitUntil: 'load' })
-    await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-    await page.evaluate(() => window.__echoSkyRun.hideControls())
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-  }
-
   // The exact-pixel probes run on the retired flat 1-1: one screen tall, so world and screen rows are the
   // same, and drawn in the base theme the numbers below were measured on.
   await openFrozen('?level=test-old-1-1&x=236&y=178')
@@ -2311,44 +2412,6 @@ try {
     JSON.stringify(feet),
   )
 
-  // The same two rules on the 1-1 that ships: taller than the screen, so screen row = world row - cameraY,
-  // and drawn with the meadow kit. That kit rounds each outer corner of the ground by exactly three
-  // pixels (`drawSolidCell` in src/render/art/meadow.ts); those are the only ones let through here, and
-  // only where both sides of the corner are open. Every other pixel of a solid tile must be opaque.
-  const flightSeams = async (query) => {
-    await openFrozen(query)
-    return page.evaluate(() => {
-      const api = window.__echoSkyRun
-      const game = document.querySelector('#game')
-      const { data } = game.getContext('2d').getImageData(0, 0, game.width, game.height)
-      const camX = api.cameraX()
-      const camY = api.cameraY()
-      const tiles = api.tiles()
-      const open = (c, r) => tiles[r]?.[c] !== undefined && tiles[r][c] !== '#' && tiles[r][c] !== '?'
-      let holes = 0
-      let checked = 0
-      let rounded = 0
-      for (let row = 0; row < tiles.length; row++) {
-        for (let col = 0; col < tiles[row].length; col++) {
-          if (tiles[row][col] !== '#') continue
-          for (let ly = 0; ly < 16; ly++) {
-            for (let lx = 0; lx < 16; lx++) {
-              const x = col * 16 + lx - camX
-              const y = row * 16 + ly - camY
-              if (x < 0 || y < 0 || x >= game.width || y >= game.height) continue
-              checked++
-              if (data[(y * game.width + x) * 4 + 3] === 255) continue
-              const dx = Math.min(open(col - 1, row) ? lx : 16, open(col + 1, row) ? 15 - lx : 16)
-              const dy = Math.min(open(col, row - 1) ? ly : 16, open(col, row + 1) ? 15 - ly : 16)
-              if (dx + dy < 2) rounded++
-              else holes++
-            }
-          }
-        }
-      }
-      return { camY, holes, checked, rounded }
-    })
-  }
   const valleySeams = await flightSeams('?level=1-1&x=900&y=322')
   const roofSeams = await flightSeams('?level=1-1&x=800&y=66')
   check(
@@ -2672,6 +2735,9 @@ try {
     JSON.stringify(squash),
   )
 
+  }
+
+  if (inPart(2)) {
   // ---- sound (spec § 9 Sound, goal SC3) ------------------------------------------------------
   // Every page below loads with ?audiolog=1. The traces are pooled across pages: the union must hold
   // all 17 events 1-1 can raise, each started on the effects bus (played: true) with its own recipe.
@@ -3802,53 +3868,6 @@ try {
   const wayChimes = await countWayChimes(page, URL)
   check(holdsWayChimeRule(wayChimes), WAY_CHIME_RULE, JSON.stringify(wayChimes))
 
-  // Flicker, running: over the square, the ground's top row moves only with the camera, step by step.
-  const runFlicker = async (query, row, fromCol, toCol) => {
-    await openFrozen(query)
-    return page.evaluate(async ({ row, fromCol, toCol }) => {
-      const api = window.__echoSkyRun
-      const game = document.querySelector('#game')
-      const ctx = game.getContext('2d')
-      let prev = null
-      let moved = 0
-      let compared = 0
-      let mismatched = 0
-      for (let i = 0; i < 45; i++) {
-        api.step({ right: true })
-        api.hold()
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-        const cam = { x: api.drawnCameraX(), y: api.drawnCameraY() }
-        const { data } = ctx.getImageData(0, 0, game.width, game.height)
-        if (prev !== null) {
-          if (cam.x !== prev.cam.x) moved++
-          // One world row between two columns: the ground's own top row.
-          let best = Infinity
-          for (const slip of [-1, 0, 1]) {
-            let bad = 0
-            let n = 0
-            for (let wy = row * 16; wy < (row + 1) * 16; wy++) {
-              for (let wx = fromCol * 16 + 4; wx < (toCol + 1) * 16 - 4; wx++) {
-                const ax = wx - prev.cam.x
-                const bx = wx - cam.x - slip
-                const ay = wy - prev.cam.y
-                const by = wy - cam.y
-                if (Math.min(ax, bx, ay, by) < 0 || Math.max(ax, bx) >= game.width || Math.max(ay, by) >= game.height) continue
-                n++
-                const a = (ay * game.width + ax) * 4
-                const b = (by * game.width + bx) * 4
-                for (let c = 0; c < 4; c++) if (prev.data[a + c] !== data[b + c]) { bad++; break }
-              }
-            }
-            if (slip === 0) compared += n
-            best = Math.min(best, bad)
-          }
-          mismatched += best
-        }
-        prev = { cam, data }
-      }
-      return { moved, compared, mismatched }
-    }, { row, fromCol, toCol })
-  }
   const squareRun = await runFlicker('?level=1-3&x=590&y=338', 22, 36, 44)
   check(
     squareRun.moved > 5 && squareRun.compared > 1000 && squareRun.mismatched === 0,
@@ -3856,6 +3875,9 @@ try {
     JSON.stringify(squareRun),
   )
 
+  }
+
+  if (inPart(3)) {
   // ---- level 1-S, the secret vault, driven deterministically ----------------------------------
   // Two Echo gaps, thirteen tiles each, past a sprint jump's reach: the level is a chain of Echo
   // bridges. The driver holds the sprint and offers the sprint placements in order, exactly as
@@ -5012,6 +5034,8 @@ try {
     'a blocked-spot warp leaves Pip exactly where he was',
     `before=${JSON.stringify(warpBlocked.before)} after=${JSON.stringify(warpBlocked.after)}`,
   )
+
+  }
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
 } catch (err) {
