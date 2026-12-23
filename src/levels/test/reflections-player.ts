@@ -462,13 +462,13 @@ export class ReflectionsPlayer {
     const overIt = behind && feet <= C.lowerGallery * TILE + 1 && feet > C.slabs5[3] * TILE + 1 && Math.abs(cx - sx) < 40
     const near = Math.hypot(sx - cx, slime.y + 8 - (feet - p.h / 2)) < MIRROR_SLIME_RANGE - 12
     const ghost = sim.field.echoes[0]
-    if (((above && near) || overIt || this.hopping) && ghost === undefined) return this.leaveGhost(sim, above ? (C.chimney5 - 1) * TILE + 13 : p.x)
+    if (((above && near) || overIt || (this.hopping && !p.grounded && this.airF <= this.tapF)) && ghost === undefined) return this.leaveGhost(sim, above ? (C.chimney5 - 1) * TILE + 13 : p.x)
     if (ghost !== undefined && ((above && near) || overIt)) {
       const from = ghost.x + 10 + (above || sx > ghost.x + 16 ? 24 : -24)
       return this.stand(sim, from, 3) ?? (this.reacted() ? this.warp() : {})
     }
     // In the shaft before the gate: down on it.
-    if (Math.abs(sx - (C.shaft5 + 0.5) * TILE) < 8 && cx > C.rim5.col * TILE && feet > C.lowerGallery * TILE) return RIGHT
+    if (Math.abs(sx - (C.shaft5 + 0.5) * TILE) < 8 && slime.y > C.gateFloor5 * TILE && cx > C.rim5.col * TILE && feet > C.lowerGallery * TILE) return RIGHT
     if (Math.abs(slime.y + slime.h - feet) < 2 || (Math.abs(sx - cx) < 60 && Math.abs(slime.y + slime.h - feet) < 40 && !p.grounded)) return this.goAt(sim, slime)
     return null
   }
