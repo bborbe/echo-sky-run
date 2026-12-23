@@ -185,9 +185,14 @@ export function worldClearLine(world: string | undefined): string | null {
 /** Rows are this far apart, so a menu never crowds and the panel height is arithmetic. */
 const ROW_H = 12
 
-/** The scroll signs above and below the rows, drawn with the menu's own pixel font. */
+/** The scroll signs' names in the overlay line log, and their pixel shapes at the right edge. */
 const SCROLL_UP_SIGN = '▲'
 const SCROLL_DOWN_SIGN = '▼'
+const SCROLL_SIGN_W = 7
+const SCROLL_SIGN_H = 5
+/** Free pixels kept between a scroll sign and the nearest tile or text. */
+const SCROLL_SIGN_GAP = 3
+const SCROLL_SIGN_ROWS: readonly string[] = ['...#...', '..###..', '.#####.', '#######', '#######']
 /** A tile scrolled out of view: zero height, so the mouse can never hit it. */
 const ZERO_ROW: RowBox = { x: 0, y: 0, w: 0, h: 0 }
 
@@ -484,6 +489,21 @@ export class Renderer {
     return this.previewPipLive ? { ...this.previewPip } : null
   }
 
+  /** The tile view's scroll signs and its title and hint boxes, for the browser check's clearance. */
+  scrollSigns(): {
+    up: { x: number; y: number; w: number; h: number } | null
+    down: { x: number; y: number; w: number; h: number } | null
+    title: { x: number; y: number; w: number; h: number }
+    hint: { x: number; y: number; w: number; h: number }
+  } {
+    return {
+      up: this.signUpOn ? { ...this.signUpBox } : null,
+      down: this.signDownOn ? { ...this.signDownBox } : null,
+      title: { ...this.signTitleBox },
+      hint: { ...this.signHintBox },
+    }
+  }
+
   /** One line of pixel text, its top-left on whole pixels, every glyph pixel a palette ink. */
   private text(line: string, x: number, y: number, ink: InkName): void {
     let cache = this.glyphs.get(ink)
@@ -550,6 +570,13 @@ export class Renderer {
   /** Pip's box in the live preview, in view pixels, for the browser check that keeps the list off him. */
   private readonly previewPip = { x: 0, y: 0, w: 0, h: 0 }
   private previewPipLive = false
+  /** The tile view's scroll signs and the title and hint boxes, for the browser check's clearance. */
+  private readonly signUpBox = { x: 0, y: 0, w: SCROLL_SIGN_W, h: SCROLL_SIGN_H }
+  private readonly signDownBox = { x: 0, y: 0, w: SCROLL_SIGN_W, h: SCROLL_SIGN_H }
+  private readonly signTitleBox = { x: 0, y: 0, w: 0, h: 0 }
+  private readonly signHintBox = { x: 0, y: 0, w: 0, h: 0 }
+  private signUpOn = false
+  private signDownOn = false
 
   /** The tile view's tiles as drawn last frame — the browser check reads each thumbnail's pixels. */
   tileBoxes(): readonly TileRect[] {
@@ -726,6 +753,12 @@ export class Renderer {
     const cx = x + w / 2
 
     this.centred(heading, cx, y + PANEL_PAD_TOP, 'brassLight')
+    this.signTitleBox.x = Math.round(cx - textWidth(heading) / 2)
+    this.signTitleBox.y = y + PANEL_PAD_TOP
+    this.signTitleBox.w = textWidth(heading)
+    this.signTitleBox.h = GLYPH_H
+    this.signUpOn = false
+    this.signDownOn = false
 
     // The rows scroll between the heading and the footer hint. The clip keeps a tall catalogue from
     // spilling past the panel; the shell keeps the selected row in view when focus moves.
@@ -781,14 +814,45 @@ export class Renderer {
     }
     ctx.restore()
 
-    // A small sign above and below the rows when more of the list lies that way, using the menu's
-    // own pixel font and inks. Four rows or fewer never overflow, so no sign is drawn there.
+    // The scroll signs sit at the right edge of the list, clear of every tile and of the title and
+    // hint: larger echo-blue triangles, so a glance reads more rows above or below. No blinking.
     if (maxOffset > 0) {
-      if (offset > 0) this.centred(SCROLL_UP_SIGN, cx, y + PANEL_PAD_TOP + 7, 'brassLight')
-      if (offset < maxOffset) this.centred(SCROLL_DOWN_SIGN, cx, hintY - 7, 'brassLight')
+      const tileRight = Math.round(cx + rowW / 2)
+      const signX = Math.min(tileRight + SCROLL_SIGN_GAP, x + w - 2 - SCROLL_SIGN_W)
+      if (offset > 0) {
+        const signY = rowsTop + SCROLL_SIGN_GAP
+        this.scrollSign(signX, signY, false)
+        this.signUpBox.x = signX
+        this.signUpBox.y = signY
+        this.signUpOn = true
+        this.overlayLines.push(SCROLL_UP_SIGN)
+      }
+      if (offset < maxOffset) {
+        const signY = rowsTop + viewport - SCROLL_SIGN_H - SCROLL_SIGN_GAP
+        this.scrollSign(signX, signY, true)
+        this.signDownBox.x = signX
+        this.signDownBox.y = signY
+        this.signDownOn = true
+        this.overlayLines.push(SCROLL_DOWN_SIGN)
+      }
     }
 
     this.centred(hint, cx, hintY, 'echo')
+    this.signHintBox.x = Math.round(cx - textWidth(hint) / 2)
+    this.signHintBox.y = hintY
+    this.signHintBox.w = textWidth(hint)
+    this.signHintBox.h = GLYPH_H
+  }
+
+  /** One scroll sign: a solid echo-blue pixel triangle, pointing up or down. */
+  private scrollSign(x: number, y: number, down: boolean): void {
+    this.ctx.fillStyle = INK.echo
+    for (let row = 0; row < SCROLL_SIGN_H; row++) {
+      const pattern = down ? SCROLL_SIGN_ROWS[SCROLL_SIGN_H - 1 - row] : SCROLL_SIGN_ROWS[row]
+      for (let col = 0; col < SCROLL_SIGN_W; col++) {
+        if (pattern[col] === '#') this.ctx.fillRect(x + col, y + row, 1, 1)
+      }
+    }
   }
 
   /**

@@ -1882,6 +1882,13 @@ interface EchoSkyRunTestApi {
   preview(): { level: string | null; ready: boolean }
   /** Pip's box in the live preview, in view pixels, or null when no live run is drawn. */
   previewPipBox(): { x: number; y: number; w: number; h: number } | null
+  /** The tile view's scroll signs and its title and hint boxes, for the browser check's clearance. */
+  scrollSigns(): {
+    up: { x: number; y: number; w: number; h: number } | null
+    down: { x: number; y: number; w: number; h: number } | null
+    title: { x: number; y: number; w: number; h: number }
+    hint: { x: number; y: number; w: number; h: number }
+  }
   /**
    * The tile view's live run behind the menu: the level it is playing, how many fixed steps it has
    * taken, and the single-run counters — started, cancelled, and how many runs are active right now.
@@ -2112,6 +2119,7 @@ const api: EchoSkyRunTestApi = {
   },
   preview: () => renderer.previewInfo(),
   previewPipBox: () => renderer.previewPipBox(),
+  scrollSigns: () => renderer.scrollSigns(),
   previewRun: () => {
     const run = previewRunner.current()
     return {

@@ -902,6 +902,34 @@ try {
   )
   await mousePage.close()
 
+  // The tile view's scroll signs: the boxes, their ink and their clearance from the title, the hint
+  // and every drawn tile. A sign that touches any of them (gap < 3 game pixels, or negative overlap)
+  // fails the check below.
+  const signReport = (target) =>
+    target.evaluate(() => {
+      const api = window.__echoSkyRun
+      const { up, down, title, hint } = api.scrollSigns()
+      const canvas = document.querySelector('#game')
+      const ctx = canvas.getContext('2d')
+      const hex = (x, y) => {
+        const d = ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data
+        return `#${[0, 1, 2].map((c) => d[c].toString(16).padStart(2, '0')).join('')}`
+      }
+      const gap = (a, b) => Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h))
+      const tiles = api.tileBoxes()
+      const signs = []
+      for (const [name, box] of [['up', up], ['down', down]]) {
+        if (box === null) continue
+        let minGap = Math.min(gap(box, title), gap(box, hint))
+        for (const tile of tiles) minGap = Math.min(minGap, gap(box, tile))
+        signs.push({ name, w: box.w, h: box.h, minGap, ink: hex(box.x + 3, box.y + 2) })
+      }
+      return { up: up !== null, down: down !== null, signs, echo: api.palette.echoFill }
+    })
+  const signsClear = (report) =>
+    report.signs.length > 0 &&
+    report.signs.every((sign) => sign.minGap >= 3 && sign.w >= 7 && sign.h >= 5 && sign.ink.toLowerCase() === report.echo.toLowerCase())
+
   // ---- six rows: the tile view scrolls, follows the selection, and the wheel moves it ----------
   // The last two rows do not exist in the shipped game yet; `?tileRows=6` adds the test-only World 5
   // and bonus-world rows below the shipped catalogue, each tile starting a real level. The shipped
@@ -932,6 +960,12 @@ try {
     'six rows: the tile view opens at the top with the selected level in view, a sign below, and only in-view tiles drawn',
     JSON.stringify(sixAtTop),
   )
+  const sixTopSigns = await signReport(sixPage)
+  check(
+    sixTopSigns.up === false && sixTopSigns.down === true && signsClear(sixTopSigns),
+    'the scroll sign at the top of six rows is a larger echo-blue triangle, clear of the title, hint and tiles',
+    JSON.stringify(sixTopSigns),
+  )
   const sixFrame = await measureFrames(sixPage)
   check(
     holdsLimit(sixFrame.work, MENU_FRAME_LIMIT),
@@ -955,16 +989,20 @@ try {
       run: api.previewRun(),
     }
   })
+  const sixEndSigns = await signReport(sixPage)
   check(
     sixAtEnd.scroll.selectedRow === 5 &&
       sixAtEnd.scroll.offset === sixAtEnd.scroll.max &&
       sixAtEnd.scroll.selectedVisible &&
       sixAtEnd.row.h === 26 &&
       sixAtEnd.lines.join() === '▲' &&
+      sixEndSigns.up === true &&
+      sixEndSigns.down === false &&
+      signsClear(sixEndSigns) &&
       sixAtEnd.run.activeRuns === 1 &&
       sixAtEnd.run.level === '1-1',
-    'keyboard: the last of six rows scrolls fully into view, with a sign above and its live preview playing',
-    JSON.stringify(sixAtEnd),
+    'keyboard: the last of six rows scrolls fully into view, with a clear sign above and its live preview playing',
+    JSON.stringify({ sixAtEnd, sixEndSigns }),
   )
   for (let i = 0; i < 5; i++) await sixPage.keyboard.press('ArrowUp')
   await sixPage.waitForFunction(
@@ -976,10 +1014,14 @@ try {
     scroll: window.__echoSkyRun.tileScroll(),
     lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
   }))
+  const sixBackSigns = await signReport(sixPage)
   check(
-    sixBackAtTop.scroll.offset === 0 && sixBackAtTop.scroll.selectedVisible && sixBackAtTop.lines.join() === '▼',
+    sixBackAtTop.scroll.offset === 0 &&
+      sixBackAtTop.scroll.selectedVisible &&
+      sixBackAtTop.lines.join() === '▼' &&
+      signsClear(sixBackSigns),
     'keyboard: moving back to the first of six rows scrolls back to the top',
-    JSON.stringify(sixBackAtTop),
+    JSON.stringify({ sixBackAtTop, sixBackSigns }),
   )
   for (let i = 0; i < 5; i++) await sixPage.keyboard.press('ArrowDown')
   await sixPage.keyboard.press('ArrowRight')
@@ -1011,15 +1053,19 @@ try {
       pageScroll: window.scrollY,
     }
   })
+  const wheelSigns = await signReport(wheelPage)
   check(
     wheelAtEnd.scroll.offset === wheelAtEnd.scroll.max &&
       wheelAtEnd.index === 0 &&
       !wheelAtEnd.scroll.selectedVisible &&
       wheelAtEnd.run.activeRuns === 0 &&
       wheelAtEnd.lines.join() === '▲' &&
+      wheelSigns.up === true &&
+      wheelSigns.down === false &&
+      signsClear(wheelSigns) &&
       wheelAtEnd.pageScroll === 0,
     'the wheel scrolls six rows to the end without moving the selection or the page, and the off-screen tile stops playing',
-    JSON.stringify(wheelAtEnd),
+    JSON.stringify({ wheelAtEnd, wheelSigns }),
   )
   const wheelRowPoint = async (index) =>
     wheelPage.evaluate((i) => {
@@ -1103,6 +1149,10 @@ try {
     pageScroll: window.scrollY,
     lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
   }))
+  const fourTopSigns = await signReport(fourPage)
+  await fourPage.mouse.wheel(0, -500)
+  await fourPage.waitForTimeout(150)
+  const fourTopSignsAfter = await signReport(fourPage)
   check(
     fourAtTop.scroll.rows === 4 &&
       fourAtTop.scroll.offset === 0 &&
@@ -1111,9 +1161,13 @@ try {
       fourAtTop.lines.join() === '▼' &&
       fourWheel.scroll.offset === 43 &&
       fourWheel.pageScroll === 0 &&
-      fourWheel.lines.join() === '▲',
-    'four rows: three are shown at once, the wheel scrolls the fourth into view without scrolling the page, and signs mark both ends',
-    JSON.stringify({ fourAtTop, fourWheel }),
+      fourWheel.lines.join() === '▲' &&
+      signsClear(fourTopSigns) &&
+      signsClear(fourTopSignsAfter) &&
+      fourTopSignsAfter.up === false &&
+      fourTopSignsAfter.down === true,
+    'four rows: three are shown at once, the wheel scrolls the fourth into view without scrolling the page, and clear signs mark both ends',
+    JSON.stringify({ fourAtTop, fourWheel, fourTopSigns, fourTopSignsAfter }),
   )
   await fourPage.close()
 
