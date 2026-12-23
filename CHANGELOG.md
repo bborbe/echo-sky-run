@@ -11,6 +11,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - fix: right after a deploy the game no longer stays blank in a browser that still shows the old page; the site keeps the files of the last hour
+- fix: the static no-Echo proofs (climb seal and door seal) now refuse the cases where the real sim reaches the target: a door reaching above the map that Pip jumps over; Pip growing or a piston lifting him into a shut door from under it, and growing down into it from over it; a flag claimed a frame under the bottom row; a second jump from a one-way top (one tile more climb); a switch within a belt, wind, fan, windmill-tread, corner-slip or Super-jump reach of its door; and no proof on a map with two pistons within 2 columns and 7 rows. A second jump off a windmill tread or a piston head is a known gap and stays uncovered.
+
 - test: the browser check of how soon Pip answers after a death counts game steps on a controlled clock, so a slow machine no longer turns it red; its limit of 18 steps stays
 - feat: wind, water and conveyor belts carry a standing Pip on an Echo by exactly the distance it moved, stopping the Echo with him when his way is blocked and never moving him twice by the same force in one frame.
 
