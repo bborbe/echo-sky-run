@@ -1818,6 +1818,8 @@ export class WorldPainter {
   private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
   /** What a Prism Hollow room's own kit adds to the shared look; null in every other kit. */
   private readonly room: RoomArt | null
+  /** The level's row of pixels at the top of the view this frame. */
+  private viewTop = 0
   /** The moving parts of a Tempest Works level; null in every other kit. */
   private readonly tempest: TempestArt | null
 
@@ -1839,6 +1841,7 @@ export class WorldPainter {
    */
   draw(ctx: CanvasRenderingContext2D, viewW: number, camX: number, camY: number, state: WorldState): void {
     const juice = state.juice
+    this.viewTop = Math.floor(camY)
     // Draw between the last two fixed steps, so a display faster than 60 Hz does not judder.
     const px = state.prevX + (state.player.x - state.prevX) * state.alpha
     const py = state.prevY + (state.player.y - state.prevY) * state.alpha
@@ -3086,7 +3089,7 @@ export class WorldPainter {
         if (ch === MOVING_WALL && slabs) continue
         if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, state, state.juice.reducedMotion) === true) continue
         if (ch === GOAL && state.hideGoal === true) continue
-        if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames)) continue
+        if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames, this.viewTop)) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)
           continue

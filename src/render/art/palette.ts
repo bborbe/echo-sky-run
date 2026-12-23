@@ -650,7 +650,6 @@ export const TEMPEST_TERRAIN = {
   panel: '#CFE6DA',
   panelLit: '#E9F6EC',
   panelDark: '#93BDB4',
-  rivet: '#2A6266',
   hazard: '#F5862B',
   hazardDark: '#20313B',
   glass: '#FFCF7A',

@@ -8,9 +8,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## v0.40.1
+## Unreleased
 
 - feat: World 4 has its look, Tempest Works: tiled halls at night with the storm in tall windows, warm lamps and lit panes, seen in the room of 4-1 (`?level=test-4-1`), and the same night outside on wet roofs in the unlisted showcase `?level=test-tempest-roof`. The wind's arrows, a signal box and the fan's wheel show the next turn of a fan before it comes, and the board at the start shows the ride on the wind as a picture
+
+## v0.40.1
+
 - feat: World 4, Tempest Works, has its own music, "Thunder Shift": a swung work stomp led by the low brass, with a hammer on the beat and horns that answer, 60 seconds without a break. Until World 4's levels are finished only the test room `?level=test-4-1` plays it; no other level sounds different.
 - feat: test room `?level=test-4-1`, the plain layout of level 4-1, Updraft, before any art: a first updraft over solid ground, a tower with two rides, a hall that is crossed on the fan between two updrafts, a pit where the fan carries the Echo out and, when it turns, back to a ledge above the start, and one long ride up a tall shaft past a window; scripted players clear it careful, fast and with all three Relic Coins. The streaks of updrafts and fans are arrows now, with a fading tail and a dark line that shows them on pale ground: they point where the air goes, hang dimmed while a fan is still, and turn round just before it blows the other way.
 - fix: right after a deploy the game no longer stays blank in a browser that still shows the old page; the site keeps the files of the last hour

@@ -10,8 +10,9 @@ import { TILE } from '../physics/constants.ts'
 import { FAN_LEFT, FAN_RIGHT, UPDRAFT, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { GLYPH_GAP, GLYPH_W, textWidth } from './art/font.ts'
 import { TEMPEST_PAINT as P, TEMPEST_TERRAIN as T, type Palette } from './art/palette.ts'
-import type { EnemyLight, PrismLight } from './art/prism.ts'
+import type { EnemyLight } from './art/prism.ts'
 import { SHADE_H } from './art/tempest.ts'
+import { VIEW_H } from './camera.ts'
 import type { BoardArt, BoardPaint, PropCell } from './world.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -104,10 +105,12 @@ function drawStreak(ctx: Ctx, cell: PropCell, upright: boolean, lane: number, ti
 
 /**
  * One cell of the world's forces. False when this look has no drawing of its own for the tile, and the caller draws
- * it as every plain room does: so far that is all but the air. Water, belts, saws and doors get theirs here.
+ * it as every plain room does: so far that is all but the air. Water, belts, saws and doors get theirs here. Air
+ * above or below the view is not painted, when `viewTop`, the level's row of pixels at the view's top, is given.
  */
-export function drawTempestForce(ctx: Ctx, ch: string, cell: PropCell, frames: number): boolean {
+export function drawTempestForce(ctx: Ctx, ch: string, cell: PropCell, frames: number, viewTop?: number): boolean {
   if (ch !== UPDRAFT && ch !== FAN_RIGHT && ch !== FAN_LEFT) return false
+  if (viewTop !== undefined && (cell.floor <= viewTop || cell.floor - TILE >= viewTop + VIEW_H)) return true
   if (ch === UPDRAFT) {
     haze(ctx, cell, 1)
     const col = Math.floor(cell.x / TILE)
@@ -143,19 +146,27 @@ const WHEEL_STEPS = 12
 /** How far a wheel runs on, in px of air, while its fan comes to rest. */
 const COAST_PX = 7
 
-/** The px of air a wheel has turned for: it runs with the air, coasts to a stop, and starts back from there. */
-export function wheelTravel(frame: number): number {
+/** The way the fan of a wheel or a signal starts, as the forces count it. */
+const startOf = (part: { readonly starts?: 'right' | 'left' }): 1 | -1 => (part.starts === 'left' ? -1 : 1)
+
+/**
+ * The px of air a wheel has turned for: it runs with the air, coasts to a stop, and starts back from there. A fan
+ * that starts to the left (`dir` -1) is the same machine the other way round.
+ */
+export function wheelTravel(frame: number, dir: 1 | -1 = 1): number {
   const { now, due, next } = fanSays(frame)
   const gone = now !== 0 ? 0 : (due * HALF_F - FAN_BLOW_F) / FAN_STILL_F
   const rest = COAST_PX * (1 - (1 - gone) ** 2)
   // `next` is the way back: after the first half the coast is there to stay until the second half's takes it away.
-  return fanTravel(frame, 1) + (next < 0 ? (now === 0 ? rest : 0) : COAST_PX - (now === 0 ? rest : 0))
+  return dir * (fanTravel(frame, 1) + (next < 0 ? (now === 0 ? rest : 0) : COAST_PX - (now === 0 ? rest : 0)))
 }
 
 /** How wide and high the signal box is, in px. */
 export const SIGNAL_W = 46
 export const SIGNAL_H = 22
 const SIGNAL_LAMPS = 6
+/** Frames the orange arrow is lit, and dark, in turn. */
+const FLASH_F = 10
 /** How far the shaft's side beams reach out, in px. */
 const SKIRT = 80
 /** Half the width of a pendant's light at its foot, and how far it falls. */
@@ -183,7 +194,8 @@ export class TempestArt {
     this.drawLight(ctx, map, seen, frames)
     for (const d of this.kit.decor ?? []) {
       if (d.kind === 'pipe') {
-        for (const col of d.leaks ?? []) if (seen(col * TILE, 8)) this.drawLeak(ctx, map, d.points, col, frames)
+        // Like the rain, no drop hangs in the air under reduced motion.
+        for (const col of still ? [] : (d.leaks ?? [])) if (seen(col * TILE, 8)) this.drawLeak(ctx, map, d.points, col, frames)
         continue
       }
       if (d.kind === 'pendant') {
@@ -203,7 +215,7 @@ export class TempestArt {
       const x = Math.round(w.col * TILE)
       if (!seen(x, w.reach)) continue
       const art = this.wheelArt(w.reach)
-      const step = Math.floor(still ? 0 : wheelTravel(clock) * 0.9)
+      const step = Math.floor(still ? 0 : wheelTravel(clock, startOf(w)) * 0.9)
       ctx.drawImage(art[((step % WHEEL_STEPS) + WHEEL_STEPS) % WHEEL_STEPS], x - w.reach, Math.round(w.row * TILE) - w.reach)
     }
     for (const s of this.kit.signals ?? []) if (seen(s.col * TILE, SIGNAL_W)) this.drawSignal(ctx, s, clock, still)
@@ -238,8 +250,7 @@ export class TempestArt {
     const key = `${colour}${r}`
     let img = this.glows.get(key)
     if (img === undefined) {
-      const light: PrismLight = { x: 0, y: 0, r, colour }
-      const [canvas, ctx] = canvasOf(light.r * 2, light.r * 2)
+      const [canvas, ctx] = canvasOf(r * 2, r * 2)
       const g = ctx.createRadialGradient(r, r, 1, r, r, r)
       g.addColorStop(0, `${colour}C8`)
       g.addColorStop(0.4, `${colour}50`)
@@ -387,7 +398,7 @@ export class TempestArt {
   private drawSignal(ctx: Ctx, s: FanSignal, clock: number, still: boolean): void {
     const x = Math.round(s.col * TILE)
     const y = Math.round(s.row * TILE)
-    const { now, next, due } = fanSays(clock)
+    const { now, next, due } = fanSays(clock, startOf(s))
     const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
       ctx.fillStyle = colour
       ctx.fillRect(x + rx, y + ry, w, h)
@@ -396,7 +407,8 @@ export class TempestArt {
     rect(T.trimLit, 1, 1, SIGNAL_W - 2, SIGNAL_H - 2)
     rect(T.trim, 2, 2, SIGNAL_W - 3, SIGNAL_H - 3)
     rect(T.bore, 3, 3, SIGNAL_W - 6, SIGNAL_H - 6)
-    const flash = still || Math.floor(clock / 5) % 2 === 0
+    // It flashes from the moment the air stands, three times a second at most, and is lit as the fan sets off.
+    const flash = still || Math.floor((due * HALF_F - FAN_BLOW_F) / FLASH_F) % 2 === 0
     for (const way of [-1, 1] as const) {
       const lit = now === way ? '#FFFFFF' : now === 0 && next === way && flash ? TURN_INK : T.bodyDeep
       const tip = way < 0 ? 5 : SIGNAL_W - 6
