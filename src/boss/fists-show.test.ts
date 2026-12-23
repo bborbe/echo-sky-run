@@ -299,13 +299,13 @@ describe('hit, clang and clonk each start their own sound and picture', () => {
     skipEntrance(sim)
     const watcher = new SoundWatcher()
     const heard: string[][] = []
-    for (let i = 0; i < 300; i += 1) heard.push([...stepHeard(sim, watcher)])
+    for (let i = 0; i < 400; i += 1) heard.push([...stepHeard(sim, watcher)])
     const flat = heard.map((e) => e.join('+'))
     expect(flat.filter((e) => e.includes('fists-fist-up'))).toHaveLength(1)
     expect(flat.filter((e) => e.includes('fists-slam'))).toHaveLength(1)
-    // The first announcement opens at frame 120, the slam 54 frames later.
-    expect(flat.findIndex((e) => e.includes('fists-fist-up'))).toBe(120)
-    expect(flat.findIndex((e) => e.includes('fists-slam'))).toBe(174)
+    // The first announcement opens at frame 260, the slam 54 frames later.
+    expect(flat.findIndex((e) => e.includes('fists-fist-up'))).toBe(260)
+    expect(flat.findIndex((e) => e.includes('fists-slam'))).toBe(314)
 
     // The lamp back on: after a hit's 90 dark frames, once.
     const b = fistsSim()
