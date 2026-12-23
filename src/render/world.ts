@@ -33,7 +33,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
-import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, SAW_CUT_F, SAW_PERIOD_F, fanDirection, fanTravel } from '../game/forces.ts'
+import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, SAW_CUT_F, SAW_PERIOD_F, fanDirection, fanTravel, eelPhase, eelStretchCells, flowDirection } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -48,6 +48,8 @@ import {
   ECHO_SWITCH,
   FAN_LEFT,
   FAN_RIGHT,
+  FLOW_LEFT,
+  FLOW_RIGHT,
   GEAR_GOOMBA,
   GLOW_BAT,
   GOAL,
@@ -69,6 +71,7 @@ import {
   SECRET_SWITCH,
   SIGN,
   SPAWN,
+  SPARK_EEL,
   SPIKE_BEETLE,
   STEAM_TURTLE,
   SWITCH_TIMED_DOOR,
@@ -513,8 +516,10 @@ const DRAW_RELIC_COIN: PropPainter = (ctx, cell, _frame, state, palette = INK) =
 
 /**
  * World 4's force tiles, drawn as the wind, water, belt and blade the sim reads: a wind cell shows
- * travelling streaks in its direction, a water cell a translucent fill, a conveyor a solid belt with
- * travelling arrowheads, and a saw blade a slit or a turning disc. Art beyond this placeholder is world 4's art task.
+ * travelling streaks in its direction, a water cell a translucent fill, flowing water that fill with
+ * arrows that travel with its current, a Spark-Eel its stretch and a long body with eyes, a conveyor
+ * a solid belt with travelling arrowheads, and a saw blade a slit or a turning disc. Art beyond this
+ * placeholder is world 4's art task.
  */
 const DRAW_WIND: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
   ctx.globalAlpha = 0.55
@@ -525,13 +530,83 @@ const DRAW_WIND: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
   ctx.globalAlpha = 1
 }
 
-const DRAW_WATER: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
+const DRAW_WATER: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
   ctx.globalAlpha = 0.4
   ctx.fillStyle = palette.echo
   ctx.fillRect(cell.x, cell.floor - TILE, TILE, TILE)
   ctx.globalAlpha = 1
   ctx.fillStyle = palette.echoRim
   ctx.fillRect(cell.x, cell.floor - TILE, TILE, 1)
+  paintEelTint(ctx, cell, state, palette)
+}
+
+/** Frames one announcement blink lasts: lit for half, dimmed for half — three blinks a second. */
+const EEL_BLINK_F = 20
+
+/**
+ * Every Spark-Eel's stretch on a map, as `col * 65536 + row` keys, worked out once per map: the water
+ * painters look a cell up in every frame, and a level without an eel costs a miss on an empty set.
+ */
+let EEL_STRETCH = new WeakMap<TileMap, ReadonlySet<number>>()
+/** How many times a map's stretch index has been worked out — a test counts it, never times it. */
+export let eelStretchComputations = 0
+/** Drop the stretch index and its count, for tests. */
+export function resetEelStretchIndex(): void {
+  EEL_STRETCH = new WeakMap<TileMap, ReadonlySet<number>>()
+  eelStretchComputations = 0
+}
+/** The stretch cells of every Spark-Eel on this map, as `col * 65536 + row` keys. */
+export function eelStretchIndex(map: TileMap): ReadonlySet<number> {
+  const cached = EEL_STRETCH.get(map)
+  if (cached !== undefined) return cached
+  const index = new Set<number>()
+  for (let r = 0; r < map.rows; r++) {
+    for (let c = 0; c < map.cols; c++) {
+      if (tileAt(map, c, r) !== SPARK_EEL) continue
+      const cells = eelStretchCells(map, c, r)
+      for (let i = 0; i < cells.length; i++) index.add((cells[i].x / TILE) * 65536 + cells[i].y / TILE)
+    }
+  }
+  eelStretchComputations += 1
+  EEL_STRETCH.set(map, index)
+  return index
+}
+
+/** True when this cell is one of a Spark-Eel's stretch cells. */
+function inEelStretch(map: TileMap, col: number, row: number): boolean {
+  return eelStretchIndex(map).has(col * 65536 + row)
+}
+
+/**
+ * A Spark-Eel's stretch over this cell, painted on the cell's own water tile so the water tiles to
+ * the eel's right cannot cover it: dark in the calm, a blinking warning amber in the announcement
+ * (one blink of `EEL_BLINK_F` frames, so at most three a second, and steady with reduced motion) and
+ * bright white-blue in the shock.
+ */
+function paintEelTint(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette): void {
+  const col = Math.floor(cell.x / TILE)
+  const row = Math.floor((cell.floor - 1) / TILE)
+  if (!inEelStretch(state.map, col, row)) return
+  const top = cell.floor - TILE
+  const phase = eelPhase(state.frames)
+  if (phase === 'shock') {
+    ctx.globalAlpha = 0.8
+    ctx.fillStyle = palette.white
+    ctx.fillRect(cell.x, top, TILE, TILE)
+    ctx.globalAlpha = 0.5
+    ctx.fillStyle = palette.echo
+    ctx.fillRect(cell.x, top, TILE, TILE)
+  } else if (phase === 'announcement') {
+    const lit = state.juice?.reducedMotion === true || state.frames % EEL_BLINK_F < EEL_BLINK_F / 2
+    ctx.globalAlpha = lit ? 0.6 : 0.25
+    ctx.fillStyle = palette.amber
+    ctx.fillRect(cell.x, top, TILE, TILE)
+  } else {
+    ctx.globalAlpha = 0.4
+    ctx.fillStyle = palette.steelDeep
+    ctx.fillRect(cell.x, top, TILE, TILE)
+  }
+  ctx.globalAlpha = 1
 }
 
 /**
@@ -715,6 +790,69 @@ const DRAW_SAW_BLADE: PropPainter = (ctx, cell, _frame, state, palette = INK) =>
   if (tileAt(state.map, Math.floor(cell.x / TILE), Math.floor(top / TILE) - 1) === SAW_BLADE) return
   ctx.fillStyle = look === 'in' ? palette.brassDark : palette.amber
   ctx.fillRect(cx - 2, top + (look === 'out' ? 6 : 1), 4, 4)
+}
+
+/**
+ * Flowing water: the still water's translucent fill and rim, with the wind's own air-streak arrows
+ * (`drawAirStreak`) travelling with the current — one px a frame, the current's own 1 px/f — pointing
+ * the way the water flows. The phase belongs to the row and the lane, so the arrows run on across the
+ * stream's tiles.
+ */
+function drawCurrentArrows(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette, dir: 1 | -1): void {
+  const top = cell.floor - TILE
+  ctx.globalAlpha = 0.4
+  ctx.fillStyle = palette.echo
+  ctx.fillRect(cell.x, top, TILE, TILE)
+  ctx.globalAlpha = 1
+  ctx.fillStyle = palette.echoRim
+  ctx.fillRect(cell.x, top, TILE, 1)
+  const row = Math.floor(cell.floor / TILE)
+  const travel = dir * state.frames
+  for (let i = 0; i < AIR_LANES.length; i++) {
+    drawAirStreak(ctx, cell, false, AIR_LANES[i], row * 13 + i * 19 + travel, dir, 0.9, palette)
+  }
+  paintEelTint(ctx, cell, state, palette)
+}
+
+const DRAW_FLOW_RIGHT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawCurrentArrows(ctx, cell, state, palette, 1)
+}
+
+const DRAW_FLOW_LEFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawCurrentArrows(ctx, cell, state, palette, -1)
+}
+
+/**
+ * A Spark-Eel and its stretch. The stretch itself is painted by each water cell's own painter (see
+ * `paintEelTint`), so the water tiles to the eel's right cannot cover its tint; this painter draws
+ * the eel's own cell as flowing water with the tint over it, then the eel: a long dark body with a
+ * head and two eyes, facing the current.
+ */
+const DRAW_SPARK_EEL: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  const col = Math.floor(cell.x / TILE)
+  const dir = flowDirection(state.map, col, Math.floor((cell.floor - 1) / TILE))
+  // The eel's own cell is flowing water of the stretch: drawCurrentArrows paints its water and its
+  // tint (once), and the body goes over them.
+  drawCurrentArrows(ctx, cell, state, palette, dir)
+  const cy = cell.floor - TILE / 2
+  const left = dir > 0 ? cell.x + 1 : cell.x + TILE - 15
+  ctx.fillStyle = palette.outline
+  ctx.fillRect(left, cy - 2, 14, 5)
+  ctx.fillStyle = palette.steelDeep
+  ctx.fillRect(left + 1, cy - 1, 12, 3)
+  const headX = dir > 0 ? left + 9 : left
+  ctx.fillStyle = palette.echoEdge
+  ctx.fillRect(headX, cy - 3, 5, 7)
+  ctx.fillStyle = palette.echoDeep
+  ctx.fillRect(headX + 1, cy - 2, 3, 5)
+  // Two eyes on the head, each a white dot with a dark pupil.
+  const eyeX = headX + 1
+  for (let e = 0; e < 2; e++) {
+    ctx.fillStyle = palette.white
+    ctx.fillRect(eyeX + e * 2, cy - 2, 2, 2)
+    ctx.fillStyle = palette.outline
+    ctx.fillRect(eyeX + e * 2, cy - 2, 1, 1)
+  }
 }
 
 /** The timed door: shut reads as a solid bar; open leaves only its jambs, matching the sim's box. */
@@ -1453,6 +1591,9 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [WIND_RIGHT, DRAW_WIND],
   [WIND_LEFT, DRAW_WIND],
   [WATER, DRAW_WATER],
+  [FLOW_RIGHT, DRAW_FLOW_RIGHT],
+  [FLOW_LEFT, DRAW_FLOW_LEFT],
+  [SPARK_EEL, DRAW_SPARK_EEL],
   [CONVEYOR_RIGHT, DRAW_CONVEYOR_RIGHT],
   [CONVEYOR_LEFT, DRAW_CONVEYOR_LEFT],
   [SAW_BLADE, DRAW_SAW_BLADE],

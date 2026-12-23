@@ -1012,6 +1012,32 @@ function echoUnderFoot(sim: SimState): Echo | null {
   return null
 }
 
+/** What cuts a belt's line to an Echo above it, refilled once per step. */
+const BELT_BLOCKERS: Box[] = []
+
+/**
+ * The frame's boxes that stop a belt's pull: the solid ones (shut doors, extended pistons, walls and gates),
+ * every piece of cargo, solid or not, and the moving one-way tops, piston heads and windmill treads. They are
+ * put where this frame has them, before `rideTreads` and `stepPistons` read the same boxes.
+ */
+function fillBeltBlockers(sim: SimState): readonly Box[] {
+  BELT_BLOCKERS.length = 0
+  for (let i = 0; i < sim.solidBoxes.length; i++) BELT_BLOCKERS.push(sim.solidBoxes[i])
+  for (let i = 0; i < sim.cargo.cargo.length; i++) BELT_BLOCKERS.push(sim.cargo.cargo[i])
+  const props = sim.props.props
+  let head = 0
+  let tread = 0
+  for (let i = 0; i < props.length; i++) {
+    const prop = props[i]
+    if (prop.kind === 'piston') {
+      BELT_BLOCKERS.push(pistonBox(prop, sim.frames, sim.pistonHeadScratch[head++]))
+      continue
+    }
+    for (let k = 0; k < WINDMILL_TREADS; k++) BELT_BLOCKERS.push(windmillTreadBox(prop, sim.frames, k, sim.treadScratch[tread++]))
+  }
+  return BELT_BLOCKERS
+}
+
 /**
  * Apply world 4's forces to every live Echo, and drop the ones a saw blade destroyed. Runs before
  * `stepMomentumEchoes` and `rideTreads`, so the one-way tops the player reads are this frame's
@@ -1053,6 +1079,7 @@ function stepEchoForces(sim: SimState, jumping: boolean, jumpHeld: boolean): voi
   }
   RIDER.solids = pipSolids
   const echoes = sim.field.echoes
+  const blockers = echoes.length > 0 ? fillBeltBlockers(sim) : sim.solidBoxes
   let live = 0
   for (let i = 0; i < echoes.length; i++) {
     const echo = echoes[i]
@@ -1063,7 +1090,7 @@ function stepEchoForces(sim: SimState, jumping: boolean, jumpHeld: boolean): voi
       fillSolidCargo(sim, echo, ECHO_SOLIDS)
       solids = ECHO_SOLIDS
     }
-    if (!applyForcesToEcho(echo, zones, sim.map, sim.frames, solids, RIDER)) echoes[live++] = echo
+    if (!applyForcesToEcho(echo, zones, sim.map, sim.frames, solids, RIDER, blockers)) echoes[live++] = echo
   }
   echoes.length = live
   FORCE_CARRIER = RIDER.carrier
@@ -1776,9 +1803,12 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // A jump off it is not, however slowly he falls past its peak, and nor is the bounce off a fleeing Nimbus.
   const thrown = sim.nimbus.nimbus !== null && sim.nimbus.nimbus.flee > 0
   const offNet = sim.player.climb || (sim.player.letGo && !thrown && preStepVy >= 0 && preStepVy <= CLIMB_SPEED)
-  // Water suspends gravity: the buoyancy below is then the whole of Pip's vertical motion. Read
-  // before the step, so the frame he enters water is already floated.
-  const inWater = zoneOfKind(playerBox(sim.player), sim.forceZones, 'water') !== null
+  // Water suspends gravity: the buoyancy below is then the whole of Pip's vertical motion. Flowing
+  // water is still water with a current, so it suspends gravity too. Read before the step, so the
+  // frame he enters water is already floated.
+  const inWater =
+    zoneOfKind(playerBox(sim.player), sim.forceZones, 'water') !== null ||
+    zoneOfKind(playerBox(sim.player), sim.forceZones, 'flowing-water') !== null
   const fallCap = inWater ? 0 : glideFall(sim.nimbus, input.jump, MAX_FALL)
   stepPlayer(sim.player, input, map, sim.platforms, fallCap, sim.solidBoxes)
   // A jump from a fan-driven Echo takes the drift when Pip was slower than it, and keeps his own
