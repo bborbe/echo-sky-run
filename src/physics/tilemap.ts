@@ -23,6 +23,11 @@ export const CHASER_BOT = 'r'
 export const CRATE_CRAB = 'x'
 /** A Hook-Gull hovers from this cell's floor anchor, flying its own lock-and-dive path. */
 export const HOOK_GULL = 'k'
+/**
+ * A Hook-Gull hovering in front of a rope net: the cell is a net cell (`isRigging`) and the gull's place. With
+ * plain `k` the net would have a hole where the gull was written.
+ */
+export const HOOK_GULL_ON_NET = 'Y'
 /** A Glow-Bat spawns in this cell, feet-anchored like every enemy: the cell's bottom edge is the line it hangs from. */
 export const GLOW_BAT = 'G'
 /** A Mirror-Slime rests on this cell's floor until a warp moves it. */
@@ -101,8 +106,9 @@ export const RIGGING = 'R'
 
 /**
  * World 4's force tiles. A zone is a run of one character in a row: wind pushes along `dir`, water
- * floats up, a conveyor is a solid belt that carries what stands on it, and a saw blade cuts for half
- * its cycle. `src/game/forces.ts` reads them; no shipped level places one yet.
+ * floats up, a conveyor is a solid belt that carries what stands on it, a saw blade cuts for half its
+ * cycle, an updraft lifts every Echo and an airborne Pip, and a fan blows along its cycle (`E` starts
+ * to the right, `e` to the left). None but a conveyor is solid. `src/game/forces.ts` reads them.
  */
 export const WIND_RIGHT = 'A'
 export const WIND_LEFT = 'B'
@@ -110,6 +116,11 @@ export const WATER = '~'
 export const CONVEYOR_RIGHT = '>'
 export const CONVEYOR_LEFT = '<'
 export const SAW_BLADE = 'z'
+export const UPDRAFT = '^'
+/** A fan that starts blowing to the right. */
+export const FAN_RIGHT = 'E'
+/** A fan that starts blowing to the left — the same clock, mirrored. */
+export const FAN_LEFT = 'e'
 /**
  * A timed door's bottom tile, feet-anchored like an Echo door: it is three tiles tall, so it reaches
  * two tiles above the cell it is written in. `src/game/timed-door.ts` owns its cycle.
@@ -189,7 +200,7 @@ export function isOneWay(ch: string): boolean {
 
 /** A rigging tile: climbable, never solid. */
 export function isRigging(ch: string): boolean {
-  return ch === RIGGING
+  return ch === RIGGING || ch === HOOK_GULL_ON_NET
 }
 
 /** The top-left corner of the first tile matching a character, or null when the level has none. */
@@ -267,6 +278,7 @@ export function findEnemySpawns(map: TileMap): { kind: EnemyKind; x: number; y: 
     [CHASER_BOT, 'chaser-bot'],
     [CRATE_CRAB, 'crate-crab'],
     [HOOK_GULL, 'hook-gull'],
+    [HOOK_GULL_ON_NET, 'hook-gull'],
     [GLOW_BAT, 'glow-bat'],
     [MIRROR_SLIME, 'mirror-slime'],
   ] as const) {

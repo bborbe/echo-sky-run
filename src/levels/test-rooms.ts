@@ -31,6 +31,10 @@
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
  * `test-warp-well` is the warp's own room: three treasures to drop to and warp back from. It declares
  * `warp`, `oneEcho` and its glow wells.
+ * `test-leave-a-light` is level 3-1's plain room, "Leave a Light": four wells, two of them with glow seeds,
+ * and its own sign text. It declares `warp`, `oneEcho` and its glow wells.
+ * `test-closing-time` is level 3-2's plain room, "Closing Time": three switch-started doors, the warp at two
+ * of them, a Glow-Bat, and a moving wall only the warp gets past. It declares `warp` and `oneEcho`.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
  * `test-cargo` is the moving cargo's: a shuttle, a lift, and a hoist an Echo rides under.
  * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from
@@ -40,12 +44,13 @@
  * Echo ride to a net.
  * `test-2-1` is level 2-1's layout, plain: the pier, the dry dock, the first open water and the long ride.
  * `test-2-2` is level 2-2's layout, plain: lifts, cargo to ride and to walk under, and a slow Echo under a rising stack.
- * `test-ferrier` is the grey room of World 2's new boss: ride a container, glide on a slow Echo, chase on a
- * fast one. Its pictures are plain boxes; level 2-B keeps the first Ferrier until it is finished.
+ * `test-2-3` is level 2-3's layout, plain: nets, a guarding Hook-Gull lured by a moving Echo, and the airship.
+ * `test-ferrier` is World 2's new boss: ride a container, glide on a slow Echo, chase on a fast one. Level 2-B
+ * keeps the first Ferrier until this one is finished.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
 import type { MusicTrack } from '../audio/score.ts'
-import type { ArtKit } from './art-kit.ts'
+import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'
 
 export const TEST_ROOM_PREFIX = 'test-'
@@ -57,6 +62,15 @@ interface TestRoomMeta extends RuleMeta {
   readonly artKit?: ArtKit
   /** The music track the room asks for, as `LevelMeta.music`. */
   readonly music?: MusicTrack
+  /**
+   * The room's own hint line, as `LevelMeta.hint`: what its hint stone shows, and shown once when Pip walks past
+   * its `i` sign.
+   */
+  readonly hint?: string
+  /** A column: the sign's text is taken down as soon as Pip is this far, instead of after its 6 s. */
+  readonly hintGoneAtCol?: number
+  /** Tiles: the sign's text is taken down as soon as a ghost stands in them, because then it is done. */
+  readonly hintGoneAtGhost?: TileRegion
 }
 
 export interface TestRoomModule {

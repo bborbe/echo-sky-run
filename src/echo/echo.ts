@@ -47,6 +47,13 @@ export interface Echo {
    * covers a hand-built fixture, which the painter draws at `x`.
    */
   prevX?: number
+  /**
+   * `y` at the previous fixed step, for the same blend on the vertical axis: an Echo raised by an
+   * updraft is drawn on the rider's cadence instead of snapping a pixel per step. Stamped every frame
+   * beside `prevX`, and wherever a mover writes `y`, so an Echo placed or moved by anything else is
+   * drawn at its own box rather than gliding there. Optional only for hand-built fixtures.
+   */
+  prevY?: number
   readonly w: number
   readonly h: number
   /** Frames of life left. Reaching 0 removes the Echo. */
@@ -174,7 +181,7 @@ export function placeEcho(
   // compacts in place, so this stays allocation-free like `tickEchoes`.
   if (field.echoes.length >= maxEchoes) field.echoes.shift()
   const box = echoBoxAt(player)
-  const echo: Echo = { x: box.x, y: box.y, prevX: box.x, w: ECHO_W, h: ECHO_H, life: lifeFrames, maxLife: lifeFrames }
+  const echo: Echo = { x: box.x, y: box.y, prevX: box.x, prevY: box.y, w: ECHO_W, h: ECHO_H, life: lifeFrames, maxLife: lifeFrames }
   if (momentumVx !== null && momentumVx !== 0) echo.vx = momentumVx
   field.echoes.push(echo)
   field.airCharges -= 1

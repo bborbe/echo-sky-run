@@ -36,9 +36,16 @@ export const FISTS_KEYS: Keys = {
   f: 'fur',
   F: 'furLight',
   g: 'lens',
+  h: 'cloudShade',
+  q: 'earthPale',
 }
 
-export type FistsFace = 'normal' | 'attack' | 'hit'
+/**
+ * His faces. Round 1 has the first three; `shock` is the opening of round 2 (wide eyes, open mouth),
+ * `dazed` round 3's and every miss (spirals), `left` and `right` look down at his empty sleeves, and
+ * `asleep` is how he winds down.
+ */
+export type FistsFace = 'normal' | 'attack' | 'hit' | 'shock' | 'dazed' | 'left' | 'right' | 'asleep'
 
 export function blank(w: number, h: number): string[][] {
   return Array.from({ length: h }, () => new Array<string>(w).fill('.'))
@@ -58,7 +65,7 @@ export function ellipse(g: string[][], cx: number, cy: number, rx: number, ry: n
   }
 }
 
-function ring(g: string[][], cx: number, cy: number, outer: number, inner: number, ch: string): void {
+export function ring(g: string[][], cx: number, cy: number, outer: number, inner: number, ch: string): void {
   for (let y = 0; y < g.length; y++) {
     for (let x = 0; x < g[0].length; x++) {
       const dx = x + 0.5 - cx
@@ -73,6 +80,20 @@ export function mask(g: string[][]): Mask {
   return g.map((row) => row.join(''))
 }
 
+/** Put a mask's painted pixels into `g` with its top left corner at `x0`, `y0`. */
+export function stamp(g: string[][], part: Mask, x0: number, y0: number): void {
+  for (let y = 0; y < part.length; y++) {
+    for (let x = 0; x < part[y].length; x++) if (part[y][x] !== '.') put(g, x0 + x, y0 + y, x0 + x, y0 + y, part[y][x])
+  }
+}
+
+/** The dial alone on the standing body's canvas, for the poses that carry the head elsewhere. */
+export function fistsHead(face: FistsFace): Mask {
+  const g = blank(56, 95)
+  drawFace(g, face)
+  return mask(g)
+}
+
 /** The half-width of the coat at row y (0..27), a bell that widens at the shoulders and tapers in. */
 function coatHalf(y: number): number {
   if (y < 43 || y > 82) return -1
@@ -81,13 +102,11 @@ function coatHalf(y: number): number {
   return Math.round(28 - ((y - 68) * 8) / 14)
 }
 
-/**
- * The body: 56 wide, 95 high, level y 97..192. The top rows sit behind the hat; the clock face is a
- * full circle centred on (28, 30) so a squashed hat shows its forehead. Faces: normal, attacking
- * (brows down) and hit (crosses for eyes, a small open mouth).
- */
-export function fistsBody(face: FistsFace): Mask {
-  const g = blank(56, 95)
+/** A spiral, for the eyes of a dazed head: 7 × 7. */
+const SPIRAL = ['.ooooo.', 'o.....o', 'o.ooo.o', 'o.o.o.o', 'o.o...o', 'o..ooo.', '.o.....']
+
+/** The dial with its face, where it is on the standing body. */
+function drawFace(g: string[][], face: FistsFace): void {
   // Clock face: a wide brass-rimmed oval dial, 31 wide and 19 high (rows 24..42), lit top-left and
   // shaded bottom-right. The hat's brim sits on its top row.
   ellipse(g, 28, 33.2, 15.4, 9.9, 'b')
@@ -113,6 +132,38 @@ export function fistsBody(face: FistsFace): Mask {
         put(g, ex + i, 27 + i, ex + i, 27 + i, 'o')
         put(g, ex + i, 31 - i, ex + i, 31 - i, 'o')
       }
+    }
+  } else if (face === 'dazed') {
+    for (const ex of [18, 32]) {
+      put(g, ex + 1, 26, ex + 5, 32, 'w')
+      put(g, ex, 27, ex + 6, 31, 'w')
+      stamp(g, SPIRAL, ex, 26)
+    }
+  } else if (face === 'shock') {
+    // Wide open: white to the rim, a pin of a pupil.
+    for (const cx of [21.5, 34.5]) {
+      ellipse(g, cx, 29, 4.6, 5.6, 'o')
+      ellipse(g, cx, 29, 3.6, 4.6, 'w')
+      put(g, cx - 0.5, 28, cx + 0.5, 30, 'o')
+    }
+  } else if (face === 'asleep') {
+    for (const ex of [19, 32]) {
+      put(g, ex, 30, ex + 5, 30, 'o')
+      put(g, ex + 1, 31, ex + 4, 31, 'o')
+    }
+  } else if (face === 'left' || face === 'right') {
+    // Down at a sleeve, the brows up in the middle.
+    const look = face === 'left' ? 0 : 3
+    for (const ex of [19, 32]) {
+      put(g, ex + 1, 26, ex + 4, 26, 'w')
+      put(g, ex, 27, ex + 5, 32, 'w')
+      put(g, ex + 1, 33, ex + 4, 33, 'w')
+      put(g, ex + look, 30, ex + look + 2, 32, 'o')
+    }
+    for (let i = 0; i < 6; i++) {
+      const y = 26 - Math.round((i * 2) / 5)
+      put(g, 19 + i, y, 19 + i, y, 'o')
+      put(g, 37 - i, y, 37 - i, y, 'o')
     }
   } else {
     for (const ex of [19, 32]) {
@@ -148,9 +199,23 @@ export function fistsBody(face: FistsFace): Mask {
       if (moustache[y][x] === 'o') put(g, 15 + x, 36 + y, 15 + x, 36 + y, 'o')
     }
   }
+  if (face === 'shock') {
+    put(g, 25, 39, 30, 43, 'o')
+    put(g, 26, 40, 29, 42, 'C')
+  } else if (face === 'dazed') put(g, 26, 40, 30, 41, 'C')
+  else if (face === 'left' || face === 'right') put(g, 27, 41, 28, 41, 'o')
   if (face === 'hit') put(g, 25, 40, 30, 42, 'C')
   else if (face === 'attack') put(g, 26, 41, 29, 41, 'o')
+}
 
+/**
+ * The body: 56 wide, 95 high, level y 97..192. The top rows sit behind the hat; the clock face is a
+ * full circle centred on (28, 30) so a squashed hat shows its forehead. Faces: normal, attacking
+ * (brows down) and hit (crosses for eyes, a small open mouth).
+ */
+export function fistsBody(face: FistsFace): Mask {
+  const g = blank(56, 95)
+  drawFace(g, face)
   // Coat: violet, darker at both sides, a lighter shoulder on the left.
   for (let y = 43; y <= 82; y++) {
     const half = coatHalf(y)
@@ -240,6 +305,9 @@ export const FISTS_LAMP_LIT: Mask = (() => {
   return mask(g)
 })()
 
+/** The lamp low, going out: the same dome in amber, without the glint. */
+export const FISTS_LAMP_LOW: Mask = FISTS_LAMP_LIT.map((row) => row.replace(/[wa]/g, 'n').replace(/y/g, 'd').replace(/b/g, 'N'))
+
 /** The lamp, dark: 12 × 8, a cold steel dome. */
 export const FISTS_LAMP_DARK: Mask = (() => {
   const g = blank(12, 8)
@@ -299,6 +367,27 @@ export const FISTS_RING: Mask = [
   '..RRRRRRRRRRRRRRRRRRRRRRRRRRRR..',
   '....RRRRRRRRRRRRRRRRRRRRRRRR....',
 ]
+
+/**
+ * The floor marked for the clap, in three 32 px pieces: the middle and, mirrored on the other side, an
+ * end. Filled from end to end with slanted bars, because the closing fists hurt over all of it. The bars
+ * repeat every 8 px, so that an end pushed over the middle by a wall still meets it.
+ */
+function barred(x: number, y: number): string {
+  return (x + y) % 8 < 4 ? 'R' : 'w'
+}
+export const FISTS_ZONE_MIDDLE: Mask = Array.from({ length: 8 }, (_, y) =>
+  Array.from({ length: 32 }, (_, x) => (y < 1 || y > 6 ? 'R' : barred(x, y))).join(''),
+)
+export const FISTS_ZONE_END: Mask = Array.from({ length: 8 }, (_, y) => {
+  const cut = [6, 3, 1, 0, 0, 1, 3, 6][y]
+  return Array.from({ length: 32 }, (_, x) => (x < cut ? '.' : x < cut + 3 || y < 1 || y > 6 ? 'R' : barred(x, y))).join('')
+})
+/** The floor marked for the charge: arrow heads one after the other, the way he will run (left). */
+export const FISTS_STRIPE: Mask = Array.from({ length: 8 }, (_, y) => {
+  const lead = y < 4 ? 3 - y : y - 4
+  return Array.from({ length: 32 }, (_, x) => ((x - lead * 2 + 16) % 16 < 9 ? 'R' : '.')).join('')
+})
 
 /** The dashed Echo's platform: 32 × 4, cyan dashes with a dark edge (the rule box of the hint). */
 export const FISTS_HINT: Mask = [

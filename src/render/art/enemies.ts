@@ -257,6 +257,33 @@ export const SPIKE_BEETLE_WALK: readonly Mask[] = [
   ],
 ]
 
+/**
+ * Prism Hollow's Spike-Beetle wears a tall crown of bright steel thorns, with a rose warning glow at
+ * its base: the one thing a player must read before jumping on it is that its top is not a place to
+ * land. Drawn over the beetle's own back in the cave kit only; the enemy itself is unchanged.
+ */
+export const SPIKE_BEETLE_CROWN_KEYS: Keys = {
+  o: 'outline',
+  w: 'white',
+  S: 'steelPale',
+  s: 'steelLight',
+  R: 'roseLight',
+}
+
+export const SPIKE_BEETLE_CROWN: Mask = [
+  '.........w........',
+  '.........w........',
+  '.....w..sws..w....',
+  '.....w..sws..w....',
+  '....swsSRsRSsws...',
+  '..w.swsSRsRSsws.w.',
+  '..wSRsRSRsRSSsRSw.',
+  '.swsRsRSRsRSSsRSws',
+  '.swsRsRSSsRSSsRSSs',
+  'SRsRSsRSSsRSSsRSSR',
+  'SRsRSsRSSsRSSsRSSR',
+]
+
 export const GUST_WING_KEYS: Keys = {
   o: 'outline',
   b: 'brass',
@@ -571,6 +598,7 @@ export const HOOK_GULL_KEYS: Keys = {
   S: 'steelLight',
   a: 'amber',
   c: 'copper',
+  r: 'refuse',
 }
 
 /** Hook-Gull in flight: a white-headed seabird with a swept steel wing, wings high then low. 18×18, faces left. */
@@ -658,6 +686,53 @@ export const HOOK_GULL_LOCK: readonly Mask[] = [
     '.....c.c..........',
     '....cc.cc.........',
     '...cc...cc........',
+  ],
+]
+
+/**
+ * Hook-Gull on guard, where touching it hurts: turned to the viewer, both wings spread wide and beating, red eyes
+ * under a frown and the beak open in a cry. No other pose of it is broad on both sides.
+ */
+export const HOOK_GULL_GUARD: readonly Mask[] = [
+  [
+    'S................S',
+    'SS......ww......SS',
+    'SSS....wwww....SSS',
+    'SSSS.owwwwwwo.SSSS',
+    'SSSSSwoowwoowSSSSS',
+    'sSSSSwrrwwrrwSSSSs',
+    'sSSSSwrraarrwSSSSs',
+    '.sSSSwwaooawwSSSs.',
+    '.sSSSSwaooawSSSSs.',
+    '..sSSSWwwwwWSSSs..',
+    '...sSSWwwwwWSSs...',
+    '....sSWwwwwWSs....',
+    '.....sWWwwWWs.....',
+    '......WWwwWW......',
+    '.......WWWW.......',
+    '......cc..cc......',
+    '.....ccc..ccc.....',
+    '.....c.c..c.c.....',
+  ],
+  [
+    '........ww........',
+    '.......wwww.......',
+    '.....owwwwwwo.....',
+    '..SS.woowwoow.SS..',
+    '.SSSSwrrwwrrwSSSS.',
+    'SSSSSwrraarrwSSSSS',
+    'SSSSSwwaooawwSSSSS',
+    'SSSSSSwaooawSSSSSS',
+    'sSSSSSWwwwwWSSSSSs',
+    'sSSsSSWwwwwWSSsSSs',
+    'sSs.sSWwwwwWSs.sSs',
+    'ss...sWWwwWWs...ss',
+    's.....WWwwWW.....s',
+    '.......WWWW.......',
+    '.......wwww.......',
+    '......cc..cc......',
+    '.....ccc..ccc.....',
+    '.....c.c..c.c.....',
   ],
 ]
 

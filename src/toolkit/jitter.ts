@@ -124,7 +124,7 @@ function drive(
   const scripted = driverFactory?.() ?? null
 
   for (let frame = 0; frame < maxFrames; frame++) {
-    let decision: { left: boolean; right: boolean; jump: boolean; jumpPressed: boolean; echoPressed: boolean; sprint?: boolean }
+    let decision: { left: boolean; right: boolean; jump: boolean; jumpPressed: boolean; echoPressed: boolean; sprint?: boolean; up?: boolean }
     if (scripted !== null) {
       decision = scripted.input(sim)
     } else {
@@ -160,6 +160,7 @@ function drive(
       jumpPressed,
       sprint: sprint === 'route' ? decision.sprint === true : sprint,
       echoPressed: decision.echoPressed,
+      ...(decision.up === true ? { up: true } : {}),
     })
     if (collectSafe && isSafeFrame(sim.player, map, sim.enemies.enemies, pits)) safeFrames.push(frame)
 

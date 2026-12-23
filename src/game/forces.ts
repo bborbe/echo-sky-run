@@ -6,13 +6,16 @@
 // Pure and DOM-free: a zone's effect is a function of the box and the frame, so the fixed step stays
 // deterministic. No shipped level places a force tile, so every golden replay is unaffected.
 
-import { EPS, PLAYER_W, TILE } from '../physics/constants.ts'
+import { EPS, GRAVITY_FALL, GRAVITY_HELD, PLAYER_W, TILE } from '../physics/constants.ts'
 import { moveBox, type Box } from '../physics/collision.ts'
 import type { Echo } from '../echo/echo.ts'
 import {
   CONVEYOR_LEFT,
   CONVEYOR_RIGHT,
+  FAN_LEFT,
+  FAN_RIGHT,
   SAW_BLADE,
+  UPDRAFT,
   WATER,
   WIND_LEFT,
   WIND_RIGHT,
@@ -20,7 +23,7 @@ import {
   type TileMap,
 } from '../physics/tilemap.ts'
 
-export type ForceKind = 'wind' | 'water' | 'conveyor' | 'saw-blade'
+export type ForceKind = 'wind' | 'water' | 'conveyor' | 'saw-blade' | 'updraft' | 'fan'
 
 /** Wind pushes Pip this far along the wind, px/f. */
 export const WIND_PIP_PX_F = 0.25
@@ -43,6 +46,47 @@ export const SAW_DAMAGE = 1
 /** One blade cycle: cutting for `SAW_CUT_F` frames, retracted for the rest. */
 export const SAW_PERIOD_F = 90
 export const SAW_CUT_F = 45
+/** An updraft lifts an airborne Pip by this much, px/f. */
+export const UPDRAFT_PIP_PX_F = 0.25
+/** An updraft raises every Echo by this much, px/f — also one with its own speed. */
+export const UPDRAFT_ECHO_RISE_PX_F = 1
+/** A fan pushes Pip by this much along the way it blows, px/f. */
+export const FAN_PIP_PX_F = 0.25
+/** A fan drifts a static Echo by this much, px/f. */
+export const FAN_ECHO_DRIFT_PX_F = 1
+/** A fan accelerates a momentum Echo by this much, px/f². */
+export const FAN_ECHO_ACCEL_PX_F2 = 0.09375
+/** One fan cycle: `FAN_BLOW_F` one way, `FAN_STILL_F` still, `FAN_BLOW_F` the other way, `FAN_STILL_F` still. */
+export const FAN_PERIOD_F = 240
+export const FAN_BLOW_F = 90
+export const FAN_STILL_F = 30
+
+/**
+ * Which way a fan blows on `frame` (the simulation's own frame count): +1 right, -1 left, 0 still.
+ * `dir` is the fan's starting direction — `E` starts right (+1), `e` left (-1) — and every fan of a
+ * level runs on the same 240-frame clock. The sim, the picture and later tools all read this one
+ * function, so what is drawn cannot disagree with what moves.
+ */
+export function fanDirection(frame: number, dir: 1 | -1): -1 | 0 | 1 {
+  const t = (((frame % FAN_PERIOD_F) + FAN_PERIOD_F) % FAN_PERIOD_F)
+  if (t < FAN_BLOW_F) return dir
+  if (t < FAN_BLOW_F + FAN_STILL_F) return 0
+  if (t < 2 * FAN_BLOW_F + FAN_STILL_F) return -dir as 1 | -1
+  return 0
+}
+
+/**
+ * How far a fan's air has travelled by `frame`, in px: it advances one px per blowing frame, holds
+ * still in the still time, and comes back in the second half, so it is continuous across cycles.
+ * The picture uses it to slide its streaks with the air; the simulation never reads it.
+ */
+export function fanTravel(frame: number, dir: 1 | -1): number {
+  const t = (((frame % FAN_PERIOD_F) + FAN_PERIOD_F) % FAN_PERIOD_F)
+  if (t < FAN_BLOW_F) return dir * t
+  if (t < FAN_BLOW_F + FAN_STILL_F) return dir * FAN_BLOW_F
+  if (t < 2 * FAN_BLOW_F + FAN_STILL_F) return dir * (FAN_BLOW_F - (t - FAN_BLOW_F - FAN_STILL_F))
+  return 0
+}
 
 /** A rectangular field of one force, built from the level's tiles once at load. */
 export interface ForceZone {
@@ -69,6 +113,9 @@ const CHARS: readonly (readonly [string, ForceKind, 1 | -1])[] = [
   [CONVEYOR_RIGHT, 'conveyor', 1],
   [CONVEYOR_LEFT, 'conveyor', -1],
   [SAW_BLADE, 'saw-blade', 1],
+  [UPDRAFT, 'updraft', 1],
+  [FAN_RIGHT, 'fan', 1],
+  [FAN_LEFT, 'fan', -1],
 ]
 
 /**
@@ -122,6 +169,10 @@ function kindBit(kind: ForceKind): number {
       return 4
     case 'saw-blade':
       return 8
+    case 'updraft':
+      return 16
+    case 'fan':
+      return 32
   }
 }
 
@@ -140,26 +191,196 @@ export function sawCutting(zone: ForceZone, frame: number): boolean {
   return t < SAW_CUT_F
 }
 
+/** How close Pip's feet must be to an Echo's top to count as standing on it — the sim's RIDE_EPS. */
+const RIDE_EPS = 0.01
+
+/**
+ * The player and the frame's shared carry state for the force pass. One instance is reused by the
+ * step, so the carry allocates nothing; `carrier` and `dx` are written by `moveEcho` and read back
+ * by the sim, so only one Echo carries Pip and the horizontal carry joins the momentum Echo's own.
+ */
+export interface ForceRider {
+  p: { x: number; y: number; vx: number; vy: number; h: number; grounded: boolean; climb: boolean }
+  /** True on the frame Pip jumps: he is not carried. */
+  jumping: boolean
+  /** True while the jump key is held this frame: the step's gravity, for the catch's rise test. */
+  jumpHeld: boolean
+  /** True while Pip belongs to cargo: no Echo carries him, and he does not stop one. */
+  onCargo: boolean
+  /** The solid boxes that stop Pip this frame (dynamic solids and solid cargo). */
+  solids: readonly Box[]
+  /** The Echo that carried Pip this frame, or null. */
+  carrier: Echo | null
+  /**
+   * The Echo whose rise lifted Pip onto it this frame, or null. It counts as standing on that Echo
+   * for the rest of the frame, so a second move of the same Echo (a fan beside an updraft) carries
+   * him sideways too, though `grounded` is not set until his own step runs.
+   */
+  caught: Echo | null
+  /** The Echo Pip stood on before the force pass, or null: a Pip already standing on one is not caught. */
+  standingOn: Echo | null
+  /** Total horizontal distance forces carried Pip this frame. */
+  dx: number
+  /** On the jump frame, the horizontal drift a sideways force offers (0 when none). */
+  jumpDx: number
+  /** Pip's own horizontal speed before the jump frame's own step, for that drift rule. */
+  jumpVx: number
+}
+
+/** The player box the carry moves. Reused, so the fixed step allocates nothing. */
+const CARRY_BOX = { x: 0, y: 0, w: PLAYER_W, h: 0 }
+
 /**
  * Move an Echo by a force. A wall contact zeroes its speed, exactly as the momentum carry does, so a
  * forced Echo cannot tunnel a one-tile wall. `solids` are the frame's dynamic solids (shut doors,
  * extended pistons), so a force cannot push the Echo through one.
+ *
+ * When a standing Pip rides this Echo, he travels by exactly the distance it moved, up and sideways.
+ * If a ceiling, a wall or a shut door stops Pip, the Echo stops with him at the distance he could go;
+ * he is never squeezed or pushed through anything. On the frame he jumps he is not carried, but a
+ * sideways force hands him its drift when his own speed is slower than it. An Echo a force did not
+ * move carries nobody and touches nothing. A rising Echo that would pass through the feet of a Pip
+ * not yet standing on it catches him instead (`catchRisingPip`), and in the jump frame stops at his
+ * feet when a ceiling leaves him no room above.
  */
-function moveEcho(echo: Echo, dx: number, dy: number, map: TileMap, solids: readonly Box[]): void {
+function moveEcho(
+  echo: Echo,
+  dx: number,
+  dy: number,
+  map: TileMap,
+  solids: readonly Box[],
+  ride?: ForceRider,
+): void {
   if (dx === 0 && dy === 0) return
   const beforeX = echo.x
+  const beforeY = echo.y
+  const p = ride?.p
+  const standing =
+    ride !== undefined &&
+    p !== undefined &&
+    !ride.onCargo &&
+    !p.climb &&
+    (p.grounded || ride.caught === echo) &&
+    Math.abs(p.y + p.h - echo.y) <= RIDE_EPS &&
+    p.x + PLAYER_W > echo.x + EPS &&
+    p.x < echo.x + echo.w - EPS
+  // Two Echoes level under his feet are one floor: once one has carried him, another does not.
+  if (standing && ride !== undefined && p !== undefined && (ride.carrier === null || ride.carrier === echo)) {
+    if (ride.jumping) {
+      // Not carried on the jump frame. Sideways, a moving Echo hands him its drift when he is
+      // slower than it; otherwise he keeps his own speed. Up, it is an ordinary jump. The sim
+      // applies the speed after its own step, because the Echo's grip friction would clear it here.
+      if (dx !== 0) {
+        ride.jumpDx = dx
+        ride.jumpVx = p.vx
+      }
+      const moved = moveBox(echo, dx, dy, map, NO_BOXES, solids)
+      echo.x = moved.x
+      echo.y = moved.y
+      if (echo.vx !== undefined && (moved.hitLeft || moved.hitRight)) echo.vx = 0
+      // The Echo still rises into him on the jump frame. With a ceiling above there is no room to be
+      // lifted, so it stops at his feet rather than passing through them.
+      if (moved.y < beforeY) catchRisingPip(echo, beforeY, ride, p, map, true)
+      return
+    }
+    const echoMoved = moveBox(echo, dx, dy, map, NO_BOXES, solids)
+    const eDx = echoMoved.x - beforeX
+    const eDy = echoMoved.y - beforeY
+    if (eDx === 0 && eDy === 0) {
+      if (echo.vx !== undefined && (echoMoved.hitLeft || echoMoved.hitRight)) echo.vx = 0
+      return
+    }
+    // How far Pip can go with the Echo's displacement: his blocker stops the Echo with him.
+    CARRY_BOX.x = p.x
+    CARRY_BOX.y = p.y
+    CARRY_BOX.h = p.h
+    const pMoved = moveBox(CARRY_BOX, eDx, eDy, map, NO_BOXES, ride.solids)
+    const pDx = pMoved.x - p.x
+    const pDy = pMoved.y - p.y
+    const finalMoved = moveBox(echo, pDx, pDy, map, NO_BOXES, solids)
+    echo.x = finalMoved.x
+    echo.y = finalMoved.y
+    if (echo.vx !== undefined && (finalMoved.hitLeft || finalMoved.hitRight)) echo.vx = 0
+    const fDx = echo.x - beforeX
+    const fDy = echo.y - beforeY
+    if (fDx !== 0 || fDy !== 0) {
+      p.x += fDx
+      p.y += fDy
+      ride.carrier = echo
+      ride.dx += fDx
+    }
+    return
+  }
   const moved = moveBox(echo, dx, dy, map, NO_BOXES, solids)
-  echo.prevX = beforeX
   echo.x = moved.x
   echo.y = moved.y
   if (echo.vx !== undefined && (moved.hitLeft || moved.hitRight)) echo.vx = 0
+  if (moved.y < beforeY && ride !== undefined && p !== undefined) {
+    catchRisingPip(echo, beforeY, ride, p, map, ride.jumping)
+  }
+}
+
+/**
+ * Catch a Pip the Echo's rise has just passed through: its top went from at or below his feet (or
+ * level) to above them, and he is not rising faster than the Echo. He is lifted onto it unless a
+ * ceiling blocks him, and then the Echo stops at his feet instead — he is never dropped through it.
+ * A Pip already lower than the top before the move is not pulled up, a Pip on cargo or climbing is
+ * never caught, one already standing on another Echo is left on it, and once one Echo has carried
+ * him this frame another does not. On the jump frame
+ * (`jumpOnly`) the catch only stops the Echo under a ceiling: with room above it is an ordinary jump
+ * and he is not carried.
+ */
+function catchRisingPip(
+  echo: Echo,
+  beforeY: number,
+  ride: ForceRider,
+  p: ForceRider['p'],
+  map: TileMap,
+  jumpOnly: boolean,
+): void {
+  if (ride.onCargo || p.climb) return
+  if (ride.carrier !== null && ride.carrier !== echo) return
+  // A Pip who already stands on another Echo is not caught: an Echo just below it would take him
+  // over and leave him under the one he stood on when the older one dies.
+  if (ride.standingOn !== null && ride.standingOn !== echo) return
+  // The span he covers this frame, stopped by a wall or a solid: the Echo is caught when it lies
+  // under it, so a Pip crossing the Echo's edge in the frame of the rise is caught too — but one
+  // running away leaves it behind, and one a wall stops before it never reaches it.
+  CARRY_BOX.x = p.x
+  CARRY_BOX.y = p.y
+  CARRY_BOX.h = p.h
+  const reach = moveBox(CARRY_BOX, p.vx, 0, map, NO_BOXES, ride.solids).x - p.x
+  const left = p.x + Math.min(0, reach)
+  const right = p.x + Math.max(0, reach) + PLAYER_W
+  if (right <= echo.x + EPS || left >= echo.x + echo.w - EPS) return
+  const feet = p.y + p.h
+  if (feet > beforeY + RIDE_EPS || feet <= echo.y + RIDE_EPS) return
+  // Rising faster than the Echo, he leaves it behind on his own. Judged by the height he gains this
+  // frame — the step's own gravity included — so a Pip just past the top of his jump, whose speed at
+  // the start of the frame is still above the Echo's rise but who slows below it, is caught.
+  const gravity = p.vy < 0 && ride.jumpHeld ? GRAVITY_HELD : GRAVITY_FALL
+  if (p.vy + gravity < echo.y - beforeY) return
+  CARRY_BOX.x = p.x
+  CARRY_BOX.y = p.y
+  CARRY_BOX.h = p.h
+  const lifted = moveBox(CARRY_BOX, 0, echo.y - feet, map, NO_BOXES, ride.solids)
+  if (lifted.hitTop) {
+    // A ceiling blocks the lift: the Echo stops at his feet and he stays where he is.
+    echo.y = feet
+    return
+  }
+  if (jumpOnly) return
+  p.y = echo.y - p.h
+  ride.carrier = echo
+  ride.caught = echo
 }
 
 /**
  * Apply every zone the Echo overlaps this frame. A static Echo (no `vx`) is displaced by the force; a
  * momentum Echo (a `vx`, even 0) has its speed changed instead — that is the world 2 rule and the
- * reason the two states answer a force differently. A zone is one row of tiles, so an Echo spanning
- * two rows overlaps two zones of the same kind; each kind applies at most once a frame.
+ * reason the two states answer a force differently, except that an updraft raises both and keeps a
+ * momentum Echo's speed. A zone is one row of tiles, so an Echo spanning two rows overlaps two zones
+ * of the same kind; each kind applies at most once a frame.
  *
  * Returns true when a saw blade destroyed the Echo this frame; the caller drops it from the field.
  */
@@ -169,6 +390,7 @@ export function applyForcesToEcho(
   map: TileMap,
   frame: number,
   solids: readonly Box[] = NO_BOXES,
+  ride?: ForceRider,
 ): boolean {
   let applied = 0
   for (let i = 0; i < zones.length; i++) {
@@ -185,6 +407,9 @@ export function applyForcesToEcho(
     if (!onBelt && !overlapsBox(echo, z)) continue
     applied |= bit
     switch (z.kind) {
+      // The old forces (wind, water, belts) keep their shipped behaviour and do not carry Pip: a
+      // test of the shipped cargo yard changed when they did (`cargo.test.ts`, the wind-blown Echo
+      // against a container), so only the updraft and the fan ride.
       case 'wind':
         if (echo.vx === undefined) moveEcho(echo, WIND_ECHO_DRIFT_PX_F * z.dir, 0, map, solids)
         else echo.vx += WIND_ECHO_ACCEL_PX_F2 * z.dir
@@ -199,6 +424,16 @@ export function applyForcesToEcho(
       case 'saw-blade':
         if (sawCutting(z, frame)) return true
         break
+      case 'updraft':
+        moveEcho(echo, 0, -UPDRAFT_ECHO_RISE_PX_F, map, solids, ride)
+        break
+      case 'fan': {
+        const d = fanDirection(frame, z.dir)
+        if (d === 0) break
+        if (echo.vx === undefined) moveEcho(echo, FAN_ECHO_DRIFT_PX_F * d, 0, map, solids, ride)
+        else echo.vx += FAN_ECHO_ACCEL_PX_F2 * d
+        break
+      }
     }
   }
   return false
@@ -236,11 +471,12 @@ export function warpLanding(echo: { readonly x: number; readonly y: number }): {
  * this pass zeroes `vy`, so the 0.5 px/f displacement is not doubled by the next step's own move.
  */
 export function applyForcesToPip(
-  p: { x: number; y: number; vx: number; vy: number; h: number; grounded: boolean },
+  p: { x: number; y: number; vx: number; vy: number; h: number; grounded: boolean; climb?: boolean },
   zones: readonly ForceZone[],
   map: TileMap,
   frame: number,
   solids: readonly Box[] = NO_BOXES,
+  onEcho = false,
 ): PipForceResult {
   let hit = false
   let inWater = false
@@ -288,6 +524,26 @@ export function applyForcesToPip(
       case 'saw-blade':
         if (sawCutting(z, frame)) hit = true
         break
+      case 'updraft': {
+        // Heavy Pip: an updraft lifts him only while he is in the air, against his own fall. On the
+        // ground or standing on an Echo it does nothing. It is a displacement, not a float: gravity
+        // still acts, so waiting in one never carries him up.
+        if (p.grounded || p.climb === true || onEcho) break
+        const moved = moveBox(PIP_BOX, 0, -UPDRAFT_PIP_PX_F, map, NO_BOXES, solids)
+        p.x = moved.x
+        p.y = moved.y
+        break
+      }
+      case 'fan': {
+        // Standing on an Echo the Echo carries him; everywhere else the fan pushes him.
+        if (onEcho) break
+        const d = fanDirection(frame, z.dir)
+        if (d === 0) break
+        const moved = moveBox(PIP_BOX, FAN_PIP_PX_F * d, 0, map, NO_BOXES, solids)
+        p.x = moved.x
+        p.y = moved.y
+        break
+      }
     }
   }
   PIP_RESULT.hit = hit
