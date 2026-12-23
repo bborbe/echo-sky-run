@@ -14,6 +14,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: test room `?level=test-4-1`, the plain layout of level 4-1, Updraft, before any art: a first updraft over solid ground, a tower with two rides, a hall that is crossed on the fan between two updrafts, a pit where the fan carries the Echo out and, when it turns, back to a ledge above the start, and one long ride up a tall shaft past a window; scripted players clear it careful, fast and with all three Relic Coins. The streaks of updrafts and fans are arrows now, with a fading tail and a dark line that shows them on pale ground: they point where the air goes, hang dimmed while a fan is still, and turn round just before it blows the other way.
 
+- test: the browser check of how soon Pip answers after a death counts game steps on a controlled clock, so a slow machine no longer turns it red; its limit of 18 steps stays
+
 - feat: wind, water and conveyor belts carry a standing Pip on an Echo by exactly the distance it moved, stopping the Echo with him when his way is blocked and never moving him twice by the same force in one frame.
 
 - feat: the Clockwork Baron's FISTS fight (three rounds, six hits) replaces the old boss in 1-B, with the goal sealed in the ceiling until the last hit, its own time key `1-B@2`, the old fight, its drawing and its tests removed, and a room narrower than the window repeating its own wall out to the view edge.
