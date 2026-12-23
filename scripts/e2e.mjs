@@ -4084,11 +4084,13 @@ try {
 
   // ---- the Baron's arena boots with a live fight ------------------------------------------------
   // Read through `boss()`, which reports the fight's own counters. The advance check is the point:
-  // a stubbed accessor returning a constant would pass a null-check and fail this one.
+  // a stubbed accessor returning a constant would pass a null-check and fail this one. The FISTS
+  // entrance holds the fight for its own frames, so wait for it to end before reading the step.
   await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const bossBoot = await page.evaluate(() => window.__echoSkyRun.boss())
   check(bossBoot !== null, '1-B boots a live boss', JSON.stringify(bossBoot))
+  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance === false, null, { timeout: 10000 })
   const bossAdvance = await page.evaluate(async () => {
     const before = window.__echoSkyRun.boss()
     await new Promise((resolve) => setTimeout(resolve, 300))
@@ -4102,7 +4104,7 @@ try {
   )
   check(
     bossAdvance.after.phase === 0,
-    'the fight starts in phase 1',
+    'the fight starts in round 1',
     JSON.stringify(bossAdvance.after),
   )
   // ---- the Stormwright's rig boots a live world 4 boss fight -------------------------------------
@@ -4143,30 +4145,35 @@ try {
     JSON.stringify(stormTelegraph),
   )
 
-  // ---- the ending: the 9th Baron hit plays the ending and returns to the map ---------------------
-  // The fight is jumped to its end through the real hit path, then the finish transition is read off
-  // the real screen. The ending must be its own screen with the MAP exit, not the results panel.
+  // ---- the ending: the sixth hit plays the ending and returns to the map -------------------------
+  // The fight is played to its last hit through the real step with the scripted player, then the
+  // finish transition is read off the real screen. The winning hit starts his fall; a key skips the
+  // fall, and the ending must be its own screen with the MAP exit, not the results panel.
   await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const ending = await page.evaluate(async () => {
+  const ending = await page.evaluate(() => {
     const game = window.__echoSkyRun
     game.hideControls()
     game.reset()
-    const won = game.winBoss()
-    // Let the frame loop draw the ending once, so overlayLines is the ending's, not the level's.
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-    return { won, screen: game.screen(), menu: game.menu(), lines: game.overlayLines() }
+    return { won: game.winBoss() }
   })
-  check(ending.won === true, 'the 9th Baron hit wins the fight', JSON.stringify(ending.won))
+  check(ending.won === true, 'the sixth hit wins the fight', JSON.stringify(ending.won))
+  await page.keyboard.press('Space')
+  const endingShown = await seen(() => window.__echoSkyRun.screen() === 'ending')
+  const endingScreen = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    menu: window.__echoSkyRun.menu(),
+    lines: window.__echoSkyRun.overlayLines(),
+  }))
   check(
-    ending.screen === 'ending',
-    'the 9th hit shows the ending, not the level results panel',
-    JSON.stringify({ screen: ending.screen, menu: ending.menu }),
+    endingShown && endingScreen.screen === 'ending',
+    'the sixth hit shows the ending, not the level results panel',
+    JSON.stringify({ screen: endingScreen.screen, menu: endingScreen.menu }),
   )
   check(
-    ending.lines.includes('THE END') && JSON.stringify(ending.menu?.items) === JSON.stringify(['MAP']),
+    endingScreen.lines.includes('THE END') && JSON.stringify(endingScreen.menu?.items) === JSON.stringify(['MAP']),
     'the ending draws its own heading and exits only to the map',
-    JSON.stringify({ lines: ending.lines.filter((line) => line.includes('END')), menu: ending.menu }),
+    JSON.stringify({ lines: endingScreen.lines.filter((line) => line.includes('END')), menu: endingScreen.menu }),
   )
   // The only exit returns to the map (the tile view), never RETRY.
   await page.keyboard.press('Space')
@@ -4175,8 +4182,8 @@ try {
   check(afterEnding === 'tiles', 'the ending returns to the map', JSON.stringify(afterEnding))
 
   // ---- the Baron opens World 2 --------------------------------------------------------------------
-  // One save up to him: 2-1 is shut before the fight and open after it, also after a reload. Then an older save
-  // in which he is already beaten but 2-1 was never unlocked.
+  // One save up to him: 2-1 is shut before the fight and open after it (the sixth hit), also after a
+  // reload. Then an older save in which the Baron is already beaten but 2-1 was never unlocked.
   const TO_BARON = { version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B'], baronDefeated: false }
   const openLevels = async (save) => {
     if (save !== null) await page.evaluate((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), save)
