@@ -348,7 +348,7 @@ try {
   }))
   check(title.menu?.screen === 'tiles', 'the game lands on the tile view', JSON.stringify(title.menu))
   check(
-    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-B', '2-S', '3-1', '3-2', '4-1']),
+    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '2-S', '3-1', '3-2', '4-1']),
     'the tile view lists the shipped levels',
     JSON.stringify(title.menu?.items),
   )
@@ -755,8 +755,9 @@ try {
       const api = window.__echoSkyRun
       const canvas = document.querySelector('#game')
       const row = api.menuRows().rows[api.menu().items.indexOf(text)]
+      const toX = innerWidth / canvas.width
       const toY = innerHeight / canvas.height
-      return { x: ((row.x + row.w / 2) * innerWidth) / canvas.width, y: (row.y + row.h / 2) * toY, top: row.y * toY, bottom: (row.y + row.h) * toY }
+      return { x: (row.x + row.w / 2) * toX, y: (row.y + row.h / 2) * toY, left: row.x * toX, right: (row.x + row.w) * toX, top: row.y * toY, bottom: (row.y + row.h) * toY }
     }, label)
   }
   const point = async (screen, label) => {
@@ -856,7 +857,10 @@ try {
   // start 3-1.
   await mousePage.keyboard.press('KeyP')
   const quitRow = await rowPoint('pause', 'QUIT')
-  const quitAt = { x: tileUnder.x, y: (Math.max(quitRow.top, tileUnder.top) + Math.min(quitRow.bottom, tileUnder.bottom)) / 2 }
+  const quitAt = {
+    x: (Math.max(quitRow.left, tileUnder.left) + Math.min(quitRow.right, tileUnder.right)) / 2,
+    y: (Math.max(quitRow.top, tileUnder.top) + Math.min(quitRow.bottom, tileUnder.bottom)) / 2,
+  }
   await mousePage.mouse.move(quitAt.x, quitAt.y)
   const overQuit = await menuNow()
   await mousePage.mouse.down()
@@ -1401,8 +1405,8 @@ try {
   })
   check(
     firstLoad.screen === 'tiles' &&
-      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-B', '2-S', '3-1', '3-2', '4-1']) &&
-      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true, true, true, true, true, true, true]),
+      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '2-S', '3-1', '3-2', '4-1']) &&
+      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true, true, true, true, true, true, true, true]),
     'a save holding only 1-1 renders 1-1 open and its successors locked on first load',
     JSON.stringify(firstLoad),
   )
@@ -1480,8 +1484,8 @@ try {
   )
   check(
     unlockView.screen === 'tiles' &&
-      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-B', '2-S', '3-1', '3-2', '4-1']) &&
-      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true, true, true, true, true, true, true]),
+      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '2-S', '3-1', '3-2', '4-1']) &&
+      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true, true, true, true, true, true, true, true]),
     'the tile view shows 1-2 unlocked immediately, with no reload',
     JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
   )
@@ -2928,8 +2932,8 @@ try {
   check((await audioState()).state === 'running', 'showing the tab again resumes the AudioContext')
   await keepTrace()
 
-  // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower one, and 1-1 the other way round.
-  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['1-1', 'world-1']]) {
+  // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower one, 2-4 and its room their own, and 1-1 the other way round.
+  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['1-1', 'world-1']]) {
     const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
     heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
     heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
@@ -3525,6 +3529,27 @@ try {
     return { won: false, timedOut: true, steps: inputs.length }
   })
   check(run23.won && run23.echoesPlaced === 3, 'level 2-3 is cleared on three Echoes', JSON.stringify(run23))
+
+  // ---- level 2-4, driven deterministically ------------------------------------------------
+  // World 2's fourth level on its own scripted route: the ferry, the messenger, the tender and both launches of the moment, each on one Echo.
+  await page.goto(`${URL}?level=2-4`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const run24 = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    let echoesPlaced = 0
+    let previousEchoes = game.state().echoes
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.echoes > previousEchoes) echoesPlaced += 1
+      previousEchoes = next.echoes
+      if (next.goalReached) return { won: true, frames: i + 1, echoesPlaced, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(run24.won && run24.echoesPlaced === 5, 'level 2-4 is cleared on five Echoes', JSON.stringify(run24))
 
   // ---- level 3-1, driven deterministically ------------------------------------------------
   // World 3's first level on its own scripted route: a ghost left before every drop, and the warp back to it.
