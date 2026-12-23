@@ -158,7 +158,7 @@ export class LeaveALightPlayer {
     if (this.holdF > 0) {
       // The hold is counted from the frame the jump starts: a press taken a frame or two late leaves Pip
       // on the ground with the key already down, and that must not eat into the hold. A jump that never
-      // starts (a ceiling right above him) lets go after 8 frames.
+      // starts (a ceiling right above him) lets go in the end; no route gets there.
       if (justSet || !p.grounded) {
         this.holdF -= 1
         this.holdWaitF = 0

@@ -220,11 +220,12 @@ describe('the level catalogue', () => {
     // A path with an unbuilt level has no last level yet: 3-3 built but 3-4 not is still unfinished.
     const partial = [entry('3-1', 'intro'), entry('3-2', 'develop'), entry('3-3', 'twist')]
     expect(isLastLevelOfWorld('3-3', partial)).toBe(false)
-    // Once the whole path is built and there is no boss, the path's last level is the world's last:
-    // 3-4 takes the ending (and its world-clear heading) the moment it ships, with no edit here.
+    // Once the whole path is built and there is no boss, the path's last level is the world's last, but it
+    // keeps its results (time, medal, RETRY): only a boss leads to the ending.
     const full = [...partial, entry('3-4', 'develop')]
     expect(isLastLevelOfWorld('3-4', full)).toBe(true)
-    expect(clearOutcome('3-4', full)).toBe('ending')
+    expect(clearOutcome('3-4', full)).toBe('results')
+    expect(clearOutcome('3-B', [...full, entry('3-B', 'exam')])).toBe('ending')
     expect(isLastLevelOfWorld('3-2', full)).toBe(false)
     expect(isLastLevelOfWorld('3-3', full)).toBe(false)
   })

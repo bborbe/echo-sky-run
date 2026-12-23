@@ -210,8 +210,8 @@ export function levelSet(id: string, levels: readonly LevelEntry[] = LEVEL_CATAL
  * no exam ends on the last level of its own path (`WORLD_PATHS`), and only once that whole path is
  * built: while 3-3 and 3-4 are still placeholders, 3-2 is the last level that exists but not the end
  * of the world, so clearing it shows the normal results screen. Once 3-4 ships with no boss, the path
- * is whole and 3-4 becomes World 3's last level — its clear takes the ending, as 1-B's does. A
- * synthetic `levels` list that does not hold a world's whole path keeps the last-linear-level rule.
+ * is whole and 3-4 becomes World 3's last level. A `levels` list that holds none of a world's path, or a
+ * world without a declared path, keeps the last-linear-level rule.
  *
  * A `secret` level never counts, because a world ends on its last linear level: the secret branch
  * (`1-S`) is a side door, and clearing it must not read as finishing the world.
@@ -238,9 +238,12 @@ export function isLastLevelOfWorld(id: string, levels: readonly LevelEntry[] = L
 /** What a clear opens: the normal results screen, or the ending when the level finishes its world. */
 export type ClearOutcome = 'results' | 'ending'
 
-/** The screen a clear of `levelId` opens: the ending for a world's last level, the results screen otherwise. */
+/**
+ * The screen a clear of `levelId` opens: the ending for the boss that finishes a world, the results screen
+ * otherwise. A plain level that is its world's last one keeps its results, with the time and the medal.
+ */
 export function clearOutcome(levelId: string, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): ClearOutcome {
-  return isLastLevelOfWorld(levelId, levels) ? 'ending' : 'results'
+  return isLastLevelOfWorld(levelId, levels) && findLevel(levelId, levels)?.role === 'exam' ? 'ending' : 'results'
 }
 
 /** One set's levels, in catalogue order. */
