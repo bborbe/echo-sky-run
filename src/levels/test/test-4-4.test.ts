@@ -7,8 +7,8 @@ import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { logicalViewWidth } from '../../render/camera.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
-import { BELT, BLOCK_ROW, FLOOD, FLOOR, FOOT, GALLERY, GATE, HALL, LEVEL_ROWS, PIT, POOL, RIM, SHAFT, STEPS, STREAM, TUBE } from './test-4-4.level.ts'
-import { MAP, Pilot, RULES, allPlaces, belt, fan, flood, out, outOfPit, playOn, playRoom, shaft, stair, standing, stream, works } from './test-4-4-player.ts'
+import { BELT, BLOCK_ROW, FLOOD, FLOOR, FOOT, GALLERY, GATE, HALL, LEVEL_ROWS, LIFT, LOCH, PIT, POOL, RIM, SHAFT, STEPS, STREAM, TUBE } from './test-4-4.level.ts'
+import { MAP, Pilot, RULES, allPlaces, belt, fan, flood, lift, loch, out, outOfPit, playOn, playRoom, shaft, stair, standing, stream, works } from './test-4-4-player.ts'
 
 // Level 4-4's room, played through the real fixed step. What must not be possible is in `test-4-4.slow.test.ts`.
 
@@ -35,16 +35,16 @@ describe('test-4-4', () => {
     expect(resolved.rows).toEqual(LEVEL_ROWS)
     expect(simRulesFor('test-4-4')).toEqual({})
     const count = (ch: string): number => LEVEL_ROWS.join('').split(ch).length - 1
-    expect([...'SFicCfrsDTZ?'].map((ch) => `${ch}${count(ch)}`).join(' ')).toBe('S1 F1 i1 c3 C2 f1 r0 s1 D1 T1 Z2 ?0')
-    expect(findSaws(MAP).map(({ side, fault }) => [side, fault])).toEqual([['right', null]])
+    expect([...'SFicCfrsDTZ?'].map((ch) => `${ch}${count(ch)}`).join(' ')).toBe('S1 F1 i1 c3 C4 f1 r0 s1 D1 T1 Z2 ?0')
+    expect(findSaws(MAP).map(({ side, fault }) => [side, fault])).toEqual([['floor', null], ['right', null]])
   })
 
   it.each([['careful, never running', false], ['fast', true]] as const)('is cleared by a %s player, with and without the coins', (_, run) => {
     for (const coins of [false, true]) {
       const p = playRoom({ run, coins })
       expect([p.sim.goalReached, p.sim.deaths, p.outOfPicture, p.sim.relicCoins.collected]).toEqual([true, 0, 0, coins ? 3 : 0])
-      expect(p.sim.frames / 60).toBeGreaterThan(30)
-      expect(p.sim.frames / 60).toBeLessThan(45)
+      expect(p.sim.frames / 60).toBeGreaterThan(40)
+      expect(p.sim.frames / 60).toBeLessThan(50)
       if (!coins) for (const { done } of p.echoes) expect(done).toBeLessThanOrEqual(LIMIT_F)
     }
   })
@@ -63,25 +63,42 @@ describe.each(BOTH)('a late player, %s', (_, tall) => {
     expect(widest(0, 41, 1, (echoAt) => at(50, echoAt))).toBeGreaterThanOrEqual(30)
   })
 
-  it('step 4: 100 frames of every 240 to start, a third of a second or more for the press, and he may jump off four tiles before the ledge', () => {
-    const at = (call: number, echoAt = 24, off = PIT.end - 2.4): boolean => works(standing(47.5, FLOOR, tall), (p) => fan(p, { call: call % FAN_PERIOD_F, echoAt, off }))
+  it('step 3: 75 frames of every 240 for the ride on one Echo, and from every other start he gets over on a second one', () => {
+    const ride = (call: number, second: boolean | 'if needed', echoAt = 24): Pilot | null => {
+      const p = standing(29, FLOOR, tall)
+      return works(p, (q) => lift(q, { call: call % FAN_PERIOD_F, second, echoAt })) ? p : null
+    }
+    expect(widest(100, 230, 5, (call) => ride(call, false) !== null)).toBeGreaterThanOrEqual(75)
+    for (let call = 0; call < FAN_PERIOD_F; call += 5) expect(ride(call, 'if needed'), `from ${call}`).not.toBeNull()
+    expect(widest(6, 45, 1, (echoAt) => ride(160, false, echoAt) !== null)).toBeGreaterThanOrEqual(20)
+    expect(ride(185, false)?.echoes[0].done).toBeLessThanOrEqual(172)
+  })
+
+  it('step 4: nearly the whole stream for his Echo, and off it over the last two and a half rows', () => {
+    const ride = (how: Parameters<typeof loch>[1]): boolean => works(standing(LOCH.bank + 1, LOCH.level, tall), (p) => loch(p, how))
+    expect(widest(LOCH.from, LOCH.from + 3, 0.1, (at) => ride({ at }))).toBeGreaterThanOrEqual(2)
+    expect(widest(-4, 0.5, 0.5, (off) => ride({ off }))).toBeGreaterThanOrEqual(2.5)
+  })
+
+  it('step 5: 100 frames of every 240 to start, a third of a second or more for the press, and he may jump off four tiles before the ledge', () => {
+    const at = (call: number, echoAt = 24, off = PIT.end - 2.4): boolean => works(standing(72.5, FLOOR, tall), (p) => fan(p, { call: call % FAN_PERIOD_F, echoAt, off }))
     expect(widest(120, 360, 6, (call) => at(call))).toBeGreaterThanOrEqual(100)
     expect(widest(6, 45, 1, (echoAt) => at(215, echoAt))).toBeGreaterThanOrEqual(tall ? 20 : 28)
     for (const before of [5, 4, 3, 2]) expect(at(215, 24, PIT.end - before + 0.2), `${before} tiles before it`).toBe(true)
   })
 
-  it('step 5: 75 frames of every 240 for the Echo, and the gate stays open for 1.8 s once he is there, 1.2 s after a second lost', () => {
-    const at = (call: number, late = 0): boolean => works(standing(61.5, FLOOR, tall), (p) => stream(p, { call: call % EEL_PERIOD_F, late }))
+  it('step 6: 75 frames of every 240 for the Echo, and the gate stays open for 1.8 s once he is there, 1.2 s after a second lost', () => {
+    const at = (call: number, late = 0): boolean => works(standing(86.5, FLOOR, tall), (p) => stream(p, { call: call % EEL_PERIOD_F, late }))
     expect(widest(150, 340, 5, (call) => at(call))).toBeGreaterThanOrEqual(75)
     for (const [late, spare] of [[0, 110], [60, 75]] as const) {
-      const p = standing(61.5, FLOOR, tall)
+      const p = standing(86.5, FLOOR, tall)
       stream(p, { late })
       expect(p.sim.field.echoes[0].life, `${late} late`).toBeGreaterThanOrEqual(spare)
     }
   })
 
-  it('step 7: 110 frames of every 240 at the flood, and half a second to step down from the block', () => {
-    const ride = (how: Parameters<typeof flood>[1]): boolean => works(standing(92.8, RIM, tall), (p) => flood(p, how))
+  it('step 8: 110 frames of every 240 at the flood, and half a second to step down from the block', () => {
+    const ride = (how: Parameters<typeof flood>[1]): boolean => works(standing(117.8, RIM, tall), (p) => flood(p, how))
     expect(widest(120, 330, 5, (call) => ride({ call: call % EEL_PERIOD_F }))).toBeGreaterThanOrEqual(110)
     expect(widest(0, 48, 2, (out) => ride({ out }))).toBeGreaterThanOrEqual(30)
     // From just before the shock is over, with most of a second lost at the block.
@@ -120,7 +137,40 @@ describe('the steps', () => {
     expect(q.sim.deaths).toBe(0)
   })
 
-  it('step 4: a fall costs nothing but the way up one step', () => {
+  it('step 3: a fall costs no life, and from the floor below he gets up again', () => {
+    for (const tall of [false, true]) {
+      for (const col of [LIFT.from + 0.5, LIFT.gap + 0.2, LIFT.belt - 0.8]) {
+        const p = standing(col, FLOOR + 1, tall)
+        p.wait(40)
+        expect([p.row, p.sim.deaths]).toEqual([LIFT.low, 0])
+        const from = p.sim.frames
+        if (p.col > LIFT.wall - 0.8) p.walkTo(LIFT.from + 1.4)
+        p.jump(LIFT.from - 1.2, { hold: 40 })
+        expect(p.row).toBe(FLOOR)
+        expect(p.sim.frames - from).toBeLessThan(200)
+      }
+    }
+  })
+
+  it('step 3: from the bank he sees the updraft, the wind, its panel and the belt', () => {
+    const p = standing(LIFT.from - 5, FLOOR)
+    p.walkTo(LIFT.from - 1.4)
+    p.wait(60)
+    const { x, y } = p.camera
+    expect((LIFT.belt + 1) * TILE).toBeLessThan(x + logicalViewWidth(1920, 1080))
+    expect((LIFT.top - 1) * TILE).toBeGreaterThan(y)
+  })
+
+  it('step 4: who swims under the wall without an Echo stands on the dry tiles, and gets up from there', () => {
+    for (const tall of [false, true]) {
+      const p = standing(LOCH.bank + 1, LOCH.level, tall)
+      p.until('the dry tiles', () => p.onSolid && p.col >= LOCH.beach, () => ({ right: true }), 300)
+      loch(p)
+      expect([p.row, p.sim.deaths]).toEqual([FLOOR, 0])
+    }
+  })
+
+  it('step 5: a fall costs nothing but the way up one step', () => {
     for (const tall of [false, true]) {
       for (const col of [PIT.from + 1.5, PIT.from + 4, PIT.end - 1]) {
         const p = standing(col, FLOOR + 1, tall)
@@ -132,35 +182,35 @@ describe('the steps', () => {
     }
   })
 
-  it('step 5: as he comes to the flag he sees the gate, the switch and the water where he leaves his Echo', () => {
+  it('step 6: as he comes to the flag he sees the gate, the switch and the water where he leaves his Echo', () => {
     const p = standing(PIT.end + 0.2, FLOOR)
-    p.pass(62.4)
+    p.pass(87.4)
     const { x, y } = p.camera
     expect(GATE * TILE).toBeGreaterThan(x)
     expect((STREAM.button + 1) * TILE).toBeLessThan(x + logicalViewWidth(1920, 1080))
     expect((GALLERY - 3) * TILE).toBeGreaterThan(y)
   })
 
-  it('step 5: the flag makes him Super, and so the wall keeps him out of the eel’s water, swimming or on his Echo', () => {
+  it('step 6: the flag makes him Super, and so the wall keeps him out of the eel’s water, swimming or on his Echo', () => {
     const p = standing(PIT.end + 0.2, FLOOR)
-    p.pass(65)
+    p.pass(90)
     expect(p.sim.power).toBe('super')
     for (let f = 0; f < 700; f++) p.step({ right: true, jump: f % 50 < 25, jumpPressed: f % 50 === 0, echoPressed: f === 120 })
     expect([p.sim.deaths, p.sim.power, p.sim.player.x + 12]).toEqual([0, 'super', STREAM.wall * TILE])
   })
 
-  it('step 5: who is in the stream does not claim the hall’s flag', () => {
+  it('step 6: who is in the stream does not claim the hall’s flag', () => {
     const p = standing(STREAM.end - 1.5, POOL)
     p.wait(30)
     expect(p.sim.respawn.x).toBeLessThan(STREAM.from * TILE)
   })
 
-  it('step 5: a plain jump from the bank lands on the gallery, small and Super, from anywhere, held long or tapped', () => {
+  it('step 6: a plain jump from the bank lands on the gallery, small and Super, from anywhere, held long or tapped', () => {
     let tries = 0
     let there = 0
     for (const tall of [false, true]) {
       for (const run of [false, true]) {
-        for (let col = 67; col <= 68.2; col += 0.2) {
+        for (let col = 92; col <= 93.2; col += 0.2) {
           for (const hold of [8, 14, 30]) {
             for (const lead of [0, 12]) {
               const p = standing(col, POOL, tall, run)
@@ -178,21 +228,21 @@ describe('the steps', () => {
     expect(there / tries).toBeGreaterThan(0.9)
   })
 
-  it('from the bank on big Pip has a full jump of air wherever nothing is meant to stop him', () => {
-    // Meant to stop him: the low way in with the flag, the front of the gate, the wall before the eel, the canopy and
+  it('in steps 3 and 4, and from the stream’s bank on, big Pip has a full jump of air wherever nothing is meant to stop him', () => {
+    // Meant to stop him: below the chimney's wall, the low way in with the flag, the front of the gate, the wall before the eel, the canopy and
     // the roof over the flood, and the way back below it.
     const meant = (col: number, row: number): boolean => row === FLOOR || (row === GALLERY && col === GATE + 1) || (row >= BLOCK_ROW && col >= STEPS.rim + 2)
     for (const { col, row, water } of allPlaces()) {
-      if (water || col < STREAM.edge || meant(col, row)) continue
+      if (water || col < LIFT.from - 5 || (col > LOCH.end + 1 && col < STREAM.edge) || (col >= STREAM.edge && meant(col, row)) || (col === LIFT.wall && row === LIFT.low) || (col < LOCH.end && row > LOCH.level)) continue
       let clear = 0
       while (clear < 6 && !isSolid(tileAt(MAP, col, row - 1 - clear))) clear += 1
       expect(clear, `over ${col},${row}`).toBe(6)
     }
   })
 
-  it('steps 6 and 7: up behind the gate and out to the rim with jumps alone, small and Super', () => {
+  it('steps 7 and 8: up behind the gate and out to the rim with jumps alone, small and Super', () => {
     for (const tall of [false, true]) {
-      for (const col of [62, 62.6, 63.2]) {
+      for (const col of [87, 87.6, 88.2]) {
         const p = standing(col, GALLERY, tall)
         stair(p)
         expect(p.row).toBe(HALL)
@@ -203,7 +253,7 @@ describe('the steps', () => {
     }
   })
 
-  it('step 7: at the block his Echo waits below him, slides on as he hops, and who falls into the leap floats up at the rim again', () => {
+  it('step 8: at the block his Echo waits below him, slides on as he hops, and who falls into the leap floats up at the rim again', () => {
     for (const tall of [false, true]) {
       const p = standing(FLOOD.from + 0.6, RIM + 0.1, tall)
       p.echo()
@@ -220,7 +270,7 @@ describe('the steps', () => {
     }
   })
 
-  it('step 7: from the flood he sees the flag before he leaves the Echo', () => {
+  it('step 8: from the flood he sees the flag before he leaves the Echo', () => {
     const p = standing(TUBE.from - 1, RIM)
     p.until('the water', () => p.col > FLOOD.from, () => ({ right: true }))
     p.wait(20)
