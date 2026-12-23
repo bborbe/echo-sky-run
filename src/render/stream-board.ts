@@ -24,6 +24,10 @@ const SWITCH = { x: 83, w: 11 } as const
 const ECHO_WAY = { from: 2, to: 62 } as const
 const PIP_WAY = { from: 42, wait: 67, to: 90 } as const
 
+/** A curl of foam in a current to the right, as the machines draw it, small; and from one to the next. */
+const FOAM = ['....#####.', '.####...##', '#.......#.'] as const
+const FOAM_GAP = 20
+
 /** One showing, in frames: the press, the drift, the gate, and a while to look at it. */
 export const STREAM_F = 230
 const PRESS = [14, 30] as const
@@ -82,15 +86,15 @@ export function drawStreamBoard(ctx: Ctx, cell: PropCell, art: BoardArt, walk: r
   rect(paint.face, left, top, W, H)
   const now = streamPicture(frame)
 
-  // The water, with the chevrons that say where it goes. They run as fast as the ghost does.
-  rect(P.waterDeep, left, top + WATER, W, H - WATER)
-  rect(P.water, left, top + WATER, W, 1)
-  const run = frame === null ? 0 : Math.floor(frame * 0.55) % 14
+  // The water, with the level's own curls of foam in it. They run as fast as the ghost does.
+  rect(P.pool, left, top + WATER, W, H - WATER)
+  rect(P.foam, left, top + WATER, W, 1)
+  const run = frame === null ? 0 : Math.floor(frame * 0.55) % FOAM_GAP
   ctx.save()
   ctx.beginPath()
   ctx.rect(left, top + WATER, W, H - WATER)
   ctx.clip()
-  for (let cx = run - 14; cx < W; cx += 14) for (let j = 0; j < 5; j++) rect(P.water, left + cx + (j < 3 ? j : 4 - j), top + WATER + 2 + j, 2, 1)
+  for (let cx = run - FOAM_GAP; cx < W; cx += FOAM_GAP) FOAM.forEach((line, j) => [...line].forEach((dot, i) => dot === '#' && rect(P.foam, left + cx + i, top + WATER + 3 + j, 1, 1)))
   ctx.restore()
 
   // The bank over it, the gate that stands on it, and the switch below.
