@@ -450,6 +450,13 @@ await openRoom('&phase=2')
   if (!shotDone) console.log('pip hit: no shot, ended at', rr.phase)
 }
 
+// ---- the ?phase=3 link: round 3 from its start (the wall beside the Keeper, the shutter shut).
+await openRoom('&phase=3')
+{
+  const st = await read()
+  console.log('phase=3 link:', JSON.stringify({ phase: st.phase, round: viewOf(st, -1, -1).round, shutterShut: st.shutterShut, wallOn: st.wallOn, wallX: st.wallX }))
+}
+
 await browser.close()
 server.kill('SIGTERM')
 process.exit(0)
