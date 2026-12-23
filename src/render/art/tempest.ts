@@ -78,14 +78,14 @@ function steel(x: number, y: number, depth: number): TerrainInk {
   if (u === 0 || v === 0) return 'seam'
   const id = hash(col * 3 + 7, row * 5 + 1)
   const steps = depth > 72 + 20 * id ? 2 : depth > 34 + 18 * id ? 1 : 0
-  const petrol = id > 0.7
+  const petrol = id > 0.8
   const [lit, mid, dark]: readonly [TerrainInk, TerrainInk, TerrainInk] = petrol ? ['panelLit', 'panel', 'panelDark'] : ['bodyLit', 'body', 'bodyDark']
   let ink: TerrainInk = mid
   if (u === 1 || v === 1) ink = lit
   else if (u === PLATE_W - 1 || v === PLATE_H - 1) ink = dark
   else if (steps < 2 && (v === 5 || v === PLATE_H - 6) && (u - 5) % 12 === 0) ink = 'rivet'
   else if (steps < 2 && (v === 6 || v === PLATE_H - 5) && (u - 5) % 12 === 0) ink = dark
-  else if (id > 0.54 && id < 0.7 && u > 10 && u < PLATE_W - 10 && v > 9 && v < PLATE_H - 9) ink = v % 4 === 0 ? 'seam' : v % 4 === 1 ? lit : mid
+  else if (id > 0.62 && id < 0.74 && u > 10 && u < PLATE_W - 10 && v > 9 && v < PLATE_H - 9) ink = v % 4 === 0 ? 'seam' : v % 4 === 1 ? lit : mid
   // Water has run down from the grating and left a pale track.
   else if (depth < 30 && hash(x >> 1, 77) > 0.9 && depth < 10 + 22 * hash(x >> 1, 78)) ink = lit
   return darken(ink, steps)
@@ -252,6 +252,13 @@ function slate(x: number, y: number): DecorInk {
   return id > 0.88 ? 'wallLit' : id < 0.2 ? 'wallDark' : 'wall'
 }
 
+/** The wall's ink in a pit: darker row by row, in a fine weave, until nothing of the wall is left. */
+function sunk(pit: TempestHall['pit'], x: number, y: number): DecorInk | null {
+  if (pit === undefined || x < pit.fromCol * TILE || x >= (pit.toCol + 1) * TILE || y < pit.fromRow * TILE) return null
+  const depth = (y - pit.fromRow * TILE) / (3.5 * TILE) - [0, 0.5, 0.75, 0.25][(x & 1) + 2 * (y & 1)] * 0.4
+  return depth > 0.75 ? 'frameDark' : depth > 0.45 ? 'wallSeam' : depth > 0.15 ? 'wallDark' : null
+}
+
 /** A fluted pillar's cross section by night, and the plain iron upright of the day. */
 const PILLAR: readonly DecorInk[] = ['frameDark', 'frame', 'frameLit', 'frame', 'wallLit', 'frame', 'wallLit', 'frame', 'wallLit', 'frame', 'wallLit', 'wallDark', 'frameDark']
 const UPRIGHT: readonly DecorInk[] = ['frameLit', 'frame', 'wallDark', 'frame', 'frameDark']
@@ -267,7 +274,7 @@ function drawHall(pen: Pen, map: TileMap, hall: TempestHall, night: boolean): vo
   const put = (x: number, y: number, ink: DecorInk): void => {
     if (x >= x0 && x < x1 && y >= y0 && y < y1 && inOpen(x, y)) pen.dot(x, y, ink)
   }
-  if (night) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) put(x, y, slate(x, y))
+  if (night) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) put(x, y, sunk(hall.pit, x, y) ?? slate(x, y))
   const posts = (hall.posts ?? []).map((col) => Math.round(col * TILE))
   if (!night) {
     // The iron frame: girders, and a cross of thin rods in every bay between two uprights.

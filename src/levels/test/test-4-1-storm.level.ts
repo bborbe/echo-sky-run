@@ -16,7 +16,7 @@ const ART_KIT: TempestKit = {
     { fromCol: 91, toCol: 103, fromRow: 20, toRow: 33, posts: [97.6, 103.7] },
     {
       fromCol: 130, toCol: 141, fromRow: SHAFT_TOP - 1, toRow: SHAFT_FOOT - 1, posts: [134.2, 137.8],
-      windows: [{ col: 134.7, row: SHAFT_TOP, tiles: 2.6, height: 2.5 }, { col: 134.7, row: SHAFT_TOP + 3.2, tiles: 2.6, height: 2.5 }],
+      windows: [{ col: 131.3, row: SHAFT_TOP + 0.3, tiles: 2.4, height: 2.7 }, { col: 134.7, row: SHAFT_TOP, tiles: 2.6, height: 2.5 }, { col: 134.7, row: SHAFT_TOP + 3.2, tiles: 2.6, height: 2.5 }],
     },
   ],
   panes: PANES,

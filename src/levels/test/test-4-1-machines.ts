@@ -3,14 +3,14 @@
 import type { FanSignal, FanWheel, LightShaft, LitPane } from '../art-kit.ts'
 import { FAR_BANK, HALL_BANK, SHAFT_FOOT, SHAFT_TOP } from './test-4-1.level.ts'
 
-/** Step 4's fan in the wall of its bank, and step 5's in the wall across the pit. Both show from where he waits. */
+/** Step 4's fan in the wall of its bank, and step 5's in the wall across the pit. Wheel and signal both show from where he waits and from the ride. */
 export const WHEELS: readonly FanWheel[] = [
   { col: 84.5, row: HALL_BANK + 7, reach: 28 },
-  { col: 107, row: FAR_BANK + 10.6, reach: 38 },
+  { col: 107, row: FAR_BANK + 11.2, reach: 38 },
 ]
 export const SIGNALS: readonly FanSignal[] = [
-  { col: 82.7, row: HALL_BANK + 2.6 },
-  { col: 105.56, row: FAR_BANK + 5.8 },
+  { col: 82.7, row: HALL_BANK + 9.6 },
+  { col: 104.8, row: FAR_BANK + 6.9 },
 ]
 
 /** Lit windows all the way up beside the last ride, along the wall under the flag, and a few on the way. */

@@ -1,13 +1,13 @@
 // Tempest Works by day, "Storm Break": the works stand outside in a wide flooded valley. A heavy ceiling of cloud
 // is breaking up and the first light falls through the hole on turbine stacks, collectors and the white spillway.
 //
-// Far things are pale and soft and the play layer is dark-edged, as in every daylit kit, and nothing is painted
-// below HAZE_TOP, so a gap in the floor shows only mist.
+// Far things are pale and soft and the play layer is dark-edged, as in every daylit kit. Nothing but the flood's
+// open water is painted below HAZE_TOP, so a gap in the floor shows only water, as in the harbour.
 
 import { STORM_PAINT as P } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
 import { HAZE_TOP } from './parallax.ts'
-import { blob, cumulus, poly, rect, ridge, rng, type Ctx, type SceneLayer } from './scene-brush.ts'
+import { blob, cumulus, poly, rect, ridge, rng, shade, type Ctx, type SceneLayer } from './scene-brush.ts'
 import { ballOf, cable, chuteBoxes, collector, paintChuteStreaks, plume, shine, spillway, stack, turbineFan, type Turbine } from './tempest-landmarks.ts'
 import { drawStrike, strikeAt } from './tempest-weather.ts'
 
@@ -75,15 +75,22 @@ function paintWorks(c: Ctx): void {
     plume(c, P.cloudLit, x, base - h, w / 60, i * 7 + 2)
     stack(c, P, x, base, h, w)
   })
-  // Water at the foot of it all.
+  for (const [x, , w] of DAMS) shine(c, P.waterLit, x + w / 2, 162, w * 0.7, 0.9, 9)
+}
+
+/** The flooded valley: open water down to the bottom of the view, the one thing a gap in the floor shows. */
+const FLOOD_Y = 153
+function paintFlood(c: Ctx): void {
+  c.fillStyle = shade(c, 0, FLOOD_Y, 0, VIEW_H, P.water, P.waterDeep, P.stackShade)
+  c.fillRect(0, FLOOD_Y, WORKS_W, VIEW_H - FLOOD_Y)
   const r = rng(4)
-  rect(c, P.waterDeep, 0, 159, WORKS_W, VIEW_H - 159)
-  for (let i = 0; i < 180; i++) {
-    c.globalAlpha = 0.4 + 0.4 * r()
-    blob(c, r() > 0.4 ? P.waterLit : P.water, r() * WORKS_W, 160 + r() * 16, 4 + r() * 14, 0.6)
+  for (let i = 0; i < 300; i++) {
+    const t = r()
+    const y = FLOOD_Y + 2 + t * t * (VIEW_H - FLOOD_Y)
+    c.globalAlpha = 0.25 + 0.4 * r()
+    blob(c, r() > 0.4 ? P.waterLit : P.stack, r() * WORKS_W, y, 4 + t * 20 * (0.4 + r()), 0.4 + t * 0.7)
   }
   c.globalAlpha = 1
-  for (const [x, , w] of DAMS) shine(c, P.waterLit, x + w / 2, 162, w * 0.7, 0.9, 9)
 }
 
 /** The collectors of the middle distance: x, height, size. */
@@ -146,6 +153,7 @@ export const STORM_LAYERS: readonly SceneLayer[] = [
   { name: 'heads', factor: 0.03, width: HEADS_W, blur: 0.8, ...DRY, paint: paintHeads },
   { name: 'clouds', factor: 0.05, width: CEILING_W, blur: 1.2, ...DRY, drift: 0.02, paint: paintCeiling },
   { name: 'far', factor: 0.1, width: FAR_W, blur: 0.8, ...DRY, paint: paintFar },
+  { name: 'flood', factor: 0.16, width: WORKS_W, blur: 0.5, fadeFrom: VIEW_H, fadeTo: VIEW_H + 1, paint: paintFlood },
   { name: 'works', factor: 0.2, width: WORKS_W, blur: 0.3, ...DRY, paint: paintWorks },
   { name: 'masts', factor: 0.32, width: MASTS_W, blur: 0.2, ...DRY, paint: paintMasts },
   { name: 'bank', factor: 0.48, width: BANK_W, blur: 0.4, ...DRY, paint: paintBank },

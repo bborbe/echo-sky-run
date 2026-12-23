@@ -31,7 +31,7 @@ function clouds(c: Ctx, width: number, seed: number, rows: readonly (readonly [y
 }
 
 /** The moon hardly moves, so it stands in the same window for a whole hall. */
-export const MOON = { x: 262, y: 52, r: 21 } as const
+export const MOON = { x: 264, y: 50, r: 23 } as const
 function paintMoon(c: Ctx): void {
   for (const x of [MOON.x, MOON.x + SKY_W / 2]) {
     shine(c, P.cloudLit, x, MOON.y, 118, 0.7)

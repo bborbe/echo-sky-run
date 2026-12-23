@@ -626,6 +626,8 @@ export interface HallWindow {
 export interface TempestHall extends TileRegion {
   readonly posts?: readonly number[]
   readonly windows?: readonly HallWindow[]
+  /** A hole without a floor: by night the back wall sinks into the dark there, so it never reads as ground. */
+  readonly pit?: TileRegion
 }
 
 /** One piece of Tempest Works decoration. `floorRow` is the solid row it stands on, as in `Decor`. */

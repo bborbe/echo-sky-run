@@ -51,9 +51,9 @@ export function shine(c: Ctx, hex: string, x: number, y: number, r: number, alph
 /** Steam blown off to the right: puffs that grow and thin out. */
 export function plume(c: Ctx, tone: string, x: number, y: number, s: number, seed: number): void {
   const r = rng(seed)
-  for (let i = 0; i < 9; i++) {
-    c.globalAlpha = 0.85 - i * 0.08
-    blob(c, tone, x + i * 9 * s + r() * 5 * s, y - 5 * s - i * 3.4 * s - r() * 4 * s, (6 + i * 1.7 + r() * 3) * s, (5 + i * 1.2 + r() * 2) * s)
+  for (let i = 0; i < 8; i++) {
+    c.globalAlpha = 0.85 - i * 0.09
+    blob(c, tone, x + i * 9 * s + r() * 5 * s, y - 5 * s - i * 0.9 * s - r() * 2 * s, (6 + i * 1.5 + r() * 3) * s, (4.4 + i * 0.7 + r() * 1.5) * s)
   }
   c.globalAlpha = 1
 }

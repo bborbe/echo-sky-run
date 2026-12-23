@@ -17,6 +17,7 @@ const ART_KIT: TempestKit = {
   halls: [
     {
       fromCol: 1, toCol: 150, fromRow: 0, toRow: 39,
+      pit: { fromCol: 98, toCol: 103, fromRow: FAN_GROUND - 2, toRow: 39 },
       posts: [10.6, 20.6, 30.6, 48.4, 55.8, 63.6, 74.9, 111, 118.4],
       windows: [
         // The first hall, two rows of them: one from the floor, one from the slab and the tower's height.
@@ -34,14 +35,13 @@ const ART_KIT: TempestKit = {
         ...arches([96.6], 20.8, 6, 9.8),
         ...arches([91.8, 98.2], 3.6, 5.4, 11.4),
         ...arches([105, 112.6, 119.6], 3.6, 4.8, 11.2),
-        // The last shaft: one window over the other all the way up, and the great one over the flag.
+        // The last shaft: a window with the coin, one over the other beside the ride, and at the top a wall of glass.
         { col: 130.8, row: 17, tiles: 2.4, height: 2.6 },
         { col: 138.4, row: 17, tiles: 2.4, height: 2.6 },
-        { col: 134.6, row: 12.7, tiles: 2.8, height: 2.6 },
-        { col: 134.6, row: 9.2, tiles: 2.8, height: 2.6 },
-        { col: 134.6, row: 5.7, tiles: 2.8, height: 2.6 },
-        { col: 134.6, row: 2.2, tiles: 2.8, height: 2.6 },
-        ...arches([139], 1, 11, 7.8),
+        { col: 131.3, row: 10.3, tiles: 2.4, height: 2.7 },
+        { col: 134.6, row: 12.9, tiles: 2.8, height: 2.6 },
+        { col: 134.6, row: 9.6, tiles: 2.8, height: 2.6 },
+        { col: 134.4, row: 0.4, tiles: 16, height: 8.6 },
       ],
     },
   ],
@@ -66,7 +66,6 @@ const ART_KIT: TempestKit = {
     { kind: 'walllamp', col: 118.4, row: 9.6 },
     { kind: 'gauge', col: 113.6, floorRow: FAR_BANK, height: 24 },
     { kind: 'gauge', col: 122.7, floorRow: SHAFT_FOOT, height: 24 },
-    { kind: 'walllamp', col: 128, row: 18.6 },
     { kind: 'gauge', col: 149.4, floorRow: SHAFT_TOP, height: 26 },
   ],
 }

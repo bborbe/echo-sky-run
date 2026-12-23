@@ -67,12 +67,12 @@ interface AirLook {
 
 /** By day: a broad white arrow with a long tail, dark-rimmed, for a pale sky. */
 const ARROW: readonly Piece[] = [
-  [0, 1, -1, 1, 1], [1, 2, -2, 2, 1], [2, 4, -3, 3, 1], [4, 10, -1, 1, 1], [10, 15, -1, 1, 0.6], [15, 20, 0, 1, 0.4],
+  [0, 2, -1, 1, 1], [1, 3, -2, 2, 1], [2, 4, -3, 3, 1], [3, 5, -4, -2, 1], [3, 5, 2, 4, 1], [4, 12, -1, 1, 1], [12, 18, -1, 1, 0.6], [18, 25, 0, 1, 0.4],
 ]
 /** By night: a pair of chevrons made of light, and the sparks they leave behind. */
 const CHEVRON = (at: number, alpha: number): Piece[] =>
-  [0, 1, 2, 3].flatMap((k): Piece[] => [[at + k, at + k + 3, -1 - k, -k, alpha], [at + k, at + k + 3, k, k + 1, alpha]])
-const CHEVRONS: readonly Piece[] = [...CHEVRON(0, 1), ...CHEVRON(6, 0.85), [15, 17, -1, 1, 0.6], [20, 21, -1, 1, 0.4]]
+  [0, 1, 2].flatMap((k): Piece[] => [[at + k, at + k + 3, -1 - k, -k, alpha], [at + k, at + k + 3, k, k + 1, alpha]])
+const CHEVRONS: readonly Piece[] = [...CHEVRON(0, 1), ...CHEVRON(5, 0.85), [15, 18, -1, 1, 0.45]]
 
 const AIR: Readonly<Record<TempestKit['name'], AirLook>> = {
   'tempest-storm': { pieces: ARROW, pale: '#FFFFFF', dark: TEMPEST_TERRAIN['tempest-storm'].bodyDeep, rim: 0.8, haze: '#FFFFFF', hazeAlpha: 0.14 },
@@ -81,7 +81,11 @@ const AIR: Readonly<Record<TempestKit['name'], AirLook>> = {
 /** The hazard orange of streaks that have turned round and are about to go. */
 export const TURN_INK = '#FFA243'
 
-const AIR_PERIOD = 2 * TILE
+/** A lane holds one streak every three tiles: enough to read the way at a glance, and Pip stays the liveliest thing. */
+const AIR_PERIOD = 3 * TILE
+/** How far the second lane's streaks lie behind the first's, and each column's or row's behind the one before. */
+const LANE_SHIFT = 25
+const LINE_SHIFT = 19
 const AIR_LANES = [4, 12] as const
 
 /** The share of one lane's streaks that lies in this cell, so a streak runs on over a field's cells and never out of it. */
@@ -116,7 +120,7 @@ export function drawTempestAir(ctx: Ctx, kit: TempestKit, ch: string, cell: Prop
   if (ch === UPDRAFT) {
     haze(ctx, look, cell, 1)
     const col = Math.floor(cell.x / TILE)
-    AIR_LANES.forEach((lane, i) => drawStreak(ctx, look, cell, true, lane, col * 13 + i * 19 - frames, -1, 0.95, look.pale))
+    AIR_LANES.forEach((lane, i) => drawStreak(ctx, look, cell, true, lane, col * LINE_SHIFT + i * LANE_SHIFT - frames, -1, 0.95, look.pale))
     return true
   }
   const dir = ch === FAN_RIGHT ? 1 : -1
@@ -127,7 +131,7 @@ export function drawTempestAir(ctx: Ctx, kit: TempestKit, ch: string, cell: Prop
   const row = Math.floor(cell.floor / TILE)
   const travel = fanTravel(frames, dir) + way * 8
   const strength = now !== 0 ? 0.95 : turning ? 0.9 : 0.4
-  AIR_LANES.forEach((lane, i) => drawStreak(ctx, look, cell, false, lane, row * 13 + i * 19 + travel, way, strength, turning ? TURN_INK : look.pale))
+  AIR_LANES.forEach((lane, i) => drawStreak(ctx, look, cell, false, lane, row * LINE_SHIFT + i * LANE_SHIFT + travel, way, strength, turning ? TURN_INK : look.pale))
   return true
 }
 
@@ -252,8 +256,9 @@ export class TempestArt {
       const [canvas, c] = canvasOf(w, h)
       const ray = TEMPEST_PAINT[this.kit.name].ray
       const fall = c.createLinearGradient(0, 0, 0, h)
-      fall.addColorStop(0, `${ray}B0`)
-      fall.addColorStop(0.55, `${ray}48`)
+      fall.addColorStop(0, `${ray}${this.night ? '38' : 'C8'}`)
+      fall.addColorStop(0.3, `${ray}${this.night ? '1C' : '6C'}`)
+      fall.addColorStop(0.65, `${ray}${this.night ? '0C' : '22'}`)
       fall.addColorStop(1, `${ray}00`)
       c.fillStyle = fall
       c.fillRect(0, 0, w, h)
@@ -265,6 +270,7 @@ export class TempestArt {
         c.lineTo(w * (at - wide * 0.3 - lean), h)
         c.closePath()
         c.fill()
+        if (this.night) c.fill()
       }
       for (let row = s.fromRow; row <= s.toRow; row++) {
         for (let col = s.fromCol; col <= s.toCol; col++) {
@@ -273,8 +279,10 @@ export class TempestArt {
       }
       this.beam = canvas
     }
-    ctx.globalAlpha = (this.night ? 0.6 : 0.85) * (0.92 + 0.08 * Math.sin(frames / 60))
+    ctx.globalAlpha = 0.9 + 0.08 * Math.sin(frames / 60)
+    if (this.night) ctx.globalCompositeOperation = 'lighter'
     ctx.drawImage(this.beam, x, y)
+    ctx.globalCompositeOperation = 'source-over'
     ctx.globalAlpha = 1
   }
 
@@ -439,7 +447,7 @@ export function drawRiseBoard(ctx: Ctx, kit: TempestKit, cell: PropCell, art: Bo
   for (let i = 0; i < 3; i++) {
     for (let j = 0; j < 4; j++) {
       AIR_LANES.forEach((lane, k) => {
-        drawStreak(ctx, AIR[kit.name], { x: ax - 4 + i * TILE, floor: ay + (j + 1) * TILE, wave: 0 }, true, lane, ay + i * 13 + k * 19 - (frame ?? 0), -1, 0.95, AIR[kit.name].pale)
+        drawStreak(ctx, AIR[kit.name], { x: ax - 4 + i * TILE, floor: ay + (j + 1) * TILE, wave: 0 }, true, lane, ay + i * LINE_SHIFT + k * LANE_SHIFT - (frame ?? 0), -1, 0.95, AIR[kit.name].pale)
       })
     }
   }
