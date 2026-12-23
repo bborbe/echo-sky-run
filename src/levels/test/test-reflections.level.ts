@@ -3,7 +3,7 @@
 //
 // The rule it teaches: when Pip warps, a Mirror-Slime within 8 tiles leaps to the spot he left. Five steps:
 //
-//   1  a pit with a glow seed, the slime in a niche beside it: he warps out, and it leaps to where he was.
+//   1  a pit with a glow seed, the slime in a niche beside it: he can warp out, and it leaps to where he was. The niche is also a way out without a ghost.
 //   2  a tunnel stopped up by two slimes, one over the other. He leaves his ghost before it, walks off and warps
 //      back: they leap to the far side of the pit, and he goes on through where they were.
 //   3  a slime at home on a plate, in the middle of a bridge, holds the gate right under it open. The way goes over
