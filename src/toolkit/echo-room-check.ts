@@ -177,6 +177,7 @@ function startOnSpot(
   const exit = checkpoints[room]
   sim.echoRoom = room
   sim.echoesLeft = supply
+  sim.rewindOff = true
   sim.restartHold = 0
   sim.echoLampFlashF = 0
   sim.echoRelightF = -1

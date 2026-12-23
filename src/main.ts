@@ -23,8 +23,8 @@ import { movingWallX } from './game/walls.ts'
 import { createFistsAutopilot } from './boss/fists.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
-import { createSim, stepSim, warpReady, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
-import { echoRoomAtColumn, roomEchoLimit, roomEchoSupply } from './game/echo-rooms.ts'
+import { createSim, runFrames, stepSim, warpReady, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
+import { echoRoomAtColumn, inWonPlace, roomEchoLimit, roomEchoSupply } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
@@ -780,7 +780,8 @@ function advance(input: SimInput): void {
   const roomRestartsBefore = sim.roomRestarts
   const powerBefore = sim.power
   const blocksBefore = sim.usedBlocks.size
-  const framesBefore = sim.frames
+  const framesBefore = runFrames(sim)
+  const rewindsBefore = sim.rewindCount
   // The Baron's hit count is the only read that tells a landed hit from a refused one; the status
   // before the step also carries what the FISTS juice compares against.
   const bossBefore = sim.boss === null ? null : sim.boss.status()
@@ -800,7 +801,8 @@ function advance(input: SimInput): void {
   sounds.before(sim, input)
   stepSim(sim, input)
   for (const sound of sounds.after(sim, input)) audio.play(sound)
-  if (sim.frames !== framesBefore) {
+  if (sim.rewindCount > rewindsBefore) audio.play('ui-tick')
+  if (runFrames(sim) !== framesBefore) {
     harbour?.step(sim)
     if (harbour !== null && harbour.rang !== null) audio.play('buoy', harbour.rang)
     if (harbour?.signalled === true) audio.play('buoy', SIGNAL_NOTE)
@@ -820,15 +822,15 @@ function advance(input: SimInput): void {
 
   // Record the section splits this step crossed. Both the frame loop and the browser check's seam
   // come through here, so a seam-driven run splits the same way a played one does.
-  recordSplits(sectionSplits, sectionBounds, fromX, sim.player.x, sim.frames / 60)
+  recordSplits(sectionSplits, sectionBounds, fromX, sim.player.x, runFrames(sim) / 60)
 
   const p = sim.player
   const inputDir: -1 | 0 | 1 = input.left && !input.right ? -1 : input.right && !input.left ? 1 : 0
   animator.update({ vx: p.vx, vy: p.vy, grounded: p.grounded, inputDir, climbing: p.climb, finished: sim.goalReached })
   juice.tick()
-  if (sim.frames !== framesBefore) warpFx.step(sim, input, prevX, prevY, animator.pose, animator.facing)
+  if (runFrames(sim) !== framesBefore) warpFx.step(sim, input, prevX, prevY, animator.pose, animator.facing)
   // A finished run does not step; there is nothing for the juice to read.
-  if (sim.frames === framesBefore) return
+  if (runFrames(sim) === framesBefore) return
 
   stompFacts.length = 0
   for (const e of sim.stomped) stompFacts.push({ kind: e.kind, x: e.x, y: e.y, w: e.w, h: e.h })
@@ -854,7 +856,7 @@ function advance(input: SimInput): void {
       x: deathBox.x,
       y: deathBox.y,
       cause: sim.lastDeath ?? 'hazard',
-      frame: sim.frames,
+      frame: runFrames(sim),
     })
   }
   const facts: StepFacts = {
@@ -1033,7 +1035,7 @@ const echoHold = new EchoHold()
 function readKeys(): SimInput {
   return {
     ...readLevelInput(held, settings.bindings, edge, sim.player.climb),
-    echoHeldF: echoHold.frames(isHeld(held, settings.bindings, 'echo'), edge.echo, sim.frames),
+    echoHeldF: echoHold.frames(isHeld(held, settings.bindings, 'echo'), edge.echo, runFrames(sim)),
   }
 }
 
@@ -1319,7 +1321,7 @@ function menuView(): MenuView | null {
     index: selected,
     music: volumes.music,
     effects: volumes.effects,
-    runSeconds: sim.frames / 60,
+    runSeconds: runFrames(sim) / 60,
     bestSeconds: bestTimeFor(save, currentLevel),
     medal: screen === 'results' && runSummary !== null ? runSummary.medal : undefined,
     sections: screen === 'results' && runSummary !== null ? runSummary.sections : [],
@@ -1620,17 +1622,17 @@ function frame(now: number): void {
   if (sim.goalReached && !recorded) {
     recorded = true
     // Freeze the run's inputs at the flag so the share button replays exactly what was played.
-    finishedInputs = runInputs.slice(0, sim.frames)
-    const finish = sim.frames / 60
+    finishedInputs = runInputs.slice(0, runFrames(sim))
+    const finish = runFrames(sim) / 60
     const durations = sectionDurations(sectionSplits, finish)
     // The deltas describe this run against the best it was trying to beat, so the bests are read
     // before the run's own improved splits are written.
     const previous = sectionBests(save, currentLevel, durations.length)
     const deltas = sectionDeltas(durations, previous)
     const times = medalTimesFor(currentLevel)
-    const medal = times === null ? undefined : (medalFor(sim.frames, times)?.toUpperCase() ?? null)
+    const medal = times === null ? undefined : (medalFor(runFrames(sim), times)?.toUpperCase() ?? null)
     runSummary = {
-      frames: sim.frames,
+      frames: runFrames(sim),
       medal,
       sections: durations.map((seconds, index) => ({
         label: `S${index + 1}`,
@@ -1724,10 +1726,19 @@ function frame(now: number): void {
     cargo: sim.cargo.cargo,
     relicCoins: sim.relicCoins,
     frames: sim.frames,
+    rewindHoldF: sim.rewindHoldF,
+    rewindPhase: sim.rewindPhase,
+    rewindPhaseF: sim.rewindPhaseF,
+    echoPulse:
+      sim.rules.echoRooms !== undefined &&
+      sim.rules.echoRooms[sim.echoRoom] !== undefined &&
+      sim.rules.echoRooms[sim.echoRoom]!.echoes !== null &&
+      sim.echoesLeft <= 0 &&
+      !inWonPlace(sim.rules.echoRooms[sim.echoRoom]!, sim.player.x, sim.player.y, sim.player.h),
     ghosts: ghostViews,
     usedBlocks: sim.usedBlocks,
     paused: isPaused(),
-    runSeconds: sim.frames / 60,
+    runSeconds: runFrames(sim) / 60,
     bestSeconds: bestTimeFor(save, currentLevel),
     tick,
     // A seam-driven step has no stepper phase, so it draws the current state rather than blending
@@ -1796,7 +1807,14 @@ function snapshot() {
     mushrooms: sim.powers.mushrooms.length,
     combo: sim.combo,
     score: sim.score,
-    frames: sim.frames,
+    frames: runFrames(sim),
+    phaseFrames: sim.frames,
+    rewoundF: sim.rewoundF,
+    rewindCount: sim.rewindCount,
+    rewindHoldF: sim.rewindHoldF,
+    rewindPhase: sim.rewindPhase,
+    rewindPhaseF: sim.rewindPhaseF,
+    rewindStack: sim.rewindStack.length,
     deaths: sim.deaths,
     /** World 5's Echo limit: Echoes left in this room, the room's limit, and rooms restarted spent. */
     echoesLeft:
@@ -2061,7 +2079,7 @@ const api: EchoSkyRunTestApi = {
     const run = previewRunner.current()
     return {
       level: run?.levelId ?? null,
-      frames: run?.sim.frames ?? 0,
+      frames: run === null ? 0 : runFrames(run.sim),
       activeRuns: previewRunner.activeRuns(),
       started: previewRunner.started,
       cancelled: previewRunner.cancelled,

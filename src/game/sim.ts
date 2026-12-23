@@ -108,10 +108,10 @@ import {
 import { createTimedDoor, fillTimedDoors, resetTimedDoor, SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from './timed-door.ts'
 import { createWalls, movingWallX, type MovingWall } from './walls.ts'
 import { canClimbOut, canFinishWithoutEcho, createRoomRegions, exitIndexFor, type RoomRegions } from './room-restart.ts'
+import { cloneSim } from './clone-sim.ts'
 import {
   ECHO_LAMP_FLASH_F,
   ECHO_LAMP_RELIGHT_F,
-  inWonPlace,
   roomEchoLimit,
   roomEchoSupply,
   type EchoRoomRule,
@@ -388,6 +388,15 @@ const NO_RULES: SimRules = {}
  */
 export const RESTART_GRACE_F = 30
 
+/** Frames the Echo key must be held, supply empty, before time turns back. */
+export const REWIND_HOLD_F = 30
+/** Frames the rewind itself takes, the world standing still and input ignored. */
+export const REWIND_F = 30
+/** Frames the world stands still after a rewind, before the clock can fill again. */
+export const REWIND_STOP_F = 30
+/** 0 none, 1 the rewind's own frames, 2 the stop after it. */
+export type RewindPhase = 0 | 1 | 2
+
 export interface SimState {
   readonly map: TileMap
   readonly goal: { x: number; y: number }
@@ -538,6 +547,26 @@ export interface SimState {
   echoRelightF: number
   /** Rooms restarted because the Echo supply ran out — the tally of failed limited rooms. */
   roomRestarts: number
+  /** The per-room rewind: one copy of the last standing moment for each Echo spent in the room. */
+  rewindStack: SimState[]
+  /** The last frame Pip stood (grounded, on a net, or floating in water) in the current limited room. */
+  lastStand: SimState | null
+  /** Frames the Echo key has filled the rewind clock (0..REWIND_HOLD_F). */
+  rewindHoldF: number
+  /** Which rewind phase is running: 0 none, 1 rewind, 2 stop. */
+  rewindPhase: RewindPhase
+  /** Frames spent in the current rewind phase. */
+  rewindPhaseF: number
+  /** True while a hold continues a rewind chain after the first rewind. */
+  rewindChain: boolean
+  /** True when a fresh press with an empty supply armed the hold. */
+  rewindArmed: boolean
+  /** How many rewinds this run has taken — never turned back. */
+  rewindCount: number
+  /** Frames taken back plus the frames of the rewind and its stops; run time = frames + rewoundF. */
+  rewoundF: number
+  /** True on a checker or solver sim: no snapshots and no rewind. */
+  rewindOff: boolean
   /** The level's Relic Coins, read from its tiles at load; `collected` is the count gathered so far. */
   readonly relicCoins: RelicCoinField
   /** The level's glow wells, each tied to one of the coins above. Empty on every shipped level. */
@@ -743,6 +772,9 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
   if (rules.echoLimit !== undefined && rules.echoRooms !== undefined) {
     throw new Error('echoRooms: a level must not declare both echoLimit and echoRooms')
   }
+  if (rules.echoRooms !== undefined && rules.boss !== undefined) {
+    throw new Error('echoRooms: a boss level cannot carry per-room Echo rules yet (boss state is shared, not copied)')
+  }
   if (rules.echoRooms !== undefined) {
     const rooms = checkpoints.length + 1
     if (rules.echoRooms.length !== rooms) {
@@ -853,6 +885,16 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     echoLampFlashF: 0,
     echoRelightF: -1,
     roomRestarts: 0,
+    rewindStack: [],
+    lastStand: null,
+    rewindHoldF: 0,
+    rewindPhase: 0,
+    rewindPhaseF: 0,
+    rewindChain: false,
+    rewindArmed: false,
+    rewindCount: 0,
+    rewoundF: 0,
+    rewindOff: false,
     relicCoins,
     wells: createGlowWells(rules.wells ?? [], relicCoins.coins),
     forceHit: false,
@@ -889,6 +931,13 @@ export function respawnPlayer(sim: SimState): void {
     sim.echoesLeft = roomEchoSupply(sim.rules.echoRooms, sim.echoRoom)
     sim.echoLampFlashF = 0
     sim.echoRelightF = -1
+    sim.rewindStack = []
+    sim.lastStand = null
+    sim.rewindHoldF = 0
+    sim.rewindPhase = 0
+    sim.rewindPhaseF = 0
+    sim.rewindChain = false
+    sim.rewindArmed = false
   } else {
     sim.echoesLeft = sim.rules.echoLimit ?? 0
   }
@@ -1712,6 +1761,95 @@ export function warpReady(sim: SimState): boolean {
   return sim.rules.warp === true && canWarp(sim.field, sim.map, sim.warpSolids, sim.player.h, sim.warpWalls, sim.pistonHeads)
 }
 
+/** The run's time: normal frames plus the frames taken back and those of rewind and stop. */
+export function runFrames(sim: SimState): number {
+  return sim.frames + sim.rewoundF
+}
+
+/** True when Pip stands: grounded, holding a net, or floating in water (the same tolerance as the room restart). */
+function isStandingSim(sim: SimState): boolean {
+  if (sim.player.grounded || sim.player.climb) return true
+  const water = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h + 2 }
+  return zoneOfKind(water, sim.forceZones, 'water') !== null || zoneOfKind(water, sim.forceZones, 'flowing-water') !== null
+}
+
+/** A copy of the state for the rewind: never containing snapshots. */
+function snapshotOf(sim: SimState): SimState {
+  const snap = cloneSim(sim)
+  snap.rewindStack = []
+  snap.lastStand = null
+  snap.rewindHoldF = 0
+  snap.rewindPhase = 0
+  snap.rewindPhaseF = 0
+  snap.rewindChain = false
+  snap.rewindArmed = false
+  return snap
+}
+
+/** The room's start as `respawnPlayer` builds it, for a room claimed in the air with no last stand. */
+function roomStartSnapshot(sim: SimState): SimState {
+  const snap = snapshotOf(sim)
+  respawnPlayer(snap)
+  snap.rewindStack = []
+  snap.lastStand = null
+  snap.rewindHoldF = 0
+  snap.rewindPhase = 0
+  snap.rewindPhaseF = 0
+  snap.rewindChain = false
+  snap.rewindArmed = false
+  return snap
+}
+
+/** Push the copy for the Echo being spent: last stand, the current standing frame, or the room start. */
+function pushRewindSnapshot(sim: SimState, stoodAtStart: boolean): void {
+  const snap = sim.lastStand !== null ? sim.lastStand : stoodAtStart ? snapshotOf(sim) : roomStartSnapshot(sim)
+  snap.rewindStack = []
+  snap.lastStand = null
+  sim.rewindStack.push(snap)
+}
+
+/** Turn time back to the top copy: restore everything but the run's tally and time, then start the rewind. */
+function triggerRewind(sim: SimState): void {
+  const stack = sim.rewindStack
+  const snap = stack.pop()
+  if (snap === undefined) return
+  const oldFrames = sim.frames
+  const deaths = sim.deaths
+  const lastDeath = sim.lastDeath
+  const signSeen = sim.signSeen
+  const hintSeen = sim.hintSeen
+  const secretSwitchTouched = sim.secretSwitchTouched
+  const rewindCount = sim.rewindCount + 1
+  const rewoundF = sim.rewoundF + (oldFrames - snap.frames)
+  const rewindOff = sim.rewindOff
+  const restored = cloneSim(snap)
+  const target = sim as unknown as Record<string, unknown>
+  const source = restored as unknown as Record<string, unknown>
+  for (const key of Object.keys(source)) target[key] = source[key]
+  sim.deaths = deaths
+  sim.lastDeath = lastDeath
+  sim.signSeen = signSeen
+  sim.hintSeen = hintSeen
+  sim.secretSwitchTouched = secretSwitchTouched
+  sim.rewindCount = rewindCount
+  sim.rewoundF = rewoundF
+  sim.rewindStack = stack
+  sim.rewindOff = rewindOff
+  sim.lastStand = null
+  sim.rewindHoldF = 0
+  sim.rewindPhase = 1
+  sim.rewindPhaseF = 1
+  sim.rewindChain = true
+  sim.rewindArmed = false
+  sim.echoRelightF = 0
+  sim.echoLampFlashF = 0
+  sim.player.vx = 0
+  sim.player.vy = 0
+  sim.player.jumpBuffer = 0
+  sim.player.coyote = 0
+  sim.player.hitCeiling = false
+}
+
 /**
  * One fixed step of the whole game. Deterministic, not pure: it mutates `sim` in place. Same state
  * plus the same input sequence gives the same result, which is what lets the level's own test and
@@ -1724,6 +1862,36 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // fresh sim; nothing here can un-finish this one.
   if (sim.goalReached) return
 
+  const keyDown = (input.echoHeldF ?? 0) > 0
+  if (sim.rewindPhase === 1) {
+    sim.rewindPhaseF += 1
+    sim.rewoundF += 1
+    if (sim.echoRelightF >= 0 && sim.echoRelightF < ECHO_LAMP_RELIGHT_F) sim.echoRelightF += 1
+    if (sim.rewindPhaseF >= REWIND_F) {
+      sim.rewindPhase = 2
+      sim.rewindPhaseF = 0
+    }
+    return
+  }
+  if (sim.rewindPhase === 2) {
+    if (!keyDown) {
+      sim.rewindPhase = 0
+      sim.rewindPhaseF = 0
+      sim.rewindChain = false
+      sim.rewindHoldF = 0
+      sim.rewindArmed = false
+    } else {
+      sim.rewindPhaseF += 1
+      sim.rewoundF += 1
+      if (sim.echoRelightF >= 0 && sim.echoRelightF < ECHO_LAMP_RELIGHT_F) sim.echoRelightF += 1
+      if (sim.rewindPhaseF >= REWIND_STOP_F) {
+        sim.rewindPhase = 0
+        sim.rewindPhaseF = 0
+      }
+      return
+    }
+  }
+
   const map = sim.map
   sim.frames += 1
   sim.forceHit = false
@@ -1731,6 +1899,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.echoLimitBlocked = false
   if (sim.echoLampFlashF > 0) sim.echoLampFlashF -= 1
   if (sim.echoRelightF >= 0 && sim.echoRelightF < ECHO_LAMP_RELIGHT_F) sim.echoRelightF += 1
+  const stoodAtStart = isStandingSim(sim)
 
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
   // A limited room refuses a placement once its supply is spent, and counts each accepted one.
@@ -1759,10 +1928,41 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.rules.echoBudget ?? Infinity,
       )
       if (sim.placingHold && limited) {
+        if (sim.rules.echoRooms !== undefined && !sim.rewindOff) pushRewindSnapshot(sim, stoodAtStart)
         sim.echoesLeft -= 1
         if (sim.rules.echoRooms !== undefined) sim.echoLampFlashF = ECHO_LAMP_FLASH_F
       }
       if (!sim.placingHold && sim.player.grounded) sim.boss?.echoRefusedOnFloor?.()
+    }
+  }
+
+  if (sim.rules.echoRooms !== undefined && !sim.rewindOff) {
+    const limited = currentRoomEchoLimit(sim) !== undefined
+    if (!keyDown) {
+      sim.rewindHoldF = 0
+      sim.rewindChain = false
+      sim.rewindArmed = false
+    } else if (input.echoPressed) {
+      sim.rewindHoldF = 0
+      sim.rewindChain = false
+      sim.rewindArmed = limited && sim.echoesLeft <= 0 && !sim.placingHold
+    }
+    const warpBusy = sim.rules.warp === true && (sim.field.echoes.length > 0 || sim.warpFired)
+    const canHold =
+      keyDown &&
+      limited &&
+      !sim.placingHold &&
+      !warpBusy &&
+      sim.rewindStack.length > 0 &&
+      (sim.rewindChain || (sim.rewindArmed && sim.echoesLeft <= 0))
+    if (canHold) {
+      sim.rewindHoldF += 1
+      if (sim.rewindHoldF >= REWIND_HOLD_F) {
+        triggerRewind(sim)
+        return
+      }
+    } else if (!sim.rewindChain) {
+      sim.rewindHoldF = 0
     }
   }
 
@@ -2076,6 +2276,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.restartHold = 0
         sim.echoLampFlashF = 0
         sim.echoRelightF = -1
+        sim.rewindStack = []
+        sim.lastStand = null
+        sim.rewindHoldF = 0
+        sim.rewindChain = false
+        sim.rewindArmed = false
       }
     }
     sim.checkpoint = next
@@ -2162,38 +2367,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
     } else {
       sim.restartHold = 0
     }
-  } else if (sim.rules.echoRooms !== undefined) {
-    // World 5's per-room rule: a limited room with its supply spent, no Echo alive, and Pip standing
-    // on something outside the room's won places restarts at its checkpoint after the same grace.
-    // In a won place, in the air, hanging in a net, or with Echoes still left it never restarts.
-    const room = sim.rules.echoRooms[sim.echoRoom]
-    const limited = room !== undefined && room.echoes !== null
-    // Floating in water counts like standing: he cannot jump out of a basin and never becomes grounded.
-    // The water probe reaches 2 px below his feet, because he bobs a fraction above the surface.
-    const water = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h + 2 }
-    const standing =
-      sim.player.grounded ||
-      zoneOfKind(water, sim.forceZones, 'water') !== null ||
-      zoneOfKind(water, sim.forceZones, 'flowing-water') !== null
-    if (
-      limited &&
-      !sim.goalReached &&
-      sim.echoesLeft <= 0 &&
-      sim.field.echoes.length === 0 &&
-      standing &&
-      !inWonPlace(room, sim.player.x, sim.player.y, sim.player.h)
-    ) {
-      sim.restartHold += 1
-      if (sim.restartHold >= RESTART_GRACE_F) {
-        sim.restartHold = 0
-        sim.roomRestarts += 1
-        respawnPlayer(sim)
-        sim.echoRelightF = 0
-      }
-    } else {
-      sim.restartHold = 0
-    }
   } else {
     sim.restartHold = 0
+  }
+  // Keep the last frame Pip stood, in a limited room with the rewind on, for the next Echo spent.
+  if (sim.rules.echoRooms !== undefined && !sim.rewindOff && currentRoomEchoLimit(sim) !== undefined && isStandingSim(sim)) {
+    sim.lastStand = snapshotOf(sim)
   }
 }
