@@ -16,6 +16,8 @@ import { OVERLAY_TEXT } from './render/art/font.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoBoxAt, echoLifeFor, echoRefusal, echoWallParts, placeEcho } from './echo/echo.ts'
 import { applyBaronHit, baronDefeated, baronPhase } from './boss/baron.ts'
+import { FISTS_CENTER_X, FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y, FISTS_LAMP_Y } from './boss/fists.ts'
+import { FISTS_ENTRANCE_LAND_F } from './boss/fists-entrance.ts'
 import { timedDoorOpen } from './game/timed-door.ts'
 import { movingWallX } from './game/walls.ts'
 import type { BossField } from './boss/field.ts'
@@ -638,12 +640,36 @@ let heldSteps = 0
 
 /** What a step did, rebuilt every step for the juice. The stomp list is reused. */
 const stompFacts: StompFact[] = []
+/** FISTS: the short clear ending has begun, and it has finished. Reset with the run. */
+let fistsEndingStarted = false
+let fistsEndingDone = false
 
 /**
  * One fixed step of the game plus everything drawn off it: the pose, then the juice. The frame loop
  * and the browser check's seam both come through here, so a seam-driven run shows the same effects.
  */
 function advance(input: SimInput): void {
+  // FISTS: while the entrance plays the fight is held. Any key skips it; after that the fight starts.
+  if (sim.boss !== null) {
+    const entrance = sim.boss.status()
+    if (entrance.entrance === true) {
+      const skip = input.left || input.right || input.jump || input.jumpPressed || input.sprint || input.echoPressed
+      if ((entrance.entranceFrame ?? 0) === 0) audio.play('fists-entrance')
+      sim.boss.entranceStep?.(skip)
+      const after = sim.boss.status()
+      if (!skip && after.entrance === true && after.entranceFrame === FISTS_ENTRANCE_LAND_F) {
+        juice.fistsLand(FISTS_FIST_LEFT_X + FISTS_FIST_W / 2, FISTS_FIST_RIGHT_X + FISTS_FIST_W / 2, FISTS_FLOOR_Y)
+      }
+      worldHeld = true
+      return
+    }
+  }
+  // FISTS: the short clear ending after the winning hit, before the results screen.
+  if (sim.goalReached && fistsEndingStarted && sim.boss !== null && sim.boss.stepEnding !== undefined) {
+    if (!sim.boss.stepEnding()) fistsEndingDone = true
+    juice.tick()
+    return
+  }
   // Record the input this step consumes, so a finished run can be replayed and shared. A step after
   // the flag does nothing, so it is not recorded.
   if (!sim.goalReached) runInputs.push(input)
@@ -657,8 +683,10 @@ function advance(input: SimInput): void {
   const powerBefore = sim.power
   const blocksBefore = sim.usedBlocks.size
   const framesBefore = sim.frames
-  // The Baron's hit count is the only read that tells a landed hit from a refused one.
-  const bossHitsBefore = sim.boss === null ? 0 : sim.boss.status().hitsLanded
+  // The Baron's hit count is the only read that tells a landed hit from a refused one; the status
+  // before the step also carries what the FISTS juice compares against.
+  const bossBefore = sim.boss === null ? null : sim.boss.status()
+  const bossHitsBefore = bossBefore === null ? 0 : bossBefore.hitsLanded
 
   prevX = before.x
   prevY = before.y
@@ -679,9 +707,20 @@ function advance(input: SimInput): void {
     if (harbour !== null && harbour.rang !== null) audio.play('buoy', harbour.rang)
     if (harbour?.splashed === true) audio.play('splash')
   }
-  // A landed Baron hit: its clang, and the juice the facts below carry.
-  const baronHit = sim.boss !== null && baronHitThisStep(bossHitsBefore, sim.boss.status().hitsLanded)
-  if (baronHit) audio.play('baron-hit')
+  // A landed Baron hit: its clang, and the juice the facts below carry. FISTS raises its own bright
+  // hit cue through the sound watcher, so the Baron's is skipped for a boss that owns its hit sound.
+  const bossAfter = sim.boss === null ? null : sim.boss.status()
+  const baronHit = sim.boss !== null && baronHitThisStep(bossHitsBefore, bossAfter === null ? 0 : bossAfter.hitsLanded)
+  if (baronHit && bossAfter?.ownHitSound !== true) audio.play('baron-hit')
+  if (bossAfter !== null && bossBefore !== null && bossAfter.clangs !== undefined) {
+    if (bossAfter.clangs > (bossBefore.clangs ?? 0)) juice.fistsClang(FISTS_CENTER_X, FISTS_LAMP_Y)
+    if ((bossAfter.clonks ?? 0) > (bossBefore.clonks ?? 0)) juice.fistsClonk(FISTS_CENTER_X, FISTS_FLOOR_Y - 60)
+    if (bossAfter.telegraph === 'slam' && bossBefore.telegraph !== 'slam') {
+      let ringX = FISTS_CENTER_X
+      for (const s of bossAfter.sprites ?? []) if (s.name === 'fists-ring') ringX = s.x + s.w / 2
+      juice.fistsSlam(ringX, FISTS_FLOOR_Y)
+    }
+  }
 
   // Record the section splits this step crossed. Both the frame loop and the browser check's seam
   // come through here, so a seam-driven run splits the same way a played one does.
@@ -760,6 +799,12 @@ function advance(input: SimInput): void {
   juice.observe(facts)
   for (const well of sim.wells) if (well.sinceF === 0 && well.spec.light !== undefined) juice.rumble()
   if (warpFx.arrived()) juice.warpArrival(warpFx.trip.toX, warpFx.trip.toY)
+  // FISTS: the winning hit starts the short clear ending; the results screen waits for it.
+  if (sim.goalReached && !fistsEndingStarted && sim.boss !== null && sim.boss.beginEnding !== undefined) {
+    fistsEndingStarted = true
+    sim.boss.beginEnding()
+    audio.play('fists-defeat')
+  }
 }
 
 /** A finished run's results, captured at the flag so the results screen can draw it. */
@@ -840,6 +885,8 @@ function resetGame(): void {
   tick = 0
   recorded = false
   signShown = false
+  fistsEndingStarted = false
+  fistsEndingDone = false
   sectionBounds = sectionBoundsFor(currentLevel)
   sectionSplits = sectionBounds.map(() => null)
   runSummary = null
@@ -858,6 +905,7 @@ function resetGame(): void {
   animator.reset()
   juice.reset()
   warpFx.reset()
+  if (sim.boss !== null) sim.boss.setReducedMotion?.(settings.reducedMotion)
 }
 
 /**
@@ -993,6 +1041,7 @@ function applySettings(next: Settings): void {
   volumes = next.volumes
   stepper.setSpeed(next.speed)
   juice.reducedMotion = next.reducedMotion
+  if (sim.boss !== null) sim.boss.setReducedMotion?.(next.reducedMotion)
   // The assists are read by the simulation every step; the live sim takes them immediately so a
   // change made in the pause menu applies to the run in progress.
   sim.assists = next.assists
@@ -1513,7 +1562,9 @@ function frame(now: number): void {
   // The flag hands the run to the results screen, which carries the time and the best time. A
   // world's last level hands it to the ending instead, which returns to the map. A looping run
   // (`?loop=1`) restarts from there; the default one-shot run stays on the screen.
-  if (sim.goalReached && screen === 'level') {
+  const fistsEndingRunning =
+    sim.boss !== null && sim.boss.stepEnding !== undefined && fistsEndingStarted && !fistsEndingDone
+  if (sim.goalReached && screen === 'level' && !fistsEndingRunning) {
     show(isLastLevelOfWorld(currentLevel) ? 'ending' : 'results')
     if (loopAutopilot) scheduleLoopRestart()
   }
@@ -1586,6 +1637,8 @@ function frame(now: number): void {
     buoysRungAt: harbour?.rungAt,
     fixture: fixtureSprites,
     bossSprites: sim.boss?.status().sprites ?? [],
+    fistsEntrance: bossStatus?.entrance === true,
+    hideGoal: sim.boss?.hidesGoal === true,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it
     // brings the screen back unchanged.
