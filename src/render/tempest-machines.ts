@@ -186,13 +186,18 @@ export interface DoorSays {
   readonly open: boolean
   /** How many of its lamps are lit: while it is open, the time that is left; while it is shut, how near its opening is. */
   readonly lamps: number
+  /** 0 until the last second before a door on its own clock opens, then up to 1. */
+  readonly soon: number
 }
+/** How long before it opens a shut door says so loudly. */
+export const DOOR_SOON_F = 60
 export function doorSays(door: TimedDoor, frame: number): DoorSays {
   const open = timedDoorOpen(door, frame)
-  if (door.switched === true) return { open, lamps: open ? Math.min(DOOR_LAMPS, Math.ceil(((door.openUntil - frame) / SWITCH_TIMED_DOOR_OPEN_F) * DOOR_LAMPS)) : 0 }
+  if (door.switched === true) return { open, soon: 0, lamps: open ? Math.min(DOOR_LAMPS, Math.ceil(((door.openUntil - frame) / SWITCH_TIMED_DOOR_OPEN_F) * DOOR_LAMPS)) : 0 }
   const t = timedDoorCycle(door, frame)
-  if (open) return { open, lamps: Math.ceil(((TIMED_DOOR_OPEN_F - t) / TIMED_DOOR_OPEN_F) * DOOR_LAMPS) }
-  return { open, lamps: Math.floor(((t - TIMED_DOOR_OPEN_F) / (TIMED_DOOR_PERIOD_F - TIMED_DOOR_OPEN_F)) * DOOR_LAMPS) }
+  if (open) return { open, soon: 0, lamps: Math.ceil(((TIMED_DOOR_OPEN_F - t) / TIMED_DOOR_OPEN_F) * DOOR_LAMPS) }
+  const soon = Math.max(0, 1 - (TIMED_DOOR_PERIOD_F - t) / DOOR_SOON_F)
+  return { open, soon, lamps: Math.floor(((t - TIMED_DOOR_OPEN_F) / (TIMED_DOOR_PERIOD_F - TIMED_DOOR_OPEN_F)) * DOOR_LAMPS) }
 }
 
 /** Frames of one blink of an eel's announcement: two fit in, the shock is the third change to bright. */
@@ -467,7 +472,7 @@ export class TempestMachines {
     for (const post of postsOf(eel)) {
       const n = Math.min(POST_LAMPS, Math.floor((post.h - 2) / 4))
       const lit = Math.round((lamps / POST_LAMPS) * n)
-      for (let i = 0; i < n; i++) rect(ctx, i >= lit ? T.bodyDeep : phase === 'shock' ? '#FFFFFF' : phase === 'announcement' || i === n - 1 ? T.hazard : T.glass, post.x + 1, post.y + post.h - 4 - i * 4, POST_W - 2, 3)
+      for (let i = 0; i < n; i++) rect(ctx, i >= lit ? P.pipeDark : phase === 'shock' ? '#FFFFFF' : phase === 'announcement' || i === n - 1 ? T.hazard : T.glassLit, post.x + 1, post.y + post.h - 4 - i * 4, POST_W - 2, 3)
     }
     // It lives in the middle of its stretch, and hangs there against the current. It never leaves the water.
     const sway = phase !== 'calm' || still ? 0 : Math.floor(state.frames / 20) % EEL_FRAMES
@@ -631,27 +636,36 @@ export class TempestMachines {
 
   /**
    * A timed door: a roller shutter between two rows of lamps. While it is open they count down what is left, the last
-   * two in orange, and it shuts as the last goes out. A door on its own clock fills them again, dimmer, until it opens.
+   * two in orange, and it shuts as the last goes out. A door on its own clock fills them again while it is shut, in bars
+   * across the whole shutter; in the last second they glow and the shutter begins to lift.
    */
   private drawTimedDoor(ctx: Ctx, state: WorldState, door: TimedDoor): void {
     const { x, y, w, h } = door
-    const { open, lamps } = doorSays(door, state.frames)
+    const { open, lamps, soon } = doorSays(door, state.frames)
+    const step = (h - 4) / DOOR_LAMPS
+    const filling = soon > 0 ? T.glassLit : T.glass
     this.drawJambs(ctx, x, y, w, h)
     if (open) {
       rect(ctx, OUTLINE, x + JAMB, y, w - 2 * JAMB, 4)
       rect(ctx, T.trim, x + JAMB, y, w - 2 * JAMB, 2)
     } else {
-      rect(ctx, OUTLINE, x + JAMB, y, w - 2 * JAMB, h)
-      for (let j = 0; j < h - 7; j += 4) {
+      const lift = Math.round(soon * SHUTTER_LIFT)
+      rect(ctx, OUTLINE, x + JAMB, y, w - 2 * JAMB, h - lift)
+      for (let j = 0; j < h - 7 - lift; j += 4) {
         rect(ctx, T.panelDark, x + JAMB, y + j, w - 2 * JAMB, 2)
         rect(ctx, T.trimDark, x + JAMB, y + j + 2, w - 2 * JAMB, 1)
       }
-      ctx.drawImage(this.shutterFoot(w - 2 * JAMB), x + JAMB, y + h - 6)
+      ctx.drawImage(this.shutterFoot(w - 2 * JAMB), x + JAMB, y + h - 6 - lift)
+      for (let i = 0; i < lamps; i++) {
+        const at = Math.round(y + h - 3 - (i + 1) * step) + 2 - lift
+        rect(ctx, OUTLINE, x + 1, at - 1, w - 2, Math.floor(step))
+        rect(ctx, filling, x + 1, at, w - 2, Math.floor(step) - 2)
+      }
     }
-    const step = (h - 4) / DOOR_LAMPS
     for (let i = 0; i < DOOR_LAMPS; i++) {
       const lit = i < lamps
-      const ink = !lit ? T.hole : !open ? P.pipeLit : lamps <= 2 ? T.hazard : T.glassLit
+      if (lit && !open) continue
+      const ink = !lit ? T.hole : lamps <= 2 ? T.hazard : T.glassLit
       const at = Math.round(y + h - 3 - (i + 1) * step) + 2
       for (const side of [x + 1, x + w - JAMB + 1]) rect(ctx, ink, side, at, JAMB - 2, Math.floor(step) - 2)
     }
@@ -726,6 +740,8 @@ export class TempestMachines {
 
 /** The width of a door's jamb. */
 const JAMB = 4
+/** How far a shutter has lifted when its door opens. */
+const SHUTTER_LIFT = 6
 const SAW_TEETH = 8
 /** Pictures from one tooth's place to the next one's. */
 const SAW_STEPS = 6

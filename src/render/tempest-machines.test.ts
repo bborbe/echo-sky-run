@@ -365,7 +365,7 @@ describe('switches, gates and timed doors', () => {
     const inks: string[] = []
     for (let y = 4 * TILE - 1; y >= TILE; y--) {
       const hex = px.at(x + 1, y)
-      if (hex !== T.hole && hex !== T.bodyDeep && (y === 4 * TILE - 1 || px.at(x + 1, y + 1) !== hex)) inks.push(hex)
+      if (hex !== T.hole && hex !== T.bodyDeep && hex !== '#0A1822' && (y === 4 * TILE - 1 || px.at(x + 1, y + 1) !== hex)) inks.push(hex)
     }
     return inks
   }
@@ -390,6 +390,27 @@ describe('switches, gates and timed doors', () => {
       before = lamps
     }
     expect(before).toBe(1)
+  })
+
+  it('fills bars across the whole shutter until it opens, and glows and lifts in the last second', () => {
+    const sim = simOf(ROWS)
+    const door = sim.timedDoors.find((d) => d.switched !== true)!
+    /** How many pixels of the shut door are lit, and how bright they are in all. */
+    const lit = (f: number, still = false): { n: number; light: number } => {
+      const all = cut(look(sim, f, still), door.x, door.y, door.w, door.h).flat().filter((hex) => hex === T.glass || hex === T.glassLit)
+      return { n: all.length, light: all.reduce((sum, hex) => sum + luminance(hex), 0) }
+    }
+    const gap = (f: number): number => Array.from({ length: 12 }, (_, i) => door.y + door.h - 1 - i).filter((y) => look(sim, f).at(door.x + 8, y) === '#280028').length
+    const [early, half, late] = [TIMED_DOOR_OPEN_F + 5, 150, TIMED_DOOR_PERIOD_F - 4]
+    expect(lit(early).n).toBe(0)
+    expect(lit(half).n).toBeGreaterThan(150)
+    expect(lit(late).n).toBeGreaterThan(lit(half).n * 1.5)
+    expect([gap(early), gap(half)]).toEqual([0, 0])
+    expect(gap(late)).toBeGreaterThanOrEqual(5)
+    // One sees it without colour and with reduced motion as well.
+    expect(lit(late, true).light).toBeGreaterThan(lit(half, true).light * 1.8)
+    expect(contrast(T.glass, T.panelDark)).toBeGreaterThan(1.3)
+    expect(flashes(sim, [door.x, door.y, door.w, door.h], TIMED_DOOR_PERIOD_F + 60)).toBeLessThanOrEqual(3)
   })
 
   it('counts a switch-started door down from the touch, and shows no lamp while it is shut', () => {
