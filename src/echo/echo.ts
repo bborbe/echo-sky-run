@@ -71,7 +71,7 @@ export interface Echo {
    */
   vx?: number
   /**
-   * The top of the belt that pulls this Echo from below this frame, and the free stretch it pulls through, in
+   * The top of the belt that pulls this Echo from below this frame, and the widest free stretch it pulls through, in
    * px. Set and cleared by the force pass (`applyForcesToEcho`) for the picture. The simulation reads only
    * `pullY`, within the same step. Absent on every level without a belt.
    */

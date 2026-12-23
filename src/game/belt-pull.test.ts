@@ -221,13 +221,22 @@ describe("the belt's pull", () => {
     expect(both).toBeGreaterThan(vx === undefined ? 4 : 2)
   })
 
-  it('tells the picture where the band runs, and only while it pulls', () => {
+  it('tells the picture where the band runs, in one free piece and only while it pulls', () => {
     const sim = room('>>>>')
     const echo = hang(sim, 11 * TILE, 40)
     stepSim(sim, IDLE)
     expect([echo.pullY, echo.pullFrom, echo.pullTo]).toEqual([BELT_Y, 11 * TILE, 13 * TILE])
     for (let f = 0; f < 60; f++) stepSim(sim, IDLE)
     expect(echo.pullY).toBeUndefined()
+    // A post under the middle of the Echo: the band keeps to one side of it.
+    const post = room(LONG, { '13,7': '#' })
+    const over = hang(post, 12.5 * TILE, 40)
+    for (let f = 0; f < 40; f++) {
+      stepSim(post, IDLE)
+      if (over.pullY === undefined || over.pullFrom === undefined || over.pullTo === undefined) throw new Error('it is pulled all the way')
+      expect(over.pullTo).toBeGreaterThan(over.pullFrom)
+      expect(over.pullTo <= 13 * TILE || over.pullFrom >= 14 * TILE, `frame ${f}: ${over.pullFrom} to ${over.pullTo}`).toBe(true)
+    }
     const lying = room(LONG)
     const low = hang(lying, 12 * TILE, 0)
     stepSim(lying, IDLE)
