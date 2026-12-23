@@ -48,6 +48,7 @@ import {
   fistsLampBand,
   fistsLampLit,
   fistsPhase,
+  fistsSlamIn,
   fistsStrike,
   observeFists,
   respawnFists,
@@ -124,7 +125,7 @@ describe('the geometry and numbers of round 1', () => {
     expect(FISTS_ATTACK_F).toBe(134)
     expect(FISTS_CYCLE_F).toBe(200)
     expect(FISTS_FIRST_ANNOUNCE_F).toBe(120)
-    expect(FISTS_HINT_AFTER_F).toBe(180)
+    expect(FISTS_HINT_AFTER_F).toBe(90)
   })
 })
 
@@ -402,7 +403,7 @@ describe('the harmful fist', () => {
 })
 
 describe('the dashed Echo', () => {
-  it('shows after 180 lit frames without a hit, not before', () => {
+  it('shows after 90 lit frames without a hit, not before', () => {
     const state = createFistsState()
     for (let i = 0; i < FISTS_HINT_AFTER_F - 1; i += 1) stepFists(state, 140)
     expect(fistsHintShown(state)).toBe(false)
@@ -410,9 +411,40 @@ describe('the dashed Echo', () => {
     expect(state.sinceHit).toBe(FISTS_HINT_AFTER_F)
     expect(fistsHintShown(state)).toBe(true)
     fistsHintBox(state, BOX)
-    // 52 px beside his middle on Pip's side (left), 45 px above the floor.
+    // 52 px beside his middle on Pip's side (left), 64 px above the floor: the top of a jump.
     expect(BOX).toEqual({ x: 192 - 52 - 16, y: FISTS_HINT_Y, w: 32, h: 4 })
-    expect(FISTS_HINT_Y).toBe(147)
+    expect(FISTS_HINT_Y).toBe(128)
+  })
+
+  it('counts the frames to the next slam down by one, also where a cycle ends', () => {
+    const state = createFistsState()
+    const seen: string[] = []
+    let before = Number.NaN
+    let phaseBefore = ''
+    // The first cycle (254 frames, the longer rest) and the two after it.
+    for (let i = 0; i < 254 + 2 * FISTS_CYCLE_F; i += 1) {
+      stepFists(state, 140)
+      const now = fistsSlamIn(state)
+      const phase = fistsPhase(state)
+      if (phase === 'floor' || phase === 'slam') expect(now, `frame ${i + 1}`).toBe(0)
+      else if (phase === 'lie' && phaseBefore === 'floor') expect(now, `frame ${i + 1}`).toBe(40 + 26 + 66 + 54)
+      else if (i > 0) expect(now, `frame ${i + 1}, ${phase}`).toBe(before - 1)
+      if (phase !== phaseBefore) seen.push(phase)
+      before = now
+      phaseBefore = phase
+    }
+    expect(seen).toHaveLength(3 * 6)
+  })
+
+  it('brings the fist home without a leap on the last frame of the first cycle', () => {
+    const state = createFistsState()
+    let before = Number.NaN
+    for (let i = 1; i <= 260; i += 1) {
+      stepFists(state, 60)
+      fistsFistBox(state, -1, BOX)
+      if (i > 230) expect(Math.abs(BOX.x - before), `frame ${i}`).toBeLessThan(5)
+      before = BOX.x
+    }
   })
 
   it('restarts on a hit and does not count while the lamp is dark', () => {
