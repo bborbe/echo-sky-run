@@ -894,6 +894,8 @@ const WARP_ECHO_FRAMES = [1, 2, 4, 8, 16, 24, 48, 80] as const
 const MAX_TRANSITION_FRAMES = 320
 /** Foothold identity: positions rounded to this many pixels. */
 const FOOTHOLD_POS_PX = 4
+/** Foothold clock phases are taken in steps of this many frames (see `footholdKey`). */
+const FOOTHOLD_PHASE_STEP_F = 16
 
 /**
  * A foothold's identity, coarser than the exact key, so the finder does not drown in sub-pixel
@@ -926,7 +928,7 @@ function footholdKey(sim: SimState): string {
         )
         .join(';')
     : ''
-  const timedDoorPhase = stateful && sim.timedDoors.length > 0 ? sim.frames % TIMED_DOOR_PERIOD_F : ''
+  const timedDoorPhase = sim.timedDoors.length > 0 ? sim.frames % TIMED_DOOR_PERIOD_F : ''
   // On a warp level the rest of the state a route can change is in the key too: a taken Relic Coin
   // and its well (gate and light), a latched door, a switch-started door's timer and re-arm, the
   // Echoes left in a room and its restart countdown, and a moving wall's phase. Without them a
@@ -949,10 +951,15 @@ function footholdKey(sim: SimState): string {
       : ''
   const wallsPhase = stateful && sim.walls.length > 0 ? sim.frames % MOVING_WALL_PERIOD_F : ''
   const limit = stateful && sim.rules.echoLimit !== undefined ? `${sim.echoesLeft}:${sim.restartHold}` : ''
-  // A fan's direction and a Spark-Eel's phase turn with the frame, so a perch held still for the fan
-  // to turn is a different perch: without their phase a wait merged with the spot it started from.
-  const fanPhase = hasFan(sim) ? sim.frames % FAN_PERIOD_F : ''
-  const eelPhase = hasEel(sim) ? sim.frames % EEL_PERIOD_F : ''
+  // A fan's direction, a Spark-Eel's phase and a saw blade's cut turn with the frame, so a perch held
+  // still for the fan to turn is a different perch: without their phase a wait merged with the spot it
+  // started from. This key only helps to find ways (merging can miss, never invent), so the phases are
+  // taken in 16-frame steps, as the cargo's already is: the full 240 phases made a fruitless search 8
+  // to 28 times slower.
+  const forceStep = (period: number): number => Math.floor((sim.frames % period) / FOOTHOLD_PHASE_STEP_F)
+  const fanPhase = hasFan(sim) ? forceStep(FAN_PERIOD_F) : ''
+  const eelPhase = hasEel(sim) ? forceStep(EEL_PERIOD_F) : ''
+  const sawPhase = sim.forceZones.some((z) => z.kind === 'saw-blade') ? forceStep(SAW_PERIOD_F) : ''
   return [
     q(p.x, FOOTHOLD_POS_PX),
     q(p.y, FOOTHOLD_POS_PX),
@@ -970,8 +977,9 @@ function footholdKey(sim: SimState): string {
             (hasCalledCargo(sim.cargo) ? `:${calledCargoFootholdKey(sim.cargo)}` : ''),
         ]
       : []),
-    ...(stateful ? [enemies, timedDoorPhase, latched, coins, wells, switchDoors, wallsPhase, limit] : []),
-    ...(fanPhase !== '' || eelPhase !== '' ? [fanPhase, eelPhase] : []),
+    ...(stateful ? [enemies, latched, coins, wells, switchDoors, wallsPhase, limit] : []),
+    ...(timedDoorPhase !== '' ? [timedDoorPhase] : []),
+    ...(fanPhase !== '' || eelPhase !== '' || sawPhase !== '' ? [fanPhase, eelPhase, sawPhase] : []),
   ].join('|')
 }
 
