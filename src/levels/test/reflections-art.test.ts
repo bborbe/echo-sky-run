@@ -4,9 +4,9 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { roomSoundsOf, SoundWatcher } from '../../audio/events.ts'
 import { REFLECTION_EVENTS, type SoundEvent } from '../../audio/recipes.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
-import { MIRROR_SLIME_ANNOUNCE_F, MIRROR_SLIME_LEAP_F, MIRROR_SLIME_REFORM_F, sendEnemiesHome, type Enemy } from '../../game/enemies.ts'
+import { CHASER_SPEED, MIRROR_SLIME_ANNOUNCE_F, MIRROR_SLIME_LEAP_F, MIRROR_SLIME_REFORM_F, createEnemyField, sendEnemiesHome, stepEnemies, WINDUP_F, type Enemy } from '../../game/enemies.ts'
 import { createSim, stepSim, type SimState } from '../../game/sim.ts'
-import { TILE } from '../../physics/constants.ts'
+import { PLAYER_W, SMALL_H, SUPER_H, TILE } from '../../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { LIVE_SLIME, SLIME_H, SLIME_SHAPES, SLIME_W, slimeEyes } from '../../render/art/reflections.ts'
 import { paletteFor } from '../../render/art/palette.ts'
@@ -14,7 +14,7 @@ import { VIEW_H } from '../../render/camera.ts'
 import { captionBoardBox } from '../../render/closing-draw.ts'
 import { Juice } from '../../render/juice.ts'
 import { leapBoardBox } from '../../render/leap-board.ts'
-import { Changes, drawGuard, leapAt, PULSE_F, RUN_F, slimePose, SPLASH_F, SWELL_F } from '../../render/reflections-draw.ts'
+import { Changes, drawGuard, laneOf, leapAt, PULSE_F, RUN_F, SLAB_PX, slimePose, SPLASH_F, SWELL_F } from '../../render/reflections-draw.ts'
 import { bakeSprites, WARP_BOARD_H, WARP_BOARD_W, WorldPainter, type Sprites, type WorldState } from '../../render/world.ts'
 import { captionAt, isCaption, signLineDone } from '../../ui/sign-line.ts'
 import type { ArtKit, PrismKit } from '../art-kit.ts'
@@ -268,33 +268,129 @@ describe('the slime', () => {
 })
 
 describe('the guard', () => {
-  function watch(pip: [number, number], ghost: [number, number] | null): Dab[] {
+  function watch(pip: [number, number], ghost: [number, number] | null, frames = 100, motionless = false): Dab[] {
+    return drawnGuard(pip, ghost, frames, motionless).filter((d) => d.w * d.h === 24)
+  }
+  function drawnGuard(pip: [number, number], ghost: [number, number] | null, frames = 100, motionless = false, at = 60 * TILE): Dab[] {
     const sim = room()
     const g = guard(sim)
-    Object.assign(g, { x: 60 * TILE, y: 18 * TILE })
+    Object.assign(g, { x: at, y: 18 * TILE })
     Object.assign(sim.player, { x: pip[0] * TILE, y: pip[1] * TILE })
     const echoes = ghost === null ? [] : [{ x: ghost[0] * TILE, y: ghost[1] * TILE, w: 32, h: 6 }]
     const { ctx, seen } = recorder()
-    const state = { player: sim.player, echoes, frames: 100 } as unknown as WorldState
-    drawGuard(ctx, { x: 0, y: 0, w: 2000, h: 500 }, g, state, () => ({}) as HTMLCanvasElement, false, PALETTE)
-    return seen.dabs.filter((d) => d.w * d.h === 24)
+    const state = { map: MAP, player: sim.player, echoes, frames } as unknown as WorldState
+    drawGuard(ctx, { x: 0, y: 0, w: 2000, h: 500 }, g, state, () => ({}) as HTMLCanvasElement, motionless, PALETTE)
+    return seen.dabs
   }
 
-  it('looks at Pip in red, at the ghost in the ghost\'s own colour, and sleeps when neither is near', () => {
+  it('looks at Pip in red, and at the ghost in the ghost\'s own colour', () => {
     const left = watch([57, 22], null)
     const right = watch([63, 22], null)
     expect(left).toHaveLength(2)
-    for (const d of [...left, ...right]) expect(d.ink).toBe(PALETTE.refuse)
+    for (const d of [...left, ...right]) expect([d.ink, d.alpha]).toEqual([PALETTE.refuse, 1])
     expect(right[0].x).toBeGreaterThan(left[0].x)
     // Pip is on the right and further away, the ghost on the left: it follows the ghost.
     const lured = watch([64, 23], [58, 20])
     expect(lured).toHaveLength(2)
     for (const d of lured) expect(d.ink).toBe(PALETTE.glowCyan)
     expect(lured[0].x).toBe(left[0].x)
-    expect(watch([40, 15], null)).toEqual([])
     const seen = look(room(), 60, 12)
     expect(named(seen, 'guard-roll')).toHaveLength(1)
     expect(named(seen, 'chaser-bot-walk')).toEqual([])
+  })
+})
+
+describe('the guard with nobody near', () => {
+  const AWAY: [number, number] = [40, 15]
+  function drawn(frames: number, motionless = false): { iris: Dab[]; beads: Dab[]; glass: Dab[] } {
+    const sim = room()
+    const g = guard(sim)
+    Object.assign(sim.player, { x: AWAY[0] * TILE, y: AWAY[1] * TILE })
+    const { ctx, seen } = recorder()
+    drawGuard(ctx, { x: 0, y: 0, w: 2000, h: 500 }, g, { map: MAP, player: sim.player, echoes: [], frames } as unknown as WorldState, () => ({}) as HTMLCanvasElement, motionless, PALETTE)
+    return { iris: seen.dabs.filter((d) => d.w * d.h === 24), beads: seen.dabs.filter((d) => d.w === 2 && d.h === 2 && d.alpha < 1), glass: seen.dabs.filter((d) => d.w === 8 && d.h === 8) }
+  }
+
+  it('is awake: its eye is open on every frame, dim, and wanders both ways along its lane', () => {
+    const xs = new Set<number>()
+    for (let f = 0; f < 400; f += 5) {
+      const { iris, beads, glass } = drawn(f)
+      expect(iris, `${f}`).toHaveLength(2)
+      // Dimmer than the eye that has seen somebody, whose glass is lit and which draws a line to him.
+      for (const d of iris) expect(d.ink === PALETTE.refuse && d.alpha > 0.4 && d.alpha < 0.8, `${d.ink} ${d.alpha}`).toBe(true)
+      expect([beads, glass]).toEqual([[], []])
+      xs.add(iris[0].x)
+    }
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThanOrEqual(3)
+    expect(new Set([0, 60, 130].map((f) => drawn(f, true).iris[0].x)).size).toBe(1)
+  })
+
+  it('looks no further than its lane', () => {
+    expect(laneOf(MAP, guard(room()))).toEqual([C.laneFirst * TILE, C.out4 * TILE])
+  })
+})
+
+describe('the reach of the guard from below', () => {
+  /**
+   * Hurt by the game's own rule: his head at `head`, coming up under a guard that stands at `at` as the rule looks.
+   * It takes its step first, so it starts a step away. Null when no step ends there.
+   */
+  function hurt(at: number, x: number, head: number, height: number): boolean | null {
+    const g = guard(room())
+    for (const from of [at, at - CHASER_SPEED, at + CHASER_SPEED]) {
+      Object.assign(g, { x: from, y: C.laneRow4 * TILE - 16, vx: 0, vy: 0, windup: WINDUP_F })
+      const { hit } = stepEnemies(Object.assign(createEnemyField(), { enemies: [g] }), { x, y: head, w: PLAYER_W, h: height }, -3, MAP, [])
+      if (g.x === at) return hit
+    }
+    return null
+  }
+  const grip = (at: number): Dab[] => {
+    const sim = room()
+    const g = Object.assign(guard(sim), { x: at, y: C.laneRow4 * TILE - 16 })
+    const { ctx, seen } = recorder()
+    drawGuard(ctx, { x: 0, y: 0, w: 2000, h: 500 }, g, { map: MAP, player: sim.player, echoes: [], frames: 1 } as unknown as WorldState, () => ({}) as HTMLCanvasElement, false, PALETTE)
+    return seen.dabs.filter((d) => d.y >= C.laneRow4 * TILE)
+  }
+  const LIP = C.laneRow4 * TILE
+  const SHAFT = [C.shaft4 * TILE, C.out4 * TILE - PLAYER_W] as const
+
+  it('is red on the slab exactly as far as he is hurt when his head comes over it', () => {
+    let red = 0
+    let clear = 0
+    for (let at = C.shaft4 * TILE - 24; at <= C.out4 * TILE - 16; at += 2.5) {
+      const spans = grip(at).filter((d) => d.ink === PALETTE.refuse)
+      const from = Math.min(...spans.map((d) => d.x))
+      const to = Math.max(...spans.map((d) => d.x + d.w))
+      for (let x = SHAFT[0]; x <= SHAFT[1]; x += 1) {
+        for (const height of [SMALL_H, SUPER_H]) {
+          const marked = spans.length > 0 && x < to && x + PLAYER_W > from
+          const hits = hurt(at, x, LIP - 1, height)
+          // The picture is in whole pixels.
+          const near = spans.length > 0 && (Math.abs(x - to) < 1 || Math.abs(x + PLAYER_W - from) < 1)
+          if (hits === null || near) continue
+          expect(marked, `guard ${at} pip ${x}`).toBe(hits)
+          if (hits) red++
+          else clear++
+        }
+      }
+    }
+    expect(red).toBeGreaterThan(200)
+    expect(clear).toBeGreaterThan(200)
+  })
+
+  it('begins at the lip: under the slab nothing hurts him, and nothing is drawn there', () => {
+    const at = C.shaft4 * TILE + 4
+    for (const height of [SMALL_H, SUPER_H]) {
+      for (const head of [LIP, LIP + 2, LIP + SLAB_PX]) expect(hurt(at, at, head, height), `${head}`).toBe(false)
+      expect(hurt(at, at, LIP - 0.5, height)).toBe(true)
+    }
+    const dabs = grip(at)
+    expect(dabs.length).toBeGreaterThan(3)
+    for (const d of dabs) expect(d.y + d.h).toBeLessThanOrEqual(LIP + SLAB_PX)
+  })
+
+  it('leaves the rock of the lane alone, which keeps him out by itself', () => {
+    expect(grip(C.laneFirst * TILE + 4)).toEqual([])
   })
 })
 

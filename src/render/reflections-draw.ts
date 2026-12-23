@@ -8,7 +8,7 @@ import { MIRROR_SLIME_ANNOUNCE_F, MIRROR_SLIME_ARC_PX, MIRROR_SLIME_LEAP_F, MIRR
 import { switchOf, switchPressed, type Door, type EchoSwitch } from '../game/switches.ts'
 import type { ChainRun, PrismAir } from '../levels/art-kit.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
-import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { isOneWay, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import {
   GATE_JAMB_W,
   GATE_LEAF_W,
@@ -253,6 +253,51 @@ const HOME = { w: 0, h: 0, slimeFromX: 0, slimeFromY: 0, slimeTargetX: 0, slimeT
 // The guard
 // ---------------------------------------------------------------------------------------------------
 
+/** How long it takes to look along its lane and back, and how far off a thing is that turns its eye all the way. */
+const SWEEP_F = 200
+const SIDEWAYS_PX = 24
+/** How far its iris can leave the middle of the glass. */
+const IRIS_PX = 1.9
+/** How thick a slab is, lip and all. */
+export const SLAB_PX = 4
+
+/** The ends of the lane a guard walks: as far as there is floor or slab under it and no rock before it. */
+export function laneOf(map: TileMap, e: Enemy): readonly [from: number, to: number] {
+  const row = Math.floor((e.y + e.h - 1) / TILE)
+  const floor = (col: number): boolean => !isSolid(tileAt(map, col, row)) && (isSolid(tileAt(map, col, row + 1)) || isOneWay(tileAt(map, col, row + 1)))
+  const col = Math.floor((e.x + e.w / 2) / TILE)
+  let from = col
+  let to = col
+  while (floor(from - 1)) from -= 1
+  while (floor(to + 1)) to += 1
+  return [from * TILE, (to + 1) * TILE]
+}
+
+/**
+ * The slabs under a guard let Pip up, but not past it: he is hurt as soon as his head is over them. So they glow red
+ * from lip to underside, exactly as wide as the box that hurts him, held by its two claws. Rock keeps him out by
+ * itself and stays as it is.
+ */
+function drawGrip(ctx: Ctx, map: TileMap, e: Enemy, palette: Palette): void {
+  const feet = e.y + e.h
+  if (feet % TILE !== 0) return
+  const row = feet / TILE
+  const left = Math.round(e.x)
+  const right = Math.round(e.x + e.w)
+  for (let col = Math.floor(left / TILE); col * TILE < right; col++) {
+    if (!isOneWay(tileAt(map, col, row))) continue
+    const from = Math.max(left, col * TILE)
+    const to = Math.min(right, (col + 1) * TILE)
+    ctx.fillStyle = palette.refuse
+    ctx.fillRect(from, feet, to - from, SLAB_PX)
+    ctx.fillStyle = palette.roseLight
+    ctx.fillRect(from, feet + SLAB_PX - 1, to - from, 1)
+    ctx.fillStyle = palette.outline
+    if (from === left) ctx.fillRect(left, feet, 2, SLAB_PX)
+    if (to === right) ctx.fillRect(right - 2, feet, 2, SLAB_PX)
+  }
+}
+
 export function drawGuard(ctx: Ctx, view: Rect, e: Enemy, state: WorldState, frame: FrameLookup, still: boolean, palette: Palette): void {
   if (!seen(view, e.x - 60, e.y - 40, e.w + 120, e.h + 130)) return
   const { player, echoes, frames } = state
@@ -267,9 +312,17 @@ export function drawGuard(ctx: Ctx, view: Rect, e: Enemy, state: WorldState, fra
   const ghost = prey !== null && prey !== BODY
   const ex = x + GUARD_EYE.x + 0.5
   const ey = y + GUARD_EYE.y + 0.5
-  const ink = prey === null ? palette.brassDark : ghost ? palette.glowCyan : palette.refuse
-  const tx = prey === null ? ex : prey.x + prey.w / 2
-  const ty = prey === null ? ey : ghost ? prey.y - 8 : prey.y + prey.h / 2
+  // With nobody near it is awake all the same: the same red, but dim, and it looks up and down its lane.
+  const ink = ghost ? palette.glowCyan : palette.refuse
+  let tx = ex
+  let ty = ey
+  if (prey === null) {
+    const [from, to] = laneOf(state.map, e)
+    tx = still ? (ex - from > to - ex ? from : to) : from + (to - from) * (0.5 + 0.5 * Math.sin((frames / SWEEP_F) * 2 * Math.PI))
+  } else {
+    tx = prey.x + prey.w / 2
+    ty = ghost ? prey.y - 8 : prey.y + prey.h / 2
+  }
   const far = Math.hypot(tx - ex, ty - ey) || 1
   if (prey !== null) {
     // Its look, as beads from its eye to whom it means: red for Pip, the ghost's own cyan for the ghost.
@@ -282,16 +335,23 @@ export function drawGuard(ctx: Ctx, view: Rect, e: Enemy, state: WorldState, fra
     ctx.globalAlpha = 1
   }
   ctx.drawImage(frame('guard-roll', ((Math.round(e.x) % GUARD_STEPS) + GUARD_STEPS) % GUARD_STEPS, 1), x, y)
-  // The eye: its iris moves in the glass to where it looks; asleep it is a dull slit.
-  ctx.fillStyle = ink
-  if (prey === null) {
-    ctx.fillRect(x + 8, y + 8, 6, 1)
-    return
+  drawGrip(ctx, state.map, e, palette)
+  // The eye: its iris moves in the glass to where it looks. It is never shut.
+  const turn = prey === null ? Math.min(1, far / SIDEWAYS_PX) : 1
+  const ix = Math.round(ex + ((tx - ex) / far) * IRIS_PX * turn)
+  const iy = Math.round(ey + ((ty - ey) / far) * IRIS_PX)
+  if (prey !== null) {
+    // Whoever it has seen, its whole glass is lit.
+    ctx.fillStyle = ink
+    ctx.globalAlpha = 0.4
+    ctx.fillRect(x + 7, y + 5, 8, 8)
+    ctx.globalAlpha = 1
   }
-  const ix = Math.round(ex + ((tx - ex) / far) * 1.9)
-  const iy = Math.round(ey + ((ty - ey) / far) * 1.9)
+  ctx.fillStyle = ink
+  ctx.globalAlpha = prey === null ? 0.6 : 1
   ctx.fillRect(ix - 2, iy - 3, 4, 6)
   ctx.fillRect(ix - 3, iy - 2, 6, 4)
+  ctx.globalAlpha = 1
   ctx.fillStyle = palette.outline
   ctx.fillRect(ix - 1, iy - 1, 2, 2)
   ctx.fillStyle = palette.white

@@ -286,7 +286,10 @@ export interface PrismKit {
    * and swell before they rise again. Their warning, leap and landing are heard. Absent: the shared picture, silent.
    */
   readonly liveSlimes?: boolean
-  /** Chaser-Bots as a guard on tracks whose one eye looks at whoever it follows, Pip or his ghost. Absent: the shared picture. */
+  /**
+   * Chaser-Bots as a guard on tracks whose one eye looks at whoever it follows, Pip or his ghost, and up and down its
+   * lane when it follows nobody. A slab under it glows red where it hurts whoever comes up. Absent: the shared picture.
+   */
   readonly guards?: boolean
   /**
    * Gates that a weight on a plate or switch holds open, drawn as steel shutters, with plates and wires to match, and
