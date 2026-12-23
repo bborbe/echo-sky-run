@@ -22,7 +22,7 @@
 // stands there, and both ships sail only once he is past the last column he can stand on.
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way plank, 'R' rope net, 'S' spawn, 'F' goal, 'C'
-// checkpoint, 'i' sign, 'H' hint stone, '?' block, 'c' Relic Coin, 'p' piston, 'b' Spike-Beetle, 'x' Crate-Crab, 's' Echo
+// checkpoint, 'i' sign, '?' block, 'c' Relic Coin, 'p' piston, 'b' Spike-Beetle, 'x' Crate-Crab, 's' Echo
 // switch, 'D' gate.
 import type { CargoSpec } from '../../game/cargo.ts'
 import { TILE } from '../../physics/constants.ts'
@@ -166,8 +166,6 @@ function buildRows(): readonly string[] {
   put('C', 182, DOCK_ROW - 1)
   put('c', COIN_COLS.channel, DOCK_ROW - 8)
   put('C', MOMENT.moleBeam - 2, DOCK_ROW - 1)
-  // Its `?` hangs where he drops off the stopped Echo, so the line comes up without a jump at it.
-  put('H', MOMENT.moleBeam - 1, DOCK_ROW - 1)
   put('F', MOMENT.quayCol + 5, DOCK_ROW - 1)
   return grid.map((row) => row.join(''))
 }
@@ -178,22 +176,66 @@ export const LEVEL_ROWS = buildRows()
 const ART_KIT: ArtKit = {
   name: 'brasswater-harbour',
   board: 'ride',
+  // Late in the day, and the harbour ends here: past its last quay there is only the sea.
+  light: 'afternoon',
+  horizon: { openSea: true },
   cargo: [
     { fromCol: 17, toCol: 21, fromRow: GOODS_ROW, toRow: DOCK_ROW - 1, finish: 'timber' },
     { fromCol: 22, toCol: 27, fromRow: GOODS_ROW, toRow: DOCK_ROW - 1, finish: 'teal' },
-    { fromCol: 42, toCol: 51, fromRow: GOODS_ROW, toRow: DOCK_ROW - 1, finish: 'navy' },
+    { fromCol: 42, toCol: 46, fromRow: GOODS_ROW, toRow: DOCK_ROW - 1, finish: 'navy' },
+    { fromCol: 47, toCol: 51, fromRow: GOODS_ROW, toRow: DOCK_ROW - 1, finish: 'timber' },
+  ],
+  // The warehouse over the gate: its upper storey over the ledge, and its wall down to the passage's roof.
+  winchHouses: [
+    { fromCol: GATE.eaveFrom, toCol: GATE.wallCol - 1, fromRow: 0, toRow: GATE.eaveRow, shafts: [], windows: [93, 101] },
+    { fromCol: GATE.wallCol, toCol: GATE.wallTo, fromRow: 0, toRow: LEDGE_ROW, shafts: [], windows: [107, 111] },
+  ],
+  moles: [{ fromCol: MOMENT.mole.from, toCol: MOMENT.mole.to, fromRow: DOCK_ROW, toRow: ROWS - 1 }],
+  beams: [
+    { fromCol: MOMENT.moleBeam, toCol: MOMENT.moleBeam, fromRow: 0, toRow: BEAM_ROW },
+    { fromCol: MOMENT.quayBeam, toCol: MOMENT.quayBeam, fromRow: 0, toRow: BEAM_ROW },
   ],
   shallows: [{ fromCol: PRACTICE.hatch.from, toCol: PRACTICE.pierCol - 1, row: SHALLOWS_ROW }],
   // Channel buoys, from the pier to the mole: they say where the way goes on while the mole is out
   // of the picture. The last two lead from the container to the ship, which he sees from its right half only.
   buoys: { cols: [195, 199, 203, 207, 258, 261], waterY: (DOCK_ROW + 1) * TILE + 21 },
+  // Both ships show that they are about to leave before he leaps: the tender teaches the sign, the steamer uses it.
+  departures: [
+    { cargo: CARGO_INDEX.tender, build: 'launch', moor: [PRACTICE.dockEnd + 0.7, DOCK_ROW - 0.6] },
+    { cargo: CARGO_INDEX.ship, build: 'steamer', moor: [262.1, DOCK_ROW + 1.6] },
+  ],
+  // High over the pier's flag, so that it is whole in the picture from his first step there; and again on the mole,
+  // where a miss brings him back to.
+  departureBoards: [
+    { col: 178, floorRow: DOCK_ROW, post: 52 },
+    { col: 217.3, floorRow: DOCK_ROW },
+  ],
   decor: [
     { kind: 'lamp', col: 6, floorRow: DOCK_ROW, height: 34 },
+    { kind: 'rope', col: 8.5, floorRow: DOCK_ROW },
+    { kind: 'liftpit', col: LIFT.col, floorRow: DOCK_ROW + 3, tiles: 2, height: 2 * TILE },
+    { kind: 'lamp', col: 26, floorRow: GOODS_ROW, height: 34 },
+    { kind: 'rope', col: 18.5, floorRow: GOODS_ROW },
+    { kind: 'bollard', col: 49, floorRow: GOODS_ROW },
+    { kind: 'lamp', col: 58, floorRow: DOCK_ROW, height: 34 },
+    { kind: 'rope', col: 59.5, floorRow: DOCK_ROW },
+    { kind: 'bollard', col: 64, floorRow: DOCK_ROW },
+    { kind: 'bollard', col: 85, floorRow: DOCK_ROW },
+    { kind: 'rope', col: 97, floorRow: DOCK_ROW },
+    { kind: 'lamp', col: 104, floorRow: DOCK_ROW, height: 30 },
+    { kind: 'lamp', col: 111, floorRow: DOCK_ROW, height: 30 },
     { kind: 'piles', col: 119, row: DOCK_ROW, tiles: 12 },
     { kind: 'bollard', col: PRACTICE.dockEnd, floorRow: DOCK_ROW },
     { kind: 'piles', col: PRACTICE.pierCol + 2, row: DOCK_ROW, tiles: 15 },
-    { kind: 'bollard', col: MOMENT.pierEnd, floorRow: DOCK_ROW },
+    { kind: 'lamp', col: 180, floorRow: DOCK_ROW, height: 34 },
+    { kind: 'bollard', col: 177, floorRow: DOCK_ROW },
+    { kind: 'lamp', col: MOMENT.mole.from + 0.3, floorRow: DOCK_ROW, height: 46 },
+    { kind: 'lamp', col: MOMENT.mole.to + 0.3, floorRow: DOCK_ROW, height: 46 },
+    // The last quay: her flags, and the harbour master's hut at its end.
     { kind: 'piles', col: MOMENT.quayCol, row: DOCK_ROW, tiles: 9 },
+    { kind: 'bollard', col: MOMENT.quayCol + 1, floorRow: DOCK_ROW },
+    { kind: 'flagpole', col: MOMENT.quayCol + 3, floorRow: DOCK_ROW, height: 62 },
+    { kind: 'wheelhouse', col: 312.3, floorRow: DOCK_ROW, tiles: 2.4, height: 40 },
   ],
 }
 
@@ -203,8 +245,6 @@ export const LEVEL_META = {
   name: 'LAST DEPARTURE',
   echoMomentum: true,
   echoByRunKey: true,
-  /** The hint stone's line, on the mole before the last departure. */
-  hint: 'the ship sails as you jump — leave a fast Echo, then let go and stand still until you are over her deck',
   music: 'world-2',
   cargo: CARGO,
   artKit: ART_KIT,

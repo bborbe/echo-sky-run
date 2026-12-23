@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { SimInput, SimState } from '../../game/sim.ts'
-import { RUN_MAX, TILE } from '../../physics/constants.ts'
+import { PLAYER_W, RUN_MAX, TILE } from '../../physics/constants.ts'
 import { ECHO_W } from '../../echo/echo.ts'
 import { isOneWay, isRigging, isSolid, tileAt } from '../../physics/tilemap.ts'
+import { DEPART_H, DEPART_W, SHIP_FIT, shipReady } from '../../render/art/departure.ts'
 import { VIEW_H } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
+import type { HarbourKit } from '../art-kit.ts'
 import { decodeInputs } from '../replay-format.ts'
 import { resolveLevel } from '../resolve.ts'
+import { showsSignText } from '../sign-text.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import {
   BEATS, CATCH, DEPARTURE, FERRY, MAP, MESSENGER, Run, beat2, beat4, beat5, beat6, climbOut, feet, launch, mid, missAndReturn, returnToDock, standingAt, toBox,
@@ -21,6 +24,7 @@ import {
 // `test-2-4.slow.test.ts`.
 
 const LIMIT_F = 180
+const KIT = LEVEL_META.artKit as HarbourKit
 
 const reached: SimState[] = []
 /** The room as it is when beat `n` begins, played there once. */
@@ -63,7 +67,7 @@ describe('test-2-4', () => {
     expect(simRulesFor('test-2-4')).toEqual({ momentumEcho: true, echoByRunKey: true, cargo: CARGO })
     const count = (ch: string): number => LEVEL_ROWS.join('').split(ch).length - 1
     expect([...'SFicC?pbxsDkrH'].map((ch) => [ch, count(ch)])).toEqual([
-      ['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 6], ['?', 1], ['p', 1], ['b', 2], ['x', 1], ['s', 1], ['D', 1], ['k', 0], ['r', 0], ['H', 1],
+      ['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 6], ['?', 1], ['p', 1], ['b', 2], ['x', 1], ['s', 1], ['D', 1], ['k', 0], ['r', 0], ['H', 0],
     ])
     expect(LEVEL_META.artKit.name).toBe('brasswater-harbour')
   })
@@ -238,15 +242,6 @@ describe('the moment', () => {
     }
     expect(landed).toBeGreaterThanOrEqual(0)
     expect(left).toBe(stands ? -1 : landed + 1)
-  })
-
-  it('shows its hint as he drops off the stopped Echo onto the mole', () => {
-    const run = before(6)
-    launch(run, DEPARTURE.out)
-    expect(run.sim.hintSeen).toBe(false)
-    run.until(() => run.sim.hintSeen, {}, 300)
-    expect([run.sim.hintSeen, run.sim.deaths]).toEqual([true, 0])
-    expect(LEVEL_META.hint).toContain('stand still')
   })
 
   // The beam over the mole's left part stops the Echo from the jetty there; the drop it leaves has at
@@ -439,6 +434,44 @@ describe('what he sees', () => {
     run.walkTo(mid(MOMENT.boxCol + MOMENT.boxTiles + MOMENT.boxCols - 1))
     run.wait(60)
     shows(run, MOMENT.sternCol, DOCK_ROW, 3)
+  })
+
+  // The boards say what a line of text said too late: whole in the picture from his first step on the pier, and
+  // again where the mole's flag puts him back.
+  it('shows the board about the leaving ship from the pier’s first step on, and the other at the mole’s flag', () => {
+    const [pier, mole] = KIT.departureBoards!
+    for (const [at, board] of [[PRACTICE.pierCol, pier], [MOMENT.moleBeam - 2, mole]] as const) {
+      const run = standingAt(mid(at), DOCK_ROW)
+      run.wait(60)
+      const { x, y, width } = run.camera
+      expect(board.col * TILE).toBeGreaterThanOrEqual(x)
+      expect(board.col * TILE + DEPART_W).toBeLessThanOrEqual(x + width)
+      expect(board.floorRow * TILE - DEPART_H - (board.post ?? 9) - 3).toBeGreaterThanOrEqual(y)
+    }
+    expect('hint' in LEVEL_META).toBe(false)
+    expect(showsSignText('test-2-4')).toBe(false)
+  })
+
+  // The sign that she is about to leave: seen before he leaps, and not while he is far from it.
+  it.each([
+    ['the tender', 0],
+    ['the steamer', 1],
+  ])('shows %s getting ready, her stern lamp in the picture, before he leaps', (_name, n) => {
+    const departure = KIT.departures![n]
+    const run = n === 0 ? standingAt(mid(121), DOCK_ROW) : before(6)
+    const ship = run.sim.cargo.cargo[departure.cargo]
+    const front = (): number => run.sim.player.x + PLAYER_W
+    if (n === 0) run.walkTo(mid(PRACTICE.dockEnd))
+    else {
+      toBox(run)
+      expect(shipReady(ship, MOMENT.boxCol * TILE), 'at rest while he is on the mole').toBe(false)
+      run.walkTo(mid(MOMENT.boxCol + MOMENT.boxTiles + MOMENT.boxCols - 1))
+    }
+    run.wait(60)
+    expect([ship.sailed, shipReady(ship, front())]).toEqual([0, true])
+    const { lamp } = SHIP_FIT[departure.build]
+    expect(ship.x + lamp.x + 9).toBeLessThanOrEqual(run.camera.x + run.camera.width)
+    expect(DOCK_ROW * TILE - lamp.up - 9).toBeGreaterThanOrEqual(run.camera.y)
   })
 
   it('shows a buoy ahead from the container’s left end, where a player who only hopped onto it stands', () => {
