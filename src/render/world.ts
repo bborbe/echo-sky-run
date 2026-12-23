@@ -1599,6 +1599,29 @@ export function grewSuperAtFlag(
   return p.x + PLAYER_W > tile.x && p.x < tile.x + TILE && p.y + p.h > tile.y && p.y < tile.y + TILE
 }
 
+/** One column the view shows outside the map, and the edge column it repeats. */
+export interface EdgeColumn {
+  /** The map column whose pixels are copied: the first or the last column of the map. */
+  readonly srcCol: number
+  /** The world column it is drawn at. */
+  readonly dstCol: number
+}
+
+/**
+ * The map columns the view shows that lie outside the map, left to right, each repeating the room's
+ * nearest edge column. A level at least as wide as the view shows none — the camera clamps the view
+ * inside the map — so every column it draws is its own and the picture is unchanged to the pixel.
+ */
+export function edgeColumns(map: TileMap, viewW: number, camX: number): EdgeColumn[] {
+  if (map.cols === 0) return []
+  const out: EdgeColumn[] = []
+  const first = Math.floor(camX / TILE)
+  const last = Math.ceil((camX + viewW) / TILE) - 1
+  for (let col = first; col < 0; col++) out.push({ srcCol: 0, dstCol: col })
+  for (let col = Math.max(first, map.cols); col <= last; col++) out.push({ srcCol: map.cols - 1, dstCol: col })
+  return out
+}
+
 export class WorldPainter {
   /** The level's own colours: the base `INK` for 1-1, a themed table for the others. */
   private readonly palette: Palette
@@ -1714,7 +1737,7 @@ export class WorldPainter {
     this.room?.look(camX, camY, viewW, VIEW_H)
     this.room?.drawBehind(ctx, state, juice.reducedMotion)
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
-    this.drawLevel(ctx, state.map)
+    this.drawLevel(ctx, state.map, viewW, camX)
     if (state.timedDoors !== undefined && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
     if (isHarbour(this.kit)) {
@@ -1944,8 +1967,14 @@ export class WorldPainter {
     return frames[((index % frames.length) + frames.length) % frames.length]
   }
 
-  /** Bake the level's static tiles once: every solid cell, auto-tiled by its open sides. */
-  private drawLevel(ctx: CanvasRenderingContext2D, map: TileMap): void {
+  /**
+   * Bake the level's static tiles once: every solid cell, auto-tiled by its open sides. Columns the
+   * view shows beyond either edge of the map repeat the room's edge column (`edgeColumns`), so a room
+   * narrower than the view — 1-B and 4-B are 24 columns, 384 px — shows its own wall and floor out to
+   * the view's edge rather than the painted backdrop with no room under it. A level wider than the
+   * view shows no column outside the map and is drawn exactly as before.
+   */
+  private drawLevel(ctx: CanvasRenderingContext2D, map: TileMap, viewW: number, camX: number): void {
     let canvas = this.levels.get(map)
     if (canvas === undefined) {
       canvas = document.createElement('canvas')
@@ -1957,6 +1986,7 @@ export class WorldPainter {
         this.paintKit(lctx, map, this.kit)
         this.levels.set(map, canvas)
         ctx.drawImage(canvas, 0, 0)
+        this.repeatEdgeColumns(ctx, canvas, map, viewW, camX)
         return
       }
       const cache = new Map<string, HTMLCanvasElement>()
@@ -1984,6 +2014,21 @@ export class WorldPainter {
       this.levels.set(map, canvas)
     }
     ctx.drawImage(canvas, 0, 0)
+    this.repeatEdgeColumns(ctx, canvas, map, viewW, camX)
+  }
+
+  /** Paint the columns outside the map that the view shows, each the map's own edge column. */
+  private repeatEdgeColumns(
+    ctx: CanvasRenderingContext2D,
+    canvas: HTMLCanvasElement,
+    map: TileMap,
+    viewW: number,
+    camX: number,
+  ): void {
+    const h = map.rows * TILE
+    for (const { srcCol, dstCol } of edgeColumns(map, viewW, camX)) {
+      ctx.drawImage(canvas, srcCol * TILE, 0, TILE, h, dstCol * TILE, 0, TILE, h)
+    }
   }
 
   /** Bake a kit level's ground and decoration: one colour lookup per pixel, once per map. */
