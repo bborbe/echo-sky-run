@@ -152,6 +152,7 @@ import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
 import { TempestArt, drawRiseBoard, drawTempestForce } from './tempest-draw.ts'
 import { drawStreamBoard } from './stream-board.ts'
+import { MACHINE_TILES } from './tempest-machines.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
 
@@ -2162,7 +2163,8 @@ export class WorldPainter {
     this.drawBossSprites(ctx, camY, state, true)
     this.drawLevel(ctx, state.map, viewW, camX)
     this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion)
-    if (state.timedDoors !== undefined && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
+    // Tempest Works pairs a door with its switch by a sign instead of a wire.
+    if (state.timedDoors !== undefined && this.tempest === null && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
     if (isPrism(this.kit)) {
       this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
       this.drawLeapBoards(ctx, viewW, camX, this.kit.leapBoards, state)
@@ -2188,6 +2190,7 @@ export class WorldPainter {
       for (const spot of meadow.echoSpots ?? []) this.drawEchoSpot(ctx, spot, state)
       this.drawGuardedWay(ctx, viewW, camX, camY, meadow, state)
     }
+    this.tempest?.machines.draw(ctx, state, viewW, camX, camY)
     this.drawProps(ctx, viewW, camX, state)
     this.drawCargo(ctx, camY, state, false)
     if (isHarbour(this.kit)) {
@@ -2489,6 +2492,10 @@ export class WorldPainter {
       if (c.spec.look === 'ship' && c.spec.berths !== undefined) {
         // The ship with berths is the Ferrier himself: his fight draws him, and a still without it his hull.
         if (state.bossSprites === undefined) drawFerryHull(ctx, x, deck, this.ferryLook(state, camY))
+        continue
+      }
+      if (this.tempest !== null && c.spec.look !== 'ship') {
+        this.tempest.machines.drawCargo(ctx, c, state.cargoAlpha ?? state.alpha, camY)
         continue
       }
       let art = this.cargoArt.get(c.spec)
@@ -3558,6 +3565,7 @@ export class WorldPainter {
         if (ch === MOVING_WALL && slabs) continue
         if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, state, state.juice.reducedMotion) === true) continue
         if (ch === GOAL && state.hideGoal === true) continue
+        if (isTempest(this.kit) && MACHINE_TILES.has(ch)) continue
         if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames, this.viewTop)) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)

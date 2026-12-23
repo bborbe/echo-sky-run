@@ -8,7 +8,7 @@
 
 import type { ArtKit, HallWindow, LitPane, TempestDecor, TempestHall, TempestKit } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
-import { QUESTION, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
+import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { edgeColOf, hash, NO_PAD, Pen as KitPen, type KitGrid, type Pad } from './kit-grid.ts'
 import { airDistance } from './meadow.ts'
 import { TEMPEST_PAINT, TEMPEST_TERRAIN, type Palette } from './palette.ts'
@@ -145,6 +145,21 @@ function drawSolidCell(pen: Pen, map: TileMap, col: number, row: number, air: Fl
       pen.dot(x, y, glaze(x, y, depth, wet))
     }
   }
+}
+
+/** A grating one can jump up through: the floor's bright line on open bars, a dark edge at its ends. */
+export const SLAB_H = 6
+function drawSlab(pen: Pen, map: TileMap, col: number, row: number): void {
+  const [x, y] = [col * TILE, row * TILE]
+  for (let lx = 0; lx < TILE; lx++) {
+    pen.dot(x + lx, y, 'lip')
+    pen.dot(x + lx, y + 1, 'wet')
+    for (const j of [2, 3]) pen.dot(x + lx, y + j, (x + lx) % 4 < 2 ? 'grate' : 'hole')
+    pen.dot(x + lx, y + 4, 'grate')
+    pen.dot(x + lx, y + SLAB_H - 1, 'outline')
+  }
+  if (!isOneWay(tileAt(map, col - 1, row))) pen.rect(x, y + 1, 1, SLAB_H - 1, 'outline')
+  if (!isOneWay(tileAt(map, col + 1, row))) pen.rect(x + TILE - 1, y + 1, 1, SLAB_H - 1, 'outline')
 }
 
 /** A closed window in a wall's face: a heavy frame, bars, and warm light behind the glass. */
@@ -487,6 +502,7 @@ export function tempestGrid(map: TileMap, kit: TempestKit, pad: Pad = NO_PAD): K
     for (let col = -pad.left; col < map.cols + pad.right; col++) {
       const ch = tileAt(map, edgeColOf(col, map.cols), row)
       if (ch !== QUESTION && isSolid(ch)) drawSolidCell(pen, map, col, row, air, wet)
+      else if (isOneWay(ch)) drawSlab(pen, map, col, row)
     }
   }
   for (const pane of kit.panes ?? []) drawPane(pen, pane)
