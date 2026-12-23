@@ -146,6 +146,13 @@ const POSES = [
   { name: '3-3-guard', query: '?level=3-3&x=912&y=256' },
   { name: '3-3-plate', query: '?level=3-3&x=1328&y=336' },
   { name: '3-3-gate', query: '?level=3-3&x=1504&y=288' },
+  // 3-4's readability judgements: the spawn and the first piston, the lane with its wall, the two bats' room,
+  // the hall over the hole and the last door.
+  { name: '3-4', query: '?level=3-4' },
+  { name: '3-4-tower', query: '?level=3-4&x=144&y=466' },
+  { name: '3-4-lane', query: '?level=3-4&x=384&y=386' },
+  { name: '3-4-bats', query: '?level=3-4&x=640&y=386' },
+  { name: '3-4-door', query: '?level=3-4&x=1152&y=450' },
   // 4-1's: the spawn with the board and the first updraft, the hall with its fan, the ledge over the pit, and the
   // tall shaft from its foot.
   { name: '4-1', query: '?level=4-1' },

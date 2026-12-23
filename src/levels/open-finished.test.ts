@@ -51,6 +51,13 @@ describe('a finished level opens what stands behind it today, on load', () => {
     }
   })
 
+  it('opens 3-4 on a save that finished or skipped 3-3 before 3-4 existed', () => {
+    for (const done of [{ bestTimes: { '3-1': 60, '3-2': 70, '3-3': 80 } }, { bestTimes: { '3-1': 60, '3-2': 70 }, skipped: ['3-3'] }]) {
+      const save = boot({ version: 5, bestSeconds: 40, unlockedLevels: [...WORLD1, '2-1', '3-1', '3-2', '3-3'], ...done, baronDefeated: true })
+      expect(isUnlocked(save, '3-4'), JSON.stringify(done)).toBe(true)
+    }
+  })
+
   it('does not open a level behind one that is only open', () => {
     const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '2-2'], bestTimes: { '2-1': 60 }, baronDefeated: true })
     expect(isUnlocked(save, '2-3')).toBe(false)

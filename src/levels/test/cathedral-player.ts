@@ -150,6 +150,9 @@ export class CathedralPlayer {
     return this.step === 'step1' ? this.step1(sim) : this.step === 'step2' ? this.step2(sim) : this.step === 'step3' ? this.step3(sim) : this.step4(sim)
   }
 
+  // Every jump loop below ends once he is back on the ground after leaving it. It waits until f > 4, not f > 2:
+  // a jump press up to 3 frames late (the toolkit's jitter check) leaves him standing for the first frames, and a
+  // loop that gave up there dropped the jump before it began.
   private *step1(sim: SimState): Script {
     const [first, second] = sim.props.props.filter((p) => p.kind === 'piston')
     const at = (p: typeof first): number => (sim.frames + p.phase) % PISTON_F
@@ -162,14 +165,14 @@ export class CathedralPlayer {
       const spot = left ? first.x - PW - 14 : first.x + first.w + 14
       yield* this.stopAt(sim, spot)
       yield* this.until(sim, () => at(first) >= 92 && at(first) < 104 && Math.abs(sim.player.x - spot) < 6, () => this.toward(sim, spot))
-      for (let f = 0; f < 90 && !(f > 2 && sim.player.grounded); f++) yield this.frame(sim, { jump: f < 30, ...this.toward(sim, first.x + 10) })
+      for (let f = 0; f < 90 && !(f > 4 && sim.player.grounded); f++) yield this.frame(sim, { jump: f < 30, ...this.toward(sim, first.x + 10) })
       yield this.frame(sim, {})
       return
     }
     if (rides(first)) {
       yield* this.stopAt(sim, first.x + 23)
       yield* this.until(sim, () => at(first) >= 48 && at(first) < 66, () => this.toward(sim, first.x + 23))
-      for (let f = 0; f < 90 && !(f > 2 && sim.player.grounded); f++) yield this.frame(sim, { jump: f < 30, ...this.toward(sim, second.x + 14) })
+      for (let f = 0; f < 90 && !(f > 4 && sim.player.grounded); f++) yield this.frame(sim, { jump: f < 30, ...this.toward(sim, second.x + 14) })
       yield this.frame(sim, {})
       return
     }
@@ -205,7 +208,7 @@ export class CathedralPlayer {
       }
       if (sim.player.x < wall.x) yield* this.until(sim, () => wall.x > slime.x + slime.w + 8 && wall.x > wall.prevX, () => this.toward(sim, slime.x < pocket + PW + 4 ? sim.player.x : pocket))
       yield this.frame(sim, {})
-      for (let f = 0; f < 60 && !(f > 2 && sim.player.grounded); f++) yield this.frame(sim, { jump: f < 30, ...this.toward(sim, slime.x + 2) })
+      for (let f = 0; f < 60 && !(f > 4 && sim.player.grounded); f++) yield this.frame(sim, { jump: f < 30, ...this.toward(sim, slime.x + 2) })
       return
     }
     if (sim.player.x > wall.x) {
@@ -254,7 +257,7 @@ export class CathedralPlayer {
     const slime = sim.enemies.enemies.find((e) => e.kind === 'mirror-slime' && e.slimeState === 'rest' && e.x >= C.roomFirst * TILE)
     if (slime !== undefined) {
       yield this.frame(sim, {})
-      for (let f = 0; f < 90 && !(f > 2 && sim.player.grounded); f++) yield this.frame(sim, { jump: f < 30, ...(f < 6 ? {} : this.toward(sim, slime.x + 2)) })
+      for (let f = 0; f < 90 && !(f > 4 && sim.player.grounded); f++) yield this.frame(sim, { jump: f < 30, ...(f < 6 ? {} : this.toward(sim, slime.x + 2)) })
       return
     }
     if (bats.length > 0) {
@@ -310,7 +313,7 @@ export class CathedralPlayer {
     yield* this.stopAt(sim, middle)
     while (sim.player.y + sim.player.h > C.ledge * TILE + 1) {
       const from = sim.player.y
-      for (let f = 0; f < 90 && !(f > 2 && sim.player.grounded); f++) yield this.frame(sim, { jump: f < 30, ...this.toward(sim, middle) })
+      for (let f = 0; f < 90 && !(f > 4 && sim.player.grounded); f++) yield this.frame(sim, { jump: f < 30, ...this.toward(sim, middle) })
       yield this.frame(sim, {})
       if (sim.player.y >= from) return
     }

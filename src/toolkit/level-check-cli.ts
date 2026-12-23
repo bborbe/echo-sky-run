@@ -17,6 +17,7 @@ import { LEVEL_2_3_SPEC } from '../levels/level2-3.spec.ts'
 import { LEVEL_3_1_SPEC } from '../levels/level3-1.spec.ts'
 import { LEVEL_3_2_SPEC } from '../levels/level3-2.spec.ts'
 import { LEVEL_3_3_SPEC } from '../levels/level3-3.spec.ts'
+import { LEVEL_3_4_SPEC } from '../levels/level3-4.spec.ts'
 import { LEVEL_4_1_SPEC } from '../levels/level4-1.spec.ts'
 import { LEVEL_4_2_SPEC } from '../levels/level4-2.spec.ts'
 import { levelCheck, renderReport, renderWorldRule } from './level-check.ts'
@@ -26,7 +27,7 @@ import type { LevelSpec } from './level-spec.ts'
 export const LEVEL_SPECS: readonly LevelSpec[] = [
   LEVEL_1_1_SPEC, LEVEL_1_2_SPEC, LEVEL_1_3_SPEC, LEVEL_1_4_SPEC,
   LEVEL_2_1_SPEC, LEVEL_2_2_SPEC, LEVEL_2_3_SPEC,
-  LEVEL_3_1_SPEC, LEVEL_3_2_SPEC, LEVEL_3_3_SPEC,
+  LEVEL_3_1_SPEC, LEVEL_3_2_SPEC, LEVEL_3_3_SPEC, LEVEL_3_4_SPEC,
   LEVEL_4_1_SPEC, LEVEL_4_2_SPEC,
 ]
 
