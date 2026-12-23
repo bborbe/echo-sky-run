@@ -1,0 +1,25 @@
+/**
+ * Each world's linear completion path, in play order, keyed by the world's set name.
+ *
+ * The map draws these nodes whether or not each one is built, and the catalogue reads the same lists to
+ * tell whether a world has finished: a world whose path still has unbuilt levels has no last level yet.
+ * They live here rather than in `map.ts` so `catalogue.ts` can read them without importing the map, which
+ * imports the catalogue.
+ */
+import { LEVEL_BARON_ID } from './levelBaron.level.ts'
+
+/** World 1's path, in play order. The map shows these nodes whether or not each one is built. */
+export const WORLD1_PATH: readonly string[] = ['1-1', '1-2', '1-3', '1-4', LEVEL_BARON_ID]
+
+/** World 2's path, in play order — the momentum world's four levels. */
+export const WORLD2_PATH: readonly string[] = ['2-1', '2-2', '2-3', '2-4']
+
+/** World 3's path, in play order — Prism Hollow's four levels. */
+export const WORLD3_PATH: readonly string[] = ['3-1', '3-2', '3-3', '3-4']
+
+/** Every world's path by its set name — the catalogue's `LevelMeta.set`. */
+export const WORLD_PATHS: Readonly<Record<string, readonly string[]>> = {
+  'WORLD 1': WORLD1_PATH,
+  'WORLD 2': WORLD2_PATH,
+  'WORLD 3': WORLD3_PATH,
+}
