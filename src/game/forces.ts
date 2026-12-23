@@ -93,16 +93,39 @@ export const FAN_BLOW_F = 90
 export const FAN_STILL_F = 30
 
 /**
+ * One room's fan clock: how many frames the air blows one way, how many it stands still, and a phase
+ * offset added to the frame before the cycle is read. Every level runs on `FAN_CLOCK`; a boss that
+ * owns his own clock (the Stormwright's wind: 120 f right, 30 still, 120 left, 30 still) hands the
+ * sim, the picture and every tool his own, so all of them read the same function and the same clock.
+ */
+export interface FanClock {
+  readonly blowF: number
+  readonly stillF: number
+  readonly offset?: number
+}
+
+/** Every level's clock: 90 f one way, 30 still, 90 the other way, 30 still. */
+export const FAN_CLOCK: FanClock = { blowF: FAN_BLOW_F, stillF: FAN_STILL_F }
+
+/** The frame's place in the clock's cycle, 0 to its period, with the clock's own offset applied. */
+export function fanCycleAt(frame: number, clock: FanClock): number {
+  const period = 2 * (clock.blowF + clock.stillF)
+  const at = frame + (clock.offset ?? 0)
+  return ((at % period) + period) % period
+}
+
+/**
  * Which way a fan blows on `frame` (the simulation's own frame count): +1 right, -1 left, 0 still.
  * `dir` is the fan's starting direction — `E` starts right (+1), `e` left (-1) — and every fan of a
- * level runs on the same 240-frame clock. The sim, the picture and later tools all read this one
- * function, so what is drawn cannot disagree with what moves.
+ * room runs on that room's clock, `FAN_CLOCK` unless a boss owns one. The sim, the picture and later
+ * tools all read this one function, so what is drawn cannot disagree with what moves.
  */
-export function fanDirection(frame: number, dir: 1 | -1): -1 | 0 | 1 {
-  const t = (((frame % FAN_PERIOD_F) + FAN_PERIOD_F) % FAN_PERIOD_F)
-  if (t < FAN_BLOW_F) return dir
-  if (t < FAN_BLOW_F + FAN_STILL_F) return 0
-  if (t < 2 * FAN_BLOW_F + FAN_STILL_F) return -dir as 1 | -1
+export function fanDirection(frame: number, dir: 1 | -1, clock: FanClock = FAN_CLOCK): -1 | 0 | 1 {
+  const t = fanCycleAt(frame, clock)
+  const half = clock.blowF + clock.stillF
+  if (t < clock.blowF) return dir
+  if (t < half) return 0
+  if (t < half + clock.blowF) return -dir as 1 | -1
   return 0
 }
 
@@ -111,11 +134,12 @@ export function fanDirection(frame: number, dir: 1 | -1): -1 | 0 | 1 {
  * still in the still time, and comes back in the second half, so it is continuous across cycles.
  * The picture uses it to slide its streaks with the air; the simulation never reads it.
  */
-export function fanTravel(frame: number, dir: 1 | -1): number {
-  const t = (((frame % FAN_PERIOD_F) + FAN_PERIOD_F) % FAN_PERIOD_F)
-  if (t < FAN_BLOW_F) return dir * t
-  if (t < FAN_BLOW_F + FAN_STILL_F) return dir * FAN_BLOW_F
-  if (t < 2 * FAN_BLOW_F + FAN_STILL_F) return dir * (FAN_BLOW_F - (t - FAN_BLOW_F - FAN_STILL_F))
+export function fanTravel(frame: number, dir: 1 | -1, clock: FanClock = FAN_CLOCK): number {
+  const t = fanCycleAt(frame, clock)
+  const half = clock.blowF + clock.stillF
+  if (t < clock.blowF) return dir * t
+  if (t < half) return dir * clock.blowF
+  if (t < half + clock.blowF) return dir * (clock.blowF - (t - half))
   return 0
 }
 
@@ -731,6 +755,7 @@ export function applyForcesToEcho(
   solids: readonly Box[] = NO_BOXES,
   ride?: ForceRider,
   blockers: readonly Box[] = solids,
+  clock: FanClock = FAN_CLOCK,
 ): boolean {
   let applied = 0
   if (echo.pullY !== undefined) echo.pullY = undefined
@@ -803,7 +828,7 @@ export function applyForcesToEcho(
         if (moveEcho(echo, 0, -UPDRAFT_ECHO_RISE_PX_F, map, solids, ride)) carried = bit
         break
       case 'fan': {
-        const d = fanDirection(frame, z.dir)
+        const d = fanDirection(frame, z.dir, clock)
         if (d === 0) break
         if (echo.vx === undefined) {
           if (moveEcho(echo, FAN_ECHO_DRIFT_PX_F * d, 0, map, solids, ride)) carried = bit
@@ -888,6 +913,7 @@ export function applyForcesToPip(
   solids: readonly Box[] = NO_BOXES,
   onEcho = false,
   carriedKinds = 0,
+  clock: FanClock = FAN_CLOCK,
 ): PipForceResult {
   let hit = false
   let inWater = false
@@ -986,7 +1012,7 @@ export function applyForcesToPip(
       case 'fan': {
         // Standing on an Echo the Echo carries him; everywhere else the fan pushes him.
         if (onEcho) break
-        const d = fanDirection(frame, z.dir)
+        const d = fanDirection(frame, z.dir, clock)
         if (d === 0) break
         const moved = moveBox(PIP_BOX, FAN_PIP_PX_F * d, 0, map, NO_BOXES, solids)
         p.x = moved.x

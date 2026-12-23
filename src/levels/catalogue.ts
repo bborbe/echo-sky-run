@@ -57,10 +57,10 @@ export interface EchoGoggles {
  * Which boss a level's `boss: true` attaches. A boss level must name one — there is no default fight;
  * `fists` is World 1's Clockwork Baron, `ferry` World 2's Ferrier and `stormwright` World 4's.
  */
-export type BossId = 'fists' | 'ferry' | 'stormwright'
+export type BossId = 'fists' | 'ferry' | 'stormwright' | 'ox'
 
 /** Every boss a level may declare, in the order the worlds introduce them. Read by the catalogue test. */
-export const BOSS_IDS: readonly BossId[] = ['fists', 'ferry', 'stormwright']
+export const BOSS_IDS: readonly BossId[] = ['fists', 'ferry', 'stormwright', 'ox']
 
 export interface LevelMeta {
   readonly id: string

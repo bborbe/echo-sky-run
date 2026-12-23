@@ -1,0 +1,269 @@
+// The Stormwright's wind fight, round 1: the old ox who turns the fans. Pure rules only — no DOM, no
+// clock of its own beyond the round's, no randomness, nothing allocated per step — so the same frame
+// always yields the same wind, the same lids and the same hits.
+//
+// His clock: wind right 120 f, still 30, wind left 120, still 30. He owns it (`OX_FAN_CLOCK`), so the
+// fan tiles of his room, the drawn wind and the rules all read `fanDirection` with his clock. The lids
+// open on the side the wind blows at and stay up 45 f after the turn, flickering then. A landing on an
+// open, lit generator is a hit; on a shut or dark one a clang and a push towards the middle, unhurt.
+// Two hits win round 1 — and, for now, the fight.
+
+import { fanDirection, type FanClock } from '../game/forces.ts'
+
+// --- The arena, in level px ------------------------------------------------------------------------
+
+/** The floor's surface: row 13 of the 14-row room. */
+export const OX_FLOOR_Y = 208
+/** The room's width, the walls included. */
+export const OX_ROOM_W = 384
+/** The room's middle, x. */
+export const OX_MIDDLE_X = 192
+/** The two generators' middle x: 104 px beside the middle, on the horn tips. */
+export const OX_GEN_X = [88, 296] as const
+/** The generators' top edge: 146 px above the floor. */
+export const OX_GEN_TOP_Y = 62
+/** Half the landing band around a generator's middle, px. */
+export const OX_GEN_REACH = 18
+/** The roof at the picture's top edge: from above the picture down to y 0. */
+export const OX_ROOF = { x: 0, y: -40, w: OX_ROOM_W, h: 40 } as const
+/** How far under the generator's top the feet may already be and still count as a landing. */
+export const OX_LAND_SLOP = 6
+
+// --- His clock -------------------------------------------------------------------------------------
+
+/** Wind right for this long. */
+export const OX_BLOW_F = 120
+/** Still for this long after each blow. */
+export const OX_STILL_F = 30
+/** One half of the cycle: a blow and its still. */
+export const OX_HALF_F = OX_BLOW_F + OX_STILL_F
+/** The whole cycle: right, still, left, still. */
+export const OX_CYCLE_F = 2 * OX_HALF_F
+/** How many frames before the wind stops the lever starts to swing across: 90 f before the new wind. */
+export const OX_LEVER_F = 60
+/** How many frames a lid stays open after the wind has turned away from it. */
+export const OX_COAST_F = 45
+
+/** His clock: 120 f right, 30 still, 120 left, 30 still — only his room reads it. */
+export const OX_FAN_CLOCK: FanClock = { blowF: OX_BLOW_F, stillF: OX_STILL_F }
+
+/** The frames into his cycle, 0 to `OX_CYCLE_F`. */
+function cycleAt(frame: number): number {
+  return ((frame % OX_CYCLE_F) + OX_CYCLE_F) % OX_CYCLE_F
+}
+
+/** Which way the air goes on `frame` of his clock: +1 right, -1 left, 0 still. */
+export function oxWind(frame: number): -1 | 0 | 1 {
+  return fanDirection(frame, 1, OX_FAN_CLOCK)
+}
+
+/** The way it blows, or blew before this still time: +1 right, -1 left. */
+export function oxLastWind(frame: number): 1 | -1 {
+  const now = oxWind(frame)
+  if (now !== 0) return now
+  // In the still time, back to the last frame the wind blew.
+  for (let back = 1; back <= OX_STILL_F; back++) {
+    const w = oxWind(frame - back)
+    if (w !== 0) return w
+  }
+  return oxWind(frame - OX_STILL_F - 1) as 1 | -1
+}
+
+/** The lever's place on `frame`: +1 at the right, -1 at the left, between while it swings across. */
+export function oxLever(frame: number): number {
+  const t = cycleAt(frame)
+  if (t < OX_LEVER_F) return 1
+  if (t < OX_BLOW_F) return 1 - 2 * ((t - OX_LEVER_F) / OX_LEVER_F)
+  if (t < OX_HALF_F + OX_LEVER_F) return -1
+  if (t < OX_HALF_F + OX_BLOW_F) return -1 + 2 * ((t - OX_HALF_F - OX_LEVER_F) / OX_LEVER_F)
+  return 1
+}
+
+// --- The lids --------------------------------------------------------------------------------------
+
+/** True while the wind blows at `side` (0 left, 1 right) or has just turned away from it. */
+export function oxLidOpen(frame: number, side: number): boolean {
+  const d = side === 0 ? -1 : 1
+  return oxLastWind(frame) === d || oxLastWind(frame - OX_COAST_F) === d
+}
+
+/** True while the lid is still up only because the generator runs on: it flickers then. */
+export function oxLidCoasting(frame: number, side: number): boolean {
+  const d = side === 0 ? -1 : 1
+  return oxLidOpen(frame, side) && oxLastWind(frame) !== d
+}
+
+/** True on the frames the glow shows while the lid is up: steady under the wind, flickering as it coasts. */
+export function oxLidGlow(frame: number, side: number): boolean {
+  if (!oxLidOpen(frame, side)) return false
+  if (!oxLidCoasting(frame, side)) return true
+  return Math.floor(cycleAt(frame) / 4) % 2 === 0
+}
+
+// --- The fight -------------------------------------------------------------------------------------
+
+/** Hits that win the round. */
+export const OX_HITS_TO_WIN = 2
+/** Six lamps in the floor under the grate, one for each hit of the fight; two count in round 1. */
+export const OX_LAMPS = 6
+/** How many frames the hit pose (his yelp, the hat jump) shows. */
+export const OX_HIT_POSE_F = 18
+/** A push off a shut or dark generator: towards the middle, unhurt. */
+export const OX_BUMP_VX = 1.5
+export const OX_BUMP_VY = -2
+
+export type OxBumpReason = 'shut' | 'dark'
+
+export interface OxState {
+  /** Hits landed in the fight: 0, 1, then 2 to win. */
+  hits: number
+  /** Each generator still lit: a hit makes its side dark for the round. */
+  lit: [boolean, boolean]
+  clangs: number
+  lastBump: OxBumpReason | null
+  /** Frames into the round's clock, 0 to `OX_CYCLE_F`. A death puts it back to 0. */
+  frames: number
+  /** Frames since the last hit, -1 when there has been none. */
+  hitAge: number
+  /** Frames since the last clang, -1 when there has been none. */
+  clangAge: number
+}
+
+export function createOxState(): OxState {
+  return { hits: 0, lit: [true, true], clangs: 0, lastBump: null, frames: 0, hitAge: -1, clangAge: -1 }
+}
+
+export function oxDefeated(s: OxState): boolean {
+  return s.hits >= OX_HITS_TO_WIN
+}
+
+/** One frame of his clock and of the pose timers. */
+export function advanceOx(s: OxState): void {
+  s.frames = (s.frames + 1) % OX_CYCLE_F
+  if (s.hitAge >= 0) {
+    s.hitAge += 1
+    if (s.hitAge >= OX_HIT_POSE_F) s.hitAge = -1
+  }
+  if (s.clangAge >= 0) {
+    s.clangAge += 1
+    if (s.clangAge >= OX_HIT_POSE_F) s.clangAge = -1
+  }
+}
+
+/**
+ * The generator a falling Pip is landing on this frame, 0 left, 1 right, -1 for none. He must be
+ * falling, his feet must cross the generator's top this frame, and his middle must be within
+ * `OX_GEN_REACH` of its own.
+ */
+export function oxLandingSide(px: number, pw: number, feet: number, prevFeet: number, falling: boolean): number {
+  if (!falling || !(prevFeet <= OX_GEN_TOP_Y + OX_LAND_SLOP) || feet < OX_GEN_TOP_Y) return -1
+  const middle = px + pw / 2
+  for (let side = 0; side < OX_GEN_X.length; side++) {
+    if (Math.abs(middle - OX_GEN_X[side]) <= OX_GEN_REACH) return side
+  }
+  return -1
+}
+
+/** A landing on an open, lit generator: the hit. Returns true only when a hit landed. */
+export function oxStrike(s: OxState, px: number, py: number, pw: number, ph: number, falling: boolean, prevFeet: number): boolean {
+  if (oxDefeated(s)) return false
+  const side = oxLandingSide(px, pw, py + ph, prevFeet, falling)
+  if (side < 0) return false
+  if (!s.lit[side] || !oxLidOpen(s.frames, side)) return false
+  s.lit[side] = false
+  s.hits += 1
+  s.hitAge = 0
+  s.lastBump = null
+  return true
+}
+
+/**
+ * A landing on a shut or dark generator: a clang and a push towards the middle, unhurt. The velocity
+ * is written into `out`; true when the push applies.
+ */
+export function oxBump(
+  s: OxState, px: number, py: number, pw: number, ph: number, falling: boolean, prevFeet: number, out: { vx: number; vy: number },
+): boolean {
+  if (oxDefeated(s)) return false
+  const side = oxLandingSide(px, pw, py + ph, prevFeet, falling)
+  if (side < 0) return false
+  s.clangs += 1
+  s.clangAge = 0
+  s.lastBump = s.lit[side] ? 'shut' : 'dark'
+  out.vx = px + pw / 2 < OX_MIDDLE_X ? OX_BUMP_VX : -OX_BUMP_VX
+  out.vy = OX_BUMP_VY
+  return true
+}
+
+/**
+ * A death restarts only the round, never the fight: the hit already earned stays, and with it the
+ * generator it darkened; the clang count stays. The clock goes back to the start of the round (wind
+ * right), where Pip comes back — on the grate, the room's spawn.
+ */
+export function respawnOx(s: OxState): void {
+  s.frames = 0
+  s.hitAge = -1
+  s.clangAge = -1
+  s.lastBump = null
+}
+
+/** A manual restart (R) does what a death does: the round's earned hits and dark side carry over. */
+export function carryOxRound(to: OxState, from: OxState): void {
+  // A fight already won starts over from the top: nothing of it carries.
+  if (oxDefeated(from)) return
+  to.hits = from.hits
+  to.lit[0] = from.lit[0]
+  to.lit[1] = from.lit[1]
+  to.clangs = from.clangs
+  respawnOx(to)
+}
+
+// --- What the picture reads ------------------------------------------------------------------------
+
+/** Everything the plain-shape drawing of the ox reads, as of this frame. */
+export interface OxView {
+  /** Frames into his clock, 0 to `OX_CYCLE_F`. */
+  readonly frames: number
+  readonly hits: number
+  /** The lamps lit in the floor under the grate: one per hit so far. */
+  readonly lamps: number
+  readonly lit: readonly [boolean, boolean]
+  /** Each lid is open this frame. */
+  readonly open: readonly [boolean, boolean]
+  /** The warm glow shows this frame (steady under the wind, flickering as it coasts). */
+  readonly glow: readonly [boolean, boolean]
+  /** The red arrow shows this frame: open and lit. */
+  readonly arrow: readonly [boolean, boolean]
+  /** The lever's place: +1 right, -1 left, between while it swings. */
+  readonly lever: number
+  /** The way the air goes this frame: +1 right, -1 left, 0 still. */
+  readonly wind: -1 | 0 | 1
+  /** Frames since the last hit, -1 when there is no hit pose. */
+  readonly hitAge: number
+  readonly clangAge: number
+  readonly lastBump: OxBumpReason | null
+  readonly clangs: number
+  readonly defeated: boolean
+}
+
+/** The view of the fight at this frame. */
+export function oxView(s: OxState): OxView {
+  const open: [boolean, boolean] = [oxLidOpen(s.frames, 0), oxLidOpen(s.frames, 1)]
+  const glow: [boolean, boolean] = [oxLidGlow(s.frames, 0), oxLidGlow(s.frames, 1)]
+  return {
+    frames: s.frames,
+    hits: s.hits,
+    lamps: Math.min(s.hits, OX_LAMPS),
+    lit: [s.lit[0], s.lit[1]],
+    open,
+    glow,
+    arrow: [open[0] && s.lit[0], open[1] && s.lit[1]],
+    lever: oxLever(s.frames),
+    wind: oxWind(s.frames),
+    hitAge: s.hitAge,
+    clangAge: s.clangAge,
+    lastBump: s.lastBump,
+    clangs: s.clangs,
+    defeated: oxDefeated(s),
+  }
+}

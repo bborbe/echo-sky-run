@@ -97,11 +97,13 @@ import {
 import { closedDoors, createDoor, createPlate, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type EchoSwitch, type PlateSpec, type SwitchField } from './switches.ts'
 import { berthShips, createCargoField, isSolidCargo, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
 import {
+  FAN_CLOCK,
   applyForcesToEcho,
   applyForcesToPip,
   findForceZones,
   momentumForceKinds,
   zoneOfKind,
+  type FanClock,
   type ForceRider,
   type ForceZone,
 } from './forces.ts'
@@ -112,6 +114,7 @@ import { collectRelicCoins, createRelicCoinField, type RelicCoinField } from './
 import { collectGlowSeeds, createGlowWells, fillWellGates, lightHurts, stepGlowWells, type GlowWell, type GlowWellSpec } from './glow-well.ts'
 import type { DeathCause } from './death-record.ts'
 import type { SoundEvent } from '../audio/recipes.ts'
+import type { OxView } from '../boss/ox.ts'
 
 export interface SimInput extends PlayerInput {
   /** The Echo key went down this frame. */
@@ -233,6 +236,12 @@ export interface BossHook {
   /** Restore the current phase after a death, without replaying the entrance or an intro. */
   respawn(): void
   /**
+   * A manual restart (R) in a room whose boss restarts only the round: the fresh sim's boss takes
+   * over what the round had earned (the Stormwright's hits, dark generator and clock at its start),
+   * the same state a death leaves. Optional, so every other boss restarts from the top as before.
+   */
+  carryRound?(from: BossHook): void
+  /**
    * The player landed on the phase's weak point this frame, so the boss takes a hit. Returns true
    * only when damage actually landed (not while invulnerable, not from a ground-bound player), so the
    * caller can bounce him off the boss exactly when it counted.
@@ -320,6 +329,12 @@ export interface BossHook {
    * pole would hang half in view at the ceiling). The drawing only; the tile still exists.
    */
   readonly hidesGoal?: boolean
+  /**
+   * The fan clock the boss owns (the Stormwright's wind: 120 f right, 30 still, 120 left, 30 still).
+   * The sim's forces and the drawn wind read it through `fanDirection`; a boss without one leaves
+   * every fan on the level clock, `FAN_CLOCK`, exactly as before.
+   */
+  readonly fanClock?: FanClock
   /** A line in level px that the view keeps in the picture however high Pip jumps: the ferry's deck. */
   readonly keepsInView?: number
 }
@@ -417,6 +432,10 @@ export interface BossStatus {
   readonly carrying?: boolean
   /** The catalogue name of the ribbon the entrance hangs up; the Baron's when absent. */
   readonly ribbon?: string
+  /** The Stormwright's wind fight in plain shapes: generators, lids, lever, lamps and face. Absent on every other boss. */
+  readonly ox?: OxView
+  /** The fan clock a boss owns, for the drawn wind; absent is the level clock, `FAN_CLOCK`. */
+  readonly fanClock?: FanClock
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */
@@ -1153,7 +1172,7 @@ function stepEchoForces(sim: SimState, jumping: boolean, jumpHeld: boolean): voi
       fillSolidCargo(sim, echo, ECHO_SOLIDS)
       solids = ECHO_SOLIDS
     }
-    if (!applyForcesToEcho(echo, zones, sim.map, sim.frames, solids, RIDER, blockers)) echoes[live++] = echo
+    if (!applyForcesToEcho(echo, zones, sim.map, sim.frames, solids, RIDER, blockers, sim.boss?.fanClock ?? FAN_CLOCK)) echoes[live++] = echo
   }
   echoes.length = live
   FORCE_CARRIER = RIDER.carrier
@@ -1958,6 +1977,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     sim.solidBoxes,
     onEcho,
     FORCE_CARRIED_KINDS,
+    sim.boss?.fanClock ?? FAN_CLOCK,
   ).hit
   sim.riding = treadUnderfoot(sim)
   // After the forces, so where they left him decides: wind that pushes him past a deck's end or water that

@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the Stormwright's wind fight, round 1, in plain shapes in the unlisted room `?level=test-stormwright`: the ox owns the fan clock (120 f right, 30 still, 120 left, 30 still) through one `fanDirection`, two generators with lids that open on the windward side and flicker 45 f after the turn, a lever swinging 60 f before the wind stops, two hits win the round, six lamps under the grate, the roof at the picture's top edge, and a death or R restarting only the round; the old Stormwright and 4-B are unchanged and every other level keeps the 90-frame fan clock
+
 ## v0.44.0
 
 - test: 3-3 and 3-4 each have an all-coins scripted route through the real `stepSim`, made from the rooms' own players (a new `coins` option; the careful and fast clears press exactly as before): 3-3 takes all three in 2799 frames on 6 ghosts, 3-4 in 1994 frames on 3, no deaths; the rooms' coin cells are checked against their rows
