@@ -819,7 +819,12 @@ export interface CrownKit {
   /** Solid tiles drawn as a fence of gilded bars: Pip cannot pass, and he sees what lies behind. */
   readonly fences?: readonly TileRegion[]
   readonly decor?: readonly CrownDecor[]
+  /** Pictures of World 5's own things in the look's test room, until the rules that move them are there. */
+  readonly shown?: readonly CrownPicture[]
 }
+
+/** A picture that plays by itself, over the middle of a column and on a floor. It touches nothing. */
+export type CrownPicture = { readonly kind: 'lamp'; readonly look: 'lit' | 'dark' | 'taken' | 'coming'; readonly col: number; readonly floorRow: number }
 
 /**
  * The inside of the palace: its stone back wall, drawn in the open cells of the region alone. `posts` are the columns,

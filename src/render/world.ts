@@ -2163,7 +2163,7 @@ export class WorldPainter {
     this.ferry = { frame: this.frameLookup, palette, clock: null, tick: 0, dusk: 0, pipX: 0, pipY: 0, top: 0 }
     this.room = isPrism(kit) ? new RoomArt(kit, palette, this.frameLookup) : null
     this.tempest = isTempest(kit) ? new TempestArt(kit, palette) : null
-    this.crown = isCrown(kit) ? new CrownArt() : null
+    this.crown = isCrown(kit) ? new CrownArt(kit) : null
     this.saws = new SawPictures(plainSaw(palette))
   }
 
@@ -2251,6 +2251,7 @@ export class WorldPainter {
     }
     this.tempest?.machines.draw(ctx, state, viewW, camX, camY)
     this.drawProps(ctx, viewW, camX, state)
+    this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames)
     if (this.tempest === null) this.saws.draw(ctx, state.map, state.frames, juice.reducedMotion, (x, y, w, h) => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H)
     this.drawCargo(ctx, camY, state, false)
     if (isHarbour(this.kit)) {
@@ -3631,6 +3632,7 @@ export class WorldPainter {
         if (ch === MOVING_WALL && slabs) continue
         if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, state, state.juice.reducedMotion) === true) continue
         if (ch === GOAL && state.hideGoal === true) continue
+        if (this.crown !== null && this.drawCrownProp(ctx, this.crown, ch, col * TILE, (row + 1) * TILE, state)) continue
         if (isTempest(this.kit) && MACHINE_TILES.has(ch)) continue
         if (this.tempest !== null && (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT)) {
           this.tempest.flags.draw(ctx, col * TILE, (row + 1) * TILE, flagClaimed(state, col * TILE), state.juice.reducedMotion ? 0 : state.frames)
@@ -3670,6 +3672,20 @@ export class WorldPainter {
       if (col >= first && col <= last) continue
       DRAW_MOVING_WALL(ctx, { x: wall.minX, floor: wall.y + wall.h, wave }, this.frameLookup, state, this.palette)
     }
+  }
+
+  /** A machine of the Crown of Hours in a cell; false for a tile it has no picture of its own for. */
+  private drawCrownProp(ctx: CanvasRenderingContext2D, crown: CrownArt, ch: string, x: number, floor: number, state: WorldState): boolean {
+    const clock = state.juice.reducedMotion ? 0 : state.frames
+    if (ch === DOOR || ch === LATCHED_DOOR) {
+      crown.machines.drawDoor(ctx, state.switches.doors, doorAt(state, x, floor - DOOR_H) ?? { x, y: floor - DOOR_H, open: false })
+    } else if (ch === ECHO_SWITCH) {
+      const sw = switchAt(state, x, floor - TILE)
+      crown.machines.drawSwitch(ctx, x, floor - TILE, sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies))
+    } else if (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT) crown.machines.drawFlag(ctx, x, floor, flagClaimed(state, x), clock)
+    else if (ch === GOAL) crown.machines.drawGoal(ctx, x, floor, clock)
+    else return false
+    return true
   }
 
   /**

@@ -4,11 +4,14 @@
 // edge, his platform's and his timer ring's, and gone a few pixels further out. Inside it his glass lets less of the sky
 // through. His own shape and colours are the same as in every other world.
 
+import type { CrownKit, CrownPicture } from '../levels/art-kit.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 import { pitsOf, type Pit } from './art/crown.ts'
 import { ECHO_PLATFORM, RING_SIZE } from './art/fx.ts'
 import { CLEAR, type Mask } from './art/mask.ts'
 import { CROWN_PAINT as P } from './art/palette.ts'
+import { CrownMachines } from './crown-machines.ts'
+import { drawShown } from './crown-shown.ts'
 
 type Ctx = CanvasRenderingContext2D
 
@@ -20,6 +23,18 @@ export const BODY = 0.7
 export const BLINK = { edge: 0.85, platform: 0.8, body: 0.25 } as const
 
 const REACH = RIM.length
+
+/** The rim round any shape: strengths by pixel, `null` where there is none. The grid is `grow` px larger on every side. */
+export function rimAround(shape: readonly (readonly boolean[])[], grow = REACH): readonly (readonly (number | null)[])[] {
+  const at = (x: number, y: number): boolean => shape[y - grow]?.[x - grow] === true
+  return Array.from({ length: shape.length + grow * 2 }, (_, y) =>
+    Array.from({ length: shape[0].length + grow * 2 }, (_, x) => {
+      let near = Infinity
+      for (let j = -REACH; j <= REACH; j++) for (let i = -REACH; i <= REACH; i++) if (at(x + i, y + j)) near = Math.min(near, Math.hypot(i, j))
+      return RIM[Math.max(0, Math.round(near) - 1)] ?? null
+    }),
+  )
+}
 
 /**
  * The rim round a ghost on his platform, his ring over him: strengths by pixel, `null` where there is none. The middle
@@ -36,23 +51,25 @@ export function rimOf(ghost: Mask): { readonly rows: readonly (readonly (number 
   const c = (RING_SIZE - 1) / 2
   const left = Math.round((w - RING_SIZE) / 2)
   for (let j = 0; j < RING_SIZE; j++) for (let i = 0; i < RING_SIZE; i++) if (Math.hypot(i - c, j - c) <= c + 0.4) shape[REACH + j][left + i] = true
-  const rows = shape.map((row, y) =>
-    row.map((_, x) => {
-      let near = Infinity
-      for (let j = Math.max(0, y - REACH); j <= Math.min(h - 1, y + REACH); j++) {
-        for (let i = Math.max(0, x - REACH); i <= Math.min(w - 1, x + REACH); i++) if (shape[j][i]) near = Math.min(near, Math.hypot(i - x, j - y))
-      }
-      return RIM[Math.max(0, Math.round(near) - 1)] ?? null
-    }),
-  )
-  return { rows, foot }
+  return { rows: rimAround(shape, 0), foot }
 }
 
 /** The dusk that fills a pit: nothing at its edge, nearly night at its foot, and darker along both walls. */
 const PIT_STOPS: readonly (readonly [number, string])[] = [[0, '00'], [0.25, '3C'], [0.6, '9C'], [1, 'E0']]
 
 export class CrownArt {
+  readonly machines = new CrownMachines()
+  private readonly shown: readonly CrownPicture[]
   private readonly pits = new WeakMap<TileMap, readonly { readonly pit: Pit; readonly dusk: HTMLCanvasElement }[]>()
+
+  constructor(kit: CrownKit) {
+    this.shown = kit.shown ?? []
+  }
+
+  /** The pictures of the look's test room. */
+  drawShown(ctx: Ctx, viewW: number, camX: number, clock: number): void {
+    if (this.shown.length > 0) drawShown(ctx, this.machines, this.shown, viewW, camX, clock)
+  }
 
   /** The dusk in the level's pits: whatever the camera shows behind one, it gets dark on the way down. */
   drawPits(ctx: Ctx, map: TileMap, viewW: number, camX: number): void {
@@ -91,7 +108,7 @@ function paintDusk({ w, h }: Pit): HTMLCanvasElement {
   // The walls throw a shadow in, wider the deeper it lies.
   const steps = Math.floor(h / 4)
   for (let i = 1; i < steps; i++) {
-    const reach = Math.min(w / 3, 3 + (i / steps) * 13)
+    const reach = Math.round(Math.min(w / 3, 3 + (i / steps) * 13))
     for (const [from, to] of [[0, reach], [w, w - reach]] as const) {
       const side = c.createLinearGradient(from, 0, to, 0)
       side.addColorStop(0, `${P.pit}80`)
@@ -103,7 +120,7 @@ function paintDusk({ w, h }: Pit): HTMLCanvasElement {
   return canvas
 }
 
-function paintRim(rows: readonly (readonly (number | null)[])[]): HTMLCanvasElement {
+export function paintRim(rows: readonly (readonly (number | null)[])[]): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = rows[0].length
   canvas.height = rows.length

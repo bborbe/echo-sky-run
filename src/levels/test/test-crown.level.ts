@@ -11,7 +11,7 @@ const COLS = 220
 const ROWS = 22
 export const FLOOR = 18
 /** Where each thing stands, for who takes its picture. */
-export const PLACES = { step: [12, 18], board: [22, 26], pit: [30, 34], terrace: [40, 54], hold: 60, gate: 66, far: [76, 80], high: [90, 100], hall: [108, 150], fence: 131, drop: [142, 145], last: [172, 177] } as const
+export const PLACES = { step: [12, 18], board: [22, 26], pit: [30, 34], terrace: [40, 54], hold: 60, gate: 66, far: [76, 80], high: [90, 100], hatch: [93, 95], hall: [108, 150], fence: 131, drop: [142, 145], last: [172, 177] } as const
 const P = PLACES
 
 function buildRows(): readonly string[] {
@@ -45,6 +45,12 @@ function buildRows(): readonly string[] {
   // Open terraces, and between them a hall of the palace: a fence that leaves the way under it free, and a pit.
   fill(P.far[0], P.far[1], FLOOR, ROWS - 1, '.')
   fill(P.high[0], P.high[1], FLOOR - 3, FLOOR - 1)
+  // Three gates side by side in the high floor are a hatch: an Echo on the switch over them opens it.
+  for (let col = P.hatch[0]; col <= P.hatch[1]; col++) {
+    fill(col, col, FLOOR - 3, FLOOR - 1, '.')
+    put('D', col)
+  }
+  put('s', 99, FLOOR - 6)
   fill(P.hall[0], P.hall[1], 0, FLOOR - 12)
   for (const col of P.hall) fill(col, col, 0, FLOOR - 5)
   fill(P.fence, P.fence, FLOOR - 11, FLOOR - 5)
@@ -79,8 +85,14 @@ const ART_KIT: CrownKit = {
     { kind: 'clock', col: 129.2, row: FLOOR - 8.6, reach: 13 },
     { kind: 'plaque', col: 121.5, row: FLOOR - 2.4 },
     { kind: 'hourglass', col: 116.4, floorRow: FLOOR },
-    { kind: 'hourglass', col: 95, floorRow: FLOOR - 3 },
-    { kind: 'hourglass', col: 185, floorRow: FLOOR },
+    { kind: 'hourglass', col: 91.4, floorRow: FLOOR - 3 },
+    { kind: 'hourglass', col: 188.4, floorRow: FLOOR },
+  ],
+  shown: [
+    { kind: 'lamp', look: 'lit', col: 82.5, floorRow: FLOOR },
+    { kind: 'lamp', look: 'dark', col: 86.5, floorRow: FLOOR },
+    { kind: 'lamp', look: 'taken', col: 181.5, floorRow: FLOOR },
+    { kind: 'lamp', look: 'coming', col: 184.5, floorRow: FLOOR },
   ],
 }
 
