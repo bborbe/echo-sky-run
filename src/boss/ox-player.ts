@@ -1,0 +1,247 @@
+// A scripted player for the Stormwright's wind fight, round 1: the model's own player
+// (`80 Attachments/echo-sky-run-stormwright/model.ts`, section 2), driven through the real room and
+// the real boss with key presses only. It waits beside the grate for the lever to swing, casts an
+// Echo, rides it into the fans' air, leaps at the open generator it is carried to, and comes back.
+//
+// Also the searches and the forced cases the tests name: the bad side and the wrong wind, the late
+// cast at the end of the window, random keys with and without Echoes, and a forced death with one hit
+// already earned.
+
+import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
+import { findTestRoom } from '../levels/test-rooms.ts'
+import { parseLevel } from '../physics/tilemap.ts'
+import { PLAYER_W } from '../physics/constants.ts'
+import {
+  OX_BLOW_F,
+  OX_CYCLE_F,
+  OX_FLOOR_Y,
+  OX_GEN_X,
+  OX_HALF_F,
+  OX_HITS_TO_WIN,
+  OX_LEVER_F,
+  OX_MIDDLE_X,
+  oxLidOpen,
+  oxLastWind,
+  oxWind,
+} from './ox.ts'
+import type { OxField } from './ox-field.ts'
+
+const ROOM = findTestRoom('test-stormwright')
+if (ROOM === undefined) throw new Error('test-stormwright is missing')
+export const OX_ROOM_ROWS = ROOM.rows
+export const OX_MAP = parseLevel(OX_ROOM_ROWS)
+export const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+
+/** The spawn's middle x: on the grate (tile col 11, x 176, plus half his width), where a death puts him back. */
+export const OX_SPAWN_X = 176 + PLAYER_W / 2
+
+/** A fresh sim in the room, at a start place and a moment of the ox's clock. */
+export function oxSim(options: { x?: number; h?: number; clock?: number; keepSpawn?: boolean } = {}): SimState {
+  const rules = simRulesFor('test-stormwright')
+  const sim = createSim(OX_MAP, { recharge: false, invincible: false, longEcho: false, skip: false }, rules)
+  // The room exactly as the game builds it: the spawn on the grate, the clock at 0.
+  if (options.keepSpawn === true) return sim
+  const clock = options.clock ?? 0
+  // Wait out the clock at the spawn, where nothing moves him, then stand him at the start place.
+  for (let i = 0; i < clock; i++) stepSim(sim, IDLE)
+  const h = options.h ?? 14
+  const p = sim.player
+  p.h = h
+  sim.power = h > 14 ? 'super' : 'small'
+  p.x = (options.x ?? OX_SPAWN_X) - PLAYER_W / 2
+  p.y = OX_FLOOR_Y - h
+  p.vx = 0
+  p.vy = 0
+  p.grounded = true
+  // The respawn point stays the room's spawn, on the grate: a death puts him back there.
+  return sim
+}
+
+export function oxField(sim: SimState): OxField {
+  if (sim.boss === null) throw new Error('the room has no boss')
+  return sim.boss as OxField
+}
+
+export type OxMode = 'normal' | 'bad-side' | 'late'
+
+export interface OxPlayOptions {
+  /** The start place, his middle x. */
+  readonly x: number
+  readonly h?: number
+  /** The moment of the ox's clock the run starts at, 0 to `OX_CYCLE_F`. */
+  readonly clock?: number
+  /** Frames he holds jump before leaving the Echo. */
+  readonly air?: number
+  /** Frames of reaction, 36 (0.6 s) or 60 (1 s). */
+  readonly react?: number
+  readonly mode?: OxMode
+  /** The side the bad-side player aims at: 0 left, 1 right. */
+  readonly target?: 0 | 1
+  readonly limit?: number
+  /** The jitter's own random source, so a run is reproducible. */
+  readonly rnd?: () => number
+  /** When given, every input the run stepped is pushed here, one per fixed step. */
+  readonly record?: SimInput[]
+  /** Start from the room exactly as the game builds it (the spawn, the clock at 0), with no setup. */
+  readonly keepSpawn?: boolean
+}
+
+export interface OxPlayResult {
+  readonly sim: SimState
+  readonly won: boolean
+  readonly hits: number
+  readonly frames: number
+  readonly tries: number
+  readonly stuck: boolean
+  readonly waits: readonly number[]
+}
+
+/** A small deterministic generator for the reaction jitter, as the model uses. */
+export function seeded(seed: number): () => number {
+  let s = seed
+  return () => {
+    s = (s + 0x6d2b79f5) | 0
+    let t = Math.imul(s ^ (s >>> 15), 1 | s)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** The scripted player: waits, casts, rides, leaps, walks back, until two hits or `limit`. */
+export function playOx(options: OxPlayOptions): OxPlayResult {
+  const react = options.react ?? 36
+  const air = options.air ?? 14
+  const mode = options.mode ?? 'normal'
+  const limit = options.limit ?? 3600
+  const rnd = options.rnd ?? seeded(4242)
+  const sim = oxSim({ x: options.x, h: options.h, clock: options.clock, keepSpawn: options.keepSpawn })
+  const state = oxField(sim).state
+  let t = 0
+  let tries = 0
+  let stuck = false
+  const waits: number[] = []
+  const mid = (): number => sim.player.x + PLAYER_W / 2
+  const feet = (): number => sim.player.y + sim.player.h
+  const step = (inp: Partial<SimInput>): void => {
+    const input: SimInput = { ...IDLE, ...inp }
+    stepSim(sim, input)
+    options.record?.push(input)
+    t += 1
+  }
+  const toward = (x: number): Partial<SimInput> => {
+    const d = x - mid()
+    const v = sim.player.vx
+    const want = d - (v * Math.abs(v)) / (2 * 0.09)
+    return Math.abs(want) > 3 ? { left: want < 0, right: want > 0 } : {}
+  }
+  const cast = (): boolean => {
+    for (let i = 0; i < air; i++) step({ jump: true, jumpPressed: i === 0, ...(Math.abs(mid() - OX_MIDDLE_X) < 60 ? toward(OX_MIDDLE_X) : {}) })
+    step({ echoPressed: true })
+    for (let i = 0; i < 20; i++) {
+      if (sim.player.onPlatform) return true
+      step({})
+    }
+    return sim.player.onPlatform
+  }
+  const leap = (side: number): boolean => {
+    const n = state.hits
+    for (let i = 0; i < 70; i++) {
+      step({ jump: i < 28, jumpPressed: i === 0, ...toward(OX_GEN_X[side]) })
+      if (state.hits > n) return true
+      if (i > 5 && sim.player.grounded) return false
+    }
+    return false
+  }
+  /** True when the first cast of a bad-side run is the wrong-wind one. */
+  let wrongCast = mode === 'bad-side'
+  const target = options.target ?? 1
+  while (state.hits < OX_HITS_TO_WIN && t < limit) {
+    const side = state.hits === 0 ? -1 : state.lit[0] ? 0 : 1
+    const aim: -1 | 0 | 1 = side >= 0 ? side : wrongCast ? target : -1
+    const home = mid() < OX_MIDDLE_X ? OX_MIDDLE_X - 42 : OX_MIDDLE_X + 42
+    let seen = -1
+    const t0 = t
+    // Reaction jitter, as the model's: 36 or 60 frames, ±12.
+    let wait = react + Math.floor(rnd() * 25) - 12
+    if (mode === 'late') wait = 90 - react
+    while (t - t0 < 900) {
+      const there = Math.abs(mid() - home) < 6 && sim.player.grounded
+      const want = side < 0 ? 0 : side === 0 ? -1 : 1
+      const tt = state.frames % OX_HALF_F
+      const sign = want === 0 ? tt >= OX_BLOW_F - OX_LEVER_F : oxLastWind(state.frames) === -want && tt >= OX_BLOW_F - OX_LEVER_F
+      // The bad-side player's first cast goes into the wrong wind: it blows away from the side he aims at.
+      const wrong = wrongCast && (target === 0 ? oxWind(state.frames) === 1 : oxWind(state.frames) === -1)
+      const now = wrong ? true : sign
+      if (now && seen < 0) seen = t
+      if (!now) seen = -1
+      if (there && seen >= 0 && t - seen >= wait) break
+      step(there ? {} : toward(home))
+    }
+    if (t - t0 >= 900) stuck = true
+    waits.push(t - t0)
+    tries += 1
+    const first = wrongCast
+    wrongCast = false
+    if (!cast()) {
+      for (let i = 0; i < 60; i++) step({})
+      continue
+    }
+    let ready = -1
+    while (sim.player.onPlatform) {
+      const s: 0 | 1 = aim === -1 ? (mid() < OX_MIDDLE_X ? 0 : 1) : aim
+      const near = Math.abs(OX_GEN_X[s] - mid()) < 76 && feet() < 97
+      if (near && state.lit[s] && oxLidOpen(state.frames, s)) {
+        if (ready < 0) ready = t
+      } else ready = -1
+      if (ready >= 0 && t - ready >= (first ? 0 : react)) {
+        leap(s)
+        break
+      }
+      step({})
+    }
+    for (let i = 0; i < 90 && !sim.player.grounded; i++) step(toward(mid() < OX_MIDDLE_X ? 140 : 244))
+  }
+  return { sim, won: state.hits >= OX_HITS_TO_WIN, hits: state.hits, frames: t, tries, stuck, waits }
+}
+
+// --- Random keys: a search, not a proof ------------------------------------------------------------
+
+export interface OxRandomResult {
+  readonly runs: number
+  readonly oneHit: number
+  readonly won: number
+  readonly highestFeetPx: number
+}
+
+/** Random keys for 15 s a run, with or without the Echo key, from random places and clock moments. */
+export function randomOx(options: { runs: number; echo: boolean; seed?: number; frames?: number }): OxRandomResult {
+  const rnd = seeded(options.seed ?? 4242)
+  const frames = options.frames ?? 900
+  let oneHit = 0
+  let won = 0
+  let highest = 0
+  for (let k = 0; k < options.runs; k++) {
+    const x = 24 + Math.floor(rnd() * 336)
+    const h = rnd() < 0.5 ? 14 : 26
+    const clock = Math.floor(rnd() * OX_CYCLE_F)
+    const sim = oxSim({ x, h, clock })
+    const state = oxField(sim).state
+    let inp: SimInput = IDLE
+    let jp = false
+    for (let i = 0; i < frames; i++) {
+      if (i % 8 === 0) {
+        const d = rnd()
+        const j = rnd() < 0.6
+        jp = j
+        inp = { left: d < 0.42, right: d > 0.58, jump: j, sprint: rnd() < 0.7, jumpPressed: false, echoPressed: false }
+      }
+      stepSim(sim, { ...inp, jumpPressed: jp, echoPressed: options.echo && rnd() < 0.05 })
+      jp = false
+      highest = Math.max(highest, OX_FLOOR_Y - (sim.player.y + sim.player.h))
+    }
+    if (state.hits > 0) oneHit += 1
+    if (state.hits >= OX_HITS_TO_WIN) won += 1
+  }
+  return { runs: options.runs, oneHit, won, highestFeetPx: Math.round(highest) }
+}

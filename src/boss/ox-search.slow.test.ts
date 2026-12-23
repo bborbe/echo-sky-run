@@ -1,0 +1,110 @@
+// The Stormwright's wind fight, round 1, in the real room: the scripted player's numbers, the bad
+// side and the late cast, and the random-key searches. The random runs are a search, not a proof.
+
+import { describe, expect, it } from 'vitest'
+import { playOx, randomOx, seeded } from './ox-player.ts'
+
+const PLACES = [40, 100, 240, 344] as const
+const MOMENTS = [0, 40, 80, 120, 160, 200, 240, 280] as const
+const AIRS = [14, 22] as const
+
+describe('the scripted player in the real room', () => {
+  it('wins round 1 in 64 of 64 runs at each height and reaction: four places, eight clock moments, two cast heights, small and big', () => {
+    // Recorded 2026-12-23, 64 runs per row:
+    //   h14 react 36 f (0.6 s): won 64, first try 64, frames min 710 med 812 max 892, tries 2..2, waits 24..249
+    //   h14 react 60 f (1.0 s): won 64, first try 43, frames min 779 med 908 max 2338, tries 2..5, waits 50..351
+    //   h26 react 36 f:          won 64, first try 64, frames min 710 med 812 max 892, tries 2..2, waits 24..249
+    //   h26 react 60 f:          won 64, first try 44, frames min 779 med 908 max 2338, tries 2..5, waits 50..351
+    for (const h of [14, 26]) {
+      for (const react of [36, 60]) {
+        let won = 0
+        let n = 0
+        let stuck = 0
+        for (const x of PLACES) {
+          for (const clock of MOMENTS) {
+            for (const air of AIRS) {
+              n += 1
+              const r = playOx({ x, h, clock, air, react, rnd: seeded(4242 + n) })
+              if (r.won) won += 1
+              if (r.stuck) stuck += 1
+            }
+          }
+        }
+        expect(n).toBe(64)
+        expect(won, `h${h} react ${react}`).toBe(64)
+        expect(stuck, `h${h} react ${react}`).toBe(0)
+      }
+    }
+  }, 120000)
+
+  it('takes the bad side — far from the grate, casting into the wrong wind — and still wins, never stuck', () => {
+    // Recorded 2026-12-23, 16 runs per row (eight clock moments, two cast heights):
+    //   far left (x 40) aiming right, h14 react 36: won 16/16, slowest 1218 f; react 60: won 16/16, slowest 2297 f
+    //   far left aiming right, h26: 16/16, slowest 1218 f / 2297 f
+    //   far right (x 344) aiming left, h14: 16/16, slowest 1250 f / 3432 f; h26: 16/16, slowest 1249 f / 2829 f
+    for (const [x, target] of [[40, 1], [344, 0]] as const) {
+      for (const h of [14, 26]) {
+        for (const react of [36, 60]) {
+          let won = 0
+          let n = 0
+          let stuck = 0
+          for (const clock of MOMENTS) {
+            for (const air of AIRS) {
+              n += 1
+              const r = playOx({ x, h, clock, air, react, mode: 'bad-side', target, rnd: seeded(9000 + n) })
+              if (r.won) won += 1
+              if (r.stuck) stuck += 1
+            }
+          }
+          expect(n).toBe(16)
+          expect(won, `x${x} h${h} react ${react}`).toBe(16)
+          expect(stuck, `x${x} h${h} react ${react}`).toBe(0)
+        }
+      }
+    }
+  }, 120000)
+
+  it('casts at the late moment — the last frames the lid can still be reached — and still wins, never stuck', () => {
+    // Recorded 2026-12-23, 64 runs per row: won 64/64 at every height and reaction, slowest 1105 f
+    // (react 36) and 1218 f (react 60), stuck 0.
+    for (const h of [14, 26]) {
+      for (const react of [36, 60]) {
+        let won = 0
+        let n = 0
+        let stuck = 0
+        for (const x of PLACES) {
+          for (const clock of MOMENTS) {
+            for (const air of AIRS) {
+              n += 1
+              const r = playOx({ x, h, clock, air, react, mode: 'late', rnd: seeded(7000 + n) })
+              if (r.won) won += 1
+              if (r.stuck) stuck += 1
+            }
+          }
+        }
+        expect(n).toBe(64)
+        expect(won, `h${h} react ${react}`).toBe(64)
+        expect(stuck, `h${h} react ${react}`).toBe(0)
+      }
+    }
+  }, 120000)
+})
+
+describe('random keys: a search, not a proof', () => {
+  it('without an Echo: 1,500 runs of 15 s, no hit, never above 93 px', () => {
+    // Recorded 2026-12-23, seed 4242: one hit 0, round won 0, highest feet 93 px.
+    const r = randomOx({ runs: 1500, echo: false, seed: 4242 })
+    expect(r.runs).toBe(1500)
+    expect(r.oneHit).toBe(0)
+    expect(r.won).toBe(0)
+    expect(r.highestFeetPx).toBeLessThanOrEqual(93)
+  }, 120000)
+
+  it('with Echoes: 500 runs of 15 s, the hits are counted — a sample, not a proof', () => {
+    // Recorded 2026-12-23, seed 4242: one hit 91, round won 3, highest feet 194 px.
+    const r = randomOx({ runs: 500, echo: true, seed: 4242 })
+    expect(r.runs).toBe(500)
+    expect(r.oneHit).toBeGreaterThan(0)
+    expect(r.highestFeetPx).toBeLessThanOrEqual(194)
+  }, 120000)
+})

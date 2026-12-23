@@ -1,0 +1,488 @@
+// The Stormwright's wind fight, round 1: the clock, the lids, the lever, the hits and clangs, the
+// death and the manual restart, the arena's solids, and that picture and rule agree at every frame.
+
+import { describe, expect, it } from 'vitest'
+import { createSim, respawnPlayer, stepSim, type SimInput } from '../game/sim.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
+import { findTestRoom } from '../levels/test-rooms.ts'
+import { fanDirection, fanTravel } from '../game/forces.ts'
+import { parseLevel } from '../physics/tilemap.ts'
+import { PLAYER_W } from '../physics/constants.ts'
+import { drawOx, drawOxLamps } from '../render/ox-draw.ts'
+import { fanLook, fanSays } from '../render/tempest-draw.ts'
+import {
+  OX_BLOW_F,
+  OX_CYCLE_F,
+  OX_FAN_CLOCK,
+  OX_FLOOR_Y,
+  OX_GEN_X,
+  OX_HALF_F,
+  OX_HITS_TO_WIN,
+  OX_LEVER_F,
+  OX_LAMPS,
+  OX_MIDDLE_X,
+  OX_ROOF,
+  OX_STILL_F,
+  createOxState,
+  oxLever,
+  oxLidCoasting,
+  oxBump,
+  oxLidGlow,
+  oxLidOpen,
+  oxStrike,
+  oxView,
+  oxWind,
+} from './ox.ts'
+import { OX_SPAWN_X, IDLE, oxField, oxSim, playOx } from './ox-player.ts'
+
+const ROOM = findTestRoom('test-stormwright')
+const MAP = parseLevel(ROOM?.rows ?? [])
+
+/** The old, level-wide fan clock, exactly as it was before the boss could own one. */
+function oldFanDirection(frame: number, dir: 1 | -1): -1 | 0 | 1 {
+  const t = (((frame % 240) + 240) % 240)
+  if (t < 90) return dir
+  if (t < 120) return 0
+  if (t < 210) return -dir as 1 | -1
+  return 0
+}
+
+describe('the fan clock in every other level', () => {
+  it('is exactly what it was: 90 right, 30 still, 90 left, 30 still, on every frame', () => {
+    for (let f = -480; f <= 720; f++) {
+      expect(fanDirection(f, 1), `frame ${f}`).toBe(oldFanDirection(f, 1))
+      expect(fanDirection(f, -1), `frame ${f}`).toBe(oldFanDirection(f, -1))
+    }
+    // The air's travel is unchanged too: one px a blowing frame, still in the still time, back in the second half.
+    for (let f = 0; f < 480; f++) {
+      const t = f % 240
+      const old = t < 90 ? t : t < 120 ? 90 : t < 210 ? 90 - (t - 120) : 0
+      expect(fanTravel(f, 1) === old, `travel ${f}`).toBe(true)
+      expect(fanTravel(f, -1) === (old === 0 ? 0 : -old), `travel left ${f}`).toBe(true)
+    }
+  })
+})
+
+describe('the ox owns the wind clock', () => {
+  it('blows right 120 f, still 30, left 120, still 30, and nothing else', () => {
+    for (let f = 0; f < OX_CYCLE_F; f++) {
+      const want = f < OX_BLOW_F ? 1 : f < OX_HALF_F ? 0 : f < OX_HALF_F + OX_BLOW_F ? -1 : 0
+      expect(oxWind(f), `frame ${f}`).toBe(want)
+      expect(fanDirection(f, 1, OX_FAN_CLOCK), `frame ${f}`).toBe(want)
+    }
+    expect(OX_BLOW_F).toBe(120)
+    expect(OX_STILL_F).toBe(30)
+  })
+
+  it('opens the lid on the side it blows at, keeps it up 45 f after the turn and flickers then', () => {
+    for (let f = 0; f < OX_CYCLE_F; f++) {
+      // Right: the wind blows at it 0-119, still 120-149, coast 150-194, shut from 195.
+      expect(oxLidOpen(f, 1), `right frame ${f}`).toBe(f < 195)
+      // Left: coast from the last cycle 0-44, shut 45-149, wind 150-269 and coast 270-299.
+      expect(oxLidOpen(f, 0), `left frame ${f}`).toBe(f < 45 || f >= 150)
+      // Coasting exactly in the 45 f after the turn away: right 150-194, left 0-44.
+      expect(oxLidCoasting(f, 1), `right coast ${f}`).toBe(f >= 150 && f < 195)
+      expect(oxLidCoasting(f, 0), `left coast ${f}`).toBe(f < 45)
+      // Flickering only while coasting: the glow shows and hides in turns.
+      expect(oxLidGlow(f, 1), `right glow ${f}`).toBe(oxLidOpen(f, 1) && !(oxLidCoasting(f, 1) && Math.floor(f / 4) % 2 === 1))
+      expect(oxLidGlow(f, 0), `left glow ${f}`).toBe(oxLidOpen(f, 0) && !(oxLidCoasting(f, 0) && Math.floor(f / 4) % 2 === 1))
+    }
+    // In the coast the glow is not constant: it flickers.
+    const coast = Array.from({ length: 45 }, (_, i) => oxLidGlow(150 + i, 1))
+    expect(coast.some(Boolean)).toBe(true)
+    expect(coast.some((g) => !g)).toBe(true)
+  })
+
+  it('starts the lever swinging 60 f before the wind stops, and reaches the other side at the stop', () => {
+    // Right wind stops at 120: the lever leaves the right at 60, arrives left at 120.
+    expect(oxLever(0)).toBe(1)
+    expect(oxLever(OX_BLOW_F - OX_LEVER_F - 1)).toBe(1)
+    expect(oxLever(OX_BLOW_F - OX_LEVER_F + 1)).toBeLessThan(1)
+    expect(oxLever(OX_BLOW_F)).toBe(-1)
+    // Left wind stops at 270: the lever leaves the left at 210, arrives right at 270.
+    expect(oxLever(OX_HALF_F + OX_BLOW_F - OX_LEVER_F - 1)).toBe(-1)
+    expect(oxLever(OX_HALF_F + OX_BLOW_F - OX_LEVER_F + 1)).toBeGreaterThan(-1)
+    expect(oxLever(OX_HALF_F + OX_BLOW_F)).toBe(1)
+    // The sign — the lever leaving the old side — stands 90 f before the new wind.
+    expect(OX_HALF_F - OX_LEVER_F).toBe(90)
+  })
+})
+
+describe('picture and rule agree at every frame of his clock', () => {
+  it('the view, the fan look and the rule say the same wind and the same lid on all 300 frames', () => {
+    for (let f = 0; f < OX_CYCLE_F; f++) {
+      const state = createOxState()
+      state.frames = f
+      const view = oxView(state)
+      const wind = fanDirection(f, 1, OX_FAN_CLOCK)
+      expect(view.wind, `frame ${f}`).toBe(wind)
+      expect(fanSays(f, 1, OX_FAN_CLOCK).now, `frame ${f}`).toBe(wind)
+      const look = fanLook(f, 1, OX_FAN_CLOCK)
+      expect(look.now, `frame ${f}`).toBe(wind)
+      // The drawn streaks point the wind's way while it blows; while it stands still they hang the old
+      // way, and in the last 15 f of the still they already point the way it blows next.
+      if (wind !== 0) expect(look.way, `frame ${f}`).toBe(wind)
+      else if (look.turning) expect(look.way, `frame ${f}`).toBe(fanSays(f, 1, OX_FAN_CLOCK).next)
+      else expect(look.way, `frame ${f}`).toBe(-fanSays(f, 1, OX_FAN_CLOCK).next as 1 | -1)
+      for (const side of [0, 1]) {
+        expect(view.open[side], `open ${side} frame ${f}`).toBe(oxLidOpen(f, side))
+        expect(view.glow[side], `glow ${side} frame ${f}`).toBe(oxLidGlow(f, side))
+        expect(view.arrow[side], `arrow ${side} frame ${f}`).toBe(oxLidOpen(f, side) && view.lit[side])
+        // Under the wind the glow is steady; only in the 45 f coast does it flicker.
+        if (!oxLidCoasting(f, side)) expect(view.glow[side], `glow ${side} frame ${f}`).toBe(view.open[side])
+      }
+    }
+  })
+
+  it('the real room reads the same clock the rule does on every frame of a cycle', () => {
+    const sim = oxSim({ x: OX_SPAWN_X })
+    const boss = oxField(sim)
+    for (let f = 0; f < OX_CYCLE_F; f++) {
+      stepSim(sim, IDLE)
+      const ox = boss.status().ox
+      const clock = boss.fanClock
+      expect(clock, `frame ${f}`).toBeDefined()
+      expect(fanDirection(sim.frames, 1, clock!), `sim frame ${f}`).toBe(fanDirection(f + 1, 1, OX_FAN_CLOCK))
+      expect(ox?.wind, `ox frame ${f}`).toBe(fanDirection(f + 1, 1, OX_FAN_CLOCK))
+      expect(ox?.open[1], `right lid ${f}`).toBe(oxLidOpen(f + 1, 1))
+      expect(ox?.open[0], `left lid ${f}`).toBe(oxLidOpen(f + 1, 0))
+    }
+  })
+
+  it('draws the red arrow over the open generator only, at every frame', () => {
+    const redAt = (f: number): [boolean, boolean] => {
+      const state = createOxState()
+      state.frames = f
+      const view = oxView(state)
+      const rects: { x: number; y: number; w: number; h: number; ink: string }[] = []
+      const ctx = {
+        fillStyle: '',
+        globalAlpha: 1,
+        fillRect(x: number, y: number, w: number, h: number) {
+          rects.push({ x, y, w, h, ink: String((this as unknown as { fillStyle: string }).fillStyle) })
+        },
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        closePath() {},
+        fill() {},
+      } as unknown as CanvasRenderingContext2D
+      drawOx(ctx, view, 192, 194)
+      const near = (side: number): boolean => rects.some((r) => r.ink === '#E03A2A' && Math.abs(r.x + r.w / 2 - OX_GEN_X[side]) < 10)
+      return [near(0), near(1)]
+    }
+    for (let f = 0; f < OX_CYCLE_F; f++) {
+      const view = oxView({ ...createOxState(), frames: f })
+      expect(redAt(f), `frame ${f}`).toEqual([view.arrow[0], view.arrow[1]])
+    }
+  })
+
+  it('draws six lamps in the floor under the grate, one per hit', () => {
+    const count = (hits: number): number => {
+      const state = createOxState()
+      state.hits = hits
+      const rects: { x: number; y: number; h: number; ink: string }[] = []
+      const ctx = {
+        fillStyle: '',
+        globalAlpha: 1,
+        fillRect(x: number, y: number, _w: number, h: number) {
+          rects.push({ x, y, h, ink: String((this as unknown as { fillStyle: string }).fillStyle) })
+        },
+      } as unknown as CanvasRenderingContext2D
+      drawOxLamps(ctx, oxView(state))
+      return rects.filter((r) => r.ink === '#FFD27A' && r.h === 4 && r.y === OX_FLOOR_Y + 2).length
+    }
+    expect(OX_LAMPS).toBe(6)
+    expect(count(0)).toBe(0)
+    expect(count(1)).toBe(1)
+    expect(count(2)).toBe(2)
+  })
+})
+
+describe('the room', () => {
+  it('is one screen of 24 x 14 tiles: belts inwards, fan air wall to wall, the updraft over the grate', () => {
+    const rows = ROOM?.rows ?? []
+    expect(rows).toHaveLength(14)
+    expect(rows[0]).toHaveLength(24)
+    expect(rows[4]).toBe('#' + 'E'.repeat(22) + '#')
+    expect(rows[5]).toBe('#' + 'E'.repeat(22) + '#')
+    // Updraft over the grate: cols 10-13 (x 160-224) from row 6 down to the floor; the spawn stands in its last row.
+    for (let r = 6; r <= 11; r++) expect(rows[r].slice(10, 14), `row ${r}`).toBe('^^^^')
+    expect(rows[12].slice(10, 14)).toBe('^S^^')
+    // Floor row 13: belts inwards on both sides, solid under the grate.
+    expect(rows[13]).toBe('#' + '>'.repeat(8) + '#'.repeat(6) + '<'.repeat(8) + '#')
+    expect(rows[0][22]).toBe('F')
+    expect(rows[12][11]).toBe('S')
+    expect(MAP.cols).toBe(24)
+    expect(MAP.rows).toBe(14)
+  })
+
+  it('adds only the roof as a solid: nothing else stands between Pip and a generator', () => {
+    const sim = oxSim({ x: OX_SPAWN_X })
+    const boss = oxField(sim)
+    const out: { x: number; y: number; w: number; h: number }[] = []
+    boss.solidsFor?.(sim.player, out)
+    expect(out).toHaveLength(1)
+    expect(out[0]).toEqual(OX_ROOF)
+    expect(out[0].y + out[0].h).toBe(0)
+  })
+
+  it('seals the goal until two hits win the fight', () => {
+    const sim = oxSim({ x: OX_SPAWN_X })
+    const boss = oxField(sim)
+    expect(boss.sealsGoal).toBe(true)
+    expect(boss.defeated()).toBe(false)
+    expect(sim.goalReached).toBe(false)
+    expect(boss.status().hp).toBe(OX_HITS_TO_WIN)
+  })
+})
+
+/** Cast at the start and ride until the Echo is near `side`'s generator while it is open, then leap. */
+function leapFrom(side: 0 | 1, h: number, startX: number, clock: number): { hit: boolean; clangs: number; frames: number } {
+  const sim = oxSim({ x: startX, h, clock })
+  const boss = oxField(sim)
+  const state = boss.state
+  let t = 0
+  const step = (inp: Partial<SimInput>): void => {
+    stepSim(sim, { ...IDLE, ...inp })
+    t += 1
+  }
+  const mid = (): number => sim.player.x + PLAYER_W / 2
+  const feet = (): number => sim.player.y + sim.player.h
+  const toward = (x: number): Partial<SimInput> => {
+    const d = x - mid()
+    const want = d - (sim.player.vx * Math.abs(sim.player.vx)) / (2 * 0.09)
+    return Math.abs(want) > 3 ? { left: want < 0, right: want > 0 } : {}
+  }
+  // Jump, leave the Echo, land on it.
+  for (let i = 0; i < 14; i++) step({ jump: true, jumpPressed: i === 0, ...(Math.abs(mid() - OX_MIDDLE_X) < 60 ? toward(OX_MIDDLE_X) : {}) })
+  step({ echoPressed: true })
+  for (let i = 0; i < 20 && !sim.player.onPlatform; i++) step({})
+  if (!sim.player.onPlatform) throw new Error('did not land on the Echo')
+  // Ride until beside the generator and its lid open, then leap.
+  for (let i = 0; i < 240; i++) {
+    if (Math.abs(OX_GEN_X[side] - mid()) < 40 && feet() < 97 && oxLidOpen(state.frames, side)) {
+      for (let k = 0; k < 70; k++) {
+        step({ jump: k < 28, jumpPressed: k === 0, ...toward(OX_GEN_X[side]) })
+        if (state.hits > 0) return { hit: true, clangs: state.clangs, frames: t }
+        if (k > 5 && sim.player.grounded) break
+      }
+      break
+    }
+    step({})
+    if (!sim.player.onPlatform) break
+  }
+  return { hit: state.hits > 0, clangs: state.clangs, frames: t }
+}
+
+describe('landing on a generator', () => {
+  it('a leap from the riding Echo reaches each side, small and big, stopped by nothing', () => {
+    for (const h of [14, 26]) {
+      // Left: cast beside the grate on the left, during the right wind before the turn (clock 60).
+      const left = leapFrom(0, h, 150, 60)
+      expect(left.hit, `left h${h}`).toBe(true)
+      expect(left.clangs, `left h${h}`).toBe(0)
+      // Right: cast beside the grate on the right, at the sign of the right wind (clock 210).
+      const right = leapFrom(1, h, 234, 210)
+      expect(right.hit, `right h${h}`).toBe(true)
+      expect(right.clangs, `right h${h}`).toBe(0)
+    }
+  })
+
+  it('a landing on a shut generator clangs and pushes him towards the middle, unhurt', () => {
+    // Right generator at clock 200: the wind is left, so the right lid is shut.
+    const state = createOxState()
+    state.frames = 200
+    expect(oxLidOpen(state.frames, 1)).toBe(false)
+    // Landing on the right generator from above.
+    const px = OX_GEN_X[1] - 6
+    const feet = 62
+    const push = { vx: 0, vy: 0 }
+    expect(oxStrike(state, px, feet - 14, 12, 14, true, 56)).toBe(false)
+    expect(oxBump(state, px, feet - 14, 12, 14, true, 56, push)).toBe(true)
+    expect(state.hits).toBe(0)
+    expect(state.clangs).toBe(1)
+    expect(state.lastBump).toBe('shut')
+    // Pushed towards the middle: the right generator pushes left, the left one pushes right.
+    expect(push.vx).toBeLessThan(0)
+    expect(push.vy).toBeLessThan(0)
+  })
+
+  it('a landing on an open, lit generator is a hit; on a dark one it clangs', () => {
+    const state = createOxState()
+    state.frames = 10 // wind right: right lid open, left shut
+    const px = OX_GEN_X[1] - 6
+    expect(oxStrike(state, px, 62 - 14, 12, 14, true, 56)).toBe(true)
+    expect(state.hits).toBe(1)
+    expect(state.lit[1]).toBe(false)
+    // The same side again, while its lid is still open: dark, so a clang, no second hit.
+    const push = { vx: 0, vy: 0 }
+    expect(oxStrike(state, px, 62 - 14, 12, 14, true, 56)).toBe(false)
+    expect(oxBump(state, px, 62 - 14, 12, 14, true, 56, push)).toBe(true)
+    expect(state.hits).toBe(1)
+    expect(state.clangs).toBe(1)
+    expect(state.lastBump).toBe('dark')
+  })
+
+  it('only a falling crossing of the top counts: a ground-bound box or one below the top is no landing', () => {
+    const state = createOxState()
+    state.frames = 10
+    expect(oxStrike(state, OX_GEN_X[1] - 6, 62 - 14, 12, 14, false, 56)).toBe(false)
+    expect(oxStrike(state, OX_GEN_X[1] - 6, 100 - 14, 12, 14, true, 80)).toBe(false)
+    // Beside the generator: not a landing either.
+    expect(oxStrike(state, OX_GEN_X[1] + 20, 62 - 14, 12, 14, true, 56)).toBe(false)
+    expect(state.hits).toBe(0)
+  })
+})
+
+describe('the scripted player (the full grids are in ox-search.slow.test.ts)', () => {
+  it('wins round 1 from the far side of the grate, small and big', () => {
+    for (const h of [14, 26]) {
+      const r = playOx({ x: 40, h, clock: 0, air: 14, react: 36 })
+      expect(r.won, `h${h}`).toBe(true)
+      expect(r.hits).toBe(2)
+      expect(r.stuck).toBe(false)
+      // Two hits win the round and, for now, the fight: the goal opens.
+      expect(oxField(r.sim).defeated()).toBe(true)
+      expect(r.sim.goalReached).toBe(true)
+    }
+  })
+
+  it('wins the bad side and the late cast', () => {
+    const bad = playOx({ x: 344, h: 14, clock: 80, air: 22, react: 36, mode: 'bad-side', target: 0 })
+    expect(bad.won).toBe(true)
+    expect(bad.stuck).toBe(false)
+    const late = playOx({ x: 100, h: 14, clock: 160, air: 22, react: 60, mode: 'late' })
+    expect(late.won).toBe(true)
+    expect(late.stuck).toBe(false)
+  })
+})
+
+describe('a death with one hit already earned', () => {
+  it('keeps the hit and the dark side, puts him back on the grate, and starts the clock at wind right', () => {
+    const sim = oxSim({ x: 150, h: 14, clock: 60 })
+    const boss = oxField(sim)
+    const state = boss.state
+    // Earn the first hit through the real step: ride left and leap onto the open left generator.
+    let t = 0
+    const step = (inp: Partial<SimInput>): void => {
+      stepSim(sim, { ...IDLE, ...inp })
+      t += 1
+    }
+    const mid = (): number => sim.player.x + PLAYER_W / 2
+    const feet = (): number => sim.player.y + sim.player.h
+    const toward = (x: number): Partial<SimInput> => {
+      const d = x - mid()
+      const want = d - (sim.player.vx * Math.abs(sim.player.vx)) / (2 * 0.09)
+      return Math.abs(want) > 3 ? { left: want < 0, right: want > 0 } : {}
+    }
+    for (let i = 0; i < 14; i++) step({ jump: true, jumpPressed: i === 0, ...(Math.abs(mid() - OX_MIDDLE_X) < 60 ? toward(OX_MIDDLE_X) : {}) })
+    step({ echoPressed: true })
+    for (let i = 0; i < 20 && !sim.player.onPlatform; i++) step({})
+    for (let i = 0; i < 240; i++) {
+      if (Math.abs(OX_GEN_X[0] - mid()) < 40 && feet() < 97 && oxLidOpen(state.frames, 0)) {
+        for (let k = 0; k < 70; k++) {
+          step({ jump: k < 28, jumpPressed: k === 0, ...toward(OX_GEN_X[0]) })
+          if (state.hits > 0) break
+          if (k > 5 && sim.player.grounded) break
+        }
+        break
+      }
+      step({})
+      if (!sim.player.onPlatform) break
+    }
+    expect(state.hits).toBe(1)
+    expect(state.lit).toEqual([false, true])
+    expect(t).toBeGreaterThan(0)
+
+    // A death in round 1 (nothing hurts there, so the death is forced) restarts only the round.
+    respawnPlayer(sim)
+    expect(state.hits).toBe(1)
+    expect(state.lit).toEqual([false, true])
+    expect(state.frames).toBe(0)
+    expect(boss.status().ox?.frames).toBe(0)
+    // Back on the grate: the spawn, whose middle is the grate's.
+    expect(sim.player.x + PLAYER_W / 2).toBe(OX_SPAWN_X)
+    expect(OX_SPAWN_X).toBeGreaterThanOrEqual(160)
+    expect(OX_SPAWN_X).toBeLessThanOrEqual(224)
+    expect(sim.player.y + sim.player.h).toBeGreaterThanOrEqual(OX_FLOOR_Y - 2)
+    // The clock stands at the start of the round: the next step blows right, at frame 1 of his clock.
+    stepSim(sim, IDLE)
+    expect(state.frames).toBe(1)
+    expect(fanDirection(sim.frames, 1, boss.fanClock!)).toBe(1)
+    expect(boss.status().ox?.wind).toBe(1)
+    expect(boss.status().ox?.open).toEqual([true, true])
+    // He settles onto the grate and stands there.
+    for (let i = 0; i < 12; i++) stepSim(sim, IDLE)
+    expect(sim.player.grounded).toBe(true)
+    expect(sim.player.y + sim.player.h).toBe(OX_FLOOR_Y)
+    expect(sim.player.x + PLAYER_W / 2).toBe(OX_SPAWN_X)
+  })
+
+  it('a manual restart (R) does the same: the fresh sim carries the earned hit, dark side and clock start', () => {
+    // A sim with one hit earned on the right generator (clock 210, from beside the grate on the right).
+    const oldSim = oxSim({ x: 234, h: 14, clock: 210 })
+    const oldBoss = oxField(oldSim)
+    const oldState = oldBoss.state
+    let t = 0
+    const step = (inp: Partial<SimInput>): void => {
+      stepSim(oldSim, { ...IDLE, ...inp })
+      t += 1
+    }
+    const mid = (): number => oldSim.player.x + PLAYER_W / 2
+    const feet = (): number => oldSim.player.y + oldSim.player.h
+    const toward = (x: number): Partial<SimInput> => {
+      const d = x - mid()
+      const want = d - (oldSim.player.vx * Math.abs(oldSim.player.vx)) / (2 * 0.09)
+      return Math.abs(want) > 3 ? { left: want < 0, right: want > 0 } : {}
+    }
+    for (let i = 0; i < 14; i++) step({ jump: true, jumpPressed: i === 0, ...(Math.abs(mid() - OX_MIDDLE_X) < 60 ? toward(OX_MIDDLE_X) : {}) })
+    step({ echoPressed: true })
+    for (let i = 0; i < 20 && !oldSim.player.onPlatform; i++) step({})
+    for (let i = 0; i < 240; i++) {
+      if (Math.abs(OX_GEN_X[1] - mid()) < 40 && feet() < 97 && oxLidOpen(oldState.frames, 1)) {
+        for (let k = 0; k < 70; k++) {
+          step({ jump: k < 28, jumpPressed: k === 0, ...toward(OX_GEN_X[1]) })
+          if (oldState.hits > 0) break
+          if (k > 5 && oldSim.player.grounded) break
+        }
+        break
+      }
+      step({})
+      if (!oldSim.player.onPlatform) break
+    }
+    expect(oldState.hits).toBe(1)
+    expect(oldState.lit).toEqual([true, false])
+    expect(oldState.clangs).toBe(0)
+
+    // R: main.ts's resetGame builds a fresh sim of the same room and hands the round over.
+    const fresh = createSim(MAP, { recharge: false, invincible: false, longEcho: false, skip: false }, simRulesFor('test-stormwright'))
+    const freshBoss = oxField(fresh)
+    expect(freshBoss.carryRound).toBeDefined()
+    freshBoss.carryRound?.(oldBoss)
+    const s = freshBoss.state
+    expect(s.hits).toBe(1)
+    expect(s.lit).toEqual([true, false])
+    expect(s.frames).toBe(0)
+    expect(freshBoss.fanClock?.offset ?? 0).toBe(0)
+    expect(fresh.player.x + PLAYER_W / 2).toBe(OX_SPAWN_X)
+    expect(fresh.player.y + fresh.player.h).toBeGreaterThanOrEqual(OX_FLOOR_Y - 2)
+    // Same as the death: the next step blows right at frame 1, and he stands on the grate.
+    stepSim(fresh, IDLE)
+    expect(s.frames).toBe(1)
+    expect(fanDirection(fresh.frames, 1, freshBoss.fanClock!)).toBe(1)
+    expect(freshBoss.status().ox?.open).toEqual([true, true])
+    for (let i = 0; i < 12; i++) stepSim(fresh, IDLE)
+    expect(fresh.player.grounded).toBe(true)
+    expect(fresh.player.y + fresh.player.h).toBe(OX_FLOOR_Y)
+    expect(fresh.player.x + PLAYER_W / 2).toBe(OX_SPAWN_X)
+
+    // A won fight does not carry: R after the win starts the room from the top.
+    oldState.hits = OX_HITS_TO_WIN
+    const afterWin = createSim(MAP, { recharge: false, invincible: false, longEcho: false, skip: false }, simRulesFor('test-stormwright'))
+    const afterBoss = oxField(afterWin)
+    afterBoss.carryRound?.(oldBoss)
+    expect(afterBoss.state.hits).toBe(0)
+    expect(afterBoss.state.lit).toEqual([true, true])
+  })
+})
