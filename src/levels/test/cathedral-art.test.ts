@@ -157,6 +157,8 @@ describe('step 2, the wall and the slime', () => {
       sim.walls[0].x = wallX
       return look(sim, 26, 14, over, own).dabs.filter((d) => d.ink === PALETTE.echoRim && d.w === 2 && d.h === 20)
     }
+    expect(marks(90, 352)).toEqual([])
+    // Just come over it: nothing yet.
     expect(marks(100, 432)).toEqual([])
     expect(marks(120, 400)).toEqual([])
     const [left, right] = marks(130, 390)
@@ -423,6 +425,8 @@ describe('the church', () => {
       }
       expect(awake).toBeGreaterThan(asleep * 2)
     }
+    // No pane and no lead of it looks the same in the dark and in the sun.
+    for (let y = -23; y <= 23; y++) for (let x = -23; x <= 23; x++) if (Math.hypot(x, y) < 24) expect(rosePixel(x, y, 27)!.awake, `${x},${y}`).not.toBe(rosePixel(x, y, 27)!.asleep)
     // One tower is whole, the other broken off.
     const top = (side: number): number => Math.max(...Array.from({ length: 100 }, (_, up) => (churchPixel(side * 27, up, 100) === null ? 0 : up)))
     expect(top(-1)).toBeGreaterThan(top(1) + 20)
@@ -527,12 +531,15 @@ describe('what is heard', () => {
     sim.timedDoors[0].openUntil = 170
     Object.assign(sim.player, { x: DOOR_X, y: HALL - SMALL_H, grounded: true })
     const shut: number[] = []
+    let ran = false
     for (let f = 0; f < 240; f++) {
-      const input = { ...NONE, right: sim.player.x < DOOR_X + TILE + 80 }
+      const input = { ...NONE, right: sim.player.x < DOOR_X + TILE + 56 }
       ears.before(sim, input)
       stepSim(sim, input)
+      ran ||= sim.frames === 170 && !sim.goalReached
       if (ears.after(sim, input).includes('door-shut')) shut.push(sim.player.x - DOOR_X - TILE)
     }
+    expect(ran).toBe(true)
     expect(shut).toHaveLength(1)
     expect(shutterFollow(shut[0])).toBe(1)
     expect(shut[0]).toBeLessThan(FOLLOW_TO_PX + 4)
