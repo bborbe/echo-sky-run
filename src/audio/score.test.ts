@@ -66,6 +66,8 @@ import {
   departureScoreVoices,
   renderDepartureMusic,
 } from './departure-score.ts'
+import { EXTRA_TRACKS } from './bank.ts'
+import { renderLooseSpringsMusic } from './crown-score.ts'
 import { peak, rms, type Voice } from './synth.ts'
 
 // A low rate keeps the two-pass render quick; the fold is exact at any rate where a pass is a whole
@@ -473,5 +475,19 @@ describe('world 4 music', () => {
     for (const id of ['4-1', '4-2', '4-3']) expect(musicTrackFor(id, findLevel(id)?.music), id).toBe('world-4')
     // Shipped 4-1 plays the same track as its room.
     expect(musicTrackFor('4-1', findLevel('4-1')?.music)).toBe(musicTrackFor('test-4-1', findTestRoom('test-4-1')?.music))
+  })
+})
+
+describe('world 5 music', () => {
+  it('is asked for as `world-5`, rendered on demand, and by no level or room yet', () => {
+    expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-5'))).toEqual(['world-5'])
+    expect(Object.keys(EXTRA_TRACKS)).toContain('world-5')
+    const track = EXTRA_TRACKS['world-5']()
+    const piece = renderLooseSpringsMusic(MUSIC_SAMPLE_RATE)
+    expect(track.length).toBe(piece.length)
+    for (const i of [0, 1, 12345, piece.length - 1]) expect(track[i]).toBe(piece[i])
+    // A level gets it with `music: 'world-5'` in its `LEVEL_META`, as in the other worlds.
+    expect(musicTrackFor('test-5-1', 'world-5')).toBe('world-5')
+    for (const it of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) expect(musicTrackFor(it.id, it.music), it.id).not.toBe('world-5')
   })
 })

@@ -1,19 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
-import { TEST_ROOMS } from '../levels/test-rooms.ts'
 import {
-  answerTune, CHASING_SUNSET, CROWN_SOURCES, CROWN_STEPS_PER_BEAT, CROWN_VERSIONS, crownLoopSeconds, crownRowSteps, crownVoices, LOOSE_SPRINGS,
-  PALACE_GUARD, renderCrownMusic,
+  answerTune, CROWN_SOURCES, CROWN_STEPS_PER_BEAT, crownLoopSeconds, crownRowSteps, crownVoices, LOOSE_SPRINGS, renderCrownMusic,
 } from './crown-score.ts'
-import { MUSIC_PEAK, MUSIC_SAMPLE_RATE, musicTrackFor, renderLoopPasses, renderMusic, renderThunderShiftMusic, renderWorld2Music, roundOff, type Tune } from './score.ts'
+import { MUSIC_PEAK, MUSIC_SAMPLE_RATE, renderLoopPasses, renderMusic, renderThunderShiftMusic, renderWorld2Music, roundOff, type Tune } from './score.ts'
 import { peak, rms } from './synth.ts'
 
 const RATE = 8000
-/** World 4's track, midway between the other worlds' in perceived loudness (LUFS), is what these are set to. */
+/** World 4's track, midway between the other worlds' in perceived loudness (LUFS), is what this is set to. */
 const reference = rms(renderThunderShiftMusic(RATE))
 const pitches = (tune: Tune): number[] => tune.flat().flatMap(([note]) => (note === null ? [] : [note]))
 
-describe.each(CROWN_VERSIONS.map((version) => ({ title: version.title, version })))('World 5’s music: $title', ({ version }) => {
+describe('World 5’s music: Loose Springs', () => {
+  const version = LOOSE_SPRINGS
   const seconds = crownLoopSeconds(version)
   const loop = Math.round(seconds * RATE)
   const music = renderCrownMusic(version, RATE)
@@ -84,33 +82,15 @@ describe.each(CROWN_VERSIONS.map((version) => ({ title: version.title, version }
     expect(long.length).toBeGreaterThan(0)
     expect(Math.max(...long.map((v) => v.freq))).toBeLessThan(1500)
   })
-})
 
-describe('the three versions', () => {
-  it('has one tune twice, as a waltz and as a march at the same pace, its return a whole step up', () => {
-    const [waltz, march] = [CHASING_SUNSET, PALACE_GUARD]
-    expect([waltz.beatsPerBar, march.beatsPerBar]).toEqual([3, 4])
-    // One bar of the waltz lasts as long as half a bar of the march.
-    expect((3 * 60) / waltz.bpm).toBeCloseTo((2 * 60) / march.bpm, 9)
-    expect(pitches(march.melody.slice(0, 15))).toEqual(pitches(waltz.melody.slice(0, 15)))
-    expect(pitches(march.melody.slice(16, 24))).toEqual(pitches(waltz.melody.slice(16, 24)).map((note) => note + 2))
+  it('reaches the top of its tune in its second part', () => {
+    const second = Math.max(...pitches(version.melody.slice(16, 24)))
+    expect(second).toBeGreaterThan(Math.max(...pitches([...version.melody.slice(0, 16), ...version.melody.slice(24)])))
   })
 
-  it('has a second tune of its own in "Loose Springs"', () => {
+  it('has its own tune, not World 1’s', () => {
     const steps = (tune: Tune): string => pitches(tune).slice(0, 8).map((note, _, all) => note - all[0]).join(',')
-    expect(steps(LOOSE_SPRINGS.melody)).not.toBe(steps(CHASING_SUNSET.melody))
-    expect(new Set(CROWN_VERSIONS.map((v) => v.title)).size).toBe(3)
-  })
-
-  it('reaches the top of each tune in its second part', () => {
-    for (const [version, from, to] of [[CHASING_SUNSET, 8, 16], [PALACE_GUARD, 8, 16], [LOOSE_SPRINGS, 16, 24]] as const) {
-      const second = Math.max(...pitches(version.melody.slice(from, to)))
-      expect(second, version.title).toBeGreaterThan(Math.max(...pitches([...version.melody.slice(0, from), ...version.melody.slice(to)])))
-    }
-  })
-
-  it('are played by no level yet', () => {
-    for (const it of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) expect(musicTrackFor(it.id, it.music), it.id).not.toMatch(/crown|world-5/)
+    expect(steps(LOOSE_SPRINGS.melody)).not.toBe(steps(CROWN_SOURCES[0]))
     // Known positive for the loudness reference: the worlds themselves lie within 2 dB of it.
     for (const world of [renderMusic(RATE), renderWorld2Music(RATE)]) expect(Math.abs(20 * Math.log10(rms(world) / reference))).toBeLessThan(2)
   })

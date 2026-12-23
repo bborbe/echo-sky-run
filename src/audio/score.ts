@@ -227,8 +227,8 @@ export function renderMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
   return out
 }
 
-/** The tracks the game can play: world 1's loop, World 2's, level 2-2's, level 2-4's, World 3's, World 4's, the Baron's, the ending, the Ferrier's two. */
-export const MUSIC_TRACKS = ['world-1', 'world-2', 'heavy-lifting', 'last-departure', 'world-3', 'world-4', 'boss', 'ending', 'ferrier', 'ferrier-chase'] as const
+/** The tracks the game can play: world 1's loop, World 2's, level 2-2's, level 2-4's, World 3's, World 4's, World 5's, the Baron's, the ending, the Ferrier's two. */
+export const MUSIC_TRACKS = ['world-1', 'world-2', 'heavy-lifting', 'last-departure', 'world-3', 'world-4', 'world-5', 'boss', 'ending', 'ferrier', 'ferrier-chase'] as const
 export type MusicTrack = (typeof MUSIC_TRACKS)[number]
 
 /**
