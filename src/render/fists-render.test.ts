@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createBossField } from '../boss/field.ts'
+import { createFerrierField } from '../boss/ferrier-field.ts'
 import { createFistsField } from '../boss/fists-field.ts'
 import { NO_ASSISTS } from '../game/assists.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
+import { LEVEL_ROWS as BARON_ROWS } from '../levels/levelBaron.level.ts'
+import { LEVEL_ROWS as FERRIER_ROWS } from '../levels/level2-B.level.ts'
 import { LEVEL_ROWS } from '../levels/test/test-fists.level.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { parseLevel } from '../physics/tilemap.ts'
@@ -82,7 +84,7 @@ describe('the goal pole', () => {
 
   it('stays drawn on the other bosses’ levels: only FISTS hides it', () => {
     expect(createFistsField().hidesGoal).toBe(true)
-    expect(createBossField().hidesGoal).not.toBe(true)
+    expect(createFerrierField().hidesGoal).not.toBe(true)
   })
 })
 
@@ -108,6 +110,39 @@ describe('the FISTS room on screen', () => {
     // The board is 115 wide, the plate 124.
     expect(draws.some((d) => d.img.width === 115)).toBe(true)
     expect(draws.some((d) => d.img.width === 124)).toBe(true)
+  })
+})
+
+/** The frame names the painter blits through its own atlas, for a sim stepped `steps` times. */
+function drawnBossFrames(rows: readonly string[], levelId: string, steps: number): string[] {
+  const sim = createSim(parseLevel(rows), undefined, simRulesFor(levelId))
+  sim.boss?.entranceStep?.(true)
+  for (let f = 0; f < steps; f += 1) stepSim(sim, NO_INPUT)
+  const status = sim.boss === null ? null : sim.boss.status()
+  const state: WorldState = { ...worldStateOf(sim, sim.player.x, sim.player.y), bossSprites: status?.sprites ?? [] }
+  const painter = new WorldPainter()
+  const names: string[] = []
+  const frame = (painter as unknown as { frame: (name: string, i: number, f: -1 | 1) => HTMLCanvasElement }).frame.bind(painter)
+  ;(painter as unknown as { frame: (name: string, i: number, f: -1 | 1) => HTMLCanvasElement }).frame = (name, i, f) => {
+    names.push(name)
+    return frame(name, i, f)
+  }
+  const { ctx } = makeContext()
+  painter.draw(ctx, 320, 0, 0, state)
+  return names
+}
+
+describe('every boss draws through its own sprite list', () => {
+  it('draws the Ferrier’s hull in 2-B and no baron sprite', () => {
+    const names = drawnBossFrames(FERRIER_ROWS, '2-B', 4)
+    expect(names).toContain('ferrier-hull')
+    expect(names.filter((name) => name.startsWith('baron-'))).toEqual([])
+  })
+
+  it('draws 1-B through the FISTS sprites, with no baron sprite', () => {
+    const names = drawnBossFrames(BARON_ROWS, '1-B', 4)
+    expect(names.some((name) => name.startsWith('fists-'))).toBe(true)
+    expect(names.filter((name) => name.startsWith('baron-'))).toEqual([])
   })
 })
 

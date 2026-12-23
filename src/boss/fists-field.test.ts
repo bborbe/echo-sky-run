@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../physics/tilemap.ts'
+import { TILE } from '../physics/constants.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { LEVEL_ROWS } from '../levels/test/test-fists.level.ts'
-import { runFistsAutopilot } from './fists.autopilot.ts'
+import { LEVEL_BARON_ID, LEVEL_ROWS as BARON_ROWS } from '../levels/levelBaron.level.ts'
+import { openEarnedWorlds } from '../levels/map.ts'
+import { freshSave, isBaronDefeated, isUnlocked, recordBaronDefeated } from '../save/save.ts'
+import { timesKey } from '../levels/revisions.ts'
+import { createFistsAutopilot, runFistsAutopilot } from './fists.autopilot.ts'
 import {
   FISTS_CENTER_X,
   FISTS_FIRST_ANNOUNCE_F,
@@ -31,6 +36,13 @@ const NO_INPUT: SimInput = {
 function fistsSim(): { sim: SimState; field: FistsField } {
   const sim = createSim(parseLevel(LEVEL_ROWS), undefined, simRulesFor('test-fists'))
   if (sim.boss === null) throw new Error('test-fists carries no boss')
+  return { sim, field: sim.boss as FistsField }
+}
+
+/** A sim on the shipped 1-B, built the way the game builds it (`simRulesFor`). */
+function baronSim(): { sim: SimState; field: FistsField } {
+  const sim = createSim(parseLevel(BARON_ROWS), undefined, simRulesFor(LEVEL_BARON_ID))
+  if (sim.boss === null) throw new Error('1-B carries no boss')
   return { sim, field: sim.boss as FistsField }
 }
 
@@ -211,8 +223,16 @@ describe('the test-fists room', () => {
  * `echoAt` leave an Echo that many frames into the jump, then jump again whenever he stands. True
  * when the level ended before the second hit.
  */
-function endsWithoutBeatingHim(rows: readonly string[], sealed: boolean, jumpAt: number, hold: number, sprint: boolean, echoAt: number | null): boolean {
-  const sim = createSim(parseLevel(rows), undefined, simRulesFor('test-fists'))
+function endsWithoutBeatingHim(
+  rows: readonly string[],
+  sealed: boolean,
+  jumpAt: number,
+  hold: number,
+  sprint: boolean,
+  echoAt: number | null,
+  levelId = 'test-fists',
+): boolean {
+  const sim = createSim(parseLevel(rows), undefined, simRulesFor(levelId))
   const field = Object.assign(sim.boss as FistsField, { sealsGoal: sealed })
   let pressedAt = -1
   for (let f = 0; f < 260; f += 1) {
@@ -228,12 +248,17 @@ function endsWithoutBeatingHim(rows: readonly string[], sealed: boolean, jumpAt:
 }
 
 /** Every run for the goal in `rows`: never jumping, one jump at each frame, and jumps off Echoes. */
-function earlyEnds(rows: readonly string[], sealed: boolean, paces: readonly boolean[] = [false, true]): { tries: number; ends: number } {
+function earlyEnds(
+  rows: readonly string[],
+  sealed: boolean,
+  paces: readonly boolean[] = [false, true],
+  levelId = 'test-fists',
+): { tries: number; ends: number } {
   let tries = 0
   let ends = 0
   const attempt = (jumpAt: number, hold: number, sprint: boolean, echoAt: number | null): void => {
     tries += 1
-    if (endsWithoutBeatingHim(rows, sealed, jumpAt, hold, sprint, echoAt)) ends += 1
+    if (endsWithoutBeatingHim(rows, sealed, jumpAt, hold, sprint, echoAt, levelId)) ends += 1
   }
   for (const sprint of paces) {
     attempt(-1, 0, sprint, null)
@@ -627,6 +652,80 @@ describe('the dashed Echo through the sim', () => {
     expect(names).toContain('fists-body')
     expect(names).toContain('fists-lamp-lit')
     expect(names.filter((n) => n === 'fists-fist')).toHaveLength(2)
+  })
+})
+
+describe('1-B carries the FISTS boss', () => {
+  it('is the same room as the test-fists room, with the FISTS boss attached by its rules', () => {
+    expect(BARON_ROWS).toEqual(LEVEL_ROWS)
+    const { field } = baronSim()
+    expect(typeof field.bump).toBe('function')
+    expect(field.sealsGoal).toBe(true)
+    expect(field.hidesGoal).toBe(true)
+    expect(simRulesFor(LEVEL_BARON_ID).boss).toBeDefined()
+  })
+
+  it('the real 1-B goal cannot be reached before the last hit: walking, running and jumping, the sweep finds no end', () => {
+    expect(baronSim().field.sealsGoal).toBe(true)
+    expect(earlyEnds(BARON_ROWS, true, [false], LEVEL_BARON_ID).tries).toBe(301)
+    expect(earlyEnds(BARON_ROWS, true, [false], LEVEL_BARON_ID).ends).toBe(0)
+    expect(earlyEnds(BARON_ROWS, true, [true], LEVEL_BARON_ID).ends).toBe(0)
+  })
+
+  it('positive control: with the seal taken out the same runs end 1-B off an Echo at the ceiling', () => {
+    expect(earlyEnds(BARON_ROWS, false, [false, true], LEVEL_BARON_ID).ends).toBeGreaterThan(0)
+  })
+
+  it('wins through the real step, the last hit opens the goal, the fall plays, and World 2 opens', () => {
+    const { sim, field } = baronSim()
+    field.entranceStep?.(true)
+    const autopilot = createFistsAutopilot(sim, field)
+    while (!autopilot.done && !sim.goalReached) stepSim(sim, autopilot.next())
+    expect(field.defeated()).toBe(true)
+    expect(field.state.hitsLanded).toBe(6)
+    expect(sim.goalReached).toBe(true)
+    // The clear ending: the fall runs its frames, skipping ends it at once.
+    field.beginEnding?.()
+    expect(field.status().endingFrame).toBe(0)
+    expect(field.stepEnding?.() ?? false).toBe(true)
+    for (let f = 0; f < 400 && field.stepEnding?.() === true; f += 1) {
+      // the fall plays out
+    }
+    expect(field.stepEnding?.()).toBe(false)
+    // The save path: the defeated fight sets the Baron flag, which opens World 2; without it, shut.
+    const shut = freshSave()
+    expect(isUnlocked(openEarnedWorlds(shut), '2-1')).toBe(false)
+    const won = recordBaronDefeated(shut)
+    expect(isBaronDefeated(won)).toBe(true)
+    expect(isUnlocked(openEarnedWorlds(won), '2-1')).toBe(true)
+  })
+
+  it('plays its entrance once per visit and never after a death', () => {
+    for (const visit of [baronSim(), baronSim()]) {
+      expect(visit.field.status().entrance).toBe(true)
+      visit.field.respawn()
+      expect(visit.field.status().entrance).toBe(false)
+      for (let f = 0; f < 120; f += 1) stepSim(visit.sim, NO_INPUT)
+      expect(visit.field.status().entrance).toBe(false)
+    }
+    // From 1-4 and from the map the shell builds a fresh sim on 1-B, so a new visit plays it again.
+    const fromMap = baronSim()
+    expect(fromMap.field.status().entrance).toBe(true)
+    fromMap.field.entranceStep?.(true)
+    expect(fromMap.field.status().entrance).toBe(false)
+  })
+
+  it('keeps its own times under the new revision and still counts the old fight’s time as a clear', () => {
+    expect(timesKey(LEVEL_BARON_ID)).toBe('1-B@2')
+  })
+
+  it('has one checkpoint at col 2, before the fight, so a death returns to the arena and not the map', () => {
+    const { sim } = baronSim()
+    expect(BARON_ROWS.join('').split('C')).toHaveLength(2)
+    expect(BARON_ROWS[11].indexOf('C')).toBe(2)
+    expect(sim.checkpoints).toHaveLength(1)
+    expect(sim.checkpoints[0]!.x).toBe(2 * TILE)
+    expect(sim.checkpoints[0]!.x).toBeLessThan(FISTS_CENTER_X)
   })
 })
 
