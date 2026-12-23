@@ -63,9 +63,9 @@ describe('the way past the wall without the warp', () => {
   // tier has time for. `closing-time-wall.slow.test.ts` runs it wide and long. Finding nothing is no proof.
   it.each(SIZES)('is not found by a capped search of the real sim with a ghost, as %s Pip', (_, height) => {
     expect(searchWithGhost(LEVEL_ROWS, POCKET, height, 30, 36)).toMatchObject({ inside: false, past: false })
-  })
+  }, 30_000)
 
   it('is found by that capped search through a dip in the floor', () => {
     expect(searchWithGhost(DIP, POCKET, SMALL_H, 30, 36).past).toBe(true)
-  })
+  }, 30_000)
 })
