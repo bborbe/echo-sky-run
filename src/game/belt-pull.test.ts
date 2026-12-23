@@ -119,6 +119,25 @@ describe("the belt's pull", () => {
       expect(drift(shut, hang(shut, 12 * TILE, 56))).toBe(0)
     })
 
+    it('a shut door stops it while Pip stands in it, too', () => {
+      const sim = room(LONG, both('T', 8))
+      const p = sim.player
+      p.x = 12 * TILE + 10
+      p.y = BELT_Y - p.h
+      const echo = hang(sim, 12 * TILE, 56)
+      for (let f = 0; f < 80; f++) {
+        // Walking against the belt, he is in the doorway as the doors shut.
+        p.x = 12 * TILE + 10
+        echo.x = 12 * TILE
+        stepSim(sim, IDLE)
+      }
+      p.x = 12 * TILE + 10
+      echo.x = 12 * TILE
+      stepSim(sim, IDLE)
+      expect(sim.solidBoxes, 'both doors have stepped aside for him').toHaveLength(0)
+      expect([echo.x, echo.pullY]).toEqual([12 * TILE, undefined])
+    })
+
     it('a piston on the belt stops it as well', () => {
       const sim = room(LONG, { '12,8': 'p' })
       expect(drift(sim, hang(sim, 12 * TILE, 56), 5)).toBe(0)
