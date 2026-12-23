@@ -1254,7 +1254,10 @@ describe('the goal stays sealed until the sixth hit', () => {
     expect(run.goalAtHits).toBe(FISTS_HITS_TOTAL)
   })
 
-  /** Runs for the goal tile in a round: hold right, jump, Echo at the top, jump again when grounded. */
+  /**
+   * Runs for the goal tile in a round: hold right, jump, Echo at the top, jump again when grounded. Sealed, every
+   * run is played; without the seal the first one that gets there is enough.
+   */
   function endsEarly(index: number, sealed: boolean): number {
     let ends = 0
     for (const sprint of [false, true]) {
@@ -1277,6 +1280,7 @@ describe('the goal stays sealed until the sixth hit', () => {
               stepSim(sim, { ...NO_INPUT, right: true, sprint, jump, jumpPressed, echoPressed })
               if (sim.goalReached) {
                 if (!boss.defeated()) ends += 1
+                if (!sealed && ends > 0) return ends
                 break
               }
             }
