@@ -173,6 +173,15 @@ describe('a key during a boss entrance', () => {
     expect(routeKeyDown({ ...ENTRANCE, controlsVisible: false }, 'Space')).toEqual({ kind: 'skip-entrance' })
   })
 
+  it('is not skipped by the repeats of a key still held, only by a fresh press', () => {
+    // Space closes the card and stays down: the browser goes on sending it.
+    expect(routeKeyDown({ ...ENTRANCE, controlsVisible: true }, 'Space')).toEqual({ kind: 'dismiss-controls' })
+    for (const code of ['Space', 'KeyQ', 'KeyH']) {
+      expect(routeKeyDown(ENTRANCE, code, { repeat: true }), code).toEqual({ kind: 'repeat' })
+    }
+    expect(routeKeyDown(ENTRANCE, 'ArrowRight', { repeat: false })).toEqual({ kind: 'skip-entrance' })
+  })
+
   it('goes to a waiting rebind row and to a menu before the entrance', () => {
     expect(routeKeyDown({ ...ENTRANCE, capturing: true }, 'KeyQ')).toEqual({ kind: 'capture', code: 'KeyQ' })
     expect(routeKeyDown({ ...ENTRANCE, screen: 'pause' }, 'Space')).toEqual({ kind: 'menu', code: 'Space' })

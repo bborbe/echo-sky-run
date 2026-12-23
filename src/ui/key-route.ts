@@ -58,7 +58,10 @@ export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRou
   // A rebind row is waiting: the next press becomes that action's key and is not also a game input.
   if (state.capturing) return { kind: 'capture', code }
   // After the card and the rebind row, so a key meant for them does not skip what plays behind them.
-  if (state.screen === 'level' && state.entrance === true) return { kind: 'skip-entrance' }
+  // Only a fresh press skips: the key that closed the card may still be down and repeating.
+  if (state.screen === 'level' && state.entrance === true) {
+    return options.repeat === true ? { kind: 'repeat' } : { kind: 'skip-entrance' }
+  }
   if (code === 'KeyH') return { kind: 'controls' }
   if (code === 'KeyF') return { kind: 'fullscreen' }
   // E exports the recorded deaths, only when `?record=1` asked for a recorder.
