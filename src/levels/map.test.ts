@@ -809,15 +809,15 @@ describe('the world 4 map area', () => {
     for (const id of ['4-S', '4-B']) expect(areaForLevel(id), id).toBeUndefined()
   })
 
-  it('draws 4-1 and 4-2 open and 4-3 and 4-4 NOT BUILT YET while no other level of the path ships', () => {
+  it('draws 4-1 to 4-3 open and 4-4 NOT BUILT YET while it does not ship', () => {
     const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD4_NODE_IDS), id), undefined, WORLD4_AREA)
     expect(nodes.map((n) => [n.id, n.state])).toEqual([
       ['4-1', 'open'],
       ['4-2', 'open'],
-      ['4-3', 'unbuilt'],
+      ['4-3', 'open'],
       ['4-4', 'unbuilt'],
     ])
-    expect(nodes.filter((n) => n.state === 'unbuilt').map(mapLabel)).toEqual(['NOT BUILT YET', 'NOT BUILT YET'])
+    expect(nodes.filter((n) => n.state === 'unbuilt').map(mapLabel)).toEqual(['NOT BUILT YET'])
   })
 
   it('locks all of world 4 on a save that holds none of it', () => {
@@ -834,7 +834,11 @@ describe('the world 4 map area', () => {
     expect(continueLevel('4-1', (id) => isUnlocked(after, id))).toBe('4-2')
     const after42 = completeLevel(after, '4-2', 60)
     expect(isUnlocked(after42, '4-3')).toBe(true)
-    expect(continueLevel('4-2', (id) => isUnlocked(after42, id))).toBeUndefined()
+    expect(isUnlocked(after42, '4-4')).toBe(false)
+    expect(continueLevel('4-2', (id) => isUnlocked(after42, id))).toBe('4-3')
+    const after43 = completeLevel(after42, '4-3', 50)
+    expect(isUnlocked(after43, '4-4')).toBe(true)
+    expect(continueLevel('4-3', (id) => isUnlocked(after43, id))).toBeUndefined()
   })
 
   it('lays world 4 out on its own four spots, with three connectors and no overlap', () => {
