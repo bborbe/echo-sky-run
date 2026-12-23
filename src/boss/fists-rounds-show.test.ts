@@ -224,6 +224,25 @@ describe('what is drawn is where the rules have it', () => {
   })
 })
 
+describe('one hat', () => {
+  it('on his head at any time, squashed as long as the hit shows, also while he gets up from it', () => {
+    for (const round of [2, 3] as const) {
+      const { sim, field } = room(round)
+      open(sim, field, 140, 340)
+      hit(sim, field)
+      const seen = new Set<string>()
+      for (let i = 0; i < 40; i += 1) {
+        const hats = sprites(field).filter((s) => s.name.startsWith('fists-hat')).map((s) => s.name)
+        expect(new Set(hats).size, `round ${round}, ${i} frames after the hit`).toBe(1)
+        seen.add(hats[0])
+        stepSim(sim, NO_INPUT)
+        put(sim, 340)
+      }
+      expect([...seen]).toEqual(['fists-hat-squashed', 'fists-hat'])
+    }
+  })
+})
+
 describe('the marks on the floor', () => {
   it('the clap is one mark of 96 px, red from end to end, with ways out only where there is one', () => {
     for (const [middle, ways] of [[32, ['right']], [80, ['right']], [140, ['left', 'right']], [244, ['left', 'right']], [352, ['left']]] as const) {

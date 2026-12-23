@@ -11,7 +11,7 @@ export function fistsJuice(juice: Juice, before: BossStatus, after: BossStatus):
   if (after.clangs === undefined) return
   const x = after.bossX ?? FISTS_CENTER_X
   if (after.clangs > (before.clangs ?? 0)) juice.fistsClang(x, FISTS_LAMP_Y)
-  if ((after.clonks ?? 0) > (before.clonks ?? 0)) juice.fistsClonk(x, FISTS_FLOOR_Y - 60)
+  if ((after.clonks ?? 0) > (before.clonks ?? 0)) juice.fistsClonk(x, FISTS_FLOOR_Y - (after.telegraph === 'lying' ? 30 : 60))
   // A foot down, in the run-up and on the run: dust behind it.
   if ((after.steps ?? 0) > (before.steps ?? 0)) juice.fistsStep(x, FISTS_FLOOR_Y)
   if (after.telegraph === before.telegraph) return

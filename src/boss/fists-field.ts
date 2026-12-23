@@ -681,9 +681,9 @@ function writeSprites(state: FistsState, stage: Stage): readonly BossSprite[] {
   // Where he runs with the hat in front, both are part of the body's picture. The lamp is where the rules
   // have it from the frame he trips on, while the rest of him still falls towards it.
   const headX = middle + pose.headDx - FISTS_CENTER_X
+  const hat = show.hitAge >= 0 ? 'fists-hat-squashed' : 'fists-hat'
   if (pose.hat) {
-    const squashed = show.hitAge >= 0
-    n = put(sprites, n, squashed ? 'fists-hat-squashed' : 'fists-hat', FISTS_HAT_X + headX, FISTS_HAT_Y + dy + pose.headDy, FISTS_HAT_W, FISTS_HAT_H)
+    n = put(sprites, n, hat, FISTS_HAT_X + headX, FISTS_HAT_Y + dy + pose.headDy, FISTS_HAT_W, FISTS_HAT_H)
     const lampY = FISTS_LAMP_Y + pose.headDy + (pose.low === 'lying' ? 0 : dy)
     if (lit) n = put(sprites, n, 'fists-lamp-glow', FISTS_GLOW_X + headX, lampY - 8, FISTS_GLOW_W, FISTS_GLOW_H)
     n = put(sprites, n, lit ? 'fists-lamp-lit' : 'fists-lamp-dark', FISTS_LAMP_X + headX, lampY, FISTS_LAMP_W, FISTS_LAMP_H)
@@ -703,10 +703,10 @@ function writeSprites(state: FistsState, stage: Stage): readonly BossSprite[] {
   // The fists themselves, the right one mirrored so both thumbs face him.
   n = put(sprites, n, 'fists-fist', leftX, leftY, FISTS_FIST_W, FISTS_FIST_H)
   n = put(sprites, n, 'fists-fist', rightX, rightY, FISTS_FIST_W, FISTS_FIST_H, undefined, true)
-  if (pose.low === 'ram' || (pose.low === 'lying' && !ending && f < FISTS_FIST_PASS_F)) {
+  if (pose.low === 'ram' || (phase === 'lying' && !ending && f < FISTS_FIST_PASS_F)) {
     // Head and hat once more, over the fist that swings past them to his back, or forward as he falls.
     n = put(sprites, n, 'fists-body', FISTS_BODY_X - FISTS_CENTER_X + middle, FISTS_BODY_Y + dy, FISTS_BODY_W, FISTS_BODY_H, pose.frame, pose.flip)
-    if (pose.hat) n = put(sprites, n, 'fists-hat', FISTS_HAT_X + headX, FISTS_HAT_Y + dy + pose.headDy, FISTS_HAT_W, FISTS_HAT_H)
+    if (pose.hat) n = put(sprites, n, hat, FISTS_HAT_X + headX, FISTS_HAT_Y + dy + pose.headDy, FISTS_HAT_W, FISTS_HAT_H)
   }
   if (entrance) return shown(sprites, visible, n)
 
@@ -740,7 +740,8 @@ function writeSprites(state: FistsState, stage: Stage): readonly BossSprite[] {
   // The bubble after a wrong landing: a clock for a dark lamp, else what this round is missing.
   if (state.hp > 0 && !ending && show.bumpAge >= 0) {
     const x = show.bumpSide < 0 ? FISTS_BUBBLE_X - FISTS_CENTER_X + state.bossX : FISTS_CENTER_X + state.bossX - FISTS_BUBBLE_X - FISTS_BUBBLE_W
-    n = put(sprites, n, BUBBLES[show.bumpKind ?? 'body'], x, FISTS_BUBBLE_Y, FISTS_BUBBLE_W, FISTS_BUBBLE_H, undefined, show.bumpSide > 0)
+    // Down where his head is while he lies.
+    n = put(sprites, n, BUBBLES[show.bumpKind ?? 'body'], x, FISTS_BUBBLE_Y + (low ? 22 : 0), FISTS_BUBBLE_W, FISTS_BUBBLE_H, undefined, show.bumpSide > 0)
   }
   return shown(sprites, visible, n)
 }
