@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.36.0
 
 - feat: the Clockwork Baron's FISTS round 1 in the test room `?level=test-fists`: drawn with entrance, hits plate, wall board and bubbles, with sound, and with the dashed Echo; level 1-B itself is unchanged.
 
