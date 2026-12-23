@@ -3,7 +3,7 @@
 // place. The scripted clear and the proofs live in `test-5-1.slow.test.ts`.
 
 import { describe, expect, it } from 'vitest'
-import { CAMERA_REST_LINE_Y } from '../../render/camera.ts'
+import { Camera, CAMERA_REST_LINE_Y, logicalViewWidth } from '../../render/camera.ts'
 import { TILE } from '../../physics/constants.ts'
 import { findCheckpoints, isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { createSim } from '../../game/sim.ts'
@@ -43,9 +43,9 @@ describe('test room test-5-1 "BORROWED TIME"', () => {
     }
   })
 
-  it('is a 142 x 22 map with closed edges, one spawn, one goal, three checkpoints and three coins', () => {
+  it('is a 139 x 22 map with closed edges, one spawn, one goal, three checkpoints and three coins', () => {
     expect(LEVEL_ROWS).toHaveLength(22)
-    for (const row of LEVEL_ROWS) expect(row).toHaveLength(142)
+    for (const row of LEVEL_ROWS) expect(row).toHaveLength(139)
     for (const row of LEVEL_ROWS) {
       expect(row.startsWith('#')).toBe(true)
       expect(row.endsWith('#')).toBe(true)
@@ -96,10 +96,11 @@ describe('test room test-5-1 "BORROWED TIME"', () => {
       const door = sim.switches.doors.find((d) => d.x === c * TILE)!
       expect(switchOf(sim.switches, door)).toBe(switchAtCol(ROOM_5_1_COLS.switch4.col))
     }
-    // Step 4's switch is the tall one, 16 x 32; the two others are 16 x 16.
-    expect(switchAtCol(ROOM_5_1_COLS.switch4.col)).toMatchObject({ y: ROOM_5_1_COLS.switch4.rowFirst * TILE, w: 16, h: 32 })
+    // All three switches are 16 x 16; step 4's is a normal switch, its tolerance the whole ghost's.
+    expect(switchAtCol(ROOM_5_1_COLS.switch4.col)).toMatchObject({ y: ROOM_5_1_COLS.switch4.row * TILE, w: 16, h: 16 })
     expect(switchAtCol(ROOM_5_1_COLS.switch2)).toMatchObject({ w: 16, h: 16 })
     expect(switchAtCol(ROOM_5_1_COLS.switch3)).toMatchObject({ w: 16, h: 16 })
+    expect(sim.switches.switches).toHaveLength(3)
   })
 
   it('spawns two Royal Beetles: one caged in step 1 and one in step 3’s tunnel', () => {
@@ -115,6 +116,28 @@ describe('test room test-5-1 "BORROWED TIME"', () => {
       expect(isSolid(tileAt(map, 20, row))).toBe(true)
       expect(tileAt(map, 25, row)).toBe('#')
     }
+  })
+
+  it('shows all three leaves of the shut hatch, with a tile to spare, while Pip rests under step 4’s switch at 960 x 540', () => {
+    const viewW = logicalViewWidth(960, 540)
+    expect(viewW).toBe(398)
+    const worldW = map.cols * TILE
+    const worldH = map.rows * TILE
+    const camera = new Camera()
+    camera.setViewWidth(viewW)
+    // Pip stands under the switch (centred on it), having walked right to it, and stops: the camera rests.
+    const switchX = ROOM_5_1_COLS.switch4.col * TILE
+    const pipX = switchX + TILE / 2 - 6
+    const floorY = 18 * TILE
+    for (let i = 0; i < 120; i++) camera.update(pipX, floorY - 14, 14, worldW, worldH, 1.25, true)
+    for (let i = 0; i < 240; i++) camera.update(pipX, floorY - 14, 14, worldW, worldH, 0, true)
+    const left = camera.x
+    const right = camera.x + viewW
+    // All three hatch leaves are inside the picture, at least one tile from its right edge.
+    expect(ROOM_5_1_COLS.hatchFirst * TILE).toBeGreaterThanOrEqual(left)
+    expect((ROOM_5_1_COLS.hatchLast + 1) * TILE).toBeLessThanOrEqual(right - TILE)
+    // And the gallery's wall still starts four tiles right of the switch.
+    expect(ROOM_5_1_COLS.galleryFirst - ROOM_5_1_COLS.switch4.col).toBe(4)
   })
 
   it('makes the flag past the middle (C1, ending step 2) the midpoint flag that grows Pip', () => {

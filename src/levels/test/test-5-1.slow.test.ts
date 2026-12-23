@@ -113,7 +113,7 @@ function intendedPlan(): Move[] {
     wait(0), runTo(1450, 1, false), (_s, f) => (f < 8 ? key(1, true, f === 0, false) : null), wait(8),
     runTo(S3 + 140, -1, false), settle(S3 + 104), jump(0, { echoAt: 16, hold: 16 }), wait(20), home,
     // step 4: the Echo on the tall switch is the step up to the gallery; the nook coin, then the chamber
-    settle(150 + B4), jump(0, { echoAt: 16, hold: 16, sprint: true }), jump(1, { sprint: true }),
+    settle(150 + B4), jump(0, { echoAt: 12, hold: 12, sprint: true }), jump(1, { sprint: true }),
     runTo(B4 + (HATCH - 1) * 16, 1, true), jump(1, { sprint: true, dirTo: 40, hold: 14 }),
     runTo(B4 + (HATCH + 4) * 16 - 8, 1, true), runTo(B4 + (HATCH + 3) * 16 + 2, -1, true), wait(10),
     runTo(1e9, 1, true), wait(10),
@@ -184,7 +184,7 @@ describe('the intended way through BORROWED TIME', () => {
     let need: number | null = null
     let placed: number | null = null
     const plan: Move[] = [
-      settle(150 + B4), jump(0, { echoAt: 16, hold: 16, sprint: true }), wait(20), jump(1, { sprint: true }),
+      settle(150 + B4), jump(0, { echoAt: 12, hold: 12, sprint: true }), wait(20), jump(1, { sprint: true }),
       runTo(1e9, 1, true), wait(10),
     ]
     play(sim, plan, {

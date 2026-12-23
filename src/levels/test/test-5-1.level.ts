@@ -10,13 +10,13 @@
 //                              Flag C1 (the midpoint flag: Pip grows here).
 //   2 BEETLE FIRST cols 80..105 switch, a low tunnel with a Royal Beetle, gate. Spending the Echo
 //                              arms the beetle, so the beetle has to go first. Won: past the gate.
-//   3 THE GALLERY cols 106..141 a tall switch, a gallery 6 tiles up, a hatch of three Echo doors in its
+//   3 THE GALLERY cols 106..138 a switch, a gallery 6 tiles up, a hatch of three Echo doors in its
 //                              floor, a Relic Coin in the nook past it. Won: the chamber.
 //
 // All floors are row 18, the map is 22 rows; the highest standing place is row 12, so 12 rows are free
 // above it. Switches and doors: each door's nearest switch is its own room's (checked in the tests).
 
-const COLS = 142
+const COLS = 139
 const ROWS = 22
 const F = 18
 
@@ -64,18 +64,20 @@ export const ROOM_5_1_COLS = {
   gate3: 97,
   beetle3: { col: 94, row: 16 },
   checkpoint2: 106,
-  /** Step 4 (base 106): tall switch, gallery, hatch, nook, coin, chamber. */
+  /** Step 4 (base 106): switch, gallery, hatch, nook, coin, chamber. The gallery's wall stays 4 tiles
+   * from the switch; the hatch, nook, coin and chamber moved 3 tiles left so the shut hatch stands in
+   * the picture while Pip is at rest under the switch. */
   step4: 106,
-  switch4: { col: 115, rowFirst: 13, rowLast: 14 },
+  switch4: { col: 115, row: 14 },
   galleryFirst: 119,
-  galleryLast: 126,
-  hatchFirst: 127,
-  hatchLast: 129,
-  nookFirst: 130,
-  nookLast: 131,
-  chamberRoofFirst: 132,
-  coin4: { col: 131, row: 11 },
-  goal: 138,
+  galleryLast: 123,
+  hatchFirst: 124,
+  hatchLast: 126,
+  nookFirst: 127,
+  nookLast: 128,
+  chamberRoofFirst: 129,
+  coin4: { col: 128, row: 11 },
+  goal: 135,
   rightWall: COLS - 1,
   // Each room's sign stands where Pip reads it before the room begins: the first one beside the
   // spawn, the others two tiles before the flag that opens their room.
@@ -121,9 +123,8 @@ function buildRows(): readonly string[] {
   fill(g, C.gateWallFirst, C.gateWallLast, 0, 14)
   g[17][C.gate3] = 'D'
 
-  // --- step 4: the tall switch, the gallery, the hatch of three doors, the nook, the coin, the chamber roof
-  g[C.switch4.rowFirst][C.switch4.col] = 's'
-  g[C.switch4.rowLast][C.switch4.col] = 's'
+  // --- step 4: the switch, the gallery, the hatch of three doors, the nook, the coin, the chamber roof
+  g[C.switch4.row][C.switch4.col] = 's'
   fill(g, C.galleryFirst, C.galleryLast, 12, 17)
   for (let c = C.hatchFirst; c <= C.hatchLast; c++) g[14][c] = 'D'
   fill(g, C.nookFirst, C.nookLast, 12, 14)
