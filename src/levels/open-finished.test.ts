@@ -44,6 +44,13 @@ describe('a finished level opens what stands behind it today, on load', () => {
     expect(boot({ ...before, ...won }).unlockedLevels).toEqual([...WORLD1, '2-1'])
   })
 
+  it('World 3 opens behind the Ferrier, also when he was beaten before his berth was rebuilt', () => {
+    for (const key of ['2-B', timesKey('2-B')]) {
+      const save = boot({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '2-B'], bestTimes: { [key]: 90 } })
+      expect(save.unlockedLevels).toEqual(['1-1', '2-B', '3-1'])
+    }
+  })
+
   it('never opens the secret level, and a section best is not a finish', () => {
     expect(isUnlocked(boot({ version: 5, bestSeconds: null, unlockedLevels: ['1-3'], bestTimes: { '1-3': 50 }, secretExits: { '1-3': 1 } }), '1-S')).toBe(false)
     const sections = recordSectionBests(freshSave(), '1-1', [10, 12])

@@ -29,6 +29,9 @@ import {
   WORLD2_AREA,
   WORLD2_NODE_IDS,
   WORLD2_PATH,
+  WORLD3_AREA,
+  WORLD3_NODE_IDS,
+  WORLD3_PATH,
 } from './map.ts'
 
 /** A Storage stand-in backed by a map — the browser's localStorage, without a browser. */
@@ -431,12 +434,21 @@ describe('the secret level is a branch, not a step of the path', () => {
   })
 })
 
-describe('the Clockwork Baron opens World 2', () => {
+describe('the Clockwork Baron opens World 2 and the Ferrier World 3', () => {
   it('unlocks 2-1 on the save that beats him, and nothing after it', () => {
     const cleared = completeLevel(saveWith(['1-1', '1-B']), '1-B', 42.3)
     expect(cleared.unlockedLevels).toEqual(['1-1', '1-B', '2-1'])
-    // The step before him does not: World 2 stays shut until he falls.
-    expect(isUnlocked(completeLevel(saveWith(['1-4']), '1-4', 42.3), '2-1')).toBe(false)
+    // The step before him does not: World 2 stays shut until he falls, and World 3 also after that.
+    const after14 = completeLevel(saveWith(['1-4']), '1-4', 42.3)
+    expect(isUnlocked(after14, '2-1')).toBe(false)
+    expect(isUnlocked(after14, '3-1')).toBe(false)
+  })
+
+  it('unlocks 3-1 on the save that beats the Ferrier, and no CONTINUE leads into World 3', () => {
+    expect(isUnlocked(completeLevel(saveWith(['2-4']), '2-4', 42.3), '3-1')).toBe(false)
+    const cleared = completeLevel(saveWith(['2-B']), '2-B', 42.3)
+    expect(cleared.unlockedLevels).toEqual(['2-B', '3-1'])
+    expect(continueLevel('2-B', (id) => isUnlocked(cleared, id))).toBeUndefined()
   })
 
   it('still ends World 1: no CONTINUE leads from him into World 2', () => {
@@ -444,21 +456,33 @@ describe('the Clockwork Baron opens World 2', () => {
     expect(continueLevel('1-B', (id) => isUnlocked(cleared, id))).toBeUndefined()
   })
 
-  it('opens World 2 on an older save in which he is beaten or skipped', () => {
+  it('opens World 2, not World 3, on an older save in which he is beaten or skipped', () => {
     const old = saveWith(['1-1', '1-2', '1-3', '1-4', '1-B'])
     expect(openEarnedWorlds(old)).toBe(old)
     for (const past of [{ ...old, baronDefeated: true }, recordLevelBest(old, '1-B', 42.3), { ...old, skipped: ['1-B'] }]) {
       const open = openEarnedWorlds(past)
       expect(isUnlocked(open, '2-1')).toBe(true)
       expect(isUnlocked(open, '2-2')).toBe(false)
+      expect(isUnlocked(open, '3-1')).toBe(false)
       expect(openEarnedWorlds(open)).toBe(open)
     }
+  })
+
+  it('keeps 3-1 open on a save that got it from the Baron', () => {
+    const storage = memoryStorage()
+    // As a build of 2026-12-23 wrote it: the Baron beaten, and 3-1 open though the Ferrier was never met.
+    const old = { ...freshSave(), unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '3-1'], bestTimes: { '1-B': 42.3 }, baronDefeated: true }
+    storeSave(storage, old)
+    const open = openEarnedWorlds(loadSave(memoryStorage(Object.fromEntries(storage.data))))
+    expect(open.unlockedLevels).toEqual(old.unlockedLevels)
+    expect(completeLevel(open, '1-B', 30).unlockedLevels).toEqual(old.unlockedLevels)
   })
 
   it('leaves a new save shut', () => {
     const fresh = freshSave()
     expect(openEarnedWorlds(fresh)).toBe(fresh)
     expect(isUnlocked(fresh, '2-1')).toBe(false)
+    expect(isUnlocked(fresh, '3-1')).toBe(false)
   })
 })
 
@@ -591,8 +615,8 @@ describe('the world 2 map area', () => {
     expect(WORLD2_NODE_IDS).toEqual(WORLD2_PATH)
   })
 
-  it('lists both worlds as areas, each drawing exactly its own path and one spot per node', () => {
-    expect(MAP_AREAS.map((area) => area.world)).toEqual(['1', '2'])
+  it('lists all three worlds as areas, each drawing exactly its own path and one spot per node', () => {
+    expect(MAP_AREAS.map((area) => area.world)).toEqual(['1', '2', '3'])
     for (const area of MAP_AREAS) {
       expect(area.nodeIds.slice(0, area.path.length)).toEqual(area.path)
       expect(area.spots).toHaveLength(area.nodeIds.length)
@@ -668,5 +692,57 @@ describe('the world 2 map area', () => {
       ['1-3', '1-S'],
     ])
     expect(WORLD1_AREA.spots).toHaveLength(MAP_NODE_IDS.length)
+  })
+})
+
+describe('the world 3 map area', () => {
+  it('draws 3-1 to 3-4, exactly the levels on its path, with no branch level', () => {
+    expect(WORLD3_PATH).toEqual(['3-1', '3-2', '3-3', '3-4'])
+    expect(WORLD3_NODE_IDS).toEqual(WORLD3_PATH)
+    expect(WORLD3_AREA.heading).toBe('WORLD 3')
+  })
+
+  it('draws 3-1 and 3-2 open and 3-3 and 3-4 NOT BUILT YET while no other 3-n level module ships', () => {
+    const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD3_NODE_IDS), id), undefined, WORLD3_AREA)
+    expect(nodes.map((n) => [n.id, n.state])).toEqual([
+      ['3-1', 'open'],
+      ['3-2', 'open'],
+      ['3-3', 'unbuilt'],
+      ['3-4', 'unbuilt'],
+    ])
+    expect(nodes.filter((n) => n.state === 'unbuilt').map(mapLabel)).toEqual(['NOT BUILT YET', 'NOT BUILT YET'])
+  })
+
+  it('locks all of world 3 on a save that holds none of it', () => {
+    const nodes = mapNodes(() => false, () => true, WORLD3_AREA)
+    expect(nodes.map((n) => n.state)).toEqual(['locked', 'locked', 'locked', 'locked'])
+  })
+
+  it('walks world 3 as its own path, so a clear unlocks the next level there', () => {
+    expect(nextLevelId('3-1')).toBe('3-2')
+    expect(nextLevelId('3-2')).toBe('3-3')
+    expect(nextLevelId('3-3')).toBe('3-4')
+    expect(nextLevelId('3-4')).toBeNull()
+    expect(areaForLevel('3-2')?.world).toBe('3')
+    const after = completeLevel(saveWith(['3-1']), '3-1', 42.3)
+    expect(isUnlocked(after, '3-2')).toBe(true)
+    expect(isUnlocked(after, '3-3')).toBe(false)
+  })
+
+  it('lays world 3 out on its own four spots, with three connectors and no overlap', () => {
+    const nodes = mapNodes(() => true, () => true, WORLD3_AREA)
+    const layout = layoutMap(nodes, {}, { x: 0, y: 0, w: 240, h: 160 }, WORLD3_AREA)
+    expect(layout.nodes).toHaveLength(4)
+    expect(layout.connectors.map((c) => [c.from, c.to])).toEqual([
+      ['3-1', '3-2'],
+      ['3-2', '3-3'],
+      ['3-3', '3-4'],
+    ])
+    expect(new Set(layout.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(4)
+  })
+
+  it('does not open World 3 by clearing 2-4', () => {
+    const after = completeLevel(saveWith(['2-4']), '2-4', 42.3)
+    expect(isUnlocked(after, '3-1')).toBe(false)
   })
 })

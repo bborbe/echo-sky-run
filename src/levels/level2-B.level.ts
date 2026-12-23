@@ -156,7 +156,6 @@ export const LEVEL_META = {
   set: 'WORLD 2',
   role: 'exam',
   hero: LEVEL_2_B_HERO,
-  hint: 'a slow Echo glides under the load; hold the run key as you leave it with C, and it catches the ferry',
   echoMomentum: true,
   echoByRunKey: true,
   cargo: CARGO,
