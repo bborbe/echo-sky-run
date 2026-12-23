@@ -146,13 +146,15 @@ const POSES = [
   // The old 1-4's own palette: the furnace-amber sky and the charcoal ground from the spawn.
   { name: 'old-1-4', query: '?level=test-old-1-4' },
 
-  // World 2's art, on the fixture scene that draws it: the Ferrier's hull, its hatch and bell, and the
-  // Drift Relay's marker post. The readability check measures exactly the elements `elements()` reports,
-  // so this pose is what puts the world-2 sprites into readability.json before the build places them.
-  { name: 'world2-boss', query: '?level=1-1&fixture=world2' },
-  // The live arena: Pip spawned over the pit and frozen, so the camera frames the Ferrier where the
-  // fight puts it. This is the pose that proves the boss is DRAWN, not merely registered.
-  { name: '2-B', query: '?level=2-B&x=460&y=120' },
+  // World 2's art, on the fixture scene that draws it: the Drift Relay's marker post. The readability
+  // check measures exactly the elements `elements()` reports, so this pose is what puts the world-2
+  // sprite into readability.json before the build places it.
+  { name: 'world2-art', query: '?level=1-1&fixture=world2' },
+  // The Ferrier's room, one capture per round: the quay and her first berth, the hall and the load,
+  // and the last round in its golden evening.
+  { name: '2-B', query: '?level=2-B&x=80&y=306' },
+  { name: '2-B-round-2', query: '?level=2-B&x=914&y=306' },
+  { name: '2-B-round-3', query: '?level=2-B&x=1810&y=306' },
   // The Relic Vault: the secret level's amethyst palette, with the Echo Goggles badge top-left.
   { name: '1-S', query: '?level=1-S' },
   // The Clockwork Baron (FISTS), one capture per round, driven by the `?phase=` debug key rather than

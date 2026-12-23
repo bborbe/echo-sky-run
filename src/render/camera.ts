@@ -35,6 +35,17 @@ export const CAMERA_DEADZONE_X = 16
 /** The camera scrolls vertically once Pip is this close to the top or bottom edge. */
 export const CAMERA_MARGIN_Y = 48
 
+/** How near Pip may come to the top of a view that keeps a line in the picture under him (`keepY`). */
+export const CAMERA_KEEP_MARGIN_Y = 16
+
+/** How near Pip may come to the left edge of a view that is held over to the right (`keepRight`). */
+export const CAMERA_KEEP_MARGIN_X = 40
+
+/** The share of the way over to `keepRight`, and back, that the view covers per 60 Hz frame. */
+export const CAMERA_EASE_X = 0.09
+/** And never faster than this many px per frame: a little over a sprint. */
+export const CAMERA_GLIDE_X = 4
+
 /**
  * Where Pip's feet rest on screen while he stands, measured down from the view's top: nine of the
  * view's fourteen tiles. The margin alone only scrolls when he is three tiles from an edge, so on a
@@ -83,6 +94,8 @@ export class Camera {
   x = 0
   /** Top edge of the view, in world pixels. */
   y = 0
+  /** How far `x` is held over to the right of where Pip alone would have it. */
+  private over = 0
   /** True until the first grounded update after a reset, which frames Pip on the rest line at once. */
   private unsettled = true
 
@@ -103,7 +116,14 @@ export class Camera {
   reset(): void {
     this.x = 0
     this.y = 0
+    this.over = 0
     this.unsettled = true
+  }
+
+  /** Let go of the shift over to the right at once — a respawn starts from Pip's plain framing. */
+  resetShift(): void {
+    this.x -= this.over
+    this.over = 0
   }
 
   /**
@@ -121,6 +141,14 @@ export class Camera {
    * frame on the edge margin alone. `dt` is the time since the last update in 60 Hz frames: the
    * renderer draws faster than the simulation steps, and the ease must cover the same ground per
    * second on a 120 Hz display as on a 60 Hz one.
+   *
+   * `keepY` is a line that is to stay in the picture however high he jumps: the deck of the ferry he is about
+   * to land on. The view then follows him up only until the line lies at its bottom edge, and past that only
+   * to keep him `CAMERA_KEEP_MARGIN_Y` under its top. Absent, nothing changes.
+   *
+   * `keepRight` is an x that is to be in the picture to his right: the end of the boss's face while Pip waits on
+   * his deck. The view glides over as far as it must, never so far that Pip comes nearer than
+   * `CAMERA_KEEP_MARGIN_X` to its left edge, and glides back once it is gone. Absent, nothing changes.
    */
   update(
     playerX: number,
@@ -131,15 +159,27 @@ export class Camera {
     vx = 0,
     settles = false,
     dt = 1,
+    keepY?: number,
+    keepRight?: number,
   ): void {
     const lean = this.leadPx * clamp(vx / CAMERA_LEAD_RAMP, -1, 1)
     const focus = playerX + PLAYER_W / 2 + lean
-    const viewCentre = this.x + this.viewW / 2
+    const from = this.x - this.over
+    const viewCentre = from + this.viewW / 2
 
-    let wantX = this.x
+    let wantX = from
     if (focus > viewCentre + CAMERA_DEADZONE_X) wantX = focus - CAMERA_DEADZONE_X - this.viewW / 2
     else if (focus < viewCentre - CAMERA_DEADZONE_X) wantX = focus + CAMERA_DEADZONE_X - this.viewW / 2
     this.x = clamp(wantX, 0, Math.max(0, worldW - this.viewW))
+    if (keepRight !== undefined || this.over !== 0) {
+      const most = Math.max(0, worldW - this.viewW) - this.x
+      const over = keepRight === undefined ? 0 : clamp(Math.min(keepRight - this.viewW, playerX - CAMERA_KEEP_MARGIN_X) - this.x, 0, most)
+      const gap = over - this.over
+      const share = gap * (1 - Math.pow(1 - CAMERA_EASE_X, Math.max(dt, 0)))
+      const glide = CAMERA_GLIDE_X * Math.max(dt, 0)
+      this.over = Math.abs(gap) < 0.25 ? over : Math.min(most, this.over + clamp(share, -glide, glide))
+      this.x += this.over
+    }
 
     const top = playerY
     const bottom = playerY + playerH
@@ -155,6 +195,7 @@ export class Camera {
     // edge than the margin, and in the air it is the only thing that moves the view.
     if (bottom > wantY + VIEW_H - CAMERA_MARGIN_Y) wantY = bottom - (VIEW_H - CAMERA_MARGIN_Y)
     else if (top < wantY + CAMERA_MARGIN_Y) wantY = top - CAMERA_MARGIN_Y
+    if (keepY !== undefined && wantY < keepY - VIEW_H) wantY = Math.min(keepY - VIEW_H, Math.max(wantY, top - CAMERA_KEEP_MARGIN_Y))
     this.y = clamp(wantY, 0, Math.max(0, worldH - VIEW_H))
   }
 }

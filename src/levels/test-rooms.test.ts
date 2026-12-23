@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_CATALOGUE } from './catalogue.ts'
+import { findLevel, LEVEL_CATALOGUE } from './catalogue.ts'
 import { MAP_NODE_IDS, mapNodes } from './map.ts'
 import { resolveLevel } from './resolve.ts'
 import { TEST_ROOMS, findTestRoom, isTestRoomId } from './test-rooms.ts'
@@ -114,7 +114,7 @@ describe('the test rooms', () => {
 
   it('gives no other room the momentum flag', () => {
     // The Hook-Gull only locks on to a MOVING Echo; the cargo rooms and levels 2-1 to 2-4 are about riding one.
-    const riding = ['test-momentum-echo', 'test-hook-gull', 'test-cargo', 'test-riding', 'test-rising', 'test-2-1', 'test-2-2', 'test-2-3', 'test-2-4', 'test-harbour-joined']
+    const riding = ['test-momentum-echo', 'test-hook-gull', 'test-cargo', 'test-riding', 'test-rising', 'test-2-1', 'test-2-2', 'test-2-3', 'test-2-4', 'test-harbour-joined', 'test-ferrier']
     for (const room of TEST_ROOMS) {
       if (riding.includes(room.id)) continue
       expect(room.echoMomentum).toBeUndefined()
@@ -194,6 +194,20 @@ describe('the test rooms', () => {
     // No pistons: the room is the fight's arena, nothing else.
     expect(cells.includes('p')).toBe(false)
     expect(cells.includes('q')).toBe(false)
+  })
+
+  it('resolves the ferry’s room from its debug id: three flags, two walls, Nimbus and the new boss', () => {
+    const room = findTestRoom('test-ferrier')
+    expect([room?.boss, room?.bossId, room?.echoMomentum, room?.echoByRunKey]).toEqual([true, 'ferry', true, true])
+    expect(resolveLevel('test-ferrier').kind).toBe('test')
+    const rows = room?.rows ?? []
+    expect([rows.length, rows[0]?.length]).toEqual([24, 196])
+    const cells = rows.join('')
+    for (const [ch, count] of [['S', 1], ['C', 3], ['n', 1], ['F', 1]] as const) expect(cells.split(ch).length - 1, ch).toBe(count)
+    // Level 2-B is the same room and the same ferry.
+    expect(findLevel('2-B')?.bossId).toBe('ferry')
+    expect(findLevel('2-B')?.rows).toEqual(rows)
+    expect([findLevel('2-B')?.echoMomentum, findLevel('2-B')?.echoByRunKey, findLevel('2-B')?.music]).toEqual([true, true, 'ferrier'])
   })
 
   it('resolves the Echo gym from its debug id, so `?level=test-echo-gym` loads that room', () => {

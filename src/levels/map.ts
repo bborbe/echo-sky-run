@@ -11,6 +11,7 @@
  * is adding an area rather than growing a single path.
  */
 import { LEVEL_CATALOGUE, findLevel } from './catalogue.ts'
+import { LEVEL_2_B_ID } from './level2-B.level.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
 import { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH } from './world-paths.ts'
 import { hasClearTime, isBaronDefeated, isSkipped, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
@@ -42,14 +43,16 @@ const WORLD1_SPOTS: readonly MapSpot[] = [
 ]
 
 /**
- * World 2's four spots: the same climb, with the branch corner left empty because world 2 has no
- * branch level — its secret exit is a door inside a level, not a node on the map.
+ * World 2's spots: the same climb as world 1's, with the branch corner left empty because world 2 has
+ * no branch level — its secret exit is a door inside a level, not a node on the map. The fifth is the
+ * Ferrier's berth, on the left below 2-3 as 1-B sits below 1-3.
  */
 const WORLD2_SPOTS: readonly MapSpot[] = [
   { fx: 0.2, fy: 0.8 },
   { fx: 0.63, fy: 0.62 },
   { fx: 0.63, fy: 0.38 },
   { fx: 0.2, fy: 0.19 },
+  { fx: 0.2, fy: 0.49 },
 ]
 
 /** World 3's four spots: the same climb as World 2's, with no branch node. */
@@ -135,7 +138,7 @@ export const WORLD1_AREA: MapArea = {
   ],
 }
 
-/** World 2's area: the momentum world's four levels, in a straight climb with no branch. */
+/** World 2's area: the momentum world's levels, in a straight climb with no branch. */
 export const WORLD2_AREA: MapArea = {
   world: '2',
   heading: 'WORLD 2',
@@ -274,25 +277,28 @@ export function continueLevel(id: string, unlocked: (levelId: string) => boolean
 }
 
 /**
- * The levels that open once `id` is cleared or skipped: the next one on its own path, and after the
- * Clockwork Baron the first level of World 2, World 3 and World 4. Empty when nothing follows.
+/**
+ * The levels that open once `id` is cleared or skipped: the next one on its own path, and after a world's
+ * boss the first level of the next world: the Baron opens World 2, the Ferrier World 3. Empty when nothing
+ * follows.
  *
  * This is not `nextLevelId`: that ends with the world, so the Baron still leads to the ending and never to a
  * CONTINUE into another world.
  *
- * TEMPORARY: World 3's and World 4's first levels open on the Baron exactly as World 2's does. World 3's moves
- * to World 2's boss once 2-B can be reached, and World 4's to World 3's boss, the Prism Keeper, once he can be.
+ * TEMPORARY: World 4's first level opens on the Baron as well. It moves to World 3's boss, the Prism Keeper,
+ * once he can be reached.
  */
 export function openedBy(id: string): readonly string[] {
-  if (id === LEVEL_BARON_ID) return [WORLD2_PATH[0], WORLD3_PATH[0], WORLD4_PATH[0]]
+  if (id === LEVEL_BARON_ID) return [WORLD2_PATH[0], WORLD4_PATH[0]]
+  if (id === LEVEL_2_B_ID) return [WORLD3_PATH[0]]
   const next = nextLevelId(id)
   return next === null ? [] : [next]
 }
 
 /**
- * A save from before the Baron opened World 2, World 3 and World 4, brought up to date: with him beaten or
- * skipped, 2-1, 3-1 and 4-1 are open. Returns the same object when there is nothing to add, so a caller
- * can skip the write.
+ * A save from before the Baron opened World 2 and World 4, brought up to date: with him beaten or skipped,
+ * 2-1 and 4-1 are open. For a while he opened 3-1 too; a save that got it then keeps it, because nothing
+ * ever closes a level. Returns the same object when there is nothing to add, so a caller can skip the write.
  */
 export function openEarnedWorlds(save: Save): Save {
   const past = isBaronDefeated(save) || hasClearTime(save, LEVEL_BARON_ID) || isSkipped(save, LEVEL_BARON_ID)
