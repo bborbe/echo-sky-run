@@ -126,12 +126,31 @@ function buildRows(): readonly string[] {
 export const LEVEL_ROWS = buildRows()
 
 /**
- * The dark cave as the kit draws it, with no artwork of its own yet. One lamp and the amber
- * crystals under it are the map's: they mark the lane's right half, where the ghost of step 2 works.
+ * The cave's look for this room, from dark to light. Amber falls where he is to go or to leave a ghost, rose is what
+ * bites, violet and cyan are the cave. The church is seen from the first screen on, small and dim, and stands nearer
+ * and brighter in every part; its great window is behind the last door.
  */
 const ART_KIT: PrismKit = {
   name: 'prism-hollow',
   superSign: true,
+  bareShore: true,
+  liveSlimes: true,
+  cathedral: {
+    batWindow: { col: CATHEDRAL.roomLast, fromRow: CATHEDRAL.ledge - 2, toRow: CATHEDRAL.ledge - 1 },
+    ghostSpot: { fromCol: 24.75, toCol: 28, floorRow: CATHEDRAL.floor2, rows: CATHEDRAL.laneRows },
+    passBoards: [{ col: 22.1, row: 16.2 }],
+    church: [
+      { col: 3.6, footRow: 30, height: 74, light: 0.3 },
+      { col: 36.4, footRow: 25, height: 112, light: 0.55 },
+      { col: 57.5, footRow: 26.5, height: 150, light: 0.85 },
+    ],
+    sunDoor: {
+      col: CATHEDRAL.door,
+      hole: { fromCol: CATHEDRAL.hole, toCol: CATHEDRAL.hole, fromRow: CATHEDRAL.hallFloor, toRow: CATHEDRAL.lowerFloor - 1 },
+      nave: { fromCol: CATHEDRAL.door + 1, toCol: COLS - 3, fromRow: CATHEDRAL.hallFloor - 12, toRow: CATHEDRAL.hallFloor - 1 },
+      windowCol: 78.6,
+    },
+  },
   clockDoors: true,
   slabWalls: true,
   gemCoins: true,
@@ -139,9 +158,33 @@ const ART_KIT: PrismKit = {
     { fromCol: CATHEDRAL.pocket, toCol: CATHEDRAL.pocket, fromRow: CATHEDRAL.corridorFloor, toRow: CATHEDRAL.floor2 - 1, end: 'lit' },
     { fromCol: CATHEDRAL.hole, toCol: CATHEDRAL.hole, fromRow: CATHEDRAL.hallFloor, toRow: CATHEDRAL.lowerFloor - 1, end: 'lit' },
   ],
+  airs: [{ fromCol: CATHEDRAL.slime, toCol: CATHEDRAL.gapLast, fromRow: CATHEDRAL.floor2 - 1, toRow: CATHEDRAL.floor2 - 1, light: 'up' }],
   decor: [
-    { kind: 'chain', col: CATHEDRAL.sweepLast - 1.1, row: CATHEDRAL.floor2 - 4, length: 14, lamp: 'amber' },
+    // Step 1, the darkest: violet, and one cyan lamp over the way out.
+    { kind: 'chain', col: 6.2, row: 23, length: 14, lamp: 'violet' },
+    { kind: 'crystals', col: 1.7, floorRow: CATHEDRAL.floor1, height: 26, tint: 'violet' },
+    { kind: 'crystals', col: 12.6, floorRow: CATHEDRAL.floor1, height: 14, tint: 'violet' },
+    { kind: 'chain', col: 9.5, row: 9, length: 22, lamp: 'violet' },
+    { kind: 'chain', col: 16.6, row: 12, length: 4, lamp: 'cyan' },
+    // Step 2: the lamp and its crystals, in amber.
+    { kind: 'chain', col: CATHEDRAL.sweepLast - 1.4, row: CATHEDRAL.floor2 - 5, length: 28, lamp: 'amber' },
     { kind: 'crystals', col: CATHEDRAL.sweepLast - 2, floorRow: CATHEDRAL.floor2, height: 9, tint: 'amber' },
+    // Step 3, rose: a warning, and a lamp over the place where a ghost draws the bats.
+    { kind: 'chain', col: 31.2, row: 15, length: 26, lamp: 'rose' },
+    { kind: 'crystals', col: 34, floorRow: CATHEDRAL.floor2, height: 22, tint: 'rose' },
+    { kind: 'crystals', col: 30.7, floorRow: CATHEDRAL.floor2, height: 13, tint: 'violet' },
+    { kind: 'chain', col: 39.5, row: 15, length: 12, lamp: 'rose' },
+    // Step 4: the cave's own cyan stays below; above it is amber, brighter towards the door.
+    { kind: 'chain', col: 48.4, row: 16, length: 10, lamp: 'cyan' },
+    { kind: 'sling', col: CATHEDRAL.stairsFirst, row: 25, tiles: 3 },
+    { kind: 'sling', col: CATHEDRAL.stairsFirst, row: 28, tiles: 3 },
+    { kind: 'sling', col: CATHEDRAL.stairsFirst, row: 31, tiles: 3 },
+    { kind: 'sling', col: CATHEDRAL.stairsFirst, row: 34, tiles: 3 },
+    { kind: 'crystals', col: 56, floorRow: CATHEDRAL.lowerFloor, height: 16, tint: 'cyan' },
+    { kind: 'crystals', col: 64.5, floorRow: CATHEDRAL.lowerFloor, height: 20, tint: 'cyan' },
+    { kind: 'crystals', col: 54.2, floorRow: CATHEDRAL.ledge, height: 18, tint: 'amber' },
+    { kind: 'chain', col: 66.5, row: 16, length: 16, lamp: 'amber' },
+    { kind: 'chain', col: 70.4, row: 15, length: 30, lamp: 'amber' },
   ],
 }
 

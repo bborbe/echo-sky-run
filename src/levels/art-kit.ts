@@ -299,7 +299,26 @@ export interface PrismKit {
   readonly airs?: readonly PrismAir[]
   /** True to leave the giant glowcaps off the painted shore: near a high ledge they pass for something to bounce on. */
   readonly bareShore?: boolean
+  /** What only the cathedral of 3-4 has: open lifts, the bats' window, the wall's board, the far church, the sun behind the door. */
+  readonly cathedral?: CathedralArt
   readonly decor?: readonly PrismDecor[]
+}
+
+/** The look and the sounds of 3-4's own things. Cells are tiles; fractions are allowed where nothing says otherwise. */
+export interface CathedralArt {
+  /**
+   * The window two Glow-Bats hang in, one over the other: whole cells. Its frame says whether they are at home, how
+   * long they are still away, and that they are about to be back.
+   */
+  readonly batWindow: { readonly col: number; readonly fromRow: number; readonly toRow: number }
+  /** The stretch of floor under the moving wall where a ghost can be left. */
+  readonly ghostSpot: { readonly fromCol: number; readonly toCol: number; readonly floorRow: number; readonly rows: number }
+  /** Boards that show how a warp passes the moving wall and pulls the slime away, by their top-left corners. */
+  readonly passBoards: readonly { readonly col: number; readonly row: number }[]
+  /** The cathedral far off, nearer and brighter from part to part: its middle, its foot in tiles, and its height in px. */
+  readonly church: readonly { readonly col: number; readonly footRow: number; readonly height: number; readonly light: number }[]
+  /** The switch-started door the sun stands behind, by its column; the hole its light falls down; and the nave behind it, whole cells. */
+  readonly sunDoor: { readonly col: number; readonly hole: TileRegion; readonly nave: TileRegion; readonly windowCol: number }
 }
 
 /**

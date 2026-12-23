@@ -441,11 +441,13 @@ describe('the room', () => {
     expect(signLineDone(findTestRoom(ID), gone * TILE, [])).toBe(true)
   })
 
-  it('is asked for by this room alone, of all levels and test rooms', () => {
+  it('is asked for by this room alone, and in part by 3-4, of all levels and test rooms', () => {
+    // 3-4 has the same slime, and light in its gap; its own test holds the list.
+    const shared = (id: string, ask: keyof PrismKit): boolean => id === 'test-cathedral' && (ask === 'liveSlimes' || ask === 'airs')
     const asks: (keyof PrismKit)[] = ['liveSlimes', 'guards', 'weightGates', 'plateWires', 'airs', 'caption', 'leapBoards']
     const others: readonly (readonly [string, ArtKit | undefined])[] = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((e) => e.id !== ID).map((e) => [e.id, e.artKit])
     expect(others.length).toBeGreaterThan(20)
-    for (const [id, kit] of others) for (const ask of asks) expect((kit as PrismKit | undefined)?.[ask], `${id} ${ask}`).toBeUndefined()
+    for (const [id, kit] of others) for (const ask of asks) if (!shared(id, ask)) expect((kit as PrismKit | undefined)?.[ask], `${id} ${ask}`).toBeUndefined()
     for (const ask of [...asks, 'gemCoins', 'bareShore'] as const) expect(KIT[ask], ask).toBeTruthy()
   })
 })

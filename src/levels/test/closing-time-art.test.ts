@@ -725,7 +725,7 @@ describe('only a room that asks gets any of it', () => {
   // 3-3 and 3-4 ask for a few of the same things; their own tests hold the lists.
   const SHARED: Readonly<Record<string, readonly (keyof PrismKit)[]>> = {
     'test-reflections': ['gemCoins', 'bareShore'],
-    'test-cathedral': ['clockDoors', 'slabWalls', 'gemCoins', 'shafts'],
+    'test-cathedral': ['clockDoors', 'slabWalls', 'gemCoins', 'shafts', 'bareShore'],
   }
 
   it('is asked for by this room, and in part by 3-3 and 3-4, of all levels and test rooms', () => {
