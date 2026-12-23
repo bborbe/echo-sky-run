@@ -13,8 +13,7 @@ import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { CAMERA_DEADZONE_X } from '../../render/camera.ts'
 import { simRulesFor } from '../sim-rules.ts'
 import { footBound } from './reflections-bound.ts'
-import { guardTries, NO_PILLAR, randomTries, seeded, WAY_FROM, WAY_PAST } from './reflections-guard.ts'
-import { highestInHole } from './reflections-hole.ts'
+import { guardTries, NO_PILLAR, randomTries, WAY_FROM, WAY_PAST } from './reflections-guard.ts'
 import { ReflectionsPlayer } from './reflections-player.ts'
 import { wayThroughTunnel } from './reflections-tunnel.ts'
 import { LEVEL_ROWS, REFLECTIONS } from './test-reflections.level.ts'
@@ -27,6 +26,8 @@ const STILL = { ...NO_INPUT, echoPressed: false }
 // The searches take one to three seconds each on a free machine, and every other test here is far quicker: a slow one
 // gets the time.
 const SEARCH_MS = 60_000
+/** Random tries at step 4's guard: a short look here, thousands in the slow file. */
+const TRIES = 1000
 const SIZES = [['Small', SMALL_H], ['Super', SUPER_H]] as const
 
 function put(sim: SimState, x: number, feet: number, height: number): void {
@@ -42,9 +43,8 @@ describe('step 2, the tunnel', () => {
     expect(shut.states).toBeGreaterThan(20_000)
     expect(shut.hits).toBeGreaterThan(100)
     expect(shut.furthest).toBeLessThan((C.tunnelLast + 0.5) * TILE)
-    // Neither would do alone, and with both gone it is open.
+    // With both gone it is open. That neither would do alone against a Small Pip is in the slow file.
     expect(wayThroughTunnel(height, 32, []).way).toBe('through')
-    if (height === SMALL_H) for (const home of C.slimes2) expect(wayThroughTunnel(height, 32, [home]).way, `only ${home.col}`).not.toBeNull()
   }, SEARCH_MS)
 
   // A slime needs 18 frames to be a danger to somebody it has just seen, and a warp can bring him from out of its sight.
@@ -106,10 +106,7 @@ describe('step 2, the tunnel', () => {
 })
 
 describe('step 5, the plate', () => {
-  const plateRight = (C.plate5.col + 1) * TILE
-  /** The furthest right a ghost on the plate reaches. */
-  const RIGHT = plateRight + ECHO_W - 0.01
-  /** The open shaft, shut at the gate's floor: the search after this one is about it. */
+  /** The open shaft, shut at the gate's floor: that it is too high is in the slow file. */
   const SHAFT = Array.from({ length: C.shaftLast5 - C.shaftFirst5 + 1 }, (_, i) => ({ col: C.shaftFirst5 + i, row: C.gateFloor5 }))
 
   it('is too long a way round for a ghost on the plate, by more than a second', () => {
@@ -117,12 +114,6 @@ describe('step 5, the plate', () => {
     expect(frames).toBeGreaterThanOrEqual(ECHO_LIFE_F + 60)
     expect(frames).toBeLessThan(600)
   })
-
-  it('and the open shaft is too high to get up from there, by more than a tile', () => {
-    const { highest, states } = highestInHole({ height: SMALL_H, top: C.plate5.row * TILE - 3.99, right: RIGHT, fine: 0.5 })
-    expect(states).toBeGreaterThan(100_000)
-    expect(highest - C.gateFloor5 * TILE).toBeGreaterThan(TILE)
-  }, SEARCH_MS)
 
   it.each(SIZES)('and a ghost in the open shaft is a step up to the gate for a %s Pip, with a quarter of a second for the tap', (_, height) => {
     const taps: number[] = []
@@ -200,7 +191,7 @@ describe('step 5, the plate', () => {
       }
     }
     expect(closest).toBeGreaterThan(1)
-  })
+  }, SEARCH_MS)
 })
 
 describe('step 3, the bridge', () => {
@@ -320,11 +311,11 @@ describe('step 4, the guard over the shaft', () => {
   it('would be without the pillar he has to go round, which the guard walks straight over', () => {
     const map = parseLevel(NO_PILLAR)
     expect(PLANS.some(([from, wait, at, gap]) => lureAndRun(from, wait, at, gap, SMALL_H, map))).toBe(true)
-    expect(randomTries(NO_PILLAR, 2, 5000)).toBeGreaterThan(5)
+    expect(randomTries(NO_PILLAR, 2, TRIES)).toBeGreaterThan(0)
   })
 
   it('is not beaten by holding right and jumping three times at random', () => {
-    expect(randomTries(LEVEL_ROWS, 2, 5000)).toBe(0)
+    expect(randomTries(LEVEL_ROWS, 2, TRIES)).toBe(0)
   })
 
   // The step is not proven: this is a way past the guard without a ghost, in the real simulation.
@@ -334,7 +325,7 @@ describe('step 4, the guard over the shaft', () => {
     expect(guardTries(LEVEL_ROWS, WAY_FROM)([WAY_PAST[0]])).toBe(false)
   })
 
-  it('and hardly by any others: two places to start from, four of thirty changes by one frame, one in a thousand with every length a little off', () => {
+  it('and hardly by any others: two places to start from, and four of thirty changes by one frame', () => {
     const past = guardTries(LEVEL_ROWS, WAY_FROM)
     const places: number[] = []
     for (let i = -64; i <= 64; i++) if (guardTries(LEVEL_ROWS, WAY_FROM + i / 64)(WAY_PAST)) places.push(i)
@@ -342,10 +333,6 @@ describe('step 4, the guard over the shaft', () => {
     let changed = 0
     for (let i = 0; i < WAY_PAST.length; i++) for (const by of [-1, 1]) if (past(WAY_PAST.map((n, k) => (k === i ? n + by : n)))) changed += 1
     expect(changed).toBe(4)
-    const random = seeded(1)
-    let off = 0
-    for (let i = 0; i < 4000; i++) if (past(WAY_PAST.map((n) => n + Math.floor(random() * 3) - 1))) off += 1
-    expect(off).toBeLessThanOrEqual(4)
   })
 
   it('stays over the ghost he leaves on the ledge, and there is a second and a half of it left when he is through', () => {
