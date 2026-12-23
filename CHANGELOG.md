@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: the first plain room of level 3-3 "Reflections" is playable at `?level=test-reflections`, unlisted: four Mirror-Slimes that leap to where Pip warped away from, first to watch, then out of a neck, home onto a plate, and into Pip's own place on one. A level can place an Echo switch by its cell (`plates`), for a plate that lies under a slime's home; without it nothing changes.
+
 - feat: the 3-1 test room `?level=test-leave-a-light` gets its Prism Hollow artwork and sound: a glow seed has its own mint picture and its own two sounds (`seed-taken`, `seed-gate`), and the lock on its gate wears the same picture; the sign board shows leaving the ghost, the drop and the return, and the warp hint moves below Pip so it never covers the board; the three wells are told apart by light colour (warm amber, rose), beam colour, slung slabs and decoration; a Spike-Beetle in the cave wears a crown of thorns and a rose glow; Pip growing Super at the midpoint flag shows a short `SUPER` sign; and after a warp back from a lit well the light is seen climbing the shaft to the rim.
 
 - feat: the first plain room of level 3-1 "Leave a Light" is playable at `?level=test-leave-a-light`, unlisted. A glow well's treasure can be a glow seed placed by coordinates (its gate stays open once taken), and a test room can declare its own sign text.

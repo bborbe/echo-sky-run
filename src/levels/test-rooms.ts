@@ -33,6 +33,8 @@
  * `warp`, `oneEcho` and its glow wells.
  * `test-leave-a-light` is level 3-1's plain room, "Leave a Light": four wells, two of them with glow seeds,
  * and its own sign text. It declares `warp`, `oneEcho` and its glow wells.
+ * `test-reflections` is level 3-3's plain room, "Reflections": five steps with four Mirror-Slimes, two plates with
+ * their gates and a Chaser-Bot. It declares `warp`, `oneEcho`, one glow well and one plate placed by its cell.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
  * `test-cargo` is the moving cargo's: a shuttle, a lift, and a hoist an Echo rides under.
  * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from
