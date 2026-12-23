@@ -108,8 +108,8 @@ describe('test-2-3', () => {
     expect(run.hurtF > 0 || run.sim.deaths > 0).toBe(true)
   })
 
-  it('shows HOLD UP TO CLIMB when he jumps at the hint stone before the first net', () => {
-    expect(LEVEL_META.hint).toBe('HOLD UP TO CLIMB')
+  it('says how to climb and how to leap off when he jumps at the hint stone before the first net', () => {
+    expect(LEVEL_META.hint).toBe('HOLD UP TO CLIMB,  ← OR → AND JUMP TO LEAP OFF')
     const run = standingAt(8 * TILE + 2, DOCK_ROW)
     expect(run.sim.hintSeen).toBe(false)
     run.wait(20, { jump: true })

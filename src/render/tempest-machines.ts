@@ -85,12 +85,17 @@ export interface MachineMap {
 
 const isWater = (ch: string): boolean => ch === WATER || ch === FLOW_RIGHT || ch === FLOW_LEFT || ch === SPARK_EEL
 
-/** Water as it is seen: a coin that lies in a pool has its own tile, and the pool goes on behind it. */
+/**
+ * Water as it is seen: a coin that lies in a pool has its own tile, and the pool goes on behind it. With open air over
+ * the coin there is none: the simulation has no water in that tile, and who swims there floats a tile lower.
+ */
 function wet(map: TileMap, col: number, row: number): string | null {
   if (row < 0 || row >= map.rows || col < 0 || col >= map.cols) return null
   const ch = tileAt(map, col, row)
   if (isWater(ch)) return ch
-  if (ch !== RELIC_COIN) return null
+  if (ch !== RELIC_COIN || row === 0) return null
+  const above = tileAt(map, col, row - 1)
+  if (!isWater(above) && !isSolid(above)) return null
   for (const side of [-1, 1]) {
     const beside = tileAt(map, col + side, row)
     if (isWater(beside)) return beside
@@ -315,6 +320,7 @@ export class TempestMachines {
     }
     for (let i = 0; i < Math.min(PAIR_SIGNS.length, state.switches.switches.length); i++) for (const held of [false, true]) this.platePicture(i, held)
     if ((state.timedDoors ?? []).length > 0) this.shutterFoot(TILE - 2 * JAMB)
+    for (const cargo of state.cargo ?? []) if (cargo.spec.look !== 'ship') this.blockPicture(Math.round(cargo.w), heightOf(cargo))
     for (const run of found.marked) this.strip(run.dir > 0 ? 'flow-right' : 'flow-left', FLOW_GAP, 7)
     for (const run of found.flow) if (run.surface === true) this.strip(run.dir > 0 ? 'wave-right' : 'wave-left', CREST_GAP, FLOW_WAVE.length)
     if (found.still.some((run) => run.surface === true)) this.strip('still-wave', WAVE_GAP, 3)
@@ -433,7 +439,8 @@ export class TempestMachines {
     }
     for (const post of postsOf(eel)) {
       const n = Math.min(POST_LAMPS, Math.floor((post.h - 2) / 4))
-      const lit = Math.round((lamps / POST_LAMPS) * n)
+      // A short post has fewer lamps; the last one still waits for the announcement.
+      const lit = Math.floor((lamps / POST_LAMPS) * n)
       for (let i = 0; i < n; i++) rect(ctx, i >= lit ? P.pipeDark : phase === 'shock' ? '#FFFFFF' : phase === 'announcement' || i === n - 1 ? T.hazard : T.glassLit, post.x + 1, post.y + post.h - 4 - i * 4, POST_W - 2, 3)
     }
     // It lives in the middle of its stretch, and hangs there against the current. It never leaves the water.
@@ -496,7 +503,7 @@ export class TempestMachines {
     const { switches: field, player } = state
     const pip = { x: player.x, y: player.y, w: PLAYER_W, h: player.h }
     field.switches.forEach((sw, i) => {
-      if (seen(sw.x, sw.y - TILE, sw.w, sw.h + TILE)) this.drawSwitch(ctx, state, sw, i, switchPressed(sw, pip, state.echoes, state.enemies))
+      if (seen(sw.x, sw.y - TILE, sw.w, sw.h + TILE)) this.drawSwitch(ctx, state, sw, i, switchPressed(sw, pip, starts(state, sw) ? [] : state.echoes, starts(state, sw) ? [] : state.enemies))
     })
     for (const door of field.doors) if (seen(door.x, door.y, door.w, door.h)) this.drawGate(ctx, door, signOf(state, door))
   }
@@ -514,7 +521,7 @@ export class TempestMachines {
     rect(ctx, held ? INK.echoRim : INK.echo, sw.x + 3, foot - 6 - up, 10, up)
     if (!held) rect(ctx, INK.echoRim, sw.x + 4, foot - 6 - up, 5, 1)
     if (!held) rect(ctx, INK.echoDeep, sw.x + 3, foot - 8, 10, 1)
-    // The sign hangs where Pip or an Echo on the button does not cover it, when there is room.
+    // The sign hangs over whoever is as tall as Pip, when there is room. An Echo's timer covers it; its gate shows it, lit.
     const col = Math.floor(sw.x / TILE)
     const row = Math.floor(sw.y / TILE)
     const free = [1, 2].every((k) => row - k >= 0 && !isSolid(tileAt(state.map, col, row - k)))
@@ -624,29 +631,41 @@ export class TempestMachines {
     const x = Math.round(cargo.prevX + (cargo.x - cargo.prevX) * alpha)
     const y = Math.round(cargo.prevY + (cargo.y - cargo.prevY) * alpha)
     const w = Math.round(cargo.w)
-    const h = cargo.spec.look === 'pallet' ? 6 : Math.round(cargo.h)
+    const h = heightOf(cargo)
     if (y > camY) {
       for (const cx of w > 20 ? [x + 3, x + w - 5] : [x + Math.floor(w / 2) - 1]) {
         rect(ctx, P.pipeDark, cx, camY, 2, y - camY)
         rect(ctx, P.pipeLit, cx, camY, 1, y - camY)
       }
     }
-    rect(ctx, OUTLINE, x, y, w, h)
-    rect(ctx, T.lip, x, y, w, 1)
-    rect(ctx, T.wet, x + 1, y + 1, w - 2, 1)
-    if (h <= 6) {
-      rect(ctx, T.grate, x + 1, y + 2, w - 2, 3)
-      for (let i = 3; i < w - 2; i += 4) rect(ctx, T.hole, x + i, y + 3, 2, 1)
-      return
-    }
-    rect(ctx, T.trimLit, x + 1, y + 2, w - 2, h - 3)
-    rect(ctx, T.trimDark, x + 2, y + 3, w - 3, h - 4)
-    rect(ctx, T.body, x + 2, y + 3, w - 4, h - 5)
-    for (const [rx, ry] of [[4, 5], [w - 5, 5], [4, h - 5], [w - 5, h - 5]]) rect(ctx, T.trimLit, x + rx, y + ry, 1, 1)
-    for (let i = 0; i < w - 2; i++) for (let j = 0; j < 4; j++) rect(ctx, Math.floor((i + j) / 4) % 2 === 0 ? T.hazard : T.hazardDark, x + 1 + i, y + h - 5 + j, 1, 1)
+    ctx.drawImage(this.blockPicture(w, h), x, y)
+  }
+
+  private blockPicture(w: number, h: number): HTMLCanvasElement {
+    return this.picture(`block ${w} ${h}`, w, h, (c) => paintBlock(c, w, h))
   }
 }
 
+/** A plate, when it is no thicker than one, or a block with a striped foot, its corner at (0, 0). */
+function paintBlock(ctx: Ctx, w: number, h: number): void {
+  rect(ctx, OUTLINE, 0, 0, w, h)
+  rect(ctx, T.lip, 0, 0, w, 1)
+  rect(ctx, T.wet, 1, 1, w - 2, 1)
+  if (h <= PLATE_H) {
+    rect(ctx, T.grate, 1, 2, w - 2, 3)
+    for (let i = 3; i < w - 2; i += 4) rect(ctx, T.hole, i, 3, 2, 1)
+    return
+  }
+  rect(ctx, T.trimLit, 1, 2, w - 2, h - 3)
+  rect(ctx, T.trimDark, 2, 3, w - 3, h - 4)
+  rect(ctx, T.body, 2, 3, w - 4, h - 5)
+  if (w >= 12) for (const [rx, ry] of [[4, 5], [w - 5, 5], [4, h - 5], [w - 5, h - 5]]) rect(ctx, T.trimLit, rx, ry, 1, 1)
+  for (let i = 0; i < w - 2; i++) for (let j = 0; j < 4; j++) rect(ctx, Math.floor((i + j) / 4) % 2 === 0 ? T.hazard : T.hazardDark, 1 + i, h - 5 + j, 1, 1)
+}
+
+/** How thick a hanging plate is drawn. */
+const PLATE_H = 6
+const heightOf = (cargo: Cargo): number => (cargo.spec.look === 'pallet' ? PLATE_H : Math.round(cargo.h))
 /** The width of a door's jamb. */
 const JAMB = 4
 /** How far a shutter has lifted when its door opens. */
@@ -665,6 +684,12 @@ function postsOf(eel: Eel): readonly { readonly x: number; readonly y: number; r
     const top = Math.min(...ys) + 3
     return { x: i === 0 ? x : x + TILE - POST_W, y: top, h: Math.max(...ys) + TILE - top }
   })
+}
+
+/** True for a switch that only starts a timed door: nobody but Pip can press it. */
+function starts(state: WorldState, sw: EchoSwitch): boolean {
+  const pairs = (door: Pick<Door, 'x' | 'w'>): boolean => switchOf(state.switches, door) === sw
+  return !state.switches.doors.some(pairs) && (state.timedDoors ?? []).some((door) => door.switched === true && pairs(door))
 }
 
 /** The number of the sign a door shares with its switch: the simulation's own pairing. */

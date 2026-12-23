@@ -1,7 +1,6 @@
 // What the machines of Tempest Works show, read off the drawn picture and held against the simulation's own clocks.
 //
-// Node has no canvas, so the test brings one that keeps real pixels: enough of one for rectangles and copies, which is
-// all this drawing uses.
+// The real painter's part, that all of this is called and in the right order, is `tempest-painter.test.ts`.
 
 import { beforeEach, describe, expect, it } from 'vitest'
 import { EEL_CALM_F, EEL_PERIOD_F, SAW_CUT_F, SAW_PERIOD_F, eelPhase, findForceZones } from '../game/forces.ts'
@@ -14,84 +13,11 @@ import { isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts
 import { INK, TEMPEST_PAINT as P, TEMPEST_TERRAIN as T } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
 import { findSaws } from '../game/saw-blade.ts'
+import { Pixels, installPixelCanvas } from './pixel-canvas.ts'
 import { DOOR_LAMPS, PAIR_SIGNS, POST_LAMPS, TempestMachines, doorSays, eelSays, findMachines } from './tempest-machines.ts'
 import type { WorldState } from './world.ts'
 
-/** What lies behind everything: a colour no machine has. */
-const BACK = [40, 0, 40] as const
-
-class Pixels {
-  private w = 0
-  private h = 0
-  private data = new Float32Array(0)
-  calls = 0
-  private dx = 0
-  private dy = 0
-  readonly ctx: Record<string, unknown> = {
-    translate: (x: number, y: number): void => {
-      this.dx += x
-      this.dy += y
-    },
-    fillStyle: '#000000',
-    globalAlpha: 1,
-    fillRect: (x: number, y: number, w: number, h: number): void => {
-      this.calls++
-      const n = parseInt(String(this.ctx.fillStyle).slice(1), 16)
-      for (let py = y; py < y + h; py++) for (let px = x; px < x + w; px++) this.blend(px, py, n >> 16, (n >> 8) & 255, n & 255, Number(this.ctx.globalAlpha))
-    },
-    drawImage: (img: { px: Pixels }, ...a: number[]): void => {
-      this.calls++
-      const [sx, sy, w, h, x, y] = a.length === 2 ? [0, 0, img.px.w, img.px.h, a[0], a[1]] : a
-      const from = img.px
-      for (let j = 0; j < h; j++) {
-        for (let i = 0; i < w; i++) {
-          const at = ((sy + j) * from.w + sx + i) * 4
-          if (sx + i < from.w && sy + j < from.h && from.data[at + 3] > 0) this.blend(x + i, y + j, from.data[at], from.data[at + 1], from.data[at + 2], from.data[at + 3] * Number(this.ctx.globalAlpha))
-        }
-      }
-    },
-  }
-  constructor(w: number, h: number) {
-    this.size(w, h)
-  }
-  size(w: number, h: number): void {
-    this.w = w
-    this.h = h
-    this.data = new Float32Array(w * h * 4)
-  }
-  get wide(): number { return this.w }
-  get high(): number { return this.h }
-  private blend(ax: number, ay: number, r: number, g: number, b: number, a: number): void {
-    const [x, y] = [ax + this.dx, ay + this.dy]
-    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return
-    const at = (y * this.w + x) * 4
-    const under = this.data[at + 3]
-    const over = a + under * (1 - a)
-    ;[r, g, b].forEach((v, i) => (this.data[at + i] = (v * a + this.data[at + i] * under * (1 - a)) / over))
-    this.data[at + 3] = over
-  }
-  /** The colour one sees at a pixel, `#rrggbb`. */
-  at(x: number, y: number): string {
-    const i = (y * this.w + x) * 4
-    const a = this.data[i + 3]
-    return `#${[0, 1, 2].map((k) => Math.round(this.data[i + k] * a + BACK[k] * (1 - a)).toString(16).padStart(2, '0')).join('')}`.toUpperCase()
-  }
-}
-
-beforeEach(() => {
-  ;(globalThis as unknown as { document: unknown }).document = {
-    createElement: () => {
-      const px = new Pixels(1, 1)
-      const size = { w: 1, h: 1 }
-      return {
-        px,
-        get width() { return size.w }, set width(v: number) { px.size((size.w = v), size.h) },
-        get height() { return size.h }, set height(v: number) { px.size(size.w, (size.h = v)) },
-        getContext: () => px.ctx,
-      }
-    },
-  }
-})
+beforeEach(installPixelCanvas)
 
 const art = { machines: new TempestMachines() }
 beforeEach(() => void (art.machines = new TempestMachines()))
@@ -102,7 +28,7 @@ function stateOf(sim: SimState, frames: number, still: boolean): WorldState {
 /** The machines of a map as they look on `frame`, all of it. */
 function look(sim: SimState, frame: number, still = false): Pixels {
   const px = new Pixels(sim.map.cols * TILE, sim.map.rows * TILE)
-  art.machines.draw(px.ctx as unknown as CanvasRenderingContext2D, stateOf(sim, frame, still), px.wide, 0, 0)
+  art.machines.draw(px.ctx, stateOf(sim, frame, still), px.wide, 0, 0)
   return px
 }
 /** A small map to look at; its goal stands in the last tile of the top row, out of the way. */
@@ -198,9 +124,12 @@ describe('water', () => {
   })
 
   it('goes on behind a coin that lies in it', () => {
-    const found = findMachines(parseLevel(['S...', '~~c~', '####']))
-    expect(found.still).toEqual([{ row: 1, fromCol: 0, toCol: 3, dir: 1, surface: true }])
+    const deep = findMachines(parseLevel(['S...', '~~~~', '~~c~', '####']))
+    expect(deep.still.map((run) => [run.row, run.fromCol, run.toCol, run.surface])).toEqual([[1, 0, 3, true], [2, 0, 3, false]])
     expect(findMachines(parseLevel(['S.c.', '####'])).still).toEqual([])
+    // In the top row the simulation has no water in the coin's tile, so none is drawn there: it stands a tile lower.
+    const top = findMachines(parseLevel(['S...', '~~c~', '~~~~', '####']))
+    expect(top.still.map((run) => [run.row, run.fromCol, run.toCol, run.surface])).toEqual([[1, 0, 1, true], [1, 3, 3, true], [2, 0, 1, false], [2, 2, 2, true], [2, 3, 3, false]])
   })
 })
 
@@ -270,6 +199,12 @@ describe('the Spark-Eel', () => {
     const lamps = Array.from({ length: EEL_CALM_F }, (_, f) => eelSays(f, false).lamps)
     expect([lamps[0], lamps.at(-1), eelSays(EEL_CALM_F, false).lamps]).toEqual([0, POST_LAMPS - 1, POST_LAMPS])
     for (let f = 1; f < lamps.length; f++) expect([0, 1]).toContain(lamps[f] - lamps[f - 1])
+  })
+
+  it('in water one tile deep, does not show all its lamps lit before the announcement', () => {
+    const sim = simOf(['S............', '.............', '}}}}}}Z}}}}}}', '#############'])
+    const orange = (f: number): boolean => cut(look(sim, f), FROM + 1, 2 * TILE, 4, TILE).flat().includes(T.hazard)
+    expect([EEL_CALM_F - 1, EEL_CALM_F].map(orange)).toEqual([false, true])
   })
 
   it('never flashes more than three times in a second, holds the shock steady, and does not blink with reduced motion', () => {
@@ -403,7 +338,7 @@ describe('the showcase room', () => {
     let most = 0
     for (let cam = 0; cam <= MAP.cols * TILE - 398; cam += 100) {
       const px = new Pixels(MAP.cols * TILE, MAP.rows * TILE)
-      art.machines.draw(px.ctx as unknown as CanvasRenderingContext2D, stateOf(sim, 200, false), 398, cam, MAP.rows * TILE - VIEW_H)
+      art.machines.draw(px.ctx, stateOf(sim, 200, false), 398, cam, MAP.rows * TILE - VIEW_H)
       if (cam > 0) most = Math.max(most, px.calls)
     }
     expect(most).toBeLessThan(160)

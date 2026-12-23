@@ -22,6 +22,11 @@ describe('a finished level opens what stands behind it today, on load', () => {
     expect(save.unlockedLevels).toEqual([...WORLD1, '2-1', '2-2', '2-3', '3-1', '4-1', '2-4'])
   })
 
+  it('opens the Ferrier on a save that finished 2-4 before he stood behind it', () => {
+    const save = boot({ version: 5, bestSeconds: 40, unlockedLevels: [...WORLD1, '2-1', '2-2', '2-3', '2-4'], bestTimes: { '2-4': 90 }, baronDefeated: true })
+    expect(save.unlockedLevels).toEqual([...WORLD1, '2-1', '2-2', '2-3', '2-4', '4-1', '2-B'])
+  })
+
   it('opens 3-3 on a save that finished or skipped 3-2 before 3-3 existed, and not 3-4', () => {
     for (const done of [{ bestTimes: { '3-1': 60, '3-2': 70 } }, { bestTimes: { '3-1': 60 }, skipped: ['3-2'] }]) {
       const save = boot({ version: 5, bestSeconds: 40, unlockedLevels: [...WORLD1, '2-1', '3-1', '3-2'], ...done, baronDefeated: true })

@@ -3,7 +3,7 @@
 // enough to see them through it. Nothing here is read by a rule.
 
 import { TILE } from '../physics/constants.ts'
-import { RELIC_COIN, FLOW_LEFT, FLOW_RIGHT, SPARK_EEL, WATER, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { FLOW_LEFT, FLOW_RIGHT, SPARK_EEL, WATER, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { TEMPEST_PAINT as P } from './art/palette.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -27,8 +27,7 @@ const isWater = (ch: string): boolean => ch === WATER || ch === FLOW_RIGHT || ch
 /** True where a column has an open water surface at `row`. */
 function openWater(map: TileMap, col: number, row: number): boolean {
   if (col < 0 || col >= map.cols || row < 0 || row >= map.rows) return false
-  const ch = tileAt(map, col, row)
-  if (!isWater(ch) && !(ch === RELIC_COIN && (isWater(tileAt(map, col - 1, row)) || isWater(tileAt(map, col + 1, row))))) return false
+  if (!isWater(tileAt(map, col, row))) return false
   return row === 0 || (!isWater(tileAt(map, col, row - 1)) && !isSolid(tileAt(map, col, row - 1)))
 }
 
