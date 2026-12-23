@@ -10,7 +10,8 @@ import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts
 import { createEnemy } from '../game/enemies.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { autopilotDecision, runAutopilot } from './autopilot.ts'
+import { WARP_HOLD_F } from '../echo/echo.ts'
+import { autopilotDecision, createEchoHoldPlan, runAutopilot } from './autopilot.ts'
 import type { LevelToolkitProfile } from './level.ts'
 
 /** One idle fixed step — the same shape the keyboard produces when no key is held. */
@@ -210,5 +211,124 @@ describe('per-speed Echo placements', () => {
     expect(noSprint.echoPlacementsX).toEqual([192, 416])
     expect(sprint.echoPlacementsX[0]).toBe(200)
     expect(noSprint.echoPlacementsX[0]).not.toBe(sprint.echoPlacementsX[0])
+  })
+})
+
+/** A wall to jump at (the Echo is placed mid-air), a floor, a spawn and a goal. */
+const WARP_ROWS: readonly string[] = [
+  '########################',
+  '#......................#',
+  '#......................#',
+  '#......................#',
+  '#.....#................#',
+  '#S....#.............F..#',
+  '########################',
+]
+
+const WARP_PROFILE: LevelToolkitProfile = { id: 'fixture-warp', rows: WARP_ROWS, echoAtX: null, rules: { warp: true } }
+
+describe('the autopilot holds the Echo key for the warp', () => {
+  it('holds at holdEchoAtX, warps back to the Echo it left, and the recorded inputs replay to the goal', () => {
+    const record: SimInput[] = []
+    const run = runAutopilot(WARP_PROFILE, { echoAtX: 4 * TILE, holdEchoAtX: [10 * TILE], record })
+
+    expect(run.won).toBe(true)
+    expect(run.echoesPlaced).toBe(1)
+    expect(Math.max(...record.map((input) => input.echoHeldF ?? 0))).toBe(WARP_HOLD_F)
+
+    const sim = createSim(parseLevel(WARP_ROWS), undefined, { warp: true })
+    let warps = 0
+    for (const input of record) {
+      const before = sim.field.echoes.length
+      stepSim(sim, input)
+      if (sim.field.echoes.length < before) warps += 1
+    }
+    expect(sim.goalReached).toBe(true)
+    expect(warps).toBe(1)
+
+    // Control: the same recorded inputs on the same room without the warp rule never warp.
+    const plain = createSim(parseLevel(WARP_ROWS), undefined, {})
+    let plainWarps = 0
+    for (const input of record) {
+      const before = plain.field.echoes.length
+      stepSim(plain, input)
+      if (plain.field.echoes.length < before) plainWarps += 1
+    }
+    expect(plainWarps).toBe(0)
+  })
+
+  it('releases a placing press before the hold when the hold spot is already reached', () => {
+    // Place at 64 and hold at 64: the placing press lands on the same spot, and continuing that press
+    // as a hold would never warp. The key must go up a frame first, then press again and hold 1..12.
+    const record: SimInput[] = []
+    const run = runAutopilot(WARP_PROFILE, { echoAtX: 64, holdEchoAtX: [64], record })
+    expect(run.won).toBe(true)
+    const presses = record.flatMap((input, frame) => (input.echoPressed ? [frame] : []))
+    expect(presses.length).toBe(2)
+    expect(presses[1]!).toBeGreaterThan(presses[0]! + 1)
+    // The frame between the placing press and the hold press is a release (held count 0).
+    expect(record.slice(presses[0]!, presses[1]!).some((input) => (input.echoHeldF ?? 0) === 0)).toBe(true)
+    // The hold after the release counts 1..WARP_HOLD_F and the warp fires.
+    const holdFrames = record.slice(presses[1]!, presses[1]! + WARP_HOLD_F).map((input) => input.echoHeldF ?? 0)
+    expect(holdFrames).toEqual(Array.from({ length: WARP_HOLD_F }, (_, i) => i + 1))
+    const sim = createSim(parseLevel(WARP_ROWS), undefined, { warp: true })
+    let warps = 0
+    for (const input of record) {
+      const before = sim.field.echoes.length
+      stepSim(sim, input)
+      if (sim.field.echoes.length < before) warps += 1
+    }
+    expect(sim.goalReached).toBe(true)
+    expect(warps).toBe(1)
+  })
+
+  it('cannot finish a room the autopilot cannot reach: the closed-door room fails without a death', () => {
+    const closed: LevelToolkitProfile = {
+      id: 'fixture-closed-door',
+      rows: ['#######', '#.....#', '#S.D.F#', '#######'],
+      echoAtX: null,
+      rules: {},
+    }
+    const record: SimInput[] = []
+    const run = runAutopilot(closed, { maxFrames: 400, record })
+    expect(run.won).toBe(false)
+    expect(run.died).toBe(false)
+    // A level without the warp carries no `echoHeldF` at all, not even zero.
+    expect(record.length).toBeGreaterThan(0)
+    expect(record.every((input) => !('echoHeldF' in input))).toBe(true)
+  })
+
+  it('presses once and keeps the key down, and does not hold where the press would place an Echo', () => {
+    const sim = createSim(parseLevel(WARP_ROWS), undefined, { warp: true })
+    for (let frame = 0; frame < 10; frame++) stepSim(sim, IDLE)
+    sim.player.x = 5 * TILE
+    sim.field.echoes.push({ x: 80, y: 40, w: 32, h: 4, life: 200 })
+    const hold = createEchoHoldPlan([64])
+    const first = autopilotDecision(sim, null, false, { holdEcho: hold.hold }, false)
+    expect(first.echoPressed).toBe(true)
+    expect(first.echoHeld).toBe(true)
+    const second = autopilotDecision(sim, null, false, { holdEcho: hold.hold }, true)
+    expect(second.echoPressed).toBe(false)
+    expect(second.echoHeld).toBe(true)
+    // Without a hold predicate the key is up and no press is made.
+    const idle = autopilotDecision(sim, null, false, {}, false)
+    expect(idle.echoPressed).toBe(false)
+    expect(idle.echoHeld).toBe(false)
+
+    // Mid-air with an air charge a press would place an Echo (and never warp), so no hold starts.
+    sim.player.grounded = false
+    sim.player.x = 2 * TILE
+    sim.player.y -= 24
+    sim.field.airCharges = 1
+    const air = createEchoHoldPlan([0])
+    expect(air.hold(sim)).toBe(false)
+
+    // A key already down (a placing press) is released first: the hold starts with a press of its own.
+    sim.player.grounded = true
+    sim.player.x = 5 * TILE
+    const afterPlace = createEchoHoldPlan([64])
+    expect(afterPlace.hold(sim, true)).toBe(false)
+    expect(afterPlace.hold(sim, false)).toBe(true)
+    expect(afterPlace.hold(sim, true)).toBe(true)
   })
 })

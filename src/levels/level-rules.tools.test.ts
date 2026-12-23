@@ -9,7 +9,7 @@ import { OBSERVATION_SIZE } from '../agent/observation.ts'
 import { ACTION_SIZE, paramCount } from '../agent/policy.ts'
 import { buildGhostTrace } from '../game/ghost.ts'
 import { createPreviewRunner } from '../game/preview-run.ts'
-import type { BossHook, SimInput, SimRules } from '../game/sim.ts'
+import { createSim, type BossHook, type SimInput, type SimRules } from '../game/sim.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { CHECKPOINT, findTile, findTiles, GOAL, parseLevel } from '../physics/tilemap.ts'
 import { levelMapSource } from '../render/level-map.ts'
@@ -42,6 +42,12 @@ import { simRulesFor } from './sim-rules.ts'
 vi.mock('../toolkit/fuzz.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../toolkit/fuzz.ts')>()
   return { ...actual, fuzzLevel: vi.fn(actual.fuzzLevel) }
+})
+
+// The spy shows what every sim was built with; it stays the real `createSim`.
+vi.mock('../game/sim.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../game/sim.ts')>()
+  return { ...actual, createSim: vi.fn(actual.createSim) }
 })
 
 function level(id: string): LevelEntry {
@@ -212,10 +218,13 @@ describe('the rules reach the sims a tool builds inside', () => {
   })
 
   it('reachability: the search and the door proof behind it', () => {
-    const { rules, sims } = counted()
+    const rules = { oneEcho: true } as const
     const sealed = ['##########', '#....D...#', '#s.......#', '#S......F#', '##########']
+    vi.mocked(createSim).mockClear()
     solve({ rows: sealed, target: { kind: 'goal' }, echo: false, strip: true, caps: { maxStates: 1 }, rules })
-    expect(sims()).toBe(2)
+    // The search's sim and the door proof's, and nothing built without the level's rules.
+    expect(vi.mocked(createSim).mock.calls.map((call) => call[2])).toEqual([rules, rules])
+    for (const call of vi.mocked(createSim).mock.calls) expect(call[2]).toBe(rules)
   })
 
   it('level rating: the fuzz check gets the profile’s rules', () => {
