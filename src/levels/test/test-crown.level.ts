@@ -93,6 +93,10 @@ const ART_KIT: CrownKit = {
     { kind: 'lamp', look: 'dark', col: 86.5, floorRow: FLOOR },
     { kind: 'lamp', look: 'taken', col: 181.5, floorRow: FLOOR },
     { kind: 'lamp', look: 'coming', col: 184.5, floorRow: FLOOR },
+    { kind: 'beetle', look: 'folded', col: 191.5, floorRow: FLOOR - 1 },
+    { kind: 'beetle', look: 'shaking', col: 194, floorRow: FLOOR - 1 },
+    { kind: 'beetle', look: 'spiked', col: 196.5, floorRow: FLOOR - 1 },
+    { kind: 'beetle', look: 'turns', col: 199, floorRow: FLOOR - 1 },
   ],
 }
 

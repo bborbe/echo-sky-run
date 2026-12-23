@@ -3,6 +3,8 @@
 
 import type { CrownPicture } from '../levels/art-kit.ts'
 import { TILE } from '../physics/constants.ts'
+import { BEETLE_SHAKE_F } from './art/crown-guards.ts'
+import type { BeetleState, CrownGuards } from './crown-guards.ts'
 import { COME_F, TAKE_F, type CrownMachines, type LampLook } from './crown-machines.ts'
 
 /** Frames from one showing to the next. */
@@ -16,11 +18,30 @@ export function lampAt(look: 'lit' | 'dark' | 'taken' | 'coming', clock: number,
   return { kind: look }
 }
 
-export function drawShown(ctx: CanvasRenderingContext2D, machines: CrownMachines, shown: readonly CrownPicture[], viewW: number, camX: number, clock: number): void {
+/** A shown beetle's state at a frame, and how long it has been shaking. */
+export function beetleAt(look: 'folded' | 'shaking' | 'spiked' | 'turns', clock: number): { readonly state: BeetleState; readonly timer: number } {
+  if (look === 'folded') return { state: 'walk', timer: 0 }
+  if (look === 'spiked') return { state: 'spiked', timer: 0 }
+  if (look === 'shaking') return { state: 'shake', timer: clock % BEETLE_SHAKE_F }
+  const age = clock % (SHOW_F * 2)
+  return age < SHOW_F ? { state: 'walk', timer: 0 } : age < SHOW_F + BEETLE_SHAKE_F ? { state: 'shake', timer: age - SHOW_F } : { state: 'spiked', timer: 0 }
+}
+
+/** What the pictures are drawn with. */
+interface Painters {
+  readonly machines: CrownMachines
+  readonly guards: CrownGuards
+}
+
+export function drawShown(ctx: CanvasRenderingContext2D, { machines, guards }: Painters, shown: readonly CrownPicture[], viewW: number, camX: number, clock: number): void {
   for (const p of shown) {
     const x = Math.round(p.col * TILE)
     if (x < camX - 90 || x > camX + viewW + 90) continue
     const floor = p.floorRow * TILE
-    machines.drawLamp(ctx, x, floor, lampAt(p.look, clock, x, floor), clock)
+    if (p.kind === 'lamp') machines.drawLamp(ctx, x, floor, lampAt(p.look, clock, x, floor), clock)
+    else {
+      const { state, timer } = beetleAt(p.look, clock)
+      guards.drawBeetle(ctx, x, floor, state, timer, false, clock)
+    }
   }
 }

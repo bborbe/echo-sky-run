@@ -824,7 +824,11 @@ export interface CrownKit {
 }
 
 /** A picture that plays by itself, over the middle of a column and on a floor. It touches nothing. */
-export type CrownPicture = { readonly kind: 'lamp'; readonly look: 'lit' | 'dark' | 'taken' | 'coming'; readonly col: number; readonly floorRow: number }
+export type CrownPicture = { readonly col: number; readonly floorRow: number } & (
+  | { readonly kind: 'lamp'; readonly look: 'lit' | 'dark' | 'taken' | 'coming' }
+  /** A Royal Beetle. `turns` folds, shakes, raises its spikes and folds again, over and over. */
+  | { readonly kind: 'beetle'; readonly look: 'folded' | 'shaking' | 'spiked' | 'turns' }
+)
 
 /**
  * The inside of the palace: its stone back wall, drawn in the open cells of the region alone. `posts` are the columns,

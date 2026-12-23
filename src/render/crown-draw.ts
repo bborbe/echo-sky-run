@@ -10,6 +10,7 @@ import { pitsOf, type Pit } from './art/crown.ts'
 import { ECHO_PLATFORM, RING_SIZE } from './art/fx.ts'
 import { CLEAR, type Mask } from './art/mask.ts'
 import { CROWN_PAINT as P } from './art/palette.ts'
+import { CrownGuards } from './crown-guards.ts'
 import { CrownMachines } from './crown-machines.ts'
 import { drawShown } from './crown-shown.ts'
 
@@ -59,6 +60,7 @@ const PIT_STOPS: readonly (readonly [number, string])[] = [[0, '00'], [0.25, '3C
 
 export class CrownArt {
   readonly machines = new CrownMachines()
+  readonly guards = new CrownGuards()
   private readonly shown: readonly CrownPicture[]
   private readonly pits = new WeakMap<TileMap, readonly { readonly pit: Pit; readonly dusk: HTMLCanvasElement }[]>()
 
@@ -68,7 +70,7 @@ export class CrownArt {
 
   /** The pictures of the look's test room. */
   drawShown(ctx: Ctx, viewW: number, camX: number, clock: number): void {
-    if (this.shown.length > 0) drawShown(ctx, this.machines, this.shown, viewW, camX, clock)
+    if (this.shown.length > 0) drawShown(ctx, this, this.shown, viewW, camX, clock)
   }
 
   /** The dusk in the level's pits: whatever the camera shows behind one, it gets dark on the way down. */
