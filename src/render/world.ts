@@ -33,7 +33,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
-import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, SAW_CUT_F, SAW_PERIOD_F, fanDirection, fanTravel, findForceZones, eelPhase, eelStretchCells, flowDirection } from '../game/forces.ts'
+import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, SAW_CUT_F, SAW_PERIOD_F, eelPhase, eelStretchCells, fanDirection, fanTravel, findForceZones, flowDirection } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'

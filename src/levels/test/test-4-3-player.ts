@@ -10,7 +10,7 @@ import { parseLevel } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
-import { BANK_A, BED_A, BELT_B, BOARD, BOARD_ROW, CORRIDOR, GROUND, LAST_BANK, LAST_ROW, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, PISTON_COL, PLATE, SHAFT, SHAFT_TOP, SLOT_BELT, WALL_A } from './test-4-3.level.ts'
+import { BANK_A, BED_A, BELT_B, BOARD, BOARD_ROW, CORRIDOR, GROUND, LAST_BANK, LAST_ROW, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, LONE_BELT, PISTON_COL, SHAFT, SHAFT_TOP, WALL_A } from './test-4-3.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
 export const RULES: SimRules = profileRules(LEVEL_META)
@@ -151,7 +151,7 @@ export function mount(p: Pilot, from: number, echoAt: number): Echo {
   return echo
 }
 
-/** Step 1: a ride on the pull over the dips, with a hop to the coin, and off before the plate. */
+/** Step 1: a ride on the pull over the dips, with a hop to the coin, and off where the belt ends. */
 export function pullRide(p: Pilot, { coin = false, echoAt = 20 } = {}): void {
   const echo = mount(p, 8.4, echoAt)
   if (coin) {
@@ -161,26 +161,15 @@ export function pullRide(p: Pilot, { coin = false, echoAt = 20 } = {}): void {
   p.until('the ride', () => p.col > 18.4, () => (p.sim.player.onPlatform ? p.steer(echo.x + 10) : { right: true }))
 }
 
-/** Steps 1 and 2: over the dips, an Echo into the saw or not, then over the chamber. */
+/** Steps 1 and 2: over the dips, on an Echo or in jumps, and against the second belt up to the corridor. */
 export function belts(p: Pilot, { ride, coin }: { ride: boolean; coin: boolean }): void {
   if (ride || coin) pullRide(p, { coin })
   else {
     p.pass(10.6)
     p.jump(18, { hold: 40 })
   }
-  if (ride) {
-    p.until('the belt', () => p.onSolid, () => p.steer(20 * TILE))
-    p.jump(21.4, { hold: 12 })
-    p.until('the plate', () => p.sim.player.vx === 0 && p.feet === PLATE.row * TILE)
-    p.step({ echoPressed: true })
-    p.until('the cut', () => p.sim.field.echoes.length === 0, () => p.steer(21.4 * TILE), 260)
-  }
-  p.pass(21.8)
-  p.until('the roof', () => p.onSolid && p.feet === (GROUND - 3) * TILE, jumping(p, { right: true }))
-  p.pass(33.6)
-  landOn(p, 'the second belt', GROUND)
-  p.pass(40.8)
-  p.jump(46, { hold: 40 })
+  p.pass(28.8)
+  p.jump(34, { hold: 40 })
 }
 
 /** Hold `keys` and jump whenever he stands. */
@@ -190,24 +179,24 @@ function jumping(p: Pilot, keys: Partial<SimInput>): () => Partial<SimInput> {
 
 /** Step 3: stand before the saw and walk through while it is in. */
 export function oneSaw(p: Pilot): void {
-  p.walkTo(51.6)
+  p.walkTo(39.6)
   p.whenClear('the saw', (q) => {
-    q.pass(56.2, 120)
+    q.pass(44.2, 120)
   }, 200)
-  p.pass(62.4)
+  p.pass(50.4)
   landOn(p, 'the wide floor', GROUND)
 }
 
 /** Step 4: an Echo draws the bot under it; off its top over the bot, and away while it stays there. */
 export function pastBot(p: Pilot): void {
-  if (p.col < 73) {
-    p.walkTo(69)
-    p.jump(69, { hold: 40, echoAt: 24 })
+  if (p.col < 61) {
+    p.walkTo(57)
+    p.jump(57, { hold: 40, echoAt: 24 })
   }
   p.whenClear('the bot', (q) => {
-    if (q.col < 80) q.jump(90, { hold: 40 })
-    if (q.col < 82) q.pass(82)
-    q.jump(90, { hold: 24 })
+    if (q.col < 68) q.jump(78, { hold: 40 })
+    if (q.col < 70) q.pass(70)
+    q.jump(78, { hold: 24 })
   })
 }
 
@@ -245,31 +234,30 @@ export function secondCoin(p: Pilot): void {
   onPiston(p)
 }
 
-/** Step 6: an Echo from the plate, down and under the belt, and up the shaft over the Echo. */
-export function throughSlot(p: Pilot, { press = 0, late = 0 }: { press?: number; late?: number } = {}): void {
-  if (p.col < 104) p.pass(104.4)
-  else {
-    // From under the belt, back over the step.
-    if (p.col > 107 && p.feet === LEDGE * TILE) {
-      p.walkTo(108.4)
-      p.jump(104, { hold: 30 })
-    }
-    p.walkTo(104.4)
+/** Step 6: an Echo over the belt, off it at once, and below the blades to the shaft it comes to rest across. */
+export function sendAlone(p: Pilot, { from = LONE_BELT[0] - 0.6, echoAt = 24, late = 0 }: { from?: number; echoAt?: number; late?: number } = {}): void {
+  // No room for a sprint here: whoever comes running stops at the flag.
+  const { run } = p
+  p.run = false
+  if (run || p.col > LONE_BELT[0] - 0.6) p.walkTo(LONE_BELT[0] - 2.6)
+  const echo = mount(p, from, echoAt)
+  // He has seen it carry him: back off it, and it goes on without him.
+  for (let f = 0; f < late; f++) p.step(p.steer(echo.x + 10))
+  if (p.sim.power === 'small') {
+    // Small he fits between the Echo and the wall, and rides through on it.
+    p.until('the shaft', () => echo.x === (SHAFT - 1) * TILE, () => p.steer(echo.x + 10), 240)
+    p.jump(SHAFT + 3, { hold: 40 })
+    p.run = run
+    return
   }
-  p.jump(106.4, { hold: 20 })
-  p.jump(110, { hold: 40 })
-  p.walkTo(110)
-  p.wait(press)
-  p.step({ echoPressed: true })
-  p.wait(late)
-  p.until('off the plate', () => p.feet > SLOT_BELT * TILE + 2, () => ({ left: true }))
-  // Right again all the way: under the belt, to the shaft's far wall, and up along it.
-  p.until('the far wall', () => p.onSolid && p.sim.player.x === (SHAFT + 1) * TILE - PLAYER_W, () => ({ right: true }))
+  p.until('off the Echo', () => p.onSolid, () => ({ left: true }), 90)
+  p.until('the far wall', () => p.onSolid && p.sim.player.x === (SHAFT + 1) * TILE - PLAYER_W, () => ({ right: true }), 300)
   p.until('the Echo', () => p.sim.field.echoes.some((e) => e.x === (SHAFT - 1) * TILE), () => ({ right: true }), 120)
   p.jump(SHAFT + 3, { hold: 40 })
-  if (!p.sim.player.onPlatform) throw new Error('slot: not on the Echo')
+  if (!p.sim.player.onPlatform) throw new Error('shaft: not on the Echo')
   p.jump(SHAFT + 3, { hold: 40 })
-  if (p.feet !== SHAFT_TOP * TILE) throw new Error('slot: not out')
+  if (p.feet !== SHAFT_TOP * TILE) throw new Error('shaft: not out')
+  p.run = run
 }
 
 /** Off an Echo over a tall blade's place onto the bank behind it, as soon as that costs nothing. */
@@ -288,7 +276,7 @@ export function rowA(p: Pilot, { fromCol = BED_A[0] - 1.9, echoAt = 20 } = {}): 
   const echo = mount(p, fromCol, echoAt)
   hopUp(p, WALL_A, BANK_A, () => p.steer(echo.x + 10))
 }
-const ROW_A_START = 133.5
+const ROW_A_START = 126.5
 
 /** Hold still on the Echo `echo` where it takes him, until `go` works out; what is tried must cost nothing. */
 function rideUntil(p: Pilot, what: string, echo: Echo, go: (q: Pilot) => void): void {
@@ -360,15 +348,15 @@ export interface Way {
 export function playOn(p: Pilot, { coins, direct }: Way): void {
   const ahead = (col: number): boolean => p.col < col
   if (ahead(8)) belts(p, { ride: !direct, coin: coins })
-  if (ahead(43.5)) p.until('the corridor', () => p.onSolid && p.feet === CORRIDOR * TILE && p.col > 43.5, jumping(p, { right: true }))
-  if (ahead(54)) oneSaw(p)
-  if (ahead(84)) pastBot(p)
+  if (ahead(31.5)) p.until('the corridor', () => p.onSolid && p.feet === CORRIDOR * TILE && p.col > 31.5, jumping(p, { right: true }))
+  if (ahead(42)) oneSaw(p)
+  if (ahead(72)) pastBot(p)
   if (ahead(LEDGE_COL)) {
     onPiston(p)
     if (coins) secondCoin(p)
     rise(p)
   }
-  if (ahead(SHAFT + 0.8)) throughSlot(p)
+  if (ahead(SHAFT + 0.8)) sendAlone(p)
   if (ahead(WALL_A)) rowA(p)
   if (ahead(BOARD[0] - 0.75)) rowB(p, { coin: coins })
   else if (ahead(LAST_BANK - 0.75)) rowBAgain(p)

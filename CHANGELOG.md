@@ -11,7 +11,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - feat: World 4's machines in the Tempest Works look: water, the Spark-Eel, belts with their pull, saws, gratings, switches with their gates and timed doors each show by shape what they do and announce it before they act; all of them stand on one walk in the unlisted room `?level=test-tempest`
-- feat: the plain room of level 4-3 "Assembly Required" is playable at `?level=test-4-3`, unlisted: conveyor belts and saw blades, an Echo sent through a slot on the belt, and a ride on the belt's pull over beds of blades, with a hop over each saw.
+- feat: the plain room of level 4-3 "Assembly Required" is playable at `?level=test-4-3`, unlisted: conveyor belts and saw blades, an Echo that goes on alone between a wall and hanging blades, and a ride on the belt's pull over beds of blades, with a hop over each saw.
 - feat: World 4's belts also pull an Echo that hangs up to four tiles above them, with Pip on it, at the belt's speed: only with a free line between, never past the belt's end, and two opposite belts cancel out. A glowing band with rising sparks shows it. Levels without a belt play exactly as before.
 - feat: a saw shows whether it cuts: a dark slit with its lamp off while it is in, an orange lamp and the tips of its teeth for the last 20 frames before the cut, the whole turning blade while it cuts. Belts show moving arrowheads in the direction and at the speed they run; with reduced motion the arrowheads stand still.
 

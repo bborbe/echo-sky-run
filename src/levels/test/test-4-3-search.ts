@@ -20,8 +20,8 @@ export interface Hunt {
   readonly echoes?: number
   /** Tiles taken out of the room. */
   readonly without?: string
-  /** Give up a try as soon as an Echo is past this column, close over the belt of this row: it goes through the slot. */
-  readonly noSlot?: readonly [col: number, row: number]
+  /** Give up a try as soon as an Echo reaches into this column. */
+  readonly noEchoAt?: number
   readonly steps: number
   /** He never sprints. */
   readonly walks?: boolean
@@ -35,7 +35,7 @@ interface Node {
 }
 
 /** The frames he needed, or null after `steps` fixed steps. */
-export function hunt({ from, cols, goal, echoes = Infinity, without = '', noSlot, steps, walks = false, start: first = 12345 }: Hunt): number | null {
+export function hunt({ from, cols, goal, echoes = Infinity, without = '', noEchoAt, steps, walks = false, start: first = 12345 }: Hunt): number | null {
   // The bot stays out: it would only stop him.
   const rows = LEVEL_ROWS.map((row) => [...row].map((ch) => (`r${without}`.includes(ch) ? '.' : ch)).join(''))
   // The clock that counts in this stretch: the piston's, or the saws'.
@@ -79,7 +79,7 @@ export function hunt({ from, cols, goal, echoes = Infinity, without = '', noSlot
         if (echoPressed && sim.field.echoes.length > alive) left -= 1
         const p = sim.player
         if (sim.deaths > 0 || p.x < cols[0] * TILE || p.x > cols[1] * TILE) break tries
-        if (noSlot !== undefined && sim.field.echoes.some((e) => e.x + e.w > noSlot[0] * TILE && Math.abs(e.y + e.h - noSlot[1] * TILE) <= TILE / 2)) break tries
+        if (noEchoAt !== undefined && sim.field.echoes.some((e) => e.x + e.w > noEchoAt * TILE)) break tries
         if (p.x > goal[0] * TILE - 12 && p.grounded && !p.onPlatform && p.y + p.h === goal[1] * TILE) return sim.frames
       }
       const next: Node = { sim: cloneSim(sim), left }
