@@ -10,7 +10,6 @@ import {
   renderHeavyLiftingMusic,
   renderMusic,
   renderPrismMusic,
-  renderSkyTurbineMusic,
   renderThunderShiftMusic,
   renderWorld2Music,
   type MusicTrack,
@@ -45,8 +44,7 @@ export const EXTRA_TRACKS: Readonly<Record<ExtraMusicTrack, () => Float32Array>>
   'world-2': () => renderWorld2Music(),
   'heavy-lifting': () => renderHeavyLiftingMusic(),
   'world-3': () => renderPrismMusic(),
-  'thunder-shift': () => renderThunderShiftMusic(),
-  'sky-turbine': () => renderSkyTurbineMusic(),
+  'world-4': () => renderThunderShiftMusic(),
 }
 
 export function isExtraTrack(track: MusicTrack): track is ExtraMusicTrack {

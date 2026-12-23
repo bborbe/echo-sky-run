@@ -227,11 +227,8 @@ export function renderMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
   return out
 }
 
-/**
- * The tracks the game can play: world 1's loop, World 2's, level 2-2's, World 3's, the two to choose World 4's
- * from, the Baron's, the ending.
- */
-export const MUSIC_TRACKS = ['world-1', 'world-2', 'heavy-lifting', 'world-3', 'thunder-shift', 'sky-turbine', 'boss', 'ending'] as const
+/** The tracks the game can play: world 1's loop, World 2's, level 2-2's, World 3's, World 4's, the Baron's, the ending. */
+export const MUSIC_TRACKS = ['world-1', 'world-2', 'heavy-lifting', 'world-3', 'world-4', 'boss', 'ending'] as const
 export type MusicTrack = (typeof MUSIC_TRACKS)[number]
 
 /**
@@ -864,8 +861,9 @@ export function renderHeavyLiftingMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32
   return Float32Array.from(folded, (x) => roundOff(x * HEAVY_LIFTING_LEVEL))
 }
 
-// --- World 4, Tempest Works: two tracks to choose from. Both have driving drums, low brass and a hammer on
-// the beat, and both keep long notes out of 1.5 to 3.2 kHz, where the Echo's own sounds ring.
+// --- World 4's music, Tempest Works: "Thunder Shift", a swung work stomp in C Dorian, 4/4 at 112 bpm. The low
+// brass sings the tune, the hammer and the horns answer. 28 bars: call 8, horns' lift 8, call 8, hammer break 4;
+// it loops every 60 s. Long notes stay out of 1.5 to 3.2 kHz, where the Echo's own sounds ring.
 
 /** A tune: one row per bar, each note a [MIDI note or null for a rest, length in the track's grid steps]. */
 export type Tune = readonly (readonly (readonly [number | null, number])[])[]
@@ -942,7 +940,7 @@ function gust(voices: Voice[], at: number, dur: number, gain: number, seed: numb
   voices.push({ wave: 'noise', at, dur: dur * 0.8, freq: 0, gain, attack: dur * 0.75, release: dur * 0.2, lowpass: 250, lowpassEnv: 900, highpass: 180, seed })
 }
 
-/** The held bass under both tracks: a triangle for the weight, a dull saw so that small speakers show it. */
+/** The bass under the band: a triangle for the weight, a dull saw so that small speakers show it. */
 function tubaBass(voices: Voice[], at: number, dur: number, midi: number, gain: number): void {
   voices.push({ wave: 'triangle', at, dur, freq: hz(midi), gain, attack: 0.006, decay: 0.2, sustain: 0.55, release: 0.06 })
   voices.push({ wave: 'saw', at, dur, freq: hz(midi), gain: gain * 0.4, detune: 6, attack: 0.006, decay: 0.16, sustain: 0.5, release: 0.06, lowpass: 480 })
@@ -959,14 +957,6 @@ function playTune(tune: Tune, from: number, to: number, stepsPerBar: number, ste
   }
 }
 
-/** One pass with its tail folded in, at a fixed level with its peaks rounded off. */
-function leveledLoop(voices: readonly Voice[], loopSeconds: number, level: number, sampleRate: number): Float32Array {
-  const folded = foldTail(renderLoopPasses(voices, loopSeconds, sampleRate, 1), Math.round(loopSeconds * sampleRate))
-  return Float32Array.from(folded, (x) => roundOff(x * level))
-}
-
-// "Thunder Shift": a swung work stomp in C Dorian, 4/4 at 112 bpm. The low brass sings the tune, the hammer
-// and the horns answer. 28 bars: call 8, horns' lift 8, call 8, hammer break 4. It loops every 60 s.
 export const THUNDER_BPM = 112
 export const THUNDER_BARS = 28
 /** The grid is the triplet: three steps to a beat, so a pair of eighths swings two to one. */
@@ -1092,153 +1082,9 @@ export function thunderShiftVoices(): Voice[] {
   return voices
 }
 
-/** "Thunder Shift", ready to loop. */
+/** World 4's loop: one pass, its tail folded in, at a fixed level with its peaks rounded off. */
 export function renderThunderShiftMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
-  return leveledLoop(thunderShiftVoices(), THUNDER_LOOP_SECONDS, THUNDER_LEVEL, sampleRate)
-}
-
-// "Sky Turbine": a fast 3/4 in D major, one bar a second. The horns' tune climbs like the wind over a low
-// brass wheel that never stops. 48 bars: tune 16, higher answer 16, the eye of the storm 8, tune 8.
-export const TURBINE_BPM = 180
-export const TURBINE_BARS = 48
-/** The grid is the eighth: six to a bar of three beats. */
-export const TURBINE_STEPS_PER_BAR = 6
-export const TURBINE_STEP = 60 / TURBINE_BPM / 2
-export const TURBINE_LOOP_SECONDS = (TURBINE_BARS * 3 * 60) / TURBINE_BPM
-/** A fixed scale from the raw mix, set to sound as loud as World 1's track. */
-export const TURBINE_LEVEL = 1
-
-const TURBINE_CHORDS: Readonly<Record<string, Chord>> = {
-  D: { bass: 38, tones: [62, 66, 69] },
-  E: { bass: 40, tones: [59, 64, 68] },
-  Em: { bass: 40, tones: [59, 64, 67] },
-  'F#m': { bass: 42, tones: [61, 66, 69] },
-  G: { bass: 43, tones: [59, 62, 67] },
-  A: { bass: 45, tones: [61, 64, 69] },
-  Bm: { bass: 47, tones: [59, 62, 66] },
-}
-
-/** One chord per bar. The E major in the tune is the bright, lifted colour. */
-export const TURBINE_HARMONY: readonly string[] = [
-  'D', 'D', 'G', 'G', 'Bm', 'Bm', 'A', 'A', 'D', 'D', 'E', 'E', 'G', 'A', 'D', 'D',
-  'G', 'G', 'D', 'D', 'Em', 'Em', 'A', 'A', 'G', 'G', 'F#m', 'Bm', 'Em', 'Em', 'A', 'A',
-  'Bm', 'Bm', 'G', 'G', 'D', 'D', 'A', 'A',
-  'D', 'D', 'G', 'G', 'E', 'A', 'D', 'D',
-]
-
-/** The tune: the horns, and in the eye of the storm (bars 33 to 40) the low brass. */
-export const TURBINE_MELODY: Tune = [
-  [[62, 4], [66, 2]],
-  [[69, 6]],
-  [[71, 4], [69, 2]],
-  [[67, 2], [71, 2], [74, 2]],
-  [[74, 4], [73, 2]],
-  [[71, 2], [69, 2], [66, 2]],
-  [[69, 6]],
-  [[64, 4], [null, 2]],
-  [[62, 4], [66, 2]],
-  [[69, 6]],
-  [[71, 4], [68, 2]],
-  [[71, 2], [73, 2], [76, 2]],
-  [[74, 4], [71, 2]],
-  [[73, 2], [71, 2], [69, 2]],
-  [[74, 6]],
-  [[74, 4], [null, 2]],
-  // the higher answer
-  [[79, 4], [78, 2]],
-  [[76, 2], [74, 2], [71, 2]],
-  [[74, 4], [69, 2]],
-  [[66, 6]],
-  [[67, 2], [71, 2], [76, 2]],
-  [[79, 4], [76, 2]],
-  [[73, 6]],
-  [[73, 2], [71, 2], [69, 2]],
-  [[71, 4], [74, 2]],
-  [[79, 6]],
-  [[78, 4], [73, 2]],
-  [[74, 6]],
-  [[76, 2], [74, 2], [71, 2]],
-  [[67, 4], [71, 2]],
-  [[73, 2], [76, 2], [73, 2]],
-  [[69, 4], [null, 2]],
-  // the eye of the storm
-  [[59, 4], [62, 2]],
-  [[66, 6]],
-  [[67, 4], [62, 2]],
-  [[59, 6]],
-  [[57, 4], [62, 2]],
-  [[66, 6]],
-  [[64, 2], [61, 2], [57, 2]],
-  [[57, 4], [null, 2]],
-  // the tune, home
-  [[62, 4], [66, 2]],
-  [[69, 6]],
-  [[71, 4], [69, 2]],
-  [[67, 2], [71, 2], [74, 2]],
-  [[76, 4], [71, 2]],
-  [[73, 2], [76, 2], [73, 2]],
-  [[74, 6]],
-  [[74, 2], [69, 2], [66, 1], [null, 1]],
-]
-
-/** The wheel: half steps above the bass, one per eighth. Pairs, so the bar keeps three beats, not two. */
-const TURBINE_WHEEL = [0, 12, 7, 12, 7, 12] as const
-
-/** Every voice of "Sky Turbine", positioned in seconds from the loop's start. */
-export function skyTurbineVoices(): Voice[] {
-  const voices: Voice[] = []
-  const step = TURBINE_STEP
-  const perBar = TURBINE_STEPS_PER_BAR
-  const lead = (at: number, dur: number, midi: number): void => horn(voices, at, dur, midi, 0.22)
-  playTune(TURBINE_MELODY, 0, 32, perBar, step, 0.93, lead)
-  playTune(TURBINE_MELODY, 32, 40, perBar, step, 0.94, (at, dur, midi) => lowBrass(voices, at, dur, midi, 0.24))
-  playTune(TURBINE_MELODY, 40, 48, perBar, step, 0.93, (at, dur, midi) => {
-    lead(at, dur, midi)
-    lowBrass(voices, at, dur, midi - 12, 0.12)
-  })
-
-  for (let bar = 0; bar < TURBINE_BARS; bar++) {
-    const chord = TURBINE_CHORDS[TURBINE_HARMONY[bar]]
-    const barAt = bar * perBar * step
-    const at = (s: number): number => barAt + s * step
-    const calm = bar >= 32 && bar < 40
-    const answer = bar >= 16 && bar < 32
-
-    tubaBass(voices, at(0), step * (calm ? 5 : 2), chord.bass, 0.22)
-    if (!calm) {
-      for (let s = 0; s < perBar; s++) lowBrass(voices, at(s), step * 0.7, chord.bass + TURBINE_WHEEL[s], s % 2 === 0 ? 0.1 : 0.06)
-    }
-
-    // Soft held horns name the chord; the wheel has only its root and fifth.
-    if (!answer) for (const tone of chord.tones.slice(0, 2)) horn(voices, at(0), step * 5.6, tone, 0.035)
-
-    // The drums: the hammer and the kick on every bar's one, the snare on two and three.
-    kick(voices, at(0), calm ? 0.24 : 0.36)
-    if (!calm || bar % 2 === 0) hammer(voices, at(0), calm ? 0.12 : bar % 2 === 0 ? 0.21 : 0.15, bar % 2 === 0 ? 620 : 700)
-    if (!calm) {
-      kick(voices, at(5), 0.14)
-      rattle(voices, at(2), 0.06, 0.07, 700 + bar)
-      rattle(voices, at(4), 0.08, 0.11, 760 + bar)
-    }
-    for (const s of [1, 3, 5]) rattle(voices, at(s), 0.025, 0.03, 820 + bar * 6 + s)
-
-    // In the answer the brass hits every second beat, across the bar line: three hits over two bars.
-    if (answer) {
-      for (const s of bar % 2 === 0 ? [0, 4] : [2]) {
-        for (const tone of chord.tones) lowBrass(voices, at(s), step * 1.3, tone - 12, 0.06)
-      }
-    }
-
-    // A roll into each section; out of the calm it grows over two bars.
-    if (bar % 16 === 15 || bar === 39) for (const s of [2, 3, 4, 5]) tom(voices, at(s), 200 - (s - 2) * 25, 0.14 + (s - 2) * 0.03)
-    if (bar === 38 || bar === 39) for (let s = 0; s < perBar; s++) rattle(voices, at(s), 0.07, 0.03 + ((bar - 38) * perBar + s) * 0.008, 1200 + bar * 6 + s)
-  }
-
-  for (const [bar, bars] of [[6, 2], [14, 2], [22, 2], [30, 2], [32, 4], [36, 4], [46, 2]]) gust(voices, bar * perBar * step, bars * perBar * step, 0.1, 900 + bar)
-  return voices
-}
-
-/** "Sky Turbine", ready to loop. */
-export function renderSkyTurbineMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
-  return leveledLoop(skyTurbineVoices(), TURBINE_LOOP_SECONDS, TURBINE_LEVEL, sampleRate)
+  const raw = renderLoopPasses(thunderShiftVoices(), THUNDER_LOOP_SECONDS, sampleRate, 1)
+  const folded = foldTail(raw, Math.round(THUNDER_LOOP_SECONDS * sampleRate))
+  return Float32Array.from(folded, (x) => roundOff(x * THUNDER_LEVEL))
 }

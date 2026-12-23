@@ -30,7 +30,6 @@ import {
   MUSIC_TRACKS,
   musicTrackFor,
   renderBossMusic,
-  renderSkyTurbineMusic,
   renderThunderShiftMusic,
   renderEndingMusic,
   renderHeavyLiftingMusic,
@@ -40,7 +39,6 @@ import {
   renderLoopPasses,
   renderWorld2Music,
   scoreVoices,
-  skyTurbineVoices,
   THUNDER_BARS,
   THUNDER_HARMONY,
   THUNDER_LEVEL,
@@ -48,12 +46,6 @@ import {
   THUNDER_MELODY,
   THUNDER_STEPS_PER_BAR,
   thunderShiftVoices,
-  TURBINE_BARS,
-  TURBINE_HARMONY,
-  TURBINE_LEVEL,
-  TURBINE_LOOP_SECONDS,
-  TURBINE_MELODY,
-  TURBINE_STEPS_PER_BAR,
   WORLD2_BARS,
   WORLD2_BPM,
   WORLD2_EIGHTHS_PER_BAR,
@@ -285,9 +277,9 @@ describe('world 2 music', () => {
     // Named one by one, so that no level or room can end up on a boss's or the ending's track either.
     const byKit: Readonly<Record<string, string>> = { 'brasswater-harbour': 'world-2', 'prism-hollow': 'world-3' }
     for (const it of all) {
-      // World 4's plain room carries its music before its art.
-      const plain = it.id === 'test-4-1' ? 'thunder-shift' : 'world-1'
-      const own = slower(it.id) ? 'heavy-lifting' : (byKit[it.artKit?.name ?? ''] ?? plain)
+      // World 4 has its music before its art; which ids may ask for it is held by World 4's own test below.
+      const noKit = it.music === 'world-4' ? 'world-4' : 'world-1'
+      const own = slower(it.id) ? 'heavy-lifting' : (byKit[it.artKit?.name ?? ''] ?? noKit)
       expect(musicTrackFor(it.id, it.music), it.id).toBe(it.id === '1-B' ? 'boss' : own)
     }
     expect(all.filter((it) => it.music === 'world-2').map((it) => it.id)).toContain('test-harbour')
@@ -355,71 +347,51 @@ describe('level 2-2’s music', () => {
   })
 })
 
-describe.each([
-  {
-    name: 'thunder-shift' as const,
-    render: renderThunderShiftMusic,
-    voices: thunderShiftVoices,
-    seconds: THUNDER_LOOP_SECONDS,
-    level: THUNDER_LEVEL,
-    bars: THUNDER_BARS,
-    steps: THUNDER_STEPS_PER_BAR,
-    tune: THUNDER_MELODY,
-    chords: THUNDER_HARMONY.length / 2,
-    length: 60,
-  },
-  {
-    name: 'sky-turbine' as const,
-    render: renderSkyTurbineMusic,
-    voices: skyTurbineVoices,
-    seconds: TURBINE_LOOP_SECONDS,
-    level: TURBINE_LEVEL,
-    bars: TURBINE_BARS,
-    steps: TURBINE_STEPS_PER_BAR,
-    tune: TURBINE_MELODY,
-    chords: TURBINE_HARMONY.length,
-    length: 48,
-  },
-])('World 4’s track $name', ({ name, render, voices, seconds, level, bars, steps, tune, chords, length }) => {
-  const music = render(RATE)
-  const loop = Math.round(seconds * RATE)
+describe('world 4 music', () => {
+  const music = renderThunderShiftMusic(RATE)
+  const loop = Math.round(THUNDER_LOOP_SECONDS * RATE)
 
-  it('fills every bar exactly, on an exact sample grid', () => {
-    expect(seconds).toBeCloseTo(length, 9)
-    expect(tune).toHaveLength(bars)
-    for (const [i, bar] of tune.entries()) expect(bar.reduce((sum, [, len]) => sum + len, 0), `bar ${i + 1}`).toBe(steps)
-    expect(chords).toBe(bars)
-    expect(music).toHaveLength(length * RATE)
+  it('fills every bar exactly, 60 s on an exact sample grid', () => {
+    expect(THUNDER_LOOP_SECONDS).toBeCloseTo(60, 9)
+    expect(THUNDER_MELODY).toHaveLength(THUNDER_BARS)
+    for (const [i, bar] of THUNDER_MELODY.entries()) {
+      expect(bar.reduce((sum, [, len]) => sum + len, 0), `bar ${i + 1}`).toBe(THUNDER_STEPS_PER_BAR)
+    }
+    expect(THUNDER_HARMONY).toHaveLength(THUNDER_BARS * 2)
+    expect(music).toHaveLength(60 * RATE)
   })
 
   it('wraps seamlessly, and the check catches a hard cut', () => {
-    const second = renderLoopPasses(voices(), seconds, RATE, 2).subarray(loop, loop * 2)
-    const cut = renderLoopPasses(voices(), seconds, RATE, 1).subarray(0, loop)
+    const second = renderLoopPasses(thunderShiftVoices(), THUNDER_LOOP_SECONDS, RATE, 2).subarray(loop, loop * 2)
+    const cut = renderLoopPasses(thunderShiftVoices(), THUNDER_LOOP_SECONDS, RATE, 1).subarray(0, loop)
     const worst = (played: (i: number) => number): number => {
       let max = 0
-      for (let i = 0; i < loop; i++) max = Math.max(max, Math.abs(played(i) - roundOff(second[i] * level)))
+      for (let i = 0; i < loop; i++) max = Math.max(max, Math.abs(played(i) - roundOff(second[i] * THUNDER_LEVEL)))
       return max
     }
     expect(worst((i) => music[i])).toBeLessThanOrEqual(1e-6)
-    expect(worst((i) => roundOff(cut[i] * level))).toBeGreaterThan(0.002)
+    expect(worst((i) => roundOff(cut[i] * THUNDER_LEVEL))).toBeGreaterThan(0.002)
     expect(Math.abs(music[0] - music[music.length - 1])).toBeLessThanOrEqual(0.01)
   })
 
   it('does not clip, plays in every bar, and is about as loud as the World 1 track', () => {
     expect(peak(music)).toBeLessThanOrEqual(MUSIC_PEAK)
     expect(peak(music)).toBeGreaterThan(MUSIC_PEAK * 0.9)
-    for (let bar = 0; bar < bars; bar++) {
-      expect(rms(music, Math.round((bar * loop) / bars), Math.round(((bar + 1) * loop) / bars)), `bar ${bar + 1}`).toBeGreaterThanOrEqual(0.05)
+    for (let bar = 0; bar < THUNDER_BARS; bar++) {
+      const [from, to] = [bar, bar + 1].map((b) => Math.round((b * loop) / THUNDER_BARS))
+      expect(rms(music, from, to), `bar ${bar + 1}`).toBeGreaterThanOrEqual(0.05)
     }
     const ratio = rms(music) / rms(renderMusic(RATE))
     expect(ratio).toBeGreaterThan(0.75)
     expect(ratio).toBeLessThan(1.25)
   })
 
-  it('is asked for by no level or room but World 4’s room', () => {
-    expect(MUSIC_TRACKS).toContain(name)
-    const asking = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((it) => musicTrackFor(it.id, it.music) === name)
-    // The second track is reached by `?level=test-4-1&track=2` alone.
-    expect(asking.map((it) => it.id)).toEqual(name === 'thunder-shift' ? ['test-4-1'] : [])
+  it('is asked for by World 4’s room, and by nothing outside levels 4-1 to 4-4 and their rooms', () => {
+    expect(MUSIC_TRACKS.filter((track) => track.startsWith('world-4'))).toEqual(['world-4'])
+    expect(findTestRoom('test-4-1')?.music).toBe('world-4')
+    // A level gets it with `music: 'world-4'` in its `LEVEL_META`, as in the other worlds.
+    for (const it of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) {
+      if (musicTrackFor(it.id, it.music) === 'world-4') expect(it.id).toMatch(/^(test-)?4-[1-4]$/)
+    }
   })
 })
