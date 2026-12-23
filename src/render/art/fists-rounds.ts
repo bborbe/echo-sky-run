@@ -251,6 +251,18 @@ export const FISTS_STAR: Mask = [
   'ooo...ooo',
 ]
 
+/** The cloud he goes up in when he is somewhere else at once, 64 × 48: thick, coming apart, a few wisps. */
+export const FISTS_CLOUD: readonly Mask[] = [
+  [[12, 32, 11], [22, 18, 12], [34, 12, 11], [46, 19, 12], [53, 33, 10], [32, 30, 17], [20, 39, 8], [44, 39, 8]],
+  [[9, 32, 9], [17, 39, 6], [12, 17, 7], [20, 12, 8], [44, 11, 7], [52, 17, 8], [56, 33, 7], [48, 39, 6], [31, 25, 5]],
+  [[5, 30, 4], [14, 9, 4], [35, 4, 3.4], [55, 11, 4], [60, 33, 3], [25, 24, 2.6]],
+].map((puffs) => {
+  const g = blank(64, 48)
+  for (const [x, y, r] of puffs) ellipse(g, x, y, r, r, 'h')
+  for (const [x, y, r] of puffs) ellipse(g, x - 0.6, y - 1.2, r - 1.4, r - 1.4, 'w')
+  return mask(g)
+})
+
 /** A spring out of him, 9 × 13: steel coils with a brass foot. */
 export const FISTS_SPRING: Mask = [
   '..ooooo..',

@@ -80,6 +80,7 @@ const MOVING = new Set([
   'baron-hit',
   'baron-recovery',
   'fists-key',
+  'fists-lamp-lit',
   'fists-body',
   'fists-tail',
 ])

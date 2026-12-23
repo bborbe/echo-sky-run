@@ -79,7 +79,7 @@ import {
   type FistsFlight,
 } from './fists-fall.ts'
 import { FistsMoves } from './fists-hint.ts'
-import { createHint, FISTS_MARK_Y, hintAfterHit, restartHint, stepHint, writeHint, type Hint } from './fists-hint-show.ts'
+import { askHint, createHint, FISTS_MARK_Y, hintAfterHit, restartHint, stepHint, writeHint, type Hint } from './fists-hint-show.ts'
 import {
   createFistsPose,
   fistsPose,
@@ -150,6 +150,10 @@ export const FISTS_PLATE_X = FISTS_CENTER_X - 62
 export const FISTS_PLATE_Y = FISTS_FLOOR_Y + 9
 export const FISTS_PLATE_W = 124
 export const FISTS_PLATE_H = 17
+/** The bubble without its tail; how high the ghost and its timer ring reach over an Echo; the most it goes up. */
+const FISTS_BUBBLE_FACE_H = 28
+const ECHO_SIGNS_PX = 32
+const FISTS_BUBBLE_UP_MAX = 34
 /** The board on the wall right of him: 115 × 82, its feet on the floor line, clear of his resting fist. */
 export const FISTS_BOARD_X = FISTS_CENTER_X + 60
 export const FISTS_BOARD_Y = FISTS_FLOOR_Y - 82
@@ -175,6 +179,15 @@ const FISTS_BANG_W = 48
 const FISTS_BANG_H = 36
 /** Frames a drawn fist takes past his head when he trips. */
 const FISTS_FIST_PASS_F = 12
+/** The clouds he goes and comes in after a death far from the middle: this far, this long, this big. */
+const FISTS_CLOUD_FROM_PX = 8
+const FISTS_CLOUD_F = 24
+const FISTS_CLOUD_W = 64
+const FISTS_CLOUD_H = 48
+const FISTS_CLOUD_UP = 31
+/** The board behind him: how much of it is left, and how much it changes in a frame. */
+const FISTS_FADED = 0.2
+const FISTS_FADE_STEP = 0.1
 /** Frames a bang is up. */
 const FISTS_BANG_F = 8
 const FISTS_STAR_S = 9
@@ -205,6 +218,8 @@ interface Show {
   bumpKind: FistsBumpReason | null
   /** The side Pip was on then: the bubble comes up on the other one. */
   bumpSide: -1 | 1
+  /** How far the bubble goes up to stay clear of an Echo's ghost and timer ring. */
+  bumpUp: number
   /** The wind-up key's accumulated turn, in frames. */
   keyTurn: number
   /** Frames since the hit that began this round; -1 once the change has been shown. */
@@ -219,6 +234,11 @@ interface Show {
   claps: number
   /** Pip stands on the near fist: the way up is found. */
   onFist: boolean
+  /** How far the board has faded, 0 to 1, because he lies or runs in front of it. */
+  boardFade: number
+  /** Frames since he went up in a cloud at `cloudX` and stood in the middle again, -1 without one. */
+  cloudAge: number
+  cloudX: number
   /** Round 3: the corners of the drawn fists, which trail behind him while he runs. */
   leftX: number
   leftY: number
@@ -242,6 +262,10 @@ function stepShow(state: FistsState, show: Show): void {
   else if (stage === 'getup' && show.riseAge >= 0) show.riseAge += 1
   else show.riseAge = -1
   if (stage === 'clap-announce' && f === 0) show.claps += 1
+  if (show.cloudAge >= 0) show.cloudAge = show.cloudAge + 1 >= FISTS_CLOUD_F ? -1 : show.cloudAge + 1
+  // The board makes room for him: in front of it there is his face, the lamp and the stars to see.
+  const before = state.round === 3 && state.stage !== 'ready' && state.bossX + FISTS_FIST_REST_OFFSET > FISTS_BOARD_X
+  show.boardFade = Math.max(0, Math.min(1, show.boardFade + (before ? FISTS_FADE_STEP : -FISTS_FADE_STEP)))
   if (state.round === 3) {
     if (stage === 'charge-announce') {
       for (const at of FISTS_STAMP_F) if (f === at) show.steps += 1
@@ -291,6 +315,24 @@ function bubbleFor(state: FistsState): FistsBumpReason | null {
   return state.lampDark > 0 && fromHit ? 'lamp-dark' : state.lastBump
 }
 
+/** The bubble's left edge: on the side of him Pip is not on. */
+function bubbleX(state: FistsState, pipSide: -1 | 1): number {
+  const right = FISTS_BUBBLE_X - FISTS_CENTER_X
+  return pipSide < 0 ? state.bossX + right : state.bossX - right - FISTS_BUBBLE_W
+}
+
+/** How far the bubble has to go up for an Echo there: its ring would lie on the picture. */
+function bubbleUp(state: FistsState, pipSide: -1 | 1, echoes: readonly BossEcho[]): number {
+  const x = bubbleX(state, pipSide)
+  let up = 0
+  for (let i = 0; i < echoes.length; i += 1) {
+    const e = echoes[i]
+    if (e.x + e.w <= x || e.x >= x + FISTS_BUBBLE_W || e.y + e.h < FISTS_BUBBLE_Y) continue
+    up = Math.max(up, FISTS_BUBBLE_Y + FISTS_BUBBLE_FACE_H - (e.y - ECHO_SIGNS_PX))
+  }
+  return Math.min(up, FISTS_BUBBLE_UP_MAX)
+}
+
 /**
  * Build the FISTS fight for a level. Allocates once, at level load — the step itself allocates
  * nothing: the scratch boxes, the sprite objects and their list are reused every frame.
@@ -309,8 +351,9 @@ export function createFistsField(): FistsField {
   // The presentation timers. The entrance opens with the field, so it plays once per visit; a
   // death's respawn closes it for good.
   const show: Show = {
-    entranceFrame: 0, endingFrame: -1, hitAge: -1, bumpAge: -1, bumpKind: null, bumpSide: -1, keyTurn: 0,
+    entranceFrame: 0, endingFrame: -1, hitAge: -1, bumpAge: -1, bumpKind: null, bumpSide: -1, bumpUp: 0, keyTurn: 0,
     changeAge: -1, riseAge: -1, lastStage: state.stage, steps: 0, claps: 0, onFist: false,
+    boardFade: 0, cloudAge: -1, cloudX: 0,
     leftX: state.leftX, leftY: state.leftY, rightX: state.rightX, rightY: state.rightY,
   }
   // The hint's paths are stepped once here, by Pip's own physics; its state is mutated in place.
@@ -342,6 +385,8 @@ export function createFistsField(): FistsField {
     show.riseAge = -1
     show.lastStage = state.stage
     show.onFist = false
+    show.boardFade = 0
+    show.cloudAge = -1
     show.leftX = state.leftX
     show.leftY = state.leftY
     show.rightX = state.rightX
@@ -422,12 +467,20 @@ export function createFistsField(): FistsField {
       stepHint(hint, moves, state, px + pw / 2, py + ph, echoes)
       return fistsHitsPlayer(state, px, py, pw, ph, hazardScratch, echoes)
     },
+    echoRefusedOnFloor(): void {
+      askHint(hint)
+    },
     respawn(): void {
+      const from = state.bossX
       respawnFists(state)
       prevFeetY = Number.NaN
       lastFeetY = Number.NaN
       // After a death the fight starts at once: no entrance, no ending, no pose left over.
       resetShow()
+      if (Math.abs(from - state.bossX) > FISTS_CLOUD_FROM_PX) {
+        show.cloudAge = 0
+        show.cloudX = from
+      }
     },
     solidTops(out: Box[]): void {
       if (fistsSolidTop(state, topScratch)) out.push(topScratch)
@@ -471,7 +524,7 @@ export function createFistsField(): FistsField {
       pw: number,
       ph: number,
       falling: boolean,
-      _echoes: readonly BossEcho[],
+      echoes: readonly BossEcho[],
       _props: readonly Prop[],
     ): BossBump | null {
       observeFists(state, px + pw / 2)
@@ -482,6 +535,7 @@ export function createFistsField(): FistsField {
         show.bumpAge = 0
         show.bumpKind = bubbleFor(state)
         show.bumpSide = state.pipSide
+        show.bumpUp = bubbleUp(state, show.bumpSide, echoes)
       }
       return bump
     },
@@ -546,6 +600,7 @@ interface Stage {
 function writeRoom(state: FistsState, show: Show, lampsAgain: number, reducedMotion: boolean, sprites: MutableSprite[], n: number): number {
   const board = state.round === 1 ? 'fists-board' : state.round === 2 ? 'fists-board-2' : 'fists-board-3'
   n = put(sprites, n, board, FISTS_BOARD_X, FISTS_BOARD_Y, FISTS_BOARD_W, FISTS_BOARD_H)
+  if (show.boardFade > 0) sprites[n - 1].alpha = 1 - (1 - FISTS_FADED) * show.boardFade
   n = put(sprites, n, 'fists-plate', FISTS_PLATE_X, FISTS_PLATE_Y, FISTS_PLATE_W, FISTS_PLATE_H)
   for (let i = 0; i < FISTS_HITS_TOTAL; i += 1) {
     const round = Math.floor(i / FISTS_HITS_PER_ROUND) + 1
@@ -767,11 +822,22 @@ function writeSprites(state: FistsState, stage: Stage): readonly BossSprite[] {
   }
   // The bubble after a wrong landing: a clock for a dark lamp, else what this round is missing.
   if (state.hp > 0 && !ending && show.bumpAge >= 0) {
-    const x = show.bumpSide < 0 ? FISTS_BUBBLE_X - FISTS_CENTER_X + state.bossX : FISTS_CENTER_X + state.bossX - FISTS_BUBBLE_X - FISTS_BUBBLE_W
+    const x = bubbleX(state, show.bumpSide)
     // Down where his head is while he lies.
-    n = put(sprites, n, BUBBLES[show.bumpKind ?? 'body'], x, FISTS_BUBBLE_Y + (low ? 22 : 0), FISTS_BUBBLE_W, FISTS_BUBBLE_H, undefined, show.bumpSide > 0)
+    n = put(sprites, n, BUBBLES[show.bumpKind ?? 'body'], x, FISTS_BUBBLE_Y + (low ? 22 : 0) - show.bumpUp, FISTS_BUBBLE_W, FISTS_BUBBLE_H, show.bumpKind === 'lamp-dark' && show.bumpSide > 0 ? 1 : undefined, show.bumpSide > 0)
   }
+  if (show.cloudAge >= 0) n = writeClouds(state, show, reducedMotion, sprites, n)
   return shown(sprites, visible, n)
+}
+
+/** Where he was a cloud, and where he is now one as high as he stands, thick at first and then coming apart. */
+function writeClouds(state: FistsState, show: Show, reducedMotion: boolean, sprites: MutableSprite[], n: number): number {
+  const frame = reducedMotion ? 1 : Math.floor((show.cloudAge * 3) / FISTS_CLOUD_F)
+  const low = FISTS_FLOOR_Y - FISTS_CLOUD_H
+  n = put(sprites, n, 'fists-cloud', show.cloudX - FISTS_CLOUD_W / 2, low, FISTS_CLOUD_W, FISTS_CLOUD_H, frame)
+  n = put(sprites, n, 'fists-cloud', state.bossX - FISTS_CLOUD_W / 2, low, FISTS_CLOUD_W, FISTS_CLOUD_H, frame)
+  n = put(sprites, n, 'fists-cloud', state.bossX - FISTS_CLOUD_W / 2, low - FISTS_CLOUD_UP, FISTS_CLOUD_W, FISTS_CLOUD_H, frame, true)
+  return put(sprites, n, 'fists-cloud', state.bossX - FISTS_CLOUD_W / 2, low - 2 * FISTS_CLOUD_UP, FISTS_CLOUD_W, FISTS_CLOUD_H, frame)
 }
 
 const BUBBLES: Readonly<Record<FistsBumpReason, string>> = {

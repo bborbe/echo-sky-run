@@ -259,6 +259,8 @@ export interface BossHook {
    * call per fixed step. `skip` ends it at once (any key). A boss without it has no entrance.
    */
   entranceStep?(skip: boolean): void
+  /** FISTS: the Echo key was pressed on the floor and left nothing: its hint shows the jump. Presentation only. */
+  echoRefusedOnFloor?(): void
   /** FISTS: start the short clear ending after the winning hit. */
   beginEnding?(): void
   /** FISTS: advance the clear ending one fixed step; true while it still shows. `skip` shortens it (a new key). */
@@ -293,6 +295,8 @@ export interface BossSprite {
   /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
   readonly ax?: number
   readonly ay?: number
+  /** How opaque it is drawn, 1 when absent (the FISTS board fades while he lies in front of it). */
+  readonly alpha?: number
 }
 
 /**
@@ -1557,6 +1561,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.rules.echoBudget ?? Infinity,
       )
       if (sim.placingHold && limited) sim.echoesLeft -= 1
+      if (!sim.placingHold && sim.player.grounded) sim.boss?.echoRefusedOnFloor?.()
     }
   }
 

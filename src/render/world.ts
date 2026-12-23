@@ -306,6 +306,8 @@ export interface FixtureSprite {
   /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
   readonly ax?: number
   readonly ay?: number
+  /** How opaque it is drawn, 1 when absent. */
+  readonly alpha?: number
 }
 
 /** Draw-ready frames for every animation, both facings. */
@@ -2991,7 +2993,9 @@ export class WorldPainter {
         this.drawFistsCap(ctx, state.jumpKey ?? DEFAULT_JUMP_KEY, s, this.drawFistsCap(ctx, way, s, s.x))
         continue
       }
+      if (s.alpha !== undefined) ctx.globalAlpha = s.alpha
       ctx.drawImage(this.frame(s.name, s.frame ?? 0, s.flip === true ? -1 : 1), Math.round(s.x), Math.round(s.y))
+      if (s.alpha !== undefined) ctx.globalAlpha = 1
     }
   }
 

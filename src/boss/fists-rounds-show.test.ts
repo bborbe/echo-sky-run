@@ -20,6 +20,7 @@ import {
   FISTS_FIST_REST_Y,
   FISTS_FIST_W,
   FISTS_FLOOR_Y,
+  FISTS_LAMP_TOP_Y,
   FISTS_LYING_BODY_TOP_Y,
   FISTS_LYING_LAMP_TOP_Y,
   FISTS_OPEN_CLOCK_F,
@@ -364,6 +365,157 @@ describe('board, plate and bubble follow the round', () => {
     stepSim(fresh.sim, NO_INPUT)
     expect(fresh.field.state.lampDark).toBeGreaterThan(0)
     expect(find(fresh.field, 'fists-bubble-clap')).toBeDefined()
+  })
+})
+
+describe('what the boards and bubbles say', () => {
+  /** The boxes of one colour's connected pieces, each piece 2 × 2 px: the dots of a jump. */
+  function dotsUnder(name: string, xs: readonly [number, number]): { x: number; y: number }[] {
+    const m = animation(name).frames[0]
+    const out: { x: number; y: number }[] = []
+    for (let y = 1; y < m.length - 2; y += 1) {
+      for (let x = xs[0]; x <= xs[1]; x += 1) {
+        const at = (dx: number, dy: number): boolean => m[y + dy][x + dx] === 'R'
+        if (at(0, 0) && at(1, 1) && at(1, 0) && at(0, 1) && !at(-1, 0) && !at(2, 0) && !at(0, -1) && !at(0, 2)) out.push({ x, y })
+      }
+    }
+    return out
+  }
+  /** The row of the Echo's platform in the first picture: its longest bright cyan run. */
+  function platformRow(name: string, xs: readonly [number, number]): number {
+    const m = animation(name).frames[0]
+    return m.findIndex((row) => /r{6}/.test(row.slice(xs[0], xs[1] + 1)))
+  }
+
+  it.each([
+    ['fists-board', [3, 56], 4], ['fists-board-2', [3, 56], 4], ['fists-board-3', [3, 56], 4],
+    ['fists-bubble-clap', [7, 48], 2], ['fists-bubble-charge', [7, 48], 3],
+  ] as const)('%s: the dots of a jump lead from the floor up to the Echo', (name, xs, least) => {
+    const row = platformRow(name, xs)
+    expect(row).toBeGreaterThan(0)
+    const dots = dotsUnder(name, xs).filter((d) => d.y > row)
+    expect(dots.length).toBeGreaterThanOrEqual(least)
+    expect(new Set(dots.map((d) => d.x)).size).toBe(1)
+  })
+
+  it('round 2: the fists are as high as the Echo between them, well off the floor', () => {
+    const m = animation('fists-board-2').frames[0]
+    const row = platformRow('fists-board-2', [3, 56])
+    // The left fist's outline in its first column.
+    const fist = m.map((line, y) => (line[4] === 'o' ? y : -1)).filter((y) => y > 3 && y < 66)
+    expect(Math.min(...fist)).toBeLessThan(row)
+    expect(Math.max(...fist)).toBeGreaterThan(row)
+    expect(66 - Math.max(...fist)).toBeGreaterThan(15)
+  })
+
+  it('the clock bubble: the dark lamp first and the lit one last, on both sides of him', () => {
+    for (const middle of [-22, 22]) {
+      const { sim, field } = room(1)
+      hit(sim, field)
+      hold(sim, 40, () => field.state.bumpCooldown === 0)
+      fall(sim, FISTS_CENTER_X + middle, 150)
+      stepSim(sim, NO_INPUT)
+      const bubble = find(field, 'fists-bubble-clang') as BossSprite
+      expect(bubble.flip === true).toBe(middle > 0)
+      const m = maskOf(bubble)
+      const columns = (ch: string): number[] => m.flatMap((row) => [...row].map((c, x) => (c === ch ? x : -1)).filter((x) => x >= 0))
+      const mid = (list: number[]): number => list.reduce((a, b) => a + b, 0) / list.length
+      const [dark, clock, lit] = [mid(columns('k')), mid(columns('c')), mid(columns('a'))]
+      expect(dark).toBeLessThan(clock - 8)
+      expect(clock).toBeLessThan(lit - 8)
+    }
+  })
+})
+
+describe('a bubble beside an Echo', () => {
+  it('goes up until ghost and timer ring are clear of its picture, and stays down without one there', () => {
+    for (const side of [-1, 1] as const) {
+      for (const [up, clear] of [[62, false], [56, false], [40, true], [20, true]] as const) {
+        const { sim, field } = room(1)
+        // Pip strikes his coat on one side, the Echo hangs on the other, where the bubble comes up.
+        leaveEcho(sim, FISTS_CENTER_X - side * 52, up)
+        fall(sim, FISTS_CENTER_X + side * 22, 150)
+        stepSim(sim, NO_INPUT)
+        const bubble = find(field, 'fists-bubble-clonk') as BossSprite
+        const ringTop = FISTS_FLOOR_Y - up - 31
+        expect(bubble.y + 28, `Echo ${up} px up`).toBeLessThanOrEqual(ringTop)
+        expect(bubble.y === FISTS_FLOOR_Y - 108).toBe(clear)
+        const other = room(1)
+        leaveEcho(other.sim, FISTS_CENTER_X + side * 100, up)
+        fall(other.sim, FISTS_CENTER_X + side * 22, 150)
+        stepSim(other.sim, NO_INPUT)
+        expect(find(other.field, 'fists-bubble-clonk')?.y).toBe(FISTS_FLOOR_Y - 108)
+      }
+    }
+  })
+})
+
+describe('the board behind him', () => {
+  it('fades while he lies in front of it, and comes back; on the other side it stays', () => {
+    for (const [middle, wait, fades] of [[330, 40, true], [70, 340, false]] as const) {
+      const { sim, field } = room(3)
+      const alpha = (): number => find(field, 'fists-board-3')?.alpha ?? 1
+      expect(alpha()).toBe(1)
+      open(sim, field, middle, wait)
+      let steps = 0
+      let before = alpha()
+      hold(sim, wait, () => field.state.stageFrame > 15, () => {
+        expect(Math.abs(alpha() - before)).toBeLessThan(0.1)
+        before = alpha()
+        steps += 1
+      })
+      expect(steps).toBeGreaterThan(10)
+      if (fades) expect(alpha()).toBeLessThan(0.3)
+      else expect(alpha()).toBe(1)
+      hold(sim, wait, () => field.state.stage === 'ready')
+      hold(sim, wait, () => alpha() === 1)
+      expect(field.state.stage).toBe('ready')
+    }
+  })
+})
+
+describe('after his charge has caught Pip', () => {
+  it.each([false, true])('he goes up in a cloud and is in the middle in another, reduced motion %s, and nobody waits for it', (reduced) => {
+    const { sim, field } = room(3, false)
+    field.setReducedMotion(reduced)
+    let from = 0
+    for (let i = 0; i < 400 && sim.deaths === 0; i += 1) {
+      from = field.state.bossX
+      if (sim.deaths === 0) put(sim, 60)
+      expect(count(field, 'fists-cloud')).toBe(0)
+      stepSim(sim, NO_INPUT)
+    }
+    expect(sim.deaths).toBe(1)
+    expect(field.state.bossX).toBe(FISTS_CENTER_X)
+    const clouds = sprites(field).filter((s) => s.name === 'fists-cloud')
+    const middles = clouds.map((s) => s.x + s.w / 2)
+    expect(Math.abs(middles[0] - from)).toBeLessThanOrEqual(4)
+    expect(middles.slice(1)).toEqual([FISTS_CENTER_X, FISTS_CENTER_X, FISTS_CENTER_X])
+    // The one he comes in hides him from the shoes to the lamp.
+    const him = clouds.slice(1)
+    expect(Math.min(...him.map((s) => s.y))).toBeLessThan(FISTS_LAMP_TOP_Y)
+    expect(Math.max(...him.map((s) => s.y + s.h))).toBe(FISTS_FLOOR_Y)
+    const rest = field.state.roundRest
+    let shown = 0
+    const looks = new Set<number>()
+    for (let i = 0; i < 60; i += 1) {
+      if (count(field, 'fists-cloud') > 0) {
+        shown += 1
+        looks.add(find(field, 'fists-cloud')?.frame ?? 0)
+      }
+      stepSim(sim, NO_INPUT)
+    }
+    expect(shown).toBe(24)
+    expect(looks.size).toBe(reduced ? 1 : 3)
+    expect(field.state.roundRest).toBe(rest - 60)
+  })
+
+  it('no cloud for a death while he stands in the middle', () => {
+    const { sim, field } = room(2, false)
+    hold(sim, 60, () => field.state.stage === 'clap-announce')
+    field.respawn()
+    stepSim(sim, NO_INPUT)
+    expect(count(field, 'fists-cloud')).toBe(0)
   })
 })
 

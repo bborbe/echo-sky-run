@@ -242,6 +242,41 @@ describe('the hint of a later round follows what the player has done', () => {
     expect(find(field, 'fists-cap-leap')?.flip === true).toBe(toHim === 'left')
   })
 
+  it.each(LATER)('round %i: the Echo key on the floor leaves nothing, and shows the jump at once, then the Echo key in the air', (round) => {
+    const press = (sim: SimState): void => stepSim(sim, { ...NO_INPUT, echoPressed: true })
+    const { sim, field } = room(round, 100, true)
+    for (let i = 0; i < 10; i += 1) stepSim(sim, NO_INPUT)
+    expect(hints(field)).toEqual([])
+    press(sim)
+    expect(sim.field.echoes).toHaveLength(0)
+    expect(caps(field)).toEqual(['jump*'])
+    // It is over his own head, where the Echo would be.
+    const cap = find(field, 'fists-cap-jump') as BossSprite
+    expect(Math.abs(cap.x + cap.w - 100)).toBeLessThan(10)
+    for (let i = 0; i < 12; i += 1) stepSim(sim, { ...NO_INPUT, jump: true, jumpPressed: i === 0 })
+    expect(caps(field)).toEqual(['echo*'])
+    stepSim(sim, { ...NO_INPUT, jump: true, echoPressed: true })
+    expect(sim.field.echoes).toHaveLength(1)
+    expect(caps(field)).not.toContain('jump*')
+
+    // Against a wall no Echo fits: the way off it. In the last moment before he is struck: the way out.
+    const wall = room(round, 22, true)
+    stepSim(wall.sim, NO_INPUT)
+    press(wall.sim)
+    expect(caps(wall.field)).toEqual(['right*'])
+    const late = room(round, 100, true)
+    hold(late.sim, 100, () => late.field.state.stage.endsWith('announce') && late.field.state.stageFrame > 50)
+    press(late.sim)
+    expect(caps(late.field)).toEqual([round === 2 ? 'left*' : 'jump*'])
+  })
+
+  it('in round 1, whose hint is up long before, the Echo key on the floor changes nothing', () => {
+    const { sim, field } = room(1, 100, true)
+    stepSim(sim, { ...NO_INPUT, echoPressed: true })
+    expect(sim.field.echoes).toHaveLength(0)
+    expect(hints(field)).toEqual([])
+  })
+
   it('never asks for an Echo against a wall, where the game refuses one', () => {
     for (const round of LATER) {
       for (const [middle, off] of [[22, 'right'], [362, 'left']] as const) {

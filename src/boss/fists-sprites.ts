@@ -12,6 +12,7 @@ export interface MutableSprite {
   flip?: boolean
   ax?: number
   ay?: number
+  alpha?: number
 }
 
 /** Take the next sprite object from the pool and reset the fields a caller may not set. */
@@ -23,6 +24,7 @@ function take(pool: MutableSprite[], n: number): MutableSprite {
   s.flip = undefined
   s.ax = undefined
   s.ay = undefined
+  s.alpha = undefined
   return s
 }
 

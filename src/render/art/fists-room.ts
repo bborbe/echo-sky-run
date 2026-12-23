@@ -7,7 +7,7 @@ import { ghostMask } from './fx.ts'
 import { FONT, GLYPH_GAP, GLYPH_W } from './font.ts'
 import type { Keys, Mask } from './mask.ts'
 import { PIP_SMALL } from './pip.ts'
-import { FISTS_KEYS, stamp } from './fists.ts'
+import { FISTS_KEYS, FISTS_LAMP_DARK, FISTS_LAMP_LIT, stamp } from './fists.ts'
 
 export const FISTS_ROOM_KEYS: Keys = FISTS_KEYS
 
@@ -201,12 +201,12 @@ const MINI_FIST: Mask = [
   'ooooooooo',
 ]
 
-/** The Echo caught between his two fists, 28 wide, its platform `y + 12`. */
+/** The Echo caught between his two fists, 28 wide, its platform `y + 12` and the fists around it, as high as it is. */
 function miniCatch(g: string[][], x: number, y: number): void {
   stamp(g, MINI_GHOST, x + 9, y)
   platform(g, x + 8, x + 20, y + 12)
-  stamp(g, MINI_FIST, x, y + 10)
-  stamp(g, MINI_FIST, x + 19, y + 10)
+  stamp(g, MINI_FIST, x, y + 7)
+  stamp(g, MINI_FIST, x + 19, y + 7)
 }
 
 /** He runs to the right with his hat in front, 33 × 18. */
@@ -264,27 +264,34 @@ export const FISTS_BOARD: Mask = boardOf((g) => {
   miniBaron(g, 100)
 })
 
-/** Round 2's: the fists clap at an Echo and stick to it; from the near fist onto the lit lamp. */
+/** The dots of the jump that takes an Echo up, from the floor of the picture to under it. */
+function jumpDots(g: string[][], x: number, from: number, to: number): void {
+  for (let y = from; y >= to; y -= 5) put(g, x, y, x + 1, y + 1, 'R')
+}
+
+/** Round 2's: the fists clap at an Echo as high as a jump and stick to it; from the near fist onto the lit lamp. */
 export const FISTS_BOARD_2: Mask = boardOf((g) => {
-  miniCatch(g, 4, 36)
+  miniCatch(g, 4, 25)
+  jumpDots(g, 18, 63, 43)
   // The fists came from both sides, and fast.
-  for (const y of [40, 43]) {
+  for (const y of [26, 29]) {
     put(g, 5, y, 9, y, 'q')
     put(g, 25, y, 29, y, 'q')
   }
   miniBaron(g, 45, false)
-  miniCatch(g, 61, 36)
-  dots(g, [[84, 40], [84, 35], [85, 30]])
+  miniCatch(g, 61, 34)
+  dots(g, [[84, 37], [84, 33], [85, 29]])
   miniPip(g, 80, 11)
   miniBaron(g, 101)
 })
 
-/** Round 3's: he runs into an Echo; he lies flat, and Pip jumps on the lit lamp from the floor. */
+/** Round 3's: he runs into the Echo Pip has jumped up to and stands on; he lies flat, and Pip jumps on the lit lamp. */
 export const FISTS_BOARD_3: Mask = boardOf((g) => {
-  miniRam(g, 6, 48)
-  stamp(g, MINI_GHOST, 42, 41)
-  platform(g, 38, 54, 53)
-  miniBang(g, 39, 58)
+  miniRam(g, 4, 48)
+  platform(g, 31, 47, 38)
+  miniPip(g, 32, 22)
+  jumpDots(g, 41, 63, 43)
+  miniBang(g, 38, 57)
   // Flat on the floor, coat and boots behind him.
   put(g, 61, 50, 63, 57, 'n')
   put(g, 65, 48, 67, 55, 'n')
@@ -338,31 +345,47 @@ export const FISTS_BUBBLE_CLONK: Mask = bubble((g) => {
 })
 
 /** Round 2's bubble: an Echo between his two fists. */
-export const FISTS_BUBBLE_CLAP: Mask = bubble((g) => miniCatch(g, 8, 3))
-
-/** Round 3's bubble: he runs into an Echo. */
-export const FISTS_BUBBLE_CHARGE: Mask = bubble((g) => {
-  miniRam(g, 2, 7)
-  platform(g, 33, 41, 11)
-  miniBang(g, 36, 17)
+export const FISTS_BUBBLE_CLAP: Mask = bubble((g) => {
+  miniCatch(g, 8, 2)
+  jumpDots(g, 22, 24, 19)
 })
 
-/** The bubble after a CLANG on a lamp that was only dark: a clock — wait. */
-export const FISTS_BUBBLE_CLANG: Mask = bubble((g) => {
+/** Round 3's bubble: he runs into an Echo that hangs as high as a jump. */
+export const FISTS_BUBBLE_CHARGE: Mask = bubble((g) => {
+  miniRam(g, 2, 8)
+  platform(g, 31, 41, 3)
+  jumpDots(g, 39, 23, 8)
+  miniBang(g, 35, 17)
+})
+
+/** The lamp on the top of his hat, as it is in the room, 14 × 17 from `x`, `y`: dark, or lit with its sparks. */
+function hatLamp(g: string[][], x: number, y: number, lit: boolean): void {
+  stamp(g, lit ? FISTS_LAMP_LIT : FISTS_LAMP_DARK, x + 1, y)
+  put(g, x, y + 8, x + 13, y + 16, 'v')
+  put(g, x + 1, y + 9, x + 12, y + 9, 'y')
+  put(g, x, y + 13, x + 13, y + 15, 'C')
+  if (!lit) return
+  put(g, x + 6, y - 5, x + 7, y - 3, 'a')
+  put(g, x, y - 3, x + 1, y - 2, 'a')
+  put(g, x + 12, y - 3, x + 13, y - 2, 'a')
+}
+
+/**
+ * The bubble after a CLANG on a lamp that was only dark: the dark lamp, a clock, the lit lamp — wait. The
+ * second frame has them the other way round, for the bubble that is drawn mirrored: it too reads from the left.
+ */
+export const FISTS_BUBBLE_CLANG: readonly Mask[] = [1, -1].map((way) => bubble((g) => {
+  hatLamp(g, 1, 9, way < 0)
+  hatLamp(g, 29, 9, way > 0)
   const cx = 22
   const cy = 13
-  disc(g, cx, cy, 11.5, 'o')
-  disc(g, cx, cy, 10.2, 'S')
-  disc(g, cx, cy, 8.2, 'k')
-  disc(g, cx, cy, 7.0, 'c')
-  // Ticks on the rim and the two hands: one dark hand up, one steel hand right.
-  put(g, cx - 1, cy - 11, cx, cy - 9, 'S')
-  put(g, cx - 1, cy + 9, cx, cy + 10, 'S')
-  put(g, cx - 11, cy - 1, cx - 9, cy, 'S')
-  put(g, cx + 9, cy - 1, cx + 10, cy, 'S')
-  put(g, cx - 1, cy - 5, cx, cy, 'o')
-  put(g, cx + 1, cy - 1, cx + 5, cy, 'S')
-})
+  disc(g, cx, cy, 6.6, 'o')
+  disc(g, cx, cy, 5.6, 'S')
+  disc(g, cx, cy, 4.6, 'c')
+  put(g, cx - 1, cy - 4, cx - 1, cy, 'o')
+  if (way > 0) put(g, cx, cy, cx + 2, cy, 'o')
+  else put(g, cx - 4, cy, cx - 2, cy, 'o')
+}))
 
 /** The entrance ribbon: 270 × 26, a red banner with tails and the name in the game's own pixel font. */
 export const FISTS_RIBBON: Mask = (() => {

@@ -99,6 +99,9 @@ const OVER_HEAD_PX = 52
 // --- Rounds 2 and 3 ---
 /** How long the player is left alone in a round, counted from its first attack: 8 seconds. The same after a hit. */
 export const FISTS_LATER_HINT_F = 480
+/** How long the jump is shown to somebody who asked for an Echo on the floor, and the frames it takes to get one out. */
+const ASKED_F = 120
+const DROP_NEEDS_F = 35
 /** Nobody is asked onto the mark in the last frames before he is struck there: he still has to jump and leave the Echo. */
 export const FISTS_BAIT_CLEAR_F = 64
 /** Frames of the opening it takes to get up onto the near fist and onto the lamp, and from the near fist alone. */
@@ -150,6 +153,8 @@ export interface Hint {
   begun: boolean
   /** Frames he has had in this round, across deaths, since its first attack or his last hit in it. */
   alone: number
+  /** Frames left in which the jump is shown to somebody who has just asked for an Echo on the floor. */
+  asked: number
   /** Frames since the round started or started over. */
   sinceStart: number
   /** Where Pip is, for the key that follows him. */
@@ -163,7 +168,7 @@ export interface Hint {
 export function createHint(): Hint {
   return {
     stage: 'off', clock: 0, side: -1, onMark: false, onEcho: false, height: 0, falling: false,
-    echoX: Number.NaN, echoY: 0, usable: false, round: 1, begun: false, alone: 0, sinceStart: 0,
+    echoX: Number.NaN, echoY: 0, usable: false, round: 1, begun: false, alone: 0, asked: 0, sinceStart: 0,
     mid: 0, feet: 0, aimedX: Number.NaN, aimedSide: -1,
   }
 }
@@ -172,13 +177,25 @@ export function createHint(): Hint {
 export function restartHint(hint: Hint): void {
   hint.stage = 'off'
   hint.onMark = false
+  hint.asked = 0
   hint.sinceStart = 0
+}
+
+/**
+ * Rounds 2 and 3: he has pressed the Echo key on the floor, where none can be left. He knows what he wants and
+ * not how, so he is shown the jump at once, and from now on the whole move, without the 8 seconds alone.
+ */
+export function askHint(hint: Hint): void {
+  if (hint.round === 1) return
+  hint.asked = ASKED_F
+  hint.alone = Math.max(hint.alone, FISTS_LATER_HINT_F + 1)
 }
 
 /** A hit: he knows the move, so he is left alone for as long again. */
 export function hintAfterHit(hint: Hint): void {
   hint.stage = 'off'
   hint.alone = 0
+  hint.asked = 0
 }
 
 /** The step a short showing starts on: the jump's cap lights with it. */
@@ -360,6 +377,7 @@ function stepLaterHint(
   // He stands about at first; the player's own time begins with his first attack.
   if (state.stage !== 'between' && state.roundRest === 0) hint.begun = true
   hint.sinceStart += 1
+  if (hint.asked > 0) hint.asked -= 1
 
   const was = hint.stage
   const wasSide = hint.side
@@ -368,7 +386,7 @@ function stepLaterHint(
   hint.onEcho = false
   let spotX = Number.NaN
   hint.stage = 'off'
-  if (state.hp > 0 && hint.alone > FISTS_LATER_HINT_F && hint.sinceStart >= FISTS_HINT_AFTER_F) {
+  if (state.hp > 0 && (hint.asked > 0 || (hint.alone > FISTS_LATER_HINT_F && hint.sinceStart >= FISTS_HINT_AFTER_F))) {
     const left = FISTS_OPEN_CLOCK_F - state.stageFrame
     if (state.stage === 'stuck') {
       const side = state.stuckSide < 0 ? -1 : 1
@@ -422,6 +440,12 @@ function baitStage(
     const offWall = wallWay(mid)
     hint.side = offWall !== 0 ? offWall : state.pipSide
     return offWall !== 0 ? 'flee' : 'air'
+  }
+  // He asked for one here: the jump, if there is time for it and room.
+  if (hint.asked > 0 && FISTS_FLOOR_Y - feet < 1 && harmIn > DROP_NEEDS_F) {
+    const offWall = wallWay(mid)
+    if (offWall !== 0) hint.side = offWall
+    return offWall !== 0 ? 'flee' : 'drop'
   }
   const side = state.pipSide
   const spare = baitSpotIsNext(state, side, mid) ? harmIn - FISTS_BAIT_CLEAR_F : harmIn
