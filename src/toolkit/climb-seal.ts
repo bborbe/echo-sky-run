@@ -16,11 +16,28 @@
 
 import type { SimRules } from '../game/sim.ts'
 import { SUPER_H, TILE } from '../physics/constants.ts'
-import { findCheckpoints, findTile, findTiles, GOAL, isOneWay, isSolid, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { DOOR_TILES_H, findCheckpoints, findTile, findTiles, GOAL, isOneWay, isSolid, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
 import type { ReachTarget } from './reachability.ts'
 
 /** Cells Pip climbs from a floor. The best real jump lifts his feet under 5.4 (`climb-seal.test.ts`). */
 export const CLIMB_TILES = 6
+
+/**
+ * Cells the generous Pip climbs from a one-way top (`=`). Rising through a one-way top with his feet
+ * on its edge counts as grounded, so he can jump again inside the coyote window: the measured rise
+ * above a `=` is 108.25 px, 6.77 tiles (`climb-seal.test.ts`), which the open-floor climb of 6 does
+ * not cover. One tile more (7) is above that rise, and the extra tile is also what covers a grown
+ * Pip's 26 px head (SUPER_H) over the one row `targetCells` adds under a target.
+ */
+export const ONEWAY_CLIMB_TILES = CLIMB_TILES + 1
+
+/**
+ * Rows the flood lets the generous Pip climb above the top of the map. A door is `DOOR_TILES_H` (3)
+ * tiles tall and feet-anchored, so a door written in row 0 or 1 reaches up to row -2; Pip jumps over
+ * it through the open sky above the map. Crossing above such a door needs row -(DOOR_TILES_H - 1),
+ * and one more row of spare keeps the sky open above it.
+ */
+const SKY_ROWS = DOOR_TILES_H + 1
 
 /** Terrain, flags, signs, switches, doors, coins, belts, wind, windmills and pistons. */
 const COVERED_TILES = new Set('.#=?FSCfiHXsDdc><ABmpPqQ')
@@ -81,7 +98,7 @@ function deviceCells(map: TileMap): Set<string> {
 /**
  * Every cell the generous Pip can be in, from the spawn and from every checkpoint he can claim.
  * `climb` is `Infinity` for no gravity at all; `shut` are door cells he cannot pass. The map is taken
- * one column wider on each side and one row higher; below it is death.
+ * one column wider on each side and `SKY_ROWS` rows above it; below it is death.
  */
 export function flood(map: TileMap, climb: number, shut: ReadonlySet<string> = new Set()): Set<string> {
   const doors = new Set<string>()
@@ -99,10 +116,15 @@ export function flood(map: TileMap, climb: number, shut: ReadonlySet<string> = n
   const best = new Map<string, number>()
   const stack: (Cell & { left: number })[] = []
   const enter = (col: number, row: number, left: number): void => {
-    if (col < -1 || col > map.cols || row < -1 || row >= map.rows) return
+    if (col < -1 || col > map.cols || row < -SKY_ROWS || row >= map.rows) return
     const key = cellKey(col, row)
     if (shut.has(key) || isSolid(tileAt(map, col, row))) return
-    const now = floor(col, row) ? climb : left
+    // A one-way top lets a second jump: it gets the one-way climb. No gravity (`Infinity`) stays so.
+    const now = floor(col, row)
+      ? climb === Infinity || !isOneWay(tileAt(map, col, row + 1))
+        ? climb
+        : ONEWAY_CLIMB_TILES
+      : left
     if (now <= (best.get(key) ?? -1)) return
     best.set(key, now)
     stack.push({ col, row, left: now })
@@ -120,7 +142,11 @@ export function flood(map: TileMap, climb: number, shut: ReadonlySet<string> = n
     enter(col, row + 1, climb === Infinity ? climb : 0)
     if (left > 0) enter(col, row - 1, left - 1)
     for (const flag of unclaimed) {
-      if (flag.x / TILE !== col) continue
+      // The pit kills only once Pip's box is wholly past the bottom row (`player.y > rows * TILE`), so
+      // for a frame he can slide sideways under the bottom row and under a wall to claim a flag one
+      // column either side of the column the flood stands in.
+      const underBottom = row === map.rows - 1 && Math.abs(flag.x / TILE - col) === 1
+      if (flag.x / TILE !== col && !underBottom) continue
       // An at-height flag claims with the feet in (ceiling, flag floor] (`claimsCheckpoint`); the band
       // is taken wider by a grown Pip and one tile each way.
       const slack = SUPER_H + TILE

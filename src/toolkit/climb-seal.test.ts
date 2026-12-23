@@ -19,7 +19,7 @@ import { LEVEL_ROWS as LEVEL_4_S_ROWS } from '../levels/level4-S.level.ts'
 import { METER_MAX, PLAYER_H, SPRINT_MAX, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { createPlayer, stepPlayer } from '../physics/player.ts'
-import { CLIMB_TILES, proveClimbSealed } from './climb-seal.ts'
+import { CLIMB_TILES, ONEWAY_CLIMB_TILES, proveClimbSealed } from './climb-seal.ts'
 import { stripEnemiesAndItems, type ReachTarget } from './reachability.ts'
 
 const NICHE: ReachTarget = {
@@ -214,3 +214,69 @@ describe('the no-Echo climb seal and the game’s own facts', () => {
   })
 })
 
+
+/** A flag column beside a pit: one frame under the map slides under the wall and claims it (fault 4). */
+const FLAG_BELOW_THE_MAP = [
+  '###########',
+  '#####C...F#',
+  '###########',
+  ...Array(3).fill('#....######'),
+  '#S...######',
+  ...Array(3).fill('####.######'),
+]
+
+/** A one-way top two tiles thick over a floor, the flag far above it (fault 5). */
+const ONEWAY_CLIMB = Array.from({ length: 15 }, (_, r) => {
+  const row = (r === 14 || r === 0 ? '#'.repeat(60) : '#' + (r === 10 || r === 11 ? '=' : '.').repeat(58) + '#').split('')
+  if (r === 13) {
+    row[1] = 'S'
+    row[31] = 'C'
+  }
+  if (r === 1) row[50] = 'F'
+  return row.join('')
+})
+
+describe('the no-Echo climb seal gives no false proof', () => {
+  it('refuses a flag claimed from a frame under the bottom row, under a pit wall (fault 4)', () => {
+    const map = parseLevel(FLAG_BELOW_THE_MAP)
+    expect(proveClimbSealed(map, GOAL, {})).toBeNull()
+    const sim = createSim(map, undefined, {})
+    for (let f = 0; f < 400 && !sim.goalReached; f++) {
+      stepSim(sim, { ...IDLE, right: f >= 2, jump: f >= 37 && f < 46, jumpPressed: f === 37 })
+    }
+    expect([sim.goalReached, sim.deaths]).toEqual([true, 1])
+  })
+
+  it('refuses a flag reached by a second jump through a one-way top, and climbs 7 from it (fault 5)', () => {
+    const map = parseLevel(ONEWAY_CLIMB)
+    expect(proveClimbSealed(map, GOAL, {})).toBeNull()
+    // The run the review measured: a double jump through the `=` and a steer to the flag, no death.
+    const path = 'J..hh.hhh....h.J.hhhh.J' + 'h'.repeat(40)
+    const sim = createSim(map, undefined, {})
+    let start = -1
+    let rise = 0
+    for (let f = 0; f < 700 && !sim.goalReached; f++) {
+      if (start < 0 && sim.player.x >= 616 && sim.player.grounded && sim.player.meter >= METER_MAX) start = f
+      const c = start < 0 ? '.' : (path[f - start] ?? '.')
+      stepSim(sim, { ...IDLE, right: true, sprint: true, jump: c !== '.', jumpPressed: c === 'J' })
+      // Height of the feet above the top of the `=` row (row 10).
+      rise = Math.max(rise, 10 * TILE - (sim.player.y + sim.player.h))
+    }
+    expect([sim.goalReached, sim.deaths]).toEqual([true, 0])
+    // The rise is more than the open-floor climb covers, and the one-way climb of 7 tiles is above it.
+    expect(rise).toBeGreaterThan(CLIMB_TILES * TILE)
+    expect(ONEWAY_CLIMB_TILES * TILE).toBeGreaterThan(rise)
+  })
+})
+
+describe('the proofs refuse the tiles and rules that move Pip and they do not model', () => {
+  const tileRoom = (tile: string): string[] => ['#######', `#S#F#${tile}#`, '#######']
+
+  it('refuses an updraft or a reversing fan on the map (world 4)', () => {
+    for (const tile of '^Ee') expect(proveClimbSealed(parseLevel(tileRoom(tile)), GOAL, {}), tile).toBeNull()
+  })
+
+  it('refuses the other movers it does not model: rigging, water, moving wall, timed doors', () => {
+    for (const tile of 'R~jTUVWK') expect(proveClimbSealed(parseLevel(tileRoom(tile)), GOAL, {}), tile).toBeNull()
+  })
+})
