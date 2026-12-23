@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- fix: a shell Pip has just thrown or kicked cannot hurt him until it has once been clear of him, so throwing it while running left, or tapping the run key at full sprint, no longer kills him 19 frames later; once clear it hurts as before, also coming back off a wall
+
 - fix: a Steam-Turtle stomped into a shell drops its contact wind-up, so kicking, carrying or throwing the shell no longer hurts Pip with the wind-up the turtle built while it walked; a sliding shell that comes back at Pip still hurts as before
 
 ## v0.44.0
