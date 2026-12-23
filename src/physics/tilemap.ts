@@ -23,6 +23,11 @@ export const CHASER_BOT = 'r'
 export const CRATE_CRAB = 'x'
 /** A Hook-Gull hovers from this cell's floor anchor, flying its own lock-and-dive path. */
 export const HOOK_GULL = 'k'
+/**
+ * A Hook-Gull hovering in front of a rope net: the cell is a net cell (`isRigging`) and the gull's place. With
+ * plain `k` the net would have a hole where the gull was written.
+ */
+export const HOOK_GULL_ON_NET = 'Y'
 /** A Glow-Bat spawns in this cell, feet-anchored like every enemy: the cell's bottom edge is the line it hangs from. */
 export const GLOW_BAT = 'G'
 /** A Mirror-Slime rests on this cell's floor until a warp moves it. */
@@ -203,7 +208,7 @@ export function isOneWay(ch: string): boolean {
 
 /** A rigging tile: climbable, never solid. */
 export function isRigging(ch: string): boolean {
-  return ch === RIGGING
+  return ch === RIGGING || ch === HOOK_GULL_ON_NET
 }
 
 /** The top-left corner of the first tile matching a character, or null when the level has none. */
@@ -281,6 +286,7 @@ export function findEnemySpawns(map: TileMap): { kind: EnemyKind; x: number; y: 
     [CHASER_BOT, 'chaser-bot'],
     [CRATE_CRAB, 'crate-crab'],
     [HOOK_GULL, 'hook-gull'],
+    [HOOK_GULL_ON_NET, 'hook-gull'],
     [GLOW_BAT, 'glow-bat'],
     [MIRROR_SLIME, 'mirror-slime'],
   ] as const) {

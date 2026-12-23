@@ -169,6 +169,12 @@ export interface SimRules {
    * it moves at a walk at most. Only read together with `momentumEcho`, which alone keeps Pip's speed.
    */
   readonly echoByRunKey?: boolean
+  /**
+   * A Hook-Gull hovering at its place guards it: touching it hurts and knocks Pip down, off a net too, and it
+   * cannot be stomped. The knock is not stopped by the frames of invincibility, so a hit is no way past it.
+   * Off by default.
+   */
+  readonly gullGuards?: boolean
   /** The level's moving cargo (`src/game/cargo.ts`). Absent on every level without any. */
   readonly cargo?: readonly CargoSpec[]
   /**
@@ -1825,8 +1831,20 @@ export function stepSim(sim: SimState, input: SimInput): void {
     warpFrom,
     sim.supports,
     sim.cargo.cargo,
+    sim.rules.gullGuards === true,
   )
   sim.stomped = events.stomped
+  // A guarding gull throws him down whatever else happens, so no jump and no hit carries him past it.
+  if (events.knocked) {
+    sim.player.vy = MAX_FALL
+    sim.player.grounded = false
+    sim.player.coyote = 0
+    if (sim.player.climb) {
+      sim.player.climb = false
+      sim.player.climbLock = true
+      sim.player.letGo = true
+    }
+  }
 
   // A peck: the run key, while mounted, reaches 24 px forward and defeats Gear-Goombas and Gust-Wings.
   const facing: -1 | 1 = input.left && !input.right ? -1 : 1

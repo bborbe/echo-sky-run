@@ -46,6 +46,7 @@
  * Echo ride to a net.
  * `test-2-1` is level 2-1's layout, plain: the pier, the dry dock, the first open water and the long ride.
  * `test-2-2` is level 2-2's layout, plain: lifts, cargo to ride and to walk under, and a slow Echo under a rising stack.
+ * `test-2-3` is level 2-3's layout, plain: nets, a guarding Hook-Gull lured by a moving Echo, and the airship.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
 import type { MusicTrack } from '../audio/score.ts'
@@ -61,7 +62,10 @@ interface TestRoomMeta extends RuleMeta {
   readonly artKit?: ArtKit
   /** The music track the room asks for, as `LevelMeta.music`. */
   readonly music?: MusicTrack
-  /** The room's own sign text, as `LevelMeta.hint`: shown once when Pip walks past its `i` sign. */
+  /**
+   * The room's own hint line, as `LevelMeta.hint`: what its hint stone shows, and shown once when Pip walks past
+   * its `i` sign.
+   */
   readonly hint?: string
   /** A column: the sign's text is taken down as soon as Pip is this far, instead of after its 6 s. */
   readonly hintGoneAtCol?: number

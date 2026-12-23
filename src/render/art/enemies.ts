@@ -598,6 +598,7 @@ export const HOOK_GULL_KEYS: Keys = {
   S: 'steelLight',
   a: 'amber',
   c: 'copper',
+  r: 'refuse',
 }
 
 /** Hook-Gull in flight: a white-headed seabird with a swept steel wing, wings high then low. 18×18, faces left. */
@@ -685,6 +686,53 @@ export const HOOK_GULL_LOCK: readonly Mask[] = [
     '.....c.c..........',
     '....cc.cc.........',
     '...cc...cc........',
+  ],
+]
+
+/**
+ * Hook-Gull on guard, where touching it hurts: turned to the viewer, both wings spread wide and beating, red eyes
+ * under a frown and the beak open in a cry. No other pose of it is broad on both sides.
+ */
+export const HOOK_GULL_GUARD: readonly Mask[] = [
+  [
+    'S................S',
+    'SS......ww......SS',
+    'SSS....wwww....SSS',
+    'SSSS.owwwwwwo.SSSS',
+    'SSSSSwoowwoowSSSSS',
+    'sSSSSwrrwwrrwSSSSs',
+    'sSSSSwrraarrwSSSSs',
+    '.sSSSwwaooawwSSSs.',
+    '.sSSSSwaooawSSSSs.',
+    '..sSSSWwwwwWSSSs..',
+    '...sSSWwwwwWSSs...',
+    '....sSWwwwwWSs....',
+    '.....sWWwwWWs.....',
+    '......WWwwWW......',
+    '.......WWWW.......',
+    '......cc..cc......',
+    '.....ccc..ccc.....',
+    '.....c.c..c.c.....',
+  ],
+  [
+    '........ww........',
+    '.......wwww.......',
+    '.....owwwwwwo.....',
+    '..SS.woowwoow.SS..',
+    '.SSSSwrrwwrrwSSSS.',
+    'SSSSSwrraarrwSSSSS',
+    'SSSSSwwaooawwSSSSS',
+    'SSSSSSwaooawSSSSSS',
+    'sSSSSSWwwwwWSSSSSs',
+    'sSSsSSWwwwwWSSsSSs',
+    'sSs.sSWwwwwWSs.sSs',
+    'ss...sWWwwWWs...ss',
+    's.....WWwwWW.....s',
+    '.......WWWW.......',
+    '.......wwww.......',
+    '......cc..cc......',
+    '.....ccc..ccc.....',
+    '.....c.c..c.c.....',
   ],
 ]
 

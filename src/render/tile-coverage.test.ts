@@ -14,18 +14,20 @@ import { ECHO_H, ECHO_LIFE_F, ECHO_W } from '../echo/echo.ts'
 import { createSim } from '../game/sim.ts'
 import { PISTON_CYCLE_F, PISTON_EXTEND_PX, pistonBox, WINDMILL_TREADS, windmillTreadBox } from '../game/props.ts'
 import { stepSwitches } from '../game/switches.ts'
+import type { ArtKit } from '../levels/art-kit.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { LEVEL_ROWS } from '../levels/test/test-piston-gym.level.ts'
 import { LEVEL_ROWS as FAIR_WARP_ROWS } from '../levels/test/test-fair-warp.level.ts'
 import { LEVEL_ROWS as GLOW_BAT_ROWS } from '../levels/test/test-glow-bat.level.ts'
 import { LEVEL_ROWS as MIRROR_SLIME_ROWS } from '../levels/test/test-mirror-slime.level.ts'
-import { PLAYER_W } from '../physics/constants.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
 import {
   DOOR,
   ECHO_SWITCH,
   EMPTY,
   GLOW_BAT,
   HINT_STONE,
+  HOOK_GULL_ON_NET,
   MIRROR_SLIME,
   NIMBUS,
   ONEWAY,
@@ -34,12 +36,15 @@ import {
   PISTON_PHASE_2,
   PISTON_PHASE_3,
   QUESTION,
+  RIGGING,
   SECRET_SWITCH,
   SOLID,
   SPAWN,
   WINDMILL,
   parseLevel,
+  tileAt,
 } from '../physics/tilemap.ts'
+import { harbourGrid, isHarbour } from './art/harbour.ts'
 import { ENTITY_TILES, PROP_TILES, SWITCH_SINK_PX, type FrameLookup, type PropCell, type WorldState } from './world.ts'
 
 /**
@@ -49,14 +54,23 @@ import { ENTITY_TILES, PROP_TILES, SWITCH_SINK_PX, type FrameLookup, type PropCe
 const STRUCTURAL: readonly string[] = [EMPTY, SOLID, ONEWAY, QUESTION]
 
 /**
+ * The characters only the harbour kit draws, in its terrain pass: the rope net. A level without that kit would
+ * ship an invisible net, so there it counts as uncovered.
+ */
+const HARBOUR_TILES: readonly string[] = [RIGGING]
+
+/**
  * The characters a set of levels uses that no renderer covers. Pure and exported to the assertions
  * below, so the known-positive control exercises the same code the real check does.
  */
-export function uncoveredTiles(levels: readonly { readonly id: string; readonly rows: readonly string[] }[]): string[] {
+export function uncoveredTiles(
+  levels: readonly { readonly id: string; readonly rows: readonly string[]; readonly artKit?: ArtKit }[],
+): string[] {
   const uncovered: string[] = []
   for (const level of levels) {
     for (const ch of new Set(level.rows.join(''))) {
       if (STRUCTURAL.includes(ch) || PROP_TILES.has(ch) || ENTITY_TILES.has(ch)) continue
+      if (HARBOUR_TILES.includes(ch) && isHarbour(level.artKit)) continue
       uncovered.push(`${level.id} uses '${ch}'`)
     }
   }
@@ -110,6 +124,42 @@ function cellOf(col: number, row: number): PropCell {
 describe('the level tile alphabet', () => {
   it('draws or blocks every character a shipped level uses', () => {
     expect(uncoveredTiles(LEVEL_CATALOGUE)).toEqual([])
+  })
+
+  it('draws the net on every rope cell of 2-3, the one behind the gull included', () => {
+    const level = LEVEL_CATALOGUE.find((entry) => entry.id === '2-3')!
+    if (!isHarbour(level.artKit)) throw new Error('2-3 does not declare the harbour kit')
+    const map = parseLevel(level.rows)
+    const grid = harbourGrid(map, level.artKit)
+    // The same map with the nets taken out: what is painted there then is the art behind them, not the net.
+    const bare = harbourGrid(parseLevel(level.rows.map((row) => row.replace(/[RY]/g, EMPTY))), level.artKit)
+    const cells: Record<string, number> = { [RIGGING]: 0, [HOOK_GULL_ON_NET]: 0 }
+    for (let row = 0; row < map.rows; row++) {
+      for (let col = 0; col < map.cols; col++) {
+        const ch = tileAt(map, col, row)
+        if (!(ch in cells)) continue
+        cells[ch] += 1
+        let net = 0
+        for (let y = row * TILE; y < (row + 1) * TILE; y++) {
+          for (let x = col * TILE; x < (col + 1) * TILE; x++) {
+            const at = y * grid.w + x
+            if (grid.data[at] !== 0 && grid.data[at] !== bare.data[at]) net += 1
+          }
+        }
+        expect(net, `'${ch}' at ${col},${row}`).toBeGreaterThan(20)
+      }
+    }
+    expect(cells[RIGGING]).toBeGreaterThan(150)
+    expect(cells[HOOK_GULL_ON_NET]).toBe(1)
+  })
+
+  it('names a net in a level without the harbour kit, where nothing draws it', () => {
+    const rows = ['..S..R..F', '#########']
+    const harbour = LEVEL_CATALOGUE.find((entry) => entry.id === '2-3')!.artKit
+    const meadow = LEVEL_CATALOGUE.find((entry) => entry.id === '1-1')!.artKit
+    expect(uncoveredTiles([{ id: '9-9', rows }])).toEqual(["9-9 uses 'R'"])
+    expect(uncoveredTiles([{ id: '9-9', rows, artKit: meadow }])).toEqual(["9-9 uses 'R'"])
+    expect(uncoveredTiles([{ id: '9-9', rows, artKit: harbour }])).toEqual([])
   })
 
   it('draws every character the piston gym uses, phase tiles included', () => {
