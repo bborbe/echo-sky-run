@@ -9,12 +9,13 @@ import {
   refreshAirCharges,
   tickEchoes,
   WARP_HOLD_F,
+  type Echo,
   type EchoField,
 } from '../echo/echo.ts'
 import { NO_ASSISTS, type Assists } from './assists.ts'
-import { groundUnder, moveBox, overlapsSolid, type Box } from '../physics/collision.ts'
+import { groundUnder, moveBox, overlapsSolid, platformUnder, type Box } from '../physics/collision.ts'
 import { CLIMB_SPEED, EPS, MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
-import { createPlayer, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
+import { createPlayer, jumpsThisFrame, stepPlayer, type PlayerInput, type PlayerState } from '../physics/player.ts'
 import {
   findCheckpoints,
   type CheckpointCell,
@@ -95,7 +96,7 @@ import {
 } from './props.ts'
 import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type EchoSwitch, type SwitchField } from './switches.ts'
 import { berthShips, createCargoField, isSolidCargo, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
-import { applyForcesToEcho, applyForcesToPip, findForceZones, zoneOfKind, type ForceZone } from './forces.ts'
+import { applyForcesToEcho, applyForcesToPip, findForceZones, zoneOfKind, type ForceRider, type ForceZone } from './forces.ts'
 import { createTimedDoor, fillTimedDoors, resetTimedDoor, SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from './timed-door.ts'
 import { createWalls, movingWallX, type MovingWall } from './walls.ts'
 import { canClimbOut, canFinishWithoutEcho, createRoomRegions, exitIndexFor, type RoomRegions } from './room-restart.ts'
@@ -927,18 +928,91 @@ function echoSpeed(sim: SimState, runHeld: boolean): number {
   return Math.max(-limit, Math.min(limit, speed))
 }
 
+/** The Echo that carried Pip in the force pass this frame, or null — read by `stepMomentumEchoes`. */
+let FORCE_CARRIER: Echo | null = null
+/**
+ * The Echo Pip stood on before this frame's force pass, or null. A momentum Echo raised by an updraft
+ * leaves his feet behind in the force pass, so `stepMomentumEchoes` reads this to know he jumped
+ * from it, exactly as it does without a force. Cleared when a warp moves him.
+ */
+let STANDING_BEFORE: Echo | null = null
+/** How far the force pass carried Pip sideways this frame, in px — joined to the momentum carry. */
+let FORCE_CARRIED_DX = 0
+/** On the jump frame, the sideways drift the force pass offers, and Pip's own speed before the step. */
+let FORCE_JUMP_DX = 0
+let FORCE_JUMP_VX = 0
+/** Pip's solid boxes for the force carry: the frame's solids plus the solid cargo in his way. */
+const PIP_SOLIDS: Box[] = []
+/** One reused rider scratch for the force pass, so the carry allocates nothing. */
+const RIDER: ForceRider = {
+  p: { x: 0, y: 0, vx: 0, vy: 0, h: 0, grounded: false, climb: false },
+  jumping: false,
+  jumpHeld: false,
+  onCargo: false,
+  solids: NO_BOXES,
+  carrier: null,
+  caught: null,
+  standingOn: null,
+  dx: 0,
+  jumpDx: 0,
+  jumpVx: 0,
+}
+
+/**
+ * The Echo Pip stands on right now, before any force moves anything, or null. Read before
+ * `stepEchoForces` for the jump rule of `stepMomentumEchoes`, whose Echo a rising updraft moves out
+ * from under his feet.
+ */
+function echoUnderFoot(sim: SimState): Echo | null {
+  const p = sim.player
+  if (!p.grounded || sim.cargoRiding >= 0 || p.climb) return null
+  const echoes = sim.field.echoes
+  const feet = p.y + p.h
+  for (let i = 0; i < echoes.length; i++) {
+    const e = echoes[i]
+    if (Math.abs(feet - e.y) > RIDE_EPS) continue
+    if (p.x + PLAYER_W > e.x + EPS && p.x < e.x + e.w - EPS) return e
+  }
+  return null
+}
+
 /**
  * Apply world 4's forces to every live Echo, and drop the ones a saw blade destroyed. Runs before
  * `stepMomentumEchoes` and `rideTreads`, so the one-way tops the player reads are this frame's
  * positions. A static Echo is displaced; a momentum Echo has its speed changed — see
  * `applyForcesToEcho`.
  *
- * Solid cargo stops a pushed Echo as it stops a moving one: judged per Echo, so a container that has come
- * down over one does not throw it out at its side.
+ * An Echo a force moves takes a standing Pip along by exactly the distance it moved, up and sideways;
+ * if his ceiling, wall or shut door stops him, the Echo stops with him. Solid cargo stops a pushed
+ * Echo as it stops a moving one: judged per Echo, so a container that has come down over one does not
+ * throw it out at its side.
  */
-function stepEchoForces(sim: SimState): void {
+function stepEchoForces(sim: SimState, jumping: boolean, jumpHeld: boolean): void {
+  FORCE_CARRIER = null
+  FORCE_CARRIED_DX = 0
+  FORCE_JUMP_DX = 0
+  FORCE_JUMP_VX = 0
   const zones = sim.forceZones
   if (zones.length === 0) return
+  const p = sim.player
+  RIDER.p = p
+  RIDER.jumping = jumping
+  RIDER.jumpHeld = jumpHeld
+  RIDER.onCargo = sim.cargoRiding >= 0
+  RIDER.carrier = null
+  RIDER.caught = null
+  RIDER.standingOn = STANDING_BEFORE
+  RIDER.dx = 0
+  RIDER.jumpDx = 0
+  RIDER.jumpVx = 0
+  let pipSolids: readonly Box[] = sim.solidBoxes
+  if (sim.cargo.cargo.length > 0) {
+    PIP_SOLIDS.length = 0
+    for (let k = 0; k < sim.solidBoxes.length; k++) PIP_SOLIDS.push(sim.solidBoxes[k])
+    fillSolidCargo(sim, playerBox(p), PIP_SOLIDS)
+    pipSolids = PIP_SOLIDS
+  }
+  RIDER.solids = pipSolids
   const echoes = sim.field.echoes
   let live = 0
   for (let i = 0; i < echoes.length; i++) {
@@ -950,20 +1024,27 @@ function stepEchoForces(sim: SimState): void {
       fillSolidCargo(sim, echo, ECHO_SOLIDS)
       solids = ECHO_SOLIDS
     }
-    if (!applyForcesToEcho(echo, zones, sim.map, sim.frames, solids)) echoes[live++] = echo
+    if (!applyForcesToEcho(echo, zones, sim.map, sim.frames, solids, RIDER)) echoes[live++] = echo
   }
   echoes.length = live
+  FORCE_CARRIER = RIDER.carrier
+  FORCE_CARRIED_DX = RIDER.dx
+  FORCE_JUMP_DX = RIDER.jumpDx
+  FORCE_JUMP_VX = RIDER.jumpVx
 }
 
 /**
- * Start the frame with every Echo's `prevX` at its own `x`. The movers (`stepEchoForces`,
- * `stepMomentumEchoes`) stamp `prevX` with the position they moved it from; an Echo that does not
- * move this frame keeps `prevX === x`, so the painter draws it at its box instead of blending from a
- * stale position.
+ * Start the frame with every Echo's `prevX` and `prevY` at its own position. The movers
+ * (`stepEchoForces`, `stepMomentumEchoes`) stamp the previous position with the spot they moved it
+ * from; an Echo that does not move this frame keeps `prevX === x` and `prevY === y`, so the painter
+ * draws it at its box instead of blending from a stale position.
  */
 function stampEchoPrevX(sim: SimState): void {
   const echoes = sim.field.echoes
-  for (let i = 0; i < echoes.length; i++) echoes[i].prevX = echoes[i].x
+  for (let i = 0; i < echoes.length; i++) {
+    echoes[i].prevX = echoes[i].x
+    echoes[i].prevY = echoes[i].y
+  }
 }
 
 /**
@@ -981,8 +1062,13 @@ function stampEchoPrevX(sim: SimState): void {
  * Pip on cargo belongs to the cargo: an Echo level with the deck does not carry him a second time.
  */
 function stepMomentumEchoes(sim: SimState, jumping: boolean): number {
-  if (sim.rules.momentumEcho !== true) return 0
-  let carriedBy = 0
+  const hasForces = sim.forceZones.length > 0
+  // The force pass may already have carried him: its sideways distance joins this return value, and
+  // its Echo is the frame's one floor. On a level without force zones both are absent, so the step
+  // below is exactly the World 2 rule.
+  let carriedBy = hasForces ? FORCE_CARRIED_DX : 0
+  let carrier: Echo | null = hasForces ? FORCE_CARRIER : null
+  if (sim.rules.momentumEcho !== true) return carriedBy
   const p = sim.player
   const echoes = sim.field.echoes
   for (let i = 0; i < echoes.length; i++) {
@@ -1007,17 +1093,22 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): number {
       p.x < beforeX + e.w - EPS
     if (jumping) {
       // A jump takes the Echo's motion with him: without it a straight-up jump from a moving Echo
-      // falls behind it at once, and the carry would move him twice on the frame he leaves.
-      if (standing) p.vx = vx
+      // falls behind it at once, and the carry would move him twice on the frame he leaves. In an
+      // updraft the force pass has already raised the Echo off his feet, so the standing it saw
+      // before that pass is the one that counts.
+      if (standing || STANDING_BEFORE === e) p.vx = vx
       continue
     }
     if (dx === 0 || !standing) continue
-    // A deck refills the Echo charge, so in a level with cargo two moving Echoes can lie level under his
-    // feet. They are one floor there: the first carries him, the other does not add to it.
-    if (carriedBy !== 0 && sim.cargo.cargo.length > 0) continue
+    // Two Echoes level under his feet are one floor: only one carries him. Without force zones this
+    // keeps the World 2 rule — only a cargo level could have two, and only there does the second skip.
+    if (carrier !== null && carrier !== e && (hasForces || sim.cargo.cargo.length > 0)) continue
+    if (!hasForces && carriedBy !== 0 && sim.cargo.cargo.length > 0) continue
     const carried = moveBox(playerBox(p), dx, 0, sim.map, NO_BOXES, sim.solidBoxes)
     p.x = carried.x
-    carriedBy = dx
+    if (hasForces) carriedBy += dx
+    else carriedBy = dx
+    carrier = e
   }
   return carriedBy
 }
@@ -1568,7 +1659,8 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // World 4's forces move the Echoes before the one-way tops are built, so a platform is at the spot
   // a force put it this frame rather than one frame behind.
   stampEchoPrevX(sim)
-  stepEchoForces(sim)
+  STANDING_BEFORE = echoUnderFoot(sim)
+  stepEchoForces(sim, jumpsThisFrame(sim.player, input), input.jump === true)
   // Pip's own share of the solid cargo goes in after the Echoes have moved: which piece blocks depends on
   // whose box is asked, and `stepEchoForces` has asked for each Echo.
   fillSolidCargo(sim, playerBox(sim.player), sim.solidBoxes)
@@ -1611,6 +1703,13 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.player.climb = false
         sim.player.climbLock = false
         sim.player.letGo = false
+        // He left the Echo he stood on, and the place he arrives at carries him by nothing: no
+        // pre-warp standing, sideways carry or jump drift follows him through the warp.
+        STANDING_BEFORE = null
+        FORCE_CARRIER = null
+        FORCE_CARRIED_DX = 0
+        FORCE_JUMP_DX = 0
+        FORCE_JUMP_VX = 0
       }
     }
   }
@@ -1635,9 +1734,20 @@ export function stepSim(sim: SimState, input: SimInput): void {
   const inWater = zoneOfKind(playerBox(sim.player), sim.forceZones, 'water') !== null
   const fallCap = inWater ? 0 : glideFall(sim.nimbus, input.jump, MAX_FALL)
   stepPlayer(sim.player, input, map, sim.platforms, fallCap, sim.solidBoxes)
+  // A jump from a fan-driven Echo takes the drift when Pip was slower than it, and keeps his own
+  // speed when faster — applied after his step, whose Echo grip friction would otherwise clear it.
+  if (FORCE_JUMP_DX !== 0) {
+    if (Math.abs(FORCE_JUMP_VX) < Math.abs(FORCE_JUMP_DX)) sim.player.vx = FORCE_JUMP_DX
+    else sim.player.vx = FORCE_JUMP_VX
+  }
   // Wind pushes, water lifts, a conveyor carries and a blade cuts — after his own step, so no force
-  // is cancelled by friction and none can move him through a wall.
-  sim.forceHit = applyForcesToPip(sim.player, sim.forceZones, map, sim.frames, sim.solidBoxes).hit
+  // is cancelled by friction and none can move him through a wall. An Echo at his feet is read so an
+  // updraft does not lift him off it and a fan does not push him while the Echo carries him.
+  const onEcho =
+    sim.cargoRiding < 0 &&
+    sim.player.grounded &&
+    platformUnder(playerBox(sim.player), echoPlatforms(sim.field)) !== null
+  sim.forceHit = applyForcesToPip(sim.player, sim.forceZones, map, sim.frames, sim.solidBoxes, onEcho).hit
   sim.riding = treadUnderfoot(sim)
   // After the forces, so where they left him decides: wind that pushes him past a deck's end or water that
   // lifts him off it takes him from the deck this frame, with the deck's speed.
