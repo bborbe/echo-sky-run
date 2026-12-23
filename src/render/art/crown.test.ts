@@ -7,7 +7,7 @@ import { TEST_ROOMS, findTestRoom } from '../../levels/test-rooms.ts'
 import { FLOOR, PLACES } from '../../levels/test/test-crown.level.ts'
 import { TILE } from '../../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
-import { BLINK, RIM, rimAround, rimOf } from '../crown-draw.ts'
+import { BLINK, BODY, RIM, rimAround, rimOf } from '../crown-draw.ts'
 import { PALACE_FRONTS, PALACE_W } from '../crown-palace.ts'
 import { CROWN_LAYERS, drawCrownLive } from '../crown-scene.ts'
 import { Juice } from '../juice.ts'
@@ -260,11 +260,54 @@ describe('an Echo through the real painter', () => {
     return px
   }
 
+  const ghost0 = ghostMask(PIP_SMALL.idle[0])
+  const gx0 = ECHO.x + Math.round((ECHO.w - ghost0[0].length) / 2)
+  const gy0 = ECHO.y - ghost0.length + 1
+  const ringX0 = ECHO.x + Math.round((ECHO.w - RING_SIZE) / 2)
+  const ringY0 = gy0 - RING_SIZE - 1
+
   it('keeps his platform’s own colours, and moves the rim with him between two steps', () => {
     const still = draw(crown, {})
     expect(still.at(ECHO.x + 16, ECHO.y + 1)).toBe(INK.echoRim)
     const moving = draw(crown, { x: ECHO.x + 6 }, 0.5)
     for (let x = ECHO.x - 10; x < ECHO.x + 44; x++) for (const y of [ECHO.y - 30, ECHO.y - 4, ECHO.y + 5]) expect(moving.at(x + 3, y)).toBe(still.at(x, y))
+  })
+
+  it('wears his rim of night beside his ghost, his platform and his ring, and it moves with him', () => {
+    const still = draw(crown, {})
+    const plainStill = draw(plain, {})
+    // One px outside each of his three parts: the night laid at its strongest, where no other world has it.
+    const beside: readonly (readonly [string, number, number, string])[] = [
+      ['platform', ECHO.x - 1, ECHO.y + 1, '#2A2661'],
+      ['ghost', gx0 - 1, gy0 + 8, '#2A235D'],
+      ['ring', ringX0 + 6, ringY0 - 1, '#2A2661'],
+    ]
+    for (const [what, x, y, ink] of beside) {
+      expect(still.at(x, y), what).toBe(ink)
+      expect(plainStill.at(x, y), what).not.toBe(ink)
+    }
+    // The same rim pixel, three px on with the Echo as it is drawn between two steps.
+    expect(draw(crown, { x: ECHO.x + 6 }, 0.5).at(ECHO.x - 1 + 3, ECHO.y + 1)).toBe('#2A2661')
+  })
+
+  it('keeps his bright edge line at a hidden blink, and lays his body under himself', () => {
+    // Hidden: the last-second blink is on an off frame (life 32).
+    const hidden = draw(crown, { life: 32 })
+    expect(grey(hidden.at(gx0 + 10, gy0 + 14))).toBeGreaterThan(200)
+    expect(grey(draw(plain, { life: 32 }).at(gx0 + 10, gy0 + 14))).toBeLessThan(150)
+    // His glass is laid under himself at BODY, then drawn again with the shared ghost: stronger than one pass.
+    const still = draw(crown, {})
+    expect(BODY).toBeGreaterThan(0.5)
+    expect(still.at(gx0 + 9, gy0 + 9)).toBe('#4C9FC4')
+    expect(draw(plain, {}).at(gx0 + 9, gy0 + 9)).not.toBe('#4C9FC4')
+  })
+
+  it('leaves another world’s hidden platform at its own faint strength', () => {
+    const hiddenPlain = draw(plain, { life: 32 })
+    const hiddenCrown = draw(crown, { life: 32 })
+    expect(hiddenPlain.at(ECHO.x + 1, ECHO.y + 1)).toBe('#5E6889')
+    expect(grey(hiddenCrown.at(ECHO.x + 1, ECHO.y + 1))).toBeGreaterThan(grey(hiddenPlain.at(ECHO.x + 1, ECHO.y + 1)) + 30)
+    expect(BLINK.platform).toBeGreaterThan(0.6)
   })
 
   it('draws gate, hatch, switch and flags in their own look, and opens what an Echo holds', () => {
