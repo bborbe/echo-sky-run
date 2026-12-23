@@ -8,8 +8,8 @@ import { hunt, type Hunt } from './test-4-1-search.ts'
 
 const STEPS = 400_000
 const SHAFTS: readonly (readonly [string, Omit<Hunt, 'steps'>])[] = [
-  ['step 3, up to the left ledge', { from: [44, GROUND], cols: [43, 54], goal: [43, LEFT_LEDGE] }],
-  ['step 3, up to the right ledge', { from: [45, LEFT_LEDGE], cols: [43, 54], goal: [48, RIGHT_LEDGE] }],
+  ['step 3, up to the left ledge', { from: [44, GROUND], cols: [42, 55], goal: [42, LEFT_LEDGE] }],
+  ['step 3, up to the right ledge', { from: [45, LEFT_LEDGE], cols: [42, 55], goal: [48, RIGHT_LEDGE] }],
   ['step 7', { from: [124, SHAFT_FOOT], cols: [122, 140], goal: [134, SHAFT_TOP] }],
 ]
 const HALL = { from: [76, GROUND], cols: [64, 90], goal: [82, HALL_BANK] } as const

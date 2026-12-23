@@ -60,7 +60,7 @@ function buildRows(): readonly string[] {
   put('i', 7, GROUND - 1)
 
   // Step 1: a low updraft, a slab beside its top, and stairs to the slab from the other side.
-  fill(10, 12, GROUND - 6, GROUND - 1, '^')
+  fill(10, 12, GROUND - 8, GROUND - 1, '^')
   fill(14, 19, GROUND - 5)
   put('c', 18, GROUND - 6)
   fill(22, 24, GROUND - 2, GROUND - 1)
@@ -72,15 +72,19 @@ function buildRows(): readonly string[] {
 
   // Step 3: in under the left ledge, up beside it, step off left, up again over the ledge, off to the right.
   // The wind reaches into the way in and fills the ledge, so no Echo hangs still where a jump would use it.
-  fill(42, 42, 0, GROUND - 4)
-  fill(43, 47, LEFT_LEDGE, GROUND - 4)
+  fill(41, 41, 0, GROUND - 4)
+  fill(42, 47, LEFT_LEDGE, GROUND - 4)
   fill(45, 47, GROUND - 3, GROUND - 1, '^')
-  fill(48, 50, LEFT_LEDGE - 1, GROUND - 1, '^')
-  fill(43, 47, RIGHT_LEDGE - 2, LEFT_LEDGE - 1, '^')
-  fill(48, 50, RIGHT_LEDGE, LEFT_LEDGE - 4)
-  fill(51, 54, RIGHT_LEDGE, GROUND)
+  fill(48, 52, LEFT_LEDGE - 1, GROUND - 1, '^')
+  fill(42, 47, RIGHT_LEDGE - 2, LEFT_LEDGE - 1, '^')
+  // An Echo is ten pixels wider than Pip on each side, and one that would stick in a wall is refused. A low
+  // kerb stops him two tiles short of the walls he runs at.
+  fill(51, 52, GROUND - 1)
+  fill(42, 43, LEFT_LEDGE - 1)
+  fill(48, 52, RIGHT_LEDGE, LEFT_LEDGE - 4)
+  fill(53, 54, RIGHT_LEDGE, GROUND)
   // Above the end of the wind: only from the top of the ride.
-  put('c', 45, RIGHT_LEDGE - 7)
+  put('c', 44, RIGHT_LEDGE - 7)
   put('C', 27, GROUND - 1)
 
   // Down again, three steps, to the hall.

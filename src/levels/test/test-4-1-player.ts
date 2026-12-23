@@ -142,7 +142,7 @@ export interface Lift {
 export const LIFTS = {
   first: { col: 11.5, hold: 20, echoAt: 14, offRow: GROUND - 5.5, toCol: 16.5, hop: false },
   lower: { col: 49, hold: 20, echoAt: 16, offRow: LEFT_LEDGE - 0.5, toCol: 46, hop: false },
-  upper: { col: 45, hold: 30, echoAt: 16, offRow: RIGHT_LEDGE - 0.5, toCol: 49, hop: false },
+  upper: { col: 45.6, hold: 30, echoAt: 16, offRow: RIGHT_LEDGE - 0.5, toCol: 49, hop: false },
   shaft: { col: 131.6, hold: 20, echoAt: 16, offRow: SHAFT_TOP - 0.5, toCol: 135, hop: false },
 } as const satisfies Record<string, Lift>
 
@@ -257,15 +257,15 @@ export function playOn(p: Pilot, { run, coins, direct, hop }: Way): void {
     p.jump(40, { hold: 20 })
   }
   if (ahead(40)) overTurtle(p)
-  if (ahead(51) && p.feet > LEFT_LEDGE * TILE) lift(p, LIFTS.lower)
-  const inTower = ahead(51) && p.feet > RIGHT_LEDGE * TILE
+  if (ahead(53) && p.feet > LEFT_LEDGE * TILE) lift(p, LIFTS.lower)
+  const inTower = ahead(53) && p.feet > RIGHT_LEDGE * TILE
   if (inTower && coins) {
     // To the end of the wind, a hop to the coin, down on the Echo again, and off.
     const { col, hold, echoAt, toCol } = LIFTS.upper
     p.walkTo(col)
     p.jump(col, { hold, echoAt })
     p.rideTo(RIGHT_LEDGE - 1.6)
-    p.jump(col, { hold: 30 })
+    p.jump(44.6, { hold: 30 })
     p.stepTo(toCol)
   } else if (inTower) lift(p, { ...LIFTS.upper, hop })
   if (ahead(82)) {

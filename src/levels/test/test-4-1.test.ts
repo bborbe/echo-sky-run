@@ -158,6 +158,34 @@ describe('a late player', () => {
   })
 })
 
+describe('getting on and off', () => {
+  /** Run at a wall, stand against whatever stops him, jump, and press on frame `echoAt` with the key still held or let go. */
+  function pressAt(col: number, row: number, way: 'left' | 'right', echoAt: number, held: boolean): boolean {
+    const p = standing(col, row)
+    for (let f = 0; f < 90; f++) p.step({ [way]: true })
+    for (let t = 0; t <= echoAt; t++) p.step({ [way]: held, jump: t < 30, jumpPressed: t === 0, echoPressed: t === echoAt })
+    return p.echoes.length === 1
+  }
+
+  it.each([
+    ['the right wall of the tower’s foot', 49, GROUND, 'right'],
+    ['the left wall of its ledge', 45, LEFT_LEDGE, 'left'],
+  ] as const)('leaves an Echo room for a player who leans on %s', (_, col, row, way) => {
+    for (let echoAt = 5; echoAt <= 44; echoAt++) expect(pressAt(col, row, way, echoAt, false), `let go, press at ${echoAt}`).toBe(true)
+    for (let echoAt = 5; echoAt <= 24; echoAt++) expect(pressAt(col, row, way, echoAt, true), `held, press at ${echoAt}`).toBe(true)
+  })
+
+  it('step 1: a step to the right is enough to reach the slab, wherever in the wind he left the Echo', () => {
+    for (const col of [10.2, 10.8, 11.4, 12, 12.6]) {
+      const p = standing(col, GROUND)
+      p.jump(col, { hold: 20, echoAt: 14 })
+      p.rideTo(GROUND - 7)
+      for (let f = 0; f < 90 && !p.onSolid; f++) p.step({ right: true })
+      expect(p.feet, `from ${col}`).toBe((GROUND - 5) * TILE)
+    }
+  })
+})
+
 describe('the places to stand', () => {
   const places: { col: number; row: number }[] = []
   for (let row = 2; row < MAP.rows; row++) {
