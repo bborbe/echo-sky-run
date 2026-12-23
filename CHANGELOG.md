@@ -10,6 +10,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: test room `?level=test-2-4` "LAST DEPARTURE", the plain layout of level 2-4: a piston lift to a net, an Echo ferry over Spike-Beetles, a crab's container, an Echo sent ahead to a gate's switch, a tender that casts off as Pip leaps, and the last departure, a fast Echo to a container and a second one after the ship. Two beams stop the Echo over the mole and before the quay, so that whoever lets go and stands still arrives. The beam over the mole stands over its left part and the mole is wider, so the drop has room to stop on both sides and a full jump from the mole's open right part to the container is free; the container, the ship and the quay stand further right to match.
+
 - feat: level 2-3, Hook and Sail: the accepted room `?level=test-2-3` as a shipped level, with nets to climb, two Hook-Gulls that guard their place (in this level only) and the airship's sails. It has its own medal table (author 3441, gold 4588, silver 5735, bronze 6882 frames), a golden replay, and four scripted routes: the careful clear, all three Relic Coins in one run, a missed moment recovered, and the fast line that earns the author medal. A scripted route can hold Up and wait for any condition, the blind-jump check sees leaps off nets, check M ends an Echo's job at a net too, and taking a gull out of a map leaves the net behind it.
 
 - feat: the line and the box a Hook-Gull aims with are thicker, have a dark edge and lie over the ghost, so they show in front of nets and a pale sky as well. In 2-3 the net at the first gull hangs so that Up alone finds the shaft, for big Pip too, and a painted board before it shows what the gull goes for: a ghost that flies, not one that stands.
@@ -32,8 +34,6 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - feat: the test room `?level=test-fists` shows a newcomer the first hit on the Clockwork Baron: where to stand, which key is due and the way onto the lamp; level 1-B itself is unchanged.
 - fix: a key that closes the controls card no longer also skips the Baron's entrance in the test room.
 - fix: in 2-2 the great stack of containers opens again when Pip leaves the raised lift a second time while it is still up or coming down. Before, that second launch was not noticed, and a well-timed ride ended at the closing stack.
-
-- feat: test room `?level=test-2-4` "LAST DEPARTURE", the plain layout of level 2-4: a piston lift to a net, an Echo ferry over Spike-Beetles, a crab's container, an Echo sent ahead to a gate's switch, a tender that casts off as Pip leaps, and the last departure, a fast Echo to a container and a second one after the ship. Two beams stop the Echo over the mole and before the quay, so that whoever lets go and stands still arrives. The beam over the mole stands over its left part and the mole is wider, so the drop has room to stop on both sides and a full jump from the mole's open right part to the container is free; the container, the ship and the quay stand further right to match.
 
 ## v0.37.0
 
