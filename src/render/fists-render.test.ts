@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createBossField } from '../boss/field.ts'
 import { createFistsField } from '../boss/fists-field.ts'
+import { NO_ASSISTS } from '../game/assists.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { LEVEL_ROWS } from '../levels/test/test-fists.level.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
@@ -142,5 +143,86 @@ describe('the key caps of the FISTS hint', () => {
     expect(jumpJ).toHaveLength(4)
     expect(jumpJ[0]).toBe(jumpJ[3])
     expect(jumpJ[1]).toBe(usual[5])
+  })
+})
+
+describe('the FISTS rounds on the canvas', () => {
+  /** A round in play, Pip held at `middle`, drawn by `painter` after every step until `done`. */
+  function run(
+    index: number, middle: number, frames: number, each: (draws: Draw[], field: ReturnType<typeof createFistsField>) => void, echoAt?: number,
+  ): void {
+    const sim = createSim(parseLevel(LEVEL_ROWS), { ...NO_ASSISTS, invincible: true }, simRulesFor('test-fists'))
+    const field = sim.boss as ReturnType<typeof createFistsField>
+    field.setPhase?.(index)
+    const painter = new WorldPainter()
+    // Whatever the painter needs from here on it has painted already, but for the letters on the keys.
+    const made: { width: number; height: number }[] = []
+    const plain = document.createElement
+    document.createElement = ((): StubCanvas => {
+      const canvas = new StubCanvas()
+      made.push(canvas)
+      return canvas
+    }) as unknown as typeof plain
+    const { ctx, draws } = makeContext()
+    for (let f = 0; f < frames; f += 1) {
+      if (f === 700 && echoAt !== undefined) sim.field.echoes.push({ x: echoAt - 16, y: 130, w: 32, h: 4, life: 240 })
+      stepSim(sim, NO_INPUT)
+      sim.player.x = middle - 6
+      draws.length = 0
+      painter.draw(ctx, 384, 0, 0, {
+        ...worldStateOf(sim, sim.player.x, sim.player.y),
+        // A live Echo's ghost is Pip's own pose and is painted when he leaves it, in every level.
+        echoes: [],
+        bossSprites: field.status().sprites ?? [],
+        jumpKey: 'SPACE', echoKey: 'C', leftKey: '<', rightKey: '>',
+      })
+      if (f === 0) made.length = 0
+      each(draws, field)
+    }
+    document.createElement = plain
+    expect(made.filter((c) => c.width !== GLYPH_W || c.height !== GLYPH_H), `round index ${index}`).toEqual([])
+  }
+
+  it('draw every sprite of rounds 2 and 3 from pictures painted when the room starts, the arms link by link', () => {
+    for (const index of [1, 2]) {
+      const stages = new Set<string>()
+      let longest = 0
+      run(index, 340, 1100, (draws, field) => {
+        stages.add(field.state.stage)
+        const links = draws.filter((d) => d.img.width === 6 && d.img.height === 6)
+        longest = Math.max(longest, links.length)
+        // Two arms, each of at least three links, none further from the next than a link is wide.
+        expect(links.length).toBeGreaterThanOrEqual(6)
+      }, 140)
+      expect(stages.size).toBeGreaterThan(4)
+      // The longest reach is across the room, and still a bounded number of pictures.
+      expect(longest).toBeLessThan(140)
+    }
+  })
+
+  it('writes the keys of a hint on the right of him away from him, and the way to him nearest', () => {
+    /** The letters in the order they are drawn, each with its x. */
+    const letters = (middle: number): { x: number; img: Draw['img'] }[] => {
+      let found: { x: number; img: Draw['img'] }[] = []
+      run(0, middle, 100, (draws) => {
+        found = draws.filter((d) => d.img.width === GLYPH_W && d.img.height === GLYPH_H).map((d) => ({ x: d.x, img: d.img }))
+      })
+      return found
+    }
+    const left = letters(40)
+    const right = letters(340)
+    // SPACE, C, the way to him, SPACE on both sides.
+    expect(left).toHaveLength(12)
+    expect(right).toHaveLength(12)
+    const spot = 52
+    for (const d of left) expect(d.x + GLYPH_W).toBeLessThan(192 - spot)
+    for (const d of right) expect(d.x).toBeGreaterThan(192 + spot)
+    // The key with the way is nearer to him than the second SPACE.
+    const [wayL, jumpL] = [left[6], left.slice(7)]
+    const [wayR, jumpR] = [right[6], right.slice(7)]
+    for (const d of jumpL) expect(d.x).toBeLessThan(wayL.x)
+    for (const d of jumpR) expect(d.x).toBeGreaterThan(wayR.x)
+    // SPACE reads from left to right on both.
+    for (const word of [jumpL, jumpR]) for (let i = 1; i < 5; i += 1) expect(word[i].x).toBeGreaterThan(word[i - 1].x)
   })
 })

@@ -240,6 +240,12 @@ export interface BossHook {
     echoes: readonly BossEcho[],
     props: readonly Prop[],
   ): BossBump | null
+  /**
+   * FISTS: the one-way top the fight adds to this frame's platforms (round 2's near fist while it
+   * holds the caught Echo). Pushed into the sim's platform list before the player's step. Optional,
+   * so no other boss and no recorded run changes.
+   */
+  solidTops?(out: Box[]): void
   /** A read-only view of the fight, for the debug overlay and the browser check. */
   status(): BossStatus
   /**
@@ -262,10 +268,12 @@ export interface BossHook {
    * call per fixed step. `skip` ends it at once (any key). A boss without it has no entrance.
    */
   entranceStep?(skip: boolean): void
+  /** FISTS: the Echo key was pressed on the floor and left nothing: its hint shows the jump. Presentation only. */
+  echoRefusedOnFloor?(): void
   /** FISTS: start the short clear ending after the winning hit. */
   beginEnding?(): void
-  /** FISTS: advance the clear ending one fixed step; true while it still shows. */
-  stepEnding?(): boolean
+  /** FISTS: advance the clear ending one fixed step; true while it still shows. `skip` shortens it (a new key). */
+  stepEnding?(skip?: boolean): boolean
   /** FISTS: the player's reduced-motion setting — no tremble, no turning key. */
   setReducedMotion?(on: boolean): void
   /**
@@ -296,6 +304,8 @@ export interface BossSprite {
   /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
   readonly ax?: number
   readonly ay?: number
+  /** How opaque it is drawn, 1 when absent (the FISTS board fades while he lies in front of it). */
+  readonly alpha?: number
 }
 
 /**
@@ -327,13 +337,20 @@ export interface BossStatus {
   /** FISTS: falls into the torso, head or hat. Absent on every other boss. */
   readonly clonks?: number
   /** FISTS: why the last clang or clonk happened, or null before the first. */
-  readonly lastBump?: 'lamp-dark' | 'body' | null
+  readonly lastBump?: 'lamp-dark' | 'body' | 'clap-echo' | 'charge-echo' | null
   /** FISTS: the entrance is still playing; the shell holds the fight until it ends. */
   readonly entrance?: boolean
   /** FISTS: frames into the entrance, 0 while it has not started or after it ended. */
   readonly entranceFrame?: number
   /** FISTS: frames into the clear ending, -1 when it is not playing. */
   readonly endingFrame?: number
+  /** FISTS: the lamp is lit, so a landing on it is a hit. Absent on every other boss. */
+  readonly lampLit?: boolean
+  /** FISTS: his middle x, which round 3 moves, and the stamps and steps he has made so far. */
+  readonly bossX?: number
+  readonly steps?: number
+  /** FISTS: how often a clap has been announced so far, also when a new Echo started it over. */
+  readonly claps?: number
   /** True when the boss raises its own hit cue (FISTS); the shell then skips the Baron's `baron-hit`. */
   readonly ownHitSound?: boolean
 }
@@ -1155,6 +1172,8 @@ function rideTreads(sim: SimState): void {
   supports.length = 0
   const echoes = echoPlatforms(sim.field)
   for (let i = 0; i < echoes.length; i++) out.push(echoes[i])
+  // A boss's own one-way top (FISTS: the near fist holding the caught Echo), after the Echoes.
+  if (sim.boss !== null && sim.boss.solidTops !== undefined) sim.boss.solidTops(out)
 
   // Piston heads are one-way tops on every frame, so a player stands on one and jumps off it while the
   // rod is extending — the ride `stepPistons` then carries. A one-way top, not a wall: the retracted
@@ -1650,6 +1669,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.rules.echoBudget ?? Infinity,
       )
       if (sim.placingHold && limited) sim.echoesLeft -= 1
+      if (!sim.placingHold && sim.player.grounded) sim.boss?.echoRefusedOnFloor?.()
     }
   }
 
