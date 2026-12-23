@@ -16,6 +16,8 @@ export const SHAKE_PX = 2
 /** The Baron's hit: a shorter hold than a stomp, and a longer shake than a death (spec § 9 / SC4). */
 export const BARON_HIT_STOP_F = 2
 export const BARON_SHAKE_F = 10
+/** The FISTS slam: a shorter, harder shake than a hit. */
+export const FISTS_SLAM_SHAKE_F = 6
 /** The death pop plays while the shell holds the fixed step; control returns after it. */
 export const DEATH_HOLD_F = 16
 /** Squash and stretch length. */
@@ -287,6 +289,41 @@ export class Juice {
     this.hitStop = Math.max(this.hitStop, BARON_HIT_STOP_F)
     this.shake = Math.max(this.shake, BARON_SHAKE_F)
     this.shakePeak = BARON_SHAKE_F
+  }
+
+  /** FISTS: the fist slams onto its ring — a short shake and a ring of dust at the impact. */
+  fistsSlam(x: number, floorY: number): void {
+    this.shake = Math.max(this.shake, FISTS_SLAM_SHAKE_F)
+    this.shakePeak = Math.max(this.shakePeak, FISTS_SLAM_SHAKE_F)
+    this.dust(x - 11, floorY - 4, -0.8)
+    this.dust(x - 5, floorY - 3, -0.4)
+    this.dust(x + 5, floorY - 3, 0.4)
+    this.dust(x + 11, floorY - 4, 0.8)
+  }
+
+  /** FISTS: a CLANG on the dark lamp — metal sparks flying off the lamp. */
+  fistsClang(x: number, y: number): void {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + this.random() * 0.3
+      this.particle('spark', x, y, Math.cos(a) * 1.7, Math.sin(a) * 1.4 - 0.6, SPARK_F + 4)
+    }
+  }
+
+  /** FISTS: a CLONK on the coat, head or hat — a small dull puff where Pip struck. */
+  fistsClonk(x: number, y: number): void {
+    this.dust(x - 4, y, -0.5)
+    this.dust(x + 4, y, 0.5)
+  }
+
+  /** FISTS: the entrance lands — dust at both fists and a short shake. */
+  fistsLand(leftX: number, rightX: number, floorY: number): void {
+    this.shake = Math.max(this.shake, BARON_SHAKE_F)
+    this.shakePeak = Math.max(this.shakePeak, BARON_SHAKE_F)
+    for (const x of [leftX, rightX]) {
+      this.dust(x - 8, floorY - 4, -0.8)
+      this.dust(x - 2, floorY - 3, -0.3)
+      this.dust(x + 6, floorY - 4, 0.8)
+    }
   }
 
   /**

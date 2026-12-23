@@ -21,6 +21,9 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - feat: the harbour art kit gains cargo signals: a lamp under a roof that lights up and rings while a piece of moving cargo stands at the far end of its path, with an arrow that says which way to go. A level names the piece and the place, and the signal reads the cargo's own clock.
 
 - feat: the art of the 2-2 room `?level=test-2-2`, in the Brasswater Harbour look: the harbour's own Echo switch, a brass plate with a big Echo-blue button on a post down to the dock, which sinks and lights when pressed; the winch house over the yard, drawn as a timber shed with lit windows, a turquoise eave and a brass winch drum and rope in each open shaft; a hatch in the dock under each lift; a low dock at low tide as the yard's ground; a curtain of spray pouring off the great stack's underside as it is lifted and splashing as Pip glides through, with the existing splash sound; and a brass bell beside each cargo signal that swings and rings out as the lamp lights. Art and sound only: the layout, the timing and the collision are unchanged.
+## v0.36.0
+
+- feat: the Clockwork Baron's FISTS round 1 in the test room `?level=test-fists`: drawn with entrance, hits plate, wall board and bubbles, with sound, and with the dashed Echo; level 1-B itself is unchanged.
 
 ## v0.35.2
 

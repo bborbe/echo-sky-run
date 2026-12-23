@@ -91,6 +91,13 @@ export class SoundWatcher {
   /** The Echo that held the guarded way clear before the step, and the Echoes that have had their chime. */
   private holder: Echo | null = null
   private readonly rung = new WeakSet<Echo>()
+  /** The FISTS fight before the step: its counters, phase and lamp, to hear what the step changed. */
+  private fistsHits = 0
+  private fistsClangs = 0
+  private fistsClonks = 0
+  private fistsPhase: string | null = null
+  private fistsLampDark = 0
+  private fistsHp = 0
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
   before(sim: SimState, input: SimInput): void {
@@ -125,6 +132,15 @@ export class SoundWatcher {
     this.warpFired = sim.warpFired
     this.taken = takenWells(sim)
     this.holder = this.wayHeld(sim)
+    if (sim.boss !== null) {
+      const boss = sim.boss.status()
+      this.fistsHits = boss.hitsLanded
+      this.fistsClangs = boss.clangs ?? 0
+      this.fistsClonks = boss.clonks ?? 0
+      this.fistsPhase = boss.telegraph
+      this.fistsLampDark = boss.invulnFrames
+      this.fistsHp = boss.hp
+    }
   }
 
   /** The very condition the red chevrons are lit by, but for a guard that is gone: nobody lured it. */
@@ -242,6 +258,20 @@ export class SoundWatcher {
     if (this.holder === null && holder !== null && !this.rung.has(holder)) {
       this.rung.add(holder)
       out.push('way-clear')
+    }
+
+    // FISTS: the hit, the two wrong landings, the fist going up, the slam and the lamp coming back
+    // on. Each reads its own counter or phase transition, so a hit never sounds like a clang.
+    if (sim.boss !== null) {
+      const boss = sim.boss.status()
+      if (boss.clangs !== undefined) {
+        if (boss.hitsLanded > this.fistsHits) out.push('fists-hit')
+        if (boss.clangs > this.fistsClangs) out.push('fists-clang')
+        if ((boss.clonks ?? 0) > this.fistsClonks) out.push('fists-clonk')
+        if (boss.telegraph === 'announce' && this.fistsPhase !== 'announce') out.push('fists-fist-up')
+        if (boss.telegraph === 'slam' && this.fistsPhase !== 'slam') out.push('fists-slam')
+        if (this.fistsLampDark > 0 && boss.invulnFrames === 0 && boss.hp > 0 && this.fistsHp > 0) out.push('fists-lamp-on')
+      }
     }
 
     if (!this.goal && sim.goalReached) out.push('goal')

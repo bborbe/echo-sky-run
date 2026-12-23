@@ -274,6 +274,16 @@ export interface WorldState {
    * measures, and it lets a boss draw more than one sprite (the Ferrier's hull, hatch and bell).
    */
   readonly bossSprites?: readonly FixtureSprite[]
+  /**
+   * True while the FISTS entrance plays: his name goes up on a ribbon over the top of the view. The
+   * ribbon is drawn in view space, not world space, so it stays whole at 4:3.
+   */
+  readonly fistsEntrance?: boolean
+  /**
+   * True when the level's goal flag must not be drawn (FISTS: the goal tile sits in the sky and its
+   * pole would hang half in view at the ceiling). The tile still exists; only the drawing is hidden.
+   */
+  readonly hideGoal?: boolean
 }
 
 /** One sprite the fixture scene draws at a fixed world position, its box matching the baked frame. */
@@ -283,6 +293,13 @@ export interface FixtureSprite {
   readonly y: number
   readonly w: number
   readonly h: number
+  /** Frame index into the animation, 0 when absent. */
+  readonly frame?: number
+  /** True to draw the frame mirrored. */
+  readonly flip?: boolean
+  /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
+  readonly ax?: number
+  readonly ay?: number
 }
 
 /** Draw-ready frames for every animation, both facings. */
@@ -1534,6 +1551,7 @@ export class WorldPainter {
     this.drawWallSign(ctx, juice)
     // Last, so the cue reads over Pip, the effects and the particles rather than behind them.
     this.drawRefusalCue(ctx, px, py, state, viewW, camX, camY)
+    this.drawFistsRibbon(ctx, state, viewW, camX, camY)
     ctx.restore()
     // Screen space, so the badges stay put while the camera scrolls.
     if (state.goggles === true) this.drawGogglesBadge(ctx)
@@ -2576,6 +2594,7 @@ export class WorldPainter {
           this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state, this.kit)
           continue
         }
+        if (ch === GOAL && state.hideGoal === true) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)
           continue
@@ -2770,12 +2789,85 @@ export class WorldPainter {
     ctx.drawImage(img, o.x, o.y)
   }
 
-  /** The boss's own sprite list, drawn where it says it is. Held poses, so the frame index is moot. */
+  /**
+   * The boss's own sprite list, drawn where it says it is. A FISTS chain arm is painted from its two
+   * ends (the shoulder anchor and the fist), and the lamp's glow is a soft halo behind the lamp.
+   */
   private drawBossSprites(ctx: CanvasRenderingContext2D, state: WorldState): void {
     if (state.bossSprites === undefined) return
     for (const s of state.bossSprites) {
-      ctx.drawImage(this.frame(s.name, 0, 1), Math.round(s.x), Math.round(s.y))
+      if (s.name === 'fists-chain-left' || s.name === 'fists-chain-right') {
+        this.drawFistsChain(ctx, s)
+        continue
+      }
+      if (s.name === 'fists-lamp-glow') {
+        this.drawFistsGlow(ctx, s)
+        continue
+      }
+      ctx.drawImage(this.frame(s.name, s.frame ?? 0, s.flip === true ? -1 : 1), Math.round(s.x), Math.round(s.y))
     }
+  }
+
+  /**
+   * A FISTS chain arm: round steel links from the shoulder anchor (`ax`, `ay`) to the middle of the
+   * fist's box, so the arm joins the two in every position. Pixel beads, on the grid.
+   */
+  private drawFistsChain(ctx: CanvasRenderingContext2D, s: FixtureSprite): void {
+    const ax = s.ax ?? s.x + s.w / 2
+    const ay = s.ay ?? s.y + s.h / 2
+    const bx = s.x + s.w / 2
+    const by = s.y + s.h / 2
+    const dx = bx - ax
+    const dy = by - ay
+    const len = Math.sqrt(dx * dx + dy * dy)
+    const links = Math.max(2, Math.round(len / 4))
+    const p = this.palette
+    for (let i = 0; i <= links; i += 1) {
+      const t = i / links
+      const px = Math.round(ax + dx * t)
+      const py = Math.round(ay + dy * t)
+      ctx.fillStyle = p.outline
+      ctx.fillRect(px - 3, py - 2, 6, 4)
+      ctx.fillRect(px - 2, py - 3, 4, 6)
+      ctx.fillStyle = p.steel
+      ctx.fillRect(px - 2, py - 2, 4, 4)
+      ctx.fillStyle = p.steelLight
+      ctx.fillRect(px - 2, py - 2, 2, 2)
+      ctx.fillStyle = p.steelDeep
+      ctx.fillRect(px + 1, py + 1, 2, 1)
+    }
+  }
+
+  /** The lit lamp's halo: two soft rings of brass light behind the lamp, still under reduced motion. */
+  private drawFistsGlow(ctx: CanvasRenderingContext2D, s: FixtureSprite): void {
+    const cx = s.x + s.w / 2
+    const cy = s.y + s.h / 2
+    ctx.fillStyle = this.palette.brassLight
+    ctx.globalAlpha = 0.22
+    ctx.beginPath()
+    ctx.arc(cx, cy, 15, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.globalAlpha = 0.34
+    ctx.beginPath()
+    ctx.arc(cx, cy, 10, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.globalAlpha = 1
+  }
+
+  /** The FISTS entrance ribbon and the skip mark, in view space over the top of the picture. */
+  private drawFistsRibbon(
+    ctx: CanvasRenderingContext2D,
+    state: WorldState,
+    viewW: number,
+    camX: number,
+    camY: number,
+  ): void {
+    if (state.fistsEntrance !== true) return
+    const img = this.frame('fists-ribbon', 0, 1)
+    ctx.drawImage(img, Math.round(camX + (viewW - img.width) / 2), Math.round(camY + 4))
+    const skip = this.frame('fists-skip', 0, 1)
+    const sx = Math.round(camX + viewW - skip.width - 6)
+    ctx.drawImage(skip, sx, Math.round(viewW >= 310 ? camY + 6 : camY + 34))
   }
 
   /** The `?fixture=world1-new` scene: one of every new sprite, drawn at its fixed spot. */
