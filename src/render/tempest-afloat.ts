@@ -14,9 +14,12 @@ interface Box {
   readonly h: number
 }
 
-/** How far under the surface's row the feet of who floats are drawn, and an Echo's underside. */
+/**
+ * How far under the surface's row the feet of who floats are drawn, and an Echo's underside. An Echo is a step: who
+ * jumps off it must see how much room there is over his head, so it and its rider are drawn where they are, but for a px.
+ */
 export const PIP_SINK = 7
-export const ECHO_SINK = 3
+export const ECHO_SINK = 1
 /** The bright line of the water lies this far under the top of its tile (`tempest-machines.ts`). */
 export const SKIN = 2
 /** How thick the water lies over what is under it: thin enough for his outline. */
@@ -98,7 +101,8 @@ export class Afloat {
   /**
    * The water's line in front of what cuts it, from `left` to `right`, and the rings it sends out to both sides; ahead
    * of who swims, a small wave. `clock` 0 holds the rings still. Only where there is water, never on the bank. In front
-   * of an Echo the line is duller, so that its platform stays the brightest thing there.
+   * of an Echo the line is duller, so that its platform stays the brightest thing there; the water comes up to its
+   * underside, and foam laps over both ends of its lower edge.
    */
   drawLap(ctx: Ctx, map: TileMap, line: number, left: number, right: number, vx: number, clock: number, raft = false): void {
     const row = line / TILE
@@ -108,6 +112,11 @@ export class Afloat {
     }
     ctx.fillStyle = raft ? P.waterDeep : P.waterLit
     dash(left - 1, 0, right - left + 2)
+    if (raft) {
+      dash(left, -1, right - left)
+      ctx.fillStyle = P.foam
+      for (const x of [left - 1, right - 5]) dash(x, -2, 6)
+    }
     ctx.fillStyle = P.waterLit
     // A ring goes out four px and starts again: a spot of it lights up once in 48 frames.
     const out = Math.floor(clock / 12) % 4
