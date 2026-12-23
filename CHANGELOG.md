@@ -13,6 +13,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - feat: the test room `?level=test-fists` shows a newcomer the first hit on the Clockwork Baron: where to stand, which key is due and the way onto the lamp; level 1-B itself is unchanged.
 - fix: a key that closes the controls card no longer also skips the Baron's entrance in the test room.
 - fix: in 2-2 the great stack of containers opens again when Pip leaves the raised lift a second time while it is still up or coming down. Before, that second launch was not noticed, and a well-timed ride ended at the closing stack.
+- feat: moving cargo: a ship can have several berths and sail the first stretches of her way at speeds of their own, and a lift can be called by a mark Pip passes. Every level so far plays frame for frame as before.
 
 ## v0.37.0
 

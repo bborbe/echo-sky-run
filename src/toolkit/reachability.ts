@@ -293,7 +293,17 @@ function calledCargoKey(field: CargoField): string {
     .join(';')
 }
 
-/** The same, coarser, for the foothold finder's key. */
+/** Where every ship with several berths is; empty on a level without one, whose key stays as it was. */
+function berthKey(field: CargoField, unit: number): string {
+  let key = ''
+  for (const c of field.cargo) {
+    if (c.spec.look !== 'ship' || c.spec.berths === undefined) continue
+    key += `:b${c.berth}${c.passing ? `>${unit === 0 ? lattice(c.x, 'cargo.x') : Math.round(c.x / unit)}` : ''}`
+  }
+  return key
+}
+
+/** `calledCargoKey`, coarser, for the foothold finder's key. */
 function calledCargoFootholdKey(field: CargoField): string {
   if (!hasCalledCargo(field)) return ''
   return field.cargo
@@ -621,7 +631,8 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
     ...(sim.cargo.cargo.length > 0
       ? [
           `${sim.frames % cargoPhaseF(sim.cargo)}:${sim.cargoRiding}:${sim.cargo.cargo.map((c) => L(c.sailed, 'ship.sailed')).join(',')}` +
-            (hasCalledCargo(sim.cargo) ? `:${calledCargoKey(sim.cargo)}` : ''),
+            (hasCalledCargo(sim.cargo) ? `:${calledCargoKey(sim.cargo)}` : '') +
+            berthKey(sim.cargo, 0),
         ]
       : []),
     // A saw blade cuts for half of its own cycle, read from the frame like a prop's. The part is there
@@ -946,7 +957,8 @@ function footholdKey(sim: SimState): string {
     ...(sim.cargo.cargo.length > 0
       ? [
           `${sim.cargoRiding}:${(sim.frames % cargoPhaseF(sim.cargo)) >> 4}:${sim.cargo.cargo.map((c) => q(c.sailed, 32)).join(',')}` +
-            (hasCalledCargo(sim.cargo) ? `:${calledCargoFootholdKey(sim.cargo)}` : ''),
+            (hasCalledCargo(sim.cargo) ? `:${calledCargoFootholdKey(sim.cargo)}` : '') +
+            berthKey(sim.cargo, FOOTHOLD_POS_PX),
         ]
       : []),
     ...(stateful ? [enemies, timedDoorPhase, latched, coins, wells, switchDoors, wallsPhase, limit] : []),

@@ -8,6 +8,9 @@
 // departure. If he only walks back, she needs as long to come home as she was out, and a try before she
 // is home meets her that much further ahead.
 //
+// A ship may have several berths. Which one she lies in is not hers to decide: the level's boss sends her
+// (`sendShip`), and on her way she passes behind everything and carries nobody.
+//
 // For level builders: every deck, a ship's included, is a launch point for a full new Echo. Standing on
 // one refills the charge while fewer than two Echoes are alive, so whatever a jump and an Echo reach from
 // anywhere along a deck's path is in reach of the player.
@@ -34,12 +37,32 @@ export interface CargoPath {
   readonly phase?: number
 }
 
+/** A stretch at the start of a ship's way out that she sails at a speed of its own. */
+export interface VoyageLeg {
+  readonly px: number
+  readonly speed: number
+}
+
 /** A ship's way out: `tiles` to the right at `speed` px per frame. */
 export interface Voyage {
   readonly tiles: number
+  /** Her speed; with `legs`, after the last of them. */
   readonly speed: number
   /** The column whose left edge is the mark: she sails while Pip's front is past it, at any height. */
   readonly markCol: number
+  /** The first stretches of the way, in order, each at its own speed. */
+  readonly legs?: readonly VoyageLeg[]
+  /** How fast she sails home while he is behind the mark; as fast as she sailed out when absent. */
+  readonly homeSpeed?: number
+}
+
+/** Another berth of a ship. She goes there only when she is sent (`sendShip`), never by herself. */
+export interface Berth {
+  readonly col: number
+  /** Her speed on the way there from wherever she was, in px per frame. */
+  readonly speed: number
+  /** Her way out from there; without one she lies still. */
+  readonly voyage?: Voyage
 }
 
 /** Where a piece starts, its top-left, and its size, all in tiles. */
@@ -68,7 +91,18 @@ export interface LeavingCall {
   readonly letsOut?: { readonly fromCol: number; readonly toCol: number }
 }
 
-export type CargoCall = RiderCall | LeavingCall
+/**
+ * A piece that sets off `afterF` frames after Pip's front has passed a mark, and stays at its far end. It
+ * comes home once he stands on something behind the mark again, so the next try finds it as it was.
+ */
+export interface MarkCall {
+  readonly by: 'mark'
+  /** The column whose left edge is the mark. Set it a body's width past an edge and he passes it only in the air. */
+  readonly markCol: number
+  readonly afterF: number
+}
+
+export type CargoCall = RiderCall | LeavingCall | MarkCall
 
 /** A container or a pallet on its path. */
 export interface HungCargo extends CargoBox {
@@ -90,7 +124,10 @@ export interface HungCargo extends CargoBox {
 /** A ship; `col`/`row` is her berth. Her deck carries Pip like any other cargo. */
 export interface Ship extends CargoBox {
   readonly look: 'ship'
+  /** Her way out from her first berth. */
   readonly voyage: Voyage
+  /** Her other berths, on the same row. A ship that has some carries no crab. */
+  readonly berths?: readonly Berth[]
 }
 
 /** One piece of moving cargo as a level declares it. */
@@ -106,13 +143,20 @@ export interface Cargo extends Box {
   prevY: number
   /** A ship's distance out of her berth in px; 0 for cargo on a path. */
   sailed: number
+  /** The berth a ship lies in or is on her way to: 0 her first, n the nth of `berths`. */
+  berth: number
+  /** A ship on her way from one berth to another. She passes behind everything: nobody can stand on her. */
+  passing: boolean
   /** 0 at home, 1 going out, 2 at the far end, 3 coming back. Unused without `calls`. */
   callState: number
-  /** Frames since Pip last left it, -1 while he stands on it or it has not been called; rider-called pieces. */
+  /**
+   * Frames since Pip last left it, -1 while he stands on it or it has not been called; rider-called pieces.
+   * Mark-called ones: frames since he passed the mark, up to `afterF`; -1 before.
+   */
   callOffF: number
   /** Frames since he left it while it stood at its far end, -1 otherwise; rider-called pieces. */
   callLeftFarF: number
-  /** Frames it has stood at its far end: lit frames while ridden (rider-called), or far-hold frames (leaving). */
+  /** Frames it has stood at its far end: lit frames while ridden (rider-called) or up to `MARK_LIT_F` (mark), or far-hold frames (leaving). */
   callFarF: number
 }
 
@@ -164,6 +208,23 @@ export function createCargoField(specs: readonly CargoSpec[] = []): CargoField {
   return { cargo: specs.map((spec, i) => createCargo(spec, i, specs)) }
 }
 
+function checkSpeed(speed: number): void {
+  onLattice(speed, 'speed')
+  if (speed <= 0) throw new Error('cargo: speed must be positive')
+}
+
+function checkVoyage(voyage: Voyage | undefined): void {
+  if (voyage === undefined) return
+  checkSpeed(voyage.speed)
+  if (voyage.homeSpeed !== undefined) checkSpeed(voyage.homeSpeed)
+  for (const leg of voyage.legs ?? []) {
+    checkSpeed(leg.speed)
+    if (!Number.isInteger(leg.px / leg.speed)) {
+      throw new Error(`cargo: a leg of ${leg.px} px at ${leg.speed} px/f is not a whole number of frames`)
+    }
+  }
+}
+
 function createCargo(spec: CargoSpec, index: number, specs: readonly CargoSpec[]): Cargo {
   const x = onLattice(spec.col * TILE, 'x')
   const y = onLattice(spec.row * TILE, 'y')
@@ -176,15 +237,24 @@ function createCargo(spec: CargoSpec, index: number, specs: readonly CargoSpec[]
     prevX: x,
     prevY: y,
     sailed: 0,
+    berth: 0,
+    passing: false,
     callState: 0,
     callOffF: -1,
     callLeftFarF: -1,
     callFarF: -1,
   }
-  const { tiles, speed } = spec.look === 'ship' ? spec.voyage : spec.path
-  onLattice(speed, 'speed')
-  if (speed <= 0) throw new Error('cargo: speed must be positive')
-  if (spec.look === 'ship') return c
+  if (spec.look === 'ship') {
+    checkVoyage(spec.voyage)
+    for (const berth of spec.berths ?? []) {
+      onLattice(berth.col * TILE, 'x')
+      checkSpeed(berth.speed)
+      checkVoyage(berth.voyage)
+    }
+    return c
+  }
+  const { tiles, speed } = spec.path
+  checkSpeed(speed)
   if (!Number.isInteger(travelF(spec.path))) {
     throw new Error(`cargo: ${tiles} tiles at ${speed} px/f is not a whole number of frames`)
   }
@@ -201,6 +271,8 @@ function createCargo(spec: CargoSpec, index: number, specs: readonly CargoSpec[]
       if (from === undefined || from.look === 'ship' || from.calls?.by !== 'rider') {
         throw new Error(`cargo: leaving call names cargo ${call.cargo}, which is not a rider-called piece`)
       }
+    } else if (call.by === 'mark') {
+      if (!Number.isInteger(call.afterF) || call.afterF < 0) throw new Error('cargo: afterF must be a whole number of frames')
     } else {
       throw new Error('cargo: unknown call')
     }
@@ -245,6 +317,55 @@ function placeOnPath(c: Cargo, path: CargoPath, frame: number): void {
   c.y = c.spec.row * TILE + (path.axis === 'y' ? offset : 0)
 }
 
+/** The voyage a ship makes from the berth she is in. */
+function voyageOf(c: Cargo, spec: Ship): Voyage | undefined {
+  return c.berth === 0 ? spec.voyage : spec.berths?.[c.berth - 1]?.voyage
+}
+
+/** The left edge of the berth a ship is in or on her way to, in px. */
+function berthX(c: Cargo, spec: Ship): number {
+  return (c.berth === 0 ? spec.col : (spec.berths?.[c.berth - 1]?.col ?? spec.col)) * TILE
+}
+
+/** Her speed `sailed` px out of her berth. */
+export function voyageSpeed(voyage: Voyage, sailed: number): number {
+  let end = 0
+  for (const leg of voyage.legs ?? NO_LEGS) {
+    end += leg.px
+    if (sailed < end) return leg.speed
+  }
+  return voyage.speed
+}
+
+const NO_LEGS: readonly VoyageLeg[] = []
+
+/** Send a ship to another of her berths; with `atOnce` she is there already. The boss that owns her calls it. */
+export function sendShip(c: Cargo, berth: number, atOnce = false): void {
+  const { spec } = c
+  if (spec.look !== 'ship' || (berth !== 0 && spec.berths?.[berth - 1] === undefined)) throw new Error(`cargo: no berth ${berth}`)
+  c.berth = berth
+  c.sailed = 0
+  c.passing = !atOnce
+  if (!atOnce) return
+  c.x = berthX(c, spec)
+  c.prevX = c.x
+}
+
+function stepShip(c: Cargo, spec: Ship, playerFront: number): void {
+  if (c.passing) {
+    const to = berthX(c, spec)
+    c.x = moveToward(c.x, to, spec.berths?.[c.berth - 1]?.speed ?? spec.voyage.speed)
+    if (c.x === to) c.passing = false
+    return
+  }
+  const voyage = voyageOf(c, spec)
+  if (voyage === undefined) return
+  if (playerFront > voyage.markCol * TILE) c.sailed = Math.min(voyage.tiles * TILE, c.sailed + voyageSpeed(voyage, c.sailed))
+  // Home over the same stretches at the same speeds: the one that ends where she is now, not the next.
+  else c.sailed = Math.max(0, c.sailed - (voyage.homeSpeed ?? voyageSpeed(voyage, c.sailed - 1 / LATTICE)))
+  c.x = berthX(c, spec) + c.sailed
+}
+
 /** True for a piece whose body blocks. */
 export function isSolidCargo(c: Cargo): boolean {
   return c.spec.look !== 'ship' && c.spec.solid === true
@@ -263,10 +384,7 @@ export function stepCargo(field: CargoField, frame: number, playerFront: number,
     c.prevY = c.y
     const { spec } = c
     if (spec.look === 'ship') {
-      const { tiles, speed, markCol } = spec.voyage
-      c.sailed =
-        playerFront > markCol * TILE ? Math.min(tiles * TILE, c.sailed + speed) : Math.max(0, c.sailed - speed)
-      c.x = spec.col * TILE + c.sailed
+      stepShip(c, spec, playerFront)
       continue
     }
     if (spec.calls === undefined) {
@@ -274,6 +392,10 @@ export function stepCargo(field: CargoField, frame: number, playerFront: number,
       continue
     }
     if (spec.calls.by === 'leaving') continue
+    if (spec.calls.by === 'mark') {
+      stepMarkCall(c, spec, spec.calls, playerFront, player)
+      continue
+    }
     stepRiderCall(c, spec, player)
   }
   // Pass two: the leaving-called pieces read the rider-called pieces' state from this frame.
@@ -328,6 +450,21 @@ function stepRiderCall(c: Cargo, spec: HungCargo, player: PlayerState): void {
   c.callState = next === far && target === far ? 2 : target === far ? 1 : 3
   if (c.callState === 2 && ridden) c.callFarF = c.callFarF >= 0 ? c.callFarF + 1 : 0
   else c.callFarF = -1
+}
+
+/** A mark-called piece at its far end counts this many frames and no further, so that its state comes to rest. */
+export const MARK_LIT_F = 120
+
+function stepMarkCall(c: Cargo, spec: HungCargo, call: MarkCall, playerFront: number, player: PlayerState): void {
+  const far = spec.path.tiles * TILE
+  if (playerFront > call.markCol * TILE) c.callOffF = Math.min(call.afterF, c.callOffF + 1)
+  else if (player.grounded) c.callOffF = -1
+  else if (c.callOffF >= 0) c.callOffF = Math.min(call.afterF, c.callOffF + 1)
+  const target = c.callOffF >= call.afterF ? far : 0
+  const next = moveToward(offsetOf(c, spec), target, spec.path.speed)
+  setOffset(c, spec, next)
+  c.callState = next === target ? (target === 0 ? 0 : 2) : target === 0 ? 3 : 1
+  c.callFarF = c.callState === 2 ? Math.min(MARK_LIT_F, c.callFarF + 1) : -1
 }
 
 /** True while Pip stands in the columns behind a leaving-called piece, on the floor it stands on at home. */
@@ -390,7 +527,8 @@ export function berthShips(field: CargoField, enemies: readonly Enemy[]): void {
     if (c.spec.look === 'ship') {
       for (const e of enemies) if (e.home === i) e.x -= c.sailed
       c.sailed = 0
-      c.x = c.spec.col * TILE
+      c.passing = false
+      c.x = berthX(c, c.spec)
       c.prevX = c.x
       return
     }

@@ -1123,6 +1123,8 @@ function rideCargo(sim: SimState, climbsDown: boolean): void {
   const feetBefore = p.y + p.h
   for (let i = 0; i < cargo.length; i++) {
     const c = cargo[i]
+    // A ship between two berths passes behind everything: no deck to land on until she is moored.
+    if (c.passing) continue
     sim.platforms.push(c)
     sim.supports.push(c)
     carryCrabs(sim, i)
@@ -1139,7 +1141,7 @@ function rideCargo(sim: SimState, climbsDown: boolean): void {
   if (p.vy < 0 || (p.climb && !climbsDown)) return
   for (let i = 0; i < cargo.length; i++) {
     const c = cargo[i]
-    if (i === sim.cargoRiding) continue
+    if (i === sim.cargoRiding || c.passing) continue
     const feet = p.y + p.h
     const over = p.x + PLAYER_W > c.x + EPS && p.x < c.x + c.w - EPS
     if (!over || feetBefore > c.prevY + EPS || feet <= c.y) continue
@@ -1178,7 +1180,7 @@ function cargoUnderfoot(sim: SimState): number {
   let found = -1
   for (let i = 0; i < cargo.length; i++) {
     const c = cargo[i]
-    if (Math.abs(p.y + p.h - c.y) > RIDE_EPS) continue
+    if (c.passing || Math.abs(p.y + p.h - c.y) > RIDE_EPS) continue
     if (p.x + PLAYER_W <= c.x + EPS || p.x >= c.x + c.w - EPS) continue
     if (i === sim.cargoRiding) return i
     if (found < 0) found = i
