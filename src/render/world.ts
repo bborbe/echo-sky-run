@@ -1593,9 +1593,9 @@ export class WorldPainter {
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   /** The boss animation drawn last frame, for the browser check and the render tests. */
   private bossSprite: string | null = null
-  /** The tier last drawn, and the "SUPER" cue at the midpoint flag: its age in frames, -1 when done. */
+  /** The tier last drawn, and the "SUPER" cue at the midpoint flag: the sim frame it began on, -1 when none is up. */
   private lastPower: PowerTier = 'small'
-  private readonly grow = { age: -1, x: 0, y: 0 }
+  private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
 
   constructor(palette: Palette = INK, kit?: ArtKit, sprites: Sprites = bakeSprites(palette)) {
     this.palette = palette
@@ -1618,13 +1618,14 @@ export class WorldPainter {
     const py = state.prevY + (state.player.y - state.prevY) * state.alpha
     // The midpoint flag makes Pip Super: notice the growth as it happens, for a short sign at the flag.
     if (prismSuperSign(this.kit) && grewSuperAtFlag(this.lastPower, state)) {
-      this.grow.age = 0
+      this.grow.from = state.frames
       this.grow.x = Math.round(px + PLAYER_W / 2)
       this.grow.y = Math.round(py)
-    } else if (this.grow.age >= 0) {
-      this.grow.age += 1
-      if (this.grow.age > SUPER_GROW_F) this.grow.age = -1
     }
+    // Its age is the simulation's, not the screen's: the same second at any refresh rate, held by a pause,
+    // and dropped by a restart, which sets the frame count back.
+    this.grow.age = this.grow.from < 0 ? -1 : state.frames - this.grow.from
+    if (this.grow.age < 0 || this.grow.age > SUPER_GROW_F) this.grow.from = this.grow.age = -1
     this.lastPower = state.power
 
     ctx.clearRect(0, 0, viewW, VIEW_H)
@@ -3404,10 +3405,9 @@ export class WorldPainter {
     }
     box.x = Math.max(Math.round(camX + 2), Math.min(Math.round(px + PLAYER_W / 2 - box.w / 2), Math.round(camX + viewW - box.w - 2)))
     box.y = Math.max(Math.round(camY + 2), Math.round(py - box.h - 14))
-    // The painted board at a sign is the lesson itself: a box over Pip's head would hide it, so it
-    // drops under his feet instead whenever it would cover a board.
-    const boardW = this.kit?.name === 'prism-hollow' && this.kit.board === 'warp' ? WARP_BOARD_W : BOARD_W
-    if (boxHitsSign(state.map, box, boardW)) {
+    // The warp board is the lesson itself: a box over Pip's head would hide it, so the box drops under his
+    // feet instead whenever it would cover that board. Every other room keeps the box over his head.
+    if (this.kit?.name === 'prism-hollow' && this.kit.board === 'warp' && boxHitsSign(state.map, box, WARP_BOARD_W)) {
       box.y = Math.min(Math.round(camY + VIEW_H - box.h - 2), Math.round(py + state.player.h + 6))
     }
     ctx.globalAlpha = Math.min(1, up / 6)

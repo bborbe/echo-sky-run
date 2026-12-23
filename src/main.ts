@@ -435,15 +435,15 @@ let signShown = false
 /** The hint stone's popup, kept between frames so it can follow Pip instead of timing out. */
 let hintEl: HTMLDivElement | null = null
 
-/**
- * The sign's hint. It sits over the level rather than pausing it: the player is about to attempt the
- * gap, and a modal at that moment is a worse interruption than a line at the bottom of the screen.
- */
 /** The running level's own sign text: a shipped level's, or a test room's; undefined when it declares none. */
 function levelHint(): string | undefined {
   return findLevel(currentLevel)?.hint ?? findTestRoom(currentLevel)?.hint
 }
 
+/**
+ * The sign's hint. It sits over the level rather than pausing it: the player is about to attempt the
+ * gap, and a modal at that moment is a worse interruption than a line at the bottom of the screen.
+ */
 function showSignHint(): void {
   const el = document.createElement('div')
   el.id = 'echo-hint'

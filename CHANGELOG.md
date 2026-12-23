@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: the 3-1 test room `?level=test-leave-a-light` gets its Prism Hollow artwork and sound: a glow seed has its own mint picture and its own two sounds (`seed-taken`, `seed-gate`), and the lock on its gate wears the same picture; the sign board shows leaving the ghost, the drop and the return, and the warp hint moves below Pip so it never covers the board; the three wells are told apart by light colour (warm amber, rose), beam colour, slung slabs and decoration; a Spike-Beetle in the cave wears a crown of thorns and a rose glow; Pip growing Super at the midpoint flag shows a short `SUPER` sign; and after a warp back from a lit well the light is seen climbing the shaft to the rim.
+- feat: the 3-1 test room `?level=test-leave-a-light` gets its Prism Hollow artwork and sound: a glow seed has its own mint picture and its own two sounds (`seed-taken`, `seed-gate`), and the lock on its gate wears the same picture; the sign board shows leaving the ghost, the drop and the return, and the warp hint moves below Pip when it would cover the board; the three wells are told apart by light colour (warm amber, rose), beam colour, slung slabs and decoration; a Spike-Beetle in the cave wears a crown of thorns and a rose glow; Pip growing Super at the midpoint flag shows a short `SUPER` sign; and after a warp back from a lit well the light is seen climbing the shaft to the rim.
 
 - feat: the first plain room of level 3-1 "Leave a Light" is playable at `?level=test-leave-a-light`, unlisted. A glow well's treasure can be a glow seed placed by coordinates (its gate stays open once taken), and a test room can declare its own sign text.
 
