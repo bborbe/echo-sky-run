@@ -52,7 +52,12 @@ export const WORLD1_EVENTS = [
 /** The Clockwork Baron's own sounds (spec § 9): the hit, the telegraph and the collapse. */
 export const BARON_EVENTS = ['baron-hit', 'baron-telegraph', 'baron-defeat'] as const
 
-/** The Clockwork Baron's FISTS (round 1): the hit, the two wrong landings, the fist, the lamp, the entrance and the wind-down. */
+/**
+ * The Clockwork Baron's FISTS. Round 1: the hit, the two wrong landings, the fist, the lamp, the entrance.
+ * Round 2: the clap, the fists stuck on the Echo and coming loose. Round 3: his steps, the trip and the
+ * wall. The change between rounds. The fall: the fists drop, his works go off, he
+ * winds down, the hat falls.
+ */
 export const FISTS_EVENTS = [
   'fists-hit',
   'fists-clang',
@@ -62,6 +67,16 @@ export const FISTS_EVENTS = [
   'fists-lamp-on',
   'fists-entrance',
   'fists-defeat',
+  'fists-clap',
+  'fists-stuck',
+  'fists-loose',
+  'fists-step',
+  'fists-trip',
+  'fists-wall',
+  'fists-change',
+  'fists-drop',
+  'fists-hat-fall',
+  'fists-win',
 ] as const
 
 /** World 3's own sounds: the trip back to the ghost, and a glow well losing its coin. */
@@ -69,6 +84,13 @@ export const WORLD3_EVENTS = ['warp', 'well-wake'] as const
 
 /** A glow seed's own two sounds: its taking, and the gate that wears its picture opening for it. */
 export const SEED_EVENTS = ['seed-taken', 'seed-gate'] as const
+
+/**
+ * World 3's clocks, in a room whose kit asks for them (`PrismKit`): a switch door's clock and its last half
+ * second, the door shutting, a Glow-Bat flying into rock, and a sweeping slab turning at its stop. A door that
+ * opens plays the `echo-door` every door has.
+ */
+export const CLOCK_EVENTS = ['clock-tick', 'clock-last', 'door-shut', 'bat-crash', 'slab-turn'] as const
 
 /** Brasswater Harbour: the Crate-Crab's snap, the Hook-Gull's dive, a bell buoy, and a landing in the shallows. */
 export const HARBOUR_EVENTS = ['crate-crab-snap', 'hook-gull-dive', 'buoy', 'splash'] as const
@@ -83,6 +105,7 @@ export type SoundEvent =
   | (typeof FISTS_EVENTS)[number]
   | (typeof WORLD3_EVENTS)[number]
   | (typeof SEED_EVENTS)[number]
+  | (typeof CLOCK_EVENTS)[number]
   | (typeof HARBOUR_EVENTS)[number]
   | (typeof WAY_EVENTS)[number]
 
@@ -133,10 +156,25 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'fists-lamp-on': 'fists-lamp-on',
   'fists-entrance': 'fists-entrance',
   'fists-defeat': 'fists-defeat',
+  'fists-clap': 'fists-clap',
+  'fists-stuck': 'fists-stuck',
+  'fists-loose': 'fists-loose',
+  'fists-step': 'fists-step',
+  'fists-trip': 'fists-trip',
+  'fists-wall': 'fists-wall',
+  'fists-change': 'fists-change',
+  'fists-drop': 'fists-drop',
+  'fists-hat-fall': 'fists-hat-fall',
+  'fists-win': 'fists-win',
   warp: 'warp',
   'well-wake': 'well-wake',
   'seed-taken': 'seed-taken',
   'seed-gate': 'seed-gate',
+  'clock-tick': 'clock-tick',
+  'clock-last': 'clock-last',
+  'door-shut': 'door-shut',
+  'bat-crash': 'bat-crash',
+  'slab-turn': 'slab-turn',
   'crate-crab-snap': 'crate-crab-snap',
   'hook-gull-dive': 'hook-gull-dive',
   buoy: 'buoy',
@@ -355,6 +393,36 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'triangle', at: 0.04, dur: 0.34, freq: hz(72), freqEnd: hz(84), gain: 0.24, attack: 0.02, sustain: 0.5, release: 0.1 },
     { wave: 'sine', at: 0.12, dur: 0.18, freq: hz(96), gain: 0.12, attack: 0.002, decay: 0.18, sustain: 0 },
   ],
+  // A door's clock: a wooden tock with a small brass ring in it, twice a second.
+  'clock-tick': [
+    { wave: 'triangle', at: 0, dur: 0.06, freq: 1050, freqEnd: 820, gain: 0.42, attack: 0.001, decay: 0.06, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.012, freq: 0, gain: 0.2, attack: 0.001, decay: 0.012, sustain: 0, lowpass: 3200, seed: 71 },
+    { wave: 'sine', at: 0.004, dur: 0.05, freq: 2100, gain: 0.08, attack: 0.001, decay: 0.05, sustain: 0 },
+  ],
+  // The last of its time: the same clock struck on the bell, high and short.
+  'clock-last': [
+    { wave: 'square', at: 0, dur: 0.09, freq: hz(93), gain: 0.2, duty: 0.3, attack: 0.001, decay: 0.09, sustain: 0, lowpass: 6000 },
+    { wave: 'sine', at: 0, dur: 0.11, freq: hz(100), gain: 0.18, attack: 0.001, decay: 0.11, sustain: 0 },
+  ],
+  // The shutter's leaves meet: a brass clap, the seal's click, and the weight behind them.
+  'door-shut': [
+    { wave: 'noise', at: 0, dur: 0.05, freq: 2600, freqEnd: 900, gain: 0.32, attack: 0.001, decay: 0.05, sustain: 0, lowpass: 5200, seed: 73 },
+    { wave: 'square', at: 0, dur: 0.16, freq: 330, freqEnd: 165, gain: 0.24, duty: 0.4, attack: 0.001, decay: 0.16, sustain: 0, lowpass: 1800 },
+    { wave: 'sine', at: 0.01, dur: 0.26, freq: 120, freqEnd: 62, gain: 0.46, attack: 0.002, decay: 0.26, sustain: 0 },
+  ],
+  // A Glow-Bat flies into crystal: the wall rings, the bat squeaks.
+  'bat-crash': [
+    { wave: 'noise', at: 0, dur: 0.08, freq: 3800, freqEnd: 1200, gain: 0.34, attack: 0.001, decay: 0.08, sustain: 0, lowpass: 7000, seed: 79 },
+    { wave: 'sine', at: 0, dur: 0.42, freq: hz(76), gain: 0.24, attack: 0.001, decay: 0.42, sustain: 0 },
+    { wave: 'sine', at: 0, dur: 0.3, freq: hz(76) * 2.7, gain: 0.12, attack: 0.001, decay: 0.3, sustain: 0 },
+    { wave: 'saw', at: 0.07, dur: 0.2, freq: 1500, freqEnd: 620, gain: 0.14, attack: 0.01, decay: 0.2, sustain: 0, vibratoRate: 26, vibratoDepth: 1.4, lowpass: 4200 },
+  ],
+  // Tons of crystal come to rest against the stop and set off again: a low knock and a grind.
+  'slab-turn': [
+    { wave: 'sine', at: 0, dur: 0.34, freq: 78, freqEnd: 40, gain: 0.5, attack: 0.003, decay: 0.34, sustain: 0 },
+    { wave: 'noise', at: 0.03, dur: 0.36, freq: 0, gain: 0.2, attack: 0.05, decay: 0.3, sustain: 0, lowpass: 520, seed: 89 },
+    { wave: 'square', at: 0, dur: 0.03, freq: 260, freqEnd: 180, gain: 0.14, attack: 0.001, decay: 0.03, sustain: 0, lowpass: 1500 },
+  ],
   // "Now!": a little music box running up three steps, soft enough to hear once a try and not mind.
   'way-clear': [
     { wave: 'triangle', at: 0, dur: 0.12, freq: hz(76), gain: 0.34, attack: 0.003, decay: 0.12, sustain: 0 },
@@ -563,6 +631,85 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'square', at: 0.44, dur: 0.03, freq: 620, gain: 0.14, decay: 0.03, sustain: 0, lowpass: 3000 },
   ],
 
+  // The clap: brass knuckles on brass knuckles, a hard crack with a ring behind it.
+  'fists-clap': [
+    { wave: 'noise', at: 0, dur: 0.06, freq: 0, gain: 0.4, attack: 0.001, decay: 0.06, sustain: 0, highpass: 500, lowpass: 5200, seed: 179 },
+    { wave: 'sine', at: 0, dur: 0.18, freq: 210, freqEnd: 74, gain: 0.46, attack: 0.001, decay: 0.18, sustain: 0 },
+    { wave: 'triangle', at: 0.004, dur: 0.26, freq: 660, freqEnd: 640, gain: 0.16, attack: 0.001, decay: 0.26, sustain: 0 },
+  ],
+  // Stuck: he tugs at them twice and they squeak, glass against brass.
+  'fists-stuck': [
+    { wave: 'square', at: 0, dur: 0.14, freq: 520, freqEnd: 760, gain: 0.18, duty: 0.2, attack: 0.01, decay: 0.04, sustain: 0.6, release: 0.03, lowpass: 3400, vibratoRate: 40, vibratoDepth: 1 },
+    { wave: 'square', at: 0.18, dur: 0.16, freq: 560, freqEnd: 880, gain: 0.18, duty: 0.2, attack: 0.01, decay: 0.04, sustain: 0.6, release: 0.04, lowpass: 3400, vibratoRate: 40, vibratoDepth: 1 },
+    { wave: 'sine', at: 0.18, dur: 0.2, freq: hz(91), gain: 0.12, attack: 0.004, decay: 0.2, sustain: 0 },
+  ],
+  // Coming loose: a cork out of a bottle and the chains rattling back.
+  'fists-loose': [
+    { wave: 'sine', at: 0, dur: 0.08, freq: 260, freqEnd: 980, gain: 0.46, attack: 0.002, decay: 0.08, sustain: 0 },
+    { wave: 'square', at: 0.1, dur: 0.03, freq: 1500, gain: 0.12, decay: 0.03, sustain: 0, lowpass: 5200 },
+    { wave: 'square', at: 0.15, dur: 0.03, freq: 1280, gain: 0.12, decay: 0.03, sustain: 0, lowpass: 5200 },
+    { wave: 'square', at: 0.2, dur: 0.03, freq: 1080, gain: 0.1, decay: 0.03, sustain: 0, lowpass: 5200 },
+  ],
+  // One of his feet: a heavy shoe on the floor boards. The run is this one, closer and closer.
+  'fists-step': [
+    { wave: 'sine', at: 0, dur: 0.09, freq: 150, freqEnd: 62, gain: 0.5, attack: 0.001, decay: 0.09, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.03, freq: 0, gain: 0.24, attack: 0.001, decay: 0.03, sustain: 0, lowpass: 2200, seed: 181 },
+  ],
+  // The trip: a whistle down and the whole of him on the floor.
+  'fists-trip': [
+    { wave: 'triangle', at: 0, dur: 0.2, freq: 1300, freqEnd: 330, gain: 0.3, attack: 0.004, decay: 0.05, sustain: 0.8, release: 0.03 },
+    { wave: 'sine', at: 0.2, dur: 0.24, freq: 104, freqEnd: 36, gain: 0.56, attack: 0.001, decay: 0.24, sustain: 0 },
+    { wave: 'noise', at: 0.2, dur: 0.12, freq: 0, gain: 0.26, attack: 0.001, decay: 0.12, sustain: 0, lowpass: 1400, seed: 191 },
+  ],
+  // The wall: stone gives a dull boom, and his works go on rattling in him.
+  'fists-wall': [
+    { wave: 'noise', at: 0, dur: 0.26, freq: 0, gain: 0.4, attack: 0.001, decay: 0.26, sustain: 0, lowpass: 620, seed: 193 },
+    { wave: 'sine', at: 0, dur: 0.3, freq: 82, freqEnd: 30, gain: 0.5, attack: 0.001, decay: 0.3, sustain: 0 },
+    { wave: 'square', at: 0.24, dur: 0.02, freq: 700, gain: 0.12, decay: 0.02, sustain: 0, lowpass: 2600 },
+    { wave: 'square', at: 0.32, dur: 0.02, freq: 610, gain: 0.12, decay: 0.02, sustain: 0, lowpass: 2600 },
+    { wave: 'square', at: 0.4, dur: 0.02, freq: 700, gain: 0.1, decay: 0.02, sustain: 0, lowpass: 2600 },
+    { wave: 'square', at: 0.5, dur: 0.02, freq: 560, gain: 0.08, decay: 0.02, sustain: 0, lowpass: 2600 },
+  ],
+  // The change of round: the key is wound, click by click and higher, and the steam goes off.
+  'fists-change': [
+    { wave: 'square', at: 0, dur: 0.03, freq: 420, gain: 0.2, decay: 0.03, sustain: 0, lowpass: 3600 },
+    { wave: 'square', at: 0.08, dur: 0.03, freq: 520, gain: 0.2, decay: 0.03, sustain: 0, lowpass: 3600 },
+    { wave: 'square', at: 0.16, dur: 0.03, freq: 640, gain: 0.2, decay: 0.03, sustain: 0, lowpass: 3600 },
+    { wave: 'square', at: 0.24, dur: 0.03, freq: 790, gain: 0.2, decay: 0.03, sustain: 0, lowpass: 3600 },
+    { wave: 'noise', at: 0.28, dur: 0.3, freq: 0, gain: 0.26, attack: 0.03, decay: 0.12, sustain: 0.6, release: 0.2, highpass: 2600, lowpass: 9000, seed: 197 },
+  ],
+  // The fall: two fists on the floor, one just after the other, hollow now.
+  'fists-drop': [
+    { wave: 'sine', at: 0, dur: 0.16, freq: 132, freqEnd: 58, gain: 0.5, attack: 0.001, decay: 0.16, sustain: 0 },
+    { wave: 'triangle', at: 0, dur: 0.24, freq: 392, freqEnd: 384, gain: 0.2, attack: 0.001, decay: 0.24, sustain: 0 },
+    { wave: 'sine', at: 0.13, dur: 0.16, freq: 118, freqEnd: 50, gain: 0.44, attack: 0.001, decay: 0.16, sustain: 0 },
+    { wave: 'triangle', at: 0.13, dur: 0.26, freq: 349, freqEnd: 342, gain: 0.18, attack: 0.001, decay: 0.26, sustain: 0 },
+  ],
+  // His works go off, and the fight is won: a boing off the hat, then a run up the chord into a held F major,
+  // brass and music box, with a drum under both ends.
+  'fists-win': [
+    { wave: 'triangle', at: 0, dur: 0.22, freq: 190, freqEnd: 620, gain: 0.3, attack: 0.002, decay: 0.2, sustain: 0.2, vibratoRate: 24, vibratoDepth: 1.6 },
+    { wave: 'sine', at: 0, dur: 0.16, freq: 120, freqEnd: 44, gain: 0.4, attack: 0.001, decay: 0.16, sustain: 0 },
+    brass(0.14, 72, 0.08, 0.2),
+    brass(0.24, 72, 0.08, 0.2),
+    brass(0.34, 77, 0.12, 0.22),
+    brass(0.48, 81, 0.12, 0.22),
+    brass(0.62, 79, 0.08, 0.2),
+    brass(0.72, 81, 0.6, 0.13, { release: 0.35, vibratoRate: 5.5, vibratoDepth: 0.15, vibratoDelay: 0.2 }),
+    brass(0.72, 84, 0.6, 0.13, { release: 0.35, vibratoRate: 5.5, vibratoDepth: 0.15, vibratoDelay: 0.2 }),
+    brass(0.72, 89, 0.6, 0.11, { release: 0.35, vibratoRate: 5.5, vibratoDepth: 0.15, vibratoDelay: 0.2 }),
+    { wave: 'sine', at: 0.72, dur: 0.16, freq: 110, freqEnd: 45, gain: 0.4, attack: 0.001, decay: 0.16, sustain: 0 },
+    { wave: 'sine', at: 0.8, dur: 0.26, freq: hz(96), gain: 0.08, decay: 0.26, sustain: 0 },
+    { wave: 'sine', at: 0.9, dur: 0.26, freq: hz(101), gain: 0.08, decay: 0.26, sustain: 0 },
+    { wave: 'sine', at: 1, dur: 0.3, freq: hz(105), gain: 0.07, decay: 0.3, sustain: 0 },
+  ],
+  // The hat over his face: felt, air, and one last small tick of the clock.
+  'fists-hat-fall': [
+    { wave: 'noise', at: 0, dur: 0.16, freq: 0, gain: 0.34, attack: 0.02, decay: 0.14, sustain: 0, lowpass: 900, seed: 199 },
+    { wave: 'sine', at: 0.02, dur: 0.12, freq: 190, freqEnd: 120, gain: 0.3, attack: 0.004, decay: 0.12, sustain: 0 },
+    { wave: 'square', at: 0.34, dur: 0.02, freq: 980, gain: 0.14, decay: 0.02, sustain: 0, lowpass: 4000 },
+  ],
+
   // --- Brasswater Harbour's enemies
   // The Crate-Crab's snap: a timber clack as the crate lurches, then the steel pincer closing in two
   // quick falling clicks.
@@ -609,6 +756,7 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   ...FISTS_EVENTS,
   ...WORLD3_EVENTS,
   ...SEED_EVENTS,
+  ...CLOCK_EVENTS,
   ...HARBOUR_EVENTS,
   ...WAY_EVENTS,
   ...LATER_RECIPES,

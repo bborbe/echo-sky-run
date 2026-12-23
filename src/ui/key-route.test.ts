@@ -187,3 +187,27 @@ describe('a key during a boss entrance', () => {
     expect(routeKeyDown({ ...ENTRANCE, screen: 'pause' }, 'Space')).toEqual({ kind: 'menu', code: 'Space' })
   })
 })
+
+describe('a key while a beaten boss falls', () => {
+  const FALL: KeyRouteState = { ...IN_LEVEL, fall: true }
+
+  it('shortens the fall, whatever key it is, and only as a fresh press', () => {
+    for (const code of ['Space', 'KeyC', 'KeyQ', 'KeyR', 'Escape', 'ArrowLeft']) {
+      expect(routeKeyDown(FALL, code), code).toEqual({ kind: 'skip-fall' })
+    }
+    // Still held from the winning jump.
+    expect(routeKeyDown(FALL, 'Space', { repeat: true })).toEqual({ kind: 'repeat' })
+    // Without a fall the same key is Pip's again.
+    expect(routeKeyDown(IN_LEVEL, 'Space').kind).toBe('game')
+  })
+})
+
+describe('Escape that leaves fullscreen', () => {
+  it('does nothing else: it skips no entrance and shortens no fall', () => {
+    const leaving = { escapeLeavesFullscreen: true }
+    expect(routeKeyDown({ ...IN_LEVEL, entrance: true }, 'Escape', leaving)).toEqual({ kind: 'ignore' })
+    expect(routeKeyDown({ ...IN_LEVEL, fall: true }, 'Escape', leaving)).toEqual({ kind: 'ignore' })
+    // Not in fullscreen the same key does skip.
+    expect(routeKeyDown({ ...IN_LEVEL, entrance: true }, 'Escape')).toEqual({ kind: 'skip-entrance' })
+  })
+})
