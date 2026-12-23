@@ -16,6 +16,7 @@ import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Cargo, CargoSpec } from '../game/cargo.ts'
 import { gullSeaLine, signalLitF, type GullPlunge } from '../game/harbour-watch.ts'
+import { drawFerry, drawFerryHull, type FerryLook } from './ferry-draw.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
@@ -34,7 +35,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
-import { FAN_BLOW_F, FAN_STILL_F, fanDirection, fanTravel, eelPhase, eelStretchCells, flowDirection } from '../game/forces.ts'
+import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, eelPhase, eelStretchCells, fanDirection, fanTravel, findForceZones, flowDirection } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -97,7 +98,7 @@ import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
-import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
+import { PILE_WATERLINE, BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
 import { SAIL_FRAMES } from './art/harbour-ship.ts'
 import {
   BLAST_F, DEPART_H, DEPART_STILL, DEPART_W, PUFF_F, PUFF_LIFE_F, PUFF_SIZE, PUFF_STEPS, SHIP_FIT,
@@ -124,7 +125,7 @@ import {
   waterfallGrid,
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
-import { HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, PRISM_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -138,16 +139,28 @@ import {
   PISTON_ROTOR_SWEEP_X,
   WINDMILL_SPIN_FRAMES,
 } from './art/props.ts'
+import { isTempest, tempestColours, tempestGrid } from './art/tempest.ts'
 import { tileMask, tileShape } from './art/tiles.ts'
 import { bake, paint, type Baked } from './atlas.ts'
 import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
+import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
+import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
+import { drawPlates } from './plate-draw.ts'
 import { drawDoorWires } from './door-wire.ts'
 import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
+import { drawBeltBoard } from './belt-board.ts'
+import { TempestArt, drawRiseBoard, drawTempestForce } from './tempest-draw.ts'
+import { drawStreamBoard } from './stream-board.ts'
+import { drawRideOverBoard } from './ride-board.ts'
+import { SawPictures, plainSaw } from './saw-picture.ts'
+import { ECHO_SINK, PIP_SINK, sinkOf, surfaceAt } from './tempest-afloat.ts'
+import { MACHINE_TILES, TEMPEST_PULL } from './tempest-machines.ts'
+import { paintBeltPull } from './belt-pull.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
 
@@ -302,11 +315,24 @@ export interface WorldState {
    * ribbon is drawn in view space, not world space, so it stays whole at 4:3.
    */
   readonly fistsEntrance?: boolean
+  /** The ribbon that entrance hangs up; the Baron's when absent. */
+  readonly ribbon?: string
+  /** True while the boss's ending plays, with the fight over. */
+  readonly bossShows?: boolean
+  /** Where the view is while a boss shows himself far from Pip (`BossStatus.viewAt`), and how far it is over there. */
+  readonly viewAt?: number
+  readonly viewShare?: number
   /**
    * True when the level's goal flag must not be drawn (FISTS: the goal tile sits in the sky and its
    * pole would hang half in view at the ceiling). The tile still exists; only the drawing is hidden.
    */
   readonly hideGoal?: boolean
+  /** How far the golden evening has come (`BossStatus.dusk`); absent means day. */
+  readonly dusk?: number
+  /** A line in level px that the view keeps in the picture (`Camera.update`). */
+  readonly keepY?: number
+  /** An x in level px that the view keeps in the picture to Pip's right (`Camera.update`). */
+  readonly keepRight?: number
 }
 
 /** One sprite the fixture scene draws at a fixed world position, its box matching the baked frame. */
@@ -323,6 +349,9 @@ export interface FixtureSprite {
   /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
   readonly ax?: number
   readonly ay?: number
+  /** As in `BossSprite`: its motion in the last step, and whether it goes behind the level. */
+  readonly dx?: number
+  readonly behind?: boolean
   /** How opaque it is drawn, 1 when absent. */
   readonly alpha?: number
 }
@@ -425,11 +454,16 @@ const DRAW_HINT_STONE: PropPainter = (ctx, cell, frame) => {
   ctx.drawImage(mark, cell.x, cell.floor - stone.height - mark.height)
 }
 
+/**
+ * Per flag, not one shared bit: with several respawn points, claiming the early one must not make
+ * the midpoint flag look armed before it can respawn Pip.
+ */
+function flagClaimed(state: WorldState, x: number): boolean {
+  return state.checkpointClaimed && x <= state.respawnX
+}
+
 const DRAW_CHECKPOINT: PropPainter = (ctx, cell, frame, state) => {
-  // Per flag, not one shared bit: with several respawn points, claiming the early one must not make
-  // the midpoint flag look armed before it can respawn Pip.
-  const claimed = state.checkpointClaimed && cell.x <= state.respawnX
-  const img = frame(claimed ? 'checkpoint-claimed' : 'checkpoint-open', cell.wave, 1)
+  const img = frame(flagClaimed(state, cell.x) ? 'checkpoint-claimed' : 'checkpoint-open', cell.wave, 1)
   ctx.drawImage(img, cell.x, cell.floor - img.height)
 }
 
@@ -571,8 +605,8 @@ const DRAW_RELIC_COIN: PropPainter = (ctx, cell, _frame, state, palette = INK) =
  * World 4's force tiles, drawn as the wind, water, belt and blade the sim reads: a wind cell shows
  * travelling streaks in its direction, a water cell a translucent fill, flowing water that fill with
  * arrows that travel with its current, a Spark-Eel its stretch and a long body with eyes, a conveyor
- * a solid belt with moving ticks, and a saw blade a rotating disc. Art beyond this placeholder is
- * world 4's art task.
+ * a solid belt with travelling arrowheads. The saws are `saw-picture.ts`. Art beyond this placeholder
+ * is world 4's art task.
  */
 const DRAW_WIND: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
   ctx.globalAlpha = 0.55
@@ -662,14 +696,59 @@ function paintEelTint(ctx: CanvasRenderingContext2D, cell: PropCell, state: Worl
   ctx.globalAlpha = 1
 }
 
-const DRAW_CONVEYOR: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
+/**
+ * From one arrowhead to the next, in px. A spot on the belt so lights up 2.9 times a second at the belt's speed,
+ * never more than three times, and even a belt one tile long always shows a part of one.
+ */
+const BELT_ARROW_GAP = 21
+/** An arrowhead's half height, and the length of its arms along the belt. */
+const BELT_ARROW_H = 4
+const BELT_ARROW_ARM = 3
+
+/**
+ * A belt: arrowheads that point the way it runs and travel with it, a pixel for every pixel it carries Pip.
+ * They belong to the world, not to the cell, so they run on over the edges of the tiles. With reduced motion
+ * each tile holds one, standing still.
+ */
+function drawBelt(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette, dir: 1 | -1): void {
+  const top = cell.floor - TILE
   ctx.fillStyle = palette.steelDeep
-  ctx.fillRect(cell.x, cell.floor - TILE, TILE, TILE)
+  ctx.fillRect(cell.x, top, TILE, TILE)
   ctx.fillStyle = palette.steelPale
-  const phase = (cell.x / TILE + cell.wave) % 4
-  for (let i = 0; i < 2; i++) {
-    ctx.fillRect(cell.x + ((phase + i * 4) % TILE), cell.floor - TILE + 6, 3, 4)
+  const still = state.juice.reducedMotion
+  const gap = still ? TILE : BELT_ARROW_GAP
+  const travel = still ? 0 : dir * CONVEYOR_PIP_SPEED_PX_F * state.frames
+  // Seven pixels in the middle of sixteen; the odd one lies behind the arrow.
+  const first = still ? (dir === 1 ? 5 : 4) : 0
+  for (let px = 0; px < TILE; px++) {
+    // How far this column of pixels is behind an arrow's tail, along the world.
+    const at = ((((cell.x + px - first - travel) % gap) + gap) % gap)
+    const along = dir === 1 ? at : BELT_ARROW_H + BELT_ARROW_ARM - 1 - at
+    for (let row = -BELT_ARROW_H; row <= BELT_ARROW_H; row++) {
+      // The tip is furthest along in the middle row; the arms fall back from it.
+      const arm = along - (BELT_ARROW_H - Math.abs(row))
+      if (arm >= 0 && arm < BELT_ARROW_ARM) ctx.fillRect(cell.x + px, top + TILE / 2 + row, 1, 1)
+    }
   }
+}
+
+const DRAW_CONVEYOR_RIGHT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawBelt(ctx, cell, state, palette, 1)
+}
+
+const DRAW_CONVEYOR_LEFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawBelt(ctx, cell, state, palette, -1)
+}
+
+/** Whether a map has any of World 4's forces, asked once per map. */
+const MAPS_WITH_FORCES = new WeakMap<TileMap, boolean>()
+function hasForces(map: TileMap): boolean {
+  let known = MAPS_WITH_FORCES.get(map)
+  if (known === undefined) {
+    known = findForceZones(map).length > 0
+    MAPS_WITH_FORCES.set(map, known)
+  }
+  return known
 }
 
 /** A lane of air holds one streak every two tiles. */
@@ -755,21 +834,8 @@ const DRAW_FAN_LEFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => 
   drawFanStreaks(ctx, cell, state, palette, -1)
 }
 
-const DRAW_SAW_BLADE: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
-  const cx = cell.x + TILE / 2
-  const cy = cell.floor - TILE / 2
-  const r = 7
-  ctx.fillStyle = palette.steelDeep
-  ctx.fillRect(cx - r, cy - r, r * 2, r * 2)
-  ctx.fillStyle = palette.steelPale
-  ctx.fillRect(cx - r + 2, cy - r + 2, r * 2 - 4, r * 2 - 4)
-  // A tooth that turns with the fixed-step frame, so the blade reads as spinning.
-  const tooth = (state.frames % 90) / 90
-  const tx = cx + Math.cos(tooth * Math.PI * 2) * 5
-  const ty = cy + Math.sin(tooth * Math.PI * 2) * 5
-  ctx.fillStyle = palette.outline
-  ctx.fillRect(Math.round(tx) - 1, Math.round(ty) - 1, 3, 3)
-}
+/** Neighbouring saw cells are one blade, so no cell is painted by itself: `SawPictures` lays the blades over the props. */
+const DRAW_SAW_BLADE: PropPainter = () => {}
 
 /**
  * Flowing water: the still water's translucent fill and rim, with the wind's own air-streak arrows
@@ -1136,6 +1202,14 @@ const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
     seam: PRISM_PAINT.stemShade,
     keySide: PRISM_PAINT.violet,
     arrow: PRISM_PAINT.roseDeep,
+  },
+  'tempest-works': {
+    post: TEMPEST_TERRAIN.glassFrame,
+    postLit: TEMPEST_TERRAIN.trimLit,
+    face: TEMPEST_PAINT.dial,
+    seam: TEMPEST_PAINT.stack,
+    keySide: TEMPEST_TERRAIN.trim,
+    arrow: TEMPEST_PAINT.lampDeep,
   },
 }
 
@@ -1663,8 +1737,8 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [FLOW_RIGHT, DRAW_FLOW_RIGHT],
   [FLOW_LEFT, DRAW_FLOW_LEFT],
   [SPARK_EEL, DRAW_SPARK_EEL],
-  [CONVEYOR_RIGHT, DRAW_CONVEYOR],
-  [CONVEYOR_LEFT, DRAW_CONVEYOR],
+  [CONVEYOR_RIGHT, DRAW_CONVEYOR_RIGHT],
+  [CONVEYOR_LEFT, DRAW_CONVEYOR_LEFT],
   [SAW_BLADE, DRAW_SAW_BLADE],
   [UPDRAFT, DRAW_UPDRAFT],
   [FAN_RIGHT, DRAW_FAN_RIGHT],
@@ -1948,7 +2022,9 @@ export function kitGrid(
     ? { grid: harbourGrid(map, kit, pad), colours: harbourColours(palette) }
     : isPrism(kit)
       ? { grid: prismGrid(map, kit, pad), colours: prismColours(palette) }
-      : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
+      : isTempest(kit)
+        ? { grid: tempestGrid(map, kit, pad), colours: tempestColours(palette) }
+        : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
 }
 
 /** The glow round something that shines, as wide as `r` and fading to nothing at its rim. */
@@ -2041,6 +2117,7 @@ export class WorldPainter {
   /** The prism kit's lights, each with its painted glow. Baked on first use. */
   private lights: readonly { readonly light: PrismLight; readonly glow: HTMLCanvasElement }[] | null = null
   private board: BoardArt | null = null
+  private leapBoard: LeapBoardArt | null = null
   private lureArt: LureArt | undefined
   private departArt: DepartArt | undefined
   /** The steps of a puff of steam. Baked on first use. */
@@ -2086,6 +2163,10 @@ export class WorldPainter {
    * nothing here.
    */
   private readonly frameLookup: FrameLookup = (name, index, facing) => this.frame(name, index, facing)
+  private readonly moved = { name: '', x: 0, y: 0, w: 0, h: 0 } as { -readonly [K in keyof FixtureSprite]: FixtureSprite[K] }
+  /** The first row under the foam of the piers' piles, for a kit with piers. */
+  private readonly waterline: number | null
+  private readonly ferry: { -readonly [K in keyof FerryLook]: FerryLook[K] }
   /** Painted glyph canvases per ink, so a text line costs one drawImage per glyph, not a repaint. */
   private readonly glyphs = new Map<string, Map<string, HTMLCanvasElement>>()
   /**
@@ -2098,6 +2179,12 @@ export class WorldPainter {
   private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
   /** What a Prism Hollow room's own kit adds to the shared look; null in every other kit. */
   private readonly room: RoomArt | null
+  /** The level's row of pixels at the top of the view this frame. */
+  private viewTop = 0
+  /** The moving parts of a Tempest Works level; null in every other kit. */
+  private readonly tempest: TempestArt | null
+  /** The saws of every other level; Tempest Works draws its own. */
+  private readonly saws: SawPictures
 
   constructor(palette: Palette = INK, kit?: ArtKit, sprites: Sprites = bakeSprites(palette)) {
     this.palette = palette
@@ -2106,7 +2193,12 @@ export class WorldPainter {
     this.atlas = sprites.atlas
     this.rings = sprites.rings
     this.spawnRings = sprites.spawnRings
+    const piles = isHarbour(kit) ? kit.decor?.find((d) => d.kind === 'piles') : undefined
+    this.waterline = piles?.kind === 'piles' ? (piles.row + 1) * TILE + (piles.drop ?? PILE_WATERLINE) + 2 : null
+    this.ferry = { frame: this.frameLookup, palette, clock: null, tick: 0, dusk: 0, pipX: 0, pipY: 0, top: 0 }
     this.room = isPrism(kit) ? new RoomArt(kit, palette, this.frameLookup) : null
+    this.tempest = isTempest(kit) ? new TempestArt(kit, palette) : null
+    this.saws = new SawPictures(plainSaw(palette))
   }
 
   /**
@@ -2116,6 +2208,7 @@ export class WorldPainter {
    */
   draw(ctx: CanvasRenderingContext2D, viewW: number, camX: number, camY: number, state: WorldState): void {
     const juice = state.juice
+    this.viewTop = Math.floor(camY)
     // Draw between the last two fixed steps, so a display faster than 60 Hz does not judder.
     const px = state.prevX + (state.player.x - state.prevX) * state.alpha
     const py = state.prevY + (state.player.y - state.prevY) * state.alpha
@@ -2150,9 +2243,24 @@ export class WorldPainter {
     this.room?.drawBehind(ctx, state, juice.reducedMotion)
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     if (isHarbour(this.kit)) this.drawSails(ctx, viewW, camX, camY, this.kit, kitFrames)
+    // A ferry on her way to another berth passes behind the piers and walls, boiler and all.
+    this.drawCargo(ctx, camY, state, true)
+    this.drawBossSprites(ctx, camY, state, true)
     this.drawLevel(ctx, state.map, viewW, camX)
-    if (state.timedDoors !== undefined && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
-    if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
+    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion)
+    if (isTempest(this.kit)) {
+      for (const { col, floorRow } of this.kit.rides ?? []) {
+        this.board ??= this.boardArt()
+        drawRideOverBoard(ctx, Math.round(col * TILE), floorRow * TILE, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, juice.reducedMotion ? null : state.frames, BOARD_PAINTS[this.kit.name])
+      }
+    }
+    // Tempest Works pairs a door with its switch by a sign instead of a wire.
+    if (state.timedDoors !== undefined && this.tempest === null && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
+    if (isPrism(this.kit)) {
+      this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
+      this.drawLeapBoards(ctx, viewW, camX, this.kit.leapBoards, state)
+      this.drawPassBoards(ctx, viewW, camX, this.kit.cathedral?.passBoards, state)
+    }
     if (isHarbour(this.kit)) {
       this.drawBuoys(ctx, viewW, camX, this.kit, state)
       this.drawSignals(ctx, viewW, camX, this.kit, state)
@@ -2174,10 +2282,12 @@ export class WorldPainter {
       for (const spot of meadow.echoSpots ?? []) this.drawEchoSpot(ctx, spot, state)
       this.drawGuardedWay(ctx, viewW, camX, camY, meadow, state)
     }
+    this.tempest?.machines.draw(ctx, state, viewW, camX, camY)
     this.drawProps(ctx, viewW, camX, state)
     this.drawEchoRoomSigns(ctx, state)
     this.drawEchoRoomLampsWorld(ctx, state)
-    this.drawCargo(ctx, camY, state)
+    if (this.tempest === null) this.saws.draw(ctx, state.map, state.frames, juice.reducedMotion, (x, y, w, h) => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H)
+    this.drawCargo(ctx, camY, state, false)
     if (isHarbour(this.kit)) {
       this.drawDepartures(ctx, viewW, camX, this.kit, state)
       this.drawBeamsOver(ctx, viewW, camX, this.kit, state.map)
@@ -2189,15 +2299,22 @@ export class WorldPainter {
       }
     }
     this.drawBlocks(ctx, state)
-    this.drawBossSprites(ctx, state)
+    this.drawBossSprites(ctx, camY, state, false)
+    if (state.dusk !== undefined && state.dusk > 0) this.drawDuskLight(ctx, viewW, camX, camY, state.dusk)
     this.drawFixture(ctx, state)
     for (const mushroom of state.mushrooms) this.drawMushroom(ctx, mushroom)
+    this.room?.drawUnderEnemies(ctx, state, juice.reducedMotion)
     for (const enemy of state.enemies) {
       this.drawEnemy(ctx, enemy, state)
       this.room?.drawCrash(ctx, enemy, state, juice.reducedMotion)
     }
     this.drawNimbus(ctx, state)
-    if (!juice.dying()) for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
+    if (!juice.dying()) {
+      for (const echo of state.echoes) {
+        paintBeltPull(ctx, echo, state, this.tempest === null ? this.palette.copper : TEMPEST_PULL)
+      }
+      for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
+    }
     this.drawAims(ctx, state)
     if (!juice.dying() && state.warp !== undefined) this.drawWarp(ctx, px, py, state, state.warp)
     this.drawEffects(ctx, camY, juice)
@@ -2756,11 +2873,24 @@ export class WorldPainter {
 
   /**
    * The moving cargo, hung from a cable out of the view, and the ships. Drawn between its last two steps like Pip, so
-   * a rider and his deck never shiver against each other.
+   * a rider and his deck never shiver against each other. `passing` picks the ships between two berths or the rest.
    */
-  private drawCargo(ctx: CanvasRenderingContext2D, camY: number, state: WorldState): void {
+  private drawCargo(ctx: CanvasRenderingContext2D, camY: number, state: WorldState, passing: boolean): void {
     if (state.cargo === undefined) return
     for (const c of state.cargo) {
+      if (c.passing !== passing) continue
+      const alpha = state.cargoAlpha ?? state.alpha
+      const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
+      const deck = Math.round(c.prevY + (c.y - c.prevY) * alpha)
+      if (c.spec.look === 'ship' && c.spec.berths !== undefined) {
+        // The ship with berths is the Ferrier himself: his fight draws him, and a still without it his hull.
+        if (state.bossSprites === undefined) drawFerryHull(ctx, x, deck, this.ferryLook(state, camY))
+        continue
+      }
+      if (this.tempest !== null && c.spec.look !== 'ship') {
+        this.tempest.machines.drawCargo(ctx, c, state.cargoAlpha ?? state.alpha, camY)
+        continue
+      }
       let art = this.cargoArt.get(c.spec)
       const build = this.buildOf(state.cargo.indexOf(c))
       if (art === undefined) {
@@ -2773,14 +2903,43 @@ export class WorldPainter {
         this.putGrid(actx, grid, harbourColours(this.palette))
         this.cargoArt.set(c.spec, art)
       }
-      const alpha = state.cargoAlpha ?? state.alpha
-      const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
-      const y = Math.round(c.prevY + (c.y - c.prevY) * alpha) - (build === undefined ? SLING_H : SHIP_FIT[build].over)
-      ctx.fillStyle = HARBOUR_PAINT.iron
-      if (c.spec.look !== 'ship' && y > camY) ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
+      const y = deck - (build === undefined ? SLING_H : SHIP_FIT[build].over)
+      if (c.spec.look !== 'ship' && c.spec.finish === 'ferry') this.drawCargoChain(ctx, x + Math.round(c.w / 2), camY, y)
+      else if (c.spec.look !== 'ship' && y > camY) {
+        ctx.fillStyle = HARBOUR_PAINT.iron
+        ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
+      }
       ctx.drawImage(art, x, y)
       this.drawNetsOver(ctx, state.map, x, x + art.width, y + art.height)
     }
+  }
+
+  /** The ferry line's cargo hangs on a chain: links seen flat and edge on by turns, counted up from the hook. */
+  private drawCargoChain(ctx: CanvasRenderingContext2D, x: number, top: number, hook: number): void {
+    for (let y = hook - 5, i = 0; y > top - 6; y -= 5, i++) {
+      ctx.fillStyle = HARBOUR_PAINT.iron
+      if (i % 2 === 1) ctx.fillRect(x - 1, y, 2, 6)
+      else {
+        ctx.fillRect(x - 3, y, 6, 6)
+        ctx.fillStyle = HARBOUR_PAINT.ironLit
+        ctx.fillRect(x - 3, y, 2, 5)
+        ctx.clearRect(x - 1, y + 2, 2, 2)
+      }
+    }
+  }
+
+  /** The low sun on all that stands in the level so far: docks, cargo and ferry, but not Pip and his Echo. */
+  private drawDuskLight(ctx: CanvasRenderingContext2D, viewW: number, camX: number, camY: number, dusk: number): void {
+    ctx.globalCompositeOperation = 'source-atop'
+    ctx.globalAlpha = 0.17 * dusk
+    ctx.fillStyle = DUSK_LIGHT
+    ctx.fillRect(camX, camY, viewW, VIEW_H)
+    // What is baked under the piers' waterline is their reflection in the water of the day.
+    ctx.globalAlpha = 0.8 * dusk
+    ctx.fillStyle = DUSK_WATER
+    if (this.waterline !== null) ctx.fillRect(camX, this.waterline, viewW, camY + VIEW_H - this.waterline)
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-over'
   }
 
   /** How the ship at place `index` of the cargo is built; undefined for a plain one and for every other piece. */
@@ -2966,7 +3125,7 @@ export class WorldPainter {
       }
       return
     }
-    if (isPrism(kit)) return
+    if (isPrism(kit) || isTempest(kit)) return
     const half = (PINWHEEL_SIZE - 1) / 2
     for (const d of kit.decor ?? []) {
       if (d.kind !== 'pinwheel') continue
@@ -3799,6 +3958,12 @@ export class WorldPainter {
         if (ch === MOVING_WALL && slabs) continue
         if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, state, state.juice.reducedMotion) === true) continue
         if (ch === GOAL && state.hideGoal === true) continue
+        if (isTempest(this.kit) && MACHINE_TILES.has(ch)) continue
+        if (this.tempest !== null && (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT)) {
+          this.tempest.flags.draw(ctx, col * TILE, (row + 1) * TILE, flagClaimed(state, col * TILE), state.juice.reducedMotion ? 0 : state.frames)
+          continue
+        }
+        if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames, this.viewTop)) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)
           continue
@@ -3821,7 +3986,10 @@ export class WorldPainter {
         paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state, this.palette)
       }
     }
-    if (only !== undefined || slabs || state.walls === undefined) return
+    if (only !== undefined) return
+    // A switch placed by its cell (`SimRules.plates`) has no `s` tile for the loop above to find.
+    if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies), this.palette)
+    if (slabs || state.walls === undefined) return
     // A wall travels further from its first cell than the margin above, so one whose cell is out of view is
     // still drawn.
     for (const wall of state.walls) {
@@ -3867,18 +4035,23 @@ export class WorldPainter {
     ctx.globalAlpha = 1
   }
 
-  /**
-   * A kit level's sign is a painted board: the Echo lesson as a picture, with the key's own name. The
-   * key goes down once a second, which is what says "press" without a word.
-   */
-  private drawBoard(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, kit: ArtKit): void {
-    this.board ??= {
+  /** The sprites every small board is painted from. */
+  private boardArt(): BoardArt {
+    return {
       leap: this.frame('pip-small-jump', 0, 1),
       ride: this.frame('pip-small-idle', 0, 1),
       ghost: this.ghost('jump', 0, 1, false, false),
       platform: this.frame('echo-platform', 0, 1),
       glyph: (ch) => this.glyph(ch, 'outline'),
     }
+  }
+
+  /**
+   * A kit level's sign is a painted board: the Echo lesson as a picture, with the key's own name. The
+   * key goes down once a second, which is what says "press" without a word.
+   */
+  private drawBoard(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, kit: ArtKit): void {
+    this.board ??= this.boardArt()
     if (kit.name === 'brasswater-harbour' && kit.board === 'ride') {
       const frame = state.juice.reducedMotion ? null : state.frames
       drawRideBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, state.runKey ?? DEFAULT_RUN_KEY, frame, BOARD_PAINTS[kit.name])
@@ -3894,8 +4067,55 @@ export class WorldPainter {
       this.room.drawBoard(ctx, cell.x, cell.floor, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
       return
     }
+    if (isTempest(kit) && kit.board === 'stream') {
+      const walk = [0, 1].map((i) => this.frame('pip-small-run', i, 1))
+      drawStreamBoard(ctx, cell, this.board, walk, state.echoKey ?? DEFAULT_ECHO_KEY, state.juice.reducedMotion ? null : state.frames, BOARD_PAINTS[kit.name])
+      return
+    }
+    if (isTempest(kit) && kit.board === 'belt') {
+      drawBeltBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, state.juice.reducedMotion ? null : state.frames, BOARD_PAINTS[kit.name])
+      return
+    }
+    if (isTempest(kit)) {
+      drawRiseBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, state.juice.reducedMotion ? null : state.frames, BOARD_PAINTS[kit.name])
+      return
+    }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
     drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
+  }
+
+  /** The leap boards, painted from the sprites of the room itself. */
+  private drawLeapBoards(ctx: CanvasRenderingContext2D, viewW: number, camX: number, boards: readonly LeapBoardSpec[] | undefined, state: WorldState): void {
+    if (boards === undefined) return
+    const art = this.slimeBoardArt()
+    const frame = state.juice.reducedMotion ? null : state.frames
+    for (const spec of boards) {
+      const x = spec.col * TILE
+      if (x < camX + viewW && x + LEAP_BOARD_W > camX) drawLeapBoard(ctx, spec, art, state.echoKey ?? DEFAULT_ECHO_KEY, frame)
+    }
+  }
+
+  /** The pass boards, from the same sprites. */
+  private drawPassBoards(ctx: CanvasRenderingContext2D, viewW: number, camX: number, boards: readonly PassBoardSpec[] | undefined, state: WorldState): void {
+    if (boards === undefined) return
+    const frame = state.juice.reducedMotion ? null : state.frames
+    for (const spec of boards) {
+      const x = spec.col * TILE
+      if (x < camX + viewW && x + PASS_BOARD_W > camX) drawPassBoard(ctx, spec, this.slimeBoardArt(), state.echoKey ?? DEFAULT_ECHO_KEY, frame)
+    }
+  }
+
+  private slimeBoardArt(): LeapBoardArt {
+    const live = isPrism(this.kit) && this.kit.liveSlimes === true
+    return (this.leapBoard ??= {
+      walk: this.frame('pip-small-run', 0, -1),
+      stand: this.frame('pip-small-idle', 0, 1),
+      ghost: this.ghost('jump', 0, 1, false, false),
+      platform: this.frame('echo-platform', 0, 1),
+      slime: this.frame(live ? 'live-slime-board' : 'mirror-slime-rest', 0, 1),
+      leap: this.frame(live ? 'live-slime-board-leap' : 'mirror-slime-leap', 0, 1),
+      glyph: (ch) => this.glyph(ch, 'outline'),
+    })
   }
 
   /** The kit's boards about luring a gull, painted from the very sprites they are about. */
@@ -4028,9 +4248,17 @@ export class WorldPainter {
    * The boss's own sprite list, drawn where it says it is. A FISTS chain arm is painted from its two
    * ends (the shoulder anchor and the fist), and the lamp's glow is a soft halo behind the lamp.
    */
-  private drawBossSprites(ctx: CanvasRenderingContext2D, state: WorldState): void {
+  private drawBossSprites(ctx: CanvasRenderingContext2D, camY: number, state: WorldState, behind: boolean): void {
     if (state.bossSprites === undefined) return
-    for (const s of state.bossSprites) {
+    for (const sprite of state.bossSprites) {
+      if ((sprite.behind === true) !== behind) continue
+      // One that stands on a moving deck is drawn between two steps, exactly as the deck is.
+      const back = (sprite.dx ?? 0) * (1 - (state.cargoAlpha ?? state.alpha))
+      if (sprite.name.startsWith('ferry-')) {
+        drawFerry(ctx, sprite, Math.round(sprite.x - back), this.ferryLook(state, camY))
+        continue
+      }
+      const s = back === 0 ? sprite : this.shifted(sprite, back)
       if (s.name === 'fists-chain-left' || s.name === 'fists-chain-right') {
         this.drawFistsChain(ctx, s)
         continue
@@ -4071,6 +4299,35 @@ export class WorldPainter {
       ctx.drawImage(this.frame(s.name, s.frame ?? 0, s.flip === true ? -1 : 1), Math.round(s.x), Math.round(s.y))
       if (s.alpha !== undefined) ctx.globalAlpha = 1
     }
+  }
+
+  /** `sprite` moved back by `back` px, in the painter's one scratch copy: nothing allocated per frame. */
+  private shifted(sprite: FixtureSprite, back: number): FixtureSprite {
+    const s = this.moved
+    s.name = sprite.name
+    s.x = sprite.x - back
+    s.y = sprite.y
+    s.w = sprite.w
+    s.h = sprite.h
+    s.frame = sprite.frame
+    s.flip = sprite.flip
+    s.alpha = sprite.alpha
+    s.ax = sprite.ax
+    s.ay = sprite.ay
+    return s
+  }
+
+  /** What the Ferrier's pictures need to know of the frame: his clock, where Pip is, and the view's top. */
+  private ferryLook(state: WorldState, camY: number): FerryLook {
+    const look = this.ferry
+    // Held for his entrance or over, the fight's clock stands still, and he breathes on by the rendered one.
+    look.tick = state.tick
+    look.clock = state.juice.reducedMotion ? null : state.fistsEntrance === true || state.bossShows === true ? state.tick : state.frames
+    look.dusk = state.dusk ?? 0
+    look.pipX = state.player.x + PLAYER_W / 2
+    look.pipY = state.player.y + state.player.h / 2
+    look.top = camY
+    return look
   }
 
   /**
@@ -4146,7 +4403,7 @@ export class WorldPainter {
     camY: number,
   ): void {
     if (state.fistsEntrance !== true) return
-    const img = this.frame('fists-ribbon', 0, 1)
+    const img = this.frame(state.ribbon ?? 'fists-ribbon', 0, 1)
     ctx.drawImage(img, Math.round(camX + (viewW - img.width) / 2), Math.round(camY + 4))
     const skip = this.frame('fists-skip', 0, 1)
     const sx = Math.round(camX + viewW - skip.width - 6)
@@ -4163,7 +4420,10 @@ export class WorldPainter {
   }
 
   private drawEnemy(ctx: CanvasRenderingContext2D, enemy: Enemy, state: WorldState): void {
-    const tick = state.tick
+    // A creature in a room's own look keeps to the run's frames in its light too.
+    const kit = isPrism(this.kit) ? this.kit : undefined
+    const own = (enemy.kind === 'mirror-slime' && kit?.liveSlimes === true) || (enemy.kind === 'chaser-bot' && kit?.guards === true)
+    const tick = own ? (state.juice.reducedMotion ? 0 : state.frames) : state.tick
     let facing: -1 | 1 = enemy.vx > 0 ? -1 : 1
     let prey: 'pip' | 'echo' | null = null
     // The `!`: it has seen a ghost and is about to dive.
@@ -4179,8 +4439,9 @@ export class WorldPainter {
       }
     }
     let img: HTMLCanvasElement
-    const lit = isPrism(this.kit) ? prismEnemyGlow(enemy, tick, this.palette) : undefined
+    const lit = isPrism(this.kit) ? prismEnemyGlow(enemy, tick, this.palette) : this.tempest?.enemyLight(enemy)
     if (lit !== undefined) this.drawEnemyGlow(ctx, lit)
+    if (this.room?.drawEnemy(ctx, enemy, state, state.juice.reducedMotion) === true) return
     if (enemy.kind === 'mirror-slime') {
       // The pose is the slime's own phase: wobbling at rest, pulsing bright while it announces, the
       // spinning arc while it leaps, and the flat puddle while squashed. The announce and the leap
@@ -4605,6 +4866,8 @@ export class WorldPainter {
     if (board !== undefined && boxHitsSign(state.map, box, boardW)) {
       box.y = Math.min(Math.round(camY + VIEW_H - box.h - 2), Math.round(py + state.player.h + 6))
     }
+    // A leap board hangs at Pip's own height, so there the box goes to its side.
+    if (isPrism(this.kit)) box.x = clearOfLeapBoards(this.kit.leapBoards, box) ?? box.x
     ctx.globalAlpha = Math.min(1, up / 6)
     ctx.fillStyle = this.palette.echo
     ctx.fillRect(box.x, box.y, box.w, box.h)
@@ -4638,23 +4901,33 @@ export class WorldPainter {
     // snapping a pixel per step.
     const prevEchoY = echo.prevY ?? echo.y
     const ey = prevEchoY + (echo.y - prevEchoY) * state.alpha
-    const y = Math.round(ey)
+    const box = { x: ex, y: ey, w: echo.w, h: echo.h }
+    const line = this.tempest === null ? null : surfaceAt(state.map, box)
+    const y = Math.round(ey) + (line === null ? 0 : sinkOf(state.map, box, ECHO_SINK))
 
     let g = state.juice.ghosts.find((gh) => gh.x === echo.x && gh.y === echo.y)
+    // Where a force moves the Echoes, the picture goes with its Echo.
+    if (hasForces(state.map)) g = state.juice.ghosts.findLast((gh) => gh.echo === echo) ?? g
     if (g === undefined) g = { x: echo.x, y: echo.y, pose: 'idle', frame: 0, facing: 1, superForm: false }
     const flash = !state.juice.reducedMotion && echo.life > (echo.maxLife ?? ECHO_LIFE_F) - 6
     const ghost = this.ghost(g.pose, g.frame, g.facing, g.superForm, flash)
     const gx = x + Math.round((echo.w - ghost.width) / 2)
     const gy = y - ghost.height + 1
 
+    this.tempest?.drawHalo(ctx, x + echo.w / 2, y - 8)
     ctx.globalAlpha = hidden ? 0.25 : blinking ? 0.5 : 0.75
     ctx.drawImage(ghost, gx, gy)
     ctx.globalAlpha = hidden ? 0.45 : 1
     ctx.drawImage(this.frame(hidden ? 'echo-fading' : 'echo-platform', hidden ? 1 : 0, 1), x, y)
     ctx.globalAlpha = 1
+    if (this.tempest !== null && line !== null && y + echo.h > line) {
+      this.tempest.afloat.drawLap(ctx, state.map, line, x, x + Math.round(echo.w), 0, state.juice.reducedMotion ? 0 : state.frames, true)
+    }
 
     const ring = this.rings[litSegments(echo.life)]
-    ctx.drawImage(ring, x + Math.round((echo.w - RING_SIZE) / 2), gy - RING_SIZE - 1)
+    const ringX = x + Math.round((echo.w - RING_SIZE) / 2)
+    this.tempest?.drawRingPlate(ctx, ringX + (RING_SIZE - 1) / 2, gy - RING_SIZE - 1 + (RING_SIZE - 1) / 2, (RING_SIZE - 1) / 2 + 1)
+    ctx.drawImage(ring, ringX, gy - RING_SIZE - 1)
   }
 
   private drawEffects(ctx: CanvasRenderingContext2D, camY: number, juice: Juice): void {
@@ -4693,7 +4966,28 @@ export class WorldPainter {
     const w = Math.round(img.width * sx)
     const h = Math.round(img.height * sy)
     const o = spriteOrigin({ x: px, y: py, w: SMALL_W, h: state.player.h }, w, h)
+    if (this.tempest !== null && this.drawSwimmer(ctx, this.tempest, img, o, w, h, px, py, state)) return
     ctx.drawImage(img, o.x, o.y, w, h)
+  }
+
+  /** Pip in Tempest Works' water, or on an Echo that lies in it: drawn as deep as he sits. False when he is on dry ground. */
+  private drawSwimmer(ctx: CanvasRenderingContext2D, tempest: TempestArt, img: HTMLCanvasElement, o: { readonly x: number; readonly y: number }, w: number, h: number, px: number, py: number, state: WorldState): boolean {
+    const { player, map } = state
+    const raft = state.echoes.find((e) => player.grounded && Math.abs(player.y + player.h - e.y) < 0.6 && player.x + SMALL_W > e.x && player.x < e.x + e.w)
+    if (raft !== undefined) {
+      // He goes down with it, or there would be air under his feet.
+      const down = sinkOf(map, raft, ECHO_SINK)
+      ctx.drawImage(img, o.x, o.y + down, w, h)
+      return true
+    }
+    const box = { x: px, y: py, w: SMALL_W, h: player.h }
+    const line = surfaceAt(map, box)
+    if (line === null) return false
+    const down = sinkOf(map, box, PIP_SINK)
+    if (py + player.h + down <= line) return false
+    tempest.afloat.drawWashed(ctx, img, o.x, o.y + down, w, h, line, map, box)
+    if (o.y + down < line) tempest.afloat.drawLap(ctx, map, line, Math.round(px), Math.round(px) + SMALL_W, player.vx, state.juice.reducedMotion ? 0 : state.frames)
+    return true
   }
 
   private drawParticles(ctx: CanvasRenderingContext2D, juice: Juice): void {

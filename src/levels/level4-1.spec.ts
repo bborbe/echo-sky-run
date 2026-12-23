@@ -1,54 +1,54 @@
 /**
- * Level 4-1 "Gale Crossing" — its declarative spec, read by `make level-check`.
+ * Level 4-1 "Updraft" — its declarative spec, read by `make level-check`.
  *
- * World 4's intro: the one question is whether Pip can ride a momentum Echo the wind carries across
- * the chasm. The spec declares the momentum rule so the solver steps the level the way the game does.
+ * The difficulty values are design estimates (World Design Guide § Difficulty Profile: recalibrate from
+ * section sheets and median attempts after each play gate), not measurements.
  */
 
 import { TILE } from '../physics/constants.ts'
-import { LEVEL_4_1_COLS, LEVEL_4_1_GAP, LEVEL_4_1_ROWS_COUNT, LEVEL_META, LEVEL_ROWS } from './level4-1.level.ts'
+import { FAN_GROUND, HALL_BANK, LEFT_LEDGE, LEVEL_4_1_ROWS, LEVEL_META, LOOP, RIGHT_LEDGE, SHAFT_TOP } from './level4-1.level.ts'
+import { level41RouteInputs } from './level4-1.route.ts'
 import { profileRules } from './level-rules.ts'
 import type { LevelSpec } from '../toolkit/level-spec.ts'
+import { stripEnemiesAndItems, type ReachTarget } from '../toolkit/reachability.ts'
 
-/** The far side of the chasm: past it, the level is crossable to the goal. */
-const FAR_SIDE = { kind: 'rect', x: (LEVEL_4_1_GAP.lastCol + 1) * TILE, y: 10 * TILE, w: 2 * TILE, h: 4 * TILE } as const
+/** Standing on a ledge: the two rows over it, `cols` wide. */
+const over = (col: number, row: number, cols: number): ReachTarget => ({ kind: 'rect', x: col * TILE, y: (row - 2) * TILE, w: cols * TILE, h: 2 * TILE })
 
 export const LEVEL_4_1_SPEC: LevelSpec = {
   id: '4-1',
-  name: 'GALE CROSSING',
-  primaryProblem: 'Cross a chasm wider than a sprint jump by riding a momentum Echo the wind carries across.',
+  name: 'UPDRAFT',
+  primaryProblem: 'Leave an Echo in moving air and ride it: up in a shaft, across with a fan, and back with it when it turns.',
   echoRole: 'central',
-  echoUses: ['momentum-carrier', 'platform'],
+  echoUses: ['platform', 'forces'],
   difficulty: {
-    precision: 1,
-    timing: 1,
+    precision: 2,
+    timing: 3,
     movement: 2,
     echoPlanning: 3,
-    spatialReasoning: 1,
+    spatialReasoning: 3,
     enemyPressure: 1,
   },
-  structure: { cols: LEVEL_4_1_COLS, rows: LEVEL_4_1_ROWS_COUNT },
+  structure: { cols: LEVEL_4_1_ROWS[0].length, rows: LEVEL_4_1_ROWS.length },
   goalNeedsEcho: true,
   beats: [
-    {
-      id: 'wind-ride',
-      description: 'the 65-tile chasm at cols 31-95, crossed only on a momentum Echo the wind carries',
-      target: FAR_SIDE,
-    },
+    { id: 'left-ledge', description: 'the tower’s left ledge, seven tiles over its foot', target: over(44, LEFT_LEDGE, 3) },
+    { id: 'tower', description: 'the top of the tower, nine tiles over the left ledge', target: over(49, RIGHT_LEDGE, 5) },
+    { id: 'hall', description: 'the bank of the fan’s hall, thirteen tiles over its floor', target: over(82, HALL_BANK, 3) },
+    { id: 'pit', description: `the ledge ${FAN_GROUND - LOOP.ledge} tiles over the edge of the pit, reached as the fan turns`, target: over(LOOP.edge - 2, LOOP.ledge, 2) },
+    { id: 'shaft', description: 'the top of the tall shaft, eleven tiles over its foot', target: over(138, SHAFT_TOP, 5) },
   ],
-  forbiddenSolutions: [
-    {
-      id: 'cross-the-chasm-without-echo',
-      description: 'reach the far side of the chasm with the Echo key never pressed',
-      target: FAR_SIDE,
-      echo: false,
-      expect: 'blocked',
-    },
-  ],
+  forbiddenSolutions: [],
   notes: [
-    'The chasm is 65 tiles; a sprint jump covers about 10, so the far side is reachable only on the Echo.',
-    'The wind zone starts at col 50: the Echo is placed at col 38, Pip lands on it, and the wind accelerates both from col 50 on.',
+    'Known gap: in the hall two Echoes do it without the fan: back onto the first with a fresh charge, and the second out of a jump into the far wind.',
+    'Known gap: at the pit two quick sprint jumps, with an Echo as a step between them, reach the ledge without the fan. A walker cannot.',
+    'The fan runs on the level’s own clock. An Echo left at the wrong moment comes back; in the hall that costs seconds, over the pit it can cost a life.',
+    'From the edge of the pit the ledge over it stands at the top of the picture.',
   ],
-  rows: LEVEL_ROWS,
+  // Every frame of a wait for the fan is a state of its own, so no search gets to an end here at any cap that runs
+  // in minutes. The beats are searched on the same map in `test/test-4-1.slow.test.ts`.
+  maxStates: 10_000,
+  route: () => level41RouteInputs(stripEnemiesAndItems(LEVEL_4_1_ROWS)),
+  rows: LEVEL_4_1_ROWS,
   rules: profileRules(LEVEL_META),
 }

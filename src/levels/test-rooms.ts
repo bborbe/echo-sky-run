@@ -35,6 +35,10 @@
  * and its own sign text. It declares `warp`, `oneEcho` and its glow wells.
  * `test-closing-time` is level 3-2's plain room, "Closing Time": three switch-started doors, the warp at two
  * of them, a Glow-Bat, and a moving wall only the warp gets past. It declares `warp` and `oneEcho`.
+ * `test-reflections` is level 3-3's plain room, "Reflections": five steps with five Mirror-Slimes, two plates with
+ * their gates and a Chaser-Bot. It declares `warp`, `oneEcho`, one glow well and its plates by their cells.
+ * `test-cathedral` is level 3-4's plain room, "Shattered Cathedral": two pistons, a moving wall with a Mirror-Slime
+ * behind it, two Glow-Bats at one door, and a last switch-started door. It declares `warp` and `oneEcho`.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
  * `test-cargo` is the moving cargo's: a shuttle, a lift, and a hoist an Echo rides under.
  * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from
@@ -47,8 +51,14 @@
  * `test-2-1` is level 2-1's layout, plain: the pier, the dry dock, the first open water and the long ride.
  * `test-2-2` is level 2-2's layout, plain: lifts, cargo to ride and to walk under, and a slow Echo under a rising stack.
  * `test-2-3` is level 2-3's layout, plain: nets, a guarding Hook-Gull lured by a moving Echo, and the airship.
+ * `test-4-2` is level 4-2's layout, plain: streams that carry an Echo to a switch, three eels, and a fan over a pit.
+ * `test-ferrier` is level 2-B's room, the Ferrier's three rounds: ride a container, glide on a slow Echo,
+ * chase on a fast one.
  * `test-2-4` is level 2-4's layout, plain: World 2's exam, from a departing tender to a fast Echo, a container and the last ship.
- * `test-4-1` is level 4-1's layout, plain: updrafts that lift an Echo with Pip on it, and a fan that reverses.
+ * `test-4-1` is level 4-1's layout: updrafts that lift an Echo with Pip on it, and a fan that reverses. It wears the
+ * Tempest Works kit, whose halls it shows; `test-tempest-roof` shows the same kit outside, on the roofs, and
+ * `test-tempest` every machine of World 4 in it, on one short walk.
+ * `test-4-3` is level 4-3's layout in the same kit: belts, saws, a piston, and an Echo that a belt pulls on below a block.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  * `test-5-1` is level 5-1's plain room, "BORROWED TIME": layout A "Four lamps", four steps in one map, each
  * its own room with one Echo, a caged Royal Beetle in step 1 and one in step 3's tunnel, and a tall switch in step 4.

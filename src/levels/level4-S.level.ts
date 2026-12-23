@@ -6,7 +6,7 @@
 //   beat-gale      wind     — a 7-tile (112 px) pit the wind carries a running jump across
 //   beat-sluice    water    — a flooded shaft 8 tiles taller than a jump, floated up at 0.5 px/f
 //   beat-belt      conveyor — a belt that carries an Echo off its end and across a 7-tile pit
-//   beat-saw-gate  saw      — a two-tile blade row crossed in the 45-frame retracted half
+//   beat-saw-gate  saw      — one two-tile blade, crossed in the 135 frames it is in or only warns
 //
 // The beat table is the single source of the geometry, so the tiles and the tests cannot disagree
 // about where a beat is. One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal,

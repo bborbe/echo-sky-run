@@ -250,6 +250,12 @@ describe('juice', () => {
     expect(j.effects.some((e) => e.active && e.kind === 'spawn-ring')).toBe(true)
   })
 
+  it('is raised on a net as well, where jumping off is the fix', () => {
+    const j = new Juice()
+    step(j, facts({ echoRefused: true, grounded: false, onNet: true }))
+    expect([j.refusedCue, j.refusedText]).toEqual([ECHO_REFUSED_F, ECHO_REFUSED_TEXT])
+  })
+
   it('is not raised by an airborne refusal, whose fix is not a jump', () => {
     const j = new Juice()
     step(j, facts({ echoRefused: true, grounded: false }))
