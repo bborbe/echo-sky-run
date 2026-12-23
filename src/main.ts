@@ -918,7 +918,7 @@ function advance(input: SimInput): void {
     facing: animator.facing,
     superForm: sim.power === 'super',
     wading: harbour?.wading === true,
-    afloat: isTempest(artKitFor(currentLevel)) ? surfaceAt(sim.map, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }) : null,
+    afloat: isTempest(artKitFor(currentLevel)) && surfaceAt(sim.map, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }) !== null,
   }
   juice.observe(facts)
   for (const well of sim.wells) if (well.sinceF === 0 && well.spec.light !== undefined) juice.rumble()

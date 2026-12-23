@@ -152,7 +152,7 @@ import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
 import { TempestArt, drawRiseBoard, drawTempestForce } from './tempest-draw.ts'
 import { drawStreamBoard } from './stream-board.ts'
-import { ECHO_SINK, PIP_SINK, sinkOf, surfaceAt, washOf } from './tempest-afloat.ts'
+import { ECHO_SINK, PIP_SINK, sinkOf, surfaceAt } from './tempest-afloat.ts'
 import { MACHINE_TILES } from './tempest-machines.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
@@ -4569,7 +4569,7 @@ export class WorldPainter {
     if (line === null) return false
     const down = sinkOf(map, box, PIP_SINK)
     if (py + player.h + down <= line) return false
-    tempest.afloat.drawWashed(ctx, img, o.x, o.y + down, w, h, line, washOf(map, box))
+    tempest.afloat.drawWashed(ctx, img, o.x, o.y + down, w, h, line)
     if (o.y + down < line) tempest.afloat.drawLap(ctx, map, line, Math.round(px), Math.round(px) + SMALL_W, player.vx, state.juice.reducedMotion ? 0 : state.frames)
     return true
   }
