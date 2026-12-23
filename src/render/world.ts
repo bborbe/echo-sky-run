@@ -351,6 +351,14 @@ function switchAt(state: WorldState, x: number, y: number): EchoSwitch | undefin
   return undefined
 }
 
+/** The switch whose box covers this tile cell: a one-tile switch, or a tall one on both its tiles. */
+function switchCovering(state: WorldState, cell: PropCell): EchoSwitch | undefined {
+  for (const sw of state.switches.switches) {
+    if (sw.x === cell.x && sw.y <= cell.floor - TILE && sw.y + sw.h >= cell.floor) return sw
+  }
+  return undefined
+}
+
 /**
  * The piston or windmill the sim placed on this cell. The sim feet-anchors a prop, so its top-left
  * is the cell's bottom edge minus its own height; matching on that keeps the drawn prop and the sim
@@ -438,17 +446,23 @@ export const SWITCH_SINK_PX = 4
  * pressed while the door it holds stays shut.
  */
 const DRAW_ECHO_SWITCH: PropPainter = (ctx, cell, frame, state) => {
-  const sw = switchAt(state, cell.x, cell.floor - TILE)
+  const sw = switchCovering(state, cell)
   const pressed = sw !== undefined && switchPressed(sw, pressBox(state.player), state.echoes, state.enemies)
   const img = frame('echo-switch', 0, 1)
   const x = sw?.x ?? cell.x
   const y = sw?.y ?? cell.floor - TILE
+  // A tall switch is two stacked plates on one 16 x 32 box; a plain one is a single plate.
+  const plates = sw === undefined ? 1 : Math.max(1, Math.round(sw.h / TILE))
   ctx.globalAlpha = pressed ? 1 : SWITCH_IDLE_ALPHA
   if (pressed) {
     const sunk = img.height - SWITCH_SINK_PX
-    ctx.drawImage(img, 0, 0, img.width, sunk, x, y + SWITCH_SINK_PX, img.width, sunk)
+    for (let i = 0; i < plates; i++) {
+      const top = y + i * TILE
+      if (i === plates - 1) ctx.drawImage(img, 0, 0, img.width, sunk, x, top + SWITCH_SINK_PX, img.width, sunk)
+      else ctx.drawImage(img, x, top)
+    }
   } else {
-    ctx.drawImage(img, x, y)
+    for (let i = 0; i < plates; i++) ctx.drawImage(img, x, y + i * TILE)
   }
   ctx.globalAlpha = 1
 }

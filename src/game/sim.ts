@@ -94,7 +94,7 @@ import {
   type Prop,
   type PropField,
 } from './props.ts'
-import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type EchoSwitch, type SwitchField } from './switches.ts'
+import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, ECHO_SWITCH_H, ECHO_SWITCH_W, stepSwitches, type EchoSwitch, type SwitchField } from './switches.ts'
 import { berthShips, createCargoField, isSolidCargo, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
 import {
   applyForcesToEcho,
@@ -708,8 +708,13 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
   }
 
   const switches = createSwitchField()
-  for (const spawnPoint of findSwitchSpawns(map)) {
-    switches.switches.push(createSwitch(spawnPoint.x, spawnPoint.y))
+  const switchSpawns = findSwitchSpawns(map)
+  for (const spawnPoint of switchSpawns) {
+    // Two `s` tiles directly above each other are one switch, 16 x 32 px: the upper cell places it.
+    const hasBelow = switchSpawns.some((o) => o.x === spawnPoint.x && o.y === spawnPoint.y + TILE)
+    const hasAbove = switchSpawns.some((o) => o.x === spawnPoint.x && o.y === spawnPoint.y - TILE)
+    if (hasBelow) switches.switches.push(createSwitch(spawnPoint.x, spawnPoint.y, ECHO_SWITCH_W, ECHO_SWITCH_H * 2))
+    else if (!hasAbove) switches.switches.push(createSwitch(spawnPoint.x, spawnPoint.y))
   }
   for (const spawnPoint of findDoorSpawns(map)) {
     switches.doors.push(createDoor(spawnPoint.x, spawnPoint.y))
