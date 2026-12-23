@@ -4240,6 +4240,12 @@ try {
   // ---- beating the Ferrier ends on the results screen, never World 1's ending -------------------
   // The fight is won through the real step with the scripted player; the ferry's own ending plays,
   // a key skips it, and the finish transition lands on the results panel with its three exits.
+  // The save has not beaten the Baron, and beating the Ferrier must not write that he is.
+  const savedBeforeFerry = await page.evaluate(() => {
+    const old = localStorage.getItem('echo-sky-run.v1')
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ version: 5, bestSeconds: null, unlockedLevels: ['1-1', '2-B'], baronDefeated: false }))
+    return old
+  })
   await page.goto(`${URL}?level=2-B`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const ferryWin = await page.evaluate(() => {
@@ -4262,6 +4268,17 @@ try {
     ferryResults && ferryScreen.screen === 'results' && !ferryScreen.lines.includes('THE END'),
     "beating the Ferrier shows the results screen, not World 1's ending",
     JSON.stringify({ screen: ferryScreen.screen, menu: ferryScreen.menu, lines: ferryScreen.lines }),
+  )
+  const ferrySave = await page.evaluate((old) => {
+    const now = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')
+    if (old === null) localStorage.removeItem('echo-sky-run.v1')
+    else localStorage.setItem('echo-sky-run.v1', old)
+    return now
+  }, savedBeforeFerry)
+  check(
+    ferrySave?.baronDefeated === false && Object.keys(ferrySave.bestTimes ?? {}).some((key) => key.startsWith('2-B')),
+    'beating the Ferrier saves his time and does not count as beating the Baron',
+    JSON.stringify(ferrySave),
   )
   check(
     JSON.stringify(ferryScreen.menu?.items) === JSON.stringify(['RETRY', 'SHARE', 'MENU']),

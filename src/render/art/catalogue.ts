@@ -367,8 +367,6 @@ const DRAWN: readonly Animation[] = [
   { name: 'map-node', kind: 'prop', keys: MAP_NODE_KEYS, frames: [MAP_NODE], moves: false },
   { name: 'map-node-current', kind: 'prop', keys: MAP_NODE_KEYS, frames: [MAP_NODE_CURRENT], moves: false },
 
-  // World 2's Ferrier and the Drift Relay's marker (spec § 4). Held poses: the hull is drawn at the
-  // station the fight puts it at, and the hatch and bell are the phase-2 and phase-3 weak points.
   // The new Clockwork Baron (FISTS): drawn through BossStatus.sprites. The body's frames are `FISTS_POSE`.
   { name: 'fists-body', kind: 'prop', keys: FISTS_KEYS, frames: FISTS_BODY_FRAMES, moves: true },
   { name: 'fists-tail', kind: 'prop', keys: FISTS_KEYS, frames: FISTS_TAIL, moves: true },

@@ -49,6 +49,7 @@ import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
 import { showsSignText } from './levels/sign-text.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
+import { LEVEL_BARON_ID } from './levels/levelBaron.level.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
 import { openBehindFinished } from './levels/open-finished.ts'
 import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
@@ -1015,7 +1016,7 @@ function resetGame(): void {
   stepper.reset()
   animator.reset()
   juice.reset()
-  renderer.resetCamera()
+  renderer.resetCameraShift()
   warpFx.reset()
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
 }
@@ -1663,7 +1664,8 @@ function frame(now: number): void {
         currentLevel,
         finish,
       )
-      if (sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
+      // Other worlds' bosses are not the Baron: only his fall opens what he opens.
+      if (currentLevel === LEVEL_BARON_ID && sim.boss !== null && sim.boss.defeated()) next = recordBaronDefeated(next)
       if (next !== save) {
         save = next
         storeSave(storage(), save)

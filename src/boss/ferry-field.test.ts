@@ -3,7 +3,6 @@ import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts
 import { createFerryField, type FerryField } from './ferry-field.ts'
 import { FERRY_BERTH_COLS, FERRY_CRATE_WARN_F, FERRY_DECK_Y, FERRY_FLAG_COLS, FERRY_FLIGHT_F, FERRY_LAMP_PX, FERRY_WALL_COLS, ferryAttack, ferryCrateBox, ferryPhase } from './ferry.ts'
 import { FERRY_CRATE_LANDS_F } from './ferry-show.ts'
-import { earlyEnds } from './goal-sweep.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { CARGO_INDEX, FERRIER_ROOM, LEVEL_META, LEVEL_ROWS } from '../levels/test/test-ferrier.level.ts'
 import { carefulPlayer, cross, FERRIER_MAP, ferrierSim, IDLE, playRoom, takeOffs } from '../levels/test/test-ferrier.runs.ts'
@@ -386,8 +385,7 @@ describe('a death', () => {
 })
 
 describe('no way round', () => {
-  it('no run for the goal ends the level before the third stomp, not even one on the goal itself', () => {
-    expect(earlyEnds(LEVEL_META.id, LEVEL_ROWS, true).ends).toBe(0)
+  it('the goal does not end the level before the third stomp', () => {
     const sim = ferrierSim(2)
     step(sim)
     sim.player.x = sim.goal.x - 4

@@ -274,16 +274,10 @@ export class Renderer {
     return this.viewW
   }
 
-  /** Start a new run from the level origin, with no shift or warp view carried over. */
-  resetCamera(): void {
-    this.camera.reset()
-    this.warpView.x = 0
-    this.warpView.y = 0
-    this.lastCam = { x: 0, y: 0 }
-    this.lastCameraMs = null
-  }
-
-  /** A respawn drops the shift over to the boss at once, so the view starts from Pip's plain framing. */
+  /**
+   * A new run and a respawn drop the shift over to the boss at once, so the view starts from Pip's plain
+   * framing. Only the shift: the view's height glides on, or every restart would jump.
+   */
   resetCameraShift(): void {
     this.camera.resetShift()
   }

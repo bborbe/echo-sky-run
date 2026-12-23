@@ -235,24 +235,14 @@ describe('the shift over to the right', () => {
     }
     expect(cam.x).toBeGreaterThan(plain.x)
 
-    // A new run: the camera starts from the level origin and frames Pip plainly.
-    cam.reset()
-    cam.update(px, 100, 14, W, H, 0, true, 1)
-    const fresh = new Camera()
-    fresh.setViewWidth(398)
-    fresh.update(px, 100, 14, W, H, 0, true, 1)
-    expect(cam.x).toBe(fresh.x)
-
-    // A respawn: the shift is gone at once, without the glide back.
-    for (let f = 0; f < 60; f++) {
-      cam.update(px, 100, 14, W, H, 0, true, 1, undefined, keepRight)
-      plain.update(px, 100, 14, W, H, 0, true, 1)
-    }
-    expect(cam.x).toBeGreaterThan(plain.x)
+    // The shift is gone at once, without the glide back, and the view's height does not jump: from
+    // 30 px further down it glides, on a restart as on a respawn.
+    const y = cam.y
     cam.resetShift()
-    cam.update(px, 100, 14, W, H, 0, true, 1)
-    plain.update(px, 100, 14, W, H, 0, true, 1)
-    expect(cam.x).toBe(plain.x)
+    cam.update(px, 130, 14, W, H, 0, true, 1)
+    plain.update(px, 130, 14, W, H, 0, true, 1)
+    expect([cam.x, cam.y]).toEqual([plain.x, plain.y])
+    expect(Math.abs(cam.y - y)).toBeLessThan(15)
   })
 })
 
