@@ -286,7 +286,10 @@ export interface PrismKit {
    * and swell before they rise again. Their warning, leap and landing are heard. Absent: the shared picture, silent.
    */
   readonly liveSlimes?: boolean
-  /** Chaser-Bots as a guard on tracks whose one eye looks at whoever it follows, Pip or his ghost. Absent: the shared picture. */
+  /**
+   * Chaser-Bots as a guard on tracks whose one eye looks at whoever it follows, Pip or his ghost, and up and down its
+   * lane when it follows nobody. A slab under it glows red where it hurts whoever comes up. Absent: the shared picture.
+   */
   readonly guards?: boolean
   /**
    * Gates that a weight on a plate or switch holds open, drawn as steel shutters, with plates and wires to match, and
@@ -295,6 +298,8 @@ export interface PrismKit {
   readonly weightGates?: boolean
   /** The ways of the wires from a plate to a gate that does not stand right under it, as corner points in tiles. */
   readonly plateWires?: readonly ChainRun[]
+  /** Stretches of floor under a lamp, where a ghost is worth leaving: a cone of light and a studded edge. */
+  readonly ghostSpots?: readonly GhostSpot[]
   /** Light or dark standing in a run of open tiles. */
   readonly airs?: readonly PrismAir[]
   /** True to leave the giant glowcaps off the painted shore: near a high ledge they pass for something to bounce on. */
@@ -311,14 +316,20 @@ export interface CathedralArt {
    * long they are still away, and that they are about to be back.
    */
   readonly batWindow: { readonly col: number; readonly fromRow: number; readonly toRow: number }
-  /** The stretch of floor under the moving wall where a ghost can be left. */
-  readonly ghostSpot: { readonly fromCol: number; readonly toCol: number; readonly floorRow: number; readonly rows: number }
   /** Boards that show how a warp passes the moving wall and pulls the slime away, by their top-left corners. */
   readonly passBoards: readonly { readonly col: number; readonly row: number }[]
   /** The cathedral far off, nearer and brighter from part to part: its middle, its foot in tiles, and its height in px. */
   readonly church: readonly { readonly col: number; readonly footRow: number; readonly height: number; readonly light: number }[]
   /** The switch-started door the sun stands behind, by its column; the hole its light falls down; and the nave behind it, whole cells. */
   readonly sunDoor: { readonly col: number; readonly hole: TileRegion; readonly nave: TileRegion; readonly windowCol: number }
+}
+
+/** A lamplit stretch of floor, its ends in tiles (fractions allowed), and how many rows high its light stands. */
+export interface GhostSpot {
+  readonly fromCol: number
+  readonly toCol: number
+  readonly floorRow: number
+  readonly rows: number
 }
 
 /**

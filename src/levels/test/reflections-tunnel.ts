@@ -1,6 +1,7 @@
 // Whether anybody gets through step 2's tunnel, or on top of a slime in it, while the slimes are at home: every state
 // he can reach from the pit's floor and from a ghost at any height in it, on the game's own player and enemy steps, with
-// a full meter. The slimes have seen him from the start, which is how they are for whoever is in the pit; that nobody
+// a full meter. States are told apart by a grid (`fine`), so it is a search to its end, not a proof to the last digit.
+// The slimes have seen him from the start, which is how they are for whoever is in the pit; that nobody
 // is quick enough to be past them before they are a danger is `reflections-proofs.test.ts`'s part.
 import { createEnemy, createEnemyField, stepEnemies, WINDUP_F } from '../../game/enemies.ts'
 import { ECHO_H, ECHO_W } from '../../echo/echo.ts'
@@ -24,8 +25,11 @@ interface State {
   readonly ghosts: readonly Box[]
 }
 
-/** `apart`: px between the places he starts from, on the floor and on a ghost. */
-export function wayThroughTunnel(h: number, apart: number, homes: readonly { readonly col: number; readonly row: number }[] = C.slimes2): TunnelResult {
+/**
+ * `apart`: px between the places he starts from, on the floor and on a ghost. `fine`: how finely two states are told
+ * apart, 1 being 3 px and 1 px/f, 2 half of that with every frame of grace and buffer counted, and so on.
+ */
+export function wayThroughTunnel(h: number, apart: number, homes: readonly { readonly col: number; readonly row: number }[] = C.slimes2, fine = 1): TunnelResult {
   const map = parseLevel(LEVEL_ROWS)
   const field = createEnemyField()
   const slimes = homes.map((home) => createEnemy('mirror-slime', home.col * TILE, home.row * TILE))
@@ -64,7 +68,8 @@ export function wayThroughTunnel(h: number, apart: number, homes: readonly { rea
           if (events.stomped.length > 0) return { way: 'on top', furthest, states: seen.size, hits }
           if (p.x > (C.tunnelLast + 1) * TILE) return { way: 'through', furthest, states: seen.size, hits }
           if (p.x < C.roomFirst * TILE - 2 * TILE) continue
-          const key = `${Math.round(p.x / 3)},${Math.round((p.y + h) / 3)},${Math.round(p.vx)},${Math.round(p.vy)},${p.coyote >> 1},${p.jumpBuffer >> 1},${+p.grounded}${+jump},${s.ghosts.length > 0 ? `${s.ghosts[0].x}/${s.ghosts[0].y}` : ''}`
+          const grace = fine > 1 ? 0 : 1
+          const key = `${Math.round((p.x * fine) / 3)},${Math.round(((p.y + h) * fine) / 3)},${Math.round(p.vx * fine)},${Math.round(p.vy * fine)},${p.coyote >> grace},${p.jumpBuffer >> grace},${+p.grounded}${+jump},${s.ghosts.length > 0 ? `${s.ghosts[0].x}/${s.ghosts[0].y}` : ''}`
           if (seen.has(key)) continue
           seen.add(key)
           next.push({ p, held: jump, ghosts: s.ghosts })

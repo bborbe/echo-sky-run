@@ -135,9 +135,9 @@ const ART_KIT: PrismKit = {
   superSign: true,
   bareShore: true,
   liveSlimes: true,
+  ghostSpots: [{ fromCol: 24.75, toCol: 28, floorRow: CATHEDRAL.floor2, rows: CATHEDRAL.laneRows }],
   cathedral: {
     batWindow: { col: CATHEDRAL.roomLast, fromRow: CATHEDRAL.ledge - 2, toRow: CATHEDRAL.ledge - 1 },
-    ghostSpot: { fromCol: 24.75, toCol: 28, floorRow: CATHEDRAL.floor2, rows: CATHEDRAL.laneRows },
     passBoards: [{ col: 22.1, row: 16.2 }],
     church: [
       { col: 3.6, footRow: 30, height: 74, light: 0.3 },

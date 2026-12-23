@@ -30,9 +30,11 @@ import { WIRE_LIFT_PX } from './door-wire.ts'
 import { fade } from './prism-scene.ts'
 import {
   bakeAir,
+  bakeSpot,
   Changes,
   drawGuard,
   drawSlime,
+  drawSpotFloor,
   drawWeightGate,
   drawWeightPlate,
   drawWeightWire,
@@ -691,7 +693,7 @@ export class RoomArt {
   private bake(map: TileMap): void {
     this.baked = true
     this.shafts = (this.kit.shafts ?? []).map(bakeShaft)
-    this.airs = (this.kit.airs ?? []).map(bakeAir)
+    this.airs = [...(this.kit.airs ?? []).map(bakeAir), ...(this.kit.ghostSpots ?? []).map(bakeSpot)]
     this.cathedral?.bake()
     if (this.kit.greatClock !== undefined) this.clock = bakeClock(this.kit.greatClock, map)
     if (this.kit.weightGates === true) this.plateGlow = paintGlow(PRISM_PAINT.cyanLit, PRISM_PAINT.cyan, PLATE_GLOW_R)
@@ -769,6 +771,7 @@ export class RoomArt {
 
   /** Plates that lie on the floor and the wires from them; false when this room keeps the plain ones. */
   drawPlates(ctx: Ctx, state: WorldState, still: boolean): boolean {
+    for (const spot of this.kit.ghostSpots ?? []) drawSpotFloor(ctx, this.view, spot)
     if (this.kit.weightGates !== true) return false
     for (const door of state.switches.doors) {
       const sw = gateSwitch(state, door)
@@ -790,7 +793,9 @@ export class RoomArt {
     if (enemy.kind === 'mirror-slime' && this.kit.liveSlimes === true) {
       const leaping = enemy.slimeState === 'leap'
       const since = this.changes.since(enemy, leaping, state.frames)
-      drawSlime(ctx, this.view, enemy, state, leaping ? Infinity : since, this.frame, still, this.palette)
+      // One that a death took out of the air is new at home, and has not leapt anywhere: it did not land there.
+      const leapt = enemy.slimeFromX !== enemy.slimeTargetX || enemy.slimeFromY !== enemy.slimeTargetY
+      drawSlime(ctx, this.view, enemy, state, leaping || !leapt ? Infinity : since, this.frame, still, this.palette)
       return true
     }
     if (enemy.kind === 'chaser-bot' && this.kit.guards === true) {
@@ -901,7 +906,7 @@ export class RoomArt {
       if (slab === undefined) this.slabs.set(wall.h, (slab = paintSlab(wall, this.palette)))
       drawSlab(ctx, this.view, wall, tunnelTop(state.map, wall), slab, this.frame, state.frames, still, this.palette)
     }
-    this.cathedral?.drawSpotFloor(ctx, this.view, state, still)
+    this.cathedral?.drawPassed(ctx, this.view, state, still)
     return true
   }
 

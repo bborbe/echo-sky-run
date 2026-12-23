@@ -1,5 +1,5 @@
 // 3-4's own things (`PrismKit.cathedral`): lifts that are open all round, the window the two bats hang in, the
-// lamplit floor under the moving wall, the church that comes nearer from part to part, and the sun behind the last
+// mark over a ghost the moving wall has gone over, the church that comes nearer from part to part, and the sun behind the last
 // door. `RoomArt` in `closing-draw.ts` calls them; no other room has them.
 //
 // Nothing here is read back by a rule. Everything that moves goes by the run's frames, so a pause holds it. The big
@@ -318,7 +318,6 @@ export class CathedralPainter {
   private readonly palette: Palette
   private readonly changes: Changes
   private churches: readonly { readonly glow: Picture; readonly far: Picture }[] = []
-  private spot: Picture | null = null
   private nave: { readonly dark: Picture; readonly sun: Picture; readonly rays: Picture } | null = null
   private beam: Picture | null = null
   private fall: Picture | null = null
@@ -333,7 +332,7 @@ export class CathedralPainter {
   /** The big pictures, painted with the level. */
   bake(): void {
     const P = PRISM_PAINT
-    const { ghostSpot, sunDoor } = this.spec
+    const { sunDoor } = this.spec
     this.churches = this.spec.church.map(({ col, footRow, height: H, light }) => {
       const cx = Math.round(col * TILE)
       const foot = Math.round(footRow * TILE)
@@ -348,19 +347,6 @@ export class CathedralPainter {
       const glow = paint(2 * r, 2 * r, (x, y) => [P.amber, 0.5 * light * Math.max(0, 1 - Math.hypot(x - r, y - r) / r) ** 1.6])
       return { far: { x: cx - half, y: foot - H, art: far }, glow: { x: cx - r, y: Math.round(foot - H * 0.47) - r, art: glow } }
     })
-
-    // The lamp's light over the floor where a ghost can be left: a cone that ends in a sharp edge on both sides.
-    const sw = Math.round((ghostSpot.toCol - ghostSpot.fromCol) * TILE)
-    const sh = ghostSpot.rows * TILE
-    this.spot = {
-      x: Math.round(ghostSpot.fromCol * TILE),
-      y: ghostSpot.floorRow * TILE - sh,
-      art: paint(sw, sh, (x, y) => {
-        const half = (sw / 2) * (0.3 + 0.7 * (y / sh))
-        const d = Math.abs(x - sw / 2 + 0.5)
-        return d > half ? null : [y > sh - 4 ? P.amberLit : P.amber, (d > half - 1.5 ? 0.6 : 0.16) + 0.4 * (y / sh) ** 2]
-      }),
-    }
 
     const { nave, hole, col } = sunDoor
     const nx = nave.fromCol * TILE
@@ -442,13 +428,12 @@ export class CathedralPainter {
     return past ? since : -1
   }
 
-  /** Behind the rock: the far church, the lamplit spot, the nave, and the light down the hole. */
+  /** Behind the rock: the far church, the nave, and the light down the hole. */
   drawBehind(ctx: Ctx, view: Rect, state: WorldState, still: boolean): void {
     for (const c of this.churches) {
       place(ctx, view, c.glow)
       place(ctx, view, c.far)
     }
-    if (this.spot !== null) place(ctx, view, this.spot)
     const since = this.through(state)
     const door = this.door(state)
     const left = door === undefined ? 0 : Math.max(0, door.openUntil - state.frames)
@@ -502,25 +487,14 @@ export class CathedralPainter {
     ctx.globalAlpha = 1
   }
 
-  /** Over the wall's rail: the studs of the lamplit floor, and two marks over a ghost the wall has just gone over. */
-  drawSpotFloor(ctx: Ctx, view: Rect, state: WorldState, still: boolean): void {
-    const { fromCol, toCol, floorRow } = this.spec.ghostSpot
-    const x = Math.round(fromCol * TILE)
-    const w = Math.round(toCol * TILE) - x
-    const y = floorRow * TILE
-    if (!seen(view, x - 60, y - 90, w + 120, 100)) return
-    ctx.fillStyle = PRISM_PAINT.amber
-    ctx.fillRect(x, y + 1, w, 4)
-    ctx.fillStyle = PRISM_PAINT.amberLit
-    ctx.fillRect(x, y, w, 1)
-    ctx.fillStyle = PRISM_PAINT.amberDeep
-    for (let i = 0; i <= w; i += 13) ctx.fillRect(x + Math.min(i, w - 1), y + 1, 1, 4)
+  /** Two marks round a ghost the wall has just gone over: from now on the way back to it is free. */
+  drawPassed(ctx: Ctx, view: Rect, state: WorldState, still: boolean): void {
     const wall = state.walls?.[0]
     const echo = state.echoes[0]
     if (wall === undefined || echo === undefined) return
     const over = wallOver(wall, echo)
     const since = this.changes.since(echo, over, state.frames)
-    if (over || since >= PASSED_F) return
+    if (over || since >= PASSED_F || !seen(view, echo.x - 20, echo.y - 16, echo.w + 40, 24)) return
     const t = still ? 0 : since / PASSED_F
     ctx.globalAlpha = 1 - t
     ctx.fillStyle = this.palette.echoRim

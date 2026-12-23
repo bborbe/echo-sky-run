@@ -1,6 +1,7 @@
-// Steps 2 and 5 of `test-reflections` cannot be passed without the slime's leap, step 4 not without the ghost, and
-// nobody is stuck. Each search
-// here has a control that it can see a way through. The long searches are in `reflections.slow.test.ts`.
+// Steps 2 and 5 of `test-reflections` cannot be passed without the slime's leap, as far as the searches here tell
+// states apart, and nobody is stuck. Step 4 has no such proof: no ordinary play gets past its guard without the ghost,
+// but keys that are right to the frame do (`reflections-guard.ts`). Each search here has a control that it can see a
+// way through. The long searches are in `reflections.slow.test.ts`.
 import { describe, expect, it } from 'vitest'
 import { ECHO_LIFE_F, ECHO_W, WARP_HOLD_F } from '../../echo/echo.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
@@ -11,8 +12,8 @@ import { NO_INPUT } from '../../physics/player.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { CAMERA_DEADZONE_X } from '../../render/camera.ts'
 import { simRulesFor } from '../sim-rules.ts'
-import { wayPastGuard } from './reflections-bay.ts'
 import { footBound } from './reflections-bound.ts'
+import { guardTries, NO_PILLAR, randomTries, seeded, WAY_FROM, WAY_PAST } from './reflections-guard.ts'
 import { highestInHole } from './reflections-hole.ts'
 import { ReflectionsPlayer } from './reflections-player.ts'
 import { wayThroughTunnel } from './reflections-tunnel.ts'
@@ -317,16 +318,35 @@ describe('step 4, the guard over the shaft', () => {
   })
 
   it('would be without the pillar he has to go round, which the guard walks straight over', () => {
-    const rows = LEVEL_ROWS.map((row, r) => (r > C.laneRow4 && r < C.ledge4 ? `${row.slice(0, C.pillar4)}.${row.slice(C.pillar4 + 1)}` : row))
-    expect(wayPastGuard({ height: SMALL_H, rows, speed: 0.9 }).way).not.toBeNull()
-  }, SEARCH_MS)
+    const map = parseLevel(NO_PILLAR)
+    expect(PLANS.some(([from, wait, at, gap]) => lureAndRun(from, wait, at, gap, SMALL_H, map))).toBe(true)
+    expect(randomTries(NO_PILLAR, 2, 5000)).toBeGreaterThan(5)
+  })
 
-  it.each(SIZES)('has no way past it, or on top of it, for a %s Pip without a ghost, were it a tenth slower', (_, height) => {
-    const found = wayPastGuard({ height, speed: 0.9 })
-    expect(found.way).toBeNull()
-    expect(found.states).toBeGreaterThan(20_000)
-    expect(found.hits).toBeGreaterThan(100)
-  }, SEARCH_MS)
+  it('is not beaten by holding right and jumping three times at random', () => {
+    expect(randomTries(LEVEL_ROWS, 2, 5000)).toBe(0)
+  })
+
+  // The step is not proven: this is a way past the guard without a ghost, in the real simulation.
+  it('can be passed without a ghost, by keys that are right to the frame, with and without Shift', () => {
+    for (const sprint of [false, true]) expect(guardTries(LEVEL_ROWS, WAY_FROM, sprint)(WAY_PAST), `sprint ${sprint}`).toBe(true)
+    // It is those keys that do it.
+    expect(guardTries(LEVEL_ROWS, WAY_FROM)([WAY_PAST[0]])).toBe(false)
+  })
+
+  it('and hardly by any others: two places to start from, four of thirty changes by one frame, one in a thousand with every length a little off', () => {
+    const past = guardTries(LEVEL_ROWS, WAY_FROM)
+    const places: number[] = []
+    for (let i = -64; i <= 64; i++) if (guardTries(LEVEL_ROWS, WAY_FROM + i / 64)(WAY_PAST)) places.push(i)
+    expect(places).toEqual([0, 1])
+    let changed = 0
+    for (let i = 0; i < WAY_PAST.length; i++) for (const by of [-1, 1]) if (past(WAY_PAST.map((n, k) => (k === i ? n + by : n)))) changed += 1
+    expect(changed).toBe(4)
+    const random = seeded(1)
+    let off = 0
+    for (let i = 0; i < 4000; i++) if (past(WAY_PAST.map((n) => n + Math.floor(random() * 3) - 1))) off += 1
+    expect(off).toBeLessThanOrEqual(4)
+  })
 
   it('stays over the ghost he leaves on the ledge, and there is a second and a half of it left when he is through', () => {
     for (let col = C.ledgeFirst + 0.5; col <= C.ledgeLast + 0.75; col += 0.25) {

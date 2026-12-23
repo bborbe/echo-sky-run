@@ -3,14 +3,14 @@
 //
 // The rule it teaches: when Pip warps, a Mirror-Slime within 8 tiles leaps to the spot he left. Five steps:
 //
-//   1  a pit with a glow seed, the slime in a niche beside it: he warps out, and it leaps to where he was.
+//   1  a pit with a glow seed, the slime in a niche beside it: he can warp out, and it leaps to where he was. The niche is also a way out without a ghost.
 //   2  a tunnel stopped up by two slimes, one over the other. He leaves his ghost before it, walks off and warps
 //      back: they leap to the far side of the pit, and he goes on through where they were.
 //   3  a slime at home on a plate, in the middle of a bridge, holds the gate right under it open. The way goes over
 //      the slime, down at the bridge's end and back under it. Stomped, it lets the gate shut for three seconds.
 //   4  a Chaser-Bot keeps over Pip's head, and the only way up is a shaft into its lane. It walks straight over
-//      while he has to go under a pillar and climb, so it is always there first, but it stays over the ghost he
-//      leaves at the lane's other end.
+//      while he has to go under a pillar and climb, so in ordinary play it is there first, but it stays over the
+//      ghost he leaves at the lane's other end. Keys right to the frame get by without one (`reflections-guard.ts`).
 //   5  a plate, and its gate up on the right. A ladder leads round to it, or a ghost in the open shaft, and from
 //      there it is a short drop back to the plate: he leaves his ghost by the gate, warps off the plate, and the
 //      slime takes his place on it. Its home is a cell in the rock over the plate, where nobody meets it.
@@ -119,7 +119,7 @@ export const SIGN_TEXT = 'THE SLIME GOES WHERE YOU WERE'
 
 /**
  * The cave's look for this room. Violet and rose is what is alive and bites, steel with cyan light is what a weight
- * holds, and amber light falls where the way leads up. Each step has a light of its own: cyan at the start, rose
+ * holds, and amber light falls where the way leads up and on step 4's place for the ghost. Each step has a light of its own: cyan at the start, rose
  * over the pit with the two slimes, violet under the bridge, cold and bare in the guard's lane, amber on the ladder.
  * The open shaft of step 5 lies in shade, with cyan light at its foot: it is a way down, not up. No glowcaps: they pass for bouncers.
  */
@@ -137,6 +137,9 @@ const ART_KIT: PrismKit = {
   weightGates: true,
   // Step 5's wire: from the plate through the floor's rock and up to the gate, in sight of both.
   plateWires: [{ door: C.gate5, points: [[83.5, 25], [83.5, 25.6], [94.5, 25.6], [94.5, 21]] }],
+  // Step 4: wherever on this stretch he leaves his ghost, it keeps the guard away long enough. Not in the shaft: a
+  // ghost there is refused nearly everywhere, or holds him under the wall.
+  ghostSpots: [{ fromCol: 57.75, toCol: C.ledgeLast + 1, floorRow: C.ledge4, rows: 3 }],
   airs: [
     { fromCol: C.shaft4, toCol: C.shaft4 + 1, fromRow: 16, toRow: 24, light: 'up' },
     { fromCol: C.ladder5 - 1, toCol: C.ladder5 + 1, fromRow: 7, toRow: 21, light: 'up' },
@@ -167,10 +170,11 @@ const ART_KIT: PrismKit = {
     { kind: 'crystals', col: 47, floorRow: 25, height: 30, tint: 'violet' },
     { kind: 'crystals', col: 55, floorRow: 25, height: 16, tint: 'cyan' },
 
-    // Step 4: cold and bare round the guard; the shaft's slabs hang in the one warm light.
+    // Step 4: cold and bare round the guard; warm are the ghost's place, the shaft's slabs and the way out.
     { kind: 'sling', col: C.shaft4, row: C.slabs4[1], tiles: 1 },
     { kind: 'sling', col: C.shaft4, row: C.slabs4[0], tiles: 1 },
-    { kind: 'crystals', col: C.shaft4 + 1.5, floorRow: 25, height: 13, tint: 'amber' },
+    { kind: 'chain', col: 58.4, row: C.laneRow4, length: 4, lamp: 'amber' },
+    { kind: 'crystals', col: C.out4 + 1, floorRow: C.outRow4, height: 13, tint: 'amber' },
     { kind: 'chain', col: 65.6, row: 10, length: 20, lamp: 'cyan' },
 
     // Step 5: the ladder in amber, seen from the flag; the galleries over it in rose, towards the flag.

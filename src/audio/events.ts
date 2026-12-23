@@ -264,8 +264,8 @@ export class SoundWatcher {
       }
       if (warns) out.push('slime-warn')
       if (leaps) out.push('slime-leap')
-      // One that is out of the air and not flat has landed.
-      else if (flying < this.flying && slimesIn(sim, 'squashed') <= this.flat) out.push('slime-land')
+      // One that is out of the air and not flat has landed; a death only sends it home.
+      else if (!died && flying < this.flying && slimesIn(sim, 'squashed') <= this.flat) out.push('slime-land')
     }
     const px = sim.player.x + PLAYER_W / 2
     if (room.batCrash === true) {

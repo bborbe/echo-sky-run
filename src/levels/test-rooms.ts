@@ -35,7 +35,7 @@
  * and its own sign text. It declares `warp`, `oneEcho` and its glow wells.
  * `test-closing-time` is level 3-2's plain room, "Closing Time": three switch-started doors, the warp at two
  * of them, a Glow-Bat, and a moving wall only the warp gets past. It declares `warp` and `oneEcho`.
- * `test-reflections` is level 3-3's plain room, "Reflections": five steps with four Mirror-Slimes, two plates with
+ * `test-reflections` is level 3-3's plain room, "Reflections": five steps with five Mirror-Slimes, two plates with
  * their gates and a Chaser-Bot. It declares `warp`, `oneEcho`, one glow well and its plates by their cells.
  * `test-cathedral` is level 3-4's plain room, "Shattered Cathedral": two pistons, a moving wall with a Mirror-Slime
  * behind it, two Glow-Bats at one door, and a last switch-started door. It declares `warp` and `oneEcho`.
@@ -44,6 +44,8 @@
  * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from
  * it to cargo, and a ship only a sprinting Echo catches.
  * `test-rising` is the rising container's: a slow Echo passes under it just as it lifts clear.
+ * `test-current` is world 4's flowing water and Spark-Eel: a stream right to an Echo switch and its
+ * door, a stream with one eel, and a stream left with a pier in the middle.
  * `test-harbour-joined` is where nets and cargo meet: deck to net, net to deck, a lift beside a net and an
  * Echo ride to a net.
  * `test-2-1` is level 2-1's layout, plain: the pier, the dry dock, the first open water and the long ride.

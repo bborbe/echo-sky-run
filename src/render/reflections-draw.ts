@@ -6,9 +6,9 @@
 // landing, a plate or a gate the run's frame on which it was seen to change (`Changes`).
 import { MIRROR_SLIME_ANNOUNCE_F, MIRROR_SLIME_ARC_PX, MIRROR_SLIME_LEAP_F, MIRROR_SLIME_REFORM_F, chaserTarget, type Enemy } from '../game/enemies.ts'
 import { switchOf, switchPressed, type Door, type EchoSwitch } from '../game/switches.ts'
-import type { ChainRun, PrismAir } from '../levels/art-kit.ts'
+import type { ChainRun, GhostSpot, PrismAir } from '../levels/art-kit.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
-import { isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { isOneWay, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import {
   GATE_JAMB_W,
   GATE_LEAF_W,
@@ -253,6 +253,51 @@ const HOME = { w: 0, h: 0, slimeFromX: 0, slimeFromY: 0, slimeTargetX: 0, slimeT
 // The guard
 // ---------------------------------------------------------------------------------------------------
 
+/** How long it takes to look along its lane and back, and how far off a thing is that turns its eye all the way. */
+const SWEEP_F = 200
+const SIDEWAYS_PX = 24
+/** How far its iris can leave the middle of the glass. */
+const IRIS_PX = 1.9
+/** How thick a slab is, lip and all. */
+export const SLAB_PX = 4
+
+/** The ends of the lane a guard walks: as far as there is floor or slab under it and no rock before it. */
+export function laneOf(map: TileMap, e: Enemy): readonly [from: number, to: number] {
+  const row = Math.floor((e.y + e.h - 1) / TILE)
+  const floor = (col: number): boolean => !isSolid(tileAt(map, col, row)) && (isSolid(tileAt(map, col, row + 1)) || isOneWay(tileAt(map, col, row + 1)))
+  const col = Math.floor((e.x + e.w / 2) / TILE)
+  let from = col
+  let to = col
+  while (floor(from - 1)) from -= 1
+  while (floor(to + 1)) to += 1
+  return [from * TILE, (to + 1) * TILE]
+}
+
+/**
+ * The slabs under a guard let Pip up, but not past it: he is hurt as soon as his head is over them. So they glow red
+ * from lip to underside, exactly as wide as the box that hurts him, held by its two claws. Rock keeps him out by
+ * itself and stays as it is.
+ */
+function drawGrip(ctx: Ctx, map: TileMap, e: Enemy, palette: Palette): void {
+  const feet = e.y + e.h
+  if (feet % TILE !== 0) return
+  const row = feet / TILE
+  const left = Math.round(e.x)
+  const right = Math.round(e.x + e.w)
+  for (let col = Math.floor(left / TILE); col * TILE < right; col++) {
+    if (!isOneWay(tileAt(map, col, row))) continue
+    const from = Math.max(left, col * TILE)
+    const to = Math.min(right, (col + 1) * TILE)
+    ctx.fillStyle = palette.refuse
+    ctx.fillRect(from, feet, to - from, SLAB_PX)
+    ctx.fillStyle = palette.roseLight
+    ctx.fillRect(from, feet + SLAB_PX - 1, to - from, 1)
+    ctx.fillStyle = palette.outline
+    if (from === left) ctx.fillRect(left, feet, 2, SLAB_PX)
+    if (to === right) ctx.fillRect(right - 2, feet, 2, SLAB_PX)
+  }
+}
+
 export function drawGuard(ctx: Ctx, view: Rect, e: Enemy, state: WorldState, frame: FrameLookup, still: boolean, palette: Palette): void {
   if (!seen(view, e.x - 60, e.y - 40, e.w + 120, e.h + 130)) return
   const { player, echoes, frames } = state
@@ -267,9 +312,17 @@ export function drawGuard(ctx: Ctx, view: Rect, e: Enemy, state: WorldState, fra
   const ghost = prey !== null && prey !== BODY
   const ex = x + GUARD_EYE.x + 0.5
   const ey = y + GUARD_EYE.y + 0.5
-  const ink = prey === null ? palette.brassDark : ghost ? palette.glowCyan : palette.refuse
-  const tx = prey === null ? ex : prey.x + prey.w / 2
-  const ty = prey === null ? ey : ghost ? prey.y - 8 : prey.y + prey.h / 2
+  // With nobody near it is awake all the same: the same red, but dim, and it looks up and down its lane.
+  const ink = ghost ? palette.glowCyan : palette.refuse
+  let tx = ex
+  let ty = ey
+  if (prey === null) {
+    const [from, to] = laneOf(state.map, e)
+    tx = still ? (ex - from > to - ex ? from : to) : from + (to - from) * (0.5 + 0.5 * Math.sin((frames / SWEEP_F) * 2 * Math.PI))
+  } else {
+    tx = prey.x + prey.w / 2
+    ty = ghost ? prey.y - 8 : prey.y + prey.h / 2
+  }
   const far = Math.hypot(tx - ex, ty - ey) || 1
   if (prey !== null) {
     // Its look, as beads from its eye to whom it means: red for Pip, the ghost's own cyan for the ghost.
@@ -282,16 +335,23 @@ export function drawGuard(ctx: Ctx, view: Rect, e: Enemy, state: WorldState, fra
     ctx.globalAlpha = 1
   }
   ctx.drawImage(frame('guard-roll', ((Math.round(e.x) % GUARD_STEPS) + GUARD_STEPS) % GUARD_STEPS, 1), x, y)
-  // The eye: its iris moves in the glass to where it looks; asleep it is a dull slit.
-  ctx.fillStyle = ink
-  if (prey === null) {
-    ctx.fillRect(x + 8, y + 8, 6, 1)
-    return
+  drawGrip(ctx, state.map, e, palette)
+  // The eye: its iris moves in the glass to where it looks. It is never shut.
+  const turn = prey === null ? Math.min(1, far / SIDEWAYS_PX) : 1
+  const ix = Math.round(ex + ((tx - ex) / far) * IRIS_PX * turn)
+  const iy = Math.round(ey + ((ty - ey) / far) * IRIS_PX)
+  if (prey !== null) {
+    // Whoever it has seen, its whole glass is lit.
+    ctx.fillStyle = ink
+    ctx.globalAlpha = 0.4
+    ctx.fillRect(x + 7, y + 5, 8, 8)
+    ctx.globalAlpha = 1
   }
-  const ix = Math.round(ex + ((tx - ex) / far) * 1.9)
-  const iy = Math.round(ey + ((ty - ey) / far) * 1.9)
+  ctx.fillStyle = ink
+  ctx.globalAlpha = prey === null ? 0.6 : 1
   ctx.fillRect(ix - 2, iy - 3, 4, 6)
   ctx.fillRect(ix - 3, iy - 2, 6, 4)
+  ctx.globalAlpha = 1
   ctx.fillStyle = palette.outline
   ctx.fillRect(ix - 1, iy - 1, 2, 2)
   ctx.fillStyle = palette.white
@@ -304,10 +364,15 @@ const BODY = { x: 0, y: 0, w: 0, h: 0 }
 // Plates, wires and gates
 // ---------------------------------------------------------------------------------------------------
 
-/** How long a gate flashes as it opens, sheds dust as it shuts, and the light runs from a plate to its gate. */
+/**
+ * How long the light runs from a plate to its gate. The rule opens the gate at once, so its leaves part at once, and
+ * are out of the way when the light arrives: then the doorway lights up, flashes and sends out its rays.
+ */
+export const RUN_F = 10
+/** How long the gate flashes then, how long its rays and the plate's last, and the dust of a gate that shuts. */
 const GATE_FLASH_F = 12
-const GATE_DUST_F = 14
 export const PULSE_F = 26
+const GATE_DUST_F = 14
 /** How high the slab of a plate stands over its floor, free and pressed. */
 const PLATE_UP = 7
 const PLATE_DOWN = 3
@@ -327,13 +392,21 @@ export function drawWeightGate(ctx: Ctx, door: Door, sinceF: number, frame: Fram
   const { x, y, w, h } = door
   const top = y + GATE_LINTEL_H
   const gap = w - 2 * GATE_JAMB_W
-  if (door.open) {
+  /** Frames since the light got here; below 0 it is still on its way. */
+  const litF = still ? Infinity : sinceF - RUN_F
+  if (door.open && litF < 0) {
+    // Never whole again, so that nobody takes an open gate for a shut one.
+    const leaf = Math.ceil((GATE_LEAF_W - 1) * (-litF / RUN_F))
+    const tall = h - GATE_LINTEL_H
+    ctx.drawImage(frame('weight-gate-leaf', 0, 1), GATE_LEAF_W - leaf, 0, leaf, tall, x + GATE_JAMB_W, top, leaf, tall)
+    ctx.drawImage(frame('weight-gate-leaf', 0, -1), 0, 0, leaf, tall, x + w - GATE_JAMB_W - leaf, top, leaf, tall)
+  } else if (door.open) {
     ctx.fillStyle = palette.glowCyan
     ctx.globalAlpha = 0.5
     ctx.fillRect(x + GATE_JAMB_W, top, gap, h - GATE_LINTEL_H)
-    if (sinceF < GATE_FLASH_F && !still) {
+    if (litF < GATE_FLASH_F) {
       ctx.fillStyle = palette.white
-      ctx.globalAlpha = 0.85 * (1 - sinceF / GATE_FLASH_F)
+      ctx.globalAlpha = 0.85 * (1 - litF / GATE_FLASH_F)
       ctx.fillRect(x + GATE_JAMB_W, top, gap, h - GATE_LINTEL_H)
     }
     ctx.globalAlpha = 1
@@ -343,11 +416,11 @@ export function drawWeightGate(ctx: Ctx, door: Door, sinceF: number, frame: Fram
     ctx.drawImage(frame('weight-gate-seal', 0, 1), x + 3, y + 22)
   }
   ctx.drawImage(frame('weight-gate-frame', 0, 1), x, y)
-  if (door.open) {
+  if (door.open && litF >= 0) {
     // The window in the lintel shines for as long as the weight lies there: nothing runs out.
     ctx.fillStyle = palette.echoRim
     ctx.fillRect(x + 3, y + 4, 10, 3)
-  } else if (sinceF < GATE_DUST_F && !still) {
+  } else if (!door.open && sinceF < GATE_DUST_F && !still) {
     const t = sinceF / GATE_DUST_F
     ctx.fillStyle = PRISM_PAINT.stem
     ctx.globalAlpha = 0.8 * (1 - t)
@@ -359,9 +432,9 @@ export function drawWeightGate(ctx: Ctx, door: Door, sinceF: number, frame: Fram
     }
     ctx.globalAlpha = 1
   }
-  // The moment it is held open, rays go out from it to both sides: that is seen from the far end of its room.
-  if (door.open && sinceF < PULSE_F && !still) {
-    const t = sinceF / PULSE_F
+  // The moment the light arrives, rays go out from it to both sides: that is seen from the far end of its room.
+  if (door.open && litF >= 0 && litF < PULSE_F) {
+    const t = litF / PULSE_F
     ctx.fillStyle = palette.glowCyan
     ctx.globalAlpha = 0.7 * (1 - t)
     for (let i = 0; i < 4; i++) {
@@ -441,21 +514,24 @@ export function straightDown(door: Door, sw: EchoSwitch): WirePath {
   return { xs: [x, x], ys: [sw.y + sw.h, door.y], long: Math.abs(door.y - sw.y - sw.h) }
 }
 
-/** The wire: dark steel in the rock, lit from end to end while the plate is held; as it goes down, a light runs along it. */
+/** The wire: dark steel in the rock, lit while the plate is held. As the plate goes down a light runs along it and leaves it lit. */
 export function drawWeightWire(ctx: Ctx, view: Rect, path: WirePath, lit: boolean, sinceF: number, still: boolean, palette: Palette): void {
   const { xs, ys } = path
   for (let i = 1; i < xs.length; i++) run(ctx, view, xs[i - 1], ys[i - 1], xs[i], ys[i], 3, palette.outline)
-  for (let i = 1; i < xs.length; i++) run(ctx, view, xs[i - 1], ys[i - 1], xs[i], ys[i], 1, lit ? palette.echoRim : palette.steel)
-  if (!lit || still || sinceF >= PULSE_F) return
-  let left = (sinceF / PULSE_F) * path.long
+  const running = lit && !still && sinceF < RUN_F
+  for (let i = 1; i < xs.length; i++) run(ctx, view, xs[i - 1], ys[i - 1], xs[i], ys[i], 1, lit && !running ? palette.echoRim : palette.steel)
+  if (!running) return
+  let left = (sinceF / RUN_F) * path.long
   for (let i = 1; i < xs.length; i++) {
     const long = Math.abs(xs[i] - xs[i - 1]) + Math.abs(ys[i] - ys[i - 1])
     if (left > long) {
+      run(ctx, view, xs[i - 1], ys[i - 1], xs[i], ys[i], 1, palette.echoRim)
       left -= long
       continue
     }
     const x = xs[i - 1] + Math.sign(xs[i] - xs[i - 1]) * left
     const y = ys[i - 1] + Math.sign(ys[i] - ys[i - 1]) * left
+    run(ctx, view, xs[i - 1], ys[i - 1], x, y, 1, palette.echoRim)
     run(ctx, view, x, y, x, y, 6, palette.glowCyan)
     run(ctx, view, x, y, x, y, 3, palette.white)
     return
@@ -471,6 +547,40 @@ export { pressedNow as weighedDown }
 // ---------------------------------------------------------------------------------------------------
 // Light and dark in the air
 // ---------------------------------------------------------------------------------------------------
+
+/** The lamp's light over a spot for a ghost: a cone that ends in a sharp edge on both sides. */
+export function bakeSpot(spot: GhostSpot): BakedAir {
+  const canvas = document.createElement('canvas')
+  const x = Math.round(spot.fromCol * TILE)
+  const w = (canvas.width = Math.round(spot.toCol * TILE) - x)
+  const h = (canvas.height = spot.rows * TILE)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('no 2d context')
+  for (let y = 0; y < h; y++) {
+    const inset = Math.round((w / 2) * 0.7 * (1 - y / h))
+    ctx.fillStyle = PRISM_PAINT.amber
+    ctx.globalAlpha = 0.16 + 0.34 * (y / h) ** 2
+    ctx.fillRect(inset, y, w - 2 * inset, 1)
+    ctx.globalAlpha = 0.3
+    ctx.fillRect(inset, y, 1, 1)
+    ctx.fillRect(w - inset - 1, y, 1, 1)
+  }
+  return { x, y: spot.floorRow * TILE - h, w, h, art: canvas }
+}
+
+/** The floor of such a spot: a lit edge with studs, as long as the stretch that is good. */
+export function drawSpotFloor(ctx: Ctx, view: Rect, spot: GhostSpot): void {
+  const x = Math.round(spot.fromCol * TILE)
+  const w = Math.round(spot.toCol * TILE) - x
+  const y = spot.floorRow * TILE
+  if (!seen(view, x, y, w, 5)) return
+  ctx.fillStyle = PRISM_PAINT.amber
+  ctx.fillRect(x, y + 1, w, 4)
+  ctx.fillStyle = PRISM_PAINT.amberLit
+  ctx.fillRect(x, y, w, 1)
+  ctx.fillStyle = PRISM_PAINT.amberDeep
+  for (let i = 0; i < 3; i++) ctx.fillRect(x + Math.round((i * (w - 2)) / 2), y + 2, 2, 2)
+}
 
 export interface BakedAir {
   readonly x: number

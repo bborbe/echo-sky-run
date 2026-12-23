@@ -9,11 +9,12 @@
 import type { CargoSpec } from '../game/cargo.ts'
 import type { MusicTrack } from '../audio/score.ts'
 import type { MenuItem } from '../ui/screens.ts'
-import type { ArtKit } from './art-kit.ts'
+import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { EchoUse } from '../toolkit/level-spec.ts'
 import type { ForceKind } from '../game/forces.ts'
 import type { GlowWellSpec } from '../game/glow-well.ts'
 import type { PlateSpec } from '../game/switches.ts'
+import { WORLD_PATHS } from './world-paths.ts'
 
 /**
  * The one spot a level is known by — its set piece, in world pixels. The tile view crops its
@@ -75,6 +76,16 @@ export interface LevelMeta {
    * a player who reads it tries to jump on the Echo and never learns to leave it on the plate.
    */
   readonly hint?: string
+  /**
+   * True when a shipped kit level's sign also shows its `hint` as the line of text at the bottom of
+   * the screen, exactly as a test room that declares its own `hint` does. Absent keeps a kit level's
+   * hint on its hint stone alone (2-1 and 2-2 show no line at the sign).
+   */
+  readonly signText?: boolean
+  /** A column: the sign's text is taken down as soon as Pip is this far, instead of after its 6 s. */
+  readonly hintGoneAtCol?: number
+  /** Tiles: the sign's text is taken down as soon as a ghost stands in them, because then it is done. */
+  readonly hintGoneAtGhost?: TileRegion
   /**
    * The x boundaries the results screen splits the level's run at, in pixels. Declared by the level
    * module itself — 1-1 to 1-4 derive it from their own landmarks — so the results screen reads it
@@ -194,12 +205,16 @@ export function levelSet(id: string, levels: readonly LevelEntry[] = LEVEL_CATAL
 
 /**
  * True when `id` is the last level of its own set in the catalogue — the level whose clear finishes
- * that world. The results screen reads it to give a world's last level a different outcome.
+ * that world. The results screen reads it to give a world's last level the ending and a world-clear
+ * heading; every other clear keeps the normal results screen.
  *
- * Derived from `groupBySet`, never a hardcoded id: 1-3 is the last built level of `WORLD 1` today,
- * and 1-4 takes over the moment its module exists, with no edit here. The catalogue is the right
- * source where the world path is not: `WORLD1_PATH` lists unbuilt 1-4, so keying on it would keep
- * 1-3 reading as unfinished until 1-4 ships — exactly the complaint this predicate answers.
+ * A world ends on its EXAM when it has one (1-B, 2-B), whatever sorts last in the set: world 2's set
+ * piece `2-S` sorts after `2-B`, so an id-order read fired the ending on the wrong level. A world with
+ * no exam ends on the last level of its own path (`WORLD_PATHS`), and only once that whole path is
+ * built: while 3-3 and 3-4 are still placeholders, 3-2 is the last level that exists but not the end
+ * of the world, so clearing it shows the normal results screen. Once 3-4 ships with no boss, the path
+ * is whole and 3-4 becomes World 3's last level. A `levels` list that holds none of a world's path, or a
+ * world without a declared path, keeps the last-linear-level rule.
  *
  * A `secret` level never counts, because a world ends on its last linear level: the secret branch
  * (`1-S`) is a side door, and clearing it must not read as finishing the world.
@@ -209,12 +224,29 @@ export function isLastLevelOfWorld(id: string, levels: readonly LevelEntry[] = L
   if (set === undefined) return false
   const group = groupBySet(levels).find((entry) => entry.set === set)
   const linear = group?.levels.filter((level) => level.role !== 'secret') ?? []
-  // A world ends on its EXAM, not on whatever sorts last: world 2's set piece is `2-S`, which sorts
-  // after the boss `2-B`, so an id-order read made the twist level the world's finish and the exam a
-  // mid-world level — the results screen and the ending fired on the wrong levels.
+  // A world ends on its EXAM, not on whatever sorts last (see above).
   const exam = linear.find((level) => level.role === 'exam')
   if (exam !== undefined) return exam.id === id
+  const path = WORLD_PATHS[set]
+  if (path !== undefined && path.every((pathId) => findLevel(pathId, levels) !== undefined)) {
+    return path[path.length - 1] === id
+  }
+  if (path !== undefined && path.some((pathId) => findLevel(pathId, levels) !== undefined)) {
+    // The world's path still has unbuilt levels: there is no last level yet.
+    return false
+  }
   return linear.length > 0 && linear[linear.length - 1].id === id
+}
+
+/** What a clear opens: the normal results screen, or the ending when the level finishes its world. */
+export type ClearOutcome = 'results' | 'ending'
+
+/**
+ * The screen a clear of `levelId` opens: the ending for the boss that finishes a world, the results screen
+ * otherwise. A plain level that is its world's last one keeps its results, with the time and the medal.
+ */
+export function clearOutcome(levelId: string, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): ClearOutcome {
+  return isLastLevelOfWorld(levelId, levels) && findLevel(levelId, levels)?.role === 'exam' ? 'ending' : 'results'
 }
 
 /** One set's levels, in catalogue order. */
@@ -289,3 +321,4 @@ export function tileIndexFor(items: readonly MenuItem[], levelId: string | null)
   const index = levelId === null ? -1 : items.findIndex((item) => item.level === levelId)
   return index < 0 ? 0 : index
 }
+
