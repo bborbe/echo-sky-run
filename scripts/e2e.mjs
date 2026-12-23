@@ -348,7 +348,7 @@ try {
   }))
   check(title.menu?.screen === 'tiles', 'the game lands on the tile view', JSON.stringify(title.menu))
   check(
-    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '2-S', '3-1', '3-2', '4-1']),
+    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '2-S', '3-1', '3-2', '3-3', '4-1']),
     'the tile view lists the shipped levels',
     JSON.stringify(title.menu?.items),
   )
@@ -379,17 +379,30 @@ try {
     for (let i = 0; i < data.length; i += 4) {
       if (data[i + 3] === 255) seen.add(`${data[i]},${data[i + 1]},${data[i + 2]}`)
     }
-    const rgb = (hex) => {
+    const channels = (hex) => {
       const n = parseInt(hex.slice(1), 16)
-      return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
     }
+    const rgb = (hex) => channels(hex).join(',')
     const p = api.palette
+    // With four worlds the panel lies over Pip as soon as he has walked a few pixels, within a tenth of a second.
+    // So he is also looked for through it, where he starts: the panel's ink (`INK.panel`) at `TILES_BOX_ALPHA`.
+    const panel = channels('#1C1826')
+    const under = channels(p.pip).map((v, c) => v * 0.2 + panel[c] * 0.8)
+    let pipUnderPanel = 0
+    for (let y = game.height >> 1; y < game.height; y++) {
+      for (let x = 0; x < game.width / 4; x++) {
+        const i = (y * game.width + x) * 4
+        if (under.every((v, c) => Math.abs(data[i + c] - v) <= 1.01)) pipUnderPanel++
+      }
+    }
     return {
       level: api.preview().level,
       ready: api.preview().ready,
       frames: api.state().frames,
       ground: seen.has(rgb(p.ground)),
-      player: seen.has(rgb(p.pip)),
+      player: seen.has(rgb(p.pip)) || pipUnderPanel >= 8,
+      pipUnderPanel,
     }
   })
   check(preview.level === '1-1', 'the tile view previews its focused level', JSON.stringify({ level: preview.level }))
@@ -1405,8 +1418,8 @@ try {
   })
   check(
     firstLoad.screen === 'tiles' &&
-      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '2-S', '3-1', '3-2', '4-1']) &&
-      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true, true, true, true, true, true, true, true]),
+      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '2-S', '3-1', '3-2', '3-3', '4-1']) &&
+      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true, true, true, true, true, true, true, true, true]),
     'a save holding only 1-1 renders 1-1 open and its successors locked on first load',
     JSON.stringify(firstLoad),
   )
@@ -1484,8 +1497,8 @@ try {
   )
   check(
     unlockView.screen === 'tiles' &&
-      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '2-S', '3-1', '3-2', '4-1']) &&
-      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true, true, true, true, true, true, true, true]),
+      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '2-S', '3-1', '3-2', '3-3', '4-1']) &&
+      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true, true, true, true, true, true, true, true, true]),
     'the tile view shows 1-2 unlocked immediately, with no reload',
     JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
   )
@@ -2933,7 +2946,7 @@ try {
   await keepTrace()
 
   // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower one, 2-4 and its room their own, and 1-1 the other way round.
-  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['1-1', 'world-1']]) {
+  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-2-4', 'last-departure'], ['2-4', 'last-departure'], ['3-1', 'world-3'], ['3-2', 'world-3'], ['3-3', 'world-3'], ['test-4-1', 'world-4'], ['4-1', 'world-4'], ['1-1', 'world-1']]) {
     const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
     heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
     heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
@@ -3592,6 +3605,27 @@ try {
     return { won: false, timedOut: true, steps: inputs.length }
   })
   check(run32.won && run32.echoesPlaced === 5, 'level 3-2 is cleared on five Echoes', JSON.stringify(run32))
+
+  // ---- level 3-3, driven deterministically ------------------------------------------------
+  // World 3's third level on its own scripted route: a ghost left for the Mirror-Slimes to leap to, and the warp back to it.
+  await page.goto(`${URL}?level=3-3`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const run33 = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    let echoesPlaced = 0
+    let previousEchoes = game.state().echoes
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.echoes > previousEchoes) echoesPlaced += 1
+      previousEchoes = next.echoes
+      if (next.goalReached) return { won: true, frames: i + 1, echoesPlaced, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(run33.won && run33.echoesPlaced === 4, 'level 3-3 is cleared on four Echoes', JSON.stringify(run33))
 
   // ---- the Echo refusal cue: a grounded press says why, a mid-air press still places -------
   // The operator reported "press c does not work on the current position" on the old 1-2. The rule is right
