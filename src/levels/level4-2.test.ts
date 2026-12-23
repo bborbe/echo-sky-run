@@ -82,6 +82,13 @@ describe('level 4-2, The Spillway', () => {
     }
   })
 
+  it('stands nothing where a flag flies', () => {
+    for (const d of LEVEL_META.artKit.decor ?? []) {
+      if (d.kind !== 'gauge' && d.kind !== 'lamp') continue
+      for (const col of FLAG_COLS) expect(d.col > col && d.col < col + 2.5, `${d.kind} at ${d.col} beside the flag at ${col}`).toBe(false)
+    }
+  })
+
   it('opens each gate for the Echo on its own switch, and for nothing else on the way', () => {
     const sim = createSim(parseLevel(LEVEL_4_2_ROWS), undefined, LEVEL_4_2_PROFILE.rules)
     const driver = createRouteDriver(LEVEL_4_2_ROUTE)
