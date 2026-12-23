@@ -1,9 +1,8 @@
-// Tempest Works' play layer, in the two looks the operator chooses from, as one grid of palette indices.
+// Tempest Works' play layer, inside and out, as one grid of palette indices.
 //
-// Both looks place the same parts and use the same ink names; what differs is how a part is built. By day
-// (`tempest-storm`) the solids are riveted steel, darker than the pale storm behind them, and carry the dark
-// edge of the daylit kits. By night (`tempest-night`) they are glazed tiles, lighter than the dark hall, and
-// every surface Pip can stand on carries one bright line, `lip`, as in Prism Hollow.
+// It is night in World 4, so its solids are glazed tiles lighter than the dark behind them, and every surface Pip
+// can stand on carries one bright line, `lip`, that nothing else is drawn in. A hall has a tiled back wall with
+// windows in it; without a hall the open cells stay empty and the painted night shows.
 //
 // Hazard orange stands under both ends of a floor: where the stripes are, the floor stops.
 
@@ -12,9 +11,9 @@ import { TILE } from '../../physics/constants.ts'
 import { QUESTION, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
 import { edgeColOf, hash, NO_PAD, Pen as KitPen, type KitGrid, type Pad } from './kit-grid.ts'
 import { airDistance } from './meadow.ts'
-import { NIGHT_PAINT, NIGHT_TERRAIN, STORM_PAINT, STORM_TERRAIN, type Palette } from './palette.ts'
+import { TEMPEST_PAINT, TEMPEST_TERRAIN, type Palette } from './palette.ts'
 
-type TerrainInk = keyof typeof STORM_TERRAIN
+type TerrainInk = keyof typeof TEMPEST_TERRAIN
 const DECOR_INKS = [
   'wall', 'wallLit', 'wallDark', 'wallSeam', 'frame', 'frameLit', 'frameDark', 'pipe', 'pipeLit', 'pipeDark', 'dial',
   'dialMark', 'lamp', 'lampLit', 'lampDeep', 'drip',
@@ -23,18 +22,14 @@ type DecorInk = (typeof DECOR_INKS)[number]
 type TempestInk = 'outline' | TerrainInk | DecorInk
 type Pen = KitPen<TempestInk>
 
-const TERRAIN_INKS = Object.keys(STORM_TERRAIN) as TerrainInk[]
+const TERRAIN_INKS = Object.keys(TEMPEST_TERRAIN) as TerrainInk[]
 const INKS: readonly TempestInk[] = ['outline', ...TERRAIN_INKS, ...DECOR_INKS]
 const INDEX = new Map<TempestInk, number>(INKS.map((name, i) => [name, i + 1]))
 const FIRST_DECOR = TERRAIN_INKS.length + 2
 
-/** The two colour tables of a look: what is solid, and what is only painted. */
-export const TEMPEST_TERRAIN = { 'tempest-storm': STORM_TERRAIN, 'tempest-night': NIGHT_TERRAIN } as const
-export const TEMPEST_PAINT = { 'tempest-storm': STORM_PAINT, 'tempest-night': NIGHT_PAINT } as const
-
-/** True for a kit of either look, so a painter can narrow a level's kit. */
+/** True for a kit of this look, so a painter can narrow a level's kit. */
 export function isTempest(kit: ArtKit | undefined): kit is TempestKit {
-  return kit?.name === 'tempest-storm' || kit?.name === 'tempest-night'
+  return kit?.name === 'tempest-works'
 }
 
 /** True when a grid value is a decoration colour — never a terrain one. */
@@ -42,9 +37,9 @@ export function isTempestDecorIndex(value: number): boolean {
   return value >= FIRST_DECOR
 }
 
-/** The hex of every grid value in the look's colours. Entry 0 is unused. */
-export function tempestColours(kit: TempestKit, palette: Palette): readonly string[] {
-  const own: Readonly<Record<string, string>> = { ...TEMPEST_TERRAIN[kit.name], ...TEMPEST_PAINT[kit.name] }
+/** The hex of every grid value in the level's palette. Entry 0 is unused. */
+export function tempestColours(palette: Palette): readonly string[] {
+  const own: Readonly<Record<string, string>> = { ...TEMPEST_TERRAIN, ...TEMPEST_PAINT }
   return ['#000000', palette.outline, ...INKS.slice(1).map((name) => own[name])]
 }
 
@@ -56,7 +51,7 @@ export function tempestColours(kit: TempestKit, palette: Palette): readonly stri
 const GRATING = 7
 const BAND = 15
 
-/** One tone darker, for steel and tiles far from the open air. */
+/** One tone darker, for tiles far from the open air. */
 const DARKER: Partial<Record<TerrainInk, TerrainInk>> = {
   trim: 'bodyLit', bodyLit: 'body', body: 'bodyDark', bodyDark: 'bodyDeep', bodyDeep: 'bodyDeep', panelLit: 'panel', panel: 'panelDark', panelDark: 'bodyDeep', rivet: 'bodyDark',
 }
@@ -66,35 +61,13 @@ function darken(ink: TerrainInk, steps: number): TerrainInk {
   return out
 }
 
-const PLATE_W = 48
-const PLATE_H = 32
-/** Riveted plates, some of them petrol green, some louvred: `depth` px from the nearest open air. */
-function steel(x: number, y: number, depth: number): TerrainInk {
-  const row = Math.floor(y / PLATE_H)
-  const shifted = x + (row % 2) * (PLATE_W / 2)
-  const col = Math.floor(shifted / PLATE_W)
-  const u = shifted - col * PLATE_W
-  const v = y - row * PLATE_H
-  if (u === 0 || v === 0) return 'seam'
-  const id = hash(col * 3 + 7, row * 5 + 1)
-  const steps = depth > 72 + 20 * id ? 2 : depth > 34 + 18 * id ? 1 : 0
-  const petrol = id > 0.8
-  const [lit, mid, dark]: readonly [TerrainInk, TerrainInk, TerrainInk] = petrol ? ['panelLit', 'panel', 'panelDark'] : ['bodyLit', 'body', 'bodyDark']
-  let ink: TerrainInk = mid
-  if (u === 1 || v === 1) ink = lit
-  else if (u === PLATE_W - 1 || v === PLATE_H - 1) ink = dark
-  else if (steps < 2 && (v === 5 || v === PLATE_H - 6) && (u - 5) % 12 === 0) ink = 'rivet'
-  else if (steps < 2 && (v === 6 || v === PLATE_H - 5) && (u - 5) % 12 === 0) ink = dark
-  else if (id > 0.62 && id < 0.74 && u > 10 && u < PLATE_W - 10 && v > 9 && v < PLATE_H - 9) ink = v % 4 === 0 ? 'seam' : v % 4 === 1 ? lit : mid
-  // Water has run down from the grating and left a pale track.
-  else if (depth < 30 && hash(x >> 1, 77) > 0.9 && depth < 10 + 22 * hash(x >> 1, 78)) ink = lit
-  return darken(ink, steps)
-}
-
 const GLAZE_W = 16
 const GLAZE_H = 8
-/** Glazed tiles in a running bond; one in a few is lighter or darker, and the odd one catches a light. */
-function glaze(x: number, y: number, depth: number): TerrainInk {
+/**
+ * Glazed tiles in a running bond; one in a few is lighter or darker, and the odd one catches a light. Rain runs
+ * down the `wet` ones in pale tracks.
+ */
+function glaze(x: number, y: number, depth: number, wet: boolean): TerrainInk {
   const row = Math.floor(y / GLAZE_H)
   const shifted = x + (row % 2) * (GLAZE_W / 2)
   const col = Math.floor(shifted / GLAZE_W)
@@ -106,35 +79,35 @@ function glaze(x: number, y: number, depth: number): TerrainInk {
   if (u === 0 || v === 0) return steps === 0 ? 'bodyDark' : steps === 3 ? 'bodyDeep' : 'seam'
   const ink: TerrainInk = id > 0.84 ? 'bodyLit' : id < 0.14 ? 'bodyDark' : 'body'
   if (steps === 0 && v === 2 && u > 2 && u < 7 && id > 0.5) return 'trim'
+  if (wet && hash(x, 77) > 0.9 && depth < 10 + 40 * hash(x, 78)) return steps === 0 ? 'trim' : 'bodyLit'
   return darken(ink, steps)
 }
 
 /** The grating on a floor, `ly` px under its top: bars with dark gaps, wet on top. */
-function grating(x: number, ly: number, night: boolean): TempestInk {
-  if (ly === 0) return night ? 'lip' : 'outline'
-  if (ly === 1) return night ? 'wet' : hash(x >> 2, 5) > 0.3 ? 'lip' : 'wet'
+function grating(x: number, ly: number, wet: boolean): TempestInk {
+  if (ly === 0) return 'lip'
+  // Rain stands on it in long puddles.
+  if (ly === 1) return wet && hash(x >> 4, 5) > 0.45 ? 'lip' : 'wet'
   if (ly === 2) return 'grate'
   if (ly < GRATING - 2) return x % 4 < 2 ? 'grate' : 'hole'
   return ly === GRATING - 2 ? 'grate' : 'seam'
 }
 
-/** The band under the grating: hazard stripes at a floor's end, by night a cream frieze along the rest. */
-function band(x: number, ly: number, end: boolean, night: boolean): TerrainInk | null {
+/** The band under the grating: hazard stripes at a floor's end, a cream frieze along the rest. */
+function band(x: number, ly: number, end: boolean): TerrainInk {
   const v = ly - GRATING
   const last = BAND - GRATING - 1
   if (end) {
     if (v === last) return 'seam'
-    if (!night && v === last - 1) return 'seam'
     return Math.floor((x + v) / 4) % 2 === 0 ? 'hazard' : 'hazardDark'
   }
-  if (!night) return null
   if (v === 0) return 'panelLit'
   if (v === last) return 'panelDark'
   return v >= Math.abs((x % 16) - 7.5) - 0.5 ? 'body' : 'panel'
 }
 
 /** One solid cell. Past the map's edge counts as solid, so the works run off the view instead of ending. */
-function drawSolidCell(pen: Pen, map: TileMap, col: number, row: number, air: Float32Array, night: boolean): void {
+function drawSolidCell(pen: Pen, map: TileMap, col: number, row: number, air: Float32Array, wet: boolean): void {
   const open = (c: number, r: number): boolean =>
     c >= 0 && c < map.cols && r >= 0 && r < map.rows && !isSolid(tileAt(map, c, r))
   const up = open(col, row - 1)
@@ -147,31 +120,29 @@ function drawSolidCell(pen: Pen, map: TileMap, col: number, row: number, air: Fl
       const y = row * TILE + ly
       const side = Math.min(left ? lx : TILE, right ? TILE - 1 - lx : TILE)
       const bottom = down ? TILE - 1 - ly : TILE
-      // The outer corners stay as they were: open sky by day, the back wall by night.
+      // The outer corners stay as they were: the back wall, or the open night.
       if ((up && side + ly === 0) || (down && side + bottom === 0)) continue
       if (up && ly < GRATING) {
-        pen.dot(x, y, side === 0 && ly > 0 ? 'outline' : grating(x, ly, night))
+        pen.dot(x, y, side === 0 && ly > 0 ? 'outline' : grating(x, ly, wet))
         continue
       }
       if (side === 0 || bottom === 0) {
         pen.dot(x, y, 'outline')
         continue
       }
-      const under = up && ly < BAND && bottom > 0 ? band(x, ly, left || right, night) : null
-      if (under !== null) {
-        pen.dot(x, y, under)
+      if (up && ly < BAND) {
+        pen.dot(x, y, band(x, ly, left || right))
         continue
       }
       const edge = Math.min(side, bottom)
       if (edge <= 3) {
         const lit = side <= bottom && left && lx === side
         if (edge === 3) pen.dot(x, y, 'seam')
-        else if (!night && edge === 2 && (side <= bottom ? y : x) % 8 === 4) pen.dot(x, y, 'trimLit')
         else pen.dot(x, y, edge === 1 ? (lit ? 'trimLit' : bottom < side ? 'trimDark' : 'trim') : bottom < side ? 'trimDark' : 'trim')
         continue
       }
       const depth = air[y * map.cols * TILE + Math.max(0, Math.min(map.cols * TILE - 1, x))]
-      pen.dot(x, y, night ? glaze(x, y, depth) : steel(x, y, depth))
+      pen.dot(x, y, glaze(x, y, depth, wet))
     }
   }
 }
@@ -242,14 +213,26 @@ function onBar(w: number, h: number, arch: boolean, u: number, v: number): boole
   return h - v > 8 && (Math.floor(v - from) % 28 === 27 || Math.floor(v - from) % 28 === 0) && v - from > 4
 }
 
-/** The night's back wall: large slate blocks, close in tone, so nothing on it asks to be looked at. */
+/** The back wall: square slate tiles laid one over the other, close in tone, a dull shine on a few. */
+const SLATE = 16
 function slate(x: number, y: number): DecorInk {
-  const row = Math.floor(y / 16)
-  const shifted = x + (row % 2) * 16
-  const col = Math.floor(shifted / 32)
-  if (shifted - col * 32 === 0 || y - row * 16 === 0) return 'wallSeam'
+  const col = Math.floor(x / SLATE)
+  const row = Math.floor(y / SLATE)
+  const u = x - col * SLATE
+  const v = y - row * SLATE
+  if (u === 0 || v === 0) return 'wallSeam'
   const id = hash(col * 5 + 2, row * 7 + 3)
-  return id > 0.88 ? 'wallLit' : id < 0.2 ? 'wallDark' : 'wall'
+  if (id > 0.62 && (v === 2 ? u > 2 && u < 8 : u === 2 && v > 2 && v < 6)) return 'wallLit'
+  return id > 0.93 ? 'wallLit' : id < 0.16 ? 'wallDark' : 'wall'
+}
+
+/** An ornamental band along the wall, `v` px under its top: dull cream lozenges between two lines. */
+const COURSE = 11
+function course(x: number, v: number): DecorInk {
+  if (v === 0 || v === COURSE - 1) return 'frame'
+  if (v === 1 || v === COURSE - 2) return 'frameDark'
+  const d = Math.abs((x % 16) - 7.5) * 0.55 + Math.abs(v - 5)
+  return d < 1.6 ? 'frameLit' : d < 3.6 ? 'frame' : 'wallDark'
 }
 
 /** The wall's ink in a pit: darker row by row, in a fine weave, until nothing of the wall is left. */
@@ -259,13 +242,10 @@ function sunk(pit: TempestHall['pit'], x: number, y: number): DecorInk | null {
   return depth > 0.75 ? 'frameDark' : depth > 0.45 ? 'wallSeam' : depth > 0.15 ? 'wallDark' : null
 }
 
-/** A fluted pillar's cross section by night, and the plain iron upright of the day. */
+/** A fluted pillar's cross section. */
 const PILLAR: readonly DecorInk[] = ['frameDark', 'frame', 'frameLit', 'frame', 'wallLit', 'frame', 'wallLit', 'frame', 'wallLit', 'frame', 'wallLit', 'wallDark', 'frameDark']
-const UPRIGHT: readonly DecorInk[] = ['frameLit', 'frame', 'wallDark', 'frame', 'frameDark']
-/** Rows between two girders of the day's iron frame. */
-const GIRDER = 5
 
-function drawHall(pen: Pen, map: TileMap, hall: TempestHall, night: boolean): void {
+function drawHall(pen: Pen, map: TileMap, hall: TempestHall): void {
   const x0 = hall.fromCol * TILE
   const x1 = (hall.toCol + 1) * TILE
   const y0 = hall.fromRow * TILE
@@ -274,30 +254,11 @@ function drawHall(pen: Pen, map: TileMap, hall: TempestHall, night: boolean): vo
   const put = (x: number, y: number, ink: DecorInk): void => {
     if (x >= x0 && x < x1 && y >= y0 && y < y1 && inOpen(x, y)) pen.dot(x, y, ink)
   }
-  if (night) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) put(x, y, sunk(hall.pit, x, y) ?? slate(x, y))
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) put(x, y, sunk(hall.pit, x, y) ?? slate(x, y))
+  for (const row of hall.courses ?? []) for (let v = 0; v < COURSE; v++) for (let x = x0; x < x1; x++) put(x, row * TILE + v, course(x, v))
   const posts = (hall.posts ?? []).map((col) => Math.round(col * TILE))
-  if (!night) {
-    // The iron frame: girders, and a cross of thin rods in every bay between two uprights.
-    for (let row = hall.toRow + 1 - GIRDER; row > hall.fromRow; row -= GIRDER) {
-      for (let x = x0; x < x1; x++) [...'0123'].forEach((_, j) => put(x, row * TILE + j, j === 0 ? 'frameLit' : j === 3 ? 'frameDark' : 'frame'))
-    }
-    for (let i = 1; i < posts.length; i++) {
-      const w = posts[i] - posts[i - 1]
-      for (let row = hall.toRow + 1; row > hall.fromRow; row -= GIRDER) {
-        const h = GIRDER * TILE
-        for (let t = 0; t <= h; t++) {
-          const u = Math.round((t / h) * w)
-          for (const x of [posts[i - 1] + u, posts[i] - u]) {
-            put(x, row * TILE - t, 'wall')
-            put(x + 1, row * TILE - t, 'wallDark')
-          }
-        }
-      }
-    }
-  }
-  const section = night ? PILLAR : UPRIGHT
   for (const at of posts) {
-    for (let y = y0; y < y1; y++) section.forEach((ink, i) => put(at + i - (section.length >> 1), y, ink))
+    for (let y = y0; y < y1; y++) PILLAR.forEach((ink, i) => put(at + i - (PILLAR.length >> 1), y, ink))
   }
   for (const w of hall.windows ?? []) drawWindow(pen, put, w, inOpen)
 }
@@ -313,7 +274,7 @@ function drawWindow(pen: Pen, put: (x: number, y: number, ink: DecorInk) => void
       const part = windowPart(w, h, arch, u, v)
       if (part === 'out') continue
       if (part === 'in') {
-        if (onBar(w, h, arch, u, v)) put(x + u, y + v, 'frameDark')
+        if (win.open !== true && onBar(w, h, arch, u, v)) put(x + u, y + v, 'frameDark')
         else if (inOpen(x + u, y + v)) pen.wipe(x + u, y + v)
         continue
       }
@@ -383,13 +344,124 @@ function drawPipe(pen: Pen, points: readonly (readonly [number, number])[]): voi
   }
 }
 
+/** How far a pendant's shade reaches to each side, and how tall it is. */
+const SHADE_R = 13
+export const SHADE_H = 9
+/** An enamel shade on a rod, cream inside, with its bulb below the rim. */
+function drawPendant(pen: Pen, x: number, top: number, drop: number): void {
+  pen.rect(x, top, 1, drop, 'pipeDark')
+  pen.rect(x + 1, top, 1, drop, 'pipe')
+  const y = top + drop
+  for (let j = 0; j < SHADE_H; j++) {
+    const half = j < 2 ? 2 : Math.round(SHADE_R * Math.sqrt((j - 1) / (SHADE_H - 2)))
+    for (let i = -half; i <= half; i++) pen.dot(x + i, y + j, j === SHADE_H - 1 ? 'lampLit' : i < -half * 0.4 ? 'pipeLit' : i > half * 0.5 ? 'pipeDark' : 'pipe')
+  }
+  for (let j = 0; j < 3; j++) for (let i = -3 + j; i <= 3 - j; i++) pen.dot(x + i, y + SHADE_H + j, j === 2 ? 'lamp' : 'lampLit')
+}
+
+/** The bolt of the works' sign, as corners in shares of its reach. */
+const BOLT: readonly (readonly [number, number])[] = [[0.16, -0.66], [-0.4, 0.1], [-0.05, 0.1], [-0.2, 0.68], [0.42, -0.14], [0.06, -0.14]]
+function inBolt(u: number, v: number): boolean {
+  let inside = false
+  for (let i = 0, j = BOLT.length - 1; i < BOLT.length; j = i++) {
+    const [ax, ay] = BOLT[i]
+    const [bx, by] = BOLT[j]
+    if (ay > v !== by > v && u < ((bx - ax) * (v - ay)) / (by - ay) + ax) inside = !inside
+  }
+  return inside
+}
+/** The sign: small stones of the wall's own colours, and the pale bolt. */
+function drawEmblem(pen: Pen, cx: number, cy: number, r: number): void {
+  for (let y = -r; y <= r; y++) {
+    for (let x = -r; x <= r; x++) {
+      // One stone is three px wide, and a joint one; what it shows is decided at its middle.
+      const u = Math.floor(x / 4) * 4 + 2
+      const v = Math.floor(y / 4) * 4 + 2
+      const d = Math.hypot(u, v) / r
+      if (Math.hypot(x, y) > r) continue
+      const joint = ((x % 4) + 4) % 4 === 0 || ((y % 4) + 4) % 4 === 0
+      // The bolt is one piece, set into the stones: broken up into them it would read as a cross.
+      if (inBolt((x / r) * 1.02, (y / r) * 1.02)) pen.dot(cx + x, cy + y, 'dial')
+      else if (inBolt(((x - 1) / r) * 1.02, ((y - 1) / r) * 1.02)) pen.dot(cx + x, cy + y, 'frameDark')
+      else if (joint) pen.dot(cx + x, cy + y, 'wallSeam')
+      else pen.dot(cx + x, cy + y, d > 0.84 ? 'frameLit' : d > 0.72 ? 'frameDark' : 'pipe')
+    }
+  }
+}
+
+/** A great pressure dial: a dull face, marks round it, the last ones orange, and its needle at rest. */
+function drawDial(pen: Pen, cx: number, cy: number, r: number): void {
+  for (let y = -r; y <= r; y++) {
+    for (let x = -r; x <= r; x++) {
+      const d = Math.hypot(x, y)
+      if (d > r + 0.3) continue
+      const a = Math.atan2(-y, x)
+      const k = (a / Math.PI) * 6
+      const mark = d > r * 0.66 && d < r * 0.8 && a > -0.5 && Math.abs(k - Math.round(k)) * d < 1.6
+      pen.dot(cx + x, cy + y, d > r - 1.2 ? 'frameDark' : d > r - 4 ? (x + y < 0 ? 'pipeLit' : 'pipe') : d > r - 5 ? 'frameDark' : mark ? (a < 0.6 ? 'lamp' : 'dial') : 'pipeDark')
+    }
+  }
+  for (let t = -r * 0.2; t < r * 0.62; t += 0.5) for (const w of [0, 1]) pen.dot(cx - t * 0.55 + w, cy - t * 0.83, 'dial')
+  pen.rect(cx - 2, cy - 2, 5, 5, 'pipeLit')
+}
+
+/** A lattice mast, three ringed insulators, and the ball that the lightning looks for. */
+function drawCollector(pen: Pen, x: number, foot: number, height: number): void {
+  const top = foot - height + 34
+  const wide = (y: number): number => Math.round(2 + ((y - top) / (foot - top)) * 9)
+  for (let y = top; y < foot; y++) {
+    const w = wide(y)
+    pen.dot(x - w, y, 'pipeLit')
+    pen.dot(x - w + 1, y, 'pipe')
+    pen.dot(x + w, y, 'pipeDark')
+    pen.dot(x + w - 1, y, 'pipe')
+    const t = ((y - top) % 14) / 14
+    pen.dot(x - w + t * 2 * w, y, 'pipe')
+    pen.dot(x + w - t * 2 * w, y, 'pipeDark')
+    if ((y - top) % 14 === 0) pen.rect(x - w, y, 2 * w, 1, 'pipe')
+  }
+  for (let i = 0; i < 3; i++) {
+    const w = 9 - i * 2
+    pen.rect(x - w, top - 4 - i * 6, 2 * w + 1, 2, 'pipeLit')
+    pen.rect(x - w, top - 2 - i * 6, 2 * w + 1, 1, 'pipeDark')
+    pen.rect(x - 1, top - 1 - i * 6, 3, 3, 'pipe')
+  }
+  const cy = foot - height + 7
+  for (let j = -7; j <= 7; j++) for (let i = -7; i <= 7; i++) if (Math.hypot(i, j) < 7.3) pen.dot(x + i, cy + j, Math.hypot(i, j) > 6.2 ? 'pipeDark' : Math.hypot(i + 2.5, j + 2.5) < 1.8 ? 'dial' : i + j < 3 ? 'pipeLit' : 'pipe')
+}
+
+/** Rows of small fields, each with a lit glass or a little dial. */
+function drawSwitchboard(pen: Pen, x: number, y: number, w: number): void {
+  const h = 2 * TILE
+  pen.rect(x, y, w, h, 'frameDark')
+  pen.rect(x + 1, y + 1, w - 2, h - 2, 'pipeDark')
+  pen.rect(x + 1, y + 1, w - 2, 1, 'pipeLit')
+  for (let j = 0; j < 2; j++) {
+    for (let i = 0; (i + 1) * 12 < w; i++) {
+      const fx = x + 4 + i * 12
+      const fy = y + 5 + j * 13
+      const id = hash(i + x, j + y)
+      pen.rect(fx, fy, 9, 9, 'frameDark')
+      if (id > 0.55) {
+        pen.rect(fx + 2, fy + 2, 5, 5, 'dial')
+        pen.rect(fx + 4, fy + 3, 1, 3, 'dialMark')
+      } else pen.rect(fx + 3, fy + 3, 3, 3, id > 0.3 ? 'lampLit' : id > 0.14 ? 'lamp' : 'pipe')
+    }
+  }
+}
+
 function drawDecor(pen: Pen, d: TempestDecor): void {
   if (d.kind === 'pipe') {
     drawPipe(pen, d.points)
     return
   }
   const x = Math.round(d.col * TILE)
-  if (d.kind === 'gauge') drawGauge(pen, x, d.floorRow * TILE, d.height)
+  if (d.kind === 'pendant') drawPendant(pen, x, d.row * TILE, d.drop)
+  else if (d.kind === 'emblem') drawEmblem(pen, x, Math.round(d.row * TILE), d.reach)
+  else if (d.kind === 'dial') drawDial(pen, x, Math.round(d.row * TILE), d.reach)
+  else if (d.kind === 'collector') drawCollector(pen, x, d.floorRow * TILE, d.height)
+  else if (d.kind === 'board') drawSwitchboard(pen, x, Math.round(d.row * TILE), Math.round(d.tiles * TILE))
+  else if (d.kind === 'gauge') drawGauge(pen, x, d.floorRow * TILE, d.height)
   else if (d.kind === 'lamp') {
     const foot = d.floorRow * TILE
     pen.rect(x - 1, foot - d.height, 1, d.height, 'pipeLit')
@@ -405,16 +477,16 @@ function drawDecor(pen: Pen, d: TempestDecor): void {
 
 /** The level's whole static play layer: halls and decoration first, so a solid's own edge is always on top. */
 export function tempestGrid(map: TileMap, kit: TempestKit, pad: Pad = NO_PAD): KitGrid {
-  const night = kit.name === 'tempest-night'
+  const wet = kit.setting === 'roof'
   const pen: Pen = new KitPen((map.cols + pad.left + pad.right) * TILE, map.rows * TILE, INDEX, pad.left * TILE, 0)
-  for (const hall of kit.halls ?? []) drawHall(pen, map, hall, night)
+  for (const hall of kit.halls ?? []) drawHall(pen, map, hall)
   for (const d of kit.decor ?? []) if (d.kind === 'pipe') drawDecor(pen, d)
   for (const d of kit.decor ?? []) if (d.kind !== 'pipe') drawDecor(pen, d)
   const air = airDistance(map)
   for (let row = 0; row < map.rows; row++) {
     for (let col = -pad.left; col < map.cols + pad.right; col++) {
       const ch = tileAt(map, edgeColOf(col, map.cols), row)
-      if (ch !== QUESTION && isSolid(ch)) drawSolidCell(pen, map, col, row, air, night)
+      if (ch !== QUESTION && isSolid(ch)) drawSolidCell(pen, map, col, row, air, wet)
     }
   }
   for (const pane of kit.panes ?? []) drawPane(pen, pane)

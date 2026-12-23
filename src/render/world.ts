@@ -115,7 +115,7 @@ import {
   waterfallGrid,
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
-import { HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, NIGHT_PAINT, PRISM_PAINT, PRISM_TERRAIN, STORM_PAINT, type InkName, type Palette } from './art/palette.ts'
+import { HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -129,7 +129,7 @@ import {
   PISTON_ROTOR_SWEEP_X,
   WINDMILL_SPIN_FRAMES,
 } from './art/props.ts'
-import { TEMPEST_TERRAIN, isTempest, tempestColours, tempestGrid } from './art/tempest.ts'
+import { isTempest, tempestColours, tempestGrid } from './art/tempest.ts'
 import { tileMask, tileShape } from './art/tiles.ts'
 import { bake, paint, type Baked } from './atlas.ts'
 import type { NearMill } from './background.ts'
@@ -140,7 +140,7 @@ import { drawDoorWires } from './door-wire.ts'
 import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
-import { TempestArt, drawRiseBoard, drawTempestAir } from './tempest-draw.ts'
+import { TempestArt, drawRiseBoard, drawTempestForce } from './tempest-draw.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
 
@@ -948,21 +948,13 @@ const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
     keySide: PRISM_PAINT.violet,
     arrow: PRISM_PAINT.roseDeep,
   },
-  'tempest-storm': {
-    post: TEMPEST_TERRAIN['tempest-storm'].trimDark,
-    postLit: TEMPEST_TERRAIN['tempest-storm'].trimLit,
-    face: STORM_PAINT.dial,
-    seam: STORM_PAINT.stackDeep,
-    keySide: TEMPEST_TERRAIN['tempest-storm'].trim,
-    arrow: STORM_PAINT.lampDeep,
-  },
-  'tempest-night': {
-    post: TEMPEST_TERRAIN['tempest-night'].glassFrame,
-    postLit: TEMPEST_TERRAIN['tempest-night'].trimLit,
-    face: NIGHT_PAINT.dial,
-    seam: NIGHT_PAINT.stack,
-    keySide: TEMPEST_TERRAIN['tempest-night'].trim,
-    arrow: NIGHT_PAINT.lampDeep,
+  'tempest-works': {
+    post: TEMPEST_TERRAIN.glassFrame,
+    postLit: TEMPEST_TERRAIN.trimLit,
+    face: TEMPEST_PAINT.dial,
+    seam: TEMPEST_PAINT.stack,
+    keySide: TEMPEST_TERRAIN.trim,
+    arrow: TEMPEST_PAINT.lampDeep,
   },
 }
 
@@ -1682,7 +1674,7 @@ export function kitGrid(
     : isPrism(kit)
       ? { grid: prismGrid(map, kit, pad), colours: prismColours(palette) }
       : isTempest(kit)
-        ? { grid: tempestGrid(map, kit, pad), colours: tempestColours(kit, palette) }
+        ? { grid: tempestGrid(map, kit, pad), colours: tempestColours(palette) }
         : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
 }
 
@@ -3094,7 +3086,7 @@ export class WorldPainter {
         if (ch === MOVING_WALL && slabs) continue
         if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, state, state.juice.reducedMotion) === true) continue
         if (ch === GOAL && state.hideGoal === true) continue
-        if (isTempest(this.kit) && drawTempestAir(ctx, this.kit, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames)) continue
+        if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames)) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)
           continue
@@ -3191,7 +3183,7 @@ export class WorldPainter {
       return
     }
     if (isTempest(kit)) {
-      drawRiseBoard(ctx, kit, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, state.juice.reducedMotion ? null : state.frames, BOARD_PAINTS[kit.name])
+      drawRiseBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, state.juice.reducedMotion ? null : state.frames, BOARD_PAINTS[kit.name])
       return
     }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
@@ -3931,7 +3923,9 @@ export class WorldPainter {
     ctx.globalAlpha = 1
 
     const ring = this.rings[litSegments(echo.life)]
-    ctx.drawImage(ring, x + Math.round((echo.w - RING_SIZE) / 2), gy - RING_SIZE - 1)
+    const ringX = x + Math.round((echo.w - RING_SIZE) / 2)
+    this.tempest?.drawRingPlate(ctx, ringX + (RING_SIZE - 1) / 2, gy - RING_SIZE - 1 + (RING_SIZE - 1) / 2, (RING_SIZE - 1) / 2 + 1)
+    ctx.drawImage(ring, ringX, gy - RING_SIZE - 1)
   }
 
   private drawEffects(ctx: CanvasRenderingContext2D, camY: number, juice: Juice): void {

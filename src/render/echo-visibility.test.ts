@@ -24,7 +24,7 @@ function contrast(a: string, b: string): number {
 }
 
 /** The skies an edge of dark glass cannot stand out against: there the glass itself has to, by the same limit. */
-const DARK_KITS: readonly string[] = ['kit prism-hollow', 'kit tempest-night']
+const DARK_KITS: readonly string[] = ['kit prism-hollow', 'kit tempest-works']
 
 describe('Echo visibility', () => {
   // Play gate 2: "the ghost platforms are strange ... i can no see them". The Echo was pale blue on
@@ -51,8 +51,8 @@ describe('Echo visibility', () => {
     }
   })
 
-  it('draws glass that glows against the dark skies of Prism Hollow and of Tempest Works by night', () => {
-    // A cavern and a night: a dark edge is lost on them, so the Echo's own cyan has to carry it.
+  it('draws glass that glows against the dark skies of Prism Hollow and of Tempest Works', () => {
+    // A cavern and World 4's night: a dark edge is lost on them, so the Echo's own cyan has to carry it.
     const dark = allPalettes().filter((p) => DARK_KITS.includes(p.id))
     expect(dark).toHaveLength(DARK_KITS.length)
     for (const { id, sky } of dark) {

@@ -13,10 +13,9 @@ import { findLevel } from './catalogue.ts'
 import { findTestRoom } from './test-rooms.ts'
 
 /**
- * Every kit the renderer can draw: World 1's, Brasswater Harbour's, Prism Hollow's, and for now two looks for
- * Tempest Works. One of those two goes once the operator has chosen.
+ * Every kit the renderer can draw: World 1's, Brasswater Harbour's, Prism Hollow's and Tempest Works'.
  */
-export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour' | 'prism-hollow' | 'tempest-storm' | 'tempest-night'
+export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour' | 'prism-hollow' | 'tempest-works'
 
 /** A rectangle of whole tiles, corners inclusive. */
 export interface TileRegion {
@@ -617,16 +616,19 @@ export interface HallWindow {
   readonly tiles: number
   readonly height: number
   readonly arch?: boolean
+  /** No glazing bars: an opening one could fly out of. */
+  readonly open?: boolean
 }
 
 /**
- * The inside of a building: its back wall, drawn in the open cells of the region alone. By day it is an open iron
- * frame, by night a tiled wall with windows. `posts` are the columns, in tiles, of its uprights.
+ * The inside of a building: its tiled back wall, drawn in the open cells of the region alone. `posts` are the
+ * columns, in tiles, of its pillars, and `courses` the rows of the ornamental bands that run along the wall.
  */
 export interface TempestHall extends TileRegion {
   readonly posts?: readonly number[]
+  readonly courses?: readonly number[]
   readonly windows?: readonly HallWindow[]
-  /** A hole without a floor: by night the back wall sinks into the dark there, so it never reads as ground. */
+  /** A hole without a floor: the back wall sinks into the dark there, so it never reads as ground. */
   readonly pit?: TileRegion
 }
 
@@ -640,9 +642,19 @@ export type TempestDecor =
   | { readonly kind: 'walllamp'; readonly col: number; readonly row: number }
   /** A pipe along its corner points, with a flange at each. `leaks` are the columns where a level stretch of it drips. */
   | { readonly kind: 'pipe'; readonly points: readonly TilePoint[]; readonly leaks?: readonly number[] }
+  /** A lamp under an enamel shade, `drop` px down a rod from the top of row `row`; its light falls on the wall below. */
+  | { readonly kind: 'pendant'; readonly col: number; readonly row: number; readonly drop: number }
+  /** The sign of the works in mosaic on a back wall, a bolt of lightning in a ring: its middle, its reach in px. */
+  | { readonly kind: 'emblem'; readonly col: number; readonly row: number; readonly reach: number }
+  /** A lightning collector on a roof, `height` px to its ball: a lattice mast with ringed insulators. */
+  | { readonly kind: 'collector'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /** A large pressure dial on a back wall: its middle, its reach in px. */
+  | { readonly kind: 'dial'; readonly col: number; readonly row: number; readonly reach: number }
+  /** A switchboard on a back wall, `tiles` wide and two high, a small lit glass in every field: its upper left corner. */
+  | { readonly kind: 'board'; readonly col: number; readonly row: number; readonly tiles: number }
 
 /** A closed, lit window in the face of a solid wall. It has a frame and bars, so it is no way in. */
-export type LitPane = Omit<HallWindow, 'arch'>
+export type LitPane = Omit<HallWindow, 'arch' | 'open'>
 
 /** The wheel of a fan, set into solid wall: its hub in tiles, its reach in px. It turns with the air the fan moves. */
 export interface FanWheel {
@@ -664,11 +676,16 @@ export interface FanSignal {
 export type LightShaft = TileRegion
 
 /**
- * World 4's look, Tempest Works, in the two versions the operator chooses from: `tempest-storm` stands outside by
- * day under a breaking storm, `tempest-night` is the tiled inside of the works at night. Both place the same parts.
+ * World 4's look, Tempest Works: a works at night, drawn inside or out. Inside (`halls`) a level gives its rooms a back
+ * wall, and the storm stands in the windows. Outside (`setting: 'roof'`) the same storm is all round: the roofs are
+ * wet, and the works' other roofs with their lit windows stand close behind.
+ *
+ * The world's other forces (water, belts, saws, doors) are still drawn as every plain room draws them.
  */
 export interface TempestKit {
-  readonly name: 'tempest-storm' | 'tempest-night'
+  readonly name: 'tempest-works'
+  /** Absent is the inside of the works. */
+  readonly setting?: 'roof'
   readonly horizon?: Pick<Horizon, 'sink'>
   readonly halls?: readonly TempestHall[]
   readonly panes?: readonly LitPane[]

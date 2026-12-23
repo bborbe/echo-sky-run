@@ -1,4 +1,4 @@
-// Test room "UPDRAFT" — the plain layout of level 4-1, which opens World 4. Until now an Echo stayed where
+// Test room "UPDRAFT" — level 4-1's layout in World 4's look, which opens World 4. Until now an Echo stayed where
 // it was left; here the wind moves it, with Pip on it. Loaded from `?level=test-4-1`.
 //
 //   1. a low updraft: an Echo left in it floats up beside a slab with a Relic Coin. Nothing can hurt. The
@@ -31,6 +31,8 @@
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c' Relic
 // Coin, 't' Steam-Turtle, 'w' Gust-Wing, '^' updraft, 'E' fan that starts to the right.
+
+import type { FanSignal, FanWheel, HallWindow, LightShaft, LitPane, TempestKit } from '../art-kit.ts'
 
 const COLS = 152
 const ROWS = 40
@@ -159,8 +161,102 @@ function buildRows(): readonly string[] {
 /** The rows the test-room loader reads. */
 export const LEVEL_ROWS = buildRows()
 
-/** The room's id and name. A plain static Echo: World 4 is about the wind that moves it. */
+/** Step 4's fan in the wall of its bank, and step 5's in the wall across the pit. Wheel and signal both show from where he waits and from the ride. */
+const WHEELS: readonly FanWheel[] = [
+  { col: 84.5, row: HALL_BANK + 7, reach: 28 },
+  { col: 107, row: FAR_BANK + 11.2, reach: 38 },
+]
+const SIGNALS: readonly FanSignal[] = [
+  { col: 82.7, row: HALL_BANK + 9.6 },
+  { col: 104.8, row: FAR_BANK + 6.9 },
+]
+
+/** Lit windows all the way up beside the last ride, along the wall under the flag, and a few on the way. */
+const PANES: readonly LitPane[] = [
+  ...[49.2, 51.4].map((col) => ({ col, row: 22.2, tiles: 1.5, height: 2.8 })),
+  ...[112.4, 115, 117.6].map((col) => ({ col, row: FAR_BANK + 2.2, tiles: 1.5, height: 2.4 })),
+  ...[1.4, 5.6, 10.4].map((row) => ({ col: 127, row, tiles: 1.9, height: 3 })),
+  ...[1.4, 5.6].map((row) => ({ col: 130.7, row, tiles: 1.9, height: 3 })),
+  ...[139.2, 142.2, 145.2, 148.2].map((col) => ({ col, row: SHAFT_TOP + 1.7, tiles: 1.9, height: 2.9 })),
+]
+
+/** From the open sky down to the shaft's foot. */
+const LIGHT: LightShaft = { fromCol: 134, toCol: 137, fromRow: 0, toRow: SHAFT_FOOT - 1 }
+
+/** Tall arched windows: their left edges, and the row, width and height they share. */
+const arches = (cols: readonly number[], row: number, tiles: number, height: number): readonly HallWindow[] =>
+  cols.map((col) => ({ col, row, tiles, height, arch: true }))
+
+const ART_KIT: TempestKit = {
+  name: 'tempest-works',
+  horizon: { sink: 0.1 },
+  halls: [
+    {
+      fromCol: 1, toCol: 150, fromRow: 0, toRow: 39,
+      pit: { fromCol: 98, toCol: 103, fromRow: FAN_GROUND - 2, toRow: 39 },
+      courses: [9.6, 34.6],
+      posts: [10.6, 20.6, 30.6, 48.4, 55.8, 63.6, 74.9, 111, 118.4],
+      windows: [
+        // The first hall, two rows of them: one from the floor, one from the slab and the tower's height.
+        ...arches([2.6, 12.6, 22.6, 32.6], 27.4, 6, 7.4),
+        ...arches([2.6, 12.6, 22.6, 32.6], 12.6, 6, 11.4),
+        // The tower, and the steps down behind it.
+        ...arches([43], 18.6, 4, 8.6),
+        ...arches([43], 5, 4, 10.6),
+        ...arches([49.6], 5.6, 5, 11.6),
+        ...arches([57], 9.6, 5.4, 12.4),
+        // The fan's hall: as tall as a church.
+        ...arches([68, 76.1], 17.6, 5.6, 15.4),
+        ...arches([83], 8.6, 5, 11.6),
+        // Over the pit, and high above its roof.
+        ...arches([96.6], 20.8, 6, 9.8),
+        ...arches([91.8, 98.2], 3.6, 5.4, 11.4),
+        ...arches([105, 112.6, 119.6], 3.6, 4.8, 11.2),
+        // The last shaft: a window with the coin, one over the other beside the ride, and at the top an open one and a wall of glass.
+        { col: 130.8, row: 17, tiles: 2.4, height: 2.6 },
+        { col: 138.4, row: 17, tiles: 2.4, height: 2.6 },
+        { col: 131.3, row: 10.3, tiles: 2.4, height: 2.7 },
+        { col: 134.6, row: 12.9, tiles: 2.8, height: 2.6 },
+        { col: 134.6, row: 9.6, tiles: 2.8, height: 2.6 },
+        { col: 134, row: 0, tiles: 4, height: 8.8, open: true },
+        { col: 138.7, row: 0.4, tiles: 11.7, height: 8.4 },
+      ],
+    },
+  ],
+  panes: PANES,
+  wheels: WHEELS,
+  signals: SIGNALS,
+  light: LIGHT,
+  decor: [
+    { kind: 'emblem', col: 93, row: 17, reach: 30 },
+    { kind: 'emblem', col: 71, row: 12.2, reach: 30 },
+    { kind: 'emblem', col: 78.9, row: 12.2, reach: 30 },
+    { kind: 'pendant', col: 61, row: 0, drop: 340 },
+    { kind: 'board', col: 91.3, row: 27.4, tiles: 2.6 },
+    { kind: 'pendant', col: 95.2, row: 25, drop: 12 },
+    { kind: 'dial', col: 87.5, row: 23.7, reach: 20 },
+    { kind: 'pipe', points: [[1, 25.6], [41, 25.6]], leaks: [21.4, 34] },
+    { kind: 'walllamp', col: 10.6, row: 29.4 },
+    { kind: 'walllamp', col: 20.6, row: 29.4 },
+    { kind: 'walllamp', col: 30.6, row: 29.4 },
+    { kind: 'gauge', col: 25.6, floorRow: GROUND, height: 22 },
+    { kind: 'walllamp', col: 48.4, row: 15.6 },
+    { kind: 'gauge', col: 56.4, floorRow: RIGHT_LEDGE + 4, height: 22 },
+    { kind: 'walllamp', col: 63.6, row: 24.6 },
+    { kind: 'pipe', points: [[67, 15.6], [81.9, 15.6]], leaks: [70] },
+    { kind: 'walllamp', col: 74.9, row: 25 },
+    { kind: 'gauge', col: 73, floorRow: GROUND, height: 26 },
+    { kind: 'gauge', col: 93.6, floorRow: FAN_GROUND, height: 26 },
+    { kind: 'walllamp', col: 118.4, row: 9.6 },
+    { kind: 'gauge', col: 113.6, floorRow: FAR_BANK, height: 24 },
+    { kind: 'gauge', col: 122.7, floorRow: SHAFT_FOOT, height: 24 },
+    { kind: 'gauge', col: 149.4, floorRow: SHAFT_TOP, height: 26 },
+  ],
+}
+
+/** The room's id, name and look. A plain static Echo: World 4 is about the wind that moves it. */
 export const LEVEL_META = {
   id: 'test-4-1',
   name: 'UPDRAFT',
+  artKit: ART_KIT,
 } as const

@@ -551,114 +551,10 @@ export const HARBOUR_TERRAIN = {
 } as const
 
 /**
- * World 4, Tempest Works, by day: a storm that is breaking up. Slate steel and petrol panels under a pale light;
- * hazard orange marks edges and warnings and nothing else.
+ * World 4's shared look, Tempest Works: the night shift. Halls of dark slate tile with petrol green blocks and a
+ * cream frieze, warm lamps, and the storm moonlit in tall windows; outside, the same night over wet roofs.
  */
-export const STORM_THEME: LevelTheme = {
-  ink: {
-    outline: '#12202B',
-    grassLip: '#12202B',
-    grass: '#86A5B1',
-    grassLit: '#F1FBF5',
-    earth: '#45677F',
-    earthDark: '#2A4256',
-    earthLight: '#5C8199',
-    earthPale: '#A6C5D0',
-    pebble: '#93B1BE',
-    brass: '#E0AC38',
-    copper: '#C4602F',
-  },
-  sky: {
-    top: '#5D8AA5',
-    mid: '#9CC4CA',
-    horizon: '#F3F3D2',
-    sunGlow: '#FFF6CF',
-    cloud: '#F4FAF4',
-    farIsland: '#A9C6CE',
-    farIslandShade: '#93B4C0',
-    hill: '#8DB4B8',
-    hillShade: '#7CA5AC',
-    ruin: '#C5D7D6',
-    bush: '#7FAAAE',
-    bushShade: '#6F9BA2',
-    haze: '#C9DEDB',
-  },
-}
-
-/** The day look's scenery paint, light enough for the Echo's dark edge like every daylit kit's. */
-export const STORM_PAINT = {
-  wall: '#B4CBD1',
-  wallLit: '#D2E1E1',
-  wallDark: '#9DB8C1',
-  wallSeam: '#A7C0C7',
-  frame: '#8FAEBD',
-  frameLit: '#C2D7DC',
-  frameDark: '#7C9DAF',
-  pipe: '#7FA3B4',
-  pipeLit: '#BBD3D9',
-  pipeDark: '#6B8FA3',
-  dial: '#F8FDF7',
-  dialMark: '#67889C',
-  lamp: '#FF9F45',
-  lampLit: '#FFE3B1',
-  lampDeep: '#D9772E',
-  drip: '#DFF6F3',
-
-  // the storm and what stands under it
-  cloudDeep: '#688AA1',
-  cloudDark: '#7593A8',
-  cloudMid: '#95B1BF',
-  cloudPale: '#C3D7DB',
-  cloudLit: '#EDF5EF',
-  ray: '#FFFBE2',
-  stackLit: '#DCE8E4',
-  stack: '#A9C4CB',
-  stackShade: '#83A5B2',
-  stackDeep: '#6E93A4',
-  farLit: '#CFE0DF',
-  far: '#B3CDD1',
-  farShade: '#9DBDC5',
-  band: '#EBA873',
-  damLit: '#D7E2DE',
-  dam: '#B0C6CA',
-  damShade: '#8FABB5',
-  waterLit: '#F7FEFB',
-  water: '#BFE3E0',
-  waterDeep: '#8CC4C6',
-  bolt: '#FFFFF6',
-} as const
-
-/** The day look's solids: riveted steel under a wet grating. Every solid keeps the dark edge. */
-export const STORM_TERRAIN = {
-  lip: '#F1FBF6',
-  wet: '#B7D3D8',
-  grate: '#86A5B2',
-  hole: '#1A2B36',
-  body: '#44667F',
-  bodyLit: '#4F738C',
-  bodyDark: '#395870',
-  bodyDeep: '#2C465C',
-  seam: '#223748',
-  panel: '#2F7472',
-  panelLit: '#3C827E',
-  panelDark: '#286566',
-  rivet: '#7FA0B1',
-  hazard: '#F28430',
-  hazardDark: '#22313D',
-  glass: '#FFD27D',
-  glassLit: '#FFF2C4',
-  glassFrame: '#1E3140',
-  bore: '#101D27',
-  trim: '#6C93A8',
-  trimLit: '#A5C4CF',
-  trimDark: '#2B4357',
-} as const
-
-/**
- * World 4, Tempest Works, by night: the inside of the works. The hall is dark slate, its tiled blocks are petrol
- * green with a cream frieze, and the storm stands moonlit in the windows.
- */
-export const NIGHT_THEME: LevelTheme = {
+export const TEMPEST_THEME: LevelTheme = {
   ink: {
     outline: '#0A1822',
     grassLip: '#F2FFFA',
@@ -684,7 +580,7 @@ export const NIGHT_THEME: LevelTheme = {
   sky: {
     top: '#17374F',
     mid: '#2C6B80',
-    horizon: '#44868F',
+    horizon: '#3B7884',
     sunGlow: '#42828C',
     cloud: '#3F7F8B',
     farIsland: '#2A5C70',
@@ -694,12 +590,12 @@ export const NIGHT_THEME: LevelTheme = {
     ruin: '#3C7486',
     bush: '#1F4A5C',
     bushShade: '#1A3F50',
-    haze: '#2F6C7C',
+    haze: '#1F5063',
   },
 }
 
-/** The night look's scenery paint. The wall is dark and even; only lamps and the windows shine. */
-export const NIGHT_PAINT = {
+/** Tempest Works' scenery paint. The wall is dark and even; only lamps and the windows shine. */
+export const TEMPEST_PAINT = {
   wall: '#223B50',
   wallLit: '#2C4B62',
   wallDark: '#1B3042',
@@ -718,7 +614,6 @@ export const NIGHT_PAINT = {
   drip: '#A8DCE0',
 
   // the storm in the windows
-  cloudDeep: '#1D465C',
   cloudDark: '#27586D',
   cloudMid: '#3B7688',
   cloudPale: '#69A9AD',
@@ -736,13 +631,13 @@ export const NIGHT_PAINT = {
   dam: '#2C6073',
   damShade: '#214E61',
   waterLit: '#DDF7EE',
-  water: '#7CC4C2',
-  waterDeep: '#3F8C97',
+  water: '#9CC9C0',
+  waterDeep: '#47808A',
   bolt: '#F4FFFB',
 } as const
 
-/** The night look's solids: glazed tiles. `lip` is their one bright line: it marks what Pip can stand on. */
-export const NIGHT_TERRAIN = {
+/** Tempest Works' solids: glazed tiles. `lip` is their one bright line: it marks what Pip can stand on. */
+export const TEMPEST_TERRAIN = {
   lip: '#F3FFFB',
   wet: '#AADAD2',
   grate: '#5D8F92',
@@ -771,8 +666,7 @@ const KIT_THEMES: Readonly<Record<ArtKitName, LevelTheme>> = {
   'windmill-meadows': MEADOW_THEME,
   'brasswater-harbour': HARBOUR_THEME,
   'prism-hollow': PRISM_THEME,
-  'tempest-storm': STORM_THEME,
-  'tempest-night': NIGHT_THEME,
+  'tempest-works': TEMPEST_THEME,
 }
 
 /** The theme a level draws with: its art kit's when it declares one, else its own, else none. */

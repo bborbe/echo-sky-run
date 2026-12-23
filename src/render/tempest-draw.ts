@@ -9,9 +9,9 @@ import type { FanSignal, TempestKit } from '../levels/art-kit.ts'
 import { TILE } from '../physics/constants.ts'
 import { FAN_LEFT, FAN_RIGHT, UPDRAFT, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { GLYPH_GAP, GLYPH_W, textWidth } from './art/font.ts'
-import type { Palette } from './art/palette.ts'
+import { TEMPEST_PAINT as P, TEMPEST_TERRAIN as T, type Palette } from './art/palette.ts'
 import type { EnemyLight, PrismLight } from './art/prism.ts'
-import { TEMPEST_PAINT, TEMPEST_TERRAIN } from './art/tempest.ts'
+import { SHADE_H } from './art/tempest.ts'
 import type { BoardArt, BoardPaint, PropCell } from './world.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -54,32 +54,21 @@ export function fanSays(frame: number, dir: 1 | -1 = 1): FanSays {
 
 /** One piece of a streak: from and to behind its tip, and from and to across its line; its strength. */
 type Piece = readonly [from: number, to: number, lo: number, hi: number, alpha: number]
-interface AirLook {
-  readonly pieces: readonly Piece[]
-  readonly pale: string
-  readonly dark: string
-  /** How strong the dark rim round a streak is. */
-  readonly rim: number
-  /** The haze that fills the whole stream, so its edges show. */
-  readonly haze: string
-  readonly hazeAlpha: number
-}
-
-/** By day: a broad white arrow with a long tail, dark-rimmed, for a pale sky. */
-const ARROW: readonly Piece[] = [
-  [0, 2, -1, 1, 1], [1, 3, -2, 2, 1], [2, 4, -3, 3, 1], [3, 5, -4, -2, 1], [3, 5, 2, 4, 1], [4, 12, -1, 1, 1], [12, 18, -1, 1, 0.6], [18, 25, 0, 1, 0.4],
+/**
+ * A broad arrow with barbs, a solid shaft and a long tail that breaks into sparks: what points is wide and
+ * bright and leads, what trails is thin and fades. It carries a dark rim of its own, for the moon and the windows.
+ */
+export const ARROW: readonly Piece[] = [
+  [0, 2, -1, 1, 1], [1, 3, -2, 2, 1], [2, 4, -3, 3, 1], [3, 6, -4, -2, 1], [3, 6, 2, 4, 1], [4, 12, -1, 1, 1], [12, 17, -1, 1, 0.55], [19, 21, 0, 1, 0.5], [24, 25, 0, 1, 0.4],
 ]
-/** By night: a pair of chevrons made of light, and the sparks they leave behind. */
-const CHEVRON = (at: number, alpha: number): Piece[] =>
-  [0, 1, 2].flatMap((k): Piece[] => [[at + k, at + k + 3, -1 - k, -k, alpha], [at + k, at + k + 3, k, k + 1, alpha]])
-const CHEVRONS: readonly Piece[] = [...CHEVRON(0, 1), ...CHEVRON(5, 0.85), [15, 18, -1, 1, 0.45]]
-
-const AIR: Readonly<Record<TempestKit['name'], AirLook>> = {
-  'tempest-storm': { pieces: ARROW, pale: '#FFFFFF', dark: TEMPEST_TERRAIN['tempest-storm'].bodyDeep, rim: 0.8, haze: '#FFFFFF', hazeAlpha: 0.14 },
-  'tempest-night': { pieces: CHEVRONS, pale: '#F4FFFB', dark: TEMPEST_TERRAIN['tempest-night'].hole, rim: 0.55, haze: '#8FE0D4', hazeAlpha: 0.1 },
-}
+export const AIR_INK = '#F4FFFB'
+const AIR_RIM = T.hole
+/** How strong the dark rim round a streak is. */
+const RIM = 0.9
+/** The faint light that fills the whole stream, so its edges show. */
+const HAZE = { ink: '#8FE0D4', alpha: 0.1 } as const
 /** The hazard orange of streaks that have turned round and are about to go. */
-export const TURN_INK = '#FFA243'
+export const TURN_INK = '#FFB052'
 
 /** A lane holds one streak every three tiles: enough to read the way at a glance, and Pip stays the liveliest thing. */
 const AIR_PERIOD = 3 * TILE
@@ -89,16 +78,16 @@ const LINE_SHIFT = 19
 const AIR_LANES = [4, 12] as const
 
 /** The share of one lane's streaks that lies in this cell, so a streak runs on over a field's cells and never out of it. */
-function drawStreak(ctx: Ctx, look: AirLook, cell: PropCell, upright: boolean, lane: number, tip: number, dir: 1 | -1, strength: number, ink: string): void {
+function drawStreak(ctx: Ctx, cell: PropCell, upright: boolean, lane: number, tip: number, dir: 1 | -1, strength: number, ink: string): void {
   const top = cell.floor - TILE
   const start = upright ? top : cell.x
   const side = upright ? cell.x : top
   const at = (((tip - start) % AIR_PERIOD) + AIR_PERIOD) % AIR_PERIOD
   for (let pass = 0; pass < 2; pass++) {
     const grow = pass === 0 ? 1 : 0
-    ctx.fillStyle = pass === 0 ? look.dark : ink
-    for (const [from, to, lo, hi, alpha] of look.pieces) {
-      ctx.globalAlpha = strength * alpha * (pass === 0 ? look.rim : 1)
+    ctx.fillStyle = pass === 0 ? AIR_RIM : ink
+    for (const [from, to, lo, hi, alpha] of ARROW) {
+      ctx.globalAlpha = strength * alpha * (pass === 0 ? RIM : 1)
       const near = Math.max(0, lane + lo - grow)
       const far = Math.min(TILE, lane + hi + grow)
       for (let lap = -AIR_PERIOD; lap <= AIR_PERIOD; lap += AIR_PERIOD) {
@@ -113,31 +102,33 @@ function drawStreak(ctx: Ctx, look: AirLook, cell: PropCell, upright: boolean, l
   ctx.globalAlpha = 1
 }
 
-/** One cell of moving air. False when the tile is none, and the caller draws it as ever. */
-export function drawTempestAir(ctx: Ctx, kit: TempestKit, ch: string, cell: PropCell, frames: number): boolean {
+/**
+ * One cell of the world's forces. False when this look has no drawing of its own for the tile, and the caller draws
+ * it as every plain room does: so far that is all but the air. Water, belts, saws and doors get theirs here.
+ */
+export function drawTempestForce(ctx: Ctx, ch: string, cell: PropCell, frames: number): boolean {
   if (ch !== UPDRAFT && ch !== FAN_RIGHT && ch !== FAN_LEFT) return false
-  const look = AIR[kit.name]
   if (ch === UPDRAFT) {
-    haze(ctx, look, cell, 1)
+    haze(ctx, cell, 1)
     const col = Math.floor(cell.x / TILE)
-    AIR_LANES.forEach((lane, i) => drawStreak(ctx, look, cell, true, lane, col * LINE_SHIFT + i * LANE_SHIFT - frames, -1, 0.95, look.pale))
+    AIR_LANES.forEach((lane, i) => drawStreak(ctx, cell, true, lane, col * LINE_SHIFT + i * LANE_SHIFT - frames, -1, 1, AIR_INK))
     return true
   }
   const dir = ch === FAN_RIGHT ? 1 : -1
   const { now, next, due } = fanSays(frames, dir)
   const turning = due * HALF_F >= HALF_F - TURN_SHOWN_F
   const way = now !== 0 ? now : turning ? next : (-next as 1 | -1)
-  haze(ctx, look, cell, now === 0 ? 0.5 : 1)
+  haze(ctx, cell, now === 0 ? 0.5 : 1)
   const row = Math.floor(cell.floor / TILE)
   const travel = fanTravel(frames, dir) + way * 8
-  const strength = now !== 0 ? 0.95 : turning ? 0.9 : 0.4
-  AIR_LANES.forEach((lane, i) => drawStreak(ctx, look, cell, false, lane, row * LINE_SHIFT + i * LANE_SHIFT + travel, way, strength, turning ? TURN_INK : look.pale))
+  const strength = now !== 0 ? 1 : turning ? 0.95 : 0.4
+  AIR_LANES.forEach((lane, i) => drawStreak(ctx, cell, false, lane, row * LINE_SHIFT + i * LANE_SHIFT + travel, way, strength, turning ? TURN_INK : AIR_INK))
   return true
 }
 
-function haze(ctx: Ctx, look: AirLook, cell: PropCell, strength: number): void {
-  ctx.globalAlpha = look.hazeAlpha * strength
-  ctx.fillStyle = look.haze
+function haze(ctx: Ctx, cell: PropCell, strength: number): void {
+  ctx.globalAlpha = HAZE.alpha * strength
+  ctx.fillStyle = HAZE.ink
   ctx.fillRect(cell.x, cell.floor - TILE, TILE, TILE)
   ctx.globalAlpha = 1
 }
@@ -165,19 +156,23 @@ export function wheelTravel(frame: number): number {
 export const SIGNAL_W = 46
 export const SIGNAL_H = 22
 const SIGNAL_LAMPS = 6
+/** How far the shaft's side beams reach out, in px. */
+const SKIRT = 80
+/** Half the width of a pendant's light at its foot, and how far it falls. */
+const CONE_W = 46
+const CONE_H = 104
 
-/** What the two looks draw over their baked grid. One for each painter of a Tempest Works level. */
+/** What the look draws over its baked grid. One for each painter of a Tempest Works level. */
 export class TempestArt {
   private readonly kit: TempestKit
-  private readonly night: boolean
   private readonly palette: Palette
   private readonly wheels = new Map<number, readonly HTMLCanvasElement[]>()
   private readonly glows = new Map<string, HTMLCanvasElement>()
   private beam: HTMLCanvasElement | null = null
+  private cone: HTMLCanvasElement | null = null
 
   constructor(kit: TempestKit, palette: Palette) {
     this.kit = kit
-    this.night = kit.name === 'tempest-night'
     this.palette = palette
   }
 
@@ -191,13 +186,17 @@ export class TempestArt {
         for (const col of d.leaks ?? []) if (seen(col * TILE, 8)) this.drawLeak(ctx, map, d.points, col, frames)
         continue
       }
-      if (d.kind === 'gauge') continue
+      if (d.kind === 'pendant') {
+        this.drawCone(ctx, Math.round(d.col * TILE), d.row * TILE + d.drop + SHADE_H, seen, frames)
+        continue
+      }
+      if (d.kind !== 'lamp' && d.kind !== 'walllamp') continue
       const x = Math.round(d.col * TILE)
       const y = d.kind === 'lamp' ? d.floorRow * TILE - d.height - 4 : Math.round(d.row * TILE) - 3
-      const r = this.night ? 52 : 18
+      const r = 60
       if (!seen(x, r)) continue
-      ctx.globalAlpha = (this.night ? 0.5 : 0.6) * (0.85 + 0.15 * Math.sin(frames / 37 + x))
-      ctx.drawImage(this.glow(TEMPEST_PAINT[this.kit.name].lamp, r), x - r, y - r)
+      ctx.globalAlpha = 0.66 * (0.85 + 0.15 * Math.sin(frames / 37 + x))
+      ctx.drawImage(this.glow(P.lamp, r), x - r, y - r)
       ctx.globalAlpha = 1
     }
     for (const w of this.kit.wheels ?? []) {
@@ -210,19 +209,29 @@ export class TempestArt {
     for (const s of this.kit.signals ?? []) if (seen(s.col * TILE, SIGNAL_W)) this.drawSignal(ctx, s, clock, still)
   }
 
-  /** The halo behind an Echo: by night the back wall hides the one on the painted canvas. */
+  /** The halo behind an Echo: a hall's back wall hides the one on the painted canvas. */
   drawHalo(ctx: Ctx, x: number, y: number): void {
-    if (!this.night) return
     const r = 30
     ctx.globalAlpha = 0.55
     ctx.drawImage(this.glow(this.palette.echo, r), Math.round(x) - r, Math.round(y) - r)
     ctx.globalAlpha = 1
   }
 
-  /** The pale rim an enemy carries in the dark hall; by day its own dark edge is enough. */
-  enemyLight(enemy: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }): EnemyLight | undefined {
-    if (!this.night) return undefined
-    return { x: Math.round(enemy.x + enemy.w / 2), y: Math.round(enemy.y + enemy.h / 2), r: 24, colour: TEMPEST_PAINT['tempest-night'].water, rim: TEMPEST_TERRAIN['tempest-night'].trimLit }
+  /**
+   * The dark plate behind an Echo's timer ring, `r` px to its rim: whether he hangs before the moon or a pale window,
+   * lit and spent parts of the ring stand on the same ground.
+   */
+  drawRingPlate(ctx: Ctx, cx: number, cy: number, r: number): void {
+    ctx.fillStyle = T.hole
+    for (let j = -r; j <= r; j++) {
+      const half = Math.floor(Math.sqrt((r + 0.4) ** 2 - j * j))
+      ctx.fillRect(cx - half, cy + j, half * 2 + 1, 1)
+    }
+  }
+
+  /** The pale rim an enemy carries in the dark, over its own dark edge: one holds on the wall, the other on the moon. */
+  enemyLight(enemy: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }): EnemyLight {
+    return { x: Math.round(enemy.x + enemy.w / 2), y: Math.round(enemy.y + enemy.h / 2), r: 24, colour: P.water, rim: T.trimLit }
   }
 
   private glow(colour: string, r: number): HTMLCanvasElement {
@@ -243,7 +252,10 @@ export class TempestArt {
     return img
   }
 
-  /** The light in the shaft: brightest at its open top, with slanting beams, and only in the open cells. */
+  /**
+   * The light in the shaft: the moon stands over its open top, so the light is a column straight up the way he
+   * goes, white where he comes out, with a soft skirt of beams to either side. In the open cells alone.
+   */
   private drawLight(ctx: Ctx, map: TileMap, seen: (x: number, reach: number) => boolean, frames: number): void {
     const s = this.kit.light
     if (s === undefined) return
@@ -251,37 +263,64 @@ export class TempestArt {
     const y = s.fromRow * TILE
     const w = (s.toCol + 1) * TILE - x
     const h = (s.toRow + 1) * TILE - y
-    if (!seen(x + w / 2, w / 2)) return
+    if (!seen(x + w / 2, w / 2 + SKIRT)) return
     if (this.beam === null) {
-      const [canvas, c] = canvasOf(w, h)
-      const ray = TEMPEST_PAINT[this.kit.name].ray
-      const fall = c.createLinearGradient(0, 0, 0, h)
-      fall.addColorStop(0, `${ray}${this.night ? '38' : 'C8'}`)
-      fall.addColorStop(0.3, `${ray}${this.night ? '1C' : '6C'}`)
-      fall.addColorStop(0.65, `${ray}${this.night ? '0C' : '22'}`)
-      fall.addColorStop(1, `${ray}00`)
-      c.fillStyle = fall
-      c.fillRect(0, 0, w, h)
-      for (const [at, wide, lean] of [[0.1, 0.12, 0.1], [0.34, 0.2, 0.14], [0.68, 0.1, 0.18], [0.86, 0.14, 0.2]] as const) {
+      const [canvas, c] = canvasOf(w + SKIRT * 2, h)
+      const column = (from: number, to: number, footFrom: number, footTo: number, stops: readonly (readonly [number, string])[]): void => {
+        const fall = c.createLinearGradient(0, 0, 0, h)
+        for (const [at, alpha] of stops) fall.addColorStop(at, `${P.ray}${alpha}`)
+        c.fillStyle = fall
         c.beginPath()
-        c.moveTo(w * at, 0)
-        c.lineTo(w * (at + wide), 0)
-        c.lineTo(w * (at + wide * 1.5 - lean), h)
-        c.lineTo(w * (at - wide * 0.3 - lean), h)
+        c.moveTo(SKIRT + from, 0)
+        c.lineTo(SKIRT + to, 0)
+        c.lineTo(SKIRT + footTo, h)
+        c.lineTo(SKIRT + footFrom, h)
         c.closePath()
         c.fill()
-        if (this.night) c.fill()
       }
+      column(0, w, 0, w, [[0, '58'], [0.45, '44'], [0.75, '1C'], [1, '00']])
+      column(w * 0.18, w * 0.82, w * 0.1, w * 0.9, [[0, '60'], [0.5, '34'], [1, '00']])
+      for (const [at, lean] of [[-0.1, -0.9], [0.05, -0.45], [0.95, 0.45], [1.1, 0.9]] as const) column(w * at - 7, w * at + 7, w * (at + lean) - 16, w * (at + lean) + 16, [[0, '30'], [0.5, '18'], [0.85, '00']])
       for (let row = s.fromRow; row <= s.toRow; row++) {
-        for (let col = s.fromCol; col <= s.toCol; col++) {
-          if (isSolid(tileAt(map, col, row))) c.clearRect(col * TILE - x, row * TILE - y, TILE, TILE)
+        for (let cx = 0; cx < w + SKIRT * 2; cx++) {
+          if (isSolid(tileAt(map, Math.floor((x - SKIRT + cx) / TILE), row))) c.clearRect(cx, row * TILE - y, 1, TILE)
         }
       }
       this.beam = canvas
     }
-    ctx.globalAlpha = 0.9 + 0.08 * Math.sin(frames / 60)
-    if (this.night) ctx.globalCompositeOperation = 'lighter'
-    ctx.drawImage(this.beam, x, y)
+    ctx.globalAlpha = 0.92 + 0.08 * Math.sin(frames / 60)
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.drawImage(this.beam, x - SKIRT, y)
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.globalAlpha = 1
+  }
+
+  /** The warm light a pendant throws on the wall below it. */
+  private drawCone(ctx: Ctx, x: number, y: number, seen: (x: number, reach: number) => boolean, frames: number): void {
+    if (!seen(x, CONE_W)) return
+    if (this.cone === null) {
+      const [canvas, c] = canvasOf(CONE_W * 2, CONE_H)
+      for (const [top, foot, alpha] of [[14, CONE_W, '20'], [12, CONE_W * 0.82, '18'], [10, CONE_W * 0.62, '18']] as const) {
+        const fall = c.createLinearGradient(0, 0, 0, CONE_H)
+        fall.addColorStop(0, `${P.lamp}${alpha}`)
+        fall.addColorStop(0.5, `${P.lamp}12`)
+        fall.addColorStop(1, `${P.lamp}00`)
+        c.fillStyle = fall
+        c.beginPath()
+        c.moveTo(CONE_W - top, 0)
+        c.lineTo(CONE_W + top, 0)
+        c.lineTo(CONE_W + foot, CONE_H)
+        c.lineTo(CONE_W - foot, CONE_H)
+        c.closePath()
+        c.fill()
+      }
+      this.cone = canvas
+    }
+    ctx.globalAlpha = 0.9 + 0.1 * Math.sin(frames / 53 + x)
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.drawImage(this.cone, x - CONE_W, y)
+    ctx.globalAlpha = 0.6
+    ctx.drawImage(this.glow(P.lamp, 26), x - 26, y - 24)
     ctx.globalCompositeOperation = 'source-over'
     ctx.globalAlpha = 1
   }
@@ -295,7 +334,7 @@ export class TempestArt {
     let row = Math.floor(top / TILE)
     while (row < map.rows && !isSolid(tileAt(map, Math.floor(col), row))) row++
     const floor = row * TILE
-    ctx.fillStyle = TEMPEST_PAINT[this.kit.name].drip
+    ctx.fillStyle = P.drip
     const t = (frames + Math.floor(col * 37)) % 130
     if (t < 60) {
       ctx.fillRect(x, top, 2, 1 + Math.floor(t / 20))
@@ -315,7 +354,6 @@ export class TempestArt {
   private wheelArt(reach: number): readonly HTMLCanvasElement[] {
     let art = this.wheels.get(reach)
     if (art === undefined) {
-      const T = TEMPEST_TERRAIN[this.kit.name]
       art = Array.from({ length: WHEEL_STEPS }, (_, step) => {
         const [canvas, ctx] = canvasOf(reach * 2 + 1, reach * 2 + 1)
         const hub = Math.max(4, reach * 0.24)
@@ -347,8 +385,6 @@ export class TempestArt {
    * When the row is full the fan turns; from the moment the air stands still the other arrow flashes orange.
    */
   private drawSignal(ctx: Ctx, s: FanSignal, clock: number, still: boolean): void {
-    const T = TEMPEST_TERRAIN[this.kit.name]
-    const P = TEMPEST_PAINT[this.kit.name]
     const x = Math.round(s.col * TILE)
     const y = Math.round(s.row * TILE)
     const { now, next, due } = fanSays(clock)
@@ -400,7 +436,7 @@ export function riseAt(frame: number): number {
  * What the level is about, without a word: Pip jumps and the Echo's key goes down; in the moving air beside it the
  * Echo rises with him on it. `frame` is null under reduced motion: the picture then stands half way up.
  */
-export function drawRiseBoard(ctx: Ctx, kit: TempestKit, cell: PropCell, art: BoardArt, key: string, frame: number | null, P: BoardPaint): void {
+export function drawRiseBoard(ctx: Ctx, cell: PropCell, art: BoardArt, key: string, frame: number | null, paint: BoardPaint): void {
   const rect = (colour: string, x: number, y: number, w: number, h: number): void => {
     ctx.fillStyle = colour
     ctx.fillRect(x, y, w, h)
@@ -410,25 +446,25 @@ export function drawRiseBoard(ctx: Ctx, kit: TempestKit, cell: PropCell, art: Bo
   const x = cell.x + TILE / 2 - W / 2
   const y = cell.floor - RISE_POST - H
   for (const px of [x + 10, x + W - 14]) {
-    rect(P.post, px, y - 3, 4, H + RISE_POST + 3)
-    rect(P.postLit, px, y - 3, 1, H + RISE_POST + 3)
+    rect(paint.post, px, y - 3, 4, H + RISE_POST + 3)
+    rect(paint.postLit, px, y - 3, 1, H + RISE_POST + 3)
   }
-  rect(P.post, x, y, W, H)
-  rect(P.postLit, x, y, W, 1)
-  rect(P.face, x + 3, y + 3, W - 6, H - 6)
+  rect(paint.post, x, y, W, H)
+  rect(paint.postLit, x, y, W, 1)
+  rect(paint.face, x + 3, y + 3, W - 6, H - 6)
   // Left: Pip in the air, and the key to press there. It goes down as the Echo appears.
   const t = frame === null ? RISE_F / 2 : frame % RISE_F
   const pressed = frame !== null && t >= 14 && t < 30
   const floor = y + H - 5
   ctx.drawImage(art.leap, x + 17 - Math.round(art.leap.width / 2), y + 10)
-  rect(P.arrow, x + 16, y + 29, 2, 3)
-  for (let i = 0; i < 3; i++) rect(P.arrow, x + 14 + i, y + 32 + i, 6 - i * 2, 1)
+  rect(paint.arrow, x + 16, y + 29, 2, 3)
+  for (let i = 0; i < 3; i++) rect(paint.arrow, x + 14 + i, y + 32 + i, 6 - i * 2, 1)
   const keyW = Math.max(17, textWidth(key) + 8)
   const kx = x + 17 - Math.floor(keyW / 2)
   const ky = floor - 17 + (pressed ? 2 : 0)
   rect('#4A5878', kx, ky, keyW, floor - ky)
   rect('#FFFFFF', kx + 1, ky + 1, keyW - 2, 12)
-  rect(P.keySide, kx + 1, ky + 13, keyW - 2, floor - ky - 14)
+  rect(paint.keySide, kx + 1, ky + 13, keyW - 2, floor - ky - 14)
   let gx = kx + Math.floor((keyW - textWidth(key)) / 2)
   for (const ch of key) {
     ctx.drawImage(art.glyph(ch), gx, ky + 4)
@@ -439,7 +475,7 @@ export function drawRiseBoard(ctx: Ctx, kit: TempestKit, cell: PropCell, art: Bo
   const aw = 40
   const ay = y + 5
   const ah = H - 10
-  rect(P.seam, ax, ay, aw, ah)
+  rect(paint.seam, ax, ay, aw, ah)
   ctx.save()
   ctx.beginPath()
   ctx.rect(ax, ay, aw, ah)
@@ -447,7 +483,7 @@ export function drawRiseBoard(ctx: Ctx, kit: TempestKit, cell: PropCell, art: Bo
   for (let i = 0; i < 3; i++) {
     for (let j = 0; j < 4; j++) {
       AIR_LANES.forEach((lane, k) => {
-        drawStreak(ctx, AIR[kit.name], { x: ax - 4 + i * TILE, floor: ay + (j + 1) * TILE, wave: 0 }, true, lane, ay + i * LINE_SHIFT + k * LANE_SHIFT - (frame ?? 0), -1, 0.95, AIR[kit.name].pale)
+        drawStreak(ctx, { x: ax - 4 + i * TILE, floor: ay + (j + 1) * TILE, wave: 0 }, true, lane, ay + i * LINE_SHIFT + k * LANE_SHIFT - (frame ?? 0), -1, 1, AIR_INK)
       })
     }
   }

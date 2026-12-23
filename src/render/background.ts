@@ -24,8 +24,7 @@ import {
 import { HAZE_TOP, layers, parallaxOffset, skyStops, type Layer, type Shape } from './parallax.ts'
 import { FALL_FRAMES, PRISM_BARE_SHORE, PRISM_FALLS, PRISM_LAYERS, paintFallStreaks, paintPrismLight, type Fall } from './prism-scene.ts'
 import type { SceneLayer } from './scene-brush.ts'
-import { NIGHT_CHUTES, NIGHT_LAYERS, drawNightLive, paintNightChute, paintNightLight } from './tempest-night-scene.ts'
-import { STORM_CHUTES, STORM_LAYERS, STORM_SUN, drawStormLive, paintStormChute, paintStormLight } from './tempest-storm-scene.ts'
+import { MOON_LAYER, ROOF_LAYER, TEMPEST_CHUTES, TEMPEST_LAYERS, drawTempestLive, paintTempestChute, paintTempestLight } from './tempest-scene.ts'
 
 /** The painted canvas's resolution per logical pixel: soft art needs no more. */
 export const BG_SCALE = 3
@@ -199,13 +198,9 @@ export const KIT_SCENES: Readonly<Record<ArtKitName, KitScene>> = {
   'prism-hollow': {
     layers: PRISM_LAYERS, light: paintPrismLight, lightOver: 'bridge', lightTo: HAZE_TOP, falls: { over: 'falls', runs: PRISM_FALLS, streaks: paintFallStreaks },
   },
-  'tempest-storm': {
-    layers: STORM_LAYERS, sun: STORM_SUN, light: paintStormLight, lightOver: 'clouds', lightTo: HAZE_TOP,
-    falls: { over: 'works', runs: STORM_CHUTES, streaks: paintStormChute }, live: drawStormLive,
-  },
-  'tempest-night': {
-    layers: NIGHT_LAYERS, light: paintNightLight, lightOver: 'far', lightTo: HAZE_TOP,
-    falls: { over: 'works', runs: NIGHT_CHUTES, streaks: paintNightChute }, live: drawNightLive,
+  'tempest-works': {
+    layers: TEMPEST_LAYERS, light: paintTempestLight, lightOver: 'far', lightTo: HAZE_TOP,
+    falls: { over: 'works', runs: TEMPEST_CHUTES, streaks: paintTempestChute }, live: drawTempestLive,
   },
 }
 
@@ -227,6 +222,7 @@ function stripsOf(kit: ArtKitName): readonly Strip[] {
 let bareShore: readonly Strip[] | null = null
 function kitStripsFor(kit: ArtKit): readonly Strip[] {
   const strips = stripsOf(kit.name)
+  if (kit.name === 'tempest-works' && kit.setting !== 'roof') return strips.filter((strip) => strip.layer.name !== ROOF_LAYER)
   if (kit.name !== 'prism-hollow' || kit.bareShore !== true) return strips
   if (bareShore === null) {
     const { canvas, y } = paintSceneLayer(PRISM_BARE_SHORE)
@@ -491,7 +487,7 @@ export class Background {
       const off =
         parallaxOffset(cameraX + (frames * (layer.drift ?? 0) - shift) / layer.factor, layer.factor, layer.width) * k
       const bob = (layer.bob ?? 0) * Math.sin((frames / BOB_F) * Math.PI * 2) * k
-      const y = (layer.name === 'clouds' ? 0 : sink + bob) + top
+      const y = (layer.name === 'clouds' || layer.name === MOON_LAYER ? 0 : sink + bob) + top
       for (let x = -off; x < this.viewW * k; x += canvas.width) ctx.drawImage(canvas, x, y)
       if (layer.name === falls?.over) {
         for (const fall of falls.runs) {

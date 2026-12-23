@@ -1,11 +1,11 @@
-// The landmarks of Tempest Works, for both of its looks: turbine stacks, lightning collectors and the overflowing
+// The landmarks of Tempest Works: turbine stacks, lightning collectors and the overflowing
 // spillway. A look hands in its own colours and says where each one stands.
 
 import { blob, poly, rect, rng, shade, type Ctx } from './scene-brush.ts'
-import type { STORM_PAINT } from './art/palette.ts'
+import type { TEMPEST_PAINT } from './art/palette.ts'
 
 /** The scenery colours of a look, by name. */
-export type TempestTones = Readonly<Record<keyof typeof STORM_PAINT, string>>
+export type TempestTones = Readonly<Record<keyof typeof TEMPEST_PAINT, string>>
 
 /** The intake fan in a stack's face, in its strip's own pixels. */
 export interface Turbine {
