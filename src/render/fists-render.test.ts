@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createFerrierField } from '../boss/ferrier-field.ts'
+import { createFerryField } from '../boss/ferry-field.ts'
+import { createStormwrightField } from '../boss/stormwright-field.ts'
 import { createFistsField } from '../boss/fists-field.ts'
 import { NO_ASSISTS } from '../game/assists.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
@@ -29,6 +30,13 @@ function makeContext(): { ctx: CanvasRenderingContext2D; draws: Draw[] } {
         return (img: { width: number; height: number }, x: number, y: number): void => {
           draws.push({ img, x, y })
         }
+      }
+      if (property === 'createImageData') {
+        return (w: number, h: number): { data: Uint8ClampedArray; width: number; height: number } => ({
+          data: new Uint8ClampedArray(w * h * 4),
+          width: w,
+          height: h,
+        })
       }
       return (): void => {}
     },
@@ -82,9 +90,10 @@ describe('the goal pole', () => {
     expect(shown.filter((d) => d.x === GOAL_X).length).toBeGreaterThan(0)
   })
 
-  it('stays drawn on the other bosses’ levels: only FISTS hides it', () => {
+  it('stays drawn on the other bosses’ levels: FISTS and the ferry hide it, the Stormwright does not', () => {
     expect(createFistsField().hidesGoal).toBe(true)
-    expect(createFerrierField().hidesGoal).not.toBe(true)
+    expect(createFerryField().hidesGoal).toBe(true)
+    expect(createStormwrightField().hidesGoal).not.toBe(true)
   })
 })
 
@@ -133,9 +142,9 @@ function drawnBossFrames(rows: readonly string[], levelId: string, steps: number
 }
 
 describe('every boss draws through its own sprite list', () => {
-  it('draws the Ferrier’s hull in 2-B and no baron sprite', () => {
+  it('draws the ferry in 2-B and no baron sprite', () => {
     const names = drawnBossFrames(FERRIER_ROWS, '2-B', 4)
-    expect(names).toContain('ferrier-hull')
+    expect(names).toContain('ferry-hull')
     expect(names.filter((name) => name.startsWith('baron-'))).toEqual([])
   })
 

@@ -83,6 +83,17 @@ const MOVING = new Set([
   'fists-key',
   'fists-lamp-lit',
   'fists-body',
+  'ferry-face',
+  'ferry-pupil',
+  'ferry-boiler',
+  'ferry-foam',
+  'ferry-flag',
+  'ferry-shadow',
+  'ferry-puff',
+  'ferry-soot',
+  'ferry-barrel',
+  'ferry-hatch',
+  'ferry-surrender',
   'fists-tail',
 ])
 

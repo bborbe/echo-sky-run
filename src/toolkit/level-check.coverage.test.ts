@@ -1,5 +1,5 @@
 /**
- * Every shipped level has a slow level check of its own, `level-check.<level>.slow.test.ts` — World 3's 3-1 and 3-2 included, as are World 2's 2-1 to 2-4.
+ * Every shipped level has a slow level check of its own, `level-check.<level>.slow.test.ts` — World 4's 4-1 and World 3's 3-1 to 3-3 included, as are World 2's 2-1 to 2-4.
  *
  * The slow files are found by their name, so nothing else would notice a level that has none.
  */
@@ -11,9 +11,8 @@ const WITHOUT_SLOW_CHECK: Readonly<Record<string, string>> = {
   '1-B': 'a boss arena: no spec, the fight decides the clear',
   '2-B': 'a boss arena: no spec, the fight decides the clear',
   '2-S': 'a set piece without a spec',
-  '4-1': 'unlisted: world 4 is not open yet',
-  '4-B': 'unlisted: world 4 is not open yet, and a boss arena',
-  '4-S': 'unlisted: world 4 is not open yet, and a set piece without a spec',
+  '4-B': 'unlisted: World 4’s old boss arena, reached by link only',
+  '4-S': 'unlisted: World 4’s old set piece, reached by link only, without a spec',
 }
 
 const files = import.meta.glob<string>('./level-check.*.slow.test.ts', { query: '?raw', import: 'default', eager: true })

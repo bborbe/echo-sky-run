@@ -16,6 +16,7 @@ import {
   recordRelics,
   recordSecretExit,
   recordSectionBests,
+  relicCountsFor,
   relicsFor,
   SAVE_KEY,
   SAVE_VERSION,
@@ -410,6 +411,16 @@ describe('a rebuilt level starts with fresh times', () => {
     expect(cleared.bestTimes).toEqual({ ...veteran.bestTimes, '1-B@2': 61.2 })
   })
 
+  it('starts 2-B fresh under the ferry, keeping the old fight’s time as proof of the clear', () => {
+    const veteran = { ...OLD, unlockedLevels: [...OLD.unlockedLevels, '2-B'], skipped: [], bestTimes: { ...OLD.bestTimes, '2-B': 77.5 } }
+    const { save } = load(veteran)
+    expect(bestTimeFor(save, '2-B')).toBeNull()
+    expect(hasClearTime(save, '2-B')).toBe(true)
+    const cleared = recordLevelBest(save, '2-B', 83.2)
+    expect(bestTimeFor(cleared, '2-B')).toBe(83.2)
+    expect(cleared.bestTimes).toEqual({ ...veteran.bestTimes, '2-B@2': 83.2 })
+  })
+
   it('does not take a section best, or another level, for a clear', () => {
     const save = { version: SAVE_VERSION, bestSeconds: null, bestTimes: { '1-1#0': 2, '1-1@2#0': 2, '1-10': 9 } }
     expect(hasClearTime(save, '1-1')).toBe(false)
@@ -674,30 +685,54 @@ describe('the v4 → v5 migration and the secret-exit record', () => {
 
 describe('recording Relic Coins', () => {
   it('raises a level’s count and never lowers it, returning the same save when nothing improves', () => {
-    const first = recordRelics(freshSave(), '4-1', 2)
-    expect(relicsFor(first, '4-1')).toBe(2)
-    expect(first.relics).toEqual({ '4-1': 2 })
+    const first = recordRelics(freshSave(), '2-3', 2)
+    expect(relicsFor(first, '2-3')).toBe(2)
+    expect(first.relics).toEqual({ '2-3': 2 })
 
     // A replay that collects fewer leaves the stored count alone and writes nothing.
-    expect(recordRelics(first, '4-1', 1)).toBe(first)
-    expect(relicsFor(recordRelics(first, '4-1', 1), '4-1')).toBe(2)
+    expect(recordRelics(first, '2-3', 1)).toBe(first)
+    expect(relicsFor(recordRelics(first, '2-3', 1), '2-3')).toBe(2)
 
     // A better run raises it.
-    expect(relicsFor(recordRelics(first, '4-1', 3), '4-1')).toBe(3)
+    expect(relicsFor(recordRelics(first, '2-3', 3), '2-3')).toBe(3)
     // Another level's count is untouched.
-    expect(relicsFor(recordRelics(first, '1-1', 1), '4-1')).toBe(2)
+    expect(relicsFor(recordRelics(first, '1-1', 1), '2-3')).toBe(2)
   })
 
   it('refuses an empty id or a count that could not come from a finished run', () => {
     const save = freshSave()
     expect(recordRelics(save, '', 2)).toBe(save)
-    expect(recordRelics(save, '4-1', Number.NaN)).toBe(save)
-    expect(recordRelics(save, '4-1', Number.POSITIVE_INFINITY)).toBe(save)
+    expect(recordRelics(save, '2-3', Number.NaN)).toBe(save)
+    expect(recordRelics(save, '2-3', Number.POSITIVE_INFINITY)).toBe(save)
   })
 
   it('round-trips through storage and a reload', () => {
     const storage = memoryStorage()
-    storeSave(storage, recordRelics(freshSave(), '4-1', 2))
-    expect(relicsFor(loadSave(storage), '4-1')).toBe(2)
+    storeSave(storage, recordRelics(freshSave(), '2-3', 2))
+    expect(relicsFor(loadSave(storage), '2-3')).toBe(2)
+  })
+})
+
+describe('4-1, which got a new layout', () => {
+  // What a player of Gale Crossing had in his store: a time, the bests of its sections and its three coins.
+  const OLD = JSON.stringify({ version: SAVE_VERSION, bestSeconds: null, relics: { '4-1': 3, '2-3': 1 }, bestTimes: { '4-1': 7.1, '4-1#0': 3.2, '2-3': 60 } })
+
+  it('shows nothing of Gale Crossing: no coin, no best time, no section best', () => {
+    const save = loadSave(memoryStorage({ [SAVE_KEY]: OLD }))
+    expect(relicsFor(save, '4-1')).toBe(0)
+    expect(relicCountsFor(save, ['4-1', '2-3'])).toEqual({ '4-1': 0, '2-3': 1 })
+    expect(bestTimeFor(save, '4-1')).toBeNull()
+    expect(sectionBests(save, '4-1', 1)).toEqual([null])
+    // The old numbers stay where they are, and every other level keeps its own.
+    expect(save.relics).toEqual({ '4-1': 3, '2-3': 1 })
+    expect(bestTimeFor(save, '2-3')).toBe(60)
+  })
+
+  it('counts from nothing: one coin and a slower time are the new level’s results', () => {
+    const storage = memoryStorage({ [SAVE_KEY]: OLD })
+    storeSave(storage, recordRelics(recordLevelBest(loadSave(storage), '4-1', 80), '4-1', 1))
+    const save = loadSave(storage)
+    expect(relicsFor(save, '4-1')).toBe(1)
+    expect(bestTimeFor(save, '4-1')).toBe(80)
   })
 })
