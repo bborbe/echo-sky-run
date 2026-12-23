@@ -37,7 +37,9 @@ import type { GhostView } from './render/world.ts'
 import { bossViewOf } from './render/boss-view.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
 import { artKitFor } from './levels/art-kit.ts'
-import { signLineStyle } from './ui/sign-line.ts'
+import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
+import { VIEW_H } from './render/camera.ts'
+import { doorBoardBox } from './render/closing-draw.ts'
 import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
@@ -461,10 +463,22 @@ function showSignHint(): void {
 /** Take the sign's line down once Pip has reached the column the room names; every other level keeps its 6 s. */
 function updateSignHint(sim: SimState): void {
   if (signHintEl === null) return
-  const goneAt = findTestRoom(currentLevel)?.hintGoneAtCol
-  if (goneAt === undefined || sim.player.x < goneAt * TILE) return
+  if (!signLineDone(findTestRoom(currentLevel), sim.player.x, sim.field.echoes)) return
   signHintEl.remove()
   signHintEl = null
+}
+
+/** Keep a caption under its board on the frame just drawn. Every other level's line stands still. */
+function placeSignHint(sim: SimState): void {
+  if (signHintEl === null || sim.sign === null || !isCaption(artKitFor(currentLevel))) return
+  const at = captionAt(
+    doorBoardBox(sim.sign.x, sim.sign.y + TILE),
+    { x: renderer.drawnCameraX, y: renderer.drawnCameraY },
+    { w: signHintEl.offsetWidth, h: signHintEl.offsetHeight },
+    { w: window.innerWidth, h: window.innerHeight },
+    VIEW_H,
+  )
+  signHintEl.style.transform = `translate(${at.x}px,${at.y}px)`
 }
 
 /**
@@ -1688,6 +1702,7 @@ function frame(now: number): void {
     menu: controls.visible() ? null : menuView(),
     preview: previewWorld(),
   })
+  placeSignHint(sim)
 
   pushOverlay(frameStats(frameMs, steps))
 

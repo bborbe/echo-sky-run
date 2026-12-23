@@ -5,7 +5,7 @@
 // kit is drawn in that colour. Below the line the rock is darker than the cavern behind it, so the
 // ground reads as a silhouette even with the colours taken away.
 
-import type { ArtKit, CrystalTint, PrismDecor, PrismKit, TileRegion } from '../../levels/art-kit.ts'
+import type { ArtKit, CrystalPane, CrystalTint, PrismDecor, PrismKit, PrismShaft } from '../../levels/art-kit.ts'
 import type { Enemy } from '../../game/enemies.ts'
 import { TILE } from '../../physics/constants.ts'
 import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
@@ -174,32 +174,69 @@ function drawBasaltCell(pen: Pen, map: TileMap, col: number, row: number, air: F
   }
 }
 
+/** How deep a crystal pane is set into its wall. */
+const PANE_W = 7
 /**
- * One solid cell of crystal in the rock's own plates: the colours of the one-way slabs, so it is plainly
- * something solid, whole where the basalt round it is cracked, with the rock's edges where it meets the air.
+ * A pane of cut crystal in one side of a basalt wall, in the colours of the one-way slabs: whole where the rock
+ * round it is cracked, its ends cut slanting into the rock. Drawn over the wall's own cells.
  */
-function drawCrystalCell(pen: Pen, map: TileMap, col: number, row: number): void {
-  const open = (c: number, r: number): boolean => c >= 0 && c < map.cols && r >= 0 && r < map.rows && !isSolid(tileAt(map, c, r))
-  const [left, right, up, down] = [open(col - 1, row), open(col + 1, row), open(col, row - 1), open(col, row + 1)]
-  for (let ly = 0; ly < TILE; ly++) {
-    for (let lx = 0; lx < TILE; lx++) {
-      const x = col * TILE + lx
-      const y = row * TILE + ly
-      if (up && ly === 0) pen.dot(x, y, 'lip')
-      else if ((left && lx === 0) || (right && lx === TILE - 1) || (down && ly === TILE - 1)) pen.dot(x, y, 'outline')
-      else if (left && lx === 1) pen.dot(x, y, 'slabLit')
-      else if (right && lx === TILE - 2) pen.dot(x, y, 'crustDark')
-      else {
-        const plate = plateAt(x * 1.7, y * 1.15)
-        const face = hash(Math.floor((x + y * 0.55) / 9), Math.floor(plate.id * 97))
-        if (plate.seam < 1.3) pen.dot(x, y, 'basaltLit')
-        else if (plate.seam < 2.6) pen.dot(x, y, 'slabLit')
-        else pen.dot(x, y, face > 0.8 ? 'crust' : face > 0.34 ? 'slab' : 'crustDark')
+function drawPane(pen: Pen, pane: CrystalPane): void {
+  const top = pane.fromRow * TILE
+  const foot = (pane.toRow + 1) * TILE
+  for (let y = top; y < foot; y++) {
+    const w = Math.min(PANE_W, y - top + 1, foot - y)
+    for (let k = 0; k < w; k++) {
+      // `k` counts in from the wall's own dark edge.
+      const x = pane.side === 'right' ? (pane.col + 1) * TILE - 2 - k : pane.col * TILE + 1 + k
+      // Long faces of uneven height, a short glint on every other one.
+      const face = Math.floor((y + k * 3) / 37)
+      const at = (y + k * 3) % 37
+      const tone = hash(face, pane.col)
+      pen.dot(x, y, k === w - 1 ? 'crack' : k === 2 && face % 2 === 0 && at < 9 ? 'lip' : k === 0 ? 'slabLit' : tone > 0.55 ? 'crust' : tone > 0.25 ? 'slab' : 'crustDark')
+    }
+  }
+}
+
+/** The teeth of a broken floor: how far under it each starts, how far it reaches out, and how tall it is. */
+const TEETH: readonly (readonly [number, number, number])[] = [[6, 10, 13], [21, 6, 9], [32, 9, 13], [48, 5, 9], [59, 7, 11]]
+/** The cracks in the rock beside it, as steps away from the hole and down. */
+const CRACKS: readonly (readonly (readonly [number, number])[])[] = [
+  [[0, 5], [6, 8], [10, 14], [17, 16], [22, 23]],
+  [[0, 20], [5, 19], [9, 25], [15, 28]],
+  [[12, 1], [10, 6], [13, 11]],
+]
+/** The broken edge of a hole that has no ground: teeth of rock in its mouth and lit cracks in the floor beside it. */
+function drawBrokenEdge(pen: Pen, map: TileMap, shaft: PrismShaft): void {
+  const y0 = shaft.fromRow * TILE
+  for (const side of [-1, 1] as const) {
+    // The first px of air on this side, counting towards the middle of the hole.
+    const wall = side < 0 ? shaft.fromCol * TILE : (shaft.toCol + 1) * TILE - 1
+    for (const [i, [down, reach, h]] of TEETH.entries()) {
+      const long = Math.max(3, reach - (side < 0 ? (i % 2) * 3 : 0))
+      const from = y0 + down + (side < 0 ? 5 : 0)
+      for (let j = 0; j < h; j++) {
+        // A splinter pointing down into the dark. Its upper side is as dark as the rock, so that nothing in the
+        // hole looks like a place to stand; the cold light catches its point from below.
+        const w = Math.round(long * (j < 4 ? (j + 1) / 4 : 1 - (j - 4) / (h - 4)))
+        for (let k = 0; k < w; k++) pen.dot(wall - side * k, from + j, k < w - 1 ? (j < 3 ? 'basalt' : 'basaltDark') : j < 4 ? 'basaltLit' : 'violet')
+      }
+    }
+    if (!isSolid(tileAt(map, side < 0 ? shaft.fromCol - 1 : shaft.toCol + 1, shaft.fromRow))) continue
+    for (const line of CRACKS) {
+      for (let n = 1; n < line.length; n++) {
+        const [ax, ay] = line[n - 1]
+        const [bx, by] = line[n]
+        const steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay))
+        for (let t = 0; t <= steps; t++) {
+          const x = wall + side * (1 + Math.round(ax + ((bx - ax) * t) / steps))
+          const y = y0 + Math.round(ay + ((by - ay) * t) / steps)
+          pen.dot(x, y + 1, 'crack')
+          pen.dot(x, y, n === 1 ? 'violetLit' : 'violet')
+        }
       }
     }
   }
 }
-const inRegion = (r: TileRegion, col: number, row: number): boolean => col >= r.fromCol && col <= r.toCol && row >= r.fromRow && row <= r.toRow
 
 /** How far a broken column end may hang below the rock it belongs to. */
 export const DRIP = 4
@@ -229,6 +266,7 @@ const FACES: Readonly<Record<CrystalTint, readonly [DecorInk, DecorInk, DecorInk
   rose: ['roseLit', 'rose', 'roseDeep'],
   cyan: ['cyanLit', 'cyan', 'cyanDeep'],
   violet: ['violetLit', 'violet', 'violetDeep'],
+  amber: ['amberLit', 'amber', 'amberDeep'],
 }
 
 /**
@@ -255,7 +293,7 @@ function drawCrystal(pen: Pen, x: number, y: number, len: number, w: number, lea
 
 /** A cluster: the tall one in the middle, smaller ones fanning out, back row first. */
 function drawCluster(pen: Pen, x: number, y: number, h: number, tint: CrystalTint): void {
-  const second: CrystalTint = tint === 'violet' ? 'rose' : 'violet'
+  const second: CrystalTint = tint === 'violet' ? 'rose' : tint === 'amber' ? 'amber' : 'violet'
   const fan: readonly (readonly [number, number, number, CrystalTint])[] = [
     [-0.24, 0.72, -0.34, second],
     [0.26, 0.62, 0.42, second],
@@ -354,11 +392,12 @@ export function prismGrid(map: TileMap, kit: PrismKit): KitGrid {
     for (let col = 0; col < map.cols; col++) {
       const ch = tileAt(map, col, row)
       if (ch === QUESTION) continue
-      if (isSolid(ch) && kit.crystalRock?.some((r) => inRegion(r, col, row)) === true) drawCrystalCell(pen, map, col, row)
-      else if (isSolid(ch)) drawBasaltCell(pen, map, col, row, air)
+      if (isSolid(ch)) drawBasaltCell(pen, map, col, row, air)
       else if (isOneWay(ch)) drawSlab(pen, map, col, row)
     }
   }
+  for (const pane of kit.crystalPanes ?? []) drawPane(pen, pane)
+  for (const shaft of kit.shafts ?? []) if (shaft.end === 'void') drawBrokenEdge(pen, map, shaft)
   return pen.grid
 }
 

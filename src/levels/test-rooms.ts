@@ -47,7 +47,7 @@
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
 import type { MusicTrack } from '../audio/score.ts'
-import type { ArtKit } from './art-kit.ts'
+import type { ArtKit, TileRegion } from './art-kit.ts'
 import type { RuleMeta } from './level-rules.ts'
 
 export const TEST_ROOM_PREFIX = 'test-'
@@ -63,6 +63,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly hint?: string
   /** A column: the sign's text is taken down as soon as Pip is this far, instead of after its 6 s. */
   readonly hintGoneAtCol?: number
+  /** Tiles: the sign's text is taken down as soon as a ghost stands in them, because then it is done. */
+  readonly hintGoneAtGhost?: TileRegion
 }
 
 export interface TestRoomModule {

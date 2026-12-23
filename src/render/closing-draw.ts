@@ -346,13 +346,14 @@ interface BakedShaft {
   readonly h: number
   readonly art: HTMLCanvasElement
 }
-/** How far the light of a lit hole stands up over the floor. */
+/** How far the light of a lit hole stands up over the floor, and the dark over one that has no ground. */
 const SPILL_PX = 26
+const DARK_PX = 24
 
 function bakeShaft(spec: PrismShaft): BakedShaft {
   const w = (spec.toCol - spec.fromCol + 1) * TILE
   const depth = (spec.toRow - spec.fromRow + 1) * TILE
-  const rise = spec.end === 'lit' ? SPILL_PX : 0
+  const rise = spec.end === 'lit' ? SPILL_PX : DARK_PX
   const { canvas, ctx } = makeCanvas(w, depth + rise)
   const g = ctx.createLinearGradient(0, 0, 0, depth + rise)
   if (spec.end === 'lit') {
@@ -363,9 +364,13 @@ function bakeShaft(spec: PrismShaft): BakedShaft {
     g.addColorStop(0.7, fade(PRISM_PAINT.amber, 0.95))
     g.addColorStop(1, fade(PRISM_PAINT.amberLit, 1))
   } else {
-    // Black within two rows: nothing down there gives light, and nothing is there to land on.
-    g.addColorStop(0, fade(PRISM_TERRAIN.crack, 0.6))
-    g.addColorStop(Math.min(1, (2 * TILE) / depth), fade(PRISM_TERRAIN.crack, 0.97))
+    // The dark stands up out of it, its mouth is a cold violet, and two rows down it is black: nothing down there
+    // gives light, and nothing is there to land on.
+    const mouth = rise / (depth + rise)
+    g.addColorStop(0, fade(PRISM_TERRAIN.crack, 0))
+    g.addColorStop(mouth, fade(PRISM_TERRAIN.crack, 0.5))
+    g.addColorStop(mouth + 1 / (depth + rise), fade(PRISM_PAINT.violetDeep, 0.95))
+    g.addColorStop(Math.min(1, mouth + (2 * TILE) / (depth + rise)), fade(PRISM_TERRAIN.crack, 1))
     g.addColorStop(1, fade(PRISM_TERRAIN.crack, 1))
   }
   ctx.fillStyle = g
@@ -377,14 +382,16 @@ function bakeShaft(spec: PrismShaft): BakedShaft {
 function drawShaftMotes(ctx: Ctx, s: BakedShaft, frames: number): void {
   const lit = s.spec.end === 'lit'
   const run = lit ? s.h : 6 * TILE
-  ctx.fillStyle = lit ? PRISM_PAINT.amberLit : PRISM_PAINT.agate
-  for (let i = 0; i < 5; i++) {
+  const count = lit ? 5 : 8
+  const size = lit ? 2 : 3
+  ctx.fillStyle = lit ? PRISM_PAINT.amberLit : PRISM_PAINT.violetLit
+  for (let i = 0; i < count; i++) {
     const t = ((frames + i * 37) % 150) / 150
     // A crumb breaks off one of the two rims; a mote wanders up the middle.
     const x = lit ? s.x + 3 + ((i * 7) % (s.w - 6)) + Math.sin(frames / 25 + i) * 2 : i % 2 === 0 ? s.x + 2 + i : s.x + s.w - 4 - i
-    const y = lit ? s.y + s.h - t * run : s.y + t * t * run
+    const y = lit ? s.y + s.h - t * run : s.y + DARK_PX + t * t * run
     ctx.globalAlpha = lit ? 0.9 * Math.sin(t * Math.PI) : 0.9 * (1 - t)
-    ctx.fillRect(Math.round(x), Math.round(y), 2, 2)
+    ctx.fillRect(Math.round(x), Math.round(y), size, size)
   }
   ctx.globalAlpha = 1
 }
@@ -407,10 +414,14 @@ interface BakedClock {
   readonly cy: number
   /** Each chain's x and the y of the rock it hangs from. */
   readonly chains: readonly { readonly x: number; readonly top: number }[]
-  readonly rest: HTMLCanvasElement
+  readonly asleep: HTMLCanvasElement
+  readonly awake: HTMLCanvasElement
   readonly petals: readonly { readonly art: HTMLCanvasElement; readonly x: number; readonly y: number }[]
   readonly glow: HTMLCanvasElement
 }
+
+/** How much of the sleeping clock shows. */
+const ASLEEP_ALPHA = 0.75
 
 /** How high on the rim the chains take hold, as a share of its reach. */
 const CHAIN_AT = 0.84
@@ -425,16 +436,19 @@ function bakeClock(spec: GreatClock, map: TileMap): BakedClock {
     while (row > 0 && !isSolid(tileAt(map, Math.floor(x / TILE), row - 1))) row--
     return { x, top: row * TILE }
   })
-  // One pass over the face: the clock at rest, and for each crystal its burning pixels and the box round them.
+  // One pass over the face: the clock asleep and awake, and for each crystal its burning pixels and their box.
   const size = 2 * R + 1
-  const { canvas: rest, ctx } = makeCanvas(size, size)
+  const { canvas: asleep, ctx: sctx } = makeCanvas(size, size)
+  const { canvas: awake, ctx } = makeCanvas(size, size)
+  const dark = sctx.createImageData(size, size)
   const face = ctx.createImageData(size, size)
   const burning = Array.from({ length: GREAT_PETALS }, () => ({ l: R, t: R, r: -R, b: -R, dots: [] as { readonly x: number; readonly y: number; readonly hex: string }[] }))
   for (let y = -R; y <= R; y++) {
     for (let x = -R; x <= R; x++) {
       const pixel = greatClockPixel(x, y, R)
       if (pixel === null) continue
-      setPixel(face, x + R, y + R, PRISM_PAINT[pixel.rest])
+      setPixel(dark, x + R, y + R, PRISM_PAINT[pixel.asleep])
+      setPixel(face, x + R, y + R, PRISM_PAINT[pixel.awake])
       if (pixel.petal < 0) continue
       const p = burning[pixel.petal]
       p.l = Math.min(p.l, x)
@@ -444,6 +458,7 @@ function bakeClock(spec: GreatClock, map: TileMap): BakedClock {
       p.dots.push({ x, y, hex: PRISM_PAINT[pixel.lit] })
     }
   }
+  sctx.putImageData(dark, 0, 0)
   ctx.putImageData(face, 0, 0)
   const petals = burning.map((p) => {
     const { canvas: art, ctx: pctx } = makeCanvas(p.r - p.l + 1, p.b - p.t + 1)
@@ -452,7 +467,7 @@ function bakeClock(spec: GreatClock, map: TileMap): BakedClock {
     pctx.putImageData(image, 0, 0)
     return { art, x: p.l, y: p.t }
   })
-  return { cx, cy, chains, rest, petals, glow: paintGlow(PRISM_PAINT.roseLit, PRISM_PAINT.rose, 2 * R) }
+  return { cx, cy, chains, asleep, awake, petals, glow: paintGlow(PRISM_PAINT.roseLit, PRISM_PAINT.rose, 2 * R) }
 }
 
 /** One opaque pixel of an image, `#rrggbb`. */
@@ -465,8 +480,9 @@ function setPixel(image: ImageData, x: number, y: number, hex: string): void {
   image.data[at + 3] = 255
 }
 
-/** Frames a crash is seen for, and its first flash. Its age is the bat's own pause. */
-export const CRASH_F = 24
+/** Frames the burst of a crash lasts, its first flash, and the light it leaves in the wall. Its age is the bat's own pause. */
+const CRASH_F = 24
+export const PANE_LIT_F = 42
 const FLASH_F = 8
 
 /** The splinters of a crash: which way each flies, away from the rock on the left. */
@@ -485,23 +501,27 @@ function drawCrash(ctx: Ctx, bat: Enemy, map: TileMap, kit: PrismKit, still: boo
     const a = (still ? 0 : age / 7) + (i * Math.PI * 2) / 3
     ctx.fillRect(Math.round(bat.x + bat.w / 2 + Math.cos(a) * 9) - 1, Math.round(bat.y - 5 + Math.sin(a) * 2.5) - 1, 2, 2)
   }
-  if (age >= CRASH_F || still || !isSolid(tileAt(map, col, Math.floor(cy / TILE)))) return
-  const t = age / CRASH_F
-  // The crystal lights up from the blow, up and down, and dies away: it held.
-  const wall = kit.crystalRock?.find((r) => col >= r.fromCol && col <= r.toCol)
-  if (wall !== undefined) {
-    const wx = wall.fromCol * TILE + 1
-    const ww = (wall.toCol - wall.fromCol + 1) * TILE - 2
-    const top = wall.fromRow * TILE + 1
-    const foot = (wall.toRow + 1) * TILE
+  if (still || !isSolid(tileAt(map, col, Math.floor(cy / TILE)))) return
+  // The pane lights up from the blow, up and down, and shines dimly through the rock it is set in, so the crash is
+  // seen from the wall's other side too. Then it dies away: it held.
+  const pane = kit.crystalPanes?.find((p) => p.col === col)
+  if (pane !== undefined && age < PANE_LIT_F) {
+    const top = pane.fromRow * TILE
+    const foot = (pane.toRow + 1) * TILE
     ctx.fillStyle = PRISM_TERRAIN.lip
-    ctx.globalAlpha = 0.14 * (1 - t)
     for (let k = 1; k <= 8; k++) {
       const reach = k * (3 + Math.min(age, 8) / 2)
       const from = Math.max(top, cy - reach)
-      ctx.fillRect(wx, from, ww, Math.min(foot, cy + reach) - from)
+      const tall = Math.min(foot, cy + reach) - from
+      ctx.globalAlpha = 0.2 * (1 - age / PANE_LIT_F)
+      ctx.fillRect(pane.side === 'right' ? (col + 1) * TILE - 8 : col * TILE + 1, from, 7, tall)
+      ctx.globalAlpha = 0.07 * (1 - age / PANE_LIT_F)
+      ctx.fillRect(col * TILE, from, TILE, tall)
     }
+    ctx.globalAlpha = 1
   }
+  if (age >= CRASH_F) return
+  const t = age / CRASH_F
   if (age < FLASH_F) {
     // A star bursts from the spot, longest where the bat came from.
     ctx.globalAlpha = 1 - age / (FLASH_F + 2)
@@ -526,6 +546,12 @@ function drawCrash(ctx: Ctx, bat: Enemy, map: TileMap, kit: PrismKit, still: boo
 // ---------------------------------------------------------------------------------------------------
 // The board
 // ---------------------------------------------------------------------------------------------------
+
+/** Where the door board of the sign in the cell at `cellX` stands, in level px, down to its floor. */
+export function doorBoardBox(cellX: number, floor: number): { readonly x: number; readonly y: number; readonly w: number; readonly h: number } {
+  const h = DOOR_BOARD_H + DOOR_BOARD_POST
+  return { x: Math.round(cellX + TILE / 2 - DOOR_BOARD_W / 2), y: floor - h, w: DOOR_BOARD_W, h }
+}
 
 /** The door board: low enough for the walkway it stands on, three rows high. */
 export const DOOR_BOARD_W = 140
@@ -648,32 +674,32 @@ export class RoomArt {
     if (!onScreen(this.view, cx - reach, cy - reach, 2 * reach, 2 * reach)) return
     let left = 0
     for (const door of state.timedDoors ?? []) if (door.x === spec.door * TILE) left = doorTimeLeft(door, state.frames)
-    const breath = still ? 0.5 : 0.5 + 0.5 * Math.sin(state.frames / 45)
-    ctx.globalAlpha = left > 0 ? 0.75 : 0.34 + 0.1 * breath
-    ctx.drawImage(c.glow, c.cx - reach, c.cy - reach)
-    ctx.globalAlpha = 1
+    if (left > 0) {
+      ctx.globalAlpha = 0.75
+      ctx.drawImage(c.glow, c.cx - reach, c.cy - reach)
+    }
+    // Asleep it is a shape in the cavern's own dark: whatever stood out here was taken for a machine to ride.
+    ctx.globalAlpha = left > 0 ? 1 : ASLEEP_ALPHA
     // The two chains it hangs from.
     for (const { x, top } of c.chains) {
       for (let y = top; y < c.cy - spec.reach * CHAIN_AT; y += 6) {
-        ctx.fillStyle = PRISM_PAINT.chain
+        ctx.fillStyle = left > 0 ? PRISM_PAINT.chain : PRISM_PAINT.rockFar
         ctx.fillRect(x, y, 2, 4)
-        ctx.fillStyle = PRISM_PAINT.chainLit
+        ctx.fillStyle = left > 0 ? PRISM_PAINT.chainLit : PRISM_PAINT.rockFar
         ctx.fillRect(x - 1, y + 3, 4, 2)
       }
     }
-    ctx.drawImage(c.rest, c.cx - spec.reach, c.cy - spec.reach)
-    const lit = left > 0 ? Math.ceil((left * GREAT_PETALS) / SWITCH_TIMED_DOOR_OPEN_F) : 0
-    for (let i = 0; i < GREAT_PETALS; i++) {
-      // At rest every crystal glimmers; running, they burn, and go out one by one round the dial.
-      const on = i >= GREAT_PETALS - lit
-      if (left > 0 && (!on || blinkOff(left, still))) continue
-      ctx.globalAlpha = left > 0 ? 1 : 0.2 + 0.18 * (still ? 0.5 : 0.5 + 0.5 * Math.sin(state.frames / 45 - (i * Math.PI) / 6))
+    ctx.drawImage(left > 0 ? c.awake : c.asleep, c.cx - spec.reach, c.cy - spec.reach)
+    ctx.globalAlpha = 1
+    if (left <= 0) return
+    // Its crystals burn, and go out one by one round the dial.
+    const lit = blinkOff(left, still) ? 0 : Math.ceil((left * GREAT_PETALS) / SWITCH_TIMED_DOOR_OPEN_F)
+    for (let i = GREAT_PETALS - lit; i < GREAT_PETALS; i++) {
       const p = c.petals[i]
       ctx.drawImage(p.art, c.cx + p.x, c.cy + p.y)
     }
-    ctx.globalAlpha = 1
-    // The hand: at twelve while it waits, once round while the clock runs.
-    const turn = left > 0 ? (1 - left / SWITCH_TIMED_DOOR_OPEN_F) * Math.PI * 2 : 0
+    // The hand goes once round.
+    const turn = (1 - left / SWITCH_TIMED_DOOR_OPEN_F) * Math.PI * 2
     ctx.fillStyle = PRISM_PAINT.gill
     for (let r = 2; r < spec.reach * 0.8; r += 2) {
       const size = r < spec.reach * 0.3 ? 3 : 2

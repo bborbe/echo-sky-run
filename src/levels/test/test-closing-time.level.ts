@@ -197,10 +197,10 @@ function buildRows(): readonly string[] {
 
 /**
  * The cave's look for this room. Brass is what runs on a clock: doors, switches and the wires between them.
- * Cut crystal in the slabs' own violet is what is solid: the sweeping wall, and the thin wall the first bat
- * flies into. The light says where the way is: cyan at the start, amber out of the hole that has ground under
- * it and none out of the drop that has not, and rose from the ledge on towards the last door, where the great
- * clock hangs. No glowcaps anywhere: beside a high ledge they pass for something to bounce on.
+ * Cut crystal in the slabs' own violet is what is solid: the sweeping wall, and the pane the first bat flies
+ * into. Amber light says where the way is: over the ledge at the first look, and out of the hole that has ground
+ * under it. The drop that has none is black in a broken floor. Rose light leads from the ledge on towards the last
+ * door, where the great clock sleeps in the dark until that door's clock runs. No glowcaps anywhere: beside a high ledge they pass for something to bounce on.
  */
 const ART_KIT: PrismKit = {
   name: 'prism-hollow',
@@ -213,7 +213,8 @@ const ART_KIT: PrismKit = {
   bareShore: true,
   // The step over the second flag hangs clear of it.
   flagPx: 30,
-  crystalRock: [{ fromCol: CLOSING.lookWall, toCol: CLOSING.lookWall, fromRow: CLOSING.lookRoofRow, toRow: FLOOR_ROW + 1 }],
+  // On the bat's side alone: from the other, a smooth bright wall was taken for one to climb.
+  crystalPanes: [{ col: CLOSING.lookWall, side: 'right', fromRow: CLOSING.lookRoofRow + 2, toRow: FLOOR_ROW }],
   shafts: [
     { fromCol: CLOSING.chute2, toCol: CLOSING.chute2, fromRow: FLOOR_ROW, toRow: CLOSING.lower2Row - 1, end: 'lit' },
     { fromCol: CLOSING.dropFirst, toCol: CLOSING.dropLast, fromRow: FLOOR_ROW, toRow: ROWS - 1, end: 'void' },
@@ -241,13 +242,14 @@ const ART_KIT: PrismKit = {
     { kind: 'crystals', col: 25, floorRow: 23, height: 13, tint: 'cyan' },
     { kind: 'crystals', col: 31, floorRow: 23, height: 11, tint: 'violet' },
 
-    // The first look: a dim shaft, and the bat's cave lit behind its crystal wall.
+    // The first look: a dim shaft with its one warm light on the ledge, which is the way up, and the bat's cave.
     { kind: 'crystals', col: 46, floorRow: 14, height: 12, tint: 'cyan' },
-    { kind: 'chain', col: 49, row: 7, length: 8, lamp: 'cyan' },
+    { kind: 'chain', col: 49.5, row: 1, length: 50, lamp: 'amber' },
+    { kind: 'crystals', col: 48.6, floorRow: 7, height: 13, tint: 'amber' },
     { kind: 'crystals', col: 55.5, floorRow: 19, height: 26, tint: 'violet' },
     { kind: 'crystals', col: 59.5, floorRow: 19, height: 38, tint: 'cyan' },
     { kind: 'crystals', col: 63.5, floorRow: 19, height: 18, tint: 'violet' },
-    { kind: 'chain', col: 60, row: 5, length: 22, lamp: 'violet' },
+    { kind: 'chain', col: 60, row: 5, length: 22 },
 
     // Step 3: the bat's stretch.
     { kind: 'crystals', col: 68.5, floorRow: 14, height: 16, tint: 'cyan' },
@@ -286,6 +288,8 @@ export const LEVEL_META = {
   hint: SIGN_TEXT,
   // Door 2 is what the line is about: through it, the text goes (at the Glow-Bat the ghost is bait).
   hintGoneAtCol: CLOSING.door2 + 1,
+  // And a ghost that stands there has done what it says.
+  hintGoneAtGhost: { fromCol: CLOSING.walkLast + 1, toCol: CLOSING.door2, fromRow: FLOOR_ROW - 9, toRow: FLOOR_ROW - 1 },
 } as const
 
 /** The rows the test-room loader reads. */

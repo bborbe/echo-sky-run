@@ -140,19 +140,24 @@ export function slabColour(ink: SlabInk, palette: Palette): string {
 
 /** The great clock's rim, its hub and its twelve crystals: one goes out every fifteen frames of a door's clock. */
 export const GREAT_PETALS = 12
-type ClockInk = 'chain' | 'chainLit' | 'chainShade' | 'violet' | 'violetDeep' | 'violetLit' | 'rose' | 'roseLit' | 'roseDeep' | 'heart' | 'gill' | 'rockNear' | 'amber'
+type ClockInk = 'chain' | 'chainLit' | 'chainShade' | 'violet' | 'violetDeep' | 'violetLit' | 'rose' | 'roseLit' | 'roseDeep' | 'heart' | 'gill' | 'rockNear' | 'rockMid' | 'rockFar' | 'rockRim'
 
-/** One pixel of the clock: its colour at rest and, inside a crystal, which one it is and its colour while that burns. */
+/**
+ * One pixel of the clock: its colour asleep, in the cavern's own far rock, so that it stands behind the scene; its
+ * colour awake; and, inside a crystal, which one it is and its colour while that burns.
+ */
 export interface GreatClockPixel {
-  readonly rest: ClockInk
+  readonly asleep: ClockInk
+  readonly awake: ClockInk
   /** The crystal's number, clockwise from the top, or -1 outside them all. */
   readonly petal: number
   readonly lit: ClockInk
 }
 
-const PETAL_REST = ['violet', 'roseDeep', 'violetDeep'] as const
+const PETAL_ASLEEP = ['rockFar', 'rockMid', 'rockMid'] as const
+const PETAL_AWAKE = ['violet', 'roseDeep', 'violetDeep'] as const
 const PETAL_LIT = ['heart', 'roseLit', 'rose'] as const
-const iron = (rest: ClockInk): GreatClockPixel => ({ rest, petal: -1, lit: rest })
+const iron = (awake: ClockInk, asleep: ClockInk): GreatClockPixel => ({ asleep, awake, petal: -1, lit: awake })
 
 /** The pixel (dx, dy) from the hub: iron rim with its hour marks, crystals, hub. Null where the cavern shows through. */
 export function greatClockPixel(dx: number, dy: number, reach: number): GreatClockPixel | null {
@@ -160,9 +165,9 @@ export function greatClockPixel(dx: number, dy: number, reach: number): GreatClo
   if (r > reach) return null
   const turn = (Math.atan2(dx, -dy) / (Math.PI * 2)) * GREAT_PETALS + GREAT_PETALS
   if (r > reach - 5) {
-    if (r > reach - 1 || r < reach - 4) return iron('rockNear')
+    if (r > reach - 1 || r < reach - 4) return iron('rockNear', 'rockMid')
     const mark = Math.min(turn % 1, 1 - (turn % 1)) * ((r * Math.PI * 2) / GREAT_PETALS)
-    return iron(mark < 1.6 ? 'gill' : dx + dy < 0 ? 'chainLit' : r > reach - 2.5 ? 'chainShade' : 'chain')
+    return mark < 1.6 ? iron('gill', 'rockRim') : iron(dx + dy < 0 ? 'chainLit' : r > reach - 2.5 ? 'chainShade' : 'chain', 'rockFar')
   }
   // Each crystal stands on its own hour: how far out along it the pixel lies, and how far to its side.
   const petal = Math.round(turn) % GREAT_PETALS
@@ -173,8 +178,8 @@ export function greatClockPixel(dx: number, dy: number, reach: number): GreatClo
     const half = (u < 0.62 ? 0.055 + 0.085 * (u / 0.62) : 0.14 * ((1 - u) / 0.38)) * reach
     // Its left face is turned to the light, its right one away from it.
     const face = across < -half * 0.2 ? 0 : across < half * 0.35 ? 1 : 2
-    if (Math.abs(across) <= half) return { rest: PETAL_REST[face], petal, lit: PETAL_LIT[face] }
+    if (Math.abs(across) <= half) return { asleep: PETAL_ASLEEP[face], awake: PETAL_AWAKE[face], petal, lit: PETAL_LIT[face] }
   }
-  if (r < reach * 0.26) return iron(r > reach * 0.26 - 1.5 ? 'rockNear' : r > reach * 0.2 ? 'chain' : r > reach * 0.12 ? 'violetDeep' : 'rose')
+  if (r < reach * 0.26) return iron(r > reach * 0.26 - 1.5 ? 'rockNear' : r > reach * 0.2 ? 'chain' : r > reach * 0.12 ? 'violetDeep' : 'rose', r > reach * 0.2 ? 'rockFar' : 'rockMid')
   return null
 }

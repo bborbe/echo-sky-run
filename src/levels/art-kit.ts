@@ -219,7 +219,7 @@ export interface ArchSpan {
   readonly rightFloor?: number
 }
 
-export type CrystalTint = 'rose' | 'cyan' | 'violet'
+export type CrystalTint = 'rose' | 'cyan' | 'violet' | 'amber'
 
 /** One piece of Prism Hollow decoration. `floorRow` is the solid row it stands on, as in `Decor`. */
 export type PrismDecor =
@@ -268,23 +268,37 @@ export interface PrismKit {
   readonly gemCoins?: boolean
   /** How tall the checkpoint flags stand, in px, where a step hangs right over one. Absent: their full three tiles. */
   readonly flagPx?: number
-  /** Solid tiles of thick cut crystal rather than basalt. */
-  readonly crystalRock?: readonly TileRegion[]
+  /** Panes of thick crystal set into one side of a basalt wall. */
+  readonly crystalPanes?: readonly CrystalPane[]
   /** Holes in the floor whose end shows from above. */
   readonly shafts?: readonly PrismShaft[]
-  /** A great clock hanging over the door in column `door`: its crystals burn down while that door's clock runs. */
+  /** A great clock over the door in column `door`: dark, and alight only while that door's clock runs, burning down. */
   readonly greatClock?: GreatClock
   /** True to leave the giant glowcaps off the painted shore: near a high ledge they pass for something to bounce on. */
   readonly bareShore?: boolean
   readonly decor?: readonly PrismDecor[]
 }
 
-/** A hole in the floor, its open tiles: `lit` has ground under it and light coming up, `void` has none. */
+/** A pane of crystal in the wall of column `col`, on its `side`: every other side of the wall is plain rock. */
+export interface CrystalPane {
+  readonly col: number
+  readonly side: 'left' | 'right'
+  readonly fromRow: number
+  readonly toRow: number
+}
+
+/**
+ * A hole in the floor, its open tiles: `lit` has ground under it and light coming up. `void` has none: it is
+ * black, and the floor round it is broken.
+ */
 export interface PrismShaft extends TileRegion {
   readonly end: 'lit' | 'void'
 }
 
-/** The great clock: its hub in tiles, its reach in px, and its door's column. It hangs from the rock above it. */
+/**
+ * The great clock: its hub in tiles, its reach in px, and its door's column. It hangs from the rock above it, a
+ * dark shape behind the scene until that door's clock runs.
+ */
 export interface GreatClock {
   readonly col: number
   readonly row: number

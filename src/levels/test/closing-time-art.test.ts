@@ -11,18 +11,20 @@ import { MOVING_WALL_PERIOD_F, movingWallX } from '../../game/walls.ts'
 import { PLAYER_W, TILE } from '../../physics/constants.ts'
 import { NO_INPUT } from '../../physics/player.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
-import { slabInk } from '../../render/art/closing.ts'
+import { GREAT_PETALS, greatClockPixel, slabInk } from '../../render/art/closing.ts'
 import { paletteFor, PRISM_PAINT, PRISM_TERRAIN } from '../../render/art/palette.ts'
-import { prismColours, prismGrid } from '../../render/art/prism.ts'
-import { CRASH_F, DOOR_BOARD_W, DOOR_LAST_F, SLAB_TURN_F, tunnelTop } from '../../render/closing-draw.ts'
+import { prismColours, prismGrid, prismLights } from '../../render/art/prism.ts'
+import { DOOR_BOARD_W, DOOR_LAST_F, doorBoardBox, PANE_LIT_F, SLAB_TURN_F, tunnelTop } from '../../render/closing-draw.ts'
+import { VIEW_H } from '../../render/camera.ts'
+import { fade } from '../../render/prism-scene.ts'
 import { Juice } from '../../render/juice.ts'
 import { WarpFx } from '../../render/warp-fx.ts'
 import { bakeSprites, WorldPainter, type Sprites, type WorldState } from '../../render/world.ts'
-import { signLineStyle } from '../../ui/sign-line.ts'
+import { captionAt, signLineDone, signLineStyle } from '../../ui/sign-line.ts'
 import type { ArtKit, PrismKit } from '../art-kit.ts'
 import { LEVEL_CATALOGUE } from '../catalogue.ts'
 import { simRulesFor } from '../sim-rules.ts'
-import { TEST_ROOMS } from '../test-rooms.ts'
+import { findTestRoom, TEST_ROOMS } from '../test-rooms.ts'
 import { ClosingTimePlayer } from './closing-time-player.ts'
 import { CLOSING as C, FLOOR_ROW, LEVEL_META, LEVEL_ROWS } from './test-closing-time.level.ts'
 
@@ -38,9 +40,15 @@ interface Blit { readonly img: { width: number; height: number }; readonly name:
 interface Seen { readonly dabs: Dab[]; readonly blits: Blit[] }
 
 const names = new Map<unknown, string>()
+/** The colours of every gradient made, one list for each. */
+const gradients: string[][] = []
 function recorder(): { ctx: CanvasRenderingContext2D; seen: Seen } {
   const seen: Seen = { dabs: [], blits: [] }
-  const gradient = { addColorStop: (): void => {} }
+  const gradient = (): { addColorStop: (at: number, colour: string) => void } => {
+    const stops: string[] = []
+    gradients.push(stops)
+    return { addColorStop: (_, colour) => void stops.push(colour) }
+  }
   const pixels = (w: number, h: number): unknown => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h })
   const target: Record<string, unknown> = {
     fillStyle: '', globalAlpha: 1,
@@ -51,7 +59,7 @@ function recorder(): { ctx: CanvasRenderingContext2D; seen: Seen } {
       const [x, y, w, h] = a.length > 4 ? a.slice(4) : [a[0], a[1], img.width, img.height]
       seen.blits.push({ img, name: names.get(img) ?? '', x, y, w, h, alpha: Number(target.globalAlpha) })
     },
-    createLinearGradient: () => gradient, createRadialGradient: () => gradient, createImageData: pixels,
+    createLinearGradient: gradient, createRadialGradient: gradient, createImageData: pixels,
   }
   const ctx = new Proxy(target, { get: (o, k) => (k in o ? o[k as string] : (): void => {}) })
   return { ctx: ctx as unknown as CanvasRenderingContext2D, seen }
@@ -283,21 +291,55 @@ describe('holes that show from above whether they end', () => {
     expect(drop.toRow).toBe(MAP.rows - 1)
   })
 
-  it('sends light up over the floor from the one, and none out of the other', () => {
+  it('sends warm light up out of the one, and the dark out of the other', () => {
     const art = (col: number, cols: number): Blit[] => look(room(), col, 6).blits.filter((b) => b.name === '' && b.x === col * TILE && b.w === cols * TILE && b.h > 60)
-    const [lit] = art(hole.fromCol, 1)
-    const [dark] = art(drop.fromCol, 3)
-    expect(lit.y).toBeLessThan(FLOOR - 10)
-    expect(dark.y).toBe(FLOOR)
+    expect(art(hole.fromCol, 1)).toHaveLength(1)
+    expect(art(drop.fromCol, 3)).toHaveLength(1)
+    // No colour of the one is in the other: amber here, cold violet and black there.
+    const hues = (names: readonly string[]): Set<string> => new Set(names.map((hex) => fade(hex, 1).replace(/,[^,]*$/, '')))
+    const warm = hues([PRISM_PAINT.amber, PRISM_PAINT.amberLit])
+    const cold = hues([PRISM_PAINT.violetDeep, PRISM_TERRAIN.crack])
+    const made = gradients.map((stops) => new Set(stops.map((c) => c.replace(/,[^,]*$/, ''))))
+    const only = (set: Set<string>, of: Set<string>): boolean => set.size === of.size && [...set].every((c) => of.has(c))
+    expect(made.filter((g) => only(g, cold))).toHaveLength(1)
+    expect(made.filter((g) => only(g, warm)).length).toBeGreaterThanOrEqual(1)
     // Motes wander up out of the light; crumbs fall into the dark from its rims.
     const specks = (col: number, ink: string, frames: number): number[] => {
       const sim = room()
       sim.frames = frames
-      return look(sim, col, 6).dabs.filter((d) => d.ink === ink && d.w === 2 && d.h === 2 && d.alpha < 1 && Math.abs(d.x - col * TILE) < 40).map((d) => d.y)
+      return look(sim, col, 6).dabs.filter((d) => d.ink === ink && d.w === d.h && d.w < 4 && d.alpha < 1 && Math.abs(d.x - col * TILE) < 40).map((d) => d.y)
     }
     const drift = (col: number, ink: string): number => specks(col, ink, 1003)[0] - specks(col, ink, 1000)[0]
     expect(drift(hole.fromCol, PRISM_PAINT.amberLit)).toBeLessThan(0)
-    expect(drift(drop.fromCol + 1, PRISM_PAINT.agate)).toBeGreaterThan(0)
+    expect(drift(drop.fromCol + 1, PRISM_PAINT.violetLit)).toBeGreaterThan(0)
+  })
+
+  it('breaks the floor round the drop alone: splinters in its mouth, cracks beside it, no place to stand', () => {
+    // The two holes' surroundings cut out of the room, so that only small grids are baked.
+    const colours = prismColours(PALETTE)
+    const mouth = (s: (typeof hole)): { readonly splinters: number; readonly cracks: number; readonly lips: number } => {
+      const from = s.fromCol - 3
+      const map = parseLevel(LEVEL_ROWS.slice(8, 21).map((row) => row.slice(from, s.toCol + 4)))
+      const here = { ...s, fromCol: 3, toCol: 3 + s.toCol - s.fromCol, fromRow: s.fromRow - 8, toRow: 12 }
+      const grid = prismGrid(map, { name: 'prism-hollow', shafts: [here] })
+      let [splinters, cracks, lips] = [0, 0, 0]
+      for (let y = here.fromRow * TILE; y < grid.h; y++) {
+        for (let x = 0; x < grid.w; x++) {
+          const hex = colours[grid.data[y * grid.w + x]]
+          const inside = x >= here.fromCol * TILE && x < (here.toCol + 1) * TILE
+          if (inside && grid.data[y * grid.w + x] !== 0) splinters++
+          if (inside && hex === PRISM_TERRAIN.lip) lips++
+          if (!inside && (hex === PRISM_PAINT.violet || hex === PRISM_PAINT.violetLit)) cracks++
+        }
+      }
+      return { splinters, cracks, lips }
+    }
+    expect(mouth(hole)).toEqual({ splinters: 0, cracks: 0, lips: 0 })
+    const broken = mouth(drop)
+    expect(broken.splinters).toBeGreaterThan(200)
+    expect(broken.cracks).toBeGreaterThan(60)
+    // The bright line that marks what he can stand on is nowhere in it.
+    expect(broken.lips).toBe(0)
   })
 })
 
@@ -313,8 +355,36 @@ describe('the great clock over the last door', () => {
   it('belongs to that door, and burns down crystal by crystal while its clock runs', () => {
     expect(clock.door).toBe(C.door5)
     expect([180, 135, 90, 60].map(burning)).toEqual([12, 9, 6, 4])
-    // At rest all twelve glimmer.
-    expect(burning(-1)).toBe(12)
+  })
+
+  it('sleeps in the cavern’s own dark until that door runs, whichever other door does', () => {
+    const face = (sim: SimState): Blit[] => look(sim, 123, 3).blits.filter((b) => b.name === '' && b.w === box.size + 1 && b.h === box.size + 1)
+    const glow = (sim: SimState): Blit[] => look(sim, 123, 3).blits.filter((b) => b.name === '' && b.w === 2 * box.size && b.h === 2 * box.size)
+    const awake = face(clockAt(2, 100))
+    expect(awake).toHaveLength(1)
+    expect(awake[0].alpha).toBe(1)
+    expect(glow(clockAt(2, 100))).toHaveLength(1)
+    for (const sim of [room(), clockAt(0, 100), clockAt(1, 100), clockAt(2, 0)]) {
+      const [asleep] = face(sim)
+      expect(asleep.img).not.toBe(awake[0].img)
+      expect(asleep.alpha).toBeLessThan(1)
+      expect(glow(sim)).toEqual([])
+    }
+    expect(burning(-1)).toBe(0)
+    // Asleep it has the far rock's colours alone, awake it has crystals of its own.
+    const rock = new Set(['rockFar', 'rockMid', 'rockRim'])
+    const petals = new Set<number>()
+    for (let y = -clock.reach; y <= clock.reach; y++) {
+      for (let x = -clock.reach; x <= clock.reach; x++) {
+        const pixel = greatClockPixel(x, y, clock.reach)
+        if (pixel === null) continue
+        expect(rock.has(pixel.asleep), pixel.asleep).toBe(true)
+        if (pixel.petal < 0) continue
+        petals.add(pixel.petal)
+        expect(rock.has(pixel.awake) || rock.has(pixel.lit)).toBe(false)
+      }
+    }
+    expect(petals.size).toBe(GREAT_PETALS)
   })
 
   it('is painted with the level, not on the frame of the run that first sees it', () => {
@@ -324,7 +394,7 @@ describe('the great clock over the last door', () => {
 
   it('hangs in the open gallery, from rock', () => {
     // The links of its two chains, by column: each starts right under solid rock.
-    const links = look(room(), 123, 0).dabs.filter((d) => d.w === 2 && d.h === 4 && d.ink === PRISM_PAINT.chain && d.y < box.y)
+    const links = look(clockAt(2, 100), 123, 0).dabs.filter((d) => d.w === 2 && d.h === 4 && d.ink === PRISM_PAINT.chain && d.y < box.y)
     const tops = new Map<number, number>()
     for (const d of links) tops.set(d.x, Math.min(d.y, tops.get(d.x) ?? Infinity))
     expect(tops.size).toBe(2)
@@ -373,6 +443,9 @@ describe('a whole clear, seen and heard', () => {
   let crash: { sim: SimState; seen: Seen } | null = null
   let diving: Seen | null = null
   const starts: number[] = []
+  /** The step on which the sign's line has done its work, and the one on which the ghost by door 2 was left. */
+  let lineGoneAt = -1
+  let ghostAt = -1
   /** The same run heard by watchers whose room asks for less: for nothing, or for one of the three alone. */
   const PARTS = [roomSoundsOf({ name: 'prism-hollow' }), { clockDoors: true }, { slabWalls: true }, { batCrash: true }]
   const others = PARTS.map(() => new SoundWatcher())
@@ -395,6 +468,8 @@ describe('a whole clear, seen and heard', () => {
       stepSim(sim, input)
       for (const event of ears.after(sim, input)) heard.push({ event, frame: sim.frames })
       for (const [i, other] of others.entries()) for (const event of other.after(sim, input)) if (OWN.has(event)) partly[i].add(event)
+      if (lineGoneAt < 0 && signLineDone(findTestRoom(ID), sim.player.x, sim.field.echoes)) lineGoneAt = sim.frames
+      if (ghostAt < 0 && sim.field.echoes.length > 0) ghostAt = sim.frames
       const shut = Math.max(...sim.timedDoors.map((d) => d.openUntil))
       if (shut > until) starts.push(sim.frames)
       until = shut
@@ -408,8 +483,12 @@ describe('a whole clear, seen and heard', () => {
   it('shows the first bat crash into the crystal wall, which lights up and holds', () => {
     expect(crash).not.toBeNull()
     const wx = C.lookWall * TILE
-    const lit = (seen: Seen): Dab[] => seen.dabs.filter((d) => d.ink === PRISM_TERRAIN.lip && d.x === wx + 1 && d.w === TILE - 2)
+    const lit = (seen: Seen): Dab[] => seen.dabs.filter((d) => d.ink === PRISM_TERRAIN.lip && d.x === wx + 8 && d.w === 7)
     expect(lit(crash!.seen).length).toBeGreaterThan(3)
+    // Fainter through the whole wall, so that it shows on Pip's side of it.
+    const through = crash!.seen.dabs.filter((d) => d.ink === PRISM_TERRAIN.lip && d.x === wx && d.w === TILE)
+    expect(through.length).toBeGreaterThan(3)
+    expect(through[0].alpha).toBeLessThan(lit(crash!.seen)[0].alpha)
     expect(starsOf(crash!.seen, (C.lookWall + 1) * TILE + 8)).toBe(3)
     // The burst: a white star on the wall's face, and splinters off it into the cave.
     const burst = crash!.seen.dabs.filter((d) => d.w === 3 && d.h === 3 && d.x > wx + TILE - 4 && d.x < wx + 3 * TILE)
@@ -419,28 +498,52 @@ describe('a whole clear, seen and heard', () => {
     expect(starsOf(diving!, (C.lookWall + 1) * TILE + 8)).toBe(0)
     // It ages with the bat's own pause: drawn again it is the same, and later it is over.
     expect(look(crash!.sim, 54, 5).dabs).toEqual(look(crash!.sim, 54, 5, { tick: 9 }).dabs)
-    crash!.sim.enemies.enemies[0].batTimer = CRASH_F
+    crash!.sim.enemies.enemies[0].batTimer = PANE_LIT_F
     expect(lit(look(crash!.sim, 54, 5))).toEqual([])
   })
 
-  it('makes that wall of the crystal every slab is cut from, rock like the rest on all its tiles', () => {
+  it('sets the crystal into the bat’s side of that wall alone: to Pip it is rock like the rest', () => {
     // Cut out of the room, so that only a small grid is baked.
     const map = parseLevel(LEVEL_ROWS.slice(0, 20).map((row) => row.slice(C.shaftFirst, C.caveLast)))
     const col = C.lookWall - C.shaftFirst
-    const [wall] = KIT.crystalRock!
-    const grid = prismGrid(map, { name: 'prism-hollow', crystalRock: [{ ...wall, fromCol: col, toCol: col }] })
+    const [pane] = KIT.crystalPanes!
+    expect(pane).toMatchObject({ col: C.lookWall, side: 'right' })
     const colours = prismColours(PALETTE)
-    const slabInks = new Set<string>([PRISM_TERRAIN.slab, PRISM_TERRAIN.slabLit, PRISM_TERRAIN.crust, PRISM_TERRAIN.crustDark])
-    const share = (c: number, row: number): number => {
-      let n = 0
-      for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) if (slabInks.has(colours[grid.data[(row * TILE + y) * grid.w + c * TILE + x]])) n++
-      return n / (TILE * TILE)
+    const [set, plain] = [[{ ...pane, col }], []].map((crystalPanes) => prismGrid(map, { name: 'prism-hollow', crystalPanes }))
+    const crystal = new Set<string>([PRISM_TERRAIN.slab, PRISM_TERRAIN.slabLit, PRISM_TERRAIN.crust, PRISM_TERRAIN.crustDark, PRISM_TERRAIN.lip])
+    for (let row = 0; row < map.rows; row++) {
+      let changed = 0
+      let bright = 0
+      for (let y = row * TILE; y < (row + 1) * TILE; y++) {
+        for (let x = 0; x < set.w; x++) {
+          const at = y * set.w + x
+          if (set.data[at] === plain.data[at]) continue
+          changed++
+          if (crystal.has(colours[set.data[at]])) bright++
+          // Only on the cave's half of the wall, and never on the dark edge of the wall itself.
+          expect(x >= col * TILE + 8 && x < (col + 1) * TILE - 1, `${x},${y}`).toBe(true)
+        }
+      }
+      const inPane = row >= pane.fromRow && row <= pane.toRow
+      expect(changed > 0, `row ${row}`).toBe(inPane)
+      if (!inPane) continue
+      expect(bright, `row ${row}`).toBeGreaterThan(40)
+      expect(isSolid(tileAt(MAP, pane.col, row)), `row ${row}`).toBe(true)
+      expect(isSolid(tileAt(MAP, pane.col + 1, row)), `row ${row}`).toBe(false)
     }
-    for (let row = wall.fromRow; row <= wall.toRow; row++) {
-      expect(isSolid(tileAt(MAP, C.lookWall, row)), `row ${row}`).toBe(true)
-      expect(share(col, row), `row ${row}`).toBeGreaterThan(0.6)
+    // Its top, which the way on leads over, lies above the pane.
+    expect(pane.fromRow).toBeGreaterThan(C.lookRoofRow)
+  })
+
+  it('hangs the warm light over the ledge that is the way up, and nowhere else in the look', () => {
+    const lights = prismLights(KIT).filter((l) => l.x > C.door2 * TILE && l.x < C.caveLast * TILE)
+    const warm = lights.filter((l) => l.colour === PRISM_PAINT.amber)
+    expect(warm.length).toBeGreaterThan(0)
+    for (const l of warm) {
+      expect(l.x >= C.lookFirst * TILE && l.x < C.shaftFirst * TILE && l.y < C.lookLedgeRow * TILE, `${l.x},${l.y}`).toBe(true)
+      // On screen from the floor of the shaft, where the view's top is about nine rows over his feet.
+      expect(l.y).toBeGreaterThan(FLOOR - 9 * TILE)
     }
-    expect(share(col, wall.toRow + 2)).toBeLessThan(0.3)
   })
 
   it('is heard once for each crash, and the doors tick, strike and shut on their own clocks', () => {
@@ -480,6 +583,16 @@ describe('a whole clear, seen and heard', () => {
     expect(said).toEqual(['5 clock-last', '10 clock-tick', '15 clock-last', '25 door-shut', '40 clock-tick', '55 clock-tick', '70 clock-last', '80 clock-last', '90 clock-last', '100 door-shut'])
   })
 
+  it('takes the sign’s line down on the very step the ghost stands by the door, and for no ghost elsewhere', () => {
+    expect(ghostAt).toBeGreaterThan(0)
+    expect(lineGoneAt).toBe(ghostAt)
+    const room2 = findTestRoom(ID)
+    const ghost = (col: number, row: number): boolean => signLineDone(room2, 0, [{ x: col * TILE - 8, y: row * TILE, w: 32, h: 8 }])
+    expect([ghost(42, 10), ghost(30, 6), ghost(C.chute2, 20), ghost(51, 10)]).toEqual([true, false, false, false])
+    expect(signLineDone(room2, (C.door2 + 1) * TILE, [])).toBe(true)
+    expect(signLineDone(undefined, 9999, [{ x: 42 * TILE, y: 160, w: 32, h: 8 }])).toBe(false)
+  })
+
   it('hears the slab turn only while Pip is near it', () => {
     const turns = framesOf('slab-turn')
     expect(turns.length).toBeGreaterThan(1)
@@ -509,6 +622,14 @@ describe('the rest of the room', () => {
     const slings = KIT.decor!.filter((d) => d.kind === 'sling').map((d) => `${d.col},${d.row}`)
     expect(slings).toContain(`${C.checkpoint4},${FLOOR_ROW - 3}`)
     expect(slings).toContain(`${C.ledgeFace - 2},${FLOOR_ROW - 5}`)
+  })
+
+  it('changes that flag when it is claimed, as every flag does', () => {
+    const sim = room()
+    sim.checkpoint = sim.checkpoints[1]
+    const flags = (over: Partial<WorldState>): string[] => look(sim, C.checkpoint4, 4, over).blits.filter((b) => b.name.startsWith('checkpoint-') && b.x === C.checkpoint4 * TILE).map((b) => b.name)
+    expect(new Set(flags({ checkpointClaimed: true, respawnX: 0 }))).toEqual(new Set(['checkpoint-open']))
+    expect(new Set(flags({ checkpointClaimed: true, respawnX: C.checkpoint4 * TILE }))).toEqual(new Set(['checkpoint-claimed']))
   })
 
   it('stands every piece of decoration on solid ground in open air, and grows no glowcaps', () => {
@@ -602,7 +723,7 @@ describe('only a room that asks gets any of it', () => {
   const others: readonly (readonly [string, ArtKit | undefined])[] = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((e) => e.id !== ID).map((e) => [e.id, e.artKit])
 
   it('is asked for by this room alone, of all levels and test rooms', () => {
-    const asks: (keyof PrismKit)[] = ['clockDoors', 'slabWalls', 'batCrash', 'gemCoins', 'flagPx', 'crystalRock', 'shafts', 'greatClock', 'bareShore']
+    const asks: (keyof PrismKit)[] = ['clockDoors', 'slabWalls', 'batCrash', 'gemCoins', 'flagPx', 'crystalPanes', 'shafts', 'greatClock', 'bareShore']
     expect(LEVEL_CATALOGUE.length).toBeGreaterThan(5)
     expect(others.some(([id]) => id === 'test-leave-a-light')).toBe(true)
     for (const [id, kit] of others) {
@@ -613,13 +734,32 @@ describe('only a room that asks gets any of it', () => {
     expect(KIT.board).toBe('door')
   })
 
-  it('says its sign line large and at the top, and every other level says it as before', () => {
+  it('says its sign line large, as the caption of its board, and every other level says it as before', () => {
     const plain =
       'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
       'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
     for (const [id, kit] of [...others, ['a level without a kit', undefined] as const]) expect(signLineStyle(kit), id).toBe(plain)
     // The last word on each property is the one that counts.
     const last = new Map(signLineStyle(KIT).split(';').map((p) => p.split(':') as [string, string]))
-    expect(Object.fromEntries(last)).toMatchObject({ 'font-size': '18px', bottom: 'auto', top: '20px', color: PRISM_PAINT.amberLit })
+    expect(Object.fromEntries(last)).toMatchObject({ 'font-size': '18px', bottom: 'auto', top: '0', left: '0', transform: 'none', color: PRISM_PAINT.amberLit })
+  })
+
+  it('never lays that line on the board, wherever the camera is and however large the page', () => {
+    const col = LEVEL_ROWS[7].indexOf('i')
+    const board = doorBoardBox(col * TILE, 8 * TILE)
+    const line = { w: 337, h: 43 }
+    let under = 0
+    for (const page of [{ w: 960, h: 540 }, { w: 720, h: 540 }, { w: 1920, h: 1080 }, { w: 640, h: 360 }]) {
+      const scale = page.h / VIEW_H
+      for (let x = 0; x <= 60 * TILE; x += 40) {
+        for (let y = 0; y <= 20 * TILE; y += 8) {
+          const at = captionAt(board, { x, y }, line, page, VIEW_H)
+          expect(at.y, `${x},${y}`).toBeGreaterThanOrEqual((board.y + board.h - y) * scale)
+          expect(at.x >= 0 && at.x + line.w <= page.w && at.y >= 0, `${x},${y}`).toBe(true)
+          if (Math.abs(at.x + line.w / 2 - (board.x + board.w / 2 - x) * scale) < 1) under++
+        }
+      }
+    }
+    expect(under).toBeGreaterThan(100)
   })
 })
