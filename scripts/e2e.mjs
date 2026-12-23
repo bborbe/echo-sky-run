@@ -1347,12 +1347,12 @@ try {
   await fourPage.mouse.move(480, 270)
   await fourPage.mouse.wheel(0, FOUR_NOTCH_DELTA)
   await fourPage.waitForTimeout(150)
-  const fourNotch = await fourPage.evaluate(() => ({
+  const fourNotch = await fourPage.evaluate((last) => ({
     scroll: window.__echoSkyRun.tileScroll(),
     lines: window.__echoSkyRun.overlayLines().filter((l) => l === '▲' || l === '▼'),
-    lastRow: window.__echoSkyRun.menuRows().rows[SHIPPED_TILES.length - 1],
+    lastRow: window.__echoSkyRun.menuRows().rows[last],
     prevented: window.__wheelLog.at(-1)?.prevented,
-  }))
+  }), SHIPPED_TILES.length - 1)
   const fourNotchSigns = await signReport(fourPage)
   check(
     fourNotch.scroll.offset > FOUR_NOTCH_TARGET - 1 &&
@@ -1436,14 +1436,14 @@ try {
   await returnPage.goto(URL, { waitUntil: 'load' })
   await returnPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   await returnPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
-  const startPoint = await returnPage.evaluate(() => {
+  const startPoint = await returnPage.evaluate((last) => {
     const api = window.__echoSkyRun
     const canvas = document.querySelector('#game')
-    const row = api.menuRows().rows[SHIPPED_TILES.length - 1]
+    const row = api.menuRows().rows[last]
     const sx = innerWidth / canvas.width
     const sy = innerHeight / canvas.height
     return { x: (row.x + row.w / 2) * sx, y: (row.y + row.h / 2) * sy }
-  })
+  }, SHIPPED_TILES.length - 1)
   await returnPage.mouse.move(startPoint.x, startPoint.y)
   await returnPage.mouse.click(startPoint.x, startPoint.y)
   await returnPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
@@ -1453,11 +1453,11 @@ try {
   await returnPage.keyboard.press('Space')
   await returnPage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
   await returnPage.waitForFunction(
-    () => {
+    ([lastTile, lastIndex, max]) => {
       const api = window.__echoSkyRun
-      return api.menu().items[api.menu().index] === LAST_TILE && api.menuRows().rows[SHIPPED_TILES.length - 1]?.h === 26 && api.tileScroll().offset === FOUR_MAX
+      return api.menu().items[api.menu().index] === lastTile && api.menuRows().rows[lastIndex]?.h === 26 && api.tileScroll().offset === max
     },
-    null,
+    [LAST_TILE, SHIPPED_TILES.length - 1, FOUR_MAX],
     { timeout: 5000 },
   )
   const returned = await returnPage.evaluate(() => ({
