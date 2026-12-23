@@ -12,8 +12,9 @@ import { PALACE_FRONTS, PALACE_W } from '../crown-palace.ts'
 import { CROWN_LAYERS, drawCrownLive } from '../crown-scene.ts'
 import { Juice } from '../juice.ts'
 import { HAZE_TOP } from '../parallax.ts'
-import { Pixels, installPixelCanvas } from '../pixel-canvas.ts'
+import { NOTHING, Pixels, installPixelCanvas } from '../pixel-canvas.ts'
 import { WorldPainter, bakeSprites, kitGrid, type WorldState } from '../world.ts'
+import { CROWN_INKS } from './crown-machines.ts'
 import { BOARD_H, BRACKET_H, isCrown, isCrownDecorIndex, pitsOf } from './crown.ts'
 import { ECHO_PLATFORM, ghostMask } from './fx.ts'
 import { CROWN_PAINT, CROWN_TERRAIN, CROWN_THEME, INK, paletteFor } from './palette.ts'
@@ -210,6 +211,35 @@ describe('an Echo through the real painter', () => {
     expect(still.at(ECHO.x + 16, ECHO.y + 1)).toBe(INK.echoRim)
     const moving = draw(crown, { x: ECHO.x + 6 }, 0.5)
     for (let x = ECHO.x - 10; x < ECHO.x + 44; x++) for (const y of [ECHO.y - 30, ECHO.y - 4, ECHO.y + 5]) expect(moving.at(x + 3, y)).toBe(still.at(x, y))
+  })
+
+  it('draws gate, hatch, switch and flags in their own look, and opens what an Echo holds', () => {
+    const room = parseLevel(['....................', '....................', '....................', '.......DDD..........', 'S.s..D...........C.F', '####################'])
+    const sim = createSim(room)
+    const picture = (): Pixels => {
+      const px = new Pixels(room.cols * TILE, room.rows * TILE)
+      crown.draw(px.ctx, px.wide, 0, 0, {
+        map: room, player: sim.player, prevX: sim.player.x, prevY: sim.player.y, echoes: [], enemies: [], mushrooms: [], switches: sim.switches, timedDoors: [], cargo: [], nimbus: sim.nimbus, props: sim.props,
+        frames: 10, usedBlocks: sim.usedBlocks, tick: 0, alpha: 1, power: 'small', invuln: 0, checkpointClaimed: false, respawnX: TILE, pose: 'idle', poseFrame: 0, facing: 1, juice: new Juice(),
+      } as unknown as WorldState)
+      return px
+    }
+    const count = (px: Pixels, ink: string, col: number, row: number, cols: number, rows: number): number => {
+      let n = 0
+      for (let y = row * TILE; y < (row + rows) * TILE; y++) for (let x = col * TILE; x < (col + cols) * TILE; x++) if (px.at(x, y) === ink.toUpperCase()) n++
+      return n
+    }
+    const shut = picture()
+    for (const [what, n, least] of [
+      ['the gate’s glass', count(shut, INK.echo, 5, 2, 1, 3), 30], ['the switch', count(shut, INK.echo, 2, 4, 1, 1), 5], ['the hatch’s ledge', count(shut, CROWN_TERRAIN.lip, 7, 1, 3, 1), 80],
+      ['its glass', count(shut, INK.echo, 7, 1, 3, 1), 25], ['the flag', count(shut, CROWN_INKS.p, 17, 1, 1, 4), 20], ['the goal', count(shut, CROWN_INKS.I, 18, 1, 2, 4), 100],
+    ] as const) expect(n, what).toBeGreaterThan(least)
+    for (const door of sim.switches.doors) door.open = true
+    const open = picture()
+    // The doorway and the shaft show what lies behind them.
+    expect(count(open, INK.echo, 5, 2, 1, 3)).toBe(0)
+    expect(open.at(5 * TILE + 8, 3 * TILE)).toBe(NOTHING)
+    expect(open.at(8 * TILE + 8, 2 * TILE)).toBe(NOTHING)
   })
 
   it('stays in sight between two blinks', () => {

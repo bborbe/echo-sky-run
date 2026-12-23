@@ -426,12 +426,12 @@ export function crownGrid(map: TileMap, kit: CrownKit, pad: Pad = NO_PAD): KitGr
   const clear: TileMap = fences.length === 0 ? map : { ...map, tiles: map.tiles.map((row, r) => [...row].map((ch, c) => (fenced(c, r) ? '.' : ch)).join('')) }
   for (const hall of kit.halls ?? []) drawHall(pen, clear, hall)
   for (const d of kit.decor ?? []) drawDecor(pen, d)
-  const air = airDistance(map)
+  const air = airDistance(clear)
   for (let row = 0; row < map.rows; row++) {
     for (let col = -pad.left; col < map.cols + pad.right; col++) {
       const ch = tileAt(map, edgeColOf(col, map.cols), row)
       if (fenced(col, row)) continue
-      if (ch !== QUESTION && isSolid(ch)) drawSolidCell(pen, map, col, row, air)
+      if (ch !== QUESTION && isSolid(ch)) drawSolidCell(pen, clear, col, row, air)
       else if (isOneWay(ch)) drawBoard(pen, map, col, row)
     }
   }

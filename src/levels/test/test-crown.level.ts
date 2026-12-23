@@ -90,7 +90,9 @@ const ART_KIT: CrownKit = {
     { kind: 'hourglass', col: 91.4, floorRow: FLOOR - 3 },
     { kind: 'hourglass', col: 188.4, floorRow: FLOOR },
   ],
+  strips: [{ fromCol: 121, toCol: 125, floorRow: FLOOR }],
   shown: [
+    { kind: 'pendulum', col: 123, floorRow: FLOOR - 10, hang: 24 },
     { kind: 'lamp', look: 'lit', col: 82.5, floorRow: FLOOR },
     { kind: 'lamp', look: 'dark', col: 86.5, floorRow: FLOOR },
     { kind: 'lamp', look: 'taken', col: 181.5, floorRow: FLOOR },

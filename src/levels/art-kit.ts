@@ -819,12 +819,16 @@ export interface CrownKit {
   /** Solid tiles drawn as a fence of gilded bars: Pip cannot pass, and he sees what lies behind. */
   readonly fences?: readonly TileRegion[]
   readonly decor?: readonly CrownDecor[]
+  /** Stretches of floor a pendulum's throws have worn bright, a small lamp at each end: stand here to be thrown. */
+  readonly strips?: readonly { readonly fromCol: number; readonly toCol: number; readonly floorRow: number }[]
   /** Pictures of World 5's own things in the look's test room, until the rules that move them are there. */
   readonly shown?: readonly CrownPicture[]
 }
 
 /** A picture that plays by itself, over the middle of a column and on a floor. It touches nothing. */
 export type CrownPicture = { readonly col: number; readonly floorRow: number } & (
+  /** A pendulum: `col` is its pivot's column and `floorRow` the row its pivot hangs in, `hang` px under what holds it. */
+  | { readonly kind: 'pendulum'; readonly hang: number }
   | { readonly kind: 'lamp'; readonly look: 'lit' | 'dark' | 'taken' | 'coming' }
   /** A Royal Beetle. `turns` folds, shakes, raises its spikes and folds again, over and over. */
   | { readonly kind: 'beetle'; readonly look: 'folded' | 'shaking' | 'spiked' | 'turns' }

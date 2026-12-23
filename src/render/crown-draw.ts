@@ -5,6 +5,7 @@
 // through. His own shape and colours are the same as in every other world.
 
 import type { CrownKit, CrownPicture } from '../levels/art-kit.ts'
+import { TILE } from '../physics/constants.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 import { pitsOf, type Pit } from './art/crown.ts'
 import { ECHO_PLATFORM, RING_SIZE } from './art/fx.ts'
@@ -12,6 +13,7 @@ import { CLEAR, type Mask } from './art/mask.ts'
 import { CROWN_PAINT as P } from './art/palette.ts'
 import { CrownGuards } from './crown-guards.ts'
 import { CrownMachines } from './crown-machines.ts'
+import { CrownPendulums, stripBox } from './crown-pendulum.ts'
 import { drawShown } from './crown-shown.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -61,11 +63,22 @@ const PIT_STOPS: readonly (readonly [number, string])[] = [[0, '00'], [0.25, '3C
 export class CrownArt {
   readonly machines = new CrownMachines()
   readonly guards = new CrownGuards()
+  readonly pendulums = new CrownPendulums()
   private readonly shown: readonly CrownPicture[]
+  private readonly strips: NonNullable<CrownKit['strips']>
   private readonly pits = new WeakMap<TileMap, readonly { readonly pit: Pit; readonly dusk: HTMLCanvasElement }[]>()
 
   constructor(kit: CrownKit) {
     this.shown = kit.shown ?? []
+    this.strips = kit.strips ?? []
+  }
+
+  /** The worn stretches of floor, over the floor itself. */
+  drawStrips(ctx: Ctx, viewW: number, camX: number, clock: number): void {
+    for (const s of this.strips) {
+      const { x, w } = stripBox(s.fromCol, s.toCol)
+      if (x < camX + viewW + TILE && x + w > camX - TILE) this.pendulums.drawStrip(ctx, x, s.floorRow * TILE, w, clock)
+    }
   }
 
   /** The pictures of the look's test room. */

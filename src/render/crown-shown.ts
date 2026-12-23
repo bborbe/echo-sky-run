@@ -5,6 +5,7 @@ import type { CrownPicture } from '../levels/art-kit.ts'
 import { TILE } from '../physics/constants.ts'
 import { BEETLE_SHAKE_F, CHASER_TURN_F } from './art/crown-guards.ts'
 import type { BeetleState, ChaserLook, CrownGuards } from './crown-guards.ts'
+import type { CrownPendulums } from './crown-pendulum.ts'
 import { COME_F, TAKE_F, type CrownMachines, type LampLook } from './crown-machines.ts'
 
 /** Frames from one showing to the next. */
@@ -52,14 +53,16 @@ function chaserAt(look: 'stand' | 'turn' | 'reach' | 'lookUp' | 'ghost', clock: 
 interface Painters {
   readonly machines: CrownMachines
   readonly guards: CrownGuards
+  readonly pendulums: CrownPendulums
 }
 
-export function drawShown(ctx: CanvasRenderingContext2D, { machines, guards }: Painters, shown: readonly CrownPicture[], viewW: number, camX: number, clock: number): void {
+export function drawShown(ctx: CanvasRenderingContext2D, { machines, guards, pendulums }: Painters, shown: readonly CrownPicture[], viewW: number, camX: number, clock: number): void {
   for (const p of shown) {
     const x = Math.round(p.col * TILE)
-    if (x < camX - 90 || x > camX + viewW + 90) continue
+    if (x < camX - 130 || x > camX + viewW + 130) continue
     const floor = p.floorRow * TILE
     if (p.kind === 'lamp') machines.drawLamp(ctx, x, floor, lampAt(p.look, clock, x, floor), clock)
+    else if (p.kind === 'pendulum') pendulums.draw(ctx, x + TILE / 2, floor + TILE / 2, p.hang, clock, clock === 0)
     else if (p.kind === 'chaser') {
       const { at, look } = p.look === 'rolls' ? rollingAt(clock, p.tiles * TILE) : { at: 0, look: chaserAt(p.look, clock) }
       guards.drawChaser(ctx, x + at, floor, look, clock)
