@@ -152,6 +152,8 @@ export class SoundWatcher {
   private fistsRound = 0
   private fistsSteps = 0
   private fistsClaps = 0
+  /** The Prism Keeper's knocks on his wall before the step. */
+  private keeperKnocks = 0
 
   /** Capture what the step is about to change. Call it right before `stepSim`. */
   before(sim: SimState, input: SimInput): void {
@@ -199,6 +201,7 @@ export class SoundWatcher {
       this.fistsRound = boss.phase
       this.fistsSteps = boss.steps ?? 0
       this.fistsClaps = boss.claps ?? 0
+      this.keeperKnocks = boss.knocks ?? 0
     }
   }
 
@@ -383,6 +386,8 @@ export class SoundWatcher {
         // The hit that ends a round winds him up for the next one; the last one is the fall's.
         if (boss.phase > this.fistsRound && !sim.boss.defeated()) out.push('fists-change')
       }
+      // The Prism Keeper's knock on his wall: the first push's free warning, in the Baron's own wall boom.
+      if (boss.knocks !== undefined && boss.knocks > this.keeperKnocks) out.push('fists-wall')
     }
 
     // FISTS has its own fanfare, later: when his works go off in the fall (`fistsFallCue`).

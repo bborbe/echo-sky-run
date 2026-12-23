@@ -126,6 +126,17 @@ import { GROUND_FILL, GROUND_TOP, TILE_KEYS, tileMask } from './tiles.ts'
 import { DRIFT_POST, FERRIER_BELL, FERRIER_HATCH, FERRIER_HULL, WORLD2_KEYS } from './world2.ts'
 import { STORMWRIGHT_HULL, STORMWRIGHT_KEYS } from './stormwright.ts'
 import {
+  KEEPER_BODY,
+  KEEPER_CORNER_GLOW,
+  KEEPER_DOME_DARK,
+  KEEPER_DOME_LIT,
+  KEEPER_KEYS,
+  KEEPER_LAMP_DARK,
+  KEEPER_LAMP_LIT,
+  KEEPER_SHARDS,
+  KEEPER_WALL,
+} from './keeper.ts'
+import {
   FISTS_ARROW,
   FISTS_FIST,
   FISTS_HAT,
@@ -391,6 +402,15 @@ const DRAWN: readonly Animation[] = [
   { name: 'fists-ribbon', kind: 'prop', keys: FISTS_ROOM_KEYS, frames: [FISTS_RIBBON], moves: false },
   { name: 'fists-skip', kind: 'fx', keys: FISTS_ROOM_KEYS, frames: [FISTS_SKIP], moves: false },
   { name: 'setpiece-drift-post', kind: 'prop', keys: WORLD2_KEYS, frames: [DRIFT_POST], moves: false },
+  // The Prism Keeper (World 3's boss), round 1, in plain shapes the size of the hit boxes.
+  { name: 'keeper-body', kind: 'prop', keys: KEEPER_KEYS, frames: KEEPER_BODY, moves: true },
+  { name: 'keeper-dome-lit', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_DOME_LIT], moves: false },
+  { name: 'keeper-dome-dark', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_DOME_DARK], moves: false },
+  { name: 'keeper-wall', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_WALL], moves: false },
+  { name: 'keeper-lamp-lit', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_LAMP_LIT], moves: false },
+  { name: 'keeper-lamp-dark', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_LAMP_DARK], moves: false },
+  { name: 'keeper-shards', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_SHARDS], moves: false },
+  { name: 'keeper-corner-glow', kind: 'fx', keys: KEEPER_KEYS, frames: [KEEPER_CORNER_GLOW], moves: false },
   // The ending's own art (the 100 % marker's reward screen): a brass crown and a bright star.
   { name: 'ending-crown', kind: 'prop', keys: ENDING_KEYS, frames: [ENDING_CROWN], moves: false },
   { name: 'ending-star', kind: 'prop', keys: ENDING_KEYS, frames: [ENDING_STAR], moves: false },

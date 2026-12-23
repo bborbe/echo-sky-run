@@ -288,6 +288,29 @@ export interface BossHook {
    * pole would hang half in view at the ceiling). The drawing only; the tile still exists.
    */
   readonly hidesGoal?: boolean
+  /**
+   * A boss that moves a wall himself (the Prism Keeper) advances that wall here, in the wall phase:
+   * before the warp and before Pip's own step, so neither ends up inside it. Optional, so every boss
+   * without one and every recorded run is unchanged.
+   */
+  stepWall?(px: number, py: number, pw: number, ph: number): void
+  /**
+   * The wall the boss moves himself this frame, or absent. It is pushed and solid to Pip exactly as a
+   * level's moving wall is, and refused to the warp.
+   */
+  readonly wall?: BossWall
+}
+
+/** A wall a boss moves himself: the same shape a level's moving wall has, for the same push. */
+export interface BossWall {
+  /** The left edge this frame. */
+  x: number
+  /** The left edge last frame, for the push the wall gives the player. */
+  prevX: number
+  /** The collision box of this frame, reused so the per-frame path allocates nothing. */
+  readonly box: { x: number; y: number; w: number; h: number }
+  /** Nonzero on the frame the wall grows into place: the side (+1 right, -1 left) Pip is pushed out to. */
+  grew: -1 | 0 | 1
 }
 
 /** The velocity a boss's `bump` gives Pip when a landing is pushed off instead of hurting him. */
@@ -358,6 +381,8 @@ export interface BossStatus {
   readonly steps?: number
   /** FISTS: how often a clap has been announced so far, also when a new Echo started it over. */
   readonly claps?: number
+  /** KEEPER: knocks on his wall — the first push's free warning that Pip stood in the corner. */
+  readonly knocks?: number
   /** True when the boss raises its own hit cue (FISTS); the shell then skips the Baron's `baron-hit`. */
   readonly ownHitSound?: boolean
 }
@@ -1467,7 +1492,6 @@ function boxOverlaps(a: Box, b: Box): boolean {
  */
 function stepMovingWalls(sim: SimState): void {
   const walls = sim.walls
-  if (walls.length === 0) return
   const p = sim.player
   for (let i = 0; i < walls.length; i++) {
     const wall = walls[i]
@@ -1489,6 +1513,43 @@ function stepMovingWalls(sim: SimState): void {
     // Solid to the player only when he is not still inside it.
     if (!boxOverlaps(playerBox(p), wall.box)) sim.solidBoxes.push(wall.box)
   }
+  // A boss that moves a wall himself: its wall is the same solid, in the same place in the step.
+  if (sim.boss === null || sim.boss.stepWall === undefined) return
+  sim.boss.stepWall(p.x, p.y, PLAYER_W, p.h)
+  const bossWall = sim.boss.wall
+  if (bossWall !== undefined) stepBossWall(sim, bossWall)
+}
+
+/**
+ * Move a boss's own wall to this frame: a wall that grows into place pushes Pip out to its front side
+ * (or the other side when the rock is there), a moving one pushes him ahead of it, and the wall is
+ * solid to him unless he is still inside it — the moving wall's rule, so it never hurts or squeezes.
+ */
+function stepBossWall(sim: SimState, wall: BossWall): void {
+  const p = sim.player
+  wall.box.x = wall.x
+  if (wall.grew !== 0 && boxOverlaps(playerBox(p), wall.box)) {
+    const right = wall.box.x + wall.box.w - p.x
+    const left = wall.box.x - (p.x + PLAYER_W)
+    const first = wall.grew > 0 ? right : left
+    const second = wall.grew > 0 ? left : right
+    const moved = moveBox(playerBox(p), first, 0, sim.map, NO_BOXES, sim.solidBoxes)
+    p.x = moved.x
+    p.y = moved.y
+    if (boxOverlaps(playerBox(p), wall.box)) {
+      const back = moveBox(playerBox(p), second, 0, sim.map, NO_BOXES, sim.solidBoxes)
+      p.x = back.x
+      p.y = back.y
+    }
+  }
+  const dx = wall.x - wall.prevX
+  if (dx !== 0 && boxOverlaps(playerBox(p), wall.box)) {
+    const moved = moveBox(playerBox(p), dx, 0, sim.map, NO_BOXES, sim.solidBoxes)
+    p.x = moved.x
+    p.y = moved.y
+  }
+  wall.prevX = wall.x
+  if (!boxOverlaps(playerBox(p), wall.box)) sim.solidBoxes.push(wall.box)
 }
 
 /**
@@ -1533,6 +1594,9 @@ function fillWarpSolids(sim: SimState): void {
     head.stroke = prop.clearance ?? PISTON_EXTEND_PX
   }
   for (let i = 0; i < sim.walls.length; i++) out.push(sim.walls[i].box)
+  // The wall a boss moves himself, always refused to the warp, also while it is not solid to Pip.
+  const bossWall = sim.boss === null ? undefined : sim.boss.wall
+  if (bossWall !== undefined) out.push(bossWall.box)
 }
 
 /**

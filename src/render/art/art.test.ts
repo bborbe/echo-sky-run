@@ -80,6 +80,7 @@ const MOVING = new Set([
   'fists-lamp-lit',
   'fists-body',
   'fists-tail',
+  'keeper-body',
 ])
 
 /** Two frames of a moving animation must differ by more than a stray pixel. */
