@@ -18,6 +18,7 @@ import {
   FISTS_CENTER_X,
   FISTS_CLAP_AFTER_F,
   FISTS_CLAP_CLOSE_F,
+  FISTS_FIRST_ANNOUNCE_F,
   FISTS_FLOOR_Y,
   FISTS_HITS_PER_ROUND,
   FISTS_HITS_TOTAL,
@@ -25,6 +26,7 @@ import {
   FISTS_LYING_LAMP_TOP_Y,
   FISTS_OPEN_ANNOUNCE_F,
   FISTS_OPEN_CLOCK_F,
+  FISTS_REST_F,
   FISTS_ROOM_LEFT,
   FISTS_ROOM_RIGHT,
   FISTS_ROUND_CHANGE_REST_F,
@@ -1134,7 +1136,7 @@ describe('deaths in every phase of every round restore the round cleanly', () =>
       const phase = fistsPhase(state)
       const p = sim.player
       let input: SimInput = NO_INPUT
-      if (phase === 'announce' && state.cycleFrameNow - (state.cycle === 0 ? 120 : 66) >= 24) input = steer(p.x, p.vx, 300)
+      if (phase === 'announce' && state.cycleFrameNow - (state.cycle === 0 ? FISTS_FIRST_ANNOUNCE_F : FISTS_REST_F) >= 24) input = steer(p.x, p.vx, 300)
       else if (phase === 'slam' || phase === 'floor') input = steer(p.x, p.vx, 300)
       stepSim(sim, input)
       if (fistsPhase(state) === target) return true
@@ -1274,7 +1276,7 @@ describe('deaths in every phase of every round restore the round cleanly', () =>
     put(sim, 40)
     if (round === 1) {
       let steps = 0
-      while (fistsPhase(state) !== 'announce' && steps < 200) {
+      while (fistsPhase(state) !== 'announce' && steps < 300) {
         stepSim(sim, NO_INPUT)
         put(sim, 40)
         steps += 1
@@ -1384,19 +1386,19 @@ describe('setPhase starts in the chosen round, as the old Baron has it', () => {
   })
 })
 
-describe('the round 1 cycle is untouched', () => {
-  it('still rests 120 frames first, then announces 54 and slams 8 + 6', () => {
+describe('the round 1 cycle', () => {
+  it('rests 260 frames first, then announces 54 and slams 8 + 6', () => {
     const { sim, field } = room(0)
     const state = field.state
     put(sim, 40)
     let announceAt = -1
     let slamAt = -1
-    for (let f = 0; f < 300; f += 1) {
+    for (let f = 0; f < 400; f += 1) {
       stepSim(sim, NO_INPUT)
       if (announceAt < 0 && fistsPhase(state) === 'announce') announceAt = f
       if (slamAt < 0 && fistsPhase(state) === 'slam') slamAt = f
     }
-    expect(announceAt).toBe(120)
+    expect(announceAt).toBe(260)
     expect(slamAt - announceAt).toBe(54)
     void FISTS_ROOM_LEFT
     void FISTS_ROOM_RIGHT

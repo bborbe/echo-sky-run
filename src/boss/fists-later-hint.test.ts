@@ -6,7 +6,7 @@ import { LEVEL_ROWS } from '../levels/test/test-fists.level.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import {
   FISTS_CENTER_X,
-  FISTS_FIRST_ANNOUNCE_F,
+  FISTS_ROUND_START_REST_F,
   FISTS_FLOOR_Y,
   FISTS_HINT_AFTER_F,
   FISTS_NEAR_FIST_OFFSET,
@@ -23,7 +23,7 @@ const NO_INPUT: SimInput = { left: false, right: false, jump: false, jumpPressed
 const SIDES = [-1, 1] as const
 const LATER = [2, 3] as const
 /** The first frame the hint may show on: the rest before the first attack, and then his 8 seconds alone. */
-const DUE_F = FISTS_FIRST_ANNOUNCE_F + FISTS_LATER_HINT_F + 1
+const DUE_F = FISTS_ROUND_START_REST_F + FISTS_LATER_HINT_F + 1
 
 /** The room in a round, Pip standing at `middle`. An `onlooker` cannot be hurt. */
 function room(round: 1 | 2 | 3, middle: number, onlooker = false): { sim: SimState; field: FistsField } {
@@ -168,15 +168,15 @@ describe('when the hint of a later round shows', () => {
     expect(hold(sim, 60, () => hints(field).length > 0)).toBeGreaterThanOrEqual(FISTS_LATER_HINT_F)
   })
 
-  it('round 1 keeps its own: no picture of a later round in it, and its first showing beside the mark is on fight frame 189', () => {
+  it('round 1 keeps its own: no picture of a later round in it, and its first showing is on fight frame 90, also beside the mark', () => {
     const { sim, field } = room(1, FISTS_CENTER_X - 52, true)
     const first = hold(sim, FISTS_CENTER_X - 52, () => {
       expect(find(field, 'fists-cap-left')).toBeUndefined()
       expect(find(field, 'fists-cap-right')).toBeUndefined()
       return find(field, 'fists-hint-mark') !== undefined
     })
-    expect(first).toBe(189)
-    expect(field.state.frames).toBe(189)
+    expect(first).toBe(90)
+    expect(field.state.frames).toBe(90)
   })
 })
 

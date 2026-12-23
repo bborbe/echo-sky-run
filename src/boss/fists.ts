@@ -216,8 +216,15 @@ export const FISTS_ATTACK_F =
   FISTS_ANNOUNCE_F + FISTS_SLAM_F + FISTS_HARMFUL_FLOOR_F + FISTS_LIE_F + FISTS_BACK_F
 /** A full cycle after the first: rest 66 + attack 134. */
 export const FISTS_CYCLE_F = FISTS_REST_F + FISTS_ATTACK_F
-/** No announcement starts sooner than this many frames after the fight starts, or after a death. */
-export const FISTS_FIRST_ANNOUNCE_F = 120
+/**
+ * Round 1: no announcement starts sooner than this many frames after the fight starts, or after a death. The
+ * hint comes up after `FISTS_HINT_AFTER_F`, and wherever Pip stands its figure gets onto the lamp once before
+ * the first slam falls: with less than 215 a Pip near the mark would see nothing until after it. The rest is for the player to walk
+ * to the mark and do it: at 180 the simulated newcomer who does not run from the ring never lands a hit.
+ */
+export const FISTS_FIRST_ANNOUNCE_F = 260
+/** The same in rounds 2 and 3, after a death or for `?phase=`. */
+export const FISTS_ROUND_START_REST_F = 120
 /** The ring never comes closer than this to his middle. */
 export const FISTS_RING_MIN_CENTER_DIST = 34
 /** The ring sprite's size, resting on the floor. */
@@ -351,7 +358,7 @@ export interface BossEchoRef {
   readonly life?: number
 }
 
-/** A fresh fight: round 1, two hits, lamp lit, the first announcement 120 frames away. Allocates once. */
+/** A fresh fight: round 1, two hits, lamp lit, the first announcement 260 frames away. Allocates once. */
 export function createFistsState(): FistsState {
   return {
     round: 1,
@@ -407,7 +414,7 @@ export function fistsLampLit(state: FistsState): boolean {
   return state.stage === 'stuck' || state.stage === 'lying'
 }
 
-/** Rest before the current cycle's announcement: the first cycle waits 120 frames, the rest 66. */
+/** Rest before the current cycle's announcement: the first cycle waits 260 frames, the rest 66. */
 function restFramesFor(state: FistsState): number {
   return state.cycle === 0 ? FISTS_FIRST_ANNOUNCE_F : FISTS_REST_F
 }
@@ -876,7 +883,7 @@ export function setFistsRound(state: FistsState, index: number): void {
   state.ringX = clampRingX(state, state.lastMiddle)
   state.stage = round === 2 ? 'cover' : round === 3 ? 'ready' : 'cover'
   state.stageFrame = 0
-  state.roundRest = round === 1 ? 0 : FISTS_FIRST_ANNOUNCE_F
+  state.roundRest = round === 1 ? 0 : FISTS_ROUND_START_REST_F
   state.bossX = FISTS_CENTER_X
   state.targetX = FISTS_CENTER_X
   state.targetY = FISTS_FIST_REST_Y + FISTS_FIST_H / 2
@@ -895,7 +902,7 @@ export function setFistsRound(state: FistsState, index: number): void {
 /**
  * Restore the current round after a death: the round keeps its number and gets its two hits back,
  * he stands in the middle again, all openings, charges and claps are cleared, no entrance. Round 1
- * starts its cycle over with the next announcement 120 frames away; rounds 2 and 3 rest 120 frames
+ * starts its cycle over with the next announcement 260 frames away; rounds 2 and 3 rest 120 frames
  * before the next attack. Counters stay cumulative, as the Baron's do.
  */
 export function respawnFists(state: FistsState): void {
@@ -915,7 +922,7 @@ export function respawnFists(state: FistsState): void {
   }
   state.stage = state.round === 2 ? 'cover' : 'ready'
   state.stageFrame = 0
-  state.roundRest = FISTS_FIRST_ANNOUNCE_F
+  state.roundRest = FISTS_ROUND_START_REST_F
   state.bossX = FISTS_CENTER_X
   state.chargeDir = 0
   state.targetEcho = null

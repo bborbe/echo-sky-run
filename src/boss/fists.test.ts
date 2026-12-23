@@ -126,7 +126,7 @@ describe('the geometry and numbers of round 1', () => {
     expect(FISTS_BACK_F).toBe(26)
     expect(FISTS_ATTACK_F).toBe(134)
     expect(FISTS_CYCLE_F).toBe(200)
-    expect(FISTS_FIRST_ANNOUNCE_F).toBe(120)
+    expect(FISTS_FIRST_ANNOUNCE_F).toBe(260)
     expect(FISTS_HINT_AFTER_F).toBe(90)
   })
 })
@@ -275,10 +275,10 @@ describe('CLANG and CLONK', () => {
 })
 
 describe('the cycle', () => {
-  it('waits 120 frames before the first announcement, then runs 54, 8, 6, 40, 26', () => {
+  it('waits 260 frames before the first announcement, then runs 54, 8, 6, 40, 26', () => {
     const state = createFistsState()
-    const run = runLengths(phaseRun(state, 380, 140))
-    expect(run[0]).toEqual({ phase: 'rest', length: 120 })
+    const run = runLengths(phaseRun(state, 520, 140))
+    expect(run[0]).toEqual({ phase: 'rest', length: 260 })
     expect(run[1]).toEqual({ phase: 'announce', length: 54 })
     expect(run[2]).toEqual({ phase: 'slam', length: 8 })
     expect(run[3]).toEqual({ phase: 'floor', length: 6 })
@@ -300,7 +300,7 @@ describe('the cycle', () => {
     const state = createFistsState()
     const rings: number[] = []
     let announceFrames = 0
-    for (let i = 0; i < 300; i += 1) {
+    for (let i = 0; i < 440; i += 1) {
       // Pip walks right across the left half during the first announcement.
       const middle = 80 + (i % 24)
       stepFists(state, middle)
@@ -365,10 +365,10 @@ describe('the two fists', () => {
 describe('the harmful fist', () => {
   it('hurts only during the 8 slam frames and the 6 on the floor, and only inside its box', () => {
     const state = createFistsState()
-    const phases = phaseRun(state, 300, 140)
+    const phases = phaseRun(state, 440, 140)
     // Walk the cycle again and inspect the box every frame.
     const state2 = createFistsState()
-    for (let i = 0; i < 300; i += 1) {
+    for (let i = 0; i < 440; i += 1) {
       stepFists(state2, 140)
       const phase = fistsPhase(state2)
       const harmful = fistsHarmfulBox(state2, BOX)
@@ -427,8 +427,8 @@ describe('the dashed Echo', () => {
     const seen: string[] = []
     let before = Number.NaN
     let phaseBefore = ''
-    // The first cycle (254 frames, the longer rest) and the two after it.
-    for (let i = 0; i < 254 + 2 * FISTS_CYCLE_F; i += 1) {
+    // The first cycle (394 frames, the longer rest) and the two after it.
+    for (let i = 0; i < 394 + 2 * FISTS_CYCLE_F; i += 1) {
       stepFists(state, 140)
       const now = fistsSlamIn(state)
       const phase = fistsPhase(state)
@@ -445,10 +445,10 @@ describe('the dashed Echo', () => {
   it('brings the fist home without a leap on the last frame of the first cycle', () => {
     const state = createFistsState()
     let before = Number.NaN
-    for (let i = 1; i <= 260; i += 1) {
+    for (let i = 1; i <= 400; i += 1) {
       stepFists(state, 60)
       fistsFistBox(state, -1, BOX)
-      if (i > 230) expect(Math.abs(BOX.x - before), `frame ${i}`).toBeLessThan(5)
+      if (i > 370) expect(Math.abs(BOX.x - before), `frame ${i}`).toBeLessThan(5)
       before = BOX.x
     }
   })
@@ -476,7 +476,7 @@ describe('the dashed Echo', () => {
 })
 
 describe('death and respawn', () => {
-  it('restores the two hits, keeps the counters, lights the lamp and waits 120 frames again', () => {
+  it('restores the two hits, keeps the counters, lights the lamp and waits 260 frames again', () => {
     const state = createFistsState()
     const { px, py } = boxAt(192, 93)
     expect(fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)).toBe(true)
@@ -487,7 +487,7 @@ describe('death and respawn', () => {
     expect(state.hitsLanded).toBe(1)
     expect(fistsLampLit(state)).toBe(true)
     expect(fistsDefeated(state)).toBe(false)
-    // The first announcement after the death starts 120 frames later, no sooner.
+    // The first announcement after the death starts 260 frames later, no sooner.
     let steps = 0
     while (fistsPhase(state) !== 'announce') {
       stepFists(state, 140)
