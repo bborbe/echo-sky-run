@@ -91,6 +91,9 @@ const MOVING = new Set([
   'ferry-flag',
   'ferry-shadow',
   'ferry-puff',
+  'ferry-soot',
+  'ferry-barrel',
+  'ferry-hatch',
   'fists-tail',
 ])
 

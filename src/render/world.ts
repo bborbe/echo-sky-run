@@ -93,7 +93,7 @@ import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
-import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
+import { PILE_WATERLINE, BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
 import { SAIL_FRAMES } from './art/harbour-ship.ts'
 import { hash, type KitGrid } from './art/kit-grid.ts'
 import { BELL_H, BELL_W, bellInk, stampLook } from './art/mill.ts'
@@ -116,7 +116,7 @@ import {
   waterfallGrid,
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
-import { HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, PRISM_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, PRISM_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -304,6 +304,8 @@ export interface WorldState {
    * pole would hang half in view at the ceiling). The tile still exists; only the drawing is hidden.
    */
   readonly hideGoal?: boolean
+  /** How far the golden evening has come (`BossStatus.dusk`); absent means day. */
+  readonly dusk?: number
   /** A line in level px that the view keeps in the picture (`Camera.update`). */
   readonly keepY?: number
 }
@@ -1748,6 +1750,8 @@ export class WorldPainter {
    */
   private readonly frameLookup: FrameLookup = (name, index, facing) => this.frame(name, index, facing)
   private readonly moved = { name: '', x: 0, y: 0, w: 0, h: 0 } as { -readonly [K in keyof FixtureSprite]: FixtureSprite[K] }
+  /** The first row under the foam of the piers' piles, for a kit with piers. */
+  private readonly waterline: number | null
   private readonly ferry: { -readonly [K in keyof FerryLook]: FerryLook[K] }
   /** Painted glyph canvases per ink, so a text line costs one drawImage per glyph, not a repaint. */
   private readonly glyphs = new Map<string, Map<string, HTMLCanvasElement>>()
@@ -1771,7 +1775,9 @@ export class WorldPainter {
     this.atlas = sprites.atlas
     this.rings = sprites.rings
     this.spawnRings = sprites.spawnRings
-    this.ferry = { frame: this.frameLookup, palette, clock: null, pipX: 0, pipY: 0, top: 0 }
+    const piles = isHarbour(kit) ? kit.decor?.find((d) => d.kind === 'piles') : undefined
+    this.waterline = piles?.kind === 'piles' ? (piles.row + 1) * TILE + (piles.drop ?? PILE_WATERLINE) + 2 : null
+    this.ferry = { frame: this.frameLookup, palette, clock: null, dusk: 0, pipX: 0, pipY: 0, top: 0 }
     this.room = isPrism(kit) ? new RoomArt(kit, palette, this.frameLookup) : null
   }
 
@@ -1852,6 +1858,7 @@ export class WorldPainter {
     }
     this.drawBlocks(ctx, state)
     this.drawBossSprites(ctx, camY, state, false)
+    if (state.dusk !== undefined && state.dusk > 0) this.drawDuskLight(ctx, viewW, camX, camY, state.dusk)
     this.drawFixture(ctx, state)
     for (const mushroom of state.mushrooms) this.drawMushroom(ctx, mushroom)
     for (const enemy of state.enemies) {
@@ -2112,8 +2119,8 @@ export class WorldPainter {
       const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
       const deck = Math.round(c.prevY + (c.y - c.prevY) * alpha)
       if (c.spec.look === 'ship' && c.spec.berths !== undefined) {
-        // The ship with berths is the Ferrier himself.
-        drawFerryHull(ctx, x, deck, this.ferryLook(state, camY))
+        // The ship with berths is the Ferrier himself: his fight draws him, and a still without it his hull.
+        if (state.bossSprites === undefined) drawFerryHull(ctx, x, deck, this.ferryLook(state, camY))
         continue
       }
       let art = this.cargoArt.get(c.spec)
@@ -2128,11 +2135,42 @@ export class WorldPainter {
         this.cargoArt.set(c.spec, art)
       }
       const y = deck - SLING_H
-      ctx.fillStyle = HARBOUR_PAINT.iron
-      if (c.spec.look !== 'ship' && y > camY) ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
+      if (c.spec.look !== 'ship' && c.spec.finish === 'ferry') this.drawCargoChain(ctx, x + Math.round(c.w / 2), camY, y)
+      else if (c.spec.look !== 'ship' && y > camY) {
+        ctx.fillStyle = HARBOUR_PAINT.iron
+        ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
+      }
       ctx.drawImage(art, x, y)
       this.drawNetsOver(ctx, state.map, x, x + art.width, y + art.height)
     }
+  }
+
+  /** The ferry line's cargo hangs on a chain: links seen flat and edge on by turns, counted up from the hook. */
+  private drawCargoChain(ctx: CanvasRenderingContext2D, x: number, top: number, hook: number): void {
+    for (let y = hook - 5, i = 0; y > top - 6; y -= 5, i++) {
+      ctx.fillStyle = HARBOUR_PAINT.iron
+      if (i % 2 === 1) ctx.fillRect(x - 1, y, 2, 6)
+      else {
+        ctx.fillRect(x - 3, y, 6, 6)
+        ctx.fillStyle = HARBOUR_PAINT.ironLit
+        ctx.fillRect(x - 3, y, 2, 5)
+        ctx.clearRect(x - 1, y + 2, 2, 2)
+      }
+    }
+  }
+
+  /** The low sun on all that stands in the level so far: docks, cargo and ferry, but not Pip and his Echo. */
+  private drawDuskLight(ctx: CanvasRenderingContext2D, viewW: number, camX: number, camY: number, dusk: number): void {
+    ctx.globalCompositeOperation = 'source-atop'
+    ctx.globalAlpha = 0.17 * dusk
+    ctx.fillStyle = DUSK_LIGHT
+    ctx.fillRect(camX, camY, viewW, VIEW_H)
+    // What is baked under the piers' waterline is their reflection in the water of the day.
+    ctx.globalAlpha = 0.8 * dusk
+    ctx.fillStyle = DUSK_WATER
+    if (this.waterline !== null) ctx.fillRect(camX, this.waterline, viewW, camY + VIEW_H - this.waterline)
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-over'
   }
 
   /**
@@ -3315,6 +3353,7 @@ export class WorldPainter {
   private ferryLook(state: WorldState, camY: number): FerryLook {
     const look = this.ferry
     look.clock = state.juice.reducedMotion ? null : state.frames
+    look.dusk = state.dusk ?? 0
     look.pipX = state.player.x + PLAYER_W / 2
     look.pipY = state.player.y + state.player.h / 2
     look.top = camY

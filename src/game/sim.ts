@@ -378,6 +378,8 @@ export interface BossStatus {
   /** Where the sparks and dust of the latest cue belong, for a boss that moves about; the Baron's middle when absent. */
   readonly cueX?: number
   readonly cueY?: number
+  /** How far a golden evening has come, 0 to 1, in a level whose kit paints one. */
+  readonly dusk?: number
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */

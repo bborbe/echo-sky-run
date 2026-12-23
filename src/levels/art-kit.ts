@@ -515,6 +515,9 @@ export interface Shallows {
  */
 export interface WinchHouse extends TileRegion {
   readonly shafts: readonly { readonly fromCol: number; readonly toCol: number }[]
+  /** The first column of each lit window, for a house that has its own; and a painted board on its wall. */
+  readonly windows?: readonly number[]
+  readonly sign?: { readonly col: number; readonly text: string }
 }
 
 /** The hatch in a dock where a lift rests: an opening in the dock's own row, so the lift can be seen in it. */
@@ -605,6 +608,8 @@ export interface HarbourKit {
   readonly sails?: readonly Sail[]
   readonly gullSea?: GullSea
   readonly decor?: readonly HarbourDecor[]
+  /** The golden evening is painted as well, for a boss whose last round is set in it (`BossStatus.dusk`). */
+  readonly dusk?: true
 }
 
 /** A level's choice of kit. The name says which one, and so which parts the level may place. */

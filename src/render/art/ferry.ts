@@ -7,7 +7,7 @@
 // (ears, beard, flying plates), named below, so that box and picture always line up. The cap's flat crown and
 // the boiler's top plate are as wide as a landing on them counts.
 
-import { FERRY_BOILER_H, FERRY_BOILER_W, FERRY_COLS, FERRY_CRATE_H, FERRY_CRATE_W, FERRY_HOUSE_H, FERRY_HOUSE_W } from '../../boss/ferry.ts'
+import { FERRY_BARREL_SIZE, FERRY_BOILER_H, FERRY_BOILER_W, FERRY_COLS, FERRY_CRATE_H, FERRY_CRATE_W, FERRY_HOUSE_H, FERRY_HOUSE_W } from '../../boss/ferry.ts'
 import { TILE } from '../../physics/constants.ts'
 import { blank, ellipse, mask, put } from './fists.ts'
 import { FONT, GLYPH_GAP, GLYPH_W } from './font.ts'
@@ -521,21 +521,67 @@ export const FERRY_SHADOW: readonly Mask[] = [0.55, 0.78, 1].map((size) => {
   return mask(g)
 })
 
+/** The barrel, end on, in four steps of its roll: red, with a dark hoop round the warning mark that turns with it. */
+export const FERRY_BARREL: readonly Mask[] = [0, 1, 2, 3].map((turn) => {
+  const s = FERRY_BARREL_SIZE
+  const g = blank(s, s)
+  const c = s / 2
+  ellipse(g, c, c, 8, 8, 'R')
+  ellipse(g, c, c, 5.6, 5.6, 'o')
+  ellipse(g, c, c, 4.7, 4.7, 'y')
+  const a = (turn * Math.PI) / 2
+  for (let y = 1; y < s - 1; y++) {
+    for (let x = 1; x < s - 1; x++) {
+      if (g[y][x] === '.') continue
+      const [u, v] = [x + 0.5 - c, y + 0.5 - c]
+      const along = u * Math.cos(a) + v * Math.sin(a)
+      const across = Math.abs(v * Math.cos(a) - u * Math.sin(a))
+      if (across < 1.1 && along > -3.8 && along < 3.9 && !(along > 1.1 && along < 2)) g[y][x] = 'o'
+      else if (Math.hypot(u, v) > 5.7 && across < 1.1) g[y][x] = 'c'
+      else if (g[y][x] === 'R' && u + v > 7) g[y][x] = 'r'
+    }
+  }
+  return mask(g)
+})
+
+/** A hatch in the deck, 24 × 8 with the deck on row 5: shut, its lid rattling to one side and the other, and open. */
+export const FERRY_HATCH: readonly Mask[] = ['shut', 'left', 'right', 'open'].map((look) => {
+  const g = blank(24, 8)
+  put(g, 1, 4, 22, 7, 'R')
+  if (look === 'open') {
+    put(g, 4, 5, 19, 5, 'p')
+    put(g, 4, 6, 19, 6, 'k')
+    return mask(g)
+  }
+  for (let x = 4; x <= 19; x++) {
+    const up = look === 'left' ? Math.round((19 - x) / 5) : look === 'right' ? Math.round((x - 4) / 5) : 0
+    put(g, x, 5, x, 6, up > 0 ? 'p' : 'k')
+    put(g, x, 4 - up, x, 6 - up, 's')
+    put(g, x, 5 - up, x, 5 - up, x > 9 && x < 14 ? 'b' : 'S')
+  }
+  return mask(g)
+})
+
 // ---------------------------------------------------------------------------------------------------
 // Steam
 // ---------------------------------------------------------------------------------------------------
 
 export const FERRY_PUFF_SIZE = 24
-/** A puff of steam as it grows: white, shaded on the side away from the light, with no dark edge. */
-export const FERRY_PUFF: readonly Mask[] = [3, 5, 7, 9, 11].map((r, i) => {
+function puffOf(r: number, i: number, lit: string, shade: string): Mask {
   const g = blank(FERRY_PUFF_SIZE, FERRY_PUFF_SIZE)
   const c = FERRY_PUFF_SIZE / 2
   const lobes = Array.from({ length: 6 }, (_, k) => {
     const a = (k / 6) * Math.PI * 2 + i
     return [c + Math.cos(a) * r * 0.5, c + Math.sin(a) * r * 0.45, r * 0.5] as const
   })
-  for (const [x, y, q] of lobes) ellipse(g, x, y, q, q, 'g')
-  ellipse(g, c, c, r * 0.6, r * 0.6, 'w')
-  for (const [x, y, q] of lobes) ellipse(g, x - r * 0.12, y - r * 0.16, q * 0.84, q * 0.84, 'w')
+  for (const [x, y, q] of lobes) ellipse(g, x, y, q, q, shade)
+  ellipse(g, c, c, r * 0.6, r * 0.6, lit)
+  for (const [x, y, q] of lobes) ellipse(g, x - r * 0.12, y - r * 0.16, q * 0.84, q * 0.84, lit)
   return mask(g)
-})
+}
+
+const PUFF_R = [3, 5, 7, 9, 11] as const
+/** A puff of steam as it grows: white, shaded on the side away from the light, with no dark edge. */
+export const FERRY_PUFF: readonly Mask[] = PUFF_R.map((r, i) => puffOf(r, i, 'w', 'g'))
+/** The same out of an engine that coughs. */
+export const FERRY_SOOT: readonly Mask[] = PUFF_R.map((r, i) => puffOf(r, i, 'S', 's'))

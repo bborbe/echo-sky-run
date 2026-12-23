@@ -535,6 +535,28 @@ export const HARBOUR_PAINT = {
   foam: '#E8FBF2',
 } as const
 
+/** The harbour's golden evening: its sky, and what every tone of the painted scenery turns to, dark to light. */
+export const HARBOUR_DUSK_SKY: SkyPalette = {
+  ...SKY,
+  ...HARBOUR_THEME.sky,
+  top: '#C98BA6',
+  mid: '#FFBE82',
+  horizon: '#FFE08A',
+  sunGlow: '#FFE9A0',
+}
+export const HARBOUR_DUSK: readonly (readonly [number, string])[] = [
+  [0.25, '#7A4670'],
+  [0.48, '#B9626C'],
+  [0.6, '#E58A5C'],
+  [0.72, '#F9B262'],
+  [0.86, '#FFDB8C'],
+  [1, '#FFF6D4'],
+]
+/** The light of that evening on what stands in the level. */
+export const DUSK_LIGHT = '#FF8A3D'
+/** The near water in it. */
+export const DUSK_WATER = '#C9745F'
+
 /** The dock itself: weathered boards on a riveted navy girder, sheet piling below, painted cargo. */
 export const HARBOUR_TERRAIN = {
   board: '#B2967A',

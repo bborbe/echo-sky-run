@@ -2,7 +2,7 @@
 // (spec § 9 "two render layers"). Everything is painted once into strips at load or resize; a frame
 // is a handful of drawImage calls at sub-pixel offsets, which is what makes the parallax glide.
 
-import { SKY, type SkyPalette } from './art/palette.ts'
+import { HARBOUR_DUSK, HARBOUR_DUSK_SKY, SKY, type SkyPalette } from './art/palette.ts'
 import type { ArtKit, ArtKitName, Horizon, MillApproach } from '../levels/art-kit.ts'
 import { TILE } from '../physics/constants.ts'
 import { VIEW_H } from './camera.ts'
@@ -305,6 +305,58 @@ export interface NearMill {
   readonly angle: number
 }
 
+interface Scene {
+  readonly sky: HTMLCanvasElement
+  readonly strips: readonly Strip[]
+  readonly light: HTMLCanvasElement | null
+}
+
+/** How much of a picture's own colour is left in the evening's tones. */
+const OWN_COLOUR = 0.14
+
+/** A copy of a painted picture in other tones: each pixel by its lightness, with a little of its own colour left. */
+export function toned(from: HTMLCanvasElement, tones: readonly (readonly [number, string])[]): HTMLCanvasElement {
+  const [to, ctx] = makeCanvas(from.width, from.height)
+  ctx.drawImage(from, 0, 0)
+  const image = ctx.getImageData(0, 0, from.width, from.height)
+  const data = image.data
+  const ramp = toneRamp(tones)
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] === 0) continue
+    const at = 3 * Math.round(0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2])
+    for (let c = 0; c < 3; c++) data[i + c] = ramp[at + c] * (1 - OWN_COLOUR) + data[i + c] * OWN_COLOUR
+  }
+  ctx.putImageData(image, 0, 0)
+  return to
+}
+
+/** The colour for each of the 256 steps of lightness, three numbers each. */
+function toneRamp(tones: readonly (readonly [number, string])[]): Float32Array {
+  const ramp = new Float32Array(256 * 3)
+  for (let i = 0; i < 256; i++) {
+    const v = i / 255
+    let n = 1
+    while (n < tones.length - 1 && tones[n][0] < v) n++
+    const [a, from] = tones[n - 1]
+    const [b, to] = tones[n]
+    const t = Math.max(0, Math.min(1, (v - a) / (b - a)))
+    const [p, q] = [hexRgb(from), hexRgb(to)]
+    for (let c = 0; c < 3; c++) ramp[i * 3 + c] = p[c] + (q[c] - p[c]) * t
+  }
+  return ramp
+}
+
+/** The harbour's strips in the evening, painted once and kept: every level with an evening shares them. */
+const eveningStrips = new WeakMap<readonly Strip[], readonly Strip[]>()
+function duskStrips(strips: readonly Strip[]): readonly Strip[] {
+  let dusk = eveningStrips.get(strips)
+  if (dusk === undefined) {
+    dusk = strips.map((strip) => ({ ...strip, canvas: toned(strip.canvas, HARBOUR_DUSK) }))
+    eveningStrips.set(strips, dusk)
+  }
+  return dusk
+}
+
 export class Background {
   private readonly ctx: CanvasRenderingContext2D
   private sky: HTMLCanvasElement | null = null
@@ -318,6 +370,8 @@ export class Background {
   private readonly towers = new Map<number, HTMLCanvasElement>()
   /** The kit's low light, painted for the current width; null for the base sky. */
   private light: HTMLCanvasElement | null = null
+  /** The same scene in a golden evening, for a kit that asks for one: painted with the level, so nothing waits for it in play. */
+  private evening: Scene | null = null
   private strips = this.stripsFor(this.skyPalette)
   private readonly glow = paintGlow()
   /**
@@ -371,14 +425,28 @@ export class Background {
 
   /** Paint the sky gradient and the sun glow into the offscreen canvas for the current width. */
   private paintSky(): void {
+    this.sky = this.skyPicture(this.skyPalette)
+    this.paintLight()
+    this.evening = null
+    if (this.kit?.name === 'brasswater-harbour' && this.kit.dusk === true) {
+      this.evening = {
+        sky: this.skyPicture(HARBOUR_DUSK_SKY),
+        strips: duskStrips(this.strips),
+        light: this.light === null ? null : toned(this.light, HARBOUR_DUSK),
+      }
+    }
+  }
+
+  /** A sky's gradient with its sun, for the current width. */
+  private skyPicture(palette: SkyPalette): HTMLCanvasElement {
     const k = BG_SCALE
     const [sky, ctx] = makeCanvas(this.viewW * k, VIEW_H * k)
     const grad = ctx.createLinearGradient(0, 0, 0, VIEW_H * k)
-    for (const [t, colour] of skyStops(this.skyPalette)) grad.addColorStop(t, colour)
+    for (const [t, colour] of skyStops(palette)) grad.addColorStop(t, colour)
     ctx.fillStyle = grad
     ctx.fillRect(0, 0, sky.width, sky.height)
     // The sun's warm glow, high on the right (a kit places its own), kept above the haze line.
-    const [r, g, b] = hexRgb(this.skyPalette.sunGlow)
+    const [r, g, b] = hexRgb(palette.sunGlow)
     const kit = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name]
     const sx = this.viewW * (kit?.sun?.x ?? 0.78) * k
     const sy = (kit?.sun?.y ?? 52) * k
@@ -389,7 +457,7 @@ export class Background {
       // Butter-yellow light lies along the horizon, and the sun adds to the blue rather than covering
       // it: yellow laid over cornflower turns grey, so the light goes through cream first.
       const dawn = ctx.createLinearGradient(0, 60 * k, 0, 150 * k)
-      const [hr, hg, hb] = hexRgb(this.skyPalette.horizon)
+      const [hr, hg, hb] = hexRgb(palette.horizon)
       dawn.addColorStop(0, 'rgba(255,250,242,0)')
       dawn.addColorStop(0.6, 'rgba(255,248,230,0.62)')
       dawn.addColorStop(1, `rgba(${hr},${hg},${hb},0.95)`)
@@ -412,7 +480,12 @@ export class Background {
       ctx.fillStyle = grad
       ctx.fillRect(0, 0, sky.width, sky.height)
     }
-    this.sky = sky
+    return sky
+  }
+
+  private paintLight(): void {
+    const k = BG_SCALE
+    const kit = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name]
     this.light = null
     if (kit) {
       const [light, lctx] = makeCanvas(this.viewW * k, kit.lightTo * k)
@@ -460,10 +533,33 @@ export class Background {
     frames = 0,
     mills: readonly NearMill[] = [],
     height = 0,
+    dusk = 0,
+  ): void {
+    const evening = this.evening
+    // At either end only one of the two scenes is drawn; between them the evening comes over the day.
+    if (evening === null || dusk < 1) this.drawScene(this.sky, this.strips, this.light, cameraX, cameraY, frames, mills, height)
+    if (evening !== null && dusk > 0) {
+      this.ctx.globalAlpha = Math.min(1, dusk)
+      this.drawScene(evening.sky, evening.strips, evening.light, cameraX, cameraY, frames, mills, height)
+      this.ctx.globalAlpha = 1
+    }
+    const ctx = this.ctx
+    const k = BG_SCALE
+    const glow = this.kit === undefined ? this.glow : this.kitGlow
+    for (const e of echoes) {
+      const cx = (e.x + e.w / 2 - cameraX) * k
+      const cy = (e.y - 8 - cameraY) * k
+      ctx.drawImage(glow, cx - glow.width / 2, cy - glow.height / 2)
+    }
+  }
+
+  private drawScene(
+    sky: HTMLCanvasElement | null, strips: readonly Strip[], light: HTMLCanvasElement | null,
+    cameraX: number, cameraY: number, frames: number, mills: readonly NearMill[], height: number,
   ): void {
     const ctx = this.ctx
     const k = BG_SCALE
-    if (this.sky) ctx.drawImage(this.sky, 0, 0)
+    if (sky) ctx.drawImage(sky, 0, 0)
     const lightOver = this.kit === undefined ? '' : KIT_SCENES[this.kit.name].lightOver
     const falls = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name].falls
     const meadowKit = this.kit?.name === 'windmill-meadows' ? this.kit : undefined
@@ -472,7 +568,7 @@ export class Background {
     const landmark = horizon?.mill
     const { approach, sails } = horizon ?? {}
     const sink = (Math.max(0, height - VIEW_H - cameraY) * (this.kit?.horizon?.sink ?? 0) - (horizon?.rise ?? 0)) * k
-    for (const { layer, canvas, top } of this.strips) {
+    for (const { layer, canvas, top } of strips) {
       if (layer.name === 'land' && horizon?.chasm === true) this.drawValley(cameraX, sink)
       const shift = layer.name === 'land' ? (horizon?.shift ?? 0) : 0
       const off =
@@ -485,7 +581,7 @@ export class Background {
           for (let x = -off; x < this.viewW * k; x += canvas.width) this.drawFall(fall, x, sink, frames)
         }
       }
-      if (layer.name === lightOver && this.light !== null) ctx.drawImage(this.light, 0, sink)
+      if (layer.name === lightOver && light !== null) ctx.drawImage(light, 0, sink)
       // The great mill stands on its hill, unless the level brings it forward of the crest.
       if (meadowKit !== undefined && layer.name === 'land' && millFactor === undefined && landmark === undefined && approach === undefined) {
         for (let x = -off; x < this.viewW * k; x += canvas.width) this.drawHorizonMill(x, sink, frames)
@@ -504,12 +600,6 @@ export class Background {
       this.drawNearMill({ x, y, foot, angle }, cameraX, cameraY, (foot - y) / (MILL.base - MILL.hubY))
     }
     if (meadowKit !== undefined) for (const m of mills) this.drawNearMill(m, cameraX, cameraY)
-    const glow = this.kit === undefined ? this.glow : this.kitGlow
-    for (const e of echoes) {
-      const cx = (e.x + e.w / 2 - cameraX) * k
-      const cy = (e.y - 8 - cameraY) * k
-      ctx.drawImage(glow, cx - glow.width / 2, cy - glow.height / 2)
-    }
   }
 
   /** The valley under a chasm level, scrolling with the hills it runs down from. */

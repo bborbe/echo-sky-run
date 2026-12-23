@@ -386,6 +386,7 @@ export class Renderer {
       juice.reducedMotion ? 0 : state.frames,
       this.nearMills(state.level, state),
       state.map.rows * TILE,
+      state.dusk ?? 0,
     )
     this.painterFor(state.level).draw(this.ctx, this.viewW, camX, camY, state)
 

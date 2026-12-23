@@ -26,6 +26,10 @@ export const FERRY_FLAG_COLS = [4, 57, 113] as const
 export const FERRY_WALL_COLS = [54, 110] as const
 export const FERRY_ROUNDS = 3
 
+/** Round 3's way out: off with a puff, a cough over the next stretch, and on. Px sailed. */
+export const FERRY_PUFF_PX = 208
+export const FERRY_COUGH_PX = 32
+
 // --- Her deck, in px from the stern ----------------------------------------------------------------
 
 /** Nothing ever reaches the deck before this. */

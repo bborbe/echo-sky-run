@@ -2,11 +2,11 @@
 // moves for show: eyes that follow Pip, blinks, breath, steam, foam. All of it is read from the clock and
 // Pip's place, so nothing is remembered between two frames, nothing is allocated, and the fight never knows.
 
-import { FERRY_DECK_Y } from '../boss/ferry.ts'
-import { FERRY_MOOD_FRAME } from '../boss/ferry-field.ts'
+import { FERRY_BARREL_SIZE, FERRY_COUGH_PX, FERRY_DECK_Y } from '../boss/ferry.ts'
+import { FERRY_MOOD_FRAME } from '../boss/ferry-show.ts'
 import { TILE } from '../physics/constants.ts'
 import { FERRY_BOILER_PAD_TOP, FERRY_BOILER_PAD_X, FERRY_EAR, FERRY_EYES, FERRY_FACE_PAD, FERRY_FLAG, FERRY_HULL_H, FERRY_HULL_W, FERRY_PUFF, FERRY_PUFF_SIZE, FERRY_WATERLINE } from './art/ferry.ts'
-import { HARBOUR_PAINT, type Palette } from './art/palette.ts'
+import { DUSK_WATER, HARBOUR_PAINT, HARBOUR_THEME, type Palette } from './art/palette.ts'
 import type { FixtureSprite, FrameLookup } from './world.ts'
 
 /** What of a frame his pictures need. One object per painter, written anew for each frame. */
@@ -15,6 +15,8 @@ export interface FerryLook {
   readonly palette: Palette
   /** The sim's frame count, or null under reduced motion: then everything holds still. */
   readonly clock: number | null
+  /** How far the golden evening has come, 0 to 1. */
+  readonly dusk: number
   /** Pip's middle, for his eyes. */
   readonly pipX: number
   readonly pipY: number
@@ -42,6 +44,15 @@ const CLOUD_PUFFS = 13
 const CLOUD_F = 44
 const BITS = 7
 const TRAIL_F = 40
+/** The puff of the cast-off, and the coughs further out. */
+const CAST_PUFFS = 11
+const CAST_F = 46
+const COUGHS = 3
+const COUGH_EVERY_F = Math.floor((FERRY_COUGH_PX * 2) / COUGHS)
+/** From her stern to the wheelhouse, where the sprites of her steam stand. */
+const FERRY_HOUSE_AT = 192
+/** On the far side of the pier the air lies over her. */
+const FAR_AIR = 0.28
 
 /** Her hull with its foam and flag; the deck's top row is the ship's own. */
 export function drawFerryHull(ctx: CanvasRenderingContext2D, x: number, deck: number, look: FerryLook): void {
@@ -52,16 +63,21 @@ export function drawFerryHull(ctx: CanvasRenderingContext2D, x: number, deck: nu
   ctx.fillStyle = HARBOUR_PAINT.waterNear
   ctx.globalAlpha = 0.75
   ctx.fillRect(x + 4, deck + FERRY_WATERLINE + 1, FERRY_HULL_W - 20, FERRY_HULL_H - FERRY_WATERLINE - 1)
+  if (look.dusk > 0) {
+    ctx.fillStyle = DUSK_WATER
+    ctx.globalAlpha = 0.85 * look.dusk
+    ctx.fillRect(x + 4, deck + FERRY_WATERLINE + 1, FERRY_HULL_W - 20, FERRY_HULL_H - FERRY_WATERLINE - 1)
+  }
   ctx.globalAlpha = 1
   ctx.drawImage(look.frame('ferry-foam', clock === null ? 0 : Math.floor(clock / 20) % 2, 1), x + 2, deck + FERRY_WATERLINE - 1)
 }
 
 /** A puff of steam with its middle at (x, y). `t` runs from 0 to 1: it grows, and thins out at the end. */
-function puff(ctx: CanvasRenderingContext2D, look: FerryLook, x: number, y: number, t: number, from: number, to: number): void {
+function puff(ctx: CanvasRenderingContext2D, look: FerryLook, x: number, y: number, t: number, from: number, to: number, name = 'ferry-puff'): void {
   if (t < 0 || t >= 1) return
   const size = Math.min(FERRY_PUFF.length - 1, from + Math.floor((to - from + 1) * t))
   ctx.globalAlpha = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4
-  ctx.drawImage(look.frame('ferry-puff', size, 1), Math.round(x) - FERRY_PUFF_SIZE / 2, Math.round(y) - FERRY_PUFF_SIZE / 2)
+  ctx.drawImage(look.frame(name, size, 1), Math.round(x) - FERRY_PUFF_SIZE / 2, Math.round(y) - FERRY_PUFF_SIZE / 2)
   ctx.globalAlpha = 1
 }
 
@@ -127,6 +143,41 @@ function drawBurst(ctx: CanvasRenderingContext2D, x: number, y: number, f: numbe
   }
 }
 
+/**
+ * Off she goes: great puffs out of both ears, and the wash of her screw boils up at the stern, where he looks.
+ * She runs from under all of it. It stays low and behind her, so that the deck he jumps for is clear.
+ */
+function drawCastOff(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, f: number, look: FerryLook): void {
+  const stern = x - FERRY_HOUSE_AT
+  for (let i = 0; i < CAST_PUFFS; i++) {
+    const age = f - i * 4
+    const t = age / CAST_F
+    if (t < 0 || t >= 1) continue
+    const side = i % 2 === 0 ? -1 : 1
+    const from = side < 0 ? x - FERRY_EAR.out - 2 : x + w + FERRY_EAR.out + 2
+    puff(ctx, look, from - 1.3 * age + side * 7 * t, y + FERRY_EAR.y - 6 - 52 * Math.sqrt(t) - (i % 3) * 5, t, 2, 4)
+    for (let j = 0; j < 3; j++) puff(ctx, look, stern - 4 - 1.4 * age - j * 9, FERRY_DECK_Y + 20 - (14 + j * 9) * Math.sqrt(t) + ((i + j) % 2) * 5, t, 2, 4)
+  }
+  if (look.clock === null) return
+  for (let i = 0; i < 9; i++) {
+    const t = ((look.clock + i * 7) % 28) / 28
+    const size = t < 0.6 ? 4 : 3
+    fill(ctx, Math.round(stern + 5 - (30 + (i % 3) * 9) * t), FERRY_DECK_Y + FERRY_WATERLINE + 1 - Math.round((22 + (i % 4) * 9) * t * (1 - t)), size, size - 1, HARBOUR_PAINT.foam)
+  }
+}
+
+/** The cough: three dark clouds, each with a jolt, before the engine catches again. */
+function drawCough(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, f: number, look: FerryLook): void {
+  for (let i = 0; i < COUGHS; i++) {
+    const age = f - i * COUGH_EVERY_F
+    for (let j = 0; j < 3; j++) {
+      const t = (age - j * 2) / 30
+      puff(ctx, look, x + w + FERRY_EAR.out + 3 + 13 * t + j * 5, y + FERRY_EAR.y - 22 * t - j * 6, t, 1, 3, 'ferry-soot')
+      puff(ctx, look, x - FERRY_EAR.out - 1 + 9 * t, y + FERRY_EAR.y - 6 - 40 * t - j * 6, t, 0, 2, 'ferry-soot')
+    }
+  }
+}
+
 function fill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, ink: string): void {
   ctx.fillStyle = ink
   ctx.fillRect(x, y, w, h)
@@ -138,15 +189,26 @@ function box(ctx: CanvasRenderingContext2D, p: Palette, x: number, y: number, w:
   if (w >= 3 && h >= 3) fill(ctx, x + 1, y + 1, w - 2, h - 2, ink)
 }
 
-/** A piece of the mooring line, shaded on its underside. */
-function rope(ctx: CanvasRenderingContext2D, p: Palette, x: number, y: number, w: number, h: number): void {
-  fill(ctx, x, y, w, h, p.brassLight)
-  fill(ctx, x, y + h, w, 1, p.refuse)
+/** A piece of the mooring line: hemp, twisted, with a dark edge under it. `at` counts along it. */
+function rope(ctx: CanvasRenderingContext2D, p: Palette, x: number, y: number, w: number, h: number, at: number): void {
+  fill(ctx, x, y, w, h, at % 4 === 0 ? p.timberDark : p.timberLight)
+  fill(ctx, x, y + h, w, 1, p.outline)
 }
 
-/** Where the streaks stand over a falling crate, and a barrel's lit stave in each quarter of its roll. */
+/** Two turns round the bollard at (ax, ay), along the boards and down over the pier's edge to `to`. Returns that edge. */
+function drawMadeFast(ctx: CanvasRenderingContext2D, p: Palette, ax: number, ay: number, to: number): number {
+  const edge = Math.ceil(ax / TILE) * TILE + TILE
+  for (let i = 0; i < 9; i++) {
+    rope(ctx, p, ax + 3 + i, ay, 1, 2, i)
+    rope(ctx, p, ax + 3 + i, ay + 3, 1, 2, i + 2)
+  }
+  for (let px = ax + 11; px < edge + 2; px++) rope(ctx, p, px, ay + 5, 1, 2, px)
+  for (let y = ay + 7; y < to; y++) fill(ctx, edge, y, 2, 1, y % 4 === 0 ? p.timberDark : p.timberLight)
+  return edge
+}
+
+/** Where the streaks stand over a falling crate. */
 const STREAKS = [6, 22, 38] as const
-const STAVES = [2, 6, 10, 6] as const
 
 /** Paint one `ferry-*` sprite of the boss's list with its left edge at `x`. */
 export function drawFerry(ctx: CanvasRenderingContext2D, s: FixtureSprite, x: number, look: FerryLook): void {
@@ -164,6 +226,23 @@ export function drawFerry(ctx: CanvasRenderingContext2D, s: FixtureSprite, x: nu
       ctx.drawImage(look.frame('ferry-cap', 0, 1), x, y + calm - strain * 2)
       return
     }
+    case 'ferry-hull':
+      drawFerryHull(ctx, x, y, look)
+      return
+    case 'ferry-far':
+      // Only she and what goes with her is on the canvas yet: the air is laid over just that.
+      ctx.globalCompositeOperation = 'source-atop'
+      ctx.globalAlpha = (FAR_AIR * frame) / 100
+      fill(ctx, x - 40, look.top, FERRY_HULL_W + 90, 260, HARBOUR_THEME.sky.mid ?? p.white)
+      ctx.globalAlpha = 1
+      ctx.globalCompositeOperation = 'source-over'
+      return
+    case 'ferry-cast':
+      drawCastOff(ctx, x, y, s.w, frame, look)
+      return
+    case 'ferry-cough':
+      drawCough(ctx, x, y, s.w, frame, look)
+      return
     case 'ferry-boiler': {
       const shake = frame === 2 && clock !== null ? (clock % 2) * 2 - 1 : 0
       ctx.drawImage(look.frame('ferry-boiler', frame, 1), x - FERRY_BOILER_PAD_X + shake, y - FERRY_BOILER_PAD_TOP)
@@ -211,39 +290,40 @@ export function drawFerry(ctx: CanvasRenderingContext2D, s: FixtureSprite, x: nu
     case 'ferry-lamp-on':
     case 'ferry-lamp-out':
     case 'ferry-wreck':
-      ctx.drawImage(look.frame(s.name, 0, 1), x, y)
+    case 'ferry-hatch':
+      ctx.drawImage(look.frame(s.name, frame, 1), x, y)
       return
-    // The line, the hatches and the barrel belong to rounds 2 and 3: plain until their art comes.
     case 'ferry-line': {
       const ax = s.ax ?? x
-      const ay = s.ay ?? y
-      // Two turns round the bollard, along the boards, and down over the pier's edge.
-      const edge = Math.ceil(ax / TILE) * TILE + TILE
-      rope(ctx, p, ax + 3, ay + 1, 9, 1)
-      rope(ctx, p, ax + 3, ay + 4, 9, 1)
-      fill(ctx, edge, ay + 7, 2, y - ay - 7, p.brassLight)
-      rope(ctx, p, ax + 11, ay + 6, edge - ax - 9, 1)
+      const edge = drawMadeFast(ctx, p, ax, s.ay ?? y, y)
       // Slack from there to the ring in her hull; what hangs in the water is seen through it.
       for (let px = edge; px <= x; px += 1) {
         const t = (px - edge) / (x - edge)
         const py = Math.round(y + LINE_SAG_PX * 4 * t * (1 - t))
         ctx.globalAlpha = py > y + LINE_DRY_PX ? 0.35 : 1
-        rope(ctx, p, px, py, 1, 1)
+        rope(ctx, p, px, py, 1, 2, px)
       }
       ctx.globalAlpha = 1
-      box(ctx, p, x - 3, y - 3, 6, 6, p.brassLight)
+      box(ctx, p, x - 3, y - 3, 7, 7, p.brass)
+      fill(ctx, x - 1, y - 1, 2, 2, p.outline)
       return
     }
-    case 'ferry-hatch':
-      box(ctx, p, x, y, s.w, s.h, p.steelLight)
-      return
-    case 'ferry-barrel': {
-      box(ctx, p, x, y, s.w, s.h, p.refuse)
-      if (s.h < 12) return
-      const at = STAVES[frame]
-      fill(ctx, x + at, y + 2, 3, s.h - 4, p.brassLight)
+    case 'ferry-slack': {
+      // Let go: it swings back to the pier and hangs down into the water.
+      const edge = drawMadeFast(ctx, p, x, y, y + 21)
+      const swing = Math.max(0, 1 - frame / 34)
+      for (let d = 0; d <= 26; d++) {
+        const px = edge + Math.round(swing * d * 2.2 + 1.5 * Math.sin(d / 6 + frame / 9) * (d / 26))
+        ctx.globalAlpha = d > 16 ? 0.35 : 1
+        rope(ctx, p, px, y + 21 + Math.round(d * (1 - 0.6 * swing)), 2, 2, d)
+      }
+      ctx.globalAlpha = 1
       return
     }
+    case 'ferry-barrel':
+      // Coming up or going down, only what is over the deck is seen.
+      ctx.drawImage(look.frame('ferry-barrel', frame, 1), 0, 0, FERRY_BARREL_SIZE, s.h, x, y, FERRY_BARREL_SIZE, s.h)
+      return
     default:
       throw new Error(`no ferry picture ${s.name}`)
   }

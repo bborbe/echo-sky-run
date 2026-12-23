@@ -3,7 +3,8 @@ import {
   createFerryState, FERRY_BOILER_H, FERRY_BOILER_W, FERRY_CRATE_H, FERRY_CRATE_W, FERRY_CRATE_WARN_F, FERRY_DECK_Y, FERRY_HOUSE_H, FERRY_HOUSE_W,
   FERRY_LAMP_ON_F, FERRY_ROUNDS, ferryPhase, type FerryState,
 } from '../boss/ferry.ts'
-import { FERRY_BOILER_FRAME, FERRY_MOOD_FRAME, ferryBoiler, ferryMood, type FerryField } from '../boss/ferry-field.ts'
+import type { FerryField } from '../boss/ferry-field.ts'
+import { FERRY_BOILER_FRAME, FERRY_MOOD_FRAME, ferryBoiler, ferryMood } from '../boss/ferry-show.ts'
 import type { SimState } from '../game/sim.ts'
 import { ferrierSim, playRoom } from '../levels/test/test-ferrier.runs.ts'
 import { stepSim } from '../game/sim.ts'
@@ -102,8 +103,83 @@ describe('a played round 1', () => {
     })
     expect(bursts).toBeGreaterThan(30)
     expect([...seen].sort()).toEqual([
-      'ferry-boiler', 'ferry-burst', 'ferry-cap', 'ferry-crate', 'ferry-hook', 'ferry-house', 'ferry-lamp-on', 'ferry-lamp-out', 'ferry-shadow', 'ferry-trail', 'ferry-wreck',
+      'ferry-boiler', 'ferry-burst', 'ferry-cap', 'ferry-crate', 'ferry-far', 'ferry-hook', 'ferry-house', 'ferry-hull', 'ferry-lamp-on', 'ferry-lamp-out', 'ferry-shadow', 'ferry-trail', 'ferry-wreck',
     ])
+  })
+})
+
+describe('rounds 2 and 3', () => {
+  it('rattles the hatch before the boiler, opens it for the barrel, and drops the barrel through the other', () => {
+    const sim = ferrierSim(1, { x: 93 * 16 + 20 })
+    const seen: string[] = []
+    let last = ''
+    for (let f = 0; f < 170; f++) {
+      stepSim(sim, IDLE)
+      const hatches = spritesOf(sim).filter((s) => s.name === 'ferry-hatch')
+      const barrel = find(sim, 'ferry-barrel')
+      const now = `${hatches.map((h) => (h.frame === 1 || h.frame === 2 ? 'rattle' : h.frame === 3 ? 'open' : 'shut')).join('+')}${barrel === undefined ? '' : ' barrel'}`
+      // What hurts is always seen whole; before and after, it comes up and goes down.
+      if (barrel !== undefined && ferryPhase(fight(sim)) === 'live') expect([barrel.w, barrel.h]).toEqual([16, 16])
+      if (barrel !== undefined) expect(barrel.y + barrel.h).toBe(FERRY_DECK_Y)
+      if (now !== last) seen.push(now)
+      last = now
+    }
+    expect(seen.slice(0, 8)).toEqual(['shut+shut', 'rattle+shut', 'open+shut', 'open+shut barrel', 'open+open barrel', 'shut+open barrel', 'shut+open', 'shut+shut'])
+  })
+
+  it('is tied up, casts off with a puff, and coughs further out', () => {
+    const seen: string[] = []
+    playRoom(2, {
+      each: (sim) => {
+        const now = ['ferry-line', 'ferry-cast', 'ferry-cough'].find((name) => find(sim, name) !== undefined) ?? 'sails'
+        if (seen.at(-1) !== now) seen.push(now)
+      },
+    })
+    expect(seen).toEqual(['ferry-line', 'ferry-cast', 'ferry-cough', 'sails'])
+  })
+
+  it('turns the light golden in the second steam flight and not before, and at once for a start in round 3', () => {
+    let before = 0
+    let full = -1
+    playRoom(0, {
+      each: (sim) => {
+        const s = fight(sim)
+        const dusk = sim.boss?.status().dusk ?? -1
+        if (s.round < 2) expect(dusk).toBe(0)
+        else {
+          expect(dusk).toBeGreaterThanOrEqual(before)
+          if (dusk < 1) expect(find(sim, 'ferry-line')).toBeUndefined()
+          else if (full < 0) full = sim.frames
+        }
+        before = dusk
+      },
+    })
+    expect(full).toBeGreaterThan(0)
+    const sim = ferrierSim(2)
+    stepSim(sim, IDLE)
+    expect(sim.boss?.status().dusk).toBe(1)
+    const other = ferrierSim(1)
+    stepSim(other, IDLE)
+    expect(other.boss?.status().dusk).toBe(0)
+  })
+
+  it('steams by behind the pier: paler and lower, but only on the way', () => {
+    let far = 0
+    playRoom(0, {
+      limit: 700,
+      each: (sim) => {
+        const air = find(sim, 'ferry-far')
+        const hull = find(sim, 'ferry-hull')
+        const passing = sim.cargo.cargo[1].passing
+        expect(air !== undefined).toBe(passing)
+        if (!passing) expect(hull?.y).toBe(FERRY_DECK_Y)
+        else if (air?.frame === 100) {
+          far += 1
+          expect([hull?.y, hull?.behind, spritesOf(sim).filter((s) => s.behind === true).at(-1)?.name]).toEqual([FERRY_DECK_Y + 9, true, 'ferry-far'])
+        }
+      },
+    })
+    expect(far).toBeGreaterThan(100)
   })
 })
 
@@ -128,7 +204,7 @@ describe('the painter', () => {
       drawImage: (img: unknown, x: number, y: number) => void draws.push({ name: names.get(img) ?? '?', x, y }),
     } as unknown as CanvasRenderingContext2D
   })
-  const look = (part: Partial<FerryLook> = {}): FerryLook => ({ frame, palette: INK, clock: 60, pipX: 0, pipY: 0, top: 0, ...part })
+  const look = (part: Partial<FerryLook> = {}): FerryLook => ({ frame, palette: INK, clock: 60, dusk: 0, pipX: 0, pipY: 0, top: 0, ...part })
   const head = { name: 'ferry-house', x: 100, y: FERRY_DECK_Y - FERRY_HOUSE_H, w: FERRY_HOUSE_W, h: FERRY_HOUSE_H, frame: 0 }
   const paint = (s: FixtureSprite, l: FerryLook): typeof draws => {
     draws.length = 0

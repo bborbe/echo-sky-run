@@ -1,4 +1,4 @@
-// Test room "THE FERRIER": the grey room of World 2's new boss, a ferry with a face. Three short stages
+// Test room "THE FERRIER": the room of World 2's new boss, a ferry with a face. Three short stages
 // from left to right, one per round, with a wall up to the sky between them. Loaded from
 // `?level=test-ferrier`; `&x=80&y=306`, `&x=914&y=306` and `&x=1810&y=306` start at a round.
 //
@@ -8,7 +8,7 @@
 //   3. CHASE: the ferry casts off as Pip jumps off the pier. Only a fast Echo catches her.
 //
 // The fight is `src/boss/ferry.ts`, which also owns the places both need. The pictures of the ferry, her
-// boiler and what she throws are plain boxes until the art comes.
+// boiler and what she throws are `src/render/art/ferry.ts`; the last round is set in a golden evening (`dusk`).
 //
 // The hall keeps every jump of round 2 low, or two jumps with a standing Echo would do. The marks lie a
 // body's width past the piers' edges: a Pip who only stands at the edge and looks starts nothing. The load
@@ -16,7 +16,7 @@
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'C' checkpoint, 'n' Nimbus, 'i' board, 'F' goal.
 import type { CargoSpec } from '../../game/cargo.ts'
-import { FERRY_BERTH_COLS, FERRY_COLS, FERRY_DOCK_ROW, FERRY_FLAG_COLS, FERRY_WALL_COLS } from '../../boss/ferry.ts'
+import { FERRY_BERTH_COLS, FERRY_COLS, FERRY_COUGH_PX, FERRY_DOCK_ROW, FERRY_FLAG_COLS, FERRY_PUFF_PX, FERRY_WALL_COLS } from '../../boss/ferry.ts'
 import type { ArtKit } from '../art-kit.ts'
 
 const COLS = 196
@@ -70,7 +70,7 @@ export const CARGO: readonly CargoSpec[] = [
         voyage: {
           tiles: 40,
           markCol: FERRIER_ROOM.pierC[1] + 1 + PAST_EDGE,
-          legs: [{ px: 208, speed: 2 }, { px: 32, speed: 0.5 }],
+          legs: [{ px: FERRY_PUFF_PX, speed: 2 }, { px: FERRY_COUGH_PX, speed: 0.5 }],
           speed: 1.5,
           homeSpeed: 4,
           // Once he is aboard she only drifts: at 1.5 a jump to the boiler had to start in 16 px of her deck.
@@ -81,7 +81,7 @@ export const CARGO: readonly CargoSpec[] = [
   },
   {
     look: 'container',
-    finish: 'navy',
+    finish: 'ferry',
     col: FERRIER_ROOM.loadCol,
     row: 14,
     cols: 3,
@@ -120,7 +120,8 @@ export const LEVEL_ROWS = buildRows()
 const ART_KIT: ArtKit = {
   name: 'brasswater-harbour',
   board: 'ride',
-  winchHouses: [{ fromCol: FERRIER_ROOM.hall.fromCol, toCol: FERRIER_ROOM.hall.toCol, fromRow: 0, toRow: FERRIER_ROOM.hall.toRow, shafts: [] }],
+  winchHouses: [{ fromCol: FERRIER_ROOM.hall.fromCol, toCol: FERRIER_ROOM.hall.toCol, fromRow: 0, toRow: FERRIER_ROOM.hall.toRow, shafts: [], windows: [64, 80, 84], sign: { col: 68, text: 'FERRY LINE' } }],
+  dusk: true,
   signals: [{ cargo: CARGO_INDEX.load, col: 84.5, row: FERRIER_ROOM.hall.toRow, points: 'right' }],
   decor: [
     { kind: 'piles', col: 1, row: FERRY_DOCK_ROW, tiles: 19 },
