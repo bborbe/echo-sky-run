@@ -23,7 +23,7 @@ export const MUSIC_SAMPLE_RATE = 32000
 /** The folded loop is scaled so its loudest sample sits here, leaving headroom for the effects. */
 export const MUSIC_PEAK = 0.8
 
-interface Chord {
+export interface Chord {
   /** Bass note, MIDI. */
   readonly bass: number
   /** Chord tones in the stab and music-box register, MIDI, lowest first. */
@@ -227,8 +227,8 @@ export function renderMusic(sampleRate = MUSIC_SAMPLE_RATE): Float32Array {
   return out
 }
 
-/** The tracks the game can play: world 1's loop, World 2's, level 2-2's, World 3's, World 4's, the Baron's, the ending. */
-export const MUSIC_TRACKS = ['world-1', 'world-2', 'heavy-lifting', 'world-3', 'world-4', 'boss', 'ending'] as const
+/** The tracks the game can play: world 1's loop, World 2's, level 2-2's, level 2-4's, World 3's, World 4's, the Baron's, the ending. */
+export const MUSIC_TRACKS = ['world-1', 'world-2', 'heavy-lifting', 'last-departure', 'world-3', 'world-4', 'boss', 'ending'] as const
 export type MusicTrack = (typeof MUSIC_TRACKS)[number]
 
 /**
@@ -705,7 +705,7 @@ const BELL_PARTIALS: readonly (readonly [number, number, number])[] = [
 ]
 
 /** A ship bell: a bright strike with a long, inharmonic ring. */
-function shipBell(voices: Voice[], at: number, freq: number, gain: number): void {
+export function shipBell(voices: Voice[], at: number, freq: number, gain: number): void {
   for (const [ratio, amp, ring] of BELL_PARTIALS) {
     voices.push({
       wave: 'sine',
@@ -723,7 +723,7 @@ function shipBell(voices: Voice[], at: number, freq: number, gain: number): void
 }
 
 /** One accordion note: a reedy, slightly detuned saw pair with a slow bellows swell. */
-function accordionNote(voices: Voice[], at: number, dur: number, midi: number, gain: number): void {
+export function accordionNote(voices: Voice[], at: number, dur: number, midi: number, gain: number): void {
   voices.push({
     wave: 'saw',
     at,
@@ -947,7 +947,7 @@ function tubaBass(voices: Voice[], at: number, dur: number, midi: number, gain: 
 }
 
 /** Play a tune's notes, bar `from` up to bar `to`, each held for `hold` of its length. */
-function playTune(tune: Tune, from: number, to: number, stepsPerBar: number, step: number, hold: number, play: (at: number, dur: number, midi: number) => void): void {
+export function playTune(tune: Tune, from: number, to: number, stepsPerBar: number, step: number, hold: number, play: (at: number, dur: number, midi: number) => void): void {
   for (let bar = from; bar < to; bar++) {
     let at = bar * stepsPerBar
     for (const [note, len] of tune[bar]) {
