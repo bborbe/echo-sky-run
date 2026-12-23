@@ -28,11 +28,13 @@ export const LAND_MIN_VY = 1.5
  */
 export const PISTON_EARSHOT_PX = 240
 
-/** What of a room is heard only because its kit asks for it: the clocks of its doors, its slabs, a bat's crash. */
+/** What of a room is heard only because its kit asks for it: its doors' clocks, slabs, a bat's crash, slimes, weight gates. */
 export interface RoomSounds {
   readonly clockDoors?: boolean
   readonly slabWalls?: boolean
   readonly batCrash?: boolean
+  readonly liveSlimes?: boolean
+  readonly weightGates?: boolean
 }
 const NO_ROOM_SOUNDS: RoomSounds = {}
 
@@ -61,6 +63,13 @@ function pressedSwitches(sim: SimState): number {
     if (switchPressed(sim.switches.switches[i], SWITCH_BOX, sim.field.echoes, sim.enemies.enemies)) pressed += 1
   }
   return pressed
+}
+
+/** How many Mirror-Slimes are in this part of their loop. */
+function slimesIn(sim: SimState, part: 'leap' | 'squashed'): number {
+  let n = 0
+  for (let i = 0; i < sim.enemies.enemies.length; i++) if (sim.enemies.enemies[i].kind === 'mirror-slime' && sim.enemies.enemies[i].slimeState === part) n += 1
+  return n
 }
 
 /** How many doors are open right now. */
@@ -133,6 +142,9 @@ export class SoundWatcher {
   private pressed = 0
   /** Doors open before the step. */
   private open = 0
+  /** Mirror-Slimes in the air and lying flat before the step. */
+  private flying = 0
+  private flat = 0
   /** A warp was on offer before the step, one hold has already warped, and what the wells had taken. */
   private warpReady = false
   private warpFired = false
@@ -182,6 +194,8 @@ export class SoundWatcher {
     this.echoes = sim.field.echoes.length
     this.pressed = pressedSwitches(sim)
     this.open = openDoors(sim)
+    this.flying = slimesIn(sim, 'leap')
+    this.flat = slimesIn(sim, 'squashed')
     this.warpReady = warpReady(sim)
     this.warpFired = sim.warpFired
     this.taken = takenCoins(sim)
@@ -215,6 +229,22 @@ export class SoundWatcher {
           : CLOCK_TICKS.includes(left) ? 'clock-tick' : CLOCK_LAST.includes(left) ? 'clock-last' : left === 0 ? 'door-shut' : null
         if (sound !== null && !out.includes(sound)) out.push(sound)
       }
+    }
+    if (room.liveSlimes === true) {
+      let warns = false
+      let leaps = false
+      const flying = slimesIn(sim, 'leap')
+      for (let i = 0; i < sim.enemies.enemies.length; i++) {
+        const e = sim.enemies.enemies[i]
+        // The first frame of its warning and of its leap; several at once are one voice.
+        if (e.kind !== 'mirror-slime' || e.slimeTimer !== 0) continue
+        if (e.slimeState === 'announce') warns = true
+        else if (e.slimeState === 'leap') leaps = true
+      }
+      if (warns) out.push('slime-warn')
+      if (leaps) out.push('slime-leap')
+      // One that is out of the air and not flat has landed.
+      else if (flying < this.flying && slimesIn(sim, 'squashed') <= this.flat) out.push('slime-land')
     }
     const px = sim.player.x + PLAYER_W / 2
     if (room.batCrash === true) {
@@ -349,8 +379,17 @@ export class SoundWatcher {
     // The Echo switch and its door used to be silent: both recipes existed and nothing fired them.
     // A press speaks once, and a door speaks on either transition (open or close) — one voice per
     // frame, so two doors changing together still arrive as one cue.
-    if (pressedSwitches(sim) > this.pressed) out.push('echo-switch')
-    if (openDoors(sim) !== this.open) out.push('echo-door')
+    // A room with weight gates has its own word for each: a plate down or up, a gate open or shut.
+    const pressed = pressedSwitches(sim)
+    const open = openDoors(sim)
+    if (this.room.weightGates === true) {
+      if (pressed !== this.pressed) out.push(pressed > this.pressed ? 'plate-down' : 'plate-up')
+      // A gate that a slime at home holds opens on the run's first frame, somewhere far off: that is no news.
+      if (open !== this.open && sim.frames > 1) out.push(open > this.open ? 'gate-open' : 'gate-shut')
+    } else {
+      if (pressed > this.pressed) out.push('echo-switch')
+      if (open !== this.open) out.push('echo-door')
+    }
 
     this.roomSounds(sim, died, out)
 

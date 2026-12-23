@@ -39,7 +39,7 @@ import { medalTimesFor } from './levels/medal-times.ts'
 import { artKitFor } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
 import { VIEW_H } from './render/camera.ts'
-import { doorBoardBox } from './render/closing-draw.ts'
+import { captionBoardBox } from './render/closing-draw.ts'
 import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
@@ -485,10 +485,11 @@ function dropSignCaption(): void {
 
 /** Keep a caption under its board on the frame just drawn, and off a menu. Every other level's line stands still. */
 function placeSignHint(sim: SimState): void {
-  if (signHintEl === null || sim.sign === null || !signHintIsCaption) return
+  const kit = artKitFor(currentLevel)
+  if (signHintEl === null || sim.sign === null || !signHintIsCaption || kit?.name !== 'prism-hollow') return
   signHintEl.style.visibility = isPaused() ? 'hidden' : 'visible'
   const at = captionAt(
-    doorBoardBox(sim.sign.x, sim.sign.y + TILE),
+    captionBoardBox(kit, sim.sign.x, sim.sign.y + TILE),
     { x: renderer.drawnCameraX, y: renderer.drawnCameraY },
     { w: signHintEl.offsetWidth, h: signHintEl.offsetHeight },
     { w: window.innerWidth, h: window.innerHeight },

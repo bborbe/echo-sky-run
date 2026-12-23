@@ -135,6 +135,8 @@ import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
+import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
+import { drawPlates } from './plate-draw.ts'
 import { drawDoorWires } from './door-wire.ts'
 import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
@@ -1756,6 +1758,7 @@ export class WorldPainter {
   /** The prism kit's lights, each with its painted glow. Baked on first use. */
   private lights: readonly { readonly light: PrismLight; readonly glow: HTMLCanvasElement }[] | null = null
   private board: BoardArt | null = null
+  private leapBoard: LeapBoardArt | null = null
   private lureArt: LureArt | undefined
   /** The harbour's bell buoy, its lamp dark. Baked on first use. */
   private buoy: HTMLCanvasElement | null = null
@@ -1860,7 +1863,10 @@ export class WorldPainter {
     if (isHarbour(this.kit)) this.drawSails(ctx, viewW, camX, camY, this.kit, kitFrames)
     this.drawLevel(ctx, state.map, viewW, camX)
     if (state.timedDoors !== undefined && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
-    if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
+    if (isPrism(this.kit)) {
+      this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
+      this.drawLeapBoards(ctx, viewW, camX, this.kit.leapBoards, state)
+    }
     if (isHarbour(this.kit)) {
       this.drawBuoys(ctx, viewW, camX, this.kit, state)
       this.drawSignals(ctx, viewW, camX, this.kit, state)
@@ -3092,7 +3098,10 @@ export class WorldPainter {
         paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state, this.palette)
       }
     }
-    if (only !== undefined || slabs || state.walls === undefined) return
+    if (only !== undefined) return
+    // A switch placed by its cell (`SimRules.plates`) has no `s` tile for the loop above to find.
+    if (this.room?.drawPlates(ctx, state, state.juice.reducedMotion) !== true) drawPlates(ctx, state.switches, (sw) => switchPressed(sw, pressBox(state.player), state.echoes, state.enemies), this.palette)
+    if (slabs || state.walls === undefined) return
     // A wall travels further from its first cell than the margin above, so one whose cell is out of view is
     // still drawn.
     for (const wall of state.walls) {
@@ -3167,6 +3176,26 @@ export class WorldPainter {
     }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
     drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
+  }
+
+  /** The leap boards, painted from the sprites of the room itself. */
+  private drawLeapBoards(ctx: CanvasRenderingContext2D, viewW: number, camX: number, boards: readonly LeapBoardSpec[] | undefined, state: WorldState): void {
+    if (boards === undefined) return
+    const live = isPrism(this.kit) && this.kit.liveSlimes === true
+    this.leapBoard ??= {
+      walk: this.frame('pip-small-run', 0, -1),
+      stand: this.frame('pip-small-idle', 0, 1),
+      ghost: this.ghost('jump', 0, 1, false, false),
+      platform: this.frame('echo-platform', 0, 1),
+      slime: this.frame(live ? 'live-slime-board' : 'mirror-slime-rest', 0, 1),
+      leap: this.frame(live ? 'live-slime-board-leap' : 'mirror-slime-leap', 0, 1),
+      glyph: (ch) => this.glyph(ch, 'outline'),
+    }
+    const frame = state.juice.reducedMotion ? null : state.frames
+    for (const spec of boards) {
+      const x = spec.col * TILE
+      if (x < camX + viewW && x + LEAP_BOARD_W > camX) drawLeapBoard(ctx, spec, this.leapBoard, state.echoKey ?? DEFAULT_ECHO_KEY, frame)
+    }
   }
 
   /** The kit's boards about luring a gull, painted from the very sprites they are about. */
@@ -3416,7 +3445,10 @@ export class WorldPainter {
   }
 
   private drawEnemy(ctx: CanvasRenderingContext2D, enemy: Enemy, state: WorldState): void {
-    const tick = state.tick
+    // A creature in a room's own look keeps to the run's frames in its light too.
+    const kit = isPrism(this.kit) ? this.kit : undefined
+    const own = (enemy.kind === 'mirror-slime' && kit?.liveSlimes === true) || (enemy.kind === 'chaser-bot' && kit?.guards === true)
+    const tick = own ? (state.juice.reducedMotion ? 0 : state.frames) : state.tick
     let facing: -1 | 1 = enemy.vx > 0 ? -1 : 1
     let prey: 'pip' | 'echo' | null = null
     // The `!`: it has seen a ghost and is about to dive.
@@ -3434,6 +3466,7 @@ export class WorldPainter {
     let img: HTMLCanvasElement
     const lit = isPrism(this.kit) ? prismEnemyGlow(enemy, tick, this.palette) : undefined
     if (lit !== undefined) this.drawEnemyGlow(ctx, lit)
+    if (this.room?.drawEnemy(ctx, enemy, state, state.juice.reducedMotion) === true) return
     if (enemy.kind === 'mirror-slime') {
       // The pose is the slime's own phase: wobbling at rest, pulsing bright while it announces, the
       // spinning arc while it leaps, and the flat puddle while squashed. The announce and the leap
@@ -3852,6 +3885,8 @@ export class WorldPainter {
     if (board !== undefined && boxHitsSign(state.map, box, boardW)) {
       box.y = Math.min(Math.round(camY + VIEW_H - box.h - 2), Math.round(py + state.player.h + 6))
     }
+    // A leap board hangs at Pip's own height, so there the box goes to its side.
+    if (isPrism(this.kit)) box.x = clearOfLeapBoards(this.kit.leapBoards, box) ?? box.x
     ctx.globalAlpha = Math.min(1, up / 6)
     ctx.fillStyle = this.palette.echo
     ctx.fillRect(box.x, box.y, box.w, box.h)

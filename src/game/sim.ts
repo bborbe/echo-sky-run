@@ -94,7 +94,7 @@ import {
   type Prop,
   type PropField,
 } from './props.ts'
-import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type EchoSwitch, type SwitchField } from './switches.ts'
+import { closedDoors, createDoor, createPlate, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type EchoSwitch, type PlateSpec, type SwitchField } from './switches.ts'
 import { berthShips, createCargoField, isSolidCargo, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
 import {
   applyForcesToEcho,
@@ -156,6 +156,12 @@ export interface SimRules {
   readonly warp?: boolean
   /** The level's glow wells (`glow-well.ts`). Absent on every shipped level. */
   readonly wells?: readonly GlowWellSpec[]
+  /**
+   * Echo switches placed by cell instead of by an `s` tile, for a switch that shares its cell with something
+   * else: a Mirror-Slime whose home is the plate. Each works exactly like an `s`, over its own width. Absent on
+   * every shipped level.
+   */
+  readonly plates?: readonly PlateSpec[]
   /**
    * World 5's Echo limit per room: how many Echoes may be placed in one room. A room is the stretch
    * between two checkpoints (or the level start and the first, or the last and the goal); passing a
@@ -688,6 +694,11 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
   const switches = createSwitchField()
   for (const spawnPoint of findSwitchSpawns(map)) {
     switches.switches.push(createSwitch(spawnPoint.x, spawnPoint.y))
+  }
+  for (const spec of rules.plates ?? []) {
+    // An `s` in one of its cells is that switch already, and so is the same place named twice.
+    const plate = createPlate(spec)
+    if (!switches.switches.some((sw) => sw.y === plate.y && sw.x < plate.x + plate.w && sw.x + sw.w > plate.x)) switches.switches.push(plate)
   }
   for (const spawnPoint of findDoorSpawns(map)) {
     switches.doors.push(createDoor(spawnPoint.x, spawnPoint.y))

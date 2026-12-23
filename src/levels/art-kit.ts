@@ -242,6 +242,13 @@ export interface PrismKit {
    * the ghost left at a shut door, the switch touched far from it, and the way back through the open one.
    */
   readonly board?: 'warp' | 'door'
+  /** The sign's line as the caption of its board, as the `door` board always has it. Absent: small, at the bottom. */
+  readonly caption?: boolean
+  /**
+   * Picture boards on the rock that show how a Mirror-Slime is fetched out of the way, each by its top-left corner in
+   * tiles. They stand beside the board at the sign, not in its place. Absent: none.
+   */
+  readonly leapBoards?: readonly { readonly col: number; readonly row: number }[]
   /**
    * Gate columns of this room's glow wells whose slow light is warm amber instead of the base rose.
    * Absent: every lit well keeps the base rose look, as every older room draws it.
@@ -274,9 +281,33 @@ export interface PrismKit {
   readonly shafts?: readonly PrismShaft[]
   /** A great clock over the door in column `door`: dark, and alight only while that door's clock runs, burning down. */
   readonly greatClock?: GreatClock
+  /**
+   * Mirror-Slimes with a face: they breathe, look at Pip, show the spot they are about to leap to and the way there,
+   * and swell before they rise again. Their warning, leap and landing are heard. Absent: the shared picture, silent.
+   */
+  readonly liveSlimes?: boolean
+  /** Chaser-Bots as a guard on tracks whose one eye looks at whoever it follows, Pip or his ghost. Absent: the shared picture. */
+  readonly guards?: boolean
+  /**
+   * Gates that a weight on a plate or switch holds open, drawn as steel shutters, with plates and wires to match, and
+   * their own sounds for both. Absent: the shared ones.
+   */
+  readonly weightGates?: boolean
+  /** The ways of the wires from a plate to a gate that does not stand right under it, as corner points in tiles. */
+  readonly plateWires?: readonly ChainRun[]
+  /** Light or dark standing in a run of open tiles. */
+  readonly airs?: readonly PrismAir[]
   /** True to leave the giant glowcaps off the painted shore: near a high ledge they pass for something to bounce on. */
   readonly bareShore?: boolean
   readonly decor?: readonly PrismDecor[]
+}
+
+/**
+ * A run of open tiles with its own light: `up` falls warm from above and says that this is a way up; `dim` is
+ * a shade in it: no way up is lit there.
+ */
+export interface PrismAir extends TileRegion {
+  readonly light: 'up' | 'dim'
 }
 
 /** A pane of crystal in the wall of column `col`, on its `side`: every other side of the wall is plain rock. */
