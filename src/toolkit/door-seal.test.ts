@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { CONVEYOR_PIP_SPEED_PX_F, FAN_PIP_PX_F, WIND_PIP_PX_F } from '../game/forces.ts'
+import {
+  CONVEYOR_ECHO_SPEED_PX_F,
+  CONVEYOR_PIP_SPEED_PX_F,
+  FAN_ECHO_DRIFT_PX_F,
+  FAN_PIP_PX_F,
+  FLOW_ECHO_DRIFT_PX_F,
+  FLOW_ECHO_FLOAT_PX_F,
+  FLOW_PIP_FLOAT_PX_F,
+  FLOW_PIP_PUSH_PX_F,
+  UPDRAFT_ECHO_RISE_PX_F,
+  UPDRAFT_PIP_PX_F,
+  WATER_ECHO_FLOAT_PX_F,
+  WATER_PIP_FLOAT_PX_F,
+  WIND_ECHO_DRIFT_PX_F,
+  WIND_PIP_PX_F,
+} from '../game/forces.ts'
+import { STOMP_BOUNCE } from '../game/enemies.ts'
+import { PISTON_STEP_PX, WINDMILL_CYCLE_F, WINDMILL_RADIUS } from '../game/props.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
-import { JUMP_V_SPRINT, MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
+import { CORNER_CORRECTION_PX, JUMP_V_SPRINT, MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { HORIZONTAL_GAP_LIMIT, VERTICAL_GAP_LIMIT, proveDoorSealed } from './door-seal.ts'
 
@@ -243,6 +260,37 @@ describe('the door seal gap limits count everything that carries Pip', () => {
   it('counts a Super jump and the other lifts vertically (fault 6, arithmetic only)', () => {
     expect(VERTICAL_GAP_LIMIT).toBeGreaterThan(PLAYER_H + MAX_FALL)
     expect(VERTICAL_GAP_LIMIT).toBeGreaterThanOrEqual(SUPER_H + JUMP_V_SPRINT)
+  })
+
+  it('counts flowing water’s push and float, and an Echo carrying Pip 1 px/f sideways and up', () => {
+    // Flowing water pushes Pip 0.5 px/f and floats him; an Echo displaced by any force carries a
+    // standing Pip by that displacement — 1 px/f sideways (a current, a fan, a belt) and up (an updraft).
+    const echoSideways = Math.max(WIND_ECHO_DRIFT_PX_F, CONVEYOR_ECHO_SPEED_PX_F, FAN_ECHO_DRIFT_PX_F, FLOW_ECHO_DRIFT_PX_F)
+    const echoUp = Math.max(UPDRAFT_ECHO_RISE_PX_F, WATER_ECHO_FLOAT_PX_F, FLOW_ECHO_FLOAT_PX_F)
+    expect(echoSideways).toBe(1)
+    expect(echoUp).toBe(1)
+    const tread = (WINDMILL_RADIUS * 2 * Math.PI) / WINDMILL_CYCLE_F
+    const withoutFlowAndEcho = PLAYER_W + SPRINT_MAX + CORNER_CORRECTION_PX + tread + CONVEYOR_PIP_SPEED_PX_F + WIND_PIP_PX_F + FAN_PIP_PX_F
+    expect(HORIZONTAL_GAP_LIMIT).toBeGreaterThanOrEqual(withoutFlowAndEcho + FLOW_PIP_PUSH_PX_F + echoSideways)
+    expect(HORIZONTAL_GAP_LIMIT).toBeGreaterThan(withoutFlowAndEcho)
+    const withoutEcho =
+      SUPER_H + Math.max(JUMP_V_SPRINT, STOMP_BOUNCE) + UPDRAFT_PIP_PX_F + Math.max(WATER_PIP_FLOAT_PX_F, FLOW_PIP_FLOAT_PX_F) + PISTON_STEP_PX + tread
+    expect(VERTICAL_GAP_LIMIT).toBeGreaterThanOrEqual(withoutEcho + echoUp)
+    expect(VERTICAL_GAP_LIMIT).toBeGreaterThan(withoutEcho)
+  })
+
+  it('still proves a switch two tiles from its door sealed, the wider limit not reaching it', () => {
+    const twoTiles = [
+      '..........#.....',
+      '..........#.....',
+      '..........#.....',
+      '................',
+      '................',
+      '.......sS.D...F.',
+      '################',
+    ]
+    expect(HORIZONTAL_GAP_LIMIT).toBeLessThan(2 * TILE)
+    expect(proveDoorSealed(parseLevel(twoTiles), { kind: 'goal' }, {})).not.toBeNull()
   })
 })
 

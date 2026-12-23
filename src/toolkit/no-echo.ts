@@ -15,7 +15,8 @@
  */
 
 import { STOMP_BOUNCE } from '../game/enemies.ts'
-import type { PowerTier } from '../game/power.ts'
+import { applyForcesToPip, EEL_PERIOD_F, FAN_PERIOD_F, findForceZones, SAW_PERIOD_F, zoneOfKind, type ForceZone } from '../game/forces.ts'
+import { INVULN_F, type PowerTier } from '../game/power.ts'
 import {
   JUMP_V,
   JUMP_V_SPRINT,
@@ -60,6 +61,30 @@ const BOUNCE_HEIGHTS = [TILE, TILE * 2, TILE * 3] as const
 const TIERS: readonly PowerTier[] = ['small', 'super']
 /** A flight is over long before this: the longest is a sprint jump at ~55 frames. */
 const MAX_FLIGHT_F = 200
+/** A water column floats a rider up 0.5 px/f, so a tall shaft takes far longer than a jump: a clear upper bound. */
+const MAX_WATER_FLIGHT_F = 1200
+/** How many phases of each clock the sweep starts a flight on. */
+const CLOCK_PHASES = 8
+/** A flight that has not moved more than this in `STILL_FLIGHT_F` frames is over (a Pip bobbing on water). */
+const STILL_FLIGHT_F = 90
+
+/**
+ * The frame offsets the sweep starts flights at: several phases of every clock the flight reads — a
+ * fan's direction, a Spark-Eel's shock, a saw blade's cut, all functions of the frame in
+ * `applyForcesToPip` — so a crossing that waits for a blade to retract or a fan to turn is tried. A
+ * map with none starts every flight at frame 0, as it always did. Pistons and timed doors are not
+ * modelled in a flight (the sweep steps the map tiles only), so their phase would change nothing.
+ */
+function phaseOffsets(zones: readonly ForceZone[]): number[] {
+  const periods: number[] = []
+  if (zones.some((z) => z.kind === 'fan')) periods.push(FAN_PERIOD_F)
+  if (zones.some((z) => z.kind === 'spark-eel')) periods.push(EEL_PERIOD_F)
+  if (zones.some((z) => z.kind === 'saw-blade')) periods.push(SAW_PERIOD_F)
+  if (periods.length === 0) return [0]
+  const offsets = new Set<number>()
+  for (const period of periods) for (let k = 0; k < CLOCK_PHASES; k++) offsets.add(Math.floor((k * period) / CLOCK_PHASES))
+  return [...offsets].sort((a, b) => a - b)
+}
 
 /** True when the map holds a rope net. Without one the Up key is not held, and the sweep is what it always was. */
 function hasNet(map: TileMap): boolean {
@@ -94,22 +119,70 @@ function lowestHold(map: TileMap, lipCol: number): number {
   return 0
 }
 
-/** Run one launch forward and report whether it reaches the far side of the pit, or a net past its near lip. */
-function crosses(map: TileMap, launch: LaunchState, lipX: number, farLeft: number, up: boolean, lost: number): boolean {
+/**
+ * Run one launch forward and report whether it reaches the far side of the pit, or a net past its near lip.
+ * World 4's forces are applied each frame as the sim does (water suspends gravity, a blade or a live
+ * eel hurts); the flight starts at the clock `phase` the sweep is trying. A Super Pip survives one
+ * hit, shrinking to Small and winning the game's invulnerability window, as the sim does; a Small Pip
+ * dies. A water column may carry the flight up a tall shaft, so the flight runs longer there.
+ */
+function crosses(
+  map: TileMap,
+  launch: LaunchState,
+  lipX: number,
+  farLeft: number,
+  up: boolean,
+  lost: number,
+  zones: readonly ForceZone[],
+  phase: number,
+  maxFlight: number,
+): boolean {
   const player = createPlayer(launch.x, launch.y, tierHeight(launch.tier))
   player.vx = launch.vx
   // A sprint launch needs a full meter, or `stepPlayer` clamps the speed back down to a run.
   player.meter = Math.abs(launch.vx) >= SPRINT_MAX ? METER_MAX : 0
   player.vy = launch.vy
   player.grounded = launch.kind === 'ground' && launch.vy === 0
+  let superAlive = launch.tier === 'super'
+  let invuln = 0
+  let anchorX = player.x
+  let anchorY = player.y
+  let still = 0
 
   const input = { left: false, right: true, jump: true, jumpPressed: false, sprint: true, up }
-  for (let frame = 0; frame < MAX_FLIGHT_F; frame++) {
-    stepPlayer(player, input, map)
+  for (let i = 0; i < maxFlight; i++) {
+    const frame = phase + i
+    const box = { x: player.x, y: player.y, w: PLAYER_W, h: player.h }
+    const inWater = zones.length > 0 && (zoneOfKind(box, zones, 'water') !== null || zoneOfKind(box, zones, 'flowing-water') !== null)
+    stepPlayer(player, input, map, [], inWater ? 0 : undefined)
+    if (zones.length > 0) {
+      // The forces always act — water still floats him, a current still carries him while he is
+      // invulnerable; only the hit is ignored for the `INVULN_F` frames after one landed.
+      const hit = applyForcesToPip(player, zones, map, frame, [], false, 0).hit
+      if (invuln > 0) invuln -= 1
+      else if (hit) {
+        if (!superAlive) return false
+        // A hit on a Super Pip shrinks him to Small and leaves him invulnerable for `INVULN_F` frames.
+        superAlive = false
+        const smallH = tierHeight('small')
+        player.y += player.h - smallH
+        player.h = smallH
+        invuln = INVULN_F
+      }
+    }
     if (player.y > lost) return false
     if (player.climb) return player.x + PLAYER_W > lipX
     // Standing on solid ground past the pit's far lip: the pit has been crossed.
     if (player.grounded && player.x + PLAYER_W > farLeft) return true
+    // A flight that has stopped making progress is over: a Pip bobbing on still water, or one held
+    // against a wall. A water shaft or a current keeps him moving, so its flight runs on.
+    if (Math.abs(player.x - anchorX) <= 1 && Math.abs(player.y - anchorY) <= 2) still += 1
+    else {
+      anchorX = player.x
+      anchorY = player.y
+      still = 0
+    }
+    if (still >= STILL_FLIGHT_F) return false
   }
   return false
 }
@@ -128,23 +201,39 @@ export function sweepNoEcho(map: TileMap, pit: Pit, reachPx: number = maxJumpRea
   const clears: LaunchState[] = []
   let attempts = 0
   const up = hasNet(map)
-  const lost = lowestHold(map, lipCol)
+  const zones = findForceZones(map)
+  // A water or flowing-water column holds a falling Pip and floats him back up, so the lowest floor
+  // past the lip is no longer where a flight is over: only falling out of the map is.
+  const heldByWater = zones.some((z) => z.kind === 'water' || z.kind === 'flowing-water' || z.kind === 'spark-eel')
+  const lost = heldByWater ? map.rows * TILE : lowestHold(map, lipCol)
+  const maxFlight = heldByWater ? MAX_WATER_FLIGHT_F : MAX_FLIGHT_F
+  const phases = phaseOffsets(zones)
 
   for (let x = fromX; x <= lipX - PLAYER_W; x++) {
     for (const tier of TIERS) {
       const h = tierHeight(tier)
       for (const vx of SPEEDS) {
         for (const vy of LAUNCH_VELOCITIES) {
-          attempts += 1
           const launch: LaunchState = { kind: 'ground', x, y: top - h, vx, vy, tier }
-          if (crosses(map, launch, lipX, farLeft, up, lost)) clears.push(launch)
+          for (const phase of phases) {
+            attempts += 1
+            if (crosses(map, launch, lipX, farLeft, up, lost, zones, phase, maxFlight)) {
+              clears.push(launch)
+              break
+            }
+          }
         }
         // A bounce needs horizontal speed to be worth simulating; standing still gains nothing.
         if (vx === 0) continue
         for (const above of BOUNCE_HEIGHTS) {
-          attempts += 1
           const launch: LaunchState = { kind: 'bounce', x, y: top - h - above, vx, vy: -STOMP_BOUNCE, tier }
-          if (crosses(map, launch, lipX, farLeft, up, lost)) clears.push(launch)
+          for (const phase of phases) {
+            attempts += 1
+            if (crosses(map, launch, lipX, farLeft, up, lost, zones, phase, maxFlight)) {
+              clears.push(launch)
+              break
+            }
+          }
         }
       }
     }
