@@ -55,6 +55,13 @@ function waterRoom(height: number): string[] {
   return g.map((row) => row.join(''))
 }
 
+/** The same shaft with a Spark-Eel in its water, two rows above the floor. */
+function eelShaft(height: number): string[] {
+  const rows = waterRoom(height).map((row) => row.split(''))
+  rows[height + 6 - 4]![5] = 'Z'
+  return rows.map((row) => row.join(''))
+}
+
 describe('the no-Echo sweep tries the clocks and the water', () => {
   it('finds a crossing past a saw-blade curtain that cuts on frame 0', () => {
     for (const gap of [6, 8]) {
@@ -76,6 +83,16 @@ describe('the no-Echo sweep tries the clocks and the water', () => {
     for (const height of [12, 16]) {
       const map = parseLevel(waterRoom(height))
       expect(sweepNoEcho(map, findPits(map)[0]!).clears.length, `height ${height}`).toBeGreaterThan(0)
+    }
+  })
+
+  it('finds the lift up a water shaft with an eel while the hit invulnerability runs', () => {
+    // A Super Pip hit in the shaft is invulnerable for 90 frames; the water must still float him up.
+    // The launch window is the last two tiles before the lip, so the four shafts stay quick.
+    for (const height of [12, 13, 14, 16]) {
+      const map = parseLevel(eelShaft(height))
+      const clears = sweepNoEcho(map, findPits(map)[0]!, 16).clears
+      expect(clears.some((c) => c.tier === 'super'), `height ${height}`).toBe(true)
     }
   })
 })

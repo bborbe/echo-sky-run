@@ -156,8 +156,11 @@ function crosses(
     const inWater = zones.length > 0 && (zoneOfKind(box, zones, 'water') !== null || zoneOfKind(box, zones, 'flowing-water') !== null)
     stepPlayer(player, input, map, [], inWater ? 0 : undefined)
     if (zones.length > 0) {
+      // The forces always act — water still floats him, a current still carries him while he is
+      // invulnerable; only the hit is ignored for the `INVULN_F` frames after one landed.
+      const hit = applyForcesToPip(player, zones, map, frame, [], false, 0).hit
       if (invuln > 0) invuln -= 1
-      else if (applyForcesToPip(player, zones, map, frame, [], false, 0).hit) {
+      else if (hit) {
         if (!superAlive) return false
         // A hit on a Super Pip shrinks him to Small and leaves him invulnerable for `INVULN_F` frames.
         superAlive = false
