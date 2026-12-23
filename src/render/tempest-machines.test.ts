@@ -4,6 +4,8 @@
 
 import { beforeEach, describe, expect, it } from 'vitest'
 import { EEL_CALM_F, EEL_PERIOD_F, SAW_CUT_F, SAW_PERIOD_F, eelPhase, findForceZones } from '../game/forces.ts'
+import { pistonExtension } from '../game/props.ts'
+import { findSaws } from '../game/saw-blade.ts'
 import { createSim, stepSim, type SimState } from '../game/sim.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, TIMED_DOOR_OPEN_F, TIMED_DOOR_PERIOD_F, timedDoorOpen } from '../game/timed-door.ts'
 import { LEVEL_ROWS, PLACES } from '../levels/test/test-tempest.level.ts'
@@ -12,7 +14,6 @@ import { TILE } from '../physics/constants.ts'
 import { isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { INK, TEMPEST_PAINT as P, TEMPEST_TERRAIN as T } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
-import { findSaws } from '../game/saw-blade.ts'
 import { Pixels, installPixelCanvas } from './pixel-canvas.ts'
 import { DOOR_LAMPS, PAIR_SIGNS, POST_LAMPS, TempestMachines, doorSays, eelSays, findMachines } from './tempest-machines.ts'
 import type { WorldState } from './world.ts'
@@ -23,7 +24,7 @@ const art = { machines: new TempestMachines() }
 beforeEach(() => void (art.machines = new TempestMachines()))
 
 function stateOf(sim: SimState, frames: number, still: boolean): WorldState {
-  return { map: sim.map, frames, alpha: 1, player: sim.player, echoes: sim.field.echoes, enemies: [], switches: sim.switches, timedDoors: sim.timedDoors, juice: { reducedMotion: still } } as unknown as WorldState
+  return { map: sim.map, frames, alpha: 1, player: sim.player, echoes: sim.field.echoes, enemies: [], switches: sim.switches, timedDoors: sim.timedDoors, props: sim.props, juice: { reducedMotion: still } } as unknown as WorldState
 }
 /** The machines of a map as they look on `frame`, all of it. */
 function look(sim: SimState, frame: number, still = false): Pixels {
@@ -152,6 +153,18 @@ describe('the belt', () => {
     for (const frame of [0, 5, 30]) for (const still of [false, true]) expect([points(RIGHT, frame, still), points(LEFT, frame, still)]).toEqual([1, -1])
     expect(signs(RIGHT, 9)[4].filter((x) => x > 3)).toEqual(signs(RIGHT, 8)[4].map((x) => x + 1).filter((x) => x < 157))
     expect(signs(RIGHT, 9, true)).toEqual(signs(RIGHT, 48, true))
+  })
+
+  it('shows a whole chevron on a belt of one tile on every frame', () => {
+    for (const [ch, side] of [['>', 1], ['<', -1]] as const) {
+      const sim = simOf(['S.........', '..........', `###${ch}######`])
+      for (let f = 0; f < 60; f++) {
+        const box = cut(look(sim, f), 3 * TILE, 2 * TILE + 3, TILE, 9)
+        const first = (row: number): number => box[row].indexOf(T.panel)
+        expect(box.map((row) => row.filter((hex) => hex === T.panel).length), `${ch} on ${f}`).toEqual(Array(9).fill(3))
+        expect(Math.sign(first(4) - first(0))).toBe(side)
+      }
+    }
   })
 
   it('has the bright line of a floor on top, all along', () => {
@@ -315,6 +328,34 @@ describe('switches, gates and timed doors', () => {
     expect(jamb(look(sim, 100), door.x)).toHaveLength(DOOR_LAMPS)
     expect(jamb(look(sim, 100 + SWITCH_TIMED_DOOR_OPEN_F - 1), door.x)).toEqual([T.hazard])
     expect(jamb(look(sim, 100 + SWITCH_TIMED_DOOR_OPEN_F), door.x)).toEqual([])
+  })
+})
+
+describe('a lift', () => {
+  it('has teeth below its head as long as it is up, and the stripes of danger on the floor they come down on', () => {
+    const sim = simOf(['..........', 'S.........', '..........', '..........', '...p......', '##########'])
+    const [lift] = sim.props.props
+    const floor = lift.y + lift.h
+    /** The rows of the picture between the floor and the highest place of the head's underside that hold the teeth's orange. */
+    const teeth = (f: number): number[] => cut(look(sim, f), lift.x, floor - 48, 32, 48).flatMap((row, i) => (row.includes(T.hazard) ? [48 - i] : []))
+    expect(teeth(0)).toEqual([])
+    for (const f of [30, 60, 90]) {
+      const up = Math.round(pistonExtension(lift, f))
+      const rows = teeth(f)
+      expect([Math.max(...rows), rows.length]).toEqual([up, 6])
+    }
+    expect(new Set(cut(look(sim, 0), lift.x, floor, 32, 3).flat())).toEqual(new Set([T.hazard, T.hazardDark]))
+  })
+
+  it('glows below its head from a third of a second before it turns until it is down, and not while it goes up', () => {
+    const sim = simOf(['..........', 'S.........', '..........', '..........', '...p......', '##########'])
+    const [lift] = sim.props.props
+    const floor = lift.y + lift.h
+    const glows = (f: number): boolean => look(sim, f).at(lift.x, floor - 1) !== '#280028'
+    const lit = Array.from({ length: 120 }, (_, f) => glows(f))
+    // In the first frames the head is so low that its teeth are all one sees there.
+    expect([lit.indexOf(true, 5), lit.lastIndexOf(true) >= 117, lit.slice(40, 118).every(Boolean)]).toEqual([40, true, true])
+    expect(flashes(sim, [lift.x, floor - 48, 32, 48], 240)).toBeLessThanOrEqual(3)
   })
 })
 

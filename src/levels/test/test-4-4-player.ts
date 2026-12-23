@@ -333,7 +333,7 @@ export function playOn(p: Pilot, { run, coins }: Way, log: (what: string, p: Pil
   // On the gallery's side of the gate, or on the step behind it.
   const behind = p.col < GATE - 0.7 && p.col > STAIR.from - 0.1 && p.row <= GALLERY
   if (p.row > FLOOR && p.col < PIT.end) outOfPit(p)
-  if (p.col < PIT.end - 0.7 && !behind) fan(p, coins ? { coin: true } : {})
+  if (p.col < PIT.end - 0.7 && !behind) fan(p, coins ? { coin: true, call: 190, echoAt: 19 } : {})
   log('4 fan', p)
   const below = p.row > HALL && p.col < STREAM.end
   if (below && !behind) {

@@ -2,7 +2,7 @@
 // from `?level=test-tempest`; the kit's halls are `?level=test-4-1`, its roofs `?level=test-tempest-roof`.
 //
 // It is a room for looking, not a level. Each machine stands where it can be watched before it matters: an updraft
-// beside a slab, a fan over his head, a stream, a stream with a Spark-Eel under a grating, a still pool with a coin, a
+// beside a slab, a fan over his head, a stream, a stream with a Spark-Eel under a grating, a still pool, a
 // belt each way, a low passage with a saw from its floor and one from its ceiling, a switch that an Echo has to hold for its gate, a door on its own clock, and a
 // switch he touches himself for a door that stays open for three seconds. Nothing needs more than small Pip and one Echo.
 //

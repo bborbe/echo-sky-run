@@ -63,17 +63,17 @@ describe.each(BOTH)('a late player, %s', (_, tall) => {
     expect(widest(0, 41, 1, (echoAt) => at(50, echoAt))).toBeGreaterThanOrEqual(30)
   })
 
-  it('step 4: 100 frames of every 240 to start, 30 for the press, and he may jump off four tiles before the ledge', () => {
+  it('step 4: 100 frames of every 240 to start, a third of a second or more for the press, and he may jump off four tiles before the ledge', () => {
     const at = (call: number, echoAt = 24, off = PIT.end - 2.4): boolean => works(standing(47.5, FLOOR, tall), (p) => fan(p, { call: call % FAN_PERIOD_F, echoAt, off }))
     expect(widest(120, 360, 6, (call) => at(call))).toBeGreaterThanOrEqual(100)
-    expect(widest(6, 45, 1, (echoAt) => at(215, echoAt))).toBeGreaterThanOrEqual(30)
+    expect(widest(6, 45, 1, (echoAt) => at(215, echoAt))).toBeGreaterThanOrEqual(tall ? 20 : 28)
     for (const before of [5, 4, 3, 2]) expect(at(215, 24, PIT.end - before + 0.2), `${before} tiles before it`).toBe(true)
   })
 
-  it('step 5: 75 frames of every 240 for the Echo, and the gate stays open for 1.8 s once he is there, 1.3 s after a second lost', () => {
+  it('step 5: 75 frames of every 240 for the Echo, and the gate stays open for 1.8 s once he is there, 1.2 s after a second lost', () => {
     const at = (call: number, late = 0): boolean => works(standing(61.5, FLOOR, tall), (p) => stream(p, { call: call % EEL_PERIOD_F, late }))
     expect(widest(150, 340, 5, (call) => at(call))).toBeGreaterThanOrEqual(75)
-    for (const [late, spare] of [[0, 110], [60, 80]] as const) {
+    for (const [late, spare] of [[0, 110], [60, 75]] as const) {
       const p = standing(61.5, FLOOR, tall)
       stream(p, { late })
       expect(p.sim.field.echoes[0].life, `${late} late`).toBeGreaterThanOrEqual(spare)

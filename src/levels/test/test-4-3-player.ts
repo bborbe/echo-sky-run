@@ -10,7 +10,7 @@ import { parseLevel } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
-import { BANK_A, BELT_A, BLOCK, BLOCK_ROW, CORRIDOR, EXIT, EXIT_ROW, GROUND, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, LONE_BELT, PISTON_COL, WALL_A } from './test-4-3.level.ts'
+import { BANK_A, BELT_A, BLOCK, BLOCK_ROW, CORRIDOR, EXIT, EXIT_ROW, GROUND, LEDGE, LEDGE_COL, LEVEL_META, LEVEL_ROWS, LONE_BELT, PISTON_COL, POST, WALL_A } from './test-4-3.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
 export const RULES: SimRules = profileRules(LEVEL_META)
@@ -48,9 +48,9 @@ export class Pilot {
     return this.sim.player.y + this.sim.player.h
   }
 
-  /** On the map's own ground, not on an Echo. */
+  /** On firm ground, not on an Echo. */
   get onSolid(): boolean {
-    return this.sim.player.grounded && !this.sim.player.onPlatform
+    return this.sim.player.grounded && (!this.sim.player.onPlatform || this.sim.cargoRiding >= 0)
   }
 
   step(keys: Partial<SimInput> = {}): void {
@@ -187,20 +187,7 @@ export function oneSaw(p: Pilot): void {
     q.pass(44.2, 120)
   }, 200)
   p.pass(50.4)
-  landOn(p, 'the wide floor', GROUND)
-}
-
-/** Step 4: an Echo draws the bot under it; off its top over the bot, and away while it stays there. */
-export function pastBot(p: Pilot): void {
-  if (p.col < 61) {
-    p.walkTo(57)
-    p.jump(57, { hold: 40, echoAt: 24 })
-  }
-  p.whenClear('the bot', (q) => {
-    if (q.col < 68) q.jump(78, { hold: 40 })
-    if (q.col < 70) q.pass(70)
-    q.jump(78, { hold: 24 })
-  })
+  landOn(p, 'the calm ground', GROUND)
 }
 
 /** Step 5: up on the piston, an Echo from the top of the jump, and up on the ledge. */
@@ -246,6 +233,9 @@ function calmly<T>(p: Pilot, go: () => T): T {
   return got
 }
 
+/** The block is cargo, not a part of the map. */
+const onBlock = (p: Pilot): boolean => p.sim.cargoRiding >= 0 && p.feet === BLOCK_ROW * TILE
+
 /** Whether his Echo has come out behind the block, far enough for him to step on it. */
 const cameOut = (p: Pilot): boolean => p.sim.field.echoes.some((e) => e.x + e.w > (BLOCK[1] + 1) * TILE + 14)
 
@@ -276,10 +266,10 @@ export function overBlock(p: Pilot, { from = LONE_BELT[0] - 0.6, echoAt = 24, wa
     return
   }
   for (let f = 0; f < wait; f++) p.step({ right: true })
-  p.until('on the block', () => p.onSolid && p.feet === BLOCK_ROW * TILE, jumping(p, { right: true }), 90)
+  p.until('on the block', () => onBlock(p), jumping(p, { right: true }), 90)
   p.until('the Echo comes out', () => cameOut(p), () => p.steer((BLOCK[1] + 0.2) * TILE), 200)
   p.wait(look)
-  p.until('down on the Echo', () => p.sim.player.onPlatform, () => ({ right: true }), 90)
+  p.until('down on the Echo', () => p.sim.player.onPlatform && p.sim.cargoRiding < 0, () => ({ right: true }), 90)
   upFromEcho(p)
   if (coin) p.jump(EXIT + 1, { hold: 40 })
 }
@@ -340,15 +330,14 @@ export function playOn(p: Pilot, { coins, direct }: Way): void {
   if (ahead(8)) belts(p, { ride: !direct, coin: coins })
   if (ahead(31.5)) p.until('the corridor', () => p.onSolid && p.feet === CORRIDOR * TILE && p.col > 31.5, jumping(p, { right: true }))
   if (ahead(42)) oneSaw(p)
-  if (ahead(72)) pastBot(p)
   if (ahead(LEDGE_COL)) {
     onPiston(p)
     if (coins) secondCoin(p)
     rise(p)
   }
-  if (ahead(EXIT - 0.75) || (ahead(105) && p.feet === LEDGE * TILE)) {
-    if (p.onSolid && p.feet === BLOCK_ROW * TILE) p.until('down from the block', () => p.onSolid && p.feet > BLOCK_ROW * TILE, () => ({ right: true }), 200)
-    if (ahead(BLOCK[0] - 1)) overBlock(p, { coin: coins })
+  if (ahead(EXIT - 0.75) || (ahead(EXIT + 2) && p.feet === LEDGE * TILE)) {
+    if (onBlock(p)) p.until('down from the block', () => p.onSolid && p.feet > BLOCK_ROW * TILE, () => ({ right: true }), 200)
+    if (ahead(POST - 0.7)) overBlock(p, { coin: coins })
     else fromBelow(p)
   }
   if (ahead(BELT_A[0] - 0.7)) lastRide(p)

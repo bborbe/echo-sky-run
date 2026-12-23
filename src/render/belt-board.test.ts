@@ -1,9 +1,17 @@
 // The board at 4-3's start: the press, the ghost over the belt, and the ride at the belt's speed.
 import { describe, expect, it } from 'vitest'
 import { BELT_F, beltPicture } from './belt-board.ts'
+import type { ArtKit } from '../levels/art-kit.ts'
+import { signLineStyle } from '../ui/sign-line.ts'
 import { LEVEL_META } from '../levels/test/test-4-3.level.ts'
 
 describe('the belt board', () => {
+  it('has its line of text at the top of the screen, clear of the belt it is about; no other board of the works moves its line', () => {
+    const last = (kit: ArtKit): Record<string, string> => Object.fromEntries(signLineStyle(kit).split(';').map((p) => p.split(':')))
+    expect(last(LEVEL_META.artKit)).toMatchObject({ top: '20px', bottom: 'auto' })
+    expect(last({ name: 'tempest-works' })).toMatchObject({ bottom: '48px' })
+  })
+
   it('is the one at the start of 4-3', () => {
     expect(LEVEL_META.artKit.board).toBe('belt')
   })
