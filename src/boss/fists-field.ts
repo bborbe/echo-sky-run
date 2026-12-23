@@ -20,6 +20,7 @@ import {
   FISTS_FLOOR_Y,
   FISTS_FIRST_ANNOUNCE_F,
   FISTS_FIST_UP_PX,
+  FISTS_HINT_OFFSET,
   FISTS_HINT_W,
   FISTS_HITS_TO_WIN,
   FISTS_REST_F,
@@ -34,16 +35,20 @@ import {
   fistsDefeated,
   fistsFistBox,
   fistsHintBox,
+  fistsHintDue,
   fistsHintShown,
+  fistsHintSpotX,
   fistsHitsPlayer,
   fistsLampLit,
   fistsPhase,
+  fistsSlamIn,
   fistsStrike,
   observeFists,
   respawnFists,
   type FistsState,
 } from './fists.ts'
 import { fistsEntranceDone, fistsEntranceDropDy } from './fists-entrance.ts'
+import { FistsMoves, type FistsPath } from './fists-hint.ts'
 
 /** Frames the hit pose lasts: the crossed eyes, the squashed hat and the stars. */
 export const FISTS_HIT_POSE_F = 18
@@ -83,9 +88,10 @@ export const FISTS_STARS_X = FISTS_CENTER_X - 32
 export const FISTS_STARS_Y = FISTS_FLOOR_Y - 120
 export const FISTS_STARS_W = 64
 export const FISTS_STARS_H = 26
-export const FISTS_BUBBLE_X = FISTS_CENTER_X + 28
-export const FISTS_BUBBLE_Y = FISTS_FLOOR_Y - 132
-export const FISTS_BUBBLE_W = 44
+/** The bubble right of him, clear of hat, lamp and arrow; mirrored when Pip is on the right. */
+export const FISTS_BUBBLE_X = FISTS_CENTER_X + 22
+export const FISTS_BUBBLE_Y = FISTS_FLOOR_Y - 108
+export const FISTS_BUBBLE_W = 50
 export const FISTS_BUBBLE_H = 36
 export const FISTS_PLATE_X = FISTS_CENTER_X - 62
 export const FISTS_PLATE_Y = FISTS_FLOOR_Y + 9
@@ -96,6 +102,44 @@ export const FISTS_BOARD_X = FISTS_CENTER_X + 50
 export const FISTS_BOARD_Y = FISTS_FLOOR_Y - 82
 export const FISTS_BOARD_W = 115
 export const FISTS_BOARD_H = 82
+// --- The hint: a dashed Pip that shows the whole move, step by step ---
+/** The mark on the floor's front edge, under the resting fist and never on the ring's own rows. */
+export const FISTS_MARK_W = 40
+export const FISTS_MARK_H = 9
+export const FISTS_MARK_Y = FISTS_FLOOR_Y
+/** The dashed figure's picture: 18 × 18, its feet on the second row from below. */
+export const FISTS_FIGURE_W = 18
+export const FISTS_FIGURE_H = 18
+/** A dot of the path, and how many steps apart two dots are. */
+export const FISTS_DOT = 4
+const DOT_EVERY_F = 5
+/** The last steps without dots, so none lies on the arrow over the lamp. */
+const DOTS_END_F = 5
+/** The still figure over the lamp hangs this many steps before the landing, clear of lamp and arrow. */
+const STILL_F = 8
+/** Frames the figure stays on the lamp before the move starts over. */
+const FIGURE_HOLD_F = 34
+/** The caps stand beside the spot, away from him: this far from its middle. */
+const CAP_GAP = 21
+export const FISTS_CAP_H = 17
+/** Frames before a press on which its cap lights, and how long it stays lit. */
+const CAP_LEAD_F = 12
+const CAP_LIT_F = 26
+/** Frames the figure stands on the player's Echo before it leaps. */
+const LEAP_WAIT_F = 14
+/** Pip is on the mark within this many px, and in the air over ground that works within these. */
+const ON_MARK_PX = 10
+const NEAR_MIN_PX = 36
+const NEAR_MAX_PX = 78
+/** On the way down below this height an Echo no longer leads to the lamp. */
+const ECHO_LOW_PX = 34
+/** Frames of life an Echo needs for the leap, and to be climbed from the floor first. */
+const LEAP_LIFE_F = 50
+const CLIMB_LIFE_F = 110
+/** With a fist due where he is, the leap is offered until this many frames before the slam. */
+export const FISTS_LEAP_CLEAR_F = 25
+/** The same for leaving the Echo: he still has to land on it and leap. */
+const ECHO_CLEAR_F = 60
 /** The dashed Echo's ghost above its platform: 18 × 18, centred on the hint's 32-wide platform. */
 export const FISTS_HINT_ECHO_W = 18
 export const FISTS_HINT_ECHO_H = 18
@@ -135,8 +179,84 @@ interface Show {
   /** Frames since the last CLANG or CLONK; -1 when no bubble is up. */
   bumpAge: number
   bumpKind: 'lamp-dark' | 'body' | null
+  /** The side Pip was on then: the bubble comes up on the other one. */
+  bumpSide: -1 | 1
   /** The wind-up key's accumulated turn, in frames. */
   keyTurn: number
+}
+
+/**
+ * What the hint shows, by what the player has done: `move` the whole move from the mark, `echo` the Echo
+ * key while he is in the air over the mark, `leap` the way from the Echo he left.
+ */
+export type FistsHintStage = 'off' | 'move' | 'echo' | 'leap'
+
+interface Hint {
+  stage: FistsHintStage
+  /** Fixed steps into the stage's picture. */
+  clock: number
+  /** The side of him it is shown on. */
+  side: -1 | 1
+  /** Pip stood on the mark on the latest step. */
+  onMark: boolean
+  /** Pip stands on the Echo he left, so the leap is due now. */
+  onEcho: boolean
+  /** Pip's feet over the floor on the latest step, and whether he was falling. */
+  height: number
+  falling: boolean
+  /** The newest Echo looked at, and whether a leap from it lands on the lamp. */
+  echoX: number
+  echoY: number
+  usable: boolean
+}
+
+/** Decide what the hint shows after this step, from where Pip is and the Echoes that are alive. */
+function stepHint(
+  hint: Hint, moves: FistsMoves, state: FistsState, mid: number, feet: number, echoes: readonly BossEcho[],
+): void {
+  const was = hint.stage
+  const echo = echoes.length > 0 ? echoes[echoes.length - 1] : null
+  if (echo === null) {
+    hint.usable = false
+    hint.echoX = Number.NaN
+  } else if (echo.x !== hint.echoX || echo.y !== hint.echoY) {
+    // Stepped once per Echo: an Echo in this room never moves.
+    hint.usable = moves.aimFrom(echo.x, echo.y)
+    hint.echoX = echo.x
+    hint.echoY = echo.y
+  }
+
+  const slamIn = fistsSlamIn(state)
+  const off = Math.abs(mid - FISTS_CENTER_X)
+  const height = FISTS_FLOOR_Y - feet
+  hint.onEcho = false
+  const onMark = height < 1 && Math.abs(mid - fistsHintSpotX(state)) <= ON_MARK_PX
+  if (!fistsHintDue(state)) hint.stage = 'off'
+  else if (
+    echo !== null && hint.usable && slamIn >= FISTS_LEAP_CLEAR_F &&
+    (echo.life ?? CLIMB_LIFE_F) >= (feet <= echo.y + 1 ? LEAP_LIFE_F : CLIMB_LIFE_F)
+  ) {
+    hint.stage = 'leap'
+    hint.side = echo.x + echo.w / 2 < FISTS_CENTER_X ? -1 : 1
+    hint.onEcho = Math.abs(feet - echo.y) < 1 && mid > echo.x - 6 && mid < echo.x + echo.w + 6
+  } else if (echo === null && height > 4 && off >= NEAR_MIN_PX && off <= NEAR_MAX_PX && slamIn >= ECHO_CLEAR_F) {
+    hint.stage = 'echo'
+    hint.side = state.pipSide
+  } else if (fistsHintShown(state)) {
+    hint.stage = 'move'
+    hint.side = state.pipSide
+  } else hint.stage = 'off'
+
+  hint.clock = hint.stage === was ? hint.clock + 1 : 0
+  if (hint.stage === 'move') {
+    const path = moves.onSide(hint.side)
+    // He has just stepped onto the mark: the figure starts from there with him.
+    if (onMark && !hint.onMark) hint.clock = path.jumpAt - CAP_LEAD_F
+    if (hint.clock >= path.length + FIGURE_HOLD_F) hint.clock = 0
+  } else if (hint.stage === 'leap' && hint.clock >= LEAP_WAIT_F + moves.own.length + FIGURE_HOLD_F) hint.clock = 0
+  hint.onMark = onMark
+  hint.falling = height < hint.height
+  hint.height = height
 }
 
 /**
@@ -155,11 +275,17 @@ export function createFistsField(): FistsField {
   let reducedMotion = false
   // The presentation timers. The entrance opens with the field, so it plays once per visit; a
   // death's respawn closes it for good.
-  const show: Show = { entranceFrame: 0, endingFrame: -1, hitAge: -1, bumpAge: -1, bumpKind: null, keyTurn: 0 }
+  const show: Show = { entranceFrame: 0, endingFrame: -1, hitAge: -1, bumpAge: -1, bumpKind: null, bumpSide: -1, keyTurn: 0 }
+  // The hint's paths are stepped once here, by Pip's own physics; its state is mutated in place.
+  const moves = new FistsMoves()
+  const hint: Hint = {
+    stage: 'off', clock: 0, side: -1, onMark: false, onEcho: false,
+    height: 0, falling: false, echoX: Number.NaN, echoY: 0, usable: false,
+  }
   // The sprite pool is fixed: board, plate, the lit pips, the two chains, body, hat, glow, lamp,
-  // arrow, key, the two fists, ring, hint, hint ghost, stars, bubble. `visible` holds the same
+  // arrow, key, the two fists, ring, the hint with its dots, stars, bubble. `visible` holds the same
   // objects in order with its length set to the count shown this frame, so neither list is rebuilt.
-  const sprites: MutableSprite[] = Array.from({ length: 24 }, () => ({
+  const sprites: MutableSprite[] = Array.from({ length: 72 }, () => ({
     name: '',
     x: 0,
     y: 0,
@@ -217,7 +343,7 @@ export function createFistsField(): FistsField {
       py: number,
       pw: number,
       ph: number,
-      _echoes: readonly BossEcho[] = [],
+      echoes: readonly BossEcho[] = NO_ECHOES,
       _props: readonly Prop[] = [],
     ): boolean {
       // This frame's position first: the ring follows it and the side is read from it, then the
@@ -225,6 +351,7 @@ export function createFistsField(): FistsField {
       observeFists(state, px + pw / 2)
       prevFeetY = lastFeetY
       lastFeetY = py + ph
+      stepHint(hint, moves, state, px + pw / 2, py + ph, echoes)
       return fistsHitsPlayer(state, px, py, pw, ph, hazardScratch)
     },
     respawn(): void {
@@ -237,6 +364,8 @@ export function createFistsField(): FistsField {
       show.hitAge = -1
       show.bumpAge = -1
       show.bumpKind = null
+      hint.stage = 'off'
+      hint.onMark = false
     },
     strike(
       px: number,
@@ -249,7 +378,11 @@ export function createFistsField(): FistsField {
     ): boolean {
       observeFists(state, px + pw / 2)
       const hit = fistsStrike(state, px, py, pw, ph, falling, prevFeetY)
-      if (hit) show.hitAge = 0
+      if (hit) {
+        show.hitAge = 0
+        // `hits` ran before the lamp went dark, so this step's hint is out of date.
+        hint.stage = 'off'
+      }
       return hit
     },
     bump(
@@ -266,6 +399,7 @@ export function createFistsField(): FistsField {
       if (bump !== null) {
         show.bumpAge = 0
         show.bumpKind = state.lastBump
+        show.bumpSide = state.pipSide
       }
       return bump
     },
@@ -281,7 +415,7 @@ export function createFistsField(): FistsField {
         intro: false,
         invulnFrames: state.lampDark,
         window: phase === 'announce' ? 'windup' : phase === 'slam' || phase === 'floor' ? 'active' : phase === 'rest' ? null : 'recovery',
-        sprites: writeSprites(state, show, reducedMotion, sprites, visible, spriteScratch),
+        sprites: writeSprites(state, show, hint, moves, reducedMotion, sprites, visible, spriteScratch),
         clangs: state.clangs,
         clonks: state.clonks,
         lastBump: state.lastBump,
@@ -300,6 +434,8 @@ export function createFistsField(): FistsField {
   }
   return field
 }
+
+const NO_ECHOES: readonly BossEcho[] = []
 
 /** Take the next sprite object from the pool and reset the fields a caller may not set. */
 function take(pool: MutableSprite[], n: number): MutableSprite {
@@ -321,6 +457,8 @@ function take(pool: MutableSprite[], n: number): MutableSprite {
 function writeSprites(
   state: FistsState,
   show: Show,
+  hint: Hint,
+  moves: FistsMoves,
   reducedMotion: boolean,
   sprites: MutableSprite[],
   visible: MutableSprite[],
@@ -473,7 +611,8 @@ function writeSprites(
   right.h = FISTS_FIST_H
   right.flip = true
 
-  // The ring on the floor, shown while an attack is under way.
+  if (!entrance && !ending && hint.stage !== 'off') n = writeHint(state, hint, moves, reducedMotion, sprites, n, scratch)
+  // The ring on the floor, shown while an attack is under way: over the hint, which never hides it.
   if (state.hp > 0 && !entrance && !ending && phase !== 'rest') {
     const ring = take(sprites, n++)
     ring.name = 'fists-ring'
@@ -481,22 +620,6 @@ function writeSprites(
     ring.y = FISTS_RING_Y
     ring.w = FISTS_RING_W
     ring.h = FISTS_RING_H
-  }
-  // The dashed Echo, while its 180 lit frames have run out, with its dashed ghost above.
-  if (state.hp > 0 && !entrance && !ending && fistsHintShown(state)) {
-    const hint = take(sprites, n++)
-    fistsHintBox(state, scratch)
-    hint.name = 'fists-hint'
-    hint.x = scratch.x
-    hint.y = scratch.y
-    hint.w = scratch.w
-    hint.h = scratch.h
-    const ghost = take(sprites, n++)
-    ghost.name = 'fists-hint-echo'
-    ghost.x = scratch.x + (FISTS_HINT_W - FISTS_HINT_ECHO_W) / 2
-    ghost.y = scratch.y - FISTS_HINT_ECHO_H
-    ghost.w = FISTS_HINT_ECHO_W
-    ghost.h = FISTS_HINT_ECHO_H
   }
   // Stars around the hat while the hit pose is up.
   if (state.hp > 0 && !ending && show.hitAge >= 0) {
@@ -511,7 +634,8 @@ function writeSprites(
   if (state.hp > 0 && !ending && show.bumpAge >= 0) {
     const bubble = take(sprites, n++)
     bubble.name = show.bumpKind === 'lamp-dark' ? 'fists-bubble-clang' : 'fists-bubble-clonk'
-    bubble.x = FISTS_BUBBLE_X
+    bubble.x = show.bumpSide < 0 ? FISTS_BUBBLE_X : 2 * FISTS_CENTER_X - FISTS_BUBBLE_X - FISTS_BUBBLE_W
+    bubble.flip = show.bumpSide > 0 ? true : undefined
     bubble.y = FISTS_BUBBLE_Y
     bubble.w = FISTS_BUBBLE_W
     bubble.h = FISTS_BUBBLE_H
@@ -521,4 +645,99 @@ function writeSprites(
   for (let i = 0; i < n; i += 1) visible[i] = sprites[i]
   visible.length = n
   return visible as readonly BossSprite[]
+}
+
+/** Place one of the hint's sprites. */
+function put(
+  sprites: MutableSprite[], n: number, name: string, x: number, y: number, w: number, h: number, frame?: number, flip?: boolean,
+): number {
+  const s = take(sprites, n)
+  s.name = name
+  s.x = x
+  s.y = y
+  s.w = w
+  s.h = h
+  if (frame !== undefined) s.frame = frame
+  if (flip === true) s.flip = true
+  return n + 1
+}
+
+/** The dashed figure as it is on a step of a path: in the air with its arms up, else standing. */
+function putFigure(sprites: MutableSprite[], n: number, path: FistsPath, at: number, side: -1 | 1, inAir: boolean): number {
+  const x = Math.round(path.mid[at] - FISTS_FIGURE_W / 2)
+  const y = Math.round(path.feet[at]) - FISTS_FIGURE_H + 1
+  return put(sprites, n, 'fists-hint-pip', x, y, FISTS_FIGURE_W, FISTS_FIGURE_H, inAir ? 1 : 0, side > 0)
+}
+
+/** The path's dots from one step to another, leaving out where the figure stands still. */
+function putDots(sprites: MutableSprite[], n: number, path: FistsPath, from: number, to: number): number {
+  for (let i = from + DOT_EVERY_F; i < to; i += DOT_EVERY_F) {
+    n = put(sprites, n, 'fists-hint-dot', Math.round(path.mid[i]) - 2, Math.round(path.feet[i]) - 9, FISTS_DOT, FISTS_DOT)
+  }
+  return n
+}
+
+/**
+ * A key cap beside the spot. `frame` is 1 while its key is due, 0 before and after, and 2 in the still
+ * pictures of reduced motion, where every cap is plain. `x` is the end next to him: the cap is as wide as
+ * its key's name, which only the renderer knows, and grows away from him.
+ */
+function putCap(sprites: MutableSprite[], n: number, name: string, side: -1 | 1, spotX: number, y: number, frame: number): number {
+  return put(sprites, n, name, spotX + side * CAP_GAP, y, FISTS_CAP_H, FISTS_CAP_H, frame, side > 0)
+}
+
+/** True while the cap of a press on step `at` is lit. */
+function capLit(clock: number, at: number): boolean {
+  return clock >= at - CAP_LEAD_F && clock < at - CAP_LEAD_F + CAP_LIT_F
+}
+
+/** The hint's pictures for its stage, appended to the sprite list. Returns the new count. */
+function writeHint(
+  state: FistsState, hint: Hint, moves: FistsMoves, reducedMotion: boolean, sprites: MutableSprite[], n: number, scratch: BoxOut,
+): number {
+  const side = hint.side
+  if (hint.stage === 'leap') {
+    // From the Echo he left himself.
+    const path = moves.own
+    const spotX = hint.echoX + FISTS_HINT_W / 2
+    const last = path.length - 1
+    n = putDots(sprites, n, path, 0, last - DOTS_END_F)
+    const at = Math.max(0, Math.min(last, hint.clock - LEAP_WAIT_F))
+    if (reducedMotion) n = putFigure(sprites, n, path, last - STILL_F, side, true)
+    else if (at > 0) n = putFigure(sprites, n, path, at, side, true)
+    return putCap(sprites, n, 'fists-cap-leap', side, spotX, hint.echoY - 28, hint.onEcho || hint.height > FISTS_FLOOR_Y - hint.echoY ? 1 : 0)
+  }
+
+  const path = moves.onSide(side)
+  const spotX = FISTS_CENTER_X + side * FISTS_HINT_OFFSET
+  const last = path.length - 1
+  fistsHintBox(state, scratch)
+  n = put(sprites, n, 'fists-hint-mark', spotX - FISTS_MARK_W / 2, FISTS_MARK_Y, FISTS_MARK_W, FISTS_MARK_H)
+  n = putDots(sprites, n, path, path.jumpAt, path.echoAt - 2)
+  n = put(sprites, n, 'fists-hint', scratch.x, scratch.y, scratch.w, scratch.h)
+  const echoY = scratch.y
+  if (hint.stage === 'echo') {
+    // He is in the air: only the key that is due now.
+    const due = !hint.falling || hint.height > ECHO_LOW_PX
+    return putCap(sprites, n, 'fists-cap-echo', side, spotX, echoY - 7, due ? 1 : 0)
+  }
+
+  n = putDots(sprites, n, path, path.leapAt, last - DOTS_END_F)
+  const at = Math.min(last, hint.clock)
+  if (reducedMotion || (at > path.echoAt && at >= path.leapAt)) {
+    n = put(sprites, n, 'fists-hint-echo', spotX - FISTS_HINT_ECHO_W / 2, echoY - FISTS_HINT_ECHO_H, FISTS_HINT_ECHO_W, FISTS_HINT_ECHO_H)
+  }
+  if (reducedMotion) {
+    n = putFigure(sprites, n, path, 0, side, false)
+    n = putFigure(sprites, n, path, last - STILL_F, side, true)
+  } else {
+    n = putFigure(sprites, n, path, at, side, (at >= path.jumpAt && at < path.landAt) || at >= path.leapAt)
+  }
+  // The caps light with the figure; once Pip is on the mark himself, his own next key is the one that is lit.
+  const jump = reducedMotion ? 2 : hint.onMark || capLit(hint.clock, path.jumpAt) ? 1 : 0
+  const echo = reducedMotion ? 2 : !hint.onMark && capLit(hint.clock, path.echoAt) ? 1 : 0
+  const leap = reducedMotion ? 2 : !hint.onMark && capLit(hint.clock, path.leapAt) ? 1 : 0
+  n = putCap(sprites, n, 'fists-cap-jump', side, spotX, FISTS_FLOOR_Y - FISTS_CAP_H - 1, jump)
+  n = putCap(sprites, n, 'fists-cap-echo', side, spotX, echoY - 7, echo)
+  return putCap(sprites, n, 'fists-cap-leap', side, spotX, echoY - 28, leap)
 }

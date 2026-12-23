@@ -1642,6 +1642,10 @@ function frame(now: number): void {
     juice,
     echoKey: controls.isPad() ? padButtonName('echo') : keyName(settings.bindings.echo[0]),
     runKey: controls.isPad() ? padButtonName('run') : keyName(settings.bindings.run[0]),
+    jumpKey: controls.isPad() ? padButtonName('jump') : keyName(settings.bindings.jump[0]),
+    // A pad's stick and D-pad have no name the picture font can write; the way itself is the key.
+    leftKey: controls.isPad() ? '<' : keyName(settings.bindings.left[0]),
+    rightKey: controls.isPad() ? '>' : keyName(settings.bindings.right[0]),
     buoysRungAt: harbour?.rungAt,
     fixture: fixtureSprites,
     bossSprites: sim.boss?.status().sprites ?? [],

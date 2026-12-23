@@ -124,14 +124,26 @@ export const FISTS_RING_Y = FISTS_FLOOR_Y - FISTS_RING_H
 
 // --- The dashed Echo -----------------------------------------------------------------------------
 
-/** Frames round 1 must run without a hit, while the lamp is lit, before the hint shows. */
-export const FISTS_HINT_AFTER_F = 180
-/** The hint's platform: 52 px beside his middle on Pip's side, 45 px above the floor. */
+/** Lit frames without a hit before the hint shows: a moment to try alone, also after a death. */
+export const FISTS_HINT_AFTER_F = 90
+/** The same once he has been hit in this round: the player knows the move, so it waits longer. */
+export const FISTS_HINT_AGAIN_F = 300
+/**
+ * The hint's platform: 52 px beside his middle on Pip's side, the middle of the ground a hit works
+ * from (36 to 78 px), and at the top of a jump, where Echo and landing are one moment.
+ */
 export const FISTS_HINT_OFFSET = 52
-export const FISTS_HINT_UP_PX = 45
+export const FISTS_HINT_UP_PX = 64
 export const FISTS_HINT_W = 32
 export const FISTS_HINT_H = 4
 export const FISTS_HINT_Y = FISTS_FLOOR_Y - FISTS_HINT_UP_PX
+/** A ring this near the marked spot, or a Pip the next ring will follow, means a fist on it. */
+export const FISTS_HINT_RING_NEAR_PX = 44
+/**
+ * The marked spot is not offered in the last frames before a slam on it: the first jump has to start
+ * about 55 frames before the slam to be off the spot in time, and a player starts up to 30 frames late.
+ */
+export const FISTS_HINT_CLEAR_F = 85
 
 export type FistsPhase = 'rest' | 'announce' | 'slam' | 'floor' | 'lie' | 'back'
 
@@ -161,7 +173,7 @@ export interface FistsState {
   lampDark: number
   /** Frames until another CLANG or CLONK is allowed; 0 when allowed. */
   bumpCooldown: number
-  /** Lit frames since the last hit (or the start / a death), capped at `FISTS_HINT_AFTER_F`. */
+  /** Lit frames since the last hit (or the start / a death), capped at `FISTS_HINT_AGAIN_F`. */
   sinceHit: number
   /** Which fist the current attack uses: -1 left, +1 right, 0 none. */
   announceSide: -1 | 0 | 1
@@ -269,7 +281,7 @@ export function advanceFists(state: FistsState): void {
     return
   }
   // The dashed Echo's clock runs only while the lamp is lit, and restarts on every hit.
-  if (state.lampDark === 0 && state.sinceHit < FISTS_HINT_AFTER_F) state.sinceHit += 1
+  if (state.lampDark === 0 && state.sinceHit < FISTS_HINT_AGAIN_F) state.sinceHit += 1
   const rest = restFramesFor(state)
   const cf = state.cycleFrame
   state.cycleFrameNow = cf
@@ -451,14 +463,45 @@ export function fistsHitsPlayer(state: FistsState, px: number, py: number, pw: n
   return true
 }
 
-/** True while the dashed Echo is shown: 180 lit frames without a hit, round still open. */
+/** Frames until the next slam starts coming down: 0 while a fist is harmful. */
+export function fistsSlamIn(state: FistsState): number {
+  const a = attackFrameOf(state)
+  if (state.cycleFrameNow < 0) return restFramesFor(state) + FISTS_ANNOUNCE_F
+  if (a < FISTS_ANNOUNCE_F) return FISTS_ANNOUNCE_F - a
+  if (a < FISTS_ANNOUNCE_F + FISTS_SLAM_F + FISTS_HARMFUL_FLOOR_F) return 0
+  return FISTS_ATTACK_F - a + FISTS_REST_F + FISTS_ANNOUNCE_F
+}
+
+/** The marked spot's middle, on Pip's side. */
+export function fistsHintSpotX(state: FistsState): number {
+  return FISTS_CENTER_X + state.pipSide * FISTS_HINT_OFFSET
+}
+
+/**
+ * True while a fist is due on the marked spot: in the last frames before a slam whose ring lies there, or
+ * will, because it still follows a Pip who is there. A Pip far away keeps the hint: going to the spot
+ * then takes him out from under the ring that follows him.
+ */
+export function fistsSpotInDanger(state: FistsState): boolean {
+  if (fistsSlamIn(state) >= FISTS_HINT_CLEAR_F) return false
+  const x = fistsPhase(state) === 'rest' ? state.lastMiddle : state.ringX
+  return Math.abs(x - fistsHintSpotX(state)) < FISTS_HINT_RING_NEAR_PX
+}
+
+/** True once the player has had his moment to try alone: lit lamp, round open, no hit for a while. */
+export function fistsHintDue(state: FistsState): boolean {
+  const wait = state.hp < FISTS_HITS_TO_WIN ? FISTS_HINT_AGAIN_F : FISTS_HINT_AFTER_F
+  return state.hp > 0 && state.lampDark === 0 && state.sinceHit >= wait
+}
+
+/** True while the marked spot is shown: the hint is due, and no fist comes down on the spot meanwhile. */
 export function fistsHintShown(state: FistsState): boolean {
-  return state.hp > 0 && state.lampDark === 0 && state.sinceHit >= FISTS_HINT_AFTER_F
+  return fistsHintDue(state) && !fistsSpotInDanger(state)
 }
 
 /** Where the dashed Echo stands: its box, written into `out` in place. */
 export function fistsHintBox(state: FistsState, out: BoxOut): void {
-  out.x = FISTS_CENTER_X + state.pipSide * FISTS_HINT_OFFSET - FISTS_HINT_W / 2
+  out.x = fistsHintSpotX(state) - FISTS_HINT_W / 2
   out.y = FISTS_HINT_Y
   out.w = FISTS_HINT_W
   out.h = FISTS_HINT_H

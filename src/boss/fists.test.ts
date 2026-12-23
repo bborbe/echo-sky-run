@@ -124,7 +124,7 @@ describe('the geometry and numbers of round 1', () => {
     expect(FISTS_ATTACK_F).toBe(134)
     expect(FISTS_CYCLE_F).toBe(200)
     expect(FISTS_FIRST_ANNOUNCE_F).toBe(120)
-    expect(FISTS_HINT_AFTER_F).toBe(180)
+    expect(FISTS_HINT_AFTER_F).toBe(90)
   })
 })
 
@@ -402,7 +402,7 @@ describe('the harmful fist', () => {
 })
 
 describe('the dashed Echo', () => {
-  it('shows after 180 lit frames without a hit, not before', () => {
+  it('shows after 90 lit frames without a hit, not before', () => {
     const state = createFistsState()
     for (let i = 0; i < FISTS_HINT_AFTER_F - 1; i += 1) stepFists(state, 140)
     expect(fistsHintShown(state)).toBe(false)
@@ -410,9 +410,9 @@ describe('the dashed Echo', () => {
     expect(state.sinceHit).toBe(FISTS_HINT_AFTER_F)
     expect(fistsHintShown(state)).toBe(true)
     fistsHintBox(state, BOX)
-    // 52 px beside his middle on Pip's side (left), 45 px above the floor.
+    // 52 px beside his middle on Pip's side (left), 64 px above the floor: the top of a jump.
     expect(BOX).toEqual({ x: 192 - 52 - 16, y: FISTS_HINT_Y, w: 32, h: 4 })
-    expect(FISTS_HINT_Y).toBe(147)
+    expect(FISTS_HINT_Y).toBe(128)
   })
 
   it('restarts on a hit and does not count while the lamp is dark', () => {
