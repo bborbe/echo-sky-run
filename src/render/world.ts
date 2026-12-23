@@ -33,7 +33,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
-import { FAN_BLOW_F, FAN_STILL_F, fanDirection, fanTravel } from '../game/forces.ts'
+import { FAN_BLOW_F, FAN_STILL_F, fanDirection, fanTravel, findForceZones } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -544,6 +544,17 @@ const DRAW_CONVEYOR: PropPainter = (ctx, cell, _frame, _state, palette = INK) =>
   for (let i = 0; i < 2; i++) {
     ctx.fillRect(cell.x + ((phase + i * 4) % TILE), cell.floor - TILE + 6, 3, 4)
   }
+}
+
+/** Whether a map has any of World 4's forces, asked once per map. */
+const MAPS_WITH_FORCES = new WeakMap<TileMap, boolean>()
+function hasForces(map: TileMap): boolean {
+  let known = MAPS_WITH_FORCES.get(map)
+  if (known === undefined) {
+    known = findForceZones(map).length > 0
+    MAPS_WITH_FORCES.set(map, known)
+  }
+  return known
 }
 
 /** A lane of air holds one streak every two tiles. */
@@ -3909,6 +3920,8 @@ export class WorldPainter {
     const y = Math.round(ey)
 
     let g = state.juice.ghosts.find((gh) => gh.x === echo.x && gh.y === echo.y)
+    // Where a force moves the Echoes, the picture goes with its Echo.
+    if (hasForces(state.map)) g = state.juice.ghosts.findLast((gh) => gh.echo === echo) ?? g
     if (g === undefined) g = { x: echo.x, y: echo.y, pose: 'idle', frame: 0, facing: 1, superForm: false }
     const flash = !state.juice.reducedMotion && echo.life > (echo.maxLife ?? ECHO_LIFE_F) - 6
     const ghost = this.ghost(g.pose, g.frame, g.facing, g.superForm, flash)
