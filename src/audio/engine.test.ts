@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderEffects, renderMusicBank } from './bank.ts'
 import { AudioEngine, type BankMessage, type RenderRequest } from './engine.ts'
-import { renderPrismMusic, renderWorld2Music } from './score.ts'
+import { renderPrismMusic, renderThunderShiftMusic, renderWorld2Music } from './score.ts'
 
 vi.mock('./bank.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('./bank.ts')>()
@@ -24,6 +24,7 @@ vi.mock('./score.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./score.ts')>()),
   renderWorld2Music: vi.fn(() => new Float32Array([5])),
   renderPrismMusic: vi.fn(() => new Float32Array([6])),
+  renderThunderShiftMusic: vi.fn(() => new Float32Array([7])),
 }))
 
 class FakeBuffer {
@@ -269,7 +270,7 @@ describe('tracks on demand', () => {
 })
 
 describe('the main-thread fallback', () => {
-  const extraRenders = () => [renderWorld2Music, renderPrismMusic]
+  const extraRenders = () => [renderWorld2Music, renderPrismMusic, renderThunderShiftMusic]
 
   it('renders only the startup sounds at load', () => {
     vi.useFakeTimers()
@@ -296,6 +297,7 @@ describe('the main-thread fallback', () => {
     expect(renderPrismMusic).not.toHaveBeenCalled()
     vi.runAllTimers()
     expect(renderPrismMusic).toHaveBeenCalledTimes(1)
+    expect(renderThunderShiftMusic).not.toHaveBeenCalled()
   })
 
   it('takes over when the worker cannot be built', () => {
@@ -326,7 +328,7 @@ describe('the render worker', () => {
     await import('./render.worker.ts')
     scope.onmessage!({ data: { kind: 'startup' } })
     expect(posted).toEqual(['effects', 'music'])
-    for (const render of [renderWorld2Music, renderPrismMusic]) expect(render).not.toHaveBeenCalled()
+    for (const render of [renderWorld2Music, renderPrismMusic, renderThunderShiftMusic]) expect(render).not.toHaveBeenCalled()
     scope.onmessage!({ data: { kind: 'render-track', track: 'world-3' } })
     expect(posted).toEqual(['effects', 'music', 'world-3'])
   })
