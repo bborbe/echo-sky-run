@@ -119,9 +119,51 @@ describe("the belt's pull", () => {
       expect(drift(shut, hang(shut, 12 * TILE, 56))).toBe(0)
     })
 
+    it('a shut door stops it while Pip stands in it, too', () => {
+      const sim = room(LONG, both('T', 8))
+      const p = sim.player
+      p.x = 12 * TILE + 10
+      p.y = BELT_Y - p.h
+      const echo = hang(sim, 12 * TILE, 56)
+      for (let f = 0; f < 80; f++) {
+        // Walking against the belt, he is in the doorway as the doors shut.
+        p.x = 12 * TILE + 10
+        echo.x = 12 * TILE
+        stepSim(sim, IDLE)
+      }
+      p.x = 12 * TILE + 10
+      echo.x = 12 * TILE
+      stepSim(sim, IDLE)
+      expect(sim.solidBoxes, 'both doors have stepped aside for him').toHaveLength(0)
+      expect([echo.x, echo.pullY]).toEqual([12 * TILE, undefined])
+    })
+
     it('a piston on the belt stops it as well', () => {
       const sim = room(LONG, { '12,8': 'p' })
       expect(drift(sim, hang(sim, 12 * TILE, 56), 5)).toBe(0)
+    })
+
+    it('a windmill’s tread and a moving wall stop it, another Echo does not', () => {
+      // Two tiles cut off all of the Echo but its last eleven pixels, and what moves below cuts those now and then.
+      const most = { '11,7': '#', '12,7': '#' }
+      for (const [name, put] of [['mill', { '13,4': 'm' }], ['wall', { '12,8': 'j', '13,8': 'j', '14,8': 'j', '15,8': 'j' }]] as const) {
+        const sim = room(LONG, { ...most, ...put })
+        const x = 13 * TILE + 11 - ECHO_W
+        const echo = hang(sim, x, 40)
+        echo.life = 400
+        let stopped = 0
+        for (let f = 0; f < 300; f++) {
+          echo.x = x
+          stepSim(sim, IDLE)
+          if (echo.pullY === undefined) stopped += 1
+        }
+        expect(stopped, name).toBeGreaterThan(0)
+        expect(stopped, name).toBeLessThan(300)
+      }
+      const sim = room(LONG)
+      const upper = hang(sim, 12 * TILE, 56)
+      hang(sim, 12 * TILE, 20)
+      expect(drift(sim, upper)).toBe(PULLED)
     })
 
     it('an upper belt pulls, and the one below it is behind it', () => {
@@ -182,13 +224,42 @@ describe("the belt's pull", () => {
     }
   })
 
-  it('tells the picture where the band runs, and only while it pulls', () => {
+  it.each([['a static Echo', undefined], ['a momentum Echo', 0.5]] as const)('carries Pip once a frame where a belt lies level with %s', (_, vx) => {
+    // An upper belt on columns 10 to 12 and a board beside it; the Echo's top is level with both, and the long
+    // belt two rows below pulls it. Pip stands with one foot on the upper belt and one on the Echo.
+    const upper = { '10,7': '>', '11,7': '>', '12,7': '>', '13,7': '=', '14,7': '=', '15,7': '=' }
+    const sim = room(LONG, upper, vx === undefined ? {} : { momentumEcho: true })
+    const echo = hang(sim, 13 * TILE, 28, vx)
+    const p = sim.player
+    p.x = echo.x - 8
+    p.y = echo.y - p.h
+    p.grounded = true
+    let both = 0
+    for (let f = 0; f < 6 && p.x < 13 * TILE; f++) {
+      const before = [p.x, echo.x]
+      stepSim(sim, IDLE)
+      expect(p.x - before[0], `frame ${f}`).toBe(echo.x - before[1])
+      both += 1
+    }
+    expect(both).toBeGreaterThan(vx === undefined ? 4 : 2)
+  })
+
+  it('tells the picture where the band runs, in one free piece and only while it pulls', () => {
     const sim = room('>>>>')
     const echo = hang(sim, 11 * TILE, 40)
     stepSim(sim, IDLE)
     expect([echo.pullY, echo.pullFrom, echo.pullTo]).toEqual([BELT_Y, 11 * TILE, 13 * TILE])
     for (let f = 0; f < 60; f++) stepSim(sim, IDLE)
     expect(echo.pullY).toBeUndefined()
+    // A post under the middle of the Echo: the band keeps to one side of it.
+    const post = room(LONG, { '13,7': '#' })
+    const over = hang(post, 12.5 * TILE, 40)
+    for (let f = 0; f < 40; f++) {
+      stepSim(post, IDLE)
+      if (over.pullY === undefined || over.pullFrom === undefined || over.pullTo === undefined) throw new Error('it is pulled all the way')
+      expect(over.pullTo).toBeGreaterThan(over.pullFrom)
+      expect(over.pullTo <= 13 * TILE || over.pullFrom >= 14 * TILE, `frame ${f}: ${over.pullFrom} to ${over.pullTo}`).toBe(true)
+    }
     const lying = room(LONG)
     const low = hang(lying, 12 * TILE, 0)
     stepSim(lying, IDLE)

@@ -36,9 +36,9 @@ phase, so a row of them can be staggered. Nothing else differs from an Echo door
 
 **The belt's pull** (added 2026-12-23 for 4-3 Assembly Required; the operator judges it by playing the room). A belt also carries an Echo that hangs up to four tiles (`64` px) above it, at the same speed. Reason: an Echo lying on a belt lifts Pip only 4 px, so nobody would need it to get past a saw.
 
-- **Free line only:** the pull goes straight up from the belt. A solid tile, a platform, cargo or a shut door in between stops it. An Echo is pulled as long as any part of it has a belt with a free line below.
+- **Free line only:** the pull goes straight up from the belt. These stop it when they are in between: a solid tile, a one-way platform tile, a shut door, cargo of any kind, a piston's head and rod, a windmill's tread and a moving wall. Another Echo does not, although Pip can stand on it. An Echo is pulled as long as any part of it has a belt with a free line below.
 - **At the belt's end** the Echo stops and stays where it is once no part of it is over the belt.
-- **Two belts in opposite directions** below one Echo cancel out, as opposite currents do.
+- **Two belts in opposite directions** below one Echo cancel out, as opposite currents do. That also holds for an Echo that lies on one belt and reaches out over another up to four tiles below.
 - **Wind and belt together** add up, as all forces do.
 - **It is an Echo rule:** Pip in the air is never carried. Standing on an Echo that a belt pulls, he moves with it like on every carried Echo.
 - **It has to be seen:** a band of light or sparks runs from the belt up to the Echo while it is pulled, clearly different from the wind's arrows.

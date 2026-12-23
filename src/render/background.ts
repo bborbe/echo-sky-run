@@ -170,7 +170,7 @@ function trimmed(full: HTMLCanvasElement, ctx: CanvasRenderingContext2D, keepWid
 
 /** A strip and how it scrolls, whichever way it was painted. */
 interface Strip {
-  readonly layer: Pick<SceneLayer, 'name' | 'factor' | 'width' | 'drift' | 'bob'>
+  readonly layer: Pick<SceneLayer, 'name' | 'factor' | 'width' | 'drift' | 'bob' | 'once'>
   readonly canvas: HTMLCanvasElement
   /** The canvas row its first row stands on: a kit's strip is cut to its painted rows. */
   readonly top: number
@@ -468,6 +468,7 @@ export class Background {
     const falls = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name].falls
     const meadowKit = this.kit?.name === 'windmill-meadows' ? this.kit : undefined
     const horizon: Horizon | undefined = meadowKit?.horizon
+    const openSea = this.kit?.name === 'brasswater-harbour' && this.kit.horizon?.openSea === true
     const millFactor = horizon?.millFactor
     const landmark = horizon?.mill
     const { approach, sails } = horizon ?? {}
@@ -479,6 +480,13 @@ export class Background {
         parallaxOffset(cameraX + (frames * (layer.drift ?? 0) - shift) / layer.factor, layer.factor, layer.width) * k
       const bob = (layer.bob ?? 0) * Math.sin((frames / BOB_F) * Math.PI * 2) * k
       const y = (layer.name === 'clouds' ? 0 : sink + bob) + top
+      if (openSea && layer.once !== undefined) {
+        // Once, from the level's start on, and only as far as the strip's own pictures go.
+        const x = -cameraX * layer.factor * k
+        const w = Math.min(canvas.width, layer.once * k)
+        if (x + w > 0) ctx.drawImage(canvas, 0, 0, w, canvas.height, x, y, w, canvas.height)
+        continue
+      }
       for (let x = -off; x < this.viewW * k; x += canvas.width) ctx.drawImage(canvas, x, y)
       if (layer.name === falls?.over) {
         for (const fall of falls.runs) {

@@ -47,8 +47,9 @@
  * `test-2-1` is level 2-1's layout, plain: the pier, the dry dock, the first open water and the long ride.
  * `test-2-2` is level 2-2's layout, plain: lifts, cargo to ride and to walk under, and a slow Echo under a rising stack.
  * `test-2-3` is level 2-3's layout, plain: nets, a guarding Hook-Gull lured by a moving Echo, and the airship.
+ * `test-2-4` is level 2-4's layout, plain: World 2's exam, from a departing tender to a fast Echo, a container and the last ship.
  * `test-4-1` is level 4-1's layout, plain: updrafts that lift an Echo with Pip on it, and a fan that reverses.
- * `test-4-3` is level 4-3's layout, plain: belts, saws, a piston, and an Echo on the wind over two rows of blades.
+ * `test-4-3` is level 4-3's layout, plain: belts, saws, a piston, and an Echo pulled by a belt over two beds of blades.
  * `test-4-4` is level 4-4's layout, plain: World 4's exam, its forces in pairs with two timed doors, and a ride down the flood.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */

@@ -1,7 +1,7 @@
 // The saw's picture is what the player times his step by, and a belt's arrowheads are how he reads which way
 // it runs. Both are checked against the simulation, over their whole clocks.
 
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import type { Echo } from '../echo/echo.ts'
 import { NO_ASSISTS } from '../game/assists.ts'
 import { SAW_CUT_F, SAW_PERIOD_F, findForceZones, sawCutting } from '../game/forces.ts'
@@ -9,7 +9,8 @@ import { createSim, stepSim } from '../game/sim.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { INK } from './art/palette.ts'
-import { PROP_TILES, SAW_WARN_F, drawBeltPull, sawLook, type WorldState } from './world.ts'
+import { Juice } from './juice.ts'
+import { PROP_TILES, SAW_WARN_F, WorldPainter, drawBeltPull, sawLook, type WorldState } from './world.ts'
 
 const TILE = 16
 /** Two tall saws of three tiles, and a belt each way: seven tiles, and one alone. */
@@ -26,7 +27,7 @@ function paint(col: number, row: number, frames: number, reducedMotion = false):
       for (let py = y; py < y + h; py++) {
         for (let px = x; px < x + w; px++) {
           const [cx, cy] = [px - col * TILE, py - row * TILE]
-          expect(cx >= 0 && cx < TILE && cy >= 0 && cy < TILE, `${px},${py} lies in its own tile`).toBe(true)
+          if (cx < 0 || cx >= TILE || cy < 0 || cy >= TILE) throw new Error(`${px},${py} lies outside its own tile`)
           pixels[cy * TILE + cx] = String(target.fillStyle)
         }
       }
@@ -163,6 +164,47 @@ describe("the belt's pull", () => {
       expect(sparks.length).toBeGreaterThan(2)
       for (const { x, y, w, h } of sparks) expect(x >= 40 && x + w <= 64 && y >= 24 && y + h <= 72).toBe(true)
     }
+  })
+
+  describe('in the whole picture', () => {
+    /** Every filled rectangle, with its ink. */
+    type Fill = readonly [x: number, y: number, w: number, h: number, ink: string]
+
+    function context(): { ctx: CanvasRenderingContext2D; fills: Fill[] } {
+      const fills: Fill[] = []
+      const target: Record<string, unknown> = {
+        fillStyle: '',
+        fillRect: (x: number, y: number, w: number, h: number): void => {
+          fills.push([x, y, w, h, String(target.fillStyle)])
+        },
+      }
+      const ctx = new Proxy(target, { get: (o, key) => (key in o ? o[key as string] : (): void => {}) })
+      return { ctx: ctx as unknown as CanvasRenderingContext2D, fills }
+    }
+
+    beforeAll(() => {
+      ;(globalThis as unknown as { document: unknown }).document = {
+        createElement: () => ({ width: 0, height: 0, getContext: () => context().ctx }),
+      }
+    })
+
+    it('is drawn under an Echo a real step pulls, and gone when the belt is', () => {
+      const painter = new WorldPainter()
+      for (const belt of [true, false]) {
+        const sim = createSim(parseLevel(['................', '................', 'S..............F', belt ? '>>>>>>>>>>>>>>>>' : '################']))
+        sim.field.echoes.push({ x: 80, y: 4, prevX: 80, prevY: 4, w: 32, h: 4, life: 200 })
+        stepSim(sim, { ...NO_INPUT, echoPressed: false })
+        const { ctx, fills } = context()
+        painter.draw(ctx, 256, 0, 0, {
+          map: sim.map, player: sim.player, prevX: sim.player.x, prevY: sim.player.y, echoes: sim.field.echoes,
+          enemies: [], mushrooms: [], switches: sim.switches, nimbus: sim.nimbus, props: sim.props, frames: sim.frames,
+          usedBlocks: sim.usedBlocks, tick: sim.frames, alpha: 1, power: sim.power, invuln: 0, checkpointClaimed: false,
+          respawnX: 0, pose: 'idle', poseFrame: 0, facing: 1, juice: new Juice(),
+        })
+        const bands = fills.filter(([x, y, , h, ink]) => ink === INK.amber && x >= 80 && y === 8 && h === 40)
+        expect(bands).toHaveLength(belt ? 1 : 0)
+      }
+    })
   })
 
   it('sends its sparks upward and holds them still with reduced motion', () => {

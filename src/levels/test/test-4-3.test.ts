@@ -5,8 +5,8 @@ import { SUPER_H, TILE } from '../../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { resolveLevel } from '../resolve.ts'
 import { simRulesFor } from '../sim-rules.ts'
-import { BANK_A, BANK_B, BED_A, BED_B, CHAMBER_SAW, CORRIDOR, GROUND, HATCH_COL, LEDGE, LEVEL_META, LEVEL_ROWS, PISTON_COL, PLATE, ROW_A, SHAFT, SHAFT_TOP, SLOT_BELT, SLOT_PLATE, WALL_A, WALL_B } from './test-4-3.level.ts'
-import { MAP, Pilot, RISE, RULES, firstCoin, playOn, playRoom, rise, rowA, rowB, throughSlot, works, type Way } from './test-4-3-player.ts'
+import { BANK_A, BED_A, BED_B, BELT_B, BOARD, BOARD_ROW, CHAMBER_SAW, CORRIDOR, GROUND, HATCH_COL, LAST_BANK, LAST_ROW, LEDGE, LEVEL_META, LEVEL_ROWS, PISTON_COL, PLATE, ROW_A, ROW_B, SAWS_B, SHAFT, SHAFT_TOP, SLOT_BELT, SLOT_PLATE, WALL_A } from './test-4-3.level.ts'
+import { MAP, Pilot, RISE, RULES, playOn, playRoom, pullRide, rise, rowA, rowB, rowBAgain, throughSlot, works, type Way } from './test-4-3-player.ts'
 
 // Level 4-3's grey room, played through the real fixed step. What must not be possible is in
 // `test-4-3.slow.test.ts`.
@@ -32,17 +32,6 @@ function standing(col: number, row: number, tall = false, run = false): Pilot {
   return p
 }
 
-/** The longest run of neighbouring numbers for which `good` holds, in steps of `step`. */
-function widest(from: number, to: number, step: number, good: (n: number) => boolean): number {
-  let best = 0
-  let now = 0
-  for (let n = from; n <= to; n += step) {
-    now = good(n) ? now + step : 0
-    best = Math.max(best, now)
-  }
-  return best
-}
-
 describe('test-4-3', () => {
   it('loads from its debug id, with a plain Echo and no rule but its standing cargo', () => {
     const resolved = resolveLevel('test-4-3')
@@ -57,8 +46,8 @@ describe('test-4-3', () => {
   it.each([['careful, never running', CAREFUL], ['fast', FAST]] as const)('is cleared by a %s player', (_, way) => {
     const p = playRoom(way)
     expect([p.sim.goalReached, p.sim.deaths, p.outOfPicture]).toEqual([true, 0, 0])
-    expect(p.sim.frames / 60).toBeGreaterThan(30)
-    expect(p.sim.frames / 60).toBeLessThan(40)
+    expect(p.sim.frames / 60).toBeGreaterThan(25)
+    expect(p.sim.frames / 60).toBeLessThan(45)
   })
 
   it('gives all three Relic Coins in one run, and none to who goes straight on', () => {
@@ -75,7 +64,7 @@ describe('test-4-3', () => {
 })
 
 describe('the belt and the saw', () => {
-  it.each([['step 1', PLATE, GROUND], ['step 6', SLOT_PLATE, SLOT_BELT]] as const)('%s: wherever he stands on the plate, his Echo lies on the belt and travels off', (_, plate, row) => {
+  it.each([['step 2', PLATE, GROUND], ['step 6', SLOT_PLATE, SLOT_BELT]] as const)('%s: wherever he stands on the plate, his Echo lies on the belt and travels off', (_, plate, row) => {
     for (const tall of [false, true]) {
       for (let col = plate.col; col <= plate.col + plate.cols - 0.76; col += 0.25) {
         const p = standing(col, plate.row, tall)
@@ -90,11 +79,22 @@ describe('the belt and the saw', () => {
     }
   })
 
-  it('step 2: the Echo goes in under the hatch and is cut, whatever the saw’s clock; who rides it stays outside with it', () => {
+  it('step 1: an Echo left in the air over the belt takes him over the dips, wherever in the jump he leaves it', () => {
+    for (const tall of [false, true]) {
+      for (let echoAt = 8; echoAt <= 40; echoAt += 4) {
+        const p = standing(6, GROUND, tall)
+        pullRide(p, { echoAt })
+        expect(p.echoes).toHaveLength(1)
+        expect([p.sim.deaths, p.col > 18]).toEqual([0, true])
+      }
+    }
+  })
+
+  it('step 2: the Echo from the plate goes in under the hatch and is cut, whatever the saw’s clock; Pip stays outside', () => {
     for (let wait = 0; wait < SAW_PERIOD_F; wait += 9) {
-      const p = standing(3, GROUND)
+      const p = standing(PLATE.col + 0.4, PLATE.row)
       p.wait(wait)
-      p.sim.field.echoes.push({ x: 22 * TILE, y: GROUND * TILE - 4, w: 32, h: 4, life: 240 })
+      p.step({ echoPressed: true })
       let last = 0
       let lived = 0
       while (p.sim.field.echoes.length > 0) {
@@ -107,10 +107,7 @@ describe('the belt and the saw', () => {
       expect(lived).toBeLessThan(200)
     }
     for (const tall of [false, true]) {
-      const p = standing(10.6, PLATE.row, tall)
-      p.step({ echoPressed: true })
-      p.until('the hatch', () => p.sim.field.echoes.length === 0, () => p.steer((p.sim.field.echoes[0]?.x ?? 0) + 10), 260)
-      p.pass(23)
+      const p = standing(PLATE.col + 0.4, PLATE.row, tall)
       for (let f = 0; f < 120; f++) p.step({ right: true })
       expect(p.sim.player.x + 12).toBe(HATCH_COL * TILE)
     }
@@ -125,47 +122,58 @@ describe('the belt and the saw', () => {
 describe('a late player', () => {
   // Every frame of these windows, for both sizes, is measured in the slow file.
   it('has at least a third of a second for every needed press', () => {
-    const presses: readonly (readonly [string, number, number, (echoAt: number) => boolean])[] = [
+    const presses: readonly (readonly [string, number, number, (at: number) => boolean])[] = [
       ['step 5', 14, 34, (echoAt) => works(standing(PISTON_COL + 0.6, 28), (q) => rise(q, { ...RISE, echoAt }))],
       ['step 6', 0, 100, (late) => works(standing(103.5, LEDGE), (q) => throughSlot(q, { late }))],
-      ['step 7a', 17, 37, (echoAt) => works(standing(134, ROW_A), (q) => rowA(q, { fromCol: BED_A[0] - 1.5, echoAt }))],
-      ['step 7b', 16, 36, (echoAt) => works(standing(149, BANK_A), (q) => rowB(q, { call: 175, echoAt }))],
-      ['step 7b, the start', 145, 195, (call) => works(standing(149, BANK_A), (q) => rowB(q, { call, echoAt: 26 }))],
+      ['step 7a', 12, 36, (echoAt) => works(standing(133.5, ROW_A), (q) => rowA(q, { echoAt }))],
+      ['step 7b', 9, 38, (echoAt) => works(standing(149.3, BANK_A), (q) => rowB(q, { echoAt }))],
+      ['step 7b, a fresh Echo from the board', 12, 48, (echoAt) => works(standing(BOARD[0] + 0.2, BOARD_ROW), (q) => rowBAgain(q, echoAt))],
     ]
     for (const [what, first, last, good] of presses) {
-      for (const at of [first, (first + last) / 2, last]) expect(good(at), `${what} at ${at}`).toBe(true)
+      for (const at of [first, Math.floor((first + last) / 2), last]) expect(good(at), `${what} at ${at}`).toBe(true)
       expect(last - first).toBeGreaterThanOrEqual(THIRD_F)
     }
   })
 
-  it('needs no Echo for longer than three seconds', () => {
+  it('needs no Echo for longer than three seconds up to the next safe place', () => {
     for (const [col, row, go, on] of [
       [PISTON_COL + 0.6, 28, rise, LEDGE],
       [103.5, LEDGE, throughSlot, SHAFT_TOP],
-      [134, ROW_A, rowA, BANK_A],
-      [149, BANK_A, rowB, BANK_B],
+      [133.5, ROW_A, rowA, BANK_A],
     ] as const) {
       const p = standing(col, row)
       go(p)
       expect(p.feet).toBe(on * TILE)
       expect(p.sim.frames - p.echoes[0].at).toBeLessThanOrEqual(LIMIT_F)
     }
+    // Step 7b's safe place is the board; from there a fresh Echo does as well as the first one.
+    const p = standing(149.3, BANK_A)
+    rowB(p)
+    expect(p.echoes[0].toSolid).toBeLessThanOrEqual(LIMIT_F)
+    expect(p.feet).toBe(LAST_ROW * TILE)
   })
 
-  it('step 7b: a start at any other moment leaves him on the Echo or the bank for a while, and he can try again', () => {
-    for (let call = 0; call < 240; call += 40) {
-      const p = standing(149, BANK_A, true)
-      try {
-        rowB(p, { call, echoAt: 26 })
-      } catch {
-        // Back at the flag or still in the bed: from there he goes on.
-        p.wait(300)
-        playOn(p, FAST)
-        expect(p.sim.goalReached, `call ${call}`).toBe(true)
+  it('step 7: works at every moment of the saws’ clock', () => {
+    for (let wait = 0; wait < SAW_PERIOD_F; wait += 15) {
+      for (const [col, row, go] of [[133.5, ROW_A, rowA], [149.3, BANK_A, rowB]] as const) {
+        const p = standing(col, row, true)
+        p.wait(wait)
+        expect(works(p, (q) => go(q)), `after ${wait}`).toBe(true)
       }
-      expect(p.sim.deaths).toBeLessThanOrEqual(1)
     }
   }, 20_000)
+
+  it('step 7b: who keeps holding right is held by the post, stands there as long as he likes, and gets on from there', () => {
+    const p = standing(149.3, BANK_A, true)
+    rowB(p, { held: true })
+    expect([p.sim.deaths, p.sim.power, p.feet]).toEqual([0, 'super', LAST_ROW * TILE])
+    // On the board he runs into the post for four seconds, until the Echo is gone, and still loses nothing.
+    const q = standing(BOARD[0] + 0.2, BOARD_ROW, true)
+    for (let f = 0; f < 240; f++) q.step({ right: true })
+    expect([q.sim.deaths, q.sim.power, q.feet]).toEqual([0, 'super', BOARD_ROW * TILE])
+    rowBAgain(q)
+    expect([q.sim.deaths, q.sim.power, q.feet]).toEqual([0, 'super', LAST_ROW * TILE])
+  })
 })
 
 describe('getting on and off', () => {
@@ -181,8 +189,9 @@ describe('getting on and off', () => {
     for (let echoAt = 1; echoAt <= 25; echoAt++) {
       for (const col of [92.6, 93.6, 94.6]) expect(pressAt(standing(col, 28), null, echoAt), `step 5 from ${col}, press at ${echoAt}`).toBe(true)
       for (const run of [false, true]) {
-        for (const from of [138, 139, 140]) expect(pressAt(standing(131, ROW_A, false, run), from, echoAt), `step 7a from ${from}, press at ${echoAt}`).toBe(true)
-        expect(pressAt(standing(148, BANK_A, false, run), 152.5, echoAt), `step 7b, press at ${echoAt}`).toBe(true)
+        expect(pressAt(standing(131, ROW_A, false, run), BED_A[0] - 1.9, echoAt), `step 7a, press at ${echoAt}`).toBe(true)
+        // The belt stands a tile higher than the bank, so the first frames of this jump are too low for an Echo.
+        if (echoAt > 4) expect(pressAt(standing(148, BANK_A, false, run), BELT_B[0] - 0.9, echoAt), `step 7b, press at ${echoAt}`).toBe(true)
       }
     }
   })
@@ -198,27 +207,25 @@ describe('getting on and off', () => {
       }
     }
   })
-
-  it('the coin of step 1 has a wide press, too', () => {
-    const good = (echoAt: number): boolean => {
-      const p = standing(20.2, GROUND)
-      return works(p, (q) => firstCoin(q, echoAt)) && p.sim.relicCoins.collected === 1
-    }
-    expect(widest(0, 46, 1, good)).toBeGreaterThanOrEqual(THIRD_F)
-  })
 })
 
 describe('the picture', () => {
   it.each([
-    ['7a', 139, ROW_A, WALL_A, BANK_A],
-    ['7b', 152.5, BANK_A, WALL_B, BANK_B],
-  ] as const)('step %s: the tall blade is in it before he jumps', (_, col, row, wall, bank) => {
-    const p = standing(col - 4, row)
+    ['7a', 134, ROW_A, WALL_A, BANK_A - 2],
+    ['7b', 151.5, BANK_A, SAWS_B[0], BOARD_ROW - 1],
+  ] as const)('step %s: the saw he has to time is in it before he jumps', (_, col, row, saw, blade) => {
+    const p = standing(col - 2, row)
     for (let f = 0; f < 200; f++) p.step(p.steer(col * TILE))
     const { x, y } = p.camera
-    expect((wall + 1) * TILE).toBeLessThan(x + 398)
-    // At least its lowest two tiles.
-    expect((bank - 2) * TILE).toBeGreaterThanOrEqual(y)
+    expect((saw + 1) * TILE).toBeLessThan(x + 398)
+    expect(blade * TILE).toBeGreaterThanOrEqual(y)
+  })
+
+  it('step 7b: from the board he sees the last bank', () => {
+    const p = standing(BOARD[0] + 0.2, BOARD_ROW)
+    p.wait(120)
+    expect(LAST_BANK * TILE).toBeLessThan(p.camera.x + 398)
+    expect(LAST_ROW * TILE).toBeLessThan(p.camera.y + 224)
   })
 })
 
@@ -226,20 +233,21 @@ describe('the places to stand', () => {
   const places: { col: number; row: number }[] = []
   for (let row = 2; row < MAP.rows; row++) {
     for (let col = 1; col < MAP.cols - 1; col++) {
+      // Boards count as well; a bed of blades does not.
       const free = [1, 2].every((up) => !isSolid(tileAt(MAP, col, row - up)) && tileAt(MAP, col, row - up) !== 'z')
-      if (isSolid(tileAt(MAP, col, row)) && free) places.push({ col, row })
+      if ((isSolid(tileAt(MAP, col, row)) || tileAt(MAP, col, row) === '=') && free) places.push({ col, row })
     }
   }
 
   it('leaves at least nine free rows over each of them', () => {
-    expect(Math.min(...places.map(({ row }) => row))).toBe(BANK_B)
-    expect(BANK_B).toBeGreaterThanOrEqual(9)
+    expect(Math.min(...places.map(({ row }) => row))).toBe(BOARD_ROW - 1)
+    expect(BOARD_ROW - 1).toBeGreaterThanOrEqual(9)
   })
 
   it('leads from each of them to the flag', () => {
     // The chamber is closed to him, and the last bank ends at the flag.
-    const some = places.filter(({ col, row }) => col % 2 === 0 && !(row === GROUND && col >= HATCH_COL && col <= 33) && col < 168)
-    for (const row of [GROUND, GROUND - 3, CORRIDOR, LEDGE, SHAFT_TOP, ROW_A, BANK_A, BANK_B]) expect(some.map((place) => place.row)).toContain(row)
+    const some = places.filter(({ col, row }) => col % 2 === 0 && !(row === GROUND && col >= HATCH_COL && col <= 33) && col < 180)
+    for (const row of [GROUND, GROUND - 3, CORRIDOR, LEDGE, SHAFT_TOP, ROW_A, BANK_A, LAST_ROW]) expect(some.map((place) => place.row)).toContain(row)
     for (const { col, row } of some) {
       const p = standing(col + 0.1, row, true)
       playOn(p, { ...CAREFUL, direct: true })
@@ -248,10 +256,10 @@ describe('the places to stand', () => {
   }, 20_000)
 
   it('lets him out of both beds of blades again: Super he walks away with one hit', () => {
-    for (const [cols, row, out] of [[BED_A, ROW_A, 'left'], [BED_B, BANK_A + 2, 'left']] as const) {
-      for (let col = cols[0]; col <= cols[1]; col++) {
+    for (const [cols, row] of [[BED_A, ROW_A], [BED_B, ROW_B]] as const) {
+      for (let col = cols[0]; col <= cols[0] + 6; col++) {
         const p = standing(col + 0.1, row, true)
-        for (let f = 0; f < 110 && p.col >= cols[0] - 0.5; f++) p.step({ [out]: true, jump: f % 30 < 20, jumpPressed: f % 30 === 0 })
+        for (let f = 0; f < 110 && p.col >= cols[0] - 0.8; f++) p.step({ left: true, jump: f % 30 < 20, jumpPressed: f % 30 === 0 })
         expect([p.sim.deaths, p.col < cols[0]], `from ${col}`).toEqual([0, true])
       }
     }
