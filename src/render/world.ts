@@ -15,7 +15,7 @@ import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Cargo, CargoSpec } from '../game/cargo.ts'
 import { signalLitF } from '../game/harbour-watch.ts'
-import { drawFerryBox } from './ferry-draw.ts'
+import { drawFerry, drawFerryHull, type FerryLook } from './ferry-draw.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
@@ -1463,6 +1463,8 @@ export class WorldPainter {
    * nothing here.
    */
   private readonly frameLookup: FrameLookup = (name, index, facing) => this.frame(name, index, facing)
+  private readonly moved = { name: '', x: 0, y: 0, w: 0, h: 0 } as { -readonly [K in keyof FixtureSprite]: FixtureSprite[K] }
+  private readonly ferry: { -readonly [K in keyof FerryLook]: FerryLook[K] }
   /** Painted glyph canvases per ink, so a text line costs one drawImage per glyph, not a repaint. */
   private readonly glyphs = new Map<string, Map<string, HTMLCanvasElement>>()
   /**
@@ -1480,6 +1482,7 @@ export class WorldPainter {
     this.atlas = sprites.atlas
     this.rings = sprites.rings
     this.spawnRings = sprites.spawnRings
+    this.ferry = { frame: this.frameLookup, palette, clock: null, pipX: 0, pipY: 0, top: 0 }
   }
 
   /**
@@ -1511,7 +1514,7 @@ export class WorldPainter {
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     // A ferry on her way to another berth passes behind the piers and walls, boiler and all.
     this.drawCargo(ctx, camY, state, true)
-    this.drawBossSprites(ctx, state, true)
+    this.drawBossSprites(ctx, camY, state, true)
     this.drawLevel(ctx, state.map)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
     if (isHarbour(this.kit)) {
@@ -1542,7 +1545,7 @@ export class WorldPainter {
       }
     }
     this.drawBlocks(ctx, state)
-    this.drawBossSprites(ctx, state, false)
+    this.drawBossSprites(ctx, camY, state, false)
     this.drawFixture(ctx, state)
     for (const mushroom of state.mushrooms) this.drawMushroom(ctx, mushroom)
     for (const enemy of state.enemies) this.drawEnemy(ctx, enemy, state)
@@ -1793,6 +1796,14 @@ export class WorldPainter {
     if (state.cargo === undefined) return
     for (const c of state.cargo) {
       if (c.passing !== passing) continue
+      const alpha = state.cargoAlpha ?? state.alpha
+      const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
+      const deck = Math.round(c.prevY + (c.y - c.prevY) * alpha)
+      if (c.spec.look === 'ship' && c.spec.berths !== undefined) {
+        // The ship with berths is the Ferrier himself.
+        drawFerryHull(ctx, x, deck, this.ferryLook(state, camY))
+        continue
+      }
       let art = this.cargoArt.get(c.spec)
       if (art === undefined) {
         const grid = cargoGrid(c.spec)
@@ -1804,9 +1815,7 @@ export class WorldPainter {
         this.putGrid(actx, grid, harbourColours(this.palette))
         this.cargoArt.set(c.spec, art)
       }
-      const alpha = state.cargoAlpha ?? state.alpha
-      const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
-      const y = Math.round(c.prevY + (c.y - c.prevY) * alpha) - SLING_H
+      const y = deck - SLING_H
       ctx.fillStyle = HARBOUR_PAINT.iron
       if (c.spec.look !== 'ship' && y > camY) ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
       ctx.drawImage(art, x, y)
@@ -2809,17 +2818,17 @@ export class WorldPainter {
    * The boss's own sprite list, drawn where it says it is. A FISTS chain arm is painted from its two
    * ends (the shoulder anchor and the fist), and the lamp's glow is a soft halo behind the lamp.
    */
-  private drawBossSprites(ctx: CanvasRenderingContext2D, state: WorldState, behind: boolean): void {
+  private drawBossSprites(ctx: CanvasRenderingContext2D, camY: number, state: WorldState, behind: boolean): void {
     if (state.bossSprites === undefined) return
     for (const sprite of state.bossSprites) {
       if ((sprite.behind === true) !== behind) continue
       // One that stands on a moving deck is drawn between two steps, exactly as the deck is.
       const back = (sprite.dx ?? 0) * (1 - (state.cargoAlpha ?? state.alpha))
-      const s = back === 0 ? sprite : { ...sprite, x: sprite.x - back }
-      if (s.name.startsWith('ferry-')) {
-        drawFerryBox(ctx, s, Math.round(s.x), this.palette)
+      if (sprite.name.startsWith('ferry-')) {
+        drawFerry(ctx, sprite, Math.round(sprite.x - back), this.ferryLook(state, camY))
         continue
       }
+      const s = back === 0 ? sprite : this.shifted(sprite, back)
       if (s.name === 'fists-chain-left' || s.name === 'fists-chain-right') {
         this.drawFistsChain(ctx, s)
         continue
@@ -2844,6 +2853,31 @@ export class WorldPainter {
       }
       ctx.drawImage(this.frame(s.name, s.frame ?? 0, s.flip === true ? -1 : 1), Math.round(s.x), Math.round(s.y))
     }
+  }
+
+  /** `sprite` moved back by `back` px, in the painter's one scratch copy: nothing allocated per frame. */
+  private shifted(sprite: FixtureSprite, back: number): FixtureSprite {
+    const s = this.moved
+    s.name = sprite.name
+    s.x = sprite.x - back
+    s.y = sprite.y
+    s.w = sprite.w
+    s.h = sprite.h
+    s.frame = sprite.frame
+    s.flip = sprite.flip
+    s.ax = sprite.ax
+    s.ay = sprite.ay
+    return s
+  }
+
+  /** What the Ferrier's pictures need to know of the frame: his clock, where Pip is, and the view's top. */
+  private ferryLook(state: WorldState, camY: number): FerryLook {
+    const look = this.ferry
+    look.clock = state.juice.reducedMotion ? null : state.frames
+    look.pipX = state.player.x + PLAYER_W / 2
+    look.pipY = state.player.y + state.player.h / 2
+    look.top = camY
+    return look
   }
 
   /**

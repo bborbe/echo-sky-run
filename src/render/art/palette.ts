@@ -77,6 +77,14 @@ export const INK = {
   // Echo's cyan so a refused placement never reads as a placed one.
   refuse: '#FF5A4D',
 
+  // the Ferrier (world 2's boss): a captain's navy and the varnished boards of his face
+  navy: '#2C4F86',
+  navyDark: '#1B3157',
+  navyLight: '#5C88C2',
+  timber: '#D08E58',
+  timberDark: '#96603A',
+  timberLight: '#EFC38C',
+
   /** The panel behind the pixel font. Opaque, so text sits on one known colour; only the level selection draws it at 80 %. */
   panel: '#1C1826',
 } as const

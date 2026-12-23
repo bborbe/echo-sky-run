@@ -40,15 +40,15 @@ export const FISTS_KEYS: Keys = {
 
 export type FistsFace = 'normal' | 'attack' | 'hit'
 
-function blank(w: number, h: number): string[][] {
+export function blank(w: number, h: number): string[][] {
   return Array.from({ length: h }, () => new Array<string>(w).fill('.'))
 }
 
-function put(g: string[][], x0: number, y0: number, x1: number, y1: number, ch: string): void {
+export function put(g: string[][], x0: number, y0: number, x1: number, y1: number, ch: string): void {
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (g[y]?.[x] !== undefined) g[y][x] = ch
 }
 
-function ellipse(g: string[][], cx: number, cy: number, rx: number, ry: number, ch: string): void {
+export function ellipse(g: string[][], cx: number, cy: number, rx: number, ry: number, ch: string): void {
   for (let y = 0; y < g.length; y++) {
     for (let x = 0; x < g[0].length; x++) {
       const dx = (x + 0.5 - cx) / rx
@@ -69,7 +69,7 @@ function ring(g: string[][], cx: number, cy: number, outer: number, inner: numbe
   }
 }
 
-function mask(g: string[][]): Mask {
+export function mask(g: string[][]): Mask {
   return g.map((row) => row.join(''))
 }
 

@@ -81,6 +81,13 @@ const MOVING = new Set([
   'baron-recovery',
   'fists-key',
   'fists-body',
+  'ferry-face',
+  'ferry-pupil',
+  'ferry-boiler',
+  'ferry-foam',
+  'ferry-flag',
+  'ferry-shadow',
+  'ferry-puff',
 ])
 
 /** Two frames of a moving animation must differ by more than a stray pixel. */

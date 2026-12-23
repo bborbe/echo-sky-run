@@ -21,7 +21,7 @@ import { EPS, PLAYER_W, TILE } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
 
 /** The paint of a container, one of the harbour kit's crate finishes. */
-export type CargoFinish = 'timber' | 'teal' | 'navy'
+export type CargoFinish = 'timber' | 'teal' | 'navy' | 'ferry'
 
 /**
  * There and back along one axis: it waits `holdF` frames at the start, travels `tiles` (negative is

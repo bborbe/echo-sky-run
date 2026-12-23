@@ -192,6 +192,34 @@ const FINISHES: Readonly<Record<CargoCrate['finish'], Finish>> = {
 }
 
 /**
+ * The ferry line's own container, the one that carries Pip over: cream boards in a navy frame with brass
+ * corners, and an arrow on its side that says which way it goes.
+ */
+function drawFerryContainer(pen: Pen, w: number, h: number): void {
+  const mid = Math.floor(h / 2)
+  const tip = Math.floor(w / 2) + 20
+  for (let v = 0; v < h; v++) {
+    for (let u = 0; u < w; u++) {
+      const side = Math.min(u, w - 1 - u)
+      const end = Math.min(v, h - 1 - v)
+      const rim = Math.min(side, end)
+      if (side + end === 0) continue
+      const off = Math.abs(v + 0.5 - mid)
+      // The arrow's head, and the shaft behind it.
+      const head = u <= tip && u > tip - 14 && off < (tip - u) * 0.72 + 0.6
+      const shaft = u <= tip - 14 && u > tip - 40 && off < 3
+      let ink: HarbourInk
+      if (rim === 0) ink = 'outline'
+      else if (side <= 6 && end <= 6) ink = side === 6 || end === 6 ? 'girderDark' : side === 3 && end === 3 ? 'seam' : v < mid && end <= 2 ? 'rivetLit' : 'rivet'
+      else if (rim <= 4) ink = v === 1 ? 'girderLit' : rim === 4 ? 'girderDark' : 'girder'
+      else if (head || shaft) ink = v < mid - 1 ? 'girderLit' : 'girder'
+      else ink = (u - 5) % 8 === 7 ? 'board' : v === 5 || v === 6 ? 'board' : 'boardLit'
+      pen.dot(u, v, ink)
+    }
+  }
+}
+
+/**
  * One great crate: a framed box of boards with a cross brace, brass at its corners. A corner is cut only
  * where the crate really ends in open air (`solid` answers by tile): against a dock or another crate a cut
  * corner would be a hole with sky in it.
@@ -944,7 +972,8 @@ export function cargoGrid(spec: CargoSpec): KitGrid {
   if (spec.look === 'pallet') {
     const boards = parseLevel([ONEWAY.repeat(spec.cols)])
     for (let col = 0; col < spec.cols; col++) drawPallet(box, boards, col, 0)
-  } else {
+  } else if (spec.finish === 'ferry') drawFerryContainer(box, w, h)
+  else {
     // A tall load is a stack of crates about as high as they are wide.
     const crates = Math.max(1, Math.round(spec.rows / spec.cols))
     for (let i = 0; i < crates; i++) {

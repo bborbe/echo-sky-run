@@ -145,6 +145,24 @@ import {
   FISTS_ROOM_KEYS,
   FISTS_SKIP,
 } from './fists-room.ts'
+import {
+  FERRY_BOILER,
+  FERRY_CAP,
+  FERRY_CRATE,
+  FERRY_FACE,
+  FERRY_FLAG,
+  FERRY_FOAM,
+  FERRY_HOOK,
+  FERRY_HULL,
+  FERRY_KEYS,
+  FERRY_LAMP_ON,
+  FERRY_LAMP_OUT,
+  FERRY_LIDS,
+  FERRY_PUFF,
+  FERRY_PUPIL,
+  FERRY_SHADOW,
+  FERRY_WRECK,
+} from './ferry.ts'
 
 /**
  * What the spec § 9 outline rule applies to. Characters and props get the 1 px sepia outline;
@@ -326,6 +344,23 @@ const DRAWN: readonly Animation[] = [
   { name: 'fists-bubble-clang', kind: 'fx', keys: FISTS_ROOM_KEYS, frames: [FISTS_BUBBLE_CLANG], moves: false },
   { name: 'fists-ribbon', kind: 'prop', keys: FISTS_ROOM_KEYS, frames: [FISTS_RIBBON], moves: false },
   { name: 'fists-skip', kind: 'fx', keys: FISTS_ROOM_KEYS, frames: [FISTS_SKIP], moves: false },
+  // The Ferrier, World 2's new boss. The face's frames are its moods (calm, straining, hit, beaten) and the
+  // boiler's its looks (shut, open, bursting, burst), both picked by the fight and never by a clock.
+  { name: 'ferry-hull', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_HULL], moves: false },
+  { name: 'ferry-face', kind: 'prop', keys: FERRY_KEYS, frames: FERRY_FACE, moves: true },
+  { name: 'ferry-cap', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_CAP], moves: false },
+  { name: 'ferry-pupil', kind: 'fx', keys: FERRY_KEYS, frames: FERRY_PUPIL, moves: true },
+  { name: 'ferry-lids', kind: 'fx', keys: FERRY_KEYS, frames: [FERRY_LIDS], moves: false },
+  { name: 'ferry-boiler', kind: 'prop', keys: FERRY_KEYS, frames: FERRY_BOILER, moves: true },
+  { name: 'ferry-lamp-on', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_LAMP_ON], moves: false },
+  { name: 'ferry-lamp-out', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_LAMP_OUT], moves: false },
+  { name: 'ferry-foam', kind: 'fx', keys: FERRY_KEYS, frames: FERRY_FOAM, moves: true },
+  { name: 'ferry-flag', kind: 'fx', keys: FERRY_KEYS, frames: FERRY_FLAG, moves: true },
+  { name: 'ferry-crate', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_CRATE], moves: false },
+  { name: 'ferry-wreck', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_WRECK], moves: false },
+  { name: 'ferry-hook', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_HOOK], moves: false },
+  { name: 'ferry-shadow', kind: 'fx', keys: FERRY_KEYS, frames: FERRY_SHADOW, moves: true },
+  { name: 'ferry-puff', kind: 'fx', keys: FERRY_KEYS, frames: FERRY_PUFF, moves: true },
   { name: 'setpiece-drift-post', kind: 'prop', keys: WORLD2_KEYS, frames: [DRIFT_POST], moves: false },
   // The ending's own art (the 100 % marker's reward screen): a brass crown and a bright star.
   { name: 'ending-crown', kind: 'prop', keys: ENDING_KEYS, frames: [ENDING_CROWN], moves: false },

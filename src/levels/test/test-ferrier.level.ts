@@ -45,7 +45,7 @@ export const CARGO_INDEX = { container: 0, ferry: 1, load: 2 } as const
 export const CARGO: readonly CargoSpec[] = [
   {
     look: 'container',
-    finish: 'timber',
+    finish: 'ferry',
     col: 20,
     row: FERRY_DOCK_ROW,
     cols: 6,
