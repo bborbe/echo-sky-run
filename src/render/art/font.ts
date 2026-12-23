@@ -104,7 +104,7 @@ export const OVERLAY_TEXT = {
   clear: 'LEVEL CLEAR',
   /** Results on a world's last level: the clear finished a world, not just another level. */
   worldClear: 'WORLD CLEAR',
-  /** The ending screen's heading, after the Baron's ninth hit. */
+  /** The ending screen's heading, after the Clockwork Baron's last hit. */
   ending: 'THE END',
   /** The map's 100 % marker, drawn when every world-1 level is cleared. */
   worldComplete: '100% COMPLETE',

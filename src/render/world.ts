@@ -94,7 +94,7 @@ import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRi
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
 import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
 import { SAIL_FRAMES } from './art/harbour-ship.ts'
-import { hash, type KitGrid } from './art/kit-grid.ts'
+import { hash, type KitGrid, NO_PAD, type Pad } from './art/kit-grid.ts'
 import { BELL_H, BELL_W, bellInk, stampLook } from './art/mill.ts'
 import {
   PINWHEEL_FRAMES,
@@ -175,19 +175,6 @@ const GOGGLES_BADGE_Y = 4
 const ECHO_BADGE_X = 4
 const ECHO_BADGE_Y = 4
 
-/** The live boss, in level coordinates: its phase, its body box and the pose to draw. */
-export interface BossView {
-  readonly phase: number
-  readonly x: number
-  readonly y: number
-  readonly w: number
-  readonly h: number
-  /** True while a hit's invulnerability runs: the flash pose. */
-  readonly hit: boolean
-  /** True while the current attack recovers: the slumped pose. */
-  readonly recovering: boolean
-}
-
 export interface WorldState {
   readonly map: TileMap
   readonly player: PlayerState
@@ -224,8 +211,6 @@ export interface WorldState {
   readonly timedDoors?: readonly TimedDoor[]
   /** Moving walls, drawn at the frame's position along their tracks. */
   readonly walls?: readonly MovingWall[]
-  /** The Clockwork Baron while its fight is live, or undefined on a level with no boss. */
-  readonly boss?: BossView
   readonly checkpointClaimed: boolean
   /** The last claimed respawn point's x — every flag at or left of it draws claimed, and a flag
    * further right stays open until it is reached. */
@@ -288,9 +273,9 @@ export interface WorldState {
    */
   readonly fixture?: readonly FixtureSprite[]
   /**
-   * The boss's own sprite list this frame, in level px (`BossStatus.sprites`). Distinct from `boss`,
-   * which is the single drawn box the Baron's renderer uses; this list is what the readability check
-   * measures, and it lets a boss draw more than one sprite (the Ferrier's hull, hatch and bell).
+   * The boss's own sprite list this frame, in level px (`BossStatus.sprites`). This list is what the
+   * readability check measures, and it lets a boss draw more than one sprite (the Ferrier's hull,
+   * hatch and bell, the FISTS board and body).
    */
   readonly bossSprites?: readonly FixtureSprite[]
   /**
@@ -1631,12 +1616,17 @@ interface GateView {
  * A kit level's whole static play layer and the colours of its grid. The one place a kit's name picks
  * its tiles, and exported so the harbour's test can prove no meadow tile comes out of it.
  */
-export function kitGrid(map: TileMap, kit: ArtKit, palette: Palette): { readonly grid: KitGrid; readonly colours: readonly string[] } {
+export function kitGrid(
+  map: TileMap,
+  kit: ArtKit,
+  palette: Palette,
+  pad: Pad = NO_PAD,
+): { readonly grid: KitGrid; readonly colours: readonly string[] } {
   return isHarbour(kit)
-    ? { grid: harbourGrid(map, kit), colours: harbourColours(palette) }
+    ? { grid: harbourGrid(map, kit, pad), colours: harbourColours(palette) }
     : isPrism(kit)
-      ? { grid: prismGrid(map, kit), colours: prismColours(palette) }
-      : { grid: meadowGrid(map, kit), colours: meadowColours(palette) }
+      ? { grid: prismGrid(map, kit, pad), colours: prismColours(palette) }
+      : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
 }
 
 /** The glow round something that shines, as wide as `r` and fading to nothing at its rim. */
@@ -1688,6 +1678,32 @@ export function grewSuperAtFlag(
   return p.x + PLAYER_W > tile.x && p.x < tile.x + TILE && p.y + p.h > tile.y && p.y < tile.y + TILE
 }
 
+/**
+ * How many columns of the room's own material are baked beside each edge for a view `viewW` wide: a
+ * room narrower than the view gets enough to fill it from either edge, plus one for the screen shake.
+ * A room at least as wide as the view gets none — the camera keeps the view inside the map — so a
+ * wide level is drawn exactly as before, its own shake and all.
+ */
+export function widePad(map: TileMap, viewW: number): number {
+  if (map.cols === 0 || map.cols * TILE >= viewW) return 0
+  return Math.ceil(viewW / TILE) - map.cols + 1
+}
+
+/** The map with `pad` columns on each side, each copying the edge column's tiles. */
+function extendMap(map: TileMap, pad: number): TileMap {
+  return {
+    cols: map.cols + pad * 2,
+    rows: map.rows,
+    tiles: map.tiles.map((row) => row[0]!.repeat(pad) + row + row[map.cols - 1]!.repeat(pad)),
+  }
+}
+
+/** A level's baked play layer and the pad baked beside it on each side. */
+interface BakedLevel {
+  readonly canvas: HTMLCanvasElement
+  readonly pad: number
+}
+
 export class WorldPainter {
   /** The level's own colours: the base `INK` for 1-1, a themed table for the others. */
   private readonly palette: Palette
@@ -1734,7 +1750,7 @@ export class WorldPainter {
    * The static tiles of each map, baked once. A WeakMap, so a reset's discarded map is collected
    * rather than accumulating a canvas per restart, while a preview's cached map keeps its bake.
    */
-  private readonly levels = new WeakMap<TileMap, HTMLCanvasElement>()
+  private readonly levels = new WeakMap<TileMap, BakedLevel>()
   /**
    * The prop painters' route to the art, bound once. A module-level table cannot hold `this`, so the
    * lookup is passed in — and it is a field rather than a per-frame closure so a frame allocates
@@ -1748,8 +1764,6 @@ export class WorldPainter {
    * browser check reads it to prove the cue reached the canvas at a known place.
    */
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
-  /** The boss animation drawn last frame, for the browser check and the render tests. */
-  private bossSprite: string | null = null
   /** The tier last drawn, and the "SUPER" cue at the midpoint flag: the sim frame it began on, -1 when none is up. */
   private lastPower: PowerTier = 'small'
   private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
@@ -1807,7 +1821,7 @@ export class WorldPainter {
     this.room?.drawBehind(ctx, state, juice.reducedMotion)
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     if (isHarbour(this.kit)) this.drawSails(ctx, viewW, camX, camY, this.kit, kitFrames)
-    this.drawLevel(ctx, state.map)
+    this.drawLevel(ctx, state.map, viewW, camX)
     if (state.timedDoors !== undefined && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
     if (isHarbour(this.kit)) {
@@ -1830,8 +1844,6 @@ export class WorldPainter {
     }
     this.drawProps(ctx, viewW, camX, state)
     this.drawCargo(ctx, camY, state)
-    this.bossSprite = null
-    if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
     if (state.wells !== undefined) {
       for (const well of state.wells) {
         drawTreasure(ctx, well, this.palette, kitFrames)
@@ -1893,7 +1905,7 @@ export class WorldPainter {
 
   /**
    * The Echo Goggles badge: the level's own grant, drawn top-left while it is active. A level that
-   * grants no goggles draws nothing here — 1-1 to 1-4 and the Baron arena stay HUD-free.
+   * grants no goggles draws nothing here — 1-1 to 1-4 and 1-B stay HUD-free.
    */
   private drawGogglesBadge(ctx: CanvasRenderingContext2D): void {
     const baked = this.atlas.get('echo-goggles')
@@ -2040,52 +2052,76 @@ export class WorldPainter {
     return frames[((index % frames.length) + frames.length) % frames.length]
   }
 
-  /** Bake the level's static tiles once: every solid cell, auto-tiled by its open sides. */
-  private drawLevel(ctx: CanvasRenderingContext2D, map: TileMap): void {
-    let canvas = this.levels.get(map)
-    if (canvas === undefined) {
-      canvas = document.createElement('canvas')
-      canvas.width = map.cols * TILE
-      canvas.height = map.rows * TILE
-      const lctx = canvas.getContext('2d')
-      if (!lctx) throw new Error('no 2d context')
-      if (this.kit !== undefined) {
-        this.paintKit(lctx, map, this.kit)
-        this.levels.set(map, canvas)
-        ctx.drawImage(canvas, 0, 0)
-        return
-      }
-      const cache = new Map<string, HTMLCanvasElement>()
-      for (let row = 0; row < map.rows; row++) {
-        for (let col = 0; col < map.cols; col++) {
-          const ch = tileAt(map, col, row)
-          if (ch === QUESTION) continue
-          if (isSolid(ch)) {
-            const shape = tileShape(map, col, row)
-            const key = JSON.stringify(shape)
-            let img = cache.get(key)
-            if (!img) {
-              img = paint(tileMask(shape), animation('tile-top').keys, this.palette)
-              cache.set(key, img)
-            }
-            lctx.drawImage(img, col * TILE, row * TILE)
-          } else if (isOneWay(ch)) {
-            lctx.fillStyle = this.palette.outline
-            lctx.fillRect(col * TILE, row * TILE, TILE, 5)
-            lctx.fillStyle = this.palette.brass
-            lctx.fillRect(col * TILE, row * TILE + 1, TILE, 3)
-          }
-        }
-      }
-      this.levels.set(map, canvas)
+  /**
+   * Bake the level's static tiles once: every solid cell, auto-tiled by its open sides. A room
+   * narrower than the view (`widePad`) bakes extra columns of its own edge material on both sides,
+   * through the same tile painter, so its wall and floor run on to the view's edge — masonry, not a
+   * repeated strip — rather than the painted backdrop with no room under it. A level at least as
+   * wide as the view bakes no extra column and is drawn exactly as before. Nothing inside the room
+   * changes: the room's own columns are painted at their own coordinates.
+   */
+  private drawLevel(ctx: CanvasRenderingContext2D, map: TileMap, viewW: number, _camX: number): void {
+    const pad = widePad(map, viewW)
+    let baked = this.levels.get(map)
+    if (baked === undefined || baked.pad < pad) {
+      baked = { canvas: this.bakeLevel(map, pad), pad }
+      this.levels.set(map, baked)
     }
-    ctx.drawImage(canvas, 0, 0)
+    ctx.drawImage(baked.canvas, -baked.pad * TILE, 0)
   }
 
-  /** Bake a kit level's ground and decoration: one colour lookup per pixel, once per map. */
-  private paintKit(ctx: CanvasRenderingContext2D, map: TileMap, kit: ArtKit): void {
-    const { grid, colours } = kitGrid(map, kit, this.palette)
-    this.putGrid(ctx, grid, colours)
+  /** Bake a level's play layer: the room, and for a narrow room the pad columns beside it. */
+  private bakeLevel(map: TileMap, pad: number): HTMLCanvasElement {
+    const canvas = document.createElement('canvas')
+    canvas.width = (map.cols + pad * 2) * TILE
+    canvas.height = map.rows * TILE
+    const lctx = canvas.getContext('2d')
+    if (!lctx) throw new Error('no 2d context')
+    if (this.kit !== undefined) {
+      const { grid, colours } = kitGrid(map, this.kit, this.palette, { left: pad, right: pad })
+      this.putGrid(lctx, grid, colours)
+      return canvas
+    }
+    const cache = new Map<string, HTMLCanvasElement>()
+    this.paintPlainTiles(lctx, map, pad * TILE, 0, map.cols, cache)
+    if (pad > 0) {
+      const extended = extendMap(map, pad)
+      this.paintPlainTiles(lctx, extended, 0, 0, pad, cache)
+      this.paintPlainTiles(lctx, extended, 0, pad + map.cols, pad * 2 + map.cols, cache)
+    }
+    return canvas
+  }
+
+  /** Paint the solid and one-way cells of columns [first, last) of `map`, at `offsetX` plus their column. */
+  private paintPlainTiles(
+    ctx: CanvasRenderingContext2D,
+    map: TileMap,
+    offsetX: number,
+    first: number,
+    last: number,
+    cache: Map<string, HTMLCanvasElement>,
+  ): void {
+    for (let row = 0; row < map.rows; row++) {
+      for (let col = first; col < last; col++) {
+        const ch = tileAt(map, col, row)
+        if (ch === QUESTION) continue
+        if (isSolid(ch)) {
+          const shape = tileShape(map, col, row)
+          const key = JSON.stringify(shape)
+          let img = cache.get(key)
+          if (!img) {
+            img = paint(tileMask(shape), animation('tile-top').keys, this.palette)
+            cache.set(key, img)
+          }
+          ctx.drawImage(img, offsetX + col * TILE, row * TILE)
+        } else if (isOneWay(ch)) {
+          ctx.fillStyle = this.palette.outline
+          ctx.fillRect(offsetX + col * TILE, row * TILE, TILE, 5)
+          ctx.fillStyle = this.palette.brass
+          ctx.fillRect(offsetX + col * TILE, row * TILE + 1, TILE, 3)
+        }
+      }
+    }
   }
 
   /**
@@ -2121,12 +2157,14 @@ export class WorldPainter {
    * the net's cells in these columns, down to `bottom`, once more from the baked level.
    */
   private drawNetsOver(ctx: CanvasRenderingContext2D, map: TileMap, left: number, right: number, bottom: number): void {
-    const level = this.levels.get(map)
-    if (level === undefined) return
+    const baked = this.levels.get(map)
+    if (baked === undefined) return
+    const level = baked.canvas
+    const off = baked.pad * TILE
     for (let row = 0; row < map.rows && row * TILE < bottom; row++) {
       for (let col = Math.floor(left / TILE); col * TILE < right; col++) {
         if (!isRigging(tileAt(map, col, row))) continue
-        ctx.drawImage(level, col * TILE, row * TILE, TILE, TILE, col * TILE, row * TILE, TILE, TILE)
+        ctx.drawImage(level, off + col * TILE, row * TILE, TILE, TILE, col * TILE, row * TILE, TILE, TILE)
       }
     }
   }
@@ -3179,23 +3217,6 @@ export class WorldPainter {
         ctx.drawImage(img, col * TILE, row * TILE - lift)
       }
     }
-  }
-
-  /**
-   * The Clockwork Baron. Its pose is the fight's own state: the phase sprite while it attacks, the
-   * flash while a hit's invulnerability runs, and the slump while an attack recovers.
-   */
-  private drawBoss(ctx: CanvasRenderingContext2D, boss: BossView, tick: number): void {
-    const name = boss.hit ? 'baron-hit' : boss.recovering ? 'baron-recovery' : `baron-phase-${boss.phase + 1}`
-    const img = this.frame(name, Math.floor(tick / 8) % 2, 1)
-    const o = spriteOrigin(boss, img.width, img.height)
-    ctx.drawImage(img, o.x, o.y)
-    this.bossSprite = name
-  }
-
-  /** The boss animation drawn last frame, or null when the level has no live boss. */
-  bossAnimation(): string | null {
-    return this.bossSprite
   }
 
   private drawMushroom(ctx: CanvasRenderingContext2D, m: Mushroom): void {

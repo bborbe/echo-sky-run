@@ -3,7 +3,6 @@ import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { overlapsSolid } from '../physics/collision.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import { ECHO_H, placeEcho } from '../echo/echo.ts'
-import { LEVEL_ROWS as BARON_ROWS } from '../levels/levelBaron.level.ts'
 import { cloneSim, stateKey } from '../toolkit/reachability.ts'
 import { NO_ASSISTS } from './assists.ts'
 import { heightOf } from './power.ts'
@@ -27,7 +26,14 @@ const OPEN = parseLevel([...Array<string>(11).fill(EMPTY), '....p.........', SPA
 const SLAB = parseLevel([...Array<string>(6).fill(EMPTY), '...####.......', ...Array<string>(4).fill(EMPTY), '....p.........', SPAWNS, FLOOR])
 /** The same rod with a saw blade at the height of the Echo, at its side. */
 const SAW = parseLevel([...Array<string>(8).fill(EMPTY), '...z..........', EMPTY, EMPTY, '....p.........', SPAWNS, FLOOR])
-const BARON = parseLevel(BARON_ROWS)
+/** A closed room with two floor rods under open sky ('p' at col 9, 'q' at col 14), the old 1-B arena. */
+const RODS_ROWS: readonly string[] = [
+  ...Array<string>(11).fill('#......................#'),
+  '#SC......p....q.......F#',
+  '########################',
+  '########################',
+]
+const RODS = parseLevel(RODS_ROWS)
 
 function rodsOf(sim: SimState): Prop[] {
   return sim.props.props.filter((p) => p.kind === 'piston')
@@ -157,12 +163,12 @@ describe('an Echo that held a rod goes', () => {
       expect(tally(outcomes)).toEqual({ runs: outcomes.length, jumped: 0, passed: 0, hurt: 0 })
     })
 
-    it(`${tier}: it expires over either of the Baron's phase-2 rods`, () => {
+    it(`${tier}: it expires over either of the room's two floor rods`, () => {
       const outcomes: Outcome[] = []
       for (const index of [0, 1]) {
         for (const lift of LIFTS) {
           for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
-            const { sim, rod } = setUp(BARON, tier, frame, index)
+            const { sim, rod } = setUp(RODS, tier, frame, index)
             hold(sim, rod, lift, 12)
             put(sim, rod.x + 10, rod.y - lift - ECHO_H - 7)
             if (isUnder(sim, rod)) continue
@@ -292,7 +298,7 @@ describe('the rod around a hold', () => {
     for (const tier of TIERS) {
       for (const lift of LIFTS) {
         for (let frame = 0; frame < PISTON_CYCLE_F; frame++) {
-          const { sim, rod } = setUp(BARON, tier, frame)
+          const { sim, rod } = setUp(RODS, tier, frame)
           const floor = rod.y + rod.h
           put(sim, rod.x + 10, floor)
           sim.player.grounded = true
