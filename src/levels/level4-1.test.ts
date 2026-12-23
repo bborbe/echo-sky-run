@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createSim, type SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { NIMBUS, parseLevel, tileAt } from '../physics/tilemap.ts'
-import { findLevel } from './catalogue.ts'
+import { findLevel, tileGroups } from './catalogue.ts'
 import { FLAG, GOAL_COL, LEVEL_4_1_ROWS, LEVEL_META, NIMBUS_CELL, SHAFT_FOOT } from './level4-1.level.ts'
 import { LEVEL_4_1_COIN_ROUTE, LEVEL_4_1_PROFILE, LEVEL_4_1_ROUTE, runLevel41FastRoute, runLevel41Route } from './level4-1.route.ts'
 import { runScriptedRoute, scriptedRouteInputs } from './scripted-route.ts'
@@ -28,9 +28,11 @@ describe('level 4-1, Updraft', () => {
     expect(simRulesFor('4-1')).toEqual({})
   })
 
-  it('is in the catalogue under World 4, and not offered on the map yet', () => {
+  it('is in the catalogue under World 4, and on the level list', () => {
     const level = findLevel('4-1')!
-    expect([level.name, level.set, level.role, level.unlisted]).toEqual(['UPDRAFT', 'WORLD 4', 'intro', true])
+    expect([level.name, level.set, level.role]).toEqual(['UPDRAFT', 'WORLD 4', 'intro'])
+    // World 4's old set piece and old boss stay off the list.
+    expect(tileGroups().find((group) => group.set === 'WORLD 4')?.items.map((item) => item.level)).toEqual(['4-1'])
     expect(level.rows).toEqual(LEVEL_4_1_ROWS)
     // The picture on the board is the whole lesson: there is no line to show, and none is shown.
     expect(level.hint).toBeUndefined()

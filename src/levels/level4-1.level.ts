@@ -292,6 +292,4 @@ export const LEVEL_META = {
   forces: ['updraft', 'fan'],
   music: 'world-4',
   artKit: ART_KIT,
-  // World 4 is not open yet: reachable by link (`?level=4-1`), not offered on the map.
-  unlisted: true,
 } as const

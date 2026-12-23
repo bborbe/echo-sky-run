@@ -10,7 +10,9 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: level 4-1, Updraft, opens World 4 as a finished level, by link only (`?level=4-1`): the accepted room in the Tempest Works look with "Thunder Shift", its own medal table (author 3531, gold 4709, silver 5886, bronze 7063 frames), a golden replay, a careful, a fast and an all-coins route, and Nimbus on a kerb at the foot of the last shaft. It replaces Gale Crossing: times and Relic Coins stored for that level stay in the save and do not count for this one. Where a force moves an Echo, its ghost keeps the pose, the side and the size of the Pip who left it.
+- feat: level 4-1, Updraft, opens World 4 as a finished level: the accepted room in the Tempest Works look with "Thunder Shift", its own medal table (author 3531, gold 4709, silver 5886, bronze 7063 frames), a golden replay, a careful, a fast and an all-coins route, and Nimbus on a kerb at the foot of the last shaft. It replaces Gale Crossing: times and Relic Coins stored for that level stay in the save and do not count for this one. Where a force moves an Echo, its ghost keeps the pose, the side and the size of the Pip who left it.
+
+- feat: World 4 is in the level list with 4-1: `WORLD4_PATH` / `WORLD4_AREA` (4-1 to 4-4) join `MAP_AREAS`. 4-1 opens when the Clockwork Baron is beaten or skipped, alongside 2-1 and 3-1, on new clears and on old saves, until World 3's boss, the Prism Keeper, can be reached. A finished level on a world's path is now open itself on load, so a save with a time of Gale Crossing finds 4-1 open. 4-1 ends on its results; 4-S and 4-B stay reachable by link only. The level selection is a little taller, so that four worlds fit without scrolling.
 
 - feat: World 4 has its look, Tempest Works: tiled halls at night with the storm in tall windows, warm lamps and lit panes, seen in the room of 4-1 (`?level=test-4-1`), and the same night outside on wet roofs in the unlisted showcase `?level=test-tempest-roof`. The wind's arrows, a signal box and the fan's wheel show the next turn of a fan before it comes, and the board at the start shows the ride on the wind as a picture
 
