@@ -15,6 +15,7 @@
  */
 
 import { STOMP_BOUNCE } from '../game/enemies.ts'
+import { applyForcesToPip, findForceZones, zoneOfKind, type ForceZone } from '../game/forces.ts'
 import type { PowerTier } from '../game/power.ts'
 import {
   JUMP_V,
@@ -94,8 +95,21 @@ function lowestHold(map: TileMap, lipCol: number): number {
   return 0
 }
 
-/** Run one launch forward and report whether it reaches the far side of the pit, or a net past its near lip. */
-function crosses(map: TileMap, launch: LaunchState, lipX: number, farLeft: number, up: boolean, lost: number): boolean {
+/**
+ * Run one launch forward and report whether it reaches the far side of the pit, or a net past its near lip.
+ * World 4's forces are applied each frame as the sim does (water suspends gravity, a blade or a live
+ * eel ends the flight); a launch can wait on the lip, so the clock starts at frame 0 — the fan's
+ * rightward blow, the eel's calm.
+ */
+function crosses(
+  map: TileMap,
+  launch: LaunchState,
+  lipX: number,
+  farLeft: number,
+  up: boolean,
+  lost: number,
+  zones: readonly ForceZone[],
+): boolean {
   const player = createPlayer(launch.x, launch.y, tierHeight(launch.tier))
   player.vx = launch.vx
   // A sprint launch needs a full meter, or `stepPlayer` clamps the speed back down to a run.
@@ -105,7 +119,12 @@ function crosses(map: TileMap, launch: LaunchState, lipX: number, farLeft: numbe
 
   const input = { left: false, right: true, jump: true, jumpPressed: false, sprint: true, up }
   for (let frame = 0; frame < MAX_FLIGHT_F; frame++) {
-    stepPlayer(player, input, map)
+    const box = { x: player.x, y: player.y, w: PLAYER_W, h: player.h }
+    const inWater = zones.length > 0 && (zoneOfKind(box, zones, 'water') !== null || zoneOfKind(box, zones, 'flowing-water') !== null)
+    stepPlayer(player, input, map, [], inWater ? 0 : undefined)
+    if (zones.length > 0) {
+      if (applyForcesToPip(player, zones, map, frame, [], false, 0).hit) return false
+    }
     if (player.y > lost) return false
     if (player.climb) return player.x + PLAYER_W > lipX
     // Standing on solid ground past the pit's far lip: the pit has been crossed.
@@ -128,7 +147,11 @@ export function sweepNoEcho(map: TileMap, pit: Pit, reachPx: number = maxJumpRea
   const clears: LaunchState[] = []
   let attempts = 0
   const up = hasNet(map)
-  const lost = lowestHold(map, lipCol)
+  const zones = findForceZones(map)
+  // A water or flowing-water column holds a falling Pip and floats him back up, so the lowest floor
+  // past the lip is no longer where a flight is over: only falling out of the map is.
+  const heldByWater = zones.some((z) => z.kind === 'water' || z.kind === 'flowing-water' || z.kind === 'spark-eel')
+  const lost = heldByWater ? map.rows * TILE : lowestHold(map, lipCol)
 
   for (let x = fromX; x <= lipX - PLAYER_W; x++) {
     for (const tier of TIERS) {
@@ -137,14 +160,14 @@ export function sweepNoEcho(map: TileMap, pit: Pit, reachPx: number = maxJumpRea
         for (const vy of LAUNCH_VELOCITIES) {
           attempts += 1
           const launch: LaunchState = { kind: 'ground', x, y: top - h, vx, vy, tier }
-          if (crosses(map, launch, lipX, farLeft, up, lost)) clears.push(launch)
+          if (crosses(map, launch, lipX, farLeft, up, lost, zones)) clears.push(launch)
         }
         // A bounce needs horizontal speed to be worth simulating; standing still gains nothing.
         if (vx === 0) continue
         for (const above of BOUNCE_HEIGHTS) {
           attempts += 1
           const launch: LaunchState = { kind: 'bounce', x, y: top - h - above, vx, vy: -STOMP_BOUNCE, tier }
-          if (crosses(map, launch, lipX, farLeft, up, lost)) clears.push(launch)
+          if (crosses(map, launch, lipX, farLeft, up, lost, zones)) clears.push(launch)
         }
       }
     }
