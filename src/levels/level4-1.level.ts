@@ -285,9 +285,9 @@ export const LEVEL_META = {
   role: 'intro',
   hero: LEVEL_4_1_HERO,
   sectionBounds: LEVEL_4_1_SECTION_BOUNDS,
-  /** The line at the start board, whose picture shows the same. */
-  hint: 'the wind lifts your ghost — jump, leave an Echo in it with C, and ride up on it',
-  // What the level takes from earlier worlds, and the forces it places: `world4.test.ts` takes each away in turn.
+  // No `hint`: the board at the start shows the ride as a picture, and a level with a look shows no line at its sign
+  // unless it asks for one (`signText`).
+  // What the level takes from earlier worlds, and the forces on its map: `world4.test.ts` takes each away in turn.
   combines: ['platform'],
   forces: ['updraft', 'fan'],
   music: 'world-4',

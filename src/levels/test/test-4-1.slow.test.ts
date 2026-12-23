@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FAN_PERIOD_F } from '../../game/forces.ts'
+import { NIMBUS } from '../../physics/tilemap.ts'
+import { LEVEL_4_1_ROWS, NIMBUS_CELL } from '../level4-1.level.ts'
 import { METER_MAX, TILE } from '../../physics/constants.ts'
 import { FAN_GROUND, GROUND, HALL_BANK, LEFT_LEDGE, LOOP, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP, WINDOW_SILL } from './test-4-1.level.ts'
 import { Pilot } from './test-4-1-player.ts'
@@ -109,9 +111,14 @@ describe('step 5 with players who are not exact', () => {
   })
 })
 
+// On the level's own map: the cell he waits in is a hole in the shaft's wind, and the room has none.
 describe('the last shaft of level 4-1 with Nimbus', () => {
+  it('is searched on the map that has him', () => {
+    expect(LEVEL_4_1_ROWS[NIMBUS_CELL.row]![NIMBUS_CELL.col]).toBe(NIMBUS)
+  })
+
   it.each([['its top', [138, SHAFT_TOP]], ['its window', [131, WINDOW_SILL]]] as const)('is no way up to %s by jumps, nor with Echoes as steps outside the wind', (_, goal) => {
-    const way = { from: [139, SHAFT_FOOT - 1], cols: [122, 145], goal, mounted: true, steps: STEPS } as const
+    const way = { from: [139, SHAFT_FOOT - 1], cols: [122, 145], goal, rows: LEVEL_4_1_ROWS, mounted: true, steps: STEPS } as const
     expect(hunt({ ...way, echoes: 0 })).toBeNull()
     expect(hunt({ ...way, outsideWind: true })).toBeNull()
   })

@@ -22,6 +22,8 @@ export interface Hunt {
   readonly outsideWind?: boolean
   /** Take the fans out of the room. */
   readonly noFan?: boolean
+  /** The map to search. Absent is the room's own. */
+  readonly rows?: readonly string[]
   /** He rides Nimbus from the start: a jump held on the way down falls slowly. */
   readonly mounted?: boolean
   readonly steps: number
@@ -33,9 +35,9 @@ interface Node {
 }
 
 /** The frame he got there on, or null after `steps` fixed steps. */
-export function hunt({ from, cols, goal, echoes = Infinity, outsideWind = false, noFan = false, mounted = false, steps }: Hunt): number | null {
+export function hunt({ from, cols, goal, echoes = Infinity, outsideWind = false, noFan = false, mounted = false, rows: own = LEVEL_ROWS, steps }: Hunt): number | null {
   // The enemies stay out: they would only stop him.
-  const rows = LEVEL_ROWS.map((row) => row.replace(/[tw]/g, '.')).map((row) => (noFan ? row.replaceAll('E', '.') : row))
+  const rows = own.map((row) => row.replace(/[tw]/g, '.')).map((row) => (noFan ? row.replaceAll('E', '.') : row))
   const map = parseLevel(rows)
   const windy = (e: { x: number; y: number; w: number; h: number }): boolean => {
     for (let row = Math.floor(e.y / TILE); row * TILE < e.y + e.h; row++) {

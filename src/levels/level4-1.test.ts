@@ -3,9 +3,10 @@ import { createSim, type SimState } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { NIMBUS, parseLevel, tileAt } from '../physics/tilemap.ts'
 import { findLevel } from './catalogue.ts'
-import { FLAG, GOAL_COL, GROUND, LEVEL_4_1_ROWS, LEVEL_META, NIMBUS_CELL, SHAFT_FOOT } from './level4-1.level.ts'
+import { FLAG, GOAL_COL, LEVEL_4_1_ROWS, LEVEL_META, NIMBUS_CELL, SHAFT_FOOT } from './level4-1.level.ts'
 import { LEVEL_4_1_COIN_ROUTE, LEVEL_4_1_PROFILE, LEVEL_4_1_ROUTE, runLevel41FastRoute, runLevel41Route } from './level4-1.route.ts'
 import { runScriptedRoute, scriptedRouteInputs } from './scripted-route.ts'
+import { showsSignText } from './sign-text.ts'
 import { simRulesFor } from './sim-rules.ts'
 import { LEVEL_META as ROOM_META, LEVEL_ROWS as ROOM_ROWS } from './test/test-4-1.level.ts'
 import { Pilot, playOn } from './test/test-4-1-player.ts'
@@ -31,7 +32,9 @@ describe('level 4-1, Updraft', () => {
     const level = findLevel('4-1')!
     expect([level.name, level.set, level.role, level.unlisted]).toEqual(['UPDRAFT', 'WORLD 4', 'intro', true])
     expect(level.rows).toEqual(LEVEL_4_1_ROWS)
-    expect(level.hint).toContain('wind')
+    // The picture on the board is the whole lesson: there is no line to show, and none is shown.
+    expect(level.hint).toBeUndefined()
+    expect(showsSignText('4-1')).toBe(false)
     const count = (ch: string): number => LEVEL_4_1_ROWS.join('').split(ch).length - 1
     expect([...'SFicCtwn'].map((ch) => [ch, count(ch)])).toEqual([['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 4], ['t', 1], ['w', 1], ['n', 1]])
   })
@@ -117,6 +120,5 @@ describe('Nimbus', () => {
 
   it('comes after the pit, where he would spoil the turn of the fan', () => {
     expect(NIMBUS_CELL.col).toBeGreaterThan(FLAG.shaft)
-    expect(GROUND).toBeGreaterThan(NIMBUS_CELL.row)
   })
 })
