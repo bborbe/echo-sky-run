@@ -32,6 +32,7 @@ describe('a blade', () => {
 
   it('says what is wrong with it as a piece of a level', () => {
     expect(onFloor(1, 3).fault).toMatch('further than it is long')
+    expect([onFloor(3, 1).fault, onFloor(4, 1).fault]).toEqual([null, expect.stringMatching('longer than three tiles')])
     expect(sawsOf(['...........', '...zz......', '...........'])[0].fault).toMatch('no surface')
     expect(sawsOf(['...z.......', '...zz......', '###########'])[0].fault).toMatch('full box')
   })

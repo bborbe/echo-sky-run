@@ -14,6 +14,7 @@ import {
   WIND_ECHO_DRIFT_PX_F,
   warpLanding,
   sawState,
+  findForceZones,
 } from './forces.ts'
 
 const STILL: SimInput = {
@@ -32,7 +33,7 @@ const STILL: SimInput = {
 const WIND_LEVEL = parseLevel(['................', 'SAAAAAAAAAAAAAAF', '################'])
 const WATER_LEVEL = parseLevel(['................', 'S~~~~~~~~~~~~~~F', '################'])
 const CONVEYOR_LEVEL = parseLevel(['................', 'S..............F', '>>>>>>>>>>>>>>>>'])
-const SAW_LEVEL = parseLevel(['................', 'SzzzzzzzzzzzzzzF', '################'])
+const SAW_LEVEL = parseLevel(['................', 'S.zzz..........F', '################'])
 const UPDRAFT_LEVEL = parseLevel(['................', 'S^^^^^^^^^^^^^^F', '################'])
 const FAN_LEVEL = parseLevel(['................', 'SEEEEEEEEEEEEEEF', '################'])
 
@@ -235,5 +236,41 @@ describe('the saw’s clock', () => {
       stepSim(sim, STILL)
       expect(sim.field.echoes.length === 0, `frame ${sim.frames}`).toBe(sawState(sim.frames) === 'out')
     }
+  })
+})
+
+describe('the saw’s round blade', () => {
+  /** Three tiles long and two high: from x 64 to 112 and y 32 to 64, on a floor. */
+  const ROWS = ['...........', 'S.........F', '....zzz....', '....zzz....', '###########']
+  const still = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+
+  /** Whether a real step on a cutting frame cuts an Echo whose top left corner is here. */
+  const cutsEcho = (x: number, y: number): boolean => {
+    const sim = simWithEcho(parseLevel(ROWS), { x, y })
+    stepSim(sim, still)
+    return sim.field.echoes.length === 0
+  }
+  /** Whether it hits Pip there. */
+  const hitsPip = (x: number, y: number): boolean => {
+    const sim = createSim(parseLevel(ROWS))
+    sim.power = 'super'
+    sim.player.x = x
+    sim.player.y = y
+    sim.player.vy = 0
+    stepSim(sim, still)
+    return sim.forceHit
+  }
+
+  it('is one zone for all its cells', () => {
+    expect(findForceZones(parseLevel(ROWS)).map((z) => [z.kind, z.x, z.y, z.w, z.h])).toEqual([['saw-blade', 64, 32, 48, 32]])
+  })
+
+  it('leaves the empty corners of its cells alone and cuts at its top and its sides, Echo and Pip alike', () => {
+    // An Echo is 32 by 4: into the left and the right upper corner of the cells, over the middle, and low at the side.
+    expect([cutsEcho(36, 34), cutsEcho(108, 34)]).toEqual([false, false])
+    expect([cutsEcho(72, 34), cutsEcho(36, 54), cutsEcho(108, 54)]).toEqual([true, true, true])
+    // Pip is 12 wide: the same corners from above, then its top and its side.
+    expect([hitsPip(56, 20), hitsPip(108, 20)]).toEqual([false, false])
+    expect([hitsPip(82, 24), hitsPip(56, 46), hitsPip(108, 46)]).toEqual([true, true, true])
   })
 })

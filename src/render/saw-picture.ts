@@ -9,7 +9,7 @@ import { SAW_CUT_F, SAW_PERIOD_F, sawState, type SawState } from '../game/forces
 import { TILE } from '../physics/constants.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 import { INK, TEMPEST_PAINT as P, TEMPEST_TERRAIN as T, TEMPEST_THEME, type Palette } from './art/palette.ts'
-import { findSaws, type Saw } from './saw-blade.ts'
+import { findSaws, type Saw } from '../game/saw-blade.ts'
 
 /** The colours of a style. */
 export interface SawInks {

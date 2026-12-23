@@ -1,7 +1,7 @@
 // Where the saws of a map are, and what they touch. Neighbouring saw cells are one round blade that comes out of a
 // floor, a wall or a ceiling. The rule and the picture both read this: the circle that is drawn is the one that hurts.
 //
-// Pure, with no canvas: it belongs to the forces and moves to src/game.
+// Pure, with no canvas.
 
 import { TILE } from '../physics/constants.ts'
 import { SAW_BLADE, isOneWay, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
@@ -28,6 +28,9 @@ export interface Saw {
   /** What is wrong with it as a piece of a level, or null. It is still drawn and still cuts. */
   readonly fault: string | null
 }
+
+/** The longest a blade may be along its surface, in tiles. */
+const SAW_LONG_TILES = 3
 
 /** How much smaller the circle that hurts is than the one that is drawn: the tolerance, in the player's favour. */
 export const SAW_GRACE_PX = 2
@@ -84,7 +87,11 @@ function sawOn(map: TileMap, col: number, row: number, cols: number, rows: numbe
   const { r, mid } = sawCircle(long, out)
   const cx = side === 'left' ? x + mid : side === 'right' ? x + w - mid : x + w / 2
   const cy = side === 'floor' ? y + h - mid : side === 'ceiling' ? y + mid : y + h / 2
-  const fault = !full ? 'its cells are not a full box' : best.firm < 1 ? 'no surface runs all along it' : out > long ? 'it stands out further than it is long' : null
+  let fault: string | null = null
+  if (!full) fault = 'its cells are not a full box'
+  else if (best.firm < 1) fault = 'no surface runs all along it'
+  else if (out > long) fault = 'it stands out further than it is long'
+  else if (long > SAW_LONG_TILES * TILE) fault = 'it is longer than three tiles'
   return { side, x, y, w, h, long, out, r, mid, cx, cy, fault }
 }
 

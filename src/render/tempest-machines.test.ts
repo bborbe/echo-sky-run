@@ -14,7 +14,7 @@ import { TILE } from '../physics/constants.ts'
 import { isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { INK, TEMPEST_PAINT as P, TEMPEST_TERRAIN as T } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
-import { findSaws } from './saw-blade.ts'
+import { findSaws } from '../game/saw-blade.ts'
 import { DOOR_LAMPS, PAIR_SIGNS, POST_LAMPS, TempestMachines, doorSays, eelSays, findMachines } from './tempest-machines.ts'
 import type { WorldState } from './world.ts'
 

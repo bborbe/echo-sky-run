@@ -5,14 +5,14 @@
 
 import { beforeEach, describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../game/assists.ts'
-import { SAW_CUT_F, SAW_PERIOD_F, SAW_WARN_F, sawState } from '../game/forces.ts'
+import { SAW_CUT_F, SAW_PERIOD_F, SAW_WARN_F, applyForcesToPip, findForceZones, sawState } from '../game/forces.ts'
 import { createSim, stepSim } from '../game/sim.ts'
-import { TILE } from '../physics/constants.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import { INK } from './art/palette.ts'
 import { Juice } from './juice.ts'
-import { SAW_GRACE_PX, findSaws, sawTouches, type Saw } from './saw-blade.ts'
+import { SAW_GRACE_PX, findSaws, sawTouches, type Saw } from '../game/saw-blade.ts'
 import { SLOT_DEPTH, SawPictures, TEMPEST_SAW, WARN_REACH, plainSaw, type SawInks } from './saw-picture.ts'
 import { WorldPainter } from './world.ts'
 
@@ -129,6 +129,29 @@ describe.each(STYLES)('the saw in %s', { timeout: 60_000 }, (_, inks) => {
         if (Math.hypot(p.x + 0.5 - saw.cx, p.y + 0.5 - saw.cy) > saw.r - SAW_GRACE_PX + 2.5) wrong.push(`${p.x},${p.y} is drawn and harmless on ${f}`)
       }
       expect(open.some((p) => p.ink === inks.tooth)).toBe(true)
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it.each(ROOMS)('%s: the rule hits Pip where he touches the drawn blade, and nowhere else, from every side', (_name, rows) => {
+    const map = parseLevel(rows)
+    const [saw] = findSaws(map)
+    const zones = findForceZones(map)
+    const px = show(map, inks)(OUT)
+    const drawn = inTheOpen(px, saw)
+    /** Whether the blade's pixels reach into a box by more than `deep` px. */
+    const covers = (x: number, y: number, w: number, h: number, deep: number): boolean =>
+      drawn.some((p) => p.x + 1 > x + deep && p.x < x + w - deep && p.y + 1 > y + deep && p.y < y + h - deep)
+    const wrong: string[] = []
+    for (let y = saw.y - 16; y <= saw.y + saw.h + 2; y++) {
+      for (let x = saw.x - 14; x <= saw.x + saw.w + 2; x++) {
+        // Only where he can be: in front of the surface, not in it.
+        if (saw.side === 'floor' ? y + 14 > saw.y + saw.h : saw.side === 'ceiling' ? y < saw.y : saw.side === 'left' ? x < saw.x : x + PLAYER_W > saw.x + saw.w) continue
+        const { hit } = applyForcesToPip({ x, y, vx: 0, vy: 0, h: 14, grounded: false }, zones, map, OUT)
+        if (hit && !covers(x, y, PLAYER_W, 14, 0)) wrong.push(`${x},${y} hit by nothing`)
+        // Two pixels of tolerance, and one for the grid of pixels.
+        if (!hit && covers(x, y, PLAYER_W, 14, SAW_GRACE_PX + 1)) wrong.push(`${x},${y} not hit in the blade`)
+      }
     }
     expect(wrong).toEqual([])
   })
