@@ -4,6 +4,7 @@ import {
   CONVEYOR_ECHO_ACCEL_PX_F2,
   CONVEYOR_ECHO_SPEED_PX_F,
   CONVEYOR_PIP_SPEED_PX_F,
+  CONVEYOR_PULL_PX,
   EEL_ANNOUNCE_F,
   EEL_CALM_F,
   EEL_DAMAGE,
@@ -130,5 +131,10 @@ describe("the spec's force table matches the engine constants", () => {
       String(SAW_PERIOD_F),
       String(SAW_CUT_F),
     ])
+  })
+
+  it("the belt's pull: how far above it an Echo may hang", () => {
+    const line = SPEC.split('\n').find((l) => l.startsWith("**The belt's pull**"))
+    expect(line).toContain(`up to four tiles (\`${CONVEYOR_PULL_PX}\` px) above it`)
   })
 })

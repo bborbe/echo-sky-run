@@ -15,7 +15,7 @@ Four forces act on Pip and on a live Echo. Every number is per frame at the fixe
 | Fan | in the air or on the ground, pushed `0.25` px/f the way it blows; standing on an Echo, nothing | a static Echo drifts `1` px/f; a momentum Echo gains `0.09375` px/f² |
 | Water | floats up `0.5` px/f (30 px/s), gravity suspended | floats up `0.5` px/f |
 | Flowing water | floats up `0.5` px/f as in still water and is pushed `0.5` px/f with the current; standing on an Echo that carries him, nothing | floats up `0.5` px/f; a static Echo drifts `1` px/f with the current, a momentum Echo gains `0.09375` px/f² |
-| Conveyor | carried `1` px/f (60 px/s) while standing on it | carried `1` px/f; a momentum Echo gains `1` px/f² |
+| Conveyor | carried `1` px/f (60 px/s) while standing on it | carried `1` px/f, lying on it or hanging up to four tiles above it; a momentum Echo gains `1` px/f² |
 | Saw blade | `1` hit on contact while cutting (half of the `90`-frame cycle, so `45` cutting frames) | destroyed on contact while cutting |
 
 **Timed doors.** A timed door is solid while shut and passes Pip while open, on a fixed cycle of
@@ -33,6 +33,15 @@ phase, so a row of them can be staggered. Nothing else differs from an Echo door
 
 - **Flowing water:** still water with a current, one direction per tile. The current also moves an Echo that lies on its surface. Where a right and a left current act on the same Echo or on Pip in one frame they cancel out: the Echo and Pip lie still there, and only the float stays. At `1` px/f an Echo gets 11 tiles far in 3 seconds, and Pip, who walks 1.25 px/f, keeps up with it on the bank. An Echo that reaches a wall or a switch at the end of the stream stays there.
 - **Spark-Eel:** lives in one place of a stream and never leaves it. It electrifies the water from its own column to two tiles on either side, five tiles in all, stopping at the first column whose water does not connect to the column before it, so nothing behind a wall is electric; each column is electric over the full depth of its own water, also where the bed steps. Its clock has `240` frames: `150` calm, `45` announcement, `45` shock; all eels of a level run on the same clock. A shock destroys an Echo in or on that water and costs Pip `1` hit if he is in it. In the calm and the announcement together an Echo passes the whole stretch with about 80 frames to spare. It cannot be stomped.
+
+**The belt's pull** (added 2026-12-23 for 4-3 Assembly Required; the operator judges it by playing the room). A belt also carries an Echo that hangs up to four tiles (`64` px) above it, at the same speed. Reason: an Echo lying on a belt lifts Pip only 4 px, so nobody would need it to get past a saw.
+
+- **Free line only:** the pull goes straight up from the belt. A solid tile, a platform, cargo or a shut door in between stops it. An Echo is pulled as long as any part of it has a belt with a free line below.
+- **At the belt's end** the Echo stops and stays where it is once no part of it is over the belt.
+- **Two belts in opposite directions** below one Echo cancel out, as opposite currents do.
+- **Wind and belt together** add up, as all forces do.
+- **It is an Echo rule:** Pip in the air is never carried. Standing on an Echo that a belt pulls, he moves with it like on every carried Echo.
+- **It has to be seen:** a band of light or sparks runs from the belt up to the Echo while it is pulled, clearly different from the wind's arrows.
 
 **The warp destination.** A live Echo is also a warp destination (world 3). A force moves the Echo,
 so it moves the warp destination with it. The warp input, the Echo's consumption on warp and the
