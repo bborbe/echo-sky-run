@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: a Steam-Turtle stomped into a shell drops its contact wind-up, so kicking, carrying or throwing the shell no longer hurts Pip with the wind-up the turtle built while it walked; a sliding shell that comes back at Pip still hurts as before
+
 ## v0.44.0
 
 - test: 3-3 and 3-4 each have an all-coins scripted route through the real `stepSim`, made from the rooms' own players (a new `coins` option; the careful and fast clears press exactly as before): 3-3 takes all three in 2799 frames on 6 ghosts, 3-4 in 1994 frames on 3, no deaths; the rooms' coin cells are checked against their rows
