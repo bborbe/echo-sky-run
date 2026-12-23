@@ -814,7 +814,32 @@ export interface TempestKit {
 export interface CrownKit {
   readonly name: 'crown-of-hours'
   readonly horizon?: Pick<Horizon, 'sink'>
+  /** Rooms of the palace: the evening falls in through their windows. */
+  readonly halls?: readonly CrownHall[]
+  /** Solid tiles drawn as a fence of gilded bars: Pip cannot pass, and he sees what lies behind. */
+  readonly fences?: readonly TileRegion[]
+  readonly decor?: readonly CrownDecor[]
 }
+
+/**
+ * The inside of the palace: its stone back wall, drawn in the open cells of the region alone. `posts` are the columns,
+ * in tiles, of its pillars. The sky shows through the windows, and their light lies on the wall below them.
+ */
+export interface CrownHall extends TileRegion {
+  readonly posts?: readonly number[]
+  readonly windows?: readonly HallWindow[]
+}
+
+/** One piece of Crown decoration. It never has a dark edge: that is what marks a solid. */
+export type CrownDecor =
+  /** A velvet banner from a gold rod, `height` px long: its middle, and the row its rod hangs at. Above heads only: Pip is the red thing where he runs. */
+  | { readonly kind: 'banner'; readonly col: number; readonly row: number; readonly height: number }
+  /** A round wall clock, `reach` px from its middle, at five minutes to twelve like every other. */
+  | { readonly kind: 'clock'; readonly col: number; readonly row: number; readonly reach: number }
+  /** An hourglass on a foot, as high as two tiles. Its sand hangs in the air. `floorRow` is the solid row it stands on. */
+  | { readonly kind: 'hourglass'; readonly col: number; readonly floorRow: number }
+  /** An engraved plaque on a back wall, two tiles wide: its middle. */
+  | { readonly kind: 'plaque'; readonly col: number; readonly row: number }
 
 /** A level's choice of kit. The name says which one, and so which parts the level may place. */
 export type ArtKit = MeadowKit | HarbourKit | PrismKit | TempestKit | CrownKit

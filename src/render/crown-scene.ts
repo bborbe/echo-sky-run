@@ -8,7 +8,7 @@ import { CROWN_PAINT as P } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
 import { PALACE_W, paintPalace } from './crown-palace.ts'
 import { HAZE_TOP } from './parallax.ts'
-import { blob, poly, rect, rng, type Ctx, type SceneLayer } from './scene-brush.ts'
+import { blob, poly, rect, rng, shade, type Ctx, type SceneLayer } from './scene-brush.ts'
 import { shine } from './tempest-landmarks.ts'
 
 const SUN_W = 1200
@@ -16,6 +16,9 @@ const BAR_W = 900
 const ISLE_W = 1100
 const SEA_W = 1000
 const NEAR_W = 1300
+const DEEP_W = 1100
+/** The screen row where the dusk under the clouds begins. */
+const DEEP_Y = 162
 const DRY = { fadeFrom: HAZE_TOP - 22, fadeTo: HAZE_TOP } as const
 
 /** The sun hardly moves over a whole level: 200 tiles carry it 64 px across the view. */
@@ -97,6 +100,20 @@ function paintNear(c: Ctx): void {
   bank(c, NEAR_W, 12, [[152, 14, 32], [164, 15, 30]], [P.cloudLit, P.cloud, P.cloudShade, P.cloudDeep])
 }
 
+/** Below the clouds: more of them, row under row, smaller and darker, down into the dusk. It is what a pit shows. */
+function paintDeep(c: Ctx): void {
+  c.fillStyle = shade(c, 0, DEEP_Y, 0, VIEW_H, P.cloudDeep, P.deep, P.deeper, P.deepest)
+  c.fillRect(0, DEEP_Y, DEEP_W, VIEW_H - DEEP_Y)
+  const r = rng(77)
+  for (const [y, size, n, rim, body] of [[176, 10, 40, P.cloudShade, P.deepLit], [190, 8, 46, P.deepLit, P.deep], [203, 6.4, 54, P.deep, P.deeper], [214, 5, 60, P.deeper, P.deepest]] as const) {
+    const puffs = Array.from({ length: n }, (_, i) => ({ x: ((i + 0.8 * r()) / n) * DEEP_W, y: y + (r() - 0.5) * size * 0.7, r: size * (0.65 + 0.7 * r()) }))
+    for (const p of puffs) blob(c, rim, p.x, p.y - 0.8, p.r * 1.7, p.r * 0.8)
+    for (const p of puffs) blob(c, body, p.x + 1.4, p.y + 0.8, p.r * 1.66, p.r * 0.8)
+    c.fillStyle = shade(c, 0, y, 0, y + 14, body, `${body}00`)
+    c.fillRect(0, y, DEEP_W, 14)
+  }
+}
+
 type Sort = 'bare' | 'mill' | 'light' | 'crystal' | 'works'
 const TOPS: Readonly<Record<Sort, string>> = { bare: P.isleLit, mill: P.meadow, light: P.shore, crystal: P.crystal, works: P.worksLit }
 /** A far island: a flat top, rock that ends in a point, and on four of them a piece of a world Pip has come through. */
@@ -154,6 +171,7 @@ export const CROWN_LAYERS: readonly SceneLayer[] = [
   { name: 'isles', factor: 0.09, width: ISLE_W, blur: 0.6, ...DRY, paint: paintIsles },
   { name: 'sea', factor: 0.13, width: SEA_W, blur: 0.5, ...DRY, drift: 0.015, paint: paintSea },
   { name: 'palace', factor: 0.28, width: PALACE_W, blur: 0.35, ...DRY, paint: paintPalace },
+  { name: 'deep', factor: 0.36, width: DEEP_W, blur: 0.4, fadeFrom: VIEW_H, fadeTo: VIEW_H + 1, paint: paintDeep },
   { name: 'near', factor: 0.42, width: NEAR_W, blur: 0.4, ...DRY, drift: 0.02, paint: paintNear },
 ]
 

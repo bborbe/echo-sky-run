@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: the first part of World 5's look, Crown of Hours, in the unlisted room `?level=test-crown`: an evening sky with a standing sun in half a dial, dark blue lacquer ground under an ivory ledge, and an Echo who wears a rim of night, so that he is found at once before the light sky, also while he fades. No level uses it yet, and no other world changes.
+- feat: the first part of World 5's look, Crown of Hours, in the unlisted room `?level=test-crown`: an evening sky with a standing sun in half a dial, five palace fronts, dark blue lacquer ground inlaid with gold under an ivory ledge, pits that sink into dusk, a sunlit hall, and an Echo who wears a rim of night, so that he is found at once before the light sky, also while he fades. No level uses it yet, and no other world changes.
 
 ## v0.44.0
 

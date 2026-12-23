@@ -5,13 +5,13 @@
 //
 // One character per tile: '.' empty, '#' solid, '=' one-way board, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign,
 // 'c' Relic Coin, 's' Echo switch, 'D' its gate.
-import type { CrownKit } from '../art-kit.ts'
+import type { CrownKit, HallWindow } from '../art-kit.ts'
 
 const COLS = 220
 const ROWS = 22
 export const FLOOR = 18
 /** Where each thing stands, for who takes its picture. */
-export const PLACES = { step: [12, 18], board: [22, 26], pit: [30, 34], terrace: [40, 54], hold: 60, gate: 66, far: [76, 80], high: [90, 100] } as const
+export const PLACES = { step: [12, 18], board: [22, 26], pit: [30, 34], terrace: [40, 54], hold: 60, gate: 66, far: [76, 80], high: [90, 100], hall: [108, 150], fence: 131, drop: [142, 145], last: [172, 177] } as const
 const P = PLACES
 
 function buildRows(): readonly string[] {
@@ -42,9 +42,18 @@ function buildRows(): readonly string[] {
   fill(P.gate, P.gate, 0, FLOOR - 4)
   put('D', P.gate)
 
-  // Open terraces to the end.
+  // Open terraces, and between them a hall of the palace: a fence that leaves the way under it free, and a pit.
   fill(P.far[0], P.far[1], FLOOR, ROWS - 1, '.')
   fill(P.high[0], P.high[1], FLOOR - 3, FLOOR - 1)
+  fill(P.hall[0], P.hall[1], 0, FLOOR - 12)
+  for (const col of P.hall) fill(col, col, 0, FLOOR - 5)
+  fill(P.fence, P.fence, FLOOR - 11, FLOOR - 5)
+  fill(P.drop[0], P.drop[1], FLOOR, ROWS - 1, '.')
+  put('C', 153)
+  fill(162, 171, FLOOR - 2, FLOOR - 1)
+  fill(P.last[0], P.last[1], FLOOR, ROWS - 1, '.')
+  fill(P.last[0] + 1, P.last[1] - 1, FLOOR - 4, FLOOR - 4, '=')
+  fill(190, 199, FLOOR - 1)
   put('F', COLS - 6)
   return grid.map((row) => row.join(''))
 }
@@ -52,6 +61,27 @@ function buildRows(): readonly string[] {
 /** The rows the test-room loader reads. */
 export const LEVEL_ROWS = buildRows()
 
-const ART_KIT: CrownKit = { name: 'crown-of-hours', horizon: { sink: 0.06 } }
+const arch = (col: number, tiles = 4): HallWindow => ({ col, row: FLOOR - 9.4, tiles, height: 6.2, arch: true })
+const ART_KIT: CrownKit = {
+  name: 'crown-of-hours',
+  horizon: { sink: 0.06 },
+  halls: [
+    {
+      fromCol: P.hall[0], toCol: P.hall[1], fromRow: FLOOR - 11, toRow: ROWS - 1,
+      posts: [111, 118, 125, 138, 147.6],
+      windows: [arch(112.5), arch(119.5), arch(126.4, 3.4), arch(133, 3.6), arch(140.6, 5)],
+    },
+  ],
+  fences: [{ fromCol: P.fence, toCol: P.fence, fromRow: FLOOR - 11, toRow: FLOOR - 5 }],
+  decor: [
+    { kind: 'banner', col: 118, row: FLOOR - 10.4, height: 44 },
+    { kind: 'banner', col: 138, row: FLOOR - 10.4, height: 44 },
+    { kind: 'clock', col: 129.2, row: FLOOR - 8.6, reach: 13 },
+    { kind: 'plaque', col: 121.5, row: FLOOR - 2.4 },
+    { kind: 'hourglass', col: 116.4, floorRow: FLOOR },
+    { kind: 'hourglass', col: 95, floorRow: FLOOR - 3 },
+    { kind: 'hourglass', col: 185, floorRow: FLOOR },
+  ],
+}
 
 export const LEVEL_META = { id: 'test-crown', name: 'CROWN OF HOURS', artKit: ART_KIT } as const

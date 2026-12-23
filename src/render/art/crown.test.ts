@@ -4,6 +4,7 @@ import { createSim } from '../../game/sim.ts'
 import { artKitFor, type CrownKit } from '../../levels/art-kit.ts'
 import { LEVEL_CATALOGUE } from '../../levels/catalogue.ts'
 import { TEST_ROOMS, findTestRoom } from '../../levels/test-rooms.ts'
+import { FLOOR, PLACES } from '../../levels/test/test-crown.level.ts'
 import { TILE } from '../../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { BLINK, RIM, rimOf } from '../crown-draw.ts'
@@ -13,7 +14,7 @@ import { Juice } from '../juice.ts'
 import { HAZE_TOP } from '../parallax.ts'
 import { Pixels, installPixelCanvas } from '../pixel-canvas.ts'
 import { WorldPainter, bakeSprites, kitGrid, type WorldState } from '../world.ts'
-import { BOARD_H, isCrown } from './crown.ts'
+import { BOARD_H, BRACKET_H, isCrown, isCrownDecorIndex, pitsOf } from './crown.ts'
 import { ECHO_PLATFORM, ghostMask } from './fx.ts'
 import { CROWN_PAINT, CROWN_TERRAIN, CROWN_THEME, INK, paletteFor } from './palette.ts'
 import { PIP_SMALL } from './pip.ts'
@@ -32,7 +33,7 @@ const grey = (hex: string): number => {
   const [r, g, b] = channels(hex)
   return 0.299 * r + 0.587 * g + 0.114 * b
 }
-const { night, ...SCENERY } = CROWN_PAINT
+const { night, deep: _deep, deeper: _deeper, deepest: _deepest, pit: _pit, ...SCENERY } = CROWN_PAINT
 
 describe('the Echo before the evening sky', () => {
   it('has no blue behind him: he is the one cool thing in the picture', () => {
@@ -87,8 +88,10 @@ describe('the sky over the Crown', () => {
     })
   })
 
-  it('leaves a pit empty: every strip is gone at the haze line', () => {
-    for (const layer of CROWN_LAYERS) expect(layer.fadeTo, layer.name).toBeLessThanOrEqual(HAZE_TOP)
+  it('leaves nothing in a pit but the dusk, which gets darker on the way down', () => {
+    for (const layer of CROWN_LAYERS) if (layer.name !== 'deep') expect(layer.fadeTo, layer.name).toBeLessThanOrEqual(HAZE_TOP)
+    const down = [CROWN_PAINT.cloudDeep, CROWN_PAINT.deep, CROWN_PAINT.deeper, CROWN_PAINT.deepest, CROWN_PAINT.pit].map(grey)
+    for (let i = 1; i < down.length; i++) expect(down[i]).toBeLessThan(down[i - 1] - 15)
   })
 
   it('moves nothing but clouds and rays', () => {
@@ -106,28 +109,69 @@ describe('the sky over the Crown', () => {
 })
 
 describe('the ground of the Crown', () => {
+  const map = parseLevel(findTestRoom(ID)!.rows)
+  const { grid, colours } = kitGrid(map, kit(), paletteFor(ID))
+  const value = (x: number, y: number): number => grid.data[y * grid.w + x]
+  const fenced = (col: number, row: number): boolean => (kit().fences ?? []).some((f) => col >= f.fromCol && col <= f.toCol && row >= f.fromRow && row <= f.toRow)
+
   it('fills every solid, and marks what Pip can stand on with the bright line and nothing else', () => {
-    const map = parseLevel(findTestRoom(ID)!.rows)
-    const { grid, colours } = kitGrid(map, kit(), paletteFor(ID))
     const wrong: string[] = []
     let tops = 0
     for (let row = 0; row < map.rows; row++) {
       for (let col = 0; col < map.cols; col++) {
         const ch = tileAt(map, col, row)
-        const at = (x: number, y: number): string => colours[grid.data[(row * TILE + y) * grid.w + col * TILE + x]]
-        if (!isSolid(ch) && !isOneWay(ch)) {
-          for (let i = 0; i < TILE * TILE; i++) if (grid.data[(row * TILE + (i >> 4)) * grid.w + col * TILE + (i & 15)] !== 0) wrong.push(`${col},${row} is open but painted`)
-          continue
-        }
+        if ((!isSolid(ch) && !isOneWay(ch)) || fenced(col, row)) continue
         const top = row > 0 && !isSolid(tileAt(map, col, row - 1))
-        if (at(8, 1) !== CROWN_TERRAIN.lip === top) wrong.push(`${col},${row} ${top ? 'has no' : 'has a'} bright line`)
+        if ((colours[value(col * TILE + 8, row * TILE + 1)] === CROWN_TERRAIN.lip) !== top) wrong.push(`${col},${row} ${top ? 'has no' : 'has a'} bright line`)
         if (top) tops++
         const deep = isSolid(ch) ? TILE : BOARD_H
-        for (let y = 0; y < deep; y++) if (grid.data[(row * TILE + y) * grid.w + col * TILE + 8] === 0) wrong.push(`${col},${row} is bare at ${y}`)
+        for (let y = 0; y < deep; y++) {
+          for (let x = 0; x < TILE; x++) {
+            const v = value(col * TILE + x, row * TILE + y)
+            if (v === 0 || isCrownDecorIndex(v)) wrong.push(`${col},${row} is bare`)
+          }
+        }
       }
     }
     expect([...new Set(wrong)].slice(0, 5)).toEqual([])
     expect(tops).toBeGreaterThan(150)
+  })
+
+  it('paints nothing in the open that has a solid’s colour but the brackets of a board', () => {
+    const wrong: string[] = []
+    for (let row = 0; row < map.rows; row++) {
+      for (let col = 0; col < map.cols; col++) {
+        const ch = tileAt(map, col, row)
+        if (isSolid(ch)) continue
+        const from = isOneWay(ch) ? BOARD_H + BRACKET_H : 0
+        for (let y = from; y < TILE; y++) for (let x = 0; x < TILE; x++) if (value(col * TILE + x, row * TILE + y) !== 0 && !isCrownDecorIndex(value(col * TILE + x, row * TILE + y))) wrong.push(`${col},${row}`)
+        // No bright line under a board: a bracket is no step.
+        if (isOneWay(ch)) for (let y = BOARD_H; y < TILE; y++) for (let x = 0; x < TILE; x++) if (colours[value(col * TILE + x, row * TILE + y)] === CROWN_TERRAIN.lip) wrong.push(`${col},${row} bracket`)
+      }
+    }
+    expect([...new Set(wrong)].slice(0, 5)).toEqual([])
+  })
+
+  it('shows what lies behind a fence between its bars, and bars all the way', () => {
+    const [f] = kit().fences!
+    for (let y = f.fromRow * TILE; y < (f.toRow + 1) * TILE; y++) {
+      const row = Array.from({ length: TILE }, (_, x) => value(f.fromCol * TILE + x, y))
+      expect(row.some((v) => v !== 0 && !isCrownDecorIndex(v)), `bars at ${y}`).toBe(true)
+    }
+    const between = value(f.fromCol * TILE + 7, (f.fromRow + 1) * TILE + 4)
+    expect(between === 0 || isCrownDecorIndex(between)).toBe(true)
+  })
+
+  it('finds every pit from edge to edge, and leaves no wall of a hall in it', () => {
+    const pits = pitsOf(map)
+    expect(pits.map((p) => [p.x / TILE, (p.x + p.w) / TILE - 1])).toEqual([PLACES.pit, PLACES.far, PLACES.drop, PLACES.last].map(([from, to]) => [from, to]))
+    for (const p of pits) {
+      expect(p.y).toBe(FLOOR * TILE)
+      for (let y = p.y; y < p.y + p.h; y += 5) for (let x = p.x; x < p.x + p.w; x += 3) expect(value(x, y)).toBe(0)
+    }
+    // Between two floors of different height it begins at the lower one, and a hole under a roof is no less a pit.
+    expect(pitsOf(parseLevel(['....', '#...', '#..#', '#..#']))).toEqual([{ x: 16, y: 32, w: 32, h: 32 }])
+    expect(pitsOf(parseLevel(['#...', '....', '####']))).toEqual([])
   })
 })
 

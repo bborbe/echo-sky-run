@@ -783,6 +783,12 @@ export const CROWN_PAINT = {
   sail: '#C46468',
   lamp: '#FFF2CC',
 
+  // under the clouds: the evening sinks into dusk, so a pit is deep at first sight
+  deepLit: '#B58295',
+  deep: '#8F6385',
+  deeper: '#6A4A74',
+  deepest: '#4A3560',
+
   // the palace, seen through the haze
   stone: '#D2A09E',
   stoneLit: '#F3CDAE',
@@ -797,8 +803,36 @@ export const CROWN_PAINT = {
   face: '#FFF1D2',
   numeral: '#6E4866',
 
+  /** The dusk that fills a pit. */
+  pit: '#2E2148',
+
   /** The piece of night an Echo brings with him. */
   night: '#2A2C6A',
+} as const
+
+/** Inside the palace: rose stone in evening light, ivory frames, velvet and gold. None of it is as dark as a solid's edge. */
+export const CROWN_DECOR = {
+  wall: '#D2AB9E',
+  wallLit: '#E6C4A8',
+  wallSeam: '#C49A94',
+  panel: '#B78C8E',
+  panelLit: '#CFA598',
+  panelSeam: '#A2788A',
+  post: '#CBA196',
+  postLit: '#F0D4B2',
+  postShade: '#AB8088',
+  frame: '#F3DCBA',
+  frameShade: '#B98F92',
+  mullion: '#85607A',
+  gilt: '#DDA850',
+  giltLit: '#FBDB92',
+  giltShade: '#AA7844',
+  velvet: '#9C2540',
+  velvetLit: '#BE4456',
+  velvetShade: '#741A34',
+  ivory: '#FBEBCB',
+  ink: '#6E4866',
+  sand: '#E9BE6E',
 } as const
 
 /** Crown of Hours' solids: dark lacquer under an ivory ledge. `lip` is the one bright line: it marks what Pip can stand on. */

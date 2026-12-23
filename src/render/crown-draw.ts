@@ -4,6 +4,8 @@
 // edge, his platform's and his timer ring's, and gone a few pixels further out. Inside it his glass lets less of the sky
 // through. His own shape and colours are the same as in every other world.
 
+import type { TileMap } from '../physics/tilemap.ts'
+import { pitsOf, type Pit } from './art/crown.ts'
 import { ECHO_PLATFORM, RING_SIZE } from './art/fx.ts'
 import { CLEAR, type Mask } from './art/mask.ts'
 import { CROWN_PAINT as P } from './art/palette.ts'
@@ -46,7 +48,22 @@ export function rimOf(ghost: Mask): { readonly rows: readonly (readonly (number 
   return { rows, foot }
 }
 
+/** The dusk that fills a pit: nothing at its edge, nearly night at its foot, and darker along both walls. */
+const PIT_STOPS: readonly (readonly [number, string])[] = [[0, '00'], [0.25, '3C'], [0.6, '9C'], [1, 'E0']]
+
 export class CrownArt {
+  private readonly pits = new WeakMap<TileMap, readonly { readonly pit: Pit; readonly dusk: HTMLCanvasElement }[]>()
+
+  /** The dusk in the level's pits: whatever the camera shows behind one, it gets dark on the way down. */
+  drawPits(ctx: Ctx, map: TileMap, viewW: number, camX: number): void {
+    let pits = this.pits.get(map)
+    if (pits === undefined) {
+      pits = pitsOf(map).map((pit) => ({ pit, dusk: paintDusk(pit) }))
+      this.pits.set(map, pits)
+    }
+    for (const { pit, dusk } of pits) if (pit.x < camX + viewW && pit.x + pit.w > camX) ctx.drawImage(dusk, pit.x, pit.y)
+  }
+
   private readonly rims = new Map<string, { readonly canvas: HTMLCanvasElement; readonly foot: number }>()
 
   /** The rim of an Echo whose platform's top middle is at (x, y); `key` names the ghost's pose and side. */
@@ -59,6 +76,31 @@ export class CrownArt {
     }
     ctx.drawImage(rim.canvas, Math.round(x - rim.canvas.width / 2), y - rim.foot)
   }
+}
+
+function paintDusk({ w, h }: Pit): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const c = canvas.getContext('2d')
+  if (!c) throw new Error('no 2d context')
+  const fall = c.createLinearGradient(0, 0, 0, h)
+  for (const [stop, alpha] of PIT_STOPS) fall.addColorStop(stop, `${P.pit}${alpha}`)
+  c.fillStyle = fall
+  c.fillRect(0, 0, w, h)
+  // The walls throw a shadow in, wider the deeper it lies.
+  const steps = Math.floor(h / 4)
+  for (let i = 1; i < steps; i++) {
+    const reach = Math.min(w / 3, 3 + (i / steps) * 13)
+    for (const [from, to] of [[0, reach], [w, w - reach]] as const) {
+      const side = c.createLinearGradient(from, 0, to, 0)
+      side.addColorStop(0, `${P.pit}80`)
+      side.addColorStop(1, `${P.pit}00`)
+      c.fillStyle = side
+      c.fillRect(Math.min(from, to), i * 4, reach, 4)
+    }
+  }
+  return canvas
 }
 
 function paintRim(rows: readonly (readonly (number | null)[])[]): HTMLCanvasElement {
