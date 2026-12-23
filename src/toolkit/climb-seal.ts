@@ -14,20 +14,30 @@
  * warp, a well, cargo, a boss — means no proof, and the search's `inconclusive` stands.
  */
 
+import { PISTON_EXTEND_PX, PISTON_H, PISTON_W } from '../game/props.ts'
 import type { SimRules } from '../game/sim.ts'
 import { SUPER_H, TILE } from '../physics/constants.ts'
 import { DOOR_TILES_H, findCheckpoints, findTile, findTiles, GOAL, isOneWay, isSolid, SPAWN, tileAt, type TileMap } from '../physics/tilemap.ts'
 import type { ReachTarget } from './reachability.ts'
 
-/** Cells Pip climbs from a floor. The best real jump lifts his feet under 5.4 (`climb-seal.test.ts`). */
+/**
+ * Cells Pip climbs from a floor. The best real jump lifts his feet under 5.4 (`climb-seal.test.ts`).
+ *
+ * Known gap: a second jump from an exact top — a windmill tread's crest or a piston head at full
+ * stretch — lifts him 110.31 px (6.89 tiles) above it, with a Super head of 26 px on top. Only a
+ * one-way top (`=`) gets the higher climb below; giving the same climb to the windmill's and the
+ * piston's cells made the retired old 1-3 lose its proof, so the windmill tread and the piston head
+ * are NOT covered here: a proof on a map with either device may be false.
+ */
 export const CLIMB_TILES = 6
 
 /**
  * Cells the generous Pip climbs from a one-way top (`=`). Rising through a one-way top with his feet
- * on its edge counts as grounded, so he can jump again inside the coyote window: the measured rise
- * above a `=` is 108.25 px, 6.77 tiles (`climb-seal.test.ts`), which the open-floor climb of 6 does
- * not cover. One tile more (7) is above that rise, and the extra tile is also what covers a grown
- * Pip's 26 px head (SUPER_H) over the one row `targetCells` adds under a target.
+ * on its edge counts as grounded, so he can jump again inside the coyote window. The largest rise
+ * measured above an exact top is 110.31 px (6.89 tiles; 108.25 px in the run of `climb-seal.test.ts`),
+ * which the open-floor climb of 6 does not cover. Seven tiles (112 px) is above that rise, and the
+ * extra tile is also what covers a grown Pip's 26 px head (SUPER_H) over the one row `targetCells`
+ * adds under a target.
  */
 export const ONEWAY_CLIMB_TILES = CLIMB_TILES + 1
 
@@ -44,9 +54,24 @@ const COVERED_TILES = new Set('.#=?FSCfiHXsDdc><ABmpPqQ')
 /** Rules that only change the Echo, which these proofs never use. */
 const COVERED_RULES = new Set(['oneEcho', 'momentumEcho', 'echoBudget', 'echoLifeF', 'echoByRunKey'])
 
+/**
+ * How close two pistons may stand and still get no proof: the rod's own width sideways (`PISTON_W`,
+ * 2 columns), and its body plus full stroke and two rows vertically (`PISTON_H + PISTON_EXTEND_PX`
+ * is 5 rows, plus 2). `stepPistons` carries a rider with NO_BOXES, so a rising head lifts Pip into
+ * the body of a second, sinking piston, and the next sideways step snaps him to the far edge of that
+ * 32 px body even through a wall inside its columns; two rods that can meet around one Pip are not
+ * modelled.
+ */
+const PISTON_PAIR_COLS = PISTON_W
+const PISTON_PAIR_ROWS = PISTON_H + PISTON_EXTEND_PX + 2 * TILE
+
 /** True when the flood is known to cover everything in this level, with `also` the caller's own tiles. */
 export function covered(map: TileMap, rules: SimRules, also = ''): boolean {
   if (Object.entries(rules).some(([rule, value]) => Boolean(value) && !COVERED_RULES.has(rule))) return false
+  const rods = [...'pPqQ'].flatMap((ch) => findTiles(map, ch))
+  if (rods.some((a, i) => rods.some((b, j) => i !== j && Math.abs(a.x - b.x) <= PISTON_PAIR_COLS && Math.abs(a.y - b.y) <= PISTON_PAIR_ROWS))) {
+    return false
+  }
   return map.tiles.every((row) => [...row].every((ch) => COVERED_TILES.has(ch) || also.includes(ch)))
 }
 

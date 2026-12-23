@@ -258,3 +258,70 @@ describe('the door seal refuses the tiles and rules that move Pip and it does no
     }
   })
 })
+
+/** An input run written as RLE tokens: L/R left/right, h jump held, J jump pressed, . nothing. */
+function replayRle(run: string): SimInput[] {
+  const out: SimInput[] = []
+  for (const [, keys, n] of run.matchAll(/([^0-9]+)(\d+)/g)) {
+    const input: SimInput = { ...IDLE, left: keys.includes('L'), right: keys.includes('R'), jump: keys.includes('h'), jumpPressed: keys.includes('J') }
+    for (let i = 0; i < Number(n); i++) out.push(input)
+  }
+  return out
+}
+
+function playRun(rows: readonly string[], run: string): { goal: boolean; deaths: number } {
+  const sim = createSim(parseLevel(rows), undefined, {})
+  for (const input of replayRle(run)) {
+    if (sim.goalReached) break
+    stepSim(sim, input)
+  }
+  return { goal: sim.goalReached, deaths: sim.deaths }
+}
+
+/** A midpoint flag on the floor above a shut door, under a one-tile ceiling (finding 1). */
+const GROW_DOWN = ['##############', '#.......C#####', '#........#####', '#............#', '#sS.....D...F#', '##############']
+
+/** Two pistons three rows apart whose carry meets inside a wall with a door and a far switch (finding 4). */
+function pistonStackDoor(): string[] {
+  const n = 16
+  const grid = Array.from({ length: n }, () => Array<string>(16).fill('#'))
+  const rB = 6
+  const rA = rB + 1 + 3 + 1
+  for (let r = 1; r <= rA; r++) for (let c = 1; c <= 8; c++) grid[r]![c] = '.'
+  for (let r = rB - 4; r <= rB - 2; r++) grid[r]![9] = '.'
+  for (let r = rB; r <= rA; r++) for (let c = 10; c <= 14; c++) grid[r]![c] = '.'
+  grid[rB]![8] = 'p'
+  grid[rA]![7] = 'q'
+  grid[rA]![1] = 'S'
+  grid[rA]![14] = 'F'
+  grid[rA]![8] = 'C'
+  for (let r = rA - 2; r <= rA; r++) grid[r]![9] = '.'
+  grid[rA]![9] = 'D'
+  grid[rA]![2] = 's'
+  return grid.slice(0, rA + 2).map((row) => row.join(''))
+}
+
+const PISTON_STACK_RUN =
+  'R77 h6 hJ1 h1 hJ2 LR4 R19 LR5 LRh2 LRhJ2 LRh2 Lh2 LhJ1 Lh1 LhJ1 Lh2 LhJ2 Lh2 LhJ3 R25 .18 Rh1 RhJ1 Rh4 RhJ1 Rh2 RhJ1 Rh1 RhJ1 Rh1 RhJ1 Rh2 h2 hJ2 h2 hJ2 h3 hJ1 ' +
+  'LR3 LhJ1 Lh1 LhJ1 L1 Lh3 LhJ3 Lh3 L1 LR3 R21 LR13 RhJ1 Rh2 RhJ1 Rh6 RhJ1 Rh2 RhJ4 Rh2 RhJ2 Rh7 RhJ1 Rh3 L1 LR7 L5 .1 L3 R2 .27 L6 R35'
+
+describe('the door seal and the second review', () => {
+  it('refuses a Super Pip growing down into a shut door from a one-tile ceiling (finding 1)', () => {
+    const growDown = 'L33 RhJ1 Rh1 RhJ2 Rh1 RhJ1 Rh2 RhJ1 LRh1 LRhJ2 LRh1 R11 h1 hJ1 h2 hJ2 h2 hJ2 h1 R15 .20 Rh1 RhJ1 Rh4 RhJ1 Rh2 RhJ1 Rh1 RhJ1 Rh1 RhJ1 Rh2 L1 .38 R40'
+    const variants: [string, string[]][] = [
+      ['door', GROW_DOWN],
+      ['latched door', GROW_DOWN.map((row) => row.replace('D', 'd'))],
+      ['two doors', ['##############', '#.......C#####', '#.........####', '#............#', '#sS.....DD..F#', '##############']],
+    ]
+    for (const [name, rows] of variants) {
+      expect(proveDoorSealed(parseLevel(rows), { kind: 'goal' }, {}), name).toBeNull()
+      expect(playRun(rows, growDown), name).toEqual({ goal: true, deaths: 0 })
+    }
+  })
+
+  it('refuses two pistons within 2 columns and 7 rows that carry Pip through a door wall (finding 4)', () => {
+    const rows = pistonStackDoor()
+    expect(proveDoorSealed(parseLevel(rows), { kind: 'goal' }, {})).toBeNull()
+    expect(playRun(rows, PISTON_STACK_RUN)).toEqual({ goal: true, deaths: 0 })
+  })
+})

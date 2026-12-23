@@ -280,3 +280,53 @@ describe('the proofs refuse the tiles and rules that move Pip and they do not mo
     for (const tile of 'R~jTUVWK') expect(proveClimbSealed(parseLevel(tileRoom(tile)), GOAL, {}), tile).toBeNull()
   })
 })
+
+/** An input run written as RLE tokens: L/R left/right, h jump held, J jump pressed, . nothing. */
+function replayRle(run: string): SimInput[] {
+  const out: SimInput[] = []
+  for (const [, keys, n] of run.matchAll(/([^0-9]+)(\d+)/g)) {
+    const input: SimInput = { ...IDLE, left: keys.includes('L'), right: keys.includes('R'), jump: keys.includes('h'), jumpPressed: keys.includes('J') }
+    for (let i = 0; i < Number(n); i++) out.push(input)
+  }
+  return out
+}
+
+/** Two pistons three rows apart whose carry meets inside a wall: Pip is snapped through it (finding 4). */
+function pistonStack(door: boolean): string[] {
+  const n = 16
+  const grid = Array.from({ length: n }, () => Array<string>(16).fill('#'))
+  const rB = 6
+  const rA = rB + 1 + 3 + 1
+  for (let r = 1; r <= rA; r++) for (let c = 1; c <= 8; c++) grid[r]![c] = '.'
+  for (let r = rB - 4; r <= rB - 2; r++) grid[r]![9] = '.'
+  for (let r = rB; r <= rA; r++) for (let c = 10; c <= 14; c++) grid[r]![c] = '.'
+  grid[rB]![8] = 'p'
+  grid[rA]![7] = 'q'
+  grid[rA]![1] = 'S'
+  grid[rA]![14] = 'F'
+  grid[rA]![8] = 'C'
+  if (door) {
+    for (let r = rA - 2; r <= rA; r++) grid[r]![9] = '.'
+    grid[rA]![9] = 'D'
+    grid[rA]![2] = 's'
+  }
+  return grid.slice(0, rA + 2).map((row) => row.join(''))
+}
+
+const PISTON_STACK_RUN =
+  'R77 h6 hJ1 h1 hJ2 LR4 R19 LR5 LRh2 LRhJ2 LRh2 Lh2 LhJ1 Lh1 LhJ1 Lh2 LhJ2 Lh2 LhJ3 R25 .18 Rh1 RhJ1 Rh4 RhJ1 Rh2 RhJ1 Rh1 RhJ1 Rh1 RhJ1 Rh2 h2 hJ2 h2 hJ2 h3 hJ1 ' +
+  'LR3 LhJ1 Lh1 LhJ1 L1 Lh3 LhJ3 Lh3 L1 LR3 R21 LR13 RhJ1 Rh2 RhJ1 Rh6 RhJ1 Rh2 RhJ4 Rh2 RhJ2 Rh7 RhJ1 Rh3 L1 LR7 L5 .1 L3 R2 .27 L6 R35'
+
+describe('the no-Echo climb seal and the second review', () => {
+  it('refuses two pistons within 2 columns and 7 rows that carry Pip through a wall (finding 4)', () => {
+    const map = parseLevel(pistonStack(false))
+    expect(proveClimbSealed(map, GOAL, {})).toBeNull()
+    const sim = createSim(map, undefined, {})
+    for (const input of replayRle(PISTON_STACK_RUN)) {
+      if (sim.goalReached) break
+      stepSim(sim, input)
+    }
+    expect([sim.goalReached, sim.deaths]).toEqual([true, 0])
+  })
+
+})

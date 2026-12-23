@@ -7,7 +7,8 @@
  * column he touches. Every door is open except those that could seal the target: a group of touching
  * doors stays shut only while no switch is within a player box plus a frame of any of them, no death
  * or spawn puts him inside it, the flood reaches neither the cell under the door (a grown Pip's head
- * or a piston's carry opens it from there) nor, with a piston on the map, the cell over it, and — for
+ * or a piston's carry opens it from there) nor the cell over it (a Pip growing down from a low
+ * ceiling or pressed down by a piston opens it from there), and — for
  * a latched door, which is open to a Pip on its right — he reaches neither the cells right of it nor,
  * with anything further right in reach, the cell over or under it. Groups that fail are opened and
  * the flood runs again until nothing changes.
@@ -127,16 +128,15 @@ export function proveDoorSealed(map: TileMap, target: ReachTarget, rules: SimRul
     //  - the cell under the door: a Super Pip standing there (grown on a midpoint flag or a Mushroom)
     //    has his 26 px head in the door's bottom row, and a rising piston carries or lifts him into it
     //    without looking at doors (`stepPistons` passes NO_BOXES);
-    //  - with any piston on the map, the cell over the door: a descending head presses a Pip standing
-    //    on the door down into it the same way.
-    const hasPiston = map.tiles.some((row) => /[pPqQ]/.test(row))
+    //  - the cell over the door: `setTier` slides a growing Pip down into the door when the ceiling is
+    //    low, and a descending piston head presses a Pip standing on the door down into it.
     const doorColumn = (door: (typeof doors)[number]): { col: number; top: number; bottom: number } => {
       const rows = cellsOf(door).map((cell) => cell.row)
       return { col: door.x / TILE, top: Math.min(...rows), bottom: Math.max(...rows) }
     }
     const pokesIn = (door: (typeof doors)[number]): boolean => {
       const { col, top, bottom } = doorColumn(door)
-      return reached.has(cellKey(col, bottom + 1)) || (hasPiston && reached.has(cellKey(col, top - 1)))
+      return reached.has(cellKey(col, bottom + 1)) || reached.has(cellKey(col, top - 1))
     }
     const still = shut.filter((group) => !group.some((door) => pokesIn(door) || (door.latches && openFromRight(door))))
     if (still.length < shut.length) {
