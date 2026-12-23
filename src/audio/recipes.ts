@@ -118,6 +118,9 @@ export const CLOCK_EVENTS = ['clock-tick', 'clock-last', 'door-shut', 'bat-crash
  */
 export const REFLECTION_EVENTS = ['slime-warn', 'slime-leap', 'slime-land', 'plate-down', 'plate-up', 'gate-open', 'gate-shut'] as const
 
+/** 3-4: its bats set off, set out for home and are back; the wall has gone over the ghost; the last door opens, and the sun comes up. */
+export const CATHEDRAL_EVENTS = ['bats-leave', 'bats-wake', 'bats-home', 'slab-pass', 'sun-door', 'sun-rise'] as const
+
 /** Brasswater Harbour: the Crate-Crab's snap, the Hook-Gull's dive, a bell buoy, and a landing in the shallows. */
 export const HARBOUR_EVENTS = ['crate-crab-snap', 'hook-gull-dive', 'buoy', 'splash'] as const
 
@@ -134,6 +137,7 @@ export type SoundEvent =
   | (typeof SEED_EVENTS)[number]
   | (typeof CLOCK_EVENTS)[number]
   | (typeof REFLECTION_EVENTS)[number]
+  | (typeof CATHEDRAL_EVENTS)[number]
   | (typeof HARBOUR_EVENTS)[number]
   | (typeof WAY_EVENTS)[number]
 
@@ -221,6 +225,12 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'plate-up': 'plate-up',
   'gate-open': 'gate-open',
   'gate-shut': 'gate-shut',
+  'bats-leave': 'bats-leave',
+  'bats-wake': 'bats-wake',
+  'bats-home': 'bats-home',
+  'slab-pass': 'slab-pass',
+  'sun-door': 'sun-door',
+  'sun-rise': 'sun-rise',
   'crate-crab-snap': 'crate-crab-snap',
   'hook-gull-dive': 'hook-gull-dive',
   buoy: 'buoy',
@@ -796,6 +806,45 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'square', at: 0.34, dur: 0.02, freq: 980, gain: 0.14, decay: 0.02, sustain: 0, lowpass: 4000 },
   ],
 
+  // --- 3-4, the cathedral
+  // The bats set off: two wings of leather and a rush of air that falls with them.
+  'bats-leave': [
+    { wave: 'noise', at: 0, dur: 0.05, freq: 0, gain: 0.32, attack: 0.004, decay: 0.045, sustain: 0, lowpass: 1500, seed: 211 },
+    { wave: 'noise', at: 0.08, dur: 0.3, freq: 2600, freqEnd: 700, gain: 0.3, attack: 0.05, decay: 0.1, sustain: 0.5, release: 0.12, highpass: 300, lowpass: 3000, seed: 223 },
+    { wave: 'triangle', at: 0.06, dur: 0.24, freq: 1250, freqEnd: 420, gain: 0.16, attack: 0.02, decay: 0.2, sustain: 0 },
+  ],
+  // They set out for home: two thin calls that rise, the second higher.
+  'bats-wake': [
+    { wave: 'triangle', at: 0, dur: 0.08, freq: 1500, freqEnd: 2100, gain: 0.26, attack: 0.004, decay: 0.08, sustain: 0 },
+    { wave: 'triangle', at: 0.13, dur: 0.1, freq: 1900, freqEnd: 2900, gain: 0.3, attack: 0.004, decay: 0.1, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.22, freq: 0, gain: 0.1, attack: 0.02, decay: 0.2, sustain: 0, highpass: 1200, lowpass: 4200, seed: 227 },
+  ],
+  // They are back in their place: claws on stone, and the wings fold.
+  'bats-home': [
+    { wave: 'square', at: 0, dur: 0.02, freq: 820, gain: 0.16, decay: 0.02, sustain: 0, lowpass: 2600 },
+    { wave: 'square', at: 0.045, dur: 0.02, freq: 690, gain: 0.16, decay: 0.02, sustain: 0, lowpass: 2600 },
+    { wave: 'noise', at: 0.05, dur: 0.12, freq: 0, gain: 0.34, attack: 0.01, decay: 0.11, sustain: 0, lowpass: 900, seed: 229 },
+  ],
+  // The wall has gone over the ghost: a glassy fifth that opens upwards.
+  'slab-pass': [
+    { wave: 'sine', at: 0, dur: 0.16, freq: hz(76), gain: 0.24, attack: 0.004, decay: 0.16, sustain: 0 },
+    { wave: 'sine', at: 0.08, dur: 0.34, freq: hz(83), gain: 0.26, attack: 0.004, decay: 0.34, sustain: 0 },
+  ],
+  // The last door opens: a low organ fifth swells up under the grind of the shutters.
+  'sun-door': [
+    { wave: 'saw', at: 0, dur: 0.62, freq: hz(41), gain: 0.2, attack: 0.06, decay: 0.08, sustain: 0.85, release: 0.14, lowpass: 900, lowpassEnv: 1600, detune: 6 },
+    { wave: 'saw', at: 0.05, dur: 0.57, freq: hz(48), gain: 0.16, attack: 0.08, decay: 0.08, sustain: 0.85, release: 0.14, lowpass: 1100, lowpassEnv: 1800, detune: 6 },
+    { wave: 'noise', at: 0, dur: 0.26, freq: 0, gain: 0.2, attack: 0.01, decay: 0.25, sustain: 0, lowpass: 700, seed: 233 },
+  ],
+  // The sun comes up: the same fifth as a full, bright chord, with glass ringing over it.
+  'sun-rise': [
+    { wave: 'saw', at: 0, dur: 0.6, freq: hz(53), gain: 0.13, attack: 0.02, decay: 0.1, sustain: 0.8, release: 0.18, lowpass: 1800, lowpassEnv: 3200, detune: 6 },
+    { wave: 'saw', at: 0, dur: 0.6, freq: hz(60), gain: 0.13, attack: 0.02, decay: 0.1, sustain: 0.8, release: 0.18, lowpass: 2000, lowpassEnv: 3200, detune: 6 },
+    { wave: 'saw', at: 0.03, dur: 0.57, freq: hz(69), gain: 0.12, attack: 0.02, decay: 0.1, sustain: 0.8, release: 0.18, lowpass: 2400, lowpassEnv: 3600, detune: 6 },
+    { wave: 'sine', at: 0.08, dur: 0.4, freq: hz(89), gain: 0.12, attack: 0.002, decay: 0.4, sustain: 0 },
+    { wave: 'sine', at: 0.17, dur: 0.4, freq: hz(93), gain: 0.11, attack: 0.002, decay: 0.4, sustain: 0 },
+    { wave: 'sine', at: 0.26, dur: 0.4, freq: hz(96), gain: 0.1, attack: 0.002, decay: 0.4, sustain: 0 },
+  ],
   // --- the Ferrier, a steam ferry with a captain's face
   // TOOT: a three-note steam whistle on G, the harbour track's key, with the breath of the steam in it.
   'ferry-toot': [
@@ -918,6 +967,7 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   ...SEED_EVENTS,
   ...CLOCK_EVENTS,
   ...REFLECTION_EVENTS,
+  ...CATHEDRAL_EVENTS,
   ...HARBOUR_EVENTS,
   ...WAY_EVENTS,
   ...LATER_RECIPES,

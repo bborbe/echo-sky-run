@@ -11,11 +11,12 @@ import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../g
 import { warpReady, type BossStatus, type SimInput, type SimState } from '../game/sim.ts'
 import { switchPressed } from '../game/switches.ts'
 import type { Echo } from '../echo/echo.ts'
-import { SWITCH_TIMED_DOOR_OPEN_F } from '../game/timed-door.ts'
+import { SWITCH_TIMED_DOOR_OPEN_F, type TimedDoor } from '../game/timed-door.ts'
 import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
-import type { ArtKit, GuardedWay } from '../levels/art-kit.ts'
+import type { ArtKit, CathedralArt, GuardedWay } from '../levels/art-kit.ts'
+import { BATS_WARN_F, pastDoor, shutterFollow, wallOver, wallPassed, windowFreeF } from '../levels/cathedral-cues.ts'
 import { wayHolder } from '../levels/guarded-way.ts'
-import { PLAYER_W } from '../physics/constants.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
 import type { SoundEvent } from './recipes.ts'
 
 /** Falling faster than this when Pip lands is a landing worth hearing; a step down is not. */
@@ -35,6 +36,7 @@ export interface RoomSounds {
   readonly batCrash?: boolean
   readonly liveSlimes?: boolean
   readonly weightGates?: boolean
+  readonly cathedral?: CathedralArt
 }
 const NO_ROOM_SOUNDS: RoomSounds = {}
 
@@ -112,6 +114,12 @@ function openSeedGates(sim: SimState): number {
   return open
 }
 
+/** The ghost a moving wall stands over right now. */
+function echoUnderWall(sim: SimState): Echo | null {
+  for (let i = 0; i < sim.walls.length; i++) for (let k = 0; k < sim.field.echoes.length; k++) if (wallOver(sim.walls[i], sim.field.echoes[k])) return sim.field.echoes[k]
+  return null
+}
+
 export class SoundWatcher {
   /** The events of the last step, in a fixed order. Reused: valid until the next `after`. */
   readonly events: SoundEvent[] = []
@@ -151,6 +159,13 @@ export class SoundWatcher {
   private taken = 0
   private seeds = 0
   private seedGates = 0
+  /** The cathedral before the step: how long its bats are still away, how far Pip is past the door, and the ghost under the wall. */
+  private batsFree = 0
+  private past = 0
+  private walled: Echo | null = null
+  /** The doors that have had their sunrise, and those that have come together behind him. */
+  private readonly risen = new WeakSet<TimedDoor>()
+  private readonly met = new WeakSet<TimedDoor>()
   /** The Echo that held the guarded way clear before the step, and the Echoes that have had their chime. */
   private holder: Echo | null = null
   private readonly rung = new WeakSet<Echo>()
@@ -202,6 +217,11 @@ export class SoundWatcher {
     this.seeds = takenSeeds(sim)
     this.seedGates = openSeedGates(sim)
     this.holder = this.wayHeld(sim)
+    if (this.room.cathedral !== undefined) {
+      this.batsFree = windowFreeF(this.room.cathedral.batWindow, sim.enemies.enemies)
+      this.past = pastDoor(this.room.cathedral.sunDoor, p.x)
+      this.walled = echoUnderWall(sim)
+    }
     if (sim.boss !== null) {
       const boss = sim.boss.status()
       this.fistsHits = boss.hitsLanded
@@ -225,11 +245,14 @@ export class SoundWatcher {
         const door = sim.timedDoors[i]
         if (door.switched !== true) continue
         const left = door.openUntil - sim.frames
-        const sound = left === SWITCH_TIMED_DOOR_OPEN_F ? 'echo-door'
-          : CLOCK_TICKS.includes(left) ? 'clock-tick' : CLOCK_LAST.includes(left) ? 'clock-last' : left === 0 ? 'door-shut' : null
+        // Opened again: its shutters can meet behind him once more.
+        if (left === SWITCH_TIMED_DOOR_OPEN_F) this.met.delete(door)
+        const sound = left === SWITCH_TIMED_DOOR_OPEN_F ? (room.cathedral === undefined ? 'echo-door' : 'sun-door')
+          : CLOCK_TICKS.includes(left) ? 'clock-tick' : CLOCK_LAST.includes(left) ? 'clock-last' : left === 0 && !this.met.has(door) ? 'door-shut' : null
         if (sound !== null && !out.includes(sound)) out.push(sound)
       }
     }
+    if (room.cathedral !== undefined) this.cathedralSounds(sim, room.cathedral, died, out)
     if (room.liveSlimes === true) {
       let warns = false
       let leaps = false
@@ -262,8 +285,43 @@ export class SoundWatcher {
         const t = (sim.frames + wall.phase) % MOVING_WALL_PERIOD_F
         if (t !== 0 && t !== MOVING_WALL_PERIOD_F / 2) continue
         if (Math.abs((t === 0 ? wall.maxX : wall.minX) + wall.w / 2 - px) > PISTON_EARSHOT_PX) continue
+        // In the cathedral it is heard by whoever has to get past it, and not on and on by whoever is past it already.
+        if (room.cathedral !== undefined && (px < wall.minX - 5 * TILE || px > wall.maxX + 3 * TILE)) continue
         out.push('slab-turn')
         break
+      }
+    }
+  }
+
+  /** The bats as one voice, the wall that lets go of the ghost, and the sun behind the door. */
+  private cathedralSounds(sim: SimState, spec: CathedralArt, died: boolean, out: SoundEvent[]): void {
+    if (died) return
+    const px = sim.player.x + PLAYER_W / 2
+    for (let i = 0; i < sim.enemies.enemies.length; i++) {
+      const e = sim.enemies.enemies[i]
+      if (e.kind !== 'glow-bat' || e.dead || e.batState !== 'dive' || e.batTimer !== 0 || Math.abs(e.x + e.w / 2 - px) > PISTON_EARSHOT_PX) continue
+      out.push('bats-leave')
+      break
+    }
+    const free = windowFreeF(spec.batWindow, sim.enemies.enemies)
+    if (Math.abs(spec.batWindow.col * TILE - px) <= PISTON_EARSHOT_PX && this.batsFree > 0) {
+      if (free <= BATS_WARN_F && this.batsFree > BATS_WARN_F) out.push('bats-wake')
+      else if (free === 0) out.push('bats-home')
+    }
+    const echo = this.walled
+    if (echo !== null && sim.field.echoes.includes(echo) && sim.walls.some((wall) => wallPassed(wall, echo)) && echoUnderWall(sim) !== echo) out.push('slab-pass')
+    const past = pastDoor(spec.sunDoor, sim.player.x)
+    if (past < 0) return
+    for (let i = 0; i < sim.timedDoors.length; i++) {
+      const door = sim.timedDoors[i]
+      if (door.x !== spec.sunDoor.col * TILE) continue
+      if (this.past < 0 && !this.risen.has(door)) {
+        this.risen.add(door)
+        out.push('sun-rise')
+      }
+      if (shutterFollow(past) === 1 && shutterFollow(this.past) < 1 && door.openUntil > sim.frames && !this.met.has(door)) {
+        this.met.add(door)
+        out.push('door-shut')
       }
     }
   }

@@ -10,8 +10,9 @@ import { switchOf, type Door, type EchoSwitch } from '../game/switches.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, type TimedDoor } from '../game/timed-door.ts'
 import { MOVING_WALL_PERIOD_F, movingWallX, type MovingWall } from '../game/walls.ts'
 import type { GreatClock, PrismKit, PrismShaft } from '../levels/art-kit.ts'
+import { pastDoor, shutterFollow } from '../levels/cathedral-cues.ts'
 import { TILE } from '../physics/constants.ts'
-import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, DOOR, ECHO_SWITCH, RELIC_COIN, SWITCH_TIMED_DOOR, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, DOOR, ECHO_SWITCH, PISTON, PISTON_PHASE_2, RELIC_COIN, SWITCH_TIMED_DOOR, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import {
   DOOR_JAMB_W,
   DOOR_LEAF_H,
@@ -24,6 +25,7 @@ import {
 } from './art/closing.ts'
 import { GLYPH_GAP, GLYPH_W, textWidth } from './art/font.ts'
 import { PRISM_PAINT, PRISM_TERRAIN, type Palette } from './art/palette.ts'
+import { CathedralPainter, drawBatFlight, drawOpenLift } from './cathedral-draw.ts'
 import { WIRE_LIFT_PX } from './door-wire.ts'
 import { fade } from './prism-scene.ts'
 import {
@@ -100,15 +102,16 @@ function doorOf(state: WorldState, sw: EchoSwitch): TimedDoor | undefined {
   return undefined
 }
 
-function drawClockDoor(ctx: Ctx, door: TimedDoor, frame: FrameLookup, frames: number, still: boolean, palette: Palette): void {
+/** `follow` is how far a door's leaves have come out after Pip, 0 to 1, beside what its clock says. */
+function drawClockDoor(ctx: Ctx, door: TimedDoor, frame: FrameLookup, frames: number, still: boolean, palette: Palette, follow = 0, light = palette.glowCyan): void {
   const { x, y, w, h } = door
   const left = doorTimeLeft(door, frames)
   const top = y + DOOR_LINTEL_H
   const gap = w - 2 * DOOR_JAMB_W
   if (left > 0) {
     // An open door is a lit doorway: the light is what a shut one never has.
-    ctx.fillStyle = alarm(left) ? palette.glowRose : palette.glowCyan
-    ctx.globalAlpha = blinkOff(left, still) ? 0.25 : 0.5
+    ctx.fillStyle = alarm(left) ? palette.glowRose : light
+    ctx.globalAlpha = blinkOff(left, still) ? 0.25 : light === palette.glowCyan ? 0.5 : 0.95
     ctx.fillRect(x + DOOR_JAMB_W, top, gap, h - DOOR_LINTEL_H)
     const since = SWITCH_TIMED_DOOR_OPEN_F - left
     if (since < DOOR_FLASH_F && !still) {
@@ -118,7 +121,7 @@ function drawClockDoor(ctx: Ctx, door: TimedDoor, frame: FrameLookup, frames: nu
     }
     ctx.globalAlpha = 1
   }
-  const show = doorLeafPx(left)
+  const show = Math.max(doorLeafPx(left), Math.round(follow * DOOR_LEAF_W))
   if (show > 0) {
     const l = frame('clock-door-leaf', 0, 1)
     const r = frame('clock-door-leaf', 0, -1)
@@ -663,6 +666,8 @@ export class RoomArt {
   private plateGlow: HTMLCanvasElement | null = null
   /** When each slime last left the air, and each plate and gate last changed. */
   private readonly changes = new Changes()
+  /** What only 3-4's room has. */
+  private readonly cathedral: CathedralPainter | null
   /** The wires to weight gates, worked out on first sight. */
   private readonly wires = new WeakMap<Door, WirePath | null>()
   private readonly slabs = new Map<number, HTMLCanvasElement>()
@@ -675,6 +680,7 @@ export class RoomArt {
     this.kit = kit
     this.palette = palette
     this.frame = frame
+    this.cathedral = kit.cathedral === undefined ? null : new CathedralPainter(kit.cathedral, palette, this.changes)
   }
 
   look(x: number, y: number, w: number, h: number): void {
@@ -689,6 +695,7 @@ export class RoomArt {
     this.baked = true
     this.shafts = (this.kit.shafts ?? []).map(bakeShaft)
     this.airs = [...(this.kit.airs ?? []).map(bakeAir), ...(this.kit.ghostSpots ?? []).map(bakeSpot)]
+    this.cathedral?.bake()
     if (this.kit.greatClock !== undefined) this.clock = bakeClock(this.kit.greatClock, map)
     if (this.kit.weightGates === true) this.plateGlow = paintGlow(PRISM_PAINT.cyanLit, PRISM_PAINT.cyan, PLATE_GLOW_R)
     if (this.kit.gemCoins === true) this.gemGlow = paintGlow(PRISM_PAINT.amberLit, PRISM_PAINT.amber, GEM_GLOW_R)
@@ -701,6 +708,7 @@ export class RoomArt {
       // Asked on every frame, on screen or not: what changed out of sight is not news when it comes into view.
       for (const door of state.switches.doors) this.changes.since(door, door.open, state.frames)
     }
+    this.cathedral?.drawBehind(ctx, this.view, state, still)
     for (const a of this.airs) if (onScreen(this.view, a.x, a.y, a.w, a.h)) ctx.drawImage(a.art, a.x, a.y)
     for (const s of this.shafts) {
       if (!onScreen(this.view, s.x, s.y, s.w, s.h)) continue
@@ -801,6 +809,8 @@ export class RoomArt {
   /** The doors' wires; false when this room keeps the plain ones. */
   drawWires(ctx: Ctx, state: WorldState, still: boolean): boolean {
     if (this.kit.clockDoors !== true) return false
+    // The portal stands behind the wire that runs to its door.
+    if (this.cathedral !== null) for (const door of state.timedDoors ?? []) this.cathedral.drawPortal(ctx, this.view, door, state)
     drawClockWires(ctx, this.view, state, still, this.palette)
     return true
   }
@@ -811,7 +821,10 @@ export class RoomArt {
     if (kit.clockDoors === true && ch === SWITCH_TIMED_DOOR) {
       if (!onScreen(view, x - 16, floor - 48, 48, 48)) return true
       for (const door of state.timedDoors ?? []) {
-        if (door.x === x && door.y + door.h === floor) drawClockDoor(ctx, door, this.frame, state.frames, still, palette)
+        if (door.x !== x || door.y + door.h !== floor) continue
+        const follow = kit.cathedral === undefined ? 0 : shutterFollow(pastDoor(kit.cathedral.sunDoor, state.player.x))
+        drawClockDoor(ctx, door, this.frame, state.frames, still, palette, follow, kit.cathedral === undefined ? palette.glowCyan : PRISM_PAINT.amberLit)
+        this.cathedral?.drawBeam(ctx, view, door, state.frames, follow, blinkOff(doorTimeLeft(door, state.frames), still))
       }
       return true
     }
@@ -821,6 +834,13 @@ export class RoomArt {
         if (sw.x !== x || sw.y + sw.h !== floor) continue
         const door = doorOf(state, sw)
         drawClockSwitch(ctx, sw, door === undefined ? 0 : doorTimeLeft(door, state.frames), this.frame, state.frames, still, palette)
+      }
+      return true
+    }
+    if (this.cathedral !== null && (ch === PISTON || ch === PISTON_PHASE_2)) {
+      for (const prop of state.props.props) {
+        if (prop.kind !== 'piston' || prop.x !== x || prop.y + prop.h !== floor) continue
+        if (onScreen(view, x - 8, floor - 90, 48, 110)) drawOpenLift(ctx, prop, state.map, state.frames, still, palette)
       }
       return true
     }
@@ -887,7 +907,15 @@ export class RoomArt {
       if (slab === undefined) this.slabs.set(wall.h, (slab = paintSlab(wall, this.palette)))
       drawSlab(ctx, this.view, wall, tunnelTop(state.map, wall), slab, this.frame, state.frames, still, this.palette)
     }
+    this.cathedral?.drawPassed(ctx, this.view, state, still)
     return true
+  }
+
+  /** What shows over the props and under the enemies: a diving bat's trail and blow, and the window the two bats hang in. */
+  drawUnderEnemies(ctx: Ctx, state: WorldState, still: boolean): void {
+    if (this.cathedral === null) return
+    for (const enemy of state.enemies) drawBatFlight(ctx, this.view, enemy, this.frame, still, this.palette)
+    this.cathedral.drawBats(ctx, this.view, state, this.frame, still)
   }
 
   /** What an enemy leaves on the rock it flies into. */
