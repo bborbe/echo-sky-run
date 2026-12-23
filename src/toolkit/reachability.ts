@@ -217,6 +217,12 @@ export interface ReachOptions {
    * boss is refused by the type: `cloneSim` cannot copy one, so every branch would hit the same fight.
    */
   readonly rules: ProfileRules
+  /**
+   * Start the search from this state instead of a fresh sim at the spawn. Used by the per-room Echo
+   * check to ask about a room from a particular standing spot; the completion is still replayed
+   * through `stepSim` from the same state before `reachable` is returned.
+   */
+  readonly start?: SimState
 }
 
 /** Every character a level uses for an enemy or a collectible: stripped for the geometry search. */
@@ -344,6 +350,8 @@ const SURVIVING_EXCLUDE: Readonly<Record<string, string>> = {
   warpRefused: 'per-frame flag',
   echoLimitRefused: 'per-frame flag',
   echoLimitBlocked: 'per-frame flag',
+  echoLampFlashF: 'display',
+  echoRelightF: 'display',
   pistonPinned: 'per-frame flag',
   // Tally and display only: nothing reads them back into the step.
   frames: 'time; the phases it drives are compared by framePhases',
@@ -648,7 +656,11 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
       : []),
     // A room with an Echo limit counts the Echoes left in it, and restarts a dead room once
     // `restartHold` reaches its grace: both change what happens next.
-    ...(sim.rules.echoLimit !== undefined ? [`${sim.echoesLeft}:${sim.restartHold}`] : []),
+    ...(sim.rules.echoLimit !== undefined
+      ? [`${sim.echoesLeft}:${sim.restartHold}`]
+      : sim.rules.echoRooms !== undefined
+        ? [`${sim.echoRoom}:${sim.echoesLeft}:${sim.restartHold}`]
+        : []),
     // World 3's warp: whether this hold has already fired (the latch that makes one hold one warp),
     // whether the press that started this hold placed an Echo (a hold that placed never warps), and
     // how many frames the Echo key has been held, saturated at the threshold because the sim reads
@@ -795,8 +807,9 @@ export function replay(
   inputs: readonly SimInput[],
   target: ReachTarget,
   rules: ProfileRules,
+  start?: SimState,
 ): { won: boolean; frames: number } {
-  const sim = createSim(map, undefined, rules)
+  const sim = start === undefined ? createSim(map, undefined, rules) : cloneSim(start)
   let frames = 0
   for (const input of inputs) {
     if (reachedTarget(sim, target)) return { won: true, frames }
@@ -899,6 +912,7 @@ function footholdKey(sim: SimState): string {
     sim.wells.length > 0 ||
     sim.walls.length > 0 ||
     sim.rules.echoLimit !== undefined ||
+    sim.rules.echoRooms !== undefined ||
     sim.timedDoors.some((d) => d.switched === true)
   const enemies = stateful
     ? sim.enemies.enemies
@@ -931,7 +945,12 @@ function footholdKey(sim: SimState): string {
           .join(',')
       : ''
   const wallsPhase = stateful && sim.walls.length > 0 ? sim.frames % MOVING_WALL_PERIOD_F : ''
-  const limit = stateful && sim.rules.echoLimit !== undefined ? `${sim.echoesLeft}:${sim.restartHold}` : ''
+  const limit =
+    stateful && sim.rules.echoLimit !== undefined
+      ? `${sim.echoesLeft}:${sim.restartHold}`
+      : stateful && sim.rules.echoRooms !== undefined
+        ? `${sim.echoRoom}:${sim.echoesLeft}:${sim.restartHold}`
+        : ''
   return [
     q(p.x, FOOTHOLD_POS_PX),
     q(p.y, FOOTHOLD_POS_PX),
@@ -1708,7 +1727,7 @@ export function solve(options: ReachOptions): ReachResult {
   const maxStates = options.caps?.maxStates ?? DEFAULT_MAX_STATES
   const maxFrames = options.caps?.maxFrames ?? defaultMaxFrames(map)
 
-  const probe = createSim(map, undefined, options.rules)
+  const probe = options.start ?? createSim(map, undefined, options.rules)
   // The level's own warp rule decides whether the solver may hold the Echo key. Off for every level
   // that does not declare it, so those searches run the exact code and keys they always ran.
   const warp = options.rules.warp === true
@@ -1719,6 +1738,7 @@ export function solve(options: ReachOptions): ReachResult {
     probe.wells.length > 0 ||
     probe.walls.length > 0 ||
     probe.rules.echoLimit !== undefined ||
+    probe.rules.echoRooms !== undefined ||
     probe.timedDoors.some((d) => d.switched === true)
   // A level with props or cargo needs the finder's larger budget; a static one keeps the budget its
   // current completions are pinned to. See `PROP_ATTEMPT_CAP`.
@@ -1747,7 +1767,7 @@ export function solve(options: ReachOptions): ReachResult {
     : findPath(root, options.target, options.echo, maxStates, maxFrames, attemptCap, warp, structured)
   const inputs = path.inputs === null ? null : [...collected, ...path.inputs]
   if (inputs !== null) {
-    const check = replay(map, inputs, options.target, options.rules)
+    const check = replay(map, inputs, options.target, options.rules, options.start)
     if (!check.won) {
       throw new Error(
         `reachability: the finder produced a completion the replay does not reproduce (${inputs.length} frames); ` +
@@ -1770,7 +1790,7 @@ export function solve(options: ReachOptions): ReachResult {
   if (exact.found && exact.inputs !== null) {
     // The exact search can find what the foothold finder missed. It records its own path, so the
     // verdict carries a completion the replay can reproduce — `reachable` is a proof from either engine.
-    const check = replay(map, exact.inputs, options.target, options.rules)
+    const check = replay(map, exact.inputs, options.target, options.rules, options.start)
     if (!check.won) {
       throw new Error(
         `reachability: the exact search produced a completion the replay does not reproduce (${exact.inputs.length} frames); ` +
@@ -1810,7 +1830,19 @@ export function solve(options: ReachOptions): ReachResult {
     // A no-Echo question has a geometric answer even when the search space is far past any cap: the
     // target is either behind an Echo door, or above a climb the engine cannot make without one.
     if (!options.echo) {
-      const proof = proveDoorSealed(map, options.target, options.rules) ?? proveClimbSealed(map, options.target, options.rules)
+      // A search that started on a particular standing spot proves `unreachable` only with the
+      // generous-Pip flood started from that spot too; the door proof floods from the spawn alone.
+      const startCell =
+        options.start === undefined
+          ? undefined
+          : {
+              col: Math.floor((options.start.player.x + PLAYER_W / 2) / TILE),
+              row: Math.floor((options.start.player.y + options.start.player.h - 1) / TILE),
+            }
+      const proof =
+        options.start === undefined
+          ? (proveDoorSealed(map, options.target, options.rules) ?? proveClimbSealed(map, options.target, options.rules))
+          : proveClimbSealed(map, options.target, options.rules, startCell)
       if (proof !== null) {
         return {
           verdict: 'unreachable',

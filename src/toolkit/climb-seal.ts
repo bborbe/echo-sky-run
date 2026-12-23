@@ -25,7 +25,7 @@ export const CLIMB_TILES = 6
 /** Terrain, flags, signs, switches, doors, coins, belts, wind, windmills and pistons. */
 const COVERED_TILES = new Set('.#=?FSCfiHXsDdc><ABmpPqQ')
 /** Rules that only change the Echo, which these proofs never use. */
-const COVERED_RULES = new Set(['oneEcho', 'momentumEcho', 'echoBudget', 'echoLifeF', 'echoByRunKey'])
+const COVERED_RULES = new Set(['oneEcho', 'momentumEcho', 'echoBudget', 'echoLifeF', 'echoByRunKey', 'echoRooms'])
 
 /** True when the flood is known to cover everything in this level, with `also` the caller's own tiles. */
 export function covered(map: TileMap, rules: SimRules, also = ''): boolean {
@@ -83,7 +83,12 @@ function deviceCells(map: TileMap): Set<string> {
  * `climb` is `Infinity` for no gravity at all; `shut` are door cells he cannot pass. The map is taken
  * one column wider on each side and one row higher; below it is death.
  */
-export function flood(map: TileMap, climb: number, shut: ReadonlySet<string> = new Set()): Set<string> {
+export function flood(
+  map: TileMap,
+  climb: number,
+  shut: ReadonlySet<string> = new Set(),
+  extraStarts: readonly Cell[] = [],
+): Set<string> {
   const doors = new Set<string>()
   for (const ch of 'Dd') {
     for (const at of findTiles(map, ch)) {
@@ -111,6 +116,7 @@ export function flood(map: TileMap, climb: number, shut: ReadonlySet<string> = n
 
   const spawn = findTile(map, SPAWN)
   if (spawn !== null) start(spawn)
+  for (const cell of extraStarts) enter(cell.col, cell.row, climb)
   const unclaimed = new Set(findCheckpoints(map))
   while (stack.length > 0) {
     const { col, row, left } = stack.pop() as Cell & { left: number }
@@ -142,10 +148,10 @@ export interface ClimbSealProof {
  * Prove that `target` cannot be reached without the Echo, or return null when the proof does not
  * apply. It only ever proves `unreachable`; it never claims `reachable`.
  */
-export function proveClimbSealed(map: TileMap, target: ReachTarget, rules: SimRules): ClimbSealProof | null {
+export function proveClimbSealed(map: TileMap, target: ReachTarget, rules: SimRules, from?: Cell): ClimbSealProof | null {
   const cells = targetCells(map, target)
   if (!covered(map, rules) || findTile(map, SPAWN) === null || cells.length === 0) return null
-  const reached = flood(map, CLIMB_TILES)
+  const reached = flood(map, CLIMB_TILES, new Set(), from === undefined ? [] : [from])
   if (cells.some((cell) => reached.has(cellKey(cell.col, cell.row)))) return null
   const barrierRow = Math.min(...[...reached].map((key) => Number(key.split(',')[1])))
   return {
