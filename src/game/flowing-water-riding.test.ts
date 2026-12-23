@@ -268,6 +268,36 @@ function deepRoom(): TileMap {
 }
 
 describe('a jump from an Echo still floating up in the stream', () => {
+  it('takes the drift also when still water touches it on the left', () => {
+    // Row 3 holds still water at col 4 and flowing water from col 5 on; the Echo placed at Pip's
+    // feet overlaps both, with the still water first in the map's order.
+    const COLS = 28
+    const row0 = Array.from({ length: COLS }, () => '.')
+    row0[1] = 'S'
+    row0[COLS - 2] = 'F'
+    const row1 = Array.from({ length: COLS }, () => '.')
+    const row2 = Array.from({ length: COLS }, (_, c) => (c >= 4 && c <= 24 ? '}' : '.'))
+    const row3: string[] = Array.from({ length: COLS }, (_, c) => (c >= 4 && c <= 24 ? '}' : '.'))
+    row3[4] = '~'
+    const floor = Array.from({ length: COLS }, () => '#')
+    const room = parseLevel([row0.join(''), row1.join(''), row2.join(''), row3.join(''), floor.join('')])
+    const sim = createSim(room, NO_ASSISTS)
+    const p = sim.player
+    p.x = 74
+    p.y = 40
+    p.vx = 0
+    p.vy = 0
+    p.grounded = false
+    stepSim(sim, { ...IDLE, echoPressed: true })
+    const echo = sim.field.echoes[0]
+    expect(echo).toBeDefined()
+    expect(echo.y + echo.h).toBeGreaterThan(32 + 1)
+    expect(p.grounded).toBe(true)
+    expect(p.y + p.h).toBeCloseTo(echo.y, 6)
+    stepSim(sim, { ...IDLE, jump: true, jumpPressed: true })
+    expect(p.vx).toBeCloseTo(1, 6)
+  })
+
   it('takes the current drift along, as from one lying on the surface', () => {
     const sim = createSim(deepRoom(), NO_ASSISTS)
     const p = sim.player

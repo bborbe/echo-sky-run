@@ -161,47 +161,68 @@ function waterRun(map: TileMap, col: number, row: number): { top: number; bottom
   return { top, bottom }
 }
 
-/**
- * The water run of column `col` that connects to the previous column's run `prev`: the first row of
- * `prev` whose cell here is water, widened to this column's own full depth. Null when no row of
- * `prev` has water here — a wall or a gap ends the stretch.
- */
-function connectedRun(map: TileMap, col: number, prev: { top: number; bottom: number }): { top: number; bottom: number } | null {
-  for (let r = prev.top; r <= prev.bottom; r++) {
-    const run = waterRun(map, col, r)
-    if (run !== null) return run
+/** Every vertical run of water in column `col`, top to bottom. */
+function waterRuns(map: TileMap, col: number): { top: number; bottom: number }[] {
+  const runs: { top: number; bottom: number }[] = []
+  for (let r = 0; r < map.rows; r++) {
+    if (!isWater(tileAt(map, col, r))) continue
+    let bottom = r
+    while (isWater(tileAt(map, col, bottom + 1))) bottom += 1
+    runs.push({ top: r, bottom })
+    r = bottom
   }
-  return null
+  return runs
+}
+
+/** True when two vertical runs share at least one row. */
+function runsTouch(a: { top: number; bottom: number }, b: { top: number; bottom: number }): boolean {
+  return a.top <= b.bottom && b.top <= a.bottom
+}
+
+/**
+ * Every water run of column `col` that shares a row with the electric water `prev` of the column
+ * before — all of them, so a ledge under the water does not leave the water beside the eel safe.
+ * Empty when nothing here connects: a wall or a gap ends the stretch.
+ */
+function connectedRuns(map: TileMap, col: number, prev: readonly { top: number; bottom: number }[]): { top: number; bottom: number }[] {
+  const out: { top: number; bottom: number }[] = []
+  for (const run of waterRuns(map, col)) {
+    if (prev.some((p) => runsTouch(p, run))) out.push(run)
+  }
+  return out
 }
 
 /**
  * A Spark-Eel's stretch: from the eel's own column out to `EEL_REACH_TILES` columns on either side,
  * stopping at the first column whose water does not connect to the column before it, so nothing
- * behind a wall is electric. Each column is electric over the full depth of its own water, also
- * where the bed steps: the eel's column is its whole run of water, and every further column its own
- * run that shares a row with the column before.
+ * behind a wall is electric. Each column is electric over every water run of its own that shares a
+ * row with the electric water of the column before — its full depth, also where the bed steps or a
+ * ledge splits the water in two.
  */
 export function eelStretchCells(map: TileMap, col: number, row: number): Box[] {
   const cells: Box[] = []
+  // The eel's own column: its water run through the eel's row.
   const own = waterRun(map, col, row)
   if (own === null) return cells
-  const runs: { col: number; top: number; bottom: number }[] = [{ col, ...own }]
-  let prev = own
+  const columns: { col: number; runs: { top: number; bottom: number }[] }[] = [{ col, runs: [own] }]
+  let prev: { top: number; bottom: number }[] = [own]
   for (let c = col - 1, n = 0; n < EEL_REACH_TILES; c--, n++) {
-    const run = connectedRun(map, c, prev)
-    if (run === null) break
-    runs.unshift({ col: c, ...run })
-    prev = run
+    const runs = connectedRuns(map, c, prev)
+    if (runs.length === 0) break
+    columns.unshift({ col: c, runs })
+    prev = runs
   }
-  prev = own
+  prev = [own]
   for (let c = col + 1, n = 0; n < EEL_REACH_TILES; c++, n++) {
-    const run = connectedRun(map, c, prev)
-    if (run === null) break
-    runs.push({ col: c, ...run })
-    prev = run
+    const runs = connectedRuns(map, c, prev)
+    if (runs.length === 0) break
+    columns.push({ col: c, runs })
+    prev = runs
   }
-  for (const run of runs) {
-    for (let r = run.top; r <= run.bottom; r++) cells.push({ x: run.col * TILE, y: r * TILE, w: TILE, h: TILE })
+  for (const column of columns) {
+    for (const run of column.runs) {
+      for (let r = run.top; r <= run.bottom; r++) cells.push({ x: column.col * TILE, y: r * TILE, w: TILE, h: TILE })
+    }
   }
   return cells
 }
@@ -348,6 +369,15 @@ export function eelStrikes(zone: ForceZone, box: Box, onSurface: boolean): boole
 function flowOnEcho(echo: Echo, z: ForceZone): boolean {
   if (overlapsBox(echo, z)) return true
   return Math.abs(echo.y + echo.h - z.y) <= 0.5 && echo.x + echo.w > z.x + EPS && echo.x < z.x + z.w - EPS
+}
+
+/** True when a flowing-water zone overlaps this Echo, so it would float it too. */
+function flowOverlapsEcho(echo: Echo, zones: readonly ForceZone[]): boolean {
+  for (let i = 0; i < zones.length; i++) {
+    const o = zones[i]
+    if (o.kind === 'flowing-water' && overlapsBox(echo, o)) return true
+  }
+  return false
 }
 
 /** True when a current the other way acts on the same Echo this frame: the two currents cancel out. */
@@ -619,7 +649,9 @@ export function applyForcesToEcho(
         break
       case 'water':
         // The float is still water's, once a frame: a flowing-water zone beside it does not add another.
-        if (!floated) {
+        // Where a flowing-water zone also overlaps this Echo, that zone does the float instead, so
+        // the current is judged on the jump frame before a float here lifts the Echo off Pip's feet.
+        if (!floated && !flowOverlapsEcho(echo, zones)) {
           if (moveEcho(echo, 0, -WATER_ECHO_FLOAT_PX_F, map, solids, ride)) carried = bit
           floated = true
         }
@@ -783,6 +815,10 @@ export function applyForcesToPip(
       case 'flowing-water': {
         inWater = true
         if ((carriedKinds & waterKinds) === 0) {
+          // A right and a left current acting on him in one frame cancel out: he lies still there.
+          // Decided before the float, so a Pip floating alone at the surface still finds both: the
+          // float would lift him out of the water and leave one of them behind.
+          const opposite = oppositeFlowOnPip(PIP_BOX, zones, z.dir)
           if (!floated) {
             const up = moveBox(PIP_BOX, 0, -FLOW_PIP_FLOAT_PX_F, map, NO_BOXES, solids)
             PIP_BOX.x = up.x
@@ -791,8 +827,7 @@ export function applyForcesToPip(
             p.y = up.y
             floated = true
           }
-          // A right and a left current acting on him in one frame cancel out: he lies still there.
-          if (!oppositeFlowOnPip(PIP_BOX, zones, z.dir)) {
+          if (!opposite) {
             const pushed = moveBox(PIP_BOX, FLOW_PIP_PUSH_PX_F * z.dir, 0, map, NO_BOXES, solids)
             p.x = pushed.x
             p.y = pushed.y
