@@ -28,7 +28,7 @@ describe('the board at the first stream of 4-2', () => {
       expect(all[t].pip).toBeGreaterThanOrEqual(all[t - 1].pip)
       // Shut until the ghost has arrived, and he waits before it until it is open.
       if (all[t].drift < 1) expect(all[t].open).toBe(0)
-      if (all[t].open < 1) expect(all[t].pip).toBeLessThanOrEqual(68)
+      if (all[t].open < 1) expect(all[t].pip).toBeLessThanOrEqual(67)
     }
     expect(all.at(-1)).toMatchObject({ drift: 1, open: 1, pip: 90 })
     expect(streamPicture(STREAM_F + 20)).toEqual(streamPicture(20))

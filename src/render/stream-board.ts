@@ -3,7 +3,7 @@
 // the end goes up, and he is through.
 import { TILE } from '../physics/constants.ts'
 import { GLYPH_GAP, GLYPH_W, textWidth } from './art/font.ts'
-import { TEMPEST_PAINT as P } from './art/palette.ts'
+import { INK, TEMPEST_PAINT as P, TEMPEST_TERRAIN as T } from './art/palette.ts'
 import type { BoardArt, BoardPaint, PropCell } from './world.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -17,11 +17,12 @@ const W = STREAM_BOARD_W - 6
 const H = STREAM_BOARD_H - 6
 const WATER = 40
 const BANK = { from: 34, y: 20, h: 3 } as const
-const GATE = { x: 80, w: 4 } as const
-const SWITCH_X = 88
+const GATE = { x: 78, w: 8 } as const
+/** The button at the stream's end, as wide as its stand. */
+const SWITCH = { x: 83, w: 11 } as const
 /** From the ghost's first place to the one on the switch, and from Pip's first step to the gate and through it. */
 const ECHO_WAY = { from: 2, to: 62 } as const
-const PIP_WAY = { from: 42, wait: 68, to: 90 } as const
+const PIP_WAY = { from: 42, wait: 67, to: 90 } as const
 
 /** One showing, in frames: the press, the drift, the gate, and a while to look at it. */
 export const STREAM_F = 230
@@ -94,12 +95,16 @@ export function drawStreamBoard(ctx: Ctx, cell: PropCell, art: BoardArt, walk: r
 
   // The bank over it, the gate that stands on it, and the switch below.
   rect(paint.post, left + BANK.from, top + BANK.y, W - BANK.from, BANK.h)
-  const lit = now.open > 0
-  rect(paint.post, left + SWITCH_X, top + BANK.y + BANK.h, 6, 4)
-  rect(lit ? P.lampLit : paint.seam, left + SWITCH_X + 1, top + BANK.y + BANK.h, 4, 3)
-  const up = Math.round(now.open * 15)
-  rect(paint.post, left + GATE.x - 1, top, GATE.w + 2, 2)
-  rect(paint.arrow, left + GATE.x, top + 2, GATE.w, BANK.y - 2 - up)
+  // Both as the level itself draws them: a blue button on a stand, and upright bars that go up into the lintel.
+  const held = now.open > 0
+  const button = held ? 2 : 5
+  rect(T.hole, left + SWITCH.x, top + WATER - 4, SWITCH.w, 4)
+  rect(T.trimLit, left + SWITCH.x + 1, top + WATER - 3, SWITCH.w - 2, 2)
+  rect(T.hole, left + SWITCH.x + 1, top + WATER - 4 - button, SWITCH.w - 2, button)
+  rect(held ? INK.echoRim : INK.echo, left + SWITCH.x + 2, top + WATER - 3 - button, SWITCH.w - 4, button - 1)
+  const bars = Math.round((1 - now.open) * (BANK.y - 2))
+  rect(T.hole, left + GATE.x - 1, top, GATE.w + 2, 2 + bars)
+  for (let i = 0; i < GATE.w; i += 3) rect(T.trimLit, left + GATE.x + i, top + 2, 2, bars)
 
   // The key, over the place in the water where he presses it, and the ghost it leaves there.
   const keyW = Math.max(17, textWidth(key) + 8)

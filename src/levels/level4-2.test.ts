@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EEL_PERIOD_F, EEL_REACH_TILES } from '../game/forces.ts'
-import { createSim } from '../game/sim.ts'
+import { createSim, stepSim } from '../game/sim.ts'
 import { echoHoldsSwitch, switchOf } from '../game/switches.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
@@ -13,6 +13,7 @@ import { showsSignText } from './sign-text.ts'
 import { simRulesFor } from './sim-rules.ts'
 import { LEVEL_ROWS as ROOM_ROWS } from './test/test-4-2.level.ts'
 import { Pilot, race } from './test/test-4-2-player.ts'
+import { signLineDone } from '../ui/sign-line.ts'
 
 /** The level's map with some of its characters taken out. */
 const without = (chars: string): readonly string[] => LEVEL_4_2_ROWS.map((row) => [...row].map((ch) => (chars.includes(ch) ? '.' : ch)).join(''))
@@ -41,6 +42,15 @@ describe('level 4-2, The Spillway', () => {
   it('says at its sign what the picture cannot: he leaves the ghost while he swims', () => {
     expect(showsSignText('4-2')).toBe(true)
     expect(LEVEL_META.hint).toContain('stream carries your ghost')
+  })
+
+  it('takes that line down when the ghost lies in the first stream, and not for one that hangs over it', () => {
+    const { sim } = new Pilot(false, createSim(parseLevel(LEVEL_4_2_ROWS), undefined, LEVEL_4_2_PROFILE.rules))
+    const driver = createRouteDriver(LEVEL_4_2_ROUTE)
+    for (let f = 0; f < 600 && sim.field.echoes.length === 0; f++) stepSim(sim, driver.input(sim))
+    expect(signLineDone(LEVEL_META, sim.player.x, sim.field.echoes)).toBe(true)
+    const [echo] = sim.field.echoes
+    expect(signLineDone(LEVEL_META, sim.player.x, [{ ...echo, y: echo.y - 2 * TILE }])).toBe(false)
   })
 
   it('counts its times and coins from the first layout on: no older level had the id', () => {

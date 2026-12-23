@@ -271,6 +271,8 @@ export const LEVEL_META = {
   // has to be in the water when he leaves it.
   hint: 'the stream carries your ghost — swim in, and leave it with C',
   signText: true,
+  // Done as soon as a ghost lies in the first stream.
+  hintGoneAtGhost: { fromCol: FIRST.from, toCol: FIRST.end, fromRow: GROUND - 1, toRow: GROUND + 1 },
   // What the level takes from earlier worlds, and the forces on its map: `world4.test.ts` takes each away in turn.
   combines: ['platform', 'switch-holder'],
   forces: ['water', 'flowing-water', 'spark-eel', 'updraft', 'fan', 'wind'],
