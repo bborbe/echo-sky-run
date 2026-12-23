@@ -319,6 +319,8 @@ export interface FixtureSprite {
   /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
   readonly ax?: number
   readonly ay?: number
+  /** How opaque it is drawn, 1 when absent. */
+  readonly alpha?: number
 }
 
 /** Draw-ready frames for every animation, both facings. */
@@ -3232,6 +3234,15 @@ export class WorldPainter {
         this.drawFistsGlow(ctx, s)
         continue
       }
+      if (s.name === 'fists-hint-card') {
+        // Pale, and the room still shows through it.
+        ctx.globalAlpha = 0.7
+        ctx.fillStyle = this.palette.cream
+        ctx.fillRect(Math.round(s.x) + 1, Math.round(s.y), s.w - 2, s.h)
+        ctx.fillRect(Math.round(s.x), Math.round(s.y) + 1, s.w, s.h - 2)
+        ctx.globalAlpha = 1
+        continue
+      }
       if (s.name === 'fists-cap-jump') {
         this.drawFistsCap(ctx, state.jumpKey ?? DEFAULT_JUMP_KEY, s, s.x)
         continue
@@ -3240,13 +3251,20 @@ export class WorldPainter {
         this.drawFistsCap(ctx, state.echoKey ?? DEFAULT_ECHO_KEY, s, s.x)
         continue
       }
+      if (s.name === 'fists-cap-left' || s.name === 'fists-cap-right') {
+        const way = s.name === 'fists-cap-left' ? (state.leftKey ?? '<') : (state.rightKey ?? '>')
+        this.drawFistsCap(ctx, way, s, s.x)
+        continue
+      }
       if (s.name === 'fists-cap-leap') {
         // Jump and, at the same time, towards him: two caps side by side, the way to him the nearer one.
         const way = s.flip === true ? (state.leftKey ?? '<') : (state.rightKey ?? '>')
         this.drawFistsCap(ctx, state.jumpKey ?? DEFAULT_JUMP_KEY, s, this.drawFistsCap(ctx, way, s, s.x))
         continue
       }
+      if (s.alpha !== undefined) ctx.globalAlpha = s.alpha
       ctx.drawImage(this.frame(s.name, s.frame ?? 0, s.flip === true ? -1 : 1), Math.round(s.x), Math.round(s.y))
+      if (s.alpha !== undefined) ctx.globalAlpha = 1
     }
   }
 
@@ -3291,20 +3309,10 @@ export class WorldPainter {
     const dy = by - ay
     const len = Math.sqrt(dx * dx + dy * dy)
     const links = Math.max(2, Math.round(len / 4))
-    const p = this.palette
+    const link = this.frame('fists-link', 0, 1)
     for (let i = 0; i <= links; i += 1) {
       const t = i / links
-      const px = Math.round(ax + dx * t)
-      const py = Math.round(ay + dy * t)
-      ctx.fillStyle = p.outline
-      ctx.fillRect(px - 3, py - 2, 6, 4)
-      ctx.fillRect(px - 2, py - 3, 4, 6)
-      ctx.fillStyle = p.steel
-      ctx.fillRect(px - 2, py - 2, 4, 4)
-      ctx.fillStyle = p.steelLight
-      ctx.fillRect(px - 2, py - 2, 2, 2)
-      ctx.fillStyle = p.steelDeep
-      ctx.fillRect(px + 1, py + 1, 2, 1)
+      ctx.drawImage(link, Math.round(ax + dx * t) - 3, Math.round(ay + dy * t) - 3)
     }
   }
 
