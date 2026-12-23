@@ -51,8 +51,7 @@ describe('the room of 3-2 Closing Time', () => {
     expect(findTestRoom(ID)?.hintGoneAtCol).toBe(C.door2 + 1)
   })
 
-  // Two Glow-Bats since the first look was added: the one in the wall pocket (the look, cols 46-47) and
-  // the one at the wall (step 3's bait). The room's enemy list read one bat before that.
+  // Two Glow-Bats: the first look's, in its cave, and step 3's, at the wall.
   it('holds three Relic Coins, two Glow-Bats, three switch doors, one moving wall and no other enemy or machine', () => {
     const sim = room()
     expect(sim.relicCoins.coins).toHaveLength(3)
@@ -138,11 +137,11 @@ describe('the room of 3-2 Closing Time', () => {
     expect(sim.power).toBe('small')
   })
 
-  // `?level=test-closing-time&x=1104&y=210` starts Pip at the flag before step 4, as a spawn URL does.
+  // `?level=test-closing-time&x=1376&y=210` starts Pip at the flag before step 4, as a spawn URL does.
   it('can be finished from the start address before step 4', () => {
     const sim = room()
     const start = { x: (C.ledgeFace - 3) * TILE, y: FLOOR_ROW * TILE - sim.player.h }
-    expect(start).toEqual({ x: 1104, y: 210 })
+    expect(start).toEqual({ x: 1376, y: 210 })
     Object.assign(sim.player, start)
     sim.respawn = start
     play({ fromStep4: true }, sim)
@@ -249,7 +248,7 @@ describe('the Glow-Bat of Closing Time', () => {
 
   it('cannot reach a Pip who has just come back to a flag', () => {
     const sim = room()
-    // The bat of step 3, at the wall. (The look bat's pocket is sealed by rock: see the first-look tests.)
+    // The bat of step 3, at the wall. (The look's bat cannot leave its cave: closing-time-look.test.ts.)
     const bat = sim.enemies.enemies.find((e) => e.baseX === C.bat * TILE)!
     // It locks an Echo no further than 96 px from its place; the nearest flag is well outside that.
     for (const c of sim.checkpoints) expect(Math.abs(c.x - bat.baseX)).toBeGreaterThan(96 + 2 * TILE)

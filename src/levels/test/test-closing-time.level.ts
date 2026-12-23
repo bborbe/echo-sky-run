@@ -9,9 +9,10 @@
 //   2  the switch lies down a one-tile hole beside the door, too deep to climb back: the ghost has to be
 //      left beside the door before Pip goes. The way back on foot goes round by a long passage and stairs.
 //   3  a Glow-Bat hangs in front of a low wall, in the way of the jump, and there is no door: the ghost
-//      is bait, left where Pip is not. Before it, a first look: a step six rows high takes a ghost as a
-//      step, and a second Glow-Bat in a pocket in the wall above the way in dives at that ghost and
-//      cannot reach Pip — its whole dive stays inside the rock pocket (cols 46-47, rows 6-9).
+//      is bait, left where Pip is not. Before it, a first look: the way on is a ledge seven rows up on the
+//      left, so the ghost is left in the shaft as a step. A second Glow-Bat hangs in a cave on the right,
+//      dives down at that ghost and crashes against the one-tile wall beside it, while Pip stands on the
+//      ledge on the other side. Then the way leads over the cave's roof.
 //   4  a wall of crystal sweeps back and forth along a ledge, from floor to ceiling, and there is no door:
 //      the ghost is left in its path, and once it has gone over the ghost, Pip warps to the other side.
 //   5  the switch hangs over a bottomless drop at the far end of a long run: leap for it and warp back
@@ -26,7 +27,9 @@
 // him against rock and passes through him), a tunnel no taller than the wall (8 rows), and a flat floor
 // with no dip under the track.
 
-const COLS = 120
+/** The columns the first look takes: everything from step 3 on stands this much further right. */
+const LOOK_COLS = 17
+const COLS = 120 + LOOK_COLS
 const ROWS = 43
 
 /** The main floor's row: Pip stands in the row above it. */
@@ -51,39 +54,43 @@ export const CLOSING = {
   chute2: 38,
   door2: 44,
   lower2Row: FLOOR_ROW + 9,
-  // Step 3: the first look, then the low wall and the bat in front of it.
-  checkpoint3: 49,
-  // The pocket the look bat lives in (cols lookBat..lookBat+1, rows lookBatRow..lookBatRow+3), sealed
-  // by rock: its lip is the column lookBat+2, rows lookBatRow..F-4. The step up that asks for a ghost
-  // stands at step3First..step3Last, six rows high.
-  lookBat: 46,
-  lookBatRow: 6,
-  step3First: 52,
-  step3Last: 53,
-  wallFirst: 61,
-  wallLast: 62,
-  bat: 60,
+  // The first look: a ledge (its top in lookLedgeRow) over the way in, the shaft beside it where the ghost
+  // is left, the one-tile wall, and the cave behind it with the bat. The way on is the cave's roof.
+  lookFirst: 48,
+  shaftFirst: 51,
+  lookWall: 53,
+  lookLedgeRow: FLOOR_ROW - 7,
+  lookRoofRow: FLOOR_ROW - 9,
+  lookBat: 56,
+  lookBatRow: FLOOR_ROW - 6,
+  caveLast: 62,
+  caveFloorRow: FLOOR_ROW + 5,
+  // Step 3: the low wall and the bat in front of it.
+  checkpoint3: 49 + LOOK_COLS,
+  wallFirst: 61 + LOOK_COLS,
+  wallLast: 62 + LOOK_COLS,
+  bat: 60 + LOOK_COLS,
   // The far side of the wall, and the tunnel it leads into.
-  downFirst: 63,
-  tunnelLast: 68,
+  downFirst: 63 + LOOK_COLS,
+  tunnelLast: 68 + LOOK_COLS,
   // Step 4: slabs up to a long ledge, and the moving wall's track across it (the leftmost and rightmost
   // cells the wall's left edge visits). Left of the track is the pocket, from the ledge's face.
-  checkpoint4: 69,
-  ledgeFace: 72,
-  sweepFirst: 76,
-  sweepLast: 87,
+  checkpoint4: 69 + LOOK_COLS,
+  ledgeFace: 72 + LOOK_COLS,
+  sweepFirst: 76 + LOOK_COLS,
+  sweepLast: 87 + LOOK_COLS,
   // Relic Coin 2 hangs high in the wall's path, Relic Coin 3 over a shelf on the far side of it.
-  coinWall: 81,
-  coinShelf: 93,
-  ledgeLast: 104,
+  coinWall: 81 + LOOK_COLS,
+  coinShelf: 93 + LOOK_COLS,
+  ledgeLast: 104 + LOOK_COLS,
   ledgeRow: FLOOR_ROW - 7,
   // Step 5: the drop with the switch in it, the long gallery, the door and the flag.
-  dropFirst: 99,
-  dropLast: 101,
+  dropFirst: 99 + LOOK_COLS,
+  dropLast: 101 + LOOK_COLS,
   switch5Row: FLOOR_ROW + 7,
-  checkpoint5: 105,
-  door5: 109,
-  goal: 116,
+  checkpoint5: 105 + LOOK_COLS,
+  door5: 109 + LOOK_COLS,
+  goal: 116 + LOOK_COLS,
 } as const
 
 /** The sign's line, shown once when Pip walks past the sign on step 2's walkway. */
@@ -135,16 +142,20 @@ function buildRows(): readonly string[] {
   open(C.stair2First, C.stair2Last, F - 6, C.lower2Row - 3)
   for (const row of [F - 6, F - 3, F, F + 3, F + 6]) fill('=', C.stair2First, C.stair2Last, row, row)
 
-  // ---- step 3: the first look, then a low wall across the way, the bat hanging in front of it, in the way of the jump
-  open(C.door2 + 4, C.wallFirst - 1, F - 10, F - 1)
-  // The first look: a Glow-Bat in a pocket in the wall above the way in, and a step six rows high beside
-  // it, more than a sprint jump reaches, so the way up asks for a ghost. The pocket is sealed by rock:
-  // the lip at lookBat+2 rows lookBatRow..F-4 and the pocket's own rows keep the bat's 16 px box inside
-  // cols lookBat..lookBat+1, rows lookBatRow..lookBatRow+3, where Pip cannot come.
-  open(C.lookBat, C.lookBat + 1, C.lookBatRow, C.lookBatRow + 3)
-  fill('#', C.lookBat + 2, C.lookBat + 2, C.lookBatRow, F - 4)
+  // ---- the first look: the way in under the ledge, the shaft, and the way over the cave. The ledge is out of
+  // reach from the floor (a sprint jump rises 5.5 rows), and the cave's roof from the ghost.
+  open(C.lookFirst, C.shaftFirst - 1, C.lookLedgeRow + 1, F - 1)
+  open(C.lookFirst, C.shaftFirst - 1, C.lookRoofRow - 3, C.lookLedgeRow - 1)
+  open(C.shaftFirst, C.lookWall - 1, C.lookRoofRow - 3, F - 1)
+  open(C.lookWall, C.caveLast + 3, C.lookRoofRow - 3, C.lookRoofRow - 1)
+  // The cave has no way in: rock all round, one tile of it (lookWall) between the bat and the ghost. The bat's
+  // 16 px box fits through no gap that Pip's 12 px box does not, so only a closed wall keeps the two apart.
+  open(C.lookWall + 1, C.caveLast, C.lookRoofRow + 1, C.caveFloorRow - 1)
+  open(C.caveLast + 1, C.caveLast + 3, F + 2, C.caveFloorRow - 1)
   put('G', C.lookBat, C.lookBatRow)
-  fill('#', C.step3First, C.step3Last, F - 6, F - 1)
+
+  // ---- step 3: a low wall across the way, the bat hanging in front of it, in the way of the jump
+  open(C.door2 + 4 + LOOK_COLS, C.wallFirst - 1, F - 10, F - 1)
   // Two rows of room over the wall, rock above: there is no way round it.
   open(C.wallFirst, C.wallLast, F - 5, F - 4)
   put('C', C.checkpoint3, F - 1)
