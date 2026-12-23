@@ -120,6 +120,12 @@ export class Camera {
     this.unsettled = true
   }
 
+  /** Let go of the shift over to the right at once — a respawn starts from Pip's plain framing. */
+  resetShift(): void {
+    this.x -= this.over
+    this.over = 0
+  }
+
   /**
    * Follow Pip: a horizontal deadzone around the view centre, plus a vertical edge margin. Both axes
    * are clamped to the level so the view never shows past its edge.

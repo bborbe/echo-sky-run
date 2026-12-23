@@ -33,6 +33,7 @@ import {
   type FerryState,
 } from './ferry.ts'
 import {
+  FERRY_CRATE_LANDS_F,
   FERRY_FACE_END_PX,
   createFerryShow,
   ferryCue,
@@ -77,6 +78,8 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
   /** How far out of her berth she was before the latest step, unknown before the first; and whether it cast her off. */
   let sailedBefore = Number.NaN
   let castsOff = false
+  /** True while the latest step had the boss carrying Pip in the steam flight. */
+  let carried = false
   const pip = { x: 0, feet: 0, cheers: false }
   let ferry: Cargo | null = null
   const carry: { x: number; feet: number } = { x: 0, feet: 0 }
@@ -86,32 +89,45 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
   const show = createFerryShow()
   if (from !== undefined) show.dusk = from.dusk
 
+  /** Place the fight in the round Pip starts in, with the ferry already in that round's berth. */
+  const startAt = (cargo: CargoField, playerX: number): Cargo => {
+    const ship = findFerry(cargo)
+    ferry = ship
+    if (!started) {
+      // The debug URL may start him in a later round.
+      started = true
+      state.round = roundAt(playerX)
+      state.hitsLanded = state.round
+      if (state.round === FERRY_ROUNDS - 1) show.dusk = 1
+      sendShip(ship, state.round, true)
+    }
+    state.x = ship.x
+    return ship
+  }
+
   return {
     state,
     sealsGoal: true,
     hidesGoal: true,
     keepsInView: FERRY_DECK_Y + 24,
+    prime(cargo: CargoField, playerX: number): void {
+      startAt(cargo, playerX)
+    },
     steer(cargo: CargoField, player: PlayerState): BossCarry | null {
       // Looked up every step: a copied sim has a ship of its own.
-      ferry = findFerry(cargo)
-      if (!started) {
-        // The debug URL may start him in a later round.
-        started = true
-        state.round = roundAt(player.x)
-        state.hitsLanded = state.round
-        if (state.round === FERRY_ROUNDS - 1) show.dusk = 1
-        sendShip(ferry, state.round, true)
-      }
+      const ship = startAt(cargo, player.x)
+      carried = false
       if (ferryDefeated(state)) return null
       if (player.grounded) {
         const middle = player.x + PLAYER_W / 2
-        state.aboard = !ferry.passing && player.y + player.h === ferry.y && middle > ferry.x && middle < ferry.x + ferry.w
+        state.aboard = !ship.passing && player.y + player.h === ship.y && middle > ship.x && middle < ship.x + ship.w
       }
       if (state.flightF < 0) return null
-      if (state.flightF === 0) sendShip(ferry, state.round)
+      if (state.flightF === 0) sendShip(ship, state.round)
       state.flightF += 1
       ferryFlightAt(state, state.flightF, carry)
       if (state.flightF >= FERRY_FLIGHT_F) state.flightF = -1
+      carried = true
       return carry
     },
     step(_echoes: readonly BossEcho[], _props: readonly Prop[]): void {
@@ -172,6 +188,7 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
     },
     respawn(): void {
       respawnFerry(state)
+      carried = false
       // After a death the fight starts at once.
       show.entranceF = -1
       show.pan = 0
@@ -198,8 +215,9 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
       return {
         phase: Math.min(state.round, FERRY_ROUNDS - 1),
         hp: FERRY_ROUNDS - state.round,
-        // The Baron's words for a warning and for a crash: the shell's cues and dust go by them.
-        telegraph: phase === 'warn' ? 'announce' : phase === 'live' ? (ferryAttack(state) === 'crate' ? 'slam' : 'roll') : null,
+        // The Baron's words for a warning and for a crash: the shell's cues and dust go by them. The crate's
+        // dust and shake belong on the frame it lands, not on the frame it lets go.
+        telegraph: phase === 'warn' ? 'announce' : phase === 'live' ? (ferryAttack(state) === 'crate' ? (state.attackF >= FERRY_CRATE_LANDS_F ? 'slam' : null) : 'roll') : null,
         frames: state.frames,
         hitsLanded: state.hitsLanded,
         damageTaken: state.damageTaken,
@@ -214,6 +232,7 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
         endingFrame: show.endingF,
         viewAt: ferryViewAt(state),
         viewShare: show.pan,
+        carrying: carried,
         ribbon: 'ferry-ribbon',
         clangs: state.clangs,
         clonks: state.clonks,

@@ -218,6 +218,44 @@ describe('camera framing on a climb', () => {
   })
 })
 
+describe('the shift over to the right', () => {
+  const W = 400 * TILE
+  const H = 14 * TILE
+  const px = 100 * TILE
+  const keepRight = px + 300
+
+  it('does not carry into the next run or across a respawn', () => {
+    const cam = new Camera()
+    cam.setViewWidth(398)
+    const plain = new Camera()
+    plain.setViewWidth(398)
+    for (let f = 0; f < 60; f++) {
+      cam.update(px, 100, 14, W, H, 0, true, 1, undefined, keepRight)
+      plain.update(px, 100, 14, W, H, 0, true, 1)
+    }
+    expect(cam.x).toBeGreaterThan(plain.x)
+
+    // A new run: the camera starts from the level origin and frames Pip plainly.
+    cam.reset()
+    cam.update(px, 100, 14, W, H, 0, true, 1)
+    const fresh = new Camera()
+    fresh.setViewWidth(398)
+    fresh.update(px, 100, 14, W, H, 0, true, 1)
+    expect(cam.x).toBe(fresh.x)
+
+    // A respawn: the shift is gone at once, without the glide back.
+    for (let f = 0; f < 60; f++) {
+      cam.update(px, 100, 14, W, H, 0, true, 1, undefined, keepRight)
+      plain.update(px, 100, 14, W, H, 0, true, 1)
+    }
+    expect(cam.x).toBeGreaterThan(plain.x)
+    cam.resetShift()
+    cam.update(px, 100, 14, W, H, 0, true, 1)
+    plain.update(px, 100, 14, W, H, 0, true, 1)
+    expect(cam.x).toBe(plain.x)
+  })
+})
+
 describe('a line that stays in the picture', () => {
   /** The view's top after Pip has gone up to `top` and come back down to `then`. */
   const viewAt = (tops: readonly number[], keepY?: number): number[] => {

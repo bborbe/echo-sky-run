@@ -5,7 +5,7 @@ import { soundLength } from '../audio/synth.ts'
 import { stepSim, type SimState } from '../game/sim.ts'
 import { ferrierSim, IDLE, playRoom } from '../levels/test/test-ferrier.runs.ts'
 import type { FerryField } from './ferry-field.ts'
-import { FERRY_BARREL_WARN_F, FERRY_CRATE_WARN_F, FERRY_DECK_Y, ferryPhase } from './ferry.ts'
+import { FERRY_BARREL_WARN_F, FERRY_BERTH_COLS, FERRY_CRATE_WARN_F, FERRY_DECK_Y, FERRY_LAMP_PX, ferryPhase } from './ferry.ts'
 import { FERRY_AGROUND_F, FERRY_CRATE_LANDS_F, FERRY_ENTRANCE_F, FERRY_TOOT_F } from './ferry-show.ts'
 
 const bossOf = (sim: SimState): FerryField => sim.boss as FerryField
@@ -86,6 +86,27 @@ describe('an attack that nobody runs into', () => {
       ['ferry-barrel-warn', 0, 'warn'],
       ['ferry-barrel-roll', FERRY_BARREL_WARN_F, 'live'],
     ])
+  })
+})
+
+describe('the steam flight', () => {
+  it('says nothing to the Echo key while the steam carries him', () => {
+    const sim = ferrierSim(0, { x: FERRY_BERTH_COLS[0] * 16 + FERRY_LAMP_PX - 6 })
+    sim.player.y = FERRY_DECK_Y - 90
+    const ears = new SoundWatcher()
+    const heard: SoundEvent[] = []
+    let carried = 0
+    for (let f = 0; f < 240; f++) {
+      const carrying = bossOf(sim).status().carrying === true && bossOf(sim).state.flightF >= 0
+      const input = carrying ? { ...IDLE, echoPressed: true } : IDLE
+      if (carrying) carried += 1
+      ears.before(sim, input)
+      stepSim(sim, input)
+      for (const e of ears.after(sim, input)) heard.push(e)
+      if (carried > 0 && bossOf(sim).status().carrying !== true) break
+    }
+    expect(carried).toBeGreaterThan(60)
+    expect(heard).not.toContain('echo-refuse')
   })
 })
 

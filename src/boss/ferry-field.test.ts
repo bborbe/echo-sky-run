@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { createFerryField, type FerryField } from './ferry-field.ts'
-import { FERRY_BERTH_COLS, FERRY_DECK_Y, FERRY_FLAG_COLS, FERRY_FLIGHT_F, FERRY_LAMP_PX, FERRY_WALL_COLS, ferryAttack, ferryCrateBox, ferryPhase } from './ferry.ts'
+import { FERRY_BERTH_COLS, FERRY_CRATE_WARN_F, FERRY_DECK_Y, FERRY_FLAG_COLS, FERRY_FLIGHT_F, FERRY_LAMP_PX, FERRY_WALL_COLS, ferryAttack, ferryCrateBox, ferryPhase } from './ferry.ts'
+import { FERRY_CRATE_LANDS_F } from './ferry-show.ts'
 import { earlyEnds } from './goal-sweep.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { CARGO_INDEX, FERRIER_ROOM, LEVEL_META, LEVEL_ROWS } from '../levels/test/test-ferrier.level.ts'
@@ -229,6 +230,25 @@ describe('the boiler', () => {
   })
 })
 
+describe('a crate on its way down', () => {
+  it('shows its dust and shake on the frame it lands, not on the frame it lets go', () => {
+    const sim = ferrierSim(0)
+    step(sim)
+    sim.player.x = fightOf(sim).x + 20
+    sim.player.y = FERRY_DECK_Y - sim.player.h
+    const seen: [number, string | null][] = []
+    for (let f = 0; f < 400; f++) {
+      step(sim)
+      const s = fightOf(sim)
+      if (ferryAttack(s) !== 'crate' || s.attackF < FERRY_CRATE_WARN_F || s.attackF > FERRY_CRATE_LANDS_F + 2) continue
+      seen.push([s.attackF, sim.boss!.status().telegraph])
+    }
+    const first = seen.filter(([af]) => af <= FERRY_CRATE_LANDS_F + 2).slice(0, FERRY_CRATE_LANDS_F + 3 - FERRY_CRATE_WARN_F)
+    expect(first.length).toBe(FERRY_CRATE_LANDS_F + 3 - FERRY_CRATE_WARN_F)
+    for (const [af, telegraph] of first) expect(telegraph, `frame ${af}`).toBe(af >= FERRY_CRATE_LANDS_F ? 'slam' : null)
+  })
+})
+
 describe('the ferry in the chase', () => {
   it('casts off when he jumps, is slower than a running Echo on every frame, and comes home when he turns back', () => {
     const won = cross({ round: 2, echo: 'fast', sprint: true, full: false, tall: false, late: 4, hold: 40, echoAt: 26, hopAt: 40, steer: true })
@@ -248,6 +268,44 @@ describe('the ferry in the chase', () => {
     expect(fastest).toBeLessThan(RUN_MAX)
     for (let f = 0; f < 60; f++) step(sim)
     expect([sim.deaths, ferryOf(sim).x]).toEqual([0, berthX(2)])
+  })
+
+  it('casts off at full speed again after Pip was aboard and jumped back to the pier, and a standing Echo does not get across', () => {
+    // Aboard in the chase, she slows to her boarded speed; Pip goes back to the pier and she comes home.
+    const sim = ferrierSim(2, { standing: true, x: berthX(2) + 40 })
+    step(sim)
+    for (let f = 0; f < 30; f++) step(sim)
+    expect(ferryOf(sim).boarded).toBe(true)
+    expect(ferryOf(sim).sailed).toBeGreaterThan(0)
+    sim.player.x = flagX(2) + 2
+    sim.player.y = FERRY_DECK_Y - sim.player.h
+    for (let f = 0; f < 400 && ferryOf(sim).sailed > 0; f++) step(sim)
+    expect([ferryOf(sim).sailed, ferryOf(sim).boarded]).toEqual([0, false])
+    // The next cast-off starts at her first stretch's full speed, not her boarded drift.
+    sim.player.x = (FERRIER_ROOM.pierC[1] + 1) * TILE - 20
+    sim.player.y = FERRY_DECK_Y - sim.player.h
+    let first = -1
+    for (let f = 0; f < 60; f++) {
+      const before = ferryOf(sim).x
+      step(sim, { right: true, sprint: true, jump: true, jumpPressed: f === 0 })
+      const dx = ferryOf(sim).x - before
+      if (dx > 0) { first = dx; break }
+    }
+    expect(first).toBe(2)
+    // A standing Echo, which the chase leaves behind, does not reach her deck.
+    const won = cross({ round: 2, echo: 'standing', sprint: true, full: false, tall: false, late: 4, hold: 40, echoAt: 26, hopAt: 40, steer: true }, 480, undefined, sim)
+    expect(won).toBeNull()
+  })
+})
+
+describe('a frozen still before the first step', () => {
+  it('shows the ferry in the round Pip spawns in, in the evening of round 3', () => {
+    const sim = ferrierSim(2, { x: 1810 })
+    sim.boss?.prime?.(sim.cargo, sim.player.x)
+    const st = sim.boss!.status()
+    expect([st.dusk, st.hp]).toEqual([1, 1])
+    expect(ferryOf(sim).x).toBe(berthX(2))
+    expect(st.sprites?.some((s) => s.name === 'ferry-hull' && s.x === berthX(2))).toBe(true)
   })
 })
 

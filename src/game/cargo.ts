@@ -372,6 +372,8 @@ function stepShip(c: Cargo, spec: Ship, playerFront: number, player: PlayerState
   if (playerFront > voyage.markCol * TILE) c.sailed = Math.min(voyage.tiles * TILE, c.sailed + speed)
   // Home over the same stretches at the same speeds: the one that ends where she is now, not the next.
   else c.sailed = Math.max(0, c.sailed - (voyage.homeSpeed ?? voyageSpeed(voyage, c.sailed - 1 / LATTICE)))
+  // Once she is home again nobody is aboard: the next cast-off starts at her own full speed.
+  if (c.sailed === 0) c.boarded = false
   c.x = berthX(c, spec) + c.sailed
 }
 

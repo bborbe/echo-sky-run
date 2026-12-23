@@ -668,6 +668,8 @@ function newSim(): SimState {
     // An entrance that takes the view away from Pip is not for a debug URL that puts him somewhere.
     if (next.boss?.status().viewAt !== undefined) next.boss.entranceStep?.(true)
   }
+  // A frozen still never takes a step, so the fight is placed in the spawn's round before it is drawn.
+  if (frozenAtLoad) next.boss?.prime?.(next.cargo, next.player.x)
   if (echoSpot !== null) {
     // A box whose feet are at the spot: placeEcho puts the platform's top exactly there.
     placeEcho(next.field, { x: echoSpot.x, y: echoSpot.y - next.player.h, w: PLAYER_W, h: next.player.h }, map)
@@ -849,6 +851,8 @@ function advance(input: SimInput): void {
     blockHit = { col, row }
   }
   const died = sim.deaths > deathsBefore
+  // A respawn starts from Pip's own framing: the shift over to a boss does not carry across a death.
+  if (died) renderer.resetCameraShift()
   // A limited room that ran out of Echoes restarts at once; say so, so the restart reads as a rule
   // rather than a glitch.
   if (sim.roomRestarts > roomRestartsBefore) showToast('NOT ENOUGH ECHOES - ROOM RESTARTED', 2500)
@@ -880,7 +884,7 @@ function advance(input: SimInput): void {
     echoPlaced: placed,
     // While the rope is up, the key is a hold that has begun, not a placement that failed; a
     // limited room's blocked press with a live Echo is the start of a hold too.
-    echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked,
+    echoRefused: input.echoPressed && placed === null && !roped && !sim.echoLimitBlocked && sim.boss?.status().carrying !== true,
     echoLimitRefused: sim.echoLimitRefused,
     // With the room's supply spent, or both hands on a net, no spot would do, so the wall is not to blame.
     echoWall: sim.echoLimitBlocked || wasClimbing ? null : echoWall,
@@ -905,6 +909,12 @@ function advance(input: SimInput): void {
   if (sim.goalReached && !fistsEndingStarted && sim.boss !== null && sim.boss.beginEnding !== undefined) {
     fistsEndingStarted = true
     sim.boss.beginEnding()
+    // The sim is frozen while the ending plays, so an Echo still alive keeps the last `prevX`/`prevY`
+    // it had: stamp them to its own place so it does not shiver between two spots.
+    for (const echo of sim.field.echoes) {
+      echo.prevX = echo.x
+      echo.prevY = echo.y
+    }
   }
 }
 
@@ -1007,6 +1017,7 @@ function resetGame(): void {
   stepper.reset()
   animator.reset()
   juice.reset()
+  renderer.resetCamera()
   warpFx.reset()
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
 }

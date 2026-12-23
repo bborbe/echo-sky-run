@@ -285,7 +285,10 @@ export class SoundWatcher {
       // only ever matched a 240 f Echo, so with the 360 f assist an accepted placement played the
       // refusal cue. Counting before/after is right for every lifetime the game can place.
       // With a warp on offer the press is the start of a hold, not a refused placement.
-      if (input.echoPressed) {
+      // While the boss carries Pip (the ferry's steam flight) no key counts, so the Echo key neither
+      // places nor refuses.
+      const carried = sim.boss !== null && sim.boss.status().carrying === true
+      if (input.echoPressed && !carried) {
         if (sim.field.echoes.length > this.echoes) out.push('echo-place')
         else if (!this.warpReady) out.push('echo-refuse')
       }

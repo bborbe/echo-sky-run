@@ -56,12 +56,18 @@ export function ferrierSim(round: 0 | 1 | 2, options: { tall?: boolean; standing
   return sim
 }
 
-/** Try one crossing; null when he does not come to stand on her deck. */
-export function cross(p: Crossing, limit = 700, each?: (sim: SimState) => void): Landed | null {
+/** Try one crossing; null when he does not come to stand on her deck. `reuse` runs it on a fight already under way. */
+export function cross(p: Crossing, limit = 700, each?: (sim: SimState) => void, reuse?: SimState): Landed | null {
   const edge = ((p.round === 1 ? FERRIER_ROOM.pierB[1] : FERRIER_ROOM.pierC[1]) + 1) * TILE
   // From beside the midpoint flag, or it would make a small Pip Super.
   const x = p.runUp !== undefined ? edge - p.runUp * TILE : (FERRY_FLAG_COLS[p.round] + 1) * TILE + 1
-  const sim = ferrierSim(p.round, { tall: p.tall, standing: p.echo === 'standing', longEcho: p.longEcho, x })
+  const sim = reuse ?? ferrierSim(p.round, { tall: p.tall, standing: p.echo === 'standing', longEcho: p.longEcho, x })
+  if (reuse !== undefined) {
+    sim.player.x = x
+    sim.player.y = FERRY_DECK_Y - sim.player.h
+    sim.player.vx = 0
+    sim.player.vy = 0
+  }
   if (p.full) sim.player.meter = 112
   let mark = -1
   let launch = -1

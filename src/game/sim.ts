@@ -262,6 +262,11 @@ export interface BossHook {
   steer?(cargo: CargoField, player: PlayerState): BossCarry | null
   /** Add the boss's solid parts that block Pip where he is this frame to his solids: a wall is a wall, not a push. */
   solidsFor?(player: PlayerState, out: Box[]): void
+  /**
+   * Put the fight where a debug spawn starts it before any step runs, so a `&freeze=1` still shows the
+   * round's berth and evening instead of the first one. Optional, so no other boss changes.
+   */
+  prime?(cargo: CargoField, playerX: number): void
   /** A fight of its own for a copied sim, in the same state. A boss without it is shared by the copies. */
   copy?(): BossHook
   /** What of the fight decides the next steps, for the solver's state key. */
@@ -402,6 +407,8 @@ export interface BossStatus {
   /** An entrance far from Pip: the x the view is centred on, and how far it is over there, 0 (at Pip) to 1. */
   readonly viewAt?: number
   readonly viewShare?: number
+  /** True while the boss carries Pip and no key counts (the ferry's steam flight). */
+  readonly carrying?: boolean
   /** The catalogue name of the ribbon the entrance hangs up; the Baron's when absent. */
   readonly ribbon?: string
 }

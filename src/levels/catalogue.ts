@@ -52,7 +52,6 @@ export interface EchoGoggles {
 }
 
 /**
-/**
  * Which boss a level's `boss: true` attaches. A boss level must name one — there is no default fight;
  * `fists` is World 1's Clockwork Baron, `ferrier` World 2's and `stormwright` World 4's. `ferry` is the
  * new Ferrier that is to replace World 2's, for now only in its test room.
