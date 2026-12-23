@@ -437,6 +437,8 @@ const gamepad = mountGamepad(navigator, {
 let signShown = false
 /** The sign's line while it is up, for a room that takes it down early (`hintGoneAtCol`). */
 let signHintEl: HTMLDivElement | null = null
+/** That line hangs under its board, so it belongs to this run of the level and goes with it. */
+let signHintIsCaption = false
 /** The hint stone's popup, kept between frames so it can follow Pip instead of timing out. */
 let hintEl: HTMLDivElement | null = null
 
@@ -457,6 +459,7 @@ function showSignHint(): void {
   el.style.cssText = signLineStyle(artKitFor(currentLevel))
   document.body.append(el)
   signHintEl = el
+  signHintIsCaption = isCaption(artKitFor(currentLevel))
   setTimeout(() => el.remove(), 6000)
 }
 
@@ -468,9 +471,18 @@ function updateSignHint(sim: SimState): void {
   signHintEl = null
 }
 
-/** Keep a caption under its board on the frame just drawn. Every other level's line stands still. */
+/** A caption has no board left to hang under once the level starts over. Every other level's line keeps its 6 s. */
+function dropSignCaption(): void {
+  if (!signHintIsCaption) return
+  signHintEl?.remove()
+  signHintEl = null
+  signHintIsCaption = false
+}
+
+/** Keep a caption under its board on the frame just drawn, and off a menu. Every other level's line stands still. */
 function placeSignHint(sim: SimState): void {
-  if (signHintEl === null || sim.sign === null || !isCaption(artKitFor(currentLevel))) return
+  if (signHintEl === null || sim.sign === null || !signHintIsCaption) return
+  signHintEl.style.visibility = isPaused() ? 'hidden' : 'visible'
   const at = captionAt(
     doorBoardBox(sim.sign.x, sim.sign.y + TILE),
     { x: renderer.drawnCameraX, y: renderer.drawnCameraY },
@@ -929,6 +941,7 @@ function resetGame(): void {
   tick = 0
   recorded = false
   signShown = false
+  dropSignCaption()
   fistsEndingStarted = false
   fistsEndingDone = false
   sectionBounds = sectionBoundsFor(currentLevel)
