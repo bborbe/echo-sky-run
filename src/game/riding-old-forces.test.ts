@@ -17,6 +17,7 @@ import {
   WIND_ECHO_ACCEL_PX_F2,
   WIND_ECHO_DRIFT_PX_F,
   WIND_PIP_PX_F,
+  fanDirection,
 } from './forces.ts'
 import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
 
@@ -265,6 +266,113 @@ describe('the jump frame on a static Echo in wind, water and on a belt', () => {
   })
 })
 
+/** A room with one row of wind and open sky above it, so a Pip on an Echo in the wind is above it. */
+const LOW_WIND_MAP = parseLevel([
+  '.'.repeat(40),
+  ...Array.from({ length: 9 }, () => '.'.repeat(40)),
+  '.' + 'A'.repeat(38) + '.',
+  '.'.repeat(18) + 'S' + '.'.repeat(20) + 'F',
+  '#'.repeat(40),
+])
+
+/** Fan row above wind row (or wind left below), for an Echo that straddles both zones. */
+function fanWindMap(lower: string): TileMap {
+  return parseLevel([
+    '.'.repeat(24),
+    '.' + 'E'.repeat(22) + '.',
+    '.' + lower.repeat(22) + '.',
+    '.'.repeat(24),
+    '.'.repeat(24),
+    '.'.repeat(24),
+    '.S' + '.'.repeat(20) + 'F.',
+    '#'.repeat(24),
+  ])
+}
+
+/** A belt room with a full wall column at col 40. */
+const BELT_STOP_WALL_MAP = parseLevel([
+  ...Array.from({ length: 11 }, () => '.'.repeat(40) + '#' + '.'.repeat(7)),
+  '.'.repeat(36) + 'S' + '.'.repeat(3) + '#' + '.'.repeat(6) + 'F',
+  '>'.repeat(48),
+])
+
+/** A fan room with a full wall column at col 14. */
+const FAN_STOP_WALL_MAP = parseLevel([
+  '........................',
+  '........................',
+  '.EEEEEEEEEEEEE#EEEEEEEE.',
+  '........................',
+  '........................',
+  '........................',
+  '.S' + '.'.repeat(20) + 'F.',
+  '#'.repeat(24),
+])
+
+describe('a ride with only the Echo in the wind, Pip above it', () => {
+  it('the Echo carries him: the wind does not reach Pip above the wind row', () => {
+    const sim = createSim(LOW_WIND_MAP)
+    const echo = standOnInjectedEcho(sim, 160)
+    expect(sim.player.y + sim.player.h, 'Pip above the wind row').toBeCloseTo(160, 6)
+    for (let f = 0; f < 12; f++) {
+      const ex = echo.x
+      const px = sim.player.x
+      step(sim)
+      expect(echo.x - ex, `frame ${f} echo dx`).toBeCloseTo(WIND_ECHO_DRIFT_PX_F, 6)
+      expect(sim.player.x - px, `frame ${f} pip dx`).toBeCloseTo(WIND_ECHO_DRIFT_PX_F, 6)
+      expect(standing(sim, echo), `frame ${f} feet`).toBe(true)
+    }
+  })
+})
+
+describe('the jump frame takes the distance the Echo really moved', () => {
+  it('half in a fan, half in wind: both sideways moves add up', () => {
+    for (const [lower, expected] of [['A', 1 + WIND_ECHO_DRIFT_PX_F], ['B', 1 - WIND_ECHO_DRIFT_PX_F]] as const) {
+      const sim = createSim(fanWindMap(lower))
+      settle(sim)
+      while (fanDirection(sim.frames + 1, 1) !== 1) step(sim)
+      const x = sim.player.x
+      sim.player.y = 30 - sim.player.h
+      sim.player.vx = 0
+      sim.player.vy = 0
+      sim.player.grounded = true
+      sim.field.echoes.push({ x: x - 10, y: 30, prevX: x - 10, prevY: 30, w: ECHO_W, h: ECHO_H, life: ECHO_LIFE_F })
+      const echo = sim.field.echoes[0]
+      const echoX = echo.x
+      step(sim, { jump: true, jumpPressed: true })
+      expect(echo.x - echoX, `lower ${lower} Echo move`).toBeCloseTo(expected, 6)
+      expect(sim.player.vx, `lower ${lower} jump vx`).toBeCloseTo(expected, 6)
+    }
+  })
+
+  it('on a belt: an Echo held still by a wall gives him no drift', () => {
+    const sim = createSim(BELT_STOP_WALL_MAP)
+    const echo = rideBeltEcho(sim)!
+    for (let f = 0; f < 60 && echo.x + echo.w < 40 * 16 - 1e-6; f++) step(sim)
+    expect(echo.x + echo.w, 'Echo flush at the wall').toBeCloseTo(40 * 16, 6)
+    const echoX = echo.x
+    step(sim, { jump: true, jumpPressed: true })
+    expect(echo.x, 'Echo held by the wall').toBeCloseTo(echoX, 6)
+    expect(sim.player.vx, 'no drift from a still Echo').toBeCloseTo(0, 6)
+  })
+
+  it('on a fan: an Echo held still by a wall gives him no drift', () => {
+    const sim = createSim(FAN_STOP_WALL_MAP)
+    settle(sim)
+    while (fanDirection(sim.frames + 1, 1) !== 1) step(sim)
+    sim.player.x = 202
+    sim.player.y = 36 - sim.player.h
+    sim.player.vx = 0
+    sim.player.vy = 0
+    sim.player.grounded = true
+    sim.field.echoes.push({ x: 14 * 16 - ECHO_W, y: 36, prevX: 14 * 16 - ECHO_W, prevY: 36, w: ECHO_W, h: ECHO_H, life: ECHO_LIFE_F })
+    const echo = sim.field.echoes[0]
+    expect(echo.x + echo.w, 'Echo flush at the wall').toBeCloseTo(14 * 16, 6)
+    step(sim, { jump: true, jumpPressed: true })
+    expect(echo.x, 'Echo held by the wall').toBeCloseTo(14 * 16 - ECHO_W, 6)
+    expect(sim.player.vx, 'no drift from a still Echo').toBeCloseTo(0, 6)
+  })
+})
+
 describe('a momentum Echo in wind and on a belt', () => {
   it('in wind: its speed accelerates as today and Pip is carried by its speed once', () => {
     const sim = createSim(WIND_RIGHT_MAP, undefined, { momentumEcho: true })
@@ -298,7 +406,7 @@ describe('a momentum Echo in wind and on a belt', () => {
 })
 
 describe('a Pip moved by a force and an Echo is moved once, not twice', () => {
-  it('on a belt and on an Echo level with it: one belt speed, not two', () => {
+  it('on an Echo a belt carries: one belt speed, not two', () => {
     const sim = createSim(BELT_MAP)
     const echo = rideBeltEcho(sim)!
     for (let f = 0; f < 10; f++) {
@@ -602,6 +710,61 @@ describe('landing on, hopping on and jumping from a floating Echo at every timin
       if (fellThrough) falls.push(`${wait}`)
     }
     expect(misses, `never landed back: ${misses.join(', ')}`).toEqual([])
+    expect(falls, `fell through: ${falls.join(', ')}`).toEqual([])
+  })
+})
+
+
+/** Ceiling underside at row 8, then three rows of water left and updraft right under it. */
+const WATER_UPDRAFT_ROOF_MAP = parseLevel([
+  '.'.repeat(24),
+  ...Array.from({ length: 7 }, () => '.'.repeat(24)),
+  '#'.repeat(24),
+  '.' + '~'.repeat(11) + '^'.repeat(11) + '.',
+  '.' + '~'.repeat(11) + '^'.repeat(11) + '.',
+  '.' + '~'.repeat(11) + '^'.repeat(11) + '.',
+  '.'.repeat(10) + 'S' + '.'.repeat(12) + 'F',
+  '#'.repeat(24),
+])
+const ROOF_UNDERSIDE = 9 * 16
+
+describe('water beside an updraft under a roof: the Echo rises 1.5 px a frame', () => {
+  it('a jump at every headroom 0 to 6 px never drops him through the Echo', () => {
+    const misses: string[] = []
+    const falls: string[] = []
+    for (let i = 0; i < 25; i++) {
+      const clearance = i * 0.25
+      const sim = createSim(WATER_UPDRAFT_ROOF_MAP)
+      const pipY = ROOF_UNDERSIDE + clearance
+      sim.player.x = 186
+      sim.player.y = pipY
+      sim.player.vx = 0
+      sim.player.vy = 0
+      sim.player.grounded = true
+      sim.field.echoes.push({
+        x: 176,
+        y: pipY + sim.player.h,
+        prevX: 176,
+        prevY: pipY + sim.player.h,
+        w: ECHO_W,
+        h: ECHO_H,
+        life: ECHO_LIFE_F,
+      })
+      const echo = sim.field.echoes[0]
+      let fellThrough = false
+      let landed = false
+      for (let f = 0; f < 120; f++) {
+        step(sim, { jump: f < 60, jumpPressed: f === 0 })
+        if (f > 0 && sim.player.y + sim.player.h > echo.y + 1e-6) fellThrough = true
+        if (f > 0 && onEcho(sim, echo)) {
+          landed = true
+          break
+        }
+      }
+      if (!landed) misses.push(String(clearance))
+      if (fellThrough) falls.push(String(clearance))
+    }
+    expect(misses, `never landed: ${misses.join(', ')}`).toEqual([])
     expect(falls, `fell through: ${falls.join(', ')}`).toEqual([])
   })
 })

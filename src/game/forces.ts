@@ -274,13 +274,16 @@ function moveEcho(
       // Not carried on the jump frame. Sideways, a moving Echo hands him its drift when he is
       // slower than it; otherwise he keeps his own speed. Up, it is an ordinary jump. The sim
       // applies the speed after its own step, because the Echo's grip friction would clear it here.
-      if (dx !== 0) {
-        ride.jumpDx = dx
-        ride.jumpVx = p.vx
-      }
+      // The drift is the distance the Echo really moved: every sideways force of the frame adds up,
+      // and one a wall holds still gives none.
       const moved = moveBox(echo, dx, dy, map, NO_BOXES, solids)
       echo.x = moved.x
       echo.y = moved.y
+      const movedDx = moved.x - beforeX
+      if (movedDx !== 0) {
+        ride.jumpDx += movedDx
+        ride.jumpVx = p.vx
+      }
       if (echo.vx !== undefined && (moved.hitLeft || moved.hitRight)) echo.vx = 0
       // The Echo still rises into him on the jump frame. With a ceiling above there is no room to be
       // lifted, so it stops at his feet rather than passing through them.
@@ -362,12 +365,16 @@ function catchRisingPip(
   const right = p.x + Math.max(0, reach) + PLAYER_W
   if (right <= echo.x + EPS || left >= echo.x + echo.w - EPS) return
   const feet = p.y + p.h
-  if (feet > beforeY + RIDE_EPS || feet <= echo.y + RIDE_EPS) return
+  // On the jump frame a second vertical force of the same frame must be judged against the whole
+  // rise from the frame's own start, not just this move: otherwise an Echo that rose once already
+  // slips past his feet when the ceiling leaves him no room for the rest of the rise.
+  const startY = jumpOnly && echo.prevY !== undefined ? echo.prevY : beforeY
+  if (feet > startY + RIDE_EPS || feet <= echo.y + RIDE_EPS) return
   // Rising faster than the Echo, he leaves it behind on his own. Judged by the height he gains this
   // frame — the step's own gravity included — so a Pip just past the top of his jump, whose speed at
   // the start of the frame is still above the Echo's rise but who slows below it, is caught.
   const gravity = p.vy < 0 && ride.jumpHeld ? GRAVITY_HELD : GRAVITY_FALL
-  if (p.vy + gravity < echo.y - beforeY) return
+  if (p.vy + gravity < echo.y - startY) return
   CARRY_BOX.x = p.x
   CARRY_BOX.y = p.y
   CARRY_BOX.h = p.h
@@ -555,7 +562,7 @@ export function applyForcesToPip(
         break
       }
       case 'conveyor': {
-        if (!onBelt || (carriedKinds & bit) !== 0) break
+        if (!onBelt) break
         const moved = moveBox(PIP_BOX, CONVEYOR_PIP_SPEED_PX_F * z.dir, 0, map, NO_BOXES, solids)
         p.x = moved.x
         p.y = moved.y
