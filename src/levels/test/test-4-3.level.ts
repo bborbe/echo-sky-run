@@ -11,7 +11,8 @@
 //   6. the Echo goes on alone. A belt runs in under a hanging wall, and a row of blades hangs in the passage. The
 //      Echo he leaves over the belt slides on between the blades and the wall, where he would hit his head; he
 //      walks below, under the blades. It comes to rest across a shaft one tile wide, too narrow to leave one
-//      himself, and is his step up and out. He sees all of it from the flag.
+//      himself, and is his step up and out. He sees all of it from the flag. The blades keep him from walking
+//      through without an Echo; they are three tiles long, because two let a sprinter over them while they are in.
 //   7. the saw rows. The belt pulls his Echo over a bed of blades where nobody walks.
 //      a) one saw: the ride ends at a wall no jump gets up, with a tall blade on its edge. He waits on the Echo
 //         until the blade is in, and hops up.
@@ -29,9 +30,10 @@
 // belt, a tile below the first blade; from the belt's own height it would touch the blade at the top of the jump.
 //
 // Why the passage of 6 is five tiles high: a jump leaves the Echo up to 64.2 pixels over the belt, a hair above four
-// tiles, so under a lower wall the top of the jump would be the one wrong moment. Super he cannot ride through on an
-// Echo he left near the top of his jump; small he is short enough to. The blades hang 32 to 48 pixels up: Pip walks
-// below them in any size, and an Echo left too low is cut.
+// tiles, so under a lower wall the top of the jump would be the one wrong moment. Super, as the flag makes him, he
+// does not fit between the Echo and the wall, but for the first and the last frame of the press; small he does. The
+// blades and the lip before them hang 32 to 48 pixels up. Pip walks below them in any size. The lip stops an Echo
+// left too low before the blades, so that a wrong press costs him nothing but the time, and he stays Super.
 //
 // One character per tile: '.' empty, '#' solid, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign, 'c' Relic Coin,
 // '>' and '<' belts, 'z' saw blade, 'r' Chaser-Bot, 'p' piston, '=' a board to jump up through.
@@ -49,7 +51,7 @@ export const LEDGE_COL = 86
 export const LEDGE = GROUND - 11
 /** Step 6: its belt, the hanging wall over the belt's end with the blades below it, the shaft and the floor above. */
 export const LONE_BELT = [94, 100] as const
-export const PASSAGE = [98, 100] as const
+export const PASSAGE = [97, 100] as const
 export const PASSAGE_ROOF = LEDGE - 6
 export const PASSAGE_SAWS = LEDGE - 3
 export const SHAFT = 101
@@ -114,10 +116,13 @@ function buildRows(): readonly string[] {
   put('=', LEDGE_COL - 1, LEDGE)
   put('C', 90, LEDGE - 1)
 
-  // Step 6: the belt under the hanging wall, the blades in the passage, the shaft and the floor at its top.
+  // Step 6: the belt under the hanging wall (it begins a tile behind the lip, so that he can leave the Echo further
+  // on and the ride is shorter), the blades in the passage, the shaft and the floor at its top.
   fill(LONE_BELT[0], LONE_BELT[1], LEDGE, LEDGE, '>')
-  fill(PASSAGE[0], PASSAGE[1], 0, PASSAGE_ROOF)
-  fill(PASSAGE[0], PASSAGE[1], PASSAGE_SAWS, PASSAGE_SAWS, 'z')
+  fill(PASSAGE[0] + 1, PASSAGE[1], 0, PASSAGE_ROOF)
+  fill(PASSAGE[0] + 1, PASSAGE[1], PASSAGE_SAWS, PASSAGE_SAWS, 'z')
+  // The lip: an Echo left too low bumps into it with Pip on it, and he does not ride into the blades.
+  put('#', PASSAGE[0], PASSAGE_SAWS)
   fill(SHAFT + 1, 105, SHAFT_TOP, ROWS - 1)
 
   // Down again on belts, with nothing in the way.
@@ -126,9 +131,9 @@ function buildRows(): readonly string[] {
     fill(106 + 3 * i, 108 + 3 * i, SHAFT_TOP + 2 + 2 * i, SHAFT_TOP + 2 + 2 * i, '>')
   }
 
-  // Step 7a: calm ground to look from, the belt into the blades, and the wall with the tall one.
+  // Step 7a: calm ground, with the flag where bed, wall and tall blade are all in the picture, the belt into the blades, and the wall with the tall one.
   fill(118, 138, ROW_A, ROWS - 1)
-  put('C', 121, ROW_A - 1)
+  put('C', 126, ROW_A - 1)
   fill(129, 138, ROW_A, ROW_A, '>')
   fill(BED_A[0], BED_A[1], ROW_A - 2, ROW_A - 1, 'z')
   fill(WALL_A, BELT_B[0] - 1, BANK_A, ROWS - 1)

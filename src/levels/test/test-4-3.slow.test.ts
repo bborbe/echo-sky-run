@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SUPER_H, TILE } from '../../physics/constants.ts'
-import { BANK_A, BELT_B, BOARD, BOARD_ROW, GROUND, LAST_BANK, LAST_ROW, LEDGE, LEDGE_COL, PISTON_COL, ROW_A, SHAFT, SHAFT_TOP, SLOT, SLOT_BELT, WALL_A } from './test-4-3.level.ts'
-import { Pilot, RISE, downAgain, mount, overFirst, overLast, rise, rowA, rowB, rowBAgain, throughSlot, works } from './test-4-3-player.ts'
+import { BANK_A, BELT_B, BOARD, BOARD_ROW, GROUND, LAST_BANK, LAST_ROW, LEDGE, LEDGE_COL, PISTON_COL, ROW_A, SHAFT, SHAFT_TOP, WALL_A } from './test-4-3.level.ts'
+import { Pilot, RISE, downAgain, mount, overFirst, overLast, rise, rowA, rowB, rowBAgain, sendAlone, works } from './test-4-3-player.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { hunt } from './test-4-3-search.ts'
 
@@ -10,10 +10,10 @@ import { hunt } from './test-4-3-search.ts'
 // the step is about.
 
 const STEPS = 1_000_000
-const STEP_5 = { from: [90, GROUND], cols: [84, 105], goal: [LEDGE_COL - 1, LEDGE] } as const
-const STEP_6 = { from: [104, LEDGE], cols: [98, 118], goal: [SHAFT + 1, SHAFT_TOP] } as const
-const ROW_7A = { from: [131, ROW_A], cols: [117, 152], goal: [WALL_A, BANK_A] } as const
-const ROW_7B = { from: [148, BANK_A], cols: [147, 182], goal: [LAST_BANK, LAST_ROW] } as const
+const STEP_5 = { from: [78, GROUND], cols: [72, 93], goal: [LEDGE_COL - 1, LEDGE] } as const
+const STEP_6 = { from: [91.4, LEDGE], cols: [86, 106], goal: [SHAFT + 1, SHAFT_TOP] } as const
+const ROW_7A = { from: [124, ROW_A], cols: [110, 145], goal: [WALL_A, BANK_A] } as const
+const ROW_7B = { from: [141, BANK_A], cols: [140, 175], goal: [LAST_BANK, LAST_ROW] } as const
 
 describe('4-3 cannot be cheated', () => {
   // Two Echoes, one above the other, do reach the ledge without the piston: he goes back to the floor for a
@@ -24,11 +24,12 @@ describe('4-3 cannot be cheated', () => {
     expect(hunt({ ...STEP_5, from: [PISTON_COL + 0.6, 28], echoes: 1, steps: STEPS })).not.toBeNull()
   })
 
-  it('step 6: not without an Echo that went through the slot, however many others he leaves', () => {
-    expect(hunt({ ...STEP_6, echoes: 0, steps: STEPS })).toBeNull()
-    // The way through the slot is long for a search without a plan, so it gets three starts.
+  // It need not go over the blades: he can leave it between them while they are in, and a sprinter jumps high enough
+  // from one that slid along below them. It always is the Echo on the belt that is his step.
+  it('step 6: not without an Echo that lies across the shaft, however many others he leaves', () => {
     for (const start of [1, 2, 4]) {
-      expect(hunt({ ...STEP_6, noSlot: [SLOT[1], SLOT_BELT], start, steps: STEPS })).toBeNull()
+      expect(hunt({ ...STEP_6, echoes: 0, start, steps: STEPS })).toBeNull()
+      expect(hunt({ ...STEP_6, noEchoAt: SHAFT, start, steps: STEPS })).toBeNull()
       expect(hunt({ ...STEP_6, start, steps: STEPS })).not.toBeNull()
     }
   })
@@ -72,7 +73,7 @@ describe('a late player, frame by frame', () => {
 
   /** On the Echo of step 7b, held where it takes him. */
   const onEcho = (tall: boolean, echoAt: number): Pilot => {
-    const p = standing(149.3, BANK_A, tall)
+    const p = standing(142.3, BANK_A, tall)
     mount(p, BELT_B[0] - 0.9, echoAt)
     return p
   }
@@ -106,9 +107,11 @@ describe('a late player, frame by frame', () => {
     const windows = {
       'step 5, the Echo': widest(46, (echoAt) => works(head(), (q) => rise(q, { ...RISE, echoAt }))),
       'step 5, the jump': widest(119, (call) => works(head(), (q) => rise(q, { ...RISE, call }))),
-      'step 6, after the press': widest(160, (late) => works(standing(103.5, LEDGE, tall), (q) => throughSlot(q, { late }))),
-      'step 7a, the Echo': widest(46, (echoAt) => works(standing(133.5, ROW_A, tall), (q) => rowA(q, { echoAt }))),
-      'step 7b, the Echo': widest(46, (echoAt) => works(standing(149.3, BANK_A, tall), (q) => rowB(q, { echoAt }))),
+      // The flag before it makes him Super; small he rides through on the Echo.
+      'step 6, the Echo': widest(46, (echoAt) => works(standing(91.4, LEDGE, tall), (q) => sendAlone(q, { echoAt }))),
+      'step 6, off the Echo': widest(160, (late) => works(standing(91.4, LEDGE, true), (q) => sendAlone(q, { late }))),
+      'step 7a, the Echo': widest(46, (echoAt) => works(standing(126.5, ROW_A, tall), (q) => rowA(q, { echoAt }))),
+      'step 7b, the Echo': widest(46, (echoAt) => works(standing(142.3, BANK_A, tall), (q) => rowB(q, { echoAt }))),
       'step 7b, the first hop': frames(onEcho(tall, 24), (q) => overFirst(q)),
       'step 7b, the first hop, right held to the post': frames(onEcho(tall, 24), (q) => overFirst(q, true)),
       'step 7b, down on the Echo': frames(onBoard(), (q) => downAgain(q)),
@@ -121,7 +124,8 @@ describe('a late player, frame by frame', () => {
     expect(windows).toMatchObject({
       'step 5, the Echo': 30,
       'step 5, the jump': 71,
-      'step 6, after the press': 109,
+      'step 6, the Echo': 20,
+      'step 6, off the Echo': 104,
       'step 7a, the Echo': 30,
       'step 7b, the Echo': 30,
       'step 7b, the first hop, right held to the post': 57,

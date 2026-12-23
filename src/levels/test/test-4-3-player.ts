@@ -235,14 +235,21 @@ export function secondCoin(p: Pilot): void {
 }
 
 /** Step 6: an Echo over the belt, off it at once, and below the blades to the shaft it comes to rest across. */
-export function sendAlone(p: Pilot, { echoAt = 24, late = 0 }: { echoAt?: number; late?: number } = {}): void {
+export function sendAlone(p: Pilot, { from = LONE_BELT[0] - 0.6, echoAt = 24, late = 0 }: { from?: number; echoAt?: number; late?: number } = {}): void {
   // No room for a sprint here: whoever comes running stops at the flag.
   const { run } = p
   p.run = false
   if (run || p.col > LONE_BELT[0] - 0.6) p.walkTo(LONE_BELT[0] - 2.6)
-  const echo = mount(p, LONE_BELT[0] - 0.6, echoAt)
+  const echo = mount(p, from, echoAt)
   // He has seen it carry him: back off it, and it goes on without him.
   for (let f = 0; f < late; f++) p.step(p.steer(echo.x + 10))
+  if (p.sim.power === 'small') {
+    // Small he fits between the Echo and the wall, and rides through on it.
+    p.until('the shaft', () => echo.x === (SHAFT - 1) * TILE, () => p.steer(echo.x + 10), 240)
+    p.jump(SHAFT + 3, { hold: 40 })
+    p.run = run
+    return
+  }
   p.until('off the Echo', () => p.onSolid, () => ({ left: true }), 90)
   p.until('the far wall', () => p.onSolid && p.sim.player.x === (SHAFT + 1) * TILE - PLAYER_W, () => ({ right: true }), 300)
   p.until('the Echo', () => p.sim.field.echoes.some((e) => e.x === (SHAFT - 1) * TILE), () => ({ right: true }), 120)
