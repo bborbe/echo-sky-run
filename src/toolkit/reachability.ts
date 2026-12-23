@@ -298,7 +298,7 @@ function berthKey(field: CargoField, unit: number): string {
   let key = ''
   for (const c of field.cargo) {
     if (c.spec.look !== 'ship' || c.spec.berths === undefined) continue
-    key += `:b${c.berth}${c.passing ? `>${unit === 0 ? lattice(c.x, 'cargo.x') : Math.round(c.x / unit)}` : ''}`
+    key += `:b${c.berth}${c.boarded ? '!' : ''}${c.passing ? `>${unit === 0 ? lattice(c.x, 'cargo.x') : Math.round(c.x / unit)}` : ''}`
   }
   return key
 }
@@ -635,6 +635,8 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
             berthKey(sim.cargo, 0),
         ]
       : []),
+    // A boss that can say what state its fight is in.
+    ...(sim.boss?.key !== undefined ? [sim.boss.key()] : []),
     // A saw blade cuts for half of its own cycle, read from the frame like a prop's. The part is there
     // only on a level with a blade, so every other level keeps the key it had.
     ...(includePropPhase && sim.forceZones.some((z) => z.kind === 'saw-blade') ? [sim.frames % SAW_PERIOD_F] : []),
@@ -707,6 +709,7 @@ export function cloneSim(sim: SimState): SimState {
         })
   return {
     ...sim,
+    boss: sim.boss?.copy?.() ?? sim.boss,
     player: { ...sim.player },
     respawn: { ...sim.respawn },
     field: { echoes, airCharges: sim.field.airCharges },

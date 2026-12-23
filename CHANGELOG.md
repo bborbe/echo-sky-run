@@ -14,6 +14,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - fix: a key that closes the controls card no longer also skips the Baron's entrance in the test room.
 - fix: in 2-2 the great stack of containers opens again when Pip leaves the raised lift a second time while it is still up or coming down. Before, that second launch was not noticed, and a well-timed ride ended at the closing stack.
 - feat: moving cargo: a ship can have several berths and sail the first stretches of her way at speeds of their own, and a lift can be called by a mark Pip passes. Every level so far plays frame for frame as before.
+- feat: the test room `?level=test-ferrier` is the grey room of World 2's new boss, a ferry: ride a container to it, glide to it on a slow Echo, and catch it on a fast one as it casts off. A stomp on its boiler blows Pip to the next pier; it throws crates and rolls barrels. Level 2-B keeps the first Ferrier.
 
 ## v0.37.0
 

@@ -35,6 +35,9 @@ export const CAMERA_DEADZONE_X = 16
 /** The camera scrolls vertically once Pip is this close to the top or bottom edge. */
 export const CAMERA_MARGIN_Y = 48
 
+/** How near Pip may come to the top of a view that keeps a line in the picture under him (`keepY`). */
+export const CAMERA_KEEP_MARGIN_Y = 16
+
 /**
  * Where Pip's feet rest on screen while he stands, measured down from the view's top: nine of the
  * view's fourteen tiles. The margin alone only scrolls when he is three tiles from an edge, so on a
@@ -121,6 +124,10 @@ export class Camera {
    * frame on the edge margin alone. `dt` is the time since the last update in 60 Hz frames: the
    * renderer draws faster than the simulation steps, and the ease must cover the same ground per
    * second on a 120 Hz display as on a 60 Hz one.
+   *
+   * `keepY` is a line that is to stay in the picture however high he jumps: the deck of the ferry he is about
+   * to land on. The view then follows him up only until the line lies at its bottom edge, and past that only
+   * to keep him `CAMERA_KEEP_MARGIN_Y` under its top. Absent, nothing changes.
    */
   update(
     playerX: number,
@@ -131,6 +138,7 @@ export class Camera {
     vx = 0,
     settles = false,
     dt = 1,
+    keepY?: number,
   ): void {
     const lean = this.leadPx * clamp(vx / CAMERA_LEAD_RAMP, -1, 1)
     const focus = playerX + PLAYER_W / 2 + lean
@@ -155,6 +163,7 @@ export class Camera {
     // edge than the margin, and in the air it is the only thing that moves the view.
     if (bottom > wantY + VIEW_H - CAMERA_MARGIN_Y) wantY = bottom - (VIEW_H - CAMERA_MARGIN_Y)
     else if (top < wantY + CAMERA_MARGIN_Y) wantY = top - CAMERA_MARGIN_Y
+    if (keepY !== undefined && wantY < keepY - VIEW_H) wantY = Math.min(keepY - VIEW_H, Math.max(wantY, top - CAMERA_KEEP_MARGIN_Y))
     this.y = clamp(wantY, 0, Math.max(0, worldH - VIEW_H))
   }
 }

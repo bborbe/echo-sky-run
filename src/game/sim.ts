@@ -170,6 +170,12 @@ export interface SimRules {
   readonly boss?: BossHook
 }
 
+/** Where a boss has Pip while it carries him: his left edge and his feet. */
+export interface BossCarry {
+  readonly x: number
+  readonly feet: number
+}
+
 /**
  * An Echo as a boss sees it: the collision box plus the horizontal speed a momentum Echo carries. The
  * speed is optional because world 1's Echo never moves, so a boss that keys on it (the Ferrier) reads
@@ -231,6 +237,16 @@ export interface BossHook {
     echoes: readonly BossEcho[],
     props: readonly Prop[],
   ): BossBump | null
+  /**
+   * Called first in every step, before the cargo moves. The boss may send a ship of its own to another
+   * berth, and it may carry Pip: while it returns a place, he is there, nothing hurts him, no key counts, and
+   * his Echoes and his mount are gone (the ferry's steam flight). Null leaves the step as it is.
+   */
+  steer?(cargo: CargoField, player: PlayerState): BossCarry | null
+  /** A fight of its own for a copied sim, in the same state. A boss without it is shared by the copies. */
+  copy?(): BossHook
+  /** What of the fight decides the next steps, for the solver's state key. */
+  key?(): string
   /** A read-only view of the fight, for the debug overlay and the browser check. */
   status(): BossStatus
   /**
@@ -264,6 +280,8 @@ export interface BossHook {
    * pole would hang half in view at the ceiling). The drawing only; the tile still exists.
    */
   readonly hidesGoal?: boolean
+  /** A line in level px that the view keeps in the picture however high Pip jumps: the ferry's deck. */
+  readonly keepsInView?: number
 }
 
 /** The velocity a boss's `bump` gives Pip when a landing is pushed off instead of hurting him. */
@@ -287,6 +305,10 @@ export interface BossSprite {
   /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
   readonly ax?: number
   readonly ay?: number
+  /** How far it moved in the last step, for one drawn between two steps as the deck under it is. */
+  readonly dx?: number
+  /** True to draw it behind the level: a ferry on her way past a wall. */
+  readonly behind?: boolean
 }
 
 /**
@@ -327,6 +349,9 @@ export interface BossStatus {
   readonly endingFrame?: number
   /** True when the boss raises its own hit cue (FISTS); the shell then skips the Baron's `baron-hit`. */
   readonly ownHitSound?: boolean
+  /** Where the sparks and dust of the latest cue belong, for a boss that moves about; the Baron's middle when absent. */
+  readonly cueX?: number
+  readonly cueY?: number
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */
@@ -1500,6 +1525,58 @@ export function warpReady(sim: SimState): boolean {
 }
 
 /**
+ * Claim the next flag once Pip has reached it. A checkpoint claims the respawn point the first time he
+ * passes its column and keeps it thereafter, one at a time in level order: passing a later flag without the
+ * earlier one does not skip ahead.
+ */
+function claimNextCheckpoint(sim: SimState): void {
+  const next = sim.nextCheckpoint
+  if (next === null || !claimsCheckpoint(sim.player, next)) return
+  // Assign only when the point actually moves: standing on the checkpoint runs this every frame,
+  // and a fresh object each frame would break the zero-allocation budget.
+  if (sim.respawn.x !== next.x || sim.respawn.y !== next.y) {
+    sim.respawn = { x: next.x, y: next.y }
+    // A new room starts at this checkpoint, so a limited room gets its full Echo supply back.
+    if (sim.rules.echoLimit !== undefined) sim.echoesLeft = sim.rules.echoLimit
+  }
+  sim.checkpoint = next
+  // Advance to the next unclaimed flag; the last one stays current so standing on it keeps its
+  // respawn armed.
+  sim.nextCheckpointIndex = Math.min(sim.nextCheckpointIndex + 1, sim.checkpoints.length - 1)
+  sim.nextCheckpoint = sim.checkpoints[sim.nextCheckpointIndex] ?? null
+}
+
+/** A step in which the boss carries Pip: he goes where it says, and only the cargo and the fight go on. */
+function stepCarried(sim: SimState, boss: BossHook, place: BossCarry): void {
+  const p = sim.player
+  p.x = place.x
+  p.y = place.feet - p.h
+  p.vx = 0
+  p.vy = 0
+  p.grounded = false
+  p.onPlatform = false
+  p.coyote = 0
+  p.jumpBuffer = 0
+  p.climb = false
+  sim.riding = -1
+  sim.cargoRiding = -1
+  sim.field.echoes.length = 0
+  sim.nimbus.mounted = false
+  sim.nimbus.peck = 0
+  sim.stomped = NO_STOMPS
+  sim.combo = 0
+  if (sim.invuln > 0) sim.invuln -= 1
+  stepCargo(sim.cargo, sim.frames, p.x + PLAYER_W, p)
+  boss.step(sim.field.echoes, sim.props.props)
+  // A run that the debug URL started past a flag has that one still to claim: he is carried on from it for good.
+  while (sim.nextCheckpointIndex < sim.checkpoints.length - 1 && sim.checkpoints[sim.nextCheckpointIndex].x + TILE < p.x) {
+    sim.nextCheckpointIndex += 1
+    sim.nextCheckpoint = sim.checkpoints[sim.nextCheckpointIndex]
+  }
+  claimNextCheckpoint(sim)
+}
+
+/**
  * One fixed step of the whole game. Deterministic, not pure: it mutates `sim` in place. Same state
  * plus the same input sequence gives the same result, which is what lets the level's own test and
  * the browser drive the identical simulation.
@@ -1516,6 +1593,14 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.forceHit = false
   sim.echoLimitRefused = false
   sim.echoLimitBlocked = false
+
+  if (sim.boss !== null && sim.boss.steer !== undefined) {
+    const place = sim.boss.steer(sim.cargo, sim.player)
+    if (place !== null) {
+      stepCarried(sim, sim.boss, place)
+      return
+    }
+  }
 
   // Place before the step, so a mid-air Echo can catch the player on the very frame it appears.
   // A limited room refuses a placement once its supply is spent, and counts each accepted one.
@@ -1790,28 +1875,12 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // standing on it, so the refill waits while two are alive: the one he came on and the one he leaves on.
   const deckRefills = sim.cargoRiding >= 0 && sim.field.echoes.length < DECK_ECHOES
   refreshAirCharges(sim.field, playerBox(sim.player), map, sim.platforms, sim.assists.recharge || deckRefills)
-  // A checkpoint claims the respawn point the first time Pip reaches it and keeps it thereafter, one
-  // at a time in level order: passing a later flag without the earlier one does not skip ahead.
   // Operator decision 2026-11-29: a checkpoint claims when the player passes its column, at any
   // height — jumping over it or taking a lower route must not lose the respawn they visibly passed.
   // A level that passes below a flag before it reaches it opts that one flag out (`claimsCheckpoint`).
   // Only the midpoint flag grants Super — the spec's rule, so the second half of the level is played
   // with the tier the first half earned, while an earlier respawn point stays a pure respawn.
-  const next = sim.nextCheckpoint
-  if (next !== null && claimsCheckpoint(sim.player, next)) {
-    // Assign only when the point actually moves: standing on the checkpoint runs this every frame,
-    // and a fresh object each frame would break the zero-allocation budget.
-    if (sim.respawn.x !== next.x || sim.respawn.y !== next.y) {
-      sim.respawn = { x: next.x, y: next.y }
-      // A new room starts at this checkpoint, so a limited room gets its full Echo supply back.
-      if (sim.rules.echoLimit !== undefined) sim.echoesLeft = sim.rules.echoLimit
-    }
-    sim.checkpoint = next
-    // Advance to the next unclaimed flag; the last one stays current so standing on it keeps its
-    // respawn armed.
-    sim.nextCheckpointIndex = Math.min(sim.nextCheckpointIndex + 1, sim.checkpoints.length - 1)
-    sim.nextCheckpoint = sim.checkpoints[sim.nextCheckpointIndex] ?? null
-  }
+  claimNextCheckpoint(sim)
 
   // The midpoint flag grants Super whenever Pip stands on its tile — not once, and not only while it
   // is the flag being claimed. A jump that claims its column mid-air must not lose the reward, and a

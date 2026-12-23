@@ -15,6 +15,7 @@ import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Cargo, CargoSpec } from '../game/cargo.ts'
 import { signalLitF } from '../game/harbour-watch.ts'
+import { drawFerryBox } from './ferry-draw.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
@@ -288,6 +289,8 @@ export interface WorldState {
    * pole would hang half in view at the ceiling). The tile still exists; only the drawing is hidden.
    */
   readonly hideGoal?: boolean
+  /** A line in level px that the view keeps in the picture (`Camera.update`). */
+  readonly keepY?: number
 }
 
 /** One sprite the fixture scene draws at a fixed world position, its box matching the baked frame. */
@@ -304,6 +307,9 @@ export interface FixtureSprite {
   /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
   readonly ax?: number
   readonly ay?: number
+  /** As in `BossSprite`: its motion in the last step, and whether it goes behind the level. */
+  readonly dx?: number
+  readonly behind?: boolean
 }
 
 /** Draw-ready frames for every animation, both facings. */
@@ -1503,6 +1509,9 @@ export class WorldPainter {
     // The prism's lamps shine on the cavern behind them, and then, more faintly, on the rock itself.
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.5)
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
+    // A ferry on her way to another berth passes behind the piers and walls, boiler and all.
+    this.drawCargo(ctx, camY, state, true)
+    this.drawBossSprites(ctx, state, true)
     this.drawLevel(ctx, state.map)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
     if (isHarbour(this.kit)) {
@@ -1523,7 +1532,7 @@ export class WorldPainter {
       this.drawGuardedWay(ctx, viewW, camX, camY, meadow, state)
     }
     this.drawProps(ctx, viewW, camX, state)
-    this.drawCargo(ctx, camY, state)
+    this.drawCargo(ctx, camY, state, false)
     this.bossSprite = null
     if (state.boss !== undefined) this.drawBoss(ctx, state.boss, state.tick)
     if (state.wells !== undefined) {
@@ -1533,7 +1542,7 @@ export class WorldPainter {
       }
     }
     this.drawBlocks(ctx, state)
-    this.drawBossSprites(ctx, state)
+    this.drawBossSprites(ctx, state, false)
     this.drawFixture(ctx, state)
     for (const mushroom of state.mushrooms) this.drawMushroom(ctx, mushroom)
     for (const enemy of state.enemies) this.drawEnemy(ctx, enemy, state)
@@ -1778,11 +1787,12 @@ export class WorldPainter {
 
   /**
    * The moving cargo, hung from a cable out of the view, and the ships. Drawn between its last two steps like Pip, so
-   * a rider and his deck never shiver against each other.
+   * a rider and his deck never shiver against each other. `passing` picks the ships between two berths or the rest.
    */
-  private drawCargo(ctx: CanvasRenderingContext2D, camY: number, state: WorldState): void {
+  private drawCargo(ctx: CanvasRenderingContext2D, camY: number, state: WorldState, passing: boolean): void {
     if (state.cargo === undefined) return
     for (const c of state.cargo) {
+      if (c.passing !== passing) continue
       let art = this.cargoArt.get(c.spec)
       if (art === undefined) {
         const grid = cargoGrid(c.spec)
@@ -2799,9 +2809,17 @@ export class WorldPainter {
    * The boss's own sprite list, drawn where it says it is. A FISTS chain arm is painted from its two
    * ends (the shoulder anchor and the fist), and the lamp's glow is a soft halo behind the lamp.
    */
-  private drawBossSprites(ctx: CanvasRenderingContext2D, state: WorldState): void {
+  private drawBossSprites(ctx: CanvasRenderingContext2D, state: WorldState, behind: boolean): void {
     if (state.bossSprites === undefined) return
-    for (const s of state.bossSprites) {
+    for (const sprite of state.bossSprites) {
+      if ((sprite.behind === true) !== behind) continue
+      // One that stands on a moving deck is drawn between two steps, exactly as the deck is.
+      const back = (sprite.dx ?? 0) * (1 - (state.cargoAlpha ?? state.alpha))
+      const s = back === 0 ? sprite : { ...sprite, x: sprite.x - back }
+      if (s.name.startsWith('ferry-')) {
+        drawFerryBox(ctx, s, Math.round(s.x), this.palette)
+        continue
+      }
       if (s.name === 'fists-chain-left' || s.name === 'fists-chain-right') {
         this.drawFistsChain(ctx, s)
         continue

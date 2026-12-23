@@ -1,0 +1,263 @@
+// The bridge between the ferry's rules (`ferry.ts`) and the level sim: it owns the fight's state, finds the
+// ferry among the level's cargo, sends her from berth to berth, carries Pip through the steam flight, and
+// says what is drawn. The pictures are plain boxes until the art comes.
+
+import { sendShip, type Cargo, type CargoField } from '../game/cargo.ts'
+import type { BossBump, BossCarry, BossEcho, BossHook, BossSprite, BossStatus } from '../game/sim.ts'
+import type { BoxOut, Prop } from '../game/props.ts'
+import { PLAYER_W, TILE } from '../physics/constants.ts'
+import type { PlayerState } from '../physics/player.ts'
+import {
+  advanceFerry,
+  createFerryState,
+  FERRY_BARREL_FROM_PX,
+  FERRY_BARREL_SIZE,
+  FERRY_BARREL_TO_PX,
+  FERRY_BARREL_WARN_F,
+  FERRY_BERTH_COLS,
+  FERRY_BOILER_H,
+  FERRY_BOILER_PX,
+  FERRY_BOILER_W,
+  FERRY_CRATE_PX,
+  FERRY_CRATE_W,
+  FERRY_DECK_Y,
+  FERRY_FLIGHT_F,
+  FERRY_HOUSE_H,
+  FERRY_HOUSE_PX,
+  FERRY_HOUSE_W,
+  FERRY_LAMP_H,
+  FERRY_LAMP_ON_F,
+  FERRY_LAMP_PX,
+  FERRY_LAMP_W,
+  FERRY_ROUNDS,
+  FERRY_WALL_COLS,
+  ferryAttack,
+  ferryBarrelBox,
+  ferryBump,
+  ferryCrateBox,
+  ferryDefeated,
+  ferryFlightAt,
+  ferryHitsPlayer,
+  ferryLampLit,
+  ferryPhase,
+  ferryStrike,
+  respawnFerry,
+  type FerryState,
+} from './ferry.ts'
+
+export interface FerryField extends BossHook {
+  readonly state: FerryState
+}
+
+/** A sprite the field writes in place; `BossSprite` is its read-only view. */
+interface MutableSprite {
+  name: string
+  x: number
+  y: number
+  w: number
+  h: number
+  frame?: number
+  dx?: number
+  behind?: boolean
+  ax?: number
+  ay?: number
+}
+
+/** Where round 3's mooring line is made fast: the bollard at the end of the last pier. */
+const BOLLARD_X = 126.5 * TILE
+
+/** Frames the crate takes to come down to where it hangs, and the barrel to come up out of its hatch. */
+const CRATE_IN_F = 20
+const BARREL_UP_F = 24
+/** Frames the lids of the hatches rattle to and fro in. */
+const RATTLE_F = 4
+
+/** The cargo's one ship with berths. */
+function findFerry(cargo: CargoField): Cargo {
+  for (const c of cargo.cargo) if (c.spec.look === 'ship' && c.spec.berths !== undefined) return c
+  throw new Error('the ferry boss needs a ship with berths')
+}
+
+/** The round whose stage an x lies in: the walls keep everybody in his own. */
+function roundAt(x: number): number {
+  let round = 0
+  for (const col of FERRY_WALL_COLS) if (x > col * TILE) round += 1
+  return round
+}
+
+/**
+ * Build the fight for one sim. Allocates once; the step reuses its scratch objects. `from` copies another
+ * field, so that a copied sim fights on alone.
+ */
+export function createFerryField(from?: { readonly state: FerryState; readonly started: boolean; readonly feet: number }): FerryField {
+  const state = from === undefined ? createFerryState() : { ...from.state }
+  let started = from?.started ?? false
+  /** Pip's feet on the latest step and the one before: a fast fall cannot skip the lamp. */
+  let feetNow = from?.feet ?? Number.NaN
+  let feetBefore = Number.NaN
+  let ferry: Cargo | null = null
+  const carry: { x: number; feet: number } = { x: 0, feet: 0 }
+  const push = { vx: 0, vy: 0 }
+  const hazard: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
+  const drawn: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
+  const pool: MutableSprite[] = Array.from({ length: 20 }, () => ({ name: '', x: 0, y: 0, w: 0, h: 0 }))
+  const visible: MutableSprite[] = []
+
+  return {
+    state,
+    sealsGoal: true,
+    hidesGoal: true,
+    keepsInView: FERRY_DECK_Y + 24,
+    steer(cargo: CargoField, player: PlayerState): BossCarry | null {
+      // Looked up every step: a copied sim has a ship of its own.
+      ferry = findFerry(cargo)
+      if (!started) {
+        // The debug URL may start him in a later round.
+        started = true
+        state.round = roundAt(player.x)
+        state.hitsLanded = state.round
+        sendShip(ferry, state.round, true)
+      }
+      if (ferryDefeated(state)) return null
+      if (player.grounded) {
+        const middle = player.x + PLAYER_W / 2
+        state.aboard = !ferry.passing && player.y + player.h === ferry.y && middle > ferry.x && middle < ferry.x + ferry.w
+      }
+      if (state.flightF < 0) return null
+      if (state.flightF === 0) sendShip(ferry, state.round)
+      state.flightF += 1
+      ferryFlightAt(state, state.flightF, carry)
+      if (state.flightF >= FERRY_FLIGHT_F) state.flightF = -1
+      return carry
+    },
+    step(_echoes: readonly BossEcho[], _props: readonly Prop[]): void {
+      if (ferry !== null) {
+        state.x = ferry.x
+        state.dx = ferry.x - ferry.prevX
+        state.mooredF = ferry.passing ? 0 : state.mooredF + 1
+      }
+      advanceFerry(state)
+    },
+    hits(px: number, py: number, pw: number, ph: number): boolean {
+      feetBefore = feetNow
+      feetNow = py + ph
+      return ferryHitsPlayer(state, px, py, pw, ph, hazard)
+    },
+    strike(px: number, py: number, pw: number, ph: number, falling: boolean): boolean {
+      return ferryStrike(state, px, py, pw, ph, falling, feetBefore)
+    },
+    bump(px: number, py: number, pw: number, ph: number, falling: boolean): BossBump | null {
+      return ferryBump(state, px, py, pw, ph, falling, feetBefore, push) ? push : null
+    },
+    respawn(): void {
+      respawnFerry(state)
+      feetNow = Number.NaN
+      feetBefore = Number.NaN
+      if (ferry !== null) {
+        // The sim has just put her back in her berth.
+        state.x = ferry.x
+        state.dx = 0
+      }
+    },
+    defeated(): boolean {
+      return ferryDefeated(state)
+    },
+    copy(): BossHook {
+      return createFerryField({ state, started, feet: feetNow })
+    },
+    key(): string {
+      const s = state
+      return [s.round, Math.min(s.mooredF, FERRY_LAMP_ON_F), s.aboard ? 1 : 0, s.waitF, s.attack, s.attackF, s.bumpCooldown, s.flightF, s.flightX, s.flightFeet].join(':')
+    },
+    status(): BossStatus {
+      const phase = ferryPhase(state)
+      return {
+        phase: Math.min(state.round, FERRY_ROUNDS - 1),
+        hp: FERRY_ROUNDS - state.round,
+        // The Baron's words for a warning and for a crash: the shell's cues and dust go by them.
+        telegraph: phase === 'warn' ? 'announce' : phase === 'live' ? (ferryAttack(state) === 'crate' ? 'slam' : 'roll') : null,
+        frames: state.frames,
+        hitsLanded: state.hitsLanded,
+        damageTaken: state.damageTaken,
+        intro: false,
+        invulnFrames: ferryLampLit(state) ? 0 : 1,
+        window: phase === 'warn' ? 'windup' : phase === 'live' ? 'active' : phase === 'wreck' ? 'recovery' : null,
+        sprites: writeSprites(state, ferry?.passing === true, pool, visible, drawn),
+        clangs: state.clangs,
+        clonks: state.clonks,
+        lastBump: state.lastBump,
+        ownHitSound: true,
+        cueX: state.x + (phase === 'live' ? FERRY_CRATE_PX + FERRY_CRATE_W / 2 : FERRY_LAMP_PX),
+        cueY: phase === 'live' ? FERRY_DECK_Y : FERRY_DECK_Y - FERRY_BOILER_H,
+      }
+    },
+  }
+}
+
+/** What there is to see of the fight this frame: the rule boxes of `ferry.ts`, so picture and fight agree. */
+function writeSprites(s: FerryState, passing: boolean, pool: MutableSprite[], visible: MutableSprite[], box: BoxOut): readonly BossSprite[] {
+  let n = 0
+  const put = (name: string, x: number, y: number, w: number, h: number, frame = 0): void => {
+    const p = pool[n]
+    p.name = name
+    p.x = x
+    p.y = y
+    p.w = w
+    p.h = h
+    p.frame = frame
+    p.dx = s.dx
+    p.ax = undefined
+    p.ay = undefined
+    p.behind = passing
+    visible[n++] = p
+  }
+  const lit = ferryLampLit(s)
+  const phase = ferryPhase(s)
+  const attack = ferryAttack(s)
+  const lampX = s.x + FERRY_LAMP_PX
+  const lampY = FERRY_DECK_Y - FERRY_BOILER_H - FERRY_LAMP_H
+
+  // Moored for the last time: the line leads the eye from the pier to a ferry that may lie just out of the picture.
+  if (s.round === FERRY_ROUNDS - 1 && !passing && s.x === FERRY_BERTH_COLS[s.round] * TILE) {
+    put('ferry-line', s.x + 13, FERRY_DECK_Y - 6, 0, 0)
+    const line = visible[n - 1]
+    line.ax = BOLLARD_X
+    line.ay = FERRY_DECK_Y - 8
+  }
+
+  put('ferry-house', s.x + FERRY_HOUSE_PX, FERRY_DECK_Y - FERRY_HOUSE_H, FERRY_HOUSE_W, FERRY_HOUSE_H, phase === 'warn' ? 1 : 0)
+  for (let i = 0; i < FERRY_ROUNDS; i++) put('ferry-pip', s.x + FERRY_HOUSE_PX + 7 + 13 * i, FERRY_DECK_Y - 14, 8, 8, i < s.hitsLanded ? 1 : 0)
+  put('ferry-boiler', s.x + FERRY_BOILER_PX, FERRY_DECK_Y - FERRY_BOILER_H, FERRY_BOILER_W, FERRY_BOILER_H, lit ? 1 : 0)
+  if (lit) put('fists-lamp-glow', lampX - 14, lampY - 8, 28, 24)
+  put(lit ? 'fists-lamp-lit' : 'fists-lamp-dark', lampX - FERRY_LAMP_W / 2, lampY, FERRY_LAMP_W, FERRY_LAMP_H)
+  if (lit) put('fists-arrow', lampX - 3, lampY - 13, 7, 5)
+
+  // The two hatches show from the start in the rounds that use them.
+  if (s.round >= 1 && !ferryDefeated(s)) {
+    const rattle = attack === 'barrel' && phase === 'warn' && Math.floor(s.attackF / RATTLE_F) % 2 === 0 ? 1 : 0
+    put('ferry-hatch', s.x + FERRY_BARREL_FROM_PX - 10, FERRY_DECK_Y - 2 - rattle, 20, 4)
+    put('ferry-hatch', s.x + FERRY_BARREL_TO_PX - 10, FERRY_DECK_Y - 2, 20, 4)
+  }
+  if (attack === 'crate' && ferryCrateBox(s, box)) {
+    if (phase === 'warn') {
+      put('ferry-shadow', box.x, FERRY_DECK_Y, box.w, 4)
+      const still = Math.max(0, CRATE_IN_F - s.attackF) * 6
+      put('ferry-crate', box.x + (still === 0 ? (Math.floor(s.attackF / RATTLE_F) % 2) * 2 - 1 : 0), box.y - still, box.w, box.h, 1)
+    } else if (phase === 'live') {
+      put('ferry-crate', box.x, box.y, box.w, box.h)
+    } else if (phase === 'wreck') {
+      put('ferry-wreck', box.x, FERRY_DECK_Y - 8, box.w, 8)
+    }
+  }
+  if (attack === 'barrel') {
+    if (phase === 'warn') {
+      const up = Math.min(1, Math.max(0, (s.attackF - (FERRY_BARREL_WARN_F - BARREL_UP_F)) / (BARREL_UP_F - 8)))
+      const h = Math.round(FERRY_BARREL_SIZE * up)
+      if (h > 0) put('ferry-barrel', s.x + FERRY_BARREL_FROM_PX - FERRY_BARREL_SIZE / 2, FERRY_DECK_Y - h, FERRY_BARREL_SIZE, h)
+    } else if (ferryBarrelBox(s, box)) {
+      put('ferry-barrel', box.x, box.y, box.w, box.h, Math.floor(s.attackF / 5) % 4)
+    }
+  }
+  visible.length = n
+  return visible
+}

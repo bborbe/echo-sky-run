@@ -1,0 +1,340 @@
+import { describe, expect, it } from 'vitest'
+import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
+import { createFerryField, type FerryField } from './ferry-field.ts'
+import { FERRY_BERTH_COLS, FERRY_DECK_Y, FERRY_FLAG_COLS, FERRY_FLIGHT_F, FERRY_LAMP_PX, FERRY_WALL_COLS, ferryAttack, ferryCrateBox, ferryPhase } from './ferry.ts'
+import { earlyEnds } from './goal-sweep.ts'
+import { simRulesFor } from '../levels/sim-rules.ts'
+import { CARGO_INDEX, FERRIER_ROOM, LEVEL_META, LEVEL_ROWS } from '../levels/test/test-ferrier.level.ts'
+import { carefulPlayer, cross, FERRIER_MAP, ferrierSim, IDLE, playRoom, takeOffs } from '../levels/test/test-ferrier.runs.ts'
+import { PLAYER_W, RUN_MAX, SUPER_H, TILE } from '../physics/constants.ts'
+import { Camera, VIEW_H } from '../render/camera.ts'
+import { viewSettles } from '../render/view-rest.ts'
+import { cloneSim, stateKey } from '../toolkit/reachability.ts'
+
+// The fight on its own room, by key presses through the real step.
+
+const ferryOf = (sim: SimState) => sim.cargo.cargo[CARGO_INDEX.ferry]
+const fightOf = (sim: SimState) => (sim.boss as FerryField).state
+const step = (sim: SimState, input: Partial<SimInput> = {}): void => stepSim(sim, { ...IDLE, ...input })
+const flagX = (round: number): number => FERRY_FLAG_COLS[round] * TILE
+const berthX = (round: number): number => FERRY_BERTH_COLS[round] * TILE
+
+/** The camera of a 16:9 window, moved along as the renderer does. */
+function follow(camera: Camera, sim: SimState): void {
+  const p = sim.player
+  camera.update(p.x, p.y, p.h, FERRIER_MAP.cols * TILE, FERRIER_MAP.rows * TILE, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, sim.boss?.keepsInView)
+}
+function camera(): Camera {
+  const c = new Camera()
+  c.setViewWidth(398)
+  return c
+}
+
+describe('a careful player', () => {
+  it('wins from the spawn without a scratch, twice the same, and his keys alone give the same run', () => {
+    const one = playRoom()
+    const two = playRoom()
+    expect([one.sim.goalReached, one.sim.deaths, fightOf(one.sim).damageTaken, fightOf(one.sim).hitsLanded]).toEqual([true, 0, 0, 3])
+    expect(two.inputs).toEqual(one.inputs)
+    const again = createSim(FERRIER_MAP, undefined, simRulesFor(LEVEL_META.id))
+    for (const input of one.inputs) stepSim(again, input)
+    expect([again.goalReached, again.frames, again.player.x, again.player.y]).toEqual([true, one.sim.frames, one.sim.player.x, one.sim.player.y])
+  })
+
+  it('never lands the third hit, nor the second, when his Echoes stand still', () => {
+    for (const round of [0, 1, 2] as const) {
+      const { sim } = playRoom(round, { standing: true, limit: 3000 })
+      expect([sim.goalReached, fightOf(sim).hitsLanded]).toEqual([false, Math.max(1, round)])
+      expect(sim.deaths).toBeGreaterThan(2)
+    }
+  })
+
+  it('sees the stern all the way, and everything thrown from its first frame on', () => {
+    const cam = camera()
+    let chased = 0
+    let warned = 0
+    let highest = Infinity
+    const box = { x: 0, y: 0, w: 0, h: 0 }
+    playRoom(0, {
+      each: (sim) => {
+        follow(cam, sim)
+        const p = sim.player
+        const ferry = ferryOf(sim)
+        const fight = fightOf(sim)
+        highest = Math.min(highest, p.y - cam.y)
+        if (fight.round === 2 && ferry.sailed > 0) {
+          chased += 1
+          expect(ferry.x, `stern on frame ${sim.frames}`).toBeLessThan(cam.x + 398)
+          expect(ferry.x + ferry.w).toBeGreaterThan(cam.x)
+          expect(ferry.y).toBeLessThan(cam.y + VIEW_H)
+        }
+        if (ferryPhase(fight) !== 'warn') return
+        warned += 1
+        if (ferryAttack(fight) === 'crate') {
+          ferryCrateBox(fight, box)
+          expect(box.x + box.w).toBeLessThan(cam.x + 398)
+          expect(box.y).toBeGreaterThan(cam.y)
+        } else expect(fight.x + 144).toBeLessThan(cam.x + 398)
+      },
+    })
+    expect(chased).toBeGreaterThan(200)
+    expect(warned).toBeGreaterThan(90)
+    expect(highest).toBeGreaterThan(8)
+  })
+})
+
+describe('waiting', () => {
+  it('costs nothing in 600 frames on each pier, at its very edge, on the container and at the stern', () => {
+    const placesOf = (sim: SimState, load: boolean): number[][] =>
+      sim.cargo.cargo.filter((_, i) => load || i !== CARGO_INDEX.load).map((c) => [c.x, c.y])
+    const places: [string, SimState, boolean][] = [
+      ['quay', ferrierSim(0), false],
+      ['container', ferrierSim(0, { x: 22 * TILE }), true],
+      ['pier B', ferrierSim(1), false],
+      ['the edge of pier B', ferrierSim(1, { x: 78 * TILE - 1 }), false],
+      ['pier C', ferrierSim(2), false],
+      ['the edge of pier C', ferrierSim(2, { x: 128 * TILE - 1 }), false],
+      ...([0, 1, 2] as const).map((round): [string, SimState, boolean] => [`stern ${round}`, ferrierSim(round, { x: berthX(round) + 20 }), true]),
+    ]
+    for (const [name, sim, moves] of places) {
+      step(sim)
+      // In round 3 he has the load's mark behind him: it hangs open, far out of the picture.
+      const load = !name.endsWith('C')
+      const settled = placesOf(sim, load)
+      for (let f = 0; f < 600; f++) step(sim)
+      expect([sim.deaths, sim.invuln, fightOf(sim).damageTaken], name).toEqual([0, 0, 0])
+      // A pier is a place to look from: the ferry and the load wait with him.
+      if (!moves) expect(placesOf(sim, load), name).toEqual(settled)
+    }
+  })
+
+  it('at the end of her voyage she lies still and the fight goes on', () => {
+    const sim = ferrierSim(2, { x: berthX(2) + 20 })
+    for (let f = 0; f < 1600; f++) step(sim)
+    expect(ferryOf(sim).sailed).toBe(640)
+    const x = ferryOf(sim).x
+    step(sim)
+    expect([ferryOf(sim).x, sim.deaths, sim.cargoRiding]).toEqual([x, 0, CARGO_INDEX.ferry])
+    const player = carefulPlayer(sim)
+    for (let f = 0; f < 900 && !sim.goalReached; f++) stepSim(sim, player())
+    expect(sim.goalReached).toBe(true)
+  })
+})
+
+describe('the ferry in the chase', () => {
+  it('casts off when he jumps, is slower than a running Echo on every frame, and comes home when he turns back', () => {
+    const won = cross({ round: 2, echo: 'fast', sprint: true, full: false, tall: false, late: 4, hold: 40, echoAt: 26, hopAt: 40, steer: true })
+    expect(won).not.toBeNull()
+    const sim = ferrierSim(2, { x: 2040 })
+    let fastest = 0
+    const turnBack = (): void => {
+      for (let f = 0; f < 12; f++) step(sim, { right: true, jump: true, jumpPressed: f === 0 })
+      for (let f = 0; f < 45; f++) {
+        step(sim, { left: true, jump: true })
+        fastest = Math.max(fastest, ferryOf(sim).x - ferryOf(sim).prevX)
+      }
+    }
+    step(sim)
+    turnBack()
+    expect(fastest).toBe(2)
+    expect(fastest).toBeLessThan(RUN_MAX)
+    for (let f = 0; f < 60; f++) step(sim)
+    expect([sim.deaths, ferryOf(sim).x]).toEqual([0, berthX(2)])
+  })
+})
+
+describe('the steam flight', () => {
+  it('carries him to the flag in 90 frames, takes his Echoes and Nimbus, and the ferry follows in about 180', () => {
+    for (const round of [0, 1] as const) {
+      const sim = ferrierSim(round, { x: berthX(round) + FERRY_LAMP_PX - 6 })
+      sim.player.y = FERRY_DECK_Y - 90
+      sim.nimbus.mounted = round === 0
+      do step(sim)
+      while (fightOf(sim).hitsLanded === round)
+      sim.field.echoes.push({ x: 0, y: 0, w: 32, h: 4, life: 99 })
+      const under = round === 0 ? 176 : 184
+      for (let f = 1; f <= under; f++) {
+        // Every key at once does nothing until he stands.
+        step(sim, f <= FERRY_FLIGHT_F ? { left: true, jump: true, jumpPressed: true, sprint: true, echoPressed: true } : {})
+        expect(sim.nimbus.mounted).toBe(false)
+        if (f <= FERRY_FLIGHT_F) expect(sim.field.echoes).toHaveLength(0)
+        expect(ferryOf(sim).passing, `frame ${f}`).toBe(f < under)
+      }
+      expect([sim.player.x, sim.player.y + sim.player.h, sim.player.grounded]).toEqual([flagX(round + 1) + 2, FERRY_DECK_Y, true])
+      expect([sim.respawn.x, ferryOf(sim).x, sim.deaths]).toEqual([flagX(round + 1), berthX(round + 1), 0])
+      expect(sim.power).toBe(round === 1 ? 'super' : 'small')
+    }
+  })
+})
+
+describe('a death', () => {
+  it('at any moment of any round leads to that round’s flag, with everything back in its place', () => {
+    let seen = 0
+    playRoom(0, {
+      each: (run) => {
+        if (run.frames % 7 !== 0 || run.goalReached) return
+        const sim = cloneSim(run)
+        const round = fightOf(sim).round
+        const flying = fightOf(sim).flightF >= 0
+        // Beside the ferry, or the drop past her lamp would count as a stomp.
+        if (!flying) sim.player.x = ferryOf(sim).x - 40
+        sim.cargoRiding = -1
+        sim.player.y = 999
+        step(sim)
+        if (flying) {
+          // The steam has him: nothing can kill him.
+          expect(sim.deaths).toBe(run.deaths)
+          return
+        }
+        seen += 1
+        expect(sim.deaths).toBe(run.deaths + 1)
+        const spawn = round === 0 && run.respawn.x < flagX(0) ? run.respawn.x : flagX(round)
+        expect([sim.player.x, fightOf(sim).round, ferryOf(sim).x, ferryOf(sim).passing, ferryOf(sim).sailed]).toEqual([spawn, round, berthX(round), false, 0])
+        expect(sim.cargo.cargo[CARGO_INDEX.load].y).toBe(14 * TILE)
+        expect(sim.cargo.cargo[CARGO_INDEX.container].x).toBe(20 * TILE)
+        expect(ferryAttack(fightOf(sim))).toBeNull()
+      },
+    })
+    expect(seen).toBeGreaterThan(200)
+  })
+
+  it('in every round leaves a fight he can still win', () => {
+    for (const round of [0, 1, 2] as const) {
+      const sim = ferrierSim(round)
+      step(sim)
+      for (let f = 0; f < 900 && sim.deaths === 0; f++) step(sim, { right: true })
+      expect(sim.deaths).toBe(1)
+      const player = carefulPlayer(sim)
+      for (let f = 0; f < 3000 && !sim.goalReached; f++) stepSim(sim, player())
+      expect([sim.goalReached, sim.deaths]).toEqual([true, 1])
+    }
+  })
+
+  it('by a crate takes a small Pip back and costs a Super one his size', () => {
+    for (const tall of [false, true]) {
+      const sim = ferrierSim(0, { x: berthX(0) + 90, tall })
+      for (let f = 0; f < 100; f++) step(sim)
+      expect([sim.deaths, sim.power, fightOf(sim).damageTaken > 0]).toEqual([tall ? 0 : 1, 'small', true])
+    }
+  })
+})
+
+describe('no way round', () => {
+  it('no run for the goal ends the level before the third stomp, not even one on the goal itself', () => {
+    expect(earlyEnds(LEVEL_META.id, LEVEL_ROWS, true).ends).toBe(0)
+    const sim = ferrierSim(2)
+    step(sim)
+    sim.player.x = sim.goal.x - 4
+    sim.player.y = sim.goal.y
+    step(sim)
+    expect(sim.goalReached).toBe(false)
+  })
+
+  it('walls up to the top of the map close every round, and no jump off any number of Echoes gets over them', () => {
+    for (const round of [0, 1] as const) {
+      for (const col of [FERRY_WALL_COLS[round], FERRY_WALL_COLS[round] + 1]) {
+        for (let row = 0; row <= 20; row++) expect(LEVEL_ROWS[row][col]).toBe('#')
+      }
+      const sim = ferrierSim(round, { x: berthX(round) + 40 })
+      for (let f = 0; f < 900; f++) {
+        const t = f % 46
+        step(sim, { right: f % 300 > 60, jump: t < 24, jumpPressed: t === 0, echoPressed: t === 22 })
+        if (fightOf(sim).round > round) break
+        expect(sim.player.x + PLAYER_W).toBeLessThanOrEqual(FERRY_WALL_COLS[round] * TILE)
+      }
+    }
+  })
+})
+
+describe('the field', () => {
+  it('starts in the round whose stage he is put in', () => {
+    for (const round of [0, 1, 2] as const) {
+      const sim = ferrierSim(round)
+      step(sim)
+      expect([fightOf(sim).round, ferryOf(sim).x]).toEqual([round, berthX(round)])
+    }
+  })
+
+  it('is copied and keyed with the sim: the copy fights on alone and comes to the same end', () => {
+    const { inputs } = playRoom(2)
+    const sim = ferrierSim(2)
+    for (const input of inputs.slice(0, 250)) stepSim(sim, input)
+    const copy = cloneSim(sim)
+    expect(copy.boss).not.toBe(sim.boss)
+    const before = stateKey(sim)
+    expect(stateKey(copy)).toBe(before)
+    for (const input of inputs.slice(250)) stepSim(copy, input)
+    expect(copy.goalReached).toBe(true)
+    expect([stateKey(sim), sim.goalReached]).toEqual([before, false])
+    const other = cloneSim(sim)
+    fightOf(other).waitF -= 1
+    expect(stateKey(other)).not.toBe(before)
+    for (const input of inputs.slice(250)) stepSim(sim, input)
+    expect(sim.goalReached).toBe(true)
+  })
+
+  it('says what is thrown on its first frame, and allocates no new list per frame', () => {
+    const sim = ferrierSim(0, { x: berthX(0) + 20 })
+    const names = (): string[] => (sim.boss?.status().sprites ?? []).map((s) => s.name)
+    const list = sim.boss?.status().sprites
+    while (ferryPhase(fightOf(sim)) !== 'warn') {
+      expect(names()).not.toContain('ferry-crate')
+      step(sim)
+    }
+    expect(names()).toEqual(expect.arrayContaining(['ferry-crate', 'ferry-shadow']))
+    expect(sim.boss?.status().telegraph).toBe('announce')
+    expect(sim.boss?.status().sprites).toBe(list)
+  })
+
+  it('refuses a level without a ferry', () => {
+    const sim = createSim(FERRIER_MAP, undefined, { boss: createFerryField() })
+    expect(() => step(sim)).toThrow(/ship with berths/)
+  })
+})
+
+describe('the two crossings, in short (the whole sweeps are in test-ferrier.slow.test.ts)', () => {
+  it.each([1, 2] as const)('round %i + 1: from the middle of the take-offs a hop window of 24 frames and more', (round) => {
+    const good = takeOffs({ round, echo: round === 1 ? 'slow' : 'fast', sprint: round === 2, tall: false }, 180, 12).filter((t) => t.windowF >= 24)
+    expect(good.length).toBeGreaterThanOrEqual(16)
+  })
+
+  it('keeps Pip and her stern in the picture on every good crossing of round 3', () => {
+    for (const late of [0, 8]) {
+      for (const echoAt of [10, 22, 34]) {
+        for (const hopAt of [16, 40]) {
+          const cam = camera()
+          let frames = 0
+          const won = cross({ round: 2, echo: 'fast', sprint: true, full: false, tall: true, late, hold: 40, echoAt, hopAt, steer: true }, 460, (sim) => {
+            follow(cam, sim)
+            if (ferryOf(sim).sailed === 0) return
+            frames += 1
+            expect(ferryOf(sim).x).toBeLessThan(cam.x + 398)
+            expect(ferryOf(sim).y).toBeLessThan(cam.y + VIEW_H)
+            expect(sim.player.y).toBeGreaterThan(cam.y + 8)
+          })
+          if (won !== null) expect(frames).toBeGreaterThan(60)
+        }
+      }
+    }
+  })
+
+  it('lifts the load in the picture of whoever rides towards it', () => {
+    const cam = camera()
+    const load = FERRIER_ROOM.loadCol * TILE
+    let lifting = 0
+    playRoom(1, {
+      limit: 500,
+      each: (sim) => {
+        follow(cam, sim)
+        if (sim.cargo.cargo[CARGO_INDEX.load].callState !== 1) return
+        lifting += 1
+        expect(load + 24).toBeLessThan(cam.x + 398)
+      },
+    })
+    expect(lifting).toBe(39)
+  })
+})
+
+it('a Super Pip fits under the hall and the lifted load', () => {
+  expect(FERRY_DECK_Y - (FERRIER_ROOM.hall.toRow + 1) * TILE).toBeGreaterThan(SUPER_H + 32)
+})

@@ -718,12 +718,12 @@ function advance(input: SimInput): void {
   const baronHit = sim.boss !== null && baronHitThisStep(bossHitsBefore, bossAfter === null ? 0 : bossAfter.hitsLanded)
   if (baronHit && bossAfter?.ownHitSound !== true) audio.play('baron-hit')
   if (bossAfter !== null && bossBefore !== null && bossAfter.clangs !== undefined) {
-    if (bossAfter.clangs > (bossBefore.clangs ?? 0)) juice.fistsClang(FISTS_CENTER_X, FISTS_LAMP_Y)
-    if ((bossAfter.clonks ?? 0) > (bossBefore.clonks ?? 0)) juice.fistsClonk(FISTS_CENTER_X, FISTS_FLOOR_Y - 60)
+    if (bossAfter.clangs > (bossBefore.clangs ?? 0)) juice.fistsClang(bossAfter.cueX ?? FISTS_CENTER_X, bossAfter.cueY ?? FISTS_LAMP_Y)
+    if ((bossAfter.clonks ?? 0) > (bossBefore.clonks ?? 0)) juice.fistsClonk(bossAfter.cueX ?? FISTS_CENTER_X, bossAfter.cueY ?? FISTS_FLOOR_Y - 60)
     if (bossAfter.telegraph === 'slam' && bossBefore.telegraph !== 'slam') {
-      let ringX = FISTS_CENTER_X
+      let ringX = bossAfter.cueX ?? FISTS_CENTER_X
       for (const s of bossAfter.sprites ?? []) if (s.name === 'fists-ring') ringX = s.x + s.w / 2
-      juice.fistsSlam(ringX, FISTS_FLOOR_Y)
+      juice.fistsSlam(ringX, bossAfter.cueY ?? FISTS_FLOOR_Y)
     }
   }
 
@@ -1655,6 +1655,7 @@ function frame(now: number): void {
     bossSprites: sim.boss?.status().sprites ?? [],
     fistsEntrance: bossStatus?.entrance === true,
     hideGoal: sim.boss?.hidesGoal === true,
+    keepY: sim.boss?.keepsInView,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it
     // brings the screen back unchanged.

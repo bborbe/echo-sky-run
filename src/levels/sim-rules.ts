@@ -15,6 +15,7 @@ import { createBossField } from '../boss/field.ts'
 import { createFerrierField } from '../boss/ferrier-field.ts'
 import { createStormwrightField } from '../boss/stormwright-field.ts'
 import { createFistsField } from '../boss/fists-field.ts'
+import { createFerryField } from '../boss/ferry-field.ts'
 import { findLevel } from './catalogue.ts'
 import { flagRules, type RuleMeta } from './level-rules.ts'
 import { findTestRoom } from './test-rooms.ts'
@@ -33,7 +34,9 @@ export function simRulesFor(levelId: string): SimRules {
           ? createStormwrightField()
           : meta.bossId === 'fists'
             ? createFistsField()
-            : createBossField()
+            : meta.bossId === 'ferry'
+              ? createFerryField()
+              : createBossField()
       : undefined
   return { ...flagRules(meta), ...(boss !== undefined ? { boss } : {}) }
 }
