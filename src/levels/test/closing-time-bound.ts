@@ -33,10 +33,15 @@ export interface BoundQuery {
 const S = 4
 const W = 12
 const H = 14
-/** Time in 48ths of a frame: 4 px sideways at 3 px/f, up at 5.75 px/f, down at 4 px/f. */
+/**
+ * Time in 48ths of a frame: 4 px sideways at 3 px/f. Moving up or down costs nothing, so the bound stays a
+ * lower bound however Pip rises or falls. Two things it still does not grant: the 4 px ceiling-corner nudge
+ * (1.3 frames each) and the 4 px grid at the start (up to 1.3 frames); the 14.7 spare frames of step 2 cover
+ * the grid and about ten nudges, so the conclusion holds.
+ */
 const SIDE = 64
-const UP = 33
-const DOWN = 48
+const UP = 0
+const DOWN = 0
 const RISE = 88 / S
 const GHOSTS = 2
 const DOORS = [
