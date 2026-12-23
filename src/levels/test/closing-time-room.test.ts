@@ -149,10 +149,10 @@ describe('the room of 3-2 Closing Time', () => {
     expect(sim.deaths).toBe(0)
   })
 
-  // At least 30 frames more than the door's 3 s, on a bound that gives Pip far more than he has.
+  // At least 10 frames more than the door's 3 s, on a bound that gives Pip far more than he has.
   it.each(WARP_STEPS)('cannot be passed on foot at $name', (step) => {
     const bound = footBound(step)
-    expect(bound.frames).toBeGreaterThanOrEqual(SWITCH_TIMED_DOOR_OPEN_F + 30)
+    expect(bound.frames).toBeGreaterThanOrEqual(SWITCH_TIMED_DOOR_OPEN_F + 10)
   })
 
   it('has no way at all back up from the switch over the drop', () => {

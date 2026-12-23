@@ -145,7 +145,8 @@ function buildRows(): readonly string[] {
   for (const row of [F - 6, F - 3, F, F + 3, F + 6]) fill('=', C.stair2First, C.stair2Last, row, row)
 
   // ---- the first look: the way in under the ledge, the shaft, and the way over the cave. The ledge is out of
-  // reach from the floor (a sprint jump rises 5.5 rows), and the cave's roof from the ghost.
+  // reach from the floor (a sprint jump rises 5.5 rows); the cave's roof is reachable from a sprinting ghost,
+  // which is harmless, since the roof is solid and the way on is the ledge.
   open(C.lookFirst, C.shaftFirst - 1, C.lookLedgeRow + 1, F - 1)
   open(C.lookFirst, C.shaftFirst - 1, C.lookRoofRow - 3, C.lookLedgeRow - 1)
   open(C.shaftFirst, C.lookWall - 1, C.lookRoofRow - 3, F - 1)
