@@ -62,6 +62,8 @@ export const CATHEDRAL = {
   lowerFloor: 37,
   door: 74,
   goal: 82,
+  // The three Relic Coins, as cells: high in the tower, in the lane behind the wall, and under the hall.
+  coins: [{ col: 8, row: 14 }, { col: 26, row: 21 }, { col: 72, row: 36 }],
 } as const
 
 function buildRows(): readonly string[] {

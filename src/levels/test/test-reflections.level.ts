@@ -110,6 +110,8 @@ export const REFLECTIONS = {
   galleryEnd: 107,
   lowerGallery: 15,
   goal: 103,
+  // The three Relic Coins, as cells: over the bridge's left end, in step 4's shaft, on step 5's upper gallery.
+  coins: [{ col: 40, row: 9 }, { col: 68, row: 12 }, { col: 100, row: 7 }],
 } as const
 
 const WELLS: readonly GlowWellSpec[] = [{ seed: REFLECTIONS.seed, gate: REFLECTIONS.gate1 }]

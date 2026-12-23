@@ -18,6 +18,11 @@ export interface CathedralOptions {
   readonly tapF?: number
   /** At step 4, warp as soon as the bat's dive is over instead of waiting until it has flown off. */
   readonly early4?: boolean
+  /**
+   * Take all three Relic Coins on the way: the tower's from a run down the corridor and a jump off its end
+   * (the lane's he takes on his own jump), and the hall's from the hole's floor before the warp.
+   */
+  readonly coins?: boolean
 }
 
 export type CathedralStep = 'step1' | 'step2' | 'step3' | 'step4'
@@ -47,6 +52,7 @@ export class CathedralPlayer {
   private readonly ghost: Record<'step2' | 'step3' | 'step4', number>
   private readonly tapF: number
   private readonly early4: boolean
+  private readonly coins: boolean
   private readonly hold = new EchoHold()
   private jumpWasDown = false
   private echoWasDown = false
@@ -62,6 +68,13 @@ export class CathedralPlayer {
     this.ghost = { step2: options.ghost2 ?? 25.6, step3: options.ghost3 ?? 38.5, step4: options.ghost4 ?? 72.4 }
     this.tapF = options.tapF ?? 14
     this.early4 = options.early4 === true
+    this.coins = options.coins === true
+  }
+
+  /** Whether the Relic Coin at `C.coins[i]` is already his. */
+  private taken(sim: SimState, i: number): boolean {
+    const cell = C.coins[i]
+    return sim.relicCoins.coins.find((c) => c.x === cell.col * TILE && c.y === cell.row * TILE)?.collected === true
   }
 
   input(sim: SimState): SimInput {
@@ -189,6 +202,10 @@ export class CathedralPlayer {
     /** The slime sits in the gap: at home, or anywhere in it. */
     const home = (): boolean => slime === undefined || (slime.slimeState !== 'squashed' && slime.x > C.slime * TILE - 8 && slime.x < C.roomFirst * TILE + 24)
     if (sim.player.y + sim.player.h <= C.corridorFloor * TILE + 1 || sim.player.x < wall.minX - TILE) {
+      if (this.coins && !this.taken(sim, 0)) {
+        yield* this.towerCoin(sim)
+        return
+      }
       // In the corridor, or in the hole: on to its end, and down.
       yield* this.until(sim, () => sim.player.grounded && sim.player.y + sim.player.h > floor - 1, () => ({ right: true }))
       yield* this.wait(sim, this.reactF, pocket)
@@ -238,6 +255,18 @@ export class CathedralPlayer {
     yield* this.wait(sim, this.reactF, pocket)
     if (sim.field.echoes.length === 0 || !(yield* this.warp(sim, 'step2'))) return
     yield* this.gapClear(sim, slime)
+  }
+
+  /**
+   * The tower's coin: along the corridor to its right end, a run back to its left end, and a jump off it that
+   * takes the coin and drops him down the tower to the floor, where step 1 climbs again.
+   */
+  private *towerCoin(sim: SimState): Script {
+    yield* this.until(sim, () => sim.player.grounded && sim.player.y + sim.player.h <= C.corridorFloor * TILE + 1, () => ({ right: true }), 60)
+    yield* this.stopAt(sim, 20.5 * TILE)
+    yield* this.until(sim, () => sim.player.x <= 15.6 * TILE, () => ({ left: true }), 120)
+    for (let f = 0; f < 30; f++) yield this.frame(sim, { left: true, jump: true })
+    yield* this.until(sim, () => sim.player.grounded, () => ({ left: true }), 120)
   }
 
   /** Stay under the slime's flight until the gap is free, then through it. */
@@ -298,6 +327,8 @@ export class CathedralPlayer {
     if (!(yield* this.leave(sim, 'step4'))) return
     const before = door.openUntil
     yield* this.until(sim, () => door.openUntil > before, () => ({ left: true }), 200)
+    // The hall's coin lies on the hole's floor, to the right of where he comes down.
+    if (this.coins && !this.taken(sim, 2)) yield* this.until(sim, () => this.taken(sim, 2), () => ({ right: true }), 120)
     const clear = (): boolean => bat === undefined || bat.batState === 'return' || bat.batState === 'hover' || (this.early4 && bat.batState === 'recover')
     yield* this.until(sim, clear, () => ({}), 150)
     yield* this.wait(sim, this.reactF)
