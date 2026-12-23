@@ -41,7 +41,7 @@ export const LEVEL_4_2_SPEC: LevelSpec = {
   forbiddenSolutions: [],
   notes: [
     'Known gap: the grating is also reached from an Echo left in the air, without the stream.',
-    'Known gap: an Echo left while falling into the pit is a step to jump out from. Measured over the presses of a second: 0.3 of 100 at a walk, 10 of 100 with a sprint.',
+    'Known gap: with a full sprint a jump, an Echo in the air and a second jump cross the pit without waiting for the fan. At a run they come too short. Without an Echo a sprint jump with the fan behind it ends 0.4 tiles before the ledge.',
     `Known gap: a perfect sprinter swims past the last eel, leaves the Echo at column ${LAST.eel} or behind it, and is back at the gate in time. A walker is not.`,
     'Echo timing margin (check M) reads FAIL, and with it the result: the search wastes a spare Echo in the air over the dry bank, before the first stream, and that one runs out. The one it uses has 93% left. On the level’s own careful route the least is 28%, at the last gate (`level4-2.toolkit.test.ts`, M).',
     'The eels and the fan run on the level’s own clock. A mistake costs seconds: every stream but the last eel’s carries him back to a bank.',

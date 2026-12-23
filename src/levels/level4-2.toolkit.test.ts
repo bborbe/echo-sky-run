@@ -17,7 +17,7 @@
 import { describe, expect, it } from 'vitest'
 import { ECHO_LIFE_F } from '../echo/echo.ts'
 import { createSim, stepSim, type SimInput } from '../game/sim.ts'
-import { TILE } from '../physics/constants.ts'
+import { SUPER_H, TILE } from '../physics/constants.ts'
 import { findTile, SPAWN, tileAt } from '../physics/tilemap.ts'
 import { logicalViewWidth, VIEW_H } from '../render/camera.ts'
 import { TOOLKIT_VIEWPORT, type Takeoff } from '../toolkit/autopilot.ts'
@@ -28,7 +28,7 @@ import { jitterClear, safeSpotReport } from '../toolkit/jitter.ts'
 import { echoBeats, findPits, profileMap } from '../toolkit/level.ts'
 import { ECHO_MARGIN_FLOOR, echoTimingMargin } from '../toolkit/level-check.ts'
 import { powerUpReport } from '../toolkit/powerup.ts'
-import { DECK, FLAG, FLAG_COLS, GROUND, LEVEL_4_2_ROWS, LOFT, PIT_WATER, STREAM, WALK } from './level4-2.level.ts'
+import { DECK, FLAG, FLAG_COLS, GROUND, LEDGE, LEVEL_4_2_ROWS, LOFT, PIT_WATER, STREAM, WALK } from './level4-2.level.ts'
 import { createLevel42RouteDriver, LEVEL_4_2_FAST_ROUTE, LEVEL_4_2_PROFILE, level42RouteInputs, runLevel42FastRoute, runLevel42Route } from './level4-2.route.ts'
 import { scriptedRouteInputs } from './scripted-route.ts'
 
@@ -73,7 +73,11 @@ describe('level 4-2 passes the level toolkit', () => {
     for (const run of [runLevel42Route(), runLevel42FastRoute()]) {
       expect(run.takeoffs.length).toBeGreaterThanOrEqual(8)
       expect(blindJumps(run.takeoffs, VIEW_W)).toEqual([])
-      expect(unseenFalls(run.takeoffs, VIEW_H, MAP.rows * TILE)).toEqual([])
+      // One fall shows less than five tiles below its landing: from the Echo high over the pit down onto the ledge. The
+      // ledge itself is in view as he jumps, with more than a tile of the wall under it, and behind it is firm ground.
+      const falls = unseenFalls(run.takeoffs, VIEW_H, MAP.rows * TILE)
+      expect(falls.map((fall) => fall.landingY + SUPER_H)).toEqual([LEDGE * TILE])
+      expect(falls[0].viewBottom).toBeGreaterThan((LEDGE + 1) * TILE)
     }
     const planted: Takeoff = { frame: 0, x: 100, y: 176, viewLeft: 0, viewTop: 0, apexY: 176, landingFrame: 30, landingX: 500, landingY: 200 }
     expect(blindJumps([planted], VIEW_W)).toHaveLength(1)

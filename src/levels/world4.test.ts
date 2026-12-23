@@ -65,11 +65,17 @@ describe('the way through 4-2 needs what carries the Echo', () => {
     runScriptedRoute(route, { rows, rules: LEVEL_4_2_PROFILE.rules, record: [] as SimInput[] }).won
   const swap = (from: string, to: string): readonly string[] => ROWS_4_2.map((row) => row.replaceAll(from, to))
 
-  it.each([['careful', LEVEL_4_2_ROUTE], ['fast', LEVEL_4_2_FAST_ROUTE]] as const)('the %s route does not clear it without the current, the still water, the updraft, the fan or the Echo', (_, route) => {
+  it.each([['careful', LEVEL_4_2_ROUTE], ['fast', LEVEL_4_2_FAST_ROUTE]] as const)('the %s route does not clear it without the current, the still water, the updraft or the Echo', (_, route) => {
     expect(clears(route)).toBe(true)
-    // A stream that stands still, wells without water, no updraft, no fan, no switch to hold, and no Echo to leave.
-    for (const rows of [swap('}', '~'), swap('~', '.'), swap('^', '.'), swap('E', '.'), swap('s', '.')]) expect(clears(route, rows)).toBe(false)
+    // A stream that stands still, wells without water, no updraft, no switch to hold, and no Echo to leave.
+    for (const rows of [swap('}', '~'), swap('~', '.'), swap('^', '.'), swap('s', '.')]) expect(clears(route, rows)).toBe(false)
     expect(clears(route.map((move) => ({ ...move, echoHold: false })))).toBe(false)
+    expect(clears(route.map((move) => ({ ...move, echo: false })))).toBe(false)
+  })
+
+  it('needs the fan over the pit at a run; with a full sprint two jumps and an Echo reach the ledge without it', () => {
+    expect(clears(LEVEL_4_2_ROUTE, swap('E', '.'))).toBe(false)
+    expect(clears(LEVEL_4_2_FAST_ROUTE, swap('E', '.'))).toBe(true)
   })
 
   it('the eel and the draught are in his way, not his means: without them the same route clears it too', () => {
