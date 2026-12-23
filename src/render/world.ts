@@ -308,6 +308,8 @@ export interface WorldState {
   readonly dusk?: number
   /** A line in level px that the view keeps in the picture (`Camera.update`). */
   readonly keepY?: number
+  /** An x in level px that the view keeps in the picture to Pip's right (`Camera.update`). */
+  readonly keepRight?: number
 }
 
 /** One sprite the fixture scene draws at a fixed world position, its box matching the baked frame. */

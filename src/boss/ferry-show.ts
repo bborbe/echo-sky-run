@@ -98,6 +98,8 @@ export function ferryBoiler(s: FerryState): keyof typeof FERRY_BOILER_FRAME {
 
 /** Frames of a barrel's drop through its hatch, after the roll. */
 const BARREL_DROP_F = 8
+/** His bow-side ear with some air: up to here the view shows him while Pip is aboard, in px from her stern. */
+export const FERRY_FACE_END_PX = FERRY_HOUSE_PX + FERRY_HOUSE_W + 14
 /** On her way to another berth: how far she sinks behind the pier, and the frames until she is that far off. */
 const FAR_SINK_PX = 9
 const FAR_F = 22

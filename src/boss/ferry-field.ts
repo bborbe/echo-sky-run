@@ -32,7 +32,7 @@ import {
   respawnFerry,
   type FerryState,
 } from './ferry.ts'
-import { createFerryShow, stepFerryShow, writeFerry } from './ferry-show.ts'
+import { FERRY_FACE_END_PX, createFerryShow, stepFerryShow, writeFerry } from './ferry-show.ts'
 
 export interface FerryField extends BossHook {
   readonly state: FerryState
@@ -166,6 +166,7 @@ export function createFerryField(from?: { readonly state: FerryState; readonly s
         window: phase === 'warn' ? 'windup' : phase === 'live' ? 'active' : phase === 'wreck' ? 'recovery' : null,
         sprites: writeFerry(state, show, ferry?.passing === true, ferry?.sailed ?? 0),
         dusk: show.dusk,
+        viewRight: state.aboard ? state.x + FERRY_FACE_END_PX : undefined,
         clangs: state.clangs,
         clonks: state.clonks,
         lastBump: state.lastBump,

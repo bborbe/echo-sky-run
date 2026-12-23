@@ -22,11 +22,11 @@ const berthX = (round: number): number => FERRY_BERTH_COLS[round] * TILE
 /** The camera of a 16:9 window, moved along as the renderer does. */
 function follow(camera: Camera, sim: SimState): void {
   const p = sim.player
-  camera.update(p.x, p.y, p.h, FERRIER_MAP.cols * TILE, FERRIER_MAP.rows * TILE, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, sim.boss?.keepsInView)
+  camera.update(p.x, p.y, p.h, FERRIER_MAP.cols * TILE, FERRIER_MAP.rows * TILE, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, sim.boss?.keepsInView, sim.boss?.status().viewRight)
 }
-function camera(): Camera {
+function camera(width = 398): Camera {
   const c = new Camera()
-  c.setViewWidth(398)
+  c.setViewWidth(width)
   return c
 }
 
@@ -80,6 +80,63 @@ describe('a careful player', () => {
     expect(chased).toBeGreaterThan(200)
     expect(warned).toBeGreaterThan(90)
     expect(highest).toBeGreaterThan(8)
+  })
+})
+
+describe('the view on his deck', () => {
+  it('shows all of him, Pip and the crate wherever Pip waits at the stern, at 16:9 and at 4:3', () => {
+    const box = { x: 0, y: 0, w: 0, h: 0 }
+    for (const width of [398, 299]) {
+      for (const round of [0, 1, 2] as const) {
+        for (const at of [0, 24, 50]) {
+          const sim = ferrierSim(round, { x: berthX(round) + at })
+          const cam = camera(width)
+          let seen = 0
+          for (let f = 0; f < 240; f++) {
+            step(sim)
+            const before = cam.x
+            follow(cam, sim)
+            // It glides over at 4 px a frame at most, and in round 3 she drifts half a px more.
+            if (f > 0) expect(Math.abs(cam.x - before), `frame ${f}`).toBeLessThanOrEqual(4.5)
+            if (f < 60) continue
+            const name = `${width} round ${round + 1} at ${at}, frame ${f}`
+            // His face and both ears, Pip whole with some room behind him.
+            expect(ferryOf(sim).x + 248, name).toBeLessThanOrEqual(cam.x + width)
+            expect(ferryOf(sim).x + 185, name).toBeGreaterThan(cam.x)
+            expect(sim.player.x - cam.x, name).toBeGreaterThanOrEqual(24)
+            if (!ferryCrateBox(fightOf(sim), box)) continue
+            seen += 1
+            expect(box.x, name).toBeGreaterThan(cam.x)
+            expect(box.x + box.w, name).toBeLessThan(cam.x + width)
+          }
+          if (round !== 1) expect(seen).toBeGreaterThan(40)
+        }
+      }
+    }
+  })
+
+  it('comes back to Pip, without a jump, when the burst has blown him off', () => {
+    const cam = camera()
+    const plain = camera()
+    let last = 0
+    let checked = 0
+    playRoom(0, {
+      limit: 900,
+      each: (sim) => {
+        follow(cam, sim)
+        const p = sim.player
+        plain.update(p.x, p.y, p.h, FERRIER_MAP.cols * TILE, FERRIER_MAP.rows * TILE, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, sim.boss?.keepsInView)
+        // The view is Pip's own, moved over by an amount that only ever glides.
+        const over = cam.x - plain.x
+        expect(over).toBeGreaterThanOrEqual(0)
+        expect(Math.abs(over - last), `frame ${sim.frames}`).toBeLessThanOrEqual(4.001)
+        last = over
+        if (sim.frames < 620 || sim.frames > 900) return
+        checked += 1
+        expect(cam.x).toBeCloseTo(plain.x, 6)
+      },
+    })
+    expect(checked).toBeGreaterThan(200)
   })
 })
 

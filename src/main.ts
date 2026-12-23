@@ -1732,6 +1732,7 @@ function frame(now: number): void {
     fistsEntrance: bossStatus?.entrance === true,
     hideGoal: sim.boss?.hidesGoal === true,
     keepY: sim.boss?.keepsInView,
+    keepRight: bossStatus?.viewRight,
     dusk: bossStatus?.dusk,
     // The card is a DOM overlay over a canvas panel; the two cannot share the screen without the
     // settings text ghosting through. While the card is up it replaces the menu, and dismissing it

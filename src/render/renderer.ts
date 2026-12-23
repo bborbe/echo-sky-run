@@ -366,6 +366,7 @@ export class Renderer {
         viewSettles(state.player, state.echoes, state.cargo),
         dt,
         state.keepY,
+        state.keepRight,
       )
     }
     const shake = juice.shakeOffset()

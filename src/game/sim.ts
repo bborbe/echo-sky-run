@@ -380,6 +380,8 @@ export interface BossStatus {
   readonly cueY?: number
   /** How far a golden evening has come, 0 to 1, in a level whose kit paints one. */
   readonly dusk?: number
+  /** An x in level px that the view keeps in the picture to Pip's right this frame: the end of the boss's face. */
+  readonly viewRight?: number
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */
