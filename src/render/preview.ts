@@ -17,6 +17,7 @@ import type { PlayerState } from '../physics/player.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
 import { Camera, VIEW_H } from './camera.ts'
+import { tilePreviewBandCenter } from './menu-layout.ts'
 import { Juice } from './juice.ts'
 import { viewSettles } from './view-rest.ts'
 import type { WorldPainter, WorldState } from './world.ts'
@@ -139,23 +140,28 @@ export function worldStateOf(
   }
 }
 
-/** The camera that frames a level's opening state — its spawn, clamped to the level's bounds. */
+/**
+ * The camera that frames a level's opening state — its spawn horizontally, clamped to the level's
+ * bounds, and vertically on Pip in the free band below the tile list, exactly as the live preview
+ * frames him, so the still and the live run sit in the same place and the picture does not jump
+ * when one takes over from the other.
+ */
 export function previewCamera(map: TileMap, player: PlayerState, viewW: number): { x: number; y: number } {
   const camera = new Camera()
   camera.setViewWidth(viewW)
   camera.update(player.x, player.y, player.h, map.cols * TILE, map.rows * TILE)
-  return { x: Math.round(camera.x), y: Math.round(camera.y) }
+  return { x: Math.round(camera.x), y: Math.round(player.y + player.h / 2 - tilePreviewBandCenter()) }
 }
 
 /** A move of Pip this far in one frame is a respawn, not a step: he runs at most 3 px a frame. */
 const PREVIEW_RESPAWN_PX = 4 * TILE
 
 /**
- * The live preview's camera: ONE `Camera` carried from frame to frame behind the tile view and
- * updated exactly as the game's own camera is — with Pip's speed, whether the view settles under
- * him (`viewSettles`) and the frame's time — so the level playing behind the tiles is framed the
- * way the game would frame it. A fresh camera per frame would drop the rest line and the look-ahead
- * and bob the view with every jump.
+ * The live preview's camera: ONE `Camera` carried from frame to frame behind the tile view, moving
+ * horizontally as the game's own camera does — with Pip's speed, whether the view settles under
+ * him (`viewSettles`) and the frame's time — and framed vertically so Pip stays in the free band
+ * below the tile list. A fresh camera per frame would drop the look-ahead. Because the vertical
+ * framing follows Pip's centre, the preview moves up and down with his jumps.
  *
  * It starts anew when the focused level changes, when the preview's run starts over, when Pip jumps
  * far across the level (a respawn), and after the tile view was closed and opened again (`close`).
@@ -201,6 +207,10 @@ export class PreviewCamera {
       viewSettles(player, state.echoes, state.cargo),
       dt,
     )
+    // The tile list leaves a band at the bottom of the view free for Pip, so the preview is framed
+    // vertically on him inside that band rather than on the game's own rest line — otherwise the
+    // list covers him as he runs across the level. Horizontally the camera is still the game's.
+    this.camera.y = py + player.h / 2 - tilePreviewBandCenter()
   }
 
   /** Left edge of the view, in whole pixels. */

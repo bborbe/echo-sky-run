@@ -230,23 +230,36 @@ export function moveFocus(rows: readonly number[], index: number, dir: FocusDire
 }
 
 /**
- * The vertical scroll offset (pixels) that keeps row `index` inside a `viewport` tall window.
- * `rows` are the row heights in drawing order, not tile counts; `current` is the offset already
- * applied, so a row already in view does not make the panel jump. The offset stays between 0 and the
- * point where the content's end meets the viewport's bottom.
+ * The vertical scroll offset (pixels) that keeps row `index` inside a `viewport` tall window, for
+ * a list of uniform rows without building a heights array every frame. `current` is the offset
+ * already applied, so a row already in view does not make the panel jump; the offset stays between
+ * 0 and the point where the content's end meets the viewport's bottom.
  */
-export function scrollToRow(rows: readonly number[], index: number, viewport: number, current = 0): number {
-  const total = rows.reduce((sum, n) => sum + n, 0)
-  if (rows.length === 0 || viewport <= 0 || total <= viewport) return 0
-  const row = Math.max(0, Math.min(index, rows.length - 1))
-  const top = rowStart(rows, row)
-  const bottom = top + rows[row]
+export function scrollToUniformRow(count: number, pitch: number, index: number, viewport: number, current = 0): number {
+  if (count <= 0 || pitch <= 0 || viewport <= 0) return 0
+  const total = count * pitch
+  if (total <= viewport) return 0
+  const row = Math.max(0, Math.min(index, count - 1))
+  const top = row * pitch
+  const bottom = top + pitch
   const max = total - viewport
   let offset = Math.max(0, Math.min(current, max))
   if (top < offset) offset = top
   else if (bottom > offset + viewport) offset = bottom - viewport
   return Math.max(0, Math.min(offset, max))
 }
+
+/**
+ * The scroll offset after a wheel or drag of `delta` pixels: the selection is not consulted — the
+ * list moves where the player asks it to, and a delta that would leave the content stops at the top
+ * or bottom edge. The fraction is kept for trackpads; the renderer rounds it where it draws.
+ */
+export function scrollUniformBy(count: number, pitch: number, viewport: number, current: number, delta: number): number {
+  if (count <= 0 || pitch <= 0 || viewport <= 0) return 0
+  const max = Math.max(0, count * pitch - viewport)
+  return Math.max(0, Math.min(current + delta, max))
+}
+
 
 /** True when the row is one of the settings screen's volume sliders. */
 export function isVolumeRow(item: MenuItem | undefined): boolean {
