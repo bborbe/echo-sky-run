@@ -92,6 +92,11 @@ export interface LevelMeta {
    */
   readonly echoByRunKey?: boolean
   /**
+   * A Hook-Gull hovering at its place guards it: touching it hurts and knocks Pip down, and it cannot be
+   * stomped. Absent keeps the hovering gull harmless, as every earlier level has it.
+   */
+  readonly gullGuards?: boolean
+  /**
    * Opt the level into world 3's warp: holding the Echo key returns Pip to the newest live Echo and
    * consumes it. Absent (the default) keeps every world 1 and world 2 level exactly as recorded, so a
    * hold there is still just a held Echo key and their golden replays stay frame-exact.

@@ -8,15 +8,16 @@
 // to a weeded foot. A dock one tile thick is boards and girder alone, with open water under it.
 
 import type { CargoSpec } from '../../game/cargo.ts'
-import type { ArtKit, Basin, CargoCrate, Hatch, HarbourDecor, HarbourKit, Shallows, TileRegion, WinchHouse } from '../../levels/art-kit.ts'
+import type { ArtKit, Basin, CargoCrate, Hatch, HarbourDecor, HarbourKit, Sail, Shallows, TileRegion, WinchHouse } from '../../levels/art-kit.ts'
 import { TILE } from '../../physics/constants.ts'
 import { ECHO_SWITCH, ONEWAY, QUESTION, isOneWay, isRigging, isSolid, parseLevel, tileAt, type TileMap } from '../../physics/tilemap.ts'
-import { edgeColOf, hash, NO_PAD, Pen as KitPen, type KitGrid, type Pad } from './kit-grid.ts'
+import { drawAloft, drawCrane, drawDavit, drawSheerlegs, paintSail } from './harbour-ship.ts'
+import { hash, Pen as KitPen, type KitGrid, edgeColOf, NO_PAD, type Pad } from './kit-grid.ts'
 import { CLEAR } from './mask.ts'
 import { HARBOUR_PAINT, HARBOUR_TERRAIN, INK, type Palette } from './palette.ts'
 
 type TerrainInk = keyof typeof HARBOUR_TERRAIN
-type DecorInk = keyof typeof HARBOUR_PAINT
+export type DecorInk = keyof typeof HARBOUR_PAINT
 type HarbourInk = 'outline' | TerrainInk | DecorInk
 type Pen = KitPen<HarbourInk>
 
@@ -638,6 +639,9 @@ function drawDecor(pen: Pen, map: TileMap, d: HarbourDecor): void {
   else if (d.kind === 'lamp') drawLamp(pen, x, floor, d.height)
   else if (d.kind === 'flagpole') drawPole(pen, x, floor, d.height)
   else if (d.kind === 'mast') drawMast(pen, x, floor, d.height)
+  else if (d.kind === 'davit') drawDavit(pen, d)
+  else if (d.kind === 'sheerlegs') drawSheerlegs(pen, d)
+  else if (d.kind === 'crane') drawCrane(pen, d)
   else if (d.kind === 'wheelhouse') drawWheelhouse(pen, x, floor, Math.round(d.tiles * TILE), d.height)
   else {
     if (d.tiles !== undefined) {
@@ -871,6 +875,7 @@ export function harbourGrid(map: TileMap, kit: HarbourKit, pad: Pad = NO_PAD): K
   const hatchAt = (col: number, row: number): Hatch | undefined => hatches.find((h) => h.row === row && col >= h.fromCol && col <= h.toCol)
   const wetAt = (col: number, row: number): boolean => low.some((s) => s.row === row && col >= s.fromCol && col <= s.toCol)
   for (const b of kit.basins ?? []) drawBasinWall(pen, b)
+  for (const a of kit.aloft ?? []) drawAloft(pen, a)
   for (const d of kit.decor ?? []) drawDecor(pen, map, d)
   for (let row = 0; row < map.rows; row++) {
     for (let col = 0; col < map.cols; col++) {
@@ -957,6 +962,14 @@ export function cargoGrid(spec: CargoSpec): KitGrid {
   }
   pen.grid.data.set(box.grid.data, SLING_H * w)
   return pen.grid
+}
+
+/** A sail's own small grid at one step of the wind, and the level's px its corner stands at. */
+export function sailGrid(sail: Sail, step: number): { readonly grid: KitGrid; readonly x: number; readonly y: number } {
+  const { x, y, w, h, paint } = paintSail(sail, step)
+  const pen: Pen = new KitPen(w, h, INDEX)
+  paint(pen)
+  return { grid: pen.grid, x, y }
 }
 
 // ---------------------------------------------------------------------------------------------------
