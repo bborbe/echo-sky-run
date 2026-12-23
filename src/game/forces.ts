@@ -787,10 +787,11 @@ export function applyForcesToEcho(
 /**
  * The force kinds that act on a momentum Echo this frame, as a `kindBit` mask. A momentum Echo is not
  * displaced by wind, a belt or flowing water — its speed is changed and `stepMomentumEchoes` moves it
- * — so this is how the sim learns which kind carried Pip when that Echo takes him along.
+ * — so this is how the sim learns which kind carried Pip when that Echo takes him along. A belt that pulls it
+ * from below counts like one it lies on: `pullY`, set by this frame's force pass, says so.
  */
 export function momentumForceKinds(echo: Echo, zones: readonly ForceZone[]): number {
-  let mask = 0
+  let mask = echo.pullY === undefined ? 0 : kindBit('conveyor')
   for (let i = 0; i < zones.length; i++) {
     const z = zones[i]
     if (z.kind !== 'wind' && z.kind !== 'conveyor' && z.kind !== 'flowing-water') continue
@@ -924,7 +925,7 @@ export function applyForcesToPip(
         break
       }
       case 'conveyor': {
-        if (!onBelt) break
+        if (!onBelt || (carriedKinds & bit) !== 0) break
         const moved = moveBox(PIP_BOX, CONVEYOR_PIP_SPEED_PX_F * z.dir, 0, map, NO_BOXES, solids)
         p.x = moved.x
         p.y = moved.y

@@ -182,6 +182,26 @@ describe("the belt's pull", () => {
     }
   })
 
+  it.each([['a static Echo', undefined], ['a momentum Echo', 0.5]] as const)('carries Pip once a frame where a belt lies level with %s', (_, vx) => {
+    // An upper belt on columns 10 to 12 and a board beside it; the Echo's top is level with both, and the long
+    // belt two rows below pulls it. Pip stands with one foot on the upper belt and one on the Echo.
+    const upper = { '10,7': '>', '11,7': '>', '12,7': '>', '13,7': '=', '14,7': '=', '15,7': '=' }
+    const sim = room(LONG, upper, vx === undefined ? {} : { momentumEcho: true })
+    const echo = hang(sim, 13 * TILE, 28, vx)
+    const p = sim.player
+    p.x = echo.x - 8
+    p.y = echo.y - p.h
+    p.grounded = true
+    let both = 0
+    for (let f = 0; f < 6 && p.x < 13 * TILE; f++) {
+      const before = [p.x, echo.x]
+      stepSim(sim, IDLE)
+      expect(p.x - before[0], `frame ${f}`).toBe(echo.x - before[1])
+      both += 1
+    }
+    expect(both).toBeGreaterThan(vx === undefined ? 4 : 2)
+  })
+
   it('tells the picture where the band runs, and only while it pulls', () => {
     const sim = room('>>>>')
     const echo = hang(sim, 11 * TILE, 40)
