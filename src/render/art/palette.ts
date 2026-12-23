@@ -783,6 +783,20 @@ export const CROWN_PAINT = {
   sail: '#C46468',
   lamp: '#FFF2CC',
 
+  // the palace, seen through the haze
+  stone: '#D2A09E',
+  stoneLit: '#F3CDAE',
+  stoneShade: '#B4849A',
+  stoneDeep: '#99708E',
+  pane: '#FFE9B4',
+  roof: '#D79A5A',
+  roofLit: '#F6CC84',
+  roofShade: '#A8704C',
+  velvet: '#A82E48',
+  velvetLit: '#C64E5C',
+  face: '#FFF1D2',
+  numeral: '#6E4866',
+
   /** The piece of night an Echo brings with him. */
   night: '#2A2C6A',
 } as const

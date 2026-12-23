@@ -6,6 +6,7 @@
 
 import { CROWN_PAINT as P } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
+import { PALACE_W, paintPalace } from './crown-palace.ts'
 import { HAZE_TOP } from './parallax.ts'
 import { blob, poly, rect, rng, type Ctx, type SceneLayer } from './scene-brush.ts'
 import { shine } from './tempest-landmarks.ts'
@@ -152,7 +153,8 @@ export const CROWN_LAYERS: readonly SceneLayer[] = [
   { name: 'clouds', factor: 0.05, width: BAR_W, blur: 0.8, ...DRY, drift: 0.02, paint: paintBars },
   { name: 'isles', factor: 0.09, width: ISLE_W, blur: 0.6, ...DRY, paint: paintIsles },
   { name: 'sea', factor: 0.13, width: SEA_W, blur: 0.5, ...DRY, drift: 0.015, paint: paintSea },
-  { name: 'near', factor: 0.3, width: NEAR_W, blur: 0.4, ...DRY, drift: 0.02, paint: paintNear },
+  { name: 'palace', factor: 0.28, width: PALACE_W, blur: 0.35, ...DRY, paint: paintPalace },
+  { name: 'near', factor: 0.42, width: NEAR_W, blur: 0.4, ...DRY, drift: 0.02, paint: paintNear },
 ]
 
 /** The sun's rays, wide and faint, each breathing at its own pace. Frame 0 is what reduced motion shows. */

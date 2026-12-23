@@ -7,6 +7,7 @@ import { TEST_ROOMS, findTestRoom } from '../../levels/test-rooms.ts'
 import { TILE } from '../../physics/constants.ts'
 import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { BLINK, RIM, rimOf } from '../crown-draw.ts'
+import { PALACE_FRONTS, PALACE_W } from '../crown-palace.ts'
 import { CROWN_LAYERS, drawCrownLive } from '../crown-scene.ts'
 import { Juice } from '../juice.ts'
 import { HAZE_TOP } from '../parallax.ts'
@@ -64,7 +65,7 @@ describe('the Echo before the evening sky', () => {
 const WIDEST = 523
 const TILES = 200
 /** The strips a player would know again: a second palace or island is a repeat, a second cloud is not. */
-const KNOWN_AGAIN = ['sun', 'isles'] as const
+const KNOWN_AGAIN = ['sun', 'isles', 'palace'] as const
 
 describe('the sky over the Crown', () => {
   it('shows no landmark twice in a level of 200 tiles', () => {
@@ -73,6 +74,17 @@ describe('the sky over the Crown', () => {
       expect(layer.drift ?? 0, name).toBe(0)
       expect(layer.width, name).toBeGreaterThanOrEqual(TILES * TILE * layer.factor + WIDEST)
     }
+  })
+
+  it('passes at least four different palace fronts on that way, each whole and none over another', () => {
+    const { factor } = CROWN_LAYERS.find((l) => l.name === 'palace')!
+    const end = (TILES * TILE - 398) * factor + 398
+    expect(PALACE_FRONTS.filter((f) => f.x + f.reach <= end).length).toBeGreaterThanOrEqual(4)
+    expect(new Set(PALACE_FRONTS.map((f) => f.paint)).size).toBe(PALACE_FRONTS.length)
+    PALACE_FRONTS.forEach((f, i) => {
+      const next = PALACE_FRONTS[i + 1]
+      expect(f.x + f.reach, f.name).toBeLessThan(next === undefined ? PALACE_W : next.x - next.reach)
+    })
   })
 
   it('leaves a pit empty: every strip is gone at the haze line', () => {
