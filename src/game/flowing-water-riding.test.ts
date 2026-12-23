@@ -343,6 +343,21 @@ describe('Pip alone in the stream', () => {
     expect(sim.player.y).toBeCloseTo(startY - 10 * FLOW_PIP_FLOAT_PX_F, 6)
   })
 
+  it('still and flowing water side by side: the float counts once a frame, the current still pushes him', () => {
+    const mixed = parseLevel(['............................', '.S~}}}}}}}}}}}}}}}}}}}}}}}}}F', '############################'])
+    const sim = createSim(mixed, NO_ASSISTS)
+    const p = sim.player
+    // His box straddles the still water (col 2) and the flowing water (col 3 on).
+    p.x = 3 * 16 - 6
+    p.y = 32 - 14
+    p.vx = 0
+    p.vy = 0
+    p.grounded = false
+    stepSim(sim, IDLE)
+    expect(p.y).toBeCloseTo(32 - 14 - 0.5, 6)
+    expect(p.x).toBeCloseTo(3 * 16 - 6 + 0.5, 6)
+  })
+
   it.each([
     ['small', 14],
     ['super', 26],
