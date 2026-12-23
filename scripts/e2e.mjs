@@ -766,7 +766,7 @@ try {
   await mousePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
   const tileHeights = await mousePage.evaluate(() => window.__echoSkyRun.menuRows().rows.map((row) => row?.h ?? 0))
   check(
-    tileHeights.filter((h) => h > 0).length === 13 && tileHeights.filter((h) => h === 0).length === 1,
+    tileHeights.filter((h) => h > 0).length === 14 && tileHeights.filter((h) => h === 0).length === 1,
     'three rows of the list are in view at once, and the fourth scrolls',
     JSON.stringify(tileHeights),
   )
@@ -966,7 +966,7 @@ try {
     }
   })
   check(
-    sixAtTop.items.length === 19 &&
+    sixAtTop.items.length === 20 &&
       sixAtTop.items.includes('5-1') &&
       sixAtTop.items.includes('B-2') &&
       sixAtTop.scroll.rows === 6 &&
@@ -995,7 +995,7 @@ try {
   // on screen, then returning to the first row scrolls back to the top.
   for (let i = 0; i < 5; i++) await sixPage.keyboard.press('ArrowDown')
   await sixPage.keyboard.press('ArrowRight')
-  await sixPage.waitForFunction(() => window.__echoSkyRun.menu().index === 18, null, { timeout: 5000 })
+  await sixPage.waitForFunction(() => window.__echoSkyRun.menu().index === 19, null, { timeout: 5000 })
   const sixAtEnd = await sixPage.evaluate(() => {
     const api = window.__echoSkyRun
     const row = api.menuRows().rows[api.menu().index]
@@ -1104,7 +1104,7 @@ try {
     row: window.__echoSkyRun.menuRows().rows[window.__echoSkyRun.menu().index],
   }))
   check(
-    wheelHover.index === 18 &&
+    wheelHover.index === 19 &&
       wheelHover.item === 'B-2' &&
       wheelHover.scroll.selectedVisible &&
       wheelHover.row.h === 26,
@@ -1116,7 +1116,7 @@ try {
   await wheelPage.waitForTimeout(150)
   const hoverHidden = await wheelPage.evaluate(() => window.__echoSkyRun.menu().index)
   check(
-    hoverHidden === 18 && hiddenRow.row.h === 0,
+    hoverHidden === 19 && hiddenRow.row.h === 0,
     'a tile scrolled out of view has no hit area and never takes the selection',
     JSON.stringify({ hoverHidden, hiddenRow }),
   )
@@ -1203,11 +1203,11 @@ try {
   await freshWhere.close()
   const newestWhere = await browser.newPage({ viewport: { width: 960, height: 540 } })
   await newestWhere.addInitScript(() =>
-    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2', '3-1'] })),
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '3-4', '4-1'] })),
   )
   await newestWhere.goto(URL, { waitUntil: 'load' })
   await newestWhere.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  await newestWhere.waitForFunction(() => window.__echoSkyRun.previewRun().level === '3-1' && window.__echoSkyRun.previewRun().frames > 0, null, { timeout: 10000 })
+  await newestWhere.waitForFunction(() => window.__echoSkyRun.previewRun().level === '4-1' && window.__echoSkyRun.previewRun().frames > 0, null, { timeout: 10000 })
   const newestAt = await newestWhere.evaluate(() => ({
     item: window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index],
     scroll: window.__echoSkyRun.tileScroll(),
@@ -1229,8 +1229,8 @@ try {
     JSON.stringify({ freshAt, oldAt }),
   )
   check(
-    newestAt.item === '3-1' &&
-      newestAt.scroll.selectedRow === 2 &&
+    newestAt.item === '4-1' &&
+      newestAt.scroll.selectedRow === 3 &&
       newestAt.scroll.selectedVisible &&
       newestAt.run.activeRuns === 1 &&
       newestAt.run.frames > 0,
@@ -1301,14 +1301,14 @@ try {
   }
   const fourClear = await previewClear('')
   check(
-    fourClear.length === 14 &&
+    fourClear.length === 15 &&
       fourClear.every((r) => r.overlaps === 0 && r.missing === 0 && r.out === 0 && r.played >= 290 && r.minGap > 0),
     'four rows: the list never overlaps Pip in any preview level, over 5 seconds of each',
     JSON.stringify(fourClear),
   )
   const sixClear = await previewClear('?tileRows=6')
   check(
-    sixClear.length === 14 &&
+    sixClear.length === 15 &&
       sixClear.every((r) => r.overlaps === 0 && r.missing === 0 && r.out === 0 && r.played >= 290 && r.minGap > 0),
     'six rows: the list never overlaps Pip in any preview level, over 5 seconds of each',
     JSON.stringify(sixClear),
@@ -1345,7 +1345,7 @@ try {
     row: window.__echoSkyRun.menuRows().rows[window.__echoSkyRun.menu().index],
   }))
   check(
-    padEnd.index === 18 && padEnd.scroll.selectedRow === 5 && padEnd.scroll.selectedVisible && padEnd.row.h === 26,
+    padEnd.index === 19 && padEnd.scroll.selectedRow === 5 && padEnd.scroll.selectedVisible && padEnd.row.h === 26,
     'gamepad: the D-pad reaches the last of six rows and scrolls it fully into view',
     JSON.stringify(padEnd),
   )
