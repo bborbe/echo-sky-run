@@ -55,6 +55,8 @@ export class ReflectionsPlayer {
   private holdF = 0
   private jumpWasDown = false
   private airF = 0
+  /** The height of the last floor he stood on. */
+  private leftAt = 0
   private echoWasDown = false
   private readonly echoHold = new EchoHold()
   private warpWasFired = false
@@ -89,6 +91,7 @@ export class ReflectionsPlayer {
     const p = sim.player
     const cx = p.x + PLAYER_W / 2
     this.airF = p.grounded ? 0 : this.airF + 1
+    if (p.grounded) this.leftAt = p.y + p.h
     this.step = this.stepAt(cx)
     this.enteredAt[this.step] ??= sim.frames
     this.record(sim, cx)
@@ -246,8 +249,10 @@ export class ReflectionsPlayer {
       return { ...toward, jump: 5 }
     }
     const back = this.stand(sim, inStep5(sx - dir * 66), 6)
-    if (back === null || this.pushF > 3) this.runAt = slime
-    return back ?? toward
+    if (back !== null && this.pushF <= 3) return back
+    this.runAt = slime
+    this.pushF = 0
+    return toward
   }
 
   private decide(sim: SimState, cx: number, feet: number): Action {
@@ -398,6 +403,9 @@ export class ReflectionsPlayer {
     const slimeOnPlate = slime.slimeState === 'rest' && slime.x + 16 > C.plate5.col * TILE && slime.x < (C.plate5.col + 1) * TILE && slime.y > (C.floor4 - 2) * TILE
     if (feet > C.gateFloor5 * TILE && cx > C.gate5.col * TILE - 2) return RIGHT
 
+    // A slime lies on the gate's floor, where he comes down from the lower gallery: straight down, not onto its side.
+    const below = sim.enemies.enemies.some((e) => e.slimeState === 'rest' && e.y + e.h === C.gateFloor5 * TILE && e.x > C.rim5.col * TILE && e.x < C.shaft5 * TILE)
+    if (below && !p.grounded && this.leftAt <= C.lowerGallery * TILE && feet > C.lowerGallery * TILE && feet < C.gateFloor5 * TILE && cx > (C.rim5.col + 2) * TILE) return p.vx < -0.4 ? RIGHT : {}
     const strayed = slime.slimeState === 'rest' && !slimeOnPlate && !this.hearsPlate(slime)
     if (strayed) {
       const fetch = this.fetch(sim, slime, cx, feet)
@@ -425,7 +433,11 @@ export class ReflectionsPlayer {
     if (cx < (C.chimney5 + 2) * TILE && feet > C.slabs5[3] * TILE + 1) return this.climb(sim)
     // The upper gallery, right; the lower one, left.
     if (feet <= C.slabs5[3] * TILE + 1) return RIGHT
-    if (feet <= C.lowerGallery * TILE + 1 && cx > (C.shaft5 + 1) * TILE) return p.grounded || cx < C.galleryEnd * TILE ? LEFT : {}
+    if (feet <= C.lowerGallery * TILE + 1 && cx > (C.shaft5 + 1) * TILE) {
+      // A slime where he would come down at a run: off the edge slowly.
+      if (below && cx < (C.shaft5 + 4) * TILE && p.vx < -0.8) return RIGHT
+      return p.grounded || cx < C.galleryEnd * TILE ? LEFT : {}
+    }
     // The gate's floor. The shaft: wait on its floor until the gate opens.
     const inShaft = feet > C.gateFloor5 * TILE + 1
     if (slimeOnPlate || gate.open || slime.slimeState === 'announce' || slime.slimeState === 'leap') {
@@ -469,7 +481,7 @@ export class ReflectionsPlayer {
     }
     // In the shaft before the gate: down on it.
     if (Math.abs(sx - (C.shaft5 + 0.5) * TILE) < 8 && slime.y > C.gateFloor5 * TILE && cx > C.rim5.col * TILE && feet > C.lowerGallery * TILE) return RIGHT
-    if (Math.abs(slime.y + slime.h - feet) < 2 || (Math.abs(sx - cx) < 60 && Math.abs(slime.y + slime.h - feet) < 40 && !p.grounded)) return this.goAt(sim, slime)
+    if (Math.abs(slime.y + slime.h - feet) < 2 || (Math.abs(sx - cx) < 60 && feet < slime.y + slime.h && feet > slime.y - 40 && !p.grounded)) return this.goAt(sim, slime)
     return null
   }
 
