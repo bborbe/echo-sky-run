@@ -33,6 +33,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
+import { fanDirection, fanTravel } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -45,6 +46,8 @@ import {
   CRATE_CRAB,
   DOOR,
   ECHO_SWITCH,
+  FAN_LEFT,
+  FAN_RIGHT,
   GEAR_GOOMBA,
   GLOW_BAT,
   GOAL,
@@ -72,6 +75,7 @@ import {
   TIMED_DOOR_PHASE_1,
   TIMED_DOOR_PHASE_2,
   TIMED_DOOR_PHASE_3,
+  UPDRAFT,
   WATER,
   WIND_LEFT,
   WIND_RIGHT,
@@ -549,6 +553,52 @@ const DRAW_CONVEYOR: PropPainter = (ctx, cell, _frame, _state, palette = INK) =>
   for (let i = 0; i < 2; i++) {
     ctx.fillRect(cell.x + ((phase + i * 4) % TILE), cell.floor - TILE + 6, 3, 4)
   }
+}
+
+/**
+ * An updraft: plain streaks rising through the cell, one pixel a frame, so the air visibly moves up.
+ * No art kit — just the air's motion.
+ */
+const DRAW_UPDRAFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  const top = cell.floor - TILE
+  const col = Math.floor(cell.x / TILE)
+  ctx.globalAlpha = 0.55
+  ctx.fillStyle = palette.cream
+  for (let i = 0; i < 3; i++) {
+    const x = cell.x + 3 + i * 5
+    const base = (i * 5 + col * 3) % TILE
+    const y = top + ((((base - state.frames) % TILE) + TILE) % TILE)
+    ctx.fillRect(x, y, 1, 4)
+  }
+  ctx.globalAlpha = 1
+}
+
+/**
+ * A fan: horizontal streaks that travel with the air (`fanTravel`) and hang still in the fan's still
+ * time, dimmed there so the pause reads as a pause. `E` starts to the right, `e` to the left.
+ */
+function drawFanStreaks(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette, dir: 1 | -1): void {
+  const blowing = fanDirection(state.frames, dir) !== 0
+  const travel = fanTravel(state.frames, dir)
+  ctx.globalAlpha = blowing ? 0.55 : 0.3
+  ctx.fillStyle = palette.cream
+  for (let i = 0; i < 2; i++) {
+    const row = cell.floor - TILE + 4 + i * 6
+    // The phase belongs to the world, not to the cell: every tile draws the same offset, so the
+    // streaks run on smoothly across the whole fan field instead of jumping at each tile edge.
+    const base = i * 7
+    const x = cell.x + ((((base + travel) % TILE) + TILE) % TILE)
+    ctx.fillRect(x, row, 6, 1)
+  }
+  ctx.globalAlpha = 1
+}
+
+const DRAW_FAN_RIGHT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawFanStreaks(ctx, cell, state, palette, 1)
+}
+
+const DRAW_FAN_LEFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawFanStreaks(ctx, cell, state, palette, -1)
 }
 
 const DRAW_SAW_BLADE: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
@@ -1216,6 +1266,9 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [CONVEYOR_RIGHT, DRAW_CONVEYOR],
   [CONVEYOR_LEFT, DRAW_CONVEYOR],
   [SAW_BLADE, DRAW_SAW_BLADE],
+  [UPDRAFT, DRAW_UPDRAFT],
+  [FAN_RIGHT, DRAW_FAN_RIGHT],
+  [FAN_LEFT, DRAW_FAN_LEFT],
   [TIMED_DOOR, DRAW_TIMED_DOOR],
   // The phase tiles are the same door on a different clock; K is the switch-started door.
   [TIMED_DOOR_PHASE_1, DRAW_TIMED_DOOR],
@@ -3337,7 +3390,12 @@ export class WorldPainter {
     if (rope.on) {
       look.tension = warp.tension
       look.life = rope.life
-      drawRope(ctx, this.palette, px + PLAYER_W / 2, py + half, rope.x, rope.y, look)
+      // The rope ends at the Echo's drawn spot, blended exactly as `drawEcho` blends it, or it comes
+      // loose from a rising or drifting platform. At rest prevX and prevY equal x and y, so nothing
+      // moves.
+      const ropeX = rope.prevX + (rope.x - rope.prevX) * state.alpha
+      const ropeY = rope.prevY + (rope.y - rope.prevY) * state.alpha
+      drawRope(ctx, this.palette, px + PLAYER_W / 2, py + half, ropeX, ropeY, look)
     }
     if (trip.age < 0) return
     const spent = this.spentEcho
@@ -3487,7 +3545,11 @@ export class WorldPainter {
     const prevEchoX = echo.prevX ?? echo.x
     const ex = prevEchoX + (echo.x - prevEchoX) * state.alpha
     const x = Math.round(ex)
-    const y = Math.round(echo.y)
+    // The same blend vertically, so a rising Echo is drawn on its rider's cadence rather than
+    // snapping a pixel per step.
+    const prevEchoY = echo.prevY ?? echo.y
+    const ey = prevEchoY + (echo.y - prevEchoY) * state.alpha
+    const y = Math.round(ey)
 
     let g = state.juice.ghosts.find((gh) => gh.x === echo.x && gh.y === echo.y)
     if (g === undefined) g = { x: echo.x, y: echo.y, pose: 'idle', frame: 0, facing: 1, superForm: false }
