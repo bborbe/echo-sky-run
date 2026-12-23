@@ -9,7 +9,7 @@
 // phase therefore cannot be cleared with world 1's Echo, which is what makes the static-Echo negative
 // test a failing variant rather than a review observation.
 //
-// Like `baron.ts` this module is pure data and pure helpers — no DOM, no clock, no randomness — so the
+// Like `fists.ts` this module is pure data and pure helpers — no DOM, no clock, no randomness — so the
 // same frame number always yields the same arena and the same attack.
 
 import { PLAYER_W, RUN_MAX } from '../physics/constants.ts'

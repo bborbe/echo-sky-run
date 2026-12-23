@@ -10,8 +10,7 @@
  *
  * Both namespaces are consulted in `resolveLevel`'s order: a shipped level wins an id collision.
  */
-import type { SimRules } from '../game/sim.ts'
-import { createBossField } from '../boss/field.ts'
+import type { BossHook, SimRules } from '../game/sim.ts'
 import { createFerrierField } from '../boss/ferrier-field.ts'
 import { createStormwrightField } from '../boss/stormwright-field.ts'
 import { createFistsField } from '../boss/fists-field.ts'
@@ -20,23 +19,32 @@ import { findLevel } from './catalogue.ts'
 import { flagRules, type RuleMeta } from './level-rules.ts'
 import { findTestRoom } from './test-rooms.ts'
 
+/**
+ * The fresh boss a level's metadata asks for, or undefined when it has none. A boss is state, not a
+ * flag: every sim gets its own fight, so a retry starts from round 1. A level with `boss: true` must
+ * name its `bossId` — there is no default fight to fall back to, and an unnamed one is a clear error
+ * rather than a silent choice.
+ */
+export function createBossFor(meta: Pick<RuleMeta, 'id' | 'boss' | 'bossId'>): BossHook | undefined {
+  if (meta.boss !== true) return undefined
+  switch (meta.bossId) {
+    case 'ferrier':
+      return createFerrierField()
+    case 'stormwright':
+      return createStormwrightField()
+    case 'fists':
+      return createFistsField()
+    case 'ferry':
+      return createFerryField()
+    default:
+      throw new Error(`level ${meta.id} has boss: true but names no bossId (one of 'ferrier', 'stormwright', 'fists', 'ferry')`)
+  }
+}
+
 /** The rules the level or test room `levelId` declares. An unknown id gets none. */
 export function simRulesFor(levelId: string): SimRules {
   const meta: RuleMeta | undefined = findLevel(levelId) ?? findTestRoom(levelId)
   if (meta === undefined) return {}
-  // A boss is state, not a flag: every sim gets its own fight, so a retry starts from phase 1. The
-  // level names which boss; an unnamed one is the Baron, so the first boss's levels needed no edit.
-  const boss =
-    meta.boss === true
-      ? meta.bossId === 'ferrier'
-        ? createFerrierField()
-        : meta.bossId === 'stormwright'
-          ? createStormwrightField()
-          : meta.bossId === 'fists'
-            ? createFistsField()
-            : meta.bossId === 'ferry'
-              ? createFerryField()
-              : createBossField()
-      : undefined
+  const boss = createBossFor(meta)
   return { ...flagRules(meta), ...(boss !== undefined ? { boss } : {}) }
 }

@@ -599,14 +599,32 @@ describe('decks and world 4’s forces', () => {
   it('wind blows an Echo against a solid container’s side, and not out of one that came down over it', () => {
     const rows = withForce(WIND_RIGHT, [1, 58], [2, 9])
     const box = (row: number, path: CargoPath): CargoSpec => ({ look: 'container', col: 14, row, cols: 3, rows: 5, solid: true, path })
+    const offEcho = (sim: SimState, echo: { x: number; y: number; w: number }): boolean =>
+      !(
+        sim.player.grounded &&
+        sim.player.onPlatform &&
+        Math.abs(sim.player.y + sim.player.h - echo.y) <= 1e-6 &&
+        sim.player.x + PLAYER_W > echo.x &&
+        sim.player.x < echo.x + echo.w
+      )
     const place = (sim: SimState): SimState['field']['echoes'][number] => {
       until(sim, () => sim.player.grounded)
       for (let t = 0; t <= 14; t++) step(sim, { jump: true, jumpPressed: t === 0, echoPressed: t === 14 })
-      return sim.field.echoes[0]
+      const echo = sim.field.echoes[0]
+      // Land on the Echo, then walk off it, so the wind is measured on the Echo alone.
+      for (let f = 0; f < 120 && !sim.player.grounded; f++) step(sim)
+      expect(offEcho(sim, echo), 'Pip is on the Echo').toBe(false)
+      for (let f = 0; f < 120 && !offEcho(sim, echo); f++) step(sim, { right: true })
+      for (let f = 0; f < 120 && !sim.player.grounded; f++) step(sim)
+      expect(offEcho(sim, echo), 'Pip is off the Echo').toBe(true)
+      return echo
     }
     const beside = simOn(rows, [box(7, { axis: 'y', tiles: -1, speed: 0.25, holdF: 5000 })], { x: 160, y: 12 * TILE })
     const stopped = place(beside)
-    for (let f = 0; f < 200; f++) step(beside)
+    for (let f = 0; f < 200; f++) {
+      step(beside)
+      expect(offEcho(beside, stopped), `frame ${f}`).toBe(true)
+    }
     expect(stopped.x + stopped.w).toBe(14 * TILE)
 
     // The container drops onto the Echo as it hangs there: the wind carries it on through, a step at a time.
@@ -617,6 +635,7 @@ describe('decks and world 4’s forces', () => {
     for (let f = 0; f < 100; f++) {
       const x = covered.x
       step(under)
+      expect(offEcho(under, covered), `frame ${f}`).toBe(true)
       expect(covered.x - x).toBe(WIND_ECHO_DRIFT_PX_F)
       if (covered.x + covered.w > c.x && covered.y > c.y && covered.y < c.y + c.h) inside += 1
     }
