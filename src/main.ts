@@ -27,7 +27,7 @@ import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { createSim, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
-import { echoRoomAtColumn, lampBox, roomEchoLimit, roomLamp, roomStartSupply } from './game/echo-rooms.ts'
+import { echoRoomAtColumn, ghostCameHome, lampBox, roomEchoLimit, roomLamp, roomStartSupply } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
@@ -809,6 +809,7 @@ function advance(input: SimInput): void {
   if (!sim.goalReached) runInputs.push(input)
   const before = sim.player
   const lampBefore = sim.lampGhost
+  const roomBefore = sim.echoRoom
   const echoBefore = sim.field.echoes[0]
   const echoBeforeX = echoBefore?.x ?? 0
   const echoBeforeY = echoBefore?.y ?? 0
@@ -840,7 +841,7 @@ function advance(input: SimInput): void {
   sounds.before(sim, input)
   stepSim(sim, input)
   if (sim.lampGhost === 'carried' && lampBefore === 'home') audio.play('lamp-take')
-  if (sim.lampGhost === 'home' && lampBefore === 'out') {
+  if (ghostCameHome(lampBefore, sim.lampGhost, roomBefore, sim.echoRoom)) {
     audio.play('lamp-home')
     const lamp = roomLamp(sim.rules.echoRooms, sim.echoRoom)
     if (lamp !== undefined) {

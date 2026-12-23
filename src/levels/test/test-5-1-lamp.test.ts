@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { createSim, respawnPlayer, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
-import { inWonPlace, roomLamp } from '../../game/echo-rooms.ts'
+import { ghostCameHome, inWonPlace, roomLamp } from '../../game/echo-rooms.ts'
 import { findCheckpoints, parseLevel, tileAt } from '../../physics/tilemap.ts'
 import { createPlayer } from '../../physics/player.ts'
 import { solve, stripEnemiesAndItems } from '../../toolkit/reachability.ts'
@@ -44,7 +44,7 @@ const jump = (dir: -1 | 0 | 1, o: { hold?: number; echoAt?: number; sprint?: boo
     return key(d, f < (o.hold ?? 1e9), f === 0, o.sprint ?? false, f === o.echoAt)
   }
 }
-function play(sim: SimState, plan: readonly Move[], o: { cap?: number; stop?: (s: SimState) => boolean } = {}): number {
+function play(sim: SimState, plan: readonly Move[], o: { cap?: number; stop?: (s: SimState) => boolean; watch?: (s: SimState) => void } = {}): number {
   let f = 0
   let i = 0
   let at = 0
@@ -59,6 +59,7 @@ function play(sim: SimState, plan: readonly Move[], o: { cap?: number; stop?: (s
     stepSim(sim, input as SimInput)
     f++
     at++
+    o.watch?.(sim)
     if (o.stop?.(sim)) break
     if (i >= plan.length && at > 400) break
   }
@@ -379,6 +380,66 @@ describe('the ghost lamp rule', () => {
     expect(sim.relicCoins.collected).toBe(1)
     for (let i = 0; i < 2; i++) stepSim(sim, STILL)
     expect(sim.enemies.enemies.filter((e) => e.kind === 'royal-beetle').every((e) => e.dead || e.royalState === 'walk')).toBe(true)
+  })
+
+  it('7: claiming a flag fades a living Echo at once, and the next lamp gets no home flight', () => {
+    const sim = createSim(map, NO_ASSISTS, rules)
+    let echoAliveBeforeClaim = false
+    let echoesAfterClaim = -1
+    let lampAfterClaim = ''
+    let homeFlight = true
+    let prevRoom = sim.echoRoom
+    let prevLamp = sim.lampGhost
+    let prevEchoes = sim.field.echoes.length
+    play(sim, lampPlan(), {
+      cap: 4000,
+      stop: (s) => s.echoRoom >= 3 && s.player.grounded,
+      watch: (s) => {
+        if (s.echoRoom !== prevRoom) {
+          if (s.echoRoom === 3) {
+            echoAliveBeforeClaim = prevEchoes > 0
+            echoesAfterClaim = s.field.echoes.length
+            lampAfterClaim = s.lampGhost
+            homeFlight = ghostCameHome(prevLamp, s.lampGhost, prevRoom, s.echoRoom)
+          }
+          prevRoom = s.echoRoom
+        }
+        prevEchoes = s.field.echoes.length
+        prevLamp = s.lampGhost
+      },
+    })
+    expect(sim.echoRoom).toBe(3)
+    // The Echo on room 2's switch was still alive when the flag of room 3 was claimed.
+    expect(echoAliveBeforeClaim, 'an Echo was living when the flag was claimed').toBe(true)
+    expect(echoesAfterClaim, 'the living Echo faded on the claim frame').toBe(0)
+    expect(lampAfterClaim, 'the next room starts with its lamp lit').toBe('home')
+    expect(homeFlight, 'no home flight towards the next room’s lamp').toBe(false)
+
+    // The rule holds for a level with echoRooms and no lamp too.
+    const rows = ['#############', '#...........#', '#...........#', '#...........#', '#...........#', '#...........#', '#...........#', '#.S....C...F#', '#############']
+    const noLamp = flagRules({
+      id: 'test-claim-fade',
+      echoRooms: [
+        { echoes: 1, picture: 'stands', sign: { col: 1, row: 1 }, won: [] },
+        { echoes: null, picture: 'stands', sign: { col: 1, row: 1 }, won: [] },
+      ],
+    } as never)
+    const plain = createSim(parseLevel(rows), NO_ASSISTS, noLamp)
+    stepSim(plain, key(0, true, true))
+    for (let i = 0; i < 4; i++) stepSim(plain, key(0, true))
+    stepSim(plain, key(0, true, false, false, true))
+    for (let i = 0; i < 20 && !plain.player.grounded; i++) stepSim(plain, STILL)
+    expect(plain.field.echoes.length, 'the Echo is alive before the flag').toBe(1)
+    let guard = 0
+    while (plain.echoRoom === 0 && guard++ < 200) stepSim(plain, key(1))
+    expect(plain.echoRoom).toBe(1)
+    expect(plain.field.echoes.length, 'the Echo faded at the flag').toBe(0)
+
+    // The home-return cue is for a ghost that comes home in the same room, never for a claim.
+    expect(ghostCameHome('out', 'home', 1, 1)).toBe(true)
+    expect(ghostCameHome('out', 'home', 1, 2)).toBe(false)
+    expect(ghostCameHome('carried', 'home', 1, 1)).toBe(false)
+    expect(ghostCameHome('out', 'out', 1, 1)).toBe(false)
   })
 
   it('6: the whole room is cleared by one script, all three coins, no death', () => {

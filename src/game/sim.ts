@@ -1903,7 +1903,9 @@ function claimNextCheckpoint(sim: SimState): void {
     if (sim.rules.echoLimit !== undefined) {
       sim.echoesLeft = sim.rules.echoLimit
     } else if (sim.rules.echoRooms !== undefined) {
-      // The next room's rule applies at once; a room without a limit counts nothing.
+      // The next room's rule applies at once; a room without a limit counts nothing. A living Echo
+      // from the room just left does not stand in the next room: it fades as the flag is claimed.
+      sim.field.echoes.length = 0
       sim.echoRoom = Math.min(sim.echoRoom + 1, sim.rules.echoRooms.length - 1)
       sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
       sim.lampGhost = 'home'

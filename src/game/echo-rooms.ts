@@ -121,3 +121,15 @@ export function lampsLitWhileRelighting(limit: number, relightF: number): number
   if (relightF <= 0) return 0
   return Math.min(limit, Math.ceil((relightF * limit) / ECHO_LAMP_RELIGHT_F))
 }
+
+/** True when the lamp's ghost comes home in this step and the ghost's flight should be drawn and heard:
+ * it was out and is home again in the same room. A flag claim fades the Echo and lights the next
+ * room's lamp, so it is not a return to the lamp the Echo was left in. */
+export function ghostCameHome(
+  lampBefore: 'home' | 'carried' | 'out',
+  lampAfter: 'home' | 'carried' | 'out',
+  roomBefore: number,
+  roomAfter: number,
+): boolean {
+  return lampBefore === 'out' && lampAfter === 'home' && roomBefore === roomAfter
+}
