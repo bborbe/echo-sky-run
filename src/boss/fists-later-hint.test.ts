@@ -314,13 +314,15 @@ describe('reduced motion', () => {
     const { sim, field } = room(round, 60, true)
     field.setReducedMotion(true)
     hold(sim, 60, () => find(field, 'fists-hint-mark') !== undefined)
-    const still = JSON.stringify(hints(field))
+    // The pale card behind it gives way in round 3 while he walks past with his face there; the signs stay.
+    const signs = (): string => JSON.stringify(hints(field).filter((h) => round === 2 || h.name !== 'fists-hint-card'))
+    const still = signs()
     let same = 0
     for (let i = 0; i < 200; i += 1) {
       stepSim(sim, NO_INPUT)
       put(sim, 60)
       if (find(field, 'fists-hint-mark') === undefined) continue
-      expect(JSON.stringify(hints(field)), `step ${i}`).toBe(still)
+      expect(signs(), `step ${i}`).toBe(still)
       same += 1
     }
     expect(same).toBeGreaterThan(50)

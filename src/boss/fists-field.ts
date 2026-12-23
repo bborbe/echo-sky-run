@@ -159,6 +159,8 @@ const FISTS_STEAM_H = 14
 const FISTS_STEAM_Y = FISTS_FLOOR_Y - 66
 const FISTS_BANG_W = 48
 const FISTS_BANG_H = 36
+/** Frames a drawn fist takes past his head when he trips. */
+const FISTS_FIST_PASS_F = 12
 /** Frames a bang is up. */
 const FISTS_BANG_F = 8
 const FISTS_STAR_S = 9
@@ -656,7 +658,7 @@ function writeSprites(state: FistsState, stage: Stage): readonly BossSprite[] {
   // His coat and legs behind him, and the key on his back, when he is down on the floor.
   if (low) {
     const tailX = behind > 0 ? middle + FISTS_TAIL_DX : middle - FISTS_TAIL_DX - FISTS_TAIL_W
-    n = put(sprites, n, 'fists-key', middle + behind * 30 - FISTS_KEY_W / 2, FISTS_FLOOR_Y - (pose.low === 'ram' ? 66 : 62) + dy, FISTS_KEY_W, FISTS_KEY_H, 3)
+    n = put(sprites, n, 'fists-key', middle + behind * 30 - FISTS_KEY_W / 2, FISTS_FLOOR_Y - (pose.low === 'ram' ? 56 : 52) + dy, FISTS_KEY_W, FISTS_KEY_H, 3)
     n = put(sprites, n, 'fists-tail', tailX, FISTS_FLOOR_Y - FISTS_TAIL_H + dy, FISTS_TAIL_W, FISTS_TAIL_H, pose.tail, behind < 0)
   }
 
@@ -701,6 +703,11 @@ function writeSprites(state: FistsState, stage: Stage): readonly BossSprite[] {
   // The fists themselves, the right one mirrored so both thumbs face him.
   n = put(sprites, n, 'fists-fist', leftX, leftY, FISTS_FIST_W, FISTS_FIST_H)
   n = put(sprites, n, 'fists-fist', rightX, rightY, FISTS_FIST_W, FISTS_FIST_H, undefined, true)
+  if (pose.low === 'ram' || (pose.low === 'lying' && !ending && f < FISTS_FIST_PASS_F)) {
+    // Head and hat once more, over the fist that swings past them to his back, or forward as he falls.
+    n = put(sprites, n, 'fists-body', FISTS_BODY_X - FISTS_CENTER_X + middle, FISTS_BODY_Y + dy, FISTS_BODY_W, FISTS_BODY_H, pose.frame, pose.flip)
+    if (pose.hat) n = put(sprites, n, 'fists-hat', FISTS_HAT_X + headX, FISTS_HAT_Y + dy + pose.headDy, FISTS_HAT_W, FISTS_HAT_H)
+  }
   if (entrance) return shown(sprites, visible, n)
 
   if (!ending) {
