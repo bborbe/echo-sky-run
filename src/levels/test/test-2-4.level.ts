@@ -28,7 +28,7 @@ import type { CargoSpec } from '../../game/cargo.ts'
 import { TILE } from '../../physics/constants.ts'
 import type { ArtKit } from '../art-kit.ts'
 
-export const COLS = 306
+export const COLS = 316
 export const ROWS = 39
 
 /** The rows of the floors; a floor's row is the row of its solid top. */
@@ -67,24 +67,26 @@ export const PRACTICE = { dockEnd: 130, sternCol: 138.5, cols: 8, tiles: 28.5, p
  * first foot on it, faster than he walks, so nobody may walk onto it off the mole. He hops, and lands on it.
  *
  * Two beams come down out of the sky, and each stops an Echo where its rider should get off. The one over the
- * mole ends the first ride: he stands still, the Echo fades, and he drops onto the mole beside its flag. Without
- * it a rider who only stood still flew past mole and container into open sea. The one before the quay does the
- * same for a sprinting Echo that has overtaken the ship: it waits there until her deck has come under it.
+ * mole's left part ends the first ride: he stands still, the Echo fades, and he drops onto the mole beside its
+ * flag, with room to stop on either side of the drop. The mole's right part is open sky, so a full jump from
+ * there to the container is free. Without the beam a rider who only stood still flew past mole and container
+ * into open sea. The one before the quay does the same for a sprinting Echo that has overtaken the ship: it
+ * waits there until her deck has come under it.
  */
 export const MOMENT = {
   pierEnd: 191,
-  mole: { from: 212, to: 216 },
-  /** The beam over the mole. */
-  moleBeam: 215,
-  boxCol: 218,
+  mole: { from: 210, to: 226 },
+  /** The beam over the mole's left part. */
+  moleBeam: 216,
+  boxCol: 228,
   boxCols: 8,
   boxTiles: 20,
-  sternCol: 253.5,
+  sternCol: 263.5,
   shipCols: 12,
   shipTiles: 30.5,
   /** The beam before the quay. */
-  quayBeam: 284,
-  quayCol: 296,
+  quayBeam: 294,
+  quayCol: 306,
 } as const
 /** Both beams' lowest row: two rows are free under them, enough for a big Pip on foot. */
 export const BEAM_ROW = DOCK_ROW - 3
@@ -163,10 +165,10 @@ function buildRows(): readonly string[] {
   put('i', 125, DOCK_ROW - 1)
   put('C', 182, DOCK_ROW - 1)
   put('c', COIN_COLS.channel, DOCK_ROW - 8)
-  put('C', MOMENT.mole.from + 1, DOCK_ROW - 1)
+  put('C', MOMENT.moleBeam - 2, DOCK_ROW - 1)
   // Its `?` hangs where he drops off the stopped Echo, so the line comes up without a jump at it.
-  put('H', MOMENT.mole.from + 2, DOCK_ROW - 1)
-  put('F', 301, DOCK_ROW - 1)
+  put('H', MOMENT.moleBeam - 1, DOCK_ROW - 1)
+  put('F', MOMENT.quayCol + 5, DOCK_ROW - 1)
   return grid.map((row) => row.join(''))
 }
 
@@ -184,7 +186,7 @@ const ART_KIT: ArtKit = {
   shallows: [{ fromCol: PRACTICE.hatch.from, toCol: PRACTICE.pierCol - 1, row: SHALLOWS_ROW }],
   // Channel buoys, from the pier to the mole: they say where the way goes on while the mole is out
   // of the picture. The last two lead from the container to the ship, which he sees from its right half only.
-  buoys: { cols: [195, 199, 203, 207, 248, 252], waterY: (DOCK_ROW + 1) * TILE + 21 },
+  buoys: { cols: [195, 199, 203, 207, 258, 261], waterY: (DOCK_ROW + 1) * TILE + 21 },
   decor: [
     { kind: 'lamp', col: 6, floorRow: DOCK_ROW, height: 34 },
     { kind: 'piles', col: 119, row: DOCK_ROW, tiles: 12 },

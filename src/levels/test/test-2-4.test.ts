@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SimInput, SimState } from '../../game/sim.ts'
-import { TILE } from '../../physics/constants.ts'
+import { RUN_MAX, TILE } from '../../physics/constants.ts'
+import { ECHO_W } from '../../echo/echo.ts'
 import { isOneWay, isRigging, isSolid, tileAt } from '../../physics/tilemap.ts'
 import { VIEW_H } from '../../render/camera.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
@@ -58,7 +59,7 @@ describe('test-2-4', () => {
     if (resolved.kind === 'unknown') throw new Error('did not resolve')
     expect(resolved.kind).toBe('test')
     expect(resolved.rows).toEqual(LEVEL_ROWS)
-    expect([MAP.cols, MAP.rows]).toEqual([306, 39])
+    expect([MAP.cols, MAP.rows]).toEqual([316, 39])
     expect(simRulesFor('test-2-4')).toEqual({ momentumEcho: true, echoByRunKey: true, cargo: CARGO })
     const count = (ch: string): number => LEVEL_ROWS.join('').split(ch).length - 1
     expect([...'SFicC?pbxsDkrH'].map((ch) => [ch, count(ch)])).toEqual([
@@ -246,6 +247,49 @@ describe('the moment', () => {
     run.until(() => run.sim.hintSeen, {}, 300)
     expect([run.sim.hintSeen, run.sim.deaths]).toEqual([true, 0])
     expect(LEVEL_META.hint).toContain('stand still')
+  })
+
+  // The beam over the mole's left part stops the Echo from the jetty there; the drop it leaves has at
+  // least a walking slide of mole on either side, wherever on the Echo he was standing.
+  it('stops the Echo from the jetty at the beam over the mole’s left part, and drops him with room to stop on both sides', () => {
+    const slide = standingAt(mid(MOMENT.moleBeam - 2), DOCK_ROW)
+    const sp = slide.sim.player
+    slide.until(() => sp.vx === RUN_MAX, { right: true }, 120)
+    const from = sp.x
+    slide.until(() => sp.vx === 0, {}, 120)
+    const walkSlide = sp.x - from
+    expect(walkSlide).toBeGreaterThan(30)
+    const run = before(6)
+    launch(run, DEPARTURE.out)
+    const ghost = run.sim.field.echoes.at(-1)!
+    run.until(() => ghost.vx === 0, {}, 300)
+    expect(ghost.x + ECHO_W).toBe(MOMENT.moleBeam * TILE)
+    // Anywhere his box can stand on the Echo as it stops against the beam.
+    const left = ghost.x - 12 + 1e-6
+    const right = MOMENT.moleBeam * TILE - 12
+    expect(left - MOMENT.mole.from * TILE, 'room on the left').toBeGreaterThanOrEqual(walkSlide)
+    expect((MOMENT.mole.to + 1) * TILE - (right + 12), 'room on the right').toBeGreaterThanOrEqual(walkSlide)
+    run.must('on the mole', () => run.sim.player.grounded && feet(run.sim) === DOCK_ROW * TILE && run.sim.player.x > MOMENT.mole.from * TILE - 12, {}, 400)
+    expect([run.sim.deaths, run.sim.respawn.x]).toEqual([0, (MOMENT.moleBeam - 2) * TILE])
+  })
+
+  // The mole's right part is open sky: a full jump from anywhere there is free, and from the last tiles
+  // before the gap it lands on the container.
+  it('leaves the mole’s right part open, so a full jump from there toward the container is free', () => {
+    for (let col = MOMENT.moleBeam + 1; col <= MOMENT.mole.to; col++) {
+      for (const sprint of [false, true]) {
+        const run = standingAt(mid(col), DOCK_ROW, { full: true })
+        const p = run.sim.player
+        let bumped = false
+        let f = 0
+        run.until(() => {
+          if (p.hitCeiling) bumped = true
+          return f > 3 && p.grounded
+        }, () => ({ right: true, sprint, jump: f < 30, jumpPressed: f++ === 0 }), 140)
+        expect([bumped, run.sim.deaths], `col ${col} sprint ${sprint}`).toEqual([false, 0])
+        if (!sprint && col >= MOMENT.mole.to - 4) expect(run.sim.cargoRiding, `col ${col}`).toBe(CARGO_INDEX.box)
+      }
+    }
   })
 
   it('puts the ship farther from the container than any earlier landing place, and moves both under him', () => {
