@@ -748,15 +748,15 @@ describe('the world 3 map area', () => {
     expect(WORLD3_AREA.heading).toBe('WORLD 3')
   })
 
-  it('draws 3-1 to 3-3 open and 3-4 NOT BUILT YET while no other 3-n level module ships', () => {
+  it('draws 3-1 to 3-4 open: the whole path is built, with no placeholder left', () => {
     const nodes = mapNodes((id) => isUnlocked(saveWith(WORLD3_NODE_IDS), id), undefined, WORLD3_AREA)
     expect(nodes.map((n) => [n.id, n.state])).toEqual([
       ['3-1', 'open'],
       ['3-2', 'open'],
       ['3-3', 'open'],
-      ['3-4', 'unbuilt'],
+      ['3-4', 'open'],
     ])
-    expect(nodes.filter((n) => n.state === 'unbuilt').map(mapLabel)).toEqual(['NOT BUILT YET'])
+    expect(nodes.filter((n) => n.state === 'unbuilt').map(mapLabel)).toEqual([])
   })
 
   it('locks all of world 3 on a save that holds none of it', () => {
@@ -776,6 +776,11 @@ describe('the world 3 map area', () => {
     const after32 = completeLevel(saveWith(['3-1', '3-2']), '3-2', 42.3)
     expect(isUnlocked(after32, '3-3')).toBe(true)
     expect(isUnlocked(after32, '3-4')).toBe(false)
+    const after33 = completeLevel(saveWith(['3-1', '3-2', '3-3']), '3-3', 42.3)
+    expect(isUnlocked(after33, '3-4')).toBe(true)
+    // 3-4 is the path's last level and World 3's boss is not built: clearing it leads back to the map.
+    expect(nextLevel('3-4')).toBeUndefined()
+    expect(continueLevel('3-4', () => true)).toBeUndefined()
   })
 
   it('lays world 3 out on its own four spots, with three connectors and no overlap', () => {

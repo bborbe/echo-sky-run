@@ -41,6 +41,8 @@ import type { GhostView } from './render/world.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
 import { artKitFor, type TileRegion } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
+import { isTempest } from './render/art/tempest.ts'
+import { surfaceAt } from './render/tempest-afloat.ts'
 import { VIEW_H } from './render/camera.ts'
 import { captionBoardBox } from './render/closing-draw.ts'
 import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, newestOpenTileIndex, testTileGroups, tileGroups, tileIndexFor } from './levels/catalogue.ts'
@@ -958,6 +960,7 @@ function advance(input: SimInput): void {
     facing: animator.facing,
     superForm: sim.power === 'super',
     wading: harbour?.wading === true,
+    afloat: isTempest(artKitFor(currentLevel)) && surfaceAt(sim.map, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }) !== null,
   }
   juice.observe(facts)
   for (const well of sim.wells) if (well.sinceF === 0 && well.spec.light !== undefined) juice.rumble()

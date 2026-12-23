@@ -654,6 +654,14 @@ export const TEMPEST_PAINT = {
   lampDeep: '#A4531F',
   drip: '#A8DCE0',
 
+  // the spillway's water, and who lives in it
+  pool: '#2B6A8F',
+  poolDeep: '#21557A',
+  foam: '#BFE4DB',
+  eel: '#B4DC78',
+  eelDark: '#6B9A50',
+  eelBelly: '#EDF5C6',
+
   // the storm in the windows
   cloudDark: '#27586D',
   cloudMid: '#3B7688',

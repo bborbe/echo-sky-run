@@ -37,6 +37,8 @@
  * of them, a Glow-Bat, and a moving wall only the warp gets past. It declares `warp` and `oneEcho`.
  * `test-reflections` is level 3-3's plain room, "Reflections": five steps with five Mirror-Slimes, two plates with
  * their gates and a Chaser-Bot. It declares `warp`, `oneEcho`, one glow well and its plates by their cells.
+ * `test-cathedral` is level 3-4's plain room, "Shattered Cathedral": two pistons, a moving wall with a Mirror-Slime
+ * behind it, two Glow-Bats at one door, and a last switch-started door. It declares `warp` and `oneEcho`.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
  * `test-cargo` is the moving cargo's: a shuttle, a lift, and a hoist an Echo rides under.
  * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from
@@ -53,7 +55,8 @@
  * chase on a fast one.
  * `test-2-4` is level 2-4's layout, plain: World 2's exam, from a departing tender to a fast Echo, a container and the last ship.
  * `test-4-1` is level 4-1's layout: updrafts that lift an Echo with Pip on it, and a fan that reverses. It wears the
- * Tempest Works kit, whose halls it shows; `test-tempest-roof` shows the same kit outside, on the roofs.
+ * Tempest Works kit, whose halls it shows; `test-tempest-roof` shows the same kit outside, on the roofs, and
+ * `test-tempest` every machine of World 4 in it, on one short walk.
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  */
 import type { MusicTrack } from '../audio/score.ts'
