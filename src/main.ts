@@ -781,7 +781,8 @@ function advance(input: SimInput): void {
       // draws the whole scene and its few sounds are the game's existing ones.
       const cue = keeperEndingCue(fallFrame)
       if (cue !== null) audio.play(cue)
-      stepPlayer(pip, keeperEndingInput(fallFrame), map)
+      // The player keeps control of Pip through the end scene; an idle player's Pip steps clear of the mole.
+      stepPlayer(pip, keeperEndingInput(fallFrame, input), map)
       animator.update({ vx: pip.vx, vy: pip.vy, grounded: pip.grounded, inputDir: 0, climbing: false, cheering: false })
       juice.tick()
       return
@@ -1409,7 +1410,8 @@ window.addEventListener('keydown', (event) => {
       bindings: settings.bindings,
       deathRecorder: deathRecorder !== null,
       entrance: sim.boss !== null && sim.boss.status().entrance === true,
-      fall: sim.goalReached && fistsEndingStarted && !fistsEndingDone,
+      // The Keeper's end is not skipped by a key press: keys keep controlling Pip, so the scene plays out.
+      fall: sim.goalReached && fistsEndingStarted && !fistsEndingDone && sim.boss?.status().endingKind !== 'keeper',
     },
     event.code,
     {

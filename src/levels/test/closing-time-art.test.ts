@@ -726,6 +726,7 @@ describe('only a room that asks gets any of it', () => {
   const SHARED: Readonly<Record<string, readonly (keyof PrismKit)[]>> = {
     'test-reflections': ['gemCoins', 'bareShore'],
     '3-3': ['gemCoins', 'bareShore'],
+    'test-keeper': ['bareShore'],
     'test-cathedral': ['clockDoors', 'slabWalls', 'gemCoins', 'shafts', 'bareShore'],
     '3-4': ['clockDoors', 'slabWalls', 'gemCoins', 'shafts', 'bareShore'],
   }

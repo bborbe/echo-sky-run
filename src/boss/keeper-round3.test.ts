@@ -31,6 +31,7 @@ import {
   KEEPER_ENDING_F,
   KEEPER_ENDING_LIGHT_F,
   KEEPER_ENDING_MOLE_F,
+  KEEPER_ENDING_OPEN_F,
   KEEPER_EXIT_X,
   KEEPER_FLOOR_Y,
   KEEPER_HITS_PER_ROUND,
@@ -128,6 +129,7 @@ describe('starting at round 3: the ?phase=3 link of the test room', () => {
     expect(st.keeperClock?.left).toBe(0)
     expect(st.keeperClock?.shut).toBe(true)
     expect(st.keeperClock?.pulse).toBeGreaterThanOrEqual(0)
+    expect(st.keeperClock?.armed).toBe(true)
     expect(st.keeperClock?.wire.x0).toBe(keeperDomeCenterX(s))
     expect(st.keeperClock?.wire.x1).toBe(KEEPER_DIAL_X + 8)
     expect(st.sprites?.some((sp) => sp.name === 'keeper-shutter')).toBe(true)
@@ -197,6 +199,16 @@ describe('round 3 in the rules: the clock', () => {
     rulesSteps(s, 20)
     expect(s.phase).toBe('clock-announce')
     expect(s.clockAnnounces).toBe(2)
+  })
+
+  it('the drawing is told when the dial is armed: true while it waits for a touch, false while Pip stands on it', () => {
+    const { field } = makeSim('small', 176, false)
+    field.setPhase?.(2)
+    expect(field.status().keeperClock?.armed).toBe(true)
+    stepKeeper(field.state, ON_DIAL.px, ON_DIAL.py, ON_DIAL.pw, ON_DIAL.ph)
+    expect(field.status().keeperClock?.armed).toBe(false)
+    stepKeeper(field.state, FAR.px, FAR.py, FAR.pw, FAR.ph)
+    expect(field.status().keeperClock?.armed).toBe(true)
   })
 
   it('Pip’s touch opens the shutter for 240 f, one lamp for each second; a ghost on the dial does nothing', () => {
@@ -341,7 +353,7 @@ describe('round 3 in the rules: the clock', () => {
     expect(t.endingFrame).toBe(-1)
   })
 
-  it('a death in round 3 restarts round 3: both hits again, rounds 1 and 2 not replayed', () => {
+  it('a death in round 3 with no hit yet restarts round 3 from its start, the hits kept, rounds 1 and 2 not replayed', () => {
     const { sim, field } = makeSim('small', 40, true)
     const driver = new Driver(sim, field)
     // Stand in the corner: the wall stops, the claw goes up, the shards kill him.
@@ -362,7 +374,7 @@ describe('round 3 in the rules: the clock', () => {
     expect(sim.deaths).toBe(1)
   })
 
-  it('a death in round 3 after the first hit restarts round 3: both hits again, the hit not kept, rounds 1 and 2 not replayed', () => {
+  it('a death in round 3 after the first hit keeps it: round 3 from its start, one hit left, rounds 1 and 2 not replayed', () => {
     const { sim, field } = makeSim('small', 176, true)
     const driver = new Driver(sim, field)
     const player = new KeeperPlayer(36, true)
@@ -378,13 +390,13 @@ describe('round 3 in the rules: the clock', () => {
     for (let i = 0; i < 1500 && sim.deaths === 0; i += 1) driver.step(STILL)
     expect(sim.deaths).toBe(1)
     expect(field.state.round).toBe(3)
-    expect(field.state.hp).toBe(2)
-    expect(field.state.hitsLanded).toBe(4)
+    expect(field.state.hp).toBe(1)
+    expect(field.state.hitsLanded).toBe(5)
     expect(field.state.phase).toBe('clock-announce')
     expect(field.state.wallX).toBe(296)
     expect(field.state.wallOn).toBe(true)
     expect(keeperDomeLit(field.state)).toBe(false)
-    // The scripted player wins from here: round 3's two hits again, six in all.
+    // The scripted player wins from here: round 3's one hit left, six in all.
     const again = new KeeperPlayer(36, true)
     for (let i = 0; i < 6000 && !sim.goalReached; i += 1) driver.play(again)
     expect(sim.goalReached).toBe(true)
@@ -569,6 +581,10 @@ describe('the end: in plain shapes and short, the results wait for it', () => {
     }
     expect(field.status().endingFrame).toBe(KEEPER_ENDING_F)
     expect(frames).toBe(KEEPER_ENDING_F - 1)
+    // The door opens at frame 190 as before; the open exit then stays on screen 150 frames before the results.
+    expect(KEEPER_ENDING_EXIT_F).toBe(190)
+    expect(KEEPER_ENDING_F - KEEPER_ENDING_EXIT_F).toBe(KEEPER_ENDING_OPEN_F)
+    expect(KEEPER_ENDING_OPEN_F).toBe(150)
     expect(sawCrack).toBe(true)
     // The light runs from left to right: strictly increasing x, from the left rock to the right.
     expect(lightX.length).toBeGreaterThan(50)
@@ -620,6 +636,20 @@ describe('the end: in plain shapes and short, the results wait for it', () => {
     expect(checked).toBe(KEEPER_ENDING_EXIT_F - armourOffAt)
     expect(field.state.bodyX + KEEPER_MOLE_DX - (sim.player.x + PLAYER_W)).toBeGreaterThanOrEqual(8)
     expect(KEEPER_MOLE_W).toBeGreaterThan(0)
+  })
+
+  it('the player keeps control of Pip through the end scene; an idle player still steps left clear of the mole', () => {
+    const idle = keeperEndingInput(KEEPER_ENDING_CRACK_F, { left: false, right: false, jump: false, jumpPressed: false, sprint: false })
+    expect(idle.left).toBe(true)
+    const after = keeperEndingInput(KEEPER_ENDING_CRACK_F + 20)
+    expect(after.left).toBe(false)
+    // Holding right steers Pip right: the scene does not take the player's control.
+    const steering = keeperEndingInput(KEEPER_ENDING_CRACK_F, { left: false, right: true, jump: true, jumpPressed: true, sprint: true })
+    expect(steering).toEqual({ left: false, right: true, jump: true, jumpPressed: true, sprint: true })
+    const jumping = keeperEndingInput(0, { left: false, right: false, jump: true, jumpPressed: true, sprint: false })
+    expect(jumping.jump).toBe(true)
+    expect(jumping.jumpPressed).toBe(true)
+    expect(jumping.left).toBe(false)
   })
 
   it('a skip shortens the end scene to the bow and the exit, never past them', () => {

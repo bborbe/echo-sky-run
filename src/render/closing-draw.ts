@@ -320,7 +320,87 @@ export function drawKeeperClock(
   } else {
     drawClockWire(ctx, view, wire, 0, palette.echoRim, still, frames, palette)
   }
+  if (k.armed && k.left === 0) {
+    // Armed and untouched: a clock face large enough to read at normal size, pulsing brightly about
+    // once a second so it never reads as scenery.
+    drawKeeperArmedDial(ctx, k.dial.x, k.dial.y, k.dial.w, k.dial.h, frames, still, palette)
+    return
+  }
   drawClockDial(ctx, k.dial.x, k.dial.y, k.dial.w, k.dial.h, k.left, k.total, frame, frames, still, palette)
+}
+
+/** Frames of one slow pulse of the armed Keeper dial: about a second. */
+export const KEEPER_DIAL_PULSE_F = 60
+/** The armed dial's drawn radius in px: twice the 16 x 16 hit box, so the clock reads at normal size. */
+export const KEEPER_DIAL_FACE_R = 16
+
+/** The armed dial's pulse, 0..1, one slow wave a second; a steady bright value when still (reduced motion). */
+export function keeperDialGlow(frames: number, still: boolean): number {
+  return still ? 0.75 : 0.5 + 0.5 * Math.sin((frames / KEEPER_DIAL_PULSE_F) * Math.PI * 2)
+}
+
+/**
+ * The Keeper's dial while it waits for Pip's touch: a 32 x 32 clock face centred on the 16 x 16 hit
+ * box, with a pale face, brass rim, hour ticks and two bold hands (twelve and a quarter past), and a
+ * bright halo that breathes with `keeperDialGlow`. Drawing only — the hit box and the touch do not move.
+ */
+function drawKeeperArmedDial(
+  ctx: Ctx,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  frames: number,
+  still: boolean,
+  palette: Palette,
+): void {
+  const cx = x + w / 2
+  const cy = y + h / 2
+  const R = KEEPER_DIAL_FACE_R
+  const glow = keeperDialGlow(frames, still)
+  const from = Math.floor(cy - R - 5)
+  const to = Math.ceil(cy + R + 5)
+  const left = Math.floor(cx - R - 5)
+  const right = Math.ceil(cx + R + 5)
+  for (let py = from; py <= to; py += 1) {
+    for (let px = left; px <= right; px += 1) {
+      const dx = px + 0.5 - cx
+      const dy = py + 0.5 - cy
+      const r = Math.hypot(dx, dy)
+      if (r > R) {
+        // The halo outside the dial: a ring that widens and brightens at the top of each pulse.
+        const reach = R + 1 + 3 * glow
+        if (r <= reach) {
+          ctx.globalAlpha = (0.2 + 0.5 * glow) * (1 - (r - R - 1) / Math.max(0.001, reach - R - 1 + 0.5))
+          ctx.fillStyle = palette.brassLight
+          ctx.fillRect(px, py, 1, 1)
+        }
+        continue
+      }
+      ctx.globalAlpha = 1
+      let ink: string
+      if (r > R - 1.4) ink = palette.outline
+      else if (r > R - 3.4) ink = dx + dy < 0 ? palette.brassLight : palette.brass
+      else if (r > R - 4.4) ink = palette.outline
+      else ink = palette.cream
+      if (r <= R - 4.4) {
+        // Hour ticks: twelve short marks, the four quarters longer.
+        const turns = (Math.atan2(dx, -dy) / (Math.PI * 2)) * 12
+        const near = Math.abs(turns - Math.round(turns))
+        const quarter = ((Math.round(turns) % 3) + 3) % 3 === 0
+        if (near < (quarter ? 0.22 : 0.16) && r > (quarter ? R - 7 : R - 6)) ink = palette.brassDark
+        // Two bold hands: the hour up to twelve, the minute right to a quarter past.
+        const hour = Math.abs(dx) < 1.5 && dy <= 1 && dy > -7
+        const minute = Math.abs(dy) < 1.5 && dx >= -1 && dx < R - 4
+        if (hour || minute) ink = palette.outline
+        const pin = Math.hypot(dx, dy) <= 1.6
+        if (pin) ink = glow > 0.5 ? palette.white : palette.brassLight
+      }
+      ctx.fillStyle = ink
+      ctx.fillRect(px, py, 1, 1)
+    }
+  }
+  ctx.globalAlpha = 1
 }
 
 // ---------------------------------------------------------------------------------------------------

@@ -87,12 +87,31 @@ import { put, type MutableSprite } from './fists-sprites.ts'
 /** The dome's drawn size: as wide as its landing band, 16 px tall from its top. */
 export const KEEPER_DOME_W = KEEPER_DOME_HALF_W * 2
 export const KEEPER_DOME_H = 16
-/** The two lamps for the hits, side by side at the top of the cave. */
+/**
+ * The six lamps for the hits: two for each of the three rounds, drawn as three pairs across the top of
+ * the cave with a clear gap between the pairs. A lit lamp is a hit still to land; a finished round's
+ * pair stays dark.
+ */
 export const KEEPER_LAMP_W = 10
 export const KEEPER_LAMP_H = 10
-export const KEEPER_LAMP_X = 180
+export const KEEPER_LAMP_PAIRS = 3
+/** Left edge of the first pair, centred in the room and clear of the dial bubble and the dome. */
+export const KEEPER_LAMP_X = 142
 export const KEEPER_LAMP_Y = 70
-export const KEEPER_LAMP_GAP = 16
+/** Gap inside a pair: the two hits of one round. */
+export const KEEPER_LAMP_GAP = 4
+/** Gap between two rounds' pairs, wider than the one inside, so the three forms read at a glance. */
+export const KEEPER_LAMP_PAIR_GAP = 14
+/** One lamp's pitch inside its pair, and one pair's pitch to the next. */
+export const KEEPER_LAMP_STEP = KEEPER_LAMP_W + KEEPER_LAMP_GAP
+export const KEEPER_LAMP_PAIR_PITCH = 2 * KEEPER_LAMP_W + KEEPER_LAMP_GAP + KEEPER_LAMP_PAIR_GAP
+
+/** How many lamps of `round` (1..3) are lit: the hits still to land in that round; 0 once it is won. */
+export function keeperRoundLampsLeft(state: KeeperState, round: number): number {
+  if (round < state.round) return 0
+  if (round > state.round) return KEEPER_HITS_PER_ROUND
+  return state.hp
+}
 /** The rose glow on the corner floor while the claw is raised. */
 export const KEEPER_GLOW_H = 4
 /** Round 3's light: a strip as tall as the cave, 12 px wide, sweeping from the left rock to the right. */
@@ -226,10 +245,10 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
   let lastFeetY = copy === null ? Number.NaN : copy.lastFeetY
   // The player's reduced-motion setting: the beckon keeps one still frame while it is on.
   let reducedMotion = false
-  // The sprite pool is fixed: wall, ring, two cage walls, hammer, mushroom, body, dome, arrow, two lamps,
+  // The sprite pool is fixed: wall, ring, two cage walls, hammer, mushroom, body, dome, arrow, six lamps,
   // glow, shards, the shutter, the dial bubble, the exit, and the end scene's cracked dome, light and
   // eight armour pieces with the small mole.
-  const pool: MutableSprite[] = Array.from({ length: 34 }, () => ({ name: '', x: 0, y: 0, w: 0, h: 0 }))
+  const pool: MutableSprite[] = Array.from({ length: 38 }, () => ({ name: '', x: 0, y: 0, w: 0, h: 0 }))
   const visible: MutableSprite[] = []
 
   function syncWall(grew: -1 | 0 | 1, prevX: number): void {
@@ -343,6 +362,8 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       if (keeperDomeLit(state)) {
         // The Baron's own red arrow, pointing down at the one place to hit him.
         n = put(pool, n, 'fists-arrow', keeperDomeCenterX(state) - 3.5, KEEPER_DOME_Y - 13, 7, 5)
+        // Drawn in the last pass, over Pip and the scenery, so nothing hides it.
+        pool[n - 1].front = true
       }
       if (state.round === 3 && state.phase !== 'done' && !keeperShutterOpen(state)) {
         // The brass shutter pulled over the dome: closed, the dome is covered and cannot be hit.
@@ -375,16 +396,19 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
         )
       }
     }
-    for (let i = 0; i < KEEPER_HITS_PER_ROUND; i += 1) {
-      n = put(
-        pool,
-        n,
-        i < state.hp ? 'keeper-lamp-lit' : 'keeper-lamp-dark',
-        KEEPER_LAMP_X + i * KEEPER_LAMP_GAP,
-        KEEPER_LAMP_Y,
-        KEEPER_LAMP_W,
-        KEEPER_LAMP_H,
-      )
+    for (let pair = 0; pair < KEEPER_LAMP_PAIRS; pair += 1) {
+      const left = keeperRoundLampsLeft(state, pair + 1)
+      for (let i = 0; i < KEEPER_HITS_PER_ROUND; i += 1) {
+        n = put(
+          pool,
+          n,
+          i < left ? 'keeper-lamp-lit' : 'keeper-lamp-dark',
+          KEEPER_LAMP_X + pair * KEEPER_LAMP_PAIR_PITCH + i * KEEPER_LAMP_STEP,
+          KEEPER_LAMP_Y,
+          KEEPER_LAMP_W,
+          KEEPER_LAMP_H,
+        )
+      }
     }
     const corner = keeperCorner(state)
     const cornerW = corner.x1 - corner.x0
@@ -457,6 +481,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
               shutter: { x: keeperDomeCenterX(state) - KEEPER_DOME_HALF_W, y: KEEPER_DOME_Y, w: KEEPER_DOME_W, h: KEEPER_DOME_H },
               lamps: keeperShutterLamps(state),
               shut: !keeperShutterOpen(state),
+              armed: state.dialArmed,
             }
           : undefined,
     }
@@ -536,13 +561,21 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
 export const KEEPER_STUCK_OPEN_F = KEEPER_STUCK_F
 
 /**
- * What Pip does during the Keeper's ending: when the dome cracks he walks left for
- * `KEEPER_ENDING_STEP_F` frames, landing clear of the spot where the small mole appears, then stands.
- * The ending only — the fight never reads it.
+ * What Pip does during the Keeper's ending. The player keeps control of him (`player` is passed
+ * straight through); when the dome cracks and the player is not steering right, he also walks left
+ * for `KEEPER_ENDING_STEP_F` frames, landing clear of the spot where the small mole appears, then
+ * stands. The ending only — the fight never reads it.
  */
-export function keeperEndingInput(frame: number): PlayerInput {
-  const left = frame >= KEEPER_ENDING_CRACK_F && frame < KEEPER_ENDING_CRACK_F + KEEPER_ENDING_STEP_F
-  return { left, right: false, jump: false, jumpPressed: false, sprint: false }
+export function keeperEndingInput(frame: number, player?: PlayerInput): PlayerInput {
+  const step = frame >= KEEPER_ENDING_CRACK_F && frame < KEEPER_ENDING_CRACK_F + KEEPER_ENDING_STEP_F
+  const right = player?.right === true
+  return {
+    left: player?.left === true || (step && !right),
+    right,
+    jump: player?.jump === true,
+    jumpPressed: player?.jumpPressed === true,
+    sprint: player?.sprint === true,
+  }
 }
 
 /** The end scene's sounds, at the frames they happen; all of them the game's existing ones. */

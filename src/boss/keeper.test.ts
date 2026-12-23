@@ -310,7 +310,7 @@ describe('the dome and the wrong landings', () => {
   })
 })
 
-describe('a death restarts the round he died in, never the fight', () => {
+describe('a death restarts the round he died in, never the fight, and an earned hit stays', () => {
   it('round 1 with no hit yet: from the start again, first push shardless again', () => {
     const s = createKeeperState()
     steps(s, KEEPER_PUSH_ANNOUNCE_F + 100)

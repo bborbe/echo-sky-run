@@ -36,6 +36,9 @@ export const LEVEL_ROWS: readonly string[] = buildRows()
 
 const ART_KIT: PrismKit = {
   name: 'prism-hollow',
+  // No giant glowcaps on the painted shore: in round 2 the red arrow above the dome sat right over a
+  // bright pink one and read as half hidden.
+  bareShore: true,
   decor: [
     { kind: 'chain', col: 4, row: 3, length: 26, lamp: 'cyan' },
     { kind: 'chain', col: 19, row: 3, length: 22, lamp: 'violet' },

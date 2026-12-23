@@ -493,7 +493,7 @@ describe('warp at each frame from the ring to the hammer', () => {
   })
 })
 
-describe('every death restarts the round he died in', () => {
+describe('every death restarts the round he died in, and every earned hit stays', () => {
   it('hammer hit as Small in round 2: round 2 again with both hits, round 1 not replayed', () => {
     const { sim, field } = makeSim('small', 254, true)
     const driver = new Driver(sim, field)
@@ -510,6 +510,28 @@ describe('every death restarts the round he died in', () => {
     for (let i = 0; i < 3000 && !sim.goalReached; i++) driver.play(player)
     expect(sim.goalReached).toBe(true)
     expect(field.state.hitsLanded).toBe(6)
+  })
+
+  it('a death in round 2 after the first hit keeps it: one hit left, and the scripted player wins from there', () => {
+    const { sim, field } = makeSim('small', 254, true)
+    const driver = new Driver(sim, field)
+    const player = new KeeperPlayer(36, true)
+    for (let i = 0; i < 1500 && field.state.hitsLanded < 3; i++) driver.play(player)
+    expect(field.state.hitsLanded).toBe(3)
+    expect(field.state.hp).toBe(1)
+    // Let the cage close around him and do nothing: the hammer hits him.
+    approach(driver, 36, () => sim.deaths > 0)
+    expect(sim.deaths).toBe(1)
+    expect(field.state.round).toBe(2)
+    expect(field.state.phase).toBe('cage-wait')
+    expect(field.state.hp).toBe(1)
+    expect(field.state.hitsLanded).toBe(3)
+    // Round 1 is not replayed and the hit is kept: the scripted player wins with round 2's one hit left and round 3's two.
+    const again = new KeeperPlayer(36, true)
+    for (let i = 0; i < 6000 && !sim.goalReached; i++) driver.play(again)
+    expect(sim.goalReached).toBe(true)
+    expect(field.state.hitsLanded).toBe(6)
+    expect(sim.deaths).toBe(1)
   })
 
   it('hammer hit as Super in round 2: drops to Small, the cage bursts, the round starts again', () => {

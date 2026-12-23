@@ -348,7 +348,7 @@ console.log('browser clear:', JSON.stringify(clear), 'stills:', [...shots].join(
   let lastLevelEndingFrame = -1
   let resultsAt = -1
   let resultsEndingFrame = -1
-  for (let i = 0; i < 400 && resultsAt < 0; i++) {
+  for (let i = 0; i < 600 && resultsAt < 0; i++) {
     await page.clock.runFor(16)
     const st = await read()
     const f = st.endingFrame

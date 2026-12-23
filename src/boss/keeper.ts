@@ -205,8 +205,10 @@ export const KEEPER_ENDING_MOLE_F = 120
 /** He bows, then pushes the exit open. */
 export const KEEPER_ENDING_BOW_F = 150
 export const KEEPER_ENDING_EXIT_F = 190
-/** The end scene's whole length; the results wait for it. */
-export const KEEPER_ENDING_F = 230
+/** Frames the open exit stays on screen before the results: about 150 frames (2.5 s), so the end is seen. */
+export const KEEPER_ENDING_OPEN_F = 150
+/** The end scene's whole length; the results wait for it. The exit opens no later than before. */
+export const KEEPER_ENDING_F = KEEPER_ENDING_EXIT_F + KEEPER_ENDING_OPEN_F
 
 /** Float tolerance for edge comparisons, the physics' own. */
 const EPS = 1e-9
@@ -1380,7 +1382,11 @@ export function keeperHitsPlayer(state: KeeperState, px: number, py: number, pw:
   )
 }
 
-/** A death restarts the round he died in, never the fight: round 1's sweep, or round 2 from its start. */
+/**
+ * A death restarts the round he died in from the start of its pattern, never the fight, and every
+ * earned hit stays: `hp` and `hitsLanded` are kept in every round, so the rounds already won stay won
+ * and only what is left of the current round remains to land.
+ */
 export function respawnKeeper(state: KeeperState): void {
   state.bumpCooldown = 0
   state.lastBump = null
@@ -1392,8 +1398,6 @@ export function respawnKeeper(state: KeeperState): void {
   state.lookingBack = false
   if (state.round === 2) {
     clearRound2(state)
-    state.hp = KEEPER_HITS_PER_ROUND
-    state.hitsLanded = KEEPER_HITS_PER_ROUND
     state.phase = 'cage-wait'
     state.phaseFrame = 0
     homeBody(state)
@@ -1401,8 +1405,6 @@ export function respawnKeeper(state: KeeperState): void {
   }
   if (state.round === 3) {
     clearRound2(state)
-    state.hp = KEEPER_HITS_PER_ROUND
-    state.hitsLanded = KEEPER_HITS_PER_ROUND * 2
     state.phase = 'clock-announce'
     state.phaseFrame = 0
     state.bodyX = KEEPER_HOME_BODY_X

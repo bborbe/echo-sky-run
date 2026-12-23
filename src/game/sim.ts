@@ -374,6 +374,11 @@ export interface KeeperClockView {
   /** Lamps lit on the shutter: one for each second it stays open. */
   readonly lamps: number
   readonly shut: boolean
+  /**
+   * True while the dial is armed and waits for Pip's touch: the drawing pulses it brightly and shows
+   * its clock face clearly. False while he stands on it or the shutter is open from a touch.
+   */
+  readonly armed: boolean
 }
 
 /** The velocity a boss's `bump` gives Pip when a landing is pushed off instead of hurting him. */
@@ -401,6 +406,8 @@ export interface BossSprite {
   readonly dx?: number
   /** True to draw it behind the level: a ferry on her way past a wall. */
   readonly behind?: boolean
+  /** True to draw it in the last pass, over Pip and the effects: the Keeper's red arrow above the dome. */
+  readonly front?: boolean
   /** How opaque it is drawn, 1 when absent (the FISTS board fades while he lies in front of it). */
   readonly alpha?: number
 }

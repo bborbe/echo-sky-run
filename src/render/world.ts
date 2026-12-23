@@ -335,9 +335,10 @@ export interface FixtureSprite {
   /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
   readonly ax?: number
   readonly ay?: number
-  /** As in `BossSprite`: its motion in the last step, and whether it goes behind the level. */
+  /** As in `BossSprite`: its motion in the last step, whether it goes behind the level, and whether it is drawn last. */
   readonly dx?: number
   readonly behind?: boolean
+  readonly front?: boolean
   /** How opaque it is drawn, 1 when absent. */
   readonly alpha?: number
 }
@@ -2244,6 +2245,9 @@ export class WorldPainter {
     if (isHarbour(this.kit)) this.drawLowWater(ctx, viewW, camX, this.kit, kitFrames)
     this.drawWarpHint(ctx, px, py, state, viewW, camX, camY)
     this.drawWallSign(ctx, juice)
+    // Boss pictures that must read over everything in the play layer, Pip and the particles included:
+    // the Keeper's red arrow.
+    this.drawBossSprites(ctx, camY, state, false, true)
     // Last, so the cue reads over Pip, the effects and the particles rather than behind them.
     this.drawRefusalCue(ctx, px, py, state, viewW, camX, camY)
     this.drawFistsRibbon(ctx, state, viewW, camX, camY)
@@ -3852,10 +3856,12 @@ export class WorldPainter {
    * The boss's own sprite list, drawn where it says it is. A FISTS chain arm is painted from its two
    * ends (the shoulder anchor and the fist), and the lamp's glow is a soft halo behind the lamp.
    */
-  private drawBossSprites(ctx: CanvasRenderingContext2D, camY: number, state: WorldState, behind: boolean): void {
+  private drawBossSprites(ctx: CanvasRenderingContext2D, camY: number, state: WorldState, behind: boolean, frontOnly = false): void {
     if (state.bossSprites === undefined) return
     for (const sprite of state.bossSprites) {
       if ((sprite.behind === true) !== behind) continue
+      // The last pass draws only the front sprites (the Keeper's red arrow); the ordinary pass skips them.
+      if ((sprite.front === true) !== frontOnly) continue
       // One that stands on a moving deck is drawn between two steps, exactly as the deck is.
       const back = (sprite.dx ?? 0) * (1 - (state.cargoAlpha ?? state.alpha))
       if (sprite.name.startsWith('ferry-')) {
@@ -3916,6 +3922,7 @@ export class WorldPainter {
     s.frame = sprite.frame
     s.flip = sprite.flip
     s.alpha = sprite.alpha
+    s.front = sprite.front
     s.ax = sprite.ax
     s.ay = sprite.ay
     return s

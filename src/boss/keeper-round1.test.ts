@@ -487,3 +487,27 @@ describe('the second hit', () => {
     expect(field.state.hitsLanded).toBe(1)
   })
 })
+
+describe('a death in round 1 after the first hit keeps it', () => {
+  it('one hit landed, a death, one hit still left, and the scripted player wins from there', () => {
+    const { sim, field } = makeSim('small', 176)
+    const driver = new Driver(sim, field)
+    const player = new KeeperPlayer(36, true)
+    for (let i = 0; i < 1500 && field.state.hitsLanded < 1; i++) driver.play(player)
+    expect(field.state.hitsLanded).toBe(1)
+    expect(field.state.hp).toBe(1)
+    // Stand still: the wall pushes him into the corner and the next sweep's shards kill him.
+    const still = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false, echoHeld: false }
+    for (let i = 0; i < 3000 && sim.deaths === 0; i++) driver.step(still)
+    expect(sim.deaths).toBe(1)
+    expect(field.state.round).toBe(1)
+    expect(field.state.hp).toBe(1)
+    expect(field.state.hitsLanded).toBe(1)
+    // The hit is kept: the scripted player lands round 1's one hit left, then rounds 2 and 3.
+    const again = new KeeperPlayer(36, true)
+    for (let i = 0; i < 6000 && !sim.goalReached; i++) driver.play(again)
+    expect(sim.goalReached).toBe(true)
+    expect(field.state.hitsLanded).toBe(6)
+    expect(sim.deaths).toBe(1)
+  })
+})
