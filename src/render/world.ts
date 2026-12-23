@@ -33,6 +33,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
+import { fanDirection, fanTravel } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -45,6 +46,8 @@ import {
   CRATE_CRAB,
   DOOR,
   ECHO_SWITCH,
+  FAN_LEFT,
+  FAN_RIGHT,
   GEAR_GOOMBA,
   GLOW_BAT,
   GOAL,
@@ -72,6 +75,7 @@ import {
   TIMED_DOOR_PHASE_1,
   TIMED_DOOR_PHASE_2,
   TIMED_DOOR_PHASE_3,
+  UPDRAFT,
   WATER,
   WIND_LEFT,
   WIND_RIGHT,
@@ -129,6 +133,9 @@ import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
+import { drawDoorWires } from './door-wire.ts'
+import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
+import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
@@ -476,22 +483,15 @@ const DRAW_ECHO_DOOR: PropPainter = (ctx, cell, frame, state) => {
 
 /**
  * A moving wall: drawn once per track, from its first `j` cell, on the 16×128 box the collision uses
- * at this frame. The other cells of the track draw nothing, so the run of `j` is only the track.
+ * at this frame, with a post at each end of the track. The other cells of the track draw nothing.
  */
-const DRAW_MOVING_WALL: PropPainter = (ctx, cell, _frame, state, palette) => {
+const DRAW_MOVING_WALL: PropPainter = (ctx, cell, _frame, state) => {
   const walls = state.walls
   if (walls === undefined) return
   for (const wall of walls) {
     if (wall.minX !== cell.x || wall.y + wall.h !== cell.floor) continue
-    const x = Math.round(movingWallX(wall, state.frames))
-    ctx.fillStyle = palette?.outline ?? INK.outline
-    ctx.fillRect(x, wall.y, wall.w, wall.h)
-    ctx.fillStyle = palette?.earth ?? INK.earth
-    ctx.fillRect(x + 1, wall.y + 1, wall.w - 2, wall.h - 2)
-    ctx.fillStyle = palette?.earthDark ?? INK.earthDark
-    ctx.fillRect(x + 1, wall.y + wall.h - 8, wall.w - 2, 7)
-    ctx.fillStyle = palette?.grassLit ?? INK.grassLit
-    ctx.fillRect(x + 1, wall.y + 1, wall.w - 2, 3)
+    drawWallPosts(ctx, wall)
+    drawCrystalWall(ctx, wall, Math.round(movingWallX(wall, state.frames)))
   }
 }
 
@@ -551,6 +551,52 @@ const DRAW_CONVEYOR: PropPainter = (ctx, cell, _frame, _state, palette = INK) =>
   for (let i = 0; i < 2; i++) {
     ctx.fillRect(cell.x + ((phase + i * 4) % TILE), cell.floor - TILE + 6, 3, 4)
   }
+}
+
+/**
+ * An updraft: plain streaks rising through the cell, one pixel a frame, so the air visibly moves up.
+ * No art kit — just the air's motion.
+ */
+const DRAW_UPDRAFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  const top = cell.floor - TILE
+  const col = Math.floor(cell.x / TILE)
+  ctx.globalAlpha = 0.55
+  ctx.fillStyle = palette.cream
+  for (let i = 0; i < 3; i++) {
+    const x = cell.x + 3 + i * 5
+    const base = (i * 5 + col * 3) % TILE
+    const y = top + ((((base - state.frames) % TILE) + TILE) % TILE)
+    ctx.fillRect(x, y, 1, 4)
+  }
+  ctx.globalAlpha = 1
+}
+
+/**
+ * A fan: horizontal streaks that travel with the air (`fanTravel`) and hang still in the fan's still
+ * time, dimmed there so the pause reads as a pause. `E` starts to the right, `e` to the left.
+ */
+function drawFanStreaks(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette, dir: 1 | -1): void {
+  const blowing = fanDirection(state.frames, dir) !== 0
+  const travel = fanTravel(state.frames, dir)
+  ctx.globalAlpha = blowing ? 0.55 : 0.3
+  ctx.fillStyle = palette.cream
+  for (let i = 0; i < 2; i++) {
+    const row = cell.floor - TILE + 4 + i * 6
+    // The phase belongs to the world, not to the cell: every tile draws the same offset, so the
+    // streaks run on smoothly across the whole fan field instead of jumping at each tile edge.
+    const base = i * 7
+    const x = cell.x + ((((base + travel) % TILE) + TILE) % TILE)
+    ctx.fillRect(x, row, 6, 1)
+  }
+  ctx.globalAlpha = 1
+}
+
+const DRAW_FAN_RIGHT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawFanStreaks(ctx, cell, state, palette, 1)
+}
+
+const DRAW_FAN_LEFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawFanStreaks(ctx, cell, state, palette, -1)
 }
 
 const DRAW_SAW_BLADE: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
@@ -839,7 +885,7 @@ export interface BoardArt {
 }
 
 /** The board's own paint, from the kit it stands in. */
-interface BoardPaint {
+export interface BoardPaint {
   readonly post: string
   readonly postLit: string
   readonly face: string
@@ -1024,6 +1070,14 @@ export function boxHitsSign(map: TileMap, box: { x: number; y: number; w: number
     }
   }
   return false
+}
+
+/** The right edge of the last sign's board that stands at or left of `x` plus its own width. */
+function signBoardRight(map: TileMap, x: number, boardW: number): number {
+  for (let col = Math.min(map.cols - 1, Math.floor((x + boardW) / TILE)); col >= 0; col--) {
+    for (let row = 0; row < map.rows; row++) if (tileAt(map, col, row) === SIGN) return col * TILE + TILE / 2 + boardW / 2
+  }
+  return x
 }
 
 /**
@@ -1218,6 +1272,9 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [CONVEYOR_RIGHT, DRAW_CONVEYOR],
   [CONVEYOR_LEFT, DRAW_CONVEYOR],
   [SAW_BLADE, DRAW_SAW_BLADE],
+  [UPDRAFT, DRAW_UPDRAFT],
+  [FAN_RIGHT, DRAW_FAN_RIGHT],
+  [FAN_LEFT, DRAW_FAN_LEFT],
   [TIMED_DOOR, DRAW_TIMED_DOOR],
   // The phase tiles are the same door on a different clock; K is the switch-started door.
   [TIMED_DOOR_PHASE_1, DRAW_TIMED_DOOR],
@@ -1604,6 +1661,8 @@ export class WorldPainter {
   /** The tier last drawn, and the "SUPER" cue at the midpoint flag: the sim frame it began on, -1 when none is up. */
   private lastPower: PowerTier = 'small'
   private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
+  /** What a Prism Hollow room's own kit adds to the shared look; null in every other kit. */
+  private readonly room: RoomArt | null
 
   constructor(palette: Palette = INK, kit?: ArtKit, sprites: Sprites = bakeSprites(palette)) {
     this.palette = palette
@@ -1612,6 +1671,7 @@ export class WorldPainter {
     this.atlas = sprites.atlas
     this.rings = sprites.rings
     this.spawnRings = sprites.spawnRings
+    this.room = isPrism(kit) ? new RoomArt(kit, palette, this.frameLookup) : null
   }
 
   /**
@@ -1651,8 +1711,11 @@ export class WorldPainter {
     const kitFrames = juice.reducedMotion ? 0 : state.frames
     // The prism's lamps shine on the cavern behind them, and then, more faintly, on the rock itself.
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.5)
+    this.room?.look(camX, camY, viewW, VIEW_H)
+    this.room?.drawBehind(ctx, state, juice.reducedMotion)
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     this.drawLevel(ctx, state.map)
+    if (state.timedDoors !== undefined && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
     if (isPrism(this.kit)) this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
     if (isHarbour(this.kit)) {
       this.drawBuoys(ctx, viewW, camX, this.kit, state)
@@ -1685,7 +1748,10 @@ export class WorldPainter {
     this.drawBossSprites(ctx, state)
     this.drawFixture(ctx, state)
     for (const mushroom of state.mushrooms) this.drawMushroom(ctx, mushroom)
-    for (const enemy of state.enemies) this.drawEnemy(ctx, enemy, state)
+    for (const enemy of state.enemies) {
+      this.drawEnemy(ctx, enemy, state)
+      this.room?.drawCrash(ctx, enemy, state, juice.reducedMotion)
+    }
     this.drawNimbus(ctx, state)
     if (!juice.dying()) for (const echo of state.echoes) this.drawEcho(ctx, echo, state)
     if (!juice.dying() && state.warp !== undefined) this.drawWarp(ctx, px, py, state, state.warp)
@@ -2742,6 +2808,7 @@ export class WorldPainter {
     // Only the meadow paints its mills on the horizon; every other level keeps the clockwork wheel.
     const kit = this.kit?.name === 'windmill-meadows' ? this.kit : undefined
     const meadow = kit !== undefined
+    const slabs = only === undefined && this.room?.drawWalls(ctx, state, state.juice.reducedMotion) === true
     for (let row = 0; row < map.rows; row++) {
       for (let col = first; col <= last; col++) {
         const ch = tileAt(map, col, row)
@@ -2750,6 +2817,8 @@ export class WorldPainter {
           this.drawBoard(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, state, this.kit)
           continue
         }
+        if (ch === MOVING_WALL && slabs) continue
+        if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, wave, state, state.juice.reducedMotion) === true) continue
         if (ch === GOAL && state.hideGoal === true) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)
@@ -2772,6 +2841,14 @@ export class WorldPainter {
         if (paint === undefined) continue
         paint(ctx, { x: col * TILE, floor: (row + 1) * TILE, wave }, this.frameLookup, state, this.palette)
       }
+    }
+    if (only !== undefined || slabs || state.walls === undefined) return
+    // A wall travels further from its first cell than the margin above, so one whose cell is out of view is
+    // still drawn.
+    for (const wall of state.walls) {
+      const col = wall.minX / TILE
+      if (col >= first && col <= last) continue
+      DRAW_MOVING_WALL(ctx, { x: wall.minX, floor: wall.y + wall.h, wave }, this.frameLookup, state, this.palette)
     }
   }
 
@@ -2831,6 +2908,11 @@ export class WorldPainter {
     if (kit.name === 'prism-hollow' && kit.board === 'warp') {
       const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
       drawWarpBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name], this.palette)
+      return
+    }
+    if (kit.name === 'prism-hollow' && kit.board === 'door' && this.room !== null) {
+      const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
+      this.room.drawBoard(ctx, cell.x, cell.floor, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
       return
     }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
@@ -3345,7 +3427,12 @@ export class WorldPainter {
     if (rope.on) {
       look.tension = warp.tension
       look.life = rope.life
-      drawRope(ctx, this.palette, px + PLAYER_W / 2, py + half, rope.x, rope.y, look)
+      // The rope ends at the Echo's drawn spot, blended exactly as `drawEcho` blends it, or it comes
+      // loose from a rising or drifting platform. At rest prevX and prevY equal x and y, so nothing
+      // moves.
+      const ropeX = rope.prevX + (rope.x - rope.prevX) * state.alpha
+      const ropeY = rope.prevY + (rope.y - rope.prevY) * state.alpha
+      drawRope(ctx, this.palette, px + PLAYER_W / 2, py + half, ropeX, ropeY, look)
     }
     if (trip.age < 0) return
     const spent = this.spentEcho
@@ -3461,9 +3548,15 @@ export class WorldPainter {
     }
     box.x = Math.max(Math.round(camX + 2), Math.min(Math.round(px + PLAYER_W / 2 - box.w / 2), Math.round(camX + viewW - box.w - 2)))
     box.y = Math.max(Math.round(camY + 2), Math.round(py - box.h - 14))
-    // The warp board is the lesson itself: a box over Pip's head would hide it, so the box drops under his
-    // feet instead whenever it would cover that board. Every other room keeps the box over his head.
-    if (this.kit?.name === 'prism-hollow' && this.kit.board === 'warp' && boxHitsSign(state.map, box, WARP_BOARD_W)) {
+    const board = this.kit?.name === 'prism-hollow' ? this.kit.board : undefined
+    const boardW = board === 'door' ? DOOR_BOARD_W : WARP_BOARD_W
+    // Right of the door board lie a doorway and a hole to keep clear as well, so there the box moves aside first.
+    if (board === 'door' && boxHitsSign(state.map, box, boardW)) {
+      box.x = Math.min(Math.max(box.x, signBoardRight(state.map, box.x, boardW) + 2), Math.round(camX + viewW - box.w - 2))
+    }
+    // The board is the lesson itself: a box over Pip's head would hide it, so the box drops under his feet
+    // instead whenever it would cover that board. Every other room keeps the box over his head.
+    if (board !== undefined && boxHitsSign(state.map, box, boardW)) {
       box.y = Math.min(Math.round(camY + VIEW_H - box.h - 2), Math.round(py + state.player.h + 6))
     }
     ctx.globalAlpha = Math.min(1, up / 6)
@@ -3495,7 +3588,11 @@ export class WorldPainter {
     const prevEchoX = echo.prevX ?? echo.x
     const ex = prevEchoX + (echo.x - prevEchoX) * state.alpha
     const x = Math.round(ex)
-    const y = Math.round(echo.y)
+    // The same blend vertically, so a rising Echo is drawn on its rider's cadence rather than
+    // snapping a pixel per step.
+    const prevEchoY = echo.prevY ?? echo.y
+    const ey = prevEchoY + (echo.y - prevEchoY) * state.alpha
+    const y = Math.round(ey)
 
     let g = state.juice.ghosts.find((gh) => gh.x === echo.x && gh.y === echo.y)
     if (g === undefined) g = { x: echo.x, y: echo.y, pose: 'idle', frame: 0, facing: 1, superForm: false }

@@ -5,13 +5,15 @@
  * The step path is under a zero-allocation budget, so the watcher keeps scalars between `before` and
  * `after` and writes into one reused event list.
  */
-import { CRATE_CRAB_WINDUP_F, HOOK_GULL_DIVE_F } from '../game/enemies.ts'
+import { CRATE_CRAB_WINDUP_F, glowBatCrashed, HOOK_GULL_DIVE_F } from '../game/enemies.ts'
 import { COIN_FLIES_F } from '../game/glow-well.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
 import { warpReady, type SimInput, type SimState } from '../game/sim.ts'
 import { switchPressed } from '../game/switches.ts'
 import type { Echo } from '../echo/echo.ts'
-import type { GuardedWay } from '../levels/art-kit.ts'
+import { SWITCH_TIMED_DOOR_OPEN_F } from '../game/timed-door.ts'
+import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
+import type { ArtKit, GuardedWay } from '../levels/art-kit.ts'
 import { wayHolder } from '../levels/guarded-way.ts'
 import { PLAYER_W } from '../physics/constants.ts'
 import type { SoundEvent } from './recipes.ts'
@@ -25,6 +27,23 @@ export const LAND_MIN_VY = 1.5
  * engine cuts a retriggered recipe instead of stacking it.
  */
 export const PISTON_EARSHOT_PX = 240
+
+/** What of a room is heard only because its kit asks for it: the clocks of its doors, its slabs, a bat's crash. */
+export interface RoomSounds {
+  readonly clockDoors?: boolean
+  readonly slabWalls?: boolean
+  readonly batCrash?: boolean
+}
+const NO_ROOM_SOUNDS: RoomSounds = {}
+
+/** The sounds a level's kit asks for. */
+export function roomSoundsOf(kit: ArtKit | undefined): RoomSounds {
+  return kit?.name === 'prism-hollow' ? kit : NO_ROOM_SOUNDS
+}
+
+/** Frames left on a door's clock at which it ticks, and at which its last half second strikes. */
+export const CLOCK_TICKS: readonly number[] = [150, 120, 90, 60, 45]
+export const CLOCK_LAST: readonly number[] = [30, 20, 10]
 
 /**
  * A scratch box for the switch read, so the fixed step stays allocation-free. Every caller consumes it
@@ -90,6 +109,9 @@ export class SoundWatcher {
 
   /** The level's guarded way, or undefined where it has none. The shell sets it with each new run. */
   way: GuardedWay | undefined = undefined
+
+  /** What this room's kit wants heard. The shell sets it with each new run. */
+  room: RoomSounds = NO_ROOM_SOUNDS
 
   private frames = 0
   private jumpFires = false
@@ -177,6 +199,42 @@ export class SoundWatcher {
       this.fistsRound = boss.phase
       this.fistsSteps = boss.steps ?? 0
       this.fistsClaps = boss.claps ?? 0
+    }
+  }
+
+  /** The clocks, the slab and the crash of a room whose kit asks for them. One voice each a step. */
+  private roomSounds(sim: SimState, died: boolean, out: SoundEvent[]): void {
+    const { room } = this
+    if (room.clockDoors === true && !died) {
+      // Each door by its own clock. The step that touches a switch leaves that clock at its full time.
+      for (let i = 0; i < sim.timedDoors.length; i++) {
+        const door = sim.timedDoors[i]
+        if (door.switched !== true) continue
+        const left = door.openUntil - sim.frames
+        const sound = left === SWITCH_TIMED_DOOR_OPEN_F ? 'echo-door'
+          : CLOCK_TICKS.includes(left) ? 'clock-tick' : CLOCK_LAST.includes(left) ? 'clock-last' : left === 0 ? 'door-shut' : null
+        if (sound !== null && !out.includes(sound)) out.push(sound)
+      }
+    }
+    const px = sim.player.x + PLAYER_W / 2
+    if (room.batCrash === true) {
+      for (let i = 0; i < sim.enemies.enemies.length; i++) {
+        const e = sim.enemies.enemies[i]
+        // The first frame of its pause.
+        if (!glowBatCrashed(e) || e.batTimer !== 0 || Math.abs(e.x + e.w / 2 - px) > PISTON_EARSHOT_PX) continue
+        out.push('bat-crash')
+        break
+      }
+    }
+    if (room.slabWalls === true) {
+      for (let i = 0; i < sim.walls.length; i++) {
+        const wall = sim.walls[i]
+        const t = (sim.frames + wall.phase) % MOVING_WALL_PERIOD_F
+        if (t !== 0 && t !== MOVING_WALL_PERIOD_F / 2) continue
+        if (Math.abs((t === 0 ? wall.maxX : wall.minX) + wall.w / 2 - px) > PISTON_EARSHOT_PX) continue
+        out.push('slab-turn')
+        break
+      }
     }
   }
 
@@ -293,6 +351,8 @@ export class SoundWatcher {
     // frame, so two doors changing together still arrive as one cue.
     if (pressedSwitches(sim) > this.pressed) out.push('echo-switch')
     if (openDoors(sim) !== this.open) out.push('echo-door')
+
+    this.roomSounds(sim, died, out)
 
     // Once for each Echo: the bot may turn after Pip and come back to the same one.
     const holder = this.wayHeld(sim)
