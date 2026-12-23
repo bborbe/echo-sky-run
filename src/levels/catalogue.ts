@@ -52,13 +52,13 @@ export interface EchoGoggles {
 }
 
 /**
- * Which boss a level's `boss: true` attaches. `baron` is World 1's Clockwork Baron and the default, so
- * a level that says only `boss: true` keeps the fight it shipped with; `ferrier` is World 2's.
+ * Which boss a level's `boss: true` attaches. A boss level must name one — there is no default fight;
+ * `fists` is World 1's Clockwork Baron, `ferrier` World 2's and `stormwright` World 4's.
  */
-export type BossId = 'baron' | 'ferrier' | 'stormwright' | 'fists'
+export type BossId = 'ferrier' | 'stormwright' | 'fists'
 
 /** Every boss a level may declare, in the order the worlds introduce them. Read by the catalogue test. */
-export const BOSS_IDS: readonly BossId[] = ['baron', 'ferrier', 'stormwright', 'fists']
+export const BOSS_IDS: readonly BossId[] = ['fists', 'ferrier', 'stormwright']
 
 export interface LevelMeta {
   readonly id: string
@@ -92,6 +92,11 @@ export interface LevelMeta {
    */
   readonly echoByRunKey?: boolean
   /**
+   * A Hook-Gull hovering at its place guards it: touching it hurts and knocks Pip down, and it cannot be
+   * stomped. Absent keeps the hovering gull harmless, as every earlier level has it.
+   */
+  readonly gullGuards?: boolean
+  /**
    * Opt the level into world 3's warp: holding the Echo key returns Pip to the newest live Echo and
    * consumes it. Absent (the default) keeps every world 1 and world 2 level exactly as recorded, so a
    * hold there is still just a held Echo key and their golden replays stay frame-exact.
@@ -121,8 +126,8 @@ export interface LevelMeta {
    */
   readonly boss?: boolean
   /**
-   * Which boss `boss: true` attaches. Absent means the Clockwork Baron, the first boss built, so every
-   * existing level keeps its fight without naming one. A later boss names itself here.
+   * Which boss `boss: true` attaches. Required in practice: `createBossFor` throws for a level with
+   * `boss: true` and no `bossId`, so no fight is ever chosen by a silent default.
    */
   readonly bossId?: BossId
   /**

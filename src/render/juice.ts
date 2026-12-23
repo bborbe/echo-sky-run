@@ -13,7 +13,7 @@ export const HIT_STOP_STOMP_F = 3
 /** Shake length and peak, on death and on a Super → Small hit only. */
 export const SHAKE_F = 8
 export const SHAKE_PX = 2
-/** The Baron's hit: a shorter hold than a stomp, and a longer shake than a death (spec § 9 / SC4). */
+/** A boss hit: a shorter hold than a stomp, and a longer shake than a death (spec § 9 / SC4). */
 export const BARON_HIT_STOP_F = 2
 export const BARON_SHAKE_F = 10
 /** The FISTS slam: a shorter, harder shake than a hit. */
@@ -105,7 +105,7 @@ export interface StepFacts {
   readonly deathSuper: boolean
   /** Super → Small without dying. */
   readonly bigHit: boolean
-  /** A hit landed on the Clockwork Baron this step. */
+  /** A hit landed on a boss this step. */
   readonly baronHit: boolean
   /** The Echo platform placed this step, or null. */
   readonly echoPlaced: Box | null
@@ -135,8 +135,9 @@ export interface StepFacts {
 }
 
 /**
- * True when the step landed a hit on the Baron. The shell reads the fight's hit count before and
- * after the step; a refused hit (the wrong Echo use, or the ground) leaves it unchanged.
+ * True when the step landed a hit on a boss. The shell reads the fight's hit count before and after
+ * the step; a refused hit leaves it unchanged. The Ferrier and the Stormwright read it for the hit's
+ * stop and shake; FISTS owns its own hit sound and juice.
  */
 export function baronHitThisStep(hitsBefore: number, hitsAfter: number): boolean {
   return hitsAfter > hitsBefore
@@ -243,7 +244,7 @@ export class Juice {
   /** The last few Echoes' ghosts, newest last. */
   readonly ghosts: Ghost[] = []
 
-  /** The peak of the shake in progress: a Baron hit shakes longer than a death. */
+  /** The peak of the shake in progress: a boss hit shakes longer than a death. */
   private shakePeak = SHAKE_F
   private squashTimer = 0
   private squashKind: 'stretch' | 'squash' = 'squash'
@@ -282,8 +283,8 @@ export class Juice {
   }
 
   /**
-   * A hit landed on the Clockwork Baron: 2 fixed steps of hit-stop and a 10-frame shake. A separate
-   * constant from `SHAKE_F`, which is the death shake — the boss's hit reads as a heavier blow.
+   * A hit landed on a boss: 2 fixed steps of hit-stop and a 10-frame shake. A separate constant from
+   * `SHAKE_F`, which is the death shake — the boss's hit reads as a heavier blow.
    */
   baronHit(): void {
     this.hitStop = Math.max(this.hitStop, BARON_HIT_STOP_F)
@@ -445,7 +446,7 @@ export class Juice {
       this.shakePeak = SHAKE_F
     }
 
-    // A hit on the Baron: the world holds for 2 steps and the screen shakes for 10.
+    // A hit on a boss: the world holds for 2 steps and the screen shakes for 10.
     if (f.baronHit) this.baronHit()
 
     if (f.echoPlaced !== null) {

@@ -96,7 +96,15 @@ import {
 } from './props.ts'
 import { closedDoors, createDoor, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, type EchoSwitch, type SwitchField } from './switches.ts'
 import { berthShips, createCargoField, isSolidCargo, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
-import { applyForcesToEcho, applyForcesToPip, findForceZones, zoneOfKind, type ForceRider, type ForceZone } from './forces.ts'
+import {
+  applyForcesToEcho,
+  applyForcesToPip,
+  findForceZones,
+  momentumForceKinds,
+  zoneOfKind,
+  type ForceRider,
+  type ForceZone,
+} from './forces.ts'
 import { createTimedDoor, fillTimedDoors, resetTimedDoor, SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from './timed-door.ts'
 import { createWalls, movingWallX, type MovingWall } from './walls.ts'
 import { canClimbOut, canFinishWithoutEcho, createRoomRegions, exitIndexFor, type RoomRegions } from './room-restart.ts'
@@ -161,6 +169,12 @@ export interface SimRules {
    * it moves at a walk at most. Only read together with `momentumEcho`, which alone keeps Pip's speed.
    */
   readonly echoByRunKey?: boolean
+  /**
+   * A Hook-Gull hovering at its place guards it: touching it hurts and knocks Pip down, off a net too, and it
+   * cannot be stomped. The knock is not stopped by the frames of invincibility, so a hit is no way past it.
+   * Off by default.
+   */
+  readonly gullGuards?: boolean
   /** The level's moving cargo (`src/game/cargo.ts`). Absent on every level without any. */
   readonly cargo?: readonly CargoSpec[]
   /**
@@ -183,14 +197,15 @@ export interface BossEcho extends Box {
 }
 
 /**
- * A boss's hook into the fixed step. Implemented by `src/boss/field.ts` over the Clockwork Baron and
- * by `src/boss/ferrier-field.ts` over the Ferrier; the sim only ever calls these verbs, plus `status`
- * for a reader that needs to see the fight.
+ * A boss's hook into the fixed step. Implemented by `src/boss/fists-field.ts` over the Clockwork
+ * Baron, `src/boss/ferrier-field.ts` over the Ferrier and `src/boss/stormwright-field.ts` over the
+ * Stormwright; the sim only ever calls these verbs, plus `status` for a reader that needs to see the
+ * fight.
  */
 export interface BossHook {
   /**
    * Advance the fight one fixed step. The live Echoes are passed because a boss may read them — the
-   * Clockwork Baron's phase-2 intro holds a piston with one.
+   * FISTS fight catches one in the clap and trips the charge on one.
    */
   step(echoes: readonly BossEcho[], props: readonly Prop[]): void
   /** True when a live hazard is touching the player box. Also records the contact on the boss. */
@@ -202,7 +217,7 @@ export interface BossHook {
     echoes?: readonly BossEcho[],
     props?: readonly Prop[],
   ): boolean
-  /** Restore the current phase after a death, without replaying the intro. */
+  /** Restore the current phase after a death, without replaying the entrance or an intro. */
   respawn(): void
   /**
    * The player landed on the phase's weak point this frame, so the boss takes a hit. Returns true
@@ -312,7 +327,7 @@ export interface BossStatus {
   readonly frames: number
   readonly hitsLanded: number
   readonly damageTaken: number
-  /** True while the phase-2 jam intro is still open. */
+  /** True while a boss's intro stage is still open; false on every boss that has none. */
   readonly intro: boolean
   /**
    * The sprites the boss draws this frame, or absent when it draws nothing. The boss owns what it
@@ -826,8 +841,8 @@ export function respawnPlayer(sim: SimState): void {
   // Nothing may stand on the place he comes back to: enemies near it go back to where they started.
   const p = sim.player
   sendEnemiesHome(sim.enemies, p.x + PLAYER_W / 2, p.y + p.h / 2, sim.cargo.cargo)
-  // A boss keeps the phase the fight reached: dying in phase 2 returns three hits still to land in
-  // phase 2, and the jam intro is not replayed.
+  // A boss keeps the round the fight reached: dying in round 2 returns its two hits still to land,
+  // and the entrance is not replayed.
   if (sim.boss !== null) sim.boss.respawn()
 }
 
@@ -955,6 +970,8 @@ let FORCE_CARRIER: Echo | null = null
 let STANDING_BEFORE: Echo | null = null
 /** How far the force pass carried Pip sideways this frame, in px — joined to the momentum carry. */
 let FORCE_CARRIED_DX = 0
+/** Force kinds that carried Pip this frame, so his own force pass does not move him twice. */
+let FORCE_CARRIED_KINDS = 0
 /** On the jump frame, the sideways drift the force pass offers, and Pip's own speed before the step. */
 let FORCE_JUMP_DX = 0
 let FORCE_JUMP_VX = 0
@@ -971,7 +988,9 @@ const RIDER: ForceRider = {
   caught: null,
   standingOn: null,
   dx: 0,
+  carriedKinds: 0,
   jumpDx: 0,
+  jumpCarrier: null,
   jumpVx: 0,
 }
 
@@ -1007,6 +1026,7 @@ function echoUnderFoot(sim: SimState): Echo | null {
 function stepEchoForces(sim: SimState, jumping: boolean, jumpHeld: boolean): void {
   FORCE_CARRIER = null
   FORCE_CARRIED_DX = 0
+  FORCE_CARRIED_KINDS = 0
   FORCE_JUMP_DX = 0
   FORCE_JUMP_VX = 0
   const zones = sim.forceZones
@@ -1020,7 +1040,9 @@ function stepEchoForces(sim: SimState, jumping: boolean, jumpHeld: boolean): voi
   RIDER.caught = null
   RIDER.standingOn = STANDING_BEFORE
   RIDER.dx = 0
+  RIDER.carriedKinds = 0
   RIDER.jumpDx = 0
+  RIDER.jumpCarrier = null
   RIDER.jumpVx = 0
   let pipSolids: readonly Box[] = sim.solidBoxes
   if (sim.cargo.cargo.length > 0) {
@@ -1046,6 +1068,7 @@ function stepEchoForces(sim: SimState, jumping: boolean, jumpHeld: boolean): voi
   echoes.length = live
   FORCE_CARRIER = RIDER.carrier
   FORCE_CARRIED_DX = RIDER.dx
+  FORCE_CARRIED_KINDS = RIDER.carriedKinds
   FORCE_JUMP_DX = RIDER.jumpDx
   FORCE_JUMP_VX = RIDER.jumpVx
 }
@@ -1086,6 +1109,7 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): number {
   let carriedBy = hasForces ? FORCE_CARRIED_DX : 0
   let carrier: Echo | null = hasForces ? FORCE_CARRIER : null
   if (sim.rules.momentumEcho !== true) return carriedBy
+  let carriedKinds = hasForces ? FORCE_CARRIED_KINDS : 0
   const p = sim.player
   const echoes = sim.field.echoes
   for (let i = 0; i < echoes.length; i++) {
@@ -1126,7 +1150,9 @@ function stepMomentumEchoes(sim: SimState, jumping: boolean): number {
     if (hasForces) carriedBy += dx
     else carriedBy = dx
     carrier = e
+    if (hasForces) carriedKinds |= momentumForceKinds(e, sim.forceZones)
   }
+  FORCE_CARRIED_KINDS = carriedKinds
   return carriedBy
 }
 
@@ -1728,6 +1754,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         STANDING_BEFORE = null
         FORCE_CARRIER = null
         FORCE_CARRIED_DX = 0
+        FORCE_CARRIED_KINDS = 0
         FORCE_JUMP_DX = 0
         FORCE_JUMP_VX = 0
       }
@@ -1767,7 +1794,15 @@ export function stepSim(sim: SimState, input: SimInput): void {
     sim.cargoRiding < 0 &&
     sim.player.grounded &&
     platformUnder(playerBox(sim.player), echoPlatforms(sim.field)) !== null
-  sim.forceHit = applyForcesToPip(sim.player, sim.forceZones, map, sim.frames, sim.solidBoxes, onEcho).hit
+  sim.forceHit = applyForcesToPip(
+    sim.player,
+    sim.forceZones,
+    map,
+    sim.frames,
+    sim.solidBoxes,
+    onEcho,
+    FORCE_CARRIED_KINDS,
+  ).hit
   sim.riding = treadUnderfoot(sim)
   // After the forces, so where they left him decides: wind that pushes him past a deck's end or water that
   // lifts him off it takes him from the deck this frame, with the deck's speed.
@@ -1796,8 +1831,20 @@ export function stepSim(sim: SimState, input: SimInput): void {
     warpFrom,
     sim.supports,
     sim.cargo.cargo,
+    sim.rules.gullGuards === true,
   )
   sim.stomped = events.stomped
+  // A guarding gull throws him down whatever else happens, so no jump and no hit carries him past it.
+  if (events.knocked) {
+    sim.player.vy = MAX_FALL
+    sim.player.grounded = false
+    sim.player.coyote = 0
+    if (sim.player.climb) {
+      sim.player.climb = false
+      sim.player.climbLock = true
+      sim.player.letGo = true
+    }
+  }
 
   // A peck: the run key, while mounted, reaches 24 px forward and defeats Gear-Goombas and Gust-Wings.
   const facing: -1 | 1 = input.left && !input.right ? -1 : 1
@@ -1868,9 +1915,9 @@ export function stepSim(sim: SimState, input: SimInput): void {
         sim.player.grounded = false
       }
     }
-    // The ninth hit wins the fight: the level is complete on the boss's own defeat, not on a later
-    // walk to the goal tile. Setting `goalReached` here hands the run to the finish path (and, for
-    // the Baron, the ending) exactly as a flag touch does for every other level.
+    // The last hit wins the fight: the level is complete on the boss's own defeat, not on a later
+    // walk to the goal tile. Setting `goalReached` here hands the run to the finish path (and, on
+    // 1-B, the ending) exactly as a flag touch does for every other level.
     if (sim.boss.defeated()) sim.goalReached = true
   }
 

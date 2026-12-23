@@ -348,7 +348,7 @@ try {
   }))
   check(title.menu?.screen === 'tiles', 'the game lands on the tile view', JSON.stringify(title.menu))
   check(
-    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-B', '2-S']),
+    JSON.stringify(title.menu?.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-B', '2-S']),
     'the tile view lists the shipped levels',
     JSON.stringify(title.menu?.items),
   )
@@ -1395,8 +1395,8 @@ try {
   })
   check(
     firstLoad.screen === 'tiles' &&
-      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-B', '2-S']) &&
-      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true, true, true]),
+      JSON.stringify(firstLoad.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-B', '2-S']) &&
+      JSON.stringify(firstLoad.locked) === JSON.stringify([false, true, true, true, true, true, true, true, true, true]),
     'a save holding only 1-1 renders 1-1 open and its successors locked on first load',
     JSON.stringify(firstLoad),
   )
@@ -1474,8 +1474,8 @@ try {
   )
   check(
     unlockView.screen === 'tiles' &&
-      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-B', '2-S']) &&
-      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true, true, true]),
+      JSON.stringify(unlockView.items) === JSON.stringify(['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-B', '2-S']) &&
+      JSON.stringify(unlockView.locked) === JSON.stringify([false, false, true, true, true, true, true, true, true, true]),
     'the tile view shows 1-2 unlocked immediately, with no reload',
     JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
   )
@@ -2622,51 +2622,56 @@ try {
   // A death: the screen shakes for 1–8 frames, the pop holds ≤ 16 steps, control is back within 18.
   // Pip starts on the ground just before the small gap and walks into it; the spawn URL makes that
   // ground spot the respawn, so he dies exactly once.
-  await page.goto(`${URL}?level=1-1&x=600&y=306`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const death = await page.evaluate(async () => {
-    const api = window.__echoSkyRun
-    api.hideControls()
-    const before = api.juice().heldSteps
-    api.resume()
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true }))
-    for (let i = 0; i < 240 && api.state().deaths === 0; i++) await new Promise((r) => requestAnimationFrame(r))
-    // Right stays held through the death: control is back on the first fixed step that moves Pip
-    // off his respawn spot. Counted in fixed steps — simulated ones plus held ones — from the death.
-    const atDeath = api.state()
-    const heldAtDeath = api.juice().heldSteps
-    let shakeSteps = 0
-    let peak = 0
-    let controlSteps = -1
-    let held = 0
-    // Sample until Pip answers the stick, then let go at once — held any longer, he walks back into
-    // the pit. The shake (8 steps) falls entirely inside the hold, so it is counted in this window.
-    //
-    // The shake is a *fixed-step* effect, so its length is read as steps remaining, never as rAF
-    // samples: a slow frame runs two fixed steps and a fast one runs none, so counting samples made
-    // this check read 7, 8 or 9 on one unchanged build. The count is bounded above by the juice's
-    // own SHAKE_F whatever the sampling does, which is what makes it a stable assertion.
-    for (let i = 0; i < 60 && controlSteps < 0; i++) {
-      const j = api.juice()
-      shakeSteps = Math.max(shakeSteps, j.shakeX !== 0 || j.shakeY !== 0 ? j.shake : 0)
-      peak = Math.max(peak, Math.abs(j.shakeX), Math.abs(j.shakeY))
-      const s = api.state()
-      if (s.x > atDeath.x + 0.01) {
-        controlSteps = s.frames - atDeath.frames + (j.heldSteps - heldAtDeath)
-        held = j.heldSteps - before
-      }
-      await new Promise((r) => requestAnimationFrame(r))
-    }
-    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight', bubbles: true }))
-    return { deaths: api.state().deaths, held, shakeSteps, peak, controlSteps }
+  //
+  // Playwright drives this page's clock, 16 ms and so at most one fixed step per picture. On the real clock a
+  // slow picture holds several steps, and the check read 16 to 20 on a game that answers after 17 every time.
+  const deathPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  deathPage.on('pageerror', (err) => errors.push(`death: ${err}`))
+  deathPage.on('console', (msg) => msg.type() === 'error' && errors.push(`death: ${msg.text()}`))
+  await deathPage.clock.install({ time: 0 })
+  await deathPage.goto(`${URL}?level=1-1&x=600&y=306`, { waitUntil: 'load' })
+  await deathPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await deathPage.clock.pauseAt(60000)
+  const readDeath = () => deathPage.evaluate(() => {
+    const s = window.__echoSkyRun.state()
+    const j = window.__echoSkyRun.juice()
+    return { deaths: s.deaths, frames: s.frames, x: s.x, held: j.heldSteps, shaking: j.shakeX !== 0 || j.shakeY !== 0 ? j.shake : 0, shift: Math.max(Math.abs(j.shakeX), Math.abs(j.shakeY)) }
   })
+  let now = await readDeath()
+  const death = { deaths: 0, held: 0, shakeSteps: 0, peak: 0, controlSteps: -1, stepsPerPicture: 0 }
+  const nextPicture = async () => {
+    const last = now
+    await deathPage.clock.runFor(16)
+    now = await readDeath()
+    death.stepsPerPicture = Math.max(death.stepsPerPicture, now.frames + now.held - last.frames - last.held)
+  }
+  await deathPage.evaluate(() => {
+    window.__echoSkyRun.hideControls()
+    window.__echoSkyRun.resume()
+  })
+  // Right stays held through the death: control is back on the first fixed step that moves Pip off his respawn
+  // spot. Counted in fixed steps, simulated ones plus held ones, from the death. The shake (8 steps) falls
+  // entirely inside the hold; its length is read as steps remaining.
+  await deathPage.keyboard.down('ArrowRight')
+  for (let i = 0; i < 240 && now.deaths === 0; i++) await nextPicture()
+  const atDeath = now
+  for (let i = 0; i < 60 && death.controlSteps < 0; i++) {
+    death.shakeSteps = Math.max(death.shakeSteps, now.shaking)
+    death.peak = Math.max(death.peak, now.shift)
+    if (now.x > atDeath.x + 0.01) {
+      death.controlSteps = now.frames - atDeath.frames + (now.held - atDeath.held)
+      death.held = now.held - atDeath.held
+    } else await nextPicture()
+  }
+  death.deaths = now.deaths
+  await deathPage.close()
   check(
     death.deaths === 1 && death.shakeSteps >= 1 && death.shakeSteps <= 8 && death.peak <= 2,
     'a death shakes the screen for 1–8 steps, at most 2 px',
     JSON.stringify(death),
   )
   check(
-    death.held > 0 && death.held <= 16 && death.controlSteps > 0 && death.controlSteps <= 18,
+    death.held > 0 && death.held <= 16 && death.controlSteps > 0 && death.controlSteps <= 18 && death.stepsPerPicture === 1,
     'the death pop holds ≤ 16 steps, and Pip answers the stick within 18 steps of dying',
     JSON.stringify(death),
   )
@@ -2918,7 +2923,7 @@ try {
   await keepTrace()
 
   // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower one, and 1-1 the other way round.
-  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['1-1', 'world-1']]) {
+  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['1-1', 'world-1']]) {
     const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
     heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
     heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
@@ -3490,6 +3495,27 @@ try {
     return { won: false, timedOut: true, steps: inputs.length }
   })
   check(run22.won && run22.echoesPlaced === 3, 'level 2-2 is cleared on three Echoes', JSON.stringify(run22))
+
+  // ---- level 2-3, driven deterministically ------------------------------------------------
+  // World 2's third level on its own scripted route: the gull at the hatch, the bot, and the gull over the sea, each lured with one Echo.
+  await page.goto(`${URL}?level=2-3`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  const run23 = await page.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.reset()
+    const inputs = game.routeInputs()
+    let echoesPlaced = 0
+    let previousEchoes = game.state().echoes
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.echoes > previousEchoes) echoesPlaced += 1
+      previousEchoes = next.echoes
+      if (next.goalReached) return { won: true, frames: i + 1, echoesPlaced, x: next.x }
+      if (next.deaths > 0) return { won: false, died: true, frames: i + 1, x: next.x }
+    }
+    return { won: false, timedOut: true, steps: inputs.length }
+  })
+  check(run23.won && run23.echoesPlaced === 3, 'level 2-3 is cleared on three Echoes', JSON.stringify(run23))
 
   // ---- the Echo refusal cue: a grounded press says why, a mid-air press still places -------
   // The operator reported "press c does not work on the current position" on the old 1-2. The rule is right
@@ -4084,11 +4110,13 @@ try {
 
   // ---- the Baron's arena boots with a live fight ------------------------------------------------
   // Read through `boss()`, which reports the fight's own counters. The advance check is the point:
-  // a stubbed accessor returning a constant would pass a null-check and fail this one.
+  // a stubbed accessor returning a constant would pass a null-check and fail this one. The FISTS
+  // entrance holds the fight for its own frames, so wait for it to end before reading the step.
   await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   const bossBoot = await page.evaluate(() => window.__echoSkyRun.boss())
   check(bossBoot !== null, '1-B boots a live boss', JSON.stringify(bossBoot))
+  await page.waitForFunction(() => window.__echoSkyRun.boss()?.entrance === false, null, { timeout: 10000 })
   const bossAdvance = await page.evaluate(async () => {
     const before = window.__echoSkyRun.boss()
     await new Promise((resolve) => setTimeout(resolve, 300))
@@ -4102,7 +4130,7 @@ try {
   )
   check(
     bossAdvance.after.phase === 0,
-    'the fight starts in phase 1',
+    'the fight starts in round 1',
     JSON.stringify(bossAdvance.after),
   )
   // ---- the Stormwright's rig boots a live world 4 boss fight -------------------------------------
@@ -4143,30 +4171,35 @@ try {
     JSON.stringify(stormTelegraph),
   )
 
-  // ---- the ending: the 9th Baron hit plays the ending and returns to the map ---------------------
-  // The fight is jumped to its end through the real hit path, then the finish transition is read off
-  // the real screen. The ending must be its own screen with the MAP exit, not the results panel.
+  // ---- the ending: the sixth hit plays the ending and returns to the map -------------------------
+  // The fight is played to its last hit through the real step with the scripted player, then the
+  // finish transition is read off the real screen. The winning hit starts his fall; a key skips the
+  // fall, and the ending must be its own screen with the MAP exit, not the results panel.
   await page.goto(`${URL}?level=1-B`, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const ending = await page.evaluate(async () => {
+  const ending = await page.evaluate(() => {
     const game = window.__echoSkyRun
     game.hideControls()
     game.reset()
-    const won = game.winBoss()
-    // Let the frame loop draw the ending once, so overlayLines is the ending's, not the level's.
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-    return { won, screen: game.screen(), menu: game.menu(), lines: game.overlayLines() }
+    return { won: game.winBoss() }
   })
-  check(ending.won === true, 'the 9th Baron hit wins the fight', JSON.stringify(ending.won))
+  check(ending.won === true, 'the sixth hit wins the fight', JSON.stringify(ending.won))
+  await page.keyboard.press('Space')
+  const endingShown = await seen(() => window.__echoSkyRun.screen() === 'ending')
+  const endingScreen = await page.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    menu: window.__echoSkyRun.menu(),
+    lines: window.__echoSkyRun.overlayLines(),
+  }))
   check(
-    ending.screen === 'ending',
-    'the 9th hit shows the ending, not the level results panel',
-    JSON.stringify({ screen: ending.screen, menu: ending.menu }),
+    endingShown && endingScreen.screen === 'ending',
+    'the sixth hit shows the ending, not the level results panel',
+    JSON.stringify({ screen: endingScreen.screen, menu: endingScreen.menu }),
   )
   check(
-    ending.lines.includes('THE END') && JSON.stringify(ending.menu?.items) === JSON.stringify(['MAP']),
+    endingScreen.lines.includes('THE END') && JSON.stringify(endingScreen.menu?.items) === JSON.stringify(['MAP']),
     'the ending draws its own heading and exits only to the map',
-    JSON.stringify({ lines: ending.lines.filter((line) => line.includes('END')), menu: ending.menu }),
+    JSON.stringify({ lines: endingScreen.lines.filter((line) => line.includes('END')), menu: endingScreen.menu }),
   )
   // The only exit returns to the map (the tile view), never RETRY.
   await page.keyboard.press('Space')
@@ -4175,8 +4208,8 @@ try {
   check(afterEnding === 'tiles', 'the ending returns to the map', JSON.stringify(afterEnding))
 
   // ---- the Baron opens World 2 --------------------------------------------------------------------
-  // One save up to him: 2-1 is shut before the fight and open after it, also after a reload. Then an older save
-  // in which he is already beaten but 2-1 was never unlocked.
+  // One save up to him: 2-1 is shut before the fight and open after it (the sixth hit), also after a
+  // reload. Then an older save in which the Baron is already beaten but 2-1 was never unlocked.
   const TO_BARON = { version: 5, bestSeconds: null, unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B'], baronDefeated: false }
   const openLevels = async (save) => {
     if (save !== null) await page.evaluate((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), save)

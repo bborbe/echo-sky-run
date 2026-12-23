@@ -9,7 +9,7 @@ import type { ArtKit, CrystalPane, CrystalTint, PrismDecor, PrismKit, PrismShaft
 import type { Enemy } from '../../game/enemies.ts'
 import { TILE } from '../../physics/constants.ts'
 import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics/tilemap.ts'
-import { hash, Pen as KitPen, type KitGrid } from './kit-grid.ts'
+import { edgeColOf, hash, NO_PAD, Pen as KitPen, type KitGrid, type Pad } from './kit-grid.ts'
 import { airDistance } from './meadow.ts'
 import { PRISM_PAINT, PRISM_TERRAIN, type Palette } from './palette.ts'
 
@@ -161,7 +161,7 @@ function drawBasaltCell(pen: Pen, map: TileMap, col: number, row: number, air: F
       if (side === 0 || bottom === 0) pen.dot(x, y, 'outline')
       else if (side === 1 && left && lx === 1) pen.dot(x, y, 'basaltLit')
       else if (bottom <= 2) pen.dot(x, y, bottom === 1 ? 'basaltDark' : 'basaltLit')
-      else pen.dot(x, y, basalt(x, y, air[y * map.cols * TILE + x]))
+      else pen.dot(x, y, basalt(x, y, air[y * map.cols * TILE + Math.max(0, Math.min(map.cols * TILE - 1, x))]))
     }
   }
   if (down) {
@@ -384,13 +384,13 @@ function drawDecor(pen: Pen, d: PrismDecor): void {
 }
 
 /** The level's whole static play layer: decoration first, so a solid's own edge is always on top. */
-export function prismGrid(map: TileMap, kit: PrismKit): KitGrid {
-  const pen: Pen = new KitPen(map.cols * TILE, map.rows * TILE, INDEX)
+export function prismGrid(map: TileMap, kit: PrismKit, pad: Pad = NO_PAD): KitGrid {
+  const pen: Pen = new KitPen((map.cols + pad.left + pad.right) * TILE, map.rows * TILE, INDEX, pad.left * TILE, 0)
   for (const d of kit.decor ?? []) drawDecor(pen, d)
   const air = airDistance(map)
   for (let row = 0; row < map.rows; row++) {
-    for (let col = 0; col < map.cols; col++) {
-      const ch = tileAt(map, col, row)
+    for (let col = -pad.left; col < map.cols + pad.right; col++) {
+      const ch = tileAt(map, edgeColOf(col, map.cols), row)
       if (ch === QUESTION) continue
       if (isSolid(ch)) drawBasaltCell(pen, map, col, row, air)
       else if (isOneWay(ch)) drawSlab(pen, map, col, row)
