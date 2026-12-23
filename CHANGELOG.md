@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: World 4's updraft (`^`) and reversing fan (`E` right, `e` left) forces: every Echo rises 1 px/f in an updraft and keeps its own speed, an airborne Pip is lifted 0.25 px/f; a fan runs a 240-frame clock (90 blow, 30 still, 90 the other way, 30 still), drifts a static Echo 1 px/f, accelerates a momentum Echo 0.09375 px/f² and pushes Pip 0.25 px/f except on an Echo. An Echo moved by an updraft or fan now carries a standing Pip by exactly its own move, up and sideways, stopping with him against a ceiling, wall or shut door; the jump frame is not carried and takes a fan's drift when slower than it. Echoes blend vertically (`prevY`) and the warp rope ends at the blended height. Updraft and fan streaks are drawn, and `spec/world-4-forces.md` mirrors the two new rows and the Updraft and fan paragraph.
+
 ## v0.37.0
 
 - feat: level 2-2, Heavy Lifting: the accepted room `?level=test-2-2` as a shipped level, in the Brasswater Harbour look and on the `heavy-lifting` track. It has its own medal table (author 2347, gold 3130, silver 3912, bronze 4694 frames), a golden replay, and four scripted routes — the careful clear, all three Relic Coins in one run, a missed moment recovered, and the fast line that earns the author medal. The toolkit's check M reads the step Echoes of a momentum level's own route and names its switch-holder, which is timed at the gate; the jitter and safe-spot checks can play a scripted route that presses the run key itself (`sprint: 'route'`), which a level with a slow Echo at its moment needs.
