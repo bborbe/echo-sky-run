@@ -13,6 +13,8 @@ import { ECHO_USES } from '../toolkit/level-spec.ts'
 import { LEVEL_CATALOGUE } from './catalogue.ts'
 import { LEVEL_META, LEVEL_ROWS } from './level4-1.level.ts'
 import { LEVEL_4_1_FAST_ROUTE, LEVEL_4_1_PROFILE, LEVEL_4_1_ROUTE } from './level4-1.route.ts'
+import { LEVEL_META as META_4_2, LEVEL_ROWS as ROWS_4_2 } from './level4-2.level.ts'
+import { LEVEL_4_2_FAST_ROUTE, LEVEL_4_2_PROFILE, LEVEL_4_2_ROUTE } from './level4-2.route.ts'
 import { runScriptedRoute, type RouteWaypoint } from './scripted-route.ts'
 
 /** Every Echo use that is not world 4's own force use. */
@@ -27,9 +29,15 @@ describe('world 4 level headers', () => {
     expect(LEVEL_META.forces).toEqual(['updraft', 'fan'])
   })
 
+  it('4-2 names the platform and the switch-holder, and its forces', () => {
+    expect(META_4_2.combines).toEqual(['platform', 'switch-holder'])
+    for (const use of META_4_2.combines) expect(EARLIER_ECHO_USES).toContain(use)
+    expect(META_4_2.forces).toEqual(['water', 'flowing-water', 'spark-eel', 'updraft', 'fan', 'wind'])
+  })
+
   it('every level that names its forces has exactly these on its map', () => {
     const declared = LEVEL_CATALOGUE.filter((level) => level.forces !== undefined)
-    expect(declared.map((level) => level.id)).toContain('4-1')
+    expect(declared.map((level) => level.id)).toEqual(expect.arrayContaining(['4-1', '4-2']))
     for (const level of declared) expect(new Set(level.forces), level.id).toEqual(forcesOn(level.rows))
   })
 
@@ -49,5 +57,29 @@ describe('the way through 4-1 needs each of them', () => {
     expect(clears(route, LEVEL_ROWS.map((row) => row.replaceAll('^', '.')))).toBe(false)
     expect(clears(route, LEVEL_ROWS.map((row) => row.replaceAll('E', '.')))).toBe(false)
     expect(clears(route.map((move) => ({ ...move, echo: false })))).toBe(false)
+  })
+})
+
+describe('the way through 4-2 needs what carries the Echo', () => {
+  const clears = (route: readonly RouteWaypoint[], rows: readonly string[] = ROWS_4_2): boolean =>
+    runScriptedRoute(route, { rows, rules: LEVEL_4_2_PROFILE.rules, record: [] as SimInput[] }).won
+  const swap = (from: string, to: string): readonly string[] => ROWS_4_2.map((row) => row.replaceAll(from, to))
+
+  it.each([['careful', LEVEL_4_2_ROUTE], ['fast', LEVEL_4_2_FAST_ROUTE]] as const)('the %s route does not clear it without the current, the still water, the updraft or the Echo', (_, route) => {
+    expect(clears(route)).toBe(true)
+    // A stream that stands still, wells without water, no updraft, no switch to hold, and no Echo to leave.
+    for (const rows of [swap('}', '~'), swap('~', '.'), swap('^', '.'), swap('s', '.')]) expect(clears(route, rows)).toBe(false)
+    expect(clears(route.map((move) => ({ ...move, echoHold: false })))).toBe(false)
+    expect(clears(route.map((move) => ({ ...move, echo: false })))).toBe(false)
+  })
+
+  it('needs the fan over the pit at a run; with a full sprint two jumps and an Echo reach the ledge without it', () => {
+    expect(clears(LEVEL_4_2_ROUTE, swap('E', '.'))).toBe(false)
+    expect(clears(LEVEL_4_2_FAST_ROUTE, swap('E', '.'))).toBe(true)
+  })
+
+  it('the eel and the draught are in his way, not his means: without them the same route clears it too', () => {
+    expect(clears(LEVEL_4_2_ROUTE, swap('Z', '}'))).toBe(true)
+    expect(clears(LEVEL_4_2_ROUTE, swap('B', '.'))).toBe(true)
   })
 })

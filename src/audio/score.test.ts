@@ -470,6 +470,7 @@ describe('world 4 music', () => {
     for (const it of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) {
       if (musicTrackFor(it.id, it.music) === 'world-4') expect(it.id).toMatch(/^((test-)?4-[1-4]|test-tempest)$/)
     }
+    for (const id of ['4-1', '4-2']) expect(musicTrackFor(id, findLevel(id)?.music), id).toBe('world-4')
     // Shipped 4-1 plays the same track as its room.
     expect(musicTrackFor('4-1', findLevel('4-1')?.music)).toBe(musicTrackFor('test-4-1', findTestRoom('test-4-1')?.music))
   })
