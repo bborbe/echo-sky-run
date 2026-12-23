@@ -49,7 +49,7 @@ export const LEVEL_3_4_SPEC: LevelSpec = {
     'Step 1 can be climbed without the pistons, with the warp and a full meter (`cathedral-room.test.ts`): a known way, so it is not claimed as an Echo beat.',
     'Step 4 can be passed without a ghost and without the warp, by keys right to the frame (`cathedral-door.ts`), so it is not claimed as an Echo beat.',
     'The moving wall cannot be passed without the warp (`closing-time-wall.ts`, `searchToTheEnd`), as far as that search tells.',
-    'The goal needs the Echo: the wall needs the warp and the two bats need a ghost to draw them down.',
+    'The goal needs the Echo: the wall needs the warp. The two bats need a ghost to draw them down too, as far as the searches tell.',
     'The reachability search is inconclusive at its cap (20 000 states) for the no-Echo goal and both beats: the goal line passes only by replaying the level\'s own scripted route (1683 f), no beat is claimed as a proof, and the Echo margin (check M) reads unverified because the search found no completion that places an Echo.',
   ],
   maxStates: 20_000,

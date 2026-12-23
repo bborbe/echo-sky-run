@@ -9,7 +9,9 @@ import { decodeInputs } from './replay-format.ts'
 import { replayLocked } from './replay-lock.ts'
 
 // 3-4's route clears the enemy-free map the recorder uses by default (the slime and the bats stripped),
-// so the replay is recorded there, as on 3-1 and 3-2.
+// so the replay is recorded there, as on 3-1 and 3-2. It guards the map, the movement, the pistons, the wall, the warp and
+// the last door, not the slime and the bats: those are held by the frame counts of the two routes on the real map and by the
+// room's own tests.
 const MAP = parseLevel(enemyFreeRows(LEVEL_3_4_PROFILE.rows))
 
 /**
