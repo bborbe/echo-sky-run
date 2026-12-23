@@ -30,6 +30,7 @@ function buildRows(): readonly string[] {
   fill(COLS - 1, COLS - 1, 0, ROWS - 1)
   fill(1, 54, GROUND, ROWS - 1)
   put('S', 3, GROUND - 1)
+  put('i', 7, GROUND - 1)
 
   // Step 1: a low updraft, a slab beside its top, and stairs to the slab from the other side.
   fill(10, 12, GROUND - 6, GROUND - 1, '^')
@@ -37,8 +38,10 @@ function buildRows(): readonly string[] {
   put('c', 18, GROUND - 6)
   fill(22, 24, GROUND - 2, GROUND - 1)
 
-  // Step 2: open ground and a turtle.
-  put('t', 35, GROUND - 1)
+  // Step 2: open ground and a turtle, kept from the flag and from the tower by two low posts.
+  fill(29, 29, GROUND - 1)
+  fill(40, 40, GROUND - 1)
+  put('t', 37, GROUND - 1)
 
   // Step 3: in under the left ledge, up beside it, step off left, up again over the ledge, off to the right.
   // The wind reaches into the way in and fills the ledge, so no Echo hangs still where a jump would use it.
@@ -49,7 +52,9 @@ function buildRows(): readonly string[] {
   fill(43, 47, RIGHT_LEDGE - 2, LEFT_LEDGE - 1, '^')
   fill(48, 50, RIGHT_LEDGE, LEFT_LEDGE - 4)
   fill(51, 54, RIGHT_LEDGE, GROUND)
-  put('C', 39, GROUND - 1)
+  // Above the end of the wind: only from the top of the ride.
+  put('c', 45, RIGHT_LEDGE - 7)
+  put('C', 27, GROUND - 1)
 
   // Down again, three steps.
   fill(55, 58, 23, ROWS - 1)
@@ -62,13 +67,17 @@ function buildRows(): readonly string[] {
   // Step 5: up to the fan's air, across the gap with it, and up again on the far side.
   put('C', 90, FAN_GROUND - 1)
   fill(95, 97, FAN_ROW + 1, FAN_GROUND - 1, '^')
-  fill(91, 100, FAN_ROW - 1, FAN_ROW, 'E')
-  fill(101, 103, FAR_BANK - 2, FAN_ROW, '^')
-  fill(104, 125, FAR_BANK, ROWS - 1)
+  fill(91, 99, FAN_ROW - 1, FAN_ROW, 'E')
+  fill(100, 101, FAR_BANK - 2, FAN_ROW, '^')
+  fill(102, 125, FAR_BANK, ROWS - 1)
 
   // Step 6: a Gust-Wing over a calm stretch.
   put('C', 107, FAR_BANK - 1)
-  put('w', 116, FAR_BANK - 2)
+  // A gate keeps the wing over the stretch. It flies over the head of whoever walks and
+  // hits whoever jumps the block at the wrong time.
+  fill(110, 111, 0, FAR_BANK - 3)
+  fill(115, 117, FAR_BANK - 1)
+  put('w', 119, FAR_BANK - 5)
 
   // Step 7: down and in under the wall, then the tall shaft with its windows.
   fill(122, 125, FAR_BANK, SHAFT_FOOT - 1, '.')
@@ -78,6 +87,9 @@ function buildRows(): readonly string[] {
   put('C', 124, SHAFT_FOOT - 1)
   fill(127, 129, SHAFT_FOOT - 3, SHAFT_FOOT - 1, '^')
   fill(130, 133, SHAFT_TOP - 2, SHAFT_FOOT - 1, '^')
+  // Two windows in the left wall, both out of reach from the foot. The lower one holds a coin.
+  for (const sill of [SHAFT_FOOT - 6, SHAFT_FOOT - 9]) fill(128, 129, sill - 2, sill - 1, '.')
+  put('c', 128, SHAFT_FOOT - 7)
   fill(134, COLS - 2, SHAFT_TOP, SHAFT_FOOT)
   put('F', 145, SHAFT_TOP - 1)
   return grid.map((row) => row.join(''))

@@ -4,11 +4,13 @@
  */
 import { createSim, stepSim, type SimInput, type SimRules, type SimState } from '../../game/sim.ts'
 import { NO_INPUT } from '../../physics/player.ts'
-import { PLAYER_W, TILE } from '../../physics/constants.ts'
+import { TILE } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { Camera, VIEW_H, logicalViewWidth } from '../../render/camera.ts'
+import { cloneSim } from '../../toolkit/reachability.ts'
 import { profileRules } from '../level-rules.ts'
-import { LEVEL_META, LEVEL_ROWS } from './test-4-1.level.ts'
+import { FAN_PERIOD_F } from '../../game/forces.ts'
+import { FAN_ROW, FAR_BANK, GROUND, LEFT_LEDGE, LEVEL_META, LEVEL_ROWS, RIGHT_LEDGE, SHAFT_FOOT, SHAFT_TOP } from './test-4-1.level.ts'
 
 export const MAP = parseLevel(LEVEL_ROWS)
 export const RULES: SimRules = profileRules(LEVEL_META)
@@ -123,4 +125,136 @@ export class Pilot {
   }
 }
 
-export const PLAYER_COLS = PLAYER_W / TILE
+/** One needed Echo: where he jumps, when he presses, how high he rides and where he gets off. */
+export interface Lift {
+  /** The column he jumps from and steers back to. */
+  readonly col: number
+  readonly hold: number
+  /** Frames from the jump to the Echo's press. */
+  readonly echoAt: number
+  /** He rides until his feet are at this row. */
+  readonly offRow: number
+  /** Where he gets off, and whether with a jump. */
+  readonly toCol: number
+  readonly hop: boolean
+}
+
+export const LIFTS = {
+  first: { col: 11.5, hold: 20, echoAt: 14, offRow: GROUND - 5.5, toCol: 16.5, hop: false },
+  lower: { col: 49, hold: 20, echoAt: 16, offRow: LEFT_LEDGE - 0.5, toCol: 46, hop: false },
+  upper: { col: 45, hold: 30, echoAt: 16, offRow: RIGHT_LEDGE - 0.5, toCol: 49, hop: false },
+  shaft: { col: 131.6, hold: 20, echoAt: 16, offRow: SHAFT_TOP - 0.5, toCol: 135, hop: false },
+} as const satisfies Record<string, Lift>
+
+/** Jump, leave the Echo, ride it, get off. */
+export function lift(p: Pilot, { col, hold, echoAt, offRow, toCol, hop }: Lift): void {
+  p.walkTo(col)
+  p.jump(col, { hold, echoAt })
+  if (p.onSolid) throw new Error(`lift at ${col}: he missed his Echo`)
+  p.rideTo(offRow)
+  if (hop) p.jump(toCol, { hold: 20 })
+  p.stepTo(toCol)
+}
+
+/** The frame of the fan's cycle at which he jumps in step 5: the air has almost stopped blowing at him. */
+export const GAP_CALL = 220
+export interface Gap {
+  readonly call?: number
+  readonly echoAt?: number
+  /** The row at which he leaves the Echo on the far side, and whether with a jump. */
+  readonly offRow?: number
+  readonly hop?: boolean
+}
+
+/** Step 5: wait for the fan, up beside the ledge, across with the fan, up again and off. */
+export function crossGap(p: Pilot, { call = GAP_CALL, echoAt = 28, offRow = FAR_BANK, hop = false }: Gap = {}): void {
+  p.walkTo(96.6)
+  p.until('the fan', () => p.sim.frames % FAN_PERIOD_F === call)
+  p.jump(96.6, { hold: 30, echoAt })
+  // Once the second wind has them he leans on the far wall, and walks off at its top.
+  p.until('the far side', () => p.feet <= offRow * TILE, () => ({ right: p.feet < (FAN_ROW - 1) * TILE }), 240)
+  if (hop) p.jump(103.5, { hold: 30 })
+  p.stepTo(103.5)
+}
+
+/** Watch until the way ahead is clear, then go: `go` is first tried on a copy, and it must cost neither a hit nor a life. */
+function whenClear(p: Pilot, what: string, go: (q: Pilot) => void): void {
+  const clear = (): boolean => {
+    const q = new Pilot(p.run, cloneSim(p.sim))
+    const { deaths, power } = q.sim
+    try {
+      go(q)
+    } catch {
+      return false
+    }
+    return q.sim.deaths === deaths && q.sim.power === power
+  }
+  p.until(what, clear, () => ({}), 900)
+  go(p)
+}
+
+/** Step 2: into the turtle's pen, over the turtle and out. */
+function overTurtle(p: Pilot): void {
+  p.walkTo(27.8)
+  whenClear(p, 'the turtle', (q) => {
+    q.jump(60, { hold: 30 })
+    if (q.sim.player.x > 40 * TILE || q.sim.player.x < 29 * TILE) return
+    q.pass(38.4)
+    q.jump(60, { hold: 10 })
+  })
+}
+
+/** Step 6: over the block when the Gust-Wing is out of the way, and on to the drop. */
+function pastWing(p: Pilot): void {
+  p.walkTo(113)
+  whenClear(p, 'the wing', (q) => {
+    q.jump(130, { hold: 20 })
+    q.pass(123)
+  })
+}
+
+export interface Way {
+  readonly run: boolean
+  readonly coins: boolean
+  /** Skip what nobody needs: the first ride. */
+  readonly direct: boolean
+  readonly hop: boolean
+}
+
+/** The whole room from start to flag. */
+export function playRoom({ run, coins, direct, hop }: Way): Pilot {
+  const p = new Pilot(run)
+  if (!direct) {
+    lift(p, LIFTS.first)
+    if (coins) p.walkTo(18.4)
+  }
+  // Over the stairs: from the foot, or off the slab.
+  p.pass(20.05)
+  p.until('the ground', () => p.onSolid)
+  p.jump(40, { hold: 20 })
+  overTurtle(p)
+  lift(p, LIFTS.lower)
+  if (coins) {
+    // To the end of the wind, a hop to the coin, down on the Echo again, and off.
+    const { col, hold, echoAt, toCol } = LIFTS.upper
+    p.walkTo(col)
+    p.jump(col, { hold, echoAt })
+    p.rideTo(RIGHT_LEDGE - 1.6)
+    p.jump(col, { hold: 30 })
+    p.stepTo(toCol)
+  } else lift(p, { ...LIFTS.upper, hop })
+  p.pass(88)
+  crossGap(p, { hop, offRow: hop ? FAR_BANK + 2 : FAR_BANK })
+  pastWing(p)
+  if (coins) {
+    lift(p, { ...LIFTS.shaft, offRow: SHAFT_FOOT - 6.5, toCol: 128.2 })
+    // Out of the window with a step, and a fresh Echo as he falls.
+    p.pass(130.8)
+    p.step({ echoPressed: true })
+    p.until('the Echo', () => p.sim.player.grounded)
+    p.rideTo(LIFTS.shaft.offRow)
+    p.stepTo(LIFTS.shaft.toCol)
+  } else lift(p, LIFTS.shaft)
+  p.until('the flag', () => p.sim.goalReached, () => ({ right: true, sprint: run }), 300)
+  return p
+}
