@@ -930,16 +930,16 @@ function hammer(voices: Voice[], at: number, gain: number, freq = 620): void {
   voices.push({ wave: 'noise', at, dur: 0.018, freq: 0, gain: gain * 0.4, attack: 0.001, decay: 0.018, sustain: 0, highpass: 1500, lowpass: 5000, seed: 401 })
 }
 
-function kick(voices: Voice[], at: number, gain: number): void {
+export function kick(voices: Voice[], at: number, gain: number): void {
   voices.push({ wave: 'sine', at, dur: 0.14, freq: 125, freqEnd: 44, gain, attack: 0.001, decay: 0.14, sustain: 0 })
 }
 
-function tom(voices: Voice[], at: number, freq: number, gain: number): void {
+export function tom(voices: Voice[], at: number, freq: number, gain: number): void {
   voices.push({ wave: 'sine', at, dur: 0.16, freq, freqEnd: freq * 0.6, gain, attack: 0.001, decay: 0.16, sustain: 0 })
 }
 
 /** A snare or a brush, by its length and level. */
-function rattle(voices: Voice[], at: number, dur: number, gain: number, seed: number): void {
+export function rattle(voices: Voice[], at: number, dur: number, gain: number, seed: number): void {
   voices.push({ wave: 'noise', at, dur, freq: 0, gain, attack: 0.001, decay: dur, sustain: 0, highpass: 1700, lowpass: 7000, seed })
 }
 
