@@ -16,6 +16,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: test room `?level=test-2-4` "LAST DEPARTURE", the plain layout of level 2-4: a piston lift to a net, an Echo ferry over Spike-Beetles, a crab's container, an Echo sent ahead to a gate's switch, a tender that casts off as Pip leaps, and the last departure, a fast Echo to a container and a second one after the ship. Two beams stop the Echo over the mole and before the quay, so that whoever lets go and stands still arrives. The beam over the mole stands over its left part and the mole is wider, so the drop has room to stop on both sides and a full jump from the mole's open right part to the container is free; the container, the ship and the quay stand further right to match.
 
+## v0.40.1
+
+- feat: World 4, Tempest Works, has its own music, "Thunder Shift": a swung work stomp led by the low brass, with a hammer on the beat and horns that answer, 60 seconds without a break. Until World 4's levels are finished only the test room `?level=test-4-1` plays it; no other level sounds different.
+- feat: test room `?level=test-4-1`, the plain layout of level 4-1, Updraft, before any art: a first updraft over solid ground, a tower with two rides, a hall that is crossed on the fan between two updrafts, a pit where the fan carries the Echo out and, when it turns, back to a ledge above the start, and one long ride up a tall shaft past a window; scripted players clear it careful, fast and with all three Relic Coins. The streaks of updrafts and fans are arrows now, with a fading tail and a dark line that shows them on pale ground: they point where the air goes, hang dimmed while a fan is still, and turn round just before it blows the other way.
 - fix: right after a deploy the game no longer stays blank in a browser that still shows the old page; the site keeps the files of the last hour
 - fix: a level added behind one you had already finished is open when the game loads, so a save with 2-2 finished before 2-3 existed no longer has to win 2-2 again
 
