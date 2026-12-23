@@ -11,6 +11,7 @@ import {
   clearOutcome,
   isLastLevelOfWorld,
   levelSet,
+  tileGroups,
   tileIndexFor,
   tileItems,
   type LevelEntry,
@@ -202,6 +203,12 @@ describe('the level catalogue', () => {
     expect(hint).toContain('gear')
     // 1-1 declares none, so its sign keeps the shared platform hint.
     expect(findLevel('1-1')?.hint).toBeUndefined()
+  })
+
+  it('keeps the old Drift Relay out of the level selection: no way in World 2 leads there', () => {
+    expect(findLevel('2-S')?.unlisted).toBe(true)
+    const world2 = tileGroups().find((group) => group.set === 'WORLD 2')
+    expect(world2?.items.map((item) => item.level)).toEqual(['2-1', '2-2', '2-3', '2-4', '2-B'])
   })
 
   it('gives World 4 no end while 4-2 to 4-4 are not built: 4-1 ends on its results', () => {

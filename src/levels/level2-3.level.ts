@@ -241,7 +241,7 @@ export const LEVEL_META = {
   hero: LEVEL_2_3_HERO,
   sectionBounds: LEVEL_2_3_SECTION_BOUNDS,
   /** The hint stone's line, at the first net. */
-  hint: 'HOLD UP TO CLIMB',
+  hint: 'HOLD UP TO CLIMB,  ← OR → AND JUMP TO LEAP OFF',
   echoMomentum: true,
   echoByRunKey: true,
   gullGuards: true,
