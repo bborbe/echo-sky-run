@@ -232,6 +232,28 @@ function bridgeRoom(): TileMap {
   return parseLevel([row0.join(''), row1.join(''), row2.join(''), row3.join('')])
 }
 
+describe('two level Echoes in the stream', () => {
+  it('hand Pip one drift on the jump frame, not two', () => {
+    const sim = createSim(ROOM, NO_ASSISTS)
+    const p = sim.player
+    // Two static Echoes overlapping at the surface, both under his feet.
+    for (const x of [100, 104]) {
+      sim.field.echoes.push({ x, y: SURFACE_Y - ECHO_H, prevX: x, prevY: SURFACE_Y - ECHO_H, w: ECHO_W, h: ECHO_H, life: 240 })
+    }
+    p.x = 104
+    p.y = SURFACE_Y - ECHO_H - p.h
+    p.vx = 0
+    p.vy = 0
+    p.grounded = false
+    stepSim(sim, IDLE)
+    expect(p.grounded).toBe(true)
+    expect(p.onPlatform).toBe(true)
+    stepSim(sim, { ...IDLE, jump: true, jumpPressed: true })
+    // One Echo's drift (1 px/f), not both (2).
+    expect(p.vx).toBeCloseTo(1, 6)
+  })
+})
+
 describe('an Echo that carries Pip in the water', () => {
   it('moves him once, by its own float and drift, not a second time by the water', () => {
     // A stream two tiles deep, so an Echo placed at his feet is still in the water for a while.
