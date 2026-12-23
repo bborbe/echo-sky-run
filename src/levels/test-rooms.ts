@@ -62,6 +62,9 @@
  * `test-prism-hollow` is the Prism Hollow art kit's showcase, three screens with World 3's music and enemies.
  * `test-5-1` is level 5-1's plain room, "BORROWED TIME": layout A "Four lamps", four steps in one map, each
  * its own room with one Echo, a caged Royal Beetle in step 1 and one in step 3's tunnel, and a tall switch in step 4.
+ * `test-5-2` is level 5-2's plain room, "MINUTE HAND", its first two rooms: step 1 (the Royal Chaser under the
+ * grating opens the gate when he stands on the plate) and step 1b (a slow ghost carries Pip over the pit while the
+ * Chaser crawls along under it), joined as the 5-2 page says.
  */
 import type { MusicTrack } from '../audio/score.ts'
 import type { ArtKit, TileRegion } from './art-kit.ts'
