@@ -264,6 +264,10 @@ export interface WorldState {
   readonly echoKey?: string
   /** The same for the run key; the harbour's ride board shows it beside the Echo's. */
   readonly runKey?: string
+  /** The same for jump, left and right; the FISTS hint shows them. */
+  readonly jumpKey?: string
+  readonly leftKey?: string
+  readonly rightKey?: string
   /** The frame each of the level's bell buoys last rang on, -1 for a silent one. Absent: none has rung. */
   readonly buoysRungAt?: readonly number[]
   /**
@@ -811,6 +815,8 @@ const DRAW_KIT_WINDMILL: PropPainter = (ctx, cell, _frame, state, palette = INK)
 
 /** The key the board names when the shell gives none: the default binding. */
 const DEFAULT_ECHO_KEY = 'C'
+/** The jump key's name when the shell gives none: the default binding. */
+const DEFAULT_JUMP_KEY = 'SPACE'
 /** The board's size, and how far its lower edge stands off the ground on its posts. */
 export const BOARD_W = 74
 const BOARD_H = 54
@@ -1588,9 +1594,9 @@ export class WorldPainter {
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   /** The boss animation drawn last frame, for the browser check and the render tests. */
   private bossSprite: string | null = null
-  /** The tier last drawn, and the "SUPER" cue at the midpoint flag: its age in frames, -1 when done. */
+  /** The tier last drawn, and the "SUPER" cue at the midpoint flag: the sim frame it began on, -1 when none is up. */
   private lastPower: PowerTier = 'small'
-  private readonly grow = { age: -1, x: 0, y: 0 }
+  private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
 
   constructor(palette: Palette = INK, kit?: ArtKit, sprites: Sprites = bakeSprites(palette)) {
     this.palette = palette
@@ -1613,13 +1619,14 @@ export class WorldPainter {
     const py = state.prevY + (state.player.y - state.prevY) * state.alpha
     // The midpoint flag makes Pip Super: notice the growth as it happens, for a short sign at the flag.
     if (prismSuperSign(this.kit) && grewSuperAtFlag(this.lastPower, state)) {
-      this.grow.age = 0
+      this.grow.from = state.frames
       this.grow.x = Math.round(px + PLAYER_W / 2)
       this.grow.y = Math.round(py)
-    } else if (this.grow.age >= 0) {
-      this.grow.age += 1
-      if (this.grow.age > SUPER_GROW_F) this.grow.age = -1
     }
+    // Its age is the simulation's, not the screen's: the same second at any refresh rate, held by a pause,
+    // and dropped by a restart, which sets the frame count back.
+    this.grow.age = this.grow.from < 0 ? -1 : state.frames - this.grow.from
+    if (this.grow.age < 0 || this.grow.age > SUPER_GROW_F) this.grow.from = this.grow.age = -1
     this.lastPower = state.power
 
     ctx.clearRect(0, 0, viewW, VIEW_H)
@@ -2960,8 +2967,50 @@ export class WorldPainter {
         this.drawFistsGlow(ctx, s)
         continue
       }
+      if (s.name === 'fists-cap-jump') {
+        this.drawFistsCap(ctx, state.jumpKey ?? DEFAULT_JUMP_KEY, s, s.x)
+        continue
+      }
+      if (s.name === 'fists-cap-echo') {
+        this.drawFistsCap(ctx, state.echoKey ?? DEFAULT_ECHO_KEY, s, s.x)
+        continue
+      }
+      if (s.name === 'fists-cap-leap') {
+        // Jump and, at the same time, towards him: two caps side by side, the way to him the nearer one.
+        const way = s.flip === true ? (state.leftKey ?? '<') : (state.rightKey ?? '>')
+        this.drawFistsCap(ctx, state.jumpKey ?? DEFAULT_JUMP_KEY, s, this.drawFistsCap(ctx, way, s, s.x))
+        continue
+      }
       ctx.drawImage(this.frame(s.name, s.frame ?? 0, s.flip === true ? -1 : 1), Math.round(s.x), Math.round(s.y))
     }
+  }
+
+  /**
+   * A key of the FISTS hint, as the Echo board draws its own: from `x` away from him, as wide as its name.
+   * Frame 1 is the key that is due: pressed down on a yellow face. Frame 0 is grey, frame 2 plain.
+   * Returns where the next cap beside it starts.
+   */
+  private drawFistsCap(ctx: CanvasRenderingContext2D, key: string, s: FixtureSprite, x: number): number {
+    const p = this.palette
+    const w = Math.max(17, textWidth(key) + 8)
+    const kx = Math.round(s.flip === true ? x : x - w)
+    const due = s.frame === 1
+    const floor = Math.round(s.y) + s.h
+    const ky = floor - 17 + (due ? 2 : 0)
+    // Opaque in every state: over the board and the window a see-through cap cannot be read.
+    const back = s.frame === 0
+    ctx.fillStyle = back ? p.steel : p.outline
+    ctx.fillRect(kx, ky, w, floor - ky)
+    ctx.fillStyle = due ? p.brassLight : back ? p.steelLight : p.white
+    ctx.fillRect(kx + 1, ky + 1, w - 2, 12)
+    ctx.fillStyle = due ? p.brass : back ? p.steel : p.echoDeep
+    ctx.fillRect(kx + 1, ky + 13, w - 2, floor - ky - 14)
+    let gx = kx + Math.floor((w - textWidth(key)) / 2)
+    for (const ch of key) {
+      ctx.drawImage(this.glyph(ch, back ? 'steelDeep' : 'outline'), gx, ky + 4)
+      gx += GLYPH_W + GLYPH_GAP
+    }
+    return s.flip === true ? kx + w + 2 : kx - 2
   }
 
   /**
@@ -3408,10 +3457,9 @@ export class WorldPainter {
     }
     box.x = Math.max(Math.round(camX + 2), Math.min(Math.round(px + PLAYER_W / 2 - box.w / 2), Math.round(camX + viewW - box.w - 2)))
     box.y = Math.max(Math.round(camY + 2), Math.round(py - box.h - 14))
-    // The painted board at a sign is the lesson itself: a box over Pip's head would hide it, so it
-    // drops under his feet instead whenever it would cover a board.
-    const boardW = this.kit?.name === 'prism-hollow' && this.kit.board === 'warp' ? WARP_BOARD_W : BOARD_W
-    if (boxHitsSign(state.map, box, boardW)) {
+    // The warp board is the lesson itself: a box over Pip's head would hide it, so the box drops under his
+    // feet instead whenever it would cover that board. Every other room keeps the box over his head.
+    if (this.kit?.name === 'prism-hollow' && this.kit.board === 'warp' && boxHitsSign(state.map, box, WARP_BOARD_W)) {
       box.y = Math.min(Math.round(camY + VIEW_H - box.h - 2), Math.round(py + state.player.h + 6))
     }
     ctx.globalAlpha = Math.min(1, up / 6)

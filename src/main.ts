@@ -437,15 +437,15 @@ let signHintEl: HTMLDivElement | null = null
 /** The hint stone's popup, kept between frames so it can follow Pip instead of timing out. */
 let hintEl: HTMLDivElement | null = null
 
-/**
- * The sign's hint. It sits over the level rather than pausing it: the player is about to attempt the
- * gap, and a modal at that moment is a worse interruption than a line at the bottom of the screen.
- */
 /** The running level's own sign text: a shipped level's, or a test room's; undefined when it declares none. */
 function levelHint(): string | undefined {
   return findLevel(currentLevel)?.hint ?? findTestRoom(currentLevel)?.hint
 }
 
+/**
+ * The sign's hint. It sits over the level rather than pausing it: the player is about to attempt the
+ * gap, and a modal at that moment is a worse interruption than a line at the bottom of the screen.
+ */
 function showSignHint(): void {
   const el = document.createElement('div')
   el.id = 'echo-hint'
@@ -648,6 +648,7 @@ function newSim(): SimState {
   if (phaseParam !== null && next.boss !== null && next.boss.setPhase !== undefined) {
     next.boss.setPhase(Number.parseInt(phaseParam, 10) - 1)
   }
+  next.boss?.setReducedMotion?.(settings.reducedMotion)
   return next
 }
 
@@ -935,7 +936,6 @@ function resetGame(): void {
   juice.reset()
   warpFx.reset()
   warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
-  if (sim.boss !== null) sim.boss.setReducedMotion?.(settings.reducedMotion)
 }
 
 /**
@@ -1285,15 +1285,6 @@ window.addEventListener('keydown', (event) => {
   // raises plays. A pad's synthetic key is not a gesture and cannot unlock.
   if (event.isTrusted) audio.unlock()
 
-  // FISTS: any key skips the entrance. The press is spent on the skip, so it does not also move Pip;
-  // a level key held through the skip is held from then on (no press edge), so it works at once.
-  if (screen === 'level' && sim.boss !== null && sim.boss.status().entrance === true) {
-    event.preventDefault()
-    sim.boss.entranceStep?.(true)
-    if (isLevelKey(settings.bindings, event.code)) held.add(event.code)
-    return
-  }
-
   // What one keydown does is the pure `routeKeyDown` decision; this listener only performs it.
   const route = routeKeyDown(
     {
@@ -1302,6 +1293,7 @@ window.addEventListener('keydown', (event) => {
       capturing,
       bindings: settings.bindings,
       deathRecorder: deathRecorder !== null,
+      entrance: sim.boss !== null && sim.boss.status().entrance === true,
     },
     event.code,
     {
@@ -1323,6 +1315,13 @@ window.addEventListener('keydown', (event) => {
       capturing = false
       applySettings({ ...settings, bindings: rebind(settings.bindings, rebindAction, [route.code]) })
       audio.play('ui-tick')
+      return
+    case 'skip-entrance':
+      // The press is spent on the skip, so it does not also move Pip; a level key held through the skip
+      // is held from then on (no press edge), so it works at once.
+      event.preventDefault()
+      sim.boss?.entranceStep?.(true)
+      if (isLevelKey(settings.bindings, event.code)) held.add(event.code)
       return
     case 'controls':
       event.preventDefault()
@@ -1674,6 +1673,10 @@ function frame(now: number): void {
     juice,
     echoKey: controls.isPad() ? padButtonName('echo') : keyName(settings.bindings.echo[0]),
     runKey: controls.isPad() ? padButtonName('run') : keyName(settings.bindings.run[0]),
+    jumpKey: controls.isPad() ? padButtonName('jump') : keyName(settings.bindings.jump[0]),
+    // A pad's stick and D-pad have no name the picture font can write; the way itself is the key.
+    leftKey: controls.isPad() ? '<' : keyName(settings.bindings.left[0]),
+    rightKey: controls.isPad() ? '>' : keyName(settings.bindings.right[0]),
     buoysRungAt: harbour?.rungAt,
     fixture: fixtureSprites,
     bossSprites: sim.boss?.status().sprites ?? [],
