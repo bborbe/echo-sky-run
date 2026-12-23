@@ -34,7 +34,8 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
-import type { KeeperClockView } from '../game/sim.ts'
+import type { KeeperClockView, KeeperLook } from '../game/sim.ts'
+import { KeeperPainter } from './keeper-draw.ts'
 import { CONVEYOR_PIP_SPEED_PX_F, FAN_BLOW_F, FAN_STILL_F, eelPhase, eelStretchCells, fanDirection, fanTravel, findForceZones, flowDirection } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
@@ -232,6 +233,8 @@ export interface WorldState {
   readonly timedDoors?: readonly TimedDoor[]
   /** The Prism Keeper's round 3 clock: its dial, shutter and wire. Absent on every other room. */
   readonly keeperClock?: KeeperClockView
+  /** The Prism Keeper's pose and moment. Absent in every other room. */
+  readonly keeperLook?: KeeperLook
   /** Moving walls, drawn at the frame's position along their tracks. */
   readonly walls?: readonly MovingWall[]
   readonly checkpointClaimed: boolean
@@ -3907,6 +3910,9 @@ export class WorldPainter {
     ctx.drawImage(img, o.x, o.y)
   }
 
+  /** The Prism Keeper, made when a room first shows him. */
+  private keeper: KeeperPainter | null = null
+
   /**
    * The boss's own sprite list, drawn where it says it is. A FISTS chain arm is painted from its two
    * ends (the shoulder anchor and the fist), and the lamp's glow is a soft halo behind the lamp.
@@ -3924,6 +3930,10 @@ export class WorldPainter {
         continue
       }
       const s = back === 0 ? sprite : this.shifted(sprite, back)
+      if (state.keeperLook !== undefined && s.name.startsWith('keeper-')) {
+        this.keeper ??= new KeeperPainter(this.palette)
+        if (this.keeper.draw(ctx, s, state.keeperLook, state)) continue
+      }
       if (s.name === 'fists-chain-left' || s.name === 'fists-chain-right') {
         this.drawFistsChain(ctx, s)
         continue

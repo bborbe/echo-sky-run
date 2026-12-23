@@ -1762,6 +1762,7 @@ function frame(now: number): void {
     echoLimit: sim.rules.echoLimit,
     timedDoors: sim.timedDoors,
     keeperClock: bossStatus?.keeperClock,
+    keeperLook: bossStatus?.keeperLook,
     walls: sim.walls,
     enemies: sim.enemies.enemies,
     mushrooms: sim.powers.mushrooms,

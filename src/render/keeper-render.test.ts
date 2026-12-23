@@ -42,15 +42,13 @@ import {
 } from '../boss/keeper-field.ts'
 import { KeeperPlayer } from '../boss/keeper-player.ts'
 import { animation } from './art/catalogue.ts'
-import { KEEPER_BODY } from './art/keeper.ts'
 import type { PrismKit } from '../levels/art-kit.ts'
 import { maskSize } from './art/mask.ts'
 import { keeperDialGlow, KEEPER_DIAL_PULSE_F } from './closing-draw.ts'
 
-// The Prism Keeper in plain shapes, both rounds: every sprite is the size of the hit box it stands
-// for, the poses are the plan's, the dome is his back with the Baron's red arrow, the two lamps show
-// the hits still to land as three pairs of lamps, the crown sits on his head in every pose, and round 2's ring, cage walls, hammer
-// and mushroom are exact. The drawing is read through the same `status().sprites` the renderer draws.
+// The Prism Keeper's sprites, all rounds: every one is the size of the hit box it stands for, the dome is on his
+// back with the Baron's red arrow, three pairs of lamps show the hits still to land, and round 2's ring, cage
+// walls, hammer and mushroom are exact. How he himself is drawn is in `keeper-art.test.ts`. The drawing is read through the same `status().sprites` the renderer draws.
 
 const STILL = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false, echoHeld: false }
 
@@ -102,7 +100,12 @@ function viewOf(sim: ReturnType<typeof makeSim>['sim'], field: KeeperField) {
   }
 }
 
-describe('the Prism Keeper’s plain shapes', () => {
+/** The size of a sprite's picture. He himself is no mask: his picture is made of a pose, and `keeper-art.test.ts` measures it. */
+function pictureSize(sp: { readonly name: string; readonly frame?: number; readonly w: number; readonly h: number }): { w: number; h: number } {
+  return sp.name === 'keeper-body' ? { w: KEEPER_BODY_W, h: KEEPER_BODY_H } : maskSize(animation(sp.name).frames[sp.frame ?? 0])
+}
+
+describe('the Prism Keeper and his boxes', () => {
   it('draws his body, dome, arrow, wall, lamps and the glowing mushroom the exact size of their boxes', () => {
     const { field } = makeSim()
     const sprites = field.status().sprites ?? []
@@ -122,7 +125,7 @@ describe('the Prism Keeper’s plain shapes', () => {
     expect(sprite(field, 'keeper-mushroom')).toMatchObject({ x: KEEPER_MUSHROOM_X - 8, y: KEEPER_FLOOR_Y - 16, w: 16, h: 16 })
     // Every drawn sprite is exactly its mask: the renderer draws the mask at its own size.
     for (const s of sprites) {
-      const size = maskSize(animation(s.name).frames[s.frame ?? 0])
+      const size = pictureSize(s)
       expect(size, `${s.name}[${s.frame ?? 0}]`).toEqual({ w: s.w, h: s.h })
     }
   })
@@ -153,27 +156,6 @@ describe('the Prism Keeper’s plain shapes', () => {
     // Still (reduced motion): one steady bright value.
     for (let f = 0; f < 120; f += 7) expect(keeperDialGlow(f, true)).toBe(keeperDialGlow(0, true))
     expect(keeperDialGlow(0, true)).toBeGreaterThan(0.5)
-  })
-
-  it('the crystal crown sits on his head in every pose', () => {
-    for (let f = 0; f < KEEPER_BODY.length; f += 1) {
-      const mask = KEEPER_BODY[f]
-      const cells: { x: number; y: number }[] = []
-      for (let y = 0; y < mask.length; y += 1) {
-        for (let x = 0; x < mask[y].length; x += 1) {
-          if (mask[y][x] === 'v' || mask[y][x] === 'V') cells.push({ x, y })
-        }
-      }
-      expect(cells.length, `pose ${f}`).toBeGreaterThan(0)
-      const bottom = Math.max(...cells.map((c) => c.y))
-      const xs = cells.filter((c) => c.y === bottom).map((c) => c.x)
-      const minX = Math.min(...xs)
-      const maxX = Math.max(...xs)
-      // Directly under the crown's bottom row is the head (steel 's' or its lit top 'l'), all across it.
-      for (let x = minX; x <= maxX; x += 1) {
-        expect(['s', 'l'], `pose ${f} crown pixel ${x},${bottom}`).toContain(mask[bottom + 1]?.[x])
-      }
-    }
   })
 
   it('shows round 1’s poses over a round: announcing, pushing, searching, claw raised, hit, turning, looking back, and watching into the interlude', () => {
@@ -337,7 +319,7 @@ describe('the Prism Keeper’s plain shapes', () => {
       const s = field.state
       const sprites = field.status().sprites ?? []
       for (const sp of sprites) {
-        const size = maskSize(animation(sp.name).frames[sp.frame ?? 0])
+        const size = pictureSize(sp)
         expect(size, `${sp.name}[${sp.frame ?? 0}]`).toEqual({ w: sp.w, h: sp.h })
       }
       if (s.round === 2) seen.add(keeperBodyFrame(s))
@@ -467,7 +449,7 @@ describe('the Prism Keeper’s plain shapes', () => {
       stepSim(sim, { ...k, echoHeldF: held })
       const sprites = field.status().sprites ?? []
       for (const sp of sprites) {
-        const size = maskSize(animation(sp.name).frames[sp.frame ?? 0])
+        const size = pictureSize(sp)
         expect(size, `${sp.name}[${sp.frame ?? 0}]`).toEqual({ w: sp.w, h: sp.h })
       }
       if (sprites.some((sp) => sp.name === 'keeper-shutter')) sawShutter = true
@@ -502,7 +484,7 @@ describe('the Prism Keeper’s plain shapes', () => {
       stepSim(rules.sim, { ...STILL, echoHeldF: 0 })
       const sprites = rules.field.status().sprites ?? []
       for (const sp of sprites) {
-        const size = maskSize(animation(sp.name).frames[sp.frame ?? 0])
+        const size = pictureSize(sp)
         expect(size, `${sp.name}[${sp.frame ?? 0}]`).toEqual({ w: sp.w, h: sp.h })
       }
       if (sprites.some((sp) => sp.name === 'keeper-shards-wide' && sp.w === 96)) wideShards = true
@@ -524,7 +506,7 @@ describe('the Prism Keeper’s plain shapes', () => {
     while (end.field.stepEnding?.() === true) {
       const sprites = end.field.status().sprites ?? []
       for (const sp of sprites) {
-        const size = maskSize(animation(sp.name).frames[sp.frame ?? 0])
+        const size = pictureSize(sp)
         expect(size, `${sp.name}[${sp.frame ?? 0}]`).toEqual({ w: sp.w, h: sp.h })
         names.add(sp.name)
       }

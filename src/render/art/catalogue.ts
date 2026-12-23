@@ -139,7 +139,6 @@ import { GROUND_FILL, GROUND_TOP, TILE_KEYS, tileMask } from './tiles.ts'
 import { DRIFT_POST, WORLD2_KEYS } from './world2.ts'
 import { STORMWRIGHT_HULL, STORMWRIGHT_KEYS } from './stormwright.ts'
 import {
-  KEEPER_BODY,
   KEEPER_CAGE_WALLS,
   KEEPER_CAGE_WALL_NAMES,
   KEEPER_CORNER_GLOW,
@@ -495,8 +494,8 @@ const DRAWN: readonly Animation[] = [
   { name: 'ferry-bank', kind: 'fx', keys: FERRY_KEYS, frames: [FERRY_BANK], moves: false },
   { name: 'ferry-puff', kind: 'fx', keys: FERRY_KEYS, frames: FERRY_PUFF, moves: true },
   { name: 'setpiece-drift-post', kind: 'prop', keys: WORLD2_KEYS, frames: [DRIFT_POST], moves: false },
-  // The Prism Keeper (World 3's boss), round 1, in plain shapes the size of the hit boxes.
-  { name: 'keeper-body', kind: 'prop', keys: KEEPER_KEYS, frames: KEEPER_BODY, moves: true },
+  // The Prism Keeper (World 3's boss): his things, each the size of its hit box. He himself is no mask but a
+  // picture made of a pose (`keeper-rig.ts`), and his dome goes into it.
   { name: 'keeper-dome-lit', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_DOME_LIT], moves: false },
   { name: 'keeper-dome-dark', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_DOME_DARK], moves: false },
   { name: 'keeper-wall', kind: 'prop', keys: KEEPER_KEYS, frames: [KEEPER_WALL], moves: false },

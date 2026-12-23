@@ -561,6 +561,8 @@ describe('the end: in plain shapes and short, the results wait for it', () => {
       const sprites = field.status().sprites ?? []
       for (const sp of sprites) {
         // Every drawn sprite is exactly its mask.
+        // He himself is no mask; `keeper-art.test.ts` measures his picture.
+        if (sp.name === 'keeper-body') continue
         const size = maskSize(animation(sp.name).frames[sp.frame ?? 0])
         expect(size, `${sp.name}[${sp.frame ?? 0}]`).toEqual({ w: sp.w, h: sp.h })
       }

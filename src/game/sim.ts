@@ -413,6 +413,36 @@ export interface BossSprite {
 }
 
 /**
+ * What the drawing of the Prism Keeper needs to know of a frame, for `src/render/keeper-draw.ts`. One object,
+ * written anew each time; nothing of the fight reads it.
+ */
+export interface KeeperLook {
+  /** The stage of the fight he is in, and the frames he has been in it. */
+  readonly phase: string
+  readonly t: number
+  readonly round: number
+  /** Which way he faces, and the left edge of his 56 x 88 box. */
+  readonly dir: -1 | 1
+  readonly bodyX: number
+  /** Frames since the claw went up, since he knocked, since the last hit, and since a wrong landing: -1 for never. */
+  readonly strike: number
+  readonly knock: number
+  readonly hurt: number
+  readonly bump: number
+  /** He looks over his shoulder at Pip; he beckons for a ghost. */
+  readonly over: boolean
+  readonly beckon: boolean
+  /** What is over the light on his back. */
+  readonly dome: 'lit' | 'dark' | 'shut' | 'cracked' | 'gone'
+  /** Where the hammer hangs, its middle and its upper edge, and whether it is there. */
+  readonly hammer: boolean
+  readonly hammerX: number
+  readonly hammerY: number
+  /** Frames into the end, or -1. */
+  readonly ending: number
+}
+
+/**
  * What a boss reports about itself. Every field advances with the fixed step, so a reader that sees
  * the same values twice is looking at a fight that is not running.
  */
@@ -461,6 +491,8 @@ export interface BossStatus {
   readonly ghostHint?: boolean
   /** KEEPER: round 3's dial, shutter and wire, for the drawing. Absent on every other boss. */
   readonly keeperClock?: KeeperClockView
+  /** KEEPER: how he looks this frame, for the drawing. Absent on every other boss. */
+  readonly keeperLook?: KeeperLook
   /** KEEPER: round 3's events, each counted once: dial rung, pull, wall stopped, shutter closed. */
   readonly dialRings?: number
   readonly clockAnnounces?: number

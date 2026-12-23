@@ -6,7 +6,7 @@
 // and Pip, so the walls this step puts down are the ones both of them meet; `step` itself has nothing
 // left to advance.
 
-import type { BossEcho, BossHook, BossSprite, BossStatus, BossWall } from '../game/sim.ts'
+import type { BossEcho, BossHook, BossSprite, BossStatus, BossWall, KeeperLook } from '../game/sim.ts'
 import type { Prop } from '../game/props.ts'
 import type { PlayerInput } from '../physics/player.ts'
 import {
@@ -37,6 +37,7 @@ import {
   startKeeperRound2,
   startKeeperRound3,
   stepKeeper,
+  KEEPER_BECKON_AFTER_F,
   KEEPER_BODY_H,
   KEEPER_BODY_TOP_Y,
   KEEPER_BODY_W,
@@ -251,6 +252,54 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
   const pool: MutableSprite[] = Array.from({ length: 38 }, () => ({ name: '', x: 0, y: 0, w: 0, h: 0 }))
   const visible: MutableSprite[] = []
 
+  // What the drawing is told, one object written anew for each status. The frames of the last hit, knock and wrong
+  // landing are noted here, because the rules only count them.
+  const look: { -readonly [K in keyof KeeperLook]: KeeperLook[K] } = {
+    phase: state.phase, t: 0, round: 1, dir: state.dir, bodyX: state.bodyX, strike: -1, knock: -1, hurt: -1, bump: -1,
+    over: false, beckon: false, dome: 'lit', hammer: false, hammerX: 0, hammerY: 0, ending: -1,
+  }
+  const noted = { phase: state.phase as string, phaseAt: state.frames, hits: state.hitsLanded, hitAt: -1, knocks: state.knocks, knockAt: -1, bumps: 0, bumpAt: -1 }
+
+  /** Note what has begun since the last step: only the drawing asks. */
+  function note(): void {
+    const f = state.frames
+    if (f < noted.phaseAt) noted.hitAt = noted.knockAt = noted.bumpAt = -1
+    if (state.phase !== noted.phase || f < noted.phaseAt) {
+      noted.phase = state.phase
+      noted.phaseAt = f
+    }
+    if (state.hitsLanded > noted.hits) noted.hitAt = f
+    noted.hits = state.hitsLanded
+    if (state.knocks > noted.knocks) noted.knockAt = f
+    noted.knocks = state.knocks
+    const bumps = state.clangs + state.clonks
+    if (bumps > noted.bumps) noted.bumpAt = f
+    noted.bumps = bumps
+  }
+
+  function lookNow(hammer: boolean): KeeperLook {
+    note()
+    const f = state.frames
+    look.phase = state.phase
+    // The interlude and the wait for a ghost keep a clock of their own.
+    look.t = state.phase === 'interlude' ? state.interludeFrame : state.phase === 'cage-wait' ? Math.max(0, state.waitFrame - KEEPER_BECKON_AFTER_F) : f - noted.phaseAt
+    look.round = state.round
+    look.dir = state.dir
+    look.bodyX = state.bodyX
+    look.strike = state.strikeFrame
+    look.knock = noted.knockAt < 0 ? -1 : f - noted.knockAt
+    look.hurt = noted.hitAt < 0 ? -1 : f - noted.hitAt
+    look.bump = noted.bumpAt < 0 ? -1 : f - noted.bumpAt
+    look.over = state.lookingBack
+    look.beckon = keeperBeckoning(state)
+    look.ending = state.phase === 'done' ? Math.max(0, state.endingFrame) : -1
+    look.dome = look.ending >= 0 ? 'cracked' : keeperDomeLit(state) ? 'lit' : state.round === 3 ? 'shut' : 'dark'
+    look.hammer = hammer
+    look.hammerX = state.ringX
+    look.hammerY = state.hammerY
+    return look
+  }
+
   function syncWall(grew: -1 | 0 | 1, prevX: number): void {
     wall.x = state.wallX
     wall.prevX = grew !== 0 ? state.wallX : prevX
@@ -426,6 +475,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
 
   function status(): BossStatus {
     const phase = state.phase
+    const sprites = writeSprites()
     const windup =
       phase === 'push-announce' ||
       keeperStrikeAnnounce(state) ||
@@ -444,7 +494,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       intro: false,
       invulnFrames: 0,
       window: windup ? 'windup' : active ? 'active' : phase === 'done' ? null : 'recovery',
-      sprites: writeSprites(),
+      sprites,
       clangs: state.clangs,
       clonks: state.clonks,
       knocks: state.knocks,
@@ -465,6 +515,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       shutterCloses: state.shutterCloses,
       endingFrame: state.endingFrame,
       endingKind: 'keeper',
+      keeperLook: lookNow(sprites.some((s) => s.name === 'keeper-hammer')),
       keeperClock:
         state.round === 3 && state.phase !== 'done'
           ? {
@@ -503,6 +554,7 @@ function buildKeeper(state: KeeperState, copy: KeeperCopy | null): KeeperField {
       stepKeeper(state, px, py, pw, ph, echoes ?? [])
       syncWall(state.wallGrew, prevX)
       syncCage()
+      note()
     },
     step(_echoes: readonly BossEcho[], _props: readonly Prop[]): void {
       // The fight advances in the wall phase; nothing is left for the end of the step.

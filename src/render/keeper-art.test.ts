@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest'
+import { KEEPER_BODY_TOP_Y, KEEPER_BODY_W, KEEPER_DOME_BACK_PX, KEEPER_DOME_HALF_W, KEEPER_DOME_Y, KEEPER_FLOOR_Y } from '../boss/keeper.ts'
+import type { KeeperLook } from '../game/sim.ts'
+import { drawKeeperRig, KEEPER_RIG_INKS, KEEPER_RIG_W, KEEPER_RIG_X, KEEPER_RIG_Y, KEEPER_STAND, type KeeperDomeLook, type KeeperPose } from './art/keeper-rig.ts'
+import { keeperPose } from './art/keeper-poses.ts'
+
+// He himself: a picture made of a pose. What matters is that he is one creature with a closed line round him, that
+// the dome is where Pip lands whatever he does, that a lit dome is the only gold on his back, that the moments of
+// the fight can be told apart, and that he moves between them.
+
+const LOOK: KeeperLook = {
+  phase: 'cage-wait', t: 0, round: 1, dir: 1, bodyX: 100, strike: -1, knock: -1, hurt: -1, bump: -1, over: false, beckon: false,
+  dome: 'dark', hammer: false, hammerX: 0, hammerY: 0, ending: -1,
+}
+const MOMENTS: Readonly<Record<string, Partial<KeeperLook>>> = {
+  announce: { phase: 'push-announce', t: 5 },
+  push: { phase: 'push', t: 30 },
+  search: { phase: 'search', t: 30 },
+  knock: { phase: 'search', knock: 4 },
+  claw: { phase: 'search', strike: 50 },
+  strike: { phase: 'search', strike: 78 },
+  hit: { phase: 'turn', hurt: 5 },
+  over: { phase: 'turn', over: true },
+  back: { phase: 'back' },
+  watch: { phase: 'cage-wait' },
+  beckon: { phase: 'cage-wait', beckon: true, t: 12 },
+  cage: { phase: 'ring-stay' },
+  hammer: { phase: 'hammer-up', t: 5 },
+  blow: { phase: 'hammer-down' },
+  stuck: { phase: 'stuck', t: 25 },
+  scratch: { phase: 'scratch', t: 10 },
+  throw: { phase: 'clock-throw', t: 14 },
+  gasp: { phase: 'done', ending: 10 },
+}
+type Pose = { -readonly [K in keyof KeeperPose]: KeeperPose[K] }
+function poseAt(part: Partial<KeeperLook>, clock = 50, still = false): Pose {
+  const p: Pose = { ...KEEPER_STAND }
+  keeperPose({ ...LOOK, ...part }, clock, still, p)
+  return p
+}
+const picture = (p: KeeperPose, dome: KeeperDomeLook = 'dark', sink = 0): Uint8Array => Uint8Array.from(drawKeeperRig(p, dome, sink))
+const at = (px: Uint8Array, x: number, y: number): string | undefined => KEEPER_RIG_INKS[px[(y + KEEPER_RIG_Y) * KEEPER_RIG_W + x + KEEPER_RIG_X] - 1]
+const DOME_X = KEEPER_DOME_BACK_PX - KEEPER_DOME_HALF_W
+const DOME_Y = KEEPER_DOME_Y - KEEPER_BODY_TOP_Y
+
+describe('the Prism Keeper himself', () => {
+  it('is one creature: every pose is a single piece with a dark line round it, standing on the floor, inside his sheet', () => {
+    for (const [name, look] of Object.entries(MOMENTS)) {
+      const px = picture(poseAt(look))
+      let total = 0
+      let first = -1
+      for (let i = 0; i < px.length; i++) {
+        if (px[i] === 0) continue
+        total++
+        if (first < 0) first = i
+        const x = i % KEEPER_RIG_W
+        const y = Math.floor(i / KEEPER_RIG_W)
+        expect(x > 0 && x < KEEPER_RIG_W - 1 && y > 0, `${name} touches the edge at ${x},${y}`).toBe(true)
+        if (px[i - 1] === 0 || px[i + 1] === 0 || px[i - KEEPER_RIG_W] === 0) expect(KEEPER_RIG_INKS[px[i] - 1], `${name} leaks at ${x},${y}`).toBe('outline')
+      }
+      // Flood it from any pixel: nothing is left over.
+      const seen = new Uint8Array(px.length)
+      const todo = [first]
+      seen[first] = 1
+      let found = 0
+      while (todo.length > 0) {
+        const i = todo.pop() as number
+        found++
+        for (const j of [i - 1, i + 1, i - KEEPER_RIG_W, i + KEEPER_RIG_W, i - KEEPER_RIG_W - 1, i - KEEPER_RIG_W + 1, i + KEEPER_RIG_W - 1, i + KEEPER_RIG_W + 1]) {
+          if (px[j] > 0 && seen[j] === 0) {
+            seen[j] = 1
+            todo.push(j)
+          }
+        }
+      }
+      expect(found, `${name} is in pieces`).toBe(total)
+      const floor = KEEPER_FLOOR_Y - KEEPER_BODY_TOP_Y - 1
+      let feet = 0
+      for (let x = -KEEPER_RIG_X; x < KEEPER_RIG_W - KEEPER_RIG_X; x++) if (at(px, x, floor) !== undefined) feet++
+      expect(feet, `${name} stands`).toBeGreaterThan(15)
+    }
+  })
+
+  it('keeps the dome where Pip lands, as wide as the landing counts, in every pose', () => {
+    for (const [name, look] of Object.entries(MOMENTS)) {
+      const px = picture(poseAt(look), 'lit')
+      // Over the whole band there is something solid at the height of his feet, or within the curve of the glass.
+      for (let x = DOME_X; x < DOME_X + 2 * KEEPER_DOME_HALF_W; x++) {
+        let top = -1
+        for (let y = DOME_Y; y < DOME_Y + 16 && top < 0; y++) if (at(px, x, y) !== undefined) top = y
+        expect(top, `${name} at ${x}`).toBeGreaterThanOrEqual(DOME_Y)
+        expect(top, `${name} at ${x}`).toBeLessThanOrEqual(DOME_Y + 8)
+      }
+      // And the middle of it is free to be seen and landed on.
+      for (let x = DOME_X + 10; x < DOME_X + 24; x++) expect(at(px, x, DOME_Y - 1), `${name} covers the dome at ${x}`).toBeUndefined()
+    }
+  })
+
+  it('shows gold on his back only while the dome is a target', () => {
+    const gold = (dome: KeeperDomeLook): number => {
+      const px = picture(poseAt({}), dome)
+      let n = 0
+      for (let y = DOME_Y; y < DOME_Y + 16; y++) for (let x = DOME_X; x < DOME_X + 36; x++) if (['amber', 'brassLight', 'cream', 'white'].includes(at(px, x, y) ?? '')) n++
+      return n
+    }
+    expect(gold('lit')).toBeGreaterThan(250)
+    expect(gold('dark')).toBeLessThan(5)
+    expect(gold('cracked')).toBeLessThan(5)
+  })
+
+  it('has a pose for every moment, each clearly another one', () => {
+    const all = Object.entries(MOMENTS).map(([name, look]) => [name, picture(poseAt(look))] as const)
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        let n = 0
+        for (let k = 0; k < all[i][1].length; k++) if (all[i][1][k] !== all[j][1][k]) n++
+        expect(n, `${all[i][0]} and ${all[j][0]}`).toBeGreaterThan(150)
+      }
+    }
+  })
+
+  it('moves inside a moment, and stands still when motion is reduced', () => {
+    for (const phase of ['push', 'search', 'hammer-up', 'stuck', 'scratch', 'ring-stay', 'cage-wait']) {
+      const seen = new Set<string>()
+      const held = new Set<string>()
+      for (let t = 0; t < 60; t += 5) {
+        const look = { phase, t, bodyX: 100 + (phase === 'push' ? t * 1.2 : 0), beckon: phase === 'cage-wait' }
+        seen.add(picture(poseAt(look, 50 + t)).join())
+        held.add(picture(poseAt({ ...look, bodyX: 100 }, 50 + t, true)).join())
+      }
+      expect(seen.size, phase).toBeGreaterThan(5)
+      expect(held.size, phase).toBe(1)
+    }
+  })
+
+  it('stays behind the wall he pushes: nose and paws end where it begins', () => {
+    for (const look of [MOMENTS.push, MOMENTS.search, MOMENTS.knock, MOMENTS.claw, { phase: 'push-announce', t: 45 }]) {
+      const px = picture(poseAt(look))
+      // Only his feet may reach under it, by the length of a claw.
+      for (let y = -KEEPER_RIG_Y; y < 78; y++) for (let x = KEEPER_BODY_W + 3; x < KEEPER_RIG_W - KEEPER_RIG_X; x++) expect(at(px, x, y), `${look.phase} at ${x},${y}`).toBeUndefined()
+    }
+  })
+
+  it('goes under the floor whole', () => {
+    expect(picture(poseAt({}), 'dark', 104).some((ink) => ink > 0)).toBe(false)
+  })
+})

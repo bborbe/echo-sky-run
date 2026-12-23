@@ -21,12 +21,15 @@ import { createServer } from 'node:net'
 import { chromium } from 'playwright'
 import { KeeperPlayer } from '../src/boss/keeper-player.ts'
 
-const OUT_DIR = '/tmp/world-3-keeper-shots'
+// `KEEPER_SHOTS` names another folder. With it every tenth frame of the run is kept as well, in `all/`, to choose from.
+const OUT_DIR = process.env.KEEPER_SHOTS ?? '/tmp/world-3-keeper-shots'
+const EVERY = process.env.KEEPER_SHOTS === undefined ? 0 : 10
 const R2_DIR = `${OUT_DIR}/round2`
 const R3_DIR = `${OUT_DIR}/round3`
 mkdirSync(OUT_DIR, { recursive: true })
 mkdirSync(R2_DIR, { recursive: true })
 mkdirSync(R3_DIR, { recursive: true })
+if (EVERY > 0) mkdirSync(`${OUT_DIR}/all`, { recursive: true })
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -228,6 +231,7 @@ for (let i = 0; i < 6000 && !r.state.goalReached; i++) {
   r = await nextStep(before)
   steps += 1
   if (r.state.frames === before) continue
+  if (EVERY > 0 && r.state.frames % EVERY === 0) await shot(`${OUT_DIR}/all`, `f${String(r.state.frames).padStart(4, '0')}-${r.phase}`)
   if (process.env.KEEPER_TRACE && r.phase !== prevPhase) {
     console.log(`f${r.state.frames} ${prevPhase}->${r.phase} x=${r.state.x.toFixed(1)} echoes=${r.state.echoes} placed=${placedFrame} ringX=${r.ringX} cageH=${r.cageH} hammerY=${r.hammerY} hits=${r.hits} hp=${r.hp}`)
   }
@@ -352,6 +356,7 @@ console.log('browser clear:', JSON.stringify(clear), 'stills:', [...shots].join(
     await page.clock.runFor(16)
     const st = await read()
     const f = st.endingFrame
+    if (EVERY > 0 && st.screen === 'level' && i % 8 === 0) await shot(`${OUT_DIR}/all`, `g${String(f).padStart(4, '0')}-end`)
     if (st.screen === 'level') {
       lastLevelEndingFrame = Math.max(lastLevelEndingFrame, f)
       if (f >= 2 && f < 16 && !shots.has('end-cracked')) {
