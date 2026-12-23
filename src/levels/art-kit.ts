@@ -12,8 +12,10 @@
 import { findLevel } from './catalogue.ts'
 import { findTestRoom } from './test-rooms.ts'
 
-/** Every kit the renderer can draw: World 1's, Brasswater Harbour's and Prism Hollow's. */
-export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour' | 'prism-hollow'
+/**
+ * Every kit the renderer can draw: World 1's, Brasswater Harbour's, Prism Hollow's and Tempest Works'.
+ */
+export type ArtKitName = 'windmill-meadows' | 'brasswater-harbour' | 'prism-hollow' | 'tempest-works'
 
 /** A rectangle of whole tiles, corners inclusive. */
 export interface TileRegion {
@@ -242,6 +244,13 @@ export interface PrismKit {
    * the ghost left at a shut door, the switch touched far from it, and the way back through the open one.
    */
   readonly board?: 'warp' | 'door'
+  /** The sign's line as the caption of its board, as the `door` board always has it. Absent: small, at the bottom. */
+  readonly caption?: boolean
+  /**
+   * Picture boards on the rock that show how a Mirror-Slime is fetched out of the way, each by its top-left corner in
+   * tiles. They stand beside the board at the sign, not in its place. Absent: none.
+   */
+  readonly leapBoards?: readonly { readonly col: number; readonly row: number }[]
   /**
    * Gate columns of this room's glow wells whose slow light is warm amber instead of the base rose.
    * Absent: every lit well keeps the base rose look, as every older room draws it.
@@ -274,9 +283,63 @@ export interface PrismKit {
   readonly shafts?: readonly PrismShaft[]
   /** A great clock over the door in column `door`: dark, and alight only while that door's clock runs, burning down. */
   readonly greatClock?: GreatClock
+  /**
+   * Mirror-Slimes with a face: they breathe, look at Pip, show the spot they are about to leap to and the way there,
+   * and swell before they rise again. Their warning, leap and landing are heard. Absent: the shared picture, silent.
+   */
+  readonly liveSlimes?: boolean
+  /**
+   * Chaser-Bots as a guard on tracks whose one eye looks at whoever it follows, Pip or his ghost, and up and down its
+   * lane when it follows nobody. A slab under it glows red where it hurts whoever comes up. Absent: the shared picture.
+   */
+  readonly guards?: boolean
+  /**
+   * Gates that a weight on a plate or switch holds open, drawn as steel shutters, with plates and wires to match, and
+   * their own sounds for both. Absent: the shared ones.
+   */
+  readonly weightGates?: boolean
+  /** The ways of the wires from a plate to a gate that does not stand right under it, as corner points in tiles. */
+  readonly plateWires?: readonly ChainRun[]
+  /** Stretches of floor under a lamp, where a ghost is worth leaving: a cone of light and a studded edge. */
+  readonly ghostSpots?: readonly GhostSpot[]
+  /** Light or dark standing in a run of open tiles. */
+  readonly airs?: readonly PrismAir[]
   /** True to leave the giant glowcaps off the painted shore: near a high ledge they pass for something to bounce on. */
   readonly bareShore?: boolean
+  /** What only the cathedral of 3-4 has: open lifts, the bats' window, the wall's board, the far church, the sun behind the door. */
+  readonly cathedral?: CathedralArt
   readonly decor?: readonly PrismDecor[]
+}
+
+/** The look and the sounds of 3-4's own things. Cells are tiles; fractions are allowed where nothing says otherwise. */
+export interface CathedralArt {
+  /**
+   * The window two Glow-Bats hang in, one over the other: whole cells. Its frame says whether they are at home, how
+   * long they are still away, and that they are about to be back.
+   */
+  readonly batWindow: { readonly col: number; readonly fromRow: number; readonly toRow: number }
+  /** Boards that show how a warp passes the moving wall and pulls the slime away, by their top-left corners. */
+  readonly passBoards: readonly { readonly col: number; readonly row: number }[]
+  /** The cathedral far off, nearer and brighter from part to part: its middle, its foot in tiles, and its height in px. */
+  readonly church: readonly { readonly col: number; readonly footRow: number; readonly height: number; readonly light: number }[]
+  /** The switch-started door the sun stands behind, by its column; the hole its light falls down; and the nave behind it, whole cells. */
+  readonly sunDoor: { readonly col: number; readonly hole: TileRegion; readonly nave: TileRegion; readonly windowCol: number }
+}
+
+/** A lamplit stretch of floor, its ends in tiles (fractions allowed), and how many rows high its light stands. */
+export interface GhostSpot {
+  readonly fromCol: number
+  readonly toCol: number
+  readonly floorRow: number
+  readonly rows: number
+}
+
+/**
+ * A run of open tiles with its own light: `up` falls warm from above and says that this is a way up; `dim` is
+ * a shade in it: no way up is lit there.
+ */
+export interface PrismAir extends TileRegion {
+  readonly light: 'up' | 'dim'
 }
 
 /** A pane of crystal in the wall of column `col`, on its `side`: every other side of the wall is plain rock. */
@@ -517,8 +580,9 @@ export interface Shallows {
  */
 export interface WinchHouse extends TileRegion {
   readonly shafts: readonly { readonly fromCol: number; readonly toCol: number }[]
-  /** The columns its lit windows start at; the yard's own when absent. */
+  /** The columns its lit windows start at; the yard's own when absent; and a painted board on its wall. */
   readonly windows?: readonly number[]
+  readonly sign?: { readonly col: number; readonly text: string }
 }
 
 /** The hatch in a dock where a lift rests: an opening in the dock's own row, so the lift can be seen in it. */
@@ -642,10 +706,109 @@ export interface HarbourKit {
   readonly sails?: readonly Sail[]
   readonly gullSea?: GullSea
   readonly decor?: readonly HarbourDecor[]
+  /** The golden evening is painted as well, for a boss whose last round is set in it (`BossStatus.dusk`). */
+  readonly dusk?: true
+}
+
+/** An opening in a hall's back wall that the painted sky shows through, in tiles. `arch` rounds its top. */
+export interface HallWindow {
+  readonly col: number
+  readonly row: number
+  readonly tiles: number
+  readonly height: number
+  readonly arch?: boolean
+  /** No glazing bars: an opening one could fly out of. */
+  readonly open?: boolean
+}
+
+/**
+ * The inside of a building: its tiled back wall, drawn in the open cells of the region alone. `posts` are the
+ * columns, in tiles, of its pillars, and `courses` the rows of the ornamental bands that run along the wall.
+ */
+export interface TempestHall extends TileRegion {
+  readonly posts?: readonly number[]
+  readonly courses?: readonly number[]
+  readonly windows?: readonly HallWindow[]
+  /** A hole without a floor: the back wall sinks into the dark there, so it never reads as ground. */
+  readonly pit?: TileRegion
+}
+
+/** One piece of Tempest Works decoration. `floorRow` is the solid row it stands on, as in `Decor`. */
+export type TempestDecor =
+  /** A pressure gauge on a pipe out of the floor, `height` px to the middle of its dial. */
+  | { readonly kind: 'gauge'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /** A warning lamp on a post. */
+  | { readonly kind: 'lamp'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /** A warning lamp on a back wall: its middle. */
+  | { readonly kind: 'walllamp'; readonly col: number; readonly row: number }
+  /** A pipe along its corner points, with a flange at each. `leaks` are the columns where a level stretch of it drips. */
+  | { readonly kind: 'pipe'; readonly points: readonly TilePoint[]; readonly leaks?: readonly number[] }
+  /** A lamp under an enamel shade, `drop` px down a rod from the top of row `row`; its light falls on the wall below. */
+  | { readonly kind: 'pendant'; readonly col: number; readonly row: number; readonly drop: number }
+  /** The sign of the works in mosaic on a back wall, a bolt of lightning in a ring: its middle, its reach in px. */
+  | { readonly kind: 'emblem'; readonly col: number; readonly row: number; readonly reach: number }
+  /** A lightning collector on a roof, `height` px to its ball: a lattice mast with ringed insulators. */
+  | { readonly kind: 'collector'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /** A large pressure dial on a back wall: its middle, its reach in px. */
+  | { readonly kind: 'dial'; readonly col: number; readonly row: number; readonly reach: number }
+  /** A switchboard on a back wall, `tiles` wide and two high, a small lit glass in every field: its upper left corner. */
+  | { readonly kind: 'board'; readonly col: number; readonly row: number; readonly tiles: number }
+
+/** A closed, lit window in the face of a solid wall. It has a frame and bars, so it is no way in. */
+export type LitPane = Omit<HallWindow, 'arch' | 'open'>
+
+/** The wheel of a fan, set into solid wall: its hub in tiles, its reach in px. It turns with the air the fan moves. */
+export interface FanWheel {
+  readonly col: number
+  readonly row: number
+  readonly reach: number
+  /** The way its fan blows first, as its tiles say: `E` right, `e` left. Absent is right. */
+  readonly starts?: 'right' | 'left'
+}
+
+/**
+ * The box that says what the fan does next: an arrow for each way and a row of lamps that fills up until it turns.
+ * `col` and `row` are its upper left corner, on solid wall.
+ */
+export interface FanSignal {
+  readonly col: number
+  readonly row: number
+  /** The way its fan blows first, as its tiles say: `E` right, `e` left. Absent is right. */
+  readonly starts?: 'right' | 'left'
+}
+
+/** Light that falls down a shaft from its open top. */
+export type LightShaft = TileRegion
+
+/**
+ * World 4's look, Tempest Works: a works at night, drawn inside or out. Inside (`halls`) a level gives its rooms a back
+ * wall, and the storm stands in the windows. Outside (`setting: 'roof'`) the same storm is all round: the roofs are
+ * wet, and the works' other roofs with their lit windows stand close behind.
+ *
+ * The world's other forces (water, belts, saws, doors) are still drawn as every plain room draws them.
+ */
+export interface TempestKit {
+  readonly name: 'tempest-works'
+  /** Absent is the inside of the works. */
+  readonly setting?: 'roof'
+  readonly horizon?: Pick<Horizon, 'sink'>
+  readonly halls?: readonly TempestHall[]
+  readonly panes?: readonly LitPane[]
+  readonly wheels?: readonly FanWheel[]
+  readonly signals?: readonly FanSignal[]
+  readonly light?: LightShaft
+  /**
+   * The picture at the level's sign. Absent is the ride up in the wind; `stream` is the ghost that drifts to a switch;
+   * `belt` is the ghost over a belt that takes it along.
+   */
+  readonly board?: 'stream' | 'belt'
+  /** Boards that show how to ride an Echo over a pit in the wind: the left edge in tiles, and the floor their posts stand on. */
+  readonly rides?: readonly { readonly col: number; readonly floorRow: number }[]
+  readonly decor?: readonly TempestDecor[]
 }
 
 /** A level's choice of kit. The name says which one, and so which parts the level may place. */
-export type ArtKit = MeadowKit | HarbourKit | PrismKit
+export type ArtKit = MeadowKit | HarbourKit | PrismKit | TempestKit
 
 /** The kit a level or test room declares, or undefined for the original look. */
 export function artKitFor(levelId: string): ArtKit | undefined {

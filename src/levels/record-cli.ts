@@ -3,8 +3,8 @@
  *
  *   node --experimental-strip-types src/levels/record-cli.ts 1-2
  *
- * The autopilot, or the level's own scripted route where it has one (1-1 to 1-4, 2-1 to 2-4, 3-1 and 3-2), clears the level's
- * enemy-free map, its per-frame input stream is captured, and the run is re-derived through `recordRun` (frames and finish come out of the physics, not out of the
+ * The autopilot, or the level's own scripted route where it has one (1-1 to 1-4, 2-1 to 2-4, 3-1 to 3-4 and 4-1 to 4-3), clears the level's
+ * enemy-free map (3-3 its own map, which cannot be cleared without its slimes), its per-frame input stream is captured, and the run is re-derived through `recordRun` (frames and finish come out of the physics, not out of the
  * bot). The fixture `src/levels/level<id>.replay.ts` is rewritten in place.
  *
  * Re-record after an intended physics or geometry change, and review the fixture diff — a fixture
@@ -26,8 +26,13 @@ import { LEVEL_2_3_PROFILE } from './level2-3.route.ts'
 import { LEVEL_2_4_PROFILE } from './level2-4.route.ts'
 import { LEVEL_3_1_PROFILE } from './level3-1.route.ts'
 import { LEVEL_3_2_PROFILE } from './level3-2.route.ts'
+import { LEVEL_3_3_PROFILE } from './level3-3.route.ts'
+import { LEVEL_3_3_ROWS } from './level3-3.level.ts'
+import { LEVEL_3_4_PROFILE } from './level3-4.route.ts'
 import { levelRouteFor } from './autopilot-routes.ts'
 import { LEVEL_4_1_PROFILE } from './level4-1.route.ts'
+import { LEVEL_4_2_PROFILE } from './level4-2.route.ts'
+import { LEVEL_4_3_PROFILE } from './level4-3.route.ts'
 import { recordLevelRun } from './record.ts'
 import type { LevelToolkitProfile } from '../toolkit/level.ts'
 
@@ -46,7 +51,11 @@ const PROFILES: ReadonlyMap<string, LevelToolkitProfile> = new Map([
   ['2-4', LEVEL_2_4_PROFILE],
   ['3-1', LEVEL_3_1_PROFILE],
   ['3-2', LEVEL_3_2_PROFILE],
+  ['3-3', LEVEL_3_3_PROFILE],
+  ['3-4', LEVEL_3_4_PROFILE],
   ['4-1', LEVEL_4_1_PROFILE],
+  ['4-2', LEVEL_4_2_PROFILE],
+  ['4-3', LEVEL_4_3_PROFILE],
 ])
 
 function usage(message: string): never {
@@ -62,7 +71,9 @@ if (profile === undefined) usage(`no recorder profile for level ${id}`)
 let recorded
 try {
   const route = levelRouteFor(id)
-  recorded = route === undefined ? recordLevelRun(profile) : recordLevelRun(profile, (rows, record) => route.run({ rows, record }))
+  // 3-3's Mirror-Slimes are the level's mechanism, so its run is recorded on its own populated rows.
+  const mapRows = id === '3-3' ? LEVEL_3_3_ROWS : undefined
+  recorded = route === undefined ? recordLevelRun(profile, undefined, mapRows) : recordLevelRun(profile, (rows, record) => route.run({ rows, record }), mapRows)
 } catch (error) {
   process.stderr.write(`${(error as Error).message}\n`)
   process.exit(3)

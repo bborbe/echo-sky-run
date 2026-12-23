@@ -3,7 +3,7 @@
 // an Echo closes on the frame that Echo expires. Pure and DOM-free.
 
 import type { Box } from '../physics/collision.ts'
-import { EPS, PLAYER_W } from '../physics/constants.ts'
+import { EPS, PLAYER_W, TILE } from '../physics/constants.ts'
 import { overlaps, type Enemy } from './enemies.ts'
 
 /** The default enemy list for callers that pass none, so the hot path allocates nothing. */
@@ -25,6 +25,15 @@ export interface EchoSwitch {
   y: number
   w: number
   h: number
+  /** Placed by its cell (`SimRules.plates`): drawn as a flat plate, not as the gear of an `s` tile. */
+  readonly plate?: boolean
+}
+
+/** Where a plate lies: its first cell, and how many tiles wide it is (1 when absent). */
+export interface PlateSpec {
+  readonly col: number
+  readonly row: number
+  readonly tiles?: number
 }
 
 export interface Door {
@@ -54,6 +63,10 @@ export function createSwitchField(): SwitchField {
 
 export function createSwitch(x: number, y: number): EchoSwitch {
   return { x, y, w: ECHO_SWITCH_W, h: ECHO_SWITCH_H }
+}
+
+export function createPlate(spec: PlateSpec): EchoSwitch {
+  return { x: spec.col * TILE, y: spec.row * TILE, w: (spec.tiles ?? 1) * ECHO_SWITCH_W, h: ECHO_SWITCH_H, plate: true }
 }
 
 export function createDoor(x: number, y: number, w = DOOR_W, h = DOOR_H, latches = false): Door {

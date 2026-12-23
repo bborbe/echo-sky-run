@@ -101,6 +101,19 @@ import {
 import { CAVE_FLAG_CLAIMED, CAVE_FLAG_KEYS, CAVE_FLAG_OPEN } from './cave-flag.ts'
 import { outlined, type Keys, type Mask } from './mask.ts'
 import {
+  BOARD_SLIME,
+  BOARD_SLIME_LEAP,
+  GUARD,
+  GUARD_KEYS,
+  LIVE_SLIME,
+  LIVE_SLIME_KEYS,
+  SLIME_IMAGE,
+  WEIGHT_GATE_FRAME,
+  WEIGHT_GATE_LEAF,
+  WEIGHT_GATE_SEAL,
+  WEIGHT_KEYS,
+} from './reflections.ts'
+import {
   CLOCK_DOOR_FRAME,
   CLOCK_DOOR_LEAF,
   CLOCK_DOOR_SEAL,
@@ -129,7 +142,7 @@ import {
   SIGN_KEYS,
 } from './props.ts'
 import { GROUND_FILL, GROUND_TOP, TILE_KEYS, tileMask } from './tiles.ts'
-import { DRIFT_POST, FERRIER_BELL, FERRIER_HATCH, FERRIER_HULL, WORLD2_KEYS } from './world2.ts'
+import { DRIFT_POST, WORLD2_KEYS } from './world2.ts'
 import { STORMWRIGHT_HULL, STORMWRIGHT_KEYS } from './stormwright.ts'
 import {
   FISTS_ARROW,
@@ -184,6 +197,32 @@ import {
   FISTS_ROOM_KEYS,
   FISTS_SKIP,
 } from './fists-room.ts'
+import {
+  FERRY_BANK,
+  FERRY_BARREL,
+  FERRY_BOILER,
+  FERRY_CAP,
+  FERRY_CRATE,
+  FERRY_FACE,
+  FERRY_FLAG,
+  FERRY_FOAM,
+  FERRY_HATCH,
+  FERRY_HOOK,
+  FERRY_HULL,
+  FERRY_KEYS,
+  FERRY_LAMP_ON,
+  FERRY_LAMP_OUT,
+  FERRY_LIDS,
+  FERRY_PUFF,
+  FERRY_PUPIL,
+  FERRY_RIBBON,
+  FERRY_SHADOW,
+  FERRY_SOOT,
+  FERRY_SURRENDER,
+  FERRY_TOOT,
+  FERRY_WHISTLE,
+  FERRY_WRECK,
+} from './ferry.ts'
 
 /**
  * What the spec § 9 outline rule applies to. Characters and props get the 1 px sepia outline;
@@ -320,6 +359,21 @@ const DRAWN: readonly Animation[] = [
   { name: 'mirror-slime-announce', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: MIRROR_SLIME_ANNOUNCE, moves: true },
   { name: 'mirror-slime-leap', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: MIRROR_SLIME_LEAP, moves: true },
   { name: 'mirror-slime-squash', kind: 'character', keys: MIRROR_SLIME_KEYS, frames: [MIRROR_SLIME_SQUASH], moves: false },
+  // The same slime with a face, and its image where it will land; the guard; and the gate a weight holds open.
+  { name: 'live-slime-rest', kind: 'character', keys: LIVE_SLIME_KEYS, frames: LIVE_SLIME.rest, moves: true },
+  { name: 'live-slime-blink', kind: 'character', keys: LIVE_SLIME_KEYS, frames: LIVE_SLIME.blink, moves: false },
+  { name: 'live-slime-crouch', kind: 'character', keys: LIVE_SLIME_KEYS, frames: LIVE_SLIME.crouch, moves: true },
+  { name: 'live-slime-leap', kind: 'character', keys: LIVE_SLIME_KEYS, frames: LIVE_SLIME.leap, moves: false },
+  { name: 'live-slime-land', kind: 'character', keys: LIVE_SLIME_KEYS, frames: LIVE_SLIME.land, moves: false },
+  { name: 'live-slime-flat', kind: 'character', keys: LIVE_SLIME_KEYS, frames: LIVE_SLIME.flat, moves: false },
+  { name: 'live-slime-swell', kind: 'character', keys: LIVE_SLIME_KEYS, frames: LIVE_SLIME.swell, moves: true },
+  { name: 'live-slime-board', kind: 'character', keys: LIVE_SLIME_KEYS, frames: [BOARD_SLIME], moves: false },
+  { name: 'live-slime-board-leap', kind: 'character', keys: LIVE_SLIME_KEYS, frames: [BOARD_SLIME_LEAP], moves: false },
+  { name: 'live-slime-image', kind: 'fx', keys: LIVE_SLIME_KEYS, frames: [SLIME_IMAGE], moves: false },
+  { name: 'guard-roll', kind: 'character', keys: GUARD_KEYS, frames: GUARD, moves: true },
+  { name: 'weight-gate-frame', kind: 'prop', keys: WEIGHT_KEYS, frames: [WEIGHT_GATE_FRAME], moves: false },
+  { name: 'weight-gate-leaf', kind: 'prop', keys: WEIGHT_KEYS, frames: [WEIGHT_GATE_LEAF], moves: false },
+  { name: 'weight-gate-seal', kind: 'fx', keys: WEIGHT_KEYS, frames: [WEIGHT_GATE_SEAL], moves: false },
   { name: 'mirror-slime-aura', kind: 'fx', keys: MIRROR_SLIME_AURA_KEYS, frames: MIRROR_SLIME_AURA, moves: true },
 
   // World 5's Royal Beetle: walking while a lamp burns, shaking as the last goes out, spikes up.
@@ -355,11 +409,6 @@ const DRAWN: readonly Animation[] = [
   { name: 'map-node', kind: 'prop', keys: MAP_NODE_KEYS, frames: [MAP_NODE], moves: false },
   { name: 'map-node-current', kind: 'prop', keys: MAP_NODE_KEYS, frames: [MAP_NODE_CURRENT], moves: false },
 
-  // World 2's Ferrier and the Drift Relay's marker (spec § 4). Held poses: the hull is drawn at the
-  // station the fight puts it at, and the hatch and bell are the phase-2 and phase-3 weak points.
-  { name: 'ferrier-hull', kind: 'prop', keys: WORLD2_KEYS, frames: [FERRIER_HULL], moves: false },
-  { name: 'ferrier-hatch', kind: 'prop', keys: WORLD2_KEYS, frames: [FERRIER_HATCH], moves: false },
-  { name: 'ferrier-bell', kind: 'prop', keys: WORLD2_KEYS, frames: [FERRIER_BELL], moves: false },
   // The new Clockwork Baron (FISTS): drawn through BossStatus.sprites. The body's frames are `FISTS_POSE`.
   { name: 'fists-body', kind: 'prop', keys: FISTS_KEYS, frames: FISTS_BODY_FRAMES, moves: true },
   { name: 'fists-tail', kind: 'prop', keys: FISTS_KEYS, frames: FISTS_TAIL, moves: true },
@@ -404,6 +453,31 @@ const DRAWN: readonly Animation[] = [
   { name: 'fists-bubble-clang', kind: 'fx', keys: FISTS_ROOM_KEYS, frames: FISTS_BUBBLE_CLANG, moves: false },
   { name: 'fists-ribbon', kind: 'prop', keys: FISTS_ROOM_KEYS, frames: [FISTS_RIBBON], moves: false },
   { name: 'fists-skip', kind: 'fx', keys: FISTS_ROOM_KEYS, frames: [FISTS_SKIP], moves: false },
+  // The Ferrier, World 2's new boss. The face's frames are its moods (calm, straining, hit, beaten) and the
+  // boiler's its looks (shut, open, bursting, burst), both picked by the fight and never by a clock.
+  { name: 'ferry-hull', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_HULL], moves: false },
+  { name: 'ferry-face', kind: 'prop', keys: FERRY_KEYS, frames: FERRY_FACE, moves: true },
+  { name: 'ferry-cap', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_CAP], moves: false },
+  { name: 'ferry-pupil', kind: 'fx', keys: FERRY_KEYS, frames: FERRY_PUPIL, moves: true },
+  { name: 'ferry-lids', kind: 'fx', keys: FERRY_KEYS, frames: [FERRY_LIDS], moves: false },
+  { name: 'ferry-boiler', kind: 'prop', keys: FERRY_KEYS, frames: FERRY_BOILER, moves: true },
+  { name: 'ferry-lamp-on', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_LAMP_ON], moves: false },
+  { name: 'ferry-lamp-out', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_LAMP_OUT], moves: false },
+  { name: 'ferry-foam', kind: 'fx', keys: FERRY_KEYS, frames: FERRY_FOAM, moves: true },
+  { name: 'ferry-flag', kind: 'fx', keys: FERRY_KEYS, frames: FERRY_FLAG, moves: true },
+  { name: 'ferry-crate', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_CRATE], moves: false },
+  { name: 'ferry-wreck', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_WRECK], moves: false },
+  { name: 'ferry-hook', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_HOOK], moves: false },
+  { name: 'ferry-shadow', kind: 'fx', keys: FERRY_KEYS, frames: FERRY_SHADOW, moves: true },
+  { name: 'ferry-barrel', kind: 'prop', keys: FERRY_KEYS, frames: FERRY_BARREL, moves: true },
+  { name: 'ferry-hatch', kind: 'prop', keys: FERRY_KEYS, frames: FERRY_HATCH, moves: true },
+  { name: 'ferry-soot', kind: 'fx', keys: FERRY_KEYS, frames: FERRY_SOOT, moves: true },
+  { name: 'ferry-ribbon', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_RIBBON], moves: false },
+  { name: 'ferry-whistle', kind: 'prop', keys: FERRY_KEYS, frames: [FERRY_WHISTLE], moves: false },
+  { name: 'ferry-toot', kind: 'fx', keys: FERRY_KEYS, frames: [FERRY_TOOT], moves: false },
+  { name: 'ferry-surrender', kind: 'prop', keys: FERRY_KEYS, frames: FERRY_SURRENDER, moves: true },
+  { name: 'ferry-bank', kind: 'fx', keys: FERRY_KEYS, frames: [FERRY_BANK], moves: false },
+  { name: 'ferry-puff', kind: 'fx', keys: FERRY_KEYS, frames: FERRY_PUFF, moves: true },
   { name: 'setpiece-drift-post', kind: 'prop', keys: WORLD2_KEYS, frames: [DRIFT_POST], moves: false },
   // The ending's own art (the 100 % marker's reward screen): a brass crown and a bright star.
   { name: 'ending-crown', kind: 'prop', keys: ENDING_KEYS, frames: [ENDING_CROWN], moves: false },

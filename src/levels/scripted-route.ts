@@ -312,7 +312,7 @@ export function runScriptedRoute(route: readonly RouteWaypoint[], options: Scrip
 
 /**
  * Play a route given as a driver through the real `stepSim`, recording take-offs for the toolkit. A level
- * whose route is its own scripted player (3-1 and 3-2) wraps that player as a driver and comes through here.
+ * whose route is its own scripted player (3-1 to 3-4) wraps that player as a driver and comes through here.
  */
 export function runWithDriver(driver: { input(sim: SimState): SimInput }, options: ScriptedRunOptions): AutopilotRun {
   const map = parseLevel(options.rows)

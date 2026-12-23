@@ -67,7 +67,8 @@ describe('simRulesFor', () => {
       expect(rules.warp === true, `${level.id} warp`).toBe(level.warp === true)
       expect(rules.oneEcho === true, `${level.id} one Echo`).toBe(level.oneEcho === true)
       expect(rules.wells, `${level.id} wells`).toEqual(level.wells)
-      if (level.goggles === undefined && level.echoMomentum !== true && level.boss !== true && level.warp !== true && level.oneEcho !== true && level.wells === undefined) {
+      expect(rules.cargo, `${level.id} cargo`).toEqual(level.cargo)
+      if (level.goggles === undefined && level.echoMomentum !== true && level.boss !== true && level.warp !== true && level.oneEcho !== true && level.wells === undefined && level.cargo === undefined) {
         expect(rules, level.id).toEqual({})
       }
     }
@@ -79,9 +80,9 @@ describe('simRulesFor', () => {
       expect(level.bossId, level.id).toBeDefined()
       expect(BOSS_IDS, level.id).toContain(level.bossId)
     }
-    // 1-B is FISTS, 2-B the Ferrier, 4-B the Stormwright.
+    // 1-B is FISTS, 2-B the ferry (the Ferrier), 4-B the Stormwright.
     expect(simRulesFor('1-B').boss?.status().ownHitSound).toBe(true)
-    expect(simRulesFor('2-B').boss?.status().sprites?.[0]?.name).toBe('ferrier-hull')
+    expect(simRulesFor('2-B').boss?.status().sprites?.[0]?.name).toBe('ferry-hull')
     expect(simRulesFor('4-B').boss?.status().sprites?.[0]?.name).toBe('stormwright-hull')
     expect(() => createBossFor({ id: 'test-unnamed', boss: true })).toThrow(/boss: true but names no bossId/)
     expect(createBossFor({ id: 'test-none' })).toBeUndefined()

@@ -6,10 +6,10 @@ import { PLAYER_W, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel, WATER, WIND_RIGHT } from '../physics/tilemap.ts'
 import { cloneSim, replay, solve, stateKey } from '../toolkit/reachability.ts'
-import { cargoOffset, cargoPeriodF, createCargoField, isCalledCargo, stepCargo, type CargoPath, type CargoSpec, type HungCargo } from './cargo.ts'
+import { cargoOffset, cargoPeriodF, createCargoField, isCalledCargo, MARK_LIT_F, sendShip, stepCargo, type CargoPath, type CargoSpec, type HungCargo } from './cargo.ts'
 import { WIND_ECHO_DRIFT_PX_F, WIND_PIP_PX_F } from './forces.ts'
 import { createPlayer } from '../physics/player.ts'
-import { createSim, stepSim, type SimInput, type SimState } from './sim.ts'
+import { createSim, respawnPlayer, stepSim, type SimInput, type SimState } from './sim.ts'
 import { CARGO as CARGO_ROOM } from '../levels/test/test-cargo.level.ts'
 import { CARGO as RIDING_ROOM } from '../levels/test/test-riding.level.ts'
 import { CARGO as RISING_ROOM } from '../levels/test/test-rising.level.ts'
@@ -1188,5 +1188,169 @@ describe('called cargo in the simulation', () => {
       step(sim)
       expect(echo.x - c.x).toBe(dx)
     }
+  })
+})
+
+describe('a ship with stretches and berths', () => {
+  const voyage = { tiles: 20, speed: 1.5, markCol: 10, legs: [{ px: 208, speed: 2 }, { px: 40, speed: 0.5 }] } as const
+  const ferry: CargoSpec = {
+    look: 'ship', col: 12, row: 12, cols: 6, rows: 2, voyage,
+    berths: [{ col: 30, speed: 4 }, { col: 60, speed: 5, voyage: { ...voyage, markCol: 55, homeSpeed: 4 } }],
+  }
+  const pip = createPlayer(0, 0)
+  const [AHEAD, BEHIND] = [10 * TILE + 1, 10 * TILE]
+
+  it('sails each stretch at its own speed, then at the voyage’s, and home the same way back', () => {
+    const field = createCargoField([ferry])
+    const c = field.cargo[0]
+    const out: number[] = []
+    for (let f = 1; f <= 260; f++) {
+      stepCargo(field, f, AHEAD, pip)
+      out.push(c.x - c.prevX)
+    }
+    expect(out.slice(0, 104).every((v) => v === 2)).toBe(true)
+    expect(out.slice(104, 184).every((v) => v === 0.5)).toBe(true)
+    expect(out.slice(184, 232).every((v) => v === 1.5)).toBe(true)
+    // 72 px at 1.5 end her twenty tiles; there she lies still.
+    expect(c.sailed).toBe(320)
+    expect(out.slice(232).every((v) => v === 0)).toBe(true)
+    const home: number[] = []
+    for (let f = 1; f <= 260; f++) {
+      stepCargo(field, f, BEHIND, pip)
+      home.push(c.prevX - c.x)
+    }
+    expect(home.filter((v) => v !== 0)).toEqual(out.filter((v) => v !== 0).reverse())
+    expect(c.sailed).toBe(0)
+  })
+
+  it('goes to another berth only when she is sent, and answers that berth’s mark once she is there', () => {
+    const field = createCargoField([ferry])
+    const c = field.cargo[0]
+    for (let f = 1; f <= 50; f++) stepCargo(field, f, BEHIND, pip)
+    expect([c.berth, c.x]).toEqual([0, 12 * TILE])
+    sendShip(c, 1)
+    let frames = 0
+    while (c.passing) {
+      stepCargo(field, ++frames, 99 * TILE, pip)
+      expect(c.x - c.prevX).toBe(4)
+    }
+    expect([frames, c.x, c.sailed]).toEqual([(18 * TILE) / 4, 30 * TILE, 0])
+    // No voyage from there: she lies still wherever Pip is.
+    for (let f = 1; f <= 50; f++) stepCargo(field, f, 99 * TILE, pip)
+    expect(c.x).toBe(30 * TILE)
+    sendShip(c, 2, true)
+    expect([c.x, c.prevX, c.passing]).toEqual([60 * TILE, 60 * TILE, false])
+    for (let f = 1; f <= 50; f++) stepCargo(field, f, 55 * TILE + 1, pip)
+    expect(c.sailed).toBe(100)
+    for (let f = 1; f <= 10; f++) stepCargo(field, f, 55 * TILE, pip)
+    expect(c.sailed).toBe(60)
+    expect(() => sendShip(c, 3)).toThrow(/berth/)
+  })
+
+  it('slows down from the frame he has stood on her until she lies in a berth again', () => {
+    const sim = simOn(plain(), [{ ...ferry, row: 8, voyage: { ...voyage, markCol: 0, boardedSpeed: 0.25 } }], { x: 16 * TILE, y: 6 * TILE })
+    const c = sim.cargo.cargo[0]
+    until(sim, () => sim.cargoRiding === 0)
+    const at = c.x
+    expect(c.boarded).toBe(false)
+    step(sim)
+    expect([c.boarded, c.x]).toEqual([true, at + 0.25])
+    step(sim, { jump: true, jumpPressed: true })
+    for (let f = 0; f < 10; f++) step(sim, { jump: true })
+    expect(sim.cargoRiding).toBe(-1)
+    expect(c.x).toBe(at + 12 * 0.25)
+    const other = cloneSim(sim)
+    other.cargo.cargo[0].boarded = false
+    expect(stateKey(other)).not.toBe(stateKey(sim))
+    respawnPlayer(sim)
+    expect([c.boarded, c.x]).toEqual([false, 12 * TILE])
+  })
+
+  it('carries nobody on her way, and a death puts her in the berth she was going to', () => {
+    const sim = simOn(plain(), [{ ...ferry, row: 8, voyage: { ...voyage, markCol: 90 } }], { x: 14 * TILE, y: 6 * TILE })
+    until(sim, () => sim.cargoRiding === 0)
+    const c = sim.cargo.cargo[0]
+    sendShip(c, 1)
+    step(sim)
+    expect(sim.cargoRiding).toBe(-1)
+    const before = stateKey(sim)
+    const copy = cloneSim(sim)
+    expect(stateKey(copy)).toBe(before)
+    step(copy)
+    expect(copy.cargo.cargo[0].x).toBe(c.x + 4)
+    expect(stateKey(sim)).toBe(before)
+    // Which berth, and whether she is still on her way, are state.
+    for (const change of [{ berth: 2 }, { passing: false }]) {
+      const other = cloneSim(sim)
+      Object.assign(other.cargo.cargo[0], change)
+      expect(stateKey(other)).not.toBe(before)
+    }
+    respawnPlayer(sim)
+    expect([c.berth, c.passing, c.sailed, c.x, c.prevX]).toEqual([1, false, 0, 30 * TILE, 30 * TILE])
+  })
+
+  it('refuses a stretch that would not end on a whole frame, and a speed off the lattice', () => {
+    expect(() => createCargoField([{ ...ferry, voyage: { ...voyage, legs: [{ px: 41, speed: 2 }] } }])).toThrow(/whole number of frames/)
+    expect(() => createCargoField([{ ...ferry, berths: [{ col: 30, speed: 0.3 }] }])).toThrow(/multiple/)
+    expect(() => createCargoField([{ ...ferry, berths: [{ col: 30, speed: 0 }] }])).toThrow(/positive/)
+  })
+})
+
+describe('a piece called by a mark', () => {
+  const load: HungCargo = {
+    look: 'container', col: 30, row: 6, cols: 4, rows: 6, solid: true,
+    path: { axis: 'y', tiles: -5, speed: 2, holdF: 0 },
+    calls: { by: 'mark', markCol: 20, afterF: 60 },
+  }
+  const [PAST, BEHIND] = [20 * TILE + 1, 20 * TILE]
+  const air = createPlayer(0, 0)
+  const ground = { ...createPlayer(0, 0), grounded: true }
+
+  it('starts afterF frames after he passes the mark and then stays up for as long as he likes', () => {
+    const field = createCargoField([load])
+    const c = field.cargo[0]
+    for (let f = 1; f <= 30; f++) stepCargo(field, f, BEHIND, ground)
+    let started = 0
+    for (let f = 1; f <= 1000; f++) {
+      stepCargo(field, f, PAST, air)
+      if (started === 0 && c.y !== c.prevY) started = f
+    }
+    expect(started).toBe(61)
+    expect([c.y, c.callState, c.callFarF]).toEqual([1 * TILE, 2, MARK_LIT_F])
+  })
+
+  it('goes on counting while he is in the air behind the mark, and comes home once he stands there', () => {
+    const field = createCargoField([load])
+    const c = field.cargo[0]
+    stepCargo(field, 1, PAST, air)
+    for (let f = 1; f <= 100; f++) stepCargo(field, f, BEHIND, air)
+    expect(c.callState).toBe(2)
+    for (let f = 1; f <= 10; f++) stepCargo(field, f, BEHIND, ground)
+    expect([c.callState, c.y]).toEqual([3, 1 * TILE + 20])
+    // Off again before it is home: it shuts first, and opens a full count after this new start.
+    let shut = false
+    let started = 0
+    for (let f = 1; started === 0; f++) {
+      stepCargo(field, f, PAST, air)
+      if (c.y === 6 * TILE) shut = true
+      if (c.y < c.prevY) started = f
+    }
+    expect([shut, started]).toEqual([true, 61])
+  })
+
+  it('is copied, keyed and put back by a death like every called piece', () => {
+    const sim = simOn(plain(), [{ ...load, col: 20, calls: { by: 'mark', markCol: 6, afterF: 5 } }], { x: 10 * TILE, y: 12 * TILE })
+    for (let f = 0; f < 20; f++) step(sim)
+    const c = sim.cargo.cargo[0]
+    expect(c.callState).toBe(1)
+    const copy = cloneSim(sim)
+    expect(stateKey(copy)).toBe(stateKey(sim))
+    step(copy)
+    expect(copy.cargo.cargo[0].y).toBe(c.y - 2)
+    copy.cargo.cargo[0].y = c.y
+    copy.cargo.cargo[0].callOffF = 3
+    expect(stateKey(copy)).not.toBe(stateKey(sim))
+    respawnPlayer(sim)
+    expect([c.y, c.prevY, c.callState, c.callOffF, c.callFarF]).toEqual([6 * TILE, 6 * TILE, 0, -1, -1])
   })
 })
