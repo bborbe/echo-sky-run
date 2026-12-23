@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BARON_EVENTS, CLOCK_EVENTS, EVENT_RECIPE, FISTS_EVENTS, GAME_EVENTS, HARBOUR_EVENTS, LATER_RECIPES, RECIPE_IDS, RECIPES, SEED_EVENTS, WAY_EVENTS, WORLD1_EVENTS, WORLD3_EVENTS } from './recipes.ts'
+import { BARON_EVENTS, CLOCK_EVENTS, EVENT_RECIPE, FISTS_EVENTS, GAME_EVENTS, HARBOUR_EVENTS, LATER_RECIPES, RECIPE_IDS, RECIPES, REFLECTION_EVENTS, SEED_EVENTS, WAY_EVENTS, WORLD1_EVENTS, WORLD3_EVENTS } from './recipes.ts'
 import { distinct, fingerprint, peak, renderSound, rms } from './synth.ts'
 import { EFFECT_SAMPLE_RATE } from './bank.ts'
 
@@ -15,10 +15,11 @@ describe('effect recipes, measured from their rendered samples', () => {
     expect(WORLD3_EVENTS).toHaveLength(2)
     expect(SEED_EVENTS).toHaveLength(2)
     expect(CLOCK_EVENTS).toHaveLength(5)
+    expect(REFLECTION_EVENTS).toHaveLength(7)
     expect(HARBOUR_EVENTS).toHaveLength(4)
     expect(WAY_EVENTS).toHaveLength(1)
     expect([...LATER_RECIPES]).toEqual(['spin', 'coin', 'switch'])
-    expect(RECIPE_IDS).toHaveLength(63)
+    expect(RECIPE_IDS).toHaveLength(70)
     for (const id of RECIPE_IDS) expect(RECIPES[id].length, id).toBeGreaterThan(0)
   })
 
