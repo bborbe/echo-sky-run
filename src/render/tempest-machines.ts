@@ -9,6 +9,7 @@
 
 import type { Cargo } from '../game/cargo.ts'
 import { CONVEYOR_PIP_SPEED_PX_F, EEL_CALM_F, EEL_PERIOD_F, FLOW_ECHO_DRIFT_PX_F, eelPhase, eelStretchCells, flowDirection, type EelPhase } from '../game/forces.ts'
+import { PISTON_EXTEND_PX, pistonExtension, type Prop } from '../game/props.ts'
 import { switchOf, switchPressed, type Door, type EchoSwitch } from '../game/switches.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, TIMED_DOOR_OPEN_F, TIMED_DOOR_PERIOD_F, timedDoorCycle, timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
@@ -282,6 +283,7 @@ export class TempestMachines {
     for (const eel of found.eels) this.drawEel(ctx, eel, state, seen)
     for (const run of found.belts) this.slide(ctx, run.dir > 0 ? 'belt-right' : 'belt-left', BELT_GAP, 9, run, 3, run.dir * CONVEYOR_PIP_SPEED_PX_F * moved, viewW, camX, camY)
     this.saws.draw(ctx, map, frames, still, seen)
+    for (const prop of state.props.props) if (prop.kind === 'piston' && seen(prop.x, prop.y - PISTON_EXTEND_PX, prop.w, PISTON_EXTEND_PX + prop.h + 4)) this.drawPress(ctx, prop, frames)
     this.drawSwitches(ctx, state, seen)
     for (const door of state.timedDoors ?? []) if (seen(door.x, door.y, door.w, door.h)) this.drawTimedDoor(ctx, state, door)
   }
@@ -591,6 +593,22 @@ export class TempestMachines {
     }
   }
 
+  /** What says that a lift crushes: a row of teeth below its head, and the stripes of danger on the floor they come down on. */
+  private drawPress(ctx: Ctx, prop: Prop, frame: number): void {
+    const floor = prop.y + prop.h
+    for (let i = -PRESS_STRIPES; i < prop.w + PRESS_STRIPES; i++) for (let j = 0; j < 4; j++) rect(ctx, Math.floor((i + j + 64) / 4) % 2 === 0 ? T.hazard : T.hazardDark, prop.x + i, floor + j, 1, 1)
+    const reach = Math.round(pistonExtension(prop, frame))
+    const under = floor - reach
+    for (let x = 0; x < prop.w; x += PRESS_TOOTH) {
+      for (let j = 0; j < Math.min(reach, PRESS_TOOTH); j++) {
+        const slim = Math.floor(j / 2)
+        const w = PRESS_TOOTH - 2 * slim
+        rect(ctx, OUTLINE, prop.x + x + slim, under + j, w, 1)
+        if (w > 2) rect(ctx, T.hazard, prop.x + x + slim + 1, under + j, w - 2, 1)
+      }
+    }
+  }
+
   // -------------------------------------------------------------------------------------------------
   // Plates that hang still
   // -------------------------------------------------------------------------------------------------
@@ -623,6 +641,10 @@ export class TempestMachines {
   }
 }
 
+/** How wide a tooth below a lift's head is, and how long. */
+const PRESS_TOOTH = 8
+/** How far the stripes on the floor reach beyond the head on both sides, clear of its shoe. */
+const PRESS_STRIPES = 16
 /** The width of a door's jamb. */
 const JAMB = 4
 /** Pictures of its sway while it dozes; it holds still otherwise. */

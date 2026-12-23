@@ -5,6 +5,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest'
 import { EEL_CALM_F, EEL_PERIOD_F, SAW_CUT_F, SAW_PERIOD_F, eelPhase, findForceZones } from '../game/forces.ts'
+import { pistonExtension } from '../game/props.ts'
 import { createSim, stepSim, type SimState } from '../game/sim.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, TIMED_DOOR_OPEN_F, TIMED_DOOR_PERIOD_F, timedDoorOpen } from '../game/timed-door.ts'
 import { LEVEL_ROWS, PLACES } from '../levels/test/test-tempest.level.ts'
@@ -97,7 +98,7 @@ const art = { machines: new TempestMachines() }
 beforeEach(() => void (art.machines = new TempestMachines()))
 
 function stateOf(sim: SimState, frames: number, still: boolean): WorldState {
-  return { map: sim.map, frames, alpha: 1, player: sim.player, echoes: sim.field.echoes, enemies: [], switches: sim.switches, timedDoors: sim.timedDoors, juice: { reducedMotion: still } } as unknown as WorldState
+  return { map: sim.map, frames, alpha: 1, player: sim.player, echoes: sim.field.echoes, enemies: [], switches: sim.switches, timedDoors: sim.timedDoors, props: sim.props, juice: { reducedMotion: still } } as unknown as WorldState
 }
 /** The machines of a map as they look on `frame`, all of it. */
 function look(sim: SimState, frame: number, still = false): Pixels {
@@ -355,6 +356,23 @@ describe('switches, gates and timed doors', () => {
     expect(jamb(look(sim, 100), door.x)).toHaveLength(DOOR_LAMPS)
     expect(jamb(look(sim, 100 + SWITCH_TIMED_DOOR_OPEN_F - 1), door.x)).toEqual([T.hazard])
     expect(jamb(look(sim, 100 + SWITCH_TIMED_DOOR_OPEN_F), door.x)).toEqual([])
+  })
+})
+
+describe('a lift', () => {
+  it('has teeth below its head as long as it is up, and the stripes of danger on the floor they come down on', () => {
+    const sim = simOf(['..........', 'S.........', '..........', '..........', '...p......', '##########'])
+    const [lift] = sim.props.props
+    const floor = lift.y + lift.h
+    /** The rows of the picture between the floor and the highest place of the head's underside that hold the teeth's orange. */
+    const teeth = (f: number): number[] => cut(look(sim, f), lift.x, floor - 48, 32, 48).flatMap((row, i) => (row.includes(T.hazard) ? [48 - i] : []))
+    expect(teeth(0)).toEqual([])
+    for (const f of [30, 60, 90]) {
+      const up = Math.round(pistonExtension(lift, f))
+      const rows = teeth(f)
+      expect([Math.max(...rows), rows.length]).toEqual([up, 6])
+    }
+    expect(new Set(cut(look(sim, 0), lift.x, floor, 32, 3).flat())).toEqual(new Set([T.hazard, T.hazardDark]))
   })
 })
 
