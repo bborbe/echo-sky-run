@@ -601,7 +601,8 @@ describe('the dashed Echo through the sim', () => {
     const { sim, field } = fistsSim()
     // The shell runs no fight behind the entrance, which is longer than the wait for the hint.
     field.entranceStep?.(true)
-    placeAt(sim, FISTS_CENTER_X - 52 - 6)
+    // Away from the spot: beside it the first fist would cut the showing short, so there it waits (fists-hint.test.ts).
+    placeAt(sim, 60)
     while (sim.frames < FISTS_HINT_AFTER_F - 1) {
       stepSim(sim, NO_INPUT)
       expect(field.status().sprites?.some((s) => s.name === 'fists-hint'), `frame ${sim.frames}`).toBe(false)

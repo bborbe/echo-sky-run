@@ -20,6 +20,7 @@ import {
   FISTS_FLOOR_Y,
   FISTS_FIRST_ANNOUNCE_F,
   FISTS_FIST_UP_PX,
+  FISTS_HINT_CLEAR_F,
   FISTS_HINT_OFFSET,
   FISTS_HINT_W,
   FISTS_HITS_TO_WIN,
@@ -42,6 +43,7 @@ import {
   fistsLampLit,
   fistsPhase,
   fistsSlamIn,
+  fistsSpotIsNext,
   fistsStrike,
   observeFists,
   respawnFists,
@@ -124,7 +126,7 @@ const CAP_GAP = 21
 export const FISTS_CAP_H = 17
 /** Frames before a press on which its cap lights, and how long it stays lit. */
 const CAP_LEAD_F = 12
-const CAP_LIT_F = 26
+const CAP_LIT_F = 20
 /** Frames the figure stands on the player's Echo before it leaps. */
 const LEAP_WAIT_F = 14
 /** Pip is on the mark within this many px, and in the air over ground that works within these. */
@@ -210,6 +212,19 @@ interface Hint {
   usable: boolean
 }
 
+/** The step a short showing starts on: the jump's cap lights with it. */
+function shortStart(moves: FistsMoves): number {
+  return moves.left.jumpAt - CAP_LEAD_F
+}
+
+/**
+ * True when a showing that starts now gets its figure onto the lamp. Where the next fist comes down on the
+ * mark it is cut short before the slam, so there it only starts early enough: never a flash of it.
+ */
+function showingFits(moves: FistsMoves, state: FistsState, slamIn: number): boolean {
+  return !fistsSpotIsNext(state) || slamIn - FISTS_HINT_CLEAR_F >= moves.left.length - shortStart(moves)
+}
+
 /** Decide what the hint shows after this step, from where Pip is and the Echoes that are alive. */
 function stepHint(
   hint: Hint, moves: FistsMoves, state: FistsState, mid: number, feet: number, echoes: readonly BossEcho[],
@@ -242,12 +257,14 @@ function stepHint(
   } else if (echo === null && height > 4 && off >= NEAR_MIN_PX && off <= NEAR_MAX_PX && slamIn >= ECHO_CLEAR_F) {
     hint.stage = 'echo'
     hint.side = state.pipSide
-  } else if (fistsHintShown(state)) {
+  } else if (fistsHintShown(state) && (was !== 'off' || showingFits(moves, state, slamIn))) {
     hint.stage = 'move'
     hint.side = state.pipSide
   } else hint.stage = 'off'
 
   hint.clock = hint.stage === was ? hint.clock + 1 : 0
+  // Where the next fist ends the showing, the figure does not stand about first.
+  if (hint.stage === 'move' && was === 'off' && fistsSpotIsNext(state)) hint.clock = shortStart(moves)
   if (hint.stage === 'move') {
     const path = moves.onSide(hint.side)
     // He has just stepped onto the mark: the figure starts from there with him.

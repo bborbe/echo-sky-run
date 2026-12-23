@@ -22,7 +22,7 @@ import { FISTS_CENTER_X, FISTS_FLOOR_Y, FISTS_HINT_OFFSET, fistsBodyOverlap, fis
 export const FISTS_MOVE_ECHO_F = 24
 /** Frames the figure stands on the mark before it jumps, and on its Echo before it jumps again. */
 export const FISTS_MOVE_STAND_F = 34
-export const FISTS_MOVE_REST_F = 26
+export const FISTS_MOVE_REST_F = 18
 /** He steers towards the Baron until his middle is this close to the lamp's. */
 export const FISTS_MOVE_STEER_PX = 10
 /** The most steps a path may take; the arrays are this long. */

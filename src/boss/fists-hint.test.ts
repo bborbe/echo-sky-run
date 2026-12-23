@@ -307,6 +307,42 @@ describe('when the hint shows', () => {
     expect(FISTS_LEAP_CLEAR_F).toBeGreaterThan(13)
   })
 
+  it('gets its figure onto the lamp in every showing, wherever in the room Pip waits', () => {
+    let cutShort = 0
+    for (let middle = 24; middle <= 360; middle += 4) {
+      const { sim, field } = room(middle, true)
+      let on = false
+      let reached = false
+      let first = -1
+      let showings = 0
+      for (let f = 1; f <= 1500; f += 1) {
+        stepSim(sim, NO_INPUT)
+        put(sim, middle)
+        const shown = find(field, 'fists-hint-mark') !== undefined
+        if (on && !shown) {
+          expect(reached, `Pip at ${middle}, the showing that ends on frame ${f}`).toBe(true)
+          reached = false
+          cutShort += 1
+        }
+        if (shown && !on) showings += 1
+        on = shown
+        const figure = find(field, 'fists-hint-pip')
+        // On the lamp: his middle within its 20 px and his feet in its band.
+        if (figure === undefined) continue
+        const feet = figure.y + figure.h - 1
+        if (Math.abs(figure.x + figure.w / 2 - FISTS_CENTER_X) <= 20 && feet >= 89 && feet <= 97) {
+          reached = true
+          if (first < 0) first = f
+        }
+      }
+      expect(showings, `Pip at ${middle}`).toBeGreaterThan(0)
+      expect(first, `Pip at ${middle}`).toBeGreaterThan(0)
+      expect(first, `Pip at ${middle}`).toBeLessThan(900)
+    }
+    // Some showings do end before a slam, or the check above says nothing.
+    expect(cutShort).toBeGreaterThan(100)
+  })
+
   it('leaves the ring on top: it is drawn after the hint, and the mark is below its rows', () => {
     const { sim, field } = room(40, true)
     let together = 0

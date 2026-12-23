@@ -225,7 +225,10 @@ function restFramesFor(state: FistsState): number {
 
 /** The frame within the attack part of the cycle, or a negative number while resting. */
 function attackFrameOf(state: FistsState): number {
-  return state.cycleFrameNow - restFramesFor(state)
+  // On a cycle's last frame `cycle` already names the next one, whose rest may be shorter.
+  const wrapped = state.cycleFrame === 0 && state.cycleFrameNow > 0
+  const rest = state.cycle - (wrapped ? 1 : 0) === 0 ? FISTS_FIRST_ANNOUNCE_F : FISTS_REST_F
+  return state.cycleFrameNow - rest
 }
 
 /** The phase of the cycle frame that ran on the latest step. */
@@ -477,15 +480,20 @@ export function fistsHintSpotX(state: FistsState): number {
   return FISTS_CENTER_X + state.pipSide * FISTS_HINT_OFFSET
 }
 
+/** True when the next slam goes to the marked spot: its ring lies there, or will if Pip stays where he is. */
+export function fistsSpotIsNext(state: FistsState): boolean {
+  const a = attackFrameOf(state)
+  const attacking = a >= 0 && a < FISTS_ANNOUNCE_F + FISTS_SLAM_F + FISTS_HARMFUL_FLOOR_F
+  const x = attacking ? state.ringX : clampRingX(state, state.lastMiddle)
+  return Math.abs(x - fistsHintSpotX(state)) < FISTS_HINT_RING_NEAR_PX
+}
+
 /**
- * True while a fist is due on the marked spot: in the last frames before a slam whose ring lies there, or
- * will, because it still follows a Pip who is there. A Pip far away keeps the hint: going to the spot
- * then takes him out from under the ring that follows him.
+ * True while a fist is due on the marked spot, in the last frames before its slam. A Pip far away keeps
+ * the hint: going to the spot then takes him out from under the ring that follows him.
  */
 export function fistsSpotInDanger(state: FistsState): boolean {
-  if (fistsSlamIn(state) >= FISTS_HINT_CLEAR_F) return false
-  const x = fistsPhase(state) === 'rest' ? state.lastMiddle : state.ringX
-  return Math.abs(x - fistsHintSpotX(state)) < FISTS_HINT_RING_NEAR_PX
+  return fistsSlamIn(state) < FISTS_HINT_CLEAR_F && fistsSpotIsNext(state)
 }
 
 /** True once the player has had his moment to try alone: lit lamp, round open, no hit for a while. */
