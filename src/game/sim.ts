@@ -1766,11 +1766,16 @@ export function runFrames(sim: SimState): number {
   return sim.frames + sim.rewoundF
 }
 
+/** One shared probe box for the water check; the fixed step allocates nothing. */
+const WATER_PROBE = { x: 0, y: 0, w: PLAYER_W, h: 0 }
+
 /** True when Pip stands: grounded, holding a net, or floating in water (the same tolerance as the room restart). */
 function isStandingSim(sim: SimState): boolean {
   if (sim.player.grounded || sim.player.climb) return true
-  const water = { x: sim.player.x, y: sim.player.y, w: PLAYER_W, h: sim.player.h + 2 }
-  return zoneOfKind(water, sim.forceZones, 'water') !== null || zoneOfKind(water, sim.forceZones, 'flowing-water') !== null
+  WATER_PROBE.x = sim.player.x
+  WATER_PROBE.y = sim.player.y
+  WATER_PROBE.h = sim.player.h + 2
+  return zoneOfKind(WATER_PROBE, sim.forceZones, 'water') !== null || zoneOfKind(WATER_PROBE, sim.forceZones, 'flowing-water') !== null
 }
 
 /** A copy of the state for the rewind: never containing snapshots. */
@@ -1942,12 +1947,14 @@ export function stepSim(sim: SimState, input: SimInput): void {
       sim.rewindHoldF = 0
       sim.rewindChain = false
       sim.rewindArmed = false
+      sim.placingHold = false
     } else if (input.echoPressed) {
       sim.rewindHoldF = 0
       sim.rewindChain = false
-      sim.rewindArmed = limited && sim.echoesLeft <= 0 && !sim.placingHold
+      const warpAlive = sim.rules.warp === true && sim.field.echoes.length > 0
+      sim.rewindArmed = limited && sim.echoesLeft <= 0 && !sim.placingHold && !warpAlive
     }
-    const warpBusy = sim.rules.warp === true && (sim.field.echoes.length > 0 || sim.warpFired)
+    const warpBusy = sim.rules.warp === true && sim.field.echoes.length > 0
     const canHold =
       keyDown &&
       limited &&

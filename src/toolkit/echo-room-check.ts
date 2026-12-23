@@ -14,8 +14,9 @@
  *
  * A "place where Pip can stand" is a tile cell whose top is solid or a one-way plank with an open
  * cell above it, where the height in question fits. Both the won places and every other place are
- * started with a supply of 0, as in the game, and a search branch ends when the room restarts. The
- * Echo key is never pressed, and enemies/items are stripped as the rating guide's geometry checks do.
+ * started with a supply of 0, as in the game, and the Echo key is never pressed. Enemies and items
+ * are stripped as the rating guide's geometry checks do; a `?` block stays solid, as it is in the
+ * game. There is no static shortcut: every spot is asked of the real solver.
  *
  * Anything the check cannot answer is reported as `inconclusive` with the reason — "no answer within
  * the limit" for a solver cap, or the non-tile standing places (cargo, treads, piston heads, door
@@ -33,8 +34,6 @@ import type { Box } from '../physics/collision.ts'
 import { inWonPlace, type EchoRoomRule } from '../game/echo-rooms.ts'
 import { createSim, type SimState } from '../game/sim.ts'
 import { solve, stripEnemiesAndItems, type ReachTarget } from './reachability.ts'
-import { jumpDxMax, jumpEnvelope } from '../physics/jump-envelope.ts'
-import { targetCells } from './climb-seal.ts'
 import type { ProfileRules } from './level.ts'
 
 export interface EchoRoomSpotCheck {
@@ -70,6 +69,8 @@ export interface EchoRoomCheckOptions {
   readonly caps?: Partial<{ readonly maxStates: number; readonly maxFrames: number }>
   /** Only check these room indices; default is every room with an Echo limit. */
   readonly rooms?: readonly number[]
+  /** Test seam: called with each search's starting sim, so a test can see what the search started from. */
+  readonly onStart?: (sim: SimState) => void
 }
 
 export interface EchoRoomCheckInput {
@@ -195,135 +196,6 @@ function startOnSpot(
   return sim
 }
 
-/** A foothold cell: its surface row (the solid top or a shut door's top) and whether it is one-way. */
-interface Foothold {
-  readonly col: number
-  readonly row: number
-  readonly oneWay: boolean
-}
-
-/** The extra height a second jump off a one-way top gives over an open-floor jump, in px. */
-const ONEWAY_EXTRA_PX = 110.31 - 85.3125
-
-/**
- * The standing surfaces of a map for the conservative foothold proof: solid and one-way tops with an
- * open cell above, and the tops of shut doors. Obstacles are ignored (a jump may pass through a wall),
- * so the graph is a superset of what Pip can do.
- */
-function footholdsOf(map: TileMap, doors: readonly Box[]): Foothold[] {
-  const out: Foothold[] = []
-  for (let col = 0; col < map.cols; col++) {
-    for (let row = 1; row < map.rows; row++) {
-      const top = tileAt(map, col, row)
-      if (!isSolid(top) && !isOneWay(top)) continue
-      if (isSolid(tileAt(map, col, row - 1)) || isOneWay(tileAt(map, col, row - 1))) continue
-      out.push({ col, row, oneWay: isOneWay(top) })
-    }
-  }
-  for (const door of doors) {
-    const col = Math.floor(door.x / TILE)
-    const row = Math.round(door.y / TILE)
-    if (row < 1 || row >= map.rows || col < 0 || col >= map.cols) continue
-    if (isSolid(tileAt(map, col, row - 1)) || isOneWay(tileAt(map, col, row - 1))) continue
-    out.push({ col, row, oneWay: false })
-  }
-  return out
-}
-
-/**
- * A conservative static proof that no Echo-free route leads from the standing place at `start`
- * (surface row `row`, column `col`) to any target cell. It over-approximates: footholds only, any
- * jump up to the measured sprint envelope ignoring walls and doors, and the one-way second jump's
- * extra height. Returns true when the target is out of reach even for that Pip.
- */
-function proveFootholdsSealed(
-  map: TileMap,
-  target: ReachTarget,
-  doors: readonly Box[],
-  start: { readonly col: number; readonly row: number },
-): boolean {
-  const footholds = footholdsOf(map, doors)
-  const apex = jumpEnvelope().apexPx
-  const index = new Map<string, number>()
-  for (let i = 0; i < footholds.length; i++) index.set(`${footholds[i]!.col},${footholds[i]!.row}`, i)
-  const startAt = index.get(`${start.col},${start.row}`)
-  if (startAt === undefined) return false
-  const reached = new Set<number>([startAt])
-  const queue = [startAt]
-  // A conservative path check: some feet height inside the jump's band must be free of solid tiles
-  // and shut doors in every crossed column (a body 14 px tall), and the landing column must be free
-  // from that height down or up to the landing feet — so a jump cannot pass through a wall or a door.
-  const freeAt = (col: number, feet: number): boolean => {
-    if (col < 0 || col >= map.cols) return false
-    const body = { x: col * TILE + (TILE - PLAYER_W) / 2, y: feet - 14, w: PLAYER_W, h: 14 }
-    if (overlapsSolid(body, map)) return false
-    for (const door of doors) if (boxesOverlap(body, door)) return false
-    return true
-  }
-  const pathClear = (from: Foothold, toCol: number, toRow: number): boolean => {
-    const top0 = from.row * TILE
-    const top1 = toRow * TILE
-    const gain = top0 - top1
-    const feetLow = Math.ceil(gain >= 0 ? top0 - apex : top0)
-    const feetHigh = Math.floor(gain >= 0 ? top0 : top1)
-    const first = Math.min(from.col, toCol)
-    const last = Math.max(from.col, toCol)
-    for (let feet = feetLow; feet <= feetHigh; feet++) {
-      let common = true
-      for (let col = first; col <= last && common; col++) if (!freeAt(col, feet)) common = false
-      if (!common) continue
-      // The take-off and landing columns must each be free between this height and their feet.
-      let vertical = true
-      const tLo = Math.min(feet, top0)
-      const tHi = Math.max(feet, top0)
-      for (let f = tLo; f <= tHi && vertical; f++) if (!freeAt(from.col, f)) vertical = false
-      const lo = Math.min(feet, top1)
-      const hi = Math.max(feet, top1)
-      for (let f = lo; f <= hi && vertical; f++) if (!freeAt(toCol, f)) vertical = false
-      if (vertical) return true
-    }
-    return false
-  }
-  const jumpReach = (from: Foothold, toCol: number, toRow: number): boolean => {
-    const dx = Math.abs(toCol - from.col) * TILE
-    const gain = (from.row - toRow) * TILE
-    const extra = from.oneWay ? ONEWAY_EXTRA_PX : 0
-    if (gain > apex + extra) return false
-    const effective = Math.min(gain, gain - extra)
-    const maxDx = jumpDxMax(effective)
-    return maxDx >= 0 && dx <= maxDx && pathClear(from, toCol, toRow)
-  }
-  while (queue.length > 0) {
-    const at = queue.pop()!
-    const from = footholds[at]!
-    for (let j = 0; j < footholds.length; j++) {
-      if (reached.has(j)) continue
-      const to = footholds[j]!
-      // A jump lands on the top surface: feet on `to.row`, body cell `to.row - 1`.
-      if (!jumpReach(from, to.col, to.row)) continue
-      reached.add(j)
-      queue.push(j)
-    }
-  }
-  const cells = targetCells(map, target).filter((cell) => !isSolid(tileAt(map, cell.col, cell.row)))
-  if (cells.length === 0) return false
-  for (const at of reached) {
-    const from = footholds[at]!
-    for (const cell of cells) {
-      // A body cell `cell.row` has its feet at the bottom of that cell, (cell.row + 1) * TILE.
-      if (jumpReach(from, cell.col, cell.row + 1)) return false
-    }
-  }
-  return true
-}
-
-/** True when the map holds nothing the foothold proof does not model: water, current, eel, devices, timed doors, cargo. */
-function footholdProofCovers(map: TileMap, rules: ProfileRules): boolean {
-  if ((rules.cargo ?? []).length > 0) return false
-  for (const row of map.tiles) for (const ch of row) if ('~{}ZmpPqQTUVWK'.includes(ch)) return false
-  return true
-}
-
 /** The room's exit: the claim of its checkpoint flag, or the goal. */
 function exitTarget(checkpoints: readonly { readonly x: number; readonly atHeight: boolean }[], room: number): ReachTarget {
   if (checkpoints[room] !== undefined) return { kind: 'claim', room }
@@ -372,35 +244,32 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
       roomChecks.push({ room, verdict: 'inconclusive', spots: [], reason: cannotAsk })
       continue
     }
-    const doors = createSim(map, undefined, rules).switches.doors
+    // The geometry the search runs on: enemies and items gone, but `?` kept solid as it is in the
+    // game (written as `#` so the solver's own strip does not remove it again).
+    const geometryRows = stripEnemiesAndItems(input.rows.map((row) => row.replaceAll('?', '#')))
+    const geometryMap = parseLevel(geometryRows)
+    const doors = createSim(geometryMap, undefined, rules).switches.doors
     const spots = [
-      ...standableSpots(map, rule, first, last),
-      ...doorTopSpots(map, rule, doors, first, last),
+      ...standableSpots(geometryMap, rule, first, last),
+      ...doorTopSpots(geometryMap, rule, doors, first, last),
     ]
-    const strippedMap = parseLevel(stripEnemiesAndItems(input.rows))
-    const proofMap = footholdProofCovers(strippedMap, rules) ? strippedMap : null
-    const proofDoors = proofMap === null ? [] : createSim(proofMap, undefined, rules).switches.doors
     const target = exitTarget(checkpoints, room)
     const results: EchoRoomSpotCheck[] = []
     let failed = false
     let inconclusive: string | null = null
     for (const spot of spots) {
       const supply = 0
-      const start = startOnSpot(map, rules, room, spot, supply)
-      const provedUnreachable =
-        proofMap !== null &&
-        proveFootholdsSealed(proofMap, target, proofDoors, { col: spot.col, row: spot.row })
-      const result = provedUnreachable
-        ? { verdict: 'unreachable' as const, reason: 'static foothold proof: no Echo-free jump or fall reaches the target' }
-        : solve({
-            rows: input.rows,
-            target,
-            echo: false,
-            strip: true,
-            caps: options.caps,
-            rules,
-            start,
-          })
+      const start = startOnSpot(geometryMap, rules, room, spot, supply)
+      options.onStart?.(start)
+      const result = solve({
+        rows: geometryRows,
+        target,
+        echo: false,
+        strip: true,
+        caps: options.caps,
+        rules,
+        start,
+      })
       const verdict = result.verdict
       results.push({ col: spot.col, row: spot.row, height: spot.height, won: spot.won, supply, verdict, reason: result.reason })
       if (spot.won) {

@@ -65,7 +65,6 @@ const DOOR_ALSO = [
   'k', // hook-gull: dives at moving Echoes
   'G', // glow-bat: dives at Echoes, flies home through terrain without taking anything along
   'n', // Nimbus, not an enemy: a mount that slows the fall and pecks enemies, with Pip's collision
-  'y', // royal-beetle: walks its floor; raised, solid to Pip and hurts, but presses nothing
 ].join('')
 
 export interface DoorSealProof {

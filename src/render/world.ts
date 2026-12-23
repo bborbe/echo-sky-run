@@ -2319,6 +2319,22 @@ export class WorldPainter {
       this.drawMiniPlatform(ctx, x + 12, y + 7)
       // The dotted curve from Pip back to the platform.
       for (const [px, py] of [[8, 1], [9, 2], [10, 3], [11, 4], [12, 5], [11, 6], [9, 7]] as const) rect('echoRim', px, py, 1, 1)
+    } else if (picture === 'rewinds') {
+      // An Echo key cap with a clock face inside, its hand turning backwards: no words.
+      rect('outline', 4, 1, 16, 12)
+      rect('brass', 5, 2, 14, 10)
+      rect('panel', 6, 3, 12, 8)
+      // The clock ring and its backward hand.
+      for (const [px, py] of [[9, 4], [10, 4], [11, 4], [12, 4], [13, 4], [14, 4], [15, 4], [8, 5], [8, 6], [8, 7], [8, 8], [9, 9], [10, 9], [11, 9], [12, 9], [13, 9], [14, 9], [15, 9], [16, 5], [16, 6], [16, 7], [16, 8]] as const) rect('echoRim', px, py, 1, 1)
+      rect('echoRim', 12, 6, 1, 1)
+      rect('echoRim', 11, 6, 1, 1)
+      rect('echoRim', 10, 6, 1, 1)
+      rect('echoRim', 10, 7, 1, 1)
+      rect('echoRim', 10, 8, 1, 1)
+      // The arrowhead pointing back round the face.
+      rect('echoRim', 9, 5, 1, 1)
+      rect('echoRim', 10, 5, 1, 1)
+      rect('echoRim', 9, 6, 1, 1)
     } else {
       this.drawMiniPlatform(ctx, x + 6, y + 8, 12)
       // Two clear arrowheads up, standing on the platform.

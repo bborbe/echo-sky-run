@@ -98,6 +98,9 @@ export const HARBOUR_EVENTS = ['crate-crab-snap', 'hook-gull-dive', 'buoy', 'spl
 /** A guarded way's own sound: the moment its chevrons light up. */
 export const WAY_EVENTS = ['way-clear'] as const
 
+/** World 5's rewind: a short run of ticks downwards, and the stop's small glass tick. */
+export const REWIND_EVENTS = ['echo-rewind', 'echo-rewind-stop'] as const
+
 export type SoundEvent =
   | (typeof GAME_EVENTS)[number]
   | (typeof WORLD1_EVENTS)[number]
@@ -108,6 +111,7 @@ export type SoundEvent =
   | (typeof CLOCK_EVENTS)[number]
   | (typeof HARBOUR_EVENTS)[number]
   | (typeof WAY_EVENTS)[number]
+  | (typeof REWIND_EVENTS)[number]
 
 /** Recipes for actions not in 1-1 yet. They are rendered and unit-tested now, and fire once built. */
 export const LATER_RECIPES = ['spin', 'coin', 'switch'] as const
@@ -121,6 +125,8 @@ export type RecipeId = OwnRecipe | (typeof LATER_RECIPES)[number]
 export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   jump: 'jump',
   land: 'land',
+  'echo-rewind': 'echo-rewind',
+  'echo-rewind-stop': 'echo-rewind-stop',
   'echo-place': 'echo-place',
   'echo-expire': 'echo-expire',
   'echo-refuse': 'echo-refuse',
@@ -241,6 +247,19 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'noise', at: 0, dur: 0.04, freq: 0, gain: 0.25, decay: 0.04, sustain: 0, lowpass: 700, seed: 11 },
   ],
   // Glass: three bell partials (G6, D7, G7) ringing out, with a slight upward lift.
+  // The rewind: four short ticks falling in pitch, the clock running back.
+  'echo-rewind': [
+    { wave: 'square', at: 0, dur: 0.04, freq: 880, gain: 0.14, decay: 0.04, sustain: 0, lowpass: 3500 },
+    { wave: 'square', at: 0.06, dur: 0.04, freq: 740, gain: 0.14, decay: 0.04, sustain: 0, lowpass: 3500 },
+    { wave: 'square', at: 0.12, dur: 0.04, freq: 620, gain: 0.13, decay: 0.04, sustain: 0, lowpass: 3500 },
+    { wave: 'square', at: 0.18, dur: 0.05, freq: 500, gain: 0.12, decay: 0.05, sustain: 0, lowpass: 3200 },
+  ],
+  // The stop after the rewind: a small glass tick and a soft fifth as the corner lights again.
+  'echo-rewind-stop': [
+    { wave: 'sine', at: 0, dur: 0.14, freq: hz(96), gain: 0.18, attack: 0.002, decay: 0.14, sustain: 0 },
+    { wave: 'sine', at: 0.02, dur: 0.1, freq: hz(103), gain: 0.1, attack: 0.002, decay: 0.1, sustain: 0 },
+    { wave: 'square', at: 0, dur: 0.025, freq: 1900, gain: 0.08, decay: 0.025, sustain: 0, lowpass: 5000 },
+  ],
   'echo-place': [
     { wave: 'sine', at: 0, dur: 0.38, freq: hz(91), freqEnd: hz(91) * 1.02, gain: 0.3, decay: 0.38, sustain: 0 },
     { wave: 'sine', at: 0, dur: 0.25, freq: hz(98), gain: 0.15, decay: 0.25, sustain: 0 },
@@ -759,5 +778,6 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   ...CLOCK_EVENTS,
   ...HARBOUR_EVENTS,
   ...WAY_EVENTS,
+  ...REWIND_EVENTS,
   ...LATER_RECIPES,
 ]

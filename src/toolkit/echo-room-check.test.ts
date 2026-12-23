@@ -157,3 +157,67 @@ describe('the per-room Echo check', () => {
     expect(report.reason).toMatch(/not a tile/)
   })
 })
+
+describe('the check never calls a reachable place unreachable (review 2 reproductions)', () => {
+  type Cell = [string, number, number, number, number]
+  const build = (cols: number, rows: number, cells: Cell[]): string[] => {
+    const g = Array.from({ length: rows }, () => Array.from({ length: cols }, () => '.'))
+    for (const [ch, c0, c1, r0, r1] of cells) for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) g[r]![c] = ch
+    return g.map((r) => r.join(''))
+  }
+  const rl = (won: [number, number, number, number][]): ProfileRules => ({
+    echoRooms: [room(1, won.map(([col, row, cols, rows]) => ({ col, row, cols, rows }))), room(null, [])],
+  })
+  const cases: [string, string[], ProfileRules][] = [
+    [
+      'rope net up a wall',
+      build(20, 13, [['#', 0, 19, 11, 12], ['#', 6, 6, 3, 10], ['R', 5, 5, 2, 10], ['S', 1, 1, 10, 10], ['C', 12, 12, 10, 10], ['F', 17, 17, 10, 10]]),
+      rl([[6, 0, 6, 13]]),
+    ],
+    [
+      'door D with its switch in the tile before it',
+      build(20, 13, [['#', 0, 19, 11, 12], ['#', 8, 8, 0, 7], ['D', 8, 8, 10, 10], ['s', 7, 7, 10, 10], ['S', 1, 1, 10, 10], ['C', 14, 14, 10, 10], ['F', 17, 17, 10, 10]]),
+      rl([[9, 0, 5, 13]]),
+    ],
+    [
+      'latched door d with its switch before it',
+      build(20, 13, [['#', 0, 19, 11, 12], ['#', 8, 8, 0, 7], ['d', 8, 8, 10, 10], ['s', 7, 7, 10, 10], ['S', 1, 1, 10, 10], ['C', 14, 14, 10, 10], ['F', 17, 17, 10, 10]]),
+      rl([[9, 0, 5, 13]]),
+    ],
+    [
+      'step off a ledge and drift under a hanging block',
+      build(22, 15, [['#', 0, 5, 5, 14], ['#', 8, 8, 0, 6], ['#', 9, 21, 11, 14], ['S', 1, 1, 4, 4], ['C', 14, 14, 10, 10], ['F', 18, 18, 10, 10]]),
+      rl([[9, 0, 5, 15]]),
+    ],
+    [
+      'low roof over the ledge, floor 4 tiles higher beyond a gap',
+      build(22, 15, [['#', 0, 5, 10, 14], ['#', 0, 5, 0, 7], ['#', 8, 21, 6, 14], ['S', 1, 1, 9, 9], ['C', 14, 14, 5, 5], ['F', 18, 18, 5, 5]]),
+      rl([[8, 0, 6, 15]]),
+    ],
+    [
+      'wind over a flat 14-tile gap',
+      build(54, 13, [['#', 0, 19, 11, 12], ['#', 34, 53, 11, 12], ['A', 10, 34, 0, 10], ['S', 1, 1, 10, 10], ['C', 42, 42, 10, 10], ['F', 49, 49, 10, 10]]),
+      rl([[34, 0, 8, 13]]),
+    ],
+    [
+      'a ? block as a step up a wall (blocks kept solid)',
+      build(22, 13, [['#', 0, 21, 11, 12], ['#', 9, 9, 3, 10], ['?', 5, 6, 7, 7], ['S', 1, 1, 10, 10], ['C', 15, 15, 10, 10], ['F', 19, 19, 10, 10]]),
+      { echoRooms: [room(1, [{ col: 9, row: 0, cols: 6, rows: 13 }]), room(null, [])] },
+    ],
+  ]
+  for (const [name, rows, rules] of cases) {
+    it(`${name}: never says pass`, () => {
+      const report = checkEchoRooms({ rows, rules }, { caps: { maxStates: 40 } })
+      expect(report.verdict, JSON.stringify(report.rooms.map((r) => [r.verdict, r.reason]))).not.toBe('pass')
+    })
+  }
+
+  it('starts every search with supply 0 and the rewind off', () => {
+    const rows = build(20, 13, [['#', 0, 19, 11, 12], ['#', 6, 6, 4, 10], ['S', 1, 1, 10, 10], ['C', 12, 12, 10, 10], ['F', 17, 17, 10, 10]])
+    const rules = rl([[6, 0, 6, 13]])
+    const seen: number[] = []
+    checkEchoRooms({ rows, rules }, { caps: { maxStates: 200 }, onStart: (sim) => seen.push(sim.echoesLeft) })
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every((left) => left === 0)).toBe(true)
+  })
+})

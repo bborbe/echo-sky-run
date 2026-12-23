@@ -782,6 +782,7 @@ function advance(input: SimInput): void {
   const blocksBefore = sim.usedBlocks.size
   const framesBefore = runFrames(sim)
   const rewindsBefore = sim.rewindCount
+  const rewindPhaseBefore = sim.rewindPhase
   // The Baron's hit count is the only read that tells a landed hit from a refused one; the status
   // before the step also carries what the FISTS juice compares against.
   const bossBefore = sim.boss === null ? null : sim.boss.status()
@@ -801,7 +802,8 @@ function advance(input: SimInput): void {
   sounds.before(sim, input)
   stepSim(sim, input)
   for (const sound of sounds.after(sim, input)) audio.play(sound)
-  if (sim.rewindCount > rewindsBefore) audio.play('ui-tick')
+  if (sim.rewindCount > rewindsBefore) audio.play('echo-rewind')
+  if (rewindPhaseBefore === 1 && sim.rewindPhase === 2) audio.play('echo-rewind-stop')
   if (runFrames(sim) !== framesBefore) {
     harbour?.step(sim)
     if (harbour !== null && harbour.rang !== null) audio.play('buoy', harbour.rang)

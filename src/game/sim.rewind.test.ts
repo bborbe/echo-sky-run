@@ -7,6 +7,9 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { TEST_ROOMS } from '../levels/test-rooms.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
+import { challengeOfRun } from '../levels/challenge.ts'
+import { decodeInputs } from '../levels/replay-format.ts'
+import { WARP_HOLD_F } from '../echo/echo.ts'
 import type { EchoRoomRule } from './echo-rooms.ts'
 import {
   REWIND_F,
@@ -371,5 +374,176 @@ describe('test 8: no automatic restart in an echoRooms level; echoLimit unchange
     }
     expect(sim.rewindCount).toBe(1)
     expect(runFrames(sim)).toBe(sim.frames + sim.rewoundF)
+  })
+})
+
+describe('test 3: two or three Echoes, the flag and a death', () => {
+  const map = flatMap()
+
+  function spend(sim: SimState): void {
+    let guard = 0
+    while ((!sim.player.grounded || sim.field.airCharges <= 0) && guard++ < 200) stepSim(sim, STILL)
+    for (let i = 0; i < 3; i++) stepSim(sim, STILL)
+    for (const input of jumpPlace()) stepSim(sim, input)
+    guard = 0
+    while (!sim.player.grounded && guard++ < 120) stepSim(sim, STILL)
+    // Step off the Echo's spot so the next jump starts on the floor and the air charge refills.
+    for (let i = 0; i < 20; i++) stepSim(sim, RIGHT)
+    guard = 0
+    while ((!sim.player.grounded || sim.field.airCharges <= 0) && guard++ < 200) stepSim(sim, STILL)
+  }
+
+  it('three Echoes: letting go during the first stop gives back exactly one Echo', () => {
+    const rules = { echoRooms: [room(3, [{ col: 0, row: 0, cols: 40, rows: 10 }])] } as const
+    const sim = createSim(map, undefined, rules)
+    for (let i = 0; i < 3; i++) spend(sim)
+    expect(sim.echoesLeft).toBe(0)
+    expect(sim.rewindStack.length).toBe(3)
+    for (const input of hold(REWIND_HOLD_F + REWIND_F + 1)) stepSim(sim, input)
+    expect(sim.rewindCount).toBe(1)
+    expect(sim.rewindPhase).toBe(2)
+    // Let go during the stop: it ends and play goes on, with one Echo back.
+    stepSim(sim, inp({}, 0))
+    expect(sim.rewindPhase).toBe(0)
+    expect(sim.rewindCount).toBe(1)
+    expect(sim.echoesLeft).toBe(1)
+    expect(sim.rewindStack.length).toBe(2)
+  })
+
+  it('three Echoes: keeping the key down goes back all three, then the clock no longer fills', () => {
+    const rules = { echoRooms: [room(3, [{ col: 0, row: 0, cols: 40, rows: 10 }])] } as const
+    const sim = createSim(map, undefined, rules)
+    for (let i = 0; i < 3; i++) spend(sim)
+    for (const input of hold(3 * (REWIND_HOLD_F + REWIND_F + REWIND_STOP_F) + 20)) stepSim(sim, input)
+    expect(sim.rewindCount).toBe(3)
+    expect(sim.echoesLeft).toBe(3)
+    expect(sim.rewindStack.length).toBe(0)
+    expect(sim.rewindPhase).toBe(0)
+    expect(sim.rewindHoldF).toBe(0)
+    for (let f = 1; f <= 40; f++) stepSim(sim, inp({}, 400 + f))
+    expect(sim.rewindCount).toBe(3)
+    expect(sim.rewindHoldF).toBe(0)
+  })
+
+  it('never goes back past the room flag', () => {
+    const grid = Array.from({ length: 10 }, () => Array.from({ length: 30 }, () => '.'))
+    for (let r = 8; r < 10; r++) for (let c = 0; c < 30; c++) grid[r]![c] = '#'
+    for (let r = 0; r < 10; r++) {
+      grid[r]![0] = '#'
+      grid[r]![29] = '#'
+    }
+    grid[7]![3] = 'S'
+    grid[7]![12] = 'C'
+    grid[7]![27] = 'F'
+    const flagMap = parseLevel(grid.map((r) => r.join('')))
+    const rules = { echoRooms: [room(1, [{ col: 0, row: 0, cols: 12, rows: 10 }]), room(1, [{ col: 12, row: 0, cols: 18, rows: 10 }])] } as const
+    const sim = createSim(flagMap, undefined, rules)
+    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
+    for (const input of jumpPlace()) stepSim(sim, input)
+    expect(sim.rewindStack.length).toBe(1)
+    let guard = 0
+    while (sim.echoRoom === 0 && guard++ < 300) stepSim(sim, { ...RIGHT, sprint: true })
+    expect(sim.echoRoom).toBe(1)
+    expect(sim.rewindStack.length).toBe(0)
+    for (const input of hold(REWIND_HOLD_F + 5)) stepSim(sim, input)
+    expect(sim.rewindCount).toBe(0)
+    expect(sim.echoRoom).toBe(1)
+  })
+
+  it('never rewinds after a death', () => {
+    const cols = 20
+    const rows = 12
+    const grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => '.'))
+    for (let c = 1; c <= 7; c++) grid[8]![c] = '#'
+    for (let c = 13; c <= cols - 2; c++) grid[8]![c] = '#'
+    grid[0]![0] = '#'
+    grid[0]![cols - 1] = '#'
+    grid[7]![2] = 'S'
+    grid[7]![cols - 2] = 'F'
+    const pitMap = parseLevel(grid.map((r) => r.join('')))
+    const rules = { echoRooms: [room(1, [{ col: 0, row: 0, cols, rows }])] } as const
+    const sim = createSim(pitMap, undefined, rules)
+    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
+    for (const input of jumpPlace()) stepSim(sim, input)
+    expect(sim.rewindStack.length).toBe(1)
+    let guard = 0
+    while (sim.deaths === 0 && guard++ < 300) stepSim(sim, { ...RIGHT, sprint: true })
+    expect(sim.deaths).toBeGreaterThan(0)
+    expect(sim.rewindStack.length).toBe(0)
+    for (const input of hold(REWIND_HOLD_F + 5)) stepSim(sim, input)
+    expect(sim.rewindCount).toBe(0)
+  })
+})
+
+describe('test 5: coins and enemies come back with the room', () => {
+  it('a coin collected after the Echo and a walking enemy return to the last stand', () => {
+    const rows = ['....................', '....................', '....................', '....................', '....................', '....................', '....................', '....................', '..S.c.....g.......F.', '####################']
+    const map = parseLevel(rows)
+    const rules = { echoRooms: [room(1, [{ col: 0, row: 0, cols: 20, rows: 10 }])] } as const
+    const sim = createSim(map, undefined, rules)
+    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
+    const enemyX = sim.enemies.enemies[0]!.x
+    expect(sim.relicCoins.collected).toBe(0)
+    for (const input of jumpPlace()) stepSim(sim, input)
+    expect(sim.rewindStack.length).toBe(1)
+    let guard = 0
+    while (sim.relicCoins.collected === 0 && guard++ < 80) stepSim(sim, RIGHT)
+    expect(sim.relicCoins.collected).toBe(1)
+    expect(sim.relicCoins.coins[0]!.collected).toBe(true)
+    expect(sim.enemies.enemies[0]!.x).not.toBe(enemyX)
+    for (const input of hold(REWIND_HOLD_F + REWIND_F + REWIND_STOP_F - 1)) stepSim(sim, input)
+    expect(sim.rewindCount).toBe(1)
+    expect(sim.relicCoins.collected).toBe(0)
+    expect(sim.relicCoins.coins[0]!.collected).toBe(false)
+    expect(sim.enemies.enemies[0]!.x).toBe(enemyX)
+  })
+})
+
+describe('test 6: run time and the share link carry the rewind hold', () => {
+  it('run time never goes down and the challenge encodes and decodes the hold for an echoRooms level', () => {
+    const map = flatMap()
+    const rules = { echoRooms: [room(1)] } as const
+    const sim = createSim(map, undefined, rules)
+    const inputs: SimInput[] = []
+    for (let i = 0; i < 5; i++) inputs.push(STILL)
+    inputs.push(...jumpPlace())
+    inputs.push(...hold(REWIND_HOLD_F + REWIND_F + REWIND_STOP_F - 1))
+    let last = 0
+    for (const input of inputs) {
+      stepSim(sim, input)
+      const now = runFrames(sim)
+      expect(now).toBeGreaterThanOrEqual(last)
+      last = now
+    }
+    expect(sim.rewindCount).toBe(1)
+    const challenge = challengeOfRun('test-echo-rooms', runFrames(sim), inputs.slice(0, runFrames(sim)))
+    expect(challenge.frames).toBe(runFrames(sim))
+    const decoded = decodeInputs(challenge.inputs)
+    expect(decoded.length).toBeGreaterThanOrEqual(runFrames(sim))
+    expect(decoded.some((input) => (input.echoHeldF ?? 0) > 0), 'the hold survives the share link').toBe(true)
+    const maxHeld = Math.max(...decoded.map((input) => input.echoHeldF ?? 0))
+    expect(maxHeld).toBeGreaterThanOrEqual(REWIND_HOLD_F)
+  })
+})
+
+describe('test 7: warp keeps the first turn while an Echo is alive', () => {
+  it('the first hold warps, the next one rewinds', () => {
+    const map = flatMap()
+    const rules = { warp: true, echoRooms: [room(1, [{ col: 0, row: 0, cols: 40, rows: 10 }])] } as const
+    const sim = createSim(map, undefined, rules)
+    for (let i = 0; i < 5; i++) stepSim(sim, STILL)
+    for (const input of jumpPlace()) stepSim(sim, input)
+    expect(sim.echoesLeft).toBe(0)
+    expect(sim.field.echoes).toHaveLength(1)
+    expect(sim.rewindStack.length).toBe(1)
+    stepSim(sim, inp({}, 0))
+    // First hold: the warp takes the Echo and does not rewind.
+    for (const input of hold(WARP_HOLD_F + 20)) stepSim(sim, input)
+    expect(sim.field.echoes).toHaveLength(0)
+    expect(sim.rewindCount).toBe(0)
+    stepSim(sim, inp({}, 0))
+    // Second hold: no Echo alive, the hold turns time back.
+    for (const input of hold(REWIND_HOLD_F + 2)) stepSim(sim, input)
+    expect(sim.rewindCount).toBe(1)
   })
 })

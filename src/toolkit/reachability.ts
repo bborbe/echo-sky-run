@@ -154,9 +154,8 @@ export type ReachTarget =
 export type ReachVerdict = 'reachable' | 'unreachable' | 'inconclusive'
 
 /**
- * Which cap stopped an inconclusive run. Only the state cap can: the step cap does not truncate the
- * search, it bounds what the search CLAIMS — `unreachable` means "no completion within `maxFrames`",
- * and a longer path is outside the model rather than inconclusive.
+ * Which cap stopped an inconclusive run. The state cap and the step (frame) cap can both leave a
+ * question open: a search cut by either is reported as `inconclusive`, never as `unreachable`.
  */
 export type ReachCap = 'states' | 'deaths' | 'frames'
 
