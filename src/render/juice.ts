@@ -107,7 +107,7 @@ export interface StepFacts {
   readonly bigHit: boolean
   /** A hit landed on a boss this step. */
   readonly baronHit: boolean
-  /** The Echo platform placed this step, or null. */
+  /** The Echo platform placed this step, the live one, or null. */
   readonly echoPlaced: Box | null
   /** The Echo key was pressed and no Echo appeared. */
   readonly echoRefused: boolean
@@ -173,6 +173,8 @@ export interface Particle {
 
 /** The ghost an Echo shows: Pip's pose at the moment it was placed. */
 export interface Ghost {
+  /** The Echo itself. A force moves it, and its place no longer says whose picture this is. */
+  readonly echo?: Box
   readonly x: number
   readonly y: number
   readonly pose: PipPose
@@ -461,6 +463,7 @@ export class Juice {
       }
       if (this.ghosts.length >= MAX_GHOSTS) this.ghosts.shift()
       this.ghosts.push({
+        echo: f.echoPlaced,
         x: f.echoPlaced.x,
         y: f.echoPlaced.y,
         pose: f.pose,

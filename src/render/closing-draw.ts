@@ -6,12 +6,12 @@
 // frame count. So a pause holds it, a restart drops it, and a faster screen shows the same.
 
 import { glowBatCrashed, type Enemy } from '../game/enemies.ts'
-import { switchOf, type EchoSwitch } from '../game/switches.ts'
+import { switchOf, type Door, type EchoSwitch } from '../game/switches.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, type TimedDoor } from '../game/timed-door.ts'
 import { MOVING_WALL_PERIOD_F, movingWallX, type MovingWall } from '../game/walls.ts'
 import type { GreatClock, PrismKit, PrismShaft } from '../levels/art-kit.ts'
 import { TILE } from '../physics/constants.ts'
-import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, ECHO_SWITCH, RELIC_COIN, SWITCH_TIMED_DOOR, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, DOOR, ECHO_SWITCH, RELIC_COIN, SWITCH_TIMED_DOOR, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import {
   DOOR_JAMB_W,
   DOOR_LEAF_H,
@@ -26,6 +26,24 @@ import { GLYPH_GAP, GLYPH_W, textWidth } from './art/font.ts'
 import { PRISM_PAINT, PRISM_TERRAIN, type Palette } from './art/palette.ts'
 import { WIRE_LIFT_PX } from './door-wire.ts'
 import { fade } from './prism-scene.ts'
+import {
+  bakeAir,
+  bakeSpot,
+  Changes,
+  drawGuard,
+  drawSlime,
+  drawSpotFloor,
+  drawWeightGate,
+  drawWeightPlate,
+  drawWeightWire,
+  PLATE_GLOW_R,
+  gateSwitch,
+  straightDown,
+  weighedDown,
+  wirePath,
+  type BakedAir,
+  type WirePath,
+} from './reflections-draw.ts'
 import type { BoardArt, BoardPaint, FrameLookup, WorldState } from './world.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -553,6 +571,14 @@ export function doorBoardBox(cellX: number, floor: number): { readonly x: number
   return { x: Math.round(cellX + TILE / 2 - DOOR_BOARD_W / 2), y: floor - h, w: DOOR_BOARD_W, h }
 }
 
+/** Where the sign's own board stands, in level px, for a line that hangs under it. */
+export function captionBoardBox(kit: PrismKit, cellX: number, floor: number): { readonly x: number; readonly y: number; readonly w: number; readonly h: number } {
+  if (kit.board === 'door') return doorBoardBox(cellX, floor)
+  return { x: Math.round(cellX + TILE / 2 - WARP_BOARD.w / 2), y: floor - WARP_BOARD.h, w: WARP_BOARD.w, h: WARP_BOARD.h }
+}
+/** The warp board with its posts, as `world.ts` draws it. */
+const WARP_BOARD = { w: 124, h: 63 } as const
+
 /** The door board: low enough for the walkway it stands on, three rows high. */
 export const DOOR_BOARD_W = 140
 export const DOOR_BOARD_H = 41
@@ -633,6 +659,12 @@ export class RoomArt {
   private shafts: readonly BakedShaft[] = []
   private clock: BakedClock | null = null
   private gemGlow: HTMLCanvasElement | null = null
+  private airs: readonly BakedAir[] = []
+  private plateGlow: HTMLCanvasElement | null = null
+  /** When each slime last left the air, and each plate and gate last changed. */
+  private readonly changes = new Changes()
+  /** The wires to weight gates, worked out on first sight. */
+  private readonly wires = new WeakMap<Door, WirePath | null>()
   private readonly slabs = new Map<number, HTMLCanvasElement>()
   /** The door board with its key up and down, for the key it was painted with. */
   private readonly boards: { key: string; up: HTMLCanvasElement | null; down: HTMLCanvasElement | null } = { key: '', up: null, down: null }
@@ -656,13 +688,20 @@ export class RoomArt {
   private bake(map: TileMap): void {
     this.baked = true
     this.shafts = (this.kit.shafts ?? []).map(bakeShaft)
+    this.airs = [...(this.kit.airs ?? []).map(bakeAir), ...(this.kit.ghostSpots ?? []).map(bakeSpot)]
     if (this.kit.greatClock !== undefined) this.clock = bakeClock(this.kit.greatClock, map)
+    if (this.kit.weightGates === true) this.plateGlow = paintGlow(PRISM_PAINT.cyanLit, PRISM_PAINT.cyan, PLATE_GLOW_R)
     if (this.kit.gemCoins === true) this.gemGlow = paintGlow(PRISM_PAINT.amberLit, PRISM_PAINT.amber, GEM_GLOW_R)
   }
 
   /** What stands behind the rock: the holes and the great clock. */
   drawBehind(ctx: Ctx, state: WorldState, still: boolean): void {
     if (!this.baked) this.bake(state.map)
+    if (this.kit.weightGates === true) {
+      // Asked on every frame, on screen or not: what changed out of sight is not news when it comes into view.
+      for (const door of state.switches.doors) this.changes.since(door, door.open, state.frames)
+    }
+    for (const a of this.airs) if (onScreen(this.view, a.x, a.y, a.w, a.h)) ctx.drawImage(a.art, a.x, a.y)
     for (const s of this.shafts) {
       if (!onScreen(this.view, s.x, s.y, s.w, s.h)) continue
       ctx.drawImage(s.art, s.x, s.y)
@@ -711,6 +750,54 @@ export class RoomArt {
     }
   }
 
+  /** The way of a gate's wire: the room's own, or straight down from a plate right over it. Null: this one has none. */
+  private wireOf(door: Door, sw: EchoSwitch): WirePath | null {
+    let path = this.wires.get(door)
+    if (path === undefined) {
+      const own = this.kit.plateWires?.find((w) => w.door.col * TILE === door.x && (w.door.row + 1) * TILE === door.y + door.h)
+      const under = door.x + door.w / 2 >= sw.x && door.x + door.w / 2 <= sw.x + sw.w && door.y >= sw.y + sw.h
+      path = own !== undefined ? wirePath(own.points) : under ? straightDown(door, sw) : null
+      this.wires.set(door, path)
+    }
+    return path
+  }
+
+  /** Plates that lie on the floor and the wires from them; false when this room keeps the plain ones. */
+  drawPlates(ctx: Ctx, state: WorldState, still: boolean): boolean {
+    for (const spot of this.kit.ghostSpots ?? []) drawSpotFloor(ctx, this.view, spot)
+    if (this.kit.weightGates !== true) return false
+    for (const door of state.switches.doors) {
+      const sw = gateSwitch(state, door)
+      const path = sw === null ? null : this.wireOf(door, sw)
+      if (sw === null || path === null) continue
+      const on = weighedDown(sw, state)
+      drawWeightWire(ctx, this.view, path, on, this.changes.since(path, on, state.frames), still, this.palette)
+    }
+    for (const sw of state.switches.switches) {
+      const on = weighedDown(sw, state)
+      const since = this.changes.since(sw, on, state.frames)
+      if (sw.plate === true && onScreen(this.view, sw.x - 40, sw.y - 40, sw.w + 80, sw.h + 44)) drawWeightPlate(ctx, sw, on, since, still, this.palette, this.plateGlow)
+    }
+    return true
+  }
+
+  /** An enemy in the room's own look; false when it keeps the shared one. */
+  drawEnemy(ctx: Ctx, enemy: Enemy, state: WorldState, still: boolean): boolean {
+    if (enemy.kind === 'mirror-slime' && this.kit.liveSlimes === true) {
+      const leaping = enemy.slimeState === 'leap'
+      const since = this.changes.since(enemy, leaping, state.frames)
+      // One that a death took out of the air is new at home, and has not leapt anywhere: it did not land there.
+      const leapt = enemy.slimeFromX !== enemy.slimeTargetX || enemy.slimeFromY !== enemy.slimeTargetY
+      drawSlime(ctx, this.view, enemy, state, leaping || !leapt ? Infinity : since, this.frame, still, this.palette)
+      return true
+    }
+    if (enemy.kind === 'chaser-bot' && this.kit.guards === true) {
+      drawGuard(ctx, this.view, enemy, state, this.frame, still, this.palette)
+      return true
+    }
+    return false
+  }
+
   /** The doors' wires; false when this room keeps the plain ones. */
   drawWires(ctx: Ctx, state: WorldState, still: boolean): boolean {
     if (this.kit.clockDoors !== true) return false
@@ -734,6 +821,14 @@ export class RoomArt {
         if (sw.x !== x || sw.y + sw.h !== floor) continue
         const door = doorOf(state, sw)
         drawClockSwitch(ctx, sw, door === undefined ? 0 : doorTimeLeft(door, state.frames), this.frame, state.frames, still, palette)
+      }
+      return true
+    }
+    if (kit.weightGates === true && ch === DOOR) {
+      for (const door of state.switches.doors) {
+        if (door.x !== x || door.y + door.h !== floor) continue
+        const since = this.changes.since(door, door.open, state.frames)
+        if (onScreen(view, x - 48, floor - 48, 112, 52)) drawWeightGate(ctx, door, since, this.frame, still, palette)
       }
       return true
     }
