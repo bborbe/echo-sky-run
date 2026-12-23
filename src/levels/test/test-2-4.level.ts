@@ -245,7 +245,7 @@ export const LEVEL_META = {
   name: 'LAST DEPARTURE',
   echoMomentum: true,
   echoByRunKey: true,
-  music: 'world-2',
+  music: 'last-departure',
   cargo: CARGO,
   artKit: ART_KIT,
 } as const

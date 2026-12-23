@@ -106,7 +106,7 @@ describe('the layout of 2-4', () => {
     expect([...'SFicC?pbxsD'].map((ch) => [ch, count(ch)])).toEqual([
       ['S', 1], ['F', 1], ['i', 1], ['c', 3], ['C', 6], ['?', 1], ['p', 1], ['b', 2], ['x', 1], ['s', 1], ['D', 1],
     ])
-    expect(LEVEL_META.music).toBe('world-2')
+    expect(LEVEL_META.music).toBe('last-departure')
   })
 
   it('sits in the level selection behind 2-3 and before the boss', () => {
