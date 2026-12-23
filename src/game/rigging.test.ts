@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LEVEL_ROWS as ROOM_ROWS } from '../levels/test/test-rigging.level.ts'
 import { CLIMB_SPEED, JUMP_OFF_VX, TILE } from '../physics/constants.ts'
 import { overlapsSolid } from '../physics/collision.ts'
+import { atRiggingTop } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { DEFAULT_BINDINGS, rebind } from '../ui/bindings.ts'
 import { PAD, PAD_DOWN, padCodes, padJumpCode, type PadSnapshot } from '../ui/gamepad.ts'
@@ -969,5 +970,88 @@ describe('rigging: the second review pass', () => {
       expect(sim.player.climb).toBe(false)
       expect(sim.player.vy).toBeLessThan(0)
     }
+  })
+})
+
+describe('rigging: a key that is both up and jump (ArrowUp, KeyW)', () => {
+  /** Drives the shell's key path: hold exactly `codes` for `frames` steps. */
+  function player(sim: SimState, map = NET): { hold: (codes: readonly string[], frames: number) => void } {
+    const held = new Set<string>()
+    const edge: KeyEdge = { jump: false, echo: false }
+    return {
+      hold(codes, frames) {
+        for (const code of [...held]) if (!codes.includes(code)) releaseKey(held, code)
+        for (const code of codes) if (!held.has(code)) pressKey(held, edge, DEFAULT_BINDINGS, code)
+        for (let i = 0; i < frames; i++) {
+          stepSim(sim, readLevelInput(held, DEFAULT_BINDINGS, edge, sim.player.climb, () => atRiggingTop(sim.player, map)))
+          Object.assign(edge, { jump: false, echo: false, jumpShared: false })
+        }
+      },
+    }
+  }
+
+  it.each(['ArrowUp', 'KeyW'])('%s: a new press with a direction held jumps off that way, exactly like Space', (up) => {
+    for (const [key, sign] of [['ArrowRight', 1], ['ArrowLeft', -1]] as const) {
+      const [a, b] = [grabbed(), grabbed()]
+      for (const [sim, jump] of [[a, up], [b, 'Space']] as const) {
+        const keys = player(sim)
+        keys.hold([up], 8)
+        keys.hold([key], 2)
+        expect(sim.player.climb).toBe(true)
+        keys.hold([key, jump], 1)
+        expect([sim.player.climb, Math.sign(sim.player.vx)]).toEqual([false, sign])
+        expect(sim.player.vy).toBeLessThan(0)
+      }
+      expect([a.player.x, a.player.y, a.player.vx, a.player.vy]).toEqual([b.player.x, b.player.y, b.player.vx, b.player.vy])
+    }
+  })
+
+  it.each(['ArrowUp', 'KeyW'])('%s: the press that grabs never jumps, with a direction held too, and holding it climbs to the top and stays', (up) => {
+    const sim = createSim(NET)
+    const keys = player(sim)
+    keys.hold([], 4)
+    keys.hold(['ArrowRight'], 1)
+    for (let i = 0; i < 240 && sim.player.x + 12 <= 5 * TILE + 2; i++) keys.hold(['ArrowRight'], 1)
+    keys.hold(['ArrowRight', up], 1)
+    expect(sim.player.climb).toBe(true)
+    // A direction that is pressed while up stays held is no new press of up.
+    keys.hold([up], 3)
+    keys.hold([up, 'ArrowRight'], 60)
+    expect([sim.player.climb, sim.player.y + sim.player.h]).toEqual([true, TILE])
+  })
+
+  it('without a direction a new press climbs on, below the top; on the last rung it jumps', () => {
+    const sim = grabbed()
+    const keys = player(sim)
+    keys.hold(['ArrowUp'], 6)
+    keys.hold([], 3)
+    const y = sim.player.y
+    keys.hold(['ArrowUp'], 4)
+    expect([sim.player.climb, sim.player.y]).toEqual([true, y - 4 * CLIMB_SPEED])
+    keys.hold(['ArrowUp'], 60)
+    expect([sim.player.climb, sim.player.y + sim.player.h]).toEqual([true, TILE])
+    keys.hold([], 3)
+    keys.hold(['ArrowUp'], 1)
+    expect(sim.player.climb).toBe(false)
+    expect([Math.sign(sim.player.vy), sim.player.vx]).toEqual([-1, 0])
+  })
+
+  it('with down held it never throws him off, with or without a direction', () => {
+    for (const extra of [[], ['ArrowRight']]) {
+      const sim = grabbed()
+      const keys = player(sim)
+      keys.hold(['ArrowUp'], 60)
+      keys.hold(['ArrowDown', ...extra], 3)
+      keys.hold(['ArrowDown', 'ArrowUp', ...extra], 3)
+      expect(sim.player.climb).toBe(true)
+    }
+  })
+
+  it('left and right together are no direction', () => {
+    const sim = grabbed()
+    const keys = player(sim)
+    keys.hold(['ArrowLeft', 'ArrowRight'], 3)
+    keys.hold(['ArrowLeft', 'ArrowRight', 'ArrowUp'], 3)
+    expect(sim.player.climb).toBe(true)
   })
 })
