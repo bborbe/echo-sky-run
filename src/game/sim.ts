@@ -245,6 +245,22 @@ export interface BossHook {
    * a boss that does not implement it is a boss whose phase can only be reached by playing.
    */
   setPhase?(index: number): void
+  /**
+   * FISTS: the shell holds the fight while the entrance plays and advances it with this verb, one
+   * call per fixed step. `skip` ends it at once (any key). A boss without it has no entrance.
+   */
+  entranceStep?(skip: boolean): void
+  /** FISTS: start the short clear ending after the winning hit. */
+  beginEnding?(): void
+  /** FISTS: advance the clear ending one fixed step; true while it still shows. */
+  stepEnding?(): boolean
+  /** FISTS: the player's reduced-motion setting — no tremble, no turning key. */
+  setReducedMotion?(on: boolean): void
+  /**
+   * True when the level's goal flag must not be drawn (FISTS: the goal tile sits in the sky and the
+   * pole would hang half in view at the ceiling). The drawing only; the tile still exists.
+   */
+  readonly hidesGoal?: boolean
 }
 
 /** The velocity a boss's `bump` gives Pip when a landing is pushed off instead of hurting him. */
@@ -261,6 +277,13 @@ export interface BossSprite {
   readonly y: number
   readonly w: number
   readonly h: number
+  /** Frame index into the animation, 0 when absent. */
+  readonly frame?: number
+  /** True to draw the frame mirrored (the FISTS right fist and its thumb). */
+  readonly flip?: boolean
+  /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
+  readonly ax?: number
+  readonly ay?: number
 }
 
 /**
@@ -293,6 +316,14 @@ export interface BossStatus {
   readonly clonks?: number
   /** FISTS: why the last clang or clonk happened, or null before the first. */
   readonly lastBump?: 'lamp-dark' | 'body' | null
+  /** FISTS: the entrance is still playing; the shell holds the fight until it ends. */
+  readonly entrance?: boolean
+  /** FISTS: frames into the entrance, 0 while it has not started or after it ended. */
+  readonly entranceFrame?: number
+  /** FISTS: frames into the clear ending, -1 when it is not playing. */
+  readonly endingFrame?: number
+  /** True when the boss raises its own hit cue (FISTS); the shell then skips the Baron's `baron-hit`. */
+  readonly ownHitSound?: boolean
 }
 
 /** No rules: the shipped behaviour every level and the autopilot expect. */

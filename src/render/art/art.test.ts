@@ -79,6 +79,8 @@ const MOVING = new Set([
   'baron-phase-3',
   'baron-hit',
   'baron-recovery',
+  'fists-key',
+  'fists-body',
 ])
 
 /** Two frames of a moving animation must differ by more than a stray pixel. */
