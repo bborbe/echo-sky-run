@@ -217,6 +217,8 @@ export interface ForceRider {
    * him sideways too, though `grounded` is not set until his own step runs.
    */
   caught: Echo | null
+  /** The Echo Pip stood on before the force pass, or null: a Pip already standing on one is not caught. */
+  standingOn: Echo | null
   /** Total horizontal distance forces carried Pip this frame. */
   dx: number
   /** On the jump frame, the horizontal drift a sideways force offers (0 when none). */
@@ -323,7 +325,8 @@ function moveEcho(
  * level) to above them, and he is not rising faster than the Echo. He is lifted onto it unless a
  * ceiling blocks him, and then the Echo stops at his feet instead — he is never dropped through it.
  * A Pip already lower than the top before the move is not pulled up, a Pip on cargo or climbing is
- * never caught, and once one Echo has carried him this frame another does not. On the jump frame
+ * never caught, one already standing on another Echo is left on it, and once one Echo has carried
+ * him this frame another does not. On the jump frame
  * (`jumpOnly`) the catch only stops the Echo under a ceiling: with room above it is an ordinary jump
  * and he is not carried.
  */
@@ -337,7 +340,19 @@ function catchRisingPip(
 ): void {
   if (ride.onCargo || p.climb) return
   if (ride.carrier !== null && ride.carrier !== echo) return
-  if (p.x + PLAYER_W <= echo.x + EPS || p.x >= echo.x + echo.w - EPS) return
+  // A Pip who already stands on another Echo is not caught: an Echo just below it would take him
+  // over and leave him under the one he stood on when the older one dies.
+  if (ride.standingOn !== null && ride.standingOn !== echo) return
+  // The span he covers this frame, stopped by a wall or a solid: the Echo is caught when it lies
+  // under it, so a Pip crossing the Echo's edge in the frame of the rise is caught too — but one
+  // running away leaves it behind, and one a wall stops before it never reaches it.
+  CARRY_BOX.x = p.x
+  CARRY_BOX.y = p.y
+  CARRY_BOX.h = p.h
+  const reach = moveBox(CARRY_BOX, p.vx, 0, map, NO_BOXES, ride.solids).x - p.x
+  const left = p.x + Math.min(0, reach)
+  const right = p.x + Math.max(0, reach) + PLAYER_W
+  if (right <= echo.x + EPS || left >= echo.x + echo.w - EPS) return
   const feet = p.y + p.h
   if (feet > beforeY + RIDE_EPS || feet <= echo.y + RIDE_EPS) return
   // Rising faster than the Echo, he leaves it behind on his own. Judged by the height he gains this
