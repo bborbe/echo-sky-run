@@ -158,9 +158,9 @@ const PREVIEW_WARP_ROUTE: readonly RouteWaypoint[] = [
 ]
 
 describe('the preview hides the goal of a level whose boss hides it', () => {
-  it('reads hideGoal off the level rules before dropping the boss: 1-B hides it, 2-B and 4-B keep theirs', () => {
+  it('reads hideGoal off the level rules before dropping the boss: 1-B and 2-B hide it, 4-B keeps its own', () => {
     const runner = makeRunner()
-    for (const [id, hidden] of [['1-B', true], ['2-B', false], ['4-B', false]] as const) {
+    for (const [id, hidden] of [['1-B', true], ['2-B', true], ['4-B', false]] as const) {
       runner.focus(level(id))
       expect(runner.current()?.hideGoal, id).toBe(hidden)
       // The preview still runs with no boss in it.

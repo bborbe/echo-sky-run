@@ -6,16 +6,22 @@
 
 export const LEVEL_4_1_REPLAY = {
   /** Per-frame input, RLE-encoded as `<count>x<code>` runs. */
-  inputs: '186xb,1xf,56xb,1xr,1x8,46xb,8x9,80x8,1xf,45xb',
+  inputs: '1x0,60x1,14xw,1x1,13xw,1x1,1xw,1x1,1x0,1x1,1x6,23x2,1xg,18x0,120x1,1xC,19xy,24xw,37x1,10xw,1x1,9xw,1x1,1xw,1x0,1x1,1x7,29x3,57x1,1x7,13x3,79x1,24xw,1x1,1xw,1x1,1x0,1x1,1x6,23x2,1xg,50x0,32xw,38x1,16xw,1x1,1x0,1xw,1x6,23x2,1xg,82x0,220x1,16xw,1x1,11xw,1x1,1x0,1x1,81x0,1x6,23x2,1xg,86x0,208x1,17xw,1x1,9xw,1x1,1xw,1x0,1x1,182x0,1x7,23x3,1xh,148x0,19xw,1xC,11xy,34x1,15xw,1x1,1xw,2x1,1xw,2x1,1xw,1x1,2xw,2x1,1xw,1x1,1xw,1x1,1xw,1x1,1xw,1x1,2xw,2x1,1xw,1x1,1xw,1x1,1xw,1x1,1xw,1x1,2xw,2x1,1xw,1x1,1xw,1x1,1xw,1x1,1xw,1x1,2xw,2x1,1xw,3x1,1xw,1x1,1xw,1x0,1xw,1xC,17xy,12x3,7x1,1x7,29x3,121x1,23xw,1x0,1x1,1x7,19x3,139x1,23xw,1x1,1xw,1x0,1x1,1x6,23x2,1xg,114x0,81x1',
   /** Frames the recorded run took to touch the flag. */
-  frames: 425,
+  frames: 2636,
   /** The exact state on the frame the flag was touched — a physics change must move all of it. */
   finish: {
-    x: 1556,
-    y: 118,
-    vx: 0,
-    vy: 4,
+    x: 2325.90625,
+    y: 134,
+    vx: 2.25,
+    vy: 0,
     score: 0,
     deaths: 0,
   },
+  /** The frame each declared section bound was crossed at — the per-section checkpoints. */
+  sections: [
+    { index: 0, bound: 880, frame: 921 },
+    { index: 1, bound: 1456, frame: 1466 },
+    { index: 2, bound: 1984, frame: 2319 },
+  ],
 } as const

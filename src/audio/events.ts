@@ -8,7 +8,7 @@
 import { CRATE_CRAB_WINDUP_F, glowBatCrashed, HOOK_GULL_DIVE_F } from '../game/enemies.ts'
 import { COIN_FLIES_F } from '../game/glow-well.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT } from '../game/props.ts'
-import { warpReady, type SimInput, type SimState } from '../game/sim.ts'
+import { warpReady, type BossStatus, type SimInput, type SimState } from '../game/sim.ts'
 import { switchPressed } from '../game/switches.ts'
 import type { Echo } from '../echo/echo.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, type TimedDoor } from '../game/timed-door.ts'
@@ -331,6 +331,23 @@ export class SoundWatcher {
     return this.way === undefined ? null : wayHolder(this.way, sim.enemies.enemies, sim.field.echoes, sim.player)
   }
 
+  /** The fist going up, the slam, the lamp coming back on, and the stages of rounds 2 and 3. */
+  private fistsStages(sim: SimState, boss: BossStatus, out: SoundEvent[]): void {
+    if (boss.telegraph === 'announce' && this.fistsPhase !== 'announce') out.push('fists-fist-up')
+    if (boss.telegraph === 'slam' && this.fistsPhase !== 'slam') out.push('fists-slam')
+    if (!this.fistsLampLit && boss.lampLit === true && this.fistsHp > 0) out.push('fists-lamp-on')
+    // Rounds 2 and 3: each stage speaks as it begins, and he is heard running up before he runs.
+    if (boss.telegraph !== this.fistsPhase) {
+      const cue = FISTS_STAGE_SOUND[boss.telegraph ?? '']
+      if (cue !== undefined) out.push(cue)
+    }
+    // Both fists going up for the clap sound as one does in round 1, again when a new Echo starts it over.
+    if ((boss.claps ?? 0) > this.fistsClaps) out.push('fists-fist-up')
+    if ((boss.steps ?? 0) > this.fistsSteps) out.push('fists-step')
+    // The hit that ends a round winds him up for the next one; the last one is the fall's.
+    if (boss.phase > this.fistsRound && sim.boss?.defeated() !== true) out.push('fists-change')
+  }
+
   /** The sounds the step raised. Call it right after `stepSim`, with the same input. */
   after(sim: SimState, input: SimInput): readonly SoundEvent[] {
     const out = this.events
@@ -356,7 +373,10 @@ export class SoundWatcher {
       // only ever matched a 240 f Echo, so with the 360 f assist an accepted placement played the
       // refusal cue. Counting before/after is right for every lifetime the game can place.
       // With a warp on offer the press is the start of a hold, not a refused placement.
-      if (input.echoPressed) {
+      // While the boss carries Pip (the ferry's steam flight) no key counts, so the Echo key neither
+      // places nor refuses.
+      const carried = sim.boss !== null && sim.boss.status().carrying === true
+      if (input.echoPressed && !carried) {
         if (sim.field.echoes.length > this.echoes) out.push('echo-place')
         else if (!this.warpReady) out.push('echo-refuse')
       }
@@ -463,27 +483,18 @@ export class SoundWatcher {
     if (sim.boss !== null) {
       const boss = sim.boss.status()
       if (boss.clangs !== undefined) {
-        if (boss.hitsLanded > this.fistsHits) out.push('fists-hit')
+        if (boss.cue === undefined && boss.hitsLanded > this.fistsHits) out.push('fists-hit')
         if (boss.clangs > this.fistsClangs) out.push('fists-clang')
         if ((boss.clonks ?? 0) > this.fistsClonks) out.push('fists-clonk')
-        if (boss.telegraph === 'announce' && this.fistsPhase !== 'announce') out.push('fists-fist-up')
-        if (boss.telegraph === 'slam' && this.fistsPhase !== 'slam') out.push('fists-slam')
-        if (!this.fistsLampLit && boss.lampLit === true && this.fistsHp > 0) out.push('fists-lamp-on')
-        // Rounds 2 and 3: each stage speaks as it begins, and he is heard running up before he runs.
-        if (boss.telegraph !== this.fistsPhase) {
-          const cue = FISTS_STAGE_SOUND[boss.telegraph ?? '']
-          if (cue !== undefined) out.push(cue)
-        }
-        // Both fists going up for the clap sound as one does in round 1, again when a new Echo starts it over.
-        if ((boss.claps ?? 0) > this.fistsClaps) out.push('fists-fist-up')
-        if ((boss.steps ?? 0) > this.fistsSteps) out.push('fists-step')
-        // The hit that ends a round winds him up for the next one; the last one is the fall's.
-        if (boss.phase > this.fistsRound && !sim.boss.defeated()) out.push('fists-change')
+        // A boss that names its own sound has said it all; a landing in the wrong place sounds the same on every one.
+        if (boss.cue !== undefined) {
+          if (boss.cue !== null) out.push(boss.cue)
+        } else this.fistsStages(sim, boss, out)
       }
     }
 
     // FISTS has its own fanfare, later: when his works go off in the fall (`fistsFallCue`).
-    if (!this.goal && sim.goalReached && sim.boss?.beginEnding === undefined) out.push('goal')
+    if (!this.goal && sim.goalReached && (sim.boss?.beginEnding === undefined || sim.boss.status().bossX === undefined)) out.push('goal')
     return out
   }
 }

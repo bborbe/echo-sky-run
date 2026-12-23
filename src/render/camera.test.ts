@@ -217,3 +217,50 @@ describe('camera framing on a climb', () => {
     expect(feetOnScreen(camera, 2000)).toBe(VIEW_H - CAMERA_MARGIN_Y)
   })
 })
+
+describe('the shift over to the right', () => {
+  const W = 400 * TILE
+  const H = 14 * TILE
+  const px = 100 * TILE
+  const keepRight = px + 300
+
+  it('does not carry into the next run or across a respawn', () => {
+    const cam = new Camera()
+    cam.setViewWidth(398)
+    const plain = new Camera()
+    plain.setViewWidth(398)
+    for (let f = 0; f < 60; f++) {
+      cam.update(px, 100, 14, W, H, 0, true, 1, undefined, keepRight)
+      plain.update(px, 100, 14, W, H, 0, true, 1)
+    }
+    expect(cam.x).toBeGreaterThan(plain.x)
+
+    // The shift is gone at once, without the glide back, and the view's height does not jump: from
+    // 30 px further down it glides, on a restart as on a respawn.
+    const y = cam.y
+    cam.resetShift()
+    cam.update(px, 130, 14, W, H, 0, true, 1)
+    plain.update(px, 130, 14, W, H, 0, true, 1)
+    expect([cam.x, cam.y]).toEqual([plain.x, plain.y])
+    expect(Math.abs(cam.y - y)).toBeLessThan(15)
+  })
+})
+
+describe('a line that stays in the picture', () => {
+  /** The view's top after Pip has gone up to `top` and come back down to `then`. */
+  const viewAt = (tops: readonly number[], keepY?: number): number[] => {
+    const camera = new Camera()
+    camera.setViewWidth(398)
+    camera.update(600, 294, 26, 3136, 384, 0, true, 1, keepY)
+    return tops.map((top) => {
+      camera.update(600, top, 26, 3136, 384, 0, false, 1, keepY)
+      return camera.y
+    })
+  }
+
+  it('follows him up only until the line lies at its bottom edge, then only to keep him under its top', () => {
+    expect(viewAt([294, 200, 160, 124, 160, 200], 344)).toEqual([160, 152, 120, 108, 120, 120])
+    // Without the line the view goes up with him and stays there.
+    expect(viewAt([294, 200, 160, 124, 160, 200])).toEqual([160, 152, 112, 76, 76, 76])
+  })
+})

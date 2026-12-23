@@ -432,7 +432,7 @@ describe('the lamplit place for the ghost', () => {
     expect(lamp).toBeDefined()
   })
 
-  it('is the only one: nothing amber stands on the floor of the shaft, where a ghost is refused', () => {
+  it('is the only one: nothing amber stands on the floor of the shaft, where a ghost is refused or keeps the guard over it', () => {
     expect(KIT.ghostSpots).toHaveLength(1)
     const inShaft = KIT.decor!.filter((d) => d.kind === 'crystals' && d.floorRow === C.floor4 && d.col >= C.shaft4 && d.col < C.out4)
     expect(inShaft).toEqual([])
@@ -625,13 +625,19 @@ describe('the room', () => {
     expect(signLineDone(findTestRoom(ID), gone * TILE, [])).toBe(true)
   })
 
-  it('is asked for by this room alone, and in part by 3-4, of all levels and test rooms', () => {
+  it('is asked for by this room and by shipped 3-3, in part by 3-4, and by nothing else of all levels and test rooms', () => {
     // 3-4 has the same slime, the same lamplit floor for a ghost, and light in its gap; its own test holds the list.
     const shared = (id: string, ask: keyof PrismKit): boolean => id === 'test-cathedral' && (ask === 'liveSlimes' || ask === 'airs' || ask === 'ghostSpots')
     const asks: (keyof PrismKit)[] = ['liveSlimes', 'guards', 'weightGates', 'plateWires', 'airs', 'ghostSpots', 'caption', 'leapBoards']
     const others: readonly (readonly [string, ArtKit | undefined])[] = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((e) => e.id !== ID).map((e) => [e.id, e.artKit])
     expect(others.length).toBeGreaterThan(20)
-    for (const [id, kit] of others) for (const ask of asks) if (!shared(id, ask)) expect((kit as PrismKit | undefined)?.[ask], `${id} ${ask}`).toBeUndefined()
+    // Shipped 3-3 is the room as a level: the same kit, every ask of it.
+    const shipped = LEVEL_CATALOGUE.find((level) => level.id === '3-3')?.artKit as PrismKit | undefined
+    expect(shipped).toEqual(KIT)
+    for (const [id, kit] of others) {
+      if (id === '3-3') continue
+      for (const ask of asks) if (!shared(id, ask)) expect((kit as PrismKit | undefined)?.[ask], `${id} ${ask}`).toBeUndefined()
+    }
     for (const ask of [...asks, 'gemCoins', 'bareShore'] as const) expect(KIT[ask], ask).toBeTruthy()
   })
 })

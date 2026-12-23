@@ -22,15 +22,21 @@ import { LEVEL_META as META_2_2 } from './level2-2.level.ts'
 import { LEVEL_2_2_PROFILE, level22RouteInputs } from './level2-2.route.ts'
 import { LEVEL_META as META_2_3 } from './level2-3.level.ts'
 import { LEVEL_2_3_PROFILE, level23RouteInputs } from './level2-3.route.ts'
+import { LEVEL_META as META_2_4 } from './level2-4.level.ts'
+import { LEVEL_2_4_PROFILE, level24RouteInputs } from './level2-4.route.ts'
 import { LEVEL_META as META_3_1 } from './level3-1.level.ts'
 import { LEVEL_3_1_PROFILE, level31RouteInputs } from './level3-1.route.ts'
 import { LEVEL_META as META_3_2 } from './level3-2.level.ts'
 import { LEVEL_3_2_PROFILE, level32RouteInputs } from './level3-2.route.ts'
+import { LEVEL_META as META_3_3 } from './level3-3.level.ts'
+import { LEVEL_3_3_PROFILE, level33RouteInputs } from './level3-3.route.ts'
+import { LEVEL_META as META_4_1 } from './level4-1.level.ts'
+import { LEVEL_4_1_PROFILE, level41RouteInputs } from './level4-1.route.ts'
 import { LEVEL_2_S_PROFILE } from './level2-S.route.ts'
 import { LEVEL_META as META_1_S } from './level1-S.level.ts'
 import { LEVEL_1_S_PROFILE } from './level1-S.route.ts'
 
-/** Every measured level: World 1's five, World 2's 2-1 to 2-3 and its set piece, and World 3's 3-1 and 3-2. */
+/** Every measured level: World 1's five, World 2's 2-1 to 2-4 and its set piece, World 3's 3-1 to 3-3, and World 4's 4-1. */
 export const FUN_LEVELS: readonly FunInput[] = [
   { id: '1-1', profile: LEVEL_1_1_PROFILE, declaredBounds: META_1_1.sectionBounds, inputs: level11RouteInputs() },
   { id: '1-2', profile: LEVEL_1_2_PROFILE, declaredBounds: META_1_2.sectionBounds, inputs: level12RouteInputs() },
@@ -40,7 +46,10 @@ export const FUN_LEVELS: readonly FunInput[] = [
   { id: '2-1', profile: LEVEL_2_1_PROFILE, declaredBounds: META_2_1.sectionBounds, inputs: level21RouteInputs() },
   { id: '2-2', profile: LEVEL_2_2_PROFILE, declaredBounds: META_2_2.sectionBounds, inputs: level22RouteInputs() },
   { id: '2-3', profile: LEVEL_2_3_PROFILE, declaredBounds: META_2_3.sectionBounds, inputs: level23RouteInputs() },
+  { id: '2-4', profile: LEVEL_2_4_PROFILE, declaredBounds: META_2_4.sectionBounds, inputs: level24RouteInputs() },
   { id: '2-S', profile: LEVEL_2_S_PROFILE },
   { id: '3-1', profile: LEVEL_3_1_PROFILE, declaredBounds: META_3_1.sectionBounds, inputs: level31RouteInputs() },
   { id: '3-2', profile: LEVEL_3_2_PROFILE, declaredBounds: META_3_2.sectionBounds, inputs: level32RouteInputs() },
+  { id: '3-3', profile: LEVEL_3_3_PROFILE, declaredBounds: META_3_3.sectionBounds, inputs: level33RouteInputs() },
+  { id: '4-1', profile: LEVEL_4_1_PROFILE, declaredBounds: META_4_1.sectionBounds, inputs: level41RouteInputs() },
 ]

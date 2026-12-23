@@ -138,7 +138,7 @@ const ART_KIT: PrismKit = {
   // Step 5's wire: from the plate through the floor's rock and up to the gate, in sight of both.
   plateWires: [{ door: C.gate5, points: [[83.5, 25], [83.5, 25.6], [94.5, 25.6], [94.5, 21]] }],
   // Step 4: wherever on this stretch he leaves his ghost, it keeps the guard away long enough. Not in the shaft: a
-  // ghost there is refused nearly everywhere, or holds him under the wall.
+  // ghost there is refused in its right half, and in its left half keeps the guard over the shaft.
   ghostSpots: [{ fromCol: 57.75, toCol: C.ledgeLast + 1, floorRow: C.ledge4, rows: 3 }],
   airs: [
     { fromCol: C.shaft4, toCol: C.shaft4 + 1, fromRow: 16, toRow: 24, light: 'up' },

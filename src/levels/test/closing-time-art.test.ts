@@ -725,6 +725,7 @@ describe('only a room that asks gets any of it', () => {
   // 3-3 and 3-4 ask for a few of the same things; their own tests hold the lists.
   const SHARED: Readonly<Record<string, readonly (keyof PrismKit)[]>> = {
     'test-reflections': ['gemCoins', 'bareShore'],
+    '3-3': ['gemCoins', 'bareShore'],
     'test-cathedral': ['clockDoors', 'slabWalls', 'gemCoins', 'shafts', 'bareShore'],
   }
 
@@ -748,7 +749,7 @@ describe('only a room that asks gets any of it', () => {
     const plain =
       'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;' +
       'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10'
-    for (const [id, kit] of [...others.filter(([id]) => id !== '3-2' && id !== 'test-reflections'), ['a level without a kit', undefined] as const]) expect(signLineStyle(kit), id).toBe(plain)
+    for (const [id, kit] of [...others.filter(([id]) => id !== '3-2' && id !== 'test-reflections' && id !== '3-3'), ['a level without a kit', undefined] as const]) expect(signLineStyle(kit), id).toBe(plain)
     // Shipped 3-2 says it as the caption of its board, exactly as the room does.
     expect(signLineStyle(LEVEL_CATALOGUE.find((level) => level.id === '3-2')?.artKit)).toBe(signLineStyle(KIT))
     // The last word on each property is the one that counts.

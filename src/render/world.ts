@@ -8,13 +8,14 @@
 
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
-import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, Stamp, WaterWheel } from '../levels/art-kit.ts'
+import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, gullAtHome, overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
 import type { NimbusField } from '../game/nimbus.ts'
 import type { Cargo, CargoSpec } from '../game/cargo.ts'
 import { gullSeaLine, signalLitF, type GullPlunge } from '../game/harbour-watch.ts'
+import { drawFerry, drawFerryHull, type FerryLook } from './ferry-draw.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
@@ -33,7 +34,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
-import { FAN_BLOW_F, FAN_STILL_F, fanDirection, fanTravel, eelPhase, eelStretchCells, flowDirection } from '../game/forces.ts'
+import { FAN_BLOW_F, FAN_STILL_F, eelPhase, eelStretchCells, fanDirection, fanTravel, findForceZones, flowDirection } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -95,8 +96,12 @@ import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
-import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
+import { PILE_WATERLINE, BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
 import { SAIL_FRAMES } from './art/harbour-ship.ts'
+import {
+  BLAST_F, DEPART_H, DEPART_STILL, DEPART_W, PUFF_F, PUFF_LIFE_F, PUFF_SIZE, PUFF_STEPS, SHIP_FIT,
+  blastAge, departAt, lampLit, puffMask, puffThere, shipReady,
+} from './art/departure.ts'
 import { hash, type KitGrid, NO_PAD, type Pad } from './art/kit-grid.ts'
 import { BELL_H, BELL_W, bellInk, stampLook } from './art/mill.ts'
 import {
@@ -118,7 +123,7 @@ import {
   waterfallGrid,
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
-import { HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, PRISM_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -132,6 +137,7 @@ import {
   PISTON_ROTOR_SWEEP_X,
   WINDMILL_SPIN_FRAMES,
 } from './art/props.ts'
+import { isTempest, tempestColours, tempestGrid } from './art/tempest.ts'
 import { tileMask, tileShape } from './art/tiles.ts'
 import { bake, paint, type Baked } from './atlas.ts'
 import type { NearMill } from './background.ts'
@@ -145,6 +151,7 @@ import { drawDoorWires } from './door-wire.ts'
 import { DOOR_BOARD_W, RoomArt } from './closing-draw.ts'
 import { drawCrystalWall, drawWallPosts } from './wall-draw.ts'
 import { drawRope } from './rope.ts'
+import { TempestArt, drawRiseBoard, drawTempestForce } from './tempest-draw.ts'
 import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
 
@@ -289,11 +296,24 @@ export interface WorldState {
    * ribbon is drawn in view space, not world space, so it stays whole at 4:3.
    */
   readonly fistsEntrance?: boolean
+  /** The ribbon that entrance hangs up; the Baron's when absent. */
+  readonly ribbon?: string
+  /** True while the boss's ending plays, with the fight over. */
+  readonly bossShows?: boolean
+  /** Where the view is while a boss shows himself far from Pip (`BossStatus.viewAt`), and how far it is over there. */
+  readonly viewAt?: number
+  readonly viewShare?: number
   /**
    * True when the level's goal flag must not be drawn (FISTS: the goal tile sits in the sky and its
    * pole would hang half in view at the ceiling). The tile still exists; only the drawing is hidden.
    */
   readonly hideGoal?: boolean
+  /** How far the golden evening has come (`BossStatus.dusk`); absent means day. */
+  readonly dusk?: number
+  /** A line in level px that the view keeps in the picture (`Camera.update`). */
+  readonly keepY?: number
+  /** An x in level px that the view keeps in the picture to Pip's right (`Camera.update`). */
+  readonly keepRight?: number
 }
 
 /** One sprite the fixture scene draws at a fixed world position, its box matching the baked frame. */
@@ -310,6 +330,9 @@ export interface FixtureSprite {
   /** For a sprite drawn between two points (a FISTS chain arm): the other end, in level px. */
   readonly ax?: number
   readonly ay?: number
+  /** As in `BossSprite`: its motion in the last step, and whether it goes behind the level. */
+  readonly dx?: number
+  readonly behind?: boolean
   /** How opaque it is drawn, 1 when absent. */
   readonly alpha?: number
 }
@@ -620,6 +643,17 @@ const DRAW_CONVEYOR: PropPainter = (ctx, cell, _frame, _state, palette = INK) =>
   for (let i = 0; i < 2; i++) {
     ctx.fillRect(cell.x + ((phase + i * 4) % TILE), cell.floor - TILE + 6, 3, 4)
   }
+}
+
+/** Whether a map has any of World 4's forces, asked once per map. */
+const MAPS_WITH_FORCES = new WeakMap<TileMap, boolean>()
+function hasForces(map: TileMap): boolean {
+  let known = MAPS_WITH_FORCES.get(map)
+  if (known === undefined) {
+    known = findForceZones(map).length > 0
+    MAPS_WITH_FORCES.set(map, known)
+  }
+  return known
 }
 
 /** A lane of air holds one streak every two tiles. */
@@ -1087,6 +1121,14 @@ const BOARD_PAINTS: Readonly<Record<ArtKit['name'], BoardPaint>> = {
     keySide: PRISM_PAINT.violet,
     arrow: PRISM_PAINT.roseDeep,
   },
+  'tempest-works': {
+    post: TEMPEST_TERRAIN.glassFrame,
+    postLit: TEMPEST_TERRAIN.trimLit,
+    face: TEMPEST_PAINT.dial,
+    seam: TEMPEST_PAINT.stack,
+    keySide: TEMPEST_TERRAIN.trim,
+    arrow: TEMPEST_PAINT.lampDeep,
+  },
 }
 
 /** The posts, planks and pictures of the Echo board; `key` is the button that leaves an Echo now. */
@@ -1217,6 +1259,10 @@ function drawRideBoard(
     ctx.drawImage(art.ride, lane + at + Math.round((art.platform.width - art.ride.width) / 2), floor - 5 - art.ride.height)
   }
 }
+
+/** A stern lamp's light, warmer than any lantern of the harbour. */
+const SHIP_LAMP = '#FFB43C'
+const puffColour = (ch: string): string => (ch === 'w' ? HARBOUR_PAINT.flagWhite : ch === 'c' ? HARBOUR_PAINT.canvasShade : HARBOUR_PAINT.rock)
 
 /** Frames a sail holds one step of the wind. */
 const SAIL_PACE_F = 8
@@ -1491,6 +1537,92 @@ function drawLureBoard(ctx: CanvasRenderingContext2D, x: number, base: number, a
   rect(P.arrow, net + 9, 11, 3, 7)
   for (let i = 0; i < 5; i++) rect(P.arrow, net + 10 - i, 6 + i, 1 + i * 2, 1)
   lay(art.climb, net + 10 - art.climb.width / 2, LURE_H - 6 - art.climb.height - at.pip * 24)
+}
+
+interface DepartArt {
+  readonly idle: HTMLCanvasElement
+  readonly leap: HTMLCanvasElement
+  readonly still: HTMLCanvasElement
+  readonly platform: HTMLCanvasElement
+  readonly puffs: readonly HTMLCanvasElement[]
+}
+/** The dark line of a painted board: its keys' edges, and the ship and dock on this one. */
+const BOARD_DARK = '#4A5878'
+/** The board's floor line, its water line and the Echo's height over the floor, in px. */
+const DEPART_FLOOR = 51
+const DEPART_WATER = 58
+const DEPART_UP = 20
+/** Where he stands on the dock, how far he goes, her stern before she sails, and how far she goes. */
+const DEPART_PIP = { x: 16, way: 94 } as const
+const DEPART_SHIP = { x: 46, way: 45, w: 38 } as const
+
+/**
+ * How to catch a ship that leaves, in one moving picture: he leaps off the dock and she casts off on the same
+ * frame, a fast Echo carries him after her, he stands still on it until he is over her deck, and drops. `frame` is
+ * null for a player who wants no motion: he then stands over her deck, with the arrow down to it.
+ */
+function drawDepartureBoard(ctx: CanvasRenderingContext2D, x: number, base: number, post: number, art: DepartArt, frame: number | null, P: BoardPaint): void {
+  const y = base - post - DEPART_H
+  const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
+    ctx.fillStyle = colour
+    ctx.fillRect(x + Math.round(rx), y + Math.round(ry), Math.round(w), h)
+  }
+  const H = HARBOUR_PAINT
+  for (const px of [14, DEPART_W - 18]) {
+    rect(P.post, px, -3, 4, DEPART_H + post + 3)
+    rect(P.postLit, px, -3, 1, DEPART_H + post + 3)
+  }
+  rect(P.post, 0, 0, DEPART_W, DEPART_H)
+  rect(P.postLit, 0, 0, DEPART_W, 1)
+  rect(P.face, 3, 3, DEPART_W - 6, DEPART_H - 6)
+  const at = departAt(frame ?? DEPART_STILL)
+  // The water, and the dock he leaves.
+  rect(H.water, 3, DEPART_WATER, DEPART_W - 6, DEPART_H - 3 - DEPART_WATER)
+  rect(H.waterLit, 3, DEPART_WATER, DEPART_W - 6, 1)
+  rect(BOARD_DARK, 3, DEPART_FLOOR, 27, 2)
+  rect(H.wood, 3, DEPART_FLOOR + 2, 27, 4)
+  rect(H.pileShade, 20, DEPART_FLOOR + 6, 4, 8)
+  // The ship: her steam blows back, and her wake shows how far she has gone.
+  const sx = DEPART_SHIP.x + Math.round(at.ship * DEPART_SHIP.way)
+  const moving = at.ship > 0
+  if (moving) {
+    // An arrow in the water, from her berth to where she is now.
+    const bow = sx + DEPART_SHIP.w - 12
+    rect(H.flagWhite, DEPART_SHIP.x, DEPART_WATER + 4, bow - DEPART_SHIP.x, 2)
+    for (let i = 0; i < 4; i++) rect(H.flagWhite, bow + i, DEPART_WATER + 1 + i, 1, 8 - i * 2)
+  }
+  // Under way one puff is left of it, so it never hides who flies over her.
+  for (let i = 0; i < (moving ? 1 : 3); i++) {
+    const puff = art.puffs[i]
+    const back = moving ? 5 : 1 + i * 2
+    ctx.drawImage(puff, x + sx + 14 - back - Math.floor(PUFF_SIZE / 2), y + DEPART_FLOOR - 17 - i * 5 - Math.floor(PUFF_SIZE / 2))
+  }
+  rect(BOARD_DARK, sx + 11, DEPART_FLOOR - 16, 7, 10)
+  rect(H.flagCoral, sx + 11, DEPART_FLOOR - 12, 7, 3)
+  rect(P.post, sx + 7, DEPART_FLOOR - 7, 21, 7)
+  for (let i = 0; i < 3; i++) rect(H.pane, sx + 10 + i * 6, DEPART_FLOOR - 5, 3, 3)
+  for (let v = 0; v < 9; v++) rect(v === 1 ? H.flagWhite : BOARD_DARK, sx + (v >> 2), DEPART_FLOOR + v, DEPART_SHIP.w - (v >> 2) - v, 1)
+  // His way so far, as the trail of a fast Echo.
+  const floor = DEPART_FLOOR - at.up * DEPART_UP
+  const px = DEPART_PIP.x + at.pip * DEPART_PIP.way
+  const ex = DEPART_PIP.x + at.echo * DEPART_PIP.way
+  const line = DEPART_FLOOR - DEPART_UP
+  if (at.echoThere) {
+    const from = DEPART_PIP.x + 0.12 * DEPART_PIP.way - 6
+    for (let i = 0; i < 3; i++) rect(P.arrow, from + i * 5, line - 2 - i * 5, Math.max(0, ex - art.platform.width / 2 - 3 - from - i * 5), 1)
+    ctx.drawImage(art.platform, x + Math.round(ex - art.platform.width / 2), y + line)
+    if (at.up < 0.98) ctx.drawImage(art.still, x + Math.round(ex - art.still.width / 2), y + line + 1 - art.still.height)
+  }
+  // Over her deck: down here.
+  if (at.pip === 1 && at.up > 0.2) {
+    const tip = DEPART_FLOOR - 2
+    rect(BOARD_DARK, ex - 3, tip - 14, 7, 9)
+    for (let i = 0; i < 7; i++) rect(BOARD_DARK, ex - i, tip - i, 1 + i * 2, 1)
+    rect(H.flagGilt, ex - 2, tip - 13, 5, 8)
+    for (let i = 0; i < 5; i++) rect(H.flagGilt, ex - i, tip - 1 - i, 1 + i * 2, 1)
+  }
+  const pip = at.airborne ? art.leap : art.idle
+  ctx.drawImage(pip, x + Math.round(px - pip.width / 2), y + Math.round(floor) + (at.up === 1 ? 1 : 0) - pip.height)
 }
 
 /**
@@ -1807,7 +1939,9 @@ export function kitGrid(
     ? { grid: harbourGrid(map, kit, pad), colours: harbourColours(palette) }
     : isPrism(kit)
       ? { grid: prismGrid(map, kit, pad), colours: prismColours(palette) }
-      : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
+      : isTempest(kit)
+        ? { grid: tempestGrid(map, kit, pad), colours: tempestColours(palette) }
+        : { grid: meadowGrid(map, kit, pad), colours: meadowColours(palette) }
 }
 
 /** The glow round something that shines, as wide as `r` and fading to nothing at its rim. */
@@ -1902,6 +2036,13 @@ export class WorldPainter {
   private board: BoardArt | null = null
   private leapBoard: LeapBoardArt | null = null
   private lureArt: LureArt | undefined
+  private departArt: DepartArt | undefined
+  /** The steps of a puff of steam. Baked on first use. */
+  private puffs: readonly HTMLCanvasElement[] | null = null
+  /** The frame each departing ship got ready on, by her place in the kit's list; -1 while she lies at rest. */
+  private readonly readyAt: number[] = []
+  /** The last frame each of them moved on, so that her steam stands over her again once she lies still. */
+  private readonly movedAt: number[] = []
   /** The harbour's bell buoy, its lamp dark. Baked on first use. */
   private buoy: HTMLCanvasElement | null = null
   /** The harbour's sails, each with one canvas per step of the wind. Baked on first use. */
@@ -1939,6 +2080,10 @@ export class WorldPainter {
    * nothing here.
    */
   private readonly frameLookup: FrameLookup = (name, index, facing) => this.frame(name, index, facing)
+  private readonly moved = { name: '', x: 0, y: 0, w: 0, h: 0 } as { -readonly [K in keyof FixtureSprite]: FixtureSprite[K] }
+  /** The first row under the foam of the piers' piles, for a kit with piers. */
+  private readonly waterline: number | null
+  private readonly ferry: { -readonly [K in keyof FerryLook]: FerryLook[K] }
   /** Painted glyph canvases per ink, so a text line costs one drawImage per glyph, not a repaint. */
   private readonly glyphs = new Map<string, Map<string, HTMLCanvasElement>>()
   /**
@@ -1951,6 +2096,10 @@ export class WorldPainter {
   private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
   /** What a Prism Hollow room's own kit adds to the shared look; null in every other kit. */
   private readonly room: RoomArt | null
+  /** The level's row of pixels at the top of the view this frame. */
+  private viewTop = 0
+  /** The moving parts of a Tempest Works level; null in every other kit. */
+  private readonly tempest: TempestArt | null
 
   constructor(palette: Palette = INK, kit?: ArtKit, sprites: Sprites = bakeSprites(palette)) {
     this.palette = palette
@@ -1959,7 +2108,11 @@ export class WorldPainter {
     this.atlas = sprites.atlas
     this.rings = sprites.rings
     this.spawnRings = sprites.spawnRings
+    const piles = isHarbour(kit) ? kit.decor?.find((d) => d.kind === 'piles') : undefined
+    this.waterline = piles?.kind === 'piles' ? (piles.row + 1) * TILE + (piles.drop ?? PILE_WATERLINE) + 2 : null
+    this.ferry = { frame: this.frameLookup, palette, clock: null, tick: 0, dusk: 0, pipX: 0, pipY: 0, top: 0 }
     this.room = isPrism(kit) ? new RoomArt(kit, palette, this.frameLookup) : null
+    this.tempest = isTempest(kit) ? new TempestArt(kit, palette) : null
   }
 
   /**
@@ -1969,6 +2122,7 @@ export class WorldPainter {
    */
   draw(ctx: CanvasRenderingContext2D, viewW: number, camX: number, camY: number, state: WorldState): void {
     const juice = state.juice
+    this.viewTop = Math.floor(camY)
     // Draw between the last two fixed steps, so a display faster than 60 Hz does not judder.
     const px = state.prevX + (state.player.x - state.prevX) * state.alpha
     const py = state.prevY + (state.player.y - state.prevY) * state.alpha
@@ -2003,7 +2157,11 @@ export class WorldPainter {
     this.room?.drawBehind(ctx, state, juice.reducedMotion)
     if (state.wells !== undefined) this.drawWellsBehind(ctx, state.wells, kitFrames)
     if (isHarbour(this.kit)) this.drawSails(ctx, viewW, camX, camY, this.kit, kitFrames)
+    // A ferry on her way to another berth passes behind the piers and walls, boiler and all.
+    this.drawCargo(ctx, camY, state, true)
+    this.drawBossSprites(ctx, camY, state, true)
     this.drawLevel(ctx, state.map, viewW, camX)
+    this.tempest?.draw(ctx, state.map, viewW, camX, state.frames, juice.reducedMotion)
     if (state.timedDoors !== undefined && this.room?.drawWires(ctx, state, juice.reducedMotion) !== true) drawDoorWires(ctx, state.timedDoors, state.switches, state.frames, this.palette)
     if (isPrism(this.kit)) {
       this.drawLights(ctx, viewW, camX, this.kit, kitFrames, 0.2, 'lighter')
@@ -2014,7 +2172,10 @@ export class WorldPainter {
       this.drawBuoys(ctx, viewW, camX, this.kit, state)
       this.drawSignals(ctx, viewW, camX, this.kit, state)
     }
-    if (isHarbour(this.kit)) this.drawLureBoards(ctx, viewW, camX, this.kit, juice.reducedMotion ? null : state.frames)
+    if (isHarbour(this.kit)) {
+      this.drawLureBoards(ctx, viewW, camX, this.kit, juice.reducedMotion ? null : state.frames)
+      this.drawDepartureBoards(ctx, viewW, camX, this.kit, juice.reducedMotion ? null : state.frames)
+    }
     if (this.kit !== undefined) this.drawMovers(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
     if (meadow !== undefined) {
       this.drawWater(ctx, meadow, juice.reducedMotion ? 0 : state.frames)
@@ -2029,7 +2190,11 @@ export class WorldPainter {
       this.drawGuardedWay(ctx, viewW, camX, camY, meadow, state)
     }
     this.drawProps(ctx, viewW, camX, state)
-    this.drawCargo(ctx, camY, state)
+    this.drawCargo(ctx, camY, state, false)
+    if (isHarbour(this.kit)) {
+      this.drawDepartures(ctx, viewW, camX, this.kit, state)
+      this.drawBeamsOver(ctx, viewW, camX, this.kit, state.map)
+    }
     if (state.wells !== undefined) {
       for (const well of state.wells) {
         drawTreasure(ctx, well, this.palette, kitFrames)
@@ -2037,7 +2202,8 @@ export class WorldPainter {
       }
     }
     this.drawBlocks(ctx, state)
-    this.drawBossSprites(ctx, state)
+    this.drawBossSprites(ctx, camY, state, false)
+    if (state.dusk !== undefined && state.dusk > 0) this.drawDuskLight(ctx, viewW, camX, camY, state.dusk)
     this.drawFixture(ctx, state)
     for (const mushroom of state.mushrooms) this.drawMushroom(ctx, mushroom)
     this.room?.drawUnderEnemies(ctx, state, juice.reducedMotion)
@@ -2313,14 +2479,24 @@ export class WorldPainter {
 
   /**
    * The moving cargo, hung from a cable out of the view, and the ships. Drawn between its last two steps like Pip, so
-   * a rider and his deck never shiver against each other.
+   * a rider and his deck never shiver against each other. `passing` picks the ships between two berths or the rest.
    */
-  private drawCargo(ctx: CanvasRenderingContext2D, camY: number, state: WorldState): void {
+  private drawCargo(ctx: CanvasRenderingContext2D, camY: number, state: WorldState, passing: boolean): void {
     if (state.cargo === undefined) return
     for (const c of state.cargo) {
+      if (c.passing !== passing) continue
+      const alpha = state.cargoAlpha ?? state.alpha
+      const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
+      const deck = Math.round(c.prevY + (c.y - c.prevY) * alpha)
+      if (c.spec.look === 'ship' && c.spec.berths !== undefined) {
+        // The ship with berths is the Ferrier himself: his fight draws him, and a still without it his hull.
+        if (state.bossSprites === undefined) drawFerryHull(ctx, x, deck, this.ferryLook(state, camY))
+        continue
+      }
       let art = this.cargoArt.get(c.spec)
+      const build = this.buildOf(state.cargo.indexOf(c))
       if (art === undefined) {
-        const grid = cargoGrid(c.spec)
+        const grid = cargoGrid(c.spec, build)
         art = document.createElement('canvas')
         art.width = grid.w
         art.height = grid.h
@@ -2329,13 +2505,177 @@ export class WorldPainter {
         this.putGrid(actx, grid, harbourColours(this.palette))
         this.cargoArt.set(c.spec, art)
       }
-      const alpha = state.cargoAlpha ?? state.alpha
-      const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
-      const y = Math.round(c.prevY + (c.y - c.prevY) * alpha) - SLING_H
-      ctx.fillStyle = HARBOUR_PAINT.iron
-      if (c.spec.look !== 'ship' && y > camY) ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
+      const y = deck - (build === undefined ? SLING_H : SHIP_FIT[build].over)
+      if (c.spec.look !== 'ship' && c.spec.finish === 'ferry') this.drawCargoChain(ctx, x + Math.round(c.w / 2), camY, y)
+      else if (c.spec.look !== 'ship' && y > camY) {
+        ctx.fillStyle = HARBOUR_PAINT.iron
+        ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
+      }
       ctx.drawImage(art, x, y)
       this.drawNetsOver(ctx, state.map, x, x + art.width, y + art.height)
+    }
+  }
+
+  /** The ferry line's cargo hangs on a chain: links seen flat and edge on by turns, counted up from the hook. */
+  private drawCargoChain(ctx: CanvasRenderingContext2D, x: number, top: number, hook: number): void {
+    for (let y = hook - 5, i = 0; y > top - 6; y -= 5, i++) {
+      ctx.fillStyle = HARBOUR_PAINT.iron
+      if (i % 2 === 1) ctx.fillRect(x - 1, y, 2, 6)
+      else {
+        ctx.fillRect(x - 3, y, 6, 6)
+        ctx.fillStyle = HARBOUR_PAINT.ironLit
+        ctx.fillRect(x - 3, y, 2, 5)
+        ctx.clearRect(x - 1, y + 2, 2, 2)
+      }
+    }
+  }
+
+  /** The low sun on all that stands in the level so far: docks, cargo and ferry, but not Pip and his Echo. */
+  private drawDuskLight(ctx: CanvasRenderingContext2D, viewW: number, camX: number, camY: number, dusk: number): void {
+    ctx.globalCompositeOperation = 'source-atop'
+    ctx.globalAlpha = 0.17 * dusk
+    ctx.fillStyle = DUSK_LIGHT
+    ctx.fillRect(camX, camY, viewW, VIEW_H)
+    // What is baked under the piers' waterline is their reflection in the water of the day.
+    ctx.globalAlpha = 0.8 * dusk
+    ctx.fillStyle = DUSK_WATER
+    if (this.waterline !== null) ctx.fillRect(camX, this.waterline, viewW, camY + VIEW_H - this.waterline)
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-over'
+  }
+
+  /** How the ship at place `index` of the cargo is built; undefined for a plain one and for every other piece. */
+  private buildOf(index: number): ShipBuild | undefined {
+    if (!isHarbour(this.kit) || this.kit.departures === undefined) return undefined
+    for (const d of this.kit.departures) if (d.cargo === index) return d.build
+    return undefined
+  }
+
+  /**
+   * What says that a ship is about to leave. At rest she lets off a little steam and is fast to her mooring; near
+   * her mark her stern lamp flashes, her whistle blows and the steam comes thick; and as he leaps the line is gone,
+   * she whistles once more and draws a wake. It reads the ship and Pip, and no rule reads it.
+   */
+  private drawDepartures(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: HarbourKit, state: WorldState): void {
+    if (kit.departures === undefined || state.cargo === undefined) return
+    const still = state.juice.reducedMotion
+    const P = HARBOUR_PAINT
+    const alpha = state.cargoAlpha ?? state.alpha
+    for (let i = 0; i < kit.departures.length; i++) {
+      const d = kit.departures[i]
+      const c = state.cargo[d.cargo]
+      if (c === undefined || c.spec.look !== 'ship') continue
+      if (!shipReady(c, state.player.x + PLAYER_W)) this.readyAt[i] = -1
+      else if ((this.readyAt[i] ?? -1) < 0 || this.readyAt[i] > state.frames) this.readyAt[i] = state.frames
+      const readyAt = this.readyAt[i]
+      const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
+      if (x - 8 * TILE > camX + viewW || x + c.w + 2 * TILE < camX) continue
+      const fit = SHIP_FIT[d.build]
+      const deck = Math.round(c.y)
+      const { speed } = c.spec.voyage
+      const age = readyAt < 0 ? -1 : state.frames - readyAt
+      if (d.moor !== undefined && c.sailed === 0) this.drawMooring(ctx, Math.round(d.moor[0] * TILE), Math.round(d.moor[1] * TILE), x + 3, deck + 9)
+      if (c.x !== c.prevX) {
+        this.movedAt[i] = state.frames
+        // Her wake: foam that thins out behind her, or ahead of her stern on the way home.
+        const beat = still ? 0 : state.frames % 12
+        ctx.fillStyle = P.foam
+        for (let k = 0; k < 4; k++) ctx.fillRect(x - 2 - k * 13 - beat, deck + c.h - 3 + (k % 2) * 2, 11 - k * 2, 1)
+        ctx.fillStyle = P.waterLit
+        ctx.fillRect(x + 4, deck + c.h - 2, c.w - 34, 1)
+      }
+      this.drawSteam(ctx, x + fit.funnel.x, deck - fit.funnel.up - 2, still ? readyAt + PUFF_LIFE_F : state.frames, readyAt, c.sailed, speed, state.frames - (this.movedAt[i] ?? 0))
+      this.drawLampAndWhistle(ctx, x, deck, d.build, still && age >= 0 ? BLAST_F >> 1 : age, still ? 0 : Math.round(c.sailed / speed), still)
+    }
+  }
+
+  /** A slack line from a ship's stern to what she is fast to. */
+  private drawMooring(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): void {
+    const n = x1 - x0
+    for (let k = 0; k <= n; k++) {
+      const u = k / n
+      ctx.fillStyle = k % 4 === 0 ? HARBOUR_PAINT.hemp : HARBOUR_PAINT.hempShade
+      ctx.fillRect(x0 + k, Math.round(y0 + (y1 - y0) * u + n * 0.5 * u * (1 - u)), 1, 2)
+    }
+  }
+
+  /** The steam from a funnel at `x`, `y`: each puff rises, grows and thins where the ship was as she let it off, `restF` frames after she last moved. */
+  private drawSteam(ctx: CanvasRenderingContext2D, x: number, y: number, frames: number, readyAt: number, sailed: number, speed: number, restF: number): void {
+    this.puffs ??= Array.from({ length: PUFF_STEPS }, (_, k) => paintKitMask(puffMask(k), puffColour))
+    for (let at = Math.floor(frames / PUFF_F) * PUFF_F; at > frames - PUFF_LIFE_F; at -= PUFF_F) {
+      if (!puffThere(at, readyAt)) continue
+      const age = frames - at
+      const t = age / PUFF_LIFE_F
+      const left = Math.min(sailed, Math.max(0, age - restF) * speed)
+      const px = x - left - age * 0.42 + 2 * Math.sin(at * 1.7 + age / 19)
+      const img = this.puffs[Math.min(PUFF_STEPS - 1, Math.floor(t * PUFF_STEPS))]
+      ctx.globalAlpha = t < 0.45 ? 0.95 : 0.95 * (1 - (t - 0.45) / 0.55)
+      ctx.drawImage(img, Math.round(px - PUFF_SIZE / 2), Math.round(y - 3 - 34 * Math.sqrt(t) - PUFF_SIZE / 2))
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** The stern lamp, lit with its glow, and the whistle's jet and the rings of its sound. */
+  private drawLampAndWhistle(ctx: CanvasRenderingContext2D, x: number, deck: number, build: ShipBuild, age: number, sailedF: number, still: boolean): void {
+    const { lamp, whistle } = SHIP_FIT[build]
+    const P = HARBOUR_PAINT
+    if (still ? age >= 0 : lampLit(age)) {
+      const cx = x + lamp.x
+      const cy = deck - lamp.up - 1
+      ctx.fillStyle = SHIP_LAMP
+      ctx.globalAlpha = 0.28
+      ctx.beginPath()
+      ctx.arc(cx, cy, 15, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = 0.5
+      ctx.beginPath()
+      ctx.arc(cx, cy, 9, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = 1
+      ctx.fillRect(cx - 3, cy - 3, 6, 7)
+      ctx.fillStyle = P.flagWhite
+      ctx.fillRect(cx - 2, cy - 2, 4, 4)
+    }
+    const blast = still ? age : blastAge(age, sailedF)
+    if (blast < 0) return
+    const wx = x + whistle.x
+    const wy = deck - whistle.up
+    // A thin jet, straight up and widening.
+    const tall = Math.min(24, blast * 3)
+    ctx.fillStyle = P.flagWhite
+    ctx.globalAlpha = Math.min(1, (BLAST_F - blast) / 14)
+    for (let v = 0; v < tall; v += 2) {
+      const half = 1 + v / 7
+      ctx.fillRect(Math.round(wx - half + (still ? 0 : Math.sin(v + blast))), wy - v - 2, Math.round(half * 2), 2)
+    }
+    ctx.strokeStyle = SHIP_LAMP
+    ctx.lineWidth = 2
+    for (let lead = 0; lead <= 24; lead += 12) {
+      const at = blast - lead
+      if (at < 0) continue
+      ctx.globalAlpha = Math.max(0, 0.95 * (1 - at / BLAST_F))
+      ctx.beginPath()
+      ctx.arc(wx, wy + 1, 7 + at * 0.8, -Math.PI * 0.32, Math.PI * 0.32)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(wx, wy + 1, 7 + at * 0.8, Math.PI * 0.68, Math.PI * 1.32)
+      ctx.stroke()
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** The hanging beams once more from the baked level, in front of the ship and the steam that pass under them. */
+  private drawBeamsOver(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: HarbourKit, map: TileMap): void {
+    const baked = this.levels.get(map)
+    if (kit.beams === undefined || baked === undefined) return
+    const level = baked.canvas
+    const off = baked.pad * TILE
+    for (const b of kit.beams) {
+      const x = b.fromCol * TILE
+      const y = b.fromRow * TILE
+      const w = (b.toCol - b.fromCol + 1) * TILE
+      const h = (b.toRow - b.fromRow + 1) * TILE
+      if (x + w > camX && x < camX + viewW) ctx.drawImage(level, off + x, y, w, h, x, y, w, h)
     }
   }
 
@@ -2387,7 +2727,7 @@ export class WorldPainter {
       }
       return
     }
-    if (isPrism(kit)) return
+    if (isPrism(kit) || isTempest(kit)) return
     const half = (PINWHEEL_SIZE - 1) / 2
     for (const d of kit.decor ?? []) {
       if (d.kind !== 'pinwheel') continue
@@ -3220,6 +3560,7 @@ export class WorldPainter {
         if (ch === MOVING_WALL && slabs) continue
         if (this.room?.drawProp(ctx, ch, col * TILE, (row + 1) * TILE, state, state.juice.reducedMotion) === true) continue
         if (ch === GOAL && state.hideGoal === true) continue
+        if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames, this.viewTop)) continue
         if (kit?.bell === true && ch === GOAL) {
           this.drawBell(ctx, col * TILE, (row + 1) * TILE, state)
           continue
@@ -3318,6 +3659,10 @@ export class WorldPainter {
       this.room.drawBoard(ctx, cell.x, cell.floor, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
       return
     }
+    if (isTempest(kit)) {
+      drawRiseBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, state.juice.reducedMotion ? null : state.frames, BOARD_PAINTS[kit.name])
+      return
+    }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
     drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
   }
@@ -3369,6 +3714,24 @@ export class WorldPainter {
         climb: this.frame('pip-small-climb', 0, 1),
       }
       drawLureBoard(ctx, x, b.floorRow * TILE, this.lureArt, frame, BOARD_PAINTS[kit.name])
+    }
+  }
+
+  /** The kit's boards about the ship that leaves, painted from Pip's and the Echo's own sprites. */
+  private drawDepartureBoards(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: HarbourKit, frame: number | null): void {
+    if (kit.departureBoards === undefined) return
+    for (const b of kit.departureBoards) {
+      const x = Math.round(b.col * TILE)
+      if (x > camX + viewW || x + DEPART_W < camX) continue
+      this.puffs ??= Array.from({ length: PUFF_STEPS }, (_, k) => paintKitMask(puffMask(k), puffColour))
+      this.departArt ??= {
+        idle: this.frame('pip-small-idle', 0, 1),
+        leap: this.frame('pip-small-jump', 0, 1),
+        still: this.ghost('idle', 0, 1, false, false),
+        platform: this.frame('echo-platform', 0, 1),
+        puffs: this.puffs,
+      }
+      drawDepartureBoard(ctx, x, b.floorRow * TILE, b.post ?? BOARD_POST, this.departArt, frame, BOARD_PAINTS[kit.name])
     }
   }
 
@@ -3468,9 +3831,17 @@ export class WorldPainter {
    * The boss's own sprite list, drawn where it says it is. A FISTS chain arm is painted from its two
    * ends (the shoulder anchor and the fist), and the lamp's glow is a soft halo behind the lamp.
    */
-  private drawBossSprites(ctx: CanvasRenderingContext2D, state: WorldState): void {
+  private drawBossSprites(ctx: CanvasRenderingContext2D, camY: number, state: WorldState, behind: boolean): void {
     if (state.bossSprites === undefined) return
-    for (const s of state.bossSprites) {
+    for (const sprite of state.bossSprites) {
+      if ((sprite.behind === true) !== behind) continue
+      // One that stands on a moving deck is drawn between two steps, exactly as the deck is.
+      const back = (sprite.dx ?? 0) * (1 - (state.cargoAlpha ?? state.alpha))
+      if (sprite.name.startsWith('ferry-')) {
+        drawFerry(ctx, sprite, Math.round(sprite.x - back), this.ferryLook(state, camY))
+        continue
+      }
+      const s = back === 0 ? sprite : this.shifted(sprite, back)
       if (s.name === 'fists-chain-left' || s.name === 'fists-chain-right') {
         this.drawFistsChain(ctx, s)
         continue
@@ -3511,6 +3882,35 @@ export class WorldPainter {
       ctx.drawImage(this.frame(s.name, s.frame ?? 0, s.flip === true ? -1 : 1), Math.round(s.x), Math.round(s.y))
       if (s.alpha !== undefined) ctx.globalAlpha = 1
     }
+  }
+
+  /** `sprite` moved back by `back` px, in the painter's one scratch copy: nothing allocated per frame. */
+  private shifted(sprite: FixtureSprite, back: number): FixtureSprite {
+    const s = this.moved
+    s.name = sprite.name
+    s.x = sprite.x - back
+    s.y = sprite.y
+    s.w = sprite.w
+    s.h = sprite.h
+    s.frame = sprite.frame
+    s.flip = sprite.flip
+    s.alpha = sprite.alpha
+    s.ax = sprite.ax
+    s.ay = sprite.ay
+    return s
+  }
+
+  /** What the Ferrier's pictures need to know of the frame: his clock, where Pip is, and the view's top. */
+  private ferryLook(state: WorldState, camY: number): FerryLook {
+    const look = this.ferry
+    // Held for his entrance or over, the fight's clock stands still, and he breathes on by the rendered one.
+    look.tick = state.tick
+    look.clock = state.juice.reducedMotion ? null : state.fistsEntrance === true || state.bossShows === true ? state.tick : state.frames
+    look.dusk = state.dusk ?? 0
+    look.pipX = state.player.x + PLAYER_W / 2
+    look.pipY = state.player.y + state.player.h / 2
+    look.top = camY
+    return look
   }
 
   /**
@@ -3586,7 +3986,7 @@ export class WorldPainter {
     camY: number,
   ): void {
     if (state.fistsEntrance !== true) return
-    const img = this.frame('fists-ribbon', 0, 1)
+    const img = this.frame(state.ribbon ?? 'fists-ribbon', 0, 1)
     ctx.drawImage(img, Math.round(camX + (viewW - img.width) / 2), Math.round(camY + 4))
     const skip = this.frame('fists-skip', 0, 1)
     const sx = Math.round(camX + viewW - skip.width - 6)
@@ -3622,7 +4022,7 @@ export class WorldPainter {
       }
     }
     let img: HTMLCanvasElement
-    const lit = isPrism(this.kit) ? prismEnemyGlow(enemy, tick, this.palette) : undefined
+    const lit = isPrism(this.kit) ? prismEnemyGlow(enemy, tick, this.palette) : this.tempest?.enemyLight(enemy)
     if (lit !== undefined) this.drawEnemyGlow(ctx, lit)
     if (this.room?.drawEnemy(ctx, enemy, state, state.juice.reducedMotion) === true) return
     if (enemy.kind === 'mirror-slime') {
@@ -4081,12 +4481,15 @@ export class WorldPainter {
     const y = Math.round(ey)
 
     let g = state.juice.ghosts.find((gh) => gh.x === echo.x && gh.y === echo.y)
+    // Where a force moves the Echoes, the picture goes with its Echo.
+    if (hasForces(state.map)) g = state.juice.ghosts.findLast((gh) => gh.echo === echo) ?? g
     if (g === undefined) g = { x: echo.x, y: echo.y, pose: 'idle', frame: 0, facing: 1, superForm: false }
     const flash = !state.juice.reducedMotion && echo.life > (echo.maxLife ?? ECHO_LIFE_F) - 6
     const ghost = this.ghost(g.pose, g.frame, g.facing, g.superForm, flash)
     const gx = x + Math.round((echo.w - ghost.width) / 2)
     const gy = y - ghost.height + 1
 
+    this.tempest?.drawHalo(ctx, x + echo.w / 2, y - 8)
     ctx.globalAlpha = hidden ? 0.25 : blinking ? 0.5 : 0.75
     ctx.drawImage(ghost, gx, gy)
     ctx.globalAlpha = hidden ? 0.45 : 1
@@ -4094,7 +4497,9 @@ export class WorldPainter {
     ctx.globalAlpha = 1
 
     const ring = this.rings[litSegments(echo.life)]
-    ctx.drawImage(ring, x + Math.round((echo.w - RING_SIZE) / 2), gy - RING_SIZE - 1)
+    const ringX = x + Math.round((echo.w - RING_SIZE) / 2)
+    this.tempest?.drawRingPlate(ctx, ringX + (RING_SIZE - 1) / 2, gy - RING_SIZE - 1 + (RING_SIZE - 1) / 2, (RING_SIZE - 1) / 2 + 1)
+    ctx.drawImage(ring, ringX, gy - RING_SIZE - 1)
   }
 
   private drawEffects(ctx: CanvasRenderingContext2D, camY: number, juice: Juice): void {
