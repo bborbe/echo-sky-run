@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import { EMPTY_SAVE, freshSave, isUnlocked, loadSave, recordSectionBests, SAVE_KEY } from '../save/save.ts'
+import { openEarnedWorlds } from './map.ts'
+import { openBehindFinished } from './open-finished.ts'
+import { timesKey } from './revisions.ts'
+
+const WORLD1 = ['1-1', '1-2', '1-3', '1-4', '1-B']
+
+/** What the game holds after booting on `stored`, as `main.ts` reads it. */
+function boot(stored: unknown) {
+  return openBehindFinished(openEarnedWorlds(loadSave({ getItem: (key) => (key === SAVE_KEY ? JSON.stringify(stored) : null), setItem: () => {} })))
+}
+
+describe('a finished level opens what stands behind it today, on load', () => {
+  it('opens 2-3 on a save that finished 2-2 before 2-3 existed, and nothing further', () => {
+    const save = boot({ version: 5, bestSeconds: 40, unlockedLevels: [...WORLD1, '2-1', '2-2'], bestTimes: { '2-1': 60, '2-2': 70 }, baronDefeated: true })
+    expect(save.unlockedLevels).toEqual([...WORLD1, '2-1', '2-2', '3-1', '2-3'])
+  })
+
+  it('opens 2-4 on a save that finished 2-3 before 2-4 existed', () => {
+    const save = boot({ version: 5, bestSeconds: 40, unlockedLevels: [...WORLD1, '2-1', '2-2', '2-3', '3-1'], bestTimes: { '2-2': 70, '2-3': 80 }, baronDefeated: true })
+    expect(save.unlockedLevels).toEqual([...WORLD1, '2-1', '2-2', '2-3', '3-1', '2-4'])
+  })
+
+  it('does not open a level behind one that is only open', () => {
+    const save = boot({ version: 5, bestSeconds: null, unlockedLevels: [...WORLD1, '2-1', '2-2'], bestTimes: { '2-1': 60 }, baronDefeated: true })
+    expect(isUnlocked(save, '2-3')).toBe(false)
+  })
+
+  it.each([
+    ['0, a best time alone', { bestSeconds: 42 }],
+    ['1', { version: 1, bestSeconds: 42 }],
+    ['2', { version: 2, bestSeconds: 42, unlockedLevels: ['1-1'], relics: {}, bestTimes: { '1-1': 42 } }],
+    ['3', { version: 3, bestSeconds: null, unlockedLevels: ['1-1'], bestTimes: {}, skipped: ['1-1'] }],
+    ['4', { version: 4, bestSeconds: null, unlockedLevels: ['1-1'], bestTimes: { [timesKey('1-1')]: 42 }, skipped: [], baronDefeated: false }],
+    ['5', { version: 5, bestSeconds: null, unlockedLevels: ['1-1'], bestTimes: { [timesKey('1-1')]: 42 }, secretExits: {} }],
+  ])('a save of version %s with 1-1 finished or skipped has 1-2 open, and World 2 shut', (_version, stored) => {
+    expect(boot(stored).unlockedLevels).toEqual(['1-1', '1-2'])
+  })
+
+  it.each([
+    ['the flag of the win', { baronDefeated: true }],
+    ['a time on the old fight', { bestTimes: { '1-B': 90 } }],
+    ['a time on the fight of today', { bestTimes: { [timesKey('1-B')]: 90 } }],
+    ['the skip', { skipped: ['1-B'] }],
+  ])('World 2 and World 3 open only behind the Baron: %s', (_name, won) => {
+    const before = { version: 5, bestSeconds: null, unlockedLevels: WORLD1, bestTimes: { '1-4': 50 } }
+    expect(boot(before).unlockedLevels).toEqual(WORLD1)
+    expect(boot({ ...before, ...won }).unlockedLevels).toEqual([...WORLD1, '2-1', '3-1'])
+  })
+
+  it('never opens the secret level, and a section best is not a finish', () => {
+    expect(isUnlocked(boot({ version: 5, bestSeconds: null, unlockedLevels: ['1-3'], bestTimes: { '1-3': 50 }, secretExits: { '1-3': 1 } }), '1-S')).toBe(false)
+    const sections = recordSectionBests(freshSave(), '1-1', [10, 12])
+    expect(openBehindFinished(sections)).toBe(sections)
+  })
+
+  it('returns the same save when nothing is missing, so nothing is written', () => {
+    for (const save of [EMPTY_SAVE, freshSave(), boot({ version: 5, bestSeconds: 40, unlockedLevels: ['1-1'] })]) {
+      expect(openBehindFinished(save)).toBe(save)
+    }
+  })
+})

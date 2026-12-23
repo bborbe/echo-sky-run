@@ -24,7 +24,7 @@ import { createFistsAutopilot } from './boss/fists.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { createSim, stepSim, warpReady, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
-import { roomEchoLimit } from './game/echo-rooms.ts'
+import { echoRoomAtColumn, roomEchoLimit, roomEchoSupply } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { anyAssist } from './game/assists.ts'
 import { medalFor } from './game/medals.ts'
@@ -37,17 +37,18 @@ import { challengeFromSearch, challengeOfRun, challengeQuery, verifyChallenge, t
 import type { Medal } from './game/medals.ts'
 import type { GhostView } from './render/world.ts'
 import { medalTimesFor } from './levels/medal-times.ts'
-import { artKitFor } from './levels/art-kit.ts'
+import { artKitFor, type TileRegion } from './levels/art-kit.ts'
 import { captionAt, isCaption, signLineDone, signLineStyle } from './ui/sign-line.ts'
 import { VIEW_H } from './render/camera.ts'
 import { doorBoardBox } from './render/closing-draw.ts'
-import { findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
+import { clearOutcome, findLevel, isLastLevelOfWorld, levelSet, tileGroups, tileIndexFor } from './levels/catalogue.ts'
 import { sectionBoundsFor } from './levels/section-bounds.ts'
 import { resolveLevel, rowsFor } from './levels/resolve.ts'
 import { simRulesFor } from './levels/sim-rules.ts'
 import { showsSignText } from './levels/sign-text.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { mapItems, mapNodes, MAP_NODE_IDS, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA } from './levels/map.ts'
+import { openBehindFinished } from './levels/open-finished.ts'
 import { bonusWorldUnlocked, recordFoundExit, secretExitFound, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
 import { FixedStepper } from './physics/loop.ts'
@@ -251,8 +252,9 @@ if (bootStorage !== null && bootStorage.getItem(SAVE_KEY) == null) {
   save = freshSave()
   storeSave(bootStorage, save)
 }
-// A player who beat the Baron before he opened World 2 finds it open.
-const earned = openEarnedWorlds(save)
+// A player who beat the Baron before he opened World 2 finds it open, and a level added behind one they
+// had already finished is open too.
+const earned = openBehindFinished(openEarnedWorlds(save))
 if (earned !== save) {
   save = earned
   storeSave(bootStorage, save)
@@ -466,10 +468,24 @@ function showSignHint(): void {
   setTimeout(() => el.remove(), 6000)
 }
 
-/** Take the sign's line down once Pip has reached the column the room names; every other level keeps its 6 s. */
+/**
+ * When the sign's line comes down early: the shipped level's own columns, or a test room's. A shipped
+ * level and its room declare the same ones, so the line reads the same in both.
+ */
+function signLineEnds(): { readonly hintGoneAtCol?: number; readonly hintGoneAtGhost?: TileRegion } | undefined {
+  const level = findLevel(currentLevel)
+  const room = findTestRoom(currentLevel)
+  if (level === undefined && room === undefined) return undefined
+  return {
+    hintGoneAtCol: level?.hintGoneAtCol ?? room?.hintGoneAtCol,
+    hintGoneAtGhost: level?.hintGoneAtGhost ?? room?.hintGoneAtGhost,
+  }
+}
+
+/** Take the sign's line down once Pip has reached the column the level names; every other level keeps its 6 s. */
 function updateSignHint(sim: SimState): void {
   if (signHintEl === null) return
-  if (!signLineDone(findTestRoom(currentLevel), sim.player.x, sim.field.echoes)) return
+  if (!signLineDone(signLineEnds(), sim.player.x, sim.field.echoes)) return
   signHintEl.remove()
   signHintEl = null
 }
@@ -660,6 +676,15 @@ function newSim(): SimState {
     next.player.x = spawnPoint.x
     next.player.y = spawnPoint.y
     next.respawn = { x: spawnPoint.x, y: spawnPoint.y }
+    // A debug start in a later room plays by that room's Echo supply: every flag at or left of the
+    // spawn counts as passed, and the room and its supply follow it.
+    if (next.rules.echoRooms !== undefined) {
+      next.echoRoom = echoRoomAtColumn(next.rules.echoRooms, next.checkpoints, spawnPoint.x)
+      next.echoesLeft = roomEchoSupply(next.rules.echoRooms, next.echoRoom)
+      next.nextCheckpointIndex = Math.min(next.echoRoom, next.checkpoints.length - 1)
+      next.nextCheckpoint = next.checkpoints[next.nextCheckpointIndex] ?? null
+      next.checkpoint = next.echoRoom > 0 ? (next.checkpoints[next.echoRoom - 1] ?? null) : (next.checkpoints[0] ?? null)
+    }
   }
   if (echoSpot !== null) {
     // A box whose feet are at the spot: placeEcho puts the platform's top exactly there.
@@ -1197,14 +1222,14 @@ function applySettingRow(id: MenuItem['id']): boolean {
  * across a reload.
  */
 function skipLevel(): void {
-  const successor = openedBy(currentLevel)
+  const successors = openedBy(currentLevel)
   let next = markSkipped(save, currentLevel)
-  if (successor !== null) next = unlockLevel(next, successor)
+  for (const successor of successors) next = unlockLevel(next, successor)
   if (next !== save) {
     save = next
     storeSave(storage(), save)
   }
-  focusedLevel = successor ?? currentLevel
+  focusedLevel = successors[0] ?? currentLevel
   audio.play('ui-close')
   show('tiles')
 }
@@ -1650,7 +1675,7 @@ function frame(now: number): void {
   const fistsEndingRunning =
     sim.boss !== null && sim.boss.stepEnding !== undefined && fistsEndingStarted && !fistsEndingDone
   if (sim.goalReached && screen === 'level' && !fistsEndingRunning) {
-    show(isLastLevelOfWorld(currentLevel) ? 'ending' : 'results')
+    show(clearOutcome(currentLevel))
     if (loopAutopilot) scheduleLoopRestart()
   }
 

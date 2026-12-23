@@ -4,6 +4,16 @@ import {
   CONVEYOR_ECHO_ACCEL_PX_F2,
   CONVEYOR_ECHO_SPEED_PX_F,
   CONVEYOR_PIP_SPEED_PX_F,
+  EEL_ANNOUNCE_F,
+  EEL_CALM_F,
+  EEL_DAMAGE,
+  EEL_PERIOD_F,
+  EEL_SHOCK_F,
+  FLOW_ECHO_ACCEL_PX_F2,
+  FLOW_ECHO_DRIFT_PX_F,
+  FLOW_ECHO_FLOAT_PX_F,
+  FLOW_PIP_FLOAT_PX_F,
+  FLOW_PIP_PUSH_PX_F,
   FAN_BLOW_F,
   FAN_ECHO_ACCEL_PX_F2,
   FAN_ECHO_DRIFT_PX_F,
@@ -81,6 +91,28 @@ describe("the spec's force table matches the engine constants", () => {
     expect(specValues(specRow('Water'))).toEqual([
       String(WATER_PIP_FLOAT_PX_F),
       String(WATER_ECHO_FLOAT_PX_F),
+    ])
+  })
+
+  it('flowing water: Pip float and push, Echo float, static drift, momentum acceleration', () => {
+    expect(specValues(specRow('Flowing water'))).toEqual([
+      String(FLOW_PIP_FLOAT_PX_F),
+      String(FLOW_PIP_PUSH_PX_F),
+      String(FLOW_ECHO_FLOAT_PX_F),
+      String(FLOW_ECHO_DRIFT_PX_F),
+      String(FLOW_ECHO_ACCEL_PX_F2),
+    ])
+  })
+
+  it('spark-eel: cycle, calm, announcement, shock, damage', () => {
+    const line = SPEC.split('\n').find((l) => l.startsWith('- **Spark-Eel:**'))
+    if (line === undefined) throw new Error('spec has no Spark-Eel paragraph')
+    expect(specValues(line)).toEqual([
+      String(EEL_PERIOD_F),
+      String(EEL_CALM_F),
+      String(EEL_ANNOUNCE_F),
+      String(EEL_SHOCK_F),
+      String(EEL_DAMAGE),
     ])
   })
 

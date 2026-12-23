@@ -8,8 +8,8 @@
 
 import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
-import { ECHO_LAMP_FLASH_F, ECHO_LAMP_RELIGHT_F, lampsLitWhileRelighting, type EchoRoomRule } from '../game/echo-rooms.ts'
-import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, Stamp, WaterWheel } from '../levels/art-kit.ts'
+import { ECHO_LAMP_RELIGHT_F, lampsLitWhileRelighting, type EchoRoomRule } from '../game/echo-rooms.ts'
+import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, gullAtHome, overlaps, type Enemy } from '../game/enemies.ts'
 import type { GhostTrace } from '../game/ghost.ts'
@@ -34,7 +34,7 @@ import {
 import { DOOR_H, switchOf, switchPressed, type Door, type EchoSwitch, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
-import { fanDirection, fanTravel } from '../game/forces.ts'
+import { FAN_BLOW_F, FAN_STILL_F, fanDirection, fanTravel, eelPhase, eelStretchCells, flowDirection } from '../game/forces.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -49,6 +49,8 @@ import {
   ECHO_SWITCH,
   FAN_LEFT,
   FAN_RIGHT,
+  FLOW_LEFT,
+  FLOW_RIGHT,
   GEAR_GOOMBA,
   GLOW_BAT,
   GOAL,
@@ -71,6 +73,7 @@ import {
   SECRET_SWITCH,
   SIGN,
   SPAWN,
+  SPARK_EEL,
   SPIKE_BEETLE,
   STEAM_TURTLE,
   SWITCH_TIMED_DOOR,
@@ -96,6 +99,10 @@ import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRi
 import { CLEAR, type Keys, type Mask } from './art/mask.ts'
 import { BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
 import { SAIL_FRAMES } from './art/harbour-ship.ts'
+import {
+  BLAST_F, DEPART_H, DEPART_STILL, DEPART_W, PUFF_F, PUFF_LIFE_F, PUFF_SIZE, PUFF_STEPS, SHIP_FIT,
+  blastAge, departAt, lampLit, puffMask, puffThere, shipReady,
+} from './art/departure.ts'
 import { hash, type KitGrid, NO_PAD, type Pad } from './art/kit-grid.ts'
 import { BELL_H, BELL_W, bellInk, stampLook } from './art/mill.ts'
 import {
@@ -570,8 +577,10 @@ const DRAW_RELIC_COIN: PropPainter = (ctx, cell, _frame, state, palette = INK) =
 
 /**
  * World 4's force tiles, drawn as the wind, water, belt and blade the sim reads: a wind cell shows
- * travelling streaks in its direction, a water cell a translucent fill, a conveyor a solid belt with
- * moving ticks, and a saw blade a rotating disc. Art beyond this placeholder is world 4's art task.
+ * travelling streaks in its direction, a water cell a translucent fill, flowing water that fill with
+ * arrows that travel with its current, a Spark-Eel its stretch and a long body with eyes, a conveyor
+ * a solid belt with moving ticks, and a saw blade a rotating disc. Art beyond this placeholder is
+ * world 4's art task.
  */
 const DRAW_WIND: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
   ctx.globalAlpha = 0.55
@@ -582,13 +591,83 @@ const DRAW_WIND: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
   ctx.globalAlpha = 1
 }
 
-const DRAW_WATER: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
+const DRAW_WATER: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
   ctx.globalAlpha = 0.4
   ctx.fillStyle = palette.echo
   ctx.fillRect(cell.x, cell.floor - TILE, TILE, TILE)
   ctx.globalAlpha = 1
   ctx.fillStyle = palette.echoRim
   ctx.fillRect(cell.x, cell.floor - TILE, TILE, 1)
+  paintEelTint(ctx, cell, state, palette)
+}
+
+/** Frames one announcement blink lasts: lit for half, dimmed for half — three blinks a second. */
+const EEL_BLINK_F = 20
+
+/**
+ * Every Spark-Eel's stretch on a map, as `col * 65536 + row` keys, worked out once per map: the water
+ * painters look a cell up in every frame, and a level without an eel costs a miss on an empty set.
+ */
+let EEL_STRETCH = new WeakMap<TileMap, ReadonlySet<number>>()
+/** How many times a map's stretch index has been worked out — a test counts it, never times it. */
+export let eelStretchComputations = 0
+/** Drop the stretch index and its count, for tests. */
+export function resetEelStretchIndex(): void {
+  EEL_STRETCH = new WeakMap<TileMap, ReadonlySet<number>>()
+  eelStretchComputations = 0
+}
+/** The stretch cells of every Spark-Eel on this map, as `col * 65536 + row` keys. */
+export function eelStretchIndex(map: TileMap): ReadonlySet<number> {
+  const cached = EEL_STRETCH.get(map)
+  if (cached !== undefined) return cached
+  const index = new Set<number>()
+  for (let r = 0; r < map.rows; r++) {
+    for (let c = 0; c < map.cols; c++) {
+      if (tileAt(map, c, r) !== SPARK_EEL) continue
+      const cells = eelStretchCells(map, c, r)
+      for (let i = 0; i < cells.length; i++) index.add((cells[i].x / TILE) * 65536 + cells[i].y / TILE)
+    }
+  }
+  eelStretchComputations += 1
+  EEL_STRETCH.set(map, index)
+  return index
+}
+
+/** True when this cell is one of a Spark-Eel's stretch cells. */
+function inEelStretch(map: TileMap, col: number, row: number): boolean {
+  return eelStretchIndex(map).has(col * 65536 + row)
+}
+
+/**
+ * A Spark-Eel's stretch over this cell, painted on the cell's own water tile so the water tiles to
+ * the eel's right cannot cover it: dark in the calm, a blinking warning amber in the announcement
+ * (one blink of `EEL_BLINK_F` frames, so at most three a second, and steady with reduced motion) and
+ * bright white-blue in the shock.
+ */
+function paintEelTint(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette): void {
+  const col = Math.floor(cell.x / TILE)
+  const row = Math.floor((cell.floor - 1) / TILE)
+  if (!inEelStretch(state.map, col, row)) return
+  const top = cell.floor - TILE
+  const phase = eelPhase(state.frames)
+  if (phase === 'shock') {
+    ctx.globalAlpha = 0.8
+    ctx.fillStyle = palette.white
+    ctx.fillRect(cell.x, top, TILE, TILE)
+    ctx.globalAlpha = 0.5
+    ctx.fillStyle = palette.echo
+    ctx.fillRect(cell.x, top, TILE, TILE)
+  } else if (phase === 'announcement') {
+    const lit = state.juice?.reducedMotion === true || state.frames % EEL_BLINK_F < EEL_BLINK_F / 2
+    ctx.globalAlpha = lit ? 0.6 : 0.25
+    ctx.fillStyle = palette.amber
+    ctx.fillRect(cell.x, top, TILE, TILE)
+  } else {
+    ctx.globalAlpha = 0.4
+    ctx.fillStyle = palette.steelDeep
+    ctx.fillRect(cell.x, top, TILE, TILE)
+  }
+  ctx.globalAlpha = 1
 }
 
 const DRAW_CONVEYOR: PropPainter = (ctx, cell, _frame, _state, palette = INK) => {
@@ -601,42 +680,79 @@ const DRAW_CONVEYOR: PropPainter = (ctx, cell, _frame, _state, palette = INK) =>
   }
 }
 
+/** A lane of air holds one streak every two tiles. */
+const AIR_PERIOD = 2 * TILE
+/** The two lanes of a cell, across the way the air goes. */
+const AIR_LANES = [4, 11] as const
 /**
- * An updraft: plain streaks rising through the cell, one pixel a frame, so the air visibly moves up.
- * No art kit — just the air's motion.
+ * One streak from its tip backwards: how far behind the tip a piece starts and ends, how far it reaches to
+ * each side, and how strong it is. An arrow head, a short body and a tail that fades.
  */
-const DRAW_UPDRAFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+const AIR_STREAK = [
+  [0, 1, 0, 1],
+  [1, 2, 1, 1],
+  [2, 3, 2, 1],
+  [3, 6, 0, 1],
+  [6, 9, 0, 0.6],
+  [9, 13, 0, 0.3],
+] as const
+
+/**
+ * The piece of one lane's streak that lies in this cell. `tip` is where its tip is along the air's way, in
+ * world px, and `dir` which way it points. Each cell draws only its own share, so a streak runs on over the
+ * cells of a field without a jump and never sticks out of it. Pale air alone is lost against the pale sky:
+ * a dark line runs along each streak, and the two together read on any ground.
+ */
+function drawAirStreak(ctx: CanvasRenderingContext2D, cell: PropCell, upright: boolean, lane: number, tip: number, dir: 1 | -1, strength: number, palette: Palette): void {
   const top = cell.floor - TILE
-  const col = Math.floor(cell.x / TILE)
-  ctx.globalAlpha = 0.55
-  ctx.fillStyle = palette.cream
-  for (let i = 0; i < 3; i++) {
-    const x = cell.x + 3 + i * 5
-    const base = (i * 5 + col * 3) % TILE
-    const y = top + ((((base - state.frames) % TILE) + TILE) % TILE)
-    ctx.fillRect(x, y, 1, 4)
+  const start = upright ? top : cell.x
+  const across = (upright ? cell.x : top) + lane
+  const at = (((tip - start) % AIR_PERIOD) + AIR_PERIOD) % AIR_PERIOD
+  for (let ink = 0; ink < 2; ink++) {
+    ctx.fillStyle = ink === 0 ? palette.steelDeep : palette.cream
+    for (const [from, to, side, alpha] of AIR_STREAK) {
+      ctx.globalAlpha = strength * alpha * (ink === 0 ? 0.7 : 1)
+      for (let lap = -AIR_PERIOD; lap <= AIR_PERIOD; lap += AIR_PERIOD) {
+        const low = Math.max(0, at + lap + (dir > 0 ? 1 - to : from))
+        const high = Math.min(TILE, at + lap + (dir > 0 ? 1 - from : to))
+        if (high <= low) continue
+        // The dark line lies one px beside the pale streak.
+        const v = across - side + (ink === 0 ? 1 : 0)
+        if (upright) ctx.fillRect(v, start + low, 2 * side + 1, high - low)
+        else ctx.fillRect(start + low, v, high - low, 2 * side + 1)
+      }
+    }
   }
   ctx.globalAlpha = 1
 }
 
+/** An updraft: streaks that rise one pixel a frame, as fast as the Echo they carry. */
+const DRAW_UPDRAFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  const col = Math.floor(cell.x / TILE)
+  for (let i = 0; i < AIR_LANES.length; i++) {
+    drawAirStreak(ctx, cell, true, AIR_LANES[i], col * 13 + i * 19 - state.frames, -1, 0.9, palette)
+  }
+}
+
+/** For so many frames before a fan blows again its hanging streaks already point the new way. */
+const FAN_TURN_F = 15
+
 /**
- * A fan: horizontal streaks that travel with the air (`fanTravel`) and hang still in the fan's still
- * time, dimmed there so the pause reads as a pause. `E` starts to the right, `e` to the left.
+ * A fan: streaks that travel with the air (`fanTravel`) and point where it goes. In the fan's still time they
+ * hang, dimmed, and in the last part of it they have turned round and brighten: that is the way it blows next.
  */
 function drawFanStreaks(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette, dir: 1 | -1): void {
-  const blowing = fanDirection(state.frames, dir) !== 0
-  const travel = fanTravel(state.frames, dir)
-  ctx.globalAlpha = blowing ? 0.55 : 0.3
-  ctx.fillStyle = palette.cream
-  for (let i = 0; i < 2; i++) {
-    const row = cell.floor - TILE + 4 + i * 6
-    // The phase belongs to the world, not to the cell: every tile draws the same offset, so the
-    // streaks run on smoothly across the whole fan field instead of jumping at each tile edge.
-    const base = i * 7
-    const x = cell.x + ((((base + travel) % TILE) + TILE) % TILE)
-    ctx.fillRect(x, row, 6, 1)
+  const half = FAN_BLOW_F + FAN_STILL_F
+  const t = ((state.frames % half) + half) % half
+  const turning = t >= half - FAN_TURN_F
+  const way = fanDirection(turning ? state.frames - t + half : state.frames - t, dir) as 1 | -1
+  const strength = t < FAN_BLOW_F ? 0.9 : turning ? 0.65 : 0.4
+  // The phase belongs to the world and the row, not to the cell. A streak turns round about its middle.
+  const row = Math.floor(cell.floor / TILE)
+  const travel = fanTravel(state.frames, dir) + way * 6
+  for (let i = 0; i < AIR_LANES.length; i++) {
+    drawAirStreak(ctx, cell, false, AIR_LANES[i], row * 13 + i * 19 + travel, way, strength, palette)
   }
-  ctx.globalAlpha = 1
 }
 
 const DRAW_FAN_RIGHT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
@@ -661,6 +777,69 @@ const DRAW_SAW_BLADE: PropPainter = (ctx, cell, _frame, state, palette = INK) =>
   const ty = cy + Math.sin(tooth * Math.PI * 2) * 5
   ctx.fillStyle = palette.outline
   ctx.fillRect(Math.round(tx) - 1, Math.round(ty) - 1, 3, 3)
+}
+
+/**
+ * Flowing water: the still water's translucent fill and rim, with the wind's own air-streak arrows
+ * (`drawAirStreak`) travelling with the current — one px a frame, the current's own 1 px/f — pointing
+ * the way the water flows. The phase belongs to the row and the lane, so the arrows run on across the
+ * stream's tiles.
+ */
+function drawCurrentArrows(ctx: CanvasRenderingContext2D, cell: PropCell, state: WorldState, palette: Palette, dir: 1 | -1): void {
+  const top = cell.floor - TILE
+  ctx.globalAlpha = 0.4
+  ctx.fillStyle = palette.echo
+  ctx.fillRect(cell.x, top, TILE, TILE)
+  ctx.globalAlpha = 1
+  ctx.fillStyle = palette.echoRim
+  ctx.fillRect(cell.x, top, TILE, 1)
+  const row = Math.floor(cell.floor / TILE)
+  const travel = dir * state.frames
+  for (let i = 0; i < AIR_LANES.length; i++) {
+    drawAirStreak(ctx, cell, false, AIR_LANES[i], row * 13 + i * 19 + travel, dir, 0.9, palette)
+  }
+  paintEelTint(ctx, cell, state, palette)
+}
+
+const DRAW_FLOW_RIGHT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawCurrentArrows(ctx, cell, state, palette, 1)
+}
+
+const DRAW_FLOW_LEFT: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  drawCurrentArrows(ctx, cell, state, palette, -1)
+}
+
+/**
+ * A Spark-Eel and its stretch. The stretch itself is painted by each water cell's own painter (see
+ * `paintEelTint`), so the water tiles to the eel's right cannot cover its tint; this painter draws
+ * the eel's own cell as flowing water with the tint over it, then the eel: a long dark body with a
+ * head and two eyes, facing the current.
+ */
+const DRAW_SPARK_EEL: PropPainter = (ctx, cell, _frame, state, palette = INK) => {
+  const col = Math.floor(cell.x / TILE)
+  const dir = flowDirection(state.map, col, Math.floor((cell.floor - 1) / TILE))
+  // The eel's own cell is flowing water of the stretch: drawCurrentArrows paints its water and its
+  // tint (once), and the body goes over them.
+  drawCurrentArrows(ctx, cell, state, palette, dir)
+  const cy = cell.floor - TILE / 2
+  const left = dir > 0 ? cell.x + 1 : cell.x + TILE - 15
+  ctx.fillStyle = palette.outline
+  ctx.fillRect(left, cy - 2, 14, 5)
+  ctx.fillStyle = palette.steelDeep
+  ctx.fillRect(left + 1, cy - 1, 12, 3)
+  const headX = dir > 0 ? left + 9 : left
+  ctx.fillStyle = palette.echoEdge
+  ctx.fillRect(headX, cy - 3, 5, 7)
+  ctx.fillStyle = palette.echoDeep
+  ctx.fillRect(headX + 1, cy - 2, 3, 5)
+  // Two eyes on the head, each a white dot with a dark pupil.
+  const eyeX = headX + 1
+  for (let e = 0; e < 2; e++) {
+    ctx.fillStyle = palette.white
+    ctx.fillRect(eyeX + e * 2, cy - 2, 2, 2)
+    ctx.fillStyle = palette.outline
+    ctx.fillRect(eyeX + e * 2, cy - 2, 1, 1)
+  }
 }
 
 /** The timed door: shut reads as a solid bar; open leaves only its jambs, matching the sim's box. */
@@ -1097,6 +1276,10 @@ function drawRideBoard(
   }
 }
 
+/** A stern lamp's light, warmer than any lantern of the harbour. */
+const SHIP_LAMP = '#FFB43C'
+const puffColour = (ch: string): string => (ch === 'w' ? HARBOUR_PAINT.flagWhite : ch === 'c' ? HARBOUR_PAINT.canvasShade : HARBOUR_PAINT.rock)
+
 /** Frames a sail holds one step of the wind. */
 const SAIL_PACE_F = 8
 /** Frames the splash of a gull's plunge lasts, and the crown it throws up: each tongue's place, height and width. */
@@ -1372,6 +1555,92 @@ function drawLureBoard(ctx: CanvasRenderingContext2D, x: number, base: number, a
   lay(art.climb, net + 10 - art.climb.width / 2, LURE_H - 6 - art.climb.height - at.pip * 24)
 }
 
+interface DepartArt {
+  readonly idle: HTMLCanvasElement
+  readonly leap: HTMLCanvasElement
+  readonly still: HTMLCanvasElement
+  readonly platform: HTMLCanvasElement
+  readonly puffs: readonly HTMLCanvasElement[]
+}
+/** The dark line of a painted board: its keys' edges, and the ship and dock on this one. */
+const BOARD_DARK = '#4A5878'
+/** The board's floor line, its water line and the Echo's height over the floor, in px. */
+const DEPART_FLOOR = 51
+const DEPART_WATER = 58
+const DEPART_UP = 20
+/** Where he stands on the dock, how far he goes, her stern before she sails, and how far she goes. */
+const DEPART_PIP = { x: 16, way: 94 } as const
+const DEPART_SHIP = { x: 46, way: 45, w: 38 } as const
+
+/**
+ * How to catch a ship that leaves, in one moving picture: he leaps off the dock and she casts off on the same
+ * frame, a fast Echo carries him after her, he stands still on it until he is over her deck, and drops. `frame` is
+ * null for a player who wants no motion: he then stands over her deck, with the arrow down to it.
+ */
+function drawDepartureBoard(ctx: CanvasRenderingContext2D, x: number, base: number, post: number, art: DepartArt, frame: number | null, P: BoardPaint): void {
+  const y = base - post - DEPART_H
+  const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
+    ctx.fillStyle = colour
+    ctx.fillRect(x + Math.round(rx), y + Math.round(ry), Math.round(w), h)
+  }
+  const H = HARBOUR_PAINT
+  for (const px of [14, DEPART_W - 18]) {
+    rect(P.post, px, -3, 4, DEPART_H + post + 3)
+    rect(P.postLit, px, -3, 1, DEPART_H + post + 3)
+  }
+  rect(P.post, 0, 0, DEPART_W, DEPART_H)
+  rect(P.postLit, 0, 0, DEPART_W, 1)
+  rect(P.face, 3, 3, DEPART_W - 6, DEPART_H - 6)
+  const at = departAt(frame ?? DEPART_STILL)
+  // The water, and the dock he leaves.
+  rect(H.water, 3, DEPART_WATER, DEPART_W - 6, DEPART_H - 3 - DEPART_WATER)
+  rect(H.waterLit, 3, DEPART_WATER, DEPART_W - 6, 1)
+  rect(BOARD_DARK, 3, DEPART_FLOOR, 27, 2)
+  rect(H.wood, 3, DEPART_FLOOR + 2, 27, 4)
+  rect(H.pileShade, 20, DEPART_FLOOR + 6, 4, 8)
+  // The ship: her steam blows back, and her wake shows how far she has gone.
+  const sx = DEPART_SHIP.x + Math.round(at.ship * DEPART_SHIP.way)
+  const moving = at.ship > 0
+  if (moving) {
+    // An arrow in the water, from her berth to where she is now.
+    const bow = sx + DEPART_SHIP.w - 12
+    rect(H.flagWhite, DEPART_SHIP.x, DEPART_WATER + 4, bow - DEPART_SHIP.x, 2)
+    for (let i = 0; i < 4; i++) rect(H.flagWhite, bow + i, DEPART_WATER + 1 + i, 1, 8 - i * 2)
+  }
+  // Under way one puff is left of it, so it never hides who flies over her.
+  for (let i = 0; i < (moving ? 1 : 3); i++) {
+    const puff = art.puffs[i]
+    const back = moving ? 5 : 1 + i * 2
+    ctx.drawImage(puff, x + sx + 14 - back - Math.floor(PUFF_SIZE / 2), y + DEPART_FLOOR - 17 - i * 5 - Math.floor(PUFF_SIZE / 2))
+  }
+  rect(BOARD_DARK, sx + 11, DEPART_FLOOR - 16, 7, 10)
+  rect(H.flagCoral, sx + 11, DEPART_FLOOR - 12, 7, 3)
+  rect(P.post, sx + 7, DEPART_FLOOR - 7, 21, 7)
+  for (let i = 0; i < 3; i++) rect(H.pane, sx + 10 + i * 6, DEPART_FLOOR - 5, 3, 3)
+  for (let v = 0; v < 9; v++) rect(v === 1 ? H.flagWhite : BOARD_DARK, sx + (v >> 2), DEPART_FLOOR + v, DEPART_SHIP.w - (v >> 2) - v, 1)
+  // His way so far, as the trail of a fast Echo.
+  const floor = DEPART_FLOOR - at.up * DEPART_UP
+  const px = DEPART_PIP.x + at.pip * DEPART_PIP.way
+  const ex = DEPART_PIP.x + at.echo * DEPART_PIP.way
+  const line = DEPART_FLOOR - DEPART_UP
+  if (at.echoThere) {
+    const from = DEPART_PIP.x + 0.12 * DEPART_PIP.way - 6
+    for (let i = 0; i < 3; i++) rect(P.arrow, from + i * 5, line - 2 - i * 5, Math.max(0, ex - art.platform.width / 2 - 3 - from - i * 5), 1)
+    ctx.drawImage(art.platform, x + Math.round(ex - art.platform.width / 2), y + line)
+    if (at.up < 0.98) ctx.drawImage(art.still, x + Math.round(ex - art.still.width / 2), y + line + 1 - art.still.height)
+  }
+  // Over her deck: down here.
+  if (at.pip === 1 && at.up > 0.2) {
+    const tip = DEPART_FLOOR - 2
+    rect(BOARD_DARK, ex - 3, tip - 14, 7, 9)
+    for (let i = 0; i < 7; i++) rect(BOARD_DARK, ex - i, tip - i, 1 + i * 2, 1)
+    rect(H.flagGilt, ex - 2, tip - 13, 5, 8)
+    for (let i = 0; i < 5; i++) rect(H.flagGilt, ex - i, tip - 1 - i, 1 + i * 2, 1)
+  }
+  const pip = at.airborne ? art.leap : art.idle
+  ctx.drawImage(pip, x + Math.round(px - pip.width / 2), y + Math.round(floor) + (at.up === 1 ? 1 : 0) - pip.height)
+}
+
 /**
  * Every tile character `drawProps` paints, and the painter that draws it. This map is the only place
  * a prop tile is registered, so a shipped level using a character with no entry here fails
@@ -1399,6 +1668,9 @@ export const PROP_TILES: ReadonlyMap<string, PropPainter> = new Map([
   [WIND_RIGHT, DRAW_WIND],
   [WIND_LEFT, DRAW_WIND],
   [WATER, DRAW_WATER],
+  [FLOW_RIGHT, DRAW_FLOW_RIGHT],
+  [FLOW_LEFT, DRAW_FLOW_LEFT],
+  [SPARK_EEL, DRAW_SPARK_EEL],
   [CONVEYOR_RIGHT, DRAW_CONVEYOR],
   [CONVEYOR_LEFT, DRAW_CONVEYOR],
   [SAW_BLADE, DRAW_SAW_BLADE],
@@ -1778,6 +2050,13 @@ export class WorldPainter {
   private lights: readonly { readonly light: PrismLight; readonly glow: HTMLCanvasElement }[] | null = null
   private board: BoardArt | null = null
   private lureArt: LureArt | undefined
+  private departArt: DepartArt | undefined
+  /** The steps of a puff of steam. Baked on first use. */
+  private puffs: readonly HTMLCanvasElement[] | null = null
+  /** The frame each departing ship got ready on, by her place in the kit's list; -1 while she lies at rest. */
+  private readonly readyAt: number[] = []
+  /** The last frame each of them moved on, so that her steam stands over her again once she lies still. */
+  private readonly movedAt: number[] = []
   /** The harbour's bell buoy, its lamp dark. Baked on first use. */
   private buoy: HTMLCanvasElement | null = null
   /** The harbour's sails, each with one canvas per step of the wind. Baked on first use. */
@@ -1886,7 +2165,10 @@ export class WorldPainter {
       this.drawBuoys(ctx, viewW, camX, this.kit, state)
       this.drawSignals(ctx, viewW, camX, this.kit, state)
     }
-    if (isHarbour(this.kit)) this.drawLureBoards(ctx, viewW, camX, this.kit, juice.reducedMotion ? null : state.frames)
+    if (isHarbour(this.kit)) {
+      this.drawLureBoards(ctx, viewW, camX, this.kit, juice.reducedMotion ? null : state.frames)
+      this.drawDepartureBoards(ctx, viewW, camX, this.kit, juice.reducedMotion ? null : state.frames)
+    }
     if (this.kit !== undefined) this.drawMovers(ctx, viewW, camX, this.kit, juice.reducedMotion ? 0 : state.frames)
     if (meadow !== undefined) {
       this.drawWater(ctx, meadow, juice.reducedMotion ? 0 : state.frames)
@@ -1903,6 +2185,10 @@ export class WorldPainter {
     this.drawProps(ctx, viewW, camX, state)
     this.drawEchoRoomSigns(ctx, state)
     this.drawCargo(ctx, camY, state)
+    if (isHarbour(this.kit)) {
+      this.drawDepartures(ctx, viewW, camX, this.kit, state)
+      this.drawBeamsOver(ctx, viewW, camX, this.kit, state.map)
+    }
     if (state.wells !== undefined) {
       for (const well of state.wells) {
         drawTreasure(ctx, well, this.palette, kitFrames)
@@ -1953,91 +2239,168 @@ export class WorldPainter {
     }
   }
 
-  /** Lamp geometry: a 5 px lamp with a 2 px gap, used by the room signs and the corner lamps alike. */
-  private static readonly LAMP = 5
-  private static readonly LAMP_GAP = 2
+  /** A ghost of Pip in the corner and on the signs: 11 x 10 logical px, 3 px apart. */
+  private static readonly GHOST_W = 11
+  private static readonly GHOST_H = 10
+  private static readonly GHOST_GAP = 3
+  /** The corner plate's distance from the screen edge and its padding around the ghosts. */
+  private static readonly PLATE_X = 6
+  private static readonly PLATE_Y = 6
+  private static readonly PLATE_PAD = 3
 
   /**
-   * One Echo lamp. Lit is a filled square with a dark edge; dark is a hollow square, so lit and dark
-   * differ by fill as well as colour. A flashing lamp (the one just spent) is a filled red square with
-   * an outer ring, blinking for its short flash.
+   * Pip's head with ears as a little ghost, in the Echo's light blue: `o` outline (the eyes too), `e`
+   * fill, `r` the bright rim. The same shape filled or as an outline says "one Echo left" or
+   * "spent" without relying on colour.
    */
-  private drawEchoLamp(ctx: CanvasRenderingContext2D, x: number, y: number, lit: boolean, flashF: number): void {
-    const s = WorldPainter.LAMP
-    if (flashF > 0) {
-      // Blink on the flash's own countdown (sim frames), so a frozen frame is reproducible.
-      const age = ECHO_LAMP_FLASH_F - flashF
-      const blink = Math.floor(age / 4) % 2 === 0
-      ctx.fillStyle = this.palette.outline
-      ctx.fillRect(x - 1, y - 1, s + 2, s + 2)
-      ctx.fillStyle = blink ? this.palette.white : this.palette.refuse
-      ctx.fillRect(x, y, s, s)
-      return
-    }
-    if (lit) {
-      ctx.fillStyle = this.palette.outline
-      ctx.fillRect(x, y, s, s)
-      ctx.fillStyle = this.palette.cream
-      ctx.fillRect(x + 1, y + 1, s - 2, s - 2)
-    } else {
-      ctx.fillStyle = this.palette.panel
-      ctx.fillRect(x, y, s, s)
-      ctx.fillStyle = this.palette.brassDark
-      ctx.fillRect(x, y, s, 1)
-      ctx.fillRect(x, y + s - 1, s, 1)
-      ctx.fillRect(x, y, 1, s)
-      ctx.fillRect(x + s - 1, y, 1, s)
+  private static readonly ECHO_GHOST: readonly string[] = [
+    '..oo...oo..',
+    '.orre.orre.',
+    '.oeeeeeeeo.',
+    'oeeeeeeeeeo',
+    'oreeeeeeeeo',
+    'oeooeeeooeo',
+    'oeooeeeooeo',
+    'oeeeeeeeeeo',
+    '.oeeeeeeeo.',
+    '..ooooooo..',
+  ]
+
+  /**
+   * One Echo ghost. `full` is filled in the Echo's light blue with dark eyes; `spent` is only the
+   * closed outline of the same shape, no fill; `flash` is the white flash of a ghost just spent.
+   */
+  private drawEchoGhost(ctx: CanvasRenderingContext2D, x: number, y: number, look: 'full' | 'spent' | 'flash'): void {
+    const mask = WorldPainter.ECHO_GHOST
+    const solid = (col: number, row: number): boolean =>
+      row >= 0 && row < mask.length && col >= 0 && col < mask[row]!.length && mask[row]![col] !== '.'
+    for (let row = 0; row < mask.length; row++) {
+      const line = mask[row]!
+      for (let col = 0; col < line.length; col++) {
+        const ch = line[col]!
+        if (ch === '.') continue
+        if (look === 'flash') {
+          ctx.fillStyle = this.palette.white
+          ctx.fillRect(x + col, y + row, 1, 1)
+          continue
+        }
+        if (look === 'spent') {
+          const edge = !solid(col - 1, row) || !solid(col + 1, row) || !solid(col, row - 1) || !solid(col, row + 1)
+          if (!edge) continue
+          ctx.fillStyle = this.palette.echoDeep
+          ctx.fillRect(x + col, y + row, 1, 1)
+          continue
+        }
+        ctx.fillStyle = ch === 'o' ? this.palette.echoEdge : ch === 'r' ? this.palette.echoRim : this.palette.echo
+        ctx.fillRect(x + col, y + row, 1, 1)
+      }
     }
   }
 
-  /** The small picture of what the Echo does in a room, drawn in cream pixels on the sign's panel. */
+  /** Mini Pip, 6 x 7 px, standing: ears, orange head, brass goggles and a cream muzzle. */
+  private drawMiniPip(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => {
+      ctx.fillStyle = this.palette[ink]
+      ctx.fillRect(x + px, y + py, w, h)
+    }
+    rect('outline', 0, 1, 6, 6)
+    rect('outline', 0, 0, 2, 2)
+    rect('outline', 4, 0, 2, 2)
+    rect('fur', 1, 2, 4, 4)
+    rect('fur', 0, 1, 1, 1)
+    rect('fur', 5, 1, 1, 1)
+    rect('brass', 1, 3, 4, 1)
+    rect('lens', 2, 3, 1, 1)
+    rect('lens', 4, 3, 1, 1)
+    rect('cream', 2, 5, 2, 1)
+  }
+
+  /** The Echo's blue platform, 12 x 3 px, with a bright top rim. */
+  private drawMiniPlatform(ctx: CanvasRenderingContext2D, x: number, y: number, w = 12): void {
+    ctx.fillStyle = this.palette.echoEdge
+    ctx.fillRect(x, y, w, 3)
+    ctx.fillStyle = this.palette.echo
+    ctx.fillRect(x + 1, y, w - 2, 2)
+    ctx.fillStyle = this.palette.echoRim
+    ctx.fillRect(x + 1, y, w - 2, 1)
+  }
+
+  /**
+   * What the Echo does in a room, as a 24 x 10 picture on the sign's board:
+   *   stands — the blue platform with Pip standing on it;
+   *   moves  — the platform with two speed lines and an arrowhead to the right;
+   *   warps  — Pip, a dotted curve, the platform;
+   *   rises  — the platform with two arrowheads up.
+   */
   private drawEchoPicture(ctx: CanvasRenderingContext2D, x: number, y: number, picture: EchoRoomRule['picture']): void {
-    ctx.fillStyle = this.palette.cream
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => {
+      ctx.fillStyle = this.palette[ink]
+      ctx.fillRect(x + px, y + py, w, h)
+    }
     if (picture === 'stands') {
-      // An upright ghost, feet on the ground.
-      ctx.fillRect(x + 3, y + 1, 3, 5)
-      ctx.fillRect(x + 2, y + 6, 5, 1)
+      this.drawMiniPlatform(ctx, x + 6, y + 7)
+      this.drawMiniPip(ctx, x + 9, y + 1)
     } else if (picture === 'moves') {
-      // A ghost with two motion ticks trailing behind it.
-      ctx.fillRect(x + 5, y + 2, 3, 5)
-      ctx.fillRect(x + 4, y + 7, 5, 1)
-      ctx.fillRect(x + 0, y + 3, 3, 1)
-      ctx.fillRect(x + 1, y + 5, 3, 1)
+      this.drawMiniPlatform(ctx, x + 3, y + 7, 10)
+      // Two speed lines trailing behind, and a clear arrowhead pointing right.
+      rect('echoRim', 0, 3, 4, 1)
+      rect('echoRim', 0, 6, 5, 1)
+      rect('echoRim', 15, 2, 2, 7)
+      rect('echoRim', 15, 3, 3, 5)
+      rect('echoRim', 15, 4, 4, 3)
+      rect('echoRim', 15, 5, 6, 1)
     } else if (picture === 'warps') {
-      // A ring with a centre dot: a place to return to.
-      ctx.fillRect(x + 2, y + 1, 4, 1)
-      ctx.fillRect(x + 2, y + 6, 4, 1)
-      ctx.fillRect(x + 1, y + 2, 1, 4)
-      ctx.fillRect(x + 6, y + 2, 1, 4)
-      ctx.fillRect(x + 4, y + 4, 2, 2)
+      this.drawMiniPip(ctx, x + 1, y + 1)
+      this.drawMiniPlatform(ctx, x + 12, y + 7)
+      // The dotted curve from Pip back to the platform.
+      for (const [px, py] of [[8, 1], [9, 2], [10, 3], [11, 4], [12, 5], [11, 6], [9, 7]] as const) rect('echoRim', px, py, 1, 1)
     } else {
-      // An upward arrow: rises.
-      ctx.fillRect(x + 4, y + 0, 1, 2)
-      ctx.fillRect(x + 3, y + 2, 3, 1)
-      ctx.fillRect(x + 2, y + 3, 5, 1)
-      ctx.fillRect(x + 4, y + 4, 1, 4)
+      this.drawMiniPlatform(ctx, x + 6, y + 8, 12)
+      // Two clear arrowheads up, standing on the platform.
+      for (const px of [9, 15]) {
+        rect('echoRim', px, 0, 1, 1)
+        rect('echoRim', px - 1, 1, 3, 1)
+        rect('echoRim', px - 2, 2, 5, 1)
+        rect('echoRim', px, 3, 1, 5)
+      }
     }
   }
 
-  /** One room's sign: one lamp per Echo (lit), and the picture of what the Echo does there. No words. */
+  /**
+   * One room's sign: a board on a post, bottom on the ground, about 44 x 28 px plus its post. On top
+   * one ghost per Echo of the room (filled; none in a room without a limit), below the picture of
+   * what the Echo does there. No words. The board widens for more than three ghosts.
+   */
   private drawEchoSign(ctx: CanvasRenderingContext2D, room: EchoRoomRule): void {
-    if (room.echoes === null || room.echoes <= 0) return
-    const s = WorldPainter.LAMP
-    const gap = WorldPainter.LAMP_GAP
-    const w = 4 + 8 + 3 + room.echoes * (s + gap) - gap + 4
-    const h = 15
-    const left = Math.round(room.sign.col * TILE + TILE / 2 - w / 2)
-    const bottom = (room.sign.row + 1) * TILE
-    const top = bottom - h
+    const ghosts = room.echoes ?? 0
+    const ghostW = WorldPainter.GHOST_W
+    const gap = WorldPainter.GHOST_GAP
+    const rowW = ghosts > 0 ? ghosts * ghostW + (ghosts - 1) * gap : 0
+    const boardW = Math.max(44, rowW + 8)
+    const boardH = 28
+    const postH = 6
+    const left = Math.round(room.sign.col * TILE + TILE / 2 - boardW / 2)
+    const ground = (room.sign.row + 1) * TILE
+    const bottom = ground - postH
+    const top = bottom - boardH
+    // The post, bottom on the ground, and the board on top of it.
     ctx.fillStyle = this.palette.outline
-    ctx.fillRect(left, top, w, h)
+    ctx.fillRect(left + Math.floor(boardW / 2) - 2, bottom, 4, postH)
     ctx.fillStyle = this.palette.brass
-    ctx.fillRect(left + 1, top + 1, w - 2, h - 2)
+    ctx.fillRect(left + Math.floor(boardW / 2) - 1, bottom, 2, postH)
+    ctx.fillStyle = this.palette.outline
+    ctx.fillRect(left, top, boardW, boardH)
+    ctx.fillStyle = this.palette.brass
+    ctx.fillRect(left + 1, top + 1, boardW - 2, boardH - 2)
     ctx.fillStyle = this.palette.panel
-    ctx.fillRect(left + 2, top + 2, w - 4, h - 4)
-    this.drawEchoPicture(ctx, left + 5, top + 4, room.picture)
-    for (let i = 0; i < room.echoes; i++) {
-      this.drawEchoLamp(ctx, left + 16 + i * (s + gap), top + 5, true, 0)
+    ctx.fillRect(left + 2, top + 2, boardW - 4, boardH - 4)
+    // The ghosts on top, centred; the picture below them (centred when the room has no ghosts).
+    if (ghosts > 0) {
+      const gx = left + Math.round((boardW - rowW) / 2)
+      for (let i = 0; i < ghosts; i++) this.drawEchoGhost(ctx, gx + i * (ghostW + gap), top + 3, 'full')
+      this.drawEchoPicture(ctx, left + Math.round((boardW - 24) / 2), top + 15, room.picture)
+    } else {
+      this.drawEchoPicture(ctx, left + Math.round((boardW - 24) / 2), top + 9, room.picture)
     }
   }
 
@@ -2049,9 +2412,10 @@ export class WorldPainter {
   }
 
   /**
-   * World 5's per-room Echo lamps in the corner: lit for each Echo left, dark for each spent, so an
-   * empty supply still shows its dark lamps. A lamp that goes out flashes; after a room restart the
-   * lamps light up one after the other within `ECHO_LAMP_RELIGHT_F` frames.
+   * World 5's per-room Echo supply in the corner: one ghost per Echo of the room, filled for each
+   * Echo left and an outline for each one spent, on a dark plate 6 px from the screen edge with
+   * 3 px of padding. A ghost that is spent flashes white for its 20 frames and then turns into the
+   * outline; after a room restart the ghosts fill again one after the other within 30 frames.
    */
   private drawEchoRoomLamps(
     ctx: CanvasRenderingContext2D,
@@ -2060,20 +2424,24 @@ export class WorldPainter {
     flashF: number,
     relightF: number,
   ): void {
-    const s = WorldPainter.LAMP
-    const gap = WorldPainter.LAMP_GAP
-    const w = 6 + limit * (s + gap) - gap
-    const h = s + 6
-    ctx.fillStyle = this.palette.brass
-    ctx.fillRect(ECHO_BADGE_X, ECHO_BADGE_Y, w, h)
+    const ghostW = WorldPainter.GHOST_W
+    const gap = WorldPainter.GHOST_GAP
+    const pad = WorldPainter.PLATE_PAD
+    const px = WorldPainter.PLATE_X
+    const py = WorldPainter.PLATE_Y
+    const w = pad * 2 + limit * ghostW + Math.max(0, limit - 1) * gap
+    const h = pad * 2 + WorldPainter.GHOST_H
+    ctx.fillStyle = this.palette.outline
+    ctx.fillRect(px - 1, py - 1, w + 2, h + 2)
     ctx.fillStyle = this.palette.panel
-    ctx.fillRect(ECHO_BADGE_X + 1, ECHO_BADGE_Y + 1, w - 2, h - 2)
+    ctx.fillRect(px, py, w, h)
     const lit = relightF >= 0 && relightF < ECHO_LAMP_RELIGHT_F ? lampsLitWhileRelighting(limit, relightF) : left
     for (let i = 0; i < limit; i++) {
-      const x = ECHO_BADGE_X + 4 + i * (s + gap)
-      const y = ECHO_BADGE_Y + 4
-      const lampFlash = relightF < 0 && flashF > 0 && i === left ? flashF : 0
-      this.drawEchoLamp(ctx, x, y, i < lit, lampFlash)
+      const gx = px + pad + i * (ghostW + gap)
+      const gy = py + pad
+      if (i < lit) this.drawEchoGhost(ctx, gx, gy, 'full')
+      else if (relightF < 0 && flashF > 0 && i === left) this.drawEchoGhost(ctx, gx, gy, 'flash')
+      else this.drawEchoGhost(ctx, gx, gy, 'spent')
     }
   }
 
@@ -2321,8 +2689,9 @@ export class WorldPainter {
     if (state.cargo === undefined) return
     for (const c of state.cargo) {
       let art = this.cargoArt.get(c.spec)
+      const build = this.buildOf(state.cargo.indexOf(c))
       if (art === undefined) {
-        const grid = cargoGrid(c.spec)
+        const grid = cargoGrid(c.spec, build)
         art = document.createElement('canvas')
         art.width = grid.w
         art.height = grid.h
@@ -2333,11 +2702,146 @@ export class WorldPainter {
       }
       const alpha = state.cargoAlpha ?? state.alpha
       const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
-      const y = Math.round(c.prevY + (c.y - c.prevY) * alpha) - SLING_H
+      const y = Math.round(c.prevY + (c.y - c.prevY) * alpha) - (build === undefined ? SLING_H : SHIP_FIT[build].over)
       ctx.fillStyle = HARBOUR_PAINT.iron
       if (c.spec.look !== 'ship' && y > camY) ctx.fillRect(x + Math.round(c.w / 2) - 1, camY, 2, y - camY)
       ctx.drawImage(art, x, y)
       this.drawNetsOver(ctx, state.map, x, x + art.width, y + art.height)
+    }
+  }
+
+  /** How the ship at place `index` of the cargo is built; undefined for a plain one and for every other piece. */
+  private buildOf(index: number): ShipBuild | undefined {
+    if (!isHarbour(this.kit) || this.kit.departures === undefined) return undefined
+    for (const d of this.kit.departures) if (d.cargo === index) return d.build
+    return undefined
+  }
+
+  /**
+   * What says that a ship is about to leave. At rest she lets off a little steam and is fast to her mooring; near
+   * her mark her stern lamp flashes, her whistle blows and the steam comes thick; and as he leaps the line is gone,
+   * she whistles once more and draws a wake. It reads the ship and Pip, and no rule reads it.
+   */
+  private drawDepartures(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: HarbourKit, state: WorldState): void {
+    if (kit.departures === undefined || state.cargo === undefined) return
+    const still = state.juice.reducedMotion
+    const P = HARBOUR_PAINT
+    const alpha = state.cargoAlpha ?? state.alpha
+    for (let i = 0; i < kit.departures.length; i++) {
+      const d = kit.departures[i]
+      const c = state.cargo[d.cargo]
+      if (c === undefined || c.spec.look !== 'ship') continue
+      if (!shipReady(c, state.player.x + PLAYER_W)) this.readyAt[i] = -1
+      else if ((this.readyAt[i] ?? -1) < 0 || this.readyAt[i] > state.frames) this.readyAt[i] = state.frames
+      const readyAt = this.readyAt[i]
+      const x = Math.round(c.prevX + (c.x - c.prevX) * alpha)
+      if (x - 8 * TILE > camX + viewW || x + c.w + 2 * TILE < camX) continue
+      const fit = SHIP_FIT[d.build]
+      const deck = Math.round(c.y)
+      const { speed } = c.spec.voyage
+      const age = readyAt < 0 ? -1 : state.frames - readyAt
+      if (d.moor !== undefined && c.sailed === 0) this.drawMooring(ctx, Math.round(d.moor[0] * TILE), Math.round(d.moor[1] * TILE), x + 3, deck + 9)
+      if (c.x !== c.prevX) {
+        this.movedAt[i] = state.frames
+        // Her wake: foam that thins out behind her, or ahead of her stern on the way home.
+        const beat = still ? 0 : state.frames % 12
+        ctx.fillStyle = P.foam
+        for (let k = 0; k < 4; k++) ctx.fillRect(x - 2 - k * 13 - beat, deck + c.h - 3 + (k % 2) * 2, 11 - k * 2, 1)
+        ctx.fillStyle = P.waterLit
+        ctx.fillRect(x + 4, deck + c.h - 2, c.w - 34, 1)
+      }
+      this.drawSteam(ctx, x + fit.funnel.x, deck - fit.funnel.up - 2, still ? readyAt + PUFF_LIFE_F : state.frames, readyAt, c.sailed, speed, state.frames - (this.movedAt[i] ?? 0))
+      this.drawLampAndWhistle(ctx, x, deck, d.build, still && age >= 0 ? BLAST_F >> 1 : age, still ? 0 : Math.round(c.sailed / speed), still)
+    }
+  }
+
+  /** A slack line from a ship's stern to what she is fast to. */
+  private drawMooring(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): void {
+    const n = x1 - x0
+    for (let k = 0; k <= n; k++) {
+      const u = k / n
+      ctx.fillStyle = k % 4 === 0 ? HARBOUR_PAINT.hemp : HARBOUR_PAINT.hempShade
+      ctx.fillRect(x0 + k, Math.round(y0 + (y1 - y0) * u + n * 0.5 * u * (1 - u)), 1, 2)
+    }
+  }
+
+  /** The steam from a funnel at `x`, `y`: each puff rises, grows and thins where the ship was as she let it off, `restF` frames after she last moved. */
+  private drawSteam(ctx: CanvasRenderingContext2D, x: number, y: number, frames: number, readyAt: number, sailed: number, speed: number, restF: number): void {
+    this.puffs ??= Array.from({ length: PUFF_STEPS }, (_, k) => paintKitMask(puffMask(k), puffColour))
+    for (let at = Math.floor(frames / PUFF_F) * PUFF_F; at > frames - PUFF_LIFE_F; at -= PUFF_F) {
+      if (!puffThere(at, readyAt)) continue
+      const age = frames - at
+      const t = age / PUFF_LIFE_F
+      const left = Math.min(sailed, Math.max(0, age - restF) * speed)
+      const px = x - left - age * 0.42 + 2 * Math.sin(at * 1.7 + age / 19)
+      const img = this.puffs[Math.min(PUFF_STEPS - 1, Math.floor(t * PUFF_STEPS))]
+      ctx.globalAlpha = t < 0.45 ? 0.95 : 0.95 * (1 - (t - 0.45) / 0.55)
+      ctx.drawImage(img, Math.round(px - PUFF_SIZE / 2), Math.round(y - 3 - 34 * Math.sqrt(t) - PUFF_SIZE / 2))
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** The stern lamp, lit with its glow, and the whistle's jet and the rings of its sound. */
+  private drawLampAndWhistle(ctx: CanvasRenderingContext2D, x: number, deck: number, build: ShipBuild, age: number, sailedF: number, still: boolean): void {
+    const { lamp, whistle } = SHIP_FIT[build]
+    const P = HARBOUR_PAINT
+    if (still ? age >= 0 : lampLit(age)) {
+      const cx = x + lamp.x
+      const cy = deck - lamp.up - 1
+      ctx.fillStyle = SHIP_LAMP
+      ctx.globalAlpha = 0.28
+      ctx.beginPath()
+      ctx.arc(cx, cy, 15, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = 0.5
+      ctx.beginPath()
+      ctx.arc(cx, cy, 9, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = 1
+      ctx.fillRect(cx - 3, cy - 3, 6, 7)
+      ctx.fillStyle = P.flagWhite
+      ctx.fillRect(cx - 2, cy - 2, 4, 4)
+    }
+    const blast = still ? age : blastAge(age, sailedF)
+    if (blast < 0) return
+    const wx = x + whistle.x
+    const wy = deck - whistle.up
+    // A thin jet, straight up and widening.
+    const tall = Math.min(24, blast * 3)
+    ctx.fillStyle = P.flagWhite
+    ctx.globalAlpha = Math.min(1, (BLAST_F - blast) / 14)
+    for (let v = 0; v < tall; v += 2) {
+      const half = 1 + v / 7
+      ctx.fillRect(Math.round(wx - half + (still ? 0 : Math.sin(v + blast))), wy - v - 2, Math.round(half * 2), 2)
+    }
+    ctx.strokeStyle = SHIP_LAMP
+    ctx.lineWidth = 2
+    for (let lead = 0; lead <= 24; lead += 12) {
+      const at = blast - lead
+      if (at < 0) continue
+      ctx.globalAlpha = Math.max(0, 0.95 * (1 - at / BLAST_F))
+      ctx.beginPath()
+      ctx.arc(wx, wy + 1, 7 + at * 0.8, -Math.PI * 0.32, Math.PI * 0.32)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(wx, wy + 1, 7 + at * 0.8, Math.PI * 0.68, Math.PI * 1.32)
+      ctx.stroke()
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** The hanging beams once more from the baked level, in front of the ship and the steam that pass under them. */
+  private drawBeamsOver(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: HarbourKit, map: TileMap): void {
+    const baked = this.levels.get(map)
+    if (kit.beams === undefined || baked === undefined) return
+    const level = baked.canvas
+    const off = baked.pad * TILE
+    for (const b of kit.beams) {
+      const x = b.fromCol * TILE
+      const y = b.fromRow * TILE
+      const w = (b.toCol - b.fromCol + 1) * TILE
+      const h = (b.toRow - b.fromRow + 1) * TILE
+      if (x + w > camX && x < camX + viewW) ctx.drawImage(level, off + x, y, w, h, x, y, w, h)
     }
   }
 
@@ -3334,6 +3838,24 @@ export class WorldPainter {
         climb: this.frame('pip-small-climb', 0, 1),
       }
       drawLureBoard(ctx, x, b.floorRow * TILE, this.lureArt, frame, BOARD_PAINTS[kit.name])
+    }
+  }
+
+  /** The kit's boards about the ship that leaves, painted from Pip's and the Echo's own sprites. */
+  private drawDepartureBoards(ctx: CanvasRenderingContext2D, viewW: number, camX: number, kit: HarbourKit, frame: number | null): void {
+    if (kit.departureBoards === undefined) return
+    for (const b of kit.departureBoards) {
+      const x = Math.round(b.col * TILE)
+      if (x > camX + viewW || x + DEPART_W < camX) continue
+      this.puffs ??= Array.from({ length: PUFF_STEPS }, (_, k) => paintKitMask(puffMask(k), puffColour))
+      this.departArt ??= {
+        idle: this.frame('pip-small-idle', 0, 1),
+        leap: this.frame('pip-small-jump', 0, 1),
+        still: this.ghost('idle', 0, 1, false, false),
+        platform: this.frame('echo-platform', 0, 1),
+        puffs: this.puffs,
+      }
+      drawDepartureBoard(ctx, x, b.floorRow * TILE, b.post ?? BOARD_POST, this.departArt, frame, BOARD_PAINTS[kit.name])
     }
   }
 

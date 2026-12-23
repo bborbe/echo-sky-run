@@ -6,23 +6,49 @@
  * goes anywhere that is not solid, over the top of the map too, and claims every checkpoint whose
  * column he touches. Every door is open except those that could seal the target: a group of touching
  * doors stays shut only while no switch is within a player box plus a frame of any of them, no death
- * or spawn puts him inside it, and — for a latched door, which is open to a Pip on its right — he
- * reaches neither the cells right of it nor, with anything further right in reach, the cell over or
- * under it. Groups that fail are opened and the flood runs again until nothing changes.
+ * or spawn puts him inside it, the flood reaches neither the cell under the door (a grown Pip's head
+ * or a piston's carry opens it from there) nor the cell over it (a Pip growing down from a low
+ * ceiling or pressed down by a piston opens it from there), and — for
+ * a latched door, which is open to a Pip on its right — he reaches neither the cells right of it nor,
+ * with anything further right in reach, the cell over or under it. Groups that fail are opened and
+ * the flood runs again until nothing changes.
  */
 
+import { STOMP_BOUNCE } from '../game/enemies.ts'
+import { CONVEYOR_PIP_SPEED_PX_F, FAN_PIP_PX_F, UPDRAFT_PIP_PX_F, WATER_PIP_FLOAT_PX_F, WIND_PIP_PX_F } from '../game/forces.ts'
+import { PISTON_STEP_PX, WINDMILL_CYCLE_F, WINDMILL_RADIUS } from '../game/props.ts'
 import { createSim, type SimRules } from '../game/sim.ts'
-import { MAX_FALL, PLAYER_H, PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
+import { CORNER_CORRECTION_PX, JUMP_V_SPRINT, PLAYER_H, PLAYER_W, SPRINT_MAX, SUPER_H, TILE } from '../physics/constants.ts'
 import { findCheckpoints, findTile, SPAWN, type TileMap } from '../physics/tilemap.ts'
 import { cellKey, cellsOf, covered, flood, targetCells } from './climb-seal.ts'
 import type { ReachTarget } from './reachability.ts'
 
 /**
- * The distance a switch and a door must exceed, horizontally or vertically, so that no player box can
- * span both, read from the engine's own constants.
+ * How far a windmill tread travels in one frame at most: its top centre moves on a circle of
+ * `WINDMILL_RADIUS` once per `WINDMILL_CYCLE_F`, and `rideTreads` carries a rider by that travel.
  */
-const HORIZONTAL_GAP_LIMIT = PLAYER_W + SPRINT_MAX
-const VERTICAL_GAP_LIMIT = PLAYER_H + MAX_FALL
+const TREAD_SPEED_PX_F = (WINDMILL_RADIUS * 2 * Math.PI) / WINDMILL_CYCLE_F
+
+/**
+ * The fastest Pip can rise in one frame: a sprint jump, or the stomp bounce (a little slower) and the
+ * two lifts, plus the rods and treads that carry him.
+ */
+const RISE_PX_F = Math.max(JUMP_V_SPRINT, STOMP_BOUNCE) + UPDRAFT_PIP_PX_F + WATER_PIP_FLOAT_PX_F + PISTON_STEP_PX + TREAD_SPEED_PX_F
+
+/**
+ * The distance a switch and a door must exceed, horizontally or vertically, so that no player box can
+ * span both, read from the engine's own constants. A switch opens a door only while Pip overlaps the
+ * switch, and the door stays open next frame only while he overlaps the door itself, so a gap is
+ * reachable only if one frame of travel plus a player box bridges it. Horizontal: the box is
+ * `PLAYER_W` wide and a frame moves him at most `SPRINT_MAX` (his own step), `CORNER_CORRECTION_PX`
+ * (the corner slip of a rising jump), `TREAD_SPEED_PX_F` (a windmill tread's carry),
+ * `CONVEYOR_PIP_SPEED_PX_F` (a belt), `WIND_PIP_PX_F` and `FAN_PIP_PX_F` (wind and fan). Vertical: the
+ * tallest box is `SUPER_H` and a frame rises at most `RISE_PX_F` (a sprint jump plus updraft, water
+ * float, piston rod and tread carry; a stomp bounce is lower). Falling is slower than a jump, so it is
+ * covered by the same bound.
+ */
+export const HORIZONTAL_GAP_LIMIT = PLAYER_W + SPRINT_MAX + CORNER_CORRECTION_PX + TREAD_SPEED_PX_F + CONVEYOR_PIP_SPEED_PX_F + WIND_PIP_PX_F + FAN_PIP_PX_F
+export const VERTICAL_GAP_LIMIT = SUPER_H + RISE_PX_F
 
 /**
  * What else this proof covers, because without gravity only a door matters. None of these presses or
@@ -98,7 +124,22 @@ export function proveDoorSealed(map: TileMap, target: ReachTarget, rules: SimRul
       const overOrUnder = [Math.min(...rows) - 1, Math.max(...rows) + 1].some((row) => reached.has(cellKey(col, row)))
       return own.some((cell) => reached.has(cellKey(col + 1, cell.row))) || (overOrUnder && rightmost > col)
     }
-    const still = shut.filter((group) => !group.some((door) => door.latches && openFromRight(door)))
+    // A door opens when Pip's box overlaps it (`stepSwitches`), so a group cannot stay shut when the
+    // flood reaches a cell from which that can happen without walking through the door:
+    //  - the cell under the door: a Super Pip standing there (grown on a midpoint flag or a Mushroom)
+    //    has his 26 px head in the door's bottom row, and a rising piston carries or lifts him into it
+    //    without looking at doors (`stepPistons` passes NO_BOXES);
+    //  - the cell over the door: `setTier` slides a growing Pip down into the door when the ceiling is
+    //    low, and a descending piston head presses a Pip standing on the door down into it.
+    const doorColumn = (door: (typeof doors)[number]): { col: number; top: number; bottom: number } => {
+      const rows = cellsOf(door).map((cell) => cell.row)
+      return { col: door.x / TILE, top: Math.min(...rows), bottom: Math.max(...rows) }
+    }
+    const pokesIn = (door: (typeof doors)[number]): boolean => {
+      const { col, top, bottom } = doorColumn(door)
+      return reached.has(cellKey(col, bottom + 1)) || reached.has(cellKey(col, top - 1))
+    }
+    const still = shut.filter((group) => !group.some((door) => pokesIn(door) || (door.latches && openFromRight(door))))
     if (still.length < shut.length) {
       shut = still
       continue
