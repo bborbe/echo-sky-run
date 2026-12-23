@@ -645,6 +645,8 @@ function wakeGateColsFor(levelId: string): readonly number[] {
 
 /** The music a level or test room plays. */
 function trackOfLevel(id: string): MusicTrack {
+  // Temporary, until World 4's track is chosen: `?level=test-4-1&track=2` plays the second of the two.
+  if (id === 'test-4-1' && params.get('track') === '2') return 'sky-turbine'
   return musicTrackFor(id, findLevel(id)?.music ?? findTestRoom(id)?.music)
 }
 

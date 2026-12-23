@@ -163,4 +163,5 @@ export const LEVEL_ROWS = buildRows()
 export const LEVEL_META = {
   id: 'test-4-1',
   name: 'UPDRAFT',
+  music: 'thunder-shift',
 } as const
