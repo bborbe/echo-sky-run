@@ -222,7 +222,7 @@ describe('the calls of the moment', () => {
     expect(ride(sim, SLOW_RIDE)).not.toBeNull()
   })
 
-  // The stack is up from about frame 40 to 180 after the hop and home again soon after 220.
+  // After the hop the stack starts at about frame 23, is up from about 75 to 195 and home at about 247.
   it.each([false, true])('lets the same launch through at any time after a hop, the stack still up or coming down (Super: %s)', (tall) => {
     const sim = onRaisedLift(CARGO_INDEX.lift, { tall })
     const missed: number[] = []
