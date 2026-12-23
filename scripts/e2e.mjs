@@ -2923,7 +2923,7 @@ try {
   await keepTrace()
 
   // Each world's own track: the harbour room starts World 2's and never World 1's, 2-2 and its room its slower one, and 1-1 the other way round.
-  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['1-1', 'world-1']]) {
+  for (const [level, track] of [['test-harbour', 'world-2'], ['test-2-2', 'heavy-lifting'], ['2-2', 'heavy-lifting'], ['2-3', 'world-2'], ['test-4-1', 'world-4'], ['1-1', 'world-1']]) {
     const heard = await browser.newPage({ viewport: { width: 960, height: 540 } })
     heard.on('pageerror', (err) => errors.push(`${level}: ${err}`))
     heard.on('console', (msg) => msg.type() === 'error' && errors.push(`${level}: ${msg.text()}`))
@@ -3194,7 +3194,8 @@ try {
     'the 1-1 node draws its Relic Coins and its best time',
     JSON.stringify(mapLines),
   )
-  check(mapLines.includes('1-2 LOCKED'), 'a locked node draws LOCKED, not a time', JSON.stringify(mapLines))
+  check(mapLines.includes('1-3 LOCKED'), 'a locked node draws LOCKED, not a time', JSON.stringify(mapLines))
+  check(mapLines.includes('1-2 ◇◇◇ · --'), 'a save that finished 1-1 without holding 1-2 finds 1-2 open', JSON.stringify(mapLines))
 
   // The header answers "what is left" for both dimensions. This fixture's save has two coins on 1-1
   // and no secret exit, so the header reads the totals off the save rather than off a constant.
@@ -3270,9 +3271,9 @@ try {
     JSON.stringify(bothSecretLines),
   )
 
-  // Restore the base fixture: the checks below rely on 1-2 and 1-3 being locked, and this seed
-  // unlocked them.
-  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), MAP_SAVE)
+  // The checks below rely on 1-2 being locked, so this save has not finished 1-1.
+  const LOCKED_SAVE = { ...MAP_SAVE, bestSeconds: null, bestTimes: {} }
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), LOCKED_SAVE)
 
   // Selecting an unlocked node enters the level screen.
   await page.keyboard.press('Space')
@@ -4233,6 +4234,9 @@ try {
   check(afterBaron.includes('2-1'), 'beating the Baron opens 2-1, and a reload keeps it', JSON.stringify(afterBaron))
   const oldWinner = await openLevels({ ...TO_BARON, baronDefeated: true })
   check(oldWinner.includes('2-1'), 'a save in which the Baron is already beaten finds 2-1 open', JSON.stringify(oldWinner))
+  // 2-2 finished before 2-3 existed: 2-3 is open on load, and only 2-3.
+  const before23 = await openLevels({ ...TO_BARON, unlockedLevels: [...TO_BARON.unlockedLevels, '2-1', '2-2'], bestTimes: { '2-2': 70 }, baronDefeated: true })
+  check(before23.includes('2-3') && !before23.includes('2-B'), 'a save that finished 2-2 before 2-3 existed finds 2-3 open', JSON.stringify(before23))
   // The checks after this one go on with the save they had.
   await page.evaluate((s) => (s === null ? localStorage.removeItem('echo-sky-run.v1') : localStorage.setItem('echo-sky-run.v1', s)), savedBefore)
 

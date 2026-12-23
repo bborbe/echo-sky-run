@@ -11,14 +11,19 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - feat: World 4 has its look, Tempest Works: tiled halls at night with the storm in tall windows, warm lamps and lit panes, seen in the room of 4-1 (`?level=test-4-1`), and the same night outside on wet roofs in the unlisted showcase `?level=test-tempest-roof`. The wind's arrows, a signal box and the fan's wheel show the next turn of a fan before it comes, and the board at the start shows the ride on the wind as a picture
+- feat: World 4, Tempest Works, has its own music, "Thunder Shift": a swung work stomp led by the low brass, with a hammer on the beat and horns that answer, 60 seconds without a break. Until World 4's levels are finished only the test room `?level=test-4-1` plays it; no other level sounds different.
 - feat: test room `?level=test-4-1`, the plain layout of level 4-1, Updraft, before any art: a first updraft over solid ground, a tower with two rides, a hall that is crossed on the fan between two updrafts, a pit where the fan carries the Echo out and, when it turns, back to a ledge above the start, and one long ride up a tall shaft past a window; scripted players clear it careful, fast and with all three Relic Coins. The streaks of updrafts and fans are arrows now, with a fading tail and a dark line that shows them on pale ground: they point where the air goes, hang dimmed while a fan is still, and turn round just before it blows the other way.
+- fix: right after a deploy the game no longer stays blank in a browser that still shows the old page; the site keeps the files of the last hour
+- fix: a level added behind one you had already finished is open when the game loads, so a save with 2-2 finished before 2-3 existed no longer has to win 2-2 again
+
+## v0.40.0
+
 - fix: the static no-Echo proofs (climb seal and door seal) now refuse the cases where the real sim reaches the target: a door reaching above the map that Pip jumps over; Pip growing or a piston lifting him into a shut door from under it, and growing down into it from over it; a flag claimed a frame under the bottom row; a second jump from a one-way top (one tile more climb); a switch within a belt, wind, fan, windmill-tread, corner-slip or Super-jump reach of its door; and no proof on a map with two pistons within 2 columns and 7 rows. A second jump off a windmill tread or a piston head is a known gap and stays uncovered.
 
 - test: the browser check of how soon Pip answers after a death counts game steps on a controlled clock, so a slow machine no longer turns it red; its limit of 18 steps stays
 - feat: wind, water and conveyor belts carry a standing Pip on an Echo by exactly the distance it moved, stopping the Echo with him when his way is blocked and never moving him twice by the same force in one frame.
 
 - feat: the Clockwork Baron's FISTS fight (three rounds, six hits) replaces the old boss in 1-B, with the goal sealed in the ceiling until the last hit, its own time key `1-B@2`, the old fight, its drawing and its tests removed, and a room narrower than the window repeating its own wall out to the view edge.
-
 - feat: level 2-3, Hook and Sail: the accepted room `?level=test-2-3` as a shipped level, with nets to climb, two Hook-Gulls that guard their place (in this level only) and the airship's sails. It has its own medal table (author 3441, gold 4588, silver 5735, bronze 6882 frames), a golden replay, and four scripted routes: the careful clear, all three Relic Coins in one run, a missed moment recovered, and the fast line that earns the author medal. A scripted route can hold Up and wait for any condition, the blind-jump check sees leaps off nets, check M ends an Echo's job at a net too, and taking a gull out of a map leaves the net behind it.
 
 - feat: the line and the box a Hook-Gull aims with are thicker, have a dark edge and lie over the ghost, so they show in front of nets and a pale sky as well. In 2-3 the net at the first gull hangs so that Up alone finds the shaft, for big Pip too, and a painted board before it shows what the gull goes for: a ghost that flies, not one that stands.
