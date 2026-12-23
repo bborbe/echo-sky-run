@@ -231,6 +231,12 @@ export interface BossHook {
     echoes: readonly BossEcho[],
     props: readonly Prop[],
   ): BossBump | null
+  /**
+   * FISTS: the one-way top the fight adds to this frame's platforms (round 2's near fist while it
+   * holds the caught Echo). Pushed into the sim's platform list before the player's step. Optional,
+   * so no other boss and no recorded run changes.
+   */
+  solidTops?(out: Box[]): void
   /** A read-only view of the fight, for the debug overlay and the browser check. */
   status(): BossStatus
   /**
@@ -318,7 +324,7 @@ export interface BossStatus {
   /** FISTS: falls into the torso, head or hat. Absent on every other boss. */
   readonly clonks?: number
   /** FISTS: why the last clang or clonk happened, or null before the first. */
-  readonly lastBump?: 'lamp-dark' | 'body' | null
+  readonly lastBump?: 'lamp-dark' | 'body' | 'clap-echo' | 'charge-echo' | null
   /** FISTS: the entrance is still playing; the shell holds the fight until it ends. */
   readonly entrance?: boolean
   /** FISTS: frames into the entrance, 0 while it has not started or after it ended. */
@@ -1047,6 +1053,8 @@ function rideTreads(sim: SimState): void {
   supports.length = 0
   const echoes = echoPlatforms(sim.field)
   for (let i = 0; i < echoes.length; i++) out.push(echoes[i])
+  // A boss's own one-way top (FISTS: the near fist holding the caught Echo), after the Echoes.
+  if (sim.boss !== null && sim.boss.solidTops !== undefined) sim.boss.solidTops(out)
 
   // Piston heads are one-way tops on every frame, so a player stands on one and jumps off it while the
   // rod is extending — the ride `stepPistons` then carries. A one-way top, not a wall: the retracted

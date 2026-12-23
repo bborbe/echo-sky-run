@@ -7,13 +7,18 @@
 
 import type { BossBump, BossEcho, BossHook, BossSprite, BossStatus } from '../game/sim.ts'
 import type { BoxOut, Prop } from '../game/props.ts'
+import type { Box } from '../physics/collision.ts'
 import {
   advanceFists,
+  advanceFistsRounds,
   createFistsState,
   FISTS_BODY_H,
   FISTS_BODY_W,
   FISTS_BODY_X,
   FISTS_BODY_Y,
+  FISTS_CAUGHT_ECHO_H,
+  FISTS_CAUGHT_ECHO_W,
+  FISTS_CAUGHT_ECHO_Y,
   FISTS_CENTER_X,
   FISTS_FIST_H,
   FISTS_FIST_W,
@@ -23,16 +28,21 @@ import {
   FISTS_HINT_CLEAR_F,
   FISTS_HINT_OFFSET,
   FISTS_HINT_W,
-  FISTS_HITS_TO_WIN,
+  FISTS_HITS_TOTAL,
   FISTS_REST_F,
   FISTS_LAMP_H,
   FISTS_LAMP_W,
   FISTS_LAMP_X,
   FISTS_LAMP_Y,
+  FISTS_LYING_BODY_TOP_Y,
+  FISTS_LYING_LAMP_TOP_Y,
   FISTS_RING_H,
   FISTS_RING_W,
   FISTS_RING_Y,
+  FISTS_ROOM_LEFT,
+  FISTS_ROOM_RIGHT,
   fistsBump,
+  fistsCaughtEchoX,
   fistsDefeated,
   fistsFistBox,
   fistsHintBox,
@@ -43,10 +53,14 @@ import {
   fistsLampLit,
   fistsPhase,
   fistsSlamIn,
+  fistsSolidTop,
   fistsSpotIsNext,
   fistsStrike,
   observeFists,
+  observeFistsRounds,
   respawnFists,
+  setFistsRound,
+  type FistsBumpReason,
   type FistsState,
 } from './fists.ts'
 import { fistsEntranceDone, fistsEntranceDropDy } from './fists-entrance.ts'
@@ -145,11 +159,11 @@ const ECHO_CLEAR_F = 60
 /** The dashed Echo's ghost above its platform: 18 × 18, centred on the hint's 32-wide platform. */
 export const FISTS_HINT_ECHO_W = 18
 export const FISTS_HINT_ECHO_H = 18
-/** Round 1's two lamp slots on the plate, plate-local x, and their y on the plate. */
+/** The six lamp slots on the plate (two per round), plate-local x, and their y on the plate. */
 export const FISTS_PIP_W = 9
 export const FISTS_PIP_H = 9
 export const FISTS_PIP_Y = FISTS_PLATE_Y + 3
-const PIP_SLOT_X = [31, 46] as const
+const PIP_SLOT_X = [31, 46, 65, 79, 98, 112] as const
 
 export interface FistsField extends BossHook {
   readonly state: FistsState
@@ -180,7 +194,7 @@ interface Show {
   hitAge: number
   /** Frames since the last CLANG or CLONK; -1 when no bubble is up. */
   bumpAge: number
-  bumpKind: 'lamp-dark' | 'body' | null
+  bumpKind: FistsBumpReason | null
   /** The side Pip was on then: the bubble comes up on the other one. */
   bumpSide: -1 | 1
   /** The wind-up key's accumulated turn, in frames. */
@@ -229,6 +243,16 @@ function showingFits(moves: FistsMoves, state: FistsState, slamIn: number): bool
 function stepHint(
   hint: Hint, moves: FistsMoves, state: FistsState, mid: number, feet: number, echoes: readonly BossEcho[],
 ): void {
+  // Round 1's hint belongs to round 1 only: rounds 2 and 3 keep a clean place for their own.
+  if (state.round !== 1) {
+    const height = FISTS_FLOOR_Y - feet
+    hint.stage = 'off'
+    hint.onMark = false
+    hint.onEcho = false
+    hint.falling = height < hint.height
+    hint.height = height
+    return
+  }
   const was = hint.stage
   const echo = echoes.length > 0 ? echoes[echoes.length - 1] : null
   if (echo === null) {
@@ -286,6 +310,8 @@ export function createFistsField(): FistsField {
   // so `status` cannot clobber a hit check mid-frame.
   const hazardScratch: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
   const spriteScratch: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
+  // The one-way top round 2's stuck near fist adds to the sim's platforms.
+  const topScratch: BoxOut = { x: 0, y: 0, w: 0, h: 0 }
   // Last frame's feet, for the lamp band: a fast fall cannot skip it.
   let prevFeetY = Number.NaN
   let lastFeetY = Number.NaN
@@ -315,8 +341,9 @@ export function createFistsField(): FistsField {
     state,
     sealsGoal: true,
     hidesGoal: true,
-    step(_echoes: readonly BossEcho[], _props: readonly Prop[]): void {
+    step(echoes: readonly BossEcho[], _props: readonly Prop[]): void {
       advanceFists(state)
+      if (state.round !== 1) advanceFistsRounds(state, echoes)
       if (show.entranceFrame >= 0) {
         show.entranceFrame += 1
         if (fistsEntranceDone(show.entranceFrame)) show.entranceFrame = -1
@@ -366,6 +393,7 @@ export function createFistsField(): FistsField {
       // This frame's position first: the ring follows it and the side is read from it, then the
       // feet for the lamp band are shifted one frame back for `strike` and `bump`.
       observeFists(state, px + pw / 2)
+      observeFistsRounds(state, px + pw / 2)
       prevFeetY = lastFeetY
       lastFeetY = py + ph
       stepHint(hint, moves, state, px + pw / 2, py + ph, echoes)
@@ -384,18 +412,41 @@ export function createFistsField(): FistsField {
       hint.stage = 'off'
       hint.onMark = false
     },
+    solidTops(out: Box[]): void {
+      if (fistsSolidTop(state, topScratch)) out.push(topScratch)
+    },
+    setPhase(index: number): void {
+      setFistsRound(state, index)
+      prevFeetY = Number.NaN
+      lastFeetY = Number.NaN
+      // A capture of a round starts at once: no entrance, no ending, no pose left over.
+      show.entranceFrame = -1
+      show.endingFrame = -1
+      show.hitAge = -1
+      show.bumpAge = -1
+      show.bumpKind = null
+      hint.stage = 'off'
+      hint.onMark = false
+    },
     strike(
       px: number,
       py: number,
       pw: number,
       ph: number,
       falling: boolean,
-      _echoes: readonly BossEcho[],
+      echoes: readonly BossEcho[],
       _props: readonly Prop[],
     ): boolean {
       observeFists(state, px + pw / 2)
+      const roundBefore = state.round
       const hit = fistsStrike(state, px, py, pw, ph, falling, prevFeetY)
       if (hit) {
+        // A hit that ended a round starts the next one: the Echoes alive now are from the round
+        // before and open nothing.
+        if (state.round !== roundBefore) {
+          state.staleEcho = echoes.length > 0 ? echoes[echoes.length - 1] : null
+          state.seenEcho = null
+        }
         show.hitAge = 0
         // `hits` ran before the lamp went dark, so this step's hint is out of date.
         hint.stage = 'off'
@@ -422,16 +473,19 @@ export function createFistsField(): FistsField {
     },
     status(): BossStatus {
       const phase = fistsPhase(state)
+      const idle = phase === 'rest' || phase === 'cover' || phase === 'ready' || phase === 'between'
+      const windup = phase === 'announce' || phase === 'clap-announce' || phase === 'charge-announce'
+      const active = phase === 'slam' || phase === 'floor' || phase === 'clap-close' || phase === 'clap-after' || phase === 'charge'
       return {
-        phase: state.hp > 0 ? 0 : 1,
+        phase: fistsDefeated(state) ? 3 : state.round - 1,
         hp: state.hp,
-        telegraph: phase === 'rest' ? null : phase,
+        telegraph: idle ? null : phase,
         frames: state.frames,
         hitsLanded: state.hitsLanded,
         damageTaken: state.damageTaken,
         intro: false,
         invulnFrames: state.lampDark,
-        window: phase === 'announce' ? 'windup' : phase === 'slam' || phase === 'floor' ? 'active' : phase === 'rest' ? null : 'recovery',
+        window: windup ? 'windup' : active ? 'active' : idle ? null : 'recovery',
         sprites: writeSprites(state, show, hint, moves, reducedMotion, sprites, visible, spriteScratch),
         clangs: state.clangs,
         clonks: state.clonks,
@@ -487,14 +541,18 @@ function writeSprites(
   const dy = entrance ? fistsEntranceDropDy(show.entranceFrame) : 0
   const phase = fistsPhase(state)
   const lit = !ending && state.hp > 0 && fistsLampLit(state)
+  // His middle x and how far down he is drawn lying flat in round 3.
+  const dx = state.bossX - FISTS_CENTER_X
+  const lying = state.round === 3 && state.stage === 'lying'
+  const drop = lying ? FISTS_LYING_BODY_TOP_Y - FISTS_BODY_Y : 0
   // The announced fist rises over the first frames of the announcement and then trembles in place
   // (the tremble is motion, so reduced motion keeps it still). The harmful box starts only at the
-  // slam, from the up position the rise has reached.
+  // slam, from the up position the rise has reached. Round 1 only.
   const restF = state.cycle === 0 ? FISTS_FIRST_ANNOUNCE_F : FISTS_REST_F
   const announceAt = state.cycleFrameNow - restF
   let riseDy = 0
   let trembleX = 0
-  if (state.hp > 0 && !ending && !entrance && phase === 'announce' && announceAt >= 0) {
+  if (state.round === 1 && state.hp > 0 && !ending && !entrance && phase === 'announce' && announceAt >= 0) {
     if (announceAt < FISTS_RISE_F) {
       const t = (announceAt + 1) / FISTS_RISE_F
       riseDy = Math.round(FISTS_FIST_UP_PX * (1 - t * t))
@@ -504,7 +562,7 @@ function writeSprites(
   }
 
   // The room's fixed pictures: the board on the wall and the plate on the floor, shown once he has
-  // landed. Round 1's two lamps are the only ones that ever light on the plate.
+  // landed. The six lamp slots on the plate light with the hits landed, two per round.
   if (!entrance) {
     const board = take(sprites, n++)
     board.name = 'fists-board'
@@ -518,7 +576,8 @@ function writeSprites(
     plate.y = FISTS_PLATE_Y
     plate.w = FISTS_PLATE_W
     plate.h = FISTS_PLATE_H
-    for (let i = FISTS_HITS_TO_WIN - state.hp; i < FISTS_HITS_TO_WIN; i += 1) {
+    const litPips = state.hitsLanded > FISTS_HITS_TOTAL ? FISTS_HITS_TOTAL : state.hitsLanded
+    for (let i = 0; i < litPips; i += 1) {
       const pip = take(sprites, n++)
       pip.name = 'fists-pip-on'
       pip.x = FISTS_PLATE_X + PIP_SLOT_X[i]
@@ -528,7 +587,7 @@ function writeSprites(
     }
   }
 
-  // The two fists wherever their cycle has them; the right one drops away in the ending.
+  // The two fists wherever their round has them; the right one drops away in the ending.
   fistsFistBox(state, -1, scratch)
   const leftX = scratch.x + (state.announceSide === -1 ? trembleX : 0)
   const leftY = scratch.y + dy + (state.announceSide === -1 ? riseDy : 0)
@@ -542,14 +601,15 @@ function writeSprites(
 
   // The chain arms run shoulder to fist in every position, behind the body and the fist. In the
   // ending the right arm is gone with its fist.
+  const shoulderY = FISTS_SHOULDER_Y + dy + (lying ? 24 : 0)
   const chainLeft = take(sprites, n++)
   chainLeft.name = 'fists-chain-left'
   chainLeft.x = leftX
   chainLeft.y = leftY
   chainLeft.w = FISTS_FIST_W
   chainLeft.h = FISTS_FIST_H
-  chainLeft.ax = FISTS_SHOULDER_LEFT_X
-  chainLeft.ay = FISTS_SHOULDER_Y + dy
+  chainLeft.ax = FISTS_SHOULDER_LEFT_X + dx
+  chainLeft.ay = shoulderY
   if (!ending) {
     const chainRight = take(sprites, n++)
     chainRight.name = 'fists-chain-right'
@@ -557,49 +617,55 @@ function writeSprites(
     chainRight.y = rightY
     chainRight.w = FISTS_FIST_W
     chainRight.h = FISTS_FIST_H
-    chainRight.ax = FISTS_SHOULDER_RIGHT_X
-    chainRight.ay = FISTS_SHOULDER_Y + dy
+    chainRight.ax = FISTS_SHOULDER_RIGHT_X + dx
+    chainRight.ay = shoulderY
   }
 
-  // Body: the hit face when hit or in the ending, the attacking face while a fist is on its way.
+  // Body: the hit face when hit or in the ending, the attacking face while a fist, clap or charge
+  // is on its way.
   const body = take(sprites, n++)
-  const attacking = state.hp > 0 && (phase === 'announce' || phase === 'slam' || phase === 'floor')
+  const attacking =
+    state.hp > 0 &&
+    (phase === 'announce' || phase === 'slam' || phase === 'floor' ||
+      phase === 'clap-announce' || phase === 'clap-close' || phase === 'clap-after' ||
+      phase === 'charge-announce' || phase === 'charge')
   body.name = 'fists-body'
   // Frame 0 normal, 1 attacking, 2 hit (crosses).
   body.frame = ending || show.hitAge >= 0 ? 2 : attacking ? 1 : 0
-  body.x = FISTS_BODY_X
-  body.y = FISTS_BODY_Y + dy
+  body.x = FISTS_BODY_X + dx
+  body.y = FISTS_BODY_Y + dy + drop
   body.w = FISTS_BODY_W
   body.h = FISTS_BODY_H
 
   // The hat, squashed on a hit and as he winds down.
   const hat = take(sprites, n++)
   hat.name = ending ? (show.endingFrame >= 20 ? 'fists-hat-squashed' : 'fists-hat') : show.hitAge >= 0 ? 'fists-hat-squashed' : 'fists-hat'
-  hat.x = FISTS_HAT_X
-  hat.y = FISTS_HAT_Y + dy
+  hat.x = FISTS_HAT_X + dx
+  hat.y = FISTS_HAT_Y + dy + drop
   hat.w = FISTS_HAT_W
   hat.h = FISTS_HAT_H
 
-  // The lamp: lit with a glow and the red arrow above it, or dark.
+  // The lamp: lit with a glow and the red arrow above it, or dark. Lying flat it is 53 over the floor.
+  const lampY = (lying ? FISTS_LYING_LAMP_TOP_Y : FISTS_LAMP_Y) + dy
   if (lit) {
     const glow = take(sprites, n++)
     glow.name = 'fists-lamp-glow'
-    glow.x = FISTS_GLOW_X
-    glow.y = FISTS_GLOW_Y + dy
+    glow.x = FISTS_GLOW_X + dx
+    glow.y = lampY - 8
     glow.w = FISTS_GLOW_W
     glow.h = FISTS_GLOW_H
   }
   const lamp = take(sprites, n++)
   lamp.name = lit ? 'fists-lamp-lit' : 'fists-lamp-dark'
-  lamp.x = FISTS_LAMP_X
-  lamp.y = FISTS_LAMP_Y + dy
+  lamp.x = FISTS_LAMP_X + dx
+  lamp.y = lampY
   lamp.w = FISTS_LAMP_W
   lamp.h = FISTS_LAMP_H
   if (lit) {
     const arrow = take(sprites, n++)
     arrow.name = 'fists-arrow'
-    arrow.x = FISTS_ARROW_X
-    arrow.y = FISTS_ARROW_Y + dy
+    arrow.x = FISTS_ARROW_X + dx
+    arrow.y = lampY - 13
     arrow.w = FISTS_ARROW_W
     arrow.h = FISTS_ARROW_H
   }
@@ -608,8 +674,8 @@ function writeSprites(
   const key = take(sprites, n++)
   key.name = 'fists-key'
   key.frame = reducedMotion ? 0 : Math.floor(show.keyTurn / FISTS_KEY_TURN_F) & 3
-  key.x = FISTS_KEY_X
-  key.y = FISTS_KEY_Y + dy
+  key.x = FISTS_KEY_X + dx
+  key.y = FISTS_KEY_Y + dy + drop
   key.w = FISTS_KEY_W
   key.h = FISTS_KEY_H
 
@@ -628,30 +694,68 @@ function writeSprites(
   right.h = FISTS_FIST_H
   right.flip = true
 
+  // The caught Echo, held between the two fists while round 2's opening lasts (placeholder shapes).
+  if (!entrance && !ending && state.round === 2 && state.stage === 'stuck' && state.stuckSide !== 0) {
+    const echoX = fistsCaughtEchoX(state.stuckSide)
+    const platform = take(sprites, n++)
+    platform.name = 'echo-platform'
+    platform.x = echoX
+    platform.y = FISTS_CAUGHT_ECHO_Y
+    platform.w = FISTS_CAUGHT_ECHO_W
+    platform.h = FISTS_CAUGHT_ECHO_H
+    const ghost = take(sprites, n++)
+    ghost.name = 'echo-ghost'
+    ghost.x = echoX + FISTS_CAUGHT_ECHO_W / 2 - 9
+    ghost.y = FISTS_CAUGHT_ECHO_Y - 18
+    ghost.w = 18
+    ghost.h = 18
+  }
   if (!entrance && !ending && hint.stage !== 'off') n = writeHint(state, hint, moves, reducedMotion, sprites, n, scratch)
-  // The ring on the floor, shown while an attack is under way: over the hint, which never hides it.
-  if (state.hp > 0 && !entrance && !ending && phase !== 'rest') {
-    const ring = take(sprites, n++)
-    ring.name = 'fists-ring'
-    ring.x = state.ringX - FISTS_RING_W / 2
-    ring.y = FISTS_RING_Y
-    ring.w = FISTS_RING_W
-    ring.h = FISTS_RING_H
+  // The ring on the floor (round 1's slam, round 2's clap) or round 3's stripes along his way, shown
+  // while an attack is under way: over the hint, which never hides it.
+  if (state.hp > 0 && !entrance && !ending) {
+    if (state.round === 1 && phase !== 'rest') {
+      const ring = take(sprites, n++)
+      ring.name = 'fists-ring'
+      ring.x = state.ringX - FISTS_RING_W / 2
+      ring.y = FISTS_RING_Y
+      ring.w = FISTS_RING_W
+      ring.h = FISTS_RING_H
+    } else if (state.round === 2 && (phase === 'clap-announce' || phase === 'clap-close' || phase === 'clap-after')) {
+      const ring = take(sprites, n++)
+      ring.name = 'fists-ring'
+      ring.x = state.targetX - FISTS_RING_W / 2
+      ring.y = FISTS_RING_Y
+      ring.w = FISTS_RING_W
+      ring.h = FISTS_RING_H
+    } else if (state.round === 3 && (phase === 'charge-announce' || phase === 'charge')) {
+      // Stripes along his way: from his middle to the wall on the side he charges.
+      const from = state.chargeDir < 0 ? FISTS_ROOM_LEFT : FISTS_CENTER_X
+      const to = state.chargeDir < 0 ? FISTS_CENTER_X : FISTS_ROOM_RIGHT
+      for (let x = from; x < to; x += FISTS_RING_W) {
+        const stripe = take(sprites, n++)
+        stripe.name = 'fists-ring'
+        stripe.x = x
+        stripe.y = FISTS_RING_Y
+        stripe.w = FISTS_RING_W
+        stripe.h = FISTS_RING_H
+      }
+    }
   }
   // Stars around the hat while the hit pose is up.
   if (state.hp > 0 && !ending && show.hitAge >= 0) {
     const stars = take(sprites, n++)
     stars.name = 'fists-stars'
-    stars.x = FISTS_STARS_X
-    stars.y = FISTS_STARS_Y
+    stars.x = FISTS_STARS_X + dx
+    stars.y = FISTS_STARS_Y + drop
     stars.w = FISTS_STARS_W
     stars.h = FISTS_STARS_H
   }
-  // The bubble after a wrong landing: an Echo with arrows for a CLONK, a clock for a dark lamp.
+  // The bubble after a wrong landing: a clock for a dark lamp, an Echo otherwise.
   if (state.hp > 0 && !ending && show.bumpAge >= 0) {
     const bubble = take(sprites, n++)
     bubble.name = show.bumpKind === 'lamp-dark' ? 'fists-bubble-clang' : 'fists-bubble-clonk'
-    bubble.x = show.bumpSide < 0 ? FISTS_BUBBLE_X : 2 * FISTS_CENTER_X - FISTS_BUBBLE_X - FISTS_BUBBLE_W
+    bubble.x = show.bumpSide < 0 ? FISTS_BUBBLE_X + dx : 2 * state.bossX - FISTS_BUBBLE_X - FISTS_BUBBLE_W
     bubble.flip = show.bumpSide > 0 ? true : undefined
     bubble.y = FISTS_BUBBLE_Y
     bubble.w = FISTS_BUBBLE_W

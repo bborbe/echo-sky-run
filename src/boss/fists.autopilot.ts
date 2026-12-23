@@ -1,8 +1,12 @@
-// A scripted player for FISTS, round 1 of the new Clockwork Baron: the fight's own "can it be
-// finished" test. It drives the real `stepSim` through the test room `test-fists`, so a win here is
-// a win in the game: it walks to 52 px left of his middle, jumps, leaves the Echo under its apex,
-// lands on it, jumps again and lands on the lamp; after a hit it walks clear of the ring while the
-// lamp is dark and goes back for the second hit.
+// A scripted player for FISTS: the fight's own "can it be finished" test. It drives the real
+// `stepSim` through the test room `test-fists`, so a win here is a win in the game.
+//
+// Round 1: walk to 52 px left of his middle, jump, leave the Echo under its apex, land on it, jump
+// again and land on the lamp; after a hit walk clear of the ring while the lamp is dark.
+// Round 2: the same Echo jump, then leave the Echo before the clap closes, wait for the near fist to
+// hold the caught Echo, climb the near fist and jump from it onto the lamp.
+// Round 3: the same Echo jump, stay on the Echo above the charge (he trips on it), then drop to the
+// floor 60 px beside the lying lamp and jump onto it.
 
 import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
@@ -26,7 +30,9 @@ export interface FistsAutopilotRun {
   readonly frames: number
   /** The frame of the first hit, or -1 when the autopilot never landed one. */
   readonly firstHitFrame: number
-  /** True when the real step set `goalReached` on the second hit — the level-completion hand-off. */
+  /** The frame of every hit, in order (six when the run wins). */
+  readonly hitFrames: readonly number[]
+  /** True when the real step set `goalReached` on the sixth hit — the level-completion hand-off. */
   readonly goalReached: boolean
 }
 
@@ -54,8 +60,17 @@ const ECHO_PRESS_STEP = 25
 const FIRST_JUMP_HOLD_F = 45
 /** How far from the ring the autopilot walks to be clear of a slam. */
 const SAFE_FROM_RING_PX = 80
+/** Where round 2's clap leaves a safe spot on the floor: clear of the closing fists at x 140. */
+const R2_SAFE_X = 64
+/** Where round 2's climb starts on the floor, left of the near fist (x 130..162, top 140). */
+const R2_CLIMB_X = 100
+/** Where round 3 waits for the lying lamp: off the Echo (left edge 124), 66 px left of the trip. */
+const R3_JUMP_X = 108
 
-type Mode = 'approach' | 'jump1' | 'land' | 'jump2' | 'dodge'
+type Mode =
+  | 'approach' | 'jump1' | 'land' | 'jump2' | 'dodge'
+  | 'r2-idle' | 'r2-jump1' | 'r2-leave' | 'r2-evade' | 'r2-climb' | 'r2-hit'
+  | 'r3-idle' | 'r3-jump1' | 'r3-wait' | 'r3-off' | 'r3-hit'
 
 /** Walk toward `target` with a brake: full speed far away, reverse thrust in the stopping zone. */
 function walkTo(x: number, vx: number, target: number): SimInput {
@@ -71,6 +86,21 @@ function walkTo(x: number, vx: number, target: number): SimInput {
   return { ...NO_INPUT, left, right }
 }
 
+/** Walk straight at `target` and brake on it, for the short moves of rounds 2 and 3. */
+function walkExact(x: number, vx: number, target: number): SimInput {
+  const dx = target - x
+  const stop = (vx * vx) / (2 * 0.09375) + 1.5
+  let left = false
+  let right = false
+  if (dx > stop) right = true
+  else if (dx < -stop) left = true
+  else if (vx > 0.2) left = true
+  else if (vx < -0.2) right = true
+  else if (dx > 1.2) right = true
+  else if (dx < -1.2) left = true
+  return { ...NO_INPUT, left, right }
+}
+
 /** Where to stand to be clear of the ring: 80 px to its side with room, clamped to the room. */
 function safeTarget(mid: number, ringX: number): number {
   let target = mid <= ringX ? ringX - SAFE_FROM_RING_PX : ringX + SAFE_FROM_RING_PX
@@ -82,76 +112,217 @@ function safeTarget(mid: number, ringX: number): number {
 }
 
 /** Run the fight with the scripted player. Deterministic: the same run twice gives the same result. */
-export function runFistsAutopilot(maxFrames = 4000): FistsAutopilotRun {
+export function runFistsAutopilot(maxFrames = 12000): FistsAutopilotRun {
   const { sim, field } = createFistsSim()
   const state: FistsState = field.state
+  let activeRound = 1
   let mode: Mode = 'approach'
   let step = 0
   let firstHitFrame = -1
+  const hitFrames: number[] = []
   let frames = 0
   while (frames < maxFrames && state.hp > 0) {
+    if (state.round !== activeRound) {
+      activeRound = state.round
+      mode = state.round === 2 ? 'r2-idle' : 'r3-idle'
+      step = 0
+    }
     const p = sim.player
     const mid = p.x + 6
     const phase = fistsPhase(state)
     const a = state.cycleFrameNow - (state.cycle === 0 ? FISTS_FIRST_ANNOUNCE_F : FISTS_REST_F)
     let input: SimInput = NO_INPUT
-    if (mode === 'dodge') {
-      input = walkTo(p.x, p.vx, safeTarget(mid, state.ringX))
-      if (fistsLampLit(state) && (phase === 'rest' || phase === 'lie' || phase === 'back')) mode = 'approach'
-    } else if (mode === 'approach') {
-      // A frozen ring about to slam: get out of its way first.
-      if ((phase === 'announce' && a >= FISTS_RING_FOLLOW_F) || phase === 'slam' || phase === 'floor') {
-        mode = 'dodge'
-        continue
-      }
-      input = walkTo(p.x, p.vx, STAND_X)
-      const atStand = Math.abs(STAND_X - p.x) <= 1.5 && p.grounded && p.vx === 0
-      if (atStand && fistsLampLit(state) && (phase === 'rest' || phase === 'lie' || phase === 'back')) {
-        mode = 'jump1'
-        step = 0
-      }
-    } else if (mode === 'jump1') {
-      input = {
-        ...NO_INPUT,
-        jump: step < FIRST_JUMP_HOLD_F,
-        jumpPressed: step === 0,
-        echoPressed: step === ECHO_PRESS_STEP,
-      }
-      step += 1
-      if (step > 3 && p.grounded) {
-        mode = 'land'
-        step = 0
-      }
-    } else if (mode === 'land') {
-      if (p.grounded && p.onPlatform) {
-        mode = 'jump2'
-        step = 0
-      } else if (p.grounded && step > 5) {
-        mode = 'approach'
-      } else {
+    if (state.round === 1) {
+      if (mode === 'dodge') {
+        input = walkTo(p.x, p.vx, safeTarget(mid, state.ringX))
+        if (fistsLampLit(state) && (phase === 'rest' || phase === 'lie' || phase === 'back')) mode = 'approach'
+      } else if (mode === 'approach') {
+        // A frozen ring about to slam: get out of its way first.
+        if ((phase === 'announce' && a >= FISTS_RING_FOLLOW_F) || phase === 'slam' || phase === 'floor') {
+          mode = 'dodge'
+          continue
+        }
+        input = walkTo(p.x, p.vx, STAND_X)
+        const atStand = Math.abs(STAND_X - p.x) <= 1.5 && p.grounded && p.vx === 0
+        if (atStand && fistsLampLit(state) && (phase === 'rest' || phase === 'lie' || phase === 'back')) {
+          mode = 'jump1'
+          step = 0
+        }
+      } else if (mode === 'jump1') {
+        input = {
+          ...NO_INPUT,
+          jump: step < FIRST_JUMP_HOLD_F,
+          jumpPressed: step === 0,
+          echoPressed: step === ECHO_PRESS_STEP,
+        }
         step += 1
+        if (step > 3 && p.grounded) {
+          mode = 'land'
+          step = 0
+        }
+      } else if (mode === 'land') {
+        if (p.grounded && p.onPlatform) {
+          mode = 'jump2'
+          step = 0
+        } else if (p.grounded && step > 5) {
+          mode = 'approach'
+        } else {
+          step += 1
+        }
+      } else {
+        // jump2: rise toward his middle, jump held, and land on the lamp.
+        const rising = p.vy < 0
+        input = { ...NO_INPUT, right: rising, jump: true, jumpPressed: step === 0 }
+        step += 1
+        if (p.grounded && step > 3) mode = 'approach'
+      }
+    } else if (state.round === 2) {
+      if (mode === 'r2-idle') {
+        const announcing = phase === 'clap-announce' || phase === 'clap-close' || phase === 'clap-after'
+        if ((phase === 'cover' || announcing) && p.grounded && state.roundRest === 0) {
+          mode = 'r2-jump1'
+          step = 0
+        } else {
+          input = walkTo(p.x, p.vx, STAND_X)
+        }
+      } else if (mode === 'r2-jump1') {
+        input = {
+          ...NO_INPUT,
+          jump: step < FIRST_JUMP_HOLD_F,
+          jumpPressed: step === 0,
+          echoPressed: step === ECHO_PRESS_STEP,
+        }
+        step += 1
+        if (step > 3 && p.grounded) {
+          mode = p.onPlatform ? 'r2-leave' : 'r2-evade'
+          step = 0
+        }
+      } else if (mode === 'r2-leave') {
+        // Jump off the Echo to the left, clear of the closing fists.
+        input = { ...NO_INPUT, left: true, jump: step < 20, jumpPressed: step === 0 }
+        step += 1
+        if (step > 3 && p.grounded) {
+          mode = 'r2-evade'
+          step = 0
+        }
+      } else if (mode === 'r2-evade') {
+        input = walkExact(p.x, p.vx, R2_SAFE_X)
+        if (phase === 'stuck') {
+          mode = 'r2-climb'
+          step = 0
+        } else if (phase === 'miss' || phase === 'loose') {
+          mode = 'r2-idle'
+          step = 0
+        }
+      } else if (mode === 'r2-climb') {
+        if (p.onPlatform) {
+          mode = 'r2-hit'
+          step = 0
+        } else if (Math.abs(R2_CLIMB_X - p.x) <= 1.5 && p.grounded && p.vx === 0) {
+          input = { ...NO_INPUT, right: true, jump: true, jumpPressed: true }
+          step = 1
+          mode = 'r2-hit'
+        } else if (step > 0 && p.grounded && step > 3) {
+          // Missed the climb: walk back to the take-off spot and try again.
+          step = 0
+          input = walkExact(p.x, p.vx, R2_CLIMB_X)
+        } else if (step > 0) {
+          input = { ...NO_INPUT, right: p.vy < 0, jump: true }
+          step += 1
+        } else {
+          input = walkExact(p.x, p.vx, R2_CLIMB_X)
+        }
+        if (phase !== 'stuck' && phase !== 'loose' && phase !== 'miss' && step === 0 && !p.onPlatform && p.grounded) {
+          mode = 'r2-idle'
+        }
+      } else {
+        // r2-hit: from the near fist, jump toward the hat and land on the lamp.
+        const rising = p.vy < 0
+        input = { ...NO_INPUT, right: rising, jump: true, jumpPressed: step === 0 }
+        step += 1
+        if (p.grounded && step > 3) {
+          mode = p.onPlatform ? 'r2-hit' : 'r2-climb'
+          step = 0
+          if (p.onPlatform) {
+            // Retry from the fist once he has settled.
+            input = NO_INPUT
+          }
+        }
       }
     } else {
-      // jump2: rise toward his middle, jump held, and land on the lamp.
-      const rising = p.vy < 0
-      input = { ...NO_INPUT, right: rising, jump: true, jumpPressed: step === 0 }
-      step += 1
-      if (p.grounded && step > 3) mode = 'approach'
+      if (mode === 'r3-idle') {
+        const announcing = phase === 'charge-announce' || phase === 'charge' || phase === 'crash'
+        if ((phase === 'ready' || announcing) && p.grounded && state.roundRest === 0) {
+          mode = 'r3-jump1'
+          step = 0
+        } else {
+          input = walkTo(p.x, p.vx, STAND_X)
+        }
+      } else if (mode === 'r3-jump1') {
+        input = {
+          ...NO_INPUT,
+          jump: step < FIRST_JUMP_HOLD_F,
+          jumpPressed: step === 0,
+          echoPressed: step === ECHO_PRESS_STEP,
+        }
+        step += 1
+        if (step > 3 && p.grounded) {
+          mode = p.onPlatform ? 'r3-wait' : 'r3-off'
+          step = 0
+        }
+      } else if (mode === 'r3-wait') {
+        // Stand on the Echo above the lowered head: the charge trips on it.
+        if (phase === 'lying') {
+          mode = 'r3-off'
+          step = 0
+        } else if (!p.onPlatform && p.grounded && step > 10) {
+          mode = 'r3-off'
+          step = 0
+        } else {
+          step += 1
+        }
+      } else if (mode === 'r3-off') {
+        if (phase !== 'lying') {
+          mode = 'r3-idle'
+          step = 0
+        } else if (p.grounded && Math.abs(R3_JUMP_X - p.x) <= 1.5 && p.vx === 0) {
+          mode = 'r3-hit'
+          step = 0
+        } else {
+          input = walkExact(p.x, p.vx, R3_JUMP_X)
+        }
+      } else {
+        // r3-hit: jump from the floor onto the lying lamp.
+        const rising = p.vy < 0
+        input = { ...NO_INPUT, right: rising, jump: true, jumpPressed: step === 0 }
+        step += 1
+        if (p.grounded && step > 3) {
+          mode = phase === 'lying' ? 'r3-off' : 'r3-idle'
+          step = 0
+        }
+      }
     }
     const beforeHits = state.hitsLanded
     stepSim(sim, input)
     frames += 1
     if (state.hitsLanded > beforeHits) {
       if (firstHitFrame < 0) firstHitFrame = sim.frames
-      if (state.hp > 0) mode = 'dodge'
+      hitFrames.push(sim.frames)
+      if (state.hp > 0) {
+        if (state.round === 1) mode = 'dodge'
+        else if (state.round === 2) mode = 'r2-idle'
+        else mode = 'r3-idle'
+        step = 0
+      }
     }
   }
   return {
-    won: state.hp <= 0,
+    won: state.round === 3 && state.hp <= 0,
     hits: state.hitsLanded,
     damageTaken: state.damageTaken,
     frames,
     firstHitFrame,
+    hitFrames,
     goalReached: sim.goalReached,
   }
 }

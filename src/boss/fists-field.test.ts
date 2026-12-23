@@ -623,11 +623,12 @@ describe('the dashed Echo through the sim', () => {
 })
 
 describe('the autopilot', () => {
-  it('wins round 1 without damage, first hit under 900 frames', () => {
+  it('wins all three rounds without damage, six hits, first hit under 900 frames', () => {
     const run = runFistsAutopilot()
     console.log('autopilot:', JSON.stringify(run))
     expect(run.won).toBe(true)
-    expect(run.hits).toBe(2)
+    expect(run.hits).toBe(6)
+    expect(run.hitFrames).toHaveLength(6)
     expect(run.damageTaken).toBe(0)
     expect(run.goalReached).toBe(true)
     expect(run.firstHitFrame).toBeGreaterThan(0)

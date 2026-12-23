@@ -155,7 +155,7 @@ describe('the lamp band', () => {
 })
 
 describe('a hit on the lamp', () => {
-  it('needs no Echo at all, takes a hit, and darkens the lamp for 90 frames', () => {
+  it('needs no Echo at all, takes a hit, darkens the lamp for 90 frames, and the second hit ends round 1', () => {
     const state = createFistsState()
     const { px, py } = boxAt(192, 93)
     expect(fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)).toBe(true)
@@ -166,18 +166,22 @@ describe('a hit on the lamp', () => {
     // Dark: the same landing is not a hit.
     expect(fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)).toBe(false)
     expect(state.hitsLanded).toBe(1)
-    // 90 frames later the lamp is lit again, and the second hit ends the round.
+    // 90 frames later the lamp is lit again, and the second hit ends round 1: round 2 starts with its
+    // two hits and the harmless change between rounds.
     for (let i = 0; i < FISTS_LAMP_DARK_F - 1; i += 1) stepFists(state, 140)
     expect(fistsLampLit(state)).toBe(false)
     stepFists(state, 140)
     expect(fistsLampLit(state)).toBe(true)
     expect(fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)).toBe(true)
-    expect(state.hp).toBe(0)
     expect(state.hitsLanded).toBe(2)
-    expect(fistsDefeated(state)).toBe(true)
-    // A third hit is refused once the round is over.
-    stepFists(state, 140)
+    expect(state.round).toBe(2)
+    expect(state.hp).toBe(2)
+    expect(state.stage).toBe('between')
+    expect(fistsDefeated(state)).toBe(false)
+    // No hit in the change between rounds: the lamp is dark and the same landing clangs.
+    expect(fistsLampLit(state)).toBe(false)
     expect(fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)).toBe(false)
+    expect(state.hitsLanded).toBe(2)
   })
 
   it('refuses a rising player', () => {
@@ -491,12 +495,30 @@ describe('death and respawn', () => {
     expect(steps).toBe(FISTS_FIRST_ANNOUNCE_F + 1)
   })
 
-  it('does nothing once the round is over', () => {
+  it('does nothing once the sixth hit has ended the fight', () => {
     const state = createFistsState()
+    // Round 1's two hits.
     const { px, py } = boxAt(192, 93)
     fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)
     for (let i = 0; i < 90; i += 1) stepFists(state, 140)
     fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)
+    expect(state.round).toBe(2)
+    // Round 2's two hits: each opening is stuck with the lamp lit at the standard place.
+    state.stage = 'stuck'
+    state.stuckSide = -1
+    expect(fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)).toBe(true)
+    state.stage = 'stuck'
+    expect(fistsStrike(state, px, py, P_W, P_H, true, Number.NaN)).toBe(true)
+    expect(state.round).toBe(3)
+    expect(fistsDefeated(state)).toBe(false)
+    // Round 3's two hits: each opening is lying flat, the lamp 53 down to 45 over the floor.
+    const lying = boxAt(192, 142)
+    state.stage = 'lying'
+    expect(fistsStrike(state, lying.px, lying.py, P_W, P_H, true, Number.NaN)).toBe(true)
+    expect(fistsDefeated(state)).toBe(false)
+    state.stage = 'lying'
+    expect(fistsStrike(state, lying.px, lying.py, P_W, P_H, true, Number.NaN)).toBe(true)
+    expect(state.hitsLanded).toBe(6)
     expect(fistsDefeated(state)).toBe(true)
     respawnFists(state)
     expect(state.hp).toBe(0)
