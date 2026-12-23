@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: test room `test-5-1` "BORROWED TIME", level 5-1's plain room (layout A "Four lamps"): four steps in one map, each its own room with one Echo, a sign two tiles before its flag and its won place — the ledge, the bait switch and 13-tile pit, the tunnel with a Royal Beetle, the gallery with the tall switch and the hatch — with three Relic Coins, the midpoint flag growing Pip before step 3, and a caged Royal Beetle in step 1. Its proofs run through `stepSim`: the scripted clear, the no-Echo and wasted-Echo cases, the raised beetle's search and `checkEchoRooms`.
 - feat: three Echo doors side by side in a floor draw as one 48 x 48 hatch, shut and open.
 - feat: a tall Echo switch: two `s` tiles directly above each other are one switch, 16 x 32 px, drawn as two stacked plates.
 - feat: the Royal Beetle (`y`): a walker that turns at walls and floor ends while a lamp burns, then stops and shakes for 18 frames when the room's last lamp goes out and pushes out 20 px of dark spikes with a click — hurting from every side at once, solid to Pip so nobody walks through it, and folding again when the lamps relight (restart, death, next flag). Three unmistakable looks (walk, shake, spiked) and its own synthesised sound.
