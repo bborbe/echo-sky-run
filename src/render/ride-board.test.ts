@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { BRINK, FLAG, LEVEL_4_2_ROWS, LEVEL_META, STREAM } from '../levels/level4-2.level.ts'
 import { SUPER_H, TILE } from '../physics/constants.ts'
 import { isSolid, parseLevel, tileAt } from '../physics/tilemap.ts'
-import { RIDE_F, rideBoardBox, ridePicture } from './ride-board.ts'
+import { TEMPEST_TERRAIN } from './art/palette.ts'
+import { RIDE_F, drawRideOverBoard, rideBoardBox, ridePicture } from './ride-board.ts'
+import { AIR_INK } from './tempest-draw.ts'
+import type { BoardPaint } from './world.ts'
 
 describe('the board before the pit of 4-2', () => {
   const map = parseLevel(LEVEL_4_2_ROWS)
@@ -31,6 +34,21 @@ describe('the board before the pit of 4-2', () => {
       if (all[t].ghost !== all[t - 1].ghost && all[t - 1].ghost !== null) expect(all[t].right).toBe(true)
     }
     expect(ridePicture(RIDE_F + 20)).toEqual(ridePicture(20))
+  })
+
+  it('draws the arrow white both ways, as the wind is: orange means in the level that the air turns', () => {
+    const inks = (frame: number): Set<string> => {
+      const used = new Set<string>()
+      const ctx = { set fillStyle(v: string) { used.add(v) }, fillRect: () => {}, drawImage: () => {} } as unknown as CanvasRenderingContext2D
+      const img = { width: 16, height: 16 } as HTMLCanvasElement
+      const paint = { post: 'post', postLit: 'postLit', face: 'face', seam: 'seam', keySide: 'keySide' } as unknown as BoardPaint
+      drawRideOverBoard(ctx, 0, 200, { leap: img, ride: img, ghost: img, platform: img, glyph: () => img }, 'C', frame, paint)
+      return used
+    }
+    expect([ridePicture(0).right, ridePicture(100).right]).toEqual([false, true])
+    expect(inks(100)).toEqual(inks(0))
+    expect(inks(100).has(AIR_INK)).toBe(true)
+    expect(inks(100).has(TEMPEST_TERRAIN.hazard)).toBe(false)
   })
 
   it('stands still with reduced motion, on the ride itself', () => {

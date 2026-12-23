@@ -3,6 +3,7 @@
 import { GLYPH_GAP, GLYPH_W, textWidth } from './art/font.ts'
 import { TEMPEST_PAINT as P, TEMPEST_TERRAIN as T } from './art/palette.ts'
 import { TILE } from '../physics/constants.ts'
+import { AIR_INK } from './tempest-draw.ts'
 import type { BoardArt, BoardPaint } from './world.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -88,11 +89,13 @@ export function drawRideOverBoard(ctx: Ctx, x: number, floor: number, art: Board
   rect(paint.post, left + BANK.w, top + BANK.y + 5, POOL_END - BANK.w, H - BANK.y - 5)
   rect(paint.post, left + LEDGE.x, top + LEDGE.y, W - LEDGE.x, H - LEDGE.y)
 
-  // The way the air blows, as the box on the wall says it.
+  // The way the air blows, white with a dark edge both ways, as the wind itself is drawn: orange says there that it turns.
   const ax = left + 58
-  const ay = top + 7
-  rect(now.right ? T.hazard : paint.keySide, ax, ay - 1, 18, 3)
-  for (let i = 0; i < 5; i++) rect(now.right ? T.hazard : paint.keySide, now.right ? ax + 18 + i : ax - 1 - i, ay - 4 + i, 1, 9 - 2 * i)
+  const ay = top + 8
+  for (const [ink, edge] of [[T.hole, 1], [AIR_INK, 0]] as const) {
+    rect(ink, ax - edge, ay - 1 - edge, 18 + 2 * edge, 3 + 2 * edge)
+    for (let i = 0; i < 5; i++) rect(ink, (now.right ? ax + 18 + i : ax - 1 - i) - edge, ay - 4 + i - edge, 1 + 2 * edge, 9 - 2 * i + 2 * edge)
+  }
 
   // The key, in the corner he jumps up to.
   const keyW = Math.max(17, textWidth(key) + 8)
