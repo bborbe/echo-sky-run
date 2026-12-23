@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { missingGlyphs } from '../render/art/font.ts'
+import { TILE_ROW_PITCH, tilePanelHeight, tilePreviewBand, tileRowInView, tileVisibleRows, tileViewportHeight } from '../render/menu-layout.ts'
 import {
   activate,
   backTarget,
@@ -10,7 +11,8 @@ import {
   moveFocus,
   moveSelection,
   rowOfIndex,
-  scrollToRow,
+  scrollToUniformRow,
+  scrollUniformBy,
   settingsRows,
   type GameScreen,
   type MenuItem,
@@ -232,28 +234,71 @@ describe('tile focus', () => {
 })
 
 describe('tile scroll', () => {
-  const ROWS = [34, 34, 34, 34, 34]
+  // The real tile viewport: three rows of 43 px at a pitch of 43 px.
+  const PITCH = TILE_ROW_PITCH
+  const VIEWPORT = tileViewportHeight(6)
+  const max = (count: number): number => Math.max(0, count * PITCH - VIEWPORT)
 
-  it('does not scroll when the content fits the viewport', () => {
-    expect(scrollToRow(ROWS, 4, 200)).toBe(0)
+  it('uses the real window and pitch of the tile view', () => {
+    expect(PITCH).toBe(43)
+    expect(VIEWPORT).toBe(129)
+    expect(max(4)).toBe(43)
+    expect(max(6)).toBe(129)
   })
 
-  it('scrolls a focused row into view from below', () => {
-    // Row 3 spans 102..136; a 100 px window from the top shows 0..100, so it scrolls to 36.
-    expect(scrollToRow(ROWS, 3, 100)).toBe(36)
+  it('follows the selection from one to six rows, and clamps at both ends', () => {
+    for (let count = 1; count <= 6; count++) {
+      const limit = max(count)
+      expect(scrollToUniformRow(count, PITCH, 0, VIEWPORT, 0)).toBe(0)
+      for (let row = 0; row < count; row++) {
+        const offset = scrollToUniformRow(count, PITCH, row, VIEWPORT, 0)
+        expect(offset).toBeGreaterThanOrEqual(0)
+        expect(offset).toBeLessThanOrEqual(limit)
+        const top = row * PITCH
+        if (top + PITCH <= VIEWPORT) expect(offset).toBe(0)
+        else expect(offset).toBe(Math.min(top + PITCH - VIEWPORT, limit))
+      }
+      expect(scrollToUniformRow(count, PITCH, count - 1, VIEWPORT, 0)).toBe(limit)
+      expect(scrollToUniformRow(count, PITCH, count - 1, VIEWPORT, limit + 100)).toBe(limit)
+    }
   })
 
-  it('keeps an already-visible row where it is', () => {
-    expect(scrollToRow(ROWS, 3, 100, 36)).toBe(36)
+  it('scrolls with the wheel between the top and bottom limits and keeps the fraction', () => {
+    expect(scrollUniformBy(6, PITCH, VIEWPORT, 0, -20)).toBe(0)
+    expect(scrollUniformBy(6, PITCH, VIEWPORT, 0, 30)).toBe(30)
+    expect(scrollUniformBy(6, PITCH, VIEWPORT, 30, 1000)).toBe(max(6))
+    expect(scrollUniformBy(6, PITCH, VIEWPORT, max(6), 10)).toBe(max(6))
+    expect(scrollUniformBy(4, PITCH, VIEWPORT, 0, 100)).toBe(max(4))
+    // A trackpad's small delta keeps its fraction for the next event; drawing rounds it.
+    expect(scrollUniformBy(6, PITCH, VIEWPORT, 0, 3.4)).toBeCloseTo(3.4)
+    expect(scrollUniformBy(6, PITCH, VIEWPORT, 3.4, 2.2)).toBeCloseTo(5.6)
   })
 
-  it('clamps at the end of the content', () => {
-    expect(scrollToRow(ROWS, 4, 100, 36)).toBe(70) // 170 content − 100 viewport
+  it('reports whether a row\'s tiles are in view while scrolled', () => {
+    expect(tileRowInView(0, VIEWPORT, 0)).toBe(true)
+    expect(tileRowInView(2, VIEWPORT, 0)).toBe(true)
+    expect(tileRowInView(3, VIEWPORT, 0)).toBe(false)
+    expect(tileRowInView(3, VIEWPORT, 43)).toBe(true)
+    expect(tileRowInView(0, VIEWPORT, 43)).toBe(false)
+    expect(tileRowInView(5, VIEWPORT, 129)).toBe(true)
+    expect(tileRowInView(0, VIEWPORT, 129)).toBe(false)
+    expect(tileRowInView(-1, VIEWPORT, 0)).toBe(false)
   })
+})
 
-  it('does nothing on an empty grid or a zero viewport', () => {
-    expect(scrollToRow([], 0, 100)).toBe(0)
-    expect(scrollToRow(ROWS, 0, 0)).toBe(0)
+describe('the tile layout', () => {
+  it('shows only as many rows at once as leave the preview band free for Pip', () => {
+    // Taken from the layout, not guessed: the visible count leaves a band at least Super Pip's
+    // height plus a tile tall, and the tallest panel stops there however many rows exist.
+    expect(tileVisibleRows()).toBe(3)
+    expect(tileViewportHeight(1)).toBe(43)
+    expect(tileViewportHeight(3)).toBe(129)
+    expect(tileViewportHeight(4)).toBe(129)
+    expect(tileViewportHeight(6)).toBe(129)
+    expect(tilePanelHeight(4)).toBe(tilePanelHeight(6))
+    const band = tilePreviewBand()
+    expect(band.bottom - band.top).toBeGreaterThanOrEqual(26 + 16)
+    expect(tilePanelHeight(6)).toBeLessThanOrEqual(band.top)
   })
 })
 

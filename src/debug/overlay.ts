@@ -198,6 +198,19 @@ export function readGhosts(search: string): readonly string[] {
 /** The tiers a `?ghosts=` value may name, fastest first. */
 export const GHOST_TIERS: readonly string[] = ['author', 'gold', 'silver', 'bronze']
 
+/**
+ * `?tileRows=<n>`: test-only total number of rows the tile view should show, adding the not-yet-shipped
+ * rows (World 5 and the bonus world) below the shipped catalogue so the scrolling check can exercise
+ * six rows. Absent, malformed, or not more than the shipped rows leaves the shipped list alone.
+ */
+export const TILE_ROWS_PARAM = 'tileRows'
+export function readTileRows(search: string): number {
+  const raw = new URLSearchParams(search).get(TILE_ROWS_PARAM)
+  if (raw === null || raw.trim() === '') return 0
+  const rows = Number(raw)
+  return Number.isInteger(rows) && rows > 0 ? Math.min(rows, 8) : 0
+}
+
 /** The query parameter that dials the camera's look-ahead, in pixels. */
 export const LEAD_PARAM = 'lead'
 

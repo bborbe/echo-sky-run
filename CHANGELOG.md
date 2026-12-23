@@ -12,6 +12,8 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - feat: the room of level 4-4 "Eye of the Storm" is playable at `?level=test-4-4`, unlisted, in the Tempest Works look: World 4's forces in pairs — a ride past a saw, a belt before a timed door, one Echo handed from updraft to wind to belt, a stream that carries Pip into an updraft, an Echo sent past the eel to the switch while Pip races back to the gate, and a ride down the flood.
 
+- feat: the level selection scrolls for any number of rows. It shows only as many rows at once as leave a band at the bottom free for Pip in the preview level, so the list no longer covers him; the band's row count comes from the layout, not a guess. The list follows the keyboard or gamepad selection, the mouse wheel scrolls it without moving the page, and echo-blue pixel signs flank the first visible world name and sit centred between the last visible row and the hint, clear of text and tiles. The list opens on the newest open level the save names (the first tile for an old save without the list), scrolled into view with its preview playing. Hover and click hit the tile drawn where it is while scrolled and never a tile scrolled out of view; only the rows and tiles inside the window are drawn and only a tile in view runs its live preview. `?tileRows=6` is a test-only address parameter that adds the not-yet-shipped World 5 and bonus-world rows; the shipped list is unchanged.
+
 ## v0.44.1
 
 - fix: a Steam-Turtle stomped into a shell drops its contact wind-up, so kicking, carrying or throwing the shell no longer hurts Pip with the wind-up the turtle built while it walked; a sliding shell that comes back at Pip still hurts as before
