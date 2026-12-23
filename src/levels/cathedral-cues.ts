@@ -27,7 +27,7 @@ export const BATS_CLEAR_PX = 32
 
 /** The bats' window from here on, in frames before the first of them is home: they are on their way. */
 export const BATS_WARN_F = 74
-/** From here on nobody who still stands under the window gets through it any more. */
+/** Too late from here on. The sign is a little early: a jump still gets through for 1 to 8 frames more, depending on where he stands. */
 export const BATS_LATE_F = 33
 
 /** True for a bat whose home is in the window. */

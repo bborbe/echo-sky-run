@@ -416,7 +416,7 @@ function step3(middle: number, tap: number, under: number, go: number): { throug
 }
 /** Where he can stand right under the window and reach the ledge with one jump: from the first such place to the wall. */
 const STANDS = [668, 680, 692]
-const TAPS = [4, 7, 10, 13, 16, 20]
+const TAPS = [4, 7, 10, 13, 16, 20, 24, 28]
 
 describe('step 3, the lamplit place for the ghost', () => {
   const spot = KIT.ghostSpots![1]
@@ -430,10 +430,9 @@ describe('step 3, the lamplit place for the ghost', () => {
     return step3(middle, tap, under, late - 1).through
   }
 
-  it('is good all over: from end to end the bats come, the wait is safe and the way is free when the window says so', () => {
-    expect(to - from).toBeGreaterThanOrEqual(PLAYER_W + 8)
+  it('is good all over: from end to end the bats come, the wait is safe for one who goes there at once, and the way is free when the window says so', () => {
+    expect(to - from).toBeGreaterThanOrEqual(PLAYER_W)
     for (let middle = from; middle <= to; middle += 5) for (const tap of TAPS) for (const under of STANDS) {
-      if (under !== STANDS[0] && tap % 3 !== 1) continue
       expect(good(middle, tap, under, under === STANDS[0] ? 9 : 20), `${middle} tap ${tap} under ${under}`).toBe(true)
     }
   })

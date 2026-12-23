@@ -140,8 +140,9 @@ const ART_KIT: PrismKit = {
   liveSlimes: true,
   ghostSpots: [
     { fromCol: 24.75, toCol: 28, floorRow: CATHEDRAL.floor2, rows: CATHEDRAL.laneRows },
-    // Where a ghost draws both bats and their way does not cross the place he waits at: played in `cathedral-art.test.ts`.
-    { fromCol: 38.75, toCol: 40, floorRow: CATHEDRAL.floor2, rows: 6 },
+    // Where a ghost draws both bats and their way does not cross the place he waits at, if he goes there at once: one who
+    // first stands still for 0.3 to 0.6 s runs into their dive. Played in `cathedral-art.test.ts`.
+    { fromCol: 38.75, toCol: 39.5, floorRow: CATHEDRAL.floor2, rows: 6 },
   ],
   cathedral: {
     batWindow: { col: CATHEDRAL.roomLast, fromRow: CATHEDRAL.ledge - 2, toRow: CATHEDRAL.ledge - 1 },
@@ -180,7 +181,7 @@ const ART_KIT: PrismKit = {
     { kind: 'chain', col: 31.2, row: 15, length: 26, lamp: 'rose' },
     { kind: 'crystals', col: 34, floorRow: CATHEDRAL.floor2, height: 22, tint: 'rose' },
     { kind: 'crystals', col: 30.7, floorRow: CATHEDRAL.floor2, height: 13, tint: 'violet' },
-    { kind: 'chain', col: 39.375, row: 15, length: 32, lamp: 'amber' },
+    { kind: 'chain', col: 39.125, row: 15, length: 32, lamp: 'amber' },
     // Step 4: the cave's own cyan stays below; above it is amber, brighter towards the door.
     { kind: 'chain', col: 48.4, row: 16, length: 10, lamp: 'cyan' },
     { kind: 'sling', col: CATHEDRAL.stairsFirst, row: 25, tiles: 3 },
