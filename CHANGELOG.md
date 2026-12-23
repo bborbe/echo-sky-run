@@ -10,6 +10,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- feat: test room `test-2-3` "HOOK AND SAIL", the plain layout of level 2-3, with an opt-in rule for a Hook-Gull that guards its hover place (`gullGuards`) and a test room's own hint-stone line; the Hook-Gull now meets a fast Echo instead of passing behind it.
+
+- feat: the art of the 2-3 room `?level=test-2-3`, in the Brasswater Harbour look: an airship with a gas bag, a keel and big sails that fill in the wind behind and beside her rigging, a boom with the gull's nest that shows from the quay, and a crane, davits and sheer-legs that the loose nets hang from. A Hook-Gull that guards its place now shows it: wings spread, red eyes and a red `!` as Pip comes near, only where the rule is on. In the moment the gull sinks into the sea with a splash, with the existing splash sound. Art and sound only: layout, timing and collision are unchanged.
+
+## v0.37.0
+
 - feat: level 2-2, Heavy Lifting: the accepted room `?level=test-2-2` as a shipped level, in the Brasswater Harbour look and on the `heavy-lifting` track. It has its own medal table (author 2347, gold 3130, silver 3912, bronze 4694 frames), a golden replay, and four scripted routes — the careful clear, all three Relic Coins in one run, a missed moment recovered, and the fast line that earns the author medal. The toolkit's check M reads the step Echoes of a momentum level's own route and names its switch-holder, which is timed at the gate; the jitter and safe-spot checks can play a scripted route that presses the run key itself (`sprint: 'route'`), which a level with a slow Echo at its moment needs.
 
 - feat: level 2-2 has its own music, `heavy-lifting`: the harbour tune on the same instruments, only slower (82 beats a minute instead of 96). The test room `?level=test-2-2` plays it; 2-1 and the other harbour rooms keep their track.
@@ -21,11 +27,6 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 - feat: the harbour art kit gains cargo signals: a lamp under a roof that lights up and rings while a piece of moving cargo stands at the far end of its path, with an arrow that says which way to go. A level names the piece and the place, and the signal reads the cargo's own clock.
 
 - feat: the art of the 2-2 room `?level=test-2-2`, in the Brasswater Harbour look: the harbour's own Echo switch, a brass plate with a big Echo-blue button on a post down to the dock, which sinks and lights when pressed; the winch house over the yard, drawn as a timber shed with lit windows, a turquoise eave and a brass winch drum and rope in each open shaft; a hatch in the dock under each lift; a low dock at low tide as the yard's ground; a curtain of spray pouring off the great stack's underside as it is lifted and splashing as Pip glides through, with the existing splash sound; and a brass bell beside each cargo signal that swings and rings out as the lamp lights. Art and sound only: the layout, the timing and the collision are unchanged.
-
-- feat: test room `test-2-3` "HOOK AND SAIL", the plain layout of level 2-3, with an opt-in rule for a Hook-Gull that guards its hover place (`gullGuards`) and a test room's own hint-stone line; the Hook-Gull now meets a fast Echo instead of passing behind it.
-
-- feat: the art of the 2-3 room `?level=test-2-3`, in the Brasswater Harbour look: an airship with a gas bag, a keel and big sails that fill in the wind behind and beside her rigging, a boom with the gull's nest that shows from the quay, and a crane, davits and sheer-legs that the loose nets hang from. A Hook-Gull that guards its place now shows it: wings spread, red eyes and a red `!` as Pip comes near, only where the rule is on. In the moment the gull sinks into the sea with a splash, with the existing splash sound. Art and sound only: layout, timing and collision are unchanged.
-
 ## v0.36.0
 
 - feat: the Clockwork Baron's FISTS round 1 in the test room `?level=test-fists`: drawn with entrance, hits plate, wall board and bubbles, with sound, and with the dashed Echo; level 1-B itself is unchanged.
