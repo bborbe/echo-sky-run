@@ -58,9 +58,9 @@
  * `sim.frames`, and `createSim` builds the `PropField` they read. For such a level the key carries
  * `frames % PROP_PHASE_F`, the joint period of every prop cycle: two states agreeing on every other
  * field and on that phase are indistinguishable to every prop query, and two differing in phase are
- * not. A timed door and a saw blade are functions of the frame too, and their phases are keyed the same
- * way. The key therefore stays complete without dedup collapsing — it loses only the frames that a
- * prop genuinely tells apart.
+ * not. A timed door, a saw blade, a fan and a Spark-Eel are functions of the frame too, and their phases
+ * are keyed the same way. The key therefore stays complete without dedup collapsing — it loses only the
+ * frames that a prop genuinely tells apart.
  *
  * A death is pruned only while it changes nothing that survives it. Once a dropped death carried a
  * change back to the checkpoint, or lifted Pip to a flag he had only passed, the search can still find
@@ -86,7 +86,7 @@ import { cargoPeriodF, isCalledCargo, type CargoField } from '../game/cargo.ts'
 import { MIRROR_SLIME_LEAP_F } from '../game/enemies.ts'
 import { PISTON_CYCLE_F, WINDMILL_CYCLE_F } from '../game/props.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
-import { SAW_PERIOD_F } from '../game/forces.ts'
+import { EEL_PERIOD_F, FAN_PERIOD_F, SAW_PERIOD_F } from '../game/forces.ts'
 import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
 import { TIMED_DOOR_PERIOD_F } from '../game/timed-door.ts'
 import type { Box } from '../physics/collision.ts'
@@ -383,6 +383,16 @@ const SURVIVING_EXCLUDE: Readonly<Record<string, string>> = {
 /** The top-level sim fields left out of `survivingSignature`, by name. */
 const SURVIVING_EXCLUDED = new Set(Object.keys(SURVIVING_EXCLUDE))
 
+/** True when the level has a fan: its blow direction is a pure function of the frame. */
+function hasFan(sim: SimState): boolean {
+  return sim.forceZones.length > 0 && sim.forceZones.some((z) => z.kind === 'fan')
+}
+
+/** True when the level has a Spark-Eel: its calm/announcement/shock phase is a pure function of the frame. */
+function hasEel(sim: SimState): boolean {
+  return sim.forceZones.length > 0 && sim.forceZones.some((z) => z.kind === 'spark-eel')
+}
+
 /** The frame-driven phases `stateKey` compares — the cycles a death does not stop. */
 function framePhases(sim: SimState): string {
   const parts: string[] = []
@@ -392,6 +402,8 @@ function framePhases(sim: SimState): string {
   }
   if (sim.cargo.cargo.length > 0) parts.push(String(sim.frames % cargoPhaseF(sim.cargo)))
   if (sim.forceZones.some((z) => z.kind === 'saw-blade')) parts.push(String(sim.frames % SAW_PERIOD_F))
+  if (hasFan(sim)) parts.push(String(sim.frames % FAN_PERIOD_F))
+  if (hasEel(sim)) parts.push(String(sim.frames % EEL_PERIOD_F))
   if (sim.walls.length > 0) parts.push(String(sim.frames % MOVING_WALL_PERIOD_F))
   return parts.join(',')
 }
@@ -640,6 +652,11 @@ export function stateKey(sim: SimState, includePropPhase = true, heldF = 0): str
     // A saw blade cuts for half of its own cycle, read from the frame like a prop's. The part is there
     // only on a level with a blade, so every other level keeps the key it had.
     ...(includePropPhase && sim.forceZones.some((z) => z.kind === 'saw-blade') ? [sim.frames % SAW_PERIOD_F] : []),
+    // A fan's blow direction and a Spark-Eel's phase are pure functions of the frame on their own
+    // cycles too: two states differing only there are not the same state. Keyed only on a level that
+    // carries one, so every other level keeps the key it had.
+    ...(includePropPhase && hasFan(sim) ? [sim.frames % FAN_PERIOD_F] : []),
+    ...(includePropPhase && hasEel(sim) ? [sim.frames % EEL_PERIOD_F] : []),
     // A switch-started timed door (`K`) is open until its own `openUntil` frame, and re-arms when Pip
     // leaves its switch: the frames left open and `armed` are state. A level with no such door keeps
     // the key it had.
@@ -891,6 +908,8 @@ const WARP_ECHO_FRAMES = [1, 2, 4, 8, 16, 24, 48, 80] as const
 const MAX_TRANSITION_FRAMES = 320
 /** Foothold identity: positions rounded to this many pixels. */
 const FOOTHOLD_POS_PX = 4
+/** Foothold clock phases are taken in steps of this many frames (see `footholdKey`). */
+const FOOTHOLD_PHASE_STEP_F = 16
 
 /**
  * A foothold's identity, coarser than the exact key, so the finder does not drown in sub-pixel
@@ -923,7 +942,7 @@ function footholdKey(sim: SimState): string {
         )
         .join(';')
     : ''
-  const timedDoorPhase = stateful && sim.timedDoors.length > 0 ? sim.frames % TIMED_DOOR_PERIOD_F : ''
+  const timedDoorPhase = sim.timedDoors.length > 0 ? sim.frames % TIMED_DOOR_PERIOD_F : ''
   // On a warp level the rest of the state a route can change is in the key too: a taken Relic Coin
   // and its well (gate and light), a latched door, a switch-started door's timer and re-arm, the
   // Echoes left in a room and its restart countdown, and a moving wall's phase. Without them a
@@ -946,6 +965,15 @@ function footholdKey(sim: SimState): string {
       : ''
   const wallsPhase = stateful && sim.walls.length > 0 ? sim.frames % MOVING_WALL_PERIOD_F : ''
   const limit = stateful && sim.rules.echoLimit !== undefined ? `${sim.echoesLeft}:${sim.restartHold}` : ''
+  // A fan's direction, a Spark-Eel's phase and a saw blade's cut turn with the frame, so a perch held
+  // still for the fan to turn is a different perch: without their phase a wait merged with the spot it
+  // started from. This key only helps to find ways (merging can miss, never invent), so the phases are
+  // taken in 16-frame steps, as the cargo's already is: the full 240 phases made a fruitless search 8
+  // to 28 times slower.
+  const forceStep = (period: number): number => Math.floor((sim.frames % period) / FOOTHOLD_PHASE_STEP_F)
+  const fanPhase = hasFan(sim) ? forceStep(FAN_PERIOD_F) : ''
+  const eelPhase = hasEel(sim) ? forceStep(EEL_PERIOD_F) : ''
+  const sawPhase = sim.forceZones.some((z) => z.kind === 'saw-blade') ? forceStep(SAW_PERIOD_F) : ''
   return [
     q(p.x, FOOTHOLD_POS_PX),
     q(p.y, FOOTHOLD_POS_PX),
@@ -964,7 +992,9 @@ function footholdKey(sim: SimState): string {
             berthKey(sim.cargo, FOOTHOLD_POS_PX),
         ]
       : []),
-    ...(stateful ? [enemies, timedDoorPhase, latched, coins, wells, switchDoors, wallsPhase, limit] : []),
+    ...(stateful ? [enemies, latched, coins, wells, switchDoors, wallsPhase, limit] : []),
+    ...(timedDoorPhase !== '' ? [timedDoorPhase] : []),
+    ...(fanPhase !== '' || eelPhase !== '' || sawPhase !== '' ? [fanPhase, eelPhase, sawPhase] : []),
   ].join('|')
 }
 

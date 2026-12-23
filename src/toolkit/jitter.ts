@@ -14,8 +14,9 @@
  * `applicable: false` (n/r), never a pass.
  */
 
+import { eelStrikes, type ForceZone } from '../game/forces.ts'
 import { groundUnder } from '../physics/collision.ts'
-import { PLAYER_W, TILE } from '../physics/constants.ts'
+import { EPS, PLAYER_W, TILE } from '../physics/constants.ts'
 import { createSim, stepSim } from '../game/sim.ts'
 import { autopilotDecision, resolveEchoPlacements } from './autopilot.ts'
 import { findPits, profileMap, requireEchoAnswer, type LevelToolkitProfile, type ScriptedDriver } from './level.ts'
@@ -64,16 +65,58 @@ export interface SafeSpotReport {
   readonly passes: boolean
 }
 
+/**
+ * True when a World 4 force zone makes a spot no place to stop: a blade or an eel's stretch can hurt
+ * there, water or a current moves him, wind or a fan pushes him off — a fan's still time is part of
+ * its cycle, so a spot in its air is only safe over a whole turn — and a belt carries him away. An
+ * updraft acts only in the air, so standing on the ground in one is safe.
+ */
+export function unsafeForce(
+  box: { x: number; y: number; w: number; h: number },
+  zones: readonly ForceZone[],
+): boolean {
+  for (const z of zones) {
+    const overlaps = box.x + box.w > z.x + EPS && box.x < z.x + z.w - EPS && box.y + box.h > z.y + EPS && box.y < z.y + z.h - EPS
+    switch (z.kind) {
+      case 'saw-blade':
+        if (overlaps) return true
+        break
+      case 'spark-eel':
+        if (eelStrikes(z, box, false)) return true
+        break
+      case 'water':
+      case 'flowing-water':
+        if (overlaps) return true
+        break
+      case 'wind':
+        if (overlaps) return true
+        break
+      case 'fan':
+        if (overlaps) return true
+        break
+      case 'conveyor':
+        // A belt carries what stands on it: the box sits on its top and never overlaps it.
+        if (Math.abs(box.y + box.h - z.y) <= 0.01 && box.x + box.w > z.x + EPS && box.x < z.x + z.w - EPS) return true
+        break
+      case 'updraft':
+        break
+    }
+  }
+  return false
+}
+
 /** True when Pip could stop here and be out of every hazard's reach. */
 function isSafeFrame(
   player: { x: number; y: number; h: number; grounded: boolean },
   map: ReturnType<typeof profileMap>,
   enemies: readonly { x: number; dead: boolean; mode: string }[],
   pits: ReadonlySet<number>,
+  zones: readonly ForceZone[],
 ): boolean {
   if (!player.grounded) return false
   const box = { x: player.x, y: player.y, w: PLAYER_W, h: player.h }
   if (groundUnder(box, map) !== 'tile') return false
+  if (unsafeForce(box, zones)) return false
   for (const enemy of enemies) {
     if (enemy.dead || enemy.mode === 'carried') continue
     if (Math.abs(enemy.x - player.x) < SAFE_ENEMY_RADIUS_PX) return false
@@ -164,7 +207,7 @@ function drive(
       // World 3's warp is a hold: a route that holds the Echo key (the room's own players do) must keep it.
       ...(decision.echoHeldF !== undefined ? { echoHeldF: decision.echoHeldF } : {}),
     })
-    if (collectSafe && isSafeFrame(sim.player, map, sim.enemies.enemies, pits)) safeFrames.push(frame)
+    if (collectSafe && isSafeFrame(sim.player, map, sim.enemies.enemies, pits, sim.forceZones)) safeFrames.push(frame)
 
     if (sim.goalReached) {
       return { won: true, deaths: sim.deaths, frames: frame + 1, safeFrames, firstJumpFrame }
