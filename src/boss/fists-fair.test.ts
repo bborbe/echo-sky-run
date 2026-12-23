@@ -381,6 +381,21 @@ describe('round 3, close up', () => {
     expect(cleared).toBeGreaterThan(150)
   }, 30_000)
 
+  it('his dark lamp clangs over himself, not in the empty middle of the room, and not while he runs', () => {
+    const drop = (stage: 'crash' | 'charge', over: 'middle' | 'him'): number => {
+      const { sim, field } = room(2, true)
+      const state = field.state
+      hold(sim, 40, () => state.stage === stage && Math.abs(state.bossX - FISTS_CENTER_X) > 60)
+      fall(sim, over === 'him' ? state.bossX : FISTS_CENTER_X, 104)
+      stepSim(sim, NO_INPUT)
+      return state.clangs
+    }
+    expect(drop('crash', 'middle')).toBe(0)
+    expect(drop('crash', 'him')).toBe(1)
+    expect(drop('charge', 'middle')).toBe(0)
+    expect(drop('charge', 'him')).toBe(0)
+  })
+
   it('the frame he trips on still hurts, the next no longer', () => {
     // His front reaches x 100 on the frame he meets the Echo there; before, it stood at 104.
     const { sim, field } = room(2, true)

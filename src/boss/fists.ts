@@ -993,7 +993,9 @@ function fistsLampBandNow(
   if (state.round === 3 && state.stage === 'lying') {
     return fistsBandAt(px, py, pw, ph, falling, prevFeetY, state.bossX, FISTS_LYING_LAMP_TOP_Y, FISTS_LYING_LAMP_BOTTOM_Y)
   }
-  return fistsLampBand(px, py, pw, ph, falling, prevFeetY)
+  // Charging, his lowered head has no lamp on top; anywhere else it stands over his own middle.
+  if (state.stage === 'charge') return false
+  return fistsBandAt(px, py, pw, ph, falling, prevFeetY, state.bossX, FISTS_LAMP_TOP_Y, FISTS_LAMP_BOTTOM_Y)
 }
 
 /** True when the falling Pip's box overlaps the torso, or the head and hat. */

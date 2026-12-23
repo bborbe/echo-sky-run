@@ -356,6 +356,11 @@ function stepLeavingCall(c: Cargo, spec: HungCargo, call: LeavingCall, cargo: re
     off = moveToward(off, far, speed)
   } else if (c.callState === 1) {
     off = moveToward(off, far, speed)
+  } else if (cargo[call.cargo].callLeftFarF === call.afterF) {
+    // Called again while it is up or on its way home: it goes back up and holds its whole time once more,
+    // so a second launch finds it as open as the first one did.
+    c.callState = 1
+    off = moveToward(off, far, speed)
   } else if (c.callState === 2) {
     if (c.callFarF < holdF) {
       c.callFarF += 1

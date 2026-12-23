@@ -31,6 +31,8 @@
  * `test-meadow` is the Windmill Meadows art kit's showcase: the kit's own two screens.
  * `test-warp-well` is the warp's own room: three treasures to drop to and warp back from. It declares
  * `warp`, `oneEcho` and its glow wells.
+ * `test-leave-a-light` is level 3-1's plain room, "Leave a Light": four wells, two of them with glow seeds,
+ * and its own sign text. It declares `warp`, `oneEcho` and its glow wells.
  * `test-harbour` is the Brasswater Harbour art kit's showcase, three screens of dock over open water.
  * `test-cargo` is the moving cargo's: a shuttle, a lift, and a hoist an Echo rides under.
  * `test-riding` is the riding room: a walking and a sprinting launch onto a moving Echo, the change from
@@ -55,6 +57,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly artKit?: ArtKit
   /** The music track the room asks for, as `LevelMeta.music`. */
   readonly music?: MusicTrack
+  /** The room's own sign text, as `LevelMeta.hint`: shown once when Pip walks past its `i` sign. */
+  readonly hint?: string
 }
 
 export interface TestRoomModule {
