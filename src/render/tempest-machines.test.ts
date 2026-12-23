@@ -154,14 +154,18 @@ describe('water', () => {
     const px = look(simOf(rows), frame, still)
     return Array.from({ length: TILE - 3 }, (_, j) => Array.from({ length: 160 }, (_, x) => x).filter((x) => px.at(x, 2 * TILE + 3 + j) === P.foam))
   }
-  /** The way the chevrons point: how much further along their middle row reaches than their outer ones. */
+  /** The way the foam leans: from the top of each curl, its back reaches further than its front. */
   const points = (rows: readonly string[], frame: number, still = false): number => {
-    const m = marks(rows, frame, still).filter((row) => row.length > 0)
-    expect(m).toHaveLength(7)
-    // Tips and arm ends of the same chevron lie within a few pixels of each other.
-    let sum = 0
-    for (const end of m[0]) for (const mid of m[3]) if (Math.abs(mid - end) <= 3) sum += Math.sign(mid - end)
-    return Math.sign(sum)
+    const m = marks(rows, frame, still).slice(3, 10)
+    expect(m.filter((row) => row.length > 0)).toHaveLength(7)
+    const tops = m[0].filter((x) => !m[0].includes(x - 1) && m[0].includes(x + 5)).map((x) => x + 2.5).filter((x) => x > 34 && x < 126)
+    expect(tops.length).toBeGreaterThan(0)
+    const leans = tops.map((top) => {
+      const near = m.flat().filter((x) => Math.abs(x - top) < 24)
+      return Math.sign(top - Math.min(...near) - (Math.max(...near) - top))
+    })
+    expect(new Set(leans).size).toBe(1)
+    return leans[0]
   }
 
   it('says which way it flows in a still picture, by shape, and nothing where it stands', () => {

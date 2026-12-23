@@ -1,8 +1,7 @@
 // The machines of Tempest Works: water and its Spark-Eel, belts, saws, switches, gates and timed doors.
 //
-// Everything a machine does it says beforehand, and it says it by shape first: what flows wears chevrons of foam, what
-// runs wears chevrons of a road sign, and only the wind has arrows. A row
-// of lamps always means the same: it fills up until something happens. Orange warns, white is electric.
+// Everything a machine does it says beforehand, and it says it by shape first: what flows carries curls of foam that
+// lean its way, what runs wears chevrons of a road sign, and only the wind has arrows. A row of lamps always means the same: it fills up until something happens. Orange warns, white is electric.
 //
 // It all reads the simulation's own clocks (`forces.ts`, `switches.ts`, `timed-door.ts`) and changes nothing. What
 // stands still is painted once for a map; what moves is a few pictures laid over it.
@@ -220,21 +219,31 @@ export function eelSays(frame: number, still: boolean): EelSays {
 const FLOW_GAP = 64
 const BELT_GAP = 24
 const WAVE_GAP = 32
+/** From one crest of a current to the next. */
+const CREST_GAP = 64
 /** How long a sliding picture is, over its period: longer runs take a second one. */
 const STRIP = 512
 
-/** Two chevrons of foam and the wake they draw, for a current to the right. A row of it has three marks at most, so no spot blinks faster than three times a second. */
+/**
+ * Foam in a current to the right: a long thin back that rises to a curl, which leans over its steep front. Water has no
+ * signs in it; chevrons belong to the belts.
+ */
 const FLOW_MARK = [
-  '................###....###....',
-  '.................###....###...',
-  '..................###....###..',
-  '.############......###....###.',
-  '..................###....###..',
-  '.................###....###...',
-  '................###....###....',
+  '..................######................',
+  '.............#############..............',
+  '........########......######............',
+  '....######...............####...........',
+  '..###.....................###...........',
+  '#....########.............##............',
+  '........................##..............',
 ]
-/** A wave that breaks to the right: a long back, a steep front with its lip over it. */
-const FLOW_WAVE = ['.................#####..........', '............###########.........', '################################']
+/** The skin of a current to the right: one line, with crests that lean the way it runs and break at the front. */
+const FLOW_WAVE = [
+  '................########........................................',
+  '...........###############......................................',
+  '......################..###...................#######...........',
+  '################################################################',
+]
 /** The skin of standing water: flat, with a glint here and there. */
 const STILL_WAVE = ['................................', '....#######...........####......', '################################']
 /** A belt's chevron: a road sign, broad and full. */
@@ -282,7 +291,7 @@ export class TempestMachines {
     for (const run of found.still) if (run.surface === true) this.slide(ctx, 'still-wave', WAVE_GAP, 3, run, 0, 0, viewW, camX, camY)
     const flown = FLOW_ECHO_DRIFT_PX_F * moved
     for (const run of found.marked) this.slide(ctx, run.dir > 0 ? 'flow-right' : 'flow-left', FLOW_GAP, 7, run, 6, run.dir * flown + run.row * 25, viewW, camX, camY)
-    for (const run of found.flow) if (run.surface === true) this.slide(ctx, run.dir > 0 ? 'wave-right' : 'wave-left', WAVE_GAP, 3, run, 0, run.dir * flown, viewW, camX, camY)
+    for (const run of found.flow) if (run.surface === true) this.slide(ctx, run.dir > 0 ? 'wave-right' : 'wave-left', CREST_GAP, FLOW_WAVE.length, run, -1, run.dir * flown, viewW, camX, camY)
     for (const eel of found.eels) this.drawEel(ctx, eel, state, seen)
     for (const run of found.belts) this.slide(ctx, run.dir > 0 ? 'belt-right' : 'belt-left', BELT_GAP, 9, run, 3, run.dir * CONVEYOR_PIP_SPEED_PX_F * moved, viewW, camX, camY)
     const saw = sawSays(frames)
@@ -319,7 +328,7 @@ export class TempestMachines {
     for (let i = 0; i < Math.min(PAIR_SIGNS.length, state.switches.switches.length); i++) for (const held of [false, true]) this.platePicture(i, held)
     if ((state.timedDoors ?? []).length > 0) this.shutterFoot(TILE - 2 * JAMB)
     for (const run of found.marked) this.strip(run.dir > 0 ? 'flow-right' : 'flow-left', FLOW_GAP, 7)
-    for (const run of found.flow) if (run.surface === true) this.strip(run.dir > 0 ? 'wave-right' : 'wave-left', WAVE_GAP, 3)
+    for (const run of found.flow) if (run.surface === true) this.strip(run.dir > 0 ? 'wave-right' : 'wave-left', CREST_GAP, FLOW_WAVE.length)
     if (found.still.some((run) => run.surface === true)) this.strip('still-wave', WAVE_GAP, 3)
     for (const run of found.belts) this.strip(run.dir > 0 ? 'belt-right' : 'belt-left', BELT_GAP, 9)
   }
