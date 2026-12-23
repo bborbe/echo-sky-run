@@ -2622,51 +2622,56 @@ try {
   // A death: the screen shakes for 1–8 frames, the pop holds ≤ 16 steps, control is back within 18.
   // Pip starts on the ground just before the small gap and walks into it; the spawn URL makes that
   // ground spot the respawn, so he dies exactly once.
-  await page.goto(`${URL}?level=1-1&x=600&y=306`, { waitUntil: 'load' })
-  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
-  const death = await page.evaluate(async () => {
-    const api = window.__echoSkyRun
-    api.hideControls()
-    const before = api.juice().heldSteps
-    api.resume()
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true }))
-    for (let i = 0; i < 240 && api.state().deaths === 0; i++) await new Promise((r) => requestAnimationFrame(r))
-    // Right stays held through the death: control is back on the first fixed step that moves Pip
-    // off his respawn spot. Counted in fixed steps — simulated ones plus held ones — from the death.
-    const atDeath = api.state()
-    const heldAtDeath = api.juice().heldSteps
-    let shakeSteps = 0
-    let peak = 0
-    let controlSteps = -1
-    let held = 0
-    // Sample until Pip answers the stick, then let go at once — held any longer, he walks back into
-    // the pit. The shake (8 steps) falls entirely inside the hold, so it is counted in this window.
-    //
-    // The shake is a *fixed-step* effect, so its length is read as steps remaining, never as rAF
-    // samples: a slow frame runs two fixed steps and a fast one runs none, so counting samples made
-    // this check read 7, 8 or 9 on one unchanged build. The count is bounded above by the juice's
-    // own SHAKE_F whatever the sampling does, which is what makes it a stable assertion.
-    for (let i = 0; i < 60 && controlSteps < 0; i++) {
-      const j = api.juice()
-      shakeSteps = Math.max(shakeSteps, j.shakeX !== 0 || j.shakeY !== 0 ? j.shake : 0)
-      peak = Math.max(peak, Math.abs(j.shakeX), Math.abs(j.shakeY))
-      const s = api.state()
-      if (s.x > atDeath.x + 0.01) {
-        controlSteps = s.frames - atDeath.frames + (j.heldSteps - heldAtDeath)
-        held = j.heldSteps - before
-      }
-      await new Promise((r) => requestAnimationFrame(r))
-    }
-    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight', bubbles: true }))
-    return { deaths: api.state().deaths, held, shakeSteps, peak, controlSteps }
+  //
+  // Playwright drives this page's clock, 16 ms and so at most one fixed step per picture. On the real clock a
+  // slow picture holds several steps, and the check read 16 to 20 on a game that answers after 17 every time.
+  const deathPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  deathPage.on('pageerror', (err) => errors.push(`death: ${err}`))
+  deathPage.on('console', (msg) => msg.type() === 'error' && errors.push(`death: ${msg.text()}`))
+  await deathPage.clock.install({ time: 0 })
+  await deathPage.goto(`${URL}?level=1-1&x=600&y=306`, { waitUntil: 'load' })
+  await deathPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await deathPage.clock.pauseAt(60000)
+  const readDeath = () => deathPage.evaluate(() => {
+    const s = window.__echoSkyRun.state()
+    const j = window.__echoSkyRun.juice()
+    return { deaths: s.deaths, frames: s.frames, x: s.x, held: j.heldSteps, shaking: j.shakeX !== 0 || j.shakeY !== 0 ? j.shake : 0, shift: Math.max(Math.abs(j.shakeX), Math.abs(j.shakeY)) }
   })
+  let now = await readDeath()
+  const death = { deaths: 0, held: 0, shakeSteps: 0, peak: 0, controlSteps: -1, stepsPerPicture: 0 }
+  const nextPicture = async () => {
+    const last = now
+    await deathPage.clock.runFor(16)
+    now = await readDeath()
+    death.stepsPerPicture = Math.max(death.stepsPerPicture, now.frames + now.held - last.frames - last.held)
+  }
+  await deathPage.evaluate(() => {
+    window.__echoSkyRun.hideControls()
+    window.__echoSkyRun.resume()
+  })
+  // Right stays held through the death: control is back on the first fixed step that moves Pip off his respawn
+  // spot. Counted in fixed steps, simulated ones plus held ones, from the death. The shake (8 steps) falls
+  // entirely inside the hold; its length is read as steps remaining.
+  await deathPage.keyboard.down('ArrowRight')
+  for (let i = 0; i < 240 && now.deaths === 0; i++) await nextPicture()
+  const atDeath = now
+  for (let i = 0; i < 60 && death.controlSteps < 0; i++) {
+    death.shakeSteps = Math.max(death.shakeSteps, now.shaking)
+    death.peak = Math.max(death.peak, now.shift)
+    if (now.x > atDeath.x + 0.01) {
+      death.controlSteps = now.frames - atDeath.frames + (now.held - atDeath.held)
+      death.held = now.held - atDeath.held
+    } else await nextPicture()
+  }
+  death.deaths = now.deaths
+  await deathPage.close()
   check(
     death.deaths === 1 && death.shakeSteps >= 1 && death.shakeSteps <= 8 && death.peak <= 2,
     'a death shakes the screen for 1–8 steps, at most 2 px',
     JSON.stringify(death),
   )
   check(
-    death.held > 0 && death.held <= 16 && death.controlSteps > 0 && death.controlSteps <= 18,
+    death.held > 0 && death.held <= 16 && death.controlSteps > 0 && death.controlSteps <= 18 && death.stepsPerPicture === 1,
     'the death pop holds ≤ 16 steps, and Pip answers the stick within 18 steps of dying',
     JSON.stringify(death),
   )

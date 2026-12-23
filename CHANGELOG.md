@@ -10,6 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- test: the browser check of how soon Pip answers after a death counts game steps on a controlled clock, so a slow machine no longer turns it red; its limit of 18 steps stays
 - feat: wind, water and conveyor belts carry a standing Pip on an Echo by exactly the distance it moved, stopping the Echo with him when his way is blocked and never moving him twice by the same force in one frame.
 
 - feat: the Clockwork Baron's FISTS fight (three rounds, six hits) replaces the old boss in 1-B, with the goal sealed in the ceiling until the last hit, its own time key `1-B@2`, the old fight, its drawing and its tests removed, and a room narrower than the window repeating its own wall out to the view edge.
