@@ -112,7 +112,7 @@ import {
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
 import { HARBOUR_PAINT, HARBOUR_TERRAIN, INK, MEADOW_PAINT, MEADOW_TERRAIN, PRISM_PAINT, PRISM_TERRAIN, type InkName, type Palette } from './art/palette.ts'
-import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, type PrismLight } from './art/prism.ts'
+import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
   PISTON_DIAL_X,
@@ -132,7 +132,7 @@ import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
 import { ECHO_REFUSED_F, Juice } from './juice.ts'
 import { drawRope } from './rope.ts'
-import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight } from './well-draw.ts'
+import { drawCoinFlight, drawTreasure, drawWellGate, drawWellGold, drawWellLight, drawWellWake, paintGlowSeed, wakeActive } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
 
 /**
@@ -223,6 +223,8 @@ export interface WorldState {
   /** The last claimed respawn point's x — every flag at or left of it draws claimed, and a flag
    * further right stays open until it is reached. */
   readonly respawnX: number
+  /** The midpoint flag that grants Super, as the simulation placed it. Optional: previews may omit it. */
+  readonly superCheckpoint?: { readonly x: number; readonly y: number } | null
   /** Pip's pose, from the shell's animator. */
   readonly pose: PipPose
   readonly poseFrame: number
@@ -262,6 +264,10 @@ export interface WorldState {
   readonly echoKey?: string
   /** The same for the run key; the harbour's ride board shows it beside the Echo's. */
   readonly runKey?: string
+  /** The same for jump, left and right; the FISTS hint shows them. */
+  readonly jumpKey?: string
+  readonly leftKey?: string
+  readonly rightKey?: string
   /** The frame each of the level's bell buoys last rang on, -1 for a silent one. Absent: none has rung. */
   readonly buoysRungAt?: readonly number[]
   /** The rule that a Hook-Gull hovering at its place hurts (`SimRules.gullGuards`): it then shows that it does. */
@@ -820,8 +826,10 @@ const DRAW_KIT_WINDMILL: PropPainter = (ctx, cell, _frame, state, palette = INK)
 
 /** The key the board names when the shell gives none: the default binding. */
 const DEFAULT_ECHO_KEY = 'C'
+/** The jump key's name when the shell gives none: the default binding. */
+const DEFAULT_JUMP_KEY = 'SPACE'
 /** The board's size, and how far its lower edge stands off the ground on its posts. */
-const BOARD_W = 74
+export const BOARD_W = 74
 const BOARD_H = 54
 const BOARD_POST = 9
 
@@ -1006,6 +1014,119 @@ const PLUNGE_F = 48
 const PLUNGE_TONGUES: readonly (readonly [dx: number, tall: number, w: number])[] = [[-15, 17, 6], [-7, 27, 7], [1, 36, 8], [8, 25, 7], [15, 15, 6]]
 /** How near Pip comes before a gull that guards its place shows its sign, in px: the reach of a jump and a ride. */
 export const GULL_WARN_PX = 15 * TILE
+
+/** The warp board's size: three beats across, the same height as the Echo board. */
+export const WARP_BOARD_W = 124
+export const WARP_BOARD_H = 54
+
+/**
+ * True when `box` would cover the painted board of any sign tile in the map. `boardW` is the width
+ * of the board the kit actually draws — 74 for the shared Echo board, 124 for the warp board — so a
+ * box is judged against the picture that is really there.
+ */
+export function boxHitsSign(map: TileMap, box: { x: number; y: number; w: number; h: number }, boardW: number): boolean {
+  const first = Math.max(0, Math.floor((box.x - boardW) / TILE))
+  const last = Math.min(map.cols - 1, Math.floor((box.x + box.w + boardW) / TILE))
+  for (let row = 0; row < map.rows; row++) {
+    for (let col = first; col <= last; col++) {
+      if (tileAt(map, col, row) !== SIGN) continue
+      const bx = col * TILE + TILE / 2 - boardW / 2
+      const by = (row + 1) * TILE - BOARD_POST - WARP_BOARD_H
+      if (box.x < bx + boardW && box.x + box.w > bx && box.y < by + WARP_BOARD_H + BOARD_POST && box.y + box.h > by) return true
+    }
+  }
+  return false
+}
+
+/**
+ * The warp board: what the room's sign line says, in three pictures left to right — leave the ghost
+ * (the Echo key down, Pip jumping off the ghost it leaves on its platform), drop (a down arrow into
+ * the well, with the glow seed waiting at its bottom), and come back up (the same well with the ghost
+ * waiting on its platform at the rim and Pip back on it, an up arrow climbing out of the hole).
+ */
+function drawWarpBoard(
+  ctx: CanvasRenderingContext2D,
+  cell: PropCell,
+  art: BoardArt,
+  key: string,
+  pressed: boolean,
+  P: BoardPaint,
+  palette: Palette,
+): void {
+  const rect = (colour: string, rx: number, ry: number, w: number, h: number): void => {
+    ctx.fillStyle = colour
+    ctx.fillRect(rx, ry, w, h)
+  }
+  const W = WARP_BOARD_W
+  const H = WARP_BOARD_H
+  const x = Math.round(cell.x + TILE / 2 - W / 2)
+  const y = cell.floor - BOARD_POST - H
+  for (const px of [x + 14, x + W - 18]) {
+    rect(P.post, px, y - 3, 4, H + BOARD_POST + 3)
+    rect(P.postLit, px, y - 3, 1, H + BOARD_POST + 3)
+  }
+  rect(P.post, x, y, W, H)
+  rect(P.postLit, x, y, W, 1)
+  rect(P.face, x + 3, y + 3, W - 6, H - 6)
+  for (const [nx, ny] of [[4, 4], [W - 6, 4], [4, H - 6], [W - 6, H - 6]] as const) rect(P.post, x + nx, y + ny, 2, 2)
+  // Two seams divide the three beats.
+  rect(P.seam, x + 44, y + 3, 1, H - 6)
+  rect(P.seam, x + 80, y + 3, 1, H - 6)
+  const rim = y + 22
+
+  // Beat 1 — leave your ghost: the Echo key held down, Pip jumping off the ghost on its platform.
+  const keyW = Math.max(17, textWidth(key) + 8)
+  const kx = x + 6
+  const ky = y + 6 + (pressed ? 2 : 0)
+  rect('#4A5878', kx, ky, keyW, 17)
+  rect('#FFFFFF', kx + 1, ky + 1, keyW - 2, 12)
+  rect(P.keySide, kx + 1, ky + 13, keyW - 2, 17 - 14)
+  let gx = kx + Math.floor((keyW - textWidth(key)) / 2)
+  for (const ch of key) {
+    ctx.drawImage(art.glyph(ch), gx, ky + 4)
+    gx += GLYPH_W + GLYPH_GAP
+  }
+  ctx.drawImage(art.platform, x + 8, y + 42)
+  ctx.drawImage(art.ghost, x + 23, y + 26)
+  ctx.drawImage(art.leap, x + 23, y + 4)
+  // From Pip down to the ghost he left.
+  rect(P.arrow, x + 30, y + 20, 2, 3)
+  rect(P.arrow, x + 28, y + 23, 6, 1)
+  rect(P.arrow, x + 29, y + 24, 4, 1)
+  rect(P.arrow, x + 30, y + 25, 2, 1)
+
+  // Beat 2 — the drop: a down arrow into the well, the glow seed at the bottom in its own light.
+  const cx2 = x + 63
+  rect(P.arrow, cx2 - 1, y + 4, 3, 6)
+  rect(P.arrow, cx2 - 3, y + 10, 7, 1)
+  rect(P.arrow, cx2 - 2, y + 11, 5, 1)
+  rect(P.arrow, cx2 - 1, y + 12, 3, 1)
+  rect(P.arrow, cx2, y + 13, 1, 1)
+  rect(P.seam, x + 47, rim, 8, 1)
+  rect(P.seam, x + 72, rim, 8, 1)
+  rect(P.post, x + 55, rim + 1, 16, 26)
+  rect(PRISM_PAINT.waterDeep, x + 56, rim + 2, 14, 24)
+  rect(PRISM_PAINT.water, x + 57, rim + 13, 12, 12)
+  rect(PRISM_PAINT.waterLit, x + 58, rim + 20, 10, 5)
+  paintGlowSeed(ctx, palette, x + 55, y + 34)
+
+  // Beat 3 — come back up: the ghost waiting on its platform at the rim, Pip back on it, the way up lit.
+  rect(P.seam, x + 84, rim, 8, 1)
+  rect(P.seam, x + 116, rim, 5, 1)
+  rect(P.post, x + 96, rim + 1, 16, 26)
+  rect(PRISM_PAINT.waterDeep, x + 97, rim + 2, 14, 24)
+  rect(PRISM_PAINT.water, x + 98, rim + 15, 12, 10)
+  // The climb out of the well: an up arrow from its bottom to the rim.
+  const cx3 = x + 104
+  rect(P.arrow, cx3, rim + 1, 1, 1)
+  rect(P.arrow, cx3 - 1, rim + 2, 3, 1)
+  rect(P.arrow, cx3 - 2, rim + 3, 5, 1)
+  rect(P.arrow, cx3 - 3, rim + 4, 7, 1)
+  rect(P.arrow, cx3 - 1, rim + 5, 3, 13)
+  ctx.drawImage(art.platform, x + 88, y + 18)
+  ctx.drawImage(art.ghost, x + 90, y + 2)
+  ctx.drawImage(art.ride, x + 106, y + 2)
+}
 
 /** A Chaser-Bot's eyes and its sign: red for Pip, the Echo's blue for an Echo. */
 const BOT_ANGER = '#FF4A3D'
@@ -1416,6 +1537,24 @@ export function bakeSprites(palette: Palette): Sprites {
   }
 }
 
+/** Frames the "SUPER" cue at the midpoint flag stays up, and how long its word is fully opaque. */
+export const SUPER_GROW_F = 84
+const SUPER_WORD_F = 62
+
+/**
+ * True on the frame Pip grows from Small to Super while standing on the midpoint flag — the rule's
+ * own trigger, so the sign appears exactly when the growth does and nowhere else.
+ */
+export function grewSuperAtFlag(
+  prev: PowerTier,
+  state: { readonly power: PowerTier; readonly player: { readonly x: number; readonly y: number; readonly h: number }; readonly superCheckpoint?: { readonly x: number; readonly y: number } | null },
+): boolean {
+  if (prev !== 'small' || state.power !== 'super' || state.superCheckpoint == null) return false
+  const tile = state.superCheckpoint
+  const p = state.player
+  return p.x + PLAYER_W > tile.x && p.x < tile.x + TILE && p.y + p.h > tile.y && p.y < tile.y + TILE
+}
+
 export class WorldPainter {
   /** The level's own colours: the base `INK` for 1-1, a themed table for the others. */
   private readonly palette: Palette
@@ -1477,6 +1616,9 @@ export class WorldPainter {
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   /** The boss animation drawn last frame, for the browser check and the render tests. */
   private bossSprite: string | null = null
+  /** The tier last drawn, and the "SUPER" cue at the midpoint flag: the sim frame it began on, -1 when none is up. */
+  private lastPower: PowerTier = 'small'
+  private readonly grow = { from: -1, age: -1, x: 0, y: 0 }
 
   constructor(palette: Palette = INK, kit?: ArtKit, sprites: Sprites = bakeSprites(palette)) {
     this.palette = palette
@@ -1497,6 +1639,17 @@ export class WorldPainter {
     // Draw between the last two fixed steps, so a display faster than 60 Hz does not judder.
     const px = state.prevX + (state.player.x - state.prevX) * state.alpha
     const py = state.prevY + (state.player.y - state.prevY) * state.alpha
+    // The midpoint flag makes Pip Super: notice the growth as it happens, for a short sign at the flag.
+    if (prismSuperSign(this.kit) && grewSuperAtFlag(this.lastPower, state)) {
+      this.grow.from = state.frames
+      this.grow.x = Math.round(px + PLAYER_W / 2)
+      this.grow.y = Math.round(py)
+    }
+    // Its age is the simulation's, not the screen's: the same second at any refresh rate, held by a pause,
+    // and dropped by a restart, which sets the frame count back.
+    this.grow.age = this.grow.from < 0 ? -1 : state.frames - this.grow.from
+    if (this.grow.age < 0 || this.grow.age > SUPER_GROW_F) this.grow.from = this.grow.age = -1
+    this.lastPower = state.power
 
     ctx.clearRect(0, 0, viewW, VIEW_H)
     ctx.save()
@@ -1560,11 +1713,12 @@ export class WorldPainter {
     if (isHarbour(this.kit)) this.drawSpray(ctx, viewW, camX, this.kit, state)
     if (state.wells !== undefined) {
       for (const well of state.wells) {
-        drawWellLight(ctx, well, this.palette, kitFrames, true)
+        drawWellLight(ctx, well, this.palette, kitFrames, true, this.warmWell(well))
         drawCoinFlight(ctx, well, this.palette)
       }
     }
     this.drawParticles(ctx, juice)
+    this.drawSuperGrow(ctx)
     if (isHarbour(this.kit)) this.drawLowWater(ctx, viewW, camX, this.kit, kitFrames)
     this.drawWarpHint(ctx, px, py, state, viewW, camX, camY)
     this.drawWallSign(ctx, juice)
@@ -2770,6 +2924,11 @@ export class WorldPainter {
       drawRideBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, state.runKey ?? DEFAULT_RUN_KEY, frame, BOARD_PAINTS[kit.name])
       return
     }
+    if (kit.name === 'prism-hollow' && kit.board === 'warp') {
+      const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
+      drawWarpBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name], this.palette)
+      return
+    }
     const pressed = !state.juice.reducedMotion && state.frames % 60 >= 44
     drawEchoBoard(ctx, cell, this.board, state.echoKey ?? DEFAULT_ECHO_KEY, pressed, BOARD_PAINTS[kit.name])
   }
@@ -2898,8 +3057,50 @@ export class WorldPainter {
         this.drawFistsGlow(ctx, s)
         continue
       }
+      if (s.name === 'fists-cap-jump') {
+        this.drawFistsCap(ctx, state.jumpKey ?? DEFAULT_JUMP_KEY, s, s.x)
+        continue
+      }
+      if (s.name === 'fists-cap-echo') {
+        this.drawFistsCap(ctx, state.echoKey ?? DEFAULT_ECHO_KEY, s, s.x)
+        continue
+      }
+      if (s.name === 'fists-cap-leap') {
+        // Jump and, at the same time, towards him: two caps side by side, the way to him the nearer one.
+        const way = s.flip === true ? (state.leftKey ?? '<') : (state.rightKey ?? '>')
+        this.drawFistsCap(ctx, state.jumpKey ?? DEFAULT_JUMP_KEY, s, this.drawFistsCap(ctx, way, s, s.x))
+        continue
+      }
       ctx.drawImage(this.frame(s.name, s.frame ?? 0, s.flip === true ? -1 : 1), Math.round(s.x), Math.round(s.y))
     }
+  }
+
+  /**
+   * A key of the FISTS hint, as the Echo board draws its own: from `x` away from him, as wide as its name.
+   * Frame 1 is the key that is due: pressed down on a yellow face. Frame 0 is grey, frame 2 plain.
+   * Returns where the next cap beside it starts.
+   */
+  private drawFistsCap(ctx: CanvasRenderingContext2D, key: string, s: FixtureSprite, x: number): number {
+    const p = this.palette
+    const w = Math.max(17, textWidth(key) + 8)
+    const kx = Math.round(s.flip === true ? x : x - w)
+    const due = s.frame === 1
+    const floor = Math.round(s.y) + s.h
+    const ky = floor - 17 + (due ? 2 : 0)
+    // Opaque in every state: over the board and the window a see-through cap cannot be read.
+    const back = s.frame === 0
+    ctx.fillStyle = back ? p.steel : p.outline
+    ctx.fillRect(kx, ky, w, floor - ky)
+    ctx.fillStyle = due ? p.brassLight : back ? p.steelLight : p.white
+    ctx.fillRect(kx + 1, ky + 1, w - 2, 12)
+    ctx.fillStyle = due ? p.brass : back ? p.steel : p.echoDeep
+    ctx.fillRect(kx + 1, ky + 13, w - 2, floor - ky - 14)
+    let gx = kx + Math.floor((w - textWidth(key)) / 2)
+    for (const ch of key) {
+      ctx.drawImage(this.glyph(ch, back ? 'steelDeep' : 'outline'), gx, ky + 4)
+      gx += GLYPH_W + GLYPH_GAP
+    }
+    return s.flip === true ? kx + w + 2 : kx - 2
   }
 
   /**
@@ -3071,6 +3272,11 @@ export class WorldPainter {
     if (lit !== undefined) ctx.drawImage(this.rim(img, lit.rim), o.x - 1, o.y - 1)
     if (o.y + img.height > seaLine) this.drawInSea(ctx, img, o.x, o.y, Math.round(seaLine), tick)
     else ctx.drawImage(img, o.x, o.y)
+    // Down in the cave a Spike-Beetle wears its crown of bright thorns: its top is not for landing on.
+    if (lit !== undefined && enemy.kind === 'spike-beetle') {
+      const crown = this.frame('spike-beetle-crown', 0, 1)
+      ctx.drawImage(crown, o.x, o.y - (crown.height - 2))
+    }
     if (prey !== null) this.drawBotMood(ctx, enemy, prey)
     if (warns) this.drawAlarm(ctx, Math.round(enemy.x) + enemy.w / 2, Math.round(enemy.y) - 3)
   }
@@ -3222,6 +3428,11 @@ export class WorldPainter {
     ctx.globalAlpha = 1
   }
 
+  /** True when this room's kit asks for the warm amber light in this well (see `PrismKit.warmWells`). */
+  private warmWell(well: GlowWell): boolean {
+    return prismWarmWell(this.kit, Math.round(well.gate.x / TILE))
+  }
+
   /** What of a glow well stands behind the rock: the gold in its hole, and the flood. */
   private drawWellsBehind(ctx: CanvasRenderingContext2D, wells: readonly GlowWell[], frames: number): void {
     for (const well of wells) {
@@ -3236,8 +3447,8 @@ export class WorldPainter {
       }
       ctx.globalAlpha = 1
       // The hole is the four tiles before the gate, under the path's floor.
-      drawWellGold(ctx, well, gate.x - 4 * TILE, 4 * TILE, gate.y + gate.h, floor, frames)
-      drawWellLight(ctx, well, this.palette, frames, false)
+      drawWellGold(ctx, well, gate.x - 4 * TILE, 4 * TILE, gate.y + gate.h, floor, frames, this.palette, this.warmWell(well))
+      drawWellLight(ctx, well, this.palette, frames, false, this.warmWell(well))
     }
   }
 
@@ -3262,6 +3473,13 @@ export class WorldPainter {
     spent.x = trip.toX - ECHO_W / 2
     spent.y = trip.toY
     spent.life = trip.life
+    // The well's light climbs visibly back to the rim behind Pip, then spills up the ghost's line: a
+    // picture cue, so a quick warp still shows what the light did behind him.
+    const woke = trip.well >= 0 && state.wells !== undefined ? state.wells[trip.well] : undefined
+    if (woke !== undefined && prismWakeWell(this.kit, Math.round(woke.gate.x / TILE))) {
+      const age = trip.age + state.alpha
+      if (wakeActive(age)) drawWellWake(ctx, state.wells![trip.well], this.palette, state.map, age, trip.toY, trip.toX, trip.toY, this.warmWell(woke))
+    }
     if (!warp.travelling()) {
       this.drawShatter(ctx, trip.toX, trip.toY, trip.age - TRIP_F)
       return
@@ -3314,6 +3532,37 @@ export class WorldPainter {
   private hintBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   private hintKey = ''
 
+  /** The short sign that Pip grew Super at the midpoint flag: a burst round him and the word above. */
+  private drawSuperGrow(ctx: CanvasRenderingContext2D): void {
+    const a = this.grow.age
+    if (a < 0) return
+    const cx = this.grow.x
+    const cy = this.grow.y - 8
+    const burst = Math.min(1, a / 26)
+    ctx.globalAlpha = Math.max(0, 1 - a / 26)
+    ctx.fillStyle = this.palette.brassLight
+    const r = 6 + 22 * Math.sqrt(burst)
+    for (let i = 0; i < 16; i++) {
+      const ang = (i * Math.PI) / 8
+      ctx.fillRect(Math.round(cx + Math.cos(ang) * r) - 1, Math.round(cy + Math.sin(ang) * r * 0.8) - 1, 2, 2)
+    }
+    ctx.globalAlpha = 1
+    if (a > SUPER_WORD_F) return
+    const text = 'SUPER'
+    const w = textWidth(text) + 10
+    const h = GLYPH_H + 8
+    const rise = Math.min(10, Math.round(a / 5))
+    const bx = Math.round(cx - w / 2)
+    const by = Math.round(this.grow.y - 34 - rise)
+    ctx.globalAlpha = a < SUPER_WORD_F - 16 ? 1 : Math.max(0, (SUPER_WORD_F - a) / 16)
+    ctx.fillStyle = this.palette.brass
+    ctx.fillRect(bx, by, w, h)
+    ctx.fillStyle = this.palette.panel
+    ctx.fillRect(bx + 1, by + 1, w - 2, h - 2)
+    this.text(ctx, text, bx + 5, by + 4, 'brassLight')
+    ctx.globalAlpha = 1
+  }
+
   /** "HOLD C: BACK TO YOUR GHOST", over Pip's head from the first rope to the first trip back. */
   private drawWarpHint(
     ctx: CanvasRenderingContext2D, px: number, py: number, state: WorldState, viewW: number, camX: number, camY: number,
@@ -3333,6 +3582,11 @@ export class WorldPainter {
     }
     box.x = Math.max(Math.round(camX + 2), Math.min(Math.round(px + PLAYER_W / 2 - box.w / 2), Math.round(camX + viewW - box.w - 2)))
     box.y = Math.max(Math.round(camY + 2), Math.round(py - box.h - 14))
+    // The warp board is the lesson itself: a box over Pip's head would hide it, so the box drops under his
+    // feet instead whenever it would cover that board. Every other room keeps the box over his head.
+    if (this.kit?.name === 'prism-hollow' && this.kit.board === 'warp' && boxHitsSign(state.map, box, WARP_BOARD_W)) {
+      box.y = Math.min(Math.round(camY + VIEW_H - box.h - 2), Math.round(py + state.player.h + 6))
+    }
     ctx.globalAlpha = Math.min(1, up / 6)
     ctx.fillStyle = this.palette.echo
     ctx.fillRect(box.x, box.y, box.w, box.h)

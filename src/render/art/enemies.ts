@@ -257,6 +257,33 @@ export const SPIKE_BEETLE_WALK: readonly Mask[] = [
   ],
 ]
 
+/**
+ * Prism Hollow's Spike-Beetle wears a tall crown of bright steel thorns, with a rose warning glow at
+ * its base: the one thing a player must read before jumping on it is that its top is not a place to
+ * land. Drawn over the beetle's own back in the cave kit only; the enemy itself is unchanged.
+ */
+export const SPIKE_BEETLE_CROWN_KEYS: Keys = {
+  o: 'outline',
+  w: 'white',
+  S: 'steelPale',
+  s: 'steelLight',
+  R: 'roseLight',
+}
+
+export const SPIKE_BEETLE_CROWN: Mask = [
+  '.........w........',
+  '.........w........',
+  '.....w..sws..w....',
+  '.....w..sws..w....',
+  '....swsSRsRSsws...',
+  '..w.swsSRsRSsws.w.',
+  '..wSRsRSRsRSSsRSw.',
+  '.swsRsRSRsRSSsRSws',
+  '.swsRsRSSsRSSsRSSs',
+  'SRsRSsRSSsRSSsRSSR',
+  'SRsRSsRSSsRSSsRSSR',
+]
+
 export const GUST_WING_KEYS: Keys = {
   o: 'outline',
   b: 'brass',

@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createBossField } from '../boss/field.ts'
 import { createFistsField } from '../boss/fists-field.ts'
-import { createSim } from '../game/sim.ts'
+import { createSim, stepSim, type SimInput } from '../game/sim.ts'
 import { LEVEL_ROWS } from '../levels/test/test-fists.level.ts'
 import { simRulesFor } from '../levels/sim-rules.ts'
 import { parseLevel } from '../physics/tilemap.ts'
+import { DEFAULT_BINDINGS, keyName, rebind, type Bindings } from '../ui/bindings.ts'
+import { GLYPH_H, GLYPH_W } from './art/font.ts'
 import { worldStateOf } from './preview.ts'
 import { WorldPainter, type WorldState } from './world.ts'
 
@@ -61,6 +63,8 @@ function draw(state: WorldState, viewW = 384): Draw[] {
   return draws
 }
 
+const NO_INPUT: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+
 /** The goal tile of the test room stands at col 22: its flag is drawn at x 352. */
 const GOAL_X = 22 * 16
 
@@ -103,5 +107,40 @@ describe('the FISTS room on screen', () => {
     // The board is 115 wide, the plate 124.
     expect(draws.some((d) => d.img.width === 115)).toBe(true)
     expect(draws.some((d) => d.img.width === 124)).toBe(true)
+  })
+})
+
+describe('the key caps of the FISTS hint', () => {
+  it('carry the names of the keys that are bound now', () => {
+    const sim = createSim(parseLevel(LEVEL_ROWS), undefined, simRulesFor('test-fists'))
+    const field = sim.boss as ReturnType<typeof createFistsField>
+    field.entranceStep?.(true)
+    for (let i = 0; i < 100; i += 1) stepSim(sim, NO_INPUT)
+    const painter = new WorldPainter()
+    /** The letters on the caps, in the order they are drawn: jump, Echo, the way to him, jump again. */
+    const letters = (bindings: Bindings): Draw['img'][] => {
+      const { ctx, draws } = makeContext()
+      painter.draw(ctx, 384, 0, 0, {
+        ...worldStateOf(sim, sim.player.x, sim.player.y),
+        bossSprites: field.status().sprites ?? [],
+        jumpKey: keyName(bindings.jump[0]),
+        echoKey: keyName(bindings.echo[0]),
+        rightKey: keyName(bindings.right[0]),
+      })
+      return draws.map((d) => d.img).filter((img) => img.width === GLYPH_W && img.height === GLYPH_H)
+    }
+    // SPACE, C, >, SPACE.
+    const usual = letters(DEFAULT_BINDINGS)
+    expect(usual).toHaveLength(12)
+    expect(usual.slice(0, 5).map((g) => usual.indexOf(g))).toEqual([0, 1, 2, 3, 4])
+    // The Echo's key rebound to Q: its cap alone changes.
+    const rebound = letters(rebind(DEFAULT_BINDINGS, 'echo', ['KeyQ']))
+    expect(rebound).toHaveLength(12)
+    expect(rebound.map((g, i) => g === usual[i])).toEqual(usual.map((_, i) => i !== 5))
+    // Jump on J: one letter instead of five on both of its caps, and the same letter.
+    const jumpJ = letters(rebind(DEFAULT_BINDINGS, 'jump', ['KeyJ']))
+    expect(jumpJ).toHaveLength(4)
+    expect(jumpJ[0]).toBe(jumpJ[3])
+    expect(jumpJ[1]).toBe(usual[5])
   })
 })

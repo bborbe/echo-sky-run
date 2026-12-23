@@ -597,9 +597,12 @@ describe('death and respawn', () => {
 })
 
 describe('the dashed Echo through the sim', () => {
-  it('shows on frame 180 without a hit, beside him on Pip side, and not on 179', () => {
+  it('shows on frame 90 without a hit, beside him on Pip side, and not on 89', () => {
     const { sim, field } = fistsSim()
-    placeAt(sim, FISTS_CENTER_X - 52 - 6)
+    // The shell runs no fight behind the entrance, which is longer than the wait for the hint.
+    field.entranceStep?.(true)
+    // Away from the spot: beside it the first fist would cut the showing short, so there it waits (fists-hint.test.ts).
+    placeAt(sim, 60)
     while (sim.frames < FISTS_HINT_AFTER_F - 1) {
       stepSim(sim, NO_INPUT)
       expect(field.status().sprites?.some((s) => s.name === 'fists-hint'), `frame ${sim.frames}`).toBe(false)
@@ -609,7 +612,7 @@ describe('the dashed Echo through the sim', () => {
     const sprites = field.status().sprites ?? []
     const hint = sprites.find((s) => s.name === 'fists-hint')
     expect(hint).toBeDefined()
-    // 52 px beside his middle on Pip's side (left), 45 px above the floor.
+    // 52 px beside his middle on Pip's side (left), 64 px above the floor.
     expect(hint).toEqual({ name: 'fists-hint', x: 192 - 52 - 16, y: FISTS_HINT_Y, w: 32, h: 4 })
     // The status also carries the body, the lamp and both fists.
     const names = sprites.map((s) => s.name)
