@@ -1,12 +1,13 @@
 // A scripted player for The Stormworks (4-S): the set piece's own "can it be finished" test.
 //
 // It does the one thing each beat asks for — jump the wind gap, ride the flooded shaft up, hop an
-// Echo onto the belt and ride it across the pit, and wait for the saw blade's retracted half — through
+// Echo onto the belt and ride it across the pit, and wait until the saw blade is in — through
 // the real `stepSim`. The same script is run again with each enabling force removed (wind off, water
 // off, conveyor off) and there it cannot clear the room; that is the failing variant the set piece is
 // proved by.
 
 import { parseLevel } from '../physics/tilemap.ts'
+import { SAW_CUT_F, SAW_PERIOD_F } from '../game/forces.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import {
   LEVEL_4_S_BEAT_EDGES,
@@ -73,7 +74,7 @@ const BELT_WAIT_X = 796
 /** The feet window the belt accepts an Echo at: the belt top (y = 80) minus the Echo's 4 px. */
 const BELT_ECHO_FEET_MIN = 75.5
 const BELT_ECHO_FEET_MAX = 76
-/** The saw blade row (cols 74-75, x = 1184..1216): stop short of it, cross in the retracted half. */
+/** The saw blade row (cols 74-75, x = 1184..1216): stop short of it, cross once it is in. */
 const SAW_STOP_X = 1128
 const SAW_CLEAR_X = 1232
 
@@ -107,7 +108,7 @@ export function stormworksInput(sim: SimState, driver: Driver, forces: Stormwork
   const x = p.x
   const feet = p.y + p.h
 
-  // --- beat 4: the saw gate. Stop short of the blade row, wait for the retracted half, cross. ---
+  // --- beat 4: the saw gate. Stop short of the blade row, wait until it is in, cross. ---
   if (x >= 1024) {
     if (!driver.sawDone && forces.waitForSaw) {
       if (driver.phase !== 'saw-wait') {
@@ -115,10 +116,10 @@ export function stormworksInput(sim: SimState, driver: Driver, forces: Stormwork
         driver.sawStartFrame = -1
       }
       if (x < SAW_STOP_X) return { ...NO_INPUT, right: true }
-      // Coast to a stop before the blade row, then wait for the retracted half to begin.
+      // Coast to a stop before the blade row, then wait until the blade has gone in.
       if (driver.sawStartFrame < 0) {
         if (Math.abs(p.vx) > 0.01) return NO_INPUT
-        if (sim.frames % 90 !== 45) return NO_INPUT
+        if (sim.frames % SAW_PERIOD_F !== SAW_CUT_F) return NO_INPUT
         driver.sawStartFrame = sim.frames
       }
       if (x < SAW_CLEAR_X) return { ...NO_INPUT, right: true }

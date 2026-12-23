@@ -30,7 +30,7 @@ const WATER_SHAFT = parseLevel([
 const WIND_LEVEL = parseLevel(['................', 'SAAAAAAAAAAAAAAF', '################'])
 const WATER_LEVEL = parseLevel(['................', 'S~~~~~~~~~~~~~~F', '################'])
 const CONVEYOR_LEVEL = parseLevel(['................', 'S..............F', '>>>>>>>>>>>>>>>>'])
-const SAW_LEVEL = parseLevel(['................', 'SzzzzzzzzzzzzzzF', '################'])
+const SAW_LEVEL = parseLevel(['................', 'S.zzz..........F', '################'])
 /** A saw under the spawn, so the falling Pip reaches it. */
 const SAW_DROP_LEVEL = parseLevel(['S..............F', 'zzzzzzzzzzzzzzzz', '################'])
 /** No force at all, so a move through it is the force pass's own doing. */
@@ -98,8 +98,8 @@ describe('forces on Pip', () => {
 
   it('a saw blade hits him only inside its cutting window', () => {
     const zones = findForceZones(SAW_LEVEL)
-    expect(applyForcesToPip(pip(32, 16), zones, BARE, 1).hit).toBe(true)
-    expect(applyForcesToPip(pip(32, 16), zones, BARE, SAW_CUT_F + 1).hit).toBe(false)
+    expect(applyForcesToPip(pip(48, 16), zones, BARE, 1).hit).toBe(true)
+    expect(applyForcesToPip(pip(48, 16), zones, BARE, SAW_CUT_F + 1).hit).toBe(false)
   })
 
   it('a saw blade kills a Small Pip through the real step', () => {

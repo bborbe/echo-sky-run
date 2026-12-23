@@ -3,7 +3,9 @@
 // The real painter's part, that all of this is called and in the right order, is `tempest-painter.test.ts`.
 
 import { beforeEach, describe, expect, it } from 'vitest'
-import { EEL_CALM_F, EEL_PERIOD_F, SAW_CUT_F, SAW_PERIOD_F, eelPhase, findForceZones, sawCutting } from '../game/forces.ts'
+import { EEL_CALM_F, EEL_PERIOD_F, SAW_CUT_F, SAW_PERIOD_F, eelPhase, findForceZones } from '../game/forces.ts'
+import { pistonExtension } from '../game/props.ts'
+import { findSaws } from '../game/saw-blade.ts'
 import { createSim, stepSim, type SimState } from '../game/sim.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, TIMED_DOOR_OPEN_F, TIMED_DOOR_PERIOD_F, timedDoorOpen } from '../game/timed-door.ts'
 import { LEVEL_ROWS, PLACES } from '../levels/test/test-tempest.level.ts'
@@ -13,7 +15,7 @@ import { isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts
 import { INK, TEMPEST_PAINT as P, TEMPEST_TERRAIN as T } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
 import { Pixels, installPixelCanvas } from './pixel-canvas.ts'
-import { DOOR_LAMPS, PAIR_SIGNS, POST_LAMPS, TempestMachines, doorSays, eelSays, findMachines, sawSays } from './tempest-machines.ts'
+import { DOOR_LAMPS, PAIR_SIGNS, POST_LAMPS, TempestMachines, doorSays, eelSays, findMachines } from './tempest-machines.ts'
 import type { WorldState } from './world.ts'
 
 beforeEach(installPixelCanvas)
@@ -22,7 +24,7 @@ const art = { machines: new TempestMachines() }
 beforeEach(() => void (art.machines = new TempestMachines()))
 
 function stateOf(sim: SimState, frames: number, still: boolean): WorldState {
-  return { map: sim.map, frames, alpha: 1, player: sim.player, echoes: sim.field.echoes, enemies: [], switches: sim.switches, timedDoors: sim.timedDoors, juice: { reducedMotion: still } } as unknown as WorldState
+  return { map: sim.map, frames, alpha: 1, player: sim.player, echoes: sim.field.echoes, enemies: [], switches: sim.switches, timedDoors: sim.timedDoors, props: sim.props, juice: { reducedMotion: still } } as unknown as WorldState
 }
 /** The machines of a map as they look on `frame`, all of it. */
 function look(sim: SimState, frame: number, still = false): Pixels {
@@ -153,51 +155,21 @@ describe('the belt', () => {
     expect(signs(RIGHT, 9, true)).toEqual(signs(RIGHT, 48, true))
   })
 
-  it('has the bright line of a floor on top, all along', () => {
-    const px = look(simOf(RIGHT), 3)
-    for (let x = 0; x < 160; x++) expect(px.at(x, 2 * TILE)).toBe(T.lip)
-  })
-})
-
-describe('the saw', () => {
-  const ROWS = ['S........', '....z....', '....z....', '....z....', '#########']
-  const X = 4 * TILE
-  /** How far the drawing of one tile reaches to either side, in px from the tile's edge. */
-  const spare = (px: Pixels, row: number): number => {
-    const box = cut(px, X, row * TILE, TILE, TILE)
-    const cols = box[0].map((_, i) => box.some((r) => r[i] !== '#280028'))
-    return cols.indexOf(true)
-  }
-
-  it('fills its tiles from edge to edge exactly while it cuts, with a hard bright edge', () => {
-    const sim = simOf(ROWS)
-    const zones = findForceZones(sim.map).filter((z) => z.kind === 'saw-blade')
-    for (let f = 0; f < SAW_PERIOD_F; f++) {
-      const px = look(sim, f)
-      for (let row = 1; row <= 3; row++) {
-        const cuts = zones.some((z) => sawCutting(z, f))
-        expect(spare(px, row) === 0, `frame ${f}, row ${row}`).toBe(cuts)
-        const teeth = cut(px, X, row * TILE, TILE, TILE).flat().filter((hex) => hex === T.panelLit).length
-        expect(teeth > 12, `teeth on ${f}`).toBe(cuts)
+  it('shows a whole chevron on a belt of one tile on every frame', () => {
+    for (const [ch, side] of [['>', 1], ['<', -1]] as const) {
+      const sim = simOf(['S.........', '..........', `###${ch}######`])
+      for (let f = 0; f < 60; f++) {
+        const box = cut(look(sim, f), 3 * TILE, 2 * TILE + 3, TILE, 9)
+        const first = (row: number): number => box[row].indexOf(T.panel)
+        expect(box.map((row) => row.filter((hex) => hex === T.panel).length), `${ch} on ${f}`).toEqual(Array(9).fill(3))
+        expect(Math.sign(first(4) - first(0))).toBe(side)
       }
     }
   })
 
-  it('says it is coming for twenty frames: a lamp and the tips of its teeth', () => {
-    const sim = simOf(ROWS)
-    for (let f = SAW_CUT_F; f < SAW_PERIOD_F; f++) {
-      const px = look(sim, f)
-      const warns = f >= SAW_PERIOD_F - 20
-      expect(sawSays(f)).toBe(warns ? 'warning' : 'in')
-      expect(cut(px, X + 5, TILE + 4, 6, 4).flat().includes(T.hazard), `lamp on ${f}`).toBe(warns)
-      expect(cut(px, X, 2 * TILE, 4, TILE).flat().includes(T.trimLit), `tips on ${f}`).toBe(warns)
-    }
-  })
-
-  it('leaves its slot in sight while the blade is in', () => {
-    const px = look(simOf(ROWS), SAW_CUT_F + 5)
-    for (let y = 2 * TILE; y < 3 * TILE; y++) expect([px.at(X + 7, y), px.at(X + 8, y)]).toEqual([T.hole, T.hole])
-    expect(cut(px, X, TILE, TILE, 4).flat()).toContain(T.hazard)
+  it('has the bright line of a floor on top, all along', () => {
+    const px = look(simOf(RIGHT), 3)
+    for (let x = 0; x < 160; x++) expect(px.at(x, 2 * TILE)).toBe(T.lip)
   })
 })
 
@@ -359,11 +331,38 @@ describe('switches, gates and timed doors', () => {
   })
 })
 
+describe('a lift', () => {
+  it('has teeth below its head as long as it is up, and the stripes of danger on the floor they come down on', () => {
+    const sim = simOf(['..........', 'S.........', '..........', '..........', '...p......', '##########'])
+    const [lift] = sim.props.props
+    const floor = lift.y + lift.h
+    /** The rows of the picture between the floor and the highest place of the head's underside that hold the teeth's orange. */
+    const teeth = (f: number): number[] => cut(look(sim, f), lift.x, floor - 48, 32, 48).flatMap((row, i) => (row.includes(T.hazard) ? [48 - i] : []))
+    expect(teeth(0)).toEqual([])
+    for (const f of [30, 60, 90]) {
+      const up = Math.round(pistonExtension(lift, f))
+      const rows = teeth(f)
+      expect([Math.max(...rows), rows.length]).toEqual([up, 6])
+    }
+    expect(new Set(cut(look(sim, 0), lift.x, floor, 32, 3).flat())).toEqual(new Set([T.hazard, T.hazardDark]))
+  })
+
+  it('glows below its head from a third of a second before it turns until it is down, and not while it goes up', () => {
+    const sim = simOf(['..........', 'S.........', '..........', '..........', '...p......', '##########'])
+    const [lift] = sim.props.props
+    const floor = lift.y + lift.h
+    const glows = (f: number): boolean => look(sim, f).at(lift.x, floor - 1) !== '#280028'
+    const lit = Array.from({ length: 120 }, (_, f) => glows(f))
+    // In the first frames the head is so low that its teeth are all one sees there.
+    expect([lit.indexOf(true, 5), lit.lastIndexOf(true) >= 117, lit.slice(40, 118).every(Boolean)]).toEqual([40, true, true])
+    expect(flashes(sim, [lift.x, floor - 48, 32, 48], 240)).toBeLessThanOrEqual(3)
+  })
+})
+
 describe('no flashing', () => {
   it.each([
     ['a stream and its skin', STREAM, [16, 2 * TILE, 48, 20]],
     ['a belt', ['S.........', '..........', '>>>>>>>>>>'], [16, 2 * TILE, 40, TILE]],
-    ['a saw', ['S....', '..z..', '..z..', '#####'], [2 * TILE, TILE, TILE, 2 * TILE]],
   ] as const)('%s: no spot goes bright more than three times in a second', (_, rows, box) => {
     expect(flashes(simOf(rows), box, 200)).toBeLessThanOrEqual(3)
   })
@@ -374,7 +373,8 @@ describe('the showcase room', () => {
 
   it('has every machine once, and draws only what is in view', () => {
     const found = findMachines(MAP)
-    expect([found.eels.length, new Set(found.belts.map((b) => b.dir)).size, found.saws.length]).toEqual([1, 2, 3])
+    expect([found.eels.length, new Set(found.belts.map((b) => b.dir)).size]).toEqual([1, 2])
+    expect(findSaws(MAP).map((s) => [s.side, s.fault])).toEqual([['ceiling', null], ['floor', null]])
     const sim = createSim(MAP, undefined, {})
     let most = 0
     for (let cam = 0; cam <= MAP.cols * TILE - 398; cam += 100) {
@@ -416,8 +416,10 @@ describe('the showcase room', () => {
     const jumpTo = (to: number): void => until(`jump to ${to}`, () => col() >= to && sim.player.grounded, (t) => ({ right: true, jump: t < 30, jumpPressed: t === 0 }))
     walk(57)
     jumpTo(60)
-    walk(PLACES.saw - 3)
-    until('the saw', () => sim.frames % SAW_PERIOD_F === SAW_CUT_F, () => ({}))
+    walk(PLACES.saw[0] - 1.5)
+    until('the saws', () => sim.frames % SAW_PERIOD_F === SAW_CUT_F, () => ({}))
+    walk(PLACES.hanging[0])
+    jumpTo(PLACES.hanging[1] + 1)
     walk(PLACES.hold - 2.5)
     until('stand', () => sim.player.vx === 0, () => ({}))
     until('the Echo', () => sim.field.echoes.length > 0, (t) => ({ jump: t < 3, jumpPressed: t === 0, echoPressed: t === 3 }))
@@ -430,6 +432,6 @@ describe('the showcase room', () => {
     expect(sim.deaths).toBe(0)
     expect(sim.frames / 60).toBeLessThan(30)
     expect(sim.frames / 60).toBeGreaterThan(20)
-    expect(isSolid(tileAt(MAP, PLACES.saw, 17))).toBe(false)
+    expect(isSolid(tileAt(MAP, PLACES.saw[1], 17))).toBe(false)
   })
 })

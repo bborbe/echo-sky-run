@@ -3,7 +3,7 @@
 //
 // It is a room for looking, not a level. Each machine stands where it can be watched before it matters: an updraft
 // beside a slab, a fan over his head, a stream, a stream with a Spark-Eel under a grating, a still pool, a
-// belt each way, a saw under a low roof, a switch that an Echo has to hold for its gate, a door on its own clock, and a
+// belt each way, a low passage with a saw from its floor and one from its ceiling, a switch that an Echo has to hold for its gate, a door on its own clock, and a
 // switch he touches himself for a door that stays open for three seconds. Nothing needs more than small Pip and one Echo.
 //
 // One character per tile: '.' empty, '#' solid, '=' grating, 'S' spawn, 'F' goal, 'C' checkpoint, 'i' sign,
@@ -15,7 +15,7 @@ const COLS = 160
 const ROWS = 24
 export const FLOOR = 18
 /** Where each machine stands, for who takes its picture. */
-export const PLACES = { fan: [22, 33], stream: [41, 52], eel: 65, pool: [79, 83], right: [88, 99], left: [102, 107], saw: 116, hold: 124, gate: 129, timed: 137, touch: 143, shutter: 149 } as const
+export const PLACES = { fan: [22, 33], stream: [41, 52], eel: 65, pool: [79, 83], right: [88, 99], left: [102, 107], saw: [112, 114], hanging: [117, 119], hold: 124, gate: 129, timed: 137, touch: 143, shutter: 149 } as const
 const P = PLACES
 
 function buildRows(): readonly string[] {
@@ -44,12 +44,14 @@ function buildRows(): readonly string[] {
   fill(60, 70, FLOOR - 3, FLOOR - 3, '=')
   fill(P.pool[0], P.pool[1], FLOOR, FLOOR + 2, '~')
 
-  // Two belts, and the saw under a low roof.
+  // Two belts, and a low passage with two saws, room to stand between them. Under the one that hangs he hops over a block.
   fill(P.right[0], P.right[1], FLOOR, FLOOR, '>')
   fill(P.left[0], P.left[1], FLOOR, FLOOR, '<')
   put('C', 110)
-  fill(P.saw - 3, P.saw + 3, 0, FLOOR - 4)
-  fill(P.saw, P.saw, FLOOR - 3, FLOOR - 1, 'z')
+  fill(P.saw[0] - 1, P.hanging[1] + 1, 0, FLOOR - 4)
+  fill(P.saw[0], P.saw[1], FLOOR - 2, FLOOR - 1, 'z')
+  fill(P.hanging[0], P.hanging[1], FLOOR - 3, FLOOR - 2, 'z')
+  put('#', P.hanging[0] + 1)
 
   // Two switches with their gates, and the door on its own clock between them.
   put('s', P.hold)

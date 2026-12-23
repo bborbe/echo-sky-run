@@ -1,3 +1,4 @@
+import { SAW_CUT_F, SAW_PERIOD_F } from './forces.ts'
 import { describe, expect, it } from 'vitest'
 import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { overlapsSolid } from '../physics/collision.ts'
@@ -212,7 +213,8 @@ describe('an Echo that held a rod goes', () => {
       // The blade stands at the Echo's left end, clear of Pip.
       sim.field.echoes[0].x = rod.x - 8
       put(sim, rod.x + 10, rod.y - 20 - ECHO_H)
-      outcomes.push(watch(sim, 120))
+      // Longer than the blade is harmless, so that every start sees a cut.
+      outcomes.push(watch(sim, SAW_PERIOD_F - SAW_CUT_F + 1))
       if (sim.field.echoes.length === 0) cut++
     }
     expect(cut).toBe(outcomes.length)
